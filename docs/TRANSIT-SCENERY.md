@@ -53,7 +53,8 @@ Cheapest first, so that each slice is testable without the next one:
    shared-geometry cache, `benchSeats`/`shelterSeats`, `bench`, `bin`, `stopBoard` (Sh 7),
    `pantographSign` (St 5/6).  No canvas, no shader, no `mergeStatic`.  (`src/render/stopmodels.*`,
    `tests/stopmodels_test.cpp` — sizes and seat points; `tools/dev/stopmodels_shot.cpp` draws each
-   model off screen into a PNG, `tools/t.sh stopmodels_shot out.png bench` for one close up.)
+   model off screen, `tools/t.sh stopmodels_shot shot.png bench` for one close up and
+   `tools/t.sh stopmodels_shot page.html page` for every view in one page of pictures.)
 2. **`stopmodels`: the stop sign** — the 1024² page, the ref-counted name slots (copy the pattern of
    `render/signs.cpp`), `stopSign`.  Needs an overload of `Ctx2D::roundRect` with four radii, since
    the TS uses per-corner radii for the bus and tram pictograms.
