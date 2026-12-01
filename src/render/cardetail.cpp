@@ -451,7 +451,11 @@ CarDetail::CarDetail(const CarParts& car) : car_(car) {
     for (const double u : {-0.205, 0.205}) out.add(K.CHROME, f->cyl(0.0045, 0.004, u, 0, 0.0045, 10));
     GeometryPtr pg = planeGeometry(0.52, 0.11);
     pg->translate(0, 0, 0.0025);
-    const auto plate = make<Mesh>(f->put(pg), basic({.map = plateTexture("KS FS 2026", rearPlate)}));
+    // (port: the holder's material is drawn pulled towards the eye – GLOSS_BLACK's polygon offset, factor −1 –, which
+    //  at any slant outweighs the half millimetre the plate stands in front of it, and the plate, without an offset,
+    //  was black from nearly every side (issue #1 of 2.1.1; 1.7.7 has the same parts and offsets).  The plate takes
+    //  the same pull and a little more, so the two stand apart again as their places say.)
+    const auto plate = make<Mesh>(f->put(pg), basic({.map = plateTexture("KS FS 2026", rearPlate), .polygonOffset = true, .polygonOffsetFactor = -1, .polygonOffsetUnits = -4}));
     plate->name = rearPlate ? "number plate rear" : "number plate front";
     ext.group->add(plate);
     added_.push_back(plate);
