@@ -42,6 +42,8 @@ constexpr int CELLS = 512;
 constexpr double LOD = 90;
 /** how far round their middle somebody on foot is solid for a vehicle (m; 2.1.2 – the original had nobody solid) */
 constexpr double BODY_R = 0.3;
+/** how far from where they want to cross people walk to a zebra crossing or a light to cross there (m; 2.1.2) */
+constexpr double MARKED_DETOUR = 90;
 
 /** what somebody is doing */
 namespace MODE {
@@ -864,6 +866,19 @@ void Crowd::planAlong(Person& p, bool turned) {
       // over the street to it: at a crossing near it, else straight over where it is
       const CrossingJson* nearC = crossingNear(e, p.gS, 35);
       const CrossingJson* c = nearC && (ahead(nearC->s) || std::abs(nearC->s - s0) < 1) ? nearC : nullptr;
+      if (!c) {
+        // (2.1.2: a zebra crossing or a light on the way, further off – they go over there rather than between the
+        // cars anywhere; the original went straight over where the goal was when none was within 35 m of it)
+        double bd = MARKED_DETOUR;
+        for (const CrossingJson& m : e.xings) {
+          if (m.k != XING_ZEBRA && m.k != XING_SIGNAL) continue;
+          const double d = std::abs(m.s - p.gS);
+          if (d < bd && (ahead(m.s) || std::abs(m.s - s0) < 1)) {
+            bd = d;
+            c = &m;
+          }
+        }
+      }
       // (at the crossing – somewhere along its stripes –, else where the goal is, or right here when it lies behind)
       double xs;
       if (c) xs = clamp(c->s + (rnd() - 0.5) * std::max(0.0, c->w - 1.4), lo, hi);

@@ -597,6 +597,26 @@ void solid() {
   ok(blamed, "the driver endangered them");
 }
 
+void markedDetour() {
+  test("2.1.2: over the street to a goal with a zebra crossing on the way, 50 m past it: they cross there, not between the cars where the goal is");
+  auto st = street(400, {{0.5, XING_ZEBRA}});
+  Walker* w = st->traffic->crowd->add(*st->edge, NORTH, 100, 1, opts(7, AGE::ADULT, 1.5, st->edge, SOUTH, 150));
+  const PlayerState player = nobody();
+  double crossedAt = -1;
+  bool atZebra = false;
+  for (double t = 0; t < 150 && crossedAt < 0; t += TDT) {
+    st->signals->update(TDT);
+    st->traffic->update(TDT, player);
+    if (w->state == "cross") {
+      crossedAt = w->x;
+      atZebra = w->crossing && w->crossing->k == XING_ZEBRA;
+    }
+  }
+  ok(crossedAt > 0, "crossed");
+  ok(std::abs(crossedAt - 200) < 4, "at the zebra crossing (x " + f(crossedAt, 1) + ")");
+  ok(atZebra, "on it, as at a zebra crossing");
+}
+
 }  // namespace
 
 int main() {
@@ -613,6 +633,7 @@ int main() {
   sideStreet();
   wholeTown();
   solid();
+  markedDetour();
   std::printf("ok\n");
   return 0;
 }

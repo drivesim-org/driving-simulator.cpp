@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * A picture of the game without a browser: boots it on the original's map with the given
+ * query (as the browser's address), lets it run some seconds of play and writes a PNG.
+ *
+ *   tools/t.sh game_shot out.png '?start=free&vehicle=car&at=X,Z,YAW&cam=X,Y,Z,YAW,PITCH' [seconds] [WxH] [--people [DX DZ]]
+ *
+ * --people: at the end the camera is put above the busiest spot of people on foot, DX, DZ metres off (default −10, 10).
+ *
+ * Prints the people on foot around the camera (where they are, what they do) once it is written.
+ */
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "game/game.h"
+#include "platform/dom.h"
+#include "platform/glhost.h"
+#include "platform/native/native.h"
+#include "platform/plat.h"
+#include "sim/pedestrians.h"
+#include "sim/traffic.h"
+
+using namespace fs;
+
+int main(int argc, char** argv) {
+  const std::string out = argc > 1 ? argv[1] : "shot.png";
+  const std::string query = argc > 2 ? argv[2] : "?start=free&vehicle=car";
+  const double seconds = argc > 3 ? std::atof(argv[3]) : 20;
+  int W = 1280, H = 720;
+  if (argc > 4) std::sscanf(argv[4], "%dx%d", &W, &H);
+  const std::string mapDir = "/home/user/driving-simulator/public/map/";
+  plat::native::mount(plat::locationBase() + "map/", mapDir);
+  plat::native::setViewport(W, H, 1);
+  plat::native::setLanguages({"de"});
+  if (!plat::gl::createContext("game_shot", W, H)) {
+    std::fprintf(stderr, "no OpenGL ES here\n");
+    return 1;
+  }
+  Game game(dom::el("canvas"), dom::el("div"));
+  plat::native::wait(game.boot(URLSearchParams(query)));
+  game.looping = false;
+  double now = plat::nowMs();
+  const auto picture = [&]() {
+    plat::native::pump();
+    now += 1000.0 / 30;
+    game.frame(now);
+  };
+  for (int i = 0; i < 20000 && game.state != "drive"; i++) picture();
+  std::printf("state %s\n", game.state.c_str());
+  for (int i = 0; i < seconds * 30; i++) picture();
+  // (--people: the camera over the busiest spot of people walking, looking down at them from 14 m off and 9 m up)
+  if (argc > 5 && std::string(argv[5]) == "--people" && game.traffic && game.traffic->crowd) {
+    const std::vector<Walker*> all = game.traffic->crowd->people();
+    const Walker* best = nullptr;
+    int most = 0;
+    for (const Walker* a : all) {
+      int n = 0;
+      for (const Walker* b : all)
+        if (std::hypot(a->x - b->x, a->z - b->z) < 15) n++;
+      if (n > most) {
+        most = n;
+        best = a;
+      }
+    }
+    if (best) {
+      const double ox = argc > 6 ? std::atof(argv[6]) : -10, oz = argc > 7 ? std::atof(argv[7]) : 10;
+      game.cameraMode = "dev";
+      game.free.pos.set(best->x + ox, best->y + 9, best->z + oz);
+      game.free.yaw = std::atan2(ox, oz);
+      game.free.pitch = -std::atan2(9.0, std::hypot(ox, oz));
+      std::printf("looking at %d people round %.1f, %.1f\n", most, best->x, best->z);
+      for (int i = 0; i < 4; i++) picture();
+    }
+  }
+  std::printf("%s: %s\n", out.c_str(), plat::gl::savePng(out, game.app.renderer.bufferWidth(), game.app.renderer.bufferHeight()) ? "written" : "NOT written");
+  if (game.traffic && game.traffic->crowd) {
+    const Vector3& c = game.app.camera->position;
+    for (const Walker* w : game.traffic->crowd->near(c.x, c.z, 60))
+      std::printf("  %d %s at %.1f, %.1f\n", w->id, w->state.c_str(), w->x, w->z);
+  }
+  return 0;
+}
