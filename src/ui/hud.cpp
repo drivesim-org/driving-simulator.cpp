@@ -102,7 +102,20 @@ Hud::T Hud::tFn() const {
 void Hud::gearbox(std::optional<Transmission> v) {
   _gearbox = std::move(v);
   // (a clutch pedal where there is a manual gearbox to use it on)
-  if (clutchPedal) clutchPedal.hidden((_gearbox ? *_gearbox : settings.transmission) != "manual");
+  // (none in the tram)
+  if (clutchPedal) clutchPedal.hidden(railNow || (_gearbox ? *_gearbox : settings.transmission) != "manual");
+}
+
+void Hud::showRail() {
+  // (the port's: 1.7.7 shows the car's lamps, gears and buttons in the tram too – issue #1, items 2, 7, 8)
+  lampBelt.hidden(railNow);
+  dashRpmBox.hidden(railNow);
+  for (const El& b : notForRail) b.hidden(railNow);
+  if (starterBtn && engineOffBtn && railNow) {
+    starterBtn.hidden(true);
+    engineOffBtn.hidden(true);
+  }
+  gearbox(_gearbox);
 }
 
 /**
@@ -238,6 +251,7 @@ El Hud::buildHud() {
   El rpm = el("span", "rpm");
   dashRpm = el("i");
   rpm.append(dashRpm);
+  dashRpmBox = rpm;
   indR = el("span", "ind", "▶");
   // a tap on an arrow: the hazard lights off when they flash – otherwise that indicator on or off
   auto tapInd = [this](const std::string& code) {
@@ -564,6 +578,15 @@ void Hud::update(const HudState& s, double now) {
       score.innerHTML(scoreNow);
     }
     last = s;
+    // the tram: no seat belt, engine speed, gears, ignition … (HudState::rail); "Turn around" greyed out where it cannot be done
+    if (s.rail != railNow) {
+      railNow = s.rail;
+      showRail();
+    }
+    if (s.turnable != turnableNow && turnBtn) {
+      turnableNow = s.turnable;
+      turnBtn.disabled(!s.turnable);
+    }
     if (mode == "touch") {
       // the buttons show what is switched on
       auto on = [this](const std::string& code, bool v) {
@@ -575,7 +598,7 @@ void Hud::update(const HudState& s, double now) {
       on("Space", s.handbrake);
       on("KeyB", s.seatbelt);
       on("KeyI", s.engineOn);
-      if (starterBtn && engineOffBtn) {
+      if (starterBtn && engineOffBtn && !s.rail) {
         starterBtn.hidden(s.engineOn);
         engineOffBtn.hidden(!s.engineOn);
       }

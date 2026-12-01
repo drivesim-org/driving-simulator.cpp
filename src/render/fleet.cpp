@@ -573,7 +573,7 @@ TramCab::TramCab() : VehicleModel(Vector3(0, 2.15, -3.35)), shell_(FRAME()) {
   const MaterialPtr& fit = sh.fittings;
   // the desk across the cab, the instruments on it, the controller on its left
   root.add(box(-0.95, 0.95, floor, 1.62, zf + 0.05, zf + 0.62, fit, false));
-  dial(root, panelTex_.texture, Vector3(0.18, 1.7, zf + 0.5), 0.42, 0.7);
+  dial(root, desk_.texture, Vector3(0.18, 1.7, zf + 0.5), 0.42, 0.7);
   handle_->position.set(-0.55, 1.62, zf + 0.42);
   auto stick = box(-0.025, 0.025, 0, 0.2, -0.025, 0.025, DARK(), false);
   auto knob = box(-0.05, 0.05, 0.2, 0.26, -0.04, 0.04, fit, false);
@@ -593,6 +593,6 @@ void TramCab::setCabinOpacity(double opacity) { shell_.setOpacity(opacity); }
 
 void TramCab::setLever(double lever) { handle_->rotation.x = -lever * 0.55; }
 
-void TramCab::update(const CarVisualState& s, double dt, double now) { panelTex_.update(s, now); }
+void TramCab::update(const CarVisualState&, double, double now) { desk_.update(deskState_, now); }
 
 }  // namespace fs

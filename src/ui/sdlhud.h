@@ -20,7 +20,9 @@
  * fahrsim-sdl --touch).  The window hands them its pointers first (platform/overlay.h:
  * `sdlOverlayPointerHook`): a finger or the mouse on one of them is theirs, and they feed
  * Input exactly as the browser's do (Input::touch, touched(), press()).  The tip line is a
- * button there as well ("fasten your seat belt – tap here").
+ * button there as well ("fasten your seat belt – tap here").  In the tram (HudState::rail) only what a tram has:
+ * the pedals (its controller), the indicators (the way at a switch), P (its emergency brake) and the camera – no
+ * steering bar, gears or starter, and no engine speed in the strip.
  *
  * Native only (it reads the canvas's pixels): in the browser the page is the HUD.
  */

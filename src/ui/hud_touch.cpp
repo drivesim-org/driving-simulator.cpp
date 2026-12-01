@@ -107,6 +107,8 @@ void Hud::attachInput(Input& inputRef) {
     more.append(b);
   };
   item(t("tbBelt"), "KeyB");
+  // (what a tram has not: hidden while one is driven – Hud::showRail)
+  notForRail.push_back(more.lastElementChild());
   item(t("tbStarter"), "Enter");
   // (with the engine running the starter's place is taken by switching it off)
   starterBtn = more.lastElementChild();
@@ -114,11 +116,16 @@ void Hud::attachInput(Input& inputRef) {
   engineOffBtn = more.lastElementChild();
   engineOffBtn.hidden(true);
   item(t("tbIgnition"), "KeyI");
+  notForRail.push_back(more.lastElementChild());
   item(t("tbLights"), "KeyL");
+  notForRail.push_back(more.lastElementChild());
   item(t("tbHighBeam"), "KeyO");
+  notForRail.push_back(more.lastElementChild());
   // the headlight flasher: lit while held
   item(t("beam.flasher"), "Flash");
+  notForRail.push_back(more.lastElementChild());
   item(t("tbHazard"), "KeyX");
+  notForRail.push_back(more.lastElementChild());
   // the wiper stalk one place on, and the washer (held)
   item(t("tbWipers"), "Digit8");
   item(t("tbWasher"), "Digit7");
@@ -131,9 +138,13 @@ void Hud::attachInput(Input& inputRef) {
   item(t("tbReset"), "KeyT");
   // (in the aeroplane the same key is its autopilot: the button says so while flying)
   more.lastElementChild().addClass("road-only");
+  notForRail.push_back(more.lastElementChild());
   // turn the vehicle round – into the lane of the other direction (F3, game.ts turnAround)
   item(t("turnAround"), "F3");
   more.lastElementChild().addClass("road-only");
+  // (greyed out where the vehicle cannot be turned round: the tram, a lesson … – HudState::turnable)
+  turnBtn = more.lastElementChild();
+  turnBtn.disabled(!turnableNow);
   // full screen and hiding the display (ui/viewbuttons.ts): on a touch screen here, not over the ⋯ button
   auto viewItem = [more](const std::string& label, std::function<void()> act) {
     El b = el("button", "mb", label);
@@ -174,11 +185,15 @@ void Hud::attachInput(Input& inputRef) {
   // (the clutch of a manual gearbox: held to change gear with the ▲▼ keys –
   //  shown where there is a manual gearbox, hidden for an automatic)
   clutchPedal = pedal("clutch", t("tbClutch"), [in](double v) { in->touch.clutch = v; });
+  const El gearUp = key("tb gear-up", "▲", "KeyE", t("tbGearUp"));
+  const El gearDn = key("tb gear-dn", "▼", "KeyQ", t("tbGearDown"));
+  notForRail.push_back(gearUp);
+  notForRail.push_back(gearDn);
   tc.append(steer, pedal("gas", t("tbGas"), [in](double v) { in->touch.throttle = v; }), pedal("brk", t("tbBrake"), [in](double v) { in->touch.brake = v; }), clutchPedal, key("tb ind-l", "◀", "KeyZ", t("tbIndLeft")),
-            key("tb ind-r", "▶", "KeyC", t("tbIndRight")), key("tb gear-up", "▲", "KeyE", t("tbGearUp")), key("tb gear-dn", "▼", "KeyQ", t("tbGearDown")), key("tb hb", "P", "Space", t("tbHandbrake")), dots, more);
+            key("tb ind-r", "▶", "KeyC", t("tbIndRight")), gearUp, gearDn, key("tb hb", "P", "Space", t("tbHandbrake")), dots, more);
   hud.append(tc);
-  // (the clutch pedal's first state: shown where there is a manual gearbox)
-  gearbox(_gearbox);
+  // (the clutch pedal's first state: shown where there is a manual gearbox – and what a tram has not, hidden in one)
+  showRail();
   // the tip line doubles as a button: "fasten your seat belt – tap here"
   const auto tipHeld = std::make_shared<std::string>();
   auto tipUp = [in, tipHeld](dom::Event&) {
