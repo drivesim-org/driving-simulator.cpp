@@ -93,8 +93,19 @@ struct RegionSource {
  * 2.0: The regions that fit `query` – each word begins a word of the region's name or of
  * its country – at most `limit`: those whose name begins with what was typed first, then
  * in the order they are given (the order they are offered in).  `label`: how a hit is
- * written (default: "Name, Country").
+ * written (default: "Name, Country").  `order` (2.1.2): 'az' / 'za' – the regions that fit by
+ * their names instead (regionOrder).
  */
-std::vector<PlaceHit> searchRegions(const std::string& query, const std::vector<RegionSource>& regions, size_t limit = 3, const std::function<std::string(const RegionSource&)>& label = nullptr);
+std::vector<PlaceHit> searchRegions(const std::string& query, const std::vector<RegionSource>& regions, size_t limit = 3, const std::function<std::string(const RegionSource&)>& label = nullptr,
+                                    const std::string& order = "");
+
+/**
+ * 2.1.2: The orders a list of regions can be shown in (the player's choice, MapPrefs.regionSort):
+ * '' as they are given (the index's order – the default; the search: the best fits first),
+ * 'az' by their names A–Z, 'za' Z–A (as German sorts them: compareGerman – Ä beside A, small
+ * and capital letters together; equal names keep their order).  Returns the positions of
+ * `names` in that order.
+ */
+std::vector<size_t> regionOrder(const std::vector<std::string>& names, const std::string& order);
 
 }  // namespace fs

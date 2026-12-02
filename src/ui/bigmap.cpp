@@ -186,7 +186,7 @@ Task<AddressSearchOf<PlaceHit>> BigMap::loadSearch() {
     if (worldOn()) {
       const std::string word = t("worldRegion");
       const std::vector<PlaceHit> regions =
-          searchRegions(q, regionSources(), 3, [&word](const RegionSource& r) { return (r.country.empty() ? r.name : r.name + ", " + r.country) + " · " + word; });
+          searchRegions(q, regionSources(), 3, [&word](const RegionSource& r) { return (r.country.empty() ? r.name : r.name + ", " + r.country) + " · " + word; }, prefs.regionSort);
       if (!regions.empty()) {
         const size_t room = n > regions.size() ? n - regions.size() : 0;
         if (hits.size() > room) hits.resize(room);
@@ -211,6 +211,8 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   cz = car.z;
   scale = closeUp ? 1.6 : 0.22;
   spot.reset();
+  // 2.1.2: the order of the regions may have been chosen in the settings meanwhile
+  prefs.regionSort = loadMapPrefs().regionSort;
 
   El o = el("div", "overlay bigmap");
   o.toggleClass("bm-light", prefs.style == "light");   // 2.0
@@ -366,6 +368,33 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     });
     l.append(box2, el("span", "", t("map2.online")));
     layersBox.append(l);
+  }
+  // 2.1.2: the order the search lists the regions it finds in – the best fits first (as before), A–Z, Z–A (kept)
+  {
+    El row = el("div", "bm-region-sort");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", t("region.sort"));
+    row.append(el("span", "", t("region.sort")));
+    auto chips = std::make_shared<std::vector<std::pair<std::string, El>>>();
+    const std::pair<const char*, const char*> ORDERS[] = {{"", "region.sortListed"}, {"az", "region.sortAZ"}, {"za", "region.sortZA"}};
+    for (const auto& [id, key] : ORDERS) {
+      El b = el("button", "btn chip", t(key));
+      b.type("button");
+      const std::string order = id;
+      b.onclick([this, order, all = chips] {
+        prefs.regionSort = order;
+        saveMapPrefs(prefs);
+        for (const auto& [cid, c] : *all) {
+          c.toggleClass("on", cid == order);
+          c.setAttribute("aria-pressed", cid == order ? "true" : "false");
+        }
+      });
+      b.toggleClass("on", order == prefs.regionSort);
+      b.setAttribute("aria-pressed", order == prefs.regionSort ? "true" : "false");
+      chips->push_back({order, b});
+      row.append(b);
+    }
+    layersBox.append(row);
   }
   bottom.append(layersBtn, layersBox);
   // a drive is planned here: places by a tap on the map or by their address, or a tour of the streets
