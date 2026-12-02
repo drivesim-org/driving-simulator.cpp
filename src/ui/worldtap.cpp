@@ -29,6 +29,12 @@ WorldTap::WorldTap(WorldTapHost host_) : host(std::move(host_)) {
   bar.style("display", "none");
   bar.style("alignItems", "center");
   bar.style("gap", "6px");
+  // (2.2, the editor's first look in a browser: three offers in German are wider than a phone held upright – "Bearbeiten"
+  // lay outside the picture.  The bar is as wide as its words, never wider than the picture, and breaks into rows then.)
+  bar.style("flexWrap", "wrap");
+  bar.style("justifyContent", "center");
+  bar.style("width", "max-content");
+  bar.style("maxWidth", "calc(100vw - 16px)");
   bar.style("zIndex", "7");
   bar.style("pointerEvents", "auto");
   bar.style("touchAction", "manipulation");

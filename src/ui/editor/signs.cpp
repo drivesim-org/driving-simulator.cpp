@@ -92,6 +92,12 @@ void SignUi::take(const std::string& code) {
 
 void SignUi::drawPost(const dom::El& into) {
   Editor& ed = *shell_.editor();
+  // (first look: the catalogue was fetched only when it was first opened – until then a post's plates were yellow
+  // boxes named "Zeichen 205"; a post that is shown asks for it)
+  if (!asked_) {
+    asked_ = true;
+    load().detach();
+  }
   const bool two = signIsTwoSided(ed);
   const auto side = [&](bool back) {
     const std::vector<std::string> plates = signPlates(ed, back);

@@ -285,7 +285,7 @@
 /* rows of buttons with words (Move · Duplicate · Delete …): each as wide as its words, on a further row where they do
    not fit – in thirds of a narrow sheet "Duplicate" was cut off, and longer words of other languages more so */
 .ed-actions, .ed-more-actions { flex-wrap: wrap; }
-.ed-actions > .ed-btn.ed-wide, .ed-more-actions > .ed-btn.ed-wide { flex: 1 1 auto; }
+.ed-actions > .ed-btn.ed-wide, .ed-more-actions > .ed-btn.ed-wide { flex: 1 1 30%; min-width: min-content; }
 /* a plate of a post in a narrow sheet: the card with its name first, its buttons under it */
 .ed-plate { flex-wrap: wrap; justify-content: flex-end; }
 .ed-btn.ed-plate-card { flex: 1 1 150px; }
