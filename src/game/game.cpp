@@ -538,6 +538,8 @@ Task<void> Game::boot(URLSearchParams q) {
     getOut();
   };
   hud->onPause = [this] { pause(); };
+  // 2.1.2: a map problem reported from the picture (game_mapreport.cpp)
+  hud->onMapReport = [this] { showMapReports(); };
   hud->loadAddresses = [this] { return loadAddresses(); };
   hud->onTeleport = [this](const AddressHit& hit) { teleportTo(hit); };
   // (later: reality – game.ts:872)
@@ -1030,6 +1032,7 @@ Task<void> Game::setTiltSteer(bool on) {
 void Game::toMenu() {
   if (theory) theory->close();
   endWatch(false);
+  if (mapReportPick) mapReportPick->stop();   // 2.1.2
   afterPlace = nullptr;
   // (a tour that is left for the menu is kept as far as it was driven)
   if (demo && demo->tour) endDemo("ended");

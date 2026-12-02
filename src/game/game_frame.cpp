@@ -92,6 +92,8 @@ void Game::footFlyFrame() {
     host.allowed = [this] { return canTeleport(); };
     host.canDrive = [this] { return canDrive(); };
     host.claimed = [this](double cx, double cy, bool down) {
+      // (2.1.2: while a map problem's spot is being marked, a tap is that)
+      if (mapReportPick && mapReportPick->active()) return true;
       return down ? spawnCars && spawnCars->picking : (screenTap && screenTap->covers(cx, cy)) || (spawnCars && spawnCars->claims(cx, cy));
     };
     host.tapped = [this](const GroundPoint& p) { tapToWalk(p.x, p.z); };

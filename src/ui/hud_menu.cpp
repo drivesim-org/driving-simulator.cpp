@@ -638,6 +638,11 @@ void Hud::showPause() {
     const std::function<void()> go = onTogether;
     tile("👥", t("net.together"), go);
   }
+  // 2.1.2: a place where the map is wrong – marked in the picture, kept, sent to the server where there is one
+  if (onMapReport) {
+    const std::function<void()> go = onMapReport;
+    tile("🚩", t("mapReport.tile"), go);
+  }
   // the parts of the display moved where they suit (ui/hudlayout.ts): over the picture, back in the drive
   if (hud.style("display") != "none")
     tile("✥", t("hudLayout.arrange"), [this] {

@@ -58,6 +58,7 @@
 #include "ui/mirrorzoom.h"
 #include "ui/queuelabels.h"
 #include "ui/signaltimers.h"
+#include "ui/mapreport.h"
 #include "world/lanes.h"
 #include "world/regions.h"
 #include "world/routegraph.h"
@@ -1128,6 +1129,20 @@ class Game {
   std::unique_ptr<ServiceWorld> services;
   /** (the stations and washes as the big map has them: it keeps a pointer to the list) */
   std::vector<MapService> serviceList;
+  // --- map reports (2.1.2, issue #1 item 3; not in 1.7.7) ---
+  /** the map problems the player reported (game/mapreports.h), and the mode that marks their spots in the picture (ui/mapreport.h) */
+  std::shared_ptr<MapReports> mapReports;
+  std::unique_ptr<MapReportPick> mapReportPick;
+  /** how the last sending went (said above the list; '' nothing) */
+  std::string mapReportMessage;
+  /** the list as it is shown (drawn again when the reports change while it is there) */
+  dom::El mapReportShown;
+  /** The list of reports in the place of the pause menu (game_mapreport.cpp). */
+  void showMapReports();
+  /** A spot was tapped: the game pauses and asks what is wrong there. */
+  void mapReportPicked(const MapSpot& spot);
+  /** Sends what is not sent yet, where a server is set (and says how it went in the list, if it is shown). */
+  void sendMapReportsNow();
 };
 
 }  // namespace fs

@@ -239,6 +239,8 @@ class Hud {
   /** "Account / server" in the settings and "Play together" in the pause menu (net/online.ts; null: not offered) */
   std::function<void(std::function<void()> back)> onAccount = nullptr;
   std::function<void()> onTogether = nullptr;
+  /** 2.1.2: "Report a map problem" in the pause menu (null: not offered) */
+  std::function<void()> onMapReport = nullptr;
   std::vector<Lane*> routeLanes;
 
   /** the player's arrangement of the HUD's parts (ui/hudlayout.ts) – see `layout` at the end of the class */
