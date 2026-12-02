@@ -261,6 +261,8 @@ class Editor {
   /** R1: a change on its way shows in the roads' picture; the roads made anew */
   bool netShows_ = false;
   std::unique_ptr<RoadRegen> roads_;
+  /** (lane A) makes `roads_`, told which paint the patches take away */
+  void makeRoads();
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 
   /** S2: a member of every thing selected / of the roads selected (the road tool says which members that sets) */

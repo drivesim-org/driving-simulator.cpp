@@ -225,7 +225,7 @@ void RoadMesher::build() {
     if (e && (!opt.only || opt.only->edge(*e))) markings(*e);
   }
   crossings();
-  // (later stage: addStreetDetail – mapgen/streetpaint.ts)
+  detail = addStreetDetail(world, ts, opt.only ? &*opt.only : nullptr);
 }
 
 std::vector<double> RoadMesher::line(const Edge& e, const std::vector<Station>& st, double off, double dy, bool carriageway) {

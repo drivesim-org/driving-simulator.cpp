@@ -10,12 +10,17 @@
  * first touched (`before`).  Everything made anew so far is meshed together each time (the sets are
  * small: an editing session's roads), and kept, so that a tile that comes (again) gets its part.
  *
- * Not made anew yet: bridges' structures, and the street detail of the map's build (calming, road
- * texts, zigzags, median fills, traffic islands) – what of it lies in a masked footprint is gone
- * until that stage of the mesher is in the game.
+ * With them the street detail (worldgen/streetpaint.h: teeth of tables, build-outs, zigzags, road
+ * texts, mouths over a pavement, cycle crossings) and the medians' ground (worldgen/median.h).  Not
+ * made anew yet: traffic islands – what of them lies in a masked footprint is gone until that stage
+ * of the mesher is in the game.  Of a bridge, the structures (deck sides, parapets, piers) are made
+ * anew from the road as it is now, and the tiles' own masked within its footprint; the parapets'
+ * collision walls stay where the map has them (a tile's list).
  */
 #pragma once
 
+#include <array>
+#include <functional>
 #include <memory>
 #include <set>
 #include <string>
@@ -26,6 +31,7 @@
 #include "render/tiles.h"
 #include "world/world.h"
 #include "worldgen/meshacc.h"
+#include "worldgen/streetpaint.h"
 
 namespace fs::ed {
 
@@ -54,6 +60,13 @@ class RoadRegen {
   void after();
   /** A tile came (again): its part of what was made anew. */
   void tileCame(const std::string& key);
+  /**
+   * The paint patches take away in a tile (lane B, editor/tools/baked.h: x, z, radius): what is made anew of the
+   * roads' paint leaves it out there as well – the baked paint is masked there anyway.  Null: none is taken away.
+   */
+  std::function<std::vector<std::array<double, 3>>(const std::string& key)> paintGone;
+  /** The paint taken away changed: the tile's paint made anew is put in again without it. */
+  void repaint(const std::string& key);
   /** Nothing is made anew any more: the tiles are as their files have them. */
   void clear();
 
@@ -63,8 +76,13 @@ class RoadRegen {
   const std::set<std::string>& tilesTouched() const { return touched_; }
   /** Is a place (world metres) inside the footprint of something that was made anew? */
   bool masked(double x, double z) const;
+  /** … inside the footprint of a bridge made anew (its structures: the tiles' own are masked out there) */
+  bool bridgeMasked(double x, double z) const;
+  size_t bridges() const { return bridgeRoads_.size(); }
   /** what the last `after` made: for tests and whoever counts triangles */
   const gen::TileSet* made() const { return made_.get(); }
+  /** … and of it the street detail (worldgen/streetpaint.h) */
+  const gen::StreetDetailStats& detail() const { return detail_; }
 
  private:
   TileManager* tiles_;
@@ -86,10 +104,16 @@ class RoadRegen {
   std::unordered_map<int, RoadFoot> roadFeet_;
   std::unordered_map<int, NodeFoot> nodeFeet_;
   std::unique_ptr<gen::TileSet> made_;
+  /** the structures of the bridges among the roads made anew (deck sides, parapets, piers), by themselves */
+  std::unique_ptr<gen::TileSet> bridges_;
+  /** the bridges' footprints: where the tiles' own structures are masked out (the roads' numbers) */
+  std::set<int> bridgeRoads_;
+  gen::StreetDetailStats detail_;
   int gx0_ = 0, gz0_ = 0;
   std::set<std::string> touched_;
 
   void apply(const std::string& key);
+  void putPaint(const std::string& key, const gen::TileData* t);
   void mark(const std::vector<int>& edges, const std::unordered_map<int, EdgeJson>* base);
 };
 

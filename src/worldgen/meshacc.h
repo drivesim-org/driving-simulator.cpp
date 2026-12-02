@@ -58,6 +58,8 @@ class TileData {
   MeshAcc struct_{3};
   /** collision segments x1,z1,x2,z2,baseY (walls, parapets, guard rails) */
   std::vector<double> collSeg;
+  /** trees the mesher plants (build-outs, medians, bulbs, verges): x, y, z, height, kind – five numbers each */
+  std::vector<double> trees;
 
   TileData(int ix_, int iz_) : ix(ix_), iz(iz_) {}
 };

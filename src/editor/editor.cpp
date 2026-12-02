@@ -55,7 +55,7 @@ void Editor::roadsCame(const WorldChange& came) {
   for (const Node* n : came.nodes)
     for (const Arm* arm : n->arms) patched(*arm->edge);
   if (ids.empty()) return;
-  if (!roads_) roads_ = std::make_unique<RoadRegen>(host_.tiles, host_.map->world);
+  if (!roads_) makeRoads();
   roads_->adopt(ids, host_.patches->netBase);
   roads_->after();
   maskBakedTiles();
@@ -329,7 +329,10 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
     for (const std::string& key : tiles) host_.tiles->retile(key);
   if (host_.tiles && host_.patches)
     for (const std::string& key : baked)
-      if (const auto it = host_.tiles->tiles.find(key); it != host_.tiles->tiles.end()) maskBaked(*host_.tiles, *host_.patches, *it->second, roads_.get(), true);
+      if (const auto it = host_.tiles->tiles.find(key); it != host_.tiles->tiles.end()) {
+        if (roads_) roads_->repaint(key);  // (lane A: the roads' paint made anew, too)
+        maskBaked(*host_.tiles, *host_.patches, *it->second, roads_.get(), true);
+      }
   if (!netQueue_.empty() && !netRunning_) regenNet().detach();
 }
 
@@ -337,8 +340,24 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
 
 void Editor::maskBakedTiles() {
   if (!host_.tiles || !host_.patches) return;
+  // (lane A: the roads' paint made anew leaves out what is taken away, too)
+  if (roads_)
+    for (const std::string& key : roads_->tilesTouched()) roads_->repaint(key);
   for (auto& entry : host_.tiles->tiles) maskBaked(*host_.tiles, *host_.patches, *entry.second, roads_.get());
 }
+
+// --- lane A (R1): the regenerator of the roads' picture, told which paint patches take away ---
+void Editor::makeRoads() {
+  roads_ = std::make_unique<RoadRegen>(host_.tiles, host_.map->world);
+  roads_->paintGone = [this](const std::string& key) {
+    std::vector<std::array<double, 3>> out;
+    if (!host_.tiles || !host_.patches) return out;
+    const auto it = host_.tiles->tiles.find(key);
+    if (it != host_.tiles->tiles.end()) out = bakedGone(*host_.patches, *it->second).paint;
+    return out;
+  };
+}
+// --- lane A: end ---
 
 int Editor::dropOps(const std::string& patchId, const std::function<bool(const patch::Op&)>& which) {
   std::vector<patch::Op> gone;
@@ -458,7 +477,7 @@ Task<void> Editor::regenNet() {
     if (!put.edges.empty()) {
       // R1: what of the tiles' picture these roads are, noted before they change – and made anew after
       if (shows && host_.tiles) {
-        if (!roads_) roads_ = std::make_unique<RoadRegen>(host_.tiles, world);
+        if (!roads_) makeRoads();
         roads_->before(ids);
       }
       if (roads_) roads_->editing = true;
@@ -564,6 +583,46 @@ bool Editor::setRoads(const std::string& key, const Json& value) {
     changes.emplace_back(t.ref.n, std::move(change));
   }
   if (s.ops.empty()) return false;
+  // --- lane A (R1): wider or narrower roads move the corners of the junctions at their ends: where the roads that
+  // meet there end, and how round the corners are, go into the same step (editor/tools/road.h `junctionCutsFor`) ---
+  {
+    World& world = host_.map->world;
+    const CutChanges cuts = junctionCutsFor(world, changes);
+    for (const CutChanges::Of& of : cuts.edges) {
+      patch::Op* own = nullptr;
+      for (patch::Op& o : s.ops)
+        if (o.t.k == "edge" && o.t.n == of.id) own = &o;
+      if (!own) {
+        const Edge* e = world.edges[of.id];
+        if (!e) continue;
+        PolySample mid;
+        samplePolyline(e->pl, e->len / 2, mid);
+        patch::Op o;
+        o.op = "set";
+        o.t = edgeThing(*e, mid.x, mid.y, mid.z).ref;
+        o.v = Json::makeObject();
+        o.was = Json::makeObject();
+        s.ops.push_back(std::move(o));
+        own = &s.ops.back();
+      }
+      for (const auto& m : of.v.object) own->v.set(m.first, m.second);
+      for (const auto& m : of.was.object) own->was.set(m.first, m.second);
+    }
+    for (const CutChanges::Of& of : cuts.nodes) {
+      const Node* n = world.nodes[of.id];
+      if (!n) continue;
+      patch::Op o;
+      o.op = "set";
+      o.t.k = "node";
+      o.t.n = n->id;
+      o.t.osm = {n->osm};
+      o.t.at = {round2(n->x), round2(n->z)};
+      o.v = of.v;
+      o.was = of.was;
+      s.ops.push_back(std::move(o));
+    }
+  }
+  // --- lane A: end ---
   s.label = roads.size() > 1 ? "ed.step.setMany" : "ed.step.set";
   s.what = roads.size() > 1 ? std::to_string(s.ops.size()) : selected->label;
   commit(std::move(s));

@@ -8,8 +8,7 @@
  * surface the physics uses.
  *
  * (In the map's build this runs over a whole block; in the game it makes the roads of the
- * editor's changes anew – docs/EDITOR.md 4.9.  The street detail of mapgen/streetpaint.ts –
- * calming, mouths, zigzags, road texts – is a later stage: `build` does not call it yet.)
+ * editor's changes anew – docs/EDITOR.md 4.9.)
  */
 #pragma once
 
@@ -20,6 +19,7 @@
 #include "world/world.h"
 #include "worldgen/meshacc.h"
 #include "worldgen/parking.h"
+#include "worldgen/streetpaint.h"
 
 namespace fs::gen {
 
@@ -61,6 +61,8 @@ struct Station {
 class RoadMesher {
  public:
   RoadMeshStats stats;
+  /** calming, mouths, zigzags, road text, cycle crossings (worldgen/streetpaint.h) – after `build` */
+  std::optional<StreetDetailStats> detail;
 
   RoadMesher(World& world, TileSet& ts, RoadMeshOptions opt);
 

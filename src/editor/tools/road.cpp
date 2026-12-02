@@ -7,6 +7,7 @@
 
 #include "core/geom.h"
 #include "patch/format.h"
+#include "world/cutsanew.h"
 
 namespace fs::ed {
 
@@ -203,6 +204,75 @@ std::vector<const Edge*> connectedRoads(const Edge& from, bool street) {
       n = next->a == n ? next->b : next->a;
       e = next;
     }
+  }
+  return out;
+}
+
+CutChanges junctionCutsFor(World& world, const std::vector<std::pair<int, Json>>& changes) {
+  CutChanges out;
+  // the roads as wide as they are going to be, and the junctions at their ends
+  std::vector<RoadWidths> widths;
+  std::vector<Node*> nodes;
+  for (const auto& ch : changes) {
+    const Json& c = ch.second;
+    if (!c.isObject() || (c.at("w").isNull() && c.at("sl").isNull() && c.at("sr").isNull())) continue;
+    const Edge* e = world.edges[ch.first];
+    if (!e) continue;
+    widths.push_back({e, c.at("w").isNumber() ? c.at("w").number : e->width, c.at("sl").isNumber() ? c.at("sl").number : e->swL, c.at("sr").isNumber() ? c.at("sr").number : e->swR});
+    for (Node* n : {e->a, e->b})
+      if (n && !n->stub && std::find(nodes.begin(), nodes.end(), n) == nodes.end()) nodes.push_back(n);
+  }
+  if (nodes.empty()) return out;
+  const auto cm = [](double v) { return std::round(v * 100) / 100; };
+  // every road of these junctions: where it ends at a and at b – as it does now, then as the junctions say anew
+  struct Ends {
+    const Edge* e = nullptr;
+    double ca = 0, cb = 0;
+  };
+  std::vector<Ends> ends;
+  const auto endsOf = [&](const Edge* e) -> Ends& {
+    for (Ends& x : ends)
+      if (x.e == e) return x;
+    ends.push_back({e, e->cutA, e->cutB});
+    return ends.back();
+  };
+  for (Node* n : nodes) {
+    const CutsAnew anew = cutsAnew(*n, widths);
+    for (size_t i = 0; i < n->arms.size(); i++) {
+      const Arm& arm = *n->arms[i];
+      Ends& x = endsOf(arm.edge);
+      (arm.out ? x.ca : x.cb) = anew.cut[i];
+    }
+    bool same = anew.fr.size() == n->fr.size();
+    for (size_t i = 0; same && i < anew.fr.size(); i++) same = std::abs(anew.fr[i] - n->fr[i]) < 0.005;
+    if (same) continue;
+    CutChanges::Of of;
+    of.id = n->id;
+    Json now = Json::makeArray(), was = Json::makeArray();
+    for (double r : anew.fr) now.array.push_back(Json(r));
+    for (double r : n->fr) was.array.push_back(Json(cm(r)));
+    of.v.set("fr", std::move(now));
+    of.was.set("fr", std::move(was));
+    out.nodes.push_back(std::move(of));
+  }
+  for (Ends& x : ends) {
+    // (an edge shorter than the sum of its cuts keeps a sliver of ribbon – as `computeAllCuts` leaves it)
+    if (x.ca + x.cb > x.e->len - 0.2) {
+      const double k = std::max(0.0, x.e->len - 0.2) / (x.ca + x.cb);
+      x.ca = std::floor(x.ca * k * 100) / 100;
+      x.cb = std::floor(x.cb * k * 100) / 100;
+    }
+    CutChanges::Of of;
+    of.id = x.e->id;
+    if (std::abs(x.ca - x.e->cutA) >= 0.005) {
+      of.v.set("ca", Json(x.ca));
+      of.was.set("ca", Json(cm(x.e->cutA)));
+    }
+    if (std::abs(x.cb - x.e->cutB) >= 0.005) {
+      of.v.set("cb", Json(x.cb));
+      of.was.set("cb", Json(cm(x.e->cutB)));
+    }
+    if (of.v.object.size() > 0) out.edges.push_back(std::move(of));
   }
   return out;
 }
