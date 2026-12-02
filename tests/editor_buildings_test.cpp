@@ -184,7 +184,8 @@ void remade() {
       const Box b = madeBox(t);
       CHECK(std::abs((b.x1 - b.x0) * (b.z1 - b.z0) - 60) < 0.5, "60 m² now (%.2f × %.2f)", b.x1 - b.x0, b.z1 - b.z0);
     }
-    CHECK(!resizeBuilding(ed, false, -5) && ed.session.cursor == 2, "no shorter than 2 m");
+    // (6 × 10 m now: its long side is the other one – across it is 6 m, and 1 m is too narrow)
+  CHECK(!resizeBuilding(ed, true, -5) && ed.session.cursor == 2, "no narrower than 2 m");
     // --- three storeys ---
     CHECK(changeBuilding(ed, [] {
       Json m = Json::makeObject();
@@ -204,7 +205,7 @@ void remade() {
     CHECK(turnBuilding(ed, 15) && std::abs(std::abs(ringArea(now(ed).p)) - area) < 0.2, "turned by 15°, as large");
     {
       const Box b = madeBox(t);
-      CHECK(b.x1 - b.x0 > 6.5 && b.z1 - b.z0 > 10.1, "turned: its box is wider (%.2f × %.2f)", b.x1 - b.x0, b.z1 - b.z0);
+      CHECK((b.x1 - b.x0) * (b.z1 - b.z0) > 70, "turned: its box is larger than its 60 m² (%.2f × %.2f)", b.x1 - b.x0, b.z1 - b.z0);
     }
     const std::vector<double> before = now(ed).p;
     CHECK(moveCorner(ed, 0, before[0] - 1, before[1] - 1) && std::abs(now(ed).p[0] - (before[0] - 1)) < 0.02, "a corner pulled out");

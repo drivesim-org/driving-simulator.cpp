@@ -165,11 +165,15 @@ gen::ObservedWall wallDetails(const BuildingSpec& spec, size_t wall, double L, d
   // the door, raised by its steps; kept on the wall
   std::array<double, 4> door{-1, -1, -1, -1};
   if (spec.door && n && static_cast<size_t>(spec.door->at(0)) % n == wall) {
+    // (the door stays in the ground storey: under the next floor, with room for its frame – so as many steps as leave
+    // a door of 1.8 m below it, five at most)
+    const double top = std::min(STOREY - 0.2, H - 0.1);
+    const int steps = std::clamp(spec.steps, 0, static_cast<int>(std::floor((top - 1.8) / STEP + 1e-9)));
+    const double v0 = steps * STEP;
     const double dw = std::clamp(spec.door->at(2), 0.7, std::max(0.7, L - 2 * 0.2));
-    const double dh = std::clamp(spec.door->at(3), 1.8, std::max(1.8, std::min(STOREY - 0.2, H - spec.steps * STEP - 0.1)));
-    const double mid = std::clamp(spec.door->at(1) < 0 ? L / 2 : spec.door->at(1), dw / 2 + 0.2, L - dw / 2 - 0.2);
-    const double v0 = spec.steps * STEP;
-    if (L >= dw + 0.4 && v0 + dh <= H) {
+    const double dh = std::clamp(spec.door->at(3), 1.8, std::max(1.8, top - v0));
+    const double mid = std::clamp(spec.door->at(1) < 0 ? L / 2 : spec.door->at(1), dw / 2 + 0.2, std::max(dw / 2 + 0.2, L - dw / 2 - 0.2));
+    if (L >= dw + 0.4 && v0 + dh <= top + 1e-9) {
       door = {mid - dw / 2, v0, mid + dw / 2, v0 + dh};
       w.doors.push_back(door);
     }
@@ -181,7 +185,7 @@ gen::ObservedWall wallDetails(const BuildingSpec& spec, size_t wall, double L, d
   if (spec.balc && n && static_cast<size_t>(spec.balc->at(0)) % n == wall && storeys > 1) {
     const double bw = std::clamp(spec.balc->at(2), 1.0, std::max(1.0, L - 2 * MARGIN));
     const double depth = std::clamp(spec.balc->at(3), 0.6, 2.5);
-    const double mid = std::clamp(spec.balc->at(1) < 0 ? L / 2 : spec.balc->at(1), bw / 2 + MARGIN, L - bw / 2 - MARGIN);
+    const double mid = std::clamp(spec.balc->at(1) < 0 ? L / 2 : spec.balc->at(1), bw / 2 + MARGIN, std::max(bw / 2 + MARGIN, L - bw / 2 - MARGIN));
     if (L >= bw + 2 * MARGIN)
       for (int k = 1; k < storeys; k++) {
         const double v = k * STOREY;
@@ -385,12 +389,13 @@ bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x,
     const gen::ObservedWall w = wallDetails(spec, i, L, spec.h);
     gen::emitWallDetail(tile.fdet, w, A, B, nx, nz, base, base + spec.h, o.wallCol);
     // the steps up to the door: slabs out from the wall, the highest at the door
-    if (!w.doors.empty() && spec.door && static_cast<size_t>(spec.door->at(0)) % n == i && spec.steps > 0) {
+    const int steps = w.doors.empty() ? 0 : static_cast<int>(std::lround(w.doors[0][1] / 0.17));
+    if (!w.doors.empty() && spec.door && static_cast<size_t>(spec.door->at(0)) % n == i && steps > 0) {
       const auto& d = w.doors[0];
       const double tx = (B[0] - A[0]) / L, tz = (B[1] - A[1]) / L;
       const std::vector<double> stone{172, 170, 164};
-      for (int k = 0; k < spec.steps; k++) {
-        const double top = base + (spec.steps - k) * 0.17, out0 = k * 0.3, out1 = (k + 1) * 0.3 + (k + 1 == spec.steps ? 0.1 : 0);
+      for (int k = 0; k < steps; k++) {
+        const double top = base + (steps - k) * 0.17, out0 = k * 0.3, out1 = (k + 1) * 0.3 + (k + 1 == steps ? 0.1 : 0);
         const double u0 = d[0] - 0.25, u1 = d[2] + 0.25;
         const auto at = [&](double u, double y, double out) { return std::array<double, 3>{A[0] + tx * u + nx * out, y, A[1] + tz * u + nz * out}; };
         const auto quad = [&](const std::array<double, 3>& p0, const std::array<double, 3>& p1, const std::array<double, 3>& p2, const std::array<double, 3>& p3, double qx, double qy, double qz) {
