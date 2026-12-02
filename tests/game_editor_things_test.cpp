@@ -20,7 +20,9 @@
 #include <memory>
 #include <string>
 
+#include "core/geom.h"
 #include "editor/editor.h"
+#include "editor/tools/baked.h"
 #include "editor/tools/object.h"
 #include "game/game.h"
 #include "game/serviceworld.h"
@@ -61,6 +63,28 @@ size_t lampsOf(LoadedTile& t) {
   return n;
 }
 
+/** how many corners of the tile's buildings' triangles (as drawn now) belong to triangles whose middle lies in an outline */
+size_t bldgInside(LoadedTile& t, const std::vector<double>& ring) {
+  size_t n = 0;
+  for (const ObjectPtr& o : t.group->children)
+    if (o->name == "bldg" && o->type == ObjectType::Mesh) {
+      const Mesh& m = static_cast<Mesh&>(*o);
+      if (!m.geometry || !m.geometry->index) continue;
+      const AttrPtr pos = m.geometry->getAttribute("position");
+      const AttrPtr index = m.geometry->index;
+      for (size_t i = 0; i + 2 < index->count(); i += 3) {
+        double x = 0, z = 0;
+        for (size_t k = 0; k < 3; k++) {
+          const size_t v = static_cast<size_t>(index->getX(i + k));
+          x += t.header.cx + pos->getX(v) * POS_XZ_SCALE;
+          z += t.header.cz + pos->getZ(v) * POS_XZ_SCALE;
+        }
+        if (pointInRing(x / 3, z / 3, ring)) n += 3;
+      }
+    }
+  return n;
+}
+
 /** how many triangles the tile's buildings have now, how many outlines */
 size_t bldgIndex(LoadedTile& t) {
   for (const ObjectPtr& o : t.group->children)
@@ -92,6 +116,9 @@ bool treesNumbered(LoadedTile& t, const ed::PickWorld& w) {
 struct Made {
   std::string tile;
   size_t trees = 0, lamps = 0, cars = 0;
+  /** the building deleted: its middle, a place on its first wall, and how many corners the tile's buildings have without it */
+  double houseX = 0, houseZ = 0, wallX = 0, wallZ = 0;
+  size_t bldg = 0, outlines = 0;
   double carX = 0, carZ = 0;
 };
 
@@ -173,6 +200,16 @@ int main() {
       CHECK(treesOf(tile) == made.trees && lampsOf(tile) == made.lamps && tile.data.parkedCars().size() == made.cars, "the wood, the lamps and the car are there: %zu trees, %zu lamps, %zu cars", treesOf(tile), lampsOf(tile),
             tile.data.parkedCars().size());
       CHECK(treesNumbered(tile, w), "every tree has its own number");
+      {
+        // the building deleted in the editor: not in the picture, not in the collisions – in a game that only loads the patch
+        std::vector<float> pts;
+        std::vector<uint16_t> cnt;
+        std::vector<uint8_t> skip;
+        CHECK(bldgIndex(tile) == made.bldg, "the deleted building is out of the picture (%zu corners, %zu when it was deleted)", bldgIndex(tile), made.bldg);
+        CHECK(ed::bakedRings(*game.app.patches, tile, pts, cnt, skip) && cnt.size() == made.outlines - 1, "and its outline out of the collisions (%zu of %zu)", cnt.size(), made.outlines);
+        const double y = game.app.tiles->heightAt(made.houseX, made.houseZ);
+        std::printf("where it stood: its middle %s, its wall %s\n", game.collider->blocked(made.houseX, y, made.houseZ, 0) ? "is blocked" : "is free", game.collider->blocked(made.wallX, y, made.wallZ, 0) ? "is blocked" : "is free");
+      }
       CHECK(game.collider->blocked(made.carX, game.app.tiles->heightAt(made.carX, made.carZ), made.carZ, 0), "the parked car stands in the way");
       std::printf("%s", game.app.patches->reportText().c_str());
       CHECK(game.app.patches->count(patch::OpState::Orphaned) == 0 && game.app.patches->count(patch::OpState::Unsupported) == 0, "nothing of the patch is lost");
@@ -243,6 +280,71 @@ int main() {
       for (const ObjectPtr& part : tile.group->children)
         for (const ObjectPtr& sub : part->children) drawn = drawn || sub->name == "parkedCars";
       CHECK(drawn, "and is drawn");
+    }
+    // --- a building of the map: hidden for now, brought back, deleted ---
+    {
+      ed::Thing house;
+      for (size_t i = 0; i < ed::buildingCount(tile) && !house.editable(); i++) {
+        ed::Thing t = ed::buildingThing(tile, i, 0, 0, 0);
+        // (a house of some size, away from the station and from the wood)
+        if (t.editable() && t.ref.len > 30 && std::hypot(t.ref.at[0] - siteX, t.ref.at[1] - siteZ) > 80 && std::hypot(t.ref.at[0] - (wx + 20), t.ref.at[1] - (wz + 20)) > 60) house = t;
+      }
+      CHECK(house.editable(), "the tile has a building to take (%zu outlines)", ed::buildingCount(tile));
+      if (house.editable()) {
+        made.houseX = house.ref.at[0];
+        made.houseZ = house.ref.at[1];
+        const Json& ring = house.record.at("p");
+        made.wallX = (ring.array[0].number + ring.array[2].number) / 2;
+        made.wallZ = (ring.array[1].number + ring.array[3].number) / 2;
+        made.outlines = ed::buildingCount(tile);
+        const double y = game.app.tiles->heightAt(made.houseX, made.houseZ);
+        const size_t whole = bldgIndex(tile);
+        std::vector<double> outline;
+        for (const Json& v : ring.array) outline.push_back(v.number);
+        size_t holding = 0;
+        for (size_t i = 0; i < ed::buildingCount(tile); i++) holding += pointInRing(made.houseX, made.houseZ, ed::buildingRing(tile, i)) ? 1 : 0;
+        // (somebody on foot in the middle of each of its walls: in the way while the wall stands)
+        const auto wallsInTheWay = [&] {
+          size_t n = 0;
+          for (size_t i = 0; i + 1 < outline.size(); i += 2) {
+            const size_t j = (i + 2) % outline.size();
+            n += game.collider->circleBlocked((outline[i] + outline[j]) / 2, y, (outline[i + 1] + outline[j + 1]) / 2, 0.3) ? 1 : 0;
+          }
+          return n;
+        };
+        const size_t wallsBefore = wallsInTheWay();
+        std::printf("the building: %zu corners of triangles lie in its outline of %zu points; %zu outlines hold its middle; on foot its middle is %s\n", bldgInside(tile, outline), outline.size() / 2, holding,
+                    game.collider->circleBlocked(made.houseX, y, made.houseZ, 0.3) ? "blocked" : "free");
+        const bool middle = game.collider->blocked(made.houseX, y, made.houseZ, 0), wall = game.collider->blocked(made.wallX, y, made.wallZ, 0);
+        // a ray from above its middle meets it
+        const std::optional<ed::Thing> met = ed::pickThing(Vector3(made.houseX, y + 200, made.houseZ), Vector3(0, -1, 0), w);
+        CHECK(met && met->kind == "building" && met->editable(), "a tap on it: a building that can be taken away (%s)", met ? met->kind.c_str() : "nothing");
+        // the screen: selected, its inspector has "Hide for now" and "Delete" – the first pressed
+        ed.select(met);
+        game.editorShell->refresh();
+        dom::El hide;
+        for (const dom::El& b : game.editorShell->inspector.querySelectorAll(".ed-baked .ed-btn"))
+          if (b.dataset("act") == "hideBaked") hide = b;
+        CHECK(hide && game.editorShell->inspector.querySelectorAll(".ed-baked .ed-btn").size() == 2, "the building's inspector: hide for now, delete");
+        if (hide) hide.click();
+        else ed::hideThings(ed, {house});
+        CHECK(bldgIndex(tile) < whole && !ed.selected, "hidden: %zu of its corners are out of the picture", whole - bldgIndex(tile));
+        const size_t without = bldgIndex(tile);
+        const std::optional<ed::Thing> now = ed::pickThing(Vector3(made.houseX, y + 200, made.houseZ), Vector3(0, -1, 0), w);
+        CHECK(now && now->kind != "building", "a tap there meets what lies under it (%s)", now ? now->kind.c_str() : "nothing");
+        CHECK(ed::showHidden(ed, ed::hiddenThings(ed)) == 1 && bldgIndex(tile) == whole, "brought back from the list of the hidden");
+        CHECK(ed::removeThings(ed, {house}) && bldgIndex(tile) == without, "deleted");
+        for (int i = 0; i < 20; i++) picture();
+        made.bldg = bldgIndex(tile);
+        CHECK(made.bldg == without && game.services->group->children.size() == views, "the tile told anew: the house stays out, the station is there");
+        const bool middleNow = game.collider->blocked(made.houseX, y, made.houseZ, 0), wallNow = game.collider->blocked(made.wallX, y, made.wallZ, 0);
+        std::printf("afterwards %zu corners lie in its outline; on foot its middle is %s\n", bldgInside(tile, outline), game.collider->circleBlocked(made.houseX, y, made.houseZ, 0.3) ? "blocked" : "free");
+        std::printf("the building at %.0f, %.0f (girth %.0f m): %zu corners out; its middle was %s, is %s; its wall was %s, is %s\n", made.houseX, made.houseZ, house.ref.len, whole - without, middle ? "blocked" : "free",
+                    middleNow ? "blocked" : "free", wall ? "blocked" : "free", wallNow ? "blocked" : "free");
+        const size_t wallsNow = wallsInTheWay();
+        // (a wall it shares with a neighbour still stands – the neighbour's)
+        CHECK(wallsBefore > 0 && wallsNow < wallsBefore, "its walls stood in the way (%zu of %zu), fewer do now (%zu)", wallsBefore, outline.size() / 2, wallsNow);
+      }
     }
     made.trees = treesOf(tile);
     made.lamps = lampsOf(tile);

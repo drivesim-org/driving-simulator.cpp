@@ -135,6 +135,14 @@ class Editor {
   /** the height a thing stands at there (the roadside, a pavement, the terrain; NaN: not known) */
   double standAt(double x, double z, double yRef = JS_NAN) const { return groundAt(x, z, yRef); }
   // (several things selected: `others`, `adding`, `all()` – above, with S2)
+  /**
+   * Operations taken out of a patch of the player's again, as if they had never been made (the "Hidden" list's
+   * "bring back": the `hide` goes) – out of the work in progress (`patchId` '' or its id), or out of a finished
+   * patch kept on the device.  Not a step: there is nothing to undo.  What they touched is made anew.  How many went.
+   */
+  int dropOps(const std::string& patchId, const std::function<bool(const patch::Op&)>& which);
+  /** The baked things patches take away (buildings, road paint – editor/tools/baked.h): the loaded tiles' pictures follow. */
+  void maskBakedTiles();
   // --- end lane B ---
 
   bool undo();

@@ -20,6 +20,7 @@
 
 #include "editor/pick.h"
 #include "editor/schema.h"
+#include "editor/tools/object.h"
 #include "editor/tools/sign.h"
 #include "editor_things.h"
 #include "engine/engine.h"
@@ -389,6 +390,174 @@ void screen() {
   shell.close();
 }
 
+/** the street in two pieces that meet at 200 m: road 0 from 100 to 200, road 1 from 200 to 300 – 50 km/h both ways */
+std::shared_ptr<MemoryFiles> twoRoads() {
+  WorldChunkJson c;
+  NodeJson a, m, b;
+  a.x = 100;
+  a.z = 300;
+  a.y = 50;
+  a.o = 9000;
+  m = a;
+  m.x = 200;
+  m.o = 9001;
+  b = a;
+  b.x = 300;
+  b.o = 9002;
+  a.arms = {ArmJson{0, ROLE_NONE, -1, 0}};
+  m.arms = {ArmJson{0, ROLE_NONE, -1, 0}, ArmJson{1, ROLE_NONE, -1, 0}};
+  b.arms = {ArmJson{1, ROLE_NONE, -1, 0}};
+  a.fr = {0};
+  m.fr = {0, 0};
+  b.fr = {0};
+  c.nodes = {{0, a}, {1, m}, {2, b}};
+  EdgeJson e;
+  e.a = 0;
+  e.b = 1;
+  e.c = RESIDENTIAL;
+  e.n = "Schulstraße";
+  e.q = packEdgePoints({100, 50, 300, 150, 50, 300, 200, 50, 300});
+  e.lf = e.lb = 1;
+  e.lw = 3;
+  e.w = 6;
+  e.mf = e.mb = 50;
+  e.o = 700;
+  EdgeJson f = e;
+  f.a = 1;
+  f.b = 2;
+  f.q = packEdgePoints({200, 50, 300, 250, 50, 300, 300, 50, 300});
+  f.o = 701;
+  c.edges = {{0, e}, {1, f}};
+  const int cx = gridIndex(100, CHUNK), cz = gridIndex(300, CHUNK);
+  MapIndexJson index;
+  index.version = 2;
+  index.meta.name = "test";
+  index.meta.generated = BUILD;
+  index.tiles = GridSet::of({}).toJSON();
+  index.chunks = GridSet::of({{cx, cz}}).toJSON();
+  index.nodes = 3;
+  index.edges = 2;
+  auto files = std::make_shared<MemoryFiles>();
+  files->files["map.json"] = jsonText(index);
+  files->files["w/" + std::to_string(cx) + "_" + std::to_string(cz) + ".json.gz"] = jsonText(c);
+  return files;
+}
+
+const SignPost* postWith(LoadedTile& t, const std::string& plate, double z) {
+  for (const SignPost& s : t.header.signs)
+    if (!s.s.empty() && s.s[0] == plate && std::abs(s.z - z) < 0.05) return &s;
+  return nullptr;
+}
+
+/** a one-way sign says what the road is to be: its lanes follow */
+void oneWay() {
+  forgetDevice();
+  patch::PatchStore store;
+  Place p;
+  Editor ed(p.host(&store));
+  // the post beside the street is read by who drives along the street's course: "no entry" for them
+  CHECK(ed.tap(above(150, 296.1), DOWN) && signReplacePlate(ed, 0, "267"), "no entry, read along the street");
+  std::optional<SignRule> rule = signRuleOffer(ed);
+  CHECK(rule && rule->kind == "oneway" && rule->v.at("lf").asNum() == 0 && rule->roadName == "Schulstraße", "offered: one way, against the street's course");
+  CHECK(rule && signApplyRule(ed, *rule), "taken");
+  plat::native::wait(ed.settled());
+  CHECK(p.map->world.edges[0]->lanesF == 0 && p.map->world.edges[0]->lanesB == 1 && !signRuleOffer(ed), "the street is one way now, nothing more to offer");
+  CHECK(ed.undo() && ed.undo(), "undone");
+  plat::native::wait(ed.settled());
+  CHECK(p.map->world.edges[0]->lanesF == 1, "two ways again");
+  // the one-way arrow, seen from the street: the plate is read by who looks north, its arrow points right – east, the street's course
+  CHECK(ed.tap(above(150, 296.1), DOWN) && ed.set("yaw", Json(3.1416)) && signReplacePlate(ed, 0, "220-20"), "the arrow of a one-way street, pointing along it");
+  rule = signRuleOffer(ed);
+  CHECK(rule && rule->kind == "oneway" && rule->v.at("lb").asNum() == 0, "offered: one way along the street's course");
+}
+
+/** the other direction of the pair: the road has the rule, the signs are put up */
+void roadSigns() {
+  forgetDevice();
+  patch::PatchStore store;
+  Place p(nullptr, twoRoads());
+  Editor ed(p.host(&store));
+  const double PI = 3.14159265358979323846;
+  CHECK(ed.tap(above(250, 300), DOWN) && ed.selected->kind == "edge" && ed.selected->ref.n == 1, "the second piece of the street");
+  CHECK(!roadSignOffer(ed), "nothing was changed: nothing is offered");
+  CHECK(ed.set("mf", Json(30)), "30 km/h along it");
+  plat::native::wait(ed.settled());
+  CHECK(p.map->world.edges[1]->maxF == 30, "the road has it");
+  std::optional<RoadSigns> offer = roadSignOffer(ed);
+  CHECK(offer && offer->ops.size() == 1 && offer->ops[0].op == "add" && offer->ops[0].v.at("s").array[0].asStr() == "274-30", "one sign is offered: 30 where the piece begins");
+  if (offer && !offer->ops.empty()) {
+    const Json& v = offer->ops[0].v;
+    CHECK(v.at("x").number > 200 && v.at("x").number < 215 && std::abs(v.at("z").number - 304) < 0.01 && std::abs(v.at("yaw").number - PI / 2) < 0.001, "on the right of who comes, a few metres in: %.1f, %.1f", v.at("x").number,
+          v.at("z").number);
+  }
+  const size_t before = p.west().header.signs.size();
+  CHECK(placeRoadSigns(ed) == 1 && p.west().header.signs.size() == before + 1 && postWith(p.west(), "274-30", 304) && ed.selected && ed.selected->kind == "edge", "put up – the road stays selected");
+  CHECK(!roadSignOffer(ed), "it stands: nothing more is offered");
+  // the other way too: who leaves the piece into the first one is told 50 again there
+  CHECK(ed.set("mb", Json(30)), "30 against its course too");
+  plat::native::wait(ed.settled());
+  offer = roadSignOffer(ed);
+  CHECK(offer && offer->ops.size() == 1 && offer->ops[0].v.at("s").array[0].asStr() == "274-50" && offer->ops[0].v.at("x").number < 200 && std::abs(offer->ops[0].v.at("z").number - 296) < 0.01 &&
+            std::abs(offer->ops[0].v.at("yaw").number + PI / 2) < 0.001,
+        "the road that goes on gets its 50 again (nobody comes into the piece from its dead end)");
+  CHECK(placeRoadSigns(ed) == 1 && postWith(p.west(), "274-50", 296), "put up");
+  // another speed: the post that says 30 there gets the new plate – no second post
+  CHECK(ed.set("mf", Json(20)), "20 km/h along it");
+  plat::native::wait(ed.settled());
+  offer = roadSignOffer(ed);
+  CHECK(offer && offer->ops.size() == 1 && offer->ops[0].op == "set" && offer->ops[0].v.at("s").array[0].asStr() == "274-20", "the post that is there is changed");
+  const size_t posts = p.west().header.signs.size();
+  CHECK(placeRoadSigns(ed) == 1 && p.west().header.signs.size() == posts && postWith(p.west(), "274-20", 304) && !postWith(p.west(), "274-30", 304), "its plate says 20 now");
+  CHECK(ed.undo() && postWith(p.west(), "274-30", 304), "one step");
+  ed.redo();
+  // the screen: the road's inspector offers it; several posts get another plate at once
+  const El ui = dom::el("div");
+  const El canvas = dom::el("canvas");
+  dom::body().append(canvas, ui);
+  dom::native::setRect(canvas, {0, 0, 800, 400});
+  dom::native::setRect(ui, {0, 0, 800, 400});
+  const auto camera = perspectiveCamera(60, 2, 0.1, 3000);
+  camera->position.set(150, 80, 336);
+  camera->lookAt(150, 50, 296);
+  camera->updateMatrixWorld();
+  ShellHost host;
+  host.ui = ui;
+  host.canvas = canvas;
+  host.camera = camera;
+  host.editor = &ed;
+  host.lang = [] { return std::string("en"); };
+  host.heightAt = [&p](double x, double z) { return p.tiles->heightAt(x, z); };
+  Shell shell(host);
+  shell.open(150, 50, 296);
+  shell.signs->catalogue = SignCatalogue(manifest());
+  CHECK(ed.tap(above(250, 300), DOWN) && ed.set("mf", Json(10)), "10 km/h");
+  plat::native::wait(ed.settled());
+  shell.refresh();
+  El button = shell.inspector.querySelector(".ed-road-signs-apply");
+  CHECK(button && wordsOf(button) == "Put up the signs for this: 1", "the road's inspector offers the signs: %s", button ? wordsOf(button).c_str() : "none");
+  if (button) button.click();
+  CHECK(postWith(p.west(), "274-10", 304) && !shell.inspector.querySelector(".ed-road-signs-apply"), "put up, the offer is gone");
+  // the two posts that say 50 (the tile's own far from the road, the one put up): 60 on both
+  {
+    std::vector<Thing> fifty;
+    for (Thing& t : thingsNear(ed.world(), {}, 200, 200, 1000))
+      if (t.kind == "sign" && t.label == "274-50") fifty.push_back(std::move(t));
+    CHECK(fifty.size() == 2, "two posts say 50 (%zu)", fifty.size());
+    choose(ed, fifty);
+    shell.refresh();
+    El plate;
+    for (const El& row : shell.inspector.querySelectorAll(".ed-row"))
+      if (row.dataset("key") == "plates") plate = row.querySelector(".ed-btn");
+    CHECK(plate && wordsOf(plate) == "274-50" && wordsOf(shell.inspector).find("Replace a plate on all of them") != std::string::npos, "the inspector of several posts names their plates");
+    if (plate) plate.click();
+    CHECK(shell.signs->choosing && shell.signs->replacing == "274-50" && wordsOf(shell.inspector).find("Replace 274-50 with") != std::string::npos, "the catalogue asks by what");
+    const size_t steps = ed.session.cursor;
+    shell.signs->take("274-60");
+    CHECK(!shell.signs->choosing && ed.session.cursor == steps + 1 && postWith(p.west(), "274-60", 296) && postWith(p.west(), "274-60", 100) && !postWith(p.west(), "274-50", 296), "60 on both, one step");
+  }
+  shell.close();
+}
+
 void words() {
   const std::string dir = "web/lang/editor/";
   if (!std::filesystem::exists(dir + "en.json")) return;
@@ -412,6 +581,8 @@ int main() {
   catalogue();
   platesAndRules();
   screen();
+  oneWay();
+  roadSigns();
   words();
   if (failures) {
     std::printf("editor_signs_test: %d failure(s)\n", failures);

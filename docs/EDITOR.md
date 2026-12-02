@@ -276,7 +276,8 @@ Resolution order, per kind:
 | `crossing`, `calm`, `buildout`, `roadtext` | – | edge ref + station | – | – |
 | `sign` | tile + index | – | post within 2 m with the same top plate; else the only post within 5 m; plus optional edge ref + station + side, tried first when the road moved | plate index |
 | `object`, `tree`, `parked` | tile + index | – | same kind within 1.5 m (trees 1 m) | – |
-| `building` | tile + ring index | the pipeline id once tiles carry it (tile format v3, slice G6) | footprint ring with centroid within 3 m and intersection-over-union ≥ 0.6 | wall by its two ground corners (as `observed-facades.json`), roof |
+| `building` | tile + ring index | the pipeline id once tiles carry it (tile format v3, slice G6) | footprint ring with centroid within 3 m and intersection-over-union ≥ 0.6 (as built: girth within 25 % – 4.8 "baked things") | wall by its two ground corners (as `observed-facades.json`), roof |
+| `paint` | – | – | a place and a radius: all the road paint of the tiles within it (4.8 "baked things") | – |
 | `rail` | `n` | – | both ends within 3 m and the middle within 2 m | station |
 | `stop` | `n` | – | same name and kind within 60 m | pole / platform by position |
 | `line`, `busline` | `n` | bus: OSM relation | `ref` + `from` + `to` | stop by its place in the line |
@@ -744,9 +745,42 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
   rule `trees` of 3.3, which stays the plan for woods larger than a patch can list. "Remove what is in an area" is
   the lasso and Delete.
 - **Hide for now** writes `hide`; while there is an editor the applier takes hidden things of the tiles' lists away as
-  `del` does (`PatchSet::hiding`), a game leaves them. They come back with undo; a "Hidden" list with "bring back"
-  per thing waits for the per-change revert of the Changes list (S5). Baked things (a building, a stretch of paint)
-  are not hidden yet: the mask exists (`TileManager::mask`), the building's identity comes with B1.
+  `del` does (`PatchSet::hiding`), a game leaves them. They come back with undo, or from the list:
+- **"Hidden"** (in "Things here": the button "Hidden · n"; `hiddenThings`, `showHidden`, `deleteHidden` in
+  `tools/object`, `ThingsUi::drawHidden`): every `hide` of the player's own patches – the work in progress and the
+  finished ones kept on the device –, the last hidden first; a row goes to the place, **brings back** (the `hide` is
+  taken out of its patch: `Editor::dropOps` – out of the session's steps, or the stored patch is kept anew without
+  it; this is not a step and cannot be undone, the thing is simply there again) or **deletes for good** (brought back,
+  then a `del` as an ordinary step); "Bring back all". Hides of a patch the map's index lists cannot be changed here
+  and are not listed.
+- **Baked things** (round 2; `src/editor/tools/baked.{h,cpp}`, `src/game/editor_baked.h`): what `TileManager::mask`
+  allows – one mask per tile and layer, asked with the middle of each triangle, nothing else known of a triangle:
+  - a **building** is known by the outline its tile keeps for the collisions (`collPts`/`collCnt`, one ring per
+    building – what there is at run time until tiles carry the pipeline's ids, G6). Its ref: `{"k":"building",
+    "tile", "n": the ring's place in the list, "at": the ring's middle, "len": its girth}`; found again by `n` on the
+    same build if the middle agrees, else by a middle within 3 m and a girth within a quarter (not the
+    intersection-over-union of 3.2: a ref does not carry the outline). Masked: the triangles of "bldg" whose middle
+    lies in the ring or within 0.3 m of it – except a wall on the ring that lies on a neighbour's ring too, which
+    stays (the neighbour keeps a closed side). A tap on a building selects it; its inspector has "Hide for now" and
+    "Delete". `del` holds in every game (`Game::onTile` masks, and leaves the ring out of the collider:
+    `bakedRings`); `hide` only in the editor.
+  - **road paint** has no identity at all: what is taken away is *all the paint within r metres of a place*
+    (`{"k":"paint","at":[x,z],"len":r}`, 1–15 m, the layer "mark") – in a road's inspector, round the place the road
+    was tapped at. The mask of the roads made anew (R1, the same layer) and this one are one predicate
+    (`maskBaked` asks `RoadRegen::masked`; the editor masks again after the roads did).
+  - **Not possible this way, said plainly:** nothing baked can be *changed* or moved (no triangles are made); a
+    building cannot be picked on the big map or in "Things here" (they list the tiles' lists); a building's measured
+    facade details (`fdet`, a mesh of their own, built late) and its share of the far view stay; the places a car may
+    be put down at (`spawnCars`) and the minimap still know a deleted building; a wall shared with a hidden neighbour
+    is not closed; paint that R1 drew anew for a changed road is an overlay and is not masked (change the road
+    instead); kerbs, pavements and the road surface ("ground"), bridges and walls ("struct") are not offered – a hole
+    in the ground mesh shows the terrain under it, which needs the generator (R2–R4), not a mask. An operation whose
+    building is not found is reported orphaned; a `del` whose tile is not loaded stays pending in the report.
+- **A copy turned** (the paste tool's "Turn the copy", 15° a step; `pasteThings(…, turn)`), and **copies along the
+  road** (`repeatAlongRoad`; in the line tool: "This side / Other side / Both sides in turn"): every *d* metres both
+  ways along the road the things stand at (the nearest centre line within 40 m), as far as that one road goes between
+  its junctions, each as far from the middle as the original and turned with the road – across the road turned
+  round. Not over a junction into the next road, and no snapping of a pasted copy to a road's direction.
 - **Things here** (the magnifying glass in the bar): what stands within 150 m of the place looked at, the nearest first, by kind with counts; a
   row pressed selects the thing and moves the view to it; "select all of these".
 - **Parked cars**: the tile's cars are a list (`UnpackedTile::parkedCars()`, from the sections `parked`/`parkedK`)
@@ -757,7 +791,8 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
 - **Fuel stations and retile**: `Game::onTile` runs the service stations' code again for a tile made anew; the
   station's model goes and comes back once, cleared roofs and outlines stay cleared. One fault was found and fixed:
   `clearRoofs` took trees under a station's roof out of the list without their numbers (`treeIds`), so every later
-  tree of such a tile carried its neighbour's number and an edit of one tree changed another.
+  tree of such a tile carried its neighbour's number and an edit of one tree changed another. (`service_roofs_test`: a
+  station's roof over one of two trees on the small test map – seen failing with the fix taken out.)
 
 ### 4.9 Live regeneration – what each edit rebuilds
 
@@ -1103,10 +1138,22 @@ As built in S1 (`src/editor/tools/sign.{h,cpp}`, `src/ui/editor/signs.{h,cpp}`, 
   its road does not have – `274-N` (the limit, for the direction that reads the sign), `274.1` (zone), `325.1`
   (walking pace), `310` / `311` (built-up area on / off), `1020-30` (residents only) – the inspector shows one button
   saying so in words ("Set the speed limit of Schulstraße to 30 km/h"); pressed, the road is changed in the same
-  session through `MapLoader::edit`, and lanes, rule monitor and traffic have it at once. Priority (205, 206, 301,
-  306) and one-way signs (267, 220) are roles of junction arms and lane counts: they follow when S2's junction
-  inspector and R2's lanes are there. The other direction – "this road is 30 now, place the signs" – and the bulk
-  replacement over selected roads come with the multi-selection of S2/S3.
+  session through `MapLoader::edit`, and lanes, rule monitor and traffic have it at once. **One-way signs** (round
+  2): "no entry" (267) – for the direction that reads it – and the arrow of 220-10 / 220-20 where it points along the
+  road offer "Make … a one-way street"; the lanes follow as the road inspector's "direction" does (`roadChange`).
+  Priority signs (205, 206, 301, 306) are roles of junction arms: a junction's record cannot be changed by the editor
+  yet (no `set` on a node is made anew in the world), so they wait for the junction inspector (R3).
+- **The other direction** (round 2; `roadSignOffer` / `placeRoadSigns` in `tools/sign`, `SignUi::drawRoad`): a road
+  (or several) selected whose limit or zone a patch of the player's changed has the button "Put up the signs for
+  this: n" – one step that puts a post where each such road begins, for each direction that is driven, on the right
+  of who comes (zone 30: 274.1, walking pace: 325.1, else 274-N), and where the one road that goes on begins (its
+  own speed again). A road that just continues another with the same rule gets none; after a junction only what is
+  not the usual speed (50 built-up, 100 outside) is signed; a post at that beginning that says another speed gets the
+  new plate instead of a second post. Zone *ends* (274.2) are put up by the area tool (5.7), not here.
+- **A plate replaced on many posts**: several things selected with signs among them – their plates as buttons
+  ("Replace a plate on all of them"), the catalogue says by what, `replacePlate` does it as one step. The posts are
+  chosen as any several things are (box, lasso, "all like this one"); "the signs along the selected roads" as a
+  selection of its own is not built.
 - **Road mirror**, bollard, bench, litter bin: new kinds of `TileObject` drawn by `render/props` (`propKinds()`),
   placed and replaced by one another through the object's "Kind"; each stands in the collider as a post.
 
@@ -1537,9 +1584,9 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 
 | Slice | Content | Size | Needs | Release |
 | --- | --- | --- | --- | --- |
-| **S1 Signs** ✔ | sign changer, catalogue, combined, two-sided, custom shields and boards, delete; rules proposed with signs; the game's own signs (`signs.json.gz`) changeable – as built: 5.6. With it the first of S3's kinds: mirror, bollard, bench, bin, and parked cars as things (`parked`: select, colour, model, move, delete, add; the collision walls follow – `patchCarWalls`). Left for S3: bulk replace over a selection. Tests: `editor_signs_test`, `game_editor_signs_test` | M–L | F | 2.2.0 |
+| **S1 Signs** ✔ | sign changer, catalogue, combined, two-sided, custom shields and boards, delete; rules proposed with signs; the game's own signs (`signs.json.gz`) changeable – as built: 5.6. With it the first of S3's kinds: mirror, bollard, bench, bin, and parked cars as things (`parked`: select, colour, model, move, delete, add; the collision walls follow – `patchCarWalls`). Round 2: the signs a changed rule asks for, a plate replaced on many posts. one-way signs as a rule. Left: priority signs as rules (R3). Tests: `editor_signs_test`, `game_editor_signs_test` | M–L | F | 2.2.0 |
 | **S2 Road rules** ✔ (roads) | **built:** the road inspector – name, number, limit per direction, zone 30/20/10/7/5 (brings its limit), direction (both / one way either way) and lanes per direction, access (`ac`), closed, no motor vehicles / lorries / buses / bicycles / pedestrians (`no`), built-up, lit; several roads selected at once ("Select several" of the bar – lane B's panel –, "up to the junctions", "whole street" in the road's inspector), one change = one step with one `set` per road, "mixed" where they differ; bit keys in the applier; the route overlay; the navigation finds its way anew after an edit. **Not yet:** junction roles and turn bans (the junction view, R3), signs that follow a rule (S1 proposes them) | M | F | 2.2.0 |
-| **S3 Things** ✔ (as built: end of 4.8; left: hiding baked things, a "Hidden" list) | lamps, **road mirrors**, bollards, benches; trees single / bulk / forest area; parked cars on/off, **placed cars**; hide / delete anything incl. baked (mask); box/lasso/similar selection; copy/paste and "repeat along a line" | L | F | 2.2.0 |
+| **S3 Things** ✔ (as built: end of 4.8 – with round 2: the "Hidden" list, buildings and road paint hidden / deleted by masks, copies turned and along a road) | lamps, **road mirrors**, bollards, benches; trees single / bulk / forest area; parked cars on/off, **placed cars**; hide / delete anything incl. baked (mask); box/lasso/similar selection; copy/paste and "repeat along a line" | L | F | 2.2.0 |
 | **S4 Signals I** ✔ | the programme's timeline, the times between phases, every phase (duration, colours per group, order, copy, delete), offset, the pedestrians' button and time, green-arrow plate per group, out-of-order rate, switched off by the hour, restore the map's programme, findings; live in the game (5.6 "as built") | M | F | 2.2.0 |
 | **S5 Patch I/O** ✔ | patch manager (mine, on/off, go on editing, rename, download, import, delete, report with "go there", merge several into one), the settings of "Done", upload + server branch `server/patches` + CLI, `patchtool apply / merge / refresh`, regions' `patches` entry, the admin's commands (3.6), the game reading the server's word on sent patches (incl. the applied list) | M–L | F | 2.2.0 |
 | **S6 Compare, notes, measure** ✔ (4.8 and 4.12 "as built") | notes, the tape with length / straight / height / slope / angle / area / road width, the snapping sheet, the picture from the air (open orthophotos, own WMS / XYZ, own picture file; over / side by side / blink; provenance into the patch) – left: the drape onto the terrain, outlines over the picture | M | F | 2.2.0 |

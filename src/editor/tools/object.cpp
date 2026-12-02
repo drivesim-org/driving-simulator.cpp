@@ -7,6 +7,7 @@
 
 #include "core/geom.h"
 #include "editor/schema.h"
+#include "editor/tools/baked.h"
 #include "world/grid.h"
 
 namespace fs::ed {
@@ -67,6 +68,10 @@ bool has(const std::string& kind, const std::string& key) {
 }
 
 std::string countOf(size_t n) { return std::to_string(n); }
+
+/** how far from a road things may stand to be repeated along it (m) */
+const double ROAD_REACH = 40;
+const double PI_ = 3.14159265358979323846;
 
 }  // namespace
 
@@ -201,7 +206,7 @@ bool takeAway(Editor& ed, const std::vector<Thing>& things, const char* op, cons
   Step s;
   s.label = label;
   for (const Thing& t : things) {
-    if (!t.editable() || !placedKind(t.kind) || s.ops.size() >= BULK_MAX) continue;
+    if (!t.editable() || !(placedKind(t.kind) || bakedKind(t.kind)) || s.ops.size() >= BULK_MAX) continue;
     patch::Op o;
     o.op = op;
     o.t = t.ref;
@@ -219,6 +224,61 @@ bool takeAway(Editor& ed, const std::vector<Thing>& things, const char* op, cons
 bool removeThings(Editor& ed, const std::vector<Thing>& things) { return takeAway(ed, things, "del", things.size() == 1 ? "ed.step.delete" : "ed.step.deleteMany"); }
 
 bool hideThings(Editor& ed, const std::vector<Thing>& things) { return takeAway(ed, things, "hide", "ed.step.hide"); }
+
+// --- hidden for now: the list ----------------------------------------------------------------------------------
+
+std::vector<HiddenThing> hiddenThings(const Editor& ed) {
+  std::vector<HiddenThing> out;
+  const patch::PatchSet* set = ed.host().patches.get();
+  if (!set) return out;
+  for (size_t pi = set->patches.size(); pi-- > 0;) {
+    const patch::Loaded& l = set->patches[pi];
+    // (only the player's own can be changed: the work in progress and the patches kept on the device)
+    if (!l.mine) continue;
+    for (size_t oi = l.doc->ops.size(); oi-- > 0;) {
+      const patch::Op& o = l.doc->ops[oi];
+      if (o.op != "hide" || o.t.empty()) continue;
+      HiddenThing h;
+      h.patch = l.doc->id;
+      h.ref = o.t;
+      h.x = o.t.at.size() >= 2 ? o.t.at[0] : JS_NAN;
+      h.z = o.t.at.size() >= 2 ? o.t.at[1] : JS_NAN;
+      out.push_back(std::move(h));
+    }
+  }
+  return out;
+}
+
+int showHidden(Editor& ed, const std::vector<HiddenThing>& things) {
+  // (patch by patch: each is kept anew once)
+  std::vector<std::string> ids;
+  for (const HiddenThing& h : things)
+    if (std::find(ids.begin(), ids.end(), h.patch) == ids.end()) ids.push_back(h.patch);
+  int back = 0;
+  for (const std::string& id : ids)
+    back += ed.dropOps(id, [&](const patch::Op& o) {
+      if (o.op != "hide") return false;
+      for (const HiddenThing& h : things)
+        if (h.patch == id && patch::sameThing(o.t, h.ref)) return true;
+      return false;
+    });
+  return back;
+}
+
+bool deleteHidden(Editor& ed, const std::vector<HiddenThing>& things) {
+  if (things.empty() || !showHidden(ed, things)) return false;
+  Step s;
+  s.label = things.size() == 1 ? "ed.step.delete" : "ed.step.deleteMany";
+  for (const HiddenThing& h : things) {
+    if (s.ops.size() >= BULK_MAX) break;
+    patch::Op o;
+    o.op = "del";
+    o.t = h.ref;
+    s.ops.push_back(std::move(o));
+  }
+  s.what = s.ops.size() == 1 ? (things[0].ref.code.empty() ? things[0].ref.k : things[0].ref.code) : countOf(s.ops.size());
+  return ed.apply(std::move(s));
+}
 
 bool setThings(Editor& ed, const std::vector<Thing>& things, const std::string& key, const Json& value, bool by) {
   Step s;
@@ -342,17 +402,19 @@ std::vector<Clip> copyThings(const std::vector<Thing>& things) {
 namespace {
 
 /** the copies of `clips` round each of the places (x, z, …), as one step */
-bool putCopies(Editor& ed, const std::vector<Clip>& clips, const std::vector<double>& places, double turn, const char* label) {
+bool putCopies(Editor& ed, const std::vector<Clip>& clips, const std::vector<double>& places, double turnAll, const char* label, const std::vector<double>* turns = nullptr) {
   Step s;
   s.label = label;
-  const double c = std::cos(turn), sn = std::sin(turn);
   for (size_t p = 0; p + 1 < places.size(); p += 2) {
+    // (`turns`: each place turned by its own angle – along a road that bends)
+    const double turn = turns && p / 2 < turns->size() ? (*turns)[p / 2] : turnAll;
+    const double c = std::cos(turn), sn = std::sin(turn);
     for (const Clip& clip : clips) {
       if (s.ops.size() >= BULK_MAX) break;
       Json v = clip.v;
       // (turned the way a yaw turns: counter-clockwise seen from above, with z to the south)
       const double dx = clip.dx * c + clip.dz * sn, dz = -clip.dx * sn + clip.dz * c;
-      if (turn != 0 && v.at("yaw").isNumber()) v.set("yaw", Json(std::round((v.at("yaw").number + turn) * 10000) / 10000));
+      if (turn != 0 && (v.at("yaw").isNumber() || has(clip.kind, "yaw"))) v.set("yaw", Json(std::round(((v.at("yaw").isNumber() ? v.at("yaw").number : 0) + turn) * 10000) / 10000));
       s.ops.push_back(addOp(ed, clip.kind, std::move(v), places[p] + dx, places[p + 1] + dz));
     }
   }
@@ -396,6 +458,63 @@ int repeatAlong(Editor& ed, const std::vector<Thing>& things, double x, double z
   }
   const int rows = static_cast<int>(places.size() / 2);
   return putCopies(ed, clips, places, 0, "ed.step.repeat") ? rows : 0;
+}
+
+int repeatAlongRoad(Editor& ed, const std::vector<Thing>& things, double spacing, int side) {
+  const std::vector<Clip> clips = copyThings(things);
+  const PickWorld w = ed.world();
+  if (clips.empty() || spacing < 0.5 || !w.world) return 0;
+  double cx = 0, cz = 0, cy = 0;
+  middleOf(things, cx, cz);
+  for (const Thing& t : things)
+    if (placedKind(t.kind)) {
+      cy = t.y;
+      break;
+    }
+  // the road they stand at: the nearest centre line within reach, on their level
+  const Edge* road = nullptr;
+  PolyProjection best;
+  best.d2 = ROAD_REACH * ROAD_REACH;
+  PolyProjection proj;
+  w.world->edgesInBox(cx - ROAD_REACH, cz - ROAD_REACH, cx + ROAD_REACH, cz + ROAD_REACH, [&](const Edge& e) {
+    projectOnPolyline(e.pl, cx, cz, proj);
+    PolySample at;
+    samplePolyline(e.pl, proj.s, at);
+    if (std::abs(at.y - cy) > 4) return;
+    if (proj.d2 < best.d2) {
+      best = proj;
+      road = &e;
+    }
+  });
+  if (!road) return 0;
+  PolySample here;
+  samplePolyline(road->pl, best.s, here);
+  // (how far left of the road's course they stand)
+  const double off = (cx - here.x) * here.tz + (cz - here.z) * -here.tx;
+  const double yaw0 = std::atan2(here.tx, here.tz);
+  // every `spacing` metres from where they stand, both ways, as far as the road goes between its junctions
+  const double s0 = road->cutA + 0.5, s1 = road->len - road->cutB - 0.5;
+  std::vector<double> places, turns;
+  for (int k = 1; places.size() / 2 * clips.size() < BULK_MAX; k++) {
+    bool any = false;
+    for (const int dir : {1, -1}) {
+      const double s = best.s + dir * k * spacing;
+      if (s < s0 || s > s1) continue;
+      any = true;
+      PolySample at;
+      samplePolyline(road->pl, s, at);
+      const bool across = side == 1 || (side == 2 && k % 2 == 1);
+      const double d = across ? -off : off;
+      places.push_back(at.x + at.tz * d);
+      places.push_back(at.z - at.tx * d);
+      // (turned with the road; on the other side turned round, to face the road as before)
+      turns.push_back(std::atan2(at.tx, at.tz) - yaw0 + (across ? PI_ : 0));
+    }
+    if (!any) break;
+  }
+  const int made = static_cast<int>(places.size() / 2);
+  if (!made) return 0;
+  return putCopies(ed, clips, places, 0, "ed.step.repeat", &turns) ? made : 0;
 }
 
 int repeatGrid(Editor& ed, const std::vector<Thing>& things, int columns, int rows, double dx, double dz, double turn) {

@@ -11,7 +11,12 @@
  *  - copied and put down; repeated along a line and as rows;
  *  - a wood into an outline: scattered evenly, the same for the same seed, none in the road;
  *  - the screen: every kind to add, a box and a lasso drawn on the picture, the inspector of
- *    several things, the list of the things here, a wood drawn, copies along a line.
+ *    several things, the list of the things here, a wood drawn, copies along a line;
+ *  - the list of what is hidden for now: bring back (out of the work in progress, out of a
+ *    finished patch), delete for good;
+ *  - baked things: a building of the map and the paint of a road hidden, deleted, brought back –
+ *    the tile's triangles masked, the building's outline out of the collisions;
+ *  - a copy turned; copies along the road, on this side, the other, both in turn.
  */
 #include <algorithm>
 #include <filesystem>
@@ -20,6 +25,7 @@
 
 #include "editor/pick.h"
 #include "editor/schema.h"
+#include "editor/tools/baked.h"
 #include "editor/tools/object.h"
 #include "editor_things.h"
 #include "engine/engine.h"
@@ -375,7 +381,215 @@ void screen() {
   CHECK(pressIn(shell.inspector, "act", "hide") && p.trees(p.west()) == 1, "a tree hidden for now");
   shell.changesBtn.click();
   CHECK(wordsOf(shell.panel).find("Hidden for now") != std::string::npos && wordsOf(shell.panel).find("Copies put down: 1") != std::string::npos, "the changes say so: %s", wordsOf(shell.panel).c_str());
+  // --- what is hidden for now has a list of its own: go there, bring back ---
+  shell.listBtn.click();
+  CHECK(pressIn(shell.panel, "tool", "hidden") && things.listHidden && wordsOf(shell.panel).find("Hidden · 1") != std::string::npos && shell.panel.querySelectorAll(".ed-hidden-row").size() == 1 &&
+            wordsOf(shell.panel).find("Tree") != std::string::npos && wordsOf(shell.panel).find("Players still see them") != std::string::npos,
+        "the list of the hidden: %s", wordsOf(shell.panel).c_str());
+  {
+    const std::vector<El> row = shell.panel.querySelectorAll(".ed-hidden-row .ed-btn");
+    CHECK(row.size() == 3 && row[1].getAttribute("aria-label") == "Bring back" && row[2].getAttribute("aria-label") == "Delete for good", "a row: go there, bring back, delete for good");
+  }
+  CHECK(pressIn(shell.panel, "act", "go") && std::abs(shell.view.x - 180) < 0.5 && std::abs(shell.view.z - 100) < 0.5, "the view goes to where it stood");
+  CHECK(pressIn(shell.panel, "act", "show") && p.trees(p.west()) == 2 && wordsOf(shell.panel).find("Nothing is hidden") != std::string::npos, "brought back: %s", wordsOf(shell.panel).c_str());
+  ed.tap(above(180, 100), DOWN);
+  shell.refresh();
+  pressIn(shell.inspector, "act", "hide");
+  CHECK(pressIn(shell.panel, "act", "showAll") && p.trees(p.west()) == 2, "hidden again, and all brought back");
+  CHECK(pressIn(shell.panel, "tool", "here") && !things.listHidden && wordsOf(shell.panel).find("Things here") != std::string::npos, "back to the things here");
+  shell.listBtn.click();
+  // --- the copy to be put down is turned ---
+  ed.tap(above(140, 100.2), DOWN);
+  shell.refresh();
+  pressIn(shell.inspector, "act", "copy");
+  {
+    El turn;
+    for (const El& line : shell.panel.querySelectorAll(".ed-line"))
+      if (line.dataset("set") == "turn") turn = line;
+    CHECK(turn && wordsOf(turn).find("Turn the copy") != std::string::npos && wordsOf(turn).find("0°") != std::string::npos, "the tool's settings: the turn");
+    if (turn) {
+      turn.querySelectorAll(".ed-step")[1].click();
+      for (const El& line : shell.panel.querySelectorAll(".ed-line"))
+        if (line.dataset("set") == "turn") line.querySelectorAll(".ed-step")[1].click();
+    }
+    CHECK(things.pasteTurn == 30, "30° (%g)", things.pasteTurn);
+  }
+  // --- copies along the road, from the line's tool: no road near the lamp ---
+  ed.tap(above(140, 100.2), DOWN);
+  shell.refresh();
+  pressIn(shell.inspector, "act", "repeat");
+  {
+    const size_t before = ed.session.cursor;
+    El sides;
+    for (const El& row : shell.panel.querySelectorAll(".ed-row"))
+      if (row.dataset("set") == "road") sides = row;
+    CHECK(sides && sides.querySelectorAll(".ed-btn").size() == 3 && wordsOf(sides).find("Both sides in turn") != std::string::npos, "along the road: this side, the other, both");
+    if (sides) sides.querySelectorAll(".ed-btn")[0].click();
+    CHECK(ed.session.cursor == before && things.tool.empty() && wordsOf(shell.hint) == "No road is near enough.", "no road near the lamp: %s", wordsOf(shell.hint).c_str());
+  }
   shell.close();
+}
+
+const SignPost* postAt(LoadedTile& t, double x, double z) {
+  for (const SignPost& s : t.header.signs)
+    if (std::abs(s.x - x) < 0.05 && std::abs(s.z - z) < 0.05) return &s;
+  return nullptr;
+}
+
+double turnOf(double yaw) { return std::fmod(std::fmod(yaw, 2 * 3.14159265358979323846) + 2 * 3.14159265358979323846, 2 * 3.14159265358979323846); }
+
+void hiddenList() {
+  forgetDevice();
+  patch::PatchStore store;
+  Place p;
+  Editor ed(p.host(&store));
+  CHECK(hiddenThings(ed).empty(), "nothing is hidden");
+  CHECK(ed.tap(above(140, 100.2), DOWN) && hideThings(ed, chosen(ed)) && p.west().header.objects.empty(), "the lamp hidden");
+  CHECK(ed.tap(above(180, 100), DOWN) && hideThings(ed, chosen(ed)) && p.trees(p.west()) == 1, "a tree hidden");
+  std::vector<HiddenThing> hidden = hiddenThings(ed);
+  CHECK(hidden.size() == 2 && hidden[0].ref.k == "tree" && hidden[1].ref.k == "object" && hidden[1].ref.code == "lamp" && hidden[0].patch == ed.session.id && std::abs(hidden[1].x - 140) < 0.1,
+        "the list: the last hidden first (%zu)", hidden.size());
+  // bring back the lamp: its `hide` is out of the work in progress – the step that held nothing else is none
+  CHECK(hidden.size() == 2 && showHidden(ed, {hidden[1]}) == 1 && p.west().header.objects.size() == 1 && ed.session.cursor == 1 && ed.session.steps.size() == 1 && hiddenThings(ed).size() == 1, "the lamp is back");
+  CHECK(p.set->count(patch::OpState::Orphaned) == 0, "nothing lost: %s", p.set->reportText().c_str());
+  CHECK(ed.undo() && p.trees(p.west()) == 2 && hiddenThings(ed).empty() && ed.session.empty(), "the step that is left undone: the tree is back too");
+  CHECK(ed.redo() && p.trees(p.west()) == 1 && hiddenThings(ed).size() == 1, "and done again");
+  // delete for good: there again, then deleted as a step
+  hidden = hiddenThings(ed);
+  CHECK(deleteHidden(ed, hidden) && p.trees(p.west()) == 1 && hiddenThings(ed).empty() && ed.session.cursor == 1, "the tree deleted for good");
+  {
+    const std::shared_ptr<patch::PatchDoc> doc = ed.session.doc(true);
+    CHECK(doc->ops.size() == 1 && doc->ops[0].op == "del" && doc->ops[0].t.k == "tree", "the patch says `del`");
+  }
+  CHECK(ed.undo() && p.trees(p.west()) == 2 && hiddenThings(ed).empty(), "undone: it is there, not hidden");
+  // what a finished patch hides: listed, and brought back out of the patch kept on the device
+  CHECK(ed.tap(above(140, 100.2), DOWN) && hideThings(ed, chosen(ed)) && p.west().header.objects.empty(), "the lamp hidden again");
+  CHECK(ed.finish("hidden").has_value() && store.list.size() == 1 && ed.session.empty() && p.west().header.objects.empty(), "Done: still hidden in the editor");
+  hidden = hiddenThings(ed);
+  CHECK(hidden.size() == 1 && hidden[0].patch == store.list[0].id && hidden[0].ref.k == "object", "listed from the finished patch");
+  CHECK(showHidden(ed, hidden) == 1 && p.west().header.objects.size() == 1 && hiddenThings(ed).empty(), "brought back");
+  CHECK(store.get(store.list[0].id) && store.get(store.list[0].id)->ops.empty() && ed.session.empty(), "the patch on the device hides it no more");
+}
+
+std::shared_ptr<Mesh> layerOf(LoadedTile& tile, const char* name) {
+  for (const ObjectPtr& c : tile.group->children)
+    if (c->name == name) return std::dynamic_pointer_cast<Mesh>(c);
+  return nullptr;
+}
+
+size_t corners(LoadedTile& tile, const char* layer) {
+  const std::shared_ptr<Mesh> m = layerOf(tile, layer);
+  return m && m->geometry && m->geometry->index ? m->geometry->index->length() : 0;
+}
+
+void baked() {
+  forgetDevice();
+  tmap::built = true;
+  patch::PatchStore store;
+  {
+    Place p;
+    Editor ed(p.host(&store));
+    LoadedTile& t = p.west();
+    // two houses of five rectangles each, three bars of paint
+    CHECK(buildingCount(t) == 2 && corners(t, "bldg") == 60 && corners(t, "mark") == 18, "the houses and the paint are there (%zu outlines, %zu, %zu)", buildingCount(t), corners(t, "bldg"), corners(t, "mark"));
+    // a tap on the first house's roof: a building that can be taken away
+    CHECK(ed.tap(above(245, 155), DOWN) && ed.selected->kind == "building" && ed.selected->editable() && ed.selected->ref.n == 0 && ed.selected->ref.tile == t.key && std::abs(ed.selected->ref.at[0] - 245) < 0.01 &&
+              std::abs(ed.selected->ref.len - 40) < 0.11,
+          "the house is known by its outline");
+    const Thing house = *ed.selected;
+    CHECK(ed.tap(above(255, 155), DOWN) && ed.selected->kind == "building" && ed.selected->ref.n == 1, "its neighbour is another");
+    // hidden for now: its roof and three walls are out of the picture – the wall on the neighbour's outline stays
+    CHECK(hideThings(ed, {house}) && corners(t, "bldg") == 60 - 4 * 6 && ed.session.cursor == 1, "the house is hidden: %zu corners left", corners(t, "bldg"));
+    CHECK(ed.tap(above(245, 155), DOWN) && ed.selected->kind == "ground", "a tap there meets the ground");
+    CHECK(ed.tap(above(255, 155), DOWN) && ed.selected->kind == "building" && ed.selected->ref.n == 1, "the neighbour stands");
+    {
+      std::vector<float> pts;
+      std::vector<uint16_t> cnt;
+      std::vector<uint8_t> skip;
+      CHECK(!bakedRings(*p.set, t, pts, cnt, skip), "hidden only: its outline stays in the collisions");
+    }
+    std::vector<HiddenThing> hidden = hiddenThings(ed);
+    CHECK(hidden.size() == 1 && hidden[0].ref.k == "building" && showHidden(ed, hidden) == 1 && corners(t, "bldg") == 60 && ed.session.empty(), "brought back from the list");
+    // deleted: out of the picture and out of the collisions; undo
+    CHECK(removeThings(ed, {house}) && corners(t, "bldg") == 36, "deleted");
+    {
+      std::vector<float> pts;
+      std::vector<uint16_t> cnt;
+      std::vector<uint8_t> skip;
+      CHECK(bakedRings(*p.set, t, pts, cnt, skip) && cnt.size() == 1 && pts.size() == 8 && std::abs(pts[0] - 250) < 0.05, "the collisions have the neighbour's outline alone");
+    }
+    CHECK(p.set->count(patch::OpState::Applied) == 1 && p.set->count(patch::OpState::Orphaned) == 0 && p.set->count(patch::OpState::Unsupported) == 0, "the patch says: applied – %s", p.set->reportText().c_str());
+    CHECK(ed.undo() && corners(t, "bldg") == 60, "and back");
+    CHECK(ed.redo() && corners(t, "bldg") == 36, "deleted again");
+    // the paint of the street round a place: the bar at 140 m
+    CHECK(ed.tap(above(140, 300), DOWN) && ed.selected->kind == "edge", "the street");
+    const Thing paint = paintThing(ed.selected->x, ed.selected->y, ed.selected->z, 3);
+    CHECK(hideThings(ed, {paint}) && corners(t, "mark") == 12 && corners(t, "bldg") == 36, "the bar of paint is hidden (%zu)", corners(t, "mark"));
+    CHECK(hiddenThings(ed).size() == 1 && hiddenThings(ed)[0].ref.k == "paint", "and listed");
+    // a tile's lists made anew leave the masks alone
+    CHECK(ed.tap(above(180, 100), DOWN) && ed.set("h", Json(12)) && corners(t, "mark") == 12 && corners(t, "bldg") == 36, "after another change the masks hold");
+    CHECK(ed.finish("baked").has_value() && store.list.size() == 1, "Done");
+    const std::shared_ptr<patch::PatchDoc> doc = store.get(store.list[0].id);
+    CHECK(doc && doc->ops.size() == 3 && doc->ops[0].op == "del" && doc->ops[0].t.k == "building" && doc->ops[1].op == "hide" && doc->ops[1].t.k == "paint" && doc->ops[1].t.len == 3, "the patch: %zu operations", doc ? doc->ops.size() : 0);
+  }
+  // a game (no editor: nothing hides): the deleted house is gone, the hidden paint is there
+  {
+    auto set = std::make_shared<patch::PatchSet>();
+    store.addTo(*set, "");
+    Place p(set);
+    LoadedTile& t = p.west();
+    CHECK(corners(t, "bldg") == 60, "as the file has it before the game asks");
+    maskBaked(*p.tiles, *set, t);
+    CHECK(corners(t, "bldg") == 36 && corners(t, "mark") == 18, "the game: the house out, the paint there (%zu, %zu)", corners(t, "bldg"), corners(t, "mark"));
+    CHECK(set->count(patch::OpState::Orphaned) == 0 && set->count(patch::OpState::Unsupported) == 0 && set->count(patch::OpState::Applied) == 3, "nothing of the patch is lost: %s", set->reportText().c_str());
+  }
+  // a map built anew, the house listed at another place of its tile's list: found by where it stands
+  {
+    auto set = std::make_shared<patch::PatchSet>();
+    std::shared_ptr<patch::PatchDoc> doc = store.get(store.list[0].id);
+    doc->ops[0].t.n = 1;
+    doc->base.clear();
+    set->add(doc, true);
+    Place p(set);
+    maskBaked(*p.tiles, *set, p.west());
+    CHECK(corners(p.west(), "bldg") == 36 && findBuilding(p.west(), doc->ops[0].t, false) == 0, "found by its middle and its girth");
+    doc->ops[0].t.at = {400, 400};
+    set->add(doc, true);
+    maskBaked(*p.tiles, *set, p.west(), nullptr, true);
+    CHECK(corners(p.west(), "bldg") == 60 && set->count(patch::OpState::Orphaned) == 1, "a house that is not there: nothing is taken, and it is said");
+  }
+  tmap::built = false;
+}
+
+void copies() {
+  forgetDevice();
+  patch::PatchStore store;
+  Place p;
+  Editor ed(p.host(&store));
+  const double PI = 3.14159265358979323846;
+  // --- a copy turned: the two things swing round their middle, a sign's face turns with them ---
+  CHECK(ed.tap(above(140, 100.2), DOWN), "the lamp");
+  ed.adding = true;
+  CHECK(ed.tap(above(180, 100), DOWN) && ed.all().size() == 2, "and a tree");
+  ed.adding = false;
+  CHECK(pasteThings(ed, copyThings(chosen(ed)), 300, 200, PI / 2) && objectAt(p.west(), "lamp", 300, 220) && std::abs(treesOf(p.west())[10] - 300) < 0.02 && std::abs(treesOf(p.west())[12] - 180) < 0.02,
+        "a quarter turn: the lamp south of the middle, the tree north");
+  CHECK(ed.tap(above(150, 296.1), DOWN) && ed.selected->kind == "sign", "the sign beside the street");
+  CHECK(pasteThings(ed, copyThings(chosen(ed)), 300, 150, PI / 2) && postAt(p.west(), 300, 150) && std::abs(turnOf(postAt(p.west(), 300, 150)->yaw) - PI) < 0.001, "the sign's copy looks the other way round a quarter");
+  CHECK(ed.undo() && ed.undo(), "undone");
+  // --- along the road: the sign stands 4 m north of the street, 50 m from its beginning ---
+  CHECK(ed.tap(above(150, 296.1), DOWN) && repeatAlongRoad(ed, chosen(ed), 50, 0) == 2 && p.west().header.signs.size() == 4 && postAt(p.west(), 200, 296) && postAt(p.west(), 250, 296) && ed.session.cursor == 1,
+        "every 50 m on its side, as far as the street goes (%zu posts)", p.west().header.signs.size());
+  CHECK(std::abs(turnOf(postAt(p.west(), 200, 296)->yaw) - PI / 2) < 0.001, "facing as the first");
+  CHECK(ed.undo() && p.west().header.signs.size() == 2, "one step");
+  CHECK(ed.tap(above(150, 296.1), DOWN) && repeatAlongRoad(ed, chosen(ed), 50, 1) == 2 && postAt(p.west(), 200, 304) && postAt(p.west(), 250, 304) && std::abs(turnOf(postAt(p.west(), 200, 304)->yaw) - 3 * PI / 2) < 0.001,
+        "on the other side, turned round");
+  ed.undo();
+  CHECK(ed.tap(above(150, 296.1), DOWN) && repeatAlongRoad(ed, chosen(ed), 50, 2) == 2 && postAt(p.west(), 200, 304) && postAt(p.west(), 250, 296), "on both sides in turn");
+  ed.undo();
+  CHECK(ed.tap(above(150, 296.1), DOWN) && repeatAlongRoad(ed, chosen(ed), 30, 0) == 5, "every 30 m: both ways from where it stands (five more)");
+  ed.undo();
+  CHECK(ed.tap(above(140, 100.2), DOWN) && repeatAlongRoad(ed, chosen(ed), 50, 0) == 0 && ed.session.empty(), "the lamp is 200 m from any road: nothing");
 }
 
 void words() {
@@ -385,7 +599,8 @@ void words() {
     std::ifstream in(dir + l.code + ".json");
     const std::string json((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     CHECK(putTexts(l.code, json), "%s", l.code.c_str());
-    for (const char* key : {"ed.select", "ed.select.lasso", "ed.list", "ed.repeat", "ed.hide", "ed.add.forest", "ed.hint.forest", "ed.step.plant"}) {
+    for (const char* key : {"ed.select", "ed.select.lasso", "ed.list", "ed.repeat", "ed.hide", "ed.add.forest", "ed.hint.forest", "ed.step.plant", "ed.hidden", "ed.hidden.show", "ed.hidden.showAll", "ed.hidden.delete",
+                            "ed.hidden.hint", "ed.kind.paint", "ed.baked.hint", "ed.paint.title", "ed.paint.hint", "ed.paste.turn", "ed.repeat.road", "ed.repeat.same", "ed.repeat.other", "ed.repeat.both", "ed.repeat.noRoad"}) {
       const std::string own = text(key, l.code);
       CHECK(own != key && (l.code == "en" || own != text(key, "en")), "%s: %s is not translated", l.code.c_str(), key);
     }
@@ -398,6 +613,9 @@ void words() {
 int main() {
   many();
   screen();
+  hiddenList();
+  baked();
+  copies();
   words();
   if (failures) {
     std::printf("editor_things_test: %d failure(s)\n", failures);

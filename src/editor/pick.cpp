@@ -5,9 +5,11 @@
 #include <cmath>
 
 #include "core/geom.h"
+#include "editor/tools/baked.h"
 #include "editor/tools/road.h"
 #include "render/props.h"
 #include "ui/mapreport.h"
+#include "world/grid.h"
 
 namespace fs::ed {
 
@@ -218,6 +220,18 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
   if (!spot) return std::nullopt;
   if (spot->hit == "building") {
     if (!filter.buildings) return std::nullopt;
+    // (lane B: which building – the outline the tile keeps of it; it can be hidden and deleted: editor/tools/baked.h)
+    // (the tile the place lies in first; a building at a tile's rim may be listed in the tile beside it)
+    {
+      const std::string here = tileKey(gridIndex(spot->x, TILE), gridIndex(spot->z, TILE));
+      for (const bool own : {true, false})
+        for (auto& entry : w.tiles->tiles) {
+          const LoadedTile& tile = *entry.second;
+          if ((tile.key == here) != own) continue;
+          if (!own && (std::abs(spot->x - tile.header.cx) > tile.header.size / 2 + 60 || std::abs(spot->z - tile.header.cz) > tile.header.size / 2 + 60)) continue;
+          if (const long ring = buildingAt(tile, spot->x, spot->z); ring >= 0) return buildingThing(tile, static_cast<size_t>(ring), spot->x, spot->y, spot->z);
+        }
+    }
     Thing t;
     t.kind = "building";
     t.x = spot->x;
@@ -246,6 +260,20 @@ std::optional<Thing> findThing(const patch::Ref& ref, const PickWorld& w) {
     PolySample s;
     samplePolyline(e->pl, e->len / 2, s);
     return edgeThing(*e, s.x, s.y, s.z);
+  }
+  // (lane B: a building or a patch of road paint – there unless an operation in use takes it away)
+  if (bakedKind(ref.k)) {
+    if (ref.at.size() < 2) return std::nullopt;
+    const std::vector<std::string> keys = bakedTiles(ref);
+    const auto it = keys.empty() ? w.tiles->tiles.end() : w.tiles->tiles.find(keys[0]);
+    if (it == w.tiles->tiles.end()) return std::nullopt;
+    LoadedTile& tile = *it->second;
+    if (w.patches && bakedIsGone(*w.patches, tile, ref)) return std::nullopt;
+    const double y = w.tiles->heightAt(ref.at[0], ref.at[1]);
+    if (ref.k == "paint") return paintThing(ref.at[0], y, ref.at[1], ref.len);
+    const long ring = findBuilding(tile, ref, true);
+    if (ring < 0) return std::nullopt;
+    return buildingThing(tile, static_cast<size_t>(ring), ref.at[0], y, ref.at[1]);
   }
   for (auto& entry : w.tiles->tiles) {
     LoadedTile& tile = *entry.second;

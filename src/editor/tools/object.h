@@ -59,6 +59,26 @@ std::string likeness(const Thing& t);
 bool removeThings(Editor& ed, const std::vector<Thing>& things);
 /** Deleted for now: gone in the editor, not in the game (the operation `hide`; undo brings them back). */
 bool hideThings(Editor& ed, const std::vector<Thing>& things);
+// (both take the baked things too – a building, the road paint round a place: editor/tools/baked.h)
+
+// --- hidden for now: the list ----------------------------------------------------------------------------------
+
+/** Something an operation `hide` of one of the player's own patches keeps out of the editor's picture. */
+struct HiddenThing {
+  /** the patch that holds the operation: the work in progress, or a finished one kept on the device */
+  std::string patch;
+  /** what is hidden, as the operation names it */
+  patch::Ref ref;
+  /** where it is (NaN: the operation does not say) */
+  double x = 0;
+  double z = 0;
+};
+/** Everything hidden "for now", the last hidden first. */
+std::vector<HiddenThing> hiddenThings(const Editor& ed);
+/** "Bring back": the things are there again – their `hide` is taken out of its patch (not a step: nothing to undo).  How many. */
+int showHidden(Editor& ed, const std::vector<HiddenThing>& things);
+/** "Delete for good": there again, then deleted as one step (undo: they are there, not hidden). */
+bool deleteHidden(Editor& ed, const std::vector<HiddenThing>& things);
 /** A member set on every thing that has such a property (a number, or with `by` a number added to what each has). */
 bool setThings(Editor& ed, const std::vector<Thing>& things, const std::string& key, const Json& value, bool by = false);
 /** All moved by the same way. */
@@ -80,6 +100,13 @@ std::vector<Clip> copyThings(const std::vector<Thing>& things);
 bool pasteThings(Editor& ed, const std::vector<Clip>& clips, double x, double z, double turn = 0);
 /** Copies of the things every `spacing` metres along the line from where they stand to (x, z) – a row of lamps, of bollards, of trees. Returns how many rows of copies were made. */
 int repeatAlong(Editor& ed, const std::vector<Thing>& things, double x, double z, double spacing);
+/**
+ * Copies of the things every `spacing` metres along the road they stand at (the nearest within 40 m), both ways as
+ * far as that road goes between its junctions – each as far from the road's middle as the things are, and turned
+ * with the road.  `side`: 0 on their side, 1 on the other side, 2 on both in turn (the copies across the road are
+ * turned round: a lamp's arm, a sign's face still look at the road).  Returns how many places (0: no road near).
+ */
+int repeatAlongRoad(Editor& ed, const std::vector<Thing>& things, double spacing, int side);
 /** Copies as a pattern: `columns` × `rows` places `dx` and `dz` metres apart (the first is the things themselves), the rows turned by `turn`. */
 int repeatGrid(Editor& ed, const std::vector<Thing>& things, int columns, int rows, double dx, double dz, double turn = 0);
 

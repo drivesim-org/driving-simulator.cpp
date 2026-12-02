@@ -1,0 +1,386 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "editor/tools/baked.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "core/geom.h"
+#include "editor/tools/roadregen.h"
+#include "world/grid.h"
+
+namespace fs::ed {
+
+namespace {
+
+double round2(double v) { return std::round(v * 100) / 100; }
+
+/** how near the middle of a triangle must be to an outline to be a wall on it (m): the mesh's corners are whole centimetres */
+const double ON_OUTLINE = 0.3;
+/** … and to another building's outline to be a wall the two share */
+const double SHARED = 0.08;
+
+struct Rings {
+  const std::vector<float>* pts = nullptr;
+  const std::vector<uint16_t>* cnt = nullptr;
+  /** where each ring begins in `pts` (in numbers) */
+  std::vector<size_t> start;
+};
+
+Rings ringsOf(const LoadedTile& tile) {
+  Rings r;
+  // (only read: the tile's lookup is not const)
+  UnpackedTile& data = const_cast<LoadedTile&>(tile).data;
+  const SectionArray* pts = data.get("collPts");
+  const SectionArray* cnt = data.get("collCnt");
+  if (!pts || !cnt) return r;
+  r.pts = &pts->f32;
+  r.cnt = &cnt->u16;
+  size_t o = 0;
+  for (const uint16_t n : cnt->u16) {
+    r.start.push_back(o);
+    o += static_cast<size_t>(n) * 2;
+  }
+  // (a list that says more corners than there are: not to be trusted)
+  if (o > pts->f32.size()) r.start.clear();
+  return r;
+}
+
+std::vector<double> ringAt(const Rings& r, size_t i) {
+  std::vector<double> out;
+  if (i >= r.start.size()) return out;
+  const size_t n = (*r.cnt)[i];
+  out.reserve(n * 2);
+  for (size_t k = 0; k < n * 2; k++) out.push_back((*r.pts)[r.start[i] + k]);
+  return out;
+}
+
+/** the middle of an outline's corners, and its girth */
+void measure(const std::vector<double>& ring, double& cx, double& cz, double& girth) {
+  cx = cz = girth = 0;
+  const size_t n = ring.size() / 2;
+  if (!n) return;
+  for (size_t i = 0; i < n; i++) {
+    cx += ring[i * 2];
+    cz += ring[i * 2 + 1];
+    const size_t j = (i + 1) % n;
+    girth += std::hypot(ring[j * 2] - ring[i * 2], ring[j * 2 + 1] - ring[i * 2 + 1]);
+  }
+  cx /= static_cast<double>(n);
+  cz /= static_cast<double>(n);
+}
+
+/** how far a place is from an outline's line */
+double toOutline(double x, double z, const std::vector<double>& ring) {
+  double best = 1e300;
+  const size_t n = ring.size() / 2;
+  for (size_t i = 0; i < n; i++) {
+    const size_t j = (i + 1) % n;
+    const double ax = ring[i * 2], az = ring[i * 2 + 1], bx = ring[j * 2], bz = ring[j * 2 + 1];
+    const double t = projectOnSegment(x, z, ax, az, bx, bz);
+    best = std::min(best, std::hypot(x - (ax + (bx - ax) * t), z - (az + (bz - az) * t)));
+  }
+  return best;
+}
+
+struct Box {
+  double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;
+  void take(const std::vector<double>& ring, double pad) {
+    for (size_t i = 0; i + 1 < ring.size(); i += 2) {
+      x0 = std::min(x0, ring[i] - pad);
+      x1 = std::max(x1, ring[i] + pad);
+      z0 = std::min(z0, ring[i + 1] - pad);
+      z1 = std::max(z1, ring[i + 1] + pad);
+    }
+  }
+  bool has(double x, double z) const { return x >= x0 && x <= x1 && z >= z0 && z <= z1; }
+};
+
+bool sameBuild(const patch::PatchSet& set, const patch::PatchDoc& d) {
+  if (set.generated.empty()) return false;
+  for (const patch::Base& b : d.base)
+    if (b.generated == set.generated) return true;
+  return false;
+}
+
+bool inTile(const LoadedTile& tile, const patch::Ref& ref) {
+  for (const std::string& key : bakedTiles(ref))
+    if (key == tile.key) return true;
+  return false;
+}
+
+/**
+ * The operations that take baked things of this tile away, in their order: `visit(patch, op, state)` may say what
+ * became of each (`state`: where to write it, null for an operation that is not reported – `hide`).
+ */
+template <class Set, class Visit>
+void eachBakedOp(Set& set, const LoadedTile& tile, Visit&& visit) {
+  for (size_t pi = 0; pi < set.patches.size(); pi++) {
+    const patch::PatchDoc& d = *set.patches[pi].doc;
+    for (size_t oi = 0; oi < d.ops.size(); oi++) {
+      const patch::Op& o = d.ops[oi];
+      if (o.op != "del" && !(o.op == "hide" && set.hiding)) continue;
+      if (!bakedKind(o.t.k) || !inTile(tile, o.t)) continue;
+      visit(pi, oi, o, sameBuild(set, d));
+    }
+  }
+}
+
+BakedGone goneOf(const patch::PatchSet& set, const LoadedTile& tile, std::vector<std::array<size_t, 3>>* found) {
+  BakedGone out;
+  eachBakedOp(set, tile, [&](size_t pi, size_t oi, const patch::Op& o, bool same) {
+    const bool forGood = o.op == "del";
+    bool ok = false;
+    if (o.t.k == "paint") {
+      if (o.t.at.size() >= 2 && o.t.len > 0) {
+        out.paint.push_back({o.t.at[0], o.t.at[1], o.t.len});
+        ok = true;
+      }
+    } else {
+      const long ring = findBuilding(tile, o.t, same);
+      if (ring >= 0) {
+        ok = true;
+        const auto had = std::find(out.rings.begin(), out.rings.end(), static_cast<size_t>(ring));
+        if (had == out.rings.end()) {
+          out.rings.push_back(static_cast<size_t>(ring));
+          out.ringsForGood.push_back(forGood);
+        } else if (forGood) {
+          out.ringsForGood[static_cast<size_t>(had - out.rings.begin())] = true;
+        }
+      }
+    }
+    if (found && forGood) found->push_back({pi, oi, ok ? size_t{1} : size_t{0}});
+  });
+  return out;
+}
+
+}  // namespace
+
+bool bakedKind(const std::string& kind) { return kind == "building" || kind == "paint"; }
+
+std::vector<std::string> bakedTiles(const patch::Ref& ref) {
+  std::vector<std::string> out;
+  if (ref.k == "building") {
+    // (its outline is listed in one tile – said by the ref; else the tile its middle lies in)
+    if (!ref.tile.empty()) out.push_back(ref.tile);
+    else if (ref.at.size() >= 2) out.push_back(tileKey(gridIndex(ref.at[0], TILE), gridIndex(ref.at[1], TILE)));
+  } else if (ref.k == "paint" && ref.at.size() >= 2) {
+    const double r = std::clamp(ref.len, 0.0, 100.0);
+    const int ix = gridIndex(ref.at[0], TILE), iz = gridIndex(ref.at[1], TILE);
+    out.push_back(tileKey(ix, iz));
+    for (int jx = gridIndex(ref.at[0] - r, TILE); jx <= gridIndex(ref.at[0] + r, TILE); jx++)
+      for (int jz = gridIndex(ref.at[1] - r, TILE); jz <= gridIndex(ref.at[1] + r, TILE); jz++)
+        if (jx != ix || jz != iz) out.push_back(tileKey(jx, jz));
+  }
+  return out;
+}
+
+size_t buildingCount(const LoadedTile& tile) { return ringsOf(tile).start.size(); }
+
+std::vector<double> buildingRing(const LoadedTile& tile, size_t ring) { return ringAt(ringsOf(tile), ring); }
+
+Thing buildingThing(const LoadedTile& tile, size_t ring, double x, double y, double z) {
+  Thing t;
+  t.kind = "building";
+  t.x = x;
+  t.y = y;
+  t.z = z;
+  const std::vector<double> outline = buildingRing(tile, ring);
+  if (outline.size() < 6) return t;
+  double cx = 0, cz = 0, girth = 0;
+  measure(outline, cx, cz, girth);
+  t.tile = tile.key;
+  t.ref.k = "building";
+  t.ref.tile = tile.key;
+  t.ref.n = static_cast<int>(ring);
+  t.ref.at = {round2(cx), round2(cz)};
+  t.ref.len = std::round(girth * 10) / 10;
+  t.record = Json::makeObject();
+  t.record.set("x", Json(round2(cx)));
+  t.record.set("z", Json(round2(cz)));
+  Json p = Json::makeArray();
+  for (const double v : outline) p.push(Json(round2(v)));
+  t.record.set("p", std::move(p));
+  return t;
+}
+
+long buildingAt(const LoadedTile& tile, double x, double z, double reach) {
+  const Rings r = ringsOf(tile);
+  long best = -1;
+  double bestD = reach;
+  for (size_t i = 0; i < r.start.size(); i++) {
+    const std::vector<double> ring = ringAt(r, i);
+    if (ring.size() < 6) continue;
+    Box box;
+    box.take(ring, reach);
+    if (!box.has(x, z)) continue;
+    // (inside an outline: that building – a yard's wall inside another outline is rare enough)
+    if (pointInRing(x, z, ring)) {
+      const double d = -1 - toOutline(x, z, ring);
+      // (of two outlines that hold the place, the one whose line is nearer: the smaller, inner one)
+      if (best < 0 || bestD >= 0 || d > bestD) {
+        best = static_cast<long>(i);
+        bestD = d;
+      }
+      continue;
+    }
+    if (bestD < 0) continue;
+    const double d = toOutline(x, z, ring);
+    if (d < bestD) {
+      best = static_cast<long>(i);
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+long findBuilding(const LoadedTile& tile, const patch::Ref& ref, bool same) {
+  if (ref.k != "building" || ref.at.size() < 2) return -1;
+  const Rings r = ringsOf(tile);
+  const auto fits = [&](size_t i, double& far) {
+    const std::vector<double> ring = ringAt(r, i);
+    if (ring.size() < 6) return false;
+    double cx = 0, cz = 0, girth = 0;
+    measure(ring, cx, cz, girth);
+    far = std::hypot(cx - ref.at[0], cz - ref.at[1]);
+    return far <= 3 && (ref.len <= 0 || std::abs(girth - ref.len) <= 0.25 * ref.len);
+  };
+  double far = 0;
+  // its number, where the patch was made on this build and the outline there is the one meant
+  if (same && ref.n >= 0 && static_cast<size_t>(ref.n) < r.start.size() && (ref.tile.empty() || ref.tile == tile.key) && fits(static_cast<size_t>(ref.n), far) && far < 0.5) return ref.n;
+  // by its place and size
+  long best = -1;
+  double bestFar = 1e300;
+  int near = 0;
+  for (size_t i = 0; i < r.start.size(); i++) {
+    if (!fits(i, far)) continue;
+    if (far < 0.5) near++;
+    if (far < bestFar) {
+      bestFar = far;
+      best = static_cast<long>(i);
+    }
+  }
+  // (two outlines with the same middle and girth: not to be guessed)
+  if (near > 1) return -2;
+  return best;
+}
+
+Thing paintThing(double x, double y, double z, double radius) {
+  Thing t;
+  t.kind = "paint";
+  t.x = x;
+  t.y = y;
+  t.z = z;
+  t.tile = tileKey(gridIndex(x, TILE), gridIndex(z, TILE));
+  t.ref.k = "paint";
+  t.ref.at = {round2(x), round2(z)};
+  t.ref.len = std::round(radius * 10) / 10;
+  t.record = Json::makeObject();
+  t.record.set("x", Json(round2(x)));
+  t.record.set("z", Json(round2(z)));
+  t.record.set("r", Json(t.ref.len));
+  return t;
+}
+
+BakedGone bakedGone(const patch::PatchSet& set, const LoadedTile& tile) { return goneOf(set, tile, nullptr); }
+
+bool bakedIsGone(const patch::PatchSet& set, const LoadedTile& tile, const patch::Ref& ref) {
+  bool gone = false;
+  if (ref.k == "paint") {
+    eachBakedOp(set, tile, [&](size_t, size_t, const patch::Op& o, bool) { gone = gone || patch::sameThing(o.t, ref); });
+    return gone;
+  }
+  const long ring = findBuilding(tile, ref, true);
+  if (ring < 0) return false;
+  const BakedGone all = bakedGone(set, tile);
+  return std::find(all.rings.begin(), all.rings.end(), static_cast<size_t>(ring)) != all.rings.end();
+}
+
+void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const RoadRegen* roads, bool all) {
+  std::vector<std::array<size_t, 3>> found;
+  const BakedGone gone = goneOf(set, tile, &found);
+  for (const auto& f : found) {
+    patch::OpReport& r = set.patches[f[0]].report[f[1]];
+    r.state = f[2] ? patch::OpState::Applied : patch::OpState::Orphaned;
+    r.why = f[2] ? "" : "no such building is there";
+  }
+  // --- the buildings ---
+  if (!gone.rings.empty()) {
+    const Rings r = ringsOf(tile);
+    std::vector<std::vector<double>> out, others;
+    Box box;
+    for (size_t i = 0; i < r.start.size(); i++) {
+      const bool is = std::find(gone.rings.begin(), gone.rings.end(), i) != gone.rings.end();
+      if (is) {
+        out.push_back(ringAt(r, i));
+        box.take(out.back(), ON_OUTLINE);
+      }
+    }
+    // (the outlines that stay and come near: a wall on one of them is that building's too)
+    for (size_t i = 0; i < r.start.size(); i++) {
+      if (std::find(gone.rings.begin(), gone.rings.end(), i) != gone.rings.end()) continue;
+      std::vector<double> ring = ringAt(r, i);
+      Box b;
+      b.take(ring, 0);
+      if (b.x1 < box.x0 || b.x0 > box.x1 || b.z1 < box.z0 || b.z0 > box.z1) continue;
+      others.push_back(std::move(ring));
+    }
+    tiles.mask(tile.key, "bldg", [&](double x, double, double z) {
+      if (!box.has(x, z)) return false;
+      for (const std::vector<double>& ring : out) {
+        const double d = toOutline(x, z, ring);
+        if (d < SHARED) {
+          // a wall on the outline: its own, unless a building that stays has its outline there too
+          bool shared = false;
+          for (const std::vector<double>& o : others) shared = shared || toOutline(x, z, o) < SHARED;
+          if (!shared) return true;
+          continue;
+        }
+        if (d < ON_OUTLINE || pointInRing(x, z, ring)) return true;
+      }
+      return false;
+    });
+  } else if (all) {
+    tiles.mask(tile.key, "bldg", nullptr);
+  }
+  // --- the paint (the roads made anew have the paint of their old footprints masked: both hold) ---
+  if (!gone.paint.empty()) {
+    tiles.mask(tile.key, "mark", [&](double x, double, double z) {
+      for (const auto& p : gone.paint)
+        if (std::abs(x - p[0]) <= p[2] && std::abs(z - p[1]) <= p[2] && std::hypot(x - p[0], z - p[1]) <= p[2]) return true;
+      return roads && roads->masked(x, z);
+    });
+  } else if (all) {
+    if (roads && roads->tilesTouched().count(tile.key)) tiles.mask(tile.key, "mark", [&](double x, double, double z) { return roads->masked(x, z); });
+    else tiles.mask(tile.key, "mark", nullptr);
+  }
+}
+
+bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<float>& pts, std::vector<uint16_t>& cnt, std::vector<uint8_t>& skip) {
+  const BakedGone gone = bakedGone(set, tile);
+  bool any = false;
+  for (const bool g : gone.ringsForGood) any = any || g;
+  if (!any) return false;
+  const Rings r = ringsOf(tile);
+  const SectionArray* had = const_cast<LoadedTile&>(tile).data.get("collSkip");
+  pts.clear();
+  cnt.clear();
+  std::vector<bool> sides;
+  size_t side = 0;
+  for (size_t i = 0; i < r.start.size(); i++) {
+    const size_t n = (*r.cnt)[i];
+    const auto at = std::find(gone.rings.begin(), gone.rings.end(), i);
+    const bool away = at != gone.rings.end() && gone.ringsForGood[static_cast<size_t>(at - gone.rings.begin())];
+    if (!away) {
+      cnt.push_back(static_cast<uint16_t>(n));
+      for (size_t k = 0; k < n * 2; k++) pts.push_back((*r.pts)[r.start[i] + k]);
+      for (size_t k = 0; k < n; k++) sides.push_back(had ? ((side + k) >> 3) < had->u8.size() && (had->u8[(side + k) >> 3] & (1 << ((side + k) & 7))) != 0 : false);
+    }
+    side += n;
+  }
+  skip.assign((sides.size() + 7) / 8, 0);
+  for (size_t i = 0; i < sides.size(); i++)
+    if (sides[i]) skip[i >> 3] |= static_cast<uint8_t>(1 << (i & 7));
+  return true;
+}
+
+}  // namespace fs::ed

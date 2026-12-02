@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "core/geom.h"
+#include "editor/tools/road.h"
 #include "render/signart.h"
 
 namespace fs::ed {
@@ -14,6 +15,8 @@ namespace {
 
 /** the number a code begins with ("274.1-20" → 274) */
 int numberOf(const std::string& code) { return std::atoi(code.c_str()); }
+
+double round2(double v) { return std::round(v * 100) / 100; }
 
 std::string groupOf(const std::string& code) {
   const int n = numberOf(code);
@@ -328,6 +331,27 @@ std::optional<SignRule> signRuleOffer(const Editor& ed) {
   for (const std::string& plate : signPlates(ed)) {
     std::string kind;
     double number = 0;
+    // a one-way street: "no entry" (267) for who reads it, or the arrow of 220 along the road – the road tool
+    // says what that makes of its lanes
+    if (const std::string base = splitCode(plate).first; base == "267" || base.rfind("220", 0) == 0) {
+      int to = forward ? 2 : 1;
+      if (base != "267") {
+        // (the arrow points to the right of who looks at the plate – "-20" – or to the left; along the road's course?)
+        const double vx = std::sin(yaw), vz = std::cos(yaw);
+        const double side = base == "220-10" ? -1 : 1;
+        const double along = side * (-vz * at.tx + vx * at.tz);
+        if (std::abs(along) < 0.5) continue;
+        to = along > 0 ? 1 : 2;
+      }
+      const Json change = roadChange(roadThing.record, "dir", Json(to));
+      if (!change.isObject() || change.object.empty() || !rule.kind.empty()) continue;
+      for (const auto& m : change.object) {
+        rule.v.set(m.first, m.second);
+        rule.was.set(m.first, patch::memberAt(roadThing.record, m.first));
+      }
+      rule.kind = "oneway";
+      continue;
+    }
     const std::optional<Json> says = signMeaning(plate, forward, &kind, &number);
     if (!says) continue;
     bool news = false;
@@ -368,6 +392,186 @@ bool signApplyRule(Editor& ed, const SignRule& rule) {
   s.what = rule.roadName;
   s.ops = {o};
   return ed.apply(std::move(s));
+}
+
+// --- the signs a road's rule asks for (the other direction of the pair: the rule is there, the signs are put up) ---
+
+namespace {
+
+/** the plate that says a road's rule to who drives it in a direction ('' none): its zone, else its limit */
+std::string rulePlate(const Edge& e, bool forward) {
+  if (e.zone == 30) return "274.1";
+  if (e.zone == 7) return "325.1";
+  const double limit = e.zone > 0 ? e.zone : forward ? e.maxF : e.maxB;
+  if (!(limit > 0) || limit > 130) return "";
+  return "274-" + jsNumberText(limit);
+}
+
+/** are two plates of the same kind of rule (both say a speed or a zone)? */
+bool ruleFamily(const std::string& plate) {
+  const std::string base = splitCode(plate).first;
+  return base.rfind("274-", 0) == 0 || base == "274.1" || base.rfind("274.1-", 0) == 0 || base == "325.1";
+}
+
+/** did a patch of the player's (the work in progress among them) change that road's limit or zone? */
+bool ruleChanged(const Editor& ed, const patch::Ref& road) {
+  const patch::PatchSet* set = ed.host().patches.get();
+  if (!set) return false;
+  for (const patch::Loaded& l : set->patches) {
+    if (!l.mine) continue;
+    for (const patch::Op& o : l.doc->ops)
+      if (o.op == "set" && o.t.k == "edge" && o.v.isObject() && (o.v.has("mf") || o.v.has("mb") || o.v.has("z")) && patch::sameThing(o.t, road)) return true;
+  }
+  return false;
+}
+
+/** the speed a road has by itself where no sign says one */
+double usualLimit(const Edge& e) { return (e.flags & static_cast<int>(EF_URBAN)) ? 50 : 100; }
+
+}  // namespace
+
+std::optional<RoadSigns> roadSignOffer(const Editor& ed) {
+  const PickWorld w = ed.world();
+  if (!w.world || !w.tiles || !ed.selected || ed.selected->kind != "edge") return std::nullopt;
+  // the roads selected whose rule was changed, and the roads that go on from them
+  struct Entry {
+    const Edge* e;
+    bool forward;
+  };
+  std::vector<Entry> entries;
+  std::vector<const Edge*> changed;
+  const auto isChanged = [&](const Edge* e) { return std::find(changed.begin(), changed.end(), e) != changed.end(); };
+  const auto offer = [&](const Edge* e, bool forward) {
+    for (const Entry& have : entries)
+      if (have.e == e && have.forward == forward) return;
+    entries.push_back({e, forward});
+  };
+  for (const Thing& t : ed.all()) {
+    if (t.kind != "edge" || t.ref.n < 0 || changed.size() >= 200) continue;
+    const Edge* e = w.world->edges[t.ref.n];
+    if (e && ruleChanged(ed, t.ref) && !isChanged(e)) changed.push_back(e);
+  }
+  if (changed.empty()) return std::nullopt;
+  for (const Edge* e : changed) {
+    offer(e, true);
+    offer(e, false);
+    // who leaves it into the one road that goes on: that road's rule begins there
+    for (const Node* n : {e->a, e->b}) {
+      if (!n || n->stub || n->arms.size() != 2) continue;
+      for (const Arm* arm : n->arms)
+        if (arm->edge && arm->edge != e) offer(arm->edge, arm->edge->a == n);
+    }
+  }
+  RoadSigns out;
+  for (const Entry& en : entries) {
+    const Edge& e = *en.e;
+    if ((en.forward ? e.lanesF : e.lanesB) == 0 || e.len < 8) continue;
+    const std::string want = rulePlate(e, en.forward);
+    if (want.empty()) continue;
+    const Node* n = en.forward ? e.a : e.b;
+    if (!n || n->stub) continue;
+    // what the roads say that lead here
+    std::vector<const Edge*> before;
+    for (const Arm* arm : n->arms)
+      if (arm->edge && arm->edge != &e) before.push_back(arm->edge);
+    if (before.empty()) continue;
+    bool needed = false;
+    if (before.size() == 1) {
+      const Edge& p = *before[0];
+      // (driven towards this junction: along its course if it ends here)
+      const bool pForward = p.b == n;
+      if ((pForward ? p.lanesF : p.lanesB) == 0) needed = isChanged(&e);
+      else needed = rulePlate(p, pForward) != want && (isChanged(&e) || isChanged(&p));
+    } else if (isChanged(&e)) {
+      // after a junction: a zone where another road is none of it, a limit that is not the usual one
+      if (e.zone > 0) {
+        for (const Edge* p : before) needed = needed || p->zone != e.zone;
+      } else {
+        needed = (en.forward ? e.maxF : e.maxB) != usualLimit(e);
+      }
+    }
+    if (!needed) continue;
+    // where it stands: on the right of who comes, a few metres into the road
+    const double cut = en.forward ? e.cutA : e.cutB;
+    const double into = std::min(cut + 3, e.len / 2);
+    const double s = en.forward ? into : e.len - into;
+    PolySample at;
+    samplePolyline(e.pl, s, at);
+    const double dir = en.forward ? 1 : -1;
+    // (left of the road's course, seen from above with x east and z south)
+    const double nx = at.tz, nz = -at.tx;
+    const double side = e.width / 2 + 1.0;
+    const double x = round2(at.x - dir * nx * side), z = round2(at.z - dir * nz * side);
+    // the posts that stand at this beginning of the road and are read the same way
+    bool there = false;
+    std::optional<Thing> other;
+    size_t otherPlate = 0;
+    for (auto& entry : w.tiles->tiles) {
+      const LoadedTile& tile = *entry.second;
+      for (size_t i = 0; i < tile.header.signs.size() && !there; i++) {
+        const SignPost& p = tile.header.signs[i];
+        if (std::abs(p.x - at.x) > 40 || std::abs(p.z - at.z) > 40 || std::abs(p.y - at.y) > 4) continue;
+        PolyProjection proj;
+        projectOnPolyline(e.pl, p.x, p.z, proj);
+        const double along = en.forward ? proj.s : e.len - proj.s;
+        if (along > cut + 25 || proj.d2 > (e.width / 2 + 6) * (e.width / 2 + 6)) continue;
+        PolySample ps;
+        samplePolyline(e.pl, proj.s, ps);
+        if ((ps.tx * std::sin(p.yaw) + ps.tz * std::cos(p.yaw) > 0) != en.forward) continue;
+        for (size_t k = 0; k < p.s.size(); k++) {
+          if (splitCode(p.s[k]).first == want) there = true;
+          else if (ruleFamily(p.s[k]) && !other) {
+            other = signThing(tile, i, w.patches);
+            otherPlate = k;
+          }
+        }
+      }
+      if (there) break;
+    }
+    if (there) continue;
+    patch::Op o;
+    if (other && other->editable()) {
+      // a post that says another speed there: it gets the new plate
+      Json plates = other->record.at("s");
+      if (!plates.isArray() || otherPlate >= plates.array.size()) continue;
+      plates.array[otherPlate] = Json(want);
+      o.op = "set";
+      o.t = other->ref;
+      o.v = Json::makeObject();
+      o.v.set("s", plates);
+      o.was = Json::makeObject();
+      o.was.set("s", other->record.at("s"));
+    } else {
+      o.op = "add";
+      o.k = "sign";
+      o.v = Json::makeObject();
+      o.v.set("x", Json(x));
+      o.v.set("z", Json(z));
+      const double y = ed.standAt(x, z, at.y);
+      if (y == y) o.v.set("y", Json(round2(y)));
+      o.v.set("yaw", Json(std::round(std::atan2(dir * at.tx, dir * at.tz) * 10000) / 10000));
+      o.v.set("h", Json(2.2));
+      Json plates = Json::makeArray();
+      plates.push(Json(want));
+      o.v.set("s", std::move(plates));
+    }
+    out.ops.push_back(std::move(o));
+  }
+  if (out.ops.empty()) return std::nullopt;
+  return out;
+}
+
+int placeRoadSigns(Editor& ed) {
+  std::optional<RoadSigns> offer = roadSignOffer(ed);
+  if (!offer) return 0;
+  Step s;
+  s.label = "ed.step.signs";
+  s.what = std::to_string(offer->ops.size());
+  for (patch::Op& o : offer->ops)
+    if (o.op == "add") o.id = ed.session.newThingId();
+  const int n = static_cast<int>(offer->ops.size());
+  s.ops = std::move(offer->ops);
+  return ed.apply(std::move(s)) ? n : 0;
 }
 
 }  // namespace fs::ed

@@ -101,4 +101,23 @@ std::optional<SignRule> signRuleOffer(const Editor& ed);
 /** The road is told: one step; the traffic's rules follow at once. */
 bool signApplyRule(Editor& ed, const SignRule& rule);
 
+// --- the signs a rule asks for (the other way round: the road has the rule, the signs are put up) ---------
+
+/** What would be put up. */
+struct RoadSigns {
+  /** posts to put up (`add`, still without an id) and posts whose plate gets the new number (`set`) */
+  std::vector<patch::Op> ops;
+};
+/**
+ * For the roads that are selected and whose speed limit or zone a patch of the player's changed: the signs
+ * that say so and do not stand there yet – where each such road begins, for each direction that is driven,
+ * on the right of who comes, and where the one road that goes on from it begins (its own speed again).  A
+ * road that just continues another with the same rule needs none; after a junction only what is not the usual
+ * speed is signed.  A post that says another speed at that place gets the new plate instead of a second post.
+ * None: no road selected, none of them changed, or everything stands already.
+ */
+std::optional<RoadSigns> roadSignOffer(const Editor& ed);
+/** They are put up: one step.  How many posts are new or changed. */
+int placeRoadSigns(Editor& ed);
+
 }  // namespace fs::ed
