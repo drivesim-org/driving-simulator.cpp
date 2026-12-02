@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Unește-le pe cele alese ({n})",
 "ed.pm.merged":"{n} patch-uri sunt acum unul: {title}",
 "ed.pm.mergeFailed":"Aceste patch-uri nu au putut fi unite",
-"ed.pm.appliedHint":"Acest patch face acum parte din hartă. Îți poți șterge copia."
+"ed.pm.appliedHint":"Acest patch face acum parte din hartă. Îți poți șterge copia.",
+"ed.aerial.elsewhere":"Acest loc în altă parte:"
 }

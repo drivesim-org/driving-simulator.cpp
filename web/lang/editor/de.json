@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Ausgewählte zusammenführen ({n})",
 "ed.pm.merged":"{n} Patches sind jetzt einer: {title}",
 "ed.pm.mergeFailed":"Diese Patches konnten nicht zusammengeführt werden",
-"ed.pm.appliedHint":"Dieser Patch ist jetzt Teil der Karte. Du kannst deine Kopie löschen."
+"ed.pm.appliedHint":"Dieser Patch ist jetzt Teil der Karte. Du kannst deine Kopie löschen.",
+"ed.aerial.elsewhere":"Dieser Ort anderswo:"
 }

@@ -166,19 +166,19 @@ int main() {
     CHECK(std::abs(priceSet - (usual + 0.10)) < 1e-9, "ten cents up: the game's price of %s there is %.3f (was %.3f)", fuel.c_str(), priceSet, usual);
     CHECK(wordsOf(shell.panel.querySelector(".ed-price-row output")).find(plat::formatNumber(priceSet, "en-GB", {.minimumFractionDigits = 3, .maximumFractionDigits = 3})) == 0, "the sheet says so: %s", wordsOf(shell.panel.querySelector(".ed-price-row output")).c_str());
     if (built) {
+      // (the stations of other tiles stay; the one whose tile was made anew is another object)
+      const auto same = [&] {
+        int n = 0;
+        for (const ObjectPtr& m : game.services->group->children)
+          for (const ObjectPtr& old : models) n += m == old;
+        return n;
+      };
       for (int i = 0; i < 600; i++) {
         picture();
-        bool anew = !game.services->group->children.empty();
-        for (const ObjectPtr& m : game.services->group->children)
-          for (const ObjectPtr& old : models) anew = anew && m != old;
-        if (anew && i > 5) break;
+        if (i > 5 && same() < static_cast<int>(models.size()) && game.services->group->children.size() >= models.size()) break;
       }
-      bool anew = !game.services->group->children.empty();
-      int same = 0;
-      for (const ObjectPtr& m : game.services->group->children)
-        for (const ObjectPtr& old : models) same += m == old;
-      // (the stations of other tiles stay; the one whose tile was made anew is another object)
-      CHECK(anew && same < static_cast<int>(models.size()), "the station's model – its price sign – is made anew (%d of %zu are the same)", same, models.size());
+      CHECK(same() < static_cast<int>(models.size()) && game.services->group->children.size() >= models.size(), "the station's model – its price sign – is made anew (%d of %zu are the same, %zu stand)", same(), models.size(),
+            game.services->group->children.size());
     }
     shell.openPanel("");
     shell.lookAt(carX, carZ);

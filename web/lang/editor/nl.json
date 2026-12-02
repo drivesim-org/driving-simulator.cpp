@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Gekozen samenvoegen ({n})",
 "ed.pm.merged":"{n} patches zijn nu één: {title}",
 "ed.pm.mergeFailed":"Deze patches konden niet worden samengevoegd",
-"ed.pm.appliedHint":"Deze patch maakt nu deel uit van de kaart. Je kunt je kopie verwijderen."
+"ed.pm.appliedHint":"Deze patch maakt nu deel uit van de kaart. Je kunt je kopie verwijderen.",
+"ed.aerial.elsewhere":"Deze plek elders:"
 }

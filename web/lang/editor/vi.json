@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Gộp các bản đã chọn ({n})",
 "ed.pm.merged":"{n} bản vá giờ là một: {title}",
 "ed.pm.mergeFailed":"Không thể gộp các bản vá này",
-"ed.pm.appliedHint":"Bản vá này hiện đã là một phần của bản đồ. Bạn có thể xóa bản sao của mình."
+"ed.pm.appliedHint":"Bản vá này hiện đã là một phần của bản đồ. Bạn có thể xóa bản sao của mình.",
+"ed.aerial.elsewhere":"Địa điểm này ở nơi khác:"
 }

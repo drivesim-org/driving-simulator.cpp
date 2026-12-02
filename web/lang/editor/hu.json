@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"A kiválasztottak egyesítése ({n})",
 "ed.pm.merged":"{n} javítócsomagból egy lett: {title}",
 "ed.pm.mergeFailed":"Ezeket a javítócsomagokat nem sikerült egyesíteni",
-"ed.pm.appliedHint":"Ez a javítócsomag már a térkép része. A saját példányodat törölheted."
+"ed.pm.appliedHint":"Ez a javítócsomag már a térkép része. A saját példányodat törölheted.",
+"ed.aerial.elsewhere":"Ez a hely máshol:"
 }

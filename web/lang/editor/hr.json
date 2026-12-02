@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Spoji odabrane ({n})",
 "ed.pm.merged":"{n} zakrpa sada je jedna: {title}",
 "ed.pm.mergeFailed":"Ove zakrpe nije bilo moguće spojiti",
-"ed.pm.appliedHint":"Ova je zakrpa sada dio karte. Svoju kopiju možete izbrisati."
+"ed.pm.appliedHint":"Ova je zakrpa sada dio karte. Svoju kopiju možete izbrisati.",
+"ed.aerial.elsewhere":"Ovo mjesto drugdje:"
 }

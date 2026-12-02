@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Unisci le scelte ({n})",
 "ed.pm.merged":"{n} patch sono ora una sola: {title}",
 "ed.pm.mergeFailed":"Non è stato possibile unire queste patch",
-"ed.pm.appliedHint":"Questa patch fa ora parte della mappa. Puoi eliminare la tua copia."
+"ed.pm.appliedHint":"Questa patch fa ora parte della mappa. Puoi eliminare la tua copia.",
+"ed.aerial.elsewhere":"Questo luogo altrove:"
 }

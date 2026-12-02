@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Bashko të zgjedhurat ({n})",
 "ed.pm.merged":"{n} patch-e tani janë një: {title}",
 "ed.pm.mergeFailed":"Këto patch-e nuk u bashkuan dot",
-"ed.pm.appliedHint":"Ky patch tani është pjesë e hartës. Mund ta fshini kopjen tuaj."
+"ed.pm.appliedHint":"Ky patch tani është pjesë e hartës. Mund ta fshini kopjen tuaj.",
+"ed.aerial.elsewhere":"Ky vend diku tjetër:"
 }

@@ -399,3 +399,4 @@
 {"ed.pm.merged", "{n} patches are one now: {title}"},
 {"ed.pm.mergeFailed", "These patches could not be merged"},
 {"ed.pm.appliedHint", "This patch is part of the map now. You may delete your copy."},
+{"ed.aerial.elsewhere", "This place elsewhere:"},

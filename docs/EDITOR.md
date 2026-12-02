@@ -874,7 +874,8 @@ blobs, IndexedDB in the browser, files in the app's folder natively – for `ed/
   puts the view above (the only view a picture is true to scale in; from the side the layer is hidden).
 - *Sources.* **Open aerial photos** – the game's own layer (`reality/aerial.h`): the 14 states' open orthophotos
   with Sentinel-2 under them, each state's credit in the corner while its pictures are on the screen; where no
-  state has open pictures (Hamburg, Sachsen-Anhalt) the panel names the state's own portal. **My own service** – an
+  state has open pictures (Hamburg, Sachsen-Anhalt) the panel names the state's own portal, and it always links the
+  place looked at in OpenStreetMap and OpenAerialMap ("This place elsewhere" – to look at, in another tab). **My own service** – an
   address typed in: a WMS (it must speak EPSG:25832, the map's frame – asked on the game's tile grid) with its
   layer, or tiles by `{z}/{x}/{y}` (Web Mercator, laid onto the map's frame by their corners as Sentinel's are);
   its name and licence as the player says them. The address – with a key, if it has one – is kept on the device

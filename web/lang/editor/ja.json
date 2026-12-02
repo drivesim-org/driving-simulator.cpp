@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"選んだものを統合 ({n})",
 "ed.pm.merged":"{n} 個のパッチが 1 つになりました: {title}",
 "ed.pm.mergeFailed":"これらのパッチは統合できませんでした",
-"ed.pm.appliedHint":"このパッチはマップの一部になりました。手元のコピーは削除してかまいません。"
+"ed.pm.appliedHint":"このパッチはマップの一部になりました。手元のコピーは削除してかまいません。",
+"ed.aerial.elsewhere":"この場所を他で見る:"
 }

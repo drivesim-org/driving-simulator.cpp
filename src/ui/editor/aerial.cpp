@@ -663,6 +663,24 @@ void AerialPanel::panel(const dom::El& into) {
     }
     into.append(el("p", "ed-muted", t("ed.aerial.worldNote")));
   }
+  // the same place somewhere else – other maps and pictures, to look at (not sources of this editor)
+  if (const EditCamera* view = host.view ? host.view() : nullptr) {
+    const std::array<double, 2> origin = host.origin ? host.origin() : std::array<double, 2>{0, 0};
+    const auto [lat, lon] = utm32ToLatLon(origin[0] + view->x, origin[1] - view->z);
+    if (std::isfinite(lat) && std::isfinite(lon)) {
+      const dom::El p = el("p", "ed-muted ed-aerial-else", t("ed.aerial.elsewhere") + " ");
+      const auto link = [&](const char* name, const std::string& address) {
+        const dom::El a = el("a", "ed-link", name);
+        a.setAttribute("href", address);
+        a.setAttribute("target", "_blank");
+        a.setAttribute("rel", "noopener noreferrer");
+        p.append(a);
+      };
+      link("OpenStreetMap", "https://www.openstreetmap.org/#map=18/" + toFixed(lat, 5) + "/" + toFixed(lon, 5));
+      link("OpenAerialMap", "https://map.openaerialmap.org/#/" + toFixed(lon, 5) + "," + toFixed(lat, 5) + ",17");
+      into.append(p);
+    }
+  }
   // how it is shown
   {
     const dom::El r = el("div", "ed-row ed-aerial-mode");

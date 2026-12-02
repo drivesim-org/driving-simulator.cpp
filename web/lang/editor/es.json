@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Fusionar los elegidos ({n})",
 "ed.pm.merged":"{n} parches son ahora uno: {title}",
 "ed.pm.mergeFailed":"No se pudieron fusionar estos parches",
-"ed.pm.appliedHint":"Este parche ya forma parte del mapa. Puedes borrar tu copia."
+"ed.pm.appliedHint":"Este parche ya forma parte del mapa. Puedes borrar tu copia.",
+"ed.aerial.elsewhere":"Este lugar en otros sitios:"
 }

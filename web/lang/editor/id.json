@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Gabungkan yang dipilih ({n})",
 "ed.pm.merged":"{n} patch kini menjadi satu: {title}",
 "ed.pm.mergeFailed":"Patch-patch ini tidak dapat digabungkan",
-"ed.pm.appliedHint":"Patch ini sekarang menjadi bagian dari peta. Anda boleh menghapus salinan Anda."
+"ed.pm.appliedHint":"Patch ini sekarang menjadi bagian dari peta. Anda boleh menghapus salinan Anda.",
+"ed.aerial.elsewhere":"Tempat ini di situs lain:"
 }

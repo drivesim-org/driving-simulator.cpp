@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Seçilenleri birleştir ({n})",
 "ed.pm.merged":"{n} yama artık tek yama: {title}",
 "ed.pm.mergeFailed":"Bu yamalar birleştirilemedi",
-"ed.pm.appliedHint":"Bu yama artık haritanın bir parçası. Kendi kopyanızı silebilirsiniz."
+"ed.pm.appliedHint":"Bu yama artık haritanın bir parçası. Kendi kopyanızı silebilirsiniz.",
+"ed.aerial.elsewhere":"Bu yer başka yerde:"
 }

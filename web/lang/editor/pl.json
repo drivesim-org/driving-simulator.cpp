@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Scal wybrane ({n})",
 "ed.pm.merged":"{n} łatek to teraz jedna: {title}",
 "ed.pm.mergeFailed":"Nie udało się scalić tych łatek",
-"ed.pm.appliedHint":"Ta łatka jest już częścią mapy. Możesz usunąć swoją kopię."
+"ed.pm.appliedHint":"Ta łatka jest już częścią mapy. Możesz usunąć swoją kopię.",
+"ed.aerial.elsewhere":"To miejsce gdzie indziej:"
 }

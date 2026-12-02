@@ -291,6 +291,11 @@ void screen() {
         "More → Picture from the air: off, with the note on what the services learn");
   CHECK(shell->panel.querySelectorAll(".ed-aerial-source .ed-choice").size() == 3 && shell->panel.querySelector(".ed-aerial-source .ed-choice.on").dataset("source") == "open" && wordsOf(shell->panel.querySelector(".ed-aerial-none")).find("DE-HH") != std::string::npos,
         "the sources: the open pictures chosen; where none are open is said");
+  {
+    const std::vector<El> links = shell->panel.querySelectorAll(".ed-aerial-else a");
+    CHECK(links.size() == 2 && links[0].getAttribute("href").find("https://www.openstreetmap.org/#map=18/51.") == 0 && links[1].getAttribute("href").find("openaerialmap.org") != std::string::npos && links[0].getAttribute("target") == "_blank",
+          "the same place elsewhere: two links (%s)", links.empty() ? "" : links[0].getAttribute("href").c_str());
+  }
   CHECK(!shell->view.top, "(the view is not from above yet)");
   shell->panel.querySelector(".ed-aerial-on").click();
   CHECK(aerial->on && shell->view.top && wordsOf(shell->panel.querySelector(".ed-message")).find("seen from above") != std::string::npos, "switched on: the view goes above, and says so");

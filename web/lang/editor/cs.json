@@ -398,5 +398,6 @@
 "ed.pm.mergeDo":"Sloučit vybrané ({n})",
 "ed.pm.merged":"{n} záplat je nyní jedna: {title}",
 "ed.pm.mergeFailed":"Tyto záplaty se nepodařilo sloučit",
-"ed.pm.appliedHint":"Tato záplata je nyní součástí mapy. Svou kopii můžete smazat."
+"ed.pm.appliedHint":"Tato záplata je nyní součástí mapy. Svou kopii můžete smazat.",
+"ed.aerial.elsewhere":"Toto místo jinde:"
 }
