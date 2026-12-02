@@ -420,6 +420,8 @@ kbd {
 .touch .mb { padding: 11px 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.07); color: var(--text); font: inherit; font-size: 14px; }
 .touch .mb.on { background: var(--accent); color: #111; border-color: var(--accent); }
 .touch .mb.mb-close { background: rgba(255, 255, 255, 0.14); color: #fff; font-size: 18px; }
+/* (the port's: what cannot be done now – "Turn around" in the tram, in a lesson – is greyed out) */
+.touch .mb:disabled { opacity: 0.4; cursor: default; }
 /* with the fingers on the screen: the map moves to the top row, left of the signs (the pedals, gears and
    handbrake have the right-hand side), a compact speed strip, no fault counter */
 .hud.touchmode .map { right: 214px; top: 8px; bottom: auto; width: 96px; height: 96px; }
@@ -934,6 +936,9 @@ span.st-cls { cursor: default; }
 #ui > .crane-ui { pointer-events: none; }
 .crane-ui { position: absolute; inset: 0; pointer-events: none; }
 .crane-ui[hidden] { display: none; }
+/* (port, issue #1 of 2.1.1: the panel carries the class "touch" on a phone, and the HUD's rule ".touch { display: none }"
+   hid all of it there – the set-up buttons, the joysticks, «Crane»/«Drive»; 1.7.7 has the same rules) */
+.crane-ui.touch:not([hidden]) { display: block; }
 .crane-ui > * { pointer-events: auto; position: absolute; }
 .crane-lmi { right: 14px; top: 14px; width: 236px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 12.5px; line-height: 1.35; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 5px; pointer-events: none; }
 .crane-lmi[hidden] { display: none; }

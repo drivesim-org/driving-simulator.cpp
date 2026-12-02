@@ -45,6 +45,9 @@ struct {
 } const KEYS;
 
 /** A button that is held (a dead man's button: it moves only while held). */
+/** (port) let go sooner than this after pressing (ms): a tap or a click, not a hold – a set-up button then goes on by itself */
+constexpr double SETUP_TAP_MS = 350;
+
 El holdButton(const std::string& cls, const std::string& label, std::function<void(bool)> hold) {
   El b = el("button", cls, label);
   b.type("button");
@@ -210,11 +213,34 @@ CranePanel::CranePanel(const El& parent, std::function<std::string()> lang) : la
   // ---- the set-up: outrigger beams, jacks, levelling
   setup = el("div", "crane-setup");
   const auto hold = [this](const std::string& cls, std::function<void(bool)> set) {
-    El b = holdButton("crane-btn " + cls, "", [this, set](bool on) {
-      set(on);
-      if (on) onClick();
+    const int i = static_cast<int>(setupButtons.size());
+    El b = holdButton("crane-btn " + cls, "", [this, set, i](bool on) {
+      if (on) {
+        // (port: a tapped one going on by itself stops – this one is held now, or it was the one, tapped again)
+        const bool again = latched == i;
+        unlatch();
+        stopping = again ? i : -1;
+        if (again) return;
+        set(true);
+        setupDownAt = plat::nowMs();
+        onClick();
+        return;
+      }
+      // (the press that stopped it: nothing more)
+      if (stopping == i) {
+        stopping = -1;
+        return;
+      }
+      // (port: let go at once – a tap, a click: it goes on by itself, lit, until unlatched)
+      if (plat::nowMs() - setupDownAt < SETUP_TAP_MS) {
+        latched = i;
+        setupButtons[static_cast<size_t>(i)].addClass("on");
+        return;
+      }
+      set(false);
     });
     setupButtons.push_back(b);
+    setupSet.push_back(set);
     setup.append(b);
     return b;
   };
@@ -282,6 +308,7 @@ void CranePanel::show(const std::optional<CraneType>& type) {
   root.hidden(!type);
   if (!type) {
     active = false;
+    unlatch();
     left->release();
     right->release();
     HELD().clear();
@@ -373,6 +400,8 @@ CraneControls CranePanel::read(double dt) {
   if (key(KEYS.jacksDown)) out.jacks = 1;
   if (key(KEYS.jacksUp)) out.jacks = -1;
   if (key(KEYS.level)) out.level = true;
+  // (port: a set-up key held – or the gamepad's – stops a tapped button going on by itself)
+  bool setupHeld = key(KEYS.beamsOut) || key(KEYS.beamsIn) || key(KEYS.jacksDown) || key(KEYS.jacksUp) || key(KEYS.level);
   // a gamepad: the two sticks; A slings or lets go, B changes to driving, X the creep speed, Y levels, the cross the outriggers
   const std::vector<plat::GamepadState> pads = plat::getGamepads();
   const plat::GamepadState* gp = nullptr;
@@ -400,14 +429,24 @@ CraneControls CranePanel::read(double dt) {
     if (on(14)) out.beams = -1;
     if (on(13)) out.jacks = 1;
     if (on(12)) out.jacks = -1;
+    if (on(3) || on(12) || on(13) || on(14) || on(15)) setupHeld = true;
     padPrev = b;
   }
+  if (setupHeld) unlatch();
   const auto c = [](double v) { return std::max(-1.0, std::min(1.0, v)); };
   out.lx = c(out.lx);
   out.ly = c(out.ly);
   out.rx = c(out.rx);
   out.ry = c(out.ry);
   return out;
+}
+
+void CranePanel::unlatch() {
+  if (latched < 0) return;
+  const size_t i = static_cast<size_t>(latched);
+  latched = -1;
+  setupButtons[i].removeClass("on");
+  setupSet[i](false);
 }
 
 bool CranePanel::fine() const {

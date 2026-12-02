@@ -40,6 +40,10 @@ constexpr double REACT = 0.8;
 constexpr int CELLS = 512;
 /** from this far from the player (m) people take a step every third frame only – too small to see the difference */
 constexpr double LOD = 90;
+/** how far round their middle somebody on foot is solid for a vehicle (m; 2.1.2 – the original had nobody solid) */
+constexpr double BODY_R = 0.3;
+/** how far from where they want to cross people walk to a zebra crossing or a light to cross there (m; 2.1.2) */
+constexpr double MARKED_DETOUR = 90;
 
 /** what somebody is doing */
 namespace MODE {
@@ -862,6 +866,19 @@ void Crowd::planAlong(Person& p, bool turned) {
       // over the street to it: at a crossing near it, else straight over where it is
       const CrossingJson* nearC = crossingNear(e, p.gS, 35);
       const CrossingJson* c = nearC && (ahead(nearC->s) || std::abs(nearC->s - s0) < 1) ? nearC : nullptr;
+      if (!c) {
+        // (2.1.2: a zebra crossing or a light on the way, further off – they go over there rather than between the
+        // cars anywhere; the original went straight over where the goal was when none was within 35 m of it)
+        double bd = MARKED_DETOUR;
+        for (const CrossingJson& m : e.xings) {
+          if (m.k != XING_ZEBRA && m.k != XING_SIGNAL) continue;
+          const double d = std::abs(m.s - p.gS);
+          if (d < bd && (ahead(m.s) || std::abs(m.s - s0) < 1)) {
+            bd = d;
+            c = &m;
+          }
+        }
+      }
       // (at the crossing – somewhere along its stripes –, else where the goal is, or right here when it lies behind)
       double xs;
       if (c) xs = clamp(c->s + (rnd() - 0.5) * std::max(0.0, c->w - 1.4), lo, hi);
@@ -2111,7 +2128,8 @@ double Crowd::toLine(const Veh& V, const Person& p, double reach) {
 
 void Crowd::endanger(Person& p, const PlayerState& pl, std::vector<TrafficEvent>& events) {
   const double sp = std::abs(pl.speed);
-  if (sp < 1.2) return;
+  // (2.1.2: somebody on foot is solid – a vehicle that rolls into them stops at them, whatever its speed)
+  if (sp < 0.3) return;
   const double dx = p.x - pl.x;
   const double dz = p.z - pl.z;
   const double r = pl.length / 2 + 3;
@@ -2121,6 +2139,44 @@ void Crowd::endanger(Person& p, const PlayerState& pl, std::vector<TrafficEvent>
   const double lf = dx * fx + dz * fz;
   const double lr = dx * -fz + dz * fx;
   const double d = len(std::max(0.0, std::abs(lf) - pl.length / 2), std::max(0.0, std::abs(lr) - pl.width / 2));
+  if (d < BODY_R) {
+    // touched: the vehicle is pushed back out of them (the event "contact", as from a car of the traffic) – they are not
+    // pushed through it (1.7.7 moved them aside, out of its way, and the vehicle went on as if nobody were there)
+    double nl, nr, depth;
+    if (d > 1e-6) {
+      const double cl = clamp(lf, -pl.length / 2, pl.length / 2);
+      const double cr = clamp(lr, -pl.width / 2, pl.width / 2);
+      nl = (cl - lf) / d;
+      nr = (cr - lr) / d;
+      depth = BODY_R - d;
+    } else {
+      // (their middle inside the vehicle: out by the shorter way)
+      const double inL = pl.length / 2 - std::abs(lf);
+      const double inR = pl.width / 2 - std::abs(lr);
+      if (inL < inR) {
+        nl = lf >= 0 ? -1 : 1;
+        nr = 0;
+        depth = inL + BODY_R;
+      } else {
+        nl = 0;
+        nr = lr >= 0 ? -1 : 1;
+        depth = inR + BODY_R;
+      }
+    }
+    TrafficEvent ev;
+    ev.type = "contact";
+    ev.ped = &p;
+    ev.nx = nl * fx + nr * -fz;
+    ev.nz = nl * fz + nr * fx;
+    ev.depth = depth;
+    ev.speed = sp;
+    events.push_back(ev);
+  }
+  if (sp < 1.2) {
+    // (slowly: no danger – but they start, and do not walk on into it)
+    if (d < BODY_R) p.startle = std::max(p.startle, 0.6);
+    return;
+  }
   const bool onRoadNow = p.state == "cross";
   if (!((onRoadNow && d < 1.0) || d < 0.2)) return;
   if (time - p.told > 4) {
@@ -2131,19 +2187,8 @@ void Crowd::endanger(Person& p, const PlayerState& pl, std::vector<TrafficEvent>
     events.push_back(ev);
   }
   p.startle = 1;
-  if (d < 0.3) {
-    // out of its way, to the side they are on
-    const double push = pl.width / 2 + 0.4 - std::abs(lr);
-    if (push > 0) {
-      const double sgn = lr >= 0 ? 1 : -1;
-      p.x += -fz * push * sgn;
-      p.z += fx * push * sgn;
-      if (!p.leader && p.mode != MODE::KERB) {
-        p.bx += -fz * push * sgn;
-        p.bz += fx * push * sgn;
-      }
-    }
-  }
+  // (the original pushed them out of the vehicle's way, to the side they were on – through it, as it were; now the
+  // vehicle stops at them: the "contact" above)
 }
 
 void Crowd::honk(const PlayerState& pl) {

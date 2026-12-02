@@ -18,6 +18,7 @@
 #include <string>
 
 #include "game/craneplay.h"
+#include "ui/cranepanel.h"
 #include "game/game.h"
 #include "input/input.h"
 #include "platform/dom.h"
@@ -118,6 +119,71 @@ int main() {
     CHECK(!yes && game.crane->operating && game.input->crane, "standing with the brake on: worked");
     for (int i = 0; i < 30; i++) picture();
     CHECK(game.crane && game.crane->operating, "still worked");
+    // the set-up buttons on a phone (issue #1 of 2.1.1: "beams out/in, jacks down/up and the fifth do nothing"):
+    // each held for a while with a finger, as the player does
+    if (game.crane) {
+      // (a phone: the HUD's touch controls and the crane's buttons and joysticks)
+      game.input->mode = "touch";
+      for (int i = 0; i < 30; i++) picture();
+      CHECK(dom::body().querySelector(".crane-ui").hasClass("touch"), "the crane's panel is not in touch mode");
+      Crane& cr = game.crane->crane;
+      const auto hold = [&](const char* cls, int frames) {
+        const dom::El b = dom::body().querySelector(std::string(".crane-btn.") + cls);
+        CHECK(b, "no button %s", cls);
+        if (!b) return;
+        dom::Event d;
+        d.type = "pointerdown";
+        d.pointerId = 7;
+        d.pointerType = "touch";
+        nd::dispatch(b, d);
+        for (int i = 0; i < frames; i++) picture();
+        dom::Event u;
+        u.type = "pointerup";
+        u.pointerId = 7;
+        u.pointerType = "touch";
+        nd::dispatch(b, u);
+        picture();
+      };
+      const auto sum = [](const std::vector<double>& v) {
+        double s = 0;
+        for (const double x : v) s += x;
+        return s;
+      };
+      // (port) a tap – or a click – and the beams go on out by themselves until they are fully out (14 s)
+      const double b0 = sum(cr.beams);
+      hold("beams-out", 0);
+      CHECK(game.crane->panel.setupLatched(), "a tap on «Beams out» does not go on by itself");
+      for (int i = 0; i < 1000 && game.crane->panel.setupLatched(); i++) picture();
+      std::printf("beams out (tapped): %.3f → %.3f\n", b0, sum(cr.beams));
+      CHECK(sum(cr.beams) > 3.99, "the beams did not go fully out: %.3f → %.3f", b0, sum(cr.beams));
+      CHECK(!game.crane->panel.setupLatched(), "still going on once the beams are out");
+      // held: as long as the finger is on it
+      const double j0 = sum(cr.jacks);
+      hold("jacks-down", 240);
+      std::printf("jacks down: %.3f → %.3f, lift %.3f\n", j0, sum(cr.jacks), cr.lift);
+      CHECK(sum(cr.jacks) > j0 + 0.1, "the jacks did not go down: %.3f → %.3f", j0, sum(cr.jacks));
+      CHECK(!game.crane->panel.setupLatched(), "held, then let go: it stops");
+      const double j1 = sum(cr.jacks);
+      hold("jacks-down", 0);
+      for (int i = 0; i < 900 && game.crane->panel.setupLatched(); i++) picture();
+      std::printf("jacks down (tapped): %.3f → %.3f, lift %.3f\n", j1, sum(cr.jacks), cr.lift);
+      CHECK(cr.lift > 0.05 && !game.crane->panel.setupLatched(), "tapped: the jacks did not lift the carrier off its wheels (lift %.3f)", cr.lift);
+      const Crane::Slope f0 = cr.levelFix;
+      hold("level", 0);
+      for (int i = 0; i < 600 && game.crane->panel.setupLatched(); i++) picture();
+      std::printf("level: fix %.5f %.5f → %.5f %.5f\n", f0.gx, f0.gz, cr.levelFix.gx, cr.levelFix.gz);
+      CHECK(!game.crane->panel.setupLatched(), "the levelling goes on and on");
+      const double j2 = sum(cr.jacks);
+      hold("jacks-up", 0);
+      for (int i = 0; i < 1200 && game.crane->panel.setupLatched(); i++) picture();
+      std::printf("jacks up (tapped): %.3f → %.3f\n", j2, sum(cr.jacks));
+      CHECK(sum(cr.jacks) < 0.01, "the jacks did not come up: %.3f → %.3f", j2, sum(cr.jacks));
+      const double b1 = sum(cr.beams);
+      hold("beams-in", 0);
+      for (int i = 0; i < 1000 && game.crane->panel.setupLatched(); i++) picture();
+      std::printf("beams in (tapped): %.3f → %.3f\n", b1, sum(cr.beams));
+      CHECK(sum(cr.beams) < 0.01, "the beams did not come in: %.3f → %.3f", b1, sum(cr.beams));
+    }
     // folded, outriggers in: back to driving
     const std::optional<std::string> back = game.crane ? game.crane->toggle(*game.vehicle, true) : std::nullopt;
     CHECK(!back && game.crane && !game.crane->operating, "back to driving: %s", back ? back->c_str() : "");

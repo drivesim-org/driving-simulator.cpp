@@ -110,6 +110,11 @@ struct HudState {
   /** how full the tank is (0 … 1; none: a vehicle without one) and whether the reserve is reached (game/serviceworld.ts) */
   std::optional<double> fuel = std::nullopt;
   bool fuelLow = false;
+  // --- v212/tramhud (the port's: 1.7.7 shows a car's dashboard and buttons in the tram – issue #1) ---
+  /** the tram: no gearbox, seat belt, engine speed or tank – `gear` is its controller's notch; its buttons are those a tram has */
+  bool rail = false;
+  /** the vehicle may be turned round now (F3, game.ts canTurnAround) – else "Turn around" is greyed out */
+  bool turnable = true;
 };
 
 /** An end of a runway an aeroplane may take off from. */
@@ -478,6 +483,19 @@ class Hud {
   std::string lastPrio;
   std::optional<Transmission> _gearbox;
   dom::El clutchPedal;
+  // --- v212/tramhud ---
+  /** the tram is driven (HudState::rail): what a tram has not is hidden */
+  bool railNow = false;
+  /** "Turn around" may be used (HudState::turnable) */
+  bool turnableNow = true;
+  /** the touch controls a tram has not: the seat belt, ignition, lights, hazard lights, back to the road, the gears */
+  std::vector<dom::El> notForRail;
+  /** "Turn around" in the ⋯ sheet */
+  dom::El turnBtn;
+  /** the engine speed's bar in the dashboard strip */
+  dom::El dashRpmBox;
+  /** shows or hides what a tram has not (railNow) */
+  void showRail();
   /** the stops trams call at, by town and name – null until the map's list of stops is read */
   std::optional<std::vector<TramStopChoice>> tramStops;
   /** draws the menu again (while it is open) */

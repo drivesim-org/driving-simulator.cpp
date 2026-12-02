@@ -369,6 +369,7 @@ void CraneWork::fromVehicle(const Vehicle& v, bool handbrake) {
 void CraneWork::setOperating(bool on) {
   operating = on;
   panel.active = on;
+  if (!on) panel.unlatch();
   host_.input->crane = on;
   host_.ui.toggleClass("craning", on);
   lookReady_ = false;
@@ -489,6 +490,10 @@ void CraneWork::work(double dt, Vehicle& v) {
   ev.cut = false;
   acc_ = std::min(acc_ + dt, 0.1);
   const double wasLift = crane.lift;
+  // (port: a set-up button tapped goes on by itself until the outriggers stop moving – at their end, or held back)
+  const std::vector<double> wasBeams = crane.beams, wasJacks = crane.jacks;
+  const Crane::Slope wasFix = crane.levelFix;
+  const bool stepping = acc_ >= STEP;
   while (acc_ >= STEP) {
     crane.step(STEP, world_);
     const CraneEvents& e = crane.events;
@@ -497,6 +502,12 @@ void CraneWork::work(double dt, Vehicle& v) {
     ev.liftedOff = ev.liftedOff || e.liftedOff;
     ev.cut = ev.cut || e.cut;
     acc_ -= STEP;
+  }
+  if (stepping && panel.setupLatched()) {
+    double moved = std::abs(crane.levelFix.gx - wasFix.gx) + std::abs(crane.levelFix.gz - wasFix.gz);
+    for (size_t i = 0; i < crane.beams.size() && i < wasBeams.size(); i++) moved += std::abs(crane.beams[i] - wasBeams[i]);
+    for (size_t i = 0; i < crane.jacks.size() && i < wasJacks.size(); i++) moved += std::abs(crane.jacks[i] - wasJacks[i]);
+    if (moved < 1e-9) panel.unlatch();
   }
   // (lifted or lowered by its jacks: what it carries goes with it, and so does its own outline for the hook)
   if (std::abs(crane.lift - wasLift) > 1e-4) ownBoxes();

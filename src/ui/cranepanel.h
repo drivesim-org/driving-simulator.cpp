@@ -112,6 +112,15 @@ class CranePanel {
   /** The creep speed (as the display shows it). */
   bool fine() const;
 
+  /**
+   * (port, issue #1 of 2.1.1) A set-up button tapped rather than held goes on by itself: the outriggers move
+   * for seconds (the beams 14 s, the jacks at 7 cm a second), and a tap or a click that moves them for one
+   * frame looks as if the button did nothing.  It goes on until the crane says it has got to the end
+   * (unlatch: the game, when the motion stops), another set-up button or key is pressed, or it is tapped again.
+   */
+  bool setupLatched() const { return latched >= 0; }
+  void unlatch();
+
   /** Show what the limiter measures and what can be done now. */
   void update(const Lmi& l, const CraneInfo& info, double now);
 
@@ -156,6 +165,13 @@ class CranePanel {
   std::unique_ptr<Stick> left;
   std::unique_ptr<Stick> right;
   std::vector<dom::El> setupButtons;
+  /** each set-up button's own: what it holds (on) or lets go (off) */
+  std::vector<std::function<void(bool)>> setupSet;
+  /** the set-up button that goes on by itself after a tap (−1: none), and when the last one was pressed (ms) */
+  int latched = -1;
+  double setupDownAt = 0;
+  /** the set-up button whose press stopped it going on by itself (its letting go does nothing more; −1: none) */
+  int stopping = -1;
   /** what the set-up buttons on the screen hold */
   struct {
     double beams = 0;

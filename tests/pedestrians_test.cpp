@@ -550,6 +550,73 @@ void wholeTown() {
   ok(touched == 0, "no car drove into anybody (" + std::to_string(touched) + ")");
 }
 
+void solid() {
+  test("2.1.2: somebody on foot is solid – a car driven into them stops at them (and the driver is to blame), they are not pushed through it");
+  auto st = street(400);
+  Walker* w = st->traffic->crowd->add(*st->edge, NORTH, 196, 1, opts(7, AGE::ADULT, 1.3, st->edge, SOUTH, 200));
+  const PlayerState player = nobody();
+  for (double t = 0; t < 8 && st->traffic->crowd->modeOf(*w) != "kerb"; t += TDT) {
+    st->signals->update(TDT);
+    st->traffic->update(TDT, player);
+  }
+  ok(st->traffic->crowd->modeOf(*w) == "kerb", "waits at the kerb");
+  // the player's car westwards, over the kerb and along the pavement straight at them, at 30 km/h
+  PlayerState c = car(w->x + 9, w->z - 0.2, M_PI_ / 2, 30 / 3.6);
+  int contacts = 0;
+  bool blamed = false;
+  double jump = 0;
+  double deepest = 0;
+  for (double t = 0; t < 4; t += TDT) {
+    st->signals->update(TDT);
+    c.x -= c.speed * TDT;
+    const double px = w->x;
+    const double pz = w->z;
+    st->traffic->update(TDT, c);
+    jump = std::max(jump, std::hypot(w->x - px, w->z - pz));
+    for (const TrafficEvent& e : st->traffic->events) {
+      if (e.type == "pedestrianEndangered") blamed = true;
+      if (e.type != "contact" || !e.ped) continue;
+      contacts++;
+      // (as the game does with a contact: out by the shortest way, and no more speed into it)
+      c.x += e.nx * (e.depth + 0.02);
+      c.z += e.nz * (e.depth + 0.02);
+      const double vn = -c.speed * e.nx;
+      if (vn < 0) c.speed = std::max(0.0, c.speed + vn * 1.2);
+    }
+    // how deep the car's box is in them (their middle within 0.3 m of it)
+    const double lf = -(w->x - c.x);
+    const double lr = w->z - c.z;
+    const double d = std::hypot(std::max(0.0, std::abs(lf) - c.length / 2), std::max(0.0, std::abs(lr) - c.width / 2));
+    if (std::abs(lr) < c.width / 2 + 0.3 && std::abs(lf) < c.length / 2 + 0.3) deepest = std::max(deepest, 0.3 - d);
+  }
+  ok(contacts > 0, "the car touched them (" + std::to_string(contacts) + " contacts)");
+  ok(c.speed < 0.5, "and stands (" + f(c.speed * 3.6, 1) + " km/h)");
+  ok(c.x - c.length / 2 > w->x - 0.35 || std::abs(w->z - c.z) > c.width / 2, "they are not behind its front (" + f(c.x - c.length / 2 - w->x) + " m)");
+  ok(deepest < 0.3, "never deep in it (" + f(deepest) + " m)");
+  ok(jump < 0.5, "not pushed aside in a jump (" + f(jump) + " m in a step)");
+  ok(blamed, "the driver endangered them");
+}
+
+void markedDetour() {
+  test("2.1.2: over the street to a goal with a zebra crossing on the way, 50 m past it: they cross there, not between the cars where the goal is");
+  auto st = street(400, {{0.5, XING_ZEBRA}});
+  Walker* w = st->traffic->crowd->add(*st->edge, NORTH, 100, 1, opts(7, AGE::ADULT, 1.5, st->edge, SOUTH, 150));
+  const PlayerState player = nobody();
+  double crossedAt = -1;
+  bool atZebra = false;
+  for (double t = 0; t < 150 && crossedAt < 0; t += TDT) {
+    st->signals->update(TDT);
+    st->traffic->update(TDT, player);
+    if (w->state == "cross") {
+      crossedAt = w->x;
+      atZebra = w->crossing && w->crossing->k == XING_ZEBRA;
+    }
+  }
+  ok(crossedAt > 0, "crossed");
+  ok(std::abs(crossedAt - 200) < 4, "at the zebra crossing (x " + f(crossedAt, 1) + ")");
+  ok(atZebra, "on it, as at a zebra crossing");
+}
+
 }  // namespace
 
 int main() {
@@ -565,6 +632,8 @@ int main() {
   paces();
   sideStreet();
   wholeTown();
+  solid();
+  markedDetour();
   std::printf("ok\n");
   return 0;
 }
