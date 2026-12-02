@@ -60,9 +60,13 @@ struct At {
 
 std::string layer(const std::vector<TileData*>& tiles, const char* name, Layer which, const At& at) {
   size_t nv = 0, ni = 0;
-  double sx = 0, sy = 0, sz = 0, sa = 0;
+  double sx = 0, sy = 0, sz = 0, sa = 0, area = 0;
   for (TileData* t : tiles) {
     const MeshAcc& m = layerOf(*t, which);
+    for (size_t i = 0; i + 2 < m.idx.size(); i += 3) {
+      const size_t a = m.idx[i] * 3, b = m.idx[i + 1] * 3, c = m.idx[i + 2] * 3;
+      area += std::abs((m.pos[b] - m.pos[a]) * (m.pos[c + 2] - m.pos[a + 2]) - (m.pos[c] - m.pos[a]) * (m.pos[b + 2] - m.pos[a + 2])) / 2;
+    }
     nv += m.pos.size() / 3;
     ni += m.idx.size();
     for (size_t i = 0; i + 2 < m.pos.size(); i += 3) {
@@ -74,7 +78,7 @@ std::string layer(const std::vector<TileData*>& tiles, const char* name, Layer w
   }
   char buf[64];
   std::snprintf(buf, sizeof buf, "%.0f", sa);
-  return std::string(name) + " " + std::to_string(nv) + " " + std::to_string(ni) + " " + f(sx) + " " + f(sy) + " " + f(sz) + " " + buf;
+  return std::string(name) + " " + std::to_string(nv) + " " + std::to_string(ni) + " " + f(sx) + " " + f(sy) + " " + f(sz) + " " + buf + " " + f(area);
 }
 
 std::string all(const std::vector<TileData*>& tiles, const At& at) {
@@ -104,6 +108,31 @@ bool sameLine(const std::string& a, const std::string& b, double tol) {
     if (wa[i].find('.') == std::string::npos || wb[i].find('.') == std::string::npos) return false;
     const double x = std::atof(wa[i].c_str()), y = std::atof(wb[i].c_str());
     if (std::abs(x - y) > tol * (1 + std::abs(x) * 1e-6)) return false;
+  }
+  return true;
+}
+
+/**
+ * A line of a junction, or of a tile (which holds junctions): the same but for how the junctions' areas are cut
+ * into triangles – the original cuts with earcut 3.2.4, the port with the engine's earcut (three.js's copy of
+ * 3.0.2), which now and then choose other triangles for the same outline.  The ground's numbers of corners and
+ * indices and its sums may then differ; the ground the triangles cover must not.
+ */
+bool sameButForTheCut(const std::string& a, const std::string& b) {
+  const std::vector<std::string> wa = words(a), wb = words(b);
+  if (wa.size() != wb.size() || wa.empty() || (wa[0] != "node" && wa[0] != "tile")) return false;
+  size_t ground = 0;
+  for (size_t i = 0; i < wa.size(); i++)
+    if (wa[i] == "ground") ground = i;
+  for (size_t i = 0; i < wa.size(); i++) {
+    if (i > ground && i <= ground + 6) continue;
+    if (i > 0 && wa[i - 1] == "idx") continue;
+    if (wa[i] == wb[i]) continue;
+    if (wa[i].find('.') == std::string::npos || wb[i].find('.') == std::string::npos) return false;
+    const double x = std::atof(wa[i].c_str()), y = std::atof(wb[i].c_str());
+    // (the area: within a thousandth – slivers a cut leaves out or takes in)
+    const double tol = i == ground + 7 ? 0.02 + std::abs(x) * 1e-3 : 0.02 * (1 + std::abs(x) * 1e-6);
+    if (std::abs(x - y) > tol) return false;
   }
   return true;
 }
@@ -225,7 +254,7 @@ int main() {
     }
   }
 
-  int bad = 0;
+  int bad = 0, cut = 0;
   size_t exact = 0;
   for (size_t i = 0; i < std::max(lines.size(), want.size()); i++) {
     const std::string have = i < lines.size() ? lines[i] : "(nothing)";
@@ -236,9 +265,13 @@ int main() {
     }
     // (sums of thousands of coordinates: the last digits may differ)
     if (sameLine(have, should, 0.02)) continue;
+    if (sameButForTheCut(have, should)) {
+      cut++;
+      continue;
+    }
     if (bad++ < 12) std::printf("line %zu:\n  port     %s\n  original %s\n", i + 1, have.c_str(), should.c_str());
   }
-  std::printf("%zu lines, %zu the same to the letter, %d different\n", lines.size(), exact, bad);
+  std::printf("%zu lines, %zu the same to the letter, %d with a junction cut into other triangles (the same ground), %d different\n", lines.size(), exact, cut, bad);
   if (bad) {
     std::printf("worldgen_road_test: %d line(s) differ from the original's\n", bad);
     return 1;
