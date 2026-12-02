@@ -2513,5 +2513,6 @@
 "news.2_1_1.inside":"Pasqyra e brendshme mund të vendoset ku do lojtari: tërhequr përgjatë pjesës së sipërme të figurës, bërë më e madhe ose më e vogël nga kapësja e saj – ose lënë si xham në makinë.",
 "news.2_1_1.timers":"Sa kohë një semafor tregon ende atë që tregon, dhe çfarë vjen pas: një orë e vogël mbi çdo kokë, përfshirë ato të këmbësorëve, dhe asnjë mbi një semafor që është jashtë funksionit.",
 "news.2_1_1.queues":"Çfarë thonë radhët në trafik: sa e gjatë është radha, sa makina qëndrojnë në të dhe sa kohë pret i fundit – shkruar mbi vetë makinat.",
-"news.2_1_1.intro":"Fahrsim 2.1.1 sjell në motorin e ri atë që në pamjen e drejtimit mungonte ende: çdo pasqyrë dhe atë që trafiku thotë për veten. Të reja në 2.1.1:"
+"news.2_1_1.intro":"Fahrsim 2.1.1 sjell në motorin e ri atë që në pamjen e drejtimit mungonte ende: çdo pasqyrë dhe atë që trafiku thotë për veten. Të reja në 2.1.1:",
+"tramChangeEnds":"Tramvaji ndërron kabinën vetëm kur qëndron, me dyert e mbyllura dhe binarët pas tij të lirë"
 }

@@ -359,7 +359,27 @@ void Game::driveHere(double x, double z) {
 
 /** Turn the vehicle round (input action 'turn'): into the lane of the other direction where there is one. */
 void Game::turnAround() {
-  if (!canTurnAround()) return;
+  if (!canTurnAround()) {
+    // (the tram moving, its doors open: the button is greyed out meanwhile – the key says why)
+    if (tram && state == "drive" && !walker && !lesson && !watcher) {
+      tipText = tr("tramChangeEnds", settings.lang);
+      tipUntil = time + 4;
+    }
+    return;
+  }
+  if (tram) {
+    // the tram changes ends (2.1.2, the port's): from the cab at the other end it runs back along the same track
+    if (!tram->changeEnds()) {
+      tipText = tr("tramChangeEnds", settings.lang);
+      tipUntil = time + 4;
+      return;
+    }
+    placeTramProxy();
+    path->breakLine();
+    camSnap = true;
+    audio->click("tick");
+    return;
+  }
   Vehicle& v = *vehicle;
   v.getModelPosition(mpos.data());
   const TurnSpot here{.x = mpos[0], .y = mpos[1], .z = mpos[2], .yaw = v.yaw};
@@ -372,13 +392,15 @@ void Game::turnAround() {
   audio->click("tick");
 }
 
-/** May the vehicle be turned round now (input action 'turn', F3)?  A road vehicle while driving. */
+/** May the vehicle be turned round now (input action 'turn', F3)?  A road vehicle while driving – and a standing tram (2.1.2). */
 bool Game::canTurnAround() {
   if (state != "drive" || lesson || task || (demo && demo->active) || watcher || showOn) return false;
   // (later: riding, busRide – game.ts:5374)
   if (doorT >= 0 || opens.busy()) return false;
-  // not on foot, and not in what is driven by hand or by an operator: the aeroplane, the tram, the forklift, the crane
-  return !walker && !aircraft && !tram && !forklift && !crane;
+  // the tram (2.1.2, the port's – 1.7.7 cannot): it changes ends, standing with its doors shut – not while somebody is out of its cab
+  if (tram) return !walker && tram->canChangeEnds();
+  // not on foot, and not in what is driven by hand or by an operator: the aeroplane, the forklift, the crane
+  return !walker && !aircraft && !forklift && !crane;
 }
 
 }  // namespace fs

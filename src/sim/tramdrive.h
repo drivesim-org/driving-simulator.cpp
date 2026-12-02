@@ -130,6 +130,17 @@ class TramDriver {
   bool atUnservedStop() const;
   /** Open or close the doors (the door key): only standing; closing while people still get on is a fault. */
   void toggleDoors(std::vector<TramEvent>& events);
+  /** May the tram change ends now ("Turn around" – 2.1.2, the port's)?  Standing (or nearly), its doors shut. */
+  bool canChangeEnds() const { return v.speed < CHANGE_ENDS_SPEED && !doorsOpen && v.doors <= 0; }
+  /**
+   * Change ends (2.1.2, the port's – 1.7.7 cannot turn a tram round): the driver goes to the cab at the other end, and
+   * the tram runs the other way along the same track from there (RailTraffic::changeEnds) – the controller at 0, no
+   * way asked for at the next switch, the stops, switches and lights looked at anew in the new direction.  False, and
+   * nothing changed, while it may not (canChangeEnds) or when the track behind it is taken.
+   */
+  bool changeEnds();
+  /** below this speed the tram counts as standing for changing ends (m/s) */
+  static constexpr double CHANGE_ENDS_SPEED = 0.5;
   /**
    * Driving by itself (a demonstration drive): the controller as a tram
    * driver works it – up to the speed the line allows here, the curves ahead

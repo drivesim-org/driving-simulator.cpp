@@ -12,8 +12,10 @@
  */
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "i18n/index.h"
@@ -132,8 +134,18 @@ int main() {
   assert(gearUp.hidden() && gearDn.hidden() && clutch.hidden());
   // … what a tram has stays: its controller on the pedals, the emergency brake, the bell, the wipers, the views, the map
   assert(!gas.hidden() && !handbrake.hidden() && !horn.hidden() && !wipers.hidden() && !camera.hidden() && !map.hidden());
-  // "Turn around": greyed out (the tram is not turned round)
+  // "Turn around": greyed out while the tram moves (2.1.2: standing, it changes ends – game_map.cpp canTurnAround)
   assert(!turn.hidden() && turn.disabled());
+  {
+    HudState standing = tramState();
+    standing.speedKmh = 0;
+    standing.gear = "0";
+    standing.turnable = true;
+    hud.update(standing, 1.3);
+    assert(!turn.hidden() && !turn.disabled());
+    hud.update(tramState(), 1.35);
+    assert(turn.disabled());
+  }
   // (the engine "running" in the tram does not bring the starter or its switch back)
   HudState running = tramState();
   running.engineOn = true;
@@ -147,6 +159,21 @@ int main() {
   for (const char* code : {"steer", "clutch", "Enter", "KeyE", "KeyQ", "Digit1", "KeyR"}) assert(!hasControl(cs, code));
   for (const char* code : {"gas", "brk", "KeyZ", "KeyC", "Space", "KeyV"}) assert(hasControl(cs, code));
   assert(sdl.paint(1280, 720).version != carVersion);
+  // (2.1.2: without the steering bar and the gears the arrows go down into the bottom-left corner, P (the emergency
+  //  brake) and the camera right above the gas pedal – nothing in the middle of the screen; a tablet and a phone)
+  for (const auto& [W, H] : std::vector<std::pair<double, double>>{{1280, 800}, {900, 420}}) {
+    const std::vector<SdlHud::Control> c = sdl.controls(W, H);
+    const auto find = [&c](const std::string& code) {
+      const auto it = std::find_if(c.begin(), c.end(), [&code](const SdlHud::Control& x) { return x.code == code; });
+      assert(it != c.end());
+      return *it;
+    };
+    const SdlHud::Control l = find("KeyZ"), r = find("KeyC"), p = find("Space"), cam = find("KeyV"), gas = find("gas");
+    assert(std::abs(l.y + l.h - H * 0.95) < 1 && std::abs(r.y - l.y) < 0.01 && l.x < W * 0.05 && r.x > l.x + l.w);
+    assert(std::abs((p.x + p.w / 2) - (gas.x + gas.w / 2)) < 0.5 && p.y + p.h < gas.y && gas.y - (p.y + p.h) <= 12);
+    assert(std::abs(cam.x - p.x) < 0.01 && cam.y + cam.h < p.y);
+    for (const SdlHud::Control& x : c) assert(x.x + x.w < W * 0.3 || x.x > W * 0.7);
+  }
 
   // ---- out of the tram into a car again: everything back (the starter by the engine)
   hud.update(carState(), 1.6);
@@ -162,6 +189,17 @@ int main() {
   lesson.turnable = false;
   hud.update(lesson, 1.8);
   assert(turn.disabled() && !turn.hidden());
+
+  // ---- "Change vehicle" in the pause menu (2.1.2): also where the teleport is not offered – the tram, the crane, the
+  //      forklift, a lesson (1.7.7 shows it only beside the teleport)
+  for (const bool teleport : {true, false}) {
+    hud.canTeleport = teleport;
+    hud.showPause();
+    int found = 0;
+    for (const dom::El& b : root.querySelectorAll(".pause-tile"))
+      if (dom::native::text(b).find(t("changeVehicle")) != std::string::npos) found++;
+    assert(found == 1);
+  }
 
   // ---- the desk in the tram's cab (item 9): the controller and the speed – no rev counter, fuel, mileage or 'P'
   {

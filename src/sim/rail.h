@@ -480,6 +480,14 @@ class RailTraffic {
    */
   double clearAhead(const RailVehicle& v, double reach) const;
 
+  /**
+   * The vehicle changes ends where it stands (2.1.2 – the player's tram, "Turn around": the port's, 1.7.7 cannot turn a
+   * tram round): its back end becomes its front, it runs the other way along the same track – the cars stay where they
+   * are –, nothing is planned ahead any more, and its line is the line back from here (else one that runs here).  False,
+   * and nothing changed, when its new front would touch another rail vehicle (or somebody on foot) at once.
+   */
+  bool changeEnds(RailVehicle& v);
+
   /** the people on foot near the tracks (the game sets them each step, as circles): the vehicles stop for them (2.1.2) */
   std::vector<RailObstacle> people;
 

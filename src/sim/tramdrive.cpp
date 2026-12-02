@@ -60,6 +60,25 @@ void TramDriver::toggleDoors(std::vector<TramEvent>& events) {
   boarding = alighting = 0;
 }
 
+bool TramDriver::changeEnds() {
+  if (!canChangeEnds() || !rail.changeEnds(v)) return false;
+  lever = 0;
+  emergency = false;
+  wish = 0;
+  // (what was ahead lies behind now: the stop stood at, the one coming, the light passed – all looked at anew)
+  atStop_.reset();
+  servedHere_ = false;
+  pending_.reset();
+  lastAt_.reset();
+  lastSignalNode_ = -1;
+  overLimit_ = 0;
+  wasWired_ = wired();
+  boarding = alighting = 0;
+  std::vector<TramEvent> none;
+  look(0, none);
+  return true;
+}
+
 std::optional<PathMark> TramDriver::findStop() const {
   const RailPath& p = rail.net.paths[static_cast<size_t>(v.path)];
   for (double mark : p.stops) {

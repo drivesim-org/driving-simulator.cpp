@@ -2514,5 +2514,6 @@ R"FSLANG({
 "news.2_1_1.inside":"Der Innenspiegel kann hingestellt werden, wohin der Spieler will: oben im Bild gezogen, am Griff größer oder kleiner gemacht – oder als Glasscheibe im Auto gelassen.",
 "news.2_1_1.timers":"Wie lange eine Ampel noch zeigt, was sie zeigt, und was danach kommt: eine kleine Uhr über jedem Kopf, auch über denen der Fußgänger, und keine über einer Ampel, die außer Betrieb ist.",
 "news.2_1_1.queues":"Was die Schlangen im Verkehr sagen: wie lang die Schlange ist, wie viele Autos in ihr stehen und wie lange das letzte schon wartet – über den Autos selbst geschrieben.",
-"news.2_1_1.intro":"Fahrsim 2.1.1 bringt auf die neue Engine, was im Fahrbild noch fehlte: jeder Spiegel, und was der Verkehr über sich selbst sagt. Neu in 2.1.1:"
+"news.2_1_1.intro":"Fahrsim 2.1.1 bringt auf die neue Engine, was im Fahrbild noch fehlte: jeder Spiegel, und was der Verkehr über sich selbst sagt. Neu in 2.1.1:",
+"tramChangeEnds":"Die Bahn wechselt den Führerstand nur im Stand, mit geschlossenen Türen und freiem Gleis dahinter"
 })FSLANG"

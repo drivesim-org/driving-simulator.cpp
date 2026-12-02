@@ -1317,6 +1317,22 @@ void RailTraffic::reverse(RailVehicle& v) {
   if (v.line) followLine(v);
 }
 
+bool RailTraffic::changeEnds(RailVehicle& v) {
+  const RailVehicle before = v;
+  reverse(v);
+  v.speed = 0;
+  v.route.reset();
+  v.routeFor.reset();
+  place(v);
+  // (the crossings it had asked for lie behind it now: it asks again for those ahead – RailTraffic::update)
+  if (clearAhead(v, 0.5) < 0.3) {
+    v = before;
+    return false;
+  }
+  v.crossingsAhead.clear();
+  return true;
+}
+
 void RailTraffic::place(RailVehicle& v) const {
   const Consist& c = *v.consist;
   const Trail& t = v.trail;

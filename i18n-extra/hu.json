@@ -66,5 +66,6 @@
   "news.2_1_1.inside": "A belső visszapillantó tükör oda tehető, ahová a játékos akarja: a kép teteje mentén húzva, a fogantyújánál nagyobbra vagy kisebbre véve – vagy üvegként az autóban hagyva.",
   "news.2_1_1.timers": "Meddig mutatja még egy lámpa, amit mutat, és mi jön utána: kis óra minden fej felett, a gyalogosoké felett is, és egy sem a lámpa felett, amely üzemen kívül van.",
   "news.2_1_1.queues": "Amit a forgalmi sorok mondanak: milyen hosszú a sor, hány autó áll benne és mióta vár az utolsó – maguk fölé az autóknak írva.",
-  "news.2_1_1.intro": "A Fahrsim 2.1.1 az új motorra hozza, ami a vezetési képből még hiányzott: minden tükör és az, amit a forgalom mond magáról. Új a 2.1.1-ben:"
+  "news.2_1_1.intro": "A Fahrsim 2.1.1 az új motorra hozza, ami a vezetési képből még hiányzott: minden tükör és az, amit a forgalom mond magáról. Új a 2.1.1-ben:",
+  "tramChangeEnds": "A villamos csak állva, csukott ajtókkal és szabad vágánnyal maga mögött válthat vezetőállást"
 }
