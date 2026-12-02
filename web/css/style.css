@@ -934,6 +934,9 @@ span.st-cls { cursor: default; }
 #ui > .crane-ui { pointer-events: none; }
 .crane-ui { position: absolute; inset: 0; pointer-events: none; }
 .crane-ui[hidden] { display: none; }
+/* (port, issue #1 of 2.1.1: the panel carries the class "touch" on a phone, and the HUD's rule ".touch { display: none }"
+   hid all of it there – the set-up buttons, the joysticks, «Crane»/«Drive»; 1.7.7 has the same rules) */
+.crane-ui.touch:not([hidden]) { display: block; }
 .crane-ui > * { pointer-events: auto; position: absolute; }
 .crane-lmi { right: 14px; top: 14px; width: 236px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 12.5px; line-height: 1.35; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 5px; pointer-events: none; }
 .crane-lmi[hidden] { display: none; }

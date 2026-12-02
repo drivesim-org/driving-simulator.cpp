@@ -10,6 +10,7 @@
 #include <string>
 
 #include "platform/native/dom_native.h"
+#include "platform/native/native.h"
 #include "platform/native/sensors_native.h"
 #include "ui/cranepanel.h"
 
@@ -125,13 +126,62 @@ int main() {
   assert(attached == 2);
 
   // a set-up button is held
+  plat::native::manualClock(true);
   const dom::El jacks = p.root.querySelector(".crane-btn.jacks-down");
   d = pointer("pointerdown", 0, 0, 2);
   nd::dispatch(jacks, d);
   assert(p.read(0.1).jacks == 1 && clicked == 1);
+  plat::native::advance(800);
   u = pointer("pointerup", 0, 0, 2);
   nd::dispatch(jacks, u);
-  assert(p.read(0.1).jacks == 0);
+  assert(p.read(0.1).jacks == 0 && !p.setupLatched() && !jacks.hasClass("on"));
+
+  // (port, issue #1 of 2.1.1) tapped – or clicked – instead: it goes on by itself, lit, until it is tapped again …
+  const dom::El beamsOut = p.root.querySelector(".crane-btn.beams-out");
+  const dom::El beamsIn = p.root.querySelector(".crane-btn.beams-in");
+  const auto down = [](const dom::El& b, int id) {
+    dom::Event e = pointer("pointerdown", 0, 0, id);
+    nd::dispatch(b, e);
+  };
+  const auto up = [](const dom::El& b, int id) {
+    dom::Event e = pointer("pointerup", 0, 0, id);
+    nd::dispatch(b, e);
+  };
+  down(beamsOut, 4);
+  plat::native::advance(120);
+  up(beamsOut, 4);
+  c = p.read(0.1);
+  assert(c.beams == 1 && p.setupLatched() && beamsOut.hasClass("on"));
+  plat::native::advance(5000);
+  assert(p.read(0.1).beams == 1);
+  down(beamsOut, 4);
+  assert(p.read(0.1).beams == 0 && !p.setupLatched() && !beamsOut.hasClass("on"));
+  up(beamsOut, 4);
+  assert(p.read(0.1).beams == 0 && !p.setupLatched() && !beamsOut.hasClass("on"));
+  // … another set-up button is pressed (which then works as its own) …
+  down(beamsOut, 4);
+  up(beamsOut, 4);
+  assert(p.read(0.1).beams == 1);
+  down(beamsIn, 5);
+  assert(p.read(0.1).beams == -1 && !beamsOut.hasClass("on"));
+  plat::native::advance(800);
+  up(beamsIn, 5);
+  assert(p.read(0.1).beams == 0 && !p.setupLatched());
+  // … a set-up key is pressed, the game says the outriggers have stopped (unlatch), or the panel goes
+  down(beamsOut, 4);
+  up(beamsOut, 4);
+  nd::key("Digit3");
+  c = p.read(0.1);
+  assert(c.jacks == 1 && !p.setupLatched());
+  nd::key("Digit3", "", false);
+  assert(p.read(0.1).beams == 0);
+  down(beamsOut, 4);
+  up(beamsOut, 4);
+  p.unlatch();
+  assert(p.read(0.1).beams == 0 && !beamsOut.hasClass("on"));
+  down(beamsOut, 4);
+  up(beamsOut, 4);
+  plat::native::manualClock(false);
 
   // the right joystick pushed fully away
   const dom::El stick = p.root.querySelector(".crane-stick.right");
@@ -156,8 +206,9 @@ int main() {
   plat::native::setGamepads({});
 
   // hidden: inactive, nothing held
+  assert(p.setupLatched());
   p.show(std::nullopt);
-  assert(p.root.hidden() && !p.active);
+  assert(p.root.hidden() && !p.active && !p.setupLatched());
   p.dispose();
   std::printf("cranepanel_test: ok\n");
   return 0;
