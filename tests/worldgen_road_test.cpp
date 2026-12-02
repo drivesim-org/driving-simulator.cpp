@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// LINK: worldgen engine world core platform geo
+// LINK: worldgen world core platform geo
 /**
  * The road mesher brought into the game (src/worldgen/roadmesh.cpp, a translation of the original's
  * tools/mapgen/roadmesh.ts – docs/EDITOR.md R1) against the original's own output on a piece of the
