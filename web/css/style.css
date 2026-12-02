@@ -552,6 +552,11 @@ kbd { direction: ltr; unicode-bidi: isolate; }
 
 /* the tram follows its rails: no steering bar (the indicator buttons choose the way at a switch) */
 #ui.rail .touch .steer { display: none; }
+/* the tram: no steering bar and no gear buttons – the arrows (the way at the next switch) go down into the bottom-left
+   corner where the steering bar was, P (the emergency brake) right above the gas pedal, not in the middle of the screen */
+#ui.rail .touch .ind-l { left: 3vw; bottom: 5vh; }
+#ui.rail .touch .ind-r { left: calc(3vw + 62px); bottom: 5vh; }
+#ui.rail .touch .hb { right: calc(3vw + (9.75vw - 52px) / 2); bottom: calc(5vh + 9.75vw + 12px); }
 
 /* how far the planning of a tour is */
 .bm-progress { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); overflow: hidden; margin: 8px 0 4px; }
@@ -660,6 +665,9 @@ kbd { direction: ltr; unicode-bidi: isolate; }
   .hud.touchmode .touch .gear-dn { right: calc(3vw + 52px); bottom: calc(5vh + min(36vh, 138px) + 10px); }
   .hud.touchmode .touch .hb { right: calc(3vw + 104px); bottom: calc(5vh + min(36vh, 138px) + 10px); }
   .hud.touchmode .touch .more-btn { width: 54px; height: 30px; font-size: 19px; top: 6px; }
+  #ui.rail .hud.touchmode .touch .ind-l { bottom: 5vh; }
+  #ui.rail .hud.touchmode .touch .ind-r { left: calc(3vw + 52px); bottom: 5vh; }
+  #ui.rail .hud.touchmode .touch .hb { right: calc(3vw + (min(9.75vw, 63px) - 44px) / 2); bottom: calc(5vh + min(9.75vw, 63px) + 10px); }
   .hud.touchmode .touch .more { top: 42px; }
   .hud.touchmode .touch .mb { padding: 8px 6px; font-size: 13px; }
   .hud.touchmode .side { left: 8px; top: 8px; max-width: min(36vw, 340px); gap: 6px; }

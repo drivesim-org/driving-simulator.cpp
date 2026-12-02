@@ -126,21 +126,26 @@ std::vector<SdlHud::Control> SdlHud::controls(double W, double H) const {
   const bool manual = gearbox && *gearbox == "manual";
   if (manual && !rail) out.push_back(Control{"pedal", "clutch", tr("tbClutch", lang), W - 3 * vw - 3 * pedal - 2 * gap, pedalY, pedal, pedal, false});
   // the indicators above the steering bar, the starter beside them
-  const double indY = bottom - steerH - 10 - tb;
+  // (2.1.2: in the tram, without steering bar, down in the bottom-left corner where the bar was – the page's #ui.rail)
+  const double indY = rail ? bottom - tb : bottom - steerH - 10 - tb;
   out.push_back(Control{"key", "KeyZ", "<", 3 * vw, indY, tb, tb, true});
   out.push_back(Control{"key", "KeyC", ">", 3 * vw + step, indY, tb, tb, true});
   if (!rail) out.push_back(Control{"key", "Enter", "power", 3 * vw + 2 * step, indY, tb, tb, true});
   // the gears and the handbrake above the pedals: ▲ ▼ as the page has them, and D (first gear) and R
   const double gearY = bottom - (low ? std::min(36 * vh, 138.0) : 36 * vh) - 10 - tb;
-  if (!rail) {
-    out.push_back(Control{"key", "KeyE", "^", W - 3 * vw - tb, gearY, tb, tb, true});
-    out.push_back(Control{"key", "KeyQ", "v", W - 3 * vw - tb - step, gearY, tb, tb, true});
+  if (rail) {
+    // (2.1.2: the tram has no gears – its emergency brake right above the gas pedal (its controller), the camera above
+    //  that, not in the middle of the screen: the page's #ui.rail)
+    const double px = W - 3 * vw - pedal + (pedal - tb) / 2, py = pedalY - (low ? 10 : 12) - tb;
+    out.push_back(Control{"key", "Space", "P", px, py, tb, tb, true});
+    out.push_back(Control{"key", "KeyV", "camera", px, py - step, tb, tb, true});
+    return out;
   }
+  out.push_back(Control{"key", "KeyE", "^", W - 3 * vw - tb, gearY, tb, tb, true});
+  out.push_back(Control{"key", "KeyQ", "v", W - 3 * vw - tb - step, gearY, tb, tb, true});
   out.push_back(Control{"key", "Space", "P", W - 3 * vw - tb - 2 * step, gearY, tb, tb, true});
-  if (!rail) {
-    out.push_back(Control{"key", "Digit1", manual ? "1" : "D", W - 3 * vw - tb, gearY - step, tb, tb, true});
-    out.push_back(Control{"key", "KeyR", "R", W - 3 * vw - tb - step, gearY - step, tb, tb, true});
-  }
+  out.push_back(Control{"key", "Digit1", manual ? "1" : "D", W - 3 * vw - tb, gearY - step, tb, tb, true});
+  out.push_back(Control{"key", "KeyR", "R", W - 3 * vw - tb - step, gearY - step, tb, tb, true});
   out.push_back(Control{"key", "KeyV", "camera", W - 3 * vw - tb - 2 * step, gearY - step, tb, tb, true});
   return out;
 }
