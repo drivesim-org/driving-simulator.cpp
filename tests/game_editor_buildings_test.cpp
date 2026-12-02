@@ -84,6 +84,8 @@ struct Made {
 }  // namespace
 
 int main() {
+  // (what is said before a crash is not lost)
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
   const std::string mapDir = "/home/user/driving-simulator/public/map/";
   if (!std::filesystem::exists(mapDir + "map.json")) {
     std::printf("SKIP: no map at %s\n", mapDir.c_str());
@@ -120,6 +122,7 @@ int main() {
     CHECK(game.state == "drive", "state %s after placing", game.state.c_str());
     if (game.state != "drive") return 1;
     for (int i = 0; i < 600 && !game.app.tiles->settled(); i++) picture();
+    std::printf("run %d: driving\n", run);
     game.vehicle->getModelPosition(game.mpos.data());
     const double carX = game.mpos[0], carY = game.mpos[1], carZ = game.mpos[2];
     if (run == 0) made.tile = tileKey(gridIndex(carX, TILE), gridIndex(carZ, TILE));
@@ -134,9 +137,9 @@ int main() {
     CHECK(found != game.app.tiles->tiles.end(), "the car's tile is loaded");
     if (found == game.app.tiles->tiles.end()) return 1;
     LoadedTile& tile = *found->second;
+    std::printf("run %d: the editor open, the tile %s there\n", run, made.tile.c_str());
     ed::Editor& ed = *game.editor;
     const ed::PickWorld w = ed.world();
-    const double y = game.app.tiles->heightAt(tx, tz);
 
     if (run == 0) {
       // a house of some size, not in the middle of others: nothing within 25 m of where it goes
@@ -161,6 +164,7 @@ int main() {
       }
       CHECK(made.ring >= 0, "the tile has a house standing alone (%zu outlines)", ed::buildingCount(tile));
       if (made.ring < 0) return 1;
+      std::printf("the house %d at %.1f, %.1f\n", made.ring, made.oldX, made.oldZ);
       const double gy = game.app.tiles->heightAt(made.oldX, made.oldZ);
       const std::optional<ed::Thing> met = ed::pickThing(Vector3(made.oldX, gy + 200, made.oldZ), Vector3(0, -1, 0), w);
       CHECK(met && met->kind == "building" && met->ref.n == made.ring, "a tap on it: the house (%s)", met ? met->kind.c_str() : "nothing");
@@ -181,14 +185,18 @@ int main() {
         }
       CHECK(more, "the building's inspector has a turn button");
       if (more) more.click();
+      std::printf("turned\n");
       CHECK(ed.session.cursor == 1 && madeIndex(tile) > 0 && bakedIndex(tile) < whole, "turned: made anew (%zu), the baked house out (%zu of %zu)", madeIndex(tile), bakedIndex(tile), whole);
       // moved 12 m north and a storey higher
-      CHECK(ed.moveTo(ed.selected->x, ed.selected->z - 12) && ed.session.cursor == 2, "moved 12 m");
+      CHECK(ed.selected && ed.moveTo(ed.selected->x, ed.selected->z - 12) && ed.session.cursor == 2, "moved 12 m");
+      if (!was || !ed.selected) return 1;
       Json m = Json::makeObject();
       made.h = ed::storeysHeight(ed::storeysOf(was->h) + 1);
       m.set("h", Json(made.h));
       CHECK(ed::changeBuilding(ed, m, "ed.step.height") && ed.session.cursor == 3, "a storey more");
       const std::optional<ed::BuildingSpec> now = ed::buildingNow(ed);
+      CHECK(now.has_value(), "the house is still selected");
+      if (!now) return 1;
       middle(now->p, made.newX, made.newZ);
       CHECK(std::abs(made.newZ - (made.oldZ - 12)) < 0.1 && std::abs(made.newX - made.oldX) < 0.1, "its middle 12 m north (%.2f, %.2f)", made.newX - made.oldX, made.newZ - made.oldZ);
       for (int i = 0; i < 20; i++) picture();
