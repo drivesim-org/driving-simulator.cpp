@@ -1242,6 +1242,8 @@ void Game::stepDrive(double dt) {
       v.translate(ev.nx * (ev.depth + 0.02), 0, ev.nz * (ev.depth + 0.02));
       const double vn = v.vel[0] * ev.nx + v.vel[2] * ev.nz;
       if (vn < 0) v.applyImpulse(v.pos[0], v.pos[1], v.pos[2], -ev.nx * vn * v.spec.mass * 1.2, 0, -ev.nz * vn * v.spec.mass * 1.2);
+      // (somebody on foot run into: a thud – 2.1.2)
+      if (ev.ped && ev.speed > 1.2) audio->click("bump");
     } else if (ev.type == "cyclistEndangered" && ev.hit) audio->click("bump");
   }
   // on its side or roof: that is the end of this drive – count it as a crash and start again on the road

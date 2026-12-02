@@ -25,6 +25,7 @@
 #include "render/instruments.h"
 #include "render/mirrors.h"
 #include "render/navscreen.h"
+#include "render/tramdesk.h"
 #include "sim/vehicle/types.h"
 
 namespace fs {
@@ -196,12 +197,18 @@ class TramCab : public VehicleModel {
   void setCabinOpacity(double opacity) override;
   /** The controller's position: −1 full brake … 1 full power. */
   void setLever(double lever);
+  /** What the instruments on the desk show (the port's: 1.7.7 shows the car's cluster there – render/tramdesk.h). */
+  void setDesk(const TramDeskState& s) { deskState_ = s; }
   void update(const CarVisualState& s, double dt, double now) override;
+  /** the instruments on the desk (for the tests) */
+  const TramDesk& desk() const { return desk_; }
 
  private:
   std::unique_ptr<NavScreen> screen_;
   Shell shell_;
-  InstrumentPanel panelTex_;
+  /** (1.7.7: an InstrumentPanel – a car's rev counter, fuel, mileage and gear 'P' on a tram's desk) */
+  TramDesk desk_;
+  TramDeskState deskState_;
   /** the controller's handle: forwards for power, back for the brake */
   const std::shared_ptr<Group> handle_ = make<Group>();
 };

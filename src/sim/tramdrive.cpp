@@ -99,6 +99,8 @@ void TramDriver::drive(std::vector<TramEvent>& events) {
   if (A.signalIn < 150 && (A.signal == SIG_RED || A.signal == SIG_RED_AMBER || (A.signal == SIG_AMBER && canStop))) {
     target = std::min(target, std::sqrt(2 * b * std::max(0.0, A.signalIn - 2.5)));
   }
+  // another tram, or somebody, on the track ahead: stop a few metres short of it (2.1.2)
+  if (A.vehicle < INF) target = std::min(target, std::sqrt(2 * b * std::max(0.0, A.vehicle - 5)));
   // (no power yet – the pantograph still rising –: wait standing)
   if (!powered() && v.speed < 0.3) target = 0;
   const double err = target - v.speed;
@@ -190,9 +192,20 @@ void TramDriver::step(double dt, std::vector<TramEvent>& events) {
   if (sp == 0 && a <= 0) speed = 0;
   // moving with the doors open (they were opened while rolling, or it rolls away): a fault
   if (doorsOpen && speed > 0.3) events.push_back(TramEvent{"tramDoorsMoving", "fail", {}});
+  // another rail vehicle (or somebody on foot) on the track ahead is solid (2.1.2 – in the original the player's tram
+  // ran through the others): it goes no further than up to it, and stops there – a crash, if it came at speed
+  double move = speed * dt;
+  if (move > 0) {
+    const double gap = rail.clearAhead(v, move + 0.5);
+    if (move > gap - 0.05) {
+      move = std::max(0.0, gap - 0.05);
+      if (sp > 1) events.push_back(TramEvent{"crash", "fail", {{"speed", jsRound(sp * 3.6)}}});
+      speed = 0;
+    }
+  }
   v.speed = speed;
-  odometer += speed * dt;
-  if (!rail.advance(v, speed * dt)) v.speed = 0;
+  odometer += move;
+  if (!rail.advance(v, move)) v.speed = 0;
   rail.place(v);
 
   // --- passengers at an open door
@@ -226,6 +239,7 @@ void TramDriver::look(double dt, std::vector<TramEvent>& events) {
   A.signalIn = INF;
   A.signal = -1;
   A.wireEndIn = INF;
+  A.vehicle = rail.clearAhead(v, 150);
   const bool wiredHere = rail.wired(v.path);
   int cp = v.path;
   double cs = v.s;

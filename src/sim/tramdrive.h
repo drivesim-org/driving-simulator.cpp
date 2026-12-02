@@ -100,6 +100,8 @@ class TramDriver {
     int signal = -1;
     /** where the overhead wire ends ahead (m; Infinity: not within sight, or there is none here) */
     double wireEndIn = std::numeric_limits<double>::infinity();
+    /** another rail vehicle (or somebody on foot) on the track ahead: how far its front can go before it touches it (m; 2.1.2) */
+    double vehicle = std::numeric_limits<double>::infinity();
   } ahead;
   /** the speed limit here (km/h): the road's where the track runs in the street, else 70 */
   double limit = 70;

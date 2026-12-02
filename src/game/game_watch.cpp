@@ -30,6 +30,7 @@
 #include "sim/rail.h"
 #include "sim/roadevents.h"
 #include "sim/signals.h"
+#include "sim/pedestrians.h"
 #include "sim/traffic.h"
 #include "sim/vehicle/index.h"
 #include "ui/bigmap.h"
@@ -295,6 +296,10 @@ void Game::stepWatch(double dt) {
   for (const TrafficCar* car : traffic->cars) others.push_back(RailObstacle{car->x, car->z, 1.3});
   // (and the crowd of a march on its street)
   if (roadEvents) roadEvents->railBlocks(others);
+  // (and the people on foot: the trams stop for them – 2.1.2)
+  rail->people.clear();
+  if (traffic->crowd)
+    for (const Walker* p : traffic->crowd->people()) rail->people.push_back(RailObstacle{p->x, p->z, 0.35});
   rail->update(dt, RailPlayer{g.x, g.y, g.z, g.yaw, g.length, g.width}, others);
   std::vector<PlayerState>& boxes = railBoxes;
   boxes.clear();
