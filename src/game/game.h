@@ -575,7 +575,14 @@ class Game {
   /** the last moment the sun was placed for (-1: to be placed, -2: the game's fixed afternoon) */
   double sunPlacedAt = -1;
   void updateSun();
-  void finish();
+  /** (2.1.3: `byPlayer` – "End the drive" of the pause menu: the drive can go on from its result, continueDrive) */
+  void finish(bool byPlayer = false);
+  /**
+   * 2.1.3 (issue #2 item 5; 1.7.7 has no way back): the result of a drive the player ended is left
+   * and the drive goes on exactly where it was – the vehicle, its place, a route or tour driven by
+   * the autopilot, the time and distance counted (finish(true) kept them all; leaving for the menu ends them).
+   */
+  void continueDrive();
   /** (input/input.ts: Action) */
   void onAction(const std::string& a);
   void resetToRoad();

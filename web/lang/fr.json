@@ -2534,5 +2534,6 @@
 "hud.fuelUseOn":"consommation de carburant activée",
 "hud.fuelUseOff":"consommation de carburant désactivée",
 "fuelSim":"Simulation du carburant : le moteur consomme du carburant",
-"fuelSimNote":"Le réservoir se vide en roulant ; le témoin de réserve s'allume et, réservoir vide, le moteur s'arrête – faites le plein dans une station-service. Désactivé : le réservoir reste tel quel."
+"fuelSimNote":"Le réservoir se vide en roulant ; le témoin de réserve s'allume et, réservoir vide, le moteur s'arrête – faites le plein dans une station-service. Désactivé : le réservoir reste tel quel.",
+"resultContinue":"Continuer la conduite"
 }

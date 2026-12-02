@@ -87,5 +87,6 @@
   "hud.fuelUseOn": "spotřeba paliva zapnutá",
   "hud.fuelUseOff": "spotřeba paliva vypnutá",
   "fuelSim": "Simulace paliva: motor spotřebovává palivo",
-  "fuelSimNote": "Za jízdy se nádrž vyprazdňuje; rozsvítí se kontrolka rezervy a s prázdnou nádrží se motor zastaví – natankuj na čerpací stanici. Vypnuto: nádrž zůstává, jak je."
+  "fuelSimNote": "Za jízdy se nádrž vyprazdňuje; rozsvítí se kontrolka rezervy a s prázdnou nádrží se motor zastaví – natankuj na čerpací stanici. Vypnuto: nádrž zůstává, jak je.",
+  "resultContinue": "Pokračovat v jízdě"
 }

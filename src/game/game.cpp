@@ -562,8 +562,10 @@ Task<void> Game::boot(URLSearchParams q) {
     bigMap->plan();
   };
   hud->onFinish = [this] {
-    if (state == "pause" && !lesson) finish();
+    if (state == "pause" && !lesson) finish(true);
   };
+  // 2.1.3 (issue #2 item 5): the result of a drive the player ended – back into it, where it was
+  hud->onContinue = [this] { continueDrive(); };
   {
     BigMapHost host;
     host.world = &world;

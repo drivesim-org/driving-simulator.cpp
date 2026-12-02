@@ -87,5 +87,6 @@
   "hud.fuelUseOn": "konsumi i karburantit aktiv",
   "hud.fuelUseOff": "konsumi i karburantit joaktiv",
   "fuelSim": "Simulimi i karburantit: motori harxhon karburant",
-  "fuelSimNote": "Gjatë ngasjes rezervuari zbrazet; ndizet llamba e rezervës dhe me rezervuar bosh motori fiket – furnizohu në një pikë karburanti. Joaktiv: rezervuari mbetet siç është."
+  "fuelSimNote": "Gjatë ngasjes rezervuari zbrazet; ndizet llamba e rezervës dhe me rezervuar bosh motori fiket – furnizohu në një pikë karburanti. Joaktiv: rezervuari mbetet siç është.",
+  "resultContinue": "Vazhdo ngarjen"
 }

@@ -87,5 +87,6 @@
   "hud.fuelUseOn": "Kraftstoffverbrauch an",
   "hud.fuelUseOff": "Kraftstoffverbrauch aus",
   "fuelSim": "Kraftstoff-Simulation: der Motor verbraucht Kraftstoff",
-  "fuelSimNote": "Beim Fahren leert sich der Tank; die Reservelampe leuchtet, mit leerem Tank geht der Motor aus – an einer Tankstelle tanken. Aus: der Tank bleibt, wie er ist."
+  "fuelSimNote": "Beim Fahren leert sich der Tank; die Reservelampe leuchtet, mit leerem Tank geht der Motor aus – an einer Tankstelle tanken. Aus: der Tank bleibt, wie er ist.",
+  "resultContinue": "Fahrt fortsetzen"
 }

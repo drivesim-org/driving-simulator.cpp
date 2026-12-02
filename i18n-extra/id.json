@@ -87,5 +87,6 @@
   "hud.fuelUseOn": "konsumsi bahan bakar aktif",
   "hud.fuelUseOff": "konsumsi bahan bakar nonaktif",
   "fuelSim": "Simulasi bahan bakar: mesin memakai bahan bakar",
-  "fuelSimNote": "Tangki berkurang saat mengemudi; lampu cadangan menyala, dan dengan tangki kosong mesin mati – isi di SPBU. Nonaktif: tangki tetap seperti adanya."
+  "fuelSimNote": "Tangki berkurang saat mengemudi; lampu cadangan menyala, dan dengan tangki kosong mesin mati – isi di SPBU. Nonaktif: tangki tetap seperti adanya.",
+  "resultContinue": "Lanjutkan berkendara"
 }

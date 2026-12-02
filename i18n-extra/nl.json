@@ -87,5 +87,6 @@
   "hud.fuelUseOn": "brandstofverbruik aan",
   "hud.fuelUseOff": "brandstofverbruik uit",
   "fuelSim": "Brandstofsimulatie: de motor verbruikt brandstof",
-  "fuelSimNote": "Tijdens het rijden raakt de tank leeg; het reservelampje gaat branden en met een lege tank slaat de motor af – tank bij een tankstation. Uit: de tank blijft zoals hij is."
+  "fuelSimNote": "Tijdens het rijden raakt de tank leeg; het reservelampje gaat branden en met een lege tank slaat de motor af – tank bij een tankstation. Uit: de tank blijft zoals hij is.",
+  "resultContinue": "Rit voortzetten"
 }

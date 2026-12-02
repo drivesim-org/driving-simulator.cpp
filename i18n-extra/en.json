@@ -87,5 +87,6 @@
   "hud.fuelUseOn": "fuel consumption on",
   "hud.fuelUseOff": "fuel consumption off",
   "fuelSim": "Fuel simulation: the engine uses fuel",
-  "fuelSimNote": "The tank empties as you drive; the reserve lamp lights, and with an empty tank the engine stops – fill up at a fuel station. Off: the tank stays as it is."
+  "fuelSimNote": "The tank empties as you drive; the reserve lamp lights, and with an empty tank the engine stops – fill up at a fuel station. Off: the tank stays as it is.",
+  "resultContinue": "Continue the drive"
 }

@@ -87,5 +87,6 @@
   "hud.fuelUseOn": "tiêu hao nhiên liệu: bật",
   "hud.fuelUseOff": "tiêu hao nhiên liệu: tắt",
   "fuelSim": "Mô phỏng nhiên liệu: động cơ tiêu hao nhiên liệu",
-  "fuelSimNote": "Khi lái, bình nhiên liệu vơi dần; đèn báo dự trữ sáng, hết nhiên liệu thì động cơ tắt – hãy đổ ở cây xăng. Tắt: bình giữ nguyên như hiện tại."
+  "fuelSimNote": "Khi lái, bình nhiên liệu vơi dần; đèn báo dự trữ sáng, hết nhiên liệu thì động cơ tắt – hãy đổ ở cây xăng. Tắt: bình giữ nguyên như hiện tại.",
+  "resultContinue": "Tiếp tục lái"
 }

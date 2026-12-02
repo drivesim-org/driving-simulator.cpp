@@ -87,5 +87,6 @@
   "hud.fuelUseOn": "consumo de combustible activado",
   "hud.fuelUseOff": "consumo de combustible desactivado",
   "fuelSim": "Simulación de combustible: el motor consume combustible",
-  "fuelSimNote": "El depósito se vacía al conducir; se enciende el testigo de reserva y con el depósito vacío el motor se para: reposta en una gasolinera. Desactivado: el depósito se queda como está."
+  "fuelSimNote": "El depósito se vacía al conducir; se enciende el testigo de reserva y con el depósito vacío el motor se para: reposta en una gasolinera. Desactivado: el depósito se queda como está.",
+  "resultContinue": "Continuar la conducción"
 }

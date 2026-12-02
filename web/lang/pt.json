@@ -2534,5 +2534,6 @@
 "hud.fuelUseOn":"consumo de combustível ligado",
 "hud.fuelUseOff":"consumo de combustível desligado",
 "fuelSim":"Simulação de combustível: o motor gasta combustível",
-"fuelSimNote":"O depósito esvazia-se ao conduzir; a luz da reserva acende-se e, com o depósito vazio, o motor para – abasteça numa bomba de gasolina. Desligado: o depósito fica como está."
+"fuelSimNote":"O depósito esvazia-se ao conduzir; a luz da reserva acende-se e, com o depósito vazio, o motor para – abasteça numa bomba de gasolina. Desligado: o depósito fica como está.",
+"resultContinue":"Continuar a condução"
 }

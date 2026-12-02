@@ -628,15 +628,18 @@ void Game::updateSun() {
   }
 }
 
-void Game::finish() {
+void Game::finish(bool byPlayer) {
   path->save();
-  if (demo && demo->tour) endDemo("ended");
-  demo = nullptr;
+  // (2.1.3: ended by the player, the drive may go on – its demonstration, tour and tasks are kept until the menu ends them: toMenu)
+  if (!byPlayer) {
+    if (demo && demo->tour) endDemo("ended");
+    demo = nullptr;
+  }
   const LessonDef* l = lesson;
   const bool exam = l && l->kind == "exam";
   const bool failed = rules->failed() || rules->points() >= 10 || taskFailed;
   const bool judged = taskCount > 0 || drill != nullptr;
-  endTasks();
+  if (!byPlayer) endTasks();
   state = "result";
   input->enabled = false;
   audio->suspend();
@@ -656,6 +659,7 @@ void Game::finish() {
   lastResult->points = rules->points();
   lastResult->distanceKm = (vehicle->odometer - startOdo) / 1000;
   lastResult->minutes = (time - startTime) / 60;
+  lastResult->canContinue = byPlayer && !l;   // 2.1.3
   // how the lesson ended, for the lesson log (game/exam/learnstore.ts – ui/learn.ts)
   offerReplay();
   if (l) {
@@ -665,6 +669,12 @@ void Game::finish() {
     noteLessonEnd(l->id, !failed, rules->points(), tries);
   }
   hud->showResult(*lastResult);
+}
+
+void Game::continueDrive() {
+  if (state != "result" || !lastResult || !lastResult->canContinue) return;
+  lastResult = nullptr;
+  resume();
 }
 
 void Game::onAction(const std::string& a) {

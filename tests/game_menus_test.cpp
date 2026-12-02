@@ -6,6 +6,9 @@
  *   item 8: the engine burns what is in the tank while the car is driven – when the fuel
  *           simulation is switched on (a setting, off by default) – and burns nothing when it is
  *           off.  (1.7.7 always burnt fuel: sim/fuel.ts, game/serviceworld.ts drive().)
+ *   item 5: "End the drive" of the pause menu shows the result with a "Continue" button, which
+ *           goes back into the drive where it was – the vehicle, its place, the time counted.
+ *           (1.7.7 has no way back: its result leads only to the main menu.)
  *
  * Needs the real map and an OpenGL ES context off screen, as game_test.
  */
@@ -16,6 +19,8 @@
 #include <string>
 
 #include "game/game.h"
+#include "i18n/index.h"
+#include "platform/native/dom_native.h"
 #include "game/serviceworld.h"
 #include "game/settings.h"
 #include "input/input.h"
@@ -99,6 +104,37 @@ int main() {
 
   // off by default
   CHECK(DEFAULT_SETTINGS().fuelSim == false, "the fuel simulation is on by default");
+
+  // ---- item 5: the result of a drive ended by the player has "Continue"
+  {
+    const Vehicle* car = game.vehicle.get();
+    const double x = game.mpos[0], z = game.mpos[2], yaw = game.vehicle->yaw;
+    const double startTime = game.startTime, startOdo = game.startOdo;
+    game.pause();
+    CHECK(game.state == "pause", "state %s after pausing", game.state.c_str());
+    game.hud->onFinish();
+    CHECK(game.state == "result", "state %s after \"End the drive\"", game.state.c_str());
+    dom::El go = game.ui.querySelector(".result-continue");
+    CHECK(static_cast<bool>(go), "no \"Continue\" on the result");
+    if (go) {
+      CHECK(dom::native::text(go).find(tr("resultContinue", "en")) != std::string::npos, "the button says %s", dom::native::text(go).c_str());
+      go.click();
+    }
+    CHECK(game.state == "drive", "state %s after \"Continue\"", game.state.c_str());
+    CHECK(game.vehicle.get() == car, "another vehicle after \"Continue\"");
+    CHECK(std::hypot(game.mpos[0] - x, game.mpos[2] - z) < 0.5 && std::abs(game.vehicle->yaw - yaw) < 0.05, "the car moved: %.2f m", std::hypot(game.mpos[0] - x, game.mpos[2] - z));
+    CHECK(game.startTime == startTime && game.startOdo == startOdo, "the drive was begun anew");
+    CHECK(game.input->enabled, "the controls are still off");
+    for (int i = 0; i < 30; i++) picture();
+    CHECK(game.state == "drive", "state %s a moment later", game.state.c_str());
+    // … and the result of an ended lesson or test has none (the result of a drive that ended by itself)
+    game.pause();
+    game.finish();
+    CHECK(game.state == "result", "state %s after finish()", game.state.c_str());
+    CHECK(!game.ui.querySelector(".result-continue"), "\"Continue\" on a result that was not the player's own end");
+    game.continueDrive();
+    CHECK(game.state == "result", "continued a drive that ended by itself");
+  }
 
   if (failures) {
     std::printf("%d failed\n", failures);
