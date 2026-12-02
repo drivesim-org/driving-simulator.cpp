@@ -364,9 +364,11 @@ bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x,
     cx += ring[i];
     cz += ring[i + 1];
   }
-  o.seed = gen::buildingSeed(cx / static_cast<double>(ring.size() / 2), cz / static_cast<double>(ring.size() / 2));
+  // (the corners: x, z each – the mean of them is the middle the map's build seeds its colours by)
+  const size_t corners = ring.size() / 2;
+  o.seed = gen::buildingSeed(cx / static_cast<double>(corners), cz / static_cast<double>(corners));
   gen::BuildingStats stats;
-  gen::BldgTile& tile = ts.at(cx / static_cast<double>(ring.size() / 2), cz / static_cast<double>(ring.size() / 2));
+  gen::BldgTile& tile = ts.at(cx / static_cast<double>(corners), cz / static_cast<double>(corners));
   const size_t first = tile.bldg.count();
   gen::extrude(ts, ring, o, stats);
   if (!spec.detailed()) return true;
@@ -577,7 +579,9 @@ bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
   step.label = label;
   step.what = ed.selected->label;
   step.ops = {o};
-  return ed.apply(std::move(step), ed.selected->ref);
+  // (a copy: `apply` lets go of the selection before it selects the thing named here again)
+  const patch::Ref ref = ed.selected->ref;
+  return ed.apply(std::move(step), ref);
 }
 
 bool moveBuilding(Editor& ed, double dx, double dz) {

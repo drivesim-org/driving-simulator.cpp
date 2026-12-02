@@ -32,6 +32,12 @@ using namespace tmap;
 
 namespace {
 
+/** what the selected building is now (an empty spec – no corners – when none is selected: a check fails, nothing crashes) */
+BuildingSpec now(const Editor& ed) {
+  const std::optional<BuildingSpec> s = buildingNow(ed);
+  return s ? *s : BuildingSpec{{}, 0, 0, "none"};
+}
+
 /** the tile's own mesh of buildings (not what was made anew) */
 std::shared_ptr<Mesh> bakedOf(LoadedTile& tile) {
   std::shared_ptr<Mesh> out;
@@ -158,7 +164,7 @@ void remade() {
     CHECK(ed.tap(above(245, 135), DOWN) && ed.selected->kind == "building" && ed.selected->ref.n == 0, "a tap on the new house finds it");
     CHECK(ed.tap(above(255, 155), DOWN) && ed.selected->kind == "building" && ed.selected->ref.n == 1, "the neighbour stands");
     CHECK(ed.tap(above(245, 135), DOWN), "the house again");
-    {
+    if (!ed.session.steps.empty()) {
       const patch::Op& o = ed.session.steps[0].ops[0];
       CHECK(o.op == "set" && o.t.k == "building" && o.v.at("p").array.size() == 8 && o.v.has("h") && o.v.has("roof") && o.v.has("wc") && o.was.at("p").array.size() == 8 &&
                 std::abs(o.was.at("p").array[1].asNum() - 150) < 0.01 + 10,
@@ -167,7 +173,7 @@ void remade() {
     CHECK(p.set->count(patch::OpState::Applied) == 1 && p.set->count(patch::OpState::Unsupported) == 0 && p.set->count(patch::OpState::Orphaned) == 0, "applied: %s", p.set->reportText().c_str());
     // --- shorter along its long side: 10 → 6 m; the windows follow the walls ---
     CHECK(resizeBuilding(ed, false, -4) && ed.session.cursor == 2, "made shorter");
-    {
+    if (ed.session.steps.size() > 1) {
       const patch::Op& o = ed.session.steps[1].ops[0];
       CHECK(o.v.object.size() == 1 && o.v.has("p"), "the second change says only the outline: %s", o.v.stringify().c_str());
       double H = 0;
@@ -184,7 +190,7 @@ void remade() {
       Json m = Json::makeObject();
       m.set("h", Json(storeysHeight(3)));
       return m;
-    }(), "ed.step.height") && storeysOf(buildingNow(ed)->h) == 3,
+    }(), "ed.step.height") && storeysOf(now(ed).h) == 3,
           "three storeys");
     {
       double H = 0;
@@ -194,14 +200,14 @@ void remade() {
       CHECK(std::abs(H - 9.1) < 0.03 && inside && std::abs(b.y1 - 59.1) < 0.03, "9.1 m to the roof, the walls' numbers too (%.2f, %.2f)", H, b.y1);
     }
     // --- turned, a corner moved ---
-    const double area = std::abs(ringArea(buildingNow(ed)->p));
-    CHECK(turnBuilding(ed, 15) && std::abs(std::abs(ringArea(buildingNow(ed)->p)) - area) < 0.2, "turned by 15°, as large");
+    const double area = std::abs(ringArea(now(ed).p));
+    CHECK(turnBuilding(ed, 15) && std::abs(std::abs(ringArea(now(ed).p)) - area) < 0.2, "turned by 15°, as large");
     {
       const Box b = madeBox(t);
       CHECK(b.x1 - b.x0 > 6.5 && b.z1 - b.z0 > 10.1, "turned: its box is wider (%.2f × %.2f)", b.x1 - b.x0, b.z1 - b.z0);
     }
-    const std::vector<double> before = buildingNow(ed)->p;
-    CHECK(moveCorner(ed, 0, before[0] - 1, before[1] - 1) && std::abs(buildingNow(ed)->p[0] - (before[0] - 1)) < 0.02, "a corner pulled out");
+    const std::vector<double> before = now(ed).p;
+    CHECK(moveCorner(ed, 0, before[0] - 1, before[1] - 1) && std::abs(now(ed).p[0] - (before[0] - 1)) < 0.02, "a corner pulled out");
     CHECK(!moveCorner(ed, 0, before[4], before[5]) && ed.session.cursor == 5, "not onto another corner");
     {
       double H = 0;
@@ -288,7 +294,7 @@ void roof() {
   LoadedTile& t = p.west();
   CHECK(ed.tap(above(245, 155), DOWN) && ed.selected->kind == "building", "the western house");
   // a gable roof on the flat one: a ridge as the map's build gives a footprint of 10 m (3.5 m), tiles
-  CHECK(setRoofForm(ed, "gable") && buildingNow(ed)->roof == "gable" && std::abs(buildingNow(ed)->r - 3.5) < 0.01 && buildingNow(ed)->rs == BS_ROOF_TILES, "a gable roof");
+  CHECK(setRoofForm(ed, "gable") && now(ed).roof == "gable" && std::abs(now(ed).r - 3.5) < 0.01 && now(ed).rs == BS_ROOF_TILES, "a gable roof");
   CHECK(std::abs(madeBox(t).y1 - 59.5) < 0.03 && stylesOf(t)[BS_ROOF_TILES] == 8, "its ridge 3.5 m above the eaves, two planes of tiles (%.2f)", madeBox(t).y1);
   const int along = ridgeAlongX(t, 59.5);
   CHECK(along >= 0, "the ridge is a line along a side");
@@ -299,7 +305,7 @@ void roof() {
     wallLengths(t, H, inside);
     CHECK(std::abs(H - 6) < 0.03, "the walls' height for the windows stays the eaves' (%.2f)", H);
   }
-  CHECK(turnRidge(ed) && ridgeAlongX(t, 59.5) == 1 - along && buildingNow(ed)->dir >= 0, "the ridge turned");
+  CHECK(turnRidge(ed) && ridgeAlongX(t, 59.5) == 1 - along && now(ed).dir >= 0, "the ridge turned");
   CHECK(changeBuilding(ed, [] {
     Json m = Json::makeObject();
     m.set("r", Json(2));
@@ -413,13 +419,13 @@ void facade() {
   }
   const size_t windows = detail();
   // a door on the northern wall, where the tap is; three steps
-  CHECK(placeDoor(ed, 246, 149.6) && buildingNow(ed)->door && (std::abs(buildingNow(ed)->door->at(1) - 6) < 0.05 || std::abs(buildingNow(ed)->door->at(1) - 4) < 0.05), "a door on the wall nearest the tap, where it was tapped");
+  CHECK(placeDoor(ed, 246, 149.6) && now(ed).door && (std::abs(now(ed).door->at(1) - 6) < 0.05 || std::abs(now(ed).door->at(1) - 4) < 0.05), "a door on the wall nearest the tap, where it was tapped");
   {
     Json m = Json::makeObject();
     m.set("steps", Json(3));
-    CHECK(changeBuilding(ed, m, "ed.step.facade") && buildingNow(ed)->steps == 3 && detail() > windows, "three steps up to it (%zu)", detail());
+    CHECK(changeBuilding(ed, m, "ed.step.facade") && now(ed).steps == 3 && detail() > windows, "three steps up to it (%zu)", detail());
   }
-  CHECK(placeBalcony(ed, 245, 160.5) && buildingNow(ed)->balc, "balconies on the southern wall");
+  CHECK(placeBalcony(ed, 245, 160.5) && now(ed).balc, "balconies on the southern wall");
   const size_t all = detail();
   // moved: the details go with it
   CHECK(ed.moveTo(ed.selected->x, ed.selected->z - 20) && detail() == all, "moved, its details with it");
