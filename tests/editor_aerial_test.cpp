@@ -372,8 +372,9 @@ void screen() {
     dom::native::dispatch(hold, e);
     frames(1);
     CHECK(aerial->held && aerial->layer.style("opacity") == "0", "held: the world alone");
-    e.type = "pointerup";
-    dom::native::dispatch(hold, e);
+    dom::Event up;
+    up.type = "pointerup";
+    dom::native::dispatch(hold, up);
     frames(1);
     CHECK(!aerial->held && aerial->layer.style("opacity") == "1", "let go: the picture again");
   }

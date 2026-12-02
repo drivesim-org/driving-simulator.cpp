@@ -57,6 +57,8 @@ struct State {
   std::vector<RoutePreset> all;
   /** name and description of the routes that say them themselves */
   std::unordered_map<std::string, std::pair<std::string, std::string>> words;
+  /** the game's own routes that are offered as the game has them: `all` holds them, and they are themselves */
+  std::vector<const RoutePreset*> plain;
 };
 
 inline State& state() {
@@ -68,6 +70,7 @@ inline State& state() {
   s->version = custom ? custom->version : 0;
   s->all.clear();
   s->words.clear();
+  s->plain.clear();
   const auto say = [&](const std::string& id, const CustomRoute& c) {
     if (!c.name.empty() || !c.desc.empty()) s->words[id] = {c.name, c.desc};
   };
@@ -78,6 +81,7 @@ inline State& state() {
         if (c.replaces == own.id || (c.replaces.empty() && c.preset.id == own.id)) instead = &c;
     if (!instead) {
       s->all.push_back(own);
+      s->plain.push_back(&own);
     } else if (!instead->off && instead->preset.points.size() >= 2) {
       RoutePreset r;
       r.id = own.id;
@@ -109,7 +113,11 @@ inline const std::vector<RoutePreset>& routePresets() { return routeextra::state
 
 /** The route of an id (null: none is offered under it). */
 inline const RoutePreset* routePreset(const std::string& id) {
-  for (const RoutePreset& r : routePresets())
+  const routeextra::State& s = routeextra::state();
+  // (one of the game's own that no patch changed is the game's own object, as ever)
+  for (const RoutePreset* r : s.plain)
+    if (r->id == id) return r;
+  for (const RoutePreset& r : s.all)
     if (r.id == id) return &r;
   return nullptr;
 }

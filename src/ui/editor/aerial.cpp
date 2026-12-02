@@ -2,7 +2,9 @@
 #include "ui/editor/aerial.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
 
 #include "core/js.h"
 #include "geo/utm.h"

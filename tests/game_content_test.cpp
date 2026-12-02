@@ -156,9 +156,9 @@ int main() {
     fuel = shell.panel.querySelector(".ed-price-row").dataset("fuel");
     const double usual = svc::priceAt(*site, fuel);
     // (the world loads round the place looked at: its model is built)
-    for (int i = 0; i < 3000 && (!game.app.tiles->settled() || game.services->group->children.empty()); i++) picture();
-    for (int i = 0; i < 60; i++) picture();
     const bool built = site->k == "fuel" && !site->canopies.empty();
+    for (int i = 0; i < 3000 && (!game.app.tiles->settled() || (built && game.services->group->children.empty())); i++) picture();
+    for (int i = 0; i < 60; i++) picture();
     std::vector<ObjectPtr> models = game.services->group->children;
     CHECK(!built || !models.empty(), "the station's model stands");
     shell.panel.querySelector(".ed-price-row .ed-price-more10").click();

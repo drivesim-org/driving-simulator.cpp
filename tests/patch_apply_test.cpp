@@ -233,7 +233,7 @@ int main() {
   {
     PatchSet set;
     set.add(doc("{\"op\":\"area\",\"id\":\"z\",\"p\":[[-10,-10],[210,-10],[210,20],[-10,20]],\"rule\":{\"zone\":30,\"urban\":true,\"lit\":false}},"
-                "{\"op\":\"area\",\"id\":\"q\",\"p\":[[0,0],[1,0],[1,1]],\"rule\":{\"cover\":\"forest\"}},"
+                "{\"op\":\"area\",\"id\":\"q\",\"p\":[[0,0],[1,0],[1,1]],\"rule\":{\"lava\":1}},"
                 "{\"op\":\"area\",\"id\":\"t\",\"p\":[[0,0],[1,0],[1,1]],\"rule\":{\"traffic\":0.5}}"));
     WorldChunkJson c = town(0, 0);
     edgeNamed(c, "Schulstraße").f = EF_LIT | EF_MARKED;
