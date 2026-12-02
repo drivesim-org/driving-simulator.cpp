@@ -150,6 +150,15 @@ class ScreenTap;
 class TiltSteer;
 class TouchStick;
 class WorldTap;
+// (2.2: the world editor – game_editor.cpp)
+namespace patch {
+class PatchSet;
+class PatchStore;
+}  // namespace patch
+namespace ed {
+class Editor;
+class Shell;
+}  // namespace ed
 struct ResultSummary;
 struct RoadSource;
 struct TourPreview;
@@ -1143,6 +1152,26 @@ class Game {
   void mapReportPicked(const MapSpot& spot);
   /** Sends what is not sent yet, where a server is set (and says how it went in the list, if it is shown). */
   void sendMapReportsNow();
+  // --- the world editor (2.2; not in 1.7.7 – game_editor.cpp, docs/EDITOR.md) ---
+  /** the player's patches kept on the device, the editor and its screen (made when the editor is first opened) */
+  std::shared_ptr<patch::PatchStore> patchStore;
+  std::shared_ptr<ed::Editor> editor;
+  std::shared_ptr<ed::Shell> editorShell;
+  /** roads were changed in the editor: the vehicle is put into its lane anew when the editor is left */
+  bool editorNetChanged = false;
+  /** May the editor be opened now (the setting, a drive of one's own, a page that shows it)? */
+  bool canEdit();
+  /** "Edit" on the tap bar: the editor opens at that place with what was tapped at (cx, cy) selected. */
+  void editAt(double cx, double cy, double x, double y, double z);
+  void enterEditor(double x, double y, double z);
+  /** Back to the drive (`saved`: said as a tip – the file "Done" handed out). */
+  void leaveEditor(const std::string& saved);
+  /** The player's own patches into the map's set (App::ownPatches). */
+  void editorOwnPatches(MapLoader& map, patch::PatchSet& set);
+  void editorFrame();
+  /** where the editor's view looks, and its camera put there */
+  std::array<double, 2> editorFocus();
+  void editorCamera(Camera& cam);
 };
 
 }  // namespace fs

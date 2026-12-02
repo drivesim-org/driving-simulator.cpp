@@ -572,6 +572,8 @@ void Game::resume() {
 /** Where the world loads round: the vehicle – or somebody who walked away from it. */
 std::array<double, 2> Game::focus() {
   if (watcher) return watcher->focus();
+  // (2.2: the world editor: the world loads round where its view looks)
+  if (state == "edit" && editorShell) return editorFocus();
   // (the developer's view: the world loads round the camera)
   if (cameraMode == "dev") return {free.pos.x, free.pos.z};
   // (the flying camera: the world loads round it – game/flycam.ts)
@@ -671,6 +673,7 @@ void Game::onAction(const std::string& a) {
   if (a == "pause") {
     if (state == "drive") pause();
     else if (state == "pause") resume();
+    else if (state == "edit") leaveEditor("");
     else if (state == "map") closeMap();
     // (later: the reality view – game.ts:3843)
     else if (state == "replay") endReplay();

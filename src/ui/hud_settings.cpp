@@ -311,6 +311,8 @@ void Hud::showSettings(std::function<void()> back) {
   check(t("placeExact"), s.placeExact, [sp](bool v) { sp->placeExact = v; });
   // the button offered after a tap on the picture (ui/worldtap.ts)
   check(t("teleportTap"), s.teleportTap, [sp](bool v) { sp->teleportTap = v; });
+  // (2.2: the world editor's offer on a tap)
+  check(t("editorTap"), s.editor, [sp](bool v) { sp->editor = v; });
   check(t("mapOnScreen"), s.mapOnScreen, [sp](bool v) { sp->mapOnScreen = v; });
   // a tap on the vehicle's screen (ui/screentap.ts), the zoom of the view (input/camzoom.ts), the inside mirror (ui/hudmirror.ts)
   select(t("screenTap"), s.screenTap, {{"bigmap", t("screenTap.bigmap")}, {"minimap", t("screenTap.minimap")}}, [sp](const std::string& v) { sp->screenTap = v; });

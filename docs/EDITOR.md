@@ -463,9 +463,12 @@ teleporting allows (`Game::canTeleport` `src/game/game_map.cpp:282-284`: a drive
 (b) the pause menu ("World editor"); (c) the big map ("Edit here"); (d) `?edit=1`. The tap that opened the bar is
 picked again with the editor's pick, so the editor opens **with the tapped thing selected and its inspector up**.
 
-While editing: the vehicle waits braked where it is (as under the flying camera, `flycam.h:5-7`), the clock runs or
-stands (a toggle: "world runs" – traffic, lights and trams keep moving so that edits can be watched working, or
-everything frozen), rules and faults are off, weather is fixed to clear daylight unless asked otherwise. Leaving:
+While editing (as built in F3, `src/game/game_editor.cpp`): the game is in the state `edit`, which the frame treats
+like a pause – no step of the vehicle, the traffic, the lights or the rules; the HUD is away; the camera is the
+editor's and the world loads round the place it looks at (`Game::focus`). The Escape key leaves, as ✕ does. After
+roads were changed, the vehicle is put into its lane anew on leaving (what it kept of the road is of the road
+before). The toggle "world runs" (traffic and lights moving while one edits) comes with S4, where it is first
+needed to watch a programme. Leaving:
 "Done" (save flow 3.7), "Keep editing later" (session stays on the device), "Drive here" (leave and teleport to the
 camera's place to try the edit – the patch stays applied through `editorUseMine`).
 
@@ -487,9 +490,13 @@ the middle of the screen stays free (panels are sheets at the bottom on a phone,
 
 ### 4.3 Picking
 
-`pickMapSpot` grows into `editPick(ray, filter) → EditHit { kind, ref, point, normal, tile, sub, distance }`
-(`src/editor/pick.{h,cpp}`; `pickMapSpot` stays and calls it). Candidates in this order, the nearest wins unless the
-layer filter excludes it:
+As built in F3: `pickThing(origin, dir, world, filter) → Thing { kind, ref, x y z, record, label, tile, ed }`
+(`src/editor/pick.{h,cpp}`). It asks `pickMapSpot` for what the tiles' meshes and the ground say, then looks through
+the lists of the loaded tiles for a sign, lamp or tree whose shape (an upright post of its height, a little thicker
+with distance – a finger is not a needle) the ray passes in front of that; a road is found with
+`World::surfaceAt`. `sub` (lane, wall, plate), the handles and the cycling through what lies under a finger come
+with the slices that need them. `findThing(ref)` finds a thing again after its tile was made anew. The plan:
+candidates in this order, the nearest wins unless the layer filter excludes it:
 
 1. **Handles** of the active gizmo (screen-space, generous radius on touch: 22 px).
 2. **Things with a place of their own** – *pick proxies*, kept per loaded tile and built when the editor opens or a
@@ -652,10 +659,15 @@ the baseline. Editor budgets, enforced with a visible meter ("edit memory") and 
 
 ### 4.11 Storage on the device
 
-`plat::blobs()` (new): named byte blobs – IndexedDB in the browser, files in the app's folder natively/Android.
-Keys: `ed/session` (the open session: ops + cursor), `ed/patches/<id>` (finished patches, with `sent` state),
-`ed/assets/<hash>` (imported files, shared by patches), `ed/stamps/<name>`. localStorage keeps only the small index
-(`fahrsim2.editor`: ids, titles, sizes, states) beside the settings.
+As built in F3: everything is JSON text in localStorage, beside the settings – `fahrsim2.editor.session` (the open
+session: its steps and the cursor, written after every step – `src/editor/session.h`), `fahrsim2.editor.patches`
+(the list: id, title, when, region, operations, on/off) and `fahrsim2.editor.patch.<id>` (a finished patch as its
+`*.fspatch.json` text; at most 1 MB – `src/patch/store.h`). At the next start `App::ownPatches` puts the stored
+patches of the region that are on, and the session in progress, into the map's set before the first chunk is read.
+
+Later, with the first patches that carry binary sections (R5 terrain, B4 assets): `plat::blobs()` – named byte
+blobs, IndexedDB in the browser, files in the app's folder natively – for `ed/patches/<id>`, `ed/assets/<hash>`
+(imported files, shared by patches) and `ed/stamps/<name>`; localStorage then keeps only the list.
 
 ### 4.12 Aerial compare
 
@@ -713,6 +725,16 @@ Keys: `ed/session` (the open session: ops + cursor), `ed/patches/<id>` (finished
 - The inspector is a bottom sheet with three heights on a phone; "peek" shows the thing's name, its three most used
   properties as chips and the kind's main tool button – most quick edits never open more.
 - `⋯`: patches (manager), notes list, settings of the editor, help. `Done`: the save flow.
+
+As built in F3 (`src/ui/editor/shell.{h,cpp}`, `web/css/editor.css`): one bar at the top – ✕ leave, ↶ ↷, the
+number of changes, the view (from above / from the side), ＋ add (sign, lamp, tree where the view looks), ▦ layers,
+☰ changes, Done – with the panels of add, layers and changes opening under it; the inspector as the sheet at the
+bottom (a column at the right from 900 px), with "Move", "Duplicate", "Delete" and one row per property: a stepper
+for numbers and angles, big buttons for choices, a text field for names and for a sign's plates. A transparent layer
+of the editor's own lies over the whole picture and takes the fingers (a tap selects, a drag turns the view or – in
+the view from above – moves it, two fingers move and zoom, the wheel zooms; with "Move" on, a drag puts the selected
+thing where the finger lets go), so nothing of the drive's controls underneath gets them. The left and right rails,
+the peek height of the sheet and the `⋯` menu come as the tools that fill them do.
 
 ### 5.2 The "Edit" offer and first use
 
@@ -928,8 +950,12 @@ families and custom shields 40 · validation and fixes 60 · asset library and l
 
 Keeping that manageable:
 
-1. **Own namespace and own files**: keys `ed.*`, shipped as `web/lang/editor/<code>.json`, loaded when the editor
-   first opens – the game's start does not pay for them (the base files are ≈ 320 KB each today).
+1. **Own namespace and own files** (built in F3): keys `ed.*`, shipped as `web/lang/editor/<code>.json`, loaded
+   when the editor first opens (`src/ui/editor/texts.h`) – the game's start does not pay for them (the base files
+   are ≈ 320 KB each today). English is compiled in (`texts_en.inc`, written by `node tools/editor-texts.mjs`,
+   which also checks every language's file: the same keys in the same order, the same `{placeholders}`, nothing
+   empty). The first shell has 68 keys; two more are in the base dictionaries because they show before the editor
+   opens (`editHere` on the tap bar, `editorTap` in the settings – `i18n-extra/<code>.json`).
 2. **Schema-driven labels**: one key per property and per enum value, reused by every kind that has it; the inspector
    composes "Pavement · width", never a key per combination. Units, "mixed", "left/right", "add/delete {thing}" are
    pattern keys with parameters (`TrParams`).
@@ -938,8 +964,11 @@ Keeping that manageable:
 4. **Per slice, in batches**: each slice lists its new keys in English; translation into the other 27 is one batch
    job per slice through `i18n-extra/<code>.json` → `tools/i18n-export.mjs`, reviewed by glossary (a fixed list of
    ≈ 60 terms – kerb, verge, carriageway, patch … – translated once and reused).
-5. **Gate**: `i18n_test` gains "every `ed.*` key exists in all 28 files"; missing translations may fall back to
-   English on branch `editor`, never in a release.
+5. **Gate**: `editor_test` checks that every `ed.*` key has a text in all 28 files with English's placeholders, and
+   that every property, kind, layer and step of the schema has its key; `tools/editor-texts.mjs --check` does the
+   same for CI. Missing translations may fall back to English on branch `editor`, never in a release. (The
+   translations of F3 were written with the code, by the same hand that wrote the English: a native reader's look
+   at them before a release is still owed.)
 6. User-written texts (lesson titles, notes, sign texts) are data in the patch, with optional per-language variants.
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -977,6 +1006,14 @@ Keeping that manageable:
  tools/diff/worldgen_*.ts       run the original's meshers under node for the comparison tests
 ```
 
+What exists after the foundation (F1–F3): `src/patch/{format,apply,attach,store}`, `src/editor/{session,schema,
+pick,camera,editor}`, `src/ui/editor/{texts,shell}` with `web/css/editor.css` and `web/lang/editor/`,
+`src/render/tiles_patch.cpp` (retile, masks), `src/game/game_editor.cpp`, `tools/dev/patchtool.cpp`,
+`tools/editor-texts.mjs`. The applier is one file (`apply.cpp`) until rails and services join it; the kit is still
+the shell's own helper (`Shell::button` and the classes of `editor.css`) and becomes `kit.{h,cpp}` when a second
+screen needs it (S1). `src/editor/pick.cpp` uses `ui/mapreport.h` (`pickMapSpot`), so `editor` links `ui` as well –
+tests of the editor link everything.
+
 Dependency rule: `patch` knows nothing of rendering or the editor – every game links it; `worldgen` knows nothing of
 the engine (arrays in, arrays out) – the bake tool links it without a GPU; `editor` has no `dom::El` – it is tested
 headless; only `ui/editor` and `game_editor.cpp` see both sides.
@@ -988,7 +1025,7 @@ headless; only `ui/editor` and `game_editor.cpp` see both sides.
 | `src/world/world.{h,cpp}` | **built (F2):** `World::replaceBegin(put, dropEdges)` / `replaceEnd()` – in two steps, so that listeners are told what went before what came, exactly as when a chunk is dropped and another added; built from the private `addEdge`/`completeNode`/`indexEdge` plus a single-edge removal (`takeEdge`); junctions the change does not name are made whole again from what the world knows of them (`World::nodeRecord`), without the roads that were dropped; signal records replaced in place. **Still to come (N1, S2):** ids for patch-made roads **appended** after the map's counts (`MapIndexJson.nodes/edges`) in op order, so files that name roads by number stay valid | M; the "gone things stay valid until the next removal" contract (`world.h:15`) is kept; junction recomputation for neighbours is the subtle part |
 | `src/world/loader.{h,cpp}` | **built:** `patchChunk` before a chunk is taken apart for the world; `edit(put, dropEdges)` that tells the listeners (gone, then come); `map.json` `patches`; `file(path)` for patch files and for the editor's re-reading of a chunk. **To come:** region files (rails, stops, lines) through `applyRegion` | S–M |
 | `src/world/netfile`, `routegraph` | a **net overlay**: closed edges and appended edges/turns over the shared const `NetData`, consulted by route search and the big map; non-structural changes may reuse `netdiff` | M; touches route planning (tours, trips, bus lines' paths) – needs its own tests |
-| `src/render/tiles.{h,cpp}`, `tiles_patch.cpp` | **built:** `patchTile` after unpack; the tile's lists as its file has them kept (`LoadedTile::base`); `retile(key)` makes the lists anew through `patchTile` and re-announces the tile; `mask(key, layer, gone)` takes triangles out of a layer's mesh by the middle of each (the whole index is kept for un-masking; `maskedIndex` is the plain function). **To come (R1, R5):** `build` split into terrain / cover texture / one layer mesh, callable again for one tile; **overlay meshes** per tile and layer | M–L; this file already needs `-O1` under Emscripten (`CMakeLists.txt:74-77`) – keep new code in a new file `tiles_patch.cpp` |
+| `src/render/tiles.{h,cpp}`, `tiles_patch.cpp` | **built:** `patchTile` after unpack; the tile's lists as its file has them kept (`LoadedTile::base`); `retile(key)` tells the listeners the tile went, takes what they hung into its picture out again (signs, trees, lamps: when a tile really leaves they go with it, so nobody removes them himself), makes the lists anew through `patchTile` and tells the listeners it came; `mask(key, layer, gone)` takes triangles out of a layer's mesh by the middle of each (the whole index is kept for un-masking; `maskedIndex` is the plain function). **To come (R1, R5):** `build` split into terrain / cover texture / one layer mesh, callable again for one tile; **overlay meshes** per tile and layer | M–L; this file already needs `-O1` under Emscripten (`CMakeLists.txt:74-77`) – keep new code in a new file `tiles_patch.cpp` |
 | `src/game/game.{h,cpp}`, `game_frame.cpp` | state `edit`; `onTile` made re-entrant for one tile (it is the single door already, `game.cpp:823`); the "Edit" button's host callbacks; `// --- editor ---` field block | S |
 | `src/ui/worldtap.{h,cpp}` | a third button and host callback `edit(GroundPoint)`; `allowedEdit()` | S |
 | `src/ui/mapreport.cpp` | `pickMapSpot` delegates to `editPick` | S |
@@ -1064,7 +1101,7 @@ Sizes: S ≈ a day of an agent, M ≈ 2–3 days, L ≈ a week, XL ≈ two weeks
 | --- | --- | --- | --- |
 | **F1 Patch core** ✔ | `src/patch`: `format` (both encodings, unknown members kept, compaction, `describe`), `apply` (`PatchSet`: refs for edge/node/signal/sign/object/tree by number, source ids and place; `set` on the network's records, `set add del` on the tiles' lists, `area` rules that are road attributes – zone, limit, urban, lit, access –, notes, the report), `attach` (the listed patches into the loader); hooks `MapLoader::patchChunk`, `TileManager::patchTile`; `map.json` `patches`; `tools/dev/patchtool` (check, add, remove, list, convert, describe; merge and refresh come with S5) | L | `patch_format_test`, `patch_apply_test`, `patch_load_test`; `patchtool check` on the real map |
 | **F2 World edit API** ✔ | `World::replaceBegin/replaceEnd` + `nodeRecord`, `MapLoader::edit`, `TileManager::retile` (with the tile's base lists) and `mask`/`maskedIndex`, `SignalSystem::reread`, `plat::saveFile` (browser download; natively `FS_SAVE_DIR` and a list for tests). Moved to the slices that first need them: appended ids and the route overlay (S2/N1), the split of `TileManager::build` (R1/R5), `pickFile` (S5: importing a patch file) and `blobs()` (R5/B4: binary sections) | L | `world_edit_test` (the changed world equals a world made at once from the changed records: lanes, junction shapes, the ground under a grid of places); `editor_test` drives `retile` and `MapLoader::edit` with the real tile manager and loader; `tile_mask_test` |
-| **F3 Editor shell** | `src/editor`: session (undo/redo, autosave), schema (first kinds), pick + proxies, single selection, Top/Orbit/Fly cameras, move gizmo for point things; `ui/editor`: kit, shell, inspector, layers (visibility), Changes list; "Edit" in the tap bar, the setting, state `edit`, "Done" → store + download; ≈ 120 texts in 28 languages | XL | `game_editor_test`: tap a sign → Edit → change its plates → Done → file; a limit changed in the inspector is obeyed after leaving |
+| **F3 Editor shell** ✔ | `src/editor`: `session` (steps, undo/redo, kept on the device after every step), `schema` (sign, lamp, tree, road), `pick`, `camera` (orbit and top view; the fly camera is not wired in yet), `editor` (select, set, move – also into another tile –, delete, add, duplicate, layers, undo/redo, Done, the road path through the chunk's file and `MapLoader::edit`); `src/ui/editor`: `texts` (lazy, 28 languages, 68 keys) and `shell` (bar, inspector with steppers / choices / text, panels for add, layers and changes, the questions of Done and leaving, tap / drag / pinch, "Move" + drag instead of a 3D gizmo, a ring as the mark of the selection); `src/game/game_editor.cpp` (state `edit`, "Edit" on the tap bar, the setting `editor`, the player's patches at load); hidden in the SDL window. Not yet: box/multi selection, a 3D outline, per-change revert in the Changes list, first-use cards | XL | `editor_test` (session, camera, texts, pick, every change and its undo, the road's limit, Done, the next start, the screen pressed through the in-memory DOM), `game_editor_test` (on the real map: tap → Edit → sign, tree, lamp, limit → Done → file and store → the game started again has them) |
 
 F1–F3 touch the hub, the loader, the tile manager and the platform – files everybody else needs – which is why one
 agent does them serially. Together they are already a (small) usable editor.

@@ -66,5 +66,7 @@
   "news.2_1_1.inside": "Lo specchietto retrovisore interno si mette dove vuole il giocatore: trascinato lungo il bordo superiore dell'immagine, ingrandito o rimpicciolito con la sua maniglia – o lasciato come vetro nell'auto.",
   "news.2_1_1.timers": "Quanto tempo un semaforo mostra ancora ciò che mostra e cosa viene dopo: un piccolo orologio sopra ogni testa, anche quelle dei pedoni, e nessuno sopra un semaforo fuori servizio.",
   "news.2_1_1.queues": "Ciò che dicono le code nel traffico: quanto è lunga la coda, quante auto vi stanno ferme e da quanto tempo aspetta l'ultima – scritto sopra le auto stesse.",
-  "news.2_1_1.intro": "Fahrsim 2.1.1 porta sul nuovo motore ciò che mancava ancora nell'immagine di guida: ogni specchio e ciò che il traffico dice di sé. Novità in 2.1.1:"
+  "news.2_1_1.intro": "Fahrsim 2.1.1 porta sul nuovo motore ciò che mancava ancora nell'immagine di guida: ogni specchio e ciò che il traffico dice di sé. Novità in 2.1.1:",
+  "editHere": "Modifica",
+  "editorTap": "Editor del mondo: toccando (o facendo clic su) un punto o un oggetto dell’immagine viene proposto anche «Modifica»"
 }

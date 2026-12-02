@@ -53,6 +53,9 @@ struct WorldTapHost {
   std::function<void(const GroundPoint& p, double yaw)> teleport;
   /** drive there by itself (game.ts driveHere) */
   std::function<void(const GroundPoint& p)> drive;
+  /** 2.2: may the world editor be opened now (null: there is none)?  And: open it for what was tapped at (cx, cy) of the page */
+  std::function<bool()> canEdit;
+  std::function<void(double cx, double cy, const GroundPoint& p)> edit;
   std::function<std::string(const std::string& key)> t;
 };
 
@@ -73,6 +76,8 @@ class WorldTap {
   dom::El bar;
   dom::El teleportBtn;
   dom::El driveBtn;
+  /** 2.2: "Edit" (the world editor) */
+  dom::El editBtn;
   dom::El ring;
   Raycaster ray;
   Vector2 ndc;
@@ -92,11 +97,17 @@ class WorldTap {
     double y = 0;
     double z = 0;
     double yaw = 0;
+    /** 2.2: where on the page the tap was */
+    double cx = 0;
+    double cy = 0;
   };
   std::optional<At> at = std::nullopt;
   double until = 0;
 
   void tap(double cx, double cy);
+  /** 2.2: where the tap of the button just pressed was */
+  double tapCx = 0;
+  double tapCy = 0;
   /** One button's words: its icon and what it offers, in the language in use now. */
   void label(const dom::El& b);
 };

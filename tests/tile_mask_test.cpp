@@ -148,7 +148,13 @@ int main() {
   tile.header.signs.clear();
   told.clear();
   tiles.mask(key, "struct", [](double x, double, double) { return x < 105; });
+  // (… and hung something into the tile's picture, as the renderers of signs and trees do)
+  const size_t own = tile.group->children.size();
+  assert(own == tile.ownParts);
+  tile.group->add(make<Group>());
   assert(tiles.retile(key) && patched == 2);
+  // what was hung in went with the lists: whoever listens hangs it in anew
+  assert(tile.group->children.size() == own);
   assert(told.size() == 2 && told[0] == "-" + key + ":" && told[1] == "+" + key + ":205");
   assert(tile.header.signs.size() == 1 && tile.header.signs[0].s[0] == "205" && tile.header.signs[0].x == 100);
   assert(layerOf(tile, "struct") == wall && wall->geometry->index->length() == 18);

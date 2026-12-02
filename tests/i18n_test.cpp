@@ -779,8 +779,11 @@ void everyTextTheProgramAsksFor() {
     OK(sample == std::set<std::string>({"paused", "lesson.rbl.title", "tbMenu"}));
   }
   std::string missing;
-  for (const std::string& k : asked)
+  for (const std::string& k : asked) {
+    // (2.2: the world editor's texts are a dictionary of their own – ui/editor/texts.h; editor_test looks at them)
+    if (k.rfind("ed.", 0) == 0) continue;
     if (!en().has(k)) missing += (missing.empty() ? "" : ", ") + k;
+  }
   EQ(missing, "", "asked for in the code, missing in the English texts");
 }
 

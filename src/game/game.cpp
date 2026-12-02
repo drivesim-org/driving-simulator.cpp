@@ -319,6 +319,8 @@ Task<void> Game::boot(URLSearchParams q) {
       //  a region chosen in the settings is kept, and if it is not there the site's map loads)
       co_await firstRegionByIp();
       std::optional<Region> region = co_await chosenRegion();
+      // (2.2: the player's own patches of the world editor go into the map's set as it opens)
+      app.ownPatches = [this](MapLoader& map, patch::PatchSet& set) { editorOwnPatches(map, set); };
       co_await app.loadWorld(nullptr, std::move(region));
     } catch (...) {
       failed = std::current_exception();

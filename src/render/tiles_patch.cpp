@@ -15,6 +15,14 @@ bool TileManager::retile(const std::string& key) {
   if (it == tiles.end()) return false;
   LoadedTile& tile = *it->second;
   for (const TileListener& l : listeners_) l(tile, false);
+  // (what the listeners hung into the tile's picture – signs, trees, lamps, parked cars – goes: when a tile really
+  // leaves, it goes with the tile, so nobody takes it out himself; the tile's own meshes stay)
+  if (tile.ownParts > 0) {
+    std::vector<ObjectPtr> theirs;
+    for (size_t i = tile.ownParts; i < tile.group->children.size(); i++)
+      if (tile.group->children[i] != tile.detail) theirs.push_back(tile.group->children[i]);
+    for (const ObjectPtr& part : theirs) tile.group->remove(part);
+  }
   if (tile.base) {
     tile.data.header.signs = tile.base->signs;
     tile.data.header.objects = tile.base->objects;

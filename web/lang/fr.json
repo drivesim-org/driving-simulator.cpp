@@ -2513,5 +2513,7 @@
 "news.2_1_1.inside":"Le rétroviseur intérieur se met où le joueur veut: tiré le long du haut de l'image, agrandi ou réduit par sa poignée – ou laissé comme glace dans la voiture.",
 "news.2_1_1.timers":"Combien de temps un feu montre encore ce qu'il montre, et ce qui vient après: une petite horloge au-dessus de chaque tête, y compris celles des piétons, et aucune au-dessus d'un feu hors service.",
 "news.2_1_1.queues":"Ce que disent les files dans la circulation: la longueur de la file, le nombre de voitures qui y stationnent et depuis combien de temps la dernière attend – écrit au-dessus des voitures mêmes.",
-"news.2_1_1.intro":"Fahrsim 2.1.1 apporte sur le nouveau moteur ce qui manquait encore à l'image de conduite: chaque miroir, et ce que la circulation dit d'elle-même. Nouveau dans 2.1.1:"
+"news.2_1_1.intro":"Fahrsim 2.1.1 apporte sur le nouveau moteur ce qui manquait encore à l'image de conduite: chaque miroir, et ce que la circulation dit d'elle-même. Nouveau dans 2.1.1:",
+"editHere":"Modifier",
+"editorTap":"Éditeur du monde : toucher (ou cliquer) un endroit ou un objet de l’image propose aussi « Modifier »"
 }

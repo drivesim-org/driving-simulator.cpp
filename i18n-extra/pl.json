@@ -66,5 +66,7 @@
   "news.2_1_1.inside": "Lusterko wsteczne wewnątrz można postawić tam, gdzie chce gracz: przesunięte wzdłuż górnej krawędzi obrazu, powiększone lub pomniejszone jego uchwytem – albo zostawione jako szyba w samochodzie.",
   "news.2_1_1.timers": "Jak długo światło jeszcze pokazuje to, co pokazuje, i co przyjdzie potem: mały zegar nad każdą głowicą, także nad głowicami pieszych, i żaden nad światłem, które jest nieczynne.",
   "news.2_1_1.queues": "Co mówią kolejki w ruchu: jak długa jest kolejka, ile aut w niej stoi i jak długo czeka już ostatnie – napisane nad samymi autami.",
-  "news.2_1_1.intro": "Fahrsim 2.1.1 przenosi na nowy silnik to, czego w obrazie jazdy jeszcze brakowało: każde lusterko i to, co ruch mówi o sobie. Nowe w 2.1.1:"
+  "news.2_1_1.intro": "Fahrsim 2.1.1 przenosi na nowy silnik to, czego w obrazie jazdy jeszcze brakowało: każde lusterko i to, co ruch mówi o sobie. Nowe w 2.1.1:",
+  "editHere": "Edytuj",
+  "editorTap": "Edytor świata: dotknięcie (lub kliknięcie) miejsca albo obiektu na obrazie proponuje także „Edytuj”"
 }

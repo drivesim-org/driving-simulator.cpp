@@ -55,7 +55,11 @@ WorldTap::WorldTap(WorldTapHost host_) : host(std::move(host_)) {
       e.stopPropagation();
       const std::optional<At> at_ = at;
       hide();
-      if (at_) run(GroundPoint{at_->x, at_->y, at_->z}, at_->yaw);
+      if (at_) {
+        tapCx = at_->cx;
+        tapCy = at_->cy;
+        run(GroundPoint{at_->x, at_->y, at_->z}, at_->yaw);
+      }
     });
     // (the words of the language in use now – said again at every offer, after a switch of language)
     b.dataset("key", key);
@@ -69,8 +73,13 @@ WorldTap::WorldTap(WorldTapHost host_) : host(std::move(host_)) {
   driveBtn = button("🚗", "tapDrive", [this](const GroundPoint& p, double) {
     if (host.canDrive()) host.drive(p);
   });
+  // 2.2: the world editor, for the thing or place that was tapped
+  editBtn = button("✎", "editHere", [this](const GroundPoint& p, double) {
+    if (host.canEdit && host.canEdit() && host.edit) host.edit(tapCx, tapCy, p);
+  });
   label(teleportBtn);
   label(driveBtn);
+  label(editBtn);
   const dom::El r = ring = dom::el("div");
   r.style("position", "absolute");
   r.style("left", "0");
@@ -119,12 +128,14 @@ void WorldTap::tap(double cx, double cy) {
   const std::optional<GroundPoint> g = rayGround(o.x, o.y, o.z, d.x, d.y, d.z, [&h](double x, double z) { return h.heightAt(x, z); }, 2500);
   if (!g) return;
   h.tapped(*g);
-  if (!h.allowed() && !h.canDrive()) return;
-  at = At{g->x, g->y, g->z, std::atan2(-d.x, -d.z)};
+  const bool canEdit = h.canEdit && h.canEdit();
+  if (!h.allowed() && !h.canDrive() && !canEdit) return;
+  at = At{g->x, g->y, g->z, std::atan2(-d.x, -d.z), cx, cy};
   until = plat::nowMs() + SHOW_MS;
   // (the words of the language in use now)
   label(teleportBtn);
   label(driveBtn);
+  label(editBtn);
   frame();
 }
 
@@ -147,13 +158,15 @@ void WorldTap::frame() {
   const WorldTapHost& h = host;
   const bool canTeleport = h.allowed();
   const bool canDrive = h.canDrive();
-  if (plat::nowMs() > until || (!canTeleport && !canDrive)) {
+  const bool canEdit = h.canEdit && h.canEdit();
+  if (plat::nowMs() > until || (!canTeleport && !canDrive && !canEdit)) {
     hide();
     return;
   }
   // (each button only where it may be used; the bar stays as long as either may)
   teleportBtn.style("display", canTeleport ? "flex" : "none");
   driveBtn.style("display", canDrive ? "flex" : "none");
+  editBtn.style("display", canEdit ? "flex" : "none");
   const Vector3& p = v.set(at_.x, at_.y, at_.z).project(*h.camera);
   // (behind the camera, or off the picture: not shown until it is back)
   const bool off = p.z > 1 || std::abs(p.x) > 1.05 || std::abs(p.y) > 1.05;

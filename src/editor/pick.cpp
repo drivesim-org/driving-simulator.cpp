@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "editor/pick.h"
+
+#include <cmath>
+
+#include "core/geom.h"
+#include "ui/mapreport.h"
+
+namespace fs::ed {
+
+namespace {
+
+double round2(double v) { return std::round(v * 100) / 100; }
+
+/** the ref of a thing of a tile's list: by its place in the file's list, or by the patch that made it */
+patch::Ref listRef(const char* kind, const std::string& tile, int32_t ed, double x, double z, const std::string& code, const patch::PatchSet* patches) {
+  patch::Ref r;
+  if (ed <= -2 && patches) r = patches->madeBy(ed);
+  else if (ed >= 0) {
+    r.k = kind;
+    r.tile = tile;
+    r.n = ed;
+  } else {
+    return r;
+  }
+  if (r.k.empty()) return patch::Ref();
+  r.at = {round2(x), round2(z)};
+  r.code = code;
+  return r;
+}
+
+template <class T>
+Json jsonOf(const T& t) {
+  Json j;
+  Json::parse(jsonText(t), j);
+  return j;
+}
+
+}  // namespace
+
+double rayPostDistance(const Vector3& o, const Vector3& d, double x, double y, double z, double height, double& along) {
+  // the closest points of the ray o + t·d (t ≥ 0) and the upright piece (x, y + s, z), 0 ≤ s ≤ height
+  const double wx = o.x - x, wy = o.y - y, wz = o.z - z;
+  const double b = d.y;   // d · up
+  const double dd = wx * d.x + wy * d.y + wz * d.z;
+  const double e = wy;
+  const double den = 1 - b * b;
+  double t = den > 1e-9 ? (b * e - dd) / den : -dd;
+  if (t < 0) t = 0;
+  double s = e + t * b;
+  if (s < 0) s = 0;
+  else if (s > height) s = height;
+  // (the piece's point is fixed now: the ray's point nearest to it)
+  t = -(wx * d.x + (wy - s) * d.y + wz * d.z);
+  if (t < 0) t = 0;
+  along = t;
+  return std::hypot(wx + t * d.x, wy - s + t * d.y, wz + t * d.z);
+}
+
+Thing signThing(const LoadedTile& tile, size_t i, const patch::PatchSet* patches) {
+  const SignPost& s = tile.header.signs[i];
+  Thing t;
+  t.kind = "sign";
+  t.x = s.x;
+  t.y = s.y;
+  t.z = s.z;
+  t.record = jsonOf(s);
+  t.label = s.s.empty() ? std::string() : s.s[0];
+  t.tile = tile.key;
+  t.ed = s.ed;
+  t.ref = listRef("sign", tile.key, s.ed, s.x, s.z, t.label, patches);
+  return t;
+}
+
+Thing objectThing(const LoadedTile& tile, size_t i, const patch::PatchSet* patches) {
+  const TileObject& o = tile.header.objects[i];
+  Thing t;
+  t.kind = "object";
+  t.x = o.x;
+  t.y = o.y;
+  t.z = o.z;
+  t.record = jsonOf(o);
+  t.label = o.k;
+  t.tile = tile.key;
+  t.ed = o.ed;
+  t.ref = listRef("object", tile.key, o.ed, o.x, o.z, o.k, patches);
+  return t;
+}
+
+Thing treeThing(LoadedTile& tile, size_t i, const patch::PatchSet* patches) {
+  Thing t;
+  t.kind = "tree";
+  const SectionArray* trees = tile.data.get("trees");
+  if (!trees || i * 5 + 4 >= trees->f32.size()) return t;
+  const float* v = &trees->f32[i * 5];
+  t.x = v[0];
+  t.y = v[1];
+  t.z = v[2];
+  t.record = Json::makeObject();
+  t.record.set("x", Json(round2(v[0])));
+  t.record.set("y", Json(round2(v[1])));
+  t.record.set("z", Json(round2(v[2])));
+  t.record.set("h", Json(round2(v[3])));
+  t.record.set("kind", Json(v[4]));
+  t.tile = tile.key;
+  t.ed = i < tile.data.treeIds.size() ? tile.data.treeIds[i] : patch::ED_UNKNOWN;
+  t.ref = listRef("tree", tile.key, t.ed, v[0], v[2], "", patches);
+  return t;
+}
+
+Thing edgeThing(const Edge& e, double x, double y, double z) {
+  Thing t;
+  t.kind = "edge";
+  t.x = x;
+  t.y = y;
+  t.z = z;
+  t.label = !e.name.empty() ? e.name : e.ref;
+  t.ref.k = "edge";
+  t.ref.n = e.id;
+  t.ref.osm = {e.osm, e.a ? e.a->osm : 0, e.b ? e.b->osm : 0};
+  PolySample s;
+  for (double share : {0.25, 0.5, 0.75}) {
+    samplePolyline(e.pl, e.len * share, s);
+    t.ref.at.push_back(round2(s.x));
+    t.ref.at.push_back(round2(s.z));
+  }
+  t.ref.len = e.len;
+  t.ref.cls = e.cls;
+  t.ref.name = e.name;
+  // (the members the inspector changes, by their names in the map's files)
+  t.record = Json::makeObject();
+  t.record.set("n", Json(e.name));
+  t.record.set("r", Json(e.ref));
+  t.record.set("c", Json(e.cls));
+  t.record.set("mf", Json(e.maxF));
+  t.record.set("mb", Json(e.maxB));
+  t.record.set("z", Json(e.zone));
+  t.record.set("ac", Json(e.access));
+  t.record.set("lf", Json(e.lanesF));
+  t.record.set("lb", Json(e.lanesB));
+  return t;
+}
+
+std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const PickWorld& w, const PickFilter& filter, double max) {
+  if (!w.tiles) return std::nullopt;
+  // what the meshes and the ground say first: nothing behind them can be meant
+  const std::optional<MapSpot> spot = pickMapSpot(origin, dir, w.tiles->group.get(), [&](double x, double z) { return w.tiles->heightAt(x, z); }, max);
+  const double wall = spot ? std::hypot(spot->x - origin.x, spot->y - origin.y, spot->z - origin.z) : max;
+  // the things with a place of their own: the one whose shape the ray passes nearest (within its thickness), in front of the wall
+  LoadedTile* bestTile = nullptr;
+  int bestKind = -1;
+  size_t bestAt = 0;
+  double bestScore = 1e300;
+  const auto offer = [&](LoadedTile& tile, int kind, size_t i, double x, double y, double z, double height, double radius) {
+    double along = 0;
+    const double d = rayPostDistance(origin, dir, x, y, z, height, along);
+    // (a finger is not a needle: a little more than the shape, growing with the distance)
+    const double reach = radius + along * 0.012;
+    if (d > reach || along > wall + 1.5) return;
+    const double score = along + d * 4;
+    if (score < bestScore) {
+      bestScore = score;
+      bestTile = &tile;
+      bestKind = kind;
+      bestAt = i;
+    }
+  };
+  for (auto& entry : w.tiles->tiles) {
+    LoadedTile& tile = *entry.second;
+    const TileHeader& h = tile.header;
+    // (a tile the ray does not come near)
+    double along = 0;
+    if (rayPostDistance(origin, dir, h.cx, origin.y, h.cz, 0, along) > h.size && std::hypot(h.cx - origin.x, h.cz - origin.z) > h.size) continue;
+    if (filter.signs)
+      for (size_t i = 0; i < h.signs.size(); i++) offer(tile, 0, i, h.signs[i].x, h.signs[i].y, h.signs[i].z, h.signs[i].h + 0.9 * static_cast<double>(std::max<size_t>(1, h.signs[i].s.size())), 0.4);
+    if (filter.objects)
+      for (size_t i = 0; i < h.objects.size(); i++) offer(tile, 1, i, h.objects[i].x, h.objects[i].y, h.objects[i].z, h.objects[i].k == "lamp" ? 8 : 1.2, 0.35);
+    if (filter.trees) {
+      const SectionArray* trees = tile.data.get("trees");
+      if (trees)
+        for (size_t i = 0; i * 5 + 4 < trees->f32.size(); i++) {
+          const float* v = &trees->f32[i * 5];
+          offer(tile, 2, i, v[0], v[1], v[2], v[3], std::max(0.5, v[3] * 0.18));
+        }
+    }
+  }
+  if (bestTile) {
+    Thing t = bestKind == 0 ? signThing(*bestTile, bestAt, w.patches) : bestKind == 1 ? objectThing(*bestTile, bestAt, w.patches) : treeThing(*bestTile, bestAt, w.patches);
+    return t;
+  }
+  if (!spot) return std::nullopt;
+  if (spot->hit == "building") {
+    if (!filter.buildings) return std::nullopt;
+    Thing t;
+    t.kind = "building";
+    t.x = spot->x;
+    t.y = spot->y;
+    t.z = spot->z;
+    return t;
+  }
+  if (w.world && filter.roads) {
+    SurfaceHit hit;
+    if (w.world->surfaceAt(spot->x, spot->z, spot->y + 0.5, hit) && hit.edge) return edgeThing(*hit.edge, spot->x, spot->y, spot->z);
+  }
+  Thing t;
+  t.kind = "ground";
+  t.x = spot->x;
+  t.y = spot->y;
+  t.z = spot->z;
+  return t;
+}
+
+std::optional<Thing> findThing(const patch::Ref& ref, const PickWorld& w) {
+  if (ref.empty() || !w.tiles) return std::nullopt;
+  if (ref.k == "edge") {
+    if (!w.world) return std::nullopt;
+    const Edge* e = ref.n >= 0 ? w.world->edges[ref.n] : nullptr;
+    if (!e) return std::nullopt;
+    PolySample s;
+    samplePolyline(e->pl, e->len / 2, s);
+    return edgeThing(*e, s.x, s.y, s.z);
+  }
+  for (auto& entry : w.tiles->tiles) {
+    LoadedTile& tile = *entry.second;
+    if (ref.p.empty() && !ref.tile.empty() && ref.tile != tile.key) continue;
+    const auto same = [&](int32_t ed) {
+      if (!ref.p.empty()) return ed <= -2 && w.patches && w.patches->madeBy(ed).p == ref.p;
+      return ed >= 0 && ed == ref.n;
+    };
+    if (ref.k == "sign") {
+      for (size_t i = 0; i < tile.header.signs.size(); i++)
+        if (same(tile.header.signs[i].ed)) return signThing(tile, i, w.patches);
+    } else if (ref.k == "object") {
+      for (size_t i = 0; i < tile.header.objects.size(); i++)
+        if (same(tile.header.objects[i].ed)) return objectThing(tile, i, w.patches);
+    } else if (ref.k == "tree") {
+      for (size_t i = 0; i < tile.data.treeIds.size(); i++)
+        if (same(tile.data.treeIds[i])) return treeThing(tile, i, w.patches);
+    }
+  }
+  return std::nullopt;
+}
+
+}  // namespace fs::ed

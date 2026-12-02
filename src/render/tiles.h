@@ -51,6 +51,8 @@ struct LoadedTile {
     std::vector<float> trees;
   };
   std::unique_ptr<Base> base;
+  /** 2.2: how many parts of `group` are the tile's own (its terrain and meshes): what hangs behind them was put there by whoever listens to the tiles */
+  size_t ownParts = 0;
   /** 2.2: the whole index of a layer's mesh ("bldg", "ground" …) while some of its triangles are masked out */
   std::vector<std::pair<std::string, AttrPtr>> fullIndex;
 };

@@ -149,6 +149,7 @@ Task<void> TileManager::load(std::string key) {
       }
       std::unique_ptr<LoadedTile> tile = build(key, std::move(unpacked));
       tile->base = std::move(base);
+      tile->ownParts = tile->group->children.size();
       LoadedTile& t = *tile;
       tiles[key] = std::move(tile);
       forgetLast();

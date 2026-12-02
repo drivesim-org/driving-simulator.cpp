@@ -94,11 +94,15 @@ void Game::footFlyFrame() {
     host.claimed = [this](double cx, double cy, bool down) {
       // (2.1.2: while a map problem's spot is being marked, a tap is that)
       if (mapReportPick && mapReportPick->active()) return true;
+      // (2.2: in the world editor the picture is the editor's)
+      if (state == "edit") return true;
       return down ? spawnCars && spawnCars->picking : (screenTap && screenTap->covers(cx, cy)) || (spawnCars && spawnCars->claims(cx, cy));
     };
     host.tapped = [this](const GroundPoint& p) { tapToWalk(p.x, p.z); };
     host.teleport = [this](const GroundPoint& p, double yaw) { teleportHere(p.x, p.y, p.z, yaw); };
     host.drive = [this](const GroundPoint& p) { driveHere(p.x, p.z); };
+    host.canEdit = [this] { return canEdit(); };
+    host.edit = [this](double cx, double cy, const GroundPoint& p) { editAt(cx, cy, p.x, p.y, p.z); };
     host.t = [this](const std::string& k) { return tr(k, settings.lang); };
     worldTap = std::make_unique<WorldTap>(std::move(host));
   }
@@ -456,6 +460,7 @@ void Game::frame(double now) {
     tiles.update(f[0], f[1]);
     props->update(f[0], f[1]);
     grass->update(f[0], f[1], dt);
+    editorFrame();
     updateVisuals(dt);
     // a crane posed as it works, the loads of its site where they are
     if (crane)
@@ -1067,6 +1072,11 @@ void Game::updateCamera(double dt) {
   input->zoom.update(dt, settings.zoomRelease, zoomable);
   if (watcher) {
     watcher->camera(cam, input->c, dt);
+    return;
+  }
+  // 2.2: the world editor's own camera
+  if (state == "edit" && editorShell) {
+    editorCamera(cam);
     return;
   }
   // the developer's view (?cam=… or devView()): a camera standing anywhere – for comparing the world with photos

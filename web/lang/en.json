@@ -2513,5 +2513,7 @@
 "news.2_1_1.inside":"The inside rear-view mirror can be put where the player wants it: dragged along the top of the picture, made larger or smaller by its grip – or left as the glass in the car.",
 "news.2_1_1.timers":"How long a light still shows what it shows, and what comes after it: a small clock over every head, the pedestrians' lights included, and none over a light that is out of order.",
 "news.2_1_1.queues":"What the queues in the traffic say: how long a queue is, how many cars stand in it and how long the last of them has been waiting – written over the cars themselves.",
-"news.2_1_1.intro":"Fahrsim 2.1.1 brings onto the new engine what was still missing from the driving picture: every mirror, and what the traffic says about itself. New in 2.1.1:"
+"news.2_1_1.intro":"Fahrsim 2.1.1 brings onto the new engine what was still missing from the driving picture: every mirror, and what the traffic says about itself. New in 2.1.1:",
+"editHere":"Edit",
+"editorTap":"World editor: a tap (or click) on a place or a thing in the picture also offers “Edit”"
 }

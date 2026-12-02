@@ -39,6 +39,8 @@ class App {
   std::unique_ptr<TileManager> tiles;
   /** 2.2: the editor's patches applied to the map as it loads (patch/apply.h) */
   std::shared_ptr<patch::PatchSet> patches;
+  /** 2.2: asked once a map is opened, before its listed patches are read: the player's own patches are put into the set here */
+  std::function<void(MapLoader& map, patch::PatchSet& set)> ownPatches;
   /** where the map's files are (ends in "map/") */
   std::string baseUrl;
   double pixelRatioCap = 1.5;

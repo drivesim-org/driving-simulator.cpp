@@ -417,6 +417,9 @@ void worldTap() {
   camera->lookAt(0, 0, -10);
   camera->updateMatrixWorld();
   bool allowed = true, canDrive = true, claimedDown = false, claimedUp = false, ground = true;
+  // (2.2: the world editor's offer – not there until the test switches it on)
+  bool canEdit = false;
+  std::vector<std::array<double, 4>> edited;
   std::vector<GroundPoint> tapped, teleported, driven;
   std::vector<double> yaws;
   std::string lang = "en";
@@ -434,13 +437,15 @@ void worldTap() {
     yaws.push_back(yaw);
   };
   host.drive = [&driven](const GroundPoint& p) { driven.push_back(p); };
+  host.canEdit = [&canEdit] { return canEdit; };
+  host.edit = [&edited](double cx, double cy, const GroundPoint& p) { edited.push_back({cx, cy, p.x, p.z}); };
   host.t = [&lang](const std::string& key) { return lang + ":" + key; };
   WorldTap tap(host);
   const dom::El bar = ui.querySelector(".world-tap");
-  assert(bar && bar.childElementCount() == 2 && bar.style("display") == "none" && bar.style("z-index") == "7" && bar.style("touch-action") == "manipulation");
+  assert(bar && bar.childElementCount() == 3 && bar.style("display") == "none" && bar.style("z-index") == "7" && bar.style("touch-action") == "manipulation");
   dom::native::setRect(bar, dom::Rect{0, 0, 200, 44});
   const dom::El ring = bar.previousElementSibling();
-  const dom::El teleportBtn = bar.child(0), driveBtn = bar.child(1);
+  const dom::El teleportBtn = bar.child(0), driveBtn = bar.child(1), editBtn = bar.child(2);
   assert(ring && ring.style("display") == "none" && ring.style("pointer-events") == "none" && ring.style("border-radius") == "50%");
   assert(dom::native::text(teleportBtn) == "⤓ en:teleportHere" && teleportBtn.get("title") == "en:teleportHere" && teleportBtn.getAttribute("aria-label") == "en:teleportHere");
   assert(dom::native::text(driveBtn) == "🚗 en:tapDrive" && driveBtn.get("type") == "button" && driveBtn.style("min-height") == "44px");
@@ -455,6 +460,14 @@ void worldTap() {
   // (the ring at the place, the bar with it – and the words of the language in use now)
   assert(near(px(ring.style("left")), 400, 0.01) && near(px(ring.style("top")), 300, 0.01) && near(px(bar.style("left")), 400, 0.01) && near(px(bar.style("top")), 300, 0.01));
   assert(dom::native::text(teleportBtn) == "⤓ de:teleportHere" && driveBtn.get("title") == "de:tapDrive");
+  // 2.2: "Edit" only where the world editor may be opened
+  assert(editBtn.style("display") == "none" && dom::native::text(editBtn) == "✎ de:editHere" && editBtn.style("min-height") == "44px");
+  canEdit = true;
+  tap.frame();
+  assert(editBtn.style("display") == "flex" && teleportBtn.style("display") == "flex");
+  canEdit = false;
+  tap.frame();
+  assert(editBtn.style("display") == "none" && bar.style("display") == "flex");
 
   test("the buttons do what they offer, once, where it is allowed");
   int below = 0;
@@ -577,6 +590,24 @@ void worldTap() {
   ui.on("pointerdown", [&reached] { reached++; });
   send(teleportBtn, pointer("pointerdown", "touch", 1, 400, 280));   // (a finger on the button is the button's)
   assert(reached == 0 && bar.style("display") == "flex");
+  test("2.2: \"Edit\" opens the world editor for what was tapped – also where nothing else is offered");
+  allowed = false;
+  canDrive = false;
+  canEdit = true;
+  tapAt(canvas, 400, 300);
+  assert(bar.style("display") == "flex" && editBtn.style("display") == "flex" && teleportBtn.style("display") == "none" && driveBtn.style("display") == "none");
+  const size_t teleportedBefore = teleported.size(), drivenBefore = driven.size();
+  editBtn.click();
+  // (the editor is told where on the page the tap was, and the place on the ground)
+  assert(edited.size() == 1 && edited[0][0] == 400 && edited[0][1] == 300 && near(edited[0][2], 0, 1e-3) && near(edited[0][3], -10, 1e-3));
+  assert(bar.style("display") == "none" && teleported.size() == teleportedBefore && driven.size() == drivenBefore);
+  canEdit = false;
+  tapAt(canvas, 400, 300);
+  assert(bar.style("display") == "none");
+  editBtn.click();
+  assert(edited.size() == 1);
+  allowed = true;
+  canDrive = true;
 }
 
 }  // namespace

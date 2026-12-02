@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* ---------- 2.2: the world editor (ui/editor/shell.h, docs/EDITOR.md 5) ----------
+   Only flex rows and columns, fixed heights and plain boxes: the set of rules a native painter
+   of the interface has to know to show the editor outside a browser. */
+
+/* the editor's layer over the picture: the picture itself keeps the fingers, the editor's parts take theirs */
+#ui > .ed-root { pointer-events: none; }
+.ed-root { position: absolute; inset: 0; z-index: 9; }
+.ed-root[hidden] { display: none; }
+.ed-root .ed-bar, .ed-root .ed-inspector, .ed-root .ed-panel, .ed-root .ed-dialog { pointer-events: auto; touch-action: manipulation; }
+/* … and under them a layer over the whole picture that takes every finger on it: a tap selects, a drag moves the view */
+.ed-root .ed-touch { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+
+.ed-btn { min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 10px; font-size: 18px; white-space: nowrap; }
+.ed-btn.on { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 700; }
+.ed-btn[disabled] { opacity: 0.4; }
+.ed-btn.ed-wide { flex: 1 1 0; font-size: 15px; min-height: 48px; white-space: normal; }
+.ed-btn.ed-small { min-width: 44px; margin-left: auto; }
+.ed-btn.ed-done { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 700; font-size: 15px; padding: 0 16px; }
+.ed-btn.ed-danger { border-color: #d66; color: #f99; }
+.ed-btn.ed-check { text-align: left; justify-content: flex-start; flex: 0 0 auto; width: 100%; margin: 3px 0; }
+
+/* the bar at the top */
+.ed-bar { position: absolute; left: 8px; right: 8px; top: 8px; display: flex; align-items: center; gap: 6px; padding: 6px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
+.ed-count { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; font-size: 14px; color: var(--muted); }
+
+.ed-hint { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 6px 14px; border-radius: 18px;
+  background: rgba(16, 24, 34, 0.86); color: #fff; font-size: 14px; }
+.ed-hint[hidden] { display: none; }
+
+/* the mark of what is selected: a ring at its foot */
+.ed-mark { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 3px solid var(--accent);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(0, 0, 0, 0.5); }
+.ed-mark.moving { border-style: dashed; border-color: #fff; }
+.ed-mark[hidden] { display: none; }
+
+/* the inspector: a sheet at the bottom (a phone held sideways: the lower part of the picture), a column at the side on a wide screen */
+.ed-inspector { position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 46%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.45); }
+.ed-inspector[hidden] { display: none; }
+@media (min-width: 900px) {
+  .ed-inspector { left: auto; top: 72px; bottom: 8px; width: 340px; max-height: none; }
+}
+.ed-head { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.ed-muted { color: var(--muted); font-size: 14px; }
+.ed-actions { display: flex; gap: 6px; }
+.ed-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ed-row > label { flex: 1 1 130px; font-size: 14px; color: var(--muted); }
+.ed-row > output { min-width: 84px; text-align: center; font-size: 16px; font-weight: 600; }
+.ed-row > small { flex: 1 1 100%; }
+.ed-btn.ed-step { min-width: 48px; min-height: 48px; font-size: 22px; }
+.ed-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-btn.ed-choice { min-height: 44px; font-size: 15px; }
+.ed-text { flex: 1 1 160px; min-height: 44px; font: inherit; font-size: 15px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06); color: inherit; box-sizing: border-box; }
+
+/* the panels under the bar: add, layers, changes */
+.ed-panel { position: absolute; right: 8px; top: 72px; width: min(320px, calc(100% - 16px)); max-height: calc(100% - 90px); overflow-y: auto; display: flex;
+  flex-direction: column; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
+.ed-panel[hidden] { display: none; }
+@media (min-width: 900px) {
+  .ed-panel { right: 356px; }
+}
+.ed-panel h3, .ed-box h3 { margin: 0 0 8px; font-size: 16px; }
+.ed-steps { margin: 0; padding-left: 26px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+
+/* a question over everything: Done, leaving */
+.ed-dialog { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); }
+.ed-dialog[hidden] { display: none; }
+.ed-box { width: min(460px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.ed-box p { margin: 0; font-size: 15px; line-height: 1.4; }
+.ed-name { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 14px; }

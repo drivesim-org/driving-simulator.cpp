@@ -173,6 +173,8 @@ struct Settings {
   std::string walkControls = "auto";
   /** a tap (or click) on a place in the 3D picture offers "Teleport here" for a few seconds (ui/worldtap.ts) */
   bool teleportTap = true;
+  /** 2.2: the world editor – a tap on the picture also offers "Edit" (game_editor.cpp, docs/EDITOR.md) */
+  bool editor = true;
   /** developer mode: show which map tiles have several versions, and let a tile be chosen from a part of map-assets (ui/mapversions.ts) */
   bool devMap = false;
   /** where the parts of map-assets come from: the site, the repository over raw.githubusercontent (CORS ok), or a stored map pack ('site' | 'repo' | 'pack') */

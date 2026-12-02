@@ -170,6 +170,9 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   world = &map->world;
   // (2.2: the editor's patches – those the map's index lists; the player's own are put into the set before this)
   if (!patches) patches = std::make_shared<patch::PatchSet>();
+  // (another map: its own patches, and the player's for it)
+  patches->patches.clear();
+  if (ownPatches) ownPatches(*map, *patches);
   co_await patch::attach(map, patches);
   tiles = std::make_unique<TileManager>(map->tiles, baseUrl, map->version);
   {

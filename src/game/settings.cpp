@@ -117,7 +117,7 @@ bool oneOf(double v, const std::vector<double>& numbers) { return std::find(numb
 /** every setting by its name (and the two that are settings no more, or not always there) */
 const char* const KNOWN[] = {"lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "arcadeDrive",      "evenRoads",
                              "evenTerrain",  "beamAssist",     "daylight",     "fuelKey",      "weather",      "season",          "flightAssist",     "music",
-                             "musicVolume",  "runSpeed",       "steerSensitivity", "footView", "walkControls", "teleportTap",     "devMap",           "devMapFetch",
+                             "musicVolume",  "runSpeed",       "steerSensitivity", "footView", "walkControls", "teleportTap",     "editor",           "devMap",           "devMapFetch",
                              "devMapRepo",   "devMapRam",      "devMapProgress", "tramSet",    "menuStyle",    "tourPrefs",       "view",             "cabinOpacity",
                              "lastStart",    "quality",        "graphics",     "uiScale",      "pixelCap",     "render3d",        "mirrors",          "hudRules",
                              "signalTimers", "queueLabels",    "hudGear",      "voice",        "volume",       "traffic",         "drawDistance",     "wheel",
@@ -152,6 +152,7 @@ Settings merge(const Json& parsed) {
   take(parsed, "footView", s.footView);
   take(parsed, "walkControls", s.walkControls);
   take(parsed, "teleportTap", s.teleportTap);
+  take(parsed, "editor", s.editor);
   take(parsed, "devMap", s.devMap);
   take(parsed, "devMapFetch", s.devMapFetch);
   take(parsed, "devMapRepo", s.devMapRepo);
@@ -418,6 +419,7 @@ std::string textOf(const Settings& s) {
   str("footView", s.footView);
   str("walkControls", s.walkControls);
   flag("teleportTap", s.teleportTap);
+  flag("editor", s.editor);
   flag("devMap", s.devMap);
   str("devMapFetch", s.devMapFetch);
   str("devMapRepo", s.devMapRepo);

@@ -2513,5 +2513,7 @@
 "news.2_1_1.inside":"İç dikiz aynası oyuncunun istediği yere konabilir: görüntünün üst kenarı boyunca sürüklenerek, tutamağından büyütülüp küçültülerek – ya da arabada cam olarak bırakılarak.",
 "news.2_1_1.timers":"Bir ışığın gösterdiğini daha ne kadar gösterdiği ve ardından ne geldiği: her kafanın üstünde küçük bir saat, yayalarınkinde de; çalışmayan bir ışığın üstünde ise hiçbiri.",
 "news.2_1_1.queues":"Trafikteki kuyrukların söylediği: kuyruğun ne kadar uzun olduğu, içinde kaç aracın durduğu ve sonuncusunun ne zamandır beklediği – arabaların kendilerinin üstüne yazılmış.",
-"news.2_1_1.intro":"Fahrsim 2.1.1, sürüş görüntüsünde eksik olanı yeni motora getiriyor: her ayna ve trafiğin kendisi hakkında söylediği. 2.1.1'de yeni:"
+"news.2_1_1.intro":"Fahrsim 2.1.1, sürüş görüntüsünde eksik olanı yeni motora getiriyor: her ayna ve trafiğin kendisi hakkında söylediği. 2.1.1'de yeni:",
+"editHere":"Düzenle",
+"editorTap":"Dünya düzenleyicisi: görüntüdeki bir yere veya nesneye dokunmak (ya da tıklamak) “Düzenle” seçeneğini de sunar"
 }
