@@ -520,6 +520,8 @@ void peopleFollow() {
   CHECK(sum / 30 > 1, "people walk along the street (%.1f on average)", sum / 30);
   p.select(mid);
   CHECK(p.change("no&32", Json(1)), "nobody on foot");
+  // (whoever walked beside one of them – a child, a friend – goes with the next steps)
+  for (double t = 0; t < 1; t += TDT) p.traffic->update(TDT, player);
   CHECK(beside() == 0, "those who were there are gone (%d)", beside());
   sum = 0;
   for (double t = 0; t < 40; t += TDT) {
