@@ -75,9 +75,13 @@
   "news.2_1_2.report": "„Prijavi pogrešku karte“ u izborniku pauze: dodirni mjesto u svijetu, odaberi što ne valja i dodaj bilješku. Popis ostaje na uređaju, može se kopirati i šalje se poslužitelju ako je postavljen.",
   "news.2_1_2.regions": "Popis regija i pretraživanje mogu se poredati A–Ž ili Ž–A.",
   "news.2_1_2.vehicle": "„Promijeni vozilo“ je u izborniku pauze u svakom načinu – i u tramvaju, dizalici i viličaru.",
-  "news.2_1_2.intro": "Fahrsim 2.1.2 donosi ispravke i želje iz probnog igranja verzije 2.1.1. Novo u 2.1.2:",
+  "news.2_1_2.name": "Novo ime: igra se sada zove DriveSim: Tvoje ulice, a nalazi se na drivesim.org.",
+  "news.2_1_2.intro": "DriveSim 2.1.2 donosi ispravke i želje iz probnog igranja verzije 2.1.1. Novo u 2.1.2:",
   "tramChangeEnds": "Tramvaj mijenja kabinu samo kad stoji, sa zatvorenim vratima i slobodnim kolosijekom iza sebe",
   "tramNoTrack": "U blizini nema tramvajske pruge",
   "tramNoRoom": "Ondje na kolosijeku nema slobodnog mjesta za tramvaj",
-  "tramNoWay": "Tramvaj onamo ne može stići svojim tračnicama"
+  "tramNoWay": "Tramvaj onamo ne može stići svojim tračnicama",
+  "name.sub": "Tvoje ulice",
+  "name.pageTitle": "{name} – besplatni 3D simulator autoškole",
+  "name.about": "{name} slobodni je softver pod licencijom GNU Affero General Public License, verzija 3 (AGPL-3.0-only). Smiješ ga koristiti, proučavati, mijenjati i dijeliti. Simulator ne zamjenjuje sate vožnje ni službeni ispit."
 }

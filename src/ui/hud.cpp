@@ -47,7 +47,7 @@ El html(const char* tag, const std::string& cls, const std::string& markup) {
   return e;
 }
 
-El title() { return html("h1", "", "Fahrsim <span>Baunatal</span>"); }
+El title(std::string_view lang) { return html("h1", "", gameNameHtml(lang)); }
 
 TrParams params(const ViolationData& data) {
   TrParams p;
@@ -187,7 +187,7 @@ void Hud::showLoading(const std::string& text) {
   El bar = el("div", "progress");
   bar.append(el("i"));
   El pct = el("small", "progress-pct", "");
-  p.append(hudParts::title(), el("p", "", text), bar, pct);
+  p.append(hudParts::title(lang()), el("p", "", text), bar, pct);
   o.append(p);
   setOverlay(o);
   loadingBar = LoadingBar{bar, pct};
@@ -216,7 +216,7 @@ void Hud::setMenuLoading(std::optional<double> share) {
 void Hud::showError(const std::string& text) {
   El o = el("div", "overlay solid");
   El p = el("div", "panel narrow");
-  p.append(hudParts::title(), el("p", "", text));
+  p.append(hudParts::title(lang()), el("p", "", text));
   o.append(p);
   setOverlay(o);
 }
@@ -477,7 +477,7 @@ void Hud::update(const HudState& s, double now) {
         navExtra.textContent("");
       }
       navArrow.textContent(arrow);
-      navText.textContent(!s.navText.empty() ? s.navText : "Fahrsim Baunatal");
+      navText.textContent(!s.navText.empty() ? s.navText : gameName(lang()));
       navSub.textContent(s.navSub);
     }
     // speed limit

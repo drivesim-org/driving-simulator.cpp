@@ -23,7 +23,7 @@ const arg = (name, otherwise) => {
   const i = args.indexOf(name);
   return i >= 0 && i + 1 < args.length ? args[i + 1] : otherwise;
 };
-const from = arg('--from', 'https://raw.githubusercontent.com/MaurerAnton/driving-simulator/main/map-assets/');
+const from = arg('--from', 'https://raw.githubusercontent.com/drivesim-org/driving-simulator.ts/main/map-assets/');
 const partsDir = arg('--parts', 'web/parts');
 
 // the tiles of every part

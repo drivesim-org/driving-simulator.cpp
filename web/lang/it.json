@@ -2522,9 +2522,13 @@
 "news.2_1_2.report":"«Segnala un errore della mappa» nel menu di pausa: tocca il punto nel mondo, scegli che cosa non va e aggiungi una nota. L'elenco resta sul dispositivo, si può copiare e viene inviato a un server se ne è impostato uno.",
 "news.2_1_2.regions":"L'elenco delle regioni e la ricerca si possono ordinare A–Z o Z–A.",
 "news.2_1_2.vehicle":"«Cambia veicolo» è nel menu di pausa in ogni modalità – anche nel tram, nella gru e nel carrello elevatore.",
-"news.2_1_2.intro":"Fahrsim 2.1.2 porta correzioni e desideri emersi dalla prova di gioco della 2.1.1. Novità in 2.1.2:",
+"news.2_1_2.name":"Un nuovo nome: il gioco ora si chiama DriveSim: Le tue strade e il suo sito è drivesim.org.",
+"news.2_1_2.intro":"DriveSim 2.1.2 porta correzioni e desideri emersi dalla prova di gioco della 2.1.1. Novità in 2.1.2:",
 "tramChangeEnds":"Il tram cambia cabina solo da fermo, con le porte chiuse e il binario libero dietro",
 "tramNoTrack":"Nessun binario del tram lì vicino",
 "tramNoRoom":"Nessun posto libero per il tram sul binario lì",
-"tramNoWay":"Il tram non può arrivarci lungo i suoi binari"
+"tramNoWay":"Il tram non può arrivarci lungo i suoi binari",
+"name.sub":"Le tue strade",
+"name.pageTitle":"{name} – simulatore di scuola guida 3D libero",
+"name.about":"{name} è software libero distribuito con la GNU Affero General Public License, versione 3 (AGPL-3.0-only). Puoi usarlo, studiarlo, modificarlo e condividerlo. Il simulatore non sostituisce le lezioni di guida né l'esame ufficiale."
 }

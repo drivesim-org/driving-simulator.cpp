@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# Fahrsim Baunatal 2 — the C++ port (WebAssembly in the browser, native for development).
+# DriveSim: Your Streets — the C++ port (WebAssembly in the browser, native for development).
 #
 #   Browser (Emscripten):   emcmake cmake -B build-web -G Ninja && cmake --build build-web
 #                           → build-web/site/  (index.html, fahrsim.js, fahrsim.wasm, …)

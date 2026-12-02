@@ -2522,9 +2522,13 @@
 "news.2_1_2.report":"« Signaler une erreur de carte » dans le menu pause : touchez l’endroit dans le monde, choisissez ce qui ne va pas et ajoutez une remarque. La liste reste sur l’appareil, peut être copiée, et est envoyée à un serveur s’il y en a un de défini.",
 "news.2_1_2.regions":"La liste des régions et la recherche peuvent être triées A–Z ou Z–A.",
 "news.2_1_2.vehicle":"« Changer de véhicule » est dans le menu pause dans tous les modes – y compris dans le tramway, la grue et le chariot élévateur.",
-"news.2_1_2.intro":"Fahrsim 2.1.2 apporte des corrections et des souhaits issus de l’essai de la 2.1.1. Nouveau dans 2.1.2 :",
+"news.2_1_2.name":"Un nouveau nom : le jeu s’appelle désormais DriveSim: Vos rues et son site est drivesim.org.",
+"news.2_1_2.intro":"DriveSim 2.1.2 apporte des corrections et des souhaits issus de l’essai de la 2.1.1. Nouveau dans 2.1.2 :",
 "tramChangeEnds":"Le tram ne change de cabine qu’à l’arrêt, portes fermées et voie libre derrière lui",
 "tramNoTrack":"Pas de voie de tram près d’ici",
 "tramNoRoom":"Aucune place libre pour le tram sur la voie à cet endroit",
-"tramNoWay":"Le tram ne peut pas s’y rendre par ses voies"
+"tramNoWay":"Le tram ne peut pas s’y rendre par ses voies",
+"name.sub":"Vos rues",
+"name.pageTitle":"{name} – simulateur d’auto-école 3D libre",
+"name.about":"{name} est un logiciel libre sous licence GNU Affero General Public License, version 3 (AGPL-3.0-only). Vous pouvez l’utiliser, l’étudier, le modifier et le partager. Le simulateur ne remplace ni les leçons de conduite ni l’examen officiel."
 }

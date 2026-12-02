@@ -75,9 +75,13 @@
   "news.2_1_2.report": "„Kartenfehler melden“ im Pausenmenü: die Stelle in der Welt antippen, auswählen, was nicht stimmt, und eine Notiz dazuschreiben. Die Liste bleibt auf dem Gerät, lässt sich kopieren und wird an einen Server geschickt, wenn einer eingestellt ist.",
   "news.2_1_2.regions": "Die Liste der Regionen und die Suche lassen sich A–Z oder Z–A ordnen.",
   "news.2_1_2.vehicle": "„Fahrzeug wechseln“ steht in jedem Modus im Pausenmenü – auch in Straßenbahn, Kran und Gabelstapler.",
-  "news.2_1_2.intro": "Fahrsim 2.1.2 bringt Korrekturen und Wünsche aus dem Probespiel von 2.1.1. Neu in 2.1.2:",
+  "news.2_1_2.name": "Ein neuer Name: Das Spiel heißt jetzt DriveSim: Deine Straßen und ist unter drivesim.org zu Hause.",
+  "news.2_1_2.intro": "DriveSim 2.1.2 bringt Korrekturen und Wünsche aus dem Probespiel von 2.1.1. Neu in 2.1.2:",
   "tramChangeEnds": "Die Bahn wechselt den Führerstand nur im Stand, mit geschlossenen Türen und freiem Gleis dahinter",
   "tramNoTrack": "Dort ist kein Straßenbahngleis in der Nähe",
   "tramNoRoom": "Dort ist auf dem Gleis kein Platz für die Bahn frei",
-  "tramNoWay": "Auf ihren Gleisen kommt die Bahn dort nicht hin"
+  "tramNoWay": "Auf ihren Gleisen kommt die Bahn dort nicht hin",
+  "name.sub": "Deine Straßen",
+  "name.pageTitle": "{name} – freier 3D-Fahrschulsimulator",
+  "name.about": "{name} ist freie Software unter der GNU Affero General Public License, Version 3 (AGPL-3.0-only). Du darfst sie nutzen, untersuchen, verändern und weitergeben. Der Simulator ersetzt keine Fahrstunde und keine amtliche Prüfung."
 }

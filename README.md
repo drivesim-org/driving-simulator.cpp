@@ -1,11 +1,13 @@
-# Fahrsim Baunatal 2 — the C++ rewrite
+# DriveSim: Your Streets — the C++ rewrite
 
-A rewrite of [Fahrsim Baunatal](https://github.com/MaurerAnton/driving-simulator) – the free 3D driving-school
-simulator on real road networks – in C++, compiled to WebAssembly. The aim is speed on weak devices: the same
+**DriveSim: Your Streets** (<https://drivesim.org>; until 2.1.1 "Fahrsim Baunatal") is the free 3D driving-school
+simulator on real road networks. This is its rewrite in C++, compiled to WebAssembly, of the
+[TypeScript original](https://github.com/drivesim-org/driving-simulator.ts). The aim is speed on weak devices: the same
 game, the same maps, the same picture, with less work for the processor and no pauses for garbage collection.
 
-**Test builds:** <https://maureranton.github.io/driving-simulator.cpp/> (every push to `main`).
-**The current game (1.7.7, TypeScript):** <https://maureranton.github.io/driving-simulator/>.
+**The game:** <https://drivesim.org> (the official site).
+**Test builds:** <https://drivesim-org.github.io/driving-simulator.cpp/> (every push to `main`).
+**The original (1.7.7, TypeScript):** <https://drivesim-org.github.io/driving-simulator.ts/>.
 
 > **Status: being brought up.** The foundation is in place (see below); the game itself is being moved onto it.
 > What works and what is still missing is listed under [Progress](#progress), updated as it changes.

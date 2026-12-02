@@ -115,6 +115,15 @@ class TrParams {
 /** A text: {name} placeholders are filled from `params`, [[KeyX]] becomes the name of that key. */
 std::string tr(std::string_view key, std::string_view lang, const TrParams& params = {});
 
+/** The game's name, the same in every language. */
+inline const char* const GAME_NAME = "DriveSim";
+/** The game's site. */
+inline const char* const GAME_SITE = "https://drivesim.org";
+/** The game's full name in a language: "DriveSim: " and what follows it there (name.sub – "Your Streets", "Deine Straßen" …). */
+std::string gameName(std::string_view lang);
+/** The same for a heading: the part after the colon in a <span> (the pages colour it). */
+std::string gameNameHtml(std::string_view lang);
+
 /** `'kilometer' | 'meter' | 'minute'` */
 enum class Unit { Kilometer, Meter, Minute };
 

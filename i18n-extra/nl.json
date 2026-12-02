@@ -75,9 +75,13 @@
   "news.2_1_2.report": "“Kaartfout melden” in het pauzemenu: tik op de plek in de wereld, kies wat er mis is en voeg een notitie toe. De lijst blijft op het apparaat, kan worden gekopieerd en wordt naar een server gestuurd als er een is ingesteld.",
   "news.2_1_2.regions": "De lijst met regio’s en de zoekresultaten kunnen op A–Z of Z–A worden gesorteerd.",
   "news.2_1_2.vehicle": "“Ander voertuig” staat in elke modus in het pauzemenu – ook in de tram, de kraan en de heftruck.",
-  "news.2_1_2.intro": "Fahrsim 2.1.2 brengt verbeteringen en wensen uit de speeltest van 2.1.1. Nieuw in 2.1.2:",
+  "news.2_1_2.name": "Een nieuwe naam: het spel heet nu DriveSim: Jouw straten en is te vinden op drivesim.org.",
+  "news.2_1_2.intro": "DriveSim 2.1.2 brengt verbeteringen en wensen uit de speeltest van 2.1.1. Nieuw in 2.1.2:",
   "tramChangeEnds": "De tram wisselt alleen van cabine als hij stilstaat, met gesloten deuren en vrij spoor erachter",
   "tramNoTrack": "Daar ligt geen tramspoor in de buurt",
   "tramNoRoom": "Daar is geen vrije plek voor de tram op het spoor",
-  "tramNoWay": "De tram kan daar over zijn sporen niet komen"
+  "tramNoWay": "De tram kan daar over zijn sporen niet komen",
+  "name.sub": "Jouw straten",
+  "name.pageTitle": "{name} – gratis 3D-rijschoolsimulator",
+  "name.about": "{name} is vrije software onder de GNU Affero General Public License, versie 3 (AGPL-3.0-only). Je mag de software gebruiken, bestuderen, aanpassen en delen. De simulator vervangt geen rijlessen en geen officieel examen."
 }

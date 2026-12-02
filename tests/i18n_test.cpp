@@ -137,7 +137,7 @@ struct Report {
 
 /** Names that are the same in every language. */
 const std::vector<std::string> KEEP = {
-    "StVO", "§", "Baunatal", "Fahrsim", "Panoramax", "KartaView", "Mapillary", "OpenStreetMap", "ODbL", "AGPL-3.0-only", "three.js", "MIT", "Wikimedia Commons", "CC BY-SA 4.0",
+    "StVO", "§", "Baunatal", "Fahrsim", "DriveSim", "drivesim.org", "Panoramax", "KartaView", "Mapillary", "OpenStreetMap", "ODbL", "AGPL-3.0-only", "three.js", "MIT", "Wikimedia Commons", "CC BY-SA 4.0",
     "EXIF", "XMP", "GeoJSON", "JSON", "CSV", "JPEG", "PNG", "WebP", "WebGL 2", "▲", "▼", "⋯", "DGM1", "LoD2", "UrhG", "Marktplatz 5", "A 49", "Logitech", "Thrustmaster", "Fanatec",
     "RT", "LT", "RB/LB", "X/B", "Anlieger frei", "P·R·N·D", "360°", "IP", "Kassel", "CE", "BE", "C1E", "D1E", "C1", "D1", "A1", "A2", "AM", "DE",
 };
@@ -593,6 +593,33 @@ void theLanguageIsChosen() {
   OK(isRtl("ar") == true);
   // (the port's own: the case of a tag does not count)
   EQ(pickLang({"PT-br"}), "pt");
+}
+
+void theGamesName() {
+  // the port's own (2.1.2): "DriveSim: " and what follows it in the language – on the page, in its title, in "About"
+  std::set<std::string> subs;
+  for (const LangInfo& l : LANGS) {
+    OK(await(loadLang(l.code)));
+    const std::string sub = tr("name.sub", l.code);
+    OK(!sub.empty() && sub != "name.sub" && !contains(sub, "<") && !contains(sub, "{"), l.code + ": the name's second part");
+    OK(l.code == "en" || sub != "Your Streets", l.code + ": the name's second part is translated");
+    subs.insert(sub);
+    EQ(gameName(l.code), "DriveSim: " + sub, l.code);
+    EQ(gameNameHtml(l.code), "DriveSim: <span>" + sub + "</span>", l.code);
+    for (const char* key : {"name.pageTitle", "name.about"}) {
+      const std::string text = tr(key, l.code, {{"name", gameName(l.code)}});
+      OK(contains(text, gameName(l.code)) && !contains(text, "{name}") && !contains(text, "Fahrsim"), l.code + ": " + key);
+    }
+    // (the texts of the original they stand for, word for word but for the name)
+    EQ(tr("name.pageTitle", l.code, {{"name", "Fahrsim Baunatal"}}), tr("pageTitle", l.code), l.code);
+    OK(contains(tr("news.2_1_2.name", l.code), gameName(l.code)) && contains(tr("news.2_1_2.name", l.code), "drivesim.org"), l.code + ": the news of the name");
+    OK(contains(tr("news.2_1_2.intro", l.code), "DriveSim 2.1.2"), l.code + ": the intro of 2.1.2");
+  }
+  // (Czech and Croatian say it with the same words)
+  OK(subs.size() >= LANGS.size() - 1, "every language has its own");
+  EQ(gameName("en"), "DriveSim: Your Streets");
+  EQ(gameName("de"), "DriveSim: Deine Straßen");
+  EQ(gameName("ru"), "DriveSim: Твои Улицы");
 }
 
 void rightToLeft() {
@@ -1432,6 +1459,7 @@ int main(int argc, char** argv) {
   keysAreNamed();
   theLanguageIsChosen();
   rightToLeft();
+  theGamesName();
   theCheckerFindsWhatCanGoWrong();
   quantitiesAndDates();
   everyTextTheProgramAsksFor();

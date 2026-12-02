@@ -94,7 +94,7 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
   El p = el("div", "panel");
   // the language first: whoever cannot read the page must be able to find it
   p.append(languagePicker(again));
-  p.append(hudParts::title(), el("p", "", t("subtitle")));
+  p.append(hudParts::title(lang()), el("p", "", t("subtitle")));
   // where the last drive began – also after the page was closed
   Settings::LastStart& last = settings.lastStart;
   const auto st = std::make_shared<MenuState>();
@@ -554,7 +554,12 @@ void Hud::showAbout(std::function<void()> back) {
     p.append(e);
   };
   p.append(closeX(t("back"), back), el("h1", "", t("about")));
-  text("about.text");
+  // (about.text of the original under the game's name of today: name.about)
+  {
+    El e = el("p");
+    e.textContent(t("name.about", {{"name", gameName(lang())}}));
+    p.append(e);
+  }
   p.append(el("h2", "", t("credits")));
   text("about.dataOsm");
   text("about.dataHessen");
@@ -562,7 +567,7 @@ void Hud::showAbout(std::function<void()> back) {
   text("about.signs");
   text("about.photos");
   p.append(el("h2", "", t("source")));
-  p.append(html("p", "", "<a href=\"https://github.com/MaurerAnton/driving-simulator\" target=\"_blank\" rel=\"noopener\">github.com/MaurerAnton/driving-simulator</a>"));
+  p.append(html("p", "", "<a href=\"https://drivesim.org\" target=\"_blank\" rel=\"noopener\">drivesim.org</a> · <a href=\"https://github.com/drivesim-org/driving-simulator.cpp\" target=\"_blank\" rel=\"noopener\">github.com/drivesim-org/driving-simulator.cpp</a>"));
   El b = el("div", "buttons");
   El bb = el("button", "btn", t("back"));
   bb.onclick(back);

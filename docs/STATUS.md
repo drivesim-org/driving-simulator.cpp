@@ -154,7 +154,7 @@ there is no stub left anywhere in `sim/tramdrive.cpp`, `sim/rail.cpp`, `render/t
 2. ✔ The real map drawn natively (`tools/t.sh view out.png`): 36 tiles, 8326 roads; 71 draw calls and 625 000
    triangles at 1280×720 with shadows – 4–7 frames a second on the tablet's graphics chip *while a dozen builds
    ran beside it*; 1.7.7 made 1 in the same place. Looking down (16 calls, 237 000 triangles): 34.
-3. ✔ The same in the browser, deployed (https://maureranton.github.io/driving-simulator.cpp/): the map under a free
+3. ✔ The same in the browser, deployed (https://drivesim-org.github.io/driving-simulator.cpp/ – the test site; the official one is https://drivesim.org): the map under a free
    camera, any region by `?region=<id>` or the list on the page – tiles fetched one by one out of the regions' parts
    (Feldkirch, Austria: open in 0.9 s). `tools/t.sh regions_check` opens every region natively.
 4. ✔ 24.11.: every helper branch merged; the whole game builds natively and in the browser, all 66 tests pass in CI, and

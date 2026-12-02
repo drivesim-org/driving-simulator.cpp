@@ -2522,9 +2522,13 @@
 "news.2_1_2.report":"„Raporto një gabim në hartë“ në menynë e pauzës: prek vendin në botë, zgjidh çfarë është gabim dhe shto një shënim. Lista mbetet në pajisje, mund të kopjohet dhe dërgohet te një server nëse është caktuar një i tillë.",
 "news.2_1_2.regions":"Lista e rajoneve dhe kërkimi mund të renditen A–Z ose Z–A.",
 "news.2_1_2.vehicle":"„Ndërro automjetin“ është në menynë e pauzës në çdo mënyrë – edhe në tramvaj, vinç dhe pirunngritës.",
-"news.2_1_2.intro":"Fahrsim 2.1.2 sjell rregullime dhe dëshira nga prova e lojës së 2.1.1. Të reja në 2.1.2:",
+"news.2_1_2.name":"Emër i ri: loja tani quhet DriveSim: Rrugët e tua dhe gjendet në drivesim.org.",
+"news.2_1_2.intro":"DriveSim 2.1.2 sjell rregullime dhe dëshira nga prova e lojës së 2.1.1. Të reja në 2.1.2:",
 "tramChangeEnds":"Tramvaji ndërron kabinën vetëm kur qëndron, me dyert e mbyllura dhe binarët pas tij të lirë",
 "tramNoTrack":"Nuk ka binarë tramvaji afër",
 "tramNoRoom":"Nuk ka vend të lirë për tramvajin në binarë atje",
-"tramNoWay":"Tramvaji nuk mund të arrijë atje nëpër binarët e tij"
+"tramNoWay":"Tramvaji nuk mund të arrijë atje nëpër binarët e tij",
+"name.sub":"Rrugët e tua",
+"name.pageTitle":"{name} – simulator i lirë 3D i autoshkollës",
+"name.about":"{name} është softuer i lirë sipas GNU Affero General Public License, versioni 3 (AGPL-3.0-only). Mund ta përdorësh, ta studiosh, ta ndryshosh dhe ta shpërndash. Simulatori nuk zëvendëson orët e autoshkollës dhe as provimin zyrtar."
 }

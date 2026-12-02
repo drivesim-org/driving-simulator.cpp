@@ -27,7 +27,7 @@ Task<void> thenDraw(Task<std::optional<RegionIndex>> asked, std::function<void(c
 Task<std::optional<RegionIndex>> loadRegionIndex(bool fetchRepo, std::string siteBase, FetchFn fetchFn) {
   std::vector<std::string> urls;
   if (fetchRepo) {
-    urls.push_back("https://raw.githubusercontent.com/MaurerAnton/driving-simulator/main/map-assets/regions.json");
+    urls.push_back("https://raw.githubusercontent.com/drivesim-org/driving-simulator.ts/main/map-assets/regions.json");
   }
   urls.push_back(siteBase + "regions.json");
   for (const std::string& url : urls) {

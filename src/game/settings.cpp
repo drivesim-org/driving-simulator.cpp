@@ -155,6 +155,8 @@ Settings merge(const Json& parsed) {
   take(parsed, "devMap", s.devMap);
   take(parsed, "devMapFetch", s.devMapFetch);
   take(parsed, "devMapRepo", s.devMapRepo);
+  // (the repository moved: who kept its old address – the default until 2.1.1 – gets the one of today)
+  if (s.devMapRepo == "MaurerAnton/driving-simulator") s.devMapRepo = Settings{}.devMapRepo;
   take(parsed, "devMapRam", s.devMapRam);
   take(parsed, "devMapProgress", s.devMapProgress);
   take(parsed, "tramSet", s.tramSet);

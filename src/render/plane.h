@@ -3,7 +3,7 @@
 /**
  * The light aeroplane: a generic two-seat high-wing trainer of the kind
  * flying schools use – no real type, maker or registration is reproduced –
- * in white with a blue cheat line and "Fahrsim" on the fin.
+ * in white with a blue cheat line and "DriveSim" on the fin.
  *
  * Built on the measures of sim/flightspec.ts (TRAINER) in the flight model's
  * body frame: x to the right, y up, the nose towards −z, the origin at the

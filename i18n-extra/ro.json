@@ -75,9 +75,13 @@
   "news.2_1_2.report": "„Raportează o eroare a hărții” în meniul de pauză: atinge locul din lume, alege ce este greșit și adaugă o notă. Lista rămâne pe dispozitiv, poate fi copiată și este trimisă unui server, dacă este setat unul.",
   "news.2_1_2.regions": "Lista regiunilor și căutarea pot fi ordonate A–Z sau Z–A.",
   "news.2_1_2.vehicle": "„Schimbă vehiculul” se află în meniul de pauză în orice mod – și în tramvai, macara și stivuitor.",
-  "news.2_1_2.intro": "Fahrsim 2.1.2 aduce remedieri și dorințe din proba de joc a versiunii 2.1.1. Noutăți în 2.1.2:",
+  "news.2_1_2.name": "Un nume nou: jocul se numește acum DriveSim: Străzile tale și se găsește la drivesim.org.",
+  "news.2_1_2.intro": "DriveSim 2.1.2 aduce remedieri și dorințe din proba de joc a versiunii 2.1.1. Noutăți în 2.1.2:",
   "tramChangeEnds": "Tramvaiul schimbă cabina doar oprit, cu ușile închise și linia liberă în spate",
   "tramNoTrack": "Nu există linie de tramvai în apropiere",
   "tramNoRoom": "Nu există loc liber pentru tramvai pe linie acolo",
-  "tramNoWay": "Tramvaiul nu poate ajunge acolo pe șinele sale"
+  "tramNoWay": "Tramvaiul nu poate ajunge acolo pe șinele sale",
+  "name.sub": "Străzile tale",
+  "name.pageTitle": "{name} – simulator auto-școală 3D gratuit",
+  "name.about": "{name} este software liber sub licența GNU Affero General Public License, versiunea 3 (AGPL-3.0-only). Îl poți folosi, studia, modifica și distribui. Simulatorul nu înlocuiește lecțiile de conducere și nici examenul oficial."
 }

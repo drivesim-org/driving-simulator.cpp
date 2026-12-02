@@ -178,7 +178,7 @@ struct Settings {
   /** where the parts of map-assets come from: the site, the repository over raw.githubusercontent (CORS ok), or a stored map pack ('site' | 'repo' | 'pack') */
   std::string devMapFetch = "repo";
   /** the repository that holds map-assets (owner/repo), for devMapFetch 'repo' */
-  std::string devMapRepo = "MaurerAnton/driving-simulator";
+  std::string devMapRepo = "drivesim-org/driving-simulator.ts";
   /** how much of the parts to keep in memory, in megabytes */
   double devMapRam = 256;
   /** show the loading bar while a part of map-assets is downloaded (netstats + hud setLoadingProgress) */

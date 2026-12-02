@@ -75,9 +75,13 @@
   "news.2_1_2.report": "„Térképhiba bejelentése” a szünetmenüben: koppints a helyre a világban, válaszd ki, mi a hiba, és írj hozzá megjegyzést. A lista az eszközön marad, kimásolható, és a játék elküldi egy szervernek, ha van beállítva.",
   "news.2_1_2.regions": "A régiók listája és a keresés A–Z vagy Z–A sorrendbe rendezhető.",
   "news.2_1_2.vehicle": "A „Járműváltás” minden módban ott van a szünetmenüben – a villamosban, a daruban és a villás targoncában is.",
-  "news.2_1_2.intro": "A Fahrsim 2.1.2 a 2.1.1 próbajátékából származó javításokat és kívánságokat hozza. Új a 2.1.2-ben:",
+  "news.2_1_2.name": "Új név: a játék neve mostantól DriveSim: A te utcáid, a honlapja pedig a drivesim.org.",
+  "news.2_1_2.intro": "A DriveSim 2.1.2 a 2.1.1 próbajátékából származó javításokat és kívánságokat hozza. Új a 2.1.2-ben:",
   "tramChangeEnds": "A villamos csak állva, csukott ajtókkal és szabad vágánnyal maga mögött válthat vezetőállást",
   "tramNoTrack": "Nincs a közelben villamosvágány",
   "tramNoRoom": "Ott nincs szabad hely a villamosnak a vágányon",
-  "tramNoWay": "A villamos a sínein nem jut el oda"
+  "tramNoWay": "A villamos a sínein nem jut el oda",
+  "name.sub": "A te utcáid",
+  "name.pageTitle": "{name} – szabad 3D-s autósiskola-szimulátor",
+  "name.about": "A {name} szabad szoftver, a GNU Affero General Public License 3. verziója (AGPL-3.0-only) alatt. Szabadon használhatod, tanulmányozhatod, módosíthatod és továbbadhatod. A szimulátor nem helyettesíti a vezetési órákat és a hivatalos vizsgát."
 }

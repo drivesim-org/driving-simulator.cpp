@@ -33,9 +33,10 @@ yet, see below).  The program's own options:
 | `--touch` | the pointer counts as coarse (a touch screen): the touch controls are shown from the start, and work with the mouse too |
 
 Without a map on disk (and without `--offline`) the map is the one the 1.7.7 site serves
-(`https://maureranton.github.io/driving-simulator/map/`), fetched as the browser would.
+(`https://drivesim-org.github.io/driving-simulator.ts/map/`), fetched as the browser would.
 localStorage (settings, progress) is kept in SDL's folder for the app (`SDL_GetPrefPath`:
-`~/.local/share/MaurerAnton/fahrsim2/localStorage.txt` on Linux).
+`~/.local/share/MaurerAnton/fahrsim2/localStorage.txt` on Linux – the folder keeps its name from before the
+game was renamed, so that nobody's settings are lost).
 
 Without a display, `SDL_VIDEODRIVER=offscreen` draws without a window (for the smoke test and
 for pictures).
@@ -105,21 +106,23 @@ NativeActivity profile: `SDL_ANDROID_NATIVE_ACTIVITY`, static, no Vulkan, no cam
 C++26 without modules, so the runner's NDK builds it.  No Java is compiled: the activity's classes
 (`org.libsdl.nativeapp.NativeActivity`) are written as a `classes.dex` by the fork's own dex
 writer (`build-scripts/native-activity/dex`, C++23 with `import std` – built in CI with clang 23
-and CMake 4).  `tools/android/apk.sh` links `android/AndroidManifest.xml` and the icon
+and CMake 4).  `tools/android/apk.sh` links `android/AndroidManifest.xml` (the app `org.drivesim.app`), the icon and the
+app's name in the phone's language – "DriveSim: Your Streets", `tools/android/strings.mjs` writes it from the game's texts –
 (`android/res`) against the SDK's `android.jar` with aapt2, puts in the dex, the stripped
 library and the assets, lines the archive up and signs it with a key made for the build.
 
 **Building** happens in GitHub Actions only (`.github/workflows/android.yml`; this machine has
 no room for an NDK): every push to the branch `v21/android`, or by hand
 (`gh workflow run android.yml --ref <branch>`).  The APK is the run's artifact
-`fahrsim2-<commit>-arm64-v8a` (and `…-armeabi-v7a` for 32-bit phones):
+`drivesim-<commit>-arm64-v8a` (and `…-armeabi-v7a` for 32-bit phones):
 
-    gh run download <run id> -n fahrsim2-<commit>-arm64-v8a
-    adb install -r fahrsim2-<commit>-arm64-v8a.apk        # or open the file on the phone
+    gh run download <run id> -n drivesim-<commit>-arm64-v8a
+    adb install -r drivesim-<commit>-arm64-v8a.apk        # or open the file on the phone
     adb logcat -s fahrsim                                  # what it says (stdout and stderr go there)
 
 It is signed with a fresh test key each build: an APK of another build is installed over it only
-after the old one is removed (`adb uninstall io.github.maureranton.fahrsim2`).
+after the old one is removed (`adb uninstall org.drivesim.app`; builds before the
+game was renamed were `io.github.maureranton.fahrsim2`, another app to the phone – its settings do not move over).
 
 **What it is:** arm64-v8a or armeabi-v7a, Android 8.0 (API 26) or newer, OpenGL ES 3.0, held sideways.  The
 site's files (`web/`) and the fonts are the APK's assets, read through SDL (`SDL_LoadFile`: a

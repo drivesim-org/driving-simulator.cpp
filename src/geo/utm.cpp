@@ -3,7 +3,7 @@
  * ETRS89 / UTM zone 32N (EPSG:25832) <-> geographic coordinates, plus the
  * simulator's local world frame.
  *
- * Origin: src/geo/utm.ts (MaurerAnton/driving-simulator @ 5b6ddc7, v0.1.0).
+ * Origin: src/geo/utm.ts (drivesim-org/driving-simulator.ts @ 5b6ddc7, v0.1.0).
  * The Krüger n-series coefficients are carried over exactly.
  */
 #include "geo/utm.h"

@@ -270,7 +270,7 @@ Task<void> Game::boot(URLSearchParams q) {
   loading.className("overlay solid");
   dom::El panel = dom::el("div");
   panel.className("panel narrow");
-  panel.innerHTML("<h1>Fahrsim <span>Baunatal</span></h1><p></p><div class=\"progress known\"><i style=\"width:0%\"></i></div><small class=\"progress-pct\">0 %</small>");
+  panel.innerHTML("<h1>" + gameNameHtml(lang) + "</h1><p></p><div class=\"progress known\"><i style=\"width:0%\"></i></div><small class=\"progress-pct\">0 %</small>");
   panel.querySelector("p").textContent(tr("loading", lang));
   loading.append(panel);
   ui.append(loading);
@@ -890,7 +890,8 @@ void Game::applyLanguage() {
   // the full tag (zh-CN, ja-JP …) also tells the browser which glyphs to take for Han characters
   dom::root().lang(localeOf(lang));
   ui.dir(isRtl(lang) ? "rtl" : "ltr");
-  dom::document().title(tr("pageTitle", lang));
+  // (game.ts: tr('pageTitle') – the same text under the game's name of today, name.pageTitle)
+  dom::document().title(tr("name.pageTitle", lang, {{"name", gameName(lang)}}));
 }
 
 void Game::applySettings() {

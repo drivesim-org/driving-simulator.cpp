@@ -2523,9 +2523,13 @@ R"FSLANG({
 "news.2_1_2.report":"“Report a map problem” in the pause menu: tap the spot in the world, pick what is wrong and add a note. The list stays on the device, can be copied, and is sent to a server if one is set.",
 "news.2_1_2.regions":"The list of regions and the search can be ordered A–Z or Z–A.",
 "news.2_1_2.vehicle":"“Change vehicle” is in the pause menu in every mode – in the tram, the crane and the forklift too.",
-"news.2_1_2.intro":"Fahrsim 2.1.2 brings the fixes and wishes from the playtest of 2.1.1. New in 2.1.2:",
+"news.2_1_2.name":"A new name: the game is now called DriveSim: Your Streets, and its home is drivesim.org.",
+"news.2_1_2.intro":"DriveSim 2.1.2 brings the fixes and wishes from the playtest of 2.1.1. New in 2.1.2:",
 "tramChangeEnds":"The tram changes ends only when it stands, its doors shut and the track behind it clear",
 "tramNoTrack":"No tram track near there",
 "tramNoRoom":"No free place for the tram on the track there",
-"tramNoWay":"The tram cannot get there along its tracks"
+"tramNoWay":"The tram cannot get there along its tracks",
+"name.sub":"Your Streets",
+"name.pageTitle":"{name} – free 3D driving-school simulator",
+"name.about":"{name} is free software under the GNU Affero General Public License, version 3 (AGPL-3.0-only). You may use, study, change and share it. The simulator does not replace driving lessons or the official test."
 })FSLANG"

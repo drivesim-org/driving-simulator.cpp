@@ -44,8 +44,8 @@ jobs:
           emcmake cmake -S . -B build-web -G Ninja -DFAHRSIM_LAYERS=""
           cmake --build build-web
           # on GitHub Pages the map is the one the 1.7.7 site serves (the same host, the folder beside this one)
-          sed -i 's|<meta name="fahrsim-map" content="map/" />|<meta name="fahrsim-map" content="../driving-simulator/map/" />|' build-web/site/index.html
-          grep -c 'driving-simulator/map/' build-web/site/index.html
+          sed -i 's|<meta name="fahrsim-map" content="map/" />|<meta name="fahrsim-map" content="../driving-simulator.ts/map/" />|' build-web/site/index.html
+          grep -c 'driving-simulator.ts/map/' build-web/site/index.html
           ls -la build-web/site
       - name: The site as an artifact
         uses: actions/upload-pages-artifact@v3

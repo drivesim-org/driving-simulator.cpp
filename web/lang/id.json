@@ -2522,9 +2522,13 @@
 "news.2_1_2.report":"«Laporkan masalah peta» di menu jeda: ketuk tempatnya di dunia, pilih apa yang salah, dan tambahkan catatan. Daftarnya tetap di perangkat, dapat disalin, dan dikirim ke server jika ada yang diatur.",
 "news.2_1_2.regions":"Daftar wilayah dan pencarian dapat diurutkan A–Z atau Z–A.",
 "news.2_1_2.vehicle":"«Ganti kendaraan» ada di menu jeda dalam setiap mode – juga di trem, crane, dan forklift.",
-"news.2_1_2.intro":"Fahrsim 2.1.2 membawa perbaikan dan permintaan dari uji main 2.1.1. Baru di 2.1.2:",
+"news.2_1_2.name":"Nama baru: game ini sekarang bernama DriveSim: Jalanan Anda dan beralamat di drivesim.org.",
+"news.2_1_2.intro":"DriveSim 2.1.2 membawa perbaikan dan permintaan dari uji main 2.1.1. Baru di 2.1.2:",
 "tramChangeEnds":"Trem hanya berganti kabin saat berhenti, pintu tertutup, dan rel di belakangnya kosong",
 "tramNoTrack":"Tidak ada rel trem di dekat sana",
 "tramNoRoom":"Tidak ada tempat kosong untuk trem di rel sana",
-"tramNoWay":"Trem tidak bisa ke sana melalui relnya"
+"tramNoWay":"Trem tidak bisa ke sana melalui relnya",
+"name.sub":"Jalanan Anda",
+"name.pageTitle":"{name} – simulator sekolah mengemudi 3D bebas",
+"name.about":"{name} adalah perangkat lunak bebas di bawah GNU Affero General Public License, versi 3 (AGPL-3.0-only). Anda boleh menggunakan, mempelajari, mengubah, dan membagikannya. Simulator ini tidak menggantikan pelajaran mengemudi maupun ujian resmi."
 }

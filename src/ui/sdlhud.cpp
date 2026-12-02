@@ -399,7 +399,7 @@ void SdlHud::draw(double scale, int width, int height) {
     const char* fg = note ? (red ? "#fff" : "#1c1500") : TEXT;
     const char* sub = note ? fg : MUTED;
     const char* arrowColour = note ? fg : ACCENT;
-    const std::string title = note ? note->title : !s.navText.empty() ? s.navText : "Fahrsim Baunatal";
+    const std::string title = note ? note->title : !s.navText.empty() ? s.navText : gameName(hud_.lang());
     const std::string under = note ? note->why : s.navSub;
     const std::string meta = note ? note->meta : "";
     const std::string next = note && s.navActive ? s.navText : "";

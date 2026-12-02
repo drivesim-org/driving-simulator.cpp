@@ -34,8 +34,8 @@ namespace hudParts {
 /** the original's `el(tag, cls, html)` where it is given markup (dom::el takes a text) */
 dom::El html(const char* tag, const std::string& cls, const std::string& markup);
 
-/** `el('h1', '', 'Fahrsim <span>Baunatal</span>')` */
-dom::El title();
+/** `el('h1', '', 'Fahrsim <span>Baunatal</span>')` – the game's name in the language (i18n: gameNameHtml) */
+dom::El title(std::string_view lang);
 
 /** the values of a fault (sim/rules.h Violation::data, game/faultlog.h FaultEntry::data) as tr() takes them */
 TrParams params(const ViolationData& data);

@@ -75,9 +75,13 @@
   "news.2_1_2.report": "„Nahlásit chybu mapy“ v menu pauzy: klepni na místo ve světě, vyber, co je špatně, a připiš poznámku. Seznam zůstává v zařízení, dá se zkopírovat a odešle se na server, pokud je nějaký nastaven.",
   "news.2_1_2.regions": "Seznam regionů i hledání lze seřadit A–Z nebo Z–A.",
   "news.2_1_2.vehicle": "„Vyměnit vozidlo“ je v menu pauzy v každém režimu – i v tramvaji, jeřábu a vysokozdvižném vozíku.",
-  "news.2_1_2.intro": "Fahrsim 2.1.2 přináší opravy a přání z hraní verze 2.1.1. Nové ve 2.1.2:",
+  "news.2_1_2.name": "Nové jméno: hra se teď jmenuje DriveSim: Tvoje ulice a najdeš ji na drivesim.org.",
+  "news.2_1_2.intro": "DriveSim 2.1.2 přináší opravy a přání z hraní verze 2.1.1. Nové ve 2.1.2:",
   "tramChangeEnds": "Tramvaj mění stanoviště jen v klidu, se zavřenými dveřmi a volnou kolejí za sebou",
   "tramNoTrack": "Poblíž není žádná tramvajová kolej",
   "tramNoRoom": "Na koleji tam není volné místo pro tramvaj",
-  "tramNoWay": "Tramvaj se tam po svých kolejích nedostane"
+  "tramNoWay": "Tramvaj se tam po svých kolejích nedostane",
+  "name.sub": "Tvoje ulice",
+  "name.pageTitle": "{name} – svobodný 3D simulátor autoškoly",
+  "name.about": "{name} je svobodný software pod licencí GNU Affero General Public License, verze 3 (AGPL-3.0-only). Smíš ho používat, zkoumat, měnit a šířit. Simulátor nenahrazuje jízdy v autoškole ani oficiální zkoušku."
 }

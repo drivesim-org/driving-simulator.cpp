@@ -2522,9 +2522,13 @@
 "news.2_1_2.report":"„Zgłoś błąd mapy” w menu pauzy: dotknij miejsca w świecie, wybierz, co jest nie tak, i dodaj uwagę. Lista zostaje na urządzeniu, można ją skopiować i jest wysyłana na serwer, jeśli jakiś ustawiono.",
 "news.2_1_2.regions":"Listę regionów i wyniki wyszukiwania można uporządkować A–Z lub Z–A.",
 "news.2_1_2.vehicle":"„Zmień pojazd” jest w menu pauzy w każdym trybie – także w tramwaju, żurawiu i wózku widłowym.",
-"news.2_1_2.intro":"Fahrsim 2.1.2 przynosi poprawki i życzenia z próbnej gry w 2.1.1. Nowe w 2.1.2:",
+"news.2_1_2.name":"Nowa nazwa: gra nazywa się teraz DriveSim: Twoje ulice, a jej strona to drivesim.org.",
+"news.2_1_2.intro":"DriveSim 2.1.2 przynosi poprawki i życzenia z próbnej gry w 2.1.1. Nowe w 2.1.2:",
 "tramChangeEnds":"Tramwaj zmienia kabinę tylko na postoju, przy zamkniętych drzwiach i wolnym torze za nim",
 "tramNoTrack":"W pobliżu nie ma torów tramwajowych",
 "tramNoRoom":"Na torze nie ma tam wolnego miejsca dla tramwaju",
-"tramNoWay":"Tramwaj nie dojedzie tam po swoich torach"
+"tramNoWay":"Tramwaj nie dojedzie tam po swoich torach",
+"name.sub":"Twoje ulice",
+"name.pageTitle":"{name} – darmowy symulator nauki jazdy 3D",
+"name.about":"{name} to wolne oprogramowanie na licencji GNU Affero General Public License, wersja 3 (AGPL-3.0-only). Możesz z niego korzystać, poznawać jego działanie, zmieniać go i rozpowszechniać. Symulator nie zastępuje jazd w szkole jazdy ani egzaminu państwowego."
 }
