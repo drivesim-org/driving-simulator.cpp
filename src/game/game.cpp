@@ -990,7 +990,11 @@ Task<void> Game::firstRegionByIp() {
  * loaded then).
  */
 Task<std::optional<Region>> Game::chosenRegion() {
-  const std::string id = settings.region;
+  std::string id = settings.region;
+  // (the port's, 2.1.3: no region chosen and none guessed from the IP address – then the one the address asks for,
+  //  `?region=<id>`: a site without a map of its own, like drivesim.org, sends its visitors to one this way.
+  //  It is not written into the settings: a later choice of the player's, or a guess that works, goes before it.)
+  if (id.empty()) id = URLSearchParams(plat::locationSearch()).get("region").value_or("");
   if (id.empty()) co_return std::nullopt;
   const std::optional<RegionIndex> index = co_await loadRegionIndex(plat::locationBase());
   const Region* region = index ? regionById(&*index, id) : nullptr;
