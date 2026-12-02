@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Más",
 "ed.area.out":"Semáforos fuera de servicio",
 "ed.area.noTrees":"Sin árboles aquí",
+"ed.prop.works":"Obras",
+"ed.works.always":"Siempre aquí",
 "ed.area.signs":"Colocar las señales de la zona",
 "ed.area.signsPut":"Señales colocadas: {n}",
 "ed.area.signsNone":"Ninguna calle cargada cruza el borde de esta zona",

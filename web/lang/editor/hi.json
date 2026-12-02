@@ -66,6 +66,8 @@
 "ed.area.amount.more":"ज़्यादा",
 "ed.area.out":"ख़राब ट्रैफ़िक सिग्नल",
 "ed.area.noTrees":"यहाँ पेड़ नहीं",
+"ed.prop.works":"सड़क निर्माण कार्य",
+"ed.works.always":"हमेशा यहाँ",
 "ed.area.signs":"ज़ोन के संकेत लगाएँ",
 "ed.area.signsPut":"लगाए गए संकेत: {n}",
 "ed.area.signsNone":"कोई लोड की गई सड़क इस ज़ोन की सीमा को पार नहीं करती",

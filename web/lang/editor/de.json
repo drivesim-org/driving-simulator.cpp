@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Mehr",
 "ed.area.out":"Ampeln außer Betrieb",
 "ed.area.noTrees":"Keine Bäume hier",
+"ed.prop.works":"Baustelle",
+"ed.works.always":"Immer hier",
 "ed.area.signs":"Schilder der Zone aufstellen",
 "ed.area.signsPut":"Aufgestellte Schilder: {n}",
 "ed.area.signsNone":"Keine geladene Straße kreuzt den Rand dieser Zone",

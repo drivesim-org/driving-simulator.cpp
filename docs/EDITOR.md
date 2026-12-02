@@ -1134,8 +1134,13 @@ other (select, reshape, copy, delete) and are drawn translucent on the Areas lay
 - *Who may not use the roads* (after S2): a switch each for no pedestrians, closed to all vehicles, no motor
   vehicles, no lorries, no buses, no bicycles – the rule `no` holds lane A's `NoUse` bits and the applier puts them
   onto every road of the area, on top of what a road says itself (`Edge::no`: lanes, routes, rules, people follow).
-- *Still to come of S7:* road works more often / never and a road-works site at a place (a hook
-  in `sim/roadevents`), "no grass", petrol prices at a station, preset routes.
+- *Road works.* A road's record has `rw` (`Edge::works`): how many times as likely as elsewhere it has a work zone
+  on a day – 0 never, 1 as everywhere, 1000 and more every day. The road's inspector has the row "Road works"
+  (as everywhere / never / more often / always here – the last is "place a road-works site": the zone the game
+  makes there by its own rules, `sim/roadevents` `worksOn`); an area's rule `roadworks` gives its roads a rate
+  unless a road says so itself. (A site at an exact station, with a chosen side and length, is still to come.)
+- *Still to come of S7:* "no grass", petrol prices at a station (the
+  price sign is baked into the station's picture: it has to be made anew with the price), preset routes.
 
 ### 5.8 Buildings, terrain, rails, parking, cars, prices, game content, maps
 

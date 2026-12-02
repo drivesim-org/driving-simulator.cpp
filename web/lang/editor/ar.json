@@ -66,6 +66,8 @@
 "ed.area.amount.more":"أكثر",
 "ed.area.out":"إشارات مرور معطّلة",
 "ed.area.noTrees":"بلا أشجار هنا",
+"ed.prop.works":"أشغال الطريق",
+"ed.works.always":"دائماً هنا",
 "ed.area.signs":"وضع لافتات المنطقة",
 "ed.area.signsPut":"اللافتات الموضوعة: {n}",
 "ed.area.signsNone":"لا يقطع حدَّ هذه المنطقة أي طريق محمَّل",

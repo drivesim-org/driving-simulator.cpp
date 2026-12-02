@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Più",
 "ed.area.out":"Semafori fuori servizio",
 "ed.area.noTrees":"Niente alberi qui",
+"ed.prop.works":"Lavori stradali",
+"ed.works.always":"Sempre qui",
 "ed.area.signs":"Metti i segnali della zona",
 "ed.area.signsPut":"Segnali messi: {n}",
 "ed.area.signsNone":"Nessuna strada caricata attraversa il bordo di questa zona",

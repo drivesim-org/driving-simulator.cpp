@@ -111,12 +111,13 @@ void applier() {
   edtest::forgetDevice();
   {
     patch::PatchStore store;
-    store.put(*docOf("p-areas0000000003", {areaOp("a1", SQUARE, "{\"zone\":20,\"out\":0,\"urban\":true}")}), "");
+    store.put(*docOf("p-areas0000000003", {areaOp("a1", SQUARE, "{\"zone\":20,\"out\":0,\"urban\":true,\"roadworks\":0}")}), "");
     TownMap m(&store);
     CHECK(zoned(m.map->world, 20) == 3, "three roads in the zone: %d", zoned(m.map->world, 20));
     for (const Edge* e : m.map->world.edges)
       if (e && e->zone == 20) CHECK(e->maxF == 20 && e->maxB == 20 && (e->flags & EF_URBAN) != 0, "a zone's road has its limit and is built-up");
     CHECK(m.record().out && *m.record().out == 0, "the lights in it never fail");
+    for (const Edge* e : m.map->world.edges) CHECK(!e || e->works == (e->zone == 20 ? 0 : 1), "no road works on the roads of the area, as everywhere outside");
     CHECK(m.set->count(patch::OpState::Applied) == 1, "applied: %s", m.set->reportText().c_str());
   }
   // … and deleted by the player's own patch: the map as it is

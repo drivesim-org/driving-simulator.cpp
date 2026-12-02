@@ -103,6 +103,8 @@ struct Edge {
   int access = 0;
   /** 2.2 (editor): who may not use it (NoUse bits, EdgeJson.no) */
   int no = 0;
+  /** 2.2 (editor): how many times as likely as elsewhere it has road works on a day (EdgeJson.rw: 0 never, 1000 and more always) */
+  double works = 1;
   /** 2.2 (worldgen): the give-way line as the road's record says (EdgeJson.gl) – the map's mesher reads it from the record */
   std::optional<int> giveWayLine;
   double cutA = 0;

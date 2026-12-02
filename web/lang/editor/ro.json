@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Mai mult",
 "ed.area.out":"Semafoare defecte",
 "ed.area.noTrees":"Fără copaci aici",
+"ed.prop.works":"Lucrări rutiere",
+"ed.works.always":"Mereu aici",
 "ed.area.signs":"Pune indicatoarele zonei",
 "ed.area.signsPut":"Indicatoare puse: {n}",
 "ed.area.signsNone":"Niciun drum încărcat nu traversează marginea acestei zone",

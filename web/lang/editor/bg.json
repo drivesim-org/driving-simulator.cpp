@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Повече",
 "ed.area.out":"Светофари извън строя",
 "ed.area.noTrees":"Без дървета тук",
+"ed.prop.works":"Пътни ремонти",
+"ed.works.always":"Винаги тук",
 "ed.area.signs":"Постави знаците на зоната",
 "ed.area.signsPut":"Поставени знаци: {n}",
 "ed.area.signsNone":"Нито един зареден път не пресича ръба на тази зона",

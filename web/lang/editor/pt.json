@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Mais",
 "ed.area.out":"Semáforos avariados",
 "ed.area.noTrees":"Sem árvores aqui",
+"ed.prop.works":"Obras na estrada",
+"ed.works.always":"Sempre aqui",
 "ed.area.signs":"Colocar os sinais da zona",
 "ed.area.signsPut":"Sinais colocados: {n}",
 "ed.area.signsNone":"Nenhuma estrada carregada atravessa o limite desta zona",

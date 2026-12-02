@@ -801,7 +801,7 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     if (boxed && (x1 < bx0 - CHUNK || x0 > bx1 + CHUNK || z1 < bz0 - CHUNK || z0 > bz1 + CHUNK)) continue;
     const Json& r = o.rule;
     bool known = false;
-    for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "out", "trees", "traffic", "people"}) known = known || !r.at(name).isNull();
+    for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people"}) known = known || !r.at(name).isNull();
     if (!known) {
       mark(at, OpState::Unsupported, "this game knows none of the area's rules");
       continue;
@@ -834,6 +834,8 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
       if (r.at("access").isNumber()) e.ac = static_cast<int>(r.at("access").number);
       // (lane C, S7: who may not use the roads of the area – NoUse bits, on top of what a road says itself)
       if (r.at("no").isNumber()) e.no |= static_cast<int>(r.at("no").number);
+      // (… and how often they have road works – unless a road says so itself)
+      if (r.at("roadworks").isNumber() && e.rw == 1) e.rw = r.at("roadworks").number;
     }
     // (lane C, S7) the lights in the area are out of order as often as the area says – unless a light says so itself
     if (r.at("out").isNumber()) {

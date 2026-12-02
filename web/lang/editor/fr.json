@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Plus",
 "ed.area.out":"Feux en panne",
 "ed.area.noTrees":"Pas d’arbres ici",
+"ed.prop.works":"Travaux",
+"ed.works.always":"Toujours ici",
 "ed.area.signs":"Poser les panneaux de la zone",
 "ed.area.signsPut":"Panneaux posés : {n}",
 "ed.area.signsNone":"Aucune route chargée ne traverse le bord de cette zone",

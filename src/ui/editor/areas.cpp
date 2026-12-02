@@ -149,6 +149,7 @@ void AreasPanel::inspector(const dom::El& into, const Thing& area) {
   row("lit", t("ed.area.lit"), {{Json(), t("ed.area.asMap")}, {Json(true), t("ed.area.yes")}, {Json(false), t("ed.area.no")}});
   row("traffic", t("ed.area.traffic"), {{Json(), t("ed.area.asSet")}, {Json(0), t("ed.area.amount.none")}, {Json(0.5), t("ed.area.amount.less")}, {Json(2), t("ed.area.amount.more")}});
   row("people", t("ed.area.people"), {{Json(), t("ed.area.asSet")}, {Json(0), t("ed.area.amount.none")}, {Json(0.5), t("ed.area.amount.less")}, {Json(2), t("ed.area.amount.more")}});
+  row("roadworks", t("ed.prop.works"), {{Json(), t("ed.sig.out.usual")}, {Json(0), t("ed.sig.out.never")}, {Json(5), t("ed.sig.out.more")}});
   row("out", t("ed.area.out"), {{Json(), t("ed.sig.out.usual")}, {Json(0), t("ed.sig.out.never")}, {Json(4), t("ed.sig.out.more")}, {Json(20), t("ed.sig.out.often")}});
   // who may not use the roads of the area: one switch per kind (the roads' own NoUse bits, world/types.h)
   {

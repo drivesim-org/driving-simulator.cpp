@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Більше",
 "ed.area.out":"Несправні світлофори",
 "ed.area.noTrees":"Без дерев тут",
+"ed.prop.works":"Дорожні роботи",
+"ed.works.always":"Завжди тут",
 "ed.area.signs":"Поставити знаки зони",
 "ed.area.signsPut":"Поставлено знаків: {n}",
 "ed.area.signsNone":"Жодна завантажена дорога не перетинає межу цієї зони",

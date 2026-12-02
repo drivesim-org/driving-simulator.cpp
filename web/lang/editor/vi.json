@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Nhiều hơn",
 "ed.area.out":"Đèn giao thông bị hỏng",
 "ed.area.noTrees":"Không có cây ở đây",
+"ed.prop.works":"Công trường trên đường",
+"ed.works.always":"Luôn ở đây",
 "ed.area.signs":"Dựng biển báo của khu vực",
 "ed.area.signsPut":"Số biển đã dựng: {n}",
 "ed.area.signsNone":"Không có con đường đã tải nào cắt qua mép khu vực này",

@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Więcej",
 "ed.area.out":"Sygnalizacja nieczynna",
 "ed.area.noTrees":"Bez drzew tutaj",
+"ed.prop.works":"Roboty drogowe",
+"ed.works.always":"Zawsze tutaj",
 "ed.area.signs":"Postaw znaki strefy",
 "ed.area.signsPut":"Postawione znaki: {n}",
 "ed.area.signsNone":"Żadna wczytana droga nie przecina granicy tej strefy",

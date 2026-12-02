@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Më shumë",
 "ed.area.out":"Semaforë jashtë pune",
 "ed.area.noTrees":"Pa pemë këtu",
+"ed.prop.works":"Punime në rrugë",
+"ed.works.always":"Gjithmonë këtu",
 "ed.area.signs":"Vendos tabelat e zonës",
 "ed.area.signsPut":"Tabela të vendosura: {n}",
 "ed.area.signsNone":"Asnjë rrugë e ngarkuar nuk e pret skajin e kësaj zone",
