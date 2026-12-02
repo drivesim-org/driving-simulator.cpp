@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "core/js.h"
+#include "patch/attach.h"
 #include "platform/plat.h"
 
 namespace fs {
@@ -167,7 +168,14 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   co_await plat::sleep(0);
   if (site) site->version = map->version;
   world = &map->world;
+  // (2.2: the editor's patches – those the map's index lists; the player's own are put into the set before this)
+  if (!patches) patches = std::make_shared<patch::PatchSet>();
+  co_await patch::attach(map, patches);
   tiles = std::make_unique<TileManager>(map->tiles, baseUrl, map->version);
+  {
+    std::shared_ptr<patch::PatchSet> set = patches;
+    tiles->patchTile = [set](UnpackedTile& t) { set->applyTile(t); };
+  }
   if (regionTiles) {
     // the region's tiles come from its parts; anything else the renderer asks for, from the site
     std::shared_ptr<RegionTiles> parts = regionTiles;

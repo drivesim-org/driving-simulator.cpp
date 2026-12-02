@@ -62,6 +62,7 @@ Task<std::shared_ptr<MapLoader>> MapLoader::open(std::shared_ptr<MapFiles> files
     json.places = std::move(index->places);
     json.spawns = std::move(index->spawns);
     if (index->yard) json.yard = index->yard;
+    json.patches = std::move(index->patches);
     auto tileSet = std::make_shared<const GridSet>(GridSet::from(index->tiles));
     TileGrid grid;
     grid.x0 = -GRID_OFFSET;
@@ -143,6 +144,8 @@ Task<void> MapLoader::fetchChunk(std::string key) {
     std::optional<WorldChunkJson> chunk = co_await readJson<WorldChunkJson>(files_, "w/" + key + ".json.gz");
     if (!chunk) throw std::runtime_error("not there");
     failed_.erase(key);
+    // (2.2: the editor's patches)
+    if (patchChunk) patchChunk(key, *chunk);
     // roads first (in portions), then the junctions: a junction needs all its roads
     std::vector<int> nodeIds;
     nodeIds.reserve(chunk->nodes.size());
@@ -210,6 +213,20 @@ void MapLoader::addWork(double budgetMs) {
     else pending_.erase(w.key);
     if (plat::nowMs() >= until) break;
   }
+}
+
+WorldChange MapLoader::edit(const WorldChunkJson& put, const std::vector<int>& dropEdges) {
+  const WorldChange gone = world.replaceBegin(put, dropEdges);
+  if (!gone.edges.empty() || !gone.nodes.empty()) {
+    for (const MapListener& l : listeners_)
+      if (l.removed) l.removed(gone);
+  }
+  const WorldChange came = world.replaceEnd();
+  if (!came.edges.empty() || !came.nodes.empty()) {
+    for (const MapListener& l : listeners_)
+      if (l.added) l.added(came);
+  }
+  return came;
 }
 
 void MapLoader::update(double x, double z, double budgetMs) {

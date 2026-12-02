@@ -1,6 +1,7 @@
 # The in-game world / map / game editor – design
 
-Status: **design for review** (2026-12-02). No feature code exists yet. Branch `editor` is the editor's long-lived
+Status: **accepted as the working basis; the foundation is being built** (section 7.1 says what exists; where
+the code came out different from the first design, the text here was changed with it). Branch `editor` is the editor's long-lived
 integration branch; `main` stays releasable for 2.1.x. The user's request and the lead's item list are in
 `editor-request.md` (the brief); section 9 maps every item of it to a slice.
 
@@ -240,15 +241,21 @@ DOM painter first (section 5.9, slice G5).
 
 - `*.fspatch.json`: the document alone, UTF-8, two-space indented, one operation per line where it fits. For patches
   without binary data. Readable in a review, diffable, concatenable by hand, fine in git.
-- `*.fspatch`: `"FSB1" | u32 length | JSON document | sections`, gzipped – the tile container the game and the
-  original's tools both read and write already (`tilefmt.h:5-9`). Sections: `asset:<id>` (bytes), `hgt:<tile>` /
+- `*.fspatch`: `"FSB1" | u32 length | JSON document | sections` – the tile container the game and the
+  original's tools both read and write already (`tilefmt.h:5-9`). The game writes it without gzip (it has an
+  inflater only) and reads it either way; a tool or a server may gzip the file. Sections: `asset:<id>` (bytes), `hgt:<tile>` /
   `cov:<tile>` (rasters, `CODING_GRID`), nothing else. The JSON stays at byte 8 and can be cut out with any tool.
 - Not chosen: a binary log (unreadable, hard to merge); a tar or zip (a second container format to carry in C++ and
   WASM for no gain); one JSON with base64 assets (33 % bigger, parsed as one string on a phone); JSON Lines (ops are
   small and the header is needed anyway – but the writer puts one op per line, so line tools still work).
 
-Numbers: metres with 2 decimals, angles in degrees with 1 decimal, heights relative to the ground where the thing
-stands on it (so a terrain change does not strand it) and absolute where it is a structure.
+Numbers: every value is in the unit the map's own files use for that member (metres; a sign's `yaw` in radians
+as `SignPost::yaw`; limits in km/h) – the patch speaks the map's language and the inspector translates. Places are
+written with 2 decimals. A point thing's `y` may be left out of an `add` or a move: the applier then takes the
+terrain's height there (the editor writes the height it sees, which on a pavement is a little above the terrain).
+
+A document read by a game keeps every member the game does not know (`PatchDoc::more`, `Op::more`,
+`src/patch/format.h`) and writes it back, so an older game does not strip a newer patch.
 
 ### 3.2 References
 
@@ -276,6 +283,14 @@ Resolution order, per kind:
 | `service` | `n` | – | same kind within 40 m | pump roof, price sign |
 | `tile`, `chunk`, areas | grid indices / polygons in world metres | always valid | – | cell |
 | anything a patch created | `"p": "<patch id>:<local number>"` | always valid; other patches may refer to it | – | – |
+
+A **point thing moved into another tile** is written by the editor as `del` + `add` (a `set` that leaves the tile is
+reported as unsupported): each tile is patched by itself as it loads, and the tile it arrives in does not have the
+record. Signs the game adds itself from `signs.json.gz` (`extrasigns`) are not addressable yet (`ed` = −1).
+
+At run time every sign, object and tree carries what it is for the editor (`SignPost::ed`, `TileObject::ed`,
+`UnpackedTile::treeIds`, `src/world/tilefmt.h`): its place in the tile's own list (the fast key `n`), or −2 and
+below for a thing a patch made (`PatchSet::madeBy` gives its `p`).
 
 Rules: (1) a ref that resolves by step 3 is rewritten with the new `n`/ids when the patch is next saved by an editor
 or `patchtool refresh`; (2) two candidates equally good → orphan, not a guess; (3) the applier returns a report per
@@ -381,16 +396,20 @@ recommended".
 
 ```jsonc
 "patches": [
-  { "file": "patches/p-7Kq2mZ9aXb.fspatch", "id": "p-7Kq2mZ9aXb", "bytes": 48213, "sha256": "…",
-    "box": [286, -400, 1286, 673], "tiles": "<GridBits, as the map's own tiles field>", "chunks": ["42_50"],
-    "needs": ["net", "tile-attr"], "title": "…", "on": true }
+  { "file": "patches/p-7kq2mz9axb.fspatch.json", "id": "p-7kq2mz9axb", "bytes": 48213,
+    "box": [286, -400, 1286, 673], "needs": ["net", "tile-attr"], "title": "…", "on": true }
 ]
 ```
 
-One line per patch, in apply order; `"on": false` keeps it listed but unused. `tiles`/`chunks` let the game fetch a
-patch only when the player comes near (patches are fetched like any other map file, through `MapFiles`,
-`loader.h:49`). `tools/dev/patchtool add --map DIR file.fspatch` writes the entry (hash, box, tiles) and copies the
-file; `… remove <id>`, `… order`. Changing the list changes the address stamp of the map (as `meta.patched` does).
+One line per patch, in apply order (`MapPatchJson`, `src/world/types.h`); `"on": false` keeps it listed but unused.
+Patches are fetched like any other map file, through `MapFiles` (`MapLoader::file`), when the map is opened
+(`patch::attach`, `src/patch/attach.h`) – all that are `on`; one that is missing or broken is left out with a
+warning. (Fetching a patch only when the player comes near its `box`, and a hash in the entry, wait until patches
+get large – S5.) `tools/t.sh patchtool add --map DIR file.fspatch.json` copies the file to `DIR/patches/` and
+writes the entry; `patchtool remove --map DIR <id>`, `patchtool list --map DIR`, and `patchtool check --map DIR
+file…` prints the applier's report for that map without changing anything (exit 1 when an operation is orphaned or
+unsupported). The tiles and chunks themselves do not change, so their addresses stay as they are. A map in one
+piece (`world.json`, test maps) may carry the list too, but its network is not patched at load yet.
 
 **Regions of map-assets** – `regions.json` entries gain the same optional `"patches": [...]` (paths relative to
 map-assets, e.g. `patches/hesse/p-….fspatch`). The global `index.json` `files` list is **not** used for editor
@@ -1043,7 +1062,7 @@ Sizes: S ≈ a day of an agent, M ≈ 2–3 days, L ≈ a week, XL ≈ two weeks
 
 | Slice | Content | Size | Testable result |
 | --- | --- | --- | --- |
-| **F1 Patch core** | `src/patch`: format (both encodings), refs for edge/node/signal/sign/object/tree, ops `set add del hide area(rule only) content(note)`, `applyNet`/`applyTile` for attributes and lists, compaction, the conflict report, loader + tile hooks, `map.json` `patches`, `patchtool check/convert/add` | L | a hand-written patch changes a limit and a sign on the real map when listed in `map.json`; the tests of 6.4 rows 1–3 |
+| **F1 Patch core** ✔ | `src/patch`: `format` (both encodings, unknown members kept, compaction, `describe`), `apply` (`PatchSet`: refs for edge/node/signal/sign/object/tree by number, source ids and place; `set` on the network's records, `set add del` on the tiles' lists, `area` rules that are road attributes – zone, limit, urban, lit, access –, notes, the report), `attach` (the listed patches into the loader); hooks `MapLoader::patchChunk`, `TileManager::patchTile`; `map.json` `patches`; `tools/dev/patchtool` (check, add, remove, list, convert, describe; merge and refresh come with S5) | L | `patch_format_test`, `patch_apply_test`, `patch_load_test`; `patchtool check` on the real map |
 | **F2 World edit API** | `World::replace`, `MapLoader::edit`, appended ids, `retile`, `TileManager` split into steps + index masks (no generation yet), `SignalSystem` re-read; platform: `saveFile`, `pickFile`, `blobs()` | L | `world_edit_test`, `follow_edit_test`, `tile_patch_test` (mask only) |
 | **F3 Editor shell** | `src/editor`: session (undo/redo, autosave), schema (first kinds), pick + proxies, single selection, Top/Orbit/Fly cameras, move gizmo for point things; `ui/editor`: kit, shell, inspector, layers (visibility), Changes list; "Edit" in the tap bar, the setting, state `edit`, "Done" → store + download; ≈ 120 texts in 28 languages | XL | `game_editor_test`: tap a sign → Edit → change its plates → Done → file; a limit changed in the inspector is obeyed after leaving |
 

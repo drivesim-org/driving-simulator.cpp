@@ -174,6 +174,11 @@ struct SignPost {
   double h = 0;
   /** 0 = normal size, 1 = large (motorway) */
   int big = 0;
+  /**
+   * 2.2 (not in the files): what the post is for the editor's patches – its place in the tile's list as the
+   * file holds it, -1 not known, -2 and below made by a patch (patch/apply.h)
+   */
+  int32_t ed = -1;
 };
 FS_JSON_DECLARE(SignPost)
 
@@ -186,6 +191,8 @@ struct TileObject {
   std::optional<double> yaw;
   /** free-form parameter (e.g. name of the bus stop); '': none */
   std::string p;
+  /** 2.2 (not in the files): as SignPost::ed */
+  int32_t ed = -1;
 };
 FS_JSON_DECLARE(TileObject)
 
@@ -328,6 +335,10 @@ class UnpackedTile {
  public:
   TileHeader header;
   SectionArray* get(std::string_view name);
+  /** 2.2: one number per tree of `trees`, as SignPost::ed (empty: nobody asked – patch/apply.h fills it) */
+  std::vector<int32_t> treeIds;
+  /** 2.2: the list `trees` of a tile that has none (empty; a patch plants into it) – or the one it has */
+  SectionArray& makeTrees();
 
  private:
   friend UnpackedTile unpackTile(std::vector<uint8_t> buf);

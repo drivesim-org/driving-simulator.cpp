@@ -1,0 +1,737 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/** The applier (see apply.h). */
+#include "patch/apply.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+#include "core/geom.h"
+#include "world/grid.h"
+#include "world/world.h"
+#include "world/worldjson.h"
+
+namespace fs::patch {
+
+namespace {
+
+const double INF = std::numeric_limits<double>::infinity();
+
+template <class T>
+Json recordJson(const T& t) {
+  Json j;
+  Json::parse(jsonText(t), j);
+  return j;
+}
+
+template <class T>
+void recordFrom(const Json& j, T& out) {
+  T t{};
+  jsonParse(j.stringify(), t);
+  out = std::move(t);
+}
+
+/** how good a state is to know of an operation: a later look never makes it worse */
+int rank(OpState s) {
+  switch (s) {
+    case OpState::Pending: return 0;
+    case OpState::Orphaned: return 1;
+    case OpState::Unsupported: return 2;
+    case OpState::Obsolete: return 3;
+    case OpState::Applied: return 4;
+    case OpState::Conflict: return 5;
+  }
+  return 0;
+}
+
+/** `set`: the members of `o.v` put into the record; what that was, and (for a conflict) which members */
+OpState setMembers(Json& rec, const Op& o, std::string& why) {
+  if (!o.v.isObject()) return OpState::Obsolete;
+  OpState worst = OpState::Obsolete;
+  for (const auto& m : o.v.object) {
+    const Json& cur = memberAt(rec, m.first);
+    if (sameValue(cur, m.second)) continue;
+    const bool saw = o.was.isObject() && o.was.object.find(m.first);
+    if (saw && !sameValue(cur, memberAt(o.was, m.first))) {
+      worst = OpState::Conflict;
+      why += (why.empty() ? "" : ", ") + m.first + ": was " + memberAt(o.was, m.first).stringify() + " when edited, is " + cur.stringify();
+    } else if (worst != OpState::Conflict) {
+      worst = OpState::Applied;
+    }
+    setMemberAt(rec, m.first, m.second);
+  }
+  return worst;
+}
+
+/** the centre line of a road: x, y, z, … */
+std::vector<double> lineOf(const EdgeJson& e) { return e.q ? edgePoints(*e.q) : e.p; }
+
+double lineLength(const std::vector<double>& p) {
+  double len = 0;
+  for (size_t i = 3; i + 2 < p.size(); i += 3) len += std::hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2], p[i + 2] - p[i - 1]);
+  return len;
+}
+
+/** how far a place is from a line on the ground */
+double lineDistance(const std::vector<double>& p, double x, double z) {
+  double best = INF;
+  if (p.size() == 3) return std::hypot(p[0] - x, p[2] - z);
+  for (size_t i = 3; i + 2 < p.size(); i += 3) {
+    const double ax = p[i - 3], az = p[i - 1], bx = p[i], bz = p[i + 2];
+    const double dx = bx - ax, dz = bz - az;
+    const double l2 = dx * dx + dz * dz;
+    const double t = l2 > 0 ? std::clamp(((x - ax) * dx + (z - az) * dz) / l2, 0.0, 1.0) : 0;
+    best = std::min(best, std::hypot(ax + dx * t - x, az + dz * t - z));
+  }
+  return best;
+}
+
+/** the place half way along a line (on the ground) */
+void lineMiddle(const std::vector<double>& p, double& x, double& z) {
+  const double half = lineLength(p) / 2;
+  double run = 0;
+  x = p.empty() ? 0 : p[0];
+  z = p.size() > 2 ? p[2] : 0;
+  for (size_t i = 3; i + 2 < p.size(); i += 3) {
+    const double seg = std::hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2], p[i + 2] - p[i - 1]);
+    if (run + seg >= half && seg > 0) {
+      const double t = (half - run) / seg;
+      x = p[i - 3] + (p[i] - p[i - 3]) * t;
+      z = p[i - 1] + (p[i + 2] - p[i - 1]) * t;
+      return;
+    }
+    run += seg;
+  }
+}
+
+// --- the things of a tile's lists: one way to look at signs, objects and trees ---------------------
+
+struct Signs {
+  std::vector<SignPost>& list;
+  static constexpr double NEAR = 2.0;
+  size_t size() const { return list.size(); }
+  double x(size_t i) const { return list[i].x; }
+  double z(size_t i) const { return list[i].z; }
+  int32_t ed(size_t i) const { return list[i].ed; }
+  std::string code(size_t i) const { return list[i].s.empty() ? std::string() : list[i].s[0]; }
+  Json json(size_t i) const { return recordJson(list[i]); }
+  void put(size_t i, const Json& j) {
+    const int32_t ed = list[i].ed;
+    recordFrom(j, list[i]);
+    list[i].ed = ed;
+  }
+  void erase(size_t i) { list.erase(list.begin() + static_cast<long>(i)); }
+  void push(const Json& j, int32_t ed) {
+    list.emplace_back();
+    recordFrom(j, list.back());
+    list.back().ed = ed;
+  }
+};
+
+struct Objects {
+  std::vector<TileObject>& list;
+  static constexpr double NEAR = 1.5;
+  size_t size() const { return list.size(); }
+  double x(size_t i) const { return list[i].x; }
+  double z(size_t i) const { return list[i].z; }
+  int32_t ed(size_t i) const { return list[i].ed; }
+  std::string code(size_t i) const { return list[i].k; }
+  Json json(size_t i) const { return recordJson(list[i]); }
+  void put(size_t i, const Json& j) {
+    const int32_t ed = list[i].ed;
+    recordFrom(j, list[i]);
+    list[i].ed = ed;
+  }
+  void erase(size_t i) { list.erase(list.begin() + static_cast<long>(i)); }
+  void push(const Json& j, int32_t ed) {
+    list.emplace_back();
+    recordFrom(j, list.back());
+    list.back().ed = ed;
+  }
+};
+
+struct Trees {
+  std::vector<float>& list;
+  std::vector<int32_t>& ids;
+  static constexpr double NEAR = 1.0;
+  size_t size() const { return ids.size(); }
+  double x(size_t i) const { return list[i * 5]; }
+  double z(size_t i) const { return list[i * 5 + 2]; }
+  int32_t ed(size_t i) const { return ids[i]; }
+  std::string code(size_t) const { return std::string(); }
+  Json json(size_t i) const {
+    Json j = Json::makeObject();
+    j.set("x", Json(std::round(list[i * 5] * 100.0) / 100));
+    j.set("y", Json(std::round(list[i * 5 + 1] * 100.0) / 100));
+    j.set("z", Json(std::round(list[i * 5 + 2] * 100.0) / 100));
+    j.set("h", Json(std::round(list[i * 5 + 3] * 100.0) / 100));
+    j.set("kind", Json(list[i * 5 + 4]));
+    return j;
+  }
+  void put(size_t i, const Json& j) {
+    static const char* const NAMES[5] = {"x", "y", "z", "h", "kind"};
+    for (int k = 0; k < 5; k++)
+      if (j.at(NAMES[k]).isNumber()) list[i * 5 + static_cast<size_t>(k)] = static_cast<float>(j.at(NAMES[k]).number);
+  }
+  void erase(size_t i) {
+    list.erase(list.begin() + static_cast<long>(i * 5), list.begin() + static_cast<long>(i * 5 + 5));
+    ids.erase(ids.begin() + static_cast<long>(i));
+  }
+  void push(const Json& j, int32_t ed) {
+    // (a tree of ten metres of the first kind, where the patch does not say)
+    list.insert(list.end(), {0, 0, 0, 10, 0});
+    ids.push_back(ed);
+    put(ids.size() - 1, j);
+  }
+};
+
+}  // namespace
+
+const char* opStateName(OpState s) {
+  switch (s) {
+    case OpState::Pending: return "pending";
+    case OpState::Applied: return "applied";
+    case OpState::Obsolete: return "obsolete";
+    case OpState::Conflict: return "conflict";
+    case OpState::Orphaned: return "orphaned";
+    case OpState::Unsupported: return "unsupported";
+  }
+  return "";
+}
+
+void PatchSet::add(std::shared_ptr<const PatchDoc> doc, bool mine) {
+  if (!doc) return;
+  Loaded l;
+  l.report.resize(doc->ops.size());
+  l.mine = mine;
+  const std::string id = doc->id;
+  l.doc = std::move(doc);
+  bool put = false;
+  for (Loaded& have : patches) {
+    if (have.doc->id == id) {
+      have = std::move(l);
+      put = true;
+      break;
+    }
+  }
+  if (!put) patches.push_back(std::move(l));
+  version++;
+}
+
+bool PatchSet::remove(const std::string& id) {
+  for (size_t i = 0; i < patches.size(); i++) {
+    if (patches[i].doc->id == id) {
+      patches.erase(patches.begin() + static_cast<long>(i));
+      version++;
+      return true;
+    }
+  }
+  return false;
+}
+
+const Loaded* PatchSet::byId(const std::string& id) const {
+  for (const Loaded& l : patches)
+    if (l.doc->id == id) return &l;
+  return nullptr;
+}
+
+bool PatchSet::onBase(const PatchDoc& d) const {
+  if (generated.empty()) return false;
+  for (const Base& b : d.base)
+    if (b.generated == generated) return true;
+  return false;
+}
+
+void PatchSet::mark(const At& a, OpState s, const std::string& why) {
+  OpReport& r = patches[static_cast<size_t>(a.patch)].report[static_cast<size_t>(a.op)];
+  if (rank(s) < rank(r.state)) return;
+  r.state = s;
+  r.why = why;
+}
+
+int32_t PatchSet::edOf(const std::string& p) {
+  auto it = madeEd_.find(p);
+  if (it != madeEd_.end()) return it->second;
+  made_.push_back(p);
+  const int32_t ed = -static_cast<int32_t>(made_.size()) - 1;
+  madeEd_[p] = ed;
+  return ed;
+}
+
+Ref PatchSet::madeBy(int32_t ed) const {
+  Ref r;
+  const int64_t i = -static_cast<int64_t>(ed) - 2;
+  if (ed > -2 || i >= static_cast<int64_t>(made_.size())) return r;
+  r.p = made_[static_cast<size_t>(i)];
+  // (its kind: the `add` that made it says)
+  const size_t colon = r.p.rfind(':');
+  const Loaded* l = byId(r.p.substr(0, colon));
+  if (l)
+    for (const Op& o : l->doc->ops)
+      if (o.op == "add" && o.id == r.p.substr(colon + 1)) r.k = o.k;
+  return r;
+}
+
+void PatchSet::index() {
+  if (indexed_ == version) return;
+  indexed_ = version;
+  byTile_.clear();
+  net_.clear();
+  areas_.clear();
+  const auto tileOf = [](double x, double z) { return tileKey(gridIndex(x, TILE), gridIndex(z, TILE)); };
+  for (size_t pi = 0; pi < patches.size(); pi++) {
+    const PatchDoc& d = *patches[pi].doc;
+    for (size_t oi = 0; oi < d.ops.size(); oi++) {
+      const Op& o = d.ops[oi];
+      const At at{static_cast<int>(pi), static_cast<int>(oi)};
+      const std::string& kind = !o.t.empty() ? o.t.k : o.k;
+      if (o.op == "hide") {
+        mark(at, OpState::Applied);
+        continue;
+      }
+      if (o.op == "content" && o.k == "note") {
+        mark(at, OpState::Applied);
+        continue;
+      }
+      if (o.op == "area") {
+        areas_.push_back(at);
+        continue;
+      }
+      const bool list = kind == "sign" || kind == "object" || kind == "tree";
+      const bool net = kind == "edge" || kind == "node" || kind == "signal";
+      if (list && (o.op == "set" || o.op == "del")) {
+        if (o.t.at.size() >= 2) byTile_[tileOf(o.t.at[0], o.t.at[1])].push_back(at);
+        else if (!o.t.tile.empty()) byTile_[o.t.tile].push_back(at);
+        else mark(at, OpState::Orphaned, "its target has no place");
+      } else if (list && o.op == "add") {
+        if (o.v.at("x").isNumber() && o.v.at("z").isNumber()) byTile_[tileOf(o.v.at("x").number, o.v.at("z").number)].push_back(at);
+        else mark(at, OpState::Unsupported, "a new thing without a place");
+      } else if (net && o.op == "set") {
+        net_.push_back(at);
+      } else {
+        mark(at, OpState::Unsupported, "this game cannot apply '" + o.op + "' to '" + kind + "'");
+      }
+    }
+  }
+}
+
+// --- the tiles' lists ---------------------------------------------------------------------------------
+
+namespace {
+
+/** Where in a list the thing a ref names is (-1: nowhere, -2: it could be more than one). */
+template <class List>
+long findThing(const List& l, const Ref& t, bool byNumber, int32_t made, const std::string& key) {
+  if (!t.p.empty()) {
+    for (size_t i = 0; i < l.size(); i++)
+      if (l.ed(i) == made) return static_cast<long>(i);
+    return -1;
+  }
+  if (byNumber && t.n >= 0 && t.tile == key) {
+    for (size_t i = 0; i < l.size(); i++)
+      if (l.ed(i) == t.n) return static_cast<long>(i);
+  }
+  if (t.at.size() < 2) return -1;
+  const auto nearest = [&](double within, bool sameCode, double& second) {
+    long best = -1;
+    double bestD = INF;
+    second = INF;
+    for (size_t i = 0; i < l.size(); i++) {
+      if (sameCode && !t.code.empty() && l.code(i) != t.code) continue;
+      const double d = std::hypot(l.x(i) - t.at[0], l.z(i) - t.at[1]);
+      if (d > within) continue;
+      if (d < bestD) {
+        second = bestD;
+        best = static_cast<long>(i);
+        bestD = d;
+      } else if (d < second) {
+        second = d;
+      }
+    }
+    return std::pair<long, double>(best, bestD);
+  };
+  double second = INF;
+  const auto [i, d] = nearest(List::NEAR, true, second);
+  if (i >= 0) return second - d < 0.05 ? -2 : i;
+  // (a sign whose plates were changed by somebody else: the only post near the place)
+  if (t.k == "sign") {
+    const auto [j, dj] = nearest(5.0, false, second);
+    (void)dj;
+    if (j >= 0) return second == INF ? j : -2;
+  }
+  return -1;
+}
+
+}  // namespace
+
+void PatchSet::applyLists(const std::string& key, double cx, double cz, double size, std::vector<SignPost>& signs, std::vector<TileObject>& objects, std::vector<float>& trees,
+                          std::vector<int32_t>& treeIds, const std::function<double(double x, double z)>& ground) {
+  index();
+  for (size_t i = 0; i < signs.size(); i++) signs[i].ed = static_cast<int32_t>(i);
+  for (size_t i = 0; i < objects.size(); i++) objects[i].ed = static_cast<int32_t>(i);
+  treeIds.resize(trees.size() / 5);
+  for (size_t i = 0; i < treeIds.size(); i++) treeIds[i] = static_cast<int32_t>(i);
+  const auto found = byTile_.find(key);
+  if (found == byTile_.end()) return;
+  const auto inside = [&](double x, double z) { return x >= cx - size / 2 && x < cx + size / 2 && z >= cz - size / 2 && z < cz + size / 2; };
+  Signs signList{signs};
+  Objects objectList{objects};
+  Trees treeList{trees, treeIds};
+  const auto one = [&](auto& list, const At& at, const PatchDoc& d, const Op& o) {
+    if (o.op == "add") {
+      Json rec = o.v;
+      if (!rec.at("y").isNumber() && ground) {
+        const double y = ground(rec.at("x").number, rec.at("z").number);
+        if (y == y) rec.set("y", Json(std::round(y * 100) / 100));
+      }
+      list.push(rec, o.id.empty() ? ED_UNKNOWN : edOf(d.id + ":" + o.id));
+      mark(at, OpState::Applied);
+      return;
+    }
+    const long i = findThing(list, o.t, onBase(d), o.t.p.empty() ? ED_UNKNOWN : edOf(o.t.p), key);
+    if (i < 0) {
+      mark(at, OpState::Orphaned, i == -2 ? "more than one thing there could be meant" : "nothing like it is there");
+      return;
+    }
+    if (o.op == "del") {
+      list.erase(static_cast<size_t>(i));
+      mark(at, OpState::Applied);
+      return;
+    }
+    Json rec = list.json(static_cast<size_t>(i));
+    const double x0 = rec.at("x").number, z0 = rec.at("z").number;
+    std::string why;
+    const OpState s = setMembers(rec, o, why);
+    const double x1 = rec.at("x").number, z1 = rec.at("z").number;
+    if (!inside(x1, z1)) {
+      // (a thing moved into another tile is a `del` here and an `add` there: the editor writes it so)
+      mark(at, OpState::Unsupported, "moved out of its tile – to be written as del + add");
+      return;
+    }
+    if ((x1 != x0 || z1 != z0) && ground && !(o.v.isObject() && o.v.at("y").isNumber())) {
+      const double y = ground(x1, z1);
+      if (y == y) rec.set("y", Json(std::round(y * 100) / 100));
+    }
+    if (s != OpState::Obsolete) list.put(static_cast<size_t>(i), rec);
+    mark(at, s, why);
+  };
+  // (a copy of the places: `mark` and `edOf` do not touch the index, but the list is short and this is plain)
+  const std::vector<At> ops = found->second;
+  for (const At& at : ops) {
+    const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
+    const Op& o = d.ops[static_cast<size_t>(at.op)];
+    const std::string& kind = !o.t.empty() ? o.t.k : o.k;
+    if (kind == "sign") one(signList, at, d, o);
+    else if (kind == "object") one(objectList, at, d, o);
+    else one(treeList, at, d, o);
+  }
+}
+
+void PatchSet::applyTile(UnpackedTile& tile) {
+  const TileHeader& h = tile.header;
+  const std::string key = tileKey(h.ix, h.iz);
+  index();
+  SectionArray* trees = tile.get("trees");
+  // (a tile without trees gets a list of them when a patch plants one)
+  if (!trees && byTile_.count(key)) trees = &tile.makeTrees();
+  std::vector<float> none;
+  const SectionArray* hgt = tile.get("hgt");
+  const bool plain = hgt && hgt->type == SectionType::U16 && h.terrainN > 1 && hgt->u16.size() >= static_cast<size_t>(h.terrainN) * static_cast<size_t>(h.terrainN);
+  const auto ground = [&](double x, double z) { return plain ? tileGround(h, hgt->u16, x, z) : JS_NAN; };
+  applyLists(key, h.cx, h.cz, h.size, tile.header.signs, tile.header.objects, trees ? trees->f32 : none, tile.treeIds, ground);
+}
+
+// --- the road network -----------------------------------------------------------------------------------
+
+void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
+  index();
+  if (net_.empty() && areas_.empty()) return;
+  // the chunk's square (known with its key): a target that belongs here and is not here is missing
+  double bx0 = -INF, bz0 = -INF, bx1 = INF, bz1 = INF;
+  const size_t bar = key.find('_');
+  const bool boxed = bar != std::string::npos;
+  if (boxed) {
+    const int cx = std::atoi(key.substr(0, bar).c_str());
+    const int cz = std::atoi(key.substr(bar + 1).c_str());
+    bx0 = gridStart(cx, CHUNK);
+    bz0 = gridStart(cz, CHUNK);
+    bx1 = gridStart(cx + 1, CHUNK);
+    bz1 = gridStart(cz + 1, CHUNK);
+  }
+  const auto here = [&](double x, double z) { return boxed && x >= bx0 && x < bx1 && z >= bz0 && z < bz1; };
+  std::unordered_map<int, size_t> edgeAt, nodeAt;
+  for (size_t i = 0; i < chunk.edges.size(); i++) edgeAt[chunk.edges[i].first] = i;
+  for (size_t i = 0; i < chunk.nodes.size(); i++) nodeAt[chunk.nodes[i].first] = i;
+  // (the centre lines are unpacked only for the roads somebody asks about)
+  std::unordered_map<size_t, std::vector<double>> lines;
+  const auto line = [&](size_t i) -> const std::vector<double>& {
+    auto it = lines.find(i);
+    if (it == lines.end()) it = lines.emplace(i, lineOf(chunk.edges[i].second)).first;
+    return it->second;
+  };
+  const auto osmOfNode = [&](int id) -> int64_t {
+    auto it = nodeAt.find(id);
+    return it == nodeAt.end() ? 0 : chunk.nodes[it->second].second.o;
+  };
+
+  const auto findEdge = [&](const Ref& t, bool byNumber) -> long {
+    if (byNumber && t.n >= 0) {
+      auto it = edgeAt.find(t.n);
+      return it == edgeAt.end() ? -1 : static_cast<long>(it->second);
+    }
+    // how well a road fits the anchors (INF: not at all)
+    const auto fit = [&](size_t i) {
+      if (t.at.size() < 2) return INF;
+      const std::vector<double>& p = line(i);
+      double sum = 0;
+      for (size_t k = 0; k + 1 < t.at.size(); k += 2) {
+        const double d = lineDistance(p, t.at[k], t.at[k + 1]);
+        if (d > 8) return INF;
+        sum += d;
+      }
+      if (t.len > 0) {
+        const double len = lineLength(p);
+        if (std::abs(len - t.len) > 0.25 * t.len + 1) return INF;
+      }
+      return sum;
+    };
+    if (!t.osm.empty() && t.osm[0] != 0) {
+      std::vector<size_t> ways;
+      for (size_t i = 0; i < chunk.edges.size(); i++) {
+        const EdgeJson& e = chunk.edges[i].second;
+        if (e.o != t.osm[0]) continue;
+        // (an end whose junction is in another chunk is not known here: it does not speak against the road)
+        const int64_t a = osmOfNode(e.a), b = osmOfNode(e.b);
+        if (t.osm.size() >= 3 && ((a && t.osm[1] && a != t.osm[1]) || (b && t.osm[2] && b != t.osm[2]))) continue;
+        ways.push_back(i);
+      }
+      if (ways.size() == 1 && (t.at.size() < 2 || fit(ways[0]) < INF || t.osm.size() < 3 || (osmOfNode(chunk.edges[ways[0]].second.a) && osmOfNode(chunk.edges[ways[0]].second.b))))
+        return static_cast<long>(ways[0]);
+      if (ways.size() > 1) {
+        long best = -1;
+        double bestFit = INF;
+        for (size_t i : ways) {
+          const double f = fit(i);
+          if (f < bestFit) {
+            bestFit = f;
+            best = static_cast<long>(i);
+          }
+        }
+        if (best >= 0) return best;
+      }
+      // (the way is not here – or was cut differently: by its place)
+    }
+    if (t.at.size() < 2) return -1;
+    long best = -1;
+    double bestFit = INF, second = INF;
+    for (size_t i = 0; i < chunk.edges.size(); i++) {
+      const EdgeJson& e = chunk.edges[i].second;
+      if (t.cls >= 0 && std::abs(e.c - t.cls) > 2) continue;
+      // (far from the first anchor: no need to unpack its line – its ends say so; roads are not longer than a chunk)
+      const double f = fit(i);
+      if (f < bestFit) {
+        second = bestFit;
+        bestFit = f;
+        best = static_cast<long>(i);
+      } else if (f < second) {
+        second = f;
+      }
+    }
+    // (another road fits nearly as well – within a metre at each anchor: which one is meant cannot be said)
+    if (best >= 0 && second - bestFit < 3.0) return -2;
+    return best;
+  };
+
+  for (const At& at : net_) {
+    const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
+    const Op& o = d.ops[static_cast<size_t>(at.op)];
+    const Ref& t = o.t;
+    const bool byNumber = onBase(d);
+    // where the target is, roughly: the middle of its anchors
+    double mx = JS_NAN, mz = JS_NAN;
+    if (t.at.size() >= 2) {
+      const size_t mid = (t.at.size() / 2 / 2) * 2;
+      mx = t.at[mid];
+      mz = t.at[mid + 1];
+    }
+    // (not near this chunk at all: its roads reach at most a chunk's side beyond it)
+    if (boxed && mx == mx && (mx < bx0 - CHUNK || mx > bx1 + CHUNK || mz < bz0 - CHUNK || mz > bz1 + CHUNK)) continue;
+    std::string why;
+    if (t.k == "edge") {
+      const long i = findEdge(t, byNumber);
+      if (i < 0) {
+        if (here(mx, mz)) mark(at, OpState::Orphaned, i == -2 ? "more than one road there could be meant" : "no such road is there");
+        continue;
+      }
+      EdgeJson& e = chunk.edges[static_cast<size_t>(i)].second;
+      Json rec = recordJson(e);
+      const OpState s = setMembers(rec, o, why);
+      if (s != OpState::Obsolete) {
+        recordFrom(rec, e);
+        lines.erase(static_cast<size_t>(i));
+      }
+      mark(at, s, why);
+    } else if (t.k == "node") {
+      long i = -1;
+      if (byNumber && t.n >= 0) {
+        auto it = nodeAt.find(t.n);
+        if (it != nodeAt.end()) i = static_cast<long>(it->second);
+      } else {
+        if (!t.osm.empty() && t.osm[0] != 0)
+          for (size_t k = 0; k < chunk.nodes.size() && i < 0; k++)
+            if (chunk.nodes[k].second.o == t.osm[0]) i = static_cast<long>(k);
+        if (i < 0 && mx == mx) {
+          double best = 6;
+          for (size_t k = 0; k < chunk.nodes.size(); k++) {
+            const NodeJson& n = chunk.nodes[k].second;
+            const double dist = std::hypot(n.x - mx, n.z - mz);
+            if (dist <= best) {
+              best = dist;
+              i = static_cast<long>(k);
+            }
+          }
+        }
+      }
+      if (i < 0) {
+        if (here(mx, mz)) mark(at, OpState::Orphaned, "no such junction is there");
+        continue;
+      }
+      NodeJson& n = chunk.nodes[static_cast<size_t>(i)].second;
+      Json rec = recordJson(n);
+      const OpState s = setMembers(rec, o, why);
+      if (s != OpState::Obsolete) recordFrom(rec, n);
+      mark(at, s, why);
+    } else {
+      long i = -1;
+      if (byNumber && t.n >= 0) {
+        for (size_t k = 0; k < chunk.signals.size() && i < 0; k++)
+          if (chunk.signals[k].first == t.n) i = static_cast<long>(k);
+      } else if (mx == mx) {
+        double best = 15;
+        for (size_t k = 0; k < chunk.signals.size(); k++) {
+          const SignalControllerJson& c = chunk.signals[k].second;
+          const double dist = std::hypot(c.x - mx, c.z - mz);
+          if (dist <= best) {
+            best = dist;
+            i = static_cast<long>(k);
+          }
+        }
+      }
+      if (i < 0) {
+        if (here(mx, mz)) mark(at, OpState::Orphaned, "no such traffic lights are there");
+        continue;
+      }
+      SignalControllerJson& c = chunk.signals[static_cast<size_t>(i)].second;
+      Json rec = recordJson(c);
+      const OpState s = setMembers(rec, o, why);
+      if (s != OpState::Obsolete) recordFrom(rec, c);
+      mark(at, s, why);
+    }
+  }
+
+  // areas with rules that are attributes of roads: every road whose middle lies in one
+  for (const At& at : areas_) {
+    const Op& o = patches[static_cast<size_t>(at.patch)].doc->ops[static_cast<size_t>(at.op)];
+    if (o.p.size() < 6 || !o.rule.isObject()) {
+      mark(at, OpState::Unsupported, "an area without an outline or a rule");
+      continue;
+    }
+    double x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
+    for (size_t i = 0; i + 1 < o.p.size(); i += 2) {
+      x0 = std::min(x0, o.p[i]);
+      x1 = std::max(x1, o.p[i]);
+      z0 = std::min(z0, o.p[i + 1]);
+      z1 = std::max(z1, o.p[i + 1]);
+    }
+    if (boxed && (x1 < bx0 - CHUNK || x0 > bx1 + CHUNK || z1 < bz0 - CHUNK || z0 > bz1 + CHUNK)) continue;
+    const Json& r = o.rule;
+    bool known = false;
+    for (const char* name : {"zone", "limit", "urban", "lit", "access"}) known = known || !r.at(name).isNull();
+    if (!known) {
+      mark(at, OpState::Unsupported, "this game knows none of the area's rules");
+      continue;
+    }
+    bool any = false;
+    for (size_t i = 0; i < chunk.edges.size(); i++) {
+      EdgeJson& e = chunk.edges[i].second;
+      double mx = 0, mz = 0;
+      const std::vector<double>& p = line(i);
+      if (p.size() < 3) continue;
+      // (the first point decides whether it is worth looking for the middle)
+      if (p[0] < x0 - CHUNK || p[0] > x1 + CHUNK || p[2] < z0 - CHUNK || p[2] > z1 + CHUNK) continue;
+      lineMiddle(p, mx, mz);
+      if (mx < x0 || mx > x1 || mz < z0 || mz > z1 || !pointInRing(mx, mz, o.p)) continue;
+      any = true;
+      if (r.at("zone").isNumber()) {
+        e.z = static_cast<int>(r.at("zone").number);
+        if (e.z > 0) e.mf = e.mb = e.z;
+      }
+      if (r.at("limit").isNumber()) e.mf = e.mb = r.at("limit").number;
+      const auto flag = [&](const char* name, int bit) {
+        const Json& v = r.at(name);
+        if (v.isNull()) return;
+        const bool on = v.isBool() ? v.boolean : v.asNum() != 0;
+        e.f = on ? (e.f | bit) : (e.f & ~bit);
+      };
+      flag("urban", EF_URBAN);
+      flag("lit", EF_LIT);
+      if (r.at("access").isNumber()) e.ac = static_cast<int>(r.at("access").number);
+    }
+    if (any) mark(at, OpState::Applied);
+  }
+}
+
+// --- what is known of it all --------------------------------------------------------------------------
+
+std::vector<Note> PatchSet::notes() const {
+  std::vector<Note> out;
+  for (const Loaded& l : patches) {
+    for (const Op& o : l.doc->ops) {
+      if (o.op != "content" || o.k != "note") continue;
+      Note n;
+      n.patch = l.doc->id;
+      n.id = o.id;
+      n.x = o.v.at("x").asNum();
+      n.z = o.v.at("z").asNum();
+      n.text = o.v.at("text").asStr();
+      n.done = o.v.at("done").isBool() && o.v.at("done").boolean;
+      out.push_back(std::move(n));
+    }
+  }
+  return out;
+}
+
+int PatchSet::count(OpState s) const {
+  int n = 0;
+  for (const Loaded& l : patches)
+    for (const OpReport& r : l.report)
+      if (r.state == s) n++;
+  return n;
+}
+
+void PatchSet::resetReport() {
+  for (Loaded& l : patches) l.report.assign(l.doc->ops.size(), OpReport());
+  indexed_ = ~0ull;
+}
+
+std::string PatchSet::reportText() const {
+  std::string out;
+  for (const Loaded& l : patches) {
+    int n[6] = {0, 0, 0, 0, 0, 0};
+    for (size_t i = 0; i < l.report.size(); i++) {
+      const OpReport& r = l.report[i];
+      n[static_cast<int>(r.state)]++;
+      if (r.state == OpState::Applied || r.state == OpState::Pending) continue;
+      const Op& o = l.doc->ops[i];
+      const std::string& kind = !o.t.empty() ? o.t.k : o.k;
+      out += l.doc->id + " #" + std::to_string(i) + " " + o.op + " " + kind + ": " + opStateName(r.state) + (r.why.empty() ? "" : " – " + r.why) + "\n";
+    }
+    out += l.doc->id + " \"" + l.doc->title + "\": " + std::to_string(l.report.size()) + " operations";
+    for (OpState s : {OpState::Applied, OpState::Obsolete, OpState::Conflict, OpState::Orphaned, OpState::Unsupported, OpState::Pending})
+      if (n[static_cast<int>(s)]) out += std::string(", ") + std::to_string(n[static_cast<int>(s)]) + " " + opStateName(s);
+    out += "\n";
+  }
+  return out;
+}
+
+}  // namespace fs::patch

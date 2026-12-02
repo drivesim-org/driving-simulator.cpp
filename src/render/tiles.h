@@ -40,7 +40,27 @@ struct LoadedTile {
   /** the measured details of its walls (render/facadedetail): not built (yet) while `detailBuilt` is false */
   std::shared_ptr<Group> detail;
   bool detailBuilt = false;
+  /**
+   * 2.2 (the world editor): the tile's lists as its file has them – before any patch, and before the game
+   * moved posts out of lanes or added signs of its own – kept where patches are applied (`patchTile` is set),
+   * so that the lists can be made anew from them (TileManager::retile)
+   */
+  struct Base {
+    std::vector<SignPost> signs;
+    std::vector<TileObject> objects;
+    std::vector<float> trees;
+  };
+  std::unique_ptr<Base> base;
+  /** 2.2: the whole index of a layer's mesh ("bldg", "ground" …) while some of its triangles are masked out */
+  std::vector<std::pair<std::string, AttrPtr>> fullIndex;
 };
+
+/**
+ * 2.2: the triangles of an indexed mesh that stay when those `gone` says are taken away: `gone(x, y, z)` is
+ * asked with the middle of each triangle (in the units of `position`).  Returns the index of what stays
+ * (of the same width as `index`), and in `taken` how many triangles went.
+ */
+AttrPtr maskedIndex(const BufferAttribute& position, const BufferAttribute& index, const std::function<bool(double x, double y, double z)>& gone, size_t* taken = nullptr);
 
 /** which of the tiles' materials (for what teaches them the season and the wet) */
 enum class TileMaterialKind { Terrain, Ground, Paint, Struct, Building };
@@ -75,6 +95,23 @@ class TileManager {
   double heightAt(double x, double z);
   /** how a tile's bytes are fetched (the game sets it: a stored map pack, a region's part – world/mappack) */
   std::function<Task<plat::Response>(std::string url)> fetch;
+  /**
+   * 2.2: a tile as it was read, before it is built – the editor's patches change its lists here
+   * (patch/apply.h PatchSet::applyTile)
+   */
+  std::function<void(UnpackedTile& tile)> patchTile;
+  /**
+   * 2.2: make a loaded tile's lists anew – from the lists of its file through `patchTile` – and tell the
+   * listeners that the tile went and came (so that signs, props, collisions … are made anew).  Its meshes
+   * stay as they are.  False: no such tile is loaded.
+   */
+  bool retile(const std::string& key);
+  /**
+   * 2.2: take triangles out of a layer's mesh of a loaded tile ("bldg", "ground", "mark", "struct"): those
+   * whose middle (world metres) `gone` says.  The triangles taken out before come back first, so the mask is
+   * always this one alone; `gone` null: nothing is masked any more.  Returns how many triangles are out.
+   */
+  size_t mask(const std::string& key, const std::string& layer, const std::function<bool(double x, double y, double z)>& gone);
 
  private:
   /**

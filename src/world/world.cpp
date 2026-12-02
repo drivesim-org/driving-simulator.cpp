@@ -658,6 +658,134 @@ WorldChange World::remove(const std::vector<int>& nodeIds) {
   return change;
 }
 
+void World::takeEdge(Edge& e) {
+  indexEdge(e, false);
+  goneEdges_.push_back(edges.take(e.id));
+  allEdges.erase(&e);
+  banned_.erase(e.id);
+  for (CrossingJson& x : e.xings) {
+    auto at = std::find(crossings.begin(), crossings.end(), &x);
+    if (at != crossings.end()) {
+      *at = crossings.back();
+      crossings.pop_back();
+    }
+  }
+  for (Arm* end : {e.armA, e.armB}) {
+    std::vector<Arm*>& list = end->node->arms;
+    auto at = std::find(list.begin(), list.end(), end);
+    if (at != list.end()) list.erase(at);
+  }
+}
+
+NodeJson World::nodeRecord(const Node& node) const {
+  NodeJson nj;
+  nj.x = node.x;
+  nj.y = node.y;
+  nj.z = node.z;
+  nj.gx = node.gx;
+  nj.gz = node.gz;
+  // (lights that are out of order changed `ctrl`: with a controller it was made as a junction with lights)
+  nj.t = node.dark ? static_cast<int>(CTRL_SIGNALS) : node.ctrl;
+  nj.sc = node.sc;
+  nj.fr = node.fr;
+  nj.tc = node.tc;
+  nj.o = node.osm;
+  for (const Arm* a : node.arms) nj.arms.push_back(ArmJson{a->edge->id, a->role, a->lamp, a->stopS});
+  return nj;
+}
+
+WorldChange World::replaceBegin(const WorldChunkJson& put, const std::vector<int>& dropEdges) {
+  if (replacing_) throw std::runtime_error("World::replaceBegin: the change before was not finished (replaceEnd)");
+  goneEdges_.clear();
+  goneNodes_.clear();
+  removals++;
+  replacing_ = true;
+  putting_ = put;
+  rejoin_.clear();
+  WorldChange change;
+  // the roads that go, and the junctions that lose their area for the moment
+  std::vector<Edge*> going;
+  OrderedSet<Node> open;
+  const auto dropped = [&](int id) { return std::find(dropEdges.begin(), dropEdges.end(), id) != dropEdges.end(); };
+  for (const auto& entry : put.edges)
+    if (Edge* e = edges[entry.first]) going.push_back(e);
+  for (int id : dropEdges) {
+    Edge* e = edges[id];
+    if (e && std::find(going.begin(), going.end(), e) == going.end()) going.push_back(e);
+  }
+  for (Edge* e : going) {
+    if (!e->a->stub) open.add(e->a);
+    if (!e->b->stub) open.add(e->b);
+  }
+  for (const auto& entry : put.nodes) {
+    Node* n = nodes[entry.first];
+    if (n && !n->stub) open.add(n);
+  }
+  for (Node* node : open) {
+    // what the world knew of it – unless `put` says it anew –, without the roads that are dropped
+    bool given = false;
+    for (const auto& entry : put.nodes) given = given || entry.first == node->id;
+    if (!given) {
+      NodeJson nj = nodeRecord(*node);
+      for (size_t k = nj.arms.size(); k-- > 0;) {
+        if (!dropped(nj.arms[k].e)) continue;
+        nj.arms.erase(nj.arms.begin() + static_cast<long>(k));
+        if (k < nj.fr.size()) nj.fr.erase(nj.fr.begin() + static_cast<long>(k));
+      }
+      rejoin_.emplace_back(node->id, std::move(nj));
+    }
+    if (node->shape) nodeGrid_.removeBox(node->shape->minX, node->shape->minZ, node->shape->maxX, node->shape->maxZ, node);
+    node->shape = nullptr;
+    node->stub = true;
+    change.nodes.push_back(node);
+  }
+  for (Edge* e : going) {
+    takeEdge(*e);
+    change.edges.push_back(e);
+  }
+  return change;
+}
+
+WorldChange World::replaceEnd() {
+  if (!replacing_) throw std::runtime_error("World::replaceEnd without replaceBegin");
+  replacing_ = false;
+  WorldChange change;
+  for (const auto& [id, c] : putting_.signals) {
+    if (SignalControllerJson* have = signals[id]) *have = c;
+    else signals.set(id, std::make_unique<SignalControllerJson>(c));
+  }
+  for (const auto& [id, ej] : putting_.edges)
+    if (!edges[id]) change.edges.push_back(addEdge(id, ej));
+  const auto whole = [&](int id, const NodeJson& nj) {
+    // (a junction that has no road left goes with its last road, below)
+    if (nj.arms.empty()) return;
+    // (a junction all of whose roads are loaded; one at the rim of what is loaded stays the end of its roads)
+    for (const ArmJson& a : nj.arms)
+      if (!edges[a.e]) return;
+    Node* have = nodes[id];
+    if (have && !have->stub) return;
+    // (the roads that stayed hang on the junction in the order they came: the record says their order anew)
+    change.nodes.push_back(completeNode(id, nj));
+  };
+  for (const auto& [id, nj] : putting_.nodes) whole(id, nj);
+  for (const auto& [id, nj] : rejoin_) whole(id, nj);
+  for (Edge* e : change.edges) {
+    if (e->a->stub) computeArmDirection(*e->armA);
+    if (e->b->stub) computeArmDirection(*e->armB);
+  }
+  // (junctions that lost their last road are gone with it)
+  std::vector<Node*> lonely;
+  for (Node* node : allNodes)
+    if (node->stub && node->arms.empty()) lonely.push_back(node);
+  for (Node* node : lonely) {
+    if (nodes[node->id] == node) goneNodes_.push_back(nodes.take(node->id));
+    allNodes.erase(node);
+  }
+  putting_ = WorldChunkJson();
+  rejoin_.clear();
+  return change;
+}
+
 void World::indexEdge(Edge& e, bool on) {
   const double usable = jsMax(0, e.len - e.cutA - e.cutB);
   e.blendA = jsMin(14, usable * 0.45);

@@ -41,9 +41,10 @@ FS_JSON_DEFINE(SignalControllerJson, x, z, groups, phases, off, ped)
 FS_JSON_DEFINE(PlaceJson, name, kind, x, z)
 FS_JSON_DEFINE(SpawnJson, name, x, z, yaw, kind, rough, g)
 FS_JSON_DEFINE(WorldMetaJson, name, generated, patched, minX, maxX, minZ, maxZ, tileSize, originE, originN, attribution)
-FS_JSON_DEFINE(WorldJson, version, meta, nodes, edges, banned, signals, crossings, places, spawns, rails, yard, tiles)
+FS_JSON_DEFINE(MapPatchJson, file, id, bytes, box, needs, title, on)
+FS_JSON_DEFINE(WorldJson, version, meta, nodes, edges, banned, signals, crossings, places, spawns, rails, yard, tiles, patches)
 FS_JSON_DEFINE(WorldChunkJson, v, nodes, edges, signals)
-FS_JSON_DEFINE(MapIndexJson, version, meta, places, spawns, yard, tiles, chunks, nodes, edges)
+FS_JSON_DEFINE(MapIndexJson, version, meta, places, spawns, yard, tiles, chunks, nodes, edges, patches)
 
 // (`operator` is a word of C++: the field is `operator_`)
 void fromJson(JsonReader& r, BusLineJson& v) {

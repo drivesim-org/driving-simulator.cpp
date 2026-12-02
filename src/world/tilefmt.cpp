@@ -504,6 +504,13 @@ SectionArray* UnpackedTile::get(std::string_view name) {
   return u_.get(name);
 }
 
+SectionArray& UnpackedTile::makeTrees() {
+  if (SectionArray* have = get("trees")) return *have;
+  treesDone_ = true;
+  trees_ = std::make_unique<SectionArray>(std::vector<float>());
+  return *trees_;
+}
+
 std::string tileKey(int ix, int iz) { return std::to_string(ix) + "_" + std::to_string(iz); }
 
 }  // namespace fs

@@ -616,6 +616,23 @@ struct WorldMetaJson {
   std::vector<std::string> attribution;
 };
 
+/**
+ * 2.2: a patch of the world editor that the map's admin applies to the map (docs/EDITOR.md 3.6) – one line of
+ * `"patches"` in map.json, in the order they apply.
+ */
+struct MapPatchJson {
+  /** the file, relative to the map folder ("patches/p-7kq2mz9axb.fspatch.json") */
+  std::string file;
+  std::string id;
+  double bytes = 0;
+  /** where it acts: [minX, minZ, maxX, maxZ] (empty: not said) */
+  std::vector<double> box;
+  std::vector<std::string> needs;
+  std::string title;
+  /** false: listed, not used */
+  bool on = true;
+};
+
 struct WorldJson {
   int version = 0;
   WorldMetaJson meta;
@@ -633,6 +650,8 @@ struct WorldJson {
   std::optional<YardJson> yard;
   /** tile keys ("ix_iz") that exist on disk */
   std::vector<std::string> tiles;
+  /** 2.2: the editor's patches applied to this map (MapIndexJson::patches; a map in one piece may list them too) */
+  std::vector<MapPatchJson> patches;
 };
 
 // ---------------------------------------------------------------------------
@@ -665,6 +684,8 @@ struct MapIndexJson {
   /** numbers of nodes and edges in the whole map */
   int nodes = 0;
   int edges = 0;
+  /** 2.2: the editor's patches applied to this map (missing: none) */
+  std::vector<MapPatchJson> patches;
 };
 
 }  // namespace fs

@@ -138,7 +138,17 @@ Task<void> TileManager::load(std::string key) {
   if (ok) {
     try {
       failed_.erase(key);
-      std::unique_ptr<LoadedTile> tile = build(key, unpackTile(buf));
+      UnpackedTile unpacked = unpackTile(buf);
+      std::unique_ptr<LoadedTile::Base> base;
+      if (patchTile) {
+        base = std::make_unique<LoadedTile::Base>();
+        base->signs = unpacked.header.signs;
+        base->objects = unpacked.header.objects;
+        if (const SectionArray* trees = unpacked.get("trees")) base->trees = trees->f32;
+        patchTile(unpacked);
+      }
+      std::unique_ptr<LoadedTile> tile = build(key, std::move(unpacked));
+      tile->base = std::move(base);
       LoadedTile& t = *tile;
       tiles[key] = std::move(tile);
       forgetLast();

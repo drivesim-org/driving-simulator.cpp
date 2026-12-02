@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "patch/attach.h"
+
+namespace fs::patch {
+
+Task<void> attach(std::shared_ptr<MapLoader> map, std::shared_ptr<PatchSet> set) {
+  set->generated = map->world.json.meta.generated;
+  // (the player's own, put in before: they apply after the map's)
+  std::vector<Loaded> own = std::move(set->patches);
+  set->patches.clear();
+  const std::vector<MapPatchJson> listed = map->listedPatches();
+  for (const MapPatchJson& entry : listed) {
+    if (!entry.on || entry.file.empty()) continue;
+    std::optional<Bytes> bytes = co_await map->file(entry.file);
+    if (!bytes) {
+      plat::warn("[patch] " + entry.file + " is listed in the map's index and is not there");
+      continue;
+    }
+    auto doc = std::make_shared<PatchDoc>();
+    std::string why;
+    if (!readPatch(*bytes, *doc, &why)) {
+      plat::warn("[patch] " + entry.file + ": " + why);
+      continue;
+    }
+    set->add(std::move(doc));
+  }
+  for (Loaded& l : own)
+    if (l.mine) set->add(l.doc, true);
+  set->resetReport();
+  set->version++;
+  map->patchChunk = [set](const std::string& key, WorldChunkJson& chunk) { set->applyNet(chunk, key); };
+}
+
+}  // namespace fs::patch
