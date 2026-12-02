@@ -425,6 +425,14 @@ class RailTraffic {
   void circles(const RailVehicle* skip, std::vector<RailObstacle>& out) const;
 
   /**
+   * The rail vehicles for one another (2.1.2): points along the middle of the track under each – from its front end to
+   * its rear end, a metre apart –, each as wide as half the vehicle plus `pad`.  On the track, not on the cars' chords:
+   * a tram on the neighbouring track of a double track (3 m and more apart, also in a tight curve) is not in the way;
+   * where two tracks join, the points of the one come close to the other as the tracks do.
+   */
+  void trackPoints(const RailVehicle* skip, std::vector<RailObstacle>& out, double pad = 0) const;
+
+  /**
    * One step.  `others`: what must not be run into besides the player – the
    * cars of the road traffic as circles.
    */
@@ -488,7 +496,10 @@ class RailTraffic {
    */
   bool changeEnds(RailVehicle& v);
 
-  /** Does a car of `v` (each a box, `margin` metres larger all round) overlap a car of another rail vehicle?  (2.1.2) */
+  /**
+   * Does `v` stand in the way of another rail vehicle – on the same track (or where tracks join) within `margin`
+   * metres of it ahead or behind?  A vehicle on a parallel track is not (trackPoints).  (2.1.2)
+   */
   bool overlaps(const RailVehicle& v, double margin = 0) const;
 
   /** the people on foot near the tracks (the game sets them each step, as circles): the vehicles stop for them (2.1.2) */
