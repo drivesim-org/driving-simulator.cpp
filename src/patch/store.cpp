@@ -19,6 +19,8 @@ PatchStore::PatchStore(bool load) {
     p.region = e.at("region").asStr();
     p.ops = e.at("ops").isNumber() ? static_cast<int>(e.at("ops").number) : 0;
     p.on = !e.at("on").isBool() || e.at("on").boolean;
+    p.sent = e.at("sent").isBool() && e.at("sent").boolean;
+    p.state = e.at("state").asStr();
     list.push_back(std::move(p));
   }
 }
@@ -33,6 +35,8 @@ bool PatchStore::saveList() const {
     e.set("region", Json(p.region));
     e.set("ops", Json(p.ops));
     e.set("on", Json(p.on));
+    if (p.sent) e.set("sent", Json(true));
+    if (!p.state.empty()) e.set("state", Json(p.state));
     a.push(std::move(e));
   }
   return plat::localStorage().setItem(STORE_LIST_KEY, a.stringify());
@@ -42,6 +46,9 @@ bool PatchStore::put(const PatchDoc& doc, const std::string& region) {
   if (!validPatchId(doc.id) || !doc.sections.empty()) return false;
   const std::string text = patchText(doc);
   if (text.size() > STORE_MAX_BYTES) return false;
+  // (kept again exactly as it is: what is known of its sending stays true)
+  const std::optional<std::string> before = plat::localStorage().getItem(STORE_PATCH_KEY + doc.id);
+  const bool same = before && *before == text;
   if (!plat::localStorage().setItem(STORE_PATCH_KEY + doc.id, text)) return false;
   StoredPatch p;
   p.id = doc.id;
@@ -53,6 +60,10 @@ bool PatchStore::put(const PatchDoc& doc, const std::string& region) {
   for (StoredPatch& old : list) {
     if (old.id != doc.id) continue;
     p.on = old.on;
+    if (same) {
+      p.sent = old.sent;
+      p.state = old.state;
+    }
     old = p;
     have = true;
   }
@@ -86,6 +97,46 @@ bool PatchStore::setOn(const std::string& id, bool on) {
     return saveList();
   }
   return false;
+}
+
+bool PatchStore::rename(const std::string& id, const std::string& title) {
+  std::shared_ptr<PatchDoc> doc = get(id);
+  const StoredPatch* have = byId(id);
+  if (!doc || !have) return false;
+  if (doc->title == title) return true;
+  doc->title = title;
+  return put(*doc, std::string(have->region));
+}
+
+bool PatchStore::markSent(const std::string& id, const std::string& state) {
+  for (StoredPatch& p : list) {
+    if (p.id != id) continue;
+    p.sent = true;
+    p.state = state;
+    return saveList();
+  }
+  return false;
+}
+
+std::string PatchStore::import(const Bytes& file, const std::string& region, std::string* why) {
+  PatchDoc doc;
+  if (!readPatch(file, doc, why)) return "";
+  if (!doc.sections.empty()) {
+    if (why) *why = "a patch with binary sections cannot be kept on this device yet";
+    return "";
+  }
+  if (doc.ops.empty()) {
+    if (why) *why = "a patch that changes nothing";
+    return "";
+  }
+  describe(doc);
+  // (it belongs to the map it was made on, where it says which)
+  if (!put(doc, doc.base.empty() ? region : doc.base[0].region)) {
+    if (why) *why = "the patch could not be kept on this device (too large, or the store is full)";
+    return "";
+  }
+  setOn(doc.id, true);
+  return doc.id;
 }
 
 const StoredPatch* PatchStore::byId(const std::string& id) const {

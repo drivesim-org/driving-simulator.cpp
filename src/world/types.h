@@ -571,6 +571,18 @@ struct SignalControllerJson {
   double off = 0;
   /** pedestrian-crossing light (rests on green for vehicles) */
   bool ped = false;
+  // --- 2.2, the world editor (lane C, S4 – docs/EDITOR.md 5.6); none of them in a map's own files ---
+  /** how many times as often as elsewhere these lights are out of order for a day (0: never; missing: as everywhere) */
+  std::optional<double> out;
+  /** switched off – flashing amber – every day from this hour to that one (0 … 24, may pass midnight; missing: never) */
+  std::optional<double> nf;
+  std::optional<double> nt;
+  /**
+   * the green-arrow plate beside the light of each group (one entry per group; missing: all as worked out):
+   * 0 as worked out (sim/arrows), 1 none, 2 one wherever a right turn exists and is ever free.
+   * (Separate arrow *signals* per turn – slice N5 – become groups of their own; this list stays per group.)
+   */
+  std::optional<std::vector<int>> ga;
 };
 
 struct PlaceJson {

@@ -9,6 +9,7 @@
 #include "editor/schema.h"
 #include "game/spawnplace.h"
 #include "render/props.h"
+#include "ui/editor/icons.h"
 #include "ui/editor/shell.h"
 
 namespace fs::ed {
@@ -24,18 +25,19 @@ const std::vector<int> MIXES[5] = {{0}, {1}, {0, 0, 1}, {3}, {2}};
 const char* const MIX_LABELS[5] = {"ed.tree.broadleaf", "ed.tree.conifer", "ed.forest.mixed", "ed.tree.fruit", "ed.tree.shrub"};
 const char* const DENSITY_LABELS[3] = {"ed.forest.dense", "ed.forest.light", "ed.forest.single"};
 
-/** the icon of a kind of thing, for the buttons that add it and the list */
+/** the icon (ui/editor/icons.h) of a kind of thing, for the tiles that add it and the list */
 const char* iconOf(const std::string& kind) {
-  if (kind == "sign") return "🛑";
-  if (kind == "tree") return "🌳";
-  if (kind == "parked") return "🚗";
-  if (kind == "object:lamp") return "💡";
-  if (kind == "object:mirror") return "🪞";
-  if (kind == "object:bench") return "🪑";
-  if (kind == "object:bin") return "🗑";
-  if (kind == "object:bollard") return "📍";
-  if (kind == "forest") return "🌲";
-  return "•";
+  if (kind == "sign") return "kindSign";
+  if (kind == "tree") return "kindTree";
+  if (kind == "parked") return "kindCar";
+  if (kind == "object:lamp") return "kindLamp";
+  if (kind == "object:mirror") return "kindMirror";
+  if (kind == "object:bench") return "kindBench";
+  if (kind == "object:bin") return "kindBin";
+  if (kind == "object:bollard") return "kindBollard";
+  if (kind == "forest") return "kindForest";
+  if (kind == "paste") return "copy";
+  return "";
 }
 
 std::string kindOf(const Thing& t) { return t.kind == "object" ? "object:" + t.label : t.kind; }
@@ -71,11 +73,11 @@ void ThingsUi::arm(const std::string& which) {
 }
 
 std::string ThingsUi::hint() const {
-  if (tool == "box") return shell_.say("ed.hint.box");
-  if (tool == "lasso") return shell_.say("ed.hint.lasso");
-  if (tool == "forest") return shell_.say("ed.hint.forest");
-  if (tool == "line") return shell_.say("ed.hint.line");
-  if (tool == "paste") return shell_.say("ed.hint.paste");
+  if (tool == "box") return shell_.phrase("ed.hint.box");
+  if (tool == "lasso") return shell_.phrase("ed.hint.lasso");
+  if (tool == "forest") return shell_.phrase("ed.hint.forest");
+  if (tool == "line") return shell_.phrase("ed.hint.line");
+  if (tool == "paste") return shell_.phrase("ed.hint.paste");
   return std::string();
 }
 
@@ -113,7 +115,7 @@ dom::El ThingsUi::stepper(const std::string& label, const std::string& value, st
 // --- the panels -----------------------------------------------------------------------------------------------
 
 void ThingsUi::drawAdd(const dom::El& panel) {
-  panel.append(el("h3", "", shell_.say("ed.add")));
+  panel.append(el("h3", "", shell_.phrase("ed.add")));
   const dom::El grid = el("div", "ed-kinds");
   const auto place = [this](const std::string& kind, Json v) {
     return [this, kind, v] {
@@ -127,24 +129,24 @@ void ThingsUi::drawAdd(const dom::El& panel) {
   const auto tile = [&](const std::string& kind, const std::string& label, std::function<void()> run) {
     const dom::El b = shell_.makeButton("ed-kind", "", "", std::move(run));
     b.dataset("kind", kind);
-    b.append(el("span", "ed-kind-icon", iconOf(kind)), el("span", "", label));
+    b.append(icon(iconOf(kind)), el("span", "", label));
     grid.append(b);
   };
-  tile("sign", shell_.say(kindLabel("sign")), place("sign", Json()));
+  tile("sign", shell_.phrase(kindLabel("sign")), place("sign", Json()));
   for (const std::string& k : propKinds()) {
     Json v = Json::makeObject();
     v.set("k", Json(k));
-    tile("object:" + k, shell_.say("ed.object." + k), place("object", v));
+    tile("object:" + k, shell_.phrase("ed.object." + k), place("object", v));
   }
-  tile("tree", shell_.say(kindLabel("tree")), place("tree", Json()));
-  tile("parked", shell_.say(kindLabel("parked")), place("parked", Json()));
-  tile("forest", shell_.say("ed.add.forest"), [this] {
+  tile("tree", shell_.phrase(kindLabel("tree")), place("tree", Json()));
+  tile("parked", shell_.phrase(kindLabel("parked")), place("parked", Json()));
+  tile("forest", shell_.phrase("ed.add.forest"), [this] {
     shell_.closePanel();
     arm("forest");
     shell_.refresh();
   });
   if (!clipboard.empty())
-    tile("paste", shell_.say("ed.paste"), [this] {
+    tile("paste", shell_.phrase("ed.paste"), [this] {
       shell_.closePanel();
       arm("paste");
       shell_.refresh();
@@ -154,32 +156,32 @@ void ThingsUi::drawAdd(const dom::El& panel) {
 
 void ThingsUi::drawTool(const dom::El& panel) {
   if (tool == "forest") {
-    panel.append(el("h3", "", shell_.say("ed.add.forest")));
+    panel.append(el("h3", "", shell_.phrase("ed.add.forest")));
     const dom::El dens = el("div", "ed-choices");
     dens.dataset("set", "density");
     for (int i = 0; i < 3; i++)
-      dens.append(shell_.makeButton(std::string("ed-choice") + (density == i ? " on" : ""), shell_.say(DENSITY_LABELS[i]), "", [this, i] {
+      dens.append(shell_.makeButton(std::string("ed-choice") + (density == i ? " on" : ""), shell_.phrase(DENSITY_LABELS[i]), "", [this, i] {
         density = i;
         shell_.refresh();
       }));
     const dom::El kinds = el("div", "ed-choices");
     kinds.dataset("set", "mix");
     for (int i = 0; i < 5; i++)
-      kinds.append(shell_.makeButton(std::string("ed-choice") + (mix == i ? " on" : ""), shell_.say(MIX_LABELS[i]), "", [this, i] {
+      kinds.append(shell_.makeButton(std::string("ed-choice") + (mix == i ? " on" : ""), shell_.phrase(MIX_LABELS[i]), "", [this, i] {
         mix = i;
         shell_.refresh();
       }));
     panel.append(dens, kinds);
   } else if (tool == "line") {
-    panel.append(el("h3", "", shell_.say("ed.repeat")));
-    panel.append(stepper(shell_.say("ed.repeat.spacing"), jsNumberText(spacing) + " m", [this](int by) {
+    panel.append(el("h3", "", shell_.phrase("ed.repeat")));
+    panel.append(stepper(shell_.phrase("ed.repeat.spacing"), jsNumberText(spacing) + " m", [this](int by) {
       const double step = spacing >= 10 ? 5 : 1;
       spacing = std::clamp(spacing + by * step, 1.0, 200.0);
       shell_.refresh();
     }));
   }
   if (!tool.empty())
-    panel.append(shell_.makeButton("ed-wide", shell_.say("ed.cancel"), "", [this] {
+    panel.append(shell_.makeButton("ed-wide", shell_.phrase("ed.cancel"), "", [this] {
       arm("");
       shell_.refresh();
     }));
@@ -187,15 +189,15 @@ void ThingsUi::drawTool(const dom::El& panel) {
 
 void ThingsUi::drawSelect(const dom::El& panel) {
   Editor& ed = *shell_.editor();
-  panel.append(el("h3", "", shell_.say("ed.select")));
-  const dom::El many = shell_.makeButton(std::string("ed-wide ed-check") + (ed.adding ? " on" : ""), (ed.adding ? "☑ " : "☐ ") + shell_.say("ed.select.adding"), "", [this] {
+  panel.append(el("h3", "", shell_.phrase("ed.select")));
+  const dom::El many = shell_.makeButton(std::string("ed-wide ed-check") + (ed.adding ? " on" : ""), (ed.adding ? "☑ " : "☐ ") + shell_.phrase("ed.select.adding"), "", [this] {
     shell_.editor()->adding = !shell_.editor()->adding;
     shell_.refresh();
   });
   many.dataset("tool", "adding");
   panel.append(many);
   const auto armed = [&](const char* which, const char* icon, const char* label) {
-    const dom::El b = shell_.makeButton(std::string("ed-wide ed-check") + (tool == which ? " on" : ""), std::string(icon) + " " + shell_.say(label), "", [this, which = std::string(which)] {
+    const dom::El b = iconButton(std::string("ed-wide ed-check") + (tool == which ? " on" : ""), icon, shell_.phrase(label), "", [this, which = std::string(which)] {
       shell_.closePanel();
       arm(which);
       shell_.refresh();
@@ -203,8 +205,8 @@ void ThingsUi::drawSelect(const dom::El& panel) {
     b.dataset("tool", which);
     panel.append(b);
   };
-  armed("box", "⬚", "ed.select.box");
-  armed("lasso", "➰", "ed.select.lasso");
+  armed("box", "select", "ed.select.box");
+  armed("lasso", "lasso", "ed.select.lasso");
   if (ed.selected && placedKind(ed.selected->kind)) {
     const auto like = [this](double radius) {
       return [this, radius] {
@@ -214,14 +216,14 @@ void ThingsUi::drawSelect(const dom::El& panel) {
         choose(e, thingsLike(e.world(), *e.selected, radius), e.adding);
       };
     };
-    const dom::El near = shell_.makeButton("ed-wide ed-check", "≈ " + shell_.say("ed.select.likeNear"), "", like(150));
+    const dom::El near = iconButton("ed-wide ed-check", "alike", shell_.phrase("ed.select.likeNear"), "", like(150));
     near.dataset("tool", "likeNear");
-    const dom::El all = shell_.makeButton("ed-wide ed-check", "≋ " + shell_.say("ed.select.likeAll"), "", like(0));
+    const dom::El all = iconButton("ed-wide ed-check", "alike", shell_.phrase("ed.select.likeAll"), "", like(0));
     all.dataset("tool", "likeAll");
     panel.append(near, all);
   }
   if (ed.selected) {
-    const dom::El none = shell_.makeButton("ed-wide ed-check", "✕ " + shell_.say("ed.select.none"), "", [this] {
+    const dom::El none = iconButton("ed-wide ed-check", "close", shell_.phrase("ed.select.none"), "", [this] {
       shell_.closePanel();
       choose(*shell_.editor(), {});
     });
@@ -232,7 +234,7 @@ void ThingsUi::drawSelect(const dom::El& panel) {
 
 void ThingsUi::drawList(const dom::El& panel) {
   Editor& ed = *shell_.editor();
-  panel.append(el("h3", "", shell_.say("ed.list")));
+  panel.append(el("h3", "", shell_.phrase("ed.list")));
   const std::vector<Thing> near = thingsNear(ed.world(), filterOf(ed), shell_.view.x, shell_.view.z, 150, 400);
   // the kinds that are there, each with how many
   std::vector<std::pair<std::string, int>> kinds;
@@ -251,13 +253,13 @@ void ThingsUi::drawList(const dom::El& panel) {
     b.dataset("kind", kind);
     chips.append(b);
   };
-  chip("", shell_.say("ed.signs.all") + " · " + std::to_string(near.size()));
-  for (const auto& [kind, n] : kinds) chip(kind, std::string(iconOf(kind)) + " " + shell_.say(kindLabel(kind)) + " · " + std::to_string(n));
+  chip("", shell_.phrase("ed.signs.all") + " · " + std::to_string(near.size()));
+  for (const auto& [kind, n] : kinds) chip(kind, shell_.phrase(kindLabel(kind)) + " · " + std::to_string(n));
   panel.append(chips);
-  if (near.empty()) panel.append(el("p", "ed-muted", shell_.say("ed.list.none")));
+  if (near.empty()) panel.append(el("p", "ed-muted", shell_.phrase("ed.list.none")));
   // … and all of the kind shown selected at once
   if (!listKind.empty())
-    panel.append(shell_.makeButton("ed-wide", shell_.say("ed.list.all"), "", [this] {
+    panel.append(shell_.makeButton("ed-wide", shell_.phrase("ed.list.all"), "", [this] {
       Editor& e = *shell_.editor();
       std::vector<Thing> of;
       for (Thing& t : thingsNear(e.world(), filterOf(e), shell_.view.x, shell_.view.z, 150, 400))
@@ -270,7 +272,7 @@ void ThingsUi::drawList(const dom::El& panel) {
     if (!listKind.empty() && kindOf(t) != listKind) continue;
     if (++shown > 60) break;
     const double far = std::hypot(t.x - shell_.view.x, t.z - shell_.view.z);
-    const std::string name = t.kind == "sign" ? t.label : shell_.say(kindLabel(kindOf(t)));
+    const std::string name = t.kind == "sign" ? t.label : shell_.phrase(kindLabel(kindOf(t)));
     const dom::El row = shell_.makeButton("ed-wide ed-list-row", "", "", [this, t] {
       Editor& e = *shell_.editor();
       choose(e, {t}, e.adding);
@@ -280,7 +282,7 @@ void ThingsUi::drawList(const dom::El& panel) {
       shell_.view.y = t.y;
       shell_.refresh();
     });
-    row.append(el("span", "ed-kind-icon", iconOf(kindOf(t))), el("span", "", name), el("small", "ed-muted", jsNumberText(std::round(far)) + " m"));
+    row.append(icon(iconOf(kindOf(t))), el("span", "", name), el("small", "ed-muted", jsNumberText(std::round(far)) + " m"));
     list.append(row);
   }
   panel.append(list);
@@ -289,22 +291,22 @@ void ThingsUi::drawList(const dom::El& panel) {
 // --- the inspector ----------------------------------------------------------------------------------------------
 
 void ThingsUi::drawOne(const dom::El& inspector) {
-  const dom::El acts = el("div", "ed-actions ed-more-actions");
-  const auto act = [&](const char* id, const std::string& label, std::function<void()> run) {
-    const dom::El b = shell_.makeButton("ed-wide", label, "", std::move(run));
+  const dom::El acts = el("div", "ed-more-actions");
+  const auto act = [&](const char* id, const char* pic, const std::string& label, std::function<void()> run) {
+    const dom::El b = iconButton("ed-wide", pic, label, "", std::move(run));
     b.dataset("act", id);
     acts.append(b);
   };
-  act("copy", "⎘ " + shell_.say("ed.copy"), [this] {
+  act("copy", "copy", shell_.phrase("ed.copy"), [this] {
     clipboard = copyThings(chosen(*shell_.editor()));
     arm("paste");
     shell_.refresh();
   });
-  act("repeat", "⋯ " + shell_.say("ed.repeat"), [this] {
+  act("repeat", "repeat", shell_.phrase("ed.repeat"), [this] {
     arm("line");
     shell_.refresh();
   });
-  act("hide", "◌ " + shell_.say("ed.hide"), [this] { hideThings(*shell_.editor(), chosen(*shell_.editor())); });
+  act("hide", "hide", shell_.phrase("ed.hide"), [this] { hideThings(*shell_.editor(), chosen(*shell_.editor())); });
   inspector.append(acts);
 }
 
@@ -312,7 +314,7 @@ void ThingsUi::drawMany(const dom::El& inspector) {
   Editor& ed = *shell_.editor();
   const std::vector<Thing> things = chosen(ed);
   const dom::El head = el("div", "ed-head");
-  head.append(el("strong", "", shell_.say("ed.many", {{"n", static_cast<double>(things.size())}})), shell_.makeButton("ed-small", "✕", "ed.cancel", [this] { choose(*shell_.editor(), {}); }));
+  head.append(el("strong", "", shell_.phrase("ed.many", {{"n", static_cast<double>(things.size())}})), iconButton("ed-small", "close", "", shell_.phrase("ed.cancel"), [this] { choose(*shell_.editor(), {}); }));
   inspector.append(head);
   // what they are: each kind with how many
   {
@@ -324,52 +326,52 @@ void ThingsUi::drawMany(const dom::El& inspector) {
       else it->second++;
     }
     std::string said;
-    for (const auto& [kind, n] : kinds) said += (said.empty() ? "" : " · ") + std::string(iconOf(kind)) + " " + shell_.say(kindLabel(kind)) + " " + std::to_string(n);
+    for (const auto& [kind, n] : kinds) said += (said.empty() ? "" : " · ") + shell_.phrase(kindLabel(kind)) + " " + std::to_string(n);
     inspector.append(el("p", "ed-muted ed-many-kinds", said));
   }
   const dom::El acts = el("div", "ed-actions");
-  const auto act = [&](const char* id, const std::string& cls, const std::string& label, std::function<void()> run) {
-    const dom::El b = shell_.makeButton("ed-wide " + cls, label, "", std::move(run));
+  const auto act = [&](const char* id, const std::string& cls, const char* pic, const std::string& label, std::function<void()> run) {
+    const dom::El b = iconButton("ed-wide " + cls, pic, label, "", std::move(run));
     b.dataset("act", id);
     acts.append(b);
   };
-  act("move", shell_.moving ? "on" : "", "✥ " + shell_.say("ed.move"), [this] {
+  act("move", shell_.moving ? "on" : "", "move", shell_.phrase("ed.move"), [this] {
     shell_.moving = !shell_.moving;
     shell_.refresh();
   });
-  act("copy", "", "⎘ " + shell_.say("ed.copy"), [this] {
+  act("copy", "", "copy", shell_.phrase("ed.copy"), [this] {
     clipboard = copyThings(chosen(*shell_.editor()));
     arm("paste");
     shell_.refresh();
   });
-  act("repeat", "", "⋯ " + shell_.say("ed.repeat"), [this] {
+  act("repeat", "", "repeat", shell_.phrase("ed.repeat"), [this] {
     arm("line");
     shell_.refresh();
   });
   const dom::El acts2 = el("div", "ed-actions");
-  const auto act2 = [&](const char* id, const std::string& cls, const std::string& label, std::function<void()> run) {
-    const dom::El b = shell_.makeButton("ed-wide " + cls, label, "", std::move(run));
+  const auto act2 = [&](const char* id, const std::string& cls, const char* pic, const std::string& label, std::function<void()> run) {
+    const dom::El b = iconButton("ed-wide " + cls, pic, label, "", std::move(run));
     b.dataset("act", id);
     acts2.append(b);
   };
-  act2("rows", "", "▦ " + shell_.say("ed.rows"), [this] {
+  act2("rows", "", "rows", shell_.phrase("ed.rows"), [this] {
     Editor& e = *shell_.editor();
     repeatGrid(e, chosen(e), columns, rows, spacing, spacing);
   });
-  act2("hide", "", "◌ " + shell_.say("ed.hide"), [this] {
+  act2("hide", "", "hide", shell_.phrase("ed.hide"), [this] {
     Editor& e = *shell_.editor();
     const std::vector<Thing> all = chosen(e);
     choose(e, {});
     hideThings(e, all);
   });
-  act2("delete", "ed-danger", "🗑 " + shell_.say("ed.delete"), [this] {
+  act2("delete", "ed-danger", "delete", shell_.phrase("ed.delete"), [this] {
     Editor& e = *shell_.editor();
     const std::vector<Thing> all = chosen(e);
     choose(e, {});
     removeThings(e, all);
   });
   inspector.append(acts, acts2);
-  inspector.append(stepper(shell_.say("ed.repeat.spacing"), jsNumberText(spacing) + " m", [this](int by) {
+  inspector.append(stepper(shell_.phrase("ed.repeat.spacing"), jsNumberText(spacing) + " m", [this](int by) {
     spacing = std::clamp(spacing + by * (spacing >= 10 ? 5 : 1), 1.0, 200.0);
     shell_.refresh();
   }));
@@ -393,8 +395,8 @@ void ThingsUi::drawMany(const dom::El& inspector) {
     const std::string key = p->key;
     const dom::El row = el("div", "ed-row");
     row.dataset("key", key);
-    row.append(el("label", "", shell_.say(p->label)));
-    const std::string mixed = shell_.say("ed.mixed");
+    row.append(el("label", "", shell_.phrase(p->label)));
+    const std::string mixed = shell_.phrase("ed.mixed");
     if (p->type == PropType::Number || p->type == PropType::Angle) {
       const bool angle = p->type == PropType::Angle;
       const double step = angle ? 15 : p->step;
@@ -413,7 +415,7 @@ void ThingsUi::drawMany(const dom::El& inspector) {
       for (const PropOption& o : p->options) {
         const bool is = same && (o.text.empty() ? first.isNumber() && first.number == o.value : first.isString() && first.str == o.text);
         const Json value = o.text.empty() ? Json(o.value) : Json(o.text);
-        const dom::El b = shell_.makeButton(std::string("ed-choice") + (is ? " on" : ""), o.colour >= 0 ? std::string(is ? "✓" : "") : o.plain ? o.label : shell_.say(o.label), "", [this, key, value] {
+        const dom::El b = shell_.makeButton(std::string("ed-choice") + (is ? " on" : ""), o.colour >= 0 ? std::string(is ? "✓" : "") : o.plain ? o.label : shell_.phrase(o.label), "", [this, key, value] {
           Editor& e = *shell_.editor();
           setThings(e, chosen(e), key, value);
         });

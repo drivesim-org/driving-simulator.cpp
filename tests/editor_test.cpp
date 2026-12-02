@@ -334,7 +334,7 @@ void sessionAndCamera() {
 }
 
 void texts() {
-  CHECK(text("ed.done", "en") == "Done" && text("ed.count", "en", {{"n", 3}}) == "3 changes", "English is part of the program");
+  CHECK(text("ed.done", "en") == "Done" && text("ed.count", "en", {{"n", 3}}) == "Changes: 3", "English is part of the program");
   CHECK(text("ed.nothing.like.it", "en") == "ed.nothing.like.it", "a key that is none comes back as it is");
   CHECK(text("ed.done", "fr") == "Done" && !haveTexts("fr"), "a language that has not arrived: English");
   const std::vector<std::string>& keys = textKeys();
@@ -369,7 +369,7 @@ void texts() {
         CHECK((own.find(hole) != std::string::npos) == (text(k, "en").find(hole) != std::string::npos), "%s: %s and its placeholder %s", l.code.c_str(), k.c_str(), hole);
     }
   }
-  CHECK(text("ed.done", "de") == "Fertig" && text("ed.count", "de", {{"n", 2}}) == "2 Änderungen" && text("ed.kind.tree", "fr") == "Arbre", "the words of a language once it is there");
+  CHECK(text("ed.done", "de") == "Fertig" && text("ed.count", "de", {{"n", 2}}) == "Änderungen: 2" && text("ed.kind.tree", "fr") == "Arbre", "the words of a language once it is there");
 }
 
 void editing() {
@@ -584,7 +584,7 @@ void screen() {
     CHECK(p.west().header.signs[0].h == 2.3, "+ pressed: 10 cm higher (%.2f)", p.west().header.signs[0].h);
     // (the inspector was drawn anew: the rows are other elements now)
     const El out = shell.inspector.querySelectorAll(".ed-row")[2].querySelector("output");
-    CHECK(wordsOf(out) == "2.3 m" && !shell.undoBtn.disabled() && !shell.doneBtn.disabled() && wordsOf(shell.count) == "1 changes", "the screen follows: %s", wordsOf(shell.count).c_str());
+    CHECK(wordsOf(out) == "2.3 m" && !shell.undoBtn.disabled() && !shell.doneBtn.disabled() && wordsOf(shell.count) == "Changes: 1", "the screen follows: %s", wordsOf(shell.count).c_str());
     // the plates typed
     const El input = shell.inspector.querySelector(".ed-row input");
     input.value("274-30, 1040-30");

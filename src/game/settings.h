@@ -175,6 +175,16 @@ struct Settings {
   bool teleportTap = true;
   /** 2.2: the world editor – a tap on the picture also offers "Edit" (game_editor.cpp, docs/EDITOR.md) */
   bool editor = true;
+  // --- editor lane C (S5): what "Done" does with a patch, whose patches apply (docs/EDITOR.md 3.7) ---
+  /** the patch is handed out as a file and sent to the server (if one is set) / only one of them / asked each time / only kept on the device ('download+server' | 'download' | 'server' | 'ask' | 'device') */
+  std::string editorSave = "download+server";
+  /** the player's own patches apply while playing */
+  bool editorUseMine = true;
+  /** a name put into the patches made here ('' none) */
+  std::string editorAuthor;
+  /** the player agreed to send edits under the licence the server asks for (asked once, before the first upload) */
+  bool editorLicenceOk = false;
+  // --- end editor lane C ---
   /** developer mode: show which map tiles have several versions, and let a tile be chosen from a part of map-assets (ui/mapversions.ts) */
   bool devMap = false;
   /** where the parts of map-assets come from: the site, the repository over raw.githubusercontent (CORS ok), or a stored map pack ('site' | 'repo' | 'pack') */

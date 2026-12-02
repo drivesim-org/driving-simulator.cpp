@@ -59,6 +59,21 @@ std::function<bool(int controller)> lightsOutBy(double seed, double share) {
   return [seed, share](int i) { return share > 0 && hash01(i * 7919.0 + seed * 104729 + 17) < share; };
 }
 
+std::function<bool(int controller)> lightsOutWith(double seed, double share, double usualShare, std::function<const SignalControllerJson*(int controller)> record,
+                                                  std::function<double()> hour) {
+  return [seed, share, usualShare, record = std::move(record), hour = std::move(hour)](int i) {
+    const SignalControllerJson* c = record ? record(i) : nullptr;
+    if (c && c->nf && c->nt && hour) {
+      const double h = hour();
+      const double from = *c->nf, to = *c->nt;
+      // (from 23 to 5 passes midnight; from 9 to 17 does not; the same hour twice: never)
+      if (h == h && from != to && (from < to ? h >= from && h < to : h >= from || h < to)) return true;
+    }
+    const double part = c && c->out ? (share > 0 ? share : usualShare) * *c->out : share;
+    return part > 0 && hash01(i * 7919.0 + seed * 104729 + 17) < part;
+  };
+}
+
 SignalSystem::SignalSystem(const Sparse<SignalControllerJson>& controllers_, std::function<bool(int controller)> lightsOut_)
     : controllers(controllers_), lightsOut(std::move(lightsOut_)) {
   sync();
@@ -113,7 +128,34 @@ void SignalSystem::reread(int controller) {
     state[i].assign(groups, 0);
     since[i].assign(groups, 0.0f);
   }
+  // (the record may say another thing of being out of order now)
+  dark[i] = !c.ped && lightsOut && lightsOut(controller);
   update(0);
+}
+
+std::vector<int> SignalSystem::refreshDark() {
+  std::vector<int> changed;
+  for (const int id : ids) {
+    const size_t i = static_cast<size_t>(id);
+    const SignalControllerJson* c = controllers[static_cast<int64_t>(i)];
+    if (!c) continue;
+    const char now = !c->ped && lightsOut && lightsOut(id);
+    if (now == dark[i]) continue;
+    dark[i] = now;
+    changed.push_back(id);
+  }
+  return changed;
+}
+
+double SignalSystem::cycleTime(int controller) const {
+  if (!runs(controller) || !listed(controller)) return JS_NAN;
+  const size_t i = static_cast<size_t>(controller);
+  const SignalControllerJson& c = *controllers[static_cast<int64_t>(i)];
+  const double cyc = cycle[i];
+  if (!(cyc > 0)) return JS_NAN;
+  double t = std::fmod(c.ped ? local[i] : time + c.off + local[i], cyc);
+  if (t < 0) t += cyc;
+  return t;
 }
 
 int SignalSystem::programmed(int i, int g, double ahead) const {

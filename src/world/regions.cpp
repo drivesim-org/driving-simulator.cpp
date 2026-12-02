@@ -36,6 +36,19 @@ std::optional<RegionIndex> parseRegions(const Json& json) {
     if (e.at("tiles").isArray())
       for (const Json& t : e.at("tiles").array)
         if (t.isString()) r.tiles.push_back(t.str);
+    // (2.2: the editor's patches for it – a file named out of the region's folder is no entry)
+    if (e.at("patches").isArray()) {
+      for (const Json& p : e.at("patches").array) {
+        MapPatchJson m;
+        m.file = p.at("file").asStr();
+        if (m.file.empty() || m.file[0] == '/' || m.file.find("..") != std::string::npos || m.file.find(':') != std::string::npos) continue;
+        m.id = p.at("id").asStr();
+        m.title = p.at("title").asStr();
+        m.bytes = p.at("bytes").asNum();
+        m.on = !p.at("on").isBool() || p.at("on").boolean;
+        r.patches.push_back(std::move(m));
+      }
+    }
     seen.insert(id);
     index.regions.push_back(std::move(r));
   }

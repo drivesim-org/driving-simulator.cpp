@@ -6,6 +6,7 @@
 #include "platform/canvas.h"
 #include "platform/plat.h"
 #include "render/signart.h"
+#include "ui/editor/icons.h"
 #include "ui/editor/shell.h"
 
 namespace fs::ed {
@@ -94,20 +95,20 @@ void SignUi::drawPost(const dom::El& into) {
     const std::vector<std::string> plates = signPlates(ed, back);
     const dom::El box = el("div", "ed-plates");
     box.dataset("side", back ? "back" : "front");
-    if (two) box.append(el("small", "ed-muted", shell_.say(back ? "ed.signs.back" : "ed.signs.front")));
+    if (two) box.append(el("small", "ed-muted", shell_.phrase(back ? "ed.signs.back" : "ed.signs.front")));
     for (size_t i = 0; i < plates.size(); i++) {
       const int at = static_cast<int>(i);
       const dom::El row = el("div", "ed-plate");
       const dom::El card = shell_.makeButton("ed-plate-card", "", "ed.signs.replace", [this, at, back] { choose(at, back); });
       card.append(picture(plates[i], 44), el("span", "", catalogue.title(plates[i])));
-      const dom::El up = shell_.makeButton("ed-step", "↑", "ed.signs.up", [this, at, back] { signMovePlate(*shell_.editor(), at, -1, back); });
+      const dom::El up = iconButton("ed-step", "up", "", shell_.phrase("ed.signs.up"), [this, at, back] { signMovePlate(*shell_.editor(), at, -1, back); });
       up.disabled(i == 0);
-      const dom::El down = shell_.makeButton("ed-step", "↓", "ed.signs.down", [this, at, back] { signMovePlate(*shell_.editor(), at, 1, back); });
+      const dom::El down = iconButton("ed-step", "down", "", shell_.phrase("ed.signs.down"), [this, at, back] { signMovePlate(*shell_.editor(), at, 1, back); });
       down.disabled(i + 1 == plates.size());
-      row.append(card, up, down, shell_.makeButton("ed-step ed-danger", "✕", "ed.signs.remove", [this, at, back] { signRemovePlate(*shell_.editor(), at, back); }));
+      row.append(card, up, down, iconButton("ed-step ed-danger", "delete", "", shell_.phrase("ed.signs.remove"), [this, at, back] { signRemovePlate(*shell_.editor(), at, back); }));
       box.append(row);
     }
-    const dom::El more = shell_.makeButton("ed-wide ed-plate-add", "＋ " + shell_.say("ed.signs.add"), "", [this, back] { choose(-1, back); });
+    const dom::El more = iconButton("ed-wide ed-plate-add", "add", shell_.phrase("ed.signs.add"), "", [this, back] { choose(-1, back); });
     more.disabled(plates.size() >= 6);
     box.append(more);
     into.append(box);
@@ -116,14 +117,14 @@ void SignUi::drawPost(const dom::El& into) {
   if (two) side(true);
   const dom::El twoRow = el("div", "ed-line");
   twoRow.dataset("key", "b");
-  twoRow.append(el("label", "", shell_.say("ed.signs.twoSided")), shell_.makeButton(std::string("ed-choice") + (two ? " on" : ""), two ? "☑" : "☐", "", [this, two] { signTwoSided(*shell_.editor(), !two); }));
+  twoRow.append(el("label", "", shell_.phrase("ed.signs.twoSided")), shell_.makeButton(std::string("ed-choice") + (two ? " on" : ""), two ? "☑" : "☐", "", [this, two] { signTwoSided(*shell_.editor(), !two); }));
   into.append(twoRow);
   // the rule the sign stands for, where its road does not say so yet
   if (const std::optional<SignRule> rule = signRuleOffer(ed)) {
-    const std::string road = rule->roadName.empty() ? shell_.say("ed.rule.thisRoad") : rule->roadName;
+    const std::string road = rule->roadName.empty() ? shell_.phrase("ed.rule.thisRoad") : rule->roadName;
     const dom::El offer = el("div", "ed-rule");
-    offer.append(el("small", "ed-muted", shell_.say("ed.rule.hint")),
-                 shell_.makeButton("ed-wide ed-rule-apply", shell_.say("ed.rule." + rule->kind, {{"road", road}, {"n", rule->number}}), "", [this, r = *rule] { signApplyRule(*shell_.editor(), r); }));
+    offer.append(el("small", "ed-muted", shell_.phrase("ed.rule.hint")),
+                 shell_.makeButton("ed-wide ed-rule-apply", shell_.phrase("ed.rule." + rule->kind, {{"road", road}, {"n", rule->number}}), "", [this, r = *rule] { signApplyRule(*shell_.editor(), r); }));
     into.append(offer);
   }
 }
@@ -132,7 +133,7 @@ void SignUi::drawValue(const dom::El& into) {
   const SignEntry* e = catalogue.find(pending_);
   if (!e) return;
   const dom::El head = el("div", "ed-head");
-  head.append(picture(pending_, 44), el("strong", "", e->title), shell_.makeButton("ed-small", "✕", "ed.cancel", [this] {
+  head.append(picture(pending_, 44), el("strong", "", e->title), iconButton("ed-small", "close", "", shell_.phrase("ed.cancel"), [this] {
                 pending_.clear();
                 shell_.refresh();
               }));
@@ -145,11 +146,11 @@ void SignUi::drawValue(const dom::El& into) {
   const dom::El row = el("div", "ed-row ed-sign-value");
   const dom::El first = el("input", "ed-text");
   first.type("text");
-  first.placeholder(shell_.say("ed.signs.value"));
+  first.placeholder(shell_.phrase("ed.signs.value"));
   first.setAttribute("maxlength", "40");
   const dom::El second = el("input", "ed-text");
   second.type("text");
-  second.placeholder(shell_.say("ed.signs.line2"));
+  second.placeholder(shell_.phrase("ed.signs.line2"));
   second.setAttribute("maxlength", "40");
   for (const dom::El& input : {first, second}) {
     input.onpointerdown([](dom::Event& ev) { ev.stopPropagation(); });
@@ -159,7 +160,7 @@ void SignUi::drawValue(const dom::El& into) {
   row.append(first);
   const bool lines = e->value == SignValue::Text && e->code != "401" && e->code != "405" && e->code != "406" && e->code != "410" && e->code != "437";
   if (lines) row.append(second);
-  row.append(shell_.makeButton("ed-done", shell_.say("ed.signs.ok"), "", [this, first, second, lines] {
+  row.append(shell_.makeButton("ed-done", shell_.phrase("ed.signs.ok"), "", [this, first, second, lines] {
     std::string v = first.value();
     if (lines && !second.value().empty()) v += "|" + second.value();
     take(signCode(pending_, v));
@@ -173,14 +174,14 @@ void SignUi::drawCatalogue(const dom::El& into) {
     return;
   }
   const dom::El head = el("div", "ed-head");
-  head.append(el("strong", "", shell_.say("ed.signs.title")), shell_.makeButton("ed-small", "✕", "ed.cancel", [this] {
+  head.append(el("strong", "", shell_.phrase("ed.signs.title")), iconButton("ed-small", "close", "", shell_.phrase("ed.cancel"), [this] {
                 close();
                 shell_.refresh();
               }));
   into.append(head);
   const dom::El search = el("input", "ed-text ed-sign-search");
   search.type("search");
-  search.placeholder(shell_.say("ed.signs.search"));
+  search.placeholder(shell_.phrase("ed.signs.search"));
   search.value(query);
   search.onpointerdown([](dom::Event& ev) { ev.stopPropagation(); });
   search.on("keydown", [](dom::Event& ev) { ev.stopPropagation(); });
@@ -211,8 +212,8 @@ void SignUi::drawCatalogue(const dom::El& into) {
       b.append(picture(e->code, 56), el("small", "", e->code), el("span", "", e->title));
       grid.append(b);
     }
-    if (found.empty()) grid.append(el("p", "ed-muted", shell_.say("ed.signs.none")));
-    else if (found.size() > SHOWN) grid.append(el("p", "ed-muted", shell_.say("ed.signs.more")));
+    if (found.empty()) grid.append(el("p", "ed-muted", shell_.phrase("ed.signs.none")));
+    else if (found.size() > SHOWN) grid.append(el("p", "ed-muted", shell_.phrase("ed.signs.more")));
   };
   search.on("input", [this, search, fill](dom::Event&) {
     query = search.value();
@@ -221,7 +222,7 @@ void SignUi::drawCatalogue(const dom::El& into) {
   into.append(search);
   const dom::El chips = el("div", "ed-choices ed-sign-groups");
   const auto chip = [&](const std::string& id, const std::string& label) {
-    const dom::El b = shell_.makeButton(std::string("ed-choice") + (group == id ? " on" : ""), shell_.say(label), "", [this, id] {
+    const dom::El b = shell_.makeButton(std::string("ed-choice") + (group == id ? " on" : ""), shell_.phrase(label), "", [this, id] {
       group = id;
       shell_.refresh();
     });

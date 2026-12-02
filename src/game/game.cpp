@@ -958,9 +958,10 @@ void Game::applySettings() {
   audio->setVolume(s.volume);
   // the music: off, now and then, or more often (made as it plays: audio/music.ts)
   audio->setMusic(s.music, s.musicVolume);
-  if (traffic) traffic->targetCount = static_cast<int>(jsRound(s.traffic * 34));
+  // (2.2, editor lane C: times what the area the player is in says of traffic and people – game_editor.cpp)
+  if (traffic) traffic->targetCount = static_cast<int>(jsRound(s.traffic * 34 * areaTraffic));
   // the people on foot: with the traffic, as many as the graphics allow
-  if (traffic) traffic->crowd->target = crowdTarget(s.traffic, s.quality);
+  if (traffic) traffic->crowd->target = crowdTarget(s.traffic * areaPeople, s.quality);
   // trams and trains come with the traffic: none when it is switched off
   if (rail) {
     rail->target = s.traffic > 0.02 ? 4 : 0;

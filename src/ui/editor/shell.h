@@ -17,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "core/task.h"
 #include "editor/camera.h"
@@ -29,6 +30,24 @@ namespace fs::ed {
 
 class SignUi;
 class ThingsUi;
+/** (lane C, S7) An entry of the panel "More": an icon (ui/editor/icons.h), an editor text, what it does. */
+struct ShellMore {
+  std::string icon;
+  std::string key;
+  std::function<void()> run;
+};
+
+/** (lane C, S7) An outline on the ground drawn over the picture: x, z, … of its corners. */
+struct ShellOutline {
+  std::vector<double> xz;
+  bool closed = true;
+  /** the selected one, or the one being drawn */
+  bool active = false;
+  /** its corners are marked (the one being drawn) */
+  bool corners = false;
+  /** (S6) one place, drawn as a pin (a note) – `active`: not dealt with yet */
+  bool pin = false;
+};
 
 struct ShellHost {
   /** where the screen goes (the game's #ui element), and the picture */
@@ -42,6 +61,31 @@ struct ShellHost {
   std::function<double(double x, double z)> heightAt;
   /** the editor is left; `saved`: the file that was just handed out ('' none) */
   std::function<void(const std::string& saved)> leave;
+  // --- lane C (S5): what "Done" does, and the patch manager ---
+  /** 'download+server' | 'download' | 'server' | 'ask' | 'device' (null: 'download') */
+  std::function<std::string()> saveMode;
+  /** can a patch be sent (a server is set)?  Has the player agreed to the licence sent edits are put under? */
+  std::function<bool()> canSend;
+  std::function<bool()> licenceOk;
+  /** "Done" sends: the stored patch of that id goes to the server (pressing the button agreed to the licence) */
+  std::function<void(const std::string& id)> send;
+  /** "My patches" of the panel "More" (null: the entry is not shown) */
+  std::function<void()> patches;
+  /** (S4) kinds whose inspector is drawn by somebody else under the heading (the lights' programme …) */
+  std::unordered_map<std::string, std::function<void(const dom::El& into, const Thing& thing)>> inspectors;
+  /** (S4) more for the inspector of any thing that can be changed, under its own rows ("Traffic lights here" …) */
+  std::function<void(const dom::El& into, const Thing& thing)> inspectorExtra;
+  /** (S7) more entries of the panel "More", under "My patches" */
+  std::vector<ShellMore> more;
+  /** (S7) panels of others under the bar, by name (Shell::openPanel) */
+  std::unordered_map<std::string, std::function<void(const dom::El& into)>> panels;
+  /** (S7) a tool that takes the taps on the ground while it is armed (true: it took this one) */
+  std::function<bool(double x, double y, double z)> placeTap;
+  /** (S7) the armed tool's own small bar under the top bar (it appends nothing: no bar) */
+  std::function<void(const dom::El& into)> toolBar;
+  /** (S7) outlines on the ground to draw over the picture, asked every picture */
+  std::function<std::vector<ShellOutline>()> outlines;
+  // --- end lane C ---
 };
 
 class Shell {
@@ -61,13 +105,19 @@ class Shell {
   void refresh();
   /** Every picture: the camera put where the view is, the mark of what is selected. */
   void frame(Camera& cam);
+  /** (lane C, S7) A panel of somebody else's (ShellHost::panels) opened under the bar ('' shuts whatever is open). */
+  void openPanel(const std::string& name);
+  /** (lane C) Look at another place, from where the view stands now. */
+  void lookAt(double x, double z);
+  /** (lane C) Words shown in the hint line until the screen is next drawn anew. */
+  void say(const std::string& words);
   /** where the view looks: the world loads round it */
   std::array<double, 2> focus() const { return {view.x, view.z}; }
 
   // --- lane B (signs, things): what the screens of the tools need of the shell ---
   Editor* editor() const { return host.editor; }
   /** a text of the editor in the player's language */
-  std::string say(const std::string& key, const TrParams& params = {}) const { return t(key, params); }
+  std::string phrase(const std::string& key, const TrParams& params = {}) const { return t(key, params); }
   /** a button of the editor's kind (`key`: its title, '' none) */
   dom::El makeButton(const std::string& cls, const std::string& icon, const std::string& key, std::function<void()> run) { return button(cls, icon, key, std::move(run)); }
   /** the sign changer (ui/editor/signs.h) */
@@ -84,15 +134,17 @@ class Shell {
   bool moving = false;
 
   // (the elements, for the tests to press)
-  dom::El root, bar, leaveBtn, undoBtn, redoBtn, viewBtn, addBtn, layersBtn, changesBtn, doneBtn, count;
+  dom::El root, bar, leaveBtn, undoBtn, redoBtn, viewBtn, addBtn, layersBtn, changesBtn, moreBtn, doneBtn, count;
   dom::El inspector, panel, hint, mark, dialog;
+  /** (lane C, S7) the armed tool's bar, and the layer the outlines are drawn on */
+  dom::El tool, outlineLayer;
   /** the layer over the whole picture that takes the fingers while the editor is open (nothing else of the page gets them) */
   dom::El touch;
 
  private:
   const ShellHost host;
   bool on = false;
-  /** which panel is open: '' | 'add' | 'layers' | 'changes' | 'select' | 'list' */
+  /** which panel is open: '' | 'add' | 'layers' | 'changes' | 'more' | 'select' | 'list' */
   std::string open_;
   struct Down {
     double x = 0, y = 0, x0 = 0, y0 = 0, t = 0;
@@ -109,6 +161,13 @@ class Shell {
   /** the words of a language fetched, and the screen drawn with them */
   Task<void> words(std::string lang);
   dom::El button(const std::string& cls, const std::string& icon, const std::string& key, std::function<void()> run);
+  /** (lane C) a button of the bar: a drawn icon (ui/editor/icons.h), its meaning as title and name */
+  dom::El barButton(const std::string& cls, const std::string& iconName, const std::string& key, std::function<void()> run);
+  /** "Done" in ask mode: what the player switched on */
+  bool askDownload = true, askSend = true;
+  /** (S7) the outlines as they were last drawn (drawn anew only when they changed) */
+  std::string outlinesDrawn;
+  void drawOutlines(Camera& cam);
   void drawBar();
   void drawInspector();
   void drawPanel();

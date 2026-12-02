@@ -99,6 +99,8 @@ struct SavedFile {
   Bytes bytes;
 };
 inline std::vector<SavedFile> savedFiles;
+/** 2.2: what plat::pickFile "chooses" next (name, bytes) – none left: nothing is chosen */
+inline std::vector<std::pair<std::string, Bytes>> filesToPick;
 /** what downloaded() says (bytes; a test sets it) */
 inline double bytesDownloaded = 0;
 

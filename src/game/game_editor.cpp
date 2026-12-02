@@ -29,7 +29,21 @@
 #include "game/track.h"
 #include "render/tiles.h"
 #include "sim/vehicle/index.h"
+#include "game/mapreports.h"
+#include "patch/store_upload.h"
+#include "editor/tools/signal.h"
+#include "sim/arrows.h"
+#include "sim/signals.h"
+#include "patch/arearules.h"
+#include "sim/pedestrians.h"
+#include "sim/traffic.h"
+#include "ui/editor/areas.h"
+#include "ui/editor/icons.h"
+#include "ui/editor/notes.h"
+#include "ui/editor/patches.h"
+#include "ui/editor/programme.h"
 #include "ui/editor/shell.h"
+#include "ui/editor/texts.h"
 #include "ui/hud.h"
 #include "ui/worldtap.h"
 
@@ -67,7 +81,8 @@ bool Game::canEdit() {
 
 void Game::editorOwnPatches(MapLoader& map, patch::PatchSet& set) {
   if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
-  patchStore->addTo(set, app.regionId);
+  // (lane C: "Use my patches while playing" off – the stored ones stay out; the work in progress is seen in any case)
+  if (settings.editorUseMine) patchStore->addTo(set, app.regionId);
   // (the session in progress: what was changed and not yet finished with "Done" is in force as well)
   ed::Session session(app.regionId, map.world.json.meta.generated, map.world.json.meta.patched);
   if (session.restore() && !session.empty()) set.add(session.doc(false, VERSION), true);
@@ -91,6 +106,10 @@ void Game::enterEditor(double x, double y, double z) {
   if (state != "drive" || !app.tiles || !app.map) return;
   // (another map was opened since: the editor of the map before is not this map's)
   if (editor && editor->world().tiles != app.tiles.get()) {
+    editorNotes.reset();
+    editorAreas.reset();
+    editorProgramme.reset();
+    editorPatches.reset();
     editorShell.reset();
     editor.reset();
   }
@@ -108,6 +127,8 @@ void Game::enterEditor(double x, double y, double z) {
       for (auto& entry : app.tiles->tiles) tileLayer(*entry.second, id, on);
     };
     host.netChanged = [this] { editorNetChanged = true; };
+    host.author = [this] { return settings.editorAuthor; };
+    host.signalChanged = [this](int controller) { editorSignalChanged(controller); };
     editor = std::make_shared<ed::Editor>(std::move(host));
     editor->restore();
     ed::ShellHost shell;
@@ -118,7 +139,115 @@ void Game::enterEditor(double x, double y, double z) {
     shell.lang = [this] { return settings.lang; };
     shell.heightAt = [this](double hx, double hz) { return app.tiles ? app.tiles->heightAt(hx, hz) : JS_NAN; };
     shell.leave = [this](const std::string& saved) { leaveEditor(saved); };
+    // --- lane C (S5): what "Done" does, sending, the patch manager ---
+    shell.saveMode = [this] { return settings.editorSave; };
+    shell.canSend = [this] { return !mapReportServer(settings.server).empty(); };
+    shell.licenceOk = [this] { return settings.editorLicenceOk; };
+    shell.send = [this](const std::string& id) {
+      // (pressing "Done" under the licence's line agreed to it)
+      if (!settings.editorLicenceOk) {
+        settings.editorLicenceOk = true;
+        saveSettings(settings);
+      }
+      [](Game* self, std::shared_ptr<patch::PatchStore> store, std::string which, std::string server) -> Task<void> {
+        const patch::PatchSent sent = co_await patch::sendPatch(store, which, server, mapReportToken(server));
+        // (said where the player is by now: in the drive as a tip)
+        if (self->state != "drive") co_return;
+        self->tipText = ed::text(sent.ok ? "ed.pm.sent" : sent.unsupported ? "ed.pm.noServer" : "ed.pm.sendFailed", self->settings.lang);
+        self->tipUntil = self->time + 6;
+      }(this, patchStore, id, mapReportServer(settings.server))
+          .detach();
+    };
+    shell.patches = [this] {
+      if (editorPatches) editorPatches->open();
+    };
+    // --- lane C (S4): the lights' programme as the inspector of a controller; "Traffic lights here" on a road ---
+    {
+      ed::ProgrammeHost ph;
+      ph.editor = editor.get();
+      ph.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      ph.cycleTime = [this](int controller) { return signals ? signals->cycleTime(controller) : JS_NAN; };
+      ph.running = [this] { return editorRun; };
+      ph.setRunning = [this](bool on) { editorRun = on; };
+      editorProgramme = std::make_shared<ed::ProgrammePanel>(std::move(ph));
+    }
+    shell.inspectors["signal"] = [this](const dom::El& into, const ed::Thing& thing) { editorProgramme->draw(into, thing); };
+    // --- lane C (S7): areas with rules – "Areas and rules" of the panel More, drawing an outline, an area's inspector ---
+    {
+      ed::AreasHost ah;
+      ah.editor = editor.get();
+      ah.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      ah.redraw = [this] {
+        if (!editorShell) return;
+        // (while an outline is drawn the picture is free: the panel shuts)
+        if (editorAreas && editorAreas->drawing) editorShell->openPanel("");
+        else editorShell->refresh();
+      };
+      ah.goTo = [this](double gx, double gz) {
+        if (editorShell) editorShell->lookAt(gx, gz);
+      };
+      editorAreas = std::make_shared<ed::AreasPanel>(std::move(ah));
+    }
+    // --- lane C (S6): notes and the measuring tape ---
+    {
+      ed::NotesHost nh;
+      nh.editor = editor.get();
+      nh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      nh.redraw = [this] {
+        if (!editorShell) return;
+        if (editorNotes && editorNotes->measuring) editorShell->openPanel("");
+        else editorShell->refresh();
+      };
+      nh.goTo = [this](double gx, double gz) {
+        if (editorShell) editorShell->lookAt(gx, gz);
+      };
+      nh.center = [this] { return editorShell ? editorShell->focus() : std::array<double, 2>{0, 0}; };
+      editorNotes = std::make_shared<ed::NotesPanel>(std::move(nh));
+    }
+    shell.more.push_back(ed::ShellMore{"area", "ed.area.title", [this] { editorShell->openPanel("areas"); }});
+    shell.more.push_back(ed::ShellMore{"note", "ed.note.title", [this] { editorShell->openPanel("notes"); }});
+    shell.panels["areas"] = [this](const dom::El& into) { editorAreas->panel(into); };
+    shell.panels["notes"] = [this](const dom::El& into) { editorNotes->panel(into); };
+    shell.inspectors["area"] = [this](const dom::El& into, const ed::Thing& thing) { editorAreas->inspector(into, thing); };
+    // (one tool at a time takes the taps: an outline being drawn, or the tape)
+    shell.placeTap = [this](double px, double py, double pz) { return editorAreas->tapped(px, py, pz) || editorNotes->tapped(px, py, pz); };
+    shell.toolBar = [this](const dom::El& into) {
+      editorAreas->toolBar(into);
+      editorNotes->toolBar(into);
+    };
+    shell.outlines = [this] {
+      std::vector<ed::ShellOutline> all = editorAreas->outlines();
+      for (ed::ShellOutline& o : editorNotes->outlines()) all.push_back(std::move(o));
+      return all;
+    };
+    shell.inspectorExtra = [this](const dom::El& into, const ed::Thing& thing) {
+      if (thing.kind != "edge" || !app.world || ed::signalNear(*app.world, thing.x, thing.z, 45) < 0) return;
+      const double x = thing.x, z = thing.z;
+      into.append(ed::iconButton("ed-wide ed-sig-here", "signal", ed::text("ed.sig.here", settings.lang), "", [this, x, z] { editor->selectSignalNear(x, z, 45); }));
+    };
     editorShell = std::make_shared<ed::Shell>(std::move(shell));
+    ed::PatchesHost pm;
+    pm.editor = editor.get();
+    pm.into = editorShell->dialog;
+    pm.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+    pm.goTo = [this](double gx, double gz) {
+      if (editorShell) editorShell->lookAt(gx, gz);
+    };
+    pm.prefs = [this] { return ed::SavePrefs{settings.editorSave, settings.editorUseMine, settings.editorAuthor, settings.editorLicenceOk}; };
+    pm.setPrefs = [this](const ed::SavePrefs& p) {
+      settings.editorSave = p.mode;
+      settings.editorUseMine = p.useMine;
+      settings.editorAuthor = p.author.substr(0, 80);
+      settings.editorLicenceOk = p.licenceOk;
+      saveSettings(settings);
+    };
+    pm.hasServer = [this] { return !mapReportServer(settings.server).empty(); };
+    pm.send = [this](std::string id) {
+      const std::string server = mapReportServer(settings.server);
+      return patch::sendPatch(patchStore, std::move(id), server, mapReportToken(server));
+    };
+    editorPatches = std::make_shared<ed::PatchesPanel>(std::move(pm));
+    // --- end lane C ---
   }
   if (worldTap) worldTap->hide();
   state = "edit";
@@ -130,6 +259,10 @@ void Game::enterEditor(double x, double y, double z) {
 
 void Game::leaveEditor(const std::string& saved) {
   if (state != "edit") return;
+  if (editorPatches) editorPatches->close();
+  if (editorAreas && editorAreas->drawing) editorAreas->cancel();
+  if (editorNotes && editorNotes->measuring) editorNotes->endMeasure();
+  editorRun = false;
   if (editorShell) editorShell->close();
   if (editor) {
     editor->select(std::nullopt);
@@ -160,8 +293,66 @@ void Game::leaveEditor(const std::string& saved) {
   }
 }
 
-/** Every picture while the editor is open: the layers that are hidden stay hidden on tiles that came or were made anew. */
+/**
+ * (lane C, S4) A controller's record was changed: the running lights read it again; its green arrows are worked
+ * out anew; and where "out of order" is another answer now, its junctions are put together anew – a junction whose
+ * lights are out is ruled by its signs (World::lightsOut is asked when a junction is completed).
+ */
+void Game::editorSignalChanged(int controller) {
+  if (!signals || !app.map || !lanes) return;
+  signals->reread(controller);
+  signalFollowsDark(controller);
+}
+
+void Game::signalFollowsDark(int controller) {
+  World& world = app.map->world;
+  const bool dark = signals->isDark(controller);
+  WorldChunkJson put;
+  std::vector<Node*> same;
+  for (Node* n : world.nodes) {
+    if (!n || n->sc != controller || n->stub) continue;
+    if (n->dark != dark) put.nodes.emplace_back(n->id, world.nodeRecord(*n));
+    else same.push_back(n);
+  }
+  // (put together anew: the lanes and the arrows follow as for any change of the network – sim/follow.h)
+  if (!put.nodes.empty()) app.map->edit(put);
+  if (!same.empty()) {
+    dropArrows(*signals, same);
+    markArrows(world, *lanes, *signals, same);
+  }
+}
+
+/**
+ * Every picture: lights that are switched off by the hour go off and come on (looked at every few seconds, in the
+ * drive as in the editor); while the editor is open, the lights run if the player lets them, the mark on the
+ * programme's timeline moves, and the layers that are hidden stay hidden on tiles that came or were made anew.
+ */
 void Game::editorFrame() {
+  const double nowMs = plat::nowMs();
+  const double dt = editorFrameAt > 0 ? std::min(0.1, std::max(0.0, (nowMs - editorFrameAt) / 1000)) : 0;
+  editorFrameAt = nowMs;
+  if (signals && app.map && lanes && nowMs - editorDarkAt > 5000) {
+    editorDarkAt = nowMs;
+    for (const int controller : signals->refreshDark()) signalFollowsDark(controller);
+  }
+  // (lane C, S7) how much traffic and how many people there are where the player is: the setting times what the
+  // area there says (looked at every second; the traffic thins out or fills up by itself)
+  if (traffic && app.patches && nowMs - editorAreaAt > 1000) {
+    editorAreaAt = nowMs;
+    if (!areaRules) areaRules = std::make_shared<patch::AreaRules>();
+    areaRules->sync(*app.patches);
+    const std::array<double, 2> at = state == "edit" && vehicle ? std::array<double, 2>{mpos[0], mpos[2]} : focus();
+    const double cars = areaRules->list.empty() ? 1 : std::max(0.0, std::min(3.0, areaRules->factor("traffic", at[0], at[1])));
+    const double people = areaRules->list.empty() ? 1 : std::max(0.0, std::min(3.0, areaRules->factor("people", at[0], at[1])));
+    if (cars != areaTraffic || people != areaPeople) {
+      areaTraffic = cars;
+      areaPeople = people;
+      traffic->targetCount = static_cast<int>(jsRound(settings.traffic * 34 * cars));
+      traffic->crowd->target = crowdTarget(settings.traffic * people, settings.quality);
+    }
+  }
+  if (state == "edit" && editorRun && signals) signals->update(dt);
+  if (state == "edit" && editorProgramme && editor && editor->selected && editor->selected->kind == "signal") editorProgramme->tick();
   if (state != "edit" || !editor || !app.tiles) return;
   for (const ed::LayerInfo& l : ed::layerList()) {
     if (editor->layerShown(l.id)) continue;

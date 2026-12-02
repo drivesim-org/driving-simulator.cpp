@@ -783,6 +783,41 @@ addToLibrary({
       return 0;
     }
   },
+  /** 2.2: the user chooses a file; it is delivered like an answer of fetch (status 200, its name as the type), or status 0 */
+  fsp_pick_file__deps: ['$FSD', 'free'],
+  fsp_pick_file: function (id, acceptPtr) {
+    let done = false;
+    const input = document.createElement('input');
+    const deliver = (status, bytes, name) => {
+      if (done) return;
+      done = true;
+      input.remove();
+      const n = bytes ? bytes.length : 0;
+      const ptr = _fsp_fetch_room(id, n);
+      if (n) HEAPU8.set(bytes, ptr);
+      const t = FSD.out(name || '');
+      _fsp_fetch_done(id, status, t);
+      _free(t);
+    };
+    try {
+      input.type = 'file';
+      input.accept = FSD.str(acceptPtr);
+      input.style.display = 'none';
+      input.addEventListener('change', () => {
+        const f = input.files && input.files[0];
+        if (!f) return deliver(0);
+        f.arrayBuffer().then(
+          (b) => deliver(200, new Uint8Array(b), f.name),
+          () => deliver(0),
+        );
+      });
+      input.addEventListener('cancel', () => deliver(0));
+      document.body.appendChild(input);
+      input.click();
+    } catch (e) {
+      deliver(0);
+    }
+  },
   fsp_match_media__deps: ['$FSD'],
   fsp_match_media: function (query) {
     return window.matchMedia && matchMedia(FSD.str(query)).matches ? 1 : 0;
