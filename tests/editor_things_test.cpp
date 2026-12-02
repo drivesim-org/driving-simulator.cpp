@@ -431,6 +431,13 @@ void screen() {
       if (row.dataset("set") == "road") sides = row;
     CHECK(sides && sides.querySelectorAll(".ed-btn").size() == 3 && wordsOf(sides).find("Both sides in turn") != std::string::npos, "along the road: this side, the other, both");
     if (sides) sides.querySelectorAll(".ed-btn")[0].click();
+    // (a side chosen waits for the tap that says where the copies end)
+    CHECK(ed.session.cursor == before && things.tool == "line" && things.roadSide == 0 && wordsOf(shell.hint) == "Tap where the copies along the road end", "this side: the end is asked for (%s)", wordsOf(shell.hint).c_str());
+    {
+      const auto end = at(140, 60);
+      pointer("pointerdown", end[0], end[1]);
+      pointer("pointerup", end[0], end[1]);
+    }
     CHECK(ed.session.cursor == before && things.tool.empty() && wordsOf(shell.hint) == "No road is near enough.", "no road near the lamp: %s", wordsOf(shell.hint).c_str());
   }
   shell.close();
