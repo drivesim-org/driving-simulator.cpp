@@ -61,6 +61,7 @@
 #include "sim/trailer.h"
 #include "sim/vehicle/fleet.h"
 #include "sim/vehicle/index.h"
+#include "ui/arcade.h"
 #include "ui/bigmap.h"
 #include "ui/hud.h"
 #include "ui/pathdraw.h"
@@ -289,8 +290,8 @@ void Game::frame(double now) {
   fpsFrames++;
   if (now - fpsSince >= 500) {
     // (the world's moment, when the arcade mode set another one or runs the time faster – and the sun of it)
-    // (later: clockBadge(gameClock.ms(), gameClock.rate, locale) while the clock is not the real one – ui/arcade.ts, game.ts:6456)
-    hud->setClock(std::nullopt);
+    // (2.1.3: wired – issue #2 item 6)
+    hud->setClock(gameClock.real() || state != "drive" ? std::nullopt : std::optional<std::string>(clockBadge(gameClock.ms(), gameClock.rate(), localeOf(settings.lang))));
     updateSun();
     hud->setFps(fpsSince > 0 && state == "drive" ? (fpsFrames * 1000) / (now - fpsSince) : -1);
     fpsSince = now;

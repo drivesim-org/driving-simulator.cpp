@@ -151,6 +151,7 @@ class TiltSteer;
 class TouchStick;
 class WorldTap;
 struct ResultSummary;
+struct ArcadeHost;
 struct RoadSource;
 struct TourPreview;
 // (the aeroplane: src/sim/flight.h, autopilot.h, airfield.h; src/render/plane.h, airfield.h; ui/hud.h)
@@ -1157,6 +1158,9 @@ class Game {
   void teleportTram(double x, double z, double yaw);
   /** "Drive here" in the tram: by itself over the tracks to the track nearest the place, and it stops there (game_map.cpp). */
   void tramDriveTo(double x, double z);
+  // --- v213/b: menus and HUD (2.1.3, issue #2 items 5, 6, 8, 9, 10) ---
+  /** what the arcade panel asks of the game (ui/arcade.h; the HUD keeps a pointer to it) */
+  std::unique_ptr<ArcadeHost> arcadeHost;
 };
 
 }  // namespace fs

@@ -9,6 +9,9 @@
  *   item 5: "End the drive" of the pause menu shows the result with a "Continue" button, which
  *           goes back into the drive where it was – the vehicle, its place, the time counted.
  *           (1.7.7 has no way back: its result leads only to the main menu.)
+ *   item 6: the arcade mode is in the pause menu again, as in 1.7.7 (ui/arcade.ts): its tile opens the
+ *           panel – the chores (arcade driving, road physics, 2.1.3: the fuel simulation), the moment,
+ *           the speed of time, the season and the weather – and a faster time shows in the HUD's clock.
  *
  * Needs the real map and an OpenGL ES context off screen, as game_test.
  */
@@ -19,6 +22,7 @@
 #include <string>
 
 #include "game/game.h"
+#include "ui/arcade.h"
 #include "i18n/index.h"
 #include "platform/native/dom_native.h"
 #include "game/serviceworld.h"
@@ -134,6 +138,42 @@ int main() {
     CHECK(!game.ui.querySelector(".result-continue"), "\"Continue\" on a result that was not the player's own end");
     game.continueDrive();
     CHECK(game.state == "result", "continued a drive that ended by itself");
+  }
+
+  // ---- item 6: the arcade mode in the pause menu (a new free drive: the last one ended for good)
+  {
+    game.toMenu();
+    game.begin("free", 0, true);
+    for (int i = 0; i < 20000 && game.state != "drive"; i++) picture();
+    CHECK(game.state == "drive", "state %s after a new free drive", game.state.c_str());
+    game.pause();
+    dom::El tile;
+    for (const dom::El& b : game.ui.querySelectorAll(".pause-tile"))
+      if (dom::native::text(b).find(tr("arcadeTitle", "en")) != std::string::npos) tile = b;
+    CHECK(static_cast<bool>(tile), "no arcade mode in the pause menu");
+    if (tile) tile.click();
+    const dom::El panel = game.ui.querySelector(".panel.arcade");
+    CHECK(static_cast<bool>(panel), "the tile did not open the arcade panel");
+    if (panel) {
+      const std::string text = dom::native::text(panel);
+      for (const char* key : {"arcadeDrive", "evenRoads", "fuelSim", "arcadeTime", "arcadeSpeed", "season", "weather"})
+        CHECK(text.find(tr(key, "en")) != std::string::npos, "the panel has no \"%s\"", key);
+      CHECK(panel.querySelectorAll(".arc-chips .chip").size() >= 4 + 4, "the quick choices and the speeds are missing");
+    }
+    // the switches set the settings
+    game.arcadeHost->setFuelSim(true);
+    CHECK(game.settings.fuelSim, "the panel's fuel switch did not set the setting");
+    game.arcadeHost->setFuelSim(false);
+    // the time four times faster: the clock in the HUD says so, once the drive goes on
+    game.arcadeHost->setRate(4);
+    game.arcadeHost->close();
+    CHECK(game.state == "drive", "state %s after closing the panel", game.state.c_str());
+    for (int i = 0; i < 60; i++) picture();
+    const dom::El clock = game.ui.querySelector(".clock-badge");
+    CHECK(clock && !clock.hidden() && dom::native::text(clock).find("4×") != std::string::npos, "the HUD's clock: %s", clock ? dom::native::text(clock).c_str() : "none");
+    game.arcadeHost->setTime(std::nullopt);
+    for (int i = 0; i < 60; i++) picture();
+    CHECK(clock && clock.hidden(), "the clock still shown at the real time");
   }
 
   if (failures) {
