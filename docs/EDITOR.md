@@ -284,9 +284,9 @@ Resolution order, per kind:
 | `tile`, `chunk`, areas | grid indices / polygons in world metres | always valid | – | cell |
 | anything a patch created | `"p": "<patch id>:<local number>"` | always valid; other patches may refer to it | – | – |
 
-A tree a patch plants is put at the **front** of its tile's list: on the lower graphics levels, and far away, only
-the first share of a tile's trees is drawn (`render/props`), and a tree somebody planted on purpose is to be among
-them.
+A tree a patch plants is drawn **before** the tile's own (`render/props.cpp`, by `treeIds`): on the lower graphics
+levels, and far away, only the first share of a tile's trees – shuffled once – is drawn, and a tree somebody planted
+on purpose is to be among them.
 
 A **point thing moved into another tile** is written by the editor as `del` + `add` (a `set` that leaves the tile is
 reported as unsupported): each tile is patched by itself as it loads, and the tile it arrives in does not have the

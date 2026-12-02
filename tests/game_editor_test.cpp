@@ -207,6 +207,19 @@ int main() {
     made.treeZ = std::round((tile->header.cz + 2.5) * 100) / 100;
     CHECK(ed.add("tree", made.treeX, made.treeZ), "a tree planted");
     CHECK(treesOf(*tile) == trees + 1 && treeAt(*tile, made.treeX, made.treeZ), "it stands in the tile");
+    // … and is the first of its kind to be drawn (only a share of a tile's trees is, on the lower graphics levels)
+    {
+      std::shared_ptr<InstancedMesh> first;
+      for (const ObjectPtr& part : tile->group->children)
+        for (const ObjectPtr& sub : part->children)
+          if (sub->name == "trees0") first = std::dynamic_pointer_cast<InstancedMesh>(sub);
+      CHECK(first != nullptr, "the tile has trees of the first kind");
+      if (first) {
+        Matrix4 m;
+        first->getMatrixAt(0, m);
+        CHECK(std::hypot(m.elements[12] - made.treeX, m.elements[14] - made.treeZ) < 0.2, "the planted tree is drawn first: %.1f, %.1f", m.elements[12], m.elements[14]);
+      }
+    }
     {
       LoadedTile* withLamp = nullptr;
       for (auto& entry : game.app.tiles->tiles)

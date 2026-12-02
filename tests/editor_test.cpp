@@ -433,8 +433,7 @@ void editing() {
   CHECK(ed.selected && ed.selected->kind == "tree" && ed.set("kind", Json(1)) && ed.set("h", Json(14)), "the first tree: another kind, taller");
   {
     const SectionArray* trees = p.west().data.get("trees");
-    // (the two planted trees stand first in the list, the tile's own after them)
-    CHECK(trees->f32[13] == 14 && trees->f32[14] == 1 && trees->f32[18] == 8, "the tile's trees say so");
+    CHECK(trees->f32[3] == 14 && trees->f32[4] == 1 && trees->f32[8] == 8, "the tile's trees say so");
   }
 
   // --- the layers ---

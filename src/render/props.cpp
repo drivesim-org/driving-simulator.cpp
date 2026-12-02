@@ -2,6 +2,7 @@
 // Origin: src/render/props.ts @ v1.7.7
 #include "render/props.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "core/geom.h"
@@ -121,6 +122,13 @@ void PropRenderer::add(LoadedTile& tile) {
       const uint32_t t = order[i];
       order[i] = order[j];
       order[j] = t;
+    }
+    // 2.2: a tree a patch of the world editor planted (tilefmt.h UnpackedTile::treeIds: -2 and below) comes first –
+    // on the lower graphics levels, and far away, only the first share of a tile's trees is drawn, and a tree
+    // somebody planted on purpose is to be among them
+    {
+      const std::vector<int32_t>& ids = tile.data.treeIds;
+      if (ids.size() == n) std::stable_partition(order.begin(), order.end(), [&ids](uint32_t i) { return ids[i] <= -2; });
     }
     // (a kind that is none of the four has no mesh: such a tree is not drawn)
     const auto kindOf = [&trees](size_t i) { return jsInt32(trees[i * 5 + 4]); };

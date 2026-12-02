@@ -295,9 +295,8 @@ int main() {
     assert(signs[2].ed <= -2 && signs[2].s[0] == "206" && signs[2].yaw == 3 && signs[2].y == 7);
     assert(set.madeBy(signs[2].ed).p == "p-apply001:s9" && set.madeBy(signs[2].ed).k == "sign" && set.madeBy(0).empty());
     assert(objects.size() == 1 && objects[0].x == 33 && objects[0].k == "lamp" && objects[0].ed <= -2 && objects[0].y == 7);
-    // (the planted tree stands first in the list: it is among those drawn where only a share of the trees is)
-    assert(trees.size() == 10 && treeIds.size() == 2 && treeIds[1] == 1 && trees[5] == 150 && trees[8] == 20 && trees[9] == 1);
-    assert(treeIds[0] <= -2 && trees[0] == 300 && trees[1] == 7 && trees[3] == 15 && trees[4] == 1);
+    assert(trees.size() == 10 && treeIds.size() == 2 && treeIds[0] == 1 && trees[0] == 150 && trees[3] == 20 && trees[4] == 1);
+    assert(treeIds[1] <= -2 && trees[5] == 300 && trees[6] == 7 && trees[8] == 15 && trees[9] == 1);
     for (size_t i = 0; i < 9; i++) assert(stateOf(set, 0, i) == OpState::Applied);
     // (moved out of its tile: not done – the editor writes that as del + add)
     assert(stateOf(set, 0, 9) == OpState::Unsupported);
@@ -370,8 +369,8 @@ int main() {
     sections.emplace_back("treeHK", SectionData(SectionArray(std::vector<uint8_t>{50, 40, 0, 1})));
     UnpackedTile wooded = unpackTile(packTile(h, sections));
     set.applyTile(wooded);
-    assert(wooded.get("trees")->f32.size() == 15 && wooded.treeIds.size() == 3 && wooded.treeIds[1] == 0 && wooded.treeIds[2] == 1 && wooded.treeIds[0] == bare.treeIds[0]);
-    assert(wooded.get("trees")->f32[0] == 250 && wooded.get("trees")->f32[5] == 150 && wooded.get("trees")->f32[8] == 10);
+    assert(wooded.get("trees")->f32.size() == 15 && wooded.treeIds.size() == 3 && wooded.treeIds[0] == 0 && wooded.treeIds[1] == 1 && wooded.treeIds[2] == bare.treeIds[0]);
+    assert(wooded.get("trees")->f32[0] == 150 && wooded.get("trees")->f32[3] == 10);
   }
 
   std::puts("patch_apply_test: ok");

@@ -178,12 +178,10 @@ struct Trees {
     ids.erase(ids.begin() + static_cast<long>(i));
   }
   void push(const Json& j, int32_t ed) {
-    // (a tree of ten metres of the first kind, where the patch does not say – and at the front of the list: on the
-    // lower graphics levels and far away only the first share of a tile's trees is drawn, render/props; a tree
-    // somebody planted on purpose is among them)
-    list.insert(list.begin(), {0, 0, 0, 10, 0});
-    ids.insert(ids.begin(), ed);
-    put(0, j);
+    // (a tree of ten metres of the first kind, where the patch does not say)
+    list.insert(list.end(), {0, 0, 0, 10, 0});
+    ids.push_back(ed);
+    put(ids.size() - 1, j);
   }
 };
 
