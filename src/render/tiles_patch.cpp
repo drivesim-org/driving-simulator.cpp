@@ -82,4 +82,58 @@ size_t TileManager::mask(const std::string& key, const std::string& layer, const
   return taken;
 }
 
+bool TileManager::overlay(const std::string& key, const std::string& layer, const std::vector<double>& pos, const std::vector<uint32_t>& idx, const std::vector<double>& a8) {
+  const auto it = tiles.find(key);
+  if (it == tiles.end()) return false;
+  LoadedTile& tile = *it->second;
+  const auto had = std::find_if(tile.overlays.begin(), tile.overlays.end(), [&](const auto& e) { return e.first == layer; });
+  if (had != tile.overlays.end()) {
+    // (one of the tile's own parts goes: what the listeners hung behind them moves up)
+    const auto at = std::find(tile.group->children.begin(), tile.group->children.end(), ObjectPtr(had->second));
+    if (at != tile.group->children.end() && static_cast<size_t>(at - tile.group->children.begin()) < tile.ownParts) tile.ownParts--;
+    tile.group->remove(had->second);
+    if (had->second->geometry) had->second->geometry->dispose();
+    tile.overlays.erase(had);
+  }
+  if (idx.empty() || pos.empty()) return true;
+  const MaterialPtr mat = layer == "ground" ? groundMat_ : layer == "mark" ? paintMat_ : layer == "struct" ? structMat_ : nullptr;
+  if (!mat) return false;
+  const TileHeader& h = tile.header;
+  // (as the tile's own meshes: whole numbers round the tile's middle – tilefmt.h POS_XZ_SCALE, POS_Y_SCALE)
+  const auto q = [](double v) { return static_cast<int16_t>(std::max(-32767.0, std::min(32767.0, std::floor(v + 0.5)))); };
+  std::vector<int16_t> p(pos.size());
+  for (size_t i = 0; i + 2 < pos.size(); i += 3) {
+    p[i] = q((pos[i] - h.cx) / POS_XZ_SCALE);
+    p[i + 1] = q((pos[i + 1] - h.yBase) / POS_Y_SCALE);
+    p[i + 2] = q((pos[i + 2] - h.cz) / POS_XZ_SCALE);
+  }
+  std::vector<uint8_t> bytes(a8.size());
+  for (size_t i = 0; i < a8.size(); i++) bytes[i] = static_cast<uint8_t>(a8[i]);
+  auto g = make<BufferGeometry>();
+  g->setAttribute("position", std::make_shared<BufferAttribute>(std::move(p), 3));
+  g->setIndex(std::make_shared<BufferAttribute>(std::vector<uint32_t>(idx), 1));
+  if (layer == "struct") g->setAttribute("color", std::make_shared<BufferAttribute>(std::move(bytes), 3, true));
+  else g->setAttribute("amat", std::make_shared<BufferAttribute>(std::move(bytes), 1));
+  g->computeVertexNormals();
+  g->computeBoundingSphere();
+  auto m = make<Mesh>(g, mat);
+  m->position.set(h.cx, h.yBase, h.cz);
+  m->scale.set(POS_XZ_SCALE, POS_Y_SCALE, POS_XZ_SCALE);
+  m->updateMatrix();
+  m->matrixAutoUpdate = false;
+  m->name = layer;
+  if (layer == "ground") m->receiveShadow = true;
+  else if (layer == "mark") m->renderOrder = 1;
+  else m->castShadow = m->receiveShadow = true;
+  // among the tile's own parts (behind them hangs what the listeners put there – retile takes that away)
+  tile.group->add(m);
+  if (tile.ownParts > 0 && tile.ownParts < tile.group->children.size()) {
+    std::vector<ObjectPtr>& c = tile.group->children;
+    std::rotate(c.begin() + static_cast<long>(tile.ownParts), c.end() - 1, c.end());
+    tile.ownParts++;
+  }
+  tile.overlays.emplace_back(layer, m);
+  return true;
+}
+
 }  // namespace fs

@@ -88,6 +88,13 @@ class Navigator {
   /** (`from`: the lane the car is on – null: not known, the way is looked for once it is) */
   bool setGoal(Edge* goal, Lane* from);
 
+  /**
+   * 2.2 (editor): roads were changed while they are loaded (MapLoader::edit) – the lanes and paths the way was
+   * made of may be gone.  To be called at once after the change (what went can still be asked for its number):
+   * the way is found anew from where the car is at the next `update`.
+   */
+  void worldChanged(const World& world);
+
   /** `lane` and `s` = where the player is (distance of the front bumper along the lane); x,z = position. */
   const NavHint& update(double dt, Lane* lane, double s, double x = std::numeric_limits<double>::quiet_NaN(), double z = std::numeric_limits<double>::quiet_NaN());
 
@@ -111,6 +118,8 @@ class Navigator {
   double retry = 1.5;
   /** counts the routes: another number, another route (the original looks whether `route` is another array) */
   int routes = 0;
+  /** 2.2 (editor): the roads changed under the way (worldChanged) */
+  bool stale = false;
 
   void setRoute(std::optional<std::vector<Connector*>> r);
   void setRouteLanes(std::vector<Lane*> lanes);

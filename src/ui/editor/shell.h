@@ -66,7 +66,7 @@ class Shell {
   bool moving = false;
 
   // (the elements, for the tests to press)
-  dom::El root, bar, leaveBtn, undoBtn, redoBtn, viewBtn, addBtn, layersBtn, changesBtn, doneBtn, count;
+  dom::El root, bar, leaveBtn, undoBtn, redoBtn, viewBtn, manyBtn, addBtn, layersBtn, changesBtn, doneBtn, count;
   dom::El inspector, panel, hint, mark, dialog;
   /** the layer over the whole picture that takes the fingers while the editor is open (nothing else of the page gets them) */
   dom::El touch;

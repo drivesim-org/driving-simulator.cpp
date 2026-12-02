@@ -23,6 +23,7 @@
 #include "editor/pick.h"
 #include "editor/schema.h"
 #include "editor/session.h"
+#include "editor/tools/roadregen.h"
 #include "patch/apply.h"
 #include "patch/store.h"
 #include "render/tiles.h"
@@ -66,6 +67,20 @@ class Editor {
 
   Session session;
   std::optional<Thing> selected;
+  // --- S2: several things selected at once ---
+  /** what is selected beside `selected` (things of its kind; empty: one thing or none) */
+  std::vector<Thing> others;
+  /** a tap adds what it meets to the selection – or takes it out again (the "+" of the bar) */
+  bool adding = false;
+  /** everything selected: `selected` first */
+  std::vector<Thing> all() const;
+  /** how many things are selected */
+  size_t selectedCount() const { return selected ? 1 + others.size() : 0; }
+  /** Roads: the selection grows by the roads that belong to the one selected – to the next junctions, or (`street`) the whole street of its name.  Returns how many were added. */
+  int selectConnected(bool street);
+  /** the value all selected things have for a member – null where they differ ("mixed") */
+  Json common(const std::string& key) const;
+  // --- S2: end ---
   /** something changed (the selection, a value, the steps): the screens draw themselves anew */
   std::function<void()> onChange;
   /** how many changes of roads are still on their way into the world (their chunk's file is being read) */
@@ -104,6 +119,14 @@ class Editor {
   /** The session kept on the device from the last time (if it is of this map): its steps are in force again. */
   bool restore();
 
+  /**
+   * R1: roads came into the world (a piece of the map was read, with the patches applied): those whose picture a
+   * patch changed are made anew in the tiles, as when they are changed here.
+   */
+  void roadsCame(const WorldChange& came);
+  /** R1: the roads whose picture was made anew (null: none yet) */
+  RoadRegen* roadRegen() const { return roads_.get(); }
+
   /** Wait until the changes of roads on their way are in the world (tests). */
   Task<void> settled();
 
@@ -115,8 +138,14 @@ class Editor {
   /** the roads whose change waits for the one before to be done */
   std::vector<patch::Ref> netQueue_;
   bool netRunning_ = false;
+  /** R1: a change on its way shows in the roads' picture; the roads made anew */
+  bool netShows_ = false;
+  std::unique_ptr<RoadRegen> roads_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 
+  /** S2: a member of every thing selected / of the roads selected (the road tool says which members that sets) */
+  bool setAll(const std::string& key, const Json& value);
+  bool setRoads(const std::string& key, const Json& value);
   /** A step is made: kept, put in force, and what it touched made anew. */
   void commit(Step step);
   /** The session's operations in force are the map's last patch. */
@@ -129,6 +158,9 @@ class Editor {
   void changed();
   /** the thing selected, found again after the world was made anew */
   void reselect(const patch::Ref& ref);
+  /** S2: the others selected, found again */
+  void reselectOthers();
+  void watchTiles();
 };
 
 }  // namespace fs::ed

@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The road tool's rules in the game, on the real map (slice S2 of docs/EDITOR.md): the car drives by itself
+ * to a place some kilometres away ("Drive there"); the editor is opened and
+ *
+ *  - the road the car is on, with the roads up to the next junctions, gets a limit of 20 km/h,
+ *  - a road the way leads along further on is closed;
+ *
+ * back in the drive, without loading anything anew: the limit in the HUD is 20, the car that drives by itself
+ * keeps to it, the way no longer leads along the closed road (the navigation's lanes and the route planner's
+ * network of the whole map), and nothing drives on that road.  After "undo" in the editor all of it is as
+ * before.
+ *
+ * It needs every layer of the game (no "LINK" line) and a graphics context.  The map:
+ * /home/user/driving-simulator/public/map – without it, nothing to test.
+ */
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <memory>
+#include <string>
+
+#include "editor/editor.h"
+#include "game/game.h"
+#include "game/nav.h"
+#include "patch/store.h"
+#include "platform/dom.h"
+#include "platform/glhost.h"
+#include "platform/native/dom_native.h"
+#include "platform/native/native.h"
+#include "platform/plat.h"
+#include "sim/autodriver.h"
+#include "sim/rules.h"
+#include "sim/traffic.h"
+#include "sim/vehicle/index.h"
+#include "render/tiles.h"
+#include "ui/editor/shell.h"
+#include "world/tilefmt.h"
+#include "world/netindex.h"
+#include "world/routeoverlay.h"
+
+using namespace fs;
+
+static int failures = 0;
+#define CHECK(cond, ...)               \
+  do {                                 \
+    if (!(cond)) {                     \
+      std::printf("FAIL %s: ", #cond); \
+      std::printf(__VA_ARGS__);        \
+      std::printf("\n");               \
+      failures++;                      \
+    }                                  \
+  } while (0)
+
+int main() {
+  const std::string mapDir = "/home/user/driving-simulator/public/map/";
+  if (!std::filesystem::exists(mapDir + "map.json")) {
+    std::printf("SKIP: no map at %s\n", mapDir.c_str());
+    return 0;
+  }
+  plat::native::mount(plat::locationBase(), "web/");
+  plat::native::mount(plat::locationBase() + "map/", mapDir);
+  plat::native::setViewport(800, 450, 1);
+  plat::native::setLanguages({"en"});
+  if (!plat::gl::createContext("game_roads_test", 800, 450)) {
+    std::printf("SKIP: no OpenGL ES here\n");
+    return 0;
+  }
+  plat::localStorage().removeItem(ed::SESSION_KEY);
+  plat::localStorage().removeItem(patch::STORE_LIST_KEY);
+  plat::native::savedFiles.clear();
+  int madeRoad = -1;
+  double madeWidth = 0;
+  {
+    const dom::El canvas = dom::el("canvas");
+    const dom::El ui = dom::el("div");
+    dom::body().append(canvas, ui);
+    dom::native::setRect(canvas, {0, 0, 800, 450});
+    dom::native::setRect(ui, {0, 0, 800, 450});
+    Game game(canvas, ui);
+    plat::native::wait(game.boot(URLSearchParams("?start=free&vehicle=car&lang=en&quality=low&traffic=1")));
+    game.looping = false;
+    double now = plat::nowMs();
+    const auto picture = [&]() {
+      plat::native::pump();
+      now += 1000.0 / 20;
+      game.frame(now);
+    };
+    for (int i = 0; i < 40000 && game.state != "drive"; i++) picture();
+    CHECK(game.state == "drive", "state %s after placing", game.state.c_str());
+    if (game.state != "drive") return 1;
+    game.wantNet();
+    for (int i = 0; i < 40000 && !game.routeGraphNow(); i++) picture();
+    CHECK(game.routeGraphNow() && game.routeOverlay, "the roads of the whole map are there, with the overlay for patched roads");
+    if (!game.routeGraphNow() || !game.routeOverlay) return 1;
+
+    // --- "Drive there": a place some kilometres away ---
+    game.vehicle->getModelPosition(game.mpos.data());
+    const double x0 = game.mpos[0], z0 = game.mpos[2];
+    std::optional<SpawnJson> to;
+    for (const SpawnJson& p : game.app.world->json.spawns) {
+      const double d = std::hypot(p.x - x0, p.z - z0);
+      if (d < 2000 || d > 8000 || !game.roadSpot(p.x, p.z, "", 150)) continue;
+      if (!to || std::abs(d - 3000) < std::abs(std::hypot(to->x - x0, to->z - z0) - 3000)) to = p;
+    }
+    CHECK(to.has_value() && game.canDrive(), "a place to drive to");
+    if (!to) return 1;
+    game.driveHere(to->x, to->z);
+    CHECK(game.demo && game.demo->active && game.demo->driver, "the car drives there by itself");
+    if (!game.demo || !game.demo->driver) return 1;
+    // until it is under way on a road with a few junctions of its way ahead
+    for (int i = 0; i < 4000 && !(game.nav->route && game.nav->routeLanes->size() > 8 && game.vehicle->speed > 5 && game.rules->laneNow()); i++) picture();
+    CHECK(game.nav->route && game.nav->routeLanes->size() > 8, "a way with junctions ahead (%zu lanes)", game.nav->routeLanes->size());
+    if (!game.nav->route || game.nav->routeLanes->size() <= 8 || !game.rules->laneNow()) return 1;
+    const Edge* here = game.rules->laneNow()->edge;
+    const int hereId = here->id;
+    const double limitBefore = game.rules->context.limit;
+    // a road of the way some junctions on (not one the car is on or reaches at once, not its last)
+    const std::vector<Lane*>& way = *game.nav->routeLanes;
+    size_t at = 0;
+    for (size_t i = 0; i < way.size(); i++)
+      if (way[i]->edge == here) at = i;
+    int closeId = -1;
+    for (size_t i = at + 3; i + 2 < way.size() && closeId < 0; i++) {
+      const Edge& e = *way[i]->edge;
+      // (a street the planner can go round: not a motorway, not a dead end's only road)
+      if (e.cls > TRUNK_LINK && e.len > 30 && e.id != hereId && e.a->arms.size() > 2 && e.b->arms.size() > 2) closeId = e.id;
+    }
+    CHECK(closeId >= 0, "a road of the way to close");
+    if (closeId < 0) return 1;
+    std::printf("on road %d (%s, limit %.0f); closing road %d (%s)\n", hereId, here->name.c_str(), limitBefore, closeId, game.app.world->edges[closeId]->name.c_str());
+    const RouteGraph& net = *game.routeGraphNow();
+    const float secsBefore = net.secs[static_cast<size_t>(hereId) * 2];
+    CHECK(net.len[static_cast<size_t>(closeId) * 2] > 0 || net.len[static_cast<size_t>(closeId) * 2 + 1] > 0, "the planner's network knows the road as open");
+
+    // --- into the editor: the limit, the closure ---
+    game.vehicle->getModelPosition(game.mpos.data());
+    CHECK(game.canEdit() || game.demo->active, "a drive");
+    // (the editor opens from a drive of one's own: the car is taken over first, as a player would)
+    if (!game.canEdit()) game.demo->active = false;
+    game.enterEditor(game.mpos[0], game.mpos[1], game.mpos[2]);
+    CHECK(game.state == "edit", "the editor is open (state %s)", game.state.c_str());
+    if (game.state != "edit") return 1;
+    ed::Editor& ed = *game.editor;
+    const auto settle = [&] {
+      for (int i = 0; i < 3000 && ed.netBusy > 0; i++) picture();
+      plat::native::wait(ed.settled());
+      for (int i = 0; i < 5; i++) picture();
+    };
+    ed.select(ed::edgeThing(*here, game.mpos[0], game.mpos[1], game.mpos[2]));
+    const int more = ed.selectConnected(false);
+    std::printf("%d more road(s) up to the junctions\n", more);
+    CHECK(ed.set("mf", Json(20)) | ed.set("mb", Json(20)), "20 km/h on the road under the car");
+    settle();
+    CHECK(game.app.world->edges[hereId] && game.app.world->edges[hereId]->maxF == 20 && game.app.world->edges[hereId]->maxB == 20, "the world's road has the limit");
+    ed.select(ed::edgeThing(*game.app.world->edges[closeId], 0, 0, 0));
+    CHECK(ed.set("closed", Json(1)), "the road ahead closed");
+    settle();
+    CHECK((game.app.world->edges[closeId]->no & NO_ALL) != 0, "the world's road is closed");
+    CHECK(game.routeOverlay->has(closeId) && game.routeOverlay->has(hereId), "the planner's network was told");
+    CHECK((net.kind[static_cast<size_t>(closeId) * 2] & RG_NO_ENTRY) != 0 || net.len[static_cast<size_t>(closeId) * 2] == 0, "closed in the network of the whole map");
+    CHECK(net.secs[static_cast<size_t>(hereId) * 2] > secsBefore || net.len[static_cast<size_t>(hereId) * 2] == 0, "slower in the network of the whole map (%.1f s, %.1f s before)",
+          net.secs[static_cast<size_t>(hereId) * 2], secsBefore);
+
+    // --- back in the drive ---
+    game.editorShell->leaveBtn.click();
+    {
+      const dom::El dialog = ui.querySelector(".ed-dialog");
+      if (dialog && !dialog.hidden()) dialog.querySelectorAll(".ed-btn")[1].click();
+    }
+    CHECK(game.state == "drive", "back in the drive (state %s)", game.state.c_str());
+    if (game.demo && !game.demo->active) game.demo->active = true;
+    double fastest = 0;
+    bool limitShown = false, through = false, anyRoute = false;
+    int onClosed = 0;
+    for (int i = 0; i < 600; i++) {
+      picture();
+      if (i < 100) continue;
+      // (while the car is still on the roads that were given the limit)
+      const Edge* on = game.rules->laneNow() ? game.rules->laneNow()->edge : nullptr;
+      if (on && on->maxF == 20 && on->maxB == 20) {
+        limitShown = limitShown || game.rules->context.limit == 20;
+        fastest = std::max(fastest, game.vehicle->speed * 3.6);
+      }
+      if (game.nav->route) {
+        anyRoute = true;
+        for (const Lane* l : *game.nav->routeLanes) through = through || l->edge->id == closeId;
+      }
+      for (const TrafficCar* car : game.traffic->cars)
+        if (car->lane && !car->conn && car->lane->edge->id == closeId) onClosed++;
+    }
+    CHECK(limitShown, "the HUD's limit is 20 (%.0f now)", game.rules->context.limit);
+    CHECK(fastest > 0 && fastest < 27, "the car that drives by itself keeps to it (%.0f km/h at most)", fastest);
+    CHECK(anyRoute && !through, "the way no longer leads along the closed road");
+    CHECK(onClosed == 0, "nothing drives on the closed road (%d)", onClosed);
+    CHECK(game.state == "drive" && std::isfinite(game.vehicle->speed), "still driving");
+
+    // --- and back: undo in the editor ---
+    game.vehicle->getModelPosition(game.mpos.data());
+    if (!game.canEdit() && game.demo) game.demo->active = false;
+    game.enterEditor(game.mpos[0], game.mpos[1], game.mpos[2]);
+    CHECK(game.state == "edit", "the editor again");
+    // --- R1: the cross-section – the road's picture is made anew in the tiles ---
+    {
+      const Edge* road = game.app.world->edges[hereId];
+      game.editor->select(ed::edgeThing(*road, game.mpos[0], game.mpos[1], game.mpos[2]));
+      const double wider = std::round((road->width + 1.5) * 4) / 4;
+      CHECK(game.editor->set("w", Json(wider)), "the road under the car made wider (%.2f m, %.2f m before)", wider, road->width);
+      settle();
+      road = game.app.world->edges[hereId];
+      ed::RoadRegen* rr = game.editor->roadRegen();
+      CHECK(road && std::abs(road->width - wider) < 1e-9 && rr && rr->roads() > 0 && !rr->tilesTouched().empty(), "the world's road is wider and its picture was made anew");
+      if (rr && road) {
+        size_t overlays = 0, maskedTiles = 0, left = 0, taken = 0;
+        double reach = 0;
+        PolyProjection at;
+        PolyProjection car;
+        projectOnPolyline(road->pl, game.mpos[0], game.mpos[2], car);
+        for (auto& entry : game.app.tiles->tiles) {
+          LoadedTile& tile = *entry.second;
+          const TileHeader& h = tile.header;
+          for (const auto& o : tile.overlays) {
+            overlays++;
+            if (o.first != "ground") continue;
+            const BufferGeometry& g = *o.second->geometry;
+            const AttrPtr pos = g.position(), mat = g.getAttribute("amat");
+            for (size_t i = 0; i * 3 + 2 < pos->length(); i++) {
+              if (static_cast<int>(mat->at(i)) != GM_ASPHALT) continue;
+              const double x = h.cx + pos->at(i * 3) * POS_XZ_SCALE, z = h.cz + pos->at(i * 3 + 2) * POS_XZ_SCALE;
+              projectOnPolyline(road->pl, x, z, at);
+              if (std::abs(at.s - car.s) < 8 && at.s > road->cutA + 1 && at.s < road->len - road->cutB - 1 && at.d2 < 400) reach = std::max(reach, std::abs(at.off));
+            }
+          }
+          if (tile.fullIndex.empty()) continue;
+          maskedTiles++;
+          // (the first mesh of the name is the tile's own: none of its triangles is left where the road was)
+          std::shared_ptr<Mesh> own;
+          for (const ObjectPtr& child : tile.group->children)
+            if (!own && child->name == "ground") own = std::dynamic_pointer_cast<Mesh>(child);
+          if (!own) continue;
+          const BufferGeometry& g = *own->geometry;
+          const AttrPtr pos = g.position();
+          for (const auto& full : tile.fullIndex)
+            if (full.first == "ground") taken += (full.second->length() - g.index->length()) / 3;
+          for (size_t k = 0; k + 2 < g.index->length(); k += 3) {
+            double x = 0, z = 0;
+            for (size_t c = 0; c < 3; c++) {
+              const size_t v = static_cast<size_t>(g.index->at(k + c));
+              x += h.cx + pos->at(v * 3) * POS_XZ_SCALE;
+              z += h.cz + pos->at(v * 3 + 2) * POS_XZ_SCALE;
+            }
+            if (rr->masked(x / 3, z / 3)) left++;
+          }
+        }
+        std::printf("%zu road(s), %zu junction(s) made anew in %zu tile(s): %zu overlay mesh(es), %zu baked triangle(s) masked in %zu tile(s)\n", rr->roads(), rr->junctions(), rr->tilesTouched().size(), overlays, taken,
+                    maskedTiles);
+        CHECK(overlays >= 1 && maskedTiles >= 1 && taken > 0, "the tiles have overlay meshes and masked triangles");
+        CHECK(left == 0, "no triangle of the tiles' own road surface is left where the road was (%zu)", left);
+        CHECK(std::abs(reach - wider / 2) < 0.12, "the asphalt made anew reaches %.2f m from the middle at the car (%.2f m wanted)", reach, wider / 2);
+        for (int i = 0; i < 5; i++) picture();
+      }
+    }
+    while (game.editor->undo()) settle();
+    settle();
+    CHECK(game.app.world->edges[closeId] && game.app.world->edges[closeId]->no == 0 && game.app.world->edges[hereId]->maxF != 20, "undone: the roads are as they were");
+    CHECK((net.kind[static_cast<size_t>(closeId) * 2] & RG_NO_ENTRY) == 0, "and so is the planner's network");
+    // --- "Done" with a wider road: the game started again shows it ---
+    {
+      const Edge* road = game.app.world->edges[hereId];
+      game.editor->select(ed::edgeThing(*road, game.mpos[0], game.mpos[1], game.mpos[2]));
+      madeWidth = std::round((road->width + 1.5) * 4) / 4;
+      CHECK(game.editor->set("w", Json(madeWidth)), "wider again");
+      settle();
+      const std::optional<ed::Finished> done = game.editor->finish("a wider road");
+      CHECK(done && done->stored, "Done: the patch is kept on the device");
+      if (done) {
+        bool regen = false;
+        for (const std::string& n : done->doc->needs) regen = regen || n == "regen-road";
+        CHECK(regen, "the patch says that it needs the roads' picture made anew");
+      }
+      madeRoad = hereId;
+    }
+    game.leaveEditor("");
+    for (int i = 0; i < 60; i++) picture();
+    CHECK(game.state == "drive", "driving on");
+  }
+  // --- the game started again: the patch is applied as the map loads, and the road's picture with it ---
+  if (!failures && madeRoad >= 0) {
+    const dom::El canvas = dom::el("canvas");
+    const dom::El ui = dom::el("div");
+    dom::body().append(canvas, ui);
+    dom::native::setRect(canvas, {0, 0, 800, 450});
+    Game game(canvas, ui);
+    plat::native::wait(game.boot(URLSearchParams("?start=free&vehicle=car&lang=en&quality=low&traffic=0")));
+    game.looping = false;
+    double now = plat::nowMs();
+    const auto picture = [&]() {
+      plat::native::pump();
+      now += 1000.0 / 20;
+      game.frame(now);
+    };
+    for (int i = 0; i < 40000 && game.state != "drive"; i++) picture();
+    for (int i = 0; i < 600 && !game.app.tiles->settled(); i++) picture();
+    const Edge* road = game.app.world->edges[madeRoad];
+    CHECK(game.state == "drive" && road && std::abs(road->width - madeWidth) < 1e-9, "the road is as wide as it was made (%.2f m, %.2f m wanted)", road ? road->width : -1, madeWidth);
+    ed::RoadRegen* rr = game.editor ? game.editor->roadRegen() : nullptr;
+    CHECK(rr && rr->roads() > 0, "its picture was made anew as the map loaded (the editor was not opened)");
+    size_t overlays = 0, masked = 0;
+    for (auto& entry : game.app.tiles->tiles) {
+      overlays += entry.second->overlays.size();
+      masked += entry.second->fullIndex.size();
+    }
+    CHECK(overlays >= 1 && masked >= 1, "the tiles have the overlay and the masks (%zu, %zu)", overlays, masked);
+    CHECK(!game.editorShell && game.state == "drive", "and the editor's screen was never made");
+    std::printf("%s", game.app.patches->reportText().c_str());
+  }
+  {
+    patch::PatchStore store;
+    while (!store.list.empty()) store.remove(store.list[0].id);
+  }
+  plat::localStorage().removeItem(ed::SESSION_KEY);
+  if (failures) {
+    std::printf("game_roads_test: %d failure(s)\n", failures);
+    return 1;
+  }
+  std::puts("game_roads_test: ok");
+  return 0;
+}

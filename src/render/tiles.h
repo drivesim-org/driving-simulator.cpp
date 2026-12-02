@@ -55,6 +55,8 @@ struct LoadedTile {
   size_t ownParts = 0;
   /** 2.2: the whole index of a layer's mesh ("bldg", "ground" …) while some of its triangles are masked out */
   std::vector<std::pair<std::string, AttrPtr>> fullIndex;
+  /** 2.2 (R1): the meshes made anew for a layer ("ground", "mark", "struct") – drawn beside the baked one, with its material and under its name */
+  std::vector<std::pair<std::string, std::shared_ptr<Mesh>>> overlays;
 };
 
 /**
@@ -114,6 +116,13 @@ class TileManager {
    * always this one alone; `gone` null: nothing is masked any more.  Returns how many triangles are out.
    */
   size_t mask(const std::string& key, const std::string& layer, const std::function<bool(double x, double y, double z)>& gone);
+  /**
+   * 2.2 (R1, docs/EDITOR.md 4.9): geometry made anew for a layer of a loaded tile ("ground", "mark": one byte of
+   * material per corner; "struct": r, g, b) – a mesh of its own beside the baked one, with the same material, in
+   * place of the one set before.  `pos`: x, y, z in world metres; `idx`: triangles; `a8`: the bytes per corner.
+   * Nothing (`idx` empty): the layer's overlay goes.  False: no such tile is loaded.
+   */
+  bool overlay(const std::string& key, const std::string& layer, const std::vector<double>& pos, const std::vector<uint32_t>& idx, const std::vector<double>& a8);
 
  private:
   /**

@@ -135,6 +135,8 @@ class RuleMonitor {
   double time = 0;
   /** over 3.5 t: right turns in town at walking pace (§ 9 Abs. 6 StVO) */
   bool heavy = false;
+  /** 2.2 (editor): what the vehicle is, as the NoUse bits (world/types.h) that shut a road to it */
+  int noUse = NO_ALL | NO_MOTOR;
   /** On the practice yard there are no roads and no traffic: nothing here is judged. */
   bool yard = false;
 

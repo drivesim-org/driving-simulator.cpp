@@ -428,6 +428,13 @@ void compact(std::vector<Op>& ops) {
   ops = std::move(out);
 }
 
+bool roadMemberShows(std::string_view key) {
+  for (const char* k : {"lf", "lb", "lw", "w", "mg", "sl", "sr", "tf", "tb", "s", "md", "xl", "xr", "x", "gl", "f&32", "f&64", "f&128", "f&256"})
+    if (key == k) return true;
+  // (a member of a side: "xl.p")
+  return key.rfind("xl.", 0) == 0 || key.rfind("xr.", 0) == 0;
+}
+
 void describe(PatchDoc& d) {
   double minX = 1e300, minZ = 1e300, maxX = -1e300, maxZ = -1e300;
   std::set<std::string> tiles, chunks, needs;
@@ -447,6 +454,10 @@ void describe(PatchDoc& d) {
     if (o.op == "hide") continue;
     if (net) needs.insert("net");
     if (tile) needs.insert("tile-attr");
+    // (R1: a road whose picture changes – a game that cannot make it anew still has the data)
+    if (kind == "edge" && o.op == "set" && o.v.isObject())
+      for (const auto& m : o.v.object)
+        if (roadMemberShows(m.first)) needs.insert("regen-road");
     for (size_t i = 0; i + 1 < o.t.at.size(); i += 2) point(o.t.at[i], o.t.at[i + 1], net, tile);
     if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) point(o.v.at("x").number, o.v.at("z").number, net, tile);
     if (o.op == "area" && o.p.size() >= 6) {

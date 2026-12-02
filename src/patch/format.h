@@ -149,6 +149,9 @@ bool sameThing(const Ref& a, const Ref& b);
  */
 void compact(std::vector<Op>& ops);
 
+/** R1: does a change of this member of a road's record show in its picture (its lanes, widths, pavements, sides, markings)?  Such a patch needs 'regen-road'. */
+bool roadMemberShows(std::string_view key);
+
 /** Works out `box`, `tiles`, `chunks` and `needs` from the operations. */
 void describe(PatchDoc& doc);
 

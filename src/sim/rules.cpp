@@ -280,7 +280,10 @@ void RuleMonitor::update(double dt, const PlayerSnapshot& p, const std::vector<T
     // --- restricted roads ---
     if (edge != lastEdge) {
       const bool isAllowed = allowed && allowed->count(edge) > 0;
-      if (edge->access == ACCESS_PRIVATE && edge->tier >= 1) {
+      if ((edge->no & noUse) != 0) {
+        // 2.2 (editor): a road a patch shut – to everything, or to this kind of vehicle (Zeichen 250, 260, 253 …)
+        report("accessPrivate", "minor", p, {}, 30);
+      } else if (edge->access == ACCESS_PRIVATE && edge->tier >= 1) {
         report("accessPrivate", "minor", p, {}, 30);
       } else if (edge->access == ACCESS_AGRICULTURAL) {
         report("accessAgricultural", "minor", p, {}, 30);

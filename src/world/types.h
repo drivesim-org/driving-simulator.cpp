@@ -110,6 +110,24 @@ enum Access : int {
   ACCESS_AGRICULTURAL = 3,
 };
 
+// --- editor (2.2, docs/EDITOR.md S2) ---
+/** Who may not use a road (EdgeJson.no, bits): what an editor's patch forbids beyond `ac`. */
+enum NoUse : int {
+  /** closed: nothing that drives may use it (Zeichen 250) */
+  NO_ALL = 1,
+  /** no motor vehicles (Zeichen 260) */
+  NO_MOTOR = 2,
+  /** no lorries (Zeichen 253) */
+  NO_HGV = 4,
+  /** no buses (Zeichen 257-54) */
+  NO_BUS = 8,
+  /** no bicycles (Zeichen 254) */
+  NO_BICYCLE = 16,
+  /** nobody on foot (Zeichen 259): nobody walks on its pavements or crosses it */
+  NO_PEDESTRIAN = 32,
+};
+// --- editor: end ---
+
 /** Junction control type (CTRL). */
 enum Ctrl : int {
   /** plain joint (2 arms) or dead end */
@@ -524,6 +542,10 @@ struct EdgeJson {
   std::vector<std::tuple<std::string, double, int>> rt;
   /** zigzag lines over a stretch only: [from station, to station, side bits], … (a bus stop's) */
   std::vector<double> zs;
+  // --- editor (2.2) ---
+  /** who may not use it (NoUse bits); the map build writes none – an editor's patch does */
+  int no = 0;
+  // --- editor: end ---
 };
 
 struct ArmJson {

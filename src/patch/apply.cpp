@@ -44,12 +44,41 @@ int rank(OpState s) {
   return 0;
 }
 
+// --- editor S2: a key "f&256" names one bit of a whole-number member (a flag of a road) – 1: set, 0: not ---
+bool bitKey(const std::string& key, std::string& member, int& bit) {
+  const size_t amp = key.rfind('&');
+  if (amp == std::string::npos || amp == 0) return false;
+  member = key.substr(0, amp);
+  bit = std::atoi(key.c_str() + amp + 1);
+  return bit > 0;
+}
+
+Json currentOf(const Json& rec, const std::string& key) {
+  std::string member;
+  int bit = 0;
+  if (!bitKey(key, member, bit)) return memberAt(rec, key);
+  return Json((static_cast<int>(memberAt(rec, member).asNum()) & bit) != 0 ? 1 : 0);
+}
+
+void putMember(Json& rec, const std::string& key, const Json& value) {
+  std::string member;
+  int bit = 0;
+  if (!bitKey(key, member, bit)) {
+    setMemberAt(rec, key, value);
+    return;
+  }
+  const int now = static_cast<int>(memberAt(rec, member).asNum());
+  const bool on = value.isBool() ? value.boolean : value.asNum() != 0;
+  setMemberAt(rec, member, Json(on ? (now | bit) : (now & ~bit)));
+}
+// --- editor S2: end ---
+
 /** `set`: the members of `o.v` put into the record; what that was, and (for a conflict) which members */
 OpState setMembers(Json& rec, const Op& o, std::string& why) {
   if (!o.v.isObject()) return OpState::Obsolete;
   OpState worst = OpState::Obsolete;
   for (const auto& m : o.v.object) {
-    const Json& cur = memberAt(rec, m.first);
+    const Json cur = currentOf(rec, m.first);
     if (sameValue(cur, m.second)) continue;
     const bool saw = o.was.isObject() && o.was.object.find(m.first);
     if (saw && !sameValue(cur, memberAt(o.was, m.first))) {
@@ -58,7 +87,7 @@ OpState setMembers(Json& rec, const Op& o, std::string& why) {
     } else if (worst != OpState::Conflict) {
       worst = OpState::Applied;
     }
-    setMemberAt(rec, m.first, m.second);
+    putMember(rec, m.first, m.second);
   }
   return worst;
 }
@@ -566,9 +595,16 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
       EdgeJson& e = chunk.edges[static_cast<size_t>(i)].second;
       Json rec = recordJson(e);
       const OpState s = setMembers(rec, o, why);
+      if (s != OpState::Obsolete && o.v.isObject() && !netBase.count(chunk.edges[static_cast<size_t>(i)].first)) {
+        // (R1: its record as the map has it, before the first change that shows)
+        bool shows = false;
+        for (const auto& m : o.v.object) shows = shows || roadMemberShows(m.first);
+        if (shows) netBase.emplace(chunk.edges[static_cast<size_t>(i)].first, e);
+      }
       if (s != OpState::Obsolete) {
         recordFrom(rec, e);
         lines.erase(static_cast<size_t>(i));
+        netTouched.insert(chunk.edges[static_cast<size_t>(i)].first);
       }
       mark(at, s, why);
     } else if (t.k == "node") {
@@ -662,6 +698,7 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
       lineMiddle(p, mx, mz);
       if (mx < x0 || mx > x1 || mz < z0 || mz > z1 || !pointInRing(mx, mz, o.p)) continue;
       any = true;
+      netTouched.insert(chunk.edges[i].first);
       if (r.at("zone").isNumber()) {
         e.z = static_cast<int>(r.at("zone").number);
         if (e.z > 0) e.mf = e.mb = e.z;

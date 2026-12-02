@@ -725,6 +725,8 @@ const std::vector<Connector*>& LaneGraph::pathsThrough(const Node& node) const {
 
 bool LaneGraph::drivable(const Edge& e, bool forTraffic) {
   if (e.access == ACCESS_PRIVATE || e.access == ACCESS_AGRICULTURAL) return false;
+  // 2.2 (editor): a road closed by a patch – to everything, or (the traffic is cars) to motor vehicles
+  if ((e.no & NO_ALL) != 0 || (forTraffic && (e.no & NO_MOTOR) != 0)) return false;
   if (forTraffic && (e.tier < 2 || e.laneW < 2.4 || (e.flags & EF_MINOR_SERVICE) != 0)) return false;
   return true;
 }
@@ -751,6 +753,8 @@ std::vector<Connector*> LaneGraph::route(const Lane& start, const Edge& goal, bo
       const Lane* next = c->to;
       if (next->edge != &goal && !LaneGraph::drivable(*next->edge, forTraffic)) continue;
       if (noMotorway && next->edge != &goal && next->edge->cls <= MOTORWAY_LINK) continue;
+      // 2.2 (editor): not through a road this kind of vehicle may not use
+      if (next->edge != &goal && (next->edge->no & noUse) != 0) continue;
       // (round a road closed today, a little longer through a work zone)
       const double extra = wayCost ? wayCost(next->edge->id * 2 + (next->dir > 0 ? 0 : 1)) : 0;
       if (extra == JS_INF && next->edge != &goal) continue;

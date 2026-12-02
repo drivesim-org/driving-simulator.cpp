@@ -20,6 +20,9 @@
 #include "core/js.h"
 #include "editor/editor.h"
 #include "game/game.h"
+#include "game/nav.h"
+#include "game/vehicles.h"
+#include "sim/rules.h"
 #include "game/releases.h"
 #include "game/settings.h"
 #include "i18n/index.h"
@@ -32,6 +35,7 @@
 #include "ui/editor/shell.h"
 #include "ui/hud.h"
 #include "ui/worldtap.h"
+#include "world/routeoverlay.h"
 
 namespace fs {
 
@@ -54,6 +58,38 @@ void tileLayer(LoadedTile& tile, const std::string& id, bool on) {
     }
   }
 }
+
+/** The editor without its screen: made when the map's first patched roads come, or when the editor is first opened. */
+void makeEditor(Game& g) {
+  if (!g.app.tiles || !g.app.map) return;
+  // (another map was opened since: the editor of the map before is not this map's)
+  if (g.editor && g.editor->world().tiles != g.app.tiles.get()) {
+    g.editorShell.reset();
+    g.editor.reset();
+  }
+  if (!g.editor) {
+    if (!g.patchStore) g.patchStore = std::make_shared<patch::PatchStore>();
+    ed::EditorHost host;
+    host.tiles = g.app.tiles.get();
+    host.map = g.app.map;
+    host.patches = g.app.patches;
+    host.store = g.patchStore.get();
+    host.region = g.app.regionId;
+    host.game = VERSION;
+    host.ground = [&g](double gx, double gz, double yRef) { return g.footGround(gx, gz, std::isfinite(yRef) ? yRef + 1.5 : g.app.tiles->heightAt(gx, gz) + 3); };
+    host.showLayer = [&g](const std::string& id, bool on) {
+      for (auto& entry : g.app.tiles->tiles) tileLayer(*entry.second, id, on);
+    };
+    host.netChanged = [&g] {
+      g.editorNetChanged = true;
+      // (the way being followed was made of lanes that may be gone: found anew when the drive goes on)
+      g.nav->worldChanged(*g.app.world);
+    };
+    g.editor = std::make_shared<ed::Editor>(std::move(host));
+    g.editor->restore();
+  }
+}
+
 
 }  // namespace
 
@@ -93,22 +129,8 @@ void Game::enterEditor(double x, double y, double z) {
     editorShell.reset();
     editor.reset();
   }
-  if (!editor) {
-    if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
-    ed::EditorHost host;
-    host.tiles = app.tiles.get();
-    host.map = app.map;
-    host.patches = app.patches;
-    host.store = patchStore.get();
-    host.region = app.regionId;
-    host.game = VERSION;
-    host.ground = [this](double gx, double gz, double yRef) { return footGround(gx, gz, std::isfinite(yRef) ? yRef + 1.5 : app.tiles->heightAt(gx, gz) + 3); };
-    host.showLayer = [this](const std::string& id, bool on) {
-      for (auto& entry : app.tiles->tiles) tileLayer(*entry.second, id, on);
-    };
-    host.netChanged = [this] { editorNetChanged = true; };
-    editor = std::make_shared<ed::Editor>(std::move(host));
-    editor->restore();
+  makeEditor(*this);
+  if (!editorShell) {
     ed::ShellHost shell;
     shell.ui = ui;
     shell.canvas = app.canvas;
@@ -166,6 +188,44 @@ void Game::editorFrame() {
     if (editor->layerShown(l.id)) continue;
     for (auto& entry : app.tiles->tiles) tileLayer(*entry.second, l.id, false);
   }
+}
+
+// --- S2: roads a patch changed, for the route planner and the rules ------------------------------------
+
+void Game::editorNetReady() {
+  routeOverlay.reset();
+  if (!netIndex) return;
+  routeOverlay = std::make_unique<RouteOverlay>(netIndex->graph);
+  if (!app.patches || app.patches->netTouched.empty() || !app.world || !lanes) return;
+  for (const Edge* e : app.world->allEdges)
+    if (app.patches->netTouched.count(e->id)) routeOverlay->follow(*lanes, *e);
+  routeOverlay->flush();
+}
+
+void Game::editorRoadsCame(const WorldChange& c) {
+  // R1: the roads whose picture a patch changed are made anew in the tiles (the editor's core does it, opened or not)
+  if (app.patches && !app.patches->netBase.empty() && app.tiles && app.map) {
+    makeEditor(*this);
+    if (editor) editor->roadsCame(c);
+  }
+  if (!routeOverlay || !lanes) return;
+  const auto patched = [&](int id) { return routeOverlay->has(id) || (app.patches && app.patches->netTouched.count(id) > 0); };
+  for (const Edge* e : c.edges)
+    if (patched(e->id)) routeOverlay->follow(*lanes, *e);
+  // (a junction that is whole now: the patched roads at it get their turns)
+  for (const Node* n : c.nodes)
+    for (const Arm* arm : n->arms)
+      if (patched(arm->edge->id)) routeOverlay->follow(*lanes, *arm->edge);
+  routeOverlay->flush();
+}
+
+void Game::editorVehicle(const VehicleDef& d) {
+  int no = NO_ALL;
+  const bool bus = d.kind == "bus" || d.kind == "busTrailer" || d.kind == "minibus" || d.kind == "minibusTrailer";
+  if (d.kind != "pedestrian") no |= NO_MOTOR;
+  if (d.heavy && !bus) no |= NO_HGV;
+  if (bus) no |= NO_BUS;
+  lanes->noUse = routeFor.noUse = rules->noUse = no;
 }
 
 std::array<double, 2> Game::editorFocus() { return editorShell->focus(); }

@@ -297,6 +297,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   input->zoomMax = def->zoomMax;
   collider->setShape(def->circles, def->radius);
   rules->setVehicle(def->caps ? std::optional<RuleMonitor::Caps>(RuleMonitor::Caps{def->caps->rural, def->caps->motorway}) : std::nullopt, def->capFault, def->heavy, def->noMotorway);
+  editorVehicle(*def);
   taskFailed = false;
   // (later: lessonWatch: the car drives the lesson by itself – game.ts:2879)
   // a lesson in a real place (game/lessonplaces.ts): from the district chosen – the place itself is looked for once the roads round it are there

@@ -78,7 +78,11 @@ std::function<double()> chance(double seed) {
 }
 
 /** May a tour lead along this way? */
-bool tourable(const RouteGraph& g, size_t w) { return g.len[w] > 0 && (g.kind[w] & (RG_NO_ENTRY | RG_ACCESS_ONLY | RG_MINOR)) == 0; }
+bool tourable(const RouteGraph& g, size_t w) {
+  // 2.2 (editor): not along a road a patch shut to this kind of vehicle
+  if (!g.no.empty() && (g.no[w] & routeFor.noUse) != 0) return false;
+  return g.len[w] > 0 && (g.kind[w] & (RG_NO_ENTRY | RG_ACCESS_ONLY | RG_MINOR)) == 0;
+}
 
 /** how much a walk is drawn to streets with few ways on, to staying near the start, to turning right; `depth`: how far it looks ahead */
 struct Lean {

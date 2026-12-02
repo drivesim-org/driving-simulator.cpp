@@ -69,6 +69,8 @@ struct RouteGraph {
   std::vector<uint32_t> firstIn;
   std::vector<uint32_t> from;
   std::vector<uint32_t> inTurn;
+  /** 2.2 (editor): who may not use the way (NoUse bits) – empty: nobody is shut out anywhere (world/routeoverlay.h fills it) */
+  std::vector<uint8_t> no;
 };
 
 /** The way a lane belongs to. */
@@ -158,6 +160,8 @@ std::optional<TimedRoute> quickestTimed(const RouteGraph& g, int start, int goal
 struct RouteFor {
   bool noMotorway = false;
   std::function<double(int way)> wayCost;
+  /** 2.2 (editor): what the vehicle is, as the NoUse bits that shut a way to it (RouteGraph.no) */
+  int noUse = 0;
 };
 extern RouteFor routeFor;
 

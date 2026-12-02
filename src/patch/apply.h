@@ -26,6 +26,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "patch/format.h"
@@ -82,6 +83,15 @@ class PatchSet {
   bool empty() const { return patches.empty(); }
   /** counts up with every change of the list */
   uint64_t version = 0;
+  // --- editor S2 ---
+  /** the roads (by their number in this build) a patch changed so far – for who keeps something of them beside the world (world/routeoverlay.h) */
+  std::unordered_set<int> netTouched;
+  /**
+   * R1: the roads whose picture a patch changed (its lanes, widths, pavements … – `roadMemberShows`), with the
+   * record each had in the map's own files: what the tiles' baked meshes show of it
+   */
+  std::unordered_map<int, EdgeJson> netBase;
+  // --- editor S2: end ---
 
   /** A chunk of the road network, changed in place (`key`: which one, "42_50" – so that a target missing from its own chunk is known to be missing). */
   void applyNet(WorldChunkJson& chunk, const std::string& key = "");

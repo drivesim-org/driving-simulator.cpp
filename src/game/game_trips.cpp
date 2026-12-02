@@ -120,6 +120,7 @@ void Game::wantNet() {
         // (the index is the game's alone from here on: what `build` made moves into the game's own)
         self->netIndex = std::make_unique<NetIndex>(std::move(*index));
         self->nav->net = &self->netIndex->graph;
+        self->editorNetReady();
         co_return;
       }
       why = "no network in the map";

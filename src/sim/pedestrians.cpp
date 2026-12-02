@@ -85,6 +85,8 @@ int cellKey(int ix, int iz) { return (jsImul(ix, 73856093) ^ jsImul(iz, 19349663
 /** The pavement of `e` on `side` (+1 left of a→b): its width, 0 where there is none to walk on. */
 double pavement(const Edge& e, int side) {
   if (e.cls <= MOTORWAY_LINK || (e.flags & EF_TUNNEL) != 0) return 0;
+  // 2.2 (editor): a road a patch forbids to people on foot
+  if ((e.no & NO_PEDESTRIAN) != 0) return 0;
   const double w = side > 0 ? e.swL : e.swR;
   return w >= MIN_PAVEMENT ? w : 0;
 }

@@ -94,6 +94,7 @@
 #include "world/extrasigns.h"
 #include "world/far.h"
 #include "world/netindex.h"
+#include "world/routeoverlay.h"
 #include "world/pedlights.h"
 #include "world/regions.h"
 
@@ -445,6 +446,14 @@ Task<void> Game::boot(URLSearchParams q) {
   followers->signals = signals.get();
   followers->changed = [this] { signalsDirty = true; };
   followMap(*app.map, *followers);
+  // (editor S2: after the lanes – the roads a patch changed, in the route planner's network)
+  app.map->listen(MapListener{[this](const WorldChange& c) { editorRoadsCame(c); }, [](const WorldChange&) {}});
+  {
+    // (… and those that are there already: the pieces of the map read before the drive began)
+    WorldChange there;
+    for (Edge* e : world.allEdges) there.edges.push_back(e);
+    editorRoadsCame(there);
+  }
   // the roadworks and demonstrations of the day: the traffic, the rules and the way planners know them; the map's pieces bring their zones
   roadEvents = std::make_unique<RoadEvents>(world, *lanes, *signals);
   // deer and wild boar at dusk where forests meet the country roads: the traffic brakes for them

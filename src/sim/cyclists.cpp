@@ -60,6 +60,8 @@ bool rideable(const Lane& lane) {
   const Edge& e = *lane.edge;
   if (lane.idx != 0 || (e.flags & EF_URBAN) == 0 || (e.flags & (EF_TUNNEL | EF_ROUNDABOUT | EF_LINK)) != 0) return false;
   if (e.cls <= TRUNK_LINK || e.cls >= TRACK || !LaneGraph::drivable(e, true)) return false;
+  // 2.2 (editor): a road a patch forbids to bicycles
+  if ((e.no & NO_BICYCLE) != 0) return false;
   return (lane.dir > 0 ? e.swR : e.swL) >= 1;
 }
 

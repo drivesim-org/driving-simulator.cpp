@@ -6,6 +6,7 @@
 #include <set>
 
 #include "core/date.h"
+#include "editor/tools/road.h"
 #include "platform/plat.h"
 #include "world/grid.h"
 #include "world/worldjson.h"
@@ -29,9 +30,38 @@ bool listKind(const std::string& k) { return k == "sign" || k == "object" || k =
 }  // namespace
 
 Editor::Editor(EditorHost host)
-    : session(host.region, host.map ? host.map->world.json.meta.generated : std::string(), host.map ? host.map->world.json.meta.patched : std::string()), host_(std::move(host)) {}
+    : session(host.region, host.map ? host.map->world.json.meta.generated : std::string(), host.map ? host.map->world.json.meta.patched : std::string()), host_(std::move(host)) {
+  watchTiles();
+}
 
 Editor::~Editor() { *alive_ = false; }
+
+void Editor::roadsCame(const WorldChange& came) {
+  if (!host_.tiles || !host_.patches || !host_.map || host_.patches->netBase.empty()) return;
+  // (what comes while the editor changes roads itself is its own doing: made anew there)
+  if (roads_ && roads_->editing) return;
+  std::vector<int> ids;
+  const auto patched = [&](const Edge& e) {
+    if (host_.patches->netBase.count(e.id) && std::find(ids.begin(), ids.end(), e.id) == ids.end()) ids.push_back(e.id);
+  };
+  for (const Edge* e : came.edges) patched(*e);
+  // (a junction that is whole now: the patched roads at it can be meshed)
+  for (const Node* n : came.nodes)
+    for (const Arm* arm : n->arms) patched(*arm->edge);
+  if (ids.empty()) return;
+  if (!roads_) roads_ = std::make_unique<RoadRegen>(host_.tiles, host_.map->world);
+  roads_->adopt(ids, host_.patches->netBase);
+  roads_->after();
+}
+
+void Editor::watchTiles() {
+  if (!host_.tiles) return;
+  // R1: a tile that comes (again) gets its part of the roads made anew
+  std::shared_ptr<bool> alive = alive_;
+  host_.tiles->onTile([this, alive](LoadedTile& tile, bool loaded) {
+    if (*alive && loaded && roads_) roads_->tileCame(tile.key);
+  });
+}
 
 PickWorld Editor::world() const { return PickWorld{host_.tiles, host_.map ? &host_.map->world : nullptr, host_.patches.get()}; }
 
@@ -52,17 +82,91 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
   f.trees = layerShown("trees");
   f.roads = layerShown("roads");
   f.buildings = layerShown("buildings");
-  select(pickThing(origin, dir, world(), f));
+  std::optional<Thing> hit = pickThing(origin, dir, world(), f);
+  if (adding && selected && hit && hit->editable() && hit->kind == selected->kind) {
+    // S2: one more of the kind – or one of the selected tapped again: out of the selection
+    if (patch::sameThing(hit->ref, selected->ref)) {
+      if (others.empty()) {
+        selected = std::nullopt;
+      } else {
+        selected = others.back();
+        others.pop_back();
+      }
+    } else {
+      bool had = false;
+      for (size_t i = 0; i < others.size() && !had; i++) {
+        if (!patch::sameThing(others[i].ref, hit->ref)) continue;
+        others.erase(others.begin() + static_cast<long>(i));
+        had = true;
+      }
+      if (!had) {
+        others.push_back(*selected);
+        selected = std::move(hit);
+      }
+    }
+    changed();
+    return selected.has_value();
+  }
+  select(std::move(hit));
   return selected.has_value();
 }
 
 void Editor::select(std::optional<Thing> thing) {
   selected = std::move(thing);
+  others.clear();
   changed();
 }
 
 void Editor::reselect(const patch::Ref& ref) {
   selected = findThing(ref, world());
+}
+
+void Editor::reselectOthers() {
+  std::vector<Thing> found;
+  for (const Thing& t : others) {
+    std::optional<Thing> now = findThing(t.ref, world());
+    if (now) found.push_back(std::move(*now));
+  }
+  others = std::move(found);
+}
+
+std::vector<Thing> Editor::all() const {
+  std::vector<Thing> out;
+  if (!selected) return out;
+  out.push_back(*selected);
+  out.insert(out.end(), others.begin(), others.end());
+  return out;
+}
+
+Json Editor::common(const std::string& key) const {
+  if (!selected) return Json();
+  const Json first = patch::memberAt(selected->record, key);
+  for (const Thing& t : others)
+    if (!patch::sameValue(patch::memberAt(t.record, key), first)) return Json();
+  return first;
+}
+
+int Editor::selectConnected(bool street) {
+  if (!selected || selected->kind != "edge" || !host_.map) return 0;
+  const World& w = host_.map->world;
+  int added = 0;
+  // (from every road selected so far)
+  const std::vector<Thing> from = all();
+  for (const Thing& t : from) {
+    const Edge* e = t.ref.n >= 0 ? w.edges[t.ref.n] : nullptr;
+    if (!e) continue;
+    for (const Edge* more : connectedRoads(*e, street)) {
+      bool have = false;
+      for (const Thing& s : all()) have = have || s.ref.n == more->id;
+      if (have) continue;
+      PolySample s;
+      samplePolyline(more->pl, more->len / 2, s);
+      others.push_back(edgeThing(*more, s.x, s.y, s.z));
+      added++;
+    }
+  }
+  if (added) changed();
+  return added;
 }
 
 void Editor::sync() {
@@ -87,6 +191,8 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
       if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) tiles.insert(tileOf(o.v.at("x").number, o.v.at("z").number));
     } else if (kind == "edge") {
       netQueue_.push_back(o.t);
+      if (o.v.isObject())
+        for (const auto& m : o.v.object) netShows_ = netShows_ || roadMemberShows(m.first);
     }
   }
   if (host_.tiles)
@@ -117,6 +223,8 @@ Task<void> Editor::regenNet() {
     for (const patch::Ref& r : netQueue_)
       if (r.n >= 0 && std::find(ids.begin(), ids.end(), r.n) == ids.end()) ids.push_back(r.n);
     netQueue_.clear();
+    const bool shows = netShows_;
+    netShows_ = false;
     netBusy++;
     World& world = host_.map->world;
     WorldChunkJson put;
@@ -158,12 +266,28 @@ Task<void> Editor::regenNet() {
       }
     }
     if (!put.edges.empty()) {
+      // R1: what of the tiles' picture these roads are, noted before they change – and made anew after
+      if (shows && host_.tiles) {
+        if (!roads_) roads_ = std::make_unique<RoadRegen>(host_.tiles, world);
+        roads_->before(ids);
+      }
+      if (roads_) roads_->editing = true;
       host_.map->edit(put);
+      if (roads_) roads_->editing = false;
+      if (shows && roads_) roads_->after();
       if (host_.netChanged) host_.netChanged();
     }
     netBusy--;
     // (the road selected is another object now)
-    if (selected && selected->kind == "edge") reselect(patch::Ref(selected->ref));
+    if (selected && selected->kind == "edge") {
+      // (found again with the others; a road that is not there any more leaves the selection)
+      reselect(patch::Ref(selected->ref));
+      reselectOthers();
+      if (!selected && !others.empty()) {
+        selected = others.back();
+        others.pop_back();
+      }
+    }
     changed();
   }
   netRunning_ = false;
@@ -175,11 +299,11 @@ Task<void> Editor::settled() {
 
 bool Editor::set(const std::string& key, const Json& value) {
   if (!selected || !selected->editable()) return false;
+  if (selected->kind == "edge") return setRoads(key, value);
+  if (!others.empty()) return setAll(key, value);
   const Thing t = *selected;
   const Json& was = patch::memberAt(t.record, key);
   if (patch::sameValue(was, value)) return false;
-  // (a road is changed through its chunk's file: a map in one piece has none)
-  if (t.kind == "edge" && !(host_.map && host_.map->pieces)) return false;
   patch::Op o;
   o.op = "set";
   o.t = t.ref;
@@ -190,12 +314,65 @@ bool Editor::set(const std::string& key, const Json& value) {
   s.what = t.label;
   s.ops = {o};
   commit(std::move(s));
-  if (t.kind == "edge") {
-    // (shown at once as it will be: the road itself follows when its chunk has been read)
-    patch::setMemberAt(selected->record, key, value);
-  } else {
-    reselect(t.ref);
+  reselect(t.ref);
+  changed();
+  return true;
+}
+
+bool Editor::setAll(const std::string& key, const Json& value) {
+  // S2: the same member of every thing selected – one step, one operation each
+  Step s;
+  s.label = "ed.step.setMany";
+  for (const Thing& t : all()) {
+    const Json& was = patch::memberAt(t.record, key);
+    if (!t.editable() || patch::sameValue(was, value)) continue;
+    patch::Op o;
+    o.op = "set";
+    o.t = t.ref;
+    o.v = object1(key, value);
+    o.was = object1(key, was);
+    s.ops.push_back(std::move(o));
   }
+  if (s.ops.empty()) return false;
+  s.what = std::to_string(s.ops.size());
+  const patch::Ref first = selected->ref;
+  commit(std::move(s));
+  reselect(first);
+  reselectOthers();
+  changed();
+  return true;
+}
+
+bool Editor::setRoads(const std::string& key, const Json& value) {
+  // (a road is changed through its chunk's file: a map in one piece has none)
+  if (!(host_.map && host_.map->pieces)) return false;
+  Step s;
+  std::vector<std::pair<int, Json>> changes;
+  const std::vector<Thing> roads = all();
+  for (const Thing& t : roads) {
+    Json change = t.editable() ? roadChange(t.record, key, value) : Json::makeObject();
+    if (change.object.size() > 0) {
+      patch::Op o;
+      o.op = "set";
+      o.t = t.ref;
+      o.was = Json::makeObject();
+      for (const auto& m : change.object) o.was.set(m.first, patch::memberAt(t.record, m.first));
+      o.v = change;
+      s.ops.push_back(std::move(o));
+    }
+    changes.emplace_back(t.ref.n, std::move(change));
+  }
+  if (s.ops.empty()) return false;
+  s.label = roads.size() > 1 ? "ed.step.setMany" : "ed.step.set";
+  s.what = roads.size() > 1 ? std::to_string(s.ops.size()) : selected->label;
+  commit(std::move(s));
+  // (shown at once as they will be: the roads themselves follow when their chunks have been read)
+  const auto show = [&](Thing& t) {
+    for (const auto& ch : changes)
+      if (ch.first == t.ref.n) roadChanged(t.record, ch.second);
+  };
+  if (selected) show(*selected);
+  for (Thing& t : others) show(t);
   changed();
   return true;
 }
@@ -259,6 +436,7 @@ bool Editor::remove() {
   s.ops = {o};
   commit(std::move(s));
   selected = std::nullopt;
+  others.clear();
   changed();
   return true;
 }
@@ -320,6 +498,7 @@ bool Editor::undo() {
   // (what was selected, as it is now – or the thing the step was about, if that is back)
   selected = std::nullopt;
   if (was) reselect(*was);
+  reselectOthers();
   if (!selected)
     for (const patch::Op& o : ops)
       if (!selected && !o.t.empty()) reselect(o.t);
@@ -336,6 +515,7 @@ bool Editor::redo() {
   regen(ops);
   selected = std::nullopt;
   if (was) reselect(*was);
+  reselectOthers();
   changed();
   return true;
 }
@@ -352,7 +532,10 @@ void Editor::showLayer(const std::string& id, bool on) {
   if (!on && selected) {
     const std::string& k = selected->kind;
     const std::string layer = k == "sign" ? "signs" : k == "object" ? "objects" : k == "tree" ? "trees" : k == "edge" ? "roads" : k == "building" ? "buildings" : "";
-    if (layer == id) selected = std::nullopt;
+    if (layer == id) {
+      selected = std::nullopt;
+      others.clear();
+    }
   }
   changed();
 }

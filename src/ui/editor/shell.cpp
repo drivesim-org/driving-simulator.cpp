@@ -28,6 +28,8 @@ double wrap360(double deg) {
 /** a number as the inspector writes it: no more decimals than its step has */
 std::string numberText(double v, double step) {
   if (step >= 1) return jsNumberText(std::round(v));
+  // (a quarter of a metre has two decimals)
+  if (step < 0.1 || std::abs(step * 10 - std::round(step * 10)) > 1e-9) return jsNumberText(std::round(v * 100) / 100);
   return jsNumberText(std::round(v * 10) / 10);
 }
 
@@ -158,7 +160,7 @@ void Shell::refresh() {
   drawInspector();
   drawPanel();
   const Editor& ed = *host.editor;
-  hint.textContent(moving ? t("ed.hint.move") : ed.selected ? std::string() : t("ed.hint.select"));
+  hint.textContent(moving ? t("ed.hint.move") : ed.adding ? t("ed.hint.more") : ed.selected ? std::string() : t("ed.hint.select"));
   hint.hidden(hint.textContent().empty());
 }
 
@@ -179,12 +181,21 @@ void Shell::drawBar() {
     open_ = open_ == which ? std::string() : which;
     refresh();
   };
+  // S2: a tap adds to the selection (the picture: one thing marked, another one joining it)
+  manyBtn = button(ed.adding ? "on" : "", "", "ed.selectMore", [this] {
+    host.editor->adding = !host.editor->adding;
+    refresh();
+  });
+  manyBtn.innerHTML(
+      "<svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\">"
+      "<rect x=\"3\" y=\"3\" width=\"11\" height=\"11\" rx=\"2\"/><path d=\"M10 18v1a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1\" stroke-dasharray=\"3 3\"/><path d=\"M8.5 6v5M6 8.5h5\"/></svg>");
+  manyBtn.setAttribute("aria-pressed", ed.adding ? "true" : "false");
   addBtn = button(open_ == "add" ? "on" : "", "＋", "ed.add", [toggle] { toggle("add"); });
   layersBtn = button(open_ == "layers" ? "on" : "", "▦", "ed.layers", [toggle] { toggle("layers"); });
   changesBtn = button(open_ == "changes" ? "on" : "", "☰", "ed.changes", [toggle] { toggle("changes"); });
   doneBtn = button("ed-done", t("ed.done"), "", [this] { askDone(); });
   doneBtn.disabled(ed.session.empty());
-  bar.append(leaveBtn, undoBtn, redoBtn, count, viewBtn, addBtn, layersBtn, changesBtn, doneBtn);
+  bar.append(leaveBtn, undoBtn, redoBtn, count, viewBtn, manyBtn, addBtn, layersBtn, changesBtn, doneBtn);
 }
 
 void Shell::drawPanel() {
@@ -241,7 +252,9 @@ void Shell::drawInspector() {
   const Thing& thing = *ed.selected;
   const dom::El head = el("div", "ed-head");
   head.append(el("strong", "", t(kindLabel(thing.kind))));
-  if (!thing.label.empty()) head.append(el("span", "ed-muted", thing.label));
+  const bool many = !ed.others.empty();
+  if (many) head.append(el("span", "ed-muted ed-many", t("ed.selected", {{"n", static_cast<double>(ed.selectedCount())}})));
+  else if (!thing.label.empty()) head.append(el("span", "ed-muted", thing.label));
   head.append(button("ed-small", "✕", "ed.cancel", [this] { host.editor->select(std::nullopt); }));
   inspector.append(head);
   if (!thing.editable()) {
@@ -249,7 +262,14 @@ void Shell::drawInspector() {
     return;
   }
   const bool placed = thing.kind == "sign" || thing.kind == "object" || thing.kind == "tree";
-  if (placed) {
+  if (thing.kind == "edge") {
+    // S2: the roads that belong to this one, into the selection
+    const dom::El acts = el("div", "ed-actions ed-road-more");
+    acts.append(button("ed-wide", t("ed.road.toJunctions"), "", [this] { host.editor->selectConnected(false); }), button("ed-wide", t("ed.road.street"), "", [this] { host.editor->selectConnected(true); }));
+    inspector.append(acts);
+    inspector.append(el("small", "ed-muted", t("ed.road.arrow")));
+  }
+  if (placed && !many) {
     const dom::El acts = el("div", "ed-actions");
     acts.append(button(std::string("ed-wide") + (moving ? " on" : ""), "✥ " + t("ed.move"), "", [this] {
                   moving = !moving;
@@ -262,8 +282,12 @@ void Shell::drawInspector() {
     inspector.append(acts);
   }
   for (const Property& p : propertiesOf(thing.kind)) {
+    // (several selected: the value they share – where they differ the row says so, and the first one's is what a step starts from)
+    const Json shared = many ? ed.common(p.key) : Json();
+    const bool mixed = many && shared.isNull();
     const Json& now = patch::memberAt(thing.record, p.key);
     const dom::El row = el("div", "ed-row");
+    if (mixed) row.toggleClass("ed-mixed", true);
     row.dataset("key", p.key);
     row.append(el("label", "", t(p.label)));
     const std::string key = p.key;
@@ -274,7 +298,7 @@ void Shell::drawInspector() {
         const auto put = [this, key, lo, hi](double to) { host.editor->set(key, Json(std::round(std::max(lo, std::min(hi, to)) * 100) / 100)); };
         // (the stepper keeps together: − value + in one piece, under its label where the sheet is narrow)
         const dom::El ctl = el("div", "ed-ctl");
-        ctl.append(button("ed-step", "−", "", [put, v, step] { put(v - step); }), el("output", "", (v == 0 && lo == 0 && p.unit == "km/h" ? t("ed.none") : numberText(v, step) + (p.unit.empty() ? "" : " " + p.unit))),
+        ctl.append(button("ed-step", "−", "", [put, v, step] { put(v - step); }), el("output", "", mixed ? t("ed.mixed") : (v == 0 && lo == 0 && p.unit == "km/h" ? t("ed.none") : numberText(v, step) + (p.unit.empty() ? "" : " " + p.unit))),
                    button("ed-step", "+", "", [put, v, step] { put(v + step); }));
         row.append(ctl);
         break;
@@ -292,7 +316,7 @@ void Shell::drawInspector() {
       case PropType::Choice: {
         const dom::El set = el("div", "ed-choices");
         for (const PropOption& o : p.options) {
-          const bool is = now.isNumber() && now.number == o.value;
+          const bool is = !mixed && now.isNumber() && now.number == o.value;
           const double value = o.value;
           set.append(button(std::string("ed-choice") + (is ? " on" : ""), o.plain ? o.label : t(o.label), "", [this, key, value] { host.editor->set(key, Json(value)); }));
         }
@@ -300,8 +324,8 @@ void Shell::drawInspector() {
         break;
       }
       case PropType::Toggle: {
-        const bool is = now.isNumber() ? now.number != 0 : now.isBool() && now.boolean;
-        row.append(button(std::string("ed-choice") + (is ? " on" : ""), is ? "☑" : "☐", "", [this, key, is] { host.editor->set(key, Json(is ? 0 : 1)); }));
+        const bool is = !mixed && (now.isNumber() ? now.number != 0 : now.isBool() && now.boolean);
+        row.append(button(std::string("ed-choice") + (is ? " on" : ""), mixed ? "◪" : is ? "☑" : "☐", "", [this, key, is] { host.editor->set(key, Json(is ? 0 : 1)); }));
         break;
       }
       case PropType::Text:
@@ -309,8 +333,9 @@ void Shell::drawInspector() {
         const bool plates = p.type == PropType::Plates;
         const dom::El input = el("input", "ed-text");
         input.type("text");
-        input.value(plates ? platesText(now) : now.asStr());
+        input.value(mixed ? std::string() : plates ? platesText(now) : now.asStr());
         if (plates) input.placeholder("274-30 1040-30");
+        else if (mixed) input.placeholder(t("ed.mixed"));
         input.onpointerdown([](dom::Event& e) { e.stopPropagation(); });
         // (keys typed here are words, not the game's keys)
         input.on("keydown", [](dom::Event& e) { e.stopPropagation(); });
@@ -504,6 +529,18 @@ void Shell::frame(Camera& cam) {
   mark.style("left", jsStr(r.left - u.left + ((p.x + 1) / 2) * r.width) + "px");
   mark.style("top", jsStr(r.top - u.top + ((1 - p.y) / 2) * r.height) + "px");
   mark.toggleClass("moving", moveAt.has_value());
+  // S2: a road's mark is an arrow the way the road runs ("forwards")
+  const Json& dx = ed.selected->record.at("_dx");
+  const bool road = ed.selected->kind == "edge" && dx.isNumber();
+  mark.toggleClass("ed-arrow", road);
+  if (road) {
+    Vector3 q(ed.selected->x + dx.number * 6, ed.selected->y, ed.selected->z + ed.selected->record.at("_dz").asNum() * 6);
+    q.project(cam);
+    const double ax = (q.x - p.x) * r.width, ay = -(q.y - p.y) * r.height;
+    mark.style("transform", "rotate(" + jsStr(std::round(std::atan2(ay, ax) * 180 / PI)) + "deg)");
+  } else {
+    mark.style("transform", "");
+  }
 }
 
 }  // namespace fs::ed

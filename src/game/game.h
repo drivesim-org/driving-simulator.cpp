@@ -95,6 +95,7 @@ struct MapFollowers;
 class Navigator;
 class Outdoors;
 class NetIndex;
+class RouteOverlay;
 class ParkedCarRenderer;
 class PedLightRenderer;
 struct PedPole;
@@ -1159,6 +1160,15 @@ class Game {
   std::shared_ptr<ed::Shell> editorShell;
   /** roads were changed in the editor: the vehicle is put into its lane anew when the editor is left */
   bool editorNetChanged = false;
+  // --- editor S2: the changed roads in the route planner's network (world/routeoverlay.h) ---
+  std::unique_ptr<RouteOverlay> routeOverlay;
+  /** the roads of the whole map are there (wantNet): the patched roads that are loaded go into them */
+  void editorNetReady();
+  /** roads came (a piece of the map, or an edit): those a patch changed go into the route planner's network */
+  void editorRoadsCame(const WorldChange& c);
+  /** what the vehicle is, for roads a patch shut to kinds of vehicles (NoUse bits) */
+  void editorVehicle(const VehicleDef& def);
+  // --- editor S2: end ---
   /** May the editor be opened now (the setting, a drive of one's own, a page that shows it)? */
   bool canEdit();
   /** "Edit" on the tap bar: the editor opens at that place with what was tapped at (cx, cy) selected. */

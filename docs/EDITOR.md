@@ -329,6 +329,17 @@ inspector translates. `area` rules: `zone` (30/20/10/7/5 → edges' `z` + limits
 `none` = remove grass), `trees` (`{"density":"dense|medium|sparse","leaf":"broad|conifer|mixed","seed":7}` – filled
 by the applier exactly as ts:`tools/mapgen/greenery.ts` fills observed woods, so it is reproducible).
 
+**Single bits of a flag member** (built in S2): a key `"<member>&<bit>"` – `"f&256"` (built-up), `"f&16"` (lit),
+`"no&1"` (closed) – sets (1) or clears (0) that one bit of a whole-number member and leaves the others as the map has
+them; `was` holds the bit's old value under the same key (`patch/apply.cpp` `setMembers`).  A patch therefore never
+writes a whole flag word, and a rebuilt map that gained another flag keeps it.
+
+**Who may not use a road** (new member `no` of a road's record, built in S2; the map's build writes none):
+bits 1 closed to everything that drives · 2 no motor vehicles · 4 no lorries · 8 no buses · 16 no bicycles ·
+32 nobody on foot (`NoUse`, `src/world/types.h`).  The lanes (`LaneGraph::drivable`, `route`), the traffic, the
+cyclists, the people on foot (no pavement of such a road is walked on), the rule monitor (the fault of Zeichen 250)
+and both route planners read it.
+
 **Compaction.** The editor's session log holds every step (for undo). On save it is normalised: consecutive `set`s
 of the same key on the same thing fold into one (keeping the first `was`), a `geom` replaces earlier `geom`s of the
 same thing, `add` followed by `set`/`geom` folds into the `add`, `add` + `del` of the same thing vanish. The result
@@ -635,6 +646,25 @@ The dirty set of an op is derived from the schema's `affects`:
 | `rail` | track path, single ↔ double | `rails` list → rebuild `RailNetwork` and `RailTraffic`; track meshes (mask + regenerate `struct`/`ground`) | 0.2–1 s (the whole region's list; done once per gesture) |
 | `transit` | stops, lines | stop models (re-announce), lines/timetable objects rebuilt | 50–200 ms |
 
+As built (R1, first stages – `src/editor/tools/roadregen.{h,cpp}`, `TileManager::overlay`): after a `set` on a road
+whose members show (`roadMemberShows`: lanes, widths, pavements, sides, arrows, marking flags) the editor marks
+the road, the whole junctions at its ends and every road that meets there; takes their **footprints as the world
+has them before the first change** (the road's line between its cuts, out to pavement + skirt; the junction's ring
+grown by its corners' pavements) – that is what the tiles' baked `ground` and `mark` hold of them, and it is masked
+out; then meshes everything marked so far together (`gen::RoadMesher`: surfaces, kerbs, pavements, verges, junction
+areas and corners, lane and edge lines, stop and give-way lines, arrows, cycle lanes, bay lines, crossings) and puts
+each tile's part in as one overlay mesh per layer, with the tile's own material and under the layer's name (so picking
+and the layers switch see it as the road).  A tile that comes again gets its part again.  Not yet: bridges'
+structures (the baked parapets stay), the street detail of `streetpaint.ts` / `median.ts` / `islands.ts` (what of it
+lies in a masked footprint is gone until those are translated), the terrain's conforming to a wider road, time
+slicing (a change is meshed in one go; the sets are small).
+
+**At load** (a player who plays with a patch, the editor never opened): the applier keeps, for every road a patch
+changed in a way that shows, the record the map's files have of it (`PatchSet::netBase`); when such a road comes
+into the world (`Game::editorRoadsCame` → `Editor::roadsCame` – the editor's core is made then, without its screen)
+it is marked as above with a footprint as wide as that record (what the tiles show) and meshed anew.  A patch with
+such a change names `regen-road` in its `needs` (`patch::describe`).
+
 How it stays fast: (1) **dirty sets are small and exact** (refs → tiles/chunks); (2) **previews while dragging,
 regeneration on release**, debounced; (3) regeneration jobs run in **time slices** between frames with a budget
 (the pattern of `MapLoader::update(…, budgetMs)` `loader.h:121`), newest request per thing wins; (4) regenerated
@@ -806,6 +836,13 @@ edits all at once). The road tool has four views of the same data:
     and flags; "new autobahn" is the preset *motorway* drawn with the road tool (two carriageways at the standard
     distance, with a median).
   - "Applies to": the whole road · from here to the next junction · between two stations (splits the edge there).
+  As built (S2 + R1's first stages, `src/editor/tools/road.{h,cpp}`, `roadregen.{h,cpp}`): the strip itself is R2;
+  until then the cross-section is edited by rows of the inspector – direction (both / one way forwards / backwards;
+  "forwards" is the arrow the screen draws on the selected road), lanes per direction, carriageway width, pavement
+  left / right (0: none).  A change of the lanes or the width shares the width out among the lanes as the map's build
+  does (`lw` follows); a one-way street made two-way gets a lane each way; arrows painted on lanes whose number
+  changed go.  The road, the junctions at its ends and the roads that meet there are **meshed anew at once** by the
+  map's own mesher and shown as overlay meshes of their tiles (4.9); undo makes them anew again.
 - **(b) Centre line** – the line handles of 4.5 in the 3D/Top view, with the aerial picture under it; "shift the
   whole road" (the pipeline's `shift`), "align to the picture" by dragging; elevation profile strip (heights along
   the road, bridge/tunnel ramps as handles).
@@ -956,7 +993,7 @@ Keeping that manageable:
 
 1. **Own namespace and own files** (built in F3): keys `ed.*`, shipped as `web/lang/editor/<code>.json`, loaded
    when the editor first opens (`src/ui/editor/texts.h`) – the game's start does not pay for them (the base files
-   are ≈ 320 KB each today). English is compiled in (`texts_en.inc`, written by `node tools/editor-texts.mjs`,
+   are ≈ 320 KB each today; S2 and R1 brought the editor's file to 94 keys). English is compiled in (`texts_en.inc`, written by `node tools/editor-texts.mjs`,
    which also checks every language's file: the same keys in the same order, the same `{placeholders}`, nothing
    empty). The first shell has 68 keys; two more are in the base dictionaries because they show before the editor
    opens (`editHere` on the tap bar, `editorTap` in the settings – `i18n-extra/<code>.json`).
@@ -1013,7 +1050,9 @@ Keeping that manageable:
 What exists after the foundation (F1–F3): `src/patch/{format,apply,attach,store}`, `src/editor/{session,schema,
 pick,camera,editor}`, `src/ui/editor/{texts,shell}` with `web/css/editor.css` and `web/lang/editor/`,
 `src/render/tiles_patch.cpp` (retile, masks), `src/game/game_editor.cpp`, `tools/dev/patchtool.cpp`,
-`tools/editor-texts.mjs`. The applier is one file (`apply.cpp`) until rails and services join it; the kit is still
+`tools/editor-texts.mjs`; since S2 / R1 also `src/editor/tools/{road,roadregen}`, `src/world/routeoverlay`,
+`src/worldgen/{meshacc,parking,roadmesh}` (`worldgen` uses the engine's earcut – `engine/curves.h` – so it links
+`engine`; nothing of it touches the graphics card). The applier is one file (`apply.cpp`) until rails and services join it; the kit is still
 the shell's own helper (`Shell::button` and the classes of `editor.css`) and becomes `kit.{h,cpp}` when a second
 screen needs it (S1). `src/editor/pick.cpp` uses `ui/mapreport.h` (`pickMapSpot`), so `editor` links `ui` as well –
 tests of the editor link everything.
@@ -1028,7 +1067,7 @@ headless; only `ui/editor` and `game_editor.cpp` see both sides.
 | --- | --- | --- |
 | `src/world/world.{h,cpp}` | **built (F2):** `World::replaceBegin(put, dropEdges)` / `replaceEnd()` – in two steps, so that listeners are told what went before what came, exactly as when a chunk is dropped and another added; built from the private `addEdge`/`completeNode`/`indexEdge` plus a single-edge removal (`takeEdge`); junctions the change does not name are made whole again from what the world knows of them (`World::nodeRecord`), without the roads that were dropped; signal records replaced in place. **Still to come (N1, S2):** ids for patch-made roads **appended** after the map's counts (`MapIndexJson.nodes/edges`) in op order, so files that name roads by number stay valid | M; the "gone things stay valid until the next removal" contract (`world.h:15`) is kept; junction recomputation for neighbours is the subtle part |
 | `src/world/loader.{h,cpp}` | **built:** `patchChunk` before a chunk is taken apart for the world; `edit(put, dropEdges)` that tells the listeners (gone, then come); `map.json` `patches`; `file(path)` for patch files and for the editor's re-reading of a chunk. **To come:** region files (rails, stops, lines) through `applyRegion` | S–M |
-| `src/world/netfile`, `routegraph` | a **net overlay**: closed edges and appended edges/turns over the shared const `NetData`, consulted by route search and the big map; non-structural changes may reuse `netdiff` | M; touches route planning (tours, trips, bus lines' paths) – needs its own tests |
+| `src/world/netfile`, `routegraph`, `routeoverlay` | **built (S2):** `RouteOverlay` (`src/world/routeoverlay.{h,cpp}`) changes the game's own `RouteGraph` (made from the shared const `NetData`, which stays as it is) way by way and remembers what a way was: `follow(lanes, edge)` puts a loaded road in as its lanes are now – length 0 for a direction that cannot be driven, seconds at the new limit, `RG_NO_ENTRY` for a closed road, the new array `RouteGraph::no` (who may not use the way; `routeFor.noUse` / `LaneGraph::noUse` say what the vehicle is) – with the turns of every way that arrives at its ends; `closeEdge`, `appendEdge` (a patch's new road gets the first number after the map's own, so files that name roads by number stay valid) and `put` for N1; `flush` makes the turn lists anew only when a turn changed. The game (`Game::routeOverlay`, `editorRoadsCame`) feeds it from a map listener after the lanes: every road that comes – by a chunk or by an edit – and is patched (`PatchSet::netTouched`). **Limit:** a patched road enters the planner's network when its chunk has been loaded once in this session; far parts never visited are planned on as the map has them. The big map's drawing reads `NetData` and does not show closures yet | M; `routeoverlay_test`, `road_rules_test`, `game_roads_test` |
 | `src/render/tiles.{h,cpp}`, `tiles_patch.cpp` | **built:** `patchTile` after unpack; the tile's lists as its file has them kept (`LoadedTile::base`); `retile(key)` tells the listeners the tile went, takes what they hung into its picture out again (signs, trees, lamps: when a tile really leaves they go with it, so nobody removes them himself), makes the lists anew through `patchTile` and tells the listeners it came; `mask(key, layer, gone)` takes triangles out of a layer's mesh by the middle of each (the whole index is kept for un-masking; `maskedIndex` is the plain function). **To come (R1, R5):** `build` split into terrain / cover texture / one layer mesh, callable again for one tile; **overlay meshes** per tile and layer | M–L; this file already needs `-O1` under Emscripten (`CMakeLists.txt:74-77`) – keep new code in a new file `tiles_patch.cpp` |
 | `src/game/game.{h,cpp}`, `game_frame.cpp` | state `edit`; `onTile` made re-entrant for one tile (it is the single door already, `game.cpp:823`); the "Edit" button's host callbacks; `// --- editor ---` field block | S |
 | `src/ui/worldtap.{h,cpp}` | a third button and host callback `edit(GroundPoint)`; `allowedEdit()` | S |
@@ -1062,12 +1101,12 @@ disagree, and undo is re-application. The bake tool is a loop around the same ca
 | Format | `patch_format_test` | round trip JSON ⇄ struct ⇄ container; unknown fields kept; compaction; schema refusals; fixtures in `tests/fixtures/patches/` |
 | Refs | `patch_ref_test` | resolve by number, by OSM ids, by anchor on `tests/town.h` rebuilt with shuffled numbers and shifted geometry; ambiguity → orphan |
 | Applier | `patch_apply_test`, `patch_conflict_test` | every op kind on the test town and on one real chunk + tile (`game_realmap.h`); the conflict table of 3.4 line by line; idempotence (apply twice = once) |
-| World | `world_edit_test`, `follow_edit_test` | `replace` keeps neighbours' junctions right; lanes, signals, spawn roads follow; a car on a removed road; route overlay finds a way over a new road and round a closed one |
+| World | `world_edit_test`, `routeoverlay_test`, `road_rules_test` | `replace` keeps neighbours' junctions right; lanes, signals, spawn roads follow; cars on a road that changed; the route overlay finds a way over a new road and round a closed one, and a way taken back is what it was; traffic, people on foot, the rule monitor's limit, the navigation follow a road's rules at once |
 | Worldgen | `worldgen_road_test`, `…_bldg_test`, `…_terrain_test` + `tools/diff/worldgen_*.ts` | the C++ mesher against the original's on the same block (counts, bounds, sampled vertices within tolerance – the project's comparison method, `docs/PORT.md`) |
 | Tile patch | `tile_patch_test` | mask + overlay: no triangle of the old road left in its footprint, none lost outside; un-mask restores the index buffer bit for bit |
 | Editor | `editor_session_test`, `editor_pick_test`, `editor_select_test`, `editor_validate_test`, `editor_regen_test` | undo/redo to the same bytes; picks on a test scene return kind + ref + sub; each finding and its fix; the dirty set and what was rebuilt per op kind |
 | UI | `editor_ui_test` | the screens through the in-memory DOM: tap "Edit" → inspector shows the thing; change a value → an op; sign changer, programme strip, section strip by their model functions |
-| Game | `game_editor_test` | drive → tap → Edit → change a limit → Done → the patch is stored, the rule monitor sees the new limit after leaving |
+| Game | `game_editor_test`, `game_roads_test` | drive → tap → Edit → change a limit → Done → the patch is stored, the rule monitor sees the new limit after leaving; on the real map with the car driving itself: a limit and a closure made in the editor hold in the HUD, for the autopilot, the navigation and the planner's network without loading anew; a wider road is meshed anew in its tiles |
 | Server | (original repo) `server/tests/patches.test.ts` | the endpoint table of 3.7 |
 | Browser | `tools/dev/shot.mjs` steps | one picture per slice of the editor on a phone-sized view (slow: one browser at a time) |
 
@@ -1127,13 +1166,13 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | Slice | Content | Size | Needs | Release |
 | --- | --- | --- | --- | --- |
 | **S1 Signs** | sign changer, catalogue, combined, two-sided, custom shields and boards, bulk replace, delete; rules proposed with signs | M–L | F | 2.2.0 |
-| **S2 Road rules** | inspector for roads/junctions without mesh effect: limits, zone, access by vehicle kind, built-up, lit, names, roles, turn bans; multi-select and "select connected"; route overlay for closed roads | M | F | 2.2.0 |
+| **S2 Road rules** ✔ (roads) | **built:** the road inspector – name, number, limit per direction, zone 30/20/10/7/5 (brings its limit), direction (both / one way either way) and lanes per direction, access (`ac`), closed, no motor vehicles / lorries / buses / bicycles / pedestrians (`no`), built-up, lit; several roads selected at once (the bar's "select several", "up to the junctions", "whole street"), one change = one step with one `set` per road, "mixed" where they differ; bit keys in the applier; the route overlay; the navigation finds its way anew after an edit. **Not yet:** junction roles and turn bans (the junction view, R3), signs that follow a rule (S1 proposes them) | M | F | 2.2.0 |
 | **S3 Things** | lamps, **road mirrors**, bollards, benches; trees single / bulk / forest area; parked cars on/off, **placed cars**; hide / delete anything incl. baked (mask); box/lasso/similar selection; copy/paste and "repeat along a line" | L | F | 2.2.0 |
 | **S4 Signals I** | programme strip (durations, phases, offset, pedestrian phase), green-arrow override, lights-out rate, restore generated | M | F | 2.2.0 |
 | **S5 Patch I/O** | patch manager (mine, on/off, report, merge), settings, upload + server branch `server/patches` + CLI, `patchtool merge/refresh`, regions' `patches` entry, docs for admins | M–L | F | 2.2.0 |
 | **S6 Compare, notes, measure** | aerial drape / swipe / blink / outlines, own WMS/XYZ and local pictures with provenance, notes, measuring, snapping sheet | M | F | 2.2.0 |
 | **S7 Areas and game data I** | area tool with rules (zones 30/20/10/7/5, built-up, no pedestrians / vehicles / kinds, traffic amount, events, road-works places), petrol prices, drawn routes | M–L | F, S2 | 2.2.0 |
-| **R1 Road generator** | `worldgen` stage 1: roadmesh, roadside, median, islands, streetpaint, roadextras, terrain conform; tile overlay meshes; comparison tests against the original | XL | F2 | 2.3.0 |
+| **R1 Road generator** (stages 1–3 ✔) | **built:** `src/worldgen/meshacc`, `parking` (the bays), `roadmesh` (all of `roadmesh.ts`: surfaces, kerbs, pavements, verges, bridges, junctions, markings, arrows, crossings) – compared line by line with the original's output on 535 roads and 481 junctions of the real map (`tools/diff/worldgen_road.ts`, `worldgen_road_test`); `TileManager::overlay`; the editor's live regeneration of a changed cross-section and the same at load for whoever plays with the patch (`roadregen`). **To come:** `streetpaint`, `roadextras`, `median`, `islands`, `roadside` (frontage, tree bulbs), terrain conform, bridges' structures in the overlay, time slices | XL | F2 | 2.3.0 |
 | **R2 Cross-section editor** | the section strip, presets, width handles, parking strips, kerbs, verges, cycle lanes, **remove separation**, one-way ↔ two-way, lane counts, quick fixes | L | R1 (the strip and its model can be built before R1 lands) | 2.3.0 |
 | **R3 Lines and junctions** | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |
 | **R4 Pavements, paths, parking fields** | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |

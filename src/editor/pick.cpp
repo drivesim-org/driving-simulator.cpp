@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/geom.h"
+#include "editor/tools/road.h"
 #include "ui/mapreport.h"
 
 namespace fs::ed {
@@ -127,17 +128,9 @@ Thing edgeThing(const Edge& e, double x, double y, double z) {
   t.ref.len = e.len;
   t.ref.cls = e.cls;
   t.ref.name = e.name;
-  // (the members the inspector changes, by their names in the map's files)
-  t.record = Json::makeObject();
-  t.record.set("n", Json(e.name));
-  t.record.set("r", Json(e.ref));
-  t.record.set("c", Json(e.cls));
-  t.record.set("mf", Json(e.maxF));
-  t.record.set("mb", Json(e.maxB));
-  t.record.set("z", Json(e.zone));
-  t.record.set("ac", Json(e.access));
-  t.record.set("lf", Json(e.lanesF));
-  t.record.set("lb", Json(e.lanesB));
+  // (the members the inspector changes: editor/tools/road.h)
+  t.record = roadRecord(e);
+  roadDirectionAt(t.record, e, x, z);
   return t;
 }
 
