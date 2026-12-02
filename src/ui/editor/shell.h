@@ -192,6 +192,8 @@ class Shell {
   std::array<double, 3> snapped(const std::array<double, 3>& at);
   /** (S7) the outlines as they were last drawn (drawn anew only when they changed) */
   std::string outlinesDrawn;
+  /** (first look) the thing the inspector was last drawn for: another one's sheet begins at its top */
+  std::string inspected;
   void drawOutlines(Camera& cam);
   void drawBar();
   void drawInspector();

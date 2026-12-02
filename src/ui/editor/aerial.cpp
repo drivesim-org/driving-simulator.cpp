@@ -149,13 +149,29 @@ AerialPanel::AerialPanel(AerialHost host_) : host(std::move(host_)) {
   divider = el("div", "ed-aerial-divider");
   divider.hidden(true);
   divider.append(el("span", "ed-aerial-knob"));
+  // (first look) "alone": the button to hold lies on the picture too – the one of the panel is under the panel, which
+  // covers a phone's picture: nothing of the change was to be seen
+  holdEl = iconButton("ed-aerial-hold-float", "aerial", "", t("ed.aerial.hold"), [] {});
+  holdEl.hidden(true);
+  {
+    const std::shared_ptr<bool> live = alive_;
+    holdEl.on("pointerdown", [this, live](dom::Event& e) {
+      e.stopPropagation();
+      if (*live) held = true;
+    });
+    for (const char* type : {"pointerup", "pointercancel", "pointerleave"})
+      holdEl.on(type, [this, live](dom::Event&) {
+        if (*live) held = false;
+      });
+  }
   if (host.root) {
     host.root.prepend(layer);
     if (host.above) {
       host.root.insertBefore(creditEl, host.above);
       host.root.insertBefore(divider, host.above);
+      host.root.insertBefore(holdEl, host.above);
     } else {
-      host.root.append(creditEl, divider);
+      host.root.append(creditEl, divider, holdEl);
     }
   }
   // the divider goes with the finger that holds it
@@ -188,6 +204,7 @@ AerialPanel::~AerialPanel() {
   layer.remove();
   creditEl.remove();
   divider.remove();
+  holdEl.remove();
   if (image_) freeImage(image_);
 }
 
@@ -230,6 +247,7 @@ void AerialPanel::setOn(bool now) {
     layer.hidden(true);
     creditEl.hidden(true);
     divider.hidden(true);
+    holdEl.hidden(true);
   }
   again();
 }
@@ -242,6 +260,7 @@ void AerialPanel::close() {
   layer.hidden(true);
   creditEl.hidden(true);
   divider.hidden(true);
+  holdEl.hidden(true);
   // (off until the player switches it on again: every picture asks a service)
   on = false;
 }
@@ -401,6 +420,7 @@ void AerialPanel::frame(Camera& cam) {
       layer.hidden(true);
       creditEl.hidden(true);
       divider.hidden(true);
+      holdEl.hidden(true);
     }
     return;
   }
@@ -459,6 +479,7 @@ void AerialPanel::frame(Camera& cam) {
   }
   creditEl.hidden(credit_.empty());
   if (creditEl.textContent() != credit_) creditEl.textContent(credit_);
+  holdEl.hidden(mode != "blink");
 }
 
 // --- the player's own picture -------------------------------------------------------------------------------

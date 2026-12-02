@@ -363,7 +363,11 @@ dom::El PatchesPanel::report(const patch::StoredPatch& p) {
     }
     out.append(line);
   }
-  if (shown == 0) out.append(el("p", "ed-muted", t("ed.pm.allApplied")));
+  // (first look: "Every change was applied" stood under "Not loaded here: 10" – changes that wait are said as waiting)
+  size_t waiting = 0;
+  for (const patch::OpReport& r : loaded->report)
+    if (r.state == patch::OpState::Pending) waiting++;
+  if (shown == 0) out.append(el("p", "ed-muted", waiting > 0 ? t("ed.pm.n.pending", {{"n", static_cast<double>(waiting)}}) : t("ed.pm.allApplied")));
   if (more > 0) out.append(el("p", "ed-muted", "+ " + std::to_string(more)));
   return out;
 }

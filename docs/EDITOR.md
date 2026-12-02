@@ -1030,6 +1030,14 @@ the notes, measuring and the picture from the air as their slices come. The coun
 counted text is written with the number behind a colon, as the base dictionaries do ("Sent: 2"), so that no
 language needs a plural form the program would have to choose.
 
+After the first look at it in a browser (390×844, 844×390, 1280×800): on a phone held **upright** the bar is two
+rows (leave, undo, redo, the count, Done – under them the tools), a panel ends above the inspector's sheet; held
+**sideways** the inspector is a column at the right as on a wide screen and the panels open beside it. While a tool is
+armed (an outline drawn or pulled, the tape, a route) the sheet is away on a phone: the picture is the tool's. Switches
+are drawn boxes (`ed-tick`, icons `tickOn` / `tickOff`), rows of worded buttons wrap rather than cut their words, and
+"alone" of the picture from the air has its hold button on the picture too (the panel covers a phone's picture).
+Outlines are drawn on the ground itself, so that a corner is taken in hand where it is seen.
+
 ### 5.2 The "Edit" offer and first use
 
 Tap in the drive → the bar now reads `⤓ Teleport here · 🚗 Drive there · ✎ Edit`. First use shows three cards (what a

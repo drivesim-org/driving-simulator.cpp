@@ -64,6 +64,8 @@ const Drawing DRAWINGS[] = {
     {"up", "<path d='M6 14l6-6 6 6'/>"},
     {"down", "<path d='M6 10l6 6 6-6'/>"},
     {"check", "<path d='M5 12l5 5 9-10'/>"},
+    {"tickOff", "<rect x='4' y='4' width='16' height='16' rx='3'/>"},
+    {"tickOn", "<rect x='4' y='4' width='16' height='16' rx='3'/><path d='M8 12.5l3 3 5-6.5'/>"},
     {"signal", "<rect x='8' y='2' width='8' height='20' rx='3'/><circle cx='12' cy='7' r='1.6'/><circle cx='12' cy='12' r='1.6'/><circle cx='12' cy='17' r='1.6'/>"},
     {"area", "<path d='M5 6l9-2 6 6-3 9-10 1-2-14z' stroke-dasharray='3 2.5'/>"},
     {"route", "<circle cx='6' cy='18' r='2.2'/><circle cx='18' cy='6' r='2.2'/><path d='M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6'/>"},

@@ -29,6 +29,12 @@ WorldTap::WorldTap(WorldTapHost host_) : host(std::move(host_)) {
   bar.style("display", "none");
   bar.style("alignItems", "center");
   bar.style("gap", "6px");
+  // (2.2, the editor's first look in a browser: three offers in German are wider than a phone held upright – "Bearbeiten"
+  // lay outside the picture.  The bar is as wide as its words, never wider than the picture, and breaks into rows then.)
+  bar.style("flexWrap", "wrap");
+  bar.style("justifyContent", "center");
+  bar.style("width", "max-content");
+  bar.style("maxWidth", "calc(100vw - 16px)");
   bar.style("zIndex", "7");
   bar.style("pointerEvents", "auto");
   bar.style("touchAction", "manipulation");
@@ -174,6 +180,8 @@ void WorldTap::frame() {
   const dom::Rect u = h.ui.getBoundingClientRect();
   const double sx = r.left - u.left + ((p.x + 1) / 2) * r.width;
   const double sy = r.top - u.top + ((1 - p.y) / 2) * r.height;
+  // (2.2, first look: shown before it is measured – hidden it is 0 px wide, and the first picture put it half off the edge)
+  bar.style("display", off ? "none" : "flex");
   // (kept within the picture, clear of its edges – as wide as the bar is)
   const double half = bar.offsetWidth() / 2 + 8;
   const double bx = jsMax(half, jsMin(u.width - half, sx));

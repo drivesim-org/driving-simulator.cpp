@@ -186,6 +186,8 @@ void Shell::close() {
   downs.clear();
   closeDialog();
   root.hidden(true);
+  // (first look: left from the view from above, the drive's camera kept that view's "up" and showed the road on its side)
+  if (host.camera) host.camera->up.set(0, 1, 0);
 }
 
 void Shell::refresh() {
@@ -254,7 +256,8 @@ void Shell::drawPanel() {
     for (const LayerInfo& l : layerList()) {
       const bool shown = ed.layerShown(l.id);
       const std::string id = l.id;
-      const dom::El b = button(std::string("ed-wide ed-check") + (shown ? " on" : ""), (shown ? "☑ " : "☐ ") + t(l.label), "", [this, id, shown] { host.editor->showLayer(id, !shown); });
+      // (first look: a drawn box, ticked or not – the font's ☑ was a speck)
+      const dom::El b = iconButton(std::string("ed-wide ed-check") + (shown ? " on" : ""), shown ? "tickOn" : "tickOff", t(l.label), "", [this, id, shown] { host.editor->showLayer(id, !shown); });
       b.setAttribute("aria-pressed", shown ? "true" : "false");
       b.dataset("layer", id);
       panel.append(b);
@@ -292,7 +295,13 @@ void Shell::drawPanel() {
       // (what it was about: a kind has a name in the player's language, anything else is said as it is)
       // (lane C, S7: what is no thing with a name of its own – a station's prices, a set route, a road-works site – is said by its kind)
       const bool byKind = s.label == "ed.step.add" || s.what == "price" || s.what == "route" || s.what == "works";
-      const std::string what = byKind ? t(kindLabel(s.what)) : s.what;
+      std::string what = byKind ? t(kindLabel(s.what)) : s.what;
+      // (first look: "Moved: lamp" – a small thing's kind has a name in the player's language)
+      if (!byKind && !s.what.empty()) {
+        const std::string key = kindLabel("object:" + s.what);
+        const std::string named = t(key);
+        if (named != key) what = named;
+      }
       list.append(el("li", "", t(s.label, {{"what", what}})));
     }
     panel.append(list);
@@ -310,6 +319,13 @@ void Shell::drawInspector() {
   }
   inspector.hidden(false);
   const Thing& thing = *ed.selected;
+  // (first look: another thing's sheet begins at its top – it stood where the one before had been pushed to)
+  {
+    const std::string now = thing.kind + "\n" + thing.tile + "\n" + std::to_string(thing.ed) + "\n" +
+                            (thing.ed == patch::ED_UNKNOWN ? jsNumberText(std::round(thing.x)) + " " + jsNumberText(std::round(thing.z)) : std::string());
+    if (now != inspected) inspector.scrollTop(0);
+    inspected = now;
+  }
   // (lane B: the catalogue of signs takes the whole sheet while a plate is being chosen)
   // (… or while a plate is replaced on several posts at once)
   if (signs->replacing.empty() ? (thing.kind != "sign" || !thing.editable()) : ed.others.empty()) signs->close();
@@ -329,7 +345,7 @@ void Shell::drawInspector() {
   head.append(el("strong", "", t(kindLabel(thing.kind == "object" ? "object:" + thing.label : thing.kind))));
   const bool many = !ed.others.empty();
   if (many) head.append(el("span", "ed-muted ed-many", t("ed.many", {{"n", static_cast<double>(ed.selectedCount())}})));
-  else if (!thing.label.empty()) head.append(el("span", "ed-muted", thing.label));
+  else if (!thing.label.empty() && thing.kind != "object") head.append(el("span", "ed-muted", thing.label));
   head.append(barButton("ed-small", "close", "ed.cancel", [this] { host.editor->select(std::nullopt); }));
   inspector.append(head);
   if (!thing.editable()) {
@@ -429,7 +445,7 @@ void Shell::drawInspector() {
       }
       case PropType::Toggle: {
         const bool is = !mixed && (now.isNumber() ? now.number != 0 : now.isBool() && now.boolean);
-        row.append(button(std::string("ed-choice") + (is ? " on" : ""), mixed ? "◪" : is ? "☑" : "☐", "", [this, key, is] { host.editor->set(key, Json(is ? 0 : 1)); }));
+        row.append(button(std::string("ed-choice ed-tick") + (mixed ? " ed-tick-mixed" : is ? " on" : ""), mixed ? "◪" : is ? "☑" : "☐", "", [this, key, is] { host.editor->set(key, Json(is ? 0 : 1)); }));
         break;
       }
       case PropType::Text:
@@ -480,7 +496,9 @@ void Shell::drawOutlines(Camera& cam) {
       bool seen = o.xz.size() >= 2;
       for (size_t i = 0; i + 1 < o.xz.size() && seen; i += 2) {
         const double g = host.heightAt ? host.heightAt(o.xz[i], o.xz[i + 1]) : JS_NAN;
-        Vector3 p(o.xz[i], g == g ? g + 0.3 : view.y, o.xz[i + 1]);
+        // (on the ground itself: drawn 0.3 m above it, a corner seen from the side lay beside the place a finger on it meets
+        // the ground, and could not be taken in hand)
+        Vector3 p(o.xz[i], g == g ? g : view.y, o.xz[i + 1]);
         p.project(cam);
         // (in front of the camera; far outside the picture is fine – the page cuts the line off)
         if (!(p.z < 1) || !(std::abs(p.x) < 400) || !(std::abs(p.y) < 400)) {

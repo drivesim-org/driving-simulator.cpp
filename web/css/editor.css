@@ -5,7 +5,7 @@
 
 /* the editor's layer over the picture: the picture itself keeps the fingers, the editor's parts take theirs */
 #ui > .ed-root { pointer-events: none; }
-.ed-root { position: absolute; inset: 0; z-index: 9; }
+.ed-root { position: absolute; inset: 0; z-index: 9; --ed-top: 72px; }
 .ed-root[hidden] { display: none; }
 .ed-root .ed-bar, .ed-root .ed-inspector, .ed-root .ed-panel, .ed-root .ed-dialog { pointer-events: auto; touch-action: manipulation; }
 /* … and under them a layer over the whole picture that takes every finger on it: a tap selects, a drag moves the view */
@@ -28,7 +28,7 @@
   border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
 .ed-count { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; font-size: 14px; color: var(--muted); }
 
-.ed-hint { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 6px 14px; border-radius: 18px;
+.ed-hint { position: absolute; left: 50%; top: var(--ed-top); transform: translateX(-50%); max-width: calc(100% - 24px); padding: 6px 14px; border-radius: 18px;
   background: rgba(16, 24, 34, 0.86); color: #fff; font-size: 14px; }
 .ed-hint[hidden] { display: none; }
 
@@ -48,7 +48,7 @@
   padding: 10px 12px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.45); }
 .ed-inspector[hidden] { display: none; }
 @media (min-width: 900px) {
-  .ed-inspector { left: auto; top: 72px; bottom: 8px; width: 340px; max-height: none; }
+  .ed-inspector { left: auto; top: var(--ed-top); bottom: 8px; width: 340px; max-height: none; }
 }
 .ed-head { display: flex; align-items: center; gap: 10px; font-size: 16px; }
 .ed-muted { color: var(--muted); font-size: 14px; }
@@ -65,7 +65,7 @@
   background: rgba(255, 255, 255, 0.06); color: inherit; box-sizing: border-box; }
 
 /* the panels under the bar: add, layers, changes */
-.ed-panel { position: absolute; right: 8px; top: 72px; width: min(320px, calc(100% - 16px)); max-height: calc(100% - 90px); overflow-y: auto; display: flex;
+.ed-panel { position: absolute; right: 8px; top: var(--ed-top); width: min(320px, calc(100% - 16px)); max-height: calc(100% - var(--ed-top) - 18px); overflow-y: auto; display: flex;
   flex-direction: column; padding: 10px 12px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
 .ed-panel[hidden] { display: none; }
 @media (min-width: 900px) {
@@ -191,7 +191,7 @@
 
 /* ---------- lane C (S7): areas with rules ---------- */
 /* the bar of a tool that is armed (drawing an outline): what the taps do, and its few buttons */
-.ed-tool { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); max-width: calc(100% - 16px); display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px;
+.ed-tool { position: absolute; left: 50%; top: var(--ed-top); transform: translateX(-50%); max-width: calc(100% - 16px); display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px;
   background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); pointer-events: auto; touch-action: manipulation; }
 .ed-tool[hidden] { display: none; }
 .ed-tool-words { font-size: 14px; }
@@ -207,7 +207,7 @@
 .ed-aerial { position: absolute; overflow: hidden; pointer-events: none; }
 .ed-aerial[hidden], .ed-aerial-credit[hidden], .ed-aerial-divider[hidden] { display: none; }
 .ed-aerial-picture { position: absolute; transform-origin: 50% 50%; }
-.ed-aerial-credit { position: absolute; left: 8px; top: 122px; max-width: 62%; padding: 2px 6px; border-radius: 4px; font-size: 11px; line-height: 1.3; color: #fff;
+.ed-aerial-credit { position: absolute; left: 8px; top: calc(var(--ed-top) + 50px); max-width: 62%; padding: 2px 6px; border-radius: 4px; font-size: 11px; line-height: 1.3; color: #fff;
   background: rgba(0, 0, 0, 0.6); pointer-events: none; }
 .ed-aerial-divider { position: absolute; width: 44px; margin-left: -22px; pointer-events: auto; touch-action: none; cursor: ew-resize; }
 .ed-aerial-divider::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 3px #000; }
@@ -225,3 +225,98 @@
 .ed-hidden-row > .ed-btn.ed-list-row { flex: 1 1 0; min-width: 0; }
 .ed-baked { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .ed-road-signs { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+
+/* ---------- the first look in a browser (phone upright, phone sideways, desktop) ---------- */
+/* a phone held upright: the bar's twelve parts do not fit one row (Layers, Changes, More and Done lay outside the
+   picture) – two rows: leave, undo, redo, the count and Done; under them the tools.  What hangs under the bar moves down. */
+@media (max-width: 619px) {
+  .ed-root { --ed-top: 122px; }
+  .ed-bar { flex-wrap: wrap; gap: 4px; }
+  .ed-bar > .ed-btn { order: 2; flex: 1 1 44px; padding: 0; }
+  .ed-bar > .ed-leave, .ed-bar > .ed-leave + .ed-btn, .ed-bar > .ed-leave + .ed-btn + .ed-btn, .ed-bar > .ed-done { order: 0; flex: 0 0 auto; }
+  .ed-bar > .ed-done { padding: 0 16px; }
+  .ed-bar > .ed-count { order: 0; }
+  /* (the break between the rows) */
+  .ed-bar::after { content: ""; order: 1; flex: 0 0 100%; height: 0; margin-bottom: -4px; }
+}
+/* a panel and the inspector's sheet at once on a phone: the panel's lower rows lay under the sheet and could not be
+   reached.  Held upright the panel ends above the sheet (which is no taller than 46 % meanwhile); held sideways the
+   sheet leaves the panel's column free. */
+@media (max-width: 619px) {
+  .ed-panel:has(~ .ed-inspector:not([hidden])) { max-height: calc(54% - var(--ed-top) - 12px); }
+  .ed-panel:not([hidden]) ~ .ed-inspector.ed-tall { max-height: 46%; }
+}
+@media (min-width: 620px) and (max-width: 899px) and (min-height: 521px) {
+  .ed-panel:not([hidden]) ~ .ed-inspector { right: 336px; }
+}
+/* a phone held sideways: the sheet at the bottom took the lower half of a picture 390 px high, the selected thing's
+   mark under its edge – there the inspector is the column at the side, as on a wide screen (narrower) */
+@media (min-width: 620px) and (max-width: 899px) and (max-height: 520px) {
+  .ed-inspector, .ed-inspector.ed-tall { left: auto; top: var(--ed-top); bottom: 8px; width: 340px; max-height: none; }
+  .ed-panel { right: 356px; width: min(320px, calc(100% - 364px)); }
+}
+/* the catalogue's groups: the row is pushed along – its buttons keep their width (they were squeezed to 44 px, their words over each other) */
+.ed-sign-groups > .ed-btn { flex: 0 0 auto; }
+/* the catalogue on a phone held upright: more of the picture's height, as the kinds with an inspector of their own */
+@media (max-width: 619px) {
+  .ed-inspector:has(.ed-sign-grid) { max-height: 68%; }
+}
+/* a sign's name of one long word ("Höchstgeschwindigkeit") ran out of its tile */
+.ed-btn.ed-sign span:last-child { max-width: 100%; overflow-wrap: anywhere; }
+/* … and out of its card on the post, under the buttons beside it */
+.ed-btn.ed-plate-card > span { min-width: 0; overflow-wrap: anywhere; }
+/* a text field straight in a column (the catalogue's search, a name in a box): its 160 px are a width, not a height –
+   with few rows under it the search field stood 160 px tall */
+.ed-inspector > .ed-text, .ed-panel > .ed-text, .ed-box > .ed-text, .ed-card > .ed-text, .ed-name > .ed-text { flex: 0 0 auto; }
+/* the hint and an armed tool's bar: centred by their margins – hung at the middle with left: 50 % they were never
+   wider than half the picture, and broke into lines on a phone */
+.ed-hint, .ed-tool { left: 8px; right: 8px; width: fit-content; margin-left: auto; margin-right: auto; transform: none; max-width: calc(100% - 16px); box-sizing: border-box; }
+/* an armed tool's bar on a narrow picture: its words above, its buttons whole under them ("Finish the area" was cut off) */
+.ed-tool { flex-wrap: wrap; justify-content: flex-end; }
+.ed-tool-words { flex: 1 1 110px; min-width: 0; }
+.ed-tool > .ed-btn { flex: 0 0 auto; }
+.ed-tool > .ed-btn { font-size: 15px; }
+@media (max-width: 619px) {
+  .ed-tool { left: 8px; right: 8px; width: auto; }
+  .ed-tool-words { flex: 1 1 100%; }
+}
+/* a tool is armed on a phone (an outline is drawn or pulled, a tape laid): the picture is what it needs – the sheet of
+   the selected thing lay over it (an area's takes 68 %: no corner could be reached) and waits until the tool is done */
+@media (max-width: 899px) {
+  .ed-tool:not([hidden]) ~ .ed-inspector { display: none; }
+}
+/* cards straight in a panel (the set routes) stood on each other */
+.ed-panel > .ed-card { margin-top: 6px; }
+/* rows of buttons with words (Move · Duplicate · Delete …): each as wide as its words, on a further row where they do
+   not fit – in thirds of a narrow sheet "Duplicate" was cut off, and longer words of other languages more so */
+.ed-actions, .ed-more-actions { flex-wrap: wrap; }
+.ed-actions > .ed-btn.ed-wide, .ed-more-actions > .ed-btn.ed-wide { flex: 1 1 30%; min-width: min-content; }
+/* a plate of a post in a narrow sheet: the card with its name first, its buttons under it */
+.ed-plate { flex-wrap: wrap; justify-content: flex-end; }
+.ed-btn.ed-plate-card { flex: 1 1 150px; }
+.ed-plate > .ed-btn.ed-step { min-width: 44px; min-height: 44px; }
+/* a switch of a row (closed, both sides …): a drawn box, ticked when on – the font's ☐ and ☑ were specks on the
+   phone's picture and differ from device to device; the button keeps its sign as its words for a reader */
+.ed-btn.ed-tick { position: relative; font-size: 0; }
+.ed-btn.ed-tick::before { content: ""; width: 22px; height: 22px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 5px; }
+.ed-btn.ed-tick.on::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 12px; margin: -9px 0 0 -4px; box-sizing: border-box;
+  border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.ed-btn.ed-tick.ed-tick-mixed::after { content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 3px; margin: -1.5px 0 0 -5px; background: currentColor; }
+/* the picture from the air "alone": the button to hold, on the picture beside the credits */
+.ed-btn.ed-aerial-hold-float { position: absolute; right: 8px; top: calc(var(--ed-top) + 50px); width: 52px; height: 52px; pointer-events: auto; touch-action: none;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
+.ed-btn.ed-aerial-hold-float[hidden] { display: none; }
+/* a text field never wider than its row: its least width comes from the font (20 characters) – in Arabic 380 px, wider
+   than the sheet, which then scrolled sideways */
+.ed-text { min-width: 0; max-width: 100%; }
+/* a stepper's value in a right-to-left language: "2.1 m", not "m 2.1" (the value takes the direction of its own words) */
+.ed-ctl > output { unicode-bidi: plaintext; }
+/* the marks on the picture (what is selected, the others selected with it) lie under the editor's own parts – the
+   rings of the other selected things were drawn over the sheet and its buttons (they are added after it) */
+.ed-mark { z-index: 1; }
+.ed-bar, .ed-tool, .ed-hint, .ed-panel, .ed-inspector, .ed-dialog { z-index: 2; }
+/* a panel open on a phone: the hint ("Tap where the line ends") lay under it, at the same height – it goes to the
+   lower edge, over the sheet (it takes no fingers: a tap goes through it) */
+@media (max-width: 899px) {
+  .ed-root:has(> .ed-panel:not([hidden])) > .ed-hint { top: auto; bottom: 16px; z-index: 3; }
+}
