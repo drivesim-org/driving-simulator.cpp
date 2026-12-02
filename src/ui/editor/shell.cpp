@@ -60,7 +60,7 @@ std::string Shell::t(const std::string& key, const TrParams& params) const { ret
 
 dom::El Shell::button(const std::string& cls, const std::string& icon, const std::string& key, std::function<void()> run) {
   const std::string words = key.empty() ? std::string() : t(key);
-  const dom::El b = el("button", "btn ed-btn " + cls, icon);
+  const dom::El b = el("button", "ed-btn " + cls, icon);
   b.type("button");
   if (!words.empty()) {
     b.title(words);
@@ -272,8 +272,11 @@ void Shell::drawInspector() {
         const double v = now.isNumber() ? now.number : 0;
         const double lo = p.min, hi = p.max, step = p.step;
         const auto put = [this, key, lo, hi](double to) { host.editor->set(key, Json(std::round(std::max(lo, std::min(hi, to)) * 100) / 100)); };
-        row.append(button("ed-step", "−", "", [put, v, step] { put(v - step); }), el("output", "", (v == 0 && lo == 0 && p.unit == "km/h" ? t("ed.none") : numberText(v, step) + (p.unit.empty() ? "" : " " + p.unit))),
+        // (the stepper keeps together: − value + in one piece, under its label where the sheet is narrow)
+        const dom::El ctl = el("div", "ed-ctl");
+        ctl.append(button("ed-step", "−", "", [put, v, step] { put(v - step); }), el("output", "", (v == 0 && lo == 0 && p.unit == "km/h" ? t("ed.none") : numberText(v, step) + (p.unit.empty() ? "" : " " + p.unit))),
                    button("ed-step", "+", "", [put, v, step] { put(v + step); }));
+        row.append(ctl);
         break;
       }
       case PropType::Angle: {
@@ -281,7 +284,9 @@ void Shell::drawInspector() {
         const double rad = now.isNumber() ? now.number : 0;
         const double deg = wrap360(std::round(rad * 180 / PI));
         const auto put = [this, key](double degrees) { host.editor->set(key, Json(std::round(wrap360(degrees) * PI / 180 * 10000) / 10000)); };
-        row.append(button("ed-step", "⟲", "", [put, deg] { put(deg + 15); }), el("output", "", jsNumberText(deg) + "°"), button("ed-step", "⟳", "", [put, deg] { put(deg - 15); }));
+        const dom::El ctl = el("div", "ed-ctl");
+        ctl.append(button("ed-step", "⟲", "", [put, deg] { put(deg + 15); }), el("output", "", jsNumberText(deg) + "°"), button("ed-step", "⟳", "", [put, deg] { put(deg - 15); }));
+        row.append(ctl);
         break;
       }
       case PropType::Choice: {
