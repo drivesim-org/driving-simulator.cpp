@@ -385,6 +385,12 @@ Task<void> Game::boot(URLSearchParams q) {
   // (and the signs the map was built without – with the rules of those with a time on them, by the game's clock)
   co_await signs->init();
   extraSigns = co_await loadExtraSigns(app.map);
+  // (2.2, lane B: into each tile's list before its patches – a patch changes the game's own posts like any other)
+  if (app.patches) {
+    const std::shared_ptr<ExtraSigns> extra = extraSigns;
+    if (extra) app.patches->gameSigns = [extra](const std::string& key, std::vector<SignPost>& posts) { extra->mergeInto(key, posts); };
+    else app.patches->gameSigns = nullptr;
+  }
   if (extraSigns) {
     timedRules = std::make_unique<TimedRules>(extraSigns->rules, [] { return gameNow(); });
     rules->timed = timedRules.get();
@@ -835,7 +841,9 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     // beside the lane, lamps dropped, walls lose the pieces that reach in.  Maps built since do
     // this themselves and mark their tiles.
     // the signs the map was built without (signs.json.gz), on the ground where they stand
-    if (extraSigns) extraSigns->mergeInto(tile.key, tile.header.signs, [this](double x, double z, double y) { return footGround(x, z, y); });
+    // (2.2, lane B: they are in the list already – put there before the world editor's patches were applied to it,
+    // PatchSet::gameSigns below – and are stood on the ground here, now that there is one)
+    ExtraSigns::stand(tile.header.signs, [this](double x, double z, double y) { return footGround(x, z, y); });
     const bool clear = !(tile.header.clr && *tile.header.clr);
     if (clear) {
       clearSigns(*lanes, tile.header.signs);
@@ -847,8 +855,9 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     signs->add(tile);
     std::vector<double> discs;
     for (const SignPost& s : tile.header.signs) discs.insert(discs.end(), {s.x, s.y, s.z, 0.06});
+    // (2.2, lane B: what the world editor can place beside the lamps – a mirror, a bollard, a bench, a bin – stands in the way too)
     for (const TileObject& o : tile.header.objects)
-      if (o.k == "lamp") discs.insert(discs.end(), {o.x, o.y, o.z, 0.09});
+      if (const double post = propPost(o.k); post > 0) discs.insert(discs.end(), {o.x, o.y, o.z, post});
     const auto f32 = [&](const char* name) -> const std::vector<float>* {
       const SectionArray* a = tile.data.get(name);
       return a ? &a->f32 : nullptr;
@@ -874,6 +883,10 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     const std::vector<float>* rings = f32("collPts");
     const std::vector<uint16_t>* ringCounts = u16("collCnt");
     const std::vector<float>* segments = f32("collSeg");
+    // (2.2, lane B: the parked cars are not those of the tile's file any more – a patch took one away or put one there:
+    // the walls of their outlines follow)
+    std::vector<float> carWalls;
+    if (tile.base && patchCarWalls(segments, tile.base->cars, tile.data.parkedCars(), tile.data.carIds, carWalls)) segments = &carWalls;
     if (clear) {
       const std::vector<float> walls = clearWalls(*lanes, rings, ringCounts, segments);
       collider->add({.key = tile.key, .rings = nullptr, .ringCounts = nullptr, .ringSkip = nullptr, .segments = &walls, .discs = discs});

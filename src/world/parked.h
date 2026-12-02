@@ -56,4 +56,16 @@ std::vector<ParkedCar> unpackParked(const std::vector<int16_t>* parked, const st
 /** The four corners of a car's outline on the ground (flat x, z), shrunk by `inset` all round. */
 std::vector<double> parkedOutline(const ParkedCar& c, double inset = 0);
 
+/** Collision walls of a car's outline: x1, z1, x2, z2, base height per side (tools/mapgen/parking.ts carWalls). */
+std::vector<float> carWalls(const ParkedCar& c);
+
+/**
+ * 2.2 (the world editor): a tile's collision walls (x1, z1, x2, z2, y per wall) when its parked cars are no
+ * longer those of its file – `base`, whose walls the map build put among them: the walls of the cars that
+ * went (or stand elsewhere now) are taken out, those of the cars that came are added.  `ids`: one number per
+ * car of `now` – its place in `base`, or below 0 for a car a patch put there.  False: nothing changed (`out`
+ * is not written).
+ */
+bool patchCarWalls(const std::vector<float>* walls, const std::vector<ParkedCar>& base, const std::vector<ParkedCar>& now, const std::vector<int32_t>& ids, std::vector<float>& out);
+
 }  // namespace fs

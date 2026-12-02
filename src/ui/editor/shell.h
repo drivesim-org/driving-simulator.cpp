@@ -27,6 +27,9 @@
 
 namespace fs::ed {
 
+class SignUi;
+class ThingsUi;
+
 struct ShellHost {
   /** where the screen goes (the game's #ui element), and the picture */
   dom::El ui;
@@ -61,6 +64,21 @@ class Shell {
   /** where the view looks: the world loads round it */
   std::array<double, 2> focus() const { return {view.x, view.z}; }
 
+  // --- lane B (signs, things): what the screens of the tools need of the shell ---
+  Editor* editor() const { return host.editor; }
+  /** a text of the editor in the player's language */
+  std::string say(const std::string& key, const TrParams& params = {}) const { return t(key, params); }
+  /** a button of the editor's kind (`key`: its title, '' none) */
+  dom::El makeButton(const std::string& cls, const std::string& icon, const std::string& key, std::function<void()> run) { return button(cls, icon, key, std::move(run)); }
+  /** the sign changer (ui/editor/signs.h) */
+  std::unique_ptr<SignUi> signs;
+  /** adding, selecting several, the list of things, the tools that draw on the picture (ui/editor/library.h) */
+  std::unique_ptr<ThingsUi> things;
+  dom::El selectBtn, listBtn;
+  const ShellHost& hostOf() const { return host; }
+  void closePanel() { open_.clear(); }
+  // --- end lane B ---
+
   EditCamera view;
   /** a drag moves the selected thing (the "Move" button) */
   bool moving = false;
@@ -74,7 +92,7 @@ class Shell {
  private:
   const ShellHost host;
   bool on = false;
-  /** which panel is open: '' | 'add' | 'layers' | 'changes' */
+  /** which panel is open: '' | 'add' | 'layers' | 'changes' | 'select' | 'list' */
   std::string open_;
   struct Down {
     double x = 0, y = 0, x0 = 0, y0 = 0, t = 0;

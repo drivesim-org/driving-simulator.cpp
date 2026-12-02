@@ -89,6 +89,12 @@ class ExtraSigns {
    * or the terrain there; the file's heights are those of the road's middle).
    */
   void mergeInto(const std::string& key, std::vector<SignPost>& signs, const std::function<double(double x, double z, double yRef)>& ground = nullptr) const;
+  /**
+   * 2.2: the posts `mergeInto` added (SignPost::ed from ED_EXTRA_SIGN on) put on the ground where they stand –
+   * for when they were merged before the ground was known: the world editor's patches are applied to a tile's
+   * lists before the tile is built, and they have to see the game's own posts to change them.
+   */
+  static void stand(std::vector<SignPost>& signs, const std::function<double(double x, double z, double yRef)>& ground);
 
  private:
   std::unordered_map<std::string, std::vector<ExtraPost>> tiles;

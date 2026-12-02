@@ -41,7 +41,7 @@ struct EditorHost {
   std::string game;
   /** the height a thing stands at (a pavement, the roadside, the terrain); null: the terrain's */
   std::function<double(double x, double z, double yRef)> ground;
-  /** a layer was shown or hidden ('signs' | 'objects' | 'trees' | 'roads' | 'buildings') */
+  /** a layer was shown or hidden ('signs' | 'objects' | 'trees' | 'cars' | 'roads' | 'buildings') */
   std::function<void(const std::string& layer, bool on)> showLayer;
   /** roads were changed (the lanes and whoever follows them know already): for what keeps to a road by itself */
   std::function<void()> netChanged;
@@ -85,8 +85,25 @@ class Editor {
   bool remove();
   /** another one like it, a few metres beside it – selected afterwards */
   bool duplicate();
-  /** A new thing of a kind ('sign' | 'object' | 'tree') at a place, with the members given (others: usual ones) – selected afterwards. */
+  /** A new thing of a kind ('sign' | 'object' | 'tree' | 'parked') at a place, with the members given (others: usual ones) – selected afterwards. */
   bool add(const std::string& kind, double x, double z, Json v = Json());
+
+  // --- lane B (signs, things): a step of several operations, made by a tool (editor/tools) ---
+  /**
+   * A step as a tool made it – any operations the applier knows, on any things – put in force like the
+   * changes above.  Afterwards `select` is selected (an empty ref: what was selected, found again).
+   * False: the step is empty, or it changes a road on a map that has no chunks to change it through.
+   */
+  bool apply(Step step, const patch::Ref& select = patch::Ref());
+  /** the height a thing stands at there (the roadside, a pavement, the terrain; NaN: not known) */
+  double standAt(double x, double z, double yRef = JS_NAN) const { return groundAt(x, z, yRef); }
+  // (several things selected – the names are lane A's, who brings them with S2: `others` is what is selected
+  // beside `selected`, `adding` makes a tap add a thing or take it away again; until that is merged they stand here)
+  std::vector<Thing> others;
+  bool adding = false;
+  /** everything that is selected: `selected`, then `others` */
+  std::vector<Thing> all() const;
+  // --- end lane B ---
 
   bool undo();
   bool redo();

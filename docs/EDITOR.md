@@ -107,7 +107,7 @@ region and every build** – the anchor of the patch's references.
 | `signs` | list of `SignPost` (`tilefmt.h:165`): position, yaw, plates top to bottom as codes (`"205"`, `"1002-12"`, `"310:Name"`), height, big | position only |
 | `objects` | list of `TileObject` (`tilefmt.h:180`): kind (in practice `lamp` – ts:`tools/mapgen/objects.ts:172`), position, yaw, parameter | position only |
 | `treeXZ` + `treeHK` | per tree: place (0.1 m), height, kind (`tilefmt.h:282-290`) | position only |
-| `parked`, `parkedK` | parked cars placed by the build (`src/world/parked.h`) | position only |
+| `parked`, `parkedK` | parked cars placed by the build (`src/world/parked.h`); since S1 held as a list in the loaded tile (`UnpackedTile::parkedCars()`), which patches change and `render/parked` draws | position only |
 | `collQ`/`collCnt`/`collSkip`, `collSeg` | collision: footprint rings of buildings (with per-ring counts), wall segments | ring index |
 
 The four meshes become four `Mesh`es per tile (`TileManager::build` `src/render/tiles.cpp:184-360`); their vertex
@@ -290,10 +290,15 @@ on purpose is to be among them.
 
 A **point thing moved into another tile** is written by the editor as `del` + `add` (a `set` that leaves the tile is
 reported as unsupported): each tile is patched by itself as it loads, and the tile it arrives in does not have the
-record. Signs the game adds itself from `signs.json.gz` (`extrasigns`) are not addressable yet (`ed` = −1).
+record. Signs the game adds itself from `signs.json.gz` (`extrasigns`) are put into the tile's list **before** the
+operations are applied (`PatchSet::gameSigns`, set by the game): a post the file adds has `ed` = 1 000 000 + its place
+in the file's list for that tile (`ED_EXTRA_SIGN`) and is changed, moved or deleted like any other; a post of the tile
+whose plates the file replaces (`r`) has those plates when a patch looks at it, so an edit of them holds. (Before S1
+the game merged them after the patches, in `Game::onTile`, and such an edit was overridden at every load.) The game
+stands the added posts on the ground in `onTile` (`ExtraSigns::stand`), when there is a ground.
 
-At run time every sign, object and tree carries what it is for the editor (`SignPost::ed`, `TileObject::ed`,
-`UnpackedTile::treeIds`, `src/world/tilefmt.h`): its place in the tile's own list (the fast key `n`), or −2 and
+At run time every sign, object, tree and parked car carries what it is for the editor (`SignPost::ed`,
+`TileObject::ed`, `UnpackedTile::treeIds`, `UnpackedTile::carIds`, `src/world/tilefmt.h`): its place in the tile's own list (the fast key `n`), or −2 and
 below for a thing a patch made (`PatchSet::madeBy` gives its `p`).
 
 Rules: (1) a ref that resolves by step 3 is rewritten with the new `n`/ids when the patch is next saved by an editor
@@ -616,6 +621,47 @@ session's changes as a second tab ("Changes": every op, tap to fly there, swipe 
   | A lesson's place or a route's road no longer exists | refs | re-pick · re-route |
   | Orphaned / conflicting ops of loaded patches | applier report | open at place · drop the op |
 
+**As built in S3** (`src/editor/tools/object.{h,cpp}`, `src/ui/editor/library.{h,cpp}`; `tests/editor_things_test.cpp`,
+`tests/game_editor_things_test.cpp`) – for the things with a place of their own in a tile's list: signs, the small
+things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parked`):
+
+- **Add** (`＋`): every kind as a tile with a picture and its name, placed where the view looks; "Wood in an area";
+  what was copied.
+- **Several selected** (`⬚`; the editor's `selected` + `others`, lane A's names): "a tap adds" (a tap on a selected
+  thing takes it away again), a **box** or a **lasso** drawn on the picture with one finger (two still move the view) –
+  a thing is taken by where its foot, or a point 1.5 m above it, is on the screen –, "all like this one" (the same
+  top plate / kind of object / kind of tree / car model) within 150 m or as far as the world is loaded. Each other
+  selected thing has a small ring of its own.
+- **The inspector of several**: "Selected: n" and how many of each kind; the properties all of them have – a number
+  goes up or down by its step *from what each has* (a row of trees of several heights stays one), a choice is set for
+  all, a value that differs reads "different"; Move (a drag moves all by the way the one under the finger went),
+  Copy, Repeat along a line, Repeat as rows, Hide for now, Delete. Every one of them is **one step** of plain
+  operations (`set` / `del` / `add` / `hide`), undone as one.
+- **Copy / paste / patterns**: a copy is the things' records round their middle; "Put down the copy" places it at
+  every tap until the tool is left; "Repeat along a line" – copies every *d* metres (a stepper) from the thing to
+  where one taps; "Repeat as rows" – a grid of the same distance. Stored as their result (`add`s). Turning the copy,
+  left/right/alternate along a road and "fill an area" for other kinds than trees wait for B5.
+- **A wood**: the outline is drawn with a finger, density (4 / 7 / 12 m) and kinds (broadleaf, conifers, mixed,
+  fruit trees, shrubs) chosen under the bar; the trees are planted as plain `add tree` operations (`fillTrees`: a
+  jittered grid, the same for the same seed, none on a road or pavement; at most 3 000 a step) – not the `area`
+  rule `trees` of 3.3, which stays the plan for woods larger than a patch can list. "Remove what is in an area" is
+  the lasso and Delete.
+- **Hide for now** writes `hide`; while there is an editor the applier takes hidden things of the tiles' lists away as
+  `del` does (`PatchSet::hiding`), a game leaves them. They come back with undo; a "Hidden" list with "bring back"
+  per thing waits for the per-change revert of the Changes list (S5). Baked things (a building, a stretch of paint)
+  are not hidden yet: the mask exists (`TileManager::mask`), the building's identity comes with B1.
+- **Things here** (`🔍`): what stands within 150 m of the place looked at, the nearest first, by kind with counts; a
+  row pressed selects the thing and moves the view to it; "select all of these".
+- **Parked cars**: the tile's cars are a list (`UnpackedTile::parkedCars()`, from the sections `parked`/`parkedK`)
+  that patches change as kind `parked` (x, y, z, yaw, model, colour): one of the map build's cars taken away or
+  recoloured, one put there for good in any of the four models the game has as parked cars and its twelve colours.
+  The collision walls of the outlines follow (`patchCarWalls`, in `Game::onTile`). The driveable vehicles' models
+  (bus, lorry, tractor …) are animated models of the player's vehicle and are not placeable yet (B4).
+- **Fuel stations and retile**: `Game::onTile` runs the service stations' code again for a tile made anew; the
+  station's model goes and comes back once, cleared roofs and outlines stay cleared. One fault was found and fixed:
+  `clearRoofs` took trees under a station's roof out of the list without their numbers (`treeIds`), so every later
+  tree of such a tile carried its neighbour's number and an edit of one tree changed another.
+
 ### 4.9 Live regeneration – what each edit rebuilds
 
 The dirty set of an op is derived from the schema's `affects`:
@@ -850,6 +896,39 @@ templates drawn by `signart` from parameters: `"shield:A:49"`, `"board:blue|Kass
 carry its own SVG as an asset for a truly custom plate. Bulk: "replace every 274-50 on the selected roads by
 274-30". The sign's **rule** (what it makes the road) is offered with it: "also set the limit of this road from here
 to …" – signs and rules stay two things, but the editor proposes the pair in both directions.
+
+As built in S1 (`src/editor/tools/sign.{h,cpp}`, `src/ui/editor/signs.{h,cpp}`, `tests/editor_signs_test.cpp`,
+`tests/game_editor_signs_test.cpp`):
+
+- The **catalogue** is the 159 graphics of `web/signs` (titles from `manifest.json`) plus every sign `render/signart`
+  draws (`signArtList()`), ≈ 400 entries in seven groups (danger, priority, mandatory, prohibitions, information,
+  directions and road numbers, additional plates), searched by number or by words of the name, with the signs used
+  last as a group of their own. A tile shows the graphic, or – for a sign the game draws – a small canvas drawn by
+  the game's own code. A sign that shows something of its own (a time, a mass, a name) asks for it after it was
+  chosen: usual values as buttons, and a field to type.
+- In the inspector a post's **plates** are cards, top to bottom, each with ↑ ↓ ✕; a card pressed opens the catalogue
+  to replace it, "Add a plate" to append. The last plate taken away deletes the post. The line of codes to type
+  stays below as the quick way for who knows the numbers.
+- **Two-sided**: not a second post entry but a member of the post, `b` – the plates of its back, top to bottom
+  (`SignPost::b`, `tilefmt.h`; no file of the map build has it). One record, one pole, one `set` in the patch;
+  `SignRenderer::build` draws the back plates turned half round. The back has its own list of cards.
+- **Custom shields and boards** are codes of the official catalogue with the words after the colon, as the town sign
+  always was (`310:Name`), not the `shield:`/`board:` names first thought of: `401:7` (federal road, yellow),
+  `405:49` (motorway, blue six-cornered shield), `406:12` (junction number), `410:45` (European route), `437:Name`
+  (street name), `385:Name` (place board, green), `448` / `449:line|line|line` (blue motorway boards), and the
+  pointed direction signs `415` / `418` (yellow), `419` / `432` (white), `430` (blue, to the motorway) with `-10`
+  pointing left and `-20` right, `:Name|second line`. An own SVG as an asset waits for B4.
+- **The rule a sign stands for.** The game derives no rule from a sign: limits, zones and the built-up area are
+  members of the road. So the changer offers the pair: when the selected post carries a plate that stands for a rule
+  its road does not have – `274-N` (the limit, for the direction that reads the sign), `274.1` (zone), `325.1`
+  (walking pace), `310` / `311` (built-up area on / off), `1020-30` (residents only) – the inspector shows one button
+  saying so in words ("Set the speed limit of Schulstraße to 30 km/h"); pressed, the road is changed in the same
+  session through `MapLoader::edit`, and lanes, rule monitor and traffic have it at once. Priority (205, 206, 301,
+  306) and one-way signs (267, 220) are roles of junction arms and lane counts: they follow when S2's junction
+  inspector and R2's lanes are there. The other direction – "this road is 30 now, place the signs" – and the bulk
+  replacement over selected roads come with the multi-selection of S2/S3.
+- **Road mirror**, bollard, bench, litter bin: new kinds of `TileObject` drawn by `render/props` (`propKinds()`),
+  placed and replaced by one another through the object's "Kind"; each stands in the collider as a post.
 
 **Traffic lights.** Select a signalised junction: a top view with the arms numbered by group and a **programme
 strip**:
@@ -1126,9 +1205,9 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 
 | Slice | Content | Size | Needs | Release |
 | --- | --- | --- | --- | --- |
-| **S1 Signs** | sign changer, catalogue, combined, two-sided, custom shields and boards, bulk replace, delete; rules proposed with signs | M–L | F | 2.2.0 |
+| **S1 Signs** ✔ | sign changer, catalogue, combined, two-sided, custom shields and boards, delete; rules proposed with signs; the game's own signs (`signs.json.gz`) changeable – as built: 5.6. With it the first of S3's kinds: mirror, bollard, bench, bin, and parked cars as things (`parked`: select, colour, model, move, delete, add; the collision walls follow – `patchCarWalls`). Left for S3: bulk replace over a selection. Tests: `editor_signs_test`, `game_editor_signs_test` | M–L | F | 2.2.0 |
 | **S2 Road rules** | inspector for roads/junctions without mesh effect: limits, zone, access by vehicle kind, built-up, lit, names, roles, turn bans; multi-select and "select connected"; route overlay for closed roads | M | F | 2.2.0 |
-| **S3 Things** | lamps, **road mirrors**, bollards, benches; trees single / bulk / forest area; parked cars on/off, **placed cars**; hide / delete anything incl. baked (mask); box/lasso/similar selection; copy/paste and "repeat along a line" | L | F | 2.2.0 |
+| **S3 Things** ✔ (as built: end of 4.8; left: hiding baked things, a "Hidden" list) | lamps, **road mirrors**, bollards, benches; trees single / bulk / forest area; parked cars on/off, **placed cars**; hide / delete anything incl. baked (mask); box/lasso/similar selection; copy/paste and "repeat along a line" | L | F | 2.2.0 |
 | **S4 Signals I** | programme strip (durations, phases, offset, pedestrian phase), green-arrow override, lights-out rate, restore generated | M | F | 2.2.0 |
 | **S5 Patch I/O** | patch manager (mine, on/off, report, merge), settings, upload + server branch `server/patches` + CLI, `patchtool merge/refresh`, regions' `patches` entry, docs for admins | M–L | F | 2.2.0 |
 | **S6 Compare, notes, measure** | aerial drape / swipe / blink / outlines, own WMS/XYZ and local pictures with provenance, notes, measuring, snapping sheet | M | F | 2.2.0 |

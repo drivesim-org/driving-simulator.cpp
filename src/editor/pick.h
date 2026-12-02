@@ -21,7 +21,7 @@ namespace fs::ed {
 
 /** Something of the world as the editor holds it. */
 struct Thing {
-  /** 'sign' | 'object' | 'tree' | 'edge' | 'building' | 'ground' */
+  /** 'sign' | 'object' | 'tree' | 'parked' | 'edge' | 'building' | 'ground' */
   std::string kind;
   /** how a patch names it (empty kind: it cannot be changed – a building, the ground, a sign the game put there itself) */
   patch::Ref ref;
@@ -47,6 +47,8 @@ struct PickFilter {
   bool trees = true;
   bool roads = true;
   bool buildings = true;
+  /** (lane B) the parked cars */
+  bool cars = true;
 };
 
 struct PickWorld {
@@ -65,6 +67,8 @@ std::optional<Thing> findThing(const patch::Ref& ref, const PickWorld& w);
 Thing signThing(const LoadedTile& tile, size_t i, const patch::PatchSet* patches);
 Thing objectThing(const LoadedTile& tile, size_t i, const patch::PatchSet* patches);
 Thing treeThing(LoadedTile& tile, size_t i, const patch::PatchSet* patches);
+/** (lane B) A parked car of a loaded tile as a Thing (kind 'parked'). */
+Thing carThing(LoadedTile& tile, size_t i, const patch::PatchSet* patches);
 /** A road as a Thing, met at (x, y, z). */
 Thing edgeThing(const Edge& e, double x, double y, double z);
 

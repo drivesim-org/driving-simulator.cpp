@@ -24,14 +24,18 @@ Json object1(const std::string& key, const Json& value) {
   return j;
 }
 
-bool listKind(const std::string& k) { return k == "sign" || k == "object" || k == "tree"; }
+bool listKind(const std::string& k) { return k == "sign" || k == "object" || k == "tree" || k == "parked"; }
 
 }  // namespace
 
 Editor::Editor(EditorHost host)
-    : session(host.region, host.map ? host.map->world.json.meta.generated : std::string(), host.map ? host.map->world.json.meta.patched : std::string()), host_(std::move(host)) {}
+    : session(host.region, host.map ? host.map->world.json.meta.generated : std::string(), host.map ? host.map->world.json.meta.patched : std::string()), host_(std::move(host)) {
+  if (host_.patches) host_.patches->hiding = true;
+}
 
 Editor::~Editor() { *alive_ = false; }
+
+// (lane B: what the session hides – "delete for now" – is gone while there is an editor: PatchSet::hiding)
 
 PickWorld Editor::world() const { return PickWorld{host_.tiles, host_.map ? &host_.map->world : nullptr, host_.patches.get()}; }
 
@@ -52,6 +56,27 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
   f.trees = layerShown("trees");
   f.roads = layerShown("roads");
   f.buildings = layerShown("buildings");
+  f.cars = layerShown("cars");
+  // (lane B, until lane A's S2: with `adding` a tap adds the thing to what is selected, or takes it away again)
+  if (adding && selected) {
+    std::optional<Thing> met = pickThing(origin, dir, world(), f);
+    if (!met || !met->editable()) return selected.has_value();
+    const auto same = [&](const Thing& t) { return patch::sameThing(t.ref, met->ref); };
+    if (same(*selected)) {
+      if (!others.empty()) {
+        selected = others.back();
+        others.pop_back();
+      } else selected = std::nullopt;
+    } else if (const auto it = std::find_if(others.begin(), others.end(), same); it != others.end()) {
+      others.erase(it);
+    } else {
+      others.push_back(*selected);
+      selected = std::move(met);
+    }
+    changed();
+    return selected.has_value();
+  }
+  others.clear();
   select(pickThing(origin, dir, world(), f));
   return selected.has_value();
 }
@@ -279,6 +304,11 @@ bool Editor::add(const std::string& kind, double x, double z, Json v) {
     if (!v.has("yaw")) v.set("yaw", Json(0));
   } else if (kind == "object") {
     if (!v.has("k")) v.set("k", Json("lamp"));
+  } else if (kind == "parked") {
+    // (lane B: a saloon in silver, looking north)
+    if (!v.has("model")) v.set("model", Json(1));
+    if (!v.has("colour")) v.set("colour", Json(4));
+    if (!v.has("yaw")) v.set("yaw", Json(0));
   } else {
     if (!v.has("h")) v.set("h", Json(10));
     if (!v.has("kind")) v.set("kind", Json(0));
@@ -294,7 +324,7 @@ bool Editor::add(const std::string& kind, double x, double z, Json v) {
   o.v = std::move(v);
   Step s;
   s.label = "ed.step.add";
-  s.what = kind;
+  s.what = kind == "object" ? "object:" + o.v.at("k").asStr() : kind;
   s.ops = {o};
   const patch::Ref made = session.madeRef(kind, o.id);
   commit(std::move(s));
@@ -309,6 +339,32 @@ bool Editor::duplicate() {
   v.object.erase("y");
   return add(selected->kind, selected->x + 3, selected->z + 3, std::move(v));
 }
+
+// --- lane B ---
+std::vector<Thing> Editor::all() const {
+  std::vector<Thing> out;
+  if (selected) out.push_back(*selected);
+  out.insert(out.end(), others.begin(), others.end());
+  return out;
+}
+
+bool Editor::apply(Step step, const patch::Ref& select) {
+  if (step.ops.empty()) return false;
+  for (const patch::Op& o : step.ops)
+    if (o.t.k == "edge" && !(host_.map && host_.map->pieces)) return false;
+  const std::optional<patch::Ref> was = selected && selected->editable() ? std::optional<patch::Ref>(selected->ref) : std::nullopt;
+  commit(std::move(step));
+  if (!select.empty()) {
+    selected = std::nullopt;
+    reselect(select);
+  } else if (was) {
+    selected = std::nullopt;
+    reselect(*was);
+  }
+  changed();
+  return true;
+}
+// --- end lane B ---
 
 bool Editor::undo() {
   const Step* step = session.undo();
@@ -351,7 +407,7 @@ void Editor::showLayer(const std::string& id, bool on) {
   // (what is hidden is not selected)
   if (!on && selected) {
     const std::string& k = selected->kind;
-    const std::string layer = k == "sign" ? "signs" : k == "object" ? "objects" : k == "tree" ? "trees" : k == "edge" ? "roads" : k == "building" ? "buildings" : "";
+    const std::string layer = k == "sign" ? "signs" : k == "object" ? "objects" : k == "tree" ? "trees" : k == "parked" ? "cars" : k == "edge" ? "roads" : k == "building" ? "buildings" : "";
     if (layer == id) selected = std::nullopt;
   }
   changed();

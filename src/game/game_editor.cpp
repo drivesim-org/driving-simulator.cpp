@@ -49,7 +49,8 @@ void tileLayer(LoadedTile& tile, const std::string& id, bool on) {
     for (const ObjectPtr& part : child->children) {
       if (!part) continue;
       if (id == "trees" && part->name.rfind("trees", 0) == 0) part->visible = on;
-      else if (id == "objects" && part->name == "lamps") part->visible = on;
+      else if (id == "objects" && (part->name == "lamps" || part->name.rfind("objects:", 0) == 0)) part->visible = on;
+      else if (id == "cars" && part->name == "parkedCars") part->visible = on;
       else if (id == "signs" && part->name == "signs") child->visible = on;
     }
   }

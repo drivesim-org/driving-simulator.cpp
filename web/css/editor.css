@@ -76,3 +76,45 @@
   background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px; }
 .ed-box p { margin: 0; font-size: 15px; line-height: 1.4; }
 .ed-name { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 14px; }
+
+/* ---------- lane B: the sign changer (ui/editor/signs.h) ---------- */
+/* a post's plates, top to bottom: a card with the picture and the name, then up, down, away */
+.ed-plates { display: flex; flex-direction: column; gap: 6px; }
+.ed-plate { display: flex; align-items: center; gap: 6px; }
+.ed-btn.ed-plate-card { flex: 1 1 0; min-width: 0; min-height: 56px; justify-content: flex-start; gap: 10px; font-size: 14px; white-space: normal; text-align: left; }
+.ed-btn.ed-plate-add { flex: 0 0 auto; }
+.ed-sign-pic { width: 44px; height: 44px; flex: 0 0 auto; object-fit: contain; }
+.ed-sign-words { display: flex; align-items: center; justify-content: center; background: #f6d417; color: #111; border: 2px solid #111; border-radius: 4px;
+  font-size: 11px; font-weight: 700; overflow: hidden; box-sizing: border-box; }
+.ed-line { display: flex; align-items: center; gap: 6px; }
+.ed-line > label { flex: 1 1 130px; font-size: 14px; color: var(--muted); }
+.ed-rule { display: flex; flex-direction: column; gap: 4px; }
+/* the catalogue: the groups in one row to push along, the signs as tiles with their pictures */
+.ed-sign-groups { flex-wrap: nowrap; overflow-x: auto; flex: 0 0 auto; }
+.ed-sign-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-btn.ed-sign { flex: 1 1 96px; max-width: 150px; min-height: 104px; flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 11px; white-space: normal; text-align: center; }
+.ed-btn.ed-sign .ed-sign-pic { width: 56px; height: 56px; }
+.ed-btn.ed-sign small { font-weight: 700; font-size: 12px; }
+.ed-btn.ed-sign span:last-child { max-height: 2.4em; overflow: hidden; color: #cfd6dc; }
+.ed-sign-value .ed-btn { flex: 0 0 auto; }
+/* a choice that is a colour: a patch of it */
+.ed-btn.ed-swatch { min-width: 44px; color: #111; text-shadow: 0 0 3px #fff; }
+.ed-btn.ed-swatch.on { box-shadow: 0 0 0 3px var(--accent); }
+
+/* ---------- lane B: the things (ui/editor/library.h) ---------- */
+/* the kinds to add: tiles with a picture and a name */
+.ed-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-btn.ed-kind { flex: 1 1 88px; min-height: 72px; flex-direction: column; gap: 2px; font-size: 13px; white-space: normal; text-align: center; padding: 6px 4px; }
+.ed-kind-icon { font-size: 24px; line-height: 1; }
+/* the list of things here */
+.ed-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.ed-btn.ed-list-row { flex: 0 0 auto; justify-content: flex-start; gap: 10px; text-align: left; }
+.ed-btn.ed-list-row .ed-kind-icon { font-size: 18px; }
+.ed-btn.ed-list-row small { margin-left: auto; }
+.ed-list-kinds { margin-bottom: 6px; }
+/* the marks of the other selected things; what a finger draws: a box, or its way as dots */
+.ed-mark.ed-mark-more { width: 18px; height: 18px; margin: -9px 0 0 -9px; border-width: 2px; pointer-events: none; }
+.ed-trace { position: absolute; inset: 0; pointer-events: none; }
+.ed-trace[hidden] { display: none; }
+.ed-trace-box { position: absolute; border: 2px dashed var(--accent); background: rgba(255, 210, 60, 0.12); box-sizing: border-box; }
+.ed-trace-dot { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }

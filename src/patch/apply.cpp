@@ -185,6 +185,47 @@ struct Trees {
   }
 };
 
+/** (lane B) the cars parked in a tile */
+struct Cars {
+  std::vector<ParkedCar>& list;
+  std::vector<int32_t>& ids;
+  static constexpr double NEAR = 1.5;
+  size_t size() const { return list.size(); }
+  double x(size_t i) const { return list[i].x; }
+  double z(size_t i) const { return list[i].z; }
+  int32_t ed(size_t i) const { return ids[i]; }
+  std::string code(size_t) const { return std::string(); }
+  Json json(size_t i) const {
+    const ParkedCar& c = list[i];
+    Json j = Json::makeObject();
+    j.set("x", Json(std::round(c.x * 100) / 100));
+    j.set("y", Json(std::round(c.y * 100) / 100));
+    j.set("z", Json(std::round(c.z * 100) / 100));
+    j.set("yaw", Json(std::round(c.yaw * 10000) / 10000));
+    j.set("model", Json(c.model));
+    j.set("colour", Json(c.colour));
+    return j;
+  }
+  void put(size_t i, const Json& j) {
+    ParkedCar& c = list[i];
+    if (j.at("x").isNumber()) c.x = j.at("x").number;
+    if (j.at("y").isNumber()) c.y = j.at("y").number;
+    if (j.at("z").isNumber()) c.z = j.at("z").number;
+    if (j.at("yaw").isNumber()) c.yaw = j.at("yaw").number;
+    if (j.at("model").isNumber()) c.model = std::clamp(static_cast<int>(j.at("model").number), 0, PARKED_MODEL_COUNT - 1);
+    if (j.at("colour").isNumber()) c.colour = std::clamp(static_cast<int>(j.at("colour").number), 0, PARKED_COLOUR_COUNT - 1);
+  }
+  void erase(size_t i) {
+    list.erase(list.begin() + static_cast<long>(i));
+    ids.erase(ids.begin() + static_cast<long>(i));
+  }
+  void push(const Json& j, int32_t ed) {
+    list.emplace_back();
+    ids.push_back(ed);
+    put(ids.size() - 1, j);
+  }
+};
+
 }  // namespace
 
 const char* opStateName(OpState s) {
@@ -287,6 +328,12 @@ void PatchSet::index() {
       const std::string& kind = !o.t.empty() ? o.t.k : o.k;
       if (o.op == "hide") {
         mark(at, OpState::Applied);
+        // (lane B: in the editor a hidden thing of a tile's list is gone, as if deleted)
+        const bool placed = kind == "sign" || kind == "object" || kind == "tree" || kind == "parked";
+        if (hiding && placed) {
+          if (o.t.at.size() >= 2) byTile_[tileOf(o.t.at[0], o.t.at[1])].push_back(at);
+          else if (!o.t.tile.empty()) byTile_[o.t.tile].push_back(at);
+        }
         continue;
       }
       if (o.op == "content" && o.k == "note") {
@@ -297,7 +344,7 @@ void PatchSet::index() {
         areas_.push_back(at);
         continue;
       }
-      const bool list = kind == "sign" || kind == "object" || kind == "tree";
+      const bool list = kind == "sign" || kind == "object" || kind == "tree" || kind == "parked";
       const bool net = kind == "edge" || kind == "node" || kind == "signal";
       if (list && (o.op == "set" || o.op == "del")) {
         if (o.t.at.size() >= 2) byTile_[tileOf(o.t.at[0], o.t.at[1])].push_back(at);
@@ -365,18 +412,29 @@ long findThing(const List& l, const Ref& t, bool byNumber, int32_t made, const s
 }  // namespace
 
 void PatchSet::applyLists(const std::string& key, double cx, double cz, double size, std::vector<SignPost>& signs, std::vector<TileObject>& objects, std::vector<float>& trees,
-                          std::vector<int32_t>& treeIds, const std::function<double(double x, double z)>& ground) {
+                          std::vector<int32_t>& treeIds, const std::function<double(double x, double z)>& ground, std::vector<ParkedCar>* cars, std::vector<int32_t>* carIds) {
   index();
   for (size_t i = 0; i < signs.size(); i++) signs[i].ed = static_cast<int32_t>(i);
   for (size_t i = 0; i < objects.size(); i++) objects[i].ed = static_cast<int32_t>(i);
   treeIds.resize(trees.size() / 5);
   for (size_t i = 0; i < treeIds.size(); i++) treeIds[i] = static_cast<int32_t>(i);
+  std::vector<ParkedCar> noCars;
+  std::vector<int32_t> noCarIds;
+  if (!cars || !carIds) {
+    cars = &noCars;
+    carIds = &noCarIds;
+  }
+  carIds->resize(cars->size());
+  for (size_t i = 0; i < carIds->size(); i++) (*carIds)[i] = static_cast<int32_t>(i);
+  // (lane B: the posts the game adds itself come before the operations – they can be changed like the tile's own)
+  if (gameSigns) gameSigns(key, signs);
   const auto found = byTile_.find(key);
   if (found == byTile_.end()) return;
   const auto inside = [&](double x, double z) { return x >= cx - size / 2 && x < cx + size / 2 && z >= cz - size / 2 && z < cz + size / 2; };
   Signs signList{signs};
   Objects objectList{objects};
   Trees treeList{trees, treeIds};
+  Cars carList{*cars, *carIds};
   const auto one = [&](auto& list, const At& at, const PatchDoc& d, const Op& o) {
     if (o.op == "add") {
       Json rec = o.v;
@@ -393,7 +451,7 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
       mark(at, OpState::Orphaned, i == -2 ? "more than one thing there could be meant" : "nothing like it is there");
       return;
     }
-    if (o.op == "del") {
+    if (o.op == "del" || o.op == "hide") {
       list.erase(static_cast<size_t>(i));
       mark(at, OpState::Applied);
       return;
@@ -423,6 +481,7 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     const std::string& kind = !o.t.empty() ? o.t.k : o.k;
     if (kind == "sign") one(signList, at, d, o);
     else if (kind == "object") one(objectList, at, d, o);
+    else if (kind == "parked") one(carList, at, d, o);
     else one(treeList, at, d, o);
   }
 }
@@ -438,7 +497,7 @@ void PatchSet::applyTile(UnpackedTile& tile) {
   const SectionArray* hgt = tile.get("hgt");
   const bool plain = hgt && hgt->type == SectionType::U16 && h.terrainN > 1 && hgt->u16.size() >= static_cast<size_t>(h.terrainN) * static_cast<size_t>(h.terrainN);
   const auto ground = [&](double x, double z) { return plain ? tileGround(h, hgt->u16, x, z) : JS_NAN; };
-  applyLists(key, h.cx, h.cz, h.size, tile.header.signs, tile.header.objects, trees ? trees->f32 : none, tile.treeIds, ground);
+  applyLists(key, h.cx, h.cz, h.size, tile.header.signs, tile.header.objects, trees ? trees->f32 : none, tile.treeIds, ground, &tile.parkedCars(), &tile.carIds);
 }
 
 // --- the road network -----------------------------------------------------------------------------------

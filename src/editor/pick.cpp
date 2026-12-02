@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "editor/pick.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "core/geom.h"
+#include "render/props.h"
 #include "ui/mapreport.h"
 
 namespace fs::ed {
@@ -108,6 +110,30 @@ Thing treeThing(LoadedTile& tile, size_t i, const patch::PatchSet* patches) {
   return t;
 }
 
+// (lane B)
+Thing carThing(LoadedTile& tile, size_t i, const patch::PatchSet* patches) {
+  Thing t;
+  t.kind = "parked";
+  const std::vector<ParkedCar>& cars = tile.data.parkedCars();
+  if (i >= cars.size()) return t;
+  const ParkedCar& c = cars[i];
+  t.x = c.x;
+  t.y = c.y;
+  t.z = c.z;
+  t.record = Json::makeObject();
+  t.record.set("x", Json(round2(c.x)));
+  t.record.set("y", Json(round2(c.y)));
+  t.record.set("z", Json(round2(c.z)));
+  t.record.set("yaw", Json(std::round(c.yaw * 10000) / 10000));
+  t.record.set("model", Json(c.model));
+  t.record.set("colour", Json(c.colour));
+  t.label = PARKED_MODELS[std::clamp(c.model, 0, PARKED_MODEL_COUNT - 1)].name;
+  t.tile = tile.key;
+  t.ed = i < tile.data.carIds.size() ? tile.data.carIds[i] : patch::ED_UNKNOWN;
+  t.ref = listRef("parked", tile.key, t.ed, c.x, c.z, "", patches);
+  return t;
+}
+
 Thing edgeThing(const Edge& e, double x, double y, double z) {
   Thing t;
   t.kind = "edge";
@@ -174,7 +200,12 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
     if (filter.signs)
       for (size_t i = 0; i < h.signs.size(); i++) offer(tile, 0, i, h.signs[i].x, h.signs[i].y, h.signs[i].z, h.signs[i].h + 0.9 * static_cast<double>(std::max<size_t>(1, h.signs[i].s.size())), 0.4);
     if (filter.objects)
-      for (size_t i = 0; i < h.objects.size(); i++) offer(tile, 1, i, h.objects[i].x, h.objects[i].y, h.objects[i].z, h.objects[i].k == "lamp" ? 8 : 1.2, 0.35);
+      for (size_t i = 0; i < h.objects.size(); i++) offer(tile, 1, i, h.objects[i].x, h.objects[i].y, h.objects[i].z, propHeight(h.objects[i].k), 0.35);
+    if (filter.cars) {
+      // (lane B: a car is met like a thick, low post)
+      const std::vector<ParkedCar>& cars = tile.data.parkedCars();
+      for (size_t i = 0; i < cars.size(); i++) offer(tile, 3, i, cars[i].x, cars[i].y, cars[i].z, 1.4, 1.1);
+    }
     if (filter.trees) {
       const SectionArray* trees = tile.data.get("trees");
       if (trees)
@@ -185,7 +216,10 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
     }
   }
   if (bestTile) {
-    Thing t = bestKind == 0 ? signThing(*bestTile, bestAt, w.patches) : bestKind == 1 ? objectThing(*bestTile, bestAt, w.patches) : treeThing(*bestTile, bestAt, w.patches);
+    Thing t = bestKind == 0   ? signThing(*bestTile, bestAt, w.patches)
+              : bestKind == 1 ? objectThing(*bestTile, bestAt, w.patches)
+              : bestKind == 3 ? carThing(*bestTile, bestAt, w.patches)
+                              : treeThing(*bestTile, bestAt, w.patches);
     return t;
   }
   if (!spot) return std::nullopt;
@@ -233,6 +267,10 @@ std::optional<Thing> findThing(const patch::Ref& ref, const PickWorld& w) {
     } else if (ref.k == "object") {
       for (size_t i = 0; i < tile.header.objects.size(); i++)
         if (same(tile.header.objects[i].ed)) return objectThing(tile, i, w.patches);
+    } else if (ref.k == "parked") {
+      tile.data.parkedCars();
+      for (size_t i = 0; i < tile.data.carIds.size(); i++)
+        if (same(tile.data.carIds[i])) return carThing(tile, i, w.patches);
     } else if (ref.k == "tree") {
       for (size_t i = 0; i < tile.data.treeIds.size(); i++)
         if (same(tile.data.treeIds[i])) return treeThing(tile, i, w.patches);

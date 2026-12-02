@@ -632,20 +632,21 @@ void screen() {
 
   // the panels: add, layers, changes
   shell.addBtn.click();
-  CHECK(!shell.panel.hidden() && shell.panel.querySelectorAll(".ed-btn").size() == 3, "add: three kinds");
+  // (since S3: every kind the game can place – a sign, the five small things, a tree, a car, a wood)
+  CHECK(!shell.panel.hidden() && shell.panel.querySelectorAll(".ed-btn").size() == 9 && shell.panel.querySelectorAll(".ed-btn")[6].dataset("kind") == "tree", "add: the kinds");
   const size_t treesBefore = p.trees(p.west()) + p.trees(p.east());
-  shell.panel.querySelectorAll(".ed-btn")[2].click();
+  shell.panel.querySelectorAll(".ed-btn")[6].click();
   CHECK(p.trees(p.west()) + p.trees(p.east()) == treesBefore + 1 && ed.selected && ed.selected->kind == "tree" && shell.panel.hidden(), "a tree where the view looks");
   CHECK(wordsOf(shell.inspector).find("Kind of tree") != std::string::npos && shell.inspector.querySelectorAll(".ed-choice").size() == 4, "its inspector: four kinds of tree");
   shell.inspector.querySelectorAll(".ed-choice")[1].click();
   CHECK(ed.selected->record.at("kind").number == 1 && shell.inspector.querySelectorAll(".ed-choice")[1].matches(".on"), "a conifer now");
   shell.layersBtn.click();
   std::vector<El> layers = shell.panel.querySelectorAll(".ed-check");
-  CHECK(layers.size() == 5 && layers[2].dataset("layer") == "trees" && layers[2].getAttribute("aria-pressed") == "true", "the layers");
-  if (layers.size() == 5) layers[2].click();
+  CHECK(layers.size() == 6 && layers[2].dataset("layer") == "trees" && layers[2].getAttribute("aria-pressed") == "true", "the layers");
+  if (layers.size() == 6) layers[2].click();
   CHECK(!ed.layerShown("trees") && !ed.selected && shell.inspector.hidden(), "trees hidden");
   layers = shell.panel.querySelectorAll(".ed-check");
-  if (layers.size() == 5) {
+  if (layers.size() == 6) {
     CHECK(layers[2].getAttribute("aria-pressed") == "false", "the panel says so");
     layers[2].click();
   }

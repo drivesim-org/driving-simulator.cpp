@@ -443,7 +443,7 @@ void describe(PatchDoc& d) {
   for (const Op& o : d.ops) {
     const std::string& kind = !o.t.empty() ? o.t.k : o.k;
     const bool net = kind == "edge" || kind == "node" || kind == "signal";
-    const bool tile = kind == "sign" || kind == "object" || kind == "tree";
+    const bool tile = kind == "sign" || kind == "object" || kind == "tree" || kind == "parked";
     if (o.op == "hide") continue;
     if (net) needs.insert("net");
     if (tile) needs.insert("tile-attr");

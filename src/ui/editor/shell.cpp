@@ -2,10 +2,13 @@
 #include "ui/editor/shell.h"
 
 #include <cmath>
+#include <cstdio>
 
 #include "core/js.h"
 #include "game/spawnplace.h"
 #include "platform/plat.h"
+#include "ui/editor/library.h"
+#include "ui/editor/signs.h"
 #include "ui/editor/texts.h"
 
 namespace fs::ed {
@@ -111,6 +114,8 @@ Shell::Shell(ShellHost host_) : host(std::move(host_)) {
     e.preventDefault();
     view.zoom(std::exp(e.deltaY * 0.0012));
   });
+  signs = std::make_unique<SignUi>(*this);
+  things = std::make_unique<ThingsUi>(*this);
   if (host.editor)
     host.editor->onChange = [this, live] {
       if (*live && on) refresh();
@@ -154,11 +159,13 @@ void Shell::close() {
 }
 
 void Shell::refresh() {
+  // (lane B: the other selected things as they are now)
+  refreshChosen(*host.editor);
   drawBar();
   drawInspector();
   drawPanel();
   const Editor& ed = *host.editor;
-  hint.textContent(moving ? t("ed.hint.move") : ed.selected ? std::string() : t("ed.hint.select"));
+  hint.textContent(!things->tool.empty() ? things->hint() : moving ? t("ed.hint.move") : ed.selected ? std::string() : t("ed.hint.select"));
   hint.hidden(hint.textContent().empty());
 }
 
@@ -184,27 +191,26 @@ void Shell::drawBar() {
   changesBtn = button(open_ == "changes" ? "on" : "", "☰", "ed.changes", [toggle] { toggle("changes"); });
   doneBtn = button("ed-done", t("ed.done"), "", [this] { askDone(); });
   doneBtn.disabled(ed.session.empty());
-  bar.append(leaveBtn, undoBtn, redoBtn, count, viewBtn, addBtn, layersBtn, changesBtn, doneBtn);
+  // (lane B: selecting several things, and the list of the things here)
+  selectBtn = button(open_ == "select" || ed.adding || things->tool == "box" || things->tool == "lasso" ? "on" : "", "⬚", "ed.select", [toggle] { toggle("select"); });
+  listBtn = button(open_ == "list" ? "on" : "", "🔍", "ed.list", [toggle] { toggle("list"); });
+  bar.append(leaveBtn, undoBtn, redoBtn, count, viewBtn, selectBtn, addBtn, listBtn, layersBtn, changesBtn, doneBtn);
 }
 
 void Shell::drawPanel() {
   Editor& ed = *host.editor;
   panel.replaceChildren();
-  panel.hidden(open_.empty());
+  // (lane B: a tool that is armed shows its settings where the panels are)
+  const bool tool = open_.empty() && (things->tool == "forest" || things->tool == "line");
+  panel.hidden(open_.empty() && !tool);
+  if (tool) things->drawTool(panel);
   if (open_.empty()) return;
   if (open_ == "add") {
-    panel.append(el("h3", "", t("ed.add")));
-    const dom::El row = el("div", "ed-choices");
-    for (const char* kind : {"sign", "object", "tree"}) {
-      const std::string k = kind;
-      row.append(button("ed-wide", t(kindLabel(k)), "", [this, k] {
-        // (where the view looks: in the middle of the picture)
-        open_.clear();
-        host.editor->add(k, view.x, view.z);
-        refresh();
-      }));
-    }
-    panel.append(row);
+    things->drawAdd(panel);
+  } else if (open_ == "select") {
+    things->drawSelect(panel);
+  } else if (open_ == "list") {
+    things->drawList(panel);
   } else if (open_ == "layers") {
     panel.append(el("h3", "", t("ed.layers")));
     for (const LayerInfo& l : layerList()) {
@@ -239,8 +245,19 @@ void Shell::drawInspector() {
   }
   inspector.hidden(false);
   const Thing& thing = *ed.selected;
+  // (lane B: the catalogue of signs takes the whole sheet while a plate is being chosen)
+  if (thing.kind != "sign" || !thing.editable()) signs->close();
+  if (signs->choosing) {
+    signs->drawCatalogue(inspector);
+    return;
+  }
+  // (lane B: several things – what they have in common, and what is done to all of them)
+  if (!ed.others.empty()) {
+    things->drawMany(inspector);
+    return;
+  }
   const dom::El head = el("div", "ed-head");
-  head.append(el("strong", "", t(kindLabel(thing.kind))));
+  head.append(el("strong", "", t(kindLabel(thing.kind == "object" ? "object:" + thing.label : thing.kind))));
   if (!thing.label.empty()) head.append(el("span", "ed-muted", thing.label));
   head.append(button("ed-small", "✕", "ed.cancel", [this] { host.editor->select(std::nullopt); }));
   inspector.append(head);
@@ -248,7 +265,7 @@ void Shell::drawInspector() {
     inspector.append(el("p", "ed-muted", t("ed.notEditable")));
     return;
   }
-  const bool placed = thing.kind == "sign" || thing.kind == "object" || thing.kind == "tree";
+  const bool placed = thing.kind == "sign" || thing.kind == "object" || thing.kind == "tree" || thing.kind == "parked";
   if (placed) {
     const dom::El acts = el("div", "ed-actions");
     acts.append(button(std::string("ed-wide") + (moving ? " on" : ""), "✥ " + t("ed.move"), "", [this] {
@@ -260,7 +277,10 @@ void Shell::drawInspector() {
                   host.editor->remove();
                 }));
     inspector.append(acts);
+    things->drawOne(inspector);
   }
+  // (lane B: a post's plates as pictures, with the catalogue behind them)
+  if (thing.kind == "sign") signs->drawPost(inspector);
   for (const Property& p : propertiesOf(thing.kind)) {
     const Json& now = patch::memberAt(thing.record, p.key);
     const dom::El row = el("div", "ed-row");
@@ -292,9 +312,17 @@ void Shell::drawInspector() {
       case PropType::Choice: {
         const dom::El set = el("div", "ed-choices");
         for (const PropOption& o : p.options) {
-          const bool is = now.isNumber() && now.number == o.value;
-          const double value = o.value;
-          set.append(button(std::string("ed-choice") + (is ? " on" : ""), o.plain ? o.label : t(o.label), "", [this, key, value] { host.editor->set(key, Json(value)); }));
+          // (lane B: a value that is words – an object's kind –, and one shown as a patch of colour)
+          const bool is = o.text.empty() ? now.isNumber() && now.number == o.value : now.isString() && now.str == o.text;
+          const Json value = o.text.empty() ? Json(o.value) : Json(o.text);
+          const dom::El b = button(std::string("ed-choice") + (is ? " on" : ""), o.colour >= 0 ? std::string(is ? "✓" : "") : o.plain ? o.label : t(o.label), "", [this, key, value] { host.editor->set(key, value); });
+          if (o.colour >= 0) {
+            char css[16];
+            std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(o.colour));
+            b.style("background", css);
+            b.toggleClass("ed-swatch", true);
+          }
+          set.append(b);
         }
         row.append(set);
         break;
@@ -401,6 +429,11 @@ bool Shell::rayAt(double cx, double cy) {
 }
 
 void Shell::tap(double cx, double cy) {
+  // (lane B: a tap says where the copies go, or where the line ends)
+  if (things->places()) {
+    things->tapAt(cx, cy);
+    return;
+  }
   if (!rayAt(cx, cy)) return;
   moving = false;
   host.editor->tap(ray.ray.origin, ray.ray.direction);
@@ -429,6 +462,9 @@ void Shell::pointerMove(dom::Event& e) {
         const std::optional<GroundPoint> g = rayGround(o.x, o.y, o.z, dir.x, dir.y, dir.z, host.heightAt, 2500);
         if (g) moveAt = std::array<double, 3>{g->x, g->y, g->z};
       }
+    } else if (dragged && things->draws() && !d.mouseOther) {
+      // (lane B: the finger draws a box, a lasso, a wood's outline)
+      things->dragTo(d.x0, d.y0, e.clientX, e.clientY);
     } else if (dragged) {
       // (the other mouse button moves the place looked at, as two fingers do)
       if (d.mouseOther) view.pan(dx, dy);
@@ -460,9 +496,17 @@ void Shell::pointerUp(dom::Event& e, bool cancelled) {
     moveAt = std::nullopt;
     if (!cancelled) {
       moving = false;
-      host.editor->moveTo(at[0], at[2]);
+      // (lane B: several things go together, each by the way the one under the finger went)
+      Editor& ed = *host.editor;
+      if (!ed.others.empty() && ed.selected) moveThings(ed, chosen(ed), at[0] - ed.selected->x, at[2] - ed.selected->z);
+      else ed.moveTo(at[0], at[2]);
       refresh();
     }
+    return;
+  }
+  // (lane B: what the finger drew is done)
+  if (things->draws() && dragged && downs.empty()) {
+    things->dragEnd(cancelled);
     return;
   }
   if (cancelled || dragged || d.mouseOther || !downs.empty()) return;
@@ -487,6 +531,7 @@ void Shell::frame(Camera& cam) {
   cam.lookAt(view.x, view.y, view.z);
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld(true);
+  things->frame(cam);
   // the mark of what is selected (or of where it is being moved to)
   const Editor& ed = *host.editor;
   if (!ed.selected) {
