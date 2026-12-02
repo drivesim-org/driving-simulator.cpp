@@ -88,5 +88,10 @@
   "hud.fuelUseOff": "연료 소모 꺼짐",
   "fuelSim": "연료 시뮬레이션: 엔진이 연료를 소모함",
   "fuelSimNote": "주행하면 연료 탱크가 줄어듭니다. 잔량 경고등이 켜지고 탱크가 비면 엔진이 멈춥니다 – 주유소에서 주유하세요. 꺼짐: 탱크가 그대로 유지됩니다.",
-  "resultContinue": "주행 계속하기"
+  "resultContinue": "주행 계속하기",
+  "map2.sort": "정렬",
+  "map2.sortBest": "정확도순",
+  "map2.sort.near": "가까운 순",
+  "map2.sort.az": "가나다순",
+  "map2.sort.kind": "종류별"
 }

@@ -2535,5 +2535,10 @@
 "hud.fuelUseOff":"油耗模拟：关",
 "fuelSim":"燃油模拟：发动机消耗燃油",
 "fuelSimNote":"行驶时油箱会逐渐变空；备用油量灯会亮起，油箱空了发动机就会熄火——请到加油站加油。关闭时：油箱保持现状。",
-"resultContinue":"继续驾驶"
+"resultContinue":"继续驾驶",
+"map2.sort":"排序",
+"map2.sortBest":"最匹配",
+"map2.sort.near":"最近",
+"map2.sort.az":"按名称",
+"map2.sort.kind":"按类型"
 }

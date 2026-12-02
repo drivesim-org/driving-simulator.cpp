@@ -2535,5 +2535,10 @@
 "hud.fuelUseOff":"consumo di carburante disattivato",
 "fuelSim":"Simulazione del carburante: il motore consuma carburante",
 "fuelSimNote":"Guidando il serbatoio si svuota; si accende la spia della riserva e a serbatoio vuoto il motore si spegne – fai rifornimento a un distributore. Disattivato: il serbatoio resta com'è.",
-"resultContinue":"Continua la guida"
+"resultContinue":"Continua la guida",
+"map2.sort":"Ordine",
+"map2.sortBest":"Più pertinenti",
+"map2.sort.near":"Più vicini",
+"map2.sort.az":"A–Z",
+"map2.sort.kind":"Per tipo"
 }

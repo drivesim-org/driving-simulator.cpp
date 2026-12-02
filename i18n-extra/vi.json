@@ -88,5 +88,10 @@
   "hud.fuelUseOff": "tiêu hao nhiên liệu: tắt",
   "fuelSim": "Mô phỏng nhiên liệu: động cơ tiêu hao nhiên liệu",
   "fuelSimNote": "Khi lái, bình nhiên liệu vơi dần; đèn báo dự trữ sáng, hết nhiên liệu thì động cơ tắt – hãy đổ ở cây xăng. Tắt: bình giữ nguyên như hiện tại.",
-  "resultContinue": "Tiếp tục lái"
+  "resultContinue": "Tiếp tục lái",
+  "map2.sort": "Thứ tự",
+  "map2.sortBest": "Phù hợp nhất",
+  "map2.sort.near": "Gần nhất",
+  "map2.sort.az": "A–Z",
+  "map2.sort.kind": "Theo loại"
 }

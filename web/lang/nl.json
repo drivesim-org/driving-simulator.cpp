@@ -2535,5 +2535,10 @@
 "hud.fuelUseOff":"brandstofverbruik uit",
 "fuelSim":"Brandstofsimulatie: de motor verbruikt brandstof",
 "fuelSimNote":"Tijdens het rijden raakt de tank leeg; het reservelampje gaat branden en met een lege tank slaat de motor af – tank bij een tankstation. Uit: de tank blijft zoals hij is.",
-"resultContinue":"Rit voortzetten"
+"resultContinue":"Rit voortzetten",
+"map2.sort":"Volgorde",
+"map2.sortBest":"Beste match",
+"map2.sort.near":"Dichtstbij",
+"map2.sort.az":"A–Z",
+"map2.sort.kind":"Op soort"
 }

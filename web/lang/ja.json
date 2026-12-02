@@ -2535,5 +2535,10 @@
 "hud.fuelUseOff":"燃料消費：オフ",
 "fuelSim":"燃料シミュレーション：エンジンが燃料を消費する",
 "fuelSimNote":"走るとタンクが減ります。残量警告灯が点き、空になるとエンジンが止まります――ガソリンスタンドで給油してください。オフ：タンクはそのままです。",
-"resultContinue":"走行を続ける"
+"resultContinue":"走行を続ける",
+"map2.sort":"並び順",
+"map2.sortBest":"一致度順",
+"map2.sort.near":"近い順",
+"map2.sort.az":"名前順",
+"map2.sort.kind":"種類順"
 }

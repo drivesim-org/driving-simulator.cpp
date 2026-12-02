@@ -88,5 +88,10 @@
   "hud.fuelUseOff": "potrošnja goriva isključena",
   "fuelSim": "Simulacija goriva: motor troši gorivo",
   "fuelSimNote": "Tijekom vožnje spremnik se prazni; pali se žaruljica rezerve, a s praznim spremnikom motor se gasi – natoči gorivo na benzinskoj postaji. Isključeno: spremnik ostaje kakav jest.",
-  "resultContinue": "Nastavi vožnju"
+  "resultContinue": "Nastavi vožnju",
+  "map2.sort": "Redoslijed",
+  "map2.sortBest": "Najbolje podudaranje",
+  "map2.sort.near": "Najbliže",
+  "map2.sort.az": "A–Ž",
+  "map2.sort.kind": "Po vrsti"
 }

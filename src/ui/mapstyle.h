@@ -63,6 +63,8 @@ struct MapPrefs {
   bool online = true;
   /** 2.1.2: the order regions are listed in (the region search, the settings' list): '' as the index gives them, 'az', 'za' (ui/placesearch.h regionOrder) */
   std::string regionSort;
+  /** 2.1.3: the order the map's search lists its hits in: '' as found (the best fits first), 'near', 'az', 'kind' (ui/placesearch.h sortPlaceHits) */
+  std::string searchSort;
 };
 
 MapPrefs loadMapPrefs();

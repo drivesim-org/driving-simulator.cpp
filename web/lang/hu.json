@@ -2535,5 +2535,10 @@
 "hud.fuelUseOff":"üzemanyag-fogyasztás kikapcsolva",
 "fuelSim":"Üzemanyag-szimuláció: a motor üzemanyagot fogyaszt",
 "fuelSimNote":"Vezetés közben fogy a tank; kigyullad a tartaléklámpa, üres tankkal leáll a motor – tankolj egy benzinkúton. Kikapcsolva: a tank úgy marad, ahogy van.",
-"resultContinue":"Vezetés folytatása"
+"resultContinue":"Vezetés folytatása",
+"map2.sort":"Sorrend",
+"map2.sortBest":"Legjobb találat",
+"map2.sort.near":"Legközelebbi",
+"map2.sort.az":"A–Z",
+"map2.sort.kind":"Típus szerint"
 }

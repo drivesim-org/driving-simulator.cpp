@@ -88,5 +88,10 @@
   "hud.fuelUseOff": "consumul de carburant dezactivat",
   "fuelSim": "Simularea carburantului: motorul consumă carburant",
   "fuelSimNote": "În timpul mersului rezervorul se golește; se aprinde martorul de rezervă, iar cu rezervorul gol motorul se oprește – alimentează la o benzinărie. Dezactivat: rezervorul rămâne cum este.",
-  "resultContinue": "Continuă cursa"
+  "resultContinue": "Continuă cursa",
+  "map2.sort": "Ordine",
+  "map2.sortBest": "Cele mai potrivite",
+  "map2.sort.near": "Cele mai apropiate",
+  "map2.sort.az": "A–Z",
+  "map2.sort.kind": "După tip"
 }

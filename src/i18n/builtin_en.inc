@@ -2536,5 +2536,10 @@ R"FSLANG({
 "hud.fuelUseOff":"fuel consumption off",
 "fuelSim":"Fuel simulation: the engine uses fuel",
 "fuelSimNote":"The tank empties as you drive; the reserve lamp lights, and with an empty tank the engine stops – fill up at a fuel station. Off: the tank stays as it is.",
-"resultContinue":"Continue the drive"
+"resultContinue":"Continue the drive",
+"map2.sort":"Order",
+"map2.sortBest":"Best match",
+"map2.sort.near":"Nearest",
+"map2.sort.az":"A–Z",
+"map2.sort.kind":"By kind"
 })FSLANG"

@@ -2535,5 +2535,10 @@
 "hud.fuelUseOff":"zużycie paliwa wyłączone",
 "fuelSim":"Symulacja paliwa: silnik zużywa paliwo",
 "fuelSimNote":"Podczas jazdy bak się opróżnia; zapala się kontrolka rezerwy, a z pustym bakiem silnik gaśnie – zatankuj na stacji paliw. Wyłączone: bak zostaje taki, jaki jest.",
-"resultContinue":"Kontynuuj jazdę"
+"resultContinue":"Kontynuuj jazdę",
+"map2.sort":"Kolejność",
+"map2.sortBest":"Najlepsze dopasowanie",
+"map2.sort.near":"Najbliższe",
+"map2.sort.az":"A–Ż",
+"map2.sort.kind":"Według rodzaju"
 }

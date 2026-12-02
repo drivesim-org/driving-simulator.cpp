@@ -2535,5 +2535,10 @@
 "hud.fuelUseOff":"konsumi i karburantit joaktiv",
 "fuelSim":"Simulimi i karburantit: motori harxhon karburant",
 "fuelSimNote":"Gjatë ngasjes rezervuari zbrazet; ndizet llamba e rezervës dhe me rezervuar bosh motori fiket – furnizohu në një pikë karburanti. Joaktiv: rezervuari mbetet siç është.",
-"resultContinue":"Vazhdo ngarjen"
+"resultContinue":"Vazhdo ngarjen",
+"map2.sort":"Renditja",
+"map2.sortBest":"Përputhja më e mirë",
+"map2.sort.near":"Më afër",
+"map2.sort.az":"A–Zh",
+"map2.sort.kind":"Sipas llojit"
 }

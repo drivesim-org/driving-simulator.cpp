@@ -108,4 +108,17 @@ std::vector<PlaceHit> searchRegions(const std::string& query, const std::vector<
  */
 std::vector<size_t> regionOrder(const std::vector<std::string>& names, const std::string& order);
 
+/** 2.1.3: the orders the map's search may list its hits in (MapPrefs.searchSort; the first is the default) */
+inline const std::vector<std::string> SEARCH_SORTS = {"", "near", "az", "kind"};
+
+/**
+ * 2.1.3 (issue #2 item 9): What the map's search found, in the order the player chose:
+ * '' as found (the best fits first – the default), 'near' the nearest to (`x`, `z`) first,
+ * 'az' by their names A–Z (as German sorts them: compareGerman), 'kind' by what they are –
+ * towns, stops, lines, streets and addresses, places the online search found on this map,
+ * regions, places in other regions, places elsewhere – and the nearest first within a kind.
+ * Equal ones keep their order.
+ */
+void sortPlaceHits(std::vector<PlaceHit>& hits, const std::string& order, double x, double z);
+
 }  // namespace fs

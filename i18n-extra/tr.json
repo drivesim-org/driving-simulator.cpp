@@ -88,5 +88,10 @@
   "hud.fuelUseOff": "yakıt tüketimi kapalı",
   "fuelSim": "Yakıt simülasyonu: motor yakıt tüketir",
   "fuelSimNote": "Sürüş sırasında depo azalır; yedek lambası yanar ve depo boşalınca motor durur – bir akaryakıt istasyonunda yakıt alın. Kapalı: depo olduğu gibi kalır.",
-  "resultContinue": "Sürüşe devam et"
+  "resultContinue": "Sürüşe devam et",
+  "map2.sort": "Sıralama",
+  "map2.sortBest": "En iyi eşleşme",
+  "map2.sort.near": "En yakın",
+  "map2.sort.az": "A–Z",
+  "map2.sort.kind": "Türe göre"
 }
