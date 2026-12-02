@@ -111,12 +111,13 @@ void applier() {
   edtest::forgetDevice();
   {
     patch::PatchStore store;
-    store.put(*docOf("p-areas0000000003", {areaOp("a1", SQUARE, "{\"zone\":20,\"out\":0,\"urban\":true}")}), "");
+    store.put(*docOf("p-areas0000000003", {areaOp("a1", SQUARE, "{\"zone\":20,\"out\":0,\"urban\":true,\"roadworks\":0}")}), "");
     TownMap m(&store);
     CHECK(zoned(m.map->world, 20) == 3, "three roads in the zone: %d", zoned(m.map->world, 20));
     for (const Edge* e : m.map->world.edges)
       if (e && e->zone == 20) CHECK(e->maxF == 20 && e->maxB == 20 && (e->flags & EF_URBAN) != 0, "a zone's road has its limit and is built-up");
     CHECK(m.record().out && *m.record().out == 0, "the lights in it never fail");
+    for (const Edge* e : m.map->world.edges) CHECK(!e || e->works == (e->zone == 20 ? 0 : 1), "no road works on the roads of the area, as everywhere outside");
     CHECK(m.set->count(patch::OpState::Applied) == 1, "applied: %s", m.set->reportText().c_str());
   }
   // … and deleted by the player's own patch: the map as it is
@@ -327,6 +328,21 @@ void screen() {
   rule("urban").querySelectorAll(".ed-choice")[1].click();
   plat::native::wait(ed.settled());
   CHECK(ed.selected->record.at("rule").at("urban").boolean && wordsOf(rule("urban").querySelector(".ed-choice.on")) == "Yes", "built-up");
+  // who may not use its roads
+  CHECK(shell->inspector.querySelectorAll(".ed-area-no .ed-choice").size() == 6 && wordsOf(shell->inspector.querySelector(".ed-area-no .ed-choice")) == "No pedestrians", "the switches of who may not use the roads");
+  shell->inspector.querySelector(".ed-area-no .ed-choice").click();
+  shell->inspector.querySelector(".ed-area-no .ed-choice[data-no=\"4\"]").click();
+  plat::native::wait(ed.settled());
+  {
+    int closed = 0;
+    for (const Edge* e : m.map->world.edges)
+      if (e && e->no == (NO_PEDESTRIAN | NO_HGV)) closed++;
+    CHECK(closed == 3 && ed.selected->record.at("rule").at("no").number == 36 && shell->inspector.querySelector(".ed-area-no .ed-choice").getAttribute("aria-checked") == "true", "no pedestrians, no lorries on the three roads: %d", closed);
+  }
+  shell->inspector.querySelector(".ed-area-no .ed-choice").click();
+  shell->inspector.querySelector(".ed-area-no .ed-choice[data-no=\"4\"]").click();
+  plat::native::wait(ed.settled());
+  CHECK(!ed.selected->record.at("rule").has("no"), "both switched off: the rule is gone");
   shell->inspector.querySelector(".ed-area-trees").click();
   CHECK(ed.selected->record.at("rule").at("trees").number == 0 && shell->inspector.querySelector(".ed-area-trees").getAttribute("aria-checked") == "true", "no trees");
   // the signs

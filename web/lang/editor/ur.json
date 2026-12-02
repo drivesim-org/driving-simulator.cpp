@@ -66,6 +66,8 @@
 "ed.area.amount.more":"زیادہ",
 "ed.area.out":"خراب ٹریفک سگنل",
 "ed.area.noTrees":"یہاں درخت نہیں",
+"ed.prop.works":"سڑک پر کام",
+"ed.works.always":"ہمیشہ یہاں",
 "ed.area.signs":"زون کے نشانات لگائیں",
 "ed.area.signsPut":"لگائے گئے نشانات: {n}",
 "ed.area.signsNone":"کوئی لوڈ شدہ سڑک اس زون کے کنارے کو نہیں کاٹتی",

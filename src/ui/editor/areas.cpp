@@ -7,6 +7,7 @@
 #include "editor/schema.h"
 #include "editor/tools/area.h"
 #include "ui/editor/icons.h"
+#include "world/types.h"
 
 namespace fs::ed {
 
@@ -148,7 +149,27 @@ void AreasPanel::inspector(const dom::El& into, const Thing& area) {
   row("lit", t("ed.area.lit"), {{Json(), t("ed.area.asMap")}, {Json(true), t("ed.area.yes")}, {Json(false), t("ed.area.no")}});
   row("traffic", t("ed.area.traffic"), {{Json(), t("ed.area.asSet")}, {Json(0), t("ed.area.amount.none")}, {Json(0.5), t("ed.area.amount.less")}, {Json(2), t("ed.area.amount.more")}});
   row("people", t("ed.area.people"), {{Json(), t("ed.area.asSet")}, {Json(0), t("ed.area.amount.none")}, {Json(0.5), t("ed.area.amount.less")}, {Json(2), t("ed.area.amount.more")}});
+  row("roadworks", t("ed.prop.works"), {{Json(), t("ed.sig.out.usual")}, {Json(0), t("ed.sig.out.never")}, {Json(5), t("ed.sig.out.more")}});
   row("out", t("ed.area.out"), {{Json(), t("ed.sig.out.usual")}, {Json(0), t("ed.sig.out.never")}, {Json(4), t("ed.sig.out.more")}, {Json(20), t("ed.sig.out.often")}});
+  // who may not use the roads of the area: one switch per kind (the roads' own NoUse bits, world/types.h)
+  {
+    const int now = rule.at("no").isNumber() ? static_cast<int>(rule.at("no").number) : 0;
+    const dom::El set = el("div", "ed-choices ed-area-no");
+    const std::pair<int, const char*> KINDS[] = {{NO_PEDESTRIAN, "ed.prop.noPedestrian"}, {NO_ALL, "ed.prop.closed"}, {NO_MOTOR, "ed.prop.noMotor"}, {NO_HGV, "ed.prop.noHgv"}, {NO_BUS, "ed.prop.noBus"}, {NO_BICYCLE, "ed.prop.noBicycle"}};
+    for (const auto& [bit, key] : KINDS) {
+      const bool is = (now & bit) != 0;
+      const int to = is ? (now & ~bit) : (now | bit);
+      const dom::El b = iconButton(std::string("ed-choice") + (is ? " on" : ""), is ? "check" : "", t(key), "", [this, to] {
+        message.clear();
+        host.editor->setAreaRule("no", to == 0 ? Json() : Json(to));
+      });
+      b.dataset("no", std::to_string(bit));
+      b.setAttribute("role", "switch");
+      b.setAttribute("aria-checked", is ? "true" : "false");
+      set.append(b);
+    }
+    into.append(set);
+  }
   {
     const bool is = rule.at("trees").isNumber() && rule.at("trees").number == 0;
     const dom::El b = iconButton(std::string("ed-wide ed-check ed-area-trees") + (is ? " on" : ""), is ? "check" : "", t("ed.area.noTrees"), "", [this, is] {

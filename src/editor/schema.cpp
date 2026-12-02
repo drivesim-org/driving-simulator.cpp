@@ -81,7 +81,9 @@ const Tables& tables() {
                   typed("no&16", "ed.prop.noBicycle", PropType::Toggle),
                   typed("no&32", "ed.prop.noPedestrian", PropType::Toggle),
                   typed("f&256", "ed.prop.urban", PropType::Toggle),
-                  typed("f&16", "ed.prop.lit", PropType::Toggle)};
+                  typed("f&16", "ed.prop.lit", PropType::Toggle),
+                  // (lane C, S7: road works on this road – "always": a road-works site placed here)
+                  choice("rw", "ed.prop.works", {{1, "ed.sig.out.usual"}, {0, "ed.sig.out.never"}, {5, "ed.sig.out.more"}, {1000, "ed.works.always"}})};
     made->layers = {{"signs", "ed.layer.signs"}, {"objects", "ed.layer.objects"}, {"trees", "ed.layer.trees"}, {"cars", "ed.layer.cars"}, {"roads", "ed.layer.roads"}, {"buildings", "ed.layer.buildings"}};
     return made;
   }();

@@ -66,6 +66,8 @@
 "ed.area.amount.more":"较多",
 "ed.area.out":"信号灯故障",
 "ed.area.noTrees":"这里不要树",
+"ed.prop.works":"道路施工",
+"ed.works.always":"始终在此",
 "ed.area.signs":"竖立区域标志",
 "ed.area.signsPut":"已竖立标志:{n}",
 "ed.area.signsNone":"没有已加载的道路穿过此区域的边界",

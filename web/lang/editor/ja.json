@@ -66,6 +66,8 @@
 "ed.area.amount.more":"多め",
 "ed.area.out":"信号機の故障",
 "ed.area.noTrees":"ここには木を置かない",
+"ed.prop.works":"道路工事",
+"ed.works.always":"常にここで",
 "ed.area.signs":"ゾーンの標識を立てる",
 "ed.area.signsPut":"立てた標識: {n} 本",
 "ed.area.signsNone":"読み込み済みの道路はこのゾーンの境界を横切っていません",

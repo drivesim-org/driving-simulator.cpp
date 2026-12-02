@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Lebih banyak",
 "ed.area.out":"Lampu lalu lintas rusak",
 "ed.area.noTrees":"Tanpa pohon di sini",
+"ed.prop.works":"Pekerjaan jalan",
+"ed.works.always":"Selalu di sini",
 "ed.area.signs":"Pasang rambu zona",
 "ed.area.signsPut":"Rambu terpasang: {n}",
 "ed.area.signsNone":"Tidak ada jalan termuat yang melintasi tepi zona ini",

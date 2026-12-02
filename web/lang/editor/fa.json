@@ -66,6 +66,8 @@
 "ed.area.amount.more":"بیشتر",
 "ed.area.out":"چراغ‌های راهنمایی خراب",
 "ed.area.noTrees":"اینجا درخت نباشد",
+"ed.prop.works":"کارگاه راه‌سازی",
+"ed.works.always":"همیشه اینجا",
 "ed.area.signs":"نصب تابلوهای منطقه",
 "ed.area.signsPut":"تابلوهای نصب‌شده: {n}",
 "ed.area.signsNone":"هیچ راه بارشده‌ای از لبهٔ این منطقه نمی‌گذرد",

@@ -545,6 +545,8 @@ struct EdgeJson {
   // --- editor (2.2) ---
   /** who may not use it (NoUse bits); the map build writes none – an editor's patch does */
   int no = 0;
+  /** (lane C, S7) how many times as likely as elsewhere it has road works on a day: 0 never, 1 as everywhere, 1000 and more: every day ("road works here") */
+  double rw = 1;
   // --- editor: end ---
 };
 

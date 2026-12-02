@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Meer",
 "ed.area.out":"Verkeerslichten buiten werking",
 "ed.area.noTrees":"Geen bomen hier",
+"ed.prop.works":"Wegwerkzaamheden",
+"ed.works.always":"Altijd hier",
 "ed.area.signs":"Borden van de zone plaatsen",
 "ed.area.signsPut":"Geplaatste borden: {n}",
 "ed.area.signsNone":"Geen geladen weg kruist de rand van deze zone",

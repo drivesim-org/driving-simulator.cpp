@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Daha çok",
 "ed.area.out":"Arızalı trafik ışıkları",
 "ed.area.noTrees":"Burada ağaç yok",
+"ed.prop.works":"Yol çalışması",
+"ed.works.always":"Her zaman burada",
 "ed.area.signs":"Bölge levhalarını dik",
 "ed.area.signsPut":"Dikilen levha: {n}",
 "ed.area.signsNone":"Yüklü hiçbir yol bu bölgenin kenarını kesmiyor",

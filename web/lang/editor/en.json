@@ -66,6 +66,8 @@
 "ed.area.amount.more":"More",
 "ed.area.out":"Traffic lights out of order",
 "ed.area.noTrees":"No trees here",
+"ed.prop.works":"Road works",
+"ed.works.always":"Always here",
 "ed.area.signs":"Put up the zone's signs",
 "ed.area.signsPut":"Signs put up: {n}",
 "ed.area.signsNone":"No road that is loaded crosses the edge of this zone",
