@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Hiq ballkonet",
 "ed.hint.door":"Prek murin ku shkon dera",
 "ed.hint.balcony":"Prek murin ku shkojnë ballkonet – një në çdo kat të sipërm",
-"ed.step.facade":"U ndryshua fasada: {what}"
+"ed.step.facade":"U ndryshua fasada: {what}",
+"ed.hint.lineRoad":"Prek aty ku mbarojnë kopjet përgjatë rrugës"
 }

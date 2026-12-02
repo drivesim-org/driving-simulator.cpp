@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Bỏ các ban công",
 "ed.hint.door":"Chạm vào bức tường đặt cửa",
 "ed.hint.balcony":"Chạm vào bức tường đặt ban công – mỗi tầng trên một cái",
-"ed.step.facade":"Đã đổi mặt tiền: {what}"
+"ed.step.facade":"Đã đổi mặt tiền: {what}",
+"ed.hint.lineRoad":"Chạm vào nơi các bản sao dọc đường kết thúc"
 }

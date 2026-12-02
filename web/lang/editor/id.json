@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Lepas balkon",
 "ed.hint.door":"Ketuk dinding tempat pintu dipasang",
 "ed.hint.balcony":"Ketuk dinding tempat balkon dipasang – satu di setiap lantai atas",
-"ed.step.facade":"Fasad diubah: {what}"
+"ed.step.facade":"Fasad diubah: {what}",
+"ed.hint.lineRoad":"Ketuk tempat salinan di sepanjang jalan berakhir"
 }

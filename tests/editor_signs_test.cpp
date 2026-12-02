@@ -549,6 +549,8 @@ void roadSigns() {
     for (const El& row : shell.inspector.querySelectorAll(".ed-row"))
       if (row.dataset("key") == "plates") plate = row.querySelector(".ed-btn");
     CHECK(plate && wordsOf(plate) == "274-50" && wordsOf(shell.inspector).find("Replace a plate on all of them") != std::string::npos, "the inspector of several posts names their plates");
+    // (the browser look, round 2: the numbers alone – now each with its picture)
+    CHECK(plate && plate.querySelector(".ed-sign-pic"), "each plate with its picture");
     if (plate) plate.click();
     CHECK(shell.signs->choosing && shell.signs->replacing == "274-50" && wordsOf(shell.inspector).find("Replace 274-50 with") != std::string::npos, "the catalogue asks by what");
     const size_t steps = ed.session.cursor;

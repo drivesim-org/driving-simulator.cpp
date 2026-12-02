@@ -355,6 +355,12 @@ void screen() {
   shell.panel.querySelectorAll(".ed-step")[1].click();
   CHECK(things.spacing == 25, "25 m");
   {
+    // (the browser look, round 2: "This side" put a copy down at once while the hint asked for the line's end)
+    const size_t steps = ed.session.cursor;
+    CHECK(pressIn(shell.panel, "side", "0") && things.tool == "line" && things.roadSide == 0 && ed.session.cursor == steps && count(p.west(), "lamp") == 1, "a side chosen: nothing put down yet, the tool waits for the end");
+    CHECK(pressIn(shell.panel, "side", "0") && things.roadSide == -1, "chosen again: a straight line again");
+  }
+  {
     const auto end = at(140, 60);
     pointer("pointerdown", end[0], end[1]);
     pointer("pointerup", end[0], end[1]);
@@ -588,6 +594,10 @@ void copies() {
   CHECK(ed.tap(above(150, 296.1), DOWN) && repeatAlongRoad(ed, chosen(ed), 50, 2) == 2 && postAt(p.west(), 200, 304) && postAt(p.west(), 250, 296), "on both sides in turn");
   ed.undo();
   CHECK(ed.tap(above(150, 296.1), DOWN) && repeatAlongRoad(ed, chosen(ed), 30, 0) == 5, "every 30 m: both ways from where it stands (five more)");
+  ed.undo();
+  // (the browser look, round 2: a side chosen waits for the tap that says where the line ends – then only that way, that far)
+  CHECK(ed.tap(above(150, 296.1), DOWN) && repeatAlongRoad(ed, chosen(ed), 30, 0, 215, 300) == 2 && postAt(p.west(), 180, 296) && postAt(p.west(), 210, 296) && !postAt(p.west(), 120, 296),
+        "every 30 m towards the end tapped, as far as it: two");
   ed.undo();
   CHECK(ed.tap(above(140, 100.2), DOWN) && repeatAlongRoad(ed, chosen(ed), 50, 0) == 0 && ed.session.empty(), "the lamp is 200 m from any road: nothing");
 }

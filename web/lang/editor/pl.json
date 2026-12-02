@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Usuń balkony",
 "ed.hint.door":"Dotknij ściany, na której mają być drzwi",
 "ed.hint.balcony":"Dotknij ściany, na której mają być balkony – po jednym na każdym wyższym piętrze",
-"ed.step.facade":"Zmieniono elewację: {what}"
+"ed.step.facade":"Zmieniono elewację: {what}",
+"ed.hint.lineRoad":"Dotknij miejsca, gdzie kończą się kopie wzdłuż drogi"
 }

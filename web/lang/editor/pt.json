@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Tirar as varandas",
 "ed.hint.door":"Toque na parede onde fica a porta",
 "ed.hint.balcony":"Toque na parede onde ficam as varandas – uma em cada andar superior",
-"ed.step.facade":"Fachada alterada: {what}"
+"ed.step.facade":"Fachada alterada: {what}",
+"ed.hint.lineRoad":"Toque onde terminam as cópias ao longo da estrada"
 }

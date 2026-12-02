@@ -107,6 +107,8 @@ int repeatAlong(Editor& ed, const std::vector<Thing>& things, double x, double z
  * turned round: a lamp's arm, a sign's face still look at the road).  Returns how many places (0: no road near).
  */
 int repeatAlongRoad(Editor& ed, const std::vector<Thing>& things, double spacing, int side);
+/** … only towards a place on the road and as far as it (where the player tapped the line's end) */
+int repeatAlongRoad(Editor& ed, const std::vector<Thing>& things, double spacing, int side, double toX, double toZ);
 /** Copies as a pattern: `columns` × `rows` places `dx` and `dz` metres apart (the first is the things themselves), the rows turned by `turn`. */
 int repeatGrid(Editor& ed, const std::vector<Thing>& things, int columns, int rows, double dx, double dz, double turn = 0);
 

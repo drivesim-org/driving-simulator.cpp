@@ -444,6 +444,38 @@ void facade() {
   tmap::built = false;
 }
 
+/**
+ * (the browser's black tile, round 2) A mask of a layer while the tile has a mesh made anew of that name (lane A's
+ * roads made anew: "mark", "ground"): the mask is the tile's own mesh's, the overlay keeps its own index – before,
+ * `mask` took the last mesh of the name, the overlay, and gave it back the baked mesh's whole index: corners it does
+ * not have, drawn as large dark triangles over the tile, and undo gave it the same again.
+ */
+void maskLeavesOverlays() {
+  forgetDevice();
+  tmap::built = true;
+  Place p;
+  LoadedTile& t = p.west();
+  const auto indexOf = [&](bool overlay) -> size_t {
+    for (const ObjectPtr& c : t.group->children) {
+      if (c->name != "mark") continue;
+      bool isOverlay = false;
+      for (const auto& o : t.overlays) isOverlay = isOverlay || o.second.get() == c.get();
+      if (isOverlay == overlay) return std::dynamic_pointer_cast<Mesh>(c)->geometry->index->length();
+    }
+    return 0;
+  };
+  // the paint masked once (a bar of it taken away), then a road made anew puts a "mark" of its own into the tile
+  CHECK(p.tiles->mask(t.key, "mark", [](double x, double, double) { return std::abs(x - 140) < 2; }) == 2 && indexOf(false) == 12, "a bar of paint out");
+  const std::vector<double> pos = {120, 50.05, 290, 121, 50.05, 290, 121, 50.05, 291};
+  CHECK(p.tiles->overlay(t.key, "mark", pos, {0, 1, 2}, {0, 0, 0}) && indexOf(true) == 3, "a road's paint made anew");
+  // masked again (another step), and nothing masked (undo): the overlay keeps its one triangle, the baked paint its own
+  p.tiles->mask(t.key, "mark", [](double x, double, double) { return std::abs(x - 160) < 2; });
+  CHECK(indexOf(true) == 3 && indexOf(false) == 12, "masked again: the overlay keeps its own (%zu), the paint loses another bar (%zu)", indexOf(true), indexOf(false));
+  p.tiles->mask(t.key, "mark", nullptr);
+  CHECK(indexOf(true) == 3 && indexOf(false) == 18, "nothing masked: the overlay as it was (%zu), the paint whole (%zu)", indexOf(true), indexOf(false));
+  tmap::built = false;
+}
+
 void plain() {
   // an outline of the map with corners on its sides and a sliver: made plain
   const std::vector<double> ring = {0, 0, 0, 10, 0.05, 10.02, 5, 10.03, 10, 10, 10, 0, 5, 0};
@@ -456,6 +488,7 @@ void plain() {
 
 int main() {
   plain();
+  maskLeavesOverlays();
   layout();
   remade();
   roof();

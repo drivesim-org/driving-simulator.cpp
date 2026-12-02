@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"移除阳台",
 "ed.hint.door":"点按要装门的墙",
 "ed.hint.balcony":"点按要加阳台的墙——每个上层各一个",
-"ed.step.facade":"已改立面:{what}"
+"ed.step.facade":"已改立面:{what}",
+"ed.hint.lineRoad":"点按沿路副本结束的位置"
 }

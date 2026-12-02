@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Balkons weghalen",
 "ed.hint.door":"Tik op de muur waar de deur komt",
 "ed.hint.balcony":"Tik op de muur waar de balkons komen – één op elke bovenverdieping",
-"ed.step.facade":"Gevel gewijzigd: {what}"
+"ed.step.facade":"Gevel gewijzigd: {what}",
+"ed.hint.lineRoad":"Tik waar de kopieën langs de weg ophouden"
 }

@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Odstranit balkony",
 "ed.hint.door":"Klepni na stěnu, kam mají přijít dveře",
 "ed.hint.balcony":"Klepni na stěnu, kam mají přijít balkony – jeden v každém vyšším podlaží",
-"ed.step.facade":"Změněna fasáda: {what}"
+"ed.step.facade":"Změněna fasáda: {what}",
+"ed.hint.lineRoad":"Klepni tam, kde mají kopie podél silnice skončit"
 }

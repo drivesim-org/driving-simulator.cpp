@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Ukloni balkone",
 "ed.hint.door":"Dodirni zid na koji idu vrata",
 "ed.hint.balcony":"Dodirni zid na koji idu balkoni – po jedan na svakom gornjem katu",
-"ed.step.facade":"Promijenjeno pročelje: {what}"
+"ed.step.facade":"Promijenjeno pročelje: {what}",
+"ed.hint.lineRoad":"Dodirni gdje završavaju kopije uz cestu"
 }

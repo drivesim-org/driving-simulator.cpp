@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Scoate balcoanele",
 "ed.hint.door":"Atinge peretele unde vine ușa",
 "ed.hint.balcony":"Atinge peretele unde vin balcoanele – câte unul la fiecare etaj superior",
-"ed.step.facade":"Fațadă schimbată: {what}"
+"ed.step.facade":"Fațadă schimbată: {what}",
+"ed.hint.lineRoad":"Atinge locul unde se termină copiile de-a lungul drumului"
 }

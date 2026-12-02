@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Erkélyek eltávolítása",
 "ed.hint.door":"Koppints a falra, ahová az ajtó kerül",
 "ed.hint.balcony":"Koppints a falra, ahová az erkélyek kerülnek – minden felső szinten egy",
-"ed.step.facade":"Homlokzat módosítva: {what}"
+"ed.step.facade":"Homlokzat módosítva: {what}",
+"ed.hint.lineRoad":"Koppints oda, ahol az út menti másolatok véget érnek"
 }

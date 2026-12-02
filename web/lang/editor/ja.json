@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"バルコニーを外す",
 "ed.hint.door":"ドアを付ける壁をタップ",
 "ed.hint.balcony":"バルコニーを付ける壁をタップ – 上の各階に一つずつ",
-"ed.step.facade":"外壁を変更: {what}"
+"ed.step.facade":"外壁を変更: {what}",
+"ed.hint.lineRoad":"道路沿いのコピーが終わる場所をタップ"
 }

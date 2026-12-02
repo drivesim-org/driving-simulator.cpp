@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Balkone entfernen",
 "ed.hint.door":"Tippe auf die Wand, an die die Tür soll",
 "ed.hint.balcony":"Tippe auf die Wand, an die die Balkone sollen – einer auf jedem oberen Stockwerk",
-"ed.step.facade":"Fassade geändert: {what}"
+"ed.step.facade":"Fassade geändert: {what}",
+"ed.hint.lineRoad":"Tippe dorthin, wo die Kopien entlang der Straße enden"
 }

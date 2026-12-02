@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Togli i balconi",
 "ed.hint.door":"Tocca il muro dove va la porta",
 "ed.hint.balcony":"Tocca il muro dove vanno i balconi: uno a ogni piano superiore",
-"ed.step.facade":"Facciata cambiata: {what}"
+"ed.step.facade":"Facciata cambiata: {what}",
+"ed.hint.lineRoad":"Tocca dove finiscono le copie lungo la strada"
 }

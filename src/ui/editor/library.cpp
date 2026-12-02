@@ -73,6 +73,7 @@ ThingsUi::ThingsUi(Shell& shell) : shell_(shell) {
 
 void ThingsUi::arm(const std::string& which) {
   tool = tool == which ? std::string() : which;
+  roadSide = -1;
   path_.clear();
   drawTrace();
 }
@@ -81,7 +82,7 @@ std::string ThingsUi::hint() const {
   if (tool == "box") return shell_.phrase("ed.hint.box");
   if (tool == "lasso") return shell_.phrase("ed.hint.lasso");
   if (tool == "forest") return shell_.phrase("ed.hint.forest");
-  if (tool == "line") return shell_.phrase("ed.hint.line");
+  if (tool == "line") return shell_.phrase(roadSide >= 0 ? "ed.hint.lineRoad" : "ed.hint.line");
   if (tool == "paste") return shell_.phrase("ed.hint.paste");
   if (tool == "corner") return shell_.phrase("ed.hint.corner");
   if (tool == "door") return shell_.phrase("ed.hint.door");
@@ -194,13 +195,10 @@ void ThingsUi::drawTool(const dom::El& panel) {
     const dom::El sides = el("div", "ed-choices");
     const char* const SIDES[3] = {"ed.repeat.same", "ed.repeat.other", "ed.repeat.both"};
     for (int i = 0; i < 3; i++) {
-      const dom::El b = shell_.makeButton("ed-choice", shell_.phrase(SIDES[i]), "", [this, i] {
-        Editor& e = *shell_.editor();
-        tool.clear();
-        if (!repeatAlongRoad(e, chosen(e), spacing, i)) {
-          shell_.refresh();
-          shell_.say(shell_.phrase("ed.repeat.noRoad"));
-        }
+      // (a side chosen: the tap that follows says where the copies along the road end – nothing is put down before)
+      const dom::El b = shell_.makeButton(std::string("ed-choice") + (roadSide == i ? " on" : ""), shell_.phrase(SIDES[i]), "", [this, i] {
+        roadSide = roadSide == i ? -1 : i;
+        shell_.refresh();
       });
       b.dataset("side", std::to_string(i));
       sides.append(b);
@@ -531,7 +529,10 @@ void ThingsUi::drawMany(const dom::El& inspector) {
       row.append(el("label", "", shell_.phrase("ed.plates.replace")));
       const dom::El set = el("div", "ed-choices");
       for (const std::string& code : plates) {
-        const dom::El b = shell_.makeButton("ed-choice", code, "", [this, code] { shell_.signs->chooseFor(code); });
+        // (the plate as the sign changer shows it – its picture – and its number under it; the browser look, round 2: numbers alone)
+        const dom::El b = shell_.makeButton("ed-choice ed-plate", "", "", [this, code] { shell_.signs->chooseFor(code); });
+        b.append(shell_.signs->picture(code, 40), el("small", "ed-plate-code", code));
+        b.setAttribute("title", code);
         b.dataset("plate", code);
         set.append(b);
       }
@@ -692,7 +693,16 @@ void ThingsUi::tapAt(double cx, double cy) {
     pasteThings(ed, clipboard, g[0], g[2], pasteTurn * PI / 180);
   } else if (which == "line") {
     tool.clear();
-    if (!repeatAlong(ed, chosen(ed), g[0], g[2], spacing)) shell_.refresh();
+    const int side = roadSide;
+    roadSide = -1;
+    if (side >= 0) {
+      if (!repeatAlongRoad(ed, chosen(ed), spacing, side, g[0], g[2])) {
+        shell_.refresh();
+        shell_.say(shell_.phrase("ed.repeat.noRoad"));
+      }
+    } else if (!repeatAlong(ed, chosen(ed), g[0], g[2], spacing)) {
+      shell_.refresh();
+    }
   } else if (which == "corner") {
     // (B1: the corner of the selected building's outline nearest to the tap goes there – the tool stays armed for the next)
     const std::optional<BuildingSpec> b = buildingNow(ed);

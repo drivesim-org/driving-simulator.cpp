@@ -48,6 +48,8 @@ class SignUi {
   std::string group;
   std::string query;
   std::vector<std::string> recent;
+  /** a plate's picture as the catalogue shows it (its graphic, else drawn as the game draws it), `px` wide or high */
+  dom::El picture(const std::string& code, int px) const;
 
  private:
   Shell& shell_;
@@ -59,7 +61,6 @@ class SignUi {
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 
   Task<void> load();
-  dom::El picture(const std::string& code, int px) const;
   void drawValue(const dom::El& into);
 };
 

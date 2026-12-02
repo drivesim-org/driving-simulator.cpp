@@ -320,3 +320,7 @@
 @media (max-width: 899px) {
   .ed-root:has(> .ed-panel:not([hidden])) > .ed-hint { top: auto; bottom: 16px; z-index: 3; }
 }
+/* (lane B: a plate replaced on many posts – its picture and its number) */
+.ed-btn.ed-plate { flex-direction: column; gap: 2px; min-height: 64px; padding: 4px 6px; }
+.ed-btn.ed-plate .ed-sign-pic { width: 40px; height: 40px; }
+.ed-plate-code { font-size: 11px; opacity: 0.8; }

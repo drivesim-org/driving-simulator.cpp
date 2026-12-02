@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"Balkonları kaldır",
 "ed.hint.door":"Kapının olacağı duvara dokun",
 "ed.hint.balcony":"Balkonların olacağı duvara dokun – her üst katta bir tane",
-"ed.step.facade":"Cephe değişti: {what}"
+"ed.step.facade":"Cephe değişti: {what}",
+"ed.hint.lineRoad":"Yol boyunca kopyaların biteceği yere dokun"
 }

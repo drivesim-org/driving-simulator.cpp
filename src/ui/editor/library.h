@@ -51,6 +51,8 @@ class ThingsUi {
   bool listHidden = false;
   /** the copy to be put down is turned by so much (degrees, counter-clockwise seen from above) */
   double pasteTurn = 0;
+  /** the line tool along the road: on which side (0 this, 1 the other, 2 both in turn; -1: a straight line to the tap) */
+  int roadSide = -1;
   /** road paint is taken away within so many metres of the place tapped */
   double paintRadius = 3;
 

@@ -803,7 +803,9 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
   left behind either), a model's real roof shape (the building made anew is the map's extrusion of its outline – a
   complicated LoD2 roof becomes a gable, hip or flat roof).
 - **A copy turned** (the paste tool's "Turn the copy", 15° a step; `pasteThings(…, turn)`), and **copies along the
-  road** (`repeatAlongRoad`; in the line tool: "This side / Other side / Both sides in turn"): every *d* metres both
+  road** (`repeatAlongRoad`; in the line tool: "This side / Other side / Both sides in turn" – a side chosen arms the
+  tool, and the tap that follows says where the copies end: every *d* metres from the things towards that place, as far
+  as it; the function without an end puts them both ways): every *d* metres both
   ways along the road the things stand at (the nearest centre line within 40 m), as far as that one road goes between
   its junctions, each as far from the middle as the original and turned with the road – across the road turned
   round. Not over a junction into the next road, and no snapping of a pasted copy to a road's direction.

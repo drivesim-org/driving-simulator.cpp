@@ -478,3 +478,4 @@
 {"ed.hint.door", "Tap the wall where the door goes"},
 {"ed.hint.balcony", "Tap the wall where the balconies go – one on every upper storey"},
 {"ed.step.facade", "Facade changed: {what}"},
+{"ed.hint.lineRoad", "Tap where the copies along the road end"},

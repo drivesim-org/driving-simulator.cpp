@@ -477,5 +477,6 @@
 "ed.bldg.balcRemove":"발코니 없애기",
 "ed.hint.door":"문을 달 벽을 탭하세요",
 "ed.hint.balcony":"발코니를 달 벽을 탭하세요 – 위층마다 하나씩",
-"ed.step.facade":"외벽 변경됨: {what}"
+"ed.step.facade":"외벽 변경됨: {what}",
+"ed.hint.lineRoad":"도로를 따라 복사본이 끝날 곳을 탭하세요"
 }

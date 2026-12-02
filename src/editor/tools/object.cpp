@@ -460,7 +460,20 @@ int repeatAlong(Editor& ed, const std::vector<Thing>& things, double x, double z
   return putCopies(ed, clips, places, 0, "ed.step.repeat") ? rows : 0;
 }
 
-int repeatAlongRoad(Editor& ed, const std::vector<Thing>& things, double spacing, int side) {
+namespace {
+int alongRoad(Editor& ed, const std::vector<Thing>& things, double spacing, int side, const double* to);
+}
+
+int repeatAlongRoad(Editor& ed, const std::vector<Thing>& things, double spacing, int side) { return alongRoad(ed, things, spacing, side, nullptr); }
+
+int repeatAlongRoad(Editor& ed, const std::vector<Thing>& things, double spacing, int side, double toX, double toZ) {
+  const double to[2] = {toX, toZ};
+  return alongRoad(ed, things, spacing, side, to);
+}
+
+namespace {
+
+int alongRoad(Editor& ed, const std::vector<Thing>& things, double spacing, int side, const double* to) {
   const std::vector<Clip> clips = copyThings(things);
   const PickWorld w = ed.world();
   if (clips.empty() || spacing < 0.5 || !w.world) return 0;
@@ -493,7 +506,14 @@ int repeatAlongRoad(Editor& ed, const std::vector<Thing>& things, double spacing
   const double off = (cx - here.x) * here.tz + (cz - here.z) * -here.tx;
   const double yaw0 = std::atan2(here.tx, here.tz);
   // every `spacing` metres from where they stand, both ways, as far as the road goes between its junctions
-  const double s0 = road->cutA + 0.5, s1 = road->len - road->cutB - 0.5;
+  double s0 = road->cutA + 0.5, s1 = road->len - road->cutB - 0.5;
+  // (… or one way, as far as the place tapped lies along the road)
+  if (to) {
+    PolyProjection end;
+    projectOnPolyline(road->pl, to[0], to[1], end);
+    if (end.s >= best.s) s0 = best.s + 0.01, s1 = std::min(s1, end.s + 0.01);
+    else s1 = best.s - 0.01, s0 = std::max(s0, end.s - 0.01);
+  }
   std::vector<double> places, turns;
   for (int k = 1; places.size() / 2 * clips.size() < BULK_MAX; k++) {
     bool any = false;
@@ -516,6 +536,8 @@ int repeatAlongRoad(Editor& ed, const std::vector<Thing>& things, double spacing
   if (!made) return 0;
   return putCopies(ed, clips, places, 0, "ed.step.repeat", &turns) ? made : 0;
 }
+
+}  // namespace
 
 int repeatGrid(Editor& ed, const std::vector<Thing>& things, int columns, int rows, double dx, double dz, double turn) {
   const std::vector<Clip> clips = copyThings(things);
