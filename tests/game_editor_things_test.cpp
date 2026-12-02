@@ -319,7 +319,16 @@ int main() {
         // a ray from above its middle meets it
         const std::optional<ed::Thing> met = ed::pickThing(Vector3(made.houseX, y + 200, made.houseZ), Vector3(0, -1, 0), w);
         CHECK(met && met->kind == "building" && met->editable(), "a tap on it: a building that can be taken away (%s)", met ? met->kind.c_str() : "nothing");
-        CHECK(ed::hideThings(ed, {house}) && bldgIndex(tile) < whole, "hidden: %zu of its corners are out of the picture", whole - bldgIndex(tile));
+        // the screen: selected, its inspector has "Hide for now" and "Delete" – the first pressed
+        ed.select(met);
+        game.editorShell->refresh();
+        dom::El hide;
+        for (const dom::El& b : game.editorShell->inspector.querySelectorAll(".ed-baked .ed-btn"))
+          if (b.dataset("act") == "hideBaked") hide = b;
+        CHECK(hide && game.editorShell->inspector.querySelectorAll(".ed-baked .ed-btn").size() == 2, "the building's inspector: hide for now, delete");
+        if (hide) hide.click();
+        else ed::hideThings(ed, {house});
+        CHECK(bldgIndex(tile) < whole && !ed.selected, "hidden: %zu of its corners are out of the picture", whole - bldgIndex(tile));
         const size_t without = bldgIndex(tile);
         const std::optional<ed::Thing> now = ed::pickThing(Vector3(made.houseX, y + 200, made.houseZ), Vector3(0, -1, 0), w);
         CHECK(now && now->kind != "building", "a tap there meets what lies under it (%s)", now ? now->kind.c_str() : "nothing");
