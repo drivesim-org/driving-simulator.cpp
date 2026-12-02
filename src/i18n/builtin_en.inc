@@ -2515,5 +2515,8 @@ R"FSLANG({
 "news.2_1_1.timers":"How long a light still shows what it shows, and what comes after it: a small clock over every head, the pedestrians' lights included, and none over a light that is out of order.",
 "news.2_1_1.queues":"What the queues in the traffic say: how long a queue is, how many cars stand in it and how long the last of them has been waiting – written over the cars themselves.",
 "news.2_1_1.intro":"Fahrsim 2.1.1 brings onto the new engine what was still missing from the driving picture: every mirror, and what the traffic says about itself. New in 2.1.1:",
-"tramChangeEnds":"The tram changes ends only when it stands, its doors shut and the track behind it clear"
+"tramChangeEnds":"The tram changes ends only when it stands, its doors shut and the track behind it clear",
+"tramNoTrack":"No tram track near there",
+"tramNoRoom":"No free place for the tram on the track there",
+"tramNoWay":"The tram cannot get there along its tracks"
 })FSLANG"

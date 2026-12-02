@@ -2514,5 +2514,8 @@
 "news.2_1_1.timers":"Hoe lang een licht nog laat wat het laat, en wat daarna komt: een klein klokje boven iedere kop, ook die van de voetgangers, en geen boven een licht dat buiten werking is.",
 "news.2_1_1.queues":"Wat de rijen in het verkeer zeggen: hoe lang de rij is, hoeveel auto's erin staan en hoe lang de laatste al wacht – boven de auto's zelf geschreven.",
 "news.2_1_1.intro":"Fahrsim 2.1.1 brengt op de nieuwe motor wat er in het rijbeeld nog ontbrak: iedere spiegel en wat het verkeer over zichzelf zegt. Nieuw in 2.1.1:",
-"tramChangeEnds":"De tram wisselt alleen van cabine als hij stilstaat, met gesloten deuren en vrij spoor erachter"
+"tramChangeEnds":"De tram wisselt alleen van cabine als hij stilstaat, met gesloten deuren en vrij spoor erachter",
+"tramNoTrack":"Daar ligt geen tramspoor in de buurt",
+"tramNoRoom":"Daar is geen vrije plek voor de tram op het spoor",
+"tramNoWay":"De tram kan daar over zijn sporen niet komen"
 }

@@ -1143,6 +1143,13 @@ class Game {
   void mapReportPicked(const MapSpot& spot);
   /** Sends what is not sent yet, where a server is set (and says how it went in the list, if it is shown). */
   void sendMapReportsNow();
+  // --- the tram teleported, sent to a place (2.1.2; not in 1.7.7) ---
+  /** the next tram placed (tryPlace, after a jump on the big map) goes onto the track nearest the place – not to the nearest stop */
+  bool tramToTrack = false;
+  /** "Teleport here" in the tram: onto the track nearest the place tapped (within TRAM_TAP_REACH), standing, facing the way the camera looked – the nearest free place there (game_map.cpp). */
+  void teleportTram(double x, double z, double yaw);
+  /** "Drive here" in the tram: by itself over the tracks to the track nearest the place, and it stops there (game_map.cpp). */
+  void tramDriveTo(double x, double z);
 };
 
 }  // namespace fs

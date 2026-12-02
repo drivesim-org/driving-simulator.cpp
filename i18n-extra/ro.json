@@ -67,5 +67,8 @@
   "news.2_1_1.timers": "Cât timp un semafor mai arată ce arată și ce urmează după: un ceas mic deasupra fiecărui cap, inclusiv al celor pentru pietoni, și niciunul deasupra unui semafor care nu funcționează.",
   "news.2_1_1.queues": "Ce spun cozile din trafic: cât de lungă este coada, câte mașini stau în ea și de cât timp așteaptă ultima – scris deasupra mașinilor însele.",
   "news.2_1_1.intro": "Fahrsim 2.1.1 aduce pe noul motor ce lipsea încă din imaginea conducerii: fiecare oglindă și ce spune traficul despre sine. Noutăți în 2.1.1:",
-  "tramChangeEnds": "Tramvaiul schimbă cabina doar oprit, cu ușile închise și linia liberă în spate"
+  "tramChangeEnds": "Tramvaiul schimbă cabina doar oprit, cu ușile închise și linia liberă în spate",
+  "tramNoTrack": "Nu există linie de tramvai în apropiere",
+  "tramNoRoom": "Nu există loc liber pentru tramvai pe linie acolo",
+  "tramNoWay": "Tramvaiul nu poate ajunge acolo pe șinele sale"
 }

@@ -67,5 +67,8 @@
   "news.2_1_1.timers": "Combien de temps un feu montre encore ce qu'il montre, et ce qui vient après: une petite horloge au-dessus de chaque tête, y compris celles des piétons, et aucune au-dessus d'un feu hors service.",
   "news.2_1_1.queues": "Ce que disent les files dans la circulation: la longueur de la file, le nombre de voitures qui y stationnent et depuis combien de temps la dernière attend – écrit au-dessus des voitures mêmes.",
   "news.2_1_1.intro": "Fahrsim 2.1.1 apporte sur le nouveau moteur ce qui manquait encore à l'image de conduite: chaque miroir, et ce que la circulation dit d'elle-même. Nouveau dans 2.1.1:",
-  "tramChangeEnds": "Le tram ne change de cabine qu’à l’arrêt, portes fermées et voie libre derrière lui"
+  "tramChangeEnds": "Le tram ne change de cabine qu’à l’arrêt, portes fermées et voie libre derrière lui",
+  "tramNoTrack": "Pas de voie de tram près d’ici",
+  "tramNoRoom": "Aucune place libre pour le tram sur la voie à cet endroit",
+  "tramNoWay": "Le tram ne peut pas s’y rendre par ses voies"
 }

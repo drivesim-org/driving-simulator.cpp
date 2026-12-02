@@ -6,6 +6,7 @@
  *   standing, "Turn around" may be used (HudState::turnable): F3 changes ends – the camera's vehicle (the proxy) goes
  *   to the new front, facing the other way, and with power the tram drives off that way;
  *   moving, it is greyed out, and the key gives a tip instead;
+ *   teleported to a place tapped it stands on the track nearest it, clear of the others; "drive here" takes it there;
  *   "Change vehicle" is in the pause menu in the tram (1.7.7: not there), and the car chosen there takes its place.
  *
  * It needs an OpenGL ES context off screen (as game_test).
@@ -105,6 +106,43 @@ int main() {
   CHECK(v.dir == dir1, "it changed ends while moving");
   CHECK(game.tipText == tr("tramChangeEnds", "en"), "no tip: '%s'", game.tipText.c_str());
   game.input->press("KeyW", false);
+
+  // teleported (a tap on the picture: worldtap → teleportHere): onto the track nearest the place, standing, no overlap
+  {
+    const RailPath& p = game.rail->net.paths[static_cast<size_t>(game.tram->v.path)];
+    const double s = game.tram->v.s > p.len / 2 ? game.tram->v.s - std::min(150.0, p.len / 3) : game.tram->v.s + std::min(150.0, p.len / 3);
+    RailSample at;
+    game.rail->net.sample(game.tram->v.path, s, at);
+    // (8 m beside the track)
+    const double px = at.x + at.tz * 8, pz = at.z - at.tx * 8;
+    game.teleportHere(px, at.y, pz, std::atan2(-at.tx, -at.tz));
+    picture();
+    const RailVehicle& t = game.tram->v;
+    std::printf("teleported to piece %d, %.1f m (asked %.1f m)\n", t.path, t.s, s);
+    CHECK(std::hypot(t.cars.front().x - at.x, t.cars.front().z - at.z) < 160, "not put near the place: %.1f m away", std::hypot(t.cars.front().x - at.x, t.cars.front().z - at.z));
+    CHECK(game.tram->speed() < 0.1 && !game.rail->overlaps(t, 0.5), "not standing clear");
+    CHECK(std::hypot(game.mpos[0] - t.cars.front().x, game.mpos[2] - t.cars.front().z) < 0.5, "the proxy did not go with it");
+    // drive here: a place on its track 60 m ahead – by itself there, and it stops
+    const RailPath& q = game.rail->net.paths[static_cast<size_t>(t.path)];
+    const double goal = t.s + t.dir * 60;
+    if (goal > 0 && goal < q.len) {
+      RailSample g;
+      game.rail->net.sample(t.path, goal, g);
+      game.driveHere(g.x + g.tz * 5, g.z - g.tx * 5);
+      CHECK(game.tramAuto && game.tram->goal, "drive here did not start the tram");
+      for (int i = 0; i < 60 * 150 && game.tramAuto; i++) {
+        picture();
+        if (i % 600 == 0) {
+          const TramDriver::Ahead& A = game.tram->ahead;
+          std::printf("  %.0f s: %.2f m/s, lever %.2f, goal %.1f, stop %.1f, signal %.1f (%d), vehicle %.1f, panto %.2f, doors %d\n", i / 60.0, game.tram->speed(), game.tram->lever, A.goal, A.stop, A.signalIn, A.signal, A.vehicle, game.tram->panto, game.tram->doorsOpen ? 1 : 0);
+        }
+      }
+      // (its front end – cars[0] is the middle of the first car)
+      const double off = game.tram->v.path == t.path ? std::abs(game.tram->v.s - goal) : 1e9;
+      std::printf("drive here: %.1f m from the place, %.2f m/s\n", off, game.tram->speed());
+      CHECK(!game.tramAuto && off < 3 && game.tram->speed() < 0.3, "it did not arrive: %.1f m off", off);
+    } else std::printf("(drive here: the piece is too short here – not tried)\n");
+  }
 
   // "Change vehicle" in the pause menu – in the tram too; the car chosen takes its place
   game.hud->showPause();

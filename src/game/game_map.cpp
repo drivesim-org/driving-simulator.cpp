@@ -40,6 +40,7 @@
 #include "sim/jsmath.h"
 #include "sim/rail.h"
 #include "sim/rules.h"
+#include "sim/tramdrive.h"
 #include "sim/traffic.h"
 #include "sim/vehicle/index.h"
 #include "ui/bigmap.h"
@@ -161,6 +162,8 @@ void Game::teleportSpot(const SpawnJson& spot_) {
     tramAt = std::nullopt;
     tramStopName = "";
     tramWait = time;
+    // (2.1.2: onto the track nearest the place chosen, where one is near – else the stop nearest, as before)
+    tramToTrack = true;
   }
   // on foot: on the pavement there (and nobody rides a tram or a bus any more) – somebody who got out of the
   // vehicle gets out again beside it there (before, they stayed behind, tied to a vehicle far away)
@@ -285,7 +288,8 @@ bool Game::canTeleport() {
   // (later: riding, busRide, wrecked – game.ts:5286)
   if (doorT >= 0 || opens.busy()) return false;
   if (walker) return true;
-  return !aircraft && !tram && !forklift && !(crane && crane->operating);
+  // (2.1.2: the tram too – onto the track nearest the place; 1.7.7: not the tram)
+  return !aircraft && !forklift && !(crane && crane->operating);
 }
 
 /**
@@ -299,7 +303,8 @@ bool Game::canDrive() {
   // (later: riding, busRide, wrecked – game.ts:5299)
   if (doorT >= 0 || opens.busy()) return false;
   if (walker) return true;
-  return !tram && !forklift && !(crane && crane->operating);
+  // (2.1.2: the tram too – by itself over the tracks to the track nearest the place; 1.7.7: not the tram)
+  return !forklift && !(crane && crane->operating);
 }
 
 /** "Teleport here": somebody on foot to that very place; a vehicle into the lane of the road nearest it, facing along it (the way the camera looked, where it may). */
@@ -313,6 +318,10 @@ void Game::teleportHere(double x, double y, double z, double yaw) {
     w->y = gy;
     w->z = z;
     camSnap = true;
+    return;
+  }
+  if (tram) {
+    teleportTram(x, z, yaw);
     return;
   }
   std::optional<Spot> spot = freeSpot(x, z, yaw, 0);
@@ -343,6 +352,10 @@ void Game::teleportHere(double x, double y, double z, double yaw) {
 void Game::driveHere(double x, double z) {
   if (!canDrive()) return;
   const std::string lang = settings.lang;
+  if (tram) {
+    tramDriveTo(x, z);
+    return;
+  }
   if (aircraft) {
     // (the aeroplane needs no road: startTrip flies it there and circles the place)
     startTrip({streetSpot("", x, z, 0)}, false, nullptr);
@@ -355,6 +368,72 @@ void Game::driveHere(double x, double z) {
     return;
   }
   startTrip({streetSpot("", road->x, road->z, road->yaw)}, false, nullptr);
+}
+
+namespace {
+/** how far from the place tapped a track may be for the tram to go there (m) */
+constexpr double TRAM_TAP_REACH = 150;
+}  // namespace
+
+void Game::teleportTram(double x, double z, double yaw) {
+  const std::optional<TrackSpot> at = nearestTrack(*rail, x, z, TRAM_TAP_REACH, tram->v.consist->tracks, yaw);
+  if (!at) {
+    tipText = tr("tramNoTrack", settings.lang);
+    tipUntil = time + 4;
+    return;
+  }
+  // the tram itself off the tracks first (it must not stand in its own way), then on them there – where another
+  // stands, at the nearest free place along the track; with none, back where it was
+  const TramSet set = settings.tramSet;
+  const std::optional<RailLineAt> line = tram->v.line;
+  const std::string ref = line && line->index >= 0 && line->index < static_cast<int>(rail->lines.size()) ? rail->lines[static_cast<size_t>(line->index)].ref : "";
+  const double panto = tram->panto;
+  const bool pantoUp = tram->pantoUp;
+  std::unique_ptr<RailVehicle> old = rail->remove(&tram->v);
+  RailVehicle* rv = placeFree(*rail, *at, set);
+  if (!rv) {
+    rail->vehicles.push_back(std::move(old));
+    tipText = tr("tramNoRoom", settings.lang);
+    tipUntil = time + 4;
+    return;
+  }
+  tram = std::make_unique<TramDriver>(*rail, *rv, *app.world, *signals);
+  old.reset();
+  // (its line, where it runs here – else one that does: the switches are set for it unless the indicator asks for another way)
+  rail->assignLine(*rv, ref);
+  tram->panto = panto;
+  tram->pantoUp = pantoUp;
+  rv->panto = panto;
+  tramAuto = false;
+  tramTake = 0;
+  tramHeld = false;
+  input->c.handbrake = 0;
+  placeTramProxy();
+  path->breakLine();
+  camSnap = true;
+}
+
+void Game::tramDriveTo(double x, double z) {
+  const std::optional<TrackSpot> at = nearestTrack(*rail, x, z, TRAM_TAP_REACH, tram->v.consist->tracks);
+  if (!at) {
+    tipText = tr("tramNoTrack", settings.lang);
+    tipUntil = time + 4;
+    return;
+  }
+  if (!tram->setGoal(at->path, at->s)) {
+    tipText = tr("tramNoWay", settings.lang);
+    tipUntil = time + 4;
+    return;
+  }
+  // (out of the cab beside it: back in first, as startTrip does)
+  if (walker) leaveWalk();
+  placeTramProxy();
+  tramAuto = true;
+  tramTake = 0;
+  tramHeld = false;
+  if (state == "map") closeMap();
+  else if (state == "pause") resume();
+  hud->message(tr("tramAutoOn", settings.lang));
 }
 
 /** Turn the vehicle round (input action 'turn'): into the lane of the other direction where there is one. */

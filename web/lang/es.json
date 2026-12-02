@@ -2514,5 +2514,8 @@
 "news.2_1_1.timers":"Cuánto tiempo un semáforo sigue mostrando lo que muestra, y qué viene después: un pequeño reloj sobre cada cabeza, también las de los peatones, y ninguno sobre un semáforo fuera de servicio.",
 "news.2_1_1.queues":"Lo que dicen las colas del tráfico: cuánto mide la cola, cuántos coches hay parados en ella y cuánto espera ya el último – escrito sobre los propios coches.",
 "news.2_1_1.intro":"Fahrsim 2.1.1 lleva al nuevo motor lo que aún faltaba en la imagen de conducción: cada espejo y lo que el tráfico dice de sí mismo. Novedades de 2.1.1:",
-"tramChangeEnds":"El tranvía solo cambia de cabina parado, con las puertas cerradas y la vía libre detrás"
+"tramChangeEnds":"El tranvía solo cambia de cabina parado, con las puertas cerradas y la vía libre detrás",
+"tramNoTrack":"No hay vías de tranvía cerca de allí",
+"tramNoRoom":"No hay sitio libre para el tranvía en la vía allí",
+"tramNoWay":"El tranvía no puede llegar allí por sus vías"
 }

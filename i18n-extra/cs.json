@@ -67,5 +67,8 @@
   "news.2_1_1.timers": "Jak dlouho světlo ještě ukazuje, co ukazuje, a co přijde potom: malé hodiny nad každou hlavou, i nad hlavami chodců, a žádné nad světlem, které je mimo provoz.",
   "news.2_1_1.queues": "Co říkají fronty v provozu: jak je fronta dlouhá, kolik aut v ní stojí a jak dlouho už čeká poslední – napsáno nad samotnými auty.",
   "news.2_1_1.intro": "Fahrsim 2.1.1 přináší na nový motor to, co v obraze jízdy ještě chybělo: každé zrcátko a to, co provoz říká o sobě. Nové ve 2.1.1:",
-  "tramChangeEnds": "Tramvaj mění stanoviště jen v klidu, se zavřenými dveřmi a volnou kolejí za sebou"
+  "tramChangeEnds": "Tramvaj mění stanoviště jen v klidu, se zavřenými dveřmi a volnou kolejí za sebou",
+  "tramNoTrack": "Poblíž není žádná tramvajová kolej",
+  "tramNoRoom": "Na koleji tam není volné místo pro tramvaj",
+  "tramNoWay": "Tramvaj se tam po svých kolejích nedostane"
 }

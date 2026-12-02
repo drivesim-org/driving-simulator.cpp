@@ -67,5 +67,8 @@
   "news.2_1_1.timers": "Koliko dugo svjetlo još pokazuje ono što pokazuje i što dolazi poslije: mali sat iznad svake glave, i iznad pješačkih, a nijedan iznad svjetla koje je izvan pogona.",
   "news.2_1_1.queues": "Što kažu kolone u prometu: koliko je kolona duga, koliko automobila u njoj stoji i koliko dugo čeka posljednji – napisano iznad samih automobila.",
   "news.2_1_1.intro": "Fahrsim 2.1.1 donosi na novi motor ono što je u slici vožnje još nedostajalo: svako ogledalo i ono što promet govori o sebi. Novo u 2.1.1:",
-  "tramChangeEnds": "Tramvaj mijenja kabinu samo kad stoji, sa zatvorenim vratima i slobodnim kolosijekom iza sebe"
+  "tramChangeEnds": "Tramvaj mijenja kabinu samo kad stoji, sa zatvorenim vratima i slobodnim kolosijekom iza sebe",
+  "tramNoTrack": "U blizini nema tramvajske pruge",
+  "tramNoRoom": "Ondje na kolosijeku nema slobodnog mjesta za tramvaj",
+  "tramNoWay": "Tramvaj onamo ne može stići svojim tračnicama"
 }

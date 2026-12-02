@@ -271,6 +271,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   // the tram: at the stop nearest to the place chosen (on the tracks of Kassel and Baunatal)
   tram = nullptr;
   tramAt = std::nullopt;
+  tramToTrack = false;
   // (the tracks are read a moment after the map: the stop to start at is found when they are there – tryPlace)
   tramWait = def->kind == "tram" ? time : -1;
   if (def->kind == "tram") hud->canTeleport = false;
@@ -395,7 +396,13 @@ void Game::tryPlace() {
       return;
     }
     tramWait = -1;
-    const std::optional<TramStart> at = tramStart(*rail, spawn->x, spawn->z, {RAIL_TRAM, RAIL_LIGHT}, tramStopName);
+    std::optional<TramStart> at;
+    if (tramToTrack) {
+      // (a jump on the big map: onto the track nearest the place – 2.1.2)
+      if (const std::optional<TrackSpot> t = nearestTrack(*rail, spawn->x, spawn->z, 150, {RAIL_TRAM, RAIL_LIGHT}, spawn->yaw)) at = TramStart{t->path, t->s, t->dir, t->x, t->z};
+      tramToTrack = false;
+    }
+    if (!at) at = tramStart(*rail, spawn->x, spawn->z, {RAIL_TRAM, RAIL_LIGHT}, tramStopName);
     if (at) {
       RailSample smp;
       rail->net.sample(at->path, at->s, smp);

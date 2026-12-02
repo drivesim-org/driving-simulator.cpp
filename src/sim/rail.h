@@ -488,6 +488,9 @@ class RailTraffic {
    */
   bool changeEnds(RailVehicle& v);
 
+  /** Does a car of `v` (each a box, `margin` metres larger all round) overlap a car of another rail vehicle?  (2.1.2) */
+  bool overlaps(const RailVehicle& v, double margin = 0) const;
+
   /** the people on foot near the tracks (the game sets them each step, as circles): the vehicles stop for them (2.1.2) */
   std::vector<RailObstacle> people;
 

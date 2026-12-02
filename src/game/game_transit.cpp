@@ -282,6 +282,12 @@ void Game::stepTram(double dt) {
       hud->message(tr("demoTaken", settings.lang), tr("tramAutoAgain", settings.lang));
     }
     if (tramAuto && !tramHeld) t.drive(ev);
+    // (sent to a place – "drive here", 2.1.2 –: there, standing; the player drives on)
+    if (t.arrived) {
+      t.arrived = false;
+      tramAuto = false;
+      hud->message(tr("demoArrived", settings.lang));
+    }
   }
   if (walker || doorT >= 0) {
     // nobody in the cab: the tram stands braked, and the keys walk

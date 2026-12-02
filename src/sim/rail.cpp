@@ -1317,6 +1317,25 @@ void RailTraffic::reverse(RailVehicle& v) {
   if (v.line) followLine(v);
 }
 
+bool RailTraffic::overlaps(const RailVehicle& v, double margin) const {
+  const std::vector<CarRole>& ra = carLayout(*v.consist);
+  for (const auto& wp : vehicles) {
+    const RailVehicle& w = *wp;
+    if (&w == &v) continue;
+    const std::vector<CarRole>& rb = carLayout(*w.consist);
+    for (size_t i = 0; i < v.cars.size() && i < ra.size(); i++)
+      for (size_t j = 0; j < w.cars.size() && j < rb.size(); j++) {
+        const RailCar& p = v.cars[i];
+        const RailCar& q = w.cars[j];
+        // (far apart: not looked at closely)
+        if (std::abs(p.x - q.x) > 60 || std::abs(p.z - q.z) > 60) continue;
+        double nx, nz, depth;
+        if (boxOverlap(p.x, p.z, p.yaw, ra[i].len / 2 + margin, v.consist->width / 2 + margin, q.x, q.z, q.yaw, rb[j].len / 2, w.consist->width / 2, nx, nz, depth)) return true;
+      }
+  }
+  return false;
+}
+
 bool RailTraffic::changeEnds(RailVehicle& v) {
   const RailVehicle before = v;
   reverse(v);

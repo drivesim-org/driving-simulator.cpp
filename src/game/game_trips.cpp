@@ -373,8 +373,14 @@ void Game::startTrip(const std::vector<SpawnJson>& stops_, bool self, const Tour
     return;
   }
   if (tram) {
-    // the tram follows its tracks: "by itself" is its demonstration drive (the places chosen do not matter to it)
+    // the tram follows its tracks: to a place chosen by itself over them (2.1.2) – else "by itself" is its demonstration drive
+    if (!self && !stops.empty()) {
+      tramDriveTo(stops[0].x, stops[0].z);
+      if (state == "map") closeMap();
+      return;
+    }
     if (!self) {
+      tram->goal.reset();
       tramAuto = true;
       tramTake = 0;
       tramHeld = false;

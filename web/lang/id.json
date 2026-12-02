@@ -2514,5 +2514,8 @@
 "news.2_1_1.timers":"Berapa lama lagi sebuah lampu menunjukkan apa yang ditunjukkannya, dan apa yang datang sesudahnya: jam kecil di atas setiap kepala, termasuk kepala pejalan kaki, dan tidak ada di atas lampu yang rusak.",
 "news.2_1_1.queues":"Apa yang dikatakan antrean di lalu lintas: berapa panjang antrean itu, berapa mobil berdiri di dalamnya dan sudah berapa lama yang terakhir menunggu – ditulis di atas mobilnya sendiri.",
 "news.2_1_1.intro":"Fahrsim 2.1.1 membawa ke mesin baru apa yang masih kurang dalam gambar berkendara: setiap cermin, dan apa yang lalu lintas katakan tentang dirinya. Baru di 2.1.1:",
-"tramChangeEnds":"Trem hanya berganti kabin saat berhenti, pintu tertutup, dan rel di belakangnya kosong"
+"tramChangeEnds":"Trem hanya berganti kabin saat berhenti, pintu tertutup, dan rel di belakangnya kosong",
+"tramNoTrack":"Tidak ada rel trem di dekat sana",
+"tramNoRoom":"Tidak ada tempat kosong untuk trem di rel sana",
+"tramNoWay":"Trem tidak bisa ke sana melalui relnya"
 }

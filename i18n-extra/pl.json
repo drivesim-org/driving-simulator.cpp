@@ -67,5 +67,8 @@
   "news.2_1_1.timers": "Jak długo światło jeszcze pokazuje to, co pokazuje, i co przyjdzie potem: mały zegar nad każdą głowicą, także nad głowicami pieszych, i żaden nad światłem, które jest nieczynne.",
   "news.2_1_1.queues": "Co mówią kolejki w ruchu: jak długa jest kolejka, ile aut w niej stoi i jak długo czeka już ostatnie – napisane nad samymi autami.",
   "news.2_1_1.intro": "Fahrsim 2.1.1 przenosi na nowy silnik to, czego w obrazie jazdy jeszcze brakowało: każde lusterko i to, co ruch mówi o sobie. Nowe w 2.1.1:",
-  "tramChangeEnds": "Tramwaj zmienia kabinę tylko na postoju, przy zamkniętych drzwiach i wolnym torze za nim"
+  "tramChangeEnds": "Tramwaj zmienia kabinę tylko na postoju, przy zamkniętych drzwiach i wolnym torze za nim",
+  "tramNoTrack": "W pobliżu nie ma torów tramwajowych",
+  "tramNoRoom": "Na torze nie ma tam wolnego miejsca dla tramwaju",
+  "tramNoWay": "Tramwaj nie dojedzie tam po swoich torach"
 }
