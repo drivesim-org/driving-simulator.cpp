@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Više",
 "ed.area.out":"Semafori izvan pogona",
 "ed.area.noTrees":"Bez stabala ovdje",
+"ed.prop.works":"Radovi na cesti",
+"ed.works.always":"Uvijek ovdje",
 "ed.area.signs":"Postavi znakove zone",
 "ed.area.signsPut":"Postavljeno znakova: {n}",
 "ed.area.signsNone":"Nijedna učitana cesta ne prelazi rub ove zone",

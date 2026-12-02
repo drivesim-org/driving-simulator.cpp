@@ -66,6 +66,8 @@
 "ed.area.amount.more":"많게",
 "ed.area.out":"신호등 고장",
 "ed.area.noTrees":"여기에는 나무 없음",
+"ed.prop.works":"도로 공사",
+"ed.works.always":"항상 여기",
 "ed.area.signs":"구역 표지판 세우기",
 "ed.area.signsPut":"세운 표지판: {n}개",
 "ed.area.signsNone":"불러온 도로 중 이 구역의 경계를 지나는 것이 없습니다",

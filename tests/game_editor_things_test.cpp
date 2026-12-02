@@ -180,15 +180,19 @@ int main() {
     }
 
     // --- the station's tile made anew ---
+    // (the stations and car washes of this tile that the game draws: the tile's models)
+    size_t here = 0;
+    for (const svc::ServiceSite& s : game.services->sites())
+      if (tileKey(gridIndex(s.x, TILE), gridIndex(s.z, TILE)) == made.tile && (s.k == "fuel" ? !s.canopies.empty() : s.wash.has_value())) here++;
     const size_t views = game.services->group->children.size();
     const size_t triangles = bldgIndex(tile), rings = outlines(tile), trees = treesOf(tile);
     CHECK(views > 2, "the station's model is there (%zu parts)", views);
     CHECK(tile.base && treesNumbered(tile, w), "every tree of the tile has its own number (%zu trees, %zu numbers, %zu in the file)", trees, tile.data.treeIds.size(), tile.base ? tile.base->trees.size() / 5 : 0);
     std::printf("the tile %s: %zu trees (%zu in its file), %zu building corners in the picture, %zu outlines\n", made.tile.c_str(), trees, tile.base ? tile.base->trees.size() / 5 : 0, triangles, rings);
     CHECK(game.app.tiles->retile(made.tile), "made anew");
-    CHECK(game.services->group->children.size() == views - 1, "the station's model went with the tile");
+    CHECK(here >= 1 && game.services->group->children.size() == views - here, "the models of the tile's %zu stations went with it (%zu parts, %zu before)", here, game.services->group->children.size(), views);
     for (int i = 0; i < 30; i++) picture();
-    CHECK(game.services->group->children.size() == views, "and is there again, once (%zu parts, %zu before)", game.services->group->children.size(), views);
+    CHECK(game.services->group->children.size() == views, "and are there again, each once (%zu parts, %zu before)", game.services->group->children.size(), views);
     CHECK(bldgIndex(tile) == triangles && outlines(tile) == rings && treesOf(tile) == trees, "the roofs it cleared, the outlines it took out and its trees are as before (%zu / %zu, %zu / %zu, %zu / %zu)", bldgIndex(tile), triangles,
           outlines(tile), rings, treesOf(tile), trees);
     CHECK(treesNumbered(tile, w), "every tree has its own number still");

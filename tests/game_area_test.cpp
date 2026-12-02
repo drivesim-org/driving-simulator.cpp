@@ -120,6 +120,9 @@ int main() {
     CHECK(areas.drawing && !shell.tool.hidden(), "drawing an outline");
     const std::vector<double> ring = {carX - 250, carZ - 250, carX + 250, carZ - 250, carX + 250, carZ + 250, carX - 250, carZ + 250};
     for (size_t i = 0; i + 1 < ring.size(); i += 2) areas.tapped(ring[i], carY, ring[i + 1]);
+    // (seen from above: every corner lies in front of the camera)
+    shell.view.setTop(true);
+    picture();
     picture();
     CHECK(shell.outlineLayer.get("innerHTML").find("<polygon") != std::string::npos, "the outline is drawn over the picture");
     shell.tool.querySelector(".ed-tool-finish").click();

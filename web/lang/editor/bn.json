@@ -66,6 +66,8 @@
 "ed.area.amount.more":"বেশি",
 "ed.area.out":"অচল ট্রাফিক সিগন্যাল",
 "ed.area.noTrees":"এখানে গাছ নয়",
+"ed.prop.works":"রাস্তার কাজ",
+"ed.works.always":"সবসময় এখানে",
 "ed.area.signs":"জোনের সাইন বসান",
 "ed.area.signsPut":"বসানো সাইন: {n}",
 "ed.area.signsNone":"লোড হওয়া কোনো রাস্তা এই জোনের সীমা অতিক্রম করে না",

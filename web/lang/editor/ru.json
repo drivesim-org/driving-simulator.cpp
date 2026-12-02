@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Больше",
 "ed.area.out":"Неисправные светофоры",
 "ed.area.noTrees":"Без деревьев здесь",
+"ed.prop.works":"Дорожные работы",
+"ed.works.always":"Всегда здесь",
 "ed.area.signs":"Поставить знаки зоны",
 "ed.area.signsPut":"Поставлено знаков: {n}",
 "ed.area.signsNone":"Ни одна загруженная дорога не пересекает границу этой зоны",

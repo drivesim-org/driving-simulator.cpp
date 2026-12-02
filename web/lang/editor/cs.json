@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Více",
 "ed.area.out":"Semafory mimo provoz",
 "ed.area.noTrees":"Žádné stromy zde",
+"ed.prop.works":"Práce na silnici",
+"ed.works.always":"Vždy zde",
 "ed.area.signs":"Postavit značky zóny",
 "ed.area.signsPut":"Postavených značek: {n}",
 "ed.area.signsNone":"Okraj této zóny nekříží žádná načtená silnice",

@@ -47,6 +47,7 @@ Json roadRecord(const Edge& e) {
   r.set("mb", Json(e.maxB));
   r.set("z", Json(e.zone));
   r.set("ac", Json(e.access));
+  r.set("rw", Json(e.works));
   r.set("lf", Json(e.lanesF));
   r.set("lb", Json(e.lanesB));
   r.set("lw", Json(std::round(e.laneW * 100) / 100));

@@ -483,6 +483,7 @@ Edge* World::addEdge(int id, const EdgeJson& ej, const std::vector<EdgeCrossingJ
   e.flags = ej.f;
   e.access = ej.ac;
   e.no = ej.no;
+  e.works = ej.rw;
   e.giveWayLine = ej.gl;
   e.cutA = ej.ca;
   e.cutB = ej.cb;

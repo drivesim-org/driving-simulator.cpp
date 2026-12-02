@@ -467,7 +467,8 @@ void Shell::drawOutlines(Camera& cam) {
         const double g = host.heightAt ? host.heightAt(o.xz[i], o.xz[i + 1]) : JS_NAN;
         Vector3 p(o.xz[i], g == g ? g + 0.3 : view.y, o.xz[i + 1]);
         p.project(cam);
-        if (!(p.z < 1) || !(std::abs(p.x) < 8) || !(std::abs(p.y) < 8)) {
+        // (in front of the camera; far outside the picture is fine – the page cuts the line off)
+        if (!(p.z < 1) || !(std::abs(p.x) < 400) || !(std::abs(p.y) < 400)) {
           seen = false;
           break;
         }

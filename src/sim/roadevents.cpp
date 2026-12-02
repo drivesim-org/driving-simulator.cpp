@@ -106,7 +106,10 @@ std::shared_ptr<WorkZone> worksOn(Edge& e, int day, const LaneGraph& lanes) {
   const double usable = e.len - e.cutA - e.cutB;
   const double rate = urban ? (main ? WORKS_RATE.urbanMain : WORKS_RATE.urbanMinor) : main ? WORKS_RATE.ruralMain : WORKS_RATE.ruralMinor;
   // (no road has works on more than two days in five)
-  if (usable < 60 || r(0) >= std::min(0.4, (rate * usable) / 1000)) return nullptr;
+  // (2.2, the world editor: a road – or the area it lies in – may say it has works more often, never, or every day)
+  if (!(e.works > 0)) return nullptr;
+  const double chance = e.works >= 1000 ? 2 : std::min(0.4, (rate * usable) / 1000) * e.works;
+  if (usable < 60 || r(0) >= chance) return nullptr;
   // which side, and how the traffic passes
   int side;
   std::string control;

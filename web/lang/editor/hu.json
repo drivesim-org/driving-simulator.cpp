@@ -66,6 +66,8 @@
 "ed.area.amount.more":"Több",
 "ed.area.out":"Üzemen kívüli jelzőlámpák",
 "ed.area.noTrees":"Itt ne legyen fa",
+"ed.prop.works":"Útépítés",
+"ed.works.always":"Mindig itt",
 "ed.area.signs":"A zóna tábláinak kihelyezése",
 "ed.area.signsPut":"Kihelyezett táblák: {n}",
 "ed.area.signsNone":"Egyetlen betöltött út sem keresztezi a zóna szélét",
