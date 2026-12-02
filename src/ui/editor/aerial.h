@@ -151,6 +151,8 @@ class AerialPanel {
 
   // (the elements, for the tests)
   dom::El layer, picture, divider, creditEl;
+  /** (first look) "alone": the button on the picture that shows the world alone while it is held */
+  dom::El holdEl;
 
  private:
   const AerialHost host;

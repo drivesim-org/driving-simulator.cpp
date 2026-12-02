@@ -190,7 +190,7 @@ void ThingsUi::drawTool(const dom::El& panel) {
 void ThingsUi::drawSelect(const dom::El& panel) {
   Editor& ed = *shell_.editor();
   panel.append(el("h3", "", shell_.phrase("ed.select")));
-  const dom::El many = shell_.makeButton(std::string("ed-wide ed-check") + (ed.adding ? " on" : ""), (ed.adding ? "☑ " : "☐ ") + shell_.phrase("ed.select.adding"), "", [this] {
+  const dom::El many = iconButton(std::string("ed-wide ed-check") + (ed.adding ? " on" : ""), ed.adding ? "tickOn" : "tickOff", shell_.phrase("ed.select.adding"), "", [this] {
     shell_.editor()->adding = !shell_.editor()->adding;
     shell_.refresh();
   });
@@ -431,7 +431,7 @@ void ThingsUi::drawMany(const dom::El& inspector) {
       row.append(set);
     } else if (p->type == PropType::Toggle) {
       const bool is = same && (first.isNumber() ? first.number != 0 : first.isBool() && first.boolean);
-      row.append(shell_.makeButton(std::string("ed-choice") + (is ? " on" : ""), !same ? mixed : is ? "☑" : "☐", "", [this, key, is] {
+      row.append(shell_.makeButton(std::string("ed-choice") + (same ? " ed-tick" : "") + (is ? " on" : ""), !same ? mixed : is ? "☑" : "☐", "", [this, key, is] {
         Editor& e = *shell_.editor();
         setThings(e, chosen(e), key, Json(is ? 0 : 1));
       }));

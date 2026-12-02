@@ -290,3 +290,14 @@
 .ed-plate { flex-wrap: wrap; justify-content: flex-end; }
 .ed-btn.ed-plate-card { flex: 1 1 150px; }
 .ed-plate > .ed-btn.ed-step { min-width: 44px; min-height: 44px; }
+/* a switch of a row (closed, both sides …): a drawn box, ticked when on – the font's ☐ and ☑ were specks on the
+   phone's picture and differ from device to device; the button keeps its sign as its words for a reader */
+.ed-btn.ed-tick { position: relative; font-size: 0; }
+.ed-btn.ed-tick::before { content: ""; width: 22px; height: 22px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 5px; }
+.ed-btn.ed-tick.on::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 12px; margin: -9px 0 0 -4px; box-sizing: border-box;
+  border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.ed-btn.ed-tick.ed-tick-mixed::after { content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 3px; margin: -1.5px 0 0 -5px; background: currentColor; }
+/* the picture from the air "alone": the button to hold, on the picture beside the credits */
+.ed-btn.ed-aerial-hold-float { position: absolute; right: 8px; top: calc(var(--ed-top) + 50px); width: 52px; height: 52px; pointer-events: auto; touch-action: none;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
+.ed-btn.ed-aerial-hold-float[hidden] { display: none; }

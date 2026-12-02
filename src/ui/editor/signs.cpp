@@ -63,6 +63,8 @@ void SignUi::choose(int at, bool back) {
   at_ = at;
   back_ = back;
   pending_.clear();
+  // (first look: the catalogue opens whole – the search of the time before stayed and, with another group, found nothing)
+  if (!choosing) query.clear();
   choosing = true;
   if (!asked_) {
     asked_ = true;
@@ -117,7 +119,7 @@ void SignUi::drawPost(const dom::El& into) {
   if (two) side(true);
   const dom::El twoRow = el("div", "ed-line");
   twoRow.dataset("key", "b");
-  twoRow.append(el("label", "", shell_.phrase("ed.signs.twoSided")), shell_.makeButton(std::string("ed-choice") + (two ? " on" : ""), two ? "☑" : "☐", "", [this, two] { signTwoSided(*shell_.editor(), !two); }));
+  twoRow.append(el("label", "", shell_.phrase("ed.signs.twoSided")), shell_.makeButton(std::string("ed-choice ed-tick") + (two ? " on" : ""), two ? "☑" : "☐", "", [this, two] { signTwoSided(*shell_.editor(), !two); }));
   into.append(twoRow);
   // the rule the sign stands for, where its road does not say so yet
   if (const std::optional<SignRule> rule = signRuleOffer(ed)) {

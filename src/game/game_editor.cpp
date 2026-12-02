@@ -14,6 +14,7 @@
  * are put into the map's set before the map's first piece is read (App::ownPatches), so the
  * player plays on the world as they changed it.
  */
+#include <algorithm>
 #include <memory>
 #include <string>
 
@@ -301,7 +302,8 @@ void Game::enterEditor(double x, double y, double z) {
         if (editorShell) editorShell->lookAt(gx, gz);
       };
       // (a finger's width – some 22 px – on the ground where the view looks)
-      ah.reach = [this] { return editorShell ? editorShell->metresPerPixel() * 22 : 3.0; };
+      // (first look: never less than 0.6 m – close to the ground from the side a finger's width at the place looked at is a hand's width of ground)
+      ah.reach = [this] { return editorShell ? std::max(0.6, editorShell->metresPerPixel() * 22) : 3.0; };
       editorAreas = std::make_shared<ed::AreasPanel>(std::move(ah));
     }
     // --- lane C (S6): notes and the measuring tape ---
