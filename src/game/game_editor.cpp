@@ -183,6 +183,12 @@ void makeEditor(Game& g) {
       g.editorNetChanged = true;
       // (the way being followed was made of lanes that may be gone: found anew when the drive goes on)
       g.nav->worldChanged(*g.app.world);
+      // Whoever is on the roads near by – cars, cyclists, people on foot, deer – keeps lanes and roads that may be
+      // gone now, and only the cars and the people are told road by road (sim/follow.h): they all go, as after a
+      // jump elsewhere, and come again round the player when the drive goes on.  The rule monitor forgets the road
+      // it stood on (the vehicle is put into its lane anew when the editor is left).
+      if (g.traffic) g.traffic->clear();
+      if (g.rules) g.rules->reset();
     };
     host.author = [&g] { return g.settings.editorAuthor; };
     host.signalChanged = [&g](int controller) { g.editorSignalChanged(controller); };

@@ -175,8 +175,9 @@ void RoadRegen::apply(const std::string& key) {
   gen::TileData* t = made_ && touched_.count(key) ? made_->find(ix - gx0_, iz - gz0_) : nullptr;
   static const std::vector<double> none;
   static const std::vector<uint32_t> noIdx;
-  tiles_->overlay(key, "ground", t ? t->ground.pos : none, t ? t->ground.idx : noIdx, t ? t->ground.a8 : none);
-  tiles_->overlay(key, "mark", t ? t->mark.pos : none, t ? t->mark.idx : noIdx, t ? t->mark.a8 : none);
+  // (the overlays of before away first: the mask is of the tile's own mesh – the only one of its name then)
+  tiles_->overlay(key, "ground", none, noIdx, none);
+  tiles_->overlay(key, "mark", none, noIdx, none);
   // the baked triangles of what was made anew: out (all of them back where nothing is made anew any more)
   const double x0 = gridStart(ix, TILE), z0 = gridStart(iz, TILE);
   bool any = false;
@@ -189,6 +190,10 @@ void RoadRegen::apply(const std::string& key) {
   } else {
     tiles_->mask(key, "ground", nullptr);
     tiles_->mask(key, "mark", nullptr);
+  }
+  if (t) {
+    tiles_->overlay(key, "ground", t->ground.pos, t->ground.idx, t->ground.a8);
+    tiles_->overlay(key, "mark", t->mark.pos, t->mark.idx, t->mark.a8);
   }
 }
 
