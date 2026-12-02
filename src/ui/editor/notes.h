@@ -19,7 +19,9 @@
 #include <string>
 #include <vector>
 
+#include "core/js.h"
 #include "editor/editor.h"
+#include "editor/snap.h"
 #include "i18n/index.h"
 #include "platform/dom.h"
 #include "ui/editor/shell.h"
@@ -36,11 +38,21 @@ struct NotesHost {
   std::function<std::array<double, 2>()> center;
   /** the ground's height (null: the tape is measured level) */
   std::function<double(double x, double z)> heightAt;
+  /** (S6, richer measuring) how wide the road at a place is, kerb to kerb (NaN: no road there; null: not asked) */
+  std::function<double(double x, double z)> roadWidth;
+  /** (S6, snapping) the sheet's settings were changed */
+  std::function<void(const SnapSettings& now)> snapChanged;
 };
 
 /** The length of a line of points (x, y, z, …), along the ground it was tapped on; the level area its points enclose (0 with fewer than three). */
 double tapeLength(const std::vector<double>& xyz);
 double tapeArea(const std::vector<double>& xyz);
+/** (S6, richer measuring) From its first point straight to its last (m); how much higher the last lies than the first (NaN: a height is not known). */
+double tapeStraight(const std::vector<double>& xyz);
+double tapeRise(const std::vector<double>& xyz);
+/** … the slope from the first to the last in per cent (NaN: not known, or they lie above each other); the angle between its last two pieces in degrees, 0 … 180 (NaN with fewer than three points). */
+double tapeSlope(const std::vector<double>& xyz);
+double tapeAngle(const std::vector<double>& xyz);
 
 class NotesPanel {
  public:
@@ -61,6 +73,12 @@ class NotesPanel {
   void toolBar(const dom::El& into);
   /** The panel "Notes". */
   void panel(const dom::El& into);
+  /** (S6) The sheet "Snapping": what a place tapped or dragged clings to – each a switch. */
+  void snapPanel(const dom::El& into);
+  /** the snapping in force (kept on the device) */
+  SnapSettings snap;
+  /** how wide the road at the tape's last point is (NaN: none) */
+  double roadHere = JS_NAN;
   /** The notes as pins and the tape as a line, over the picture. */
   std::vector<ShellOutline> outlines() const;
 

@@ -13,6 +13,7 @@
 #include <string>
 
 #include "patch/apply.h"
+#include "patch/refresh.h"
 #include "world/grid.h"
 #include "world/world.h"
 #include "world/worldjson.h"
@@ -374,6 +375,66 @@ int main() {
     set.applyTile(wooded);
     assert(wooded.get("trees")->f32.size() == 15 && wooded.treeIds.size() == 3 && wooded.treeIds[0] == 0 && wooded.treeIds[1] == 1 && wooded.treeIds[2] == bare.treeIds[0]);
     assert(wooded.get("trees")->f32[0] == 150 && wooded.get("trees")->f32[3] == 10);
+  }
+
+  // --- (lane C, S5) refresh: after a rebuild the patch's refs are written anew for the new build ---
+  {
+    const char* const NEW = "2027-01-01T00:00:00.000Z";
+    const std::string light = "{\"op\":\"set\",\"t\":{\"k\":\"signal\",\"n\":0,\"at\":[200,0]},\"v\":{\"out\":3}}";
+    const std::string lost = "{\"op\":\"set\",\"t\":{\"k\":\"edge\",\"n\":77,\"osm\":[999,1,2],\"at\":[[900,900],[950,900],[990,900]],\"len\":90,\"cls\":11},\"v\":{\"mf\":30}}";
+    const std::string made = "{\"op\":\"del\",\"t\":{\"k\":\"area\",\"p\":\"p-apply001:a1\"}}";
+    std::shared_ptr<PatchDoc> d = doc(limit30 + "," + light + "," + lost + "," + made);
+    PatchSet set;
+    set.generated = NEW;
+    set.add(d);
+    WorldChunkJson c = town(1000, 2);
+    std::swap(c.edges[0], c.edges[2]);
+    std::vector<std::pair<size_t, Ref>> found;
+    resolvedHook() = [&](const PatchDoc& of, size_t op, const Ref& now) {
+      if (&of == d.get()) found.emplace_back(op, now);
+    };
+    set.applyNet(c, "50_50");
+    resolvedHook() = nullptr;
+    assert(found.size() == 2 && found[0].first == 0 && found[1].first == 1);
+    PatchDoc fresh = *d;
+    const int changed = refreshRefs(fresh, found, "", NEW, "");
+    // the road: its number in the new build, the same way and nodes, anchors 2 m further east; the lights likewise
+    const Ref& road = fresh.ops[0].t;
+    assert(changed == 2 && road.n == 1000 && road.osm == (std::vector<int64_t>{700, 9000, 9001}) && road.at == (std::vector<double>{52, 0, 102, 0, 152, 0}) && road.len == 200 && road.cls == RESIDENTIAL && road.name == "Schulstraße");
+    assert(fresh.ops[1].t.n == 1000 && fresh.ops[1].t.at == (std::vector<double>{202, 0}));
+    // what was not found keeps its ref; what a patch made is named by the patch
+    assert(fresh.ops[2].t.n == 77 && fresh.ops[2].t.osm[0] == 999 && fresh.ops[3].t.p == "p-apply001:a1");
+    assert(fresh.base.size() == 1 && fresh.base[0].generated == NEW);
+    // the refreshed patch applies on the new build by its numbers – also when the ids of the source are gone
+    PatchSet again;
+    again.generated = NEW;
+    again.add(std::make_shared<PatchDoc>(fresh));
+    WorldChunkJson c2 = town(1000, 2);
+    std::swap(c2.edges[0], c2.edges[2]);
+    for (auto& e : c2.edges) e.second.o = 0;
+    again.applyNet(c2, "50_50");
+    assert(edgeNamed(c2, "Schulstraße").mf == 30 && edgeNamed(c2, "Gartenweg").mf == 50 && stateOf(again, 0, 0) == OpState::Applied && stateOf(again, 0, 1) == OpState::Applied);
+    // refreshed twice is refreshed once
+    assert(refreshRefs(fresh, found, "", NEW, "") == 0);
+  }
+
+  // --- (lane C, S5) merge: what each patch made keeps a name of its own, and a ref from one patch to another's thing follows ---
+  {
+    const std::shared_ptr<PatchDoc> a = doc("{\"op\":\"area\",\"id\":\"a1\",\"p\":[0,0,10,0,10,10,0,10],\"rule\":{\"zone\":30}},{\"op\":\"content\",\"k\":\"note\",\"id\":\"a2\",\"v\":{\"x\":1,\"z\":2,\"text\":\"first\"}}", "p-merge00001");
+    const std::shared_ptr<PatchDoc> b = doc("{\"op\":\"del\",\"t\":{\"k\":\"area\",\"p\":\"p-merge00001:a1\"}},{\"op\":\"content\",\"k\":\"note\",\"id\":\"a2\",\"v\":{\"x\":3,\"z\":4,\"text\":\"second\"}}," + limit30, "p-merge00002");
+    Json::parse("[{\"id\":\"he\",\"name\":\"HVBG\"}]", a->sources);
+    Json::parse("[{\"id\":\"he\",\"name\":\"HVBG\"},{\"id\":\"own\",\"name\":\"mine\"}]", b->sources);
+    std::vector<std::string> notes;
+    const std::shared_ptr<PatchDoc> all = mergePatches({a, b}, "", &notes);
+    assert(all && validPatchId(all->id) && all->id != a->id && all->title == "t + t" && all->more.at("merged").array.size() == 2 && notes.empty());
+    // (the area and the `del` of it – from the other patch – fold away; the two notes are two, under their own names)
+    assert(all->ops.size() == 3 && all->ops[0].id == "m1-a2" && all->ops[1].id == "m2-a2" && all->ops[2].op == "set");
+    assert(all->sources.array.size() == 2);
+    PatchSet set;
+    set.generated = BUILD;
+    set.add(all);
+    assert(set.notes().size() == 2 && set.notes()[0].text == "first" && set.notes()[1].text == "second");
+    assert(!mergePatches({}));
   }
 
   std::puts("patch_apply_test: ok");

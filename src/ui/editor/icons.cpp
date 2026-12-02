@@ -64,6 +64,7 @@ const Drawing DRAWINGS[] = {
     {"route", "<circle cx='6' cy='18' r='2.2'/><circle cx='18' cy='6' r='2.2'/><path d='M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6'/>"},
     {"note", "<path d='M5 4h14v11l-5 5H5V4z'/><path d='M14 20v-5h5'/><path d='M8 9h8M8 13h4'/>"},
     {"measure", "<path d='M3 16L16 3l5 5L8 21l-5-5z'/><path d='M7 12l2 2M10 9l2 2M13 6l2 2'/>"},
+    {"snap", "<path d='M6 4v7a6 6 0 0 0 12 0V4h-4v7a2 2 0 0 1-4 0V4z'/><path d='M6 8h4M14 8h4'/>"},
     {"aerial", "<rect x='3' y='5' width='18' height='14' rx='2'/><path d='M3 15l5-5 4 4 3-3 6 6'/><circle cx='16' cy='9' r='1.4'/>"},
     {"fuel", "<path d='M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16'/><path d='M3 21h14'/><path d='M7 7h6v4H7z'/><path d='M15 10l3 3v5a1.5 1.5 0 0 0 3 0V8l-3-3'/>"},
     {"play", "<path d='M7 4l12 8-12 8V4z'/>"},

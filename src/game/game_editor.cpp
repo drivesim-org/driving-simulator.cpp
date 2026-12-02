@@ -28,6 +28,7 @@
 #include "i18n/index.h"
 #include "input/input.h"
 #include "patch/store.h"
+#include "platform/intl.h"
 #include "platform/overlay.h"
 #include "game/track.h"
 #include "render/tiles.h"
@@ -40,7 +41,17 @@
 #include "patch/arearules.h"
 #include "sim/pedestrians.h"
 #include "sim/traffic.h"
+#include "game/routeextra.h"
+#include "game/serviceworld.h"
+#include "patch/content.h"
+#include "sim/roadevents.h"
+#include "sim/workssites.h"
+#include "editor/snap.h"
+#include "ui/editor/aerial.h"
 #include "ui/editor/areas.h"
+#include "ui/editor/gamedata.h"
+#include "world/fixedprices.h"
+#include "world/services.h"
 #include "ui/editor/icons.h"
 #include "ui/editor/notes.h"
 #include "ui/editor/patches.h"
@@ -72,6 +83,79 @@ void tileLayer(LoadedTile& tile, const std::string& id, bool on) {
       else if (id == "signs" && part->name == "signs") child->visible = on;
     }
   }
+}
+
+/**
+ * (lane C, S7 second part and S6) What joined the editor's screen after the hub's header (game/game.h, read by
+ * nearly everything) was last touched: kept by the screen that shows it – the shell's entries hold it – and found
+ * by the game here.  (To be folded into the Game's fields when game.h is next changed anyway.)
+ */
+struct EditorMore {
+  std::shared_ptr<ed::GameDataPanel> data;
+  /** (S6) the picture from the air (made when the screen is: it lies in it) */
+  std::shared_ptr<ed::AerialPanel> aerial;
+};
+std::unordered_map<const Game*, std::weak_ptr<EditorMore>>& editorMores() {
+  static auto* all = new std::unordered_map<const Game*, std::weak_ptr<EditorMore>>();
+  return *all;
+}
+std::shared_ptr<EditorMore> editorMore(const Game& g) {
+  const auto it = editorMores().find(&g);
+  return it == editorMores().end() ? nullptr : it->second.lock();
+}
+
+/**
+ * (lane C, S7) The game content of the patches in use reaches the game through three doors that ask by
+ * themselves: a station's price of a fuel (world/fixedprices.h), the set routes (game/routeextra.h), a road-works
+ * site at an exact place (sim/workssites.h).  They hold the set, not the game: set anew whenever a map is opened.
+ */
+void contentHooks(const std::shared_ptr<patch::PatchSet>& patches) {
+  const std::weak_ptr<patch::PatchSet> set = patches;
+  const auto content = std::make_shared<patch::Content>();
+  const auto read = [set, content]() -> const patch::Content* {
+    const std::shared_ptr<patch::PatchSet> s = set.lock();
+    if (!s) return nullptr;
+    content->sync(*s);
+    return content.get();
+  };
+  svc::fixedPriceHook() = [read](const std::string& osm, double x, double z, const std::string& fuel) -> std::optional<double> {
+    const patch::Content* c = read();
+    return c && !c->prices.empty() ? c->price(osm, x, z, fuel) : std::nullopt;
+  };
+  const auto routes = std::make_shared<CustomRoutes>();
+  const auto seen = std::make_shared<uint64_t>(~0ull);
+  customRoutesHook() = [read, routes, seen]() -> const CustomRoutes* {
+    const patch::Content* c = read();
+    if (!c) return nullptr;
+    if (*seen != c->version) {
+      *seen = c->version;
+      routes->version++;
+      routes->list.clear();
+      for (const patch::RouteRule& r : c->routes) {
+        CustomRoute out;
+        out.preset.id = r.id;
+        for (const patch::RoutePlace& p : r.points) out.preset.points.push_back(RoutePoint{.x = p.x, .z = p.z, .road = p.road});
+        out.name = r.name;
+        out.desc = r.desc;
+        out.replaces = r.replaces;
+        out.off = r.off;
+        routes->list.push_back(std::move(out));
+      }
+    }
+    return routes.get();
+  };
+  fixedWorksHook() = [read](const Edge& e) -> std::optional<FixedWorks> {
+    const patch::Content* c = read();
+    if (!c || c->works.empty() || !e.a || !e.b) return std::nullopt;
+    std::optional<FixedWorks> best;
+    for (const patch::WorksSite& s : c->works) {
+      // (not near this road at all)
+      if (std::hypot(s.x - e.a->x, s.z - e.a->z) > e.len + 30) continue;
+      const std::optional<FixedWorks> f = worksSiteOn(e, s.x, s.z, s.len, e.width / 2 + 2);
+      if (f) best = f;
+    }
+    return best;
+  };
 }
 
 /** The editor without its screen: made when the map's first patched roads come, or when the editor is first opened. */
@@ -118,6 +202,8 @@ bool Game::canEdit() {
 }
 
 void Game::editorOwnPatches(MapLoader& map, patch::PatchSet& set) {
+  // (lane C, S7: prices, set routes and road-works sites of the patches of this map)
+  if (app.patches && app.patches.get() == &set) contentHooks(app.patches);
   if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
   // (lane C: "Use my patches while playing" off – the stored ones stay out; the work in progress is seen in any case)
   if (settings.editorUseMine) patchStore->addTo(set, app.regionId);
@@ -201,13 +287,15 @@ void Game::enterEditor(double x, double y, double z) {
       ah.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
       ah.redraw = [this] {
         if (!editorShell) return;
-        // (while an outline is drawn the picture is free: the panel shuts)
-        if (editorAreas && editorAreas->drawing) editorShell->openPanel("");
+        // (while an outline is drawn – or changed – the picture is free: the panel shuts)
+        if (editorAreas && (editorAreas->drawing || editorAreas->reshaping)) editorShell->openPanel("");
         else editorShell->refresh();
       };
       ah.goTo = [this](double gx, double gz) {
         if (editorShell) editorShell->lookAt(gx, gz);
       };
+      // (a finger's width – some 22 px – on the ground where the view looks)
+      ah.reach = [this] { return editorShell ? editorShell->metresPerPixel() * 22 : 3.0; };
       editorAreas = std::make_shared<ed::AreasPanel>(std::move(ah));
     }
     // --- lane C (S6): notes and the measuring tape ---
@@ -224,30 +312,184 @@ void Game::enterEditor(double x, double y, double z) {
         if (editorShell) editorShell->lookAt(gx, gz);
       };
       nh.center = [this] { return editorShell ? editorShell->focus() : std::array<double, 2>{0, 0}; };
+      // (S6, richer measuring: how wide the road under a point of the tape is)
+      nh.roadWidth = [this](double px, double pz) -> double {
+        if (!app.world || !app.tiles) return JS_NAN;
+        SurfaceHit hit;
+        const double y = app.tiles->heightAt(px, pz);
+        return app.world->surfaceAt(px, pz, std::isfinite(y) ? y : 0, hit) && hit.edge && hit.zone == 0 ? hit.edge->width : JS_NAN;
+      };
       editorNotes = std::make_shared<ed::NotesPanel>(std::move(nh));
     }
+    // --- lane C (S7, second part): fuel prices, set routes, road works at an exact place ---
+    const std::shared_ptr<EditorMore> more = std::make_shared<EditorMore>();
+    editorMores()[this] = more;
+    {
+      ed::GameDataHost dh;
+      dh.editor = editor.get();
+      dh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      dh.redraw = [this] {
+        if (!editorShell) return;
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        // (while a route's places are tapped the picture is free: the panel shuts)
+        if (m && m->data->drawing) editorShell->openPanel("");
+        else editorShell->refresh();
+      };
+      dh.goTo = [this](double gx, double gz) {
+        if (editorShell) editorShell->lookAt(gx, gz);
+      };
+      dh.center = [this] { return editorShell ? editorShell->focus() : std::array<double, 2>{0, 0}; };
+      dh.stations = [this] {
+        std::vector<ed::StationInfo> out;
+        if (!services) return out;
+        for (const svc::ServiceSite& s : services->sites()) {
+          if (s.k != "fuel") continue;
+          ed::StationInfo info;
+          info.osm = s.osm;
+          info.name = !s.brand.empty() ? s.brand : s.name;
+          info.x = s.x;
+          info.z = s.z;
+          for (const std::string& f : s.sells)
+            if (svc::FUELS->count(f)) info.fuels.push_back(f);
+          out.push_back(std::move(info));
+        }
+        return out;
+      };
+      dh.fuelName = [](const std::string& fuel) {
+        const auto it = svc::FUELS->find(fuel);
+        return it == svc::FUELS->end() ? fuel : it->second.label;
+      };
+      dh.price = [](const ed::StationInfo& s, const std::string& fuel) { return svc::priceAt(s.osm, s.x, s.z, fuel); };
+      dh.number = [this](double v, int digits) { return plat::formatNumber(v, localeOf(settings.lang), {.minimumFractionDigits = digits, .maximumFractionDigits = digits}); };
+      dh.ownRoutes = [this] {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const RoutePreset& r : ROUTE_PRESETS) out.emplace_back(r.id, tr("routes." + r.id + ".name", settings.lang));
+        return out;
+      };
+      dh.routeLength = [this](const std::vector<patch::RoutePlace>& places) -> double {
+        const RouteGraph* g = routeGraphNow();
+        if (!g || !netIndex || places.size() < 2) return -1;
+        RoutePreset preset;
+        for (const patch::RoutePlace& p : places) preset.points.push_back(RoutePoint{.x = p.x, .z = p.z, .road = p.road});
+        const std::vector<int> from = snapPoint(*g, preset.points[0], netIndex->main);
+        if (from.empty()) return JS_NAN;
+        const std::optional<PresetPlan> plan = planPreset(*g, from[0], preset, netIndex->main);
+        return plan ? plan->metres : JS_NAN;
+      };
+      dh.roadKind = [this](double px, double pz) -> std::string {
+        if (!app.world || !app.tiles) return "street";
+        SurfaceHit hit;
+        const double y = app.tiles->heightAt(px, pz);
+        return app.world->surfaceAt(px, pz, std::isfinite(y) ? y : 0, hit) && hit.edge && hit.edge->cls == MOTORWAY ? "motorway" : "street";
+      };
+      dh.worksShown = [this](double px, double pz) {
+        if (!roadEvents) return true;
+        for (auto it = roadEvents->zones.begin(); it != roadEvents->zones.end(); ++it) {
+          const WorkZone& zone = *it->second;
+          if (zone.edge && worksSiteOn(*zone.edge, px, pz, 30, zone.edge->width / 2 + 2)) return true;
+        }
+        return false;
+      };
+      more->data = std::make_shared<ed::GameDataPanel>(std::move(dh));
+    }
     shell.more.push_back(ed::ShellMore{"area", "ed.area.title", [this] { editorShell->openPanel("areas"); }});
+    shell.more.push_back(ed::ShellMore{"fuel", "ed.kind.price", [this] { editorShell->openPanel("prices"); }});
+    shell.more.push_back(ed::ShellMore{"route", "ed.route.title", [this] { editorShell->openPanel("routes"); }});
+    shell.panels["prices"] = [more](const dom::El& into) { more->data->pricesPanel(into); };
+    shell.panels["routes"] = [more](const dom::El& into) { more->data->routesPanel(into); };
+    shell.placeDrag = [this](int phase, double px, double py, double pz) { return editorAreas->dragged(phase, px, py, pz); };
     shell.more.push_back(ed::ShellMore{"note", "ed.note.title", [this] { editorShell->openPanel("notes"); }});
+    // --- lane C (S6, second part): the picture from the air, the snapping sheet ---
+    shell.more.push_back(ed::ShellMore{"aerial", "ed.aerial.title", [this] { editorShell->openPanel("aerial"); }});
+    shell.more.push_back(ed::ShellMore{"snap", "ed.snap.title", [this] { editorShell->openPanel("snap"); }});
+    shell.panels["aerial"] = [more](const dom::El& into) {
+      if (more->aerial) more->aerial->panel(into);
+    };
+    shell.panels["snap"] = [this](const dom::El& into) { editorNotes->snapPanel(into); };
+    shell.snap = [this, more](double px, double pz) -> std::array<double, 2> {
+      const ed::SnapSettings& snap = editorNotes->snap;
+      if (!snap.any() || !editorShell) return {px, pz};
+      // the corners there are to cling to: of every area, of the outline being drawn or changed (but not the corner in hand)
+      std::vector<double> corners, before;
+      if (snap.corners) {
+        for (const patch::AreaRule& a : editor->areas()) corners.insert(corners.end(), a.ring.begin(), a.ring.end());
+        corners.insert(corners.end(), editorAreas->points.begin(), editorAreas->points.end());
+        for (size_t i = 0; i + 1 < editorAreas->shape.size(); i += 2)
+          if (static_cast<int>(i / 2) != editorAreas->corner) corners.insert(corners.end(), {editorAreas->shape[i], editorAreas->shape[i + 1]});
+      }
+      // the line being drawn, for the angle's steps: an outline, the tape, a route's places
+      if (editorAreas->drawing) before = editorAreas->points;
+      else if (editorNotes->measuring)
+        for (size_t i = 0; i + 2 < editorNotes->tape.size(); i += 3) before.insert(before.end(), {editorNotes->tape[i], editorNotes->tape[i + 2]});
+      else if (more->data->drawing)
+        for (const patch::RoutePlace& p : more->data->places) before.insert(before.end(), {p.x, p.z});
+      const ed::Snapped to = ed::snapPlace(app.world, snap, px, pz, editorShell->metresPerPixel() * 16, corners, before);
+      return {to.x, to.z};
+    };
     shell.panels["areas"] = [this](const dom::El& into) { editorAreas->panel(into); };
     shell.panels["notes"] = [this](const dom::El& into) { editorNotes->panel(into); };
     shell.inspectors["area"] = [this](const dom::El& into, const ed::Thing& thing) { editorAreas->inspector(into, thing); };
     // (one tool at a time takes the taps: an outline being drawn, or the tape)
-    shell.placeTap = [this](double px, double py, double pz) { return editorAreas->tapped(px, py, pz) || editorNotes->tapped(px, py, pz); };
-    shell.toolBar = [this](const dom::El& into) {
+    // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
+    shell.placeTap = [this, more](double px, double py, double pz) {
+      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || editorAreas->tapped(px, py, pz);
+    };
+    shell.toolBar = [this, more](const dom::El& into) {
       editorAreas->toolBar(into);
       editorNotes->toolBar(into);
+      more->data->toolBar(into);
+      if (more->aerial) more->aerial->toolBar(into);
     };
-    shell.outlines = [this] {
+    shell.outlines = [this, more] {
       std::vector<ed::ShellOutline> all = editorAreas->outlines();
       for (ed::ShellOutline& o : editorNotes->outlines()) all.push_back(std::move(o));
+      for (ed::ShellOutline& o : more->data->outlines()) all.push_back(std::move(o));
       return all;
     };
-    shell.inspectorExtra = [this](const dom::El& into, const ed::Thing& thing) {
+    shell.inspectorExtra = [this, more](const dom::El& into, const ed::Thing& thing) {
+      // (S7: road works exactly here; the area this lies in; the fuel station this stands at)
+      more->data->roadExtra(into, thing);
+      editorAreas->extra(into, thing);
+      more->data->stationExtra(into, thing, [this] { editorShell->openPanel("prices"); });
       if (thing.kind != "edge" || !app.world || ed::signalNear(*app.world, thing.x, thing.z, 45) < 0) return;
       const double x = thing.x, z = thing.z;
       into.append(ed::iconButton("ed-wide ed-sig-here", "signal", ed::text("ed.sig.here", settings.lang), "", [this, x, z] { editor->selectSignalNear(x, z, 45); }));
     };
     editorShell = std::make_shared<ed::Shell>(std::move(shell));
+    // --- lane C (S6, second part): the picture from the air – a layer of the screen, under everything else of it ---
+    {
+      ed::AerialHost ah;
+      ah.editor = editor.get();
+      ah.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      ah.redraw = [this] {
+        if (!editorShell) return;
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        // (while the picture is fitted by taps the panel is out of the way)
+        if (m && m->aerial && m->aerial->fitting) editorShell->openPanel("");
+        else editorShell->refresh();
+      };
+      ah.root = editorShell->root;
+      ah.above = editorShell->outlineLayer;
+      ah.ui = ui;
+      ah.canvas = app.canvas;
+      ah.view = [this]() -> const ed::EditCamera* { return editorShell ? &editorShell->view : nullptr; };
+      ah.setTop = [this](bool top) {
+        if (editorShell) editorShell->view.setTop(top);
+      };
+      ah.metresPerPixel = [this] { return editorShell ? editorShell->metresPerPixel() : 0.0; };
+      ah.origin = [this] { return app.world ? std::array<double, 2>{app.world->json.meta.originE, app.world->json.meta.originN} : std::array<double, 2>{0, 0}; };
+      more->aerial = std::make_shared<ed::AerialPanel>(std::move(ah));
+      const std::weak_ptr<EditorMore> weak = more;
+      editorShell->onFrame = [weak](Camera& cam) {
+        const std::shared_ptr<EditorMore> m = weak.lock();
+        if (m && m->aerial) m->aerial->frame(cam);
+      };
+      // (what is made while the picture is shown is traced from it: the patch says so)
+      editor->tracing = [weak]() -> std::vector<ed::TraceSource> {
+        const std::shared_ptr<EditorMore> m = weak.lock();
+        return m && m->aerial ? m->aerial->tracing() : std::vector<ed::TraceSource>();
+      };
+    }
     ed::PatchesHost pm;
     pm.editor = editor.get();
     pm.into = editorShell->dialog;
@@ -264,6 +506,11 @@ void Game::enterEditor(double x, double y, double z) {
       saveSettings(settings);
     };
     pm.hasServer = [this] { return !mapReportServer(settings.server).empty(); };
+    // (S5, second part: the server's word on the patches that were sent – and its list of those that are part of the map)
+    pm.refreshStates = [this]() -> Task<int> {
+      const std::string server = mapReportServer(settings.server);
+      return patch::refreshPatchStates(patchStore, server, mapReportToken(server));
+    };
     pm.send = [this](std::string id) {
       const std::string server = mapReportServer(settings.server);
       return patch::sendPatch(patchStore, std::move(id), server, mapReportToken(server));
@@ -271,6 +518,9 @@ void Game::enterEditor(double x, double y, double z) {
     editorPatches = std::make_shared<ed::PatchesPanel>(std::move(pm));
     // --- end lane C ---
   }
+  // (lane C, S5 second part: what the server says of the patches that were sent – asked whenever the editor is opened;
+  //  nothing is asked while none was sent)
+  if (const std::string server = mapReportServer(settings.server); !server.empty() && patchStore) patch::refreshPatchStates(patchStore, server, mapReportToken(server)).detach();
   if (worldTap) worldTap->hide();
   state = "edit";
   input->enabled = false;
@@ -283,6 +533,11 @@ void Game::leaveEditor(const std::string& saved) {
   if (state != "edit") return;
   if (editorPatches) editorPatches->close();
   if (editorAreas && editorAreas->drawing) editorAreas->cancel();
+  if (editorAreas && editorAreas->reshaping) editorAreas->cancelReshape();
+  if (const std::shared_ptr<EditorMore> more = editorMore(*this)) {
+    if (more->data->drawing) more->data->cancelRoute();
+    if (more->aerial) more->aerial->close();
+  }
   if (editorNotes && editorNotes->measuring) editorNotes->endMeasure();
   editorRun = false;
   if (editorShell) editorShell->close();

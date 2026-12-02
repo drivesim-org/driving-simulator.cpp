@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/routepresets.ts @ v1.7.7
 #include "game/routepresets.h"
+#include "game/routeextra.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,9 +16,8 @@ namespace fs {
 const RoutePreset* presetOfMode(const std::string& mode) {
   if (!startsWith(mode, "route:")) return nullptr;
   const std::string id = mode.substr(6);
-  for (const RoutePreset& p : ROUTE_PRESETS)
-    if (p.id == id) return &p;
-  return nullptr;
+  // (2.2: the game's own and those of the world editor's patches – game/routeextra.h)
+  return routePreset(id);
 }
 
 namespace {

@@ -9,6 +9,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -27,6 +28,8 @@ struct AreasHost {
   std::function<void()> redraw;
   /** look at a place */
   std::function<void(double x, double z)> goTo;
+  /** how many metres a finger's width is on the ground where the view looks (null: 3) */
+  std::function<double()> reach;
 };
 
 class AreasPanel {
@@ -48,6 +51,23 @@ class AreasPanel {
   /** A tap on the ground while drawing: a corner.  False: nothing is being drawn – the tap is the shell's. */
   bool tapped(double x, double y, double z);
 
+  // --- the outline of the selected area changed: its corners pulled about, one more, one fewer ---
+  bool reshaping = false;
+  /** the outline as it is being changed (x, z, …), and the corner in hand (-1: none) */
+  std::vector<double> shape;
+  int corner = -1;
+  /** "Change the outline" of the selected area: its corners can be pulled, a tap on its line makes one more. */
+  bool beginReshape();
+  void cancelReshape();
+  /** The outline as it is now becomes the area's (false: it is none an area can have – nothing is changed). */
+  bool finishReshape();
+  /** The corner in hand taken out (false: none is in hand, or three are left). */
+  bool removeCorner();
+  /** A drag on the ground (ShellHost::placeDrag): a corner under the finger goes with it. */
+  bool dragged(int phase, double x, double y, double z);
+  /** An entry for the inspector of anything that lies in an area: "The area here" (it selects the area). */
+  void extra(const dom::El& into, const Thing& thing);
+
   /** The tool's bar while an outline is drawn (nothing otherwise). */
   void toolBar(const dom::El& into);
   /** The panel "Areas and rules": "New area" and the list. */
@@ -62,6 +82,9 @@ class AreasPanel {
   mutable patch::AreaRules cache;
   std::string t(const std::string& key, const TrParams& params = {}) const;
   void again();
+  double reach() const;
+  /** where the corner in hand stood before it was pulled */
+  std::array<double, 2> cornerWas{};
 };
 
 }  // namespace fs::ed

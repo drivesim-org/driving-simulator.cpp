@@ -43,9 +43,29 @@ const Step* Session::redo() {
   return &steps[cursor - 1];
 }
 
+void Session::addSource(const std::string& sourceId, const std::string& name, const std::string& licence, int derive) {
+  if (sourceId.empty()) return;
+  Json entry = Json::makeObject();
+  entry.set("id", Json(sourceId));
+  entry.set("name", Json(name));
+  if (!licence.empty()) entry.set("licence", Json(licence));
+  if (derive >= 0) entry.set("derive", Json(derive > 0));
+  if (!sources.isArray()) sources = Json::makeArray();
+  for (Json& have : sources.array)
+    if (have.at("id").asStr() == sourceId) {
+      if (have.stringify() == entry.stringify()) return;
+      have = std::move(entry);
+      save();
+      return;
+    }
+  sources.push(std::move(entry));
+  save();
+}
+
 void Session::adopt(const patch::PatchDoc& doc) {
   id = doc.id;
   title = doc.title;
+  sources = doc.sources;
   steps.clear();
   Step all;
   all.label = "ed.step.earlier";
@@ -84,6 +104,16 @@ std::shared_ptr<patch::PatchDoc> Session::doc(bool compacted, const std::string&
   d->base.push_back(patch::Base{region, generated, patched});
   d->ops = ops();
   if (compacted) patch::compact(d->ops);
+  // (lane C, S6: the sources its operations name – those of steps that were undone are not listed)
+  if (sources.isArray()) {
+    Json used = Json::makeArray();
+    for (const Json& s : sources.array) {
+      bool named = false;
+      for (const patch::Op& o : d->ops) named = named || (!o.src.empty() && o.src == s.at("id").asStr());
+      if (named) used.push(s);
+    }
+    if (!used.array.empty()) d->sources = std::move(used);
+  }
   patch::describe(*d);
   return d;
 }
@@ -109,6 +139,7 @@ std::string Session::toText() const {
     list.push(std::move(e));
   }
   j.set("steps", std::move(list));
+  if (sources.isArray() && !sources.array.empty()) j.set("sources", sources);
   return j.stringify();
 }
 
@@ -135,6 +166,7 @@ bool Session::fromText(const std::string& text) {
   }
   id = j.at("id").asStr();
   title = j.at("title").asStr();
+  sources = j.at("sources").isArray() ? j.at("sources") : Json();
   steps = std::move(read);
   cursor = static_cast<size_t>(std::max(0.0, std::min(static_cast<double>(steps.size()), j.at("cursor").asNum())));
   counter_ = static_cast<int>(j.at("counter").asNum());

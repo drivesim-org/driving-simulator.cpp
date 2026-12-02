@@ -15,6 +15,11 @@
  *   patchtool list --map DIR                            the patches the map lists
  *   patchtool merge A B … -o OUT [--title TEXT]        several patches as one (a new id; "merged" names the old ones),
  *                                                       in the order given, compacted
+ *   patchtool refresh --map DIR file.fspatch[.json] [-o OUT]
+ *                                                       the patch brought up to the map's build: every target that is
+ *                                                       found – by its source ids or by where it is – gets the ref this
+ *                                                       build has for it, and the patch names this build as its base;
+ *                                                       what is not found keeps its ref (exit 1 if anything is orphaned)
  *   patchtool convert IN OUT                            *.json: the readable form; anything else: the container
  *   patchtool describe FILE                             works out box, tiles, chunks and needs, writes it back
  *
@@ -35,6 +40,7 @@
 
 #include "patch/apply.h"
 #include "patch/format.h"
+#include "patch/refresh.h"
 #include "world/tilefmt.h"
 #include "world/worldjson.h"
 
@@ -181,20 +187,37 @@ bool readMapIndex(const std::string& dir, Json& index) {
   return true;
 }
 
-int check(const std::string& dir, const std::vector<std::string>& files) {
+/**
+ * What would happen to every operation of the patches on that map – printed.  `refreshed` (one file): the patch
+ * with its refs written anew for this build is put there (patch/refresh.h).
+ */
+int check(const std::string& dir, const std::vector<std::string>& files, std::shared_ptr<PatchDoc>* refreshed = nullptr, const std::string& region = "") {
   Json index;
   if (!readMapIndex(dir, index)) return 2;
   PatchSet set;
   set.generated = index.at("meta").at("generated").asStr();
   std::vector<std::string> tiles, chunks;
+  std::shared_ptr<const PatchDoc> first;
   for (const std::string& f : files) {
     auto doc = std::make_shared<PatchDoc>();
     if (!load(f, *doc)) return 2;
     describe(*doc);
     tiles.insert(tiles.end(), doc->tiles.begin(), doc->tiles.end());
     chunks.insert(chunks.end(), doc->chunks.begin(), doc->chunks.end());
+    // (what it was traced from: the admin decides whether map data may be derived from that)
+    if (doc->sources.isArray())
+      for (const Json& s : doc->sources.array)
+        std::printf("%s traced from \"%s\"%s%s – deriving map data: %s\n", doc->id.c_str(), s.at("name").asStr().c_str(), s.at("licence").asStr().empty() ? "" : ", licence ", s.at("licence").asStr().c_str(),
+                    !s.at("derive").isBool() ? "not said" : s.at("derive").boolean ? "allowed" : "NOT allowed");
+    if (!first) first = doc;
     set.add(std::move(doc));
   }
+  // (for a refresh: what each operation's target is on this map)
+  std::vector<std::pair<size_t, Ref>> found;
+  if (refreshed)
+    resolvedHook() = [&](const PatchDoc& d, size_t op, const Ref& now) {
+      if (&d == first.get()) found.emplace_back(op, now);
+    };
   for (const std::string& key : chunks) {
     Bytes bytes;
     WorldChunkJson chunk;
@@ -221,6 +244,15 @@ int check(const std::string& dir, const std::vector<std::string>& files) {
     }
   }
   std::fputs(set.reportText().c_str(), stdout);
+  if (refreshed && first) {
+    resolvedHook() = nullptr;
+    auto doc = std::make_shared<PatchDoc>(*first);
+    const int changed = refreshRefs(*doc, found, region, set.generated, index.at("meta").at("patched").asStr());
+    int refs = 0;
+    for (const Op& o : doc->ops) refs += !o.t.empty() && o.t.p.empty() && o.t.k != "area";
+    std::printf("%s: %d of %d refs written anew for the build %s\n", doc->id.c_str(), changed, refs, set.generated.c_str());
+    *refreshed = std::move(doc);
+  }
   return set.count(OpState::Orphaned) + set.count(OpState::Unsupported) > 0 ? 1 : 0;
 }
 
@@ -287,61 +319,30 @@ int removeOrList(Index& ix, const std::string& id) {
   return ix.write() ? 0 : 2;
 }
 
-/** Several patches as one: the operations in the order given, what each one made keeps a name of its own. */
+/** Several patches as one: the operations in the order given, what each one made keeps a name of its own (patch/refresh.h). */
 int merge(const std::vector<std::string>& files, const std::string& out, const std::string& title) {
-  PatchDoc all;
-  all.id = newPatchId();
-  all.created = patchTime(plat::dateMs());
-  Json merged = Json::makeArray();
-  std::string titles;
-  bool sections = false;
-  for (size_t i = 0; i < files.size(); i++) {
-    PatchDoc d;
-    if (!load(files[i], d)) return 2;
-    sections = sections || !d.sections.empty();
-    merged.push(Json(d.id));
-    titles += (titles.empty() ? "" : " + ") + (d.title.empty() ? d.id : d.title);
-    if (all.game < d.game) all.game = d.game;
-    if (all.licence.empty()) all.licence = d.licence;
-    else if (!d.licence.empty() && d.licence != all.licence) std::fprintf(stderr, "patchtool: %s is under %s, the first patch under %s – the merged one says %s\n", files[i].c_str(), d.licence.c_str(), all.licence.c_str(), all.licence.c_str());
-    if (!d.author.empty() && all.author.find(d.author) == std::string::npos) all.author += (all.author.empty() ? "" : ", ") + d.author;
-    for (const Base& b : d.base) {
-      bool have = false;
-      for (const Base& h : all.base) have = have || (h.region == b.region && h.generated == b.generated && h.patched == b.patched);
-      if (!have) all.base.push_back(b);
-    }
-    for (const Json* list : {&d.sources, &d.assets}) {
-      Json& into = list == &d.sources ? all.sources : all.assets;
-      if (!list->isArray()) continue;
-      if (!into.isArray()) into = Json::makeArray();
-      for (const Json& e : list->array) into.push(e);
-    }
-    // what a patch made is named "<patch id>:<the add's id>": both get new names, and whoever refers to them follows
-    const std::string prefix = "m" + std::to_string(i + 1) + "-";
-    for (Op o : d.ops) {
-      if (!o.id.empty()) o.id = prefix + o.id;
-      if (!o.t.p.empty() && o.t.p.rfind(d.id + ":", 0) == 0) o.t.p = all.id + ":" + prefix + o.t.p.substr(d.id.size() + 1);
-      all.ops.push_back(std::move(o));
-    }
-    for (auto& s : d.sections) all.sections.push_back(std::move(s));
+  std::vector<std::shared_ptr<const PatchDoc>> docs;
+  for (const std::string& f : files) {
+    auto d = std::make_shared<PatchDoc>();
+    if (!load(f, *d)) return 2;
+    docs.push_back(std::move(d));
   }
-  all.title = !title.empty() ? title : titles.substr(0, 120);
-  all.more = Json::makeObject();
-  all.more.set("merged", std::move(merged));
-  compact(all.ops);
-  describe(all);
-  if (all.ops.size() > MAX_OPS) {
-    std::fprintf(stderr, "patchtool: %zu operations – more than a patch may have (%zu)\n", all.ops.size(), MAX_OPS);
+  std::vector<std::string> notes;
+  const std::shared_ptr<PatchDoc> all = mergePatches(docs, title, &notes);
+  if (!all) return 2;
+  for (const std::string& n : notes) std::fprintf(stderr, "patchtool: %s\n", n.c_str());
+  if (all->ops.size() > MAX_OPS) {
+    std::fprintf(stderr, "patchtool: %zu operations – more than a patch may have (%zu)\n", all->ops.size(), MAX_OPS);
     return 1;
   }
-  if (!writeFile(out, patchFile(all))) return 2;
-  std::printf("%s: %zu operations from %zu patches, written to %s\n", all.id.c_str(), all.ops.size(), files.size(), out.c_str());
+  if (!writeFile(out, patchFile(*all))) return 2;
+  std::printf("%s: %zu operations from %zu patches, written to %s\n", all->id.c_str(), all->ops.size(), files.size(), out.c_str());
   return 0;
 }
 
 int usage() {
   std::fputs("usage: patchtool apply [--force] WHERE FILE… | check WHERE FILE… | add WHERE FILE | remove WHERE ID | list WHERE |\n"
-             "                 merge A B … -o OUT [--title TEXT] | convert IN OUT | describe FILE\n"
+             "                 refresh WHERE FILE [-o OUT] | merge A B … -o OUT [--title TEXT] | convert IN OUT | describe FILE\n"
              "       WHERE: --map DIR (a map folder with map.json)  or  --assets DIR --region ID (regions.json of map-assets)\n",
              stderr);
   return 2;
@@ -367,9 +368,23 @@ int main(int argc, char** argv) {
   args.erase(args.begin());
   if (cmd == "merge" && !out.empty() && !args.empty()) return merge(args, out, title);
   const bool where = !map.empty() || (!assets.empty() && !region.empty());
-  if (where && (cmd == "check" || cmd == "apply" || cmd == "add" || cmd == "remove" || cmd == "list")) {
+  if (where && (cmd == "check" || cmd == "apply" || cmd == "add" || cmd == "remove" || cmd == "list" || cmd == "refresh")) {
     Index ix;
     if (!openIndex(map, assets, region, ix)) return 2;
+    if (cmd == "refresh" && args.size() == 1) {
+      // the patch's refs written anew for this build of the map (what is found; the report says what is not)
+      std::shared_ptr<PatchDoc> fresh;
+      const int checked = check(ix.dir, args, &fresh, region);
+      if (checked == 2 || !fresh) return 2;
+      describe(*fresh);
+      const std::string to = out.empty() ? args[0] : out;
+      if (!writeFile(to, patchFile(*fresh))) {
+        std::fprintf(stderr, "patchtool: cannot write %s\n", to.c_str());
+        return 2;
+      }
+      std::printf("written to %s\n", to.c_str());
+      return checked;
+    }
     if (cmd == "check" && !args.empty()) return check(ix.dir, args);
     if (cmd == "apply" && !args.empty()) {
       // "apply a patch": what the applier would do with it is printed – and only what applies cleanly is listed

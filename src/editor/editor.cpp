@@ -2,6 +2,7 @@
 #include "editor/editor.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <set>
 
@@ -110,7 +111,13 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
     return selected.has_value();
   }
   others.clear();
+  // (lane C, S7: a tap onto the bare ground inside an area means the area)
+  const std::optional<std::array<double, 2>> ground = hit && hit->kind == "ground" ? std::optional<std::array<double, 2>>({hit->x, hit->z}) : std::nullopt;
   select(std::move(hit));
+  if (ground) {
+    const std::string area = areaAt((*ground)[0], (*ground)[1]);
+    if (!area.empty()) selectArea(area);
+  }
   // (lane C, S4: a tap into the middle of a junction with lights – or onto a crossing with a light – means the lights)
   if (selected && selected->kind == "edge" && host_.map) {
     const int controller = signalNear(host_.map->world, selected->x, selected->z, 8);
@@ -208,6 +215,20 @@ void Editor::sync() {
 }
 
 void Editor::commit(Step step) {
+  // (lane C, S6: made over a picture from the air – the operations name it, the patch lists it; a `del` traces nothing)
+  if (tracing) {
+    const std::vector<TraceSource> from = tracing();
+    if (!from.empty()) {
+      bool named = false;
+      for (patch::Op& o : step.ops)
+        if (o.src.empty() && o.op != "del" && o.op != "hide") {
+          o.src = from[0].id;
+          named = true;
+        }
+      if (named)
+        for (const TraceSource& s : from) session.addSource(s.id, s.name, s.licence, s.derive);
+    }
+  }
   const std::vector<patch::Op> ops = step.ops;
   session.push(std::move(step));
   sync();
@@ -228,6 +249,22 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
     } else if (kind == "signal") {
       // (lane C, S4)
       applySignal(o.t).detach();
+    }
+    // (lane C, S7) game content: a station's prices are on its price sign – its model is made anew with its tile;
+    // a road-works site is the business of the road it lies on
+    if (kind == "price" || kind == "works") {
+      double px = JS_NAN, pz = JS_NAN;
+      if (o.op == "content" && o.v.isObject()) {
+        px = o.v.at("x").asNum();
+        pz = o.v.at("z").asNum();
+      } else if (o.t.at.size() >= 2) {
+        px = o.t.at[0];
+        pz = o.t.at[1];
+      }
+      if (px == px && pz == pz) {
+        if (kind == "price") tiles.insert(tileOf(px, pz));
+        else queueRoadAt(px, pz);
+      }
     }
     // (lane C, S7) an area made, or taken away: the roads its rules reach, and the tiles it takes trees from
     if (o.op == "area" || (o.op == "del" && kind == "area")) {

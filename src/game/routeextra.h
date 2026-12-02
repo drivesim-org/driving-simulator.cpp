@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 2.2 (not in 1.7.7; the world editor, docs/EDITOR.md 5.8 "Routes"): the set routes as the game
+ * offers them – its own (game/routepresets.h ROUTE_PRESETS) and those of the patches in use: new
+ * ones, one of the game's own with other places or another name, one of them not offered at all.
+ * Whoever knows the patches sets `customRoutesHook`.
+ *
+ * A route of a patch says its name and description itself (`routeNameOf`); one of the game's own
+ * is named by the texts "routes.<id>.name" and "routes.<id>.desc" as before.
+ *
+ * (Everything here is inline: ui/lessonroutes.cpp reads it and is linked without the game's library
+ * in some tests.  In a header of its own: game/routepresets.h is read by nearly everything.)
+ */
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "game/routepresets.h"
+
+namespace fs {
+
+/** A set route of a patch. */
+struct CustomRoute {
+  /** its id (not one of the game's own unless `replaces` says so) and its places */
+  RoutePreset preset;
+  std::string name;
+  std::string desc;
+  /** the id of one of the game's own routes that this one takes the place of ('' none) */
+  std::string replaces;
+  /** with `replaces`: that route is not offered */
+  bool off = false;
+};
+
+struct CustomRoutes {
+  /** counts up whenever the list changed */
+  uint64_t version = 0;
+  std::vector<CustomRoute> list;
+};
+
+/** The routes of the patches in use (null, or it answers null: none). */
+inline std::function<const CustomRoutes*()>& customRoutesHook() {
+  static auto* hook = new std::function<const CustomRoutes*()>();
+  return *hook;
+}
+
+namespace routeextra {
+
+struct State {
+  bool made = false;
+  const CustomRoutes* from = nullptr;
+  uint64_t version = 0;
+  std::vector<RoutePreset> all;
+  /** name and description of the routes that say them themselves */
+  std::unordered_map<std::string, std::pair<std::string, std::string>> words;
+};
+
+inline State& state() {
+  static auto* s = new State();
+  const CustomRoutes* custom = customRoutesHook() ? customRoutesHook()() : nullptr;
+  if (s->made && s->from == custom && (!custom || s->version == custom->version)) return *s;
+  s->made = true;
+  s->from = custom;
+  s->version = custom ? custom->version : 0;
+  s->all.clear();
+  s->words.clear();
+  const auto say = [&](const std::string& id, const CustomRoute& c) {
+    if (!c.name.empty() || !c.desc.empty()) s->words[id] = {c.name, c.desc};
+  };
+  for (const RoutePreset& own : ROUTE_PRESETS) {
+    const CustomRoute* instead = nullptr;
+    if (custom)
+      for (const CustomRoute& c : custom->list)
+        if (c.replaces == own.id || (c.replaces.empty() && c.preset.id == own.id)) instead = &c;
+    if (!instead) {
+      s->all.push_back(own);
+    } else if (!instead->off && instead->preset.points.size() >= 2) {
+      RoutePreset r;
+      r.id = own.id;
+      r.points = instead->preset.points;
+      s->all.push_back(std::move(r));
+      say(own.id, *instead);
+    } else if (!instead->off) {
+      s->all.push_back(own);
+      say(own.id, *instead);
+    }
+  }
+  if (custom) {
+    for (const CustomRoute& c : custom->list) {
+      if (!c.replaces.empty() || c.off || c.preset.points.size() < 2) continue;
+      bool own = false;
+      for (const RoutePreset& r : ROUTE_PRESETS) own = own || r.id == c.preset.id;
+      if (own) continue;
+      s->all.push_back(c.preset);
+      s->words[c.preset.id] = {c.name, c.desc};
+    }
+  }
+  return *s;
+}
+
+}  // namespace routeextra
+
+/** The set routes offered now (valid until the patches' routes change). */
+inline const std::vector<RoutePreset>& routePresets() { return routeextra::state().all; }
+
+/** The route of an id (null: none is offered under it). */
+inline const RoutePreset* routePreset(const std::string& id) {
+  for (const RoutePreset& r : routePresets())
+    if (r.id == id) return &r;
+  return nullptr;
+}
+
+/** A route's name / description where a patch says it (null: the game's text "routes.<id>.name" / ".desc"). */
+inline const std::string* routeNameOf(const std::string& id) {
+  const routeextra::State& s = routeextra::state();
+  const auto it = s.words.find(id);
+  return it == s.words.end() || it->second.first.empty() ? nullptr : &it->second.first;
+}
+inline const std::string* routeDescOf(const std::string& id) {
+  const routeextra::State& s = routeextra::state();
+  const auto it = s.words.find(id);
+  // (a route of a patch without a description has none – there is no text of the game for it)
+  if (it == s.words.end()) return nullptr;
+  bool own = false;
+  for (const RoutePreset& r : ROUTE_PRESETS) own = own || r.id == id;
+  return it->second.second.empty() && own ? nullptr : &it->second.second;
+}
+
+}  // namespace fs
