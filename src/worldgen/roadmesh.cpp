@@ -8,11 +8,11 @@
 
 #include "core/geom.h"
 #include "core/js.h"
-#include "engine/curves.h"
 #include "world/roadfeatures.h"
 #include "world/tilefmt.h"
 #include "world/types.h"
 #include "world/xsection.h"
+#include "worldgen/earcut.h"
 
 namespace fs::gen {
 
@@ -478,8 +478,8 @@ void RoadMesher::junction(const Node& n) {
     p3[i * 3 + 1] = world.planeY(n, ring[i * 2], ring[i * 2 + 1]);
     p3[i * 3 + 2] = ring[i * 2 + 1];
   }
-  const std::vector<int> cut = Earcut::triangulate(ring, {}, 2);
-  const std::vector<uint32_t> tris(cut.begin(), cut.end());
+  // (cut as the map's build cuts it: worldgen/earcut.h)
+  const std::vector<uint32_t> tris = earcut(ring, 2);
   addTriangles(ts, Layer::ground, p3.data(), count, tris, m1(mat));
 
   bool anyBridge = false;
