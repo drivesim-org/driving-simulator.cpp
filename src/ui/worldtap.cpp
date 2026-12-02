@@ -180,6 +180,8 @@ void WorldTap::frame() {
   const dom::Rect u = h.ui.getBoundingClientRect();
   const double sx = r.left - u.left + ((p.x + 1) / 2) * r.width;
   const double sy = r.top - u.top + ((1 - p.y) / 2) * r.height;
+  // (2.2, first look: shown before it is measured – hidden it is 0 px wide, and the first picture put it half off the edge)
+  bar.style("display", off ? "none" : "flex");
   // (kept within the picture, clear of its edges – as wide as the bar is)
   const double half = bar.offsetWidth() / 2 + 8;
   const double bx = jsMax(half, jsMin(u.width - half, sx));

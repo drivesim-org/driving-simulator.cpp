@@ -306,3 +306,8 @@
 .ed-btn.ed-aerial-hold-float { position: absolute; right: 8px; top: calc(var(--ed-top) + 50px); width: 52px; height: 52px; pointer-events: auto; touch-action: none;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
 .ed-btn.ed-aerial-hold-float[hidden] { display: none; }
+/* a text field never wider than its row: its least width comes from the font (20 characters) – in Arabic 380 px, wider
+   than the sheet, which then scrolled sideways */
+.ed-text { min-width: 0; max-width: 100%; }
+/* a stepper's value in a right-to-left language: "2.1 m", not "m 2.1" (the value takes the direction of its own words) */
+.ed-ctl > output { unicode-bidi: plaintext; }
