@@ -191,7 +191,8 @@ void widerJunctions() {
       if (o.t.k == "edge" && o.t.n != road && (o.v.at("ca").isNumber() || o.v.at("cb").isNumber())) cuts++;
       if (o.t.k == "node" && o.v.at("fr").isArray()) corners++;
     }
-    CHECK(cuts >= 4 && corners == 2, "the patch says where the roads that meet it end (%d) and the junctions' corners (%d)", cuts, corners);
+    // (the corners' radii follow the pavements, not the width: here they stay, and the step says nothing of them)
+    CHECK(cuts >= 4 && corners == 0, "the patch says where the roads that meet it end (%d), and nothing of the corners (%d)", cuts, corners);
   }
   // … as the map's build would have it
   {
@@ -199,12 +200,16 @@ void widerJunctions() {
     json.edges[static_cast<size_t>(road)].w = width + 6;
     computeAllCuts(json);
     int differ = 0;
-    for (const int n : {p.town.node(1, 1), p.town.node(2, 1)})
+    for (const int n : {p.town.node(1, 1), p.town.node(2, 1)}) {
+      const std::vector<double>& fr = json.nodes[static_cast<size_t>(n)].fr;
+      for (size_t i = 0; i < fr.size(); i++)
+        if (i >= w.nodes[n]->fr.size() || std::abs(w.nodes[n]->fr[i] - fr[i]) > 0.006) differ++;
       for (const Arm* a : w.nodes[n]->arms) {
         const EdgeJson& ej = json.edges[static_cast<size_t>(a->edge->id)];
         if (std::abs(a->cut - (a->out ? ej.ca : ej.cb)) > 0.006) differ++;
       }
-    CHECK(differ == 0, "the roads end where the map's build ends them (%d differ)", differ);
+    }
+    CHECK(differ == 0, "the roads end and the corners are round as the map's build has them (%d differ)", differ);
   }
   line = armOf(node, west);
   int off = 0;

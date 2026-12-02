@@ -432,7 +432,9 @@ void thePicture() {
   RoadRegen* rr = p.ed->roadRegen();
   CHECK(rr && rr->made(), "the picture was made anew");
   if (!rr || !rr->made()) return;
-  CHECK(rr->junctions() == 2 && rr->roads() == 7, "the road, the junctions at its ends, the roads that meet there (%zu, %zu)", rr->roads(), rr->junctions());
+  // (the roads that meet there end elsewhere now – their `ca`/`cb` are part of the step –, so they are made anew
+  //  with the junctions at their other ends and the roads that meet there)
+  CHECK(rr->junctions() == 6 && rr->roads() == 15, "the road, the junctions at its ends, the roads that meet there and theirs (%zu, %zu)", rr->roads(), rr->junctions());
   CHECK(std::abs(p.edge(mid).width - (w + 2)) < 1e-9 && std::abs(p.edge(mid).laneW - (w + 2) / 2) < 0.011, "the world's road is wider, its lanes share it");
   // (the carriageway: asphalt, and in a town the paved gutter along each kerb)
   const auto carriageway = [&] {
