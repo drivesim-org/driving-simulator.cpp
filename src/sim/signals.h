@@ -115,6 +115,8 @@ class SignalSystem {
    * clock, so that a junction shows the same lights whenever it is loaded.
    */
   void sync();
+  /** 2.2: a controller's programme was changed (the world editor): its cycle and its groups are read again; its lights go on by the clock */
+  void reread(int controller);
 
   void update(double dt);
 

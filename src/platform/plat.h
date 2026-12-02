@@ -108,6 +108,12 @@ void reload();
 void openTab(const std::string& url);
 /** navigator.clipboard.writeText */
 void copyText(const std::string& text);
+/**
+ * 2.2: hand a file to the user, as a web site does for a download (a Blob behind a link with `download`).
+ * Natively the file is written into the folder FS_SAVE_DIR names (if it is set) and remembered
+ * (plat::native::savedFiles).  False: it could not be done.
+ */
+bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes);
 
 // --- the device ------------------------------------------------------------------
 

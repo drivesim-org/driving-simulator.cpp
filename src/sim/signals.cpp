@@ -101,6 +101,21 @@ void SignalSystem::sync() {
   if (fresh) update(0);
 }
 
+void SignalSystem::reread(int controller) {
+  if (!runs(controller)) return;
+  const size_t i = static_cast<size_t>(controller);
+  const SignalControllerJson& c = *controllers[static_cast<int64_t>(i)];
+  double sum = 0;
+  for (const SignalPhaseJson& p : c.phases) sum = sum + p.d;
+  cycle[i] = sum;
+  const size_t groups = static_cast<size_t>(std::max(c.groups, 0));
+  if (state[i].size() != groups) {
+    state[i].assign(groups, 0);
+    since[i].assign(groups, 0.0f);
+  }
+  update(0);
+}
+
 int SignalSystem::programmed(int i, int g, double ahead) const {
   const SignalControllerJson& c = *controllers[static_cast<int64_t>(i)];
   const double cyc = cycle[static_cast<size_t>(i)];

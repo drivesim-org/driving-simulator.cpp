@@ -765,6 +765,24 @@ addToLibrary({
       /* no clipboard here */
     }
   },
+  /** 2.2: a download – a Blob behind a link that is clicked */
+  fsp_save_file__deps: ['$FSD'],
+  fsp_save_file: function (name, mime, ptr, n) {
+    try {
+      const blob = new Blob([HEAPU8.slice(ptr, ptr + n)], { type: FSD.str(mime) });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = FSD.str(name);
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      return 1;
+    } catch (e) {
+      return 0;
+    }
+  },
   fsp_match_media__deps: ['$FSD'],
   fsp_match_media: function (query) {
     return window.matchMedia && matchMedia(FSD.str(query)).matches ? 1 : 0;

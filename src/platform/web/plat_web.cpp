@@ -24,6 +24,7 @@ void fsp_replace_search(const char* search);
 void fsp_reload();
 void fsp_open_tab(const char* url);
 void fsp_copy_text(const char* text);
+int fsp_save_file(const char* name, const char* mime, const uint8_t* bytes, int length);
 int fsp_match_media(const char* query);
 double fsp_number(int what);
 void fsp_vibrate(double ms);
@@ -133,6 +134,7 @@ void replaceSearch(const std::string& search) { fsp_replace_search(search.c_str(
 void reload() { fsp_reload(); }
 void openTab(const std::string& url) { fsp_open_tab(url.c_str()); }
 void copyText(const std::string& text) { fsp_copy_text(text.c_str()); }
+bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes) { return fsp_save_file(name.c_str(), mime.c_str(), bytes.data(), static_cast<int>(bytes.size())) != 0; }
 
 std::vector<std::string> languages() { return split(take(fsp_text(2)), ","); }
 bool matchMedia(const std::string& query) { return fsp_match_media(query.c_str()) != 0; }
