@@ -8,6 +8,7 @@
 #include "game/spawnplace.h"
 #include "platform/plat.h"
 #include "ui/editor/icons.h"
+#include "ui/editor/building.h"
 #include "ui/editor/library.h"
 #include "ui/editor/signs.h"
 #include "ui/editor/texts.h"
@@ -356,7 +357,11 @@ void Shell::drawInspector() {
     signs->drawRoad(inspector);
   }
   // (lane B: a building of the map can be hidden or deleted – ui/editor/library.h)
-  if (thing.kind == "building" && !many) things->drawBaked(inspector);
+  if (thing.kind == "building" && !many) {
+    // (B1: what can be changed of it – ui/editor/building.h)
+    drawBuildingInspector(*this, inspector);
+    things->drawBaked(inspector);
+  }
   if (placed && !many) {
     const dom::El acts = el("div", "ed-actions");
     acts.append(iconButton(std::string("ed-wide") + (moving ? " on" : ""), "move", t("ed.move"), "", [this] {

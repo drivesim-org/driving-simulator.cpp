@@ -8,6 +8,7 @@
 #include "core/js.h"
 #include "editor/schema.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/building.h"
 #include "game/spawnplace.h"
 #include "render/props.h"
 #include "ui/editor/icons.h"
@@ -82,6 +83,9 @@ std::string ThingsUi::hint() const {
   if (tool == "forest") return shell_.phrase("ed.hint.forest");
   if (tool == "line") return shell_.phrase("ed.hint.line");
   if (tool == "paste") return shell_.phrase("ed.hint.paste");
+  if (tool == "corner") return shell_.phrase("ed.hint.corner");
+  if (tool == "door") return shell_.phrase("ed.hint.door");
+  if (tool == "balcony") return shell_.phrase("ed.hint.balcony");
   return std::string();
 }
 
@@ -689,6 +693,26 @@ void ThingsUi::tapAt(double cx, double cy) {
   } else if (which == "line") {
     tool.clear();
     if (!repeatAlong(ed, chosen(ed), g[0], g[2], spacing)) shell_.refresh();
+  } else if (which == "corner") {
+    // (B1: the corner of the selected building's outline nearest to the tap goes there – the tool stays armed for the next)
+    const std::optional<BuildingSpec> b = buildingNow(ed);
+    if (!b) {
+      tool.clear();
+      shell_.refresh();
+      return;
+    }
+    size_t best = 0;
+    double bestD = 1e300;
+    for (size_t i = 0; i + 1 < b->p.size(); i += 2)
+      if (const double d = std::hypot(b->p[i] - g[0], b->p[i + 1] - g[2]); d < bestD) {
+        bestD = d;
+        best = i / 2;
+      }
+    if (!moveCorner(ed, best, g[0], g[2])) shell_.say(shell_.phrase("ed.bldg.cornerNot"));
+  } else if (which == "door" || which == "balcony") {
+    // (B1: on the selected building's wall nearest the tap – once)
+    tool.clear();
+    if (!(which == "door" ? placeDoor(ed, g[0], g[2]) : placeBalcony(ed, g[0], g[2]))) shell_.refresh();
   }
 }
 

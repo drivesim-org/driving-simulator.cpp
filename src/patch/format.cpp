@@ -465,7 +465,19 @@ void describe(PatchDoc& d) {
     if (kind == "edge" && o.op == "set" && o.v.isObject())
       for (const auto& m : o.v.object)
         if (roadMemberShows(m.first)) needs.insert("regen-road");
-    for (size_t i = 0; i + 1 < o.t.at.size(); i += 2) point(o.t.at[i], o.t.at[i + 1], net, tile);
+    // (lane B: baked things – a building deleted is masked, one changed or new is made anew by the mesher; their tiles:
+    // the one that lists the building's outline, the ones a patch of paint reaches into)
+    const bool baked = kind == "building" || kind == "paint";
+    if (baked) needs.insert(kind == "building" && (o.op == "set" || o.op == "add") ? "regen-bldg" : "mask-bldg");
+    if (baked && !o.t.tile.empty()) tiles.insert(o.t.tile);
+    if (kind == "paint" && o.t.at.size() >= 2) {
+      const double r = std::clamp(o.t.len, 0.0, 100.0);
+      for (int ix = gridIndex(o.t.at[0] - r, TILE); ix <= gridIndex(o.t.at[0] + r, TILE); ix++)
+        for (int iz = gridIndex(o.t.at[1] - r, TILE); iz <= gridIndex(o.t.at[1] + r, TILE); iz++) tiles.insert(tileKey(ix, iz));
+    }
+    if (kind == "building" && o.v.isObject() && o.v.at("p").isArray())
+      for (size_t i = 0; i + 1 < o.v.at("p").array.size(); i += 2) point(o.v.at("p").array[i].asNum(), o.v.at("p").array[i + 1].asNum(), false, false);
+    for (size_t i = 0; i + 1 < o.t.at.size(); i += 2) point(o.t.at[i], o.t.at[i + 1], net, tile || (baked && o.t.tile.empty()));
     if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) point(o.v.at("x").number, o.v.at("z").number, net, tile);
     if (o.op == "area" && o.p.size() >= 6) {
       needs.insert("net");

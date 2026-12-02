@@ -6,6 +6,7 @@
 
 #include "core/geom.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/building.h"
 #include "editor/tools/road.h"
 #include "render/props.h"
 #include "ui/mapreport.h"
@@ -222,6 +223,14 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
     if (!filter.buildings) return std::nullopt;
     // (lane B: which building – the outline the tile keeps of it; it can be hidden and deleted: editor/tools/baked.h)
     // (the tile the place lies in first; a building at a tile's rim may be listed in the tile beside it)
+    // (B1: a building made anew – by its new outline, in whichever tile names it)
+    if (w.patches)
+      for (auto& entry : w.tiles->tiles) {
+        const LoadedTile& tile = *entry.second;
+        if (std::abs(spot->x - tile.header.cx) > tile.header.size / 2 + 250 || std::abs(spot->z - tile.header.cz) > tile.header.size / 2 + 250) continue;
+        const std::vector<Remade> remade = remadeBuildings(*w.patches, tile);
+        if (const long i = remadeAt(remade, spot->x, spot->z, 0.5); i >= 0) return buildingThing(tile, remade[static_cast<size_t>(i)].ring, spot->x, spot->y, spot->z);
+      }
     {
       const std::string here = tileKey(gridIndex(spot->x, TILE), gridIndex(spot->z, TILE));
       for (const bool own : {true, false})
@@ -273,6 +282,19 @@ std::optional<Thing> findThing(const patch::Ref& ref, const PickWorld& w) {
     if (ref.k == "paint") return paintThing(ref.at[0], y, ref.at[1], ref.len);
     const long ring = findBuilding(tile, ref, true);
     if (ring < 0) return std::nullopt;
+    // (B1: one made anew stands where its new outline is)
+    if (w.patches)
+      for (const Remade& m : remadeBuildings(*w.patches, tile))
+        if (m.ring == static_cast<size_t>(ring) && m.spec.p.size() >= 6) {
+          double cx = 0, cz = 0;
+          const size_t n = m.spec.p.size() / 2;
+          for (size_t i = 0; i < n; i++) {
+            cx += m.spec.p[i * 2] / static_cast<double>(n);
+            cz += m.spec.p[i * 2 + 1] / static_cast<double>(n);
+          }
+          const double gy = w.tiles->heightAt(cx, cz);
+          return buildingThing(tile, static_cast<size_t>(ring), cx, gy == gy ? gy : y, cz);
+        }
     return buildingThing(tile, static_cast<size_t>(ring), ref.at[0], y, ref.at[1]);
   }
   for (auto& entry : w.tiles->tiles) {

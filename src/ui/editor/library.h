@@ -34,7 +34,7 @@ class ThingsUi {
  public:
   explicit ThingsUi(Shell& shell);
 
-  /** the tool that has the fingers: '' none | 'box' | 'lasso' | 'forest' | 'line' | 'paste' */
+  /** the tool that has the fingers: '' none | 'box' | 'lasso' | 'forest' | 'line' | 'paste' | 'corner' (a building's corner goes where one taps) | 'door' | 'balcony' (on the building's wall nearest the tap) */
   std::string tool;
   /** what was copied */
   std::vector<Clip> clipboard;
@@ -57,7 +57,7 @@ class ThingsUi {
   void arm(const std::string& which);
   /** does a finger on the picture draw (a box, a lasso, an outline) / does a tap say a place? */
   bool draws() const { return tool == "box" || tool == "lasso" || tool == "forest"; }
-  bool places() const { return tool == "line" || tool == "paste"; }
+  bool places() const { return tool == "line" || tool == "paste" || tool == "corner" || tool == "door" || tool == "balcony"; }
   /** the words under the bar while a tool is armed ('' none) */
   std::string hint() const;
 

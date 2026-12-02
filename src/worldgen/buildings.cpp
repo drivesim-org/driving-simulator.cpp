@@ -184,6 +184,10 @@ RGB paletteRoof(const char* which, double seed) {
   return pick(w == "tile" ? ROOFS_TILE : w == "metal" ? ROOFS_METAL : w == "low" ? ROOFS_LOW : ROOFS_FLAT, seed + 7);
 }
 
+const std::vector<RGB>& palette(const std::string& w) {
+  return w == "house" ? WALLS_HOUSE : w == "commercial" ? WALLS_COMMERCIAL : w == "garage" ? WALLS_GARAGE : w == "public" ? WALLS_PUBLIC : w == "tile" ? ROOFS_TILE : w == "metal" ? ROOFS_METAL : w == "low" ? ROOFS_LOW : ROOFS_FLAT;
+}
+
 std::vector<Lod2Foot> addLod2Buildings(std::vector<Lod2Unit>& units, BldgTileSet& ts, BuildingStats& stats, const Lod2Options& options) {
   static const std::map<std::string, std::vector<ObservedWall>> noFacades;
   static const std::set<std::string> noRemove;

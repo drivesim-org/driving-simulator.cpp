@@ -47,6 +47,8 @@ const Drawing DRAWINGS[] = {
     {"kindCar", "<path d='M3 16v-3l2.5-5.5h13L21 13v3'/><path d='M3 13h18'/><path d='M3 16h18'/><circle cx='7.5' cy='17.5' r='1.8'/><circle cx='16.5' cy='17.5' r='1.8'/>"},
     {"list", "<path d='M3 6h8M3 11h5M3 16h6'/><circle cx='15.5' cy='12.5' r='4.5'/><path d='M19 16l3 3'/>"},
     {"patches", "<path d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z'/><path d='M14 3v5h5'/><path d='M9 13h6M9 17h6'/>"},
+    {"rotate", "<path d='M20 12a8 8 0 1 1-2.4-5.7'/><path d='M20 4v5h-5'/>"},
+    {"corner", "<path d='M4 20V8h12v12z' stroke-dasharray='2 2'/><path d='M4 20l6-14h10l-4 14z'/><circle cx='20' cy='4' r='2.2'/><path d='M16 6l2.5-1'/>"},
     {"move", "<path d='M12 3v18M3 12h18'/><path d='M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'/>"},
     {"duplicate", "<rect x='9' y='9' width='11' height='11' rx='2'/><path d='M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1'/>"},
     {"delete", "<path d='M4 7h16'/><path d='M9 7V4h6v3'/><path d='M6 7l1 13h10l1-13'/><path d='M10 11v6M14 11v6'/>"},

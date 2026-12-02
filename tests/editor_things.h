@@ -209,7 +209,13 @@ inline Bytes tileBytes(bool west) {
       const size_t corners = pos.size() / 3;
       sections.emplace_back("bldg_pos", SectionData(SectionArray(std::move(pos))));
       sections.emplace_back("bldg_idx", SectionData(SectionArray(std::move(idx))));
-      sections.emplace_back("bldg_a8", SectionData(SectionArray(std::vector<uint8_t>(corners * 4, 128))));
+      // (each house: its roof's four corners a flat roof's, grey; its walls' a house's, light – as the map's build marks them)
+      std::vector<uint8_t> styles;
+      for (size_t c = 0; c < corners; c++) {
+        const bool roof = c % 20 < 4;
+        for (const uint8_t v : roof ? std::array<uint8_t, 4>{9, 120, 120, 118} : std::array<uint8_t, 4>{0, 230, 220, 200}) styles.push_back(v);
+      }
+      sections.emplace_back("bldg_a8", SectionData(SectionArray(std::move(styles))));
       sections.emplace_back("bldg_a16", SectionData(SectionArray(std::vector<uint16_t>(corners * 4, 0))));
       sections.emplace_back("collQ", SectionData(SectionArray(std::move(rings))));
       sections.emplace_back("collCnt", SectionData(SectionArray(std::move(counts))));

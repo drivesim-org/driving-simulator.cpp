@@ -768,14 +768,40 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
     (`{"k":"paint","at":[x,z],"len":r}`, 1–15 m, the layer "mark") – in a road's inspector, round the place the road
     was tapped at. The mask of the roads made anew (R1, the same layer) and this one are one predicate
     (`maskBaked` asks `RoadRegen::masked`; the editor masks again after the roads did).
-  - **Not possible this way, said plainly:** nothing baked can be *changed* or moved (no triangles are made); a
-    building cannot be picked on the big map or in "Things here" (they list the tiles' lists); a building's measured
-    facade details (`fdet`, a mesh of their own, built late) and its share of the far view stay; the places a car may
+  - **Not possible this way, said plainly:** nothing baked can be *changed* or moved by a mask alone (no triangles are
+    made – a building is changed by being made anew: "Buildings made anew" below); a
+    building cannot be picked on the big map or in "Things here" (they list the tiles' lists); a building's share of
+    the far view stays (its measured facade details, `fdet`, would too – but the game does not draw them yet); the places a car may
     be put down at (`spawnCars`) and the minimap still know a deleted building; a wall shared with a hidden neighbour
     is not closed; paint that R1 drew anew for a changed road is an overlay and is not masked (change the road
     instead); kerbs, pavements and the road surface ("ground"), bridges and walls ("struct") are not offered – a hole
     in the ground mesh shows the terrain under it, which needs the generator (R2–R4), not a mask. An operation whose
     building is not found is reported orphaned; a `del` whose tile is not loaded stays pending in the report.
+- **Buildings made anew** (B1; `src/editor/tools/building.{h,cpp}`, `src/ui/editor/building.{h,cpp}`,
+  `tests/editor_buildings_test.cpp`, `tests/game_editor_buildings_test.cpp`): a change of a building is a `set` on its
+  ref (the map's outline stays its name however it is changed) whose members say the building: `p` the outline (x, z, …
+  counter-clockwise), `h` the walls to the eaves, `r` the ridge above them, `roof` flat / gable / hip, `dir` the way
+  the ridge runs (along the outline's first or second side; none: the longer, as the map's build), `st` / `rs` the walls'
+  and the roof's style, `wc` / `rc` their colours.  The first change writes every member – measured from the baked
+  triangles of the outline (`measureBuilding`: the outline made plain, the roof's lowest and highest corners, gable
+  walls above the eaves or none, the commonest styles and colours) – so a patch says the whole building; later
+  changes only what they change, and the `set`s of all patches apply member by member.  Where a tile comes
+  (`maskBaked`, in the editor and in `Game::onTile`) such a building's baked triangles are masked as a deleted one's
+  (the wall a neighbour shares stays), the building is raised by the map's own `gen::extrude` into one overlay mesh
+  "bldg" of the tile that names it (`TileManager::overlay` takes "bldg" with eight numbers per corner: style, r, g, b
+  and the facade numbers u, v, L, H in metres – the shader lays the windows out in whole cells of each wall's new
+  length and height, so none is cut and none overlaps), and its new outline is in the collisions in place of the old
+  (`bakedRings`).  A tap on it finds it by its new outline.  Its inspector: Move (a drag – `Editor::moveTo`), Corners (a
+  tap moves the nearest corner of the outline there; not where the outline would cross itself or a side be shorter
+  than 0.5 m), Turn (15° a step), Length and Width (0.5 m a step along its longest side and across it; not under 2 m),
+  Storeys (2.9 m each and 0.4 m, the map's build's rule) and the height to the eaves (0.5 m); each is one step, undone
+  as one.  A building hidden or deleted is not made either.  `patch::describe` names the tile and `regen-bldg`
+  (`mask-bldg` for a deletion).  The overlay is kept in the tile that lists the outline, wherever the building is
+  moved to; a mask never touches an overlay (`TileManager::mask` skips them).  Not yet: the roof's form and the
+  ridge's direction in the inspector (B1, next), the measured facade details (`fdet`) of a changed building (none of them
+  is drawn by the game yet: `render/facadedetail` `buildFacadeDetail` is not called anywhere, so nothing of them is
+  left behind either), a model's real roof shape (the building made anew is the map's extrusion of its outline – a
+  complicated LoD2 roof becomes a gable, hip or flat roof).
 - **A copy turned** (the paste tool's "Turn the copy", 15° a step; `pasteThings(…, turn)`), and **copies along the
   road** (`repeatAlongRoad`; in the line tool: "This side / Other side / Both sides in turn"): every *d* metres both
   ways along the road the things stand at (the nearest centre line within 40 m), as far as that one road goes between

@@ -186,6 +186,8 @@ double buildingSeed(double cx, double cz);
 /** the colour of a palette that `seed` picks: 'house' | 'commercial' | 'garage' | 'public' walls; 'tile' | 'flat' | 'metal' | 'low' roofs (seed + 7, as the build does it) */
 RGB paletteWall(int style, double seed, bool osm = false);
 RGB paletteRoof(const char* which, double seed);
+/** (the game's editor: the colours to choose from) a palette whole – 'house' | 'commercial' | 'garage' | 'public' walls, 'tile' | 'flat' | 'metal' | 'low' roofs */
+const std::vector<RGB>& palette(const std::string& which);
 
 /** what the footprint of an OpenStreetMap way with a `building` tag gives: to the eaves, the ridge above, the walls' style */
 struct FallbackHeights {

@@ -438,6 +438,8 @@ void PatchSet::index() {
       // (lane B: a building or road paint deleted – baked things, taken out of the tiles' pictures by masks:
       // editor/tools/baked.h says what became of the operation when its tile comes; until then it is pending)
       if (o.op == "del" && (kind == "building" || kind == "paint")) continue;
+      // (lane B, B1: a building made anew – the same: editor/tools/building.h, when its tile comes)
+      if (o.op == "set" && kind == "building") continue;
       const bool list = kind == "sign" || kind == "object" || kind == "tree" || kind == "parked";
       const bool net = kind == "edge" || kind == "node" || kind == "signal";
       if (list && (o.op == "set" || o.op == "del")) {

@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "core/geom.h"
+#include "editor/tools/building.h"
 #include "editor/tools/roadregen.h"
 #include "world/grid.h"
 
@@ -303,13 +304,20 @@ void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const
     r.state = f[2] ? patch::OpState::Applied : patch::OpState::Orphaned;
     r.why = f[2] ? "" : "no such building is there";
   }
-  // --- the buildings ---
-  if (!gone.rings.empty()) {
+  // --- the buildings: those taken away, and (B1) those made anew – the baked ones out, the new ones in as an overlay ---
+  std::vector<Remade> remade = remadeBuildings(set, tile, true);
+  std::erase_if(remade, [&](const Remade& m) { return std::find(gone.rings.begin(), gone.rings.end(), m.ring) != gone.rings.end(); });
+  std::vector<size_t> masked = gone.rings;
+  for (const Remade& m : remade) masked.push_back(m.ring);
+  bool hadOverlay = false;
+  for (const auto& o : tile.overlays) hadOverlay = hadOverlay || o.first == "bldg";
+  if (!remade.empty() || hadOverlay) overlayRemade(tiles, tile, remade, [&tiles](double x, double z) { return tiles.heightAt(x, z); });
+  if (!masked.empty()) {
     const Rings r = ringsOf(tile);
     std::vector<std::vector<double>> out, others;
     Box box;
     for (size_t i = 0; i < r.start.size(); i++) {
-      const bool is = std::find(gone.rings.begin(), gone.rings.end(), i) != gone.rings.end();
+      const bool is = std::find(masked.begin(), masked.end(), i) != masked.end();
       if (is) {
         out.push_back(ringAt(r, i));
         box.take(out.back(), ON_OUTLINE);
@@ -317,7 +325,7 @@ void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const
     }
     // (the outlines that stay and come near: a wall on one of them is that building's too)
     for (size_t i = 0; i < r.start.size(); i++) {
-      if (std::find(gone.rings.begin(), gone.rings.end(), i) != gone.rings.end()) continue;
+      if (std::find(masked.begin(), masked.end(), i) != masked.end()) continue;
       std::vector<double> ring = ringAt(r, i);
       Box b;
       b.take(ring, 0);
@@ -359,7 +367,10 @@ bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<
   const BakedGone gone = bakedGone(set, tile);
   bool any = false;
   for (const bool g : gone.ringsForGood) any = any || g;
-  if (!any) return false;
+  // (B1: a building made anew has its new outline in place of the old one – unless it is taken away)
+  std::vector<Remade> remade = remadeBuildings(set, tile);
+  std::erase_if(remade, [&](const Remade& m) { return std::find(gone.rings.begin(), gone.rings.end(), m.ring) != gone.rings.end(); });
+  if (!any && remade.empty()) return false;
   const Rings r = ringsOf(tile);
   const SectionArray* had = const_cast<LoadedTile&>(tile).data.get("collSkip");
   pts.clear();
@@ -369,13 +380,20 @@ bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<
   for (size_t i = 0; i < r.start.size(); i++) {
     const size_t n = (*r.cnt)[i];
     const auto at = std::find(gone.rings.begin(), gone.rings.end(), i);
-    const bool away = at != gone.rings.end() && gone.ringsForGood[static_cast<size_t>(at - gone.rings.begin())];
+    const bool away = (at != gone.rings.end() && gone.ringsForGood[static_cast<size_t>(at - gone.rings.begin())]) ||
+                      std::any_of(remade.begin(), remade.end(), [&](const Remade& m) { return m.ring == i; });
     if (!away) {
       cnt.push_back(static_cast<uint16_t>(n));
       for (size_t k = 0; k < n * 2; k++) pts.push_back((*r.pts)[r.start[i] + k]);
       for (size_t k = 0; k < n; k++) sides.push_back(had ? ((side + k) >> 3) < had->u8.size() && (had->u8[(side + k) >> 3] & (1 << ((side + k) & 7))) != 0 : false);
     }
     side += n;
+  }
+  for (const Remade& m : remade) {
+    if (m.spec.p.size() < 6) continue;
+    cnt.push_back(static_cast<uint16_t>(m.spec.p.size() / 2));
+    for (const double v : m.spec.p) pts.push_back(static_cast<float>(v));
+    for (size_t k = 0; k < m.spec.p.size() / 2; k++) sides.push_back(false);
   }
   skip.assign((sides.size() + 7) / 8, 0);
   for (size_t i = 0; i < sides.size(); i++)

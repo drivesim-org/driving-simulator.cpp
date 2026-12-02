@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The inspector of a building (docs/EDITOR.md 5.8, slice B1 – editor/tools/building.h): move it (a drag),
+ * turn it, make it longer or shorter, wider or narrower, give it more or fewer storeys or another height,
+ * pull a corner of its outline (a tap where the corner is to be: the nearest one goes there) – each one step
+ * that makes the building anew; then hide for now and delete (ThingsUi::drawBaked).
+ */
+#pragma once
+
+#include "platform/dom.h"
+
+namespace fs::ed {
+
+class Shell;
+
+/** the building selected in the shell: what can be changed of it, into the inspector */
+void drawBuildingInspector(Shell& shell, const dom::El& inspector);
+
+}  // namespace fs::ed

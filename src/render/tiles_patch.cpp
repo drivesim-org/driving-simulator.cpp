@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "render/coveredge.h"
+#include "render/facadedetail.h"
 #include "render/tiles.h"
 #include "world/cover.h"
 
@@ -95,8 +96,13 @@ size_t TileManager::mask(const std::string& key, const std::string& layer, const
   if (it == tiles.end()) return 0;
   LoadedTile& tile = *it->second;
   std::shared_ptr<Mesh> mesh;
-  for (const ObjectPtr& child : tile.group->children)
-    if (child->name == layer) mesh = std::dynamic_pointer_cast<Mesh>(child);
+  for (const ObjectPtr& child : tile.group->children) {
+    if (child->name != layer) continue;
+    // (lane B: a mesh made anew – an overlay – is never masked: only the tile's own)
+    bool overlay = false;
+    for (const auto& o : tile.overlays) overlay = overlay || o.second.get() == child.get();
+    if (!overlay) mesh = std::dynamic_pointer_cast<Mesh>(child);
+  }
   if (!mesh || !mesh->geometry || !mesh->geometry->index || !mesh->geometry->position()) return 0;
   BufferGeometry& g = *mesh->geometry;
   // the whole index back first
@@ -129,7 +135,12 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
     tile.overlays.erase(had);
   }
   if (idx.empty() || pos.empty()) return true;
-  const MaterialPtr mat = layer == "ground" ? groundMat_ : layer == "mark" ? paintMat_ : layer == "struct" ? structMat_ : nullptr;
+  // (lane B, B1: buildings made anew – "bldg": eight numbers per corner in `a8`: style, r, g, b, then u, v, the wall's
+  // length and its height in metres – the facades' numbers, editor/tools/building.h)
+  // (… and "fdet": the details of their facades – windows, doors, steps, balconies – r, g, b per corner, in the material
+  // of the measured details of the map's walls: render/facadedetail.h)
+  static const MaterialPtr* detailMat = new MaterialPtr(makeDetailMaterial());
+  const MaterialPtr mat = layer == "ground" ? groundMat_ : layer == "mark" ? paintMat_ : layer == "struct" ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? *detailMat : nullptr;
   if (!mat) return false;
   const TileHeader& h = tile.header;
   // (as the tile's own meshes: whole numbers round the tile's middle – tilefmt.h POS_XZ_SCALE, POS_Y_SCALE)
@@ -142,11 +153,26 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   }
   std::vector<uint8_t> bytes(a8.size());
   for (size_t i = 0; i < a8.size(); i++) bytes[i] = static_cast<uint8_t>(a8[i]);
+  std::vector<int16_t> uvd;
+  if (layer == "bldg") {
+    const size_t n = pos.size() / 3;
+    if (a8.size() < n * 8) return false;
+    bytes.assign(n * 4, 0);
+    uvd.assign(n * 4, 0);
+    for (size_t i = 0; i < n; i++)
+      for (size_t k = 0; k < 4; k++) {
+        bytes[i * 4 + k] = static_cast<uint8_t>(std::clamp(a8[i * 8 + k], 0.0, 255.0));
+        uvd[i * 4 + k] = q(a8[i * 8 + 4 + k] / UV_SCALE);
+      }
+  }
   auto g = make<BufferGeometry>();
   g->setAttribute("position", std::make_shared<BufferAttribute>(std::move(p), 3));
   g->setIndex(std::make_shared<BufferAttribute>(std::vector<uint32_t>(idx), 1));
-  if (layer == "struct") g->setAttribute("color", std::make_shared<BufferAttribute>(std::move(bytes), 3, true));
-  else g->setAttribute("amat", std::make_shared<BufferAttribute>(std::move(bytes), 1));
+  if (layer == "struct" || layer == "fdet") g->setAttribute("color", std::make_shared<BufferAttribute>(std::move(bytes), 3, true));
+  else if (layer == "bldg") {
+    g->setAttribute("astyle", std::make_shared<BufferAttribute>(std::move(bytes), 4));
+    g->setAttribute("auvd", std::make_shared<BufferAttribute>(std::move(uvd), 4));
+  } else g->setAttribute("amat", std::make_shared<BufferAttribute>(std::move(bytes), 1));
   g->computeVertexNormals();
   g->computeBoundingSphere();
   auto m = make<Mesh>(g, mat);

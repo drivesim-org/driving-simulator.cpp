@@ -11,6 +11,7 @@
 #include "core/geom.h"
 #include "editor/tools/area.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/building.h"
 #include "editor/tools/signal.h"
 #include "platform/plat.h"
 #include "world/grid.h"
@@ -249,7 +250,8 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
       for (const std::string& key : bakedTiles(o.t)) {
         baked.insert(key);
         // (a building deleted for good – or back again – is another outline for the collisions: the tile is told anew)
-        if (o.op == "del" && kind == "building") tiles.insert(key);
+        // (B1: one made anew has a new outline too)
+        if ((o.op == "del" || o.op == "set") && kind == "building") tiles.insert(key);
       }
     if (listKind(kind)) {
       if (o.t.at.size() >= 2) tiles.insert(tileOf(o.t.at[0], o.t.at[1]));
@@ -579,6 +581,8 @@ bool Editor::setRoads(const std::string& key, const Json& value) {
 }
 
 bool Editor::moveTo(double x, double z) {
+  // (lane B, B1: a building is moved by its outline – editor/tools/building.h)
+  if (selected && selected->kind == "building" && selected->editable()) return moveBuilding(*this, round2(x) - selected->x, round2(z) - selected->z);
   if (!selected || !selected->editable() || !listKind(selected->kind)) return false;
   const Thing t = *selected;
   x = round2(x);
