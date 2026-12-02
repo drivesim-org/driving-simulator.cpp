@@ -311,3 +311,12 @@
 .ed-text { min-width: 0; max-width: 100%; }
 /* a stepper's value in a right-to-left language: "2.1 m", not "m 2.1" (the value takes the direction of its own words) */
 .ed-ctl > output { unicode-bidi: plaintext; }
+/* the marks on the picture (what is selected, the others selected with it) lie under the editor's own parts – the
+   rings of the other selected things were drawn over the sheet and its buttons (they are added after it) */
+.ed-mark { z-index: 1; }
+.ed-bar, .ed-tool, .ed-hint, .ed-panel, .ed-inspector, .ed-dialog { z-index: 2; }
+/* a panel open on a phone: the hint ("Tap where the line ends") lay under it, at the same height – it goes to the
+   lower edge, over the sheet (it takes no fingers: a tap goes through it) */
+@media (max-width: 899px) {
+  .ed-root:has(> .ed-panel:not([hidden])) > .ed-hint { top: auto; bottom: 16px; z-index: 3; }
+}
