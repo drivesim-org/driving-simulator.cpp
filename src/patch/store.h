@@ -6,7 +6,7 @@
  * JSON text: patches with binary sections (textures, rasters) do not exist yet, and when they
  * do they need the store for large files.
  *
- *   fahrsim2.editor.patches       the list: [{ id, title, created, region, ops, on }]
+ *   fahrsim2.editor.patches       the list: [{ id, title, created, region, ops, on, sent, state }]
  *   fahrsim2.editor.patch.<id>    one patch, as its *.fspatch.json text
  */
 #pragma once
@@ -34,6 +34,9 @@ struct StoredPatch {
   int ops = 0;
   /** applied while playing (the list's switch) */
   bool on = true;
+  /** sent to the server as it is now (a change makes it unsent again), and what the server last said of it ('new' | 'accepted' | 'rejected' | 'applied'; '' not known) */
+  bool sent = false;
+  std::string state;
 };
 
 class PatchStore {
@@ -49,6 +52,15 @@ class PatchStore {
   std::shared_ptr<PatchDoc> get(const std::string& id) const;
   bool remove(const std::string& id);
   bool setOn(const std::string& id, bool on);
+  /** Another title – in the list and in the patch itself (which is unsent again). */
+  bool rename(const std::string& id, const std::string& title);
+  /** It was sent as it is now (`state`: what the server said of it). */
+  bool markSent(const std::string& id, const std::string& state);
+  /**
+   * A patch from a file the player chose: kept, switched on – one of the same id is replaced.  The id it was kept by
+   * ('' and `why`: it is no patch, or could not be kept).
+   */
+  std::string import(const Bytes& file, const std::string& region, std::string* why = nullptr);
   const StoredPatch* byId(const std::string& id) const;
 
   /** Puts the patches of a region that are `on` into a set, as the player's own (in the order they were made). */

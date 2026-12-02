@@ -28,6 +28,7 @@
 
 #include "core/task.h"
 #include "platform/json.h"
+#include "world/types.h"
 
 namespace fs {
 
@@ -43,6 +44,11 @@ struct Region {
   std::string map;
   /** the parts (files of map-assets) that carry its tiles */
   std::vector<std::string> tiles;
+  /**
+   * 2.2 (editor lane C): the editor's patches the admin applies to this region – `"patches"` of its entry, as in a
+   * map.json (docs/EDITOR.md 3.6); their files are named relative to the region's folder ("patches/p-….fspatch.json")
+   */
+  std::vector<MapPatchJson> patches;
 };
 
 /** The index of map-assets: what regions exist, which one is the default. */

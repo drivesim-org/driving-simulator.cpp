@@ -409,15 +409,34 @@ One line per patch, in apply order (`MapPatchJson`, `src/world/types.h`); `"on":
 Patches are fetched like any other map file, through `MapFiles` (`MapLoader::file`), when the map is opened
 (`patch::attach`, `src/patch/attach.h`) – all that are `on`; one that is missing or broken is left out with a
 warning. (Fetching a patch only when the player comes near its `box`, and a hash in the entry, wait until patches
-get large – S5.) `tools/t.sh patchtool add --map DIR file.fspatch.json` copies the file to `DIR/patches/` and
-writes the entry; `patchtool remove --map DIR <id>`, `patchtool list --map DIR`, and `patchtool check --map DIR
-file…` prints the applier's report for that map without changing anything (exit 1 when an operation is orphaned or
-unsupported). The tiles and chunks themselves do not change, so their addresses stay as they are. A map in one
+get large.) The tiles and chunks themselves do not change, so their addresses stay as they are. A map in one
 piece (`world.json`, test maps) may carry the list too, but its network is not patched at load yet.
 
-**Regions of map-assets** – `regions.json` entries gain the same optional `"patches": [...]` (paths relative to
-map-assets, e.g. `patches/hesse/p-….fspatch`). The global `index.json` `files` list is **not** used for editor
-patches: 1.7.7 reads an unknown part type as a `modified` tar (ts:`tileversions.ts:33-38`) and would try to unpack a
+**Regions of map-assets** – a region's entry in `regions.json` takes the same optional `"patches": [...]`
+(`Region::patches`, `src/world/regions.h`; the game puts them behind those of the region's own `map.json`). The
+files lie in the region's folder and are named relative to it, exactly as in a map folder
+(`regions/<id>/patches/p-….fspatch.json` → `"file": "patches/p-….fspatch.json"`), so one reader serves both; an
+entry whose file would lead out of the folder is ignored. Listing them in `regions.json` rather than in the
+region's `map.json` keeps the list out of a file that every rebuild of the region writes anew.
+
+**Applying a patch is one command** (`tools/dev/patchtool.cpp`; `WHERE` is `--map DIR` for a map folder, or
+`--assets DIR --region ID` for a region of map-assets, `DIR` being the folder that holds `regions.json`):
+
+```
+tools/t.sh patchtool apply --map /srv/site/map  bea.fspatch.json            # the site's own map
+tools/t.sh patchtool apply --assets ~/driving-simulator/map-assets --region kassel  bea.fspatch.json
+```
+
+`apply` prints what the applier does with every operation on that map (the report of 3.2) and – only if nothing is
+orphaned or unsupported – copies the file to `<map folder>/patches/` and writes the entry (one of the same id is
+replaced in its place); `--force` lists it all the same. Then commit / publish the map as maps are published. The
+steps by themselves: `patchtool check WHERE file…` (the report alone, exit 1 when an operation is orphaned or
+unsupported; of a region only the road network can be checked – its tiles lie in the parts), `patchtool add WHERE
+file`, `patchtool remove WHERE <id>` (the file stays), `patchtool list WHERE`. `patchtool merge a b … -o c [--title
+…]` makes one compacted patch of several, in the order given (a new id, `"merged": [ids]`, authors and bases joined;
+the things each one added keep names of their own – `m1-a3` – and whoever refers to them follows). `patchtool
+refresh` (rewriting refs after a rebuild) is not built yet. The global `index.json` `files` list is **not** used
+for editor patches: 1.7.7 reads an unknown part type as a `modified` tar (ts:`tileversions.ts:33-38`) and would try to unpack a
 patch as tiles. Baked results, in contrast, go exactly there as ordinary `modified` parts – which is what that list
 is for – once the port reads modified parts (slice N6 brings that with the bake tool).
 
@@ -431,12 +450,29 @@ that player only, switched by the setting "Use my edits when I play" (on).
     and a link with `download`); name `fahrsim-<region>-<yyyymmdd>-<title>.fspatch` (`.json` when it has no binary);
   - *native / SDL*: written to the user's documents folder (SDL's save dialog where there is one);
   - *Android*: written to the app's shared files folder and offered to the system's share sheet;
-  - *server*: if one is set (`Settings.server`, `settings.h:315`) and its `/api/v1/info` lists `patches`, the patch
-    is uploaded and marked as sent – the same flow as map reports (`mapreports.h:142-146`), same retry-once by id.
-- **Settings** (group "Editor"): `editor` on/off (default **on** – the "Edit" offer on a tap); `editorSave`
-  `download+server` (default) | `download` | `server` | `ask` | `device` (keep only); `editorUseMine` (apply my
-  patches while playing, on); `editorAerial` (default source, follows `reality.aerial`); `editorAuthor` (a name put
-  into patches, default empty); `editorLicenceOk` (remembered consent to the upload licence).
+  - *server*: if one is set (`Settings.server`) and its `/api/v1/info` lists `patches`, the patch is uploaded and
+    marked as sent (`patch::sendPatch`, `src/patch/store_upload.h`: multipart `meta` + `file`, the file byte for
+    byte what the device keeps, the account's token if there is one). The server keeps a patch sent again once,
+    so a sending whose answer was lost is simply sent again; a patch changed after it was sent is "not sent"
+    again and goes up as a new revision. Before the first sending the player agrees once to the licence of the
+    edits (CC0 1.0 – said in the "Done" question, or asked by the manager's "Send").
+- **Settings**: `editor` on/off (default **on** – the "Edit" offer on a tap; in the game's settings); and, set in
+  the patch manager (below) and kept with the game's settings: `editorSave` `download+server` (default) |
+  `download` | `server` | `ask` (the "Done" question has a switch for each way) | `device` (keep only);
+  `editorUseMine` (apply my finished patches while playing, on – the work in progress is seen in any case);
+  `editorAuthor` (a name put into patches, default empty); `editorLicenceOk` (the remembered consent).
+  `editorAerial` comes with S6.
+- **The patch manager** (bar → "More" → "My patches"; `src/ui/editor/patches.{h,cpp}`, the editor's side in
+  `src/editor/patches.cpp`): the patches on the device, newest first – name, number of changes, day, whether it is
+  for another map, sent / the server's word on it (waiting for review, accepted, rejected, part of the map now).
+  Per patch: a switch (applies or not – the world follows at once), **Go on editing** (the patch becomes the
+  session again: its operations as one step, new things get ids it does not have yet, "Done" keeps it under the
+  same id; only while no other work is in progress), **Rename**, **Download** (the file again), **Send**,
+  **Delete** (asked first), and **Report**: what the applier said – sums as chips (applied, already on the map,
+  conflicts, target not found, not possible yet, not loaded here) and one line per operation that was not simply
+  applied, with **Go there**. **Import a file** (`plat::pickFile`: JSON text or container, gzipped or not) keeps a
+  patch from somewhere else and applies it if it is of this map. The applier's reasons (`OpReport::why`) are
+  English text for tools; the manager shows the state in the player's language.
 - **Server** (original repository, `server/`, on the model of `server/map-reports`; capability `patches`):
 
   | Endpoint | Who | What |
@@ -452,8 +488,19 @@ that player only, switched by the setting "Use my edits when I play" (on).
   `FAHRSIM_PATCHES_PER_HOUR` (default 20), total store `FAHRSIM_PATCH_STORE_BYTES` (default 5 GB → 503
   `patches_full`). The server validates the container, the JSON against the format's schema, the declared size and
   hash, that every asset has a licence entry, and strips nothing. CLI: `patches`, `patches get <id> -o file`,
-  `patches state <id> accepted`, `patches delete <id>`. The admin's path from there: download → `patchtool check` →
-  `patchtool add --map …` (overlay) or `fs-bake` (part) → commit/publish as maps are published today.
+  `patches state <id> accepted`, `patches report <id> <map> [file]`, `patches delete <id>`. The admin's path from
+  there: `patches get` → `patchtool apply WHERE file` (3.6; overlay) or `fs-bake` (part) → commit/publish as maps
+  are published today → `patches state <id> applied`.
+
+  As built (branch `server/patches` of the original repository, on `server/map-reports`; `server/src/patches.ts`,
+  `server/PROTOCOL.md` "Patches of the world editor", `server/tests/patches.test.ts`): the table above, with these
+  particulars – a revision is taken only from the *account* that sent the patch (a patch sent without an account
+  cannot be revised: 409 `id_taken`); a revision replaces the file, counts `revision` up and puts the state back to
+  `new`; `meta.licence` must be one of `info.patchLicences` (`FAHRSIM_PATCH_LICENCES`, default `CC0-1.0`; else 422
+  `licence_required`); the file is served as it came (`application/octet-stream`); the applier's report is put
+  with `PUT /api/v1/patches/<id>/report?map=` (admin) or the CLI and dropped when a new revision arrives;
+  `/patches/applied` lists the patches in state `applied`. The game does not read `/report` or `/applied` on its
+  own yet – `patch::refreshPatchStates` is there for it (G4).
 
 ---------------------------------------------------------------------------------------------------------------------
 
@@ -472,7 +519,8 @@ like a pause – no step of the vehicle, the traffic, the lights or the rules; t
 editor's and the world loads round the place it looks at (`Game::focus`). The Escape key leaves, as ✕ does. After
 roads were changed, the vehicle is put into its lane anew on leaving (what it kept of the road is of the road
 before). The toggle "world runs" (traffic and lights moving while one edits) comes with S4, where it is first
-needed to watch a programme. Leaving:
+needed to watch a programme (S4 built it for the lights alone: "Let the lights run" in the programme's inspector;
+traffic stays still). Leaving:
 "Done" (save flow 3.7), "Keep editing later" (session stays on the device), "Drive here" (leave and teleport to the
 camera's place to try the edit – the patch stays applied through `editorUseMine`).
 
@@ -594,6 +642,16 @@ session's changes as a second tab ("Changes": every op, tap to fly there, swipe 
   reviewer sees them; "note to self only" keeps one out of exports.
 - **Measuring**: distance (polyline, along the ground or straight), area, height difference, slope, a road's width
   at a station, angle. Results stay as dimmed dimension lines until cleared; one tap turns a measurement into a note.
+- **Notes and measuring as built (S6, first part;** `src/editor/tools/note_edit.cpp`, `src/ui/editor/notes.{h,cpp}`,
+  `tests/editor_notes_test.cpp`**):** "More" → "Notes": a few words typed and put where the view looks – a `content`
+  operation of kind `note` (`{x, z, text, done}`) –, the list with "dealt with / open", "go there" and delete, and
+  every note as a pin over the picture (yellow: open). A note changed is written anew (`del` of the old one – by
+  whichever patch – and a new one), which folds away inside one patch; `PatchSet::notes()` leaves out what a later
+  operation deleted. "Measure" of the same panel: the taps are the points of a tape (`ShellHost::placeTap`) – its
+  bar says the length along the ground and, from three points on, the level area they enclose; "keep as a note"
+  writes the numbers into a note at the tape's middle; nothing else of a measurement reaches the patch. Colour /
+  category, a ref to a thing, "note to self only", height difference, slope and angle, the snapping sheet and the
+  aerial compare (4.12) are still to come.
 - **Snapping** (each a toggle in one sheet): to the ground; to vertices and edges of nearby outlines; to road centre
   lines, kerbs and lane edges; to junction nodes (welding); to right angles and to parallels of the nearest road or
   wall; to a grid (0.1/0.5/1 m); to angle steps (5°/15°). Snap targets come from the pick proxies and `World`'s
@@ -665,7 +723,7 @@ the baseline. Editor budgets, enforced with a visible meter ("edit memory") and 
 
 As built in F3: everything is JSON text in localStorage, beside the settings – `fahrsim2.editor.session` (the open
 session: its steps and the cursor, written after every step – `src/editor/session.h`), `fahrsim2.editor.patches`
-(the list: id, title, when, region, operations, on/off) and `fahrsim2.editor.patch.<id>` (a finished patch as its
+(the list: id, title, when, region, operations, on/off, sent and the server's state) and `fahrsim2.editor.patch.<id>` (a finished patch as its
 `*.fspatch.json` text; at most 1 MB – `src/patch/store.h`). At the next start `App::ownPatches` puts the stored
 patches of the region that are on, and the session in progress, into the map's set before the first chunk is read.
 
@@ -737,8 +795,16 @@ bottom (a column at the right from 900 px), with "Move", "Duplicate", "Delete" a
 for numbers and angles, big buttons for choices, a text field for names and for a sign's plates. A transparent layer
 of the editor's own lies over the whole picture and takes the fingers (a tap selects, a drag turns the view or – in
 the view from above – moves it, two fingers move and zoom, the wheel zooms; with "Move" on, a drag puts the selected
-thing where the finger lets go), so nothing of the drive's controls underneath gets them. The left and right rails,
-the peek height of the sheet and the `⋯` menu come as the tools that fill them do.
+thing where the finger lets go), so nothing of the drive's controls underneath gets them. The left and right rails
+and the peek height of the sheet come as the tools that fill them do.
+
+Since S5 the bar's buttons carry **drawn icons** (`src/ui/editor/icons.{h,cpp}`: small SVG line drawings of the
+editor's own, in the button's colour – no letters or symbols of a font, which differ from device to device), each
+with its meaning as title and accessible name; `iconButton` makes any button of the editor (icon, words, title).
+The bar ends with `⋯` **More** – a panel for what is no tool of the bar: "My patches" (the manager of 3.7) now,
+the notes, measuring and the picture from the air as their slices come. The counter reads "Changes: 3" – a
+counted text is written with the number behind a colon, as the base dictionaries do ("Sent: 2"), so that no
+language needs a plural form the program would have to choose.
 
 ### 5.2 The "Edit" offer and first use
 
@@ -868,6 +934,49 @@ per *turn* instead of per arm – a change in `sim/signals`, `lanes` and everyth
 the green arrow. Also here: "out of order: never / as everywhere / more often here (× n)" – an `event` rule on the
 controller – and "restore the generated programme".
 
+**As built in S4** (`src/editor/tools/signal.{h,cpp}` the model, `signal_edit.cpp` the editor's side,
+`src/ui/editor/programme.{h,cpp}` the screen, `tests/editor_signal_test.cpp`):
+
+- *Selecting.* A tap into the middle of a junction with lights (within 8 m of it), or onto a crossing with a light
+  of its own, selects the **controller** – a thing of kind `signal`, named by the roads that meet there; a road
+  selected near one (45 m) has the button "Traffic lights here" in its inspector.
+- *The record.* A controller is what the map's files hold – `phases` (duration + one letter per group: G A R Y O),
+  `off`, `ped` – plus four members only the editor writes (`SignalControllerJson`, `src/world/types.h`; left out of
+  a record that does not use them): `out` (how many times as often as elsewhere the lights are out of order for a
+  day; 0 never), `nf` / `nt` (switched off – flashing amber – every day from that hour to that one, also over
+  midnight), `ga` (the green-arrow plate per group: 0 as worked out, 1 none, 2 wherever a right turn is free long
+  enough). Every change is one `set` on the controller with `was` (`{"op":"set","t":{"k":"signal","n":…,"at":[x,z]},
+  "v":{"phases":[…]}}`); a null value takes a member away. `Editor::setMembers` sets several members in one step.
+- *The timeline.* One row per group, the cycle to scale as boxes in the lights' colours (red-and-amber striped), a
+  scale every 10 s, each approach of a group as a small arrow turned to where it lies, and a mark where the
+  programme stands now (`SignalSystem::cycleTime`).
+- *What can be changed* (big buttons, no keyboard): the offset; the **times between the main phases** – amber, red
+  and amber, red for all – each for every such phase at once; per phase its duration, what each group shows (a tap
+  goes round green → amber → red → red-and-amber), its place in the order (earlier / later), a copy, delete; per
+  group its green and the time the people crossing its road have (its red less the 1.5 s of clearance – the
+  pedestrians' lights follow the vehicles', so "the pedestrian phase" *is* that red), and its green-arrow plate;
+  the pedestrians' button (`ped`: a crossing's light that rests on the vehicles' green until asked); out of order
+  never / as everywhere / more often (× 4) / very often (× 20); switched off at night with its two hours;
+  "Restore the map's programme" (the members as the chunk's own file has them, as one step).
+- *What is wrong* is said under the phases (`checkProgramme`): an amber shorter than 3 s, a group that never gets
+  green, green that goes to red without amber, no phases. Conflicting greens need the junction's paths and come
+  with the validation slice (R6).
+- *Live.* After a step the controller's record is read from its chunk's file (the chunk of its place – for a few,
+  that of a neighbour: looked for), every patch applied, the world's copy replaced (`MapLoader::edit` with only
+  `signals`) and the game told (`EditorHost::signalChanged`): `SignalSystem::reread` takes the cycle, the groups
+  and "out of order" anew, the green arrows of its junctions are worked out again, and where "out of order" is
+  another answer now the junctions are put together anew (a junction whose lights are out is ruled by its signs –
+  `World::lightsOut` is asked when a junction is completed). "Let the lights run" steps the lights (only them) while
+  the editor is open, to watch a programme; the full "world runs" toggle of 4.1 is still to come.
+- *Out of order, in the game.* `lightsOutWith` (`src/sim/signals.h`) is the world's and the lights' answer: the day's
+  lot with the record's rate, and the hours of `nf`/`nt` by the game's clock (looked at every 5 s:
+  `SignalSystem::refreshDark`). The port never wired 1.7.7's daily lot (`lightsOutBy(day, share)` – `app.cpp` said
+  "when that layer is merged"); it stays off unless `?lightsout=` asks for a share, but a controller with a rate
+  gets the original's share (6 %) times its rate. Whether the lot comes back for every light is the lead's call.
+- *For N5* (separate arrow signals per turn): the lists are per group, not per approach – `ga`, the rows, the
+  cells; an arrow signal will be a further group of the same controller with letters of its own in every phase,
+  and `Arm::sg` becomes a group per turn. Nothing in the patch format changes for that.
+
 ### 5.7 Areas and zones
 
 Draw a polygon (tap corners, or lasso, or "the area between these roads", or pick a town's outline) and give it one
@@ -877,6 +986,38 @@ lamps, town signs offered at the roads crossing its edge); no pedestrians; no mo
 route); forest (density, leaf, seed) or single trees scattered; remove grass (cover → paved/gravel/bare); water.
 The edge of a zone gets its signs proposed ("12 roads cross the edge – place zone signs?"). Areas are things like any
 other (select, reshape, copy, delete) and are drawn translucent on the Areas layer.
+
+**As built in S7, first part** (`src/patch/arearules.{h,cpp}` the registry, the applier's part in
+`src/patch/apply.cpp`, `src/editor/tools/area.{h,cpp}` and `area_edit.cpp`, `src/ui/editor/areas.{h,cpp}`,
+`tests/editor_area_test.cpp`, `tests/game_area_test.cpp`):
+
+- *Drawing.* "More" → "Areas and rules" → "New area": a small bar of the tool appears under the top bar ("Tap the
+  corners of the area …", take back the last corner, finish, cancel) and every tap on the ground is a corner
+  (`ShellHost::placeTap`); the outline grows over the picture as lines of the page (`Shell::drawOutlines` – each
+  corner put where the camera sees it; every area is drawn, the selected one and the one being drawn in the accent
+  colour). "Finish" makes the area – one `area` operation with an id, without a rule yet – and selects it.
+- *An area as a thing* (kind `area`) is named by the patch that made it: `{"k":"area","p":"<patch id>:<its id>"}`.
+  The list of the panel shows every area of the patches in use and of the work in progress; a tap looks at it and
+  selects it. (Picking an area by a tap into it, and reshaping its outline, are still to come.)
+- *Rules* – the inspector's rows of big buttons, each "nothing said" or a value: zone none / 30 / 20 / 10 / walking
+  pace / 5 (`zone`: the roads' zone and limit), built-up (`urban`), street lights (`lit`), traffic and people on
+  foot as set / none / less / more (`traffic`, `people`: 0, 0.5, 2 times the setting), traffic lights out of order
+  as everywhere / never / more often / very often (`out`: the rate of every controller in the area that does not
+  say so itself), "no trees here" (`trees: 0`: the trees of the tiles' lists inside the outline go).
+  Changing a rule writes the area anew – `del` of the old one (a `del` whose target is an area: the applier takes it
+  out of its list, whichever patch made it) and a new `area` with the same outline – one step; in one patch the
+  pair folds away when the patch is saved (`compact`: an `area` makes a thing as an `add` does).
+- *Who applies what.* Attributes of roads and controllers and the tiles' trees: the applier, at load time and live
+  (the editor makes the roads whose middle lies in the outline, the lights in it and the tiles it touches anew).
+  Traffic and people: asked by place (`patch::AreaRules::factor`) – the game multiplies its setting by what the area
+  the *player* is in says, once a second (the traffic lives round the player, so "how much traffic a place has" is
+  how much there is while one is there).
+- *The zone's signs.* "Put up the zone's signs": where a loaded road crosses the outline, the zone's sign for those
+  who drive in – on their right, 3 m before the edge – and its end for those who drive out (`zoneSigns`): 30 →
+  274.1 / 274.2, walking pace → 325.1 / 325.2, 20 / 10 / 5 → 274-n / 278-n; ordinary `add`s of signs, one step.
+- *Still to come of S7:* no pedestrians / no vehicles / kinds of vehicles as area rules (they set lane A's `no`
+  bits of the roads – after S2 is merged), road works more often / never and a road-works site at a place (a hook
+  in `sim/roadevents`), "no grass", petrol prices at a station, preset routes.
 
 ### 5.8 Buildings, terrain, rails, parking, cars, prices, game content, maps
 
@@ -968,6 +1109,9 @@ Keeping that manageable:
 4. **Per slice, in batches**: each slice lists its new keys in English; translation into the other 27 is one batch
    job per slice through `i18n-extra/<code>.json` → `tools/i18n-export.mjs`, reviewed by glossary (a fixed list of
    ≈ 60 terms – kerb, verge, carriageway, patch … – translated once and reused).
+   `node tools/editor-texts-batch.mjs batch.json` adds one batch (keys, one list of texts per language, the key
+   they follow) to all 28 files at once; lanes put their batches at different places of the files so that their
+   branches merge.
 5. **Gate**: `editor_test` checks that every `ed.*` key has a text in all 28 files with English's placeholders, and
    that every property, kind, layer and step of the schema has its key; `tools/editor-texts.mjs --check` does the
    same for CI. Missing translations may fall back to English on branch `editor`, never in a release. (The
@@ -1013,7 +1157,11 @@ Keeping that manageable:
 What exists after the foundation (F1–F3): `src/patch/{format,apply,attach,store}`, `src/editor/{session,schema,
 pick,camera,editor}`, `src/ui/editor/{texts,shell}` with `web/css/editor.css` and `web/lang/editor/`,
 `src/render/tiles_patch.cpp` (retile, masks), `src/game/game_editor.cpp`, `tools/dev/patchtool.cpp`,
-`tools/editor-texts.mjs`. The applier is one file (`apply.cpp`) until rails and services join it; the kit is still
+`tools/editor-texts.mjs`; since S5 also `src/patch/store_upload` (sending), `src/editor/patches.cpp` (the
+editor's side of the manager), `src/ui/editor/{icons,patches}`, `plat::pickFile`; since S4 `src/editor/tools/signal*`, `src/ui/editor/programme`
+(kinds with an inspector of their own hang into the shell by `ShellHost::inspectors`); since S7 `src/patch/arearules`,
+`src/editor/tools/area*`, `src/ui/editor/areas` (a tool that takes the taps: `ShellHost::placeTap`, `toolBar`, `outlines`;
+entries and panels of "More": `ShellHost::more`, `panels`). The applier is one file (`apply.cpp`) until rails and services join it; the kit is still
 the shell's own helper (`Shell::button` and the classes of `editor.css`) and becomes `kit.{h,cpp}` when a second
 screen needs it (S1). `src/editor/pick.cpp` uses `ui/mapreport.h` (`pickMapSpot`), so `editor` links `ui` as well –
 tests of the editor link everything.
@@ -1129,10 +1277,10 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **S1 Signs** | sign changer, catalogue, combined, two-sided, custom shields and boards, bulk replace, delete; rules proposed with signs | M–L | F | 2.2.0 |
 | **S2 Road rules** | inspector for roads/junctions without mesh effect: limits, zone, access by vehicle kind, built-up, lit, names, roles, turn bans; multi-select and "select connected"; route overlay for closed roads | M | F | 2.2.0 |
 | **S3 Things** | lamps, **road mirrors**, bollards, benches; trees single / bulk / forest area; parked cars on/off, **placed cars**; hide / delete anything incl. baked (mask); box/lasso/similar selection; copy/paste and "repeat along a line" | L | F | 2.2.0 |
-| **S4 Signals I** | programme strip (durations, phases, offset, pedestrian phase), green-arrow override, lights-out rate, restore generated | M | F | 2.2.0 |
-| **S5 Patch I/O** | patch manager (mine, on/off, report, merge), settings, upload + server branch `server/patches` + CLI, `patchtool merge/refresh`, regions' `patches` entry, docs for admins | M–L | F | 2.2.0 |
-| **S6 Compare, notes, measure** | aerial drape / swipe / blink / outlines, own WMS/XYZ and local pictures with provenance, notes, measuring, snapping sheet | M | F | 2.2.0 |
-| **S7 Areas and game data I** | area tool with rules (zones 30/20/10/7/5, built-up, no pedestrians / vehicles / kinds, traffic amount, events, road-works places), petrol prices, drawn routes | M–L | F, S2 | 2.2.0 |
+| **S4 Signals I** ✔ | the programme's timeline, the times between phases, every phase (duration, colours per group, order, copy, delete), offset, the pedestrians' button and time, green-arrow plate per group, out-of-order rate, switched off by the hour, restore the map's programme, findings; live in the game (5.6 "as built") | M | F | 2.2.0 |
+| **S5 Patch I/O** ✔ | patch manager (mine, on/off, go on editing, rename, download, import, delete, report with "go there"), the settings of "Done", upload + server branch `server/patches` + CLI, `patchtool apply / merge`, regions' `patches` entry, the admin's commands (3.6) – `patchtool refresh` and merging inside the game are left | M–L | F | 2.2.0 |
+| **S6 Compare, notes, measure** (notes and the measuring tape ✔: 4.8 "as built") | left: aerial drape / swipe / blink / outlines, own WMS/XYZ and local pictures with provenance, snapping sheet | M | F | 2.2.0 |
+| **S7 Areas and game data I** (first part ✔: 5.7 "as built") | area tool with rules (zones 30/20/10/7/5 with their signs, built-up, lit, traffic and people amount, lights' failure rate, no trees) – left: no pedestrians / vehicles / kinds, road-works rate and places, petrol prices, drawn routes | M–L | F, S2 | 2.2.0 |
 | **R1 Road generator** | `worldgen` stage 1: roadmesh, roadside, median, islands, streetpaint, roadextras, terrain conform; tile overlay meshes; comparison tests against the original | XL | F2 | 2.3.0 |
 | **R2 Cross-section editor** | the section strip, presets, width handles, parking strips, kerbs, verges, cycle lanes, **remove separation**, one-way ↔ two-way, lane counts, quick fixes | L | R1 (the strip and its model can be built before R1 lands) | 2.3.0 |
 | **R3 Lines and junctions** | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |

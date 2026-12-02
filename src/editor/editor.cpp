@@ -6,6 +6,9 @@
 #include <set>
 
 #include "core/date.h"
+#include "core/geom.h"
+#include "editor/tools/area.h"
+#include "editor/tools/signal.h"
 #include "platform/plat.h"
 #include "world/grid.h"
 #include "world/worldjson.h"
@@ -53,6 +56,11 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
   f.roads = layerShown("roads");
   f.buildings = layerShown("buildings");
   select(pickThing(origin, dir, world(), f));
+  // (lane C, S4: a tap into the middle of a junction with lights – or onto a crossing with a light – means the lights)
+  if (selected && selected->kind == "edge" && host_.map) {
+    const int controller = signalNear(host_.map->world, selected->x, selected->z, 8);
+    if (controller >= 0) selectSignal(controller);
+  }
   return selected.has_value();
 }
 
@@ -62,13 +70,36 @@ void Editor::select(std::optional<Thing> thing) {
 }
 
 void Editor::reselect(const patch::Ref& ref) {
+  // (lane C, S4: a signal controller is found by its number)
+  if (ref.k == "signal") {
+    selected = host_.map ? signalThing(host_.map->world, ref.n) : std::nullopt;
+    return;
+  }
+  // (lane C, S7: an area by the patch that made it)
+  if (ref.k == "area") {
+    selected = std::nullopt;
+    for (const patch::AreaRule& a : areas())
+      if (a.p == ref.p) selected = areaThing(a);
+    if (selected) {
+      const double y = groundAt(selected->x, selected->z, JS_NAN);
+      selected->y = y == y ? y : 0;
+    }
+    return;
+  }
   selected = findThing(ref, world());
 }
 
 void Editor::sync() {
   if (!host_.patches) return;
-  if (session.empty()) host_.patches->remove(session.id);
-  else host_.patches->add(session.doc(false, host_.game), true);
+  if (!session.empty()) {
+    host_.patches->add(session.doc(false, host_.game), true);
+    return;
+  }
+  // (lane C: a stored patch that was opened again and whose steps are all undone applies as it is kept)
+  const patch::StoredPatch* kept = host_.store ? host_.store->byId(session.id) : nullptr;
+  std::shared_ptr<patch::PatchDoc> doc = kept && kept->on && kept->region == host_.region ? host_.store->get(session.id) : nullptr;
+  if (doc) host_.patches->add(std::move(doc), true);
+  else host_.patches->remove(session.id);
 }
 
 void Editor::commit(Step step) {
@@ -87,6 +118,55 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
       if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) tiles.insert(tileOf(o.v.at("x").number, o.v.at("z").number));
     } else if (kind == "edge") {
       netQueue_.push_back(o.t);
+    } else if (kind == "signal") {
+      // (lane C, S4)
+      applySignal(o.t).detach();
+    }
+    // (lane C, S7) an area made, or taken away: the roads its rules reach, and the tiles it takes trees from
+    if (o.op == "area" || (o.op == "del" && kind == "area")) {
+      std::vector<double> ring = o.p;
+      if (o.op == "del" && host_.patches) {
+        // (its outline: the operation that made it is still in its patch)
+        const size_t colon = o.t.p.rfind(':');
+        const patch::Loaded* l = colon == std::string::npos ? nullptr : host_.patches->byId(o.t.p.substr(0, colon));
+        if (l)
+          for (const patch::Op& made : l->doc->ops)
+            if (made.op == "area" && made.id == o.t.p.substr(colon + 1)) ring = made.p;
+        if (ring.empty() && o.t.p.rfind(session.id + ":", 0) == 0)
+          for (const Step& s : session.steps)
+            for (const patch::Op& made : s.ops)
+              if (made.op == "area" && session.id + ":" + made.id == o.t.p) ring = made.p;
+      }
+      if (ring.size() >= 6 && host_.map) {
+        for (const int id : roadsIn(host_.map->world, ring)) {
+          patch::Ref r;
+          r.k = "edge";
+          r.n = id;
+          netQueue_.push_back(std::move(r));
+        }
+        // (… and the lights in it: an area may say how often they are out of order)
+        const World& w = host_.map->world;
+        for (size_t i = 0; i < w.signals.size(); i++) {
+          const SignalControllerJson* c = w.signals[static_cast<int64_t>(i)];
+          if (!c || !pointInRing(c->x, c->z, ring)) continue;
+          patch::Ref r;
+          r.k = "signal";
+          r.n = static_cast<int>(i);
+          r.at = {c->x, c->z};
+          applySignal(std::move(r)).detach();
+        }
+        double x0 = ring[0], x1 = ring[0], z0 = ring[1], z1 = ring[1];
+        for (size_t i = 0; i + 1 < ring.size(); i += 2) {
+          x0 = std::min(x0, ring[i]);
+          x1 = std::max(x1, ring[i]);
+          z0 = std::min(z0, ring[i + 1]);
+          z1 = std::max(z1, ring[i + 1]);
+        }
+        // (at most a few hundred tiles: a larger area shows on the tiles as they load)
+        if ((x1 - x0) / TILE * ((z1 - z0) / TILE) < 400)
+          for (int ix = gridIndex(x0, TILE); ix <= gridIndex(x1, TILE); ix++)
+            for (int iz = gridIndex(z0, TILE); iz <= gridIndex(z1, TILE); iz++) tiles.insert(tileKey(ix, iz));
+      }
     }
   }
   if (host_.tiles)
@@ -170,7 +250,7 @@ Task<void> Editor::regenNet() {
 }
 
 Task<void> Editor::settled() {
-  while (netRunning_ || !netQueue_.empty()) co_await plat::sleep(1);
+  while (netRunning_ || !netQueue_.empty() || netBusy > 0) co_await plat::sleep(1);
 }
 
 bool Editor::set(const std::string& key, const Json& value) {
@@ -179,7 +259,7 @@ bool Editor::set(const std::string& key, const Json& value) {
   const Json& was = patch::memberAt(t.record, key);
   if (patch::sameValue(was, value)) return false;
   // (a road is changed through its chunk's file: a map in one piece has none)
-  if (t.kind == "edge" && !(host_.map && host_.map->pieces)) return false;
+  if ((t.kind == "edge" || t.kind == "signal") && !(host_.map && host_.map->pieces)) return false;
   patch::Op o;
   o.op = "set";
   o.t = t.ref;
@@ -190,7 +270,7 @@ bool Editor::set(const std::string& key, const Json& value) {
   s.what = t.label;
   s.ops = {o};
   commit(std::move(s));
-  if (t.kind == "edge") {
+  if (t.kind == "edge" || t.kind == "signal") {
     // (shown at once as it will be: the road itself follows when its chunk has been read)
     patch::setMemberAt(selected->record, key, value);
   } else {
@@ -357,20 +437,43 @@ void Editor::showLayer(const std::string& id, bool on) {
   changed();
 }
 
-std::optional<Finished> Editor::finish(const std::string& title) {
+std::optional<Finished> Editor::finish(const std::string& title, bool download) {
   if (session.empty()) return std::nullopt;
   const DateFields now = plat::localFields(plat::dateMs());
   char day[16];
   std::snprintf(day, sizeof day, "%04d%02d%02d", now.year, now.month + 1, now.date);
-  session.title = !title.empty() ? title : std::string("Edit ") + day;
+  session.title = !title.empty() ? title : !session.title.empty() ? session.title : std::string("Edit ") + day;
   Finished f;
   f.doc = session.doc(true, host_.game);
+  if (host_.author) f.doc->author = host_.author();
   f.file = patch::patchFile(*f.doc);
   f.fileName = "fahrsim-" + (host_.region.empty() ? std::string("map") : host_.region) + "-" + day + "-" + f.doc->id.substr(2, 6) + patch::patchFileEnding(*f.doc);
   if (host_.store) f.stored = host_.store->put(*f.doc, host_.region);
-  f.saved = plat::saveFile(f.fileName, f.doc->sections.empty() ? "application/json" : "application/octet-stream", f.file);
+  if (download) f.saved = plat::saveFile(f.fileName, f.doc->sections.empty() ? "application/json" : "application/octet-stream", f.file);
   // from now on it is one of the player's patches like the others (the same id: it takes the session's place)
-  if (host_.patches) host_.patches->add(f.doc, true);
+  if (host_.patches) {
+    // (lane C: the world stays as it is – the session's operations are in force already –, and what the applier said
+    // of them goes over to the finished patch's, thing by thing, for the patch manager)
+    std::vector<std::pair<patch::Op, patch::OpState>> said;
+    if (const patch::Loaded* was = host_.patches->byId(session.id))
+      for (size_t i = 0; i < was->report.size() && i < was->doc->ops.size(); i++) said.emplace_back(was->doc->ops[i], was->report[i].state);
+    host_.patches->add(f.doc, true);
+    for (patch::Loaded& now : host_.patches->patches) {
+      if (now.doc != f.doc) continue;
+      for (size_t i = 0; i < now.report.size(); i++) {
+        const patch::Op& o = now.doc->ops[i];
+        patch::OpState state = patch::OpState::Pending;
+        for (const auto& [b, st] : said) {
+          const bool same = !o.t.empty() ? (!b.t.empty() && patch::sameThing(o.t, b.t)) || (o.t.p == session.id + ":" + b.id && !b.id.empty()) : (!o.id.empty() && o.id == b.id);
+          if (!same || st == patch::OpState::Pending) continue;
+          // (the least good word about the thing counts: not found before a conflict before applied)
+          const auto rank = [](patch::OpState x) { return x == patch::OpState::Orphaned ? 4 : x == patch::OpState::Unsupported ? 3 : x == patch::OpState::Conflict ? 2 : x == patch::OpState::Applied ? 1 : 0; };
+          if (state == patch::OpState::Pending || rank(st) > rank(state)) state = st;
+        }
+        now.report[i].state = state;
+      }
+    }
+  }
   Session::forget();
   session = Session(host_.region, session.generated, session.patched);
   changed();

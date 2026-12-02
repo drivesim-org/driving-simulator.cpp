@@ -56,6 +56,11 @@ class Session {
   const Step* redo();
   bool empty() const { return cursor == 0; }
 
+  // --- lane C (S5) ---
+  /** A finished patch becomes the work in progress again (to go on editing it): its operations as one step in force, its id and title. */
+  void adopt(const patch::PatchDoc& doc);
+  // --- end lane C ---
+
   /** An id for something this session adds (unique in its patch). */
   std::string newThingId();
   /** The ref of a thing an `add` of this session made. */

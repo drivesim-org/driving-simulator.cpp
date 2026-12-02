@@ -76,3 +76,88 @@
   background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px; }
 .ed-box p { margin: 0; font-size: 15px; line-height: 1.4; }
 .ed-name { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 14px; }
+
+/* ---------- lane C (S5): drawn icons, the patch manager ---------- */
+/* an icon of the editor's own (ui/editor/icons.h): it takes the button's colour */
+.ed-icon { display: inline-flex; width: 24px; height: 24px; flex: 0 0 24px; }
+.ed-icon > svg { width: 24px; height: 24px; display: block; }
+.ed-btn .ed-words { min-width: 0; }
+.ed-btn.ed-check .ed-icon:empty { display: none; }
+/* a sheet over the picture: the patch manager (nearly the whole screen on a phone) */
+.ed-box.ed-sheet { width: min(640px, calc(100% - 16px)); max-height: calc(100% - 16px); }
+.ed-box .ed-head h3 { margin: 0; flex: 1 1 auto; }
+.ed-message { padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.08); }
+.ed-cards { display: flex; flex-direction: column; gap: 8px; }
+.ed-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
+.ed-card-title { font-size: 16px; overflow-wrap: anywhere; }
+.ed-actions.ed-wrap { flex-wrap: wrap; }
+.ed-actions.ed-wrap > .ed-btn { font-size: 14px; min-height: 44px; }
+.ed-btn.ed-switch { min-width: 120px; }
+.ed-sums { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-chip { padding: 3px 9px; border-radius: 12px; font-size: 13px; background: rgba(255, 255, 255, 0.1); }
+.ed-chip.ok { background: rgba(80, 190, 110, 0.28); }
+.ed-chip.warn { background: rgba(240, 180, 60, 0.32); }
+.ed-chip.bad { background: rgba(230, 90, 90, 0.34); }
+.ed-report-lines { display: flex; flex-direction: column; gap: 4px; }
+.ed-report-line { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line); }
+.ed-report-words { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.ed-save-settings { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ed-save-settings h3 { margin: 4px 0 0; }
+.ed-ways { display: flex; flex-direction: column; gap: 6px; }
+
+/* ---------- lane C (S4): the traffic lights' programme ---------- */
+.ed-inspector h4 { margin: 6px 0 0; font-size: 14px; color: var(--muted); font-weight: 600; }
+/* the timeline: one row per group, a name of fixed width, then the cycle as boxes whose widths are the seconds */
+.ed-sig-strip { --ed-sig-name: 64px; display: flex; flex-direction: column; gap: 3px; }
+.ed-sig-rows { position: relative; display: flex; flex-direction: column; gap: 3px; }
+.ed-sig-row { display: flex; align-items: center; height: 26px; }
+.ed-sig-name { flex: 0 0 var(--ed-sig-name); width: var(--ed-sig-name); display: flex; align-items: center; gap: 2px; font-size: 14px; overflow: hidden; }
+.ed-sig-name .ed-icon, .ed-sig-name .ed-icon > svg { width: 16px; height: 16px; flex: 0 0 16px; }
+.ed-sig-bar { flex: 1 1 0; min-width: 0; height: 100%; display: flex; border-radius: 4px; overflow: hidden; }
+.ed-sig-scale { height: 16px; }
+.ed-sig-scale .ed-sig-bar { border-radius: 0; }
+.ed-sig-tick { min-width: 0; font-size: 11px; color: var(--muted); border-left: 1px solid var(--line); padding-left: 2px; box-sizing: border-box; overflow: hidden; }
+.ed-sig-run { min-width: 0; height: 100%; }
+.ed-sig-G { background: #2fae4f; }
+.ed-sig-A { background: #f2b21c; }
+.ed-sig-R { background: #c8362c; }
+/* red and amber: both, in stripes */
+.ed-sig-Y { background: repeating-linear-gradient(135deg, #c8362c 0 5px, #f2b21c 5px 10px); }
+.ed-sig-O { background: #555; }
+.ed-sig-cursor { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); pointer-events: none; }
+.ed-sig-cursor[hidden] { display: none; }
+.ed-sig-facts { justify-content: space-between; }
+.ed-sig-phases { display: flex; flex-direction: column; gap: 6px; }
+.ed-sig-phase { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-left-width: 5px; border-radius: 10px; }
+.ed-sig-is-green { border-left-color: #2fae4f; }
+.ed-sig-is-amber { border-left-color: #f2b21c; }
+.ed-sig-is-redAmber { border-left-color: #e0802a; }
+.ed-sig-is-allRed { border-left-color: #c8362c; }
+.ed-sig-under { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ed-sig-cells { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
+.ed-sig-order { display: flex; gap: 4px; margin-left: auto; }
+.ed-btn.ed-sig-cell { min-width: 44px; min-height: 44px; padding: 0; color: #fff; font-weight: 700; border-color: rgba(0, 0, 0, 0.4); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+.ed-finding { margin: 0; padding: 6px 10px; border-radius: 8px; background: rgba(240, 180, 60, 0.22); font-size: 14px; }
+.ed-sig-group .ed-choices { align-items: center; }
+/* (the sheet of a kind with an inspector of its own – the lights' programme – takes more of a phone's picture) */
+.ed-inspector.ed-tall { max-height: 68%; }
+
+/* ---------- lane C (S7): areas with rules ---------- */
+/* the bar of a tool that is armed (drawing an outline): what the taps do, and its few buttons */
+.ed-tool { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); max-width: calc(100% - 16px); display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px;
+  background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); pointer-events: auto; touch-action: manipulation; }
+.ed-tool[hidden] { display: none; }
+.ed-tool-words { font-size: 14px; }
+/* outlines on the ground, drawn over the picture: every area thin, the selected one and the one being drawn in the accent colour */
+.ed-outlines { position: absolute; inset: 0; pointer-events: none; }
+.ed-outlines svg { display: block; }
+.ed-outlines polygon, .ed-outlines polyline { fill: rgba(255, 255, 255, 0.08); stroke: #fff; stroke-width: 2; stroke-dasharray: 6 4; }
+.ed-outlines polyline { fill: none; }
+.ed-outlines .on { fill: rgba(255, 200, 40, 0.16); stroke: var(--accent); stroke-width: 3; stroke-dasharray: none; }
+.ed-outlines circle { fill: var(--accent); stroke: #111; stroke-width: 2; }
+
+/* ---------- lane C (S6): notes and the measuring tape ---------- */
+.ed-outlines circle.pin { fill: #9aa; stroke: #111; stroke-width: 2; }
+.ed-outlines circle.pin.on { fill: #ffd23f; }
+.ed-note-words { font-size: 15px; overflow-wrap: anywhere; }
+.ed-note-done .ed-note-words { text-decoration: line-through; color: var(--muted); }
