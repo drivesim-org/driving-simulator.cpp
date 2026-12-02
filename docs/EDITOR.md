@@ -1222,7 +1222,9 @@ other (select, reshape, copy, delete) and are drawn translucent on the Areas lay
   inspector has "Road works exactly here" – a site of 30 m where the road was tapped, **on the side that was
   tapped** (the place is kept 1.5 m beside the road's middle: the side is read from the place, so it survives a
   rebuilt map that turns the road round) –, and a card per site of the stretch: 10 m shorter / longer (10 … 400 m),
-  "Other side", delete, and a line when the game cannot set a zone up there. `RoadEvents::addRoad` asks
+  "Other side", delete, and a line when the game cannot set a zone up there (asked of the road at once –
+  `worksAt`; the zone itself – signs, beacons, the light – stands as soon as the game has made the day's zones,
+  at the latest when the drive goes on; in the editor the site is a pin). `RoadEvents::addRoad` asks
   `fixedWorksHook` for every road that comes; a road with a site gets **that** zone every day (`worksAt`: how the
   traffic passes is chosen as for the day's own zones – a light or signs on a road with a lane each way, a closed
   lane where a direction has two; the zone is moved only as far as its taper needs room before the junctions) and

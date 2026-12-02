@@ -382,13 +382,19 @@ void Game::enterEditor(double x, double y, double z) {
         const double y = app.tiles->heightAt(px, pz);
         return app.world->surfaceAt(px, pz, std::isfinite(y) ? y : 0, hit) && hit.edge && hit.edge->cls == MOTORWAY ? "motorway" : "street";
       };
+      // (can the game set a work zone up for a site there?  Asked of the road itself: the zones of the day are made
+      //  when the drive goes on, the answer is wanted now)
       dh.worksShown = [this](double px, double pz) {
-        if (!roadEvents) return true;
-        for (auto it = roadEvents->zones.begin(); it != roadEvents->zones.end(); ++it) {
-          const WorkZone& zone = *it->second;
-          if (zone.edge && worksSiteOn(*zone.edge, px, pz, 30, zone.edge->width / 2 + 2)) return true;
-        }
-        return false;
+        if (!app.world || !lanes) return true;
+        bool can = false, road = false;
+        app.world->segmentsInBox(px - 12, pz - 12, px + 12, pz + 12, [&](Edge& e, int) {
+          if (can) return;
+          const std::optional<FixedWorks> site = worksSiteOn(e, px, pz, 30, e.width / 2 + 2);
+          if (!site) return;
+          road = true;
+          can = lanes->edgeLanes[e.id] != nullptr && worksAt(e, *lanes, *site) != nullptr;
+        });
+        return can || !road;
       };
       more->data = std::make_shared<ed::GameDataPanel>(std::move(dh));
     }

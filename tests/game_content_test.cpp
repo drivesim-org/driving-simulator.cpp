@@ -206,8 +206,16 @@ int main() {
       CHECK(ed::worksPlace(world, worksX, worksZ, false) && ed.addWorks(worksX, worksZ, 40), "a site put beside its middle");
       settle();
       for (int i = 0; i < 30; i++) picture();
-      const std::shared_ptr<WorkZone>* zone = game.roadEvents->zones.get(worksRoad);
-      CHECK(zone && *zone && std::abs(((*zone)->z0 + (*zone)->z1) / 2 - worksS) < 1.5 && std::abs((*zone)->z1 - (*zone)->z0 - 40) < 1e-6, "the game's work zone stands there: %.1f … %.1f (wanted round %.1f)", zone && *zone ? (*zone)->z0 : -1, zone && *zone ? (*zone)->z1 : -1, worksS);
+      {
+        // (what the game was told, said for whoever reads a failure)
+        Edge* e = world.edges[worksRoad];
+        const std::optional<FixedWorks> told = e && fixedWorksHook() ? fixedWorksHook()(*e) : std::nullopt;
+        const LaneGraph::EdgeLanes* el = e ? game.lanes->edgeLanes[e->id] : nullptr;
+        const std::shared_ptr<WorkZone> made = e && told ? worksAt(*e, *game.lanes, *told) : nullptr;
+        std::printf("the road %d (%s, %.0f m, class %d, %s): site %s at station %.1f, side %d; lanes %d + %d; a zone can be made: %s\n", worksRoad, e ? e->name.c_str() : "?", e ? e->len : 0, e ? e->cls : -1,
+                    e && (e->flags & EF_URBAN) ? "in town" : "out of town", told ? "found" : "NOT found", told ? told->s : -1, told ? told->side : 0, el ? static_cast<int>(el->fwd.size()) : -1, el ? static_cast<int>(el->back.size()) : -1, made ? "yes" : "no");
+        CHECK(told && std::abs(told->s - worksS) < 1.5 && made && std::abs((made->z0 + made->z1) / 2 - worksS) < 1.5 && std::abs(made->z1 - made->z0 - 40) < 1e-6, "the game is told the site, and a zone of 40 m can be made round it");
+      }
       // the road's inspector lists it, and says nothing against it
       const Edge* e = world.edges[worksRoad];
       PolySample mid;
@@ -277,6 +285,12 @@ int main() {
     CHECK(game.state == "drive" && game.patchStore->list.size() == 1, "saved, back in the drive");
     for (int i = 0; i < 120; i++) picture();
     CHECK(game.state == "drive", "still driving");
+    // (the zones of the day are made as the drive goes on: the site's is among them)
+    if (worksRoad >= 0) {
+      for (int i = 0; i < 600 && !game.roadEvents->zones.get(worksRoad); i++) picture();
+      const std::shared_ptr<WorkZone>* zone = game.roadEvents->zones.get(worksRoad);
+      CHECK(zone && *zone && std::abs(((*zone)->z0 + (*zone)->z1) / 2 - worksS) < 1.5 && std::abs((*zone)->z1 - (*zone)->z0 - 40) < 1e-6, "the game's work zone stands there: %.1f … %.1f (wanted round %.1f)", zone && *zone ? (*zone)->z0 : -1, zone && *zone ? (*zone)->z1 : -1, worksS);
+    }
     const std::shared_ptr<patch::PatchDoc> doc = game.patchStore->list.empty() ? nullptr : game.patchStore->get(game.patchStore->list[0].id);
     int content = 0;
     if (doc)
@@ -303,6 +317,7 @@ int main() {
     for (int i = 0; i < 600 && !game.app.tiles->settled(); i++) picture();
     CHECK(std::abs(svc::priceAt(stationOsm, stationX, stationZ, fuel) - priceSet) < 1e-9, "the price holds: %.3f", svc::priceAt(stationOsm, stationX, stationZ, fuel));
     if (worksRoad >= 0) {
+      for (int i = 0; i < 600 && !game.roadEvents->zones.get(worksRoad); i++) picture();
       const std::shared_ptr<WorkZone>* zone = game.roadEvents->zones.get(worksRoad);
       CHECK(zone && *zone && std::abs(((*zone)->z0 + (*zone)->z1) / 2 - worksS) < 1.5, "the work zone stands on its road as the map loads");
     }
