@@ -729,7 +729,8 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
 - **Fuel stations and retile**: `Game::onTile` runs the service stations' code again for a tile made anew; the
   station's model goes and comes back once, cleared roofs and outlines stay cleared. One fault was found and fixed:
   `clearRoofs` took trees under a station's roof out of the list without their numbers (`treeIds`), so every later
-  tree of such a tile carried its neighbour's number and an edit of one tree changed another.
+  tree of such a tile carried its neighbour's number and an edit of one tree changed another. (`service_roofs_test`: a
+  station's roof over one of two trees on the small test map – seen failing with the fix taken out.)
 
 ### 4.9 Live regeneration – what each edit rebuilds
 
