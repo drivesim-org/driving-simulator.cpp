@@ -89,26 +89,22 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
   f.buildings = layerShown("buildings");
   f.cars = layerShown("cars");
   std::optional<Thing> hit = pickThing(origin, dir, world(), f);
-  if (adding && selected && hit && hit->editable() && hit->kind == selected->kind) {
-    // S2: one more of the kind – or one of the selected tapped again: out of the selection
-    if (patch::sameThing(hit->ref, selected->ref)) {
-      if (others.empty()) {
-        selected = std::nullopt;
-      } else {
+  if (adding && selected) {
+    // with `adding` a tap adds the thing to what is selected, or takes it away again (what cannot be changed adds nothing)
+    if (!hit || !hit->editable()) return selected.has_value();
+    const auto same = [&](const Thing& t) { return patch::sameThing(t.ref, hit->ref); };
+    if (same(*selected)) {
+      if (!others.empty()) {
         selected = others.back();
         others.pop_back();
+      } else {
+        selected = std::nullopt;
       }
+    } else if (const auto it = std::find_if(others.begin(), others.end(), same); it != others.end()) {
+      others.erase(it);
     } else {
-      bool had = false;
-      for (size_t i = 0; i < others.size() && !had; i++) {
-        if (!patch::sameThing(others[i].ref, hit->ref)) continue;
-        others.erase(others.begin() + static_cast<long>(i));
-        had = true;
-      }
-      if (!had) {
-        others.push_back(*selected);
-        selected = std::move(hit);
-      }
+      others.push_back(*selected);
+      selected = std::move(hit);
     }
     changed();
     return selected.has_value();
@@ -440,7 +436,7 @@ bool Editor::setRoads(const std::string& key, const Json& value) {
   std::vector<std::pair<int, Json>> changes;
   const std::vector<Thing> roads = all();
   for (const Thing& t : roads) {
-    Json change = t.editable() ? roadChange(t.record, key, value) : Json::makeObject();
+    Json change = t.editable() && t.kind == "edge" ? roadChange(t.record, key, value) : Json::makeObject();
     if (change.object.size() > 0) {
       patch::Op o;
       o.op = "set";

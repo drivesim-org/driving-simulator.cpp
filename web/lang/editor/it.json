@@ -194,7 +194,6 @@
 "ed.road.street":"Tutta la via",
 "ed.road.arrow":"La freccia sulla strada indica «in avanti».",
 "ed.hint.more":"Tocca altri elementi dello stesso tipo per aggiungerli; toccane uno di nuovo per toglierlo",
-"ed.selected":"Selezionati: {n}",
 "ed.kind.signal":"Semaforo",
 "ed.sig.here":"Semaforo qui",
 "ed.sig.cycle":"Ciclo: {n} s",

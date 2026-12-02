@@ -194,7 +194,6 @@
 "ed.road.street":"Ganze Straße",
 "ed.road.arrow":"Der Pfeil auf der Straße zeigt nach „vorwärts“.",
 "ed.hint.more":"Tippe weitere Dinge derselben Art an, um sie hinzuzufügen; tippe eins erneut an, um es herauszunehmen",
-"ed.selected":"Ausgewählt: {n}",
 "ed.kind.signal":"Ampel",
 "ed.sig.here":"Ampel hier",
 "ed.sig.cycle":"Umlauf: {n} s",

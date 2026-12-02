@@ -671,7 +671,7 @@ void texts() {
     for (const PropOption& o : prop.options)
       if (!o.plain) CHECK(text(o.label, "en") != o.label, "a text for %s", o.label.c_str());
   }
-  for (const char* key : {"ed.hint.more", "ed.selected", "ed.mixed", "ed.step.setMany", "ed.road.toJunctions", "ed.road.street", "ed.road.arrow"})
+  for (const char* key : {"ed.hint.more", "ed.many", "ed.mixed", "ed.step.setMany", "ed.road.toJunctions", "ed.road.street", "ed.road.arrow"})
     CHECK(text(key, "en") != key, "a text for %s", key);
 }
 

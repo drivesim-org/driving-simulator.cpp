@@ -194,7 +194,6 @@
 {"ed.road.street", "Whole street"},
 {"ed.road.arrow", "The arrow on the road points “forwards”."},
 {"ed.hint.more", "Tap more things of the same kind to add them; tap one again to take it out"},
-{"ed.selected", "Selected: {n}"},
 {"ed.kind.signal", "Traffic lights"},
 {"ed.sig.here", "Traffic lights here"},
 {"ed.sig.cycle", "Cycle: {n} s"},

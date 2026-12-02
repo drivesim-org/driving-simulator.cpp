@@ -194,7 +194,6 @@
 "ed.road.street":"Celá ulice",
 "ed.road.arrow":"Šipka na silnici ukazuje směr „vpřed“.",
 "ed.hint.more":"Klepnutím přidáte další věci stejného druhu; dalším klepnutím věc z výběru odeberete",
-"ed.selected":"Vybráno: {n}",
 "ed.kind.signal":"Semafor",
 "ed.sig.here":"Semafor zde",
 "ed.sig.cycle":"Cyklus: {n} s",

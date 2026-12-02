@@ -313,14 +313,17 @@ void Shell::drawInspector() {
     return;
   }
   // (lane B: several things – what they have in common, and what is done to all of them)
-  if (!ed.others.empty()) {
+  // (lane A: several roads are the road's own inspector, a value that differs said as such)
+  bool roadsOnly = thing.kind == "edge";
+  for (const Thing& other : ed.others) roadsOnly = roadsOnly && other.kind == "edge";
+  if (!ed.others.empty() && !roadsOnly) {
     things->drawMany(inspector);
     return;
   }
   const dom::El head = el("div", "ed-head");
   head.append(el("strong", "", t(kindLabel(thing.kind == "object" ? "object:" + thing.label : thing.kind))));
   const bool many = !ed.others.empty();
-  if (many) head.append(el("span", "ed-muted ed-many", t("ed.selected", {{"n", static_cast<double>(ed.selectedCount())}})));
+  if (many) head.append(el("span", "ed-muted ed-many", t("ed.many", {{"n", static_cast<double>(ed.selectedCount())}})));
   else if (!thing.label.empty()) head.append(el("span", "ed-muted", thing.label));
   head.append(barButton("ed-small", "close", "ed.cancel", [this] { host.editor->select(std::nullopt); }));
   inspector.append(head);

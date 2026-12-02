@@ -194,7 +194,6 @@
 "ed.road.street":"Toda la calle",
 "ed.road.arrow":"La flecha sobre la calzada señala «hacia delante».",
 "ed.hint.more":"Toca más cosas del mismo tipo para añadirlas; toca una otra vez para quitarla",
-"ed.selected":"Seleccionados: {n}",
 "ed.kind.signal":"Semáforo",
 "ed.sig.here":"Semáforo aquí",
 "ed.sig.cycle":"Ciclo: {n} s",

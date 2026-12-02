@@ -194,7 +194,6 @@
 "ed.road.street":"整条街",
 "ed.road.arrow":"路面上的箭头指向“向前”的方向。",
 "ed.hint.more":"点按同类的其他对象可加入选择；再点一次可将其移出",
-"ed.selected":"已选：{n}",
 "ed.kind.signal":"交通信号灯",
 "ed.sig.here":"此处的信号灯",
 "ed.sig.cycle":"周期:{n} 秒",

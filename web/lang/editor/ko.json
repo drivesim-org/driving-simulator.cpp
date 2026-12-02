@@ -194,7 +194,6 @@
 "ed.road.street":"거리 전체",
 "ed.road.arrow":"도로 위의 화살표가 ‘앞쪽’ 방향을 가리킵니다.",
 "ed.hint.more":"같은 종류의 다른 것을 탭하면 추가되고, 다시 탭하면 선택에서 빠집니다",
-"ed.selected":"선택됨: {n}",
 "ed.kind.signal":"신호등",
 "ed.sig.here":"이곳의 신호등",
 "ed.sig.cycle":"주기: {n}초",

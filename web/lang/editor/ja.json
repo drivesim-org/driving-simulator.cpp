@@ -194,7 +194,6 @@
 "ed.road.street":"通り全体",
 "ed.road.arrow":"道路上の矢印が「前向き」の方向を示します。",
 "ed.hint.more":"同じ種類のものをタップすると追加、もう一度タップすると選択から外れます",
-"ed.selected":"選択中：{n}",
 "ed.kind.signal":"信号機",
 "ed.sig.here":"ここの信号機",
 "ed.sig.cycle":"サイクル: {n} 秒",

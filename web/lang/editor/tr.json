@@ -194,7 +194,6 @@
 "ed.road.street":"Tüm sokak",
 "ed.road.arrow":"Yoldaki ok “ileri” yönünü gösterir.",
 "ed.hint.more":"Eklemek için aynı türden başka şeylere dokun; çıkarmak için birine yeniden dokun",
-"ed.selected":"Seçilen: {n}",
 "ed.kind.signal":"Trafik ışıkları",
 "ed.sig.here":"Buradaki trafik ışıkları",
 "ed.sig.cycle":"Döngü: {n} sn",

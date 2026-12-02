@@ -194,7 +194,6 @@
 "ed.road.street":"Rua inteira",
 "ed.road.arrow":"A seta na estrada aponta «para a frente».",
 "ed.hint.more":"Toca em mais coisas do mesmo tipo para as juntar; toca outra vez numa para a retirar",
-"ed.selected":"Selecionados: {n}",
 "ed.kind.signal":"Semáforos",
 "ed.sig.here":"Semáforos aqui",
 "ed.sig.cycle":"Ciclo: {n} s",

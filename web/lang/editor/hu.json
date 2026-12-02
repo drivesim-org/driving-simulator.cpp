@@ -194,7 +194,6 @@
 "ed.road.street":"Az egész utca",
 "ed.road.arrow":"Az úton látható nyíl mutatja az „előre” irányt.",
 "ed.hint.more":"Koppints további azonos fajtájú dolgokra a hozzáadáshoz; koppints újra egyre, hogy kivedd",
-"ed.selected":"Kijelölve: {n}",
 "ed.kind.signal":"Jelzőlámpa",
 "ed.sig.here":"Jelzőlámpa itt",
 "ed.sig.cycle":"Ciklus: {n} s",

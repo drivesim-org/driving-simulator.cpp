@@ -194,7 +194,6 @@
 "ed.road.street":"Cała ulica",
 "ed.road.arrow":"Strzałka na drodze wskazuje kierunek „do przodu”.",
 "ed.hint.more":"Dotknij kolejnych rzeczy tego samego rodzaju, aby je dodać; dotknij ponownie, aby usunąć z zaznaczenia",
-"ed.selected":"Zaznaczono: {n}",
 "ed.kind.signal":"Sygnalizacja świetlna",
 "ed.sig.here":"Sygnalizacja tutaj",
 "ed.sig.cycle":"Cykl: {n} s",

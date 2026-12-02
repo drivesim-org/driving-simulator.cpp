@@ -194,7 +194,6 @@
 "ed.road.street":"Toute la rue",
 "ed.road.arrow":"La flèche sur la chaussée indique « vers l’avant ».",
 "ed.hint.more":"Touchez d’autres éléments du même type pour les ajouter ; touchez-en un à nouveau pour le retirer",
-"ed.selected":"Sélection : {n}",
 "ed.kind.signal":"Feux de circulation",
 "ed.sig.here":"Feux de circulation ici",
 "ed.sig.cycle":"Cycle : {n} s",
