@@ -17,7 +17,7 @@ namespace fs::ed {
 /**
  * An icon by its name: 'close' | 'undo' | 'redo' | 'viewTop' | 'viewSide' | 'add' | 'layers' | 'changes' | 'more' | 'select' | 'list' |
  * 'patches' | 'move' | 'duplicate' | 'delete' | 'download' | 'upload' | 'import' | 'edit' | 'goto' | 'rename' |
- * 'back' | 'left' | 'right' | 'signal' | 'area' | 'route' | 'note' | 'measure' | 'aerial' | 'fuel' | 'play' | 'pause' | 'up' | 'down' | 'check'
+ * 'back' | 'left' | 'right' | 'signal' | 'area' | 'route' | 'note' | 'measure' | 'aerial' | 'snap' | 'fuel' | 'play' | 'pause' | 'up' | 'down' | 'check'
  * (a name that is none: an empty box).  A `<span class="ed-icon">` holding the drawing.
  */
 dom::El icon(const std::string& name);

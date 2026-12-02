@@ -76,6 +76,8 @@ std::vector<AerialTile> aerialTiles(int level, double minE, double minN, double 
 std::string aerialUrl(const AerialTile& t) {
   // 2.0: a Sentinel-2 tile is a WMTS tile; a state's tile asks that state's service
   if (t.src == &S2_SOURCE) return s2Url(t);
+  // 2.2 (the world editor's picture from the air, ui/editor/aerial.h): a source of the player's own whose address is one of tiles
+  if (t.src && t.src->wms.find("{z}") != std::string::npos) return s2Url(t);
   const AerialSource& src = t.src ? *t.src : AERIAL_SOURCE;
   std::string bbox;
   for (double v : {t.minE, t.minN, t.minE + t.size, t.minN + t.size}) bbox += (bbox.empty() ? "" : ",") + jsStr(jsRound(v * 100) / 100);
@@ -386,8 +388,12 @@ std::array<double, 2> s2TileLatLon(int zoom, double x, double y) {
 }
 
 std::string s2Url(const AerialTile& t) {
-  std::string url = S2_SOURCE.wms;
-  const auto put = [&](const std::string& what, int v) { url.replace(url.find(what), what.size(), jsStr(v)); };
+  // (2.2: the tiles of any source whose address names {z}, {x} and {y} – Sentinel's, or the player's own in the world editor)
+  std::string url = t.src ? t.src->wms : S2_SOURCE.wms;
+  const auto put = [&](const std::string& what, int v) {
+    const size_t at = url.find(what);
+    if (at != std::string::npos) url.replace(at, what.size(), jsStr(v));
+  };
   put("{z}", t.level);
   put("{y}", t.row);
   put("{x}", t.col);

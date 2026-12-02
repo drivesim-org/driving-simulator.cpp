@@ -169,7 +169,7 @@ void screen() {
   panel->tapped(103, 100, 104);
   CHECK(wordsOf(shell->tool.querySelector(".ed-tool-words")) == "Length: 5 m", "two points: %s", wordsOf(shell->tool.querySelector(".ed-tool-words")).c_str());
   panel->tapped(103, 100, 100);
-  CHECK(wordsOf(shell->tool.querySelector(".ed-tool-words")) == "Length: 9 m · Area: 6 m²", "three points: %s", wordsOf(shell->tool.querySelector(".ed-tool-words")).c_str());
+  CHECK(wordsOf(shell->tool.querySelector(".ed-tool-words")) == "Length: 9 m · Straight: 3 m · Angle: 37° · Area: 6 m²", "three points: %s", wordsOf(shell->tool.querySelector(".ed-tool-words")).c_str());
   shell->frame(*camera);
   CHECK(shell->outlineLayer.get("innerHTML").find("<polyline class='on'") != std::string::npos, "the tape is drawn");
   shell->tool.querySelector(".ed-tool-back").click();

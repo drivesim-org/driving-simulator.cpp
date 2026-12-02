@@ -6,7 +6,9 @@
  */
 #include <algorithm>
 
+#include "render/coveredge.h"
 #include "render/tiles.h"
+#include "world/cover.h"
 
 namespace fs {
 
@@ -33,6 +35,35 @@ bool TileManager::retile(const std::string& key) {
     if (patchTile) patchTile(tile.data);
     tile.header.signs = tile.data.header.signs;
     tile.header.objects = tile.data.header.objects;
+    // --- lane C (S7): the ground's cover may be another now (an area that says "no grass" came or went –
+    // patch/apply.cpp applyTile): the raster whoever asks reads, and the terrain's picture of it ---
+    const SectionArray* cov = tile.data.get("cov");
+    const size_t cells = tile.header.coverN > 0 ? static_cast<size_t>(tile.header.coverN) * static_cast<size_t>(tile.header.coverN) : 0;
+    if (cov && cells > 0 && cov->u8.size() >= cells && tile.cover.size() >= cells && !std::equal(cov->u8.begin(), cov->u8.begin() + static_cast<long>(cells), tile.cover.begin())) {
+      std::copy(cov->u8.begin(), cov->u8.begin() + static_cast<long>(cells), tile.cover.begin());
+      const SectionArray* cedge = tile.data.get("cedge");
+      TexturePtr picture;
+      for (const ObjectPtr& child : tile.group->children) {
+        const std::shared_ptr<LOD> lod = std::dynamic_pointer_cast<LOD>(child);
+        if (!lod || lod->levels.empty()) continue;
+        const std::shared_ptr<Mesh> mesh = std::dynamic_pointer_cast<Mesh>(lod->levels[0].object);
+        if (mesh && mesh->material) picture = mesh->material->map;
+        break;
+      }
+      if (picture && picture->data && picture->data->size() >= cells * 4) {
+        std::vector<uint8_t>& px = *picture->data;
+        const size_t classes = sizeof(COVER_COLORS) / sizeof(COVER_COLORS[0]);
+        for (size_t i = 0; i < cells; i++) {
+          const uint32_t c = COVER_COLORS[tile.cover[i] < classes ? tile.cover[i] : 0];
+          px[i * 4] = static_cast<uint8_t>((c >> 16) & 255);
+          px[i * 4 + 1] = static_cast<uint8_t>((c >> 8) & 255);
+          px[i * 4 + 2] = static_cast<uint8_t>(c & 255);
+          px[i * 4 + 3] = static_cast<uint8_t>(coverEdgeAlpha(cedge && i < cedge->u8.size() ? cedge->u8[i] : 0));
+        }
+        picture->needsUpdate();
+      }
+    }
+    // --- end lane C ---
   }
   for (const TileListener& l : listeners_) l(tile, true);
   return true;

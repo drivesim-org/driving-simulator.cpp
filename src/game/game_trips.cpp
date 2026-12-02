@@ -31,6 +31,7 @@
 #include "game/address.h"
 #include "game/game.h"
 #include "game/nav.h"
+#include "game/routeextra.h"
 #include "game/routepresets.h"
 #include "game/takeover.h"
 #include "game/tour.h"
@@ -437,8 +438,8 @@ void Game::startTrip(const std::vector<SpawnJson>& stops_, bool self, const Tour
  * along it the other way, is a fault (RouteWatch).
  */
 void Game::startPreset(const std::string& id) {
-  const auto found = std::find_if(ROUTE_PRESETS.begin(), ROUTE_PRESETS.end(), [&](const RoutePreset& r) { return r.id == id; });
-  const RoutePreset* preset = found == ROUTE_PRESETS.end() ? nullptr : &*found;
+  // (2.2: the game's own routes and those of the world editor's patches – game/routeextra.h)
+  const RoutePreset* preset = routePreset(id);
   const std::string lang = settings.lang;
   if (!preset || lesson) return;
   Lane* lane = currentLane();
@@ -461,7 +462,7 @@ void Game::startPreset(const std::string& id) {
   way.line = routeLine(*g, from, plan->ways, net ? std::function<std::vector<double>(int)>([net](int e) { return netPolyline(*net, e); }) : nullptr);
   way.from = from;
   const RoutePoint& p0 = preset->points[0];
-  const std::string name = tr("routes." + preset->id + ".name", lang);
+  const std::string name = routeNameOf(preset->id) ? *routeNameOf(preset->id) : tr("routes." + preset->id + ".name", lang);
   way.end = streetSpot(name, p0.x, p0.z, 0);
   startTrip({}, true, &way);
   if (!demo) return;
