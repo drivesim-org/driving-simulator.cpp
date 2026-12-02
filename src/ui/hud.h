@@ -110,6 +110,8 @@ struct HudState {
   /** how full the tank is (0 … 1; none: a vehicle without one) and whether the reserve is reached (game/serviceworld.ts) */
   std::optional<double> fuel = std::nullopt;
   bool fuelLow = false;
+  /** 2.1.3: is the fuel simulation on (the gauge's tooltip says so)? */
+  bool fuelSim = false;
   // --- v212/tramhud (the port's: 1.7.7 shows a car's dashboard and buttons in the tram – issue #1) ---
   /** the tram: no gearbox, seat belt, engine speed or tank – `gear` is its controller's notch; its buttons are those a tram has */
   bool rail = false;

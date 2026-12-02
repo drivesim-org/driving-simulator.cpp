@@ -83,5 +83,9 @@
   "tramNoWay": "Tàu điện không thể đến đó theo đường ray của nó",
   "name.sub": "Đường phố của bạn",
   "name.pageTitle": "{name} – mô phỏng học lái xe 3D miễn phí",
-  "name.about": "{name} là phần mềm tự do theo Giấy phép Công cộng GNU Affero, phiên bản 3 (AGPL-3.0-only). Bạn được phép sử dụng, nghiên cứu, sửa đổi và chia sẻ phần mềm. Trình mô phỏng không thay thế buổi học lái hay kỳ thi sát hạch chính thức."
+  "name.about": "{name} là phần mềm tự do theo Giấy phép Công cộng GNU Affero, phiên bản 3 (AGPL-3.0-only). Bạn được phép sử dụng, nghiên cứu, sửa đổi và chia sẻ phần mềm. Trình mô phỏng không thay thế buổi học lái hay kỳ thi sát hạch chính thức.",
+  "hud.fuelUseOn": "tiêu hao nhiên liệu: bật",
+  "hud.fuelUseOff": "tiêu hao nhiên liệu: tắt",
+  "fuelSim": "Mô phỏng nhiên liệu: động cơ tiêu hao nhiên liệu",
+  "fuelSimNote": "Khi lái, bình nhiên liệu vơi dần; đèn báo dự trữ sáng, hết nhiên liệu thì động cơ tắt – hãy đổ ở cây xăng. Tắt: bình giữ nguyên như hiện tại."
 }

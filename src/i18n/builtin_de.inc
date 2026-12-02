@@ -2531,5 +2531,9 @@ R"FSLANG({
 "tramNoWay":"Auf ihren Gleisen kommt die Bahn dort nicht hin",
 "name.sub":"Deine Straßen",
 "name.pageTitle":"{name} – freier 3D-Fahrschulsimulator",
-"name.about":"{name} ist freie Software unter der GNU Affero General Public License, Version 3 (AGPL-3.0-only). Du darfst sie nutzen, untersuchen, verändern und weitergeben. Der Simulator ersetzt keine Fahrstunde und keine amtliche Prüfung."
+"name.about":"{name} ist freie Software unter der GNU Affero General Public License, Version 3 (AGPL-3.0-only). Du darfst sie nutzen, untersuchen, verändern und weitergeben. Der Simulator ersetzt keine Fahrstunde und keine amtliche Prüfung.",
+"hud.fuelUseOn":"Kraftstoffverbrauch an",
+"hud.fuelUseOff":"Kraftstoffverbrauch aus",
+"fuelSim":"Kraftstoff-Simulation: der Motor verbraucht Kraftstoff",
+"fuelSimNote":"Beim Fahren leert sich der Tank; die Reservelampe leuchtet, mit leerem Tank geht der Motor aus – an einer Tankstelle tanken. Aus: der Tank bleibt, wie er ist."
 })FSLANG"

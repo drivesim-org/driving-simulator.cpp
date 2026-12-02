@@ -2530,5 +2530,9 @@
 "tramNoWay":"Tramvaji nuk mund të arrijë atje nëpër binarët e tij",
 "name.sub":"Rrugët e tua",
 "name.pageTitle":"{name} – simulator i lirë 3D i autoshkollës",
-"name.about":"{name} është softuer i lirë sipas GNU Affero General Public License, versioni 3 (AGPL-3.0-only). Mund ta përdorësh, ta studiosh, ta ndryshosh dhe ta shpërndash. Simulatori nuk zëvendëson orët e autoshkollës dhe as provimin zyrtar."
+"name.about":"{name} është softuer i lirë sipas GNU Affero General Public License, versioni 3 (AGPL-3.0-only). Mund ta përdorësh, ta studiosh, ta ndryshosh dhe ta shpërndash. Simulatori nuk zëvendëson orët e autoshkollës dhe as provimin zyrtar.",
+"hud.fuelUseOn":"konsumi i karburantit aktiv",
+"hud.fuelUseOff":"konsumi i karburantit joaktiv",
+"fuelSim":"Simulimi i karburantit: motori harxhon karburant",
+"fuelSimNote":"Gjatë ngasjes rezervuari zbrazet; ndizet llamba e rezervës dhe me rezervuar bosh motori fiket – furnizohu në një pikë karburanti. Joaktiv: rezervuari mbetet siç është."
 }

@@ -2530,5 +2530,9 @@
 "tramNoWay":"De tram kan daar over zijn sporen niet komen",
 "name.sub":"Jouw straten",
 "name.pageTitle":"{name} – gratis 3D-rijschoolsimulator",
-"name.about":"{name} is vrije software onder de GNU Affero General Public License, versie 3 (AGPL-3.0-only). Je mag de software gebruiken, bestuderen, aanpassen en delen. De simulator vervangt geen rijlessen en geen officieel examen."
+"name.about":"{name} is vrije software onder de GNU Affero General Public License, versie 3 (AGPL-3.0-only). Je mag de software gebruiken, bestuderen, aanpassen en delen. De simulator vervangt geen rijlessen en geen officieel examen.",
+"hud.fuelUseOn":"brandstofverbruik aan",
+"hud.fuelUseOff":"brandstofverbruik uit",
+"fuelSim":"Brandstofsimulatie: de motor verbruikt brandstof",
+"fuelSimNote":"Tijdens het rijden raakt de tank leeg; het reservelampje gaat branden en met een lege tank slaat de motor af – tank bij een tankstation. Uit: de tank blijft zoals hij is."
 }

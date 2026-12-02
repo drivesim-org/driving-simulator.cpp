@@ -138,6 +138,12 @@ struct Settings {
   /** the road physics off (sim/ground.h WorldGround.even): every road and land, in any weather, grips as dry asphalt */
   bool evenRoads = true;
   /**
+   * 2.1.3: the fuel simulation (sim/fuel.h, game/serviceworld.h): the engine burns what is in the
+   * tank, the reserve lamp lights, an empty tank stops the engine.  Off by default (the playtest of
+   * 2.1.2 asked for it as an option): the tank stays as full as the drive began.  1.7.7 always burnt.
+   */
+  bool fuelSim = false;
+  /**
    * the ground flattened (sim/ground.h WorldGround.evenTerrain): a piece of
    * land lies flat as a road – no bumps, no camber – so it rides and grips the
    * same.  The landscape's hills stay (one may still drive up them).

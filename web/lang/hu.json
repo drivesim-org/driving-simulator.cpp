@@ -2530,5 +2530,9 @@
 "tramNoWay":"A villamos a sínein nem jut el oda",
 "name.sub":"A te utcáid",
 "name.pageTitle":"{name} – szabad 3D-s autósiskola-szimulátor",
-"name.about":"A {name} szabad szoftver, a GNU Affero General Public License 3. verziója (AGPL-3.0-only) alatt. Szabadon használhatod, tanulmányozhatod, módosíthatod és továbbadhatod. A szimulátor nem helyettesíti a vezetési órákat és a hivatalos vizsgát."
+"name.about":"A {name} szabad szoftver, a GNU Affero General Public License 3. verziója (AGPL-3.0-only) alatt. Szabadon használhatod, tanulmányozhatod, módosíthatod és továbbadhatod. A szimulátor nem helyettesíti a vezetési órákat és a hivatalos vizsgát.",
+"hud.fuelUseOn":"üzemanyag-fogyasztás bekapcsolva",
+"hud.fuelUseOff":"üzemanyag-fogyasztás kikapcsolva",
+"fuelSim":"Üzemanyag-szimuláció: a motor üzemanyagot fogyaszt",
+"fuelSimNote":"Vezetés közben fogy a tank; kigyullad a tartaléklámpa, üres tankkal leáll a motor – tankolj egy benzinkúton. Kikapcsolva: a tank úgy marad, ahogy van."
 }

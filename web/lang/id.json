@@ -2530,5 +2530,9 @@
 "tramNoWay":"Trem tidak bisa ke sana melalui relnya",
 "name.sub":"Jalanan Anda",
 "name.pageTitle":"{name} – simulator sekolah mengemudi 3D bebas",
-"name.about":"{name} adalah perangkat lunak bebas di bawah GNU Affero General Public License, versi 3 (AGPL-3.0-only). Anda boleh menggunakan, mempelajari, mengubah, dan membagikannya. Simulator ini tidak menggantikan pelajaran mengemudi maupun ujian resmi."
+"name.about":"{name} adalah perangkat lunak bebas di bawah GNU Affero General Public License, versi 3 (AGPL-3.0-only). Anda boleh menggunakan, mempelajari, mengubah, dan membagikannya. Simulator ini tidak menggantikan pelajaran mengemudi maupun ujian resmi.",
+"hud.fuelUseOn":"konsumsi bahan bakar aktif",
+"hud.fuelUseOff":"konsumsi bahan bakar nonaktif",
+"fuelSim":"Simulasi bahan bakar: mesin memakai bahan bakar",
+"fuelSimNote":"Tangki berkurang saat mengemudi; lampu cadangan menyala, dan dengan tangki kosong mesin mati – isi di SPBU. Nonaktif: tangki tetap seperti adanya."
 }

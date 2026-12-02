@@ -2530,5 +2530,9 @@
 "tramNoWay":"Tramwaj nie dojedzie tam po swoich torach",
 "name.sub":"Twoje ulice",
 "name.pageTitle":"{name} – darmowy symulator nauki jazdy 3D",
-"name.about":"{name} to wolne oprogramowanie na licencji GNU Affero General Public License, wersja 3 (AGPL-3.0-only). Możesz z niego korzystać, poznawać jego działanie, zmieniać go i rozpowszechniać. Symulator nie zastępuje jazd w szkole jazdy ani egzaminu państwowego."
+"name.about":"{name} to wolne oprogramowanie na licencji GNU Affero General Public License, wersja 3 (AGPL-3.0-only). Możesz z niego korzystać, poznawać jego działanie, zmieniać go i rozpowszechniać. Symulator nie zastępuje jazd w szkole jazdy ani egzaminu państwowego.",
+"hud.fuelUseOn":"zużycie paliwa włączone",
+"hud.fuelUseOff":"zużycie paliwa wyłączone",
+"fuelSim":"Symulacja paliwa: silnik zużywa paliwo",
+"fuelSimNote":"Podczas jazdy bak się opróżnia; zapala się kontrolka rezerwy, a z pustym bakiem silnik gaśnie – zatankuj na stacji paliw. Wyłączone: bak zostaje taki, jaki jest."
 }

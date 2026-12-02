@@ -159,6 +159,9 @@ void Hud::showSettings(std::function<void()> back) {
   check(t("arcadeDrive"), s.arcadeDrive, [sp](bool v) { sp->arcadeDrive = v; });
   target.append(el("p", "note", t("arcadeDriveNote")));
   check(t("evenRoads"), s.evenRoads, [sp](bool v) { sp->evenRoads = v; });
+  // 2.1.3: the fuel simulation – opt-in (also in the arcade panel)
+  check(t("fuelSim"), s.fuelSim, [sp](bool v) { sp->fuelSim = v; });
+  target.append(el("p", "note", t("fuelSimNote")));
   // (the ground flattened: a field rides as flat as a road – its bumps and camber gone)
   check(t("evenTerrain"), s.evenTerrain, [sp](bool v) { sp->evenTerrain = v; });
   // the light: the game's fair afternoon, or the sun as it stands at the time (the arcade mode's chosen time always has its own)

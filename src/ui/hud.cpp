@@ -272,7 +272,7 @@ El Hud::buildHud() {
                   "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"5\" r=\"3.2\" fill=\"currentColor\"/><path d=\"M6 22v-6.5a6 6 0 0 1 12 0V22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.3\"/><path d=\"M7.2 11.2 17 "
                   "21\" stroke=\"currentColor\" stroke-width=\"2.3\" stroke-linecap=\"round\"/></svg>");
   dash.append(indL, lampBrake, dashV, el("span", "u", "km/h"), dashG, rpm, lampBelt, indR);
-  fuelGauge = std::make_unique<FuelGauge>(t("hud.fuel"), t("hud.fuelLow"));
+  fuelGauge = std::make_unique<FuelGauge>(t("hud.fuel"), t("hud.fuelLow"), t("hud.fuelUseOn"), t("hud.fuelUseOff"));
   dash.insertBefore(fuelGauge->el, lampBelt);
   tip = el("div", "tip");
   El map = el("div", "map");
@@ -559,7 +559,7 @@ void Hud::update(const HudState& s, double now) {
       lampBrake.className(std::string("lamp") + (s.handbrake ? " on" : "") + (s.handbrakeWarn ? " warn" : ""));
       lampBrake.title(s.handbrake ? t("tbHandbrake") : "");
       lampBelt.className(std::string("lamp") + (s.seatbelt ? "" : " on"));
-      fuelGauge->update(s.fuel, s.fuelLow);
+      fuelGauge->update(s.fuel, s.fuelLow, s.fuelSim);
     }
     tip.style("display", !s.tip.empty() ? "" : "none");
     if (s.tip != tipText) {

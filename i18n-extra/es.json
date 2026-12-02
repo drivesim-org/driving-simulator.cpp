@@ -83,5 +83,9 @@
   "tramNoWay": "El tranvía no puede llegar allí por sus vías",
   "name.sub": "Tus calles",
   "name.pageTitle": "{name} – simulador libre de autoescuela en 3D",
-  "name.about": "{name} es software libre bajo la GNU Affero General Public License, versión 3 (AGPL-3.0-only). Puedes usarlo, estudiarlo, modificarlo y compartirlo. El simulador no sustituye a las clases de conducir ni al examen oficial."
+  "name.about": "{name} es software libre bajo la GNU Affero General Public License, versión 3 (AGPL-3.0-only). Puedes usarlo, estudiarlo, modificarlo y compartirlo. El simulador no sustituye a las clases de conducir ni al examen oficial.",
+  "hud.fuelUseOn": "consumo de combustible activado",
+  "hud.fuelUseOff": "consumo de combustible desactivado",
+  "fuelSim": "Simulación de combustible: el motor consume combustible",
+  "fuelSimNote": "El depósito se vacía al conducir; se enciende el testigo de reserva y con el depósito vacío el motor se para: reposta en una gasolinera. Desactivado: el depósito se queda como está."
 }

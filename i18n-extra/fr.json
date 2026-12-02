@@ -83,5 +83,9 @@
   "tramNoWay": "Le tram ne peut pas s’y rendre par ses voies",
   "name.sub": "Vos rues",
   "name.pageTitle": "{name} – simulateur d’auto-école 3D libre",
-  "name.about": "{name} est un logiciel libre sous licence GNU Affero General Public License, version 3 (AGPL-3.0-only). Vous pouvez l’utiliser, l’étudier, le modifier et le partager. Le simulateur ne remplace ni les leçons de conduite ni l’examen officiel."
+  "name.about": "{name} est un logiciel libre sous licence GNU Affero General Public License, version 3 (AGPL-3.0-only). Vous pouvez l’utiliser, l’étudier, le modifier et le partager. Le simulateur ne remplace ni les leçons de conduite ni l’examen officiel.",
+  "hud.fuelUseOn": "consommation de carburant activée",
+  "hud.fuelUseOff": "consommation de carburant désactivée",
+  "fuelSim": "Simulation du carburant : le moteur consomme du carburant",
+  "fuelSimNote": "Le réservoir se vide en roulant ; le témoin de réserve s'allume et, réservoir vide, le moteur s'arrête – faites le plein dans une station-service. Désactivé : le réservoir reste tel quel."
 }

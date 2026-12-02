@@ -2530,5 +2530,9 @@
 "tramNoWay":"Tramvaj se tam po svých kolejích nedostane",
 "name.sub":"Tvoje ulice",
 "name.pageTitle":"{name} – svobodný 3D simulátor autoškoly",
-"name.about":"{name} je svobodný software pod licencí GNU Affero General Public License, verze 3 (AGPL-3.0-only). Smíš ho používat, zkoumat, měnit a šířit. Simulátor nenahrazuje jízdy v autoškole ani oficiální zkoušku."
+"name.about":"{name} je svobodný software pod licencí GNU Affero General Public License, verze 3 (AGPL-3.0-only). Smíš ho používat, zkoumat, měnit a šířit. Simulátor nenahrazuje jízdy v autoškole ani oficiální zkoušku.",
+"hud.fuelUseOn":"spotřeba paliva zapnutá",
+"hud.fuelUseOff":"spotřeba paliva vypnutá",
+"fuelSim":"Simulace paliva: motor spotřebovává palivo",
+"fuelSimNote":"Za jízdy se nádrž vyprazdňuje; rozsvítí se kontrolka rezervy a s prázdnou nádrží se motor zastaví – natankuj na čerpací stanici. Vypnuto: nádrž zůstává, jak je."
 }

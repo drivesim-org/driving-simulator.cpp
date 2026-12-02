@@ -2530,5 +2530,9 @@
 "tramNoWay":"Il tram non può arrivarci lungo i suoi binari",
 "name.sub":"Le tue strade",
 "name.pageTitle":"{name} – simulatore di scuola guida 3D libero",
-"name.about":"{name} è software libero distribuito con la GNU Affero General Public License, versione 3 (AGPL-3.0-only). Puoi usarlo, studiarlo, modificarlo e condividerlo. Il simulatore non sostituisce le lezioni di guida né l'esame ufficiale."
+"name.about":"{name} è software libero distribuito con la GNU Affero General Public License, versione 3 (AGPL-3.0-only). Puoi usarlo, studiarlo, modificarlo e condividerlo. Il simulatore non sostituisce le lezioni di guida né l'esame ufficiale.",
+"hud.fuelUseOn":"consumo di carburante attivo",
+"hud.fuelUseOff":"consumo di carburante disattivato",
+"fuelSim":"Simulazione del carburante: il motore consuma carburante",
+"fuelSimNote":"Guidando il serbatoio si svuota; si accende la spia della riserva e a serbatoio vuoto il motore si spegne – fai rifornimento a un distributore. Disattivato: il serbatoio resta com'è."
 }

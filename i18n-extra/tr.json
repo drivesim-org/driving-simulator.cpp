@@ -83,5 +83,9 @@
   "tramNoWay": "Tramvay kendi raylarıyla oraya gidemez",
   "name.sub": "Senin Sokakların",
   "name.pageTitle": "{name} – ücretsiz 3D sürücü kursu simülatörü",
-  "name.about": "{name}, GNU Affero General Public License sürüm 3 (AGPL-3.0-only) kapsamında özgür bir yazılımdır. Onu kullanabilir, inceleyebilir, değiştirebilir ve paylaşabilirsiniz. Simülatör, direksiyon derslerinin ve resmî sınavın yerini tutmaz."
+  "name.about": "{name}, GNU Affero General Public License sürüm 3 (AGPL-3.0-only) kapsamında özgür bir yazılımdır. Onu kullanabilir, inceleyebilir, değiştirebilir ve paylaşabilirsiniz. Simülatör, direksiyon derslerinin ve resmî sınavın yerini tutmaz.",
+  "hud.fuelUseOn": "yakıt tüketimi açık",
+  "hud.fuelUseOff": "yakıt tüketimi kapalı",
+  "fuelSim": "Yakıt simülasyonu: motor yakıt tüketir",
+  "fuelSimNote": "Sürüş sırasında depo azalır; yedek lambası yanar ve depo boşalınca motor durur – bir akaryakıt istasyonunda yakıt alın. Kapalı: depo olduğu gibi kalır."
 }

@@ -83,5 +83,9 @@
   "tramNoWay": "트램은 선로를 따라 그곳에 갈 수 없습니다",
   "name.sub": "당신의 거리",
   "name.pageTitle": "{name} – 자유 소프트웨어 3D 운전 연습 시뮬레이터",
-  "name.about": "{name}는 GNU Affero General Public License 버전 3(AGPL-3.0-only)에 따른 자유 소프트웨어예요. 누구나 사용하고, 연구하고, 수정하고, 공유할 수 있어요. 이 시뮬레이터는 운전 강습이나 공식 시험을 대신하지 않아요."
+  "name.about": "{name}는 GNU Affero General Public License 버전 3(AGPL-3.0-only)에 따른 자유 소프트웨어예요. 누구나 사용하고, 연구하고, 수정하고, 공유할 수 있어요. 이 시뮬레이터는 운전 강습이나 공식 시험을 대신하지 않아요.",
+  "hud.fuelUseOn": "연료 소모 켜짐",
+  "hud.fuelUseOff": "연료 소모 꺼짐",
+  "fuelSim": "연료 시뮬레이션: 엔진이 연료를 소모함",
+  "fuelSimNote": "주행하면 연료 탱크가 줄어듭니다. 잔량 경고등이 켜지고 탱크가 비면 엔진이 멈춥니다 – 주유소에서 주유하세요. 꺼짐: 탱크가 그대로 유지됩니다."
 }

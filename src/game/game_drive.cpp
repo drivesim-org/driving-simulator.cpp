@@ -280,6 +280,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   lanes->noMotorway = def->noMotorway;
   routeFor.noMotorway = def->noMotorway;
   // (the fuel in the tank, the dirt – and a truck's goods in its physics: game/serviceworld.ts)
+  services->fuelSim = settings.fuelSim;   // 2.1.3
   const VehicleSpec spec = services->begin(*def, def->spec(arcadeTransmission(settings.arcadeDrive, settings.transmission), powerOf(*def, settings.powers)), !lesson && mode == "free");
   arcadeDrive->reset();
   vehicle = std::make_unique<Vehicle>(spec, *ground);
@@ -1093,6 +1094,7 @@ void Game::stepDrive(double dt) {
     c.ignition = true;
   }
 
+  services->fuelSim = settings.fuelSim;   // 2.1.3
   services->drive(dt, v, d, *def, walker != nullptr, task != nullptr, (demo && demo->active) || autoDrive > 0);
   // through water: washed, the brakes wet (weaker while the physics steps), the engine drowned, the spray (game/wading.ts)
   const WadingTip wadeTip =
