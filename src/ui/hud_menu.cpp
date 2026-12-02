@@ -613,13 +613,14 @@ void Hud::showPause() {
   }
   // (the reality view is not in this version: its tile shows once the game offers it)
   if (onReality) tile("📷", t("realityButton"), [this] { run(onReality); });
+  // another vehicle, here and now (the world stays as it is) – 2.1.2: in every drive, also in the tram, the crane, the
+  // forklift, on foot, flying and in a lesson (1.7.7 only where the teleport is offered: not there)
+  tile("🔁", t("changeVehicle"), [this] { showVehiclePicker(); });
   if (canTeleport) {
     tile("📍", t("teleport"), [this] { showTeleport(); });
     // … or have the car drive somewhere by itself and watch how it is done
     // (in the aeroplane the same button switches its autopilot)
     tile("🧭", t(root.closest(".flying") ? "tbAutopilot" : "demo"), [this] { run(onDemo); });
-    // another vehicle, here and now (the world stays as it is)
-    tile("🔁", t("changeVehicle"), [this] { showVehiclePicker(); });
     // on foot: the walker follows the player's real position (the browser asks first)
     if (liveOffer) tile("📡", t(liveOn ? "liveLocationOff" : "liveLocation"), [this] { run(onLiveLocation); }, liveOn ? "on" : "");
     // the arcade mode: the world at another moment, the time faster while the autopilot drives

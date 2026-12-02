@@ -1328,7 +1328,8 @@ Lane* Game::currentLane() { return rules->laneNow(); }
  * aeroplane at the end of the nearest runway.
  */
 void Game::changeVehicle(const VehicleKind& kind) {
-  if (lesson || (state != "pause" && state != "drive")) return;
+  // (2.1.2: also from a lesson – it ends there, a free drive begins – 1.7.7 offers no change in one)
+  if (state != "pause" && state != "drive") return;
   const OnFoot* w = walker.get();
   const double x = w ? w->x : mpos[0];
   const double z = w ? w->z : mpos[2];
