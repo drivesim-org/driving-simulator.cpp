@@ -144,9 +144,9 @@ int main() {
 
     // --- into the editor: the limit, the closure ---
     game.vehicle->getModelPosition(game.mpos.data());
-    CHECK(game.canEdit() || game.demo->active, "a drive");
-    // (the editor opens from a drive of one's own: the car is taken over first, as a player would)
-    if (!game.canEdit()) game.demo->active = false;
+    // (the editor opens from a drive of one's own: the drive by itself is ended first, as a player would end it)
+    game.endDemo("");
+    CHECK(game.canEdit(), "a drive of one's own: the editor may be opened");
     game.enterEditor(game.mpos[0], game.mpos[1], game.mpos[2]);
     CHECK(game.state == "edit", "the editor is open (state %s)", game.state.c_str());
     if (game.state != "edit") return 1;
@@ -180,7 +180,9 @@ int main() {
       if (dialog && !dialog.hidden()) dialog.querySelectorAll(".ed-btn")[1].click();
     }
     CHECK(game.state == "drive", "back in the drive (state %s)", game.state.c_str());
-    if (game.demo && !game.demo->active) game.demo->active = true;
+    // (… and the car is sent on its way again: a new way, planned on the roads as they are now)
+    game.driveHere(to->x, to->z);
+    CHECK(game.demo && game.demo->active && game.demo->driver, "the car drives there by itself again");
     double fastest = 0;
     bool limitShown = false, through = false, anyRoute = false;
     int onClosed = 0;
@@ -210,7 +212,7 @@ int main() {
 
     // --- and back: undo in the editor ---
     game.vehicle->getModelPosition(game.mpos.data());
-    if (!game.canEdit() && game.demo) game.demo->active = false;
+    game.endDemo("");
     game.enterEditor(game.mpos[0], game.mpos[1], game.mpos[2]);
     CHECK(game.state == "edit", "the editor again");
     // --- R1: the cross-section – the road's picture is made anew in the tiles ---
