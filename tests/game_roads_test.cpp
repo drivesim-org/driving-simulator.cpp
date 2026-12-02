@@ -19,9 +19,14 @@
 #include <cstdio>
 #include <filesystem>
 #include <memory>
+#include <set>
 #include <string>
+#include <tuple>
 
 #include "editor/editor.h"
+#include "editor/tools/baked.h"
+#include "editor/tools/object.h"
+#include "editor/tools/roadregen.h"
 #include "game/game.h"
 #include "game/nav.h"
 #include "patch/store.h"
@@ -36,9 +41,12 @@
 #include "sim/vehicle/index.h"
 #include "render/tiles.h"
 #include "ui/editor/shell.h"
+#include "world/gonecheck.h"
+#include "world/grid.h"
 #include "world/tilefmt.h"
 #include "world/netindex.h"
 #include "world/routeoverlay.h"
+#include "worldgen/streetpaint.h"
 
 using namespace fs;
 
@@ -72,6 +80,8 @@ int main() {
   plat::localStorage().removeItem(ed::SESSION_KEY);
   plat::localStorage().removeItem(patch::STORE_LIST_KEY);
   plat::native::savedFiles.clear();
+  // (roads and lanes that are let go of are kept and made unusable: whoever still follows one stops there, every time)
+  goneUnusable = true;
   int madeRoad = -1;
   double madeWidth = 0;
   {
@@ -273,6 +283,100 @@ int main() {
         CHECK(left == 0, "no triangle of the tiles' own road surface is left where the road was (%zu)", left);
         CHECK(std::abs(reach - wider / 2) < 0.12, "the carriageway made anew reaches %.2f m from the middle (%.2f m wanted)", reach, wider / 2);
         for (int i = 0; i < 5; i++) picture();
+
+        // the paint taken away (lane B's paint mask) where the road was made anew: neither the baked paint nor the
+        // paint made anew is left there
+        {
+          PolySample mid;
+          samplePolyline(road->pl, road->len / 2, mid);
+          const double radius = 4;
+          CHECK(ed::removeThings(*game.editor, {ed::paintThing(mid.x, mid.y, mid.z, radius)}), "the paint in the middle of the road taken away");
+          settle();
+          size_t inOverlay = 0, inBaked = 0, overlayMarks = 0;
+          for (auto& entry : game.app.tiles->tiles) {
+            LoadedTile& tile = *entry.second;
+            const TileHeader& h = tile.header;
+            bool own = true;
+            for (const ObjectPtr& child : tile.group->children) {
+              if (child->name != "mark") continue;
+              const auto mesh = std::dynamic_pointer_cast<Mesh>(child);
+              if (!mesh || !mesh->geometry->index) continue;
+              const BufferGeometry& g = *mesh->geometry;
+              const AttrPtr pos = g.position();
+              for (size_t k = 0; k + 2 < g.index->length(); k += 3) {
+                double x = 0, z = 0;
+                for (size_t c = 0; c < 3; c++) {
+                  const size_t v = static_cast<size_t>(g.index->at(k + c));
+                  x += h.cx + pos->at(v * 3) * POS_XZ_SCALE;
+                  z += h.cz + pos->at(v * 3 + 2) * POS_XZ_SCALE;
+                }
+                if (!own) overlayMarks++;
+                if (std::hypot(x / 3 - mid.x, z / 3 - mid.z) <= radius - 0.05) (own ? inBaked : inOverlay)++;
+              }
+              own = false;
+            }
+          }
+          CHECK(overlayMarks > 0, "the paint made anew is there round it (%zu triangles)", overlayMarks);
+          CHECK(inOverlay == 0 && inBaked == 0, "none of it where the paint was taken away (%zu made anew, %zu baked)", inOverlay, inBaked);
+          CHECK(game.editor->undo(), "the paint back");
+          settle();
+        }
+
+        // R1 stage 5: the street detail of the map's build comes back with a road made anew – the nearest road
+        // that has any (a mouth over a pavement, cycle crossings, zigzags, a text, a table, a build-out) made wider
+        {
+          const Edge* best = nullptr;
+          double bestD = 2500;
+          for (const Edge* e : game.app.world->allEdges) {
+            if (e->a->stub || e->b->stub || e->id == hereId) continue;
+            gen::TileSet probe(e->pl.pts[0] - 600, e->pl.pts[2] - 600, e->pl.pts[0] + 600, e->pl.pts[2] + 600, 500);
+            gen::StreetDetailStats st;
+            gen::streetDetailOf(*game.app.world, probe, *e, st);
+            gen::streetDetailAt(*game.app.world, probe, *e->a, st);
+            gen::streetDetailAt(*game.app.world, probe, *e->b, st);
+            if (st.tables + st.buildOuts + st.zigzags + st.texts + st.mouths + st.cycleCrossings == 0) continue;
+            const double d = std::hypot(e->pl.pts[0] - game.mpos[0], e->pl.pts[2] - game.mpos[2]);
+            const std::string key = tileKey(gridIndex(e->pl.pts[0], TILE), gridIndex(e->pl.pts[2], TILE));
+            if (d < bestD && game.app.tiles->tiles.count(key)) {
+              best = e;
+              bestD = d;
+            }
+          }
+          CHECK(best != nullptr, "a road with street detail near by");
+          if (best) {
+            const int id = best->id;
+            PolySample at;
+            samplePolyline(best->pl, best->len / 2, at);
+            game.editor->others.clear();
+            game.editor->select(ed::edgeThing(*best, at.x, at.y, at.z));
+            CHECK(game.editor->set("w", Json(std::round((best->width + 0.5) * 4) / 4)), "road %d (%s, %.0f m away) made wider", id, best->name.c_str(), bestD);
+            settle();
+            const Edge& e = *game.app.world->edges[id];
+            // what the street detail of the road and its junctions is now, by itself – all of it is in what was made anew
+            gen::TileSet alone(e.pl.pts[0] - 1500, e.pl.pts[2] - 1500, e.pl.pts[0] + 1500, e.pl.pts[2] + 1500, 500);
+            gen::StreetDetailStats st;
+            gen::streetDetailOf(*game.app.world, alone, e, st);
+            gen::streetDetailAt(*game.app.world, alone, *e.a, st);
+            gen::streetDetailAt(*game.app.world, alone, *e.b, st);
+            std::set<std::tuple<long, long, long>> made;
+            const gen::TileSet* m = rr->made();
+            const auto key3 = [](const std::vector<double>& p, size_t i) { return std::make_tuple(std::lround(p[i] * 100), std::lround(p[i + 1] * 100), std::lround(p[i + 2] * 100)); };
+            if (m)
+              for (const auto& t : m->tiles)
+                for (const gen::MeshAcc* acc : {&t->ground, &t->mark, &t->struct_})
+                  for (size_t i = 0; i + 2 < acc->pos.size(); i += 3) made.insert(key3(acc->pos, i));
+            size_t want = 0, found = 0;
+            for (const auto& t : alone.tiles)
+              for (const gen::MeshAcc* acc : {&t->ground, &t->mark, &t->struct_})
+                for (size_t i = 0; i + 2 < acc->pos.size(); i += 3) {
+                  want++;
+                  if (made.count(key3(acc->pos, i))) found++;
+                }
+            std::printf("street detail made anew: %d mouth(s), %d cycle crossing(s), %d zigzag(s), %d text(s), %d table(s), %d build-out(s); %zu of its %zu corners\n", rr->detail().mouths, rr->detail().cycleCrossings,
+                        rr->detail().zigzags, rr->detail().texts, rr->detail().tables, rr->detail().buildOuts, found, want);
+            CHECK(want > 0 && found == want, "the street detail is in what was made anew (%zu of %zu corners)", found, want);
+          }
+        }
       }
     }
     while (game.editor->undo()) settle();

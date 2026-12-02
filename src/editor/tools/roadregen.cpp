@@ -6,6 +6,7 @@
 
 #include "patch/format.h"
 #include "world/grid.h"
+#include "worldgen/median.h"
 #include "worldgen/roadmesh.h"
 
 namespace fs::ed {
@@ -105,6 +106,22 @@ void RoadRegen::mark(const std::vector<int>& edges, const std::unordered_map<int
   }
 }
 
+bool RoadRegen::bridgeMasked(double x, double z) const {
+  PolyProjection at;
+  for (const int id : bridgeRoads_) {
+    const auto it = roadFeet_.find(id);
+    if (it == roadFeet_.end()) continue;
+    const RoadFoot& f = it->second;
+    // (the deck's sides and parapets stand at its edge: a little beyond the road's footprint)
+    const double more = 1.5;
+    if (x < f.minX - more || x > f.maxX + more || z < f.minZ - more || z > f.maxZ + more) continue;
+    projectOnPolyline(f.pl, x, z, at);
+    if (at.s < f.s0 - more || at.s > f.s1 + more) continue;
+    if (at.off <= f.left + more && -at.off <= f.right + more) return true;
+  }
+  return false;
+}
+
 bool RoadRegen::masked(double x, double z) const {
   PolyProjection at;
   for (const auto& entry : roadFeet_) {
@@ -158,6 +175,30 @@ void RoadRegen::after() {
     if (const Edge* e = world_.edges[id]; e && whole(*e)) mesher.markings(*e);
   for (int id : edges_)
     if (const Edge* e = world_.edges[id]; e && whole(*e)) mesher.crossingsOf(*e);
+  // … and the street detail (worldgen/streetpaint.h): teeth of tables, build-outs, zigzags, texts; mouths, cycle crossings
+  gen::StreetDetailStats& detail = detail_;
+  detail = gen::StreetDetailStats();
+  for (int id : edges_)
+    if (const Edge* e = world_.edges[id]; e && whole(*e)) gen::streetDetailOf(world_, *made_, *e, detail);
+  for (int id : nodes_)
+    if (const Node* n = world_.nodes[id]; n && !n->stub) gen::streetDetailAt(world_, *made_, *n, detail);
+  // … and the medians of the dual roads among them (worldgen/median.h; their trees and cars are the tiles' lists')
+  gen::MedianStats medians;
+  for (int id : edges_)
+    if (const Edge* e = world_.edges[id]; e && whole(*e)) gen::medianOf(world_, *made_, *e, medians);
+  // the bridges' structures by themselves (the mesher puts the road's surface beside them: not used)
+  bridges_ = std::make_unique<gen::TileSet>(gridStart(gx0_, TILE), gridStart(gz0_, TILE), gridStart(gx1, TILE), gridStart(gz1, TILE), TILE);
+  {
+    gen::RoadMeshOptions bopt;
+    if (tiles_) bopt.ground = [this](double x, double z) { return tiles_->heightAt(x, z); };
+    gen::RoadMesher bm(world_, *bridges_, std::move(bopt));
+    bridgeRoads_.clear();
+    for (int id : edges_)
+      if (const Edge* e = world_.edges[id]; e && whole(*e) && (e->flags & EF_BRIDGE)) {
+        bm.edge(*e);
+        bridgeRoads_.insert(id);
+      }
+  }
   // into the tiles: those that hold something now, and those that held something before
   std::set<std::string> now;
   for (int ix = gx0_; ix < gx1; ix++)
@@ -193,8 +234,49 @@ void RoadRegen::apply(const std::string& key) {
   }
   if (t) {
     tiles_->overlay(key, "ground", t->ground.pos, t->ground.idx, t->ground.a8);
-    tiles_->overlay(key, "mark", t->mark.pos, t->mark.idx, t->mark.a8);
+    putPaint(key, t);
   }
+  // the bridges: the tiles' own structures out in their footprints, those made anew in
+  gen::TileData* b = bridges_ && touched_.count(key) ? bridges_->find(ix - gx0_, iz - gz0_) : nullptr;
+  tiles_->overlay(key, "struct", none, noIdx, none);
+  if (!bridgeRoads_.empty()) tiles_->mask(key, "struct", [this](double x, double, double z) { return bridgeMasked(x, z); });
+  else tiles_->mask(key, "struct", nullptr);
+  if (b) tiles_->overlay(key, "struct", b->struct_.pos, b->struct_.idx, b->struct_.a8);
+}
+
+void RoadRegen::putPaint(const std::string& key, const gen::TileData* t) {
+  static const std::vector<double> none;
+  static const std::vector<uint32_t> noIdx;
+  if (!t) {
+    tiles_->overlay(key, "mark", none, noIdx, none);
+    return;
+  }
+  const std::vector<std::array<double, 3>> gone = paintGone ? paintGone(key) : std::vector<std::array<double, 3>>{};
+  if (gone.empty()) {
+    tiles_->overlay(key, "mark", t->mark.pos, t->mark.idx, t->mark.a8);
+    return;
+  }
+  // (a triangle goes by its middle – as the baked paint's mask takes it: editor/tools/baked.cpp)
+  std::vector<uint32_t> idx;
+  const std::vector<double>& p = t->mark.pos;
+  for (size_t k = 0; k + 2 < t->mark.idx.size(); k += 3) {
+    double x = 0, z = 0;
+    for (size_t c = 0; c < 3; c++) {
+      x += p[t->mark.idx[k + c] * 3] / 3;
+      z += p[t->mark.idx[k + c] * 3 + 2] / 3;
+    }
+    bool out = false;
+    for (const auto& g : gone) out = out || std::hypot(x - g[0], z - g[1]) <= g[2];
+    if (!out) idx.insert(idx.end(), t->mark.idx.begin() + static_cast<long>(k), t->mark.idx.begin() + static_cast<long>(k) + 3);
+  }
+  tiles_->overlay(key, "mark", t->mark.pos, idx, t->mark.a8);
+}
+
+void RoadRegen::repaint(const std::string& key) {
+  if (!tiles_ || !tiles_->tiles.count(key) || !touched_.count(key) || !made_) return;
+  const size_t bar = key.find('_');
+  const int ix = std::atoi(key.substr(0, bar).c_str()), iz = std::atoi(key.substr(bar + 1).c_str());
+  putPaint(key, made_->find(ix - gx0_, iz - gz0_));
 }
 
 void RoadRegen::tileCame(const std::string& key) {
@@ -207,6 +289,8 @@ void RoadRegen::clear() {
   roadFeet_.clear();
   nodeFeet_.clear();
   made_.reset();
+  bridges_.reset();
+  bridgeRoads_.clear();
   const std::set<std::string> all = touched_;
   touched_.clear();
   for (const std::string& key : all) apply(key);

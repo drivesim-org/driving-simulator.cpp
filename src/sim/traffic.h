@@ -40,6 +40,8 @@
 
 namespace fs {
 
+struct GoneRoads;
+
 /**
  * A bus running a line (src/world/buslines): what its destination
  * display shows, and where on the line's ways it is.
@@ -305,6 +307,12 @@ class Traffic {
   // --- editor (2.2): junctions made anew while the cars around them stay (MapLoader::edit) ---
   /** Junctions that are being taken apart: the cars on the paths through them go (their paths go with the junction). */
   void removeAt(const std::vector<Node*>& nodes);
+  /**
+   * Roads and junctions are being taken out (world/goneroads.h; after `removeRoads` and `removeAt`): whatever
+   * else the cars that stay kept of them – the path they came by, the lane they move over to, a way back onto
+   * their line, the way of a call – is let go of, and the cyclists and the emergency vehicles are told.
+   */
+  void roadsGone(const GoneRoads& gone);
   /** Junctions were put together again: a car whose next path is none of its lane's any more chooses anew. */
   void rechoose();
   // --- editor: end ---

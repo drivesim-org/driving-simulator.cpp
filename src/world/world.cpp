@@ -5,6 +5,7 @@
  * index and the analytic road-surface function (see world.h).
  */
 #include "world/world.h"
+#include "world/gonecheck.h"
 
 #include <algorithm>
 #include <cmath>
@@ -508,6 +509,9 @@ Edge* World::addEdge(int id, const EdgeJson& ej, const std::vector<EdgeCrossingJ
     e.xings.push_back(c);
   }
   if (ej.bo) e.narrow = narrowingsOf(e, &*ej.bo);
+  e.zigzag = ej.zz;
+  e.zigzagRuns = ej.zs;
+  e.roadTexts = ej.rt;
   newArm(e.ends[0], a, &e, true);
   newArm(e.ends[1], b, &e, false);
   e.armA = &e.ends[0];
@@ -565,6 +569,7 @@ Node* World::completeNode(int id, const NodeJson& nj) {
     arm->role = aj.r;
     arm->lamp = aj.g;
     arm->sg = node->dark ? -1 : arm->lamp;
+    arm->stopRec = aj.sl;
     arm->stopS = jsMax(aj.sl, arm->cut);
     arms.push_back(arm);
   }
@@ -608,10 +613,37 @@ WorldChange World::add(const WorldChunkJson& chunk) {
   return change;
 }
 
+// --- tests: what is let go of made unusable instead (world/gonecheck.h) ---
+bool goneUnusable = false;
+
+namespace {
+void letGoOf(std::vector<std::unique_ptr<Edge>>& edges, std::vector<std::unique_ptr<Node>>& nodes) {
+  if (goneUnusable) {
+    static auto* keptEdges = new std::vector<std::unique_ptr<Edge>>();
+    static auto* keptNodes = new std::vector<std::unique_ptr<Node>>();
+    for (std::unique_ptr<Edge>& e : edges) {
+      goneAway(e->a);
+      goneAway(e->b);
+      goneAway(e->armA);
+      goneAway(e->armB);
+      e->pl = Polyline3();
+      e->xings.clear();
+      keptEdges->push_back(std::move(e));
+    }
+    for (std::unique_ptr<Node>& n : nodes) {
+      n->arms.clear();
+      n->shape = nullptr;
+      keptNodes->push_back(std::move(n));
+    }
+  }
+  edges.clear();
+  nodes.clear();
+}
+}  // namespace
+
 WorldChange World::remove(const std::vector<int>& nodeIds) {
   // (what went the last time has been let go of by now)
-  goneEdges_.clear();
-  goneNodes_.clear();
+  letGoOf(goneEdges_, goneNodes_);
   removals++;
   WorldChange change;
   OrderedSet<Node> touched;
@@ -693,14 +725,13 @@ NodeJson World::nodeRecord(const Node& node) const {
   nj.fr = node.fr;
   nj.tc = node.tc;
   nj.o = node.osm;
-  for (const Arm* a : node.arms) nj.arms.push_back(ArmJson{a->edge->id, a->role, a->lamp, a->stopS});
+  for (const Arm* a : node.arms) nj.arms.push_back(ArmJson{a->edge->id, a->role, a->lamp, a->stopRec});
   return nj;
 }
 
 WorldChange World::replaceBegin(const WorldChunkJson& put, const std::vector<int>& dropEdges) {
   if (replacing_) throw std::runtime_error("World::replaceBegin: the change before was not finished (replaceEnd)");
-  goneEdges_.clear();
-  goneNodes_.clear();
+  letGoOf(goneEdges_, goneNodes_);
   removals++;
   replacing_ = true;
   putting_ = put;

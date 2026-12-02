@@ -44,6 +44,8 @@
 
 namespace fs {
 
+struct GoneRoads;
+
 class Traffic;
 struct TrafficCar;
 struct PlayerSnapshot;
@@ -182,6 +184,9 @@ class Emergencies {
    * it is about to cross.  Each once for each emergency vehicle.
    */
   const std::vector<EmergencyFault>& judge(double dt, const PlayerSnapshot& p);
+
+  /** 2.2: roads and junctions are being taken out (world/goneroads.h): what was kept of them between two steps is forgotten. */
+  void roadsGone(const GoneRoads& gone);
 
  private:
   /** How a car makes way in this step: at most this fast (m/s), stopping this far ahead of its front (m), this far across its lane (m, + left). */

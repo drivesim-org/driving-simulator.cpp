@@ -109,6 +109,9 @@ class AutoDriver {
   /** Forget what was under way (after the car was put somewhere else). */
   void reset();
 
+  /** 2.2: roads and junctions are being taken out (world/goneroads.h): if what was under way was there, it is forgotten. */
+  void roadsGone(const GoneRoads& gone);
+
   /**
    * One step.  `mpos`: where the vehicle is (Vehicle.getModelPosition),
    * `route`: the connectors of the way to go (from the navigation), in order.

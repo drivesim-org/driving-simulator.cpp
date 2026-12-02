@@ -184,6 +184,18 @@ The original pipeline reads hand-made fact lists at build time – the editor is
 - Network: `MapLoader::listen` (`loader.h:106`); `sim/follow.h` keeps lanes, spawn roads, signal controllers and
   green arrows in step; road events (`game.cpp:463`), build-out collisions (`game.cpp:466`). `World::remove` keeps
   what it took out valid until the next call (`world.h:15-16`, `:286-291`).
+  **As built (2.2):** that contract is not enough for edits – the editor takes roads out several times between two
+  steps of the simulation (one change of the inspector is two or three `set`s), and whoever kept a lane, a path
+  through a junction or a road of the first change pointed into memory given back by the second: the crash of
+  `game_roads_test` (3 runs of 4, in `Game::headlights` by the rule monitor's lane; under the test's check first in
+  `Cyclists::rightmost`).  Now everybody is told as things go and lets go at once (`world/goneroads.h`): the traffic's
+  cars (the path they came by, the lane they move over to, a way back onto their line, the way of a call – an
+  emergency vehicle whose way went goes), the cyclists (who rides there goes; the others forget the paths), the
+  emergencies, the rule monitor (`RuleMonitor::roadsGone`, as after `placed` when the vehicle was there), through
+  `sim/follow.h`; the vehicle that drives itself, the navigation (it looks for its way anew once the new roads are
+  in), the HUD's way, the allowed roads, the goal of a placing, through `game/roadsgone.h`.  Tests make what is let
+  go of unusable instead of giving it back (`world/gonecheck.h`, `goneUnusable`): a pointer kept is found every
+  time (`road_actors_test`, `game_roads_test`).  The traffic round the player is no longer cleared on an edit.
 - Tiles: one door, `Game::onTile(tile, loaded)` (`game.cpp:823`) – services, places for cars, the sign overlay, lane
   clearing, props, grass, signs, the collider's discs and rings – for arriving and leaving alike.
 - Not following anything: `RailNetwork` (built once from the list), stops/lines/timetable objects, the route graph
@@ -849,10 +861,28 @@ grown by its corners' pavements) – that is what the tiles' baked `ground` and 
 out; then meshes everything marked so far together (`gen::RoadMesher`: surfaces, kerbs, pavements, verges, junction
 areas and corners, lane and edge lines, stop and give-way lines, arrows, cycle lanes, bay lines, crossings) and puts
 each tile's part in as one overlay mesh per layer, with the tile's own material and under the layer's name (so picking
-and the layers switch see it as the road).  A tile that comes again gets its part again.  Not yet: bridges'
-structures (the baked parapets stay), the street detail of `streetpaint.ts` / `median.ts` / `islands.ts` (what of it
-lies in a masked footprint is gone until those are translated), the terrain's conforming to a wider road, time
-slicing (a change is meshed in one go; the sets are small).
+and the layers switch see it as the road).  A tile that comes again gets its part again.  With them (R1 round 2):
+the **street detail** of `streetpaint.ts` (`worldgen/streetpaint`: shark teeth of tables, build-outs from the road's
+`bo`, zigzags, road texts, mouths over a pavement, cycle crossings) and the **medians' ground** (`worldgen/median`);
+of a **bridge** the structures (deck sides, parapets, piers) are meshed by themselves and put in as the tile's
+`struct` overlay, the tile's own structures masked within the bridge's footprint (+1.5 m; a structure of something
+else in that footprint – a bridge crossing it – goes with it).  Paint a patch takes away (lane B, `editor/tools/
+baked`) is left out of the paint made anew, too (`RoadRegen::paintGone`).  **A road made wider moves its junctions'
+corners**: the step that changes `w`, `sl` or `sr` also sets where the roads that meet there end (`ca`, `cb`) and the
+corners' radii (the node's `fr`) as the map's build would (`world/cutsanew`, `road.h` `junctionCutsFor`), and the stop
+lines follow: `Arm::stopS` is the mapped line (`ArmJson.sl`, kept as `Arm::stopRec` – before, `nodeRecord` wrote the
+computed `stopS` back as `sl`, so a line once pushed out by a wider junction stayed out) or the junction's rim,
+whichever lies further out.  Not made anew: traffic islands (`islands.ts` reads OpenStreetMap's areas and tags,
+which the game does not have – a masked island is gone), frontage and verge trees of `roadside.ts` (they stand beyond
+the masked footprint and stay as baked; of `roadside.ts` only `kerbedBox` is translated, for the build-outs), the
+trees and parked cars of build-outs and medians (things of the tiles' lists: they stay where the map has them),
+`roadextras.ts` (it derives `cm`, `mk`, `bo` from OpenStreetMap tags when the map is built – the game reads its
+results from the records; nothing to make anew), the beacons and shrub beds of build-outs (structures: the baked ones
+stay), the parapets' collision walls (the tile's list), the **terrain's conforming to a wider road** – the terrain is
+the tile's baked height raster; changing it at run time is slice R5's raster op, not done: a road made wider on a
+slope has the terrain's own edge where the map put it (a verge may be buried or float by a few centimetres up to the
+height difference across the new width) until the patch is baked into a modified part (T1) or R5 is built –, and
+time slicing (a change is meshed in one go; the sets are small).
 
 **At load** (a player who plays with a patch, the editor never opened): the applier keeps, for every road a patch
 changed in a way that shows, the record the map's files have of it (`PatchSet::netBase`); when such a road comes
@@ -1637,7 +1667,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **S5 Patch I/O** ✔ | patch manager (mine, on/off, go on editing, rename, download, import, delete, report with "go there", merge several into one), the settings of "Done", upload + server branch `server/patches` + CLI, `patchtool apply / merge / refresh`, regions' `patches` entry, the admin's commands (3.6), the game reading the server's word on sent patches (incl. the applied list) | M–L | F | 2.2.0 |
 | **S6 Compare, notes, measure** ✔ (4.8 and 4.12 "as built") | notes, the tape with length / straight / height / slope / angle / area / road width, the snapping sheet, the picture from the air (open orthophotos, own WMS / XYZ, own picture file; over / side by side / blink; provenance into the patch) – left: the drape onto the terrain, outlines over the picture | M | F | 2.2.0 |
 | **S7 Areas and game data I** ✔ (5.7 and 5.8 "as built") | area tool with rules (zones 30/20/10/7/5 with their signs, built-up, lit, traffic and people amount, lights' failure rate, no trees, who may not use the roads, road-works rate, the ground's cover – "no grass"); an area picked by a tap, its outline reshaped; a road-works site at an exact place; petrol prices per station; set routes (new, changed, deleted, the game's own switched off or laid anew) – left: see the end of 5.7 "as built" | M–L | F, S2 | 2.2.0 |
-| **R1 Road generator** (stages 1–4 ✔) | **built:** `src/worldgen/meshacc`, `parking` (the bays), `roadmesh` (all of `roadmesh.ts`: surfaces, kerbs, pavements, verges, bridges, junctions, markings, arrows, crossings) – compared line by line with the original's output on 535 roads and 481 junctions of the real map (`tools/diff/worldgen_road.ts`, `worldgen_road_test`); junction areas are cut by `worldgen/earcut` – earcut 3.2.4 translated, the version the map's build uses (the engine's is three.js's copy of 3.0.2, which cuts 38 of these junctions into other triangles); `TileManager::overlay`; the editor's live regeneration of a changed cross-section and the same at load for whoever plays with the patch (`roadregen`). **To come:** `streetpaint`, `roadextras`, `median`, `islands`, `roadside` (frontage, tree bulbs), terrain conform, bridges' structures in the overlay, time slices | XL | F2 | 2.3.0 |
+| **R1 Road generator** (stages 1–4 ✔) | **built:** `src/worldgen/meshacc`, `parking` (the bays), `roadmesh` (all of `roadmesh.ts`: surfaces, kerbs, pavements, verges, bridges, junctions, markings, arrows, crossings) – compared line by line with the original's output on 535 roads and 481 junctions of the real map (`tools/diff/worldgen_road.ts`, `worldgen_road_test`); junction areas are cut by `worldgen/earcut` – earcut 3.2.4 translated, the version the map's build uses (the engine's is three.js's copy of 3.0.2, which cuts 38 of these junctions into other triangles); `TileManager::overlay`; the editor's live regeneration of a changed cross-section and the same at load for whoever plays with the patch (`roadregen`). Round 2: `streetpaint` and `median` (compared with the original's output on every road and junction of the chunk that has any, and on six roads given made-up tables, build-outs, zigzags and texts), `roadside`'s `kerbedBox`, bridges' structures in the overlay, junctions' corners and stop lines that follow a wider road (4.9 "As built"). **To come:** `islands` and `roadside`'s frontage (they need OpenStreetMap's data: see 4.9), terrain conform (R5), time slices | XL | F2 | 2.3.0 |
 | **R2 Cross-section editor** | the section strip, presets, width handles, parking strips, kerbs, verges, cycle lanes, **remove separation**, one-way ↔ two-way, lane counts, quick fixes | L | R1 (the strip and its model can be built before R1 lands) | 2.3.0 |
 | **R3 Lines and junctions** | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |
 | **R4 Pavements, paths, parking fields** | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |

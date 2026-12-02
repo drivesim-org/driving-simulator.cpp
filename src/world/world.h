@@ -51,6 +51,8 @@ struct Arm {
   int lamp = -1;
   /** stop/yield line distance from the node */
   double stopS = 0;
+  /** 2.2: … as the junction's record says it (ArmJson.sl – a mapped line, light or crossing; 0: none): `stopS` is this or the cut, whichever is further */
+  double stopRec = 0;
   double cut = 0;
   /** unit direction pointing away from the node */
   double dx = 1;
@@ -107,6 +109,13 @@ struct Edge {
   double works = 1;
   /** 2.2 (worldgen): the give-way line as the road's record says (EdgeJson.gl) – the map's mesher reads it from the record */
   std::optional<int> giveWayLine;
+  // --- 2.2 (worldgen/streetpaint): what the road's record says of the paint the map's mesher reads from the record ---
+  /** zigzag lines along the kerbs: all along (EdgeJson.zz, bits) and over stretches (EdgeJson.zs) */
+  int zigzag = 0;
+  std::vector<double> zigzagRuns;
+  /** text painted in the lanes (EdgeJson.rt) */
+  std::vector<std::tuple<std::string, double, int>> roadTexts;
+  // --- 2.2: end ---
   double cutA = 0;
   double cutB = 0;
   int layer = 0;

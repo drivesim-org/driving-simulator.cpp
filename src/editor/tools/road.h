@@ -40,6 +40,24 @@ Json roadChange(const Json& record, const std::string& key, const Json& value);
 void roadChanged(Json& record, const Json& change);
 
 /**
+ * What a change of roads' widths (their carriageway, their pavements: `w`, `sl`, `sr`) does to the junctions
+ * at their ends: the roads that meet there end elsewhere (EdgeJson.ca, cb), the corners are rounder or
+ * sharper (NodeJson.fr) – as the map's build would have stored them (world/cutsanew.h).  `changes`: the
+ * roads' numbers with what `roadChange` gave for each.  Only what differs from what the world has.
+ */
+struct CutChanges {
+  struct Of {
+    int id = 0;
+    /** the members to set, and what they are now */
+    Json v = Json::makeObject();
+    Json was = Json::makeObject();
+  };
+  std::vector<Of> edges;
+  std::vector<Of> nodes;
+};
+CutChanges junctionCutsFor(World& world, const std::vector<std::pair<int, Json>>& changes);
+
+/**
  * The roads that belong to one: `street` false – on to the next real junction at both ends (through
  * joints where the road only changes its properties); true – every loaded road of the same name (or
  * number) that hangs together with it.  The road itself first.

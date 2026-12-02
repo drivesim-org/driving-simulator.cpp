@@ -5,7 +5,8 @@
  * tools/mapgen/roadmesh.ts – docs/EDITOR.md R1) against the original's own output on a piece of the
  * real map: the roads and junctions within 700 m of the map's first start place (Baunatal) – each
  * road's surface with kerbs, pavements and verges, each junction, each road's markings, the
- * crossings, and all of it sorted into the tiles.  tools/diff/worldgen_road.ts prints the
+ * crossings, the street detail (worldgen/streetpaint.h: every road and junction of the chunk that has any), the
+ * medians of the dual roads (worldgen/median.h), and all of it sorted into the tiles.  tools/diff/worldgen_road.ts prints the
  * original's numbers (tests/fixtures/worldgen-road.txt); this test prints its own the same way and
  * compares: the counts of vertices and indices must be the same, the sums within what floating
  * point allows.
@@ -28,6 +29,8 @@
 #include "world/worldjson.h"
 #include "worldgen/meshacc.h"
 #include "worldgen/roadmesh.h"
+#include "worldgen/median.h"
+#include "worldgen/streetpaint.h"
 
 using namespace fs;
 using namespace fs::gen;
@@ -232,6 +235,105 @@ int main() {
     TileSet ts = tileSet();
     RoadMesher(world, ts, options).crossings();
     lines.push_back("crossings " + all(ts, at));
+  }
+  // the street detail (worldgen/streetpaint.h): of every road and junction of the chunk that has any
+  StreetDetailStats detailTotal;
+  {
+    StreetDetailStats total;
+    const double cx = gridStart(gridIndex(at.x, CHUNK), CHUNK), cz = gridStart(gridIndex(at.z, CHUNK), CHUNK);
+    const auto chunkSet = [&] { return TileSet(cx - 2 * TILE, cz - 2 * TILE, cx + CHUNK + 2 * TILE, cz + CHUNK + 2 * TILE, TILE); };
+    const auto any = [](TileSet& ts) {
+      for (const auto& t : ts.tiles)
+        if (t->ground.idx.size() + t->mark.idx.size() + t->struct_.idx.size() + t->trees.size() > 0) return true;
+      return false;
+    };
+    for (int64_t i = 0; i < static_cast<int64_t>(world.edges.size()); i++) {
+      const Edge* e = world.edges[i];
+      if (!e || e->a->stub || e->b->stub) continue;
+      TileSet ts = chunkSet();
+      streetDetailOf(world, ts, *e, total);
+      if (!any(ts)) continue;
+      size_t n = 0;
+      double sum = 0;
+      for (const auto& t : ts.tiles) {
+        n += t->trees.size();
+        for (double v : t->trees) sum += v;
+      }
+      lines.push_back("detail-edge " + std::to_string(e->id) + " " + all(ts, at) + " trees " + std::to_string(n) + " " + f(sum));
+    }
+    for (int64_t i = 0; i < static_cast<int64_t>(world.nodes.size()); i++) {
+      const Node* n = world.nodes[i];
+      if (!n || n->stub) continue;
+      TileSet ts = chunkSet();
+      streetDetailAt(world, ts, *n, total);
+      if (any(ts)) lines.push_back("detail-node " + std::to_string(n->id) + " " + all(ts, at));
+    }
+    detailTotal = total;
+    lines.push_back("detail " + std::to_string(total.tables) + " " + std::to_string(total.buildOuts) + " " + std::to_string(total.mouths) + " " + std::to_string(total.zigzags) + " " + std::to_string(total.texts) + " " +
+                    std::to_string(total.cycleCrossings));
+  }
+  // … and what this piece of the map has none of – raised tables, build-outs – and more zigzags and texts: made up
+  // on the first six two-way roads near the start place that are long enough
+  {
+    WorldChunkJson made = chunk;
+    std::vector<int> picked;
+    for (const Edge* e : edges)
+      if (picked.size() < 6 && e->lanesF > 0 && e->lanesB > 0 && e->len - e->cutA - e->cutB > 70) picked.push_back(e->id);
+    for (size_t k = 0; k < picked.size(); k++) {
+      const int id = picked[k];
+      EdgeJson* j = nullptr;
+      for (auto& entry : made.edges)
+        if (entry.first == id) j = &entry.second;
+      const double len = world.edges[id]->len;
+      const double m = jsRound(len * 50) / 100;
+      j->cm = std::vector<double>{m, 1, 6, 0.1};
+      j->zz = static_cast<int>(k % 3) + 1;
+      j->zs = {m - 20, m - 8, 1, m + 9, m + 30, 2};
+      j->rt = {{"BUS 30", jsRound(len * 30) / 100, 1}, {"Schule Straße", jsRound(len * 70) / 100, -1}};
+      const auto r = [](double v) { return jsRound(v * 100) / 100; };
+      j->bo = k % 3 == 0   ? std::vector<double>{r(m - 18), -1, 5, 0, 3, r(m - 18), 1, 5, 0, 3}
+              : k % 3 == 1 ? std::vector<double>{r(m - 22), -1, 6, 0, 0, r(m - 12.4), 1, 6, 0, 8}
+                           : std::vector<double>{r(m + 16), 1, 4, 1.2, 4, r(m + 24), -1, 7, 0, 2};
+    }
+    World world2(json);
+    world2.add(made);
+    const double cx = gridStart(gridIndex(at.x, CHUNK), CHUNK), cz = gridStart(gridIndex(at.z, CHUNK), CHUNK);
+    const auto chunkSet = [&] { return TileSet(cx - 2 * TILE, cz - 2 * TILE, cx + CHUNK + 2 * TILE, cz + CHUNK + 2 * TILE, TILE); };
+    StreetDetailStats sum;
+    for (const int id : picked) {
+      const Edge& e = *world2.edges[id];
+      TileSet ts = chunkSet();
+      streetDetailOf(world2, ts, e, sum);
+      size_t n = 0;
+      double trees = 0;
+      for (const auto& t : ts.tiles) {
+        n += t->trees.size();
+        for (double v : t->trees) trees += v;
+      }
+      lines.push_back("made-edge " + std::to_string(id) + " " + all(ts, at) + " trees " + std::to_string(n) + " " + f(trees));
+      TileSet ts2 = chunkSet();
+      RoadMesher(world2, ts2, options).edge(e);
+      lines.push_back("made-road " + std::to_string(id) + " " + all(ts2, at));
+    }
+    lines.push_back("made " + std::to_string(sum.tables) + " " + std::to_string(sum.buildOuts) + " " + std::to_string(sum.mouths) + " " + std::to_string(sum.zigzags) + " " + std::to_string(sum.texts) + " " + std::to_string(sum.cycleCrossings));
+    std::printf("the street detail: %d mouth(s), %d zigzag(s), %d text(s), %d cycle crossing(s) of the map; made up: %d table(s), %d build-out(s), %d zigzag(s), %d text(s)\n", detailTotal.mouths, detailTotal.zigzags, detailTotal.texts,
+                detailTotal.cycleCrossings, sum.tables, sum.buildOuts, sum.zigzags, sum.texts);
+  }
+  // the medians of the dual roads of the chunk (worldgen/median.h): by tile – without the parked cars (see there)
+  {
+    const double cx = gridStart(gridIndex(at.x, CHUNK), CHUNK), cz = gridStart(gridIndex(at.z, CHUNK), CHUNK);
+    TileSet ts(cx - 2 * TILE, cz - 2 * TILE, cx + CHUNK + 2 * TILE, cz + CHUNK + 2 * TILE, TILE);
+    const MedianStats st = addMedians(world, ts);
+    lines.push_back("medians " + f(st.km) + " " + std::to_string(st.trees) + " " + f(st.hedgeKm));
+    for (int ix = 0; ix < ts.nx; ix++)
+      for (int iz = 0; iz < ts.nz; iz++) {
+        TileData* t = ts.find(ix, iz);
+        if (!t || t->ground.idx.size() + t->struct_.idx.size() + t->trees.size() == 0) continue;
+        double sum = 0;
+        for (double v : t->trees) sum += v;
+        lines.push_back("median-tile " + std::to_string(ix) + " " + std::to_string(iz) + " " + all(std::vector<TileData*>{t}, at) + " trees " + std::to_string(t->trees.size()) + " " + f(sum));
+      }
+    std::printf("the medians: %.3f km, %d tree(s)\n", st.km, st.trees);
   }
   {
     TileSet ts = tileSet();

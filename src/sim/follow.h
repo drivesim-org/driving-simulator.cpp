@@ -12,8 +12,10 @@
 #include <functional>
 
 #include "sim/arrows.h"
+#include "sim/rules.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
+#include "world/goneroads.h"
 #include "world/lanes.h"
 #include "world/loader.h"
 #include "world/world.h"
@@ -24,6 +26,8 @@ struct MapFollowers {
   LaneGraph* lanes = nullptr;
   Traffic* traffic = nullptr;
   SignalSystem* signals = nullptr;
+  /** 2.2: the rule monitor of the player's vehicle (null: none) */
+  RuleMonitor* rules = nullptr;
   /** called after every change (for what is drawn: the signal heads) */
   std::function<void()> changed = nullptr;
 };
@@ -48,6 +52,13 @@ inline void followMap(MapLoader& map, MapFollowers& who) {
           [w](const WorldChange& c) {
             if (w->traffic) w->traffic->removeRoads(c.edges);
             if (w->traffic) w->traffic->removeAt(c.nodes);
+            // (2.2: whatever else was kept of what goes – it is valid only until the next piece goes, and the editor
+            //  changes roads under everybody, several times between two steps: world/goneroads.h)
+            {
+              const GoneRoads gone(c);
+              if (w->traffic) w->traffic->roadsGone(gone);
+              if (w->rules) w->rules->roadsGone(gone);
+            }
             if (w->signals) dropArrows(*w->signals, c.nodes);
             for (Node* n : c.nodes) w->lanes->removeNode(*n);
             for (Edge* e : c.edges) w->lanes->removeEdge(*e);

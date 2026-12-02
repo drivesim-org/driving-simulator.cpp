@@ -7,6 +7,7 @@
 #include <functional>
 
 #include "sim/jsmath.h"
+#include "world/goneroads.h"
 #include "world/types.h"
 
 namespace fs {
@@ -117,6 +118,11 @@ void AutoDriver::reset() {
   past = nullptr;
   cmd.arrived = false;
   cmd.turnRound = nullptr;
+}
+
+void AutoDriver::roadsGone(const GoneRoads& gone) {
+  if (gone.path(seen.next)) seen.next = nullptr;
+  if (gone.path(lastNext) || gone.lane(haltLane) || gone.path(cmd.turnRound) || (past && gone.lane(past->lane))) reset();
 }
 
 AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, const std::vector<Connector*>& route) {

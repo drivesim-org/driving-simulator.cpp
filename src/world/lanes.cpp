@@ -6,6 +6,7 @@
  * shortest-path routing (see lanes.h).
  */
 #include "world/lanes.h"
+#include "world/gonecheck.h"
 
 #include <algorithm>
 #include <cmath>
@@ -284,6 +285,28 @@ void LaneGraph::addEdge(Edge& e) {
 
 void LaneGraph::letGo() {
   if (goneWith_ == world.removals) return;
+  if (goneUnusable) {
+    // (tests: kept and made unusable – world/gonecheck.h)
+    static auto* keptLanes = new std::vector<std::unique_ptr<Lane>>();
+    static auto* keptPaths = new std::vector<std::unique_ptr<Connector>>();
+    for (std::unique_ptr<Lane>& l : goneLanes_) {
+      goneAway(l->edge);
+      goneAway(l->from);
+      goneAway(l->to);
+      goneAway(l->armTo);
+      goneAway(l->armFrom);
+      l->out.clear();
+      l->in.clear();
+      keptLanes->push_back(std::move(l));
+    }
+    for (std::unique_ptr<Connector>& c : gonePaths_) {
+      goneAway(c->node);
+      goneAway(c->from);
+      goneAway(c->to);
+      c->pl = Polyline3();
+      keptPaths->push_back(std::move(c));
+    }
+  }
   goneLanes_.clear();
   gonePaths_.clear();
   goneEdgeLanes_.clear();

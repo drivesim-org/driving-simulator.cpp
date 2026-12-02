@@ -8,6 +8,7 @@
 
 #include "core/js.h"
 #include "sim/signals.h"
+#include "world/goneroads.h"
 #include "sim/traffic.h"
 #include "world/types.h"
 
@@ -84,6 +85,23 @@ void Cyclists::drop(size_t i) {
   gone.emplace_back(list[i]);
   list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
 }
+
+// --- editor (2.2) ---
+void Cyclists::roadsGone(const GoneRoads& gone_) {
+  for (int i = static_cast<int>(list.size()) - 1; i >= 0; i--) {
+    Cyclist& c = *list[static_cast<size_t>(i)];
+    if (gone_.lane(c.lane) || gone_.path(c.conn)) {
+      drop(static_cast<size_t>(i));
+      continue;
+    }
+    if (gone_.path(c.next)) c.next = nullptr;
+    if (gone_.lane(c.staged)) c.staged = nullptr;
+  }
+  if (gone_.lane(decidedAhead)) decidedAhead = nullptr;
+  if (gone_.lane(decidedBehind)) decidedBehind = nullptr;
+}
+
+// --- editor: end ---
 
 Cyclist* Cyclists::add(Lane& lane, double s, double cruise, bool staged, double lag) {
   auto* c = new Cyclist();
