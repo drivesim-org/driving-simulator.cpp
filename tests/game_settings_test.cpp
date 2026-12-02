@@ -166,6 +166,15 @@ int main() {
     Json want;
     assert(Json::parse(text, want));
     assert(same(stored(), want));
+    // 2.1.3: the fuel simulation – written only when it is on, and read back
+    {
+      Settings f = s;
+      f.fuelSim = true;
+      storage();
+      saveSettings(f);
+      assert(stored().at("fuelSim").isBool() && stored().at("fuelSim").boolean);
+      assert(loadSettings().fuelSim);
+    }
     // ("Reset settings" is this version's settings alone)
     assert(resetSettings(s).unknown.empty());
   }

@@ -407,7 +407,8 @@ std::string textOf(const Settings& s) {
   flag("autopilotAssist", s.autopilotAssist);
   flag("arcadeDrive", s.arcadeDrive);
   flag("evenRoads", s.evenRoads);
-  flag("fuelSim", s.fuelSim);   // 2.1.3
+  // (2.1.3: only when it is on – the settings of 1.7.7 and 2.1.2 are written as they were, and read back as off)
+  if (s.fuelSim) flag("fuelSim", s.fuelSim);
   flag("evenTerrain", s.evenTerrain);
   flag("beamAssist", s.beamAssist);
   str("daylight", s.daylight);
