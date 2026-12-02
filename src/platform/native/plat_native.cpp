@@ -386,6 +386,14 @@ bool saveFile(const std::string& name, const std::string& mime, const Bytes& byt
   return ok;
 }
 
+Task<std::optional<PickedFile>> pickFile(std::string) {
+  co_await sleep(0);
+  if (native::filesToPick.empty()) co_return std::nullopt;
+  PickedFile f{native::filesToPick.front().first, std::move(native::filesToPick.front().second)};
+  native::filesToPick.erase(native::filesToPick.begin());
+  co_return f;
+}
+
 std::vector<std::string> languages() { return host().langs; }
 bool matchMedia(const std::string& query) {
   if (query.find("pointer: coarse") != std::string::npos) return host().coarse;

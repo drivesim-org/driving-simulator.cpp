@@ -180,10 +180,19 @@ void clearRoofs(LoadedTile& tile, const std::vector<Roof>& roofs) {
   }
   if (SectionArray* t = tile.data.get("trees")) {
     std::vector<float> out;
+    // (2.2, lane B: each tree's number for the world editor – UnpackedTile::treeIds – goes with its tree: with one
+    // tree taken out and the numbers left as they were, every later tree of the tile had its neighbour's number,
+    // and an edit of one changed another)
+    std::vector<int32_t>& ids = tile.data.treeIds;
+    const bool numbered = ids.size() == t->f32.size() / 5;
+    std::vector<int32_t> outIds;
     for (size_t i = 0; i + 4 < t->f32.size(); i += 5)
-      if (!under(t->f32[i], t->f32[i + 2], 1))
+      if (!under(t->f32[i], t->f32[i + 2], 1)) {
         for (size_t k = 0; k < 5; k++) out.push_back(t->f32[i + k]);
+        if (numbered) outIds.push_back(ids[i / 5]);
+      }
     t->f32 = std::move(out);
+    if (numbered) ids = std::move(outIds);
   }
 }
 

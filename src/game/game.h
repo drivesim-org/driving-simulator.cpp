@@ -155,10 +155,15 @@ class WorldTap;
 namespace patch {
 class PatchSet;
 class PatchStore;
+class AreaRules;
 }  // namespace patch
 namespace ed {
 class Editor;
 class Shell;
+class PatchesPanel;
+class ProgrammePanel;
+class AreasPanel;
+class NotesPanel;
 }  // namespace ed
 struct ResultSummary;
 struct RoadSource;
@@ -1158,6 +1163,23 @@ class Game {
   std::shared_ptr<patch::PatchStore> patchStore;
   std::shared_ptr<ed::Editor> editor;
   std::shared_ptr<ed::Shell> editorShell;
+  /** (lane C, S5) the patch manager: the player's patches as a list (ui/editor/patches.h) */
+  std::shared_ptr<ed::PatchesPanel> editorPatches;
+  /** (lane C, S4) the lights' programme in the inspector; the lights run while the editor is open; when the frame and the hours were last looked at (ms) */
+  std::shared_ptr<ed::ProgrammePanel> editorProgramme;
+  bool editorRun = false;
+  double editorFrameAt = 0;
+  double editorDarkAt = 0;
+  /** (lane C, S7) areas with rules: their screen; the rules asked by place, and what they said of traffic and people where the player is */
+  std::shared_ptr<ed::AreasPanel> editorAreas;
+  /** (lane C, S6) the editor's notes and the measuring tape (ui/editor/notes.h) */
+  std::shared_ptr<ed::NotesPanel> editorNotes;
+  std::shared_ptr<patch::AreaRules> areaRules;
+  double editorAreaAt = 0;
+  double areaTraffic = 1;
+  double areaPeople = 1;
+  void editorSignalChanged(int controller);
+  void signalFollowsDark(int controller);
   /** roads were changed in the editor: the vehicle is put into its lane anew when the editor is left */
   bool editorNetChanged = false;
   // --- editor S2: the changed roads in the route planner's network (world/routeoverlay.h) ---

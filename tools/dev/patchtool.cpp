@@ -3,6 +3,9 @@
 /**
  * The admin's tool for the world editor's patches (docs/EDITOR.md 3.4–3.6):
  *
+ *   patchtool apply --map DIR file.fspatch[.json] …    "apply a patch" in one command: check, then add – nothing
+ *                                                       is added if an operation of any of the files is orphaned or
+ *                                                       unsupported (--force: add all the same)
  *   patchtool check --map DIR file.fspatch[.json] …    what would happen to every operation on that map
  *                                                       (reads only the chunks and tiles the patches name;
  *                                                       exit 1 if an operation is orphaned or unsupported)
@@ -10,9 +13,16 @@
  *                                                       DIR/map.json ("patches": the last one applies last)
  *   patchtool remove --map DIR <patch id>               takes it off the list (the file stays)
  *   patchtool list --map DIR                            the patches the map lists
+ *   patchtool merge A B … -o OUT [--title TEXT]        several patches as one (a new id; "merged" names the old ones),
+ *                                                       in the order given, compacted
  *   patchtool convert IN OUT                            *.json: the readable form; anything else: the container
  *   patchtool describe FILE                             works out box, tiles, chunks and needs, writes it back
  *
+ * A region of map-assets instead of a map folder: `--assets DIR --region ID` in place of `--map DIR` (DIR: the folder
+ * with regions.json).  The patch is copied to the region's folder (DIR/regions/ID/patches/) and listed in the
+ * region's entry of regions.json – the region's own map.json, which a rebuild writes anew, stays as it is.
+ *
+ *   tools/t.sh patchtool apply --map /home/user/driving-simulator/public/map my.fspatch.json
  *   tools/t.sh patchtool check --map /home/user/driving-simulator/public/map my.fspatch.json
  */
 #include <cstdio>
@@ -69,6 +79,99 @@ bool load(const std::string& path, PatchDoc& doc) {
   return true;
 }
 
+/** JSON as JSON.stringify(value, null, 2) writes it (regions.json is kept that way). */
+void pretty(const Json& v, std::string& out, const std::string& pad) {
+  if (v.isArray()) {
+    if (v.array.empty()) {
+      out += "[]";
+      return;
+    }
+    out += "[\n";
+    for (size_t i = 0; i < v.array.size(); i++) {
+      out += pad + "  ";
+      pretty(v.array[i], out, pad + "  ");
+      out += i + 1 < v.array.size() ? ",\n" : "\n";
+    }
+    out += pad + "]";
+  } else if (v.isObject()) {
+    if (v.object.empty()) {
+      out += "{}";
+      return;
+    }
+    out += "{\n";
+    size_t i = 0;
+    for (const auto& m : v.object) {
+      out += pad + "  " + Json(m.first).stringify() + ": ";
+      pretty(m.second, out, pad + "  ");
+      out += ++i < v.object.size() ? ",\n" : "\n";
+    }
+    out += pad + "}";
+  } else {
+    out += v.stringify();
+  }
+}
+
+/**
+ * Where patches are listed: a map's own index (map.json of a map folder), or a region's entry in regions.json of
+ * map-assets.  Either way the patch files lie in `dir`/patches/ and are named relative to `dir`, the map's folder.
+ */
+struct Index {
+  /** the map's folder (map.json, w/, tiles/, patches/) */
+  std::string dir;
+  /** the file the list is in, its JSON, and – for regions.json – which region's entry */
+  std::string path;
+  Json json;
+  std::string region;
+
+  Json* holder() {
+    if (region.empty()) return &json;
+    if (!json.at("regions").isArray()) return nullptr;
+    for (Json& e : json.object.find("regions")->array)
+      if (e.at("id").asStr() == region) return &e;
+    return nullptr;
+  }
+  bool write() const {
+    std::string text;
+    if (region.empty()) {
+      text = json.stringify();
+    } else {
+      pretty(json, text, "");
+      text += "\n";
+    }
+    return writeFile(path, Bytes(text.begin(), text.end()));
+  }
+};
+
+/** The index the options name (false, and said why: it cannot be read). */
+bool openIndex(const std::string& map, const std::string& assets, const std::string& region, Index& out) {
+  Bytes bytes;
+  if (!assets.empty()) {
+    out.path = assets + "/regions.json";
+    out.region = region;
+    if (region.empty() || !readPlain(out.path, bytes) || !Json::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), out.json) || !out.json.isObject()) {
+      std::fprintf(stderr, "patchtool: %s cannot be read, or --region is missing\n", out.path.c_str());
+      return false;
+    }
+    const Json* e = out.holder();
+    if (!e) {
+      std::fprintf(stderr, "patchtool: %s lists no region \"%s\"\n", out.path.c_str(), region.c_str());
+      return false;
+    }
+    // (the region's folder: where its map.json is)
+    const std::string mapPath = e->at("map").isString() && !e->at("map").str.empty() ? e->at("map").str : "regions/" + region + "/map.json";
+    const size_t slash = mapPath.rfind('/');
+    out.dir = assets + "/" + (slash == std::string::npos ? std::string() : mapPath.substr(0, slash));
+    return true;
+  }
+  out.dir = map;
+  out.path = map + "/map.json";
+  if (!readPlain(out.path, bytes) || !Json::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), out.json) || !out.json.isObject()) {
+    std::fprintf(stderr, "patchtool: %s/map.json cannot be read (a map in pieces is needed)\n", map.c_str());
+    return false;
+  }
+  return true;
+}
+
 bool readMapIndex(const std::string& dir, Json& index) {
   Bytes bytes;
   if (!readPlain(dir + "/map.json", bytes) || !Json::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), index) || !index.isObject()) {
@@ -76,11 +179,6 @@ bool readMapIndex(const std::string& dir, Json& index) {
     return false;
   }
   return true;
-}
-
-bool writeMapIndex(const std::string& dir, const Json& index) {
-  const std::string text = index.stringify();
-  return writeFile(dir + "/map.json", Bytes(text.begin(), text.end()));
 }
 
 int check(const std::string& dir, const std::vector<std::string>& files) {
@@ -126,10 +224,12 @@ int check(const std::string& dir, const std::vector<std::string>& files) {
   return set.count(OpState::Orphaned) + set.count(OpState::Unsupported) > 0 ? 1 : 0;
 }
 
-int add(const std::string& dir, const std::string& file) {
-  Json index;
+int add(Index& ix, const std::string& file) {
+  const std::string& dir = ix.dir;
   PatchDoc doc;
-  if (!readMapIndex(dir, index) || !load(file, doc)) return 2;
+  Json* holder = ix.holder();
+  if (!holder || !load(file, doc)) return 2;
+  Json& index = *holder;
   describe(doc);
   const Bytes bytes = patchFile(doc);
   const std::string name = "patches/" + doc.id + patchFileEnding(doc);
@@ -160,14 +260,15 @@ int add(const std::string& dir, const std::string& file) {
   }
   if (!put) list.push(entry);
   index.set("patches", std::move(list));
-  if (!writeMapIndex(dir, index)) return 2;
-  std::printf("%s: %zu operations, listed in %s/map.json as %s%s\n", doc.id.c_str(), doc.ops.size(), dir.c_str(), name.c_str(), put ? " (replaced)" : "");
+  if (!ix.write()) return 2;
+  std::printf("%s: %zu operations, listed in %s as %s%s\n", doc.id.c_str(), doc.ops.size(), ix.path.c_str(), name.c_str(), put ? " (replaced)" : "");
   return 0;
 }
 
-int removeOrList(const std::string& dir, const std::string& id) {
-  Json index;
-  if (!readMapIndex(dir, index)) return 2;
+int removeOrList(Index& ix, const std::string& id) {
+  Json* holder = ix.holder();
+  if (!holder) return 2;
+  Json& index = *holder;
   Json list = index.at("patches").isArray() ? index.at("patches") : Json::makeArray();
   if (id.empty()) {
     for (const Json& e : list.array)
@@ -183,11 +284,66 @@ int removeOrList(const std::string& dir, const std::string& id) {
   }
   if (list.array.empty()) index.object.erase("patches");
   else index.set("patches", std::move(list));
-  return writeMapIndex(dir, index) ? 0 : 2;
+  return ix.write() ? 0 : 2;
+}
+
+/** Several patches as one: the operations in the order given, what each one made keeps a name of its own. */
+int merge(const std::vector<std::string>& files, const std::string& out, const std::string& title) {
+  PatchDoc all;
+  all.id = newPatchId();
+  all.created = patchTime(plat::dateMs());
+  Json merged = Json::makeArray();
+  std::string titles;
+  bool sections = false;
+  for (size_t i = 0; i < files.size(); i++) {
+    PatchDoc d;
+    if (!load(files[i], d)) return 2;
+    sections = sections || !d.sections.empty();
+    merged.push(Json(d.id));
+    titles += (titles.empty() ? "" : " + ") + (d.title.empty() ? d.id : d.title);
+    if (all.game < d.game) all.game = d.game;
+    if (all.licence.empty()) all.licence = d.licence;
+    else if (!d.licence.empty() && d.licence != all.licence) std::fprintf(stderr, "patchtool: %s is under %s, the first patch under %s – the merged one says %s\n", files[i].c_str(), d.licence.c_str(), all.licence.c_str(), all.licence.c_str());
+    if (!d.author.empty() && all.author.find(d.author) == std::string::npos) all.author += (all.author.empty() ? "" : ", ") + d.author;
+    for (const Base& b : d.base) {
+      bool have = false;
+      for (const Base& h : all.base) have = have || (h.region == b.region && h.generated == b.generated && h.patched == b.patched);
+      if (!have) all.base.push_back(b);
+    }
+    for (const Json* list : {&d.sources, &d.assets}) {
+      Json& into = list == &d.sources ? all.sources : all.assets;
+      if (!list->isArray()) continue;
+      if (!into.isArray()) into = Json::makeArray();
+      for (const Json& e : list->array) into.push(e);
+    }
+    // what a patch made is named "<patch id>:<the add's id>": both get new names, and whoever refers to them follows
+    const std::string prefix = "m" + std::to_string(i + 1) + "-";
+    for (Op o : d.ops) {
+      if (!o.id.empty()) o.id = prefix + o.id;
+      if (!o.t.p.empty() && o.t.p.rfind(d.id + ":", 0) == 0) o.t.p = all.id + ":" + prefix + o.t.p.substr(d.id.size() + 1);
+      all.ops.push_back(std::move(o));
+    }
+    for (auto& s : d.sections) all.sections.push_back(std::move(s));
+  }
+  all.title = !title.empty() ? title : titles.substr(0, 120);
+  all.more = Json::makeObject();
+  all.more.set("merged", std::move(merged));
+  compact(all.ops);
+  describe(all);
+  if (all.ops.size() > MAX_OPS) {
+    std::fprintf(stderr, "patchtool: %zu operations – more than a patch may have (%zu)\n", all.ops.size(), MAX_OPS);
+    return 1;
+  }
+  if (!writeFile(out, patchFile(all))) return 2;
+  std::printf("%s: %zu operations from %zu patches, written to %s\n", all.id.c_str(), all.ops.size(), files.size(), out.c_str());
+  return 0;
 }
 
 int usage() {
-  std::fputs("usage: patchtool check --map DIR FILE… | add --map DIR FILE | remove --map DIR ID | list --map DIR | convert IN OUT | describe FILE\n", stderr);
+  std::fputs("usage: patchtool apply [--force] WHERE FILE… | check WHERE FILE… | add WHERE FILE | remove WHERE ID | list WHERE |\n"
+             "                 merge A B … -o OUT [--title TEXT] | convert IN OUT | describe FILE\n"
+             "       WHERE: --map DIR (a map folder with map.json)  or  --assets DIR --region ID (regions.json of map-assets)\n",
+             stderr);
   return 2;
 }
 
@@ -195,18 +351,45 @@ int usage() {
 
 int main(int argc, char** argv) {
   std::vector<std::string> args;
-  std::string map;
+  std::string map, assets, region, out, title;
+  bool force = false;
   for (int i = 1; i < argc; i++) {
     if (!std::strcmp(argv[i], "--map") && i + 1 < argc) map = argv[++i];
+    else if (!std::strcmp(argv[i], "--assets") && i + 1 < argc) assets = argv[++i];
+    else if (!std::strcmp(argv[i], "--region") && i + 1 < argc) region = argv[++i];
+    else if (!std::strcmp(argv[i], "-o") && i + 1 < argc) out = argv[++i];
+    else if (!std::strcmp(argv[i], "--title") && i + 1 < argc) title = argv[++i];
+    else if (!std::strcmp(argv[i], "--force")) force = true;
     else args.emplace_back(argv[i]);
   }
   if (args.empty()) return usage();
   const std::string cmd = args[0];
   args.erase(args.begin());
-  if (cmd == "check" && !map.empty() && !args.empty()) return check(map, args);
-  if (cmd == "add" && !map.empty() && args.size() == 1) return add(map, args[0]);
-  if (cmd == "remove" && !map.empty() && args.size() == 1) return removeOrList(map, args[0]);
-  if (cmd == "list" && !map.empty() && args.empty()) return removeOrList(map, "");
+  if (cmd == "merge" && !out.empty() && !args.empty()) return merge(args, out, title);
+  const bool where = !map.empty() || (!assets.empty() && !region.empty());
+  if (where && (cmd == "check" || cmd == "apply" || cmd == "add" || cmd == "remove" || cmd == "list")) {
+    Index ix;
+    if (!openIndex(map, assets, region, ix)) return 2;
+    if (cmd == "check" && !args.empty()) return check(ix.dir, args);
+    if (cmd == "apply" && !args.empty()) {
+      // "apply a patch": what the applier would do with it is printed – and only what applies cleanly is listed
+      const int checked = check(ix.dir, args);
+      if (checked == 2) return 2;
+      if (checked != 0 && !force) {
+        std::fputs("patchtool: not added – operations are orphaned or unsupported (see above; --force adds all the same)\n", stderr);
+        return 1;
+      }
+      for (const std::string& f : args) {
+        const int r = add(ix, f);
+        if (r != 0) return r;
+      }
+      return 0;
+    }
+    if (cmd == "add" && args.size() == 1) return add(ix, args[0]);
+    if (cmd == "remove" && args.size() == 1) return removeOrList(ix, args[0]);
+    if (cmd == "list" && args.empty()) return removeOrList(ix, "");
+    return usage();
+  }
   if ((cmd == "convert" && args.size() == 2) || (cmd == "describe" && args.size() == 1)) {
     PatchDoc doc;
     if (!load(args[0], doc)) return 2;

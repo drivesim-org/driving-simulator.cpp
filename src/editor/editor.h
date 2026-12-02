@@ -25,6 +25,7 @@
 #include "editor/session.h"
 #include "editor/tools/roadregen.h"
 #include "patch/apply.h"
+#include "patch/arearules.h"
 #include "patch/store.h"
 #include "render/tiles.h"
 #include "world/loader.h"
@@ -42,7 +43,11 @@ struct EditorHost {
   std::string game;
   /** the height a thing stands at (a pavement, the roadside, the terrain); null: the terrain's */
   std::function<double(double x, double z, double yRef)> ground;
-  /** a layer was shown or hidden ('signs' | 'objects' | 'trees' | 'roads' | 'buildings') */
+  /** (lane C, S4) a signal controller's record was replaced in the world: the running lights read it again */
+  std::function<void(int controller)> signalChanged;
+  /** (lane C, S5) the name put into the patches made here ('' or null: none) */
+  std::function<std::string()> author;
+  /** a layer was shown or hidden ('signs' | 'objects' | 'trees' | 'cars' | 'roads' | 'buildings') */
   std::function<void(const std::string& layer, bool on)> showLayer;
   /** roads were changed (the lanes and whoever follows them know already): for what keeps to a road by itself */
   std::function<void()> netChanged;
@@ -100,8 +105,20 @@ class Editor {
   bool remove();
   /** another one like it, a few metres beside it – selected afterwards */
   bool duplicate();
-  /** A new thing of a kind ('sign' | 'object' | 'tree') at a place, with the members given (others: usual ones) – selected afterwards. */
+  /** A new thing of a kind ('sign' | 'object' | 'tree' | 'parked') at a place, with the members given (others: usual ones) – selected afterwards. */
   bool add(const std::string& kind, double x, double z, Json v = Json());
+
+  // --- lane B (signs, things): a step of several operations, made by a tool (editor/tools) ---
+  /**
+   * A step as a tool made it – any operations the applier knows, on any things – put in force like the
+   * changes above.  Afterwards `select` is selected (an empty ref: what was selected, found again).
+   * False: the step is empty, or it changes a road on a map that has no chunks to change it through.
+   */
+  bool apply(Step step, const patch::Ref& select = patch::Ref());
+  /** the height a thing stands at there (the roadside, a pavement, the terrain; NaN: not known) */
+  double standAt(double x, double z, double yRef = JS_NAN) const { return groundAt(x, z, yRef); }
+  // (several things selected: `others`, `adding`, `all()` – above, with S2)
+  // --- end lane B ---
 
   bool undo();
   bool redo();
@@ -114,7 +131,57 @@ class Editor {
    * "Done": the steps in force as a patch – kept on the device, handed to the player as a file, and
    * applied from now on as one of the player's own; a new, empty session begins.  None: nothing was changed.
    */
-  std::optional<Finished> finish(const std::string& title = "");
+  std::optional<Finished> finish(const std::string& title = "", bool download = true);
+
+  // --- lane C (S5): the player's patches on the device (editor/patches.cpp) ---
+  /** A stored patch of this map becomes the work in progress again.  False: there is work in progress, or no such patch. */
+  bool openPatch(const std::string& id);
+  /** Is that patch the one being worked on now? */
+  bool editing(const std::string& id) const { return session.id == id && !session.empty(); }
+  /** The list's switch: the patch applies, or does not – at once. */
+  bool setPatchOn(const std::string& id, bool on);
+  /** Gone from the device (not the one being worked on). */
+  bool deletePatch(const std::string& id);
+  bool renamePatch(const std::string& id, const std::string& title);
+  /** A patch from a file: kept and, if it is of this map, applied.  Its id ('' and `why`: it was not taken). */
+  std::string importPatch(const Bytes& file, std::string* why = nullptr);
+  /** A stored patch handed to the player as a file again; its name ('' it could not be done). */
+  std::string exportPatch(const std::string& id);
+  const EditorHost& host() const { return host_; }
+
+  // --- lane C (S4): traffic lights (editor/tools/signal_edit.cpp) ---
+  /** The controller of that number becomes the selection (kind 'signal'); false: it is not loaded. */
+  bool selectSignal(int controller);
+  /** … the one of the junction with lights nearest to a place. */
+  bool selectSignalNear(double x, double z, double within = 30);
+  /** Several members of the selected thing's record in one step (one operation); a null value takes a member away. */
+  bool setMembers(const Json& values, const std::string& label = "");
+  /** The selected controller as the map's own file has it – one step, like any other change. */
+  Task<bool> restoreSignal();
+
+  // --- lane C (S7): areas with rules (editor/tools/area_edit.cpp) ---
+  /** The areas there are: those of every patch in use and of the work in progress. */
+  std::vector<patch::AreaRule> areas() const;
+  /** A new area – its outline (x, z, …: three corners or more) and its rules – selected afterwards. */
+  bool addArea(const std::vector<double>& outline, const Json& rule);
+  /** The area a ref names becomes the selection. */
+  bool selectArea(const std::string& p);
+  /** A rule of the selected area gets another value (null: the area has that rule no more); one step. */
+  bool setAreaRule(const std::string& name, const Json& value);
+  /** The selected area is gone. */
+  bool removeArea();
+  /** The signs of the selected area's zone put up where roads cross its edge (one step); how many. */
+  int placeZoneSigns();
+
+  // --- lane C (S6): notes at a place (editor/tools/note_edit.cpp) ---
+  /** The notes there are: those of every patch in use and of the work in progress. */
+  std::vector<patch::Note> notes() const;
+  /** A new note at a place.  False: it has no text. */
+  bool addNote(double x, double z, const std::string& text);
+  /** A note ("<patch id>:<its id>") gets another text or is dealt with / open again (written anew: one step). */
+  bool setNote(const std::string& p, const std::string& text, bool done);
+  bool removeNote(const std::string& p);
+  // --- end lane C ---
 
   /** The session kept on the device from the last time (if it is of this map): its steps are in force again. */
   bool restore();
@@ -161,6 +228,10 @@ class Editor {
   /** S2: the others selected, found again */
   void reselectOthers();
   void watchTiles();
+  /** (lane C, S4) a controller's record made anew from its chunk's file and the patches, and put into the world */
+  Task<void> applySignal(patch::Ref ref);
+  /** (lane C) a stored patch into or out of the map's set – the work in progress stays the last to apply – and what it touches made anew */
+  void usePatch(const std::shared_ptr<patch::PatchDoc>& doc, bool on);
 };
 
 }  // namespace fs::ed

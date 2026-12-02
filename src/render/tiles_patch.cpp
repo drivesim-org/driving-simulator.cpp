@@ -28,6 +28,8 @@ bool TileManager::retile(const std::string& key) {
     tile.data.header.objects = tile.base->objects;
     if (SectionArray* trees = tile.data.get("trees")) trees->f32 = tile.base->trees;
     tile.data.treeIds.clear();
+    tile.data.parkedCars() = tile.base->cars;
+    tile.data.carIds.clear();
     if (patchTile) patchTile(tile.data);
     tile.header.signs = tile.data.header.signs;
     tile.header.objects = tile.data.header.objects;

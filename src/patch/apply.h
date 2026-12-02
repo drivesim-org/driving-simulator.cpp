@@ -16,7 +16,7 @@
  * applied to a guess), unsupported (this game cannot do it).
  *
  * This stage handles: `set` on roads, junctions and signal controllers; `set`, `add`, `del`
- * on signs, objects and trees; `area` rules that are attributes of roads (zone, limit,
+ * on signs, objects, trees and parked cars; `area` rules that are attributes of roads (zone, limit,
  * urban, lit, access); notes.  `hide` is the editor's own and changes nothing.
  */
 #pragma once
@@ -102,7 +102,24 @@ class PatchSet {
    * height, kind per tree and `treeIds` one number each; `ground(x, z)` is the terrain's height.
    */
   void applyLists(const std::string& key, double cx, double cz, double size, std::vector<SignPost>& signs, std::vector<TileObject>& objects, std::vector<float>& trees,
-                  std::vector<int32_t>& treeIds, const std::function<double(double x, double z)>& ground);
+                  std::vector<int32_t>& treeIds, const std::function<double(double x, double z)>& ground,
+                  // (lane B) the cars parked there (kind 'parked': x, y, z, yaw, model, colour) and one number each; null: the tile has none to change
+                  std::vector<ParkedCar>* cars = nullptr, std::vector<int32_t>* carIds = nullptr);
+
+  // --- lane B (signs): the game's own signs ---
+  /**
+   * The posts the game adds to a tile itself (signs.json.gz – world/extrasigns.h mergeInto): put into the
+   * tile's list of posts before the operations are applied, so that a patch can change them, take them away,
+   * and change the plates of a post of the tile that the game gives other plates.  Null: the game adds none.
+   */
+  std::function<void(const std::string& key, std::vector<SignPost>& signs)> gameSigns;
+  /**
+   * `hide` ("delete for now", docs/EDITOR.md 4.7) takes the things of the tiles' lists away as `del` does – in
+   * the editor, which sets this; a game leaves it off, and a hidden thing is there.  (Set before the tiles are read,
+   * or followed by making the tiles anew.)
+   */
+  bool hiding = false;
+  // --- end lane B ---
 
   /** The ref of a thing a patch made, from its `ed` (-2 and below); an empty ref for anything else. */
   Ref madeBy(int32_t ed) const;

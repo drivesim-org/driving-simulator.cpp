@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "patch/store_upload.h"
+
+namespace fs::patch {
+
+namespace {
+
+const char* const API = "/api/v1";
+
+Task<plat::Response> ask(const PatchFetch& fetch, plat::Request req) { return fetch ? fetch(std::move(req)) : plat::fetch(std::move(req)); }
+
+void append(Bytes& to, const std::string& text) { to.insert(to.end(), text.begin(), text.end()); }
+
+}  // namespace
+
+Task<PatchServer> askPatchServer(std::string server, PatchFetch fetch) {
+  PatchServer out;
+  if (server.empty()) co_return out;
+  plat::Request info;
+  info.url = server + API + "/info";
+  info.cache = "no-store";
+  const plat::Response res = co_await ask(fetch, std::move(info));
+  Json j;
+  if (!res.ok() || !Json::parse(res.text(), j) || !j.isObject()) co_return out;
+  out.reached = true;
+  // (features are discovered, never assumed – the server's PROTOCOL.md)
+  if (j.at("capabilities").isArray())
+    for (const Json& c : j.at("capabilities").array)
+      if (c.isString() && c.str == "patches") out.takes = true;
+  out.maxBytes = j.at("limits").at("patchBytes").asNum();
+  if (j.at("patchLicences").isArray())
+    for (const Json& l : j.at("patchLicences").array)
+      if (l.isString()) out.licences.push_back(l.str);
+  co_return out;
+}
+
+plat::Request patchUploadRequest(const PatchDoc& doc, const std::string& region, const std::string& server, const std::string& token) {
+  const Bytes file = patchFile(doc);
+  Json meta = Json::makeObject();
+  meta.set("id", Json(doc.id));
+  meta.set("title", Json(doc.title));
+  meta.set("region", Json(region));
+  meta.set("game", Json(doc.game));
+  meta.set("licence", Json(doc.licence));
+  meta.set("ops", Json(static_cast<double>(doc.ops.size())));
+  meta.set("bytes", Json(static_cast<double>(file.size())));
+  // (a line that is in neither part: the id has only letters, digits, '-' and '_', and the file does not begin a line with dashes and it)
+  const std::string boundary = "----fahrsim-" + doc.id + "-7MA4YWxkTrZu0gW";
+  plat::Request req;
+  req.url = server + API + "/patches";
+  req.method = "POST";
+  req.headers.push_back({"Content-Type", "multipart/form-data; boundary=" + boundary});
+  if (!token.empty()) req.headers.push_back({"Authorization", "Bearer " + token});
+  req.cache = "no-store";
+  append(req.body, "--" + boundary + "\r\nContent-Disposition: form-data; name=\"meta\"\r\nContent-Type: application/json\r\n\r\n" + meta.stringify() + "\r\n");
+  append(req.body, "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + doc.id + patchFileEnding(doc) +
+                       "\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+  req.body.insert(req.body.end(), file.begin(), file.end());
+  append(req.body, "\r\n--" + boundary + "--\r\n");
+  return req;
+}
+
+Task<PatchSent> sendPatch(std::shared_ptr<PatchStore> store, std::string id, std::string server, std::string token, PatchFetch fetch) {
+  PatchSent out;
+  if (!store || server.empty()) {
+    out.unsupported = true;
+    co_return out;
+  }
+  const PatchServer info = co_await askPatchServer(server, fetch);
+  if (!info.takes) {
+    out.unsupported = true;
+    co_return out;
+  }
+  const std::shared_ptr<PatchDoc> doc = store->get(id);
+  const StoredPatch* have = store->byId(id);
+  if (!doc || !have) {
+    out.error = "gone";
+    co_return out;
+  }
+  const std::string region = have->region;
+  if (info.maxBytes > 0 && static_cast<double>(patchFile(*doc).size()) > info.maxBytes) {
+    out.status = 413;
+    out.error = "too_large";
+    co_return out;
+  }
+  const plat::Response res = co_await ask(fetch, patchUploadRequest(*doc, region, server, token));
+  out.status = res.status;
+  Json j;
+  const bool parsed = Json::parse(res.text(), j) && j.isObject();
+  if (res.ok() && parsed && j.at("patch").isObject()) {
+    out.ok = true;
+    out.state = j.at("patch").at("state").asStr();
+    // (changed while the answer came: what was sent is not what is kept now)
+    const std::shared_ptr<PatchDoc> now = store->get(id);
+    if (now && patchText(*now) == patchText(*doc)) store->markSent(id, out.state);
+  } else {
+    out.error = parsed ? j.at("error").asStr() : std::string();
+  }
+  co_return out;
+}
+
+Task<int> refreshPatchStates(std::shared_ptr<PatchStore> store, std::string server, std::string token, PatchFetch fetch) {
+  int changed = 0;
+  if (!store || server.empty()) co_return changed;
+  bool any = false;
+  for (const StoredPatch& p : store->list) any = any || p.sent;
+  if (!any) co_return changed;
+  const auto take = [&](const Json& list, const char* fixed) {
+    if (!list.isArray()) return;
+    for (const Json& e : list.array) {
+      const std::string id = e.at("id").asStr();
+      const std::string state = fixed ? std::string(fixed) : e.at("state").asStr();
+      const StoredPatch* p = store->byId(id);
+      if (!p || !p->sent || p->state == state || state.empty()) continue;
+      store->markSent(id, state);
+      changed++;
+    }
+  };
+  if (!token.empty()) {
+    plat::Request req;
+    req.url = server + API + "/patches?mine=1";
+    req.headers.push_back({"Authorization", "Bearer " + token});
+    req.cache = "no-store";
+    const plat::Response res = co_await ask(fetch, std::move(req));
+    Json j;
+    if (res.ok() && Json::parse(res.text(), j)) take(j.at("patches"), nullptr);
+  }
+  plat::Request req;
+  req.url = server + API + "/patches/applied";
+  req.cache = "no-store";
+  const plat::Response res = co_await ask(fetch, std::move(req));
+  Json j;
+  if (res.ok() && Json::parse(res.text(), j)) take(j.at("patches"), "applied");
+  co_return changed;
+}
+
+}  // namespace fs::patch

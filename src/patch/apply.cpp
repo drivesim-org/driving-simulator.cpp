@@ -214,6 +214,47 @@ struct Trees {
   }
 };
 
+/** (lane B) the cars parked in a tile */
+struct Cars {
+  std::vector<ParkedCar>& list;
+  std::vector<int32_t>& ids;
+  static constexpr double NEAR = 1.5;
+  size_t size() const { return list.size(); }
+  double x(size_t i) const { return list[i].x; }
+  double z(size_t i) const { return list[i].z; }
+  int32_t ed(size_t i) const { return ids[i]; }
+  std::string code(size_t) const { return std::string(); }
+  Json json(size_t i) const {
+    const ParkedCar& c = list[i];
+    Json j = Json::makeObject();
+    j.set("x", Json(std::round(c.x * 100) / 100));
+    j.set("y", Json(std::round(c.y * 100) / 100));
+    j.set("z", Json(std::round(c.z * 100) / 100));
+    j.set("yaw", Json(std::round(c.yaw * 10000) / 10000));
+    j.set("model", Json(c.model));
+    j.set("colour", Json(c.colour));
+    return j;
+  }
+  void put(size_t i, const Json& j) {
+    ParkedCar& c = list[i];
+    if (j.at("x").isNumber()) c.x = j.at("x").number;
+    if (j.at("y").isNumber()) c.y = j.at("y").number;
+    if (j.at("z").isNumber()) c.z = j.at("z").number;
+    if (j.at("yaw").isNumber()) c.yaw = j.at("yaw").number;
+    if (j.at("model").isNumber()) c.model = std::clamp(static_cast<int>(j.at("model").number), 0, PARKED_MODEL_COUNT - 1);
+    if (j.at("colour").isNumber()) c.colour = std::clamp(static_cast<int>(j.at("colour").number), 0, PARKED_COLOUR_COUNT - 1);
+  }
+  void erase(size_t i) {
+    list.erase(list.begin() + static_cast<long>(i));
+    ids.erase(ids.begin() + static_cast<long>(i));
+  }
+  void push(const Json& j, int32_t ed) {
+    list.emplace_back();
+    ids.push_back(ed);
+    put(ids.size() - 1, j);
+  }
+};
+
 }  // namespace
 
 const char* opStateName(OpState s) {
@@ -307,6 +348,7 @@ void PatchSet::index() {
   byTile_.clear();
   net_.clear();
   areas_.clear();
+  std::vector<std::pair<At, std::string>> goneAreas;
   const auto tileOf = [](double x, double z) { return tileKey(gridIndex(x, TILE), gridIndex(z, TILE)); };
   for (size_t pi = 0; pi < patches.size(); pi++) {
     const PatchDoc& d = *patches[pi].doc;
@@ -316,6 +358,12 @@ void PatchSet::index() {
       const std::string& kind = !o.t.empty() ? o.t.k : o.k;
       if (o.op == "hide") {
         mark(at, OpState::Applied);
+        // (lane B: in the editor a hidden thing of a tile's list is gone, as if deleted)
+        const bool placed = kind == "sign" || kind == "object" || kind == "tree" || kind == "parked";
+        if (hiding && placed) {
+          if (o.t.at.size() >= 2) byTile_[tileOf(o.t.at[0], o.t.at[1])].push_back(at);
+          else if (!o.t.tile.empty()) byTile_[o.t.tile].push_back(at);
+        }
         continue;
       }
       if (o.op == "content" && o.k == "note") {
@@ -326,7 +374,23 @@ void PatchSet::index() {
         areas_.push_back(at);
         continue;
       }
-      const bool list = kind == "sign" || kind == "object" || kind == "tree";
+      // (lane C, S6: a note taken away again – it is none for `notes()`; said to be applied if there is such a note)
+      if (o.op == "del" && kind == "note") {
+        bool found = false;
+        const size_t colon = o.t.p.rfind(':');
+        if (colon != std::string::npos)
+          if (const Loaded* l = byId(o.t.p.substr(0, colon)))
+            for (const Op& made : l->doc->ops) found = found || (made.op == "content" && made.k == "note" && made.id == o.t.p.substr(colon + 1));
+        mark(at, found ? OpState::Applied : OpState::Orphaned, found ? "" : "no such note");
+        continue;
+      }
+      // (lane C, S7: an area taken away again – by its own patch or a later one)
+      if (o.op == "del" && kind == "area") {
+        if (o.t.p.empty()) mark(at, OpState::Orphaned, "an area is named by the patch that made it");
+        else goneAreas.push_back({at, o.t.p});
+        continue;
+      }
+      const bool list = kind == "sign" || kind == "object" || kind == "tree" || kind == "parked";
       const bool net = kind == "edge" || kind == "node" || kind == "signal";
       if (list && (o.op == "set" || o.op == "del")) {
         if (o.t.at.size() >= 2) byTile_[tileOf(o.t.at[0], o.t.at[1])].push_back(at);
@@ -341,6 +405,29 @@ void PatchSet::index() {
         mark(at, OpState::Unsupported, "this game cannot apply '" + o.op + "' to '" + kind + "'");
       }
     }
+  }
+  // (lane C, S7) the areas that were deleted are out of the list; a `del` that finds its area is applied
+  for (const auto& [del, p] : goneAreas) {
+    bool found = false;
+    for (size_t i = 0; i < areas_.size(); i++) {
+      const At& a = areas_[i];
+      const PatchDoc& d = *patches[static_cast<size_t>(a.patch)].doc;
+      const Op& o = d.ops[static_cast<size_t>(a.op)];
+      if (o.id.empty() || d.id + ":" + o.id != p) continue;
+      mark(a, OpState::Obsolete, "deleted again");
+      areas_.erase(areas_.begin() + static_cast<long>(i));
+      found = true;
+      break;
+    }
+    mark(del, found ? OpState::Applied : OpState::Orphaned, found ? "" : "no such area");
+  }
+  // … and an area all of whose rules are asked for by place (patch/arearules.h) is in force as it stands
+  for (const At& a : areas_) {
+    const Op& o = patches[static_cast<size_t>(a.patch)].doc->ops[static_cast<size_t>(a.op)];
+    if (o.p.size() < 6 || !o.rule.isObject() || o.rule.object.empty()) continue;
+    bool byPlace = true;
+    for (const auto& m : o.rule.object) byPlace = byPlace && (m.first == "traffic" || m.first == "people");
+    if (byPlace) mark(a, OpState::Applied);
   }
 }
 
@@ -394,18 +481,49 @@ long findThing(const List& l, const Ref& t, bool byNumber, int32_t made, const s
 }  // namespace
 
 void PatchSet::applyLists(const std::string& key, double cx, double cz, double size, std::vector<SignPost>& signs, std::vector<TileObject>& objects, std::vector<float>& trees,
-                          std::vector<int32_t>& treeIds, const std::function<double(double x, double z)>& ground) {
+                          std::vector<int32_t>& treeIds, const std::function<double(double x, double z)>& ground, std::vector<ParkedCar>* cars, std::vector<int32_t>* carIds) {
   index();
   for (size_t i = 0; i < signs.size(); i++) signs[i].ed = static_cast<int32_t>(i);
   for (size_t i = 0; i < objects.size(); i++) objects[i].ed = static_cast<int32_t>(i);
   treeIds.resize(trees.size() / 5);
   for (size_t i = 0; i < treeIds.size(); i++) treeIds[i] = static_cast<int32_t>(i);
+  std::vector<ParkedCar> noCars;
+  std::vector<int32_t> noCarIds;
+  if (!cars || !carIds) {
+    cars = &noCars;
+    carIds = &noCarIds;
+  }
+  carIds->resize(cars->size());
+  for (size_t i = 0; i < carIds->size(); i++) (*carIds)[i] = static_cast<int32_t>(i);
+  // (lane B: the posts the game adds itself come before the operations – they can be changed like the tile's own)
+  if (gameSigns) gameSigns(key, signs);
+  // (lane C, S7) "no trees here": the trees of the tile that stand in such an area go (those a patch plants afterwards stay)
+  for (const At& at : areas_) {
+    const Op& o = patches[static_cast<size_t>(at.patch)].doc->ops[static_cast<size_t>(at.op)];
+    if (o.p.size() < 6 || !o.rule.isObject() || !o.rule.at("trees").isNumber() || o.rule.at("trees").number != 0) continue;
+    double x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
+    for (size_t i = 0; i + 1 < o.p.size(); i += 2) {
+      x0 = std::min(x0, o.p[i]);
+      x1 = std::max(x1, o.p[i]);
+      z0 = std::min(z0, o.p[i + 1]);
+      z1 = std::max(z1, o.p[i + 1]);
+    }
+    if (x1 < cx - size / 2 || x0 > cx + size / 2 || z1 < cz - size / 2 || z0 > cz + size / 2) continue;
+    for (size_t i = treeIds.size(); i-- > 0;) {
+      const double x = trees[i * 5], z = trees[i * 5 + 2];
+      if (x < x0 || x > x1 || z < z0 || z > z1 || !pointInRing(x, z, o.p)) continue;
+      trees.erase(trees.begin() + static_cast<long>(i * 5), trees.begin() + static_cast<long>(i * 5 + 5));
+      treeIds.erase(treeIds.begin() + static_cast<long>(i));
+    }
+    mark(at, OpState::Applied);
+  }
   const auto found = byTile_.find(key);
   if (found == byTile_.end()) return;
   const auto inside = [&](double x, double z) { return x >= cx - size / 2 && x < cx + size / 2 && z >= cz - size / 2 && z < cz + size / 2; };
   Signs signList{signs};
   Objects objectList{objects};
   Trees treeList{trees, treeIds};
+  Cars carList{*cars, *carIds};
   const auto one = [&](auto& list, const At& at, const PatchDoc& d, const Op& o) {
     if (o.op == "add") {
       Json rec = o.v;
@@ -422,7 +540,7 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
       mark(at, OpState::Orphaned, i == -2 ? "more than one thing there could be meant" : "nothing like it is there");
       return;
     }
-    if (o.op == "del") {
+    if (o.op == "del" || o.op == "hide") {
       list.erase(static_cast<size_t>(i));
       mark(at, OpState::Applied);
       return;
@@ -452,6 +570,7 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     const std::string& kind = !o.t.empty() ? o.t.k : o.k;
     if (kind == "sign") one(signList, at, d, o);
     else if (kind == "object") one(objectList, at, d, o);
+    else if (kind == "parked") one(carList, at, d, o);
     else one(treeList, at, d, o);
   }
 }
@@ -467,7 +586,7 @@ void PatchSet::applyTile(UnpackedTile& tile) {
   const SectionArray* hgt = tile.get("hgt");
   const bool plain = hgt && hgt->type == SectionType::U16 && h.terrainN > 1 && hgt->u16.size() >= static_cast<size_t>(h.terrainN) * static_cast<size_t>(h.terrainN);
   const auto ground = [&](double x, double z) { return plain ? tileGround(h, hgt->u16, x, z) : JS_NAN; };
-  applyLists(key, h.cx, h.cz, h.size, tile.header.signs, tile.header.objects, trees ? trees->f32 : none, tile.treeIds, ground);
+  applyLists(key, h.cx, h.cz, h.size, tile.header.signs, tile.header.objects, trees ? trees->f32 : none, tile.treeIds, ground, &tile.parkedCars(), &tile.carIds);
 }
 
 // --- the road network -----------------------------------------------------------------------------------
@@ -682,7 +801,7 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     if (boxed && (x1 < bx0 - CHUNK || x0 > bx1 + CHUNK || z1 < bz0 - CHUNK || z0 > bz1 + CHUNK)) continue;
     const Json& r = o.rule;
     bool known = false;
-    for (const char* name : {"zone", "limit", "urban", "lit", "access"}) known = known || !r.at(name).isNull();
+    for (const char* name : {"zone", "limit", "urban", "lit", "access", "out", "trees", "traffic", "people"}) known = known || !r.at(name).isNull();
     if (!known) {
       mark(at, OpState::Unsupported, "this game knows none of the area's rules");
       continue;
@@ -714,6 +833,15 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
       flag("lit", EF_LIT);
       if (r.at("access").isNumber()) e.ac = static_cast<int>(r.at("access").number);
     }
+    // (lane C, S7) the lights in the area are out of order as often as the area says – unless a light says so itself
+    if (r.at("out").isNumber()) {
+      for (auto& entry : chunk.signals) {
+        SignalControllerJson& c = entry.second;
+        if (c.out || c.x < x0 || c.x > x1 || c.z < z0 || c.z > z1 || !pointInRing(c.x, c.z, o.p)) continue;
+        c.out = r.at("out").number;
+        any = true;
+      }
+    }
     if (any) mark(at, OpState::Applied);
   }
 }
@@ -722,9 +850,15 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
 
 std::vector<Note> PatchSet::notes() const {
   std::vector<Note> out;
+  // (lane C, S6: without those a later operation deleted)
+  std::vector<std::string> gone;
+  for (const Loaded& l : patches)
+    for (const Op& o : l.doc->ops)
+      if (o.op == "del" && o.t.k == "note" && !o.t.p.empty()) gone.push_back(o.t.p);
   for (const Loaded& l : patches) {
     for (const Op& o : l.doc->ops) {
       if (o.op != "content" || o.k != "note") continue;
+      if (!o.id.empty() && std::find(gone.begin(), gone.end(), l.doc->id + ":" + o.id) != gone.end()) continue;
       Note n;
       n.patch = l.doc->id;
       n.id = o.id;

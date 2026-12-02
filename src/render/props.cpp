@@ -51,7 +51,53 @@ GeometryPtr lampGeometry() {
   return merged({pole, arm, head});
 }
 
+// ---- 2.2 (the world editor; not in 1.7.7): the small things beside the road a patch can place.
+// Each stands on y = 0 and looks along -Z (the instance's yaw turns it), in colours of its own.
+
+/** A traffic mirror at a blind exit: a round, red-rimmed glass on a post. */
+GeometryPtr mirrorGeometry() {
+  const GeometryPtr pole = colored(cylinderGeometry(0.04, 0.04, 2.5, 6, 1, true)->translate(0, 1.25, 0).shared_from_this(), 0x8b9094);
+  const GeometryPtr rim = colored(cylinderGeometry(0.42, 0.42, 0.05, 20)->rotateX(PI / 2).translate(0, 2.75, -0.02).shared_from_this(), 0xc8281e);
+  const GeometryPtr glass = colored(cylinderGeometry(0.34, 0.36, 0.04, 20)->rotateX(PI / 2).translate(0, 2.75, -0.06).shared_from_this(), 0xcfe0ea);
+  const GeometryPtr hood = colored(boxGeometry(0.9, 0.04, 0.22)->translate(0, 3.2, -0.08).shared_from_this(), 0xc8281e);
+  return merged({pole, rim, glass, hood});
+}
+
+/** A bollard: a short post, red and white. */
+GeometryPtr bollardGeometry() {
+  const GeometryPtr post = colored(cylinderGeometry(0.06, 0.07, 0.9, 8, 1, true)->translate(0, 0.45, 0).shared_from_this(), 0xe8e8e4);
+  const GeometryPtr band = colored(cylinderGeometry(0.066, 0.066, 0.22, 8, 1, true)->translate(0, 0.62, 0).shared_from_this(), 0xc8281e);
+  const GeometryPtr cap = colored(cylinderGeometry(0.02, 0.06, 0.05, 8)->translate(0, 0.925, 0).shared_from_this(), 0xe8e8e4);
+  return merged({post, band, cap});
+}
+
+/** A bench: a seat and a back of wood on two feet. */
+GeometryPtr benchGeometry() {
+  const GeometryPtr seat = colored(boxGeometry(1.8, 0.06, 0.45)->translate(0, 0.45, 0).shared_from_this(), 0x8a6a45);
+  const GeometryPtr back = colored(boxGeometry(1.8, 0.4, 0.05)->translate(0, 0.75, 0.22).shared_from_this(), 0x8a6a45);
+  const GeometryPtr left = colored(boxGeometry(0.08, 0.45, 0.42)->translate(-0.75, 0.225, 0).shared_from_this(), 0x4a4f54);
+  const GeometryPtr right = colored(boxGeometry(0.08, 0.45, 0.42)->translate(0.75, 0.225, 0).shared_from_this(), 0x4a4f54);
+  return merged({seat, back, left, right});
+}
+
+/** A litter bin on a post. */
+GeometryPtr binGeometry() {
+  const GeometryPtr post = colored(cylinderGeometry(0.03, 0.03, 1.0, 6, 1, true)->translate(0, 0.5, 0).shared_from_this(), 0x70757a);
+  const GeometryPtr bin = colored(cylinderGeometry(0.2, 0.17, 0.5, 10)->translate(0, 0.8, -0.2).shared_from_this(), 0x3d6b46);
+  return merged({post, bin});
+}
+
 }  // namespace
+
+const std::vector<std::string>& propKinds() {
+  // (never destroyed: asked for while the program ends, too)
+  static const auto* kinds = new std::vector<std::string>{"lamp", "mirror", "bollard", "bench", "bin"};
+  return *kinds;
+}
+
+double propHeight(const std::string& kind) { return kind == "lamp" ? 7.3 : kind == "mirror" ? 3.2 : kind == "bollard" ? 0.95 : kind == "bench" ? 0.95 : kind == "bin" ? 1.05 : 1.2; }
+
+double propPost(const std::string& kind) { return kind == "lamp" ? 0.09 : kind == "mirror" ? 0.05 : kind == "bollard" ? 0.08 : kind == "bin" ? 0.2 : kind == "bench" ? 0.5 : 0; }
 
 double treeWidth(int kind, double h, double r) {
   if (kind != 0) return h * (0.85 + 0.4 * r);
@@ -87,6 +133,7 @@ PropRenderer::TreeGeometries PropRenderer::treeGeometries() {
 }
 
 PropRenderer::PropRenderer() : geos_(treeGeometries()), lampGeo_(lampGeometry()), lampMat_(lambert({.vertexColors = true})) {
+  thingGeos_ = {{"mirror", mirrorGeometry()}, {"bollard", bollardGeometry()}, {"bench", benchGeometry()}, {"bin", binGeometry()}};
   for (int i = 0; i < 4; i++) treeMats_.push_back(lambert({.vertexColors = true}));
 }
 
@@ -185,6 +232,26 @@ void PropRenderer::add(LoadedTile& tile) {
     mesh->instanceMatrix->needsUpdate();
     mesh->computeBoundingSphere();
     mesh->name = "lamps";
+    group->add(mesh);
+  }
+  // 2.2: the other small things (a tile of the map build has none: the world editor's patches place them)
+  for (const auto& [kind, geo] : thingGeos_) {
+    std::vector<const TileObject*> mine;
+    for (const TileObject& o : tile.header.objects)
+      if (o.k == kind) mine.push_back(&o);
+    if (mine.empty()) continue;
+    auto mesh = make<InstancedMesh>(geo, lampMat_, static_cast<int>(mine.size()));
+    Matrix4 m4;
+    Quaternion q;
+    const Vector3 up(0, 1, 0);
+    for (size_t i = 0; i < mine.size(); i++) {
+      q.setFromAxisAngle(up, mine[i]->yaw.value_or(0));
+      m4.compose(Vector3(mine[i]->x, mine[i]->y, mine[i]->z), q, Vector3(1, 1, 1));
+      mesh->setMatrixAt(static_cast<int>(i), m4);
+    }
+    mesh->instanceMatrix->needsUpdate();
+    mesh->computeBoundingSphere();
+    mesh->name = "objects:" + kind;
     group->add(mesh);
   }
   parked.add(tile, group);

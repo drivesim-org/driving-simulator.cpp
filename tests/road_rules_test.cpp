@@ -629,10 +629,11 @@ void theScreen() {
   p.select(mid);
   const auto row = [&](const char* key) { return shell.inspector.querySelector(std::string(".ed-row[data-key=\"") + key + "\"]"); };
   for (const char* key : {"n", "r", "mf", "mb", "z", "dir", "lf", "lb", "w", "sl", "sr", "ac", "closed", "no&2", "no&4", "no&8", "no&16", "no&32", "f&256", "f&16"}) CHECK(static_cast<bool>(row(key)), "the inspector has a row for %s", key);
-  CHECK(shell.manyBtn && shell.manyBtn.getAttribute("aria-label") == "Select several" && shell.manyBtn.getAttribute("aria-pressed") == "false", "the bar has the button for several");
-  shell.manyBtn.click();
-  CHECK(p.ed->adding && shell.manyBtn.getAttribute("aria-pressed") == "true" && !shell.hint.hidden(), "pressed: taps add, and the hint says so");
-  shell.manyBtn.click();
+  p.ed->adding = true;
+  shell.refresh();
+  CHECK(!shell.hint.hidden() && shell.hint.textContent() == text("ed.hint.more", "en"), "taps add: the hint says so");
+  p.ed->adding = false;
+  shell.refresh();
   // "Whole street", then the zone by its button
   const dom::El more = shell.inspector.querySelector(".ed-road-more");
   CHECK(more && more.querySelectorAll(".ed-btn").size() == 2, "the two buttons for the roads that belong to it");
@@ -654,7 +655,7 @@ void theScreen() {
   CHECK((p.edge(mid).no & NO_ALL) != 0 && row("closed").querySelector(".ed-choice").textContent() == "☑", "closed by the tick");
   // mixed
   shell.inspector.querySelector(".ed-road-more").querySelectorAll(".ed-btn")[1].click();
-  CHECK(p.ed->selectedCount() == 3 && row("closed").querySelector(".ed-choice").textContent() == "◪" && row("lb").querySelector("output").textContent() == "mixed", "what differs says so: %s",
+  CHECK(p.ed->selectedCount() == 3 && row("closed").querySelector(".ed-choice").textContent() == "◪" && row("lb").querySelector("output").textContent() == text("ed.mixed", "en"), "what differs says so: %s",
         row("lb").querySelector("output").textContent().c_str());
   // the mark is an arrow along the road
   shell.frame(*camera);
@@ -670,7 +671,7 @@ void texts() {
     for (const PropOption& o : prop.options)
       if (!o.plain) CHECK(text(o.label, "en") != o.label, "a text for %s", o.label.c_str());
   }
-  for (const char* key : {"ed.selectMore", "ed.hint.more", "ed.selected", "ed.mixed", "ed.step.setMany", "ed.road.toJunctions", "ed.road.street", "ed.road.arrow"})
+  for (const char* key : {"ed.hint.more", "ed.selected", "ed.mixed", "ed.step.setMany", "ed.road.toJunctions", "ed.road.street", "ed.road.arrow"})
     CHECK(text(key, "en") != key, "a text for %s", key);
 }
 

@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "editor/schema.h"
 
+#include "render/props.h"
+#include "world/parked.h"
+
 namespace fs::ed {
 
 namespace {
 
 struct Tables {
   std::vector<Property> sign, object, tree, edge, none;
+  /** (lane B) */
+  std::vector<Property> parked;
   std::vector<LayerInfo> layers;
 };
 
@@ -41,7 +46,17 @@ const Tables& tables() {
   static const auto* t = [] {
     auto* made = new Tables();
     made->sign = {typed("s", "ed.prop.plates", PropType::Plates), typed("yaw", "ed.prop.facing", PropType::Angle), number("h", "ed.prop.mount", 0.3, 6, 0.1, "m"), typed("big", "ed.prop.big", PropType::Toggle)};
-    made->object = {typed("yaw", "ed.prop.facing", PropType::Angle)};
+    // (lane B: what kind of thing it is – replaced by another kind in its place; the cars parked for good)
+    {
+      Property kind = typed("k", "ed.prop.objectKind", PropType::Choice);
+      for (const std::string& k : propKinds()) kind.options.push_back({0, "ed.object." + k, false, k});
+      made->object = {kind, typed("yaw", "ed.prop.facing", PropType::Angle)};
+      Property model = typed("model", "ed.prop.carModel", PropType::Choice);
+      for (int i = 0; i < PARKED_MODEL_COUNT; i++) model.options.push_back({static_cast<double>(i), std::string("ed.car.") + PARKED_MODELS[i].name});
+      Property colour = typed("colour", "ed.prop.colour", PropType::Choice);
+      for (int i = 0; i < PARKED_COLOUR_COUNT; i++) colour.options.push_back({static_cast<double>(i), "", true, "", static_cast<int>(PARKED_COLOURS[i])});
+      made->parked = {typed("yaw", "ed.prop.facing", PropType::Angle), model, colour};
+    }
     made->tree = {number("h", "ed.prop.height", 2, 40, 1, "m"),
                   choice("kind", "ed.prop.treeKind", {{0, "ed.tree.broadleaf"}, {1, "ed.tree.conifer"}, {2, "ed.tree.shrub"}, {3, "ed.tree.fruit"}})};
     const std::vector<PropOption> zones = {{0, "ed.none"}, {30, "30", true}, {20, "20", true}, {10, "10", true}, {7, "ed.zone.walk"}, {5, "5", true}};
@@ -67,7 +82,7 @@ const Tables& tables() {
                   typed("no&32", "ed.prop.noPedestrian", PropType::Toggle),
                   typed("f&256", "ed.prop.urban", PropType::Toggle),
                   typed("f&16", "ed.prop.lit", PropType::Toggle)};
-    made->layers = {{"signs", "ed.layer.signs"}, {"objects", "ed.layer.objects"}, {"trees", "ed.layer.trees"}, {"roads", "ed.layer.roads"}, {"buildings", "ed.layer.buildings"}};
+    made->layers = {{"signs", "ed.layer.signs"}, {"objects", "ed.layer.objects"}, {"trees", "ed.layer.trees"}, {"cars", "ed.layer.cars"}, {"roads", "ed.layer.roads"}, {"buildings", "ed.layer.buildings"}};
     return made;
   }();
   return *t;
@@ -80,11 +95,16 @@ const std::vector<Property>& propertiesOf(const std::string& kind) {
   if (kind == "sign") return t.sign;
   if (kind == "object") return t.object;
   if (kind == "tree") return t.tree;
+  if (kind == "parked") return t.parked;
   if (kind == "edge") return t.edge;
   return t.none;
 }
 
-std::string kindLabel(const std::string& kind) { return "ed.kind." + kind; }
+std::string kindLabel(const std::string& kind) {
+  // (lane B: a small thing beside the road is named by what it is – "object:mirror")
+  if (kind.rfind("object:", 0) == 0) return "ed.object." + kind.substr(7);
+  return "ed.kind." + kind;
+}
 
 const std::vector<LayerInfo>& layerList() { return tables().layers; }
 

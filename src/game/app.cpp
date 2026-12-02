@@ -4,9 +4,12 @@
 
 #include <cmath>
 
+#include "core/date.h"
 #include "core/js.h"
+#include "game/clock.h"
 #include "patch/attach.h"
 #include "platform/plat.h"
+#include "sim/signals.h"
 
 namespace fs {
 
@@ -113,9 +116,16 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   const DateFields today = plat::localFields(plat::dateMs());
   const int day = today.year * 372 + today.month * 31 + today.date;
   WorldOptions options;
-  // (which lights are out is decided by sim/signals' lightsOutBy(day, share): wired when that layer is merged)
-  (void)day;
-  (void)share;
+  // 2.2 (editor lane C, S4): which lights are out.  The day's lot of 1.7.7 (lightsOutBy(day, share)) was never wired
+  // in the port, and stays off unless ?lightsout= asks for a share – but what the world editor says of a controller
+  // counts: its own rate (with the original's share as "elsewhere") and the hours it is switched off.
+  std::shared_ptr<const World*> loaded = std::make_shared<const World*>(nullptr);
+  options.lightsOut = lightsOutWith(
+      day, asked ? share : 0, LIGHTS_OUT, [loaded](int i) -> const SignalControllerJson* { return *loaded ? (**loaded).signals[i] : nullptr; },
+      [] {
+        const DateFields f = plat::localFields(gameClock.ms());
+        return f.hours + f.minutes / 60.0;
+      });
   // a region chosen (settings: region) comes from map-assets: its own map.json and network.  The
   // world frame stays the shared one every region was built in, so no origin is set here.
   regionId.clear();
@@ -152,6 +162,8 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
       if (why.empty() && map) {
         regionTiles = parts;
         regionId = region->id;
+        // (2.2, editor lane C: the patches the region's entry in regions.json lists apply after its map's own)
+        for (const MapPatchJson& p : region->patches) map->world.json.patches.push_back(p);
       } else {
         map = nullptr;
         plat::warn("[region] " + region->id + ": its map could not be opened (" + why + "): the site's map is loaded");
@@ -168,6 +180,7 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   co_await plat::sleep(0);
   if (site) site->version = map->version;
   world = &map->world;
+  *loaded = world;
   // (2.2: the editor's patches – those the map's index lists; the player's own are put into the set before this)
   if (!patches) patches = std::make_shared<patch::PatchSet>();
   // (another map: its own patches, and the player's for it)

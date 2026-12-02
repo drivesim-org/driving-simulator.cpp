@@ -49,6 +49,8 @@ struct LoadedTile {
     std::vector<SignPost> signs;
     std::vector<TileObject> objects;
     std::vector<float> trees;
+    /** (lane B) the cars parked there */
+    std::vector<ParkedCar> cars;
   };
   std::unique_ptr<Base> base;
   /** 2.2: how many parts of `group` are the tile's own (its terrain and meshes): what hangs behind them was put there by whoever listens to the tiles */

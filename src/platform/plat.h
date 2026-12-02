@@ -114,6 +114,17 @@ void copyText(const std::string& text);
  * (plat::native::savedFiles).  False: it could not be done.
  */
 bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes);
+/** A file the user chose. */
+struct PickedFile {
+  std::string name;
+  Bytes bytes;
+};
+/**
+ * 2.2: let the user choose a file of the device (an `<input type="file">` clicked for them – so only from a
+ * tap or a click); `accept` as that element's attribute (".fspatch,.json").  None: nothing was chosen.
+ * Natively: the next of plat::native::filesToPick.
+ */
+Task<std::optional<PickedFile>> pickFile(std::string accept);
 
 // --- the device ------------------------------------------------------------------
 

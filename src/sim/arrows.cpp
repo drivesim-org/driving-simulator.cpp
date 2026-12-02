@@ -157,7 +157,12 @@ int markArrowsAt(World& world, LaneGraph& graph, SignalSystem& signals, Node& no
   for (Arm* armAt : node.arms) {
     Arm& arm = *armAt;
     if (signals.arrows.has(&arm)) continue;
-    if (hash01(node.id * 31.0 + arm.edge->id * 17.0 + 5) >= share) continue;
+    // (2.2, the world editor: the plate of the arm's group as its controller's record says – none (1), or one
+    // wherever a right turn is free long enough (2), whatever the lot says)
+    const SignalControllerJson* rec = world.signals[node.sc];
+    const int plate = rec && rec->ga && arm.lamp >= 0 && static_cast<size_t>(arm.lamp) < rec->ga->size() ? (*rec->ga)[static_cast<size_t>(arm.lamp)] : 0;
+    if (plate == 1) continue;
+    if (plate != 2 && hash01(node.id * 31.0 + arm.edge->id * 17.0 + 5) >= share) continue;
     std::optional<Arrow> a = findArrow(world, graph, signals, node, arm);
     if (!a) continue;
     signals.arrows.set(&arm, std::move(*a));

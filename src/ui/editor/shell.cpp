@@ -2,10 +2,14 @@
 #include "ui/editor/shell.h"
 
 #include <cmath>
+#include <cstdio>
 
 #include "core/js.h"
 #include "game/spawnplace.h"
 #include "platform/plat.h"
+#include "ui/editor/icons.h"
+#include "ui/editor/library.h"
+#include "ui/editor/signs.h"
 #include "ui/editor/texts.h"
 
 namespace fs::ed {
@@ -76,6 +80,28 @@ dom::El Shell::button(const std::string& cls, const std::string& icon, const std
   return b;
 }
 
+dom::El Shell::barButton(const std::string& cls, const std::string& iconName, const std::string& key, std::function<void()> run) {
+  return iconButton(cls, iconName, "", t(key), std::move(run));
+}
+
+void Shell::lookAt(double x, double z) {
+  view.x = x;
+  view.z = z;
+  const double g = host.heightAt ? host.heightAt(x, z) : JS_NAN;
+  if (g == g) view.y = g;
+  view.settle(host.heightAt);
+}
+
+void Shell::openPanel(const std::string& name) {
+  open_ = name;
+  refresh();
+}
+
+void Shell::say(const std::string& words) {
+  hint.textContent(words);
+  hint.hidden(words.empty());
+}
+
 Shell::Shell(ShellHost host_) : host(std::move(host_)) {
   root = el("div", "ed-root");
   root.hidden(true);
@@ -90,7 +116,11 @@ Shell::Shell(ShellHost host_) : host(std::move(host_)) {
   dialog.hidden(true);
   for (const dom::El& part : {bar, inspector, panel, dialog}) part.onpointerdown([](dom::Event& e) { e.stopPropagation(); });
   touch = el("div", "ed-touch");
-  root.append(touch, mark, bar, hint, panel, inspector, dialog);
+  tool = el("div", "ed-tool");
+  tool.hidden(true);
+  tool.onpointerdown([](dom::Event& e) { e.stopPropagation(); });
+  outlineLayer = el("div", "ed-outlines");
+  root.append(touch, outlineLayer, mark, bar, tool, hint, panel, inspector, dialog);
   host.ui.append(root);
 
   const std::shared_ptr<bool> live = alive;
@@ -113,6 +143,8 @@ Shell::Shell(ShellHost host_) : host(std::move(host_)) {
     e.preventDefault();
     view.zoom(std::exp(e.deltaY * 0.0012));
   });
+  signs = std::make_unique<SignUi>(*this);
+  things = std::make_unique<ThingsUi>(*this);
   if (host.editor)
     host.editor->onChange = [this, live] {
       if (*live && on) refresh();
@@ -156,24 +188,33 @@ void Shell::close() {
 }
 
 void Shell::refresh() {
+  // (lane B: the other selected things as they are now)
+  refreshChosen(*host.editor);
   drawBar();
   drawInspector();
   drawPanel();
   const Editor& ed = *host.editor;
-  hint.textContent(moving ? t("ed.hint.move") : ed.adding ? t("ed.hint.more") : ed.selected ? std::string() : t("ed.hint.select"));
+  // (lane C, S7: the bar of a tool that is armed – it says what the taps do, so the hint is quiet)
+  tool.replaceChildren();
+  if (host.toolBar) host.toolBar(tool);
+  const bool armed = !tool.children().empty();
+  tool.hidden(!armed);
+  hint.textContent(!things->tool.empty() ? things->hint() : armed ? std::string() : moving ? t("ed.hint.move") : ed.adding ? t("ed.hint.more") : ed.selected ? std::string() : t("ed.hint.select"));
   hint.hidden(hint.textContent().empty());
 }
 
 void Shell::drawBar() {
   Editor& ed = *host.editor;
   bar.replaceChildren();
-  leaveBtn = button("ed-leave", "✕", "ed.close", [this] { askLeave(); });
-  undoBtn = button("", "↶", "ed.undo", [this] { host.editor->undo(); });
+  // (lane C: the bar's icons are drawings of the editor's own – ui/editor/icons.h – each with its title)
+  leaveBtn = barButton("ed-leave", "close", "ed.close", [this] { askLeave(); });
+  undoBtn = barButton("", "undo", "ed.undo", [this] { host.editor->undo(); });
   undoBtn.disabled(!ed.session.canUndo());
-  redoBtn = button("", "↷", "ed.redo", [this] { host.editor->redo(); });
+  redoBtn = barButton("", "redo", "ed.redo", [this] { host.editor->redo(); });
   redoBtn.disabled(!ed.session.canRedo());
   count = el("span", "ed-count", ed.session.empty() ? t("ed.title") : t("ed.count", {{"n", static_cast<double>(ed.session.cursor)}}));
-  viewBtn = button(view.top ? "on" : "", view.top ? "⬒" : "⬓", view.top ? "ed.camOrbit" : "ed.camTop", [this] {
+  // (the icon and the title say the view the button leads to)
+  viewBtn = barButton(view.top ? "on" : "", view.top ? "viewSide" : "viewTop", view.top ? "ed.camOrbit" : "ed.camTop", [this] {
     view.setTop(!view.top);
     refresh();
   });
@@ -181,41 +222,32 @@ void Shell::drawBar() {
     open_ = open_ == which ? std::string() : which;
     refresh();
   };
-  // S2: a tap adds to the selection (the picture: one thing marked, another one joining it)
-  manyBtn = button(ed.adding ? "on" : "", "", "ed.selectMore", [this] {
-    host.editor->adding = !host.editor->adding;
-    refresh();
-  });
-  manyBtn.innerHTML(
-      "<svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\">"
-      "<rect x=\"3\" y=\"3\" width=\"11\" height=\"11\" rx=\"2\"/><path d=\"M10 18v1a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1\" stroke-dasharray=\"3 3\"/><path d=\"M8.5 6v5M6 8.5h5\"/></svg>");
-  manyBtn.setAttribute("aria-pressed", ed.adding ? "true" : "false");
-  addBtn = button(open_ == "add" ? "on" : "", "＋", "ed.add", [toggle] { toggle("add"); });
-  layersBtn = button(open_ == "layers" ? "on" : "", "▦", "ed.layers", [toggle] { toggle("layers"); });
-  changesBtn = button(open_ == "changes" ? "on" : "", "☰", "ed.changes", [toggle] { toggle("changes"); });
+  addBtn = barButton(open_ == "add" ? "on" : "", "add", "ed.add", [toggle] { toggle("add"); });
+  layersBtn = barButton(open_ == "layers" ? "on" : "", "layers", "ed.layers", [toggle] { toggle("layers"); });
+  changesBtn = barButton(open_ == "changes" ? "on" : "", "changes", "ed.changes", [toggle] { toggle("changes"); });
+  moreBtn = barButton(open_ == "more" ? "on" : "", "more", "ed.more", [toggle] { toggle("more"); });
   doneBtn = button("ed-done", t("ed.done"), "", [this] { askDone(); });
   doneBtn.disabled(ed.session.empty());
-  bar.append(leaveBtn, undoBtn, redoBtn, count, viewBtn, manyBtn, addBtn, layersBtn, changesBtn, doneBtn);
+  // (lane B: selecting several things, and the list of the things here)
+  selectBtn = barButton(open_ == "select" || ed.adding || things->tool == "box" || things->tool == "lasso" ? "on" : "", "select", "ed.select", [toggle] { toggle("select"); });
+  listBtn = barButton(open_ == "list" ? "on" : "", "list", "ed.list", [toggle] { toggle("list"); });
+  bar.append(leaveBtn, undoBtn, redoBtn, count, viewBtn, selectBtn, addBtn, listBtn, layersBtn, changesBtn, moreBtn, doneBtn);
 }
 
 void Shell::drawPanel() {
   Editor& ed = *host.editor;
   panel.replaceChildren();
-  panel.hidden(open_.empty());
+  // (lane B: a tool that is armed shows its settings where the panels are)
+  const bool tool = open_.empty() && (things->tool == "forest" || things->tool == "line");
+  panel.hidden(open_.empty() && !tool);
+  if (tool) things->drawTool(panel);
   if (open_.empty()) return;
   if (open_ == "add") {
-    panel.append(el("h3", "", t("ed.add")));
-    const dom::El row = el("div", "ed-choices");
-    for (const char* kind : {"sign", "object", "tree"}) {
-      const std::string k = kind;
-      row.append(button("ed-wide", t(kindLabel(k)), "", [this, k] {
-        // (where the view looks: in the middle of the picture)
-        open_.clear();
-        host.editor->add(k, view.x, view.z);
-        refresh();
-      }));
-    }
-    panel.append(row);
+    things->drawAdd(panel);
+  } else if (open_ == "select") {
+    things->drawSelect(panel);
+  } else if (open_ == "list") {
+    things->drawList(panel);
   } else if (open_ == "layers") {
     panel.append(el("h3", "", t("ed.layers")));
     for (const LayerInfo& l : layerList()) {
@@ -226,6 +258,30 @@ void Shell::drawPanel() {
       b.dataset("layer", id);
       panel.append(b);
     }
+  } else if (open_ == "more") {
+    // (lane C: what is not a tool of the bar – the patch manager; the notes, the measuring and the picture from the air join it)
+    panel.append(el("h3", "", t("ed.more")));
+    if (host.patches) {
+      const dom::El b = iconButton("ed-wide ed-check ed-more-patches", "patches", t("ed.pm.title"), "", [this] {
+        open_.clear();
+        refresh();
+        host.patches();
+      });
+      panel.append(b);
+    }
+    for (const ShellMore& m : host.more) {
+      const std::function<void()> run = m.run;
+      const dom::El b = iconButton("ed-wide ed-check ed-more-entry", m.icon, t(m.key), "", [this, run] {
+        open_.clear();
+        refresh();
+        if (run) run();
+      });
+      b.dataset("more", m.key);
+      panel.append(b);
+    }
+  } else if (host.panels.count(open_)) {
+    // (lane C, S7: a panel of somebody else's)
+    host.panels.at(open_)(panel);
   } else {
     panel.append(el("h3", "", t("ed.changes")));
     if (ed.session.empty()) panel.append(el("p", "ed-muted", t("ed.noChanges")));
@@ -250,18 +306,39 @@ void Shell::drawInspector() {
   }
   inspector.hidden(false);
   const Thing& thing = *ed.selected;
+  // (lane B: the catalogue of signs takes the whole sheet while a plate is being chosen)
+  if (thing.kind != "sign" || !thing.editable()) signs->close();
+  if (signs->choosing) {
+    signs->drawCatalogue(inspector);
+    return;
+  }
+  // (lane B: several things – what they have in common, and what is done to all of them)
+  if (!ed.others.empty()) {
+    things->drawMany(inspector);
+    return;
+  }
   const dom::El head = el("div", "ed-head");
-  head.append(el("strong", "", t(kindLabel(thing.kind))));
+  head.append(el("strong", "", t(kindLabel(thing.kind == "object" ? "object:" + thing.label : thing.kind))));
   const bool many = !ed.others.empty();
   if (many) head.append(el("span", "ed-muted ed-many", t("ed.selected", {{"n", static_cast<double>(ed.selectedCount())}})));
   else if (!thing.label.empty()) head.append(el("span", "ed-muted", thing.label));
-  head.append(button("ed-small", "✕", "ed.cancel", [this] { host.editor->select(std::nullopt); }));
+  head.append(barButton("ed-small", "close", "ed.cancel", [this] { host.editor->select(std::nullopt); }));
   inspector.append(head);
   if (!thing.editable()) {
     inspector.append(el("p", "ed-muted", t("ed.notEditable")));
     return;
   }
-  const bool placed = thing.kind == "sign" || thing.kind == "object" || thing.kind == "tree";
+  // (lane C: a kind with an inspector of its own)
+  {
+    const auto own = host.inspectors.find(thing.kind);
+    // (such a one has more to show: the sheet may take more of a phone's picture)
+    inspector.toggleClass("ed-tall", own != host.inspectors.end() && own->second);
+    if (own != host.inspectors.end() && own->second) {
+      own->second(inspector, thing);
+      return;
+    }
+  }
+  const bool placed = thing.kind == "sign" || thing.kind == "object" || thing.kind == "tree" || thing.kind == "parked";
   if (thing.kind == "edge") {
     // S2: the roads that belong to this one, into the selection
     const dom::El acts = el("div", "ed-actions ed-road-more");
@@ -271,16 +348,19 @@ void Shell::drawInspector() {
   }
   if (placed && !many) {
     const dom::El acts = el("div", "ed-actions");
-    acts.append(button(std::string("ed-wide") + (moving ? " on" : ""), "✥ " + t("ed.move"), "", [this] {
+    acts.append(iconButton(std::string("ed-wide") + (moving ? " on" : ""), "move", t("ed.move"), "", [this] {
                   moving = !moving;
                   refresh();
                 }),
-                button("ed-wide", "⧉ " + t("ed.duplicate"), "", [this] { host.editor->duplicate(); }), button("ed-wide ed-danger", "🗑 " + t("ed.delete"), "", [this] {
+                iconButton("ed-wide", "duplicate", t("ed.duplicate"), "", [this] { host.editor->duplicate(); }), iconButton("ed-wide ed-danger", "delete", t("ed.delete"), "", [this] {
                   moving = false;
                   host.editor->remove();
                 }));
     inspector.append(acts);
+    things->drawOne(inspector);
   }
+  // (lane B: a post's plates as pictures, with the catalogue behind them)
+  if (thing.kind == "sign") signs->drawPost(inspector);
   for (const Property& p : propertiesOf(thing.kind)) {
     // (several selected: the value they share – where they differ the row says so, and the first one's is what a step starts from)
     const Json shared = many ? ed.common(p.key) : Json();
@@ -316,9 +396,17 @@ void Shell::drawInspector() {
       case PropType::Choice: {
         const dom::El set = el("div", "ed-choices");
         for (const PropOption& o : p.options) {
-          const bool is = !mixed && now.isNumber() && now.number == o.value;
-          const double value = o.value;
-          set.append(button(std::string("ed-choice") + (is ? " on" : ""), o.plain ? o.label : t(o.label), "", [this, key, value] { host.editor->set(key, Json(value)); }));
+          // (lane B: a value that is words – an object's kind –, and one shown as a patch of colour)
+          const bool is = mixed ? false : o.text.empty() ? now.isNumber() && now.number == o.value : now.isString() && now.str == o.text;
+          const Json value = o.text.empty() ? Json(o.value) : Json(o.text);
+          const dom::El b = button(std::string("ed-choice") + (is ? " on" : ""), o.colour >= 0 ? std::string(is ? "✓" : "") : o.plain ? o.label : t(o.label), "", [this, key, value] { host.editor->set(key, value); });
+          if (o.colour >= 0) {
+            char css[16];
+            std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(o.colour));
+            b.style("background", css);
+            b.toggleClass("ed-swatch", true);
+          }
+          set.append(b);
         }
         row.append(set);
         break;
@@ -357,6 +445,47 @@ void Shell::drawInspector() {
     }
     inspector.append(row);
   }
+  if (host.inspectorExtra) host.inspectorExtra(inspector, thing);
+}
+
+/**
+ * (lane C, S7) The outlines on the ground, drawn over the picture as lines of the page: each corner put where the
+ * camera sees it (at the ground's height).  An outline with a corner behind the camera is left out for the moment.
+ */
+void Shell::drawOutlines(Camera& cam) {
+  std::string svg;
+  if (host.outlines) {
+    const dom::Rect r = host.canvas.getBoundingClientRect();
+    const dom::Rect u = host.ui.getBoundingClientRect();
+    for (const ShellOutline& o : host.outlines()) {
+      std::string points, dots;
+      bool seen = o.xz.size() >= 2;
+      for (size_t i = 0; i + 1 < o.xz.size() && seen; i += 2) {
+        const double g = host.heightAt ? host.heightAt(o.xz[i], o.xz[i + 1]) : JS_NAN;
+        Vector3 p(o.xz[i], g == g ? g + 0.3 : view.y, o.xz[i + 1]);
+        p.project(cam);
+        if (!(p.z < 1) || !(std::abs(p.x) < 8) || !(std::abs(p.y) < 8)) {
+          seen = false;
+          break;
+        }
+        const std::string x = jsNumberText(std::round((r.left - u.left + ((p.x + 1) / 2) * r.width) * 10) / 10);
+        const std::string y = jsNumberText(std::round((r.top - u.top + ((1 - p.y) / 2) * r.height) * 10) / 10);
+        points += (points.empty() ? "" : " ") + x + "," + y;
+        if (o.corners) dots += "<circle cx='" + x + "' cy='" + y + "' r='6'/>";
+      }
+      if (!seen) continue;
+      if (o.pin) {
+        // (a note: a pin at its place)
+        const size_t comma = points.find(',');
+        svg += "<circle class='pin" + std::string(o.active ? " on" : "") + "' cx='" + points.substr(0, comma) + "' cy='" + points.substr(comma + 1) + "' r='9'/>";
+        continue;
+      }
+      svg += std::string(o.closed ? "<polygon" : "<polyline") + " class='" + (o.active ? "on" : "") + "' points='" + points + "'/>" + dots;
+    }
+  }
+  if (svg == outlinesDrawn) return;
+  outlinesDrawn = svg;
+  outlineLayer.innerHTML(svg.empty() ? std::string() : "<svg width='100%' height='100%'>" + svg + "</svg>");
 }
 
 void Shell::closeDialog() {
@@ -367,20 +496,50 @@ void Shell::closeDialog() {
 void Shell::askDone() {
   Editor& ed = *host.editor;
   if (ed.session.empty()) return;
+  // (drawn anew when a way is switched in "ask": the name typed so far stays)
+  const dom::El typed = dialog.querySelector("input.ed-text");
+  const std::string title = typed && !dialog.hidden() ? typed.value() : ed.session.title;
   dialog.replaceChildren();
   const dom::El box = el("div", "ed-box");
-  box.append(el("h3", "", t("ed.done.title")), el("p", "", t("ed.done.text", {{"n", static_cast<double>(ed.session.cursor)}})));
+  // (lane C, S5) what becomes of the patch: as the settings say – or, with "ask", as the player says here
+  const std::string mode = host.saveMode ? host.saveMode() : std::string("download");
+  const bool server = host.canSend && host.canSend() && host.send;
+  const bool ask = mode == "ask";
+  const bool download = ask ? askDownload : mode == "download" || mode == "download+server";
+  const bool send = server && (ask ? askSend : mode == "server" || mode == "download+server");
+  box.append(el("h3", "", t("ed.done.title")), el("p", "", t(download ? "ed.done.text" : "ed.done.textKeep", {{"n", static_cast<double>(ed.session.cursor)}})));
   const dom::El name = el("input", "ed-text");
   name.type("text");
   name.placeholder(t("ed.done.name"));
-  name.value(ed.session.title);
+  name.value(title);
   name.setAttribute("maxlength", "80");
   name.on("keydown", [](dom::Event& e) { e.stopPropagation(); });
   const dom::El label = el("label", "ed-name", t("ed.done.name"));
   label.append(name);
+  const dom::El ways = el("div", "ed-ways");
+  if (ask) {
+    const dom::El set = el("div", "ed-choices");
+    const dom::El d = iconButton(std::string("ed-choice ed-way-download") + (askDownload ? " on" : ""), askDownload ? "check" : "", t("ed.pm.export"), "", [this] {
+      askDownload = !askDownload;
+      askDone();
+    });
+    d.setAttribute("aria-pressed", askDownload ? "true" : "false");
+    set.append(d);
+    if (server) {
+      const dom::El s = iconButton(std::string("ed-choice ed-way-send") + (askSend ? " on" : ""), askSend ? "check" : "", t("ed.pm.send"), "", [this] {
+        askSend = !askSend;
+        askDone();
+      });
+      s.setAttribute("aria-pressed", askSend ? "true" : "false");
+      set.append(s);
+    }
+    ways.append(set);
+  }
+  if (send) ways.append(el("p", "ed-muted", t(host.licenceOk && host.licenceOk() ? "ed.done.willSend" : "ed.save.licence")));
   const dom::El buttons = el("div", "ed-actions");
-  buttons.append(button("ed-wide", t("ed.cancel"), "", [this] { closeDialog(); }), button("ed-wide ed-done", t("ed.done.save"), "", [this, name] {
-                   const std::optional<Finished> f = host.editor->finish(name.value());
+  buttons.append(button("ed-wide", t("ed.cancel"), "", [this] { closeDialog(); }),
+                 button("ed-wide ed-done", t(download ? "ed.done.save" : send ? "ed.done.send" : "ed.done.keep"), "", [this, name, download, send] {
+                   const std::optional<Finished> f = host.editor->finish(name.value(), download);
                    closeDialog();
                    if (!f) return;
                    if (!f->stored) {
@@ -389,10 +548,11 @@ void Shell::askDone() {
                      hint.hidden(false);
                      return;
                    }
+                   if (send) host.send(f->doc->id);
                    const std::string file = f->fileName;
-                   if (host.leave) host.leave(t("ed.done.saved", {{"file", file}}));
+                   if (host.leave) host.leave(download ? t("ed.done.saved", {{"file", file}}) : t("ed.done.kept"));
                  }));
-  box.append(label, buttons);
+  box.append(label, ways, buttons);
   dialog.append(box);
   dialog.hidden(false);
 }
@@ -426,7 +586,19 @@ bool Shell::rayAt(double cx, double cy) {
 }
 
 void Shell::tap(double cx, double cy) {
+  // (lane B: a tap says where the copies go, or where the line ends)
+  if (things->places()) {
+    things->tapAt(cx, cy);
+    return;
+  }
   if (!rayAt(cx, cy)) return;
+  // (lane C, S7: a tool that is armed takes the place tapped)
+  if (host.placeTap) {
+    const Vector3& o = ray.ray.origin;
+    const Vector3& dir = ray.ray.direction;
+    const std::optional<GroundPoint> g = rayGround(o.x, o.y, o.z, dir.x, dir.y, dir.z, host.heightAt, 2500);
+    if (g && host.placeTap(g->x, g->y, g->z)) return;
+  }
   moving = false;
   host.editor->tap(ray.ray.origin, ray.ray.direction);
 }
@@ -454,6 +626,9 @@ void Shell::pointerMove(dom::Event& e) {
         const std::optional<GroundPoint> g = rayGround(o.x, o.y, o.z, dir.x, dir.y, dir.z, host.heightAt, 2500);
         if (g) moveAt = std::array<double, 3>{g->x, g->y, g->z};
       }
+    } else if (dragged && things->draws() && !d.mouseOther) {
+      // (lane B: the finger draws a box, a lasso, a wood's outline)
+      things->dragTo(d.x0, d.y0, e.clientX, e.clientY);
     } else if (dragged) {
       // (the other mouse button moves the place looked at, as two fingers do)
       if (d.mouseOther) view.pan(dx, dy);
@@ -485,9 +660,17 @@ void Shell::pointerUp(dom::Event& e, bool cancelled) {
     moveAt = std::nullopt;
     if (!cancelled) {
       moving = false;
-      host.editor->moveTo(at[0], at[2]);
+      // (lane B: several things go together, each by the way the one under the finger went)
+      Editor& ed = *host.editor;
+      if (!ed.others.empty() && ed.selected) moveThings(ed, chosen(ed), at[0] - ed.selected->x, at[2] - ed.selected->z);
+      else ed.moveTo(at[0], at[2]);
       refresh();
     }
+    return;
+  }
+  // (lane B: what the finger drew is done)
+  if (things->draws() && dragged && downs.empty()) {
+    things->dragEnd(cancelled);
     return;
   }
   if (cancelled || dragged || d.mouseOther || !downs.empty()) return;
@@ -512,6 +695,8 @@ void Shell::frame(Camera& cam) {
   cam.lookAt(view.x, view.y, view.z);
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld(true);
+  things->frame(cam);
+  drawOutlines(cam);
   // the mark of what is selected (or of where it is being moved to)
   const Editor& ed = *host.editor;
   if (!ed.selected) {

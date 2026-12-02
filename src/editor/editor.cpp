@@ -7,6 +7,9 @@
 
 #include "core/date.h"
 #include "editor/tools/road.h"
+#include "core/geom.h"
+#include "editor/tools/area.h"
+#include "editor/tools/signal.h"
 #include "platform/plat.h"
 #include "world/grid.h"
 #include "world/worldjson.h"
@@ -25,13 +28,14 @@ Json object1(const std::string& key, const Json& value) {
   return j;
 }
 
-bool listKind(const std::string& k) { return k == "sign" || k == "object" || k == "tree"; }
+bool listKind(const std::string& k) { return k == "sign" || k == "object" || k == "tree" || k == "parked"; }
 
 }  // namespace
 
 Editor::Editor(EditorHost host)
     : session(host.region, host.map ? host.map->world.json.meta.generated : std::string(), host.map ? host.map->world.json.meta.patched : std::string()), host_(std::move(host)) {
   watchTiles();
+  if (host_.patches) host_.patches->hiding = true;
 }
 
 Editor::~Editor() { *alive_ = false; }
@@ -62,6 +66,7 @@ void Editor::watchTiles() {
     if (*alive && loaded && roads_) roads_->tileCame(tile.key);
   });
 }
+// (lane B: what the session hides – "delete for now" – is gone while there is an editor: PatchSet::hiding)
 
 PickWorld Editor::world() const { return PickWorld{host_.tiles, host_.map ? &host_.map->world : nullptr, host_.patches.get()}; }
 
@@ -82,6 +87,7 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
   f.trees = layerShown("trees");
   f.roads = layerShown("roads");
   f.buildings = layerShown("buildings");
+  f.cars = layerShown("cars");
   std::optional<Thing> hit = pickThing(origin, dir, world(), f);
   if (adding && selected && hit && hit->editable() && hit->kind == selected->kind) {
     // S2: one more of the kind – or one of the selected tapped again: out of the selection
@@ -108,6 +114,11 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
     return selected.has_value();
   }
   select(std::move(hit));
+  // (lane C, S4: a tap into the middle of a junction with lights – or onto a crossing with a light – means the lights)
+  if (selected && selected->kind == "edge" && host_.map) {
+    const int controller = signalNear(host_.map->world, selected->x, selected->z, 8);
+    if (controller >= 0) selectSignal(controller);
+  }
   return selected.has_value();
 }
 
@@ -118,6 +129,22 @@ void Editor::select(std::optional<Thing> thing) {
 }
 
 void Editor::reselect(const patch::Ref& ref) {
+  // (lane C, S4: a signal controller is found by its number)
+  if (ref.k == "signal") {
+    selected = host_.map ? signalThing(host_.map->world, ref.n) : std::nullopt;
+    return;
+  }
+  // (lane C, S7: an area by the patch that made it)
+  if (ref.k == "area") {
+    selected = std::nullopt;
+    for (const patch::AreaRule& a : areas())
+      if (a.p == ref.p) selected = areaThing(a);
+    if (selected) {
+      const double y = groundAt(selected->x, selected->z, JS_NAN);
+      selected->y = y == y ? y : 0;
+    }
+    return;
+  }
   selected = findThing(ref, world());
 }
 
@@ -171,8 +198,15 @@ int Editor::selectConnected(bool street) {
 
 void Editor::sync() {
   if (!host_.patches) return;
-  if (session.empty()) host_.patches->remove(session.id);
-  else host_.patches->add(session.doc(false, host_.game), true);
+  if (!session.empty()) {
+    host_.patches->add(session.doc(false, host_.game), true);
+    return;
+  }
+  // (lane C: a stored patch that was opened again and whose steps are all undone applies as it is kept)
+  const patch::StoredPatch* kept = host_.store ? host_.store->byId(session.id) : nullptr;
+  std::shared_ptr<patch::PatchDoc> doc = kept && kept->on && kept->region == host_.region ? host_.store->get(session.id) : nullptr;
+  if (doc) host_.patches->add(std::move(doc), true);
+  else host_.patches->remove(session.id);
 }
 
 void Editor::commit(Step step) {
@@ -193,6 +227,55 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
       netQueue_.push_back(o.t);
       if (o.v.isObject())
         for (const auto& m : o.v.object) netShows_ = netShows_ || roadMemberShows(m.first);
+    } else if (kind == "signal") {
+      // (lane C, S4)
+      applySignal(o.t).detach();
+    }
+    // (lane C, S7) an area made, or taken away: the roads its rules reach, and the tiles it takes trees from
+    if (o.op == "area" || (o.op == "del" && kind == "area")) {
+      std::vector<double> ring = o.p;
+      if (o.op == "del" && host_.patches) {
+        // (its outline: the operation that made it is still in its patch)
+        const size_t colon = o.t.p.rfind(':');
+        const patch::Loaded* l = colon == std::string::npos ? nullptr : host_.patches->byId(o.t.p.substr(0, colon));
+        if (l)
+          for (const patch::Op& made : l->doc->ops)
+            if (made.op == "area" && made.id == o.t.p.substr(colon + 1)) ring = made.p;
+        if (ring.empty() && o.t.p.rfind(session.id + ":", 0) == 0)
+          for (const Step& s : session.steps)
+            for (const patch::Op& made : s.ops)
+              if (made.op == "area" && session.id + ":" + made.id == o.t.p) ring = made.p;
+      }
+      if (ring.size() >= 6 && host_.map) {
+        for (const int id : roadsIn(host_.map->world, ring)) {
+          patch::Ref r;
+          r.k = "edge";
+          r.n = id;
+          netQueue_.push_back(std::move(r));
+        }
+        // (… and the lights in it: an area may say how often they are out of order)
+        const World& w = host_.map->world;
+        for (size_t i = 0; i < w.signals.size(); i++) {
+          const SignalControllerJson* c = w.signals[static_cast<int64_t>(i)];
+          if (!c || !pointInRing(c->x, c->z, ring)) continue;
+          patch::Ref r;
+          r.k = "signal";
+          r.n = static_cast<int>(i);
+          r.at = {c->x, c->z};
+          applySignal(std::move(r)).detach();
+        }
+        double x0 = ring[0], x1 = ring[0], z0 = ring[1], z1 = ring[1];
+        for (size_t i = 0; i + 1 < ring.size(); i += 2) {
+          x0 = std::min(x0, ring[i]);
+          x1 = std::max(x1, ring[i]);
+          z0 = std::min(z0, ring[i + 1]);
+          z1 = std::max(z1, ring[i + 1]);
+        }
+        // (at most a few hundred tiles: a larger area shows on the tiles as they load)
+        if ((x1 - x0) / TILE * ((z1 - z0) / TILE) < 400)
+          for (int ix = gridIndex(x0, TILE); ix <= gridIndex(x1, TILE); ix++)
+            for (int iz = gridIndex(z0, TILE); iz <= gridIndex(z1, TILE); iz++) tiles.insert(tileKey(ix, iz));
+      }
     }
   }
   if (host_.tiles)
@@ -294,7 +377,7 @@ Task<void> Editor::regenNet() {
 }
 
 Task<void> Editor::settled() {
-  while (netRunning_ || !netQueue_.empty()) co_await plat::sleep(1);
+  while (netRunning_ || !netQueue_.empty() || netBusy > 0) co_await plat::sleep(1);
 }
 
 bool Editor::set(const std::string& key, const Json& value) {
@@ -304,6 +387,8 @@ bool Editor::set(const std::string& key, const Json& value) {
   const Thing t = *selected;
   const Json& was = patch::memberAt(t.record, key);
   if (patch::sameValue(was, value)) return false;
+  // (lights are changed through their chunk's file: a map in one piece has none)
+  if (t.kind == "signal" && !(host_.map && host_.map->pieces)) return false;
   patch::Op o;
   o.op = "set";
   o.t = t.ref;
@@ -314,7 +399,12 @@ bool Editor::set(const std::string& key, const Json& value) {
   s.what = t.label;
   s.ops = {o};
   commit(std::move(s));
-  reselect(t.ref);
+  if (t.kind == "signal") {
+    // (shown at once as it will be: the lights themselves follow when their chunk has been read)
+    patch::setMemberAt(selected->record, key, value);
+  } else {
+    reselect(t.ref);
+  }
   changed();
   return true;
 }
@@ -457,6 +547,11 @@ bool Editor::add(const std::string& kind, double x, double z, Json v) {
     if (!v.has("yaw")) v.set("yaw", Json(0));
   } else if (kind == "object") {
     if (!v.has("k")) v.set("k", Json("lamp"));
+  } else if (kind == "parked") {
+    // (lane B: a saloon in silver, looking north)
+    if (!v.has("model")) v.set("model", Json(1));
+    if (!v.has("colour")) v.set("colour", Json(4));
+    if (!v.has("yaw")) v.set("yaw", Json(0));
   } else {
     if (!v.has("h")) v.set("h", Json(10));
     if (!v.has("kind")) v.set("kind", Json(0));
@@ -472,7 +567,7 @@ bool Editor::add(const std::string& kind, double x, double z, Json v) {
   o.v = std::move(v);
   Step s;
   s.label = "ed.step.add";
-  s.what = kind;
+  s.what = kind == "object" ? "object:" + o.v.at("k").asStr() : kind;
   s.ops = {o};
   const patch::Ref made = session.madeRef(kind, o.id);
   commit(std::move(s));
@@ -487,6 +582,25 @@ bool Editor::duplicate() {
   v.object.erase("y");
   return add(selected->kind, selected->x + 3, selected->z + 3, std::move(v));
 }
+
+// --- lane B ---
+bool Editor::apply(Step step, const patch::Ref& select) {
+  if (step.ops.empty()) return false;
+  for (const patch::Op& o : step.ops)
+    if (o.t.k == "edge" && !(host_.map && host_.map->pieces)) return false;
+  const std::optional<patch::Ref> was = selected && selected->editable() ? std::optional<patch::Ref>(selected->ref) : std::nullopt;
+  commit(std::move(step));
+  if (!select.empty()) {
+    selected = std::nullopt;
+    reselect(select);
+  } else if (was) {
+    selected = std::nullopt;
+    reselect(*was);
+  }
+  changed();
+  return true;
+}
+// --- end lane B ---
 
 bool Editor::undo() {
   const Step* step = session.undo();
@@ -531,7 +645,7 @@ void Editor::showLayer(const std::string& id, bool on) {
   // (what is hidden is not selected)
   if (!on && selected) {
     const std::string& k = selected->kind;
-    const std::string layer = k == "sign" ? "signs" : k == "object" ? "objects" : k == "tree" ? "trees" : k == "edge" ? "roads" : k == "building" ? "buildings" : "";
+    const std::string layer = k == "sign" ? "signs" : k == "object" ? "objects" : k == "tree" ? "trees" : k == "parked" ? "cars" : k == "edge" ? "roads" : k == "building" ? "buildings" : "";
     if (layer == id) {
       selected = std::nullopt;
       others.clear();
@@ -540,20 +654,43 @@ void Editor::showLayer(const std::string& id, bool on) {
   changed();
 }
 
-std::optional<Finished> Editor::finish(const std::string& title) {
+std::optional<Finished> Editor::finish(const std::string& title, bool download) {
   if (session.empty()) return std::nullopt;
   const DateFields now = plat::localFields(plat::dateMs());
   char day[16];
   std::snprintf(day, sizeof day, "%04d%02d%02d", now.year, now.month + 1, now.date);
-  session.title = !title.empty() ? title : std::string("Edit ") + day;
+  session.title = !title.empty() ? title : !session.title.empty() ? session.title : std::string("Edit ") + day;
   Finished f;
   f.doc = session.doc(true, host_.game);
+  if (host_.author) f.doc->author = host_.author();
   f.file = patch::patchFile(*f.doc);
   f.fileName = "fahrsim-" + (host_.region.empty() ? std::string("map") : host_.region) + "-" + day + "-" + f.doc->id.substr(2, 6) + patch::patchFileEnding(*f.doc);
   if (host_.store) f.stored = host_.store->put(*f.doc, host_.region);
-  f.saved = plat::saveFile(f.fileName, f.doc->sections.empty() ? "application/json" : "application/octet-stream", f.file);
+  if (download) f.saved = plat::saveFile(f.fileName, f.doc->sections.empty() ? "application/json" : "application/octet-stream", f.file);
   // from now on it is one of the player's patches like the others (the same id: it takes the session's place)
-  if (host_.patches) host_.patches->add(f.doc, true);
+  if (host_.patches) {
+    // (lane C: the world stays as it is – the session's operations are in force already –, and what the applier said
+    // of them goes over to the finished patch's, thing by thing, for the patch manager)
+    std::vector<std::pair<patch::Op, patch::OpState>> said;
+    if (const patch::Loaded* was = host_.patches->byId(session.id))
+      for (size_t i = 0; i < was->report.size() && i < was->doc->ops.size(); i++) said.emplace_back(was->doc->ops[i], was->report[i].state);
+    host_.patches->add(f.doc, true);
+    for (patch::Loaded& now : host_.patches->patches) {
+      if (now.doc != f.doc) continue;
+      for (size_t i = 0; i < now.report.size(); i++) {
+        const patch::Op& o = now.doc->ops[i];
+        patch::OpState state = patch::OpState::Pending;
+        for (const auto& [b, st] : said) {
+          const bool same = !o.t.empty() ? (!b.t.empty() && patch::sameThing(o.t, b.t)) || (o.t.p == session.id + ":" + b.id && !b.id.empty()) : (!o.id.empty() && o.id == b.id);
+          if (!same || st == patch::OpState::Pending) continue;
+          // (the least good word about the thing counts: not found before a conflict before applied)
+          const auto rank = [](patch::OpState x) { return x == patch::OpState::Orphaned ? 4 : x == patch::OpState::Unsupported ? 3 : x == patch::OpState::Conflict ? 2 : x == patch::OpState::Applied ? 1 : 0; };
+          if (state == patch::OpState::Pending || rank(st) > rank(state)) state = st;
+        }
+        now.report[i].state = state;
+      }
+    }
+  }
   Session::forget();
   session = Session(host_.region, session.generated, session.patched);
   changed();

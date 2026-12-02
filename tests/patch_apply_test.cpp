@@ -232,7 +232,8 @@ int main() {
   {
     PatchSet set;
     set.add(doc("{\"op\":\"area\",\"id\":\"z\",\"p\":[[-10,-10],[210,-10],[210,20],[-10,20]],\"rule\":{\"zone\":30,\"urban\":true,\"lit\":false}},"
-                "{\"op\":\"area\",\"id\":\"q\",\"p\":[[0,0],[1,0],[1,1]],\"rule\":{\"traffic\":0.5}}"));
+                "{\"op\":\"area\",\"id\":\"q\",\"p\":[[0,0],[1,0],[1,1]],\"rule\":{\"cover\":\"forest\"}},"
+                "{\"op\":\"area\",\"id\":\"t\",\"p\":[[0,0],[1,0],[1,1]],\"rule\":{\"traffic\":0.5}}"));
     WorldChunkJson c = town(0, 0);
     edgeNamed(c, "Schulstraße").f = EF_LIT | EF_MARKED;
     set.applyNet(c, "50_50");
@@ -241,6 +242,8 @@ int main() {
     // (Bergweg's middle is at z = 75, Gartenweg at z = 40: outside)
     assert(edgeNamed(c, "Bergweg").z == 0 && edgeNamed(c, "Gartenweg").mf == 50);
     assert(stateOf(set, 0, 0) == OpState::Applied && stateOf(set, 0, 1) == OpState::Unsupported);
+    // (2.2 lane C: how much traffic an area has is asked by place – patch/arearules.h –: in force as it stands)
+    assert(stateOf(set, 0, 2) == OpState::Applied);
   }
 
   // --- a tile's lists ---

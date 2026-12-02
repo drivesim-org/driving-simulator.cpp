@@ -42,4 +42,16 @@ std::optional<double> artAspect(const std::string& code);
  */
 bool drawSignArt(const Ctx2D& g, const std::string& code, double x, double y, double w, double h);
 
+/** 2.2 (the world editor's catalogue): what the plate of a sign drawn here shows besides its picture. */
+enum class SignArtValue { None, Number, Time, Text };
+struct SignArtInfo {
+  std::string code;
+  /** the words on its plate ('' it has none: a pictogram) */
+  std::string words;
+  /** what follows the code after a colon: a number ("262:7.5"), a time ("1040-30:22:00-06:00"), words ("405:49", "430-20:Kassel|12 km") */
+  SignArtValue value = SignArtValue::None;
+};
+/** Every sign this file draws, by its number. */
+std::vector<SignArtInfo> signArtList();
+
 }  // namespace fs

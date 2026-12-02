@@ -134,7 +134,11 @@ std::pair<double, double> signSize(const std::string& code, double aspect, bool 
   if (base == "159-10" || base == "159-20" || base == "162-10" || base == "162-20") return {0.3 * k, 1.0 * k};
   // /^156-[12]0$/
   if (base == "156-10" || base == "156-20") return {0.6 * k, (0.6 * k) / a};
-  if (startsWith(base, "626-") || base == "600") w = 1.0;
+  // (2.2, the world editor's shields and boards – render/signart: direction signs and boards are wide, a street's name smaller)
+  if (startsWith(base, "415-") || startsWith(base, "418-") || startsWith(base, "419-") || startsWith(base, "430-") || startsWith(base, "432-")) w = 1.5;
+  else if (base == "448" || base == "449") w = 1.6;
+  else if (base == "385" || base == "437") w = 1.0;
+  else if (startsWith(base, "626-") || base == "600") w = 1.0;
   else if (startsWith(base, "454-") || startsWith(base, "455.") || base == "457.2") w = 0.9;
   else if (n >= 1000) w = 0.6;
   else if (n < 200 || base == "205" || base == "301") w = 0.9;
@@ -615,6 +619,30 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
       for (const double v : {slot.u0, slot.v0, slot.u1, slot.v0, slot.u1, slot.v1, slot.u0, slot.v1}) uv.push_back(static_cast<float>(v));
       idxBack.insert(idxBack.end(), {base + 4, base + 6, base + 5, base + 4, base + 7, base + 6});
       y = y1 + 0.03;
+    }
+    // 2.2 (the world editor): a post with two sides – the plates of its back, facing the other way, from the same height
+    if (p.b && !p.b->empty()) {
+      double yb = p.y + p.h;
+      for (size_t k = p.b->size(); k-- > 0;) {
+        const std::string& code = (*p.b)[k];
+        Slot& slot = this->slot(code);
+        if (usedSet.insert(code).second) {
+          used.push_back(code);
+          slot.users++;
+        }
+        const auto [w, h] = signSize(code, slot.aspect, p.big == 1);
+        const double hw = w / 2;
+        // (as the front, turned half round and set a little behind it, so that the two do not lie in one plane)
+        const double fx = s * 0.05;
+        const double fz = c * 0.05;
+        const uint32_t base = static_cast<uint32_t>(pos.size() / 3);
+        pos.insert(pos.end(), {p.x + rx * hw + fx, yb, p.z + rz * hw + fz, p.x - rx * hw + fx, yb, p.z - rz * hw + fz, p.x - rx * hw + fx, yb + h, p.z - rz * hw + fz, p.x + rx * hw + fx, yb + h,
+                               p.z + rz * hw + fz});
+        for (const double v : {slot.u0, slot.v0, slot.u1, slot.v0, slot.u1, slot.v1, slot.u0, slot.v1}) uv.push_back(static_cast<float>(v));
+        idx.insert(idx.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+        yb += h + 0.03;
+      }
+      y = std::max(y, yb);
     }
     quat.identity();
     m4.compose(Vector3(p.x, p.y - 0.3, p.z), quat, Vector3(1, y - p.y + 0.3, 1));

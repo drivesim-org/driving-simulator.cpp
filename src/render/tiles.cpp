@@ -145,6 +145,7 @@ Task<void> TileManager::load(std::string key) {
         base->signs = unpacked.header.signs;
         base->objects = unpacked.header.objects;
         if (const SectionArray* trees = unpacked.get("trees")) base->trees = trees->f32;
+        base->cars = unpacked.parkedCars();
         patchTile(unpacked);
       }
       std::unique_ptr<LoadedTile> tile = build(key, std::move(unpacked));

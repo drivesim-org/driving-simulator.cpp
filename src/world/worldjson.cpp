@@ -37,7 +37,7 @@ FS_JSON_DEFINE(EdgeJson, a, b, c, p, q, lf, lb, lw, w, mf, mb, f, ca, cb, o, n, 
 FS_JSON_DEFINE(ArmJson, e, r, g, sl)
 FS_JSON_DEFINE(NodeJson, x, y, z, t, arms, o, gx, gz, fr, tc, sc)
 FS_JSON_DEFINE(SignalPhaseJson, d, s)
-FS_JSON_DEFINE(SignalControllerJson, x, z, groups, phases, off, ped)
+FS_JSON_DEFINE(SignalControllerJson, x, z, groups, phases, off, ped, out, nf, nt, ga)
 FS_JSON_DEFINE(PlaceJson, name, kind, x, z)
 FS_JSON_DEFINE(SpawnJson, name, x, z, yaw, kind, rough, g)
 FS_JSON_DEFINE(WorldMetaJson, name, generated, patched, minX, maxX, minZ, maxZ, tileSize, originE, originN, attribution)

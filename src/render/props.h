@@ -28,6 +28,12 @@ struct LoadedTile;
  */
 double treeWidth(int kind, double h, double r);
 
+/** 2.2: the kinds of small things beside the road this file draws (TileObject::k): "lamp", "mirror", "bollard", "bench", "bin". */
+const std::vector<std::string>& propKinds();
+/** … how high one is (m), and how thick what a car would hit (the radius of its post; 0: nothing stands in the way) */
+double propHeight(const std::string& kind);
+double propPost(const std::string& kind);
+
 /** which of the trees' materials (for what teaches them the season): 'deciduous' | 'evergreen' | 'orchard' */
 enum class TreeMaterialKind { Deciduous, Evergreen, Orchard };
 
@@ -72,6 +78,8 @@ class PropRenderer {
   /** one material for each kind of tree (broadleaf, conifer, …): the season colours and strips them each in its own way */
   std::vector<MaterialPtr> treeMats_;
   const MaterialPtr lampMat_;
+  /** 2.2: the shapes of the other small things, by kind (in the order they are drawn) */
+  std::vector<std::pair<std::string, GeometryPtr>> thingGeos_;
   std::unordered_map<std::string, TileProps> perTile_;
   bool shadows_ = false;
 };

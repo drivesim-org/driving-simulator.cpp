@@ -99,7 +99,14 @@ std::string_view localId(std::string_view p) {
 }
 
 /** is `r` the thing the `add` operation `o` made? */
-bool madeBy(const Ref& r, const Op& o) { return o.op == "add" && !o.id.empty() && !r.p.empty() && localId(r.p) == o.id && (r.k.empty() || r.k == o.k); }
+bool madeBy(const Ref& r, const Op& o) {
+  if (o.id.empty() || r.p.empty() || localId(r.p) != o.id) return false;
+  // (lane C, S7: an `area` makes a thing as an `add` does)
+  if (o.op == "area") return r.k.empty() || r.k == "area";
+  // (lane C, S6: … and so does a `content` – a note, a route)
+  if (o.op == "content") return r.k.empty() || r.k == o.k;
+  return o.op == "add" && (r.k.empty() || r.k == o.k);
+}
 
 bool isObjectWithMembers(const Json& j) { return j.isObject() && !j.object.empty(); }
 
@@ -450,7 +457,7 @@ void describe(PatchDoc& d) {
   for (const Op& o : d.ops) {
     const std::string& kind = !o.t.empty() ? o.t.k : o.k;
     const bool net = kind == "edge" || kind == "node" || kind == "signal";
-    const bool tile = kind == "sign" || kind == "object" || kind == "tree";
+    const bool tile = kind == "sign" || kind == "object" || kind == "tree" || kind == "parked";
     if (o.op == "hide") continue;
     if (net) needs.insert("net");
     if (tile) needs.insert("tile-attr");

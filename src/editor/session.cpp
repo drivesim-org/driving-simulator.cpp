@@ -2,6 +2,7 @@
 #include "editor/session.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "platform/plat.h"
 
@@ -40,6 +41,22 @@ const Step* Session::redo() {
   cursor++;
   save();
   return &steps[cursor - 1];
+}
+
+void Session::adopt(const patch::PatchDoc& doc) {
+  id = doc.id;
+  title = doc.title;
+  steps.clear();
+  Step all;
+  all.label = "ed.step.earlier";
+  all.ops = doc.ops;
+  // (what is added from now on gets ids the patch does not have yet)
+  counter_ = 0;
+  for (const patch::Op& o : doc.ops)
+    if (o.id.size() > 1 && o.id[0] == 'a') counter_ = std::max(counter_, std::atoi(o.id.c_str() + 1));
+  steps.push_back(std::move(all));
+  cursor = 1;
+  save();
 }
 
 std::string Session::newThingId() { return "a" + std::to_string(++counter_); }
