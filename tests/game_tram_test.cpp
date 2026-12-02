@@ -77,7 +77,6 @@ int main() {
   CHECK(game.hud->lastState() && game.hud->lastState()->rail && game.hud->lastState()->turnable, "the HUD does not offer turning round in the standing tram");
   const RailCar back = v.cars.back();
   const int dir0 = v.dir, path0 = v.path;
-  const double yaw0 = v.cars.front().yaw;
   std::printf("the tram at piece %d, %.1f m, dir %d, at %.1f, %.1f\n", v.path, v.s, v.dir, v.cars.front().x, v.cars.front().z);
 
   // F3: it changes ends – the camera's vehicle at the new front, facing back the way it came
@@ -85,7 +84,7 @@ int main() {
   picture();
   CHECK(v.dir == -dir0 || v.path != path0, "it did not change ends (dir %d, piece %d)", v.dir, v.path);
   CHECK(std::hypot(v.cars.front().x - back.x, v.cars.front().z - back.z) < 1.5, "the new front is not where the back was");
-  CHECK(std::abs(std::remainder(v.cars.front().yaw - yaw0 - std::numbers::pi, 2 * std::numbers::pi)) < 0.3, "it does not face the other way");
+  CHECK(std::abs(std::remainder(v.cars.front().yaw - back.yaw - std::numbers::pi, 2 * std::numbers::pi)) < 0.3, "it does not face the other way");
   CHECK(std::hypot(game.mpos[0] - v.cars.front().x, game.mpos[2] - v.cars.front().z) < 0.5, "the proxy (the cab, the camera) is not at the new front");
   CHECK(tram.lever == 0, "the controller is not at 0: %.2f", tram.lever);
 

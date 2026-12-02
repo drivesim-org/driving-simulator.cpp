@@ -143,13 +143,13 @@ int main() {
     standing.turnable = true;
     hud.update(standing, 1.3);
     assert(!turn.hidden() && !turn.disabled());
-    hud.update(tramState(), 1.35);
+    hud.update(tramState(), 1.4);
     assert(turn.disabled());
   }
   // (the engine "running" in the tram does not bring the starter or its switch back)
   HudState running = tramState();
   running.engineOn = true;
-  hud.update(running, 1.4);
+  hud.update(running, 1.5);
   assert(starter.hidden() && engineOff.hidden());
   // the SDL window's controls: no steering bar, gears, D/R, starter or clutch – the pedals, indicators, P and the camera stay
   hud.gearbox(Transmission("manual"));   // (even with a manual gearbox named: no clutch in the tram)
