@@ -5,6 +5,7 @@
 #ui > .fork-ui { pointer-events: none; }
 .fork-ui { position: absolute; inset: 0; pointer-events: none; }
 .fork-ui[hidden] { display: none; }
+.fork-ui.touch:not([hidden]) { display: block; } /* the HUD's .touch { display: none } would hide the whole panel on a phone */
 .fork-ui > * { position: absolute; }
 .fork-box { right: 14px; top: 14px; width: 210px; padding: 7px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 12.5px; line-height: 1.35; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 4px; }
 .fork-meter { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
