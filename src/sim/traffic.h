@@ -302,6 +302,13 @@ class Traffic {
     removeRoadSet(gone);
   }
 
+  // --- editor (2.2): junctions made anew while the cars around them stay (MapLoader::edit) ---
+  /** Junctions that are being taken apart: the cars on the paths through them go (their paths go with the junction). */
+  void removeAt(const std::vector<Node*>& nodes);
+  /** Junctions were put together again: a car whose next path is none of its lane's any more chooses anew. */
+  void rechoose();
+  // --- editor: end ---
+
   /** everything besides the cars in their way this step (for src/sim/pastblock) */
   const std::vector<PlayerState*>& blockList() const { return blocks; }
   /** the cars on a lane now, unsorted */

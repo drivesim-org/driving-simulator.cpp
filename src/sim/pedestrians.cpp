@@ -341,6 +341,10 @@ void Crowd::clear() {
 void Crowd::removeRoads(const InsertionSet<Edge*>& gone) {
   for (Person* p : all) {
     if ((p->edge && gone.has(p->edge)) || (p->xEdge && gone.has(p->xEdge)) || (p->gEdge && gone.has(p->gEdge))) p->state = "gone";
+    // 2.2 (editor): … and whoever is on their way round a junction of such a road (their way was planned with it)
+    if (p->jnode && p->state != "gone")
+      for (const Edge* e : gone)
+        if (e->a == p->jnode || e->b == p->jnode) p->state = "gone";
   }
   sweep();
 }

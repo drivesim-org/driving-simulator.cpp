@@ -346,10 +346,17 @@ void severalRoads() {
     TownOptions o;
     o.missing = {{0, 1, 1, 1}};
     Town cut = makeTown(o);
-    const Edge& first = *cut.world->edges[cut.street(0, 0, 0, 1)];
+    // (… and round the town's corner, a joint of two roads as well, to the first junction of the first row)
+    const Edge& first = *cut.world->edges[cut.street(0, 1, 0, 2)];
     const std::vector<const Edge*> run = connectedRoads(first, false);
-    CHECK(run.size() == 2 && run[1]->id == cut.street(0, 1, 0, 2), "on through the joint to the next junction (%zu roads)", run.size());
-    CHECK(connectedRoads(*town.world->edges[town.street(0, 0, 0, 1)], false).size() == 1, "not through a real junction");
+    bool joint = false, corner = false, beyond = false;
+    for (const Edge* e : run) {
+      joint = joint || e->id == cut.street(0, 0, 0, 1);
+      corner = corner || e->id == cut.street(0, 0, 1, 0);
+      beyond = beyond || e->id == cut.street(0, 2, 0, 3) || e->id == cut.street(1, 0, 2, 0);
+    }
+    CHECK(run.size() == 3 && joint && corner && !beyond, "on through the joints to the next junctions (%zu roads)", run.size());
+    CHECK(connectedRoads(*town.world->edges[town.street(1, 0, 2, 0)], false).size() == 1, "not through a real junction");
   }
 }
 
@@ -563,8 +570,13 @@ void thePicture() {
   if (!rr || !rr->made()) return;
   CHECK(rr->junctions() == 2 && rr->roads() == 7, "the road, the junctions at its ends, the roads that meet there (%zu, %zu)", rr->roads(), rr->junctions());
   CHECK(std::abs(p.edge(mid).width - (w + 2)) < 1e-9 && std::abs(p.edge(mid).laneW - (w + 2) / 2) < 0.011, "the world's road is wider, its lanes share it");
-  std::array<double, 2> asphalt = reachOf(*rr->made(), p.edge(mid), GM_ASPHALT);
-  CHECK(std::abs(asphalt[0] - (w + 2) / 2) < 0.05 && std::abs(asphalt[1] - (w + 2) / 2) < 0.05, "its asphalt reaches %.2f m and %.2f m from the middle (%.2f)", asphalt[0], asphalt[1], (w + 2) / 2);
+  // (the carriageway: asphalt, and in a town the paved gutter along each kerb)
+  const auto carriageway = [&] {
+    const std::array<double, 2> a = reachOf(*rr->made(), p.edge(mid), GM_ASPHALT), g = reachOf(*rr->made(), p.edge(mid), GM_SETT);
+    return std::array<double, 2>{std::max(a[0], g[0]), std::max(a[1], g[1])};
+  };
+  std::array<double, 2> asphalt = carriageway();
+  CHECK(std::abs(asphalt[0] - (w + 2) / 2) < 0.05 && std::abs(asphalt[1] - (w + 2) / 2) < 0.05, "its carriageway reaches %.2f m and %.2f m from the middle (%.2f)", asphalt[0], asphalt[1], (w + 2) / 2);
   std::array<double, 2> pavement = reachOf(*rr->made(), p.edge(mid), GM_SIDEWALK);
   CHECK(std::abs(pavement[0] - ((w + 2) / 2 + walk)) < 0.05 && std::abs(pavement[1] - ((w + 2) / 2 + walk)) < 0.05, "its pavements lie beyond: %.2f m, %.2f m", pavement[0], pavement[1]);
   // the footprint of what the tiles' own meshes hold of it: the street as it was, not the fields beside it
@@ -588,7 +600,7 @@ void thePicture() {
   // undone: the picture of the street as the map has it (made anew all the same: the tiles' triangles stay masked)
   while (p.ed->undo()) p.settle();
   p.settle();
-  asphalt = reachOf(*rr->made(), p.edge(mid), GM_ASPHALT);
+  asphalt = carriageway();
   pavement = reachOf(*rr->made(), p.edge(mid), GM_SIDEWALK);
   CHECK(std::abs(asphalt[0] - w / 2) < 0.05 && std::abs(pavement[0] - (w / 2 + walk)) < 0.05, "undone: as wide as it was, with its pavement (%.2f, %.2f)", asphalt[0], pavement[0]);
 }

@@ -226,7 +226,7 @@ int main() {
             const BufferGeometry& g = *o.second->geometry;
             const AttrPtr pos = g.position(), mat = g.getAttribute("amat");
             for (size_t i = 0; i * 3 + 2 < pos->length(); i++) {
-              if (static_cast<int>(mat->at(i)) != GM_ASPHALT) continue;
+              if (static_cast<int>(mat->at(i)) != GM_ASPHALT && static_cast<int>(mat->at(i)) != GM_SETT) continue;
               const double x = h.cx + pos->at(i * 3) * POS_XZ_SCALE, z = h.cz + pos->at(i * 3 + 2) * POS_XZ_SCALE;
               projectOnPolyline(road->pl, x, z, at);
               if (std::abs(at.s - car.s) < 8 && at.s > road->cutA + 1 && at.s < road->len - road->cutB - 1 && at.d2 < 400) reach = std::max(reach, std::abs(at.off));

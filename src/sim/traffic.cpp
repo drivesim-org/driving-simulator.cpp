@@ -110,6 +110,29 @@ void Traffic::removeRoadSet(const InsertionSet<Edge*>& away) {
   }
 }
 
+// --- editor (2.2) ---
+void Traffic::removeAt(const std::vector<Node*>& nodes) {
+  if (nodes.empty()) return;
+  for (int i = static_cast<int>(cars.size()) - 1; i >= 0; i--) {
+    TrafficCar* car = cars[static_cast<size_t>(i)];
+    if (!car->conn || std::find(nodes.begin(), nodes.end(), car->conn->node) == nodes.end()) continue;
+    detach(car);
+    cars.erase(cars.begin() + i);
+    gone.emplace_back(car);
+  }
+}
+
+void Traffic::rechoose() {
+  for (TrafficCar* car : cars) {
+    if (!car->lane || car->conn || !car->next) continue;
+    // (by its address only: a path that went with its junction is not looked into)
+    const std::vector<Connector*>& outs = car->lane->out;
+    if (std::find(outs.begin(), outs.end(), car->next) != outs.end()) continue;
+    car->next = nextFor(car->bus && car->bus->line ? &*car->bus->line : nullptr, *car->lane, car);
+  }
+}
+// --- editor: end ---
+
 InsertionSet<int64_t> Traffic::spawnCells(const Lane& lane) {
   InsertionSet<int64_t> seen;
   if (!LaneGraph::drivable(*lane.edge, true) || lane.len < 25) return seen;

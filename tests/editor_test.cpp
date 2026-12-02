@@ -350,7 +350,7 @@ void texts() {
         if (!o.plain) used.push_back(o.label);
     }
   for (const std::string& k : used) CHECK(text(k, "en") != k, "no text for %s", k.c_str());
-  CHECK(propertiesOf("building").empty() && propertiesOf("sign").size() == 4 && propertiesOf("edge").size() == 5, "the tables of properties");
+  CHECK(propertiesOf("building").empty() && propertiesOf("sign").size() == 4 && propertiesOf("edge").size() == 20, "the tables of properties");
   // the files of all 28 languages: the same keys, something for each, the placeholders of English
   const std::string dir = "web/lang/editor/";
   if (!std::filesystem::exists(dir + "en.json")) {

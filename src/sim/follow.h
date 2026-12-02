@@ -38,6 +38,8 @@ inline void followMap(MapLoader& map, MapFollowers& who) {
             for (Edge* e : c.edges) w->lanes->addEdge(*e);
             for (Node* n : c.nodes) w->lanes->completeNode(*n);
             if (w->traffic) w->traffic->addRoads(c.edges);
+            // (2.2: junctions made anew under cars that stay – the editor's changes)
+            if (w->traffic) w->traffic->rechoose();
             if (w->signals) w->signals->sync();
             if (w->signals) markArrows(loader->world, *w->lanes, *w->signals, c.nodes);
             if (w->changed) w->changed();
@@ -45,6 +47,7 @@ inline void followMap(MapLoader& map, MapFollowers& who) {
       .removed =
           [w](const WorldChange& c) {
             if (w->traffic) w->traffic->removeRoads(c.edges);
+            if (w->traffic) w->traffic->removeAt(c.nodes);
             if (w->signals) dropArrows(*w->signals, c.nodes);
             for (Node* n : c.nodes) w->lanes->removeNode(*n);
             for (Edge* e : c.edges) w->lanes->removeEdge(*e);
