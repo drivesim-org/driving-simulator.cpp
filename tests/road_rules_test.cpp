@@ -184,6 +184,7 @@ struct Place {
     const Edge& e = edge(id);
     PolySample s;
     samplePolyline(e.pl, e.len / 2, s);
+    ed->others.clear();
     ed->select(edgeThing(e, s.x, s.y, s.z));
   }
   void settle() { plat::native::wait(ed->settled()); }

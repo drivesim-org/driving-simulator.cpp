@@ -109,6 +109,7 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
     changed();
     return selected.has_value();
   }
+  others.clear();
   select(std::move(hit));
   // (lane C, S4: a tap into the middle of a junction with lights – or onto a crossing with a light – means the lights)
   if (selected && selected->kind == "edge" && host_.map) {
@@ -120,7 +121,8 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
 
 void Editor::select(std::optional<Thing> thing) {
   selected = std::move(thing);
-  others.clear();
+  // (nothing selected: nothing beside it either; a tool that selects several sets `others` first)
+  if (!selected) others.clear();
   changed();
 }
 

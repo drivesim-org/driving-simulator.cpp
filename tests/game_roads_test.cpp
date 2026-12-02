@@ -148,12 +148,14 @@ int main() {
       plat::native::wait(ed.settled());
       for (int i = 0; i < 5; i++) picture();
     };
+    ed.others.clear();
     ed.select(ed::edgeThing(*here, game.mpos[0], game.mpos[1], game.mpos[2]));
     const int more = ed.selectConnected(false);
     std::printf("%d more road(s) up to the junctions\n", more);
     CHECK(ed.set("mf", Json(20)) | ed.set("mb", Json(20)), "20 km/h on the road under the car");
     settle();
     CHECK(game.app.world->edges[hereId] && game.app.world->edges[hereId]->maxF == 20 && game.app.world->edges[hereId]->maxB == 20, "the world's road has the limit");
+    ed.others.clear();
     ed.select(ed::edgeThing(*game.app.world->edges[closeId], 0, 0, 0));
     CHECK(ed.set("closed", Json(1)), "the road ahead closed");
     settle();
@@ -204,6 +206,7 @@ int main() {
     // --- R1: the cross-section – the road's picture is made anew in the tiles ---
     {
       const Edge* road = game.app.world->edges[hereId];
+      game.editor->others.clear();
       game.editor->select(ed::edgeThing(*road, game.mpos[0], game.mpos[1], game.mpos[2]));
       const double wider = std::round((road->width + 1.5) * 4) / 4;
       CHECK(game.editor->set("w", Json(wider)), "the road under the car made wider (%.2f m, %.2f m before)", wider, road->width);
@@ -268,6 +271,7 @@ int main() {
     // --- "Done" with a wider road: the game started again shows it ---
     {
       const Edge* road = game.app.world->edges[hereId];
+      game.editor->others.clear();
       game.editor->select(ed::edgeThing(*road, game.mpos[0], game.mpos[1], game.mpos[2]));
       madeWidth = std::round((road->width + 1.5) * 4) / 4;
       CHECK(game.editor->set("w", Json(madeWidth)), "wider again");
