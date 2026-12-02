@@ -199,7 +199,7 @@ void sending() {
   // too large for this server: not even tried
   PatchDoc big = docOf("p-send00000000002", 30);
   big.title = std::string(600, 'x');
-  for (int i = 0; i < 400; i++) big.ops.push_back(big.ops[0]);
+  for (int i = 0; i < 2000; i++) big.ops.push_back(big.ops[0]);
   store->put(big, "kassel");
   server.seen.clear();
   s = plat::native::wait(sendPatch(store, big.id, "https://example.org", "", server.fetch()));
