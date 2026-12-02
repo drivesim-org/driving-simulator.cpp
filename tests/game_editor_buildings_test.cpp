@@ -74,10 +74,22 @@ void middle(const std::vector<double>& p, double& x, double& z) {
   }
 }
 
+/** how many of the middles of an outline's walls stop somebody on foot (a building collides by its outline) */
+size_t wallsInTheWay(Game& game, const std::vector<double>& p) {
+  size_t n = 0;
+  for (size_t i = 0; i + 1 < p.size(); i += 2) {
+    const size_t j = (i + 2) % p.size();
+    const double x = (p[i] + p[j]) / 2, z = (p[i + 1] + p[j + 1]) / 2;
+    n += game.collider->circleBlocked(x, game.app.tiles->heightAt(x, z), z, 0.3) ? 1 : 0;
+  }
+  return n;
+}
+
 struct Made {
   std::string tile;
   int ring = -1;
   double oldX = 0, oldZ = 0, newX = 0, newZ = 0, h = 0;
+  std::vector<double> oldP, newP;
   size_t made = 0, baked = 0;
 };
 
@@ -174,7 +186,8 @@ int main() {
       CHECK(was && was->p.size() == 8 && was->h > 2 && was->h < 30 && was->r >= 0 && was->r < 12, "measured: %zu corners, %.2f m to the eaves, the ridge %.2f m above, roof %s, walls %s (style %d), roof %s (style %d)", was ? was->p.size() / 2 : 0,
             was ? was->h : 0, was ? was->r : 0, was ? was->roof.c_str() : "", was ? was->wc.c_str() : "", was ? was->st : -1, was ? was->rc.c_str() : "", was ? was->rs : -1);
       const size_t whole = bakedIndex(tile);
-      const bool blockedBefore = game.collider->circleBlocked(made.oldX, gy, made.oldZ, 0.3);
+      made.oldP = was->p;
+      const size_t blockedBefore = wallsInTheWay(game, made.oldP);
       // its inspector: "turn" pressed (+15°)
       game.editorShell->refresh();
       dom::El more;
@@ -198,13 +211,14 @@ int main() {
       CHECK(now.has_value(), "the house is still selected");
       if (!now) return 1;
       middle(now->p, made.newX, made.newZ);
+      made.newP = now->p;
       CHECK(std::abs(made.newZ - (made.oldZ - 12)) < 0.1 && std::abs(made.newX - made.oldX) < 0.1, "its middle 12 m north (%.2f, %.2f)", made.newX - made.oldX, made.newZ - made.oldZ);
       for (int i = 0; i < 20; i++) picture();
       made.made = madeIndex(tile);
       made.baked = bakedIndex(tile);
       const double ny = game.app.tiles->heightAt(made.newX, made.newZ);
-      CHECK(game.collider->circleBlocked(made.newX, ny, made.newZ, 0.3) || game.collider->blocked(made.newX, ny, made.newZ, 0), "somebody on foot is stopped where it stands now");
-      CHECK(!blockedBefore || !game.collider->circleBlocked(made.oldX, gy, made.oldZ, 0.3), "and not where it stood (%s before)", blockedBefore ? "blocked" : "free");
+      CHECK(wallsInTheWay(game, made.newP) == 4, "somebody on foot is stopped by its new walls (%zu of 4)", wallsInTheWay(game, made.newP));
+      CHECK(blockedBefore >= 3 && wallsInTheWay(game, made.oldP) == 0, "and not where they stood (%zu of 4 before, %zu now)", blockedBefore, wallsInTheWay(game, made.oldP));
       const std::optional<ed::Thing> again = ed::pickThing(Vector3(made.newX, ny + 200, made.newZ), Vector3(0, -1, 0), w);
       CHECK(again && again->kind == "building" && again->ref.n == made.ring, "a tap on the new house finds it");
       CHECK(game.app.patches->count(patch::OpState::Orphaned) == 0 && game.app.patches->count(patch::OpState::Unsupported) == 0, "%s", game.app.patches->reportText().c_str());
@@ -214,8 +228,7 @@ int main() {
       // --- the game started again: the house made anew from the patch on the device ---
       for (int i = 0; i < 20; i++) picture();
       CHECK(madeIndex(tile) == made.made && bakedIndex(tile) == made.baked, "the same house again: %zu / %zu indices (%zu / %zu)", madeIndex(tile), bakedIndex(tile), made.made, made.baked);
-      const double ny = game.app.tiles->heightAt(made.newX, made.newZ);
-      CHECK(game.collider->circleBlocked(made.newX, ny, made.newZ, 0.3) || game.collider->blocked(made.newX, ny, made.newZ, 0), "in the collisions where it stands now");
+      CHECK(wallsInTheWay(game, made.newP) == 4 && wallsInTheWay(game, made.oldP) == 0, "in the collisions where it stands now, not where it stood (%zu, %zu)", wallsInTheWay(game, made.newP), wallsInTheWay(game, made.oldP));
       CHECK(game.app.patches->count(patch::OpState::Orphaned) == 0 && game.app.patches->count(patch::OpState::Unsupported) == 0 && game.app.patches->count(patch::OpState::Applied) >= 1, "%s", game.app.patches->reportText().c_str());
     }
     game.leaveEditor("");
