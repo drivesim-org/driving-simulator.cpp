@@ -832,6 +832,24 @@ into the world (`Game::editorRoadsCame` → `Editor::roadsCame` – the editor's
 it is marked as above with a footprint as wide as that record (what the tiles show) and meshed anew.  A patch with
 such a change names `regen-road` in its `needs` (`patch::describe`).
 
+**The buildings' mesher (B1, first part – `src/worldgen/buildings.{h,cpp}`, `src/worldgen/facadedetail.{h,cpp}`,
+lane B):** ts:`tools/mapgen/buildings.ts` and `facadedetail.ts` translated into `fs::gen` – `addLod2Buildings`
+(a model's wall and roof polygons with their facade numbers, what was seen on site: colours, styles, roofs made flat,
+models left out, the published list; walls with measured windows, doors, balconies, shop fronts, plinths into `fdet`
+and `bldgObs`), `flattenRoof`, `steepestRoofNy`, `styleFor`, `fallbackHeights`, `extrude` (walls, gable and hip roofs
+on rectangles, flat lids), `ccw`, `FootIndex`, `addOsmBuildings` (OpenStreetMap footprints where no model covers them,
+the buildings added from the aerial pictures), the palettes and the seed; `matchWall`, `emitWallDetail`.  Not
+translated: `lod2Units` and the readers of the observed lists (the pipeline's files, which no game has – the lists are
+arguments).  One addition of the game's: `Extrusion::ridgeAxis` (the way a ridge runs, chosen in the editor; without
+it the original's rule).  Proven as R1 was: `tools/diff/worldgen_buildings.ts` takes 227 buildings within 140 m of a
+place in Baunatal out of the map's tiles (each face of the tile's building mesh back as a polygon, walls with their feet
+on the ground again, the collision ring as the footprint), gives them to the original's mesher as models (with real
+entries of the observed lists, rules for measured walls, a part "as published") and as OpenStreetMap footprints (kinds,
+levels, heights dealt out; a municipality with a hole; added buildings with gable, hip and flat roofs), and writes what
+it was given (`tests/fixtures/worldgen-buildings-in.txt.gz`) and what it made (`worldgen-buildings.txt`, 482 lines:
+each model, each footprint and each added building by itself, then all of them per tile);
+`tests/worldgen_buildings_test.cpp` gives the port the same and compares line by line – it needs no map.
+
 How it stays fast: (1) **dirty sets are small and exact** (refs → tiles/chunks); (2) **previews while dragging,
 regeneration on release**, debounced; (3) regeneration jobs run in **time slices** between frames with a budget
 (the pattern of `MapLoader::update(…, budgetMs)` `loader.h:121`), newest request per thing wins; (4) regenerated
