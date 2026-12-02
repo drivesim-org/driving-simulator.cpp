@@ -92,6 +92,7 @@
 #include "ui/touchstick.h"
 #include "ui/worldtap.h"
 #include "world/extrasigns.h"
+#include "game/editor_baked.h"
 #include "world/far.h"
 #include "world/netindex.h"
 #include "world/routeoverlay.h"
@@ -896,10 +897,23 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     // the walls of their outlines follow)
     std::vector<float> carWalls;
     if (tile.base && patchCarWalls(segments, tile.base->cars, tile.data.parkedCars(), tile.data.carIds, carWalls)) segments = &carWalls;
+    // --- 2.2, lane B: the buildings and the road paint a patch takes away are out of the tile's picture; a building
+    // deleted for good is out of the collisions too (game/editor_baked.h) ---
+    editorBakedTile(*this, tile);
+    const std::vector<uint8_t>* ringSkip = u8("collSkip");
+    std::vector<float> keptRings;
+    std::vector<uint16_t> keptCounts;
+    std::vector<uint8_t> keptSkip;
+    if (editorBakedRings(*this, tile, keptRings, keptCounts, keptSkip)) {
+      rings = &keptRings;
+      ringCounts = &keptCounts;
+      ringSkip = &keptSkip;
+    }
+    // --- end lane B ---
     if (clear) {
       const std::vector<float> walls = clearWalls(*lanes, rings, ringCounts, segments);
       collider->add({.key = tile.key, .rings = nullptr, .ringCounts = nullptr, .ringSkip = nullptr, .segments = &walls, .discs = discs});
-    } else collider->add({.key = tile.key, .rings = rings, .ringCounts = ringCounts, .ringSkip = u8("collSkip"), .segments = segments, .discs = discs});
+    } else collider->add({.key = tile.key, .rings = rings, .ringCounts = ringCounts, .ringSkip = ringSkip, .segments = segments, .discs = discs});
   } else {
     props->remove(tile);
     grass->remove(tile.key);

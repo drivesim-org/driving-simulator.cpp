@@ -9,6 +9,7 @@
 #include "editor/tools/road.h"
 #include "core/geom.h"
 #include "editor/tools/area.h"
+#include "editor/tools/baked.h"
 #include "editor/tools/signal.h"
 #include "platform/plat.h"
 #include "world/grid.h"
@@ -56,6 +57,7 @@ void Editor::roadsCame(const WorldChange& came) {
   if (!roads_) roads_ = std::make_unique<RoadRegen>(host_.tiles, host_.map->world);
   roads_->adopt(ids, host_.patches->netBase);
   roads_->after();
+  maskBakedTiles();
 }
 
 void Editor::watchTiles() {
@@ -64,6 +66,8 @@ void Editor::watchTiles() {
   std::shared_ptr<bool> alive = alive_;
   host_.tiles->onTile([this, alive](LoadedTile& tile, bool loaded) {
     if (*alive && loaded && roads_) roads_->tileCame(tile.key);
+    // (lane B: the buildings and the paint a patch takes away – after the roads' own mask of the paint)
+    if (*alive && loaded && host_.patches) maskBaked(*host_.tiles, *host_.patches, tile, roads_.get());
   });
 }
 // (lane B: what the session hides – "delete for now" – is gone while there is an editor: PatchSet::hiding)
@@ -216,8 +220,12 @@ void Editor::commit(Step step) {
 
 void Editor::regen(const std::vector<patch::Op>& ops) {
   std::set<std::string> tiles;
+  // (lane B) the tiles whose baked picture an operation changes: a building or paint hidden, deleted, brought back
+  std::set<std::string> baked;
   for (const patch::Op& o : ops) {
     const std::string& kind = !o.t.empty() ? o.t.k : o.k;
+    if (bakedKind(kind))
+      for (const std::string& key : bakedTiles(o.t)) baked.insert(key);
     if (listKind(kind)) {
       if (o.t.at.size() >= 2) tiles.insert(tileOf(o.t.at[0], o.t.at[1]));
       if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) tiles.insert(tileOf(o.v.at("x").number, o.v.at("z").number));
@@ -278,7 +286,67 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
   }
   if (host_.tiles)
     for (const std::string& key : tiles) host_.tiles->retile(key);
+  if (host_.tiles && host_.patches)
+    for (const std::string& key : baked)
+      if (const auto it = host_.tiles->tiles.find(key); it != host_.tiles->tiles.end()) maskBaked(*host_.tiles, *host_.patches, *it->second, roads_.get(), true);
   if (!netQueue_.empty() && !netRunning_) regenNet().detach();
+}
+
+// --- lane B: baked things taken away; operations taken out again ---
+
+void Editor::maskBakedTiles() {
+  if (!host_.tiles || !host_.patches) return;
+  for (auto& entry : host_.tiles->tiles) maskBaked(*host_.tiles, *host_.patches, *entry.second, roads_.get());
+}
+
+int Editor::dropOps(const std::string& patchId, const std::function<bool(const patch::Op&)>& which) {
+  std::vector<patch::Op> gone;
+  const auto take = [&](std::vector<patch::Op>& ops) {
+    for (size_t k = 0; k < ops.size();) {
+      if (which(ops[k])) {
+        gone.push_back(std::move(ops[k]));
+        ops.erase(ops.begin() + static_cast<long>(k));
+      } else {
+        k++;
+      }
+    }
+  };
+  if (patchId.empty() || (patchId == session.id && !session.empty())) {
+    // the work in progress: out of the steps in force (a step that is empty then is none)
+    for (size_t i = 0; i < session.cursor;) {
+      take(session.steps[i].ops);
+      if (session.steps[i].ops.empty()) {
+        session.steps.erase(session.steps.begin() + static_cast<long>(i));
+        session.cursor--;
+      } else {
+        i++;
+      }
+    }
+    if (gone.empty()) return 0;
+    session.save();
+    sync();
+  } else {
+    // a finished patch: kept anew without them, and applied so
+    const patch::StoredPatch* kept = host_.store ? host_.store->byId(patchId) : nullptr;
+    const std::shared_ptr<patch::PatchDoc> doc = kept ? host_.store->get(patchId) : nullptr;
+    if (!doc) return 0;
+    const std::string region = kept->region;
+    take(doc->ops);
+    if (gone.empty() || !host_.store->put(*doc, region)) return 0;
+    if (host_.patches && host_.patches->byId(patchId)) {
+      host_.patches->add(doc, true);
+      // (the work in progress applies after every finished patch – it does: `add` puts the patch where it was)
+    }
+  }
+  const std::optional<patch::Ref> was = selected && selected->editable() ? std::optional<patch::Ref>(selected->ref) : std::nullopt;
+  regen(gone);
+  if (was) {
+    selected = std::nullopt;
+    reselect(*was);
+  }
+  reselectOthers();
+  changed();
+  return static_cast<int>(gone.size());
 }
 
 Task<std::shared_ptr<const WorldChunkJson>> Editor::chunk(std::string key) {
@@ -355,7 +423,11 @@ Task<void> Editor::regenNet() {
       if (roads_) roads_->editing = true;
       host_.map->edit(put);
       if (roads_) roads_->editing = false;
-      if (shows && roads_) roads_->after();
+      if (shows && roads_) {
+        roads_->after();
+        // (lane B: the paint a patch takes away stays away where the roads were made anew)
+        maskBakedTiles();
+      }
       if (host_.netChanged) host_.netChanged();
     }
     netBusy--;

@@ -302,12 +302,14 @@ void Shell::drawInspector() {
   if (!ed.selected) {
     inspector.hidden(true);
     moving = false;
+    signs->close();
     return;
   }
   inspector.hidden(false);
   const Thing& thing = *ed.selected;
   // (lane B: the catalogue of signs takes the whole sheet while a plate is being chosen)
-  if (thing.kind != "sign" || !thing.editable()) signs->close();
+  // (… or while a plate is replaced on several posts at once)
+  if (signs->replacing.empty() ? (thing.kind != "sign" || !thing.editable()) : ed.others.empty()) signs->close();
   if (signs->choosing) {
     signs->drawCatalogue(inspector);
     return;
@@ -348,7 +350,11 @@ void Shell::drawInspector() {
     acts.append(button("ed-wide", t("ed.road.toJunctions"), "", [this] { host.editor->selectConnected(false); }), button("ed-wide", t("ed.road.street"), "", [this] { host.editor->selectConnected(true); }));
     inspector.append(acts);
     inspector.append(el("small", "ed-muted", t("ed.road.arrow")));
+    // (lane B: the signs a changed rule asks for – "this road is 30 now, put up the signs")
+    signs->drawRoad(inspector);
   }
+  // (lane B: a building of the map can be hidden or deleted – ui/editor/library.h)
+  if (thing.kind == "building" && !many) things->drawBaked(inspector);
   if (placed && !many) {
     const dom::El acts = el("div", "ed-actions");
     acts.append(iconButton(std::string("ed-wide") + (moving ? " on" : ""), "move", t("ed.move"), "", [this] {
@@ -448,6 +454,8 @@ void Shell::drawInspector() {
     }
     inspector.append(row);
   }
+  // (lane B: the road paint round the place the road was tapped at, hidden or deleted)
+  if (thing.kind == "edge" && !many) things->drawBaked(inspector);
   if (host.inspectorExtra) host.inspectorExtra(inspector, thing);
 }
 

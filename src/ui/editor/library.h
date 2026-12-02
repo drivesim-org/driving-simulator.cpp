@@ -47,6 +47,12 @@ class ThingsUi {
   int rows = 2;
   /** the list of things here: the kind shown ('' every kind) */
   std::string listKind;
+  /** the list shows what is hidden for now instead of what stands here */
+  bool listHidden = false;
+  /** the copy to be put down is turned by so much (degrees, counter-clockwise seen from above) */
+  double pasteTurn = 0;
+  /** road paint is taken away within so many metres of the place tapped */
+  double paintRadius = 3;
 
   void arm(const std::string& which);
   /** does a finger on the picture draw (a box, a lasso, an outline) / does a tap say a place? */
@@ -62,6 +68,10 @@ class ThingsUi {
   void drawMany(const dom::El& inspector);
   /** what can be done with one placed thing beside moving and deleting it: copy, repeat, like it, hide */
   void drawOne(const dom::El& inspector);
+  /** a building of the map / the paint of the road that is selected: hide for now, delete */
+  void drawBaked(const dom::El& inspector);
+  /** the list of what is hidden for now: go there, bring back, delete for good; bring back all */
+  void drawHidden(const dom::El& panel);
   /** the settings of the armed tool (a wood's density and kinds, the spacing of a line), under the bar */
   void drawTool(const dom::El& panel);
 

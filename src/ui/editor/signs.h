@@ -34,6 +34,12 @@ class SignUi {
   /** Open the catalogue: to replace plate `at` of the front or the back (-1: one more plate). */
   void choose(int at, bool back);
   void close();
+  /** (several posts selected) the plate to be replaced on every one that carries it ('' none): the catalogue says by what */
+  std::string replacing;
+  /** Open the catalogue to choose what takes that plate's place on all the selected posts. */
+  void chooseFor(const std::string& plate);
+  /** The signs a road's changed rule asks for – the offer to put them up –, appended to the road's inspector. */
+  void drawRoad(const dom::El& into);
   /** A sign of the catalogue is taken (with what it shows, where it shows something). */
   void take(const std::string& code);
 

@@ -208,3 +208,8 @@
 .ed-outlines circle.pin.on { fill: #ffd23f; }
 .ed-note-words { font-size: 15px; overflow-wrap: anywhere; }
 .ed-note-done .ed-note-words { text-decoration: line-through; color: var(--muted); }
+/* lane B: what is hidden for now – a row is "go there", "bring back", "delete for good" */
+.ed-hidden-row { display: flex; align-items: center; gap: 6px; }
+.ed-hidden-row > .ed-btn.ed-list-row { flex: 1 1 0; min-width: 0; }
+.ed-baked { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.ed-road-signs { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }

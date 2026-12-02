@@ -19,6 +19,8 @@
 
 #include "core/js.h"
 #include "editor/editor.h"
+#include "editor/tools/baked.h"
+#include "game/editor_baked.h"
 #include "game/game.h"
 #include "game/nav.h"
 #include "game/vehicles.h"
@@ -392,6 +394,18 @@ void Game::editorNetReady() {
   for (const Edge* e : app.world->allEdges)
     if (app.patches->netTouched.count(e->id)) routeOverlay->follow(*lanes, *e);
   routeOverlay->flush();
+}
+
+// --- lane B: the baked things patches take away (editor/tools/baked.h), for Game::onTile ---
+
+void editorBakedTile(Game& game, LoadedTile& tile) {
+  if (!game.app.tiles || !game.app.patches || game.app.patches->empty()) return;
+  ed::maskBaked(*game.app.tiles, *game.app.patches, tile, game.editor ? game.editor->roadRegen() : nullptr);
+}
+
+bool editorBakedRings(Game& game, const LoadedTile& tile, std::vector<float>& pts, std::vector<uint16_t>& cnt, std::vector<uint8_t>& skip) {
+  if (!game.app.patches || game.app.patches->empty()) return false;
+  return ed::bakedRings(*game.app.patches, tile, pts, cnt, skip);
 }
 
 void Game::editorRoadsCame(const WorldChange& c) {

@@ -7,10 +7,12 @@
 #include "core/geom.h"
 #include "core/js.h"
 #include "editor/schema.h"
+#include "editor/tools/baked.h"
 #include "game/spawnplace.h"
 #include "render/props.h"
 #include "ui/editor/icons.h"
 #include "ui/editor/shell.h"
+#include "ui/editor/signs.h"
 
 namespace fs::ed {
 
@@ -36,6 +38,8 @@ const char* iconOf(const std::string& kind) {
   if (kind == "object:bin") return "kindBin";
   if (kind == "object:bollard") return "kindBollard";
   if (kind == "forest") return "kindForest";
+  if (kind == "building") return "kindBuilding";
+  if (kind == "paint") return "kindPaint";
   if (kind == "paste") return "copy";
   return "";
 }
@@ -179,6 +183,34 @@ void ThingsUi::drawTool(const dom::El& panel) {
       spacing = std::clamp(spacing + by * step, 1.0, 200.0);
       shell_.refresh();
     }));
+    // … or along the road they stand at, without a tap: on their side, on the other, on both in turn
+    const dom::El road = el("div", "ed-row");
+    road.dataset("set", "road");
+    road.append(el("label", "", shell_.phrase("ed.repeat.road")));
+    const dom::El sides = el("div", "ed-choices");
+    const char* const SIDES[3] = {"ed.repeat.same", "ed.repeat.other", "ed.repeat.both"};
+    for (int i = 0; i < 3; i++) {
+      const dom::El b = shell_.makeButton("ed-choice", shell_.phrase(SIDES[i]), "", [this, i] {
+        Editor& e = *shell_.editor();
+        tool.clear();
+        if (!repeatAlongRoad(e, chosen(e), spacing, i)) {
+          shell_.refresh();
+          shell_.say(shell_.phrase("ed.repeat.noRoad"));
+        }
+      });
+      b.dataset("side", std::to_string(i));
+      sides.append(b);
+    }
+    road.append(sides);
+    panel.append(road);
+  } else if (tool == "paste") {
+    panel.append(el("h3", "", shell_.phrase("ed.paste")));
+    const dom::El row = stepper(shell_.phrase("ed.paste.turn"), jsNumberText(pasteTurn) + "°", [this](int by) {
+      pasteTurn = std::fmod(pasteTurn + by * 15 + 360, 360);
+      shell_.refresh();
+    });
+    row.dataset("set", "turn");
+    panel.append(row);
   }
   if (!tool.empty())
     panel.append(shell_.makeButton("ed-wide", shell_.phrase("ed.cancel"), "", [this] {
@@ -232,9 +264,69 @@ void ThingsUi::drawSelect(const dom::El& panel) {
   }
 }
 
+void ThingsUi::drawHidden(const dom::El& panel) {
+  Editor& ed = *shell_.editor();
+  const std::vector<HiddenThing> hidden = hiddenThings(ed);
+  panel.append(el("h3", "", shell_.phrase("ed.hidden") + " · " + std::to_string(hidden.size())));
+  const dom::El back = iconButton("ed-wide ed-check", "list", shell_.phrase("ed.list"), "", [this] {
+    listHidden = false;
+    shell_.refresh();
+  });
+  back.dataset("tool", "here");
+  panel.append(back);
+  panel.append(el("p", "ed-muted", shell_.phrase(hidden.empty() ? "ed.hidden.none" : "ed.hidden.hint")));
+  if (hidden.empty()) return;
+  const dom::El all = iconButton("ed-wide ed-check", "show", shell_.phrase("ed.hidden.showAll"), "", [this] {
+    Editor& e = *shell_.editor();
+    if (!showHidden(e, hiddenThings(e))) shell_.refresh();
+  });
+  all.dataset("act", "showAll");
+  panel.append(all);
+  const dom::El list = el("div", "ed-list");
+  size_t shown = 0;
+  for (const HiddenThing& h : hidden) {
+    if (++shown > 60) break;
+    const std::string kind = h.ref.k == "object" ? "object:" + h.ref.code : h.ref.k;
+    // (a sign is named by its top plate, everything else by what it is)
+    const std::string name = h.ref.k == "sign" && !h.ref.code.empty() ? h.ref.code : shell_.phrase(kindLabel(kind));
+    const dom::El row = el("div", "ed-hidden-row");
+    const dom::El go = shell_.makeButton("ed-wide ed-list-row", "", "", [this, h] {
+      if (!(h.x == h.x)) return;
+      // (the view goes to where it stood)
+      shell_.lookAt(h.x, h.z);
+    });
+    go.dataset("act", "go");
+    go.append(icon(iconOf(kind)), el("span", "", name));
+    const dom::El show = iconButton("ed-step", "show", "", shell_.phrase("ed.hidden.show"), [this, h] {
+      if (!showHidden(*shell_.editor(), {h})) shell_.refresh();
+    });
+    show.dataset("act", "show");
+    const dom::El del = iconButton("ed-step ed-danger", "delete", "", shell_.phrase("ed.hidden.delete"), [this, h] {
+      if (!deleteHidden(*shell_.editor(), {h})) shell_.refresh();
+    });
+    del.dataset("act", "delete");
+    row.append(go, show, del);
+    list.append(row);
+  }
+  panel.append(list);
+}
+
 void ThingsUi::drawList(const dom::El& panel) {
   Editor& ed = *shell_.editor();
+  if (listHidden) {
+    drawHidden(panel);
+    return;
+  }
   panel.append(el("h3", "", shell_.phrase("ed.list")));
+  // (what is hidden for now has a list of its own)
+  {
+    const dom::El hidden = iconButton("ed-wide ed-check", "hide", shell_.phrase("ed.hidden") + " · " + std::to_string(hiddenThings(ed).size()), "", [this] {
+      listHidden = true;
+      shell_.refresh();
+    });
+    hidden.dataset("tool", "hidden");
+    panel.append(hidden);
+  }
   const std::vector<Thing> near = thingsNear(ed.world(), filterOf(ed), shell_.view.x, shell_.view.z, 150, 400);
   // the kinds that are there, each with how many
   std::vector<std::pair<std::string, int>> kinds;
@@ -310,6 +402,48 @@ void ThingsUi::drawOne(const dom::El& inspector) {
   inspector.append(acts);
 }
 
+void ThingsUi::drawBaked(const dom::El& inspector) {
+  Editor& ed = *shell_.editor();
+  if (!ed.selected) return;
+  const bool paint = ed.selected->kind == "edge";
+  const dom::El box = el("div", "ed-baked");
+  box.dataset("baked", paint ? "paint" : "building");
+  if (paint) {
+    box.append(stepper(shell_.phrase("ed.paint.title"), jsNumberText(paintRadius) + " m", [this](int by) {
+      paintRadius = std::clamp(paintRadius + by, 1.0, 15.0);
+      shell_.refresh();
+    }));
+  } else {
+    box.append(el("p", "ed-muted", shell_.phrase("ed.baked.hint")));
+  }
+  // (the thing meant: the building itself, or the paint round where the road was tapped)
+  const auto meant = [this]() -> std::optional<Thing> {
+    const Editor& e = *shell_.editor();
+    if (!e.selected) return std::nullopt;
+    if (e.selected->kind == "edge") {
+      Thing t = paintThing(e.selected->x, e.selected->y, e.selected->z, paintRadius);
+      t.label = shell_.phrase(kindLabel("paint"));
+      return t;
+    }
+    Thing t = *e.selected;
+    t.label = shell_.phrase(kindLabel("building"));
+    return t;
+  };
+  const dom::El acts = el("div", "ed-actions");
+  const dom::El hide = iconButton("ed-wide", "hide", shell_.phrase("ed.hide"), "", [this, meant] {
+    if (const std::optional<Thing> t = meant()) hideThings(*shell_.editor(), {*t});
+  });
+  hide.dataset("act", "hideBaked");
+  const dom::El del = iconButton("ed-wide ed-danger", "delete", shell_.phrase("ed.delete"), "", [this, meant] {
+    if (const std::optional<Thing> t = meant()) removeThings(*shell_.editor(), {*t});
+  });
+  del.dataset("act", "deleteBaked");
+  acts.append(hide, del);
+  box.append(acts);
+  if (paint) box.append(el("small", "ed-muted", shell_.phrase("ed.paint.hint")));
+  inspector.append(box);
+}
+
 void ThingsUi::drawMany(const dom::El& inspector) {
   Editor& ed = *shell_.editor();
   const std::vector<Thing> things = chosen(ed);
@@ -375,6 +509,28 @@ void ThingsUi::drawMany(const dom::El& inspector) {
     spacing = std::clamp(spacing + by * (spacing >= 10 ? 5 : 1), 1.0, 200.0);
     shell_.refresh();
   }));
+  // signs among them: one plate replaced on every post that carries it (the catalogue says by what)
+  {
+    std::vector<std::string> plates;
+    for (const Thing& t : things) {
+      if (t.kind != "sign" || !t.editable() || !t.record.at("s").isArray()) continue;
+      for (const Json& p : t.record.at("s").array)
+        if (const std::string code = p.asStr(); !code.empty() && plates.size() < 8 && std::find(plates.begin(), plates.end(), code) == plates.end()) plates.push_back(code);
+    }
+    if (!plates.empty()) {
+      const dom::El row = el("div", "ed-row");
+      row.dataset("key", "plates");
+      row.append(el("label", "", shell_.phrase("ed.plates.replace")));
+      const dom::El set = el("div", "ed-choices");
+      for (const std::string& code : plates) {
+        const dom::El b = shell_.makeButton("ed-choice", code, "", [this, code] { shell_.signs->chooseFor(code); });
+        b.dataset("plate", code);
+        set.append(b);
+      }
+      row.append(set);
+      inspector.append(row);
+    }
+  }
   // what the things have in common: each property that every one of them has, with its value where it is the same
   std::vector<const Property*> common;
   if (!things.empty())
@@ -525,7 +681,7 @@ void ThingsUi::tapAt(double cx, double cy) {
   const std::string which = tool;
   // (the copies may go down again and again; a line is drawn once)
   if (which == "paste") {
-    pasteThings(ed, clipboard, g[0], g[2]);
+    pasteThings(ed, clipboard, g[0], g[2], pasteTurn * PI / 180);
   } else if (which == "line") {
     tool.clear();
     if (!repeatAlong(ed, chosen(ed), g[0], g[2], spacing)) shell_.refresh();

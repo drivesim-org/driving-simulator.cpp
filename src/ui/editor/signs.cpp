@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "editor/tools/object.h"
 #include "platform/canvas.h"
 #include "platform/plat.h"
 #include "render/signart.h"
@@ -59,9 +60,25 @@ dom::El SignUi::picture(const std::string& code, int px) const {
   return words;
 }
 
+void SignUi::chooseFor(const std::string& plate) {
+  choose(-1, false);
+  replacing = plate;
+}
+
+void SignUi::drawRoad(const dom::El& into) {
+  const std::optional<RoadSigns> offer = roadSignOffer(*shell_.editor());
+  if (!offer) return;
+  const dom::El box = el("div", "ed-rule ed-road-signs");
+  const dom::El b = iconButton("ed-wide ed-rule-apply", "kindSign", shell_.phrase("ed.road.signs", {{"n", static_cast<double>(offer->ops.size())}}), "", [this] { placeRoadSigns(*shell_.editor()); });
+  b.dataset("act", "roadSigns");
+  box.append(b, el("small", "ed-muted", shell_.phrase("ed.road.signs.hint")));
+  into.append(box);
+}
+
 void SignUi::choose(int at, bool back) {
   at_ = at;
   back_ = back;
+  replacing.clear();
   pending_.clear();
   choosing = true;
   if (!asked_) {
@@ -74,6 +91,7 @@ void SignUi::choose(int at, bool back) {
 void SignUi::close() {
   choosing = false;
   pending_.clear();
+  replacing.clear();
 }
 
 void SignUi::take(const std::string& code) {
@@ -82,8 +100,10 @@ void SignUi::take(const std::string& code) {
   recent.erase(std::remove(recent.begin(), recent.end(), base), recent.end());
   recent.insert(recent.begin(), base);
   if (recent.size() > 12) recent.pop_back();
+  const std::string from = replacing;
   close();
-  const bool done = at_ >= 0 ? signReplacePlate(ed, at_, code, back_) : signAddPlate(ed, code, -1, back_);
+  // (several posts: the plate replaced on every one that carries it – one step)
+  const bool done = !from.empty() ? replacePlate(ed, chosen(ed), from, code) : at_ >= 0 ? signReplacePlate(ed, at_, code, back_) : signAddPlate(ed, code, -1, back_);
   // (the same plate again: nothing changed, the post is shown as it is)
   if (!done) shell_.refresh();
 }
@@ -174,7 +194,7 @@ void SignUi::drawCatalogue(const dom::El& into) {
     return;
   }
   const dom::El head = el("div", "ed-head");
-  head.append(el("strong", "", shell_.phrase("ed.signs.title")), iconButton("ed-small", "close", "", shell_.phrase("ed.cancel"), [this] {
+  head.append(el("strong", "", replacing.empty() ? shell_.phrase("ed.signs.title") : shell_.phrase("ed.plates.with", {{"plate", replacing}})), iconButton("ed-small", "close", "", shell_.phrase("ed.cancel"), [this] {
                 close();
                 shell_.refresh();
               }));

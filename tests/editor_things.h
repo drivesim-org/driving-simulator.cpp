@@ -9,6 +9,7 @@
  */
 #pragma once
 
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -120,6 +121,24 @@ inline std::vector<ParkedCar> parkedCars() {
   return {a, b};
 }
 
+/**
+ * (for the tests of baked things) the western tile has two houses wall to wall – 240…250 and 250…260 east,
+ * 150…160 south, 6 m high: each four walls and a flat roof in the mesh "bldg" and an outline for the collisions –
+ * and three bars of paint on the street (at 120, 140 and 160 east), in the mesh "mark"
+ */
+inline bool built = false;
+
+/** a level rectangle (two triangles, seen from above) or an upright one between two ground points, into a mesh's corners and index */
+inline void quadInto(std::vector<int16_t>& pos, std::vector<uint16_t>& idx, const TileHeader& h, const std::array<std::array<double, 3>, 4>& corners) {
+  const uint16_t base = static_cast<uint16_t>(pos.size() / 3);
+  for (const auto& c : corners) {
+    pos.push_back(static_cast<int16_t>(std::round((c[0] - h.cx) / POS_XZ_SCALE)));
+    pos.push_back(static_cast<int16_t>(std::round((c[1] - h.yBase) / POS_Y_SCALE)));
+    pos.push_back(static_cast<int16_t>(std::round((c[2] - h.cz) / POS_XZ_SCALE)));
+  }
+  for (const int k : {0, 1, 2, 0, 2, 3}) idx.push_back(static_cast<uint16_t>(base + k));
+}
+
 inline Bytes tileBytes(bool west) {
   TileHeader h;
   h.v = 2;
@@ -170,6 +189,38 @@ inline Bytes tileBytes(bool west) {
     sections.emplace_back("parked", SectionData(SectionArray(std::move(packed.parked))));
     sections.emplace_back("parkedK", SectionData(SectionArray(std::move(packed.parkedK))));
     sections.emplace_back("collSeg", SectionData(SectionArray(std::move(walls))));
+    if (built) {
+      std::vector<int16_t> pos, rings;
+      std::vector<uint16_t> idx, counts;
+      for (const double x0 : {240.0, 250.0}) {
+        const double x1 = x0 + 10, z0 = 150, z1 = 160, y0 = 50, y1 = 56;
+        // the roof (seen from above), then the walls: north, east, south, west
+        quadInto(pos, idx, h, {{{x0, y1, z0}, {x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}}});
+        quadInto(pos, idx, h, {{{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0}}});
+        quadInto(pos, idx, h, {{{x1, y0, z0}, {x1, y0, z1}, {x1, y1, z1}, {x1, y1, z0}}});
+        quadInto(pos, idx, h, {{{x1, y0, z1}, {x0, y0, z1}, {x0, y1, z1}, {x1, y1, z1}}});
+        quadInto(pos, idx, h, {{{x0, y0, z1}, {x0, y0, z0}, {x0, y1, z0}, {x0, y1, z1}}});
+        for (const auto& [x, z] : {std::pair{x0, z0}, std::pair{x1, z0}, std::pair{x1, z1}, std::pair{x0, z1}}) {
+          rings.push_back(static_cast<int16_t>(std::round((x - h.cx) / RING_SCALE)));
+          rings.push_back(static_cast<int16_t>(std::round((z - h.cz) / RING_SCALE)));
+        }
+        counts.push_back(4);
+      }
+      const size_t corners = pos.size() / 3;
+      sections.emplace_back("bldg_pos", SectionData(SectionArray(std::move(pos))));
+      sections.emplace_back("bldg_idx", SectionData(SectionArray(std::move(idx))));
+      sections.emplace_back("bldg_a8", SectionData(SectionArray(std::vector<uint8_t>(corners * 4, 128))));
+      sections.emplace_back("bldg_a16", SectionData(SectionArray(std::vector<uint16_t>(corners * 4, 0))));
+      sections.emplace_back("collQ", SectionData(SectionArray(std::move(rings))));
+      sections.emplace_back("collCnt", SectionData(SectionArray(std::move(counts))));
+      std::vector<int16_t> paint;
+      std::vector<uint16_t> paintIdx;
+      for (const double x : {120.0, 140.0, 160.0}) quadInto(paint, paintIdx, h, {{{x - 0.5, 50.02, 299.9}, {x - 0.5, 50.02, 300.1}, {x + 0.5, 50.02, 300.1}, {x + 0.5, 50.02, 299.9}}});
+      const size_t paintCorners = paint.size() / 3;
+      sections.emplace_back("mark_pos", SectionData(SectionArray(std::move(paint))));
+      sections.emplace_back("mark_idx", SectionData(SectionArray(std::move(paintIdx))));
+      sections.emplace_back("mark_a8", SectionData(SectionArray(std::vector<uint8_t>(paintCorners, 0))));
+    }
   }
   return packTile(h, sections);
 }
@@ -195,7 +246,9 @@ struct Place {
   std::vector<std::string> told;
 
   /** `set`: the patches in force from the start (and what the game adds to the tiles itself: PatchSet::gameSigns) */
-  explicit Place(std::shared_ptr<patch::PatchSet> have = nullptr) : set(have ? std::move(have) : std::make_shared<patch::PatchSet>()) {
+  explicit Place(std::shared_ptr<patch::PatchSet> have = nullptr, std::shared_ptr<MemoryFiles> otherMap = nullptr) : set(have ? std::move(have) : std::make_shared<patch::PatchSet>()) {
+    // (`otherMap`: another road network than the one street)
+    if (otherMap) files = std::move(otherMap);
     map = plat::native::wait(MapLoader::open(files));
     plat::native::wait(patch::attach(map, set));
     lanes = std::make_unique<LaneGraph>(map->world);
