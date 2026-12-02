@@ -709,8 +709,11 @@ void Game::updateVisuals(double dt) {
   const double kmh = (tram ? tram->speed() : v.speed) * 3.6;
   // (a tram is not steered: no steering bar on the screen – the indicators choose the way at a switch)
   ui.toggleClass("rail", tram != nullptr);
-  if (tram)
-    if (TramCab* cab = dynamic_cast<TramCab*>(&model())) cab->setLever(tram->emergency ? -1.2 : tram->lever);
+  if (TramCab* cab = tram ? dynamic_cast<TramCab*>(&model()) : nullptr) {
+    cab->setLever(tram->emergency ? -1.2 : tram->lever);
+    // (the port's: the desk shows the tram's own instruments – render/tramdesk.h)
+    cab->setDesk(TramDeskState{std::abs(kmh), tram->lever, tram->emergency, tram->wish, tram->doorsOpen, tram->panto, tram->pantoUp, tram->wired(), tram->hybrid()});
+  }
   s.speedKmh = std::abs(kmh);
   s.rpm = v.rpm;
   s.gear = v.spec.transmission == "automatic" ? (c.gear == 1 ? v.gear : c.gear) : v.gear;
@@ -905,6 +908,10 @@ void Game::updateVisuals(double dt) {
   // (the reminder of the keys is the car's: not for the tram – its lesson says how it is driven – nor for the
   // aeroplane, whose keys the tip line names)
   hs.noKeyHints = tram != nullptr || aircraft != nullptr;
+  // (the port's – issue #1: the tram shows its controller, not a car's gears, belt, engine speed and buttons;
+  //  "Turn around" is greyed out where F3 would do nothing)
+  hs.rail = tram != nullptr;
+  hs.turnable = canTurnAround();
   hs.indicator = c.indicator;
   hs.hazard = c.hazard;
   hs.blinkOn = s.blinkOn;
