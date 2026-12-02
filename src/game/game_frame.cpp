@@ -97,6 +97,14 @@ void Game::footFlyFrame() {
       if (mapReportPick && mapReportPick->active()) return true;
       return down ? spawnCars && spawnCars->picking : (screenTap && screenTap->covers(cx, cy)) || (spawnCars && spawnCars->claims(cx, cy));
     };
+    // (2.1.3, issue #2 item 10: a road sign in the picture – what it means)
+    host.picked = [this](double ox, double oy, double oz, double dx, double dy, double dz) {
+      if (state != "drive") return false;
+      const std::optional<std::string> code = signAlong(ox, oy, oz, dx, dy, dz);
+      if (!code) return false;
+      showSignInfo(*code).detach();
+      return true;
+    };
     host.tapped = [this](const GroundPoint& p) { tapToWalk(p.x, p.z); };
     host.teleport = [this](const GroundPoint& p, double yaw) { teleportHere(p.x, p.y, p.z, yaw); };
     host.drive = [this](const GroundPoint& p) { driveHere(p.x, p.z); };

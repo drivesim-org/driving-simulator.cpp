@@ -12,6 +12,8 @@
  *   item 6: the arcade mode is in the pause menu again, as in 1.7.7 (ui/arcade.ts): its tile opens the
  *           panel – the chores (arcade driving, road physics, 2.1.3: the fuel simulation), the moment,
  *           the speed of time, the season and the weather – and a faster time shows in the HUD's clock.
+ *   item 10: a sign tapped – one of the HUD's, or one standing in the picture (the tap's ray passes its
+ *           post) – shows its card: its number and name from the sign trainer's catalogue, what to do.
  *
  * Needs the real map and an OpenGL ES context off screen, as game_test.
  */
@@ -22,7 +24,11 @@
 #include <string>
 
 #include "game/game.h"
+#include "render/tiles.h"
 #include "ui/arcade.h"
+#include "ui/hud.h"
+#include "ui/signinfo.h"
+#include "world/tilefmt.h"
 #include "i18n/index.h"
 #include "platform/native/dom_native.h"
 #include "game/serviceworld.h"
@@ -174,6 +180,35 @@ int main() {
     game.arcadeHost->setTime(std::nullopt);
     for (int i = 0; i < 60; i++) picture();
     CHECK(clock && clock.hidden(), "the clock still shown at the real time");
+  }
+
+  // ---- item 10: what a sign means
+  {
+    // a sign of the HUD (the card of "Give way", as the HUD's sign of the right of way gives it)
+    game.hud->onSignInfo("205");
+    for (int i = 0; i < 20 && !game.hud->signCard->shown(); i++) picture();
+    CHECK(game.hud->signCard->shown(), "no card for the HUD's sign");
+    const std::string card = dom::native::text(game.hud->signCard->node);
+    CHECK(card.find("Sign 205: Give way") != std::string::npos && card.find(tr("signInfo.giveWay", "en")) != std::string::npos, "the card says: %s", card.c_str());
+    // … a tap on the same sign closes it
+    game.hud->onSignInfo("205");
+    for (int i = 0; i < 5; i++) picture();
+    CHECK(!game.hud->signCard->shown(), "the card stayed after the second tap");
+    // a sign standing in the picture: a ray from 20 m before a post of the loaded tiles, at the height of its plates
+    const SignPost* post = nullptr;
+    for (const auto& [key, tile] : game.app.tiles->tiles)
+      for (const SignPost& p : tile->header.signs)
+        if (!post && !p.s.empty() && std::hypot(p.x - game.mpos[0], p.z - game.mpos[2]) < 300) post = &p;
+    CHECK(post != nullptr, "no sign post near the car");
+    if (post) {
+      // (from where the plates face: the facing vector is (-sin, -cos) of its yaw)
+      const double fx = -std::sin(post->yaw), fz = -std::cos(post->yaw);
+      const double ox = post->x + fx * 20, oz = post->z + fz * 20, oy = post->y + post->h + 0.3;
+      const std::optional<std::string> code = game.signAlong(ox, oy, oz, post->x - ox, 0, post->z - oz);
+      CHECK(code && *code == post->s.back(), "the ray at the lowest plate found %s, not %s", code ? code->c_str() : "nothing", post->s.back().c_str());
+      const std::optional<std::string> up = game.signAlong(ox, oy, oz, 0, 1, 0);
+      CHECK(!up, "a ray straight up found %s", up ? up->c_str() : "");
+    }
   }
 
   if (failures) {

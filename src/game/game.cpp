@@ -625,6 +625,8 @@ Task<void> Game::boot(URLSearchParams q) {
   };
   // 2.1.3 (issue #2 item 5): the result of a drive the player ended – back into it, where it was
   hud->onContinue = [this] { continueDrive(); };
+  // 2.1.3 (issue #2 item 10): a sign of the HUD tapped – what it means
+  hud->onSignInfo = [this](const std::string& code) { showSignInfo(code).detach(); };
   {
     BigMapHost host;
     host.world = &world;

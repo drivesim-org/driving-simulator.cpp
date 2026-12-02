@@ -116,6 +116,8 @@ void WorldTap::tap(double cx, double cy) {
   ray.setFromCamera(ndc, *h.camera);
   const Vector3& o = ray.ray.origin;
   const Vector3& d = ray.ray.direction;
+  // (2.1.3: a road sign tapped – its meaning; the ground behind it is not)
+  if (h.picked && h.picked(o.x, o.y, o.z, d.x, d.y, d.z)) return;
   const std::optional<GroundPoint> g = rayGround(o.x, o.y, o.z, d.x, d.y, d.z, [&h](double x, double z) { return h.heightAt(x, z); }, 2500);
   if (!g) return;
   h.tapped(*g);

@@ -11,6 +11,7 @@
 #include "i18n/unicode.h"
 #include "input/input.h"
 #include "platform/plat.h"
+#include "ui/learn.h"
 #include "sim/signals.h"
 #include "ui/hud_parts.h"
 #include "ui/minimap.h"
@@ -89,6 +90,12 @@ Hud::Hud(const El& root, Settings& settings, World& world)
       layout(hud, [this](const std::string& k) { return t(k); }, [this](const std::string& text) { message(text); }) {
   this->root.append(hud);
   setHudVisible(false);
+  // 2.1.3: the card of a sign's meaning, among the HUD's parts (it keeps clear of them)
+  signCard = std::make_unique<SignInfoCard>(hud, [](const std::string& code) { return signPicture(code, plat::locationBase() + "signs/", 56); });
+}
+
+void Hud::showSignInfo(const SignInfoText& info) {
+  if (signCard) signCard->show(info, t("realityClose"), plat::nowMs());
 }
 
 Hud::~Hud() = default;
@@ -244,6 +251,17 @@ El Hud::buildHud() {
   zone = el("div", "zone");
   roundel = el("div", "roundel");
   assist.append(prio, zone, roundel);
+  // 2.1.3 (issue #2 item 10): a tap on one of these signs says what it means
+  for (El* e : {&prio, &zone, &roundel}) e->addClass("signtap");
+  prio.onclick([this] {
+    if (prioSign) onSignInfo(*prioSign);
+  });
+  zone.onclick([this] {
+    if (zoneSign) onSignInfo(*zoneSign);
+  });
+  roundel.onclick([this] {
+    if (limitSign) onSignInfo(*limitSign);
+  });
   dash = el("div", "dash");
   indL = el("span", "ind", "◀");
   dashV = el("span", "v", "0");
@@ -513,6 +531,14 @@ void Hud::update(const HudState& s, double now) {
       // the lights are out of order: a flashing amber, and beside it the sign that counts
       if (j.dark) key = "out:" + key;
     }
+    // 2.1.3: the signs a tap explains (ui/signinfo.h)
+    prioSign = prioSignCode(key);
+    limitSign = rules && s.limit >= 0 ? limitSignCode(s.limit, s.zone) : std::nullopt;
+    zoneSign = rules && s.limit >= 0 && s.limitWhen.empty() ? zoneSignCode(s.zone) : std::nullopt;
+    prio.toggleClass("has-sign", prioSign.has_value());
+    zone.toggleClass("has-sign", zoneSign.has_value());
+    roundel.toggleClass("has-sign", limitSign.has_value());
+    if (signCard) signCard->tick(plat::nowMs());
     if (key != lastPrio) {
       lastPrio = key;
       if (startsWith(key, "sig")) {

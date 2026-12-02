@@ -40,6 +40,7 @@
 #include "platform/dom.h"
 #include "sim/rules.h"
 #include "ui/fuelgauge.h"
+#include "ui/signinfo.h"
 #include "ui/hudlayout.h"
 #include "ui/notices.h"
 #include "ui/viewbuttons.h"
@@ -353,6 +354,16 @@ class Hud {
 
   /** The world's moment in the HUD (null: the real one – nothing shown). */
   void setClock(const std::optional<std::string>& text);
+
+  // --- v213/b: what a road sign means (2.1.3, issue #2 item 10) ---
+  /** a sign of the HUD was tapped (its catalogue number): the game looks up its name and shows its card */
+  std::function<void(const std::string& code)> onSignInfo = [](const std::string&) {};
+  /** The card of a sign (ui/signinfo.h) in the right-hand part of the screen; the same sign again closes it. */
+  void showSignInfo(const SignInfoText& info);
+  /** the card (made with the HUD) */
+  std::unique_ptr<SignInfoCard> signCard;
+  /** the signs the HUD shows now: of the right of way, the limit, the zone (none: no sign there) */
+  std::optional<std::string> prioSign, limitSign, zoneSign;
   /**
    * The wiper stalk's place as a lamp beside the speed (off: none) – "int",
    * "1", "2" under a wiper sign.  Without a dashboard (null) it is hidden.
