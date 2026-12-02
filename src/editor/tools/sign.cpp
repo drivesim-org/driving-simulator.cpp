@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "core/geom.h"
+#include "editor/tools/road.h"
 #include "render/signart.h"
 
 namespace fs::ed {
@@ -330,6 +331,27 @@ std::optional<SignRule> signRuleOffer(const Editor& ed) {
   for (const std::string& plate : signPlates(ed)) {
     std::string kind;
     double number = 0;
+    // a one-way street: "no entry" (267) for who reads it, or the arrow of 220 along the road – the road tool
+    // says what that makes of its lanes
+    if (const std::string base = splitCode(plate).first; base == "267" || base.rfind("220", 0) == 0) {
+      int to = forward ? 2 : 1;
+      if (base != "267") {
+        // (the arrow points to the right of who looks at the plate – "-20" – or to the left; along the road's course?)
+        const double vx = std::sin(yaw), vz = std::cos(yaw);
+        const double side = base == "220-10" ? -1 : 1;
+        const double along = side * (-vz * at.tx + vx * at.tz);
+        if (std::abs(along) < 0.5) continue;
+        to = along > 0 ? 1 : 2;
+      }
+      const Json change = roadChange(roadThing.record, "dir", Json(to));
+      if (!change.isObject() || change.object.empty() || !rule.kind.empty()) continue;
+      for (const auto& m : change.object) {
+        rule.v.set(m.first, m.second);
+        rule.was.set(m.first, patch::memberAt(roadThing.record, m.first));
+      }
+      rule.kind = "oneway";
+      continue;
+    }
     const std::optional<Json> says = signMeaning(plate, forward, &kind, &number);
     if (!says) continue;
     bool news = false;

@@ -246,7 +246,11 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
   for (const patch::Op& o : ops) {
     const std::string& kind = !o.t.empty() ? o.t.k : o.k;
     if (bakedKind(kind))
-      for (const std::string& key : bakedTiles(o.t)) baked.insert(key);
+      for (const std::string& key : bakedTiles(o.t)) {
+        baked.insert(key);
+        // (a building deleted for good – or back again – is another outline for the collisions: the tile is told anew)
+        if (o.op == "del" && kind == "building") tiles.insert(key);
+      }
     if (listKind(kind)) {
       if (o.t.at.size() >= 2) tiles.insert(tileOf(o.t.at[0], o.t.at[1]));
       if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) tiles.insert(tileOf(o.v.at("x").number, o.v.at("z").number));

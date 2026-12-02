@@ -61,15 +61,23 @@ dom::El SignUi::picture(const std::string& code, int px) const {
 }
 
 void SignUi::chooseFor(const std::string& plate) {
-  choose(-1, false);
+  at_ = -1;
+  back_ = false;
+  pending_.clear();
   replacing = plate;
+  choosing = true;
+  if (!asked_) {
+    asked_ = true;
+    load().detach();
+  }
+  shell_.refresh();
 }
 
 void SignUi::drawRoad(const dom::El& into) {
   const std::optional<RoadSigns> offer = roadSignOffer(*shell_.editor());
   if (!offer) return;
   const dom::El box = el("div", "ed-rule ed-road-signs");
-  const dom::El b = iconButton("ed-wide ed-rule-apply", "kindSign", shell_.phrase("ed.road.signs", {{"n", static_cast<double>(offer->ops.size())}}), "", [this] { placeRoadSigns(*shell_.editor()); });
+  const dom::El b = iconButton("ed-wide ed-road-signs-apply", "kindSign", shell_.phrase("ed.road.signs", {{"n", static_cast<double>(offer->ops.size())}}), "", [this] { placeRoadSigns(*shell_.editor()); });
   b.dataset("act", "roadSigns");
   box.append(b, el("small", "ed-muted", shell_.phrase("ed.road.signs.hint")));
   into.append(box);

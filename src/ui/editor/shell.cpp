@@ -238,7 +238,7 @@ void Shell::drawPanel() {
   Editor& ed = *host.editor;
   panel.replaceChildren();
   // (lane B: a tool that is armed shows its settings where the panels are)
-  const bool tool = open_.empty() && (things->tool == "forest" || things->tool == "line");
+  const bool tool = open_.empty() && (things->tool == "forest" || things->tool == "line" || things->tool == "paste");
   panel.hidden(open_.empty() && !tool);
   if (tool) things->drawTool(panel);
   if (open_.empty()) return;

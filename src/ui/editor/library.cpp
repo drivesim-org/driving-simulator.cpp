@@ -391,6 +391,8 @@ void ThingsUi::drawOne(const dom::El& inspector) {
   };
   act("copy", "copy", shell_.phrase("ed.copy"), [this] {
     clipboard = copyThings(chosen(*shell_.editor()));
+    // (copied again while the copy's tool is armed: it stays armed, with the new copy)
+    tool.clear();
     arm("paste");
     shell_.refresh();
   });
@@ -475,6 +477,8 @@ void ThingsUi::drawMany(const dom::El& inspector) {
   });
   act("copy", "", "copy", shell_.phrase("ed.copy"), [this] {
     clipboard = copyThings(chosen(*shell_.editor()));
+    // (copied again while the copy's tool is armed: it stays armed, with the new copy)
+    tool.clear();
     arm("paste");
     shell_.refresh();
   });

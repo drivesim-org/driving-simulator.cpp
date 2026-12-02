@@ -388,7 +388,7 @@ void screen() {
         "the list of the hidden: %s", wordsOf(shell.panel).c_str());
   {
     const std::vector<El> row = shell.panel.querySelectorAll(".ed-hidden-row .ed-btn");
-    CHECK(row.size() == 3 && row[1].getAttribute("title") == "Bring back" && row[2].getAttribute("title") == "Delete for good", "a row: go there, bring back, delete for good");
+    CHECK(row.size() == 3 && row[1].getAttribute("aria-label") == "Bring back" && row[2].getAttribute("aria-label") == "Delete for good", "a row: go there, bring back, delete for good");
   }
   CHECK(pressIn(shell.panel, "act", "go") && std::abs(shell.view.x - 180) < 0.5 && std::abs(shell.view.z - 100) < 0.5, "the view goes to where it stood");
   CHECK(pressIn(shell.panel, "act", "show") && p.trees(p.west()) == 2 && wordsOf(shell.panel).find("Nothing is hidden") != std::string::npos, "brought back: %s", wordsOf(shell.panel).c_str());
