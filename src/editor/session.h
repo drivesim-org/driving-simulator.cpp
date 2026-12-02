@@ -56,6 +56,11 @@ class Session {
   const Step* redo();
   bool empty() const { return cursor == 0; }
 
+  // --- lane C (S6): the sources changes were traced from (the aerial picture shown while they were made) ---
+  /** as a patch lists them: [{"id", "name", "licence", "derive"}] (null: none) */
+  Json sources;
+  /** A source is noted (one of that id is there already: its name, licence and `derive` as said now). */
+  void addSource(const std::string& sourceId, const std::string& name, const std::string& licence, int derive);
   // --- lane C (S5) ---
   /** A finished patch becomes the work in progress again (to go on editing it): its operations as one step in force, its id and title. */
   void adopt(const patch::PatchDoc& doc);

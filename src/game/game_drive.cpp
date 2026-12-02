@@ -26,6 +26,7 @@
 #include "render/trams.h"
 #include "game/lessonplaces.h"
 #include "game/nav.h"
+#include "game/routeextra.h"
 #include "game/routepresets.h"
 #include "game/spawncar.h"
 #include "game/spawnplace.h"
@@ -91,7 +92,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   const RoutePreset* preset = presetOfMode(mode);
   if (preset) {
     mode = "free";
-    address = AddressHit{.label = tr("routes." + preset->id + ".name", settings.lang), .street = "", .x = preset->points[0].x, .z = preset->points[0].z, .exact = false};
+    address = AddressHit{.label = routeNameOf(preset->id) ? *routeNameOf(preset->id) : tr("routes." + preset->id + ".name", settings.lang), .street = "", .x = preset->points[0].x, .z = preset->points[0].z, .exact = false};
     wantNet();
   }
   presetPending = preset ? preset->id : "";

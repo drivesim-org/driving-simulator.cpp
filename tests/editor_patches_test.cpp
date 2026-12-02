@@ -159,6 +159,8 @@ struct Screen {
   std::vector<std::string> sent, left;
   std::vector<std::array<double, 2>> went;
   patch::PatchSent answer;
+  /** (S5, second part) what asking the server about the sent patches does; how many states it says changed */
+  std::function<int()> asked;
 
   Screen() {
     ed = std::make_unique<Editor>(p.host(&store));
@@ -200,6 +202,10 @@ struct Screen {
       co_await plat::sleep(0);
       if (answer.ok) store.markSent(id, answer.state);
       co_return answer;
+    };
+    pm.refreshStates = [this]() -> Task<int> {
+      co_await plat::sleep(0);
+      co_return asked ? asked() : 0;
     };
     panel = std::make_unique<PatchesPanel>(std::move(pm));
     shell->open(100, 50, 100);
@@ -427,6 +433,65 @@ void manager() {
   CHECK(wordsOf(s.panel->box).find("No server is set") != std::string::npos, "sending chosen without a server: said");
 }
 
+/** (S5, second part) several patches made one in the manager; the server's word that a patch is part of the map */
+void merging() {
+  forgetDevice();
+  Screen s;
+  s.ed->tap(above(140, 100), DOWN);
+  s.ed->remove();
+  const std::string first = s.ed->finish("Lamp away", false)->doc->id;
+  s.ed->addNote(120, 100, "look here");
+  const std::string second = s.ed->finish("A note", false)->doc->id;
+  CHECK(s.store.list.size() == 2 && s.p.west().header.objects.empty() && s.ed->notes().size() == 1, "two patches of one's own: the lamp away, a note");
+  s.panel->open();
+  CHECK(s.panel->box.querySelector(".ed-merge"), "two patches of this map: they can be merged");
+  s.panel->box.querySelector(".ed-merge").click();
+  CHECK(s.panel->merging && s.panel->box.querySelectorAll(".ed-merge-take").size() == 2 && s.panel->box.querySelector(".ed-merge-do").disabled() && !s.card(first).querySelector(".ed-delete") && !s.panel->box.querySelector(".ed-merge"),
+        "choosing: every card has the one switch, nothing to merge yet");
+  s.card(first).querySelector(".ed-merge-take").click();
+  CHECK(s.panel->box.querySelector(".ed-merge-do").disabled() && s.card(first).querySelector(".ed-merge-take").getAttribute("aria-checked") == "true", "one chosen is not enough");
+  s.card(second).querySelector(".ed-merge-take").click();
+  CHECK(!s.panel->box.querySelector(".ed-merge-do").disabled() && wordsOf(s.panel->box.querySelector(".ed-merge-do")) == "Merge the chosen (2)", "two chosen: %s", wordsOf(s.panel->box.querySelector(".ed-merge-do")).c_str());
+  s.panel->box.querySelector(".ed-merge-do").click();
+  CHECK(!s.panel->merging && s.store.list.size() == 1 && s.store.list[0].title == "Lamp away + A note" && s.store.list[0].ops == 2 && s.store.list[0].on && s.panel->message == "2 patches are one now: Lamp away + A note", "merged: one patch (%s)",
+        s.panel->message.c_str());
+  const std::string merged = s.store.list.empty() ? "" : s.store.list[0].id;
+  const std::shared_ptr<patch::PatchDoc> doc = s.store.get(merged);
+  CHECK(doc && merged != first && merged != second && doc->more.at("merged").array.size() == 2 && doc->ops.size() == 2 && doc->ops[0].op == "del" && doc->ops[1].id == "m2-a1", "it names the two it was made of; what they made has names of its own");
+  CHECK(s.p.west().header.objects.empty() && s.ed->notes().size() == 1 && s.ed->notes()[0].patch == merged && s.p.set->patches.size() == 1 && s.p.set->byId(merged), "the world as before: the lamp away, the note there – by the one patch");
+  CHECK(!s.panel->box.querySelector(".ed-merge") && s.card(merged) && s.card(merged).querySelector(".ed-switch"), "one patch is left: nothing to merge");
+  // switched off, it is all gone – and back
+  s.card(merged).querySelector(".ed-switch").click();
+  CHECK(s.p.west().header.objects.size() == 1 && s.ed->notes().empty(), "off: the lamp stands, no note");
+  s.card(merged).querySelector(".ed-switch").click();
+  CHECK(s.p.west().header.objects.empty() && s.ed->notes().size() == 1, "on again");
+  // what cannot be merged
+  std::string why;
+  CHECK(s.ed->mergePatches({merged}, "", &why).empty() && !why.empty() && s.ed->mergePatches({merged, "p-nosuchpatch0000"}, "", &why).empty() && s.store.list.size() == 1, "one patch, or one that is not kept: nothing is changed (%s)", why.c_str());
+
+  // the server says the patch is part of the map now: said on its card when the manager opens
+  s.panel->close();
+  s.server = true;
+  s.store.markSent(merged, "new");
+  int asks = 0;
+  s.asked = [&] {
+    asks++;
+    s.store.markSent(merged, "applied");
+    return 1;
+  };
+  s.panel->open();
+  CHECK(!s.card(merged).querySelector(".ed-card-applied") && wordsOf(s.card(merged).querySelector(".ed-card-facts")).find("waiting for review") != std::string::npos, "sent: waiting for review");
+  s.settle();
+  CHECK(asks == 1 && s.card(merged).querySelector(".ed-card-applied") && wordsOf(s.card(merged).querySelector(".ed-card-applied")) == "This patch is part of the map now. You may delete your copy." &&
+            wordsOf(s.card(merged).querySelector(".ed-card-facts")).find("part of the map now") != std::string::npos,
+        "the server was asked when the manager opened: the patch is part of the map");
+  s.server = false;
+  s.panel->close();
+  s.panel->open();
+  s.settle();
+  CHECK(asks == 1, "no server set: nobody is asked");
+}
+
 void places() {
   patch::Op o;
   double x = 0, z = 0;
@@ -446,6 +511,7 @@ int main() {
   bar();
   doneWays();
   manager();
+  merging();
   places();
   forgetDevice();
   if (failures) {

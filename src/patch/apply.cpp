@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** The applier (see apply.h). */
 #include "patch/apply.h"
+#include "patch/refresh.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
 #include "core/geom.h"
+#include "world/cover.h"
 #include "world/grid.h"
 #include "world/world.h"
 #include "world/worldjson.h"
@@ -32,6 +34,36 @@ void recordFrom(const Json& j, T& out) {
 }
 
 /** how good a state is to know of an operation: a later look never makes it worse */
+/** (lane C, S5: patch/refresh.h) the place a share of the way along a line (x, y, z, …) */
+void lineAt(const std::vector<double>& p, double share, double& x, double& z) {
+  x = p.size() >= 3 ? p[0] : 0;
+  z = p.size() >= 3 ? p[2] : 0;
+  double total = 0;
+  for (size_t i = 3; i + 2 < p.size(); i += 3) total += std::hypot(p[i] - p[i - 3], p[i + 2] - p[i - 1]);
+  double left = total * share;
+  for (size_t i = 3; i + 2 < p.size(); i += 3) {
+    const double l = std::hypot(p[i] - p[i - 3], p[i + 2] - p[i - 1]);
+    if (left <= l && l > 0) {
+      x = p[i - 3] + (p[i] - p[i - 3]) * left / l;
+      z = p[i - 1] + (p[i + 2] - p[i - 1]) * left / l;
+      return;
+    }
+    left -= l;
+    x = p[i];
+    z = p[i + 2];
+  }
+}
+
+double round2(double v) { return std::round(v * 100) / 100; }
+
+/** (lane C, S7) The class of the ground's cover an area's rule `cover` names (world/cover.h; "none": no grass – bare ground); -1: none this game knows. */
+int coverClass(const std::string& name) {
+  if (name == "none") return COVER_BARE;
+  for (int i = 0; i < 18; i++)
+    if (name == COVER_NAMES[i]) return i;
+  return -1;
+}
+
 int rank(OpState s) {
   switch (s) {
     case OpState::Pending: return 0;
@@ -257,6 +289,12 @@ struct Cars {
 
 }  // namespace
 
+// (lane C, S5: patch/refresh.h)
+std::function<void(const PatchDoc& doc, size_t op, const Ref& now)>& resolvedHook() {
+  static auto* hook = new std::function<void(const PatchDoc& doc, size_t op, const Ref& now)>();
+  return *hook;
+}
+
 const char* opStateName(OpState s) {
   switch (s) {
     case OpState::Pending: return "pending";
@@ -370,18 +408,25 @@ void PatchSet::index() {
         mark(at, OpState::Applied);
         continue;
       }
+      // (lane C, S7: game content the game asks for by itself – a station's prices, a set route, a road-works site: patch/content.h)
+      if (o.op == "content" && (o.k == "price" || o.k == "route" || o.k == "works")) {
+        if (o.v.isObject()) mark(at, OpState::Applied);
+        else mark(at, OpState::Unsupported, "content without its values");
+        continue;
+      }
       if (o.op == "area") {
         areas_.push_back(at);
         continue;
       }
-      // (lane C, S6: a note taken away again – it is none for `notes()`; said to be applied if there is such a note)
-      if (o.op == "del" && kind == "note") {
+      // (lane C, S6: a note taken away again – it is none for `notes()`; said to be applied if there is such a note.
+      //  S7: the same for a price, a route, a road-works site)
+      if (o.op == "del" && (kind == "note" || kind == "price" || kind == "route" || kind == "works")) {
         bool found = false;
         const size_t colon = o.t.p.rfind(':');
         if (colon != std::string::npos)
           if (const Loaded* l = byId(o.t.p.substr(0, colon)))
-            for (const Op& made : l->doc->ops) found = found || (made.op == "content" && made.k == "note" && made.id == o.t.p.substr(colon + 1));
-        mark(at, found ? OpState::Applied : OpState::Orphaned, found ? "" : "no such note");
+            for (const Op& made : l->doc->ops) found = found || (made.op == "content" && made.k == kind && made.id == o.t.p.substr(colon + 1));
+        mark(at, found ? OpState::Applied : OpState::Orphaned, found ? "" : kind == "note" ? "no such note" : "no such " + kind);
         continue;
       }
       // (lane C, S7: an area taken away again – by its own patch or a later one)
@@ -543,6 +588,16 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
       mark(at, OpState::Orphaned, i == -2 ? "more than one thing there could be meant" : "nothing like it is there");
       return;
     }
+    // (lane C, S5: what the target is on this map – for whoever writes the patch's refs anew)
+    if (resolvedHook() && o.t.p.empty() && list.ed(static_cast<size_t>(i)) >= 0) {
+      Ref now;
+      now.k = o.t.k;
+      now.tile = key;
+      now.n = list.ed(static_cast<size_t>(i));
+      now.at = {round2(list.x(static_cast<size_t>(i))), round2(list.z(static_cast<size_t>(i)))};
+      now.code = list.code(static_cast<size_t>(i));
+      resolvedHook()(d, static_cast<size_t>(at.op), now);
+    }
     if (o.op == "del" || o.op == "hide") {
       list.erase(static_cast<size_t>(i));
       mark(at, OpState::Applied);
@@ -590,6 +645,69 @@ void PatchSet::applyTile(UnpackedTile& tile) {
   const bool plain = hgt && hgt->type == SectionType::U16 && h.terrainN > 1 && hgt->u16.size() >= static_cast<size_t>(h.terrainN) * static_cast<size_t>(h.terrainN);
   const auto ground = [&](double x, double z) { return plain ? tileGround(h, hgt->u16, x, z) : JS_NAN; };
   applyLists(key, h.cx, h.cz, h.size, tile.header.signs, tile.header.objects, trees ? trees->f32 : none, tile.treeIds, ground, &tile.parkedCars(), &tile.carIds);
+  // (lane C, S7) the ground's cover in areas that say so ("cover": "bare" – no grass –, "paved", "meadow" …): the
+  // cells of the tile's raster whose middle lies in such an area get that class.  The terrain's picture, the blades
+  // of grass and whoever asks what the ground is are made from the raster when the tile is built, so nothing else is
+  // to be done at load.  The raster as the file has it is kept behind the cells – a second raster in the same
+  // section (and the same for the edges' section) –, so that a tile can be made anew when the areas change
+  // (TileManager::retile hands the same sections in again).
+  SectionArray* cov = tile.get("cov");
+  const size_t cells = h.coverN > 0 ? static_cast<size_t>(h.coverN) * static_cast<size_t>(h.coverN) : 0;
+  if (cov && cells > 0 && cov->type == SectionType::U8 && cov->u8.size() >= cells) {
+    SectionArray* edge = tile.get("cedge");
+    if (edge && (edge->type != SectionType::U8 || edge->u8.size() < cells)) edge = nullptr;
+    const auto back = [&](std::vector<uint8_t>& c) {
+      if (c.size() >= 2 * cells) std::copy(c.begin() + static_cast<long>(cells), c.begin() + static_cast<long>(2 * cells), c.begin());
+    };
+    const auto keep = [&](std::vector<uint8_t>& c) {
+      if (c.size() >= 2 * cells) return;
+      const std::vector<uint8_t> file(c.begin(), c.begin() + static_cast<long>(cells));
+      c.resize(cells);
+      c.insert(c.end(), file.begin(), file.end());
+    };
+    back(cov->u8);
+    if (edge) back(edge->u8);
+    bool changed = false;
+    const double half = h.size / 2, cell = h.size / h.coverN;
+    for (const At& at : areas_) {
+      const Op& o = patches[static_cast<size_t>(at.patch)].doc->ops[static_cast<size_t>(at.op)];
+      if (o.p.size() < 6 || !o.rule.isObject() || !o.rule.at("cover").isString()) continue;
+      const int cls = coverClass(o.rule.at("cover").str);
+      if (cls < 0) continue;
+      double x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
+      for (size_t i = 0; i + 1 < o.p.size(); i += 2) {
+        x0 = std::min(x0, o.p[i]);
+        x1 = std::max(x1, o.p[i]);
+        z0 = std::min(z0, o.p[i + 1]);
+        z1 = std::max(z1, o.p[i + 1]);
+      }
+      if (x1 < h.cx - half || x0 > h.cx + half || z1 < h.cz - half || z0 > h.cz + half) continue;
+      const int i0 = std::max(0, static_cast<int>(std::floor((x0 - (h.cx - half)) / cell))), i1 = std::min(h.coverN - 1, static_cast<int>(std::floor((x1 - (h.cx - half)) / cell)));
+      const int j0 = std::max(0, static_cast<int>(std::floor((z0 - (h.cz - half)) / cell))), j1 = std::min(h.coverN - 1, static_cast<int>(std::floor((z1 - (h.cz - half)) / cell)));
+      for (int j = j0; j <= j1; j++) {
+        for (int i = i0; i <= i1; i++) {
+          const double x = h.cx - half + (i + 0.5) * cell, z = h.cz - half + (j + 0.5) * cell;
+          if (!pointInRing(x, z, o.p)) continue;
+          const size_t c = static_cast<size_t>(j) * static_cast<size_t>(h.coverN) + static_cast<size_t>(i);
+          if (cov->u8[c] == cls) continue;
+          if (!changed) {
+            keep(cov->u8);
+            if (edge) keep(edge->u8);
+            changed = true;
+          }
+          cov->u8[c] = static_cast<uint8_t>(cls);
+          // (no smooth edge is known for a cell that was made another class)
+          if (edge) edge->u8[c] = 0;
+        }
+      }
+      mark(at, OpState::Applied);
+    }
+    if (!changed) {
+      // (as the file has it again: the copy behind the cells is not needed)
+      if (cov->u8.size() > cells) cov->u8.resize(cells);
+      if (edge && edge->u8.size() > cells) edge->u8.resize(cells);
+    }
+  }
 }
 
 // --- the road network -----------------------------------------------------------------------------------
@@ -715,6 +833,24 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
         continue;
       }
       EdgeJson& e = chunk.edges[static_cast<size_t>(i)].second;
+      // (lane C, S5: the road as this map has it – its number, its way and end nodes, three places along it)
+      if (resolvedHook()) {
+        Ref now;
+        now.k = "edge";
+        now.n = chunk.edges[static_cast<size_t>(i)].first;
+        now.osm = {e.o, osmOfNode(e.a), osmOfNode(e.b)};
+        const std::vector<double>& p = line(static_cast<size_t>(i));
+        for (double share : {0.25, 0.5, 0.75}) {
+          double px = 0, pz = 0;
+          lineAt(p, share, px, pz);
+          now.at.push_back(round2(px));
+          now.at.push_back(round2(pz));
+        }
+        now.len = round2(lineLength(p));
+        now.cls = e.c;
+        now.name = e.n;
+        resolvedHook()(d, static_cast<size_t>(at.op), now);
+      }
       Json rec = recordJson(e);
       const OpState s = setMembers(rec, o, why);
       if (s != OpState::Obsolete && o.v.isObject() && !netBase.count(chunk.edges[static_cast<size_t>(i)].first)) {
@@ -755,6 +891,14 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
         continue;
       }
       NodeJson& n = chunk.nodes[static_cast<size_t>(i)].second;
+      if (resolvedHook()) {
+        Ref now;
+        now.k = "node";
+        now.n = chunk.nodes[static_cast<size_t>(i)].first;
+        if (n.o) now.osm = {n.o};
+        now.at = {round2(n.x), round2(n.z)};
+        resolvedHook()(d, static_cast<size_t>(at.op), now);
+      }
       Json rec = recordJson(n);
       const OpState s = setMembers(rec, o, why);
       if (s != OpState::Obsolete) recordFrom(rec, n);
@@ -780,6 +924,13 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
         continue;
       }
       SignalControllerJson& c = chunk.signals[static_cast<size_t>(i)].second;
+      if (resolvedHook()) {
+        Ref now;
+        now.k = "signal";
+        now.n = chunk.signals[static_cast<size_t>(i)].first;
+        now.at = {round2(c.x), round2(c.z)};
+        resolvedHook()(d, static_cast<size_t>(at.op), now);
+      }
       Json rec = recordJson(c);
       const OpState s = setMembers(rec, o, why);
       if (s != OpState::Obsolete) recordFrom(rec, c);
@@ -804,7 +955,7 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     if (boxed && (x1 < bx0 - CHUNK || x0 > bx1 + CHUNK || z1 < bz0 - CHUNK || z0 > bz1 + CHUNK)) continue;
     const Json& r = o.rule;
     bool known = false;
-    for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people"}) known = known || !r.at(name).isNull();
+    for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people", "cover"}) known = known || !r.at(name).isNull();
     if (!known) {
       mark(at, OpState::Unsupported, "this game knows none of the area's rules");
       continue;

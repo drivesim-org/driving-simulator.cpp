@@ -26,11 +26,22 @@
 #include "editor/tools/roadregen.h"
 #include "patch/apply.h"
 #include "patch/arearules.h"
+#include "patch/content.h"
 #include "patch/store.h"
 #include "render/tiles.h"
 #include "world/loader.h"
 
 namespace fs::ed {
+
+/** (lane C, S6) A source changes are traced from – the aerial picture shown while they are made (docs/EDITOR.md 4.12). */
+struct TraceSource {
+  /** short and unique in a patch ("he", "own", "file") */
+  std::string id;
+  std::string name;
+  std::string licence;
+  /** may map data be derived from it: -1 not said, 0 no, 1 yes */
+  int derive = -1;
+};
 
 struct EditorHost {
   TileManager* tiles = nullptr;
@@ -86,6 +97,12 @@ class Editor {
   /** the value all selected things have for a member – null where they differ ("mixed") */
   Json common(const std::string& key) const;
   // --- S2: end ---
+  /**
+   * (lane C, S6) What the changes made now are traced from (null or empty: nothing – no picture is shown): the
+   * first is the one whose picture lies where the view looks; every operation of a step made meanwhile names it
+   * (`src`), and the patch lists them (`sources`).
+   */
+  std::function<std::vector<TraceSource>()> tracing;
   /** something changed (the selection, a value, the steps): the screens draw themselves anew */
   std::function<void()> onChange;
   /** how many changes of roads are still on their way into the world (their chunk's file is being read) */
@@ -153,6 +170,13 @@ class Editor {
   bool renamePatch(const std::string& id, const std::string& title);
   /** A patch from a file: kept and, if it is of this map, applied.  Its id ('' and `why`: it was not taken). */
   std::string importPatch(const Bytes& file, std::string* why = nullptr);
+  /**
+   * Several stored patches of this map become one (patch/refresh.h mergePatches): kept in their place – in the
+   * order they were made –, switched on if any of them was, and the world as before where they did not contradict
+   * each other.  The id of the new one ('' and `why`: fewer than two, one is not of this map or is being worked
+   * on, or the result could not be kept – then nothing is changed).
+   */
+  std::string mergePatches(const std::vector<std::string>& ids, const std::string& title = "", std::string* why = nullptr);
   /** A stored patch handed to the player as a file again; its name ('' it could not be done). */
   std::string exportPatch(const std::string& id);
   const EditorHost& host() const { return host_; }
@@ -180,6 +204,27 @@ class Editor {
   bool removeArea();
   /** The signs of the selected area's zone put up where roads cross its edge (one step); how many. */
   int placeZoneSigns();
+
+  /** The selected area gets another outline (x, z, …) – its rules stay; written anew: one step. */
+  bool setAreaOutline(const std::vector<double>& outline);
+  /** The area a place lies in – the smallest of them ('' none). */
+  std::string areaAt(double x, double z) const;
+
+  // --- lane C (S7, second part): game content – prices, set routes, road-works sites (editor/tools/content_edit.cpp) ---
+  /** What the patches in use and the work in progress say of them. */
+  const patch::Content& content() const;
+  /** A station's price of a fuel (euros; none: as the game has it again) – one step.  False: it is that already, or no price. */
+  bool setFuelPrice(const std::string& osm, double x, double z, const std::string& fuel, std::optional<double> price);
+  /**
+   * A set route made (`route.p` empty; an empty `route.id` gets one) or changed (`route.p` names the one it is
+   * written in place of) – one step.  False: fewer than two places (unless it only switches one of the game's off).
+   */
+  bool putRoute(patch::RouteRule route);
+  bool removeRoute(const std::string& p);
+  /** A road-works site at a place beside a road's middle, `len` metres long; changed (another length, moved to the other side: another place); taken away. */
+  bool addWorks(double x, double z, double len);
+  bool setWorks(const std::string& p, double x, double z, double len);
+  bool removeWorks(const std::string& p);
 
   // --- lane C (S6): notes at a place (editor/tools/note_edit.cpp) ---
   /** The notes there are: those of every patch in use and of the work in progress. */
@@ -238,6 +283,10 @@ class Editor {
   void watchTiles();
   /** (lane C, S4) a controller's record made anew from its chunk's file and the patches, and put into the world */
   Task<void> applySignal(patch::Ref ref);
+  /** (lane C, S7) the game content of the set, read anew when the set changed */
+  mutable patch::Content content_;
+  /** (lane C, S7) the road at a place is made anew (a road-works site came or went) */
+  void queueRoadAt(double x, double z);
   /** (lane C) a stored patch into or out of the map's set – the work in progress stays the last to apply – and what it touches made anew */
   void usePatch(const std::shared_ptr<patch::PatchDoc>& doc, bool on);
 };

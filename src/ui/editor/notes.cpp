@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include "platform/plat.h"
 #include "ui/editor/icons.h"
 
 namespace fs::ed {
@@ -33,7 +34,89 @@ double tapeArea(const std::vector<double>& p) {
   return std::abs(sum) / 2;
 }
 
-NotesPanel::NotesPanel(NotesHost host_) : host(std::move(host_)) {}
+double tapeStraight(const std::vector<double>& p) {
+  const size_t n = p.size() / 3;
+  if (n < 2) return 0;
+  const size_t l = (n - 1) * 3;
+  const double dy = p[l + 1] == p[l + 1] && p[1] == p[1] ? p[l + 1] - p[1] : 0;
+  return std::hypot(p[l] - p[0], dy, p[l + 2] - p[2]);
+}
+
+double tapeRise(const std::vector<double>& p) {
+  const size_t n = p.size() / 3;
+  if (n < 2) return JS_NAN;
+  return p[(n - 1) * 3 + 1] - p[1];
+}
+
+double tapeSlope(const std::vector<double>& p) {
+  const size_t n = p.size() / 3;
+  if (n < 2) return JS_NAN;
+  const size_t l = (n - 1) * 3;
+  const double level = std::hypot(p[l] - p[0], p[l + 2] - p[2]);
+  const double rise = tapeRise(p);
+  return level > 0.05 && rise == rise ? rise / level * 100 : JS_NAN;
+}
+
+double tapeAngle(const std::vector<double>& p) {
+  const size_t n = p.size() / 3;
+  if (n < 3) return JS_NAN;
+  const size_t a = (n - 3) * 3, b = (n - 2) * 3, c = (n - 1) * 3;
+  const double ux = p[a] - p[b], uz = p[a + 2] - p[b + 2], vx = p[c] - p[b], vz = p[c + 2] - p[b + 2];
+  const double lu = std::hypot(ux, uz), lv = std::hypot(vx, vz);
+  if (!(lu > 1e-6) || !(lv > 1e-6)) return JS_NAN;
+  return std::acos(std::max(-1.0, std::min(1.0, (ux * vx + uz * vz) / (lu * lv)))) * 180 / 3.14159265358979323846;
+}
+
+NotesPanel::NotesPanel(NotesHost host_) : host(std::move(host_)) {
+  if (const std::optional<std::string> kept = plat::localStorage().getItem(SNAP_KEY)) snap = SnapSettings::fromText(*kept);
+}
+
+void NotesPanel::snapPanel(const dom::El& into) {
+  into.append(el("h3", "", t("ed.snap.title")), el("p", "ed-muted", t("ed.snap.hint")));
+  const auto put = [this](const SnapSettings& now) {
+    snap = now;
+    plat::localStorage().setItem(SNAP_KEY, snap.toText());
+    if (host.snapChanged) host.snapChanged(snap);
+    again();
+  };
+  const auto flag = [&](const char* name, const std::string& words, bool is, const std::function<void(SnapSettings&)>& turn) {
+    const SnapSettings now = snap;
+    const dom::El b = iconButton(std::string("ed-wide ed-check ed-snap-flag") + (is ? " on" : ""), is ? "check" : "", words, "", [put, now, turn] {
+      SnapSettings next = now;
+      turn(next);
+      put(next);
+    });
+    b.dataset("snap", name);
+    b.setAttribute("role", "switch");
+    b.setAttribute("aria-checked", is ? "true" : "false");
+    into.append(b);
+  };
+  flag("nodes", t("ed.snap.nodes"), snap.nodes, [](SnapSettings& s) { s.nodes = !s.nodes; });
+  flag("corners", t("ed.snap.corners"), snap.corners, [](SnapSettings& s) { s.corners = !s.corners; });
+  flag("lines", t("ed.snap.lines"), snap.lines, [](SnapSettings& s) { s.lines = !s.lines; });
+  flag("edges", t("ed.snap.edges"), snap.edges, [](SnapSettings& s) { s.edges = !s.edges; });
+  const auto steps = [&](const char* name, const std::string& label, double is, const std::vector<std::pair<double, std::string>>& choices, const std::function<void(SnapSettings&, double)>& set) {
+    const dom::El r = el("div", "ed-row ed-snap-steps");
+    r.dataset("snap", name);
+    r.append(el("label", "", label));
+    const dom::El row = el("div", "ed-choices");
+    for (const auto& [value, words] : choices) {
+      const SnapSettings now = snap;
+      const double v = value;
+      const dom::El b = iconButton(std::string("ed-choice") + (is == v ? " on" : ""), "", words, "", [put, now, set, v] {
+        SnapSettings next = now;
+        set(next, v);
+        put(next);
+      });
+      b.setAttribute("aria-pressed", is == v ? "true" : "false");
+      row.append(b);
+    }
+    r.append(row);
+    into.append(r);
+  };
+  steps("angle", t("ed.snap.angle"), snap.angle, {{0, t("ed.snap.off")}, {90, "90°"}, {15, "15°"}, {5, "5°"}}, [](SnapSettings& s, double v) { s.angle = v; });
+  steps("grid", t("ed.snap.grid"), snap.grid, {{0, t("ed.snap.off")}, {0.1, "0.1 m"}, {0.5, "0.5 m"}, {1, "1 m"}}, [](SnapSettings& s, double v) { s.grid = v; });
+}
 
 std::string NotesPanel::t(const std::string& key, const TrParams& params) const { return host.t ? host.t(key, params) : key; }
 
@@ -43,12 +126,14 @@ void NotesPanel::again() {
 
 void NotesPanel::beginMeasure() {
   measuring = true;
+  roadHere = JS_NAN;
   tape.clear();
   again();
 }
 
 void NotesPanel::endMeasure() {
   measuring = false;
+  roadHere = JS_NAN;
   tape.clear();
   again();
 }
@@ -56,6 +141,8 @@ void NotesPanel::endMeasure() {
 bool NotesPanel::tapped(double x, double y, double z) {
   if (!measuring) return false;
   tape.insert(tape.end(), {std::round(x * 100) / 100, std::round(y * 100) / 100, std::round(z * 100) / 100});
+  // (a point on a road: how wide the road is there)
+  roadHere = host.roadWidth ? host.roadWidth(x, z) : JS_NAN;
   again();
   return true;
 }
@@ -63,7 +150,16 @@ bool NotesPanel::tapped(double x, double y, double z) {
 std::string NotesPanel::measured() const {
   // (to a tenth of a metre; an area from three points on)
   std::string out = t("ed.measure.length", {{"n", std::round(tapeLength(tape) * 10) / 10}});
-  if (tape.size() >= 9) out += " · " + t("ed.measure.area", {{"n", std::round(tapeArea(tape))}});
+  // (S6, richer measuring) straight from the first point to the last, where the tape has a bend; how much higher the
+  // last point lies, and the slope between them; the angle at the last bend
+  const size_t n = tape.size() / 3;
+  if (n >= 3) out += " · " + t("ed.measure.straight", {{"n", std::round(tapeStraight(tape) * 10) / 10}});
+  const double rise = tapeRise(tape), slope = tapeSlope(tape), angle = tapeAngle(tape);
+  if (n >= 2 && rise == rise && std::abs(rise) >= 0.05) out += " · " + t("ed.measure.rise", {{"n", std::round(rise * 10) / 10}});
+  if (n >= 2 && slope == slope && std::abs(slope) >= 0.05) out += " · " + t("ed.measure.slope", {{"n", std::round(slope * 10) / 10}});
+  if (angle == angle) out += " · " + t("ed.measure.angle", {{"n", std::round(angle)}});
+  if (n >= 3) out += " · " + t("ed.measure.area", {{"n", std::round(tapeArea(tape))}});
+  if (roadHere == roadHere) out += " · " + t("ed.measure.road", {{"n", std::round(roadHere * 10) / 10}});
   return out;
 }
 
@@ -86,9 +182,10 @@ bool NotesPanel::keepAsNote() {
 
 void NotesPanel::toolBar(const dom::El& into) {
   if (!measuring) return;
-  into.append(el("span", "ed-tool-words", tape.size() < 6 ? t("ed.measure.hint") : measured()));
+  into.append(el("span", "ed-tool-words", tape.size() >= 6 ? measured() : roadHere == roadHere ? t("ed.measure.road", {{"n", std::round(roadHere * 10) / 10}}) : t("ed.measure.hint")));
   const dom::El back = iconButton("ed-tool-back", "undo", "", t("ed.area.undoCorner"), [this] {
     if (tape.size() >= 3) tape.resize(tape.size() - 3);
+    roadHere = JS_NAN;
     again();
   });
   back.disabled(tape.empty());

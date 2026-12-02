@@ -47,6 +47,10 @@ struct ShellOutline {
   bool corners = false;
   /** (S6) one place, drawn as a pin (a note) – `active`: not dealt with yet */
   bool pin = false;
+  /** (S7) the corner of that place in the outline is the one in hand: drawn larger (-1: none) */
+  int mark = -1;
+  /** (S7) a set route or a measured line: drawn dashed */
+  bool dashed = false;
 };
 
 struct ShellHost {
@@ -81,6 +85,17 @@ struct ShellHost {
   std::unordered_map<std::string, std::function<void(const dom::El& into)>> panels;
   /** (S7) a tool that takes the taps on the ground while it is armed (true: it took this one) */
   std::function<bool(double x, double y, double z)> placeTap;
+  /**
+   * (S7) a tool that takes a drag on the ground while it is armed (a corner of an outline pulled somewhere else):
+   * `phase` 0 – a finger went down there and begins to move (true: the tool takes this drag; false: it moves the
+   * view as ever), 1 – it moved on, 2 – it was lifted, 3 – the drag was broken off
+   */
+  std::function<bool(int phase, double x, double y, double z)> placeDrag;
+  /**
+   * (S6) snapping: where a place that was tapped or dragged to is put (null: where the finger is) – asked for the
+   * taps and drags of the tools and for a thing that is moved
+   */
+  std::function<std::array<double, 2>(double x, double z)> snap;
   /** (S7) the armed tool's own small bar under the top bar (it appends nothing: no bar) */
   std::function<void(const dom::El& into)> toolBar;
   /** (S7) outlines on the ground to draw over the picture, asked every picture */
@@ -109,6 +124,10 @@ class Shell {
   void openPanel(const std::string& name);
   /** (lane C) Look at another place, from where the view stands now. */
   void lookAt(double x, double z);
+  /** (lane C, S6) How many metres one pixel of the page is on the ground at the place looked at (0: not known). */
+  double metresPerPixel() const;
+  /** (lane C, S6) More to draw every picture, after the camera is put where the view is (the picture from the air). */
+  std::function<void(Camera& cam)> onFrame;
   /** (lane C) Words shown in the hint line until the screen is next drawn anew. */
   void say(const std::string& words);
   /** where the view looks: the world loads round it */
@@ -165,6 +184,12 @@ class Shell {
   dom::El barButton(const std::string& cls, const std::string& iconName, const std::string& key, std::function<void()> run);
   /** "Done" in ask mode: what the player switched on */
   bool askDownload = true, askSend = true;
+  /** (S7) a tool was asked whether the drag is its own, and it is */
+  bool toolAsked = false, toolDrag = false;
+  std::array<double, 3> toolAt{};
+  /** the ground under a point of the page (none: the sky) */
+  std::optional<std::array<double, 3>> groundUnder(double cx, double cy);
+  std::array<double, 3> snapped(const std::array<double, 3>& at);
   /** (S7) the outlines as they were last drawn (drawn anew only when they changed) */
   std::string outlinesDrawn;
   void drawOutlines(Camera& cam);

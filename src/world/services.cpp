@@ -10,6 +10,7 @@
 #include <stdexcept>
 
 #include "core/js.h"
+#include "world/fixedprices.h"
 #include "world/fuelprices.h"
 
 namespace fs::svc {
@@ -112,7 +113,18 @@ std::vector<std::string> fuelsOf(const std::map<std::string, std::string>& tags)
   return list;
 }
 
+// (2.2, the world editor: world/fixedprices.h)
+std::function<std::optional<double>(const std::string& osm, double x, double z, const std::string& fuel)>& fixedPriceHook() {
+  static auto* hook = new std::function<std::optional<double>(const std::string& osm, double x, double z, const std::string& fuel)>();
+  return *hook;
+}
+
 double priceAt(const std::string& osm, std::optional<double> x, std::optional<double> z, const std::string& fuel) {
+  // (2.2: a price a patch of the world editor set for this station holds before any other)
+  if (const auto& fixed = fixedPriceHook()) {
+    const std::optional<double> set = fixed(osm, x ? *x : JS_NAN, z ? *z : JS_NAN, fuel);
+    if (set) return *set;
+  }
   // (today's real price, where the player has a key of Tankerkönig: world/fuelprices.h)
   if (x && z) {
     const std::optional<double> live = fuelPrices().priceAt(*x, *z, fuel);

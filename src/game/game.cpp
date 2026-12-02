@@ -2,6 +2,7 @@
 // Origin: src/game/game.ts @ v1.7.7 (the constructor, boot, the settings, the menu – game.ts:1 … 1952)
 #include "game/game.h"
 
+#include "world/fixedprices.h"
 #include "world/fuelprices.h"
 #include "game/drillplay.h"
 #include "game/beamplay.h"
@@ -626,6 +627,9 @@ Task<void> Game::boot(URLSearchParams q) {
       return &serviceList;
     };
     host.fuelPrice = [](const MapService& sv, const std::string& fuel) -> BigMapHost::FuelPrice {
+      // (2.2: a price a patch of the world editor set for the station holds before today's – world/fixedprices.h)
+      if (const auto& fixedPrice = svc::fixedPriceHook())
+        if (const std::optional<double> set = fixedPrice(sv.osm, sv.x, sv.z, fuel)) return BigMapHost::FuelPrice{*set, false};
       const std::optional<double> live = fuelPrices().priceAt(sv.x, sv.z, fuel);
       return live ? BigMapHost::FuelPrice{*live, true} : BigMapHost::FuelPrice{svc::priceAt(sv.osm, sv.x, sv.z, fuel), false};
     };

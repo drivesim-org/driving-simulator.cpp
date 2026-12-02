@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui/editor/patches.h"
 
+#include <algorithm>
+
 #include "editor/schema.h"
 #include "ui/editor/icons.h"
 
@@ -64,7 +66,34 @@ void PatchesPanel::open() {
   host.into.replaceChildren();
   host.into.append(box);
   host.into.hidden(false);
+  merging = false;
+  chosen.clear();
   draw();
+  // (S5, second part: what became of the patches that were sent – "part of the map now" is said on their cards)
+  if (host.refreshStates && host.hasServer && host.hasServer()) askServer().detach();
+}
+
+Task<void> PatchesPanel::askServer() {
+  const std::shared_ptr<bool> live = alive;
+  const int changed = co_await host.refreshStates();
+  if (*live && on && changed > 0) draw();
+}
+
+bool PatchesPanel::mergeChosen() {
+  std::string why;
+  const size_t n = chosen.size();
+  const std::string id = host.editor->mergePatches(chosen, "", &why);
+  merging = false;
+  chosen.clear();
+  if (id.empty()) {
+    message = t("ed.pm.mergeFailed");
+    draw();
+    return false;
+  }
+  const patch::StoredPatch* kept = host.editor->host().store ? host.editor->host().store->byId(id) : nullptr;
+  message = t("ed.pm.merged", {{"n", static_cast<double>(n)}, {"title", kept && !kept->title.empty() ? kept->title : id}});
+  draw();
+  return true;
 }
 
 void PatchesPanel::close() {
@@ -85,7 +114,32 @@ void PatchesPanel::draw() {
   const patch::PatchStore* store = host.editor->host().store;
   const dom::El top = el("div", "ed-actions");
   top.append(iconButton("ed-wide ed-import", "import", t("ed.pm.import"), "", [this] { importFile().detach(); }));
+  // (S5, second part) several patches of this map made one
+  {
+    int here = 0;
+    if (store)
+      for (const patch::StoredPatch& p : store->list) here += p.region == host.editor->host().region && !host.editor->editing(p.id);
+    if (here >= 2 && !merging)
+      top.append(iconButton("ed-wide ed-merge", "duplicate", t("ed.pm.merge"), "", [this] {
+        merging = true;
+        chosen.clear();
+        message.clear();
+        draw();
+      }));
+  }
   box.append(top);
+  if (merging) {
+    box.append(el("p", "ed-muted ed-merge-hint", t("ed.pm.mergeHint")));
+    const dom::El acts = el("div", "ed-actions");
+    const dom::El go = iconButton("ed-wide ed-done ed-merge-do", "check", t("ed.pm.mergeDo", {{"n", static_cast<double>(chosen.size())}}), "", [this] { mergeChosen(); });
+    go.disabled(chosen.size() < 2);
+    acts.append(go, iconButton("ed-wide ed-merge-cancel", "close", t("ed.cancel"), "", [this] {
+                  merging = false;
+                  chosen.clear();
+                  draw();
+                }));
+    box.append(acts);
+  }
   if (!store || store->list.empty()) box.append(el("p", "ed-muted", t("ed.pm.none")));
   if (store) {
     const dom::El list = el("div", "ed-cards");
@@ -197,7 +251,25 @@ dom::El PatchesPanel::card(const patch::StoredPatch& p) {
     return c;
   }
 
+  // (S5, second part) the server says it is part of the map: the copy on the device is not needed any more
+  if (p.sent && p.state == "applied") c.append(el("p", "ed-muted ed-card-applied", t("ed.pm.appliedHint")));
   const dom::El acts = el("div", "ed-actions ed-wrap");
+  if (merging) {
+    // while patches are chosen to become one, a card has that one switch
+    if (here && !editing) {
+      const bool taken = std::find(chosen.begin(), chosen.end(), id) != chosen.end();
+      const dom::El take = iconButton(std::string("ed-switch ed-merge-take") + (taken ? " on" : ""), taken ? "check" : "", t("ed.pm.mergeTake"), "", [this, id, taken] {
+        if (taken) std::erase(chosen, id);
+        else chosen.push_back(id);
+        draw();
+      });
+      take.setAttribute("role", "switch");
+      take.setAttribute("aria-checked", taken ? "true" : "false");
+      acts.append(take);
+    }
+    c.append(acts);
+    return c;
+  }
   if (here) {
     const bool isOn = p.on;
     const dom::El sw = iconButton(std::string("ed-switch") + (isOn ? " on" : ""), isOn ? "check" : "", t(isOn ? "ed.pm.on" : "ed.pm.off"), "", [this, id, isOn] {

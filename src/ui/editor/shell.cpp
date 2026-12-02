@@ -289,7 +289,9 @@ void Shell::drawPanel() {
     for (size_t i = 0; i < ed.session.cursor; i++) {
       const Step& s = ed.session.steps[i];
       // (what it was about: a kind has a name in the player's language, anything else is said as it is)
-      const std::string what = s.label == "ed.step.add" ? t(kindLabel(s.what)) : s.what;
+      // (lane C, S7: what is no thing with a name of its own – a station's prices, a set route, a road-works site – is said by its kind)
+      const bool byKind = s.label == "ed.step.add" || s.what == "price" || s.what == "route" || s.what == "works";
+      const std::string what = byKind ? t(kindLabel(s.what)) : s.what;
       list.append(el("li", "", t(s.label, {{"what", what}})));
     }
     panel.append(list);
@@ -483,7 +485,7 @@ void Shell::drawOutlines(Camera& cam) {
         const std::string x = jsNumberText(std::round((r.left - u.left + ((p.x + 1) / 2) * r.width) * 10) / 10);
         const std::string y = jsNumberText(std::round((r.top - u.top + ((1 - p.y) / 2) * r.height) * 10) / 10);
         points += (points.empty() ? "" : " ") + x + "," + y;
-        if (o.corners) dots += "<circle cx='" + x + "' cy='" + y + "' r='6'/>";
+        if (o.corners) dots += std::string("<circle") + (static_cast<int>(i / 2) == o.mark ? " class='hand' r='10'" : " r='6'") + " cx='" + x + "' cy='" + y + "'/>";
       }
       if (!seen) continue;
       if (o.pin) {
@@ -492,7 +494,7 @@ void Shell::drawOutlines(Camera& cam) {
         svg += "<circle class='pin" + std::string(o.active ? " on" : "") + "' cx='" + points.substr(0, comma) + "' cy='" + points.substr(comma + 1) + "' r='9'/>";
         continue;
       }
-      svg += std::string(o.closed ? "<polygon" : "<polyline") + " class='" + (o.active ? "on" : "") + "' points='" + points + "'/>" + dots;
+      svg += std::string(o.closed ? "<polygon" : "<polyline") + " class='" + (o.active ? "on" : "") + (o.dashed ? " dashed" : "") + "' points='" + points + "'/>" + dots;
     }
   }
   if (svg == outlinesDrawn) return;
@@ -597,6 +599,30 @@ bool Shell::rayAt(double cx, double cy) {
   return true;
 }
 
+std::optional<std::array<double, 3>> Shell::groundUnder(double cx, double cy) {
+  if (!rayAt(cx, cy)) return std::nullopt;
+  const Vector3& o = ray.ray.origin;
+  const Vector3& dir = ray.ray.direction;
+  const std::optional<GroundPoint> g = rayGround(o.x, o.y, o.z, dir.x, dir.y, dir.z, host.heightAt, 2500);
+  if (!g) return std::nullopt;
+  return std::array<double, 3>{g->x, g->y, g->z};
+}
+
+/** (lane C, S6) A place on the ground as the snapping puts it: on the ground there. */
+std::array<double, 3> Shell::snapped(const std::array<double, 3>& at) {
+  if (!host.snap) return at;
+  const std::array<double, 2> to = host.snap(at[0], at[2]);
+  if (to[0] == at[0] && to[1] == at[2]) return at;
+  const double y = host.heightAt ? host.heightAt(to[0], to[1]) : JS_NAN;
+  return {to[0], y == y ? y : at[1], to[1]};
+}
+
+double Shell::metresPerPixel() const {
+  const dom::Rect r = host.canvas.getBoundingClientRect();
+  if (r.height <= 0) return 0;
+  return 2 * view.dist * std::tan(view.fov() * PI / 360) / r.height;
+}
+
 void Shell::tap(double cx, double cy) {
   // (lane B: a tap says where the copies go, or where the line ends)
   if (things->places()) {
@@ -609,7 +635,11 @@ void Shell::tap(double cx, double cy) {
     const Vector3& o = ray.ray.origin;
     const Vector3& dir = ray.ray.direction;
     const std::optional<GroundPoint> g = rayGround(o.x, o.y, o.z, dir.x, dir.y, dir.z, host.heightAt, 2500);
-    if (g && host.placeTap(g->x, g->y, g->z)) return;
+    if (g) {
+      // (S6: the place as the snapping puts it)
+      const std::array<double, 3> at = snapped({g->x, g->y, g->z});
+      if (host.placeTap(at[0], at[1], at[2])) return;
+    }
   }
   moving = false;
   host.editor->tap(ray.ray.origin, ray.ray.direction);
@@ -617,8 +647,15 @@ void Shell::tap(double cx, double cy) {
 
 void Shell::pointerDown(dom::Event& e) {
   downs[e.pointerId] = Down{e.clientX, e.clientY, e.clientX, e.clientY, plat::nowMs(), e.pointerType == "mouse" && e.button != 0};
-  if (downs.size() == 1) dragged = false;
-  else dragged = true;
+  if (downs.size() == 1) {
+    dragged = false;
+    toolAsked = false;
+  } else {
+    dragged = true;
+    // (lane C, S7: a second finger – the two move the view; what a tool had in hand is put back)
+    if (toolDrag && host.placeDrag) host.placeDrag(3, toolAt[0], toolAt[1], toolAt[2]);
+    toolDrag = false;
+  }
 }
 
 void Shell::pointerMove(dom::Event& e) {
@@ -629,14 +666,29 @@ void Shell::pointerMove(dom::Event& e) {
   if (r.height == 0) return;
   const double dx = (e.clientX - d.x) / r.height, dy = (e.clientY - d.y) / r.height;
   if (std::hypot(e.clientX - d.x0, e.clientY - d.y0) > TAP_PX) dragged = true;
-  if (downs.size() == 1) {
+  // (lane C, S7: a tool that is armed is asked once per drag whether what lies under the finger is its own to pull)
+  if (downs.size() == 1 && dragged && !toolAsked && !d.mouseOther && host.placeDrag && !(moving && host.editor->selected) && !things->draws()) {
+    toolAsked = true;
+    const std::optional<std::array<double, 3>> g = groundUnder(d.x0, d.y0);
+    if (g && host.placeDrag(0, (*g)[0], (*g)[1], (*g)[2])) {
+      toolDrag = true;
+      toolAt = *g;
+    }
+  }
+  if (downs.size() == 1 && toolDrag) {
+    const std::optional<std::array<double, 3>> g = groundUnder(e.clientX, e.clientY);
+    if (g) {
+      toolAt = snapped(*g);
+      host.placeDrag(1, toolAt[0], toolAt[1], toolAt[2]);
+    }
+  } else if (downs.size() == 1) {
     if (moving && host.editor->selected && !d.mouseOther) {
       // the thing goes with the finger: where the ray through it meets the ground
       if (dragged && rayAt(e.clientX, e.clientY)) {
         const Vector3& o = ray.ray.origin;
         const Vector3& dir = ray.ray.direction;
         const std::optional<GroundPoint> g = rayGround(o.x, o.y, o.z, dir.x, dir.y, dir.z, host.heightAt, 2500);
-        if (g) moveAt = std::array<double, 3>{g->x, g->y, g->z};
+        if (g) moveAt = snapped({g->x, g->y, g->z});
       }
     } else if (dragged && things->draws() && !d.mouseOther) {
       // (lane B: the finger draws a box, a lasso, a wood's outline)
@@ -667,6 +719,12 @@ void Shell::pointerUp(dom::Event& e, bool cancelled) {
   if (it == downs.end()) return;
   const Down d = it->second;
   downs.erase(it);
+  // (lane C, S7: what a tool had in hand is put down)
+  if (toolDrag) {
+    toolDrag = false;
+    if (host.placeDrag) host.placeDrag(cancelled ? 3 : 2, toolAt[0], toolAt[1], toolAt[2]);
+    return;
+  }
   if (moveAt) {
     const std::array<double, 3> at = *moveAt;
     moveAt = std::nullopt;
@@ -708,6 +766,7 @@ void Shell::frame(Camera& cam) {
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld(true);
   things->frame(cam);
+  if (onFrame) onFrame(cam);
   drawOutlines(cam);
   // the mark of what is selected (or of where it is being moved to)
   const Editor& ed = *host.editor;

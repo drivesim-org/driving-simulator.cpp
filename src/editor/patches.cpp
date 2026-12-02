@@ -8,6 +8,9 @@
  */
 #include "editor/editor.h"
 
+#include <algorithm>
+
+#include "patch/refresh.h"
 #include "platform/plat.h"
 
 namespace fs::ed {
@@ -101,6 +104,46 @@ std::string Editor::importPatch(const Bytes& file, std::string* why) {
   if (kept && kept->on && kept->region == host_.region) usePatch(host_.store->get(id), true);
   changed();
   return id;
+}
+
+std::string Editor::mergePatches(const std::vector<std::string>& ids, const std::string& title, std::string* why) {
+  const auto no = [&](const char* reason) {
+    if (why) *why = reason;
+    return std::string();
+  };
+  if (!host_.store) return no("nothing is kept here");
+  // in the order they were made (the store's), each once
+  std::vector<std::string> order;
+  for (const patch::StoredPatch& p : host_.store->list)
+    if (std::find(ids.begin(), ids.end(), p.id) != ids.end()) order.push_back(p.id);
+  if (order.size() < 2) return no("two patches or more are merged");
+  std::vector<std::shared_ptr<const patch::PatchDoc>> docs;
+  bool anyOn = false;
+  for (const std::string& id : order) {
+    const patch::StoredPatch* kept = host_.store->byId(id);
+    if (!kept || kept->region != host_.region) return no("a patch of another map");
+    if (editing(id)) return no("a patch that is being worked on");
+    const std::shared_ptr<patch::PatchDoc> doc = host_.store->get(id);
+    if (!doc) return no("a patch could not be read");
+    anyOn = anyOn || kept->on;
+    docs.push_back(doc);
+  }
+  const std::shared_ptr<patch::PatchDoc> all = patch::mergePatches(docs, title);
+  if (!all || all->ops.size() > patch::MAX_OPS) return no("too many operations for one patch");
+  if (host_.author) all->author = all->author.empty() ? host_.author() : all->author;
+  if (!host_.store->put(*all, host_.region)) return no("the merged patch could not be kept (too large?)");
+  if (!anyOn) host_.store->setOn(all->id, false);
+  // the old ones go – out of the store and out of what applies –, the new one comes
+  for (size_t i = 0; i < order.size(); i++) {
+    const patch::StoredPatch* kept = host_.store->byId(order[i]);
+    const bool applied = kept && kept->on;
+    host_.store->remove(order[i]);
+    if (applied) usePatch(std::const_pointer_cast<patch::PatchDoc>(docs[i]), false);
+  }
+  if (anyOn) usePatch(all, true);
+  if (selected && selected->editable()) reselect(patch::Ref(selected->ref));
+  changed();
+  return all->id;
 }
 
 std::string Editor::exportPatch(const std::string& id) {

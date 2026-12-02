@@ -48,6 +48,8 @@ struct PatchesHost {
   std::function<bool()> hasServer;
   /** send the stored patch of that id */
   std::function<Task<patch::PatchSent>(std::string id)> send;
+  /** (S5, second part) ask the server what became of the patches that were sent; how many states changed (null: not asked) */
+  std::function<Task<int>()> refreshStates;
   /** choose a file (null: plat::pickFile) */
   std::function<Task<std::optional<plat::PickedFile>>()> pick;
 };
@@ -70,6 +72,13 @@ class PatchesPanel {
   /** what the last action said ('' nothing) */
   std::string message;
 
+  /** (S5, second part) "Merge patches": the patches chosen so far (ids), while choosing */
+  bool merging = false;
+  std::vector<std::string> chosen;
+  /** The chosen patches become one (false and `message`: it could not be done). */
+  bool mergeChosen();
+  /** What the server says of the sent patches is asked for (when the manager opens, where a server is set). */
+  Task<void> askServer();
   /** "Import a file": the player chooses one; it is kept and applied. */
   Task<void> importFile();
   /** "Send": to the server, after the licence was agreed to (asked once). */

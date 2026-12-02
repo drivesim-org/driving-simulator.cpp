@@ -85,6 +85,42 @@ bool Editor::setAreaRule(const std::string& name, const Json& value) {
   return true;
 }
 
+bool Editor::setAreaOutline(const std::vector<double>& outline) {
+  if (!selected || selected->kind != "area" || !selected->editable() || !outlineOk(outline)) return false;
+  const Thing t = *selected;
+  std::vector<double> was;
+  if (t.record.at("p").isArray())
+    for (const Json& v : t.record.at("p").array) was.push_back(v.asNum());
+  bool same = was.size() == outline.size();
+  for (size_t i = 0; same && i < was.size(); i++) same = std::abs(was[i] - outline[i]) < 0.005;
+  if (same) return false;
+  // written anew, as when a rule changes: what the old outline reached and what the new one reaches are made anew
+  const patch::Op now = areaOp(session.newThingId(), outline, t.record.at("rule"));
+  Step s;
+  s.label = "ed.step.move";
+  s.what = t.label;
+  s.ops = {gone(t.ref), now};
+  const patch::Ref made = session.madeRef("area", now.id);
+  commit(std::move(s));
+  reselect(made);
+  changed();
+  return true;
+}
+
+std::string Editor::areaAt(double x, double z) const {
+  std::string best;
+  double bestArea = 0;
+  for (const patch::AreaRule& a : areas()) {
+    if (a.p.empty() || !a.contains(x, z)) continue;
+    const double size = patch::ringArea(a.ring);
+    if (best.empty() || size < bestArea) {
+      best = a.p;
+      bestArea = size;
+    }
+  }
+  return best;
+}
+
 bool Editor::removeArea() {
   if (!selected || selected->kind != "area" || !selected->editable()) return false;
   Step s;
