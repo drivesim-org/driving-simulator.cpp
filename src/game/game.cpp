@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/game.ts @ v1.7.7 (the constructor, boot, the settings, the menu – game.ts:1 … 1952)
 #include "game/game.h"
+#include "game/roadsgone.h"
 
 #include "world/fixedprices.h"
 #include "world/fuelprices.h"
@@ -453,7 +454,10 @@ Task<void> Game::boot(URLSearchParams q) {
   followers->traffic = traffic.get();
   followers->signals = signals.get();
   followers->changed = [this] { signalsDirty = true; };
+  followers->rules = rules.get();
   followMap(*app.map, *followers);
+  // (editor, 2.2: … and so do the game's own keepers of roads and lanes – game/roadsgone.h)
+  followRoadsGone(*this);
   // (editor S2: after the lanes – the roads a patch changed, in the route planner's network)
   app.map->listen(MapListener{[this](const WorldChange& c) { editorRoadsCame(c); }, [](const WorldChange&) {}});
   {

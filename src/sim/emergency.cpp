@@ -9,6 +9,7 @@
 
 #include "sim/rules.h"
 #include "sim/signals.h"
+#include "world/goneroads.h"
 #include "sim/traffic.h"
 #include "world/types.h"
 
@@ -30,6 +31,12 @@ double latOf(const Lane& lane) { return lane.off * lane.dir; }
 }  // namespace
 
 Emergencies::Emergencies(Traffic& traffic_, double every_) : traffic(traffic_), every(every_ > 0 ? every_ : 0) { wait = every > 0 ? every : 70 + rand() * 80; }
+
+void Emergencies::roadsGone(const GoneRoads& gone) {
+  // (the runs are made anew in every step, and where a car rests to make way is known by its address only)
+  if (gone.lane(lastLane)) lastLane = nullptr;
+  runs.clear();
+}
 
 // --- every step, before the cars move ------------------------------------------------
 

@@ -8,6 +8,7 @@
 #include "core/geom.h"
 #include "core/js.h"
 #include "sim/jsmath.h"
+#include "world/goneroads.h"
 
 namespace fs {
 
@@ -54,6 +55,15 @@ void RuleMonitor::placed() {
   lastEdge = nullptr;
   hold = std::nullopt;
   stoppedNearLine = false;
+}
+
+void RuleMonitor::roadsGone(const GoneRoads& gone) {
+  const bool mine = gone.lane(lane) || gone.road(lastEdge) || (entry && (gone.junction(entry->node) || gone.arm(entry->arm) || gone.lane(entry->lane))) || (redLine && gone.lane(redLine->lane)) ||
+                    (oncoming && gone.junction(oncoming->node)) || (hold && gone.road(hold->edge));
+  if (mine) placed();
+  // (what was kept for the crossings of these roads: they are made anew with them)
+  for (const Edge* e : gone.edges)
+    for (const CrossingJson& x : e->xings) crossingState.erase(&x);
 }
 
 const RuleMonitor::Hold* RuleMonitor::holdNow(const PlayerSnapshot& p) const {
