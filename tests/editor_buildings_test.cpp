@@ -319,7 +319,7 @@ void roof() {
     m.set("rc", Json("#9aa0a4"));
     m.set("st", Json(static_cast<int>(BS_WALL_BRICK)));
     m.set("wc", Json("#b4583e"));
-    CHECK(changeBuilding(ed, m, "ed.step.look") && stylesOf(t)[BS_ROOF_METAL] == 14 && stylesOf(t)[BS_WALL_BRICK] == 16, "a metal roof, brick walls");
+    CHECK(changeBuilding(ed, m, "ed.step.look") && stylesOf(t)[BS_ROOF_METAL] == 14 && stylesOf(t)[BS_WALL_BRICK] == 12 && stylesOf(t)[BS_WALL_BRICK + 16] == 4, "a metal roof, brick walls (the one against the neighbour blank)");
     const std::shared_ptr<Mesh> o = overlayOf(t);
     const BufferAttribute& st = *o->geometry->getAttribute("astyle");
     bool red = false;
@@ -427,9 +427,10 @@ void facade() {
     CHECK(changeBuilding(ed, m, "ed.step.facade") && now(ed).steps == 3 && detail() > windows, "three steps up to it (%zu)", detail());
   }
   CHECK(placeBalcony(ed, 245, 160.5) && now(ed).balc, "balconies on the southern wall");
+  const size_t beside = detail();
+  // moved away from its neighbour: the details go with it, and the wall that stood against the neighbour has them now too
+  CHECK(ed.moveTo(ed.selected->x, ed.selected->z - 20) && detail() > beside, "moved, its details with it, the wall that was blank too (%zu, %zu)", detail(), beside);
   const size_t all = detail();
-  // moved: the details go with it
-  CHECK(ed.moveTo(ed.selected->x, ed.selected->z - 20) && detail() == all, "moved, its details with it");
   // the patch, in a game
   CHECK(ed.finish("facade").has_value(), "Done");
   auto set = std::make_shared<patch::PatchSet>();
@@ -580,7 +581,7 @@ void newHouse() {
     CHECK(ed.moveTo(ed.selected->x - 20, ed.selected->z) && minX(now(ed).p) < 181, "moved 20 m west");
     CHECK(ed.undo() && ed.undo() && storeysOf(now(ed).h) == 2 && ed.undo() && !overlayOf(t) && ringsOf(*p.set, t).cnt.size() == 0, "undone: no new house");
     CHECK(ed.tap(above(206, 145), DOWN) && ed.selected->kind != "building", "a tap there meets the ground");
-    CHECK(ed.redo() && ed.redo() && ed.redo() && madeCorners(t) > 0 && storeysOf(now(ed).h) == 3, "redone");
+    CHECK(ed.redo() && ed.redo() && ed.redo() && madeCorners(t) > 0 && ed.tap(above(186, 145), DOWN) && ed.selected->kind == "building" && storeysOf(now(ed).h) == 3, "redone (where it was moved to)");
     // against the eastern house of the map: cut back at its wall, the wall there blank
     CHECK(addBuilding(ed, {255, 150, 268, 150, 268, 160}, 1, "flat") && std::abs(minX(now(ed).p) - 260) < 0.02, "a house drawn into the neighbour ends at its wall (%.2f)", minX(now(ed).p));
     CHECK(blankCorners(t) == 4, "its wall against the neighbour blank (%d)", blankCorners(t));

@@ -393,7 +393,7 @@ double areaOf(const std::vector<double>& p) { return p.size() >= 6 ? std::abs(ri
 std::vector<double> cutBy(const std::vector<double>& p, double ax, double az, double bx, double bz, double sign) {
   std::vector<double> out;
   const size_t n = p.size() / 2;
-  const auto side = [&](double x, double z) { return -sign * ((bx - ax) * (z - az) - (bz - az) * (x - ax)); };
+  const auto side = [&](double x, double z) { return sign * ((bx - ax) * (z - az) - (bz - az) * (x - ax)); };
   for (size_t i = 0; i < n; i++) {
     const size_t j = (i + 1) % n;
     const double px = p[i * 2], pz = p[i * 2 + 1], qx = p[j * 2], qz = p[j * 2 + 1];
