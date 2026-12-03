@@ -359,6 +359,36 @@ bits 1 closed to everything that drives · 2 no motor vehicles · 4 no lorries �
 cyclists, the people on foot (no pavement of such a road is walked on), the rule monitor (the fault of Zeichen 250)
 and both route planners read it.
 
+**The network's structure (as built, R2 – `src/patch/netops.{h,cpp}`).**  On roads and junctions the applier does:
+
+| Op | Written as | Does |
+| --- | --- | --- |
+| `del` | `{"op":"del","t":{edge}}` | the road goes; its arms go from its junctions (a junction left with none goes too); turns forbidden into it are none any more |
+| `geom` | `{"op":"geom","t":{edge},"p":[x,y,z,…],"was":"h:…"}` | another centre line; its first and last place stay at its junctions whatever the list says (a junction is moved by itself); `was` is `netLineHash` of the line seen – another one now: applied, reported as a conflict |
+| `set` of a node's `x`, `z` (`y`) | as any `set` | the junction moves; the ends of its roads go with it – also in a chunk that holds only a road to it |
+| `split` | `{"op":"split","id":"7","t":{edge},"v":{"s":64.2}}` | cut `s` metres from its start: the road keeps the part up to there, a new road (`{"k":"edge","p":"<patch>:7"}`) is the rest, a new junction (`{"k":"node","p":"<patch>:7"}`) lies between; what is on the road (crossings, calming, build-outs, texts, zigzags) goes with the part it lies on |
+| `join` | `{"op":"join","t":{node}}` | the two roads of a junction with two arms become one – the one of the lower number stays, the other and the junction go |
+| `weld` | `{"op":"weld","t":{node},"v":{"into":{node with "at"}}}` | the junction is made one with `into`: its roads end there, a road between the two goes |
+| `add` of kind `edge` | `{"op":"add","k":"edge","id":"9","v":{record members…,"p":[…],"a":{node}|null,"b":…}}` | a new road (`p:<patch>:9`) along `p` as written (the editor puts its ends on its junctions – a chunk without a junction's record has to make the same road); an end without a junction gets a new one (`p:<patch>:9.a`, `….b`) |
+
+New roads and junctions get the numbers after the map's own (`map.json` `edges`, `nodes` → `MapLoader::mapEdges`,
+`PatchSet::firstEdge`), in the order of the operations of all patches in use – the same in every chunk; a patch names
+them by `p` (a ref by its number holds only as long as the patches before it are the same).  A junction whose roads
+changed gets its arms in their order round it again (`armAngle` of `roads.ts`), who gives way to whom (the map's
+build's rules of `control.ts` step 2, without the signs OpenStreetMap maps; a junction with lights keeps its
+programme, a road added there gives way) and where the roads end and how round the corners are (`computeAllCuts` on
+a small world of the junction and its roads).  **Chunks:** a junction is in the chunk its place lies in, a road in
+the chunk of each of its ends, and every chunk is patched by itself; so each operation does in a chunk what the
+chunk's records and the operation's own data allow, what lands outside the chunk is left out at the end, and what
+would need another chunk's records is refused – by places alone, so alike in every chunk: a cut where neither end's
+chunk is, a join over a junction whose neighbours lie in other chunks, junctions welded across a chunk's edge, a
+junction moved into another chunk (`road_structure_test` lays the test town across two chunks).  Where a changed
+junction's road reaches into another chunk, that chunk keeps the road's old cut at the junction until the road is
+read from the junction's own chunk (the first chunk read gives the world its road – a seam of centimetres at most).
+`PatchSet::netGone` keeps the records of the roads taken away (what the tiles show of them is masked:
+`RoadRegen::gone`), `netBase` those of every road a structural change touched.  Compaction never folds an operation
+on the network into one before a structural change (a road's change after a cut is of its first part only).
+
 **Compaction.** The editor's session log holds every step (for undo). On save it is normalised: consecutive `set`s
 of the same key on the same thing fold into one (keeping the first `was`), a `geom` replaces earlier `geom`s of the
 same thing, `add` followed by `set`/`geom` folds into the `add`, `add` + `del` of the same thing vanish. The result
@@ -1143,6 +1173,38 @@ edits all at once). The road tool has four views of the same data:
   does (`lw` follows); a one-way street made two-way gets a lane each way; arrows painted on lanes whose number
   changed go.  The road, the junctions at its ends and the roads that meet there are **meshed anew at once** by the
   map's own mesher and shown as overlay meshes of their tiles (4.9); undo makes them anew again.
+  As built (R2, `src/editor/tools/roadnet_edit.cpp`, `src/ui/editor/roadnet.{h,cpp}`): under a selected road's rows
+  **"Delete road"** (all roads selected, one step) and **"Change its line"** – the points of its middle line drawn over
+  the picture, a point pulled with a finger, a tap on the line makes one more, its ends stay at its junctions,
+  "Remove this point", "Finish" / "Cancel" in the tool's bar.  Such a step reaches more than the roads it names
+  (`Editor::regenWide`): the junctions at their ends and every road that meets there are read from their chunks as
+  every patch leaves them, put into the world, and what the chunks no longer hold is taken out (`MapLoader::edit`
+  with the roads to drop; a junction whose record names a road that now ends elsewhere does not keep it as an arm –
+  `World::replaceEnd`); the roads a patch made and no longer makes (an undone step's) go.  Whoever kept something of
+  them lets go (`world/goneroads.h`); the route planner's network shuts the roads that are gone
+  (`editorCloseGone`, also when a chunk with such a road is read at load); their picture: the footprint of a road
+  that went – or whose line or ends changed – where the tiles have it, and where it lies now (`RoadRegen::cover`: a
+  median under a road made of both carriageways, a path under a road moved there), masked; everything at its
+  junctions made anew.  Further rows: **"Cut here"** (where the road was tapped: a junction of two roads there),
+  at either end **"Join with the road before / after it"** (a junction of two roads – the arrow says which way is
+  "after") and **"One junction with the one near its start / end"** (another junction within 25 m, in the same
+  chunk), and on a carriageway of a dual road **"Make one road of both directions"** – the request's "remove the
+  separation" (`Editor::mergeCarriageways`): the other carriageway (`carriagewayPartner`: one way the other way,
+  alongside on its left as it is driven, within 40 m) is deleted, the junctions at the road's ends move to the
+  middle between the two, the other's junctions are welded onto them (a side road hanging there moves over, a short
+  link across the median goes), the road gets the middle line, the lanes of both (each direction its own limit),
+  as wide as both, the outer side (pavement, parking, verge) of each, no median, not dual – one step of ordinary
+  operations.  The two have to end at the same cross roads (within 45 m of each other); where they do not, the
+  inspector says to cut them or to select a stretch between the same cross roads.  **"New road"** of the panel
+  More (`Editor::addRoad`): its places tapped one after the other (the snapping sheet applies), its kind chosen in
+  the tool's bar – street, main road, one-way street, living street, service road, track, **footway, path**
+  (closed to everything that drives: `no` = 1) –; an end on a junction (within 8 m) or on a road's carriageway joins
+  it there (the road is cut), and so does every road it crosses (not a bridge or a tunnel – they pass over or
+  under): the cuts of one road are written from its start on, each after the one before cutting the part after it;
+  the new road is one `add` per stretch between its junctions, a town's (built-up, lit, pavements) where the
+  nearest road is in a town.  **Not yet:** the minor ways the map's build bakes into the ground (ts:`paths.ts` –
+  they are no roads of the network) cannot be taken away or changed yet; people on foot walk the pavements of roads,
+  and a new footway is made of two such (level with a strip between them: `k` flush) – so they walk it.
 - **(b) Centre line** – the line handles of 4.5 in the 3D/Top view, with the aerial picture under it; "shift the
   whole road" (the pipeline's `shift`), "align to the picture" by dragging; elevation profile strip (heights along
   the road, bridge/tunnel ramps as handles).

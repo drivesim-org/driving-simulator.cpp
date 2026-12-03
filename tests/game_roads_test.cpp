@@ -84,6 +84,9 @@ int main() {
   goneUnusable = true;
   int madeRoad = -1;
   double madeWidth = 0;
+  // (R2: a road deleted in the patch of "Done" – its number, and its middle)
+  int goneRoad = -1;
+  double goneX = 0, goneZ = 0;
   {
     const dom::El canvas = dom::el("canvas");
     const dom::El ui = dom::el("div");
@@ -379,6 +382,114 @@ int main() {
         }
       }
     }
+    // --- R2: the road ahead deleted, another one given another line – the world, the lanes, the traffic, the planner and
+    //     the picture follow; nobody keeps anything of them (goneUnusable) ---
+    {
+      const Edge* gone = game.app.world->edges[closeId];
+      PolySample mid;
+      samplePolyline(gone->pl, gone->len / 2, mid);
+      const int ga = gone->a->id, gb = gone->b->id;
+      const size_t armsA = gone->a->arms.size(), armsB = gone->b->arms.size();
+      ed.others.clear();
+      ed.select(ed::edgeThing(*gone, mid.x, mid.y, mid.z));
+      CHECK(ed.deleteRoads(), "the road ahead deleted");
+      settle();
+      for (int i = 0; i < 40; i++) picture();
+      const World& w = *game.app.world;
+      CHECK(!w.edges[closeId], "the world has it no more");
+      CHECK(w.nodes[ga] && !w.nodes[ga]->stub && w.nodes[ga]->arms.size() == armsA - 1 && w.nodes[gb] && !w.nodes[gb]->stub && w.nodes[gb]->arms.size() == armsB - 1,
+            "its junctions are whole with a road fewer (%zu, %zu)", w.nodes[ga] ? w.nodes[ga]->arms.size() : 0, w.nodes[gb] ? w.nodes[gb]->arms.size() : 0);
+      CHECK(!game.lanes->edgeLanes[closeId], "it has no lanes");
+      CHECK(net.len[static_cast<size_t>(closeId) * 2] == 0 && net.len[static_cast<size_t>(closeId) * 2 + 1] == 0, "shut in the network of the whole map");
+      int onIt = 0;
+      for (const TrafficCar* car : game.traffic->cars) onIt += car->lane && car->lane->edge && car->lane->edge->id == closeId ? 1 : 0;
+      CHECK(onIt == 0, "no car is on it (%d)", onIt);
+      ed::RoadRegen* rr = game.editor->roadRegen();
+      CHECK(rr && rr->masked(mid.x, mid.z), "where it was, the tiles' picture is masked");
+      // another road of the way: its middle 3 m to the side
+      int bentId = -1;
+      for (const Lane* l : *game.nav->routeLanes)
+        if (l->edge && l->edge->id != closeId && l->edge->id != hereId && l->edge->pl.pts.size() >= 9 && l->edge->len > 40 && bentId < 0 && w.edges[l->edge->id]) bentId = l->edge->id;
+      if (bentId < 0)
+        for (const Edge* e : w.allEdges)
+          if (e->pl.pts.size() >= 9 && e->len > 40 && std::hypot(e->a->x - mid.x, e->a->z - mid.z) < 600) bentId = e->id;
+      CHECK(bentId >= 0, "a road to bend");
+      if (bentId >= 0) {
+        const Edge* bent = w.edges[bentId];
+        std::vector<double> line = bent->pl.pts;
+        const size_t k = (line.size() / 3 / 2) * 3;
+        PolySample at;
+        samplePolyline(bent->pl, bent->pl.cum[k / 3], at);
+        line[k] += at.tz * 3;
+        line[k + 2] -= at.tx * 3;
+        ed.others.clear();
+        ed.select(ed::edgeThing(*bent, at.x, at.y, at.z));
+        CHECK(ed.reshapeRoad(line), "road %d given another line", bentId);
+        settle();
+        const Edge* now = w.edges[bentId];
+        CHECK(now && std::abs(now->pl.pts[k] - line[k]) < 0.02 && std::abs(now->pl.pts[k + 2] - line[k + 2]) < 0.02, "the world's road runs there");
+        CHECK(game.lanes->edgeLanes[bentId] != nullptr, "with its lanes");
+      }
+      for (int i = 0; i < 100; i++) picture();
+      CHECK(std::isfinite(game.vehicle->speed), "the world goes on");
+      // --- R2: a dual road's two carriageways made one road (the separation removed) ---
+      {
+        int dual = -1, partner = -1;
+        std::string why;
+        std::vector<int> candidates;
+        for (const Edge* e : w.allEdges)
+          if ((e->flags & EF_DUAL) && !e->a->stub && !e->b->stub && e->len > 30 && std::hypot(e->a->x - game.mpos[0], e->a->z - game.mpos[2]) < 3000) candidates.push_back(e->id);
+        for (int id : candidates) {
+          if (dual >= 0 || !w.edges[id]) continue;
+          const int other = ed.carriagewayPartner(id);
+          if (other < 0) continue;
+          const Edge* e = w.edges[id];
+          ed.others.clear();
+          ed.select(ed::edgeThing(*e, e->a->x, e->a->y, e->a->z));
+          if (ed.mergeCarriageways(&why)) {
+            dual = id;
+            partner = other;
+          }
+        }
+        std::printf("%zu carriageways of dual roads near by; made one: %d with %d\n", candidates.size(), dual, partner);
+        CHECK(dual >= 0, "a dual road near by whose carriageways end at the same junctions");
+        if (dual >= 0) {
+          settle();
+          const Edge* m = w.edges[dual];
+          CHECK(!w.edges[partner], "the other carriageway is gone");
+          CHECK(m && m->lanesF > 0 && m->lanesB > 0 && m->median == 0 && game.lanes->edgeLanes[dual], "one road both ways, without a median, with its lanes");
+          for (int i = 0; i < 60; i++) picture();
+          CHECK(std::isfinite(game.vehicle->speed), "the world goes on");
+        }
+      }
+      // --- R2: a new road from the middle of a road near by, 60 m out ---
+      {
+        int from = -1;
+        for (const Edge* e : w.allEdges)
+          if (from < 0 && e->cls >= RESIDENTIAL && e->cls <= SERVICE && !(e->flags & (EF_BRIDGE | EF_TUNNEL)) && e->len > 60 && !e->a->stub && !e->b->stub &&
+              std::hypot(e->a->x - game.mpos[0], e->a->z - game.mpos[2]) < 1500)
+            from = e->id;
+        CHECK(from >= 0, "a street to begin a new road at");
+        if (from >= 0) {
+          const Edge* e = w.edges[from];
+          PolySample s;
+          samplePolyline(e->pl, e->len / 2, s);
+          const int before = static_cast<int>(w.allEdges.size());
+          CHECK(ed.addRoad({s.x, s.z, s.x + s.tz * 30, s.z - s.tx * 30, s.x + s.tz * 60, s.z - s.tx * 60}, "street"), "a new road drawn from road %d", from);
+          settle();
+          const int made = game.app.patches->firstEdge;
+          int newRoads = 0;
+          for (const Edge* x : w.allEdges) newRoads += x->id >= made ? 1 : 0;
+          CHECK(newRoads >= 2 && static_cast<int>(w.allEdges.size()) >= before + 2, "the street cut and the new road there (%d new)", newRoads);
+          bool lanes = true;
+          for (const Edge* x : w.allEdges)
+            if (x->id >= made) lanes = lanes && game.lanes->edgeLanes[x->id] != nullptr;
+          CHECK(lanes, "the new roads have lanes");
+          for (int i = 0; i < 60; i++) picture();
+          CHECK(std::isfinite(game.vehicle->speed), "the world goes on");
+        }
+      }
+    }
     while (game.editor->undo()) settle();
     settle();
     CHECK(game.app.world->edges[closeId] && game.app.world->edges[closeId]->no == 0 && game.app.world->edges[hereId]->maxF != 20, "undone: the roads are as they were");
@@ -391,6 +502,19 @@ int main() {
       madeWidth = std::round((road->width + 1.5) * 4) / 4;
       CHECK(game.editor->set("w", Json(madeWidth)), "wider again");
       settle();
+      // (R2: and the road ahead deleted)
+      {
+        const Edge* gone = game.app.world->edges[closeId];
+        PolySample mid;
+        samplePolyline(gone->pl, gone->len / 2, mid);
+        game.editor->others.clear();
+        game.editor->select(ed::edgeThing(*gone, mid.x, mid.y, mid.z));
+        CHECK(game.editor->deleteRoads(), "the road ahead deleted again");
+        settle();
+        goneRoad = closeId;
+        goneX = mid.x;
+        goneZ = mid.z;
+      }
       const std::optional<ed::Finished> done = game.editor->finish("a wider road");
       CHECK(done && done->stored, "Done: the patch is kept on the device");
       if (done) {
@@ -434,6 +558,13 @@ int main() {
     }
     CHECK(overlays >= 1 && masked >= 1, "the tiles have the overlay and the masks (%zu, %zu)", overlays, masked);
     CHECK(!game.editorShell && game.state == "drive", "and the editor's screen was never made");
+    // (R2) the road deleted is not there, and what the tiles show of it is masked
+    if (goneRoad >= 0) {
+      CHECK(!game.app.world->edges[goneRoad], "the road deleted is not in the world");
+      CHECK(rr && rr->masked(goneX, goneZ), "what the tiles show of it is masked");
+      const RouteGraph* g = game.routeGraphNow();
+      CHECK(g && g->len[static_cast<size_t>(goneRoad) * 2] == 0 && g->len[static_cast<size_t>(goneRoad) * 2 + 1] == 0, "and the planner does not know it");
+    }
     std::printf("%s", game.app.patches->reportText().c_str());
   }
   {

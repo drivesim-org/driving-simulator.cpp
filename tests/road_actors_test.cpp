@@ -236,10 +236,106 @@ void widerJunctions() {
 
 }  // namespace
 
+/**
+ * (R2) Roads taken away, cut, given another line, joined, junctions made one – and undone – under everybody: nobody
+ * keeps a lane, a path or a road that went, and the town goes on.
+ */
+void actorsStructure() {
+  goneUnusable = true;
+  Place p;
+  Traffic& traffic = *p.traffic;
+  traffic.targetCount = 40;
+  traffic.cyclists->target = 14;
+  traffic.cyclists->staging = false;
+  traffic.crowd->clock = [] { return 12.0; };
+  traffic.crowd->target = 60;
+  // (the player's vehicle on a street the changes leave alone, as in actorsLetGo)
+  PlayerState player;
+  {
+    const Lane* lane = p.laneFrom(p.street(2, 2, 3, 2), 2, 2);
+    PolySample s;
+    lanePoint(*lane, lane->len / 2, s);
+    player.x = s.x;
+    player.y = s.y;
+    player.z = s.z;
+    player.yaw = std::atan2(-s.tx, -s.tz);
+    player.length = 4.3;
+    player.width = 1.8;
+  }
+  const auto step = [&](double seconds) {
+    for (double t = 0; t < seconds; t += TDT) traffic.update(TDT, player);
+  };
+  step(25);
+  CHECK(traffic.cars.size() > 15, "the town is busy: %zu cars", traffic.cars.size());
+  Kept sum;
+  const auto look = [&] {
+    const Kept k = kept(p);
+    sum.cars += k.cars;
+    sum.cyclists += k.cyclists;
+    sum.monitor += k.monitor;
+  };
+  int done = 0;
+  const std::vector<int> streets = {p.street(1, 1, 2, 1), p.street(0, 2, 1, 2), p.street(2, 0, 2, 1), p.street(1, 2, 1, 3)};
+  for (const int id : streets) {
+    // taken away, back
+    p.select(id);
+    done += p.ed->deleteRoads() ? 1 : 0;
+    p.settle();
+    look();
+    step(1);
+    look();
+    done += p.ed->undo() ? 1 : 0;
+    p.settle();
+    look();
+    step(1);
+    // cut in the middle, the second part given a limit, joined again – no step of the simulation between
+    p.select(id);
+    PolySample s;
+    samplePolyline(p.edge(id).pl, p.edge(id).len / 2, s);
+    done += p.ed->splitRoad(s.x, s.z) ? 1 : 0;
+    p.settle();
+    look();
+    const Node* cut = p.world().nodes[p.set->firstNode];
+    if (cut && cut->arms.size() == 2) done += p.ed->joinAt(cut->id) ? 1 : 0;
+    p.settle();
+    look();
+    step(1);
+    // its middle 4 m to the side
+    p.select(id);
+    std::vector<double> line = p.edge(id).pl.pts;
+    std::vector<double> bent = {line[0], line[1], line[2], s.x + s.tz * 4, s.y, s.z - s.tx * 4, line[line.size() - 3], line[line.size() - 2], line[line.size() - 1]};
+    done += p.ed->reshapeRoad(bent) ? 1 : 0;
+    p.settle();
+    look();
+    step(1);
+    while (p.ed->undo()) p.settle();
+    look();
+    step(1);
+  }
+  // two junctions made one, and back
+  done += p.ed->weldNodes(p.town.node(1, 1), p.town.node(1, 2)) ? 1 : 0;
+  p.settle();
+  look();
+  step(2);
+  look();
+  done += p.ed->undo() ? 1 : 0;
+  p.settle();
+  look();
+  step(2);
+  CHECK(done == 4 * 5 + 2, "every change was made (%d)", done);
+  CHECK(sum.all() == 0, "%d car(s), %d cyclist(s), %d time(s) the rule monitor kept a lane or a path that was gone", sum.cars, sum.cyclists, sum.monitor);
+  step(15);
+  CHECK(traffic.cars.size() > 15, "and the town is busy again: %zu cars", traffic.cars.size());
+  for (const TrafficCar* car : traffic.cars) CHECK(std::isfinite(car->x) && std::isfinite(car->z) && std::isfinite(car->v), "a car is somewhere");
+  CHECK(static_cast<int>(p.world().allEdges.size()) == static_cast<int>(p.town.json.edges.size()), "all undone: the town's roads (%zu)", p.world().allEdges.size());
+  goneUnusable = false;
+}
+
 int main() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   widerJunctions();
   actorsLetGo();
+  actorsStructure();
   if (failures) {
     std::printf("road_actors_test: %d failure(s)\n", failures);
     return 1;
