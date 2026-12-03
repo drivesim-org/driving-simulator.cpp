@@ -13,4 +13,6 @@
 .addr-sort[hidden] { display: none; }
 .addr-sort .btn.chip { min-height: 44px; min-width: 44px; padding: 4px 10px; font-size: 13px; }
 .addr-sort-title { color: var(--muted); font-size: 12px; margin-right: 2px; }
+/* (a phone: the chips alone, in one row – the title stays the row's accessible name) */
+@media (max-width: 640px), (max-height: 480px) { .addr-sort .addr-sort-title { display: none; } }
 .bm-top .bm-search .addr-sort { background: var(--panel-solid); border-radius: 8px; padding: 2px 6px; }

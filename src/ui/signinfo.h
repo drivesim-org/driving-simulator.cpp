@@ -12,7 +12,9 @@
  *
  * The card keeps clear of the rest of the HUD: it stands at the right edge, at the first height
  * where none of the parts shown there (the signs of the HUD, the clock, the corner map, the
- * buttons …) is in its way – looked for again while it is shown, as parts come and go.  It goes
+ * buttons, each of the touch controls …) is in its way – where the edge has no room (a phone held
+ * across), just left of the parts in the way, the middle kept free (freeSpot); looked for again while it
+ * is shown, as parts come and go.  It goes
  * by its ×, by a tap on the same sign, or after SIGN_INFO_MS.
  */
 #pragma once
@@ -89,6 +91,20 @@ class SignInfoCard {
 
   /** Where the card goes: the first height at the right edge where none of `parts` is in the way (the card's own rect: `card`). */
   static double freeTop(const dom::Rect& card, const std::vector<dom::Rect>& parts, double viewW, double viewH, double margin = 14);
+
+  /** A place for the card: `right` its distance from the screen's right edge, `top` its top. */
+  struct Spot {
+    double right = 0;
+    double top = 0;
+  };
+  /**
+   * Where the card goes when the right edge has no room for it (a phone held across: the touch
+   * controls fill that column): at the edge if it is free there, else in the first column just left of
+   * a part in the way (the rightmost first) where it is clear of all of them – never with its left edge
+   * further left than `minLeft` of the width (the middle stays free); nowhere free: at the edge, the
+   * least in the way (freeTop).
+   */
+  static Spot freeSpot(const dom::Rect& card, const std::vector<dom::Rect>& parts, double viewW, double viewH, double margin = 14, double minLeft = 0.45);
 
  private:
   void place();

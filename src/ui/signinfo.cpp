@@ -3,6 +3,7 @@
 #include "ui/signinfo.h"
 
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <limits>
 
@@ -173,6 +174,31 @@ double SignInfoCard::freeTop(const dom::Rect& card, const std::vector<dom::Rect>
   return best;
 }
 
+SignInfoCard::Spot SignInfoCard::freeSpot(const dom::Rect& card, const std::vector<dom::Rect>& parts, double viewW, double viewH, double margin, double minLeft) {
+  // (how much of the parts a card at that place would cover)
+  const auto covers = [&](double right, double top) {
+    const double l = right - card.width, b = top + card.height;
+    double a = 0;
+    for (const dom::Rect& r : parts) {
+      if (r.width <= 0 || r.height <= 0) continue;
+      a += std::max(0.0, std::min(r.right(), right) - std::max(r.left, l)) * std::max(0.0, std::min(r.bottom(), b) - std::max(r.top, top));
+    }
+    return a;
+  };
+  // the columns: at the edge, then left of each part (the rightmost first)
+  std::vector<double> rights = {viewW - margin};
+  for (const dom::Rect& r : parts)
+    if (r.width > 0 && r.height > 0 && r.left - 8 < viewW - margin) rights.push_back(r.left - 8);
+  std::sort(rights.begin(), rights.end(), std::greater<>());
+  for (const double right : rights) {
+    if (right - card.width < viewW * minLeft) break;
+    // (freeTop for that column: a screen whose right edge is the column's)
+    const double top = freeTop(card, parts, right + margin, viewH, margin);
+    if (top + card.height <= viewH - margin + 1e-9 && covers(right, top) <= 0) return {viewW - right, top};
+  }
+  return {margin, freeTop(card, parts, viewW, viewH, margin)};
+}
+
 void SignInfoCard::place() {
   if (node.hidden()) return;
   const double w = plat::innerWidth();
@@ -180,13 +206,22 @@ void SignInfoCard::place() {
   // (the card's own size: as wide as the CSS lets it be – at most a third of a wide screen, never in the middle)
   const dom::Rect card = node.getBoundingClientRect();
   std::vector<dom::Rect> parts;
+  const auto add = [&parts](const El& c) {
+    if (c.hidden()) return;
+    const dom::Rect r = c.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) parts.push_back(r);
+  };
   for (const El& c : parent_.children()) {
     if (c == node || c.hidden()) continue;
     const dom::Rect r = c.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) parts.push_back(r);
+    // (a layer over the whole screen – the touch controls: its buttons are the parts, not the layer)
+    if (r.width >= w * 0.9 && r.height >= h * 0.9) {
+      for (const El& k : c.children()) add(k);
+    } else if (r.width > 0 && r.height > 0) parts.push_back(r);
   }
-  const double top = freeTop(card, parts, w, h);
-  node.style("top", jsStr(jsRound(top)) + "px");
+  const Spot spot = freeSpot(card, parts, w, h);
+  node.style("right", jsStr(jsRound(spot.right)) + "px");
+  node.style("top", jsStr(jsRound(spot.top)) + "px");
 }
 
 }  // namespace fs

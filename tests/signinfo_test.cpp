@@ -114,6 +114,36 @@ int main() {
     assert(top >= 14 && top + 200 <= 390 - 14 + 1e-9);
   }
 
+  // 2.1.3 (seen in the browser): a phone held across (844 × 390) with the touch controls – the right edge has no room
+  // between the corner map, the gear buttons and the pedals: the card goes left of the gear buttons, clear of them all
+  {
+    const dom::Rect card{0, 0, 253, 165};
+    const std::vector<dom::Rect> parts = {
+        {602, 6, 80, 80},    // the corner map
+        {792, 8, 44, 44},    // the sign of the right of way
+        {775, 125, 44, 44},  // the mirror's button
+        {317, 334, 262, 37}, // the speed strip
+        {756, 308, 63, 63},  // gas
+        {681, 308, 63, 63},  // brake
+        {775, 179, 44, 44},  // gear up
+        {723, 179, 44, 44},  // gear down
+        {671, 179, 44, 44},  // handbrake
+        {395, 6, 54, 30},    // the touch controls' "more" button
+        {25, 299, 250, 72},  // the steering strip
+    };
+    const SignInfoCard::Spot s = SignInfoCard::freeSpot(card, parts, 844, 390);
+    const double right = 844 - s.right, left = right - card.width;
+    for (const dom::Rect& r : parts) assert(!(r.left < right && r.right() > left && r.top < s.top + card.height && r.bottom() > s.top));
+    assert(left >= 844 * 0.45);
+    assert(right == 671 - 8 && s.top == 94);
+    // a wide screen with room at the edge: at the edge, as freeTop has it
+    const SignInfoCard::Spot e = SignInfoCard::freeSpot(dom::Rect{0, 0, 300, 120}, {dom::Rect{1100, 14, 166, 70}}, 1280, 720);
+    assert(e.right == 14 && e.top == 92);
+    // nowhere free: at the edge, the least in the way
+    const SignInfoCard::Spot n = SignInfoCard::freeSpot(dom::Rect{0, 0, 300, 380}, {dom::Rect{0, 0, 844, 40}}, 844, 390);
+    assert(n.right == 14);
+  }
+
   std::puts("signinfo_test: ok");
   return 0;
 }
