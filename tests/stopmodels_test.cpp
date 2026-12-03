@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "engine/engine.h"
+#include "engine/geometries.h"
 #include "engine/math/shapes.h"
 #include "render/people.h"
 #include "render/stopmodels.h"

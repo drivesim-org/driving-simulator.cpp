@@ -47,6 +47,7 @@
 #include "render/yard.h"
 #include "render/signs.h"
 #include "render/truck.h"
+#include "render/transit.h"
 #include "render/wildlife.h"
 #include "render/windscreen.h"
 #include "sim/autodriver.h"
