@@ -174,9 +174,13 @@ void singleTrack() {
   t.target = 0;
   t.far = 1e9;
   ok(t.net.paths[2].way == 0 && t.net.paths[0].way != 0 && t.net.paths[3].way != 0, "the middle piece is a single track, the others double");
+  // (each on its line: east on the southern tracks, west on the northern – keeping right)
+  t.setLines({RailLine{"E", "W", "E", "", 0, {{0, 1}, {2, 1}, {4, 1}}}, RailLine{"W", "E", "W", "", 0, {{3, -1}, {2, -1}, {1, -1}}}});
   RailVehicle* east = t.spawnAt(0, 300, 1);
   RailVehicle* west = t.spawnAt(3, 100, -1);
   assert(east && west);
+  t.assignLine(*east);
+  t.assignLine(*west);
   const int eastId = east->id, westId = west->id;
   double worst = 0, longest = 0, still = 0;
   bool eastThrough = false, westThrough = false;

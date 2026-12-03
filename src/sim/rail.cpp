@@ -1169,10 +1169,13 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
     }
   }
   // ---- nose to nose with another rail vehicle on one track: how long (RailTraffic::update lets it give way)
+  // (one coming at it brakes too: each keeps to its half of the gap – else the two closed it twice as fast as either
+  // braked for, and ran into each other)
+  bool headOn = false;
   {
     const size_t k = blockedBy >= firstPoint_ ? blockedBy - firstPoint_ : pointOwners_.size();
     const RailVehicle* by = blockIn < INF && k < pointOwners_.size() ? byId(pointOwners_[k]) : nullptr;
-    const bool headOn = by && !by->cars.empty() && std::cos(by->cars[0].yaw - v.cars[0].yaw) < -0.3;
+    headOn = by && !by->cars.empty() && std::cos(by->cars[0].yaw - v.cars[0].yaw) < -0.3;
     v.headOnT = headOn && v.speed < 0.3 ? v.headOnT + dt : 0;
   }
 
@@ -1215,7 +1218,7 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
   if (singleIn < INF) target = std::min(target, stopFor(singleIn, singleRoom, c.brake * 0.9));
   if (stopIn < INF) target = std::min(target, stopFor(stopIn, 0.3, c.brake * 0.8));
   if (endIn < INF) target = std::min(target, stopFor(endIn, 1.5, c.brake * 0.8));
-  if (blockIn < INF) target = std::min(target, stopFor(blockIn, 4.5, c.brake * 1.6));
+  if (blockIn < INF) target = std::min(target, headOn ? stopFor(blockIn / 2, 2.5, c.brake * 1.9) : stopFor(blockIn, 4.5, c.brake * 1.6));
   // (a level crossing whose barriers are not down yet: it waits before it)
   const double holdIn = hold ? hold(v) : INF;
   if (holdIn < INF) target = std::min(target, stopFor(holdIn, 12, c.brake * 0.9));
