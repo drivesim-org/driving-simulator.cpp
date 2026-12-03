@@ -2482,6 +2482,7 @@
 "mapReport.noServer":"Aucun serveur n’est défini : la liste reste sur cet appareil. Copiez-la (GeoJSON) pour la transmettre au développeur.",
 "mapReport.serverNote":"Les signalements sont envoyés à {server}.",
 "mapReport.serverAddress":"Adresse du serveur (facultatif)",
+"mapReport.serverOff":"Aucun serveur – tout garder sur cet appareil",
 "mapReport.unsupported":"Le serveur n’accepte pas les signalements de carte ou est injoignable – ils restent sur cet appareil.",
 "mapReport.failed":"Certains signalements n’ont pas pu être envoyés – ils le seront la prochaine fois.",
 "mapReport.sentNow":"Envoyés : {n}",

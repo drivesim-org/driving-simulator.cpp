@@ -2482,6 +2482,7 @@
 "mapReport.noServer":"Nu este setat niciun server, așa că lista rămâne pe acest dispozitiv. Copiaz-o (GeoJSON) pentru a o da dezvoltatorului.",
 "mapReport.serverNote":"Rapoartele sunt trimise la {server}.",
 "mapReport.serverAddress":"Adresa serverului (opțional)",
+"mapReport.serverOff":"Fără server – totul rămâne pe acest dispozitiv",
 "mapReport.unsupported":"Serverul nu acceptă rapoarte despre hartă sau nu poate fi accesat – ele rămân pe acest dispozitiv.",
 "mapReport.failed":"Unele rapoarte nu au putut fi trimise – vor fi trimise data viitoare.",
 "mapReport.sentNow":"Trimise: {n}",

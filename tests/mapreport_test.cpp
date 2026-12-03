@@ -241,7 +241,8 @@ int main() {
     Json b;
     check(Json::parse(mapReportBody(longNote), b) && b.at("note").str.size() == MAP_REPORT_NOTE, "a note is cut to the server's limit");
 
-    check(mapReportServer("") == "", "no server");
+    check(mapReportServer("") == OFFICIAL_SERVER && mapReportServer("  ") == OFFICIAL_SERVER, "nothing set: the official server");
+    check(mapReportServer("none") == "" && mapReportServer(" None ") == "", "none: no server");
     check(mapReportServer("  fahrsim.example.org/ ") == "https://fahrsim.example.org", "https:// added, the slash gone");
     check(mapReportServer("localhost:8080") == "http://localhost:8080", "http:// for localhost");
     check(mapReportServer("192.168.1.20:8080/api/v1/") == "http://192.168.1.20:8080", "… and an IP address; /api/v1 taken off");
