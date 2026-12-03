@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "core/js.h"
@@ -101,17 +103,64 @@ void patch(Material& m) {
   m.needsUpdate();
 }
 
+bool patched(const Material& m) { return m.patch && m.patch->key.find("|dirt") != std::string::npos; }
+
+/** What a model may change on a material of its own as it goes (a colour, the see-through cabin, a lamp): its copy takes it over. */
+void follow(Material& c, const Material& o) {
+  c.color.copy(o.color);
+  c.emissive.copy(o.emissive);
+  c.emissiveIntensity = o.emissiveIntensity;
+  c.opacity = o.opacity;
+  c.visible = o.visible;
+  c.depthWrite = o.depthWrite;
+  c.colorWrite = o.colorWrite;
+  if (c.transparent != o.transparent) {
+    c.transparent = o.transparent;
+    c.needsUpdate();
+  }
+}
+
+/**
+ * The player's own copy of a material, dirty.  (The port's, 2.2 – issue #3 item 3: the models share materials –
+ * every bus's paint is one material, as in 1.7.7 –, and the dirt is worked out in the frame of the player's vehicle:
+ * patched in place, a bus of the traffic wore the player's dirt where the player's bus stood, not on itself.)
+ * The model keeps changing the original (its colour, the cabin made see-through, per picture): the copy follows it
+ * each time it is drawn.
+ */
+MaterialPtr dirtyCopy(const MaterialPtr& orig) {
+  MaterialPtr c = orig->clone();
+  c->shadowSide = orig->shadowSide;
+  c->patch = orig->patch;
+  const std::weak_ptr<Material> from = orig;
+  Material* self = c.get();
+  c->onBeforeRender = [from, self](Renderer& r, Scene& scene, Camera& camera) {
+    const MaterialPtr o = from.lock();
+    if (!o) return;
+    if (o->onBeforeRender) o->onBeforeRender(r, scene, camera);
+    follow(*self, *o);
+  };
+  patch(*c);
+  return c;
+}
+
 }  // namespace
 
 void DirtLook::apply(Object3D& top) {
   if (done_.count(&top)) return;
   done_.insert(&top);
-  top.traverse([](Object3D& o) {
+  // (one copy for each material of the model, however many of its meshes share it)
+  std::unordered_map<const Material*, MaterialPtr> own;
+  const auto mine = [&own](MaterialPtr& m) {
+    if (!m || patched(*m) || !dirtyable(*m)) return;
+    auto it = own.find(m.get());
+    if (it == own.end()) it = own.emplace(m.get(), dirtyCopy(m)).first;
+    m = it->second;
+  };
+  top.traverse([&mine](Object3D& o) {
     if (o.type != ObjectType::Mesh && o.type != ObjectType::InstancedMesh) return;
     Mesh& mesh = static_cast<Mesh&>(o);
-    if (mesh.material && dirtyable(*mesh.material)) patch(*mesh.material);
-    for (const MaterialPtr& m : mesh.materials)
-      if (m && dirtyable(*m)) patch(*m);
+    mine(mesh.material);
+    for (MaterialPtr& m : mesh.materials) mine(m);
   });
 }
 

@@ -12,8 +12,13 @@
  * roof last.  `level` (0 clean … 1 filthy) moves the mask's threshold: one
  * uniform for every material, so nothing is rebuilt as the dirt grows.
  *
- * The materials are changed in place, once (their shader is compiled
- * again then).  Materials of lamps, displays, glass and linings are left
+ * The materials of the model are replaced by dirty copies of its own, once
+ * (their shader is compiled then): the models share materials – every bus's
+ * paint is one –, and the dirt belongs to the player's vehicle, worked out in
+ * its frame (1.7.7 changed them in place: a bus of the traffic then wore the
+ * player's dirt where the player's bus stood – issue #3 item 3).  What the
+ * model changes on its materials later (a colour, the see-through cabin) the
+ * copies take over as they are drawn.  Materials of lamps, displays, glass and linings are left
  * as they are: MeshBasicMaterial, transparent ones, those seen from inside
  * (BackSide) and those with a picture on them.
  *
