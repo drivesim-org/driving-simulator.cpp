@@ -22,17 +22,25 @@ mkdir -p "$out/lib" "$out/include" "$out/licences"
 cp -R "$inst/include/EGL" "$inst/include/GLES3" "$inst/include/KHR" "$out/include/"
 [ -d "$inst/include/GLES2" ] && cp -R "$inst/include/GLES2" "$out/include/"
 cp "$inst/share/angle/copyright" "$out/licences/ANGLE-LICENSE.txt"
+# (vcpkg names them liblibEGL_angle.dylib and liblibGLESv2_angle.dylib: here they get the names SDL and
+#  the linker look for, linked as @rpath/… – the app finds them in its Frameworks/)
 for lib in libEGL libGLESv2; do
-  cp -L "$inst/lib/$lib.dylib" "$out/lib/$lib.dylib"
+  cp -L "$inst/lib/lib${lib}_angle.dylib" "$out/lib/$lib.dylib"
   chmod u+w "$out/lib/$lib.dylib"
-  # (linked as @rpath/…: the app finds them in its Frameworks/)
   install_name_tool -id "@rpath/$lib.dylib" "$out/lib/$lib.dylib"
 done
-# (libEGL calls into libGLESv2 – by @rpath as well)
-for dep in $(otool -L "$out/lib/libEGL.dylib" | awk '/libGLESv2/ {print $1}'); do
-  install_name_tool -change "$dep" "@rpath/libGLESv2.dylib" "$out/lib/libEGL.dylib"
+for f in "$out"/lib/libEGL.dylib "$out"/lib/libGLESv2.dylib; do
+  for dep in $(otool -L "$f" | awk 'NR > 1 && /@rpath\// {print $1}'); do
+    name="${dep#@rpath/}"
+    case "$name" in
+      liblibEGL_angle.dylib) install_name_tool -change "$dep" "@rpath/libEGL.dylib" "$f" ;;
+      liblibGLESv2_angle.dylib) install_name_tool -change "$dep" "@rpath/libGLESv2.dylib" "$f" ;;
+      libEGL.dylib|libGLESv2.dylib) ;;
+      # (what else they need from vcpkg – zlib –, beside them)
+      *) [ -f "$out/lib/$name" ] || { cp -L "$inst/lib/$name" "$out/lib/$name"; chmod u+w "$out/lib/$name"; } ;;
+    esac
+  done
 done
-install_name_tool -add_rpath @loader_path "$out/lib/libEGL.dylib" 2>/dev/null || true
 codesign --force -s - "$out"/lib/*.dylib
 otool -L "$out"/lib/*.dylib
 ls -la "$out" "$out/lib"

@@ -205,7 +205,7 @@ jobs:
             install_name_tool -change "$lib" "@rpath/$(basename "$lib")" "$app/Contents/MacOS/DriveSim"
           done
           a="$HOME/angle"
-          cp "$a"/lib/libEGL.dylib "$a"/lib/libGLESv2.dylib "$app/Contents/Frameworks/"
+          cp "$a"/lib/*.dylib "$app/Contents/Frameworks/"
           cp -r web "$app/Contents/Resources/web"
           cp third_party/fonts/*.ttf third_party/fonts/OFL-*.txt "$app/Contents/Resources/fonts/"
           mkdir -p "$app/Contents/Resources/licences/angle" && cp "$a"/licences/* "$app/Contents/Resources/licences/angle/"
