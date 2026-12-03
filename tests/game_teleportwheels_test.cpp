@@ -5,16 +5,20 @@
  *
  *   a free drive in a car on the real map; teleported to lanes of the roads round the start – by the map or the
  *   pause menu (teleportSpot: the car is put down once the tiles there are in) and by a tap on the picture
- *   (teleportHere: at once) –; after two seconds of standing there, each wheel's lowest point against what is drawn
- *   under it (a ray down through the tiles' meshes: the ground, the roads, the kerbs) and against the ground the
- *   wheels roll on (WorldGround).  None is under what is drawn.
+ *   (teleportHere: at once; also far off, where the roads are not loaded yet) –; after two seconds of standing there,
+ *   each wheel's lowest point against what is drawn under it (a ray down through the tiles' meshes as they are shown:
+ *   the ground, the roads, the kerbs) and against the ground the wheels roll on (WorldGround).  None is under either.
+ *
+ * Not reproduced as a fault of the teleport (2.2): every wheel stands on the ground within 4 mm.  The one wheel found
+ * in the ground (Altenritter Straße, 951, −651) stands where the map's terrain lies 0.26 m above the road's surface
+ * – the land is drawn over the road there, as it is to anyone driving through; that is the map's, told apart here.
  *
  * It needs the real map and an OpenGL ES context off screen (as tests/game_test.cpp).
  */
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -104,9 +108,9 @@ int main() {
   GroundSample gs;
   double worstDrawn = 0, worstGround = 0;
   int under = 0, cases = 0;
+  std::array<double, 2> lastPos{game.vehicle->pos[0], game.vehicle->pos[2]};
   for (size_t i = 0; i < places.size(); i++) {
     const Place& p = places[i];
-    if (std::getenv("ONLY") && static_cast<int>(i) != std::atoi(std::getenv("ONLY"))) continue;
     const bool byTap = i % 2 == 1 || i >= near;
     if (byTap) {
       const double gy = game.app.tiles->heightAt(p.x, p.z);
@@ -122,7 +126,14 @@ int main() {
       continue;
     }
     const Vehicle& v = *game.vehicle;
+    // (a tap where no road is near enough leaves the vehicle where it was – it says so)
+    if (std::hypot(v.pos[0] - lastPos[0], v.pos[2] - lastPos[1]) < 1) {
+      std::printf("  %2zu %-4s (%.0f, %.0f): not moved (no road near)\n", i, byTap ? "tap" : "map", p.x, p.z);
+      continue;
+    }
+    lastPos = {v.pos[0], v.pos[2]};
     cases++;
+    bool mapsOwn = false;
     double drawnHere = 0, groundHere = 0;
     for (int w = 0; w < 4; w++) {
       const WheelState& wh = v.wheels[static_cast<size_t>(w)];
@@ -142,23 +153,22 @@ int main() {
         }
         return false;
       });
+      game.ground->sample(wh.hx, wh.hz, wh.hy, gs);
       if (!hits.empty() && hits[0].point.y - bottom > 0.04) {
-        const Object3D* o = hits[0].object;
-        std::string chain;
-        for (const Object3D* q = o; q; q = q->parent) chain += "/" + q->name + "#" + std::to_string(static_cast<int>(q->type)) + "(" + std::to_string(q->children.size()) + ")";
-        SurfaceHit sh;
-        const bool on = game.app.world->surfaceAt(wh.hx, wh.hz, wh.hy, sh);
-        std::printf("    hit chain %s; terrain %.3f; surface %d: edge %d '%s' cls %d node %d, off %.2f zone %d surf %d\n", chain.c_str(), game.app.tiles->heightAt(wh.hx, wh.hz), on,
-                    sh.edge ? sh.edge->id : -1, sh.edge ? sh.edge->name.c_str() : "", sh.edge ? sh.edge->cls : -1, sh.node ? sh.node->id : -1, sh.off, sh.zone, sh.surf);
-        std::printf("    wheel %d at (%.2f, %.2f, %.2f): drawn %.3f (%s in %s), rolls on %.3f\n", w, wh.hx, wh.hy, wh.hz, hits[0].point.y, o->name.c_str(),
-                    o->parent ? o->parent->name.c_str() : "-", (game.ground->sample(wh.hx, wh.hz, wh.hy, gs), gs.y));
+        // (the map's own: where its terrain lies above the road's surface, the land is drawn over the road – the
+        //  wheels are in it wherever one drives there, teleported or not)
+        const double terrain = game.app.tiles->heightAt(wh.hx, wh.hz);
+        if (terrain > gs.y + 0.04 && std::abs(hits[0].point.y - terrain) < 0.05) {
+          std::printf("    wheel %d at (%.1f, %.1f): the map's terrain (%.2f) lies %.2f m above the road's surface there\n", w, wh.hx, wh.hz, terrain, terrain - gs.y);
+          mapsOwn = true;
+          continue;
+        }
       }
       if (!hits.empty()) drawnHere = std::max(drawnHere, hits[0].point.y - bottom);
-      game.ground->sample(wh.hx, wh.hz, wh.hy, gs);
       groundHere = std::max(groundHere, gs.y - bottom);
     }
-    std::printf("  %2zu %-4s (%.0f, %.0f): lowest wheel point under the drawn ground by %.3f m, under the ground it rolls on by %.3f m\n", i, byTap ? "tap" : "map", p.x,
-                p.z, drawnHere, groundHere);
+    std::printf("  %2zu %-4s (%.0f, %.0f): lowest wheel point under the drawn ground by %.3f m, under the ground it rolls on by %.3f m%s\n", i, byTap ? "tap" : "map", p.x,
+                p.z, drawnHere, groundHere, mapsOwn ? " (and a wheel on the map's terrain over the road)" : "");
     if (drawnHere > 0.04 || groundHere > 0.04) under++;
     worstDrawn = std::max(worstDrawn, drawnHere);
     worstGround = std::max(worstGround, groundHere);

@@ -16,6 +16,12 @@
  *   then looking at the tram from its side (90°) while it runs: the tram stays still in the picture (no shaking), the
  *   camera keeps its height (no diving).
  *
+ * Found (2.2): the tram watched went when the trams were made anew (a clock jump of more than 30 s: the game paused
+ * or the map open meanwhile) – the camera waited at the timetable's place of the trip until another vehicle of it
+ * was made there (13 m off here; longer where the place had to load first); from the side its picture moved to and
+ * fro by 2.4 px a picture (it looked at where the tram was a step before, and eased its place in the world).  The
+ * camera's height stayed (10.9 m) – "it dives" is not reproduced here.
+ *
  * It needs the real map and an OpenGL ES context off screen (as tests/game_test.cpp).
  */
 #include <algorithm>
