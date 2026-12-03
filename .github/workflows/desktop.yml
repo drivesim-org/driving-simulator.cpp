@@ -168,12 +168,20 @@ jobs:
           # (the newest Xcode the runner has: its clang knows C++26 best)
           x="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"; sudo xcode-select -s "$x"; clang++ --version
       - name: ANGLE (vcpkg) from the cache
-        uses: actions/cache@v4
+        id: angle-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/angle
           key: angle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci/angle.sh') }}
       - name: ANGLE (OpenGL ES 3 over Metal; built once, then cached)
         run: tools/ci/angle.sh "$HOME/angle"
+      # (kept at once – also when a later step fails)
+      - name: ANGLE into the cache
+        if: steps.angle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/angle
+          key: angle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci/angle.sh') }}
       - name: SDL3 (static)
         run: |
           set -euo pipefail
