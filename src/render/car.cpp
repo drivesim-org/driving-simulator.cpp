@@ -7,6 +7,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <map>
+#include <unordered_map>
 
 #include "core/js.h"
 #include "engine/geometries.h"
@@ -132,7 +133,7 @@ const int LETTERING_ASPECT = 8;
  * narrowed just enough to fit its length, which makes them as tall – and as
  * readable from behind – as the width of a bumper allows.
  */
-TexturePtr letteringTexture(const std::string& text) {
+TexturePtr makeLetteringTexture(const std::string& text) {
   const int height = 256;
   const int width = height * LETTERING_ASPECT;
   const Canvas c(width, height);
@@ -164,6 +165,21 @@ TexturePtr letteringTexture(const std::string& text) {
   t->minFilter = Filter::LinearMipmapLinear;
   t->anisotropy = 8;
   return t;
+}
+
+/** (2.1.3: one texture a text – every car of the traffic carries the lettering now, and each strip is 2048 × 256) */
+TexturePtr letteringTexture(const std::string& text) {
+  static auto* made = new std::unordered_map<std::string, TexturePtr>();
+  TexturePtr& t = (*made)[text];
+  if (!t) t = makeLetteringTexture(text);
+  return t;
+}
+
+/** dark letters on light paint, light ones on dark paint */
+int inkFor(int paint) {
+  const Color c(paint);
+  const bool light = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.18;
+  return light ? 0x14171b : 0xf2f3f0;
 }
 
 /** Picture on the centre display: a stylised map with the route, and a row of tiles. */
@@ -360,11 +376,9 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
 
 void CarExterior::addLettering(const std::string& text, int paint_) {
   const CarShell& sh = shell;
-  const Color c(paint_);
   // dark letters on light paint, light ones on dark paint
-  const bool light = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.18;
-  const MaterialPtr ink = lambert({
-      .color = Color(light ? 0x14171b : 0xf2f3f0),
+  ink = lambert({
+      .color = Color(inkFor(paint_)),
       .transparent = true,
       .depthWrite = false,
       // the strip lies a few millimetres off the paint; the bias keeps it from flickering far away
@@ -373,7 +387,7 @@ void CarExterior::addLettering(const std::string& text, int paint_) {
       .polygonOffsetUnits = -4,
   });
   ink->alphaMap = letteringTexture(text);
-  const auto strip = [this, &ink](const std::vector<UV>& outline, double yLow, double yHigh, double z, double facing) {
+  const auto strip = [this](const std::vector<UV>& outline, double yLow, double yHigh, double z, double facing) {
     // as large as fits between yLow and yHigh without leaving the flat face
     double h = yHigh - yLow;
     for (int i = 0; i < 4; i++) h = jsMin(h, (2 * jsMin(halfWidthAt(outline, yLow), halfWidthAt(outline, yLow + h)) - 0.03) / LETTERING_ASPECT);
@@ -387,6 +401,26 @@ void CarExterior::addLettering(const std::string& text, int paint_) {
   };
   strip(sh.noseOutline, 0.455, 0.625, sh.zFront, -1);
   strip(sh.tailOutline, 0.435, 0.595, sh.zRear, 1);
+  // (the port's, 2.1.3) the flanks: on the doors, between the wheel arches (render/carBody.ts: an arch is the wheel's
+  // radius + 7.5 cm round its axle), where the side is flat – from the rocker (0.33 m) up to the shoulder (0.63 m)
+  const double arch = dims.wheelRadius + 0.075 + 0.1;
+  const double len = jsMax(0.4, (sh.zAxleR - arch) - (sh.zAxleF + arch));
+  const double h = jsMin(0.2, len / LETTERING_ASPECT);
+  for (const double side : {-1.0, 1.0}) {
+    const std::shared_ptr<Mesh> m = make<Mesh>(planeGeometry(h * LETTERING_ASPECT, h), ink);
+    m->position.set(side * (sh.halfWidth + 0.006), 0.49, (sh.zAxleF + sh.zAxleR) / 2);
+    // (the plane faces +z: turned a quarter to face its side – seen from there, the text runs from the nose to the tail
+    //  on the right and from the tail to the nose on the left, left to right either way)
+    m->rotation.y = side * PI / 2;
+    m->name = side < 0 ? "lettering left" : "lettering right";
+    m->renderOrder = 4;
+    group->add(m);
+  }
+}
+
+void CarExterior::setPaint(int color) {
+  paint->color.setHex(color);
+  if (ink) ink->color.setHex(inkFor(color));
 }
 
 void CarExterior::setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y) {
@@ -845,7 +879,7 @@ PlayerCar::PlayerCar()
                    .seeThroughGlass = true,
                    .roofSign = true,
                    .noMirrorHousings = true,
-                   .lettering = "maureranton.com",
+                   .lettering = LETTERING,
                    .ownMaterials = true,
                }),
       depthOnly_(basic({

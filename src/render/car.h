@@ -47,6 +47,9 @@ struct CarVisualState : DashState {
   bool reversing = false;
 };
 
+/** What the vehicles carry on every side (2.1.3: the game's site – until 2.1.2 "maureranton.com", as in 1.7.7, on the bumpers only). */
+inline const std::string LETTERING = "DriveSim.org";
+
 struct CarExteriorOptions {
   /** null: COMPACT_DIMS.  (The car keeps pointing to them: they must live as long as it does.) */
   const CarDims* dims = nullptr;
@@ -55,7 +58,7 @@ struct CarExteriorOptions {
   bool seeThroughGlass = false;
   bool roofSign = false;
   bool noMirrorHousings = false;
-  /** lettering on the front and the rear bumper (the traffic cars carry none) */
+  /** lettering on the front and the rear bumper and along both flanks (2.1.3: the flanks too, and the traffic cars carry it as well) */
   std::string lettering{};
   /** own copies of the materials all cars share, for a car that changes them (see-through cabin) */
   bool ownMaterials = false;
@@ -80,6 +83,8 @@ class CarExterior {
   MaterialPtr reverse;
   MaterialPtr blinkL;
   MaterialPtr blinkR;
+  /** the lettering's ink (null: the car carries none) – dark on light paint, light on dark */
+  MaterialPtr ink;
 
   /** `color`: the paint, 0xRRGGBB */
   explicit CarExterior(int color, const CarExteriorOptions& opts = CarExteriorOptions());
@@ -98,12 +103,17 @@ class CarExterior {
   };
   void setLamps(const Lamps& o);
 
+  /** Another paint (a car of the traffic taken anew from the pool): the lettering's ink follows it. */
+  void setPaint(int color);
+
  private:
   /**
    * Lettering on both bumpers: a strip lying just in front of the flat nose
    * face (above the number plate) and of the tail face (below it), as wide as
    * the face allows.  Each strip is turned to its own side, so the text reads
-   * left to right from in front as well as from behind.
+   * left to right from in front as well as from behind.  (2.1.3: and one on
+   * each flank, on the doors between the wheel arches, reading left to right
+   * from that side – the playtest of 2.1.2 asked for the name on every side.)
    */
   void addLettering(const std::string& text, int paint);
 };

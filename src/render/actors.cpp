@@ -142,8 +142,9 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
       if (!pool.empty()) {
         made = std::move(pool.back());
         pool.pop_back();
-      } else made = std::make_unique<CarExterior>(c->color, CarExteriorOptions{.dims = STYLES[c->style]});
-      made->paint->color.set(c->color);
+      } else made = std::make_unique<CarExterior>(c->color, CarExteriorOptions{.dims = STYLES[c->style], .lettering = LETTERING});
+      // (2.1.3: the cars of the traffic carry the game's site too – 1.7.7's carried none; the ink follows the paint)
+      made->setPaint(c->color);
       m = cars_.set(c->id, std::move(made));
       group->add(m->group);
     }

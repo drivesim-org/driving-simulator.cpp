@@ -683,7 +683,7 @@ void Game::takeOverCar(int id) {
   }
   settings.vehicle = was;
   // (a car of the traffic: in its paint)
-  if (paint >= 0 && def->model == "car") this->car.exterior.paint->color.setHex(paint);
+  if (paint >= 0 && def->model == "car") this->car.exterior.setPaint(paint);
   if (way) afterPlace = [this, way] { startTrip({}, true, &*way); };
   hud->message(tr("watchTakenVehicle", lang, {{"what", tr(VEHICLES.at(kind).name, lang)}}));
 }

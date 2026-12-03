@@ -10,6 +10,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <cctype>
 #include <string>
 #include <vector>
@@ -117,12 +118,28 @@ inline const char* typeName(const Object3D& o) {
 
 inline bool isMesh(const Object3D& o) { return o.type == ObjectType::Mesh || o.type == ObjectType::InstancedMesh; }
 
+/**
+ * The names of what the port adds where the original has nothing (2.1.3: the lettering on the flanks, and on the
+ * cars of the traffic): left out of the dumps, which are compared with what the original makes.
+ */
+inline std::vector<std::string>& portOnly() {
+  static auto* names = new std::vector<std::string>();
+  return *names;
+}
+inline bool isPortOnly(const Object3D& o) { return std::find(portOnly().begin(), portOnly().end(), o.name) != portOnly().end(); }
+inline int keptChildren(const Object3D& o) {
+  int n = 0;
+  for (const ObjectPtr& c : o.children) n += isPortOnly(*c) ? 0 : 1;
+  return n;
+}
+
 /** An object and everything below it: where each is, and of a mesh its geometry and its material. */
 inline void tree(const std::string& name, Object3D& top) {
   out("tree", word(name));
   const std::function<void(Object3D&, int)> visit = [&visit](Object3D& o, int depth) {
+    if (isPortOnly(o)) return;
     out("o", depth, typeName(o), word(o.name), P3(o.position), PQ(o.quaternion), xyz(o.scale), o.visible, o.renderOrder, o.castShadow, o.receiveShadow, o.frustumCulled,
-        static_cast<int>(o.children.size()));
+        keptChildren(o));
     if (isMesh(o)) {
       Mesh& mesh = static_cast<Mesh&>(o);
       geometry(*mesh.geometry);
@@ -141,6 +158,7 @@ inline void tree(const std::string& name, Object3D& top) {
 inline void pose(const std::string& name, Object3D& top) {
   out("pose", word(name));
   const std::function<void(Object3D&, int)> visit = [&visit](Object3D& o, int depth) {
+    if (isPortOnly(o)) return;
     const Material* m = isMesh(o) ? static_cast<Mesh&>(o).material.get() : nullptr;
     std::string line = "p";
     dump::fmt(line, depth);

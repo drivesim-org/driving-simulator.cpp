@@ -217,7 +217,9 @@ void thePlayersCar() {
   assert(car.root->children.size() == 2 && car.root->children[0] == car.exterior.group && car.root->children[1] == car.cockpit);
   // the driving-school car: plates, the sign on the roof, the lettering on both bumpers – and no plain mirror housings
   assert(find(*car.root, "lettering front") && find(*car.root, "lettering rear"));
-  assert(car.exterior.solids.size() == 14 + 3 && car.exterior.group->children.size() == 17 + 1 + 4 + 2 + 2);
+  // (the port's, 2.1.3: and on both flanks – two strips more than the original's)
+  assert(find(*car.root, "lettering left") && find(*car.root, "lettering right"));
+  assert(car.exterior.solids.size() == 14 + 3 && car.exterior.group->children.size() == 17 + 1 + 4 + 2 + 2 + 2);
   // which mirrors there are: inside, left, right – each with its glass and its housing in the cockpit
   assert(car.mirrors.size() == 3);
   const char* names[3] = {"inside", "left", "right"};
@@ -533,6 +535,8 @@ void aVehiclesScreen() {
 /** everything, number by number: the lines tools/diff/render_cars.ts --part car prints of the original */
 void againstTheOriginal() {
   dump::lines().clear();
+  // (the port's, 2.1.3: the lettering on the flanks – the original has it on the bumpers only)
+  rdump::portOnly() = {"lettering left", "lettering right"};
   // ---- the body shells, the wheels ----
   for (int i = 0; i < 3; i++) {
     const CarDims& d = *STYLES[i];

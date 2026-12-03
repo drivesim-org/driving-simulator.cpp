@@ -117,10 +117,12 @@ std::shared_ptr<Mesh> letterBox(Group& group, const std::string& text, double hw
     auto plate = lettering(text, sideLen, sideLen * 0.16);
     plate->position.set(side * (hw + 0.012), yMid, zMid);
     plate->rotation.y = (side * PI) / 2;
+    plate->name = side < 0 ? "lettering left" : "lettering right";
     group.add(plate);
   }
   auto rear = lettering(text, hw * 1.7, hw * 1.7 * 0.16);
   rear->position.set(0, yMid, zRear + 0.012);
+  rear->name = "lettering rear";
   group.add(rear);
   return rear;
 }
@@ -196,6 +198,14 @@ PlayerTruck::PlayerTruck(const VehicleSpec& spec)
   body->rearPlate = letterBox(root, BRAND, hw, 2.55, (bodyFront + rear) / 2, rear, rear - bodyFront - 0.8);
   // (on the outside of the doors, which stand a little behind the box)
   body->rearPlate->position.z = rear + 0.07;
+  // (the port's, 2.1.3: and to the front – on the box where it stands above the cab's roof)
+  {
+    auto front = lettering(BRAND, hw * 1.7, hw * 1.7 * 0.16);
+    front->position.set(0, 3.3, bodyFront - 0.012);
+    front->rotation.y = PI;
+    front->name = "lettering front";
+    root.add(front);
+  }
   // tail lamps and indicators
   for (const int side : {-1, 1}) {
     auto stop = box(side * (hw - 0.3) - 0.14, side * (hw - 0.3) + 0.14, 0.78, 0.98, rear - 0.02, rear + 0.02, TAIL(), false);

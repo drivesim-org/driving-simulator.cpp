@@ -397,6 +397,8 @@ void theHeads() {
 /** everything, number by number: the lines tools/diff/render_cars.ts --part actors prints of the original */
 void againstTheOriginal() {
   dump::lines().clear();
+  // (the port's, 2.1.3: the cars of the traffic carry the lettering – the original's carry none)
+  rdump::portOnly() = {"lettering front", "lettering rear", "lettering left", "lettering right"};
   // ---- the cars of the traffic ----
   {
     TrafficRenderer traffic;
