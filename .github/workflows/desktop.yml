@@ -6,7 +6,7 @@
 #
 #   Linux:   GCC 14, SDL3 (built here, static), Mesa's EGL/GLES (the system's) – a tar.gz; checked under Xvfb (llvmpipe)
 #   Windows: MSYS2 CLANG64 (clang, libc++), its SDL3; OpenGL ES 3 is ANGLE (MSYS2's angleproject, Direct3D 11) – a zip
-#   macOS:   Homebrew's LLVM clang (libc++ linked in statically), SDL3 (built here, static), ANGLE (vcpkg, tools/ci/angle.sh: Metal) – an unsigned .app, zipped (arm64)
+#   macOS:   Homebrew's LLVM clang (its libc++ bundled), SDL3 (built here, static), ANGLE (vcpkg, tools/ci/angle.sh: Metal) – an unsigned .app, zipped (arm64)
 name: desktop
 
 on:
@@ -163,7 +163,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tools
         run: |
-          brew install ninja libpng pkgconf coreutils llvm
+          brew install ninja libpng pkgconf coreutils llvm dylibbundler
           echo "COMMIT=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
           # (the newest Xcode for the SDK; the game is compiled by Homebrew's clang – Apple's is behind on C++26,
           #  as MSYS2's clang on Windows is not)
@@ -189,19 +189,19 @@ jobs:
           set -euo pipefail
           git clone -q --depth 1 -b "$SDL_TAG" https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl"
           cmake -S "$RUNNER_TEMP/sdl" -B "$RUNNER_TEMP/build-sdl" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
-            -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3"
+            -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3"
           cmake --build "$RUNNER_TEMP/build-sdl"
           cmake --install "$RUNNER_TEMP/build-sdl" > /dev/null
       - name: Build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAHRSIM_OPT=-O2 -DFS_SDL3=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAHRSIM_OPT=-O2 -DFS_SDL3=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdl3" -DFS_ANGLE_DIR="$HOME/angle" -DPKG_CONFIG_EXECUTABLE="$(brew --prefix)/bin/pkg-config" \
             -DCMAKE_C_COMPILER="$(brew --prefix llvm)/bin/clang" -DCMAKE_CXX_COMPILER="$(brew --prefix llvm)/bin/clang++" \
-            -DCMAKE_EXE_LINKER_FLAGS="-nostdlib++ $(brew --prefix llvm)/lib/c++/libc++.a $(brew --prefix llvm)/lib/c++/libc++abi.a -Wl,-rpath,@executable_path/../Frameworks"
+            -DCMAKE_EXE_LINKER_FLAGS="-L$(brew --prefix llvm)/lib/c++ -L$(brew --prefix llvm)/lib/unwind -lunwind -Wl,-rpath,@executable_path/../Frameworks"
           # (every error at once: -k 0)
           cmake --build build -t fahrsim-sdl -j4 -- -k 0
           otool -L build/fahrsim-sdl
-      - name: Package (DriveSim.app, unsigned – signed ad hoc only; macOS 13.3 or newer)
+      - name: Package (DriveSim.app, unsigned – signed ad hoc only; macOS 15 or newer)
         run: |
           set -euo pipefail
           name="drivesim-${COMMIT}-macos-arm64"
@@ -209,15 +209,13 @@ jobs:
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources/fonts"
           cp build/fahrsim-sdl "$app/Contents/MacOS/DriveSim"
           strip -x "$app/Contents/MacOS/DriveSim"
-          # (Homebrew's libraries it links – libpng – go into Frameworks/, found through the rpath)
-          for lib in $(otool -L "$app/Contents/MacOS/DriveSim" | awk '/\/opt\/homebrew\// {print $1}'); do
-            cp "$lib" "$app/Contents/Frameworks/"
-            chmod u+w "$app/Contents/Frameworks/$(basename "$lib")"
-            install_name_tool -id "@rpath/$(basename "$lib")" "$app/Contents/Frameworks/$(basename "$lib")"
-            install_name_tool -change "$lib" "@rpath/$(basename "$lib")" "$app/Contents/MacOS/DriveSim"
-          done
           a="$HOME/angle"
           cp "$a"/lib/*.dylib "$app/Contents/Frameworks/"
+          # (Homebrew's libraries it links – LLVM's libc++ (the system's is older than the code needs), libpng –
+          #  go into Frameworks/ with what they need in turn, found through the rpath.  libc++ is linked as a
+          #  library of its own, not statically: ANGLE uses the system's, and the two must not mix in one image)
+          dylibbundler -of -b -x "$app/Contents/MacOS/DriveSim" -d "$app/Contents/Frameworks/" -p @rpath/ \
+            -s "$a/lib" -s "$(brew --prefix llvm)/lib/c++" -s "$(brew --prefix llvm)/lib/unwind"
           cp -r web "$app/Contents/Resources/web"
           cp third_party/fonts/*.ttf third_party/fonts/OFL-*.txt "$app/Contents/Resources/fonts/"
           mkdir -p "$app/Contents/Resources/licences/angle" && cp "$a"/licences/* "$app/Contents/Resources/licences/angle/"
