@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -192,10 +193,12 @@ int main() {
     out->updateMatrixWorld(true);
     Box3 after;
     after.setFromObject(*out);
-    near(after.min.x, before.min.x, "merged: the same extent");
-    near(after.max.x, before.max.x, "merged: the same extent");
-    near(after.min.z, before.min.z, "merged: the same extent");
-    near(after.max.y, before.max.y, "merged: the same extent");
+    // (about the same: the box of the turned bench before is the box round its turned box – three.js's
+    // setFromObject without `precise` –, after it is the box round its own corners, a little tighter)
+    for (const auto& [a, b] : {std::pair{after.min.x, before.min.x}, {after.max.x, before.max.x}, {after.min.z, before.min.z}, {after.max.y, before.max.y}}) {
+      if (!(std::abs(a - b) < 0.02)) std::fprintf(stderr, "FAIL merged: the same extent: %.4f, expected %.4f\n", a, b);
+      assert(std::abs(a - b) < 0.02);
+    }
     // the names it holds go with releaseModel on the merged stop
     assert(out->userData.contains("release"));
     releaseModel(*out);
