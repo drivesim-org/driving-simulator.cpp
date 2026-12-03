@@ -23,6 +23,8 @@
 
 namespace fs::ed {
 
+class Editor;
+
 /** A junction as a Thing (kind 'node'); `patches`: for a junction a patch made, the patch's name for it. */
 Thing junctionThing(const Node& n, const patch::PatchSet* patches);
 
