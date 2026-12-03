@@ -453,7 +453,7 @@ void RailTraffic::clear() {
 
 void RailTraffic::resync() {
   for (size_t i = vehicles.size(); i-- > 0;)
-    if (!vehicles[i]->player) vehicles.erase(vehicles.begin() + static_cast<long>(i));
+    if (!vehicles[i]->player && (keepId == 0 || vehicles[i]->id != keepId)) vehicles.erase(vehicles.begin() + static_cast<long>(i));
   fresh_ = true;
   spawnT_ = 0;
 }

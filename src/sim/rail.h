@@ -378,6 +378,12 @@ class RailTraffic {
 
   /** the timetable the trams of the traffic keep to (null: they come at random, every line as often) */
   RailSchedule* schedule = nullptr;
+  /**
+   * The vehicle being watched (game/spectate.h – its id, 0: none): it stays when the others go at `resync`, as the
+   * player's own does (2.2 – issue #3 item 8: when the clock jumped – the game set aside a while, the map open –,
+   * the tram watched went, and the camera waited where the timetable had its trip until one was made there anew)
+   */
+  int keepId = 0;
 
   /**
    * Where along line `line` a tram is that has left the stop `a` (piece,

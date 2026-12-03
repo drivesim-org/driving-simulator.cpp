@@ -26,6 +26,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -127,8 +128,13 @@ class Watcher : public WatchView {
 
  private:
   WatchHost h_;
-  RailVehicle* tram_ = nullptr;
-  TrafficCar* bus_ = nullptr;
+  /**
+   * The vehicle watched, by its id (2.2 – issue #3 item 8): an id is given once only, whereas the address of a
+   * vehicle freed is the next one's (the vehicles of the traffic are freed and made anew – when the clock jumps,
+   * when the world is changed: game/roadsgone.h) – 0: none yet (or it went)
+   */
+  int tramId_ = 0;
+  int64_t busId_ = 0;
   /** the trip by the timetable (worked out twice a second) – null: it is not under way (any more) */
   std::optional<TripState> trip_;
   double tripAt_ = -1;
@@ -150,6 +156,14 @@ class Watcher : public WatchView {
   bool camReady_ = false;
   /** how long the vehicle is (m): the camera keeps back by it */
   double length_ = 12;
+  /** where the camera is from the vehicle (2.2 – issue #3 item 7: what is smoothed, not its place in the world) */
+  double offX_ = 0, offY_ = 0, offZ_ = 0;
+
+  /** the vehicle watched, if it is there (still running the trip watched) */
+  RailVehicle* tram() const;
+  TrafficCar* bus() const;
+  /** `at`: where the vehicle is now (as it is drawn) – false: it is not there */
+  bool locate();
 
   std::string t(const std::string& key, const TrParams& p = {}) const;
   /** Where the trip is by the timetable now (null: not under way). */

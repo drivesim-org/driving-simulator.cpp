@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The camera on a tram of the timetables (2.1.3's playtest, issue #3):
+ *
+ *   item 7 – "I attached the camera to a tram.  It dives.  I moved the camera to view the tram's side (90°) while
+ *            it drives – the camera shakes."
+ *   item 8 – "The camera can teleport on its own between trams, and after that the camera attaches to a fixed point,
+ *            and a few tens of seconds later a tram appears next to the camera."
+ *
+ *   a free drive on the real map at 11 o'clock of a weekday; "Attach camera" to the nearest tram under way (the big
+ *   map's – startWatch, game/spectate.ts), pictures of uneven length (a busy browser: 1/60 s and 1/30 s by turns);
+ *   for two minutes, each picture: one tram runs the trip watched, the camera stays with that one (the same vehicle –
+ *   its id), what it looks at never jumps further than the tram runs, and nothing is watched where no tram is;
+ *   then the trams of the traffic are freed and made anew (the clock jumped: RailTraffic::resync – the game set
+ *   aside a while, a busy device): the camera stays with the tram of its trip, and does not wait at a fixed point;
+ *   then looking at the tram from its side (90°) while it runs: the tram stays still in the picture (no shaking), the
+ *   camera keeps its height (no diving).
+ *
+ * It needs the real map and an OpenGL ES context off screen (as tests/game_test.cpp).
+ */
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "game/clock.h"
+#include "game/game.h"
+#include "game/spectate.h"
+#include "game/transitsource.h"
+#include "platform/dom.h"
+#include "platform/glhost.h"
+#include "platform/native/native.h"
+#include "platform/plat.h"
+#include "render/trams.h"
+#include "sim/rail.h"
+#include "ui/transitmap.h"
+
+using namespace fs;
+
+static int failures = 0;
+#define CHECK(cond, ...)               \
+  do {                                 \
+    if (!(cond)) {                     \
+      std::printf("FAIL %s: ", #cond); \
+      std::printf(__VA_ARGS__);        \
+      std::printf("\n");               \
+      failures++;                      \
+    }                                  \
+  } while (0)
+
+int main() {
+  const std::string mapDir = "/home/user/driving-simulator/public/map/";
+  if (!std::filesystem::exists(mapDir + "map.json")) {
+    std::printf("SKIP: no map at %s\n", mapDir.c_str());
+    return 0;
+  }
+  plat::native::mount(plat::locationBase() + "map/", mapDir);
+  plat::native::setViewport(640, 360, 1);
+  plat::native::setLanguages({"de"});
+  if (!plat::gl::createContext("game_watchtram_test", 640, 360)) {
+    std::printf("SKIP: no OpenGL ES here\n");
+    return 0;
+  }
+  // (eleven in the morning of a weekday: the trams of the timetables are under way)
+  {
+    double ms = plat::dateMs();
+    DateFields f = plat::localFields(ms);
+    while (f.day == 0 || f.day == 6) {
+      ms += 86400000.0;
+      f = plat::localFields(ms);
+    }
+    ms += ((11 - f.hours) * 3600.0 - f.minutes * 60.0 - f.seconds) * 1000;
+    gameClock.set(ms);
+  }
+  Game game(dom::el("canvas"), dom::el("div"));
+  plat::native::wait(game.boot(URLSearchParams("?start=free&traffic=60")));
+  game.looping = false;
+  double now = plat::nowMs();
+  int n = 0;
+  // (pictures of uneven length, as in a busy browser)
+  const auto picture = [&]() {
+    plat::native::pump();
+    now += (n++ % 2) ? 1000.0 / 30 : 1000.0 / 60;
+    game.frame(now);
+  };
+  for (int i = 0; i < 20000 && game.state != "drive"; i++) picture();
+  CHECK(game.state == "drive", "state %s after placing", game.state.c_str());
+  if (game.state != "drive") return 1;
+
+  TransitSource* src = game.transitData();
+  for (int i = 0; i < 60 * 60 && !(src && src->timetable()); i++) {
+    picture();
+    src = game.transitData();
+  }
+  if (!src || !src->timetable()) {
+    std::printf("SKIP: no timetables on this map\n");
+    return 0;
+  }
+  // the tram under way nearest the player, running (not standing at a stop)
+  std::optional<WatchRequest> req;
+  {
+    double best = 8000;
+    const std::vector<MapVehicle> all = vehiclesAt(*src, *src->timetable(), src->now(), [](const TransitKind&, int, const std::string&, const std::string&) { return std::string("#000"); });
+    for (const MapVehicle& v : all) {
+      const double d = std::hypot(v.x - game.mpos[0], v.z - game.mpos[2]);
+      // (running, and long enough under way still for all that is watched here)
+      const TimetablePattern& pt = *v.run.pattern;
+      if (v.run.kind != "tram" || v.run.standing || d > best || v.run.t0 + pt.arr.back() - src->now().s < 8 * 60) continue;
+      best = d;
+      req = WatchRequest{v.run.kind, v.run.line, v.run.ref, v.colour, v.run.dest, v.run.pattern, v.run.t0, v.trip};
+    }
+  }
+  CHECK(req.has_value(), "no tram of the timetables under way within 8 km");
+  if (!req) return 1;
+  const std::string trip = req->trip;
+  std::printf("attached to the tram %s → %s (%s)\n", req->ref.c_str(), req->dest.c_str(), trip.c_str());
+  game.startWatch(*req);
+  CHECK(game.watcher != nullptr, "the tram is not watched");
+  if (!game.watcher) return 1;
+
+  /** the vehicles running the trip watched */
+  const auto ofTrip = [&]() {
+    std::vector<const RailVehicle*> out;
+    for (const auto& v : game.rail->vehicles)
+      if (v->trip == trip) out.push_back(v.get());
+    return out;
+  };
+  /** the vehicle the camera is with: whose middle car is where the watcher is (null: none – a place of the timetable) */
+  const auto followed = [&]() -> const RailVehicle* {
+    const WatchAt& a = game.watcher->at;
+    const RailVehicle* best = nullptr;
+    double bd = 3;
+    for (const auto& v : game.rail->vehicles) {
+      const RailCar& c = v->cars[(v->cars.size() - 1) / 2];
+      const double d = std::hypot(c.x - a.x, c.z - a.z);
+      if (d < bd) {
+        bd = d;
+        best = v.get();
+      }
+    }
+    return best;
+  };
+
+  // ---- watching: the same tram all along, no jumps, no waiting at a place where no tram is
+  struct Run {
+    int pictures = 0, twins = 0, nobody = 0, switched = 0, jumps = 0;
+    double worstJump = 0;
+    int firstId = 0;
+    /** how high the camera is above the tram watched (m), at least and at most */
+    double lowCam = 1e9, highCam = -1e9;
+  };
+  const auto watchFor = [&](double seconds, Run& r, int settle) {
+    int lastId = 0;
+    double lx = JS_NAN, lz = JS_NAN;
+    for (int i = 0; game.watcher && i < seconds * 45; i++) {
+      picture();
+      r.pictures++;
+      const std::vector<const RailVehicle*> mine = ofTrip();
+      if (mine.size() > 1) r.twins++;
+      const RailVehicle* f = followed();
+      const WatchAt& a = game.watcher->at;
+      if (i >= settle) {
+        if (f) {
+          r.lowCam = std::min(r.lowCam, game.app.camera->position.y - a.y);
+          r.highCam = std::max(r.highCam, game.app.camera->position.y - a.y);
+        }
+        if (!f) r.nobody++;
+        else if (lastId && f->id != lastId) {
+          r.switched++;
+          std::printf("  picture %d: the camera went from tram %d to tram %d (%s)\n", r.pictures, lastId, f->id, f->trip.c_str());
+        }
+        if (std::isfinite(lx)) {
+          const double jump = std::hypot(a.x - lx, a.z - lz) - (f ? std::abs(f->speed) : 20) / 30 - 0.5;
+          if (jump > 0) {
+            r.jumps++;
+            r.worstJump = std::max(r.worstJump, jump);
+          }
+        }
+      }
+      if (f) {
+        lastId = f->id;
+        if (!r.firstId) r.firstId = f->id;
+      }
+      lx = a.x;
+      lz = a.z;
+    }
+  };
+  {
+    Run r;
+    watchFor(120, r, 45 * 8);
+    std::printf("two minutes: %d pictures, %d with two trams on the trip, %d with the camera at no tram, %d switches, %d jumps (worst %.1f m)\n", r.pictures, r.twins,
+                r.nobody, r.switched, r.jumps, r.worstJump);
+    CHECK(game.watcher != nullptr, "the watching ended");
+    CHECK(r.twins == 0, "two trams ran the trip watched in %d pictures", r.twins);
+    CHECK(r.nobody == 0, "the camera was at no tram in %d pictures", r.nobody);
+    CHECK(r.switched == 0, "the camera went to another tram %d times", r.switched);
+    CHECK(r.jumps == 0, "the camera jumped %d times, by up to %.1f m", r.jumps, r.worstJump);
+    std::printf("the camera %.1f … %.1f m above the tram\n", r.lowCam, r.highCam);
+    CHECK(r.highCam - r.lowCam < 1.5 && r.lowCam > 1, "the camera dived: %.1f … %.1f m above the tram", r.lowCam, r.highCam);
+  }
+
+  // ---- the trams freed and made anew (the clock jumped): the camera stays with its tram's trip, and with a tram
+  if (game.watcher) {
+    const RailVehicle* before = followed();
+    const int beforeId = before ? before->id : -1;
+    const double bx = game.watcher->at.x, bz = game.watcher->at.z;
+    game.clockJumped();
+    Run r;
+    watchFor(40, r, 0);
+    const RailVehicle* after = followed();
+    std::printf("after the trams were made anew: %d pictures, %d with two trams on the trip, %d at no tram, %d jumps (worst %.1f m); %s\n", r.pictures, r.twins,
+                r.nobody, r.jumps, r.worstJump, after ? after->trip.c_str() : "no tram");
+    CHECK(before != nullptr, "no tram followed before");
+    CHECK(r.jumps == 0, "the camera jumped %d times, by up to %.1f m", r.jumps, r.worstJump);
+    CHECK(after && after->id == beforeId, "the camera is with another tram (%d, before %d)", after ? after->id : 0, beforeId);
+    CHECK(r.twins == 0, "two trams ran the trip watched in %d pictures", r.twins);
+    CHECK(r.nobody < 45 * 3, "the camera waited at a place without a tram for %d pictures", r.nobody);
+    CHECK(after && after->trip == trip, "the camera is not with the tram of the trip watched");
+    CHECK(std::hypot(game.watcher->at.x - bx, game.watcher->at.z - bz) < 40 * 20, "the camera went %.0f m in 40 s", std::hypot(game.watcher->at.x - bx, game.watcher->at.z - bz));
+  }
+
+  // ---- seen from the side while it runs: no shaking, no diving
+  if (game.watcher) {
+    game.debugLook = std::array<double, 2>{M_PI / 2, 0};
+    // (the camera comes round first)
+    for (int i = 0; i < 45 * 4; i++) picture();
+    double worstShake = 0, sumShake = 0, minUp = 1e9, maxUp = -1e9;
+    int frames = 0, moving = 0;
+    std::optional<double> lastX, lastDx;
+    const Camera& cam = *game.app.camera;
+    for (int i = 0; i < 45 * 30 && game.watcher; i++) {
+      picture();
+      const RailVehicle* f = followed();
+      if (!f) {
+        lastX = std::nullopt;
+        continue;
+      }
+      // the drawn middle car on the picture: where it is across it (−1 … 1)
+      const RailCar& c = f->cars[(f->cars.size() - 1) / 2];
+      Vector3 p(c.x, c.y + 2.4, c.z);
+      project(p, cam);
+      const double up = cam.position.y - c.y;
+      minUp = std::min(minUp, up);
+      maxUp = std::max(maxUp, up);
+      frames++;
+      if (std::abs(f->speed) > 3) {
+        moving++;
+        if (lastX) {
+          // (in pixels of the 640 wide picture: how its move from one picture to the next changes – a steady drift
+          //  across the picture is no shaking, a to and fro is)
+          const double dx = (p.x - *lastX) * 320;
+          if (lastDx) {
+            const double shake = std::abs(dx - *lastDx);
+            worstShake = std::max(worstShake, shake);
+            sumShake += shake;
+          }
+          lastDx = dx;
+        }
+        lastX = p.x;
+      } else lastX = lastDx = std::nullopt;
+    }
+    game.debugLook = std::nullopt;
+    std::printf("from the side: %d pictures, %d of them running; its move across the picture changed by %.2f px a picture on average, %.2f at worst; the camera "
+                "%.1f … %.1f m above it\n",
+                frames, moving, moving ? sumShake / moving : 0, worstShake, minUp, maxUp);
+    CHECK(moving > 45 * 5, "the tram hardly ran (%d pictures)", moving);
+    CHECK(worstShake < 0.5, "the tram shook in the picture by up to %.2f px a picture", worstShake);
+    CHECK(maxUp - minUp < 1.5 && minUp > 1, "the camera dived: %.1f … %.1f m above the tram", minUp, maxUp);
+  }
+
+  if (failures) {
+    std::printf("%d failed\n", failures);
+    return 1;
+  }
+  std::printf("game_watchtram: ok\n");
+  return 0;
+}
