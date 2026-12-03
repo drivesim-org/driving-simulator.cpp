@@ -23,6 +23,8 @@ struct ShaderParams {
   /** an emissive map (MeshLambert/Phong .emissiveMap) */
   bool emissiveMap = false;
   bool vertexColors = false;
+  /** the vertex colours have an alpha (a colour attribute of 4: three.js's `vertexAlphas` – the glass of the shelters) */
+  bool vertexAlphas = false;
   bool instancing = false;
   bool instancingColor = false;
   bool fog = false;

@@ -10,9 +10,10 @@
  * The program's own options (not handed to the game):
  *   --region=ID      the region to open (settings: region – its map comes from the network)
  *   --map=DIR        the site's own map (map.json and its tiles); otherwise MAP_DIR, or the
- *                    original's public/map beside the repository; with none on disk, the 1.7.7
- *                    site's map over the network (MAP_URL)
- *   --site=DIR       the site's other files (signs/, parts/, lang/, data/: the repository's web/)
+ *                    original's public/map beside the repository; with none on disk, the map
+ *                    over the network (MAP_URLS: drivesim.org's, else the 1.7.7 site's)
+ *   --site=DIR       the site's other files (signs/, parts/, lang/, data/: web/ beside the program
+ *                    when it is packaged – docs/SDL.md –, else the repository's web/)
  *   --offline        nothing from the network (only what lies on disk)
  *   --size=WxH       the window's size (1280x720)
  *   --frames=N       stop N pictures after the game is ready
@@ -23,7 +24,8 @@
  *
  * On Android (src/app/main_android.cpp starts this) the site's files and the fonts are the APK's
  * assets (web/, fonts/), the map comes over the network, and localStorage is kept in SDL's
- * folder for the app (as on the desktop).
+ * folder for the app (as on the desktop).  The desktop packages (docs/SDL.md: Linux, Windows,
+ * macOS) carry web/ and fonts/ beside the program (SDL_GetBasePath: in a macOS .app, Resources/).
  */
 #include <cstdio>
 #include <cstdlib>
@@ -52,8 +54,39 @@ using namespace fs;
 
 namespace {
 
-/** the map when there is none on disk: the one the 1.7.7 site serves (as the test site on GitHub Pages takes it) */
-const char* const MAP_URL = "https://drivesim-org.github.io/driving-simulator.ts/map/";
+/**
+ * the map when there is none on disk: the one drivesim.org serves (2.x's home), else the one the 1.7.7
+ * site serves (as the test site on GitHub Pages takes it) – the first whose map.json answers
+ */
+const char* const MAP_URLS[] = {"https://drivesim.org/map/", "https://drivesim-org.github.io/driving-simulator.ts/map/"};
+
+/** the first of MAP_URLS whose map.json is there (one byte of it asked for); the last when none answers */
+std::string pickMapUrl() {
+  const size_t n = sizeof MAP_URLS / sizeof MAP_URLS[0];
+  for (size_t i = 0; i + 1 < n; i++) {
+    plat::Request r;
+    r.url = std::string(MAP_URLS[i]) + "map.json";
+    // (not compressed: one byte of a gzipped answer cannot be unpacked – Android's HttpURLConnection fails on it)
+    r.headers = {{"Range", "bytes=0-0"}, {"Accept-Encoding", "identity"}};
+    r.cache = "no-store";
+    plat::Response res;
+    try {
+      res = plat::native::wait(plat::fetch(std::move(r)));
+    } catch (const std::exception&) {
+    }
+    if (res.ok() && res.contentType.find("html") == std::string::npos) return MAP_URLS[i];
+    std::printf("fahrsim-sdl: %smap.json answers %d – the next map address\n", MAP_URLS[i], res.status);
+  }
+  return MAP_URLS[n - 1];
+}
+
+/** a folder beside the program (a package's web/, fonts/), or "" */
+std::string besideProgram(const char* name, const char* mustHave) {
+  const char* base = SDL_GetBasePath();
+  if (!base) return "";
+  const std::string dir = std::string(base) + name;
+  return std::filesystem::exists(dir + "/" + mustHave) ? dir : "";
+}
 
 bool isMapDir(const std::string& dir) {
   return !dir.empty() && (std::filesystem::exists(dir + "/map.json") || std::filesystem::exists(dir + "/world.json"));
@@ -124,7 +157,12 @@ int main(int argc, char** argv) {
   canvasFonts::useFontDir("fonts");
   plat::native::setNetwork(sdl::androidFetch);
 #else
-  std::string site = std::string(FS_SOURCE_DIR) + "/web";
+  // (what it says reaches a log at once, also when it is piped – CI – or the program falls)
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  // (a package: web/ and fonts/ beside the program; a build: the repository's)
+  std::string site = besideProgram("web", "index.html");
+  if (site.empty()) site = std::string(FS_SOURCE_DIR) + "/web";
+  if (const std::string fonts = besideProgram("fonts", "NotoSans-400.ttf"); !fonts.empty()) canvasFonts::useFontDir(fonts);
 #endif
   std::string search, mapAsked, region, shot;
   bool offline = false, startGiven = false, touch = false;
@@ -168,13 +206,14 @@ int main(int argc, char** argv) {
   // the site: its files from disk, the map from its folder, the rest (regions) from the network
   plat::native::setSearch(search);
   plat::native::mount(plat::locationBase(), site);
+  plat::native::useNetwork(!offline);
   const std::string mapDir = findMap(mapAsked);
   if (!mapDir.empty()) plat::native::mount(plat::locationBase() + "map/", mapDir);
   else if (!offline) {
-    std::printf("fahrsim-sdl: no map on disk (--map=DIR or MAP_DIR): the map comes from %s\n", MAP_URL);
-    plat::native::mount(plat::locationBase() + "map/", MAP_URL);
+    const std::string mapUrl = pickMapUrl();
+    std::printf("fahrsim-sdl: no map on disk (--map=DIR or MAP_DIR): the map comes from %s\n", mapUrl.c_str());
+    plat::native::mount(plat::locationBase() + "map/", mapUrl);
   } else std::fprintf(stderr, "fahrsim-sdl: no map on disk (--map=DIR or MAP_DIR) and --offline: nothing can be opened\n");
-  plat::native::useNetwork(!offline);
   // localStorage (the settings, the progress …) kept in the app's own folder
   if (char* pref = SDL_GetPrefPath("MaurerAnton", "fahrsim2")) {
     plat::native::keepLocalStorage(std::string(pref) + "localStorage.txt");

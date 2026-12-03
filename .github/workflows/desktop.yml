@@ -1,0 +1,262 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# The desktop apps (docs/SDL.md, "Desktop"): fahrsim-sdl for Linux, Windows and macOS, each packaged
+# with what it needs beside it (web/, fonts/, the libraries) and each run once from its package on the
+# runner – software rendering, the map over the network – until the drive is drawn; the picture is
+# checked (tools/ci/check-shot.py: the 3D world with the HUD over it) and kept.  Nothing is released.
+#
+#   Linux:   GCC 14, SDL3 (built here, static), Mesa's EGL/GLES (the system's) – a tar.gz; checked under Xvfb (llvmpipe)
+#   Windows: MSYS2 CLANG64 (clang, libc++), its SDL3; OpenGL ES 3 is ANGLE (MSYS2's angleproject, Direct3D 11) – a zip
+#   macOS:   Homebrew's LLVM clang (its libc++ bundled), SDL3 (built here, static), ANGLE (vcpkg, tools/ci/angle.sh: Metal) – an unsigned .app, zipped (arm64)
+name: desktop
+
+on:
+  push:
+    # (v22/apps: until this file is on main, workflow_dispatch cannot reach it – the lane's pushes run it)
+    branches: [main, v22/apps]
+    paths-ignore: ["web/parts/**", "docs/**", "**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SDL_TAG: release-3.4.20
+
+jobs:
+  linux:
+    name: Linux (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ninja-build zlib1g-dev libpng-dev libegl-dev libgles-dev g++-14 \
+            xvfb xauth libegl-mesa0 libgl1-mesa-dri \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
+            libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev libpulse-dev libasound2-dev libpipewire-0.3-dev \
+            libudev-dev libdbus-1-dev libibus-1.0-dev
+          echo "COMMIT=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
+      - name: SDL3 (static)
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 -b "$SDL_TAG" https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl"
+          cmake -S "$RUNNER_TEMP/sdl" -B "$RUNNER_TEMP/build-sdl" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+            -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3"
+          cmake --build "$RUNNER_TEMP/build-sdl"
+          cmake --install "$RUNNER_TEMP/build-sdl" > /dev/null
+      - name: Build
+        env:
+          CC: gcc-14
+          CXX: g++-14
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAHRSIM_OPT=-O2 -DFS_SDL3=ON -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdl3"
+          cmake --build build -t fahrsim-sdl -j4
+      - name: Package
+        run: |
+          set -euo pipefail
+          name="drivesim-${COMMIT}-linux-x86_64"
+          mkdir -p "dist/$name"
+          cp build/fahrsim-sdl "dist/$name/drivesim"
+          strip "dist/$name/drivesim"
+          cp -r web "dist/$name/web"
+          mkdir -p "dist/$name/fonts" && cp third_party/fonts/*.ttf third_party/fonts/OFL-*.txt "dist/$name/fonts/"
+          cp LICENSE NOTICE.md "dist/$name/"
+          cp tools/ci/README-desktop.txt "dist/$name/README.txt"
+          ldd "dist/$name/drivesim"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          ls -la dist
+      - name: Rendered? (Xvfb, Mesa's llvmpipe)
+        run: |
+          mkdir -p check && tar -C check -xzf "dist/drivesim-${COMMIT}-linux-x86_64.tar.gz"
+          xvfb-run -a -s "-screen 0 1280x720x24" tools/ci/desktop-render-check.sh "check/drivesim-${COMMIT}-linux-x86_64/drivesim" shots/linux 300
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drivesim-${{ env.COMMIT }}-linux-x86_64
+          path: dist/drivesim-${{ env.COMMIT }}-linux-x86_64.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drivesim-${{ env.COMMIT }}-linux-x86_64-check
+          path: shots/linux
+          if-no-files-found: warn
+
+  windows:
+    name: Windows (x86_64)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: >-
+            git unzip zip
+            mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-cmake mingw-w64-clang-x86_64-ninja
+            mingw-w64-clang-x86_64-pkgconf mingw-w64-clang-x86_64-sdl3 mingw-w64-clang-x86_64-libpng
+            mingw-w64-clang-x86_64-zlib mingw-w64-clang-x86_64-llvm mingw-w64-clang-x86_64-python
+            mingw-w64-clang-x86_64-angleproject
+      - name: Build
+        run: |
+          echo "COMMIT=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
+          clang++ --version
+          ls /clang64/bin/libEGL.dll /clang64/bin/libGLESv2.dll /clang64/lib/libEGL.dll.a
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAHRSIM_OPT=-O2 -DFS_SDL3=ON \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DFS_ANGLE_DIR="$(cygpath -m /clang64)"
+          cmake --build build -t fahrsim-sdl -j4
+      - name: Package
+        run: |
+          set -euo pipefail
+          name="drivesim-${COMMIT}-windows-x86_64"
+          d="dist/$name"
+          mkdir -p "$d"
+          cp build/fahrsim-sdl.exe "$d/DriveSim.exe"
+          llvm-strip "$d/DriveSim.exe"
+          # (the libraries it needs from MSYS2: SDL3, ANGLE's libEGL and libGLESv2, libc++, libpng, zlib …)
+          ldd "$d/DriveSim.exe" | awk '/\/clang64\// {print $3}' | sort -u | while read -r dll; do cp "$dll" "$d/"; done
+          cp -n /clang64/bin/libEGL.dll /clang64/bin/libGLESv2.dll "$d/"
+          ldd /clang64/bin/libGLESv2.dll | awk '/\/clang64\// {print $3}' | sort -u | while read -r dll; do cp -n "$dll" "$d/"; done
+          cp -r web "$d/web"
+          mkdir -p "$d/fonts" "$d/licences" && cp third_party/fonts/*.ttf third_party/fonts/OFL-*.txt "$d/fonts/"
+          for p in angleproject sdl3 libpng zlib; do [ -d "/clang64/share/licenses/$p" ] && cp -r "/clang64/share/licenses/$p" "$d/licences/"; done
+          cp LICENSE NOTICE.md "$d/"
+          cp tools/ci/README-desktop.txt "$d/README.txt"
+          ldd "$d/DriveSim.exe"
+          (cd dist && zip -q -r "$name.zip" "$name")
+          ls -la dist "$d"
+      - name: Rendered? (ANGLE, Direct3D 11 – WARP on the runner)
+        run: |
+          mkdir -p check && (cd check && unzip -q "../dist/drivesim-${COMMIT}-windows-x86_64.zip")
+          # (only what the package has: not MSYS2's libraries)
+          export PYTHON=/clang64/bin/python3 PATH="/usr/bin:/c/Windows/system32:/c/Windows"
+          tools/ci/desktop-render-check.sh "check/drivesim-${COMMIT}-windows-x86_64/DriveSim.exe" shots/windows 300 || {
+            echo "--- again with ANGLE on WARP"
+            ANGLE_DEFAULT_PLATFORM=warp tools/ci/desktop-render-check.sh "check/drivesim-${COMMIT}-windows-x86_64/DriveSim.exe" shots/windows-warp 300
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drivesim-${{ env.COMMIT }}-windows-x86_64
+          path: dist/drivesim-${{ env.COMMIT }}-windows-x86_64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drivesim-${{ env.COMMIT }}-windows-x86_64-check
+          path: shots
+          if-no-files-found: warn
+
+  macos:
+    name: macOS (arm64)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          brew install ninja libpng pkgconf coreutils llvm dylibbundler
+          echo "COMMIT=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
+          # (the newest Xcode for the SDK; the game is compiled by Homebrew's clang – Apple's is behind on C++26,
+          #  as MSYS2's clang on Windows is not)
+          x="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"; sudo xcode-select -s "$x"
+          "$(brew --prefix llvm)/bin/clang++" --version
+      - name: ANGLE (vcpkg) from the cache
+        id: angle-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/angle
+          key: angle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci/angle.sh') }}
+      - name: ANGLE (OpenGL ES 3 over Metal; built once, then cached)
+        run: tools/ci/angle.sh "$HOME/angle"
+      # (kept at once – also when a later step fails)
+      - name: ANGLE into the cache
+        if: steps.angle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/angle
+          key: angle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci/angle.sh') }}
+      - name: SDL3 (static)
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 -b "$SDL_TAG" https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl"
+          cmake -S "$RUNNER_TEMP/sdl" -B "$RUNNER_TEMP/build-sdl" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+            -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3"
+          cmake --build "$RUNNER_TEMP/build-sdl"
+          cmake --install "$RUNNER_TEMP/build-sdl" > /dev/null
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAHRSIM_OPT=-O2 -DFS_SDL3=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdl3" -DFS_ANGLE_DIR="$HOME/angle" -DPKG_CONFIG_EXECUTABLE="$(brew --prefix)/bin/pkg-config" \
+            -DCMAKE_C_COMPILER="$(brew --prefix llvm)/bin/clang" -DCMAKE_CXX_COMPILER="$(brew --prefix llvm)/bin/clang++" \
+            -DCMAKE_EXE_LINKER_FLAGS="-L$(brew --prefix llvm)/lib/c++ -L$(brew --prefix llvm)/lib/unwind -lunwind -Wl,-rpath,@executable_path/../Frameworks"
+          # (every error at once: -k 0)
+          cmake --build build -t fahrsim-sdl -j4 -- -k 0
+          otool -L build/fahrsim-sdl
+      - name: Package (DriveSim.app, unsigned – signed ad hoc only; macOS 15 or newer)
+        run: |
+          set -euo pipefail
+          name="drivesim-${COMMIT}-macos-arm64"
+          app="dist/$name/DriveSim.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources/fonts"
+          cp build/fahrsim-sdl "$app/Contents/MacOS/DriveSim"
+          strip -x "$app/Contents/MacOS/DriveSim"
+          a="$HOME/angle"
+          cp "$a"/lib/*.dylib "$app/Contents/Frameworks/"
+          # (Homebrew's libraries it links – LLVM's libc++ (the system's is older than the code needs), libpng –
+          #  go into Frameworks/ with what they need in turn, found through the rpath.  libc++ is linked as a
+          #  library of its own, not statically: ANGLE uses the system's, and the two must not mix in one image)
+          dylibbundler -of -b -x "$app/Contents/MacOS/DriveSim" -d "$app/Contents/Frameworks/" -p @executable_path/../Frameworks/ \
+            -s "$a/lib" -s "$(brew --prefix llvm)/lib/c++" -s "$(brew --prefix llvm)/lib/unwind"
+          # (each image gets exactly one rpath – dylibbundler adds its own, and dyld refuses an LC_RPATH twice):
+          #  the program looks in Frameworks/, each library beside itself (ANGLE's libraries ask for @rpath/…)
+          onerpath() {
+            for r in $(otool -l "$1" | awk '/cmd LC_RPATH/ {getline; getline; print $2}'); do install_name_tool -delete_rpath "$r" "$1"; done
+            install_name_tool -add_rpath "$2" "$1"
+            otool -l "$1" | awk '/cmd LC_RPATH/ {getline; getline; print "  rpath: " $2}'
+          }
+          onerpath "$app/Contents/MacOS/DriveSim" "@executable_path/../Frameworks"
+          for lib in "$app"/Contents/Frameworks/*.dylib; do onerpath "$lib" "@loader_path"; done
+          ls -la "$app/Contents/Frameworks"
+          for lib in "$app"/Contents/Frameworks/*.dylib; do echo "== $lib"; otool -L "$lib" | tail -n +2; done
+          cp -r web "$app/Contents/Resources/web"
+          cp third_party/fonts/*.ttf third_party/fonts/OFL-*.txt "$app/Contents/Resources/fonts/"
+          mkdir -p "$app/Contents/Resources/licences/angle" && cp "$a"/licences/* "$app/Contents/Resources/licences/angle/"
+          cp LICENSE NOTICE.md "$app/Contents/Resources/"
+          cp tools/ci/README-desktop.txt "dist/$name/README.txt"
+          sed "s/@VERSION@/$(git describe --tags --match 'v*' | sed 's/^v//')/" tools/ci/Info.plist > "$app/Contents/Info.plist"
+          codesign --force --deep -s - "$app"
+          otool -L "$app/Contents/MacOS/DriveSim"
+          (cd dist && ditto -c -k --keepParent "$name" "$name.zip")
+          ls -la dist
+      - name: Rendered? (ANGLE on Metal)
+        run: |
+          mkdir -p check && ditto -x -k "dist/drivesim-${COMMIT}-macos-arm64.zip" check
+          p="check/drivesim-${COMMIT}-macos-arm64/DriveSim.app/Contents/MacOS/DriveSim"
+          PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH" tools/ci/desktop-render-check.sh "$p" shots/macos 300 || {
+            # (where it fell: the debugger's backtrace, and macOS's crash report)
+            echo "--- under lldb"
+            lldb --batch -o run -k "thread backtrace all" -k quit -- "$p" --frames=60 --mute --novsync 2>&1 | tail -150 | tee shots/macos/lldb.txt
+            ls -t ~/Library/Logs/DiagnosticReports/ 2>/dev/null | head -5
+            f="$(ls -t ~/Library/Logs/DiagnosticReports/DriveSim* 2>/dev/null | head -1)"; [ -n "$f" ] && cp "$f" shots/macos/ && head -120 "$f"
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drivesim-${{ env.COMMIT }}-macos-arm64
+          path: dist/drivesim-${{ env.COMMIT }}-macos-arm64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drivesim-${{ env.COMMIT }}-macos-arm64-check
+          path: shots
+          if-no-files-found: warn

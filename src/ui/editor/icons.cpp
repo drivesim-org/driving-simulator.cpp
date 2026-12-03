@@ -91,6 +91,13 @@ const Drawing DRAWINGS[] = {
     {"paste", "<rect x='5' y='4' width='14' height='17' rx='2'/><path d='M9 4V3h6v1M9 11h6M9 15h6'/>"},
     {"section", "<path d='M2 16h20M2 16v-3h4v3M18 16v-3h4v3M9 16v-1M12 16v-1M15 16v-1'/><path d='M6 13h12'/>"},
     // --- lane A (R2): end ---
+    // --- lane C (R3): a junction (crossroads), a zebra crossing, a crossing without markings, a hump, a build-out ---
+    {"junction", "<path d='M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6'/>"},
+    {"zebra", "<path d='M3 5h18M3 19h18'/><path d='M5 8v8M9.5 8v8M14 8v8M18.5 8v8' stroke-width='2.6'/>"},
+    {"crossing", "<path d='M3 5h18M3 19h18'/><path d='M5 8v8M19 8v8' stroke-dasharray='2 2'/><circle cx='12' cy='9' r='1.6'/><path d='M12 11v4M10 17l2-2 2 2'/>"},
+    {"hump", "<path d='M2 17h5c2 0 3-6 5-6s3 6 5 6h5'/><path d='M2 20h20'/>"},
+    {"buildout", "<path d='M3 4h18M3 20h7c1 0 2-1 2-3v-2c0-2 1-3 2-3h7'/><circle cx='16' cy='16' r='2'/>"},
+    // --- lane C (R3): end ---
 };
 
 }  // namespace

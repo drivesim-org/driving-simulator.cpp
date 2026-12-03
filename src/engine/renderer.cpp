@@ -795,7 +795,10 @@ struct Renderer::Impl {
     const bool shadows = r.shadowMap.enabled && lights.dirShadows > 0 && lit;
     const bool tone = r.toneMapping && screen && m.toneMapped;
     const bool normals = g.normal() != nullptr;
+    // (three.js: vertexAlphas – vertex colours with an alpha)
+    const bool alphas = m.vertexColors && g.color() && g.color()->itemSize == 4;
     uint32_t variant = (instanced ? 1u : 0) | (instColor ? 2u : 0) | (fog ? 4u : 0) | (shadows ? 8u : 0) | (tone ? 16u : 0) | (screen ? 32u : 0) | (normals ? 64u : 0) |
+                       (alphas ? 128u : 0) |
                        (static_cast<uint32_t>(lights.dir.size()) << 8) | (static_cast<uint32_t>(lights.hemi.size()) << 12) |
                        (static_cast<uint32_t>(lights.spot.size()) << 16) | (static_cast<uint32_t>(lights.point.size()) << 20) |
                        (static_cast<uint32_t>(lights.dirShadows) << 24);
@@ -815,6 +818,7 @@ struct Renderer::Impl {
     p.alphaMap = m.alphaMap != nullptr;
     p.emissiveMap = m.emissiveMap != nullptr && (m.type == MaterialType::Lambert || m.type == MaterialType::Phong);
     p.vertexColors = m.vertexColors;
+    p.vertexAlphas = alphas;
     p.instancing = instanced;
     p.instancingColor = instColor;
     p.fog = fog;
@@ -1440,6 +1444,12 @@ void Renderer::setViewport(int x, int y, int width, int height) {
   d_->vp[3] = static_cast<int>(std::lround(height * pixelRatio_));
 }
 void Renderer::resetViewport() { d_->viewportSet = false; }
+Vector4& Renderer::getCurrentViewport(Vector4& target) const {
+  if (target_) target.set(0, 0, target_->width, target_->height);
+  else if (d_->viewportSet) target.set(d_->vp[0], d_->vp[1], d_->vp[2], d_->vp[3]);
+  else target.set(0, 0, bufferWidth(), bufferHeight());
+  return target;
+}
 void Renderer::setScissor(int x, int y, int width, int height) {
   d_->scissor[0] = static_cast<int>(std::lround(x * pixelRatio_));
   d_->scissor[1] = static_cast<int>(std::lround(y * pixelRatio_));
@@ -1634,6 +1644,10 @@ void Renderer::render(Scene&, Camera&) {}
 void Renderer::setRenderTarget(const RenderTargetPtr& target) { target_ = target; }
 void Renderer::setViewport(int, int, int, int) {}
 void Renderer::resetViewport() {}
+Vector4& Renderer::getCurrentViewport(Vector4& target) const {
+  target.set(0, 0, bufferWidth(), bufferHeight());
+  return target;
+}
 void Renderer::setScissor(int, int, int, int) {}
 void Renderer::setScissorTest(bool) {}
 void Renderer::clear(bool, bool) {}

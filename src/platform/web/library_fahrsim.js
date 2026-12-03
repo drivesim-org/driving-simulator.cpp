@@ -463,6 +463,10 @@ addToLibrary({
       case 34: x.clearRect(a, b, d, e); break;
       case 35: x.fillStyle = FSD.grads[a]; break;
       case 36: x.strokeStyle = FSD.grads[a]; break;
+      case 37:
+        if (x.roundRect) x.roundRect(a, b, d, e, [f, g, h, i]);
+        else x.rect(a, b, d, e);
+        break;
     }
   },
   fsc_str__deps: ['$FSD'],

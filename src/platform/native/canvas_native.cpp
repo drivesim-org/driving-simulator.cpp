@@ -486,6 +486,47 @@ void roundRectPath(Ctx& c, double x, double y, double w, double h, double r) {
   devMove(c, x, y);
 }
 
+/**
+ * roundRect with a radius for each corner (top left, top right, bottom right, bottom left): where two radii of a side
+ * add up to more than the side, all are made smaller by the same factor (as the canvas standard says)
+ */
+void roundRectPath4(Ctx& c, double x, double y, double w, double h, double tl, double tr, double br, double bl) {
+  if (w < 0) {
+    x += w;
+    w = -w;
+    std::swap(tl, tr);
+    std::swap(bl, br);
+  }
+  if (h < 0) {
+    y += h;
+    h = -h;
+    std::swap(tl, bl);
+    std::swap(tr, br);
+  }
+  tl = std::max(0.0, tl);
+  tr = std::max(0.0, tr);
+  br = std::max(0.0, br);
+  bl = std::max(0.0, bl);
+  double k = 1;
+  for (const auto& [sum, side] : {std::pair{tl + tr, w}, std::pair{br + bl, w}, std::pair{tl + bl, h}, std::pair{tr + br, h}})
+    if (sum > side && sum > 0) k = std::min(k, side / sum);
+  tl *= k;
+  tr *= k;
+  br *= k;
+  bl *= k;
+  devMove(c, x + tl, y);
+  devLine(c, x + w - tr, y);
+  if (tr > 0) addArc(c, x + w - tr, y + tr, tr, tr, 0, -PI / 2, PI / 2);
+  devLine(c, x + w, y + h - br);
+  if (br > 0) addArc(c, x + w - br, y + h - br, br, br, 0, 0, PI / 2);
+  devLine(c, x + bl, y + h);
+  if (bl > 0) addArc(c, x + bl, y + h - bl, bl, bl, 0, PI / 2, PI / 2);
+  devLine(c, x, y + tl);
+  if (tl > 0) addArc(c, x + tl, y + tl, tl, tl, 0, PI, PI / 2);
+  devClose(c);
+  devMove(c, x, y);
+}
+
 /** a rectangle as a path of its own (fillRect, strokeRect, clearRect) */
 PathPtr rectDevice(const M& m, double x, double y, double w, double h) {
   PathPtr p = newPath();
@@ -953,6 +994,9 @@ void num(int ctx, int op, double a, double b, double c_, double d, double e, dou
       break;
     case RoundRect:
       if (finite({a, b, c_, d, e})) roundRectPath(c, a, b, c_, d, e);
+      break;
+    case RoundRect4:
+      if (finite({a, b, c_, d, e, f, g, h})) roundRectPath4(c, a, b, c_, d, e, f, g, h);
       break;
     case QuadTo:
       if (finite({a, b, c_, d})) devQuad(c, a, b, c_, d);

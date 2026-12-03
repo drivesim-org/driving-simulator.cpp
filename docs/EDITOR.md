@@ -1272,6 +1272,36 @@ edits all at once). The road tool has four views of the same data:
   texts, bus-stop zigzags, parking bays, signs that belong to the road, lamps (spacing), where the limit or the zone
   changes; drag to move along, tap "+" to add.
 
+  As built (R3, lane C – `src/editor/tools/junction{.h,.cpp,_edit.cpp}`, `src/ui/editor/junction.{h,cpp}`): a tap into
+  the area of a junction of three roads or more selects the **junction** (kind `node`; a road's inspector also has
+  "Junction at its start / end"; a tap into a junction with lights still selects its lights, S4).  Its sheet has four
+  tabs, one shown at a time: **Right of way** – each arm with an arrow pointing where it lies and its road's name,
+  Priority · Give way · Stop · Right before left (one step: the junction's `arms` written whole, its control `t`
+  follows – all right before left `CTRL_RBL`, any sign `CTRL_SIGNS`; lights, roundabouts, merges keep theirs), and
+  **the signs follow** in the same step where the tiles are loaded (`junctionSignOps`: a post of the priority family
+  205 / 206 / 301 / 306 read by who comes on that arm, within 30 m of its line, gets the plate the role wants, or loses
+  it – the post with it if it was its only plate – where the arm is right before left now; an arm with a role and no
+  such post gets one, on the right, 2 m before the line), and the distance of its line (`ArmJson.sl`, ±0.5 m);
+  **Turns** – from each arm a switch per arm to leave on (the road's `bn`: via junction, to road; written without
+  `was`, the world keeps them in another order); **Corners** – each corner's radius ±1 m (`fr` written whole; where
+  its roads end, `ca`/`cb`, worked out with the radii wanted – `cutsWithRadii` in `world/cutsanew.h`, as far as the
+  roads leave room); **Crossings** – none / a crossing without markings / a zebra over each arm, its middle 2.5 m
+  beyond the junction's rim, 4 m wide (the road's `x`).  "Move" with a drag puts the junction elsewhere (`set` of its
+  x, z – lane A's applier: its roads' ends go with it; not into another chunk).  A junction's change is made anew in
+  the world with the roads of its arms (`Editor::regen` queues them; their chunks are read with every patch applied
+  and put in through `MapLoader::edit`): the lanes' conflicts (who yields), the rule monitor, the traffic and the
+  autopilot have it at once, the picture (give-way lines, corners) is meshed anew.
+  **Along the road** (5.5 (d)), under a road's rows: a bar from its start to its end with a mark for each thing on it
+  and a row each – zebra crossings, crossings without markings, pedestrian lights (shown, not changed), speed humps,
+  raised tables, bumps, cushions (`cm`), build-outs (`bo`, with a beacon, 5 m) – moved along by 2 m steps, taken
+  away; buttons add one where the road was tapped (kept off its junctions' areas); the marks are pins over the
+  picture.  `cm`, `bo`, `mk`, `zz`, `zs`, `rt` now make the road's picture anew (`roadMemberShows`).  The people on
+  foot use a new zebra at once (they walk to `Edge::xings`), the cars stop for whoever waits at it or is on it.
+  Build-outs are written from what the road keeps of them (`Edge::narrow`): an entry the road had no room for (it
+  never showed) is dropped with the next change.  **Not yet (2.3.0):** the control type as its own choice (lights /
+  roundabout made or taken away), turn lanes and arrows, islands and the width of a crossing, road texts, bus-stop
+  zigzags, parking bays, lamps and limit changes in the strip, dragging the strip's marks.
+
 **Quick fixes** (the request's "overlapping, wrongly modelled pavement, quick and great to fix") – one-tap actions
 on a selection, each a short list of ordinary ops:
 
@@ -1335,8 +1365,8 @@ As built in S1 (`src/editor/tools/sign.{h,cpp}`, `src/ui/editor/signs.{h,cpp}`, 
   session through `MapLoader::edit`, and lanes, rule monitor and traffic have it at once. **One-way signs** (round
   2): "no entry" (267) – for the direction that reads it – and the arrow of 220-10 / 220-20 where it points along the
   road offer "Make … a one-way street"; the lanes follow as the road inspector's "direction" does (`roadChange`).
-  Priority signs (205, 206, 301, 306) are roles of junction arms: a junction's record cannot be changed by the editor
-  yet (no `set` on a node is made anew in the world), so they wait for the junction inspector (R3).
+  Priority signs (205, 206, 301, 306) are roles of junction arms: the junction view (R3, 5.5 "As built (R3)") sets the
+  role and the signs follow it there.
 - **The other direction** (round 2; `roadSignOffer` / `placeRoadSigns` in `tools/sign`, `SignUi::drawRoad`): a road
   (or several) selected whose limit or zone a patch of the player's changed has the button "Put up the signs for
   this: n" – one step that puts a post where each such road begins, for each direction that is driven, on the right
@@ -1787,7 +1817,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **S7 Areas and game data I** ✔ (5.7 and 5.8 "as built") | area tool with rules (zones 30/20/10/7/5 with their signs, built-up, lit, traffic and people amount, lights' failure rate, no trees, who may not use the roads, road-works rate, the ground's cover – "no grass"); an area picked by a tap, its outline reshaped; a road-works site at an exact place; petrol prices per station; set routes (new, changed, deleted, the game's own switched off or laid anew) – left: see the end of 5.7 "as built" | M–L | F, S2 | 2.2.0 |
 | **R1 Road generator** (stages 1–4 ✔) | **built:** `src/worldgen/meshacc`, `parking` (the bays), `roadmesh` (all of `roadmesh.ts`: surfaces, kerbs, pavements, verges, bridges, junctions, markings, arrows, crossings) – compared line by line with the original's output on 535 roads and 481 junctions of the real map (`tools/diff/worldgen_road.ts`, `worldgen_road_test`); junction areas are cut by `worldgen/earcut` – earcut 3.2.4 translated, the version the map's build uses (the engine's is three.js's copy of 3.0.2, which cuts 38 of these junctions into other triangles); `TileManager::overlay`; the editor's live regeneration of a changed cross-section and the same at load for whoever plays with the patch (`roadregen`). Round 2: `streetpaint` and `median` (compared with the original's output on every road and junction of the chunk that has any, and on six roads given made-up tables, build-outs, zigzags and texts), `roadside`'s `kerbedBox`, bridges' structures in the overlay, junctions' corners and stop lines that follow a wider road (4.9 "As built"). **To come:** `islands` and `roadside`'s frontage (they need OpenStreetMap's data: see 4.9), terrain conform (R5), time slices | XL | F2 | 2.3.0 |
 | **R2 Cross-section editor** | the section strip, presets, width handles, parking strips, kerbs, verges, cycle lanes, **remove separation**, one-way ↔ two-way, lane counts, quick fixes | L | R1 (the strip and its model can be built before R1 lands) | 2.3.0 |
-| **R3 Lines and junctions** | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |
+| **R3 Lines and junctions** (junction view, zebras, calming ✔ – 5.5 "As built (R3)") | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |
 | **R4 Pavements, paths, parking fields** | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |
 | **R5 Terrain** | brushes, mountain, ramps, roads keep/follow, raster ops and sections | M–L | F2 | 2.3.0 |
 | **R6 Validation** | the findings table of 4.8 with fixes, "fix all on this road" | M | R2, R3 | 2.3.0 |

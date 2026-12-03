@@ -138,7 +138,7 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
     if (!area.empty()) selectArea(area);
   }
   // (lane C, S4: a tap into the middle of a junction with lights – or onto a crossing with a light – means the lights)
-  if (selected && selected->kind == "edge" && host_.map) {
+  if (selected && (selected->kind == "edge" || selected->kind == "node") && host_.map) {
     const int controller = signalNear(host_.map->world, selected->x, selected->z, 8);
     if (controller >= 0) selectSignal(controller);
   }
@@ -301,6 +301,21 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
       }
     }
     // --- lane A (R2): end ---
+    // --- lane C (R3): a junction's record changed (its arms' roles, stop lines, corners): it comes with the roads of its arms ---
+    if (kind == "node" && o.op == "set" && host_.map) {
+      const World& w = host_.map->world;
+      const Node* n = o.t.n >= 0 ? w.nodes[o.t.n] : nullptr;
+      if (n && !n->stub)
+        for (const Arm* a : n->arms) {
+          patch::Ref r;
+          r.k = "edge";
+          r.n = a->edge->id;
+          netQueue_.push_back(r);
+        }
+      netShows_ = true;
+      continue;
+    }
+    // --- lane C (R3): end ---
     if (bakedKind(kind))
       // (lane B, B1: a new building is listed in the tile its record names)
       for (const std::string& key : o.op == "add" && o.v.at("tile").isString() ? std::vector<std::string>{o.v.at("tile").str} : bakedTiles(o.t)) {
@@ -556,6 +571,8 @@ Task<void> Editor::regenNet() {
     }
     netBusy--;
     // (the road selected is another object now)
+    // (lane C, R3: … and so is the junction selected)
+    if (selected && selected->kind == "node") reselect(patch::Ref(selected->ref));
     if (selected && selected->kind == "edge") {
       // (found again with the others; a road that is not there any more leaves the selection)
       reselect(patch::Ref(selected->ref));
@@ -707,6 +724,8 @@ bool Editor::changeRoads(const std::function<Json(const Thing& road)>& by) {
 bool Editor::moveTo(double x, double z) {
   // (lane B, B1: a building is moved by its outline – editor/tools/building.h)
   if (selected && selected->kind == "building" && selected->editable()) return moveBuilding(*this, round2(x) - selected->x, round2(z) - selected->z);
+  // (lane C, R3: a junction – the ends of its roads go with it)
+  if (selected && selected->kind == "node" && selected->editable()) return moveJunction(x, z);
   if (!selected || !selected->editable() || !listKind(selected->kind)) return false;
   const Thing t = *selected;
   x = round2(x);

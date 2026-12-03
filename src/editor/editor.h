@@ -296,6 +296,36 @@ class Editor {
   bool changeRoads(const std::function<Json(const Thing& road)>& change);
   // --- lane A (R2): end ---
 
+  // --- lane C (R3): junctions and what lies along a road (editor/tools/junction_edit.cpp, editor/tools/junction.h) ---
+  /** A junction becomes the selection (kind 'node'); false: it is not loaded, or it is only the end of a loaded road. */
+  bool selectJunction(int node);
+  /**
+   * The selected junction: who gives way on arm `arm` (ROLE_PRIORITY, ROLE_YIELD, ROLE_STOP, ROLE_RBL) – its control
+   * follows (all right before left: CTRL_RBL; else signs), and so do the signs at its arms where the tiles are loaded
+   * (205, 206, 306 put up, replaced or taken away – junctionSignOps).  One step.
+   */
+  bool setArmRole(int arm, int role);
+  /** The selected junction: may who comes on arm `from` leave on arm `to` (the road's `bn`)?  One step. */
+  bool setTurnAllowed(int from, int to, bool allowed);
+  /** The selected junction: the radius of corner `corner` (between arm i and i+1, m; 0: sharp) – where its roads end follows.  One step. */
+  bool setCornerRadius(int corner, double radius);
+  /** The selected junction: how far from it the stop / give-way line of arm `arm` lies (m; 0: at the junction's rim). */
+  bool setStopLine(int arm, double metres);
+  /** The selected junction to another place – the ends of its roads go with it (one step; not into another piece of the network). */
+  bool moveJunction(double x, double z);
+  /** The crossing for people on foot over arm `arm` of the selected junction: XING_UNMARKED, XING_ZEBRA, or -1 none.  One step. */
+  bool setArmCrossing(int arm, int kind);
+  /**
+   * Along the selected road (docs/EDITOR.md 5.5 (d)): a crossing ('zebra' | 'crossing'), traffic calming ('hump' |
+   * 'table' | 'bump' | 'cushion') or a build-out ('buildout', on side +1 left of a → b or −1 right) at `s` metres from
+   * its start; moved to another station; taken away.  One step each.  `index`: its place among the road's of its
+   * family (editor/tools/junction.h roadFeatures).
+   */
+  bool addRoadFeature(const std::string& kind, double s, int side = -1);
+  bool moveRoadFeature(const std::string& kind, int index, double s);
+  bool removeRoadFeature(const std::string& kind, int index);
+  // --- lane C (R3): end ---
+
  private:
   EditorHost host_;
   std::unordered_map<std::string, bool> hidden_;
@@ -310,6 +340,8 @@ class Editor {
   /** (lane A) makes `roads_`, told which paint the patches take away */
   void makeRoads();
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  /** (lane C, R3) members of a road's record set in one step (`v`; what they are now: `was`) – the road selected afterwards */
+  bool setRoadMembers(const Edge& e, Json v, Json was, const std::string& label);
 
   /** S2: a member of every thing selected / of the roads selected (the road tool says which members that sets) */
   bool setAll(const std::string& key, const Json& value);

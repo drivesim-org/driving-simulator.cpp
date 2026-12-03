@@ -346,3 +346,17 @@
 .ed-sec-detail { display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
 .ed-sec-addlist, .ed-sec-presetlist { align-items: center; }
 .ed-sec-addlist > label { flex: 1 1 100%; font-size: 14px; color: var(--muted); }
+/* --- lane C (R3): the junction view and the strip along a road --- */
+.ed-jn-tabs { margin: 8px 0; }
+.ed-jn-body { display: flex; flex-direction: column; gap: 8px; }
+.ed-jn-arm { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+.ed-jn-name { display: flex; align-items: center; gap: 8px; }
+.ed-jn-name > .ed-icon, .ed-jn-exit > .ed-icon:first-child { transition: none; }
+.ed-btn.ed-jn-exit.ed-off { opacity: 0.65; text-decoration: line-through; }
+.ed-along { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ed-along > h4 { margin: 0; font-size: 15px; }
+.ed-along-bar { display: flex; align-items: center; gap: 6px; direction: ltr; }
+.ed-along-end { font-size: 12px; color: var(--muted); }
+.ed-along-line { position: relative; flex: 1 1 auto; height: 14px; border-radius: 7px; background: var(--line); }
+.ed-along-mark { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--accent); }
+.ed-along-row > label { display: flex; align-items: center; gap: 6px; }
