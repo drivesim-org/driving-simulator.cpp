@@ -76,6 +76,8 @@ const Record<std::string>& violationRefs() {
       {"distance", "§ 4 Abs. 1 StVO"},
       {"crash", "§ 1 Abs. 2 StVO"},
       {"crashObject", "§ 3 Abs. 1 StVO"},
+      // 2.2.0 (issue #3 item 1): the aeroplane crashed – the ground rule of the air traffic regulations
+      {"planeCrash", "§ 1 Abs. 1 LuftVO"},
       // class CE: the tasks of the practical test, and what the StVO asks of trucks
       {"ceLine", "Anlage 7 FeV, Nr. 2.1.4.5"},
       {"ceCorrections", "Anlage 7 FeV, Nr. 2.1.4.5"},
@@ -172,6 +174,8 @@ const char BOSTRAB_URL[] = "https://www.gesetze-im-internet.de/strabbo_1987/";
 const char FEV_URL[] = "https://www.gesetze-im-internet.de/fev_2010/";
 /** the criminal code (first aid: § 323c StGB, in the theory lessons) */
 const char STGB_URL[] = "https://www.gesetze-im-internet.de/stgb/";
+/** 2.2.0 (issue #3 item 1): the air traffic regulations, for the aeroplane's crash */
+const char LUFTVO_URL[] = "https://www.gesetze-im-internet.de/luftvo_2015/";
 
 bool digit(std::string_view s, size_t i) { return i < s.size() && s[i] >= '0' && s[i] <= '9'; }
 bool small(std::string_view s, size_t i) { return i < s.size() && s[i] >= 'a' && s[i] <= 'z'; }
@@ -238,9 +242,9 @@ bool matchAt(std::string_view s, size_t i, Match& m) {
   return false;
 }
 
-/** /\b(StVO|FeV|BOStrab|StGB)\b/.exec(s)?.[1] */
+/** /\b(StVO|FeV|BOStrab|StGB)\b/.exec(s)?.[1] – 2.2.0: and the LuftVO */
 std::string lawNamed(std::string_view s) {
-  static const std::string_view LAWS[] = {"StVO", "FeV", "BOStrab", "StGB"};
+  static const std::string_view LAWS[] = {"StVO", "FeV", "BOStrab", "StGB", "LuftVO"};
   for (size_t i = 0; i < s.size(); i++) {
     if (i > 0 && word(s, i - 1)) continue;
     for (std::string_view law : LAWS)
@@ -266,7 +270,7 @@ std::vector<CitationPart> citationParts(std::string_view ref) {
       // (a paragraph belongs to the law named after it: the StVO, the tram regulation BOStrab, the criminal code StGB)
       std::string law = lawNamed(ref.substr(i));
       if (law.empty()) law = "StVO";
-      url = std::string(law == "BOStrab" ? BOSTRAB_URL : law == "StGB" ? STGB_URL : STVO_URL) + "__" + m.paragraph + ".html";
+      url = std::string(law == "BOStrab" ? BOSTRAB_URL : law == "StGB" ? STGB_URL : law == "LuftVO" ? LUFTVO_URL : STVO_URL) + "__" + m.paragraph + ".html";
     } else {
       url = std::string(m.annexLaw == "FeV" ? FEV_URL : STVO_URL) + "anlage_" + m.annex + ".html";
     }

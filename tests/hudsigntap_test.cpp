@@ -46,7 +46,11 @@ HudState drive(double limit, int zone, bool junction) {
 }
 
 /** takes a tap in the browser: both classes of the stylesheet's rule, and shown */
-bool tappable(const dom::El& e) { return e.hasClass("signtap") && e.hasClass("has-sign") && e.style("display") != "none" && !e.hidden(); }
+bool tappable(const dom::El& e) {
+  const bool ok = e.hasClass("signtap") && e.hasClass("has-sign") && e.style("display") != "none" && !e.hidden();
+  if (!ok) std::fprintf(stderr, "not tappable: class \"%s\", display \"%s\", hidden %d\n", e.className().c_str(), e.style("display").c_str(), e.hidden() ? 1 : 0);
+  return ok;
+}
 
 }  // namespace
 
@@ -97,7 +101,7 @@ int main() {
       HudState s = drive(50, 30, true);
       s.speedKmh = kmh;
       hud.update(s, now += 0.6);
-      std::printf("%s, %.0f km/h: roundel \"%s\", zone \"%s\", prio \"%s\"\n", mode, kmh, roundel.className().c_str(), zone.className().c_str(), prio.className().c_str());
+      std::fprintf(stderr, "%s, %.0f km/h: roundel \"%s\", zone \"%s\", prio \"%s\"\n", mode, kmh, roundel.className().c_str(), zone.className().c_str(), prio.className().c_str());
       assert(tappable(roundel));
       assert(tappable(zone));
       assert(tappable(prio));
@@ -110,7 +114,7 @@ int main() {
     assert(asked[0] == *hud.limitSign && asked[1] == *hud.zoneSign && asked[2] == *hud.prioSign);
     // no limit on the road (the roundel says so): its sign is there all the same
     hud.update(drive(0, 0, false), now += 0.6);
-    std::printf("%s, no limit: roundel \"%s\"\n", mode, roundel.className().c_str());
+    std::fprintf(stderr, "%s, no limit: roundel \"%s\"\n", mode, roundel.className().c_str());
     if (hud.limitSign) assert(tappable(roundel));
     else assert(!roundel.hasClass("has-sign"));
     assert(!prio.hasClass("has-sign"));
