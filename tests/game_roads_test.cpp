@@ -475,12 +475,21 @@ int main() {
           PolySample s;
           samplePolyline(e->pl, e->len / 2, s);
           const int before = static_cast<int>(w.allEdges.size());
+          std::set<int> had;
+          for (const Edge* x : w.allEdges) had.insert(x->id);
           CHECK(ed.addRoad({s.x, s.z, s.x + s.tz * 30, s.z - s.tx * 30, s.x + s.tz * 60, s.z - s.tx * 60}, "street"), "a new road drawn from road %d", from);
           settle();
           const int made = game.app.patches->firstEdge;
           int newRoads = 0;
           for (const Edge* x : w.allEdges) newRoads += x->id >= made ? 1 : 0;
-          CHECK(newRoads >= 2 && static_cast<int>(w.allEdges.size()) >= before + 2, "the street cut and the new road there (%d new)", newRoads);
+          int lost = 0;
+          for (int id : had)
+            if (!w.edges[id]) {
+              lost++;
+              std::printf("road %d is gone\n", id);
+            }
+          std::printf("%d roads before, %zu after, %d new, %d gone\n", before, w.allEdges.size(), newRoads, lost);
+          CHECK(newRoads >= 2 && lost == 0, "the street cut and the new road there (%d new), no road lost (%d)", newRoads, lost);
           bool lanes = true;
           for (const Edge* x : w.allEdges)
             if (x->id >= made) lanes = lanes && game.lanes->edgeLanes[x->id] != nullptr;
