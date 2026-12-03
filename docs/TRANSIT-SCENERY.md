@@ -1,0 +1,129 @@
+# Transit scenery: the stops and the tram's way
+
+What is missing for trams to *look* like trams: everything that stands beside the rails and beside
+the road.  `sim/tramdrive`, `sim/rail`, `sim/timetable`, `ui/transitmap`, the tram bodies
+(`render/trams.cpp`) and the layout of a stop's furniture (`render/stopspot.cpp`) are ported; the
+scenery itself is not.  Two files of the original 1.7.7 are missing:
+
+| File | Lines | What it holds |
+| --- | --- | --- |
+| `src/render/stopmodels.ts` | 1852 | every model: the Zeichen 224 stop sign with its name, shelter, bench, bin, platforms, the Sh 7 board, both signal heads, the pantograph signs, the overhead line with its masts, the departure boards, and `mergeStatic` |
+| `src/render/transit.ts` | 816 | `TransitScene`: which stops exist near the camera, where each piece of furniture goes, the displays and their rows, the wire and signals along the track, the people waiting and boarding |
+
+Nothing of 2.1.1 comes from this document; 2.2.0 brings all of it (branch `stops/furniture`):
+every model of `stopmodels.ts` and `TransitScene`, wired into the game.  See "As built" at the end.
+
+## What is already there
+
+- `src/render/stopspot.{h,cpp}` — `StopSpot`, `clearOf`, `stopSpot`, `inTheWay`: the layout, no meshes.
+- Constants that already match: `SEAT_HEIGHT` 0.45 (`render/people.h:70`), `CONTACT_WIRE_HEIGHT` 5.6
+  (`render/trams.cpp:47`), the whole `STOP_FLAG` set (`world/types.h:180`).
+- `PeopleRenderer` sits already (`PersonPose::sit`) and only waits for seats to be given.
+- `sim/stopboards.{h,cpp}` — `servedAt`, `boardRows`, `clockText`, `displayAt`: the content of the
+  displays; only their drawing is missing.
+- Engine: `mergeGeometries`, `shapeGeometry`, `extrudeGeometry`, `latheGeometry`, `tubeGeometry`
+  (`engine/geometries.h`), vertex-colour materials, `canvasTexture` + the full 2D canvas
+  (`platform/canvas.h`), shader patches with uniforms (`Material::patch`).
+- The hook points in the game are marked already: `game_transit.cpp:49` "later: transit.setTimetable"
+  and `:61` "later: transit.setStops"; render modules are updated in `game_frame.cpp:500-560`.
+
+## Behaviour that has to be reproduced
+
+Distances and cadence from `transit.ts` (a test may well check them, so they are not free to choose):
+
+- **1** stop or track piece built per frame (`budget = 1`); stops within **320 m**, track pieces
+  within **420 m** of their bounding box; a stop only once the ground under it is known.
+- Big departure display awake within **130 m**, the small one within **80 m**; every display
+  refreshed every **20 s** of game time, or when the minute changes, or when the clock jumps back.
+- Furniture placed about the pole (along, back, in m): sign `(0, 0)`, shelter `(2.6, 1.6)` of width
+  3.6, bench `(−1.8, 1.4)`, bin `(0.9, 0.5)`, display `(−0.9, 0.6)`, the five waiting spots
+  `(k·1.1, 1.2 + (k&1)·0.5)` for k = −2…2.  The clearance search steps `sh` 0…8 by 0.5 and probes
+  `{−2.6, −0.9, 0, 2.6, 4.6}` × `{0.4, 1.6, 2.8}` with `inTheWay`.
+- Along the track: masts from `12 + (i%7)·3` m then every **35 m**, 2.6 m to the left of travel,
+  skipped where the ground is road (there span wires go); wire `CONTACT_WIRE_HEIGHT` above the rail,
+  messenger 0.6 m above it with a dropper every 4.5 m; switch signals at the ends where two ways
+  branch, 8 m before the end and 1.75 m to the right; tram signals inside lit junction nodes.
+- People: join within 35 m, at most 12 waiting at a place, arrivals every 15–55 s while fewer than 8
+  wait, alighting with a chance of 0.35 per door visit, boarding from within 60 m of an open door.
+
+## Order of work
+
+Cheapest first, so that each slice is testable without the next one:
+
+1. ✔ **`stopmodels`: core and the plain models** — `Kit`, `coloured`, `plate`, `face`, the
+   shared-geometry cache, `benchSeats`/`shelterSeats`, `bench`, `bin`, `stopBoard` (Sh 7),
+   `pantographSign` (St 5/6).  No canvas, no shader, no `mergeStatic`.  (`src/render/stopmodels.*`,
+   `tests/stopmodels_test.cpp` — sizes and seat points; `tools/dev/stopmodels_shot.cpp` draws each
+   model off screen, `tools/t.sh stopmodels_shot shot.png bench` for one close up and
+   `tools/t.sh stopmodels_shot page.html page` for every view in one page of pictures.)
+2. ✔ **`stopmodels`: the stop sign** — the 1024² page, the ref-counted name slots (copy the pattern of
+   `render/signs.cpp`), `stopSign`.  Needs an overload of `Ctx2D::roundRect` with four radii, since
+   the TS uses per-corner radii for the bus and tram pictograms.
+3. ✔ **`stopmodels`: `mergeStatic` / `releaseModel`** — everything above must first agree on how
+   "shared" and "release" are marked, because `Object3D::userData` is `std::map<std::string, double>`
+   (`engine.h:599`) and cannot hold a flag or a callback.  Plan: a geometry cache that owns shared
+   geometries (never disposed), and per-object an ownership list for the rest.
+4. ✔ **`stopmodels`: the shelter** — adds the Phong glass (`forceSinglePass` has no counterpart: either
+   two back-to-back panes or two passes by `renderOrder`) and the poster page.
+5. ✔ **`stopmodels`: the overhead line** — `catenaryMast`, `contactWire`.
+6. ✔ **`stopmodels`: both signal heads** — the glow page, a shader patch with the viewport-height
+   uniform (`Renderer` has no getter for the current viewport; take the drawing-buffer height once
+   per frame), `TramSignal`, `SwitchSignal`.
+7. ✔ **`stopmodels`: the platform** — own GLSL for kerb, tactile strip and slabs, custom attributes
+   `aPf`/`aSide`.
+8. ✔ **`stopmodels`: the departure board** — a canvas per awake board, falling back to a shared dark
+   screen material when it sleeps.
+9. ✔ **`transit.cpp`: `TransitScene`** — stops and track by distance with the budget of one, the
+   furniture placed at the offsets above, the displays fed from `sim/stopboards`, the wire, masts and
+   signals, and the waiting people (join, arrive, board, alight).  Wired at the two "later:" marks in
+   `game_transit.cpp` and updated next to `railActors->update` in `game_frame.cpp`.
+
+## Two things to decide rather than translate
+
+- **Ownership.** The original hangs `userData.shared`, `userData.dynamic` and `userData.release` on
+  objects and geometries.  The port needs a side table (or two fields on `Object3D`), and every
+  slice above must use it the same way — so it is decided at step 3 at the latest, but the geometry
+  cache of step 1 is already part of the answer.
+- **Text.** Names on the stop sign, the timetable case, the network map in the shelter and the two
+  displays all draw into canvases.  `Ctx2D` covers everything except per-corner `roundRect`; the
+  font list of the original (`FONT`) is German signage, and the port has its own precedents in
+  `render/fleet.cpp` and `render/signart.cpp` to follow instead.
+
+## Tests
+
+There is no upstream test for either file (only `tests/world/stopspot.test.ts`), so each slice gets a
+new test in `ds2/tests/`: the geometry of the models (bounding boxes against the dimensions they are
+drawn at), the seat points, and — once `TransitScene` exists — furniture that stands nowhere on a
+carriageway and masts that stand nowhere on a road, which is what `tests/stopspot_test.cpp` does for
+the layout today.
+
+## As built (2.2.0)
+
+- **Order.** Slices 2, 3 and 9 came first (so that a stop shows its sign, bench, bin and Sh 7 board in
+  the game early), then 5, 4, 6, 7, 8 – each one adding its part to `TransitScene` as its model came.
+- **Ownership (decided).** Geometries, materials and textures are `shared_ptr`s: what an object holds
+  goes when the last holder goes, so `userData.shared` and `userData.own` of the original have no
+  counterpart – nothing is disposed by hand, and the geometry cache (`sharedGeometry`) keeps the shared
+  ones.  Two marks remain, both in `userData` (a `double`): `"dynamic"` (signals, departure boards:
+  `mergeStatic` keeps them as they are) and `"release"` – the object has a release function, kept in a
+  table of `stopmodels.cpp` by the object's id; `releaseModel` runs and removes it, `mergeStatic` moves
+  the releases of what it folds onto its result.  Used by the stop sign (the place of its name on a page)
+  and the departure board (its canvas).
+- **Text.** The original's `FONT` list is kept as it is (as `render/signart.cpp` does); the native host
+  draws it with its own fonts.  `Ctx2D::roundRect` got the per-corner overload (`RoundRect4`, in the
+  web and the native canvas).
+- **Glass.** The engine had no `vertexAlphas` (a colour attribute of four: `USE_COLOR_ALPHA`); it has now
+  (renderer + shaders, three.js's rule).  `forceSinglePass` needs nothing: the renderer draws a
+  double-sided material in one pass anyway.
+- **Shaders.** Captured, not retyped: `tools/glsl/stops.mjs` → `platform` and `signalGlow` in
+  `render/glsl_gen.cpp`.  The glow's `uFsViewH` is set in `onBeforeRender` from the new
+  `Renderer::getCurrentViewport` (three.js's name).
+- **Game.** `Game::transit` (game.h), made in `Game::init` with the crowd's `toStop` / `standing` and its
+  own `onAlight` (game.cpp), `departuresFor` (game.cpp), `setTimetable` / `setStops` / `lines`
+  (game_transit.cpp), `setRail` and `update` with the player's bus (game_frame.cpp) – all in blocks
+  marked `[stops lane]`.  Not wired: `boardNear` (the start on foot at a board, game.ts:5513 – that
+  feature is not in the port yet).
+- **Tests.** `tests/stopmodels_test.cpp` (every model's size, the name pages, merging and releasing,
+  the signals' aspects, the boards' sleep); `tests/game_stops_test.cpp` (real map: the tram drives
+  along its line and the stops, wires and signals are built and dropped around it, nothing on a
+  carriageway, people waiting).  Pictures: `tools/t.sh stopmodels_shot page.html page`.

@@ -18,6 +18,7 @@
  */
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -152,6 +153,8 @@ class Ctx2D {
   void ellipse(double x, double y, double rx, double ry, double rotation, double a0, double a1, bool counterclockwise = false) const;
   void rect(double x, double y, double w, double h) const;
   void roundRect(double x, double y, double w, double h, double r) const;
+  /** roundRect(x, y, w, h, [top left, top right, bottom right, bottom left]) */
+  void roundRect(double x, double y, double w, double h, const std::array<double, 4>& radii) const;
   void quadraticCurveTo(double cx, double cy, double x, double y) const;
   void bezierCurveTo(double c1x, double c1y, double c2x, double c2y, double x, double y) const;
   void fill() const;
@@ -204,6 +207,7 @@ enum Op {
   BeginPath, ClosePath, MoveTo, LineTo, Arc, ArcTo, Ellipse, Rect, RoundRect, QuadTo, BezierTo, Fill, FillEvenOdd, Stroke, Clip,
   FillRect, StrokeRect, ClearRect,
   FillGradient, StrokeGradient,
+  RoundRect4,
   // str
   FillStyle = 100, StrokeStyle, LineCap, LineJoin, Font, TextAlign, TextBaseline, Direction, LetterSpacing, Composite, ShadowColor, Filter,
   FillText, FillTextMax, StrokeText, AddColorStop,
