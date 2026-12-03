@@ -12,6 +12,7 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -31,9 +32,14 @@ struct RoadNetHost {
   std::function<double()> reach;
 };
 
+class SectionStrip;
+
 class RoadNetTool {
  public:
   explicit RoadNetTool(RoadNetHost host);
+
+  /** the section strip at the top of a road's sheet (ui/editor/section.h) */
+  std::shared_ptr<SectionStrip> section;
 
   // --- a road's middle line changed: its points pulled about, one more, one fewer ---
   bool reshaping = false;
@@ -68,7 +74,7 @@ class RoadNetTool {
   void toolBar(const dom::El& into);
   /** The selected road's line while it is changed (over the picture). */
   std::vector<ShellOutline> outlines() const;
-  /** What can be done to the structure of a selected road (under its inspector's rows). */
+  /** What can be done to the structure of a selected road (under its inspector's rows); the section strip at its top. */
   void inspector(const dom::El& into, const Thing& thing);
 
  private:
