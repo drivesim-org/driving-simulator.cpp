@@ -198,7 +198,8 @@ jobs:
             -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdl3" -DFS_ANGLE_DIR="$HOME/angle" -DPKG_CONFIG_EXECUTABLE="$(brew --prefix)/bin/pkg-config" \
             -DCMAKE_C_COMPILER="$(brew --prefix llvm)/bin/clang" -DCMAKE_CXX_COMPILER="$(brew --prefix llvm)/bin/clang++" \
             -DCMAKE_EXE_LINKER_FLAGS="-nostdlib++ $(brew --prefix llvm)/lib/c++/libc++.a $(brew --prefix llvm)/lib/c++/libc++abi.a -Wl,-rpath,@executable_path/../Frameworks"
-          cmake --build build -t fahrsim-sdl -j4
+          # (every error at once: -k 0)
+          cmake --build build -t fahrsim-sdl -j4 -- -k 0
           otool -L build/fahrsim-sdl
       - name: Package (DriveSim.app, unsigned – signed ad hoc only; macOS 13.3 or newer)
         run: |
