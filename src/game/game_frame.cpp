@@ -48,6 +48,7 @@
 #include "render/signs.h"
 #include "render/truck.h"
 #include "render/transit.h"
+#include "world/stops.h"   // [issue 3 lane]
 #include "render/wildlife.h"
 #include "render/windscreen.h"
 #include "sim/autodriver.h"
@@ -1420,6 +1421,31 @@ std::string Game::debugInfo() {
     w.number(f.frames);
     w.endObject();
   }
+  // [issue 3 lane] 2.2.0: the stops of the map and what of them is built round the camera (TransitScene) – the
+  // browser checks of tools/dev/shot.mjs read it: their names and the furniture each has
+  w.key("transit");
+  w.beginObject();
+  w.key("stops");
+  w.number(stops ? static_cast<double>(stops->places.size()) : -1);
+  w.key("timetable");
+  w.boolean(timetable != nullptr);
+  w.key("tracks");
+  w.number(rail ? static_cast<double>(rail->net.paths.size()) : -1);
+  w.key("built");
+  w.beginArray();
+  if (transit)
+    for (const TransitScene::BuiltStop& s : transit->built()) {
+      w.beginObject();
+      w.key("name");
+      w.string(s.name);
+      w.key("models");
+      w.beginArray();
+      for (const std::string& m : s.models) w.string(m);
+      w.endArray();
+      w.endObject();
+    }
+  w.endArray();
+  w.endObject();
   w.endObject();
   return w.take();
 }
