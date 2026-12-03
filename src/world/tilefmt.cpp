@@ -237,7 +237,7 @@ SectionArray decodeSection(const uint8_t* bytes, const SectionInfo& info) {
 // the header
 // ---------------------------------------------------------------------------
 
-FS_JSON_DEFINE(SignPost, x, y, z, yaw, s, h, big)
+FS_JSON_DEFINE(SignPost, x, y, z, yaw, s, h, big, b)
 FS_JSON_DEFINE(TileObject, k, x, y, z, yaw, p)
 FS_JSON_DEFINE(TileHeader, v, ix, iz, cx, cz, yBase, size, terrainN, terrainMin, terrainScale, coverN, signs, objects, clr, sections)
 
@@ -502,6 +502,23 @@ SectionArray* UnpackedTile::get(std::string_view name) {
     return rings_.get();
   }
   return u_.get(name);
+}
+
+SectionArray& UnpackedTile::makeTrees() {
+  if (SectionArray* have = get("trees")) return *have;
+  treesDone_ = true;
+  trees_ = std::make_unique<SectionArray>(std::vector<float>());
+  return *trees_;
+}
+
+std::vector<ParkedCar>& UnpackedTile::parkedCars() {
+  if (!carsDone_) {
+    carsDone_ = true;
+    const SectionArray* parked = get("parked");
+    const SectionArray* kinds = get("parkedK");
+    cars_ = unpackParked(parked ? &parked->i16 : nullptr, kinds ? &kinds->u8 : nullptr, header.cx, header.cz, header.yBase);
+  }
+  return cars_;
 }
 
 std::string tileKey(int ix, int iz) { return std::to_string(ix) + "_" + std::to_string(iz); }

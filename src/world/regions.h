@@ -28,6 +28,7 @@
 
 #include "core/task.h"
 #include "platform/json.h"
+#include "world/types.h"
 
 namespace fs {
 
@@ -43,6 +44,11 @@ struct Region {
   std::string map;
   /** the parts (files of map-assets) that carry its tiles */
   std::vector<std::string> tiles;
+  /**
+   * 2.2 (editor lane C): the editor's patches the admin applies to this region – `"patches"` of its entry, as in a
+   * map.json (docs/EDITOR.md 3.6); their files are named relative to the region's folder ("patches/p-….fspatch.json")
+   */
+  std::vector<MapPatchJson> patches;
 };
 
 /** The index of map-assets: what regions exist, which one is the default. */
@@ -55,7 +61,7 @@ struct RegionIndex {
 /** The folder every region's files live under, relative to map-assets/. */
 inline const char* const REGIONS_DIR = "regions";
 /** where map-assets is read from: the original repository over raw.githubusercontent.com */
-inline const char* const MAP_ASSETS_URL = "https://raw.githubusercontent.com/MaurerAnton/driving-simulator/main/map-assets/";
+inline const char* const MAP_ASSETS_URL = "https://raw.githubusercontent.com/drivesim-org/driving-simulator.ts/main/map-assets/";
 
 /** The path of a region's map.json from its id (the folder it is kept in). */
 std::string regionMapPath(const std::string& id);

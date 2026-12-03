@@ -1321,10 +1321,10 @@ TexturePtr lettering() {
   x.font("italic 800 104px system-ui, \"Segoe UI\", Roboto, \"Noto Sans\", \"DejaVu Sans\", sans-serif");
   x.textAlign("center");
   x.textBaseline("middle");
-  const double w = x.measureText("Fahrsim").width;
+  const double w = x.measureText("DriveSim.org").width;
   if (w > 488) x.font("italic 800 " + jsStr(std::floor((104 * 488) / w)) + "px system-ui, \"Segoe UI\", Roboto, \"Noto Sans\", \"DejaVu Sans\", sans-serif");
   x.fillStyle("#1b57a3");
-  x.fillText("Fahrsim", 256, 68);
+  x.fillText("DriveSim.org", 256, 68);
   letteringTexture = canvasTexture(c);
   letteringTexture->srgb = true;
   letteringTexture->anisotropy = 8;

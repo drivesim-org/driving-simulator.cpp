@@ -96,6 +96,12 @@ class ServiceWorld {
   double dirt = 0;
   /** the dirt drawn on the body (the graphics' weatherFx, 1.7.1: "No mercy"); it gathers all the same, for the car wash */
   bool dirtShown = true;
+  /**
+   * 2.1.3: the fuel simulation is on (settings fuelSim – the game sets it before each step): the
+   * engine burns, the reserve is announced, an empty tank stops it.  Off, the tank keeps what it
+   * has, and a drive begins with a good part of it (never in the reserve).
+   */
+  bool fuelSim = false;
 
   explicit ServiceWorld(ServiceHost host);
   ServiceWorld(const ServiceWorld&) = delete;

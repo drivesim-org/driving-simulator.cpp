@@ -198,6 +198,8 @@ struct RailVehicle {
   /** its way over the tracks to the next stop of its trip ("piece:mark" of that stop), the pieces in order – null: none worked out */
   std::optional<std::string> routeFor;
   std::optional<std::vector<PathDir>> route;
+  /** the crossings of tracks ahead it asks for (RailNetwork.crossings – 2.1.2): it holds those it got until it is over them */
+  std::vector<int> crossingsAhead;
 };
 
 /** how long the doors of a tram take to open or to close (s) */
@@ -316,7 +318,24 @@ class RailNetwork {
   };
   std::vector<Way> waysOn(int path, int dir, const std::vector<int>& tracks) const;
 
+  /**
+   * Where tracks cross or meet (2.1.2 – the original had no such places): two pieces over each other on the level (a
+   * diamond), and the nodes where three or more pieces join (switches, crossings split at a node).  One vehicle at a time
+   * goes over each: `r` is how far before its point (x, z) a vehicle on one of its pieces must stand to leave room for
+   * one on another; `at` the pieces through it and where on them (metres).
+   */
+  struct Crossing {
+    double x = 0;
+    double z = 0;
+    double r = 0;
+    std::vector<std::pair<int, double>> at;
+  };
+  std::vector<Crossing> crossings;
+  /** for each piece: the crossings on it (their numbers in `crossings`) */
+  std::vector<std::vector<int>> crossingsOn;
+
  private:
+  void findCrossings();
   /** points to start from, bucketed by 200 m cells: pairs of (piece, metres) */
   std::unordered_map<int64_t, std::vector<double>> cells_;
   static int64_t cell(double x, double z);
@@ -406,6 +425,14 @@ class RailTraffic {
   void circles(const RailVehicle* skip, std::vector<RailObstacle>& out) const;
 
   /**
+   * The rail vehicles for one another (2.1.2): points along the middle of the track under each – from its front end to
+   * its rear end, a metre apart –, each as wide as half the vehicle plus `pad`.  On the track, not on the cars' chords:
+   * a tram on the neighbouring track of a double track (3 m and more apart, also in a tight curve) is not in the way;
+   * where two tracks join, the points of the one come close to the other as the tracks do.
+   */
+  void trackPoints(const RailVehicle* skip, std::vector<RailObstacle>& out, double pad = 0) const;
+
+  /**
    * One step.  `others`: what must not be run into besides the player – the
    * cars of the road traffic as circles.
    */
@@ -454,6 +481,30 @@ class RailTraffic {
   };
   std::optional<Touch> touching(const RailPlayer& player) const;
 
+  /**
+   * How far the front of a vehicle can go on along its way before it touches another rail vehicle – or one of the
+   * `people` (m; `reach` or more: nothing within reach).  For the player's tram (sim/tramdrive), which is not held
+   * back by the logic here (2.1.2).
+   */
+  double clearAhead(const RailVehicle& v, double reach) const;
+
+  /**
+   * The vehicle changes ends where it stands (2.1.2 – the player's tram, "Turn around": the port's, 1.7.7 cannot turn a
+   * tram round): its back end becomes its front, it runs the other way along the same track – the cars stay where they
+   * are –, nothing is planned ahead any more, and its line is the line back from here (else one that runs here).  False,
+   * and nothing changed, when its new front would touch another rail vehicle (or somebody on foot) at once.
+   */
+  bool changeEnds(RailVehicle& v);
+
+  /**
+   * Does `v` stand in the way of another rail vehicle – on the same track (or where tracks join) within `margin`
+   * metres of it ahead or behind?  A vehicle on a parallel track is not (trackPoints).  (2.1.2)
+   */
+  bool overlaps(const RailVehicle& v, double margin = 0) const;
+
+  /** the people on foot near the tracks (the game sets them each step, as circles): the vehicles stop for them (2.1.2) */
+  std::vector<RailObstacle> people;
+
   /** the vehicle of this id (null: none) */
   RailVehicle* byId(int id) const;
   /** take a vehicle out (and give it back to the caller; null when it was not there) */
@@ -468,6 +519,19 @@ class RailTraffic {
   bool fresh_ = true;
   /** for each piece and direction ("path:dir"): the lines that run it, and where on them */
   std::unordered_map<std::string, std::vector<std::pair<int, int>>> onLine_;
+
+  /** who goes over each crossing of tracks (its number → the vehicle's id; 2.1.2) */
+  std::unordered_map<int, int> holders_;
+  /** (the crossings found ahead in a look along the way) */
+  std::vector<std::pair<int, double>> xs_;
+  /** is any car of `w` on the crossing? */
+  bool occupies(const RailVehicle& w, const RailNetwork::Crossing& x) const;
+  /** may not `v` go over crossing `xi` now – another holds it, or stands on it? */
+  bool crossingTaken(int xi, const RailVehicle& v) const;
+  /** the crossings ahead of the player's tram: they are its (the others wait) while free */
+  void claimAhead(RailVehicle& v);
+  /** the crossings on piece `path` between `s0` and the next `span` metres in direction `dir`, each once, with their distance (`dist0` + metres) */
+  void crossingsBetween(int path, double s0, int dir, double span, double dist0, std::vector<std::pair<int, double>>& out) const;
 
   void steer(RailVehicle& v, RailSchedule& sch);
   void followLine(RailVehicle& v);

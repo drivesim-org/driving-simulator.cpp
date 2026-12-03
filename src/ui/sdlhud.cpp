@@ -115,20 +115,32 @@ std::vector<SdlHud::Control> SdlHud::controls(double W, double H) const {
   const double tb = low ? 44 : 52, step = tb + (low ? 8 : 10);
   const double bottom = H - 5 * vh;
   const std::string lang = hud_.lang();
-  out.push_back(Control{"steer", "steer", "", 3 * vw, bottom - steerH, steerW, steerH, false});
+  // (the tram is not steered and has no gearbox, starter or clutch: its controller is on the pedals, the
+  //  indicators choose the way at a switch, P is its emergency brake – the page's #ui.rail and Hud::showRail)
+  const bool rail = hud_.lastState()->rail;
+  if (!rail) out.push_back(Control{"steer", "steer", "", 3 * vw, bottom - steerH, steerW, steerH, false});
   const double pedalY = bottom - pedal;
   out.push_back(Control{"pedal", "gas", tr("tbGas", lang), W - 3 * vw - pedal, pedalY, pedal, pedal, false});
   out.push_back(Control{"pedal", "brk", tr("tbBrake", lang), W - 3 * vw - 2 * pedal - gap, pedalY, pedal, pedal, false});
   const std::optional<Transmission>& gearbox = hud_.gearbox();
   const bool manual = gearbox && *gearbox == "manual";
-  if (manual) out.push_back(Control{"pedal", "clutch", tr("tbClutch", lang), W - 3 * vw - 3 * pedal - 2 * gap, pedalY, pedal, pedal, false});
+  if (manual && !rail) out.push_back(Control{"pedal", "clutch", tr("tbClutch", lang), W - 3 * vw - 3 * pedal - 2 * gap, pedalY, pedal, pedal, false});
   // the indicators above the steering bar, the starter beside them
-  const double indY = bottom - steerH - 10 - tb;
+  // (2.1.2: in the tram, without steering bar, down in the bottom-left corner where the bar was – the page's #ui.rail)
+  const double indY = rail ? bottom - tb : bottom - steerH - 10 - tb;
   out.push_back(Control{"key", "KeyZ", "<", 3 * vw, indY, tb, tb, true});
   out.push_back(Control{"key", "KeyC", ">", 3 * vw + step, indY, tb, tb, true});
-  out.push_back(Control{"key", "Enter", "power", 3 * vw + 2 * step, indY, tb, tb, true});
+  if (!rail) out.push_back(Control{"key", "Enter", "power", 3 * vw + 2 * step, indY, tb, tb, true});
   // the gears and the handbrake above the pedals: ▲ ▼ as the page has them, and D (first gear) and R
   const double gearY = bottom - (low ? std::min(36 * vh, 138.0) : 36 * vh) - 10 - tb;
+  if (rail) {
+    // (2.1.2: the tram has no gears – its emergency brake right above the gas pedal (its controller), the camera above
+    //  that, not in the middle of the screen: the page's #ui.rail)
+    const double px = W - 3 * vw - pedal + (pedal - tb) / 2, py = pedalY - (low ? 10 : 12) - tb;
+    out.push_back(Control{"key", "Space", "P", px, py, tb, tb, true});
+    out.push_back(Control{"key", "KeyV", "camera", px, py - step, tb, tb, true});
+    return out;
+  }
   out.push_back(Control{"key", "KeyE", "^", W - 3 * vw - tb, gearY, tb, tb, true});
   out.push_back(Control{"key", "KeyQ", "v", W - 3 * vw - tb - step, gearY, tb, tb, true});
   out.push_back(Control{"key", "Space", "P", W - 3 * vw - tb - 2 * step, gearY, tb, tb, true});
@@ -334,7 +346,7 @@ SdlHud::Picture SdlHud::paint(int cssWidth, int cssHeight, double ratio) {
                     jsStr(s.limit) + "|" + s.limitWhen + "|" + std::to_string(s.zone) + "|" + s.navText + "|" + s.navSub + "|" + std::to_string(s.navArrow) + "|" +
                     (s.navActive ? "1" : "0") + "|" + s.tip + "|" + s.tipAction + "|" + std::to_string(s.faults) + "|" + std::to_string(s.points) + "|" +
                     std::to_string((s.blinkOn && (s.hazard || s.indicator < 0)) ? 1 : 0) + std::to_string((s.blinkOn && (s.hazard || s.indicator > 0)) ? 1 : 0) +
-                    (s.onFoot ? "f" : "") + "|" + hud_.lang();
+                    (s.onFoot ? "f" : "") + (s.rail ? "r" : "") + "|" + hud_.lang();
   if (note) key += "|" + note->title + "|" + note->why + "|" + note->meta + "|" + noticeColour(*note);
   touch_ = touchShown();
   if (touch_) {
@@ -387,7 +399,7 @@ void SdlHud::draw(double scale, int width, int height) {
     const char* fg = note ? (red ? "#fff" : "#1c1500") : TEXT;
     const char* sub = note ? fg : MUTED;
     const char* arrowColour = note ? fg : ACCENT;
-    const std::string title = note ? note->title : !s.navText.empty() ? s.navText : "Fahrsim Baunatal";
+    const std::string title = note ? note->title : !s.navText.empty() ? s.navText : gameName(hud_.lang());
     const std::string under = note ? note->why : s.navSub;
     const std::string meta = note ? note->meta : "";
     const std::string next = note && s.navActive ? s.navText : "";
@@ -554,8 +566,8 @@ void SdlHud::draw(double scale, int width, int height) {
     g.textAlign("center");
     g.fillText(s.gear, dx + 180, base);
     g.textAlign("left");
-    // engine speed
-    const double rx = dx + 206, ry = dy + dashH / 2 - 4, rw = touch_ ? 0 : 120;
+    // engine speed (none in the tram: an electric vehicle – its controller's notch is in the gear's place)
+    const double rx = dx + 206, ry = dy + dashH / 2 - 4, rw = touch_ || s.rail ? 0 : 120;
     g.fillStyle("rgba(255, 255, 255, 0.12)");
     g.beginPath();
     g.roundRect(rx, ry, rw, 8, 4);

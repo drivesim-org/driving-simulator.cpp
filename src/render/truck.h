@@ -84,7 +84,7 @@ std::shared_ptr<Group> wheel(double radius, double width);
 /** Large lettering on a plate: dark on white, readable from the chase camera. */
 std::shared_ptr<Mesh> lettering(const std::string& text, double width, double height);
 
-inline const std::string BRAND = "maureranton.com";
+inline const std::string BRAND = "DriveSim.org";
 
 class PlayerTruck : public VehicleModel {
  public:

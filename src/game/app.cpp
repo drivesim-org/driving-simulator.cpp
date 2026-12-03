@@ -4,8 +4,12 @@
 
 #include <cmath>
 
+#include "core/date.h"
 #include "core/js.h"
+#include "game/clock.h"
+#include "patch/attach.h"
 #include "platform/plat.h"
+#include "sim/signals.h"
 
 namespace fs {
 
@@ -29,6 +33,9 @@ std::string searchParam(const std::string& name, bool* has = nullptr) {
   return "";
 }
 
+/** (the port's, 2.1.3) how long a chunk of the roads may take to come before it counts as failed (and is asked for again) */
+constexpr double CHUNK_TIMEOUT_MS = 45000;
+
 /** The files of the map the site serves, by their path under `base` (and the map's build once it is known). */
 class SiteFiles : public MapFiles {
  public:
@@ -39,7 +46,11 @@ class SiteFiles : public MapFiles {
     plat::Request req;
     req.url = base_ + path + (version.empty() ? "" : "?v=" + version);
     if (path == "map.json") req.cache = "no-cache";
-    plat::Response res = co_await plat::fetch(std::move(req));
+    // (the port's, 2.1.3: a chunk of the roads – small – whose answer does not come within 45 s counts as not there: it
+    //  is asked for again then; the large files, the whole network, take the time they take)
+    Task<plat::Response> asked = plat::fetch(std::move(req));
+    if (path.rfind("w/", 0) == 0) asked = plat::within(std::move(asked), CHUNK_TIMEOUT_MS);
+    plat::Response res = co_await std::move(asked);
     // (a server that answers every unknown address with its start page: that is "not there")
     if (res.status == 404 || res.contentType.find("text/html") != std::string::npos) co_return std::nullopt;
     if (!res.ok()) throw std::runtime_error(path + ": HTTP " + std::to_string(res.status));
@@ -60,7 +71,9 @@ class RegionFiles : public MapFiles {
   RegionFiles(std::string root, std::string id) : root_(std::move(root)), id_(std::move(id)) {}
 
   Task<std::optional<Bytes>> bytes(std::string path) override {
-    plat::Response res = co_await plat::fetch(root_ + std::string(REGIONS_DIR) + "/" + id_ + "/" + path);
+    Task<plat::Response> asked = plat::fetch(root_ + std::string(REGIONS_DIR) + "/" + id_ + "/" + path);
+    if (path.rfind("w/", 0) == 0) asked = plat::within(std::move(asked), CHUNK_TIMEOUT_MS);
+    plat::Response res = co_await std::move(asked);
     if (!res.ok()) co_return std::nullopt;
     if (plat::isGzip(res.body)) {
       // (a file that only looks like gzip is given as it is, as the original does)
@@ -112,9 +125,16 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   const DateFields today = plat::localFields(plat::dateMs());
   const int day = today.year * 372 + today.month * 31 + today.date;
   WorldOptions options;
-  // (which lights are out is decided by sim/signals' lightsOutBy(day, share): wired when that layer is merged)
-  (void)day;
-  (void)share;
+  // 2.2 (editor lane C, S4): which lights are out.  The day's lot of 1.7.7 (lightsOutBy(day, share)) was never wired
+  // in the port, and stays off unless ?lightsout= asks for a share – but what the world editor says of a controller
+  // counts: its own rate (with the original's share as "elsewhere") and the hours it is switched off.
+  std::shared_ptr<const World*> loaded = std::make_shared<const World*>(nullptr);
+  options.lightsOut = lightsOutWith(
+      day, asked ? share : 0, LIGHTS_OUT, [loaded](int i) -> const SignalControllerJson* { return *loaded ? (**loaded).signals[i] : nullptr; },
+      [] {
+        const DateFields f = plat::localFields(gameClock.ms());
+        return f.hours + f.minutes / 60.0;
+      });
   // a region chosen (settings: region) comes from map-assets: its own map.json and network.  The
   // world frame stays the shared one every region was built in, so no origin is set here.
   regionId.clear();
@@ -151,6 +171,8 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
       if (why.empty() && map) {
         regionTiles = parts;
         regionId = region->id;
+        // (2.2, editor lane C: the patches the region's entry in regions.json lists apply after its map's own)
+        for (const MapPatchJson& p : region->patches) map->world.json.patches.push_back(p);
       } else {
         map = nullptr;
         plat::warn("[region] " + region->id + ": its map could not be opened (" + why + "): the site's map is loaded");
@@ -167,7 +189,18 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   co_await plat::sleep(0);
   if (site) site->version = map->version;
   world = &map->world;
+  *loaded = world;
+  // (2.2: the editor's patches – those the map's index lists; the player's own are put into the set before this)
+  if (!patches) patches = std::make_shared<patch::PatchSet>();
+  // (another map: its own patches, and the player's for it)
+  patches->patches.clear();
+  if (ownPatches) ownPatches(*map, *patches);
+  co_await patch::attach(map, patches);
   tiles = std::make_unique<TileManager>(map->tiles, baseUrl, map->version);
+  {
+    std::shared_ptr<patch::PatchSet> set = patches;
+    tiles->patchTile = [set](UnpackedTile& t) { set->applyTile(t); };
+  }
   if (regionTiles) {
     // the region's tiles come from its parts; anything else the renderer asks for, from the site
     std::shared_ptr<RegionTiles> parts = regionTiles;

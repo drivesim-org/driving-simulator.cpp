@@ -15,9 +15,10 @@ namespace fs {
 namespace {
 
 /** The bytes of a tile (gunzipped where the server did not do it for us). */
-Task<Bytes> fetchTile(std::function<Task<plat::Response>(std::string)> fetch, std::string url) {
+Task<Bytes> fetchTile(std::function<Task<plat::Response>(std::string)> fetch, std::string url, double timeoutMs) {
   // (from a map stored in this browser, if one is in use: world/mappack)
-  plat::Response res = co_await (fetch ? fetch(url) : plat::fetch(url));
+  // (the port's, 2.1.3: one that does not answer is given up after a while – and asked for again, as one that failed)
+  plat::Response res = co_await plat::within(fetch ? fetch(url) : plat::fetch(url), timeoutMs);
   if (!res.ok()) throw std::runtime_error(url + ": HTTP " + std::to_string(res.status));
   if (plat::isGzip(res.body)) co_return plat::gunzip(res.body);
   co_return std::move(res.body);
@@ -117,6 +118,22 @@ void TileManager::update(double x, double z) {
   for (LoadedTile* t : gone) unload(*t);
 }
 
+bool TileManager::covers(double x, double z) const {
+  const int ix = static_cast<int>(std::floor((x - grid_.x0) / grid_.size));
+  const int iz = static_cast<int>(std::floor((z - grid_.z0) / grid_.size));
+  return std::isfinite(x) && std::isfinite(z) && grid_.has(ix, iz);
+}
+
+bool TileManager::lost(double x, double z) const {
+  if (!covers(x, z)) return false;
+  const int ix = static_cast<int>(std::floor((x - grid_.x0) / grid_.size));
+  const int iz = static_cast<int>(std::floor((z - grid_.z0) / grid_.size));
+  const std::string key = tileKey(ix, iz);
+  if (tiles.count(key)) return false;
+  const auto f = failed_.find(key);
+  return f != failed_.end() && f->second.n >= 5;
+}
+
 bool TileManager::mayLoad(const std::string& key) {
   auto f = failed_.find(key);
   return f == failed_.end() || (f->second.n < 5 && plat::nowMs() - f->second.at > 1500 * std::pow(2.0, f->second.n - 1));
@@ -129,7 +146,7 @@ Task<void> TileManager::load(std::string key) {
   std::string why;
   Bytes buf;
   try {
-    buf = co_await fetchTile(fetch, baseUrl_ + "tiles/" + key + ".fsb" + query_);
+    buf = co_await fetchTile(fetch, baseUrl_ + "tiles/" + key + ".fsb" + query_, fetchTimeoutMs);
     ok = true;
   } catch (const std::exception& err) {
     why = err.what();
@@ -138,7 +155,19 @@ Task<void> TileManager::load(std::string key) {
   if (ok) {
     try {
       failed_.erase(key);
-      std::unique_ptr<LoadedTile> tile = build(key, unpackTile(buf));
+      UnpackedTile unpacked = unpackTile(buf);
+      std::unique_ptr<LoadedTile::Base> base;
+      if (patchTile) {
+        base = std::make_unique<LoadedTile::Base>();
+        base->signs = unpacked.header.signs;
+        base->objects = unpacked.header.objects;
+        if (const SectionArray* trees = unpacked.get("trees")) base->trees = trees->f32;
+        base->cars = unpacked.parkedCars();
+        patchTile(unpacked);
+      }
+      std::unique_ptr<LoadedTile> tile = build(key, std::move(unpacked));
+      tile->base = std::move(base);
+      tile->ownParts = tile->group->children.size();
       LoadedTile& t = *tile;
       tiles[key] = std::move(tile);
       forgetLast();

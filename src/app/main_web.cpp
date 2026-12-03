@@ -211,7 +211,7 @@ Task<void> viewer() {
   box.style("font", "13px system-ui, sans-serif").style("background", "rgba(0,0,0,.55)").style("padding", "8px 12px").style("border-radius", "10px");
   box.style("pointer-events", "auto");
   ui.append(box);
-  box.append(dom::el("div", "", "Fahrsim Baunatal 2 – the C++ port, being brought up: the map."));
+  box.append(dom::el("div", "", "DriveSim – the C++ port, being brought up: the map."));
   note = dom::el("div", "", "starting …");
   stats = dom::el("div");
   box.append(note, stats);

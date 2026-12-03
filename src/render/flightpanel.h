@@ -14,8 +14,12 @@
  */
 #pragma once
 
+#include <array>
+#include <memory>
+
 #include "engine/engine.h"
 #include "platform/canvas.h"
+#include "render/navscreen.h"
 
 namespace fs {
 
@@ -67,8 +71,14 @@ class FlightPanel {
   /** the pilot's instruments (redrawn) */
   const Canvas canvas;
   TexturePtr texture;
-  /** the radios in the middle and the passenger's side (drawn once) */
+  /** the radios in the middle and the passenger's side (drawn once – but for the moving map) */
   TexturePtr radios;
+  /**
+   * (the port's, 2.1.3 – 1.7.7's moving map is a picture of rivers and roads made up) The moving map's screen:
+   * the game hands it to the HUD, which draws the map of the place into it, turned as the aeroplane flies; each
+   * picture is put into its window on the panel.  Not live: the still picture again.
+   */
+  std::unique_ptr<VehicleScreen> mapScreen;
 
   FlightPanel();
   FlightPanel(const FlightPanel&) = delete;
@@ -84,6 +94,13 @@ class FlightPanel {
  private:
   Ctx2D ctx_;
   const Canvas face_;
+  /** the radios' picture, and as it was drawn (without the map); the map's window on it (x, y, width, height in pixels) */
+  const Canvas radiosCanvas_;
+  const Canvas radiosFace_;
+  std::array<double, 4> mapRect_{};
+  bool mapShown_ = false;
+  void mapDrawn();
+  void mapLive(bool on);
   Canvas card_;
   double last_ = -1;
 

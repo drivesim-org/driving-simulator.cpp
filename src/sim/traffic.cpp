@@ -7,6 +7,7 @@
 #include <unordered_set>
 
 #include "sim/jsmath.h"
+#include "world/goneroads.h"
 #include "world/routegraph.h"
 
 namespace fs {
@@ -109,6 +110,60 @@ void Traffic::removeRoadSet(const InsertionSet<Edge*>& away) {
     }
   }
 }
+
+// --- editor (2.2) ---
+void Traffic::removeAt(const std::vector<Node*>& nodes) {
+  if (nodes.empty()) return;
+  for (int i = static_cast<int>(cars.size()) - 1; i >= 0; i--) {
+    TrafficCar* car = cars[static_cast<size_t>(i)];
+    if (!car->conn || std::find(nodes.begin(), nodes.end(), car->conn->node) == nodes.end()) continue;
+    detach(car);
+    cars.erase(cars.begin() + i);
+    gone.emplace_back(car);
+  }
+}
+
+void Traffic::roadsGone(const GoneRoads& away) {
+  if (away.empty()) return;
+  for (int i = static_cast<int>(cars.size()) - 1; i >= 0; i--) {
+    TrafficCar* car = cars[static_cast<size_t>(i)];
+    // (an emergency vehicle whose way led there: it goes – another call comes)
+    bool lost = false;
+    if (car->em) {
+      lost = away.path(car->em->last);
+      for (const Connector* c : car->em->route) lost = lost || away.path(c);
+    }
+    if (lost) {
+      detach(car);
+      cars.erase(cars.begin() + i);
+      gone.emplace_back(car);
+      continue;
+    }
+    if (away.path(car->lastConn)) car->lastConn = nullptr;
+    if (away.lane(car->merge)) car->merge = nullptr;
+    if (car->detour)
+      for (const Connector* c : *car->detour)
+        if (away.path(c)) {
+          car->detour = std::nullopt;
+          break;
+        }
+    if (car->past && away.lane(car->past->lane)) car->past = nullptr;
+    // (the path to take next is looked at by its address only, and chosen anew when the junction is whole again: `rechoose`)
+  }
+  if (cyclists) cyclists->roadsGone(away);
+  if (emergency) emergency->roadsGone(away);
+}
+
+void Traffic::rechoose() {
+  for (TrafficCar* car : cars) {
+    if (!car->lane || car->conn || !car->next) continue;
+    // (by its address only: a path that went with its junction is not looked into)
+    const std::vector<Connector*>& outs = car->lane->out;
+    if (std::find(outs.begin(), outs.end(), car->next) != outs.end()) continue;
+    car->next = nextFor(car->bus && car->bus->line ? &*car->bus->line : nullptr, *car->lane, car);
+  }
+}
+// --- editor: end ---
 
 InsertionSet<int64_t> Traffic::spawnCells(const Lane& lane) {
   InsertionSet<int64_t> seen;

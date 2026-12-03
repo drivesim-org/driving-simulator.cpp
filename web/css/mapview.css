@@ -8,3 +8,11 @@
 .addr-list button.addr-dim { opacity: 0.55; }
 .addr-list .addr-note { display: block; font-size: 11px; color: var(--muted); padding: 2px 4px 4px; }
 .addr-list .addr-head { display: block; font-size: 12px; font-weight: 700; color: var(--muted); padding: 6px 4px 0; }
+/* 2.1.3: the orders the map's search lists its hits in (ui/addresspicker.h: shown only while there are hits) */
+.addr-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.addr-sort[hidden] { display: none; }
+.addr-sort .btn.chip { min-height: 44px; min-width: 44px; padding: 4px 10px; font-size: 13px; }
+.addr-sort-title { color: var(--muted); font-size: 12px; margin-right: 2px; }
+/* (a phone: the chips alone, in one row – the title stays the row's accessible name) */
+@media (max-width: 640px), (max-height: 480px) { .addr-sort .addr-sort-title { display: none; } }
+.bm-top .bm-search .addr-sort { background: var(--panel-solid); border-radius: 8px; padding: 2px 6px; }

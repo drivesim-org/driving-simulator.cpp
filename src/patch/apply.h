@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The applier: the one piece of code that says what a patch means (docs/EDITOR.md 3.5, 6.3).
+ *
+ * A `PatchSet` holds the patches of a map in the order they apply – those the map's index
+ * lists, then the player's own – and changes the map's records as they arrive:
+ *
+ *   applyNet(chunk)    a chunk of the road network before the world takes it (world/loader.h patchChunk)
+ *   applyTile(tile)    a tile's lists – signs, objects, trees – before it is built (render/tiles.h patchTile)
+ *
+ * Both are plain functions of records: the loader calls them at load time, the editor calls
+ * them again on the base records of what an operation touched, a tool calls them for a whole
+ * map – so the three cannot disagree.  What happened to every operation is kept as a report:
+ * applied, obsolete (the map says so already), conflict (applied over a value that was neither
+ * the one seen when editing nor the new one), orphaned (its target was not found – it is never
+ * applied to a guess), unsupported (this game cannot do it).
+ *
+ * This stage handles: `set` on roads, junctions and signal controllers; `del`, `geom`, `split`, `join`, `weld`
+ * and `add` of roads (patch/netops.h); `set`, `add`, `del`
+ * on signs, objects, trees and parked cars; `area` rules that are attributes of roads (zone, limit,
+ * urban, lit, access); notes.  `hide` is the editor's own and changes nothing.
+ */
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include "patch/format.h"
+#include "world/tilefmt.h"
+#include "world/types.h"
+
+namespace fs::patch {
+
+class NetEdit;
+
+enum class OpState { Pending, Applied, Obsolete, Conflict, Orphaned, Unsupported };
+const char* opStateName(OpState s);
+
+struct OpReport {
+  OpState state = OpState::Pending;
+  std::string why;
+};
+
+/** A patch in use. */
+struct Loaded {
+  std::shared_ptr<const PatchDoc> doc;
+  /** one entry per operation */
+  std::vector<OpReport> report;
+  /** the player's own (kept on the device), not one of the map's index */
+  bool mine = false;
+};
+
+/** A note of an editor at a place (`content` of kind `note`). */
+struct Note {
+  std::string patch;
+  std::string id;
+  double x = 0;
+  double z = 0;
+  std::string text;
+  bool done = false;
+};
+
+/**
+ * What a thing of a tile's list is, for whoever wants to change it again (SignPost::ed,
+ * TileObject::ed, UnpackedTile::treeIds): 0 and above – its place in the list as the tile
+ * holds it; -1 – not known (a sign the game put there); -2 and below – made by a patch
+ * (`PatchSet::madeBy`).
+ */
+inline constexpr int32_t ED_UNKNOWN = -1;
+
+class PatchSet {
+ public:
+  /** the build of the map they are applied to (meta.generated): refs made on it are taken by their numbers */
+  std::string generated;
+  std::vector<Loaded> patches;
+
+  /** Adds a patch at the end of the order; one of the same id is replaced in its place. */
+  void add(std::shared_ptr<const PatchDoc> doc, bool mine = false);
+  bool remove(const std::string& id);
+  const Loaded* byId(const std::string& id) const;
+  bool empty() const { return patches.empty(); }
+  /** counts up with every change of the list */
+  uint64_t version = 0;
+  // --- editor S2 ---
+  /** the roads (by their number in this build) a patch changed so far – for who keeps something of them beside the world (world/routeoverlay.h) */
+  std::unordered_set<int> netTouched;
+  /**
+   * R1: the roads whose picture a patch changed (its lanes, widths, pavements … – `roadMemberShows`), with the
+   * record each had in the map's own files: what the tiles' baked meshes show of it
+   */
+  std::unordered_map<int, EdgeJson> netBase;
+  // --- editor S2: end ---
+  // --- lane A (R2): structural changes of the network (patch/netops.h) ---
+  /** the map's numbers of roads and junctions (MapIndexJson.edges, nodes): the first number a road / junction a patch makes gets (-1: not known – nothing is made) */
+  int firstEdge = -1;
+  int firstNode = -1;
+  /** the roads patches took away (also the second of two made one), with the records the map's files have of them: what the tiles' pictures show */
+  std::unordered_map<int, EdgeJson> netGone;
+  /** The number of a road or junction ('edge' | 'node') a patch made – its ref's `p` ("<patch id>:<op id>", a new road's ends "….a", "….b") –; -1: none such. */
+  int madeNet(const std::string& kind, const std::string& p);
+  /** … and back: the ref of the road or junction of that number a patch made (empty: one of the map's own, or none) */
+  Ref madeNetRef(const std::string& kind, int n);
+  // --- lane A (R2): end ---
+
+  /** A chunk of the road network, changed in place (`key`: which one, "42_50" – so that a target missing from its own chunk is known to be missing). */
+  void applyNet(WorldChunkJson& chunk, const std::string& key = "");
+  /** A tile as it was read: its signs, objects and trees, changed in place (and given their `ed`). */
+  void applyTile(UnpackedTile& tile);
+  /**
+   * The same on plain lists (the editor applies to the base lists it keeps): `trees` has x, y, z,
+   * height, kind per tree and `treeIds` one number each; `ground(x, z)` is the terrain's height.
+   */
+  void applyLists(const std::string& key, double cx, double cz, double size, std::vector<SignPost>& signs, std::vector<TileObject>& objects, std::vector<float>& trees,
+                  std::vector<int32_t>& treeIds, const std::function<double(double x, double z)>& ground,
+                  // (lane B) the cars parked there (kind 'parked': x, y, z, yaw, model, colour) and one number each; null: the tile has none to change
+                  std::vector<ParkedCar>* cars = nullptr, std::vector<int32_t>* carIds = nullptr);
+
+  // --- lane B (signs): the game's own signs ---
+  /**
+   * The posts the game adds to a tile itself (signs.json.gz – world/extrasigns.h mergeInto): put into the
+   * tile's list of posts before the operations are applied, so that a patch can change them, take them away,
+   * and change the plates of a post of the tile that the game gives other plates.  Null: the game adds none.
+   */
+  std::function<void(const std::string& key, std::vector<SignPost>& signs)> gameSigns;
+  /**
+   * `hide` ("delete for now", docs/EDITOR.md 4.7) takes the things of the tiles' lists away as `del` does – in
+   * the editor, which sets this; a game leaves it off, and a hidden thing is there.  (Set before the tiles are read,
+   * or followed by making the tiles anew.)
+   */
+  bool hiding = false;
+  // --- end lane B ---
+
+  /** The ref of a thing a patch made, from its `ed` (-2 and below); an empty ref for anything else. */
+  Ref madeBy(int32_t ed) const;
+
+  std::vector<Note> notes() const;
+  /** The report as lines of text: one per operation that is not simply applied, and the sums. */
+  std::string reportText() const;
+  /** how many operations are in that state (over all patches) */
+  int count(OpState s) const;
+  /** Forget what happened so far (before the map is loaded anew). */
+  void resetReport();
+
+ private:
+  struct At {
+    int patch = 0;
+    int op = 0;
+  };
+  /** the operations on things of tiles, by the tile they act in; those on the network; the areas – made when first asked after a change */
+  std::unordered_map<std::string, std::vector<At>> byTile_;
+  std::vector<At> net_;
+  std::vector<At> areas_;
+  /** what patches made: "<patch id>:<op id>", by -(ed + 2) */
+  std::vector<std::string> made_;
+  std::unordered_map<std::string, int32_t> madeEd_;
+  uint64_t indexed_ = ~0ull;
+
+  void index();
+  // --- lane A (R2) ---
+  /** "e:<p>" / "n:<p>" → the number a patch's road / junction gets (made by `index`) */
+  std::unordered_map<std::string, int> netMadeIds_;
+  void numberNet();
+  /** a structural operation on a chunk's records (patch/netops.cpp); `edgeOf` / `nodeOf`: a ref's number (-1: not known here) */
+  void applyStructure(NetEdit& ne, const At& at, const PatchDoc& d, const Op& o, bool here, const std::function<int(const Ref&)>& edgeOf, const std::function<int(const Ref&)>& nodeOf);
+  // --- lane A (R2): end ---
+  int32_t edOf(const std::string& p);
+  bool onBase(const PatchDoc& d) const;
+  void mark(const At& a, OpState s, const std::string& why = "");
+};
+
+}  // namespace fs::patch

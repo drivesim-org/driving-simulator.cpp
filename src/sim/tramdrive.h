@@ -100,6 +100,10 @@ class TramDriver {
     int signal = -1;
     /** where the overhead wire ends ahead (m; Infinity: not within sight, or there is none here) */
     double wireEndIn = std::numeric_limits<double>::infinity();
+    /** the place it is sent to ("drive here" – TramDriver::goal): how far ahead along its way (m; Infinity: not within sight) */
+    double goal = std::numeric_limits<double>::infinity();
+    /** another rail vehicle (or somebody on foot) on the track ahead: how far its front can go before it touches it (m; 2.1.2) */
+    double vehicle = std::numeric_limits<double>::infinity();
   } ahead;
   /** the speed limit here (km/h): the road's where the track runs in the street, else 70 */
   double limit = 70;
@@ -128,6 +132,37 @@ class TramDriver {
   bool atUnservedStop() const;
   /** Open or close the doors (the door key): only standing; closing while people still get on is a fault. */
   void toggleDoors(std::vector<TramEvent>& events);
+  /**
+   * "Drive here" (2.1.2, the port's – 1.7.7's tram drives only its demonstration): the place on a track it is sent to,
+   * and the way there over the tracks (the pieces in order, both ends included).  drive() takes the switches along
+   * it, calls at the stops on the way, and stops with its front at the place – then `arrived` is set and the goal
+   * cleared.  Without drive() (the player at the controller) the switches are still set along the way.
+   */
+  struct Goal {
+    int path = 0;
+    double s = 0;
+    int dir = 1;
+    std::vector<PathDir> route;
+  };
+  std::optional<Goal> goal;
+  bool arrived = false;
+  /**
+   * Send the tram to a place on a track (path, metres): the way there in the direction it runs – or, standing with
+   * the doors shut and nothing that way, from the other end (it changes ends).  False, and nothing changed, if no way
+   * leads there.
+   */
+  bool setGoal(int path, double s);
+  /** May the tram change ends now ("Turn around" – 2.1.2, the port's)?  Standing (or nearly), its doors shut. */
+  bool canChangeEnds() const { return v.speed < CHANGE_ENDS_SPEED && !doorsOpen && v.doors <= 0; }
+  /**
+   * Change ends (2.1.2, the port's – 1.7.7 cannot turn a tram round): the driver goes to the cab at the other end, and
+   * the tram runs the other way along the same track from there (RailTraffic::changeEnds) – the controller at 0, no
+   * way asked for at the next switch, the stops, switches and lights looked at anew in the new direction.  False, and
+   * nothing changed, while it may not (canChangeEnds) or when the track behind it is taken.
+   */
+  bool changeEnds();
+  /** below this speed the tram counts as standing for changing ends (m/s) */
+  static constexpr double CHANGE_ENDS_SPEED = 0.5;
   /**
    * Driving by itself (a demonstration drive): the controller as a tram
    * driver works it – up to the speed the line allows here, the curves ahead
@@ -180,6 +215,30 @@ struct TramStart {
   double x = 0;
   double z = 0;
 };
+
+/** A place on a track (nearestTrack): the piece, metres along it, the way to face, where it is and how far from the place asked. */
+struct TrackSpot {
+  int path = 0;
+  double s = 0;
+  int dir = 1;
+  double x = 0;
+  double z = 0;
+  double dist = 0;
+};
+
+/**
+ * The point of a track of the kinds given nearest to (x, z), within `reach` metres (2.1.2: a tram teleported or sent
+ * to a place tapped).  It faces the way `yaw` looks (0 = north) where the track is run both ways – where it is run one
+ * way only (a double track), that way.  Null when no track is so near.
+ */
+std::optional<TrackSpot> nearestTrack(const RailTraffic& rail, double x, double z, double reach, const std::vector<int>& kinds, double yaw = 0);
+
+/**
+ * Put a rail vehicle on the track at `at` – or, where another stands, at the nearest free place along the same piece
+ * (in steps of 5 m, at most `search` metres away): nothing of it closer than a metre to another.  Null if there is
+ * no such place.  (2.1.2: the player's tram teleported.)
+ */
+RailVehicle* placeFree(RailTraffic& rail, const TrackSpot& at, const TramSet& set = "single", double search = 150);
 
 /**
  * A place to start a tram: the stop mark nearest to (x, z) on a tram track,

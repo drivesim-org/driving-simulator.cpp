@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/routepresets.ts @ v1.7.7
 #include "game/routepresets.h"
+#include "game/routeextra.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,15 +16,18 @@ namespace fs {
 const RoutePreset* presetOfMode(const std::string& mode) {
   if (!startsWith(mode, "route:")) return nullptr;
   const std::string id = mode.substr(6);
-  for (const RoutePreset& p : ROUTE_PRESETS)
-    if (p.id == id) return &p;
-  return nullptr;
+  // (2.2: the game's own and those of the world editor's patches – game/routeextra.h)
+  return routePreset(id);
 }
 
 namespace {
 
 /** May a set route pass along this way? (no private roads, no yards and car parks, no walking-pace streets) */
-bool passable(const RouteGraph& g, size_t w) { return g.len[w] > 0 && (g.kind[w] & (RG_NO_ENTRY | RG_ACCESS_ONLY | RG_MINOR)) == 0; }
+bool passable(const RouteGraph& g, size_t w) {
+  // 2.2 (editor): not along a road a patch shut to this kind of vehicle
+  if (!g.no.empty() && (g.no[w] & routeFor.noUse) != 0) return false;
+  return g.len[w] > 0 && (g.kind[w] & (RG_NO_ENTRY | RG_ACCESS_ONLY | RG_MINOR)) == 0;
+}
 
 /** Is way `w` a road of the kind a place asks for? */
 bool fits(const RouteGraph& g, size_t w, const std::string& road) {

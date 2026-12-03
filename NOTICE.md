@@ -2,7 +2,7 @@
 
 ## Programm
 
-Fahrsim Baunatal – Copyright (C) 2026 die Mitwirkenden des Projekts.
+DriveSim: Your Streets (bis 2.1.1 „Fahrsim Baunatal“; <https://drivesim.org>) – Copyright (C) 2026 die Mitwirkenden des Projekts.
 
 Dieses Programm ist freie Software: Sie können es unter den Bedingungen der **GNU Affero General Public
 License, Version 3** (ausschließlich dieser Version, SPDX `AGPL-3.0-only`), wie von der Free Software
@@ -10,9 +10,9 @@ Foundation veröffentlicht, weitergeben und/oder verändern. Es wird in der Hoff
 nützlich ist, aber OHNE JEDE GEWÄHRLEISTUNG. Den vollständigen Text enthält die Datei [LICENSE](LICENSE).
 
 Wer eine veränderte Fassung über ein Netzwerk zur Benutzung anbietet, muss den Benutzerinnen und Benutzern
-den zugehörigen Quelltext zugänglich machen (§ 13 AGPL). Der Quelltext dieser Fassung (Fahrsim Baunatal 2, die
-C++-Fassung): <https://github.com/MaurerAnton/driving-simulator.cpp>; die ursprüngliche Fassung (TypeScript), aus der
-sie übersetzt ist: <https://github.com/MaurerAnton/driving-simulator>.
+den zugehörigen Quelltext zugänglich machen (§ 13 AGPL). Der Quelltext dieser Fassung (die
+C++-Fassung): <https://github.com/drivesim-org/driving-simulator.cpp>; die ursprüngliche Fassung (TypeScript), aus der
+sie übersetzt ist: <https://github.com/drivesim-org/driving-simulator.ts>.
 
 ## Daten in `public/map`
 
@@ -179,3 +179,20 @@ bzw. folgen **three.js** r187 (<https://threejs.org>), MIT-Lizenz:
 > AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
 > CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 > IN THE SOFTWARE.
+
+## earcut (Polygone in Dreiecke)
+
+`src/worldgen/earcut.cpp` ist eine Übersetzung von **earcut** 3.2.4 (<https://github.com/mapbox/earcut>) nach C++
+(ohne die Behandlung von Löchern) – damit eine im Spiel neu erzeugte Straße dieselben Dreiecke hat wie die der Karte.
+ISC-Lizenz:
+
+> Copyright (c) 2026, Mapbox
+>
+> Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
+> granted, provided that the above copyright notice and this permission notice appear in all copies.
+>
+> THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL
+> IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+> INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
+> AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+> PERFORMANCE OF THIS SOFTWARE.

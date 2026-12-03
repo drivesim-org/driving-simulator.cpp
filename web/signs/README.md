@@ -15,7 +15,7 @@ German road signs are official works (amtliche Werke) and thus in the public dom
 § 5 Abs. 1 UrhG. A file is only accepted if its Commons licence metadata says "Public domain"
 (recorded per sign in `manifest.json`), so the signs can ship with this AGPL-3.0-only project
 without attribution duties. Do not edit anything here by hand: change
-`tools/signs/sign-sources.json` and run `python3 -I tools/signs/fetch-signs.py` in the original repository (MaurerAnton/driving-simulator, public/signs/), then copy it here (standard
+`tools/signs/sign-sources.json` and run `python3 -I tools/signs/fetch-signs.py` in the original repository (drivesim-org/driving-simulator.ts, public/signs/), then copy it here (standard
 library only). It downloads only what is missing or has changed on Commons and prints what is
 still outstanding. Wikimedia throttles anonymous bulk downloads of originals (about 25 files
 per 20 minutes and 150 per three hours), so the script fetches one file every 90 s, and

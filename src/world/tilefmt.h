@@ -28,6 +28,7 @@
 
 #include "core/js.h"
 #include "platform/json.h"
+#include "world/parked.h"
 
 namespace fs {
 
@@ -174,8 +175,21 @@ struct SignPost {
   double h = 0;
   /** 0 = normal size, 1 = large (motorway) */
   int big = 0;
+  /**
+   * 2.2 (the world editor; no file of the map build has it): the plates on the back of the post, top to
+   * bottom, facing the other way – a sign with two sides on one pole
+   */
+  std::optional<std::vector<std::string>> b;
+  /**
+   * 2.2 (not in the files): what the post is for the editor's patches – its place in the tile's list as the
+   * file holds it, -1 not known, -2 and below made by a patch (patch/apply.h); from ED_EXTRA_SIGN on: a post
+   * the game added from signs.json.gz (world/extrasigns.h), by its place in that file's list for the tile
+   */
+  int32_t ed = -1;
 };
 FS_JSON_DECLARE(SignPost)
+/** SignPost::ed of the first post signs.json.gz adds to a tile (no tile has a million posts of its own) */
+inline constexpr int32_t ED_EXTRA_SIGN = 1000000;
 
 struct TileObject {
   /** kind: lamp, bus_stop, bollard, bench, … */
@@ -186,6 +200,8 @@ struct TileObject {
   std::optional<double> yaw;
   /** free-form parameter (e.g. name of the bus stop); '': none */
   std::string p;
+  /** 2.2 (not in the files): as SignPost::ed */
+  int32_t ed = -1;
 };
 FS_JSON_DECLARE(TileObject)
 
@@ -328,6 +344,17 @@ class UnpackedTile {
  public:
   TileHeader header;
   SectionArray* get(std::string_view name);
+  /** 2.2: one number per tree of `trees`, as SignPost::ed (empty: nobody asked – patch/apply.h fills it) */
+  std::vector<int32_t> treeIds;
+  /** 2.2: the list `trees` of a tile that has none (empty; a patch plants into it) – or the one it has */
+  SectionArray& makeTrees();
+  /**
+   * 2.2 (lane B): the cars parked in the tile as a list – taken from the sections `parked` and `parkedK` when
+   * first asked for; the world editor's patches change it (a car put there for good, one taken away), and it
+   * is what is drawn (render/parked).  `carIds`: one number per car, as SignPost::ed.
+   */
+  std::vector<ParkedCar>& parkedCars();
+  std::vector<int32_t> carIds;
 
  private:
   friend UnpackedTile unpackTile(std::vector<uint8_t> buf);
@@ -336,6 +363,8 @@ class UnpackedTile {
   std::unique_ptr<SectionArray> trees_;
   std::unique_ptr<SectionArray> rings_;
   std::unique_ptr<SectionArray> faces_;
+  std::vector<ParkedCar> cars_;
+  bool carsDone_ = false;
   bool treesDone_ = false;
   bool ringsDone_ = false;
   bool facesDone_ = false;

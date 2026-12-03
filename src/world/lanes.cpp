@@ -6,6 +6,7 @@
  * shortest-path routing (see lanes.h).
  */
 #include "world/lanes.h"
+#include "world/gonecheck.h"
 
 #include <algorithm>
 #include <cmath>
@@ -284,6 +285,28 @@ void LaneGraph::addEdge(Edge& e) {
 
 void LaneGraph::letGo() {
   if (goneWith_ == world.removals) return;
+  if (goneUnusable) {
+    // (tests: kept and made unusable – world/gonecheck.h)
+    static auto* keptLanes = new std::vector<std::unique_ptr<Lane>>();
+    static auto* keptPaths = new std::vector<std::unique_ptr<Connector>>();
+    for (std::unique_ptr<Lane>& l : goneLanes_) {
+      goneAway(l->edge);
+      goneAway(l->from);
+      goneAway(l->to);
+      goneAway(l->armTo);
+      goneAway(l->armFrom);
+      l->out.clear();
+      l->in.clear();
+      keptLanes->push_back(std::move(l));
+    }
+    for (std::unique_ptr<Connector>& c : gonePaths_) {
+      goneAway(c->node);
+      goneAway(c->from);
+      goneAway(c->to);
+      c->pl = Polyline3();
+      keptPaths->push_back(std::move(c));
+    }
+  }
   goneLanes_.clear();
   gonePaths_.clear();
   goneEdgeLanes_.clear();
@@ -725,6 +748,8 @@ const std::vector<Connector*>& LaneGraph::pathsThrough(const Node& node) const {
 
 bool LaneGraph::drivable(const Edge& e, bool forTraffic) {
   if (e.access == ACCESS_PRIVATE || e.access == ACCESS_AGRICULTURAL) return false;
+  // 2.2 (editor): a road closed by a patch – to everything, or (the traffic is cars) to motor vehicles
+  if ((e.no & NO_ALL) != 0 || (forTraffic && (e.no & NO_MOTOR) != 0)) return false;
   if (forTraffic && (e.tier < 2 || e.laneW < 2.4 || (e.flags & EF_MINOR_SERVICE) != 0)) return false;
   return true;
 }
@@ -751,6 +776,8 @@ std::vector<Connector*> LaneGraph::route(const Lane& start, const Edge& goal, bo
       const Lane* next = c->to;
       if (next->edge != &goal && !LaneGraph::drivable(*next->edge, forTraffic)) continue;
       if (noMotorway && next->edge != &goal && next->edge->cls <= MOTORWAY_LINK) continue;
+      // 2.2 (editor): not through a road this kind of vehicle may not use
+      if (next->edge != &goal && (next->edge->no & noUse) != 0) continue;
       // (round a road closed today, a little longer through a work zone)
       const double extra = wayCost ? wayCost(next->edge->id * 2 + (next->dir > 0 ? 0 : 1)) : 0;
       if (extra == JS_INF && next->edge != &goal) continue;

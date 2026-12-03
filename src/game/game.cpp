@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/game.ts @ v1.7.7 (the constructor, boot, the settings, the menu – game.ts:1 … 1952)
 #include "game/game.h"
+#include "game/roadsgone.h"
 
+#include "world/fixedprices.h"
 #include "world/fuelprices.h"
 #include "game/drillplay.h"
 #include "game/beamplay.h"
@@ -20,6 +22,7 @@
 #include "core/js.h"
 #include "game/address.h"
 #include "game/arcadedrive.h"
+#include "ui/arcade.h"
 #include "game/ce.h"
 #include "game/clock.h"
 #include "game/craneplay.h"
@@ -92,8 +95,10 @@
 #include "ui/touchstick.h"
 #include "ui/worldtap.h"
 #include "world/extrasigns.h"
+#include "game/editor_baked.h"
 #include "world/far.h"
 #include "world/netindex.h"
+#include "world/routeoverlay.h"
 #include "world/pedlights.h"
 #include "world/regions.h"
 
@@ -270,7 +275,7 @@ Task<void> Game::boot(URLSearchParams q) {
   loading.className("overlay solid");
   dom::El panel = dom::el("div");
   panel.className("panel narrow");
-  panel.innerHTML("<h1>Fahrsim <span>Baunatal</span></h1><p></p><div class=\"progress known\"><i style=\"width:0%\"></i></div><small class=\"progress-pct\">0 %</small>");
+  panel.innerHTML("<h1>" + gameNameHtml(lang) + "</h1><p></p><div class=\"progress known\"><i style=\"width:0%\"></i></div><small class=\"progress-pct\">0 %</small>");
   panel.querySelector("p").textContent(tr("loading", lang));
   loading.append(panel);
   ui.append(loading);
@@ -319,6 +324,8 @@ Task<void> Game::boot(URLSearchParams q) {
       //  a region chosen in the settings is kept, and if it is not there the site's map loads)
       co_await firstRegionByIp();
       std::optional<Region> region = co_await chosenRegion();
+      // (2.2: the player's own patches of the world editor go into the map's set as it opens)
+      app.ownPatches = [this](MapLoader& map, patch::PatchSet& set) { editorOwnPatches(map, set); };
       co_await app.loadWorld(nullptr, std::move(region));
     } catch (...) {
       failed = std::current_exception();
@@ -383,6 +390,12 @@ Task<void> Game::boot(URLSearchParams q) {
   // (and the signs the map was built without – with the rules of those with a time on them, by the game's clock)
   co_await signs->init();
   extraSigns = co_await loadExtraSigns(app.map);
+  // (2.2, lane B: into each tile's list before its patches – a patch changes the game's own posts like any other)
+  if (app.patches) {
+    const std::shared_ptr<ExtraSigns> extra = extraSigns;
+    if (extra) app.patches->gameSigns = [extra](const std::string& key, std::vector<SignPost>& posts) { extra->mergeInto(key, posts); };
+    else app.patches->gameSigns = nullptr;
+  }
   if (extraSigns) {
     timedRules = std::make_unique<TimedRules>(extraSigns->rules, [] { return gameNow(); });
     rules->timed = timedRules.get();
@@ -442,7 +455,24 @@ Task<void> Game::boot(URLSearchParams q) {
   followers->traffic = traffic.get();
   followers->signals = signals.get();
   followers->changed = [this] { signalsDirty = true; };
+  followers->rules = rules.get();
   followMap(*app.map, *followers);
+  // (editor, 2.2: … and so do the game's own keepers of roads and lanes – game/roadsgone.h)
+  followRoadsGone(*this);
+  // (editor S2: after the lanes – the roads a patch changed, in the route planner's network)
+  app.map->listen(MapListener{[this](const WorldChange& c) { editorRoadsCame(c); }, [](const WorldChange&) {}});
+  {
+    // (… and those that are there already: the pieces of the map read before the drive began)
+    WorldChange there;
+    for (Edge* e : world.allEdges) there.edges.push_back(e);
+    editorRoadsCame(there);
+  }
+  // (the port's, 2.1.3 – issue #2 item 2) what keeps lanes or roads of the route forgets those of a piece of the map
+  //  taken out: they are freed at the next piece taken out (world/lanes.h), and the HUD's map drew the route of
+  //  the driving test from them – in its result and in the drives after it – long after its roads had gone.  In the
+  //  browser that read trapped ("memory access out of bounds") in every picture: the 3D picture stood, the page's
+  //  buttons worked (1.7.7's JavaScript keeps what is pointed to alive).
+  app.map->listen(MapListener{.added = nullptr, .removed = [this](const WorldChange& c) { forgetRoads(c.edges); }});
   // the roadworks and demonstrations of the day: the traffic, the rules and the way planners know them; the map's pieces bring their zones
   roadEvents = std::make_unique<RoadEvents>(world, *lanes, *signals);
   // deer and wild boar at dusk where forests meet the country roads: the traffic brakes for them
@@ -515,7 +545,65 @@ Task<void> Game::boot(URLSearchParams q) {
   // (later: transit.departuresFor – game.ts:789)
   hud->onResume = [this] { resume(); };
   // (later: hud.onReality – game.ts:798)
-  // (later: hud.arcade, the arcade mode's panel: the world at another moment, the time faster – ui/arcade.ts, game.ts:800)
+  // the arcade mode: the world at another moment, the time faster while the autopilot drives (ui/arcade.h – 2.1.3: wired, issue #2 item 6)
+  arcadeHost = std::make_unique<ArcadeHost>();
+  arcadeHost->t = [this](const std::string& key, const TrParams& vars) { return tr(key, settings.lang, vars); };
+  arcadeHost->locale = [this] { return localeOf(settings.lang); };
+  arcadeHost->clockMs = [] { return gameClock.ms(); };
+  arcadeHost->real = [] { return gameClock.real(); };
+  arcadeHost->travelled = [] { return gameClock.travelled(); };
+  arcadeHost->rate = [] { return gameClock.rate(); };
+  arcadeHost->setTime = [this](std::optional<double> ms) {
+    if (!ms) gameClock.reset();
+    else gameClock.set(*ms);
+    clockJumped();
+  };
+  arcadeHost->setRate = [this](double r) {
+    const bool was = gameClock.real();
+    gameClock.setRate(r);
+    // (back at the real speed after only that: the world is at the real time again – the timetables catch up)
+    if (gameClock.real() && !was) clockJumped();
+  };
+  arcadeHost->autopilot = [this] { return autopilotDriving(); };
+  arcadeHost->seasons = [this] {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const auto& [k, key] : SEASON_KEYS) out.push_back({k, tr(key, settings.lang)});
+    return out;
+  };
+  arcadeHost->season = [this] { return settings.season; };
+  arcadeHost->setSeason = [this](const std::string& v) {
+    settings.season = v;
+    saveSettings(settings);
+  };
+  arcadeHost->weathers = [this] {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const auto& [k, key] : WEATHER_KEYS) out.push_back({k, tr(key, settings.lang)});
+    return out;
+  };
+  arcadeHost->weather = [this] { return settings.weather; };
+  arcadeHost->setWeather = [this](const std::string& v) {
+    settings.weather = v;
+    saveSettings(settings);
+  };
+  arcadeHost->arcadeDrive = [this] { return settings.arcadeDrive; };
+  arcadeHost->setArcadeDrive = [this](bool v) {
+    settings.arcadeDrive = v;
+    saveSettings(settings);
+  };
+  arcadeHost->evenRoads = [this] { return settings.evenRoads; };
+  arcadeHost->setEvenRoads = [this](bool v) {
+    settings.evenRoads = v;
+    saveSettings(settings);
+  };
+  // (2.1.3: and the fuel simulation – issue #2 item 8)
+  arcadeHost->fuelSim = [this] { return settings.fuelSim; };
+  arcadeHost->setFuelSim = [this](bool v) {
+    settings.fuelSim = v;
+    saveSettings(settings);
+  };
+  arcadeHost->close = [this] { resume(); };
+  hud->arcade = arcadeHost.get();
+  hud->arcadePanel = [](ArcadeHost& h) { return arcadePanel(h); };
   hud->onChangeVehicle = [this](const VehicleKind& kind) { changeVehicle(kind); };
   // (later: hud.onLiveLocation, toggleLiveGeo – game.ts:844)
   // (later: hud.onNewVehicle, a new vehicle after one went up in flames – game.ts:848)
@@ -538,6 +626,8 @@ Task<void> Game::boot(URLSearchParams q) {
     getOut();
   };
   hud->onPause = [this] { pause(); };
+  // 2.1.2: a map problem reported from the picture (game_mapreport.cpp)
+  hud->onMapReport = [this] { showMapReports(); };
   hud->loadAddresses = [this] { return loadAddresses(); };
   hud->onTeleport = [this](const AddressHit& hit) { teleportTo(hit); };
   // (later: reality – game.ts:872)
@@ -560,8 +650,12 @@ Task<void> Game::boot(URLSearchParams q) {
     bigMap->plan();
   };
   hud->onFinish = [this] {
-    if (state == "pause" && !lesson) finish();
+    if (state == "pause" && !lesson) finish(true);
   };
+  // 2.1.3 (issue #2 item 5): the result of a drive the player ended – back into it, where it was
+  hud->onContinue = [this] { continueDrive(); };
+  // 2.1.3 (issue #2 item 10): a sign of the HUD tapped – what it means
+  hud->onSignInfo = [this](const std::string& code) { showSignInfo(code).detach(); };
   {
     BigMapHost host;
     host.world = &world;
@@ -606,6 +700,9 @@ Task<void> Game::boot(URLSearchParams q) {
       return &serviceList;
     };
     host.fuelPrice = [](const MapService& sv, const std::string& fuel) -> BigMapHost::FuelPrice {
+      // (2.2: a price a patch of the world editor set for the station holds before today's – world/fixedprices.h)
+      if (const auto& fixedPrice = svc::fixedPriceHook())
+        if (const std::optional<double> set = fixedPrice(sv.osm, sv.x, sv.z, fuel)) return BigMapHost::FuelPrice{*set, false};
       const std::optional<double> live = fuelPrices().priceAt(sv.x, sv.z, fuel);
       return live ? BigMapHost::FuelPrice{*live, true} : BigMapHost::FuelPrice{svc::priceAt(sv.osm, sv.x, sv.z, fuel), false};
     };
@@ -831,7 +928,9 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     // beside the lane, lamps dropped, walls lose the pieces that reach in.  Maps built since do
     // this themselves and mark their tiles.
     // the signs the map was built without (signs.json.gz), on the ground where they stand
-    if (extraSigns) extraSigns->mergeInto(tile.key, tile.header.signs, [this](double x, double z, double y) { return footGround(x, z, y); });
+    // (2.2, lane B: they are in the list already – put there before the world editor's patches were applied to it,
+    // PatchSet::gameSigns below – and are stood on the ground here, now that there is one)
+    ExtraSigns::stand(tile.header.signs, [this](double x, double z, double y) { return footGround(x, z, y); });
     const bool clear = !(tile.header.clr && *tile.header.clr);
     if (clear) {
       clearSigns(*lanes, tile.header.signs);
@@ -843,8 +942,9 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     signs->add(tile);
     std::vector<double> discs;
     for (const SignPost& s : tile.header.signs) discs.insert(discs.end(), {s.x, s.y, s.z, 0.06});
+    // (2.2, lane B: what the world editor can place beside the lamps – a mirror, a bollard, a bench, a bin – stands in the way too)
     for (const TileObject& o : tile.header.objects)
-      if (o.k == "lamp") discs.insert(discs.end(), {o.x, o.y, o.z, 0.09});
+      if (const double post = propPost(o.k); post > 0) discs.insert(discs.end(), {o.x, o.y, o.z, post});
     const auto f32 = [&](const char* name) -> const std::vector<float>* {
       const SectionArray* a = tile.data.get(name);
       return a ? &a->f32 : nullptr;
@@ -870,10 +970,27 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     const std::vector<float>* rings = f32("collPts");
     const std::vector<uint16_t>* ringCounts = u16("collCnt");
     const std::vector<float>* segments = f32("collSeg");
+    // (2.2, lane B: the parked cars are not those of the tile's file any more – a patch took one away or put one there:
+    // the walls of their outlines follow)
+    std::vector<float> carWalls;
+    if (tile.base && patchCarWalls(segments, tile.base->cars, tile.data.parkedCars(), tile.data.carIds, carWalls)) segments = &carWalls;
+    // --- 2.2, lane B: the buildings and the road paint a patch takes away are out of the tile's picture; a building
+    // deleted for good is out of the collisions too (game/editor_baked.h) ---
+    editorBakedTile(*this, tile);
+    const std::vector<uint8_t>* ringSkip = u8("collSkip");
+    std::vector<float> keptRings;
+    std::vector<uint16_t> keptCounts;
+    std::vector<uint8_t> keptSkip;
+    if (editorBakedRings(*this, tile, keptRings, keptCounts, keptSkip)) {
+      rings = &keptRings;
+      ringCounts = &keptCounts;
+      ringSkip = &keptSkip;
+    }
+    // --- end lane B ---
     if (clear) {
       const std::vector<float> walls = clearWalls(*lanes, rings, ringCounts, segments);
       collider->add({.key = tile.key, .rings = nullptr, .ringCounts = nullptr, .ringSkip = nullptr, .segments = &walls, .discs = discs});
-    } else collider->add({.key = tile.key, .rings = rings, .ringCounts = ringCounts, .ringSkip = u8("collSkip"), .segments = segments, .discs = discs});
+    } else collider->add({.key = tile.key, .rings = rings, .ringCounts = ringCounts, .ringSkip = ringSkip, .segments = segments, .discs = discs});
   } else {
     props->remove(tile);
     grass->remove(tile.key);
@@ -888,7 +1005,8 @@ void Game::applyLanguage() {
   // the full tag (zh-CN, ja-JP …) also tells the browser which glyphs to take for Han characters
   dom::root().lang(localeOf(lang));
   ui.dir(isRtl(lang) ? "rtl" : "ltr");
-  dom::document().title(tr("pageTitle", lang));
+  // (game.ts: tr('pageTitle') – the same text under the game's name of today, name.pageTitle)
+  dom::document().title(tr("name.pageTitle", lang, {{"name", gameName(lang)}}));
 }
 
 void Game::applySettings() {
@@ -941,9 +1059,10 @@ void Game::applySettings() {
   audio->setVolume(s.volume);
   // the music: off, now and then, or more often (made as it plays: audio/music.ts)
   audio->setMusic(s.music, s.musicVolume);
-  if (traffic) traffic->targetCount = static_cast<int>(jsRound(s.traffic * 34));
+  // (2.2, editor lane C: times what the area the player is in says of traffic and people – game_editor.cpp)
+  if (traffic) traffic->targetCount = static_cast<int>(jsRound(s.traffic * 34 * areaTraffic));
   // the people on foot: with the traffic, as many as the graphics allow
-  if (traffic) traffic->crowd->target = crowdTarget(s.traffic, s.quality);
+  if (traffic) traffic->crowd->target = crowdTarget(s.traffic * areaPeople, s.quality);
   // trams and trains come with the traffic: none when it is switched off
   if (rail) {
     rail->target = s.traffic > 0.02 ? 4 : 0;
@@ -987,7 +1106,11 @@ Task<void> Game::firstRegionByIp() {
  * loaded then).
  */
 Task<std::optional<Region>> Game::chosenRegion() {
-  const std::string id = settings.region;
+  std::string id = settings.region;
+  // (the port's, 2.1.3: no region chosen and none guessed from the IP address – then the one the address asks for,
+  //  `?region=<id>`: a site without a map of its own, like drivesim.org, sends its visitors to one this way.
+  //  It is not written into the settings: a later choice of the player's, or a guess that works, goes before it.)
+  if (id.empty()) id = URLSearchParams(plat::locationSearch()).get("region").value_or("");
   if (id.empty()) co_return std::nullopt;
   const std::optional<RegionIndex> index = co_await loadRegionIndex(plat::locationBase());
   const Region* region = index ? regionById(&*index, id) : nullptr;
@@ -1027,9 +1150,20 @@ Task<void> Game::setTiltSteer(bool on) {
   settings.tiltSteer = true;
 }
 
+void Game::forgetRoads(const std::vector<Edge*>& gone) {
+  if (gone.empty()) return;
+  nav->forget(gone);
+  const std::unordered_set<const Edge*> away(gone.begin(), gone.end());
+  // (the HUD keeps a copy of the route's lanes – also after the lesson or the test ended, for its result and beyond)
+  std::erase_if(hud->routeLanes, [&away](const Lane* l) { return away.count(l->edge) > 0; });
+  // (the roads the rules allow off the route: an address freed may come back as another road)
+  for (const Edge* e : gone) allowedEdges.erase(e);
+}
+
 void Game::toMenu() {
   if (theory) theory->close();
   endWatch(false);
+  if (mapReportPick) mapReportPick->stop();   // 2.1.2
   afterPlace = nullptr;
   // (a tour that is left for the menu is kept as far as it was driven)
   if (demo && demo->tour) endDemo("ended");

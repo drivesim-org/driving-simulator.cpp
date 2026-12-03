@@ -165,6 +165,7 @@ std::optional<TimedRoute> quickestTimed(const RouteGraph& g, int start, int goal
       const bool isGoal = static_cast<int>(t) == goal;
       if (!isGoal && (g.kind[t] & RG_NO_ENTRY) != 0) continue;
       if (routeFor.noMotorway && !isGoal && g.cls[t] <= MOTORWAY_LINK) continue;
+      if (!isGoal && !g.no.empty() && (g.no[t] & routeFor.noUse) != 0) continue;
       const double extra = routeFor.wayCost ? routeFor.wayCost(static_cast<int>(t)) : 0;
       if (extra == JS_INF && !isGoal) continue;
       const double through = !isGoal && (g.kind[t] & RG_ACCESS_ONLY) != 0 ? 240 : 0;

@@ -105,6 +105,24 @@ class MapLoader : public std::enable_shared_from_this<MapLoader> {
 
   void listen(MapListener l);
 
+  /**
+   * 2.2: a chunk of the road network as it was read, before the world takes it – the editor's patches change
+   * it here (patch/apply.h PatchSet::applyNet; `key`: "42_50").  Set before the first chunk is asked for.
+   */
+  std::function<void(const std::string& key, WorldChunkJson& chunk)> patchChunk;
+  /**
+   * 2.2: change roads and junctions that are loaded (World::replaceBegin / replaceEnd) and tell the listeners –
+   * first what went, then what came, as when a piece of the map is dropped and another added.  Returns what came.
+   */
+  WorldChange edit(const WorldChunkJson& put, const std::vector<int>& dropEdges = {});
+  /** 2.2: the patches the map's index lists (map.json "patches"), in their order */
+  const std::vector<MapPatchJson>& listedPatches() const { return world.json.patches; }
+  /** 2.2 (lane A, R2): how many junctions and roads the whole map has (map.json `nodes`, `edges`; a map in one piece: its lists) – a patch's new ones are numbered after them */
+  int mapNodes = 0;
+  int mapEdges = 0;
+  /** 2.2: a file of the map folder as bytes (gunzipped if it is gzipped), or null if it is not there */
+  Task<std::optional<Bytes>> file(std::string path) { return files_->bytes(std::move(path)); }
+
   /** The share of the pieces of the network within `radius` of a place that are there (0 … 1: for a progress bar). */
   double progress(double x, double z) { return progress(x, z, loadRadius); }
   double progress(double x, double z, double radius);

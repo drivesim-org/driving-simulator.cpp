@@ -227,6 +227,8 @@ class LaneGraph {
   bool longVehicle = false;
   /** the vehicle may not use the motorway (a tractor): ways do not lead over it */
   bool noMotorway = false;
+  /** 2.2 (editor): what the vehicle is, as the NoUse bits that shut a road to it (a car: NO_MOTOR) – ways do not lead through such a road */
+  int noUse = 0;
   /** what a way (edge * 2 + 0 a → b, 1 b → a) costs on top (s): Infinity where it is closed today (sim/roadevents.ts) – null: nothing */
   std::function<double(int way)> wayCost;
 

@@ -62,13 +62,17 @@ Task<std::shared_ptr<MapLoader>> MapLoader::open(std::shared_ptr<MapFiles> files
     json.places = std::move(index->places);
     json.spawns = std::move(index->spawns);
     if (index->yard) json.yard = index->yard;
+    json.patches = std::move(index->patches);
     auto tileSet = std::make_shared<const GridSet>(GridSet::from(index->tiles));
     TileGrid grid;
     grid.x0 = -GRID_OFFSET;
     grid.z0 = -GRID_OFFSET;
     grid.size = TILE;
     grid.has = [tileSet](int ix, int iz) { return tileSet->has(ix, iz); };
-    co_return std::make_shared<MapLoader>(files, std::make_unique<World>(std::move(json), std::move(opts)), std::move(grid), GridSet::from(index->chunks));
+    auto loader = std::make_shared<MapLoader>(files, std::make_unique<World>(std::move(json), std::move(opts)), std::move(grid), GridSet::from(index->chunks));
+    loader->mapNodes = index->nodes;
+    loader->mapEdges = index->edges;
+    co_return loader;
   }
   std::optional<WorldJson> json = co_await readJson<WorldJson>(files, "world.json");
   // (the map is not part of the repository: `npm run map:fetch` gets it, see docs/MAP_DATA.md)
@@ -79,7 +83,11 @@ Task<std::shared_ptr<MapLoader>> MapLoader::open(std::shared_ptr<MapFiles> files
   grid.z0 = json->meta.minZ;
   grid.size = json->meta.tileSize;
   grid.has = [have](int ix, int iz) { return have->count(std::to_string(ix) + "_" + std::to_string(iz)) > 0; };
-  co_return std::make_shared<MapLoader>(files, std::make_unique<World>(std::move(*json), std::move(opts)), std::move(grid), std::nullopt);
+  const int nodeCount = static_cast<int>(json->nodes.size()), edgeCount = static_cast<int>(json->edges.size());
+  auto loader = std::make_shared<MapLoader>(files, std::make_unique<World>(std::move(*json), std::move(opts)), std::move(grid), std::nullopt);
+  loader->mapNodes = nodeCount;
+  loader->mapEdges = edgeCount;
+  co_return loader;
 }
 
 void MapLoader::listen(MapListener l) { listeners_.push_back(std::move(l)); }
@@ -143,6 +151,8 @@ Task<void> MapLoader::fetchChunk(std::string key) {
     std::optional<WorldChunkJson> chunk = co_await readJson<WorldChunkJson>(files_, "w/" + key + ".json.gz");
     if (!chunk) throw std::runtime_error("not there");
     failed_.erase(key);
+    // (2.2: the editor's patches)
+    if (patchChunk) patchChunk(key, *chunk);
     // roads first (in portions), then the junctions: a junction needs all its roads
     std::vector<int> nodeIds;
     nodeIds.reserve(chunk->nodes.size());
@@ -210,6 +220,20 @@ void MapLoader::addWork(double budgetMs) {
     else pending_.erase(w.key);
     if (plat::nowMs() >= until) break;
   }
+}
+
+WorldChange MapLoader::edit(const WorldChunkJson& put, const std::vector<int>& dropEdges) {
+  const WorldChange gone = world.replaceBegin(put, dropEdges);
+  if (!gone.edges.empty() || !gone.nodes.empty()) {
+    for (const MapListener& l : listeners_)
+      if (l.removed) l.removed(gone);
+  }
+  const WorldChange came = world.replaceEnd();
+  if (!came.edges.empty() || !came.nodes.empty()) {
+    for (const MapListener& l : listeners_)
+      if (l.added) l.added(came);
+  }
+  return came;
 }
 
 void MapLoader::update(double x, double z, double budgetMs) {

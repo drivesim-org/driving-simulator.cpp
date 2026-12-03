@@ -209,6 +209,18 @@ std::string keyName(std::string_view code, std::string_view lang) {
   return keyLabel(code, lang, [&](std::string_view k) { return lookup(k, lang); });
 }
 
+std::string gameName(std::string_view lang) { return std::string(GAME_NAME) + ": " + lookup("name.sub", lang); }
+
+std::string gameNameHtml(std::string_view lang) {
+  std::string sub;
+  for (const char ch : lookup("name.sub", lang)) {
+    if (ch == '&') sub += "&amp;";
+    else if (ch == '<') sub += "&lt;";
+    else sub += ch;
+  }
+  return std::string(GAME_NAME) + ": <span>" + sub + "</span>";
+}
+
 std::string tr(std::string_view key, std::string_view lang, const TrParams& params) {
   std::string s = lookup(key, lang);
   if (s.find("[[") != std::string::npos) {

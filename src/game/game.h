@@ -58,6 +58,7 @@
 #include "ui/mirrorzoom.h"
 #include "ui/queuelabels.h"
 #include "ui/signaltimers.h"
+#include "ui/mapreport.h"
 #include "world/lanes.h"
 #include "world/regions.h"
 #include "world/routegraph.h"
@@ -94,6 +95,7 @@ struct MapFollowers;
 class Navigator;
 class Outdoors;
 class NetIndex;
+class RouteOverlay;
 class ParkedCarRenderer;
 class PedLightRenderer;
 struct PedPole;
@@ -149,7 +151,22 @@ class ScreenTap;
 class TiltSteer;
 class TouchStick;
 class WorldTap;
+// (2.2: the world editor – game_editor.cpp)
+namespace patch {
+class PatchSet;
+class PatchStore;
+class AreaRules;
+}  // namespace patch
+namespace ed {
+class Editor;
+class Shell;
+class PatchesPanel;
+class ProgrammePanel;
+class AreasPanel;
+class NotesPanel;
+}  // namespace ed
 struct ResultSummary;
+struct ArcadeHost;
 struct RoadSource;
 struct TourPreview;
 // (the aeroplane: src/sim/flight.h, autopilot.h, airfield.h; src/render/plane.h, airfield.h; ui/hud.h)
@@ -574,7 +591,14 @@ class Game {
   /** the last moment the sun was placed for (-1: to be placed, -2: the game's fixed afternoon) */
   double sunPlacedAt = -1;
   void updateSun();
-  void finish();
+  /** (2.1.3: `byPlayer` – "End the drive" of the pause menu: the drive can go on from its result, continueDrive) */
+  void finish(bool byPlayer = false);
+  /**
+   * 2.1.3 (issue #2 item 5; 1.7.7 has no way back): the result of a drive the player ended is left
+   * and the drive goes on exactly where it was – the vehicle, its place, a route or tour driven by
+   * the autopilot, the time and distance counted (finish(true) kept them all; leaving for the menu ends them).
+   */
+  void continueDrive();
   /** (input/input.ts: Action) */
   void onAction(const std::string& a);
   void resetToRoad();
@@ -638,6 +662,8 @@ class Game {
   /** `window.__fs.ready`: a picture of the game stands (tools/dev/shot.mjs waits for it) */
   bool ready = false;
   void frame(double now);
+  /** one picture: what `frame` does, the next one asked for (2.1.3: frame asks first, and a failing step does not end the loop) */
+  void frameStep(double now);
   CarVisualState visual;
   // (updateOutdoors: below, '--- weather, seasons, the windscreen ---'; later: soundAt – game.ts:6842)
   void updateVisuals(double dt);
@@ -1128,6 +1154,108 @@ class Game {
   std::unique_ptr<ServiceWorld> services;
   /** (the stations and washes as the big map has them: it keeps a pointer to the list) */
   std::vector<MapService> serviceList;
+  // --- map reports (2.1.2, issue #1 item 3; not in 1.7.7) ---
+  /** the map problems the player reported (game/mapreports.h), and the mode that marks their spots in the picture (ui/mapreport.h) */
+  std::shared_ptr<MapReports> mapReports;
+  std::unique_ptr<MapReportPick> mapReportPick;
+  /** how the last sending went (said above the list; '' nothing) */
+  std::string mapReportMessage;
+  /** the list as it is shown (drawn again when the reports change while it is there) */
+  dom::El mapReportShown;
+  /** The list of reports in the place of the pause menu (game_mapreport.cpp). */
+  void showMapReports();
+  /** A spot was tapped: the game pauses and asks what is wrong there. */
+  void mapReportPicked(const MapSpot& spot);
+  /** Sends what is not sent yet, where a server is set (and says how it went in the list, if it is shown). */
+  void sendMapReportsNow();
+  // --- the world editor (2.2; not in 1.7.7 – game_editor.cpp, docs/EDITOR.md) ---
+  /** the player's patches kept on the device, the editor and its screen (made when the editor is first opened) */
+  std::shared_ptr<patch::PatchStore> patchStore;
+  std::shared_ptr<ed::Editor> editor;
+  std::shared_ptr<ed::Shell> editorShell;
+  /** (lane C, S5) the patch manager: the player's patches as a list (ui/editor/patches.h) */
+  std::shared_ptr<ed::PatchesPanel> editorPatches;
+  /** (lane C, S4) the lights' programme in the inspector; the lights run while the editor is open; when the frame and the hours were last looked at (ms) */
+  std::shared_ptr<ed::ProgrammePanel> editorProgramme;
+  bool editorRun = false;
+  double editorFrameAt = 0;
+  double editorDarkAt = 0;
+  /** (lane C, S7) areas with rules: their screen; the rules asked by place, and what they said of traffic and people where the player is */
+  std::shared_ptr<ed::AreasPanel> editorAreas;
+  /** (lane C, S6) the editor's notes and the measuring tape (ui/editor/notes.h) */
+  std::shared_ptr<ed::NotesPanel> editorNotes;
+  std::shared_ptr<patch::AreaRules> areaRules;
+  double editorAreaAt = 0;
+  double areaTraffic = 1;
+  double areaPeople = 1;
+  void editorSignalChanged(int controller);
+  void signalFollowsDark(int controller);
+  /** roads were changed in the editor: the vehicle is put into its lane anew when the editor is left */
+  bool editorNetChanged = false;
+  // --- editor S2: the changed roads in the route planner's network (world/routeoverlay.h) ---
+  std::unique_ptr<RouteOverlay> routeOverlay;
+  /** the roads of the whole map are there (wantNet): the patched roads that are loaded go into them */
+  void editorNetReady();
+  /** roads came (a piece of the map, or an edit): those a patch changed go into the route planner's network */
+  void editorRoadsCame(const WorldChange& c);
+  /** what the vehicle is, for roads a patch shut to kinds of vehicles (NoUse bits) */
+  void editorVehicle(const VehicleDef& def);
+  // --- editor S2: end ---
+  /** May the editor be opened now (the setting, a drive of one's own, a page that shows it)? */
+  bool canEdit();
+  /** "Edit" on the tap bar: the editor opens at that place with what was tapped at (cx, cy) selected. */
+  void editAt(double cx, double cy, double x, double y, double z);
+  void enterEditor(double x, double y, double z);
+  /** Back to the drive (`saved`: said as a tip – the file "Done" handed out). */
+  void leaveEditor(const std::string& saved);
+  /** The player's own patches into the map's set (App::ownPatches). */
+  void editorOwnPatches(MapLoader& map, patch::PatchSet& set);
+  void editorFrame();
+  /** where the editor's view looks, and its camera put there */
+  std::array<double, 2> editorFocus();
+  void editorCamera(Camera& cam);
+  // --- the tram teleported, sent to a place (2.1.2; not in 1.7.7) ---
+  /** the next tram placed (tryPlace, after a jump on the big map) goes onto the track nearest the place – not to the nearest stop */
+  bool tramToTrack = false;
+  /** "Teleport here" in the tram: onto the track nearest the place tapped (within TRAM_TAP_REACH), standing, facing the way the camera looked – the nearest free place there (game_map.cpp). */
+  void teleportTram(double x, double z, double yaw);
+  /** "Drive here" in the tram: by itself over the tracks to the track nearest the place, and it stops there (game_map.cpp). */
+  void tramDriveTo(double x, double z);
+  // --- v213 group A (2.1.3, issue #2: vehicles, camera, render, plane) ---
+  /** the pictures that failed (item 2: Game::frame goes on after one), and each kind of failure once (said in the console the first time) */
+  int frameFailures = 0;
+  std::unordered_set<std::string> frameFailed;
+  /**
+   * "Loading surroundings …" that does not end (item 3): called each picture while the start place loads, with the
+   * share loaded and the place.  When the place lies outside the map, when the ground under it failed for good, or
+   * when nothing came for LOAD_STALL_S seconds, the loading screen says so and offers ways on: wait on / try again,
+   * start at the map's start place, back to the menu.
+   */
+  void loadWatch(double share, double x, double z);
+  static constexpr double LOAD_STALL_S = 40;
+  /** the loading screen watched (Hud::loadingRun), the largest share seen in it and since when, what it says now */
+  int loadRun = -1;
+  double loadBest = 0;
+  double loadSince = 0;
+  std::string loadStuck;
+  /** the aeroplane's moving map on its panel shows this much more (the HUD's scale times it: item 7) */
+  static constexpr double PLANE_MAP_ZOOM = 0.35;
+  /** where the autopilot was sent to (the big map's "fly there", a tap): told on arrival, its distance said on the way */
+  std::optional<std::array<double, 2>> flyingTo;
+  /** the autopilot's phase at the last step (its arrival over the place is said once) */
+  std::string apPhaseWas;
+  /** the radius it circles a place at (m): a little wider than a turn of 25° (the autopilot's most) needs at its cruising speed */
+  static constexpr double FLY_ORBIT = 600;
+  // --- v213 group C (2.1.3, issue #2 item 2: the route's lanes after their piece of the map went) ---
+  /** Roads taken out of the world with their piece of the map: the navigator, the HUD's map and the rules forget them (game.cpp). */
+  void forgetRoads(const std::vector<Edge*>& gone);
+  // --- v213/b: menus and HUD (2.1.3, issue #2 items 5, 6, 8, 9, 10) ---
+  /** what the arcade panel asks of the game (ui/arcade.h; the HUD keeps a pointer to it) */
+  std::unique_ptr<ArcadeHost> arcadeHost;
+  /** What a road sign means (its catalogue number), in the HUD's card – the name from the sign trainer's catalogue (game_signinfo.cpp). */
+  Task<void> showSignInfo(std::string code);
+  /** The sign on a post of the loaded tiles that a ray (from the camera) passes, nearest first, within `reach` metres (game_signinfo.cpp). */
+  std::optional<std::string> signAlong(double ox, double oy, double oz, double dx, double dy, double dz, double reach = 120) const;
 };
 
 }  // namespace fs

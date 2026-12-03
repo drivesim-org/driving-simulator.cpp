@@ -8,6 +8,7 @@
 
 #include "core/js.h"
 #include "sim/signals.h"
+#include "world/goneroads.h"
 #include "sim/traffic.h"
 #include "world/types.h"
 
@@ -60,6 +61,8 @@ bool rideable(const Lane& lane) {
   const Edge& e = *lane.edge;
   if (lane.idx != 0 || (e.flags & EF_URBAN) == 0 || (e.flags & (EF_TUNNEL | EF_ROUNDABOUT | EF_LINK)) != 0) return false;
   if (e.cls <= TRUNK_LINK || e.cls >= TRACK || !LaneGraph::drivable(e, true)) return false;
+  // 2.2 (editor): a road a patch forbids to bicycles
+  if ((e.no & NO_BICYCLE) != 0) return false;
   return (lane.dir > 0 ? e.swR : e.swL) >= 1;
 }
 
@@ -82,6 +85,23 @@ void Cyclists::drop(size_t i) {
   gone.emplace_back(list[i]);
   list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
 }
+
+// --- editor (2.2) ---
+void Cyclists::roadsGone(const GoneRoads& gone_) {
+  for (int i = static_cast<int>(list.size()) - 1; i >= 0; i--) {
+    Cyclist& c = *list[static_cast<size_t>(i)];
+    if (gone_.lane(c.lane) || gone_.path(c.conn)) {
+      drop(static_cast<size_t>(i));
+      continue;
+    }
+    if (gone_.path(c.next)) c.next = nullptr;
+    if (gone_.lane(c.staged)) c.staged = nullptr;
+  }
+  if (gone_.lane(decidedAhead)) decidedAhead = nullptr;
+  if (gone_.lane(decidedBehind)) decidedBehind = nullptr;
+}
+
+// --- editor: end ---
 
 Cyclist* Cyclists::add(Lane& lane, double s, double cruise, bool staged, double lag) {
   auto* c = new Cyclist();

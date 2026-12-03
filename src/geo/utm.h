@@ -8,7 +8,7 @@
  * World frame (metres):  x = east, y = up (height above sea level, DHHN2016),
  * z = south.  North is therefore -Z, which matches three.js' default camera.
  *
- * Origin: src/geo/utm.ts (MaurerAnton/driving-simulator @ 5b6ddc7, v0.1.0).
+ * Origin: src/geo/utm.ts (drivesim-org/driving-simulator.ts @ 5b6ddc7, v0.1.0).
  */
 #pragma once
 

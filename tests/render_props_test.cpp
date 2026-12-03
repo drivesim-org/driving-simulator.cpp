@@ -123,10 +123,11 @@ static void testTile() {
   assert(tile->group->children.size() == 1);
   const std::vector<ObjectPtr>& made = tile->group->children[0]->children;
   // one mesh for each kind of tree that stands there, the lamps, one for each kind of car
-  assert(made.size() == 7);
-  const char* names[7] = {"trees0", "trees1", "trees3", "lamps", "parkedCars", "parkedCars", "parkedCars"};
-  const int counts[7] = {25, 10, 5, 3, 1, 3, 1};
-  for (size_t i = 0; i < 7; i++) {
+  // (2.2: and the bench – since the world editor places benches, mirrors, bollards and bins, they are drawn; 1.7.7 drew lamps only)
+  assert(made.size() == 8);
+  const char* names[8] = {"trees0", "trees1", "trees3", "lamps", "objects:bench", "parkedCars", "parkedCars", "parkedCars"};
+  const int counts[8] = {25, 10, 5, 3, 1, 1, 3, 1};
+  for (size_t i = 0; i < 8; i++) {
     assert(made[i]->name == names[i]);
     assert(instanced(made[i]).count == counts[i] && instanced(made[i]).capacity() == counts[i]);
     assert(!made[i]->castShadow);
@@ -135,9 +136,9 @@ static void testTile() {
   InstancedMesh& trees1 = instanced(made[1]);
   InstancedMesh& trees3 = instanced(made[2]);
   InstancedMesh& lamps = instanced(made[3]);
-  InstancedMesh& small = instanced(made[4]);
-  InstancedMesh& saloons = instanced(made[5]);
-  InstancedMesh& van = instanced(made[6]);
+  InstancedMesh& small = instanced(made[5]);
+  InstancedMesh& saloons = instanced(made[6]);
+  InstancedMesh& van = instanced(made[7]);
   assert(trees0.material != trees1.material && trees1.material != trees3.material && trees0.material->vertexColors);
   assert(small.material == saloons.material && saloons.material == van.material && small.material != lamps.material);
 

@@ -26,6 +26,8 @@
 
 namespace fs {
 
+struct GoneRoads;
+
 /** 'hint' | 'minor' | 'major' | 'fail' */
 using Severity = std::string;
 
@@ -135,6 +137,8 @@ class RuleMonitor {
   double time = 0;
   /** over 3.5 t: right turns in town at walking pace (§ 9 Abs. 6 StVO) */
   bool heavy = false;
+  /** 2.2 (editor): what the vehicle is, as the NoUse bits (world/types.h) that shut a road to it */
+  int noUse = NO_ALL | NO_MOTOR;
   /** On the practice yard there are no roads and no traffic: nothing here is judged. */
   bool yard = false;
 
@@ -160,6 +164,13 @@ class RuleMonitor {
    * what it was in the middle of there, no longer counts.  The log stays.
    */
   void placed();
+
+  /**
+   * 2.2: roads and junctions are being taken out of the network (world/goneroads.h).  If the vehicle was on one
+   * of them, or in the middle of something there, that no longer counts – as after `placed` – and the lane is
+   * found anew at the next step.  The log stays.
+   */
+  void roadsGone(const GoneRoads& gone);
 
   /** The lane the monitor has the car on (kept while it crosses a junction), or null off the road. */
   Lane* laneNow() const { return lane; }

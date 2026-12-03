@@ -185,12 +185,12 @@ CarExterior& SpawnCars::exterior() {
     opts.seeThroughGlass = true;
     opts.roofSign = true;
     opts.noMirrorHousings = true;
-    opts.lettering = "maureranton.com";
+    opts.lettering = LETTERING;
     opts.ownMaterials = true;
     pool.push_back(std::make_unique<CarExterior>(0xc9cdd2, opts));
     e = pool.back().get();
   }
-  e->paint->color.setHex(host.paint());
+  e->setPaint(host.paint());
   return *e;
 }
 

@@ -47,12 +47,21 @@ struct WorldTapHost {
   std::function<bool()> canDrive;
   /** is a tap there somebody else's – checked when the finger comes down (`down`) and when it is let go */
   std::function<bool(double cx, double cy, bool down)> claimed;
+  /**
+   * 2.1.3 (issue #2 item 10): something in the picture other than the ground was tapped – the ray from
+   * the camera (origin, direction): true when the tap was taken (a road sign: its meaning is shown), and
+   * nothing else is done with it (may be left empty)
+   */
+  std::function<bool(double ox, double oy, double oz, double dx, double dy, double dz)> picked;
   /** a place on the ground was tapped (tap to walk – also where teleporting is not allowed) */
   std::function<void(const GroundPoint& p)> tapped;
   /** teleport there; `yaw`: the way the camera looked (which way a lane is chosen) */
   std::function<void(const GroundPoint& p, double yaw)> teleport;
   /** drive there by itself (game.ts driveHere) */
   std::function<void(const GroundPoint& p)> drive;
+  /** 2.2: may the world editor be opened now (null: there is none)?  And: open it for what was tapped at (cx, cy) of the page */
+  std::function<bool()> canEdit;
+  std::function<void(double cx, double cy, const GroundPoint& p)> edit;
   std::function<std::string(const std::string& key)> t;
 };
 
@@ -73,6 +82,8 @@ class WorldTap {
   dom::El bar;
   dom::El teleportBtn;
   dom::El driveBtn;
+  /** 2.2: "Edit" (the world editor) */
+  dom::El editBtn;
   dom::El ring;
   Raycaster ray;
   Vector2 ndc;
@@ -92,11 +103,17 @@ class WorldTap {
     double y = 0;
     double z = 0;
     double yaw = 0;
+    /** 2.2: where on the page the tap was */
+    double cx = 0;
+    double cy = 0;
   };
   std::optional<At> at = std::nullopt;
   double until = 0;
 
   void tap(double cx, double cy);
+  /** 2.2: where the tap of the button just pressed was */
+  double tapCx = 0;
+  double tapCy = 0;
   /** One button's words: its icon and what it offers, in the language in use now. */
   void label(const dom::El& b);
 };

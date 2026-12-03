@@ -138,6 +138,12 @@ struct Settings {
   /** the road physics off (sim/ground.h WorldGround.even): every road and land, in any weather, grips as dry asphalt */
   bool evenRoads = true;
   /**
+   * 2.1.3: the fuel simulation (sim/fuel.h, game/serviceworld.h): the engine burns what is in the
+   * tank, the reserve lamp lights, an empty tank stops the engine.  Off by default (the playtest of
+   * 2.1.2 asked for it as an option): the tank stays as full as the drive began.  1.7.7 always burnt.
+   */
+  bool fuelSim = false;
+  /**
    * the ground flattened (sim/ground.h WorldGround.evenTerrain): a piece of
    * land lies flat as a road – no bumps, no camber – so it rides and grips the
    * same.  The landscape's hills stay (one may still drive up them).
@@ -173,12 +179,24 @@ struct Settings {
   std::string walkControls = "auto";
   /** a tap (or click) on a place in the 3D picture offers "Teleport here" for a few seconds (ui/worldtap.ts) */
   bool teleportTap = true;
+  /** 2.2: the world editor – a tap on the picture also offers "Edit" (game_editor.cpp, docs/EDITOR.md) */
+  bool editor = true;
+  // --- editor lane C (S5): what "Done" does with a patch, whose patches apply (docs/EDITOR.md 3.7) ---
+  /** the patch is handed out as a file and sent to the server (if one is set) / only one of them / asked each time / only kept on the device ('download+server' | 'download' | 'server' | 'ask' | 'device') */
+  std::string editorSave = "download+server";
+  /** the player's own patches apply while playing */
+  bool editorUseMine = true;
+  /** a name put into the patches made here ('' none) */
+  std::string editorAuthor;
+  /** the player agreed to send edits under the licence the server asks for (asked once, before the first upload) */
+  bool editorLicenceOk = false;
+  // --- end editor lane C ---
   /** developer mode: show which map tiles have several versions, and let a tile be chosen from a part of map-assets (ui/mapversions.ts) */
   bool devMap = false;
   /** where the parts of map-assets come from: the site, the repository over raw.githubusercontent (CORS ok), or a stored map pack ('site' | 'repo' | 'pack') */
   std::string devMapFetch = "repo";
   /** the repository that holds map-assets (owner/repo), for devMapFetch 'repo' */
-  std::string devMapRepo = "MaurerAnton/driving-simulator";
+  std::string devMapRepo = "drivesim-org/driving-simulator.ts";
   /** how much of the parts to keep in memory, in megabytes */
   double devMapRam = 256;
   /** show the loading bar while a part of map-assets is downloaded (netstats + hud setLoadingProgress) */

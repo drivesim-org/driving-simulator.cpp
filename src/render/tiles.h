@@ -40,7 +40,33 @@ struct LoadedTile {
   /** the measured details of its walls (render/facadedetail): not built (yet) while `detailBuilt` is false */
   std::shared_ptr<Group> detail;
   bool detailBuilt = false;
+  /**
+   * 2.2 (the world editor): the tile's lists as its file has them – before any patch, and before the game
+   * moved posts out of lanes or added signs of its own – kept where patches are applied (`patchTile` is set),
+   * so that the lists can be made anew from them (TileManager::retile)
+   */
+  struct Base {
+    std::vector<SignPost> signs;
+    std::vector<TileObject> objects;
+    std::vector<float> trees;
+    /** (lane B) the cars parked there */
+    std::vector<ParkedCar> cars;
+  };
+  std::unique_ptr<Base> base;
+  /** 2.2: how many parts of `group` are the tile's own (its terrain and meshes): what hangs behind them was put there by whoever listens to the tiles */
+  size_t ownParts = 0;
+  /** 2.2: the whole index of a layer's mesh ("bldg", "ground" …) while some of its triangles are masked out */
+  std::vector<std::pair<std::string, AttrPtr>> fullIndex;
+  /** 2.2 (R1): the meshes made anew for a layer ("ground", "mark", "struct") – drawn beside the baked one, with its material and under its name */
+  std::vector<std::pair<std::string, std::shared_ptr<Mesh>>> overlays;
 };
+
+/**
+ * 2.2: the triangles of an indexed mesh that stay when those `gone` says are taken away: `gone(x, y, z)` is
+ * asked with the middle of each triangle (in the units of `position`).  Returns the index of what stays
+ * (of the same width as `index`), and in `taken` how many triangles went.
+ */
+AttrPtr maskedIndex(const BufferAttribute& position, const BufferAttribute& index, const std::function<bool(double x, double y, double z)>& gone, size_t* taken = nullptr);
 
 /** which of the tiles' materials (for what teaches them the season and the wet) */
 enum class TileMaterialKind { Terrain, Ground, Paint, Struct, Building };
@@ -75,6 +101,41 @@ class TileManager {
   double heightAt(double x, double z);
   /** how a tile's bytes are fetched (the game sets it: a stored map pack, a region's part – world/mappack) */
   std::function<Task<plat::Response>(std::string url)> fetch;
+  /**
+   * 2.2: a tile as it was read, before it is built – the editor's patches change its lists here
+   * (patch/apply.h PatchSet::applyTile)
+   */
+  std::function<void(UnpackedTile& tile)> patchTile;
+  /**
+   * 2.2: make a loaded tile's lists anew – from the lists of its file through `patchTile` – and tell the
+   * listeners that the tile went and came (so that signs, props, collisions … are made anew).  Its meshes
+   * stay as they are.  False: no such tile is loaded.
+   */
+  bool retile(const std::string& key);
+  /**
+   * 2.2: take triangles out of a layer's mesh of a loaded tile ("bldg", "ground", "mark", "struct"): those
+   * whose middle (world metres) `gone` says.  The triangles taken out before come back first, so the mask is
+   * always this one alone; `gone` null: nothing is masked any more.  Returns how many triangles are out.
+   */
+  size_t mask(const std::string& key, const std::string& layer, const std::function<bool(double x, double y, double z)>& gone);
+  /** (lane B, B1) … the same, `gone` asked with each triangle's middle and its normal (by its winding; world metres, not of unit length) */
+  size_t maskFaces(const std::string& key, const std::string& layer, const std::function<bool(double x, double y, double z, double nx, double ny, double nz)>& gone);
+  /**
+   * 2.2 (R1, docs/EDITOR.md 4.9): geometry made anew for a layer of a loaded tile ("ground", "mark": one byte of
+   * material per corner; "struct": r, g, b) – a mesh of its own beside the baked one, with the same material, in
+   * place of the one set before.  `pos`: x, y, z in world metres; `idx`: triangles; `a8`: the bytes per corner.
+   * Nothing (`idx` empty): the layer's overlay goes.  False: no such tile is loaded.
+   */
+  bool overlay(const std::string& key, const std::string& layer, const std::vector<double>& pos, const std::vector<uint32_t>& idx, const std::vector<double>& a8);
+  // (the port's, 2.1.3 – what the loading screen tells when the surroundings do not come: game/game_drive.cpp loadWatch)
+  /** Is there a tile of the map at this place at all?  False: the place lies outside the map's area – nothing will come there. */
+  bool covers(double x, double z) const;
+  /** Has the tile at this place failed for good (asked for five times without an answer that could be read)? */
+  bool lost(double x, double z) const;
+  /** The tiles that failed are asked for again (a "Try again" of the loading screen). */
+  void retry() { failed_.clear(); }
+  /** a fetch that does not answer in this time (ms) counts as failed – and is tried again – instead of holding the loading for ever */
+  double fetchTimeoutMs = 45000;
 
  private:
   /**

@@ -1,0 +1,931 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Origin: tools/mapgen/roadmesh.ts @ v1.7.7 (+17)
+#include "worldgen/roadmesh.h"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+#include "core/geom.h"
+#include "core/js.h"
+#include "world/roadfeatures.h"
+#include "world/tilefmt.h"
+#include "world/types.h"
+#include "world/xsection.h"
+#include "worldgen/earcut.h"
+
+namespace fs::gen {
+
+namespace {
+
+const double PAINT_LIFT = 0.018;
+const std::vector<double> CONCRETE = {168, 166, 160};
+/** the metal of bridge railings */
+const std::vector<double> RAIL_GREY = {196, 200, 202};
+
+const int SURF_TO_GM[7] = {GM_ASPHALT, GM_CONCRETE, GM_PAVING, GM_SETT, GM_GRAVEL, GM_DIRT, GM_GRASS};
+int surfMat(int surf) { return surf >= 0 && surf < 7 ? SURF_TO_GM[surf] : GM_ASPHALT; }
+/** surfaces that get a paved gutter along their kerbs (on setts and paving it would not show) */
+bool guttered(int mat) { return mat == GM_ASPHALT || mat == GM_CONCRETE || mat == GM_ASPHALT_OLD; }
+
+std::vector<double> m1(int mat) { return {static_cast<double>(mat)}; }
+
+void segDir(const Edge& e, long seg, double& dx, double& dz) {
+  const std::vector<double>& p = e.pl.pts;
+  const long n = static_cast<long>(e.pl.cum.size());
+  const size_t i = static_cast<size_t>(std::max(0L, std::min(seg, n - 2)));
+  dx = p[i * 3 + 3] - p[i * 3];
+  dz = p[i * 3 + 5] - p[i * 3 + 2];
+  double l = jsHypot(dx, dz);
+  if (l == 0) l = 1;
+  dx /= l;
+  dz /= l;
+}
+
+/** Direction of the *other* arm at a plain 2-arm joint, pointing away from the node. */
+bool jointPartnerDir(const Node& node, const Arm& self, double& dx, double& dz) {
+  if (node.arms.size() != 2 || self.cut > 1e-3) return false;
+  const Arm& other = node.arms[0] == &self ? *node.arms[1] : *node.arms[0];
+  if (other.cut > 1e-3) return false;
+  const Edge& oe = *other.edge;
+  segDir(oe, other.out ? 0 : static_cast<long>(oe.pl.cum.size()) - 2, dx, dz);
+  if (!other.out) {
+    dx = -dx;
+    dz = -dz;
+  }
+  return true;
+}
+
+/** The material of the pavement around corner `i` of a junction (between arm i's left and arm i+1's right side). */
+int cornerWalk(const Node& n, size_t i) {
+  const Arm* a = i < n.arms.size() ? n.arms[i] : nullptr;
+  const Arm* b = n.arms.empty() ? nullptr : n.arms[(i + 1) % n.arms.size()];
+  const RoadSideJson* left = a ? (a->out ? a->edge->xl.get() : a->edge->xr.get()) : nullptr;
+  const RoadSideJson* right = b ? (b->out ? b->edge->xr.get() : b->edge->xl.get()) : nullptr;
+  if (left && left->wm) return *left->wm;
+  if (right && right->wm) return *right->wm;
+  return GM_SIDEWALK;
+}
+
+/** Like addBand, but each quad faces towards (or away from) a reference line. */
+void addBandFacing(TileSet& ts, Layer layer, const double* a, const double* b, size_t n, const std::vector<double>& attrs, const double* ref, bool away = false) {
+  for (size_t i = 0; i + 1 < n; i++) {
+    const size_t i3 = i * 3;
+    double nx = ref[i3] + ref[i3 + 3] - a[i3] - a[i3 + 3];
+    double nz = ref[i3 + 2] + ref[i3 + 5] - a[i3 + 2] - a[i3 + 5];
+    if (away) {
+      nx = -nx;
+      nz = -nz;
+    }
+    const double q[12] = {a[i3], a[i3 + 1], a[i3 + 2], a[i3 + 3], a[i3 + 4], a[i3 + 5], b[i3 + 3], b[i3 + 4], b[i3 + 5], b[i3], b[i3 + 1], b[i3 + 2]};
+    addQuad(ts, layer, q, attrs, nx, 0, nz);
+  }
+}
+
+void addBandFacing(TileSet& ts, Layer layer, const std::vector<double>& a, const std::vector<double>& b, const std::vector<double>& attrs, const std::vector<double>& ref, bool away = false) {
+  addBandFacing(ts, layer, a.data(), b.data(), a.size() / 3, attrs, ref.data(), away);
+}
+
+bool truthy(const std::optional<int>& v) { return v && *v != 0; }
+
+std::vector<std::string> splitBar(const std::string& s) {
+  std::vector<std::string> out;
+  std::string cur;
+  for (char c : s) {
+    if (c == '|') {
+      out.push_back(cur);
+      cur.clear();
+    } else {
+      cur += c;
+    }
+  }
+  out.push_back(cur);
+  return out;
+}
+
+bool hasWord(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
+
+}  // namespace
+
+std::vector<Station> stationsOf(const Edge& e, double s0, double s1, double maxStep, const std::vector<double>* extra) {
+  std::vector<Station> out;
+  const std::vector<double>& cum = e.pl.cum;
+  const long n = static_cast<long>(cum.size());
+  PolySample tmp;
+  const auto push = [&](double s, double tx, double tz, double scale) {
+    samplePolyline(e.pl, s, tmp);
+    out.push_back(Station{s, tmp.x, tmp.z, tz, -tx, scale});
+  };
+  const auto atVertex = [&](long i) {
+    double tx;
+    double tz;
+    double scale = 1;
+    if (i > 0 && i < n - 1) {
+      double ax, az, bx, bz;
+      segDir(e, i - 1, ax, az);
+      segDir(e, i, bx, bz);
+      tx = ax + bx;
+      tz = az + bz;
+      const double l = jsHypot(tx, tz);
+      if (l < 1e-6) {
+        tx = ax;
+        tz = az;
+      } else {
+        tx /= l;
+        tz /= l;
+        scale = jsMin(2.2, 1 / jsMax(tx * ax + tz * az, 0.2));
+      }
+    } else {
+      // edge end: at plain joints use the bisector with the continuing road
+      const bool first = i == 0;
+      double dx, dz;
+      segDir(e, first ? 0 : n - 2, dx, dz);
+      double px = 0, pz = 0;
+      const bool partner = jointPartnerDir(first ? *e.a : *e.b, first ? *e.armA : *e.armB, px, pz);
+      tx = dx;
+      tz = dz;
+      if (partner) {
+        // through direction: at the start we come from the partner, at the end we continue into it
+        double bx = first ? dx - px : dx + px;
+        double bz = first ? dz - pz : dz + pz;
+        const double l = jsHypot(bx, bz);
+        if (l > 1e-6) {
+          bx /= l;
+          bz /= l;
+          const double c = bx * dx + bz * dz;
+          if (c > 0.3) {
+            tx = bx;
+            tz = bz;
+            scale = jsMin(2.2, 1 / c);
+          }
+        }
+      }
+    }
+    push(cum[static_cast<size_t>(i)], tx, tz, scale);
+  };
+  const auto between = [&](double sa, double sb, long seg) {
+    const double steps = std::ceil((sb - sa) / maxStep - 1e-9);
+    double dx, dz;
+    segDir(e, seg, dx, dz);
+    std::vector<double> at;
+    for (double k = 1; k < steps; k++) at.push_back(sa + ((sb - sa) * k) / steps);
+    // (where the carriageway bends over a raised table or hump: src/world/roadfeatures.ts)
+    if (extra) {
+      for (double s : *extra)
+        if (s > sa + 0.02 && s < sb - 0.02) at.push_back(s);
+      std::stable_sort(at.begin(), at.end());
+    }
+    for (double s : at) push(s, dx, dz, 1);
+  };
+  // first station
+  long seg = 0;
+  while (seg < n - 2 && cum[static_cast<size_t>(seg + 1)] <= s0 + 1e-6) seg++;
+  if (std::abs(cum[static_cast<size_t>(seg)] - s0) < 1e-6) atVertex(seg);
+  else {
+    double dx, dz;
+    segDir(e, seg, dx, dz);
+    push(s0, dx, dz, 1);
+  }
+  double prev = s0;
+  for (long i = seg + 1; i < n; i++) {
+    const double sv = cum[static_cast<size_t>(i)];
+    if (sv >= s1 - 1e-6) {
+      between(prev, s1, i - 1);
+      if (std::abs(sv - s1) < 1e-6) atVertex(i);
+      else {
+        double dx, dz;
+        segDir(e, i - 1, dx, dz);
+        push(s1, dx, dz, 1);
+      }
+      return out;
+    }
+    between(prev, sv, i - 1);
+    atVertex(i);
+    prev = sv;
+  }
+  return out;
+}
+
+RoadMesher::RoadMesher(World& world_, TileSet& ts_, RoadMeshOptions opt_) : world(world_), ts(ts_), opt(std::move(opt_)) {}
+
+void RoadMesher::build() {
+  // (in the order of the roads' and junctions' numbers, as the original goes through its arrays)
+  const int64_t ne = static_cast<int64_t>(world.edges.size());
+  const int64_t nn = static_cast<int64_t>(world.nodes.size());
+  for (int64_t i = 0; i < ne; i++) {
+    const Edge* e = world.edges[i];
+    if (e && (!opt.only || opt.only->edge(*e))) edge(*e);
+  }
+  for (int64_t i = 0; i < nn; i++) {
+    const Node* n = world.nodes[i];
+    if (n && (!opt.only || opt.only->node(*n))) junction(*n);
+  }
+  for (int64_t i = 0; i < ne; i++) {
+    const Edge* e = world.edges[i];
+    if (e && (!opt.only || opt.only->edge(*e))) markings(*e);
+  }
+  crossings();
+  detail = addStreetDetail(world, ts, opt.only ? &*opt.only : nullptr);
+}
+
+std::vector<double> RoadMesher::line(const Edge& e, const std::vector<Station>& st, double off, double dy, bool carriageway) {
+  std::vector<double> out(st.size() * 3);
+  const bool lift = carriageway && e.calm.has_value();
+  for (size_t i = 0; i < st.size(); i++) {
+    const Station& q = st[i];
+    const double x = q.x + q.nx * off * q.scale;
+    const double z = q.z + q.nz * off * q.scale;
+    out[i * 3] = x;
+    out[i * 3 + 1] = world.edgeY(e, q.s, x, z) + dy + (lift ? calmLift(e, q.s) : 0);
+    out[i * 3 + 2] = z;
+  }
+  return out;
+}
+
+// -------------------------------------------------------------------------
+void RoadMesher::edge(const Edge& e) {
+  const double s0 = e.cutA;
+  const double s1 = e.len - e.cutB;
+  if (s1 - s0 < 0.05) return;
+  std::vector<double> breaks;
+  if (e.calm) breaks = calmBreaks(e);
+  const std::vector<Station> st = stationsOf(e, s0, s1, 6, e.calm ? &breaks : nullptr);
+  if (st.size() < 2) return;
+  stats.edges++;
+  const double half = e.width / 2;
+  const bool isBridge = (e.flags & EF_BRIDGE) != 0;
+  const int mat = surfMat(e.surf);
+  const std::vector<double> centre = line(e, st, 0, 0, true);
+  const std::vector<double> left = line(e, st, half, 0, true);
+  const std::vector<double> right = line(e, st, -half, 0, true);
+
+  for (int side : {1, -1}) {
+    const double sw = side > 0 ? e.swL : e.swR;
+    const RoadSideJson* xs = side > 0 ? e.xl.get() : e.xr.get();
+    const SideLayout lay = sideLayout(half, sw, xs);
+    const std::vector<double>& edgeLine = side > 0 ? left : right;
+    // the carriageway from the centreline to the kerb (split there: keeps wide roads well-shaped on
+    // crests), parking bays beside the road in their own lighter paving
+    if (xs && xs->p && *xs->p == PARK_STREET_SIDE && lay.park) {
+      const std::vector<double> bay = line(e, st, side * (*lay.park)[0], 0, true);
+      addBand(ts, Layer::ground, centre, bay, m1(mat));
+      addBand(ts, Layer::ground, bay, edgeLine, m1(GM_PAVING));
+    } else {
+      // the paved gutter (Rinne) along the kerb: part of the carriageway, in its own material
+      const double gw = guttered(mat) ? gutterWidth(xs, (e.flags & EF_URBAN) != 0, lay.kerbH) : 0;
+      if (gw > 0.05 && gw < half - 0.5) {
+        const std::vector<double> gutter = line(e, st, side * (half - gw), 0, true);
+        addBand(ts, Layer::ground, centre, gutter, m1(mat));
+        addBand(ts, Layer::ground, gutter, edgeLine, m1(GM_SETT));
+      } else {
+        addBand(ts, Layer::ground, centre, edgeLine, m1(mat));
+      }
+    }
+    if (sw > 0) {
+      const double kh = lay.kerbH;
+      const std::vector<double> top = line(e, st, side * half, kh);
+      if (kh > 0.005) addBandFacing(ts, Layer::ground, edgeLine, top, m1(GM_KERB), centre);
+      // beyond the kerb, outwards: cars on the pavement, verge, cycle track, pavement (src/world/xsection.ts)
+      std::vector<std::array<double, 3>> strips;
+      double at = half;
+      const int walkMat = xs && xs->wm ? *xs->wm : GM_SIDEWALK;
+      const auto put = [&](const std::optional<std::array<double, 2>>& r, int m) {
+        if (!r || (*r)[1] <= at + 0.01) return;
+        if ((*r)[0] > at + 0.01) strips.push_back({at, (*r)[0], static_cast<double>(walkMat)});
+        strips.push_back({jsMax(at, (*r)[0]), (*r)[1], static_cast<double>(m)});
+        at = (*r)[1];
+      };
+      // (the pavement in its own material where the side says so: sidewalk:<side>:surface / :colour)
+      if (lay.park && (*lay.park)[1] > half + 0.01) put(std::array<double, 2>{half, (*lay.park)[1]}, walkMat);
+      put(lay.verge, xs && truthy(xs->vp) ? GM_PAVING : GM_VERGE);
+      put(lay.track, xs && truthy(xs->cr) ? GM_CYCLE : xs && truthy(xs->cs) ? GM_PAVING : GM_ASPHALT_OLD);
+      if (half + sw > at + 0.01) strips.push_back({at, half + sw, static_cast<double>(walkMat)});
+      std::vector<double> back = top;
+      for (const auto& strip : strips) {
+        std::vector<double> next = line(e, st, side * strip[1], kh);
+        addBand(ts, Layer::ground, back, next, {strip[2]});
+        back = std::move(next);
+      }
+      if (!isBridge) {
+        const std::vector<double> skirt = line(e, st, side * (half + sw + 0.5), -0.5);
+        addBand(ts, Layer::ground, back, skirt, m1(GM_VERGE));
+      }
+    } else if (!isBridge) {
+      const std::vector<double> skirt = line(e, st, side * (half + 1.7), -0.5);
+      addBand(ts, Layer::ground, edgeLine, skirt, m1(e.surf >= SURF_GRAVEL ? mat : GM_VERGE));
+    }
+  }
+  if (isBridge) bridge(e, st, centre);
+}
+
+/**
+ * An open railing along a bridge's walkway: a concrete edge (fascia down to
+ * the deck's underside, a curb 0.15 m above the walkway), posts every
+ * 2 m, a handrail at 1.0 m and a rail half way – the stations i0…i1.
+ */
+void RoadMesher::railing(const Edge& e, const std::vector<Station>& st, int side, double out, double yWalk, size_t i0, size_t i1, const std::vector<double>& centre, double deck) {
+  const size_t n = i1 - i0 + 1;
+  const auto part = [&](const std::vector<double>& l) { return l.data() + i0 * 3; };
+  const std::vector<double> edgeTop = line(e, st, side * out, yWalk + 0.15);
+  const std::vector<double> edgeIn = line(e, st, side * (out - 0.3), yWalk + 0.15);
+  const std::vector<double> edgeInBot = line(e, st, side * (out - 0.3), yWalk);
+  const std::vector<double> edgeBot = line(e, st, side * out, -deck);
+  addBandFacing(ts, Layer::struct_, part(edgeTop), part(edgeBot), n, CONCRETE, part(centre), true);
+  addBandFacing(ts, Layer::struct_, part(edgeIn), part(edgeInBot), n, CONCRETE, part(centre), false);
+  addBand(ts, Layer::struct_, part(edgeTop), part(edgeIn), n, CONCRETE);
+  const double o = out - 0.15;
+  const double rails[2][2] = {{yWalk + 1.0, 0.07}, {yWalk + 0.55, 0.04}};
+  for (const auto& rail : rails) {
+    const double y = rail[0];
+    const double h = rail[1];
+    const std::vector<double> top = line(e, st, side * o, y);
+    const std::vector<double> bot = line(e, st, side * o, y - h);
+    addBandFacing(ts, Layer::struct_, part(top), part(bot), n, RAIL_GREY, part(centre), true);
+    addBandFacing(ts, Layer::struct_, part(top), part(bot), n, RAIL_GREY, part(centre), false);
+    const std::vector<double> topOut = line(e, st, side * (o + 0.04), y);
+    addBand(ts, Layer::struct_, part(top), part(topOut), n, RAIL_GREY);
+  }
+  // posts
+  const double s0 = st[i0].s;
+  const double s1 = st[i1].s;
+  const double count = jsMax(1, jsRound((s1 - s0) / 2));
+  PolySample tmp;
+  for (double k = 0; k <= count; k++) {
+    const double s = s0 + ((s1 - s0) * k) / count;
+    samplePolyline(e.pl, s, tmp);
+    const double y0 = world.edgeY(e, s, tmp.x, tmp.z) + yWalk + 0.15;
+    const double px = tmp.x + tmp.tz * o * side;
+    const double pz = tmp.z - tmp.tx * o * side;
+    const double r = 0.035;
+    const double c[4][2] = {{px - r, pz - r}, {px + r, pz - r}, {px + r, pz + r}, {px - r, pz + r}};
+    for (int q = 0; q < 4; q++) {
+      const double ax = c[q][0], az = c[q][1];
+      const double bx = c[(q + 1) % 4][0], bz = c[(q + 1) % 4][1];
+      const double quad[12] = {ax, y0 + 0.85, az, bx, y0 + 0.85, bz, bx, y0, bz, ax, y0, az};
+      addQuad(ts, Layer::struct_, quad, RAIL_GREY, (ax + bx) / 2 - px, 0, (az + bz) / 2 - pz);
+    }
+  }
+  // (it stops whoever walks or drives into it)
+  const std::vector<double> l = line(e, st, side * o, yWalk);
+  for (size_t i = i0; i < i1; i++) {
+    std::vector<double>& seg = ts.at(l[i * 3], l[i * 3 + 2]).collSeg;
+    seg.insert(seg.end(), {l[i * 3], l[i * 3 + 2], l[i * 3 + 3], l[i * 3 + 5], l[i * 3 + 1] - yWalk});
+  }
+}
+
+void RoadMesher::bridge(const Edge& e, const std::vector<Station>& st, const std::vector<double>& centre) {
+  stats.bridges++;
+  const double half = e.width / 2;
+  const double outL = half + e.swL + 0.3;
+  const double outR = half + e.swR + 0.3;
+  const double DECK = 1.1;
+  const double PARAPET = 0.95;
+  for (int side : {1, -1}) {
+    const double out = side > 0 ? outL : outR;
+    const double inner = out - 0.3;
+    const bool base = side > 0 ? e.swL > 0 : e.swR > 0;
+    const double yIn = base ? KERB_H : 0;
+    const std::vector<double> outerTop = line(e, st, side * out, PARAPET);
+    const std::vector<double> outerBot = line(e, st, side * out, -DECK);
+    const std::vector<double> innerTop = line(e, st, side * inner, PARAPET);
+    const std::vector<double> innerBot = line(e, st, side * inner, yIn);
+    // Where the parapet would stand in a lane (two bridges side by side whose decks overlap in
+    // this model) it is left out: the runs of the bridge's length where it may stand.
+    std::vector<std::array<size_t, 2>> runs;
+    long from = -1;
+    for (size_t i = 0; i + 1 < st.size(); i++) {
+      const bool bad = opt.inLane ? opt.inLane(innerTop[i * 3], innerTop[i * 3 + 2], innerTop[i * 3 + 3], innerTop[i * 3 + 5], innerTop[i * 3 + 1] - PARAPET) : false;
+      if (!bad && from < 0) from = static_cast<long>(i);
+      if (bad && from >= 0) {
+        runs.push_back({static_cast<size_t>(from), i});
+        from = -1;
+      }
+    }
+    if (from >= 0) runs.push_back({static_cast<size_t>(from), st.size() - 1});
+    // (beside a walkway an open railing on a low concrete edge, as on most town bridges; at the carriageway the parapet)
+    const bool isRailing = base;
+    for (const auto& [i0, i1] : runs) {
+      const size_t n = i1 - i0 + 1;
+      const auto part = [&](const std::vector<double>& l) { return l.data() + i0 * 3; };
+      if (isRailing) {
+        railing(e, st, side, out, yIn, i0, i1, centre, DECK);
+        continue;
+      }
+      // outside fascia faces away from the road, inside face towards it
+      addBandFacing(ts, Layer::struct_, part(outerTop), part(outerBot), n, CONCRETE, part(centre), true);
+      addBandFacing(ts, Layer::struct_, part(innerTop), part(innerBot), n, CONCRETE, part(centre), false);
+      addBand(ts, Layer::struct_, part(outerTop), part(innerTop), n, CONCRETE);
+      // collision line of the parapet
+      for (size_t i = i0; i < i1; i++) {
+        std::vector<double>& seg = ts.at(innerTop[i * 3], innerTop[i * 3 + 2]).collSeg;
+        seg.insert(seg.end(), {innerTop[i * 3], innerTop[i * 3 + 2], innerTop[i * 3 + 3], innerTop[i * 3 + 5], innerTop[i * 3 + 1] - PARAPET});
+      }
+    }
+  }
+  const std::vector<double> underL = line(e, st, outL, -DECK);
+  const std::vector<double> underR = line(e, st, -outR, -DECK);
+  addBand(ts, Layer::struct_, underL, underR, {118, 116, 112}, 0, -1, 0);
+
+  // piers every ~28 m, never standing on a road that passes below
+  const double span = st.back().s - st[0].s;
+  if (span < 34) return;
+  const double count = jsMax(1, jsRound(span / 28) - 1);
+  SurfaceHit hit = newSurfaceHit();
+  PolySample tmp;
+  for (double k = 1; k <= count; k++) {
+    const double s = st[0].s + (span * k) / (count + 1);
+    samplePolyline(e.pl, s, tmp);
+    const double deckY = world.edgeY(e, s, tmp.x, tmp.z) - DECK;
+    const double gy = opt.ground ? opt.ground(tmp.x, tmp.z) : JS_NAN;
+    if (gy != gy || deckY - gy < 1.8) continue;
+    if (world.surfaceAt(tmp.x, tmp.z, deckY - 1.5, hit) && hit.y < deckY - 1.5) continue;
+    const double hw = jsMax(1.2, half - 0.8);
+    const double ht = 0.55;
+    const double nx = tmp.tz;
+    const double nz = -tmp.tx;
+    const double corners[4][2] = {
+        {tmp.x + nx * hw + tmp.tx * ht, tmp.z + nz * hw + tmp.tz * ht},
+        {tmp.x - nx * hw + tmp.tx * ht, tmp.z - nz * hw + tmp.tz * ht},
+        {tmp.x - nx * hw - tmp.tx * ht, tmp.z - nz * hw - tmp.tz * ht},
+        {tmp.x + nx * hw - tmp.tx * ht, tmp.z + nz * hw - tmp.tz * ht},
+    };
+    for (int c = 0; c < 4; c++) {
+      const double* p = corners[c];
+      const double* q = corners[(c + 1) % 4];
+      const double mx = (p[0] + q[0]) / 2 - tmp.x;
+      const double mz = (p[1] + q[1]) / 2 - tmp.z;
+      const double quad[12] = {p[0], deckY, p[1], q[0], deckY, q[1], q[0], gy - 1, q[1], p[0], gy - 1, p[1]};
+      addQuad(ts, Layer::struct_, quad, {150, 148, 143}, mx, 0, mz);
+    }
+  }
+}
+
+// -------------------------------------------------------------------------
+void RoadMesher::junction(const Node& n) {
+  if (!n.shape) return;
+  const JunctionShape& sh = *n.shape;
+  stats.junctions++;
+  // surface material of the most important arm
+  const Arm* best = nullptr;
+  for (const Arm* a : n.arms)
+    if (!best || a->edge->tier > best->edge->tier) best = a;
+  const int mat = best ? surfMat(best->edge->surf) : GM_ASPHALT;
+  const std::vector<double>& ring = sh.ring;
+  const size_t count = ring.size() / 2;
+  std::vector<double> p3(count * 3);
+  for (size_t i = 0; i < count; i++) {
+    p3[i * 3] = ring[i * 2];
+    p3[i * 3 + 1] = world.planeY(n, ring[i * 2], ring[i * 2 + 1]);
+    p3[i * 3 + 2] = ring[i * 2 + 1];
+  }
+  // (cut as the map's build cuts it: worldgen/earcut.h)
+  const std::vector<uint32_t> tris = earcut(ring, 2);
+  addTriangles(ts, Layer::ground, p3.data(), count, tris, m1(mat));
+
+  bool anyBridge = false;
+  for (const Arm* a : n.arms) anyBridge = anyBridge || (a->edge->flags & EF_BRIDGE) != 0;
+  if (n.arms.size() == 1) {
+    // turning circle: grass skirt all round
+    std::vector<double> a((count + 1) * 3);
+    std::vector<double> b((count + 1) * 3);
+    for (size_t i = 0; i <= count; i++) {
+      const size_t j = i % count;
+      const double x = ring[j * 2];
+      const double z = ring[j * 2 + 1];
+      const double dx = x - n.x;
+      const double dz = z - n.z;
+      double l = jsHypot(dx, dz);
+      if (l == 0) l = 1;
+      const double y = world.planeY(n, x, z);
+      a[i * 3] = x;
+      a[i * 3 + 1] = y;
+      a[i * 3 + 2] = z;
+      b[i * 3] = x + (dx / l) * 1.7;
+      b[i * 3 + 1] = y - 0.5;
+      b[i * 3 + 2] = z + (dz / l) * 1.7;
+    }
+    addBand(ts, Layer::ground, a, b, m1(GM_VERGE));
+    return;
+  }
+
+  // the gutter along the kerbs of the corners: the narrowest of the arms' (none if one of them has none)
+  double nodeGutter = JS_INF;
+  for (const Arm* a : n.arms) {
+    const Edge& e = *a->edge;
+    const bool urban = (e.flags & EF_URBAN) != 0;
+    if (e.swL > 0) nodeGutter = jsMin(nodeGutter, gutterWidth(e.xl.get(), urban, e.kerbL));
+    if (e.swR > 0) nodeGutter = jsMin(nodeGutter, gutterWidth(e.xr.get(), urban, e.kerbR));
+  }
+  if (!std::isfinite(nodeGutter) || nodeGutter < 0.05) nodeGutter = 0;
+  size_t ci = 0;
+  for (const JunctionCorner& c : sh.corners) {
+    // (the corner's pavement in the material of the pavements it joins: sidewalk:<side>:surface)
+    const int walkMat = cornerWalk(n, ci);
+    ci++;
+    const std::vector<double>& k = c.kerb;
+    const size_t m = k.size() / 2;
+    if (m < 2) continue;
+    // outward (block-side) normal = right of the walking direction
+    std::vector<double> kerb(m * 3), top(m * 3), back(m * 3), skirt(m * 3), inner(m * 3);
+    double total = 0;
+    std::vector<double> acc(m, 0);
+    for (size_t i = 1; i < m; i++) {
+      total += jsHypot(k[i * 2] - k[i * 2 - 2], k[i * 2 + 1] - k[i * 2 - 1]);
+      acc[i] = total;
+    }
+    const bool hasWalk = c.swA > 0.05 || c.swB > 0.05;
+    const double gw = hasWalk && guttered(mat) ? nodeGutter : 0;
+    std::vector<double> gutter;
+    if (gw > 0) gutter.assign(m * 3, 0);
+    const auto set3 = [](std::vector<double>& v, size_t i, double x, double y, double z) {
+      v[i * 3] = x;
+      v[i * 3 + 1] = y;
+      v[i * 3 + 2] = z;
+    };
+    for (size_t i = 0; i < m; i++) {
+      const double x = k[i * 2];
+      const double z = k[i * 2 + 1];
+      const size_t ip = i == 0 ? 0 : i - 1;
+      const size_t iq = std::min(m - 1, i + 1);
+      double tx = k[iq * 2] - k[ip * 2];
+      double tz = k[iq * 2 + 1] - k[ip * 2 + 1];
+      double tl = jsHypot(tx, tz);
+      if (tl == 0) tl = 1;
+      tx /= tl;
+      tz /= tl;
+      double ox = -tz;  // right of (tx,tz)
+      double oz = tx;
+      double w = total > 0 ? c.swA + (c.swB - c.swA) * (acc[i] / total) : jsMax(c.swA, c.swB);
+      if (c.arc0 >= 0 && static_cast<long>(i) >= c.arc0 && static_cast<long>(i) <= c.arc1 && c.r > 0) {
+        // on the fillet the outward direction points at the arc centre
+        const double dx = c.ox - x;
+        const double dz = c.oz - z;
+        double dl = jsHypot(dx, dz);
+        if (dl == 0) dl = 1;
+        ox = dx / dl;
+        oz = dz / dl;
+        w = jsMin(w, jsMax(0.05, c.r - 0.25));
+      }
+      const double y = world.planeY(n, x, z);
+      set3(kerb, i, x, y, z);
+      set3(inner, i, x - ox, y, z - oz);
+      if (!gutter.empty()) {
+        const double gx = x - ox * gw;
+        const double gz = z - oz * gw;
+        set3(gutter, i, gx, world.planeY(n, gx, gz) + PAINT_LIFT, gz);
+      }
+      if (hasWalk) {
+        set3(top, i, x, y + KERB_H, z);
+        const double bx = x + ox * w;
+        const double bz = z + oz * w;
+        set3(back, i, bx, world.planeY(n, bx, bz) + KERB_H, bz);
+        set3(skirt, i, bx + ox * 0.5, world.planeY(n, bx, bz) - 0.5, bz + oz * 0.5);
+      } else {
+        set3(skirt, i, x + ox * 1.7, y - 0.5, z + oz * 1.7);
+      }
+    }
+    if (!gutter.empty()) {
+      std::vector<double> lifted = kerb;
+      for (size_t j = 1; j < lifted.size(); j += 3) lifted[j] += PAINT_LIFT;
+      addBand(ts, Layer::mark, gutter, lifted, m1(GM_SETT));
+    }
+    if (hasWalk) {
+      addBandFacing(ts, Layer::ground, kerb, top, m1(GM_KERB), inner);
+      addBand(ts, Layer::ground, top, back, m1(walkMat));
+      if (!anyBridge) addBand(ts, Layer::ground, back, skirt, m1(GM_VERGE));
+    } else if (!anyBridge) {
+      addBand(ts, Layer::ground, kerb, skirt, m1(GM_VERGE));
+    }
+  }
+}
+
+// -------------------------------------------------------------------------
+void RoadMesher::pt(const Edge& e, double s, double off, std::vector<double>& out) {
+  PolySample tmp;
+  samplePolyline(e.pl, s, tmp);
+  const double x = tmp.x + tmp.tz * off;
+  const double z = tmp.z - tmp.tx * off;
+  const double lift = e.calm && std::abs(off) <= e.width / 2 + 0.01 ? calmLift(e, s) : 0;
+  out.push_back(x);
+  out.push_back(world.edgeY(e, s, x, z) + PAINT_LIFT + lift);
+  out.push_back(z);
+}
+
+void RoadMesher::stripe(const Edge& e, double sa, double sb, double off, double width, int mat) {
+  if (sb - sa < 0.05) return;
+  // (finer over raised tables and humps, so the paint follows them)
+  const double steps = jsMax(1, std::ceil((sb - sa) / (e.calm ? 0.5 : 2.5)));
+  std::vector<double> a;
+  std::vector<double> b;
+  for (double k = 0; k <= steps; k++) {
+    const double s = sa + ((sb - sa) * k) / steps;
+    pt(e, s, off + width / 2, a);
+    pt(e, s, off - width / 2, b);
+  }
+  addBand(ts, Layer::mark, a, b, m1(mat));
+  stats.paintQuads += static_cast<int>(steps);
+}
+
+void RoadMesher::dashed(const Edge& e, double sa, double sb, double off, double width, double dash, double gap) {
+  const double period = dash + gap;
+  for (double s = std::ceil(sa / period) * period; s < sb; s += period) stripe(e, jsMax(sa, s), jsMin(sb, s + dash), off, width, GM_PAINT_WHITE);
+}
+
+void RoadMesher::bar(const Edge& e, double s, double o0, double o1, double len, int mat) {
+  std::vector<double> p;
+  pt(e, s - len / 2, o0, p);
+  pt(e, s - len / 2, o1, p);
+  pt(e, s + len / 2, o1, p);
+  pt(e, s + len / 2, o0, p);
+  addQuad(ts, Layer::mark, p, m1(mat));
+  stats.paintQuads++;
+}
+
+void RoadMesher::markings(const Edge& e) {
+  const bool marked = (e.flags & EF_MARKED) != 0;
+  const int F = e.lanesF;
+  const int B = e.lanesB;
+  const double W = e.width;
+  const double lw = e.laneW;
+  // (beside the lanes up to the kerb: hard strips, cycle lanes, parked cars – src/world/xsection.ts)
+  const double oR = -W / 2 + e.marginR;
+  const double oD = oR + F * lw;
+  const double oL = W / 2 - e.marginL;
+  const bool motorway = e.cls <= TRUNK_LINK;
+  const bool urban = (e.flags & EF_URBAN) != 0;
+  const double s0 = e.cutA;
+  const double s1 = e.len - e.cutB;
+  const Arm& armA = *e.armA;
+  const Arm& armB = *e.armB;
+  // where traffic waits: forward traffic stops before node b, backward before node a
+  const double stopB = e.len - armB.stopS;
+  const double stopA = armA.stopS;
+  const bool ctlB = armB.isApproach && (armB.sg >= 0 || armB.role == ROLE_STOP || armB.role == ROLE_YIELD);
+  const bool ctlA = armA.isApproach && (armA.sg >= 0 || armA.role == ROLE_STOP || armA.role == ROLE_YIELD);
+
+  if (marked && s1 - s0 > 1) {
+    // Leitlinien (RMS): 3 m of line and 6 m of gap in towns, 6 m and 12 m outside them and on motorways
+    const double dash = urban && !motorway ? 3 : 6;
+    const double gap = urban && !motorway ? 6 : 12;
+    const double lineW = motorway ? 0.15 : 0.12;
+    // lines turn solid ahead of a controlled stop line
+    const double solidLenB = armB.sg >= 0 ? 24 : 0;
+    const double solidLenA = armA.sg >= 0 ? 24 : 0;
+    if (F > 0 && B > 0) {
+      const double a = ctlA ? jsMax(s0, stopA) : s0;
+      const double b = ctlB ? jsMin(s1, stopB) : s1;
+      if ((e.flags & EF_SOLID_CENTER) != 0 || F + B >= 4) {
+        if (F + B >= 4) {
+          stripe(e, a, b, oD + 0.12, 0.12, GM_PAINT_WHITE);
+          stripe(e, a, b, oD - 0.12, 0.12, GM_PAINT_WHITE);
+        } else {
+          stripe(e, a, b, oD, lineW, GM_PAINT_WHITE);
+        }
+      } else {
+        const double sa = a + solidLenA;
+        const double sb = b - solidLenB;
+        if (solidLenA > 0) stripe(e, a, jsMin(sa, b), oD, lineW, GM_PAINT_WHITE);
+        if (solidLenB > 0) stripe(e, jsMax(sb, a), b, oD, lineW, GM_PAINT_WHITE);
+        if (sb > sa) dashed(e, sa, sb, oD, lineW, dash, gap);
+      }
+    }
+    for (int k = 1; k < F; k++) {
+      const double b = ctlB ? jsMin(s1, stopB) : s1;
+      const double sb = b - solidLenB;
+      dashed(e, s0, jsMax(s0, sb), oR + k * lw, lineW, dash, gap);
+      if (solidLenB > 0) stripe(e, jsMax(sb, s0), b, oR + k * lw, lineW, GM_PAINT_WHITE);
+    }
+    for (int k = 1; k < B; k++) {
+      const double a = ctlA ? jsMax(s0, stopA) : s0;
+      const double sa = a + solidLenA;
+      dashed(e, jsMin(sa, s1), s1, oD + k * lw, lineW, dash, gap);
+      if (solidLenA > 0) stripe(e, a, jsMin(sa, s1), oD + k * lw, lineW, GM_PAINT_WHITE);
+    }
+  }
+  // edge lines: by the road's class, or as lane_markings:edge says for each side (src/world/xsection.ts)
+  const bool byClass = (e.flags & EF_EDGE_LINES) != 0;
+  if (s1 - s0 > 1) {
+    const double wR = motorway ? 0.3 : 0.12;
+    const double wL = motorway ? 0.15 : 0.12;
+    if (edgeLineOn(e.xr.get(), byClass)) stripe(e, s0, s1, oR + (motorway ? -wR / 2 : wR / 2 + 0.1), wR, GM_PAINT_WHITE);
+    if (edgeLineOn(e.xl.get(), byClass)) stripe(e, s0, s1, oL + (motorway ? wL / 2 : -wL / 2 - 0.1), wL, GM_PAINT_WHITE);
+  }
+
+  // stop and give-way lines
+  const auto stopLine = [&](const Arm& arm, bool atB) {
+    if (!arm.isApproach) return;
+    const Node& node = *arm.node;
+    const double s = atB ? e.len - arm.stopS : arm.stopS;
+    // lanes of the approaching direction
+    const double from = atB ? oR : oD;
+    const double to = atB ? oD : oL;
+    const double lo = F > 0 && B > 0 ? from : oR + 0.05;
+    const double hi = F > 0 && B > 0 ? to : oL - 0.05;
+    const double dir = atB ? -1 : 1;  // keep the bar on the approach side of the line
+    if (arm.sg >= 0 || arm.role == ROLE_STOP) {
+      bar(e, s + dir * 0.25, lo, hi, 0.5, GM_PAINT_WHITE);
+    } else if (arm.role == ROLE_YIELD) {
+      bool paint = node.ctrl == CTRL_ROUNDABOUT || marked;
+      for (const Arm* a : node.arms) paint = paint || ((a->edge->flags & EF_MARKED) != 0 && a->edge->tier >= 3);
+      // (or as the road says: markings:give_way, or a give-way or stop sign mapped on it – mapgen/roadextras.ts)
+      const std::optional<int>& said = e.giveWayLine;
+      if (said && *said == 0) return;
+      if (!(said && *said == 1) && (!paint || e.tier < 2)) return;
+      for (double o = lo + 0.1; o + 0.5 <= hi; o += 0.75) bar(e, s + dir * 0.25, o, o + 0.5, 0.5, GM_PAINT_WHITE);
+    }
+  };
+  stopLine(armB, true);
+  stopLine(armA, false);
+
+  // lane arrows from turn:lanes
+  arrows(e, e.turnF, true, oR, lw, F, ctlB ? stopB : s1);
+  arrows(e, e.turnB, false, oL, lw, B, ctlA ? stopA : s0);
+
+  sideMarkings(e, s0, s1);
+}
+
+void RoadMesher::paintLine(const Edge& e, double sa, double oa, double sb, double ob, double width, int mat) {
+  const double ds = sb - sa;
+  const double dO = ob - oa;
+  const double l = jsHypot(ds, dO);
+  if (l < 0.01) return;
+  // (in the road's own frame of station and offset, which is near enough metric for short lines)
+  const double ns = (-dO / l) * (width / 2);
+  const double no = (ds / l) * (width / 2);
+  std::vector<double> p;
+  pt(e, sa + ns, oa + no, p);
+  pt(e, sb + ns, ob + no, p);
+  pt(e, sb - ns, ob - no, p);
+  pt(e, sa - ns, oa - no, p);
+  addQuad(ts, Layer::mark, p, m1(mat));
+  stats.paintQuads++;
+}
+
+void RoadMesher::bicycle(const Edge& e, double s, double off, int dir) {
+  // u: across (the bicycle's height), v: along (its length)
+  const auto ln = [&](double u1, double v1, double u2, double v2) { paintLine(e, s + v1 * dir, off + u1 * dir, s + v2 * dir, off + u2 * dir, 0.07, GM_PAINT_WHITE); };
+  const double PI = 3.141592653589793;
+  for (double vc : {-0.55, 0.55}) {
+    const int k = 10;
+    for (int i = 0; i < k; i++) {
+      const double a0 = (static_cast<double>(i) / k) * PI * 2;
+      const double a1 = (static_cast<double>(i + 1) / k) * PI * 2;
+      ln(std::sin(a0) * 0.33, vc + std::cos(a0) * 0.33, std::sin(a1) * 0.33, vc + std::cos(a1) * 0.33);
+    }
+  }
+  ln(0, -0.55, 0, -0.02);        // chain stay
+  ln(0, -0.02, 0.45, -0.22);     // seat tube
+  ln(0.45, -0.22, 0, -0.55);     // seat stay
+  ln(0.45, -0.22, 0.45, 0.32);   // top tube
+  ln(0, -0.02, 0.45, 0.32);      // down tube
+  ln(0.45, 0.32, 0, 0.55);       // fork
+  ln(0.45, 0.32, 0.6, 0.25);     // handlebar
+  ln(0.5, -0.32, 0.5, -0.1);     // saddle
+}
+
+void RoadMesher::sideMarkings(const Edge& e, double s0, double s1) {
+  if (s1 - s0 < 1) return;
+  const double half = e.width / 2;
+  for (int side : {1, -1}) {
+    const RoadSideJson* xs = side > 0 ? e.xl.get() : e.xr.get();
+    if (!xs) continue;
+    const SideLayout lay = sideLayout(half, side > 0 ? e.swL : e.swR, xs);
+    if (lay.cycleLane && xs->c && *xs->c == CYCLE_LANE) {
+      const double c0 = (*lay.cycleLane)[0];
+      const double c1 = (*lay.cycleLane)[1];
+      if (truthy(xs->cr)) stripe(e, s0, s1, side * ((c0 + c1) / 2), c1 - c0, GM_CYCLE);
+      // Schutzstreifen: a narrow line, 1 m of line and 1 m of gap; Radfahrstreifen: a broad solid line
+      if (truthy(xs->ca)) dashed(e, s0, s1, side * (c0 + 0.06), 0.12, 1, 1);
+      else stripe(e, s0, s1, side * (c0 + 0.125), 0.25, GM_PAINT_WHITE);
+      // where cars park beside it: its outer edge too
+      if (lay.park && (*lay.park)[0] < c1 + 0.3) stripe(e, s0, s1, side * (c1 - 0.06), 0.12, GM_PAINT_WHITE);
+      // the bicycle after each junction and every 50 m, pointing the way traffic goes on that side
+      const int dir = side < 0 || e.lanesB == 0 ? (e.lanesF > 0 ? 1 : -1) : -1;
+      for (double s = s0 + 6; s < s1 - 4; s += 50) bicycle(e, dir > 0 ? s : s1 - (s - s0), side * ((c0 + c1) / 2), dir);
+    }
+    if (!truthy(xs->pm) || !truthy(xs->p) || *xs->p == PARK_ON_KERB) continue;
+    static const std::vector<EdgeFeature> noFeatures;
+    static const std::vector<StripTree> noTrees;
+    const std::vector<EdgeFeature>* features = opt.features ? opt.features(e.id) : nullptr;
+    const std::vector<StripTree>* trees = opt.stripTrees ? opt.stripTrees(e.id) : nullptr;
+    const std::optional<SideParking> p = sideParking(e, side, features ? *features : noFeatures, trees ? *trees : noTrees);
+    if (!p || p->bays.empty()) continue;
+    // (on the road only: up to the kerb)
+    const double inner = p->inner;
+    const double outer = jsMin(p->outer, half);
+    const double slant = p->orient == ORIENT_DIAGONAL ? (outer - inner) / std::tan(DIAGONAL_ANGLE) : 0;
+    // the line along the lanes' side of the bays (not where the bays have their own paving)
+    if (*xs->p != PARK_STREET_SIDE) {
+      double runStart = p->bays[0].s0;
+      for (size_t i = 0; i < p->bays.size(); i++) {
+        const double end = p->bays[i].s1;
+        const Bay* next = i + 1 < p->bays.size() ? &p->bays[i + 1] : nullptr;
+        if (!next || next->s0 > end + 0.05) {
+          stripe(e, runStart, end, side * (inner + 0.06), 0.12, GM_PAINT_WHITE);
+          if (next) runStart = next->s0;
+        }
+      }
+    }
+    // the lines between the bays
+    std::set<double> seen;
+    for (const Bay& b : p->bays) {
+      for (double s : {b.s0, b.s1}) {
+        const double k = jsRound(s * 100);
+        if (seen.count(k)) continue;
+        seen.insert(k);
+        paintLine(e, s, side * inner, s + slant * p->along, side * outer, 0.12, GM_PAINT_WHITE);
+      }
+    }
+  }
+}
+
+/**
+ * Direction arrows.  `turn` is the OSM turn:lanes string, listed left→right
+ * in driving direction.  `fwd`: lanes run a→b; `edgeRight`: lateral offset of
+ * the right lane edge (fwd) or of the left carriageway edge (backward lanes).
+ */
+void RoadMesher::arrows(const Edge& e, const std::string& turn, bool fwd, double edgeOff, double lw, int lanes, double stopS) {
+  if (turn.empty() || lanes < 1) return;
+  const std::vector<std::string> parts = splitBar(turn);
+  if (static_cast<int>(parts.size()) != lanes) return;
+  for (int li = 0; li < lanes; li++) {
+    const std::string& spec = parts[static_cast<size_t>(li)];
+    if (spec.empty() || spec == "none") continue;
+    const bool left = hasWord(spec, "left") && !hasWord(spec, "merge");
+    const bool right = hasWord(spec, "right") && !hasWord(spec, "merge");
+    const bool through = hasWord(spec, "through");
+    if (!left && !right && !through) continue;
+    // lane index from the right: OSM lists left→right
+    const int fromRight = lanes - 1 - li;
+    const double off = fwd ? edgeOff + (fromRight + 0.5) * lw : edgeOff - (fromRight + 0.5) * lw;
+    const bool urbanArrow = (e.flags & EF_URBAN) != 0;
+    const double backs[2] = {urbanArrow ? 7 : 9.5, urbanArrow ? 32.0 : 40.0};
+    for (double back : backs) {
+      const double s = fwd ? stopS - back : stopS + back;
+      if (s < e.cutA + 3 || s > e.len - e.cutB - 3) continue;
+      // (5 m long in towns, 7.5 m outside them – RMS)
+      arrow(e, s, off, fwd ? 1 : -1, through, left, right, urbanArrow ? 1 : 1.5);
+    }
+  }
+}
+
+void RoadMesher::arrow(const Edge& e, double s, double off, int dir, bool through, bool left, bool right, double stretch) {
+  // local coordinates: u = lateral (+ = left of driving direction), v = along driving direction
+  const auto poly = [&](std::initializer_list<double> uvList) {
+    const std::vector<double> uv(uvList);
+    std::vector<double> p;
+    for (size_t i = 0; i + 1 < uv.size(); i += 2) pt(e, s + uv[i + 1] * stretch * dir, off + uv[i] * dir, p);
+    const uint32_t n = static_cast<uint32_t>(uv.size() / 2);
+    std::vector<uint32_t> tris;
+    for (uint32_t i = 1; i + 1 < n; i++) {
+      tris.push_back(0);
+      tris.push_back(i);
+      tris.push_back(i + 1);
+    }
+    addTriangles(ts, Layer::mark, p.data(), n, tris, m1(GM_PAINT_WHITE));
+    stats.paintQuads += static_cast<int>(n) - 2;
+  };
+  const double shaftTop = through ? 3.0 : 1.6;
+  poly({-0.075, 0, 0.075, 0, 0.075, shaftTop, -0.075, shaftTop});
+  if (through) poly({-0.38, 3.0, 0.38, 3.0, 0, 5.0});
+  for (double sgn : {left ? 1.0 : 0.0, right ? -1.0 : 0.0}) {
+    if (sgn == 0) continue;
+    const double y0 = through ? 1.0 : 1.6;
+    // short bent shaft and a sideways head
+    poly({0, y0 - 0.15, sgn * 0.55, y0 + 0.75, sgn * 0.55, y0 + 0.95, 0, y0 + 0.15});
+    poly({sgn * 0.45, y0 + 0.35, sgn * 1.25, y0 + 1.15, sgn * 0.45, y0 + 1.75});
+  }
+}
+
+void RoadMesher::crossingsOf(const Edge& e) {
+  for (const CrossingJson& c : e.xings) {
+    if (c.s < e.cutA + 0.3 || c.s > e.len - e.cutB - 0.3) continue;
+    const double half = e.width / 2;
+    if (c.k == XING_ZEBRA) {
+      for (double o = -half + 0.3; o + 0.5 <= half - 0.2; o += 1.0) bar(e, c.s, o, o + 0.5, c.w, GM_PAINT_WHITE);
+    } else if (c.k == XING_SIGNAL) {
+      for (double ds : {-c.w / 2, c.w / 2}) {
+        for (double o = -half + 0.2; o + 0.5 <= half - 0.1; o += 0.7) bar(e, c.s + ds, o, o + 0.5, 0.12, GM_PAINT_WHITE);
+      }
+    }
+  }
+}
+
+void RoadMesher::crossings() {
+  // (the original goes through world.crossings – all of them, in the order of the roads they came with)
+  for (const CrossingJson* c : world.crossings) {
+    const Edge* e = world.edges[c->e];
+    if (!e || (opt.only && !opt.only->edge(*e))) continue;
+    if (c->s < e->cutA + 0.3 || c->s > e->len - e->cutB - 0.3) continue;
+    const double half = e->width / 2;
+    if (c->k == XING_ZEBRA) {
+      for (double o = -half + 0.3; o + 0.5 <= half - 0.2; o += 1.0) bar(*e, c->s, o, o + 0.5, c->w, GM_PAINT_WHITE);
+    } else if (c->k == XING_SIGNAL) {
+      for (double ds : {-c->w / 2, c->w / 2}) {
+        for (double o = -half + 0.2; o + 0.5 <= half - 0.1; o += 0.7) bar(*e, c->s + ds, o, o + 0.5, 0.12, GM_PAINT_WHITE);
+      }
+    }
+  }
+}
+
+}  // namespace fs::gen

@@ -51,6 +51,8 @@ struct Arm {
   int lamp = -1;
   /** stop/yield line distance from the node */
   double stopS = 0;
+  /** 2.2: … as the junction's record says it (ArmJson.sl – a mapped line, light or crossing; 0: none): `stopS` is this or the cut, whichever is further */
+  double stopRec = 0;
   double cut = 0;
   /** unit direction pointing away from the node */
   double dx = 1;
@@ -101,6 +103,19 @@ struct Edge {
   double swR = 0;
   int flags = 0;
   int access = 0;
+  /** 2.2 (editor): who may not use it (NoUse bits, EdgeJson.no) */
+  int no = 0;
+  /** 2.2 (editor): how many times as likely as elsewhere it has road works on a day (EdgeJson.rw: 0 never, 1000 and more always) */
+  double works = 1;
+  /** 2.2 (worldgen): the give-way line as the road's record says (EdgeJson.gl) – the map's mesher reads it from the record */
+  std::optional<int> giveWayLine;
+  // --- 2.2 (worldgen/streetpaint): what the road's record says of the paint the map's mesher reads from the record ---
+  /** zigzag lines along the kerbs: all along (EdgeJson.zz, bits) and over stretches (EdgeJson.zs) */
+  int zigzag = 0;
+  std::vector<double> zigzagRuns;
+  /** text painted in the lanes (EdgeJson.rt) */
+  std::vector<std::tuple<std::string, double, int>> roadTexts;
+  // --- 2.2: end ---
   double cutA = 0;
   double cutB = 0;
   int layer = 0;
@@ -292,6 +307,25 @@ class World {
    */
   WorldChange remove(const std::vector<int>& nodeIds);
 
+  /**
+   * 2.2 (the world editor, docs/EDITOR.md 6.2): change roads and junctions that are loaded – in two steps, so
+   * that whoever keeps something for them is told as when a piece of the map goes and another comes.
+   *
+   * `replaceBegin(put, drop)` takes out every road of `put` that is there and every road of `drop`, and makes
+   * the junctions concerned – those of `put`, and those at the ends of these roads – ends of roads again
+   * (stubs, without an area).  It returns what went, as `remove` does (and keeps it valid as long).
+   * `replaceEnd()` then puts in the roads and signal controllers of `put` and makes the junctions whole again:
+   * from their records in `put`, and those `put` does not hold from what the world knew of them (without the
+   * roads that were dropped).  It returns what came, as `add` does.
+   *
+   * A road of `put` that is new, a junction that is new: added.  A junction that was only the end of a road
+   * (its piece of the map is not loaded) stays that unless `put` holds its record.
+   */
+  WorldChange replaceBegin(const WorldChunkJson& put, const std::vector<int>& dropEdges = {});
+  WorldChange replaceEnd();
+  /** 2.2: what the world knows of a junction that is whole, as the record it was made from (its arms, their roles, lights and stop lines) */
+  NodeJson nodeRecord(const Node& node) const;
+
   bool isBanned(const Edge& from, const Node& via, const Edge& to) const { return isBanned(from.id, via.id, to.id); }
   /** the same by their numbers */
   bool isBanned(int from, int via, int to) const;
@@ -383,6 +417,13 @@ class World {
   /** what the last `remove` took out of the world (kept until the next one) */
   std::vector<std::unique_ptr<Edge>> goneEdges_;
   std::vector<std::unique_ptr<Node>> goneNodes_;
+
+  /** 2.2: between replaceBegin and replaceEnd – what is to be put in, and the junctions to be made whole again */
+  WorldChunkJson putting_;
+  std::vector<std::pair<int, NodeJson>> rejoin_;
+  bool replacing_ = false;
+  /** Take one road out of the world (its index, its crossings, its place at its junctions) – it lives on in `goneEdges_`. */
+  void takeEdge(Edge& e);
 
   double bestY_ = 0;
   double bestScore_ = 0;

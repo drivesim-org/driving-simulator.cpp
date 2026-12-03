@@ -23,7 +23,7 @@ const arg = (name, def) => {
 };
 const far = process.argv.includes('--far');
 const target = resolve(arg('--out', '/tmp/outline.svg'));
-const regionsFrom = arg('--regions', 'https://raw.githubusercontent.com/MaurerAnton/driving-simulator/main/map-assets/regions.json');
+const regionsFrom = arg('--regions', 'https://raw.githubusercontent.com/drivesim-org/driving-simulator.ts/main/map-assets/regions.json');
 const width = Number(arg('--width', '900'));
 
 const o = readOutline(readFileSync(resolve(arg('--in', join(here, '../../web/data/outline.bin')))));

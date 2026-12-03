@@ -24,6 +24,8 @@ void fsp_replace_search(const char* search);
 void fsp_reload();
 void fsp_open_tab(const char* url);
 void fsp_copy_text(const char* text);
+int fsp_save_file(const char* name, const char* mime, const uint8_t* bytes, int length);
+void fsp_pick_file(int id, const char* accept);
 int fsp_match_media(const char* query);
 double fsp_number(int what);
 void fsp_vibrate(double ms);
@@ -133,6 +135,17 @@ void replaceSearch(const std::string& search) { fsp_replace_search(search.c_str(
 void reload() { fsp_reload(); }
 void openTab(const std::string& url) { fsp_open_tab(url.c_str()); }
 void copyText(const std::string& text) { fsp_copy_text(text.c_str()); }
+bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes) { return fsp_save_file(name.c_str(), mime.c_str(), bytes.data(), static_cast<int>(bytes.size())) != 0; }
+
+Task<std::optional<PickedFile>> pickFile(std::string accept) {
+  // (the file comes the way an answer of fetch does: its bytes, and its name where the content type would be)
+  const int id = nextId++;
+  Task<Response> answer = fetches()[id].resolver.task();
+  fsp_pick_file(id, accept.c_str());
+  Response res = co_await answer;
+  if (res.status != 200) co_return std::nullopt;
+  co_return PickedFile{res.contentType, std::move(res.body)};
+}
 
 std::vector<std::string> languages() { return split(take(fsp_text(2)), ","); }
 bool matchMedia(const std::string& query) { return fsp_match_media(query.c_str()) != 0; }

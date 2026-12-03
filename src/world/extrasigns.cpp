@@ -40,7 +40,8 @@ int ExtraSigns::posts() const {
 void ExtraSigns::mergeInto(const std::string& key, std::vector<SignPost>& signs, const std::function<double(double x, double z, double yRef)>& ground) const {
   const auto it = tiles.find(key);
   if (it == tiles.end()) return;
-  for (const ExtraPost& p : it->second) {
+  for (size_t at = 0; at < it->second.size(); at++) {
+    const ExtraPost& p = it->second[at];
     if (p.r) {
       SignPost* own = nullptr;
       for (SignPost& q : signs) {
@@ -64,7 +65,18 @@ void ExtraSigns::mergeInto(const std::string& key, std::vector<SignPost>& signs,
     if (p.big) copy.big = p.big;
     const double y = ground ? ground(p.x, p.z, p.y + 1.5) : JS_NAN;
     if (std::isfinite(y) && std::abs(y - p.y) < 6) copy.y = y;
+    // (2.2: what it is for the world editor's patches – the how-manieth post of the file's list for this tile)
+    copy.ed = ED_EXTRA_SIGN + static_cast<int32_t>(at);
     signs.push_back(copy);
+  }
+}
+
+void ExtraSigns::stand(std::vector<SignPost>& signs, const std::function<double(double x, double z, double yRef)>& ground) {
+  if (!ground) return;
+  for (SignPost& p : signs) {
+    if (p.ed < ED_EXTRA_SIGN) continue;
+    const double y = ground(p.x, p.z, p.y + 1.5);
+    if (std::isfinite(y) && std::abs(y - p.y) < 6) p.y = y;
   }
 }
 

@@ -180,10 +180,19 @@ void clearRoofs(LoadedTile& tile, const std::vector<Roof>& roofs) {
   }
   if (SectionArray* t = tile.data.get("trees")) {
     std::vector<float> out;
+    // (2.2, lane B: each tree's number for the world editor – UnpackedTile::treeIds – goes with its tree: with one
+    // tree taken out and the numbers left as they were, every later tree of the tile had its neighbour's number,
+    // and an edit of one changed another)
+    std::vector<int32_t>& ids = tile.data.treeIds;
+    const bool numbered = ids.size() == t->f32.size() / 5;
+    std::vector<int32_t> outIds;
     for (size_t i = 0; i + 4 < t->f32.size(); i += 5)
-      if (!under(t->f32[i], t->f32[i + 2], 1))
+      if (!under(t->f32[i], t->f32[i + 2], 1)) {
         for (size_t k = 0; k < 5; k++) out.push_back(t->f32[i + k]);
+        if (numbered) outIds.push_back(ids[i / 5]);
+      }
     t->f32 = std::move(out);
+    if (numbered) ids = std::move(outIds);
   }
 }
 
@@ -286,7 +295,8 @@ VehicleSpec ServiceWorld::begin(const VehicleDef& def, const VehicleSpec& spec, 
   // (a free drive may begin with the reserve; a lesson, a test or a demonstration with a good part of the tank)
   if (ts) {
     double share;
-    if (free) {
+    // (2.1.3: with the fuel simulation off nothing is burnt – a drive does not begin in the reserve then)
+    if (free && fuelSim) {
       const double a = rnd();
       const double b = rnd();
       share = startShare(a, b);
@@ -388,8 +398,8 @@ void ServiceWorld::drive(double dt, Vehicle& v, DriverInput& d, const VehicleDef
   const double z = p_[2] + std::cos(v.yaw) * mid;
   standing_ = std::abs(v.speed) < 0.25;
   engineOn_ = v.engineRunning;
-  // ---- the fuel
-  if (tk && !autoDrive) {
+  // ---- the fuel (2.1.3: only with the fuel simulation on)
+  if (tk && !autoDrive && fuelSim) {
     tk->burn(fuelFlow(v.spec, tk->spec, v.rpm, v.engineLoad, v.engineRunning), dt, std::abs(v.speed) * dt);
     if (tk->empty()) {
       // the engine stops and cannot be started
@@ -679,6 +689,7 @@ void ServiceWorld::hud(HudState& hs, bool touch) {
   if (tk) {
     hs.fuel = tk->share();
     hs.fuelLow = tk->low();
+    hs.fuelSim = fuelSim;   // 2.1.3
   }
   const std::string lang = host_.lang();
   const auto say = [&](const std::string& key, const TrParams& params = {}, const std::string& action = "Digit9", bool touchKey = true) {

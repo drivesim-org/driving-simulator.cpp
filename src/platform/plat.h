@@ -75,6 +75,12 @@ struct Request {
 /** fetch(url) and `await response.arrayBuffer()` in one: never throws, see Response::status */
 Task<Response> fetch(Request request);
 Task<Response> fetch(std::string url);
+/**
+ * (the port's, 2.1.3) An answer that is asked for and does not come within `ms` counts as none (status 0, as a
+ * refused connection) – the request may still finish later, unheard.  A fetch has no limit of its own: one that
+ * hangs held the loading of the surroundings for ever.
+ */
+Task<Response> within(Task<Response> asked, double ms);
 
 /** gunzip (the map's files are stored gzipped); empty when the bytes are not gzip */
 Bytes gunzip(const Bytes& gz);
@@ -108,6 +114,23 @@ void reload();
 void openTab(const std::string& url);
 /** navigator.clipboard.writeText */
 void copyText(const std::string& text);
+/**
+ * 2.2: hand a file to the user, as a web site does for a download (a Blob behind a link with `download`).
+ * Natively the file is written into the folder FS_SAVE_DIR names (if it is set) and remembered
+ * (plat::native::savedFiles).  False: it could not be done.
+ */
+bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes);
+/** A file the user chose. */
+struct PickedFile {
+  std::string name;
+  Bytes bytes;
+};
+/**
+ * 2.2: let the user choose a file of the device (an `<input type="file">` clicked for them – so only from a
+ * tap or a click); `accept` as that element's attribute (".fspatch,.json").  None: nothing was chosen.
+ * Natively: the next of plat::native::filesToPick.
+ */
+Task<std::optional<PickedFile>> pickFile(std::string accept);
 
 // --- the device ------------------------------------------------------------------
 

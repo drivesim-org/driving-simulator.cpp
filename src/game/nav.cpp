@@ -125,6 +125,18 @@ void Navigator::clear() {
   hint.done = false;
 }
 
+void Navigator::forget(const std::vector<Edge*>& gone) {
+  if (gone.empty()) return;
+  const std::unordered_set<const Edge*> away(gone.begin(), gone.end());
+  if (from && away.count(from->edge)) from = nullptr;
+  const std::vector<Lane*>& was = *routeLanes;
+  if (std::none_of(was.begin(), was.end(), [&away](const Lane* l) { return away.count(l->edge) > 0; })) return;
+  std::vector<Lane*> kept;
+  for (Lane* l : was)
+    if (!away.count(l->edge)) kept.push_back(l);
+  setRouteLanes(std::move(kept));
+}
+
 int Navigator::left() const {
   if (!route) return 0;
   // (of a way given as ways, more may follow than is known as lanes yet)
@@ -263,6 +275,32 @@ bool Navigator::setGoal(Edge* goalIn, Lane* fromLane) {
   return plan(*fromLane);
 }
 
+void Navigator::worldChanged(const World& world) {
+  if (!busy()) return;
+  // (a tour laid out as paths through junctions cannot be found again by its numbers)
+  if (fixed) {
+    clear();
+    return;
+  }
+  if (goal) {
+    goal = world.edges[goal->id];
+    if (!goal) {
+      clear();
+      return;
+    }
+  }
+  from = nullptr;
+  setRoute(ways ? std::optional<std::vector<Connector*>>(std::vector<Connector*>{}) : std::nullopt);
+  setRouteLanes({});
+  // (what is left of a way given as ways: from the one the car was on)
+  if (ways && idx > 0 && static_cast<size_t>(idx) <= ways->size()) ways->erase(ways->begin(), ways->begin() + idx);
+  expanded = 0;
+  idx = 0;
+  offRoute = 0;
+  retry = 1.5;
+  stale = true;
+}
+
 bool Navigator::plan(Lane& fromLane) {
   if (!goal) return false;
   if (fromLane.edge == goal) {
@@ -285,6 +323,22 @@ const NavHint& Navigator::update(double dt, Lane* lane, double s, double x, doub
   NavHint& h = hint;
   if (!busy()) return h;
   if (!lane) return h;
+  if (stale) {
+    // 2.2 (editor): the roads changed – the way anew from here
+    stale = false;
+    if (ways) {
+      // (still on it: on from here; else back onto it, or the quickest way to where it ends)
+      const int here = wayOf(*lane);
+      size_t at = ways->size();
+      for (size_t j = 0; j < ways->size() && j < 3 && at == ways->size(); j++)
+        if ((*ways)[j] == here) at = j;
+      if (at < ways->size()) setWays(std::vector<int>(ways->begin() + static_cast<std::ptrdiff_t>(at + 1), ways->end()), *lane, tour);
+      else rejoinWays(*lane);
+    } else {
+      plan(*lane);
+    }
+    return h;
+  }
   // more of a way that was given as ways, as the car gets on and the map is loaded ahead
   if (ways && route && expanded < ways->size() && static_cast<int>(route->size()) - idx < 12) extend();
   bool arrived = lane->edge == goal;

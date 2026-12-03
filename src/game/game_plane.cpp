@@ -106,6 +106,7 @@ void Game::startPlaneAir(const SpawnJson& sp, double agl) {
   flight.crashT = -1;
   // (placed in the air: the autopilot holds this height and heading until the stick is touched)
   flightAuto->off();
+  flyingTo.reset();
   flightAuto->hold(a.heading(), a.altitude());
   flightAssist->reset(lf.trim);
   flightTake = 0;
@@ -168,6 +169,7 @@ void Game::startPlane(const SpawnJson& sp) {
   flight.trim = 0.15;
   flight.crashT = -1;
   flightAuto->off();
+  flyingTo.reset();
   flightAssist->reset(flight.trim);
   flightTake = 0;
   // the demonstration flight chosen in the menu: from this runway round the field (or the sights) and down again
@@ -228,6 +230,7 @@ void Game::stepFlight(double dt) {
     flightTake = hands ? flightTake + dt : 0;
     if (flightTake > 0.18) {
       ap.off();
+      flyingTo.reset();
       flightAssist->reset(f.trim);
       hud->message(tr("apOff", settings.lang));
     }
@@ -237,8 +240,13 @@ void Game::stepFlight(double dt) {
     if (flightGoto && ap.state.mode == "hold") {
       const FlightGoto g = *flightGoto;
       flightGoto.reset();
-      ap.goto_(g.x, g.z, std::max(g.alt, a.altitude()));
+      ap.goto_(g.x, g.z, std::max(g.alt, a.altitude()), GotoOptions{.radius = FLY_ORBIT});
     }
+    // (the port's, 2.1.3) over the place: said once – what it does there, and how to fly on
+    const std::string phase = ap.state.phase;
+    if (flyingTo && phase == "orbit" && apPhaseWas != "orbit")
+      hud->message(tr("ap.arrived", settings.lang, {{"r", FLY_ORBIT}, {"alt", jsRound((ap.state.targetAltitude * 3.28084) / 50) * 50}}), tr("ap.arrivedSub", settings.lang));
+    apPhaseWas = phase;
     // (the levers follow what the autopilot does: taking over is smooth)
     f.throttle = ac.throttle;
     f.flaps = ap.flapNotch();
@@ -280,6 +288,7 @@ void Game::toggleFlightAuto() {
   const std::string lang = settings.lang;
   if (ap.engaged()) {
     ap.off();
+    flyingTo.reset();
     flightAssist->reset(flight.trim);
     hud->message(tr("apOff", lang));
     return;

@@ -449,6 +449,58 @@ void arrow(G g, double cx, double cy, double len, double angle, const char* colo
 /** (`width = len * 0.18`) */
 void arrow(G g, double cx, double cy, double len, double angle, const char* color) { arrow(g, cx, cy, len, angle, color, len * 0.18); }
 
+// ---- 2.2 (the world editor): shields and boards whose words the map – or the player – gives
+
+const char* const GREEN = "#1f7a3d";
+
+/** A board of one colour with an edge of another, round-cornered. */
+void board(G g, double x, double y, double w, double h, const char* edge, const char* fill) {
+  const double r = jsMin(w, h) * 0.1;
+  g.fillStyle(edge);
+  rrect(g, x, y, w, h, r);
+  g.fill();
+  const double b = jsMax(2, jsMin(w, h) * 0.06);
+  g.fillStyle(fill);
+  rrect(g, x + b, y + b, w - 2 * b, h - 2 * b, jsMax(1, r - b));
+  g.fill();
+}
+
+/** Lines of words on a board, in one colour. */
+void panelWords(G g, const std::vector<std::string>& lines, double x, double y, double w, double h, const char* color) {
+  const double n = static_cast<double>(lines.size());
+  const double pad = h * 0.12;
+  const double lh = (h - 2 * pad) / n;
+  const double size = jsMin(lh * 0.8, h * 0.4);
+  for (size_t i = 0; i < lines.size(); i++) text(g, lines[i], x + w / 2, y + pad + lh * (static_cast<double>(i) + 0.53), w * 0.84, size, color);
+}
+
+/** "Kassel|12 km" → its lines (at most three) */
+std::vector<std::string> guideLines(const std::string& arg) {
+  std::vector<std::string> out;
+  std::string line;
+  for (size_t i = 0; i <= arg.size(); i++) {
+    if (i == arg.size() || arg[i] == '|') {
+      if (!line.empty() && out.size() < 3) out.push_back(line);
+      line.clear();
+    } else line += arg[i];
+  }
+  return out;
+}
+
+/** The plate of a shield or board drawn here with words of one's own: its width / height (none: it is not one). */
+std::optional<double> guideAspect(const std::string& base) {
+  if (base == "401") return 1.5;
+  if (base == "405") return 1.45;
+  if (base == "406") return 1.3;
+  if (base == "410") return 1.8;
+  if (base == "437") return 4.0;
+  if (base == "385") return 1.6;
+  if (base == "448" || base == "449") return 1.4;
+  for (const char* family : {"415", "418", "419", "430", "432"})
+    if (base == std::string(family) + "-10" || base == std::string(family) + "-20") return 3.6;
+  return std::nullopt;
+}
+
 // ------------------------------------------------------------------ what each sign shows
 
 using Lines = std::vector<std::string>;
@@ -975,6 +1027,65 @@ bool draw(G g, const std::string& base, const std::string& arg, double x, double
     } else text(g, "→", cx, y + h * 0.7, w * 0.6, h * 0.3);
     return true;
   }
+  // ---- 2.2 (the world editor; not in 1.7.7): shields and boards with words of one's own
+  if (const std::optional<double> guide = guideAspect(base)) {
+    const std::vector<std::string> lines = guideLines(arg);
+    const std::string first = lines.empty() ? std::string() : lines[0];
+    if (base == "401") {
+      // the number of a federal road: black on yellow
+      yellowBoard(g, x, y, w, h);
+      text(g, orElse(first, "7"), cx, cy, w * 0.8, h * 0.62);
+    } else if (base == "405") {
+      // the number of a motorway: white on a blue shield with six corners
+      g.fillStyle(WHITE);
+      poly(g, {x + w * 0.2, y, x + w * 0.8, y, x + w, cy, x + w * 0.8, y + h, x + w * 0.2, y + h, x, cy});
+      g.fillStyle(BLUE);
+      const double b = h * 0.06;
+      poly(g, {x + w * 0.22, y + b, x + w * 0.78, y + b, x + w - b * 1.2, cy, x + w * 0.78, y + h - b, x + w * 0.22, y + h - b, x + b * 1.2, cy});
+      text(g, orElse(first, "7"), cx, cy, w * 0.62, h * 0.58, WHITE);
+    } else if (base == "406") {
+      // the number of a motorway junction: blue on a white round-cornered plate with a blue edge
+      board(g, x, y, w, h, BLUE, WHITE);
+      text(g, orElse(first, "1"), cx, cy, w * 0.74, h * 0.6, BLUE);
+    } else if (base == "410") {
+      // a European route: white on green
+      board(g, x, y, w, h, WHITE, GREEN);
+      text(g, "E " + orElse(first, "45"), cx, cy, w * 0.84, h * 0.6, WHITE);
+    } else if (base == "437") {
+      // a street's name
+      board(g, x, y, w, h, BLACK, WHITE);
+      text(g, orElse(first, "Straße"), cx, cy, w * 0.9, h * 0.56);
+    } else if (base == "385") {
+      // a place's name on a green board (a hamlet, a river)
+      board(g, x, y, w, h, YELLOW, GREEN);
+      panelWords(g, lines.empty() ? std::vector<std::string>{"Ort"} : lines, x, y, w, h, YELLOW);
+    } else if (base == "448" || base == "449") {
+      // a board before a motorway's exit or fork: lines of white on blue
+      board(g, x, y, w, h, WHITE, BLUE);
+      panelWords(g, lines.empty() ? std::vector<std::string>{"Ausfahrt"} : lines, x, y, w, h, WHITE);
+    } else {
+      // a direction sign with a point: yellow (main roads), white (the town's own places), blue (to the motorway)
+      const std::string family = base.substr(0, 3);
+      const bool left = base.size() >= 5 && base[4] == '1';
+      const char* back = family == "430" ? BLUE : family == "432" || family == "419" ? WHITE : YELLOW;
+      const char* ink = family == "430" ? WHITE : BLACK;
+      const double tip = h * 0.5;
+      const auto shape = [&](double in) {
+        if (left) poly(g, {x + in * 1.6, cy, x + tip, y + in, x + w - in, y + in, x + w - in, y + h - in, x + tip, y + h - in});
+        else poly(g, {x + in, y + in, x + w - tip, y + in, x + w - in * 1.6, cy, x + w - tip, y + h - in, x + in, y + h - in});
+      };
+      g.fillStyle(family == "430" ? WHITE : BLACK);
+      shape(0);
+      g.fillStyle(back);
+      shape(h * 0.07);
+      const double tx = left ? x + tip + (w - tip) / 2 : x + (w - tip) / 2;
+      if (lines.size() > 1) {
+        text(g, lines[0], tx, y + h * 0.34, (w - tip) * 0.86, h * 0.36, ink);
+        text(g, lines[1], tx, y + h * 0.7, (w - tip) * 0.86, h * 0.24, ink, "normal");
+      } else text(g, orElse(first, "Ort"), tx, cy, (w - tip) * 0.86, h * 0.5, ink);
+    }
+    return true;
+  }
   // ---- beacons and barriers
   // (the stripes fall towards the side traffic passes: -1x to the left, -2x to the right)
   // /^605-(\d)\d*$/
@@ -1022,7 +1133,35 @@ std::optional<double> artAspect(const std::string& code) {
   if (numbered(base, "455.1-") || base == "457.1" || base == "457.2") return 1.6;
   if (numbered(base, "605-")) return 0.25;
   if (numbered(base, "626-") || base == "600") return 4;
+  if (const std::optional<double> guide = guideAspect(base)) return guide;
   return std::nullopt;
+}
+
+std::vector<SignArtInfo> signArtList() {
+  std::vector<SignArtInfo> out;
+  const auto joined = [](const Lines& lines) {
+    std::string words;
+    for (const std::string& l : lines) {
+      // ("Baustellen-" + "ausfahrt": one word again)
+      if (!words.empty() && words.back() == '-' && !l.empty() && l[0] >= 'a' && l[0] <= 'z') words.pop_back();
+      else if (!words.empty()) words += ' ';
+      words += l;
+    }
+    return words;
+  };
+  for (const auto& [code, lines] : WORDS) out.push_back({code, joined(lines), SignArtValue::None});
+  for (const auto& [code, make] : VALUED) out.push_back({code, joined(make("")), startsWith(code, "104") ? SignArtValue::Time : SignArtValue::Number});
+  for (const auto& [code, pic] : PICTURED) out.push_back({code, joined(pic.words), SignArtValue::None});
+  for (const auto& [code, glyph] : BANNED) out.push_back({code, "", SignArtValue::None});
+  for (const auto& [code, danger] : DANGER) out.push_back({code, "", SignArtValue::None});
+  for (const char* code : {"262", "263", "264", "265", "266", "273"}) out.push_back({code, "", SignArtValue::Number});
+  for (const char* code : {"238", "268", "277.1", "270.1", "270.2", "244.3", "244.4", "314.1", "314.2", "354", "356", "357-50", "357-51", "357-52", "358", "363", "454-10", "454-20", "457.1", "457.2", "600",
+                           "605-10", "605-20", "626-10", "626-20"})
+    out.push_back({code, "", SignArtValue::None});
+  for (const char* code : {"401", "405", "406", "410", "437", "385", "448", "449", "415-10", "415-20", "418-10", "418-20", "419-10", "419-20", "430-10", "430-20", "432-10", "432-20"})
+    out.push_back({code, "", SignArtValue::Text});
+  std::sort(out.begin(), out.end(), [](const SignArtInfo& a, const SignArtInfo& b) { return a.code < b.code; });
+  return out;
 }
 
 bool drawSignArt(const Ctx2D& g, const std::string& code, double x, double y, double w, double h) {

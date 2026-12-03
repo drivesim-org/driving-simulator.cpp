@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The picture from the air in the editor (docs/EDITOR.md 4.12; lane C, S6): the world seen from
+ * above, compared with an aerial photograph of the same place.
+ *
+ * Where the picture comes from:
+ *   'open'  the game's own layer (reality/aerial.h, docs/AERIAL.md): the open orthophotos of the German
+ *           states' surveys, each with its licence, and Sentinel-2 where no state has any;
+ *   'own'   the player's own service – a WMS that speaks EPSG:25832, or tiles by {z}/{x}/{y} (Web
+ *           Mercator) –, its address (with a key, if it needs one) kept on this device only;
+ *   'file'  a picture file of the player's (JPEG, PNG), placed by its world file (.jgw/.pgw, in
+ *           ETRS89 / UTM 32N) or by two places tapped in the picture and in the world.
+ *
+ * How it is shown, in the view from above (where a picture lies true to scale): over the world with
+ * an opacity (a slider), beside it (a divider that can be dragged), or alone until a button is held
+ * ("blink").  It is a layer of the page over the game's picture, drawn for the place the view looks
+ * at – flat: on hilly ground, and for what stands high, it is a metre or two off towards the edge of
+ * the screen (the true drape onto the terrain is the design's next stage).
+ *
+ * What is made while the picture is shown is traced from it: `tracing()` names the source, its
+ * licence and whether map data may be derived from it – the editor writes that into the patch
+ * (`sources`, and `src` of every operation), so that the map's admin can decide.
+ */
+#pragma once
+
+#include <array>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/task.h"
+#include "editor/camera.h"
+#include "editor/editor.h"
+#include "engine/engine.h"
+#include "i18n/index.h"
+#include "platform/canvas.h"
+#include "platform/dom.h"
+#include "platform/plat.h"
+#include "reality/aerial.h"
+
+namespace fs::ed {
+
+inline constexpr const char* AERIAL_KEY = "fahrsim2.editor.aerial";
+
+/** What the player chose, kept on the device (never in a patch). */
+struct AerialPrefs {
+  /** 'open' | 'own' | 'file' */
+  std::string source = "open";
+  /** the player's own service: its address (a WMS's base, or tiles with {z}, {x}, {y}), a WMS's layer, what it is called and its licence */
+  std::string address;
+  std::string layer;
+  std::string name;
+  std::string licence;
+  /** may map data be derived from the player's own service: -1 not said, 0 no, 1 yes */
+  int derive = -1;
+  /** 'over' | 'swipe' | 'blink'; how strong the picture is over the world (0.1 … 1); where the divider stands (0 … 1 of the width) */
+  std::string mode = "over";
+  double opacity = 0.6;
+  double swipe = 0.5;
+
+  std::string toText() const;
+  static AerialPrefs fromText(const std::string& text);
+};
+
+/** Is it an address the own service can be asked at: http(s), and for tiles all of {z}, {x} and {y}? */
+bool aerialAddressOk(const std::string& address);
+/** Is the address one of tiles ({z}/{x}/{y}), not a WMS? */
+bool aerialAddressTiles(const std::string& address);
+
+/** The numbers of a world file (six lines: A, D, B, E, C, F); none: it is not one. */
+std::optional<std::array<double, 6>> parseWorldFile(const std::string& text);
+
+/**
+ * A picture laid into the world: pixel (px, py) is at x = m[0]·px + m[1]·py + m[2], z = m[3]·px + m[4]·py + m[5].
+ */
+using PictureFit = std::array<double, 6>;
+/** … by a world file in UTM 32N, the world's origin given. */
+PictureFit fitFromWorldFile(const std::array<double, 6>& w, double originE, double originN);
+/** … moved, turned and scaled so that the place a1 comes to lie at a2 and b1 at b2 (world metres; none: a1 and b1 are one place). */
+std::optional<PictureFit> refit(const PictureFit& fit, const std::array<double, 2>& a1, const std::array<double, 2>& a2, const std::array<double, 2>& b1, const std::array<double, 2>& b2);
+
+struct AerialHost {
+  Editor* editor = nullptr;
+  std::function<std::string(const std::string& key, const TrParams& params)> t;
+  std::function<void()> redraw;
+  /** the editor's screen (the layer is put under everything else of it) and the game's picture it lies over */
+  dom::El root;
+  /** an element of the screen that takes no fingers and lies over the layer that does: the divider and the credits go under it (none: on top) */
+  dom::El above;
+  dom::El ui;
+  dom::El canvas;
+  /** the view: where it looks, how it is turned, whether it is the one from above */
+  std::function<const EditCamera*()> view;
+  std::function<void(bool top)> setTop;
+  /** metres a pixel of the page is on the ground where the view looks */
+  std::function<double()> metresPerPixel;
+  /** the world's origin in UTM 32N (the map's meta) */
+  std::function<std::array<double, 2>()> origin;
+  /** how a picture of a service is fetched (null: as the maps do – reality/aerial.h; a test hands its own) */
+  std::function<Task<Image>(std::string url)> load;
+  /** a file of the player's (null: plat::pickFile) */
+  std::function<Task<std::optional<plat::PickedFile>>(std::string accept)> pick;
+};
+
+class AerialPanel {
+ public:
+  explicit AerialPanel(AerialHost host);
+  ~AerialPanel();
+  AerialPanel(const AerialPanel&) = delete;
+  AerialPanel& operator=(const AerialPanel&) = delete;
+
+  /** the picture is shown (off whenever the editor is opened: the player switches it on) */
+  bool on = false;
+  AerialPrefs prefs;
+  /** "blink": the button is held – the world alone */
+  bool held = false;
+  /** the player's picture file: its name, how it lies in the world (none: no picture yet) */
+  std::string fileName;
+  std::optional<PictureFit> fit;
+  int fileDerive = -1;
+  std::string message;
+
+  void setOn(bool now);
+  /** The panel "Picture from the air". */
+  void panel(const dom::El& into);
+  /** Every picture: the layer put where the view looks (hidden while the view is not from above). */
+  void frame(Camera& cam);
+  /** The editor is left. */
+  void close();
+
+  /** "Fit by two points": the taps are, in turn, a place in the picture and where it is in the world – twice. */
+  bool fitting = false;
+  std::vector<double> fitTaps;
+  void beginFit();
+  void cancelFit();
+  bool tapped(double x, double y, double z);
+  void toolBar(const dom::El& into);
+
+  /** What changes made now are traced from (empty: no picture is shown). */
+  std::vector<TraceSource> tracing() const;
+  /** The credits of what is on the screen. */
+  std::string credits() const { return credit_; }
+
+  /** Where a place of the world lies on the page by the layer's own reckoning (for the tests: the camera's must agree). */
+  std::array<double, 2> pageOf(double x, double z) const;
+  /** A picture file taken (its bytes) / its world file; false and `message`: not usable. */
+  Task<bool> takePicture(plat::PickedFile file);
+  bool takeWorldFile(const std::string& text);
+
+  // (the elements, for the tests)
+  dom::El layer, picture, divider, creditEl;
+  /** (first look) "alone": the button on the picture that shows the world alone while it is held */
+  dom::El holdEl;
+
+ private:
+  const AerialHost host;
+  std::unique_ptr<AerialCache> cache_;
+  AerialSource own_;
+  Image image_;
+  bool dirty_ = true;
+  std::string drawn_;
+  std::string credit_;
+  /** the last picture's reckoning: the middle, CSS pixels per metre, the page's place of the picture's middle */
+  double cx_ = 0, cz_ = 0, scale_ = 0, midX_ = 0, midY_ = 0;
+  /** … and how its pixels lie on the page (a turn, nearly: the columns of a 2 × 2 matrix) */
+  std::array<double, 4> m_{1, 0, 0, 1};
+  bool dragging_ = false;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+
+  std::string t(const std::string& key, const TrParams& params = {}) const;
+  void again();
+  void save() const;
+  void newCache();
+  void draw(double size, double dpr);
+  std::vector<std::string> drawOwn(const Ctx2D& g, const AerialView& v);
+  void drawFile(const Ctx2D& g, const AerialView& v);
+  Task<void> pickPicture();
+  Task<void> pickWorldFile();
+};
+
+}  // namespace fs::ed

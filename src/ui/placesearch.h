@@ -93,8 +93,32 @@ struct RegionSource {
  * 2.0: The regions that fit `query` – each word begins a word of the region's name or of
  * its country – at most `limit`: those whose name begins with what was typed first, then
  * in the order they are given (the order they are offered in).  `label`: how a hit is
- * written (default: "Name, Country").
+ * written (default: "Name, Country").  `order` (2.1.2): 'az' / 'za' – the regions that fit by
+ * their names instead (regionOrder).
  */
-std::vector<PlaceHit> searchRegions(const std::string& query, const std::vector<RegionSource>& regions, size_t limit = 3, const std::function<std::string(const RegionSource&)>& label = nullptr);
+std::vector<PlaceHit> searchRegions(const std::string& query, const std::vector<RegionSource>& regions, size_t limit = 3, const std::function<std::string(const RegionSource&)>& label = nullptr,
+                                    const std::string& order = "");
+
+/**
+ * 2.1.2: The orders a list of regions can be shown in (the player's choice, MapPrefs.regionSort):
+ * '' as they are given (the index's order – the default; the search: the best fits first),
+ * 'az' by their names A–Z, 'za' Z–A (as German sorts them: compareGerman – Ä beside A, small
+ * and capital letters together; equal names keep their order).  Returns the positions of
+ * `names` in that order.
+ */
+std::vector<size_t> regionOrder(const std::vector<std::string>& names, const std::string& order);
+
+/** 2.1.3: the orders the map's search may list its hits in (MapPrefs.searchSort; the first is the default) */
+inline const std::vector<std::string> SEARCH_SORTS = {"", "near", "az", "kind"};
+
+/**
+ * 2.1.3 (issue #2 item 9): What the map's search found, in the order the player chose:
+ * '' as found (the best fits first – the default), 'near' the nearest to (`x`, `z`) first,
+ * 'az' by their names A–Z (as German sorts them: compareGerman), 'kind' by what they are –
+ * towns, stops, lines, streets and addresses, places the online search found on this map,
+ * regions, places in other regions, places elsewhere – and the nearest first within a kind.
+ * Equal ones keep their order.
+ */
+void sortPlaceHits(std::vector<PlaceHit>& hits, const std::string& order, double x, double z);
 
 }  // namespace fs

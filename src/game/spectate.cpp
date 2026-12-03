@@ -93,7 +93,9 @@ void Watcher::update(double dt) {
   RailTraffic& rail = h_.rail();
   Traffic& traffic = h_.traffic();
   if (req.kind == "tram") {
-    if (tram_ && std::none_of(rail.vehicles.begin(), rail.vehicles.end(), [this](const auto& v) { return v.get() == tram_; })) tram_ = nullptr;
+    // (the port's, 2.1.3 – issue #2 item 1: a vehicle that went is freed, and the next one made may get its address: it
+    //  is the one watched only while it runs this trip – else the camera jumped to whatever came next, anywhere)
+    if (tram_ && std::none_of(rail.vehicles.begin(), rail.vehicles.end(), [this](const auto& v) { return v.get() == tram_ && v->trip == req.trip; })) tram_ = nullptr;
     if (!tram_)
       for (const auto& v : rail.vehicles)
         if (v->trip == req.trip) {
@@ -109,7 +111,8 @@ void Watcher::update(double dt) {
       }
     }
   } else {
-    if (bus_ && std::find(traffic.cars.begin(), traffic.cars.end(), bus_) == traffic.cars.end()) bus_ = nullptr;
+    // (the same for the bus: the one at the old address must still run this trip – 2.1.3)
+    if (bus_ && std::none_of(traffic.cars.begin(), traffic.cars.end(), [this](const TrafficCar* c) { return c == bus_ && c->bus && c->bus->trip == req.trip; })) bus_ = nullptr;
     // (the buses of the timetables are put on their roads by the traffic itself: src/game/timedtransit.ts)
     if (!bus_)
       for (TrafficCar* c : traffic.cars)

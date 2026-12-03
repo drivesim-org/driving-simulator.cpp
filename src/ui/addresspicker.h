@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/js.h"
@@ -49,6 +50,17 @@ struct AddressPickerOptions {
   std::string searching;
   /** is a hit only listed (greyed: there is nothing to go to)? */
   std::function<bool(const T&)> dim = nullptr;
+
+  // 2.1.3 (issue #2 item 9: the map's search results could not be sorted)
+  /** the orders the hits may be put in ([id, name] – the first is the default; empty: none offered), a row of chips over the list while it shows hits */
+  std::vector<std::pair<std::string, std::string>> sorts;
+  /** what the row is called (for screen readers and before the chips) */
+  std::string sortTitle;
+  /** the order chosen now, and choosing one (the player's choice is kept by whoever offers it) */
+  std::function<std::string()> sortNow = nullptr;
+  std::function<void(const std::string& id)> setSort = nullptr;
+  /** puts the hits in the order chosen now */
+  std::function<void(std::vector<T>& hits)> sortHits = nullptr;
 };
 
 /** `{ node, input }` */
@@ -118,7 +130,11 @@ AddressPicker addressPicker(AddressPickerOptions<T> options) {
   input.set("enterKeyHint", "search");
   El list = dom::el("div");
   list.className("addr-list");
-  node.append(input, list);
+  // 2.1.3: the orders the hits may be listed in – shown only while there are hits to order
+  El sortRow = dom::el("div");
+  sortRow.className("addr-sort");
+  sortRow.hidden(true);
+  node.append(input, sortRow, list);
 
   // a combo box: the field keeps the focus, the arrow keys move a mark through the list below it
   const std::string listId = "addr-list-" + std::to_string(detail::nextAddressPicker());
@@ -145,7 +161,8 @@ AddressPicker addressPicker(AddressPickerOptions<T> options) {
       buttons[static_cast<size_t>(st->active)].scrollIntoView();
     } else input.removeAttribute("aria-activedescendant");
   };
-  std::function<void()> clear = [st, input, list] {
+  std::function<void()> clear = [st, input, list, sortRow] {
+    sortRow.hidden(true);
     list.replaceChildren();
     st->hits.clear();
     st->active = -1;
@@ -165,8 +182,11 @@ AddressPicker addressPicker(AddressPickerOptions<T> options) {
     o->pick(h);
   };
   // (the list of hits: buttons; 2.0: greyed ones, a line under them)
-  std::function<void(std::vector<T>, std::string)> render = [o, st, clear, mark, choose, input, list, listId](std::vector<T> found, std::string note) {
+  std::function<void(std::vector<T>, std::string)> render = [o, st, clear, mark, choose, input, list, listId, sortRow](std::vector<T> found, std::string note) {
     clear();
+    // 2.1.3: in the order chosen (the chips over the list say which, where there is more than one hit)
+    if (o->sortHits) o->sortHits(found);
+    sortRow.hidden(o->sorts.empty() || found.size() < 2);
     st->hits = std::move(found);
     input.setAttribute("aria-expanded", "true");
     for (int k = 0; k < static_cast<int>(st->hits.size()); k++) {
@@ -233,6 +253,33 @@ AddressPicker addressPicker(AddressPickerOptions<T> options) {
         },
         detail::ONLINE_PAUSE);
   };
+  // 2.1.3: the chips of the orders (a tap keeps the field's focus and lists the hits anew)
+  if (!o->sorts.empty()) {
+    sortRow.setAttribute("role", "group");
+    sortRow.setAttribute("aria-label", o->sortTitle);
+    sortRow.append(dom::el("span", "addr-sort-title", o->sortTitle));
+    auto chips = std::make_shared<std::vector<std::pair<std::string, El>>>();
+    const std::string now = o->sortNow ? o->sortNow() : o->sorts.front().first;
+    for (const auto& [id, name] : o->sorts) {
+      El b = dom::el("button", "btn chip", name);
+      b.type("button");
+      b.tabIndex(-1);
+      b.toggleClass("on", id == now);
+      b.setAttribute("aria-pressed", id == now ? "true" : "false");
+      b.handler("pointerdown", [](dom::Event& e) { e.preventDefault(); });
+      b.handler("mousedown", [](dom::Event& e) { e.preventDefault(); });
+      b.onclick([o, show, chips, id] {
+        if (o->setSort) o->setSort(id);
+        for (const auto& [cid, c] : *chips) {
+          c.toggleClass("on", cid == id);
+          c.setAttribute("aria-pressed", cid == id ? "true" : "false");
+        }
+        show();
+      });
+      chips->push_back({id, b});
+      sortRow.append(b);
+    }
+  }
   std::function<void()> ensure = [o, st, say, show] {
     if (st->asked) return;
     st->asked = true;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/roadevents.ts @ v1.7.7
 #include "sim/roadevents.h"
+#include "sim/workssites.h"
 
 #include <algorithm>
 #include <cmath>
@@ -106,7 +107,10 @@ std::shared_ptr<WorkZone> worksOn(Edge& e, int day, const LaneGraph& lanes) {
   const double usable = e.len - e.cutA - e.cutB;
   const double rate = urban ? (main ? WORKS_RATE.urbanMain : WORKS_RATE.urbanMinor) : main ? WORKS_RATE.ruralMain : WORKS_RATE.ruralMinor;
   // (no road has works on more than two days in five)
-  if (usable < 60 || r(0) >= std::min(0.4, (rate * usable) / 1000)) return nullptr;
+  // (2.2, the world editor: a road – or the area it lies in – may say it has works more often, never, or every day)
+  if (!(e.works > 0)) return nullptr;
+  const double chance = e.works >= 1000 ? 2 : std::min(0.4, (rate * usable) / 1000) * e.works;
+  if (usable < 60 || r(0) >= chance) return nullptr;
   // which side, and how the traffic passes
   int side;
   std::string control;
@@ -160,6 +164,99 @@ std::shared_ptr<WorkZone> worksOn(Edge& e, int day, const LaneGraph& lanes) {
   spec.seed = static_cast<int>(std::floor(r(10) * 1e6));
   return makeZone(e, lanes, spec);
 }
+
+// --- 2.2 (the world editor): a site at an exact place (sim/workssites.h) ---
+
+std::function<std::optional<FixedWorks>(const Edge& e)>& fixedWorksHook() {
+  static auto* hook = new std::function<std::optional<FixedWorks>(const Edge& e)>();
+  return *hook;
+}
+
+std::optional<FixedWorks> worksSiteOn(const Edge& e, double x, double z, double len, double within) {
+  const std::vector<double>& p = e.pl.pts;
+  if (p.size() < 6) return std::nullopt;
+  double best = within, bestS = 0, bestOff = 0, along = 0;
+  bool found = false;
+  for (size_t i = 0; i + 5 < p.size(); i += 3) {
+    const double ax = p[i], az = p[i + 2], bx = p[i + 3], bz = p[i + 5];
+    const double dx = bx - ax, dz = bz - az;
+    const double l2 = dx * dx + dz * dz;
+    const double l = std::sqrt(l2);
+    const double t = l2 > 0 ? std::max(0.0, std::min(1.0, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+    const double d = std::hypot(x - (ax + dx * t), z - (az + dz * t));
+    if (d <= best) {
+      best = d;
+      bestS = along + t * l;
+      // (+: left of a → b, as SurfaceHit::off)
+      bestOff = l > 0 ? ((x - ax) * dz - (z - az) * dx) / l : 0;
+      found = true;
+    }
+    along += l;
+  }
+  if (!found) return std::nullopt;
+  FixedWorks f;
+  // (the stations of a road count along its line as it lies on the ground: `along` is the same measure but for the slope)
+  f.s = along > 0 ? bestS / along * e.len : bestS;
+  f.len = len;
+  // the lanes a → b lie to the right of the line
+  f.side = bestOff > 0 ? -1 : 1;
+  return f;
+}
+
+std::shared_ptr<WorkZone> worksAt(Edge& e, const LaneGraph& lanes, const FixedWorks& site) {
+  if (!worksSite(e)) return nullptr;
+  const LaneGraph::EdgeLanes* el = lanes.edgeLanes[e.id];
+  if (!el) return nullptr;
+  const int nf = static_cast<int>(el->fwd.size());
+  const int nb = static_cast<int>(el->back.size());
+  const bool urban = (e.flags & EF_URBAN) != 0;
+  const bool main = e.tier >= 3;
+  const double usable = e.len - e.cutA - e.cutB;
+  int side = site.side >= 0 ? 1 : -1;
+  std::string control;
+  double len = std::max(10.0, site.len);
+  if (nf == 1 && nb == 1) {
+    control = urban && len < 36 && !main ? "signs" : "light";
+  } else if (nf >= 2 || nb >= 2) {
+    // (the side asked for where it has a lane to spare; else the other one)
+    if ((side > 0 ? nf : nb) < 2) side = -side;
+    control = "lane";
+  } else return nullptr;
+  const double taper = control == "lane" ? (urban ? 18 : 45) : urban ? 10 : 30;
+  // (its author chose the place: only the taper and a car's length to wait in are asked of the road's ends)
+  const double approach = 6;
+  const double room = usable - 2 * (taper + approach);
+  if (room < 10) return nullptr;
+  len = std::min(len, room);
+  const double first = e.cutA + approach + taper;
+  const double z0 = std::max(first, std::min(first + room - len, site.s - len / 2));
+  const double z1 = z0 + len;
+  for (const CrossingJson& x : e.xings)
+    if (x.s + x.w / 2 > z0 - taper && x.s - x.w / 2 < z1 + taper) return nullptr;
+  const double road = std::max(e.maxF, e.maxB);
+  const auto over = [&](double v) { return road <= 0 || road > v; };
+  double limit = 0;
+  if (urban) limit = over(30) ? 30 : 0;
+  else if (control == "lane") limit = over(70) ? 70 : over(50) ? 50 : 0;
+  else limit = over(50) ? 50 : over(30) ? 30 : 0;
+  // (what the day's chance settles otherwise is settled by the place: the same site looks the same every day)
+  const auto r = [&](int k) { return hash01(imul(e.id + 1, 0x2c1b3c6d) ^ imul(static_cast<int>(std::floor(site.s)) + 7, 0x297a2d39) ^ imul(k + 1, 0x632be5ab)); };
+  ZoneSpec spec;
+  spec.side = side;
+  spec.control = control;
+  spec.lane = 0;
+  spec.z0 = z0;
+  spec.z1 = z1;
+  spec.taper = taper;
+  spec.limit = limit;
+  spec.warn = std::min(urban ? 40.0 : 150.0, std::max(12.0, z0 - taper - e.cutA - 2));
+  spec.green = urban ? std::array<double, 2>{18, 18} : std::array<double, 2>{30, 30};
+  spec.phase = r(9);
+  spec.seed = static_cast<int>(std::floor(r(10) * 1e6));
+  return makeZone(e, lanes, spec);
+}
+
+// --- 2.2: end ---
 
 std::shared_ptr<WorkZone> makeZone(Edge& e, const LaneGraph& lanes, const ZoneSpec& spec) {
   const LaneGraph::EdgeLanes& el = *lanes.edgeLanes[e.id];
@@ -460,7 +557,10 @@ RoadEvents::RoadEvents(World& world, LaneGraph& lanes, SignalSystem& signals) : 
 }
 
 bool RoadEvents::addRoad(Edge& e) {
-  std::shared_ptr<WorkZone> z = worksOn(e, day, lanes);
+  // (2.2, the world editor: a site a patch puts on this road takes the place of the day's own chance)
+  const auto& fixedHook = fixedWorksHook();
+  const std::optional<FixedWorks> fixed = fixedHook ? fixedHook(e) : std::nullopt;
+  std::shared_ptr<WorkZone> z = fixed ? worksAt(e, lanes, *fixed) : worksOn(e, day, lanes);
   if (z && !overTrack(*z)) {
     zones.erase(e.id);
     zones.set(e.id, z);

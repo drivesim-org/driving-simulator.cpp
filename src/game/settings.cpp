@@ -115,9 +115,9 @@ bool oneOf(const std::string& v, std::initializer_list<const char*> words) {
 bool oneOf(double v, const std::vector<double>& numbers) { return std::find(numbers.begin(), numbers.end(), v) != numbers.end(); }
 
 /** every setting by its name (and the two that are settings no more, or not always there) */
-const char* const KNOWN[] = {"lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "arcadeDrive",      "evenRoads",
+const char* const KNOWN[] = {"lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "arcadeDrive",      "evenRoads",      "fuelSim",
                              "evenTerrain",  "beamAssist",     "daylight",     "fuelKey",      "weather",      "season",          "flightAssist",     "music",
-                             "musicVolume",  "runSpeed",       "steerSensitivity", "footView", "walkControls", "teleportTap",     "devMap",           "devMapFetch",
+                             "musicVolume",  "runSpeed",       "steerSensitivity", "footView", "walkControls", "teleportTap",     "editor",           "editorSave", "editorUseMine", "editorAuthor", "editorLicenceOk", "devMap",           "devMapFetch",
                              "devMapRepo",   "devMapRam",      "devMapProgress", "tramSet",    "menuStyle",    "tourPrefs",       "view",             "cabinOpacity",
                              "lastStart",    "quality",        "graphics",     "uiScale",      "pixelCap",     "render3d",        "mirrors",          "hudRules",
                              "signalTimers", "queueLabels",    "hudGear",      "voice",        "volume",       "traffic",         "drawDistance",     "wheel",
@@ -138,6 +138,7 @@ Settings merge(const Json& parsed) {
   take(parsed, "autopilotAssist", s.autopilotAssist);
   take(parsed, "arcadeDrive", s.arcadeDrive);
   take(parsed, "evenRoads", s.evenRoads);
+  take(parsed, "fuelSim", s.fuelSim);   // 2.1.3
   take(parsed, "evenTerrain", s.evenTerrain);
   take(parsed, "beamAssist", s.beamAssist);
   take(parsed, "daylight", s.daylight);
@@ -152,9 +153,18 @@ Settings merge(const Json& parsed) {
   take(parsed, "footView", s.footView);
   take(parsed, "walkControls", s.walkControls);
   take(parsed, "teleportTap", s.teleportTap);
+  take(parsed, "editor", s.editor);
+  take(parsed, "editorSave", s.editorSave);
+  if (!oneOf(s.editorSave, {"download+server", "download", "server", "ask", "device"})) s.editorSave = "download+server";
+  take(parsed, "editorUseMine", s.editorUseMine);
+  take(parsed, "editorAuthor", s.editorAuthor);
+  if (s.editorAuthor.size() > 80) s.editorAuthor.resize(80);
+  take(parsed, "editorLicenceOk", s.editorLicenceOk);
   take(parsed, "devMap", s.devMap);
   take(parsed, "devMapFetch", s.devMapFetch);
   take(parsed, "devMapRepo", s.devMapRepo);
+  // (the repository moved: who kept its old address – the default until 2.1.1 – gets the one of today)
+  if (s.devMapRepo == "MaurerAnton/driving-simulator") s.devMapRepo = Settings{}.devMapRepo;
   take(parsed, "devMapRam", s.devMapRam);
   take(parsed, "devMapProgress", s.devMapProgress);
   take(parsed, "tramSet", s.tramSet);
@@ -404,6 +414,8 @@ std::string textOf(const Settings& s) {
   flag("autopilotAssist", s.autopilotAssist);
   flag("arcadeDrive", s.arcadeDrive);
   flag("evenRoads", s.evenRoads);
+  // (2.1.3: only when it is on – the settings of 1.7.7 and 2.1.2 are written as they were, and read back as off)
+  if (s.fuelSim) flag("fuelSim", s.fuelSim);
   flag("evenTerrain", s.evenTerrain);
   flag("beamAssist", s.beamAssist);
   str("daylight", s.daylight);
@@ -418,6 +430,11 @@ std::string textOf(const Settings& s) {
   str("footView", s.footView);
   str("walkControls", s.walkControls);
   flag("teleportTap", s.teleportTap);
+  flag("editor", s.editor);
+  str("editorSave", s.editorSave);
+  flag("editorUseMine", s.editorUseMine);
+  str("editorAuthor", s.editorAuthor);
+  flag("editorLicenceOk", s.editorLicenceOk);
   flag("devMap", s.devMap);
   str("devMapFetch", s.devMapFetch);
   str("devMapRepo", s.devMapRepo);

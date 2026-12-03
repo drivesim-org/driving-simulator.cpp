@@ -60,6 +60,52 @@ void TramDriver::toggleDoors(std::vector<TramEvent>& events) {
   boarding = alighting = 0;
 }
 
+bool TramDriver::changeEnds() {
+  if (!canChangeEnds() || !rail.changeEnds(v)) return false;
+  lever = 0;
+  emergency = false;
+  wish = 0;
+  // (what was ahead lies behind now: the stop stood at, the one coming, the light passed – all looked at anew)
+  atStop_.reset();
+  servedHere_ = false;
+  pending_.reset();
+  lastAt_.reset();
+  lastSignalNode_ = -1;
+  overLimit_ = 0;
+  // (the way to a place it was sent to went the other way)
+  goal.reset();
+  wasWired_ = wired();
+  boarding = alighting = 0;
+  std::vector<TramEvent> none;
+  look(0, none);
+  return true;
+}
+
+bool TramDriver::setGoal(int path, double s) {
+  if (path < 0 || path >= static_cast<int>(rail.net.paths.size())) return false;
+  const auto wayThere = [this, path, s]() -> std::optional<std::vector<PathDir>> {
+    // (on the piece it is on: only ahead of it – wayTo would take the place behind it for one ahead)
+    if (path == v.path) {
+      if ((s - v.s) * v.dir > 2) return std::vector<PathDir>{PathDir{v.path, v.dir}};
+      return std::nullopt;
+    }
+    return rail.wayTo(v.path, v.dir, path, v.consist->tracks);
+  };
+  std::optional<std::vector<PathDir>> route = wayThere();
+  // (nothing that way: from the other end, if it may change ends – and back again if that does not lead there either)
+  if (!route && canChangeEnds() && changeEnds()) {
+    route = wayThere();
+    if (!route) changeEnds();
+  }
+  if (!route || route->empty()) return false;
+  goal = Goal{path, s, route->back().dir, std::move(*route)};
+  arrived = false;
+  v.plan.clear();
+  std::vector<TramEvent> none;
+  look(0, none);
+  return true;
+}
+
 std::optional<PathMark> TramDriver::findStop() const {
   const RailPath& p = rail.net.paths[static_cast<size_t>(v.path)];
   for (double mark : p.stops) {
@@ -99,6 +145,18 @@ void TramDriver::drive(std::vector<TramEvent>& events) {
   if (A.signalIn < 150 && (A.signal == SIG_RED || A.signal == SIG_RED_AMBER || (A.signal == SIG_AMBER && canStop))) {
     target = std::min(target, std::sqrt(2 * b * std::max(0.0, A.signalIn - 2.5)));
   }
+  // the place it is sent to ("drive here" – 2.1.2): its front stops there, and the drive is done
+  if (goal && A.goal < INF) {
+    if (A.goal < 1.5 && v.speed < 0.3) {
+      goal.reset();
+      arrived = true;
+      lever = -0.5;
+      return;
+    }
+    target = std::min(target, std::sqrt(2 * b * std::max(0.0, A.goal - 0.3)));
+  }
+  // another tram, or somebody, on the track ahead: stop a few metres short of it (2.1.2)
+  if (A.vehicle < INF) target = std::min(target, std::sqrt(2 * b * std::max(0.0, A.vehicle - 5)));
   // (no power yet – the pantograph still rising –: wait standing)
   if (!powered() && v.speed < 0.3) target = 0;
   const double err = target - v.speed;
@@ -110,7 +168,14 @@ std::optional<PathDir> TramDriver::choose(int path, int dir) const {
   const RailNetwork& net = rail.net;
   const std::vector<RailNetwork::Way> ways = net.waysOn(path, dir, v.consist->tracks);
   if (ways.empty()) return std::nullopt;
-  // without a wish: the way of its line (if it runs one), else straight on
+  // without a wish: the way to the place it is sent to (2.1.2), else that of its line (if it runs one), else straight on
+  if (wish == 0 && goal) {
+    const std::vector<PathDir>& r = goal->route;
+    for (size_t i = 0; i + 1 < r.size(); i++)
+      if (r[i].path == path && r[i].dir == dir)
+        for (const RailNetwork::Way& w : ways)
+          if (w.path == r[i + 1].path && w.dir == r[i + 1].dir) return PathDir{w.path, w.dir};
+  }
   if (wish == 0) {
     const std::optional<PathDir> want = rail.lineNext(v, path, dir);
     if (want)
@@ -190,9 +255,20 @@ void TramDriver::step(double dt, std::vector<TramEvent>& events) {
   if (sp == 0 && a <= 0) speed = 0;
   // moving with the doors open (they were opened while rolling, or it rolls away): a fault
   if (doorsOpen && speed > 0.3) events.push_back(TramEvent{"tramDoorsMoving", "fail", {}});
+  // another rail vehicle (or somebody on foot) on the track ahead is solid (2.1.2 – in the original the player's tram
+  // ran through the others): it goes no further than up to it, and stops there – a crash, if it came at speed
+  double move = speed * dt;
+  if (move > 0) {
+    const double gap = rail.clearAhead(v, move + 0.5);
+    if (move > gap - 0.05) {
+      move = std::max(0.0, gap - 0.05);
+      if (sp > 1) events.push_back(TramEvent{"crash", "fail", {{"speed", jsRound(sp * 3.6)}}});
+      speed = 0;
+    }
+  }
   v.speed = speed;
-  odometer += speed * dt;
-  if (!rail.advance(v, speed * dt)) v.speed = 0;
+  odometer += move;
+  if (!rail.advance(v, move)) v.speed = 0;
   rail.place(v);
 
   // --- passengers at an open door
@@ -226,6 +302,8 @@ void TramDriver::look(double dt, std::vector<TramEvent>& events) {
   A.signalIn = INF;
   A.signal = -1;
   A.wireEndIn = INF;
+  A.goal = INF;
+  A.vehicle = rail.clearAhead(v, 150);
   const bool wiredHere = rail.wired(v.path);
   int cp = v.path;
   double cs = v.s;
@@ -261,6 +339,11 @@ void TramDriver::look(double dt, std::vector<TramEvent>& events) {
       }
     }
     const double room = cd > 0 ? p.len - cs : cs;
+    // the place it is sent to (also a little behind the front: overrun)
+    if (goal && cp == goal->path && A.goal == INF) {
+      const double d = (goal->s - cs) * cd;
+      if (d > (dist == 0 ? -6 : -0.01) && d <= room + 0.01) A.goal = dist + d;
+    }
     for (double st : p.stops) {
       const double d = (st - cs) * cd;
       if (d > -STOP_PAST && d <= room + 0.01 && dist + d < A.stop) {
@@ -330,6 +413,48 @@ void TramDriver::look(double dt, std::vector<TramEvent>& events) {
       pending_.reset();
     }
   }
+}
+
+std::optional<TrackSpot> nearestTrack(const RailTraffic& rail, double x, double z, double reach, const std::vector<int>& kinds, double yaw) {
+  const RailNetwork& net = rail.net;
+  std::optional<TrackSpot> best;
+  double bd = reach;
+  for (size_t i = 0; i < net.paths.size(); i++) {
+    const RailPath& p = net.paths[i];
+    if (std::find(kinds.begin(), kinds.end(), p.kind) == kinds.end()) continue;
+    const size_t n = p.cum.size();
+    for (size_t k = 0; k + 1 < n; k++) {
+      const double ax = p.pts[k * 3], az = p.pts[k * 3 + 2];
+      const double dx = p.pts[(k + 1) * 3] - ax, dz = p.pts[(k + 1) * 3 + 2] - az;
+      const double l2 = dx * dx + dz * dz;
+      const double u = l2 > 0 ? std::clamp(((x - ax) * dx + (z - az) * dz) / l2, 0.0, 1.0) : 0;
+      const double px = ax + dx * u, pz = az + dz * u;
+      const double d = std::hypot(px - x, pz - z);
+      if (d >= bd) continue;
+      bd = d;
+      // facing the way asked where the track is run both ways (forwards along the piece: its points' order)
+      const double fx = -std::sin(yaw), fz = -std::cos(yaw);
+      const int dir = p.way != 0 ? p.way : dx * fx + dz * fz >= 0 ? 1 : -1;
+      best = TrackSpot{static_cast<int>(i), p.cum[k] + (p.cum[k + 1] - p.cum[k]) * u, dir, px, pz, d};
+    }
+  }
+  return best;
+}
+
+RailVehicle* placeFree(RailTraffic& rail, const TrackSpot& at, const TramSet& set, double search) {
+  const RailPath& p = rail.net.paths[static_cast<size_t>(at.path)];
+  for (double off = 0; off <= search; off += 5) {
+    for (const int side : {1, -1}) {
+      if (off == 0 && side < 0) continue;
+      const double s = at.s + side * off;
+      if (s < 0 || s > p.len) continue;
+      RailVehicle* v = rail.spawnAt(at.path, s, at.dir, 0, set);
+      if (!v) continue;
+      if (!rail.overlaps(*v, 1.0)) return v;
+      rail.remove(v);
+    }
+  }
+  return nullptr;
 }
 
 std::optional<TramStart> tramStart(const RailTraffic& rail, double x, double z, const std::vector<int>& kinds, const std::string& name) {

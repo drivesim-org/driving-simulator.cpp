@@ -105,9 +105,8 @@ ParkedCarRenderer::ParkedCarRenderer() : material_(lambert({.vertexColors = true
 
 void ParkedCarRenderer::add(LoadedTile& tile, const std::shared_ptr<Group>& group) {
   const TileHeader& h = tile.header;
-  const SectionArray* parked = tile.data.get("parked");
-  const SectionArray* parkedK = tile.data.get("parkedK");
-  const std::vector<ParkedCar> cars = unpackParked(parked ? &parked->i16 : nullptr, parkedK ? &parkedK->u8 : nullptr, h.cx, h.cz, h.yBase);
+  // (2.2: the tile's list of them – its sections `parked` and `parkedK`, as the world editor's patches left them)
+  const std::vector<ParkedCar>& cars = tile.data.parkedCars();
   if (cars.empty()) return;
   TileCars entry;
   entry.cx = h.cx;
@@ -130,7 +129,7 @@ void ParkedCarRenderer::add(LoadedTile& tile, const std::shared_ptr<Group>& grou
       q.setFromAxisAngle(up, c.yaw);
       m4.compose(pos.set(c.x, c.y, c.z), q, one);
       mesh->setMatrixAt(static_cast<int>(i), m4);
-      mesh->setColorAt(static_cast<int>(i), col.setHex(PARKED_COLOURS[static_cast<size_t>(c.colour)]));
+      mesh->setColorAt(static_cast<int>(i), col.setHex(PARKED_COLOURS[static_cast<size_t>(c.colour) % std::size(PARKED_COLOURS)]));
     }
     mesh->instanceMatrix->needsUpdate();
     if (mesh->instanceColor) mesh->instanceColor->needsUpdate();

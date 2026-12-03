@@ -6,7 +6,7 @@
 # against the platform's own (here: the SDK's android.jar), the classes and the libraries put
 # in, the archive lined up and signed with a key made for it.  Run in CI (.github/workflows/android.yml).
 #
-#   tools/android/apk.sh --out fahrsim2.apk --dex classes.dex --lib arm64-v8a:build/libmain.so [--lib …]
+#   tools/android/apk.sh --out drivesim.apk --dex classes.dex --lib arm64-v8a:build/libmain.so [--lib …]
 #                        [--version-name 2.1.0-dev] [--version-code 1] [--keystore debug.p12]
 #
 # Needs: ANDROID_HOME (build-tools with aapt2, zipalign, apksigner; a platform's android.jar),
@@ -44,7 +44,7 @@ cp -r "$root/web" "$work/assets/web"
 mkdir -p "$work/assets/fonts"
 cp "$root"/third_party/fonts/*.ttf "$root"/third_party/fonts/OFL-*.txt "$work/assets/fonts/"
 
-# the resources (the icon), compiled, and linked with the manifest against the platform's own
+# the resources (the icon, the app's name in the phone's language), compiled, and linked with the manifest against the platform's own
 "$tools/aapt2" compile --dir "$root/android/res" -o "$work/res.zip"
 "$tools/aapt2" link -o "$work/base.apk" --manifest "$root/android/AndroidManifest.xml" -I "$platform/android.jar" \
   --min-sdk-version "$minSdk" --target-sdk-version "$targetSdk" --version-code "$versionCode" --version-name "$versionName" \
@@ -65,7 +65,7 @@ done
 if [ -z "$keystore" ]; then
   keystore="$work/debug.p12"
   keytool -genkeypair -keystore "$keystore" -storetype PKCS12 -alias androiddebugkey -storepass android -keypass android \
-    -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=Fahrsim test key, O=fahrsim build, C=XX" > /dev/null
+    -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=DriveSim test key, O=drivesim build, C=XX" > /dev/null
 fi
 "$tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
   --min-sdk-version "$minSdk" --out "$out" "$work/aligned.apk"

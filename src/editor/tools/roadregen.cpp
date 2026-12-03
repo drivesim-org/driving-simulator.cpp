@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "editor/tools/roadregen.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "patch/format.h"
+#include "patch/netops.h"
+#include "world/grid.h"
+#include "worldgen/median.h"
+#include "worldgen/roadmesh.h"
+
+namespace fs::ed {
+
+namespace {
+
+/** how far a road's picture reaches beyond its pavement (the skirt down to the ground), and a little more */
+const double SKIRT_WALK = 0.5, SKIRT_PLAIN = 1.7, SLACK = 0.2;
+
+/** how far a place is from the outline of a ring (x, z, …) */
+double ringDistance(const std::vector<double>& ring, double x, double z) {
+  double best = 1e300;
+  const size_t n = ring.size() / 2;
+  for (size_t i = 0; i < n; i++) {
+    const double ax = ring[i * 2], az = ring[i * 2 + 1];
+    const double bx = ring[((i + 1) % n) * 2], bz = ring[((i + 1) % n) * 2 + 1];
+    const double dx = bx - ax, dz = bz - az;
+    const double l2 = dx * dx + dz * dz;
+    const double t = l2 > 0 ? std::clamp(((x - ax) * dx + (z - az) * dz) / l2, 0.0, 1.0) : 0;
+    best = std::min(best, std::hypot(ax + dx * t - x, az + dz * t - z));
+  }
+  return best;
+}
+
+}  // namespace
+
+bool roadMemberShows(const std::string& key) { return patch::roadMemberShows(key); }
+
+RoadRegen::RoadRegen(TileManager* tiles, World& world) : tiles_(tiles), world_(world) {}
+
+void RoadRegen::before(const std::vector<int>& edges) { mark(edges, nullptr); }
+
+void RoadRegen::adopt(const std::vector<int>& edges, const std::unordered_map<int, EdgeJson>& base) { mark(edges, &base); }
+
+// --- lane A (R2): a road that is gone – what the tiles show of it is masked, nothing is made of it ---
+void RoadRegen::gone(int id, const EdgeJson& was) {
+  edges_.insert(id);
+  if (roadFeet_.count(id)) return;
+  const std::vector<double> line = patch::netLine(was);
+  if (line.size() < 6) return;
+  RoadFoot f;
+  f.pl = makePolyline(line);
+  f.s0 = -0.05;
+  f.s1 = f.pl.len + 0.05;
+  f.left = was.w / 2 + was.sl + (was.sl > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
+  f.right = was.w / 2 + was.sr + (was.sr > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
+  const double pad = std::max(f.left, f.right);
+  f.minX = f.minZ = 1e300;
+  f.maxX = f.maxZ = -1e300;
+  for (size_t i = 0; i + 2 < line.size(); i += 3) {
+    f.minX = std::min(f.minX, line[i] - pad);
+    f.maxX = std::max(f.maxX, line[i] + pad);
+    f.minZ = std::min(f.minZ, line[i + 2] - pad);
+    f.maxZ = std::max(f.maxZ, line[i + 2] + pad);
+  }
+  roadFeet_.emplace(id, std::move(f));
+}
+
+void RoadRegen::cover(const std::vector<int>& edges) {
+  for (int id : edges) {
+    const int key = -(id + 1);
+    roadFeet_.erase(key);
+    const Edge* e = world_.edges[id];
+    if (!e || e->pl.pts.size() < 6) continue;
+    RoadFoot f;
+    f.pl = e->pl;
+    f.s0 = -0.05;
+    f.s1 = e->len + 0.05;
+    f.left = e->width / 2 + e->swL + (e->swL > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
+    f.right = e->width / 2 + e->swR + (e->swR > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
+    const double pad = std::max(f.left, f.right);
+    f.minX = f.minZ = 1e300;
+    f.maxX = f.maxZ = -1e300;
+    for (size_t i = 0; i + 2 < e->pl.pts.size(); i += 3) {
+      f.minX = std::min(f.minX, e->pl.pts[i] - pad);
+      f.maxX = std::max(f.maxX, e->pl.pts[i] + pad);
+      f.minZ = std::min(f.minZ, e->pl.pts[i + 2] - pad);
+      f.maxZ = std::max(f.maxZ, e->pl.pts[i + 2] + pad);
+    }
+    roadFeet_.emplace(key, std::move(f));
+  }
+}
+// --- lane A (R2): end ---
+
+void RoadRegen::mark(const std::vector<int>& edges, const std::unordered_map<int, EdgeJson>* base) {
+  // (the record the map has of a road, where a patch changed its picture before it came)
+  const auto then = [&](const Edge& e) -> const EdgeJson* {
+    if (!base) return nullptr;
+    const auto it = base->find(e.id);
+    return it == base->end() ? nullptr : &it->second;
+  };
+  const auto markRoad = [&](const Edge& e) {
+    edges_.insert(e.id);
+    if (roadFeet_.count(e.id)) return;
+    const EdgeJson* was = then(e);
+    const double half = std::max(e.width, was ? was->w : 0.0) / 2;
+    const double swL = std::max(e.swL, was ? was->sl : 0.0), swR = std::max(e.swR, was ? was->sr : 0.0);
+    RoadFoot f;
+    f.pl = e.pl;
+    f.s0 = e.cutA - 0.05;
+    f.s1 = e.len - e.cutB + 0.05;
+    // (lane A, R2: a road the map's files have with another centre line or other ends – reshaped, cut, joined, its
+    //  junction made one with another: the tiles show it where the files have it, all the way to its junctions)
+    if (was) {
+      const std::vector<double> line = patch::netLine(*was);
+      bool same = line.size() == e.pl.pts.size();
+      for (size_t i = 0; same && i < line.size(); i++) same = std::abs(line[i] - e.pl.pts[i]) < 0.02;
+      if (!same && line.size() >= 6) {
+        f.pl = makePolyline(line);
+        f.s0 = -0.05;
+        f.s1 = f.pl.len + 0.05;
+      }
+    }
+    f.left = half + swL + (swL > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
+    f.right = half + swR + (swR > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
+    const double pad = std::max(f.left, f.right);
+    f.minX = f.minZ = 1e300;
+    f.maxX = f.maxZ = -1e300;
+    for (size_t i = 0; i + 2 < e.pl.pts.size(); i += 3) {
+      f.minX = std::min(f.minX, e.pl.pts[i] - pad);
+      f.maxX = std::max(f.maxX, e.pl.pts[i] + pad);
+      f.minZ = std::min(f.minZ, e.pl.pts[i + 2] - pad);
+      f.maxZ = std::max(f.maxZ, e.pl.pts[i + 2] + pad);
+    }
+    roadFeet_.emplace(e.id, std::move(f));
+  };
+  for (int id : edges) {
+    const Edge* e = world_.edges[id];
+    if (!e) continue;
+    markRoad(*e);
+    for (const Node* n : {e->a, e->b}) {
+      if (!n || n->stub) continue;
+      nodes_.insert(n->id);
+      for (const Arm* arm : n->arms) markRoad(*arm->edge);
+      if (nodeFeet_.count(n->id) || !n->shape) continue;
+      NodeFoot f;
+      f.ring = n->shape->ring;
+      double walk = 0;
+      for (const JunctionCorner& c : n->shape->corners) walk = std::max(walk, std::max(c.swA, c.swB));
+      // (a junction of roads that were wider, or had pavements, in the map's files: that much further)
+      double wider = 0;
+      for (const Arm* arm : n->arms) {
+        const EdgeJson* was = then(*arm->edge);
+        if (!was) continue;
+        walk = std::max(walk, std::max(was->sl, was->sr));
+        wider = std::max(wider, (was->w - arm->edge->width) / 2);
+      }
+      f.reach = (walk > 0.05 ? walk + SKIRT_WALK : SKIRT_PLAIN) + SLACK + wider;
+      f.minX = f.minZ = 1e300;
+      f.maxX = f.maxZ = -1e300;
+      for (size_t i = 0; i + 1 < f.ring.size(); i += 2) {
+        f.minX = std::min(f.minX, f.ring[i] - f.reach);
+        f.maxX = std::max(f.maxX, f.ring[i] + f.reach);
+        f.minZ = std::min(f.minZ, f.ring[i + 1] - f.reach);
+        f.maxZ = std::max(f.maxZ, f.ring[i + 1] + f.reach);
+      }
+      nodeFeet_.emplace(n->id, std::move(f));
+    }
+  }
+}
+
+bool RoadRegen::bridgeMasked(double x, double z) const {
+  PolyProjection at;
+  for (const int id : bridgeRoads_) {
+    const auto it = roadFeet_.find(id);
+    if (it == roadFeet_.end()) continue;
+    const RoadFoot& f = it->second;
+    // (the deck's sides and parapets stand at its edge: a little beyond the road's footprint)
+    const double more = 1.5;
+    if (x < f.minX - more || x > f.maxX + more || z < f.minZ - more || z > f.maxZ + more) continue;
+    projectOnPolyline(f.pl, x, z, at);
+    if (at.s < f.s0 - more || at.s > f.s1 + more) continue;
+    if (at.off <= f.left + more && -at.off <= f.right + more) return true;
+  }
+  return false;
+}
+
+bool RoadRegen::masked(double x, double z) const {
+  PolyProjection at;
+  for (const auto& entry : roadFeet_) {
+    const RoadFoot& f = entry.second;
+    if (x < f.minX || x > f.maxX || z < f.minZ || z > f.maxZ) continue;
+    projectOnPolyline(f.pl, x, z, at);
+    if (at.s < f.s0 || at.s > f.s1) continue;
+    if (at.off <= f.left && -at.off <= f.right && at.d2 <= std::max(f.left, f.right) * std::max(f.left, f.right)) return true;
+  }
+  for (const auto& entry : nodeFeet_) {
+    const NodeFoot& f = entry.second;
+    if (x < f.minX || x > f.maxX || z < f.minZ || z > f.maxZ) continue;
+    if (pointInRing(x, z, f.ring) || ringDistance(f.ring, x, z) <= f.reach) return true;
+  }
+  return false;
+}
+
+void RoadRegen::after() {
+  if (edges_.empty() && nodes_.empty()) return;
+  // the tiles everything lies in: the footprints then and the roads now
+  double minX = 1e300, minZ = 1e300, maxX = -1e300, maxZ = -1e300;
+  const auto grow = [&](double x0, double z0, double x1, double z1) {
+    minX = std::min(minX, x0);
+    minZ = std::min(minZ, z0);
+    maxX = std::max(maxX, x1);
+    maxZ = std::max(maxZ, z1);
+  };
+  for (const auto& f : roadFeet_) grow(f.second.minX, f.second.minZ, f.second.maxX, f.second.maxZ);
+  for (const auto& f : nodeFeet_) grow(f.second.minX, f.second.minZ, f.second.maxX, f.second.maxZ);
+  for (int id : edges_) {
+    const Edge* e = world_.edges[id];
+    if (!e) continue;
+    const double pad = e->width / 2 + std::max(e->swL, e->swR) + 3;
+    for (size_t i = 0; i + 2 < e->pl.pts.size(); i += 3) grow(e->pl.pts[i] - pad, e->pl.pts[i + 2] - pad, e->pl.pts[i] + pad, e->pl.pts[i + 2] + pad);
+  }
+  gx0_ = gridIndex(minX, TILE);
+  gz0_ = gridIndex(minZ, TILE);
+  const int gx1 = gridIndex(maxX, TILE) + 1, gz1 = gridIndex(maxZ, TILE) + 1;
+  made_ = std::make_unique<gen::TileSet>(gridStart(gx0_, TILE), gridStart(gz0_, TILE), gridStart(gx1, TILE), gridStart(gz1, TILE), TILE);
+  gen::RoadMeshOptions opt;
+  if (tiles_) opt.ground = [this](double x, double z) { return tiles_->heightAt(x, z); };
+  gen::RoadMesher mesher(world_, *made_, std::move(opt));
+  // (in the order of the map's build: the roads, the junctions, the markings, the crossings)
+  // a road is meshed where both its junctions are whole – at the rim of what is loaded its ends are not known
+  const auto whole = [](const Edge& e) { return e.a && e.b && !e.a->stub && !e.b->stub; };
+  for (int id : edges_)
+    if (const Edge* e = world_.edges[id]; e && whole(*e)) mesher.edge(*e);
+  for (int id : nodes_)
+    if (const Node* n = world_.nodes[id]; n && !n->stub) mesher.junction(*n);
+  for (int id : edges_)
+    if (const Edge* e = world_.edges[id]; e && whole(*e)) mesher.markings(*e);
+  for (int id : edges_)
+    if (const Edge* e = world_.edges[id]; e && whole(*e)) mesher.crossingsOf(*e);
+  // … and the street detail (worldgen/streetpaint.h): teeth of tables, build-outs, zigzags, texts; mouths, cycle crossings
+  gen::StreetDetailStats& detail = detail_;
+  detail = gen::StreetDetailStats();
+  for (int id : edges_)
+    if (const Edge* e = world_.edges[id]; e && whole(*e)) gen::streetDetailOf(world_, *made_, *e, detail);
+  for (int id : nodes_)
+    if (const Node* n = world_.nodes[id]; n && !n->stub) gen::streetDetailAt(world_, *made_, *n, detail);
+  // … and the medians of the dual roads among them (worldgen/median.h; their trees and cars are the tiles' lists')
+  gen::MedianStats medians;
+  for (int id : edges_)
+    if (const Edge* e = world_.edges[id]; e && whole(*e)) gen::medianOf(world_, *made_, *e, medians);
+  // the bridges' structures by themselves (the mesher puts the road's surface beside them: not used)
+  bridges_ = std::make_unique<gen::TileSet>(gridStart(gx0_, TILE), gridStart(gz0_, TILE), gridStart(gx1, TILE), gridStart(gz1, TILE), TILE);
+  {
+    gen::RoadMeshOptions bopt;
+    if (tiles_) bopt.ground = [this](double x, double z) { return tiles_->heightAt(x, z); };
+    gen::RoadMesher bm(world_, *bridges_, std::move(bopt));
+    bridgeRoads_.clear();
+    for (int id : edges_)
+      if (const Edge* e = world_.edges[id]; e && whole(*e) && (e->flags & EF_BRIDGE)) {
+        bm.edge(*e);
+        bridgeRoads_.insert(id);
+      }
+  }
+  // into the tiles: those that hold something now, and those that held something before
+  std::set<std::string> now;
+  for (int ix = gx0_; ix < gx1; ix++)
+    for (int iz = gz0_; iz < gz1; iz++) now.insert(tileKey(ix, iz));
+  std::set<std::string> all = touched_;
+  all.insert(now.begin(), now.end());
+  touched_ = now;
+  for (const std::string& key : all) apply(key);
+}
+
+void RoadRegen::apply(const std::string& key) {
+  if (!tiles_ || !tiles_->tiles.count(key)) return;
+  const size_t bar = key.find('_');
+  const int ix = std::atoi(key.substr(0, bar).c_str()), iz = std::atoi(key.substr(bar + 1).c_str());
+  gen::TileData* t = made_ && touched_.count(key) ? made_->find(ix - gx0_, iz - gz0_) : nullptr;
+  static const std::vector<double> none;
+  static const std::vector<uint32_t> noIdx;
+  // (the overlays of before away first: the mask is of the tile's own mesh – the only one of its name then)
+  tiles_->overlay(key, "ground", none, noIdx, none);
+  tiles_->overlay(key, "mark", none, noIdx, none);
+  // the baked triangles of what was made anew: out (all of them back where nothing is made anew any more)
+  const double x0 = gridStart(ix, TILE), z0 = gridStart(iz, TILE);
+  bool any = false;
+  for (const auto& f : roadFeet_) any = any || !(f.second.maxX < x0 || f.second.minX > x0 + TILE || f.second.maxZ < z0 || f.second.minZ > z0 + TILE);
+  for (const auto& f : nodeFeet_) any = any || !(f.second.maxX < x0 || f.second.minX > x0 + TILE || f.second.maxZ < z0 || f.second.minZ > z0 + TILE);
+  if (any) {
+    const auto gone = [this](double x, double, double z) { return masked(x, z); };
+    tiles_->mask(key, "ground", gone);
+    tiles_->mask(key, "mark", gone);
+  } else {
+    tiles_->mask(key, "ground", nullptr);
+    tiles_->mask(key, "mark", nullptr);
+  }
+  if (t) {
+    tiles_->overlay(key, "ground", t->ground.pos, t->ground.idx, t->ground.a8);
+    putPaint(key, t);
+  }
+  // the bridges: the tiles' own structures out in their footprints, those made anew in
+  gen::TileData* b = bridges_ && touched_.count(key) ? bridges_->find(ix - gx0_, iz - gz0_) : nullptr;
+  tiles_->overlay(key, "struct", none, noIdx, none);
+  if (!bridgeRoads_.empty()) tiles_->mask(key, "struct", [this](double x, double, double z) { return bridgeMasked(x, z); });
+  else tiles_->mask(key, "struct", nullptr);
+  if (b) tiles_->overlay(key, "struct", b->struct_.pos, b->struct_.idx, b->struct_.a8);
+}
+
+void RoadRegen::putPaint(const std::string& key, const gen::TileData* t) {
+  static const std::vector<double> none;
+  static const std::vector<uint32_t> noIdx;
+  if (!t) {
+    tiles_->overlay(key, "mark", none, noIdx, none);
+    return;
+  }
+  const std::vector<std::array<double, 3>> gone = paintGone ? paintGone(key) : std::vector<std::array<double, 3>>{};
+  if (gone.empty()) {
+    tiles_->overlay(key, "mark", t->mark.pos, t->mark.idx, t->mark.a8);
+    return;
+  }
+  // (a triangle goes by its middle – as the baked paint's mask takes it: editor/tools/baked.cpp)
+  std::vector<uint32_t> idx;
+  const std::vector<double>& p = t->mark.pos;
+  for (size_t k = 0; k + 2 < t->mark.idx.size(); k += 3) {
+    double x = 0, z = 0;
+    for (size_t c = 0; c < 3; c++) {
+      x += p[t->mark.idx[k + c] * 3] / 3;
+      z += p[t->mark.idx[k + c] * 3 + 2] / 3;
+    }
+    bool out = false;
+    for (const auto& g : gone) out = out || std::hypot(x - g[0], z - g[1]) <= g[2];
+    if (!out) idx.insert(idx.end(), t->mark.idx.begin() + static_cast<long>(k), t->mark.idx.begin() + static_cast<long>(k) + 3);
+  }
+  tiles_->overlay(key, "mark", t->mark.pos, idx, t->mark.a8);
+}
+
+void RoadRegen::repaint(const std::string& key) {
+  if (!tiles_ || !tiles_->tiles.count(key) || !touched_.count(key) || !made_) return;
+  const size_t bar = key.find('_');
+  const int ix = std::atoi(key.substr(0, bar).c_str()), iz = std::atoi(key.substr(bar + 1).c_str());
+  putPaint(key, made_->find(ix - gx0_, iz - gz0_));
+}
+
+void RoadRegen::tileCame(const std::string& key) {
+  if (touched_.count(key)) apply(key);
+}
+
+void RoadRegen::clear() {
+  edges_.clear();
+  nodes_.clear();
+  roadFeet_.clear();
+  nodeFeet_.clear();
+  made_.reset();
+  bridges_.reset();
+  bridgeRoads_.clear();
+  const std::set<std::string> all = touched_;
+  touched_.clear();
+  for (const std::string& key : all) apply(key);
+}
+
+}  // namespace fs::ed

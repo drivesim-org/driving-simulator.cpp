@@ -94,7 +94,7 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
   El p = el("div", "panel");
   // the language first: whoever cannot read the page must be able to find it
   p.append(languagePicker(again));
-  p.append(hudParts::title(), el("p", "", t("subtitle")));
+  p.append(hudParts::title(lang()), el("p", "", t("subtitle")));
   // where the last drive began – also after the page was closed
   Settings::LastStart& last = settings.lastStart;
   const auto st = std::make_shared<MenuState>();
@@ -554,7 +554,12 @@ void Hud::showAbout(std::function<void()> back) {
     p.append(e);
   };
   p.append(closeX(t("back"), back), el("h1", "", t("about")));
-  text("about.text");
+  // (about.text of the original under the game's name of today: name.about)
+  {
+    El e = el("p");
+    e.textContent(t("name.about", {{"name", gameName(lang())}}));
+    p.append(e);
+  }
   p.append(el("h2", "", t("credits")));
   text("about.dataOsm");
   text("about.dataHessen");
@@ -562,7 +567,7 @@ void Hud::showAbout(std::function<void()> back) {
   text("about.signs");
   text("about.photos");
   p.append(el("h2", "", t("source")));
-  p.append(html("p", "", "<a href=\"https://github.com/MaurerAnton/driving-simulator\" target=\"_blank\" rel=\"noopener\">github.com/MaurerAnton/driving-simulator</a>"));
+  p.append(html("p", "", "<a href=\"https://drivesim.org\" target=\"_blank\" rel=\"noopener\">drivesim.org</a> · <a href=\"https://github.com/drivesim-org/driving-simulator.cpp\" target=\"_blank\" rel=\"noopener\">github.com/drivesim-org/driving-simulator.cpp</a>"));
   El b = el("div", "buttons");
   El bb = el("button", "btn", t("back"));
   bb.onclick(back);
@@ -613,13 +618,14 @@ void Hud::showPause() {
   }
   // (the reality view is not in this version: its tile shows once the game offers it)
   if (onReality) tile("📷", t("realityButton"), [this] { run(onReality); });
+  // another vehicle, here and now (the world stays as it is) – 2.1.2: in every drive, also in the tram, the crane, the
+  // forklift, on foot, flying and in a lesson (1.7.7 only where the teleport is offered: not there)
+  tile("🔁", t("changeVehicle"), [this] { showVehiclePicker(); });
   if (canTeleport) {
     tile("📍", t("teleport"), [this] { showTeleport(); });
     // … or have the car drive somewhere by itself and watch how it is done
     // (in the aeroplane the same button switches its autopilot)
     tile("🧭", t(root.closest(".flying") ? "tbAutopilot" : "demo"), [this] { run(onDemo); });
-    // another vehicle, here and now (the world stays as it is)
-    tile("🔁", t("changeVehicle"), [this] { showVehiclePicker(); });
     // on foot: the walker follows the player's real position (the browser asks first)
     if (liveOffer) tile("📡", t(liveOn ? "liveLocationOff" : "liveLocation"), [this] { run(onLiveLocation); }, liveOn ? "on" : "");
     // the arcade mode: the world at another moment, the time faster while the autopilot drives
@@ -637,6 +643,11 @@ void Hud::showPause() {
   if (onTogether) {
     const std::function<void()> go = onTogether;
     tile("👥", t("net.together"), go);
+  }
+  // 2.1.2: a place where the map is wrong – marked in the picture, kept, sent to the server where there is one
+  if (onMapReport) {
+    const std::function<void()> go = onMapReport;
+    tile("🚩", t("mapReport.tile"), go);
   }
   // the parts of the display moved where they suit (ui/hudlayout.ts): over the picture, back in the drive
   if (hud.style("display") != "none")
@@ -719,7 +730,14 @@ void Hud::showResult(const ResultSummary& r) {
     p.append(f);
   }
   El b = el("div", "buttons");
-  El q = el("button", "btn", t("menu"));
+  // 2.1.3 (issue #2 item 5): "End the drive" pressed by mistake – the drive goes on where it was
+  if (r.canContinue) {
+    El go = el("button", "btn result-continue", "▶  " + t("resultContinue"));
+    go.type("button");
+    go.onclick([this] { run(onContinue); });
+    b.append(go);
+  }
+  El q = el("button", std::string("btn") + (r.canContinue ? " ghost" : ""), t("menu"));
   q.onclick([this] { run(onQuit); });
   El log = el("button", "btn ghost", t("logTitle"));
   {

@@ -31,6 +31,7 @@
 #include "game/address.h"
 #include "game/game.h"
 #include "game/nav.h"
+#include "game/routeextra.h"
 #include "game/routepresets.h"
 #include "game/takeover.h"
 #include "game/tour.h"
@@ -120,6 +121,7 @@ void Game::wantNet() {
         // (the index is the game's alone from here on: what `build` made moves into the game's own)
         self->netIndex = std::make_unique<NetIndex>(std::move(*index));
         self->nav->net = &self->netIndex->graph;
+        self->editorNetReady();
         co_return;
       }
       why = "no network in the map";
@@ -358,14 +360,31 @@ void Game::startTrip(const std::vector<SpawnJson>& stops_, bool self, const Tour
       const double alt = std::max(plane.altitude(), groundHeight(to.x, to.z) + 300);
       const std::optional<RunwayAt> rw = plane.onGround() && air ? runwayAt(air->airfields, plane.pos.x, plane.pos.z, plane.yaw()) : std::nullopt;
       flightGoto.reset();
+      flyingTo.reset();
+      // (the port's, 2.1.3: on the ground away from a runway the autopilot cannot take off – it said "on", and stood still
+      //  for ever; now it says why, as its own button does)
+      if (plane.onGround() && !rw && !(field && field->distance < 1500)) {
+        hud->message(tr("apNoRunway", settings.lang));
+        if (state == "map") closeMap();
+        else if (state == "pause") resume();
+        return;
+      }
+      // (the port's, 2.1.3: round the place itself, as tight as a gentle turn allows – 1.7.7's 800 m left the place
+      //  far off to the side; the playtest of 2.1.2 did not feel it flew there)
+      const GotoOptions round{.radius = FLY_ORBIT};
       if (field && field->distance < 1500 && !plane.onGround()) flightAuto->land(*field->runway, field->fromSecond);
       else if (rw) {
         // on a runway: take off first, then there (stepFlight hands over once it climbs)
         flightAuto->takeoff(*rw->runway, rw->fromSecond);
         flightGoto = FlightGoto{to.x, to.z, alt};
-      } else flightAuto->goto_(to.x, to.z, alt);
+        flyingTo = std::array<double, 2>{to.x, to.z};
+      } else {
+        flightAuto->goto_(to.x, to.z, alt, round);
+        flyingTo = std::array<double, 2>{to.x, to.z};
+      }
       flightAuto->takeOver({flight.throttle, flight.trim});
       flightTake = 0;
+      apPhaseWas = flightAuto->state.phase;
       hud->message(tr("apOn", settings.lang));
     }
     if (state == "map") closeMap();
@@ -373,8 +392,14 @@ void Game::startTrip(const std::vector<SpawnJson>& stops_, bool self, const Tour
     return;
   }
   if (tram) {
-    // the tram follows its tracks: "by itself" is its demonstration drive (the places chosen do not matter to it)
+    // the tram follows its tracks: to a place chosen by itself over them (2.1.2) – else "by itself" is its demonstration drive
+    if (!self && !stops.empty()) {
+      tramDriveTo(stops[0].x, stops[0].z);
+      if (state == "map") closeMap();
+      return;
+    }
     if (!self) {
+      tram->goal.reset();
       tramAuto = true;
       tramTake = 0;
       tramHeld = false;
@@ -436,8 +461,8 @@ void Game::startTrip(const std::vector<SpawnJson>& stops_, bool self, const Tour
  * along it the other way, is a fault (RouteWatch).
  */
 void Game::startPreset(const std::string& id) {
-  const auto found = std::find_if(ROUTE_PRESETS.begin(), ROUTE_PRESETS.end(), [&](const RoutePreset& r) { return r.id == id; });
-  const RoutePreset* preset = found == ROUTE_PRESETS.end() ? nullptr : &*found;
+  // (2.2: the game's own routes and those of the world editor's patches – game/routeextra.h)
+  const RoutePreset* preset = routePreset(id);
   const std::string lang = settings.lang;
   if (!preset || lesson) return;
   Lane* lane = currentLane();
@@ -460,7 +485,7 @@ void Game::startPreset(const std::string& id) {
   way.line = routeLine(*g, from, plan->ways, net ? std::function<std::vector<double>(int)>([net](int e) { return netPolyline(*net, e); }) : nullptr);
   way.from = from;
   const RoutePoint& p0 = preset->points[0];
-  const std::string name = tr("routes." + preset->id + ".name", lang);
+  const std::string name = routeNameOf(preset->id) ? *routeNameOf(preset->id) : tr("routes." + preset->id + ".name", lang);
   way.end = streetSpot(name, p0.x, p0.z, 0);
   startTrip({}, true, &way);
   if (!demo) return;
@@ -677,7 +702,7 @@ void Game::takeOverCar(int id) {
   }
   settings.vehicle = was;
   // (a car of the traffic: in its paint)
-  if (paint >= 0 && def->model == "car") this->car.exterior.paint->color.setHex(paint);
+  if (paint >= 0 && def->model == "car") this->car.exterior.setPaint(paint);
   if (way) afterPlace = [this, way] { startTrip({}, true, &*way); };
   hud->message(tr("watchTakenVehicle", lang, {{"what", tr(VEHICLES.at(kind).name, lang)}}));
 }

@@ -30,7 +30,8 @@
 namespace fs::sdl {
 
 struct Options {
-  std::string title = "Fahrsim Baunatal 2";
+  /** the window's name until the game says its own in the player's language (setTitle) */
+  std::string title = "DriveSim: Your Streets";
   /** the window's size (points) */
   int width = 1280, height = 720;
   /** wait for the screen's refresh before each picture */
@@ -52,6 +53,8 @@ void attach(const dom::El& canvas);
  * asked for (requestAnimationFrame), the sound, the frame shown.  False: the window was closed.
  */
 bool frame();
+/** The window's name (the game's, in the player's language). */
+void setTitle(const std::string& title);
 /** how many requestAnimationFrame callbacks ran so far, and in how many turns of frame() some ran */
 long callbacksRun();
 long picturesShown();

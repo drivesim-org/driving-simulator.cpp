@@ -51,6 +51,7 @@ namespace fs {
 class SignalSystem;
 struct TrafficCar;
 struct TrafficEvent;
+struct GoneRoads;
 
 struct Cyclist {
   int id = 0;
@@ -136,6 +137,14 @@ class Cyclists {
    */
   void update(double dt, const PlayerState& player, const std::vector<PlayerState*>& obstacles, const std::vector<TrafficCar*>& cars,
               std::vector<TrafficEvent>& events);
+
+  // --- editor (2.2): roads changed under them (world/goneroads.h) ---
+  /**
+   * Roads and junctions are being taken out: who rides on one of them goes; the others forget the paths that go
+   * (the path to take at the end of the lane is chosen anew when it is next looked for).
+   */
+  void roadsGone(const GoneRoads& gone);
+  // --- editor: end ---
 
   struct UntilJunction {
     Lane* last = nullptr;

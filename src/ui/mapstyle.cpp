@@ -91,6 +91,9 @@ MapPrefs loadMapPrefs() {
     if (Json::parse(*raw, j) && j.isObject()) {
       if (j.at("style").isString() && (j.at("style").str == "dark" || j.at("style").str == "light")) out.style = j.at("style").str;
       if (j.at("online").isBool()) out.online = j.at("online").boolean;
+      if (j.at("regionSort").isString() && (j.at("regionSort").str == "az" || j.at("regionSort").str == "za")) out.regionSort = j.at("regionSort").str;
+      // (2.1.3)
+      if (j.at("searchSort").isString() && (j.at("searchSort").str == "near" || j.at("searchSort").str == "az" || j.at("searchSort").str == "kind")) out.searchSort = j.at("searchSort").str;
     }
   }
   return out;
@@ -103,6 +106,14 @@ void saveMapPrefs(const MapPrefs& p) {
   w.string(p.style);
   w.key("online");
   w.boolean(p.online);
+  if (!p.regionSort.empty()) {
+    w.key("regionSort");
+    w.string(p.regionSort);
+  }
+  if (!p.searchSort.empty()) {
+    w.key("searchSort");
+    w.string(p.searchSort);
+  }
   w.endObject();
   plat::localStorage().setItem(KEY, w.take());
 }

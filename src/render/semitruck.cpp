@@ -126,6 +126,15 @@ class HeavyCab {
     }
     // a sun visor over the windscreen
     cab->add(box(-cx, cx, wy1 + 0.02, wy1 + 0.1, cz0 - 0.3, cz0, c.paint, false));
+    // (the port's, 2.1.3: the site on the cab's front, above the visor – as large as the panel there allows)
+    {
+      const double h = std::min(0.3, cy1 - 0.03 - (wy1 + 0.13));
+      auto front = lettering(BRAND, std::min(2 * cx - 0.3, h / 0.13), h);
+      front->position.set(0, wy1 + 0.13 + h / 2, cz0 - 0.012);
+      front->rotation.y = PI;
+      front->name = "lettering front";
+      cab->add(front);
+    }
     for (const int side : {-1, 1}) {
       const Facing f = side > 0 ? "x+" : "x-";
       wall(f, cz0, cz1, cy0, wy0, side * cx);
@@ -319,10 +328,12 @@ PlayerRigid::PlayerRigid() {
     auto plate = lettering(BRAND, rear - bodyFront - 1.2, (rear - bodyFront - 1.2) * 0.14);
     plate->position.set(side * (hw + 0.012), 2.7, (bodyFront + rear) / 2);
     plate->rotation.y = (side * PI) / 2;
+    plate->name = side < 0 ? "lettering left" : "lettering right";
     root.add(plate);
   }
   auto doorPlate = lettering(BRAND, hw * 1.7, hw * 1.7 * 0.16);
   doorPlate->position.set(0, 2.7, rear + 0.07);
+  doorPlate->name = "lettering rear";
   root.add(doorPlate);
   body->rearPlate = doorPlate;
   root.add(box(-hw + 0.05, hw - 0.05, 0.5, 0.62, rear - 0.12, rear, FRAME()));
@@ -385,6 +396,7 @@ SemiTrailerModel::SemiTrailerModel() {
     auto plate = lettering(BRAND, 7.5, 7.5 * 0.13);
     plate->position.set(side * (hw + 0.005), 2.9, (front + rear) / 2);
     plate->rotation.y = (side * PI) / 2;
+    plate->name = side < 0 ? "lettering left" : "lettering right";
     g.add(plate);
     // the sockets for the lines on the front wall: red, yellow, the cable
     const std::pair<const MaterialPtr*, double> sockets[] = {
@@ -401,6 +413,13 @@ SemiTrailerModel::SemiTrailerModel() {
   }
   g.add(box(-hw, hw, deck, t.height, rear - 0.1, rear, FRAME()));
   g.add(box(-0.02, 0.02, deck + 0.05, t.height - 0.05, rear, rear + 0.02, DARK(), false));
+  // (the port's, 2.1.3: the site on the doors too – on every side)
+  {
+    auto back = lettering(BRAND, hw * 1.7, hw * 1.7 * 0.16);
+    back->position.set(0, 2.9, rear + 0.03);
+    back->name = "lettering rear";
+    g.add(back);
+  }
   g.add(box(-hw + 0.05, hw - 0.05, 0.5, 0.65, rear - 0.15, rear - 0.05, FRAME()));  // underrun bar
   rearLamps(g, lamps_, hw, 0.85, rear + 0.01);
   // ---- the landing gear: housings fixed to the frame, the legs and their feet moving

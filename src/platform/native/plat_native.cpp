@@ -372,6 +372,27 @@ void replaceSearch(const std::string& search) { host().search = search; }
 void reload() {}
 void openTab(const std::string&) {}
 void copyText(const std::string&) {}
+bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes) {
+  native::savedFiles.push_back(native::SavedFile{name, mime, bytes});
+  const char* dir = std::getenv("FS_SAVE_DIR");
+  if (!dir || !*dir) return true;
+  // (only the file's own name: nothing a name could say leads out of the folder)
+  std::string plain;
+  for (char c : name) plain += (c == '/' || c == '\\') ? '_' : c;
+  FILE* f = std::fopen((std::string(dir) + "/" + plain).c_str(), "wb");
+  if (!f) return false;
+  const bool ok = bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+  std::fclose(f);
+  return ok;
+}
+
+Task<std::optional<PickedFile>> pickFile(std::string) {
+  co_await sleep(0);
+  if (native::filesToPick.empty()) co_return std::nullopt;
+  PickedFile f{native::filesToPick.front().first, std::move(native::filesToPick.front().second)};
+  native::filesToPick.erase(native::filesToPick.begin());
+  co_return f;
+}
 
 std::vector<std::string> languages() { return host().langs; }
 bool matchMedia(const std::string& query) {

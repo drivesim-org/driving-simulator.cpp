@@ -17,6 +17,7 @@
 #include "sim/rules.h"
 #include "render/trams.h"
 #include "sim/timetable.h"
+#include "sim/pedestrians.h"
 #include "sim/traffic.h"
 #include "ui/hud.h"
 #include "core/js.h"
@@ -174,6 +175,10 @@ void Game::stepRail(double dt, const PlayerState& player, bool withCars) {
     for (const TrafficCar* c : traffic->cars) others.push_back(RailObstacle{c->x, c->z, 1.3});
   // (and the crowd of a march on its street)
   if (roadEvents) roadEvents->railBlocks(others);
+  // (and the people on foot: the trams stop for them – 2.1.2)
+  rail->people.clear();
+  if (traffic->crowd)
+    for (const Walker* p : traffic->crowd->people()) rail->people.push_back(RailObstacle{p->x, p->z, 0.35});
   rail->update(dt, RailPlayer{player.x, player.y, player.z, player.yaw, player.length, player.width}, others);
 }
 
@@ -277,6 +282,12 @@ void Game::stepTram(double dt) {
       hud->message(tr("demoTaken", settings.lang), tr("tramAutoAgain", settings.lang));
     }
     if (tramAuto && !tramHeld) t.drive(ev);
+    // (sent to a place – "drive here", 2.1.2 –: there, standing; the player drives on)
+    if (t.arrived) {
+      t.arrived = false;
+      tramAuto = false;
+      hud->message(tr("demoArrived", settings.lang));
+    }
   }
   if (walker || doorT >= 0) {
     // nobody in the cab: the tram stands braked, and the keys walk
@@ -302,6 +313,10 @@ void Game::stepTram(double dt) {
   // (later: roadEvents.railBlocks – the crowd of a march on its street, game.ts:6155)
   // (the others appear around the player's tram and keep clear of it like of any other)
   const RailCar front = t.v.cars[0];
+  // (and the people on foot: the trams stop for them – 2.1.2)
+  rail->people.clear();
+  if (traffic->crowd)
+    for (const Walker* p : traffic->crowd->people()) rail->people.push_back(RailObstacle{p->x, p->z, 0.35});
   rail->update(dt, RailPlayer{front.x, front.y, front.z, front.yaw, t.v.consist->carLen, t.v.consist->width}, others);
   // the road traffic keeps clear of every car of the tram
   std::vector<PlayerState>& boxes = railBoxes;

@@ -110,6 +110,24 @@ enum Access : int {
   ACCESS_AGRICULTURAL = 3,
 };
 
+// --- editor (2.2, docs/EDITOR.md S2) ---
+/** Who may not use a road (EdgeJson.no, bits): what an editor's patch forbids beyond `ac`. */
+enum NoUse : int {
+  /** closed: nothing that drives may use it (Zeichen 250) */
+  NO_ALL = 1,
+  /** no motor vehicles (Zeichen 260) */
+  NO_MOTOR = 2,
+  /** no lorries (Zeichen 253) */
+  NO_HGV = 4,
+  /** no buses (Zeichen 257-54) */
+  NO_BUS = 8,
+  /** no bicycles (Zeichen 254) */
+  NO_BICYCLE = 16,
+  /** nobody on foot (Zeichen 259): nobody walks on its pavements or crosses it */
+  NO_PEDESTRIAN = 32,
+};
+// --- editor: end ---
+
 /** Junction control type (CTRL). */
 enum Ctrl : int {
   /** plain joint (2 arms) or dead end */
@@ -524,6 +542,12 @@ struct EdgeJson {
   std::vector<std::tuple<std::string, double, int>> rt;
   /** zigzag lines over a stretch only: [from station, to station, side bits], … (a bus stop's) */
   std::vector<double> zs;
+  // --- editor (2.2) ---
+  /** who may not use it (NoUse bits); the map build writes none – an editor's patch does */
+  int no = 0;
+  /** (lane C, S7) how many times as likely as elsewhere it has road works on a day: 0 never, 1 as everywhere, 1000 and more: every day ("road works here") */
+  double rw = 1;
+  // --- editor: end ---
 };
 
 struct ArmJson {
@@ -571,6 +595,18 @@ struct SignalControllerJson {
   double off = 0;
   /** pedestrian-crossing light (rests on green for vehicles) */
   bool ped = false;
+  // --- 2.2, the world editor (lane C, S4 – docs/EDITOR.md 5.6); none of them in a map's own files ---
+  /** how many times as often as elsewhere these lights are out of order for a day (0: never; missing: as everywhere) */
+  std::optional<double> out;
+  /** switched off – flashing amber – every day from this hour to that one (0 … 24, may pass midnight; missing: never) */
+  std::optional<double> nf;
+  std::optional<double> nt;
+  /**
+   * the green-arrow plate beside the light of each group (one entry per group; missing: all as worked out):
+   * 0 as worked out (sim/arrows), 1 none, 2 one wherever a right turn exists and is ever free.
+   * (Separate arrow *signals* per turn – slice N5 – become groups of their own; this list stays per group.)
+   */
+  std::optional<std::vector<int>> ga;
 };
 
 struct PlaceJson {
@@ -616,6 +652,23 @@ struct WorldMetaJson {
   std::vector<std::string> attribution;
 };
 
+/**
+ * 2.2: a patch of the world editor that the map's admin applies to the map (docs/EDITOR.md 3.6) – one line of
+ * `"patches"` in map.json, in the order they apply.
+ */
+struct MapPatchJson {
+  /** the file, relative to the map folder ("patches/p-7kq2mz9axb.fspatch.json") */
+  std::string file;
+  std::string id;
+  double bytes = 0;
+  /** where it acts: [minX, minZ, maxX, maxZ] (empty: not said) */
+  std::vector<double> box;
+  std::vector<std::string> needs;
+  std::string title;
+  /** false: listed, not used */
+  bool on = true;
+};
+
 struct WorldJson {
   int version = 0;
   WorldMetaJson meta;
@@ -633,6 +686,8 @@ struct WorldJson {
   std::optional<YardJson> yard;
   /** tile keys ("ix_iz") that exist on disk */
   std::vector<std::string> tiles;
+  /** 2.2: the editor's patches applied to this map (MapIndexJson::patches; a map in one piece may list them too) */
+  std::vector<MapPatchJson> patches;
 };
 
 // ---------------------------------------------------------------------------
@@ -665,6 +720,8 @@ struct MapIndexJson {
   /** numbers of nodes and edges in the whole map */
   int nodes = 0;
   int edges = 0;
+  /** 2.2: the editor's patches applied to this map (missing: none) */
+  std::vector<MapPatchJson> patches;
 };
 
 }  // namespace fs

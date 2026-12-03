@@ -71,6 +71,19 @@ struct SignalChange {
  */
 std::function<bool(int controller)> lightsOutBy(double seed, double share);
 
+/**
+ * 2.2 (the world editor, docs/EDITOR.md 5.6): as lightsOutBy, with what a controller's record may say of it –
+ *
+ *  - `out`: how many times as often as elsewhere it is out of order (0: never).  Where nobody asked for
+ *    a share (`share` 0: no lights are out) such a record still counts, with `usualShare` as "elsewhere";
+ *  - `nf`, `nt`: switched off – flashing amber – every day from that hour to that one (`hour`: the hour
+ *    of the game's clock, 0 … 24; null or NaN: no light is switched off by the hour).
+ *
+ * `record`: the controller of a number, or null while it is not loaded.
+ */
+std::function<bool(int controller)> lightsOutWith(double seed, double share, double usualShare, std::function<const SignalControllerJson*(int controller)> record,
+                                                  std::function<double()> hour);
+
 /** The green arrow of an approach. */
 struct Arrow {
   /** the controller, and the group of the main light it hangs beside */
@@ -115,6 +128,15 @@ class SignalSystem {
    * clock, so that a junction shows the same lights whenever it is loaded.
    */
   void sync();
+  /** 2.2: a controller's programme was changed (the world editor): its cycle and its groups are read again; its lights go on by the clock */
+  void reread(int controller);
+  /**
+   * 2.2: which controllers are out of order is asked again (an hour has passed, a record says something else).
+   * Returns those whose answer changed: their junctions are to be put together anew (World::lightsOut).
+   */
+  std::vector<int> refreshDark();
+  /** 2.2: where a controller's programme stands – seconds into its cycle (NaN: it does not run, or has no phases) */
+  double cycleTime(int controller) const;
 
   void update(double dt);
 

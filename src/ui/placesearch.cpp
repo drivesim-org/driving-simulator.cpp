@@ -157,7 +157,8 @@ std::vector<PlaceHit> searchPlaces(const std::string& query, const std::vector<T
 }
 
 // 2.0: the regions of the map of all regions, by their name and their country
-std::vector<PlaceHit> searchRegions(const std::string& query, const std::vector<RegionSource>& regions, size_t limit, const std::function<std::string(const RegionSource&)>& label) {
+std::vector<PlaceHit> searchRegions(const std::string& query, const std::vector<RegionSource>& regions, size_t limit, const std::function<std::string(const RegionSource&)>& label,
+                                    const std::string& order) {
   const std::vector<std::string> words = wordsOf(query);
   if (words.empty()) return {};
   struct RegionMatch {
@@ -172,6 +173,14 @@ std::vector<PlaceHit> searchRegions(const std::string& query, const std::vector<
     if (both.ok) found.push_back({&r, byName.whole});
   }
   std::stable_sort(found.begin(), found.end(), [](const RegionMatch& a, const RegionMatch& b) { return a.whole && !b.whole; });
+  // 2.1.2: … or by their names, as the player chose
+  if (order == "az" || order == "za") {
+    std::vector<std::string> names;
+    for (const RegionMatch& m : found) names.push_back(m.r->name);
+    std::vector<RegionMatch> sorted;
+    for (const size_t i : regionOrder(names, order)) sorted.push_back(found[i]);
+    found = std::move(sorted);
+  }
   std::vector<PlaceHit> out;
   for (size_t i = 0; i < found.size() && out.size() < limit; i++) {
     const RegionSource& r = *found[i].r;
@@ -185,6 +194,37 @@ std::vector<PlaceHit> searchRegions(const std::string& query, const std::vector<
     h.region = r.id;
     out.push_back(std::move(h));
   }
+  return out;
+}
+
+// 2.1.3: the hits of the map's search in the order the player chose
+void sortPlaceHits(std::vector<PlaceHit>& hits, const std::string& order, double x, double z) {
+  if (order != "near" && order != "az" && order != "kind") return;
+  const auto dist = [x, z](const PlaceHit& h) { return std::hypot(h.x - x, h.z - z); };
+  const auto kind = [](const PlaceHit& h) {
+    static const char* const KINDS[] = {"town", "stop", "line", "address", "online", "region", "regionPlace", "far"};
+    for (int i = 0; i < 8; i++)
+      if (h.what == KINDS[i]) return i;
+    return 8;
+  };
+  std::stable_sort(hits.begin(), hits.end(), [&](const PlaceHit& a, const PlaceHit& b) {
+    if (order == "az") return compareGerman(a.label, b.label) < 0;
+    if (order == "kind" && kind(a) != kind(b)) return kind(a) < kind(b);
+    return dist(a) < dist(b);
+  });
+}
+
+// 2.1.2: the regions by their names, A–Z or Z–A (or as given)
+std::vector<size_t> regionOrder(const std::vector<std::string>& names, const std::string& order) {
+  std::vector<size_t> out(names.size());
+  for (size_t i = 0; i < out.size(); i++) out[i] = i;
+  if (order != "az" && order != "za") return out;
+  const bool down = order == "za";
+  // (`a.localeCompare(b, 'de')`: Ä beside A, small and capital letters together)
+  std::stable_sort(out.begin(), out.end(), [&](size_t a, size_t b) {
+    const int c = compareGerman(names[a], names[b]);
+    return down ? c > 0 : c < 0;
+  });
   return out;
 }
 
