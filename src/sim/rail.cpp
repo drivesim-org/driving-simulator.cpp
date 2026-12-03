@@ -850,8 +850,10 @@ bool RailTraffic::singleTaken(const RailVehicle& v, const SingleStretch& st) con
     const RailVehicle& w = *wp;
     if (&w == &v) continue;
     if (against(w.path, w.dir)) return true;
-    for (const PathDir& q : w.singlesAhead)
-      if (against(q.path, q.dir)) return true;
+    // (what it holds ahead – not the player's tram: it is not stepped here, what it held when it was taken over is old)
+    if (!w.player)
+      for (const PathDir& q : w.singlesAhead)
+        if (against(q.path, q.dir)) return true;
     // (its cars behind its front: the pieces of its trail as long as it is)
     const Trail& t = w.trail;
     const double length = consistLength(*w.consist);

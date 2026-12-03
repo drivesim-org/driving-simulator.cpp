@@ -57,8 +57,8 @@ int main(int argc, char** argv) {
     }
     t.setLines(std::move(list));
   }
-  // a weekday morning (12-11-2026 07:30 in Kassel)
-  double nowMs = 1765521000000.0;
+  // a weekday morning within the timetables' days (Wednesday 25 November 2026, 07:30 in Kassel)
+  double nowMs = 1795588200000.0;
   TramScheduleHost h;
   h.timetable = [&] { return tt.get(); };
   h.lines = [&] { return linesJson.get(); };
