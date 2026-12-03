@@ -171,7 +171,9 @@ int main() {
     std::vector<int> rolesBefore;
     for (const Arm* a : jn->arms) rolesBefore.push_back(a->role);
     const int ctrlBefore = jn->ctrl;
-    for (size_t i = 0; i < jn->arms.size(); i++) {
+    // (the junction is made anew with each change: `jn` is not looked at again)
+    const size_t armCount = jn->arms.size();
+    for (size_t i = 0; i < armCount; i++) {
       const int role = i == m0 || i == m1 ? ROLE_PRIORITY : ROLE_YIELD;
       ed.selectJunction(id);
       ed.setArmRole(static_cast<int>(i), role);
@@ -256,7 +258,18 @@ int main() {
     std::printf("road %d (%s): %.0f m, pavements %.1f / %.1f\n", street, road.name.c_str(), road.len, road.swL, road.swR);
     CHECK(w != nullptr, "a person on its pavement");
     if (w) {
-      const PlayerState player{};
+      // (whoever plays stands on foot near by: the traffic keeps its cars round them – one far off is taken away)
+      PlayerState player;
+      {
+        PolySample near;
+        samplePolyline(road.pl, zebra->s, near);
+        player.x = near.x + near.tz * 40;
+        player.z = near.z - near.tx * 40;
+        player.y = near.y;
+        player.length = 0.6;
+        player.width = 0.6;
+        player.onFoot = true;
+      }
       TrafficCar* car = nullptr;
       bool waited = false, crossed = false, overWhileOn = false, passed = false;
       double minV = 99;

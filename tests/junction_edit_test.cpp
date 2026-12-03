@@ -285,7 +285,18 @@ void zebras() {
     return pr.s;
   };
   const bool fromA = road.a->id == id;
-  const PlayerState player{};
+  // (whoever plays stands on foot near by: the traffic keeps its cars round them – one far off is taken away)
+  PlayerState player;
+  {
+    PolySample near;
+    samplePolyline(road.pl, zebra->s, near);
+    player.x = near.x + near.tz * 40;
+    player.z = near.z - near.tx * 40;
+    player.y = near.y;
+    player.length = 0.6;
+    player.width = 0.6;
+    player.onFoot = true;
+  }
   TrafficCar* car = nullptr;
   bool waited = false, crossed = false, overWhileOn = false, carPassed = false;
   double minV = 99;
