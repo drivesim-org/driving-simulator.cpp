@@ -199,8 +199,47 @@ void singleTrack() {
   ok(worst < 0.3, what);
 }
 
+/**
+ * The last way out (2.2.0): two trams already nose to nose on the single track (the timetable may put them so) – after a
+ * while one of them changes ends and goes back the way it came, the other follows it out; they do not run through each
+ * other.
+ */
+void noseToNose() {
+  std::printf("two trams nose to nose on a single track: one changes ends and goes back, the other follows it out\n");
+  RailTraffic t({line({-400, 0, 0, 0}, {}, {3, 4}), line({-400, 4, -30, 4, 0, 0}, {}, {1, 4}), line({0, 0, 600, 0}, {1, 3}, {6, 8}),
+                 line({600, 0, 630, -4, 1000, -4}, {5, 8}, {}), line({600, 0, 630, 4, 1000, 4}, {5, 6}, {})},
+                seeded);
+  t.target = 0;
+  t.far = 1e9;
+  RailVehicle* a = t.spawnAt(2, 250, 1);
+  RailVehicle* b = t.spawnAt(2, 400, -1);
+  assert(a && b);
+  const int aId = a->id, bId = b->id;
+  double worst = 0;
+  bool bThrough = false;
+  for (int i = 0; i < 60 * 240 && !bThrough; i++) {
+    t.update(1.0 / 60, far);
+    const RailVehicle* x = t.byId(aId);
+    const RailVehicle* y = t.byId(bId);
+    if (!x || !y) break;
+    worst = std::max(worst, overlap(*x, *y));
+    // (both off the single track: every car beyond one of its switches)
+    const auto off = [](const RailVehicle& v) {
+      for (const RailCar& c : v.cars)
+        if (c.x > -40 && c.x < 640) return false;
+      return true;
+    };
+    if (off(*x) && off(*y)) bThrough = true;
+  }
+  ok(bThrough, "both off the single track within four minutes");
+  char what[160];
+  std::snprintf(what, sizeof what, "they did not run through each other (deepest %.2f m)", worst);
+  ok(worst < 0.3, what);
+}
+
 int main() {
   singleTrack();
+  noseToNose();
   oneTrack();
   crossing();
   playersTram();

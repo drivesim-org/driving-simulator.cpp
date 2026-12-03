@@ -127,3 +127,25 @@ the layout today.
   the signals' aspects, the boards' sleep); `tests/game_stops_test.cpp` (real map: the tram drives
   along its line and the stops, wires and signals are built and dropped around it, nothing on a
   carriageway, people waiting).  Pictures: `tools/t.sh stopmodels_shot page.html page`.
+
+### Issue #3 of the 2.1.3 playtest (items 6 and 10)
+
+- **Item 6** ("no stops, shelters or departure boards"): 2.1.3 had none of this document's scenery; 2.2.0 has it in
+  every map that has `stops.json.gz` – the site's map (read through the pointer drivesim.org/map/ → GitHub Pages) and
+  the regions of map-assets (each region folder carries its own `stops`, `rails`, `lines`, `timetable`).  Bus stops get
+  the Zeichen 224 sign, and shelter, bench, bin, departure board where the map's pole says so; the departure displays
+  of stops the timetables serve come on top – the regions' timetables are mostly empty, so there only the boards the
+  map has stand (as in 1.7.7).  `Game::debugInfo().transit` lists what is built round the camera (for the browser
+  checks of `tools/dev/shot.mjs`).
+- **Item 10** ("a tram stopped between stops and did not drive any more"): the data are whole (every stop of
+  `lines.json` lies on its piece of `rails.json`, every pattern of the timetable finds its stops); what stopped the tram
+  was another one coming the other way on a single track (10 km of the Kassel lines are run both ways on one track):
+  since 2.1.2 the trams do not run through each other, so they stood nose to nose for good (1.7.7 the same, its trams
+  saw each other as circles).  `sim/rail` now holds a stretch of single track for one direction at a time
+  (`RailTraffic::singleAhead` / `singleTaken`, `RailVehicle::singlesAhead`): one coming the other way waits before the
+  switch where it begins and asks for no crossing from there on.  Where two meet anyway (the timetable puts a trip
+  where its clock has it), the one that has stood 30 s nose to nose changes ends and goes back the way it came, or –
+  when it cannot and the player is not near – is taken out and its trip put in again by the timetable.
+  Tests: `railcollide_test` (single track, nose to nose), `railsoak_realmap_test` (the timetable's trams round many
+  stops of the real map).  Also as in 1.7.7: the buses' stops along each lane are looked up anew when the road network
+  changes (`laneStops.clear()`, game.ts:6480).

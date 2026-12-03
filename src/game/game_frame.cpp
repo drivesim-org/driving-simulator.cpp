@@ -345,7 +345,8 @@ void Game::frameStep(double now) {
     collider->remove("signals");
     collider->add({.key = "signals", .rings = nullptr, .ringCounts = nullptr, .ringSkip = nullptr, .segments = nullptr, .discs = signalHeads->poles});
     buildPedLights();
-    // (later: laneStops.clear – game.ts:6480)
+    // [issue 3 lane] the stops of the buses along each lane are found anew for the lanes as they are now (game.ts:6480)
+    laneStops.clear();
   }
   if (state == "placing") {
     tiles.update(spawn->x, spawn->z);

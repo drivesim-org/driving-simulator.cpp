@@ -200,6 +200,18 @@ struct RailVehicle {
   std::optional<std::vector<PathDir>> route;
   /** the crossings of tracks ahead it asks for (RailNetwork.crossings – 2.1.2): it holds those it got until it is over them */
   std::vector<int> crossingsAhead;
+  /**
+   * 2.2.0 (issue #3 item 10): the pieces of a single track ahead (or under it) it holds, and which way it runs them –
+   * one coming the other way waits before that stretch until it is out of it (two meeting nose to nose on one track
+   * stood still for good, in 1.7.7 too)
+   */
+  std::vector<PathDir> singlesAhead;
+  /**
+   * (the same: how long it has stood nose to nose with another rail vehicle – put so by the timetable, or come there
+   * before the rule above could part them.  After a while it gives way: it changes ends and goes back the way it came,
+   * or, where that cannot be and the player is not near, it is taken out – the timetable puts its trip in again.)
+   */
+  double headOnT = 0;
 };
 
 /** how long the doors of a tram take to open or to close (s) */
@@ -430,7 +442,21 @@ class RailTraffic {
    * a tram on the neighbouring track of a double track (3 m and more apart, also in a tight curve) is not in the way;
    * where two tracks join, the points of the one come close to the other as the tracks do.
    */
-  void trackPoints(const RailVehicle* skip, std::vector<RailObstacle>& out, double pad = 0) const;
+  void trackPoints(const RailVehicle* skip, std::vector<RailObstacle>& out, double pad = 0, std::vector<int>* owners = nullptr) const;
+
+  /**
+   * A stretch of single track (pieces run both ways: `way` 0) on the way of a vehicle (2.2.0, issue #3 item 10): how far
+   * ahead it begins (0: the vehicle is on it), its pieces in order with the way the vehicle runs them, and whether it
+   * ends at a buffer (then the vehicle comes back along it).  No pieces: none within reach.
+   */
+  struct SingleStretch {
+    double entry = 0;
+    std::vector<PathDir> pieces;
+    bool deadEnd = false;
+  };
+  SingleStretch singleAhead(const RailVehicle& v, double reach) const;
+  /** Is a stretch of single track taken for `v` – another vehicle on it, or holding it, that runs it the other way (or any, where it ends at a buffer)? */
+  bool singleTaken(const RailVehicle& v, const SingleStretch& st) const;
 
   /**
    * One step.  `others`: what must not be run into besides the player – the
@@ -522,6 +548,9 @@ class RailTraffic {
 
   /** who goes over each crossing of tracks (its number → the vehicle's id; 2.1.2) */
   std::unordered_map<int, int> holders_;
+  /** (2.2.0: whose the points of trackPoints in a step's obstacles are – their vehicles' ids –, and where they begin) */
+  std::vector<int> pointOwners_;
+  size_t firstPoint_ = 0;
   /** (the crossings found ahead in a look along the way) */
   std::vector<std::pair<int, double>> xs_;
   /** is any car of `w` on the crossing? */
