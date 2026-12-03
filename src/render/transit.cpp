@@ -282,7 +282,7 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
   if (!statics->children.empty()) view.root->add(mergeStatic(*statics));
   group->add(view.root);
   // the people already there
-  const int n = static_cast<int>(std::floor(hash01(place.id * 7919 + std::floor(time / 600)) * (tram ? 7 : 4)));
+  const int n = static_cast<int>(std::floor(hash01(static_cast<double>(place.id) * 7919 + std::floor(time / 600)) * (tram ? 7 : 4)));
   for (int i = 0; i < n; i++) arrive(view, i, time, true);
   return view;
 }
@@ -611,7 +611,7 @@ bool TransitScene::join(double x, double y, double z, int look) {
 }
 
 void TransitScene::arrive(PlaceView& v, int i, double time, bool already) {
-  const int look = static_cast<int>(std::floor(hash01(v.place->id * 104729 + i * 31 + std::floor(time)) * 100000));
+  const int look = static_cast<int>(std::floor(hash01(static_cast<double>(v.place->id) * 104729 + i * 31.0 + std::floor(time)) * 100000));
   const Spot* seat = nullptr;
   if (!v.seats.empty() && hash01(look) < 0.4) {
     for (const Spot& s : v.seats) {
