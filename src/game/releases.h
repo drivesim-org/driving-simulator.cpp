@@ -77,7 +77,7 @@ inline const std::vector<Release> RELEASES = {
     {
         .version = "2.2.0",
         .date = "2026-12-04",
-        .at = "",
+        .at = "2026-12-03T23:22:35Z",
         .intro = "news.2_2_0.intro",
         .items = {"news.2_2_0.editor", "news.2_2_0.roads", "news.2_2_0.junctions", "news.2_2_0.signs", "news.2_2_0.things",
                   "news.2_2_0.areas", "news.2_2_0.stops", "news.2_2_0.trams", "news.2_2_0.server", "news.2_2_0.apps",
