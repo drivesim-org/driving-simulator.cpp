@@ -233,8 +233,12 @@ jobs:
           mkdir -p check && ditto -x -k "dist/drivesim-${COMMIT}-macos-arm64.zip" check
           p="check/drivesim-${COMMIT}-macos-arm64/DriveSim.app/Contents/MacOS/DriveSim"
           PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH" tools/ci/desktop-render-check.sh "$p" shots/macos 300 || {
-            echo "--- again with ANGLE on OpenGL"
-            ANGLE_DEFAULT_PLATFORM=gl PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH" tools/ci/desktop-render-check.sh "$p" shots/macos-gl 300
+            # (where it fell: the debugger's backtrace, and macOS's crash report)
+            echo "--- under lldb"
+            lldb --batch -o run -k "thread backtrace all" -k quit -- "$p" --frames=60 --mute --novsync 2>&1 | tail -150 | tee shots/macos/lldb.txt
+            ls -t ~/Library/Logs/DiagnosticReports/ 2>/dev/null | head -5
+            f="$(ls -t ~/Library/Logs/DiagnosticReports/DriveSim* 2>/dev/null | head -1)"; [ -n "$f" ] && cp "$f" shots/macos/ && head -120 "$f"
+            exit 1
           }
       - uses: actions/upload-artifact@v4
         with:
