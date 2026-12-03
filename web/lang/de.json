@@ -2585,5 +2585,7 @@
 "signInfo.motorway":"Autobahn oder Kraftfahrstraße: nur für Kraftfahrzeuge, die schneller als 60 km/h fahren können – Halten, Wenden und Rückwärtsfahren verboten.",
 "signInfo.town":"Ortstafel: Die geschlossene Ortschaft beginnt – ab hier höchstens 50 km/h, wenn nichts anderes angezeigt ist.",
 "signInfo.info":"Richtzeichen: Es informiert über die Straße oder den Weg; wo es zugleich eine Regel setzt, gilt diese.",
-"signInfo.panel":"Zusatzzeichen: Es schränkt das Zeichen darüber ein oder ergänzt es – etwa um eine Zeit, eine Entfernung oder die Fahrzeuge, für die es gilt."
+"signInfo.panel":"Zusatzzeichen: Es schränkt das Zeichen darüber ein oder ergänzt es – etwa um eine Zeit, eine Entfernung oder die Fahrzeuge, für die es gilt.",
+"v.planeCrash.title":"Das Flugzeug ist abgestürzt",
+"v.planeCrash.why":"Ein Absturz beendet den Flug. Sanft auf den Haupträdern aufsetzen, die Flächen waagerecht, und die Geschwindigkeitsgrenzen des Flugzeugs einhalten."
 }

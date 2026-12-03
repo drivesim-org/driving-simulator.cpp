@@ -329,6 +329,8 @@ void Game::afterFlightStep(Aircraft& a, double dt) {
   if (a.crashed && f.crashT < 0) {
     f.crashT = time;
     hud->message(tr("planeCrashed", lang), tr(std::string("planeCrash.") + crashKindName(*a.crashed), lang));
+    // 2.2.0 (issue #3 item 1; 1.7.7 only said so): the crash counts – a failure in the log, and in the result
+    rules->noteAt("planeCrash", "fail", a.pos.x, a.pos.z, {{"kind", std::string(crashKindName(*a.crashed))}}, 6);
   }
   if (f.crashT > 0 && time - f.crashT > 4) finish();
 }

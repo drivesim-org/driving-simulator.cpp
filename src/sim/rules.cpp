@@ -138,7 +138,7 @@ void RuleMonitor::update(double dt, const PlayerSnapshot& p, const std::vector<T
   lastZ = p.z;
   RuleContext& ctx = context;
   ctx.limitWhen = "";
-  if (yard) {
+  if (yard || site) {
     ctx.limit = -1;
     ctx.zone = 0;
     ctx.urban = false;
@@ -146,6 +146,15 @@ void RuleMonitor::update(double dt, const PlayerSnapshot& p, const std::vector<T
     ctx.junction = std::nullopt;
     ctx.onRoad = true;
     ctx.wrongWay = false;
+    // 2.2.0 (issue #3 item 5): on a station's ground a collision is one all the same (the practice yard judges nothing)
+    if (site && !yard) {
+      for (const TrafficEvent& ev : events) {
+        if (ev.type == "collision") report("crash", "fail", p, {{"speed", jsRound(ev.speed * 3.6)}}, 6);
+        else if (ev.type == "pedestrianEndangered") report("pedestrian", "fail", p, {}, 8);
+        else if (ev.type == "cyclistEndangered" && ev.hit) report("cyclistHit", "fail", p, {}, 8);
+      }
+      if (p.hitScenery > 1.2) report("crashObject", p.hitScenery > 4 ? "fail" : "major", p, {{"speed", jsRound(p.hitScenery * 3.6)}}, 5);
+    }
     return;
   }
   const double fx = -jsSin(p.yaw);
