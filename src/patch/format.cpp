@@ -447,7 +447,9 @@ void compact(std::vector<Op>& ops) {
 }
 
 bool roadMemberShows(std::string_view key) {
-  for (const char* k : {"lf", "lb", "lw", "w", "mg", "sl", "sr", "tf", "tb", "s", "md", "xl", "xr", "x", "gl", "ca", "cb", "f&32", "f&64", "f&128", "f&256"})
+  for (const char* k : {"lf", "lb", "lw", "w", "mg", "sl", "sr", "tf", "tb", "s", "md", "xl", "xr", "x", "gl", "ca", "cb", "f&32", "f&64", "f&128", "f&256",
+                        // (lane C, R3: calming, build-outs, mouths, zigzags, road texts – drawn by the mesher's street detail)
+                        "cm", "bo", "mk", "zz", "zs", "rt"})
     if (key == k) return true;
   // (a member of a side: "xl.p")
   return key.rfind("xl.", 0) == 0 || key.rfind("xr.", 0) == 0;

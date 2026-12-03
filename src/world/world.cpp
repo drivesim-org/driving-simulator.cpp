@@ -11,6 +11,7 @@
 #include <cmath>
 #include <stdexcept>
 
+#include "world/cutsanew.h"
 #include "world/roadfeatures.h"
 
 namespace fs {
@@ -191,6 +192,56 @@ void computeJunctionCuts(Node& node) {
   }
   for (size_t i = 0; i < n; i++) arms[i]->cut = clamp(arms[i]->cut, 0, maxCut[i]);
 }
+
+// --- 2.2, the world editor (lane C, R3 – world/cutsanew.h): the cuts with corner radii the player chose ---
+CutsAnew cutsWithRadii(Node& node, const std::vector<double>& want) {
+  // (as computeJunctionCuts, but each corner as round as wanted – as far as there is room; the arms are put back)
+  std::vector<Arm> kept;
+  kept.reserve(node.arms.size());
+  for (const Arm* arm : node.arms) kept.push_back(*arm);
+  const std::vector<double> fr = node.fr;
+  computeJunctionCuts(node);
+  const std::vector<Arm*>& arms = node.arms;
+  const size_t n = arms.size();
+  if (n > 2) {
+    std::vector<double> maxCut;
+    for (const Arm* arm : arms) {
+      const Edge& e = *arm->edge;
+      const Node& other = arm->out ? *e.b : *e.a;
+      maxCut.push_back(jsMax(0, e.len * (other.arms.size() <= 1 ? 0.8 : 0.45)));
+    }
+    for (Arm* arm : arms) arm->cut = 0;
+    for (size_t i = 0; i < n; i++) {
+      const size_t j = (i + 1) % n;
+      Arm& a = *arms[i];
+      Arm& b = *arms[j];
+      const CornerSolve c = solveCorner(a, b, node);
+      node.fr[i] = 0;
+      if (c.t < 0 || c.u < 0) {
+        a.cut = jsMax(a.cut, jsMin(maxCut[i], 0.6));
+        b.cut = jsMax(b.cut, jsMin(maxCut[j], 0.6));
+        continue;
+      }
+      const double tanHalf = std::tan(c.phi / 2);
+      double r = i < want.size() ? want[i] : desiredFilletRadius(a, b);
+      const double room = jsMin(maxCut[i] - c.t, maxCut[j] - c.u);
+      r = jsMin(r, jsMax(0, room) * tanHalf);
+      if (r < 0.4) r = 0;
+      node.fr[i] = r;
+      const double tl = r > 0 ? r / tanHalf : 0;
+      a.cut = jsMax(a.cut, jsMin(maxCut[i], c.t + tl + 0.05));
+      b.cut = jsMax(b.cut, jsMin(maxCut[j], c.u + tl + 0.05));
+    }
+    for (size_t i = 0; i < n; i++) arms[i]->cut = clamp(arms[i]->cut, 0, maxCut[i]);
+  }
+  CutsAnew out;
+  for (const Arm* arm : node.arms) out.cut.push_back(jsRound(arm->cut * 100) / 100);
+  for (double r : node.fr) out.fr.push_back(jsRound(r * 100) / 100);
+  for (size_t i = 0; i < kept.size(); i++) *node.arms[i] = kept[i];
+  node.fr = fr;
+  return out;
+}
+// --- lane C (R3): end ---
 
 std::unique_ptr<JunctionShape> buildJunctionShape(const Node& node) {
   const std::vector<Arm*>& arms = node.arms;

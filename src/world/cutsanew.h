@@ -39,4 +39,11 @@ struct CutsAnew {
  */
 CutsAnew cutsAnew(Node& node, const std::vector<RoadWidths>& as = {});
 
+/**
+ * (lane C, R3) The same with the corners as round as `fr` says (per corner, m; as far as the roads leave room – a
+ * corner of no convex shape stays sharp): the cuts follow.  The world is left as it was.  (In world.cpp: it needs the
+ * corners' geometry of computeJunctionCuts.)
+ */
+CutsAnew cutsWithRadii(Node& node, const std::vector<double>& fr);
+
 }  // namespace fs

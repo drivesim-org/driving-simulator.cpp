@@ -59,6 +59,7 @@
 #include "ui/editor/notes.h"
 #include "ui/editor/patches.h"
 #include "ui/editor/programme.h"
+#include "ui/editor/junction.h"
 #include "ui/editor/roadnet.h"
 #include "ui/editor/shell.h"
 #include "ui/editor/texts.h"
@@ -100,6 +101,8 @@ struct EditorMore {
   std::shared_ptr<ed::AerialPanel> aerial;
   /** (lane A, R2) a road's structure: delete, its line, cut, join, junctions made one */
   std::shared_ptr<ed::RoadNetTool> roads;
+  /** (lane C, R3) the junction view and the strip along a road */
+  std::shared_ptr<ed::JunctionUi> junctions;
 };
 std::unordered_map<const Game*, std::weak_ptr<EditorMore>>& editorMores() {
   static auto* all = new std::unordered_map<const Game*, std::weak_ptr<EditorMore>>();
@@ -373,6 +376,22 @@ void Game::enterEditor(double x, double y, double z) {
       more->roads = std::make_shared<ed::RoadNetTool>(std::move(rh));
     }
     // --- lane A (R2): end ---
+    // --- lane C (R3): junctions, and what lies along a road ---
+    {
+      ed::JunctionUiHost jh;
+      jh.editor = editor.get();
+      jh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      jh.moving = [this] { return editorShell && editorShell->moving; };
+      jh.setMoving = [this](bool on) {
+        if (editorShell) editorShell->moving = on;
+      };
+      jh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      more->junctions = std::make_shared<ed::JunctionUi>(std::move(jh));
+    }
+    shell.inspectors["node"] = [more](const dom::El& into, const ed::Thing& thing) { more->junctions->inspector(into, thing); };
+    // --- lane C (R3): end ---
     {
       ed::GameDataHost dh;
       dh.editor = editor.get();
@@ -501,6 +520,7 @@ void Game::enterEditor(double x, double y, double z) {
     shell.outlines = [this, more] {
       std::vector<ed::ShellOutline> all = editorAreas->outlines();
       for (ed::ShellOutline& o : more->roads->outlines()) all.push_back(std::move(o));
+      for (ed::ShellOutline& o : more->junctions->outlines()) all.push_back(std::move(o));
       for (ed::ShellOutline& o : editorNotes->outlines()) all.push_back(std::move(o));
       for (ed::ShellOutline& o : more->data->outlines()) all.push_back(std::move(o));
       return all;
@@ -508,6 +528,8 @@ void Game::enterEditor(double x, double y, double z) {
     shell.inspectorExtra = [this, more](const dom::El& into, const ed::Thing& thing) {
       // (lane A, R2: a road's structure – delete, its line, cut, join, junctions made one)
       more->roads->inspector(into, thing);
+      // (lane C, R3: its junctions, and what lies along it)
+      more->junctions->roadExtra(into, thing);
       // (S7: road works exactly here; the area this lies in; the fuel station this stands at)
       more->data->roadExtra(into, thing);
       editorAreas->extra(into, thing);
