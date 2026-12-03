@@ -117,6 +117,9 @@ class MapLoader : public std::enable_shared_from_this<MapLoader> {
   WorldChange edit(const WorldChunkJson& put, const std::vector<int>& dropEdges = {});
   /** 2.2: the patches the map's index lists (map.json "patches"), in their order */
   const std::vector<MapPatchJson>& listedPatches() const { return world.json.patches; }
+  /** 2.2 (lane A, R2): how many junctions and roads the whole map has (map.json `nodes`, `edges`; a map in one piece: its lists) – a patch's new ones are numbered after them */
+  int mapNodes = 0;
+  int mapEdges = 0;
   /** 2.2: a file of the map folder as bytes (gunzipped if it is gzipped), or null if it is not there */
   Task<std::optional<Bytes>> file(std::string path) { return files_->bytes(std::move(path)); }
 

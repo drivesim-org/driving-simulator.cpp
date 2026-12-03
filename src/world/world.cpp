@@ -790,7 +790,16 @@ WorldChange World::replaceEnd() {
   }
   for (const auto& [id, ej] : putting_.edges)
     if (!edges[id]) change.edges.push_back(addEdge(id, ej));
-  const auto whole = [&](int id, const NodeJson& nj) {
+  const auto whole = [&](int id, const NodeJson& record) {
+    // (lane A, R2: a road the record names that now ends elsewhere – its junction was made one with another – is
+    //  no arm of this one: a junction that kept no road goes below)
+    NodeJson nj = record;
+    for (size_t k = nj.arms.size(); k-- > 0;) {
+      const Edge* e = edges[nj.arms[k].e];
+      if (!e || e->a->id == id || e->b->id == id) continue;
+      nj.arms.erase(nj.arms.begin() + static_cast<long>(k));
+      if (k < nj.fr.size()) nj.fr.erase(nj.fr.begin() + static_cast<long>(k));
+    }
     // (a junction that has no road left goes with its last road, below)
     if (nj.arms.empty()) return;
     // (a junction all of whose roads are loaded; one at the rim of what is loaded stays the end of its roads)

@@ -69,7 +69,10 @@ Task<std::shared_ptr<MapLoader>> MapLoader::open(std::shared_ptr<MapFiles> files
     grid.z0 = -GRID_OFFSET;
     grid.size = TILE;
     grid.has = [tileSet](int ix, int iz) { return tileSet->has(ix, iz); };
-    co_return std::make_shared<MapLoader>(files, std::make_unique<World>(std::move(json), std::move(opts)), std::move(grid), GridSet::from(index->chunks));
+    auto loader = std::make_shared<MapLoader>(files, std::make_unique<World>(std::move(json), std::move(opts)), std::move(grid), GridSet::from(index->chunks));
+    loader->mapNodes = index->nodes;
+    loader->mapEdges = index->edges;
+    co_return loader;
   }
   std::optional<WorldJson> json = co_await readJson<WorldJson>(files, "world.json");
   // (the map is not part of the repository: `npm run map:fetch` gets it, see docs/MAP_DATA.md)
@@ -80,7 +83,11 @@ Task<std::shared_ptr<MapLoader>> MapLoader::open(std::shared_ptr<MapFiles> files
   grid.z0 = json->meta.minZ;
   grid.size = json->meta.tileSize;
   grid.has = [have](int ix, int iz) { return have->count(std::to_string(ix) + "_" + std::to_string(iz)) > 0; };
-  co_return std::make_shared<MapLoader>(files, std::make_unique<World>(std::move(*json), std::move(opts)), std::move(grid), std::nullopt);
+  const int nodeCount = static_cast<int>(json->nodes.size()), edgeCount = static_cast<int>(json->edges.size());
+  auto loader = std::make_shared<MapLoader>(files, std::make_unique<World>(std::move(*json), std::move(opts)), std::move(grid), std::nullopt);
+  loader->mapNodes = nodeCount;
+  loader->mapEdges = edgeCount;
+  co_return loader;
 }
 
 void MapLoader::listen(MapListener l) { listeners_.push_back(std::move(l)); }

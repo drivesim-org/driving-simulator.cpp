@@ -15,7 +15,8 @@
  * the one seen when editing nor the new one), orphaned (its target was not found – it is never
  * applied to a guess), unsupported (this game cannot do it).
  *
- * This stage handles: `set` on roads, junctions and signal controllers; `set`, `add`, `del`
+ * This stage handles: `set` on roads, junctions and signal controllers; `del`, `geom`, `split`, `join`, `weld`
+ * and `add` of roads (patch/netops.h); `set`, `add`, `del`
  * on signs, objects, trees and parked cars; `area` rules that are attributes of roads (zone, limit,
  * urban, lit, access); notes.  `hide` is the editor's own and changes nothing.
  */
@@ -34,6 +35,8 @@
 #include "world/types.h"
 
 namespace fs::patch {
+
+class NetEdit;
 
 enum class OpState { Pending, Applied, Obsolete, Conflict, Orphaned, Unsupported };
 const char* opStateName(OpState s);
@@ -92,6 +95,17 @@ class PatchSet {
    */
   std::unordered_map<int, EdgeJson> netBase;
   // --- editor S2: end ---
+  // --- lane A (R2): structural changes of the network (patch/netops.h) ---
+  /** the map's numbers of roads and junctions (MapIndexJson.edges, nodes): the first number a road / junction a patch makes gets (-1: not known – nothing is made) */
+  int firstEdge = -1;
+  int firstNode = -1;
+  /** the roads patches took away (also the second of two made one), with the records the map's files have of them: what the tiles' pictures show */
+  std::unordered_map<int, EdgeJson> netGone;
+  /** The number of a road or junction ('edge' | 'node') a patch made – its ref's `p` ("<patch id>:<op id>", a new road's ends "….a", "….b") –; -1: none such. */
+  int madeNet(const std::string& kind, const std::string& p);
+  /** … and back: the ref of the road or junction of that number a patch made (empty: one of the map's own, or none) */
+  Ref madeNetRef(const std::string& kind, int n);
+  // --- lane A (R2): end ---
 
   /** A chunk of the road network, changed in place (`key`: which one, "42_50" – so that a target missing from its own chunk is known to be missing). */
   void applyNet(WorldChunkJson& chunk, const std::string& key = "");
@@ -147,6 +161,13 @@ class PatchSet {
   uint64_t indexed_ = ~0ull;
 
   void index();
+  // --- lane A (R2) ---
+  /** "e:<p>" / "n:<p>" → the number a patch's road / junction gets (made by `index`) */
+  std::unordered_map<std::string, int> netMadeIds_;
+  void numberNet();
+  /** a structural operation on a chunk's records (patch/netops.cpp); `edgeOf` / `nodeOf`: a ref's number (-1: not known here) */
+  void applyStructure(NetEdit& ne, const At& at, const PatchDoc& d, const Op& o, bool here, const std::function<int(const Ref&)>& edgeOf, const std::function<int(const Ref&)>& nodeOf);
+  // --- lane A (R2): end ---
   int32_t edOf(const std::string& p);
   bool onBase(const PatchDoc& d) const;
   void mark(const At& a, OpState s, const std::string& why = "");

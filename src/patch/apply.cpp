@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** The applier (see apply.h). */
 #include "patch/apply.h"
+#include "patch/netops.h"
 #include "patch/refresh.h"
 
 #include <algorithm>
@@ -386,6 +387,7 @@ void PatchSet::index() {
   byTile_.clear();
   net_.clear();
   areas_.clear();
+  numberNet();  // (lane A, R2: the numbers of the roads and junctions patches make)
   std::vector<std::pair<At, std::string>> goneAreas;
   const auto tileOf = [](double x, double z) { return tileKey(gridIndex(x, TILE), gridIndex(z, TILE)); };
   for (size_t pi = 0; pi < patches.size(); pi++) {
@@ -450,6 +452,9 @@ void PatchSet::index() {
         if (o.v.at("x").isNumber() && o.v.at("z").isNumber()) byTile_[tileOf(o.v.at("x").number, o.v.at("z").number)].push_back(at);
         else mark(at, OpState::Unsupported, "a new thing without a place");
       } else if (net && o.op == "set") {
+        net_.push_back(at);
+      } else if ((kind == "edge" && (o.op == "del" || o.op == "geom" || o.op == "split" || (o.op == "add" && o.t.empty()))) || (kind == "node" && (o.op == "join" || o.op == "weld"))) {
+        // (lane A, R2: the network's structure – patch/netops.h)
         net_.push_back(at);
       } else {
         mark(at, OpState::Unsupported, "this game cannot apply '" + o.op + "' to '" + kind + "'");
@@ -730,9 +735,8 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     bz1 = gridStart(cz + 1, CHUNK);
   }
   const auto here = [&](double x, double z) { return boxed && x >= bx0 && x < bx1 && z >= bz0 && z < bz1; };
-  std::unordered_map<int, size_t> edgeAt, nodeAt;
-  for (size_t i = 0; i < chunk.edges.size(); i++) edgeAt[chunk.edges[i].first] = i;
-  for (size_t i = 0; i < chunk.nodes.size(); i++) nodeAt[chunk.nodes[i].first] = i;
+  // (lane A, R2: the records as structural operations change them – where each road and junction is in the lists)
+  NetEdit ne(chunk, key, &netBase, firstEdge >= 0 ? firstEdge : std::numeric_limits<int>::max());
   // (the centre lines are unpacked only for the roads somebody asks about)
   std::unordered_map<size_t, std::vector<double>> lines;
   const auto line = [&](size_t i) -> const std::vector<double>& {
@@ -741,15 +745,17 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     return it->second;
   };
   const auto osmOfNode = [&](int id) -> int64_t {
-    auto it = nodeAt.find(id);
-    return it == nodeAt.end() ? 0 : chunk.nodes[it->second].second.o;
+    const long i = ne.nodeIndex(id);
+    return i < 0 ? 0 : chunk.nodes[static_cast<size_t>(i)].second.o;
   };
 
   const auto findEdge = [&](const Ref& t, bool byNumber) -> long {
-    if (byNumber && t.n >= 0) {
-      auto it = edgeAt.find(t.n);
-      return it == edgeAt.end() ? -1 : static_cast<long>(it->second);
+    // (lane A, R2: a road a patch made – by the patch's name for it)
+    if (!t.p.empty()) {
+      const int id = madeNet("edge", t.p);
+      return id < 0 ? -1 : ne.edgeIndex(id);
     }
+    if (byNumber && t.n >= 0) return ne.edgeIndex(t.n);
     // how well a road fits the anchors (INF: not at all)
     const auto fit = [&](size_t i) {
       if (t.at.size() < 2) return INF;
@@ -769,6 +775,7 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     if (!t.osm.empty() && t.osm[0] != 0) {
       std::vector<size_t> ways;
       for (size_t i = 0; i < chunk.edges.size(); i++) {
+        if (ne.edgeDead(i)) continue;
         const EdgeJson& e = chunk.edges[i].second;
         if (e.o != t.osm[0]) continue;
         // (an end whose junction is in another chunk is not known here: it does not speak against the road)
@@ -796,6 +803,7 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     long best = -1;
     double bestFit = INF, second = INF;
     for (size_t i = 0; i < chunk.edges.size(); i++) {
+      if (ne.edgeDead(i)) continue;
       const EdgeJson& e = chunk.edges[i].second;
       if (t.cls >= 0 && std::abs(e.c - t.cls) > 2) continue;
       // (far from the first anchor: no need to unpack its line – its ends say so; roads are not longer than a chunk)
@@ -827,6 +835,39 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     }
     // (not near this chunk at all: its roads reach at most a chunk's side beyond it)
     if (boxed && mx == mx && (mx < bx0 - CHUNK || mx > bx1 + CHUNK || mz < bz0 - CHUNK || mz > bz1 + CHUNK)) continue;
+    // --- lane A (R2): a junction by its number – also where its record is not in this chunk, but roads to it are ---
+    const auto nodeOf = [&](const Ref& r) -> int {
+      if (!r.p.empty()) return madeNet("node", r.p);
+      if (onBase(d) && r.n >= 0) return r.n;
+      if (!r.osm.empty() && r.osm[0] != 0)
+        for (size_t k = 0; k < chunk.nodes.size(); k++)
+          if (!ne.nodeDead(k) && chunk.nodes[k].second.o == r.osm[0]) return chunk.nodes[k].first;
+      if (r.at.size() >= 2) {
+        double best = 6;
+        int id = -1;
+        for (size_t k = 0; k < chunk.nodes.size(); k++) {
+          if (ne.nodeDead(k)) continue;
+          const NodeJson& n = chunk.nodes[k].second;
+          const double dist = std::hypot(n.x - r.at[0], n.z - r.at[1]);
+          if (dist <= best) {
+            best = dist;
+            id = chunk.nodes[k].first;
+          }
+        }
+        return id;
+      }
+      return -1;
+    };
+    if (o.op != "set") {
+      const auto edgeOf = [&](const Ref& r) -> int {
+        const long i = findEdge(r, byNumber);
+        return i >= 0 ? chunk.edges[static_cast<size_t>(i)].first : static_cast<int>(i);
+      };
+      applyStructure(ne, at, d, o, here(mx, mz), edgeOf, nodeOf);
+      lines.clear();
+      continue;
+    }
+    // --- lane A (R2): end ---
     std::string why;
     if (t.k == "edge") {
       const long i = findEdge(t, byNumber);
@@ -869,16 +910,20 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
       mark(at, s, why);
     } else if (t.k == "node") {
       long i = -1;
-      if (byNumber && t.n >= 0) {
-        auto it = nodeAt.find(t.n);
-        if (it != nodeAt.end()) i = static_cast<long>(it->second);
+      // (lane A, R2: one a patch made)
+      if (!t.p.empty()) {
+        const int id = madeNet("node", t.p);
+        i = id < 0 ? -1 : ne.nodeIndex(id);
+      } else if (byNumber && t.n >= 0) {
+        i = ne.nodeIndex(t.n);
       } else {
         if (!t.osm.empty() && t.osm[0] != 0)
           for (size_t k = 0; k < chunk.nodes.size() && i < 0; k++)
-            if (chunk.nodes[k].second.o == t.osm[0]) i = static_cast<long>(k);
+            if (!ne.nodeDead(k) && chunk.nodes[k].second.o == t.osm[0]) i = static_cast<long>(k);
         if (i < 0 && mx == mx) {
           double best = 6;
           for (size_t k = 0; k < chunk.nodes.size(); k++) {
+            if (ne.nodeDead(k)) continue;
             const NodeJson& n = chunk.nodes[k].second;
             const double dist = std::hypot(n.x - mx, n.z - mz);
             if (dist <= best) {
@@ -888,11 +933,27 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
           }
         }
       }
+      // (lane A, R2: a junction moved – the ends of its roads go with it, also in a chunk without its record)
+      const bool moves = o.v.isObject() && (o.v.at("x").isNumber() || o.v.at("z").isNumber());
       if (i < 0) {
+        const int id = moves ? nodeOf(t) : -1;
+        if (id >= 0 && t.at.size() >= 2) {
+          const std::string r = ne.move(id, t.at[0], t.at[1], o.v.at("x").isNumber() ? o.v.at("x").number : t.at[0], o.v.at("y").isNumber() ? o.v.at("y").number : JS_NAN,
+                                        o.v.at("z").isNumber() ? o.v.at("z").number : t.at[1]);
+          if (r.empty()) {
+            lines.clear();
+            continue;
+          }
+          if (r != NetEdit::NOT_HERE) {
+            mark(at, OpState::Unsupported, r);
+            continue;
+          }
+        }
         if (here(mx, mz)) mark(at, OpState::Orphaned, "no such junction is there");
         continue;
       }
       NodeJson& n = chunk.nodes[static_cast<size_t>(i)].second;
+      const double wasX = n.x, wasZ = n.z;
       if (resolvedHook()) {
         Ref now;
         now.k = "node";
@@ -903,7 +964,18 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
       }
       Json rec = recordJson(n);
       const OpState s = setMembers(rec, o, why);
-      if (s != OpState::Obsolete) recordFrom(rec, n);
+      // (lane A, R2: moved – into another chunk it may not go; its roads' ends follow it)
+      if (moves && s != OpState::Obsolete) {
+        NodeJson moved{};
+        recordFrom(rec, moved);
+        const std::string r = ne.move(chunk.nodes[static_cast<size_t>(i)].first, wasX, wasZ, moved.x, o.v.at("y").isNumber() ? moved.y : JS_NAN, moved.z);
+        if (!r.empty()) {
+          mark(at, OpState::Unsupported, r);
+          continue;
+        }
+        lines.clear();
+      }
+      if (s != OpState::Obsolete) recordFrom(rec, chunk.nodes[static_cast<size_t>(i)].second);
       mark(at, s, why);
     } else {
       long i = -1;
@@ -964,6 +1036,7 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     }
     bool any = false;
     for (size_t i = 0; i < chunk.edges.size(); i++) {
+      if (ne.edgeDead(i)) continue;
       EdgeJson& e = chunk.edges[i].second;
       double mx = 0, mz = 0;
       const std::vector<double>& p = line(i);
@@ -1004,6 +1077,11 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     }
     if (any) mark(at, OpState::Applied);
   }
+  // (lane A, R2) the junctions whose roads changed made whole again, what is not of this chunk out; what changed told
+  ne.finish();
+  for (const int id : ne.touchedEdges) netTouched.insert(id);
+  for (const auto& [id, rec] : ne.goneBase)
+    if (firstEdge < 0 || id < firstEdge) netGone.emplace(id, rec);
 }
 
 // --- what is known of it all --------------------------------------------------------------------------

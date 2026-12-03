@@ -371,9 +371,15 @@ bool sameValue(const Json& a, const Json& b) {
 
 void compact(std::vector<Op>& ops) {
   std::vector<Op> out;
+  // (lane A, R2) a change of the network's structure – a road cut, joined, taken away, a new one, junctions made
+  // one – changes what the roads and junctions of the operations before it are: nothing of the network after it is
+  // folded into an operation before it (a road's change after a cut is of its first part only)
+  size_t netFrom = 0;
+  const auto netKind = [](const std::string& k) { return k == "edge" || k == "node" || k == "signal"; };
   // the last operation in `out` that is about the thing `t` (-1: none)
   const auto lastOf = [&](const Ref& t) {
-    for (size_t i = out.size(); i-- > 0;) {
+    const size_t stop = netKind(t.k) ? netFrom : 0;
+    for (size_t i = out.size(); i-- > stop;) {
       if (madeBy(t, out[i]) || (!out[i].t.empty() && sameThing(out[i].t, t))) return static_cast<long>(i);
     }
     return -1L;
@@ -391,7 +397,9 @@ void compact(std::vector<Op>& ops) {
   };
   for (Op& o : ops) {
     if (o.t.empty()) {
+      const bool newRoad = o.op == "add" && netKind(o.k);
       out.push_back(std::move(o));
+      if (newRoad) netFrom = out.size();
       continue;
     }
     const long at = lastOf(o.t);
@@ -419,7 +427,7 @@ void compact(std::vector<Op>& ops) {
     }
     if (o.op == "del") {
       bool made = false;
-      for (size_t i = out.size(); i-- > 0;) {
+      for (size_t i = out.size(); i-- > (netKind(o.t.k) ? netFrom : 0);) {
         const bool add = madeBy(o.t, out[i]);
         if (add || (!out[i].t.empty() && sameThing(out[i].t, o.t) && (out[i].op == "set" || out[i].op == "geom" || out[i].op == "hide"))) {
           made = made || add;
@@ -430,7 +438,10 @@ void compact(std::vector<Op>& ops) {
       if (made) continue;
     }
     if (o.op == "hide" && at >= 0 && out[at].op == "hide") continue;
+    const bool structural = netKind(o.t.k) && (o.op == "del" || o.op == "split" || o.op == "join" || o.op == "weld" || o.op == "unweld" ||
+                                               (o.op == "set" && o.v.isObject() && (o.v.at("x").isNumber() || o.v.at("z").isNumber())));
     out.push_back(std::move(o));
+    if (structural) netFrom = out.size();
   }
   ops = std::move(out);
 }
@@ -475,6 +486,12 @@ void describe(PatchDoc& d) {
       for (int ix = gridIndex(o.t.at[0] - r, TILE); ix <= gridIndex(o.t.at[0] + r, TILE); ix++)
         for (int iz = gridIndex(o.t.at[1] - r, TILE); iz <= gridIndex(o.t.at[1] + r, TILE); iz++) tiles.insert(tileKey(ix, iz));
     }
+    // (lane A, R2: the network's structure changes the roads' picture; a new road and a new line reach where they lie)
+    if (net && (o.op == "del" || o.op == "geom" || o.op == "split" || o.op == "join" || o.op == "weld" || o.op == "add")) needs.insert("regen-road");
+    if (net && o.op == "add" && o.v.isObject() && o.v.at("p").isArray())
+      for (size_t i = 0; i + 2 < o.v.at("p").array.size(); i += 3) point(o.v.at("p").array[i].asNum(), o.v.at("p").array[i + 2].asNum(), true, false);
+    if (net && o.op == "geom")
+      for (size_t i = 0; i + 2 < o.p.size(); i += 3) point(o.p[i], o.p[i + 2], true, false);
     if (kind == "building" && o.v.isObject() && o.v.at("p").isArray())
       for (size_t i = 0; i + 1 < o.v.at("p").array.size(); i += 2) point(o.v.at("p").array[i].asNum(), o.v.at("p").array[i + 1].asNum(), false, false);
     for (size_t i = 0; i + 1 < o.t.at.size(); i += 2) point(o.t.at[i], o.t.at[i + 1], net, tile || (baked && o.t.tile.empty()));
