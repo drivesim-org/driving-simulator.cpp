@@ -90,5 +90,8 @@
   "loadStuck.wait": "Așteaptă în continuare",
   "loadStuck.retry": "Încearcă din nou",
   "loadStuck.home": "Începe din punctul de start al hărții",
-  "loadStuck.menu": "Înapoi la meniu"
+  "loadStuck.menu": "Înapoi la meniu",
+  "ap.enrouteKm": "{what} – mai sunt {km}",
+  "ap.arrived": "Deasupra locului ales – îl înconjoară la {r} m, la {alt} ft",
+  "ap.arrivedSub": "Mișcă manșa ca să zbori mai departe manual sau alege alt loc pe hartă"
 }

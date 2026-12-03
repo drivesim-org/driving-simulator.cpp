@@ -90,5 +90,8 @@
   "loadStuck.wait": "Continua ad aspettare",
   "loadStuck.retry": "Riprova",
   "loadStuck.home": "Parti dal punto di partenza della mappa",
-  "loadStuck.menu": "Torna al menu"
+  "loadStuck.menu": "Torna al menu",
+  "ap.enrouteKm": "{what} – mancano {km}",
+  "ap.arrived": "Sopra il luogo scelto – gli gira intorno a {r} m, a {alt} ft",
+  "ap.arrivedSub": "Muovi la cloche per proseguire a mano, o scegli un altro luogo sulla mappa"
 }

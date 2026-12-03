@@ -90,5 +90,8 @@
   "loadStuck.wait": "Blijven wachten",
   "loadStuck.retry": "Opnieuw proberen",
   "loadStuck.home": "Beginnen bij het startpunt van de kaart",
-  "loadStuck.menu": "Terug naar het menu"
+  "loadStuck.menu": "Terug naar het menu",
+  "ap.enrouteKm": "{what} – nog {km}",
+  "ap.arrived": "Boven de gekozen plek – cirkelt er op {r} m omheen, op {alt} ft",
+  "ap.arrivedSub": "Beweeg de stuurknuppel om met de hand verder te vliegen, of kies een andere plek op de kaart"
 }

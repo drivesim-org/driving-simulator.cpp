@@ -90,5 +90,8 @@
   "loadStuck.wait": "Weiter warten",
   "loadStuck.retry": "Erneut versuchen",
   "loadStuck.home": "Am Startpunkt der Karte beginnen",
-  "loadStuck.menu": "Zurück zum Menü"
+  "loadStuck.menu": "Zurück zum Menü",
+  "ap.enrouteKm": "{what} – noch {km}",
+  "ap.arrived": "Über dem gewählten Ort – Kreisflug im Abstand von {r} m, {alt} ft",
+  "ap.arrivedSub": "Bewege den Steuerknüppel, um von Hand weiterzufliegen, oder wähle auf der Karte einen anderen Ort"
 }

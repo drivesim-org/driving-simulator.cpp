@@ -2537,5 +2537,8 @@
 "loadStuck.wait":"Czekaj dalej",
 "loadStuck.retry":"Spróbuj ponownie",
 "loadStuck.home":"Zacznij w punkcie startowym mapy",
-"loadStuck.menu":"Wróć do menu"
+"loadStuck.menu":"Wróć do menu",
+"ap.enrouteKm":"{what} – jeszcze {km}",
+"ap.arrived":"Nad wybranym miejscem – krąży wokół niego w odległości {r} m, na {alt} ft",
+"ap.arrivedSub":"Porusz drążkiem, by lecieć dalej ręcznie, albo wybierz inne miejsce na mapie"
 }

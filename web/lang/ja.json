@@ -2537,5 +2537,8 @@
 "loadStuck.wait":"待ち続ける",
 "loadStuck.retry":"再試行",
 "loadStuck.home":"地図のスタート地点から始める",
-"loadStuck.menu":"メニューに戻る"
+"loadStuck.menu":"メニューに戻る",
+"ap.enrouteKm":"{what} – あと {km}",
+"ap.arrived":"選んだ場所の上空 – 半径 {r} m、{alt} ft で旋回中",
+"ap.arrivedSub":"操縦桿を動かすと手動で飛び続けます。地図で別の場所を選ぶこともできます"
 }

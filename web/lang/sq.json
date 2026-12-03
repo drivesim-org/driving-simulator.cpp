@@ -2537,5 +2537,8 @@
 "loadStuck.wait":"Vazhdo të presësh",
 "loadStuck.retry":"Provo përsëri",
 "loadStuck.home":"Fillo te pika e nisjes së hartës",
-"loadStuck.menu":"Kthehu te menyja"
+"loadStuck.menu":"Kthehu te menyja",
+"ap.enrouteKm":"{what} – edhe {km}",
+"ap.arrived":"Mbi vendin e zgjedhur – po rrotullohet rreth tij në {r} m, në {alt} ft",
+"ap.arrivedSub":"Lëviz levën për të vazhduar me dorë, ose zgjidh një vend tjetër në hartë"
 }

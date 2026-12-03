@@ -373,9 +373,8 @@ void lightIcon(const Ctx2D& c, int i, double x, double y, double s) {
 
 // ------------------------------------------------------------------ the radios, drawn once
 /** The middle and the right of the panel: radio stack, clock, hour meter, glove box, circuit breakers. */
-TexturePtr drawRadios() {
+TexturePtr drawRadios(const Canvas& canvas, std::array<double, 4>& mapRect) {
   const double scale = 1024 / (PANEL_AREA.right - PANEL_AREA.split);
-  const Canvas canvas(1024, static_cast<int>(jsRound(PANEL_AREA.height * scale)));
   const Ctx2D c = canvas.getContext2D();
   const auto X = [&](double x) { return (x - PANEL_AREA.split) * scale; };
   const auto Y = [&](double v) { return (PANEL_AREA.height - v) * scale; };
@@ -432,6 +431,8 @@ TexturePtr drawRadios() {
   unit(0.0, 0.19, 0.03, 0.147);
   c.fillStyle("#0d1a14");
   c.fillRect(X(0.008), Y(0.14), X(0.182) - X(0.008), Y(0.037) - Y(0.14));
+  // (the port's, 2.1.3: where the real map is drawn over this picture while the pilot looks at it – FlightPanel::mapScreen)
+  mapRect = {X(0.008), Y(0.14), X(0.182) - X(0.008), Y(0.037) - Y(0.14)};
   c.save();
   c.beginPath();
   c.rect(X(0.008), Y(0.14), X(0.182) - X(0.008), Y(0.037) - Y(0.14));
@@ -501,7 +502,26 @@ TexturePtr drawRadios() {
 
 }  // namespace
 
-FlightPanel::FlightPanel() : canvas(W, H), face_(W, H) {
+namespace {
+
+/** the size of the radios' picture (its height follows from the panel's measures) */
+int radiosHeight() { return static_cast<int>(jsRound(PANEL_AREA.height * (1024 / (PANEL_AREA.right - PANEL_AREA.split)))); }
+
+/** (the port's, 2.1.3) The moving map's screen: the HUD draws the map of the place into it (ui/hud.cpp drawMap), heading up. */
+class PanelMap : public VehicleScreen {
+ public:
+  PanelMap(const Canvas& c, std::function<void()> drawn, std::function<void(bool)> live) : VehicleScreen(c), drawn_(std::move(drawn)), live_(std::move(live)) {}
+  void drawn() override { drawn_(); }
+  void setLive(bool on) override { live_(on); }
+
+ private:
+  std::function<void()> drawn_;
+  std::function<void(bool)> live_;
+};
+
+}  // namespace
+
+FlightPanel::FlightPanel() : canvas(W, H), face_(W, H), radiosCanvas_(1024, radiosHeight()), radiosFace_(1024, radiosHeight()) {
   ctx_ = canvas.getContext2D();
   drawFace();
   drawCard();
@@ -510,7 +530,11 @@ FlightPanel::FlightPanel() : canvas(W, H), face_(W, H) {
   // seen about as large as it is drawn: no mip-maps to rebuild at every redraw
   texture->generateMipmaps = false;
   texture->minFilter = Filter::Linear;
-  radios = drawRadios();
+  radios = drawRadios(radiosCanvas_, mapRect_);
+  radiosFace_.getContext2D().drawImage(radiosCanvas_, 0, 0);
+  // the moving map: as large as its window on the panel, at the pixels it has there
+  const Canvas map(static_cast<int>(jsRound(mapRect_[2])), static_cast<int>(jsRound(mapRect_[3])));
+  mapScreen = std::make_unique<PanelMap>(map, [this] { mapDrawn(); }, [this](bool on) { mapLive(on); });
   // never a blank panel: until the first update it shows the instruments at rest
   draw(REST);
 }
@@ -522,6 +546,27 @@ bool FlightPanel::update(const PanelReadings& r, double now) {
   last_ = now;
   draw(r);
   return true;
+}
+
+void FlightPanel::mapDrawn() {
+  const auto [x, y, w, h] = mapRect_;
+  const Ctx2D c = radiosCanvas_.getContext2D();
+  c.drawImage(mapScreen->canvas, x, y, w, h);
+  // (a frame round it, as round the picture it replaces)
+  c.lineWidth(2);
+  c.strokeStyle("#2a2e33");
+  c.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  radios->needsUpdate();
+  mapShown_ = true;
+}
+
+void FlightPanel::mapLive(bool on) {
+  if (on || !mapShown_) return;
+  // (the still picture again)
+  const auto [x, y, w, h] = mapRect_;
+  radiosCanvas_.getContext2D().drawImage(radiosFace_, x, y, w, h, x, y, w, h);
+  radios->needsUpdate();
+  mapShown_ = false;
 }
 
 void FlightPanel::dispose() {

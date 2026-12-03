@@ -90,5 +90,8 @@
   "loadStuck.wait": "继续等待",
   "loadStuck.retry": "重试",
   "loadStuck.home": "从地图的起点开始",
-  "loadStuck.menu": "返回菜单"
+  "loadStuck.menu": "返回菜单",
+  "ap.enrouteKm": "{what} – 还有 {km}",
+  "ap.arrived": "已到达所选地点上空 – 以 {r} 米半径、{alt} 英尺高度盘旋",
+  "ap.arrivedSub": "移动操纵杆即可手动继续飞行，或在地图上选择其他地点"
 }

@@ -2537,5 +2537,8 @@
 "loadStuck.wait":"Keep waiting",
 "loadStuck.retry":"Try again",
 "loadStuck.home":"Start at the map's starting point",
-"loadStuck.menu":"Back to the menu"
+"loadStuck.menu":"Back to the menu",
+"ap.enrouteKm":"{what} – {km} to go",
+"ap.arrived":"Over the place chosen – circling it at {r} m, {alt} ft",
+"ap.arrivedSub":"Move the stick to fly on by hand, or choose another place on the map"
 }

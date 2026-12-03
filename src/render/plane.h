@@ -94,6 +94,9 @@ class PlaneModel {
   /** Moves the control surfaces, propeller, wheels, cockpit controls, lights and instruments. */
   void update(const PlaneVisualState& s, double dt, double now);
 
+  /** (the port's, 2.1.3) the moving map's screen on the panel, for the HUD to draw the map of the place into (null: no cockpit) */
+  VehicleScreen* panelMap() const { return panel_ ? panel_->mapScreen.get() : nullptr; }
+
   void dispose();
 
  private:

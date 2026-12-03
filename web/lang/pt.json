@@ -2537,5 +2537,8 @@
 "loadStuck.wait":"Continuar à espera",
 "loadStuck.retry":"Tentar de novo",
 "loadStuck.home":"Começar no ponto de partida do mapa",
-"loadStuck.menu":"Voltar ao menu"
+"loadStuck.menu":"Voltar ao menu",
+"ap.enrouteKm":"{what} – faltam {km}",
+"ap.arrived":"Sobre o local escolhido – a circundá-lo a {r} m, a {alt} ft",
+"ap.arrivedSub":"Mexe no manche para continuar a voar à mão, ou escolhe outro local no mapa"
 }

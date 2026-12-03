@@ -90,5 +90,8 @@
   "loadStuck.wait": "Nastavi čekati",
   "loadStuck.retry": "Pokušaj ponovno",
   "loadStuck.home": "Počni na početnoj točki karte",
-  "loadStuck.menu": "Natrag na izbornik"
+  "loadStuck.menu": "Natrag na izbornik",
+  "ap.enrouteKm": "{what} – još {km}",
+  "ap.arrived": "Iznad odabranog mjesta – kruži oko njega na {r} m, {alt} ft",
+  "ap.arrivedSub": "Pomakni palicu za ručni let ili odaberi drugo mjesto na karti"
 }

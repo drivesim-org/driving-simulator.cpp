@@ -90,5 +90,8 @@
   "loadStuck.wait": "Várakozás tovább",
   "loadStuck.retry": "Újra",
   "loadStuck.home": "Indulás a térkép kezdőpontjáról",
-  "loadStuck.menu": "Vissza a menübe"
+  "loadStuck.menu": "Vissza a menübe",
+  "ap.enrouteKm": "{what} – még {km}",
+  "ap.arrived": "A választott hely fölött – {r} m-es körön kering körülötte, {alt} ft-en",
+  "ap.arrivedSub": "Mozdítsd meg a botkormányt a kézi repüléshez, vagy válassz másik helyet a térképen"
 }

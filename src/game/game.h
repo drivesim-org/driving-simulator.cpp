@@ -1169,6 +1169,14 @@ class Game {
   double loadBest = 0;
   double loadSince = 0;
   std::string loadStuck;
+  /** the aeroplane's moving map on its panel shows this much more (the HUD's scale times it: item 7) */
+  static constexpr double PLANE_MAP_ZOOM = 0.35;
+  /** where the autopilot was sent to (the big map's "fly there", a tap): told on arrival, its distance said on the way */
+  std::optional<std::array<double, 2>> flyingTo;
+  /** the autopilot's phase at the last step (its arrival over the place is said once) */
+  std::string apPhaseWas;
+  /** the radius it circles a place at (m): a little wider than a turn of 25° (the autopilot's most) needs at its cruising speed */
+  static constexpr double FLY_ORBIT = 600;
 };
 
 }  // namespace fs

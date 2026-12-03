@@ -90,5 +90,8 @@
   "loadStuck.wait": "계속 기다리기",
   "loadStuck.retry": "다시 시도",
   "loadStuck.home": "지도의 시작 지점에서 시작",
-  "loadStuck.menu": "메뉴로 돌아가기"
+  "loadStuck.menu": "메뉴로 돌아가기",
+  "ap.enrouteKm": "{what} – {km} 남음",
+  "ap.arrived": "선택한 장소 상공 – 반경 {r} m, {alt} ft에서 선회 중",
+  "ap.arrivedSub": "조종간을 움직이면 수동으로 계속 비행하며, 지도에서 다른 장소를 고를 수도 있습니다"
 }

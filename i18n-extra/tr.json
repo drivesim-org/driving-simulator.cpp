@@ -90,5 +90,8 @@
   "loadStuck.wait": "Beklemeye devam et",
   "loadStuck.retry": "Yeniden dene",
   "loadStuck.home": "Haritanın başlangıç noktasından başla",
-  "loadStuck.menu": "Menüye dön"
+  "loadStuck.menu": "Menüye dön",
+  "ap.enrouteKm": "{what} – {km} kaldı",
+  "ap.arrived": "Seçilen yerin üzerinde – {r} m mesafede, {alt} ft’te çevresinde dönüyor",
+  "ap.arrivedSub": "Elle uçmaya devam etmek için lövyeyi oynat ya da haritada başka bir yer seç"
 }

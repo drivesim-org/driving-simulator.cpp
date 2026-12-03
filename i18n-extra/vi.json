@@ -90,5 +90,8 @@
   "loadStuck.wait": "Tiếp tục chờ",
   "loadStuck.retry": "Thử lại",
   "loadStuck.home": "Bắt đầu tại điểm xuất phát của bản đồ",
-  "loadStuck.menu": "Quay lại menu"
+  "loadStuck.menu": "Quay lại menu",
+  "ap.enrouteKm": "{what} – còn {km}",
+  "ap.arrived": "Đang ở trên nơi đã chọn – bay vòng quanh ở {r} m, độ cao {alt} ft",
+  "ap.arrivedSub": "Di chuyển cần lái để bay tiếp bằng tay, hoặc chọn nơi khác trên bản đồ"
 }

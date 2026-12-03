@@ -641,7 +641,7 @@ void Hud::update(const HudState& s, double now) {
     // (the map on the vehicle's own screen instead of in the corner: see `screen`)
     mapBox.toggleClass("onscreen", screen.has_value());
     if (screen) {
-      drawMap(s, screen->canvas);
+      drawMap(s, screen->canvas, screen->zoom);
       // (a copy: the game may put the map elsewhere while it is told)
       const std::function<void()> drawn = screen->drawn;
       drawn();
@@ -649,13 +649,13 @@ void Hud::update(const HudState& s, double now) {
   }
 }
 
-void Hud::drawMap(const HudState& s, const Canvas& c) {
+void Hud::drawMap(const HudState& s, const Canvas& c, double zoom) {
   const Ctx2D g = c.getContext2D();
   if (!g) return;
   const double W = c.width();
   const double Hh = c.height();
-  // (as many pixels per metre on a wide screen as in the round map of 220 px)
-  const double scale = 0.42 * (Hh / 220);
+  // (as many pixels per metre on a wide screen as in the round map of 220 px – fewer where a screen asks to show more)
+  const double scale = 0.42 * (Hh / 220) * zoom;
   const double range = std::max(W, Hh) / 2 / scale + 20;
   const double cy = Hh / 2 + 28 * (Hh / 220);
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -701,6 +701,26 @@ void Hud::drawMap(const HudState& s, const Canvas& c) {
   draw("#f1f3f5", 3, 5.5, 2);
   draw("#f5b942", 6, 9, 3);
   g.globalAlpha(1);
+  // (the port's, 2.1.3) the place the autopilot flies to: the course line to it, the circle it will fly round it
+  if (s.flyTarget) {
+    const double tx = (*s.flyTarget)[0], tz = (*s.flyTarget)[1];
+    g.strokeStyle("#ff4af0");
+    g.lineWidth(3 / scale);
+    g.beginPath();
+    g.moveTo(s.x, s.z);
+    g.lineTo(tx, tz);
+    g.stroke();
+    if (s.flyRadius > 0) {
+      g.lineWidth(2 / scale);
+      g.beginPath();
+      g.arc(tx, tz, s.flyRadius, 0, 2 * M_PI);
+      g.stroke();
+    }
+    g.fillStyle("#ff4af0");
+    g.beginPath();
+    g.arc(tx, tz, 6 / scale, 0, 2 * M_PI);
+    g.fill();
+  }
   if (!routeLanes.empty()) {
     g.strokeStyle("#3d8bff");
     g.lineWidth(7);

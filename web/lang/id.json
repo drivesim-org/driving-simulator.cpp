@@ -2537,5 +2537,8 @@
 "loadStuck.wait":"Tetap menunggu",
 "loadStuck.retry":"Coba lagi",
 "loadStuck.home":"Mulai di titik awal peta",
-"loadStuck.menu":"Kembali ke menu"
+"loadStuck.menu":"Kembali ke menu",
+"ap.enrouteKm":"{what} – {km} lagi",
+"ap.arrived":"Di atas tempat yang dipilih – berputar mengelilinginya pada {r} m, {alt} ft",
+"ap.arrivedSub":"Gerakkan tongkat kemudi untuk terbang manual, atau pilih tempat lain di peta"
 }

@@ -90,5 +90,8 @@
   "loadStuck.wait": "Čekat dál",
   "loadStuck.retry": "Zkusit znovu",
   "loadStuck.home": "Začít ve výchozím bodě mapy",
-  "loadStuck.menu": "Zpět do nabídky"
+  "loadStuck.menu": "Zpět do nabídky",
+  "ap.enrouteKm": "{what} – zbývá {km}",
+  "ap.arrived": "Nad zvoleným místem – krouží kolem něj ve vzdálenosti {r} m, {alt} ft",
+  "ap.arrivedSub": "Pohni kniplem a leť dál ručně, nebo vyber na mapě jiné místo"
 }

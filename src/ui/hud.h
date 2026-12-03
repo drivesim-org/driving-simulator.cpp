@@ -22,6 +22,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -93,6 +94,10 @@ struct HudState {
   bool autopilotDriving = false;
   /** no reminder of the driving keys (the tram, the aeroplane) */
   bool noKeyHints = false;
+  /** (the port's, 2.1.3) where the aeroplane's autopilot flies to: marked on the map, with the course line to it (none: nothing) */
+  std::optional<std::array<double, 2>> flyTarget;
+  /** … and the radius it circles it at (m) */
+  double flyRadius = 0;
   int indicator = 0;
   bool hazard = false;
   bool blinkOn = false;
@@ -391,6 +396,8 @@ class Hud {
   struct Screen {
     Canvas canvas;
     std::function<void()> drawn;
+    /** (the port's, 2.1.3) metres shown: 1 as the car's screen, less to show more (the aeroplane's moving map) */
+    double zoom = 1;
   };
   std::optional<Screen> screen;
 
@@ -585,7 +592,7 @@ class Hud {
   std::vector<dom::El> keycaps(const std::vector<std::string>& codes);
   dom::El ruleNode(const std::string& id);
   dom::El buildHud();
-  void drawMap(const HudState& s, const Canvas& c);
+  void drawMap(const HudState& s, const Canvas& c, double zoom = 1);
   /** The short reminder of the keys, depending on the gearbox chosen. */
   std::vector<dom::El> keyReminder();
 };
