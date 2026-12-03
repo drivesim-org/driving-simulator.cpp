@@ -598,6 +598,7 @@ int main() {
     for (auto& entry : game.app.tiles->tiles) {
       overlays += entry.second->overlays.size();
       masked += entry.second->fullIndex.size();
+    }
     CHECK(overlays >= 1 && masked >= 1, "the tiles have the overlay and the masks (%zu, %zu)", overlays, masked);
     CHECK(!game.editorShell && game.state == "drive", "and the editor's screen was never made");
     // (R2) the road deleted is not there, and what the tiles show of it is masked
