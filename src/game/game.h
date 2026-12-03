@@ -1156,6 +1156,9 @@ class Game {
   /** the pictures that failed (item 2: Game::frame goes on after one), and each kind of failure once (said in the console the first time) */
   int frameFailures = 0;
   std::unordered_set<std::string> frameFailed;
+  // --- v213 group C (2.1.3, issue #2 item 2: the route's lanes after their piece of the map went) ---
+  /** Roads taken out of the world with their piece of the map: the navigator, the HUD's map and the rules forget them (game.cpp). */
+  void forgetRoads(const std::vector<Edge*>& gone);
 };
 
 }  // namespace fs
