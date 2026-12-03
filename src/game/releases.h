@@ -75,9 +75,19 @@ struct Release {
 
 inline const std::vector<Release> RELEASES = {
     {
-        .version = "2.1.3",
+        .version = "2.2.0",
         .date = "2026-12-03",
         .at = "",
+        .intro = "news.2_2_0.intro",
+        .items = {"news.2_2_0.editor", "news.2_2_0.roads", "news.2_2_0.junctions", "news.2_2_0.signs", "news.2_2_0.things",
+                  "news.2_2_0.areas", "news.2_2_0.stops", "news.2_2_0.trams", "news.2_2_0.server", "news.2_2_0.apps",
+                  "news.2_2_0.fixes"},
+        .size = ReleaseSize{.lines = 499291, .code = 225800, .tests = 61176, .i18n = 110692, .bytes = 54268013},
+    },
+    {
+        .version = "2.1.3",
+        .date = "2026-12-03",
+        .at = "2026-12-03T07:08:54Z",
         .intro = "news.2_1_3.intro",
         .items = {"news.2_1_3.menu3d", "news.2_1_3.loading", "news.2_1_3.lettering", "news.2_1_3.cont", "news.2_1_3.arcade",
                   "news.2_1_3.plane", "news.2_1_3.fuel", "news.2_1_3.sort", "news.2_1_3.signs"},
@@ -120,7 +130,7 @@ inline const std::vector<Release> RELEASES = {
     {
         .version = "1.7.7",
         .date = "2026-11-23",
-        .at = "2026-12-03T07:08:54Z",
+        .at = "",
         .items = {"news.1_7_7.regions", "news.1_7_7.archive", "news.1_7_7.controls"},
         .size = ReleaseSize{.lines = 300492, .code = 169557, .tests = 28963, .i18n = 70478, .bytes = 22064866, .maps = 17437101391.0},
     },
