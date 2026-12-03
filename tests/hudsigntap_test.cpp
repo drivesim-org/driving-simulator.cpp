@@ -92,10 +92,10 @@ int main() {
   const dom::El prio = root.querySelector(".hud .assist .prio");
   assert(roundel && zone && prio);
 
+  double now = 1;
   for (const char* mode : {"keys", "touch"}) {
     input.mode = mode;
     hud.setInputMode(mode);
-    double now = 1;
     // a few frames: the roundel is written anew on each (too fast: "over"; no limit: "none")
     for (const double kmh : {38.0, 70.0, 38.0}) {
       HudState s = drive(50, 30, true);
