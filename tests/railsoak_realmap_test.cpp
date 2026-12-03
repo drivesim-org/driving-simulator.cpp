@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// LINK: game sim world core platform
 /**
  * Issue #3 item 10 (2.2.0): the trams of the timetable on the real map, round many stops, for a long while –
  * none of them stands still for good between its stops.  (Without the map the case is left out.)

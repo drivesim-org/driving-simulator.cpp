@@ -147,7 +147,60 @@ void playersTram() {
 
 }  // namespace
 
+/** A polyline of track through the corners given (x, z, …), a point every 5 m. */
+RailJson line(const std::vector<double>& xz, const std::vector<int>& a, const std::vector<int>& b) {
+  RailJson r;
+  r.k = RAIL_TRAM;
+  for (size_t k = 0; k + 3 < xz.size(); k += 2) {
+    const RailJson seg = piece(xz[k], xz[k + 1], xz[k + 2], xz[k + 3]);
+    for (size_t i = k == 0 ? 0 : 3; i < seg.p.size(); i++) r.p.push_back(seg.p[i]);
+  }
+  r.a = a;
+  r.b = b;
+  return r;
+}
+
+/**
+ * 2.2.0 (issue #3 item 10: "a tram stopped between stops and then did not drive any more"): a single track between two
+ * stretches of double track, a tram coming to it from each end at the same time – they met nose to nose on it and
+ * stood there for good (1.7.7 too).  Now the one that comes second waits before the switch until the other is out.
+ */
+void singleTrack() {
+  std::printf("a single track, a tram coming from each end: one waits at the switch, both get through\n");
+  // 0, 1: the double track in the west (1 swings in to the switch at 0, 0); 2: the single track; 3, 4: the double track in the east
+  RailTraffic t({line({-400, 0, 0, 0}, {}, {3, 4}), line({-400, 4, -30, 4, 0, 0}, {}, {1, 4}), line({0, 0, 600, 0}, {1, 3}, {6, 8}),
+                 line({600, 0, 630, -4, 1000, -4}, {5, 8}, {}), line({600, 0, 630, 4, 1000, 4}, {5, 6}, {})},
+                seeded);
+  t.target = 0;
+  t.far = 1e9;
+  ok(t.net.paths[2].way == 0 && t.net.paths[0].way != 0 && t.net.paths[3].way != 0, "the middle piece is a single track, the others double");
+  RailVehicle* east = t.spawnAt(0, 300, 1);
+  RailVehicle* west = t.spawnAt(3, 100, -1);
+  assert(east && west);
+  const int eastId = east->id, westId = west->id;
+  double worst = 0, longest = 0, still = 0;
+  bool eastThrough = false, westThrough = false;
+  for (int i = 0; i < 60 * 240 && !(eastThrough && westThrough); i++) {
+    t.update(1.0 / 60, far);
+    const RailVehicle* e = t.byId(eastId);
+    const RailVehicle* w = t.byId(westId);
+    if (!e || !w) break;
+    worst = std::max(worst, overlap(*e, *w));
+    // (through: its rear end beyond the switch at the other end)
+    if (e->cars.back().x > 640) eastThrough = true;
+    if (w->cars.back().x < -40) westThrough = true;
+    still = e->speed < 0.05 && w->speed < 0.05 ? still + 1.0 / 60 : 0;
+    longest = std::max(longest, still);
+  }
+  char what[160];
+  std::snprintf(what, sizeof what, "both through the single track within four minutes (east-bound %d, west-bound %d; both standing for %.0f s at most)", eastThrough, westThrough, longest);
+  ok(eastThrough && westThrough, what);
+  std::snprintf(what, sizeof what, "they did not run into each other (deepest %.2f m)", worst);
+  ok(worst < 0.3, what);
+}
+
 int main() {
+  singleTrack();
   oneTrack();
   crossing();
   playersTram();
