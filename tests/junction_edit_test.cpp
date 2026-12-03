@@ -26,6 +26,7 @@
 #include "platform/dom.h"
 #include "platform/native/dom_native.h"
 #include "sim/pedestrians.h"
+#include "world/roadfeatures.h"
 #include "town.h"
 #include "townplace.h"
 #include "ui/editor/junction.h"
@@ -251,7 +252,7 @@ void zebras() {
   CHECK(e && e->xings.size() == 1 && std::abs(e->xings[0].s - mid) < 0.02, "there (%.2f)", e && !e->xings.empty() ? e->xings[0].s : -1);
   CHECK(p.ed->selected && p.ed->selected->kind == "edge" && p.ed->selected->ref.n == street, "the road stays selected");
   ed::RoadRegen* rr = p.ed->roadRegen();
-  CHECK(rr && rr->made() >= 1, "the road is made anew in the picture (its stripes)");
+  CHECK(rr && rr->made() && rr->roads() >= 1, "the road is made anew in the picture (its stripes)");
   const std::vector<ed::RoadFeature> feats = ed::roadFeatures(*e);
   CHECK(feats.size() == 1 && feats[0].kind == "zebra" && feats[0].index == 0, "the strip lists it");
   CHECK(p.ed->moveRoadFeature("zebra", 0, mid + 6), "moved along");
