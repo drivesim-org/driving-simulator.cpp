@@ -2585,5 +2585,7 @@
 "signInfo.motorway":"Autoroute ou route pour automobiles : réservée aux véhicules à moteur pouvant dépasser 60 km/h – arrêt, demi-tour et marche arrière interdits.",
 "signInfo.town":"Panneau d'entrée d'agglomération : l'agglomération commence – à partir d'ici 50 km/h au plus, sauf indication contraire.",
 "signInfo.info":"Panneau d'indication : il vous renseigne sur la route ou l'itinéraire ; s'il fixe aussi une règle, respectez-la.",
-"signInfo.panel":"Panonceau : il limite ou complète le panneau au-dessus – par exemple une heure, une distance ou les véhicules concernés."
+"signInfo.panel":"Panonceau : il limite ou complète le panneau au-dessus – par exemple une heure, une distance ou les véhicules concernés.",
+"v.planeCrash.title":"L'avion s'est écrasé",
+"v.planeCrash.why":"Un crash met fin au vol. Posez-vous en douceur sur les roues principales, ailes à plat, et respectez les limites de vitesse de l'avion."
 }

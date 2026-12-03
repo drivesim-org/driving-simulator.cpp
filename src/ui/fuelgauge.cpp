@@ -16,7 +16,8 @@ std::string fuelPercent(double share) {
 
 std::string fuelShown(double share) {
   const double n = std::isfinite(share) ? std::max(0.0, std::min(100.0, share * 100)) : 0;
-  return toFixed(n, n >= 10 ? 0 : 1) + "%";
+  // (2.2.0, issue #3 item 2: whole percent also below 10 % – no digits after the decimal point anywhere)
+  return toFixed(n, 0) + "%";
 }
 
 FuelGauge::FuelGauge(const std::string& title, const std::string& lowTitle, const std::string& onText, const std::string& offText)
@@ -47,7 +48,7 @@ void FuelGauge::update(std::optional<double> share, bool low, bool burning) {
   const double n = std::max(0.0, std::min(100.0, *share * 100));
   bar.style("width", toFixed(n, 0) + "%");
   el.toggleClass("low", low);
-  // (the amount, visible: "9.5 %" beside the bar)
+  // (the amount, visible: "62%" beside the bar)
   amount.textContent(pct);
   // the amount and whether fuel is burnt: "Fuel — 62% · fuel consumption off" ("Fuel low …" when the reserve is reached)
   const std::string& use = burning ? onText : offText;

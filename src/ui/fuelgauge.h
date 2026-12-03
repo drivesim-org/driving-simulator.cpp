@@ -11,6 +11,7 @@
  * 2.1.3 (issue #2): the tooltip and the accessible name are rounded as the amount beside the bar
  * ("Fuel — 62%", "9.5%" in the reserve – three decimals said nothing a player could use) and say
  * whether the fuel simulation is on: "Fuel — 62% · fuel consumption off".
+ * 2.2.0 (issue #3 item 2): no decimal below 10 % either ("10%", not "9.5%").
  */
 #pragma once
 
@@ -24,7 +25,7 @@ namespace fs {
 /** The tank's share (0 … 1) as a percentage to three decimals: "9.536". */
 std::string fuelPercent(double share);
 
-/** 2.1.3: the tank's share as the gauge shows it: whole percent, one decimal below 10 % ("62%", "9.5%"). */
+/** 2.1.3: the tank's share as the gauge shows it – 2.2.0 (issue #3 item 2): whole percent always ("62%", "10%", "0%"). */
 std::string fuelShown(double share);
 
 class FuelGauge {

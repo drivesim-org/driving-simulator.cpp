@@ -138,5 +138,7 @@
   "signInfo.motorway": "Autosnelweg of autoweg: alleen voor motorvoertuigen die sneller dan 60 km/h kunnen – stoppen, keren en achteruitrijden verboden.",
   "signInfo.town": "Plaatsnaambord: de bebouwde kom begint – vanaf hier hooguit 50 km/h, tenzij borden iets anders aangeven.",
   "signInfo.info": "Informatiebord: het vertelt je iets over de weg of de route; als het ook een regel geeft, houd je daaraan.",
-  "signInfo.panel": "Onderbord: het beperkt of vult het bord erboven aan – bijvoorbeeld met een tijd, een afstand of de voertuigen waarvoor het geldt."
+  "signInfo.panel": "Onderbord: het beperkt of vult het bord erboven aan – bijvoorbeeld met een tijd, een afstand of de voertuigen waarvoor het geldt.",
+  "v.planeCrash.title": "Het vliegtuig is neergestort",
+  "v.planeCrash.why": "Een crash beëindigt de vlucht. Zet zacht neer op de hoofdwielen met de vleugels horizontaal, en blijf binnen de snelheidsgrenzen van het vliegtuig."
 }

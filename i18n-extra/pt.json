@@ -138,5 +138,7 @@
   "signInfo.motorway": "Autoestrada ou via rápida: só para veículos a motor que passem dos 60 km/h – proibido parar, inverter a marcha ou fazer marcha atrás.",
   "signInfo.town": "Placa de localidade: começa a localidade – a partir daqui no máximo 50 km/h, salvo sinalização em contrário.",
   "signInfo.info": "Sinal de informação: informa sobre a via ou o caminho à frente; se também fixar uma regra, cumpra-a.",
-  "signInfo.panel": "Placa adicional: limita ou completa o sinal por cima – por exemplo com um horário, uma distância ou os veículos a que se aplica."
+  "signInfo.panel": "Placa adicional: limita ou completa o sinal por cima – por exemplo com um horário, uma distância ou os veículos a que se aplica.",
+  "v.planeCrash.title": "O avião caiu",
+  "v.planeCrash.why": "Um acidente termina o voo. Aterre suavemente sobre as rodas principais, com as asas niveladas, e respeite os limites de velocidade do avião."
 }

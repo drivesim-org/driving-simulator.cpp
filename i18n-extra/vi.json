@@ -138,5 +138,7 @@
   "signInfo.motorway": "Đường cao tốc hoặc đường dành cho ô tô: chỉ dành cho xe cơ giới chạy được trên 60 km/h – cấm dừng, quay đầu và lùi xe.",
   "signInfo.town": "Biển bắt đầu khu dân cư: khu dân cư bắt đầu – từ đây tối đa 50 km/h, trừ khi biển báo quy định khác.",
   "signInfo.info": "Biển chỉ dẫn: cho bạn biết về con đường hoặc lộ trình phía trước; nếu biển còn đặt ra quy định, hãy tuân theo.",
-  "signInfo.panel": "Biển phụ: giới hạn hoặc bổ sung cho biển phía trên – chẳng hạn thời gian, khoảng cách hoặc loại xe áp dụng."
+  "signInfo.panel": "Biển phụ: giới hạn hoặc bổ sung cho biển phía trên – chẳng hạn thời gian, khoảng cách hoặc loại xe áp dụng.",
+  "v.planeCrash.title": "Máy bay đã rơi",
+  "v.planeCrash.why": "Một vụ rơi sẽ kết thúc chuyến bay. Hạ cánh nhẹ nhàng bằng các bánh chính với cánh thăng bằng, và giữ trong giới hạn tốc độ của máy bay."
 }

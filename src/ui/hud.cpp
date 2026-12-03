@@ -522,7 +522,8 @@ void Hud::update(const HudState& s, double now) {
     if (rules && s.limit >= 0) {
       roundel.style("display", "");
       const bool none = s.limit == 0;
-      roundel.className(std::string("roundel") + (none ? " none" : "") + (!none && s.speedKmh > s.limit + 6 ? " over" : ""));
+      // (2.2.0, issue #3 item 9: the class name written anew keeps "signtap" – without it the browser let a tap through)
+      roundel.className(std::string("roundel signtap") + (roundel.hasClass("has-sign") ? " has-sign" : "") + (none ? " none" : "") + (!none && s.speedKmh > s.limit + 6 ? " over" : ""));
       const std::string word = none ? t("limitNone") : s.zone == 7 ? t("walk") : "";
       const std::string shown = !word.empty() ? word : jsStr(s.limit);
       if (shown != roundelText) {
