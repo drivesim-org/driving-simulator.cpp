@@ -77,6 +77,15 @@ const Drawing DRAWINGS[] = {
     {"play", "<path d='M7 4l12 8-12 8V4z'/>"},
     {"pause", "<path d='M8 5v14M16 5v14' stroke-width='3'/>"},
     {"works", "<path d='M12 4l9 16H3L12 4z'/><path d='M12 10v5M12 17.5h.01'/>"},
+    // --- lane A (R2): a road's structure ---
+    // (its middle line bent, with points to pull; cut by scissors; two roads made one; two junctions made one; both directions one road; a new road)
+    {"reshape", "<path d='M3 19c4-1 4-12 9-12s5 9 9 8'/><circle cx='3' cy='19' r='1.6'/><circle cx='12' cy='7' r='1.6'/><circle cx='21' cy='15' r='1.6'/>"},
+    {"cut", "<circle cx='6' cy='7' r='3'/><circle cx='6' cy='17' r='3'/><path d='M8.5 8.5L20 18M8.5 15.5L20 6'/>"},
+    {"join", "<path d='M3 12h7M14 12h7'/><path d='M10 8l4 4-4 4'/>"},
+    {"weld", "<circle cx='12' cy='12' r='3'/><path d='M3 4l6.5 6M21 4l-6.5 6M12 15v6'/>"},
+    {"merge", "<path d='M6 3v6c0 3 6 4 6 7v5M18 3v6c0 3-6 4-6 7'/>"},
+    {"road", "<path d='M7 21L10 3M17 21L14 3'/><path d='M12 6v2M12 11v2M12 16v2'/>"},
+    // --- lane A (R2): end ---
 };
 
 }  // namespace
