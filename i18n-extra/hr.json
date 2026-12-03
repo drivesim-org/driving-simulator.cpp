@@ -138,5 +138,7 @@
   "signInfo.motorway": "Autocesta ili brza cesta: samo za motorna vozila koja mogu voziti brže od 60 km/h – zabranjeno je zaustavljanje, okretanje i vožnja unatrag.",
   "signInfo.town": "Ploča naselja: počinje naselje – odavde najviše 50 km/h, osim ako znakovi ne pokazuju drukčije.",
   "signInfo.info": "Znak obavijesti: obavještava o cesti ili putu ispred; ako ujedno određuje pravilo, pridržavaj ga se.",
-  "signInfo.panel": "Dopunska ploča: ograničava ili dopunjuje znak iznad nje – primjerice vremenom, udaljenošću ili vozilima na koja se odnosi."
+  "signInfo.panel": "Dopunska ploča: ograničava ili dopunjuje znak iznad nje – primjerice vremenom, udaljenošću ili vozilima na koja se odnosi.",
+  "v.planeCrash.title": "Zrakoplov se srušio",
+  "v.planeCrash.why": "Pad završava let. Nježno se spustite na glavne kotače s krilima u ravnini i držite se ograničenja brzine zrakoplova."
 }

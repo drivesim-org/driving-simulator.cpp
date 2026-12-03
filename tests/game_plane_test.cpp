@@ -19,6 +19,7 @@
 #include <string>
 
 #include "game/game.h"
+#include "i18n/index.h"
 #include "input/input.h"
 #include "platform/dom.h"
 #include "platform/glhost.h"
@@ -27,6 +28,8 @@
 #include "render/plane.h"
 #include "sim/autopilot.h"
 #include "sim/flight.h"
+#include "sim/rules.h"
+#include "ui/hud.h"
 #include "world/types.h"
 
 using namespace fs;
@@ -56,7 +59,8 @@ int main() {
     return 0;
   }
 
-  Game game(dom::el("canvas"), dom::el("div"));
+  const dom::El ui = dom::el("div");
+  Game game(dom::el("canvas"), ui);
   plat::native::wait(game.boot(URLSearchParams("?vehicle=plane&start=free")));
   game.looping = false;
   double now = plat::nowMs();
@@ -113,6 +117,23 @@ int main() {
 
   const std::string info = game.debugInfo();
   CHECK(info.find("\"state\":\"drive\"") != std::string::npos, "debugInfo: %s", info.c_str());
+
+  // 2.2.0 (issue #3 item 1): a crash counts – the flight ends (4 s after it) with the crash among its faults, a failure,
+  // never "No faults – well done!" (1.7.7 said that too: its crash was only a message)
+  a.crashed = CrashKind::impact;
+  for (int i = 0; i < 60 * 8 && game.state != "result"; i++) picture();
+  CHECK(game.state == "result", "state %s after the crash", game.state.c_str());
+  CHECK(game.lastResult != nullptr, "no result after the crash");
+  if (game.lastResult) {
+    const ResultSummary& r = *game.lastResult;
+    bool crash = false;
+    for (const Violation& v : r.log) crash = crash || (v.id == "planeCrash" && v.severity == "fail");
+    CHECK(crash, "the crash is not among the %zu faults of the result", r.log.size());
+    CHECK(r.points >= 10, "a crash is worth %d points", r.points);
+    const std::string shown = ui.textContent();
+    CHECK(shown.find(tr("noFaults", "de")) == std::string::npos, "the result says: %s", tr("noFaults", "de").c_str());
+    CHECK(shown.find(violationTitle("planeCrash", "de", {})) != std::string::npos, "the result does not name the crash");
+  }
 
   if (failures) {
     std::printf("%d failed\n", failures);

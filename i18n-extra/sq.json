@@ -138,5 +138,7 @@
   "signInfo.motorway": "Autostradë ose rrugë e shpejtë: vetëm për automjete që ecin më shpejt se 60 km/h – ndalohen ndalimi, kthimi dhe ecja mbrapsht.",
   "signInfo.town": "Tabela e vendbanimit: fillon zona e banuar – që këtu jo më shumë se 50 km/h, përveç kur shenjat thonë ndryshe.",
   "signInfo.info": "Shenjë informuese: të tregon për rrugën ose drejtimin përpara; nëse vendos edhe një rregull, zbatoje.",
-  "signInfo.panel": "Tabelë plotësuese: e kufizon ose e plotëson shenjën sipër – për shembull me një orar, një distancë ose automjetet për të cilat vlen."
+  "signInfo.panel": "Tabelë plotësuese: e kufizon ose e plotëson shenjën sipër – për shembull me një orar, një distancë ose automjetet për të cilat vlen.",
+  "v.planeCrash.title": "Avioni u rrëzua",
+  "v.planeCrash.why": "Një rrëzim e përfundon fluturimin. Uluni butë mbi rrotat kryesore me krahët në nivel dhe qëndroni brenda kufijve të shpejtësisë së avionit."
 }

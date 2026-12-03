@@ -138,5 +138,7 @@
   "signInfo.motorway": "Otoyol veya ekspres yol: yalnızca 60 km/sa'ten hızlı gidebilen motorlu taşıtlar için – durmak, dönmek ve geri gitmek yasak.",
   "signInfo.town": "Yerleşim yeri levhası: yerleşim alanı başlar – işaretler aksini göstermedikçe buradan itibaren en fazla 50 km/sa.",
   "signInfo.info": "Bilgi işareti: ilerideki yol ya da güzergâh hakkında bilgi verir; bir kural da koyuyorsa ona uyun.",
-  "signInfo.panel": "Ek levha: üstündeki işareti sınırlar ya da tamamlar – örneğin bir saat, bir mesafe ya da geçerli olduğu araçlar."
+  "signInfo.panel": "Ek levha: üstündeki işareti sınırlar ya da tamamlar – örneğin bir saat, bir mesafe ya da geçerli olduğu araçlar.",
+  "v.planeCrash.title": "Uçak düştü",
+  "v.planeCrash.why": "Bir kaza uçuşu sona erdirir. Kanatlar düzken ana tekerlekler üzerine yumuşakça teker koyun ve uçağın hız sınırları içinde kalın."
 }

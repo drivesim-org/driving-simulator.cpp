@@ -288,6 +288,12 @@ class Editor {
   /** A road / junction as a patch names it (a road a patch made: by the patch's name for it). */
   patch::Ref roadRef(const Edge& e) const;
   patch::Ref junctionRef(const Node& n) const;
+  /**
+   * (R2, the section strip) Every road selected gets what `change` says of it (the members of its record to set –
+   * editor/tools/section.h `sectionChange`; empty: nothing), the junctions at their ends follow a change of width as
+   * for the inspector's rows: one step.  False: nothing changes.
+   */
+  bool changeRoads(const std::function<Json(const Thing& road)>& change);
   // --- lane A (R2): end ---
 
   // --- lane C (R3): junctions and what lies along a road (editor/tools/junction_edit.cpp, editor/tools/junction.h) ---

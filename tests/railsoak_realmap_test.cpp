@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Issue #3 item 10 (2.2.0): the trams of the timetable on the real map, round many stops, for a long while –
+ * none of them stands still for good between its stops.  (Without the map the case is left out.)
+ */
+#include <cmath>
+#include <cstdio>
+#include <map>
+
+#include "game/timedtransit.h"
+#include "sim/rail.h"
+#include "sim/timetable.h"
+#include "tests/game_realmap.h"
+#include "world/stops.h"
+
+using namespace fs;
+
+namespace {
+
+uint32_t seed = 4711;
+double seeded() {
+  seed = seed * 1103515245u + 12345u;
+  return static_cast<double>((seed >> 8) & 0xffffff) / 16777216.0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  const std::string dir = realMapDir();
+  if (dir.empty()) {
+    std::printf("(no map: left out)\n");
+    return 0;
+  }
+  std::shared_ptr<MapLoader> map = plat::native::wait(MapLoader::open(diskFiles(dir)));
+  const auto rails = plat::native::wait(map->rails());
+  const auto linesJson = plat::native::wait(map->lines());
+  const auto ttJson = plat::native::wait(map->timetable());
+  const auto stopsJson = plat::native::wait(map->stops());
+  if (!rails || !linesJson || !ttJson || !stopsJson) {
+    std::printf("(map without tracks, lines, timetable or stops: left out)\n");
+    return 0;
+  }
+  int failures = 0;
+  const auto ok = [&](bool c, const std::string& what) {
+    std::printf("  %s %s\n", c ? "ok  " : "FAIL", what.c_str());
+    if (!c) failures++;
+  };
+  std::unique_ptr<Timetable> tt = parseTimetable(*ttJson, linesJson.get());
+  Stops stops(*stopsJson);
+  RailTraffic t(*rails, seeded);
+  {
+    std::vector<RailLine> list;
+    for (const LineJson& l : linesJson->lines) {
+      RailLine r{l.ref, l.from, l.to, l.colour, l.kind, {}};
+      for (const auto& [p, d] : l.paths) r.seq.push_back(PathDir{p, d > 0 ? 1 : -1});
+      list.push_back(std::move(r));
+    }
+    t.setLines(std::move(list));
+  }
+  // a weekday morning within the timetables' days (Wednesday 25 November 2026, 07:30 in Kassel)
+  double nowMs = 1795588200000.0;
+  TramScheduleHost h;
+  h.timetable = [&] { return tt.get(); };
+  h.lines = [&] { return linesJson.get(); };
+  h.rail = [&]() -> RailTraffic& { return t; };
+  h.nowMs = [&] { return nowMs; };
+  std::unique_ptr<RailSchedule> sch = tramSchedule(std::move(h));
+  t.schedule = sch.get();
+  t.target = 8;
+
+  const double minutes = argc > 1 ? std::atof(argv[1]) : 20;
+  const double DT = 0.1;
+  std::vector<const StopPlace*> where;
+  {
+    std::vector<StopPlace*> tram = stops.tramPlaces();
+    for (size_t i = 0; i < tram.size(); i += 12) where.push_back(tram[i]);
+  }
+  double longest = 0;
+  std::string worstText;
+  int stuck = 0;
+  for (const StopPlace* p : where) {
+    t.clear();
+    std::map<int, double> standing;
+    // (the player – a point, without a car – beside the stop, off the tracks: it is an obstacle for the trams)
+    const auto offTrack = [&](double x, double z) {
+      for (const RailPath& rp : t.net.paths)
+        for (size_t k = 0; k < rp.pts.size(); k += 3)
+          if (std::hypot(rp.pts[k] - x, rp.pts[k + 2] - z) < 12) return false;
+      return true;
+    };
+    double px = p->x, pz = p->z;
+    for (int k = 0; k < 16 && !offTrack(px, pz); k++) {
+      px = p->x + std::cos(k * 0.785) * (20 + k * 4);
+      pz = p->z + std::sin(k * 0.785) * (20 + k * 4);
+    }
+    const RailPlayer player{px, 0, pz, 0, 0, 0};
+    double here = 0;
+    for (int i = 0; i < static_cast<int>(minutes * 60 / DT); i++) {
+      nowMs += DT * 1000;
+      t.update(DT, player);
+      for (const auto& v : t.vehicles) {
+        double& s = standing[v->id];
+        s = v->speed < 0.05 && v->dwell <= 0 ? s + DT : 0;
+        if (s > here) here = s;
+        if (s > longest) {
+          longest = s;
+          char buf[400];
+          std::snprintf(buf, sizeof buf, "tram %d (trip %s) at %s: piece %d at %.1f dir %d, blocked %d, retire %d, crossings asked %zu, front %.1f, %.1f", v->id, v->trip.c_str(),
+                        p->name.c_str(), v->path, v->s, v->dir, v->blocked, v->retire, v->crossingsAhead.size(), v->cars[0].x, v->cars[0].z);
+          worstText = buf;
+        }
+      }
+    }
+    if (here > 180) stuck++;
+    std::printf("  %-34s longest stand between stops %.0f s\n", p->name.c_str(), here);
+  }
+  std::printf("  worst: %.0f s – %s\n", longest, worstText.c_str());
+  char what[200];
+  std::snprintf(what, sizeof what, "round %zu stops, %.0f min each: no tram stood still between stops for good (%d places with one standing > 180 s)", where.size(), minutes, stuck);
+  ok(stuck == 0, what);
+  return failures ? 1 : 0;
+}

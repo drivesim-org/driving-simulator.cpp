@@ -32,7 +32,7 @@ void Game::headlights(double dt, VehicleModel* model) {
   BeamFrame f;
   f.dt = drive ? dt : 0;
   f.driving = driving;
-  f.judged = drive && !(demo && demo->active) && !opens.passenger() && !rules->yard;
+  f.judged = drive && !(demo && demo->active) && !opens.passenger() && !rules->yard && !rules->site;
   f.root = model ? model->root.get() : nullptr;
   f.front = def->outline.front;
   f.height = def->model == "motorcycle" ? 1 : def->model == "car" ? 0.68 : 0.95;

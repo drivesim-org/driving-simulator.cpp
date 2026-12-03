@@ -2585,5 +2585,7 @@
 "signInfo.motorway":"Autostrada o strada extraurbana principale: solo per veicoli a motore che superano i 60 km/h – vietati fermata, inversione e retromarcia.",
 "signInfo.town":"Cartello di località: inizia il centro abitato – da qui al massimo 50 km/h, salvo diversa indicazione.",
 "signInfo.info":"Segnale di indicazione: ti informa sulla strada o sul percorso; se stabilisce anche una regola, rispettala.",
-"signInfo.panel":"Pannello integrativo: limita o completa il segnale sopra – ad esempio con un orario, una distanza o i veicoli a cui si applica."
+"signInfo.panel":"Pannello integrativo: limita o completa il segnale sopra – ad esempio con un orario, una distanza o i veicoli a cui si applica.",
+"v.planeCrash.title":"L'aereo si è schiantato",
+"v.planeCrash.why":"Uno schianto pone fine al volo. Tocca terra dolcemente sulle ruote principali, con le ali livellate, e rispetta i limiti di velocità dell'aereo."
 }

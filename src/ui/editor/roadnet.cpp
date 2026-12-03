@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "ui/editor/icons.h"
+#include "ui/editor/section.h"
 
 namespace fs::ed {
 
@@ -28,7 +29,7 @@ double pieceDistance(const std::vector<double>& p, size_t i, double x, double z,
 
 }  // namespace
 
-RoadNetTool::RoadNetTool(RoadNetHost host_) : host(std::move(host_)) {}
+RoadNetTool::RoadNetTool(RoadNetHost host_) : host(std::move(host_)) { section = std::make_shared<SectionStrip>(host); }
 
 std::string RoadNetTool::t(const std::string& key, const TrParams& params) const { return host.t ? host.t(key, params) : key; }
 
@@ -264,6 +265,15 @@ std::vector<ShellOutline> RoadNetTool::outlines() const {
 void RoadNetTool::inspector(const dom::El& into, const Thing& thing) {
   Editor& ed = *host.editor;
   if (thing.kind != "edge" || !thing.editable() || !ed.host().map || !ed.host().map->pieces) return;
+  // the section strip: at the top of the sheet, under its head
+  {
+    const dom::El strip = el("div", "ed-sec-wrap");
+    section->draw(strip, thing);
+    const dom::El head = into.querySelector(".ed-head");
+    const dom::El next = head ? head.nextElementSibling() : dom::El();
+    if (next) into.insertBefore(strip, next);
+    else into.append(strip);
+  }
   const dom::El acts = el("div", "ed-actions ed-road-structure");
   const Edge* e = ed.others.empty() && thing.ref.n >= 0 ? ed.host().map->world.edges[thing.ref.n] : nullptr;
   // (a message of the last action stays with the road it was about)

@@ -2585,5 +2585,7 @@
 "signInfo.motorway":"Jalan tol atau jalan ekspres: hanya untuk kendaraan bermotor yang mampu melaju lebih dari 60 km/jam – dilarang berhenti, berbalik arah, atau mundur.",
 "signInfo.town":"Papan nama kota: kawasan permukiman dimulai – mulai di sini paling cepat 50 km/jam, kecuali rambu menyatakan lain.",
 "signInfo.info":"Rambu petunjuk: memberi tahu tentang jalan atau rute di depan; bila juga menetapkan aturan, patuhilah.",
-"signInfo.panel":"Papan tambahan: membatasi atau melengkapi rambu di atasnya – misalnya waktu, jarak, atau kendaraan yang dikenai."
+"signInfo.panel":"Papan tambahan: membatasi atau melengkapi rambu di atasnya – misalnya waktu, jarak, atau kendaraan yang dikenai.",
+"v.planeCrash.title":"Pesawat jatuh",
+"v.planeCrash.why":"Kecelakaan mengakhiri penerbangan. Mendaratlah dengan lembut di roda utama dengan sayap datar, dan tetap dalam batas kecepatan pesawat."
 }

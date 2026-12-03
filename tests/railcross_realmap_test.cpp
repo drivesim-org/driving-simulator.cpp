@@ -4,9 +4,10 @@
  * when the rail traffic is made, and round the busiest of them the trams of the traffic, ten minutes of play,
  * neither run into each other nor wait for ever before one.  (Without the map the case is left out.)
  *
- * Not held here: two trams running at each other on a single track (without a timetable the traffic sends them
- * either way) – or one turning back at the end of its line into the one behind it – stand nose to nose for good,
- * as in 1.7.7; the test prints how deep they got.
+ * Two trams running at each other on a single track (without a timetable the traffic sends them either way) – or one
+ * turning back at the end of its line into the one behind it – stood nose to nose for good, as in 1.7.7; since 2.2.0
+ * (issue #3 item 10) one waits before a single track held the other way, and one that stands nose to nose all the
+ * same changes ends after a while (railcollide_test).  The test prints how deep two running at each other got.
  */
 #include <chrono>
 #include <cmath>

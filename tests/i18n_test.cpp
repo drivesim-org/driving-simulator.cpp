@@ -1087,7 +1087,9 @@ void theCitations() {
         return i == s.size();
       };
       const bool known = (startsWith(page, "stvo_2013/__") && digits(page, 12, true)) || (startsWith(page, "stvo_2013/anlage_") && page.size() == 18 && digits(page, 17, false)) ||
-                         (startsWith(page, "fev_2010/anlage_") && page.size() == 17 && digits(page, 16, false)) || (startsWith(page, "strabbo_1987/__") && digits(page, 15, false));
+                         (startsWith(page, "fev_2010/anlage_") && page.size() == 17 && digits(page, 16, false)) || (startsWith(page, "strabbo_1987/__") && digits(page, 15, false)) ||
+                         // 2.2.0 (issue #3 item 1): the aeroplane's crash cites the air traffic regulations
+                         (startsWith(page, "luftvo_2015/__") && digits(page, 14, false));
       OK(known, id + ": " + u);
     }
     EQ(whole, ref, id + ": nothing of the citation is lost");

@@ -2585,5 +2585,7 @@
 "signInfo.motorway":"Autostradă sau drum expres: numai pentru autovehicule care pot depăși 60 km/h – oprirea, întoarcerea și mersul înapoi sunt interzise.",
 "signInfo.town":"Indicator de localitate: începe localitatea – de aici cel mult 50 km/h, dacă indicatoarele nu arată altceva.",
 "signInfo.info":"Indicator de informare: te informează despre drumul sau traseul din față; dacă stabilește și o regulă, respect-o.",
-"signInfo.panel":"Plăcuță adițională: restrânge sau completează indicatorul de deasupra – de exemplu cu o oră, o distanță sau vehiculele cărora li se aplică."
+"signInfo.panel":"Plăcuță adițională: restrânge sau completează indicatorul de deasupra – de exemplu cu o oră, o distanță sau vehiculele cărora li se aplică.",
+"v.planeCrash.title":"Avionul s-a prăbușit",
+"v.planeCrash.why":"O prăbușire încheie zborul. Aterizați lin pe roțile principale, cu aripile orizontale, și respectați limitele de viteză ale avionului."
 }

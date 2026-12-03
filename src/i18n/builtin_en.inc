@@ -2586,5 +2586,7 @@ R"FSLANG({
 "signInfo.motorway":"Motorway or expressway: only for motor vehicles that can go faster than 60 km/h – no stopping, turning or reversing.",
 "signInfo.town":"Town sign: the built-up area begins – from here on at most 50 km/h, unless signs say otherwise.",
 "signInfo.info":"Information sign: it tells you about the road or the way ahead; where it also sets a rule, keep to it.",
-"signInfo.panel":"Additional panel: it narrows or adds to the sign above it – for example a time, a distance or the vehicles it applies to."
+"signInfo.panel":"Additional panel: it narrows or adds to the sign above it – for example a time, a distance or the vehicles it applies to.",
+"v.planeCrash.title":"The aeroplane crashed",
+"v.planeCrash.why":"A crash ends the flight. Touch down gently on the main wheels with the wings level, and keep within the aeroplane's speed limits."
 })FSLANG"

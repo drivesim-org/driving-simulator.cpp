@@ -437,7 +437,8 @@ Task<void> Game::boot(URLSearchParams q) {
     sh.message = [this](const std::string& t, const std::string& sub) { hud->message(t, sub); };
     sh.click = [this](const std::string& k) { audio->click(k); };
     sh.hideOverlay = [this] { hud->hideOverlay(); };
-    sh.yard = &rules->yard;
+    // (2.2.0, issue #3 item 5: the station's own flag – the road's rules rest there, a collision still counts)
+    sh.yard = &rules->site;
     sh.shadows = [this] { return settings.graphics.shadows != "off"; };
     services = std::make_unique<ServiceWorld>(std::move(sh));
   }

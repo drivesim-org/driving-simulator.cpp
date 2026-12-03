@@ -138,5 +138,7 @@
   "signInfo.motorway": "Autostrada lub droga ekspresowa: tylko dla pojazdów silnikowych zdolnych jechać szybciej niż 60 km/h – zakaz zatrzymywania, zawracania i cofania.",
   "signInfo.town": "Tablica miejscowości: zaczyna się obszar zabudowany – odtąd najwyżej 50 km/h, chyba że znaki stanowią inaczej.",
   "signInfo.info": "Znak informacyjny: informuje o drodze lub trasie przed tobą; jeśli przy tym ustala zasadę, stosuj się do niej.",
-  "signInfo.panel": "Tabliczka dodatkowa: ogranicza lub uzupełnia znak nad nią – na przykład o czas, odległość albo pojazdy, których dotyczy."
+  "signInfo.panel": "Tabliczka dodatkowa: ogranicza lub uzupełnia znak nad nią – na przykład o czas, odległość albo pojazdy, których dotyczy.",
+  "v.planeCrash.title": "Samolot się rozbił",
+  "v.planeCrash.why": "Katastrofa kończy lot. Przyziemiaj łagodnie na kołach głównych, ze skrzydłami w poziomie, i przestrzegaj ograniczeń prędkości samolotu."
 }

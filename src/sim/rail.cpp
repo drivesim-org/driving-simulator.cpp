@@ -23,6 +23,8 @@ constexpr double MAX_TURN_COS = 0.74;
 constexpr double PACE_MIN = 4;
 /** a tram whose trip has ended goes when it is further than this from the player (m) */
 constexpr double RETIRE_NEAR = 120;
+/** (2.2.0) how long a rail vehicle stands nose to nose with another before it gives way (s) */
+constexpr double HEAD_ON_GIVE = 30;
 /** a tram this far from where its trip is by the timetable (m) is put there anew, out of the player's sight */
 constexpr double MISPLACED = 300;
 
@@ -761,11 +763,13 @@ void RailTraffic::circles(const RailVehicle* skip, std::vector<RailObstacle>& ou
   }
 }
 
-void RailTraffic::trackPoints(const RailVehicle* skip, std::vector<RailObstacle>& out, double pad) const {
+void RailTraffic::trackPoints(const RailVehicle* skip, std::vector<RailObstacle>& out, double pad, std::vector<int>* owners) const {
   RailSample at;
+  if (owners) owners->clear();
   for (const auto& vp : vehicles) {
     const RailVehicle& v = *vp;
     if (&v == skip) continue;
+    const size_t had = out.size();
     const double r = v.consist->width / 2 + pad;
     const double length = consistLength(*v.consist);
     const Trail& t = v.trail;
@@ -788,7 +792,77 @@ void RailTraffic::trackPoints(const RailVehicle* skip, std::vector<RailObstacle>
       const int e = t.at(i);
       out.push_back(RailObstacle{t.x[static_cast<size_t>(e)], t.z[static_cast<size_t>(e)], r});
     }
+    if (owners) owners->insert(owners->end(), out.size() - had, v.id);
   }
+}
+
+RailTraffic::SingleStretch RailTraffic::singleAhead(const RailVehicle& v, double reach) const {
+  SingleStretch out;
+  const auto single = [&](int path) { return path >= 0 && path < static_cast<int>(net.paths.size()) && net.paths[static_cast<size_t>(path)].way == 0; };
+  if (!single(v.path) && v.path >= 0 && v.path < static_cast<int>(net.paths.size()) && (v.dir > 0 ? net.paths[static_cast<size_t>(v.path)].len - v.s : v.s) > reach) return out;
+  int cp = v.path;
+  double cs = v.s;
+  int cd = v.dir;
+  double dist = 0;
+  size_t planned = 0;
+  bool on = single(cp);
+  if (on) out.pieces.push_back(PathDir{cp, cd});
+  for (int guard = 0; guard < 80; guard++) {
+    if (cp < 0 || cp >= static_cast<int>(net.paths.size())) break;
+    const RailPath& p = net.paths[static_cast<size_t>(cp)];
+    dist += cd > 0 ? p.len - cs : cs;
+    // (not yet on one: only one that begins within reach; on one: as far as it goes – a few km at most)
+    if ((!on && dist > reach) || dist > 6000) break;
+    std::optional<PathDir> next;
+    if (planned < v.plan.size()) next = v.plan[planned];
+    planned++;
+    if (!next) next = routeNext(v, cp, cd);
+    if (!next) next = lineNext(v, cp, cd);
+    if (!next) {
+      const std::vector<RailNetwork::Way> w = net.waysOn(cp, cd, v.consist->tracks);
+      if (!w.empty()) next = PathDir{w[0].path, w[0].dir};
+    }
+    if (!next) {
+      // (a buffer at the end: it comes back along the stretch)
+      if (on) out.deadEnd = true;
+      break;
+    }
+    if (single(next->path)) {
+      if (!on) out.entry = dist;
+      on = true;
+      if (std::any_of(out.pieces.begin(), out.pieces.end(), [&](const PathDir& q) { return q.path == next->path && q.dir == next->dir; })) break;
+      out.pieces.push_back(*next);
+    } else if (on) break;
+    cp = next->path;
+    cd = next->dir;
+    cs = cd > 0 ? 0 : net.paths[static_cast<size_t>(cp)].len;
+  }
+  return out;
+}
+
+bool RailTraffic::singleTaken(const RailVehicle& v, const SingleStretch& st) const {
+  const auto against = [&](int path, int dir) {
+    for (const PathDir& q : st.pieces)
+      if (q.path == path && (st.deadEnd || q.dir != dir)) return true;
+    return false;
+  };
+  for (const auto& wp : vehicles) {
+    const RailVehicle& w = *wp;
+    if (&w == &v) continue;
+    if (against(w.path, w.dir)) return true;
+    // (what it holds ahead – not the player's tram: it is not stepped here, what it held when it was taken over is old)
+    if (!w.player)
+      for (const PathDir& q : w.singlesAhead)
+        if (against(q.path, q.dir)) return true;
+    // (its cars behind its front: the pieces of its trail as long as it is)
+    const Trail& t = w.trail;
+    const double length = consistLength(*w.consist);
+    for (int i = 0; i < t.count && t.since + i * TRAIL_STEP <= length + TRAIL_STEP; i++) {
+      const size_t e = static_cast<size_t>(t.at(i));
+      if (against(t.path[e], t.dir[e])) return true;
+    }
+  }
+  return false;
 }
 
 void RailTraffic::update(double dt, const RailPlayer& player, const std::vector<RailObstacle>& others) {
@@ -900,8 +974,27 @@ void RailTraffic::update(double dt, const RailPlayer& player, const std::vector<
     for (const RailObstacle& o : people)
       if (std::abs(o.x - v.cars[0].x) < 120 && std::abs(o.z - v.cars[0].z) < 120) obstacles.push_back(o);
     // (the other rail vehicles: along their tracks – one on the neighbouring track is not in the way; 2.1.2)
-    trackPoints(&v, obstacles, -0.15);
+    firstPoint_ = obstacles.size();
+    trackPoints(&v, obstacles, -0.15, &pointOwners_);
     step(v, dt, obstacles);
+  }
+  // (2.2.0, issue #3 item 10) one that has stood nose to nose with another long enough gives way – one at a time: it
+  // changes ends and, after the driver has walked through, goes back the way it came (to the switch, the passing
+  // place, and on: the timetable finds it a way to its next stop again); where it cannot (something behind it too)
+  // and the player is not near, it is taken out quietly – its trip is put in again where the timetable has it
+  for (size_t vi = 0; vi < vehicles.size(); vi++) {
+    RailVehicle& v = *vehicles[vi];
+    if (v.player || v.headOnT <= HEAD_ON_GIVE) continue;
+    v.headOnT = 0;
+    if (changeEnds(v)) {
+      // (it stands a little while, its doors shut, as the driver walks to the other end)
+      v.dwell = 15;
+      v.noStop = 0;
+      v.singlesAhead.clear();
+    } else if (std::hypot(v.cars[0].x - player.x, v.cars[0].z - player.z) > RETIRE_NEAR) {
+      vehicles.erase(vehicles.begin() + static_cast<long>(vi));
+    }
+    break;
   }
 }
 
@@ -985,6 +1078,7 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
   }
   double stopIn = INF;
   double blockIn = INF;
+  size_t blockedBy = obstacles.size();
   double endIn = INF;
   int cp = v.path;
   double cs = v.s;
@@ -998,10 +1092,12 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
     // a curve further on limits the speed now by what braking takes
     allowed = std::min(allowed, std::sqrt(tmp.cap * tmp.cap + 2 * c.brake * 0.7 * dist));
     if (dist > 1) {
-      for (const RailObstacle& o : obstacles) {
+      for (size_t oi = 0; oi < obstacles.size(); oi++) {
+        const RailObstacle& o = obstacles[oi];
         const double od = std::hypot(o.x - tmp.x, o.z - tmp.z);
         if (od < o.r + halfW + 0.25) {
           blockIn = std::min(blockIn, dist);
+          blockedBy = oi;
           break;
         }
       }
@@ -1057,6 +1153,34 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
     cs = cd > 0 ? 0 : net.paths[static_cast<size_t>(cp)].len;
   }
 
+  // ---- a single track ahead (2.2.0, issue #3 item 10): one direction at a time on it – it is held by the first that
+  // comes to it (and by one that stands on it); one coming the other way waits before it, before the switch where it
+  // begins (and asks for no crossing from there on, so that the one coming out can pass)
+  double singleIn = INF;
+  double singleRoom = 6;
+  {
+    const SingleStretch st = singleAhead(v, reach + 80);
+    if (st.pieces.empty()) v.singlesAhead.clear();
+    else if (st.entry <= 0 || !singleTaken(v, st)) v.singlesAhead = st.pieces;
+    else {
+      v.singlesAhead.clear();
+      singleIn = st.entry;
+      for (const auto& [xi, d] : xs)
+        if (std::abs(d - singleIn) < 2) singleRoom = std::max(singleRoom, net.crossings[static_cast<size_t>(xi)].r + 1);
+      std::erase_if(xs, [&](const std::pair<int, double>& x) { return x.second >= singleIn - singleRoom; });
+    }
+  }
+  // ---- nose to nose with another rail vehicle on one track: how long (RailTraffic::update lets it give way)
+  // (one coming at it brakes too: each keeps to its half of the gap – else the two closed it twice as fast as either
+  // braked for, and ran into each other)
+  bool headOn = false;
+  {
+    const size_t k = blockedBy >= firstPoint_ ? blockedBy - firstPoint_ : pointOwners_.size();
+    const RailVehicle* by = blockIn < INF && k < pointOwners_.size() ? byId(pointOwners_[k]) : nullptr;
+    headOn = by && !by->cars.empty() && std::cos(by->cars[0].yaw - v.cars[0].yaw) < -0.3;
+    v.headOnT = headOn && v.speed < 0.3 ? v.headOnT + dt : 0;
+  }
+
   // ---- the crossings of tracks ahead (2.1.2): one vehicle at a time over each – it takes those that are free, in turn,
   // and waits before the first that another holds or stands on (and before a crossing just before that one, too
   // close to stand between them, if it can still stop there)
@@ -1093,9 +1217,10 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
   const auto stopFor = [](double dd, double margin, double brake) { return std::sqrt(2 * brake * std::max(0.0, dd - margin)); };
   double target = allowed;
   if (crossIn < INF) target = std::min(target, stopFor(crossIn, 0.5, c.brake * 0.9));
+  if (singleIn < INF) target = std::min(target, stopFor(singleIn, singleRoom, c.brake * 0.9));
   if (stopIn < INF) target = std::min(target, stopFor(stopIn, 0.3, c.brake * 0.8));
   if (endIn < INF) target = std::min(target, stopFor(endIn, 1.5, c.brake * 0.8));
-  if (blockIn < INF) target = std::min(target, stopFor(blockIn, 4.5, c.brake * 1.6));
+  if (blockIn < INF) target = std::min(target, headOn ? stopFor(blockIn / 2, 2.5, c.brake * 1.9) : stopFor(blockIn, 4.5, c.brake * 1.6));
   // (a level crossing whose barriers are not down yet: it waits before it)
   const double holdIn = hold ? hold(v) : INF;
   if (holdIn < INF) target = std::min(target, stopFor(holdIn, 12, c.brake * 0.9));

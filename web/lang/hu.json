@@ -2585,5 +2585,7 @@
 "signInfo.motorway":"Autópálya vagy autóút: csak 60 km/h-nál gyorsabbra képes gépjárműveknek – megállni, megfordulni és tolatni tilos.",
 "signInfo.town":"Helységnévtábla: kezdődik a lakott terület – innen legfeljebb 50 km/h, hacsak tábla mást nem jelez.",
 "signInfo.info":"Tájékoztató tábla: az előtted lévő útról vagy irányról tájékoztat; ha szabályt is ad, tartsd be.",
-"signInfo.panel":"Kiegészítő tábla: a fölötte lévő táblát szűkíti vagy kiegészíti – például idővel, távolsággal vagy azokkal a járművekkel, amelyekre vonatkozik."
+"signInfo.panel":"Kiegészítő tábla: a fölötte lévő táblát szűkíti vagy kiegészíti – például idővel, távolsággal vagy azokkal a járművekkel, amelyekre vonatkozik.",
+"v.planeCrash.title":"A repülőgép lezuhant",
+"v.planeCrash.why":"A lezuhanás véget vet a repülésnek. Szálljon le finoman a főfutókra, vízszintes szárnyakkal, és tartsa be a repülőgép sebességkorlátait."
 }
