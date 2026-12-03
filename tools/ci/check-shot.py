@@ -7,7 +7,8 @@ screencap – docs/SDL.md.)  Fails (exit 1) unless the picture
   * has many distinct colours (a 3D world, not a black, empty or one-colour window),
   * differs between the sky (the top) and the ground (the lower middle),
   * has the HUD painted over it: the street-name block top left – a dark panel with light writing,
-    which neither the sky nor the ground there have.
+    or the instructor's notice in its place (a yellow or red panel with dark writing), which neither
+    the sky nor the ground there have – and the speed's white figures in the strip at the bottom.
 
 Only the standard library (zlib): PNGs of 8 bits a channel, grey/RGB/RGBA, not interlaced – what
 libpng (fahrsim-sdl --shot) and Android's screencap write.
@@ -105,16 +106,22 @@ def main():
     corner = region(0.0, 0.0, 0.30, 0.22)
     dark = sum(1 for p in corner if max(p) < 90) / len(corner)
     light = sum(1 for p in corner if min(p) > 200) / len(corner)
+    # (the notice: yellow, or red)
+    notice = sum(1 for p in corner if (p[0] > 190 and p[1] > 140 and p[2] < 90) or (p[0] > 170 and p[1] < 90 and p[2] < 90)) / len(corner)
+    strip = region(0.38, 0.86, 0.62, 0.99)
+    figures = sum(1 for p in strip if min(p) > 200) / len(strip)
+    street_block = (dark > 0.03 and light > 0.002) or (notice > 0.03 and dark > 0.003)
 
     checks = {
         "many colours (> 150 distinct, the commonest < 70 %)": distinct > 150 and commonest < 0.70,
         "sky and ground differ (> 60)": apart > 60,
-        "the HUD's street block top left (dark panel > 3 %, writing > 0.2 %)": dark > 0.03 and light > 0.002,
+        "the HUD: the street block (or the notice) top left, the speed's figures at the bottom": street_block and figures > 0.001,
     }
     facts = {
         "picture": path, "size": [w, h], "distinct colours": distinct, "commonest colour share": round(commonest, 3),
         "sky": [round(v) for v in sky], "ground": [round(v) for v in ground], "sky-ground difference": round(apart),
-        "corner dark share": round(dark, 4), "corner light share": round(light, 4),
+        "corner dark share": round(dark, 4), "corner light share": round(light, 4), "corner notice share": round(notice, 4),
+        "bottom strip white share": round(figures, 4),
         "checks": checks,
     }
     print(json.dumps(facts, indent=1, ensure_ascii=False))
