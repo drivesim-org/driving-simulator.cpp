@@ -65,6 +65,7 @@ void Ctx2D::ellipse(double x, double y, double rx, double ry, double rotation, d
 }
 void Ctx2D::rect(double x, double y, double w, double h) const { num(h_, Rect, x, y, w, h); }
 void Ctx2D::roundRect(double x, double y, double w, double h, double r) const { num(h_, RoundRect, x, y, w, h, r); }
+void Ctx2D::roundRect(double x, double y, double w, double h, const std::array<double, 4>& r) const { num(h_, RoundRect4, x, y, w, h, r[0], r[1], r[2], r[3]); }
 void Ctx2D::quadraticCurveTo(double cx, double cy, double x, double y) const { num(h_, QuadTo, cx, cy, x, y); }
 void Ctx2D::bezierCurveTo(double c1x, double c1y, double c2x, double c2y, double x, double y) const { num(h_, BezierTo, c1x, c1y, c2x, c2y, x, y); }
 void Ctx2D::fill() const { num(h_, Fill); }

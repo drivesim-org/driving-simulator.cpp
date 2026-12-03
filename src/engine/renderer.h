@@ -57,6 +57,8 @@ class Renderer {
   /** the part of the target that is drawn to, in CSS pixels as three.js (× the pixel ratio for the buffer; unset: all of it) */
   void setViewport(int x, int y, int width, int height);
   void resetViewport();
+  /** `renderer.getCurrentViewport(v)`: the part of the current target drawn to, in its real pixels (x, y, width, height) */
+  Vector4& getCurrentViewport(Vector4& target) const;
   void setScissor(int x, int y, int width, int height);
   void setScissorTest(bool on);
   /** render() clears colour and depth first */
