@@ -1,4 +1,4 @@
-// LINK: game sim render i18n audio input engine world core platform geo ui reality
+// LINK: game editor patch worldgen sim render i18n audio input engine world core platform geo ui reality
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The menus and the HUD in play (2.1.3, issue #2 – group B), on a free drive of the real map:
