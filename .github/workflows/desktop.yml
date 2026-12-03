@@ -216,6 +216,14 @@ jobs:
           #  library of its own, not statically: ANGLE uses the system's, and the two must not mix in one image)
           dylibbundler -of -b -x "$app/Contents/MacOS/DriveSim" -d "$app/Contents/Frameworks/" -p @rpath/ \
             -s "$a/lib" -s "$(brew --prefix llvm)/lib/c++" -s "$(brew --prefix llvm)/lib/unwind"
+          # (dylibbundler leaves the rpaths out: the program looks in Frameworks/, each library beside itself)
+          otool -l "$app/Contents/MacOS/DriveSim" | grep -A2 LC_RPATH | grep -q "@executable_path/../Frameworks" ||
+            install_name_tool -add_rpath "@executable_path/../Frameworks" "$app/Contents/MacOS/DriveSim"
+          for lib in "$app"/Contents/Frameworks/*.dylib; do
+            otool -l "$lib" | grep -A2 LC_RPATH | grep -q "@loader_path" || install_name_tool -add_rpath "@loader_path" "$lib"
+          done
+          ls -la "$app/Contents/Frameworks"
+          for lib in "$app"/Contents/Frameworks/*.dylib; do echo "== $lib"; otool -L "$lib" | tail -n +2; done
           cp -r web "$app/Contents/Resources/web"
           cp third_party/fonts/*.ttf third_party/fonts/OFL-*.txt "$app/Contents/Resources/fonts/"
           mkdir -p "$app/Contents/Resources/licences/angle" && cp "$a"/licences/* "$app/Contents/Resources/licences/angle/"
