@@ -216,13 +216,15 @@ jobs:
           #  library of its own, not statically: ANGLE uses the system's, and the two must not mix in one image)
           dylibbundler -of -b -x "$app/Contents/MacOS/DriveSim" -d "$app/Contents/Frameworks/" -p @executable_path/../Frameworks/ \
             -s "$a/lib" -s "$(brew --prefix llvm)/lib/c++" -s "$(brew --prefix llvm)/lib/unwind"
-          # (the libraries ANGLE's need – @rpath/… – are found through the program's rpath; no LC_RPATH twice: dyld refuses that)
-          otool -l "$app/Contents/MacOS/DriveSim" | grep -A2 LC_RPATH | grep path
-          otool -l "$app/Contents/MacOS/DriveSim" | grep -A2 LC_RPATH | grep -q "@executable_path/../Frameworks" ||
-            install_name_tool -add_rpath "@executable_path/../Frameworks" "$app/Contents/MacOS/DriveSim"
-          for lib in "$app"/Contents/Frameworks/*.dylib; do
-            otool -l "$lib" | grep -A2 LC_RPATH | grep -q "@loader_path" || install_name_tool -add_rpath "@loader_path" "$lib"
-          done
+          # (each image gets exactly one rpath – dylibbundler adds its own, and dyld refuses an LC_RPATH twice):
+          #  the program looks in Frameworks/, each library beside itself (ANGLE's libraries ask for @rpath/…)
+          onerpath() {
+            for r in $(otool -l "$1" | awk '/cmd LC_RPATH/ {getline; getline; print $2}'); do install_name_tool -delete_rpath "$r" "$1"; done
+            install_name_tool -add_rpath "$2" "$1"
+            otool -l "$1" | awk '/cmd LC_RPATH/ {getline; getline; print "  rpath: " $2}'
+          }
+          onerpath "$app/Contents/MacOS/DriveSim" "@executable_path/../Frameworks"
+          for lib in "$app"/Contents/Frameworks/*.dylib; do onerpath "$lib" "@loader_path"; done
           ls -la "$app/Contents/Frameworks"
           for lib in "$app"/Contents/Frameworks/*.dylib; do echo "== $lib"; otool -L "$lib" | tail -n +2; done
           cp -r web "$app/Contents/Resources/web"
