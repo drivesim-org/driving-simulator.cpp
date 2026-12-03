@@ -23,6 +23,7 @@
 #include "platform/glhost.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
+#include "render/tiles.h"
 #include "sim/rules.h"
 #include "world/services.h"
 
@@ -83,8 +84,12 @@ int main() {
   for (int i = 0; i < 40000 && game.state != "drive"; i++) picture();
   CHECK(game.state == "drive", "state %s", game.state.c_str());
   if (game.state != "drive") return 1;
-  // (the site is built one a frame once its tile is there)
+  // (the site is built one a frame once its tile is there) – then the car is put where the test wants it, on the
+  // station's ground (the drive's own placing keeps to the roads)
   for (int i = 0; i < 300; i++) picture();
+  const double yaw = std::atan2(-is.ux, -is.uz);
+  game.putOnRoad(Game::Spot{.x = sx, .y = game.footGround(sx, sz, game.app.tiles->heightAt(sx, sz) + 3), .z = sz, .yaw = yaw});
+  for (int i = 0; i < 30; i++) picture();
   std::printf("placed at %.1f, %.1f (%.1f m from the start)\n", game.mpos[0], game.mpos[2], std::hypot(game.mpos[0] - sx, game.mpos[2] - sz));
   game.rules->log.clear();
   game.input->press("KeyW", true);
@@ -93,11 +98,12 @@ int main() {
     picture();
     site = site || game.rules->site;
     yard = yard || game.rules->yard;
-    for (const Violation& v : game.rules->log) hit = hit || v.id == "crashObject";
+    // (the hit on the station's ground: within the site's area or a few metres round it)
+    for (const Violation& v : game.rules->log) hit = hit || (v.id == "crashObject" && svc::onSite(*shell, v.x, v.z, 4));
   }
   game.input->press("KeyW", false);
   std::printf("now at %.1f, %.1f; %zu faults:", game.mpos[0], game.mpos[2], game.rules->log.size());
-  for (const Violation& v : game.rules->log) std::printf(" %s/%s", v.id.c_str(), v.severity.c_str());
+  for (const Violation& v : game.rules->log) std::printf(" %s/%s at %.1f, %.1f", v.id.c_str(), v.severity.c_str(), v.x, v.z);
   std::printf("\n");
   CHECK(site, "never on the station's ground (rules.site)");
   CHECK(!yard, "the station's ground counted as the practice yard");
