@@ -2482,6 +2482,7 @@
 "mapReport.noServer":"Nuk është caktuar asnjë server, ndaj lista mbetet në këtë pajisje. Kopjoje (GeoJSON) për t’ia dhënë zhvilluesit.",
 "mapReport.serverNote":"Raportet dërgohen te {server}.",
 "mapReport.serverAddress":"Adresa e serverit (opsionale)",
+"mapReport.serverOff":"Pa server – gjithçka mbetet në këtë pajisje",
 "mapReport.unsupported":"Serveri nuk pranon raporte për hartën ose nuk arrihet – ato mbeten në këtë pajisje.",
 "mapReport.failed":"Disa raporte nuk u dërguan – do të dërgohen herën tjetër.",
 "mapReport.sentNow":"U dërguan: {n}",

@@ -2482,6 +2482,7 @@
 "mapReport.noServer":"Chưa đặt máy chủ nên danh sách ở lại trên thiết bị này. Hãy sao chép (GeoJSON) để gửi cho nhà phát triển.",
 "mapReport.serverNote":"Báo cáo được gửi đến {server}.",
 "mapReport.serverAddress":"Địa chỉ máy chủ (không bắt buộc)",
+"mapReport.serverOff":"Không dùng máy chủ – giữ mọi thứ trên thiết bị này",
 "mapReport.unsupported":"Máy chủ không nhận báo cáo bản đồ hoặc không thể kết nối – chúng ở lại trên thiết bị này.",
 "mapReport.failed":"Một số báo cáo chưa gửi được – sẽ được gửi lần sau.",
 "mapReport.sentNow":"Đã gửi: {n}",

@@ -59,10 +59,20 @@ class App {
    * region itself is enough.)
    */
   Task<void> loadWorld(std::function<void(std::string)> onProgress = nullptr, std::optional<Region> region = std::nullopt);
+  /**
+   * (the port's, 2.2) The site's map/map.json may point elsewhere instead of being a map – `{"base": "<address>"}`:
+   * the map's files are then read from there (drivesim.org serves no map of its own; its map.json names the one on
+   * GitHub).  Asked once, by loadWorld; `baseUrl` follows the pointer.  A real map's map.json (one with "meta") is
+   * kept for its first read, so it is not fetched twice.
+   */
+  Task<void> followMapPointer();
   /** the region that is open ("": the site's own map) */
   std::string regionId;
   /** the open region's tiles (null: the site's own map) */
   std::shared_ptr<RegionTiles> regionTiles;
+  /** (2.2) followMapPointer asked already; the site's map.json as it was read then, when it was a map */
+  bool mapPointerAsked = false;
+  std::optional<Bytes> siteMapJson;
   void resize();
   /**
    * The sun's shadows: `mapSize` pixels square (0: none) over `reach` metres around the player.

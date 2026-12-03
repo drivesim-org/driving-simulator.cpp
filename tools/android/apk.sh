@@ -7,13 +7,17 @@
 # in, the archive lined up and signed with a key made for it.  Run in CI (.github/workflows/android.yml).
 #
 #   tools/android/apk.sh --out drivesim.apk --dex classes.dex --lib arm64-v8a:build/libmain.so [--lib …]
-#                        [--version-name 2.1.0-dev] [--version-code 1] [--keystore debug.p12]
+#                        [--version-name 2.1.0-dev] [--version-code 1] [--keystore dev.p12 --ks-alias drivesim-dev]
+#
+# --keystore: a PKCS12 keystore to sign with (its password in the environment, APK_KS_PASS; the key's
+# the same).  Without it a key is made for this one build (password "android") – an APK signed so is
+# installed over another build only after that one is removed.
 #
 # Needs: ANDROID_HOME (build-tools with aapt2, zipalign, apksigner; a platform's android.jar),
 # keytool, zip, and llvm-strip (STRIP=…; the NDK's).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-out="" dex="" libs=() versionName="2.1.0-dev" versionCode=1 keystore=""
+out="" dex="" libs=() versionName="2.1.0-dev" versionCode=1 keystore="" alias=androiddebugkey
 minSdk=26 targetSdk=35
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -23,6 +27,7 @@ while [ $# -gt 0 ]; do
     --version-name) versionName="$2"; shift 2 ;;
     --version-code) versionCode="$2"; shift 2 ;;
     --keystore) keystore="$2"; shift 2 ;;
+    --ks-alias) alias="$2"; shift 2 ;;
     *) echo "apk.sh: what is $1?" >&2; exit 2 ;;
   esac
 done
@@ -63,11 +68,16 @@ done
 # lined up (and the libraries on 16 KB pages), then signed
 "$tools/zipalign" -P 16 -f 4 "$work/base.apk" "$work/aligned.apk"
 if [ -z "$keystore" ]; then
-  keystore="$work/debug.p12"
+  keystore="$work/debug.p12" alias=androiddebugkey
+  export APK_KS_PASS=android
+  echo "apk.sh: signed with a key made for this build"
   keytool -genkeypair -keystore "$keystore" -storetype PKCS12 -alias androiddebugkey -storepass android -keypass android \
     -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=DriveSim test key, O=drivesim build, C=XX" > /dev/null
+else
+  : "${APK_KS_PASS:?APK_KS_PASS holds the password of the keystore}"
+  echo "apk.sh: signed with $(basename "$keystore") ($alias)"
 fi
-"$tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
+"$tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias "$alias" --ks-pass env:APK_KS_PASS --key-pass env:APK_KS_PASS \
   --min-sdk-version "$minSdk" --out "$out" "$work/aligned.apk"
 "$tools/apksigner" verify --min-sdk-version "$minSdk" "$out"
 echo "apk.sh: $out ($(du -h "$out" | cut -f1))"

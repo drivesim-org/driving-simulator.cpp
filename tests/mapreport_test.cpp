@@ -241,7 +241,8 @@ int main() {
     Json b;
     check(Json::parse(mapReportBody(longNote), b) && b.at("note").str.size() == MAP_REPORT_NOTE, "a note is cut to the server's limit");
 
-    check(mapReportServer("") == "", "no server");
+    check(mapReportServer("") == OFFICIAL_SERVER && mapReportServer("  ") == OFFICIAL_SERVER, "nothing set: the official server");
+    check(mapReportServer("none") == "" && mapReportServer(" None ") == "", "none: no server");
     check(mapReportServer("  fahrsim.example.org/ ") == "https://fahrsim.example.org", "https:// added, the slash gone");
     check(mapReportServer("localhost:8080") == "http://localhost:8080", "http:// for localhost");
     check(mapReportServer("192.168.1.20:8080/api/v1/") == "http://192.168.1.20:8080", "… and an IP address; /api/v1 taken off");
@@ -291,7 +292,7 @@ int main() {
     srv.status = 0;
     r = plat::native::wait(sendMapReports(reports, "fahrsim.example.org", srv.fetch()));
     check(r.failed == 1 && r.sent == 0 && srv.asked.size() == 1 && reports->pending() == 2, "no answer: one tried, the rest waits, nothing marked");
-    r = plat::native::wait(sendMapReports(reports, "", srv.fetch()));
+    r = plat::native::wait(sendMapReports(reports, NO_SERVER, srv.fetch()));
     check(r.unsupported && srv.asked.size() == 1, "no server: nothing leaves the device");
     plat::localStorage().removeItem(MAP_REPORTS_KEY);
   }
@@ -429,6 +430,7 @@ int main() {
     lh.reports = reports;
     lh.pick = [&picks] { picks++; };
     lh.back = [&backs] { backs++; };
+    lh.server = NO_SERVER;
     El list = mapReportList(lh);
     dom::body().append(list);
     check(list.querySelectorAll(".mr-item").size() == 2, "both listed");

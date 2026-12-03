@@ -2482,6 +2482,7 @@
 "mapReport.noServer":"未设置服务器，列表仅保存在此设备上。复制它（GeoJSON）交给开发者。",
 "mapReport.serverNote":"报告将发送到 {server}。",
 "mapReport.serverAddress":"服务器地址（可选）",
+"mapReport.serverOff":"不使用服务器——全部保存在本设备上",
 "mapReport.unsupported":"服务器不接收地图报告或无法连接——报告保留在此设备上。",
 "mapReport.failed":"部分报告未能发送——下次会再发送。",
 "mapReport.sentNow":"已发送：{n}",

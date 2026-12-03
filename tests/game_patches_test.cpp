@@ -18,6 +18,7 @@
 
 #include "editor/editor.h"
 #include "game/game.h"
+#include "game/mapreports.h"
 #include "game/settings.h"
 #include "input/input.h"
 #include "patch/store.h"
@@ -97,7 +98,7 @@ int main() {
     game.settings.editorSave = "device";
     game.settings.editorUseMine = true;
     game.settings.editorLicenceOk = false;
-    game.settings.server.clear();
+    game.settings.server = NO_SERVER;
 
     game.enterEditor(carX, carY, carZ);
     CHECK(game.state == "edit" && game.editor && game.editorShell && game.editorPatches, "the editor is open, the manager is made");

@@ -2482,6 +2482,7 @@
 "mapReport.noServer":"サーバーが設定されていないため、リストはこの端末に残ります。開発者に渡すにはコピーしてください（GeoJSON）。",
 "mapReport.serverNote":"報告は {server} に送信されます。",
 "mapReport.serverAddress":"サーバーのアドレス（任意）",
+"mapReport.serverOff":"サーバーなし – すべてこの端末に保存",
 "mapReport.unsupported":"サーバーが地図の報告を受け付けていないか、接続できません。報告はこの端末に残ります。",
 "mapReport.failed":"一部の報告を送信できませんでした。次回送信されます。",
 "mapReport.sentNow":"送信済み：{n}",

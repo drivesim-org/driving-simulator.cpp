@@ -2482,6 +2482,7 @@
 "mapReport.noServer":"Belum ada server, jadi daftar tetap di perangkat ini. Salin (GeoJSON) untuk diberikan kepada pengembang.",
 "mapReport.serverNote":"Laporan dikirim ke {server}.",
 "mapReport.serverAddress":"Alamat server (opsional)",
+"mapReport.serverOff":"Tanpa server – simpan semuanya di perangkat ini",
 "mapReport.unsupported":"Server tidak menerima laporan peta atau tidak dapat dihubungi – laporan tetap di perangkat ini.",
 "mapReport.failed":"Beberapa laporan tidak dapat dikirim – akan dikirim lain kali.",
 "mapReport.sentNow":"Terkirim: {n}",

@@ -35,6 +35,7 @@
   "mapReport.noServer": "Nie ustawiono serwera, więc lista zostaje na tym urządzeniu. Skopiuj ją (GeoJSON), aby przekazać ją twórcy.",
   "mapReport.serverNote": "Zgłoszenia są wysyłane do {server}.",
   "mapReport.serverAddress": "Adres serwera (opcjonalnie)",
+  "mapReport.serverOff": "Bez serwera – zachowaj wszystko na tym urządzeniu",
   "mapReport.unsupported": "Serwer nie przyjmuje zgłoszeń mapy lub jest nieosiągalny – zostają na tym urządzeniu.",
   "mapReport.failed": "Niektórych zgłoszeń nie udało się wysłać – zostaną wysłane następnym razem.",
   "mapReport.sentNow": "Wysłano: {n}",
