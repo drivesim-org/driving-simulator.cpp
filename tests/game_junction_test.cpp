@@ -33,6 +33,8 @@
 #include "render/tiles.h"
 #include "sim/pedestrians.h"
 #include "sim/traffic.h"
+#include "sim/vehicle/index.h"
+#include "ui/editor/shell.h"
 #include "world/gonecheck.h"
 #include "world/tilefmt.h"
 
