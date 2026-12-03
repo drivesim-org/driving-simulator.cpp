@@ -213,6 +213,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   spot.reset();
   // 2.1.2: the order of the regions may have been chosen in the settings meanwhile
   prefs.regionSort = loadMapPrefs().regionSort;
+  prefs.searchSort = loadMapPrefs().searchSort;   // 2.1.3
 
   El o = el("div", "overlay bigmap");
   o.toggleClass("bm-light", prefs.style == "light");   // 2.0
@@ -255,6 +256,19 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   so.onlineNote = t("map2.onlineCredit");
   so.searching = t("map2.searching");
   so.dim = [](const PlaceHit& h) { return h.what == "far"; };
+  // 2.1.3 (issue #2 item 9): the hits in the order the player chooses – as found (the best fits first), nearest to
+  // the vehicle (or whoever is played) first, A–Z, by kind; the choice is kept with the map's own preferences
+  for (const std::string& id : SEARCH_SORTS) so.sorts.push_back({id, t(id.empty() ? "map2.sortBest" : "map2.sort." + id)});
+  so.sortTitle = t("map2.sort");
+  so.sortNow = [this] { return prefs.searchSort; };
+  so.setSort = [this](const std::string& id) {
+    prefs.searchSort = id;
+    saveMapPrefs(prefs);
+  };
+  so.sortHits = [this](std::vector<PlaceHit>& hits) {
+    const BigMapHost::Car c = host.car();
+    sortPlaceHits(hits, prefs.searchSort, c.x, c.z);
+  };
   so.pick = [this](const PlaceHit& hit) {
     searchInput.value("");
     searchInput.blur();

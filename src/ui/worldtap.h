@@ -47,6 +47,12 @@ struct WorldTapHost {
   std::function<bool()> canDrive;
   /** is a tap there somebody else's – checked when the finger comes down (`down`) and when it is let go */
   std::function<bool(double cx, double cy, bool down)> claimed;
+  /**
+   * 2.1.3 (issue #2 item 10): something in the picture other than the ground was tapped – the ray from
+   * the camera (origin, direction): true when the tap was taken (a road sign: its meaning is shown), and
+   * nothing else is done with it (may be left empty)
+   */
+  std::function<bool(double ox, double oy, double oz, double dx, double dy, double dz)> picked;
   /** a place on the ground was tapped (tap to walk – also where teleporting is not allowed) */
   std::function<void(const GroundPoint& p)> tapped;
   /** teleport there; `yaw`: the way the camera looked (which way a lane is chosen) */

@@ -61,6 +61,7 @@
 #include "sim/trailer.h"
 #include "sim/vehicle/fleet.h"
 #include "sim/vehicle/index.h"
+#include "ui/arcade.h"
 #include "ui/bigmap.h"
 #include "ui/hud.h"
 #include "ui/pathdraw.h"
@@ -95,6 +96,14 @@ void Game::footFlyFrame() {
       // (2.1.2: while a map problem's spot is being marked, a tap is that)
       if (mapReportPick && mapReportPick->active()) return true;
       return down ? spawnCars && spawnCars->picking : (screenTap && screenTap->covers(cx, cy)) || (spawnCars && spawnCars->claims(cx, cy));
+    };
+    // (2.1.3, issue #2 item 10: a road sign in the picture – what it means)
+    host.picked = [this](double ox, double oy, double oz, double dx, double dy, double dz) {
+      if (state != "drive") return false;
+      const std::optional<std::string> code = signAlong(ox, oy, oz, dx, dy, dz);
+      if (!code) return false;
+      showSignInfo(*code).detach();
+      return true;
     };
     host.tapped = [this](const GroundPoint& p) { tapToWalk(p.x, p.z); };
     host.teleport = [this](const GroundPoint& p, double yaw) { teleportHere(p.x, p.y, p.z, yaw); };
@@ -305,8 +314,8 @@ void Game::frameStep(double now) {
   fpsFrames++;
   if (now - fpsSince >= 500) {
     // (the world's moment, when the arcade mode set another one or runs the time faster – and the sun of it)
-    // (later: clockBadge(gameClock.ms(), gameClock.rate, locale) while the clock is not the real one – ui/arcade.ts, game.ts:6456)
-    hud->setClock(std::nullopt);
+    // (2.1.3: wired – issue #2 item 6)
+    hud->setClock(gameClock.real() || state != "drive" ? std::nullopt : std::optional<std::string>(clockBadge(gameClock.ms(), gameClock.rate(), localeOf(settings.lang))));
     updateSun();
     hud->setFps(fpsSince > 0 && state == "drive" ? (fpsFrames * 1000) / (now - fpsSince) : -1);
     fpsSince = now;

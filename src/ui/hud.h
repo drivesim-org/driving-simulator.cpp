@@ -41,6 +41,7 @@
 #include "platform/dom.h"
 #include "sim/rules.h"
 #include "ui/fuelgauge.h"
+#include "ui/signinfo.h"
 #include "ui/hudlayout.h"
 #include "ui/notices.h"
 #include "ui/viewbuttons.h"
@@ -115,6 +116,8 @@ struct HudState {
   /** how full the tank is (0 … 1; none: a vehicle without one) and whether the reserve is reached (game/serviceworld.ts) */
   std::optional<double> fuel = std::nullopt;
   bool fuelLow = false;
+  /** 2.1.3: is the fuel simulation on (the gauge's tooltip says so)? */
+  bool fuelSim = false;
   // --- v212/tramhud (the port's: 1.7.7 shows a car's dashboard and buttons in the tram – issue #1) ---
   /** the tram: no gearbox, seat belt, engine speed or tank – `gear` is its controller's notch; its buttons are those a tram has */
   bool rail = false;
@@ -182,6 +185,8 @@ struct ResultSummary {
   double minutes = 0;
   /** more to show under the summary (the crane's tasks as they went: game/craneplay.ts) – empty: nothing */
   dom::El extra;
+  /** 2.1.3 (issue #2 item 5): the drive was ended by the player ("End the drive") and can go on where it was – a "Continue" button */
+  bool canContinue = false;
 };
 
 class Hud {
@@ -237,6 +242,8 @@ class Hud {
   std::function<void()> onFinish = [] {};
   /** a free drive is running (it has no destination that would end it) */
   bool canFinish = false;
+  /** 2.1.3: go on with a drive whose result is shown (ResultSummary::canContinue) – where it was, as it was */
+  std::function<void()> onContinue = [] {};
   std::function<void()> onPause = [] {};
   std::function<void(const AddressHit& a)> onTeleport = [](const AddressHit&) {};
   /** where the vehicle is (for the search for addresses: what lies near comes first) */
@@ -360,6 +367,16 @@ class Hud {
 
   /** The world's moment in the HUD (null: the real one – nothing shown). */
   void setClock(const std::optional<std::string>& text);
+
+  // --- v213/b: what a road sign means (2.1.3, issue #2 item 10) ---
+  /** a sign of the HUD was tapped (its catalogue number): the game looks up its name and shows its card */
+  std::function<void(const std::string& code)> onSignInfo = [](const std::string&) {};
+  /** The card of a sign (ui/signinfo.h) in the right-hand part of the screen; the same sign again closes it. */
+  void showSignInfo(const SignInfoText& info);
+  /** the card (made with the HUD) */
+  std::unique_ptr<SignInfoCard> signCard;
+  /** the signs the HUD shows now: of the right of way, the limit, the zone (none: no sign there) */
+  std::optional<std::string> prioSign, limitSign, zoneSign;
   /**
    * The wiper stalk's place as a lamp beside the speed (off: none) – "int",
    * "1", "2" under a wiper sign.  Without a dashboard (null) it is hidden.

@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 2.1.3 (issue #2 item 10; not in 1.7.7): what a road sign means – the game's part.
+ *
+ * A sign of the HUD tapped (ui/hud.h onSignInfo) or a sign standing in the picture tapped (the
+ * tap's ray passes one of the posts of the loaded tiles – signAlong): the sign's name is looked
+ * up in the catalogue of the sign trainer in the player's language (i18n/exam loadExamTexts) and
+ * its card shown by the HUD (ui/signinfo.h).
+ */
+#include <cmath>
+#include <limits>
+#include <optional>
+#include <string>
+
+#include "game/game.h"
+#include "game/settings.h"
+#include "i18n/exam/index.h"
+#include "i18n/index.h"
+#include "render/signs.h"
+#include "render/tiles.h"
+#include "ui/hud.h"
+#include "ui/signinfo.h"
+#include "world/tilefmt.h"
+
+namespace fs {
+
+Task<void> Game::showSignInfo(std::string code) {
+  const std::string lang = settings.lang;
+  const ExamTexts texts = co_await loadExamTexts(lang);
+  const std::string* meaning = texts.signs.find(signCodeOf(code));
+  const SignInfoText info = signInfoText(code, meaning ? *meaning : "", [lang](const std::string& key, const TrParams& vars) { return tr(key, lang, vars); });
+  hud->showSignInfo(info);
+}
+
+std::optional<std::string> Game::signAlong(double ox, double oy, double oz, double dx, double dy, double dz, double reach) const {
+  const double len = std::hypot(dx, dy, dz);
+  if (len <= 0) return std::nullopt;
+  dx /= len;
+  dy /= len;
+  dz /= len;
+  // (a post seen almost from straight above or below: no answer from this arithmetic)
+  const double denom = 1 - dy * dy;
+  if (denom < 1e-6) return std::nullopt;
+  std::optional<std::string> best;
+  double nearest = std::numeric_limits<double>::infinity();
+  for (const auto& [key, tile] : app.tiles->tiles) {
+    if (!tile) continue;
+    for (const SignPost& p : tile->header.signs) {
+      if (p.s.empty()) continue;
+      // (only posts within reach of the eye)
+      if (std::hypot(p.x - ox, p.z - oz) > reach) continue;
+      // the plates as the sign renderer stacks them (render/signs.cpp build): from the lowest up, 3 cm apart
+      struct Plate {
+        const std::string* code;
+        double y0, y1, halfW;
+      };
+      std::vector<Plate> plates;
+      double y = p.y + p.h;
+      double halfW = 0;
+      for (size_t k = p.s.size(); k-- > 0;) {
+        const auto [w, h] = signSize(p.s[k], 1, p.big == 1);
+        plates.push_back(Plate{&p.s[k], y, y + h, w / 2});
+        halfW = std::max(halfW, w / 2);
+        y += h + 0.03;
+      }
+      const double y0 = p.y + p.h;
+      const double height = y - y0;
+      // the closest approach of the ray and the post's upright line (x, y0 … y0 + height, z)
+      const double wx = ox - p.x, wy = oy - y0, wz = oz - p.z;
+      const double b = dy;
+      const double d = dx * wx + dy * wy + dz * wz;
+      const double e = wy;
+      double u = (e - b * d) / denom;
+      u = std::max(0.0, std::min(height, u));
+      // (the point of the ray nearest to that height of the post)
+      const double t = std::max(0.0, dx * (p.x - ox) + dy * (y0 + u - oy) + dz * (p.z - oz));
+      if (t > reach) continue;
+      const double gap = std::hypot(ox + dx * t - p.x, oy + dy * t - (y0 + u), oz + dz * t - p.z);
+      if (gap > halfW + 0.15 || t >= nearest) continue;
+      // which plate: the one at that height (the nearest one, between them)
+      const Plate* hit = nullptr;
+      double off = std::numeric_limits<double>::infinity();
+      for (const Plate& pl : plates) {
+        const double yy = y0 + u;
+        const double o = yy < pl.y0 ? pl.y0 - yy : yy > pl.y1 ? yy - pl.y1 : 0;
+        if (o < off) {
+          off = o;
+          hit = &pl;
+        }
+      }
+      if (!hit) continue;
+      nearest = t;
+      best = *hit->code;
+    }
+  }
+  return best;
+}
+
+}  // namespace fs

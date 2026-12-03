@@ -730,7 +730,14 @@ void Hud::showResult(const ResultSummary& r) {
     p.append(f);
   }
   El b = el("div", "buttons");
-  El q = el("button", "btn", t("menu"));
+  // 2.1.3 (issue #2 item 5): "End the drive" pressed by mistake – the drive goes on where it was
+  if (r.canContinue) {
+    El go = el("button", "btn result-continue", "▶  " + t("resultContinue"));
+    go.type("button");
+    go.onclick([this] { run(onContinue); });
+    b.append(go);
+  }
+  El q = el("button", std::string("btn") + (r.canContinue ? " ghost" : ""), t("menu"));
   q.onclick([this] { run(onQuit); });
   El log = el("button", "btn ghost", t("logTitle"));
   {

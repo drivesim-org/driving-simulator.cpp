@@ -286,7 +286,8 @@ VehicleSpec ServiceWorld::begin(const VehicleDef& def, const VehicleSpec& spec, 
   // (a free drive may begin with the reserve; a lesson, a test or a demonstration with a good part of the tank)
   if (ts) {
     double share;
-    if (free) {
+    // (2.1.3: with the fuel simulation off nothing is burnt – a drive does not begin in the reserve then)
+    if (free && fuelSim) {
       const double a = rnd();
       const double b = rnd();
       share = startShare(a, b);
@@ -388,8 +389,8 @@ void ServiceWorld::drive(double dt, Vehicle& v, DriverInput& d, const VehicleDef
   const double z = p_[2] + std::cos(v.yaw) * mid;
   standing_ = std::abs(v.speed) < 0.25;
   engineOn_ = v.engineRunning;
-  // ---- the fuel
-  if (tk && !autoDrive) {
+  // ---- the fuel (2.1.3: only with the fuel simulation on)
+  if (tk && !autoDrive && fuelSim) {
     tk->burn(fuelFlow(v.spec, tk->spec, v.rpm, v.engineLoad, v.engineRunning), dt, std::abs(v.speed) * dt);
     if (tk->empty()) {
       // the engine stops and cannot be started
@@ -679,6 +680,7 @@ void ServiceWorld::hud(HudState& hs, bool touch) {
   if (tk) {
     hs.fuel = tk->share();
     hs.fuelLow = tk->low();
+    hs.fuelSim = fuelSim;   // 2.1.3
   }
   const std::string lang = host_.lang();
   const auto say = [&](const std::string& key, const TrParams& params = {}, const std::string& action = "Digit9", bool touchKey = true) {

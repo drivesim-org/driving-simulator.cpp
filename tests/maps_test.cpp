@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -22,11 +23,13 @@
 #include "core/js.h"
 #include "core/task.h"
 #include "geo/utm.h"
+#include "platform/native/dom_native.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "ui/addresspicker.h"
 #include "ui/bigmap.h"
 #include "ui/geoip.h"
+#include "ui/mapstyle.h"
 #include "ui/pathdraw.h"
 #include "ui/placesearch.h"
 #include "ui/regions.h"
@@ -469,10 +472,106 @@ void pathDrawTests() {
   }
 }
 
+// ------------------------------------------------------------------------------------------
+// 2.1.3 (issue #2 item 9): the map's search hits sorted as the player chooses
+// ------------------------------------------------------------------------------------------
+
+PlaceHit hitOf(const std::string& label, const std::string& what, double x, double z) {
+  PlaceHit h;
+  h.label = label;
+  h.what = what;
+  h.x = x;
+  h.z = z;
+  return h;
+}
+
+void searchSortTests() {
+  const std::vector<PlaceHit> found = {hitOf("Kassel", "town", 5000, 0), hitOf("Baunatal", "town", 100, 0), hitOf("Rathaus", "stop", 50, 0),
+                                       hitOf("Altenritter Straße 3", "address", 2000, 0), hitOf("Ölmühle", "address", 10, 0), hitOf("Hessen-Nord", "region", 900, 0)};
+  // as found (the default) – also an order that is not known
+  for (const char* order : {"", "nonsense"}) {
+    std::vector<PlaceHit> h = found;
+    sortPlaceHits(h, order, 0, 0);
+    check(labels(h) == labels(found), std::string("as found: ") + order);
+  }
+  // the nearest first
+  {
+    std::vector<PlaceHit> h = found;
+    sortPlaceHits(h, "near", 0, 0);
+    check(labels(h) == std::vector<std::string>{"Ölmühle", "Rathaus", "Baunatal", "Hessen-Nord", "Altenritter Straße 3", "Kassel"}, "nearest first");
+    // (from elsewhere)
+    sortPlaceHits(h, "near", 5000, 0);
+    check(h.front().label == "Kassel", "nearest to another place");
+  }
+  // A–Z, as German sorts (Ö beside O)
+  {
+    std::vector<PlaceHit> h = found;
+    sortPlaceHits(h, "az", 0, 0);
+    check(labels(h) == std::vector<std::string>{"Altenritter Straße 3", "Baunatal", "Hessen-Nord", "Kassel", "Ölmühle", "Rathaus"}, "A–Z");
+  }
+  // by kind – towns, stops, streets and addresses, regions – the nearest first within each
+  {
+    std::vector<PlaceHit> h = found;
+    sortPlaceHits(h, "kind", 0, 0);
+    check(labels(h) == std::vector<std::string>{"Baunatal", "Kassel", "Rathaus", "Ölmühle", "Altenritter Straße 3", "Hessen-Nord"}, "by kind");
+  }
+  check(SEARCH_SORTS.front().empty(), "as found is the default");
+  // the choice is kept with the map's preferences (and nonsense in the storage is the default)
+  {
+    MapPrefs p = loadMapPrefs();
+    check(p.searchSort.empty(), "as found by default");
+    p.searchSort = "kind";
+    saveMapPrefs(p);
+    check(loadMapPrefs().searchSort == "kind", "kept");
+    p.searchSort = "";
+    saveMapPrefs(p);
+    check(loadMapPrefs().searchSort.empty(), "back to the default");
+  }
+
+  // the picker: the chips over the hits (only while there are some), a tap lists them in that order
+  {
+    auto chosen = std::make_shared<std::string>("");
+    AddressPickerOptions<PlaceHit> o;
+    o.placeholder = "search";
+    o.loading = "loading";
+    o.none = "none";
+    o.load = [found]() -> Task<AddressSearchOf<PlaceHit>> {
+      co_return [found](const std::string&, size_t, const std::optional<AddressIndex::Near>&) { return found; };
+    };
+    o.pick = [](const PlaceHit&) {};
+    o.sorts = {{"", "Best match"}, {"near", "Nearest"}, {"az", "A–Z"}, {"kind", "By kind"}};
+    o.sortTitle = "Order";
+    o.sortNow = [chosen] { return *chosen; };
+    o.setSort = [chosen](const std::string& id) { *chosen = id; };
+    o.sortHits = [chosen](std::vector<PlaceHit>& h) { sortPlaceHits(h, *chosen, 0, 0); };
+    const AddressPicker picker = addressPicker<PlaceHit>(std::move(o));
+    dom::root().append(picker.node);
+    const dom::El row = picker.node.querySelector(".addr-sort");
+    check(static_cast<bool>(row) && row.hidden(), "no chips before anything is found");
+    dom::native::type(picker.input, "ba");
+    plat::native::pump();
+    const auto shown = [&picker] {
+      std::vector<std::string> out;
+      for (const dom::El& b : picker.node.querySelectorAll(".addr-list button")) out.push_back(dom::native::text(b));
+      return out;
+    };
+    check(shown() == labels(found), "as found at first");
+    check(row && !row.hidden(), "the chips over the hits");
+    const dom::El az = dom::native::find(picker.node, "A–Z", "button");
+    check(static_cast<bool>(az), "an A–Z chip");
+    if (az) az.click();
+    check(*chosen == "az", "the choice is passed on");
+    check(az && az.hasClass("on"), "the chip chosen is marked");
+    check(shown().size() == found.size() && shown().front() == "Altenritter Straße 3" && shown().back() == "Rathaus", "A–Z after the tap");
+    picker.node.remove();
+  }
+}
+
 }  // namespace
 
 int main() {
   addressPickerTests();
+  searchSortTests();
   geoipTests();
   placeSearchTests();
   regionsTests();

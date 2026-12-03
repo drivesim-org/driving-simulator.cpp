@@ -197,6 +197,23 @@ std::vector<PlaceHit> searchRegions(const std::string& query, const std::vector<
   return out;
 }
 
+// 2.1.3: the hits of the map's search in the order the player chose
+void sortPlaceHits(std::vector<PlaceHit>& hits, const std::string& order, double x, double z) {
+  if (order != "near" && order != "az" && order != "kind") return;
+  const auto dist = [x, z](const PlaceHit& h) { return std::hypot(h.x - x, h.z - z); };
+  const auto kind = [](const PlaceHit& h) {
+    static const char* const KINDS[] = {"town", "stop", "line", "address", "online", "region", "regionPlace", "far"};
+    for (int i = 0; i < 8; i++)
+      if (h.what == KINDS[i]) return i;
+    return 8;
+  };
+  std::stable_sort(hits.begin(), hits.end(), [&](const PlaceHit& a, const PlaceHit& b) {
+    if (order == "az") return compareGerman(a.label, b.label) < 0;
+    if (order == "kind" && kind(a) != kind(b)) return kind(a) < kind(b);
+    return dist(a) < dist(b);
+  });
+}
+
 // 2.1.2: the regions by their names, A–Z or Z–A (or as given)
 std::vector<size_t> regionOrder(const std::vector<std::string>& names, const std::string& order) {
   std::vector<size_t> out(names.size());

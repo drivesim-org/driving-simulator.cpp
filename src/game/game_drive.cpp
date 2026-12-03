@@ -280,6 +280,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   lanes->noMotorway = def->noMotorway;
   routeFor.noMotorway = def->noMotorway;
   // (the fuel in the tank, the dirt – and a truck's goods in its physics: game/serviceworld.ts)
+  services->fuelSim = settings.fuelSim;   // 2.1.3
   const VehicleSpec spec = services->begin(*def, def->spec(arcadeTransmission(settings.arcadeDrive, settings.transmission), powerOf(*def, settings.powers)), !lesson && mode == "free");
   arcadeDrive->reset();
   vehicle = std::make_unique<Vehicle>(spec, *ground);
@@ -679,15 +680,18 @@ void Game::updateSun() {
   }
 }
 
-void Game::finish() {
+void Game::finish(bool byPlayer) {
   path->save();
-  if (demo && demo->tour) endDemo("ended");
-  demo = nullptr;
+  // (2.1.3: ended by the player, the drive may go on – its demonstration, tour and tasks are kept until the menu ends them: toMenu)
+  if (!byPlayer) {
+    if (demo && demo->tour) endDemo("ended");
+    demo = nullptr;
+  }
   const LessonDef* l = lesson;
   const bool exam = l && l->kind == "exam";
   const bool failed = rules->failed() || rules->points() >= 10 || taskFailed;
   const bool judged = taskCount > 0 || drill != nullptr;
-  endTasks();
+  if (!byPlayer) endTasks();
   state = "result";
   input->enabled = false;
   audio->suspend();
@@ -707,6 +711,7 @@ void Game::finish() {
   lastResult->points = rules->points();
   lastResult->distanceKm = (vehicle->odometer - startOdo) / 1000;
   lastResult->minutes = (time - startTime) / 60;
+  lastResult->canContinue = byPlayer && !l;   // 2.1.3
   // how the lesson ended, for the lesson log (game/exam/learnstore.ts – ui/learn.ts)
   offerReplay();
   if (l) {
@@ -716,6 +721,12 @@ void Game::finish() {
     noteLessonEnd(l->id, !failed, rules->points(), tries);
   }
   hud->showResult(*lastResult);
+}
+
+void Game::continueDrive() {
+  if (state != "result" || !lastResult || !lastResult->canContinue) return;
+  lastResult = nullptr;
+  resume();
 }
 
 void Game::onAction(const std::string& a) {
@@ -1145,6 +1156,7 @@ void Game::stepDrive(double dt) {
     c.ignition = true;
   }
 
+  services->fuelSim = settings.fuelSim;   // 2.1.3
   services->drive(dt, v, d, *def, walker != nullptr, task != nullptr, (demo && demo->active) || autoDrive > 0);
   // through water: washed, the brakes wet (weaker while the physics steps), the engine drowned, the spray (game/wading.ts)
   const WadingTip wadeTip =

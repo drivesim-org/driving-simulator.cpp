@@ -14,7 +14,13 @@ std::string fuelPercent(double share) {
   return toFixed(std::max(0.0, std::min(1.0, share)) * 100, 3);
 }
 
-FuelGauge::FuelGauge(const std::string& title, const std::string& lowTitle) : el(dom::el("span")), title(title), lowTitle(lowTitle) {
+std::string fuelShown(double share) {
+  const double n = std::isfinite(share) ? std::max(0.0, std::min(100.0, share * 100)) : 0;
+  return toFixed(n, n >= 10 ? 0 : 1) + "%";
+}
+
+FuelGauge::FuelGauge(const std::string& title, const std::string& lowTitle, const std::string& onText, const std::string& offText)
+    : el(dom::el("span")), title(title), lowTitle(lowTitle), onText(onText), offText(offText) {
   el.className("fuel");
   el.title(title);
   el.dataset("low", lowTitle);
@@ -30,10 +36,10 @@ FuelGauge::FuelGauge(const std::string& title, const std::string& lowTitle) : el
   el.hidden(true);
 }
 
-void FuelGauge::update(std::optional<double> share, bool low) {
-  // (the key carries the exact percentage: the tooltip changes when it does)
-  const std::string pct = !share ? "" : fuelPercent(*share);
-  const std::string key = !share ? "" : pct + "|" + (low ? "1" : "0");
+void FuelGauge::update(std::optional<double> share, bool low, bool burning) {
+  // (the key carries the percentage as shown: the tooltip changes when it does – 2.1.3: rounded, and whether fuel is burnt)
+  const std::string pct = !share ? "" : fuelShown(*share);
+  const std::string key = !share ? "" : pct + "|" + (low ? "1" : "0") + (burning ? "1" : "0");
   if (key == shown) return;
   shown = key;
   el.hidden(!share);
@@ -41,11 +47,11 @@ void FuelGauge::update(std::optional<double> share, bool low) {
   const double n = std::max(0.0, std::min(100.0, *share * 100));
   bar.style("width", toFixed(n, 0) + "%");
   el.toggleClass("low", low);
-  // (the amount, visible: "9.5 %" beside the bar – the tooltip keeps three decimals)
-  amount.textContent(toFixed(n, n >= 10 ? 0 : 1) + "%");
-  // the exact amount: "Fuel — 9.536%" ("Fuel low …" when the reserve is reached)
-  const std::string exact = pct + "%";
-  const std::string label = (low ? lowTitle : title) + " — " + exact;
+  // (the amount, visible: "9.5 %" beside the bar)
+  amount.textContent(pct);
+  // the amount and whether fuel is burnt: "Fuel — 62% · fuel consumption off" ("Fuel low …" when the reserve is reached)
+  const std::string& use = burning ? onText : offText;
+  const std::string label = (low ? lowTitle : title) + " — " + pct + (use.empty() ? "" : " · " + use);
   el.title(label);
   el.setAttribute("aria-label", label);
 }

@@ -151,6 +151,7 @@ class TiltSteer;
 class TouchStick;
 class WorldTap;
 struct ResultSummary;
+struct ArcadeHost;
 struct RoadSource;
 struct TourPreview;
 // (the aeroplane: src/sim/flight.h, autopilot.h, airfield.h; src/render/plane.h, airfield.h; ui/hud.h)
@@ -575,7 +576,14 @@ class Game {
   /** the last moment the sun was placed for (-1: to be placed, -2: the game's fixed afternoon) */
   double sunPlacedAt = -1;
   void updateSun();
-  void finish();
+  /** (2.1.3: `byPlayer` – "End the drive" of the pause menu: the drive can go on from its result, continueDrive) */
+  void finish(bool byPlayer = false);
+  /**
+   * 2.1.3 (issue #2 item 5; 1.7.7 has no way back): the result of a drive the player ended is left
+   * and the drive goes on exactly where it was – the vehicle, its place, a route or tour driven by
+   * the autopilot, the time and distance counted (finish(true) kept them all; leaving for the menu ends them).
+   */
+  void continueDrive();
   /** (input/input.ts: Action) */
   void onAction(const std::string& a);
   void resetToRoad();
@@ -1180,6 +1188,13 @@ class Game {
   // --- v213 group C (2.1.3, issue #2 item 2: the route's lanes after their piece of the map went) ---
   /** Roads taken out of the world with their piece of the map: the navigator, the HUD's map and the rules forget them (game.cpp). */
   void forgetRoads(const std::vector<Edge*>& gone);
+  // --- v213/b: menus and HUD (2.1.3, issue #2 items 5, 6, 8, 9, 10) ---
+  /** what the arcade panel asks of the game (ui/arcade.h; the HUD keeps a pointer to it) */
+  std::unique_ptr<ArcadeHost> arcadeHost;
+  /** What a road sign means (its catalogue number), in the HUD's card – the name from the sign trainer's catalogue (game_signinfo.cpp). */
+  Task<void> showSignInfo(std::string code);
+  /** The sign on a post of the loaded tiles that a ray (from the camera) passes, nearest first, within `reach` metres (game_signinfo.cpp). */
+  std::optional<std::string> signAlong(double ox, double oy, double oz, double dx, double dy, double dz, double reach = 120) const;
 };
 
 }  // namespace fs
