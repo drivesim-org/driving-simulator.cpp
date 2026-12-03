@@ -85,6 +85,11 @@ const Drawing DRAWINGS[] = {
     {"weld", "<circle cx='12' cy='12' r='3'/><path d='M3 4l6.5 6M21 4l-6.5 6M12 15v6'/>"},
     {"merge", "<path d='M6 3v6c0 3 6 4 6 7v5M18 3v6c0 3-6 4-6 7'/>"},
     {"road", "<path d='M7 21L10 3M17 21L14 3'/><path d='M12 6v2M12 11v2M12 16v2'/>"},
+    // (the section strip: the sides swapped, one side onto the other, a section pasted, the presets – a road across)
+    {"swap", "<path d='M4 8h15l-4-4M20 16H5l4 4'/>"},
+    {"mirror", "<path d='M12 3v18' stroke-dasharray='2 2'/><path d='M9 7L4 12l5 5V7zM15 7l5 5-5 5V7z'/>"},
+    {"paste", "<rect x='5' y='4' width='14' height='17' rx='2'/><path d='M9 4V3h6v1M9 11h6M9 15h6'/>"},
+    {"section", "<path d='M2 16h20M2 16v-3h4v3M18 16v-3h4v3M9 16v-1M12 16v-1M15 16v-1'/><path d='M6 13h12'/>"},
     // --- lane A (R2): end ---
     // --- lane C (R3): a junction (crossroads), a zebra crossing, a crossing without markings, a hump, a build-out ---
     {"junction", "<path d='M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6'/>"},

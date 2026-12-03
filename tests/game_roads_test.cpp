@@ -44,6 +44,7 @@
 #include "world/gonecheck.h"
 #include "world/grid.h"
 #include "world/tilefmt.h"
+#include "world/xsection.h"
 #include "world/netindex.h"
 #include "world/routeoverlay.h"
 #include "worldgen/streetpaint.h"
@@ -84,6 +85,8 @@ int main() {
   goneUnusable = true;
   int madeRoad = -1;
   double madeWidth = 0;
+  /** (R2) the side a cycle lane was given by the section strip: -1 left, 1 right, 0 none */
+  int madeCycle = 0;
   // (R2: a road deleted in the patch of "Done" – its number, and its middle)
   int goneRoad = -1;
   double goneX = 0, goneZ = 0;
@@ -511,6 +514,32 @@ int main() {
       madeWidth = std::round((road->width + 1.5) * 4) / 4;
       CHECK(game.editor->set("w", Json(madeWidth)), "wider again");
       settle();
+      // (R2: the section strip of the road's sheet – a cycle lane where it has none, by the strip's buttons)
+      {
+        road = game.app.world->edges[hereId];
+        const int side = road->xr && road->xr->c ? -1 : 1;
+        CHECK(!(road->xl && road->xl->c && side < 0), "a side without a cycle track or lane");
+        game.editorShell->refresh();
+        const dom::El add = game.editorShell->inspector.querySelector(side < 0 ? ".ed-sec-addL" : ".ed-sec-addR");
+        CHECK(static_cast<bool>(add) && game.editorShell->inspector.querySelectorAll(".ed-sec-lane").size() == static_cast<size_t>(road->lanesF + road->lanesB), "the section strip in the road's sheet, with its lanes");
+        if (add) {
+          add.click();
+          const dom::El cycle = game.editorShell->inspector.querySelector(".ed-sec-add-cycle");
+          CHECK(static_cast<bool>(cycle), "a cycle lane is offered");
+          if (cycle) cycle.click();
+          settle();
+        }
+        const double laneW = road->laneW;
+        road = game.app.world->edges[hereId];
+        const RoadSideJson* x = side < 0 ? road->xl.get() : road->xr.get();
+        CHECK(x && x->c == CYCLE_LANE && std::abs(road->width - (madeWidth + 1.5)) < 0.011 && std::abs(road->laneW - laneW) < 0.011, "a cycle lane on the %s: %.2f m wide, the lanes as they were",
+              side < 0 ? "left" : "right", road->width);
+        ed::RoadRegen* rr = game.editor->roadRegen();
+        CHECK(rr && rr->roads() > 0, "made anew");
+        for (int i = 0; i < 5; i++) picture();
+        madeWidth = road->width;
+        madeCycle = side;
+      }
       // (R2: and the road ahead deleted)
       {
         const Edge* gone = game.app.world->edges[closeId];
@@ -558,6 +587,11 @@ int main() {
     for (int i = 0; i < 600 && !game.app.tiles->settled(); i++) picture();
     const Edge* road = game.app.world->edges[madeRoad];
     CHECK(game.state == "drive" && road && std::abs(road->width - madeWidth) < 1e-9, "the road is as wide as it was made (%.2f m, %.2f m wanted)", road ? road->width : -1, madeWidth);
+    if (road && madeCycle) {
+      const RoadSideJson* x = madeCycle < 0 ? road->xl.get() : road->xr.get();
+      CHECK(x && x->c == CYCLE_LANE, "the cycle lane of the section strip is there");
+    }
+    CHECK(game.app.patches->count(patch::OpState::Conflict) == 0, "the patch applies without a conflict");
     ed::RoadRegen* rr = game.editor ? game.editor->roadRegen() : nullptr;
     CHECK(rr && rr->roads() > 0, "its picture was made anew as the map loaded (the editor was not opened)");
     size_t overlays = 0, masked = 0;

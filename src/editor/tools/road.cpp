@@ -8,6 +8,8 @@
 #include "core/geom.h"
 #include "patch/format.h"
 #include "world/cutsanew.h"
+#include "world/worldjson.h"
+#include "world/xsection.h"
 
 namespace fs::ed {
 
@@ -37,6 +39,32 @@ void lanes(Json& change, const Json& record, double lf, double lb) {
   if (lb != num(record, "lb")) put(change, record, "tb", Json(""));
 }
 
+/** (R2) a side of the cross-section as the record's member (an object: empty where nothing is said) */
+Json sideRecord(const std::shared_ptr<const RoadSideJson>& side) {
+  Json j = Json::makeObject();
+  if (side) Json::parse(jsonText(*side), j);
+  if (!j.isObject()) j = Json::makeObject();
+  return j;
+}
+
+/** (R2) what of the carriageway is not lanes, by the record's own members */
+double marginsOf(const Json& record) {
+  double in = 0;
+  for (const char* k : {"xl", "xr"}) {
+    const Json& x = record.at(k);
+    RoadSideJson s;
+    if (x.isObject()) {
+      if (x.at("p").isNumber()) s.p = static_cast<int>(x.at("p").number);
+      if (x.at("po").isNumber()) s.po = static_cast<int>(x.at("po").number);
+      if (x.at("pw").isNumber()) s.pw = x.at("pw").number;
+      if (x.at("c").isNumber()) s.c = static_cast<int>(x.at("c").number);
+      if (x.at("cw").isNumber()) s.cw = x.at("cw").number;
+    }
+    in += sideInner(&s);
+  }
+  return in + 2 * (record.at("mg").isNumber() ? record.at("mg").number : 0);
+}
+
 }  // namespace
 
 Json roadRecord(const Edge& e) {
@@ -59,6 +87,11 @@ Json roadRecord(const Edge& e) {
   r.set("tb", Json(e.turnB));
   // (what of the carriageway is not lanes: the hard strips, cycle lanes, parking – for sharing out the rest)
   r.set("_in", Json(std::round((e.marginL + e.marginR) * 100) / 100));
+  // (R2: the rest of the cross-section – editor/tools/section.h)
+  r.set("mg", Json(std::round(e.margin * 100) / 100));
+  r.set("md", Json(e.median));
+  r.set("xl", sideRecord(e.xl));
+  r.set("xr", sideRecord(e.xr));
   for (int bit : {EF_URBAN, EF_LIT, EF_SOLID_CENTER, EF_MARKED, EF_EDGE_LINES}) r.set("f&" + std::to_string(bit), Json((e.flags & bit) != 0 ? 1 : 0));
   for (int bit : {NO_ALL, NO_MOTOR, NO_HGV, NO_BUS, NO_BICYCLE, NO_PEDESTRIAN}) r.set("no&" + std::to_string(bit), Json((e.no & bit) != 0 ? 1 : 0));
   r.set("dir", Json(direction(e.lanesF, e.lanesB)));
@@ -163,7 +196,9 @@ Json roadChange(const Json& record, const std::string& key, const Json& value) {
 
 void roadChanged(Json& record, const Json& change) {
   if (!change.isObject()) return;
-  for (const auto& m : change.object) record.set(m.first, m.second);
+  // (a member of a side: "xl.p" – null takes it away)
+  for (const auto& m : change.object) patch::setMemberAt(record, m.first, m.second);
+  record.set("_in", Json(std::round(marginsOf(record) * 100) / 100));
   record.set("dir", Json(direction(num(record, "lf"), num(record, "lb"))));
   record.set("closed", record.at("no&1"));
 }
