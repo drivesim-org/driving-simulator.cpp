@@ -17,6 +17,12 @@ adb wait-for-device
 adb shell getprop ro.build.version.release
 adb shell getprop ro.product.cpu.abi
 adb shell dumpsys SurfaceFlinger 2>/dev/null | grep -iE "GLES|EGL" | head -5
+# (the emulator's network comes up a while after it has booted: the map comes over it)
+for i in $(seq 1 36); do
+  # (Android's own check: a network that reached the internet is VALIDATED; the emulator does not answer pings)
+  adb shell dumpsys connectivity 2>/dev/null | grep -q "VALIDATED" && { echo "android-render-check: the network is there"; break; }
+  sleep 5
+done
 adb logcat -c
 adb install -r -g "$apk" || { echo "android-render-check: the APK did not install"; exit 1; }
 adb logcat -v threadtime > "$out/logcat.txt" 2>&1 &
@@ -33,6 +39,8 @@ while [ $((SECONDS - start)) -lt $((minutes * 60)) ]; do
   sleep 10
   if grep -q "fahrsim-sdl: ready after" "$out/logcat.txt"; then ready=yes; break; fi
   if crashed; then echo "android-render-check: it fell (logcat)"; break; fi
+  # (the game ended – it did not start, or main returned: the activity's process may live on)
+  if grep -qE "fahrsim *: (fahrsim-sdl: the game did not start|it answered)" "$out/logcat.txt"; then echo "android-render-check: the game ended"; break; fi
   if ! adb shell pidof "$app" > /dev/null; then echo "android-render-check: the app is not running"; break; fi
   # (a picture a minute while it loads – what it showed, if it never gets ready)
   if [ $(((SECONDS - start) / 60)) -ge "$shot" ]; then
