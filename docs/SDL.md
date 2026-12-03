@@ -187,8 +187,12 @@ The game starts straight into a free drive, with the touch controls; the window 
 CSS pixels of the display's scale, as a phone's browser does.  stdout and stderr go to logcat
 (tag `fahrsim`), and a crash says its signal there before Android's tombstone.
 
-**Not tried on a device yet** (built in CI only, no phone or emulator here).  Not there: the
+**Tried in an emulator, not on a phone yet:** every build runs in CI's Android 14 emulator (x86_64,
+SwiftShader) and draws the drive with the HUD and the touch controls (2026-12-03, see above).  Seen
+there: Android's status bar (the clock, the battery) is drawn over the top of the picture – the
+street block lies under the clock – and a black band is left on the display cutout's side
+(the dex writer's activity knows no immersive mode yet).  Not there: the
 menus (as on the desktop), the region chooser (`--region` cannot be given to an APK), the
-pause/menu button, speech, vibration, tilt steering, geolocation; a release key.
+pause/menu button, speech, vibration, tilt steering, geolocation; a release key for a store.
 Going to the background stops the pictures and writes localStorage; whether the GL context
 survives that on every phone is not known.
