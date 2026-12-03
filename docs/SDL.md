@@ -114,7 +114,7 @@ it with what it needs beside it and runs it once from the package (below).  Arti
 |---|---|---|---|---|
 | Linux x86_64 | GCC 14 | 3.4.20, built in CI, static | the system's Mesa (EGL + GLES; llvmpipe without a GPU) | `drivesim`, `web/`, `fonts/`, README, licences – a tar.gz |
 | Windows x86_64 | MSYS2 CLANG64 (clang, libc++) | MSYS2's | ANGLE (MSYS2's `angleproject`) over Direct3D 11 | `DriveSim.exe` (a window, no console), its DLLs, `web/`, `fonts/`, `licences/` – a zip |
-| macOS arm64 | Apple's clang (newest Xcode) | 3.4.20, built in CI, static | ANGLE (vcpkg, `tools/ci/angle.sh`, cached) over Metal | `DriveSim.app` (Frameworks/: libEGL, libGLESv2, libpng; Resources/: web, fonts) – zipped, signed ad hoc only |
+| macOS arm64 | Apple's clang (newest Xcode) | 3.4.20, built in CI, static | ANGLE (vcpkg, `tools/ci/angle.sh`, cached) over Metal | `DriveSim.app` (Frameworks/: libEGL, libGLESv2, libpng; Resources/: web, fonts) – zipped, signed ad hoc only; macOS 13.3 or newer (std::to_chars) |
 
 Windows and macOS have no OpenGL ES of their own: `cmake -DFS_ANGLE_DIR=DIR` links ANGLE's libEGL and
 libGLESv2 (and takes the Khronos headers from `DIR/include`), and `sdl_host.cpp` tells SDL to load

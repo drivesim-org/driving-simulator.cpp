@@ -187,17 +187,17 @@ jobs:
           set -euo pipefail
           git clone -q --depth 1 -b "$SDL_TAG" https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl"
           cmake -S "$RUNNER_TEMP/sdl" -B "$RUNNER_TEMP/build-sdl" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
-            -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3"
+            -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3"
           cmake --build "$RUNNER_TEMP/build-sdl"
           cmake --install "$RUNNER_TEMP/build-sdl" > /dev/null
       - name: Build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAHRSIM_OPT=-O2 -DFS_SDL3=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAHRSIM_OPT=-O2 -DFS_SDL3=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
             -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdl3" -DFS_ANGLE_DIR="$HOME/angle" -DPKG_CONFIG_EXECUTABLE="$(brew --prefix)/bin/pkg-config" \
             -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath,@executable_path/../Frameworks"
           cmake --build build -t fahrsim-sdl -j4
           otool -L build/fahrsim-sdl
-      - name: Package (DriveSim.app, unsigned – signed ad hoc only)
+      - name: Package (DriveSim.app, unsigned – signed ad hoc only; macOS 13.3 or newer)
         run: |
           set -euo pipefail
           name="drivesim-${COMMIT}-macos-arm64"
