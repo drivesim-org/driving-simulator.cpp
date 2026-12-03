@@ -210,6 +210,12 @@ bool Game::menuShow() {
   app.map->update(p.x, p.z, 25);
   props->update(p.x, p.z);
   if (previewKey != menuPreviewKey(p)) {
+    // (the port's, 2.1.3: a place outside the map, or one whose ground failed for good, never comes – the view from
+    //  above then, without a loading that does not end; the drive itself says why – game_drive.cpp loadWatch)
+    if (!tiles.covers(p.x, p.z) || tiles.lost(p.x, p.z)) {
+      hud->setMenuLoading(std::nullopt);
+      return false;
+    }
     if (std::isnan(tiles.heightAt(p.x, p.z)) || (app.map->pieces && !app.map->ready(p.x, p.z, 150)) || (p.kind == "tram" && rail->net.paths.empty())) {
       hud->setMenuLoading(app.map->pieces ? 0.35 * app.map->progress(p.x, p.z, 150) + 0.65 * tiles.progress : tiles.progress);
       return false;

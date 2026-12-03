@@ -2530,5 +2530,12 @@
 "tramNoWay":"Il tram non può arrivarci lungo i suoi binari",
 "name.sub":"Le tue strade",
 "name.pageTitle":"{name} – simulatore di scuola guida 3D libero",
-"name.about":"{name} è software libero distribuito con la GNU Affero General Public License, versione 3 (AGPL-3.0-only). Puoi usarlo, studiarlo, modificarlo e condividerlo. Il simulatore non sostituisce le lezioni di guida né l'esame ufficiale."
+"name.about":"{name} è software libero distribuito con la GNU Affero General Public License, versione 3 (AGPL-3.0-only). Puoi usarlo, studiarlo, modificarlo e condividerlo. Il simulatore non sostituisce le lezioni di guida né l'esame ufficiale.",
+"loadStuck.outside":"Il luogo scelto è fuori dall’area di questa mappa: lì non si può caricare nulla.",
+"loadStuck.failed":"Non è stato possibile caricare una parte della mappa intorno al luogo (forse la connessione si è interrotta).",
+"loadStuck.slow":"Da {s} s non arriva nulla di nuovo: la connessione potrebbe essere lenta o interrotta.",
+"loadStuck.wait":"Continua ad aspettare",
+"loadStuck.retry":"Riprova",
+"loadStuck.home":"Parti dal punto di partenza della mappa",
+"loadStuck.menu":"Torna al menu"
 }

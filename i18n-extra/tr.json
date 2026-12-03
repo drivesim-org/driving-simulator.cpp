@@ -83,5 +83,12 @@
   "tramNoWay": "Tramvay kendi raylarıyla oraya gidemez",
   "name.sub": "Senin Sokakların",
   "name.pageTitle": "{name} – ücretsiz 3D sürücü kursu simülatörü",
-  "name.about": "{name}, GNU Affero General Public License sürüm 3 (AGPL-3.0-only) kapsamında özgür bir yazılımdır. Onu kullanabilir, inceleyebilir, değiştirebilir ve paylaşabilirsiniz. Simülatör, direksiyon derslerinin ve resmî sınavın yerini tutmaz."
+  "name.about": "{name}, GNU Affero General Public License sürüm 3 (AGPL-3.0-only) kapsamında özgür bir yazılımdır. Onu kullanabilir, inceleyebilir, değiştirebilir ve paylaşabilirsiniz. Simülatör, direksiyon derslerinin ve resmî sınavın yerini tutmaz.",
+  "loadStuck.outside": "Seçilen yer bu haritanın alanı dışında – orada hiçbir şey yüklenemez.",
+  "loadStuck.failed": "Yerin çevresindeki haritanın bir kısmı yüklenemedi (bağlantı kopmuş olabilir).",
+  "loadStuck.slow": "{s} sn’dir yeni bir şey gelmedi – bağlantı yavaş ya da kesik olabilir.",
+  "loadStuck.wait": "Beklemeye devam et",
+  "loadStuck.retry": "Yeniden dene",
+  "loadStuck.home": "Haritanın başlangıç noktasından başla",
+  "loadStuck.menu": "Menüye dön"
 }

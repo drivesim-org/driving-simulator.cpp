@@ -83,5 +83,12 @@
   "tramNoWay": "Le tram ne peut pas s’y rendre par ses voies",
   "name.sub": "Vos rues",
   "name.pageTitle": "{name} – simulateur d’auto-école 3D libre",
-  "name.about": "{name} est un logiciel libre sous licence GNU Affero General Public License, version 3 (AGPL-3.0-only). Vous pouvez l’utiliser, l’étudier, le modifier et le partager. Le simulateur ne remplace ni les leçons de conduite ni l’examen officiel."
+  "name.about": "{name} est un logiciel libre sous licence GNU Affero General Public License, version 3 (AGPL-3.0-only). Vous pouvez l’utiliser, l’étudier, le modifier et le partager. Le simulateur ne remplace ni les leçons de conduite ni l’examen officiel.",
+  "loadStuck.outside": "Le lieu choisi se trouve hors de la zone de cette carte : rien ne peut y être chargé.",
+  "loadStuck.failed": "Une partie de la carte autour du lieu n’a pas pu être chargée (la connexion a peut-être été coupée).",
+  "loadStuck.slow": "Rien de nouveau n’est arrivé depuis {s} s : la connexion est peut-être lente ou interrompue.",
+  "loadStuck.wait": "Continuer d’attendre",
+  "loadStuck.retry": "Réessayer",
+  "loadStuck.home": "Commencer au point de départ de la carte",
+  "loadStuck.menu": "Retour au menu"
 }

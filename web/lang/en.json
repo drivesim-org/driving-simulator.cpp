@@ -2530,5 +2530,12 @@
 "tramNoWay":"The tram cannot get there along its tracks",
 "name.sub":"Your Streets",
 "name.pageTitle":"{name} – free 3D driving-school simulator",
-"name.about":"{name} is free software under the GNU Affero General Public License, version 3 (AGPL-3.0-only). You may use, study, change and share it. The simulator does not replace driving lessons or the official test."
+"name.about":"{name} is free software under the GNU Affero General Public License, version 3 (AGPL-3.0-only). You may use, study, change and share it. The simulator does not replace driving lessons or the official test.",
+"loadStuck.outside":"The place chosen lies outside the area of this map – nothing can be loaded there.",
+"loadStuck.failed":"Part of the map around the place could not be loaded (the connection may have dropped).",
+"loadStuck.slow":"Nothing new has arrived for {s} s – the connection may be slow or interrupted.",
+"loadStuck.wait":"Keep waiting",
+"loadStuck.retry":"Try again",
+"loadStuck.home":"Start at the map's starting point",
+"loadStuck.menu":"Back to the menu"
 }

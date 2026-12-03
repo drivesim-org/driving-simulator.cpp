@@ -83,5 +83,12 @@
   "tramNoWay": "Tramwaj nie dojedzie tam po swoich torach",
   "name.sub": "Twoje ulice",
   "name.pageTitle": "{name} – darmowy symulator nauki jazdy 3D",
-  "name.about": "{name} to wolne oprogramowanie na licencji GNU Affero General Public License, wersja 3 (AGPL-3.0-only). Możesz z niego korzystać, poznawać jego działanie, zmieniać go i rozpowszechniać. Symulator nie zastępuje jazd w szkole jazdy ani egzaminu państwowego."
+  "name.about": "{name} to wolne oprogramowanie na licencji GNU Affero General Public License, wersja 3 (AGPL-3.0-only). Możesz z niego korzystać, poznawać jego działanie, zmieniać go i rozpowszechniać. Symulator nie zastępuje jazd w szkole jazdy ani egzaminu państwowego.",
+  "loadStuck.outside": "Wybrane miejsce leży poza obszarem tej mapy – nic nie może się tam wczytać.",
+  "loadStuck.failed": "Nie udało się wczytać części mapy wokół miejsca (być może zerwało się połączenie).",
+  "loadStuck.slow": "Od {s} s nie dotarło nic nowego – połączenie może być wolne lub przerwane.",
+  "loadStuck.wait": "Czekaj dalej",
+  "loadStuck.retry": "Spróbuj ponownie",
+  "loadStuck.home": "Zacznij w punkcie startowym mapy",
+  "loadStuck.menu": "Wróć do menu"
 }

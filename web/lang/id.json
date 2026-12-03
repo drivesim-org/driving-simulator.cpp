@@ -2530,5 +2530,12 @@
 "tramNoWay":"Trem tidak bisa ke sana melalui relnya",
 "name.sub":"Jalanan Anda",
 "name.pageTitle":"{name} – simulator sekolah mengemudi 3D bebas",
-"name.about":"{name} adalah perangkat lunak bebas di bawah GNU Affero General Public License, versi 3 (AGPL-3.0-only). Anda boleh menggunakan, mempelajari, mengubah, dan membagikannya. Simulator ini tidak menggantikan pelajaran mengemudi maupun ujian resmi."
+"name.about":"{name} adalah perangkat lunak bebas di bawah GNU Affero General Public License, versi 3 (AGPL-3.0-only). Anda boleh menggunakan, mempelajari, mengubah, dan membagikannya. Simulator ini tidak menggantikan pelajaran mengemudi maupun ujian resmi.",
+"loadStuck.outside":"Tempat yang dipilih berada di luar wilayah peta ini – tidak ada yang bisa dimuat di sana.",
+"loadStuck.failed":"Sebagian peta di sekitar tempat itu tidak dapat dimuat (mungkin koneksi terputus).",
+"loadStuck.slow":"Sudah {s} dtk tidak ada data baru – koneksi mungkin lambat atau terputus.",
+"loadStuck.wait":"Tetap menunggu",
+"loadStuck.retry":"Coba lagi",
+"loadStuck.home":"Mulai di titik awal peta",
+"loadStuck.menu":"Kembali ke menu"
 }

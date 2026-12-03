@@ -1171,3 +1171,9 @@ textarea.net-input { min-height: 0; resize: vertical; }
 .net-viewer-cap { position: absolute; left: 16px; right: 16px; bottom: 44px; color: #dfe6ee; font-size: 13px; text-align: center; }
 .net-viewer-bar { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; gap: 10px; justify-content: center; }
 .net-viewer-bar .btn { min-height: 36px; }
+
+/* (2.1.3) why the surroundings do not come, and the ways on – under the loading screen's bar */
+.load-stuck { margin-top: 12px; }
+.load-stuck p { margin: 0 0 8px; }
+.load-stuck .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.load-stuck .btn { min-height: 44px; }

@@ -2530,5 +2530,12 @@
 "tramNoWay":"De tram kan daar over zijn sporen niet komen",
 "name.sub":"Jouw straten",
 "name.pageTitle":"{name} – gratis 3D-rijschoolsimulator",
-"name.about":"{name} is vrije software onder de GNU Affero General Public License, versie 3 (AGPL-3.0-only). Je mag de software gebruiken, bestuderen, aanpassen en delen. De simulator vervangt geen rijlessen en geen officieel examen."
+"name.about":"{name} is vrije software onder de GNU Affero General Public License, versie 3 (AGPL-3.0-only). Je mag de software gebruiken, bestuderen, aanpassen en delen. De simulator vervangt geen rijlessen en geen officieel examen.",
+"loadStuck.outside":"De gekozen plek ligt buiten het gebied van deze kaart – daar kan niets worden geladen.",
+"loadStuck.failed":"Een deel van de kaart rond de plek kon niet worden geladen (misschien is de verbinding weggevallen).",
+"loadStuck.slow":"Al {s} s is er niets nieuws binnengekomen – de verbinding is misschien traag of onderbroken.",
+"loadStuck.wait":"Blijven wachten",
+"loadStuck.retry":"Opnieuw proberen",
+"loadStuck.home":"Beginnen bij het startpunt van de kaart",
+"loadStuck.menu":"Terug naar het menu"
 }

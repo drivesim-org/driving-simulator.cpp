@@ -2530,5 +2530,12 @@
 "tramNoWay":"Tramvaiul nu poate ajunge acolo pe șinele sale",
 "name.sub":"Străzile tale",
 "name.pageTitle":"{name} – simulator auto-școală 3D gratuit",
-"name.about":"{name} este software liber sub licența GNU Affero General Public License, versiunea 3 (AGPL-3.0-only). Îl poți folosi, studia, modifica și distribui. Simulatorul nu înlocuiește lecțiile de conducere și nici examenul oficial."
+"name.about":"{name} este software liber sub licența GNU Affero General Public License, versiunea 3 (AGPL-3.0-only). Îl poți folosi, studia, modifica și distribui. Simulatorul nu înlocuiește lecțiile de conducere și nici examenul oficial.",
+"loadStuck.outside":"Locul ales se află în afara zonei acestei hărți – acolo nu se poate încărca nimic.",
+"loadStuck.failed":"O parte a hărții din jurul locului nu a putut fi încărcată (poate s-a întrerupt conexiunea).",
+"loadStuck.slow":"De {s} s nu a mai sosit nimic nou – conexiunea poate fi lentă sau întreruptă.",
+"loadStuck.wait":"Așteaptă în continuare",
+"loadStuck.retry":"Încearcă din nou",
+"loadStuck.home":"Începe din punctul de start al hărții",
+"loadStuck.menu":"Înapoi la meniu"
 }

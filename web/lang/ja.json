@@ -2530,5 +2530,12 @@
 "tramNoWay":"路面電車は線路をたどってそこへ行けません",
 "name.sub":"あなたの街の道",
 "name.pageTitle":"{name} ― フリーの3D運転教習シミュレーター",
-"name.about":"{name}は、GNU Affero General Public License バージョン3（AGPL-3.0-only）のもとで公開されているフリーソフトウェアです。自由に使用、調査、改変、再配布できます。このシミュレーターは、教習所での教習や公式の試験に代わるものではありません。"
+"name.about":"{name}は、GNU Affero General Public License バージョン3（AGPL-3.0-only）のもとで公開されているフリーソフトウェアです。自由に使用、調査、改変、再配布できます。このシミュレーターは、教習所での教習や公式の試験に代わるものではありません。",
+"loadStuck.outside":"選んだ場所はこの地図の範囲外です。そこでは何も読み込めません。",
+"loadStuck.failed":"その場所の周りの地図の一部を読み込めませんでした（接続が切れた可能性があります）。",
+"loadStuck.slow":"{s} 秒間、新しいデータが届いていません。接続が遅いか途切れている可能性があります。",
+"loadStuck.wait":"待ち続ける",
+"loadStuck.retry":"再試行",
+"loadStuck.home":"地図のスタート地点から始める",
+"loadStuck.menu":"メニューに戻る"
 }

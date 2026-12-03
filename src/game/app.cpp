@@ -29,6 +29,9 @@ std::string searchParam(const std::string& name, bool* has = nullptr) {
   return "";
 }
 
+/** (the port's, 2.1.3) how long a chunk of the roads may take to come before it counts as failed (and is asked for again) */
+constexpr double CHUNK_TIMEOUT_MS = 45000;
+
 /** The files of the map the site serves, by their path under `base` (and the map's build once it is known). */
 class SiteFiles : public MapFiles {
  public:
@@ -39,7 +42,11 @@ class SiteFiles : public MapFiles {
     plat::Request req;
     req.url = base_ + path + (version.empty() ? "" : "?v=" + version);
     if (path == "map.json") req.cache = "no-cache";
-    plat::Response res = co_await plat::fetch(std::move(req));
+    // (the port's, 2.1.3: a chunk of the roads – small – whose answer does not come within 45 s counts as not there: it
+    //  is asked for again then; the large files, the whole network, take the time they take)
+    Task<plat::Response> asked = plat::fetch(std::move(req));
+    if (path.rfind("w/", 0) == 0) asked = plat::within(std::move(asked), CHUNK_TIMEOUT_MS);
+    plat::Response res = co_await std::move(asked);
     // (a server that answers every unknown address with its start page: that is "not there")
     if (res.status == 404 || res.contentType.find("text/html") != std::string::npos) co_return std::nullopt;
     if (!res.ok()) throw std::runtime_error(path + ": HTTP " + std::to_string(res.status));
@@ -60,7 +67,9 @@ class RegionFiles : public MapFiles {
   RegionFiles(std::string root, std::string id) : root_(std::move(root)), id_(std::move(id)) {}
 
   Task<std::optional<Bytes>> bytes(std::string path) override {
-    plat::Response res = co_await plat::fetch(root_ + std::string(REGIONS_DIR) + "/" + id_ + "/" + path);
+    Task<plat::Response> asked = plat::fetch(root_ + std::string(REGIONS_DIR) + "/" + id_ + "/" + path);
+    if (path.rfind("w/", 0) == 0) asked = plat::within(std::move(asked), CHUNK_TIMEOUT_MS);
+    plat::Response res = co_await std::move(asked);
     if (!res.ok()) co_return std::nullopt;
     if (plat::isGzip(res.body)) {
       // (a file that only looks like gzip is given as it is, as the original does)

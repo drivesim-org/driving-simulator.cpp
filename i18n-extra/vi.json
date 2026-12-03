@@ -83,5 +83,12 @@
   "tramNoWay": "Tàu điện không thể đến đó theo đường ray của nó",
   "name.sub": "Đường phố của bạn",
   "name.pageTitle": "{name} – mô phỏng học lái xe 3D miễn phí",
-  "name.about": "{name} là phần mềm tự do theo Giấy phép Công cộng GNU Affero, phiên bản 3 (AGPL-3.0-only). Bạn được phép sử dụng, nghiên cứu, sửa đổi và chia sẻ phần mềm. Trình mô phỏng không thay thế buổi học lái hay kỳ thi sát hạch chính thức."
+  "name.about": "{name} là phần mềm tự do theo Giấy phép Công cộng GNU Affero, phiên bản 3 (AGPL-3.0-only). Bạn được phép sử dụng, nghiên cứu, sửa đổi và chia sẻ phần mềm. Trình mô phỏng không thay thế buổi học lái hay kỳ thi sát hạch chính thức.",
+  "loadStuck.outside": "Nơi đã chọn nằm ngoài khu vực của bản đồ này – không thể tải gì ở đó.",
+  "loadStuck.failed": "Không tải được một phần bản đồ quanh nơi đó (có thể kết nối đã bị ngắt).",
+  "loadStuck.slow": "Đã {s} giây không có dữ liệu mới – kết nối có thể chậm hoặc bị gián đoạn.",
+  "loadStuck.wait": "Tiếp tục chờ",
+  "loadStuck.retry": "Thử lại",
+  "loadStuck.home": "Bắt đầu tại điểm xuất phát của bản đồ",
+  "loadStuck.menu": "Quay lại menu"
 }

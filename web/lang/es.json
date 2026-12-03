@@ -2530,5 +2530,12 @@
 "tramNoWay":"El tranvía no puede llegar allí por sus vías",
 "name.sub":"Tus calles",
 "name.pageTitle":"{name} – simulador libre de autoescuela en 3D",
-"name.about":"{name} es software libre bajo la GNU Affero General Public License, versión 3 (AGPL-3.0-only). Puedes usarlo, estudiarlo, modificarlo y compartirlo. El simulador no sustituye a las clases de conducir ni al examen oficial."
+"name.about":"{name} es software libre bajo la GNU Affero General Public License, versión 3 (AGPL-3.0-only). Puedes usarlo, estudiarlo, modificarlo y compartirlo. El simulador no sustituye a las clases de conducir ni al examen oficial.",
+"loadStuck.outside":"El lugar elegido está fuera del área de este mapa: allí no se puede cargar nada.",
+"loadStuck.failed":"No se pudo cargar una parte del mapa alrededor del lugar (quizá se cortó la conexión).",
+"loadStuck.slow":"No ha llegado nada nuevo desde hace {s} s: la conexión puede ser lenta o estar interrumpida.",
+"loadStuck.wait":"Seguir esperando",
+"loadStuck.retry":"Reintentar",
+"loadStuck.home":"Empezar en el punto de inicio del mapa",
+"loadStuck.menu":"Volver al menú"
 }

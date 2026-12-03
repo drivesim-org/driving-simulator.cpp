@@ -2530,5 +2530,12 @@
 "tramNoWay":"Tramvaj onamo ne može stići svojim tračnicama",
 "name.sub":"Tvoje ulice",
 "name.pageTitle":"{name} – besplatni 3D simulator autoškole",
-"name.about":"{name} slobodni je softver pod licencijom GNU Affero General Public License, verzija 3 (AGPL-3.0-only). Smiješ ga koristiti, proučavati, mijenjati i dijeliti. Simulator ne zamjenjuje sate vožnje ni službeni ispit."
+"name.about":"{name} slobodni je softver pod licencijom GNU Affero General Public License, verzija 3 (AGPL-3.0-only). Smiješ ga koristiti, proučavati, mijenjati i dijeliti. Simulator ne zamjenjuje sate vožnje ni službeni ispit.",
+"loadStuck.outside":"Odabrano mjesto nalazi se izvan područja ove karte – ondje se ništa ne može učitati.",
+"loadStuck.failed":"Dio karte oko mjesta nije se mogao učitati (možda je veza prekinuta).",
+"loadStuck.slow":"Već {s} s nije stiglo ništa novo – veza je možda spora ili prekinuta.",
+"loadStuck.wait":"Nastavi čekati",
+"loadStuck.retry":"Pokušaj ponovno",
+"loadStuck.home":"Počni na početnoj točki karte",
+"loadStuck.menu":"Natrag na izbornik"
 }

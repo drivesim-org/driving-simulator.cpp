@@ -272,6 +272,14 @@ class Hud {
   /** Behind the menu of rows: how far the surroundings of the start place are loaded (null: done). */
   void setMenuLoading(std::optional<double> share);
 
+  /**
+   * (the port's, 2.1.3) The loading screen says why the surroundings do not come, under its bar, and offers ways on
+   * (buttons: their texts and what they do).  An empty text takes it away again.
+   */
+  void loadingStuck(const std::string& text, const std::vector<std::pair<std::string, std::function<void()>>>& actions);
+  /** counts the loading screens shown: a new one is a new loading (game_drive.cpp loadWatch) */
+  int loadingRun = 0;
+
   void showError(const std::string& text);
 
   void showMenu(const std::vector<SpawnJson>& spawns);

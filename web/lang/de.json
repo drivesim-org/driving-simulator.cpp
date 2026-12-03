@@ -2530,5 +2530,12 @@
 "tramNoWay":"Auf ihren Gleisen kommt die Bahn dort nicht hin",
 "name.sub":"Deine Straßen",
 "name.pageTitle":"{name} – freier 3D-Fahrschulsimulator",
-"name.about":"{name} ist freie Software unter der GNU Affero General Public License, Version 3 (AGPL-3.0-only). Du darfst sie nutzen, untersuchen, verändern und weitergeben. Der Simulator ersetzt keine Fahrstunde und keine amtliche Prüfung."
+"name.about":"{name} ist freie Software unter der GNU Affero General Public License, Version 3 (AGPL-3.0-only). Du darfst sie nutzen, untersuchen, verändern und weitergeben. Der Simulator ersetzt keine Fahrstunde und keine amtliche Prüfung.",
+"loadStuck.outside":"Der gewählte Ort liegt außerhalb dieser Karte – dort kann nichts geladen werden.",
+"loadStuck.failed":"Ein Teil der Karte um den Ort konnte nicht geladen werden (vielleicht ist die Verbindung abgebrochen).",
+"loadStuck.slow":"Seit {s} s ist nichts Neues angekommen – die Verbindung ist vielleicht langsam oder unterbrochen.",
+"loadStuck.wait":"Weiter warten",
+"loadStuck.retry":"Erneut versuchen",
+"loadStuck.home":"Am Startpunkt der Karte beginnen",
+"loadStuck.menu":"Zurück zum Menü"
 }

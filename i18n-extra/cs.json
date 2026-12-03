@@ -83,5 +83,12 @@
   "tramNoWay": "Tramvaj se tam po svých kolejích nedostane",
   "name.sub": "Tvoje ulice",
   "name.pageTitle": "{name} – svobodný 3D simulátor autoškoly",
-  "name.about": "{name} je svobodný software pod licencí GNU Affero General Public License, verze 3 (AGPL-3.0-only). Smíš ho používat, zkoumat, měnit a šířit. Simulátor nenahrazuje jízdy v autoškole ani oficiální zkoušku."
+  "name.about": "{name} je svobodný software pod licencí GNU Affero General Public License, verze 3 (AGPL-3.0-only). Smíš ho používat, zkoumat, měnit a šířit. Simulátor nenahrazuje jízdy v autoškole ani oficiální zkoušku.",
+  "loadStuck.outside": "Zvolené místo leží mimo oblast této mapy – nic se tam nemůže načíst.",
+  "loadStuck.failed": "Část mapy kolem místa se nepodařilo načíst (možná se přerušilo spojení).",
+  "loadStuck.slow": "Už {s} s nepřišlo nic nového – spojení je možná pomalé nebo přerušené.",
+  "loadStuck.wait": "Čekat dál",
+  "loadStuck.retry": "Zkusit znovu",
+  "loadStuck.home": "Začít ve výchozím bodě mapy",
+  "loadStuck.menu": "Zpět do nabídky"
 }

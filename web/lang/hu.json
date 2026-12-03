@@ -2530,5 +2530,12 @@
 "tramNoWay":"A villamos a sínein nem jut el oda",
 "name.sub":"A te utcáid",
 "name.pageTitle":"{name} – szabad 3D-s autósiskola-szimulátor",
-"name.about":"A {name} szabad szoftver, a GNU Affero General Public License 3. verziója (AGPL-3.0-only) alatt. Szabadon használhatod, tanulmányozhatod, módosíthatod és továbbadhatod. A szimulátor nem helyettesíti a vezetési órákat és a hivatalos vizsgát."
+"name.about":"A {name} szabad szoftver, a GNU Affero General Public License 3. verziója (AGPL-3.0-only) alatt. Szabadon használhatod, tanulmányozhatod, módosíthatod és továbbadhatod. A szimulátor nem helyettesíti a vezetési órákat és a hivatalos vizsgát.",
+"loadStuck.outside":"A választott hely ennek a térképnek a területén kívül esik – ott semmi sem tölthető be.",
+"loadStuck.failed":"A térkép egy részét a hely körül nem sikerült betölteni (lehet, hogy megszakadt a kapcsolat).",
+"loadStuck.slow":"{s} másodperce nem érkezett semmi új – a kapcsolat talán lassú vagy megszakadt.",
+"loadStuck.wait":"Várakozás tovább",
+"loadStuck.retry":"Újra",
+"loadStuck.home":"Indulás a térkép kezdőpontjáról",
+"loadStuck.menu":"Vissza a menübe"
 }

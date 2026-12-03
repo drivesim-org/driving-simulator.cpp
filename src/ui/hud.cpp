@@ -182,6 +182,7 @@ void Hud::setOverlay(const El& node) {
 
 void Hud::showLoading(const std::string& text) {
   loadShown = 0;
+  loadingRun++;
   El o = el("div", "overlay solid");
   El p = el("div", "panel narrow");
   El bar = el("div", "progress");
@@ -202,6 +203,25 @@ void Hud::setLoadingProgress(double share) {
   l.bar.addClass("known");
   l.bar.firstElementChild().style("width", p + "%");
   l.pct.textContent(p + " % · " + formatBytes(downloaded(), localeOf(lang())));
+}
+
+void Hud::loadingStuck(const std::string& text, const std::vector<std::pair<std::string, std::function<void()>>>& actions) {
+  if (!loadingBar || !loadingBar->bar.isConnected()) return;
+  const El panel = loadingBar->bar.parentElement();
+  if (El old = panel.querySelector(".load-stuck")) old.remove();
+  if (text.empty()) return;
+  El box = el("div", "load-stuck");
+  box.append(el("p", "", text));
+  El row = el("div", "buttons");
+  for (const auto& [label, act] : actions) {
+    El b = el("button", "btn ghost", label);
+    b.type("button");
+    const std::function<void()> go = act;
+    b.onclick([go] { go(); });
+    row.append(b);
+  }
+  box.append(row);
+  panel.append(box);
 }
 
 void Hud::setMenuLoading(std::optional<double> share) {

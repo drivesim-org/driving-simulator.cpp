@@ -1156,6 +1156,19 @@ class Game {
   /** the pictures that failed (item 2: Game::frame goes on after one), and each kind of failure once (said in the console the first time) */
   int frameFailures = 0;
   std::unordered_set<std::string> frameFailed;
+  /**
+   * "Loading surroundings …" that does not end (item 3): called each picture while the start place loads, with the
+   * share loaded and the place.  When the place lies outside the map, when the ground under it failed for good, or
+   * when nothing came for LOAD_STALL_S seconds, the loading screen says so and offers ways on: wait on / try again,
+   * start at the map's start place, back to the menu.
+   */
+  void loadWatch(double share, double x, double z);
+  static constexpr double LOAD_STALL_S = 40;
+  /** the loading screen watched (Hud::loadingRun), the largest share seen in it and since when, what it says now */
+  int loadRun = -1;
+  double loadBest = 0;
+  double loadSince = 0;
+  std::string loadStuck;
 };
 
 }  // namespace fs

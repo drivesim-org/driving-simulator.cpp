@@ -425,6 +425,7 @@ void Game::tryPlace() {
     // the aeroplane: on its wheels at the end of the runway, once the ground there is there
     const SpawnJson p = *spawn;
     hud->setLoadingProgress(app.tiles->progress);
+    loadWatch(app.tiles->progress, p.x, p.z);
     if (std::isnan(app.tiles->heightAt(p.x, p.z)) || !app.tiles->settled()) return;
     planePending = false;
     if (airAgl > 0) startPlaneAir(p, airAgl);
@@ -433,7 +434,10 @@ void Game::tryPlace() {
   }
   SpawnJson sp = *spawn;
   // how far the loading is: the roads around the place, then the tiles (the bar of the loading screen)
-  hud->setLoadingProgress(app.map->pieces ? 0.35 * app.map->progress(sp.x, sp.z, 1500) + 0.65 * app.tiles->progress : app.tiles->progress);
+  const double loaded = app.map->pieces ? 0.35 * app.map->progress(sp.x, sp.z, 1500) + 0.65 * app.tiles->progress : app.tiles->progress;
+  hud->setLoadingProgress(loaded);
+  // (the port's, 2.1.3: and when it does not come, why – with ways on)
+  loadWatch(loaded, sp.x, sp.z);
   // (the roads around the place: without them there is no lane to stand in, and nothing to drive on)
   if (!app.map->ready(sp.x, sp.z, 1500)) return;
   // a lesson in a real place: now that the roads round the district are there, the place itself (game/lessonplaces.ts)
@@ -552,6 +556,54 @@ void Game::tryPlace() {
     afterPlace = nullptr;
     f();
   }
+}
+
+void Game::loadWatch(double share, double x, double z) {
+  // (a new loading screen: a new watch)
+  if (hud->loadingRun != loadRun) {
+    loadRun = hud->loadingRun;
+    loadBest = share;
+    loadSince = time;
+    loadStuck = "";
+  }
+  if (share > loadBest + 1e-4) {
+    loadBest = share;
+    loadSince = time;
+    // (it moves again: what was said of it is not true any more)
+    if (loadStuck == "slow") {
+      loadStuck = "";
+      hud->loadingStuck("", {});
+    }
+  }
+  TileManager& tiles = *app.tiles;
+  const std::string why = !tiles.covers(x, z) ? "outside" : tiles.lost(x, z) ? "failed" : time - loadSince > LOAD_STALL_S ? "slow" : "";
+  if (why.empty() || why == loadStuck) return;
+  loadStuck = why;
+  const std::string lang = settings.lang;
+  std::vector<std::pair<std::string, std::function<void()>>> ways;
+  if (why == "slow")
+    ways.push_back({tr("loadStuck.wait", lang), [this] {
+                      loadSince = time;
+                      loadStuck = "";
+                      hud->loadingStuck("", {});
+                    }});
+  if (why == "failed")
+    ways.push_back({tr("loadStuck.retry", lang), [this] {
+                      app.tiles->retry();
+                      loadSince = time;
+                      loadStuck = "";
+                      hud->loadingStuck("", {});
+                    }});
+  // (the map's own start place lies on it; a lesson begins anew there, its place asked again)
+  if (!app.world->json.spawns.empty())
+    ways.push_back({tr("loadStuck.home", lang), [this] {
+                      const std::string mode = lesson ? lesson->id : "free";
+                      toMenu();
+                      begin(mode, 0, true);
+                    }});
+  ways.push_back({tr("loadStuck.menu", lang), [this] { toMenu(); }});
+  hud->loadingStuck(tr("loadStuck." + why, lang, {{"s", static_cast<int>(LOAD_STALL_S)}}), ways);
+  plat::warn("[loading] the surroundings of " + jsStr(jsRound(x)) + ", " + jsStr(jsRound(z)) + " do not come: " + why);
 }
 
 void Game::resume() {

@@ -2530,5 +2530,12 @@
 "tramNoWay":"트램은 선로를 따라 그곳에 갈 수 없습니다",
 "name.sub":"당신의 거리",
 "name.pageTitle":"{name} – 자유 소프트웨어 3D 운전 연습 시뮬레이터",
-"name.about":"{name}는 GNU Affero General Public License 버전 3(AGPL-3.0-only)에 따른 자유 소프트웨어예요. 누구나 사용하고, 연구하고, 수정하고, 공유할 수 있어요. 이 시뮬레이터는 운전 강습이나 공식 시험을 대신하지 않아요."
+"name.about":"{name}는 GNU Affero General Public License 버전 3(AGPL-3.0-only)에 따른 자유 소프트웨어예요. 누구나 사용하고, 연구하고, 수정하고, 공유할 수 있어요. 이 시뮬레이터는 운전 강습이나 공식 시험을 대신하지 않아요.",
+"loadStuck.outside":"선택한 장소가 이 지도의 범위 밖에 있어 그곳에서는 아무것도 불러올 수 없습니다.",
+"loadStuck.failed":"장소 주변 지도의 일부를 불러오지 못했습니다(연결이 끊겼을 수 있습니다).",
+"loadStuck.slow":"{s}초 동안 새로 도착한 것이 없습니다. 연결이 느리거나 끊겼을 수 있습니다.",
+"loadStuck.wait":"계속 기다리기",
+"loadStuck.retry":"다시 시도",
+"loadStuck.home":"지도의 시작 지점에서 시작",
+"loadStuck.menu":"메뉴로 돌아가기"
 }

@@ -75,6 +75,15 @@ class TileManager {
   double heightAt(double x, double z);
   /** how a tile's bytes are fetched (the game sets it: a stored map pack, a region's part – world/mappack) */
   std::function<Task<plat::Response>(std::string url)> fetch;
+  // (the port's, 2.1.3 – what the loading screen tells when the surroundings do not come: game/game_drive.cpp loadWatch)
+  /** Is there a tile of the map at this place at all?  False: the place lies outside the map's area – nothing will come there. */
+  bool covers(double x, double z) const;
+  /** Has the tile at this place failed for good (asked for five times without an answer that could be read)? */
+  bool lost(double x, double z) const;
+  /** The tiles that failed are asked for again (a "Try again" of the loading screen). */
+  void retry() { failed_.clear(); }
+  /** a fetch that does not answer in this time (ms) counts as failed – and is tried again – instead of holding the loading for ever */
+  double fetchTimeoutMs = 45000;
 
  private:
   /**

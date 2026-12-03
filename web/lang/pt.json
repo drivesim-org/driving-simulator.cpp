@@ -2530,5 +2530,12 @@
 "tramNoWay":"O elétrico não consegue chegar lá pelos seus carris",
 "name.sub":"As suas ruas",
 "name.pageTitle":"{name} – simulador de condução 3D livre",
-"name.about":"{name} é software livre sob a GNU Affero General Public License, versão 3 (AGPL-3.0-only). Pode utilizá-lo, estudá-lo, alterá-lo e partilhá-lo. O simulador não substitui as aulas de condução nem o exame oficial."
+"name.about":"{name} é software livre sob a GNU Affero General Public License, versão 3 (AGPL-3.0-only). Pode utilizá-lo, estudá-lo, alterá-lo e partilhá-lo. O simulador não substitui as aulas de condução nem o exame oficial.",
+"loadStuck.outside":"O local escolhido fica fora da área deste mapa – nada pode ser carregado ali.",
+"loadStuck.failed":"Não foi possível carregar uma parte do mapa à volta do local (a ligação pode ter caído).",
+"loadStuck.slow":"Há {s} s que não chega nada de novo – a ligação pode estar lenta ou interrompida.",
+"loadStuck.wait":"Continuar à espera",
+"loadStuck.retry":"Tentar de novo",
+"loadStuck.home":"Começar no ponto de partida do mapa",
+"loadStuck.menu":"Voltar ao menu"
 }

@@ -2530,5 +2530,12 @@
 "tramNoWay":"电车沿轨道到不了那里",
 "name.sub":"你的街道",
 "name.pageTitle":"{name}——免费 3D 驾校模拟器",
-"name.about":"{name} 是自由软件，采用 GNU Affero 通用公共许可证第 3 版（AGPL-3.0-only）。你可以使用、研究、修改和分享它。本模拟器不能代替驾驶课程，也不能代替正式考试。"
+"name.about":"{name} 是自由软件，采用 GNU Affero 通用公共许可证第 3 版（AGPL-3.0-only）。你可以使用、研究、修改和分享它。本模拟器不能代替驾驶课程，也不能代替正式考试。",
+"loadStuck.outside":"所选地点位于此地图范围之外——那里无法加载任何内容。",
+"loadStuck.failed":"该地点周围的部分地图无法加载（连接可能已中断）。",
+"loadStuck.slow":"已有 {s} 秒没有收到新数据——连接可能很慢或已中断。",
+"loadStuck.wait":"继续等待",
+"loadStuck.retry":"重试",
+"loadStuck.home":"从地图的起点开始",
+"loadStuck.menu":"返回菜单"
 }

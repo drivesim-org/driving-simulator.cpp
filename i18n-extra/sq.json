@@ -83,5 +83,12 @@
   "tramNoWay": "Tramvaji nuk mund të arrijë atje nëpër binarët e tij",
   "name.sub": "Rrugët e tua",
   "name.pageTitle": "{name} – simulator i lirë 3D i autoshkollës",
-  "name.about": "{name} është softuer i lirë sipas GNU Affero General Public License, versioni 3 (AGPL-3.0-only). Mund ta përdorësh, ta studiosh, ta ndryshosh dhe ta shpërndash. Simulatori nuk zëvendëson orët e autoshkollës dhe as provimin zyrtar."
+  "name.about": "{name} është softuer i lirë sipas GNU Affero General Public License, versioni 3 (AGPL-3.0-only). Mund ta përdorësh, ta studiosh, ta ndryshosh dhe ta shpërndash. Simulatori nuk zëvendëson orët e autoshkollës dhe as provimin zyrtar.",
+  "loadStuck.outside": "Vendi i zgjedhur ndodhet jashtë zonës së kësaj harte – aty nuk mund të ngarkohet asgjë.",
+  "loadStuck.failed": "Një pjesë e hartës rreth vendit nuk u ngarkua dot (ndoshta lidhja u ndërpre).",
+  "loadStuck.slow": "Prej {s} s nuk ka mbërritur asgjë e re – lidhja mund të jetë e ngadaltë ose e ndërprerë.",
+  "loadStuck.wait": "Vazhdo të presësh",
+  "loadStuck.retry": "Provo përsëri",
+  "loadStuck.home": "Fillo te pika e nisjes së hartës",
+  "loadStuck.menu": "Kthehu te menyja"
 }
