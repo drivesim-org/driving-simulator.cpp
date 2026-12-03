@@ -1177,6 +1177,9 @@ class Game {
   std::string apPhaseWas;
   /** the radius it circles a place at (m): a little wider than a turn of 25° (the autopilot's most) needs at its cruising speed */
   static constexpr double FLY_ORBIT = 600;
+  // --- v213 group C (2.1.3, issue #2 item 2: the route's lanes after their piece of the map went) ---
+  /** Roads taken out of the world with their piece of the map: the navigator, the HUD's map and the rules forget them (game.cpp). */
+  void forgetRoads(const std::vector<Edge*>& gone);
 };
 
 }  // namespace fs

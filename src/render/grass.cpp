@@ -36,15 +36,22 @@ GeometryPtr grassGeometry() {
   return g;
 }
 
-// (the original's ShaderMaterial, as it is written there)
+// (the original's ShaderMaterial, as it is written there – but for one line.  2.1.3, issue #2: with vertex colours on,
+//  three.js declares `attribute vec3 color` itself in the shader's prefix (WebGLProgram, USE_COLOR); the original
+//  declared it a second time, and the shader did not compile ("'color' : redefinition") – 1.7.7's "No mercy"
+//  grass was never drawn, the port's neither.  The shader's own declaration is left out; and each blade takes the
+//  colour `add` gives it (setColorAt – three.js declares `instanceColor` then), which the original's shader, never
+//  compiled, did not read: its blades would have been white.)
 const char* const GRASS_VERT = R"GLSL(
         attribute float bend;
-        attribute vec3 color;
         uniform float uTime;
         uniform vec2 uWind;
         varying vec3 vCol;
         void main() {
           vCol = color;
+          #ifdef USE_INSTANCING_COLOR
+          vCol *= instanceColor;
+          #endif
           vec3 p = position;
           // (a wind that travels across the world: a wave over the field, the blades bending with it)
           vec4 world = instanceMatrix * vec4(p, 1.0);
@@ -65,7 +72,7 @@ const char* const GRASS_FRAG = R"GLSL(
 }  // namespace
 
 GrassRenderer::GrassRenderer() : geo_(grassGeometry()) {
-  // (as in the original: vertex colours on – three.js then declares `color` itself, before the shader's own line)
+  // (as in the original: vertex colours on – three.js then declares `color` itself)
   mat_ = shaderMaterial(GRASS_VERT, GRASS_FRAG, {{"uTime", uTime_}, {"uWind", uWind_}}, {.vertexColors = true, .side = Side::Double});
 }
 

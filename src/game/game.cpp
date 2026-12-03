@@ -443,6 +443,12 @@ Task<void> Game::boot(URLSearchParams q) {
   followers->signals = signals.get();
   followers->changed = [this] { signalsDirty = true; };
   followMap(*app.map, *followers);
+  // (the port's, 2.1.3 – issue #2 item 2) what keeps lanes or roads of the route forgets those of a piece of the map
+  //  taken out: they are freed at the next piece taken out (world/lanes.h), and the HUD's map drew the route of
+  //  the driving test from them – in its result and in the drives after it – long after its roads had gone.  In the
+  //  browser that read trapped ("memory access out of bounds") in every picture: the 3D picture stood, the page's
+  //  buttons worked (1.7.7's JavaScript keeps what is pointed to alive).
+  app.map->listen(MapListener{.added = nullptr, .removed = [this](const WorldChange& c) { forgetRoads(c.edges); }});
   // the roadworks and demonstrations of the day: the traffic, the rules and the way planners know them; the map's pieces bring their zones
   roadEvents = std::make_unique<RoadEvents>(world, *lanes, *signals);
   // deer and wild boar at dusk where forests meet the country roads: the traffic brakes for them
@@ -1032,6 +1038,16 @@ Task<void> Game::setTiltSteer(bool on) {
   // (the tilt is the control now: the input reads touch.steer while it is on, without a touch)
   input->touched();
   settings.tiltSteer = true;
+}
+
+void Game::forgetRoads(const std::vector<Edge*>& gone) {
+  if (gone.empty()) return;
+  nav->forget(gone);
+  const std::unordered_set<const Edge*> away(gone.begin(), gone.end());
+  // (the HUD keeps a copy of the route's lanes – also after the lesson or the test ended, for its result and beyond)
+  std::erase_if(hud->routeLanes, [&away](const Lane* l) { return away.count(l->edge) > 0; });
+  // (the roads the rules allow off the route: an address freed may come back as another road)
+  for (const Edge* e : gone) allowedEdges.erase(e);
 }
 
 void Game::toMenu() {
