@@ -60,6 +60,8 @@ class RouteOverlay {
 
   /** how many ways the map's own file has: the ways from here on are of roads a patch made */
   int baseWays() const { return baseWays_; }
+  /** how many ways the graph has now (R2: with those of the roads patches made) */
+  int ways() const { return g_.n; }
 
   /** The way as the graph has it now. */
   WayRecord record(int way) const;

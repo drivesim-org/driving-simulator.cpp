@@ -12,6 +12,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -250,6 +251,45 @@ class Editor {
   /** Wait until the changes of roads on their way are in the world (tests). */
   Task<void> settled();
 
+  // --- lane A (R2): the network's structure (editor/tools/roadnet_edit.cpp) ---
+  /** The roads selected are taken away (one step).  False: no road is selected. */
+  bool deleteRoads();
+  /** The road selected gets another centre line (x, y, z, …; its ends stay at its junctions) – one step. */
+  bool reshapeRoad(std::vector<double> line);
+  /** The road selected is cut in two at the place on it nearest to (x, z): a new junction there (one step). */
+  bool splitRoad(double x, double z);
+  /** The two roads of a junction with two arms become one (one step; the road selected afterwards). */
+  bool joinAt(int node);
+  /** Junction `from` is made one with junction `into`: its roads end there (one step). */
+  bool weldNodes(int from, int into);
+  /** The junction (other than `but`) within `within` metres of a junction that it could be made one with – -1: none. */
+  int weldCandidate(int node, double within = 25) const;
+  /**
+   * "Make one road of both directions" (the separation removed): the other carriageway of a dual road beside the
+   * road `edge` – a one-way road the other way, alongside, within 40 m – or -1: none.
+   */
+  int carriagewayPartner(int edge) const;
+  /**
+   * The road selected (a one-way carriageway) and its partner become one road with the lanes of both: in the middle
+   * between them, as wide as both, the outer sides of each; the junctions at its ends in the middle, the other
+   * carriageway's junctions made one with them (the side roads move over); the median gone.  One step.  False: no
+   * partner, or they do not end at the same cross roads (`why` says so: 'ends').
+   */
+  bool mergeCarriageways(std::string* why = nullptr);
+  /**
+   * A new road along the places drawn (x, z, …) of a kind ('street' | 'main' | 'oneway' | 'living' | 'service' |
+   * 'track' | 'footway' | 'path' – roadKinds()): an end on a junction or on a road joins it there (the road is cut and
+   * gets a junction), and so does every road it crosses on its way.  One step.  False: fewer than two places, or
+   * shorter than 3 m (`why`: 'short').
+   */
+  bool addRoad(const std::vector<double>& xz, const std::string& kind, std::string* why = nullptr);
+  /** The kinds a new road can be of, in the order they are offered. */
+  static const std::vector<std::string>& roadKinds();
+  /** A road / junction as a patch names it (a road a patch made: by the patch's name for it). */
+  patch::Ref roadRef(const Edge& e) const;
+  patch::Ref junctionRef(const Node& n) const;
+  // --- lane A (R2): end ---
+
  private:
   EditorHost host_;
   std::unordered_map<std::string, bool> hidden_;
@@ -289,6 +329,13 @@ class Editor {
   mutable patch::Content content_;
   /** (lane C, S7) the road at a place is made anew (a road-works site came or went) */
   void queueRoadAt(double x, double z);
+  // --- lane A (R2): a change of the network's structure reaches the roads round what it names ---
+  /** the structure changed: the roads and junctions named (by number or by a patch's name), and places whose chunks are read */
+  bool netWide_ = false;
+  std::vector<patch::Ref> netWideRefs_;
+  std::vector<std::array<double, 2>> netPlaces_;
+  Task<void> regenWide(std::vector<int> edges, bool shows);
+  // --- lane A (R2): end ---
   /** (lane C) a stored patch into or out of the map's set – the work in progress stays the last to apply – and what it touches made anew */
   void usePatch(const std::shared_ptr<patch::PatchDoc>& doc, bool on);
 };

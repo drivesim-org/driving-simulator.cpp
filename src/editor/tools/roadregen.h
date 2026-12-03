@@ -54,6 +54,14 @@ class RoadRegen {
    * files have of them (`base`, by the roads' numbers; a road not in it: as it is) – what the baked meshes show.
    */
   void adopt(const std::vector<int>& edges, const std::unordered_map<int, EdgeJson>& base);
+  /** (lane A, R2) A road patches took away (`was`: its record in the map's files): what the tiles show of it is masked out. */
+  void gone(int id, const EdgeJson& was);
+  /**
+   * (lane A, R2) Roads whose line or ends changed: what the tiles show where they lie now is masked too (a median
+   * under a road made of both carriageways, a path under a road moved there) – kept under a key of their own (the
+   * road's number −1, negative), replaced each time (gone with the road).
+   */
+  void cover(const std::vector<int>& edges);
   /** the editor is changing roads itself just now (`before` … `after`): what comes meanwhile is its own */
   bool editing = false;
   /** The world has changed: everything marked is meshed anew and put into the loaded tiles. */

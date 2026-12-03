@@ -59,6 +59,7 @@
 #include "ui/editor/notes.h"
 #include "ui/editor/patches.h"
 #include "ui/editor/programme.h"
+#include "ui/editor/roadnet.h"
 #include "ui/editor/shell.h"
 #include "ui/editor/texts.h"
 #include "ui/hud.h"
@@ -97,6 +98,8 @@ struct EditorMore {
   std::shared_ptr<ed::GameDataPanel> data;
   /** (S6) the picture from the air (made when the screen is: it lies in it) */
   std::shared_ptr<ed::AerialPanel> aerial;
+  /** (lane A, R2) a road's structure: delete, its line, cut, join, junctions made one */
+  std::shared_ptr<ed::RoadNetTool> roads;
 };
 std::unordered_map<const Game*, std::weak_ptr<EditorMore>>& editorMores() {
   static auto* all = new std::unordered_map<const Game*, std::weak_ptr<EditorMore>>();
@@ -161,6 +164,28 @@ void contentHooks(const std::shared_ptr<patch::PatchSet>& patches) {
   };
 }
 
+// --- lane A (R2): roads patches took away, or made and no more, are shut in the route planner's network ---
+void editorCloseGone(Game& g) {
+  if (!g.routeOverlay || !g.app.patches || !g.app.world) return;
+  const World& w = *g.app.world;
+  bool any = false;
+  for (const auto& entry : g.app.patches->netGone)
+    if (!w.edges[entry.first]) {
+      g.routeOverlay->closeEdge(entry.first);
+      any = true;
+    }
+  // (a road a patch made that is not there now – its step undone, or its chunk far away: not to be planned over)
+  const int made = g.app.patches->firstEdge;
+  if (made >= 0)
+    for (int id = made; id < g.routeOverlay->ways() / 2; id++)
+      if (!w.edges[id]) {
+        g.routeOverlay->closeEdge(id);
+        any = true;
+      }
+  if (any) g.routeOverlay->flush();
+}
+// --- lane A (R2): end ---
+
 /** The editor without its screen: made when the map's first patched roads come, or when the editor is first opened. */
 void makeEditor(Game& g) {
   if (!g.app.tiles || !g.app.map) return;
@@ -184,6 +209,8 @@ void makeEditor(Game& g) {
     };
     host.netChanged = [&g] {
       g.editorNetChanged = true;
+      // (lane A, R2: the roads that are gone are shut in the planner's network)
+      editorCloseGone(g);
       // (the way being followed was made of lanes that may be gone: found anew when the drive goes on)
       g.nav->worldChanged(*g.app.world);
       // (whoever was on a road that went – cars, cyclists, people on foot, the rule monitor, the vehicle that drives
@@ -330,6 +357,22 @@ void Game::enterEditor(double x, double y, double z) {
     // --- lane C (S7, second part): fuel prices, set routes, road works at an exact place ---
     const std::shared_ptr<EditorMore> more = std::make_shared<EditorMore>();
     editorMores()[this] = more;
+    // --- lane A (R2): a road's structure ---
+    {
+      ed::RoadNetHost rh;
+      rh.editor = editor.get();
+      rh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      rh.redraw = [this] {
+        if (!editorShell) return;
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        // (while a line is changed the picture is free: the panel shuts)
+        if (m && m->roads && (m->roads->reshaping || m->roads->drawing)) editorShell->openPanel("");
+        else editorShell->refresh();
+      };
+      rh.reach = [this] { return editorShell ? std::max(0.6, editorShell->metresPerPixel() * 22) : 3.0; };
+      more->roads = std::make_shared<ed::RoadNetTool>(std::move(rh));
+    }
+    // --- lane A (R2): end ---
     {
       ed::GameDataHost dh;
       dh.editor = editor.get();
@@ -404,12 +447,14 @@ void Game::enterEditor(double x, double y, double z) {
       };
       more->data = std::make_shared<ed::GameDataPanel>(std::move(dh));
     }
+    // (lane A, R2: a new road – from a street to a footway)
+    shell.more.push_back(ed::ShellMore{"road", "ed.road.new", [more] { more->roads->beginNew(); }});
     shell.more.push_back(ed::ShellMore{"area", "ed.area.title", [this] { editorShell->openPanel("areas"); }});
     shell.more.push_back(ed::ShellMore{"fuel", "ed.kind.price", [this] { editorShell->openPanel("prices"); }});
     shell.more.push_back(ed::ShellMore{"route", "ed.route.title", [this] { editorShell->openPanel("routes"); }});
     shell.panels["prices"] = [more](const dom::El& into) { more->data->pricesPanel(into); };
     shell.panels["routes"] = [more](const dom::El& into) { more->data->routesPanel(into); };
-    shell.placeDrag = [this](int phase, double px, double py, double pz) { return editorAreas->dragged(phase, px, py, pz); };
+    shell.placeDrag = [this, more](int phase, double px, double py, double pz) { return more->roads->dragged(phase, px, py, pz) || editorAreas->dragged(phase, px, py, pz); };
     shell.more.push_back(ed::ShellMore{"note", "ed.note.title", [this] { editorShell->openPanel("notes"); }});
     // --- lane C (S6, second part): the picture from the air, the snapping sheet ---
     shell.more.push_back(ed::ShellMore{"aerial", "ed.aerial.title", [this] { editorShell->openPanel("aerial"); }});
@@ -444,9 +489,10 @@ void Game::enterEditor(double x, double y, double z) {
     // (one tool at a time takes the taps: an outline being drawn, or the tape)
     // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
     shell.placeTap = [this, more](double px, double py, double pz) {
-      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || editorAreas->tapped(px, py, pz);
+      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || editorAreas->tapped(px, py, pz);
     };
     shell.toolBar = [this, more](const dom::El& into) {
+      more->roads->toolBar(into);
       editorAreas->toolBar(into);
       editorNotes->toolBar(into);
       more->data->toolBar(into);
@@ -454,11 +500,14 @@ void Game::enterEditor(double x, double y, double z) {
     };
     shell.outlines = [this, more] {
       std::vector<ed::ShellOutline> all = editorAreas->outlines();
+      for (ed::ShellOutline& o : more->roads->outlines()) all.push_back(std::move(o));
       for (ed::ShellOutline& o : editorNotes->outlines()) all.push_back(std::move(o));
       for (ed::ShellOutline& o : more->data->outlines()) all.push_back(std::move(o));
       return all;
     };
     shell.inspectorExtra = [this, more](const dom::El& into, const ed::Thing& thing) {
+      // (lane A, R2: a road's structure – delete, its line, cut, join, junctions made one)
+      more->roads->inspector(into, thing);
       // (S7: road works exactly here; the area this lies in; the fuel station this stands at)
       more->data->roadExtra(into, thing);
       editorAreas->extra(into, thing);
@@ -659,6 +708,7 @@ void Game::editorNetReady() {
   for (const Edge* e : app.world->allEdges)
     if (app.patches->netTouched.count(e->id)) routeOverlay->follow(*lanes, *e);
   routeOverlay->flush();
+  editorCloseGone(*this);  // (lane A, R2)
 }
 
 // --- lane B: the baked things patches take away (editor/tools/baked.h), for Game::onTile ---
@@ -688,6 +738,8 @@ void Game::editorRoadsCame(const WorldChange& c) {
     for (const Arm* arm : n->arms)
       if (patched(arm->edge->id)) routeOverlay->follow(*lanes, *arm->edge);
   routeOverlay->flush();
+  // (lane A, R2: a chunk read with roads a patch took away – they are shut for the planner too)
+  if (app.patches && !app.patches->netGone.empty()) editorCloseGone(*this);
 }
 
 void Game::editorVehicle(const VehicleDef& d) {

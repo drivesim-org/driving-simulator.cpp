@@ -48,8 +48,10 @@ void Editor::roadsCame(const WorldChange& came) {
   // (what comes while the editor changes roads itself is its own doing: made anew there)
   if (roads_ && roads_->editing) return;
   std::vector<int> ids;
+  // (lane A, R2: a road a patch made is one whose picture changed, too)
+  const int made = host_.patches->firstEdge;
   const auto patched = [&](const Edge& e) {
-    if (host_.patches->netBase.count(e.id) && std::find(ids.begin(), ids.end(), e.id) == ids.end()) ids.push_back(e.id);
+    if ((host_.patches->netBase.count(e.id) || (made >= 0 && e.id >= made)) && std::find(ids.begin(), ids.end(), e.id) == ids.end()) ids.push_back(e.id);
   };
   for (const Edge* e : came.edges) patched(*e);
   // (a junction that is whole now: the patched roads at it can be meshed)
@@ -57,7 +59,19 @@ void Editor::roadsCame(const WorldChange& came) {
     for (const Arm* arm : n->arms) patched(*arm->edge);
   if (ids.empty()) return;
   if (!roads_) makeRoads();
+  // (lane A, R2: the roads patches took away at the junctions of these – what the tiles show of them is masked)
+  if (!host_.patches->netGone.empty()) {
+    std::set<int> ends;
+    for (int id : ids)
+      if (const Edge* e = host_.map->world.edges[id]) {
+        ends.insert(e->a->id);
+        ends.insert(e->b->id);
+      }
+    for (const auto& [id, was] : host_.patches->netGone)
+      if (!host_.map->world.edges[id] && (ends.count(was.a) || ends.count(was.b))) roads_->gone(id, was);
+  }
   roads_->adopt(ids, host_.patches->netBase);
+  roads_->cover(ids);  // (lane A, R2: and where they lie now)
   roads_->after();
   maskBakedTiles();
 }
@@ -246,6 +260,47 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
   std::set<std::string> baked;
   for (const patch::Op& o : ops) {
     const std::string& kind = !o.t.empty() ? o.t.k : o.k;
+    // --- lane A (R2): a change of the network's structure – the roads and junctions round it are made anew too ---
+    {
+      const bool moves = o.op == "set" && kind == "node" && o.v.isObject() && (o.v.at("x").isNumber() || o.v.at("z").isNumber());
+      const bool structure = moves || (kind == "edge" && (o.op == "del" || o.op == "geom" || o.op == "split" || o.op == "add")) || (kind == "node" && (o.op == "join" || o.op == "weld"));
+      if (structure) {
+        netWide_ = true;
+        netShows_ = true;
+        if (!o.t.empty()) netWideRefs_.push_back(o.t);
+        const auto place = [this](const std::vector<double>& at, size_t i) {
+          if (i + 1 < at.size()) netPlaces_.push_back({at[i], at[i + 1]});
+        };
+        for (size_t i = 0; i + 1 < o.t.at.size(); i += 2) place(o.t.at, i);
+        if (o.op == "weld") {
+          const patch::Ref into = patch::refFromJson(o.v.at("into"));
+          netWideRefs_.push_back(into);
+          place(into.at, 0);
+        }
+        // (what the operation makes, by the patch's name for it)
+        const std::string made = session.id + ":" + o.id;
+        if (o.op == "split" || o.op == "add") {
+          patch::Ref r;
+          r.k = "edge";
+          r.p = made;
+          netWideRefs_.push_back(r);
+          r.k = "node";
+          if (o.op == "split") netWideRefs_.push_back(r);
+          for (const char* end : {".a", ".b"}) {
+            r.p = made + end;
+            if (o.op == "add") netWideRefs_.push_back(r);
+          }
+        }
+        if (o.op == "add" && o.v.at("p").isArray() && o.v.at("p").array.size() >= 6) {
+          const std::vector<Json>& p = o.v.at("p").array;
+          netPlaces_.push_back({p[0].asNum(), p[2].asNum()});
+          netPlaces_.push_back({p[p.size() - 3].asNum(), p[p.size() - 1].asNum()});
+        }
+        if (moves) netPlaces_.push_back({o.v.at("x").isNumber() ? o.v.at("x").number : o.t.at.size() >= 2 ? o.t.at[0] : 0, o.v.at("z").isNumber() ? o.v.at("z").number : o.t.at.size() >= 2 ? o.t.at[1] : 0});
+        continue;
+      }
+    }
+    // --- lane A (R2): end ---
     if (bakedKind(kind))
       for (const std::string& key : bakedTiles(o.t)) {
         baked.insert(key);
@@ -335,7 +390,7 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
         if (roads_) roads_->repaint(key);  // (lane A: the roads' paint made anew, too)
         maskBaked(*host_.tiles, *host_.patches, *it->second, roads_.get(), true);
       }
-  if (!netQueue_.empty() && !netRunning_) regenNet().detach();
+  if ((!netQueue_.empty() || netWide_) && !netRunning_) regenNet().detach();
 }
 
 // --- lane B: baked things taken away; operations taken out again ---
@@ -428,7 +483,7 @@ Task<std::shared_ptr<const WorldChunkJson>> Editor::chunk(std::string key) {
 Task<void> Editor::regenNet() {
   std::shared_ptr<bool> alive = alive_;
   netRunning_ = true;
-  while (*alive && !netQueue_.empty()) {
+  while (*alive && (!netQueue_.empty() || netWide_)) {
     // every road asked about so far, once
     std::vector<int> ids;
     for (const patch::Ref& r : netQueue_)
@@ -436,6 +491,12 @@ Task<void> Editor::regenNet() {
     netQueue_.clear();
     const bool shows = netShows_;
     netShows_ = false;
+    // (lane A, R2: the structure changed – the roads round it as well: editor/tools/roadnet_edit.cpp)
+    if (netWide_) {
+      co_await regenWide(std::move(ids), shows);
+      if (!*alive) co_return;
+      continue;
+    }
     netBusy++;
     World& world = host_.map->world;
     WorldChunkJson put;
@@ -509,7 +570,7 @@ Task<void> Editor::regenNet() {
 }
 
 Task<void> Editor::settled() {
-  while (netRunning_ || !netQueue_.empty() || netBusy > 0) co_await plat::sleep(1);
+  while (netRunning_ || !netQueue_.empty() || netWide_ || netBusy > 0) co_await plat::sleep(1);
 }
 
 bool Editor::set(const std::string& key, const Json& value) {

@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "patch/format.h"
+#include "patch/netops.h"
 #include "world/grid.h"
 #include "worldgen/median.h"
 #include "worldgen/roadmesh.h"
@@ -41,6 +42,56 @@ void RoadRegen::before(const std::vector<int>& edges) { mark(edges, nullptr); }
 
 void RoadRegen::adopt(const std::vector<int>& edges, const std::unordered_map<int, EdgeJson>& base) { mark(edges, &base); }
 
+// --- lane A (R2): a road that is gone – what the tiles show of it is masked, nothing is made of it ---
+void RoadRegen::gone(int id, const EdgeJson& was) {
+  edges_.insert(id);
+  if (roadFeet_.count(id)) return;
+  const std::vector<double> line = patch::netLine(was);
+  if (line.size() < 6) return;
+  RoadFoot f;
+  f.pl = makePolyline(line);
+  f.s0 = -0.05;
+  f.s1 = f.pl.len + 0.05;
+  f.left = was.w / 2 + was.sl + (was.sl > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
+  f.right = was.w / 2 + was.sr + (was.sr > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
+  const double pad = std::max(f.left, f.right);
+  f.minX = f.minZ = 1e300;
+  f.maxX = f.maxZ = -1e300;
+  for (size_t i = 0; i + 2 < line.size(); i += 3) {
+    f.minX = std::min(f.minX, line[i] - pad);
+    f.maxX = std::max(f.maxX, line[i] + pad);
+    f.minZ = std::min(f.minZ, line[i + 2] - pad);
+    f.maxZ = std::max(f.maxZ, line[i + 2] + pad);
+  }
+  roadFeet_.emplace(id, std::move(f));
+}
+
+void RoadRegen::cover(const std::vector<int>& edges) {
+  for (int id : edges) {
+    const int key = -(id + 1);
+    roadFeet_.erase(key);
+    const Edge* e = world_.edges[id];
+    if (!e || e->pl.pts.size() < 6) continue;
+    RoadFoot f;
+    f.pl = e->pl;
+    f.s0 = -0.05;
+    f.s1 = e->len + 0.05;
+    f.left = e->width / 2 + e->swL + (e->swL > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
+    f.right = e->width / 2 + e->swR + (e->swR > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
+    const double pad = std::max(f.left, f.right);
+    f.minX = f.minZ = 1e300;
+    f.maxX = f.maxZ = -1e300;
+    for (size_t i = 0; i + 2 < e->pl.pts.size(); i += 3) {
+      f.minX = std::min(f.minX, e->pl.pts[i] - pad);
+      f.maxX = std::max(f.maxX, e->pl.pts[i] + pad);
+      f.minZ = std::min(f.minZ, e->pl.pts[i + 2] - pad);
+      f.maxZ = std::max(f.maxZ, e->pl.pts[i + 2] + pad);
+    }
+    roadFeet_.emplace(key, std::move(f));
+  }
+}
+// --- lane A (R2): end ---
+
 void RoadRegen::mark(const std::vector<int>& edges, const std::unordered_map<int, EdgeJson>* base) {
   // (the record the map has of a road, where a patch changed its picture before it came)
   const auto then = [&](const Edge& e) -> const EdgeJson* {
@@ -58,6 +109,18 @@ void RoadRegen::mark(const std::vector<int>& edges, const std::unordered_map<int
     f.pl = e.pl;
     f.s0 = e.cutA - 0.05;
     f.s1 = e.len - e.cutB + 0.05;
+    // (lane A, R2: a road the map's files have with another centre line or other ends – reshaped, cut, joined, its
+    //  junction made one with another: the tiles show it where the files have it, all the way to its junctions)
+    if (was) {
+      const std::vector<double> line = patch::netLine(*was);
+      bool same = line.size() == e.pl.pts.size();
+      for (size_t i = 0; same && i < line.size(); i++) same = std::abs(line[i] - e.pl.pts[i]) < 0.02;
+      if (!same && line.size() >= 6) {
+        f.pl = makePolyline(line);
+        f.s0 = -0.05;
+        f.s1 = f.pl.len + 0.05;
+      }
+    }
     f.left = half + swL + (swL > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
     f.right = half + swR + (swR > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
     const double pad = std::max(f.left, f.right);
