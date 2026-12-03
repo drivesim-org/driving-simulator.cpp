@@ -41,7 +41,8 @@ Thing junctionThing(const Node& n, const patch::PatchSet* patches) {
   if (n.osm) t.ref.osm = {n.osm};
   t.ref.at = {cm2(n.x), cm2(n.z)};
   if (patches && patches->firstNode >= 0 && n.id >= patches->firstNode) {
-    const patch::Ref made = patches->madeNetRef("node", n.id);
+    // (madeNetRef keeps what it found: not const)
+    const patch::Ref made = const_cast<patch::PatchSet*>(patches)->madeNetRef("node", n.id);
     if (!made.empty()) t.ref.p = made.p;
   }
   // its record as the world has it (the members a change writes: `arms`, `fr`, `t`, `x`, `z`)
