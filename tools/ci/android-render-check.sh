@@ -39,8 +39,9 @@ while [ $((SECONDS - start)) -lt $((minutes * 60)) ]; do
   sleep 10
   if grep -q "fahrsim-sdl: ready after" "$out/logcat.txt"; then ready=yes; break; fi
   if crashed; then echo "android-render-check: it fell (logcat)"; break; fi
-  # (the game ended – it did not start, or main returned: the activity's process may live on)
-  if grep -qE "fahrsim *: (fahrsim-sdl: the game did not start|it answered)" "$out/logcat.txt"; then echo "android-render-check: the game ended"; break; fi
+  # (the game could not start – the activity's process lives on.  Not "it answered 0": at the start, when
+#  the screen is turned sideways, the activity is made again and the game begins anew)
+  if grep -qE "fahrsim *: fahrsim-sdl: the game did not start" "$out/logcat.txt"; then echo "android-render-check: the game did not start"; break; fi
   if ! adb shell pidof "$app" > /dev/null; then echo "android-render-check: the app is not running"; break; fi
   # (a picture a minute while it loads – what it showed, if it never gets ready)
   if [ $(((SECONDS - start) / 60)) -ge "$shot" ]; then
