@@ -324,3 +324,25 @@
 .ed-btn.ed-plate { flex-direction: column; gap: 2px; min-height: 64px; padding: 4px 6px; }
 .ed-btn.ed-plate .ed-sign-pic { width: 40px; height: 40px; }
 .ed-plate-code { font-size: 11px; opacity: 0.8; }
+
+/* ---------- lane A (R2): the section strip of a road (ui/editor/section.h) ---------- */
+.ed-section { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; }
+.ed-sec-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.ed-sec-head .ed-sec-size { font-size: 14px; }
+/* the road across, left to right as it is seen along its arrow: each band as wide as it is, a finger's width at least */
+.ed-sec-bands { display: flex; gap: 2px; overflow-x: auto; padding-bottom: 2px; }
+.ed-btn.ed-sec-band { min-width: 44px; min-height: 56px; padding: 0 2px; border-radius: 4px; flex-direction: column; gap: 2px; font-size: 13px; color: #fff; }
+.ed-btn.ed-sec-band.on { outline: 3px solid var(--accent); outline-offset: -3px; color: #fff; font-weight: 700; }
+.ed-btn.ed-sec-add { min-height: 56px; flex: 0 0 44px; }
+.ed-sec-lane { background: #3b3f44; }
+.ed-sec-strip { background: #5a5f66; }
+.ed-sec-cycle { background: #a8443d; }
+.ed-sec-park { background: #3f5670; }
+.ed-btn.ed-sec-kerb { background: #c9c9c4; color: #111; flex: 0 0 44px !important; }
+.ed-sec-verge { background: #4f7a3a; }
+.ed-sec-track { background: #8a4a40; }
+.ed-btn.ed-sec-walk { background: #9a9890; color: #111; }
+.ed-sec-median { background: repeating-linear-gradient(45deg, #4f7a3a 0 6px, #3f6630 6px 12px); }
+.ed-sec-detail { display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
+.ed-sec-addlist, .ed-sec-presetlist { align-items: center; }
+.ed-sec-addlist > label { flex: 1 1 100%; font-size: 14px; color: var(--muted); }

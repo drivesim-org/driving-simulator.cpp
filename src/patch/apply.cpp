@@ -113,10 +113,11 @@ OpState setMembers(Json& rec, const Op& o, std::string& why) {
   for (const auto& m : o.v.object) {
     const Json cur = currentOf(rec, m.first);
     if (sameValue(cur, m.second)) continue;
-    const bool saw = o.was.isObject() && o.was.object.find(m.first);
-    if (saw && !sameValue(cur, memberAt(o.was, m.first))) {
+    // (lane A, R2: `was` is keyed as `v` is – "xl.p" is one key there, not a path into it)
+    const Json* seen = o.was.isObject() ? o.was.object.find(m.first) : nullptr;
+    if (seen && !sameValue(cur, *seen)) {
       worst = OpState::Conflict;
-      why += (why.empty() ? "" : ", ") + m.first + ": was " + memberAt(o.was, m.first).stringify() + " when edited, is " + cur.stringify();
+      why += (why.empty() ? "" : ", ") + m.first + ": was " + seen->stringify() + " when edited, is " + cur.stringify();
     } else if (worst != OpState::Conflict) {
       worst = OpState::Applied;
     }

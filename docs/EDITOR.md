@@ -1166,7 +1166,7 @@ edits all at once). The road tool has four views of the same data:
     and flags; "new autobahn" is the preset *motorway* drawn with the road tool (two carriageways at the standard
     distance, with a median).
   - "Applies to": the whole road · from here to the next junction · between two stations (splits the edge there).
-  As built (S2 + R1's first stages, `src/editor/tools/road.{h,cpp}`, `roadregen.{h,cpp}`): the strip itself is R2;
+  As built (S2 + R1's first stages, `src/editor/tools/road.{h,cpp}`, `roadregen.{h,cpp}`): the strip itself is R2 (below);
   until then the cross-section is edited by rows of the inspector – direction (both / one way forwards / backwards;
   "forwards" is the arrow the screen draws on the selected road), lanes per direction, carriageway width, pavement
   left / right (0: none).  A change of the lanes or the width shares the width out among the lanes as the map's build
@@ -1205,6 +1205,28 @@ edits all at once). The road tool has four views of the same data:
   nearest road is in a town.  **Not yet:** the minor ways the map's build bakes into the ground (ts:`paths.ts` –
   they are no roads of the network) cannot be taken away or changed yet; people on foot walk the pavements of roads,
   and a new footway is made of two such (level with a strip between them: `k` flush) – so they walk it.
+  As built (R2, the strip – model `src/editor/tools/section.{h,cpp}`, UI `src/ui/editor/section.{h,cpp}`): at the
+  top of a selected road's sheet, the road as seen along its arrow, its bands from left to right – pavement, cycle
+  track, verge, parking (on the kerb / half on it), kerb, parking on the road, cycle lane, hard strip, the lanes
+  (each with the way it is driven), the same mirrored, and on a carriageway of a dual road the median on the side of
+  the other; each band as wide as it is (at least 44 px), carriageway and total width above.  A tap selects a band:
+  its width with a ± stepper in quarter metres (the lanes: each of them – the carriageway grows), its choices (kerb
+  raised / lowered / flush; parking on the road / half on the kerb / on the kerb, parallel / diagonal /
+  perpendicular; cycle lane advisory, red; cycle track of paving stones; verge paved, trees; median grass / paved /
+  hedge / trees and, where the other carriageway is found, "Make one road of both directions"), "Remove", and on a
+  lane "Another lane this way" (one-way ↔ two-way is removing the last lane of a direction or adding one).  "+" at
+  either end lists what that side can have more of.  The bands are the record's own members (`w`, `lw`, `lf`/`lb`,
+  `mg`, `md`, `sl`/`sr` and the sides' members `xl.*`/`xr.*` – a `set` op names a side's member by a dotted key, and
+  its `was` is keyed the same way); a band coming or going keeps the others' widths (the lanes their width, a
+  pavement its width when a verge comes before it).  **Presets** (no class or limit – they keep the road's): town
+  street with pavements, with parking, main road with cycle lanes, rural road (hard strips, edge lines), two lanes
+  each way, one-way street (as the road is driven now, the cars on its right); what stands behind the pavement
+  stays.  **Quick fixes** of the strip: "No pavement here" left / right / both, both pavements' width at once, "Swap
+  sides", "Mirror left onto right" / "right onto left", copy the section and paste it onto any roads.  Every change
+  is one step for all roads selected (a road selected that runs the other way gets the section turned round:
+  `Editor::changeRoads`), meshed anew at once with its junctions, undone as one.  **Not yet (2.3.0):** dragging a
+  boundary (the stepper sets widths), "Applies to" a stretch, "Pavement only up to the junction", "Widen to the
+  picture", "Fix all findings"; lane markings and arrows per lane stay the inspector's rows.
 - **(b) Centre line** – the line handles of 4.5 in the 3D/Top view, with the aerial picture under it; "shift the
   whole road" (the pipeline's `shift`), "align to the picture" by dragging; elevation profile strip (heights along
   the road, bridge/tunnel ramps as handles).

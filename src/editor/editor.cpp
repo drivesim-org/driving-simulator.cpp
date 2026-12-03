@@ -626,14 +626,17 @@ bool Editor::setAll(const std::string& key, const Json& value) {
   return true;
 }
 
-bool Editor::setRoads(const std::string& key, const Json& value) {
+bool Editor::setRoads(const std::string& key, const Json& value) { return changeRoads([&](const Thing& t) { return roadChange(t.record, key, value); }); }
+
+bool Editor::changeRoads(const std::function<Json(const Thing& road)>& by) {
   // (a road is changed through its chunk's file: a map in one piece has none)
-  if (!(host_.map && host_.map->pieces)) return false;
+  if (!(host_.map && host_.map->pieces) || !selected) return false;
   Step s;
   std::vector<std::pair<int, Json>> changes;
   const std::vector<Thing> roads = all();
   for (const Thing& t : roads) {
-    Json change = t.editable() && t.kind == "edge" ? roadChange(t.record, key, value) : Json::makeObject();
+    Json change = t.editable() && t.kind == "edge" ? by(t) : Json::makeObject();
+    if (!change.isObject()) change = Json::makeObject();
     if (change.object.size() > 0) {
       patch::Op o;
       o.op = "set";
