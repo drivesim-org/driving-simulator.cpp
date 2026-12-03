@@ -37,9 +37,9 @@ yet, see below).  The program's own options:
 Without a map on disk (and without `--offline`) the map comes over the network, fetched as the
 browser would: from `https://drivesim.org/map/` when its `map.json` answers (one byte of it is asked
 for at the start), else from the 1.7.7 site (`https://drivesim-org.github.io/driving-simulator.ts/map/`).
-(2026-12-03: drivesim.org serves no `map/` yet – 404 –, so the apps use the 1.7.7 site's map; they
-switch by themselves once drivesim.org has it – from 2.2.0 on its `map/map.json` is a pointer
-`{"base": "<address>"}` that the game follows to where the map's files are, v22/site.)  A package (below) finds `web/` and `fonts/` beside
+(2026-12-03, morning: drivesim.org's `map/` answered 404 and the apps took the 1.7.7 site's map;
+since midday drivesim.org redirects `map/…` (302) to the 1.7.7 site, which the apps follow.  From 2.2.0
+on its `map/map.json` may also be a pointer `{"base": "<address>"}` that the game follows – v22/site.)  A package (below) finds `web/` and `fonts/` beside
 the program (`SDL_GetBasePath`; in the macOS .app: `Contents/Resources`).
 localStorage (settings, progress) is kept in SDL's folder for the app (`SDL_GetPrefPath`:
 `~/.local/share/MaurerAnton/fahrsim2/localStorage.txt` on Linux – the folder keeps its name from before the
@@ -143,7 +143,9 @@ site's (no test map is bundled – a network failure on the runner fails the che
 * **Desktop** (`desktop.yml`): `tools/ci/desktop-render-check.sh` runs the unpacked package with
   `--frames=300 --shot=… --mute --novsync --size=1280x720` (Linux under Xvfb with Mesa's llvmpipe;
   Windows on the runner's desktop, ANGLE on the "Microsoft Basic Render Driver" – WARP; macOS on the
-  runner's desktop, ANGLE on Metal, again with `ANGLE_DEFAULT_PLATFORM=gl` if that fails).
+  runner's desktop, ANGLE on Metal – the "Apple Paravirtual device"; when it falls, lldb's backtrace and
+  macOS's crash report are printed and kept).  The macOS runner's screen is 1024 × 768: the window, and
+  so the picture, is smaller than asked for.
 
 ## Android (experimental)
 
