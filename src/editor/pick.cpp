@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "editor/pick.h"
 
+#include "editor/tools/junction.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -250,7 +252,11 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
   }
   if (w.world && filter.roads) {
     SurfaceHit hit;
-    if (w.world->surfaceAt(spot->x, spot->z, spot->y + 0.5, hit) && hit.edge) return edgeThing(*hit.edge, spot->x, spot->y, spot->z);
+    if (w.world->surfaceAt(spot->x, spot->z, spot->y + 0.5, hit) && hit.edge) {
+      // (lane C, R3: inside the area of a junction of three roads or more – the junction)
+      if (hit.node && !hit.node->stub && hit.node->arms.size() >= 3) return junctionThing(*hit.node, w.patches);
+      return edgeThing(*hit.edge, spot->x, spot->y, spot->z);
+    }
   }
   Thing t;
   t.kind = "ground";
@@ -269,6 +275,24 @@ std::optional<Thing> findThing(const patch::Ref& ref, const PickWorld& w) {
     PolySample s;
     samplePolyline(e->pl, e->len / 2, s);
     return edgeThing(*e, s.x, s.y, s.z);
+  }
+  // (lane C, R3: a junction by its number – one a patch made by its place)
+  if (ref.k == "node") {
+    if (!w.world) return std::nullopt;
+    const Node* n = ref.n >= 0 ? w.world->nodes[ref.n] : nullptr;
+    if ((!n || n->stub) && ref.at.size() >= 2) {
+      n = nullptr;
+      double best = 3;
+      w.world->nodesInBox(ref.at[0] - 3, ref.at[1] - 3, ref.at[0] + 3, ref.at[1] + 3, [&](const Node& o) {
+        const double d = std::hypot(o.x - ref.at[0], o.z - ref.at[1]);
+        if (!o.stub && d <= best) {
+          best = d;
+          n = &o;
+        }
+      });
+    }
+    if (!n || n->stub) return std::nullopt;
+    return junctionThing(*n, w.patches);
   }
   // (lane B: a building or a patch of road paint – there unless an operation in use takes it away)
   if (bakedKind(ref.k)) {
