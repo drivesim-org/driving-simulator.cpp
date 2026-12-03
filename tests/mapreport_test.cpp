@@ -292,7 +292,7 @@ int main() {
     srv.status = 0;
     r = plat::native::wait(sendMapReports(reports, "fahrsim.example.org", srv.fetch()));
     check(r.failed == 1 && r.sent == 0 && srv.asked.size() == 1 && reports->pending() == 2, "no answer: one tried, the rest waits, nothing marked");
-    r = plat::native::wait(sendMapReports(reports, "", srv.fetch()));
+    r = plat::native::wait(sendMapReports(reports, NO_SERVER, srv.fetch()));
     check(r.unsupported && srv.asked.size() == 1, "no server: nothing leaves the device");
     plat::localStorage().removeItem(MAP_REPORTS_KEY);
   }
@@ -430,6 +430,7 @@ int main() {
     lh.reports = reports;
     lh.pick = [&picks] { picks++; };
     lh.back = [&backs] { backs++; };
+    lh.server = NO_SERVER;
     El list = mapReportList(lh);
     dom::body().append(list);
     check(list.querySelectorAll(".mr-item").size() == 2, "both listed");
