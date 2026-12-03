@@ -46,10 +46,10 @@ jobs:
         run: |
           set -euo pipefail
           git clone -q --depth 1 -b "$SDL_TAG" https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl"
-          cmake -S "$RUNNER_TEMP/sdl" -B "$RUNNER_TEMP/sdl-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+          cmake -S "$RUNNER_TEMP/sdl" -B "$RUNNER_TEMP/build-sdl" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
             -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3"
-          cmake --build "$RUNNER_TEMP/sdl-build"
-          cmake --install "$RUNNER_TEMP/sdl-build" > /dev/null
+          cmake --build "$RUNNER_TEMP/build-sdl"
+          cmake --install "$RUNNER_TEMP/build-sdl" > /dev/null
       - name: Build
         env:
           CC: gcc-14
@@ -178,10 +178,10 @@ jobs:
         run: |
           set -euo pipefail
           git clone -q --depth 1 -b "$SDL_TAG" https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl"
-          cmake -S "$RUNNER_TEMP/sdl" -B "$RUNNER_TEMP/sdl-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+          cmake -S "$RUNNER_TEMP/sdl" -B "$RUNNER_TEMP/build-sdl" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
             -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3"
-          cmake --build "$RUNNER_TEMP/sdl-build"
-          cmake --install "$RUNNER_TEMP/sdl-build" > /dev/null
+          cmake --build "$RUNNER_TEMP/build-sdl"
+          cmake --install "$RUNNER_TEMP/build-sdl" > /dev/null
       - name: Build
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAHRSIM_OPT=-O2 -DFS_SDL3=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
