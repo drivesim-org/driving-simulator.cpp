@@ -16,6 +16,7 @@
 #include "input/input.h"
 #include "sim/rules.h"
 #include "render/trams.h"
+#include "render/transit.h"
 #include "sim/timetable.h"
 #include "sim/pedestrians.h"
 #include "sim/traffic.h"
@@ -49,7 +50,7 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
     try {
       self->timetable = parseTimetable(*tj, linesJson.get());
       self->lineStopsDirty = true;
-      // (later: transit.setTimetable – the departure displays at the stops, render/transit.ts – game.ts:747)
+      if (self->transit) self->transit->setTimetable(self->timetable.get());   // [stops lane] game.ts:747
     } catch (const std::exception& e) {
       plat::warn(std::string("the timetables could not be read: ") + e.what());
     }
@@ -59,7 +60,7 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
 void Game::stopsRead(std::shared_ptr<const StopsJson> json) {
   if (!json) return;
   stops = std::make_unique<Stops>(*json);
-  // (later: transit.setStops – what is drawn at a stop, render/transit.ts – game.ts:763)
+  if (transit) transit->setStops(stops.get());   // [stops lane] game.ts:763
   traffic->crowd->stops = stops.get();
   stopSources.clear();
   for (const StopPlace& p : stops->places) stopSources.push_back(StopSource{p.name, p.town, p.x, p.z});
@@ -188,7 +189,23 @@ void Game::updateLines() {
   lineStopsDirty = false;
   linesFor = rail.get();
   const std::vector<RailPath>& paths = rail->net.paths;
-  // (later: transit.lines – the departure boards, render/transit.ts – game.ts:6692)
+  // [stops lane] the departure boards list them (game.ts:6692)
+  if (transit) {
+    transit->lines.clear();
+    for (const LineJson& l : lines->lines) {
+      TransitScene::LineInfo info{l.ref, l.to, {}};
+      for (const auto& [p, mark] : l.stops) {
+        std::string name;
+        if (p >= 0 && p < static_cast<int>(paths.size())) {
+          const RailPath& rp = paths[static_cast<size_t>(p)];
+          const auto at = std::find(rp.stops.begin(), rp.stops.end(), mark);
+          if (at != rp.stops.end()) name = rp.stopNames[static_cast<size_t>(at - rp.stops.begin())];
+        }
+        info.stops.push_back(name);
+      }
+      transit->lines.push_back(std::move(info));
+    }
+  }
   // (every line in its place – the timetables count them so –, one that does not fit the tracks without a way)
   std::vector<RailLine> list;
   for (const LineJson& l : lines->lines) {

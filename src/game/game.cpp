@@ -59,6 +59,7 @@
 #include "render/signs.h"
 #include "render/truck.h"
 #include "render/weather.h"
+#include "render/transit.h"
 #include "render/wildlife.h"
 #include "render/windscreen.h"
 #include "render/yard.h"
@@ -406,9 +407,17 @@ Task<void> Game::boot(URLSearchParams q) {
   signalHeads = std::make_unique<SignalRenderer>(world, signals.get());
   collider->add({.key = "signals", .rings = nullptr, .ringCounts = nullptr, .segments = nullptr, .discs = signalHeads->poles});
   buildPedLights();
-  // (later: transit, its toStop, onAlight and standing – game.ts:656)
-  // the people on foot in the town (sim/pedestrians): posts and walls in their way – and the hour of the game's clock in Kassel
+  // [stops lane] the stops, their furniture and their people (render/transit – game.ts:659)
+  transit = std::make_unique<TransitScene>(world, [this](double x, double z, double yRef) { return footGround(x, z, yRef); });
+  // the people on foot in the town (sim/pedestrians): posts and walls in their way, the stops they go to and get off at – and the hour of the game's clock in Kassel
   traffic->crowd->blocked = [this](double x, double y, double z, double r) { return collider->circleBlocked(x, y, z, r); };
+  traffic->crowd->toStop = [this](const Walker& p) { return transit->join(p.x, p.y, p.z, p.colour); };
+  transit->onAlight = [this](double x, double y, double z, int look) { return traffic->crowd->adopt(x, y, z, look); };
+  traffic->crowd->standing = [this] {
+    std::vector<Crowd::Spot> out;
+    for (const PersonPose& p : transit->waiting()) out.push_back(Crowd::Spot{p.x, p.z});
+    return out;
+  };
   traffic->crowd->clock = [] { return berlinSeconds(gameNow()) / 3600; };
   actors->view = app.camera.get();
   actors->highOf = [this](int64_t id) { return beams->traffic.high(id); };
@@ -440,7 +449,8 @@ Task<void> Game::boot(URLSearchParams q) {
   app.tiles->onTile([this](LoadedTile& tile, bool loaded) { onTile(tile, loaded); });
   app.scene->add(car.root, actors->group, railActors->group, signalHeads->group, pedHeads->group, far->group, airfieldView->group, yardScene->group);
   app.scene->add(markers->group, figure->group, drillScene->group);
-  // (later: passengerView, transit – game.ts:671)
+  // (later: passengerView – game.ts:671)
+  app.scene->add(transit->group);   // [stops lane]
   app.scene->add(showGroup, showRail->group, showPeople->group);
   // (later: explosion in the scene – game.ts:671)
   fadeEl = dom::el("div");
@@ -542,7 +552,20 @@ Task<void> Game::boot(URLSearchParams q) {
     begin(req.mode, req.spawn, false, req.address ? &*req.address : nullptr, req.stop ? &*req.stop : nullptr, req.runway ? &*req.runway : nullptr);
   };
   hud->onMenuPreview = [this](const MenuPreview* p) { setMenuPreview(p); };
-  // (later: transit.departuresFor – game.ts:789)
+  // [stops lane] the departure boards: what the timetables say leaves next (by the clock of the day – game.ts:789)
+  transit->departuresFor = [this](const std::string& name) -> std::optional<std::vector<DepartureRow>> {
+    const Timetable* tt = timetable.get();
+    if (!tt) return std::nullopt;
+    const std::vector<Departure> list = departures(*tt, StopKey(name), serviceTime(gameNow()), 4);
+    if (list.empty()) return tt->calls.contains(name) ? std::optional<std::vector<DepartureRow>>(std::vector<DepartureRow>{}) : std::nullopt;
+    std::vector<DepartureRow> rows;
+    for (const Departure& d : list) {
+      DepartureRow r{d.ref, d.to, std::floor(d.wait / 60), std::nullopt};
+      if (d.wait < 60) r.text = "sofort";
+      rows.push_back(r);
+    }
+    return rows;
+  };
   hud->onResume = [this] { resume(); };
   // (later: hud.onReality – game.ts:798)
   // the arcade mode: the world at another moment, the time faster while the autopilot drives (ui/arcade.h – 2.1.3: wired, issue #2 item 6)

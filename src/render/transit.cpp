@@ -1,0 +1,835 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Origin: src/render/transit.ts @ v1.7.7
+#include "render/transit.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <unordered_set>
+#include <utility>
+
+#include "core/geom.h"
+#include "core/js.h"
+#include "render/stopmodels.h"
+#include "render/stopspot.h"
+#include "sim/rail.h"
+#include "sim/signals.h"
+#include "sim/stopboards.h"
+#include "game/clock.h"
+#include "sim/traffic.h"
+#include "world/stops.h"
+#include "world/types.h"
+#include "world/world.h"
+
+namespace fs {
+
+namespace {
+
+PolySample tmp;
+SurfaceHit hit = newSurfaceHit();
+
+}  // namespace
+
+TransitScene::TransitScene(World& world_, std::function<double(double, double, double)> ground_) : world(world_), ground(std::move(ground_)) {
+  now = [] { return serviceTime(gameNow()); };
+  group->name = "public transport";
+  group->add(people.group);
+}
+
+TransitScene::~TransitScene() {
+  for (auto& [id, v] : places) dropPlace(v);
+  for (auto& [i, t] : tracks) dropTrack(t);
+}
+
+void TransitScene::setStops(const Stops* s) {
+  stops = s;
+  for (auto& [id, v] : places) dropPlace(v);
+  places.clear();
+}
+
+void TransitScene::setTimetable(const Timetable* tt) {
+  if (tt == timetable) return;
+  timetable = tt;
+  for (auto& [id, v] : places) dropPlace(v);
+  places.clear();
+}
+
+void TransitScene::setRail(const RailTraffic* r) {
+  if (r == rail) return;
+  rail = r;
+  // the rectangle round each piece (to see quickly which are near)
+  boxes.clear();
+  if (rail)
+    for (const RailPath& p : rail->net.paths) {
+      double x0 = INFINITY;
+      double z0 = INFINITY;
+      double x1 = -INFINITY;
+      double z1 = -INFINITY;
+      for (size_t k = 0; k < p.pts.size(); k += 3) {
+        x0 = std::min(x0, p.pts[k]);
+        x1 = std::max(x1, p.pts[k]);
+        z0 = std::min(z0, p.pts[k + 2]);
+        z1 = std::max(z1, p.pts[k + 2]);
+      }
+      boxes.push_back({x0, z0, x1, z1});
+    }
+  for (auto& [i, t] : tracks) dropTrack(t);
+  tracks.clear();
+}
+
+void TransitScene::update(double x, double z, double time, double dt, const SignalSystem& signals, const std::vector<const TrafficCar*>& buses) {
+  if (!group->visible) return;
+  int budget = 1;
+  // the departure displays: those near enough to be read awake, counting down
+  updateBoards(x, z, time);
+  // ---- the stops
+  if (stops) {
+    std::unordered_set<int> want;
+    for (const StopPlace* p : stops->near(x, z, radius, near)) {
+      if (std::hypot(p->x - x, p->z - z) > radius) continue;
+      want.insert(p->id);
+      // (built once the ground under it is there: the tile loaded)
+      const bool have = std::any_of(places.begin(), places.end(), [&](const auto& e) { return e.first == p->id; });
+      if (!have && budget > 0 && std::isfinite(ground(p->x, p->z, 400))) {
+        places.emplace_back(p->id, buildPlace(*p, time));
+        budget--;
+      }
+    }
+    for (auto it = places.begin(); it != places.end();) {
+      if (want.contains(it->first)) {
+        ++it;
+        continue;
+      }
+      dropPlace(it->second);
+      it = places.erase(it);
+    }
+  }
+  // ---- the tracks: the overhead line and its masts, the tram signals
+  if (rail && !rail->net.paths.empty()) {
+    std::unordered_set<int> want;
+    const std::vector<RailPath>& list = rail->net.paths;
+    for (size_t i = 0; i < list.size(); i++) {
+      const RailPath& p = list[i];
+      if (p.kind == RAIL_TRAIN) continue;
+      // (near: its rectangle within reach)
+      if (i >= boxes.size()) continue;
+      const std::array<double, 4>& b = boxes[i];
+      if (x < b[0] - trackRadius || x > b[2] + trackRadius || z < b[1] - trackRadius || z > b[3] + trackRadius) continue;
+      const int id = static_cast<int>(i);
+      want.insert(id);
+      const bool have = std::any_of(tracks.begin(), tracks.end(), [&](const auto& e) { return e.first == id; });
+      if (!have && budget > 0) {
+        tracks.emplace_back(id, buildTrack(id));
+        budget--;
+      }
+    }
+    for (auto it = tracks.begin(); it != tracks.end();) {
+      if (want.contains(it->first)) {
+        ++it;
+        continue;
+      }
+      dropTrack(it->second);
+      it = tracks.erase(it);
+    }
+    // the tram signals: what the light of the trams' approach shows
+    for (auto& [ti, t] : tracks) {
+      for (const TrackView::Signal& s : t.signals) {
+        const int st = signals.get(s.sc, s.group);
+        const TramAspect a = st == SIG_FLASH ? TramAspect::Dark : st == SIG_GREEN ? TramAspect::F1 : st == SIG_AMBER || st == SIG_RED_AMBER ? TramAspect::F4 : TramAspect::F0;
+        if (s.head->aspect() != a) s.head->set(a);
+      }
+      // the switch signals: the way the switch is set for the tram that comes up to it (straight on while none does)
+      for (const TrackView::Switch& w : t.switches) {
+        int turn = 0;
+        for (const std::unique_ptr<RailVehicle>& v : rail->vehicles) {
+          if (v->path != w.path || v->dir != w.dir) continue;
+          const RailPath& p = rail->net.paths[static_cast<size_t>(w.path)];
+          const double left = w.dir > 0 ? p.len - v->s : v->s;
+          if (left > 150) continue;
+          const std::optional<PathDir> next = !v->plan.empty() ? std::optional<PathDir>(v->plan[0]) : rail->lineNext(*v, w.path, w.dir);
+          const TrackView::Way* way = nullptr;
+          if (next)
+            for (const TrackView::Way& x : w.ways)
+              if (x.path == next->path && x.dir == next->dir) {
+                way = &x;
+                break;
+              }
+          turn = way ? way->turn : 0;
+          break;
+        }
+        const SwitchAspect a = turn > 0 ? SwitchAspect::W3 : turn < 0 ? SwitchAspect::W2 : SwitchAspect::W1;
+        if (w.head->aspect() != a) w.head->set(a);
+      }
+    }
+  }
+  // ---- the people
+  movePeople(time, dt, buses);
+}
+
+TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double time) {
+  PlaceView view;
+  view.place = &place;
+  view.root = make<Group>();
+  view.root->name = "stop " + place.name;
+  view.nextArrival = time + 10;
+  const bool tram = (place.kind & STOP_FLAG_TRAM) != 0;
+  // (does a tram or bus of the timetables call here? then it gets departure displays)
+  const bool served = timetable != nullptr && servedAt(*timetable, BoardPlace{place.id, place.name});
+  const std::shared_ptr<Group> statics = make<Group>();
+  for (const StopPole& pole : place.poles) {
+    const double y = ground(pole.x, pole.z, 400);
+    if (!std::isfinite(y)) continue;
+    // beside the carriageway, on the side the bus stops at, facing the road: behind the kerb, the parked cars
+    // and the cycle track – wherever the pole was mapped, on the road's centre line or between two carriageways too (stopspot.ts)
+    const StopSpot spot = stopSpot(world, pole.x, pole.z, y, pole.flags);
+    const double yaw = spot.edge ? spot.yaw : faceRoad(pole.x, pole.z);
+    const double fx = -std::sin(yaw);
+    const double fz = -std::cos(yaw);
+    // along the kerb: to the right of the way it faces
+    const double ax = std::cos(yaw);
+    const double az = -std::sin(yaw);
+    const auto at0 = [&](double along, double back) -> std::array<double, 2> { return {spot.x + ax * along - fx * back, spot.z + az * along - fz * back}; };
+    // (where a junction's corner or another road reaches it: shelter, bench, board and the waiting people go back until none of it stands in the way)
+    const auto onCarriageway = [&](double px, double pz) { return inTheWay(world, px, pz, y + 2); };
+    double extra = 0;
+    for (double sh = 0; sh <= 8; sh += 0.5) {
+      bool clear = true;
+      for (const double along : {-2.6, -0.9, 0.0, 2.6, 4.6}) {
+        for (const double back : {0.4, 1.6, 2.8}) {
+          const auto [px, pz] = at0(along, back + sh);
+          if (onCarriageway(px, pz)) clear = false;
+        }
+      }
+      if (clear) {
+        extra = sh;
+        break;
+      }
+    }
+    const auto at = [&](double along, double back) { return at0(along, back + extra); };
+    const auto put = [&](const ObjectPtr& o, double along, double back, double turn = 0) {
+      const auto [px, pz] = at(along, back);
+      o->position.set(px, groundOr(px, pz, y + 2, y), pz);
+      o->rotation.y = yaw + turn;
+      statics->add(o);
+      view.placed.emplace_back(o->name, std::array<double, 3>{o->position.x, o->position.y, o->position.z});
+    };
+    const StopKind kind = pole.flags & STOP_FLAG_TRAM ? (pole.flags & STOP_FLAG_BUS ? StopKind::Both : StopKind::Tram) : StopKind::Bus;
+    // (the tiles already show the sign of a stop mapped on the road itself)
+    if (!(pole.flags & STOP_FLAG_ON_ROAD)) {
+      const std::shared_ptr<Group> sign = stopSign(kind, place.name);
+      const auto [sx, sz] = spot.moved || extra > 0 ? at(0, 0) : std::array<double, 2>{pole.x, pole.z};
+      sign->position.set(sx, groundOr(sx, sz, y + 2, y), sz);
+      sign->rotation.y = yaw;
+      view.root->add(sign);
+      view.signs.push_back(sign);
+      view.placed.emplace_back(sign->name, std::array<double, 3>{sign->position.x, sign->position.y, sign->position.z});
+    }
+    if (pole.flags & STOP_FLAG_SHELTER) {
+      const double w = 3.6;
+      put(shelter(w), 2.6, 1.6);
+      for (const auto& [sx, sz] : shelterSeats(w)) {
+        const auto [px, pz] = at(2.6 + sx, 1.6 - sz);
+        view.seats.push_back(Spot{px, pz, yaw});
+      }
+    } else if (pole.flags & STOP_FLAG_BENCH) {
+      put(bench(), -1.8, 1.4);
+      for (const auto& [sx, sz] : benchSeats()) {
+        const auto [px, pz] = at(-1.8 + sx, 1.4 - sz);
+        view.seats.push_back(Spot{px, pz, yaw});
+      }
+    }
+    if (pole.flags & STOP_FLAG_BIN) put(bin(), 0.9, 0.5);
+    // the departure display: a board where the map has one, at a shelter and at the trams' stops, a small one at a simple pole (stopboards.ts) – asleep until the camera comes near
+    const DisplaySize display = displayAt(pole.flags, place.kind, served);
+    if (!display.empty()) {
+      auto b = std::make_unique<DepartureBoard>(true, display == "board" ? BoardSize::Board : BoardSize::Small, false);
+      const auto [px, pz] = at(-0.9, 0.6);
+      b->group->position.set(px, groundOr(px, pz, y + 2, y), pz);
+      b->group->rotation.y = yaw;
+      view.root->add(b->group);
+      view.placed.emplace_back(b->group->name, std::array<double, 3>{b->group->position.x, b->group->position.y, b->group->position.z});
+      view.boards.push_back(std::move(b));
+    }
+    for (int k = -2; k <= 2; k++) {
+      const auto [px, pz] = at(k * 1.1, 1.2 + (k & 1) * 0.5);
+      view.spots.push_back(Spot{px, pz, yaw});
+    }
+  }
+  // platforms drawn on the map
+  for (const StopPlatform& pf : place.platforms) {
+    if (pf.area || pf.pts.size() < 4) continue;
+    std::vector<std::array<double, 3>> pts;
+    for (size_t i = 0; i < pf.pts.size(); i += 2) pts.push_back({pf.pts[i], ground(pf.pts[i], pf.pts[i + 1], 400), pf.pts[i + 1]});
+    if (std::any_of(pts.begin(), pts.end(), [](const std::array<double, 3>& p) { return !std::isfinite(p[1]); })) continue;
+    // its edge is on the side of the track or road: towards the nearest carriageway from its middle
+    const size_t half = pts.size() / 2;
+    const std::array<double, 3>& mid = pts[half];
+    const std::array<double, 3>& nxt = pts[std::min(pts.size() - 1, half + 1)];
+    const std::array<double, 3>& prv = pts[half > 0 ? half - 1 : 0];
+    const double dx = nxt[0] - prv[0];
+    const double dz = nxt[2] - prv[2];
+    const double yaw = faceRoad(mid[0], mid[2]);
+    // (right of the line's direction is (−dz, dx) … in the world frame (x east, z south): (−dz, dx) points right)
+    const int side = -std::sin(yaw) * -dz + -std::cos(yaw) * dx > 0 ? 1 : -1;
+    const double width = pf.width > 0.8 ? std::min(pf.width, 5.0) : tram ? 2.6 : 2;
+    const std::shared_ptr<Mesh> m = platform(pts, width, tram ? 0.24 : 0.16, side);
+    statics->add(m);
+    view.placed.emplace_back(m->name, std::array<double, 3>{mid[0], mid[1], mid[2]});
+    for (size_t i = 1; i < pts.size(); i += 2) view.spots.push_back(Spot{pts[i][0], pts[i][2], yaw});
+  }
+  // the tram's stops: the board where its front stops, and a platform beside the track where the map draws none
+  if (tram && rail) addTramStops(view, *statics, served);
+  if (!statics->children.empty()) view.root->add(mergeStatic(*statics));
+  group->add(view.root);
+  // the people already there
+  const int n = static_cast<int>(std::floor(hash01(place.id * 7919 + std::floor(time / 600)) * (tram ? 7 : 4)));
+  for (int i = 0; i < n; i++) arrive(view, i, time, true);
+  return view;
+}
+
+void TransitScene::addTramStops(PlaceView& view, Group& statics, bool served) {
+  if (!rail) return;
+  const StopPlace& place = *view.place;
+  const RailNetwork& net = rail->net;
+  RailSample smp;
+  const bool hasPlatform = std::any_of(place.platforms.begin(), place.platforms.end(), [](const StopPlatform& p) { return !p.area; });
+  std::unordered_set<std::string> seen;
+  for (int i = 0; i < 8; i++) {
+    const std::vector<double>& list = net.near(place.x + (i % 3) * 60 - 60, place.z + std::floor(i / 3.0) * 60 - 60);
+    for (size_t k = 0; k < list.size(); k += 2) {
+      const int path = static_cast<int>(list[k]);
+      const RailPath& p = net.paths[static_cast<size_t>(path)];
+      for (size_t si = 0; si < p.stops.size(); si++) {
+        const double mark = p.stops[si];
+        const std::string key = std::to_string(path) + ":" + jsStr(mark);
+        if (p.stopNames[si] != place.name || seen.contains(key)) continue;
+        seen.insert(key);
+        net.sample(path, mark, smp);
+        if (std::hypot(smp.x - place.x, smp.z - place.z) > 250) continue;
+        // which way the trams run here (as the piece is drawn, or against it), and the side of the platform
+        const int dir = p.way != 0 ? p.way : 1;
+        const int side = p.stopSides[si] != 0 ? p.stopSides[si] * dir : 1;
+        // right of the way of travel: (−tz, tx)·dir
+        const double rx = -smp.tz * dir;
+        const double rz = smp.tx * dir;
+        const std::shared_ptr<Group> board = stopBoard();
+        board->position.set(smp.x + rx * side * 1.85, smp.y - 0.1, smp.z + rz * side * 1.85);
+        board->rotation.y = std::atan2(smp.tx * dir, smp.tz * dir);
+        statics.add(board);
+        view.placed.emplace_back(board->name, std::array<double, 3>{board->position.x, board->position.y, board->position.z});
+        if (served) addTramBoard(view, path, mark, dir, side);
+        if (hasPlatform) continue;
+        // a platform along the 32 m behind the mark – not where the track runs in the road (people get on from the pavement there)
+        std::vector<std::array<double, 3>> pts;
+        int onRoad = 0;
+        for (double d = -30; d <= 2; d += 4) {
+          net.sample(path, std::max(0.0, std::min(p.len, mark + d * dir)), smp);
+          const double ox = smp.x + -smp.tz * dir * side * 2.75;
+          const double oz = smp.z + smp.tx * dir * side * 2.75;
+          if (world.surfaceAt(ox, oz, smp.y + 2, hit) && hit.zone == 0) onRoad++;
+          pts.push_back({ox, smp.y - 0.1, oz});
+        }
+        if (onRoad > 1 || pts.size() < 3) continue;
+        // (the points run the way the trams do; a platform on their right has its edge – the track – on its left)
+        const std::shared_ptr<Mesh> pm = platform(pts, 2.5, 0.24, side > 0 ? -1 : 1);
+        statics.add(pm);
+        view.placed.emplace_back(pm->name, pts[pts.size() / 2]);
+        for (size_t q = 1; q < pts.size(); q += 2)
+          view.spots.push_back(Spot{pts[q][0] - -smp.tz * dir * side * 0.6, pts[q][2] - smp.tx * dir * side * 0.6, std::atan2(-smp.tz * dir * side, smp.tx * dir * side)});
+      }
+    }
+  }
+}
+
+double TransitScene::groundOr(double x, double z, double yRef, double orY) const {
+  const double y = ground(x, z, yRef);
+  return std::isfinite(y) ? y : orY;
+}
+
+double TransitScene::faceRoad(double x, double z) const {
+  if (world.nearestRoad(x, z, 40, 0, hit) && hit.edge) {
+    samplePolyline(hit.edge->pl, hit.s, tmp);
+    const double dx = tmp.x - x;
+    const double dz = tmp.z - z;
+    if (std::hypot(dx, dz) > 0.3) return std::atan2(-dx, -dz);
+  }
+  return 0;
+}
+
+void TransitScene::addTramBoard(PlaceView& view, int path, double mark, int dir, int side) {
+  if (!rail) return;
+  const RailPath& p = rail->net.paths[static_cast<size_t>(path)];
+  RailSample smp;
+  rail->net.sample(path, std::max(0.0, std::min(p.len, mark - 14 * dir)), smp);
+  const double rx = -smp.tz * dir * side;
+  const double rz = smp.tx * dir * side;
+  for (const double off : {3.0, 4.8}) {
+    const double x = smp.x + rx * off;
+    const double z = smp.z + rz * off;
+    if (world.surfaceAt(x, z, smp.y + 2, hit) && hit.zone == 0) continue;
+    auto b = std::make_unique<DepartureBoard>(true, BoardSize::Board, false);
+    b->group->position.set(x, groundOr(x, z, smp.y + 2, smp.y - 0.1), z);
+    b->group->rotation.y = std::atan2(smp.tx * dir, smp.tz * dir);
+    view.root->add(b->group);
+    view.placed.emplace_back(b->group->name, std::array<double, 3>{b->group->position.x, b->group->position.y, b->group->position.z});
+    view.boards.push_back(std::move(b));
+    return;
+  }
+}
+
+std::optional<std::array<double, 2>> TransitScene::boardNear(double x, double z, double r) {
+  std::optional<std::array<double, 2>> best;
+  double bd = r;
+  for (auto& [id, view] : places) {
+    for (const std::unique_ptr<DepartureBoard>& b : view.boards) {
+      Vector3 p;
+      b->group->getWorldPosition(p);
+      const double d = std::hypot(p.x - x, p.z - z);
+      if (d < bd) {
+        bd = d;
+        best = std::array<double, 2>{p.x, p.z};
+      }
+    }
+  }
+  return best;
+}
+
+void TransitScene::updateBoards(double x, double z, double time) {
+  const ServiceTime at = now();
+  const double minute = std::floor(at.s / 60);
+  const bool refresh = time - boardsAt > 20 || time < boardsAt || minute != boardMinute;
+  if (refresh) {
+    boardsAt = time;
+    boardMinute = minute;
+  }
+  for (auto& [id, v] : places) {
+    std::optional<std::vector<DepartureRow>> rows;
+    for (const std::unique_ptr<DepartureBoard>& b : v.boards) {
+      const bool isNear = std::hypot(b->group->position.x - x, b->group->position.z - z) < (b->size == BoardSize::Board ? 130 : 80);
+      if (!isNear) {
+        if (b->awake()) b->wake(false);
+        continue;
+      }
+      if (b->awake() && !refresh) continue;
+      if (!rows) rows = departures(*v.place, time, at);
+      // (what it shows is given before it wakes: drawn once)
+      b->set(*rows, clockText(at.s));
+      b->wake(true);
+    }
+  }
+}
+
+std::vector<DepartureRow> TransitScene::departures(const StopPlace& place, double time, const ServiceTime& at) {
+  if (timetable) {
+    std::vector<DepartureRow> out;
+    if (const std::optional<std::vector<BoardRow>> got = boardRows(*timetable, BoardPlace{place.id, place.name}, at))
+      for (const BoardRow& r : *got) out.push_back(DepartureRow{r.line, r.destination, static_cast<double>(r.minutes), r.at.empty() ? std::nullopt : std::optional<std::string>(r.at)});
+    return out;
+  }
+  if (departuresFor)
+    if (std::optional<std::vector<DepartureRow>> real = departuresFor(place.name)) return *real;
+  std::vector<DepartureRow> rows;
+  int i = 0;
+  for (const LineInfo& l : lines) {
+    if (std::find(l.stops.begin(), l.stops.end(), place.name) == l.stops.end()) continue;
+    const double every = 10 + (hash01(place.id + i * 31) > 0.5 ? 5 : 0);
+    const double t = jsMod(std::floor(hash01(place.id * 13 + i) * every) - std::floor(time / 60), every);
+    const double m = jsMod(t + every, every);
+    DepartureRow row{l.ref, l.to, m, std::nullopt};
+    if (m == 0) row.text = "sofort";
+    rows.push_back(row);
+    i++;
+  }
+  std::stable_sort(rows.begin(), rows.end(), [](const DepartureRow& a, const DepartureRow& b) { return (a.text ? 0 : a.minutes) < (b.text ? 0 : b.minutes); });
+  if (rows.size() > 4) rows.resize(4);
+  return rows;
+}
+
+void TransitScene::dropPlace(PlaceView& v) {
+  for (const ObjectPtr& s : v.signs) releaseModel(*s);
+  for (const std::unique_ptr<DepartureBoard>& b : v.boards) b->dispose();
+  // (the geometries that are the stop's own go with it: they are held by nothing else)
+  group->remove(v.root);
+}
+
+TransitScene::TrackView TransitScene::buildTrack(int i) {
+  const RailPath& p = rail->net.paths[static_cast<size_t>(i)];
+  TrackView view;
+  view.root = make<Group>();
+  view.root->name = "track " + std::to_string(i);
+  const size_t n = p.pts.size() / 3;
+  // a wire where the map says so – and on the tracks of the trams where it does not say (they all have one)
+  const bool wired = p.wire == 1 || (p.wire == -1 && p.kind == RAIL_TRAM);
+  if (wired && n >= 2) {
+    std::vector<float> pts(n * 3);
+    for (size_t k = 0; k < n; k++) {
+      pts[k * 3] = static_cast<float>(p.pts[k * 3]);
+      pts[k * 3 + 1] = static_cast<float>(p.pts[k * 3 + 1] + CONTACT_WIRE_HEIGHT);
+      pts[k * 3 + 2] = static_cast<float>(p.pts[k * 3 + 2]);
+    }
+    view.root->add(contactWire(pts, n < 60));
+    // masts every 35 m on the right of the piece's direction – not in the road (there the wire hangs from span wires)
+    const std::shared_ptr<Group> masts = make<Group>();
+    RailSample smp;
+    for (double s = 12 + (i % 7) * 3; s < p.len - 6; s += 35) {
+      rail->net.sample(i, s, smp);
+      const double mx = smp.x - smp.tz * 2.6;
+      const double mz = smp.z + smp.tx * 2.6;
+      if (world.surfaceAt(mx, mz, smp.y + 2, hit) && hit.zone == 0) continue;
+      const std::shared_ptr<Group> m = catenaryMast(2.6);
+      // (where the tile beside the track is not loaded yet: at the track's height)
+      m->position.set(mx, groundOr(mx, mz, smp.y + 2, smp.y), mz);
+      // (the arm – the mast's +x – reaches over the track, to the left of the piece's direction)
+      m->rotation.y = std::atan2(smp.tx, smp.tz);
+      masts->add(m);
+    }
+    if (!masts->children.empty()) view.root->add(mergeStatic(*masts));
+  }
+  // the switch signals (W 1–W 3): a few metres before a switch at an end of the piece, on the right
+  RailSample end;
+  for (const int dir : p.way == 0 ? std::vector<int>{1, -1} : std::vector<int>{p.way}) {
+    const std::vector<RailNetwork::Way> ways = rail->net.waysOn(i, dir, {RAIL_TRAM, RAIL_LIGHT});
+    if (ways.size() < 2 || p.len < 10) continue;
+    rail->net.sample(i, dir > 0 ? p.len : 0, end);
+    const double hx = end.tx * dir;
+    const double hz = end.tz * dir;
+    std::vector<TrackView::Way> branches;
+    for (const RailNetwork::Way& w : ways) {
+      const RailPath& q = rail->net.paths[static_cast<size_t>(w.path)];
+      const int m = static_cast<int>(q.cum.size());
+      const int i0 = w.dir > 0 ? 0 : m - 1;
+      const int i1 = w.dir > 0 ? std::min(m - 1, 3) : std::max(0, m - 4);
+      const double dx = q.pts[static_cast<size_t>(i1) * 3] - q.pts[static_cast<size_t>(i0) * 3];
+      const double dz = q.pts[static_cast<size_t>(i1) * 3 + 2] - q.pts[static_cast<size_t>(i0) * 3 + 2];
+      // (+ to the left of the way it runs)
+      const double a = std::atan2(-(hx * dz - hz * dx), hx * dx + hz * dz);
+      branches.push_back(TrackView::Way{w.path, w.dir, std::abs(a) < 0.06 ? 0 : (a > 0 ? 1 : a < 0 ? -1 : 0)});
+    }
+    // (the straightest of them counts as straight on)
+    TrackView::Way* straightest = &branches[0];
+    for (TrackView::Way& w : branches)
+      if (std::abs(w.turn) < std::abs(straightest->turn)) straightest = &w;
+    if (straightest->turn != 0 && std::all_of(branches.begin(), branches.end(), [](const TrackView::Way& b) { return b.turn != 0; })) straightest->turn = 0;
+    RailSample at;
+    rail->net.sample(i, dir > 0 ? std::max(0.0, p.len - 8) : std::min(p.len, 8.0), at);
+    const std::shared_ptr<SwitchSignal> head = std::make_shared<SwitchSignal>(true);
+    head->group->position.set(at.x - at.tz * dir * 1.75, at.y - 0.1, at.z + at.tx * dir * 1.75);
+    head->group->rotation.y = std::atan2(at.tx * dir, at.tz * dir);
+    view.root->add(head->group);
+    view.switches.push_back(TrackView::Switch{head, i, dir, std::move(branches)});
+  }
+  // the tram signals: where the track enters a junction with lights, a head on the right a few metres before
+  RailSample smp;
+  for (const int dir : p.way == 0 ? std::vector<int>{1, -1} : std::vector<int>{p.way}) {
+    bool inside = false;
+    for (size_t k = 0; k < n; k++) {
+      const double s = dir > 0 ? p.cum[k] : p.len - p.cum[n - 1 - k];
+      rail->net.sample(i, s, smp);
+      const Node* node = world.surfaceAt(smp.x, smp.z, smp.y + 1, hit) ? hit.node : nullptr;
+      const bool lit = node && node->ctrl == CTRL_SIGNALS && node->sc >= 0;
+      if (lit && !inside && node) {
+        // the arm the tram comes in on: the one pointing back the way it comes
+        const double hx = smp.tx * dir;
+        const double hz = smp.tz * dir;
+        int best = -1;
+        double bestDot = 0.3;
+        for (size_t ai = 0; ai < node->arms.size(); ai++) {
+          const Arm& arm = *node->arms[ai];
+          const double dot = -(arm.dx * hx + arm.dz * hz);
+          if (dot > bestDot && arm.sg >= 0) {
+            bestDot = dot;
+            best = static_cast<int>(ai);
+          }
+        }
+        if (best >= 0) {
+          const double back = std::max(0.0, std::min(p.len, s - dir * 4));
+          rail->net.sample(i, back, smp);
+          const double rx = -smp.tz * dir;
+          const double rz = smp.tx * dir;
+          const std::shared_ptr<TramSignal> head = std::make_shared<TramSignal>(true);
+          head->group->position.set(smp.x + rx * 1.9, smp.y - 0.1, smp.z + rz * 1.9);
+          head->group->rotation.y = std::atan2(smp.tx * dir, smp.tz * dir);
+          view.root->add(head->group);
+          view.signals.push_back(TrackView::Signal{head, node->sc, node->arms[static_cast<size_t>(best)]->sg});
+        }
+      }
+      inside = lit;
+    }
+  }
+  group->add(view.root);
+  return view;
+}
+
+void TransitScene::dropTrack(TrackView& t) { group->remove(t.root); }
+
+bool TransitScene::join(double x, double y, double z, int look) {
+  PlaceView* v = nullptr;
+  double bd = 35;
+  for (auto& [id, pv] : places) {
+    for (const Spot& s : pv.spots) {
+      const double d = std::hypot(s.x - x, s.z - z);
+      if (d < bd) {
+        bd = d;
+        v = &pv;
+      }
+    }
+  }
+  if (!v || v->spots.empty()) return false;
+  int waiting = 0;
+  for (const Waiter& p : v->people)
+    if (p.state != Waiter::Board) waiting++;
+  if (waiting >= 12) return false;
+  const Spot* seat = nullptr;
+  if (!v->seats.empty() && hash01(look + 11) < 0.45) {
+    for (const Spot& s : v->seats) {
+      const bool taken = std::any_of(v->people.begin(), v->people.end(), [&](const Waiter& p) { return (p.sit || p.seat) && std::hypot(p.tx - s.x, p.tz - s.z) < 0.3; });
+      if (!taken) {
+        seat = &s;
+        break;
+      }
+    }
+  }
+  const Spot& spot = seat ? *seat : v->spots[static_cast<size_t>(std::floor(hash01(look + 13) * static_cast<double>(v->spots.size())))];
+  const double jitter = seat ? 0 : (hash01(look + 7) - 0.5) * 1.2;
+  const double tx = spot.x + std::cos(spot.yaw) * jitter;
+  const double tz = spot.z - std::sin(spot.yaw) * jitter;
+  Waiter w;
+  w.x = x;
+  w.y = y;
+  w.z = z;
+  w.yaw = std::atan2(-(tx - x), -(tz - z));
+  w.look = look;
+  w.sit = false;
+  w.seat = seat != nullptr;
+  w.walk = 0;
+  w.state = Waiter::Leave;
+  w.tx = tx;
+  w.tz = tz;
+  w.speed = 1.25;
+  v->people.push_back(w);
+  return true;
+}
+
+void TransitScene::arrive(PlaceView& v, int i, double time, bool already) {
+  const int look = static_cast<int>(std::floor(hash01(v.place->id * 104729 + i * 31 + std::floor(time)) * 100000));
+  const Spot* seat = nullptr;
+  if (!v.seats.empty() && hash01(look) < 0.4) {
+    for (const Spot& s : v.seats) {
+      const bool taken = std::any_of(v.people.begin(), v.people.end(), [&](const Waiter& p) { return p.sit && std::hypot(p.x - s.x, p.z - s.z) < 0.3; });
+      if (!taken) {
+        seat = &s;
+        break;
+      }
+    }
+  }
+  const Spot* spot = seat ? seat : v.spots.empty() ? nullptr : &v.spots[static_cast<size_t>(look) % std::max<size_t>(1, v.spots.size())];
+  if (!spot) return;
+  const double jitter = seat ? 0 : (hash01(look + 7) - 0.5) * 1.2;
+  const double x = spot->x + std::cos(spot->yaw) * jitter;
+  const double z = spot->z - std::sin(spot->yaw) * jitter;
+  Waiter w;
+  w.x = x;
+  w.y = groundOr(x, z, 400, ground(v.place->x, v.place->z, 400));
+  w.z = z;
+  w.yaw = spot->yaw + (seat ? 0 : (hash01(look + 3) - 0.5) * 0.8);
+  w.look = look;
+  w.sit = seat != nullptr;
+  w.walk = -1;
+  w.state = Waiter::Wait;
+  w.tx = x;
+  w.tz = z;
+  w.speed = 1.2 + hash01(look + 5) * 0.3;
+  if (!already) {
+    // walking up from a little way off
+    const double a = hash01(look + 9) * PI * 2;
+    w.x += std::cos(a) * 18;
+    w.z += std::sin(a) * 18;
+    w.sit = false;
+    w.walk = 0;
+    w.state = Waiter::Leave;
+    // (on the way to the stop: "leave" with the stop as its goal, then waiting)
+    w.tx = x;
+    w.tz = z;
+  }
+  v.people.push_back(w);
+}
+
+std::vector<TransitScene::Door> TransitScene::openDoors(const PlaceView& v, const std::vector<const TrafficCar*>& buses) const {
+  std::vector<Door> out;
+  const double px = v.place->x;
+  const double pz = v.place->z;
+  if (rail) {
+    for (const std::unique_ptr<RailVehicle>& rv : rail->vehicles) {
+      // (any tram with its doors open – the player's one too: the people waiting get on it as well)
+      if (rv->doors < 0.9 || std::abs(rv->speed) > 0.05) continue;
+      const RailCar& c0 = rv->cars[0];
+      if (std::hypot(c0.x - px, c0.z - pz) > 120) continue;
+      for (const auto& [dx, dz] : tramDoors(*rv)) out.push_back(Door{static_cast<double>(rv->id) * 16 + static_cast<double>(out.size()), dx, dz});
+    }
+  }
+  for (const TrafficCar* b : buses) {
+    if (!b->bus || !b->bus->doors || std::hypot(b->x - px, b->z - pz) > 80) continue;
+    // the front door: at the front on the right
+    const double fx = -std::sin(b->yaw);
+    const double fz = -std::cos(b->yaw);
+    const double rx = std::cos(b->yaw);
+    const double rz = -std::sin(b->yaw);
+    out.push_back(Door{1e6 + static_cast<double>(b->id), b->x + fx * (b->length / 2 - 1.3) + rx * (b->width / 2 + 0.4),
+                       b->z + fz * (b->length / 2 - 1.3) + rz * (b->width / 2 + 0.4)});
+  }
+  return out;
+}
+
+std::vector<std::array<double, 2>> TransitScene::tramDoors(const RailVehicle& rv) const {
+  std::vector<std::array<double, 2>> out;
+  const std::vector<CarRole>& roles = carLayout(*rv.consist);
+  for (size_t i = 0; i < rv.cars.size(); i++) {
+    const RailCar& c = rv.cars[i];
+    const double s = std::sin(c.yaw);
+    const double co = std::cos(c.yaw);
+    for (const double along : {-0.25, 0.25}) {
+      for (const double side : {-1.0, 1.0}) {
+        const double a = along * roles[i].len;
+        const double r = side * (rv.consist->width / 2 + 0.35);
+        out.push_back({c.x - s * a + co * r, c.z - co * a - s * r});
+      }
+    }
+  }
+  return out;
+}
+
+void TransitScene::movePeople(double time, double dt, const std::vector<const TrafficCar*>& buses) {
+  poses.clear();
+  for (auto& [id, v] : places) {
+    const std::vector<Door> doors = openDoors(v, buses);
+    if (!doors.empty()) {
+      // the doors are open: those waiting go to the nearest one, and a few get off
+      for (const Door& d : doors) {
+        if (v.served.contains(d.id)) continue;
+        v.served.insert(d.id);
+        if (hash01(d.id + std::floor(time)) < 0.35) {
+          const int look = static_cast<int>(std::floor(hash01(d.id * 3 + time) * 100000));
+          const double a = hash01(look) * PI * 2;
+          const double y = groundOr(d.x, d.z, 400, ground(v.place->x, v.place->z, 400));
+          // (one of the town's people on foot from here on – or away from the stop)
+          if (!(onAlight && onAlight(d.x, y, d.z, look))) {
+            Waiter w;
+            w.x = d.x;
+            w.y = y;
+            w.z = d.z;
+            w.yaw = 0;
+            w.look = look;
+            w.sit = false;
+            w.walk = 0;
+            w.state = Waiter::Leave;
+            w.tx = d.x + std::cos(a) * 25;
+            w.tz = d.z + std::sin(a) * 25;
+            w.speed = 1.3;
+            v.people.push_back(w);
+          }
+        }
+      }
+      for (Waiter& p : v.people) {
+        if (p.state != Waiter::Wait) continue;
+        const Door* best = &doors[0];
+        double bd = std::numeric_limits<double>::infinity();
+        for (const Door& d : doors) {
+          const double dd = std::hypot(d.x - p.x, d.z - p.z);
+          if (dd < bd) {
+            bd = dd;
+            best = &d;
+          }
+        }
+        if (bd > 60) continue;
+        p.state = Waiter::Board;
+        p.sit = false;
+        p.tx = best->x;
+        p.tz = best->z;
+        p.walk = 0;
+      }
+    } else if (!v.served.empty()) v.served.clear();
+    // now and then somebody new comes to wait
+    if (time > v.nextArrival) {
+      v.nextArrival = time + 15 + hash01(v.place->id + time) * 40;
+      const auto waitingNow = std::count_if(v.people.begin(), v.people.end(), [](const Waiter& p) { return p.state == Waiter::Wait; });
+      if (waitingNow < 8) arrive(v, static_cast<int>(v.people.size()) + static_cast<int>(std::floor(time)), time, false);
+    }
+    for (int i = static_cast<int>(v.people.size()) - 1; i >= 0; i--) {
+      Waiter& p = v.people[static_cast<size_t>(i)];
+      if (p.state != Waiter::Wait) {
+        const double dx = p.tx - p.x;
+        const double dz = p.tz - p.z;
+        const double d = std::hypot(dx, dz);
+        const double step = p.speed * dt;
+        if (d <= step + 0.05) {
+          if (p.state == Waiter::Board) {
+            // in through the door
+            v.people.erase(v.people.begin() + i);
+            continue;
+          }
+          // arrived where they were going: at the stop (to wait) – or gone round the corner
+          const bool atStop = std::any_of(v.spots.begin(), v.spots.end(), [&](const Spot& s) { return std::hypot(s.x - p.x, s.z - p.z) < 3; });
+          if (atStop) {
+            p.state = Waiter::Wait;
+            p.walk = -1;
+            p.yaw = !v.spots.empty() ? v.spots[0].yaw : p.yaw;
+            if (p.seat) p.sit = true;
+          } else {
+            v.people.erase(v.people.begin() + i);
+            continue;
+          }
+        } else {
+          p.x += (dx / d) * step;
+          p.z += (dz / d) * step;
+          p.yaw = std::atan2(-dx, -dz);
+          p.walk += step;
+          p.y = groundOr(p.x, p.z, p.y + 1.5, p.y);
+        }
+      }
+      PersonPose pose;
+      pose.x = p.x;
+      pose.y = p.y;
+      pose.z = p.z;
+      pose.yaw = p.yaw;
+      pose.walk = p.walk;
+      pose.look = p.look;
+      pose.sit = p.sit;
+      poses.push_back(pose);
+    }
+  }
+  people.update(poses, time);
+}
+
+std::vector<TransitScene::BuiltStop> TransitScene::built() const {
+  std::vector<BuiltStop> out;
+  for (const auto& [id, v] : places) {
+    BuiltStop b{id, v.place->name, {}, {}};
+    for (const auto& [name, at] : v.placed) {
+      b.models.push_back(name);
+      b.at.push_back(at);
+    }
+    out.push_back(std::move(b));
+  }
+  return out;
+}
+
+int TransitScene::wiresBuilt() const {
+  int n = 0;
+  for (const auto& [i, t] : tracks)
+    if (!t.root->children.empty()) n++;
+  return n;
+}
+
+int TransitScene::signalsBuilt() const {
+  int n = 0;
+  for (const auto& [i, t] : tracks) n += static_cast<int>(t.signals.size() + t.switches.size());
+  return n;
+}
+
+int TransitScene::peopleAt(int placeId) const {
+  for (const auto& [id, v] : places)
+    if (id == placeId) return static_cast<int>(v.people.size());
+  return 0;
+}
+
+}  // namespace fs

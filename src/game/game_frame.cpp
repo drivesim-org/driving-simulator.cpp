@@ -561,10 +561,31 @@ void Game::frameStep(double now) {
     if (wildView) wildView->update(traffic->wild ? traffic->wild->animals : noAnimals);
     railActors->update(rail->vehicles, rail->lines);
   }
-  // the lines: the trams run them (later: transit – the stops, the overhead line, the tram signals, the people at the stops; roadworks, crossingView, explosion – game.ts:6685)
+  // [stops lane] the stops, the people at the stops – around the camera (game.ts:6686)
+  if (transit) transit->setRail(rail.get());
+  // the lines: the trams run them (later: roadworks, crossingView, explosion – game.ts:6685)
   updateLines();
   {
     const Vector3& cam = app.camera->position;
+    // [stops lane] (the player's bus on its line, its doors open at a stop: the people there get on it like on any other – game.ts:6697)
+    if (transit) {
+      std::vector<const TrafficCar*> buses(traffic->cars.begin(), traffic->cars.end());
+      TrafficCar own;
+      if (busService && busService->doorsOpen && vehicle && !rp) {
+        const Vehicle& v = *vehicle;
+        const double mid = (def->outline.rear - def->outline.front) / 2;
+        own.id = -7;
+        own.x = mpos[0] + std::sin(v.yaw) * mid;
+        own.z = mpos[2] + std::cos(v.yaw) * mid;
+        own.yaw = v.yaw;
+        own.length = v.spec.length.value_or(12);
+        own.width = v.spec.width.value_or(2.55);
+        own.bus = TrafficCar::Bus{};
+        own.bus->doors = true;
+        buses.push_back(&own);
+      }
+      transit->update(cam.x, cam.z, time, dt, *signals, buses);
+    }
     // the roadworks and the demonstrations of the day around the camera
     if (roadworks) {
       roadworks->crowdCap = settings.quality == "low" ? 70 : settings.quality == "medium" ? 140 : 220;
