@@ -53,6 +53,7 @@ PickFilter filterOf(const Editor& ed) {
   f.objects = ed.layerShown("objects");
   f.trees = ed.layerShown("trees");
   f.cars = ed.layerShown("cars");
+  f.buildings = ed.layerShown("buildings");
   return f;
 }
 
@@ -75,7 +76,9 @@ void ThingsUi::arm(const std::string& which) {
   tool = tool == which ? std::string() : which;
   roadSide = -1;
   path_.clear();
+  house.clear();
   drawTrace();
+  drawHouse();
 }
 
 std::string ThingsUi::hint() const {
@@ -87,6 +90,8 @@ std::string ThingsUi::hint() const {
   if (tool == "corner") return shell_.phrase("ed.hint.corner");
   if (tool == "door") return shell_.phrase("ed.hint.door");
   if (tool == "balcony") return shell_.phrase("ed.hint.balcony");
+  if (tool == "shop") return shell_.phrase("ed.hint.shop");
+  if (tool == "house") return shell_.phrase(house.size() >= 6 ? "ed.hint.houseMore" : "ed.hint.house");
   return std::string();
 }
 
@@ -149,6 +154,13 @@ void ThingsUi::drawAdd(const dom::El& panel) {
   }
   tile("tree", shell_.phrase(kindLabel("tree")), place("tree", Json()));
   tile("parked", shell_.phrase(kindLabel("parked")), place("parked", Json()));
+  // (B1: a new house – its outline tapped on the ground or on the picture from the air)
+  tile("building", shell_.phrase("ed.add.house"), [this] {
+    shell_.closePanel();
+    shell_.editor()->select(std::nullopt);
+    arm("house");
+    shell_.refresh();
+  });
   tile("forest", shell_.phrase("ed.add.forest"), [this] {
     shell_.closePanel();
     arm("forest");
@@ -205,6 +217,50 @@ void ThingsUi::drawTool(const dom::El& panel) {
     }
     road.append(sides);
     panel.append(road);
+  } else if (tool == "house") {
+    // (B1) the new house: how many corners so far, its storeys and roof; the last corner taken back; finished
+    panel.append(el("h3", "", shell_.phrase("ed.add.house")));
+    panel.append(el("p", "ed-muted", shell_.phrase("ed.house.corners") + ": " + std::to_string(house.size() / 2)));
+    const dom::El st = stepper(shell_.phrase("ed.bldg.storeys"), std::to_string(houseStoreys), [this](int by) {
+      houseStoreys = std::clamp(houseStoreys + by, 1, 40);
+      shell_.refresh();
+    });
+    st.dataset("set", "storeys");
+    panel.append(st);
+    const dom::El roofs = el("div", "ed-choices");
+    roofs.dataset("set", "roof");
+    for (const char* form : {"flat", "gable", "hip"}) {
+      const dom::El b = shell_.makeButton(std::string("ed-choice") + (houseRoof == form ? " on" : ""), shell_.phrase(std::string("ed.roof.") + form), "", [this, form] {
+        houseRoof = form;
+        shell_.refresh();
+      });
+      b.dataset("form", form);
+      roofs.append(b);
+    }
+    panel.append(roofs);
+    const dom::El acts = el("div", "ed-actions");
+    const dom::El back = iconButton("ed-wide", "undo", shell_.phrase("ed.house.back"), "", [this] {
+      if (house.size() >= 2) house.resize(house.size() - 2);
+      drawHouse();
+      shell_.refresh();
+    });
+    back.dataset("act", "houseBack");
+    back.disabled(house.empty());
+    const dom::El done = iconButton("ed-wide", "tickOn", shell_.phrase("ed.house.finish"), "", [this] {
+      Editor& e = *shell_.editor();
+      const std::vector<double> taps = house;
+      if (!addBuilding(e, taps, houseStoreys, houseRoof)) {
+        shell_.say(shell_.phrase("ed.house.not"));
+        return;
+      }
+      arm("");
+      shell_.refresh();
+    });
+    done.dataset("act", "houseFinish");
+    done.disabled(house.size() < 6);
+    acts.append(back, done);
+    panel.append(acts);
+    panel.append(el("small", "ed-muted", shell_.phrase("ed.house.aerial")));
   } else if (tool == "paste") {
     panel.append(el("h3", "", shell_.phrase("ed.paste")));
     const dom::El row = stepper(shell_.phrase("ed.paste.turn"), jsNumberText(pasteTurn) + "°", [this](int by) {
@@ -719,15 +775,63 @@ void ThingsUi::tapAt(double cx, double cy) {
         best = i / 2;
       }
     if (!moveCorner(ed, best, g[0], g[2])) shell_.say(shell_.phrase("ed.bldg.cornerNot"));
-  } else if (which == "door" || which == "balcony") {
+  } else if (which == "door" || which == "balcony" || which == "shop") {
     // (B1: on the selected building's wall nearest the tap – once)
     tool.clear();
-    if (!(which == "door" ? placeDoor(ed, g[0], g[2]) : placeBalcony(ed, g[0], g[2]))) shell_.refresh();
+    if (!(which == "door" ? placeDoor(ed, g[0], g[2]) : which == "shop" ? placeShop(ed, g[0], g[2]) : placeBalcony(ed, g[0], g[2]))) shell_.refresh();
+  } else if (which == "house") {
+    // (B1: a corner of the new house – at the right angle to the last side where it is near it)
+    const std::array<double, 2> c = snapCorner(house, g[0], g[2]);
+    if (house.size() >= 2 && std::hypot(c[0] - house[house.size() - 2], c[1] - house.back()) < 0.5) return;
+    house.insert(house.end(), {c[0], c[1]});
+    drawHouse();
+    shell_.refresh();
+  }
+}
+
+void ThingsUi::drawHouse() {
+  if (!houseTrace_) {
+    houseTrace_ = el("div", "ed-trace ed-house-trace");
+    houseTrace_.dataset("tool", "house");
+  }
+  if (!houseTrace_.parentElement()) shell_.root.append(houseTrace_);
+  houseTrace_.replaceChildren();
+  houseTrace_.hidden(house.empty());
+  if (house.empty()) return;
+  const dom::Rect u = shell_.hostOf().ui.getBoundingClientRect();
+  const size_t n = house.size() / 2;
+  const auto at = [&](size_t i, double& cx, double& cy) {
+    const double x = house[i * 2], z = house[i * 2 + 1];
+    const double y = shell_.hostOf().heightAt(x, z);
+    return project(x, y == y ? y : shell_.view.y, z, cx, cy);
+  };
+  // the sides as dots (the last one back to the first, once there are three corners), the corners as marks
+  for (size_t i = 0; i < n; i++) {
+    if (i + 1 == n && n < 3) break;
+    double ax = 0, ay = 0, bx = 0, by = 0;
+    if (!at(i, ax, ay) || !at((i + 1) % n, bx, by)) continue;
+    const int dots = std::clamp(static_cast<int>(std::hypot(bx - ax, by - ay) / 8), 1, 80);
+    for (int k = 1; k < dots; k++) {
+      const dom::El dot = el("div", "ed-trace-dot");
+      dot.style("left", jsStr(ax + (bx - ax) * k / dots - u.left) + "px");
+      dot.style("top", jsStr(ay + (by - ay) * k / dots - u.top) + "px");
+      houseTrace_.append(dot);
+    }
+  }
+  for (size_t i = 0; i < n; i++) {
+    double cx = 0, cy = 0;
+    if (!at(i, cx, cy)) continue;
+    const dom::El m = el("div", "ed-mark ed-house-corner");
+    m.style("left", jsStr(cx - u.left) + "px");
+    m.style("top", jsStr(cy - u.top) + "px");
+    houseTrace_.append(m);
   }
 }
 
 void ThingsUi::frame(Camera&) {
   const Editor& ed = *shell_.editor();
+  // (B1: the new house's outline follows the view)
+  if (tool == "house" && !house.empty()) drawHouse();
   const size_t n = std::min<size_t>(ed.others.size(), 80);
   while (marks_.size() < n) {
     const dom::El m = el("div", "ed-mark ed-mark-more");

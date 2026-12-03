@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 #include "core/geom.h"
 #include "editor/tools/baked.h"
@@ -224,13 +225,40 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
     // (lane B: which building – the outline the tile keeps of it; it can be hidden and deleted: editor/tools/baked.h)
     // (the tile the place lies in first; a building at a tile's rim may be listed in the tile beside it)
     // (B1: a building made anew – by its new outline, in whichever tile names it)
-    if (w.patches)
+    // (… and a new one a patch adds, by its outline; of two, the one whose outline holds the place, else the nearer)
+    std::map<std::string, std::vector<size_t>> away;
+    if (w.patches) {
+      const LoadedTile* bestTile2 = nullptr;
+      Remade best;
+      double bestD = 0.8;
       for (auto& entry : w.tiles->tiles) {
         const LoadedTile& tile = *entry.second;
         if (std::abs(spot->x - tile.header.cx) > tile.header.size / 2 + 250 || std::abs(spot->z - tile.header.cz) > tile.header.size / 2 + 250) continue;
-        const std::vector<Remade> remade = remadeBuildings(*w.patches, tile);
-        if (const long i = remadeAt(remade, spot->x, spot->z, 0.5); i >= 0) return buildingThing(tile, remade[static_cast<size_t>(i)].ring, spot->x, spot->y, spot->z);
+        const std::vector<Remade> remade = standingRemade(*w.patches, tile);
+        // (the map's outlines of those changed or taken away are no buildings any more: a tap near where one stood
+        // is not it – B1, "picking a building reliably")
+        std::vector<size_t>& skip = away[tile.key];
+        for (const Remade& m : remade)
+          if (!m.fresh()) skip.push_back(m.ring);
+        for (const size_t g : bakedGone(*w.patches, tile).rings) skip.push_back(g);
+        if (const long i = remadeAt(remade, spot->x, spot->z, bestD); i >= 0) {
+          const Remade& m = remade[static_cast<size_t>(i)];
+          const double d = pointInRing(spot->x, spot->z, m.spec.p) ? -1 : 0.5;
+          if (!bestTile2 || d < bestD) {
+            bestTile2 = &tile;
+            best = m;
+            bestD = d;
+          }
+        }
       }
+      if (bestTile2) {
+        Thing t = remadeThing(*bestTile2, best, spot->y);
+        t.x = spot->x;
+        t.y = spot->y;
+        t.z = spot->z;
+        return t;
+      }
+    }
     {
       const std::string here = tileKey(gridIndex(spot->x, TILE), gridIndex(spot->z, TILE));
       for (const bool own : {true, false})
@@ -238,7 +266,9 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
           const LoadedTile& tile = *entry.second;
           if ((tile.key == here) != own) continue;
           if (!own && (std::abs(spot->x - tile.header.cx) > tile.header.size / 2 + 60 || std::abs(spot->z - tile.header.cz) > tile.header.size / 2 + 60)) continue;
-          if (const long ring = buildingAt(tile, spot->x, spot->z); ring >= 0) return buildingThing(tile, static_cast<size_t>(ring), spot->x, spot->y, spot->z);
+          const auto skip = away.find(tile.key);
+          if (const long ring = buildingAt(tile, spot->x, spot->z, 1.5, skip == away.end() ? std::vector<size_t>{} : skip->second); ring >= 0)
+            return buildingThing(tile, static_cast<size_t>(ring), spot->x, spot->y, spot->z);
         }
     }
     Thing t;
@@ -269,6 +299,25 @@ std::optional<Thing> findThing(const patch::Ref& ref, const PickWorld& w) {
     PolySample s;
     samplePolyline(e->pl, e->len / 2, s);
     return edgeThing(*e, s.x, s.y, s.z);
+  }
+  // (lane B, B1: a new building a patch added – by the patch's name for it, in the tile that lists it)
+  if (ref.k == "building" && !ref.p.empty()) {
+    if (!w.patches) return std::nullopt;
+    for (auto& entry : w.tiles->tiles) {
+      if (!ref.tile.empty() && entry.first != ref.tile) continue;
+      for (const Remade& m : remadeBuildings(*w.patches, *entry.second))
+        if (m.made == ref.p) {
+          double cx = 0, cz = 0;
+          const size_t n = m.spec.p.size() / 2;
+          for (size_t i = 0; i < n; i++) {
+            cx += m.spec.p[i * 2] / static_cast<double>(n);
+            cz += m.spec.p[i * 2 + 1] / static_cast<double>(n);
+          }
+          const double gy = w.tiles->heightAt(cx, cz);
+          return newBuildingThing(*entry.second, m, gy == gy ? gy : 0);
+        }
+    }
+    return std::nullopt;
   }
   // (lane B: a building or a patch of road paint – there unless an operation in use takes it away)
   if (bakedKind(ref.k)) {

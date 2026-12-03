@@ -34,7 +34,10 @@ class ThingsUi {
  public:
   explicit ThingsUi(Shell& shell);
 
-  /** the tool that has the fingers: '' none | 'box' | 'lasso' | 'forest' | 'line' | 'paste' | 'corner' (a building's corner goes where one taps) | 'door' | 'balcony' (on the building's wall nearest the tap) */
+  /**
+   * the tool that has the fingers: '' none | 'box' | 'lasso' | 'forest' | 'line' | 'paste' | 'corner' (a building's corner goes
+   * where one taps) | 'door' | 'balcony' | 'shop' (on the building's wall nearest the tap) | 'house' (a new house: each tap a corner)
+   */
   std::string tool;
   /** what was copied */
   std::vector<Clip> clipboard;
@@ -55,11 +58,15 @@ class ThingsUi {
   int roadSide = -1;
   /** road paint is taken away within so many metres of the place tapped */
   double paintRadius = 3;
+  /** (B1) a new house: the corners tapped so far (x, z, …), its storeys and its roof ('flat' | 'gable' | 'hip') */
+  std::vector<double> house;
+  int houseStoreys = 2;
+  std::string houseRoof = "gable";
 
   void arm(const std::string& which);
   /** does a finger on the picture draw (a box, a lasso, an outline) / does a tap say a place? */
   bool draws() const { return tool == "box" || tool == "lasso" || tool == "forest"; }
-  bool places() const { return tool == "line" || tool == "paste" || tool == "corner" || tool == "door" || tool == "balcony"; }
+  bool places() const { return tool == "line" || tool == "paste" || tool == "corner" || tool == "door" || tool == "balcony" || tool == "shop" || tool == "house"; }
   /** the words under the bar while a tool is armed ('' none) */
   std::string hint() const;
 
@@ -97,8 +104,11 @@ class ThingsUi {
   std::vector<std::array<double, 2>> path_;
   dom::El trace_;
   std::vector<dom::El> marks_;
+  /** (B1) the new house's corners and sides on the picture */
+  dom::El houseTrace_;
 
   void drawTrace();
+  void drawHouse();
   void finishDrag();
   dom::El stepper(const std::string& label, const std::string& value, std::function<void(int)> by);
 };

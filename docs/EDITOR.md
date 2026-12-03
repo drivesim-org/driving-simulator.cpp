@@ -802,8 +802,8 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
     "tile", "n": the ring's place in the list, "at": the ring's middle, "len": its girth}`; found again by `n` on the
     same build if the middle agrees, else by a middle within 3 m and a girth within a quarter (not the
     intersection-over-union of 3.2: a ref does not carry the outline). Masked: the triangles of "bldg" whose middle
-    lies in the ring or within 0.3 m of it – except a wall on the ring that lies on a neighbour's ring too, which
-    stays (the neighbour keeps a closed side). A tap on a building selects it; its inspector has "Hide for now" and
+    lies in the ring or within 0.3 m of it – of a wall on the ring that lies on a neighbour's ring too only the one
+    facing out of this ring goes (B1 round 4; the neighbour's own faces into it and stays: a closed side). A tap on a building selects it; its inspector has "Hide for now" and
     "Delete". `del` holds in every game (`Game::onTile` masks, and leaves the ring out of the collider:
     `bakedRings`); `hide` only in the editor.
   - **road paint** has no identity at all: what is taken away is *all the paint within r metres of a place*
@@ -812,8 +812,8 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
     (`maskBaked` asks `RoadRegen::masked`; the editor masks again after the roads did).
   - **Not possible this way, said plainly:** nothing baked can be *changed* or moved by a mask alone (no triangles are
     made – a building is changed by being made anew: "Buildings made anew" below); a
-    building cannot be picked on the big map or in "Things here" (they list the tiles' lists); a building's share of
-    the far view stays (its measured facade details, `fdet`, would too – but the game does not draw them yet); the places a car may
+    building cannot be picked on the big map (B1 round 4: "Things here" lists buildings); the far view has no
+    buildings of its own (its measured facade details, `fdet`, would too – but the game does not draw them yet); the places a car may
     be put down at (`spawnCars`) and the minimap still know a deleted building; a wall shared with a hidden neighbour
     is not closed; paint that R1 drew anew for a changed road is an overlay and is not masked (change the road
     instead); kerbs, pavements and the road surface ("ground"), bridges and walls ("struct") are not offered – a hole
@@ -829,7 +829,7 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
   walls above the eaves or none, the commonest styles and colours) – so a patch says the whole building; later
   changes only what they change, and the `set`s of all patches apply member by member.  Where a tile comes
   (`maskBaked`, in the editor and in `Game::onTile`) such a building's baked triangles are masked as a deleted one's
-  (the wall a neighbour shares stays), the building is raised by the map's own `gen::extrude` into one overlay mesh
+  (of a wall a neighbour shares only the side facing out of it goes – round 4 below), the building is raised by the map's own `gen::extrude` into one overlay mesh
   "bldg" of the tile that names it (`TileManager::overlay` takes "bldg" with eight numbers per corner: style, r, g, b
   and the facade numbers u, v, L, H in metres – the shader lays the windows out in whole cells of each wall's new
   length and height, so none is cut and none overlaps), and its new outline is in the collisions in place of the old
@@ -839,11 +839,45 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
   Storeys (2.9 m each and 0.4 m, the map's build's rule) and the height to the eaves (0.5 m); each is one step, undone
   as one.  A building hidden or deleted is not made either.  `patch::describe` names the tile and `regen-bldg`
   (`mask-bldg` for a deletion).  The overlay is kept in the tile that lists the outline, wherever the building is
-  moved to; a mask never touches an overlay (`TileManager::mask` skips them).  Not yet: the roof's form and the
-  ridge's direction in the inspector (B1, next), the measured facade details (`fdet`) of a changed building (none of them
-  is drawn by the game yet: `render/facadedetail` `buildFacadeDetail` is not called anywhere, so nothing of them is
-  left behind either), a model's real roof shape (the building made anew is the map's extrusion of its outline – a
-  complicated LoD2 roof becomes a gable, hip or flat roof).
+  moved to; a mask never touches an overlay (`TileManager::mask` skips them).
+  *Round 4 (2.2.0, finishing B1/B2):*
+  - **A new house**: "Add" → "New house" arms a tool whose taps are the corners of the outline – on the ground, or on
+    the picture from the air in the view from above (the aerial layer lets the taps through; on hilly ground the flat
+    picture is a metre or two off, see 4.12). A corner within 10° of a right angle to the last side is put at it
+    (`snapCorner`); three corners at a right angle are a rectangle; the last corner is squared to the first side
+    where it is near it (`houseOutline`). The sheet under the bar: the corners so far, storeys, roof form (flat /
+    gable / hip – pitched on four corners only), "Take the last corner back", "Finish the house". The house is an
+    `add` of kind `building` whose `v` is the whole record of the members above plus `tile` (the tile that lists it:
+    where its middle was drawn); its name is `p` = `<patch>:<id>` and later changes are `set`s on that (folded into
+    the `add` when the patch is saved, a `del` in the same session removes both). Walls and roof in the colours the
+    map's build gives a house at that place. Applied like the changed ones (`remadeBuildings`, `Game::onTile` → the
+    tile's overlay, its outline in the collisions), and every inspector row works on it. Undo/redo as one step.
+  - **Terraced houses**: an outline (moved, turned, resized, a corner pulled, a new house drawn) is cut back where it
+    reaches into a building that stands (`clipToNeighbours`: per building it overlaps, the cut along the side of
+    that building that leaves the most; refused if less than half is left) – the house ends at its neighbour's
+    wall. A wall of a house made anew that lies along another building's outline for most of its length is a
+    party wall (`partyWalls`): blank – no window grid of the shader's (style + 16), no details – so no window of it
+    lies on or above the neighbour's facade. The mask of a changed building takes of the two walls on a shared line
+    the one that faces *out* of its outline (by the triangle's winding: `TileManager::maskFaces`); the neighbour's
+    own wall, facing into it, stays – the neighbour stays closed when the house moves away, and no old wall with old
+    windows is left in the plane of the new one (before, both walls stayed).
+  - **Picking**: a tap meets the buildings made anew and the new ones by their new outlines first (the one whose
+    outline holds the place, else the nearest within 0.8 m); the map's outlines of buildings that are changed,
+    hidden or deleted are no longer offered – a tap near where a moved house stood finds its neighbour, not it.
+    "Things here" lists buildings (the map's by their outlines' middles, those made anew and the new ones where they
+    stand now, not those hidden or deleted); a row selects one and goes there.
+  - **The far view**: the game draws buildings only in the loaded tiles (`far.bin` has no buildings; `render/far`
+    draws ground only), and a tile that is let go and comes again is masked and made anew in `Game::onTile` – the
+    real-map test lets the tile go 20 km away and back and finds the same triangles (no old building back).
+  - **Facades (B2)**: windows by rule (width, height, sill, gap – columns follow from the wall's length, rows are
+    the storeys), a door with steps, balconies, and **shop fronts**: "Shop front", a tap on a wall → a glazed front
+    on the ground storey (4 m × 2.6 m, width and height in the inspector), kept beside the door; the storey's windows
+    there give way (`shop` = wall, middle, width, height).
+  Not yet: the measured facade details (`fdet`) of a changed building of the map (the game does not draw them:
+  `buildFacadeDetail` is called nowhere), a model's real roof shape (a building made anew is the map's extrusion of
+  its outline – a complicated LoD2 roof becomes a gable, hip or flat roof), the cut of an outline against buildings
+  of tiles that are not loaded, a patterned row of houses ("several at once": B5), a party wall's blank part only
+  where the neighbour stands (the whole wall is blank).
 - **A copy turned** (the paste tool's "Turn the copy", 15° a step; `pasteThings(…, turn)`), and **copies along the
   road** (`repeatAlongRoad`; in the line tool: "This side / Other side / Both sides in turn" – a side chosen arms the
   tool, and the tap that follows says where the copies end: every *d* metres from the things towards that place, as far

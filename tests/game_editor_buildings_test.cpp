@@ -91,7 +91,55 @@ struct Made {
   double oldX = 0, oldZ = 0, newX = 0, newZ = 0, h = 0;
   std::vector<double> oldP, newP;
   size_t made = 0, baked = 0;
+  /** (B1) the new house's outline; the terraced house made anew in place */
+  std::vector<double> houseP;
+  int terraced = -1;
 };
+
+/** corners of the made walls that are blank (style + 16) */
+size_t blankCorners(LoadedTile& t) {
+  size_t n = 0;
+  for (const auto& o : t.overlays) {
+    if (o.first != "bldg" || !o.second->geometry) continue;
+    const BufferAttribute& st = *o.second->geometry->getAttribute("astyle");
+    for (size_t i = 0; i < st.length() / 4; i++) n += st.at(i * 4) >= 16 && st.at(i * 4) < 24 ? 1 : 0;
+  }
+  return n;
+}
+
+/** the map's wall triangles on an outline: how many face out of it, how many into it (by their winding) */
+void wallFacing(LoadedTile& t, const std::vector<double>& ring, size_t& out, size_t& in) {
+  out = in = 0;
+  std::shared_ptr<Mesh> mesh;
+  for (const ObjectPtr& o : t.group->children) {
+    if (o->name != "bldg" || o->type != ObjectType::Mesh) continue;
+    bool overlay = false;
+    for (const auto& v : t.overlays) overlay = overlay || v.second.get() == o.get();
+    if (!overlay) mesh = std::static_pointer_cast<Mesh>(o);
+  }
+  if (!mesh) return;
+  const BufferAttribute& p = *mesh->geometry->position();
+  AttrPtr idx = mesh->geometry->index;
+  for (const auto& f : t.fullIndex)
+    if (f.first == "bldg") idx = f.second;
+  const TileHeader& h = t.header;
+  const auto W = [&](size_t v, int k) { return k == 1 ? h.yBase + p.at(v * 3 + 1) * POS_Y_SCALE : (k == 0 ? h.cx : h.cz) + p.at(v * 3 + static_cast<size_t>(k)) * POS_XZ_SCALE; };
+  for (size_t i = 0; i + 2 < idx->length(); i += 3) {
+    const size_t a = static_cast<size_t>(idx->at(i)), b = static_cast<size_t>(idx->at(i + 1)), c = static_cast<size_t>(idx->at(i + 2));
+    const double mx = (W(a, 0) + W(b, 0) + W(c, 0)) / 3, mz = (W(a, 2) + W(b, 2) + W(c, 2)) / 3;
+    double best = 1e300;
+    for (size_t k = 0; k + 1 < ring.size(); k += 2) {
+      const size_t j = (k + 2) % ring.size();
+      const double tt = projectOnSegment(mx, mz, ring[k], ring[k + 1], ring[j], ring[j + 1]);
+      best = std::min(best, std::hypot(mx - (ring[k] + (ring[j] - ring[k]) * tt), mz - (ring[k + 1] + (ring[j + 1] - ring[k + 1]) * tt)));
+    }
+    if (best > 0.08) continue;
+    const double ux = W(b, 0) - W(a, 0), uy = W(b, 1) - W(a, 1), uz = W(b, 2) - W(a, 2), vx = W(c, 0) - W(a, 0), vy = W(c, 1) - W(a, 1), vz = W(c, 2) - W(a, 2);
+    const double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = std::hypot(nx, nz);
+    if (l < 1e-9 || std::abs(ny) > 0.5 * std::hypot(nx, ny, nz)) continue;
+    (pointInRing(mx + nx / l * 0.4, mz + nz / l * 0.4, ring) ? in : out)++;
+  }
+}
 
 }  // namespace
 
@@ -212,6 +260,77 @@ int main() {
       if (!now) return 1;
       middle(now->p, made.newX, made.newZ);
       made.newP = now->p;
+      {
+        // the map's walls face out of their houses (the mask of a shared wall goes by it)
+        size_t out = 0, in = 0;
+        wallFacing(tile, ed::buildingRing(tile, static_cast<size_t>(made.ring)), out, in);
+        CHECK(out >= 4 && out >= 9 * in, "the house's walls face out of it (%zu out, %zu in)", out, in);
+      }
+      // --- (B1) a terraced house: made anew where it stands, its wall against the neighbour blank ---
+      for (size_t i = 0; i < ed::buildingCount(tile) && made.terraced < 0; i++) {
+        if (static_cast<int>(i) == made.ring) continue;
+        const std::vector<double> ring = ed::plainRing(ed::buildingRing(tile, i));
+        if (ring.size() < 8 || std::abs(ringArea(ring)) < 60) continue;
+        double cx = 0, cz = 0;
+        middle(ring, cx, cz);
+        if (std::abs(cx - tile.header.cx) > 200 || std::abs(cz - tile.header.cz) > 200 || std::hypot(cx - made.newX, cz - made.newZ) < 40) continue;
+        std::vector<std::vector<double>> others;
+        for (size_t k = 0; k < ed::buildingCount(tile); k++)
+          if (k != i) {
+            std::vector<double> o = ed::buildingRing(tile, k);
+            double ox = 0, oz = 0;
+            middle(o, ox, oz);
+            if (std::hypot(ox - cx, oz - cz) < 60) others.push_back(std::move(o));
+          }
+        const std::vector<bool> party = ed::partyWalls(ring, others);
+        if (std::count(party.begin(), party.end(), true) != 1) continue;
+        const double gy2 = game.app.tiles->heightAt(cx, cz);
+        const std::optional<ed::Thing> hit = ed::pickThing(Vector3(cx, gy2 + 200, cz), Vector3(0, -1, 0), w);
+        if (!hit || hit->kind != "building" || hit->ref.n != static_cast<int>(i)) continue;
+        ed.select(hit);
+        made.terraced = static_cast<int>(i);
+        size_t out = 0, in = 0;
+        wallFacing(tile, ed::buildingRing(tile, i), out, in);
+        std::printf("the terraced house %zu at %.1f, %.1f: %zu walls out, %zu in (the neighbour's)\n", i, cx, cz, out, in);
+      }
+      CHECK(made.terraced >= 0, "the tile has a terraced house");
+      if (made.terraced >= 0) {
+        const size_t blankBefore = blankCorners(tile);
+        Json m = Json::makeObject();
+        m.set("wc", Json("#b07050"));
+        CHECK(ed::changeBuilding(ed, m, "ed.step.look") && blankCorners(tile) > blankBefore, "recoloured: made anew, its wall against the neighbour blank (%zu)", blankCorners(tile));
+      }
+      // --- (B1) a new house where none stands: a rectangle of three taps ---
+      {
+        double hx = 0, hz = 0;
+        bool found = false;
+        for (double dz = -150; dz <= 150 && !found; dz += 10)
+          for (double dx = -150; dx <= 150 && !found; dx += 10) {
+            const double x = tile.header.cx + dx, z = tile.header.cz + dz;
+            bool clear = std::hypot(x - made.newX, z - made.newZ) > 40 && std::hypot(x - made.oldX, z - made.oldZ) > 40;
+            for (size_t k = 0; k < ed::buildingCount(tile) && clear; k++) {
+              const std::vector<double> o = ed::buildingRing(tile, k);
+              for (size_t c = 0; c + 1 < o.size() && clear; c += 2) clear = std::hypot(o[c] - x, o[c + 1] - z) > 30;
+            }
+            if (clear && game.app.tiles->heightAt(x, z) == game.app.tiles->heightAt(x, z)) {
+              hx = x;
+              hz = z;
+              found = true;
+            }
+          }
+        CHECK(found, "a free place for a new house");
+        if (found) {
+          CHECK(ed::addBuilding(ed, {hx - 5, hz - 4, hx + 5, hz - 4, hx + 5, hz + 4}, 2, "gable"), "a new house at %.1f, %.1f", hx, hz);
+          CHECK(ed.selected && ed.selected->kind == "building" && !ed.selected->ref.p.empty(), "it is selected");
+          const std::optional<ed::BuildingSpec> house = ed::buildingNow(ed);
+          if (house) made.houseP = house->p;
+          for (int i = 0; i < 10; i++) picture();
+          CHECK(made.houseP.size() == 8 && wallsInTheWay(game, made.houseP) == 4, "somebody on foot is stopped by its walls (%zu of 4)", made.houseP.size() == 8 ? wallsInTheWay(game, made.houseP) : 0);
+          const double hy = game.app.tiles->heightAt(hx, hz);
+          const std::optional<ed::Thing> on = ed::pickThing(Vector3(hx + 1, hy + 200, hz + 1), Vector3(0, -1, 0), w);
+          CHECK(on && on->kind == "building" && on->ref.p == ed.selected->ref.p, "a tap on it finds it");
+        }
+      }
       CHECK(std::abs(made.newZ - (made.oldZ - 12)) < 0.1 && std::abs(made.newX - made.oldX) < 0.1, "its middle 12 m north (%.2f, %.2f)", made.newX - made.oldX, made.newZ - made.oldZ);
       for (int i = 0; i < 20; i++) picture();
       made.made = madeIndex(tile);
@@ -222,6 +341,18 @@ int main() {
       const std::optional<ed::Thing> again = ed::pickThing(Vector3(made.newX, ny + 200, made.newZ), Vector3(0, -1, 0), w);
       CHECK(again && again->kind == "building" && again->ref.n == made.ring, "a tap on the new house finds it");
       CHECK(game.app.patches->count(patch::OpState::Orphaned) == 0 && game.app.patches->count(patch::OpState::Unsupported) == 0, "%s", game.app.patches->reportText().c_str());
+      // --- (B1) the tile goes (far away) and comes again: the houses made anew and the new one with it, no old one back ---
+      {
+        const double cx0 = tile.header.cx, cz0 = tile.header.cz;
+        game.app.tiles->update(cx0 + 20000, cz0 + 20000);
+        CHECK(!game.app.tiles->tiles.count(made.tile), "the tile is let go far away");
+        for (int i = 0; i < 6000 && !(game.app.tiles->tiles.count(made.tile) && game.app.tiles->settled()); i++) picture();
+        for (int i = 0; i < 30; i++) picture();
+        const auto back = game.app.tiles->tiles.find(made.tile);
+        CHECK(back != game.app.tiles->tiles.end(), "and comes again");
+        if (back != game.app.tiles->tiles.end())
+          CHECK(madeIndex(*back->second) == made.made && bakedIndex(*back->second) == made.baked, "the same houses again, no old one back (%zu / %zu indices, were %zu / %zu)", madeIndex(*back->second), bakedIndex(*back->second), made.made, made.baked);
+      }
       CHECK(ed.finish("a house moved", false).has_value(), "Done");
       std::printf("the house %d of %s: made anew of %zu indices, the tile's own %zu (of %zu)\n", made.ring, made.tile.c_str(), made.made, made.baked, whole);
     } else {
@@ -229,6 +360,8 @@ int main() {
       for (int i = 0; i < 20; i++) picture();
       CHECK(madeIndex(tile) == made.made && bakedIndex(tile) == made.baked, "the same house again: %zu / %zu indices (%zu / %zu)", madeIndex(tile), bakedIndex(tile), made.made, made.baked);
       CHECK(wallsInTheWay(game, made.newP) == 4 && wallsInTheWay(game, made.oldP) == 0, "in the collisions where it stands now, not where it stood (%zu, %zu)", wallsInTheWay(game, made.newP), wallsInTheWay(game, made.oldP));
+      CHECK(made.houseP.size() == 8 && wallsInTheWay(game, made.houseP) == 4, "the new house stands (%zu of 4)", made.houseP.size() == 8 ? wallsInTheWay(game, made.houseP) : 0);
+      CHECK(made.terraced < 0 || blankCorners(tile) > 0, "the terraced house's blank wall");
       CHECK(game.app.patches->count(patch::OpState::Orphaned) == 0 && game.app.patches->count(patch::OpState::Unsupported) == 0 && game.app.patches->count(patch::OpState::Applied) >= 1, "%s", game.app.patches->reportText().c_str());
     }
     game.leaveEditor("");
