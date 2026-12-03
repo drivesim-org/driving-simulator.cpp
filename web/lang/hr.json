@@ -2482,6 +2482,7 @@
 "mapReport.noServer":"Poslužitelj nije postavljen pa popis ostaje na ovom uređaju. Kopiraj ga (GeoJSON) da ga proslijediš razvojnom programeru.",
 "mapReport.serverNote":"Prijave se šalju na {server}.",
 "mapReport.serverAddress":"Adresa poslužitelja (neobavezno)",
+"mapReport.serverOff":"Bez poslužitelja – sve zadrži na ovom uređaju",
 "mapReport.unsupported":"Poslužitelj ne prima prijave karte ili nije dostupan – ostaju na ovom uređaju.",
 "mapReport.failed":"Neke prijave nisu poslane – poslat će se sljedeći put.",
 "mapReport.sentNow":"Poslano: {n}",

@@ -87,9 +87,15 @@ std::string mapReportBody(const MapReport& r);
 /**
  * A server address as typed, the way net/client.ts normaliseServerUrl puts it: trimmed, `https://`
  * added without a scheme (`http://` for localhost and plain IP addresses), no query, no fragment,
- * no trailing slash, no `/api/v1` at its end.  '' stays '' (no server); '' too for what is no address.
+ * no trailing slash, no `/api/v1` at its end.  '' too for what is no address.
+ * (the port's, 2.2) Nothing set ('' – also what 1.7.7 and 2.1 store) is the game's official server, OFFICIAL_SERVER;
+ * NO_SERVER ("none") is the player's choice of none: ''.
  */
 std::string mapReportServer(const std::string& raw);
+/** (2.2) the game's own server: map reports, the editor's patches (drivesim.org/api/v1 – the driving-simulator.ts server) */
+inline constexpr const char* OFFICIAL_SERVER = "https://drivesim.org";
+/** (2.2) Settings.server when the player wants no server at all */
+inline constexpr const char* NO_SERVER = "none";
 
 /** The access token kept for the server (net/client.ts: localStorage `fahrsim.server.tokens`); '' none. */
 std::string mapReportToken(const std::string& server);

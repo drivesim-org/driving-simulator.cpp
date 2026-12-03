@@ -35,6 +35,7 @@
   "mapReport.noServer": "Sunucu ayarlanmadı, bu yüzden liste bu cihazda kalır. Geliştiriciye iletmek için kopyala (GeoJSON).",
   "mapReport.serverNote": "Bildirimler {server} adresine gönderilir.",
   "mapReport.serverAddress": "Sunucu adresi (isteğe bağlı)",
+  "mapReport.serverOff": "Sunucu yok – her şey bu cihazda kalsın",
   "mapReport.unsupported": "Sunucu harita bildirimlerini kabul etmiyor ya da erişilemiyor – bu cihazda kalırlar.",
   "mapReport.failed": "Bazı bildirimler gönderilemedi – bir dahaki sefere gönderilecek.",
   "mapReport.sentNow": "Gönderildi: {n}",

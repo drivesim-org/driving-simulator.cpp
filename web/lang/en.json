@@ -2482,6 +2482,7 @@
 "mapReport.noServer":"No server is set, so the list stays on this device. Copy it (GeoJSON) to pass it on to the developer.",
 "mapReport.serverNote":"Reports are sent to {server}.",
 "mapReport.serverAddress":"Server address (optional)",
+"mapReport.serverOff":"No server – keep everything on this device",
 "mapReport.unsupported":"The server does not take map reports or cannot be reached – they stay on this device.",
 "mapReport.failed":"Some reports could not be sent – they will be sent next time.",
 "mapReport.sentNow":"Sent: {n}",
