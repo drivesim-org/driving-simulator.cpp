@@ -151,6 +151,8 @@ else()
   endif()
   if(FS_PNG_FOUND)
     add_compile_definitions(FS_HAVE_PNG=1)
+    # (v22/apps: libpng outside the compiler's own places – Homebrew's on macOS)
+    include_directories(SYSTEM ${FS_PNG_INCLUDE_DIRS})
   endif()
 
   # the precompiled header every library and test shares
