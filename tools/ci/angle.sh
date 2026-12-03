@@ -1,52 +1,38 @@
 #!/bin/bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# OpenGL ES 3 for the desktop apps on Windows and macOS (docs/SDL.md, .github/workflows/desktop.yml):
-# ANGLE's libEGL and libGLESv2 – as Chromium builds them, taken out of an Electron release (with
-# SwiftShader beside them, and their licences) – and the Khronos headers (EGL, GLES3, KHR), into one
-# folder for cmake -DFS_ANGLE_DIR=…  On Windows (MSYS2) the import libraries are made with gendef
-# and llvm-dlltool.
+# OpenGL ES 3 for the macOS app (docs/SDL.md, .github/workflows/desktop.yml): ANGLE's libEGL and
+# libGLESv2 (Metal and OpenGL back ends) with their headers, built by vcpkg (port "angle", BSD-3-Clause)
+# into one folder for cmake -DFS_ANGLE_DIR=… (include/, lib/, the licence in licences/).
+# (Electron and Chromium link ANGLE into their framework on macOS – no dylibs to take; on Windows,
+#  MSYS2's package mingw-w64-clang-x86_64-angleproject is used instead.)
 #
-#   tools/ci/angle.sh win32-x64|darwin-arm64|darwin-x64 OUT_DIR
+#   tools/ci/angle.sh OUT_DIR        (macOS; takes 20–40 minutes – CI keeps OUT_DIR in its cache)
 set -euo pipefail
-platform="$1" out="$2"
-ELECTRON=v45.3.4
-EGL_REGISTRY=aa39a34729e6d20b0b982e279c351976a5c91075
-GL_REGISTRY=6af574a14089ccfee87efe230ebcdd8742859813
-mkdir -p "$out/include/EGL" "$out/include/KHR" "$out/include/GLES3" "$out/licences"
-get() { curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$2" "$1"; }
-
-for f in EGL/egl.h EGL/eglext.h EGL/eglplatform.h KHR/khrplatform.h; do
-  get "https://raw.githubusercontent.com/KhronosGroup/EGL-Registry/$EGL_REGISTRY/api/$f" "$out/include/$f"
+out="$1"
+VCPKG_COMMIT=4702e381dbbd9b54d3f7e1eb565cd8981c1814cd   # (master of 2026-11-14)
+triplet="$( [ "$(uname -m)" = arm64 ] && echo arm64-osx-dynamic || echo x64-osx-dynamic )"
+if [ -f "$out/lib/libGLESv2.dylib" ]; then echo "angle.sh: $out is there (cache)"; exit 0; fi
+work="${RUNNER_TEMP:-/tmp}/vcpkg"
+[ -d "$work" ] || git clone -q https://github.com/microsoft/vcpkg.git "$work"
+git -C "$work" checkout -q "$VCPKG_COMMIT"
+"$work/bootstrap-vcpkg.sh" -disableMetrics > /dev/null
+"$work/vcpkg" install --clean-after-build "angle[metal]:$triplet"
+inst="$work/installed/$triplet"
+mkdir -p "$out/lib" "$out/include" "$out/licences"
+cp -R "$inst/include/EGL" "$inst/include/GLES3" "$inst/include/KHR" "$out/include/"
+[ -d "$inst/include/GLES2" ] && cp -R "$inst/include/GLES2" "$out/include/"
+cp "$inst/share/angle/copyright" "$out/licences/ANGLE-LICENSE.txt"
+for lib in libEGL libGLESv2; do
+  cp -L "$inst/lib/$lib.dylib" "$out/lib/$lib.dylib"
+  chmod u+w "$out/lib/$lib.dylib"
+  # (linked as @rpath/…: the app finds them in its Frameworks/)
+  install_name_tool -id "@rpath/$lib.dylib" "$out/lib/$lib.dylib"
 done
-for f in GLES3/gl3.h GLES3/gl3platform.h; do
-  get "https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/$GL_REGISTRY/api/$f" "$out/include/$f"
+# (libEGL calls into libGLESv2 – by @rpath as well)
+for dep in $(otool -L "$out/lib/libEGL.dylib" | awk '/libGLESv2/ {print $1}'); do
+  install_name_tool -change "$dep" "@rpath/libGLESv2.dylib" "$out/lib/libEGL.dylib"
 done
-
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
-get "https://github.com/electron/electron/releases/download/$ELECTRON/electron-$ELECTRON-$platform.zip" "$work/electron.zip"
-case "$platform" in
-  win32-*)
-    unzip -q -j -o "$work/electron.zip" libEGL.dll libGLESv2.dll d3dcompiler_47.dll vk_swiftshader.dll vk_swiftshader_icd.json -d "$out"
-    unzip -q -j -o "$work/electron.zip" LICENSE LICENSES.chromium.html -d "$out/licences"
-    for lib in libEGL libGLESv2; do
-      (cd "$work" && gendef "$out/$lib.dll" > /dev/null && llvm-dlltool -m i386:x86-64 -d "$lib.def" -D "$lib.dll" -l "$out/$lib.dll.a")
-    done
-    ;;
-  darwin-*)
-    libs="$(unzip -Z1 "$work/electron.zip" | grep -E '/Libraries/(libEGL\.dylib|libGLESv2\.dylib|libvk_swiftshader\.dylib|vk_swiftshader_icd\.json)$' | grep -v '/Versions/Current/' || true)"
-    [ -n "$libs" ] || { unzip -Z1 "$work/electron.zip" | grep -iE 'egl|gles|swiftshader'; echo "angle.sh: no ANGLE in the zip"; exit 1; }
-    echo "$libs"
-    (cd "$work" && unzip -q -o electron.zip $(echo "$libs" | sed 's/ /?/g') LICENSE LICENSES.chromium.html)
-    while IFS= read -r f; do cp "$work/$f" "$out/"; done <<< "$libs"
-    cp "$work/LICENSE" "$work/LICENSES.chromium.html" "$out/licences/"
-    # (linked as @rpath/…: the app finds them in its Frameworks/; changed, so signed again – ad hoc)
-    for lib in libEGL libGLESv2; do
-      install_name_tool -id "@rpath/$lib.dylib" "$out/$lib.dylib"
-      otool -L "$out/$lib.dylib" | head -8
-    done
-    codesign --force -s - "$out"/*.dylib
-    ;;
-  *) echo "angle.sh: which platform is $platform?" >&2; exit 2 ;;
-esac
-ls -la "$out"
+install_name_tool -add_rpath @loader_path "$out/lib/libEGL.dylib" 2>/dev/null || true
+codesign --force -s - "$out"/lib/*.dylib
+otool -L "$out"/lib/*.dylib
+ls -la "$out" "$out/lib"

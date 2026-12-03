@@ -1,9 +1,11 @@
-# The game in a window of its own (SDL3, experimental)
+# The game in a window of its own (SDL3): the desktop and Android apps
 
 `fahrsim-sdl` is the native build of the game (the same code the tests run: `src/platform/native`)
 with a real window: SDL3 makes the window, an OpenGL ES 3.0 context, the loudspeakers and the
-hands.  It is off by default; CI, the browser build and the tests are not touched by it.  Android
-is meant to follow through SDL's Android port, so `src/platform/sdl` uses only SDL's portable calls.
+hands.  It is off by default in the development build (`-DFS_SDL3=ON`); the tests and the browser
+build are not touched by it.  Since 2.2.0 CI builds and packages it as apps – Android (APK),
+Linux, Windows and macOS – and runs each once to prove that it draws the drive (see "The apps in CI"
+below).  `src/platform/sdl` uses only SDL's portable calls.
 
 ## Building
 
@@ -32,8 +34,12 @@ yet, see below).  The program's own options:
 | `--mute`, `--novsync` | no sound; do not wait for the screen's refresh |
 | `--touch` | the pointer counts as coarse (a touch screen): the touch controls are shown from the start, and work with the mouse too |
 
-Without a map on disk (and without `--offline`) the map is the one the 1.7.7 site serves
-(`https://drivesim-org.github.io/driving-simulator.ts/map/`), fetched as the browser would.
+Without a map on disk (and without `--offline`) the map comes over the network, fetched as the
+browser would: from `https://drivesim.org/map/` when its `map.json` answers (one byte of it is asked
+for at the start), else from the 1.7.7 site (`https://drivesim-org.github.io/driving-simulator.ts/map/`).
+(2026-12-03: drivesim.org serves no `map/` yet – 404 –, so the apps use the 1.7.7 site's map; they
+switch by themselves once drivesim.org has it.)  A package (below) finds `web/` and `fonts/` beside
+the program (`SDL_GetBasePath`; in the macOS .app: `Contents/Resources`).
 localStorage (settings, progress) is kept in SDL's folder for the app (`SDL_GetPrefPath`:
 `~/.local/share/MaurerAnton/fahrsim2/localStorage.txt` on Linux – the folder keeps its name from before the
 game was renamed, so that nobody's settings are lost).
