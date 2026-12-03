@@ -8,8 +8,8 @@
  * rasteriser provides it.  Text uses a built-in 5×7 bitmap font, which is
  * enough for the digits and capitals the cluster shows.
  *
- * Origin: the canvas calls of src/render/instruments.ts (MaurerAnton/
- * driving-simulator @ 5b6ddc7, v0.1.0).
+ * Origin: the canvas calls of src/render/instruments.ts (drivesim-org/
+ * driving-simulator.ts @ 5b6ddc7, v0.1.0).
  */
 #pragma once
 

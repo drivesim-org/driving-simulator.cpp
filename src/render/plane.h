@@ -3,7 +3,7 @@
 /**
  * The light aeroplane: a generic two-seat high-wing trainer of the kind
  * flying schools use – no real type, maker or registration is reproduced –
- * in white with a blue cheat line and "Fahrsim" on the fin.
+ * in white with a blue cheat line and "DriveSim" on the fin.
  *
  * Built on the measures of sim/flightspec.ts (TRAINER) in the flight model's
  * body frame: x to the right, y up, the nose towards −z, the origin at the
@@ -93,6 +93,9 @@ class PlaneModel {
 
   /** Moves the control surfaces, propeller, wheels, cockpit controls, lights and instruments. */
   void update(const PlaneVisualState& s, double dt, double now);
+
+  /** (the port's, 2.1.3) the moving map's screen on the panel, for the HUD to draw the map of the place into (null: no cockpit) */
+  VehicleScreen* panelMap() const { return panel_ ? panel_->mapScreen.get() : nullptr; }
 
   void dispose();
 

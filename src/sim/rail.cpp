@@ -761,6 +761,36 @@ void RailTraffic::circles(const RailVehicle* skip, std::vector<RailObstacle>& ou
   }
 }
 
+void RailTraffic::trackPoints(const RailVehicle* skip, std::vector<RailObstacle>& out, double pad) const {
+  RailSample at;
+  for (const auto& vp : vehicles) {
+    const RailVehicle& v = *vp;
+    if (&v == skip) continue;
+    const double r = v.consist->width / 2 + pad;
+    const double length = consistLength(*v.consist);
+    const Trail& t = v.trail;
+    // the front end, then the trail behind it (the front is `since` metres past its newest entry)
+    net.sample(v.path, v.s, at);
+    out.push_back(RailObstacle{at.x, at.z, r});
+    double last = 0;
+    for (int i = 0; i < t.count; i++) {
+      const double d = t.since + i * TRAIL_STEP;
+      if (d > length) {
+        // (the rear end itself, between two entries)
+        const int a = t.at(std::max(0, i - 1)), b = t.at(i);
+        const double prev = t.since + std::max(0, i - 1) * TRAIL_STEP;
+        const double u = d > prev ? (length - prev) / (d - prev) : 0;
+        out.push_back(RailObstacle{t.x[static_cast<size_t>(a)] + (t.x[static_cast<size_t>(b)] - t.x[static_cast<size_t>(a)]) * u, t.z[static_cast<size_t>(a)] + (t.z[static_cast<size_t>(b)] - t.z[static_cast<size_t>(a)]) * u, r});
+        break;
+      }
+      if (d - last < 1 && i > 0) continue;
+      last = d;
+      const int e = t.at(i);
+      out.push_back(RailObstacle{t.x[static_cast<size_t>(e)], t.z[static_cast<size_t>(e)], r});
+    }
+  }
+}
+
 void RailTraffic::update(double dt, const RailPlayer& player, const std::vector<RailObstacle>& others) {
   // come and go with the player
   for (size_t i = vehicles.size(); i-- > 0;) {
@@ -869,7 +899,8 @@ void RailTraffic::update(double dt, const RailPlayer& player, const std::vector<
     // (and the people on foot: 2.1.2)
     for (const RailObstacle& o : people)
       if (std::abs(o.x - v.cars[0].x) < 120 && std::abs(o.z - v.cars[0].z) < 120) obstacles.push_back(o);
-    circles(&v, obstacles);
+    // (the other rail vehicles: along their tracks – one on the neighbouring track is not in the way; 2.1.2)
+    trackPoints(&v, obstacles, -0.15);
     step(v, dt, obstacles);
   }
 }
@@ -1153,6 +1184,21 @@ void RailTraffic::crossingsBetween(int path, double s0, int dir, double span, do
 }
 
 bool RailTraffic::occupies(const RailVehicle& w, const RailNetwork::Crossing& x) const {
+  // (2.1.2: only a vehicle on one of the crossing's pieces – one on a neighbouring track, near a switch or a crossing
+  //  on the other, does not hold it: the room round a switch reaches 30 m and more)
+  {
+    bool on = false;
+    const double length = consistLength(*w.consist);
+    const auto through = [&x](int path) {
+      for (const auto& a : x.at)
+        if (a.first == path) return true;
+      return false;
+    };
+    on = through(w.path);
+    const Trail& t = w.trail;
+    for (int i = 0; !on && i < t.count && t.since + i * TRAIL_STEP <= length + TRAIL_STEP; i++) on = through(t.path[static_cast<size_t>(t.at(i))]);
+    if (!on) return false;
+  }
   const std::vector<CarRole>& roles = carLayout(*w.consist);
   for (size_t i = 0; i < w.cars.size(); i++) {
     const RailCar& c = w.cars[i];
@@ -1218,7 +1264,9 @@ double RailTraffic::clearAhead(const RailVehicle& v, double reach) const {
   std::vector<RailObstacle> near;
   {
     std::vector<RailObstacle> all;
-    circles(&v, all);
+    // (the other rail vehicles along their tracks – 2.1.2: not those on the neighbouring track –, so wide that the test
+    //  below is touching + 0.1 m; the people as they are)
+    trackPoints(&v, all, 0.3);
     all.insert(all.end(), people.begin(), people.end());
     const RailCar& f = v.cars[0];
     const double lim = reach + 40;
@@ -1315,6 +1363,48 @@ void RailTraffic::reverse(RailVehicle& v) {
   v.plan.clear();
   // (at the end of its line: the line back)
   if (v.line) followLine(v);
+}
+
+bool RailTraffic::overlaps(const RailVehicle& v, double margin) const {
+  // the others along their tracks, and `v` along its own – lengthened by `margin` at both ends
+  std::vector<RailObstacle> others;
+  trackPoints(&v, others, 0.05);
+  if (others.empty()) return false;
+  const double halfW = v.consist->width / 2;
+  const double length = consistLength(*v.consist);
+  const Trail& t = v.trail;
+  RailSample at;
+  const auto touches = [&](double x, double z) {
+    for (const RailObstacle& o : others)
+      if (std::hypot(o.x - x, o.z - z) < o.r + halfW) return true;
+    return false;
+  };
+  net.sample(v.path, v.s, at);
+  if (touches(at.x, at.z)) return true;
+  for (int i = 0; i < t.count; i++) {
+    const double d = t.since + i * TRAIL_STEP;
+    if (d > length + margin) break;
+    const int e = t.at(i);
+    if (touches(t.x[static_cast<size_t>(e)], t.z[static_cast<size_t>(e)])) return true;
+  }
+  // (ahead of its front)
+  return margin > 0 && clearAhead(v, margin) < margin;
+}
+
+bool RailTraffic::changeEnds(RailVehicle& v) {
+  const RailVehicle before = v;
+  reverse(v);
+  v.speed = 0;
+  v.route.reset();
+  v.routeFor.reset();
+  place(v);
+  // (the crossings it had asked for lie behind it now: it asks again for those ahead – RailTraffic::update)
+  if (clearAhead(v, 0.5) < 0.3) {
+    v = before;
+    return false;
+  }
+  v.crossingsAhead.clear();
+  return true;
 }
 
 void RailTraffic::place(RailVehicle& v) const {

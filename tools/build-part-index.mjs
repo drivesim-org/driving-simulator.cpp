@@ -24,7 +24,7 @@ const arg = (name, def) => {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : def;
 };
-const from = arg('--from', 'https://raw.githubusercontent.com/MaurerAnton/driving-simulator/main/map-assets/').replace(/\/*$/, '/');
+const from = arg('--from', 'https://raw.githubusercontent.com/drivesim-org/driving-simulator.ts/main/map-assets/').replace(/\/*$/, '/');
 const out = resolve(arg('--out', join(here, '../web/parts')));
 const only = arg('--only', '') ? new Set(arg('--only', '').split(',').map(Number)) : null;
 mkdirSync(out, { recursive: true });

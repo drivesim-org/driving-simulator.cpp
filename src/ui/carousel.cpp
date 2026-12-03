@@ -84,7 +84,7 @@ El carouselMenu(const CarouselContext& c) {
   // ---- at the top: the name, the language, the other pages
   El top = el("div", "cm-top");
   El title = el("div", "cm-title");
-  title.innerHTML("Fahrsim <span>Baunatal</span>");
+  title.innerHTML(gameNameHtml(c.lang));
   title.append(el("small", "", c.version), el("small", "cm-loading"));
   El tools = el("div", "cm-tools");
   tools.append(c.language);

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only – written by tools/android/strings.mjs from i18n-extra/tr.json -->
+<resources>
+    <string name="app_name">DriveSim: Senin Sokakların</string>
+</resources>

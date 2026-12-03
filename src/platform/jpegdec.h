@@ -11,7 +11,7 @@
  * serve baseline.
  *
  * Origin: the JPEG decoding the browser does for <img> in the TypeScript
- * game (MaurerAnton/driving-simulator @ ff37c5d, v0.7.0).
+ * game (drivesim-org/driving-simulator.ts @ ff37c5d, v0.7.0).
  */
 #pragma once
 

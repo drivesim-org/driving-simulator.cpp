@@ -65,6 +65,15 @@ class Navigator {
 
   void clear();
 
+  /**
+   * (the port's, 2.1.3) Roads taken out of the world with their piece of the map: the lanes on them are let go
+   * of at the next piece taken out (world/lanes.h), so the route forgets them now – the lanes drawn on the map
+   * (`routeLanes`, a new list when one goes) and the lane the way began on.  1.7.7 kept them: in JavaScript an
+   * object stays alive while it is pointed to; here a lane kept would be read after it was freed (issue #2
+   * item 2: after the driving test the picture stood still).
+   */
+  void forget(const std::vector<Edge*>& gone);
+
   /** how many junctions of the route are still ahead */
   int left() const;
 

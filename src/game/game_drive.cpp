@@ -272,6 +272,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   // the tram: at the stop nearest to the place chosen (on the tracks of Kassel and Baunatal)
   tram = nullptr;
   tramAt = std::nullopt;
+  tramToTrack = false;
   // (the tracks are read a moment after the map: the stop to start at is found when they are there – tryPlace)
   tramWait = def->kind == "tram" ? time : -1;
   if (def->kind == "tram") hud->canTeleport = false;
@@ -280,6 +281,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   lanes->noMotorway = def->noMotorway;
   routeFor.noMotorway = def->noMotorway;
   // (the fuel in the tank, the dirt – and a truck's goods in its physics: game/serviceworld.ts)
+  services->fuelSim = settings.fuelSim;   // 2.1.3
   const VehicleSpec spec = services->begin(*def, def->spec(arcadeTransmission(settings.arcadeDrive, settings.transmission), powerOf(*def, settings.powers)), !lesson && mode == "free");
   arcadeDrive->reset();
   vehicle = std::make_unique<Vehicle>(spec, *ground);
@@ -397,7 +399,13 @@ void Game::tryPlace() {
       return;
     }
     tramWait = -1;
-    const std::optional<TramStart> at = tramStart(*rail, spawn->x, spawn->z, {RAIL_TRAM, RAIL_LIGHT}, tramStopName);
+    std::optional<TramStart> at;
+    if (tramToTrack) {
+      // (a jump on the big map: onto the track nearest the place – 2.1.2)
+      if (const std::optional<TrackSpot> t = nearestTrack(*rail, spawn->x, spawn->z, 150, {RAIL_TRAM, RAIL_LIGHT}, spawn->yaw)) at = TramStart{t->path, t->s, t->dir, t->x, t->z};
+      tramToTrack = false;
+    }
+    if (!at) at = tramStart(*rail, spawn->x, spawn->z, {RAIL_TRAM, RAIL_LIGHT}, tramStopName);
     if (at) {
       RailSample smp;
       rail->net.sample(at->path, at->s, smp);
@@ -420,6 +428,7 @@ void Game::tryPlace() {
     // the aeroplane: on its wheels at the end of the runway, once the ground there is there
     const SpawnJson p = *spawn;
     hud->setLoadingProgress(app.tiles->progress);
+    loadWatch(app.tiles->progress, p.x, p.z);
     if (std::isnan(app.tiles->heightAt(p.x, p.z)) || !app.tiles->settled()) return;
     planePending = false;
     if (airAgl > 0) startPlaneAir(p, airAgl);
@@ -428,7 +437,10 @@ void Game::tryPlace() {
   }
   SpawnJson sp = *spawn;
   // how far the loading is: the roads around the place, then the tiles (the bar of the loading screen)
-  hud->setLoadingProgress(app.map->pieces ? 0.35 * app.map->progress(sp.x, sp.z, 1500) + 0.65 * app.tiles->progress : app.tiles->progress);
+  const double loaded = app.map->pieces ? 0.35 * app.map->progress(sp.x, sp.z, 1500) + 0.65 * app.tiles->progress : app.tiles->progress;
+  hud->setLoadingProgress(loaded);
+  // (the port's, 2.1.3: and when it does not come, why – with ways on)
+  loadWatch(loaded, sp.x, sp.z);
   // (the roads around the place: without them there is no lane to stand in, and nothing to drive on)
   if (!app.map->ready(sp.x, sp.z, 1500)) return;
   // a lesson in a real place: now that the roads round the district are there, the place itself (game/lessonplaces.ts)
@@ -549,6 +561,54 @@ void Game::tryPlace() {
   }
 }
 
+void Game::loadWatch(double share, double x, double z) {
+  // (a new loading screen: a new watch)
+  if (hud->loadingRun != loadRun) {
+    loadRun = hud->loadingRun;
+    loadBest = share;
+    loadSince = time;
+    loadStuck = "";
+  }
+  if (share > loadBest + 1e-4) {
+    loadBest = share;
+    loadSince = time;
+    // (it moves again: what was said of it is not true any more)
+    if (loadStuck == "slow") {
+      loadStuck = "";
+      hud->loadingStuck("", {});
+    }
+  }
+  TileManager& tiles = *app.tiles;
+  const std::string why = !tiles.covers(x, z) ? "outside" : tiles.lost(x, z) ? "failed" : time - loadSince > LOAD_STALL_S ? "slow" : "";
+  if (why.empty() || why == loadStuck) return;
+  loadStuck = why;
+  const std::string lang = settings.lang;
+  std::vector<std::pair<std::string, std::function<void()>>> ways;
+  if (why == "slow")
+    ways.push_back({tr("loadStuck.wait", lang), [this] {
+                      loadSince = time;
+                      loadStuck = "";
+                      hud->loadingStuck("", {});
+                    }});
+  if (why == "failed")
+    ways.push_back({tr("loadStuck.retry", lang), [this] {
+                      app.tiles->retry();
+                      loadSince = time;
+                      loadStuck = "";
+                      hud->loadingStuck("", {});
+                    }});
+  // (the map's own start place lies on it; a lesson begins anew there, its place asked again)
+  if (!app.world->json.spawns.empty())
+    ways.push_back({tr("loadStuck.home", lang), [this] {
+                      const std::string mode = lesson ? lesson->id : "free";
+                      toMenu();
+                      begin(mode, 0, true);
+                    }});
+  ways.push_back({tr("loadStuck.menu", lang), [this] { toMenu(); }});
+  hud->loadingStuck(tr("loadStuck." + why, lang, {{"s", static_cast<int>(LOAD_STALL_S)}}), ways);
+  plat::warn("[loading] the surroundings of " + jsStr(jsRound(x)) + ", " + jsStr(jsRound(z)) + " do not come: " + why);
+}
+
 void Game::resume() {
   hud->hideOverlay();
   hud->setHudVisible(true);
@@ -624,15 +684,18 @@ void Game::updateSun() {
   }
 }
 
-void Game::finish() {
+void Game::finish(bool byPlayer) {
   path->save();
-  if (demo && demo->tour) endDemo("ended");
-  demo = nullptr;
+  // (2.1.3: ended by the player, the drive may go on – its demonstration, tour and tasks are kept until the menu ends them: toMenu)
+  if (!byPlayer) {
+    if (demo && demo->tour) endDemo("ended");
+    demo = nullptr;
+  }
   const LessonDef* l = lesson;
   const bool exam = l && l->kind == "exam";
   const bool failed = rules->failed() || rules->points() >= 10 || taskFailed;
   const bool judged = taskCount > 0 || drill != nullptr;
-  endTasks();
+  if (!byPlayer) endTasks();
   state = "result";
   input->enabled = false;
   audio->suspend();
@@ -652,6 +715,7 @@ void Game::finish() {
   lastResult->points = rules->points();
   lastResult->distanceKm = (vehicle->odometer - startOdo) / 1000;
   lastResult->minutes = (time - startTime) / 60;
+  lastResult->canContinue = byPlayer && !l;   // 2.1.3
   // how the lesson ended, for the lesson log (game/exam/learnstore.ts – ui/learn.ts)
   offerReplay();
   if (l) {
@@ -661,6 +725,12 @@ void Game::finish() {
     noteLessonEnd(l->id, !failed, rules->points(), tries);
   }
   hud->showResult(*lastResult);
+}
+
+void Game::continueDrive() {
+  if (state != "result" || !lastResult || !lastResult->canContinue) return;
+  lastResult = nullptr;
+  resume();
 }
 
 void Game::onAction(const std::string& a) {
@@ -1091,6 +1161,7 @@ void Game::stepDrive(double dt) {
     c.ignition = true;
   }
 
+  services->fuelSim = settings.fuelSim;   // 2.1.3
   services->drive(dt, v, d, *def, walker != nullptr, task != nullptr, (demo && demo->active) || autoDrive > 0);
   // through water: washed, the brakes wet (weaker while the physics steps), the engine drowned, the spray (game/wading.ts)
   const WadingTip wadeTip =
@@ -1333,7 +1404,8 @@ Lane* Game::currentLane() { return rules->laneNow(); }
  * aeroplane at the end of the nearest runway.
  */
 void Game::changeVehicle(const VehicleKind& kind) {
-  if (lesson || (state != "pause" && state != "drive")) return;
+  // (2.1.2: also from a lesson – it ends there, a free drive begins – 1.7.7 offers no change in one)
+  if (state != "pause" && state != "drive") return;
   const OnFoot* w = walker.get();
   const double x = w ? w->x : mpos[0];
   const double z = w ? w->z : mpos[2];

@@ -2,7 +2,7 @@
 
 ## Programm
 
-Fahrsim Baunatal – Copyright (C) 2026 die Mitwirkenden des Projekts.
+DriveSim: Your Streets (bis 2.1.1 „Fahrsim Baunatal“; <https://drivesim.org>) – Copyright (C) 2026 die Mitwirkenden des Projekts.
 
 Dieses Programm ist freie Software: Sie können es unter den Bedingungen der **GNU Affero General Public
 License, Version 3** (ausschließlich dieser Version, SPDX `AGPL-3.0-only`), wie von der Free Software
@@ -10,9 +10,9 @@ Foundation veröffentlicht, weitergeben und/oder verändern. Es wird in der Hoff
 nützlich ist, aber OHNE JEDE GEWÄHRLEISTUNG. Den vollständigen Text enthält die Datei [LICENSE](LICENSE).
 
 Wer eine veränderte Fassung über ein Netzwerk zur Benutzung anbietet, muss den Benutzerinnen und Benutzern
-den zugehörigen Quelltext zugänglich machen (§ 13 AGPL). Der Quelltext dieser Fassung (Fahrsim Baunatal 2, die
-C++-Fassung): <https://github.com/MaurerAnton/driving-simulator.cpp>; die ursprüngliche Fassung (TypeScript), aus der
-sie übersetzt ist: <https://github.com/MaurerAnton/driving-simulator>.
+den zugehörigen Quelltext zugänglich machen (§ 13 AGPL). Der Quelltext dieser Fassung (die
+C++-Fassung): <https://github.com/drivesim-org/driving-simulator.cpp>; die ursprüngliche Fassung (TypeScript), aus der
+sie übersetzt ist: <https://github.com/drivesim-org/driving-simulator.ts>.
 
 ## Daten in `public/map`
 

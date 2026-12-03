@@ -1103,7 +1103,7 @@ El stageMenu(const StageContext& c) {
   // ---- at the top: the name of the game, how far the place is loaded; the language, the map, what is new, the settings, the rest
   El top = el("div", "st-top");
   El brand = el("div", "st-brand");
-  brand.innerHTML("Fahrsim <span>Baunatal</span>");
+  brand.innerHTML(gameNameHtml(c.lang));
   brand.append(el("small", "", c.version));
   El tools = el("div", "st-tools");
   El lang = el("label", "st-ico st-lang");

@@ -6,6 +6,17 @@
 
 namespace fs::plat {
 
+Task<Response> within(Task<Response> asked, double ms) {
+  if (asked.done()) return asked;
+  Resolver<Response> r;
+  const auto pass = [](Task<Response> a, Resolver<Response> r) -> Task<void> { r.resolve(co_await std::move(a)); };
+  pass(std::move(asked), r).detach();
+  // (the first to come wins: a late answer is dropped by the resolver)
+  setTimeout([r] { r.resolve(Response{}); }, ms);
+  return r.task();
+}
+
+
 DateFields localFields(double ms) { return utcFields(ms - timezoneOffsetMin(ms) * 60000.0); }
 
 Bytes gunzip(const Bytes& gz) {

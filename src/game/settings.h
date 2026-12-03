@@ -138,6 +138,12 @@ struct Settings {
   /** the road physics off (sim/ground.h WorldGround.even): every road and land, in any weather, grips as dry asphalt */
   bool evenRoads = true;
   /**
+   * 2.1.3: the fuel simulation (sim/fuel.h, game/serviceworld.h): the engine burns what is in the
+   * tank, the reserve lamp lights, an empty tank stops the engine.  Off by default (the playtest of
+   * 2.1.2 asked for it as an option): the tank stays as full as the drive began.  1.7.7 always burnt.
+   */
+  bool fuelSim = false;
+  /**
    * the ground flattened (sim/ground.h WorldGround.evenTerrain): a piece of
    * land lies flat as a road – no bumps, no camber – so it rides and grips the
    * same.  The landscape's hills stay (one may still drive up them).
@@ -190,7 +196,7 @@ struct Settings {
   /** where the parts of map-assets come from: the site, the repository over raw.githubusercontent (CORS ok), or a stored map pack ('site' | 'repo' | 'pack') */
   std::string devMapFetch = "repo";
   /** the repository that holds map-assets (owner/repo), for devMapFetch 'repo' */
-  std::string devMapRepo = "MaurerAnton/driving-simulator";
+  std::string devMapRepo = "drivesim-org/driving-simulator.ts";
   /** how much of the parts to keep in memory, in megabytes */
   double devMapRam = 256;
   /** show the loading bar while a part of map-assets is downloaded (netstats + hud setLoadingProgress) */

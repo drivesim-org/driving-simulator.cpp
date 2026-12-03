@@ -656,7 +656,7 @@ bool open(const Options& options, std::string* why) {
   if (h.window) return true;
   // (OpenGL ES through EGL wherever SDL can: the same driver path as the off-screen host and as Android)
   SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
-  SDL_SetHint(SDL_HINT_APP_NAME, "Fahrsim Baunatal 2");
+  SDL_SetHint(SDL_HINT_APP_NAME, "DriveSim: Your Streets");
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
     if (why) *why = SDL_GetError();
     return false;
@@ -754,6 +754,10 @@ std::string rendererName() { return plat::gl::rendererName(); }
 std::string videoDriver() {
   const char* d = SDL_GetCurrentVideoDriver();
   return d ? d : "none";
+}
+
+void setTitle(const std::string& title) {
+  if (Host& h = host(); h.window) SDL_SetWindowTitle(h.window, title.c_str());
 }
 
 void close() {

@@ -1,6 +1,6 @@
 # How the port is built
 
-Fahrsim Baunatal 2 is the C++ rewrite of [driving-simulator](https://github.com/MaurerAnton/driving-simulator)
+DriveSim: Your Streets (<https://drivesim.org>; "Fahrsim Baunatal" until 2.1.1) is the C++ rewrite of [driving-simulator.ts](https://github.com/drivesim-org/driving-simulator.ts)
 (TypeScript, three.js). It compiles to WebAssembly for the browser and to a native
 program for tests and tools. This file is the working guide: read it before changing anything.
 

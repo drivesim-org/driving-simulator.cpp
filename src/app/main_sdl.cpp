@@ -41,6 +41,7 @@
 #include "ui/sdlhud.h"
 #include "platform/overlay.h"
 #include "game/settings.h"
+#include "i18n/index.h"
 #include "platform/dom.h"
 #include "platform/native/canvas_fonts.h"
 #include "platform/native/native.h"
@@ -52,7 +53,7 @@ using namespace fs;
 namespace {
 
 /** the map when there is none on disk: the one the 1.7.7 site serves (as the test site on GitHub Pages takes it) */
-const char* const MAP_URL = "https://maureranton.github.io/driving-simulator/map/";
+const char* const MAP_URL = "https://drivesim-org.github.io/driving-simulator.ts/map/";
 
 bool isMapDir(const std::string& dir) {
   return !dir.empty() && (std::filesystem::exists(dir + "/map.json") || std::filesystem::exists(dir + "/world.json"));
@@ -212,7 +213,13 @@ int main(int argc, char** argv) {
     std::string failed;
     boot(game.get(), search, &failed).detach();
     long readyAt = -1;
+    std::string titleLang;
     while (sdl::frame()) {
+      // the window is named as the page is: the game's name in the player's language
+      if (game->settings.lang != titleLang) {
+        titleLang = game->settings.lang;
+        sdl::setTitle(gameName(titleLang));
+      }
       if (!failed.empty()) {
         std::fprintf(stderr, "fahrsim-sdl: the game did not start: %s\n", failed.c_str());
         status = 1;

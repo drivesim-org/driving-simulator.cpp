@@ -103,14 +103,14 @@ jobs:
           set -euo pipefail
           commit="$(git rev-parse --short=12 HEAD)"
           STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" tools/android/apk.sh \
-            --out "build-android/fahrsim2-${commit}-${{ matrix.abi }}.apk" --dex build-android/classes.dex \
+            --out "build-android/drivesim-${commit}-${{ matrix.abi }}.apk" --dex build-android/classes.dex \
             --lib "${{ matrix.abi }}:build-android/libmain.so" --version-name "2.1.0-dev+${commit}" --version-code "${{ github.run_number }}"
-          unzip -l build-android/fahrsim2-*.apk | grep -E "AndroidManifest.xml|classes.dex|lib/|assets/fonts/NotoSans-400.ttf|assets/web/index.html"
+          unzip -l build-android/drivesim-*.apk | grep -E "AndroidManifest.xml|classes.dex|lib/|assets/fonts/NotoSans-400.ttf|assets/web/index.html"
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: fahrsim2-${{ env.COMMIT }}-${{ matrix.abi }}
-          path: build-android/fahrsim2-*-${{ matrix.abi }}.apk
+          name: drivesim-${{ env.COMMIT }}-${{ matrix.abi }}
+          path: build-android/drivesim-*-${{ matrix.abi }}.apk
           if-no-files-found: error

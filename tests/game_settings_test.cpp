@@ -78,7 +78,7 @@ static const char* const EVERY_177 =
 
 /** … and the settings of somebody who has just begun, as 1.7.7 writes them on a device that is not weak, in German */
 static const char* const DEFAULT_177 =
-    R"({"lang":"de","vehicle":"car","transmission":"automatic","powers":{},"limiter":false,"autopilotAssist":true,"arcadeDrive":false,"evenRoads":true,"evenTerrain":false,"beamAssist":false,"daylight":"day","fuelKey":"","weather":"real","season":"real","flightAssist":"beginner","music":"off","musicVolume":1,"runSpeed":12,"steerSensitivity":1,"footView":"eyes","walkControls":"auto","teleportTap":true,"editor":true,"editorSave":"download+server","editorUseMine":true,"editorAuthor":"","editorLicenceOk":false,"devMap":false,"devMapFetch":"repo","devMapRepo":"MaurerAnton/driving-simulator","devMapRam":256,"devMapProgress":true,"tramSet":"single","menuStyle":"stage","tourPrefs":{"noMotorway":false,"noExpress":false,"noMain":false,"mostly":"any"},"view":"chase","cabinOpacity":1,"lastStart":{"spawn":0,"address":null},"quality":"medium","graphics":{"shadows":"near","viewDistance":1250,"propDensity":0.8,"facades":true,"propShadows":false,"farView":8000,"vehicleDetail":false,"water":false,"weatherFx":false},"uiScale":1,"pixelCap":1.5,"render3d":1,"mirrors":"alternate","hudRules":true,"signalTimers":true,"queueLabels":true,"hudGear":true,"voice":false,"volume":0.7,"traffic":0.6,"drawDistance":1300,"wheel":{"steerAxis":0,"throttleAxis":2,"brakeAxis":5,"clutchAxis":1,"pedalsInverted":true,"wheelRange":900,"shifter":[12,13,14,15,16,17,18]},"invertLookY":false,"reality":{"panoramax":false,"kartaview":false,"mapillary":false,"mapillaryToken":"","aerial":true},"touchControls":"auto","touchOpacity":0.55,"tiltSteer":false,"keyHints":true,"showFps":false,"startOutside":false,"startHere":false,"placeExact":false,"mapOnScreen":true,"mapPack":"","region":"","screenTap":"bigmap","zoomRelease":"auto","insideMirror":{"mode":"car","shift":0,"size":1,"fx":0.5,"fy":0.09},"lessonPlace":"start","lessonPlaceAsked":false,"lessonArea":null,"lessonWatch":false,"wasm":"auto","server":"","version":3})";
+    R"({"lang":"de","vehicle":"car","transmission":"automatic","powers":{},"limiter":false,"autopilotAssist":true,"arcadeDrive":false,"evenRoads":true,"evenTerrain":false,"beamAssist":false,"daylight":"day","fuelKey":"","weather":"real","season":"real","flightAssist":"beginner","music":"off","musicVolume":1,"runSpeed":12,"steerSensitivity":1,"footView":"eyes","walkControls":"auto","teleportTap":true,"editor":true,"editorSave":"download+server","editorUseMine":true,"editorAuthor":"","editorLicenceOk":false,"devMap":false,"devMapFetch":"repo","devMapRepo":"drivesim-org/driving-simulator.ts","devMapRam":256,"devMapProgress":true,"tramSet":"single","menuStyle":"stage","tourPrefs":{"noMotorway":false,"noExpress":false,"noMain":false,"mostly":"any"},"view":"chase","cabinOpacity":1,"lastStart":{"spawn":0,"address":null},"quality":"medium","graphics":{"shadows":"near","viewDistance":1250,"propDensity":0.8,"facades":true,"propShadows":false,"farView":8000,"vehicleDetail":false,"water":false,"weatherFx":false},"uiScale":1,"pixelCap":1.5,"render3d":1,"mirrors":"alternate","hudRules":true,"signalTimers":true,"queueLabels":true,"hudGear":true,"voice":false,"volume":0.7,"traffic":0.6,"drawDistance":1300,"wheel":{"steerAxis":0,"throttleAxis":2,"brakeAxis":5,"clutchAxis":1,"pedalsInverted":true,"wheelRange":900,"shifter":[12,13,14,15,16,17,18]},"invertLookY":false,"reality":{"panoramax":false,"kartaview":false,"mapillary":false,"mapillaryToken":"","aerial":true},"touchControls":"auto","touchOpacity":0.55,"tiltSteer":false,"keyHints":true,"showFps":false,"startOutside":false,"startHere":false,"placeExact":false,"mapOnScreen":true,"mapPack":"","region":"","screenTap":"bigmap","zoomRelease":"auto","insideMirror":{"mode":"car","shift":0,"size":1,"fx":0.5,"fy":0.09},"lessonPlace":"start","lessonPlaceAsked":false,"lessonArea":null,"lessonWatch":false,"wasm":"auto","server":"","version":3})";
 
 int main() {
   // (the first of the browser's languages that the simulator speaks – asked once, when the defaults are first wanted)
@@ -166,6 +166,15 @@ int main() {
     Json want;
     assert(Json::parse(text, want));
     assert(same(stored(), want));
+    // 2.1.3: the fuel simulation – written only when it is on, and read back
+    {
+      Settings f = s;
+      f.fuelSim = true;
+      storage();
+      saveSettings(f);
+      assert(stored().at("fuelSim").isBool() && stored().at("fuelSim").boolean);
+      assert(loadSettings().fuelSim);
+    }
     // ("Reset settings" is this version's settings alone)
     assert(resetSettings(s).unknown.empty());
   }
@@ -213,6 +222,15 @@ int main() {
     plat::localStorage().setItem(OLD_KEY, R"({"transmission":"manual","volume":0.9})");
     plat::localStorage().setItem(KEY, R"({"volume":0.3,"version":3})");
     assert(loadSettings().volume == 0.3);
+  }
+
+  // --- the repository of the map's parts moved (2.1.2): its old address, kept as the default it was, becomes the one of today ---
+  {
+    assert(Settings{}.devMapRepo == "drivesim-org/driving-simulator.ts");
+    storage(KEY, R"({"devMapRepo":"MaurerAnton/driving-simulator","version":3})");
+    assert(loadSettings().devMapRepo == "drivesim-org/driving-simulator.ts");
+    storage(KEY, R"({"devMapRepo":"someone/else","version":3})");
+    assert(loadSettings().devMapRepo == "someone/else");
   }
 
   // --- before 1.2.0 there was one engine power, the car's ---

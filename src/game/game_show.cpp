@@ -178,6 +178,7 @@ void Game::buildShowroom() {
   for (size_t i = 0; i < bodies->size(); i++) {
     CarExteriorOptions o;
     o.dims = &(*bodies)[i];
+    o.lettering = LETTERING;
     auto e = std::make_unique<CarExterior>(paints[i], o);
     const std::array<double, 2> at = frame.toWorld(u, smallRow);
     const double x = at[0];

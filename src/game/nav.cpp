@@ -125,6 +125,18 @@ void Navigator::clear() {
   hint.done = false;
 }
 
+void Navigator::forget(const std::vector<Edge*>& gone) {
+  if (gone.empty()) return;
+  const std::unordered_set<const Edge*> away(gone.begin(), gone.end());
+  if (from && away.count(from->edge)) from = nullptr;
+  const std::vector<Lane*>& was = *routeLanes;
+  if (std::none_of(was.begin(), was.end(), [&away](const Lane* l) { return away.count(l->edge) > 0; })) return;
+  std::vector<Lane*> kept;
+  for (Lane* l : was)
+    if (!away.count(l->edge)) kept.push_back(l);
+  setRouteLanes(std::move(kept));
+}
+
 int Navigator::left() const {
   if (!route) return 0;
   // (of a way given as ways, more may follow than is known as lanes yet)

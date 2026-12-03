@@ -258,11 +258,25 @@ PlayerBus::PlayerBus(const VehicleSpec& spec) : VehicleModel(Vector3(-0.72, 2.02
   sign->rotation.y = PI;
   root.add(sign);
   brand_ = sign;
+  // (the port's, 2.1.3: the site on every side – a strip under the windscreen, between the lamps, which stays when the
+  //  destination display takes the place of the sign above; and one on the back, over the engine's lid)
+  {
+    auto low = lettering(BRAND, 1.3, 0.17);
+    low->position.set(0, 0.89, zf - 0.012);
+    low->rotation.y = PI;
+    low->name = "lettering front";
+    root.add(low);
+    auto back = lettering(BRAND, 1.9, 0.24);
+    back->position.set(0, 1.75, zr + 0.012);
+    back->name = "lettering rear";
+    root.add(back);
+  }
   body_ = Body{hw, top, y1, zf, zr, long_};
   for (const int side : {-1, 1}) {
     auto plate = lettering(BRAND, long_ ? 4.2 : 2.6, long_ ? 0.42 : 0.3);
     plate->position.set(side * (hw + 0.008), 0.95, long_ ? 1.6 : zf + 4.4);
     plate->rotation.y = (side * PI) / 2;
+    plate->name = side < 0 ? "lettering left" : "lettering right";
     root.add(plate);
   }
   // --- lamps
@@ -412,6 +426,25 @@ PlayerTractor::PlayerTractor() : VehicleModel(Vector3(0, 2.42, 0.62)), shell_(TR
   sh.wall("z+", -cx, cx, floor, 1.55, z1);
   sh.glass("z+", -cx + 0.04, cx - 0.04, 1.55, roof - 0.05, z1);
   root.add(sh.group);
+  // (the port's, 2.1.3: the site on every side – along the bonnet, over the grille, under the cab's rear window)
+  for (const int side : {-1, 1}) {
+    auto plate = lettering(BRAND, 1.5, 0.24);
+    plate->position.set(side * 0.462, 1.25, -1.3);
+    plate->rotation.y = (side * PI) / 2;
+    plate->name = side < 0 ? "lettering left" : "lettering right";
+    root.add(plate);
+  }
+  {
+    auto front = lettering(BRAND, 0.8, 0.1);
+    front->position.set(0, 1.56, -2.252);
+    front->rotation.y = PI;
+    front->name = "lettering front";
+    root.add(front);
+    auto back = lettering(BRAND, 1.2, 0.2);
+    back->position.set(0, 1.42, z1 + 0.012);
+    back->name = "lettering rear";
+    root.add(back);
+  }
   // --- mudguards over the rear wheels and a step to the door on the left
   for (const int side : {-1, 1}) {
     root.add(box(side * 0.68, side * 0.68 + side * 0.62, 1.58, 1.64, axle - 0.85, axle + 0.75, TRACTOR_PAINT()));

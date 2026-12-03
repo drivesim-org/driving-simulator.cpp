@@ -11,6 +11,7 @@
 #include "i18n/unicode.h"
 #include "input/input.h"
 #include "platform/plat.h"
+#include "ui/learn.h"
 #include "sim/signals.h"
 #include "ui/hud_parts.h"
 #include "ui/minimap.h"
@@ -47,7 +48,7 @@ El html(const char* tag, const std::string& cls, const std::string& markup) {
   return e;
 }
 
-El title() { return html("h1", "", "Fahrsim <span>Baunatal</span>"); }
+El title(std::string_view lang) { return html("h1", "", gameNameHtml(lang)); }
 
 TrParams params(const ViolationData& data) {
   TrParams p;
@@ -89,6 +90,12 @@ Hud::Hud(const El& root, Settings& settings, World& world)
       layout(hud, [this](const std::string& k) { return t(k); }, [this](const std::string& text) { message(text); }) {
   this->root.append(hud);
   setHudVisible(false);
+  // 2.1.3: the card of a sign's meaning, among the HUD's parts (it keeps clear of them)
+  signCard = std::make_unique<SignInfoCard>(hud, [](const std::string& code) { return signPicture(code, plat::locationBase() + "signs/", 56); });
+}
+
+void Hud::showSignInfo(const SignInfoText& info) {
+  if (signCard) signCard->show(info, t("realityClose"), plat::nowMs());
 }
 
 Hud::~Hud() = default;
@@ -182,12 +189,13 @@ void Hud::setOverlay(const El& node) {
 
 void Hud::showLoading(const std::string& text) {
   loadShown = 0;
+  loadingRun++;
   El o = el("div", "overlay solid");
   El p = el("div", "panel narrow");
   El bar = el("div", "progress");
   bar.append(el("i"));
   El pct = el("small", "progress-pct", "");
-  p.append(hudParts::title(), el("p", "", text), bar, pct);
+  p.append(hudParts::title(lang()), el("p", "", text), bar, pct);
   o.append(p);
   setOverlay(o);
   loadingBar = LoadingBar{bar, pct};
@@ -204,6 +212,25 @@ void Hud::setLoadingProgress(double share) {
   l.pct.textContent(p + " % · " + formatBytes(downloaded(), localeOf(lang())));
 }
 
+void Hud::loadingStuck(const std::string& text, const std::vector<std::pair<std::string, std::function<void()>>>& actions) {
+  if (!loadingBar || !loadingBar->bar.isConnected()) return;
+  const El panel = loadingBar->bar.parentElement();
+  if (El old = panel.querySelector(".load-stuck")) old.remove();
+  if (text.empty()) return;
+  El box = el("div", "load-stuck");
+  box.append(el("p", "", text));
+  El row = el("div", "buttons");
+  for (const auto& [label, act] : actions) {
+    El b = el("button", "btn ghost", label);
+    b.type("button");
+    const std::function<void()> go = act;
+    b.onclick([go] { go(); });
+    row.append(b);
+  }
+  box.append(row);
+  panel.append(box);
+}
+
 void Hud::setMenuLoading(std::optional<double> share) {
   const El e = root.querySelector(".cm-loading");
   if (!e) return;
@@ -216,7 +243,7 @@ void Hud::setMenuLoading(std::optional<double> share) {
 void Hud::showError(const std::string& text) {
   El o = el("div", "overlay solid");
   El p = el("div", "panel narrow");
-  p.append(hudParts::title(), el("p", "", text));
+  p.append(hudParts::title(lang()), el("p", "", text));
   o.append(p);
   setOverlay(o);
 }
@@ -244,6 +271,17 @@ El Hud::buildHud() {
   zone = el("div", "zone");
   roundel = el("div", "roundel");
   assist.append(prio, zone, roundel);
+  // 2.1.3 (issue #2 item 10): a tap on one of these signs says what it means
+  for (El* e : {&prio, &zone, &roundel}) e->addClass("signtap");
+  prio.onclick([this] {
+    if (prioSign) onSignInfo(*prioSign);
+  });
+  zone.onclick([this] {
+    if (zoneSign) onSignInfo(*zoneSign);
+  });
+  roundel.onclick([this] {
+    if (limitSign) onSignInfo(*limitSign);
+  });
   dash = el("div", "dash");
   indL = el("span", "ind", "◀");
   dashV = el("span", "v", "0");
@@ -272,7 +310,7 @@ El Hud::buildHud() {
                   "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"5\" r=\"3.2\" fill=\"currentColor\"/><path d=\"M6 22v-6.5a6 6 0 0 1 12 0V22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.3\"/><path d=\"M7.2 11.2 17 "
                   "21\" stroke=\"currentColor\" stroke-width=\"2.3\" stroke-linecap=\"round\"/></svg>");
   dash.append(indL, lampBrake, dashV, el("span", "u", "km/h"), dashG, rpm, lampBelt, indR);
-  fuelGauge = std::make_unique<FuelGauge>(t("hud.fuel"), t("hud.fuelLow"));
+  fuelGauge = std::make_unique<FuelGauge>(t("hud.fuel"), t("hud.fuelLow"), t("hud.fuelUseOn"), t("hud.fuelUseOff"));
   dash.insertBefore(fuelGauge->el, lampBelt);
   tip = el("div", "tip");
   El map = el("div", "map");
@@ -477,7 +515,7 @@ void Hud::update(const HudState& s, double now) {
         navExtra.textContent("");
       }
       navArrow.textContent(arrow);
-      navText.textContent(!s.navText.empty() ? s.navText : "Fahrsim Baunatal");
+      navText.textContent(!s.navText.empty() ? s.navText : gameName(lang()));
       navSub.textContent(s.navSub);
     }
     // speed limit
@@ -513,6 +551,14 @@ void Hud::update(const HudState& s, double now) {
       // the lights are out of order: a flashing amber, and beside it the sign that counts
       if (j.dark) key = "out:" + key;
     }
+    // 2.1.3: the signs a tap explains (ui/signinfo.h)
+    prioSign = prioSignCode(key);
+    limitSign = rules && s.limit >= 0 ? limitSignCode(s.limit, s.zone) : std::nullopt;
+    zoneSign = rules && s.limit >= 0 && s.limitWhen.empty() ? zoneSignCode(s.zone) : std::nullopt;
+    prio.toggleClass("has-sign", prioSign.has_value());
+    zone.toggleClass("has-sign", zoneSign.has_value());
+    roundel.toggleClass("has-sign", limitSign.has_value());
+    if (signCard) signCard->tick(plat::nowMs());
     if (key != lastPrio) {
       lastPrio = key;
       if (startsWith(key, "sig")) {
@@ -559,7 +605,7 @@ void Hud::update(const HudState& s, double now) {
       lampBrake.className(std::string("lamp") + (s.handbrake ? " on" : "") + (s.handbrakeWarn ? " warn" : ""));
       lampBrake.title(s.handbrake ? t("tbHandbrake") : "");
       lampBelt.className(std::string("lamp") + (s.seatbelt ? "" : " on"));
-      fuelGauge->update(s.fuel, s.fuelLow);
+      fuelGauge->update(s.fuel, s.fuelLow, s.fuelSim);
     }
     tip.style("display", !s.tip.empty() ? "" : "none");
     if (s.tip != tipText) {
@@ -621,7 +667,7 @@ void Hud::update(const HudState& s, double now) {
     // (the map on the vehicle's own screen instead of in the corner: see `screen`)
     mapBox.toggleClass("onscreen", screen.has_value());
     if (screen) {
-      drawMap(s, screen->canvas);
+      drawMap(s, screen->canvas, screen->zoom);
       // (a copy: the game may put the map elsewhere while it is told)
       const std::function<void()> drawn = screen->drawn;
       drawn();
@@ -629,13 +675,13 @@ void Hud::update(const HudState& s, double now) {
   }
 }
 
-void Hud::drawMap(const HudState& s, const Canvas& c) {
+void Hud::drawMap(const HudState& s, const Canvas& c, double zoom) {
   const Ctx2D g = c.getContext2D();
   if (!g) return;
   const double W = c.width();
   const double Hh = c.height();
-  // (as many pixels per metre on a wide screen as in the round map of 220 px)
-  const double scale = 0.42 * (Hh / 220);
+  // (as many pixels per metre on a wide screen as in the round map of 220 px – fewer where a screen asks to show more)
+  const double scale = 0.42 * (Hh / 220) * zoom;
   const double range = std::max(W, Hh) / 2 / scale + 20;
   const double cy = Hh / 2 + 28 * (Hh / 220);
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -681,6 +727,26 @@ void Hud::drawMap(const HudState& s, const Canvas& c) {
   draw("#f1f3f5", 3, 5.5, 2);
   draw("#f5b942", 6, 9, 3);
   g.globalAlpha(1);
+  // (the port's, 2.1.3) the place the autopilot flies to: the course line to it, the circle it will fly round it
+  if (s.flyTarget) {
+    const double tx = (*s.flyTarget)[0], tz = (*s.flyTarget)[1];
+    g.strokeStyle("#ff4af0");
+    g.lineWidth(3 / scale);
+    g.beginPath();
+    g.moveTo(s.x, s.z);
+    g.lineTo(tx, tz);
+    g.stroke();
+    if (s.flyRadius > 0) {
+      g.lineWidth(2 / scale);
+      g.beginPath();
+      g.arc(tx, tz, s.flyRadius, 0, 2 * M_PI);
+      g.stroke();
+    }
+    g.fillStyle("#ff4af0");
+    g.beginPath();
+    g.arc(tx, tz, 6 / scale, 0, 2 * M_PI);
+    g.fill();
+  }
   if (!routeLanes.empty()) {
     g.strokeStyle("#3d8bff");
     g.lineWidth(7);

@@ -61,6 +61,7 @@
 #include "sim/trailer.h"
 #include "sim/vehicle/fleet.h"
 #include "sim/vehicle/index.h"
+#include "ui/arcade.h"
 #include "ui/bigmap.h"
 #include "ui/hud.h"
 #include "ui/pathdraw.h"
@@ -97,6 +98,14 @@ void Game::footFlyFrame() {
       // (2.2: in the world editor the picture is the editor's)
       if (state == "edit") return true;
       return down ? spawnCars && spawnCars->picking : (screenTap && screenTap->covers(cx, cy)) || (spawnCars && spawnCars->claims(cx, cy));
+    };
+    // (2.1.3, issue #2 item 10: a road sign in the picture – what it means)
+    host.picked = [this](double ox, double oy, double oz, double dx, double dy, double dz) {
+      if (state != "drive") return false;
+      const std::optional<std::string> code = signAlong(ox, oy, oz, dx, dy, dz);
+      if (!code) return false;
+      showSignInfo(*code).detach();
+      return true;
     };
     host.tapped = [this](const GroundPoint& p) { tapToWalk(p.x, p.z); };
     host.teleport = [this](const GroundPoint& p, double yaw) { teleportHere(p.x, p.y, p.z, yaw); };
@@ -280,6 +289,22 @@ void Game::updateLesson(double dt, PlayerState& p) {
 
 // ------------------------------------------------------------------ frame
 void Game::frame(double now) {
+  // (the port's, 2.1.3 – issue #2 item 2: "after the driving test the 3D picture stopped in the main menu, the HUD went
+  //  on". 1.7.7 asks for the next picture at the end of a frame: whatever throws in one ends the loop of pictures for
+  //  good – in the browser an uncaught exception leaves the page's buttons working and the picture standing. The next
+  //  picture is asked for first now, and a frame that fails is said in the console (once for each kind of failure)
+  //  instead of ending all that follow.)
+  if (looping) plat::requestAnimationFrame([this](double t) { frame(t); });
+  try {
+    frameStep(now);
+  } catch (const std::exception& e) {
+    frameFailures++;
+    const std::string why = std::string(e.what()) + " (state " + state + ")";
+    if (frameFailed.insert(why).second) plat::error("[frame] a picture failed: " + why);
+  }
+}
+
+void Game::frameStep(double now) {
   const double tFrame = plat::nowMs();
   // (never backwards: the time stamp of a frame that was held up by a long task can lie before
   // the moment the clock was last read, and a clock running backwards freezes everything timed)
@@ -293,8 +318,8 @@ void Game::frame(double now) {
   fpsFrames++;
   if (now - fpsSince >= 500) {
     // (the world's moment, when the arcade mode set another one or runs the time faster – and the sun of it)
-    // (later: clockBadge(gameClock.ms(), gameClock.rate, locale) while the clock is not the real one – ui/arcade.ts, game.ts:6456)
-    hud->setClock(std::nullopt);
+    // (2.1.3: wired – issue #2 item 6)
+    hud->setClock(gameClock.real() || state != "drive" ? std::nullopt : std::optional<std::string>(clockBadge(gameClock.ms(), gameClock.rate(), localeOf(settings.lang))));
     updateSun();
     hud->setFps(fpsSince > 0 && state == "drive" ? (fpsFrames * 1000) / (now - fpsSince) : -1);
     fpsSince = now;
@@ -673,7 +698,6 @@ void Game::frame(double now) {
     frameTimes.total += plat::nowMs() - tFrame;
     frameTimes.frames++;
   }
-  if (looping) plat::requestAnimationFrame([this](double t) { frame(t); });
 }
 
 void Game::updateOutdoors(double dt, VehicleModel& model) {
@@ -757,7 +781,8 @@ void Game::updateVisuals(double dt) {
   const bool plane = def->model == "plane" && planeModel;
   if (!plane) model.update(s, dt, time);
   // the map on the vehicle's own screen, in the driver's seat – the corner map is hidden meanwhile (render/navscreen.ts)
-  VehicleScreen* screen = &model == &car && !plane ? carScreen.get() : plane ? nullptr : model.navScreen;
+  // (the port's, 2.1.3: the aeroplane's moving map on its panel is the map of the place too – 1.7.7 has a made-up picture there)
+  VehicleScreen* screen = &model == &car && !plane ? carScreen.get() : plane ? planeModel->panelMap() : model.navScreen;
   const bool onScreen = screen && settings.mapOnScreen && cameraMode == "cockpit" && !walker && doorT < 0;
   // (a tap on the screen opens the big map – or, as the settings choose, brings the map back into the corner: ui/screentap.ts)
   if (!screenTap) screenTap = std::make_unique<ScreenTap>(app.canvas, app.camera, [this] { return settings.screenTap; }, [this] { openMap(); });
@@ -765,7 +790,8 @@ void Game::updateVisuals(double dt) {
   tap.setScreen(onScreen && state == "drive" ? screen : nullptr);
   const bool peek = tap.peek && settings.screenTap == "minimap";
   if (screen) screen->setLive(onScreen && !peek);
-  if (onScreen && !peek) hud->screen = Hud::Screen{screen->canvas, [screen] { screen->drawn(); }};
+  // (the aeroplane's shows more of the land below: it covers a kilometre in a quarter of a minute)
+  if (onScreen && !peek) hud->screen = Hud::Screen{screen->canvas, [screen] { screen->drawn(); }, plane ? PLANE_MAP_ZOOM : 1.0};
   else hud->screen = std::nullopt;
 
   // sound
@@ -1026,8 +1052,17 @@ void Game::updateVisuals(double dt) {
     if (ap.engaged()) {
       // (on the runway there is no height to hold yet)
       const double alt = ap.state.targetAltitude, hdg = ap.state.targetHeading;
+      // (the port's, 2.1.3: on the way to a place chosen, how far it still is – and the place on the maps, the course line to it)
+      std::string what = tr(apPhaseKey(ap.state), lang);
+      if (flyingTo) {
+        hs.flyTarget = flyingTo;
+        hs.flyRadius = FLY_ORBIT;
+        const double km = std::hypot((*flyingTo)[0] - ac.pos.x, (*flyingTo)[1] - ac.pos.z) / 1000;
+        if (ap.state.phase == "enroute" || ap.state.mode == "takeoff")
+          what = tr("ap.enrouteKm", lang, {{"what", what}, {"km", formatUnit(km, Unit::Kilometer, lang, 1)}});
+      }
       hs.navSub = tr("apStatus", lang,
-                     {{"what", tr(apPhaseKey(ap.state), lang)},
+                     {{"what", what},
                       {"alt", std::isfinite(alt) ? jsStr(jsRound((alt * 3.28084) / 50) * 50) : std::string("–")},
                       {"hdg", std::isfinite(hdg) ? padStart(jsStr(jsMod(jsRound(hdg), 360)), 3, '0') : std::string("–")}});
     } else hs.navSub = tr("flySub", lang, {{"t", jsRound(flight.throttle * 100)}, {"f", flight.flaps * 10}, {"rpm", jsRound(ac.rpm() / 10) * 10}});
