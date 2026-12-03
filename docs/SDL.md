@@ -1,9 +1,11 @@
-# The game in a window of its own (SDL3, experimental)
+# The game in a window of its own (SDL3): the desktop and Android apps
 
 `fahrsim-sdl` is the native build of the game (the same code the tests run: `src/platform/native`)
 with a real window: SDL3 makes the window, an OpenGL ES 3.0 context, the loudspeakers and the
-hands.  It is off by default; CI, the browser build and the tests are not touched by it.  Android
-is meant to follow through SDL's Android port, so `src/platform/sdl` uses only SDL's portable calls.
+hands.  It is off by default in the development build (`-DFS_SDL3=ON`); the tests and the browser
+build are not touched by it.  Since 2.2.0 CI builds and packages it as apps – Android (APK),
+Linux, Windows and macOS – and runs each once to prove that it draws the drive (see "The apps in CI"
+below).  `src/platform/sdl` uses only SDL's portable calls.
 
 ## Building
 
@@ -32,8 +34,13 @@ yet, see below).  The program's own options:
 | `--mute`, `--novsync` | no sound; do not wait for the screen's refresh |
 | `--touch` | the pointer counts as coarse (a touch screen): the touch controls are shown from the start, and work with the mouse too |
 
-Without a map on disk (and without `--offline`) the map is the one the 1.7.7 site serves
-(`https://drivesim-org.github.io/driving-simulator.ts/map/`), fetched as the browser would.
+Without a map on disk (and without `--offline`) the map comes over the network, fetched as the
+browser would: from `https://drivesim.org/map/` when its `map.json` answers (one byte of it is asked
+for at the start), else from the 1.7.7 site (`https://drivesim-org.github.io/driving-simulator.ts/map/`).
+(2026-12-03, morning: drivesim.org's `map/` answered 404 and the apps took the 1.7.7 site's map;
+since midday drivesim.org redirects `map/…` (302) to the 1.7.7 site, which the apps follow.  From 2.2.0
+on its `map/map.json` may also be a pointer `{"base": "<address>"}` that the game follows – v22/site.)  A package (below) finds `web/` and `fonts/` beside
+the program (`SDL_GetBasePath`; in the macOS .app: `Contents/Resources`).
 localStorage (settings, progress) is kept in SDL's folder for the app (`SDL_GetPrefPath`:
 `~/.local/share/MaurerAnton/fahrsim2/localStorage.txt` on Linux – the folder keeps its name from before the
 game was renamed, so that nobody's settings are lost).
@@ -96,6 +103,50 @@ Not yet:
   the map …) is not; those are keys on the desktop.
 * The compressor is a simple one (no make-up gain); oscillators are not band-limited.
 
+## Desktop apps (Linux, Windows, macOS)
+
+`.github/workflows/desktop.yml` builds `fahrsim-sdl` on GitHub's runners (every push to `main`), packs
+it with what it needs beside it and runs it once from the package (below).  Artifacts, named for the
+2.x release: `drivesim-<commit>-linux-x86_64` (a tar.gz), `drivesim-<commit>-windows-x86_64` (a zip),
+`drivesim-<commit>-macos-arm64` (DriveSim.app, zipped), and `…-check` beside each (the picture, the log).
+
+| | compiler | SDL3 | OpenGL ES 3.0 | package |
+|---|---|---|---|---|
+| Linux x86_64 | GCC 14 | 3.4.20, built in CI, static | the system's Mesa (EGL + GLES; llvmpipe without a GPU) | `drivesim`, `web/`, `fonts/`, README, licences – a tar.gz |
+| Windows x86_64 | MSYS2 CLANG64 (clang, libc++) | MSYS2's | ANGLE (MSYS2's `angleproject`) over Direct3D 11 | `DriveSim.exe` (a window, no console), its DLLs, `web/`, `fonts/`, `licences/` – a zip |
+| macOS arm64 | Homebrew's LLVM clang, libc++ bundled (Apple's clang rejects parts of the C++26 code) | 3.4.20, built in CI, static | ANGLE (vcpkg, `tools/ci/angle.sh`, cached) over Metal | `DriveSim.app` (Frameworks/: libEGL, libGLESv2, libpng; Resources/: web, fonts) – zipped, signed ad hoc only; macOS 15 or newer (Homebrew's libc++, bundled, is built for it) |
+
+Windows and macOS have no OpenGL ES of their own: `cmake -DFS_ANGLE_DIR=DIR` links ANGLE's libEGL and
+libGLESv2 (and takes the Khronos headers from `DIR/include`), and `sdl_host.cpp` tells SDL to load
+those very libraries (`SDL_HINT_EGL_LIBRARY`, `SDL_HINT_OPENGL_LIBRARY`).  ANGLE's back end can be
+chosen with `ANGLE_DEFAULT_PLATFORM` (`d3d11`, `warp`, `metal`, `gl` …).
+
+Installing: Linux – unpack, `./drivesim` (needs Mesa's libEGL/libGLESv2 and X11 or Wayland);
+Windows – unpack, `DriveSim.exe`; macOS – unpack, the first start by right-click → Open (the app is
+not notarised; or `xattr -dr com.apple.quarantine DriveSim.app`).  No installer, no auto-update.
+
+## The apps in CI: proven to draw
+
+Every build is started once on the runner and its picture checked by `tools/ci/check-shot.py`
+(only Python's standard library): it fails unless the picture has many distinct colours (> 150, no
+colour on more than 70 %), the sky (top middle) differs from the ground (lower middle), and the HUD's
+street block is painted top left (a dark panel with light writing).  The map comes **over the
+network**, as on a player's machine: `https://drivesim.org/map/` when it answers, else the 1.7.7
+site's (no test map is bundled – a network failure on the runner fails the check).
+
+* **Android** (`android.yml`, job "emulator"): the x86_64 APK in an Android 14 emulator (API 34,
+  google_apis, pixel_6: 2400 × 1080, KVM, `-gpu swiftshader_indirect` – OpenGL ES 3 in software),
+  `tools/ci/android-render-check.sh`: installs and starts the APK, waits for "fahrsim-sdl: ready" in
+  logcat, waits 45 s more, takes `adb exec-out screencap -p`; fails on the picture, on a crash in
+  logcat (Fatal signal, FATAL EXCEPTION, ANR, "gone: signal") or when the app is no longer running.
+  Artifact `drivesim-<commit>-android-emulator-check`: screen.png, logcat.txt, check.json.
+* **Desktop** (`desktop.yml`): `tools/ci/desktop-render-check.sh` runs the unpacked package with
+  `--frames=300 --shot=… --mute --novsync --size=1280x720` (Linux under Xvfb with Mesa's llvmpipe;
+  Windows on the runner's desktop, ANGLE on the "Microsoft Basic Render Driver" – WARP; macOS on the
+  runner's desktop, ANGLE on Metal – the "Apple Paravirtual device"; when it falls, lldb's backtrace and
+  macOS's crash report are printed and kept).  The macOS runner's screen is 1024 × 768: the window, and
+  so the picture, is smaller than asked for.
+
 ## Android (experimental)
 
 An APK of the same program: `src/app/main_android.cpp` is the entry
@@ -109,32 +160,41 @@ writer (`build-scripts/native-activity/dex`, C++23 with `import std` – built i
 and CMake 4).  `tools/android/apk.sh` links `android/AndroidManifest.xml` (the app `org.drivesim.app`), the icon and the
 app's name in the phone's language – "DriveSim: Your Streets", `tools/android/strings.mjs` writes it from the game's texts –
 (`android/res`) against the SDK's `android.jar` with aapt2, puts in the dex, the stripped
-library and the assets, lines the archive up and signs it with a key made for the build.
+library and the assets, lines the archive up and signs it (see "Signing").
 
 **Building** happens in GitHub Actions only (`.github/workflows/android.yml`; this machine has
-no room for an NDK): every push to the branch `v21/android`, or by hand
-(`gh workflow run android.yml --ref <branch>`).  The APK is the run's artifact
-`drivesim-<commit>-arm64-v8a` (and `…-armeabi-v7a` for 32-bit phones):
+no room for an NDK): every push to `main`, or by hand (`gh workflow run android.yml --ref <branch>`).
+The APKs are the run's artifacts `drivesim-<commit>-android-arm64-v8a` (phones today),
+`…-android-armeabi-v7a` (32-bit phones) and `…-android-x86_64` (the emulator, Chromebooks):
 
-    gh run download <run id> -n drivesim-<commit>-arm64-v8a
-    adb install -r drivesim-<commit>-arm64-v8a.apk        # or open the file on the phone
-    adb logcat -s fahrsim                                  # what it says (stdout and stderr go there)
+    gh run download <run id> -n drivesim-<commit>-android-arm64-v8a
+    adb install -r drivesim-<commit>-android-arm64-v8a.apk   # or open the file on the phone
+    adb logcat -s fahrsim                                     # what it says (stdout and stderr go there)
 
-It is signed with a fresh test key each build: an APK of another build is installed over it only
-after the old one is removed (`adb uninstall org.drivesim.app`; builds before the
-game was renamed were `io.github.maureranton.fahrsim2`, another app to the phone – its settings do not move over).
+**Signing.**  When the repository has the secrets `ANDROID_DEV_KEYSTORE` (a PKCS12 keystore, base64)
+and `ANDROID_DEV_KEYSTORE_PASS` (its password, the key's too; alias `drivesim-dev`), every APK is
+signed with that development key: a newer build installs over an older one and keeps its settings.
+Without them (forks, or before the secrets are set) each build makes a key of its own, and an APK
+of another build is installed only after the old one is removed (`adb uninstall org.drivesim.app`;
+builds before the game was renamed were `io.github.maureranton.fahrsim2`, another app to the phone).
+`tools/android/apk.sh --keystore F --ks-alias A` (password in `APK_KS_PASS`) signs by hand.  It is a
+development key, not a release key for a store.
 
-**What it is:** arm64-v8a or armeabi-v7a, Android 8.0 (API 26) or newer, OpenGL ES 3.0, held sideways.  The
+**What it is:** arm64-v8a, armeabi-v7a or x86_64, Android 8.0 (API 26) or newer, OpenGL ES 3.0, held sideways.  The
 site's files (`web/`) and the fonts are the APK's assets, read through SDL (`SDL_LoadFile`: a
 relative path is an asset there); localStorage is kept in the app's own folder; the map comes
-from the 1.7.7 site over the network (Java's `HttpURLConnection` through JNI –
+over the network (drivesim.org's, else the 1.7.7 site's – see "Running"; Java's `HttpURLConnection` through JNI –
 `src/platform/sdl/android_net.cpp`), so the first drive needs the internet and waits for the map.
 The game starts straight into a free drive, with the touch controls; the window is laid out in
 CSS pixels of the display's scale, as a phone's browser does.  stdout and stderr go to logcat
 (tag `fahrsim`), and a crash says its signal there before Android's tombstone.
 
-**Not tried on a device yet** (built in CI only, no phone or emulator here).  Not there: the
+**Tried in an emulator, not on a phone yet:** every build runs in CI's Android 14 emulator (x86_64,
+SwiftShader) and draws the drive with the HUD and the touch controls (2026-12-03, see above).  Seen
+there: Android's status bar (the clock, the battery) is drawn over the top of the picture – the
+street block lies under the clock – and a black band is left on the display cutout's side
+(the dex writer's activity knows no immersive mode yet).  Not there: the
 menus (as on the desktop), the region chooser (`--region` cannot be given to an APK), the
-pause/menu button, speech, vibration, tilt steering, geolocation; a release key.
+pause/menu button, speech, vibration, tilt steering, geolocation; a release key for a store.
 Going to the background stops the pictures and writes localStorage; whether the GL context
 survives that on every phone is not known.

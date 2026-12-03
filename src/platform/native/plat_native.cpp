@@ -16,7 +16,14 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
-#include <unistd.h>
+// (v22/apps: also on Windows – the temporary file and the shell's quoting below)
+#include <atomic>
+#include <filesystem>
+#include <random>
+#if defined(_WIN32)
+#define popen _popen
+#define pclose _pclose
+#endif
 
 #include "platform/native/native.h"
 #include "platform/plat.h"
@@ -231,24 +238,35 @@ static bool rangeOf(const Request& request, double& a, double& b) {
 /** The real network, for the tools that look at the published maps: through the `curl` program. */
 static Response curlFetch(const Request& request) {
   Response res;
-  char tmp[] = "/tmp/fahrsim-fetch-XXXXXX";
-  int fd = mkstemp(tmp);
-  if (fd < 0) return res;
-  close(fd);
-  std::string cmd = "curl -s -L --max-time 120 -o '" + std::string(tmp) + "' -w '%{http_code} %{content_type}'";
+  // (a file of its own in the temporary folder: curl writes the body there)
+  static std::atomic<unsigned> count{0};
+  std::error_code ec;
+  const std::string tmp = (std::filesystem::temp_directory_path(ec) /
+                           ("fahrsim-fetch-" + std::to_string(std::random_device{}()) + "-" + std::to_string(count++)))
+                              .string();
+#if defined(_WIN32)
+  // (Windows' own curl.exe through cmd.exe: double quotes; a %…% that names no variable stays as it is there)
+  const char q = '"';
+  std::string cmd = "curl -s -L --max-time 120 -o \"" + tmp + "\" -w \"%{http_code} %{content_type}\"";
+  const char* quiet = " 2>NUL";
+#else
+  const char q = '\'';
+  std::string cmd = "curl -s -L --max-time 120 -o '" + tmp + "' -w '%{http_code} %{content_type}'";
+  const char* quiet = " 2>/dev/null";
+#endif
   if (request.method != "GET") cmd += " -X " + request.method;
   for (const auto& h : request.headers) {
     // (only what a header may hold: nothing that could end the quoting)
     std::string v = h.first + ": " + h.second;
     bool plain = true;
     for (char c : v)
-      if (c == '\'' || c == '\\' || c == '\n' || c == '\r') plain = false;
-    if (plain) cmd += " -H '" + v + "'";
+      if (c == '\'' || c == '"' || c == '%' || c == '\\' || c == '\n' || c == '\r') plain = false;
+    if (plain) cmd += std::string(" -H ") + q + v + q;
   }
   std::string url = request.url;
   for (char c : url)
-    if (c == '\'' || c == '\\' || c == ' ' || c == '\n') return res;
-  cmd += " '" + url + "' 2>/dev/null";
+    if (c == '\'' || c == '"' || c == '\\' || c == ' ' || c == '\n') return res;
+  cmd += std::string(" ") + q + url + q + quiet;
   if (FILE* p = popen(cmd.c_str(), "r")) {
     char buf[256] = {0};
     if (std::fgets(buf, sizeof buf, p)) {
@@ -259,7 +277,7 @@ static Response curlFetch(const Request& request) {
     pclose(p);
   }
   if (res.status > 0) fileSystemRead(tmp, res.body);
-  std::remove(tmp);
+  std::remove(tmp.c_str());
   return res;
 }
 

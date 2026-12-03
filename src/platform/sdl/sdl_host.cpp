@@ -657,6 +657,24 @@ bool open(const Options& options, std::string* why) {
   // (OpenGL ES through EGL wherever SDL can: the same driver path as the off-screen host and as Android)
   SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
   SDL_SetHint(SDL_HINT_APP_NAME, "DriveSim: Your Streets");
+#if defined(SDL_PLATFORM_WINDOWS) || defined(SDL_PLATFORM_MACOS)
+  // (v22/apps: Windows and macOS have no OpenGL ES of their own – the packages carry ANGLE's libEGL and
+  //  libGLESv2 beside the program, the very libraries it is linked with; SDL is told to load those)
+  SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1");
+  if (const char* base = SDL_GetBasePath()) {
+#if defined(SDL_PLATFORM_WINDOWS)
+    const std::string egl = std::string(base) + "libEGL.dll", gles = std::string(base) + "libGLESv2.dll";
+#else
+    // (in a .app SDL_GetBasePath is Resources/: the libraries are in Frameworks/ beside it)
+    std::string egl = std::string(base) + "libEGL.dylib", gles = std::string(base) + "libGLESv2.dylib";
+    if (!SDL_GetPathInfo(egl.c_str(), nullptr)) egl = std::string(base) + "../Frameworks/libEGL.dylib", gles = std::string(base) + "../Frameworks/libGLESv2.dylib";
+#endif
+    if (SDL_GetPathInfo(egl.c_str(), nullptr) && SDL_GetPathInfo(gles.c_str(), nullptr)) {
+      SDL_SetHint(SDL_HINT_EGL_LIBRARY, egl.c_str());
+      SDL_SetHint(SDL_HINT_OPENGL_LIBRARY, gles.c_str());
+    }
+  }
+#endif
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
     if (why) *why = SDL_GetError();
     return false;

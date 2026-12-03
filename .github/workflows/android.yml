@@ -8,6 +8,11 @@
 # (it is C++23 with `import std`) as progressive-chat's desktop-setup installs them.  Unlike
 # progressive-chat, the game itself needs no NDK of its own making (it is C++26 without modules: no `import std`): the runner's
 # NDK builds it, and the runner's SDK (aapt2, zipalign, apksigner, android.jar) packages it.
+#
+# Signed with the development key when the repository has it (secrets ANDROID_DEV_KEYSTORE: the PKCS12
+# keystore in base64, ANDROID_DEV_KEYSTORE_PASS: its password, the key's alias drivesim-dev), else with
+# a key made for the build.  The x86_64 APK is installed in an emulator (job "emulator"), started, and
+# its screen checked: the drive must be drawn (tools/ci/android-render-check.sh).
 name: android
 
 on:
@@ -35,10 +40,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # (64-bit ARM is what a phone today is; 32-bit ARM is tried beside it)
-        abi: [arm64-v8a, armeabi-v7a]
+        # (64-bit ARM is what a phone today is; 32-bit ARM is tried beside it; x86_64 for the emulator – and Chromebooks)
+        abi: [arm64-v8a, armeabi-v7a, x86_64]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: clang 23 and CMake 4 (for the fork's dex writer), Ninja
         run: |
@@ -99,18 +106,84 @@ jobs:
         run: cmake --build build-android -t fahrsim-sdl -j4
 
       - name: Package
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEV_KEYSTORE }}
+          APK_KS_PASS: ${{ secrets.ANDROID_DEV_KEYSTORE_PASS }}
         run: |
           set -euo pipefail
           commit="$(git rev-parse --short=12 HEAD)"
+          # (the version the newest tag names, and how far this commit is from it: v2.1.3-12-g0123abcd)
+          version="$(git describe --tags --match 'v*' 2>/dev/null || echo "dev-${commit}")"
+          sign=()
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$APK_KS_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dev.p12"
+            sign=(--keystore "$RUNNER_TEMP/dev.p12" --ks-alias drivesim-dev)
+          else
+            echo "::notice::no ANDROID_DEV_KEYSTORE secret: the APK is signed with a key made for this build"
+            unset APK_KS_PASS
+          fi
           STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" tools/android/apk.sh \
-            --out "build-android/drivesim-${commit}-${{ matrix.abi }}.apk" --dex build-android/classes.dex \
-            --lib "${{ matrix.abi }}:build-android/libmain.so" --version-name "2.1.0-dev+${commit}" --version-code "${{ github.run_number }}"
+            --out "build-android/drivesim-${commit}-android-${{ matrix.abi }}.apk" --dex build-android/classes.dex \
+            --lib "${{ matrix.abi }}:build-android/libmain.so" --version-name "${version#v}" --version-code "${{ github.run_number }}" "${sign[@]}"
+          rm -f "$RUNNER_TEMP/dev.p12"
           unzip -l build-android/drivesim-*.apk | grep -E "AndroidManifest.xml|classes.dex|lib/|assets/fonts/NotoSans-400.ttf|assets/web/index.html"
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: drivesim-${{ env.COMMIT }}-${{ matrix.abi }}
-          path: build-android/drivesim-*-${{ matrix.abi }}.apk
+          name: drivesim-${{ env.COMMIT }}-android-${{ matrix.abi }}
+          path: build-android/drivesim-*-android-${{ matrix.abi }}.apk
           if-no-files-found: error
+
+  # The x86_64 APK in an emulator (KVM on the runner, SwiftShader for OpenGL ES 3): installed, started,
+  # and its screen checked once the game says it is ready – the map comes over the network, as on a phone.
+  emulator:
+    name: Rendered in an emulator (x86_64)
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: The APK
+        uses: actions/download-artifact@v4
+        with:
+          pattern: drivesim-*-android-x86_64
+          path: apk
+          merge-multiple: true
+
+      - name: Install, start, look
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          # (a phone's screen: 2400 × 1080)
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: tools/ci/android-render-check.sh "$(ls apk/*.apk | head -1)" emulator-out 25
+
+      - name: What it showed
+        if: always()
+        run: |
+          commit="$(git rev-parse --short=12 HEAD)"
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          ls -la emulator-out || true
+
+      - name: Upload the screen and the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drivesim-${{ env.COMMIT }}-android-emulator-check
+          path: emulator-out
+          if-no-files-found: warn
