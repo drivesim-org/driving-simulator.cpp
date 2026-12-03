@@ -75,6 +75,15 @@ struct Release {
 
 inline const std::vector<Release> RELEASES = {
     {
+        .version = "2.1.3",
+        .date = "2026-12-03",
+        .at = "",
+        .intro = "news.2_1_3.intro",
+        .items = {"news.2_1_3.menu3d", "news.2_1_3.loading", "news.2_1_3.lettering", "news.2_1_3.cont", "news.2_1_3.arcade",
+                  "news.2_1_3.plane", "news.2_1_3.fuel", "news.2_1_3.sort", "news.2_1_3.signs"},
+        .size = ReleaseSize{.lines = 423458, .code = 190845, .tests = 44966, .i18n = 92038, .bytes = 50123190},
+    },
+    {
         .version = "2.1.2",
         .date = "2026-12-02",
         .at = "2026-12-02T14:17:07Z",
