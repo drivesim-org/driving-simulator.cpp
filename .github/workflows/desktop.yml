@@ -11,7 +11,8 @@ name: desktop
 
 on:
   push:
-    branches: [main]
+    # (v22/apps: until this file is on main, workflow_dispatch cannot reach it – the lane's pushes run it)
+    branches: [main, v22/apps]
     paths-ignore: ["web/parts/**", "docs/**", "**/*.md"]
   workflow_dispatch:
 
