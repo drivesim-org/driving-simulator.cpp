@@ -2482,6 +2482,7 @@
 "mapReport.noServer":"Não há servidor definido, por isso a lista fica neste dispositivo. Copie-a (GeoJSON) para a passar ao programador.",
 "mapReport.serverNote":"Os relatórios são enviados para {server}.",
 "mapReport.serverAddress":"Endereço do servidor (opcional)",
+"mapReport.serverOff":"Sem servidor – guardar tudo neste dispositivo",
 "mapReport.unsupported":"O servidor não aceita relatórios do mapa ou não está acessível – ficam neste dispositivo.",
 "mapReport.failed":"Alguns relatórios não puderam ser enviados – serão enviados da próxima vez.",
 "mapReport.sentNow":"Enviados: {n}",

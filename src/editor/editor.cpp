@@ -317,11 +317,12 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
     }
     // --- lane C (R3): end ---
     if (bakedKind(kind))
-      for (const std::string& key : bakedTiles(o.t)) {
+      // (lane B, B1: a new building is listed in the tile its record names)
+      for (const std::string& key : o.op == "add" && o.v.at("tile").isString() ? std::vector<std::string>{o.v.at("tile").str} : bakedTiles(o.t)) {
         baked.insert(key);
         // (a building deleted for good – or back again – is another outline for the collisions: the tile is told anew)
-        // (B1: one made anew has a new outline too)
-        if ((o.op == "del" || o.op == "set") && kind == "building") tiles.insert(key);
+        // (B1: one made anew – or new – has a new outline too)
+        if ((o.op == "del" || o.op == "set" || o.op == "add") && kind == "building") tiles.insert(key);
       }
     if (listKind(kind)) {
       if (o.t.at.size() >= 2) tiles.insert(tileOf(o.t.at[0], o.t.at[1]));

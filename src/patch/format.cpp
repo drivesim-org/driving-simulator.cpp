@@ -483,6 +483,7 @@ void describe(PatchDoc& d) {
     const bool baked = kind == "building" || kind == "paint";
     if (baked) needs.insert(kind == "building" && (o.op == "set" || o.op == "add") ? "regen-bldg" : "mask-bldg");
     if (baked && !o.t.tile.empty()) tiles.insert(o.t.tile);
+    if (kind == "building" && o.op == "add" && o.v.isObject() && o.v.at("tile").isString()) tiles.insert(o.v.at("tile").str);
     if (kind == "paint" && o.t.at.size() >= 2) {
       const double r = std::clamp(o.t.len, 0.0, 100.0);
       for (int ix = gridIndex(o.t.at[0] - r, TILE); ix <= gridIndex(o.t.at[0] + r, TILE); ix++)

@@ -7,7 +7,8 @@
  *  - a **building** is known by the outline the tile keeps of it for the collisions (`collPts` /
  *    `collCnt`: one ring per building).  A ref names it by its tile, the ring's place in the list, the
  *    ring's middle and its girth; its triangles are those of the layer "bldg" whose middle lies in the
- *    ring or on it (a wall that lies on a neighbour's outline too stays: the neighbour keeps its side).
+ *    ring or on it (of a wall that lies on a neighbour's outline too only the side that faces out of this
+ *    outline goes: the neighbour keeps its own).
  *  - **road paint** has nothing of its own: what is taken away is all the paint within a few metres of
  *    a place – the layer "mark" inside a circle (`at` its middle, `len` its radius).
  *
@@ -42,8 +43,8 @@ size_t buildingCount(const LoadedTile& tile);
 std::vector<double> buildingRing(const LoadedTile& tile, size_t ring);
 /** A building of a loaded tile as a Thing, met at (x, y, z) – its ref says tile, ring, middle and girth. */
 Thing buildingThing(const LoadedTile& tile, size_t ring, double x, double y, double z);
-/** The building of a tile that stands at a place: the one whose outline holds it, else the nearest outline within `reach` metres (-1: none). */
-long buildingAt(const LoadedTile& tile, double x, double z, double reach = 1.5);
+/** The building of a tile that stands at a place: the one whose outline holds it, else the nearest outline within `reach` metres (-1: none); not those of `skip`. */
+long buildingAt(const LoadedTile& tile, double x, double z, double reach = 1.5, const std::vector<size_t>& skip = {});
 /** The building a ref names (-1: it is not there, -2: more than one could be meant); `sameBuild`: the ref's number is of this build of the map. */
 long findBuilding(const LoadedTile& tile, const patch::Ref& ref, bool sameBuild);
 /** The road paint within `radius` metres of a place, as a Thing of kind 'paint'. */

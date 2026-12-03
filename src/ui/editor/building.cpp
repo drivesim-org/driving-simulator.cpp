@@ -215,7 +215,10 @@ void drawBuildingInspector(Shell& shell, const dom::El& inspector) {
     door.dataset("act", "door");
     const dom::El balc = iconButton(std::string("ed-wide") + (shell.things && shell.things->tool == "balcony" ? " on" : ""), "", shell.phrase("ed.bldg.balcony"), "", arm("balcony"));
     balc.dataset("act", "balcony");
-    acts2.append(door, balc);
+    // (B2) a shop front on the ground storey
+    const dom::El shop = iconButton(std::string("ed-wide") + (shell.things && shell.things->tool == "shop" ? " on" : ""), "", shell.phrase("ed.bldg.shop"), "", arm("shop"));
+    shop.dataset("act", "shop");
+    acts2.append(door, balc, shop);
     box.append(acts2);
   }
   if (now->door) {
@@ -247,6 +250,18 @@ void drawBuildingInspector(Shell& shell, const dom::El& inspector) {
       changeBuilding(ed, m, "ed.step.facade");
     });
     gone.dataset("act", "balcRemove");
+    box.append(gone);
+  }
+  if (now->shop) {
+    const auto& sf = *now->shop;
+    box.append(stepRow(shell, shell.phrase("ed.bldg.shopWidth"), metres(sf[2]), "shopWidth", part("shop", now->shop, 2, 0.5, 1.0)));
+    box.append(stepRow(shell, shell.phrase("ed.bldg.shopHeight"), metres(sf[3]), "shopHeight", part("shop", now->shop, 3, 0.1, 1.2)));
+    const dom::El gone = iconButton("ed-wide", "delete", shell.phrase("ed.bldg.shopRemove"), "", [&ed] {
+      Json m = Json::makeObject();
+      m.set("shop", Json());
+      changeBuilding(ed, m, "ed.step.facade");
+    });
+    gone.dataset("act", "shopRemove");
     box.append(gone);
   }
   inspector.append(box);

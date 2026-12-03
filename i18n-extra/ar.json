@@ -35,6 +35,7 @@
   "mapReport.noServer": "لم يُضبط خادم، لذا تبقى القائمة على هذا الجهاز. انسخها (GeoJSON) لتسلّمها إلى المطوّر.",
   "mapReport.serverNote": "تُرسل البلاغات إلى {server}.",
   "mapReport.serverAddress": "عنوان الخادم (اختياري)",
+  "mapReport.serverOff": "بلا خادم – احتفظ بكل شيء على هذا الجهاز",
   "mapReport.unsupported": "الخادم لا يقبل بلاغات الخريطة أو لا يمكن الوصول إليه – تبقى على هذا الجهاز.",
   "mapReport.failed": "تعذّر إرسال بعض البلاغات – ستُرسل في المرة القادمة.",
   "mapReport.sentNow": "أُرسل: {n}",

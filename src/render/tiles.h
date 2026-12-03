@@ -118,6 +118,8 @@ class TileManager {
    * always this one alone; `gone` null: nothing is masked any more.  Returns how many triangles are out.
    */
   size_t mask(const std::string& key, const std::string& layer, const std::function<bool(double x, double y, double z)>& gone);
+  /** (lane B, B1) … the same, `gone` asked with each triangle's middle and its normal (by its winding; world metres, not of unit length) */
+  size_t maskFaces(const std::string& key, const std::string& layer, const std::function<bool(double x, double y, double z, double nx, double ny, double nz)>& gone);
   /**
    * 2.2 (R1, docs/EDITOR.md 4.9): geometry made anew for a layer of a loaded tile ("ground", "mark": one byte of
    * material per corner; "struct": r, g, b) – a mesh of its own beside the baked one, with the same material, in

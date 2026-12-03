@@ -179,7 +179,8 @@ std::string mapReportBody(const MapReport& r) {
 
 std::string mapReportServer(const std::string& raw) {
   std::string s = trim(raw);
-  if (s.empty()) return "";
+  if (s.empty()) return OFFICIAL_SERVER;
+  if (toLowerAscii(s) == NO_SERVER) return "";
   // a scheme? (`/^[a-z][a-z0-9+.-]*:\/\//i`)
   const size_t sep = s.find("://");
   bool scheme = sep != std::string::npos && sep > 0 && std::isalpha(static_cast<unsigned char>(s[0]));

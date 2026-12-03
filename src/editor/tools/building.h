@@ -65,8 +65,10 @@ struct BuildingSpec {
   int steps = 0;
   /** a balcony on every storey above the ground of a wall: the wall, the middle along it, width, depth */
   std::optional<std::array<double, 4>> balc;
+  /** (B2) a shop front on the ground storey of a wall: the wall, the middle along it, its width, its height (the windows of that storey there give way) */
+  std::optional<std::array<double, 4>> shop;
   /** does the facade have geometry of its own (then the shader draws no window grid on its walls) */
-  bool detailed() const { return win || door || balc; }
+  bool detailed() const { return win || door || balc || shop; }
 };
 
 /** the windows a facade has by rule when it has none said but a door or a balcony: 1.1 × 1.3 m, sill 0.9 m, 1.4 m apart */
@@ -79,6 +81,20 @@ std::array<double, 4> defaultWindows();
  * overlaps another or is cut by the wall's ends or the eaves; the door, raised by its steps; the balconies.
  */
 gen::ObservedWall wallDetails(const BuildingSpec& spec, size_t wall, double length, double height);
+
+/**
+ * The walls of an outline that stand against another building (a terraced house's party walls): wall i (from corner i
+ * to i + 1) lies along the outline of one of `others` for most of its length.  Such a wall has no windows, no door,
+ * no balcony – what stands against it would hide them, and above a lower neighbour a party wall is blank.
+ */
+std::vector<bool> partyWalls(const std::vector<double>& p, const std::vector<std::vector<double>>& others);
+
+/**
+ * An outline cut back where it reaches into other buildings (`others`): the part inside each of them is cut off along
+ * the side of that building that leaves the most of it – a house moved or made larger against its neighbour ends at
+ * the neighbour's wall instead of standing in it.  Empty: less than half of it would be left.
+ */
+std::vector<double> clipToNeighbours(const std::vector<double>& p, const std::vector<std::vector<double>>& others);
 
 /** The members of a record (a `set`'s `v`) over a spec: what the record says replaces what the spec had. */
 void specMembers(BuildingSpec& spec, const Json& v);
@@ -98,13 +114,19 @@ BuildingSpec measureBuilding(const LoadedTile& tile, size_t ring);
  * The building raised by the map's mesher (gen::extrude) into the tiles of `ts`: `ground` gives the terrain
  * under its corners (the lowest is its foot).  False: the outline is not one (fewer than three corners, no ground).
  */
-bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x, double z)>& ground, gen::BldgTileSet& ts);
+bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x, double z)>& ground, gen::BldgTileSet& ts, const std::vector<std::vector<double>>& others = {});
 
-/** A building of a tile that the patches in use make anew. */
+/** the place in a tile's list of a building a patch added (it has no outline of the map's) */
+inline constexpr size_t NEW_BUILDING = static_cast<size_t>(-1);
+
+/** A building of a tile that the patches in use make anew – one of the map's changed, or a new one a patch adds. */
 struct Remade {
-  /** its outline's place in the tile's list */
+  /** its outline's place in the tile's list (NEW_BUILDING: a new one) */
   size_t ring = 0;
   BuildingSpec spec;
+  /** a new one: the name the patch gives it ("<patch id>:<the add's id>") */
+  std::string made;
+  bool fresh() const { return ring == NEW_BUILDING; }
 };
 /**
  * The buildings of a tile that `set`s of the patches in use change, each with what it is now.  `report`: the
@@ -112,15 +134,45 @@ struct Remade {
  */
 std::vector<Remade> remadeBuildings(patch::PatchSet& set, const LoadedTile& tile, bool report = false);
 std::vector<Remade> remadeBuildings(const patch::PatchSet& set, const LoadedTile& tile);
+/** … without those of the map that an operation in use hides or deletes (what stands in the world now) */
+std::vector<Remade> standingRemade(const patch::PatchSet& set, const LoadedTile& tile);
 
 /**
- * The tile's overlay of buildings made anew: these (none: the overlay goes).  `ground`: the terrain (null: the
- * tile's own heights).
+ * The outlines of the buildings that stand near a place now (within `reach` of the box x0 … x1, z0 … z1), in the
+ * loaded tiles: the map's that are not changed, hidden or deleted, and those made anew or added – without the one
+ * `self` names (a ref; empty: none left out).
  */
-void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remade>& remade, const std::function<double(double x, double z)>& ground = nullptr);
+std::vector<std::vector<double>> standingOutlines(const TileManager& tiles, const patch::PatchSet& set, double x0, double z0, double x1, double z1, const patch::Ref& self);
+
+/** A building a patch added, as a Thing of kind 'building' (its ref: `p` the patch's name for it, the tile that lists it, its middle) */
+Thing newBuildingThing(const LoadedTile& tile, const Remade& m, double y);
+/** A building made anew (of the map's, or a new one) as a Thing, at its middle now. */
+Thing remadeThing(const LoadedTile& tile, const Remade& m, double y);
+/**
+ * The tile's overlay of buildings made anew: these (none: the overlay goes).  `ground`: the terrain (null: the
+ * tile's own heights).  `set`: the patches in use – a wall that stands against another building is blank.
+ */
+void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remade>& remade, const std::function<double(double x, double z)>& ground = nullptr, const patch::PatchSet* set = nullptr);
 
 /** The building made anew whose new outline holds a place – or lies within `reach` of it (-1: none). */
 long remadeAt(const std::vector<Remade>& remade, double x, double z, double reach = 1.0);
+
+// --- a new house (B1): its outline drawn by taps on the ground or on the picture from the air ---
+
+/**
+ * The outline of a new house from the places tapped (x, z, …): counter-clockwise, made plain; a corner whose two sides
+ * are within 10° of a right angle is put at the right angle; three corners with a right angle between them are a
+ * rectangle (the fourth corner added).  Empty: not an outline (fewer than three corners, crossing itself, under 4 m²).
+ */
+std::vector<double> houseOutline(const std::vector<double>& taps);
+/** Where the next tap of an outline goes: at the right angle to the last side if it is within 10° of it (x, z). */
+std::array<double, 2> snapCorner(const std::vector<double>& taps, double x, double z);
+/**
+ * A new house on that outline: so many storeys, the roof's form ('flat' | 'gable' | 'hip'; pitched only on four
+ * corners), the walls and the roof in the colours the map's build gives a house there.  One step; the house is
+ * selected.  False: no outline, its tile is not loaded, or it would stand inside other buildings.
+ */
+bool addBuilding(Editor& ed, const std::vector<double>& outline, int storeys, const std::string& roof);
 
 // --- the editor's changes of a building (each one step; false: nothing to change, or it cannot be) ---
 
@@ -153,6 +205,8 @@ bool nearestWall(const BuildingSpec& spec, double x, double z, size_t& wall, dou
 bool placeDoor(Editor& ed, double x, double z);
 /** a balcony on every upper storey of the wall nearest a place (as before, else 2.5 m wide, 1.2 m deep) */
 bool placeBalcony(Editor& ed, double x, double z);
+/** (B2) a shop front on the ground storey of the wall nearest a place (as before, else 4 m wide, 2.6 m high) */
+bool placeShop(Editor& ed, double x, double z);
 
 /** storeys: the walls' height as the map's build gives it for so many (2.9 m each, 0.4 m more) */
 double storeysHeight(int storeys);

@@ -41,8 +41,15 @@ class SiteFiles : public MapFiles {
  public:
   explicit SiteFiles(std::string base) : base_(std::move(base)) {}
   std::string version;
+  /** (2.2) map.json as App::followMapPointer read it: handed out at its first read */
+  std::optional<Bytes> mapJson;
 
   Task<std::optional<Bytes>> bytes(std::string path) override {
+    if (path == "map.json" && mapJson) {
+      std::optional<Bytes> first = std::move(mapJson);
+      mapJson.reset();
+      co_return first;
+    }
     plat::Request req;
     req.url = base_ + path + (version.empty() ? "" : "?v=" + version);
     if (path == "map.json") req.cache = "no-cache";
@@ -116,8 +123,33 @@ App::App(const dom::El& canvasElement) : canvas(canvasElement) {
 
 App::~App() { dom::window().off("resize", resizeListener_); }
 
+Task<void> App::followMapPointer() {
+  if (mapPointerAsked) co_return;
+  mapPointerAsked = true;
+  plat::Request req;
+  req.url = baseUrl + "map.json";
+  req.cache = "no-cache";
+  plat::Response res = co_await plat::within(plat::fetch(std::move(req)), CHUNK_TIMEOUT_MS);
+  // (not there, or a server's start page: the map is looked for as before)
+  if (!res.ok() || res.contentType.find("text/html") != std::string::npos) co_return;
+  Bytes body = plat::isGzip(res.body) ? plat::gunzip(res.body) : std::move(res.body);
+  Json j;
+  if (body.size() < 16384 && Json::parse(std::string_view(reinterpret_cast<const char*>(body.data()), body.size()), j) && j.isObject() &&
+      j.at("base").isString() && !j.at("meta").isObject()) {
+    std::string to = j.at("base").str;
+    if (!to.empty()) {
+      if (to.back() != '/') to += '/';
+      baseUrl = to.find("://") != std::string::npos ? to : baseUrl + to;
+      plat::log("[map] the site's map.json points to " + baseUrl);
+      co_return;
+    }
+  }
+  siteMapJson = std::move(body);
+}
+
 Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::optional<Region> region) {
   if (onProgress) onProgress("world");
+  co_await followMapPointer();
   // a few traffic lights are out of order every day (others each day); ?lightsout=0…1 sets the share
   bool asked = false;
   const double share0 = jsNumber(searchParam("lightsout", &asked));
@@ -183,6 +215,8 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   }
   if (!regionTiles) {
     site = std::make_shared<SiteFiles>(baseUrl);
+    site->mapJson = std::move(siteMapJson);
+    siteMapJson.reset();
     map = co_await MapLoader::open(site, options);
   }
   // (a breath for the page between the big steps, so that the loading screen is drawn)

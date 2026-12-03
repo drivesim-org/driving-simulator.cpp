@@ -194,12 +194,13 @@ inline Bytes tileBytes(bool west) {
       std::vector<uint16_t> idx, counts;
       for (const double x0 : {240.0, 250.0}) {
         const double x1 = x0 + 10, z0 = 150, z1 = 160, y0 = 50, y1 = 56;
-        // the roof (seen from above), then the walls: north, east, south, west
+        // the roof (seen from above), then the walls: north, east, south, west – each facing out of the house, as the
+        // map's build winds them (the two walls on the line between the houses face away from each other)
         quadInto(pos, idx, h, {{{x0, y1, z0}, {x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}}});
-        quadInto(pos, idx, h, {{{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0}}});
-        quadInto(pos, idx, h, {{{x1, y0, z0}, {x1, y0, z1}, {x1, y1, z1}, {x1, y1, z0}}});
-        quadInto(pos, idx, h, {{{x1, y0, z1}, {x0, y0, z1}, {x0, y1, z1}, {x1, y1, z1}}});
-        quadInto(pos, idx, h, {{{x0, y0, z1}, {x0, y0, z0}, {x0, y1, z0}, {x0, y1, z1}}});
+        quadInto(pos, idx, h, {{{x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0}, {x0, y0, z0}}});
+        quadInto(pos, idx, h, {{{x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1}, {x1, y0, z0}}});
+        quadInto(pos, idx, h, {{{x1, y1, z1}, {x0, y1, z1}, {x0, y0, z1}, {x1, y0, z1}}});
+        quadInto(pos, idx, h, {{{x0, y1, z1}, {x0, y1, z0}, {x0, y0, z0}, {x0, y0, z1}}});
         for (const auto& [x, z] : {std::pair{x0, z0}, std::pair{x1, z0}, std::pair{x1, z1}, std::pair{x0, z1}}) {
           rings.push_back(static_cast<int16_t>(std::round((x - h.cx) / RING_SCALE)));
           rings.push_back(static_cast<int16_t>(std::round((z - h.cz) / RING_SCALE)));

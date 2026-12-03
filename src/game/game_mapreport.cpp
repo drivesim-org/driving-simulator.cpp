@@ -107,7 +107,7 @@ void Game::mapReportPicked(const MapSpot& spot) {
 }
 
 void Game::sendMapReportsNow() {
-  if (!mapReports || settings.server.empty() || mapReports->sending) return;
+  if (!mapReports || mapReportServer(settings.server).empty() || mapReports->sending) return;
   [](Game* self, std::shared_ptr<MapReports> reports, std::string server) -> Task<void> {
     const MapReportSend s = co_await sendMapReports(reports, server);
     const std::string lang = self->settings.lang;
