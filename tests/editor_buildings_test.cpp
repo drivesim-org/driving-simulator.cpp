@@ -558,7 +558,7 @@ void newHouse() {
     LoadedTile& t = p.west();
     // the outline: three taps a little off a right angle – a rectangle of 12 × 10 m
     const std::vector<double> o = houseOutline({200, 140, 212, 140.4, 212, 150});
-    CHECK(o.size() == 8 && std::abs(std::abs(ringArea(o)) - 120) < 3, "three corners at a right angle: a rectangle (%zu corners, %.1f m²)", o.size() / 2, std::abs(ringArea(o)));
+    CHECK(o.size() == 8 && std::abs(std::abs(ringArea(o)) - 115.2) < 1, "three corners at a right angle: a rectangle (%zu corners, %.1f m²)", o.size() / 2, std::abs(ringArea(o)));
     CHECK(houseOutline({200, 140, 201, 140}).empty() && houseOutline({200, 140, 210, 140, 205, 140.1}).empty(), "no outline from two corners or a line");
     const std::array<double, 2> c = snapCorner({0, 0, 10, 0}, 10.5, 8);
     CHECK(std::abs(c[0] - 10) < 1e-9 && std::abs(c[1] - 8) < 1e-9, "a corner near the right angle is put at it");
