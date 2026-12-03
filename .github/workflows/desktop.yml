@@ -214,9 +214,10 @@ jobs:
           # (Homebrew's libraries it links – LLVM's libc++ (the system's is older than the code needs), libpng –
           #  go into Frameworks/ with what they need in turn, found through the rpath.  libc++ is linked as a
           #  library of its own, not statically: ANGLE uses the system's, and the two must not mix in one image)
-          dylibbundler -of -b -x "$app/Contents/MacOS/DriveSim" -d "$app/Contents/Frameworks/" -p @rpath/ \
+          dylibbundler -of -b -x "$app/Contents/MacOS/DriveSim" -d "$app/Contents/Frameworks/" -p @executable_path/../Frameworks/ \
             -s "$a/lib" -s "$(brew --prefix llvm)/lib/c++" -s "$(brew --prefix llvm)/lib/unwind"
-          # (dylibbundler leaves the rpaths out: the program looks in Frameworks/, each library beside itself)
+          # (the libraries ANGLE's need – @rpath/… – are found through the program's rpath; no LC_RPATH twice: dyld refuses that)
+          otool -l "$app/Contents/MacOS/DriveSim" | grep -A2 LC_RPATH | grep path
           otool -l "$app/Contents/MacOS/DriveSim" | grep -A2 LC_RPATH | grep -q "@executable_path/../Frameworks" ||
             install_name_tool -add_rpath "@executable_path/../Frameworks" "$app/Contents/MacOS/DriveSim"
           for lib in "$app"/Contents/Frameworks/*.dylib; do
