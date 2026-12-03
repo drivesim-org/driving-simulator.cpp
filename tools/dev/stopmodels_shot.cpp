@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // LINK: render engine platform core
 /**
- * What the stop models look like: the bench, the litter bin, the Sh 7 board and the two
- * pantograph signs, standing on a ground under the sun, drawn off screen into a PNG — or all
- * of them at once into one page of pictures:
+ * What the stop models look like: the stop sign, the shelter, the bench, the litter bin, the
+ * Sh 7 board, the two pantograph signs, a mast of the overhead line, the tram and points
+ * signals, a platform and a departure board, standing on a ground under the sun, drawn off
+ * screen into a PNG — or all of them at once into one page of pictures:
  *
  *   tools/t.sh stopmodels_shot out.png            the whole row, from the side
  *   tools/t.sh stopmodels_shot out.png front      the whole row, from the front
- *   tools/t.sh stopmodels_shot out.png bench      one model, close up (st5 board bin bench st6)
+ *   tools/t.sh stopmodels_shot out.png bench      one model, close up (st5 board bin bench st6 sign shelter mast
+ *                                                 tramsignal switchsignal platform departures)
  *   tools/t.sh stopmodels_shot page.html page     every view above, in one HTML page
  */
 #include <cmath>
@@ -57,8 +59,17 @@ struct Tile {
 };
 
 const Tile TILES[] = {
-    {"", "all five in a row, from the side", "Their sizes against each other: everything stands on the ground at its origin and faces −z.", {}},
-    {"front", "all five in a row, from the front", "The side a tram driver sees them from; the row spans about eleven metres.", {}},
+    {"", "all of them in a row, from the side", "Their sizes against each other: everything stands on the ground at its origin and faces −z.", {}},
+    {"front", "all of them in a row, from the front", "The side a passenger or a tram driver sees them from.", {}},
+    {"sign", "stopSign — Zeichen 224 with the name", "The yellow-green H at 2.3 m, the pictograms of tram and bus, the name of the stop (from a page of 13 names), the timetable in its case.",
+     {"wide 0.70 m", "high 2.59 m"}},
+    {"shelter", "shelter — glass, a lit poster panel, a bench", "3.6 m wide and 1.55 m deep; the glass is see-through with a frosted band; a network map inside, a landscape outside.",
+     {"wide 3.80 m", "high 2.52 m", "deep 1.85 m"}},
+    {"mast", "catenaryMast — a mast of the overhead line", "7 m of steel with the bracket arm reaching 2.6 m over the track, the wire clamp at 5.6 m.", {"high 7.04 m", "arm 2.6 m"}},
+    {"tramsignal", "TramSignal — F 1 (go)", "The bar upright, white on the black head, on a 3.5 m pole; it glows larger far off (the original's shader).", {"high 3.5 m"}},
+    {"switchsignal", "SwitchSignal — W 12", "The angle to the right over the bar: the points set and locked.", {"high 1.6 m"}},
+    {"platform", "platform — kerb, tactile strip, slabs", "A raised platform 2.5 m wide and 0.24 m high; its pattern is drawn by the original's shader.", {"high 0.24 m"}},
+    {"departures", "DepartureBoard — awake", "Amber rows on black: line, destination, minutes, and the clock.", {"wide 1.0 m", "top 2.72 m"}},
     {"board", "stopBoard — Sh 7, the stop board", "A black H on white, the face 0.50 × 0.60 m at 2.0 m, on a galvanised post: where the front of the tram stops.",
      {"wide 0.50 m", "high 2.34 m", "deep 0.09 m"}},
     {"bench", "bench — the park bench", "Three wooden slats on two cast frames, the seat at SEAT_HEIGHT (0.45 m); three people sit on it (benchSeats).",
@@ -75,21 +86,21 @@ void shot(Renderer& renderer, int W, int H, const std::string& mode, const std::
   scene->fog = std::make_shared<Fog>(Color(0xc4d4e4), 40, 260);
   scene->background = Color(0xc4d4e4);
   auto camera = perspectiveCamera(50, static_cast<double>(W) / H, 0.05, 600);
-  camera->position.set(7.5, 3.4, 9.5);
-  camera->lookAt(0, 1.0, 0);
+  camera->position.set(14, 6.5, 26);
+  camera->lookAt(2, 1.5, 0);
   if (mode == "front") {
-    camera->position.set(0.0, 2.6, 15.0);
-    camera->lookAt(0, 1.2, 0);
+    camera->position.set(2.0, 3.0, -34.0);
+    camera->lookAt(2, 2.0, 0);
   }
 
   LightPtr sun = directionalLight(Color(0xfff4e0), 3.0);
   sun->position.set(40, 90, 30);
   sun->castShadow = true;
   Camera& sc = *sun->shadow.camera;
-  sc.left = -20;
-  sc.right = 20;
-  sc.top = 20;
-  sc.bottom = -20;
+  sc.left = -30;
+  sc.right = 30;
+  sc.top = 30;
+  sc.bottom = -30;
   sc.near = 10;
   sc.far = 200;
   sc.updateProjectionMatrix();
@@ -112,6 +123,33 @@ void shot(Renderer& renderer, int W, int H, const std::string& mode, const std::
       {"bin", 0.0, [] { return bin(); }},
       {"bench", 2.5, [] { return bench(); }},
       {"st6", 5.0, [] { return pantographSign(true); }},
+      {"sign", -7.5, [] { return stopSign(StopKind::Both, "Baunatal Stadtmitte"); }},
+      {"shelter", -11.5, [] { return shelter(3.6); }},
+      {"mast", 7.5, [] { return catenaryMast(2.6); }},
+      {"tramsignal", 11.5,
+       [] {
+         static TramSignal t;
+         t.set(TramAspect::F1);
+         return t.group;
+       }},
+      {"switchsignal", 13.5,
+       [] {
+         static SwitchSignal w;
+         w.set(SwitchAspect::W12);
+         return w.group;
+       }},
+      {"departures", 15.5,
+       [] {
+         static DepartureBoard b(true, BoardSize::Board, true);
+         b.set({{"5", "Baunatal Stadtmitte", 3, std::nullopt}, {"7", "Kassel Hauptbahnhof", 0, std::nullopt}, {"4", "Kaufungen Papierfabrik", 12, std::nullopt}}, "12:34");
+         return b.group;
+       }},
+      {"platform", 18.5,
+       [] {
+         const std::shared_ptr<Group> g = make<Group>();
+         g->add(platform({{0, 0, -6}, {0, 0, 0}, {0.4, 0, 6}}, 2.5, 0.24, 1));
+         return g;
+       }},
   };
   bool one = false;
   for (const auto& item : row) one = one || (!mode.empty() && mode == item.name);
