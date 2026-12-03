@@ -70,6 +70,33 @@ bool TileManager::retile(const std::string& key) {
   return true;
 }
 
+namespace {
+
+/** (lane B) the triangles that stay: `gone(x, y, z, nx, ny, nz)` asked with each one's middle and its normal (by its winding, not of unit length) */
+AttrPtr maskedFaces(const BufferAttribute& position, const BufferAttribute& index, const std::function<bool(double x, double y, double z, double nx, double ny, double nz)>& gone, size_t* taken) {
+  const size_t n = index.length() / 3;
+  std::vector<uint32_t> kept;
+  kept.reserve(n * 3);
+  size_t out = 0;
+  for (size_t t = 0; t < n; t++) {
+    const size_t a = static_cast<size_t>(index.at(t * 3)), b = static_cast<size_t>(index.at(t * 3 + 1)), c = static_cast<size_t>(index.at(t * 3 + 2));
+    const double ax = position.at(a * 3), ay = position.at(a * 3 + 1), az = position.at(a * 3 + 2);
+    const double bx = position.at(b * 3), by = position.at(b * 3 + 1), bz = position.at(b * 3 + 2);
+    const double cx = position.at(c * 3), cy = position.at(c * 3 + 1), cz = position.at(c * 3 + 2);
+    const double ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    if (gone((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)) {
+      out++;
+      continue;
+    }
+    kept.insert(kept.end(), {static_cast<uint32_t>(a), static_cast<uint32_t>(b), static_cast<uint32_t>(c)});
+  }
+  if (taken) *taken = out;
+  if (index.type == AttrType::U16) return std::make_shared<BufferAttribute>(std::vector<uint16_t>(kept.begin(), kept.end()), 1);
+  return std::make_shared<BufferAttribute>(std::move(kept), 1);
+}
+
+}  // namespace
+
 AttrPtr maskedIndex(const BufferAttribute& position, const BufferAttribute& index, const std::function<bool(double x, double y, double z)>& gone, size_t* taken) {
   const size_t n = index.length() / 3;
   std::vector<uint32_t> kept;
@@ -92,6 +119,11 @@ AttrPtr maskedIndex(const BufferAttribute& position, const BufferAttribute& inde
 }
 
 size_t TileManager::mask(const std::string& key, const std::string& layer, const std::function<bool(double x, double y, double z)>& gone) {
+  if (!gone) return maskFaces(key, layer, nullptr);
+  return maskFaces(key, layer, [&gone](double x, double y, double z, double, double, double) { return gone(x, y, z); });
+}
+
+size_t TileManager::maskFaces(const std::string& key, const std::string& layer, const std::function<bool(double x, double y, double z, double nx, double ny, double nz)>& gone) {
   const auto it = tiles.find(key);
   if (it == tiles.end()) return 0;
   LoadedTile& tile = *it->second;
@@ -116,7 +148,13 @@ size_t TileManager::mask(const std::string& key, const std::string& layer, const
   const TileHeader& h = tile.header;
   size_t taken = 0;
   // (the mesh's corners are whole numbers round the tile's middle: tilefmt.h POS_XZ_SCALE, POS_Y_SCALE)
-  AttrPtr kept = maskedIndex(*g.position(), *g.index, [&](double x, double y, double z) { return gone(h.cx + x * POS_XZ_SCALE, h.yBase + y * POS_Y_SCALE, h.cz + z * POS_XZ_SCALE); }, &taken);
+  // (the normal in metres too: the scales of x, z and y differ)
+  AttrPtr kept = maskedFaces(
+      *g.position(), *g.index,
+      [&](double x, double y, double z, double nx, double ny, double nz) {
+        return gone(h.cx + x * POS_XZ_SCALE, h.yBase + y * POS_Y_SCALE, h.cz + z * POS_XZ_SCALE, nx * POS_Y_SCALE * POS_XZ_SCALE, ny * POS_XZ_SCALE * POS_XZ_SCALE, nz * POS_XZ_SCALE * POS_Y_SCALE);
+      },
+      &taken);
   if (taken > 0) g.setIndex(kept);
   return taken;
 }

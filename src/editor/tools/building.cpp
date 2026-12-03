@@ -113,6 +113,7 @@ void specMembers(BuildingSpec& s, const Json& v) {
   four("win", s.win);
   four("door", s.door);
   four("balc", s.balc);
+  four("shop", s.shop);
   if (v.at("steps").isNumber()) s.steps = std::clamp(static_cast<int>(v.at("steps").number), 0, 6);
   if (v.at("h").isNumber()) s.h = std::clamp(v.at("h").number, 1.5, 120.0);
   if (v.at("r").isNumber()) s.r = std::clamp(v.at("r").number, 0.0, 30.0);
@@ -153,6 +154,7 @@ Json specRecord(const BuildingSpec& s) {
   four("door", s.door);
   j.set("steps", Json(s.steps));
   four("balc", s.balc);
+  four("shop", s.shop);
   return j;
 }
 
@@ -176,6 +178,25 @@ gen::ObservedWall wallDetails(const BuildingSpec& spec, size_t wall, double L, d
     if (L >= dw + 0.4 && v0 + dh <= top + 1e-9) {
       door = {mid - dw / 2, v0, mid + dw / 2, v0 + dh};
       w.doors.push_back(door);
+    }
+  }
+  // (B2) the shop front: on the ground storey, kept on the wall and beside the door
+  std::array<double, 2> shop{-1, -1};
+  if (spec.shop && n && static_cast<size_t>(spec.shop->at(0)) % n == wall) {
+    const double top = std::min(STOREY - 0.2, H - 0.1);
+    const double sw = std::clamp(spec.shop->at(2), 1.0, std::max(1.0, L - 2 * 0.3));
+    const double v0 = 0.25, v1 = std::min(top, v0 + std::clamp(spec.shop->at(3), 1.2, 3.0));
+    const double mid = std::clamp(spec.shop->at(1) < 0 ? L / 2 : spec.shop->at(1), sw / 2 + 0.3, std::max(sw / 2 + 0.3, L - sw / 2 - 0.3));
+    double a = mid - sw / 2, b = mid + sw / 2;
+    if (door[0] >= 0 && b > door[0] - CLEAR && a < door[2] + CLEAR) {
+      // (the door stays: the shop front is the larger piece beside it)
+      const double left = door[0] - CLEAR - a, right = b - (door[2] + CLEAR);
+      if (left >= right) b = door[0] - CLEAR;
+      else a = door[2] + CLEAR;
+    }
+    if (b - a >= 1.0 && v1 - v0 >= 1.0 && L >= sw + 0.6 - 1e-9) {
+      w.shopfront.push_back({a, v0, b, v1});
+      shop = {a, b};
     }
   }
   // the storeys below the eaves
@@ -210,6 +231,7 @@ gen::ObservedWall wallDetails(const BuildingSpec& spec, size_t wall, double L, d
         const double a = u0 + c * (ww + gap), b = a + ww;
         // (none where a door is, with room for its frame; none behind a balcony's door)
         if (door[0] >= 0 && k == 0 && b > door[0] - CLEAR && a < door[2] + CLEAR) continue;
+        if (shop[0] >= 0 && k == 0 && b > shop[0] - CLEAR && a < shop[1] + CLEAR) continue;
         bool behind = false;
         for (const auto& bu : balcU) behind = behind || (k >= 1 && b > (bu[0] + bu[1]) / 2 - 0.45 - CLEAR && a < (bu[0] + bu[1]) / 2 + 0.45 + CLEAR);
         if (behind) continue;
@@ -343,7 +365,99 @@ BuildingSpec measureBuilding(const LoadedTile& tile, size_t ring) {
   return s;
 }
 
-bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x, double z)>& ground, gen::BldgTileSet& ts) {
+std::vector<bool> partyWalls(const std::vector<double>& p, const std::vector<std::vector<double>>& others) {
+  const size_t n = p.size() / 2;
+  std::vector<bool> out(n, false);
+  for (size_t i = 0; i < n && !others.empty(); i++) {
+    const size_t j = (i + 1) % n;
+    const double ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1];
+    if (std::hypot(bx - ax, bz - az) < 0.3) continue;
+    // (seven places along it; most of them on another building's outline)
+    int on = 0;
+    for (int k = 1; k <= 7; k++) {
+      const double t = k / 8.0, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+      bool hit = false;
+      for (const std::vector<double>& o : others) hit = hit || (o.size() >= 6 && distToRing(x, z, o) < 0.25);
+      on += hit ? 1 : 0;
+    }
+    out[i] = on >= 4;
+  }
+  return out;
+}
+
+namespace {
+
+double areaOf(const std::vector<double>& p) { return p.size() >= 6 ? std::abs(ringArea(p)) : 0; }
+
+/** the part of a ring on the outer side of the line through a → b (a ring counter-clockwise or not: `sign` the other ring's turn) */
+std::vector<double> cutBy(const std::vector<double>& p, double ax, double az, double bx, double bz, double sign) {
+  std::vector<double> out;
+  const size_t n = p.size() / 2;
+  const auto side = [&](double x, double z) { return sign * ((bx - ax) * (z - az) - (bz - az) * (x - ax)); };
+  for (size_t i = 0; i < n; i++) {
+    const size_t j = (i + 1) % n;
+    const double px = p[i * 2], pz = p[i * 2 + 1], qx = p[j * 2], qz = p[j * 2 + 1];
+    const double sp = side(px, pz), sq = side(qx, qz);
+    if (sp >= -1e-9) out.insert(out.end(), {px, pz});
+    if ((sp > 1e-9 && sq < -1e-9) || (sp < -1e-9 && sq > 1e-9)) {
+      const double t = sp / (sp - sq);
+      out.insert(out.end(), {px + (qx - px) * t, pz + (qz - pz) * t});
+    }
+  }
+  return out;
+}
+
+/** does a ring reach into another by more than a few centimetres (a corner well inside, or sides crossing)? */
+bool overlaps(const std::vector<double>& a, const std::vector<double>& b) {
+  const double IN = 0.1;
+  for (size_t i = 0; i + 1 < a.size(); i += 2)
+    if (pointInRing(a[i], a[i + 1], b) && distToRing(a[i], a[i + 1], b) > IN) return true;
+  for (size_t i = 0; i + 1 < b.size(); i += 2)
+    if (pointInRing(b[i], b[i + 1], a) && distToRing(b[i], b[i + 1], a) > IN) return true;
+  // (sides that cross: the middle of a side of one well inside the other)
+  for (const auto* r : {&a, &b}) {
+    const std::vector<double>& o = r == &a ? b : a;
+    const size_t n = r->size() / 2;
+    for (size_t i = 0; i < n; i++) {
+      const size_t j = (i + 1) % n;
+      const double mx = ((*r)[i * 2] + (*r)[j * 2]) / 2, mz = ((*r)[i * 2 + 1] + (*r)[j * 2 + 1]) / 2;
+      if (pointInRing(mx, mz, o) && distToRing(mx, mz, o) > IN) return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+std::vector<double> clipToNeighbours(const std::vector<double>& p0, const std::vector<std::vector<double>>& others) {
+  std::vector<double> p = p0;
+  const double whole = areaOf(p0);
+  if (whole <= 0) return {};
+  for (const std::vector<double>& o : others) {
+    if (o.size() < 6 || !overlaps(p, o)) continue;
+    const double sign = ringArea(o) > 0 ? 1 : -1;
+    const size_t n = o.size() / 2;
+    std::vector<double> best;
+    double bestArea = -1;
+    for (size_t i = 0; i < n; i++) {
+      const size_t j = (i + 1) % n;
+      std::vector<double> cut = cutBy(p, o[i * 2], o[i * 2 + 1], o[j * 2], o[j * 2 + 1], sign);
+      const double a = areaOf(cut);
+      if (a > bestArea) {
+        bestArea = a;
+        best = std::move(cut);
+      }
+    }
+    if (bestArea <= 0) return {};
+    p = std::move(best);
+  }
+  if (areaOf(p) < 0.5 * whole) return {};
+  p = plainRing(p);
+  for (double& v : p) v = r2(v);
+  return p.size() >= 6 ? p : std::vector<double>{};
+}
+
+bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x, double z)>& ground, gen::BldgTileSet& ts, const std::vector<std::vector<double>>& others) {
   std::vector<double> ring = spec.p;
   if (ring.size() < 6) return false;
   gen::ccw(ring);
@@ -375,16 +489,34 @@ bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x,
   gen::BldgTile& tile = ts.at(cx / static_cast<double>(corners), cz / static_cast<double>(corners));
   const size_t first = tile.bldg.count();
   gen::extrude(ts, ring, o, stats);
+  const size_t n = ring.size() / 2;
+  // the walls that stand against a neighbour: blank – no window grid of the shader's (style + 16), no details
+  const std::vector<bool> party = partyWalls(ring, others);
+  if (std::find(party.begin(), party.end(), true) != party.end())
+    for (size_t v = first; v < tile.bldg.count(); v++) {
+      if (tile.bldg.a8[v * 4] >= 8) continue;
+      const double x = tile.bldg.pos[v * 3], z = tile.bldg.pos[v * 3 + 2], u = tile.bldg.a16[v * 4], L = tile.bldg.a16[v * 4 + 2];
+      for (size_t i = 0; i < n; i++) {
+        if (!party[i]) continue;
+        const size_t j = (i + 1) % n;
+        const double ax = ring[i * 2], az = ring[i * 2 + 1], bx = ring[j * 2], bz = ring[j * 2 + 1], li = std::hypot(bx - ax, bz - az);
+        // (a corner of this wall: on its line, as far along it as its u says, and of its length)
+        const double t = projectOnSegment(x, z, ax, az, bx, bz);
+        if (std::hypot(x - (ax + (bx - ax) * t), z - (az + (bz - az) * t)) < 0.05 && std::abs(L - li) < 0.05 && std::abs(u - t * li) < 0.05) {
+          tile.bldg.a8[v * 4] += 16;
+          break;
+        }
+      }
+    }
   if (!spec.detailed()) return true;
   // the facade's details: on every wall, as geometry – and no window grid of the shader's there (style + 16)
   for (size_t i = first; i < tile.bldg.count(); i++)
     if (tile.bldg.a8[i * 4] < 8) tile.bldg.a8[i * 4] += 16;
-  const size_t n = ring.size() / 2;
   for (size_t i = 0; i < n; i++) {
     const size_t j = (i + 1) % n;
     const gen::XZ A{ring[i * 2], ring[i * 2 + 1]}, B{ring[j * 2], ring[j * 2 + 1]};
     const double L = std::hypot(B[0] - A[0], B[1] - A[1]);
-    if (L < 0.3) continue;
+    if (L < 0.3 || party[i]) continue;
     const double nx = -(B[1] - A[1]) / L, nz = (B[0] - A[0]) / L;
     const gen::ObservedWall w = wallDetails(spec, i, L, spec.h);
     gen::emitWallDetail(tile.fdet, w, A, B, nx, nz, base, base + spec.h, o.wallCol);
@@ -415,25 +547,81 @@ bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x,
   return true;
 }
 
+namespace {
+
+/** does a record say the whole building (then nothing needs to be measured under it)? */
+bool whole(const Json& v) { return v.isObject() && v.at("p").isArray() && v.at("h").isNumber() && v.at("r").isNumber() && v.at("roof").isString() && v.at("wc").isString(); }
+
+/** the tile a new building is listed in: said by its record, else where the middle of its outline lies */
+std::string newTile(const Json& v) {
+  if (v.at("tile").isString()) return v.at("tile").str;
+  if (!v.at("p").isArray() || v.at("p").array.size() < 6) return "";
+  double cx = 0, cz = 0;
+  const size_t n = v.at("p").array.size() / 2;
+  for (size_t i = 0; i < n; i++) {
+    cx += v.at("p").array[i * 2].asNum() / static_cast<double>(n);
+    cz += v.at("p").array[i * 2 + 1].asNum() / static_cast<double>(n);
+  }
+  return tileKey(gridIndex(cx, TILE), gridIndex(cz, TILE));
+}
+
+}  // namespace
+
 std::vector<Remade> remadeBuildings(patch::PatchSet& set, const LoadedTile& tile, bool report) {
   std::vector<Remade> out;
   for (size_t pi = 0; pi < set.patches.size(); pi++) {
     const patch::PatchDoc& d = *set.patches[pi].doc;
+    const auto say = [&](size_t oi, bool ok, const char* why) {
+      if (!report || oi >= set.patches[pi].report.size()) return;
+      patch::OpReport& r = set.patches[pi].report[oi];
+      r.state = ok ? patch::OpState::Applied : patch::OpState::Orphaned;
+      r.why = ok ? "" : why;
+    };
     for (size_t oi = 0; oi < d.ops.size(); oi++) {
       const patch::Op& o = d.ops[oi];
-      if (o.op != "set" || o.t.k != "building") continue;
+      // --- a new building (B1): its whole record, listed in one tile ---
+      if (o.op == "add" && o.k == "building") {
+        if (newTile(o.v) != tile.key) continue;
+        Remade m;
+        m.ring = NEW_BUILDING;
+        m.made = d.id + ":" + o.id;
+        specMembers(m.spec, o.v);
+        if (m.spec.p.size() < 6) {
+          say(oi, false, "a new building without an outline");
+          continue;
+        }
+        out.push_back(std::move(m));
+        say(oi, true, "");
+        continue;
+      }
+      if (o.t.k != "building") continue;
+      // --- a change of a new one, or the new one taken away ---
+      if (!o.t.p.empty()) {
+        const auto it = std::find_if(out.begin(), out.end(), [&](const Remade& m) { return m.made == o.t.p; });
+        if (it == out.end()) {
+          const std::vector<std::string> keys = bakedTiles(o.t);
+          if (!keys.empty() && keys[0] == tile.key && o.op != "hide") say(oi, false, "no such building is there");
+          continue;
+        }
+        if (o.op == "set") {
+          specMembers(it->spec, o.v);
+          say(oi, true, "");
+        } else if (o.op == "del" || (o.op == "hide" && set.hiding)) {
+          out.erase(it);
+          if (o.op == "del") say(oi, true, "");
+        }
+        continue;
+      }
+      if (o.op != "set") continue;
       const std::vector<std::string> keys = bakedTiles(o.t);
       if (keys.empty() || keys[0] != tile.key) continue;
       const long ring = findBuilding(tile, o.t, sameBuild(set, d));
-      if (report && oi < set.patches[pi].report.size()) {
-        patch::OpReport& r = set.patches[pi].report[oi];
-        r.state = ring >= 0 ? patch::OpState::Applied : patch::OpState::Orphaned;
-        r.why = ring >= 0 ? "" : "no such building is there";
-      }
+      say(oi, ring >= 0, "no such building is there");
       if (ring < 0) continue;
       auto it = std::find_if(out.begin(), out.end(), [&](const Remade& m) { return m.ring == static_cast<size_t>(ring); });
       if (it == out.end()) {
-        out.push_back(Remade{static_cast<size_t>(ring), measureBuilding(tile, static_cast<size_t>(ring))});
+        // (the first change says the whole building: nothing to measure then)
+        out.push_back(Remade{static_cast<size_t>(ring), whole(o.v) ? BuildingSpec{} : measureBuilding(tile, static_cast<size_t>(ring)), ""});
         it = out.end() - 1;
       }
       specMembers(it->spec, o.v);
@@ -444,7 +632,94 @@ std::vector<Remade> remadeBuildings(patch::PatchSet& set, const LoadedTile& tile
 
 std::vector<Remade> remadeBuildings(const patch::PatchSet& set, const LoadedTile& tile) { return remadeBuildings(const_cast<patch::PatchSet&>(set), tile, false); }
 
-void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remade>& remade, const std::function<double(double x, double z)>& ground) {
+std::vector<Remade> standingRemade(const patch::PatchSet& set, const LoadedTile& tile) {
+  std::vector<Remade> out = remadeBuildings(set, tile);
+  const BakedGone gone = bakedGone(set, tile);
+  std::erase_if(out, [&](const Remade& m) { return !m.fresh() && std::find(gone.rings.begin(), gone.rings.end(), m.ring) != gone.rings.end(); });
+  return out;
+}
+
+std::vector<std::vector<double>> standingOutlines(const TileManager& tiles, const patch::PatchSet& set, double x0, double z0, double x1, double z1, const patch::Ref& self) {
+  std::vector<std::vector<double>> out;
+  const auto near = [&](const std::vector<double>& r) {
+    if (r.size() < 6) return false;
+    double a0 = 1e300, b0 = 1e300, a1 = -1e300, b1 = -1e300;
+    for (size_t i = 0; i + 1 < r.size(); i += 2) {
+      a0 = std::min(a0, r[i]);
+      a1 = std::max(a1, r[i]);
+      b0 = std::min(b0, r[i + 1]);
+      b1 = std::max(b1, r[i + 1]);
+    }
+    return a1 >= x0 - 0.5 && a0 <= x1 + 0.5 && b1 >= z0 - 0.5 && b0 <= z1 + 0.5;
+  };
+  for (const auto& entry : tiles.tiles) {
+    const LoadedTile& tile = *entry.second;
+    const double h = tile.header.size / 2 + 120;
+    if (x1 < tile.header.cx - h || x0 > tile.header.cx + h || z1 < tile.header.cz - h || z0 > tile.header.cz + h) continue;
+    const std::vector<Remade> remade = remadeBuildings(set, tile);
+    const BakedGone gone = bakedGone(set, tile);
+    // (the one meant itself: its number in this tile, or its patch's name)
+    long selfRing = -1;
+    if (self.k == "building" && self.p.empty()) {
+      const std::vector<std::string> keys = bakedTiles(self);
+      if (!keys.empty() && keys[0] == tile.key) selfRing = findBuilding(tile, self, true);
+    }
+    const size_t count = buildingCount(tile);
+    for (size_t i = 0; i < count; i++) {
+      if (static_cast<long>(i) == selfRing || std::find(gone.rings.begin(), gone.rings.end(), i) != gone.rings.end()) continue;
+      if (std::any_of(remade.begin(), remade.end(), [&](const Remade& m) { return m.ring == i; })) continue;
+      std::vector<double> r = buildingRing(tile, i);
+      if (near(r)) out.push_back(std::move(r));
+    }
+    for (const Remade& m : remade) {
+      if (!m.fresh() && (static_cast<long>(m.ring) == selfRing || std::find(gone.rings.begin(), gone.rings.end(), m.ring) != gone.rings.end())) continue;
+      if (m.fresh() && !self.p.empty() && m.made == self.p) continue;
+      if (near(m.spec.p)) out.push_back(m.spec.p);
+    }
+  }
+  return out;
+}
+
+namespace {
+
+void middleOfRing(const std::vector<double>& p, double& cx, double& cz) {
+  cx = cz = 0;
+  const size_t n = p.size() / 2;
+  for (size_t i = 0; i < n; i++) {
+    cx += p[i * 2] / static_cast<double>(n);
+    cz += p[i * 2 + 1] / static_cast<double>(n);
+  }
+}
+
+}  // namespace
+
+Thing newBuildingThing(const LoadedTile& tile, const Remade& m, double y) {
+  Thing t;
+  t.kind = "building";
+  middleOfRing(m.spec.p, t.x, t.z);
+  t.y = y;
+  t.tile = tile.key;
+  t.ref.k = "building";
+  t.ref.p = m.made;
+  t.ref.tile = tile.key;
+  t.ref.at = {r2(t.x), r2(t.z)};
+  t.record = Json::makeObject();
+  t.record.set("x", Json(r2(t.x)));
+  t.record.set("z", Json(r2(t.z)));
+  Json p = Json::makeArray();
+  for (const double v : m.spec.p) p.push(Json(r2(v)));
+  t.record.set("p", std::move(p));
+  return t;
+}
+
+Thing remadeThing(const LoadedTile& tile, const Remade& m, double y) {
+  if (m.fresh()) return newBuildingThing(tile, m, y);
+  double cx = 0, cz = 0;
+  middleOfRing(m.spec.p, cx, cz);
+  return buildingThing(tile, m.ring, cx, y, cz);
+}
+
+void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remade>& remade, const std::function<double(double x, double z)>& ground, const patch::PatchSet* set) {
   static const std::vector<double> none;
   static const std::vector<uint32_t> noIdx;
   if (remade.empty()) {
@@ -461,7 +736,22 @@ void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remad
     const double g = ground ? ground(x, z) : JS_NAN;
     return g == g ? g : tileGroundAt(*self, x, z);
   };
-  for (const Remade& m : remade) makeBuilding(m.spec, at, ts);
+  for (const Remade& m : remade) {
+    // (the buildings it stands against: its walls there are blank)
+    std::vector<std::vector<double>> others;
+    if (set && m.spec.p.size() >= 6) {
+      double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;
+      for (size_t i = 0; i + 1 < m.spec.p.size(); i += 2) {
+        x0 = std::min(x0, m.spec.p[i]);
+        x1 = std::max(x1, m.spec.p[i]);
+        z0 = std::min(z0, m.spec.p[i + 1]);
+        z1 = std::max(z1, m.spec.p[i + 1]);
+      }
+      others = standingOutlines(tiles, *set, x0, z0, x1, z1, patch::Ref());
+      std::erase_if(others, [&](const std::vector<double>& o) { return o == m.spec.p; });
+    }
+    makeBuilding(m.spec, at, ts, others);
+  }
   gen::BldgTile* t = ts.find(0, 0);
   // the facades' details (windows, doors, steps, balconies drawn as geometry): a mesh of their own
   if (t && !t->fdet.idx.empty()) tiles.overlay(tile.key, "fdet", t->fdet.pos, t->fdet.idx, t->fdet.a8);
@@ -517,6 +807,16 @@ std::optional<Selected> selectedBuilding(const Editor& ed) {
   if (it == ed.host().tiles->tiles.end()) return std::nullopt;
   Selected s;
   s.tile = it->second.get();
+  // (a new one: by the name its patch gives it)
+  if (!ref.p.empty()) {
+    for (const Remade& m : remadeBuildings(*ed.host().patches, *s.tile))
+      if (m.made == ref.p) {
+        s.spec = m.spec;
+        s.remade = true;
+        return s;
+      }
+    return std::nullopt;
+  }
   s.ring = findBuilding(*s.tile, ref, true);
   if (s.ring < 0) return std::nullopt;
   for (const Remade& m : remadeBuildings(*ed.host().patches, *s.tile))
@@ -538,9 +838,27 @@ void middleOf(const std::vector<double>& p, double& cx, double& cz) {
   }
 }
 
+/** the other buildings that stand round an outline now (not the selected one) */
+std::vector<std::vector<double>> neighbours(const Editor& ed, const std::vector<double>& p, const patch::Ref& self) {
+  if (!ed.host().tiles || !ed.host().patches || p.size() < 6) return {};
+  double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;
+  for (size_t i = 0; i + 1 < p.size(); i += 2) {
+    x0 = std::min(x0, p[i]);
+    x1 = std::max(x1, p[i]);
+    z0 = std::min(z0, p[i + 1]);
+    z1 = std::max(z1, p[i + 1]);
+  }
+  return standingOutlines(*ed.host().tiles, *ed.host().patches, x0, z0, x1, z1, self);
+}
+
 bool setOutline(Editor& ed, std::vector<double> p, const std::string& label) {
   for (double& v : p) v = r2(v);
   if (p.size() < 6 || !simple(p) || std::abs(ringArea(p)) < 2) return false;
+  // (it does not stand in its neighbours: cut back at their walls)
+  if (ed.selected) {
+    p = clipToNeighbours(p, neighbours(ed, p, ed.selected->ref));
+    if (p.size() < 6) return false;
+  }
   Json m = Json::makeObject();
   Json arr = Json::makeArray();
   for (const double v : p) arr.push(Json(v));
@@ -748,6 +1066,117 @@ bool placeBalcony(Editor& ed, double x, double z) {
   for (const double v : {static_cast<double>(wall), r2(u), s->balc ? s->balc->at(2) : 2.5, s->balc ? s->balc->at(3) : 1.2}) b.push(Json(v));
   m.set("balc", std::move(b));
   return changeBuilding(ed, m, "ed.step.facade");
+}
+
+bool placeShop(Editor& ed, double x, double z) {
+  const std::optional<BuildingSpec> s = buildingNow(ed);
+  size_t wall = 0;
+  double u = 0;
+  if (!s || !nearestWall(*s, x, z, wall, u)) return false;
+  Json m = Json::makeObject();
+  Json b = Json::makeArray();
+  for (const double v : {static_cast<double>(wall), r2(u), s->shop ? s->shop->at(2) : 4.0, s->shop ? s->shop->at(3) : 2.6}) b.push(Json(v));
+  m.set("shop", std::move(b));
+  return changeBuilding(ed, m, "ed.step.facade");
+}
+
+// --- a new house ---
+
+std::array<double, 2> snapCorner(const std::vector<double>& taps, double x, double z) {
+  const size_t n = taps.size() / 2;
+  if (n < 2) return {x, z};
+  const double ax = taps[(n - 2) * 2], az = taps[(n - 2) * 2 + 1], bx = taps[(n - 1) * 2], bz = taps[(n - 1) * 2 + 1];
+  const double lx = bx - ax, lz = bz - az, l = std::hypot(lx, lz);
+  const double dx = x - bx, dz = z - bz, d = std::hypot(dx, dz);
+  if (l < 0.3 || d < 0.3) return {x, z};
+  // (how far from a right angle the new side is: its share along the last one)
+  const double along = (dx * lx + dz * lz) / (l * d);
+  if (std::abs(along) > std::sin(10 * 3.141592653589793 / 180)) return {x, z};
+  // the new side at the right angle, as long as it is across the last
+  const double ux = -lz / l, uz = lx / l, across = dx * ux + dz * uz;
+  return {bx + ux * across, bz + uz * across};
+}
+
+std::vector<double> houseOutline(const std::vector<double>& taps) {
+  std::vector<double> p;
+  for (size_t i = 0; i + 1 < taps.size(); i += 2) {
+    const std::array<double, 2> c = snapCorner(p, taps[i], taps[i + 1]);
+    p.insert(p.end(), {c[0], c[1]});
+  }
+  if (p.size() < 6) return {};
+  // three corners with a right angle between them: a rectangle
+  if (p.size() == 6) {
+    const double ax = p[0], az = p[1], bx = p[2], bz = p[3], cx = p[4], cz = p[5];
+    const double ux = ax - bx, uz = az - bz, vx = cx - bx, vz = cz - bz;
+    const double lu = std::hypot(ux, uz), lv = std::hypot(vx, vz);
+    if (lu > 0.3 && lv > 0.3 && std::abs((ux * vx + uz * vz) / (lu * lv)) < std::sin(10 * 3.141592653589793 / 180)) p.insert(p.end(), {ax + vx, az + vz});
+  }
+  // the last corner's angle and the first's: at the right angle where they are near it (the outline closes)
+  if (p.size() >= 8) {
+    const size_t n = p.size() / 2;
+    std::vector<double> head(p.begin(), p.end() - 2);
+    const std::array<double, 2> c = snapCorner(head, p[(n - 1) * 2], p[(n - 1) * 2 + 1]);
+    // (only if it then stands at the right angle to the first side too, or near enough as it was)
+    const double fx = p[2] - p[0], fz = p[3] - p[1], gx = p[0] - c[0], gz = p[1] - c[1];
+    const double lf = std::hypot(fx, fz), lg = std::hypot(gx, gz);
+    if (lf > 0.3 && lg > 0.3 && std::abs((fx * gx + fz * gz) / (lf * lg)) < std::sin(10 * 3.141592653589793 / 180)) {
+      p[(n - 1) * 2] = c[0];
+      p[(n - 1) * 2 + 1] = c[1];
+    }
+  }
+  for (double& v : p) v = r2(v);
+  p = plainRing(p);
+  if (p.size() < 6 || !simple(p) || std::abs(ringArea(p)) < 4) return {};
+  return p;
+}
+
+bool addBuilding(Editor& ed, const std::vector<double>& outline, int storeys, const std::string& roof) {
+  if (!ed.host().tiles || !ed.host().patches) return false;
+  std::vector<double> p = houseOutline(outline);
+  if (p.size() < 6) return false;
+  // (not in other buildings: cut back at their walls)
+  p = clipToNeighbours(p, neighbours(ed, p, patch::Ref()));
+  if (p.size() < 6) return false;
+  double cx = 0, cz = 0;
+  middleOf(p, cx, cz);
+  const std::string key = tileKey(gridIndex(cx, TILE), gridIndex(cz, TILE));
+  if (!ed.host().tiles->tiles.count(key)) return false;
+  BuildingSpec s;
+  s.p = p;
+  s.h = storeysHeight(std::clamp(storeys, 1, 40));
+  // (a house's walls and roof in the colours the map's build gives a house there)
+  const double seed = gen::buildingSeed(cx, cz);
+  const gen::RGB wc = gen::paletteWall(BS_WALL_HOUSE, seed);
+  s.wc = hexOf(wc[0], wc[1], wc[2]);
+  s.st = BS_WALL_HOUSE;
+  const bool pitched = (roof == "gable" || roof == "hip") && canPitch(s);
+  s.roof = pitched ? roof : "flat";
+  if (pitched) {
+    const double narrow = std::min(std::hypot(p[2] - p[0], p[3] - p[1]), std::hypot(p[4] - p[2], p[5] - p[3]));
+    s.r = r2(std::min(3.5, 0.5 * narrow * 0.78));
+    s.rs = BS_ROOF_TILES;
+    const gen::RGB rc = gen::paletteRoof("tile", seed + 7);
+    s.rc = hexOf(rc[0], rc[1], rc[2]);
+  } else {
+    s.r = 0;
+    s.rs = BS_ROOF_FLAT;
+    const gen::RGB rc = gen::paletteRoof("flat", seed + 7);
+    s.rc = hexOf(rc[0], rc[1], rc[2]);
+  }
+  patch::Op o;
+  o.op = "add";
+  o.id = ed.session.newThingId();
+  o.k = "building";
+  o.v = specRecord(s);
+  o.v.set("tile", Json(key));
+  Step step;
+  step.label = "ed.step.add";
+  step.what = "building";
+  step.ops = {o};
+  patch::Ref made = ed.session.madeRef("building", o.id);
+  made.tile = key;
+  made.at = {r2(cx), r2(cz)};
+  return ed.apply(std::move(step), made);
 }
 
 double storeysHeight(int storeys) { return std::max(1, storeys) * 2.9 + 0.4; }

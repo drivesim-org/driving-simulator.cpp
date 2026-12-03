@@ -2482,6 +2482,7 @@
 "mapReport.noServer":"Kein Server eingestellt – die Liste bleibt auf diesem Gerät. Kopiere sie (GeoJSON), um sie dem Entwickler zu geben.",
 "mapReport.serverNote":"Meldungen gehen an {server}.",
 "mapReport.serverAddress":"Server-Adresse (freiwillig)",
+"mapReport.serverOff":"Kein Server – alles auf diesem Gerät behalten",
 "mapReport.unsupported":"Der Server nimmt keine Kartenfehler an oder ist nicht erreichbar – sie bleiben auf diesem Gerät.",
 "mapReport.failed":"Manche Meldungen konnten nicht gesendet werden – sie gehen beim nächsten Mal.",
 "mapReport.sentNow":"Gesendet: {n}",

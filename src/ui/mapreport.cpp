@@ -268,13 +268,20 @@ dom::El mapReportList(const MapReportListHost& h) {
     El field = el("input");
     field.type("url");
     field.placeholder("https://");
-    field.value(h.server);
+    // (2.2: the address in use – the official server when none is typed; emptied, the field brings that back)
+    field.value(server);
     field.set("autocomplete", "off");
     field.set("spellcheck", false);
     const std::function<void(const std::string&)> set = h.setServer;
-    field.onchange([field, set] { set(mapReportServer(field.value())); });
+    field.onchange([field, set] { set(field.value().empty() ? std::string() : mapReportServer(field.value())); });
     row.append(field);
     p.append(row);
+    if (!server.empty()) {
+      El off = el("button", "btn ghost mr-server-off", t("mapReport.serverOff", {}));
+      off.type("button");
+      off.onclick([set] { set(NO_SERVER); });
+      p.append(off);
+    }
   }
   o.append(p);
   return o;

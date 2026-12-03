@@ -8,6 +8,7 @@
 #include "core/geom.h"
 #include "editor/schema.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/building.h"
 #include "world/grid.h"
 
 namespace fs::ed {
@@ -155,11 +156,69 @@ std::vector<Thing> thingsNear(const PickWorld& w, const PickFilter& filter, doub
     const double d = std::hypot(tx - x, tz - z);
     if (d <= radius) found.push_back({d, &tile, kind, i});
   });
+  // (B1: the buildings – the map's by their outlines' middles, those made anew and the new ones where they stand now;
+  // not those hidden or deleted.  kind 4: a remade one (i: its place in `remade`), 5: one of the map's (i: its ring))
+  std::vector<std::vector<Remade>> remade;
+  if (filter.buildings && w.tiles && w.patches)
+    for (auto& entry : w.tiles->tiles) {
+      LoadedTile& tile = *entry.second;
+      const double h = tile.header.size / 2 + radius + 60;
+      if (std::abs(tile.header.cx - x) > h || std::abs(tile.header.cz - z) > h) continue;
+      std::vector<Remade> made = standingRemade(*w.patches, tile);
+      std::vector<size_t> away = bakedGone(*w.patches, tile).rings;
+      for (const Remade& m : made)
+        if (!m.fresh()) away.push_back(m.ring);
+      const size_t count = buildingCount(tile);
+      for (size_t i = 0; i < count; i++) {
+        if (std::find(away.begin(), away.end(), i) != away.end()) continue;
+        const std::vector<double> r = buildingRing(tile, i);
+        if (r.size() < 6) continue;
+        double cx = 0, cz = 0;
+        for (size_t k = 0; k + 1 < r.size(); k += 2) {
+          cx += r[k] / static_cast<double>(r.size() / 2);
+          cz += r[k + 1] / static_cast<double>(r.size() / 2);
+        }
+        const double d = std::hypot(cx - x, cz - z);
+        if (d <= radius) found.push_back({d, &tile, 5, i});
+      }
+      for (size_t i = 0; i < made.size(); i++) {
+        double cx = 0, cz = 0;
+        const std::vector<double>& r = made[i].spec.p;
+        for (size_t k = 0; k + 1 < r.size(); k += 2) {
+          cx += r[k] / static_cast<double>(r.size() / 2);
+          cz += r[k + 1] / static_cast<double>(r.size() / 2);
+        }
+        const double d = std::hypot(cx - x, cz - z);
+        if (d <= radius) found.push_back({d, &tile, 4, remade.size() * 100000 + i});
+      }
+      remade.push_back(std::move(made));
+    }
   std::sort(found.begin(), found.end(), [](const Found& a, const Found& b) { return a.d < b.d; });
   std::vector<Thing> out;
   for (const Found& f : found) {
     if (out.size() >= max) break;
-    Thing t = thingOf(*f.tile, f.kind, f.i, w.patches);
+    Thing t;
+    if (f.kind == 4) {
+      const Remade& m = remade[f.i / 100000][f.i % 100000];
+      double cx = 0, cz = 0;
+      for (size_t k = 0; k + 1 < m.spec.p.size(); k += 2) {
+        cx += m.spec.p[k] / static_cast<double>(m.spec.p.size() / 2);
+        cz += m.spec.p[k + 1] / static_cast<double>(m.spec.p.size() / 2);
+      }
+      const double gy = w.tiles->heightAt(cx, cz);
+      t = remadeThing(*f.tile, m, gy == gy ? gy : f.tile->header.yBase);
+    } else if (f.kind == 5) {
+      const std::vector<double> r = buildingRing(*f.tile, f.i);
+      double cx = 0, cz = 0;
+      for (size_t k = 0; k + 1 < r.size(); k += 2) {
+        cx += r[k] / static_cast<double>(r.size() / 2);
+        cz += r[k + 1] / static_cast<double>(r.size() / 2);
+      }
+      const double gy = w.tiles->heightAt(cx, cz);
+      t = buildingThing(*f.tile, f.i, cx, gy == gy ? gy : f.tile->header.yBase, cz);
+    } else {
+      t = thingOf(*f.tile, f.kind, f.i, w.patches);
+    }
     if (t.editable()) out.push_back(std::move(t));
   }
   return out;

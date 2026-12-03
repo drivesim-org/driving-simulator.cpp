@@ -35,6 +35,7 @@
   "mapReport.noServer": "Nessun server impostato: l’elenco resta su questo dispositivo. Copialo (GeoJSON) per passarlo allo sviluppatore.",
   "mapReport.serverNote": "Le segnalazioni vengono inviate a {server}.",
   "mapReport.serverAddress": "Indirizzo del server (facoltativo)",
+  "mapReport.serverOff": "Nessun server – tenere tutto su questo dispositivo",
   "mapReport.unsupported": "Il server non accetta segnalazioni della mappa o non è raggiungibile: restano su questo dispositivo.",
   "mapReport.failed": "Alcune segnalazioni non sono state inviate: verranno inviate la prossima volta.",
   "mapReport.sentNow": "Inviate: {n}",

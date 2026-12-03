@@ -121,6 +121,8 @@ void eachBakedOp(Set& set, const LoadedTile& tile, Visit&& visit) {
       const patch::Op& o = d.ops[oi];
       if (o.op != "del" && !(o.op == "hide" && set.hiding)) continue;
       if (!bakedKind(o.t.k) || !inTile(tile, o.t)) continue;
+      // (B1: a building a patch added is not the map's – editor/tools/building.h takes it away)
+      if (o.t.k == "building" && !o.t.p.empty()) continue;
       visit(pi, oi, o, sameBuild(set, d));
     }
   }
@@ -204,11 +206,12 @@ Thing buildingThing(const LoadedTile& tile, size_t ring, double x, double y, dou
   return t;
 }
 
-long buildingAt(const LoadedTile& tile, double x, double z, double reach) {
+long buildingAt(const LoadedTile& tile, double x, double z, double reach, const std::vector<size_t>& skip) {
   const Rings r = ringsOf(tile);
   long best = -1;
   double bestD = reach;
   for (size_t i = 0; i < r.start.size(); i++) {
+    if (std::find(skip.begin(), skip.end(), i) != skip.end()) continue;
     const std::vector<double> ring = ringAt(r, i);
     if (ring.size() < 6) continue;
     Box box;
@@ -308,10 +311,11 @@ void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const
   std::vector<Remade> remade = remadeBuildings(set, tile, true);
   std::erase_if(remade, [&](const Remade& m) { return std::find(gone.rings.begin(), gone.rings.end(), m.ring) != gone.rings.end(); });
   std::vector<size_t> masked = gone.rings;
-  for (const Remade& m : remade) masked.push_back(m.ring);
+  for (const Remade& m : remade)
+    if (!m.fresh()) masked.push_back(m.ring);
   bool hadOverlay = false;
   for (const auto& o : tile.overlays) hadOverlay = hadOverlay || o.first == "bldg";
-  if (!remade.empty() || hadOverlay) overlayRemade(tiles, tile, remade, [&tiles](double x, double z) { return tiles.heightAt(x, z); });
+  if (!remade.empty() || hadOverlay) overlayRemade(tiles, tile, remade, [&tiles](double x, double z) { return tiles.heightAt(x, z); }, &set);
   if (!masked.empty()) {
     const Rings r = ringsOf(tile);
     std::vector<std::vector<double>> out, others;
@@ -332,15 +336,19 @@ void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const
       if (b.x1 < box.x0 || b.x0 > box.x1 || b.z1 < box.z0 || b.z0 > box.z1) continue;
       others.push_back(std::move(ring));
     }
-    tiles.mask(tile.key, "bldg", [&](double x, double, double z) {
+    tiles.maskFaces(tile.key, "bldg", [&](double x, double, double z, double nx, double ny, double nz) {
       if (!box.has(x, z)) return false;
       for (const std::vector<double>& ring : out) {
         const double d = toOutline(x, z, ring);
         if (d < SHARED) {
-          // a wall on the outline: its own, unless a building that stays has its outline there too
+          // a wall on the outline: its own, unless a building that stays has its outline there too – then the wall
+          // is the one that faces out of this outline (into the neighbour); the neighbour's faces into it and stays
+          // (B1: so a house made anew in its place has no old wall with old windows in the same place as its own)
           bool shared = false;
           for (const std::vector<double>& o : others) shared = shared || toOutline(x, z, o) < SHARED;
           if (!shared) return true;
+          const double h = std::hypot(nx, nz);
+          if (std::abs(ny) < 0.5 && h > 1e-9 && !pointInRing(x + nx / h * 0.4, z + nz / h * 0.4, ring)) return true;
           continue;
         }
         if (d < ON_OUTLINE || pointInRing(x, z, ring)) return true;

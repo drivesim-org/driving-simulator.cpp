@@ -143,7 +143,7 @@ void remade() {
           was ? was->wc.c_str() : "", was ? was->rc.c_str() : "");
     // --- moved 20 m north (a drag) ---
     CHECK(ed.moveTo(245, 135) && ed.session.cursor == 1, "moved");
-    CHECK(bakedCorners(t) == 60 - 4 * 6, "its baked roof and three walls are out – the wall on the neighbour's outline stays (%zu)", bakedCorners(t));
+    CHECK(bakedCorners(t) == 60 - 5 * 6, "its baked roof and its four walls are out – of the two walls on the shared line, the neighbour's (facing into this house) stays (%zu)", bakedCorners(t));
     CHECK(madeCorners(t) == 30, "a house made anew: four walls and a roof of two triangles (%zu corners)", madeCorners(t));
     {
       const Box b = madeBox(t);
@@ -221,7 +221,7 @@ void remade() {
     CHECK(ed.undo() && ed.undo() && !overlayOf(t) && bakedCorners(t) == 60 && !ringsOf(*p.set, t).any, "undone: the map's house again, nothing made anew");
     CHECK(ed.redo() && ed.redo() && ed.redo() && madeCorners(t) == 30 && std::abs(madeBox(t).y1 - 59.1) < 0.03, "redone");
     // --- hidden: nothing of it shows ---
-    CHECK(ed.tap(above(245, 133), DOWN) && ed.selected->kind == "building" && hideThings(ed, {*ed.selected}) && !overlayOf(t) && bakedCorners(t) == 36, "hidden: the house made anew is not there either");
+    CHECK(ed.tap(above(245, 133), DOWN) && ed.selected->kind == "building" && hideThings(ed, {*ed.selected}) && !overlayOf(t) && bakedCorners(t) == 30, "hidden: the house made anew is not there either");
     CHECK(ed.undo() && madeCorners(t) == 30, "back");
     CHECK(ed.finish("houses").has_value() && store.list.size() == 1, "Done");
   }
@@ -235,7 +235,7 @@ void remade() {
     Place p(set);
     LoadedTile& t = p.west();
     maskBaked(*p.tiles, *set, t);
-    CHECK(madeCorners(t) == 30 && bakedCorners(t) == 36 && std::abs(madeBox(t).y1 - 59.1) < 0.03, "the game: the house made anew (%zu, %zu)", madeCorners(t), bakedCorners(t));
+    CHECK(madeCorners(t) == 30 && bakedCorners(t) == 30 && std::abs(madeBox(t).y1 - 59.1) < 0.03, "the game: the house made anew (%zu, %zu)", madeCorners(t), bakedCorners(t));
     CHECK(ringsOf(*set, t).cnt.size() == 2, "its outline in the collisions");
     CHECK(set->count(patch::OpState::Orphaned) == 0 && set->count(patch::OpState::Unsupported) == 0 && set->count(patch::OpState::Pending) == 0, "nothing lost: %s", set->reportText().c_str());
   }
@@ -319,7 +319,7 @@ void roof() {
     m.set("rc", Json("#9aa0a4"));
     m.set("st", Json(static_cast<int>(BS_WALL_BRICK)));
     m.set("wc", Json("#b4583e"));
-    CHECK(changeBuilding(ed, m, "ed.step.look") && stylesOf(t)[BS_ROOF_METAL] == 14 && stylesOf(t)[BS_WALL_BRICK] == 16, "a metal roof, brick walls");
+    CHECK(changeBuilding(ed, m, "ed.step.look") && stylesOf(t)[BS_ROOF_METAL] == 14 && stylesOf(t)[BS_WALL_BRICK] == 12 && stylesOf(t)[BS_WALL_BRICK + 16] == 4, "a metal roof, brick walls (the one against the neighbour blank)");
     const std::shared_ptr<Mesh> o = overlayOf(t);
     const BufferAttribute& st = *o->geometry->getAttribute("astyle");
     bool red = false;
@@ -427,9 +427,10 @@ void facade() {
     CHECK(changeBuilding(ed, m, "ed.step.facade") && now(ed).steps == 3 && detail() > windows, "three steps up to it (%zu)", detail());
   }
   CHECK(placeBalcony(ed, 245, 160.5) && now(ed).balc, "balconies on the southern wall");
+  const size_t beside = detail();
+  // moved away from its neighbour: the details go with it, and the wall that stood against the neighbour has them now too
+  CHECK(ed.moveTo(ed.selected->x, ed.selected->z - 20) && detail() > beside, "moved, its details with it, the wall that was blank too (%zu, %zu)", detail(), beside);
   const size_t all = detail();
-  // moved: the details go with it
-  CHECK(ed.moveTo(ed.selected->x, ed.selected->z - 20) && detail() == all, "moved, its details with it");
   // the patch, in a game
   CHECK(ed.finish("facade").has_value(), "Done");
   auto set = std::make_shared<patch::PatchSet>();
@@ -484,6 +485,126 @@ void plain() {
   CHECK(storeysOf(storeysHeight(4)) == 4 && std::abs(storeysHeight(2) - 6.2) < 1e-9, "storeys and heights");
 }
 
+/** how many corners of the made walls are blank (style + 16: no windows of the shader's) */
+int blankCorners(LoadedTile& tile) {
+  int n = 0;
+  for (const auto& [st, c] : stylesOf(tile))
+    if (st >= 16 && st < 24) n += c;
+  return n;
+}
+
+double maxX(const std::vector<double>& p) {
+  double m = -1e300;
+  for (size_t i = 0; i + 1 < p.size(); i += 2) m = std::max(m, p[i]);
+  return m;
+}
+double minX(const std::vector<double>& p) {
+  double m = 1e300;
+  for (size_t i = 0; i + 1 < p.size(); i += 2) m = std::min(m, p[i]);
+  return m;
+}
+
+/** B1: terraced houses – a house moved against its neighbour ends at the neighbour's wall, the wall there is blank */
+void terraced() {
+  forgetDevice();
+  tmap::built = true;
+  patch::PatchStore store;
+  Place p;
+  Editor ed(p.host(&store));
+  LoadedTile& t = p.west();
+  CHECK(ed.tap(above(245, 155), DOWN) && ed.selected->kind == "building" && ed.selected->ref.n == 0, "the western house");
+  // recoloured where it stands: its wall against the neighbour is blank, its own old one out, the neighbour's stays
+  {
+    Json m = Json::makeObject();
+    m.set("wc", Json("#c08060"));
+    CHECK(changeBuilding(ed, m, "ed.step.look") && bakedCorners(t) == 30 && blankCorners(t) == 4, "made anew in place: the wall against the neighbour blank (%d), the baked house out but the neighbour whole (%zu)", blankCorners(t), bakedCorners(t));
+  }
+  // moved 3 m into the neighbour: cut back at its wall
+  CHECK(moveBuilding(ed, 3, 0), "moved 3 m east");
+  {
+    const BuildingSpec s = now(ed);
+    CHECK(std::abs(maxX(s.p) - 250) < 0.02 && std::abs(minX(s.p) - 243) < 0.02 && std::abs(std::abs(ringArea(s.p)) - 70) < 0.5, "it ends at the neighbour's wall (%.2f … %.2f)", minX(s.p), maxX(s.p));
+    CHECK(blankCorners(t) == 4, "and that wall is blank (%d)", blankCorners(t));
+  }
+  // away from it: nothing blank; the neighbour keeps its wall (its own triangles stay)
+  CHECK(moveBuilding(ed, -6, 0) && maxX(now(ed).p) < 245 && blankCorners(t) == 0 && bakedCorners(t) == 30, "moved away: no blank wall, the neighbour closed (%d, %zu)", blankCorners(t), bakedCorners(t));
+  // into the neighbour as a whole: no
+  const size_t cursor = ed.session.cursor;
+  CHECK(!moveBuilding(ed, 14, 0) && ed.session.cursor == cursor, "not into the neighbour");
+  // the pick: a tap where it stood (now ground) is not taken for it, a tap on the neighbour is the neighbour
+  CHECK(ed.tap(above(249.5, 155), DOWN) && ed.selected->kind != "building", "where it stood: not the moved house (%s)", ed.selected ? ed.selected->kind.c_str() : "none");
+  CHECK(ed.tap(above(250.4, 155), DOWN) && ed.selected->kind == "building" && ed.selected->ref.n == 1, "beside its old wall: the neighbour");
+  // the list of the things here: both houses, the moved one where it stands now
+  {
+    int houses = 0;
+    bool movedThere = false;
+    for (const Thing& th : thingsNear(ed.world(), {}, 245, 155, 40))
+      if (th.kind == "building") {
+        houses++;
+        movedThere = movedThere || (th.ref.n == 0 && th.x < 242);
+      }
+    CHECK(houses == 2 && movedThere, "Things here: two houses, the moved one at its new place (%d)", houses);
+  }
+  tmap::built = false;
+}
+
+/** B1: a new house from an outline tapped on the ground */
+void newHouse() {
+  forgetDevice();
+  tmap::built = true;
+  patch::PatchStore store;
+  {
+    Place p;
+    Editor ed(p.host(&store));
+    LoadedTile& t = p.west();
+    // the outline: three taps a little off a right angle – a rectangle of 12 × 10 m
+    const std::vector<double> o = houseOutline({200, 140, 212, 140.4, 212, 150});
+    CHECK(o.size() == 8 && std::abs(std::abs(ringArea(o)) - 115.2) < 1, "three corners at a right angle: a rectangle (%zu corners, %.1f m²)", o.size() / 2, std::abs(ringArea(o)));
+    CHECK(houseOutline({200, 140, 201, 140}).empty() && houseOutline({200, 140, 210, 140, 205, 140.1}).empty(), "no outline from two corners or a line");
+    const std::array<double, 2> c = snapCorner({0, 0, 10, 0}, 10.5, 8);
+    CHECK(std::abs(c[0] - 10) < 1e-9 && std::abs(c[1] - 8) < 1e-9, "a corner near the right angle is put at it");
+    CHECK(addBuilding(ed, {200, 140, 212, 140.4, 212, 150}, 2, "gable") && ed.session.cursor == 1, "a new house");
+    CHECK(ed.selected && ed.selected->kind == "building" && !ed.selected->ref.p.empty(), "it is selected (%s)", ed.selected ? ed.selected->ref.p.c_str() : "none");
+    CHECK(madeCorners(t) > 0 && bakedCorners(t) == 60, "made by the mesher; the map's houses untouched (%zu, %zu)", madeCorners(t), bakedCorners(t));
+    CHECK(now(ed).roof == "gable" && storeysOf(now(ed).h) == 2 && std::abs(madeBox(t).y1 - (50 + 6.2 + now(ed).r)) < 0.05, "two storeys, a gable roof (%.2f)", madeBox(t).y1);
+    CHECK(ringsOf(*p.set, t).cnt.size() == 3, "its outline in the collisions");
+    CHECK(ed.tap(above(206, 145), DOWN) && ed.selected->kind == "building" && !ed.selected->ref.p.empty(), "a tap on it finds it");
+    bool listed = false;
+    for (const Thing& th : thingsNear(ed.world(), {}, 206, 145, 20)) listed = listed || (th.kind == "building" && !th.ref.p.empty());
+    CHECK(listed, "Things here lists it");
+    // a storey more, moved: changes of the new house
+    {
+      Json m = Json::makeObject();
+      m.set("h", Json(storeysHeight(3)));
+      CHECK(changeBuilding(ed, m, "ed.step.height") && storeysOf(now(ed).h) == 3 && ed.session.cursor == 2, "a storey more");
+    }
+    CHECK(ed.moveTo(ed.selected->x - 20, ed.selected->z) && minX(now(ed).p) < 181, "moved 20 m west");
+    CHECK(ed.undo() && ed.undo() && storeysOf(now(ed).h) == 2 && ed.undo() && !overlayOf(t) && ringsOf(*p.set, t).cnt.size() == 0, "undone: no new house");
+    CHECK(ed.tap(above(206, 145), DOWN) && ed.selected->kind != "building", "a tap there meets the ground");
+    CHECK(ed.redo() && ed.redo() && ed.redo() && madeCorners(t) > 0 && ed.tap(above(186, 145), DOWN) && ed.selected->kind == "building" && storeysOf(now(ed).h) == 3, "redone (where it was moved to)");
+    // against the eastern house of the map: cut back at its wall, the wall there blank
+    CHECK(addBuilding(ed, {255, 150, 268, 150, 268, 160}, 1, "flat") && std::abs(minX(now(ed).p) - 260) < 0.02, "a house drawn into the neighbour ends at its wall (%.2f)", minX(now(ed).p));
+    CHECK(blankCorners(t) == 4, "its wall against the neighbour blank (%d)", blankCorners(t));
+    CHECK(!addBuilding(ed, {251, 151, 259, 151, 259, 159}, 1, "flat"), "not inside another house");
+    // deleted again within the session: nothing of it in the patch
+    CHECK(removeThings(ed, {*ed.selected}) && ringsOf(*p.set, t).cnt.size() == 3, "the second one deleted");
+    CHECK(ed.finish("new houses").has_value() && store.list.size() == 1, "Done");
+  }
+  {
+    const std::shared_ptr<patch::PatchDoc> doc = store.get(store.list[0].id);
+    CHECK(doc && doc->ops.size() == 1 && doc->ops[0].op == "add" && doc->ops[0].k == "building" && std::abs(doc->ops[0].v.at("h").asNum() - storeysHeight(3)) < 0.01, "the patch: one house added, as it is now (%zu ops)", doc ? doc->ops.size() : 0);
+    CHECK(doc && std::find(doc->needs.begin(), doc->needs.end(), "regen-bldg") != doc->needs.end() && std::find(doc->tiles.begin(), doc->tiles.end(), tileKey(IX, IZ)) != doc->tiles.end(), "it needs regen-bldg and names the tile");
+    auto set = std::make_shared<patch::PatchSet>();
+    store.addTo(*set, "");
+    Place p(set);
+    LoadedTile& t = p.west();
+    maskBaked(*p.tiles, *set, t);
+    CHECK(madeCorners(t) > 0 && bakedCorners(t) == 60 && ringsOf(*set, t).cnt.size() == 3, "the game: the new house, in the collisions");
+    CHECK(set->count(patch::OpState::Applied) == 1 && set->count(patch::OpState::Unsupported) == 0 && set->count(patch::OpState::Pending) == 0, "applied: %s", set->reportText().c_str());
+  }
+  tmap::built = false;
+}
+
 }  // namespace
 
 int main() {
@@ -493,6 +614,8 @@ int main() {
   remade();
   roof();
   facade();
+  terraced();
+  newHouse();
   if (failures) {
     std::printf("editor_buildings_test: %d failure(s)\n", failures);
     return 1;

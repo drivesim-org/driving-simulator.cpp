@@ -633,7 +633,7 @@ void screen() {
   // the panels: add, layers, changes
   shell.addBtn.click();
   // (since S3: every kind the game can place – a sign, the five small things, a tree, a car, a wood)
-  CHECK(!shell.panel.hidden() && shell.panel.querySelectorAll(".ed-btn").size() == 9 && shell.panel.querySelectorAll(".ed-btn")[6].dataset("kind") == "tree", "add: the kinds");
+  CHECK(!shell.panel.hidden() && shell.panel.querySelectorAll(".ed-btn").size() == 10 && shell.panel.querySelectorAll(".ed-btn")[6].dataset("kind") == "tree" && shell.panel.querySelectorAll(".ed-btn")[8].dataset("kind") == "building", "add: the kinds (a new house among them)");
   const size_t treesBefore = p.trees(p.west()) + p.trees(p.east());
   shell.panel.querySelectorAll(".ed-btn")[6].click();
   CHECK(p.trees(p.west()) + p.trees(p.east()) == treesBefore + 1 && ed.selected && ed.selected->kind == "tree" && shell.panel.hidden(), "a tree where the view looks");

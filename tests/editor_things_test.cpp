@@ -256,7 +256,7 @@ void screen() {
   // --- add: every kind, by name ---
   shell.addBtn.click();
   std::vector<El> kinds = shell.panel.querySelectorAll(".ed-kind");
-  CHECK(kinds.size() == 9 && wordsOf(shell.panel).find("Traffic mirror") != std::string::npos && wordsOf(shell.panel).find("Wood in an area") != std::string::npos && wordsOf(shell.panel).find("Parked car") != std::string::npos, "nine things to add: %zu", kinds.size());
+  CHECK(kinds.size() == 10 && wordsOf(shell.panel).find("Traffic mirror") != std::string::npos && wordsOf(shell.panel).find("Wood in an area") != std::string::npos && wordsOf(shell.panel).find("Parked car") != std::string::npos, "ten things to add (a new house too): %zu", kinds.size());
   CHECK(pressIn(shell.panel, "kind", "object:bollard") && ed.selected && ed.selected->label == "bollard" && std::abs(ed.selected->x - 160) < 0.01 && shell.panel.hidden(), "a bollard where the view looks");
   CHECK(wordsOf(shell.inspector).find("Bollard") != std::string::npos && shell.inspector.querySelectorAll(".ed-more-actions .ed-btn").size() == 3, "its inspector: copy, repeat, hide");
   ed.undo();
@@ -379,7 +379,7 @@ void screen() {
     CHECK(count(p.west(), "lamp") == 4, "a second copy");
   }
   shell.addBtn.click();
-  CHECK(shell.panel.querySelectorAll(".ed-kind").size() == 10, "what was copied can be added from the panel too");
+  CHECK(shell.panel.querySelectorAll(".ed-kind").size() == 11, "what was copied can be added from the panel too");
   shell.addBtn.click();
   // hide for now
   ed.tap(above(180, 100), DOWN);
@@ -512,7 +512,7 @@ void baked() {
     const Thing house = *ed.selected;
     CHECK(ed.tap(above(255, 155), DOWN) && ed.selected->kind == "building" && ed.selected->ref.n == 1, "its neighbour is another");
     // hidden for now: its roof and three walls are out of the picture – the wall on the neighbour's outline stays
-    CHECK(hideThings(ed, {house}) && corners(t, "bldg") == 60 - 4 * 6 && ed.session.cursor == 1, "the house is hidden: %zu corners left", corners(t, "bldg"));
+    CHECK(hideThings(ed, {house}) && corners(t, "bldg") == 60 - 5 * 6 && ed.session.cursor == 1, "the house is hidden: %zu corners left", corners(t, "bldg"));
     CHECK(ed.tap(above(245, 155), DOWN) && ed.selected->kind == "ground", "a tap there meets the ground");
     CHECK(ed.tap(above(255, 155), DOWN) && ed.selected->kind == "building" && ed.selected->ref.n == 1, "the neighbour stands");
     {
@@ -524,7 +524,7 @@ void baked() {
     std::vector<HiddenThing> hidden = hiddenThings(ed);
     CHECK(hidden.size() == 1 && hidden[0].ref.k == "building" && showHidden(ed, hidden) == 1 && corners(t, "bldg") == 60 && ed.session.empty(), "brought back from the list");
     // deleted: out of the picture and out of the collisions; undo
-    CHECK(removeThings(ed, {house}) && corners(t, "bldg") == 36, "deleted");
+    CHECK(removeThings(ed, {house}) && corners(t, "bldg") == 30, "deleted");
     {
       std::vector<float> pts;
       std::vector<uint16_t> cnt;
@@ -533,14 +533,14 @@ void baked() {
     }
     CHECK(p.set->count(patch::OpState::Applied) == 1 && p.set->count(patch::OpState::Orphaned) == 0 && p.set->count(patch::OpState::Unsupported) == 0, "the patch says: applied – %s", p.set->reportText().c_str());
     CHECK(ed.undo() && corners(t, "bldg") == 60, "and back");
-    CHECK(ed.redo() && corners(t, "bldg") == 36, "deleted again");
+    CHECK(ed.redo() && corners(t, "bldg") == 30, "deleted again");
     // the paint of the street round a place: the bar at 140 m
     CHECK(ed.tap(above(140, 300), DOWN) && ed.selected->kind == "edge", "the street");
     const Thing paint = paintThing(ed.selected->x, ed.selected->y, ed.selected->z, 3);
-    CHECK(hideThings(ed, {paint}) && corners(t, "mark") == 12 && corners(t, "bldg") == 36, "the bar of paint is hidden (%zu)", corners(t, "mark"));
+    CHECK(hideThings(ed, {paint}) && corners(t, "mark") == 12 && corners(t, "bldg") == 30, "the bar of paint is hidden (%zu)", corners(t, "mark"));
     CHECK(hiddenThings(ed).size() == 1 && hiddenThings(ed)[0].ref.k == "paint", "and listed");
     // a tile's lists made anew leave the masks alone
-    CHECK(ed.tap(above(180, 100), DOWN) && ed.set("h", Json(12)) && corners(t, "mark") == 12 && corners(t, "bldg") == 36, "after another change the masks hold");
+    CHECK(ed.tap(above(180, 100), DOWN) && ed.set("h", Json(12)) && corners(t, "mark") == 12 && corners(t, "bldg") == 30, "after another change the masks hold");
     CHECK(ed.finish("baked").has_value() && store.list.size() == 1, "Done");
     const std::shared_ptr<patch::PatchDoc> doc = store.get(store.list[0].id);
     CHECK(doc && doc->ops.size() == 3 && doc->ops[0].op == "del" && doc->ops[0].t.k == "building" && doc->ops[1].op == "hide" && doc->ops[1].t.k == "paint" && doc->ops[1].t.len == 3, "the patch: %zu operations", doc ? doc->ops.size() : 0);
@@ -553,7 +553,7 @@ void baked() {
     LoadedTile& t = p.west();
     CHECK(corners(t, "bldg") == 60, "as the file has it before the game asks");
     maskBaked(*p.tiles, *set, t);
-    CHECK(corners(t, "bldg") == 36 && corners(t, "mark") == 18, "the game: the house out, the paint there (%zu, %zu)", corners(t, "bldg"), corners(t, "mark"));
+    CHECK(corners(t, "bldg") == 30 && corners(t, "mark") == 18, "the game: the house out, the paint there (%zu, %zu)", corners(t, "bldg"), corners(t, "mark"));
     CHECK(set->count(patch::OpState::Orphaned) == 0 && set->count(patch::OpState::Unsupported) == 0 && set->count(patch::OpState::Applied) == 3, "nothing of the patch is lost: %s", set->reportText().c_str());
   }
   // a map built anew, the house listed at another place of its tile's list: found by where it stands
@@ -565,7 +565,7 @@ void baked() {
     set->add(doc, true);
     Place p(set);
     maskBaked(*p.tiles, *set, p.west());
-    CHECK(corners(p.west(), "bldg") == 36 && findBuilding(p.west(), doc->ops[0].t, false) == 0, "found by its middle and its girth");
+    CHECK(corners(p.west(), "bldg") == 30 && findBuilding(p.west(), doc->ops[0].t, false) == 0, "found by its middle and its girth");
     doc->ops[0].t.at = {400, 400};
     set->add(doc, true);
     maskBaked(*p.tiles, *set, p.west(), nullptr, true);

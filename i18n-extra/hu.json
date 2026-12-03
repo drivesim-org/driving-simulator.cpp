@@ -35,6 +35,7 @@
   "mapReport.noServer": "Nincs beállítva szerver, ezért a lista ezen az eszközön marad. Másold ki (GeoJSON), hogy átadd a fejlesztőnek.",
   "mapReport.serverNote": "A bejelentések ide mennek: {server}.",
   "mapReport.serverAddress": "Szerver címe (nem kötelező)",
+  "mapReport.serverOff": "Nincs szerver – minden ezen az eszközön marad",
   "mapReport.unsupported": "A szerver nem fogad térképhiba-bejelentést, vagy nem érhető el – ezen az eszközön maradnak.",
   "mapReport.failed": "Néhány bejelentést nem sikerült elküldeni – legközelebb elmennek.",
   "mapReport.sentNow": "Elküldve: {n}",

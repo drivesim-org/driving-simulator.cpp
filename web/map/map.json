@@ -1,0 +1,4 @@
+{
+  "base": "https://drivesim-org.github.io/driving-simulator.ts/map/",
+  "about": "drivesim.org keeps no map of its own: the game reads the site's map from this address (App::followMapPointer). Change it here to move the map."
+}
