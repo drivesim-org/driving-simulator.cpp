@@ -66,7 +66,8 @@ std::string pickMapUrl() {
   for (size_t i = 0; i + 1 < n; i++) {
     plat::Request r;
     r.url = std::string(MAP_URLS[i]) + "map.json";
-    r.headers = {{"Range", "bytes=0-0"}};
+    // (not compressed: one byte of a gzipped answer cannot be unpacked – Android's HttpURLConnection fails on it)
+    r.headers = {{"Range", "bytes=0-0"}, {"Accept-Encoding", "identity"}};
     r.cache = "no-store";
     plat::Response res;
     try {
