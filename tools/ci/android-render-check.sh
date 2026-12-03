@@ -28,6 +28,9 @@ adb install -r -g "$apk" || { echo "android-render-check: the APK did not instal
 adb logcat -v threadtime > "$out/logcat.txt" 2>&1 &
 logpid=$!
 trap 'kill $logpid 2>/dev/null' EXIT
+# (no "… isn't responding" dialogs of the emulator's own apps over the picture – the launcher is slow under
+#  software rendering; an ANR of the game itself is still seen in logcat)
+adb shell settings put global hide_error_dialogs 1
 # (the screen stays on and unlocked while the game runs)
 adb shell svc power stayon true
 adb shell wm dismiss-keyguard 2>/dev/null || adb shell input keyevent 82
@@ -55,6 +58,14 @@ status=0
 if [ -n "$ready" ]; then
   # (the tiles around the start place come in, the HUD is painted: give it a while)
   sleep 45
+  # (the game's window must have the focus – nothing of the system's over it)
+  for i in 1 2 3 4 5 6; do
+    focus="$(adb shell dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus' || true)"
+    echo "android-render-check: focus: $focus"
+    case "$focus" in *"$app"*) break ;; esac
+    adb shell input keyevent KEYCODE_BACK; sleep 10
+  done
+  case "$focus" in *"$app"*) ;; *) echo "android-render-check: FAILED – the game's window does not have the focus"; status=1 ;; esac
   adb exec-out screencap -p > "$out/screen.png"
   python3 "$here/check-shot.py" "$out/screen.png" --json "$out/check.json" || status=1
 else
