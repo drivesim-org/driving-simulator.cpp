@@ -141,6 +141,12 @@ class RuleMonitor {
   int noUse = NO_ALL | NO_MOTOR;
   /** On the practice yard there are no roads and no traffic: nothing here is judged. */
   bool yard = false;
+  /**
+   * 2.2.0 (issue #3 item 5; in 1.7.7 the station set `yard`): on the ground of a fuel station or a car wash
+   * (game/serviceworld) the road's rules are not judged either – but a collision there (the columns, the
+   * pumps, the shop, another car) is one as on the road.
+   */
+  bool site = false;
 
   RuleMonitor(World& world, LaneGraph& graph, SignalSystem& signals, Traffic& traffic);
 

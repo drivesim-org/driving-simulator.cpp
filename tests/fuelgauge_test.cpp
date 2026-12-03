@@ -28,11 +28,15 @@ int main() {
   assert(fuelPercent(2) == "100.000");
   assert(fuelPercent(NAN) == "0.000");
 
-  // 2.1.3: the gauge shows whole percent (one decimal below 10 %) – also in its tooltip, which says whether fuel is burnt
+  // 2.1.3: the gauge shows whole percent – also in its tooltip, which says whether fuel is burnt;
+  // 2.2.0 (issue #3 item 2): no digits after the decimal point at all, also below 10 %
   assert(fuelShown(0.62089) == "62%");
-  assert(fuelShown(0.09536) == "9.5%");
+  assert(fuelShown(0.77098) == "77%");
+  assert(fuelShown(0.09536) == "10%");
+  assert(fuelShown(0.0049) == "0%");
   assert(fuelShown(1) == "100%");
-  assert(fuelShown(-1) == "0.0%");
+  assert(fuelShown(-1) == "0%");
+  assert(fuelShown(NAN) == "0%");
   {
     FuelGauge g("Fuel", "Fuel low", "fuel consumption on", "fuel consumption off");
     assert(g.el.hidden());
@@ -42,7 +46,14 @@ int main() {
     assert(g.el.getAttribute("aria-label") == g.el.get("title"));
     assert(g.el.get("title").find("62.089") == std::string::npos);
     g.update(0.09536, true, true);
-    assert(g.el.get("title") == "Fuel low — 9.5% · fuel consumption on");
+    assert(g.el.get("title") == "Fuel low — 10% · fuel consumption on");
+    assert(g.el.querySelector(".amount").textContent() == "10%");
+    // (the tooltip never carries a decimal point – issue #3 item 2: "77.098%")
+    for (double share : {0.77098, 0.0951, 0.003, 0.5555}) {
+      g.update(share, share < 0.12, false);
+      assert(g.el.get("title").find('.') == std::string::npos);
+      assert(g.el.querySelector(".amount").textContent().find('.') == std::string::npos);
+    }
     g.update(std::nullopt, false, true);
     assert(g.el.hidden());
   }
