@@ -276,6 +276,22 @@ void Game::updateLesson(double dt, PlayerState& p) {
 
 // ------------------------------------------------------------------ frame
 void Game::frame(double now) {
+  // (the port's, 2.1.3 – issue #2 item 2: "after the driving test the 3D picture stopped in the main menu, the HUD went
+  //  on". 1.7.7 asks for the next picture at the end of a frame: whatever throws in one ends the loop of pictures for
+  //  good – in the browser an uncaught exception leaves the page's buttons working and the picture standing. The next
+  //  picture is asked for first now, and a frame that fails is said in the console (once for each kind of failure)
+  //  instead of ending all that follow.)
+  if (looping) plat::requestAnimationFrame([this](double t) { frame(t); });
+  try {
+    frameStep(now);
+  } catch (const std::exception& e) {
+    frameFailures++;
+    const std::string why = std::string(e.what()) + " (state " + state + ")";
+    if (frameFailed.insert(why).second) plat::error("[frame] a picture failed: " + why);
+  }
+}
+
+void Game::frameStep(double now) {
   const double tFrame = plat::nowMs();
   // (never backwards: the time stamp of a frame that was held up by a long task can lie before
   // the moment the clock was last read, and a clock running backwards freezes everything timed)
@@ -668,7 +684,6 @@ void Game::frame(double now) {
     frameTimes.total += plat::nowMs() - tFrame;
     frameTimes.frames++;
   }
-  if (looping) plat::requestAnimationFrame([this](double t) { frame(t); });
 }
 
 void Game::updateOutdoors(double dt, VehicleModel& model) {

@@ -639,6 +639,8 @@ class Game {
   /** `window.__fs.ready`: a picture of the game stands (tools/dev/shot.mjs waits for it) */
   bool ready = false;
   void frame(double now);
+  /** one picture: what `frame` does, the next one asked for (2.1.3: frame asks first, and a failing step does not end the loop) */
+  void frameStep(double now);
   CarVisualState visual;
   // (updateOutdoors: below, '--- weather, seasons, the windscreen ---'; later: soundAt – game.ts:6842)
   void updateVisuals(double dt);
@@ -1150,6 +1152,10 @@ class Game {
   void teleportTram(double x, double z, double yaw);
   /** "Drive here" in the tram: by itself over the tracks to the track nearest the place, and it stops there (game_map.cpp). */
   void tramDriveTo(double x, double z);
+  // --- v213 group A (2.1.3, issue #2: vehicles, camera, render, plane) ---
+  /** the pictures that failed (item 2: Game::frame goes on after one), and each kind of failure once (said in the console the first time) */
+  int frameFailures = 0;
+  std::unordered_set<std::string> frameFailed;
 };
 
 }  // namespace fs
