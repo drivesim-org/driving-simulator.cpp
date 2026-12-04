@@ -74,6 +74,19 @@
 .hud > .watchbar .wb-text b { display: block; font-size: 15px; overflow-wrap: anywhere; }
 .hud > .watchbar .wb-text small { display: block; color: var(--muted); line-height: 1.3; }
 .hud > .watchbar .btn { padding: 8px 12px; min-height: 40px; font-size: 14px; }
+/* (issue #4 item 7: on a phone the bar with its two buttons took too much of the top of the screen –
+   compacted: one tight row, smaller type and buttons, the second hint line kept but on the same line) */
+@media (max-width: 640px), (max-height: 480px) {
+  .hud > .watchbar {
+    gap: 6px; padding: 5px 7px; border-radius: 10px; max-width: calc(100% - 16px);
+    left: max(8px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); flex-wrap: nowrap;
+  }
+  .hud > .watchbar .wb-text { flex: 1 1 auto; min-width: 0; }
+  .hud > .watchbar .wb-text b { font-size: 13px; line-height: 1.2; }
+  .hud > .watchbar .wb-text small { font-size: 11.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hud > .watchbar .bm-line { padding: 3px 6px; font-size: 12px; }
+  .hud > .watchbar .btn { padding: 6px 9px; min-height: 34px; font-size: 13px; flex: 0 0 auto; }
+}
 /* (while watching, what belongs to the player's own vehicle steps back) */
 .hud.watching .side, .hud.watching .dash, .hud.watching .assist, .hud.watching .tip { display: none; }
 .overlay.watchask .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
