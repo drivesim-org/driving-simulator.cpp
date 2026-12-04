@@ -400,8 +400,12 @@ class Hud {
   /** The arcade panel (over the paused drive). */
   void showArcade();
 
-  /** Pictures a second, measured by the game; a negative number hides the display. */
-  void setFps(double fps);
+  /**
+   * Pictures a second, measured by the game; a negative number hides the
+   * display.  `tris` is how many triangles the last picture drew, shown beside
+   * it when the display is on (issue #4 item 4); negative: no count shown.
+   */
+  void setFps(double fps, double tris = -1);
 
   void update(const HudState& s, double now);
 

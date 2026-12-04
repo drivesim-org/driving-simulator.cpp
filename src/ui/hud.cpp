@@ -470,11 +470,13 @@ void Hud::setWrecked(bool on) {
   wreckBtn.textContent("🚗 " + t("newVehicle"));
 }
 
-void Hud::setFps(double fps) {
+void Hud::setFps(double fps, double tris) {
   const bool show = fps >= 0 && settings.showFps;
   if (fpsBox.hidden() == show) fpsBox.hidden(!show);
   if (!show) return;
-  const std::string text = (fps < 10 ? toFixed(fps, 1) : jsStr(jsRound(fps))) + " FPS";
+  // (the count of triangles beside it: "60 FPS · 625000 tri", whole numbers only)
+  std::string text = (fps < 10 ? toFixed(fps, 1) : jsStr(jsRound(fps))) + " FPS";
+  if (tris >= 0) text += " · " + jsStr(jsRound(tris)) + " tri";
   if (fpsText != text) {
     fpsText = text;
     fpsBox.textContent(text);

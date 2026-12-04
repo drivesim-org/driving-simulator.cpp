@@ -323,7 +323,9 @@ void Game::frameStep(double now) {
     // (2.1.3: wired – issue #2 item 6)
     hud->setClock(gameClock.real() || state != "drive" ? std::nullopt : std::optional<std::string>(clockBadge(gameClock.ms(), gameClock.rate(), localeOf(settings.lang))));
     updateSun();
-    hud->setFps(fpsSince > 0 && state == "drive" ? (fpsFrames * 1000) / (now - fpsSince) : -1);
+    // (the triangles drawn in the picture beside it: issue #4 item 4)
+    hud->setFps(fpsSince > 0 && state == "drive" ? (fpsFrames * 1000) / (now - fpsSince) : -1,
+                fpsSince > 0 && state == "drive" ? static_cast<double>(this->app.renderer.info.triangles) : -1);
     fpsSince = now;
     fpsFrames = 0;
   }
