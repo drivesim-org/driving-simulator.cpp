@@ -152,5 +152,8 @@
   "signInfo.info": "Rambu petunjuk: memberi tahu tentang jalan atau rute di depan; bila juga menetapkan aturan, patuhilah.",
   "signInfo.panel": "Papan tambahan: membatasi atau melengkapi rambu di atasnya – misalnya waktu, jarak, atau kendaraan yang dikenai.",
   "v.planeCrash.title": "Pesawat jatuh",
-  "v.planeCrash.why": "Kecelakaan mengakhiri penerbangan. Mendaratlah dengan lembut di roda utama dengan sayap datar, dan tetap dalam batas kecepatan pesawat."
+  "v.planeCrash.why": "Kecelakaan mengakhiri penerbangan. Mendaratlah dengan lembut di roda utama dengan sayap datar, dan tetap dalam batas kecepatan pesawat.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

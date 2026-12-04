@@ -152,5 +152,8 @@
   "signInfo.info": "Shenjë informuese: të tregon për rrugën ose drejtimin përpara; nëse vendos edhe një rregull, zbatoje.",
   "signInfo.panel": "Tabelë plotësuese: e kufizon ose e plotëson shenjën sipër – për shembull me një orar, një distancë ose automjetet për të cilat vlen.",
   "v.planeCrash.title": "Avioni u rrëzua",
-  "v.planeCrash.why": "Një rrëzim e përfundon fluturimin. Uluni butë mbi rrotat kryesore me krahët në nivel dhe qëndroni brenda kufijve të shpejtësisë së avionit."
+  "v.planeCrash.why": "Një rrëzim e përfundon fluturimin. Uluni butë mbi rrotat kryesore me krahët në nivel dhe qëndroni brenda kufijve të shpejtësisë së avionit.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

@@ -152,5 +152,8 @@
   "signInfo.info": "Señal de indicación: te informa sobre la vía o el camino; si además fija una norma, respétala.",
   "signInfo.panel": "Panel complementario: limita o completa la señal de encima, por ejemplo con un horario, una distancia o los vehículos a los que afecta.",
   "v.planeCrash.title": "El avión se ha estrellado",
-  "v.planeCrash.why": "Un accidente pone fin al vuelo. Toma tierra con suavidad sobre las ruedas principales, con las alas niveladas, y respeta los límites de velocidad del avión."
+  "v.planeCrash.why": "Un accidente pone fin al vuelo. Toma tierra con suavidad sobre las ruedas principales, con las alas niveladas, y respeta los límites de velocidad del avión.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

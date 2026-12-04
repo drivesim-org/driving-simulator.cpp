@@ -36,11 +36,15 @@ SteerFeel steerFeel(const SteerSpec* spec, double wheelbase, double maxWheelAngl
 }
 
 double lockFor(const SteerFeel& f, double lateral, double speed) {
+  // (off: the full lock stays available at every speed – the vehicle's own limits still hold,
+  //  the speed-gentling of a road car is simply not applied; settings: speedGentle, issue #4 item 9)
+  if (!f.speedGentle) return 1;
   return clamp((lateral * f.lateral * f.wheelbase) / (jsMax(speed * speed, 1) * f.maxWheelAngle), 0.003, 1);
 }
 
 double analogSteer(const SteerFeel& f, double cur, double want, double speed, double dt, double quick) {
-  const double limit = lockFor(f, ANALOG_LATERAL, std::abs(speed));
+  // (the sensitivity scales the lock for every input: keys, the steering bar and a gamepad's stick – issue #4 item 8)
+  const double limit = clamp(lockFor(f, ANALOG_LATERAL, std::abs(speed)) * f.sens, 0.003, 1);
   return approach(cur, want * limit, dt * jsMin(jsMax(quick * limit, 0.05), f.rate));
 }
 

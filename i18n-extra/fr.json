@@ -152,5 +152,8 @@
   "signInfo.info": "Panneau d'indication : il vous renseigne sur la route ou l'itinéraire ; s'il fixe aussi une règle, respectez-la.",
   "signInfo.panel": "Panonceau : il limite ou complète le panneau au-dessus – par exemple une heure, une distance ou les véhicules concernés.",
   "v.planeCrash.title": "L'avion s'est écrasé",
-  "v.planeCrash.why": "Un crash met fin au vol. Posez-vous en douceur sur les roues principales, ailes à plat, et respectez les limites de vitesse de l'avion."
+  "v.planeCrash.why": "Un crash met fin au vol. Posez-vous en douceur sur les roues principales, ailes à plat, et respectez les limites de vitesse de l'avion.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

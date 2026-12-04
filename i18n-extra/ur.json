@@ -152,5 +152,8 @@
   "signInfo.info": "معلوماتی نشان: آگے کی سڑک یا راستے کے بارے میں بتاتا ہے؛ اگر کوئی اصول بھی دیتا ہو تو اس پر عمل کریں۔",
   "signInfo.panel": "اضافی تختی: یہ اوپر کے نشان کو محدود کرتی یا اس میں اضافہ کرتی ہے – مثلاً وقت، فاصلہ یا وہ گاڑیاں جن پر لاگو ہے۔",
   "v.planeCrash.title": "ہوائی جہاز گر کر تباہ ہو گیا",
-  "v.planeCrash.why": "حادثہ پرواز ختم کر دیتا ہے۔ پروں کو سیدھا رکھ کر مرکزی پہیوں پر آہستگی سے اتریں، اور ہوائی جہاز کی رفتار کی حدوں میں رہیں۔"
+  "v.planeCrash.why": "حادثہ پرواز ختم کر دیتا ہے۔ پروں کو سیدھا رکھ کر مرکزی پہیوں پر آہستگی سے اتریں، اور ہوائی جہاز کی رفتار کی حدوں میں رہیں۔",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

@@ -168,6 +168,8 @@ void Hud::showSettings(std::function<void()> back) {
   select(t("daylight"), s.daylight, {{"day", t("daylightDay")}, {"clock", t("daylightClock")}}, [sp](const std::string& v) { sp->daylight = v; });
   // steering sensitivity: how sharply A/D turn (0.5 gentle … 1 as built … 2 sharp)
   range(t("steerSensitivity"), (s.steerSensitivity - 0.5) / 1.5, [sp](double v) { sp->steerSensitivity = jsRound((0.5 + v * 1.5) * 100) / 100; });
+  // the speed-gentling: less lock at speed, switchable off (issue #4 items 8, 9)
+  check(t("speedGentle"), s.speedGentle, [sp](bool v) { sp->speedGentle = v; });
   // --- display ---
   goTab("display");
   // the picture

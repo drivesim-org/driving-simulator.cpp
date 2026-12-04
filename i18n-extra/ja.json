@@ -152,5 +152,8 @@
   "signInfo.info": "案内標識：この先の道路や経路について知らせます。規則も示している場合は、それに従ってください。",
   "signInfo.panel": "補助標識：上の標識を限定したり補足したりします――たとえば時間、距離、対象となる車両など。",
   "v.planeCrash.title": "飛行機が墜落しました",
-  "v.planeCrash.why": "墜落するとフライトは終わります。翼を水平に保って主輪からやさしく接地し、機体の速度制限を守りましょう。"
+  "v.planeCrash.why": "墜落するとフライトは終わります。翼を水平に保って主輪からやさしく接地し、機体の速度制限を守りましょう。",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

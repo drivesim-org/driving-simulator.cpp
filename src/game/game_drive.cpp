@@ -820,6 +820,12 @@ void Game::onAction(const std::string& a) {
     saveSettings(settings);
     hud->message(tr(settings.footView == "behind" ? "footViewBehind" : "footViewEyes", settings.lang));
   }
+  else if (a == "gentle" && state == "drive") {
+    // the speed-gentling of the steering on/off (issue #4 item 9): less lock at speed, or the full lock
+    settings.speedGentle = !settings.speedGentle;
+    saveSettings(settings);
+    hud->message(tr(settings.speedGentle ? "speedGentleOn" : "speedGentleOff", settings.lang));
+  }
   else if (a == "view" && state == "drive" && !walker && forklift) {
     // the forklift: from the side → the operator's seat → behind it → the free camera → …
     forklift->nextView();

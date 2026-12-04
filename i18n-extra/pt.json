@@ -152,5 +152,8 @@
   "signInfo.info": "Sinal de informação: informa sobre a via ou o caminho à frente; se também fixar uma regra, cumpra-a.",
   "signInfo.panel": "Placa adicional: limita ou completa o sinal por cima – por exemplo com um horário, uma distância ou os veículos a que se aplica.",
   "v.planeCrash.title": "O avião caiu",
-  "v.planeCrash.why": "Um acidente termina o voo. Aterre suavemente sobre as rodas principais, com as asas niveladas, e respeite os limites de velocidade do avião."
+  "v.planeCrash.why": "Um acidente termina o voo. Aterre suavemente sobre as rodas principais, com as asas niveladas, e respeite os limites de velocidade do avião.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

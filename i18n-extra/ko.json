@@ -152,5 +152,8 @@
   "signInfo.info": "안내 표지: 앞의 도로나 길에 대해 알려 줍니다; 규칙도 정하고 있다면 그것을 지키세요.",
   "signInfo.panel": "보조 표지: 위의 표지를 한정하거나 보충합니다 – 예를 들어 시간, 거리, 적용되는 차량 등.",
   "v.planeCrash.title": "비행기가 추락했습니다",
-  "v.planeCrash.why": "추락하면 비행이 끝납니다. 날개를 수평으로 유지한 채 주바퀴로 부드럽게 착지하고, 비행기의 속도 제한을 지키세요."
+  "v.planeCrash.why": "추락하면 비행이 끝납니다. 날개를 수평으로 유지한 채 주바퀴로 부드럽게 착지하고, 비행기의 속도 제한을 지키세요.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

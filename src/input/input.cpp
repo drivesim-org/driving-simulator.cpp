@@ -321,6 +321,8 @@ void Input::setSteering(double wheelbase, double maxWheelAngle, const SteerSpec*
     s.maxWheelAngle = maxWheelAngle;
     feel = steerFeel(&s, wheelbase, maxWheelAngle);
   } else feel = steerFeel(nullptr, wheelbase, maxWheelAngle);
+  // (the sensitivity and speed-gentling are read from the settings each frame in update(), so a
+  //  slider change or the hotkey takes effect at once for every input: issue #4 items 8, 9)
 }
 
 void Input::onAction(std::function<void(const Action& a)> fn) { actions.push_back(std::move(fn)); }
@@ -454,6 +456,7 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
     } else if (code == "KeyM") fire("map");
     else if (code == "KeyY") fire("mirror");
     else if (code == "KeyT") fire("reset");
+    else if (code == "KeyK") fire("gentle");   // the speed-gentling of the steering on/off (issue #4 item 9)
     else if (code == "Digit9") fire("service");
     else if (code == "Digit8") {
       // the wiper stalk one place on (Digit7 held: the washer, see `washer`)
@@ -492,6 +495,10 @@ Controls& Input::update(double dt, double speed, double selfAlign) {
   }
   const std::optional<Pad> pad = readPad();
   const double absSpeed = std::abs(speed);
+  // (the sensitivity and the speed-gentling are read each frame so a slider or the hotkey's
+  //  change takes effect at once, for every input: keys, the steering bar and a pad – issue #4 items 8, 9)
+  feel.sens = settings.steerSensitivity;
+  feel.speedGentle = settings.speedGentle;
   // the free camera, flown with the keys while Alt is held (the car rolls on by itself meanwhile)
   const bool fly = (freeCam && key({"AltLeft", "AltRight"})) || flyCam;
   if (fly) {
@@ -542,8 +549,6 @@ Controls& Input::update(double dt, double speed, double selfAlign) {
     // with a comfortable lateral acceleration at this speed – full lock at walking pace, a fraction
     // of a degree on the motorway – and wind it on within about half a second.
     // (hands off: the wheel centres itself when the car rolls, and stays put when it stands)
-    // the sensitivity is read here so a slider change takes effect at once
-    feel.sens = settings.steerSensitivity;
     c.steer = keySteer(feel, c.steer, (right ? 1 : 0) - (left ? 1 : 0), absSpeed, selfAlign, dt);
     const bool gas = !fly && key({"KeyW", "ArrowUp"});
     const bool brake = !fly && key({"KeyS", "ArrowDown"});

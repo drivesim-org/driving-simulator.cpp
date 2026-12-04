@@ -103,6 +103,43 @@ int main() {
     FS_OK(steerFeel(COMPACT_CAR_AUTOMATIC).sens == 1);
   }
 
+  // (issue #4 items 8, 9)
+  test("the sensitivity now scales the steering bar and a gamepad's stick too");
+  {
+    const double speed = 25;   // m/s – on the motorway, where the shaping bites
+    SteerFeel gentle = steerFeel(COMPACT_CAR_AUTOMATIC);
+    gentle.sens = 0.5;
+    SteerFeel sharp = steerFeel(COMPACT_CAR_AUTOMATIC);
+    sharp.sens = 2;
+    const double g = analogSteer(gentle, 0, 1, speed, 0.5, 4);
+    const double s = analogSteer(sharp, 0, 1, speed, 0.5, 4);
+    ok(g < s, "gentler sens gives less lock at speed: " + jsStr(g) + " < " + jsStr(s));
+    // …and never past full lock, however sharp
+    SteerFeel very = steerFeel(COMPACT_CAR_AUTOMATIC);
+    very.sens = 8;
+    ok(analogSteer(very, 0, 1, speed, 0.5, 4) <= 1, "never past full lock");
+  }
+
+  test("speed-gentling off: the full lock stays available at speed (settings speedGentle)");
+  {
+    const double speed = 30;   // m/s – where the gentle feel would leave only a sliver of lock
+    SteerFeel gentle = steerFeel(COMPACT_CAR_AUTOMATIC);
+    const double withIt = lockFor(gentle, ANALOG_LATERAL, speed);
+    gentle.speedGentle = false;
+    const double without = lockFor(gentle, ANALOG_LATERAL, speed);
+    // off: full lock at every speed; on: much reduced at speed
+    FS_OK(without == 1);
+    ok(withIt < 0.5, "the gentle feel reduces the lock at speed: " + jsStr(withIt));
+    // the keys honour it too: the lock they wind on toward reaches full (ramp over a few steps)
+    SteerFeel keys = steerFeel(COMPACT_CAR_AUTOMATIC);
+    keys.speedGentle = false;
+    double cur = 0;
+    for (int i = 0; i < 30; i++) cur = keySteer(keys, cur, 1, speed, 0, 0.5);
+    ok(cur >= 0.9, "the keys wind on to full lock at speed when gentling is off: " + jsStr(cur));
+    // the default feel has it on
+    FS_OK(steerFeel(COMPACT_CAR_AUTOMATIC).speedGentle);
+  }
+
   std::printf("steerfeel_test: ok\n");
   return 0;
 }

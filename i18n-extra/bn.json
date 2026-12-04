@@ -152,5 +152,8 @@
   "signInfo.info": "তথ্য চিহ্ন: সামনের রাস্তা বা পথ সম্পর্কে জানায়; যদি কোনো নিয়মও দেয়, তা মেনে চলুন।",
   "signInfo.panel": "অতিরিক্ত ফলক: উপরের চিহ্নটিকে সীমিত করে বা তাতে কিছু যোগ করে – যেমন সময়, দূরত্ব বা কোন যানবাহনের জন্য প্রযোজ্য।",
   "v.planeCrash.title": "বিমানটি বিধ্বস্ত হয়েছে",
-  "v.planeCrash.why": "দুর্ঘটনায় উড়ান শেষ হয়ে যায়। ডানা সমান রেখে মূল চাকায় আলতোভাবে নামুন, এবং বিমানের গতিসীমার মধ্যে থাকুন।"
+  "v.planeCrash.why": "দুর্ঘটনায় উড়ান শেষ হয়ে যায়। ডানা সমান রেখে মূল চাকায় আলতোভাবে নামুন, এবং বিমানের গতিসীমার মধ্যে থাকুন।",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

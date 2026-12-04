@@ -152,5 +152,8 @@
   "signInfo.info": "Biển chỉ dẫn: cho bạn biết về con đường hoặc lộ trình phía trước; nếu biển còn đặt ra quy định, hãy tuân theo.",
   "signInfo.panel": "Biển phụ: giới hạn hoặc bổ sung cho biển phía trên – chẳng hạn thời gian, khoảng cách hoặc loại xe áp dụng.",
   "v.planeCrash.title": "Máy bay đã rơi",
-  "v.planeCrash.why": "Một vụ rơi sẽ kết thúc chuyến bay. Hạ cánh nhẹ nhàng bằng các bánh chính với cánh thăng bằng, và giữ trong giới hạn tốc độ của máy bay."
+  "v.planeCrash.why": "Một vụ rơi sẽ kết thúc chuyến bay. Hạ cánh nhẹ nhàng bằng các bánh chính với cánh thăng bằng, và giữ trong giới hạn tốc độ của máy bay.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

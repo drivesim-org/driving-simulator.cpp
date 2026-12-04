@@ -152,5 +152,8 @@
   "signInfo.info": "Segnale di indicazione: ti informa sulla strada o sul percorso; se stabilisce anche una regola, rispettala.",
   "signInfo.panel": "Pannello integrativo: limita o completa il segnale sopra – ad esempio con un orario, una distanza o i veicoli a cui si applica.",
   "v.planeCrash.title": "L'aereo si è schiantato",
-  "v.planeCrash.why": "Uno schianto pone fine al volo. Tocca terra dolcemente sulle ruote principali, con le ali livellate, e rispetta i limiti di velocità dell'aereo."
+  "v.planeCrash.why": "Uno schianto pone fine al volo. Tocca terra dolcemente sulle ruote principali, con le ali livellate, e rispetta i limiti di velocità dell'aereo.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

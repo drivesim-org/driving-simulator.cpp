@@ -152,5 +152,8 @@
   "signInfo.info": "Informativní značka: informuje o silnici nebo cestě před tebou; pokud zároveň stanoví pravidlo, dodržuj ho.",
   "signInfo.panel": "Dodatková tabulka: omezuje nebo doplňuje značku nad ní – například čas, vzdálenost nebo vozidla, pro která platí.",
   "v.planeCrash.title": "Letadlo havarovalo",
-  "v.planeCrash.why": "Havárie ukončí let. Dosedněte jemně na hlavní kola s vodorovnými křídly a dodržujte rychlostní omezení letadla."
+  "v.planeCrash.why": "Havárie ukončí let. Dosedněte jemně na hlavní kola s vodorovnými křídly a dodržujte rychlostní omezení letadla.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

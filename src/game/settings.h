@@ -170,9 +170,14 @@ struct Settings {
   /**
    * how sharply A/D turn for a given speed (settings: a slider):
    * 1 the feel as built, above 1 sharper, below 1 gentler (input/steerfeel.ts).
-   * A key-steering feel only – a real wheel keeps its own shape.
+   * Applies to every input (keys, the steering bar and a gamepad's stick).
    */
   double steerSensitivity = 1;
+  /**
+   * the steering asks for less lock the faster the vehicle goes (the gentle feel of a road
+   * car; input/steerfeel.ts lockFor).  Off: full lock at every speed.  Issue #4 items 8, 9.
+   */
+  bool speedGentle = true;
   /** on foot: through one's own eyes, or seen from behind (the camera key switches) ('eyes' | 'behind') */
   std::string footView = "eyes";
   /** how one walks (game/walkmodes.ts): 'auto' – the classic way on a touch screen, as before with keys –, the classic way (stick or W A S D, look by dragging), as before 1.7.0 (pedals and bar, A D turn), or tap to walk ('auto' | 'classic' | 'tank' | 'tap') */

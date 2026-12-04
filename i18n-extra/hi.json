@@ -152,5 +152,8 @@
   "signInfo.info": "सूचना संकेत: आगे की सड़क या रास्ते के बारे में बताता है; अगर साथ में कोई नियम भी देता है, तो उसका पालन करें।",
   "signInfo.panel": "अतिरिक्त पट्टी: यह ऊपर के संकेत को सीमित करती है या उसमें जोड़ती है – जैसे समय, दूरी या किन वाहनों पर लागू है।",
   "v.planeCrash.title": "विमान दुर्घटनाग्रस्त हो गया",
-  "v.planeCrash.why": "दुर्घटना से उड़ान समाप्त हो जाती है। पंख सीधे रखकर मुख्य पहियों पर धीरे से उतरें, और विमान की गति सीमाओं के भीतर रहें।"
+  "v.planeCrash.why": "दुर्घटना से उड़ान समाप्त हो जाती है। पंख सीधे रखकर मुख्य पहियों पर धीरे से उतरें, और विमान की गति सीमाओं के भीतर रहें।",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

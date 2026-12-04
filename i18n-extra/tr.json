@@ -152,5 +152,8 @@
   "signInfo.info": "Bilgi işareti: ilerideki yol ya da güzergâh hakkında bilgi verir; bir kural da koyuyorsa ona uyun.",
   "signInfo.panel": "Ek levha: üstündeki işareti sınırlar ya da tamamlar – örneğin bir saat, bir mesafe ya da geçerli olduğu araçlar.",
   "v.planeCrash.title": "Uçak düştü",
-  "v.planeCrash.why": "Bir kaza uçuşu sona erdirir. Kanatlar düzken ana tekerlekler üzerine yumuşakça teker koyun ve uçağın hız sınırları içinde kalın."
+  "v.planeCrash.why": "Bir kaza uçuşu sona erdirir. Kanatlar düzken ana tekerlekler üzerine yumuşakça teker koyun ve uçağın hız sınırları içinde kalın.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

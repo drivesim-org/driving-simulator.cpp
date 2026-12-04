@@ -152,5 +152,8 @@
   "signInfo.info": "Tájékoztató tábla: az előtted lévő útról vagy irányról tájékoztat; ha szabályt is ad, tartsd be.",
   "signInfo.panel": "Kiegészítő tábla: a fölötte lévő táblát szűkíti vagy kiegészíti – például idővel, távolsággal vagy azokkal a járművekkel, amelyekre vonatkozik.",
   "v.planeCrash.title": "A repülőgép lezuhant",
-  "v.planeCrash.why": "A lezuhanás véget vet a repülésnek. Szálljon le finoman a főfutókra, vízszintes szárnyakkal, és tartsa be a repülőgép sebességkorlátait."
+  "v.planeCrash.why": "A lezuhanás véget vet a repülésnek. Szálljon le finoman a főfutókra, vízszintes szárnyakkal, és tartsa be a repülőgép sebességkorlátait.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

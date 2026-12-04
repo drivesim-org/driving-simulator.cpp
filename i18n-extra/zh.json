@@ -152,5 +152,8 @@
   "signInfo.info": "指路标志：告诉你前方道路或路线的信息；如同时规定了规则，请遵守。",
   "signInfo.panel": "辅助标志：限定或补充其上方的标志——例如时间、距离或适用的车辆。",
   "v.planeCrash.title": "飞机坠毁了",
-  "v.planeCrash.why": "坠毁会结束飞行。保持机翼水平，用主轮轻柔接地，并遵守飞机的速度限制。"
+  "v.planeCrash.why": "坠毁会结束飞行。保持机翼水平，用主轮轻柔接地，并遵守飞机的速度限制。",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

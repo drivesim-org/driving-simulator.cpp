@@ -117,7 +117,7 @@ bool oneOf(double v, const std::vector<double>& numbers) { return std::find(numb
 /** every setting by its name (and the two that are settings no more, or not always there) */
 const char* const KNOWN[] = {"lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "arcadeDrive",      "evenRoads",      "fuelSim",
                              "evenTerrain",  "beamAssist",     "daylight",     "fuelKey",      "weather",      "season",          "flightAssist",     "music",
-                             "musicVolume",  "runSpeed",       "steerSensitivity", "footView", "walkControls", "teleportTap",     "editor",           "editorSave", "editorUseMine", "editorAuthor", "editorLicenceOk", "devMap",           "devMapFetch",
+                             "musicVolume",  "runSpeed",       "steerSensitivity", "speedGentle", "footView", "walkControls", "teleportTap",     "editor",           "editorSave", "editorUseMine", "editorAuthor", "editorLicenceOk", "devMap",           "devMapFetch",
                              "devMapRepo",   "devMapRam",      "devMapProgress", "tramSet",    "menuStyle",    "tourPrefs",       "view",             "cabinOpacity",
                              "lastStart",    "quality",        "graphics",     "uiScale",      "pixelCap",     "render3d",        "mirrors",          "hudRules",
                              "signalTimers", "queueLabels",    "hudGear",      "voice",        "volume",       "traffic",         "drawDistance",     "wheel",
@@ -150,6 +150,7 @@ Settings merge(const Json& parsed) {
   take(parsed, "musicVolume", s.musicVolume);
   take(parsed, "runSpeed", s.runSpeed);
   take(parsed, "steerSensitivity", s.steerSensitivity);
+  take(parsed, "speedGentle", s.speedGentle);
   take(parsed, "footView", s.footView);
   take(parsed, "walkControls", s.walkControls);
   take(parsed, "teleportTap", s.teleportTap);
@@ -428,6 +429,7 @@ std::string textOf(const Settings& s) {
   num("musicVolume", s.musicVolume);
   num("runSpeed", s.runSpeed);
   num("steerSensitivity", s.steerSensitivity);
+  flag("speedGentle", s.speedGentle);
   str("footView", s.footView);
   str("walkControls", s.walkControls);
   flag("teleportTap", s.teleportTap);

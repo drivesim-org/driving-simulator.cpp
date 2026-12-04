@@ -152,5 +152,8 @@
   "signInfo.info": "علامة إرشادية: تخبرك عن الطريق أو المسار أمامك؛ وإن وضعت قاعدة أيضًا فالتزم بها.",
   "signInfo.panel": "لوحة إضافية: تُقيّد العلامة التي فوقها أو تُكملها – مثل وقت أو مسافة أو المركبات التي تنطبق عليها.",
   "v.planeCrash.title": "تحطّمت الطائرة",
-  "v.planeCrash.why": "التحطّم يُنهي الرحلة. المس الأرض برفق على العجلات الرئيسية والجناحان مستويان، والتزم بحدود سرعة الطائرة."
+  "v.planeCrash.why": "التحطّم يُنهي الرحلة. المس الأرض برفق على العجلات الرئيسية والجناحان مستويان، والتزم بحدود سرعة الطائرة.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

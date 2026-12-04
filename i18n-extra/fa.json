@@ -152,5 +152,8 @@
   "signInfo.info": "تابلوی اطلاعاتی: دربارهٔ جاده یا مسیر پیش رو اطلاع می‌دهد؛ اگر قاعده‌ای هم تعیین کند، رعایتش کنید.",
   "signInfo.panel": "تابلوی تکمیلی: تابلوی بالای خود را محدود یا کامل می‌کند – مثلاً با زمان، فاصله یا وسایل نقلیه‌ای که شامل آن‌ها می‌شود.",
   "v.planeCrash.title": "هواپیما سقوط کرد",
-  "v.planeCrash.why": "سقوط پرواز را به پایان می‌رساند. با بال‌های تراز، به‌آرامی روی چرخ‌های اصلی فرود بیایید و در محدودهٔ سرعت‌های مجاز هواپیما بمانید."
+  "v.planeCrash.why": "سقوط پرواز را به پایان می‌رساند. با بال‌های تراز، به‌آرامی روی چرخ‌های اصلی فرود بیایید و در محدودهٔ سرعت‌های مجاز هواپیما بمانید.",
+  "speedGentle": "Steering gentler at speed (less lock the faster you go)",
+  "speedGentleOn": "Steering is gentler at speed again",
+  "speedGentleOff": "Steering is no longer gentler at speed"
 }

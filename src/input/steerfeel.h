@@ -66,9 +66,16 @@ struct SteerFeel {
    * how sharply the keys turn for a given speed (settings: steerSensitivity):
    * 1 the feel as built, 2 twice the lock at the same speed (sharper), 0.5 half
    * (gentler).  Scales the lock the keys ask for; the vehicle's own limits and
-   * the lateral shaping still hold.
+   * the lateral shaping still hold.  Applies to every input (keys, the bar and
+   * a gamepad's stick alike).
    */
   double sens = 1;
+  /**
+   * the steering asks for less lock the faster the vehicle goes (the gentle
+   * feel of a road car; settings: speedGentle).  Off: the full lock stays
+   * available at every speed, the vehicle's own limits still holding.
+   */
+  bool speedGentle = true;
 };
 
 /** what of a car's lateral acceleration a lorry is given */
