@@ -251,6 +251,8 @@ class Hud {
   std::function<void()> onSettingsChanged = [] {};
   /** the tilt steering was switched (ui/tiltsteer.ts): asked for from the toggle's gesture (iOS asks permission there) */
   std::function<Task<void>(bool on)> onTiltSteer = [](bool) -> Task<void> { co_return; };
+  /** "Connect a joystick" was pressed (issue #4 item 1): WebHID asks for the device (a user gesture) */
+  std::function<Task<bool>()> onHidConnect = []() -> Task<bool> { co_return false; };
   /** the autopilot's stop was pressed: take over / end the drive the autopilot was doing (game.ts endDemo) */
   std::function<void()> onStopAutopilot = [] {};
   /** "Account / server" in the settings and "Play together" in the pause menu (net/online.ts; null: not offered) */

@@ -161,5 +161,37 @@ struct Gamepad {
 };
 std::vector<Gamepad> gamepads();
 
+// ---------------------------------------------------------------------------
+// WebHID (issue #4 item 1): joysticks the Gamepad API maps badly – a raw channel.
+// The browser asks the player to choose a device (navigator.hid.requestDevice),
+// reads its reports and hands the raw bytes to the C++ (platform/web/hid_web.cpp),
+// which parses them by the device's report descriptor (hidreport.h).
+// The native host has none of this: the functions answer "no device".
+// ---------------------------------------------------------------------------
+
+/** One HID device as the browser lists it (navigator.hid.getDevices). */
+struct HidDevice {
+  int index = 0;
+  int vendorId = 0;
+  int productId = 0;
+  std::string name;
+  bool opened = false;
+};
+
+/** Is the WebHID API there at all (navigator.hid)? */
+bool hidAvailable();
+/** The devices the browser already knows (and the ones the player chose earlier). */
+Task<std::vector<HidDevice>> hidDevices();
+/** Ask the player to choose a device (a user gesture; the browser asks for permission). */
+Task<std::vector<HidDevice>> hidRequest();
+/** Open the device with this index of the list and start reading its reports. */
+Task<bool> hidOpen(int index);
+/** Close it. */
+void hidClose();
+/** The report descriptor of the opened device, as text (a first look at a new device). */
+Task<std::string> hidDescriptor();
+/** The last report of the opened device: its bytes (may be empty).  Cleared by reading. */
+std::vector<uint8_t> hidTakeReport();
+
 }  // namespace plat
 }  // namespace fs

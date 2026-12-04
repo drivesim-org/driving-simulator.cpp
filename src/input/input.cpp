@@ -3,6 +3,7 @@
 #include "input/input.h"
 
 #include <cmath>
+#include <cctype>
 #include <numbers>
 
 #include "core/js.h"
@@ -257,6 +258,13 @@ Input::Flight Input::flightInput() {
     pitch += pad->pitch;
     throttle += pad->throttle - pad->brake;
     brake = jsMax(brake, pad->brake);
+  } else if (pad && pad->kind == "hid") {
+    // (a HID joystick (issue #4 item 1): its X is the roll, its Y the pitch, its
+    //  throttle wheel the engine; its buttons 9…11 are the brakes on the ground)
+    roll += pad->steer;
+    pitch += pad->pitch;
+    throttle += pad->clutch * 2 - 1;   // (the wheel: 0…1 → −1…1)
+    brake = jsMax(brake, pad->starter ? 1.0 : 0.0);
   }
   return Flight{clamp(pitch, -1, 1), clamp(roll, -1, 1), clamp(yaw, -1, 1), clamp(throttle, -1, 1), clamp(brake, 0, 1)};
 }
@@ -627,6 +635,11 @@ Controls& Input::update(double dt, double speed, double selfAlign) {
 bool Input::anyDrivingKey() const { return key({"KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"}); }
 
 std::optional<Input::Pad> Input::readPad() {
+  // (a HID joystick the player opened through WebHID comes first: its own descriptor
+  //  says which bit is what, so its layout is the device's, not the browser's guess)
+  if (hidOpen_) {
+    if (const std::optional<Pad> hid = readHidPad()) return hid;
+  }
   // (plat::getGamepads lists the pads that are connected – none where the browser has no gamepads at all: the first is the one)
   const std::vector<plat::GamepadState> pads = plat::getGamepads();
   if (pads.empty()) return std::nullopt;
@@ -675,6 +688,69 @@ std::optional<Input::Pad> Input::readPad() {
   p.starter = at(buttons, 9);
   p.horn = at(buttons, 10);
   p.buttons = std::move(buttons);
+  return p;
+}
+
+/**
+ * Open the player's HID joystick (issue #4 item 1).  navigator.hid.requestDevice
+ * is a user gesture, so this runs from a settings button (as the tilt steering's
+ * permission does); its report descriptor says which bit of a report is what
+ * (input/hidreport.h) – from then on every report is read into a Pad of "hid".
+ */
+Task<bool> Input::openHid() {
+  if (!plat::hidAvailable()) co_return false;
+  const std::vector<plat::HidDevice> devices = co_await plat::hidRequest();
+  if (devices.empty()) co_return false;
+  // (the first one is the one the player just chose)
+  if (!co_await plat::hidOpen(devices.front().index)) co_return false;
+  const std::string text = co_await plat::hidDescriptor();
+  hid::Layout layout;
+  if (!text.empty()) {
+    // (the descriptor comes as hex bytes, as the browser reports it)
+    std::vector<uint8_t> bytes;
+    for (size_t i = 0; i + 1 < text.size();) {
+      while (i < text.size() && !std::isxdigit(static_cast<unsigned char>(text[i]))) i++;
+      if (i + 1 >= text.size()) break;
+      bytes.push_back(static_cast<uint8_t>(std::stoi(text.substr(i, 2), nullptr, 16)));
+      i += 2;
+    }
+    layout = hid::parseDescriptor(bytes.data(), static_cast<int>(bytes.size()));
+  }
+  if (!layout.ok) {
+    // (no descriptor: the reports are still read – the axes by their order, as a fallback)
+    plat::hidClose();
+    co_return false;
+  }
+  hidLayout_ = std::move(layout);
+  hidOpen_ = true;
+  hidHave_ = false;
+  co_return true;
+}
+
+/** A HID joystick's report as a Pad ('hid'): null while no report has come. */
+std::optional<Input::Pad> Input::readHidPad() {
+  if (!hidOpen_) return std::nullopt;
+  const std::vector<uint8_t> report = plat::hidTakeReport();
+  if (!report.empty()) {
+    hidReading_ = hid::readReport(hidLayout_, report.data(), static_cast<int>(report.size()));
+    hidHave_ = true;
+  }
+  if (!hidHave_) return std::nullopt;
+  Pad p;
+  p.kind = "hid";
+  const hid::Reading& r = hidReading_;
+  // (the axes, as the layout lists them: the Attack 3's are X, Y, Z – the throttle)
+  const auto axis = [&](size_t i) { return i < r.axes.size() ? r.axes[i] : 0.5; };
+  p.steer = axis(0) * 2 - 1;              // X: 0…1 → −1…1
+  p.pitch = 1 - axis(1) * 2;              // Y: up is the lower value
+  p.clutch = axis(2);                     // Z: the throttle wheel (0…1)
+  p.throttle = 0;
+  p.brake = 0;
+  p.lookX = 0;
+  // (the buttons, in the order the descriptor lists them: 11 on the Attack 3)
+  p.buttons = r.buttons;
+  p.starter = r.buttons.size() > 9 && r.buttons[9];
+  p.horn = r.buttons.size() > 10 && r.buttons[10];
   return p;
 }
 

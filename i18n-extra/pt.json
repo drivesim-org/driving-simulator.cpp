@@ -160,5 +160,8 @@
   "confirmBack": "Ask before the back button leaves the drive",
   "backAsk": "Leave the drive and go back to the menu?",
   "edgeAsk": "The road runs out here. Keep driving into {name}?",
-  "edgePrompt": "At the map's edge, ask before driving into the next region"
+  "edgePrompt": "At the map's edge, ask before driving into the next region",
+  "hidConnect": "Connect a joystick (WebHID)",
+  "hidConnected": "Joystick connected",
+  "hidFailed": "No joystick was connected"
 }

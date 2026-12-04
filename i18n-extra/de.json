@@ -160,5 +160,8 @@
   "confirmBack": "Vor dem Verlassen der Fahrt nachfragen (Zurück-Taste)",
   "backAsk": "Die Fahrt verlassen und zurück zum Menü?",
   "edgeAsk": "Hier läuft die Straße aus. Weiterfahren nach {name}?",
-  "edgePrompt": "Am Kartenrand vor dem Weiterfahren in die nächste Region fragen"
+  "edgePrompt": "Am Kartenrand vor dem Weiterfahren in die nächste Region fragen",
+  "hidConnect": "Joystick verbinden (WebHID)",
+  "hidConnected": "Joystick verbunden",
+  "hidFailed": "Kein Joystick verbunden"
 }

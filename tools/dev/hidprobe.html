@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only
+  A first look at a HID joystick through WebHID (issue #4 item 1): one click chooses the
+  device, opens it, prints what the Gamepad API says of it and streams its raw reports.
+  The report descriptor says which byte is which; here the bytes are shown as they come,
+  so the game's parser (hidreport.h) can be written against the real device.
+
+  Not a part of the game: a page beside it, opened by hand (tools/dev/hidprobe.mjs serves it).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>WebHID probe – DriveSim</title>
+  <style>
+    body { font: 14px/1.5 ui-monospace, monospace; background: #0d1117; color: #c9d1d9; margin: 24px; }
+    h1 { font-size: 16px; } h2 { font-size: 13px; margin: 14px 0 4px; color: #8b949e; }
+    button { font: inherit; padding: 8px 14px; margin: 4px 4px 4px 0; background: #238636; color: #fff; border: 1px solid #2ea043; border-radius: 6px; cursor: pointer; }
+    button:disabled { opacity: .4; cursor: default; }
+    #log { white-space: pre-wrap; background: #010409; border: 1px solid #30363d; border-radius: 6px; padding: 10px; min-height: 60px; margin-top: 10px; }
+    #reports { white-space: pre; background: #010409; border: 1px solid #30363d; border-radius: 6px; padding: 10px; height: 340px; overflow-y: auto; font-size: 12px; }
+    .ok { color: #3fb950; } .bad { color: #f85149; } .dim { color: #8b949e; }
+    .hint { color: #d29922; }
+  </style>
+</head>
+<body>
+  <h1>WebHID probe</h1>
+  <p class="dim">Chrome/Edge. Press one button on the joystick first, then click the green button once and accept the permission.</p>
+  <button id="go">Choose + open the joystick</button>
+  <div id="log"><span class="dim">nothing yet</span></div>
+  <h2>Raw reports (hex, newest first)</h2>
+  <div id="reports"></div>
+
+  <script>
+    const logEl = document.getElementById('log');
+    const repEl = document.getElementById('reports');
+    const say = (s, cls = '') => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = s; logEl.append(d); };
+    const ATTACK3 = { vendorId: 0x046d, productId: 0xc214 };
+    let device = null;
+
+    const supported = () => !!(navigator.hid && navigator.hid.getDevices);
+    if (!supported()) say('navigator.hid is missing (Firefox/Safari, or not a secure context).', 'bad');
+
+    // one click: ask, open, print the gamepad view, stream the reports
+    async function go() {
+      logEl.textContent = '';
+      if (!supported()) return;
+      say('asking the browser for the device…', 'dim');
+      let devs;
+      try {
+        devs = await navigator.hid.requestDevice({ filters: [ATTACK3] });
+      } catch (e) { say('requestDevice: ' + e, 'bad'); return; }
+      device = devs[0];
+      if (!device) { say('no device chosen', 'bad'); return; }
+      say(`chosen: 0x${device.vendorId.toString(16)}:0x${device.productId.toString(16)} ${device.productName}`, 'ok');
+      try {
+        if (!device.opened) await device.open();
+      } catch (e) { say('open: ' + e, 'bad'); return; }
+      say('opened – move the stick and press buttons', 'ok');
+
+      device.addEventListener('inputreport', (ev) => {
+        const b = ev.data;
+        const hex = Array.from(new Uint8Array(b.buffer, b.byteOffset, b.byteLength)).map((x) => x.toString(16).padStart(2, '0')).join(' ');
+        const row = document.createElement('div');
+        row.textContent = `id=${String(ev.reportId).padStart(3)} len=${String(b.byteLength).padStart(2)}  ${hex}`;
+        repEl.prepend(row);
+        while (repEl.children.length > 300) repEl.lastChild.remove();
+      });
+
+      // the Gamepad API's view of the same device (mapping "" = the raw layout WebHID is for)
+      const p = [...navigator.getGamepads()].find((x) => x);
+      say('— gamepad view —', 'dim');
+      if (p) {
+        say(`id: ${p.id}`);
+        say(`mapping: ${p.mapping || '(empty – non-standard layout)'}`, p.mapping ? 'ok' : 'hint');
+        say(`axes: ${p.axes.length}  [${p.axes.map((a) => a.toFixed(3)).join(', ')}]`);
+        say(`buttons: ${p.buttons.length}`);
+      } else say('(no gamepad reported yet – press a button)', 'dim');
+      say('watch the raw reports below as you move it.', 'dim');
+    }
+
+    document.getElementById('go').onclick = go;
+  </script>
+</body>
+</html>

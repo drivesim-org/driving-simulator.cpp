@@ -17,8 +17,10 @@
 #include <vector>
 
 #include "input/camzoom.h"
+#include "input/hidreport.h"
 #include "input/steerfeel.h"
 #include "platform/dom.h"
+#include "core/task.h"
 
 namespace fs {
 
@@ -254,6 +256,17 @@ class Input {
    */
   Controls& update(double dt, double speed, double selfAlign);
 
+  // ---- a HID joystick through WebHID (issue #4 item 1) ----
+  /**
+   * Open the player's HID joystick (navigator.hid.requestDevice – a user gesture,
+   * so this runs from a settings button, as the tilt steering's permission does).
+   * Its report descriptor gives the layout (input/hidreport.h); from then on each
+   * report is read into a Pad of kind "hid".  False: no WebHID, or nothing chosen.
+   */
+  Task<bool> openHid();
+  /** The joystick's layout, once it is open (null: none). */
+  const hid::Layout* hidLayout() const { return hidOpen_ ? &hidLayout_ : nullptr; }
+
  private:
   /** what a gamepad says now ('standard' | 'wheel') */
   struct Pad {
@@ -318,6 +331,15 @@ class Input {
   bool anyDrivingKey() const;
   std::optional<Pad> readPad();
   void applyPadButtons(const std::vector<bool>& buttons, bool wheel);
+  /** A HID joystick's report as a Pad ('hid'): null while no report has come. */
+  std::optional<Pad> readHidPad();
+  /** the HID device is open, and what its descriptor says of it */
+  bool hidOpen_ = false;
+  hid::Layout hidLayout_;
+  /** the last report's reading (axes 0…1, buttons), kept between frames */
+  hid::Reading hidReading_;
+  /** false until the first report has been read */
+  bool hidHave_ = false;
 };
 
 }  // namespace fs

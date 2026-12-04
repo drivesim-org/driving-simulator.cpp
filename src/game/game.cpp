@@ -793,6 +793,8 @@ Task<void> Game::boot(URLSearchParams q) {
   dom::window().on("pagehide", [this](dom::Event&) { path->save(); });
   hud->onSettingsChanged = [this] { applySettings(); };
   hud->onTiltSteer = [this](bool on) { return setTiltSteer(on); };
+  // (issue #4 item 1: a HID joystick through WebHID – opened from the settings' gesture)
+  hud->onHidConnect = [this]() -> Task<bool> { return input->openHid(); };
   // (the autopilot's stop button: the player takes over the drive it was doing)
   hud->onStopAutopilot = [this] {
     if (demo) endDemo("taken");

@@ -44,6 +44,14 @@ static Task<void> tiltSteerSwitched(Hud* hud, Settings* s, bool on) {
   run(hud->onSettingsChanged);
 }
 
+/** "Connect a joystick" (issue #4 item 1): WebHID asks for the device from this gesture. */
+static Task<void> hidConnect(Hud* hud, const std::string& onOk, const std::string& onFail) {
+  const std::function<Task<bool>()> ask = hud->onHidConnect;
+  const bool ok = co_await ask();
+  hud->message(ok ? onOk : onFail);
+  run(hud->onSettingsChanged);
+}
+
 void Hud::showSettings(std::function<void()> back) {
   Settings& s = settings;
   El o = el("div", "overlay");
@@ -310,6 +318,15 @@ void Hud::showSettings(std::function<void()> back) {
   }
   check(t("keyHints"), s.keyHints, [sp](bool v) { sp->keyHints = v; });
   check(t("showFps"), s.showFps, [sp](bool v) { sp->showFps = v; });
+  // (issue #4 item 1: a HID joystick through WebHID – the gesture the browser asks its permission on)
+  {
+    El b = el("button", "btn ghost", t("hidConnect"));
+    b.type("button");
+    const std::string okText = t("hidConnected");
+    const std::string failText = t("hidFailed");
+    b.onclick([this, okText, failText] { hidConnect(this, okText, failText).detach(); });
+    target.append(b);
+  }
   // (issue #4 item 3: a full-screen button beside the ⋯ button on a touch screen)
   check(t("fullscreenButton"), s.fullscreenButton, [sp](bool v) { sp->fullscreenButton = v; });
   // (issue #4 item 2: the back button asks before it leaves the drive)

@@ -426,6 +426,15 @@ void vibrate(double) {}
 bool online() { return true; }
 std::vector<Gamepad> gamepads() { return {}; }
 
+// (WebHID is the browser's: this machine has none of it – no devices, no reports)
+bool hidAvailable() { return false; }
+Task<std::vector<HidDevice>> hidDevices() { co_return std::vector<HidDevice>{}; }
+Task<std::vector<HidDevice>> hidRequest() { co_return std::vector<HidDevice>{}; }
+Task<bool> hidOpen(int) { co_return false; }
+void hidClose() {}
+Task<std::string> hidDescriptor() { co_return std::string(); }
+std::vector<uint8_t> hidTakeReport() { return {}; }
+
 namespace native {
 
 void mount(const std::string& prefix, const std::string& dir) { host().mounts.emplace_back(prefix, dir); }
