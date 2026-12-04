@@ -70,6 +70,9 @@
 #include "ui/screentap.h"
 #include "ui/tiltsteer.h"
 #include "game/spawncar.h"
+#include "game/startat.h"
+#include "ui/hud_parts.h"
+#include "world/regions.h"
 #include "platform/intl.h"
 #include "ui/touchstick.h"
 #include "ui/worldtap.h"
@@ -932,8 +935,11 @@ void Game::updateVisuals(double dt) {
     else if (c.throttle > 0.1 && std::abs(kmh) < 2 && (s.automatic ? c.gear == -2 || c.gear == 0 : v.gear == 0)) say(s.automatic ? "selectDrive" : "selectGear", "KeyE");
     else {
       Lane* lane = currentLane();
-      if (lane && lane->to->ctrl == CTRL_MAP_END && lane->len - laneFront() < 120) tip = tr("offMap", lang);
-      else if (!ctx.onRoad && std::abs(kmh) < 3 && time - lastGood.t > 6) say("resetHint", "KeyT");
+      if (lane && lane->to->ctrl == CTRL_MAP_END && lane->len - laneFront() < 120) {
+        tip = tr("offMap", lang);
+        // (issue #4 item 10: at the map's edge, ask whether to keep driving into the region that lies next)
+        edgeCheck();
+      } else if (!ctx.onRoad && std::abs(kmh) < 3 && time - lastGood.t > 6) say("resetHint", "KeyT");
     }
   }
   const std::string gearText =
@@ -1451,6 +1457,51 @@ std::string Game::debugInfo() {
   w.endObject();
   w.endObject();
   return w.take();
+}
+
+/**
+ * At the edge of the loaded map, ask whether to keep driving into the region that lies next
+ * (issue #4 item 10).  Called from frameStep while the tip "the road runs out" shows (the lane's
+ * `CTRL_MAP_END`): once per drive, only when the setting asks for it, and only when the index of
+ * regions is there (offline: nothing is offered).  The next region is the one whose box holds the
+ * point a little further on – the direction the car drives – and which is not the region loaded now.
+ * "Yes" is the same jump as the big map's "Put the car here" (game/startat.h): the region is chosen,
+ * a place just inside it is kept, the page reloads there.
+ */
+void Game::edgeCheck() {
+  if (!settings.edgePrompt || edgeOffered) return;
+  if (state != "drive") return;
+  // (the index of regions is read once: null while it is being read, and after it failed)
+  if (!edgeIndex.valid()) {
+    edgeIndex = [](std::string base) -> Task<std::optional<RegionIndex>> { co_return co_await loadRegionIndex(std::move(base)); }(plat::locationBase());
+    return;
+  }
+  if (edgeIndex.done() && !edgeIndex.get()) return;   // (offline or unreadable: never offer)
+  if (!edgeIndex.done()) return;                      // (still being read: next frame)
+  const std::optional<RegionIndex>& index = edgeIndex.get();
+  if (!index) return;
+  // where the car is and the way it drives (a little further on, where the next region would be)
+  const double x = mpos[0];
+  const double z = mpos[2];
+  const double yaw = vehicle ? vehicle->yaw : 0;
+  const double nx = x + std::sin(yaw) * 60;
+  const double nz = z + std::cos(yaw) * 60;
+  const Region* next = regionAt(&*index, nx, nz);
+  if (!next || next->id == app.regionId) return;         // (no region there, or the one already loaded)
+  edgeOffered = true;
+  if (!plat::confirm(tr("edgeAsk", settings.lang, {{"name", next->name}}))) return;
+  // a place just inside the next region, the way the car drives (its own place if it is already there)
+  SpawnJson here;
+  here.name = tr("mapPlace", settings.lang);
+  here.x = boxContains(next->box, nx, nz) ? nx : next->box[0] + (next->box[2] - next->box[0]) * 0.5;
+  here.z = boxContains(next->box, nx, nz) ? nz : next->box[1] + (next->box[3] - next->box[1]) * 0.5;
+  here.yaw = yaw;
+  here.kind = "street";
+  saveStartAt(next->id, here);
+  settings.region = next->id;
+  settings.regionAsked = true;
+  saveSettings(settings);
+  plat::reload();
 }
 
 }  // namespace fs

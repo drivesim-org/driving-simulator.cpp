@@ -1197,6 +1197,8 @@ R"FSLANG({
 "fullscreenButton":"Vollbild-Taste neben der ⋯-Taste (Touch-Screens)",
 "confirmBack":"Vor dem Verlassen der Fahrt nachfragen (Zurück-Taste)",
 "backAsk":"Die Fahrt verlassen und zurück zum Menü?",
+"edgeAsk":"Hier läuft die Straße aus. Weiterfahren nach {name}?",
+"edgePrompt":"Am Kartenrand vor dem Weiterfahren in die nächste Region fragen",
 "wasm":"Schnelleres Rechnen (WebAssembly)",
 "wasm.auto":"Automatisch: WebAssembly, wo der Browser es hat",
 "wasm.missing":"Automatisch: dieser Browser hat kein WebAssembly – JavaScript",

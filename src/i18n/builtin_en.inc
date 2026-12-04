@@ -1197,6 +1197,8 @@ R"FSLANG({
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "confirmBack":"Ask before the back button leaves the drive",
 "backAsk":"Leave the drive and go back to the menu?",
+"edgeAsk":"The road runs out here. Keep driving into {name}?",
+"edgePrompt":"At the map's edge, ask before driving into the next region",
 "wasm":"Faster computing (WebAssembly)",
 "wasm.auto":"Automatic: WebAssembly where the browser has it",
 "wasm.missing":"Automatic: this browser has no WebAssembly – JavaScript",

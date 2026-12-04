@@ -302,6 +302,11 @@ struct Settings {
    * item 2).  Off: it leaves without asking.
    */
   bool confirmBack = true;
+  /**
+   * at the edge of the loaded map, ask whether to keep driving into the region that lies next (issue
+   * #4 item 10).  Off: nothing is asked there.
+   */
+  bool edgePrompt = true;
   /** begin each drive on foot beside the vehicle: walk round it, get in */
   bool startOutside = false;
   /** when the game starts, ask the browser where the player is: on the map, the drive begins there (2.3: on by default – issue #4 item 5) */

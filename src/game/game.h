@@ -497,6 +497,15 @@ class Game {
   std::string inputMode = "keys";
   /** (not valid(): not asked for yet) */
   Task<AddressIndex*> addressIndex;
+  // ---- issue #4 item 10: at the map's edge, ask before driving into the region that lies next ----
+  /** the index of the regions, read once (world/regions.h); null: not read yet (or offline) */
+  Task<std::optional<RegionIndex>> edgeIndex;
+  /** the region the loaded map belongs to (empty: the site's own map) */
+  std::string edgeFromId;
+  /** the next region was already offered for this drive (once per drive, not every frame) */
+  bool edgeOffered = false;
+  /** whether the prompt was shown while this drive lasts (edgeCheck in game_frame.cpp) */
+  void edgeCheck();
   /** (the index itself, kept for as long as the game runs) */
   std::unique_ptr<AddressIndex> addresses;
   std::optional<std::unordered_set<int>> mainSet;

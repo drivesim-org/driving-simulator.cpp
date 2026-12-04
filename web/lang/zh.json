@@ -1196,6 +1196,8 @@
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "confirmBack":"Ask before the back button leaves the drive",
 "backAsk":"Leave the drive and go back to the menu?",
+"edgeAsk":"The road runs out here. Keep driving into {name}?",
+"edgePrompt":"At the map's edge, ask before driving into the next region",
 "wasm":"更快的计算（WebAssembly）",
 "wasm.auto":"自动：浏览器支持时使用 WebAssembly",
 "wasm.missing":"自动：此浏览器没有 WebAssembly——使用 JavaScript",

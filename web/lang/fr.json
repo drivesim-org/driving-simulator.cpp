@@ -1196,6 +1196,8 @@
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "confirmBack":"Ask before the back button leaves the drive",
 "backAsk":"Leave the drive and go back to the menu?",
+"edgeAsk":"The road runs out here. Keep driving into {name}?",
+"edgePrompt":"At the map's edge, ask before driving into the next region",
 "wasm":"Calcul plus rapide (WebAssembly)",
 "wasm.auto":"Automatique : WebAssembly si le navigateur le prend en charge",
 "wasm.missing":"Automatique : ce navigateur n’a pas WebAssembly – JavaScript",

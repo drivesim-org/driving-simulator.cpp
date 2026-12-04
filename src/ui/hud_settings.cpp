@@ -314,6 +314,8 @@ void Hud::showSettings(std::function<void()> back) {
   check(t("fullscreenButton"), s.fullscreenButton, [sp](bool v) { sp->fullscreenButton = v; });
   // (issue #4 item 2: the back button asks before it leaves the drive)
   check(t("confirmBack"), s.confirmBack, [sp](bool v) { sp->confirmBack = v; });
+  // (issue #4 item 10: at the map's edge, ask before driving into the region that lies next)
+  check(t("edgePrompt"), s.edgePrompt, [sp](bool v) { sp->edgePrompt = v; });
   // --- display again (the start, the screen's aids) ---
   // where a drive begins: where the player is (asked of the browser when the game starts), and exactly at the place chosen
   check(t("startHere"), s.startHere, [sp](bool v) { sp->startHere = v; });
