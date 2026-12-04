@@ -78,7 +78,7 @@ static const char* const EVERY_177 =
 
 /** … and the settings of somebody who has just begun, as 1.7.7 writes them on a device that is not weak, in German */
 static const char* const DEFAULT_177 =
-    R"({"lang":"de","vehicle":"car","transmission":"automatic","powers":{},"limiter":false,"autopilotAssist":true,"arcadeDrive":false,"evenRoads":true,"evenTerrain":false,"beamAssist":false,"daylight":"day","fuelKey":"","weather":"real","season":"real","flightAssist":"beginner","music":"off","musicVolume":1,"runSpeed":12,"steerSensitivity":1,"footView":"eyes","walkControls":"auto","teleportTap":true,"editor":true,"editorSave":"download+server","editorUseMine":true,"editorAuthor":"","editorLicenceOk":false,"devMap":false,"devMapFetch":"repo","devMapRepo":"drivesim-org/driving-simulator.ts","devMapRam":256,"devMapProgress":true,"tramSet":"single","menuStyle":"stage","tourPrefs":{"noMotorway":false,"noExpress":false,"noMain":false,"mostly":"any"},"view":"chase","cabinOpacity":1,"lastStart":{"spawn":0,"address":null},"quality":"medium","graphics":{"shadows":"near","viewDistance":1250,"propDensity":0.8,"facades":true,"propShadows":false,"farView":8000,"vehicleDetail":false,"water":false,"weatherFx":false},"uiScale":1,"pixelCap":1.5,"render3d":1,"mirrors":"alternate","hudRules":true,"signalTimers":true,"queueLabels":true,"hudGear":true,"voice":false,"volume":0.7,"traffic":0.6,"drawDistance":1300,"wheel":{"steerAxis":0,"throttleAxis":2,"brakeAxis":5,"clutchAxis":1,"pedalsInverted":true,"wheelRange":900,"shifter":[12,13,14,15,16,17,18]},"invertLookY":false,"reality":{"panoramax":false,"kartaview":false,"mapillary":false,"mapillaryToken":"","aerial":true},"touchControls":"auto","touchOpacity":0.55,"tiltSteer":false,"keyHints":true,"showFps":false,"startOutside":false,"startHere":false,"placeExact":false,"mapOnScreen":true,"mapPack":"","region":"","screenTap":"bigmap","zoomRelease":"auto","insideMirror":{"mode":"car","shift":0,"size":1,"fx":0.5,"fy":0.09},"lessonPlace":"start","lessonPlaceAsked":false,"lessonArea":null,"lessonWatch":false,"wasm":"auto","server":"","version":3})";
+    R"({"lang":"de","vehicle":"car","transmission":"automatic","powers":{},"limiter":false,"autopilotAssist":true,"arcadeDrive":false,"evenRoads":true,"evenTerrain":false,"beamAssist":false,"daylight":"day","fuelKey":"","weather":"real","season":"real","flightAssist":"beginner","music":"off","musicVolume":1,"runSpeed":12,"steerSensitivity":1,"footView":"eyes","walkControls":"auto","teleportTap":true,"editor":true,"editorSave":"download+server","editorUseMine":true,"editorAuthor":"","editorLicenceOk":false,"devMap":false,"devMapFetch":"repo","devMapRepo":"drivesim-org/driving-simulator.ts","devMapRam":256,"devMapProgress":true,"tramSet":"single","menuStyle":"stage","tourPrefs":{"noMotorway":false,"noExpress":false,"noMain":false,"mostly":"any"},"view":"chase","cabinOpacity":1,"lastStart":{"spawn":0,"address":null},"quality":"medium","graphics":{"shadows":"near","viewDistance":1250,"propDensity":0.8,"facades":true,"propShadows":false,"farView":8000,"vehicleDetail":false,"water":false,"weatherFx":false},"uiScale":1,"pixelCap":1.5,"render3d":1,"mirrors":"alternate","hudRules":true,"signalTimers":true,"queueLabels":true,"hudGear":true,"voice":false,"volume":0.7,"traffic":0.6,"drawDistance":1300,"wheel":{"steerAxis":0,"throttleAxis":2,"brakeAxis":5,"clutchAxis":1,"pedalsInverted":true,"wheelRange":900,"shifter":[12,13,14,15,16,17,18]},"invertLookY":false,"reality":{"panoramax":false,"kartaview":false,"mapillary":false,"mapillaryToken":"","aerial":true},"touchControls":"auto","touchOpacity":0.55,"tiltSteer":false,"keyHints":true,"showFps":false,"startOutside":false,"startHere":true,"placeExact":false,"mapOnScreen":true,"mapPack":"","region":"","screenTap":"bigmap","zoomRelease":"auto","insideMirror":{"mode":"car","shift":0,"size":1,"fx":0.5,"fy":0.09},"lessonPlace":"start","lessonPlaceAsked":false,"lessonArea":null,"lessonWatch":false,"wasm":"auto","server":"","version":3})";
 
 int main() {
   // (the first of the browser's languages that the simulator speaks – asked once, when the defaults are first wanted)
@@ -101,11 +101,10 @@ int main() {
     assert(saveSettings(s));
     assert(playedBefore());
     Json want;
-    // 2.0: the aerial photographs are off until the player switches them on (docs/AERIAL.md)
-    std::string default20 = DEFAULT_177;
-    default20.replace(default20.find("\"aerial\":true"), 13, "\"aerial\":false");
-    assert(Json::parse(default20, want));
+    // 2.3: the aerial photographs are on by default again, as in 1.7.7 (issue #4 item 6, docs/AERIAL.md)
+    assert(Json::parse(DEFAULT_177, want));
     assert(same(stored(), want));
+    assert(d.reality.aerial);
     // (tests/game/lessonwatch.test.ts)
     assert(d.lessonWatch == false);   // driven unless chosen
   }
@@ -275,7 +274,7 @@ int main() {
     assert(r.lang == "fr" && r.lastStart.spawn == 7 && r.lastStart.address && r.lastStart.address->street == "Marktplatz");
     assert(r.mapPack == "mine" && r.region == "nordhessen" && r.fuelKey == "k-1" && r.server == "https://fahrsim.example");
     assert(r.reality.mapillaryToken == "tok" && r.lessonPlaceAsked);
-    assert(r.vehicle == d.vehicle && r.volume == d.volume && r.graphics == d.graphics && r.quality == d.quality && !r.reality.panoramax && !r.reality.aerial && !r.speech);
+    assert(r.vehicle == d.vehicle && r.volume == d.volume && r.graphics == d.graphics && r.quality == d.quality && !r.reality.panoramax && r.reality.aerial && !r.speech);
   }
 
   storage();

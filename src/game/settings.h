@@ -262,10 +262,11 @@ struct Settings {
     bool mapillary = false;
     std::string mapillaryToken;
     /**
-     * aerial photographs of the land survey under the maps – the big one, the corner one, the car's screen (on since 1.4.0;
-     * 2.0: off until the player switches them on – they come from the states' and EOX's servers, which learn the area looked at)
+     * aerial photographs of the land survey under the maps – the big one, the corner one, the car's screen (on since
+     * 1.4.0; 2.0: off until switched on – they come from the states' and EOX's servers, which learn the area looked
+     * at; 2.3: on again by default – the picture the map is asked for, issue #4 item 6)
      */
-    bool aerial = false;
+    bool aerial = true;
   };
   Reality reality;
   /**
@@ -288,8 +289,8 @@ struct Settings {
   bool showFps = false;
   /** begin each drive on foot beside the vehicle: walk round it, get in */
   bool startOutside = false;
-  /** when the game starts, ask the browser where the player is: on the map, the drive begins there */
-  bool startHere = false;
+  /** when the game starts, ask the browser where the player is: on the map, the drive begins there (2.3: on by default – issue #4 item 5) */
+  bool startHere = true;
   /** "place precisely": a drive at an address or a place chosen begins at that very place, not in the lane of the nearest road */
   bool placeExact = false;
   /** in the driver's seat: the map on the vehicle's own screen (where it has one) instead of the corner */

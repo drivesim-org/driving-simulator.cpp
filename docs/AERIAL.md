@@ -6,11 +6,12 @@ pictures kept). 2.0 extends the same layer to all of Germany and beyond.
 
 The layer is switched on and off with the box "Aerial photos" in the big map's panel of layers (2.0; 1.7.7 had
 the box on the bottom bar), and in the settings (`settings.reality.aerial`). 1.7.7 had it **on** by default
-(since 1.4.0, `settings.ts`). **2.0 has it off** until the player ticks the box: the player's browser fetches
+(since 1.4.0, `settings.ts`). **2.0 switched it off** until the player ticks the box: the player's browser fetches
 every picture straight from the services (EOX and up to fourteen state surveys), and each service learns the IP
-address and the area looked at. The settings' note (`mapAerialNote`) says this. 1.7.7's settings migration
-that switched the pictures on for settings older than 1.4.0 is dropped for the same reason. `?map=aerial`
-still switches them on, as in 1.7.7 (it is the player's own word).
+address and the area looked at. The settings' note (`mapAerialNote`) says this. **2.3 has it on by default
+again** (issue #4 item 6): a stored choice is kept, only the default changed, and the note stays in the settings.
+1.7.7's settings migration that switched the pictures on for settings older than 1.4.0 remains dropped.
+`?map=aerial` still switches them on, as in 1.7.7 (it is the player's own word).
 
 ## How a picture is chosen
 
