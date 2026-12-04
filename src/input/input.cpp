@@ -379,7 +379,8 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
       return;
     }
     // a real key (the on-screen buttons send untrusted ones): the driver is on the keyboard now
-    if (trusted && !e.ctrlKey && !e.metaKey && !e.altKey && code != "Escape") {
+    // (the back button does not count as the keyboard: on a phone it must not take the touch controls away)
+    if (trusted && !e.ctrlKey && !e.metaKey && !e.altKey && code != "Escape" && code != "BrowserBack" && code != "GoBack") {
       mode = "keys";
       touch.active = false;
     }
@@ -387,6 +388,11 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
     // (Alt alone must not put the browser's menu in charge of the keyboard)
     if (code == "AltLeft" || code == "AltRight") e.preventDefault();
     if (code == "Escape") fire("pause");
+    // the back button – the phone's (SDL_SCANCODE_AC_BACK) or the browser's – asks before it leaves (issue #4 item 2)
+    if (code == "BrowserBack" || code == "GoBack") {
+      e.preventDefault();
+      fire("back");
+    }
     if (code == "F1") {
       e.preventDefault();
       fire("help");

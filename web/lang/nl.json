@@ -1194,6 +1194,8 @@
 "keyHints":"Toetsenhulp tonen bij het wegrijden",
 "showFps":"Beelden per seconde (FPS) tonen",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Sneller rekenen (WebAssembly)",
 "wasm.auto":"Automatisch: WebAssembly als de browser het heeft",
 "wasm.missing":"Automatisch: deze browser heeft geen WebAssembly – JavaScript",

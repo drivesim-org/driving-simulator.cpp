@@ -1194,6 +1194,8 @@
 "keyHints":"Показывать подсказку по клавишам при трогании",
 "showFps":"Показывать частоту кадров (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Более быстрые вычисления (WebAssembly)",
 "wasm.auto":"Автоматически: WebAssembly, если он есть в браузере",
 "wasm.missing":"Автоматически: в этом браузере нет WebAssembly – JavaScript",

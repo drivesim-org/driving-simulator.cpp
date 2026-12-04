@@ -1194,6 +1194,8 @@
 "keyHints":"گاڑی چلانا شروع کرتے وقت کیز کی یاد دہانی دکھائیں",
 "showFps":"فی سیکنڈ فریم دکھائیں (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"تیز حساب (WebAssembly)",
 "wasm.auto":"خودکار: جہاں براؤزر میں ہو وہاں WebAssembly",
 "wasm.missing":"خودکار: اس براؤزر میں WebAssembly نہیں – JavaScript",

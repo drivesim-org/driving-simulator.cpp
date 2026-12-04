@@ -1194,6 +1194,8 @@
 "keyHints":"Shfaq kujtesën e tasteve gjatë nisjes",
 "showFps":"Shfaq kuadrot për sekondë (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Llogaritje më e shpejtë (WebAssembly)",
 "wasm.auto":"Automatike: WebAssembly kur shfletuesi e ka",
 "wasm.missing":"Automatike: ky shfletues nuk ka WebAssembly – JavaScript",

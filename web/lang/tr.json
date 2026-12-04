@@ -1194,6 +1194,8 @@
 "keyHints":"Kalkışta tuş hatırlatıcısını göster",
 "showFps":"Saniyedeki kare sayısını göster (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Daha hızlı hesaplama (WebAssembly)",
 "wasm.auto":"Otomatik: tarayıcıda varsa WebAssembly",
 "wasm.missing":"Otomatik: bu tarayıcıda WebAssembly yok – JavaScript",

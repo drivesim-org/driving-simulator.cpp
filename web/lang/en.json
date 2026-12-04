@@ -1194,6 +1194,8 @@
 "keyHints":"Show the key reminder when pulling away",
 "showFps":"Show frames per second (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Faster computing (WebAssembly)",
 "wasm.auto":"Automatic: WebAssembly where the browser has it",
 "wasm.missing":"Automatic: this browser has no WebAssembly – JavaScript",

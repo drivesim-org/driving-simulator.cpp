@@ -1194,6 +1194,8 @@
 "keyHints":"إظهار تذكير المفاتيح عند الانطلاق",
 "showFps":"إظهار عدد الإطارات في الثانية (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"حساب أسرع (WebAssembly)",
 "wasm.auto":"تلقائي: WebAssembly حيث يتوفر في المتصفح",
 "wasm.missing":"تلقائي: لا يوجد WebAssembly في هذا المتصفح – JavaScript",

@@ -1194,6 +1194,8 @@
 "keyHints":"Mostra il promemoria dei tasti alla partenza",
 "showFps":"Mostra i fotogrammi al secondo (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Calcolo più veloce (WebAssembly)",
 "wasm.auto":"Automatico: WebAssembly dove il browser lo supporta",
 "wasm.missing":"Automatico: questo browser non ha WebAssembly – JavaScript",

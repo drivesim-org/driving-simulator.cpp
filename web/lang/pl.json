@@ -1194,6 +1194,8 @@
 "keyHints":"Pokazuj ściągę klawiszy przy ruszaniu",
 "showFps":"Pokazuj liczbę klatek na sekundę (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Szybsze obliczenia (WebAssembly)",
 "wasm.auto":"Automatycznie: WebAssembly, jeśli przeglądarka go ma",
 "wasm.missing":"Automatycznie: ta przeglądarka nie ma WebAssembly – JavaScript",

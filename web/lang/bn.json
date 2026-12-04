@@ -1194,6 +1194,8 @@
 "keyHints":"গাড়ি ছাড়ার সময় কী-এর তালিকা দেখান",
 "showFps":"প্রতি সেকেন্ডে ফ্রেম সংখ্যা (FPS) দেখান",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"দ্রুত গণনা (WebAssembly)",
 "wasm.auto":"স্বয়ংক্রিয়: যেখানে ব্রাউজারে আছে সেখানে WebAssembly",
 "wasm.missing":"স্বয়ংক্রিয়: এই ব্রাউজারে WebAssembly নেই – JavaScript",

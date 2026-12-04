@@ -1194,6 +1194,8 @@
 "keyHints":"Při rozjezdu zobrazit přehled kláves",
 "showFps":"Zobrazit snímky za sekundu (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Rychlejší výpočty (WebAssembly)",
 "wasm.auto":"Automaticky: WebAssembly, kde ho prohlížeč má",
 "wasm.missing":"Automaticky: tento prohlížeč nemá WebAssembly – JavaScript",

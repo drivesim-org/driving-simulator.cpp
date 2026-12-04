@@ -1194,6 +1194,8 @@
 "keyHints":"Afficher le rappel des touches au démarrage",
 "showFps":"Afficher le nombre d’images par seconde (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Calcul plus rapide (WebAssembly)",
 "wasm.auto":"Automatique : WebAssembly si le navigateur le prend en charge",
 "wasm.missing":"Automatique : ce navigateur n’a pas WebAssembly – JavaScript",

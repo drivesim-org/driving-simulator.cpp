@@ -1194,6 +1194,8 @@
 "keyHints":"Показувати підказку з клавішами, коли рушаєте з місця",
 "showFps":"Показувати частоту кадрів (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Швидші обчислення (WebAssembly)",
 "wasm.auto":"Автоматично: WebAssembly, якщо він є в браузері",
 "wasm.missing":"Автоматично: у цьому браузері немає WebAssembly — JavaScript",

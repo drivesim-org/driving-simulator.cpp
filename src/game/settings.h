@@ -297,6 +297,11 @@ struct Settings {
    * mouse).  Off: only the one inside the ⋯ sheet (issue #4 item 3).
    */
   bool fullscreenButton = true;
+  /**
+   * the back button (the phone's, or Escape in the browser) asks before it leaves the drive (issue #4
+   * item 2).  Off: it leaves without asking.
+   */
+  bool confirmBack = true;
   /** begin each drive on foot beside the vehicle: walk round it, get in */
   bool startOutside = false;
   /** when the game starts, ask the browser where the player is: on the map, the drive begins there (2.3: on by default – issue #4 item 5) */

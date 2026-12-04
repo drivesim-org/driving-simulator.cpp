@@ -64,6 +64,7 @@
 #include "ui/geolocate.h"
 #include "render/windscreen.h"
 #include "ui/hud.h"
+#include "ui/hud_parts.h"
 #include "ui/lessonstart.h"
 #include "ui/pathdraw.h"
 #include "ui/screentap.h"
@@ -737,6 +738,26 @@ void Game::onAction(const std::string& a) {
   // F2: the whole display hidden or shown again – in any state
   if (a == "hud") {
     if (hud->view) hud->view->toggleHud();
+    return;
+  }
+  // the back button (the phone's, or Escape's cousin): close what is open, else ask before leaving (issue #4 item 2)
+  if (a == "back") {
+    if (state == "map") {
+      closeMap();
+      return;
+    }
+    if (state == "pause") {
+      resume();
+      return;
+    }
+    // (watching a tram or a bus: back ends the watching, as its own bar's button does)
+    if (watcher) {
+      endWatch(false);
+      return;
+    }
+    if (state != "drive") return;
+    if (settings.confirmBack && !plat::confirm(tr("backAsk", settings.lang))) return;
+    toMenu();
     return;
   }
   // (watching a tram or bus: nothing is done to the player's own vehicle meanwhile)

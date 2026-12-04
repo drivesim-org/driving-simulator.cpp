@@ -1194,6 +1194,8 @@
 "keyHints":"Billentyűsúgó megjelenítése elinduláskor",
 "showFps":"Képkockasebesség (FPS) megjelenítése",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Gyorsabb számítás (WebAssembly)",
 "wasm.auto":"Automatikus: WebAssembly, ahol a böngésző támogatja",
 "wasm.missing":"Automatikus: ebben a böngészőben nincs WebAssembly – JavaScript",

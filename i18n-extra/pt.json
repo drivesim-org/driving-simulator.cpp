@@ -156,5 +156,7 @@
   "speedGentle": "Steering gentler at speed (less lock the faster you go)",
   "speedGentleOn": "Steering is gentler at speed again",
   "speedGentleOff": "Steering is no longer gentler at speed",
-  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)"
+  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)",
+  "confirmBack": "Ask before the back button leaves the drive",
+  "backAsk": "Leave the drive and go back to the menu?"
 }

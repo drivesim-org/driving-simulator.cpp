@@ -1194,6 +1194,8 @@
 "keyHints":"نمایش یادآور کلیدها هنگام حرکت کردن",
 "showFps":"نمایش تعداد فریم در ثانیه (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"محاسبه سریع‌تر (WebAssembly)",
 "wasm.auto":"خودکار: WebAssembly هر جا مرورگر آن را دارد",
 "wasm.missing":"خودکار: این مرورگر WebAssembly ندارد – JavaScript",

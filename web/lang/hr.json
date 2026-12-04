@@ -1194,6 +1194,8 @@
 "keyHints":"Prikaži podsjetnik za tipke pri polasku",
 "showFps":"Prikaži broj sličica u sekundi (FPS)",
 "fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
+"confirmBack":"Ask before the back button leaves the drive",
+"backAsk":"Leave the drive and go back to the menu?",
 "wasm":"Brže računanje (WebAssembly)",
 "wasm.auto":"Automatski: WebAssembly gdje ga preglednik ima",
 "wasm.missing":"Automatski: ovaj preglednik nema WebAssembly – JavaScript",
