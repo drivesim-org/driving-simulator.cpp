@@ -435,6 +435,9 @@ class Hud {
   /** Fingers or keys ('touch' | 'keys')?  Shows the on-screen controls or the key reminder. */
   void setInputMode(const std::string& mode);
 
+  /** the full-screen button beside the ⋯ button (touch screens): shown when the setting asks for it (issue #4 item 3) */
+  void refreshFsButton();
+
   // ------------------------------------------------------------------- hooks
   // Parts of the game that are not in 2.0.0: each hook has the name of what the original
   // calls there and is empty until that part is translated.
@@ -519,6 +522,8 @@ class Hud {
   std::string lastPrio;
   std::optional<Transmission> _gearbox;
   dom::El clutchPedal;
+  /** the full-screen button beside the ⋯ button (touch screens; issue #4 item 3) */
+  dom::El fsBtn;
   // --- v212/tramhud ---
   /** the tram is driven (HudState::rail): what a tram has not is hidden */
   bool railNow = false;

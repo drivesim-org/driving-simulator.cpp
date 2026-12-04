@@ -1193,6 +1193,7 @@
 "touchOpacity":"شفافية أزرار التحكم",
 "keyHints":"إظهار تذكير المفاتيح عند الانطلاق",
 "showFps":"إظهار عدد الإطارات في الثانية (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"حساب أسرع (WebAssembly)",
 "wasm.auto":"تلقائي: WebAssembly حيث يتوفر في المتصفح",
 "wasm.missing":"تلقائي: لا يوجد WebAssembly في هذا المتصفح – JavaScript",

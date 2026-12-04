@@ -155,5 +155,6 @@
   "v.planeCrash.why": "A crash ends the flight. Touch down gently on the main wheels with the wings level, and keep within the aeroplane's speed limits.",
   "speedGentle": "Steering gentler at speed (less lock the faster you go)",
   "speedGentleOn": "Steering is gentler at speed again",
-  "speedGentleOff": "Steering is no longer gentler at speed"
+  "speedGentleOff": "Steering is no longer gentler at speed",
+  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)"
 }

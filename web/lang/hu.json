@@ -1193,6 +1193,7 @@
 "touchOpacity":"A kezelőszervek átlátszatlansága",
 "keyHints":"Billentyűsúgó megjelenítése elinduláskor",
 "showFps":"Képkockasebesség (FPS) megjelenítése",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"Gyorsabb számítás (WebAssembly)",
 "wasm.auto":"Automatikus: WebAssembly, ahol a böngésző támogatja",
 "wasm.missing":"Automatikus: ebben a böngészőben nincs WebAssembly – JavaScript",

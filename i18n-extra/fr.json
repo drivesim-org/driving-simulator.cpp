@@ -155,5 +155,6 @@
   "v.planeCrash.why": "Un crash met fin au vol. Posez-vous en douceur sur les roues principales, ailes à plat, et respectez les limites de vitesse de l'avion.",
   "speedGentle": "Steering gentler at speed (less lock the faster you go)",
   "speedGentleOn": "Steering is gentler at speed again",
-  "speedGentleOff": "Steering is no longer gentler at speed"
+  "speedGentleOff": "Steering is no longer gentler at speed",
+  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)"
 }

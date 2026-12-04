@@ -155,5 +155,6 @@
   "v.planeCrash.why": "Аварія завершує політ. Торкайтеся землі м'яко основними колесами, тримаючи крила горизонтально, і дотримуйтеся обмежень швидкості літака.",
   "speedGentle": "Steering gentler at speed (less lock the faster you go)",
   "speedGentleOn": "Steering is gentler at speed again",
-  "speedGentleOff": "Steering is no longer gentler at speed"
+  "speedGentleOff": "Steering is no longer gentler at speed",
+  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)"
 }

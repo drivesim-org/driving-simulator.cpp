@@ -1193,6 +1193,7 @@
 "touchOpacity":"Плътност на бутоните",
 "keyHints":"Подсказка за клавишите при потегляне",
 "showFps":"Показване на кадрите в секунда (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"По-бързи изчисления (WebAssembly)",
 "wasm.auto":"Автоматично: WebAssembly, където браузърът го поддържа",
 "wasm.missing":"Автоматично: този браузър няма WebAssembly – JavaScript",

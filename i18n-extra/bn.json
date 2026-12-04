@@ -155,5 +155,6 @@
   "v.planeCrash.why": "দুর্ঘটনায় উড়ান শেষ হয়ে যায়। ডানা সমান রেখে মূল চাকায় আলতোভাবে নামুন, এবং বিমানের গতিসীমার মধ্যে থাকুন।",
   "speedGentle": "Steering gentler at speed (less lock the faster you go)",
   "speedGentleOn": "Steering is gentler at speed again",
-  "speedGentleOff": "Steering is no longer gentler at speed"
+  "speedGentleOff": "Steering is no longer gentler at speed",
+  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)"
 }

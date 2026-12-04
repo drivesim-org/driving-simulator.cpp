@@ -155,5 +155,6 @@
   "v.planeCrash.why": "حادثہ پرواز ختم کر دیتا ہے۔ پروں کو سیدھا رکھ کر مرکزی پہیوں پر آہستگی سے اتریں، اور ہوائی جہاز کی رفتار کی حدوں میں رہیں۔",
   "speedGentle": "Steering gentler at speed (less lock the faster you go)",
   "speedGentleOn": "Steering is gentler at speed again",
-  "speedGentleOff": "Steering is no longer gentler at speed"
+  "speedGentleOff": "Steering is no longer gentler at speed",
+  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)"
 }

@@ -1193,6 +1193,7 @@
 "touchOpacity":"Αδιαφάνεια χειριστηρίων",
 "keyHints":"Εμφάνιση υπενθύμισης πλήκτρων στο ξεκίνημα",
 "showFps":"Εμφάνιση καρέ ανά δευτερόλεπτο (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"Γρηγορότεροι υπολογισμοί (WebAssembly)",
 "wasm.auto":"Αυτόματα: WebAssembly όπου το έχει ο περιηγητής",
 "wasm.missing":"Αυτόματα: αυτός ο περιηγητής δεν έχει WebAssembly – JavaScript",

@@ -155,5 +155,6 @@
   "v.planeCrash.why": "Μια συντριβή τερματίζει την πτήση. Προσγειωθείτε απαλά στους κύριους τροχούς με τα φτερά οριζόντια και μείνετε εντός των ορίων ταχύτητας του αεροπλάνου.",
   "speedGentle": "Steering gentler at speed (less lock the faster you go)",
   "speedGentleOn": "Steering is gentler at speed again",
-  "speedGentleOff": "Steering is no longer gentler at speed"
+  "speedGentleOff": "Steering is no longer gentler at speed",
+  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)"
 }

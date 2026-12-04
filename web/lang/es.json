@@ -1193,6 +1193,7 @@
 "touchOpacity":"Opacidad de los controles",
 "keyHints":"Mostrar el recordatorio de teclas al iniciar la marcha",
 "showFps":"Mostrar los fotogramas por segundo (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"Cálculo más rápido (WebAssembly)",
 "wasm.auto":"Automático: WebAssembly si el navegador lo tiene",
 "wasm.missing":"Automático: este navegador no tiene WebAssembly – JavaScript",

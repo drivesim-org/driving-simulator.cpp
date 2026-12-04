@@ -155,5 +155,6 @@
   "v.planeCrash.why": "दुर्घटना से उड़ान समाप्त हो जाती है। पंख सीधे रखकर मुख्य पहियों पर धीरे से उतरें, और विमान की गति सीमाओं के भीतर रहें।",
   "speedGentle": "Steering gentler at speed (less lock the faster you go)",
   "speedGentleOn": "Steering is gentler at speed again",
-  "speedGentleOff": "Steering is no longer gentler at speed"
+  "speedGentleOff": "Steering is no longer gentler at speed",
+  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)"
 }

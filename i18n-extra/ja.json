@@ -155,5 +155,6 @@
   "v.planeCrash.why": "墜落するとフライトは終わります。翼を水平に保って主輪からやさしく接地し、機体の速度制限を守りましょう。",
   "speedGentle": "Steering gentler at speed (less lock the faster you go)",
   "speedGentleOn": "Steering is gentler at speed again",
-  "speedGentleOff": "Steering is no longer gentler at speed"
+  "speedGentleOff": "Steering is no longer gentler at speed",
+  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)"
 }

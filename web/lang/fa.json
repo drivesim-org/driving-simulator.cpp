@@ -1193,6 +1193,7 @@
 "touchOpacity":"میزان پررنگی کنترل‌ها",
 "keyHints":"نمایش یادآور کلیدها هنگام حرکت کردن",
 "showFps":"نمایش تعداد فریم در ثانیه (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"محاسبه سریع‌تر (WebAssembly)",
 "wasm.auto":"خودکار: WebAssembly هر جا مرورگر آن را دارد",
 "wasm.missing":"خودکار: این مرورگر WebAssembly ندارد – JavaScript",

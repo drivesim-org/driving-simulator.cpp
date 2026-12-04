@@ -155,5 +155,6 @@
   "v.planeCrash.why": "추락하면 비행이 끝납니다. 날개를 수평으로 유지한 채 주바퀴로 부드럽게 착지하고, 비행기의 속도 제한을 지키세요.",
   "speedGentle": "Steering gentler at speed (less lock the faster you go)",
   "speedGentleOn": "Steering is gentler at speed again",
-  "speedGentleOff": "Steering is no longer gentler at speed"
+  "speedGentleOff": "Steering is no longer gentler at speed",
+  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)"
 }

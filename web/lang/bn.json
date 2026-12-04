@@ -1193,6 +1193,7 @@
 "touchOpacity":"কন্ট্রোলের অস্বচ্ছতা",
 "keyHints":"গাড়ি ছাড়ার সময় কী-এর তালিকা দেখান",
 "showFps":"প্রতি সেকেন্ডে ফ্রেম সংখ্যা (FPS) দেখান",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"দ্রুত গণনা (WebAssembly)",
 "wasm.auto":"স্বয়ংক্রিয়: যেখানে ব্রাউজারে আছে সেখানে WebAssembly",
 "wasm.missing":"স্বয়ংক্রিয়: এই ব্রাউজারে WebAssembly নেই – JavaScript",

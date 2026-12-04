@@ -1193,6 +1193,7 @@
 "touchOpacity":"Opacitatea comenzilor",
 "keyHints":"Afișează tastele utile la plecarea de pe loc",
 "showFps":"Afișează cadrele pe secundă (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"Calcul mai rapid (WebAssembly)",
 "wasm.auto":"Automat: WebAssembly unde browserul îl are",
 "wasm.missing":"Automat: acest browser nu are WebAssembly – JavaScript",

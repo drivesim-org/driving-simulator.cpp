@@ -182,6 +182,14 @@ void Hud::attachInput(Input& inputRef) {
   El dots = el("button", "tb more-btn", "⋯");
   dots.title(t("tbMore"));
   dots.onclick([more] { more.hidden(!more.hidden()); });
+  // (full screen beside the ⋯ button (issue #4 item 3): the sheet's own one stays for the mouse and for when
+  //  this is switched off; hidden unless the setting and the browser's Fullscreen API both allow it)
+  fsBtn = el("button", "tb fs-btn", "⛶");
+  fsBtn.title(t("view.fullscreen"));
+  fsBtn.onclick([this](dom::Event& e) {
+    e.stopPropagation();
+    if (view) run(view->toggleFullscreen);
+  }).hidden(!dom::root().flag("requestFullscreen"));
   // (the clutch of a manual gearbox: held to change gear with the ▲▼ keys –
   //  shown where there is a manual gearbox, hidden for an automatic)
   clutchPedal = pedal("clutch", t("tbClutch"), [in](double v) { in->touch.clutch = v; });
@@ -190,8 +198,10 @@ void Hud::attachInput(Input& inputRef) {
   notForRail.push_back(gearUp);
   notForRail.push_back(gearDn);
   tc.append(steer, pedal("gas", t("tbGas"), [in](double v) { in->touch.throttle = v; }), pedal("brk", t("tbBrake"), [in](double v) { in->touch.brake = v; }), clutchPedal, key("tb ind-l", "◀", "KeyZ", t("tbIndLeft")),
-            key("tb ind-r", "▶", "KeyC", t("tbIndRight")), gearUp, gearDn, key("tb hb", "P", "Space", t("tbHandbrake")), dots, more);
+            key("tb ind-r", "▶", "KeyC", t("tbIndRight")), gearUp, gearDn, key("tb hb", "P", "Space", t("tbHandbrake")), fsBtn, dots, more);
   hud.append(tc);
+  // (the full-screen button's first state: per the setting)
+  refreshFsButton();
   // (the clutch pedal's first state: shown where there is a manual gearbox – and what a tram has not, hidden in one)
   showRail();
   // the tip line doubles as a button: "fasten your seat belt – tap here"

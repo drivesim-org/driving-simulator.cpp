@@ -1194,6 +1194,7 @@ R"FSLANG({
 "touchOpacity":"Deckkraft der Bedienelemente",
 "keyHints":"Tastenhilfe beim Anfahren einblenden",
 "showFps":"Bilder pro Sekunde (FPS) anzeigen",
+"fullscreenButton":"Vollbild-Taste neben der ⋯-Taste (Touch-Screens)",
 "wasm":"Schnelleres Rechnen (WebAssembly)",
 "wasm.auto":"Automatisch: WebAssembly, wo der Browser es hat",
 "wasm.missing":"Automatisch: dieser Browser hat kein WebAssembly – JavaScript",

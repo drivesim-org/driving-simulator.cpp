@@ -1193,6 +1193,7 @@
 "touchOpacity":"Krycie przycisków sterowania",
 "keyHints":"Pokazuj ściągę klawiszy przy ruszaniu",
 "showFps":"Pokazuj liczbę klatek na sekundę (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"Szybsze obliczenia (WebAssembly)",
 "wasm.auto":"Automatycznie: WebAssembly, jeśli przeglądarka go ma",
 "wasm.missing":"Automatycznie: ta przeglądarka nie ma WebAssembly – JavaScript",

@@ -1193,6 +1193,7 @@
 "touchOpacity":"조작 버튼 불투명도",
 "keyHints":"출발할 때 키 안내 표시",
 "showFps":"초당 프레임 수(FPS) 표시",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"더 빠른 계산(WebAssembly)",
 "wasm.auto":"자동: 브라우저에 있으면 WebAssembly",
 "wasm.missing":"자동: 이 브라우저에는 WebAssembly가 없어요 – JavaScript",

@@ -1193,6 +1193,7 @@
 "touchOpacity":"کنٹرولز کتنے گہرے دکھیں",
 "keyHints":"گاڑی چلانا شروع کرتے وقت کیز کی یاد دہانی دکھائیں",
 "showFps":"فی سیکنڈ فریم دکھائیں (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"تیز حساب (WebAssembly)",
 "wasm.auto":"خودکار: جہاں براؤزر میں ہو وہاں WebAssembly",
 "wasm.missing":"خودکار: اس براؤزر میں WebAssembly نہیں – JavaScript",

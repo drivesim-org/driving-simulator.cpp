@@ -1193,6 +1193,7 @@
 "touchOpacity":"Krytí ovládacích prvků",
 "keyHints":"Při rozjezdu zobrazit přehled kláves",
 "showFps":"Zobrazit snímky za sekundu (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"Rychlejší výpočty (WebAssembly)",
 "wasm.auto":"Automaticky: WebAssembly, kde ho prohlížeč má",
 "wasm.missing":"Automaticky: tento prohlížeč nemá WebAssembly – JavaScript",

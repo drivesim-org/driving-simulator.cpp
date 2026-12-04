@@ -1193,6 +1193,7 @@
 "touchOpacity":"Opasitas kontrol",
 "keyHints":"Tampilkan pengingat tombol saat mulai berjalan",
 "showFps":"Tampilkan laju bingkai per detik (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"Perhitungan lebih cepat (WebAssembly)",
 "wasm.auto":"Otomatis: WebAssembly jika browser mendukungnya",
 "wasm.missing":"Otomatis: browser ini tidak punya WebAssembly – JavaScript",

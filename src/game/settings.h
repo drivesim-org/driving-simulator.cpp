@@ -292,6 +292,11 @@ struct Settings {
   bool keyHints = true;
   /** show how many pictures a second are drawn (FPS) in a corner of the screen */
   bool showFps = false;
+  /**
+   * a button for full screen: beside the ⋯ button on a touch screen (the top bar has one for the
+   * mouse).  Off: only the one inside the ⋯ sheet (issue #4 item 3).
+   */
+  bool fullscreenButton = true;
   /** begin each drive on foot beside the vehicle: walk round it, get in */
   bool startOutside = false;
   /** when the game starts, ask the browser where the player is: on the map, the drive begins there (2.3: on by default – issue #4 item 5) */

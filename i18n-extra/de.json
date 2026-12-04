@@ -155,5 +155,6 @@
   "v.planeCrash.why": "Ein Absturz beendet den Flug. Sanft auf den Haupträdern aufsetzen, die Flächen waagerecht, und die Geschwindigkeitsgrenzen des Flugzeugs einhalten.",
   "speedGentle": "Lenkung wird schneller weicher (weniger Einschlag, je schneller man fährt)",
   "speedGentleOn": "Die Lenkung wird wieder schneller weicher",
-  "speedGentleOff": "Die Lenkung wird nicht mehr schneller weicher"
+  "speedGentleOff": "Die Lenkung wird nicht mehr schneller weicher",
+  "fullscreenButton": "Vollbild-Taste neben der ⋯-Taste (Touch-Screens)"
 }

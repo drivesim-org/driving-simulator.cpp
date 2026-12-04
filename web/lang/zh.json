@@ -1193,6 +1193,7 @@
 "touchOpacity":"按钮不透明度",
 "keyHints":"起步时显示按键提示",
 "showFps":"显示帧率（FPS）",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"更快的计算（WebAssembly）",
 "wasm.auto":"自动：浏览器支持时使用 WebAssembly",
 "wasm.missing":"自动：此浏览器没有 WebAssembly——使用 JavaScript",

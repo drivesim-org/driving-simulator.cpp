@@ -1193,6 +1193,7 @@
 "touchOpacity":"Opaciteti i komandave",
 "keyHints":"Shfaq kujtesën e tasteve gjatë nisjes",
 "showFps":"Shfaq kuadrot për sekondë (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"Llogaritje më e shpejtë (WebAssembly)",
 "wasm.auto":"Automatike: WebAssembly kur shfletuesi e ka",
 "wasm.missing":"Automatike: ky shfletues nuk ka WebAssembly – JavaScript",

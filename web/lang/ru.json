@@ -1193,6 +1193,7 @@
 "touchOpacity":"Непрозрачность элементов управления",
 "keyHints":"Показывать подсказку по клавишам при трогании",
 "showFps":"Показывать частоту кадров (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"Более быстрые вычисления (WebAssembly)",
 "wasm.auto":"Автоматически: WebAssembly, если он есть в браузере",
 "wasm.missing":"Автоматически: в этом браузере нет WebAssembly – JavaScript",

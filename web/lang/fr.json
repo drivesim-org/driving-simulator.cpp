@@ -1193,6 +1193,7 @@
 "touchOpacity":"Opacité des commandes",
 "keyHints":"Afficher le rappel des touches au démarrage",
 "showFps":"Afficher le nombre d’images par seconde (FPS)",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"Calcul plus rapide (WebAssembly)",
 "wasm.auto":"Automatique : WebAssembly si le navigateur le prend en charge",
 "wasm.missing":"Automatique : ce navigateur n’a pas WebAssembly – JavaScript",

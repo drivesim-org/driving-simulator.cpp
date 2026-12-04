@@ -1193,6 +1193,7 @@
 "touchOpacity":"操作ボタンの不透明度",
 "keyHints":"発進時にキー操作のヒントを表示",
 "showFps":"フレームレート（FPS）を表示",
+"fullscreenButton":"Full-screen button beside the ⋯ button (touch screens)",
 "wasm":"高速な計算（WebAssembly）",
 "wasm.auto":"自動：ブラウザーが対応していれば WebAssembly",
 "wasm.missing":"自動：このブラウザーには WebAssembly がありません – JavaScript",

@@ -415,6 +415,9 @@ kbd {
 .touch .gear-up { right: 3vw; bottom: calc(43vh + 8px); }
 .touch .hb { right: calc(3vw + 124px); bottom: calc(43vh + 8px); }
 .touch .more-btn { left: 50%; top: 10px; transform: translateX(-50%); width: 64px; height: 34px; border-radius: 17px; font-size: 22px; line-height: 1; }
+/* (issue #4 item 3: the full-screen button beside the ⋯ button – a little to its left, same pill shape) */
+.touch .fs-btn { left: calc(50% + 38px); top: 10px; width: 40px; height: 34px; border-radius: 17px; font-size: 18px; line-height: 1; padding: 0; }
+.touch .fs-btn[hidden] { display: none; }
 .touch .more { left: 50%; top: 52px; transform: translateX(-50%); width: min(92vw, 520px); display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; padding: 10px; border-radius: 14px; background: rgba(16, 24, 32, 0.96); border: 1px solid var(--line); opacity: 1; z-index: 2; }
 .touch .more[hidden] { display: none; }
 .touch .mb { padding: 11px 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.07); color: var(--text); font: inherit; font-size: 14px; }
@@ -670,6 +673,7 @@ kbd { direction: ltr; unicode-bidi: isolate; }
   .hud.touchmode .touch .gear-dn { right: calc(3vw + 52px); bottom: calc(5vh + min(36vh, 138px) + 10px); }
   .hud.touchmode .touch .hb { right: calc(3vw + 104px); bottom: calc(5vh + min(36vh, 138px) + 10px); }
   .hud.touchmode .touch .more-btn { width: 54px; height: 30px; font-size: 19px; top: 6px; }
+  .hud.touchmode .touch .fs-btn { left: calc(50% + 32px); width: 34px; height: 30px; font-size: 15px; top: 6px; }
   #ui.rail .hud.touchmode .touch .ind-l { bottom: 5vh; }
   #ui.rail .hud.touchmode .touch .ind-r { left: calc(3vw + 52px); bottom: 5vh; }
   #ui.rail .hud.touchmode .touch .hb { right: calc(3vw + (min(9.75vw, 63px) - 44px) / 2); bottom: calc(5vh + min(9.75vw, 63px) + 10px); }

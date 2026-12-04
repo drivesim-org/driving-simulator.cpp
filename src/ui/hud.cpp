@@ -125,6 +125,12 @@ void Hud::showRail() {
   gearbox(_gearbox);
 }
 
+/** The full-screen button beside the ⋯ button: per the setting and the browser's Fullscreen API (issue #4 item 3). */
+void Hud::refreshFsButton() {
+  if (!fsBtn) return;
+  fsBtn.hidden(!settings.fullscreenButton || !dom::root().flag("requestFullscreen"));
+}
+
 /**
  * Font size at which a word ("walk", "none" – in any language and script)
  * fits into the speed-limit roundel: it may wrap at spaces, the widest word

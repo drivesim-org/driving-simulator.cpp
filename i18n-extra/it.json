@@ -155,5 +155,6 @@
   "v.planeCrash.why": "Uno schianto pone fine al volo. Tocca terra dolcemente sulle ruote principali, con le ali livellate, e rispetta i limiti di velocità dell'aereo.",
   "speedGentle": "Steering gentler at speed (less lock the faster you go)",
   "speedGentleOn": "Steering is gentler at speed again",
-  "speedGentleOff": "Steering is no longer gentler at speed"
+  "speedGentleOff": "Steering is no longer gentler at speed",
+  "fullscreenButton": "Full-screen button beside the ⋯ button (touch screens)"
 }

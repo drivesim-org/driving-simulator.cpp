@@ -1094,6 +1094,8 @@ void Game::applySettings() {
     rail->far = std::min(900.0, app.tiles->viewRadius * 1.1);
   }
   // (later: applyDevMap – game.ts:1290)
+  // (issue #4 item 3: the full-screen button beside the ⋯ button follows its setting at once)
+  hud->refreshFsButton();
 }
 
 /**
