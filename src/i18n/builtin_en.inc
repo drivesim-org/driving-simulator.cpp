@@ -576,6 +576,7 @@ R"FSLANG({
 "craneKeys.level":"level",
 "craneKeys.drive":"drive / crane",
 "craneKeys.camera":"camera",
+"craneKeys.camAttach":"attach camera to tram/bus",
 "lmi.load":"Load {load} t · allowed {max} t",
 "lmi.radius":"Radius {r} m",
 "lmi.boom":"boom {l} m at {a}°",
@@ -2550,6 +2551,13 @@ R"FSLANG({
 "news.2_2_1.maps":"Where the map has aerial photographs they are on by default again, and the game asks where you are when it starts, so a drive begins at your place. (Issue #4 items 5, 6.)",
 "news.2_2_1.steer":"How much gentler the steering becomes at speed is now a slider of its own, and a hotkey (K) switches it off at once. At the edge of the map the game asks before you drive into the region that lies next. (Issue #4 items 8, 9, 10.)",
 "news.2_2_1.fixes":"Also fixed: two rectangles of one state no longer overwrite each other's region, so every built map can be chosen; the terrain model of Saxony-Anhalt is read again (its coverage was renamed at the source); the parts mirror on Hugging Face stays up to date.",
+"news.2_2_2.intro":"DriveSim 2.2.2 brings what the playtest of 2.2.1 asked for. New in 2.2.2:",
+"news.2_2_2.pedals":"A joystick now gives as much throttle as you push its stick forward, and brakes when you pull it back, instead of two buttons. The back button on a phone asks before it leaves the drive. (Issue #5 items 1, 2.)",
+"news.2_2_2.transit":"Buses and trams keep to their line and run by their timetable. A crane's camera can be attached to a tram or a bus, and while watching, the camera switches between the chase, the cockpit and the free one. (Issue #5 items 4, 12, 13.)",
+"news.2_2_2.ped":"The button at a pedestrian light works again at a signalised crossing: pressing it brings the people their green. (Issue #5 item 5.)",
+"news.2_2_2.crane":"A crane can be worked on any map, with no construction site needed, and on the big map a mobile or a loader crane can be driven to the place you chose. (Issue #5 items 8, 10.)",
+"news.2_2_2.hud":"The fuel gauge shows three decimal places when you point at it, and on a phone held upright the bar of a watched tram or bus stands in a column rather than across the screen. (Issue #5 items 7, 11.)",
+"news.2_2_2.fixes":"Also fixed: switching the camera no longer disengages the autopilot, and every language now has the texts 2.2.1 was published with. (Issue #5 items 6, 9.)",
 "news.2_1_3.intro":"DriveSim 2.1.3 brings the fixes and wishes from the playtest of 2.1.2. New in 2.1.3:",
 "news.2_1_3.menu3d":"After a driving test the 3D picture behind the menu no longer stands still.",
 "news.2_1_3.loading":"If loading the surroundings takes too long, the loading screen says why and offers: Keep waiting, Try again, Start at the map's starting point, Back to the menu.",
@@ -2621,5 +2629,4 @@ R"FSLANG({
 "signInfo.panel":"Additional panel: it narrows or adds to the sign above it – for example a time, a distance or the vehicles it applies to.",
 "v.planeCrash.title":"The aeroplane crashed",
 "v.planeCrash.why":"A crash ends the flight. Touch down gently on the main wheels with the wings level, and keep within the aeroplane's speed limits."
-}
-)FSLANG"
+})FSLANG"
