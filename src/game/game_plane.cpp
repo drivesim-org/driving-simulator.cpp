@@ -13,6 +13,7 @@
 
 #include "audio/audio.h"
 #include "core/js.h"
+#include "game/clock.h"
 #include "game/game.h"
 #include "i18n/index.h"
 #include "input/input.h"
@@ -311,7 +312,7 @@ void Game::afterFlightStep(Aircraft& a, double dt) {
   FlightLevers& f = flight;
   placePlaneProxy();
   rules->time += dt;
-  signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
+  signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
   signals->update(dt);
   // below: the trains and trams, the traffic (high up nobody comes near enough to be in the way)
   PlayerState player;

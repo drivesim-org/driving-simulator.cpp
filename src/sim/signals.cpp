@@ -206,7 +206,7 @@ void SignalSystem::update(double dt) {
   for (const int id : ids) {
     const size_t i = static_cast<size_t>(id);
     const SignalControllerJson& c = *controllers[static_cast<int64_t>(i)];
-    const bool pedActive = c.ped && pedButtonWorks(c, time, timezoneOffsetMin);
+    const bool pedActive = c.ped && pedButtonWorks(c, wallMs, timezoneOffsetMin);
     if (pedActive) {
       // at rest on the vehicles' green until the button is pressed; then once round
       const double green = c.phases.empty() ? 0 : c.phases[0].d;
@@ -412,7 +412,7 @@ std::optional<SignalChange> SignalSystem::change(int controller, int group) cons
   const int k = at.k;
   const int now = codeOf(controller, k, group);
   double sum = at.left;
-  const bool pedActive = c.ped && pedButtonWorks(c, time, timezoneOffsetMin);
+  const bool pedActive = c.ped && pedButtonWorks(c, wallMs, timezoneOffsetMin);
   if (pedActive && k == 0) {
     // at rest until somebody asks – then after the least green
     if (!asked[static_cast<size_t>(controller)]) return SignalChange{JS_INF, codeOf(controller, 1 % n, group)};
@@ -436,7 +436,7 @@ double SignalSystem::until(int i, int group, int want) const {
   const int k = at.k;
   if (codeOf(i, k, group) == want) return 0;
   double sum = at.left;
-  const bool pedActive = c.ped && pedButtonWorks(c, time, timezoneOffsetMin);
+  const bool pedActive = c.ped && pedButtonWorks(c, wallMs, timezoneOffsetMin);
   if (pedActive && k == 0) {
     if (!asked[static_cast<size_t>(i)]) return JS_INF;
     sum = jsMax(0, PED_LEAST_GREEN - at.into);

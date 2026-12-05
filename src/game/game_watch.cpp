@@ -290,7 +290,7 @@ void Game::stepWatch(double dt) {
   // (the step may have ended the watching: its question answered)
   if (!watcher) return;
   const PlayerState g = w.ghost;
-  signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
+  signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
   signals->update(dt);
   std::vector<RailObstacle>& others = railOthers;
   others.clear();

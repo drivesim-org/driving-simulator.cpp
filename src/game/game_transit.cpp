@@ -321,7 +321,7 @@ void Game::stepTram(double dt) {
   t.step(dt, ev);
   placeTramProxy();
   rules->time += dt;
-  signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
+  signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
   signals->update(dt);
   // the other trams and trains (the player's is among them and is left to its driver)
   std::vector<RailObstacle>& others = railOthers;

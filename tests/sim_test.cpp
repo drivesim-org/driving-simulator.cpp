@@ -221,6 +221,67 @@ void crossingLeastGreen() {
   ok(c.left > 5 && c.left <= 8, "served after the least green: " + jsStr(c.left));
 }
 
+/** 2026-06-15, 12:00 UTC and 2026-06-16, 00:00 UTC – with the +2 h of Central European summer time, 14:00 by day and 02:00 at night */
+const double DAY_UTC = 1781524800000.0;
+const double NIGHT_UTC = 1781568000000.0;
+
+/**
+ * A crossing whose button has `mode` ("" – nothing set: the default), at the world's
+ * moment `wallMs`: how long the vehicles keep their green when somebody presses at
+ * `pressAt` seconds, or never if that is beyond the run.
+ *
+ * A crossing begins 8 s into its green (sync: "long enough that a press is served
+ * soon"), so where the button counts the green ends at once; where it does not, the
+ * programme runs its round and the green lasts the 40 s it has left.
+ */
+double greenHeld(const std::string& mode, double wallMs, double pressAt) {
+  SignalControllerJson c = crossing();
+  if (!mode.empty()) c.pedButtonMode = mode;
+  const Sparse<SignalControllerJson> list = roads::controllers({c});
+  SignalSystem s(list);
+  s.setWorldClock(wallMs, 120);
+  double t = 0;
+  bool pressed = false;
+  while (s.get(0, 0) == SIG_GREEN && t < 60) {
+    if (!pressed && t >= pressAt) {
+      s.request(0);
+      pressed = true;
+    }
+    s.update(SDT);
+    t += SDT;
+  }
+  return t;
+}
+
+void buttonModes() {
+  test("the pedestrian button: served, or not, by the mode of its crossing (issue #5 item 5)");
+  // (where the button counts, the press ends the green at once)
+  const double served = 1;
+  const double full = 40;
+  ok(greenHeld("functional", DAY_UTC, 0) < served, "functional: the press is served");
+  ok(greenHeld("", DAY_UTC, 0) < served, "no mode at all is the default, and the default is functional");
+  ok(greenHeld("autoPeak", NIGHT_UTC, 0) < served, "autoPeak at night: the button works again");
+  ok(greenHeld("nightOnly", NIGHT_UTC, 0) < served, "nightOnly: the button works at night");
+  // (where it does not, the programme runs its round on its own and the press changes nothing)
+  ok(near(greenHeld("placebo", DAY_UTC, 0), full, 1), "placebo: the press is not served, the green runs its round");
+  ok(near(greenHeld("accessibilityOnly", DAY_UTC, 0), full, 1), "audio and tactile only: the same");
+  ok(near(greenHeld("autoPeak", DAY_UTC, 0), full, 1), "autoPeak by day: the people get their green without the button");
+  ok(near(greenHeld("nightOnly", DAY_UTC, 0), full, 1), "nightOnly by day: the button does nothing");
+  // (a resting crossing that nobody asks: the green does not end at all)
+  ok(greenHeld("functional", DAY_UTC, 1e9) >= 60, "nobody asks: the vehicles keep the green");
+  ok(greenHeld("autoPeak", NIGHT_UTC, 1e9) >= 60, "at night nobody asks: the same");
+  // (a press that is taken, though nothing follows of it: the lamp on the box says the request was made)
+  {
+    SignalControllerJson c = crossing();
+    c.pedButtonMode = "placebo";
+    const Sparse<SignalControllerJson> list = roads::controllers({c});
+    SignalSystem s(list);
+    s.setWorldClock(DAY_UTC, 120);
+    ok(s.request(0), "the press on a placebo is taken");
+    ok(s.requested(0), "and the lamp says so");
+  }
+}
+
 void greenArrow() {
   test("the green arrow: when it comes on and goes out, also after a tap");
   const Sparse<SignalControllerJson> list = roads::controllers({junction()});
@@ -338,9 +399,10 @@ int main() {
   timeAgrees();
   crossingAtRest();
   crossingLeastGreen();
+  buttonModes();
   greenArrow();
   replay();
   sceneryCollision();
-  std::printf("sim_test: all 10 cases passed\n");
+  std::printf("sim_test: all 11 cases passed\n");
   return 0;
 }

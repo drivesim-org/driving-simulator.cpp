@@ -21,6 +21,7 @@
 #include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
+#include "game/clock.h"
 #include "game/editor_baked.h"
 #include "game/game.h"
 #include "game/nav.h"
@@ -712,7 +713,7 @@ void Game::editorFrame() {
     }
   }
   if (state == "edit" && editorRun && signals) {
-    signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
+    signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
     signals->update(dt);
   }
   if (state == "edit" && editorProgramme && editor && editor->selected && editor->selected->kind == "signal") editorProgramme->tick();

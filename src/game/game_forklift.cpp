@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/game.ts @ v1.7.7 (the forklift: makeForkliftWork, endForklift, forkView, forkliftDoor, stepForklift – game.ts:4453–4577)
 #include "audio/audio.h"
+#include "game/clock.h"
 #include "game/forkliftmodes.h"
 #include "game/forkliftplay.h"
 #include "game/game.h"
@@ -81,7 +82,7 @@ void Game::stepForklift(double dt) {
   else fw.step(dt, *vehicle, input->c);
   vehicle->getModelPosition(mpos.data());
   rules->time += dt;
-  signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
+  signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
   signals->update(dt);
   PlayerState player;
   if (w) {

@@ -119,8 +119,21 @@ class SignalSystem {
   /** the green arrows, by the approach they belong to */
   InsertionMap<const Arm*, Arrow> arrows;
   double time = 0;
-  /** minutes the local time is behind UTC at the current moment (plat::timezoneOffsetMin(time)).  Set by the game. */
+  /** minutes the local time is behind UTC at `wallMs` (plat::timezoneOffsetMin(wallMs)).  Set by the game. */
   double timezoneOffsetMin = 0;
+  /**
+   * The world's moment (gameNow(), milliseconds since 1970) that the hours of
+   * `pedButtonMode` are read at – not `time`, which counts seconds of simulated
+   * time from the moment the system was made.  Set by the game beside
+   * timezoneOffsetMin (setWorldClock).
+   */
+  double wallMs = 0;
+
+  /** The game: where the world's clock stands and how far local time is from UTC there – both read by pedButtonMode. */
+  void setWorldClock(double worldMs, double offsetMin) {
+    wallMs = worldMs;
+    timezoneOffsetMin = offsetMin;
+  }
 
   explicit SignalSystem(const Sparse<SignalControllerJson>& controllers, std::function<bool(int controller)> lightsOut = nullptr);
 

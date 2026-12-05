@@ -1270,7 +1270,7 @@ void Game::stepDrive(double dt) {
   // (the lane the vehicle was on in the last step, and where its middle was along it: the cyclists are sent along by it)
   player.lane = rules->context.onRoad ? currentLane() : nullptr;
   player.s = laneFront() - player.length / 2;
-  signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
+  signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
   signals->update(dt);
   // trams and trains: they keep clear of the cars, the cars of them
   stepRail(dt, player, true);

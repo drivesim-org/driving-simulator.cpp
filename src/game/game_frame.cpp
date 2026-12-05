@@ -508,7 +508,7 @@ void Game::frameStep(double now) {
     }
   }
   else if (state == "menu" && menuShow()) {
-    signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
+    signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
     signals->update(dt);
   } else if (state == "menu" || state == "loading") {
     // slow fly-over behind the menu
@@ -525,7 +525,7 @@ void Game::frameStep(double now) {
     app.camera->fov = 55;
     app.camera->near = 0.5;
     app.camera->updateProjectionMatrix();
-    signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
+    signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
     signals->update(dt);
   } else if (state == "theory" && theory) {
     // a theory lesson on the practice yard: its own scene and camera (game/theorymode.ts)

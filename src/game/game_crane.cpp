@@ -4,6 +4,7 @@
 
 #include "audio/audio.h"
 #include "game/ce.h"
+#include "game/clock.h"
 #include "game/craneplay.h"
 #include "game/game.h"
 #include "input/input.h"
@@ -53,7 +54,7 @@ void Game::stepCrane(double dt) {
   else cw.work(dt, *vehicle);
   vehicle->getModelPosition(mpos.data());
   rules->time += dt;
-  signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
+  signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
   signals->update(dt);
   PlayerState player;
   if (w) {
