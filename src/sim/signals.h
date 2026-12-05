@@ -119,6 +119,8 @@ class SignalSystem {
   /** the green arrows, by the approach they belong to */
   InsertionMap<const Arm*, Arrow> arrows;
   double time = 0;
+  /** minutes the local time is behind UTC at the current moment (plat::timezoneOffsetMin(time)).  Set by the game. */
+  double timezoneOffsetMin = 0;
 
   explicit SignalSystem(const Sparse<SignalControllerJson>& controllers, std::function<bool(int controller)> lightsOut = nullptr);
 

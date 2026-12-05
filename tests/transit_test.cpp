@@ -315,6 +315,7 @@ int main() {
     h.nowMs = [&] { return clock; };
     const std::unique_ptr<RailSchedule> sch = tramSchedule(h);
     rail.schedule = sch.get();
+    assert(sch->hasService());
     const RailPlayer player{1500, 100, 40, 0, 4, 2};
     const std::vector<Stand> stands = simulate(rail, clock, player, 1500);
     // every trip of the hour: at B, from a little before its departure on the board until it
@@ -457,6 +458,43 @@ int main() {
     for (const TrafficCar* c : traffic.cars)
       if (c->bus && !c->bus->trip.empty()) n++;
     assert(n <= 2);   // one bus per trip
+  }
+
+  // ---- a line without a timetable still knows its stops: no `e->pattern`, but the line's own stop list says where to go
+  {
+    RailJson r;
+    r.k = RAIL_TRAM;
+    r.p = {0, 100, 0, 600, 100, 0, 1200, 100, 0};
+    r.st = {300, 900};
+    RailTraffic rail({r}, [] { return 0.5; });
+    LinesJson lines;
+    lines.v = 1;
+    LineJson lj;
+    lj.ref = "5";
+    lj.name = "5";
+    lj.paths = {{0, 1}};
+    lj.stops = {{0, 300}, {0, 900}};
+    lines.lines.push_back(lj);
+    rail.setLines({RailLine{"5", "A", "B", "", 0, {PathDir{0, 1}}}});
+    RailVehicle* v = rail.spawnAt(0, 100, 1, 0);
+    assert(v && rail.assignLine(*v, "5"));
+    TimetableJson json = baseJson(2);
+    const std::unique_ptr<Timetable> tt = parseTimetable(json, &lines);
+    TramScheduleHost h;
+    h.timetable = [&] { return tt.get(); };
+    h.lines = [&] { return &lines; };
+    h.rail = [&]() -> RailTraffic& { return rail; };
+    h.nowMs = [&] { return START; };
+    const std::unique_ptr<RailSchedule> sch = tramSchedule(h);
+    rail.schedule = sch.get();
+    assert(!sch->hasService());   // no trips in the timetable: the trams keep to their lines all the same
+    std::optional<PathMark> at = sch->toward(*v);
+    assert(at && at->path == 0 && at->line == 0 && std::abs(at->mark - 300) < 1e-6);
+    v->s = 400;
+    at = sch->toward(*v);
+    assert(at && at->line == 0 && std::abs(at->mark - 900) < 1e-6);
+    v->s = 950;
+    assert(!sch->toward(*v));   // past the last stop of this direction
   }
 
   std::printf("transit: all checks passed\n");

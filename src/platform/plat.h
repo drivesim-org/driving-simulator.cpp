@@ -110,6 +110,12 @@ std::string locationBase();
 /** history.replaceState: the address bar shows this query from now on ("" or "?a=b") */
 void replaceSearch(const std::string& search);
 void reload();
+/**
+ * (2.2.2) The browser's back button: while on, a step back asks the game first – the drive's
+ * "Leave?" question – instead of leaving the page, and leaving the drive turns it off again.
+ * A host without a history (the apps: the system's back) does nothing.
+ */
+void backGuard(bool on);
 /** window.open(url, '_blank', 'noopener') */
 void openTab(const std::string& url);
 /** navigator.clipboard.writeText */

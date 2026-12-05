@@ -158,6 +158,8 @@ class Watcher : public WatchView {
   double length_ = 12;
   /** where the camera is from the vehicle (2.2 – issue #3 item 7: what is smoothed, not its place in the world) */
   double offX_ = 0, offY_ = 0, offZ_ = 0;
+  /** camera mode while watching: "chase" | "cockpit" | "free" */
+  std::string cameraMode_ = "chase";
 
   /** the vehicle watched, if it is there (still running the trip watched) */
   RailVehicle* tram() const;

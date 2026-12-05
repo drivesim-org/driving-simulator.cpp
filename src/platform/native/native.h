@@ -92,6 +92,8 @@ T wait(Task<T> task) {
 /** what window.confirm answers on this machine (OK unless a test says otherwise), and the questions asked */
 inline bool confirmAnswer = true;
 inline std::vector<std::string> confirmed;
+/** 2.2.2: the back button is guarded (the browser's history, plat::backGuard) */
+inline bool backGuarded = false;
 /** 2.2: what plat::saveFile handed to the user so far */
 struct SavedFile {
   std::string name;

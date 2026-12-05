@@ -711,7 +711,10 @@ void Game::editorFrame() {
       traffic->crowd->target = crowdTarget(settings.traffic * people, settings.quality);
     }
   }
-  if (state == "edit" && editorRun && signals) signals->update(dt);
+  if (state == "edit" && editorRun && signals) {
+    signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
+    signals->update(dt);
+  }
   if (state == "edit" && editorProgramme && editor && editor->selected && editor->selected->kind == "signal") editorProgramme->tick();
   if (state != "edit" || !editor || !app.tiles) return;
   for (const ed::LayerInfo& l : ed::layerList()) {

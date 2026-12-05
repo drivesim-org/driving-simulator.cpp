@@ -21,6 +21,7 @@ void fsp_soon(int id);
 void fsp_console(int level, const char* text);
 char* fsp_text(int what);
 void fsp_replace_search(const char* search);
+void fsp_back_guard(int on);
 void fsp_reload();
 void fsp_open_tab(const char* url);
 void fsp_copy_text(const char* text);
@@ -132,6 +133,7 @@ Storage& sessionStorage() {
 std::string locationSearch() { return take(fsp_text(0)); }
 std::string locationBase() { return take(fsp_text(1)); }
 void replaceSearch(const std::string& search) { fsp_replace_search(search.c_str()); }
+void backGuard(bool on) { fsp_back_guard(on ? 1 : 0); }
 void reload() { fsp_reload(); }
 void openTab(const std::string& url) { fsp_open_tab(url.c_str()); }
 void copyText(const std::string& text) { fsp_copy_text(text.c_str()); }

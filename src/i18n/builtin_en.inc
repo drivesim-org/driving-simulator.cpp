@@ -477,6 +477,7 @@ R"FSLANG({
 "craneSite":"Construction site",
 "craneSiteLoading":"The construction site is being laid out …",
 "craneNoSite":"This map has no place for the construction site.",
+"craneFree":"Free crane operation (no construction site on this map)",
 "craneDone":"All tasks done – well worked!",
 "craneProgressGuide":"Guided start",
 "craneProgress":"Task {n} of {max}",
@@ -1027,6 +1028,7 @@ R"FSLANG({
 "watchGone":"its trip is over",
 "watchTake":"Take over",
 "watchBack":"Back to my vehicle",
+"watchCam":"Camera: {mode} (tap to cycle: chase → cockpit → free)",
 "watchAskTram":"Take over this tram?",
 "watchAskBus":"Take over this bus?",
 "watchAskSub":"You drive line {ref} towards {dest} from here on its way – or go back to your own vehicle.",
@@ -2619,4 +2621,5 @@ R"FSLANG({
 "signInfo.panel":"Additional panel: it narrows or adds to the sign above it – for example a time, a distance or the vehicles it applies to.",
 "v.planeCrash.title":"The aeroplane crashed",
 "v.planeCrash.why":"A crash ends the flight. Touch down gently on the main wheels with the wings level, and keep within the aeroplane's speed limits."
-})FSLANG"
+}
+)FSLANG"

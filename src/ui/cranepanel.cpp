@@ -37,6 +37,7 @@ struct {
   const char* teleOut = "ArrowRight";
   const char* fine = "ShiftLeft";
   const char* attach = "Space";
+  const char* camAttach = "KeyC";
   const char* beamsOut = "Digit1";
   const char* beamsIn = "Digit2";
   const char* jacksDown = "Digit3";
@@ -371,6 +372,7 @@ void CranePanel::label() {
     items.push_back(item(k("KeyG"), t("craneKeys.drive")));
   }
   items.push_back(item(k("KeyV"), t("craneKeys.camera")));
+  items.push_back(item(k(KEYS.camAttach), t("craneKeys.camAttach")));
   keysBox.replaceChildren();
   keysBox.append(items);
 }

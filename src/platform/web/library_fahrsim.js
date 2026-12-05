@@ -27,6 +27,11 @@ addToLibrary({
     ctxOf: null,
     grads: [null],
     images: [null],
+    /** the back button: a guard entry in the page's history while the drive is on (fsp_back_guard) */
+    backArmed: false,
+    backPushed: false,
+    backCollapse: false,
+    backAnswering: false,
 
     handle(el) {
       if (!el) return 0;
@@ -115,6 +120,45 @@ addToLibrary({
     FSD.numPtr = numPtr;
     FSD.strPtr = strPtr;
     for (const el of [window, document, document.body, document.documentElement]) FSD.handle(el);
+    // (the phone's back button is a step back in the page's history, not a key: while the game
+    //  guards it – plat::backGuard, fsp_back_guard – the step back asks the game first)
+    window.addEventListener('popstate', function () {
+      if (FSD.backCollapse) {
+        FSD.backCollapse = false;
+        return;
+      }
+      if (!FSD.backArmed) return;
+      // (the guard entry has been stepped off: the game is at the entry before it)
+      FSD.backArmed = false;
+      FSD.backPushed = false;
+      FSD.backAnswering = true;
+      let answer = 0;
+      try {
+        answer = _fsx_back();
+      } catch (e) {
+        answer = 0;
+      }
+      FSD.backAnswering = false;
+      if (answer === 1 && !FSD.backArmed) {
+        // (still in the drive – the question was answered "no", or a panel closed: guard again)
+        try {
+          history.pushState({ fsBack: 1 }, '');
+          FSD.backArmed = true;
+          FSD.backPushed = true;
+        } catch (e) {
+          /* no history here */
+        }
+      } else if (answer === 0) {
+        // (nothing was open: the step back goes on as it would have without the guard)
+        try {
+          history.back();
+        } catch (e) {
+          /* no history here */
+        }
+      }
+      // (2: the game left what it was in – the entry it is on now is the page, and the next
+      //  step back leaves it, as a phone's back does)
+    });
   },
   fsd_free__deps: ['$FSD'],
   fsd_free: function (h) {
@@ -752,6 +796,37 @@ addToLibrary({
       history.replaceState(null, '', location.pathname + FSD.str(search) + location.hash);
     } catch (e) {
       /* a page opened from a file */
+    }
+  },
+  /**
+   * The back button (plat::backGuard): on – push a guard entry, so a step back comes to the game
+   * (popstate, fsd_init) instead of leaving; off – take it out again (unless this is already the
+   * answer to a step back: backAnswering), so the next step back leaves at once.
+   */
+  fsp_back_guard__deps: ['$FSD'],
+  fsp_back_guard: function (on) {
+    if (on) {
+      if (FSD.backArmed) return;
+      FSD.backArmed = true;
+      try {
+        history.pushState({ fsBack: 1 }, '');
+        FSD.backPushed = true;
+      } catch (e) {
+        /* a page opened from a file: no history to guard */
+      }
+      return;
+    }
+    FSD.backArmed = false;
+    if (!FSD.backPushed || FSD.backAnswering) return;
+    FSD.backPushed = false;
+    FSD.backCollapse = true;
+    setTimeout(function () {
+      FSD.backCollapse = false;
+    }, 1000);
+    try {
+      history.back();
+    } catch (e) {
+      FSD.backCollapse = false;
     }
   },
   fsp_reload: function () {

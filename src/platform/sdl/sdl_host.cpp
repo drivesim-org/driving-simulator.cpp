@@ -652,6 +652,11 @@ bool open(const Options& options, std::string* why) {
   // (OpenGL ES through EGL wherever SDL can: the same driver path as the off-screen host and as Android)
   SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
   SDL_SetHint(SDL_HINT_APP_NAME, "DriveSim: Your Streets");
+#if defined(SDL_PLATFORM_ANDROID)
+  // (the phone's back button: trap it so it comes as SDL_SCANCODE_AC_BACK, which the input layer
+  //  maps to BrowserBack/GoBack and the game handles as "back" – plat::backGuard then guards it)
+  SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+#endif
 #if defined(SDL_PLATFORM_WINDOWS) || defined(SDL_PLATFORM_MACOS)
   // (v22/apps: Windows and macOS have no OpenGL ES of their own – the packages carry ANGLE's libEGL and
   //  libGLESv2 beside the program, the very libraries it is linked with; SDL is told to load those)

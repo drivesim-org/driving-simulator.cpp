@@ -560,17 +560,41 @@ std::optional<RailLineAt> RailTraffic::assignLine(RailVehicle& v, const std::str
 
 void RailTraffic::steer(RailVehicle& v, RailSchedule& sch) {
   const std::optional<PathMark> tg = sch.toward(v);
-  const std::string k = tg ? std::to_string(tg->path) + ":" + jsStr(tg->mark) : "";
+  // a tram of a line keeps to that line: its way to the next stop is not a short cut over any track it may use
+  const std::vector<PathDir>* onLine = nullptr;
+  if (tg && tg->line >= 0 && tg->line < static_cast<int>(lines.size())) {
+    onLine = &lines[static_cast<size_t>(tg->line)].seq;
+    // (and its line is the one the timetable puts it on, not one drawn at random where two run)
+    bool atLine = false;
+    for (size_t j = 0; j < onLine->size(); j++)
+      if ((*onLine)[j].path == v.path && (*onLine)[j].dir == v.dir) {
+        v.line = RailLineAt{tg->line, static_cast<int>(j)};
+        atLine = true;
+        break;
+      }
+    if (!atLine) v.line = RailLineAt{tg->line, 0};
+  }
+  const std::string k = tg ? std::to_string(tg->path) + ":" + jsStr(tg->mark) + ":" + std::to_string(tg->line) : "";
   if (v.routeFor && k == *v.routeFor) return;
   v.routeFor = k;
-  v.route = tg ? wayTo(v.path, v.dir, tg->path, v.consist->tracks) : std::nullopt;
+  v.route = tg ? wayTo(v.path, v.dir, tg->path, v.consist->tracks, 9000, onLine) : std::nullopt;
   // (what was planned beyond the piece it is on is planned anew along that way)
   if (v.route) v.plan.clear();
 }
 
-std::optional<std::vector<PathDir>> RailTraffic::wayTo(int path, int dir, int to, const std::vector<int>& tracks, double reach) const {
+std::optional<std::vector<PathDir>> RailTraffic::wayTo(int path, int dir, int to, const std::vector<int>& tracks, double reach,
+                                                       const std::vector<PathDir>* line) const {
   const int start = path * 2 + (dir > 0 ? 1 : 0);
-  if (path == to) return std::vector<PathDir>{PathDir{path, dir}};
+  std::unordered_set<int> allowed;
+  std::unordered_set<int> allowedPaths;
+  if (line) {
+    for (const PathDir& p : *line) {
+      allowed.insert(p.path * 2 + (p.dir > 0 ? 1 : 0));
+      allowedPaths.insert(p.path);
+    }
+  }
+  const auto onLine = [&](int p, int d) { return !line || allowed.contains(p * 2 + (d > 0 ? 1 : 0)); };
+  if (path == to && (!line || allowedPaths.contains(to))) return std::vector<PathDir>{PathDir{path, dir}};
   std::unordered_map<int, double> cost{{start, 0}};
   std::unordered_map<int, int> from;
   const auto costOf = [&](int s) {
@@ -614,11 +638,12 @@ std::optional<std::vector<PathDir>> RailTraffic::wayTo(int path, int dir, int to
     const auto [c, s] = pop();
     if (c > costOf(s) || c > reach) continue;
     const int p = s >> 1;
-    if (p == to) {
+    if (p == to && (!line || allowedPaths.contains(to))) {
       goal = s;
       break;
     }
     for (const RailNetwork::Way& w : net.waysOn(p, (s & 1) == 1 ? 1 : -1, tracks)) {
+      if (!onLine(w.path, w.dir)) continue;
       const int ns = w.path * 2 + (w.dir > 0 ? 1 : 0);
       const double nc = c + net.paths[static_cast<size_t>(w.path)].len;
       if (nc < costOf(ns)) {
@@ -818,7 +843,7 @@ RailTraffic::SingleStretch RailTraffic::singleAhead(const RailVehicle& v, double
     planned++;
     if (!next) next = routeNext(v, cp, cd);
     if (!next) next = lineNext(v, cp, cd);
-    if (!next) {
+    if (!next && !v.line && v.trip.empty()) {
       const std::vector<RailNetwork::Way> w = net.waysOn(cp, cd, v.consist->tracks);
       if (!w.empty()) next = PathDir{w[0].path, w[0].dir};
     }
@@ -875,7 +900,7 @@ void RailTraffic::update(double dt, const RailPlayer& player, const std::vector<
     if (!v.player && (d > far || (v.retire && v.dwell <= 0 && d > RETIRE_NEAR))) vehicles.erase(vehicles.begin() + static_cast<long>(i));
   }
   spawnT_ -= dt;
-  if (schedule && !lines.empty()) {
+  if (schedule && schedule->hasService() && !lines.empty()) {
     // by the timetable: the trips under way round the player – each once, the nearest first
     if (spawnT_ <= 0 && target > 0) {
       spawnT_ = 2;
@@ -1137,6 +1162,11 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
               onLine = &w;
               break;
             }
+        // a tram of a line does not leave it where it has no way on: it stops at the end
+        if (!onLine && (v.line || !v.trip.empty())) {
+          endIn = dist;
+          break;
+        }
         const RailNetwork::Way* pick = onLine;
         if (!pick) pick = ways.size() > 1 && random_() < 0.3 ? &ways[1 + static_cast<size_t>(std::floor(random_() * static_cast<double>(ways.size() - 1)))] : &ways[0];
         next = PathDir{pick->path, pick->dir};
@@ -1281,7 +1311,8 @@ std::optional<RailTraffic::NextStop> RailTraffic::nextStop(const RailVehicle& v,
     if (planned < v.plan.size()) next = v.plan[planned];
     planned++;
     if (!next) next = routeNext(v, cp, cd);
-    if (!next) {
+    if (!next) next = lineNext(v, cp, cd);
+    if (!next && !v.line && v.trip.empty()) {
       const std::vector<RailNetwork::Way> w = net.waysOn(cp, cd, v.consist->tracks);
       if (!w.empty()) next = PathDir{w[0].path, w[0].dir};
     }
@@ -1487,7 +1518,10 @@ void RailTraffic::reverse(RailVehicle& v) {
   for (const E& e : entries) t.push(e.x, e.y, e.z, e.path, e.s, e.dir);
   v.plan.clear();
   // (at the end of its line: the line back)
-  if (v.line) followLine(v);
+  if (v.line) {
+    const std::string ref = v.line->index >= 0 && v.line->index < static_cast<int>(lines.size()) ? lines[static_cast<size_t>(v.line->index)].ref : "";
+    assignLine(v, ref);
+  }
 }
 
 bool RailTraffic::overlaps(const RailVehicle& v, double margin) const {

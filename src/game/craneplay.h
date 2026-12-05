@@ -46,6 +46,11 @@ class CranePanel;
 class SceneryCollider;
 class WorldGround;
 class Vehicle;
+class RailVehicle;
+class TrafficCar;
+class RailTraffic;
+class Traffic;
+struct RailCar;
 struct HudState;
 struct Settings;
 
@@ -62,6 +67,10 @@ struct CraneHost {
   WorldGround* ground = nullptr;
   Input* input = nullptr;
   GameAudio* audio = nullptr;
+  /** the rail traffic system */
+  RailTraffic* rail = nullptr;
+  /** the road traffic system */
+  Traffic* traffic = nullptr;
   /** tell the instructor of a fault (at a place) */
   std::function<void(const CraneFault& f, double x, double z)> note;
 };
@@ -178,9 +187,21 @@ class CraneWork {
     double yawToLocal(double yaw) const override { return yard->yawToLocal(yaw); }
   };
 
+  /** Minimal site placement for free crane mode (no yard) – identity transform at a fixed world position. */
+  struct FreeSitePlacement final : SitePlacement {
+    double x = 0, z = 0, yaw = 0;
+    FreeSitePlacement() = default;
+    FreeSitePlacement(double x_, double z_, double yaw_) : x(x_), z(z_), yaw(yaw_) {}
+    std::array<double, 2> toWorld(double u, double w) const override { return {x + u, z + w}; }
+    std::array<double, 2> toLocal(double x_, double z_) const override { return {x_ - x, z_ - z}; }
+    double yawToWorld(double yaw_) const override { return yaw + yaw_; }
+    double yawToLocal(double yaw_) const override { return yaw_ - yaw; }
+  };
+
   CraneHost host_;
   CraneSiteScene& site_;
   Placement place_;
+  FreeSitePlacement freePlace_;
   double overAt_ = -1;
   bool laid_ = false;
   double laidTry_ = -10;
@@ -214,6 +235,13 @@ class CraneWork {
   /** the footprints the vehicles run into (the collider keeps pointers to them) */
   std::vector<float> rings_;
   std::vector<uint16_t> ringCounts_;
+
+  /** camera attachment to passing trams/buses (2.2.2) */
+  enum class CameraAttachment { None, Tram, Bus };
+  CameraAttachment cameraAttachment_ = CameraAttachment::None;
+  int attachedVehicleId_ = 0;
+  bool attachmentReady_ = false;
+  Vector3 attachmentLook_;
 
   void layout();
   void colliders();

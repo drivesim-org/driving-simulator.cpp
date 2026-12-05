@@ -322,6 +322,13 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char* fs_info() {
 /** window.__fs.ready: the first pictures are drawn (the game's own flag – game.ts sets window.__fs.ready there) */
 extern "C" EMSCRIPTEN_KEEPALIVE int fs_ready() { return viewerReady || (game && game->ready) ? 1 : 0; }
 
+/**
+ * The phone's back button (library_fahrsim.js's popstate): the page has taken a step back and asks
+ * the game.  0: nothing was open (the step back goes on), 1: the drive is still on (guard the next
+ * step back), 2: the drive was left (the next step back leaves the page).
+ */
+extern "C" EMSCRIPTEN_KEEPALIVE int fsx_back() { return game ? game->backPressed() : 0; }
+
 /** window.__fs.info() and window.__fs.ready read from the C++ (index.html makes window.__fs) */
 EM_JS(void, hookPage, (), {
   window.__fs.info = function () { return JSON.parse(UTF8ToString(_fs_info())); };

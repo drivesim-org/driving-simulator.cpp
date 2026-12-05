@@ -233,6 +233,8 @@ struct RailDue {
 struct PathMark {
   int path = 0;
   double mark = 0;
+  /** the line it belongs to (its place in lines.json.gz), -1: not known */
+  int line = -1;
 };
 
 /**
@@ -252,6 +254,8 @@ class RailSchedule {
    * late already, and stands no longer than it must)
    */
   virtual double wait(const RailVehicle& v, int path, double mark) = 0;
+  /** is there a timetable with trips at all? (no: trams are put on the tracks as before, along their line) */
+  virtual bool hasService() const { return true; }
   /** does its trip call at the stop at `mark` of piece `path`?  (Those it passes it does not stop at.) */
   virtual bool hasCalls() const { return false; }
   virtual bool calls(const RailVehicle&, int, double) { return true; }
@@ -425,7 +429,8 @@ class RailTraffic {
    * to the piece `to` – the shortest, at most `reach` metres, without sharp
    * bends – as the pieces in order, both ends included.  Null if there is none.
    */
-  std::optional<std::vector<PathDir>> wayTo(int path, int dir, int to, const std::vector<int>& tracks, double reach = 9000) const;
+  std::optional<std::vector<PathDir>> wayTo(int path, int dir, int to, const std::vector<int>& tracks, double reach = 9000,
+                                           const std::vector<PathDir>* line = nullptr) const;
 
   /** The piece after (path, dir) on the way a tram of the timetable has worked out to its next stop – null where it has none, or (path, dir) is not on it. */
   std::optional<PathDir> routeNext(const RailVehicle& v, int path, int dir) const;

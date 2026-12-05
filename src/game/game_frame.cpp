@@ -316,6 +316,7 @@ void Game::frameStep(double now) {
   const double dt = std::min(0.1, std::max(0.0, (now - last) / 1000));
   last = now;
   time += dt;
+  if (cameraModeChangeCooldown > 0) cameraModeChangeCooldown = std::max(0.0, cameraModeChangeCooldown - dt);
   frames++;
   // (a watcher that ended in its own step is let go now)
   watchGone = nullptr;
@@ -507,6 +508,7 @@ void Game::frameStep(double now) {
     }
   }
   else if (state == "menu" && menuShow()) {
+    signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
     signals->update(dt);
   } else if (state == "menu" || state == "loading") {
     // slow fly-over behind the menu
@@ -523,6 +525,7 @@ void Game::frameStep(double now) {
     app.camera->fov = 55;
     app.camera->near = 0.5;
     app.camera->updateProjectionMatrix();
+    signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
     signals->update(dt);
   } else if (state == "theory" && theory) {
     // a theory lesson on the practice yard: its own scene and camera (game/theorymode.ts)

@@ -81,6 +81,7 @@ void Game::stepForklift(double dt) {
   else fw.step(dt, *vehicle, input->c);
   vehicle->getModelPosition(mpos.data());
   rules->time += dt;
+  signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
   signals->update(dt);
   PlayerState player;
   if (w) {

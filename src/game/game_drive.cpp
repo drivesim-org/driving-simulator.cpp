@@ -616,6 +616,8 @@ void Game::resume() {
   input->enabled = true;
   audio->start();
   state = "drive";
+  // (the phone's back button now asks before it leaves the drive: platform/web, plat::backGuard)
+  plat::backGuard(true);
   app.canvas.focus();
   // the drive begins on foot beside the vehicle (once, when it is first placed)
   if (walkPending) {
@@ -734,6 +736,27 @@ void Game::continueDrive() {
   resume();
 }
 
+int Game::backPressed() {
+  // (what the phone's step back did, for the page: platform/web/library_fahrsim.js asks here)
+  if (state == "map") {
+    closeMap();
+    return state == "menu" ? 2 : 1;
+  }
+  if (state == "pause") {
+    resume();
+    return 1;
+  }
+  // (watching a tram or a bus: back ends the watching, as its own bar's button does)
+  if (watcher) {
+    endWatch(false);
+    return state == "drive" || state == "pause" ? 1 : 2;
+  }
+  if (state != "drive") return 0;
+  if (settings.confirmBack && !plat::confirm(tr("backAsk", settings.lang))) return 1;
+  toMenu();
+  return 2;
+}
+
 void Game::onAction(const std::string& a) {
   // F2: the whole display hidden or shown again – in any state
   if (a == "hud") {
@@ -742,22 +765,7 @@ void Game::onAction(const std::string& a) {
   }
   // the back button (the phone's, or Escape's cousin): close what is open, else ask before leaving (issue #4 item 2)
   if (a == "back") {
-    if (state == "map") {
-      closeMap();
-      return;
-    }
-    if (state == "pause") {
-      resume();
-      return;
-    }
-    // (watching a tram or a bus: back ends the watching, as its own bar's button does)
-    if (watcher) {
-      endWatch(false);
-      return;
-    }
-    if (state != "drive") return;
-    if (settings.confirmBack && !plat::confirm(tr("backAsk", settings.lang))) return;
-    toMenu();
+    backPressed();
     return;
   }
   // (watching a tram or bus: nothing is done to the player's own vehicle meanwhile)
@@ -856,6 +864,7 @@ void Game::onAction(const std::string& a) {
     // the driver's seat → behind the car → the free camera → …
     cameraMode = cameraMode == "cockpit" ? "chase" : cameraMode == "chase" ? "free" : "cockpit";
     input->resetLook(cameraMode == "chase", cameraMode == "free");
+    cameraModeChangeCooldown = 0.5;  // (2.2.2) prevent autopilot disengaging on camera mode switch
     if (cameraMode == "free") {
       // it starts where the camera is, and says how it is moved
       fc.ready = false;
@@ -1121,7 +1130,8 @@ void Game::stepDrive(double dt) {
   if (demo && demo->active && demo->driver) {
     // Whoever touches a pedal or the steering takes the car over (held for a moment: a wheel
     // that is not quite centred, or a thumb resting on the screen, is no decision).
-    const bool hands = c.throttle > 0.2 || c.brake > 0.2 || std::abs(c.steer) > 0.35 || c.handbrake > 0.5;
+    const bool hands = (c.throttle > 0.2 || c.brake > 0.2 || std::abs(c.steer) > 0.35 || c.handbrake > 0.5)
+                    && cameraModeChangeCooldown <= 0;
     demo->takeT = hands ? demo->takeT + dt : 0;
     if (demo->held) {
       // The assisted autopilot: the player drives for a while – when the hands have been off the
@@ -1260,6 +1270,7 @@ void Game::stepDrive(double dt) {
   // (the lane the vehicle was on in the last step, and where its middle was along it: the cyclists are sent along by it)
   player.lane = rules->context.onRoad ? currentLane() : nullptr;
   player.s = laneFront() - player.length / 2;
+  signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
   signals->update(dt);
   // trams and trains: they keep clear of the cars, the cars of them
   stepRail(dt, player, true);

@@ -753,21 +753,22 @@ void gamepad() {
   Controls& c = input.c;
   std::vector<std::string> got;
   input.onAction([&got](const Action& a) { got.push_back(a); });
-  plat::GamepadState pad = plat::native::gamepad("Xbox 360 Controller (XInput STANDARD GAMEPAD)", "standard", 4, 17);
+  plat::GamepadState pad = plat::native::gamepad("Xbox 360 Controller (XInput STANDARD GAMEPAD)", "standard", 6, 17);
   plat::native::setGamepads({pad});
   frames(input, 10);
   assert(c.device == "keyboard" && input.lastGamepadId == pad.id);   // (nothing moved on it: the keys still drive)
   pad.axes[0] = 0.55;
-  pad.buttons[7] = {true, 0.52};
-  pad.buttons[6] = {false, 0.03};
+  pad.axes[5] = 1.0;  // right trigger = full throttle
+  pad.axes[4] = 0.0;  // left trigger = no brake
   plat::native::setGamepads({pad});
   frames(input, 60);
-  assert(c.device == "gamepad" && near(c.steer, std::pow(0.5, 1.6)) && near(c.throttle, 0.5) && c.brake == 0 && c.clutch == 0);
+  assert(c.device == "gamepad" && near(c.steer, std::pow(0.5, 1.6)) && near(c.throttle, 1.0) && c.brake == 0 && c.clutch == 0);
   pad.axes[0] = 0.05;   // (the stick's play)
-  pad.buttons[7] = {false, 0};
+  pad.axes[5] = 0;   // right trigger released
+  pad.axes[4] = 0;   // left trigger released
   plat::native::setGamepads({pad});
   frames(input, 60);
-  assert(c.steer == 0 && c.throttle == 0 && c.device == "gamepad");
+  assert(c.steer == 0 && c.throttle == 0 && c.brake == 0 && c.device == "gamepad");
   // the buttons: RB and LB shift, A the parking brake, X and B the indicators, Y the hazard lights, the pad the lights and the belt
   for (int b : {5, 0, 2, 3, 12, 13, 8, 16}) pad.buttons[static_cast<size_t>(b)] = {true, 1};
   plat::native::setGamepads({pad});
@@ -820,17 +821,24 @@ void gamepad() {
 
   test("on foot, flying, a forklift's mast: what the keys, the screen and the pad ask for");
   for (plat::GamepadButton& b : pad.buttons) b = {false, 0};
-  pad.axes = {0.55, -1, 0.5, 0.6};
-  pad.buttons[7] = {true, 1};
-  pad.buttons[15] = {true, 1};
+  // Tank mode: left stick X = turn (0.55 -> dead zone -> 0.5), right trigger = forward
+  pad.axes = { 0.55, 0, 0, 0, 0, 1.0 };
   plat::native::setGamepads({pad});
   {
     const Input::Walk tank = input.walkInput();
     assert(tank.fwd == 1 && near(tank.turn, -0.5) && tank.side == 0 && tank.run);
+  }
+  // Classic mode: left stick Y = pitch, right stick X = turn (right stick X = axes[2])
+  // Roll: left stick X = 0, Pitch: left stick Y = -1.0, Throttle: right trigger = 1.0, Brake: left trigger = 0
+  // Fork: right stick Y = 0.6 (lift down), button 15 pressed (tilt up)
+  pad.axes = { 0, -1.0, 0.5, 0.6, 0, 1.0 };
+  pad.buttons[15] = {true, 1};
+  plat::native::setGamepads({pad});
+  {
     const Input::Walk classic = input.walkInput("classic");
-    assert(classic.fwd == 1 && near(classic.side, 0.5) && near(classic.turn, -0.5) && classic.run);
+    assert(near(classic.fwd, 1) && near(classic.turn, -0.5) && classic.side == 0 && classic.run);
     const Input::Flight fl = input.flightInput();
-    assert(near(fl.roll, 0.5) && fl.pitch == -1 && fl.throttle == 1 && fl.brake == 0 && fl.yaw == 0);
+    assert(near(fl.roll, 0) && fl.pitch == -1 && fl.throttle == 1 && fl.brake == 0 && fl.yaw == 0);
     const Input::Fork fk = input.forkInput();
     assert(near(fk.lift, -0.6) && fk.tilt == 1 && fk.shift == 0);
   }

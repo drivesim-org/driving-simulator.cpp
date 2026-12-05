@@ -258,6 +258,14 @@ class TramSchedule : public RailSchedule {
     return e->t0 + p.dep[static_cast<size_t>(k)] - now;
   }
 
+  bool hasService() const override {
+    const Timetable* tt = h_.timetable();
+    if (!tt) return false;
+    for (const auto& line : tt->lines)
+      if (line && !line->patterns.empty()) return true;
+    return false;
+  }
+
   bool hasCalls() const override { return true; }
   bool calls(const RailVehicle& v, int path, double mark) override {
     TripEntry* e = entry(v);
@@ -280,11 +288,28 @@ class TramSchedule : public RailSchedule {
     TripEntry* e = entry(v);
     const LinesJson* lines = h_.lines();
     const LineJson* line = e && lines && e->pattern->line->index >= 0 && e->pattern->line->index < static_cast<int>(lines->lines.size()) ? &lines->lines[static_cast<size_t>(e->pattern->line->index)] : nullptr;
-    if (!e || !line) return std::nullopt;
-    bind(*e);
-    for (int k = e->last + 1; k < static_cast<int>(e->pattern->stops.size()); k++) {
-      const int j = e->pattern->lineStops[static_cast<size_t>(k)];
-      if (j >= 0 && j < static_cast<int>(line->stops.size())) return PathMark{line->stops[static_cast<size_t>(j)].first, line->stops[static_cast<size_t>(j)].second};
+    if (e && line) {
+      bind(*e);
+      for (int k = e->last + 1; k < static_cast<int>(e->pattern->stops.size()); k++) {
+        const int j = e->pattern->lineStops[static_cast<size_t>(k)];
+        if (j >= 0 && j < static_cast<int>(line->stops.size()))
+          return PathMark{line->stops[static_cast<size_t>(j)].first, line->stops[static_cast<size_t>(j)].second, e->pattern->line->index};
+      }
+      return std::nullopt;
+    }
+    // no timetable for the line here: its own stop list still says where the next stop is
+    if (!lines || !v.line || v.line->index < 0 || v.line->index >= static_cast<int>(lines->lines.size())) return std::nullopt;
+    const LineJson& l = lines->lines[static_cast<size_t>(v.line->index)];
+    const int from = std::max(0, v.line->k);
+    for (const auto& [p, mark] : l.stops) {
+      int at = -1;
+      for (int j = from; j < static_cast<int>(l.paths.size()); j++)
+        if (l.paths[static_cast<size_t>(j)].first == p) {
+          at = j;
+          break;
+        }
+      if (at < 0) continue;
+      if (at > from || (v.dir > 0 ? mark > v.s + 1 : mark < v.s - 1)) return PathMark{p, mark, v.line->index};
     }
     return std::nullopt;
   }

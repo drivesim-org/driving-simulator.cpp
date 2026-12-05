@@ -387,6 +387,7 @@ Storage& sessionStorage() {
 std::string locationSearch() { return host().search; }
 std::string locationBase() { return "http://localhost/"; }
 void replaceSearch(const std::string& search) { host().search = search; }
+void backGuard(bool on) { native::backGuarded = on; }
 void reload() {}
 void openTab(const std::string&) {}
 void copyText(const std::string&) {}

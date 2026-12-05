@@ -12,6 +12,7 @@
  * ("Fuel — 62%", "9.5%" in the reserve – three decimals said nothing a player could use) and say
  * whether the fuel simulation is on: "Fuel — 62% · fuel consumption off".
  * 2.2.0 (issue #3 item 2): no decimal below 10 % either ("10%", not "9.5%").
+ * 2.2.2: on hover/tooltip the precise value with 3 decimals is shown.
  */
 #pragma once
 
@@ -27,6 +28,11 @@ std::string fuelPercent(double share);
 
 /** 2.1.3: the tank's share as the gauge shows it – 2.2.0 (issue #3 item 2): whole percent always ("62%", "10%", "0%"). */
 std::string fuelShown(double share);
+
+/** Tooltip with precise value (3 decimals) for the fuel gauge. */
+std::string fuelTooltip(double share, bool low, bool burning,
+                        const std::string& title, const std::string& lowTitle,
+                        const std::string& onText, const std::string& offText);
 
 class FuelGauge {
  public:

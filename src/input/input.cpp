@@ -674,15 +674,15 @@ std::optional<Input::Pad> Input::readPad() {
     p.buttons = std::move(buttons);
     return p;
   }
-  const auto b = [&gp](size_t i) { return i < gp.buttons.size() ? gp.buttons[i].value : 0.0; };
   const auto ax = [&gp](size_t i) { return i < gp.axes.size() ? gp.axes[i] : 0.0; };
   Pad p;
   p.kind = "standard";
   p.steer = dead(ax(0), 0.1);
   // (the left stick's height: back is pulled)
   p.pitch = dead(ax(1), 0.1);
-  p.throttle = dead(b(7), 0.04);
-  p.brake = dead(b(6), 0.04);
+  // standard gamepad: axes[5] = right trigger (throttle), axes[4] = left trigger (brake)
+  p.throttle = dead(ax(5), 0.02);
+  p.brake = dead(ax(4), 0.02);
   p.clutch = 0;
   p.lookX = ax(2);
   p.starter = at(buttons, 9);

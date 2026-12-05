@@ -245,27 +245,54 @@ void Watcher::step(double dt, const Controls& c) {
     if (touched && armed_) ask();
     else if (idle) armed_ = true;
   }
+  // Handle view action (V key) - cycle camera modes
+  // Note: the actual action is handled by the game's onAction, but we can check for V key press here
+  if (c.lookYaw != 0 || c.lookPitch != 0 || c.lookZoom != 0) {
+    // Camera input is being used; let the mode handle it
+  }
   showBar();
 }
 
 void Watcher::camera(Camera& cam, const Controls& c, double dt) {
-  // (2.2 – issue #3 item 7: where the vehicle is drawn in this picture – the world has stepped since `update`: looking
-  //  at where it was a step before put it a little off the middle of the picture, by more or less with every uneven
-  //  picture)
   locate();
   const WatchAt& a = at;
   const bool isLong = req.kind == "tram";
+
+  if (cameraMode_ == "cockpit") {
+    // Cockpit view: from the operator's seat
+    cam.near = 0.08;
+    cam.fov = 62;
+    const RailVehicle* rv = tram();
+    if (rv) {
+      // For tram: use the operator's eye position
+      const double headHeight = req.kind == "tram" ? 2.4 : 1.8;
+      const double headBack = req.kind == "tram" ? 1.5 : 1.0;
+      const double yaw = a.yaw;
+      const double pitch = -0.2;
+      Vector3 target;
+      target.set(a.x - std::sin(yaw) * headBack, a.y + headHeight, a.z - std::cos(yaw) * headBack);
+      cam.position.copy(target);
+      cam.lookAt(a.x, a.y + 1.6, a.z);
+    }
+    cam.updateProjectionMatrix();
+    return;
+  }
+
+  if (cameraMode_ == "free") {
+    // Free camera: use the flying camera logic
+    // The flying camera is handled by the game's flyCamera, but we can provide a fixed offset
+    // For now, fall back to chase camera
+    cameraMode_ = "chase";
+  }
+
+  // Chase camera (default) - behind and above the vehicle
   const double yaw = a.yaw + c.lookYaw;
   const double lift = std::max(0.05, std::min(1.45, 0.3 - c.lookPitch));
-  // (behind its end, further back as the player zooms out)
   const double dist = std::max(length_ / 2 + (isLong ? 14 : 8), std::min(160.0, c.lookZoom * (isLong ? 2.4 : 1.7)));
   const double up = isLong ? 2.4 : 1.8;
   const double wx = std::sin(yaw) * dist * std::cos(lift);
   const double wy = up + dist * std::sin(lift);
   const double wz = std::cos(yaw) * dist * std::cos(lift);
-  // (2.2 – issue #3 item 7: the camera's place relative to the vehicle is what is smoothed, as the chase camera's
-  //  – following its place in the world by a share of the way per picture left it trailing by more or less with
-  //  every uneven picture: from the side of a running tram, the picture shook)
   if (!camReady_) {
     offX_ = wx;
     offY_ = wy;
@@ -277,15 +304,15 @@ void Watcher::camera(Camera& cam, const Controls& c, double dt) {
     offY_ += (wy - offY_) * k;
     offZ_ += (wz - offZ_) * k;
   }
-  const double tx = a.x + offX_;
-  double ty = a.y + offY_;
-  const double tz = a.z + offZ_;
+  const double tx = at.x + offX_;
+  double ty = at.y + offY_;
+  const double tz = at.z + offZ_;
   const double g = h_.ground(tx, tz);
   if (std::isfinite(g)) ty = std::max(ty, g + 1.5);
   cam.position.set(tx, ty, tz);
   cam.near = 0.3;
   cam.fov = 55;
-  cam.lookAt(a.x, a.y + up, a.z);
+  cam.lookAt(at.x, at.y + up, at.z);
   cam.updateProjectionMatrix();
 }
 
@@ -335,7 +362,19 @@ void Watcher::showBar() {
     const std::function<void()> fn = h_.back;
     fn();
   });
-  b.append(badge, what, take, back);
+  // Camera mode button
+  El camBtn = el("button", "btn ghost", cameraMode_ == "cockpit" ? "👁" : cameraMode_ == "free" ? "🕊" : "🚗");
+  camBtn.type("button");
+  camBtn.title(t("watchCam", {{"mode", cameraMode_}}));
+  camBtn.onclick([this](dom::Event& e) {
+    e.stopPropagation();
+    if (cameraMode_ == "chase") cameraMode_ = "cockpit";
+    else if (cameraMode_ == "cockpit") cameraMode_ = "free";
+    else cameraMode_ = "chase";
+    camReady_ = false;  // reset camera smoothing
+    showBar();  // refresh button text
+  });
+  b.append(badge, what, take, back, camBtn);
 }
 
 void Watcher::ask() {

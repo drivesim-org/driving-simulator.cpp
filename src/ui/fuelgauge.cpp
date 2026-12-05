@@ -20,6 +20,15 @@ std::string fuelShown(double share) {
   return toFixed(n, 0) + "%";
 }
 
+std::string fuelTooltip(double share, bool low, bool burning, const std::string& title, const std::string& lowTitle, const std::string& onText, const std::string& offText) {
+  const double n = std::isfinite(share) ? std::max(0.0, std::min(100.0, share * 100)) : 0;
+  const std::string pct = toFixed(n, 0) + "%";
+  const std::string precise = toFixed(n, 3) + "%";
+  const std::string& use = burning ? onText : offText;
+  const std::string label = (low ? lowTitle : title) + " — " + pct + (use.empty() ? "" : " · " + use);
+  return label + " (" + precise + ")";
+}
+
 FuelGauge::FuelGauge(const std::string& title, const std::string& lowTitle, const std::string& onText, const std::string& offText)
     : el(dom::el("span")), title(title), lowTitle(lowTitle), onText(onText), offText(offText) {
   el.className("fuel");
@@ -51,10 +60,10 @@ void FuelGauge::update(std::optional<double> share, bool low, bool burning) {
   // (the amount, visible: "62%" beside the bar)
   amount.textContent(pct);
   // the amount and whether fuel is burnt: "Fuel — 62% · fuel consumption off" ("Fuel low …" when the reserve is reached)
-  const std::string& use = burning ? onText : offText;
-  const std::string label = (low ? lowTitle : title) + " — " + pct + (use.empty() ? "" : " · " + use);
-  el.title(label);
-  el.setAttribute("aria-label", label);
+  // on hover: precise value with 3 decimals
+  const std::string tooltip = fuelTooltip(*share, low, burning, title, lowTitle, onText, offText);
+  el.title(tooltip);
+  el.setAttribute("aria-label", tooltip);
 }
 
 }  // namespace fs

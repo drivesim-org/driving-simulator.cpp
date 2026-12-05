@@ -18,6 +18,8 @@
 #include "game/weather.h"
 #include "sim/hooks.h"
 #include "sim/vehicle/vehicle.h"
+#include "sim/rail.h"
+#include "sim/traffic.h"
 #include "ui/cranepanel.h"
 #include "ui/hud.h"
 
@@ -170,48 +172,65 @@ CraneWork::~CraneWork() = default;
 void CraneWork::layout() {
   if (laid_) return;
   const YardFrame* yard = host_.yard;
-  if (!yard || time_ - laidTry_ < 0.7) return;
-  laidTry_ = time_;
   const std::function<double(double, double)> h = [this](double x, double z) { return host_.heightAt(x, z); };
-  const auto [bx, bz] = yard->toWorld((BUILDING.u0 + BUILDING.u1) / 2, (BUILDING.w0 + BUILDING.w1) / 2);
-  const double y0 = h(bx, bz);
-  if (std::isnan(y0)) return;
+  double y0 = 0;
+  std::unique_ptr<SitePlacement> placePtr;
+  SitePlacement* place = nullptr;
+  if (yard) {
+    if (time_ - laidTry_ < 0.7) return;
+    laidTry_ = time_;
+    const auto [bx, bz] = yard->toWorld((BUILDING.u0 + BUILDING.u1) / 2, (BUILDING.w0 + BUILDING.w1) / 2);
+    y0 = h(bx, bz);
+    if (std::isnan(y0)) return;
+    place = &place_;
+  } else {
+    // No yard: create a minimal site at the crane's current position (free mode)
+    if (laidTry_ == 0) laidTry_ = time_;
+    else if (time_ - laidTry_ < 0.7) return;
+    y0 = h(veh_.x, veh_.z);
+    if (std::isnan(y0)) return;
+    freePlace_ = FreeSitePlacement{veh_.x, veh_.z, 0};
+    place = &freePlace_;
+  }
   y0_ = y0;
   const CraneDetail detail = host_.settings->quality == "low" ? "low" : "full";
-  if (!site_.show(place_, h, y0, type != "tower", detail)) return;
+  if (!site_.show(*place, h, y0, type != "tower", detail)) return;
   laid_ = true;
-  tasks = std::make_unique<CraneTasks>(type, place_, [this](double x, double z) { return world_.ground(x, z); }, y0);
-  geo_ = siteWorld(place_, y0);
-  // the timber bearers waiting at a place for their load: something to set it down on
-  std::vector<CraneBoxY> bearers;
-  for (const SiteTask& t : tasks->plan.tasks) {
-    const WorldZone* zone = nullptr;
-    for (const WorldZone& z : tasks->zones)
-      if (z.id == t.zone) {
-        zone = &z;
-        break;
+  if (yard) {
+    // Full site with tasks (only when yard exists)
+    tasks = std::make_unique<CraneTasks>(type, *place, [this](double x, double z) { return world_.ground(x, z); }, y0);
+    geo_ = siteWorld(*place, y0);
+    // the timber bearers waiting at a place for their load: something to set it down on
+    std::vector<CraneBoxY> bearers;
+    for (const SiteTask& t : tasks->plan.tasks) {
+      const WorldZone* zone = nullptr;
+      for (const WorldZone& z : tasks->zones)
+        if (z.id == t.zone) {
+          zone = &z;
+          break;
+        }
+      const WorldLoad* load = nullptr;
+      for (const WorldLoad& l : tasks->loads)
+        if (l.id == t.load) {
+          load = &l;
+          break;
+        }
+      if (zone && zone->bearers && load) {
+        const std::vector<CraneBoxY> b = bearersOf(*zone, load->def, world_.ground(zone->x, zone->z));
+        bearers.insert(bearers.end(), b.begin(), b.end());
       }
-    const WorldLoad* load = nullptr;
-    for (const WorldLoad& l : tasks->loads)
-      if (l.id == t.load) {
-        load = &l;
-        break;
-      }
-    if (zone && zone->bearers && load) {
-      const std::vector<CraneBoxY> b = bearersOf(*zone, load->def, world_.ground(zone->x, zone->z));
-      bearers.insert(bearers.end(), b.begin(), b.end());
     }
+    geo_->platforms.insert(geo_->platforms.end(), bearers.begin(), bearers.end());
+    site_.addBearers(bearers);
+    // the site's paved areas, for the wheels
+    const std::vector<SiteRect> areas = {AREAS.depot, AREAS.road, AREAS.storage, AREAS.west, AREAS.site};
+    host_.ground->paved = [yard, areas](double x, double z) {
+      const auto [u, w] = yard->toLocal(x, z);
+      for (const SiteRect& a : areas)
+        if (u >= a.u0 && u <= a.u1 && w >= a.w0 && w <= a.w1) return true;
+      return false;
+    };
   }
-  geo_->platforms.insert(geo_->platforms.end(), bearers.begin(), bearers.end());
-  site_.addBearers(bearers);
-  // the site's paved areas, for the wheels
-  const std::vector<SiteRect> areas = {AREAS.depot, AREAS.road, AREAS.storage, AREAS.west, AREAS.site};
-  host_.ground->paved = [yard, areas](double x, double z) {
-    const auto [u, w] = yard->toLocal(x, z);
-    for (const SiteRect& a : areas)
-      if (u >= a.u0 && u <= a.u1 && w >= a.w0 && w <= a.w1) return true;
-    return false;
-  };
   colliders();
   refreshBoxes();
 }
@@ -219,7 +238,10 @@ void CraneWork::layout() {
 /** What the vehicles run into on the site: its buildings, the tower crane's base, the truck, the offices, the loads lying about. */
 void CraneWork::colliders() {
   const YardFrame* yard = host_.yard;
-  if (!yard || !geo_) return;
+  if (!yard || !geo_) {
+    host_.collider->remove("cranesite");
+    return;
+  }
   rings_.clear();
   ringCounts_.clear();
   const auto rect = [this](double x0, double z0, double x1, double z1) {
@@ -716,7 +738,13 @@ void CraneWork::hud(HudState& hs, bool touch, const std::optional<std::array<dou
     const std::string hint = !ins.hint.empty() ? tr(ins.hint, lang) : std::string();
     hs.navSub = progress.empty() ? hint : hint.empty() ? progress : progress + " · " + hint;
   } else {
-    hs.navText = tr(host_.yard ? "craneSiteLoading" : "craneNoSite", lang);
+    if (host_.yard) {
+      hs.navText = tr("craneSiteLoading", lang);
+    } else if (operating) {
+      hs.navText = tr("craneFree", lang);
+    } else {
+      hs.navText = tr("craneNoSite", lang);
+    }
     hs.navSub = "";
   }
   hs.navArrow = 0;
@@ -759,11 +787,120 @@ void CraneWork::hud(HudState& hs, bool touch, const std::optional<std::array<dou
 
 bool CraneWork::camera(Camera& cam, const std::string& mode, const Controls& c, double dt, CraneModel& model) {
   if (!operating) return false;
+
+  // Handle camera attachment to trams/buses
+  if (cameraAttachment_ != CameraAttachment::None) {
+    // Find the attached vehicle
+    RailVehicle* tram = nullptr;
+    TrafficCar* bus = nullptr;
+    if (cameraAttachment_ == CameraAttachment::Tram) {
+      for (auto& v : host_.rail->vehicles) {
+        if (v->id == attachedVehicleId_ && v->trip.size() > 0) {
+          tram = v.get();
+          break;
+        }
+      }
+    } else if (cameraAttachment_ == CameraAttachment::Bus) {
+      for (TrafficCar* c : host_.traffic->cars) {
+        if (c->id == attachedVehicleId_ && c->bus && c->bus->trip.size() > 0) {
+          bus = c;
+          break;
+        }
+      }
+    }
+
+    if (tram || bus) {
+      // Vehicle found, update attachment
+      if (!attachmentReady_) {
+        attachmentReady_ = true;
+        attachmentLook_.set(0, 0, 0);
+      }
+
+      Vector3 targetPos;
+      double targetYaw = 0;
+      double length = 12.0;
+
+      if (tram) {
+        // Find the middle car of the tram
+        const RailCar& middle = tram->cars[tram->cars.size() / 2];
+        const RailCar& front = tram->cars[0];
+        Vector3 targetPos(middle.x, middle.y, middle.z);
+        double targetYaw = front.yaw;
+        length = consistLength(*tram->consist);
+
+        if (mode == "attached") {
+          // Attached camera mode - behind and above the vehicle
+          cam.near = 0.3;
+          cam.fov = 55;
+          const double attachYaw = targetYaw + c.lookYaw;
+          const double lift = std::max(0.05, std::min(1.45, 0.3 - c.lookPitch));
+          const double dist = std::max(length / 2 + 8.0, std::min(160.0, c.lookZoom * 2.0));
+          const double up = 2.4;
+          const double wx = std::sin(attachYaw) * dist * std::cos(lift);
+          const double wy = up + dist * std::sin(lift);
+          const double wz = std::cos(attachYaw) * dist * std::cos(lift);
+
+          Vector3 targetPos(middle.x, middle.y + up, middle.z);
+          if (!attachmentReady_) {
+            attachmentLook_.set(targetPos.x, targetPos.y + up, targetPos.z);
+            attachmentReady_ = true;
+          } else {
+            attachmentLook_.lerp(Vector3(middle.x, middle.y + up, middle.z), std::min(1.0, dt * 3));
+          }
+          const Vector3 d = attachmentLook_.clone().sub(cam.position);
+          const double camYaw = std::atan2(-d.x, -d.z);
+          const double pitch = std::atan2(d.y, std::hypot(d.x, d.z));
+          cam.quaternion.setFromEuler(Euler(std::max(-1.45, std::min(1.2, pitch + c.lookPitch)), attachYaw + c.lookYaw, 0, Euler::YXZ));
+          cam.position.set(attachmentLook_.x, attachmentLook_.y, attachmentLook_.z);
+          cam.updateProjectionMatrix();
+          return true;
+        }
+      } else if (bus) {
+        Vector3 targetPos(bus->x, bus->y, bus->z);
+        double targetYaw = bus->yaw;
+        length = bus->length;
+
+        if (mode == "attached") {
+          // Attached camera mode - behind and above the vehicle
+          cam.near = 0.3;
+          cam.fov = 55;
+          const double attachYaw = targetYaw + c.lookYaw;
+          const double lift = std::max(0.05, std::min(1.45, 0.3 - c.lookPitch));
+          const double dist = std::max(length / 2 + 8.0, std::min(160.0, c.lookZoom * 2.0));
+          const double up = 2.4;
+          const double wx = std::sin(attachYaw) * dist * std::cos(lift);
+          const double wy = up + dist * std::sin(lift);
+          const double wz = std::cos(attachYaw) * dist * std::cos(lift);
+
+          Vector3 targetPos(bus->x, bus->y + up, bus->z);
+          if (!attachmentReady_) {
+            attachmentLook_.set(targetPos.x, targetPos.y + up, targetPos.z);
+            attachmentReady_ = true;
+          } else {
+            attachmentLook_.lerp(Vector3(bus->x, bus->y + up, bus->z), std::min(1.0, dt * 3));
+          }
+          const Vector3 d = attachmentLook_.clone().sub(cam.position);
+          const double camYaw = std::atan2(-d.x, -d.z);
+          const double pitch = std::atan2(d.y, std::hypot(d.x, d.z));
+          cam.quaternion.setFromEuler(Euler(std::max(-1.45, std::min(1.2, pitch + c.lookPitch)), attachYaw + c.lookYaw, 0, Euler::YXZ));
+          cam.position.set(attachmentLook_.x, attachmentLook_.y, attachmentLook_.z);
+          cam.updateProjectionMatrix();
+          return true;
+        }
+      }
+    } else {
+      // Vehicle lost, clear attachment
+      cameraAttachment_ = CameraAttachment::None;
+      attachedVehicleId_ = 0;
+      attachmentReady_ = false;
+    }
+  }
+
+  // Standard crane camera modes
   const Crane& cr = crane;
   const auto& h = cr.hook;
-  // what is watched: the load's middle on the hook, else the hook
   const WorldLoad* l = hooked();
-  Vector3& target = tmp2_.set(h.x, l ? l->y + l->def.hy : h.y - 0.5, h.z);
+  Vector3 target = Vector3(h.x, l ? l->y + l->def.hy : h.y - 0.5, h.z);
   if (mode == "cockpit") {
     cam.near = 0.08;
     cam.fov = 62;

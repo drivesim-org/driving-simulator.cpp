@@ -200,6 +200,8 @@ void Game::openMap(bool closeUp) {
   if (state == "menu") clearPreview();
   mapFrom = state;
   state = "map";
+  // (a step back closes the map: platform/web, plat::backGuard)
+  plat::backGuard(true);
   input->enabled = false;
   audio->suspend();
   hud->hideOverlay();
@@ -235,14 +237,16 @@ void Game::closeMap() {
     hud->setHudVisible(true);
     hud->showPause();
   } else resume();
+  // (from the menu the next step back leaves the page; from a drive it closes the map next time)
+  plat::backGuard(state != "menu");
 }
 
 // ------------------------------------------------- the flying camera, a tap to teleport (1.7.0)
 // (game/flycam.ts, ui/touchstick.ts, ui/worldtap.ts)
 
-/** The free camera flies, apart from the vehicle (not from the aeroplane, the tram or the forklift, nor on foot or watching: there it goes with them as before). */
+/** The free camera flies, apart from the vehicle (not from the aeroplane, the tram or the forklift, nor on foot or watching: there it goes with them as before).  The crane's own cameras (cockpit/chase) take priority; free camera is allowed even when operating a crane. */
 bool Game::flyFree() {
-  return cameraMode == "free" && state == "drive" && !walker && !watcher && !aircraft && !tram && !forklift && !(crane && crane->operating) && doorT < 0;
+  return cameraMode == "free" && state == "drive" && !walker && !watcher && !aircraft && !tram && !forklift && doorT < 0;
 }
 
 /** The flying camera (game/flycam.ts): from where the camera was – or from behind the vehicle – wherever it is flown. */
@@ -289,14 +293,21 @@ bool Game::canTeleport() {
   if (doorT >= 0 || opens.busy()) return false;
   if (walker) return true;
   // (2.1.2: the tram too – onto the track nearest the place; 1.7.7: not the tram)
-  return !aircraft && !forklift && !(crane && crane->operating);
+  if (aircraft || forklift) return false;
+  if (crane) {
+    // Tower crane is fixed to its base; mobile/loader only when not operating
+    if (crane->type == "tower") return false;
+    if (crane->operating) return false;
+    return true;
+  }
+  return true;
 }
 
 /**
  * May the vehicle be sent off to a place tapped on the picture (ui/worldtap.ts "Drive there")?
  * The same as canTeleport, but for what can drive itself: the aeroplane flies there, a tram,
- * a forklift and a crane never do.  On foot it is allowed too – startTrip puts the walker
- * back into the seat first.
+ * a forklift never does.  A crane: only when it is a mobile/loader crane in driving mode
+ * (not operating).  On foot it is allowed too – startTrip puts the walker back into the seat first.
  */
 bool Game::canDrive() {
   if (!settings.teleportTap || state != "drive" || lesson || task || (demo && demo->active) || watcher || showOn) return false;
@@ -304,7 +315,14 @@ bool Game::canDrive() {
   if (doorT >= 0 || opens.busy()) return false;
   if (walker) return true;
   // (2.1.2: the tram too – by itself over the tracks to the track nearest the place; 1.7.7: not the tram)
-  return !forklift && !(crane && crane->operating);
+  if (forklift) return false;
+  if (crane) {
+    // Tower crane never drives; mobile/loader only when not operating (in driving mode)
+    if (crane->type == "tower") return false;
+    if (crane->operating) return false;
+    return true;
+  }
+  return true;
 }
 
 /** "Teleport here": somebody on foot to that very place; a vehicle into the lane of the road nearest it, facing along it (the way the camera looked, where it may). */

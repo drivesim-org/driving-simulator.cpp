@@ -87,6 +87,23 @@
   .hud > .watchbar .bm-line { padding: 3px 6px; font-size: 12px; }
   .hud > .watchbar .btn { padding: 6px 9px; min-height: 34px; font-size: 13px; flex: 0 0 auto; }
 }
+/* (vertical phone: stack buttons vertically to save horizontal space) */
+@media (orientation: portrait) and (max-width: 480px) {
+  .hud > .watchbar {
+    flex-direction: column; align-items: stretch; gap: 4px;
+    left: max(4px, env(safe-area-inset-left)); right: max(4px, env(safe-area-inset-right));
+    top: max(4px, env(safe-area-inset-top)); max-width: none;
+  }
+  .hud > .watchbar .wb-text { flex: none; width: 100%; text-align: center; }
+  .hud > .watchbar .wb-text b { font-size: 14px; }
+  .hud > .watchbar .wb-text small { font-size: 12px; white-space: normal; overflow: visible; text-overflow: clip; }
+  .hud > .watchbar .bm-line { margin: 0 auto 4px; }
+  .hud > .watchbar > .btn, .hud > .watchbar > .btn.ghost { width: 100%; margin: 2px 0; }
+  /* PointWatcher uses .watch-text instead of .wb-text */
+  .hud > .watchbar .watch-text { flex: none; width: 100%; text-align: center; }
+  .hud > .watchbar .watch-text b { font-size: 14px; }
+  .hud > .watchbar .watch-text small { font-size: 12px; }
+}
 /* (while watching, what belongs to the player's own vehicle steps back) */
 .hud.watching .side, .hud.watching .dash, .hud.watching .assist, .hud.watching .tip { display: none; }
 .overlay.watchask .buttons { display: flex; gap: 8px; flex-wrap: wrap; }

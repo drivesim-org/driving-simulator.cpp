@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <map>
 
+#include "core/date.h"
 #include "game/timedtransit.h"
 #include "sim/rail.h"
 #include "sim/timetable.h"
@@ -57,8 +58,12 @@ int main(int argc, char** argv) {
     }
     t.setLines(std::move(list));
   }
-  // a weekday morning within the timetables' days (Wednesday 25 November 2026, 07:30 in Kassel)
+  // a morning of a day the timetable has trips for (07:30 in Kassel)
   double nowMs = 1795588200000.0;
+  {
+    int y = 0, m = 0, d = 0;
+    if (std::sscanf(ttJson->days[0].c_str(), "%d-%d-%d", &y, &m, &d) == 3 && y > 1970) nowMs = utcMs(y, m - 1, d, 6, 30);
+  }
   TramScheduleHost h;
   h.timetable = [&] { return tt.get(); };
   h.lines = [&] { return linesJson.get(); };
@@ -78,6 +83,10 @@ int main(int argc, char** argv) {
   double longest = 0;
   std::string worstText;
   int stuck = 0;
+  long scheduled = 0;
+  long offLine = 0;
+  double offLongest = 0;
+  std::map<int, double> offFor;
   for (const StopPlace* p : where) {
     t.clear();
     std::map<int, double> standing;
@@ -98,6 +107,26 @@ int main(int argc, char** argv) {
     for (int i = 0; i < static_cast<int>(minutes * 60 / DT); i++) {
       nowMs += DT * 1000;
       t.update(DT, player);
+      // (a tram of the timetable keeps to the line the timetable puts it on)
+      for (const auto& v : t.vehicles) {
+        if (v->trip.empty() || !v->line || v->line->index < 0 || v->line->index >= static_cast<int>(t.lines.size())) continue;
+        scheduled++;
+        const std::vector<PathDir>& seq = t.lines[static_cast<size_t>(v->line->index)].seq;
+        bool on = false;
+        for (const PathDir& p : seq)
+          if (p.path == v->path && p.dir == v->dir) {
+            on = true;
+            break;
+          }
+        if (!on) {
+          offLine++;
+          double& off = offFor[v->id];
+          off += DT;
+          if (off > offLongest) offLongest = off;
+        } else {
+          offFor[v->id] = 0;
+        }
+      }
       for (const auto& v : t.vehicles) {
         double& s = standing[v->id];
         s = v->speed < 0.05 && v->dwell <= 0 ? s + DT : 0;
@@ -118,5 +147,11 @@ int main(int argc, char** argv) {
   char what[200];
   std::snprintf(what, sizeof what, "round %zu stops, %.0f min each: no tram stood still between stops for good (%d places with one standing > 180 s)", where.size(), minutes, stuck);
   ok(stuck == 0, what);
+  if (!tt->lines.empty()) {
+    char lineWhat[240];
+    std::snprintf(lineWhat, sizeof lineWhat, "every tram of the timetable came back to its line (off it for at most %.0f s; %ld of %ld looks)",
+                  offLongest, offLine, scheduled);
+    ok(scheduled > 0 && offLongest < 180, lineWhat);
+  }
   return failures ? 1 : 0;
 }

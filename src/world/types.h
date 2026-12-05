@@ -595,6 +595,8 @@ struct SignalControllerJson {
   double off = 0;
   /** pedestrian-crossing light (rests on green for vehicles) */
   bool ped = false;
+  /** pedestrian button behaviour (2.2.2): 'functional' = always works (default for ped); 'autoPeak' = day auto, night button; 'nightOnly' = button only at night; 'placebo' = button ignored; 'accessibilityOnly' = audio/tactile only */
+  std::optional<std::string> pedButtonMode;
   // --- 2.2, the world editor (lane C, S4 – docs/EDITOR.md 5.6); none of them in a map's own files ---
   /** how many times as often as elsewhere these lights are out of order for a day (0: never; missing: as everywhere) */
   std::optional<double> out;

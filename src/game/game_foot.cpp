@@ -506,6 +506,7 @@ void Game::stepFoot(double dt) {
   vehicle->teleport(w->x, w->y, w->z, w->yaw);
   vehicle->getModelPosition(mpos.data());
   rules->time += dt;
+  signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
   signals->update(dt);
   // (later: riding, the passenger is no obstacle to anybody: the vehicle around them is – game.ts:5616)
   const bool riding = false;

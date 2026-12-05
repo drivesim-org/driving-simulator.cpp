@@ -6,6 +6,7 @@
 #include <cmath>
 #include <unordered_set>
 
+#include "core/date.h"
 #include "core/geom.h"
 #include "core/js.h"
 #include "sim/jsmath.h"
@@ -34,6 +35,29 @@ int code(const std::string& s, int g) {
 
 /** a pedestrian crossing's light gives the vehicles at least this much green before a press is served (s) */
 const double PED_LEAST_GREEN = 8;
+
+/** (2.2.2) does the pedestrian button work right now?  Returns false for placebo/accessibilityOnly, or when autoPeak/nightOnly says no. */
+bool pedButtonWorks(const SignalControllerJson& c, double nowMs, double tzOffsetMin) {
+  if (!c.ped) return false;
+  if (!c.pedButtonMode) return true;   // default: functional
+  const std::string& mode = *c.pedButtonMode;
+  if (mode == "placebo" || mode == "accessibilityOnly") return false;
+  if (mode == "functional") return true;
+  // time-dependent modes: need local time
+  const double localMs = nowMs - tzOffsetMin * 60000.0;
+  const DateFields df = utcFields(localMs);
+  int hour = df.hours;
+  if (mode == "autoPeak") {
+    // day (06:00–22:00): auto pedestrian phase each cycle (button ignored)
+    // night (22:00–06:00): button works
+    return hour < 6 || hour >= 22;
+  }
+  if (mode == "nightOnly") {
+    // button only works at night (22:00–06:00)
+    return hour < 6 || hour >= 22;
+  }
+  return true;   // unknown mode: default to functional
+}
 
 /** how long an arrow shows amber when its time is over (s) */
 const double ARROW_AMBER = 3;
@@ -182,7 +206,8 @@ void SignalSystem::update(double dt) {
   for (const int id : ids) {
     const size_t i = static_cast<size_t>(id);
     const SignalControllerJson& c = *controllers[static_cast<int64_t>(i)];
-    if (c.ped) {
+    const bool pedActive = c.ped && pedButtonWorks(c, time, timezoneOffsetMin);
+    if (pedActive) {
       // at rest on the vehicles' green until the button is pressed; then once round
       const double green = c.phases.empty() ? 0 : c.phases[0].d;
       double t = local[i] + dt;
@@ -191,6 +216,11 @@ void SignalSystem::update(double dt) {
         else t = jsMin(t, green - 0.01);
       }
       // (a request is used up when the pedestrians get green – one made after that waits for the next round)
+      if (t >= cycle[i]) t -= cycle[i];
+      local[i] = t;
+    } else if (c.ped) {
+      // ped crossing but button disabled (autoPeak day, placebo, etc.): cycle normally
+      double t = local[i] + dt;
       if (t >= cycle[i]) t -= cycle[i];
       local[i] = t;
     }
@@ -382,7 +412,8 @@ std::optional<SignalChange> SignalSystem::change(int controller, int group) cons
   const int k = at.k;
   const int now = codeOf(controller, k, group);
   double sum = at.left;
-  if (c.ped && k == 0) {
+  const bool pedActive = c.ped && pedButtonWorks(c, time, timezoneOffsetMin);
+  if (pedActive && k == 0) {
     // at rest until somebody asks – then after the least green
     if (!asked[static_cast<size_t>(controller)]) return SignalChange{JS_INF, codeOf(controller, 1 % n, group)};
     sum = jsMax(0, PED_LEAST_GREEN - at.into);
@@ -392,7 +423,7 @@ std::optional<SignalChange> SignalSystem::change(int controller, int group) cons
     const int s = codeOf(controller, kk, group);
     if (s != now) return SignalChange{sum, s};
     // (round to the resting phase of a pedestrian crossing: there it waits for the button)
-    if (c.ped && kk == 0) return SignalChange{JS_INF, codeOf(controller, 1 % n, group)};
+    if (pedActive && kk == 0) return SignalChange{JS_INF, codeOf(controller, 1 % n, group)};
     sum += c.phases[static_cast<size_t>(kk)].d;
   }
   return SignalChange{JS_INF, now};
@@ -405,14 +436,15 @@ double SignalSystem::until(int i, int group, int want) const {
   const int k = at.k;
   if (codeOf(i, k, group) == want) return 0;
   double sum = at.left;
-  if (c.ped && k == 0) {
+  const bool pedActive = c.ped && pedButtonWorks(c, time, timezoneOffsetMin);
+  if (pedActive && k == 0) {
     if (!asked[static_cast<size_t>(i)]) return JS_INF;
     sum = jsMax(0, PED_LEAST_GREEN - at.into);
   }
   for (int j = 1; j <= n; j++) {
     const int kk = (k + j) % n;
     if (codeOf(i, kk, group) == want) return sum;
-    if (c.ped && kk == 0) return JS_INF;
+    if (pedActive && kk == 0) return JS_INF;
     sum += c.phases[static_cast<size_t>(kk)].d;
   }
   return JS_INF;

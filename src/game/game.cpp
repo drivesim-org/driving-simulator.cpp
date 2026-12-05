@@ -1196,6 +1196,8 @@ void Game::toMenu() {
   // (a tour that is left for the menu is kept as far as it was driven)
   if (demo && demo->tour) endDemo("ended");
   state = "menu";
+  // (the next step back leaves the page, as a phone's back does: platform/web, plat::backGuard)
+  plat::backGuard(false);
   demo = nullptr;
   endTasks();
   if (services) services->end();

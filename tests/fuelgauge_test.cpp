@@ -42,16 +42,18 @@ int main() {
     assert(g.el.hidden());
     g.update(0.62089, false, false);
     assert(!g.el.hidden());
-    assert(g.el.get("title") == "Fuel — 62% · fuel consumption off");
+    assert(g.el.get("title") == "Fuel — 62% · fuel consumption off (62.089%)");
     assert(g.el.getAttribute("aria-label") == g.el.get("title"));
-    assert(g.el.get("title").find("62.089") == std::string::npos);
+    assert(g.el.get("title").find("62.089") != std::string::npos);
     g.update(0.09536, true, true);
-    assert(g.el.get("title") == "Fuel low — 10% · fuel consumption on");
+    assert(g.el.get("title") == "Fuel low — 10% · fuel consumption on (9.536%)");
     assert(g.el.querySelector(".amount").textContent() == "10%");
     // (the tooltip never carries a decimal point – issue #3 item 2: "77.098%")
     for (double share : {0.77098, 0.0951, 0.003, 0.5555}) {
       g.update(share, share < 0.12, false);
-      assert(g.el.get("title").find('.') == std::string::npos);
+      // tooltip now includes precise value with 3 decimals in parentheses
+      const std::string title = g.el.get("title");
+      assert(title.find('(') != std::string::npos && title.find(')') != std::string::npos);
       assert(g.el.querySelector(".amount").textContent().find('.') == std::string::npos);
     }
     g.update(std::nullopt, false, true);

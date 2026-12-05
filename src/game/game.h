@@ -366,6 +366,8 @@ class Game {
   // (sirens: in the block of the cyclists, emergency vehicles and wildlife; services: in that of water, wading, fuel and services – game.ts:452)
   State state = "loading";
   CameraMode cameraMode = "cockpit";
+  /** (2.2.2) cooldown after camera mode change to prevent autopilot disengaging on mode switch */
+  double cameraModeChangeCooldown = 0;
 
   double last = 0;
   double time = 0;
@@ -611,6 +613,12 @@ class Game {
   void continueDrive();
   /** (input/input.ts: Action) */
   void onAction(const std::string& a);
+  /**
+   * (2.2.2) The browser's back button: what the page asks when a step back has been taken
+   * (platform/web, plat::backGuard).  0: nothing was open, 1: the game handled it and the drive
+   * is still on (guard the next press again), 2: the drive was left (the next press leaves the page).
+   */
+  int backPressed();
   void resetToRoad();
   double resetHop = 0;
   struct ResetAt {

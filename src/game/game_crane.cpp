@@ -53,6 +53,7 @@ void Game::stepCrane(double dt) {
   else cw.work(dt, *vehicle);
   vehicle->getModelPosition(mpos.data());
   rules->time += dt;
+  signals->timezoneOffsetMin = plat::timezoneOffsetMin(signals->time);
   signals->update(dt);
   PlayerState player;
   if (w) {
