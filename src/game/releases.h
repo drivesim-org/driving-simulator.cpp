@@ -75,6 +75,14 @@ struct Release {
 
 inline const std::vector<Release> RELEASES = {
     {
+        .version = "2.2.1",
+        .date = "2026-12-05",
+        .at = "",
+        .intro = "news.2_2_1.intro",
+        .items = {"news.2_2_1.joystick", "news.2_2_1.back", "news.2_2_1.hud", "news.2_2_1.maps", "news.2_2_1.steer",
+                  "news.2_2_1.fixes"},
+    },
+    {
         .version = "2.2.0",
         .date = "2026-12-04",
         .at = "2026-12-03T23:22:35Z",

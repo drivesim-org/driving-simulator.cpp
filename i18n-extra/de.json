@@ -163,5 +163,12 @@
   "edgePrompt": "Am Kartenrand vor dem Weiterfahren in die nächste Region fragen",
   "hidConnect": "Joystick verbinden (WebHID)",
   "hidConnected": "Joystick verbunden",
-  "hidFailed": "Kein Joystick verbunden"
+  "hidFailed": "Kein Joystick verbunden",
+  "news.2_2_1.intro": "DriveSim 2.2.1 bringt, was der Spieltest von 2.2.0 sich gewünscht hat, und mehr Karten. Neu in 2.2.1:",
+  "news.2_2_1.joystick": "Ein Joystick über die HID des Browsers (WebHID): der Logitech Attack 3 und andere Sticks, die die Gamepad-API falsch zuordnet, lenken und fliegen jetzt, wie sie sollen – das Gerät wählt man in den Einstellungen. (Gamepad-API und WebHID, Issue #4 Punkt 1.)",
+  "news.2_2_1.back": "Die Zurück-Taste (auf dem Handy) fragt, bevor sie die Fahrt verlässt, und neben dem ⋯-Button sitzt auf Touch-Screens ein Vollbild-Button – beides in den Einstellungen abschaltbar. (Issue #4 Punkte 2, 3.)",
+  "news.2_2_1.hud": "Die Anzeige zeigt neben den Bildern pro Sekunde, wie viele Dreiecke jedes Bild zeichnet; auf dem Handy nimmt die Leiste eines beobachteten Trams oder Buses nicht mehr so viel vom Bildschirm ein. (Issue #4 Punkte 4, 7.)",
+  "news.2_2_1.maps": "Wo die Karte Luftbilder hat, sind sie wieder standardmäßig an, und das Spiel fragt beim Start, wo du bist, damit eine Fahrt an deinem Ort beginnt. (Issue #4 Punkte 5, 6.)",
+  "news.2_2_1.steer": "Wie viel weicher die Lenkung mit Geschwindigkeit wird, ist jetzt ein eigener Regler, und eine Hotkey (K) schaltet sie sofort ab. Am Kartenrand fragt das Spiel, bevor du in die nächste Region fährst. (Issue #4 Punkte 8, 9, 10.)",
+  "news.2_2_1.fixes": "Außerdem behoben: zwei Rechtecke eines Landes überschreiben sich nicht länger gegenseitig, sodass jede gebaute Karte wählbar ist; das Geländemodell von Sachsen-Anhalt wird wieder gelesen (die Quelle hat die Kennung umbenannt); der Teile-Spiegel auf Hugging Face bleibt aktuell."
 }
