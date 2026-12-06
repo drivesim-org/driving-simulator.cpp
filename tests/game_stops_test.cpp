@@ -20,6 +20,7 @@
 #include <string>
 
 #include "game/game.h"
+#include "game/timedtransit.h"
 #include "input/input.h"
 #include "platform/dom.h"
 #include "platform/glhost.h"
@@ -28,6 +29,7 @@
 #include "render/stopspot.h"
 #include "render/transit.h"
 #include "sim/rail.h"
+#include "sim/stopboards.h"
 #include "sim/tramdrive.h"
 #include "world/world.h"
 
@@ -169,6 +171,31 @@ int main() {
   CHECK(waitingMost > 0, "nobody waiting at any stop");
   CHECK(wiresMost > 0, "no overhead line along the tram's tracks");
   CHECK(shelters + platforms > 0, "neither a shelter nor a platform at any stop met");
+
+  // [2.2.3 issue #6 item 1] the trams of the timetables round the player: the boards of the stops ahead of them show them as they run
+  {
+    const std::vector<LiveTrip> live = liveTrips(game.railSchedule.get(), game.rail.get(), game.busTimes.get(), game.traffic.get());
+    int timed = 0;
+    for (const auto& v : game.rail->vehicles)
+      if (!v->trip.empty()) timed++;
+    std::printf("trams of the timetables about: %d, trips the boards see: %zu\n", timed, live.size());
+    CHECK(!game.timetable || timed == 0 || !live.empty(), "%d trams run trips, the boards see none", timed);
+    int shown = 0, asked = 0;
+    const ServiceTime at = serviceTime(gameClock.ms());
+    for (const LiveTrip& lt : live) {
+      const TimetablePattern& p = *lt.pattern;
+      for (int k = lt.next; k + 1 < static_cast<int>(p.stops.size()) && asked < 40; k++) {
+        const BoardPlace place{k < static_cast<int>(p.places.size()) ? p.places[static_cast<size_t>(k)] : -1, p.stops[static_cast<size_t>(k)]};
+        const std::optional<std::vector<BoardRow>> rows = liveBoardRows(*game.timetable, place, at, live, 30, 4 * 3600);
+        if (!rows) continue;
+        asked++;
+        if (std::any_of(rows->begin(), rows->end(), [&](const BoardRow& r) { return r.live && r.line == p.line->ref; })) shown++;
+        break;
+      }
+    }
+    std::printf("boards asked at the next stop of each: %d, showing it live: %d\n", asked, shown);
+    CHECK(asked == 0 || shown > 0, "no board shows a tram of the game live (%d asked)", asked);
+  }
 
   if (failures) {
     std::printf("%d failed\n", failures);
