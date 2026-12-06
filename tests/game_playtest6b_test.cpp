@@ -37,6 +37,7 @@
 #include "render/tiles.h"
 #include "sim/pedestrians.h"
 #include "sim/traffic.h"
+#include "sim/vehicle/index.h"
 #include "ui/bigmap.h"
 #include "ui/hud.h"
 #include "ui/signinfo.h"
@@ -132,7 +133,7 @@ int main() {
     CHECK(chosen != nullptr, "no car of the traffic came near");
     if (chosen) {
       const int64_t id = chosen->id;
-      game.startPointWatch(Game::WatchWhat{.kind = "car", .id = static_cast<int>(id)});
+      game.startPointWatch(Game::WatchWhat{.kind = "car", .id = static_cast<int>(id), .ev = std::nullopt});
       CHECK(game.watcher != nullptr, "the car is not watched");
       const auto car = [&]() -> const TrafficCar* {
         for (const TrafficCar* t : game.traffic->cars)
