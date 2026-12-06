@@ -104,7 +104,7 @@ int main() {
   assert(list[4].kind == "bus" && list[4].index == 1 && list[4].from == "Rathaus" && list[4].to == "Parkstadion");
 
   // ---- the panel: rows of 44 px to tap, the kinds to choose, a tap shows the line
-  native::reset();
+  dom::native::reset();
   std::vector<float> fitted;
   std::string noted;
   int redraws = 0;
@@ -128,13 +128,13 @@ int main() {
   assert(layer.linesOpen());
   std::vector<dom::El> rows = dom::body().querySelectorAll(".bm-lines .bm-lrow");
   assert(rows.size() == 6);
-  assert(native::text(rows[0]).find("Holländische Straße – Wilhelmshöhe") != std::string::npos);
+  assert(dom::native::text(rows[0]).find("Holländische Straße – Wilhelmshöhe") != std::string::npos);
   // trams alone
   std::vector<dom::El> kinds = dom::body().querySelectorAll(".bm-lines .bm-lkinds .btn");
   assert(kinds.size() == 3);
   kinds[2].click();   // buses
   rows = dom::body().querySelectorAll(".bm-lines .bm-lrow");
-  assert(rows.size() == 2 && native::text(rows[0]).find("52") != std::string::npos);
+  assert(rows.size() == 2 && dom::native::text(rows[0]).find("52") != std::string::npos);
   // a tap on bus 52: its way (its stops, the road courses being unknown here) fitted, its number and ends noted, the list closed
   rows[0].click();
   assert(!layer.linesOpen());
