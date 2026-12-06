@@ -100,10 +100,13 @@ int main() {
     CHECK(score, "no score in the HUD");
     const std::string more = score ? dom::native::text(score.querySelector(".score-more")) : "";
     std::printf("score: %s | %s\n", score ? dom::native::text(score.querySelector(".score-now")).c_str() : "", more.c_str());
-    CHECK(more.find("0:0") != std::string::npos || more.find("0:1") != std::string::npos, "the score's time: %s", more.c_str());
+    const std::string time = tr("score.time", "en", {{"time", Hud::driveTimeText(game.time - game.startTime)}});
+    CHECK(more.find(time.substr(0, time.size() - 1)) != std::string::npos, "the score's time: %s, not %s", more.c_str(), time.c_str());
     CHECK(game.hud->onScoreReplay != nullptr, "no replay offered after 8 s of driving (%zu frames recorded)", game.recorder.frames.size());
     CHECK(more.find(tr("score.replay", "en")) != std::string::npos, "the score does not say a click plays the replay: %s", more.c_str());
+    // (with a finger the first tap opens the line: a second plays the replay)
     if (score) score.click();
+    if (score && game.state == "drive" && score.hasClass("open")) score.click();
     CHECK(game.state == "replay", "a click on the score: state %s", game.state.c_str());
     for (int i = 0; i < 30; i++) picture();
     game.endReplay();
@@ -111,6 +114,7 @@ int main() {
     const dom::El ps = game.ui.querySelector(".pause-score");
     CHECK(ps && dom::native::text(ps).find(tr("score.replay", "en")) != std::string::npos, "the pause panel's score: %s", ps ? dom::native::text(ps).c_str() : "none");
     if (ps) ps.click();
+    if (ps && game.state == "pause" && ps.hasClass("open")) ps.click();
     CHECK(game.state == "replay", "a click on the pause panel's score: state %s", game.state.c_str());
     game.endReplay();
     game.resume();
