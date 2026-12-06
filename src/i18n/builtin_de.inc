@@ -2629,5 +2629,17 @@ R"FSLANG({
 "news.2_2_2.crane":"Ein Kran kann auf jeder Karte eingesetzt werden, ganz ohne Baustelle, und auf der großen Karte lässt sich ein Mobil- oder Laderkran zum gewählten Ort fahren. (Issue #5 Punkte 8, 10.)",
 "news.2_2_2.hud":"Die Kraftstoffanzeige zeigt beim Zeigen drei Nachkommastellen, und auf einem hochkanten Handy steht der Balken einer beobachteten Straßenbahn oder eines Busses in einer Spalte statt über die ganze Breite. (Issue #5 Punkte 7, 11.)",
 "news.2_2_2.fixes":"Außerdem behoben: Das Umschalten der Kamera löst den Autopiloten nicht länger aus, und jede Sprache hat jetzt die Texte, mit denen 2.2.1 veröffentlicht wurde. (Issue #5 Punkte 6, 9.)",
+"score.time":"Bisherige Fahrzeit: {time}",
+"score.replay":"Klicken, um die Wiederholung der Fahrt anzusehen",
+"score.replayTap":"Noch einmal tippen, um die Wiederholung der Fahrt anzusehen",
+"watchPerson":"Person zu Fuß",
+"watchPersonGone":"sie ist dort angekommen, wo sie hinwollte",
+"watchPersonHere":"Jemanden beobachten, der hier geht",
+"signInfo.onMap":"Auf der Karte zeigen",
+"transitLines":"Linien",
+"transitLinesAll":"Alle",
+"transitLinesTram":"Straßenbahnen",
+"transitLinesBus":"Busse",
+"transitLinesNone":"Diese Karte kennt keine Straßenbahn- oder Buslinien.",
 "qVeryLow":"Sehr niedrig"
 })FSLANG"

@@ -463,6 +463,20 @@ void TransitLayer::draw(const Ctx2D& g, double W, double H, double s, double cx,
     }
     g.stroke();
     g.globalAlpha(1);
+    // [2.2.3 issue #6 item 9] … and its stops
+    const double r = std::max(3.0, std::min(6.0, 4 * s + 2.5));
+    for (const auto& [x, z] : shownStops()) {
+      const double px = sx(x);
+      const double py = sy(z);
+      if (px < -10 || py < -10 || px > W + 10 || py > H + 10) continue;
+      g.fillStyle("#ffffff");
+      g.strokeStyle(line_->colour);
+      g.lineWidth(2.5);
+      g.beginPath();
+      g.arc(px, py, r, 0, M_PI * 2);
+      g.fill();
+      g.stroke();
+    }
   }
   // the stops of the buses, close up (the trams' are drawn by the map)
   Stops* stops = src->stops();
@@ -749,6 +763,176 @@ El TransitLayer::badge(const TransitKind& kind, const std::string& ref, const st
   b.style("background", colour);
   b.style("color", textOn(colour));
   return b;
+}
+
+// ---------------------------------------------------------------- [2.2.3 issue #6 item 9] the list of the lines
+
+bool lineRefLess(const std::string& a, const std::string& b) {
+  const auto lead = [](const std::string& s) -> std::optional<long> {
+    size_t i = 0;
+    while (i < s.size() && s[i] >= '0' && s[i] <= '9') i++;
+    if (i == 0 || i > 9) return std::nullopt;
+    return std::stol(s.substr(0, i));
+  };
+  // (a line without a number last)
+  if (a.empty() != b.empty()) return b.empty();
+  const std::optional<long> na = lead(a);
+  const std::optional<long> nb = lead(b);
+  if (na && nb && *na != *nb) return *na < *nb;
+  if (na.has_value() != nb.has_value()) return na.has_value();
+  return a < b;
+}
+
+std::vector<LineListEntry> lineList(TransitSource& src, const std::function<std::string(const TransitKind& kind, int line, const std::string& ref, const std::string& own)>& colour) {
+  std::vector<LineListEntry> out;
+  const Timetable* tt = src.timetable();
+  const auto add = [&](const TransitKind& kind, int i, const std::string& ref, const std::string& from, const std::string& to) {
+    for (LineListEntry& e : out)
+      if (e.kind == kind && e.ref == ref && ((e.from == from && e.to == to) || (e.from == to && e.to == from))) {
+        e.variants.push_back(i);
+        return;
+      }
+    const TimetableLine* tl = tt ? (kind == "tram" ? tt->tram(i) : tt->bus(i)) : nullptr;
+    out.push_back(LineListEntry{kind, i, ref, from, to, colour(kind, i, ref, tl ? tl->colour : ""), {i}});
+  };
+  for (int i = 0; i < src.tramLineCount(); i++)
+    if (const LineJson* l = src.tramLine(i)) add("tram", i, l->ref, l->from, l->to);
+  if (BusLines* bl = src.busLines())
+    for (const BusLine* l : bl->lines)
+      if (l) add("bus", l->index, l->ref, l->from, l->to);
+  std::stable_sort(out.begin(), out.end(), [](const LineListEntry& a, const LineListEntry& b) {
+    if (a.kind != b.kind) return a.kind == "tram";
+    if (a.ref != b.ref) return lineRefLess(a.ref, b.ref);
+    return a.from < b.from;
+  });
+  return out;
+}
+
+El TransitLayer::linesPanel() {
+  if (!lines_) {
+    lines_ = el("div", "bm-plan bm-lines");
+    lines_.setAttribute("role", "dialog");
+    lines_.hidden(true);
+  }
+  return lines_;
+}
+
+void TransitLayer::showLines(bool on) {
+  if (!lines_) return;
+  if (on) fillLines();
+  lines_.hidden(!on);
+}
+
+void TransitLayer::fillLines() {
+  const El box = lines_;
+  if (!box) return;
+  box.replaceChildren();
+  const El head = el("div", "bm-head");
+  head.append(el("b", "", t("transitLines")));
+  const El close = el("button", "bm-x", "✕");
+  close.type("button");
+  close.setAttribute("aria-label", t("realityClose"));
+  close.onclick([this] { showLines(false); });
+  head.append(close);
+  box.append(head);
+  TransitSource* src = host_.source();
+  const std::vector<LineListEntry> all =
+      src ? lineList(*src, [this](const TransitKind& k, int l, const std::string& r, const std::string& o) { return colourOf(k, l, r, o); }) : std::vector<LineListEntry>{};
+  if (all.empty()) {
+    box.append(el("small", "", t("transitLinesNone")));
+    return;
+  }
+  // the line shown now: hidden again from here
+  if (line_) {
+    const El hide = el("button", "btn ghost bm-lhide", t("transitLineHide"));
+    hide.type("button");
+    hide.onclick([this] {
+      line_.reset();
+      fillLines();
+      host_.redraw();
+    });
+    box.append(hide);
+  }
+  // trams or buses alone (where the map has both)
+  const bool trams = std::any_of(all.begin(), all.end(), [](const LineListEntry& e) { return e.kind == "tram"; });
+  const bool buses = std::any_of(all.begin(), all.end(), [](const LineListEntry& e) { return e.kind == "bus"; });
+  if (trams && buses) {
+    const El row = el("div", "bm-row bm-lkinds");
+    row.setAttribute("role", "group");
+    const std::pair<const char*, const char*> KINDS[] = {{"", "transitLinesAll"}, {"tram", "transitLinesTram"}, {"bus", "transitLinesBus"}};
+    for (const auto& [id, key] : KINDS) {
+      const El b = el("button", "btn chip", t(key));
+      b.type("button");
+      const bool on = linesKind_ == id;
+      b.toggleClass("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      const std::string kind = id;
+      b.onclick([this, kind] {
+        linesKind_ = kind;
+        fillLines();
+      });
+      row.append(b);
+    }
+    box.append(row);
+  } else linesKind_.clear();
+  const El ul = el("ul", "bm-linelist");
+  for (const LineListEntry& e : all) {
+    if (!linesKind_.empty() && e.kind != linesKind_) continue;
+    const El li = el("li");
+    const El b = el("button", "bm-lrow");
+    b.type("button");
+    const bool on = line_ && line_->kind == e.kind && line_->index == e.index;
+    b.toggleClass("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    const std::string ends = e.from.empty() && e.to.empty() ? "" : e.from + " – " + e.to;
+    b.append(badge(e.kind, e.ref, e.colour), el("span", "", ends));
+    b.onclick([this, e] { chooseLine(e); });
+    li.append(b);
+    ul.append(li);
+  }
+  box.append(ul);
+}
+
+void TransitLayer::chooseLine(const LineListEntry& l) {
+  line_ = LineShown{l.kind, l.index, l.colour};
+  shown = true;
+  showLines(false);
+  closePopup();
+  TransitSource* src = host_.source();
+  if (src && host_.fit) {
+    std::vector<float> way;
+    for (const TransitCourse& c : lineCourses(*src, l.kind, l.index)) way.insert(way.end(), c->begin(), c->end());
+    for (const auto& [x, z] : shownStops()) {
+      way.push_back(static_cast<float>(x));
+      way.push_back(static_cast<float>(z));
+    }
+    if (way.size() >= 2) host_.fit(way);
+  }
+  if (host_.note) host_.note(t(l.kind == "tram" ? "transitTram" : "transitBus") + " " + (l.ref.empty() ? "?" : l.ref) + (l.from.empty() && l.to.empty() ? "" : ": " + l.from + " – " + l.to));
+  host_.redraw();
+}
+
+std::vector<std::pair<double, double>> TransitLayer::shownStops() {
+  if (!line_) return {};
+  const std::string key = line_->kind + ":" + std::to_string(line_->index);
+  if (key == stopsKey_ && !stopsAt_.empty()) return stopsAt_;
+  std::vector<std::pair<double, double>> out;
+  TransitSource* src = host_.source();
+  if (!src) return out;
+  if (line_->kind == "tram") {
+    if (const LineJson* l = src->tramLine(line_->index))
+      for (const std::pair<int, double>& st : l->stops)
+        if (const std::optional<Spot> p = src->tramSpot(line_->index, st, st, 0)) out.emplace_back(p->x, p->z);
+  } else if (BusLines* bl = src->busLines(); bl && line_->index >= 0 && line_->index < static_cast<int>(bl->lines.size())) {
+    Stops* stops = src->stops();
+    const BusLine* l = bl->lines[static_cast<size_t>(line_->index)];
+    if (l && stops)
+      for (const BusLineStop& st : l->stops)
+        if (st.place >= 0 && st.place < static_cast<int>(stops->places.size())) out.emplace_back(stops->places[static_cast<size_t>(st.place)].x, stops->places[static_cast<size_t>(st.place)].z);
+  }
+  stopsKey_ = key;
+  stopsAt_ = out;
+  return out;
 }
 
 }  // namespace fs

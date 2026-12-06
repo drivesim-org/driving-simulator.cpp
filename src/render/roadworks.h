@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "engine/engine.h"
+#include "platform/canvas.h"
 #include "render/emergency.h"
 #include "render/people.h"
 #include "sim/roadevents.h"
@@ -63,6 +64,15 @@ class RoadworksRenderer {
   class Parts;
 
  private:
+  /** [2.2.3 issue #6 item 11] The display under a temporary light's head: the seconds its light stays as it is – a canvas of its own only near the camera. */
+  struct Countdown {
+    std::shared_ptr<Mesh> face;
+    Canvas canvas;
+    Ctx2D ctx;
+    TexturePtr texture;
+    MaterialPtr material;
+    std::string shown;
+  };
   /** One temporary light: its head and the three lamps in it. */
   struct SiteLight {
     const WorkZone* zone = nullptr;
@@ -70,7 +80,22 @@ class RoadworksRenderer {
     std::shared_ptr<Mesh> red;
     std::shared_ptr<Mesh> amber;
     std::shared_ptr<Mesh> green;
+    std::shared_ptr<Countdown> countdown;   // [2.2.3 issue #6 item 11]
   };
+  /** [2.2.3 issue #6 item 11] what a countdown shows now ("" dark: far, or amber) */
+  void showCountdown(Countdown& c, const WorksChange& w, bool near);
+  MaterialPtr darkDisplay;
+
+ public:
+  /** [2.2.3 issue #6 item 11] (for the tests) the countdowns of the lights built now: what each shows ("" dark), where it stands */
+  struct CountdownShown {
+    std::string text;
+    int state = 0;
+    double x = 0, z = 0;
+  };
+  std::vector<CountdownShown> countdowns() const;
+
+ private:
   /** What is built of a zone or a closure. */
   struct Site {
     /** in the world's frame (the signs); `local` in it at the middle of the site (everything else) */

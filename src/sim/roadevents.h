@@ -232,6 +232,15 @@ struct WorksLight {
 };
 WorksLight lightAt(const WorkZone& z, int group, double t);
 
+// [2.2.3 issue #6 item 11] the countdown of a temporary light
+/** How much longer the light of a zone shows a group what it shows now (s) – and what it shows then (SIG_*). */
+struct WorksChange {
+  int state = 0;
+  double left = 0;
+  int next = 0;
+};
+WorksChange worksChange(const WorkZone& z, int group, double t);
+
 // ------------------------------------------------------------------------------------ demonstrations
 
 /** A place where people gather for a demonstration. */

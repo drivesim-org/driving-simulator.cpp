@@ -341,6 +341,34 @@ WorksLight lightAt(const WorkZone& z, int group, double t) {
   return {states[k], age};
 }
 
+// [2.2.3 issue #6 item 11]
+WorksChange worksChange(const WorkZone& z, int group, double t) {
+  // (the same phases as lightAt)
+  static const int states0[] = {SIG_GREEN, SIG_AMBER, SIG_RED, SIG_RED, SIG_RED, SIG_RED, SIG_RED, SIG_RED_AMBER};
+  static const int states1[] = {SIG_RED, SIG_RED, SIG_RED, SIG_RED_AMBER, SIG_GREEN, SIG_AMBER, SIG_RED, SIG_RED};
+  const double lens[] = {z.green[0], 3, z.clear, 1, z.green[1], 3, z.clear, 1};
+  const int n = 8;
+  double cycle = 0;
+  for (const double l : lens) cycle += l;
+  const int* states = group == 0 ? states0 : states1;
+  if (!(cycle > 0)) return {states[0], JS_INF, states[0]};
+  double u = std::fmod(t + z.offset, cycle);
+  if (u < 0) u += cycle;
+  int k = 0;
+  while (k < n - 1 && u >= lens[k]) {
+    u -= lens[k];
+    k++;
+  }
+  // (forward through the phases that show the same)
+  double left = lens[k] - u;
+  for (int j = 1; j < n; j++) {
+    const int i = (k + j) % n;
+    if (states[i] != states[k]) return {states[k], left, states[i]};
+    left += lens[i];
+  }
+  return {states[k], JS_INF, states[k]};
+}
+
 // ------------------------------------------------------------------------------------ demonstrations
 
 const std::vector<DemoPlace>& DEMO_PLACES() {

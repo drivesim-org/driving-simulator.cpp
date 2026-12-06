@@ -181,5 +181,17 @@
   "news.2_2_2.crane": "O macara poate lucra pe orice hartă, fără șantier, iar pe harta mare o macara mobilă sau pe încărcător poate fi condusă până la locul ales. (Issue #5, punctele 8 și 10.)",
   "news.2_2_2.hud": "Indicatorul de combustibil arată trei zecimale când îi arăți, iar pe un telefon ținut vertical bara unui tramvai sau autobuz urmărit stă în coloană nu traversând ecranul. (Issue #5, punctele 7 și 11.)",
   "news.2_2_2.fixes": "De asemenea remediat: schimbarea camerei nu mai dezactivează pilotul automat, iar fiecare limbă are acum textele cu care 2.2.1 a fost publicat. (Issue #5, punctele 6 și 9.)",
+  "score.time": "Durata drumului până acum: {time}",
+  "score.replay": "Faceți clic pentru reluarea drumului",
+  "score.replayTap": "Atingeți din nou pentru reluarea drumului",
+  "watchPerson": "Pieton",
+  "watchPersonGone": "a ajuns unde mergea",
+  "watchPersonHere": "Urmăriți pe cineva care merge pe aici",
+  "signInfo.onMap": "Arată pe hartă",
+  "transitLines": "Linii",
+  "transitLinesAll": "Toate",
+  "transitLinesTram": "Tramvaie",
+  "transitLinesBus": "Autobuze",
+  "transitLinesNone": "Această hartă nu cunoaște linii de tramvai sau autobuz.",
   "qVeryLow": "Foarte scăzută"
 }

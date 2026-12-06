@@ -48,6 +48,14 @@
 .bm-deps li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 14px; }
 .bm-deps li span { min-width: 0; overflow-wrap: anywhere; }
 .bm-deps li i { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 2.2.3 (issue #6 item 9): every line the map knows, as a list – a tap shows its way */
+.bm-bottom .btn.bm-lbtn { min-height: 44px; }
+.bm-plan.bm-lines .bm-x { width: 44px; height: 44px; }
+.bm-plan.bm-lines .btn.chip, .bm-plan.bm-lines .bm-lhide { min-height: 44px; }
+.bm-linelist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.bm-lrow { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 44px; padding: 6px 10px; box-sizing: border-box; text-align: start; font: inherit; font-size: 14px; color: var(--text); background: rgba(255, 255, 255, 0.06); border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
+.bm-lrow span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bm-lrow.on { border-color: var(--accent); }
 
 /* ---------- drawing the way ---------- */
 .bm-drawbar {

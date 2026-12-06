@@ -118,6 +118,10 @@ struct HudState {
   bool fuelLow = false;
   /** 2.1.3: is the fuel simulation on (the gauge's tooltip says so)? */
   bool fuelSim = false;
+  // --- v223/b: the score tells how long the drive has taken and leads to its replay (issue #6 item 2) ---
+  /** how long the drive has taken so far (s; < 0: not known) */
+  double driveSecs = -1;
+  // --- end v223/b ---
   // --- v212/tramhud (the port's: 1.7.7 shows a car's dashboard and buttons in the tram – issue #1) ---
   /** the tram: no gearbox, seat belt, engine speed or tank – `gear` is its controller's notch; its buttons are those a tram has */
   bool rail = false;
@@ -217,6 +221,15 @@ class Hud {
   std::function<void()> onQuit = [] {};
   /** watch the drive again (null: nothing recorded yet) */
   std::function<void()> onReplay = nullptr;
+  // --- v223/b (issue #6 item 2): the score clicked or tapped while driving – the game pauses and plays the replay (null: no replay) ---
+  std::function<void()> onScoreReplay = nullptr;
+  /** "Drive so far: 12:34" and the replay hint, for the score's hover and its tap (`replay`: a replay can be watched) */
+  std::string scoreTip(double driveSecs, bool replay) const;
+  /** The score's second line (`.score-more`): shown on hover, or after a first tap on a touch screen. */
+  static std::string driveTimeText(double secs);
+  /** A tap on the score (`box`: the HUD's or the pause panel's): with keys and a mouse `go` at once; with a finger the first tap opens the second line. */
+  void scoreTapped(const dom::El& box, const std::function<void()>& go);
+  // --- end v223/b ---
   /** the menu of rows: the vehicle chosen and where it would start, for the scene behind (null: the simple menu, no vehicle shown) */
   std::function<void(const MenuPreview* p)> onMenuPreview = [](const MenuPreview*) {};
   /** the reality view (null: there is none – its tile of the pause menu is not shown) */
@@ -374,7 +387,7 @@ class Hud {
   /** a sign of the HUD was tapped (its catalogue number): the game looks up its name and shows its card */
   std::function<void(const std::string& code)> onSignInfo = [](const std::string&) {};
   /** The card of a sign (ui/signinfo.h) in the right-hand part of the screen; the same sign again closes it. */
-  void showSignInfo(const SignInfoText& info);
+  void showSignInfo(const SignInfoText& info, std::function<void()> onMap = nullptr);
   /** the card (made with the HUD) */
   std::unique_ptr<SignInfoCard> signCard;
   /** the signs the HUD shows now: of the right of way, the limit, the zone (none: no sign there) */
@@ -496,6 +509,10 @@ class Hud {
   dom::El tip;
   std::string tipAction;
   dom::El score;
+  /** (v223/b) the score's two lines: the faults and points, and – on hover or a first tap – the drive's time and the replay */
+  dom::El scoreNow;
+  dom::El scoreMore;
+  std::string scoreMoreText;
   Canvas mapCanvas;
   /** the corner map's box (`.hud .map`) */
   dom::El mapBox;

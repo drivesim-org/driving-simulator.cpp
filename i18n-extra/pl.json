@@ -181,5 +181,17 @@
   "news.2_2_2.crane": "Żurawiem można pracować na każdej mapie, bez placu budowy, a na dużej mapie żuraw mobilny lub na ładowarce można podwieźć na wybrane miejsce. (Issue #5, punkty 8 i 10.)",
   "news.2_2_2.hud": "Wskaźnik paliwa pokazuje trzy miejsca po przecinku, gdy się na niego wskaże, a na trzymanym pionowo telefonie pasek obserwowanego tramwaju lub autobusu stoi w kolumnie zamiast przecinać ekran. (Issue #5, punkty 7 i 11.)",
   "news.2_2_2.fixes": "Naprawiono też: przełączanie kamery nie rozłącza już autopilota, a każdy język ma teraz teksty, w których wydano 2.2.1. (Issue #5, punkty 6 i 9.)",
+  "score.time": "Dotychczasowy czas jazdy: {time}",
+  "score.replay": "Kliknij, aby obejrzeć powtórkę jazdy",
+  "score.replayTap": "Stuknij ponownie, aby obejrzeć powtórkę jazdy",
+  "watchPerson": "Pieszy",
+  "watchPersonGone": "dotarł tam, dokąd szedł",
+  "watchPersonHere": "Obserwuj kogoś, kto tu idzie",
+  "signInfo.onMap": "Pokaż na mapie",
+  "transitLines": "Linie",
+  "transitLinesAll": "Wszystkie",
+  "transitLinesTram": "Tramwaje",
+  "transitLinesBus": "Autobusy",
+  "transitLinesNone": "Ta mapa nie zna żadnych linii tramwajowych ani autobusowych.",
   "qVeryLow": "Bardzo niska"
 }

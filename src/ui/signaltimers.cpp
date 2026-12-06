@@ -63,6 +63,18 @@ void SignalTimers::hide() {
   shown = 0;
 }
 
+// [2.2.3 issue #6 item 11]
+void SignalTimers::considerWorks(const Vector3& cam) {
+  for (const WorksTimer& w : works) {
+    const double dx = cam.x - w.x;
+    const double dz = cam.z - w.z;
+    const double d = std::hypot(dx, dz);
+    if (d > RANGE) continue;
+    if (d > 3 && (-std::sin(w.yaw) * dx - std::cos(w.yaw) * dz) / d < 0.25) continue;
+    near.push_back(Near{TimerHead{w.x, w.y, w.z, w.yaw, -1, 0, nullptr}, d, false, w.change});
+  }
+}
+
 SignalTimers::Label& SignalTimers::label(int i) {
   if (i < static_cast<int>(pool.size())) return *pool[static_cast<size_t>(i)];
   El el = dom::el("button");
@@ -130,6 +142,11 @@ void SignalTimers::place(const Camera& camera, double width, double height, doub
     const double y = ((1 - v.y) / 2) * hgt;
     if (ped) {
       put("ped", h.controller, signals.pedestrianChange(h.controller, h.group), x, y);
+      continue;
+    }
+    // [2.2.3 issue #6 item 11] a light of road works
+    if (near[i].works) {
+      put("main works", -1, near[i].works, x, y);
       continue;
     }
     const std::optional<SignalChange> arrow = h.arrow ? signals.arrowChange(h.arrow) : std::nullopt;

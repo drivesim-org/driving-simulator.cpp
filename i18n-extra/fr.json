@@ -181,5 +181,17 @@
   "news.2_2_2.crane": "Une grue peut être utilisée sur n'importe quelle carte, sans chantier, et sur la grande carte une grue sur camion ou sur chargeuse peut être conduite jusqu'à l'endroit choisi. (Issue #5, points 8 et 10.)",
   "news.2_2_2.hud": "Le compteur de carburant affiche trois décimales quand on l'indique, et sur un téléphone tenu à la verticale, la barre d'un tram ou d'un bus observé tient en colonne au lieu de traverser l'écran. (Issue #5, points 7 et 11.)",
   "news.2_2_2.fixes": "Corrigé aussi : changer de caméra ne désengage plus l'autopilote, et chaque langue a désormais les textes avec lesquels 2.2.1 a été publié. (Issue #5, points 6 et 9.)",
+  "score.time": "Durée du trajet jusqu’ici : {time}",
+  "score.replay": "Cliquez pour revoir le trajet",
+  "score.replayTap": "Touchez encore une fois pour revoir le trajet",
+  "watchPerson": "Piéton",
+  "watchPersonGone": "il est arrivé là où il allait",
+  "watchPersonHere": "Suivre quelqu’un qui marche ici",
+  "signInfo.onMap": "Afficher sur la carte",
+  "transitLines": "Lignes",
+  "transitLinesAll": "Toutes",
+  "transitLinesTram": "Tramways",
+  "transitLinesBus": "Bus",
+  "transitLinesNone": "Cette carte ne connaît aucune ligne de tram ou de bus.",
   "qVeryLow": "Très bas"
 }

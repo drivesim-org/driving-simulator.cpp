@@ -20,6 +20,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,16 @@ struct TimerHead {
 
 class SignalTimers {
  public:
+  /**
+   * [2.2.3 issue #6 item 11] The temporary lights of road works (sim/roadevents worksChange): where their heads
+   * stand and when they change – given before update, timed like the others (a tap does not switch them).
+   */
+  struct WorksTimer {
+    double x = 0, y = 0, z = 0, yaw = 0;
+    SignalChange change;
+  };
+  std::vector<WorksTimer> works;
+
   /** a tap on a label: the traffic lights it belongs to */
   std::function<void(int controller)> onTap = [](int) {};
 
@@ -70,7 +81,10 @@ class SignalTimers {
     const Vector3& cam = camera.position;
     near.clear();
     if (peds) consider(cam, *peds, true, signals);
-    else consider(cam, heads, false, signals);
+    else {
+      consider(cam, heads, false, signals);
+      considerWorks(cam);   // [2.2.3 issue #6 item 11]
+    }
     place(camera, width, height, zoom, signals);
   }
   template <class Heads>
@@ -92,6 +106,8 @@ class SignalTimers {
     TimerHead h;
     double d = 0;
     bool ped = false;
+    /** [2.2.3 issue #6 item 11] a light of road works: its change, known already */
+    std::optional<SignalChange> works;
   };
 
   /** heads further than this from the camera get no timer (m) */
@@ -124,9 +140,10 @@ class SignalTimers {
       if (d > RANGE || signals.isDark(h.controller)) continue;
       // only heads one sees from the front (their lamps): the facing (−sin yaw, −cos yaw) towards the camera
       if (d > 3 && (-std::sin(h.yaw) * dx - std::cos(h.yaw) * dz) / d < 0.25) continue;
-      near.push_back(Near{TimerHead{h.x, h.y, h.z, h.yaw, h.controller, h.group, ped ? nullptr : arrowOf(h)}, d, ped});
+      near.push_back(Near{TimerHead{h.x, h.y, h.z, h.yaw, h.controller, h.group, ped ? nullptr : arrowOf(h)}, d, ped, std::nullopt});
     }
   }
+  void considerWorks(const Vector3& cam);
   Label& label(int i);
   void place(const Camera& camera, double width, double height, double zoom, SignalSystem& signals);
 };

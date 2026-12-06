@@ -67,6 +67,8 @@ struct WatchHost {
   std::function<void(const WatchRequest& w, const TakeOver& at)> takeOver;
   /** back to the player's own vehicle */
   std::function<void()> back;
+  /** (v223/b) the next camera mode – what the camera key does (Game::onAction "view") */
+  std::function<void()> nextView;
 };
 
 /**
@@ -76,6 +78,9 @@ struct WatchHost {
  */
 std::optional<TourPreview> lineWay(TransitSource& src, const TakeOver& at);
 
+/** (v223/b, issue #6 item 3) the watch bar's camera button: the mode now (`view`) as its icon and name; a tap – `next`. */
+dom::El watchCamButton(const std::string& view, const std::function<std::string(const std::string&)>& t, const std::function<void()>& next);
+
 /** Where something watched is (and which way it faces). */
 struct WatchAt {
   double x = 0;
@@ -83,6 +88,15 @@ struct WatchAt {
   double z = 0;
   double yaw = 0;
 };
+
+// --- v223/b (issue #6 item 3): the game's own camera modes while watching ---
+/** Where the eyes are in what is watched (its driver's seat; a person's own eyes): metres forward of its middle, up from its foot, to its left. */
+struct WatchSeat {
+  double fwd = 0;
+  double up = 1.2;
+  double left = 0;
+};
+// --- end v223/b ---
 
 /**
  * What the game holds of something watched – a Watcher or a PointWatcher
@@ -101,6 +115,19 @@ class WatchView {
   virtual void step(double dt, const Controls& c) = 0;
   virtual void camera(Camera& cam, const Controls& c, double dt) = 0;
   virtual void dispose() = 0;
+
+  // --- v223/b (issue #6 item 3): the camera modes of the game while watching – the same key (V) and button (Camera) ---
+  /** "cockpit" (the seat of what is watched – a person's own eyes) | "chase" (behind and above, as the player looks round) | "free" (the game's free camera, going along) */
+  std::string view = "chase";
+  /** its seat (null: it has none – a site of roadworks, a demonstration: no "cockpit") */
+  virtual std::optional<WatchSeat> seat() const { return std::nullopt; }
+  /** how long it is (m) – the free camera starts further back from a long one */
+  virtual double length() const { return 5; }
+  /** The next mode, in the game's order (game_drive.cpp: the seat → behind → free → …; no seat: behind ↔ free). */
+  const std::string& nextView();
+  /** The camera in its seat (of `at` – or of `from`, a part of it), turned as the player looks round. */
+  void seatCamera(Camera& cam, const Controls& c, const WatchSeat& s, const WatchAt* from = nullptr) const;
+  // --- end v223/b ---
 };
 
 /** A tram or bus being watched. */
@@ -125,6 +152,10 @@ class Watcher : public WatchView {
 
   /** Watching ends: the bar and any question go. */
   void dispose() override;
+
+  /** (v223/b) the driver's seat of the tram or the bus */
+  std::optional<WatchSeat> seat() const override;
+  double length() const override { return length_; }
 
  private:
   WatchHost h_;
@@ -158,8 +189,6 @@ class Watcher : public WatchView {
   double length_ = 12;
   /** where the camera is from the vehicle (2.2 – issue #3 item 7: what is smoothed, not its place in the world) */
   double offX_ = 0, offY_ = 0, offZ_ = 0;
-  /** camera mode while watching: "chase" | "cockpit" | "free" */
-  std::string cameraMode_ = "chase";
 
   /** the vehicle watched, if it is there (still running the trip watched) */
   RailVehicle* tram() const;

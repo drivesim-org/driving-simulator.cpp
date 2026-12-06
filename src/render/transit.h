@@ -25,6 +25,7 @@
 #include "engine/engine.h"
 #include "render/people.h"
 #include "render/stopmodels.h"
+#include "sim/stopboards.h"
 #include "sim/timetable.h"
 
 namespace fs {
@@ -105,6 +106,8 @@ class TransitScene {
   std::function<std::optional<std::vector<DepartureRow>>(const std::string& name)> departuresFor = nullptr;
   /** the moment the departure displays show (the game's clock, which need not be the real one) */
   std::function<ServiceTime()> now;
+  /** [2.2.3 issue #6 item 1] the trips the trams and buses of the game run now (game/timedtransit liveTrips): the displays show them as they really run – null: the timetable alone */
+  std::function<std::vector<LiveTrip>()> liveTrips;
 
   /** (for the tests) the stops built now: their names and the furniture under each, by the names of the models */
   struct BuiltStop {
@@ -193,7 +196,7 @@ class TransitScene {
   void addTramStops(PlaceView& view, Group& statics, bool served = false);
   void addTramBoard(PlaceView& view, int path, double mark, int dir, int side);
   void updateBoards(double x, double z, double time);
-  std::vector<DepartureRow> departures(const StopPlace& place, double time, const ServiceTime& at);
+  std::vector<DepartureRow> departures(const StopPlace& place, double time, const ServiceTime& at, const std::vector<LiveTrip>& live = {});
   double groundOr(double x, double z, double yRef, double orY) const;
   double faceRoad(double x, double z) const;
   void dropPlace(PlaceView& v);

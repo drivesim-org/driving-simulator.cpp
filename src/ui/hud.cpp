@@ -94,8 +94,39 @@ Hud::Hud(const El& root, Settings& settings, World& world)
   signCard = std::make_unique<SignInfoCard>(hud, [](const std::string& code) { return signPicture(code, plat::locationBase() + "signs/", 56); });
 }
 
-void Hud::showSignInfo(const SignInfoText& info) {
-  if (signCard) signCard->show(info, t("realityClose"), plat::nowMs());
+// --- v223/b (issue #6 item 2): the score – how long the drive has taken, and its replay ---
+std::string Hud::driveTimeText(double secs) {
+  const long total = static_cast<long>(std::floor(std::max(0.0, secs)));
+  const long h = total / 3600, m = total / 60 % 60, sec = total % 60;
+  const auto two = [](long v) { return (v < 10 ? "0" : "") + std::to_string(v); };
+  return h > 0 ? std::to_string(h) + ":" + two(m) + ":" + two(sec) : std::to_string(m) + ":" + two(sec);
+}
+
+std::string Hud::scoreTip(double driveSecs, bool replay) const {
+  std::string out = driveSecs >= 0 ? t("score.time", {{"time", driveTimeText(driveSecs)}}) : "";
+  // (with a finger the line shows after a first tap: the second plays the replay)
+  if (replay) out += (out.empty() ? "" : "\n") + ("⏪ " + t(mode == "touch" ? "score.replayTap" : "score.replay"));
+  return out;
+}
+
+void Hud::scoreTapped(const dom::El& box, const std::function<void()>& go) {
+  // (no pointer that hovers – a finger: the first tap shows what the hover would; the second plays the replay)
+  if (mode == "touch" && !box.hasClass("open")) {
+    box.addClass("open");
+    return;
+  }
+  box.removeClass("open");
+  if (go) {
+    // (a copy: it may end what holds it)
+    const std::function<void()> fn = go;
+    fn();
+  }
+}
+// --- end v223/b ---
+
+void Hud::showSignInfo(const SignInfoText& info, std::function<void()> onMap) {
+  // (v223/b, issue #6 item 8: `onMap` – the card leads to the big map, where the sign stands)
+  if (signCard) signCard->show(info, t("realityClose"), plat::nowMs(), std::move(onMap), t("signInfo.onMap"));
 }
 
 Hud::~Hud() = default;
@@ -347,7 +378,13 @@ El Hud::buildHud() {
                                        .meta = {.originE = meta.originE, .originN = meta.originN, .minX = meta.minX, .maxX = meta.maxX, .minZ = meta.minZ, .maxZ = meta.maxZ},
                                    });
   mapBox = map;
-  score = el("div", "score");
+  // (v223/b: a button – the drive's time on hover, its replay on a click)
+  score = el("button", "score");
+  score.type("button");
+  scoreNow = el("span", "score-now");
+  scoreMore = el("span", "score-more");
+  score.append(scoreNow, scoreMore);
+  score.onclick([this] { scoreTapped(score, onScoreReplay); });
   keysBox = el("div", "keyhelp");
   // the upper left corner: the street-name block and, under it, things to choose from while standing
   El side = el("div", "side");
@@ -630,7 +667,15 @@ void Hud::update(const HudState& s, double now) {
     const std::string scoreNow = t("faults") + ": <b>" + std::to_string(s.faults) + "</b> · " + t("points") + ": <b>" + std::to_string(s.points) + "</b>";
     if (scoreNow != scoreText) {
       scoreText = scoreNow;
-      score.innerHTML(scoreNow);
+      this->scoreNow.innerHTML(scoreNow);
+    }
+    // (v223/b: the drive's time – each second – and whether a click plays the replay)
+    const std::string more = scoreTip(s.driveSecs, onScoreReplay != nullptr);
+    if (more != scoreMoreText) {
+      scoreMoreText = more;
+      scoreMore.textContent(more);
+      score.title(more);
+      score.toggleClass("can-replay", onScoreReplay != nullptr);
     }
     last = s;
     // the tram: no seat belt, engine speed, gears, ignition … (HudState::rail); "Turn around" greyed out where it cannot be done

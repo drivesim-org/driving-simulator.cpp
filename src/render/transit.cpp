@@ -402,6 +402,8 @@ void TransitScene::updateBoards(double x, double z, double time) {
     boardsAt = time;
     boardMinute = minute;
   }
+  // [2.2.3 issue #6 item 1] (the trips of the vehicles under way: asked once for all the displays refreshed now)
+  std::optional<std::vector<LiveTrip>> live;
   for (auto& [id, v] : places) {
     std::optional<std::vector<DepartureRow>> rows;
     for (const std::unique_ptr<DepartureBoard>& b : v.boards) {
@@ -411,7 +413,8 @@ void TransitScene::updateBoards(double x, double z, double time) {
         continue;
       }
       if (b->awake() && !refresh) continue;
-      if (!rows) rows = departures(*v.place, time, at);
+      if (!live) live = liveTrips ? liveTrips() : std::vector<LiveTrip>{};
+      if (!rows) rows = departures(*v.place, time, at, *live);
       // (what it shows is given before it wakes: drawn once)
       b->set(*rows, clockText(at.s));
       b->wake(true);
@@ -419,11 +422,16 @@ void TransitScene::updateBoards(double x, double z, double time) {
   }
 }
 
-std::vector<DepartureRow> TransitScene::departures(const StopPlace& place, double time, const ServiceTime& at) {
+std::vector<DepartureRow> TransitScene::departures(const StopPlace& place, double time, const ServiceTime& at, const std::vector<LiveTrip>& live) {
   if (timetable) {
     std::vector<DepartureRow> out;
-    if (const std::optional<std::vector<BoardRow>> got = boardRows(*timetable, BoardPlace{place.id, place.name}, at))
-      for (const BoardRow& r : *got) out.push_back(DepartureRow{r.line, r.destination, static_cast<double>(r.minutes), r.at.empty() ? std::nullopt : std::optional<std::string>(r.at)});
+    // [2.2.3 issue #6 item 1] the trams and buses of the game as they really run, the timetable's other trips as it has them
+    if (const std::optional<std::vector<BoardRow>> got = liveBoardRows(*timetable, BoardPlace{place.id, place.name}, at, live))
+      for (const BoardRow& r : *got) {
+        DepartureRow d{r.line, r.destination, static_cast<double>(r.minutes), r.at.empty() ? std::nullopt : std::optional<std::string>(r.at)};
+        d.late = r.late;
+        out.push_back(std::move(d));
+      }
     return out;
   }
   if (departuresFor)

@@ -19,6 +19,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -98,13 +99,15 @@ struct BigMapHost {
   std::function<std::string()> priceSource = nullptr;
   /** `{ kind: 'em'; id } | { kind: 'event'; ev }` */
   struct WatchPoint {
-    /** 'em' | 'event' */
+    /** 'em' | 'event' | 'ped' (v223/b) */
     std::string kind;
     int id = 0;
     std::optional<RoadEventInfo> ev;
   };
   /** ? watch an emergency vehicle, a demonstration or a site of roadworks */
   std::function<void(const WatchPoint& what)> watchPoint = nullptr;
+  /** (v223/b, issue #6 item 5) ? somebody on foot near a place of the map, to be watched (`kind` 'ped' of watchPoint) – 0: nobody there */
+  std::function<int(double x, double z)> personNear = nullptr;
   /** ? the stops of trams and buses (for the search field) */
   std::function<const std::vector<StopSource>*()> stops = nullptr;
   /** ? the roadworks and demonstrations of the day (sim/roadevents.ts) – drawn with their icons, the march's way in red */
@@ -213,6 +216,13 @@ class BigMap {
   void showRegion(const std::string& id);
   /** the region the player has selected on the map (null: none) */
   const Region* chosenRegion() const;
+
+  // --- v223/b (issue #6 item 8): "where is this sign?" ---
+  /** The map to a road sign: centred on it, close up, a marker where it stands and its place panel open (`title`: what the sign is).  (The map must be open.) */
+  void showSign(double x, double z, const std::string& title);
+  /** where the sign shown is marked (null: none) */
+  std::optional<std::array<double, 2>> signMark;
+  // --- end v223/b ---
 
  private:
   struct Pointer {

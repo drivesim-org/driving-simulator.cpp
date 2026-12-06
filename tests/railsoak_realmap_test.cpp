@@ -3,6 +3,7 @@
  * Issue #3 item 10 (2.2.0): the trams of the timetable on the real map, round many stops, for a long while –
  * none of them stands still for good between its stops.  (Without the map the case is left out.)
  */
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -10,6 +11,7 @@
 #include "core/date.h"
 #include "game/timedtransit.h"
 #include "sim/rail.h"
+#include "sim/stopboards.h"
 #include "sim/timetable.h"
 #include "tests/game_realmap.h"
 #include "world/stops.h"
@@ -84,6 +86,8 @@ int main(int argc, char** argv) {
   std::string worstText;
   int stuck = 0;
   long scheduled = 0;
+  // [2.2.3 issue #6 item 1] the boards at the next stop of each tram of the timetable show it as it runs
+  int liveSeen = 0, boardsAsked = 0, boardsLive = 0;
   long offLine = 0;
   double offLongest = 0;
   std::map<int, double> offFor;
@@ -140,6 +144,22 @@ int main(int argc, char** argv) {
         }
       }
     }
+    {
+      const std::vector<LiveTrip> live = liveTrips(sch.get(), &t, nullptr, nullptr);
+      const ServiceTime at = serviceTime(nowMs);
+      liveSeen += static_cast<int>(live.size());
+      for (const LiveTrip& lt : live) {
+        const TimetablePattern& tp = *lt.pattern;
+        for (int k = lt.next; k + 1 < static_cast<int>(tp.stops.size()); k++) {
+          const BoardPlace place{k < static_cast<int>(tp.places.size()) ? tp.places[static_cast<size_t>(k)] : -1, tp.stops[static_cast<size_t>(k)]};
+          const std::optional<std::vector<BoardRow>> rows = liveBoardRows(*tt, place, at, live, 40, 4 * 3600);
+          if (!rows) continue;
+          boardsAsked++;
+          if (std::any_of(rows->begin(), rows->end(), [&](const BoardRow& r) { return r.live && r.line == tp.line->ref; })) boardsLive++;
+          break;
+        }
+      }
+    }
     if (here > 180) stuck++;
     std::printf("  %-34s longest stand between stops %.0f s\n", p->name.c_str(), here);
   }
@@ -148,6 +168,9 @@ int main(int argc, char** argv) {
   std::snprintf(what, sizeof what, "round %zu stops, %.0f min each: no tram stood still between stops for good (%d places with one standing > 180 s)", where.size(), minutes, stuck);
   ok(stuck == 0, what);
   if (!tt->lines.empty()) {
+    char liveWhat[200];
+    std::snprintf(liveWhat, sizeof liveWhat, "the boards at the next stop of each tram show it live (%d of %d boards, %d trips seen)", boardsLive, boardsAsked, liveSeen);
+    ok(liveSeen > 0 && boardsAsked > 0 && boardsLive * 10 >= boardsAsked * 9, liveWhat);
     char lineWhat[240];
     std::snprintf(lineWhat, sizeof lineWhat, "every tram of the timetable came back to its line (off it for at most %.0f s; %ld of %ld looks)",
                   offLongest, offLine, scheduled);

@@ -104,7 +104,7 @@ SignInfoCard::SignInfoCard(const El& parent, std::function<El(const std::string&
   parent_.append(node);
 }
 
-void SignInfoCard::show(const SignInfoText& info, const std::string& closeLabel, double now) {
+void SignInfoCard::show(const SignInfoText& info, const std::string& closeLabel, double now, std::function<void()> onMap, const std::string& mapLabel) {
   // (the same sign again: the card goes)
   if (code_ == info.code && !node.hidden()) {
     hide();
@@ -121,6 +121,17 @@ void SignInfoCard::show(const SignInfoText& info, const std::string& closeLabel,
   }
   head.append(el("b", "", info.title));
   node.append(head, el("p", "", info.text));
+  // (v223/b, issue #6 item 8: where the sign stands – the big map, centred on it)
+  if (onMap) {
+    El go = el("button", "btn ghost sign-info-map", "🗺️ " + mapLabel);
+    go.type("button");
+    go.onclick([this, onMap](dom::Event& e) {
+      e.stopPropagation();
+      hide();
+      onMap();
+    });
+    node.append(go);
+  }
   node.setAttribute("aria-label", info.title);
   node.hidden(false);
   placedAt_ = -1;

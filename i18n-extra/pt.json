@@ -181,5 +181,17 @@
   "news.2_2_2.crane": "Um guindaste pode trabalhar em qualquer mapa, sem obra, e no mapa grande um guindaste móvel ou de carregador pode ser conduzido até ao lugar escolhido. (Issue #5, pontos 8 e 10.)",
   "news.2_2_2.hud": "O medidor de combustível mostra três decimais ao apontar-lhe, e num telemóvel em vertical a barra de um elétrico ou autocarro observado fica em coluna em vez de atravessar o ecrã. (Issue #5, pontos 7 e 11.)",
   "news.2_2_2.fixes": "Também corrigido: mudar de câmara já não desliga o piloto automático, e cada língua tem agora os textos com que 2.2.1 foi publicado. (Issue #5, pontos 6 e 9.)",
+  "score.time": "Tempo de condução até agora: {time}",
+  "score.replay": "Clique para ver a repetição do trajeto",
+  "score.replayTap": "Toque outra vez para ver a repetição do trajeto",
+  "watchPerson": "Peão",
+  "watchPersonGone": "chegou aonde ia",
+  "watchPersonHere": "Seguir alguém que caminha aqui",
+  "signInfo.onMap": "Mostrar no mapa",
+  "transitLines": "Linhas",
+  "transitLinesAll": "Todas",
+  "transitLinesTram": "Elétricos",
+  "transitLinesBus": "Autocarros",
+  "transitLinesNone": "Este mapa não conhece linhas de elétrico nem de autocarro.",
   "qVeryLow": "Muito baixa"
 }

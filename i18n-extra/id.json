@@ -181,5 +181,17 @@
   "news.2_2_2.crane": "Crane bisa dioperasikan di peta mana pun, tanpa lokasi bangunan, dan di peta besar crane bergerak atau crane di atas pengangkut bisa dikemudikan ke tempat yang Anda pilih. (Issue #5, butir 8 dan 10.)",
   "news.2_2_2.hud": "Pengukur bahan bakar menampilkan tiga desimal saat Anda menunjuknya, dan di ponsel yang dipegang tegak, bilah trem atau bus yang diawasi berdiri dalam kolom alih-alih melintasi layar. (Issue #5, butir 7 dan 11.)",
   "news.2_2_2.fixes": "Juga diperbaiki: berganti kamera tidak lagi mematikan pilot otomatis, dan setiap bahasa kini memiliki teks yang dipakai saat 2.2.1 dirilis. (Issue #5, butir 6 dan 9.)",
+  "score.time": "Lama berkendara sejauh ini: {time}",
+  "score.replay": "Klik untuk menonton tayangan ulang perjalanan",
+  "score.replayTap": "Ketuk lagi untuk menonton tayangan ulang perjalanan",
+  "watchPerson": "Pejalan kaki",
+  "watchPersonGone": "dia sudah sampai di tujuannya",
+  "watchPersonHere": "Ikuti seseorang yang berjalan di sini",
+  "signInfo.onMap": "Tampilkan di peta",
+  "transitLines": "Jalur",
+  "transitLinesAll": "Semua",
+  "transitLinesTram": "Trem",
+  "transitLinesBus": "Bus",
+  "transitLinesNone": "Peta ini tidak mengenal jalur trem atau bus.",
   "qVeryLow": "Sangat rendah"
 }

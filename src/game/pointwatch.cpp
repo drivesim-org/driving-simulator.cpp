@@ -38,6 +38,13 @@ void PointWatcher::update() {
 void PointWatcher::step(double, const Controls& c) {
   update();
   if (sub_) sub_.textContent(gone_ ? h_.goneText() : subText());
+  // (v223/b: the camera button shows the mode chosen – with the key, too)
+  if (cam_ && camView_ != view) {
+    const El fresh = watchCamButton(view, [this](const std::string& k) { return h_.t(k, {}); }, h_.nextView);
+    cam_.replaceWith(fresh);
+    cam_ = fresh;
+    camView_ = view;
+  }
   if (!target_.take || gone_) return;
   // touching a driving control asks whether to take it over (as with a tram or a bus: spectate.ts)
   if (!base_) base_ = Base{.handbrake = c.handbrake, .gear = c.gear};
@@ -102,9 +109,18 @@ void PointWatcher::closeDialog() {
 
 void PointWatcher::camera(Camera& cam, const Controls& c, double dt) {
   const WatchAt& a = at;
+  // (v223/b, issue #6 item 3: its seat – a person's own eyes; the free camera is the game's – Game::updateCamera)
+  if (view == "cockpit" && target_.seat) {
+    const std::optional<WatchAt> cab = target_.cab ? target_.cab() : std::nullopt;
+    seatCamera(cam, c, *target_.seat, cab ? &*cab : nullptr);
+    camReady_ = false;
+    return;
+  }
+  // (a person on foot is looked at from closer by: the camera keeps back by the length – 8 m more for a vehicle)
+  const double keep = target_.length < 1.5 ? 3.5 : 8;
   const double yaw = a.yaw + c.lookYaw;
   const double lift = std::max(0.05, std::min(1.45, 0.35 - c.lookPitch));
-  const double dist = std::max(target_.length / 2 + 8, std::min(220.0, c.lookZoom * 1.7));
+  const double dist = std::max(target_.length / 2 + keep, std::min(220.0, c.lookZoom * (target_.length < 1.5 ? 0.6 : 1.7)));
   double tx = a.x + std::sin(yaw) * dist * std::cos(lift);
   double ty = a.y + 1.8 + dist * std::sin(lift);
   double tz = a.z + std::cos(yaw) * dist * std::cos(lift);
@@ -152,7 +168,10 @@ void PointWatcher::showBar() {
     const std::function<void()> fn = h_.back;
     fn();
   });
-  b.append(back);
+  // (v223/b) the camera's mode
+  cam_ = watchCamButton(view, [this](const std::string& k) { return h_.t(k, {}); }, h_.nextView);
+  camView_ = view;
+  b.append(cam_, back);
   hud.append(b);
   hud.addClass("watching");
   bar_ = b;

@@ -181,5 +181,17 @@
   "news.2_2_2.crane": "吊车可以在任何地图上作业，无需工地；在大地图上，移动式吊车或装载机上的吊车可以开到你选择的地方。（Issue #5，第 8、10 项。）",
   "news.2_2_2.hud": "燃油表在指向它时显示三位小数；在竖持的手机上，所观察电车或巴士的条形会排成一列，而不是横跨屏幕。（Issue #5，第 7、11 项。）",
   "news.2_2_2.fixes": "另外修复：切换相机不再解除自动驾驶，且每种语言现在都有 2.2.1 发布时的文本。（Issue #5，第 6、9 项。）",
+  "score.time": "目前行驶时长：{time}",
+  "score.replay": "点击观看本次行驶的回放",
+  "score.replayTap": "再点一次观看本次行驶的回放",
+  "watchPerson": "行人",
+  "watchPersonGone": "已到达目的地",
+  "watchPersonHere": "观看在这里步行的人",
+  "signInfo.onMap": "在地图上显示",
+  "transitLines": "线路",
+  "transitLinesAll": "全部",
+  "transitLinesTram": "有轨电车",
+  "transitLinesBus": "公交车",
+  "transitLinesNone": "此地图没有任何有轨电车或公交线路。",
   "qVeryLow": "极低"
 }

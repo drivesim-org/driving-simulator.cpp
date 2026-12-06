@@ -568,6 +568,8 @@ Task<void> Game::boot(URLSearchParams q) {
     }
     return rows;
   };
+  // [2.2.3 issue #6 item 1] … and the trams and buses of the game as they really run: when they leave, how late
+  transit->liveTrips = [this] { return liveTrips(railSchedule.get(), rail.get(), busTimes.get(), traffic.get()); };
   hud->onResume = [this] { resume(); };
   // (later: hud.onReality – game.ts:798)
   // the arcade mode: the world at another moment, the time faster while the autopilot drives (ui/arcade.h – 2.1.3: wired, issue #2 item 6)
@@ -733,6 +735,7 @@ Task<void> Game::boot(URLSearchParams q) {
     };
     host.priceSource = [] { return std::string(FUEL_PRICE_SOURCE.name) + ", " + FUEL_PRICE_SOURCE.licence; };
     host.watchPoint = [this](const BigMapHost::WatchPoint& what) { startPointWatch(WatchWhat{.kind = what.kind, .id = what.id, .ev = what.ev}); };
+    host.personNear = [this](double x, double z) { return personNear(x, z, 60); };  // v223/b (issue #6 item 5)
     host.loadAddresses = [this] { return loadAddresses(); };
     host.spotOf = [this](const AddressHit& hit) { return spawnAt(hit); };
     host.startTrip = [this](const std::vector<SpawnJson>& stops, bool self, const TourPreview* tour) { startTrip(stops, self, tour); };

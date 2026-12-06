@@ -107,9 +107,10 @@ void Game::footFlyFrame() {
     // (2.1.3, issue #2 item 10: a road sign in the picture – what it means)
     host.picked = [this](double ox, double oy, double oz, double dx, double dy, double dz) {
       if (state != "drive") return false;
-      const std::optional<std::string> code = signAlong(ox, oy, oz, dx, dy, dz);
-      if (!code) return false;
-      showSignInfo(*code).detach();
+      // (v223/b, issue #6 item 8: with where its post stands – the card leads to the big map there)
+      const std::optional<SignHit> hit = signPostAlong(ox, oy, oz, dx, dy, dz);
+      if (!hit) return false;
+      showSignInfo(hit->code, std::array<double, 2>{hit->x, hit->z}).detach();
       return true;
     };
     host.tapped = [this](const GroundPoint& p) { tapToWalk(p.x, p.z); };
@@ -690,6 +691,20 @@ void Game::frameStep(double now) {
         signalTimers->onTap = [this](int controller) { signals->skip(controller); };
       }
       signalTimers->setHint(tr("signalTimers.hint", lang));
+      // [2.2.3 issue #6 item 11] the temporary lights of the road works near by: how long they stay as they are
+      signalTimers->works.clear();
+      if (roadEvents && !walker) {
+        const Vector3& cam = app.camera->position;
+        for (auto& [zid, zp] : roadEvents->zones) {
+          WorkZone& z = *zp;
+          if (z.control != "light" || std::abs(z.x - cam.x) > 200 || std::abs(z.z - cam.z) > 200) continue;
+          for (const WorksLayout::Light& l : roadEvents->worksLayout(z).lights) {
+            const WorksChange c = worksChange(z, l.group, signals->time);
+            // (amber and red-amber: how long until the next red or green, as the display under the head counts)
+            signalTimers->works.push_back(SignalTimers::WorksTimer{l.x, l.y - 0.4, l.z, l.yaw, SignalChange{c.left, c.next}});
+          }
+        }
+      }
       if (walker) signalTimers->update(*app.camera, vw, vh, settings.uiScale, signalHeads->spots, &pedPoles, *signals);
       else signalTimers->update(*app.camera, vw, vh, settings.uiScale, signalHeads->spots, nullptr, *signals);
     } else if (signalTimers) signalTimers->hide();
@@ -989,6 +1004,10 @@ void Game::updateVisuals(double dt) {
   hs.engineOn = v.engineRunning;
   hs.lights = c.lowBeam;
   hs.points = rules->points();
+  // --- v223/b (issue #6 item 2): the score says how long the drive has taken, and a click on it plays the replay ---
+  hs.driveSecs = time - startTime;
+  if (const bool canReplay = recorder.frames.size() > 30; canReplay != (hud->onScoreReplay != nullptr)) hud->onScoreReplay = canReplay ? std::function<void()>([this] { replayFromScore(); }) : nullptr;
+  // --- end v223/b ---
   hs.faults = static_cast<int>(std::count_if(rules->log.begin(), rules->log.end(), [](const Violation& x) { return x.severity != "hint"; }));
   hs.x = mpos[0];
   hs.z = mpos[2];
@@ -1130,6 +1149,67 @@ void Game::speak(const std::string& what, double dist, const std::string& text) 
   speech.say(text, settings.lang, settings);
 }
 
+/**
+ * The free camera (before the flying one, and while watching – v223/b, issue #6 item 3): a place beside `centre`
+ * that the player moves and turns; it goes along with `centre`, it does not turn with it.  `yaw0`: the way the
+ * thing faces (the camera starts behind it), `long_`: a long one (it starts further back).
+ */
+void Game::freeCamera(Camera& cam, const Vector3& centre, double yaw0, bool long_) {
+  cam.near = 0.3;
+  cam.fov = 55;
+  Fc& fc = this->fc;
+  const Input::Cam& t = input->takeCam();
+  if (!fc.ready) {
+    // from where the camera is now, looking the way it looks
+    fc.ready = true;
+    fc.off.copy(cam.position).sub(centre);
+    const Vector3& dir = cam.getWorldDirection(tmpV);
+    fc.yaw = std::atan2(-dir.x, -dir.z);
+    fc.pitch = std::asin(std::max(-1.0, std::min(1.0, dir.y)));
+    // (from the driver's seat, or from nowhere in particular: start behind the car instead)
+    if (fc.off.length() < 2.5 || fc.off.length() > 400) fc.ready = false;
+  }
+  if (!fc.ready || t.reset) {
+    // behind the car, a little above it
+    fc.ready = true;
+    const double back = long_ ? 20 : 8;
+    fc.off.set(std::sin(yaw0) * back, long_ ? 7 : 3.2, std::cos(yaw0) * back);
+    fc.yaw = yaw0;
+    fc.pitch = -0.28;
+  }
+  fc.yaw += t.yaw;
+  fc.pitch = std::max(-1.5, std::min(1.3, fc.pitch + t.pitch));
+  const double sy = std::sin(fc.yaw);
+  const double cy = std::cos(fc.yaw);
+  const double cp = std::cos(fc.pitch);
+  const double sp = std::sin(fc.pitch);
+  TileManager& tiles = *app.tiles;
+  double ground = tiles.heightAt(centre.x + fc.off.x, centre.z + fc.off.z);
+  if (std::isnan(ground)) ground = centre.y;
+  // what a drag or a key moves it by grows with the height: metres near the ground, a block from high up
+  const double reach = std::max(4.0, std::min(220.0, (centre.y + fc.off.y - ground) * 1.6 + 3));
+  const double speed = (t.fast ? 4 : 1) * std::max(5.0, std::min(90.0, reach * 0.9));
+  const double right = t.right * reach + t.keyRight * speed;
+  const double fwd = t.fwd * reach + t.keyFwd * speed;
+  const double dolly = t.dolly * reach;
+  fc.off.x += cy * right - sy * fwd - sy * cp * dolly;
+  fc.off.z += -sy * right - cy * fwd - cy * cp * dolly;
+  fc.off.y += sp * dolly + t.keyUp * speed * 0.7;
+  // it stays within the part of the map that is loaded around the car, and above the ground
+  const double far = std::min(900.0, tiles.viewRadius * 0.7);
+  const double hd = std::hypot(fc.off.x, fc.off.z);
+  if (hd > far) {
+    fc.off.x *= far / hd;
+    fc.off.z *= far / hd;
+  }
+  ground = tiles.heightAt(centre.x + fc.off.x, centre.z + fc.off.z);
+  if (std::isnan(ground)) ground = centre.y;
+  fc.off.y = std::max(ground + 0.4, std::min(ground + 600, centre.y + fc.off.y)) - centre.y;
+  cam.position.copy(centre).add(fc.off);
+  camSnap = false;
+  cam.quaternion.setFromEuler(Euler(fc.pitch, fc.yaw, 0, Euler::YXZ));
+}
+
 void Game::updateCamera(double dt) {
   {
     const double want = walker ? input->glanceYaw() : 0;
@@ -1141,7 +1221,7 @@ void Game::updateCamera(double dt) {
   input->viewZoom = zoomable;
   input->zoom.update(dt, settings.zoomRelease, zoomable);
   if (watcher) {
-    watcher->camera(cam, input->c, dt);
+    watchCamera(cam, dt);  // (v223/b: the free camera too – game_watch.cpp)
     return;
   }
   // 2.2: the world editor's own camera
@@ -1270,60 +1350,7 @@ void Game::updateCamera(double dt) {
   } else if (cameraMode == "free" && flyFree()) {
     flyCamera(cam, dt);
   } else if (cameraMode == "free") {
-    cam.near = 0.3;
-    cam.fov = 55;
-    Fc& fc = this->fc;
-    const Input::Cam& t = input->takeCam();
-    const bool long_ = def->long_;
-    if (!fc.ready) {
-      // from where the camera is now, looking the way it looks
-      fc.ready = true;
-      fc.off.copy(cam.position).sub(car.position);
-      const Vector3& dir = cam.getWorldDirection(tmpV);
-      fc.yaw = std::atan2(-dir.x, -dir.z);
-      fc.pitch = std::asin(std::max(-1.0, std::min(1.0, dir.y)));
-      // (from the driver's seat, or from nowhere in particular: start behind the car instead)
-      if (fc.off.length() < 2.5 || fc.off.length() > 400) fc.ready = false;
-    }
-    if (!fc.ready || t.reset) {
-      // behind the car, a little above it
-      fc.ready = true;
-      const double back = long_ ? 20 : 8;
-      fc.off.set(std::sin(v.yaw) * back, long_ ? 7 : 3.2, std::cos(v.yaw) * back);
-      fc.yaw = v.yaw;
-      fc.pitch = -0.28;
-    }
-    fc.yaw += t.yaw;
-    fc.pitch = std::max(-1.5, std::min(1.3, fc.pitch + t.pitch));
-    const double sy = std::sin(fc.yaw);
-    const double cy = std::cos(fc.yaw);
-    const double cp = std::cos(fc.pitch);
-    const double sp = std::sin(fc.pitch);
-    TileManager& tiles = *app.tiles;
-    double ground = tiles.heightAt(car.position.x + fc.off.x, car.position.z + fc.off.z);
-    if (std::isnan(ground)) ground = car.position.y;
-    // what a drag or a key moves it by grows with the height: metres near the ground, a block from high up
-    const double reach = std::max(4.0, std::min(220.0, (car.position.y + fc.off.y - ground) * 1.6 + 3));
-    const double speed = (t.fast ? 4 : 1) * std::max(5.0, std::min(90.0, reach * 0.9));
-    const double right = t.right * reach + t.keyRight * speed;
-    const double fwd = t.fwd * reach + t.keyFwd * speed;
-    const double dolly = t.dolly * reach;
-    fc.off.x += cy * right - sy * fwd - sy * cp * dolly;
-    fc.off.z += -sy * right - cy * fwd - cy * cp * dolly;
-    fc.off.y += sp * dolly + t.keyUp * speed * 0.7;
-    // it stays within the part of the map that is loaded around the car, and above the ground
-    const double far = std::min(900.0, tiles.viewRadius * 0.7);
-    const double hd = std::hypot(fc.off.x, fc.off.z);
-    if (hd > far) {
-      fc.off.x *= far / hd;
-      fc.off.z *= far / hd;
-    }
-    ground = tiles.heightAt(car.position.x + fc.off.x, car.position.z + fc.off.z);
-    if (std::isnan(ground)) ground = car.position.y;
-    fc.off.y = std::max(ground + 0.4, std::min(ground + 600, car.position.y + fc.off.y)) - car.position.y;
-    cam.position.copy(car.position).add(fc.off);
-    camSnap = false;
-    cam.quaternion.setFromEuler(Euler(fc.pitch, fc.yaw, 0, Euler::YXZ));
+    freeCamera(cam, car.position, v.yaw, def->long_);
   } else {
     cam.near = 0.2;
     cam.fov = 60;

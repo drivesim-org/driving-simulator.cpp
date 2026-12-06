@@ -105,6 +105,12 @@ BigMap::BigMap(BigMapHost host_, std::shared_ptr<WorldLayer> world) : host(std::
       if (host.watch) host.watch(v);
     };
     th.redraw = [this] { redraw(); };
+    // [2.2.3 issue #6 item 9] a line from the list: the map fitted to its way, its number and ends in the panel of the place
+    th.fit = [this](const std::vector<float>& way) {
+      showAll(way);
+      redraw();
+    };
+    th.note = [this](const std::string& text) { note(text); };
     transit = std::make_unique<TransitLayer>(std::move(th));
   }
   PathDrawHost dh;
@@ -127,6 +133,7 @@ BigMap::BigMap(BigMapHost host_, std::shared_ptr<WorldLayer> world) : host(std::
     spot.reset();
     spotBar.hidden(true);
     if (transit) transit->closePopup();
+    if (transit) transit->showLines(false);   // [2.2.3 issue #6 item 9]
     if (!on) fillPlan();
   };
   dh.drive = [this](const TourPreview& way, bool self) { host.startTrip({}, self, &way); };
@@ -352,6 +359,16 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   // (2.0: the box is in the panel of layers – aerialSwitch(), ui/bigmap_aerial.cpp)
   bottom.append(scaleBox, pathToggle, clear);
   if (host.transit && transit) bottom.append(transit->toggle());
+  // [2.2.3 issue #6 item 9] every line of public transport the map knows, as a list: a tap shows its way
+  if (host.transit && transit)
+    bottom.append(button(
+        t("transitLines"), t("transitLines"),
+        [this] {
+          const bool on = !transit->linesOpen();
+          if (on) planBox.hidden(true);
+          transit->showLines(on);
+        },
+        "bm-lbtn"));
   // which layers are shown: a small panel of switches
   El layersBox = el("div", "bm-layers");
   El layersBtn = button(t("mapLayers"), t("mapLayers"), [layersBox] { layersBox.hidden(!layersBox.hidden()); });
@@ -419,6 +436,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
         t("planTitle"), t("planTitle"),
         [this] {
           planBox.hidden(!planBox.hidden());
+          if (transit && !planBox.hidden()) transit->showLines(false);   // [2.2.3 issue #6 item 9]
           fillPlan();
         },
         "bm-demo"));
@@ -437,6 +455,11 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   El ui = el("div", "bm-ui");
   El mid = el("div", "bm-mid");
   mid.append(planBox);
+  // [2.2.3 issue #6 item 9] (the list of lines: where the panel for planning is, one of the two at a time)
+  if (transit) {
+    transit->showLines(false);
+    mid.append(transit->linesPanel());
+  }
   ui.append(top, mid, spotBar, bottom);
   spotBar.after(regionBar);   // 2.0
   o.append(canvas.el(), ui);
@@ -881,6 +904,7 @@ void BigMap::close() {
   plat::cancelAnimationFrame(frame);
   frame = 0;
   pointers.clear();
+  signMark.reset();  // (v223/b)
   node.remove();
   node = El();
 }
@@ -921,8 +945,18 @@ void BigMap::zoom(double factor, std::optional<double> px, std::optional<double>
   redraw();
 }
 
+// --- v223/b (issue #6 item 8) ---
+void BigMap::showSign(double x, double z, const std::string& title) {
+  // (close up, as for the car's own surroundings: the sign among the roads and houses round it)
+  goTo(x, z, 1.6, title);
+  signMark = std::array<double, 2>{x, z};
+  redraw();
+}
+// --- end v223/b ---
+
 void BigMap::choose(double px, double py) {
   const dom::Rect r = canvas.el().getBoundingClientRect();
+  signMark.reset();  // (v223/b: a tap elsewhere – the sign's marker goes)
   // a place asked for (the place of a photo to upload: net/online.ts): handed over, nothing else
   if (extraLayers.pick) {
     extraLayers.pick(cx + (px - r.left - r.width / 2) / scale, cz + (py - r.top - r.height / 2) / scale);
@@ -1143,6 +1177,15 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         h.append(el("span", "", t("planeHeight")), sel);
         bar.append(h, go);
       } else bar.append(go, add);
+      // (v223/b, issue #6 item 5: somebody walking there – the camera goes with them)
+      if (const int who = host.watchPoint && host.personNear ? host.personNear(s.x, s.z) : 0) {
+        El w = el("button", "btn ghost bm-watch-person", "🚶 " + t("watchPersonHere"));
+        w.type("button");
+        w.onclick([this, who] {
+          if (host.watchPoint) host.watchPoint(BigMapHost::WatchPoint{.kind = "ped", .id = who});
+        });
+        bar.append(w);
+      }
       // … or straight there by the autopilot (the aeroplane flies there and circles – or lands, if it is an airfield)
       El autoBtn = el("button", "btn", t(host.flying && host.flying() ? "autoFlyHere" : "autoDriveHere"));
       autoBtn.type("button");
@@ -1580,8 +1623,34 @@ void BigMap::draw() {
     g.fillText(std::to_string(i + 1), x, y + 0.5);
   }
 
-  // the chosen place
-  if (spot) {
+  // (v223/b, issue #6 item 8) the road sign asked for: a white triangle with a red rim on a post, where it stands
+  if (signMark) {
+    const double x = sx((*signMark)[0]);
+    const double y = sy((*signMark)[1]);
+    g.strokeStyle("#111");
+    g.lineWidth(3);
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x, y - 16);
+    g.stroke();
+    g.fillStyle("#fff");
+    g.strokeStyle("#d32020");
+    g.lineWidth(3);
+    g.beginPath();
+    g.moveTo(x, y - 36);
+    g.lineTo(x + 11, y - 17);
+    g.lineTo(x - 11, y - 17);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.fillStyle("#111");
+    g.beginPath();
+    g.arc(x, y, 3.5, 0, M_PI * 2);
+    g.fill();
+  }
+
+  // the chosen place  (v223/b: not over the sign's marker – its place panel is the sign's)
+  if (spot && !signMark) {
     const double x = sx(spot->x);
     const double y = sy(spot->z);
     g.fillStyle("#ff5252");
