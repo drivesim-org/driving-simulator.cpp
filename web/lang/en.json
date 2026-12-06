@@ -2625,5 +2625,8 @@
 "news.2_2_2.crane":"A crane can be worked on any map, with no construction site needed, and on the big map a mobile or a loader crane can be driven to the place you chose. (Issue #5 items 8, 10.)",
 "news.2_2_2.hud":"The fuel gauge shows three decimal places when you point at it, and on a phone held upright the bar of a watched tram or bus stands in a column rather than across the screen. (Issue #5 items 7, 11.)",
 "news.2_2_2.fixes":"Also fixed: switching the camera no longer disengages the autopilot, and every language now has the texts 2.2.1 was published with. (Issue #5 items 6, 9.)",
-"qVeryLow":"Very low"
+"qVeryLow":"Very low",
+"craneFree":"Free crane operation (no construction site on this map)",
+"craneKeys.camAttach":"attach camera to tram/bus",
+"watchCam":"Camera: {mode} (tap to cycle: chase → cockpit → free)"
 }

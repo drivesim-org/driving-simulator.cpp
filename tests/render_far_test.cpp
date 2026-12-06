@@ -360,8 +360,10 @@ static void testPlayerLights() {
       assert(near(poolHigh.geometry->color()->getX(i * 7 + 2), high[i], 2e-6));
     }
   }
-  expectNumbers(*poolLow.geometry->index, 0, {0, 7, 1, 1, 7, 8, 1, 8, 2, 2, 8, 9}, "pool index", 0);
-  expectNumbers(*poolLow.geometry->index, 288 - 6, {54, 61, 55, 55, 61, 62}, "pool index", 0);
+  // (2.2.3, issue #6 item 7: the original's triangles (0, 7, 1, 1, 7, 8 …) faced down and the pool was never drawn –
+  //  wound the other way round, so that they face up)
+  expectNumbers(*poolLow.geometry->index, 0, {0, 1, 7, 1, 8, 7, 1, 2, 8, 2, 9, 8}, "pool index", 0);
+  expectNumbers(*poolLow.geometry->index, 288 - 6, {54, 55, 61, 55, 62, 61}, "pool index", 0);
   // the dipped beam: warm, short, wide; the main beam: white, long, narrow – neither throws shadows
   assert(lights.group->children[0]->type == ObjectType::Light && lights.group->children[2]->type == ObjectType::Light);
   Light& dipped = static_cast<Light&>(*lights.group->children[0]);
@@ -399,8 +401,9 @@ static void testPlayerLights() {
   state(1, false, true, true);
   assert(frame.visible && poolLow.visible && poolHigh.visible && near(poolLow.material->color.r, 0.55) && near(poolHigh.material->color.r, 0.4) && !inScene());
   // the spotlights instead (medium graphics and up): at the lamps, aimed down and a little to the right – the main beam level and far
+  // (2.2.3, issue #6 item 7: with the pool on the road as well, fainter – the spotlights meet the road too flat to light it)
   state(0.5, true, false, false);
-  assert(!frame.visible && inScene() && near(dipped.intensity, 160) && main.intensity == 0);
+  assert(frame.visible && poolLow.visible && near(poolLow.material->color.r, 0.2) && inScene() && near(dipped.intensity, 160) && main.intensity == 0);
   expectVector(dipped.position, 98.757787, 5.7, -41.815738);
   expectVector(dipped.target->position, 80.372301, 4.75, -71.523379);
   expectVector(main.position, 98.757787, 5.7, -41.815738);

@@ -18,6 +18,7 @@
 #include "game/clock.h"
 #include "game/game.h"
 #include "input/input.h"
+#include "render/props.h"
 #include "platform/dom.h"
 #include "platform/glhost.h"
 #include "platform/native/native.h"
@@ -91,6 +92,11 @@ int main(int argc, char** argv) {
       std::printf("looking at %d people round %.1f, %.1f\n", most, best->x, best->z);
       for (int i = 0; i < 4; i++) picture();
     }
+  }
+  // (FS_SHOT_LAMPS=1: the street lamps loaded nearest the camera – a place to look at them at night)
+  if (std::getenv("FS_SHOT_LAMPS")) {
+    const Vector3& c = game.app.camera->position;
+    for (const Vector3& h : game.props->lampsNear(c.x, c.z, 8, 3000)) std::printf("  lamp head at %.1f, %.1f, %.1f\n", h.x, h.y, h.z);
   }
   std::printf("%s: %s\n", out.c_str(), plat::gl::savePng(out, game.app.renderer.bufferWidth(), game.app.renderer.bufferHeight()) ? "written" : "NOT written");
   if (game.traffic && game.traffic->crowd) {

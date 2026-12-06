@@ -617,7 +617,8 @@ int main() {
     const uint32_t v = m->version;
     r.addWetness(*m);
     r.addWetness(*m);
-    assert(m->patch->key == "fs-ground|fs-season-ground|fs-wet");
+    // (2.2.3: with the lights in the wet road on top – issue #6 item 12)
+    assert(m->patch->key == "fs-ground|fs-season-ground|fs-wet|fs-glint");
     assert(m->version > v);   // compiled anew
     assert(m->patch->fragmentSource.find("uFsWet") != std::string::npos && m->patch->vertexSource.find("vFsWetXZ") != std::string::npos);
     assert(m->patch->uniforms.count("uFsWet") && m->patch->uniforms.count("uFsSnow"));
