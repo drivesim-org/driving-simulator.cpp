@@ -87,6 +87,50 @@ else
   adb exec-out screencap -p > "$out/screen.png" 2>/dev/null
   status=1
 fi
+# The activity made anew – as Android does when the screen turns at the start, a theme or the language changes
+# (2.2.3: the second start fell, signal 11, when the first game's leftovers ran into it).  The app's own language is
+# set (a change the activity does not take itself: Android relaunches it), once while it drives and once more a few
+# seconds into the new start (while it loads); then it must get ready again and draw, without a crash.
+starts() { grep -cE " fahrsim *: started \(the stack" "$out/logcat.txt"; }
+waitstarts() {   # until there are more than $1 starts (at most $2 s)
+  local t=$SECONDS
+  while [ "$(starts)" -le "$1" ] && [ $((SECONDS - t)) -lt "$2" ]; do sleep 2; done
+  [ "$(starts)" -gt "$1" ]
+}
+if [ -n "$ready" ] && [ "${ANDROID_CHECK_RESTART:-1}" = 1 ] && ! crashed; then
+  echo "android-render-check: the activity made anew (the app's language set: Android relaunches it)"
+  n0=$(starts)
+  adb shell cmd locale set-app-locales "$app" --locales de-DE
+  if ! waitstarts "$n0" 90; then
+    echo "android-render-check: FAILED – the activity was not made anew after the language was set"; status=1
+  else
+    sleep 5
+    echo "android-render-check: … and again while it loads"
+    n1=$(starts)
+    adb shell cmd locale set-app-locales "$app" --locales en-US
+    if ! waitstarts "$n1" 90; then
+      echo "android-render-check: FAILED – the activity was not made anew the second time"; status=1
+    else
+      t=$SECONDS again=""
+      while [ $((SECONDS - t)) -lt $((minutes * 60)) ]; do
+        sleep 10
+        # (ready after the last start)
+        if awk '/ fahrsim *: started \(the stack/ { r = 0 } / fahrsim *: fahrsim-sdl: ready after/ { r = 1 } END { exit !r }' "$out/logcat.txt"; then again=yes; break; fi
+        if crashed; then break; fi
+        if ! adb shell pidof "$app" > /dev/null; then break; fi
+      done
+      echo "android-render-check: ready again after the restarts: ${again:-no} after $((SECONDS - t)) s (starts: $(starts))"
+      if [ -n "$again" ]; then
+        sleep 30
+        adb exec-out screencap -p > "$out/screen-restarted.png"
+        python3 "$here/check-shot.py" "$out/screen-restarted.png" --json "$out/check-restarted.json" || status=1
+      else
+        status=1
+      fi
+    fi
+  fi
+  adb shell cmd locale set-app-locales "$app" --locales "" 2>/dev/null || true
+fi
 if crashed; then
   echo "android-render-check: FAILED – logcat says it crashed:"
   echo "android-render-check: our process(es): $(ourpids)"
