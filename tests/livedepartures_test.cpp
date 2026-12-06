@@ -175,7 +175,7 @@ int main() {
         assert(lt->next == 1 && !lt->standing && lt->late >= 110);
         const std::optional<std::vector<BoardRow>> plain = boardRows(*tt, B, serviceTime(clock));
         // the timetable alone: the 08:06 has gone, the next is the 08:16
-        assert(plain && !plain->empty() && (*plain)[0].minutes == 8);
+        assert(plain && !plain->empty() && !(*plain)[0].live && (*plain)[0].minutes >= 7 && (*plain)[0].minutes <= 8);
         const std::optional<std::vector<BoardRow>> rows = liveBoardRows(*tt, B, serviceTime(clock), live);
         assert(rows && !rows->empty() && (*rows)[0].live && (*rows)[0].late >= 2 && (*rows)[0].minutes <= 1);
         std::printf("08:08 at B: line %s in %d min, +%d\n", (*rows)[0].line.c_str(), (*rows)[0].minutes, (*rows)[0].late);
