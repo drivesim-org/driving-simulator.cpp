@@ -629,7 +629,7 @@ int main() {
     MaterialPtr paint = makeGroundMaterial(true);
     look.patch(*paint, "paint");
     r.addWetness(*paint);
-    assert(paint->patch->key == "fs-paint|fs-season-paint|fs-wet");
+    assert(paint->patch->key == "fs-paint|fs-season-paint|fs-wet|fs-glint");
   }
 
   // outdoors: the weather and the season together – the picture, the grip, the weather now, the requests

@@ -6,6 +6,7 @@
 // FS_MOBILE=1: a phone (touch, no mouse).  FS_STEPS: "key:KeyW:800,click:.btn,at:640:360,wait:500,eval:<js>" done in turn after the game is ready
 // (steps are split at commas: an eval with a comma in it is cut).
 // FS_GPU=1 draws with the machine's graphics chip (when the browser can reach it without a window).
+// FS_INIT: JavaScript run in the page before the game starts.
 // Prints what the page wrote to the console, and window.__fs.info() at the end.
 import { takeBrowserLock } from './browserlock.mjs';
 import { readFileSync } from 'node:fs';
@@ -53,6 +54,8 @@ page.on('response', (r) => {
   if (r.status() >= 400) logs.push(`[http ${r.status()}] ${r.url()}`);
 });
 page.on('requestfailed', (r) => logs.push(`[failed] ${r.url()} ${r.failure()?.errorText ?? ''}`));
+// FS_INIT: a script run in the page before the game (e.g. settings into localStorage)
+if (process.env.FS_INIT) await page.addInitScript(process.env.FS_INIT);
 const t0 = Date.now();
 await page.goto(base + (query ? `?${query}` : ''), { waitUntil: 'domcontentloaded', timeout: 240000 });
 try {
