@@ -36,7 +36,22 @@ adb shell svc power stayon true
 adb shell wm dismiss-keyguard 2>/dev/null || adb shell input keyevent 82
 adb shell am start -W -n "$app/org.libsdl.nativeapp.NativeActivity"
 
-crashed() { grep -qE "Fatal signal|FATAL EXCEPTION|fahrsim *: gone: signal|ANR in $app|$app.*has died|Process $app .* has died" "$out/logcat.txt"; }
+# Only our app's crashes count – not those of the emulator's other processes (a search box that fell with SIGILL
+# once failed a run): the lines our process wrote itself (its pid, the third column of `-v threadtime`) and the
+# system's lines that name our package.
+ourpids() {
+  { grep -oE "Start proc [0-9]+:$app[/ ]" "$out/logcat.txt" | grep -oE "[0-9]+"
+    awk '$6 ~ /^fahrsim/ || $6 ~ /^SDL/ {print $3}' "$out/logcat.txt"
+    adb shell pidof "$app" 2>/dev/null | tr ' ' '\n'
+  } | grep -E "^[0-9]+$" | sort -u | tr '\n' ' '
+}
+ourlog() {
+  awk -v pids="$(ourpids)" 'BEGIN { n = split(pids, p, " "); for (i = 1; i <= n; i++) ours[p[i]] = 1 } ($3 in ours)' "$out/logcat.txt"
+}
+crashed() {
+  ourlog | grep -qE "Fatal signal|FATAL EXCEPTION|fahrsim *: gone: signal" ||
+    grep -qE "ANR in $app|Process $app .*has died|Process $app \(pid [0-9]+\) has died" "$out/logcat.txt"
+}
 start=$SECONDS shot=0 ready=""
 while [ $((SECONDS - start)) -lt $((minutes * 60)) ]; do
   sleep 10
@@ -74,7 +89,11 @@ else
 fi
 if crashed; then
   echo "android-render-check: FAILED – logcat says it crashed:"
-  grep -nE -B2 -A20 "Fatal signal|FATAL EXCEPTION|gone: signal|ANR in" "$out/logcat.txt" | head -80
+  echo "android-render-check: our process(es): $(ourpids)"
+  ourlog | grep -E -B2 -A40 "Fatal signal|FATAL EXCEPTION|gone: |DEBUG|backtrace" | head -120
+  grep -E -A10 "ANR in $app|Process $app .*has died" "$out/logcat.txt" | head -40
+  # (the tombstone – debuggerd's lines, tag DEBUG – of our process: the backtrace)
+  grep -nE " (DEBUG|crash_dump64|tombstoned) *:" "$out/logcat.txt" | grep -A80 -m1 "$app" | head -100
   status=1
 fi
 if ! adb shell pidof "$app" > /dev/null; then

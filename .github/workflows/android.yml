@@ -136,6 +136,16 @@ jobs:
           path: build-android/drivesim-*-android-${{ matrix.abi }}.apk
           if-no-files-found: error
 
+      # (the emulator's library with its symbols: a crash's addresses in logcat are named with it – job "emulator")
+      - name: Upload the symbols (x86_64)
+        if: matrix.abi == 'x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: drivesim-${{ env.COMMIT }}-android-x86_64-symbols
+          path: build-android/libmain.so
+          retention-days: 14
+          if-no-files-found: warn
+
   # The x86_64 APK in an emulator (KVM on the runner, SwiftShader for OpenGL ES 3): installed, started,
   # and its screen checked once the game says it is ready – the map comes over the network, as on a phone.
   emulator:
@@ -159,6 +169,13 @@ jobs:
           path: apk
           merge-multiple: true
 
+      - name: Its symbols
+        uses: actions/download-artifact@v4
+        with:
+          pattern: drivesim-*-android-x86_64-symbols
+          path: symbols
+          merge-multiple: true
+
       - name: Install, start, look
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -179,6 +196,15 @@ jobs:
           commit="$(git rev-parse --short=12 HEAD)"
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
           ls -la emulator-out || true
+          # (a crash in the game: its addresses in libmain.so named – the game's "gone: pc" line and the tombstone's frames)
+          sym="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-symbolizer"
+          if [ -f symbols/libmain.so ] && [ -x "$sym" ] && [ -f emulator-out/logcat.txt ]; then
+            grep -oE "libmain\.so\+0x[0-9a-f]+|#[0-9]+ pc [0-9a-f]+ +[^ ]*libmain\.so" emulator-out/logcat.txt |
+              grep -oE "0x[0-9a-f]+$|pc [0-9a-f]+" | sed 's/^pc /0x/' | head -60 > emulator-out/crash-addresses.txt || true
+            if [ -s emulator-out/crash-addresses.txt ]; then
+              "$sym" --obj=symbols/libmain.so --demangle --inlines < emulator-out/crash-addresses.txt | tee emulator-out/crash-symbolized.txt
+            fi
+          fi
 
       - name: Upload the screen and the log
         if: always()

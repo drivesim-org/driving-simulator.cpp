@@ -15,11 +15,14 @@
 #include <SDL3/SDL_nativeactivity.h>
 #include <android/log.h>
 #include <android/native_activity.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <ucontext.h>
 #include <unistd.h>
 
 #include <csignal>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <thread>
@@ -31,8 +34,42 @@ namespace {
 
 constexpr const char* TAG = "fahrsim";
 
-extern "C" void crashSaysWhere(int signo, siginfo_t* why, void*) {
+/** what was there before ours (Android's debuggerd: it writes the tombstone – the backtrace – into logcat) */
+struct sigaction before[32];
+
+extern "C" void crashSaysWhere(int signo, siginfo_t* why, void* context) {
   __android_log_print(ANDROID_LOG_ERROR, TAG, "gone: signal %d, code %d, at %p", signo, why ? why->si_code : 0, why ? why->si_addr : nullptr);
+  // where it was: the instruction, and in which library at which offset (llvm-symbolizer on the unstripped
+  // libmain.so names the function – the CI emulator job does that)
+  uintptr_t pc = 0;
+  if (const auto* uc = static_cast<const ucontext_t*>(context)) {
+#if defined(__x86_64__)
+    pc = static_cast<uintptr_t>(uc->uc_mcontext.gregs[REG_RIP]);
+#elif defined(__aarch64__)
+    pc = static_cast<uintptr_t>(uc->uc_mcontext.pc);
+#elif defined(__arm__)
+    pc = static_cast<uintptr_t>(uc->uc_mcontext.arm_pc);
+#elif defined(__i386__)
+    pc = static_cast<uintptr_t>(uc->uc_mcontext.gregs[REG_EIP]);
+#endif
+  }
+  Dl_info where{};
+  if (pc && dladdr(reinterpret_cast<void*>(pc), &where) && where.dli_fbase)
+    __android_log_print(ANDROID_LOG_ERROR, TAG, "gone: pc %p = %s+0x%zx", reinterpret_cast<void*>(pc), where.dli_fname ? where.dli_fname : "?",
+                        static_cast<size_t>(pc - reinterpret_cast<uintptr_t>(where.dli_fbase)));
+  else __android_log_print(ANDROID_LOG_ERROR, TAG, "gone: pc %p", reinterpret_cast<void*>(pc));
+  // (on to Android's own handler: the tombstone with the whole backtrace; else the default – the process ends)
+  const struct sigaction& was = before[signo];
+  if ((was.sa_flags & SA_SIGINFO) && was.sa_sigaction) {
+    sigaction(signo, &was, nullptr);
+    was.sa_sigaction(signo, why, context);
+    return;
+  }
+  if (was.sa_handler != SIG_DFL && was.sa_handler != SIG_IGN && was.sa_handler != nullptr) {
+    sigaction(signo, &was, nullptr);
+    was.sa_handler(signo);
+    return;
+  }
   std::signal(signo, SIG_DFL);
   std::raise(signo);
 }
@@ -44,7 +81,7 @@ struct CrashWatcher {
       how.sa_sigaction = &crashSaysWhere;
       sigemptyset(&how.sa_mask);
       how.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
-      sigaction(one, &how, nullptr);
+      sigaction(one, &how, &before[one]);
     }
   }
 } watcher;
