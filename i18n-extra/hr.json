@@ -180,5 +180,12 @@
   "news.2_2_2.ped": "Gumb na pješačkoj semaforu ponovno radi na označenom prijelazu: pritiskom se pješacima daje zeleno. (Issue #5, točka 5.)",
   "news.2_2_2.crane": "Dizalicom se može raditi na bilo kojoj karti, bez gradilišta, a na velikoj karti mobilnu dizalicu ili dizalicu na utovarivaču može se odvesti do odabranog mjesta. (Issue #5, točke 8 i 10.)",
   "news.2_2_2.hud": "Brojilo goriva pokazuje tri decimale kad na njega pokazuješ, a na uspravno držanom telefonu traka promatranog tramvaja ili autobusa stoji u stupcu umjesto preko zaslona. (Issue #5, točke 7 i 11.)",
-  "news.2_2_2.fixes": "Ispravljeno i: prebacivanje kamere više ne isključuje autopilota, a svaki jezik sada ima tekstove u kojima je 2.2.1 objavljen. (Issue #5, točke 6 i 9.)"
+  "news.2_2_2.fixes": "Ispravljeno i: prebacivanje kamere više ne isključuje autopilota, a svaki jezik sada ima tekstove u kojima je 2.2.1 objavljen. (Issue #5, točke 6 i 9.)",
+  "score.time": "Dosadašnje trajanje vožnje: {time}",
+  "score.replay": "Kliknite za snimku vožnje",
+  "score.replayTap": "Dodirnite ponovno za snimku vožnje",
+  "watchPerson": "Pješak",
+  "watchPersonGone": "stigao je kamo je išao",
+  "watchPersonHere": "Pratite nekoga tko ovdje hoda",
+  "signInfo.onMap": "Prikaži na karti"
 }

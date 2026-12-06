@@ -10,6 +10,7 @@
  * Origin: src/game/game.ts @ v1.7.7
  */
 #include <cmath>
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -68,7 +69,9 @@ void Game::startWatch(const WatchRequest& v) {
   host.ground = [this](double x, double z) { return groundHeight(x, z); };
   host.takeOver = [this](const WatchRequest& w, const TakeOver& at) { takeOverWatched(w, at); };
   host.back = [this] { endWatch(); };
+  host.nextView = [this] { watchView(); };  // v223/b
   watcher = std::make_unique<Watcher>(v, std::move(host));
+  input->resetLook(true);  // (v223/b: watching begins behind it – looking round orbits it)
   if (state == "map") {
     mapFrom = "drive";
     closeMap();
@@ -110,7 +113,38 @@ void Game::startPointWatch(const WatchWhat& what) {
       return std::nullopt;
     };
     target.take = [this, id] { takeOverCar(static_cast<int>(id)); };
-  } else if (what.kind == "rail") {
+    // (v223/b: the driver's seat – on the left, behind the windscreen; a bus's high up at its front)
+    target.seat = car->length > 9 ? WatchSeat{.fwd = car->length / 2 - 1.1, .up = 2.3, .left = 0.65}
+                                  : WatchSeat{.fwd = car->length / 2 - 2.0, .up = car->length > 5.5 ? 1.9 : 1.15, .left = 0.37};
+  }
+  // --- v223/b (issue #6 item 5): somebody on foot of the crowd – tapped, or chosen on the big map ---
+  else if (what.kind == "ped") {
+    const Walker* p = nullptr;
+    if (traffic->crowd)
+      for (const Walker* q : traffic->crowd->people())
+        if (q->id == what.id && q->state != "gone") p = q;
+    if (!p) return;
+    target.title = tr("watchPerson", lang);
+    target.sub = "";
+    target.length = 0.5;
+    // (their own eyes: a little in front of the face, so that the head does not fill the picture)
+    target.seat = WatchSeat{.fwd = 0.22, .up = 1.62, .left = 0};
+    // (by the id, as a tram or a bus is kept (spectate.h): a person freed is gone, and the address – or, with a new
+    //  crowd, the id – of the next one is not theirs: the look and the place must match too)
+    const int id = what.id, look = p->colour;
+    auto last = std::make_shared<std::array<double, 2>>(std::array<double, 2>{p->x, p->z});
+    target.get = [this, id, look, last]() -> std::optional<WatchAt> {
+      if (!traffic->crowd) return std::nullopt;
+      for (const Walker* q : traffic->crowd->people())
+        if (q->id == id && q->colour == look && q->state != "gone" && std::hypot(q->x - (*last)[0], q->z - (*last)[1]) < 25) {
+          *last = {q->x, q->z};
+          return WatchAt{.x = q->x, .y = q->y, .z = q->z, .yaw = q->yaw};
+        }
+      return std::nullopt;
+    };
+  }
+  // --- end v223/b ---
+  else if (what.kind == "rail") {
     // a tram or a train tapped: a tram can be taken over (from its next stop)
     const RailVehicle* v = nullptr;
     for (const auto& q : rail->vehicles)
@@ -136,6 +170,17 @@ void Game::startPointWatch(const WatchWhat& what) {
       return std::nullopt;
     };
     if (isTram) target.take = [this, id] { takeOverTram(id); };
+    // (v223/b: the cab of its first car)
+    {
+      const std::vector<CarRole>& roles = carLayout(*v->consist);
+      const double len = roles.empty() ? 8 : roles[0].len;
+      target.seat = WatchSeat{.fwd = len / 2 - 1.4, .up = isTram ? 2.35 : 2.6, .left = 0};
+      target.cab = [this, id]() -> std::optional<WatchAt> {
+        for (const auto& q : rail->vehicles)
+          if (q->id == id && !q->cars.empty()) return WatchAt{.x = q->cars[0].x, .y = q->cars[0].y, .z = q->cars[0].z, .yaw = q->cars[0].yaw};
+        return std::nullopt;
+      };
+    }
   } else {
     const RoadEventInfo ev = *what.ev;
     const bool isDemo = ev.kind == "demo";
@@ -155,10 +200,13 @@ void Game::startPointWatch(const WatchWhat& what) {
   host.ui = ui;
   host.t = [this](const std::string& k, const TrParams& p) { return tr(k, settings.lang, p); };
   host.backText = [this] { return tr("watchBack", settings.lang); };
-  host.goneText = [this] { return tr("watchGone", settings.lang); };
+  // (v223/b: somebody on foot is not on a trip)
+  host.goneText = [this, ped = what.kind == "ped"] { return tr(ped ? "watchPersonGone" : "watchGone", settings.lang); };
   host.ground = [this](double x, double z) { return groundHeight(x, z); };
   host.back = [this] { endWatch(); };
+  host.nextView = [this] { watchView(); };  // v223/b
   watcher = std::make_unique<PointWatcher>(std::move(target), std::move(host));
+  input->resetLook(true);  // (v223/b: watching begins behind it – looking round orbits it)
   if (state == "map") {
     mapFrom = "drive";
     closeMap();
@@ -188,6 +236,22 @@ std::optional<std::vector<PickBox>> Game::pickBoxes() {
       b.what = PickTarget{.kind = "car", .id = static_cast<int>(c->id), .i = -1};
       out.push_back(b);
     }
+    // (v223/b, issue #6 item 5: and the people on foot – a box a little wider than they are, for a finger)
+    if (traffic->crowd)
+      for (const Walker* p : traffic->crowd->people()) {
+        if (p->state == "gone") continue;
+        PickBox b;
+        b.x = p->x;
+        b.y = p->y;
+        b.z = p->z;
+        b.yaw = p->yaw;
+        b.height = 1.9;
+        b.front = 0.45;
+        b.rear = 0.45;
+        b.hw = 0.45;
+        b.what = PickTarget{.kind = "ped", .id = p->id, .i = -1};
+        out.push_back(b);
+      }
     for (const auto& v : rail->vehicles) {
       if (v->player) continue;
       const std::vector<CarRole>& roles = carLayout(*v->consist);
@@ -273,6 +337,9 @@ void Game::endWatch(bool clear) {
     traffic->clear();
   }
   camSnap = true;
+  // (v223/b: looking round as the player's own camera wants it again)
+  input->resetLook(cameraMode == "chase", cameraMode == "free");
+  fc.ready = false;
   watchGone = std::move(w);
 }
 
@@ -323,6 +390,47 @@ void Game::stepWatch(double dt) {
   for (PlayerState& b : boxes) traffic->obstacles.push_back(&b);
   traffic->update(dt, g);
 }
+
+// --- v223/b (issue #6 item 5): somebody on foot near a place of the big map ---
+int Game::personNear(double x, double z, double r) const {
+  if (!traffic || !traffic->crowd) return 0;
+  int best = 0;
+  double bestD = r;
+  for (const Walker* p : traffic->crowd->people()) {
+    if (p->state == "gone") continue;
+    const double d = std::hypot(p->x - x, p->z - z);
+    if (d <= bestD) {
+      bestD = d;
+      best = p->id;
+    }
+  }
+  return best;
+}
+
+// --- v223/b (issue #6 item 3): the camera's modes while watching ---
+void Game::watchView() {
+  if (!watcher) return;
+  const std::string& v = watcher->nextView();
+  // (looking round: orbiting behind it, the head in the seat, the free camera's drags and keys – as when driving)
+  input->resetLook(v == "chase", v == "free");
+  fc.ready = false;
+  const std::string& lang = settings.lang;
+  if (v == "free") hud->message(tr("viewFree", lang), tr(inputMode == "touch" ? "freeCamTouch" : "freeCamKeys", lang));
+  else hud->message(tr(v == "cockpit" ? "viewCockpit" : "viewChase", lang));
+}
+
+void Game::watchCamera(Camera& cam, double dt) {
+  WatchView& w = *watcher;
+  if (w.view == "free") {
+    // (the game's free camera, going along with what is watched)
+    const Vector3 centre(w.at.x, w.at.y, w.at.z);
+    freeCamera(cam, centre, w.at.yaw, w.length() > 9);
+    cam.updateProjectionMatrix();
+    return;
+  }
+  w.camera(cam, input->c, dt);
+}
+// --- end v223/b ---
 
 void Game::takeOverWatched(const WatchRequest& w, const TakeOver& at) {
   TransitSource* src = transitSrc.get();

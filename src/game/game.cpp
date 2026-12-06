@@ -732,6 +732,7 @@ Task<void> Game::boot(URLSearchParams q) {
     };
     host.priceSource = [] { return std::string(FUEL_PRICE_SOURCE.name) + ", " + FUEL_PRICE_SOURCE.licence; };
     host.watchPoint = [this](const BigMapHost::WatchPoint& what) { startPointWatch(WatchWhat{.kind = what.kind, .id = what.id, .ev = what.ev}); };
+    host.personNear = [this](double x, double z) { return personNear(x, z, 60); };  // v223/b (issue #6 item 5)
     host.loadAddresses = [this] { return loadAddresses(); };
     host.spotOf = [this](const AddressHit& hit) { return spawnAt(hit); };
     host.startTrip = [this](const std::vector<SpawnJson>& stops, bool self, const TourPreview* tour) { startTrip(stops, self, tour); };

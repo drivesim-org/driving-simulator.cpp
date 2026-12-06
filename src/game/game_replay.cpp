@@ -41,6 +41,14 @@ void Game::offerReplay() {
   else hud->onReplay = nullptr;
 }
 
+// --- v223/b (issue #6 item 2) ---
+/** The score of the HUD clicked (or tapped twice): the drive pauses and its replay plays – back from it to the pause menu. */
+void Game::replayFromScore() {
+  if (state == "drive") pause();
+  if (state == "pause" && hud->onReplay) startReplay();
+}
+// --- end v223/b ---
+
 /** One frame of the drive for its replay: what is drawn of the player, and – when due – of the others and the lights. */
 ReplayFrame Game::captureFrame(bool others, bool lights) {
   Group& r = replayRoot();

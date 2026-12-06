@@ -40,6 +40,10 @@ struct WatchTarget {
   double length = 0;
   /** a vehicle that can be taken over: the game begins a drive of it from where it is (null: it cannot) */
   std::function<void()> take = nullptr;
+  /** (v223/b, issue #6 items 3, 5) its driver's seat – a person's own eyes (null: none – a site, a march) */
+  std::optional<WatchSeat> seat;
+  /** … measured from this part of it (a train's first car – null: from where it is, `get`) */
+  std::function<std::optional<WatchAt>()> cab = nullptr;
 };
 
 struct PointWatchHost {
@@ -52,6 +56,8 @@ struct PointWatchHost {
   std::function<std::string()> goneText;
   std::function<double(double x, double z)> ground;
   std::function<void()> back;
+  /** (v223/b) the next camera mode – what the camera key does (Game::onAction "view") */
+  std::function<void()> nextView;
 };
 
 class PointWatcher : public WatchView {
@@ -68,6 +74,12 @@ class PointWatcher : public WatchView {
   void camera(Camera& cam, const Controls& c, double dt) override;
   void dispose() override;
 
+  /** (v223/b) */
+  std::optional<WatchSeat> seat() const override { return target_.seat; }
+  double length() const override { return target_.length; }
+  /** gone: what was watched is not there any more (a person on foot freed – v223/b) */
+  bool gone() const { return gone_; }
+
  private:
   WatchTarget target_;
   PointWatchHost h_;
@@ -76,6 +88,9 @@ class PointWatcher : public WatchView {
   dom::El bar_;
   dom::El sub_;
   dom::El dialog_;
+  /** (v223/b) the camera button, and the mode it shows */
+  dom::El cam_;
+  std::string camView_;
   /** the controls as they were when watching began (and after "keep watching"): a change is a touch */
   struct Base {
     double handbrake = 0;

@@ -245,44 +245,77 @@ void Watcher::step(double dt, const Controls& c) {
     if (touched && armed_) ask();
     else if (idle) armed_ = true;
   }
-  // Handle view action (V key) - cycle camera modes
-  // Note: the actual action is handled by the game's onAction, but we can check for V key press here
-  if (c.lookYaw != 0 || c.lookPitch != 0 || c.lookZoom != 0) {
-    // Camera input is being used; let the mode handle it
-  }
+  // (the camera key goes through the modes: Game::onAction "view" → watchView – v223/b)
   showBar();
+}
+
+// --- v223/b (issue #6 item 3): the game's camera modes while watching ---
+const std::string& WatchView::nextView() {
+  // (as when driving: the driver's seat → behind → the free camera → …; without a seat: behind ↔ free)
+  if (view == "cockpit") view = "chase";
+  else if (view == "chase") view = "free";
+  else view = seat() ? "cockpit" : "chase";
+  return view;
+}
+
+void WatchView::seatCamera(Camera& cam, const Controls& c, const WatchSeat& s, const WatchAt* from) const {
+  const WatchAt& a = from ? *from : at;
+  // (forward is −z turned by the yaw, as the vehicles face: sim/vehicle)
+  const double fx = -std::sin(a.yaw), fz = -std::cos(a.yaw);
+  const double lx = -std::cos(a.yaw), lz = std::sin(a.yaw);
+  cam.near = 0.08;
+  cam.fov = 62;
+  cam.position.set(a.x + fx * s.fwd + lx * s.left, a.y + s.up, a.z + fz * s.fwd + lz * s.left);
+  // (looking round from the seat: the head turns, as in the driver's seat)
+  cam.rotation.set(std::max(-1.2, std::min(1.2, c.lookPitch)), a.yaw + c.lookYaw, 0, Euler::YXZ);
+  cam.updateProjectionMatrix();
+}
+
+std::optional<WatchSeat> Watcher::seat() const {
+  // (the cab at the front: a tram's driver in the middle, a bus's on the left – a little behind the windscreen)
+  if (req.kind == "tram") return WatchSeat{.fwd = length_ / 2 - 1.4, .up = 2.35, .left = 0};
+  return WatchSeat{.fwd = length_ / 2 - 1.1, .up = 2.3, .left = 0.65};
+}
+// --- end v223/b ---
+
+dom::El watchCamButton(const std::string& view, const std::function<std::string(const std::string&)>& t, const std::function<void()>& next) {
+  const std::string name = t(view == "cockpit" ? "viewCockpit" : view == "free" ? "viewFree" : "viewChase");
+  El b = el("button", "btn ghost wb-cam", view == "cockpit" ? "👁" : view == "free" ? "🕊" : "🎥");
+  b.type("button");
+  b.title(t("tbCamera") + ": " + name);
+  b.setAttribute("aria-label", t("tbCamera") + ": " + name);
+  b.onclick([next](dom::Event& e) {
+    e.stopPropagation();
+    if (next) {
+      // (a copy: it may make the bar anew)
+      const std::function<void()> fn = next;
+      fn();
+    }
+  });
+  return b;
 }
 
 void Watcher::camera(Camera& cam, const Controls& c, double dt) {
   locate();
   const WatchAt& a = at;
   const bool isLong = req.kind == "tram";
-
-  if (cameraMode_ == "cockpit") {
-    // Cockpit view: from the operator's seat
-    cam.near = 0.08;
-    cam.fov = 62;
-    const RailVehicle* rv = tram();
-    if (rv) {
-      // For tram: use the operator's eye position
-      const double headHeight = req.kind == "tram" ? 2.4 : 1.8;
-      const double headBack = req.kind == "tram" ? 1.5 : 1.0;
-      const double yaw = a.yaw;
-      const double pitch = -0.2;
-      Vector3 target;
-      target.set(a.x - std::sin(yaw) * headBack, a.y + headHeight, a.z - std::cos(yaw) * headBack);
-      cam.position.copy(target);
-      cam.lookAt(a.x, a.y + 1.6, a.z);
+  // (v223/b: the seat; the free camera is the game's – Game::updateCamera)
+  if (view == "cockpit") {
+    if (const RailVehicle* rv = tram(); rv && !rv->cars.empty()) {
+      // (a tram: in the cab of its first car – along the curves the middle of the whole tram is not where the cab is)
+      const RailCar& f = rv->cars[0];
+      const std::vector<CarRole>& roles = carLayout(*rv->consist);
+      const double len = roles.empty() ? 8 : roles[0].len;
+      const WatchAt cab{.x = f.x, .y = f.y, .z = f.z, .yaw = f.yaw};
+      seatCamera(cam, c, WatchSeat{.fwd = len / 2 - 1.4, .up = 2.35, .left = 0}, &cab);
+      camReady_ = false;
+      return;
     }
-    cam.updateProjectionMatrix();
-    return;
-  }
-
-  if (cameraMode_ == "free") {
-    // Free camera: use the flying camera logic
-    // The flying camera is handled by the game's flyCamera, but we can provide a fixed offset
-    // For now, fall back to chase camera
-    cameraMode_ = "chase";
+    if (const std::optional<WatchSeat> s = seat()) {
+      seatCamera(cam, c, *s);
+      camReady_ = false;
+      return;
+    }
   }
 
   // Chase camera (default) - behind and above the vehicle
@@ -327,7 +360,7 @@ void Watcher::showBar() {
                            : trip->standing     ? t("transitAt", {{"stop", stopName(trip->from)}})
                                                 : t("transitNext", {{"stop", stopName(trip->to)}, {"min", std::max(0.0, jsRound((trip->until - h_.source->now().s) / 60))}});
   const std::string waiting = !tram() && !bus() ? t("watchWaiting") : "";
-  const std::string text = req.ref + "|" + req.dest + "|" + next + "|" + waiting + "|" + h_.lang();
+  const std::string text = req.ref + "|" + req.dest + "|" + next + "|" + waiting + "|" + h_.lang() + "|" + view;
   if (bar_ && text == barText_) return;
   barText_ = text;
   const El hud = h_.hud();
@@ -362,18 +395,8 @@ void Watcher::showBar() {
     const std::function<void()> fn = h_.back;
     fn();
   });
-  // Camera mode button
-  El camBtn = el("button", "btn ghost", cameraMode_ == "cockpit" ? "👁" : cameraMode_ == "free" ? "🕊" : "🚗");
-  camBtn.type("button");
-  camBtn.title(t("watchCam", {{"mode", cameraMode_}}));
-  camBtn.onclick([this](dom::Event& e) {
-    e.stopPropagation();
-    if (cameraMode_ == "chase") cameraMode_ = "cockpit";
-    else if (cameraMode_ == "cockpit") cameraMode_ = "free";
-    else cameraMode_ = "chase";
-    camReady_ = false;  // reset camera smoothing
-    showBar();  // refresh button text
-  });
+  // (v223/b, issue #6 item 3: the camera's mode – as the camera key does, V; text: the mode now)
+  El camBtn = watchCamButton(view, [this](const std::string& k) { return t(k); }, h_.nextView);
   b.append(badge, what, take, back, camBtn);
 }
 

@@ -430,6 +430,8 @@ class Game {
     bool ready = false;
   };
   Fc fc;
+  /** (v223/b) the free camera round `centre` – the vehicle's, or what is watched (issue #6 item 3) */
+  void freeCamera(Camera& cam, const Vector3& centre, double yaw0, bool long_);
   std::unordered_set<std::string> keys;
   DriverInput driver;
   /** arcade driving (a setting): D and R by the pedals, held at a standstill, the engine always running (game/arcadedrive.ts) */
@@ -1050,6 +1052,8 @@ class Game {
   ReplayFrame captureFrame(bool others, bool lights);
   ReplayState replayState();
   void startReplay();
+  /** v223/b (issue #6 item 2): the HUD's score clicked – pause and watch the replay */
+  void replayFromScore();
   void endReplay();
   void placeReplay(double dt);
   void replayCamera();
@@ -1073,6 +1077,14 @@ class Game {
    * middle, where the workers are) – or a vehicle tapped.
    */
   void startPointWatch(const WatchWhat& what);
+  // --- v223/b (issue #6 items 3, 5) ---
+  /** The camera key while watching: the next of the game's modes (the seat, behind, free), said in the HUD. */
+  void watchView();
+  /** The camera while watching: the watcher's own (the seat, behind) or the game's free one round it. */
+  void watchCamera(Camera& cam, double dt);
+  /** Somebody on foot of the crowd near (x, z) – within `r` metres – to watch (0: nobody). */
+  int personNear(double x, double z, double r) const;
+  // --- end v223/b ---
   /**
    * What a tap on the 3D picture may choose now: in a free drive – while
    * watching, on foot, or standing in the vehicle seen from outside – any
@@ -1272,10 +1284,27 @@ class Game {
   // --- v213/b: menus and HUD (2.1.3, issue #2 items 5, 6, 8, 9, 10) ---
   /** what the arcade panel asks of the game (ui/arcade.h; the HUD keeps a pointer to it) */
   std::unique_ptr<ArcadeHost> arcadeHost;
-  /** What a road sign means (its catalogue number), in the HUD's card – the name from the sign trainer's catalogue (game_signinfo.cpp). */
-  Task<void> showSignInfo(std::string code);
+  /**
+   * What a road sign means (its catalogue number), in the HUD's card – the name from the sign trainer's catalogue (game_signinfo.cpp).
+   * (v223/b, issue #6 item 8) `at`: where its post stands (a sign tapped in the picture) – a sign of the HUD: the nearest post with it;
+   * the card then has a button to the big map there.
+   */
+  Task<void> showSignInfo(std::string code, std::optional<std::array<double, 2>> at = std::nullopt);
   /** The sign on a post of the loaded tiles that a ray (from the camera) passes, nearest first, within `reach` metres (game_signinfo.cpp). */
   std::optional<std::string> signAlong(double ox, double oy, double oz, double dx, double dy, double dz, double reach = 120) const;
+  // --- v223/b (issue #6 item 8): where a sign stands ---
+  struct SignHit {
+    std::string code;
+    double x = 0;
+    double z = 0;
+  };
+  /** signAlong, with where the post stands */
+  std::optional<SignHit> signPostAlong(double ox, double oy, double oz, double dx, double dy, double dz, double reach = 120) const;
+  /** The post of the loaded tiles nearest to (x, z) – within `r` metres – that carries the sign `code` (its catalogue number) – null: none. */
+  std::optional<std::array<double, 2>> signPostNear(const std::string& code, double x, double z, double r = 400) const;
+  /** The big map, opened at a sign: centred on it, its marker, its place panel (`title`: the sign's name). */
+  void signOnMap(double x, double z, const std::string& title);
+  // --- end v223/b ---
 };
 
 }  // namespace fs

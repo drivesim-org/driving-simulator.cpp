@@ -7,7 +7,9 @@
  * up in the catalogue of the sign trainer in the player's language (i18n/exam loadExamTexts) and
  * its card shown by the HUD (ui/signinfo.h).
  */
+#include <array>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <string>
@@ -19,20 +21,59 @@
 #include "render/signs.h"
 #include "render/tiles.h"
 #include "ui/hud.h"
+#include "ui/bigmap.h"
 #include "ui/signinfo.h"
 #include "world/tilefmt.h"
 
 namespace fs {
 
-Task<void> Game::showSignInfo(std::string code) {
+Task<void> Game::showSignInfo(std::string code, std::optional<std::array<double, 2>> at) {
   const std::string lang = settings.lang;
+  // (v223/b: a sign of the HUD – the post with it nearest to the player: the one passed, or the one ahead)
+  if (!at) at = signPostNear(code, mpos[0], mpos[2]);
   const ExamTexts texts = co_await loadExamTexts(lang);
   const std::string* meaning = texts.signs.find(signCodeOf(code));
   const SignInfoText info = signInfoText(code, meaning ? *meaning : "", [lang](const std::string& key, const TrParams& vars) { return tr(key, lang, vars); });
-  hud->showSignInfo(info);
+  std::function<void()> onMap = nullptr;
+  if (at) onMap = [this, x = (*at)[0], z = (*at)[1], title = info.title] { signOnMap(x, z, title); };
+  hud->showSignInfo(info, std::move(onMap));
+}
+
+// --- v223/b (issue #6 item 8) ---
+std::optional<std::array<double, 2>> Game::signPostNear(const std::string& code, double x, double z, double r) const {
+  const std::string want = signCodeOf(code);
+  std::optional<std::array<double, 2>> best;
+  double nearest = r;
+  for (const auto& [key, tile] : app.tiles->tiles) {
+    if (!tile) continue;
+    for (const SignPost& p : tile->header.signs) {
+      const double d = std::hypot(p.x - x, p.z - z);
+      if (d > nearest) continue;
+      for (const std::string& s : p.s)
+        if (s == code || signCodeOf(s) == want) {
+          nearest = d;
+          best = std::array<double, 2>{p.x, p.z};
+          break;
+        }
+    }
+  }
+  return best;
+}
+
+void Game::signOnMap(double x, double z, const std::string& title) {
+  if (state != "drive" && state != "pause") return;
+  openMap(false);
+  if (state == "map") bigMap->showSign(x, z, title);
 }
 
 std::optional<std::string> Game::signAlong(double ox, double oy, double oz, double dx, double dy, double dz, double reach) const {
+  const std::optional<SignHit> hit = signPostAlong(ox, oy, oz, dx, dy, dz, reach);
+  if (!hit) return std::nullopt;
+  return hit->code;
+}
+// --- end v223/b ---
+
+std::optional<Game::SignHit> Game::signPostAlong(double ox, double oy, double oz, double dx, double dy, double dz, double reach) const {
   const double len = std::hypot(dx, dy, dz);
   if (len <= 0) return std::nullopt;
   dx /= len;
@@ -41,7 +82,7 @@ std::optional<std::string> Game::signAlong(double ox, double oy, double oz, doub
   // (a post seen almost from straight above or below: no answer from this arithmetic)
   const double denom = 1 - dy * dy;
   if (denom < 1e-6) return std::nullopt;
-  std::optional<std::string> best;
+  std::optional<SignHit> best;
   double nearest = std::numeric_limits<double>::infinity();
   for (const auto& [key, tile] : app.tiles->tiles) {
     if (!tile) continue;
@@ -90,7 +131,7 @@ std::optional<std::string> Game::signAlong(double ox, double oy, double oz, doub
       }
       if (!hit) continue;
       nearest = t;
-      best = *hit->code;
+      best = SignHit{.code = *hit->code, .x = p.x, .z = p.z};
     }
   }
   return best;

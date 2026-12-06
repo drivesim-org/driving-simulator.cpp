@@ -598,7 +598,17 @@ void Hud::showPause() {
   El p = el("div", "panel pause");
   El head = el("div", "pause-head");
   head.append(el("h1", "", t("paused")));
-  if (last) head.append(el("p", "pause-score", t("faults") + ": " + std::to_string(last->faults) + " · " + t("points") + ": " + std::to_string(last->points)));
+  if (last) {
+    // (v223/b, issue #6 item 2: the score says on hover – on a phone after a first tap – how long the drive has taken, and plays its replay)
+    El sc = el("button", "pause-score");
+    sc.type("button");
+    const std::string more = scoreTip(last->driveSecs, onReplay != nullptr);
+    sc.append(el("span", "score-now", t("faults") + ": " + std::to_string(last->faults) + " · " + t("points") + ": " + std::to_string(last->points)), el("span", "score-more", more));
+    sc.title(more);
+    sc.toggleClass("can-replay", onReplay != nullptr);
+    sc.onclick([this](dom::Event& e) { scoreTapped(e.currentTarget(), onReplay); });
+    head.append(sc);
+  }
   El r = el("button", "btn pause-resume", "▶  " + t("resume"));
   r.onclick([this] { run(onResume); });
   El grid = el("div", "pause-grid");

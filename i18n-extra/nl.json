@@ -180,5 +180,12 @@
   "news.2_2_2.ped": "De knop bij een voetgangerslicht werkt weer bij een bewaakte oversteek: erop drukken geeft de mensen groen. (Issue #5, punt 5.)",
   "news.2_2_2.crane": "Met een kraan kan op elke kaart gewerkt worden, zonder bouwplaats, en op de grote kaart kan een mobiele kraan of een kraan op een lader naar de gekozen plek gereden worden. (Issue #5, punten 8 en 10.)",
   "news.2_2_2.hud": "De brandstofmeter toont drie decimalen als je erop wijst, en op een rechtop gehouden telefoon staat de balk van een gevolgde tram of bus in een kolom in plaats van over het scherm. (Issue #5, punten 7 en 11.)",
-  "news.2_2_2.fixes": "Ook verholpen: van camera wisselen schakelt de autopiloot niet meer uit, en elke taal heeft nu de teksten waarin 2.2.1 is uitgebracht. (Issue #5, punten 6 en 9.)"
+  "news.2_2_2.fixes": "Ook verholpen: van camera wisselen schakelt de autopiloot niet meer uit, en elke taal heeft nu de teksten waarin 2.2.1 is uitgebracht. (Issue #5, punten 6 en 9.)",
+  "score.time": "Rijtijd tot nu toe: {time}",
+  "score.replay": "Klik om de herhaling van de rit te bekijken",
+  "score.replayTap": "Tik nog eens om de herhaling van de rit te bekijken",
+  "watchPerson": "Voetganger",
+  "watchPersonGone": "is aangekomen waar hij heen ging",
+  "watchPersonHere": "Volg iemand die hier loopt",
+  "signInfo.onMap": "Op de kaart tonen"
 }

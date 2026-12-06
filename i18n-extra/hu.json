@@ -180,5 +180,12 @@
   "news.2_2_2.ped": "A gyalogosfény gombja ismét működik a jelzett gyalogátkelőn: megnyomva zöldet ad az embereknek. (Issue #5, 5. pont.)",
   "news.2_2_2.crane": "Daruval bármelyik pályán lehet dolgozni, építkezés nélkül, és a nagy pályán egy mobil daru vagy rakodógépre szerelt daru elvezethető a kiválasztott helyre. (Issue #5, 8. és 10. pont.)",
   "news.2_2_2.hud": "Az üzemanyagmérő három tizedesjegyet mutat, ha rámutatsz, és függőlegesen tartott telefonon a követett villamos vagy busz sávja oszlopban áll, ahelyett, hogy áthidalná a képernyőt. (Issue #5, 7. és 11. pont.)",
-  "news.2_2_2.fixes": "Javítva még: a kameraváltás már nem kapcsolja ki az autopilotot, és minden nyelv most már a 2.2.1 megjelenéséhez tartozó szövegekkel rendelkezik. (Issue #5, 6. és 9. pont.)"
+  "news.2_2_2.fixes": "Javítva még: a kameraváltás már nem kapcsolja ki az autopilotot, és minden nyelv most már a 2.2.1 megjelenéséhez tartozó szövegekkel rendelkezik. (Issue #5, 6. és 9. pont.)",
+  "score.time": "Eddigi menetidő: {time}",
+  "score.replay": "Kattintson az út visszajátszásához",
+  "score.replayTap": "Koppintson újra az út visszajátszásához",
+  "watchPerson": "Gyalogos",
+  "watchPersonGone": "odaért, ahová tartott",
+  "watchPersonHere": "Kövessen valakit, aki itt sétál",
+  "signInfo.onMap": "Megjelenítés a térképen"
 }

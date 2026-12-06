@@ -769,7 +769,8 @@ void Game::onAction(const std::string& a) {
     return;
   }
   // (watching a tram or bus: nothing is done to the player's own vehicle meanwhile)
-  if (watcher && a != "map" && a != "pause" && a != "help") return;
+  // (v223/b, issue #6 item 3: … but the camera key goes through the camera's modes, as when driving)
+  if (watcher && a != "map" && a != "pause" && a != "help" && a != "view") return;
   // (later: 'reality' – game.ts:3838)
   if (a == "pause") {
     if (state == "drive") pause();
@@ -836,7 +837,13 @@ void Game::onAction(const std::string& a) {
     c.mode = c.mode == "behind" ? "driver" : c.mode == "driver" ? "free" : "behind";
     c.yaw = 0;
     c.pitch = c.mode == "driver" ? 0 : -0.25;
-  } else if (a == "panto" && state == "drive" && tram && !tramAuto) {
+  }
+  // --- v223/b (issue #6 item 3): watching – the camera key (and the Camera button) go through the game's modes ---
+  else if (a == "view" && state == "drive" && watcher) {
+    watchView();
+  }
+  // --- end v223/b ---
+  else if (a == "panto" && state == "drive" && tram && !tramAuto) {
     // the tram's pantograph: up to the wire, or down
     std::vector<TramEvent> ev;
     tram->togglePanto(ev);

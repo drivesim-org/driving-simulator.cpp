@@ -80,8 +80,11 @@ class SignInfoCard {
   /** the card (in the HUD) */
   const dom::El node;
 
-  /** Show a sign's card (`now`: ms); the same sign once more closes it. */
-  void show(const SignInfoText& info, const std::string& closeLabel, double now);
+  /**
+   * Show a sign's card (`now`: ms); the same sign once more closes it.  (v223/b, issue #6 item 8) `onMap`: the
+   * sign's place is known – a button (`mapLabel`) under the text opens the big map there (null: no button).
+   */
+  void show(const SignInfoText& info, const std::string& closeLabel, double now, std::function<void()> onMap = nullptr, const std::string& mapLabel = "");
   void hide();
   bool shown() const { return !code_.empty(); }
   const std::string& code() const { return code_; }
