@@ -92,7 +92,9 @@ int main() {
     const dom::El more = score.querySelector(".score-more");
     assert(more);
     // (nothing recorded yet: the time, no replay; a click does nothing)
-    assert(has(dom::native::text(score), "Faults: 25") && has(dom::native::text(score), "108"));
+    // (the numbers in bold: <b>25</b>)
+    std::fprintf(stderr, "score: \"%s\"\n", dom::native::text(score).c_str());
+    assert(has(dom::native::text(score), "Faults") && has(dom::native::text(score), "25") && has(dom::native::text(score), "108"));
     assert(dom::native::text(more) == tr("score.time", "en", {{"time", "12:34"}}));
     score.click();
     assert(replays == 0);
