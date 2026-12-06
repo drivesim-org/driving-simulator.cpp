@@ -202,9 +202,13 @@ survives that on every phone is not known.
 **The activity made anew** (the screen turned at the start, a theme or a package changed): Android
 ends the game's thread – main returns – and starts main again in the same process.  Since 2.2.3
 main_sdl.cpp then empties the page and the host's queues (`plat::native::forgetPage()`,
-`dom::native::reset()`): before, what the first game had left waiting – a handler on window, a timer,
-a tile still on the network – ran into the second start and the game fell (signal 11, the CI
-emulator check of 57eeab1; `tests/pagereset_test.cpp`).  A crash logs its pc and its offset in
+`dom::native::reset()`), `sdl::close()` resets the host (its `quit` flag, the overlay's GL objects)
+and the adopted framebuffer, and `gpu::forgetContext()` makes objects that outlive a game (static
+geometries and materials) take new GL handles in the new context.  Before, the second start fell
+(signal 11, the CI emulator check of 57eeab1) or ended at once (`quit` still set); `tests/pagereset_test.cpp`.
+The emulator check forces this path every run: it sets the app's language twice (`cmd locale
+set-app-locales`, a change the activity does not take itself), once while it drives and once while it
+loads, and the game must get ready and draw again.  A crash logs its pc and its offset in
 libmain.so (`gone: pc …`) and hands the signal on to debuggerd (the tombstone in logcat); the
 emulator job names those addresses with the build's unstripped library (artifact
 `…-android-x86_64-symbols`, `crash-symbolized.txt` in the check's artifact).
