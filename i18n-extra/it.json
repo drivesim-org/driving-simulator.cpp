@@ -180,5 +180,6 @@
   "news.2_2_2.ped": "Il pulsante di un semaforo pedonale funziona di nuovo a un attraversamento segnalato: premendolo si dà il verde ai pedoni. (Issue #5, punto 5.)",
   "news.2_2_2.crane": "Un gru si può usare su qualsiasi mappa, senza cantiere, e sulla mappa grande un gru su camion o su carico si può guidare fino al posto scelto. (Issue #5, punti 8 e 10.)",
   "news.2_2_2.hud": "Il contagocce mostra tre decimali quando lo si punta, e su un telefono tenuto in verticale la barra di un tram o autobus osservato sta in colonna invece di attraversare lo schermo. (Issue #5, punti 7 e 11.)",
-  "news.2_2_2.fixes": "Corretto anche: cambiare visuale non disinserisce più il pilota automatico, e ogni lingua ha ora i testi con cui 2.2.1 è stato pubblicato. (Issue #5, punti 6 e 9.)"
+  "news.2_2_2.fixes": "Corretto anche: cambiare visuale non disinserisce più il pilota automatico, e ogni lingua ha ora i testi con cui 2.2.1 è stato pubblicato. (Issue #5, punti 6 e 9.)",
+  "qVeryLow": "Molto bassa"
 }

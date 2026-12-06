@@ -41,7 +41,9 @@ GeometryPtr poolGeometry(double z0, double z1, double w0, double w1, double shif
     for (int j = 0; j < cols; j++) {
       const uint32_t a = static_cast<uint32_t>(i * (cols + 1) + j);
       const uint32_t b = a + static_cast<uint32_t>(cols) + 1;
-      idx.insert(idx.end(), {a, b, a + 1, a + 1, b, b + 1});
+      // (2.2.3, issue #6 item 7: turned to face up – 1.7.7's (a, b, a + 1) faced down, and the one-sided material
+      //  never drew the pool: on the graphics without shadows the headlights lit nothing at all)
+      idx.insert(idx.end(), {a, a + 1, b, a + 1, b + 1, b});
     }
   auto g = make<BufferGeometry>();
   g->setAttribute("position", attr(std::move(pos), 3));
@@ -88,8 +90,10 @@ PlayerLights::PlayerLights(const ObjectPtr& scene)
 void PlayerLights::update(const PlayerLightState& s) {
   const bool on = s.dark > 0.02 && s.root && (s.low || s.high);
   Object3D* const root = s.root;
-  // the pool on the road (low graphics)
-  const bool pool = on && s.cheap;
+  // the pool on the road – on the low graphics instead of the spotlights; 2.2.3 (issue #6 item 7): with them too, fainter.
+  // The dipped beam meets the road at a few degrees, so a spotlight leaves the road all but dark at night (it lit the
+  // walls ahead, not the street – in 1.7.7 as well): the pool is what shows the road lit before the car.
+  const bool pool = on;
   poolFrame_->visible = pool;
   if (pool && root) {
     root->updateWorldMatrix(true, false);
@@ -98,8 +102,8 @@ void PlayerLights::update(const PlayerLightState& s) {
     poolFrame_->matrixWorldNeedsUpdate = true;
     poolLow_->visible = s.low || s.high;
     poolHigh_->visible = s.high;
-    poolMat_->color.setScalar(0.55 * s.dark);
-    poolHighMat_->color.setScalar(0.4 * s.dark);
+    poolMat_->color.setScalar((s.cheap ? 0.55 : 0.4) * s.dark);
+    poolHighMat_->color.setScalar((s.cheap ? 0.4 : 0.3) * s.dark);
   }
   // the spotlights (medium graphics and up): into the scene the first time it is dark
   const bool spots = on && !s.cheap;

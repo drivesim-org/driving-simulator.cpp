@@ -235,6 +235,26 @@ class WeatherRenderer {
   const UniformPtr uFsWet = uniform(0.0);
   const UniformPtr uFsWetSky = uniform(Color(0xa0a8b0));
 
+  // --- 2.2.3, issue #6 item 12 (not in 1.7.7): the lights in the wet road ("No mercy": roadWater) ---
+  /** how many lamps can shine in the wet road at once */
+  static constexpr int GLINTS = 12;
+  /** a lamp that shines in the wet road: where (world), its colour, how bright (0 … ~1.5) */
+  struct Glint {
+    Vector3 at;
+    Color color;
+    double bright = 1;
+  };
+  /**
+   * Once a frame: the lamps near the camera, brightest first (the rest are left out), and how much the light that
+   * reaches the road shines in its film of water (`sheen`: the darkness, 0 … 1 – by day the sky's mirror is enough).
+   * What a wet material does with them: addWetness.
+   */
+  void setGlints(const std::vector<Glint>& list, double sheen);
+  const UniformPtr uFsGlint = uniform(std::vector<float>(GLINTS * 4, 0.0f));
+  const UniformPtr uFsGlintColor = uniform(std::vector<float>(GLINTS * 3, 0.0f));
+  const UniformPtr uFsSheen = uniform(0.0);
+  // --- end 2.2.3 ---
+
   /** Off the scene; the sky gets its own values back; wet materials stay patched but dry. */
   void dispose();
 

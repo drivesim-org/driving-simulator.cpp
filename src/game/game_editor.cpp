@@ -708,8 +708,10 @@ void Game::editorFrame() {
     if (cars != areaTraffic || people != areaPeople) {
       areaTraffic = cars;
       areaPeople = people;
-      traffic->targetCount = static_cast<int>(jsRound(settings.traffic * 34 * cars));
-      traffic->crowd->target = crowdTarget(settings.traffic * people, settings.quality);
+      // (2.2.3: "very low" halves both – as Game::applySettings does)
+      const double fewer = settings.quality == "verylow" ? VERY_LOW.traffic : 1;
+      traffic->targetCount = static_cast<int>(jsRound(settings.traffic * fewer * 34 * cars));
+      traffic->crowd->target = crowdTarget(settings.traffic * fewer * people, settings.quality);
     }
   }
   if (state == "edit" && editorRun && signals) {

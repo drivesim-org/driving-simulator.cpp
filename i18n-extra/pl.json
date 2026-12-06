@@ -180,5 +180,6 @@
   "news.2_2_2.ped": "Przycisk przy świetle dla pieszych znów działa na oznakowanym przejściu: naciśnięcie daje pieszym zielone. (Issue #5, punkt 5.)",
   "news.2_2_2.crane": "Żurawiem można pracować na każdej mapie, bez placu budowy, a na dużej mapie żuraw mobilny lub na ładowarce można podwieźć na wybrane miejsce. (Issue #5, punkty 8 i 10.)",
   "news.2_2_2.hud": "Wskaźnik paliwa pokazuje trzy miejsca po przecinku, gdy się na niego wskaże, a na trzymanym pionowo telefonie pasek obserwowanego tramwaju lub autobusu stoi w kolumnie zamiast przecinać ekran. (Issue #5, punkty 7 i 11.)",
-  "news.2_2_2.fixes": "Naprawiono też: przełączanie kamery nie rozłącza już autopilota, a każdy język ma teraz teksty, w których wydano 2.2.1. (Issue #5, punkty 6 i 9.)"
+  "news.2_2_2.fixes": "Naprawiono też: przełączanie kamery nie rozłącza już autopilota, a każdy język ma teraz teksty, w których wydano 2.2.1. (Issue #5, punkty 6 i 9.)",
+  "qVeryLow": "Bardzo niska"
 }

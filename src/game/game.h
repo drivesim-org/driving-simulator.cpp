@@ -100,6 +100,7 @@ class ParkedCarRenderer;
 class PedLightRenderer;
 struct PedPole;
 class PropRenderer;
+class SkidMarks;
 class RouteWatch;
 class RuleMonitor;
 class SceneryCollider;
@@ -993,6 +994,10 @@ class Game {
   const std::unique_ptr<BeamPlay> beams;
   /** The headlights, once a frame (game/beamplay.ts): `model` the vehicle driven (null: none – a replay, the menu). */
   void headlights(double dt, VehicleModel* model);
+  // --- 2.2.3, issue #6 (lane v223/a): skid marks of the vehicle driven (render/skidmarks.h; made at the first frame,
+  // laid in Game::headlights) ---
+  std::unique_ptr<SkidMarks> skidMarks;
+  // --- end 2.2.3 ---
   // --- weather, seasons, the windscreen ---
   /** vertical grass on the ground ("No mercy"): render/grass.h (game.ts:290) */
   std::unique_ptr<GrassRenderer> grass;

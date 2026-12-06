@@ -180,5 +180,6 @@
   "news.2_2_2.ped": "El botón de un semáforo para peatones vuelve a funcionar en un cruce señalizado: pulsarlo da el verde a los peatones. (Issue #5, punto 5.)",
   "news.2_2_2.crane": "Una grúa puede trabajar en cualquier mapa, sin obra, y en el mapa grande se puede llevar una grúa móvil o de cargador hasta el lugar elegido. (Issue #5, puntos 8 y 10.)",
   "news.2_2_2.hud": "El indicador de combustible muestra tres decimales al señalarlo, y en un móvil en vertical la barra de un tranvía o autobús observado queda en columna en lugar de cruzar la pantalla. (Issue #5, puntos 7 y 11.)",
-  "news.2_2_2.fixes": "También corregido: cambiar de cámara ya no desengancha el piloto automático, y cada idioma tiene ahora los textos con los que se publicó 2.2.1. (Issue #5, puntos 6 y 9.)"
+  "news.2_2_2.fixes": "También corregido: cambiar de cámara ya no desengancha el piloto automático, y cada idioma tiene ahora los textos con los que se publicó 2.2.1. (Issue #5, puntos 6 y 9.)",
+  "qVeryLow": "Muy baja"
 }

@@ -180,5 +180,6 @@
   "news.2_2_2.ped": "Der Knopf an der Fußgängerampel funktioniert wieder an einer signalisierten Überquerung: Wer ihn drückt, verschafft den Fußgängern ihr Grün. (Issue #5 Punkt 5.)",
   "news.2_2_2.crane": "Ein Kran kann auf jeder Karte eingesetzt werden, ganz ohne Baustelle, und auf der großen Karte lässt sich ein Mobil- oder Laderkran zum gewählten Ort fahren. (Issue #5 Punkte 8, 10.)",
   "news.2_2_2.hud": "Die Kraftstoffanzeige zeigt beim Zeigen drei Nachkommastellen, und auf einem hochkanten Handy steht der Balken einer beobachteten Straßenbahn oder eines Busses in einer Spalte statt über die ganze Breite. (Issue #5 Punkte 7, 11.)",
-  "news.2_2_2.fixes": "Außerdem behoben: Das Umschalten der Kamera löst den Autopiloten nicht länger aus, und jede Sprache hat jetzt die Texte, mit denen 2.2.1 veröffentlicht wurde. (Issue #5 Punkte 6, 9.)"
+  "news.2_2_2.fixes": "Außerdem behoben: Das Umschalten der Kamera löst den Autopiloten nicht länger aus, und jede Sprache hat jetzt die Texte, mit denen 2.2.1 veröffentlicht wurde. (Issue #5 Punkte 6, 9.)",
+  "qVeryLow": "Sehr niedrig"
 }

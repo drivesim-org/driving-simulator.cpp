@@ -187,7 +187,7 @@ double rainOf(const std::optional<RainWeather>& w) {
 }
 
 int crowdTarget(double traffic, const std::string& quality) {
-  const double base = quality == "low" ? 24 : quality == "medium" ? 80 : quality == "ultra" || quality == "nomercy" ? 160 : 120;
+  const double base = quality == "verylow" ? 10 : quality == "low" ? 24 : quality == "medium" ? 80 : quality == "ultra" || quality == "nomercy" ? 160 : 120;
   return static_cast<int>(jsRound(std::min<double>(CROWD_MAX, base * clamp(traffic / 0.6, 0, 1.4))));
 }
 

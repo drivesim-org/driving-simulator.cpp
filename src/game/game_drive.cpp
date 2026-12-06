@@ -1202,7 +1202,7 @@ void Game::stepDrive(double dt) {
   services->drive(dt, v, d, *def, walker != nullptr, task != nullptr, (demo && demo->active) || autoDrive > 0);
   // through water: washed, the brakes wet (weaker while the physics steps), the engine drowned, the spray (game/wading.ts)
   const WadingTip wadeTip =
-      wading->step(dt, walker || tram || aircraft ? nullptr : &v, def->model, services->dirt, d.brake, settings.quality != "low", app.sky.hemi->intensity / 1.2);
+      wading->step(dt, walker || tram || aircraft ? nullptr : &v, def->model, services->dirt, d.brake, !lowGraphics(settings.quality), app.sky.hemi->intensity / 1.2);
   if (!wadeTip.empty()) {
     tipText = tr(wadeTip, settings.lang);
     tipUntil = time + 6;

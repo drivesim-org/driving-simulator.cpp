@@ -599,7 +599,7 @@ void Game::frameStep(double now) {
     }
     // the roadworks and the demonstrations of the day around the camera
     if (roadworks) {
-      roadworks->crowdCap = settings.quality == "low" ? 70 : settings.quality == "medium" ? 140 : 220;
+      roadworks->crowdCap = settings.quality == "verylow" ? 30 : settings.quality == "low" ? 70 : settings.quality == "medium" ? 140 : 220;
       roadworks->update(roadEvents.get(), signs.get(), cam.x, cam.z, time, dt);
     }
     // the level crossings around the camera: their lights, barriers and bells

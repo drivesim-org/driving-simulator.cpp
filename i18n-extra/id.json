@@ -180,5 +180,6 @@
   "news.2_2_2.ped": "Tombol di lampu pejalan kaki berfungsi lagi di penyeberangan berlampu: menekannya memberi hijau kepada pejalan kaki. (Issue #5, butir 5.)",
   "news.2_2_2.crane": "Crane bisa dioperasikan di peta mana pun, tanpa lokasi bangunan, dan di peta besar crane bergerak atau crane di atas pengangkut bisa dikemudikan ke tempat yang Anda pilih. (Issue #5, butir 8 dan 10.)",
   "news.2_2_2.hud": "Pengukur bahan bakar menampilkan tiga desimal saat Anda menunjuknya, dan di ponsel yang dipegang tegak, bilah trem atau bus yang diawasi berdiri dalam kolom alih-alih melintasi layar. (Issue #5, butir 7 dan 11.)",
-  "news.2_2_2.fixes": "Juga diperbaiki: berganti kamera tidak lagi mematikan pilot otomatis, dan setiap bahasa kini memiliki teks yang dipakai saat 2.2.1 dirilis. (Issue #5, butir 6 dan 9.)"
+  "news.2_2_2.fixes": "Juga diperbaiki: berganti kamera tidak lagi mematikan pilot otomatis, dan setiap bahasa kini memiliki teks yang dipakai saat 2.2.1 dirilis. (Issue #5, butir 6 dan 9.)",
+  "qVeryLow": "Sangat rendah"
 }

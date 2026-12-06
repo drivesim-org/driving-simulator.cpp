@@ -63,7 +63,7 @@ void forkliftMenuSite(const ForkliftHost& host, bool on, const std::function<dou
   const double y0 = heightAt(mx, mz);
   if (std::isnan(y0)) return;
   ForkYardScene& s = sceneOf(host);
-  s.show(*host.yard, y0, host.settings->quality == "low");
+  s.show(*host.yard, y0, lowGraphics(host.settings->quality));
   const ForkSite site = buildSite(*host.yard, y0, heightAt);
   s.update(site.pallets, std::nullopt, ForkYardTargets{}, 0);
 }
@@ -113,7 +113,7 @@ bool ForkliftWork::layout(Vehicle& v) {
   site_ = std::make_unique<ForkSite>(buildSite(frame, y0, ground));
   world_ = ForkWorld{.ground = ground, .obstacles = site_->obstacles, .shelves = site_->shelves, .pallets = site_->palletPtrs()};
   tasks = std::make_unique<ForkTasks>(*site_);
-  scene_.show(frame, y0, host_.settings->quality == "low");
+  scene_.show(frame, y0, lowGraphics(host_.settings->quality));
   f.place(mpos_[0], ground(mpos_[0], mpos_[2]), mpos_[2], v.yaw);
   return true;
 }

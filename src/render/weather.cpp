@@ -16,6 +16,8 @@
 namespace fs {
 
 int WEATHER_PARTICLES(const WeatherQuality& quality) {
+  // (2.2.3: "very low" – the weakest phones)
+  if (quality == "verylow") return 250;
   if (quality == "low") return 600;
   if (quality == "high") return 6000;
   if (quality == "ultra" || quality == "nomercy") return 10000;
@@ -347,6 +349,78 @@ void WeatherRenderer::attachSky(const SkyParts* sky) {
   applySky();
 }
 
+// --- 2.2.3, issue #6 item 12: the lights in the wet road (the port's own GLSL – 1.7.7 has no such thing) ---
+namespace {
+
+const char* const GLINT_VERTEX_PARS = "varying float vFsGlintY;";
+const char* const GLINT_VERTEX = "vFsGlintY = (modelMatrix * vec4(transformed, 1.0)).y;";
+const char* const GLINT_PARS = R"GLSL(
+#define FS_GLINTS 12
+uniform vec4 uFsGlint[FS_GLINTS];
+uniform vec3 uFsGlintColor[FS_GLINTS];
+uniform float uFsSheen;
+varying float vFsGlintY;
+)GLSL";
+// (after the original's wet road – WET_FRAG – which made it darker and mirrored the sky in it: here what lights the
+//  road shines in its film of water, and the lamps near by are mirrored in it as streaks running towards the eye)
+const char* const GLINT_FRAG = R"GLSL(
+if (uFsWet > 0.001) {
+  float fsGP = smoothstep(0.64, 0.74, fsWetNoise(vFsWetXZ * 0.23)) * smoothstep(0.55, 1.0, uFsWet);
+  float fsGC = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+  float fsGF = 0.03 + 0.97 * pow(1.0 - fsGC, 5.0);
+  // the light that reaches the road (the headlights' beams, the sun – by night only lamps), its colour without the
+  // road's: shining back from the water, most of all from the puddles
+  vec3 fsLit = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.05));
+  outgoingLight += fsLit * (uFsSheen * uFsWet * (0.25 + 0.75 * fsGF) * (0.5 + 1.5 * fsGP) * 0.45);
+  // the lamps, mirrored in the road's plane here: a streak along the line from the eye to the mirror image
+  vec3 fsP = vec3(vFsWetXZ.x, vFsGlintY, vFsWetXZ.y);
+  vec3 fsV = fsP - cameraPosition;
+  float fsDV = length(fsV);
+  vec3 fsVn = fsV / max(fsDV, 0.001);
+  for (int i = 0; i < FS_GLINTS; i++) {
+    float fsB = uFsGlint[i].w;
+    if (fsB <= 0.0) continue;
+    vec3 fsL = uFsGlint[i].xyz;
+    vec3 fsW = vec3(fsL.x, 2.0 * fsP.y - fsL.y, fsL.z) - cameraPosition;
+    float fsDW = length(fsW);
+    // (the road beyond the mirror image mirrors nothing of the lamp)
+    if (fsDV > fsDW || fsDW < 0.5) continue;
+    vec3 fsD = fsW / fsDW;
+    vec3 fsH = cross(fsD, vec3(0.0, 1.0, 0.0));
+    float fsHl = length(fsH);
+    if (fsHl < 0.05) continue;
+    fsH /= fsHl;
+    vec3 fsU = cross(fsH, fsD);
+    float fsA = dot(fsVn, fsH);
+    float fsE = dot(fsVn, fsU);
+    // narrow across (about the lamp's own width at its distance), long towards the eye, short beyond
+    float fsSA = 0.006 + 0.6 / fsDW;
+    float fsSE = fsE < 0.0 ? 0.05 + 0.08 * fsGP + 1.5 / fsDW : 0.008 + 0.4 / fsDW;
+    float fsK = exp(-(fsA * fsA) / (fsSA * fsSA) - (fsE * fsE) / (fsSE * fsSE));
+    outgoingLight += uFsGlintColor[i] * (fsB * fsK * uFsWet * (0.5 + 0.5 * fsGF) * (0.8 + 0.8 * fsGP) * 1.6);
+  }
+}
+)GLSL";
+
+}  // namespace
+
+void WeatherRenderer::setGlints(const std::vector<Glint>& list, double sheen) {
+  std::vector<float>& at = std::get<std::vector<float>>(uFsGlint->value);
+  std::vector<float>& col = std::get<std::vector<float>>(uFsGlintColor->value);
+  for (size_t i = 0; i < static_cast<size_t>(GLINTS); i++) {
+    const Glint* g = i < list.size() ? &list[i] : nullptr;
+    at[i * 4] = g ? static_cast<float>(g->at.x) : 0;
+    at[i * 4 + 1] = g ? static_cast<float>(g->at.y) : 0;
+    at[i * 4 + 2] = g ? static_cast<float>(g->at.z) : 0;
+    at[i * 4 + 3] = g ? static_cast<float>(g->bright) : 0;
+    col[i * 3] = g ? static_cast<float>(g->color.r) : 0;
+    col[i * 3 + 1] = g ? static_cast<float>(g->color.g) : 0;
+    col[i * 3 + 2] = g ? static_cast<float>(g->color.b) : 0;
+  }
+  uFsSheen->value = std::clamp(sheen, 0.0, 1.0);
+}
+// --- end 2.2.3 ---
+
 void WeatherRenderer::addWetness(Material& material) {
   // (once – told by the material's program key, not by its address)
   if (material.patch && material.patch->key.find("|fs-wet") != std::string::npos) return;
@@ -360,6 +434,16 @@ void WeatherRenderer::addWetness(Material& material) {
   if (material.patch) next->uniforms = material.patch->uniforms;
   next->uniforms["uFsWet"] = uFsWet;
   next->uniforms["uFsWetSky"] = uFsWetSky;
+  // --- 2.2.3, issue #6 item 12 (not in 1.7.7, so not captured: the port's own GLSL, on top of the original's wet road) ---
+  next->key += "|fs-glint";
+  next->after(ShaderPatch::Vertex, "common", GLINT_VERTEX_PARS);
+  next->after(ShaderPatch::Vertex, "project_vertex", GLINT_VERTEX);
+  next->after(ShaderPatch::Fragment, "common", GLINT_PARS);
+  next->before(ShaderPatch::Fragment, "opaque_fragment", GLINT_FRAG);
+  next->uniforms["uFsGlint"] = uFsGlint;
+  next->uniforms["uFsGlintColor"] = uFsGlintColor;
+  next->uniforms["uFsSheen"] = uFsSheen;
+  // --- end 2.2.3 ---
   material.patch = next;
   material.needsUpdate();
 }

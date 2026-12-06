@@ -108,4 +108,11 @@ void WorldGround::sample(double x, double z, double yRef, GroundSample& out) {
   lastY = y;
 }
 
+bool WorldGround::hard(double x, double z, double yRef) {
+  SurfaceHit h = newSurfaceHit();
+  if (world.surfaceAt(x, z, yRef, h)) return h.zone <= 1 && h.surf <= SURF_SETT;
+  const int c = terrain.coverAt(x, z);
+  return c == COVER_ASPHALT || c == COVER_PAVED || (paved && paved(x, z));
+}
+
 }  // namespace fs

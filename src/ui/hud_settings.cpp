@@ -186,7 +186,7 @@ void Hud::showSettings(std::function<void()> back) {
   // --- graphics ---
   goTab("graphics");
   // Graphics: a preset – and, apart from it, the resolutions; the parts of the preset one by one below
-  select(t("quality"), s.quality, {{"low", t("qLow")}, {"medium", t("qMedium")}, {"high", t("qHigh")}, {"ultra", t("qUltra")}, {"nomercy", t("qNoMercy")}, {"custom", t("qCustom")}}, [this, sp, back](const std::string& v) {
+  select(t("quality"), s.quality, {{"verylow", t("qVeryLow")}, {"low", t("qLow")}, {"medium", t("qMedium")}, {"high", t("qHigh")}, {"ultra", t("qUltra")}, {"nomercy", t("qNoMercy")}, {"custom", t("qCustom")}}, [this, sp, back](const std::string& v) {
     // ("No mercy" never comes by itself: only after a warning, and an OK – 1.7.1)
     if (v == "nomercy" && !plat::confirm(t("noMercyAsk"))) {
       plat::soon([this, back] { showSettings(back); });
@@ -196,6 +196,13 @@ void Hud::showSettings(std::function<void()> back) {
     if (v != "custom") {
       const Graphics* preset = GRAPHICS_PRESETS.find(v);
       if (preset) sp->graphics = *preset;
+    }
+    // (2.2.3, issue #6 item 4: "very low" is for the weakest phones – it takes the resolutions and the mirrors down
+    //  with it, the one preset that does; they stay settings of their own, changed afterwards as one likes)
+    if (v == "verylow") {
+      sp->pixelCap = VERY_LOW.pixelCap;
+      sp->render3d = VERY_LOW.render3d;
+      sp->mirrors = VERY_LOW.mirrors;
     }
     // (the resolutions are settings of their own: a graphics preset does not take them over –
     //  the low preset draws less, but the render and display resolution stay as chosen)

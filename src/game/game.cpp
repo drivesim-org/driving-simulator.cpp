@@ -8,6 +8,7 @@
 #include "game/drillplay.h"
 #include "game/beamplay.h"
 #include "ui/learn.h"
+#include "render/skidmarks.h"
 #include "render/drillyard.h"
 #include "game/forkliftplay.h"
 #include "render/forklift.h"
@@ -811,10 +812,16 @@ Task<void> Game::boot(URLSearchParams q) {
   hud->attachInput(*input);
   // test overrides (not saved): ?quality=low|medium|high&mirrors=off|alternate|full&traffic=0..1
   const std::optional<std::string> qq = q.get("quality");
-  if (qq && (*qq == "low" || *qq == "medium" || *qq == "high" || *qq == "ultra" || *qq == "nomercy")) {
+  if (qq && (*qq == "verylow" || *qq == "low" || *qq == "medium" || *qq == "high" || *qq == "ultra" || *qq == "nomercy")) {
     settings.quality = *qq;
     settings.graphics = *GRAPHICS_PRESETS.find(*qq);
     if (*qq == "low") settings.render3d = 0.7;
+    // (2.2.3: "very low" with its resolutions)
+    if (*qq == "verylow") {
+      settings.render3d = VERY_LOW.render3d;
+      settings.pixelCap = VERY_LOW.pixelCap;
+      settings.mirrors = VERY_LOW.mirrors;
+    }
   }
   const std::optional<std::string> qm = q.get("mirrors");
   if (qm && (*qm == "off" || *qm == "alternate" || *qm == "full")) settings.mirrors = *qm;
@@ -1067,7 +1074,7 @@ void Game::applySettings() {
   // the weather on the vehicle and the roads ("No mercy"): water on the roads (the windscreen: in the frame)
   if (outdoors) outdoors->view.roadWater = gx.weatherFx;
   if (services) services->dirtShown = gx.weatherFx;
-  railActors->detail(s.quality != "low");
+  railActors->detail(!lowGraphics(s.quality));
   ui.style("zoom", jsStr(s.uiScale));
   app.resize();
   for (const std::unique_ptr<Mirror>& m : car.mirrors) m->setEnabled(s.mirrors != "off");
@@ -1086,9 +1093,11 @@ void Game::applySettings() {
   // the music: off, now and then, or more often (made as it plays: audio/music.ts)
   audio->setMusic(s.music, s.musicVolume);
   // (2.2, editor lane C: times what the area the player is in says of traffic and people – game_editor.cpp)
-  if (traffic) traffic->targetCount = static_cast<int>(jsRound(s.traffic * 34 * areaTraffic));
+  // (2.2.3: "very low" – half the traffic and people the setting asks for: VERY_LOW.traffic)
+  const double fewer = s.quality == "verylow" ? VERY_LOW.traffic : 1;
+  if (traffic) traffic->targetCount = static_cast<int>(jsRound(s.traffic * fewer * 34 * areaTraffic));
   // the people on foot: with the traffic, as many as the graphics allow
-  if (traffic) traffic->crowd->target = crowdTarget(s.traffic * areaPeople, s.quality);
+  if (traffic) traffic->crowd->target = crowdTarget(s.traffic * fewer * areaPeople, s.quality);
   // trams and trains come with the traffic: none when it is switched off
   if (rail) {
     rail->target = s.traffic > 0.02 ? 4 : 0;
@@ -1310,10 +1319,10 @@ VehicleModel* Game::makeModel(const VehicleDef& def) {
   }
   // (the aeroplane's model is kept beside these: planeAdapter)
   else if (mk == "towerCrane" || mk == "mobileCrane" || mk == "loaderCrane") {
-    craneModels.push_back(makeCraneModel(def.crane.value_or("tower"), settings.quality == "low" ? "low" : "full"));
+    craneModels.push_back(makeCraneModel(def.crane.value_or("tower"), lowGraphics(settings.quality) ? "low" : "full"));
     return craneModels.back().get();
   }
-  else if (mk == "forklift") made = std::make_unique<ForkliftModel>(settings.quality == "low" ? "low" : "full");
+  else if (mk == "forklift") made = std::make_unique<ForkliftModel>(lowGraphics(settings.quality) ? "low" : "full");
   if (made) {
     vehicleModels.push_back(std::move(made));
     return vehicleModels.back().get();

@@ -26,7 +26,7 @@ namespace fs {
 
 /** 'assist' | 'manual' | 'automatic' */
 using Transmission = std::string;
-/** a preset of the graphics – or 'custom': the advanced settings chosen one by one ('low' | 'medium' | 'high' | 'ultra' | 'nomercy' | 'custom') */
+/** a preset of the graphics – or 'custom': the advanced settings chosen one by one ('verylow' | 'low' | 'medium' | 'high' | 'ultra' | 'nomercy' | 'custom') */
 using Quality = std::string;
 
 /** What the graphics presets set – everything but the resolutions, which are settings of their own. */
@@ -59,6 +59,9 @@ struct Graphics {
 
 /** `GRAPHICS_PRESETS.medium`, `GRAPHICS_PRESETS[quality]`: what each preset of the graphics sets. */
 struct GraphicsPresets {
+  // (2.2.3, issue #6 item 4 – not in 1.7.7: "very low", below "low", for the weakest phones: no trees but a few, a
+  //  short view in the haze, plain buildings, no shadows; choosing it also takes the resolutions down – veryLowResolutions)
+  Graphics verylow = {.shadows = "off", .viewDistance = 350, .propDensity = 0, .facades = false, .propShadows = false, .farView = 0, .vehicleDetail = false, .water = false, .weatherFx = false};
   // (for weak phones: little to draw, few trees, a short view – the resolutions go down with it: lowResolutions)
   Graphics low = {.shadows = "off", .viewDistance = 500, .propDensity = 0.2, .facades = false, .propShadows = false, .farView = 0, .vehicleDetail = false, .water = false, .weatherFx = false};
   Graphics medium = {.shadows = "near", .viewDistance = 1250, .propDensity = 0.8, .facades = true, .propShadows = false, .farView = 8000, .vehicleDetail = false, .water = false, .weatherFx = false};
@@ -69,11 +72,27 @@ struct GraphicsPresets {
 
   /** `GRAPHICS_PRESETS[quality]` – null: there is no such preset ('custom', or a word that is none) */
   const Graphics* find(const std::string& quality) const {
-    return quality == "low" ? &low : quality == "medium" ? &medium : quality == "high" ? &high : quality == "ultra" ? &ultra : quality == "nomercy" ? &nomercy : nullptr;
+    return quality == "verylow" ? &verylow : quality == "low" ? &low : quality == "medium" ? &medium : quality == "high" ? &high : quality == "ultra" ? &ultra : quality == "nomercy" ? &nomercy : nullptr;
   }
 };
 inline const GraphicsPresets GRAPHICS_PRESETS{};
-inline const std::vector<double> VIEW_DISTANCES = {500, 700, 1000, 1250, 1600, 2000, 2500, 3000};
+inline const std::vector<double> VIEW_DISTANCES = {350, 500, 700, 1000, 1250, 1600, 2000, 2500, 3000};
+
+/** 2.2.3: the presets of the weak devices – "low" and "very low" ("verylow") – which draw the simpler models and fewer people. */
+inline bool lowGraphics(const std::string& quality) { return quality == "low" || quality == "verylow"; }
+
+/**
+ * 2.2.3 (issue #6 item 4): what choosing "very low" does beside its graphics – the resolutions of a weak phone (one
+ * picture pixel a CSS pixel, 60 % of it for the 3D picture), no mirrors.
+ */
+struct VeryLowResolutions {
+  double pixelCap = 1;
+  double render3d = 0.6;
+  const char* mirrors = "off";
+  /** the traffic and the people on foot: this share of what the setting asks for */
+  double traffic = 0.5;
+};
+inline constexpr VeryLowResolutions VERY_LOW{};
 
 /** A weak device by what the browser tells: four cores or fewer, or 3 GB of memory or less (a phone of the lower end). */
 bool lowDevice();

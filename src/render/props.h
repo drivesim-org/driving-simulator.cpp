@@ -55,6 +55,19 @@ class PropRenderer {
   /** Choose tree detail and density per tile from the viewer distance. */
   void update(double x, double z);
 
+  // --- 2.2.3, issue #6 item 6 (not in 1.7.7): the street lights come on at night ---
+  /**
+   * How dark it is (0 day … 1 night: BeamPlay::dark) – the lamps' glass glows warm from dusk on – and whether their
+   * light lies on the road below them (`pools`: a soft pool of light under each lamp, drawn added onto the ground –
+   * one draw a tile; off on the weakest graphics).
+   */
+  void setNight(double dark, bool pools);
+  /** The glowing lamp heads nearest to (x, z), at most `max`, within `radius` (m): world places, nearest first. */
+  std::vector<Vector3> lampsNear(double x, double z, size_t max, double radius) const;
+  /** how bright the lamps are now (0 off … 1): what setNight made of the darkness */
+  double lampsOn() const { return lampsOn_; }
+  // --- end 2.2.3 ---
+
  private:
   struct TreeMesh {
     std::shared_ptr<InstancedMesh> mesh;
@@ -66,6 +79,9 @@ class PropRenderer {
     std::vector<TreeMesh> trees;
     double cx = 0;
     double cz = 0;
+    /** 2.2.3: the lamps' glass and the pools of light below them (null: the tile has no lamps); the glass's places */
+    std::shared_ptr<InstancedMesh> glass, pools;
+    std::vector<Vector3> heads;
   };
   /** Unit-height tree shapes (1 = full tree height), detailed and reduced. */
   struct TreeGeometries {
@@ -78,6 +94,11 @@ class PropRenderer {
   /** one material for each kind of tree (broadleaf, conifer, …): the season colours and strips them each in its own way */
   std::vector<MaterialPtr> treeMats_;
   const MaterialPtr lampMat_;
+  /** 2.2.3: the lamps' glass (a plate under each head, unlit: its colour is the lamp's) and the pool of light below */
+  const GeometryPtr glassGeo_, poolGeo_;
+  const MaterialPtr glassMat_, poolMat_;
+  double lampsOn_ = 0;
+  bool poolsShown_ = false;
   /** 2.2: the shapes of the other small things, by kind (in the order they are drawn) */
   std::vector<std::pair<std::string, GeometryPtr>> thingGeos_;
   std::unordered_map<std::string, TileProps> perTile_;

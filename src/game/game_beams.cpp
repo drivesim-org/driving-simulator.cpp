@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/game.ts @ v1.7.7 (the headlights: headlights – game.ts:3537–3570)
 #include "game/beamplay.h"
+
+#include <algorithm>
+#include <cmath>
+
 #include "game/game.h"
 #include "game/weather.h"
 #include "game/onfoot.h"
+#include "game/outdoors.h"
 #include "game/openplay.h"
 #include "i18n/index.h"
 #include "input/input.h"
 #include "render/car.h"
 #include "render/fleet.h"
+#include "render/props.h"
+#include "render/skidmarks.h"
+#include "render/weather.h"
+#include "sim/ground.h"
 #include "sim/hooks.h"
 #include "sim/pedestrians.h"
 #include "sim/rules.h"
@@ -58,6 +67,67 @@ void Game::headlights(double dt, VehicleModel* model) {
   f.heightPx = app.canvas.num("height");
   f.heightAt = [this](double x, double z) { return app.tiles->heightAt(x, z); };
   const BeamFrameResult r = beams->frame(f);
+  // --- 2.2.3, issue #6 item 6: the street lights come on at night (their light on the road: not on "very low") ---
+  props->setNight(beams->dark(), settings.quality != "verylow");
+  // skid marks (issue #6 item 10): the wheels of the vehicle driven – not the tram's, on its rails
+  if (!skidMarks) {
+    skidMarks = std::make_unique<SkidMarks>();
+    app.scene->add(skidMarks->mesh);
+  }
+  SkidMarks::Wheels w;
+  if (driving && drive && !tram) {
+    w.wheels = &v->wheels;
+    w.wheelRadius = v->spec.wheelRadius;
+    w.width = def->model == "motorcycle" ? 0.12 : def->model == "car" ? 0.2 : 0.28;
+    w.slipRatioPeak = v->spec.slipRatioPeak;
+    w.speed = v->speed;
+  }
+  skidMarks->update(time, w, [this](double x, double y, double z) { return ground && ground->hard(x, z, y + 0.5); });
+  // the lights in the wet road ("No mercy", issue #6 item 12): the player's headlights, the traffic's lamps and the
+  // street lights nearest the camera shine in it (render/weather.h setGlints)
+  if (outdoors && outdoors->view.roadWater) {
+    const double dk = beams->dark();
+    std::vector<WeatherRenderer::Glint> glints;
+    const Vector3& cam = app.camera->position;
+    if (dk > 0.02) {
+      const Color warm(0xfff1dc), lamp(0xffd9a0), red(0xff2010);
+      if (driving && f.root && (f.low || f.high)) {
+        f.root->updateWorldMatrix(true, false);
+        const double side = std::max(0.2, def->outline.hw - 0.3);
+        for (const double sg : {-1.0, 1.0}) {
+          if (def->model == "motorcycle" && sg > 0) break;
+          const double sx = def->model == "motorcycle" ? 0 : sg * side;
+          glints.push_back({Vector3(sx, f.height, -f.front - 0.05).applyMatrix4(f.root->matrixWorld), warm, (f.high ? 1.6 : 1.1) * dk});
+        }
+      }
+      // the street lights: the nearest four
+      for (const Vector3& h : props->lampsNear(cam.x, cam.z, 4, 160)) glints.push_back({h, lamp, 0.9 * props->lampsOn()});
+      // the traffic: the nearest cars' lamps that face the camera
+      if (traffic) {
+        std::vector<std::pair<double, const TrafficCar*>> near;
+        for (const TrafficCar* c : traffic->cars) {
+          const double d = std::hypot(c->x - cam.x, c->z - cam.z);
+          if (d < 200) near.emplace_back(d, c);
+        }
+        std::sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (const auto& [d, c] : near) {
+          if (glints.size() + 2 > static_cast<size_t>(WeatherRenderer::GLINTS)) break;
+          const double fx = -std::sin(c->yaw), fz = -std::cos(c->yaw);
+          const double face = (fx * (cam.x - c->x) + fz * (cam.z - c->z)) / std::max(1.0, d);
+          const double half = c->length / 2, sd = c->width / 2 - 0.28;
+          const bool front = face > 0;
+          const double y = c->y + (front ? 0.66 : 0.88), k = std::abs(face) * dk * (front ? 1.0 : c->braking ? 0.8 : 0.4);
+          if (k < 0.02) continue;
+          for (const double sg : {-1.0, 1.0}) {
+            const double along = front ? half + 0.1 : -(half + 0.08);
+            glints.push_back({Vector3(c->x + fx * along - fz * sd * sg, y, c->z + fz * along + fx * sd * sg), front ? warm : red, k});
+          }
+        }
+      }
+    }
+    outdoors->view.setGlints(glints, dk);
+  }
+  // --- end 2.2.3 ---
   for (const BeamFault& x : r.faults) rules->note(x.id, x.severity, {}, x.cooldown);
   if (!r.tip.empty() && driving && settings.hudRules && !rules->strict && !(demo && demo->active)) {
     tipText = tr(r.tip, settings.lang);

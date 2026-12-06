@@ -319,7 +319,7 @@ Settings merge(const Json& parsed) {
     s.graphics.farView = nearest;
   }
   if (!oneOf(s.transmission, {"assist", "manual", "automatic"})) s.transmission = d.transmission;
-  if (!oneOf(s.quality, {"low", "medium", "high", "ultra", "nomercy", "custom"})) s.quality = d.quality;
+  if (!oneOf(s.quality, {"verylow", "low", "medium", "high", "ultra", "nomercy", "custom"})) s.quality = d.quality;
   // (stored before there were advanced graphics settings: what the level gave then)
   if (!truthy(graphics)) {
     s.graphics = *GRAPHICS_PRESETS.find(s.quality == "custom" ? "medium" : s.quality);

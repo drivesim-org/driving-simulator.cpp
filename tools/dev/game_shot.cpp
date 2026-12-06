@@ -15,7 +15,9 @@
 #include <string>
 #include <vector>
 
+#include "game/clock.h"
 #include "game/game.h"
+#include "input/input.h"
 #include "platform/dom.h"
 #include "platform/glhost.h"
 #include "platform/native/native.h"
@@ -50,6 +52,21 @@ int main(int argc, char** argv) {
   };
   for (int i = 0; i < 20000 && game.state != "drive"; i++) picture();
   std::printf("state %s\n", game.state.c_str());
+  // (2.2.3: FS_SHOT_HOUR=23 – the world at that hour (UTC) of 1 Dec 2026, the daylight by the clock;
+  //  FS_SHOT_WEATHER=rain – that weather; FS_SHOT_LIGHTS=1/2 – dipped/main beam on)
+  if (const char* h = std::getenv("FS_SHOT_HOUR")) {
+    game.settings.daylight = "clock";
+    gameClock.set(1796083200000.0 + std::atof(h) * 3600000.0);
+    game.clockJumped();
+  }
+  if (const char* w = std::getenv("FS_SHOT_WEATHER")) {
+    game.settings.weather = w;
+    game.applySettings();
+  }
+  if (const char* l = std::getenv("FS_SHOT_LIGHTS")) {
+    game.input->c.lowBeam = std::atoi(l) >= 1;
+    game.input->c.highBeam = std::atoi(l) >= 2;
+  }
   for (int i = 0; i < seconds * 30; i++) picture();
   // (--people: the camera over the busiest spot of people walking, looking down at them from 14 m off and 9 m up)
   if (argc > 5 && std::string(argv[5]) == "--people" && game.traffic && game.traffic->crowd) {

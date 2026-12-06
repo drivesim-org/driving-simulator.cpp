@@ -180,5 +180,6 @@
   "news.2_2_2.ped": "Yaya ışığındaki düğme işaretli bir geçişte yeniden çalışır: basmak insanlara yeşili verir. (Issue #5, madde 5.)",
   "news.2_2_2.crane": "Her haritada vinçle çalışılabilir, şantiye gerekmeden, ve büyük haritada mobil bir vinç veya yükleyici üstü bir vinç seçilen yere sürülebilir. (Issue #5, maddeler 8 ve 10.)",
   "news.2_2_2.hud": "Yakıt göstergesi üzerine gittiğinde üç ondalık basamak gösterir, ve dik tutulan bir telefoda izlenen bir tramvay veya otobüsün çubuğu ekranı boyunca değil, sütun halinde durur. (Issue #5, maddeler 7 ve 11.)",
-  "news.2_2_2.fixes": "Düzeltildi: kamera değiştirmek artık otopilotu kapatmıyor, ve her dil artık 2.2.1'in yayınlandığı metinlere sahip. (Issue #5, maddeler 6 ve 9.)"
+  "news.2_2_2.fixes": "Düzeltildi: kamera değiştirmek artık otopilotu kapatmıyor, ve her dil artık 2.2.1'in yayınlandığı metinlere sahip. (Issue #5, maddeler 6 ve 9.)",
+  "qVeryLow": "Çok düşük"
 }

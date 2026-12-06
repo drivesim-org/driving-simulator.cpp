@@ -180,5 +180,6 @@
   "news.2_2_2.ped": "Tlačítko u světla pro chodce zase funguje na značeném přechodu: zmáčknutí dá lidem zelenou. (Issue #5, bod 5.)",
   "news.2_2_2.crane": "S jeřábem lze pracovat na každé mapě, bez staveniště, a na velké mapě lze mobilní jeřáb nebo jeřáb na nakladači odvézt na zvolené místo. (Issue #5, body 8 a 10.)",
   "news.2_2_2.hud": "Ukazatel paliva ukazuje tři desetinná místa, když na něj ukážete, a na svisle drženém telefonu lišta sledovaného tramvaje nebo autobusu stojí ve sloupci místo přes obrazovku. (Issue #5, body 7 a 11.)",
-  "news.2_2_2.fixes": "Opraveno také: přepínání kamery už nevypíná autopilota a každý jazyk má teď texty, v nichž byla 2.2.1 vydána. (Issue #5, body 6 a 9.)"
+  "news.2_2_2.fixes": "Opraveno také: přepínání kamery už nevypíná autopilota a každý jazyk má teď texty, v nichž byla 2.2.1 vydána. (Issue #5, body 6 a 9.)",
+  "qVeryLow": "Velmi nízká"
 }

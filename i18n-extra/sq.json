@@ -180,5 +180,6 @@
   "news.2_2_2.ped": "Butoni i një semafori për këmbësorë funksionon sërish në një kalim të sinjalizuar: shtypja u jep këmbësorëve të gjelbrën. (Issue #5, pika 5.)",
   "news.2_2_2.crane": "Me një vinç mund të punosh në çdo hartë, pa kantier, dhe në hartën e madhe një vinç lëvizës ose vinç ngarkuesi mund të dërgohet te vendi i zgjedhur. (Issue #5, pikat 8 dhe 10.)",
   "news.2_2_2.hud": "Matësi i karburantit tregon tre dhjetore kur e tregon me gisht, dhe në një telefon të mbajtur vertikalisht shiriti i një tramvaji ose autobusi të vëzhguar qëndron në kolonë në vend se të kalojë përmbi ekran. (Issue #5, pikat 7 dhe 11.)",
-  "news.2_2_2.fixes": "U rregullua gjithashtu: ndërrimi i kamerës nuk e fik më autopilotin, dhe çdo gjuhë tani ka tekstet me të cilat u publikua 2.2.1. (Issue #5, pikat 6 dhe 9.)"
+  "news.2_2_2.fixes": "U rregullua gjithashtu: ndërrimi i kamerës nuk e fik më autopilotin, dhe çdo gjuhë tani ka tekstet me të cilat u publikua 2.2.1. (Issue #5, pikat 6 dhe 9.)",
+  "qVeryLow": "Shumë e ulët"
 }

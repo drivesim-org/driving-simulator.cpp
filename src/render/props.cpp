@@ -51,6 +51,41 @@ GeometryPtr lampGeometry() {
   return merged({pole, arm, head});
 }
 
+// ---- 2.2.3, issue #6 item 6 (not in 1.7.7): the street lights at night.
+// The glass: a thin plate just under the head (the head is 0.22 × 0.09 × 0.55 at y 7.18, 1.3 m out along the arm).
+GeometryPtr glassGeometry() { return boxGeometry(0.19, 0.02, 0.5)->translate(0, 7.125, -1.3).shared_from_this(); }
+
+/** The pool of light a lamp throws on the road: an ellipse round the foot of the light (1.3 m out, a little more towards
+ * the road), longer along the road (the lamp's x) than across; its vertex colours fall off softly to 0 at the rim. */
+GeometryPtr poolGeometry() {
+  const int rings = 6, sides = 20;
+  const double ax = 10, az = 7, cz = -2.2, lift = 0.07;
+  std::vector<float> pos{0, static_cast<float>(lift), static_cast<float>(cz)};
+  std::vector<float> col{1, 1, 1};
+  std::vector<uint32_t> idx;
+  for (int r = 1; r <= rings; r++) {
+    const double t = static_cast<double>(r) / rings;
+    const double k = std::pow(1 - t * t, 2);
+    for (int i = 0; i < sides; i++) {
+      const double a = 2 * PI * i / sides;
+      pos.insert(pos.end(), {static_cast<float>(std::cos(a) * ax * t), static_cast<float>(lift), static_cast<float>(cz + std::sin(a) * az * t)});
+      col.insert(col.end(), {static_cast<float>(k), static_cast<float>(k), static_cast<float>(k)});
+    }
+  }
+  for (int i = 0; i < sides; i++) idx.insert(idx.end(), {0u, static_cast<uint32_t>(1 + (i + 1) % sides), static_cast<uint32_t>(1 + i)});
+  for (int r = 1; r < rings; r++)
+    for (int i = 0; i < sides; i++) {
+      const uint32_t a = static_cast<uint32_t>(1 + (r - 1) * sides + i), b = static_cast<uint32_t>(1 + (r - 1) * sides + (i + 1) % sides);
+      idx.insert(idx.end(), {a, b, a + sides, b, b + sides, a + sides});
+    }
+  auto g = make<BufferGeometry>();
+  g->setAttribute("position", attr(std::move(pos), 3));
+  g->setAttribute("color", attr(std::move(col), 3));
+  g->setIndex(idx);
+  g->computeBoundingSphere();
+  return g;
+}
+
 // ---- 2.2 (the world editor; not in 1.7.7): the small things beside the road a patch can place.
 // Each stands on y = 0 and looks along -Z (the instance's yaw turns it), in colours of its own.
 
@@ -132,7 +167,21 @@ PropRenderer::TreeGeometries PropRenderer::treeGeometries() {
   return geos;
 }
 
-PropRenderer::PropRenderer() : geos_(treeGeometries()), lampGeo_(lampGeometry()), lampMat_(lambert({.vertexColors = true})) {
+PropRenderer::PropRenderer()
+    : geos_(treeGeometries()),
+      lampGeo_(lampGeometry()),
+      lampMat_(lambert({.vertexColors = true})),
+      glassGeo_(glassGeometry()),
+      poolGeo_(poolGeometry()),
+      glassMat_(basic({.color = Color(0x8c8c86), .toneMapped = false})),
+      poolMat_(basic({.vertexColors = true,
+                      .transparent = true,
+                      .depthWrite = false,
+                      .toneMapped = false,
+                      .blending = Blending::Additive,
+                      .polygonOffset = true,
+                      .polygonOffsetFactor = -2,
+                      .polygonOffsetUnits = -4})) {
   thingGeos_ = {{"mirror", mirrorGeometry()}, {"bollard", bollardGeometry()}, {"bench", benchGeometry()}, {"bin", binGeometry()}};
   for (int i = 0; i < 4; i++) treeMats_.push_back(lambert({.vertexColors = true}));
 }
@@ -233,6 +282,29 @@ void PropRenderer::add(LoadedTile& tile) {
     mesh->computeBoundingSphere();
     mesh->name = "lamps";
     group->add(mesh);
+    // 2.2.3: their glass, glowing at night, and the light they throw on the road (setNight)
+    auto glass = make<InstancedMesh>(glassGeo_, glassMat_, static_cast<int>(lamps.size()));
+    auto pools = make<InstancedMesh>(poolGeo_, poolMat_, static_cast<int>(lamps.size()));
+    const Vector3 head(0, 7.12, -1.3);
+    for (size_t i = 0; i < lamps.size(); i++) {
+      Matrix4 m;
+      mesh->getMatrixAt(static_cast<int>(i), m);
+      glass->setMatrixAt(static_cast<int>(i), m);
+      pools->setMatrixAt(static_cast<int>(i), m);
+      props.heads.push_back(head.clone().applyMatrix4(m));
+    }
+    for (const std::shared_ptr<InstancedMesh>& x : {glass, pools}) {
+      x->instanceMatrix->needsUpdate();
+      x->computeBoundingSphere();
+    }
+    glass->name = "lamp glass";
+    pools->name = "lamp light";
+    // (after the road and its markings, like the headlights' pool)
+    pools->renderOrder = 2;
+    pools->visible = poolsShown_;
+    group->add(glass, pools);
+    props.glass = glass;
+    props.pools = pools;
   }
   // 2.2: the other small things (a tile of the map build has none: the world editor's patches place them)
   for (const auto& [kind, geo] : thingGeos_) {
@@ -267,6 +339,36 @@ void PropRenderer::remove(const LoadedTile& tile) {
   for (const ObjectPtr& c : p->second.group->children)
     if (c->type == ObjectType::InstancedMesh) static_cast<InstancedMesh&>(*c).dispose();
   perTile_.erase(p);
+}
+
+void PropRenderer::setNight(double dark, bool pools) {
+  // (on from dusk: a little after the headlights would be wanted, fully at night)
+  const double on = std::clamp((dark - 0.05) / 0.45, 0.0, 1.0);
+  lampsOn_ = on;
+  // the glass: grey by day, warm white at night (unlit: its colour is what is seen)
+  glassMat_->color.setRGB(0.26 + 0.74 * on, 0.26 + 0.6 * on, 0.25 + 0.39 * on);
+  poolMat_->color.setRGB(0.3 * on, 0.25 * on, 0.17 * on);
+  const bool shown = pools && on > 0.01;
+  if (shown == poolsShown_) return;
+  poolsShown_ = shown;
+  for (auto& p : perTile_)
+    if (p.second.pools) p.second.pools->visible = shown;
+}
+
+std::vector<Vector3> PropRenderer::lampsNear(double x, double z, size_t max, double radius) const {
+  std::vector<std::pair<double, Vector3>> found;
+  for (const auto& entry : perTile_) {
+    const TileProps& p = entry.second;
+    if (p.heads.empty() || std::hypot(p.cx - x, p.cz - z) > radius + 400) continue;
+    for (const Vector3& h : p.heads) {
+      const double d = std::hypot(h.x - x, h.z - z);
+      if (d < radius) found.emplace_back(d, h);
+    }
+  }
+  std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  std::vector<Vector3> out;
+  for (size_t i = 0; i < found.size() && i < max; i++) out.push_back(found[i].second);
+  return out;
 }
 
 void PropRenderer::update(double x, double z) {

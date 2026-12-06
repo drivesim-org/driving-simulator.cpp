@@ -101,7 +101,7 @@ void craneMenuSite(const CraneHost& host, const std::optional<CraneType>& type, 
   const auto [bx, bz] = host.yard->toWorld((BUILDING.u0 + BUILDING.u1) / 2, (BUILDING.w0 + BUILDING.w1) / 2);
   const double y0 = heightAt(bx, bz);
   menuPlace.yard = host.yard;
-  s.show(menuPlace, heightAt, std::isnan(y0) ? 0 : y0, *type != "tower", host.settings->quality == "low" ? "low" : "full");
+  s.show(menuPlace, heightAt, std::isnan(y0) ? 0 : y0, *type != "tower", lowGraphics(host.settings->quality) ? "low" : "full");
 }
 
 void craneMenuPose(CraneModel& model, const CraneType& type) {
@@ -193,7 +193,7 @@ void CraneWork::layout() {
     place = &freePlace_;
   }
   y0_ = y0;
-  const CraneDetail detail = host_.settings->quality == "low" ? "low" : "full";
+  const CraneDetail detail = lowGraphics(host_.settings->quality) ? "low" : "full";
   if (!site_.show(*place, h, y0, type != "tower", detail)) return;
   laid_ = true;
   if (yard) {

@@ -46,6 +46,9 @@ class WorldGround : public Ground {
 
   void sample(double x, double z, double yRef, GroundSample& out) override;
 
+  /** 2.2.3 (skid marks, render/skidmarks.h): is the ground here hard – a road of asphalt, concrete, paving or setts, or paved land? */
+  bool hard(double x, double z, double yRef);
+
  private:
   World& world;
   TerrainSource& terrain;
