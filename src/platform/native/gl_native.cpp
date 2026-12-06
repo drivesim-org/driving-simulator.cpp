@@ -83,6 +83,12 @@ void drawingBuffer(uint32_t& fbo, int& width, int& height) {
   height = h.height;
 }
 
+void forgetContext() {
+  Host& h = host();
+  if (!h.adopted) return;   // (a context of our own lives as long as the process)
+  h = Host();
+}
+
 }  // namespace native
 
 bool createContext(const std::string&, int width, int height, const ContextOptions&) {
@@ -227,6 +233,7 @@ bool savePng(const std::string& path, int width, int height, int framebuffer) {
 namespace native {
 void adoptCurrentContext() {}
 void drawingBuffer(uint32_t& fbo, int& width, int& height) { fbo = 0, width = height = 0; }
+void forgetContext() {}
 }  // namespace native
 
 bool createContext(const std::string&, int, int, const ContextOptions&) { return false; }

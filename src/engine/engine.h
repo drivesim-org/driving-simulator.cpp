@@ -148,6 +148,8 @@ class BufferAttribute {
   /** the renderer's handle of the uploaded array (0: not uploaded) */
   mutable uint32_t gpu = 0;
   mutable uint32_t gpuVersion = 0;
+  /** the OpenGL context `gpu` is of (gpu::contextGeneration) */
+  mutable uint32_t gpuContext = 0;
 
  private:
   double get(size_t i, int c) const;
@@ -238,6 +240,8 @@ class BufferGeometry : public std::enable_shared_from_this<BufferGeometry> {
   /** the renderer's vertex array for it (0: none yet), and what it was built from */
   mutable uint32_t gpuVao = 0;
   mutable uint64_t gpuLayout = 0;
+  /** the OpenGL context `gpuVao` is of (gpu::contextGeneration) */
+  mutable uint32_t gpuContext = 0;
 };
 
 using GeometryPtr = std::shared_ptr<BufferGeometry>;
@@ -287,6 +291,8 @@ class Texture {
 
   mutable uint32_t gpu = 0;
   mutable uint32_t gpuVersion = 0xffffffffu;
+  /** the OpenGL context `gpu` is of (gpu::contextGeneration) */
+  mutable uint32_t gpuContext = 0;
   /** set by a render target: the renderer owns the pixels */
   bool isRenderTarget = false;
 };
@@ -312,6 +318,8 @@ class RenderTarget {
   void dispose();
   mutable uint32_t gpuFbo = 0, gpuDepth = 0, gpuMsFbo = 0, gpuMsColor = 0;
   mutable int gpuW = 0, gpuH = 0;
+  /** the OpenGL context those are of (gpu::contextGeneration) */
+  mutable uint32_t gpuContext = 0;
 };
 
 using RenderTargetPtr = std::shared_ptr<RenderTarget>;
@@ -491,6 +499,8 @@ class Material {
   /** the renderer's program for it, per variant (see renderer.cpp) */
   mutable void* gpuPrograms = nullptr;
   mutable uint32_t gpuVersion = 0xffffffffu;
+  /** the OpenGL context `gpuPrograms` are of (gpu::contextGeneration) */
+  mutable uint32_t gpuContext = 0;
 };
 
 using MaterialPtr = std::shared_ptr<Material>;
@@ -708,6 +718,8 @@ class InstancedMesh : public Mesh {
   /** the vertex array of this mesh: its geometry's arrays with its own instance arrays (the renderer's) */
   mutable uint32_t gpuVao = 0;
   mutable uint64_t gpuLayout = 0;
+  /** the OpenGL context `gpuVao` is of (gpu::contextGeneration) */
+  mutable uint32_t gpuContext = 0;
 
  private:
   int capacity_;

@@ -17,5 +17,10 @@ namespace fs::plat::gl::native {
 void adoptCurrentContext();
 /** that framebuffer and its size in pixels (0: none yet) */
 void drawingBuffer(uint32_t& fbo, int& width, int& height);
+/**
+ * The adopted context goes (2.2.3: the SDL host closes its window – on Android main may run again in the same
+ * process, with a new context): the framebuffer's handles were that context's and are forgotten, not freed.
+ */
+void forgetContext();
 
 }  // namespace fs::plat::gl::native

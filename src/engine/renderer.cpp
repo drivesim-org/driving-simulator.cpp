@@ -409,6 +409,39 @@ struct Renderer::Impl {
     curUnit = -1;
   }
 
+  // --- handles of a context that is gone (2.2.3: gpu::contextGeneration) ------------------
+  // (forgotten, not freed: with the context they were freed already, and the numbers name other things now)
+  static void current(const BufferAttribute& a) {
+    if (a.gpuContext == gpu::contextGeneration()) return;
+    a.gpu = 0;
+    a.gpuVersion = 0;
+    a.gpuContext = gpu::contextGeneration();
+  }
+  static void current(const Texture& t) {
+    if (t.gpuContext == gpu::contextGeneration()) return;
+    t.gpu = 0;
+    t.gpuVersion = 0xffffffffu;
+    t.gpuContext = gpu::contextGeneration();
+  }
+  static void current(const RenderTarget& t) {
+    if (t.gpuContext == gpu::contextGeneration()) return;
+    t.gpuFbo = t.gpuDepth = t.gpuMsFbo = t.gpuMsColor = 0;
+    t.gpuW = t.gpuH = 0;
+    t.gpuContext = gpu::contextGeneration();
+  }
+  static void current(const Material& m) {
+    if (m.gpuContext == gpu::contextGeneration()) return;
+    m.gpuPrograms = nullptr;   // (the old list is let be: its programs were the old context's)
+    m.gpuVersion = 0xffffffffu;
+    m.gpuContext = gpu::contextGeneration();
+  }
+  static void currentVao(uint32_t& vao, uint64_t& layout, uint32_t& context) {
+    if (context == gpu::contextGeneration()) return;
+    vao = 0;
+    layout = 0;
+    context = gpu::contextGeneration();
+  }
+
   // --- handles handed back ---------------------------------------------------
   void freeReleased() {
     auto& list = gpu::freed();
@@ -449,6 +482,7 @@ struct Renderer::Impl {
 
   /** the texture's handle, its pixels uploaded if they changed; bound to `unit` */
   void useTexture(int unit, Texture& t) {
+    current(t);
     if (!t.gpu) {
       GLuint id = 0;
       glGenTextures(1, &id);
@@ -507,6 +541,8 @@ struct Renderer::Impl {
 
   // --- render targets -----------------------------------------------------------
   void setupTarget(RenderTarget& t, bool depthTexture) {
+    current(t);
+    if (t.texture) current(*t.texture);
     if (t.gpuFbo && t.gpuW == t.width && t.gpuH == t.height) return;
     if (!t.gpuFbo) {
       GLuint fbo = 0;
@@ -584,6 +620,7 @@ struct Renderer::Impl {
   std::unordered_map<GLuint, std::array<GLuint, 2>> vaoInstances;
 
   void uploadAttribute(const BufferAttribute& a, GLenum target) {
+    current(a);
     if (a.gpu && a.gpuVersion == a.version) return;
     bool fresh = !a.gpu;
     if (fresh) {
@@ -633,6 +670,9 @@ struct Renderer::Impl {
     InstancedMesh* inst = object && object->type == ObjectType::InstancedMesh ? static_cast<InstancedMesh*>(object) : nullptr;
     uint32_t& vaoOf = inst ? inst->gpuVao : g.gpuVao;
     uint64_t& layoutStored = inst ? inst->gpuLayout : g.gpuLayout;
+    currentVao(vaoOf, layoutStored, inst ? inst->gpuContext : g.gpuContext);
+    for (const auto& kv : g.attributes) current(*kv.second);
+    if (g.index) current(*g.index);
     uint64_t layout = layoutOf(g);
     bool rebuild = !vaoOf || layoutStored != layout;
     // (a program with attributes of its own needs them where it has them; one without – the shadow map's – takes the array as it is)
@@ -802,6 +842,7 @@ struct Renderer::Impl {
                        (static_cast<uint32_t>(lights.dir.size()) << 8) | (static_cast<uint32_t>(lights.hemi.size()) << 12) |
                        (static_cast<uint32_t>(lights.spot.size()) << 16) | (static_cast<uint32_t>(lights.point.size()) << 20) |
                        (static_cast<uint32_t>(lights.dirShadows) << 24);
+    current(m);
     if (m.gpuVersion != m.version) {
       // the material changed in a way that needs other programs: forget the ones it had
       if (m.gpuPrograms) static_cast<MaterialPrograms*>(m.gpuPrograms)->list.clear();
@@ -1607,6 +1648,7 @@ void Renderer::copyFramebufferToTexture(Texture& texture, int x, int y) {
   if (!available_) return;
   int w = 0, h = 0;
   d_->bindTarget(w, h);
+  Impl::current(texture);
   if (!texture.gpu) {
     GLuint id = 0;
     glGenTextures(1, &id);

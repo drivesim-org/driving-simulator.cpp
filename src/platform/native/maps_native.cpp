@@ -162,6 +162,14 @@ int runFrames() {
 }
 int framesWaiting() { return static_cast<int>(frames().waiting.size()); }
 
+/** (forgetPage, plat_native.cpp) the animation frames and observers of an old page: kept aside, never run */
+void forgetFramesAndObservers(std::vector<std::function<void()>>& into) {
+  for (auto& w : frames().waiting) into.push_back([fn = std::move(w.second)] {});
+  frames().waiting.clear();
+  for (auto& [h, o] : observers()) into.push_back(std::move(o.fn));
+  observers().clear();
+}
+
 void notifyResize(const dom::El& e) { notify(0, e.handle(), ""); }
 void notifyMutation(const dom::El& e, const std::string& attribute) { notify(1, e.handle(), attribute); }
 int observersActive() {

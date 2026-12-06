@@ -39,6 +39,7 @@
 
 #include "core/js.h"
 #include "core/task.h"
+#include "engine/gpu.h"
 #include "game/game.h"
 #include "ui/sdlhud.h"
 #include "platform/overlay.h"
@@ -46,6 +47,7 @@
 #include "i18n/index.h"
 #include "platform/dom.h"
 #include "platform/native/canvas_fonts.h"
+#include "platform/native/dom_native.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "platform/sdl/sdl_host.h"
@@ -284,6 +286,14 @@ int main(int argc, char** argv) {
     sdlOverlayPointerHook = nullptr;
     game.reset();
   }
+  // (2.2.3: the page goes with the game.  On Android main runs again in the same process when the activity is
+  //  made anew – the screen turned: what the old game left on the page and in the host's queues – handlers on
+  //  window and document, timers, answers still on the network, animation frames – would run into it, gone)
+  plat::native::forgetPage();
+  dom::native::reset();
   sdl::close();
+  // (… and the OpenGL context has gone with the window: what objects that outlive the game – static geometries and
+  //  materials – hold of it is made anew in the next one, and what waited to be freed is not freed there)
+  gpu::forgetContext();
   return status;
 }

@@ -792,6 +792,11 @@ void close() {
   h.window = nullptr;
   h.canvas = dom::El();
   SDL_Quit();
+  // (2.2.3: open() may come again in this process – Android makes the activity anew and main runs a second time.
+  //  Nothing of this window may be left: not `quit` – the next window would close at once –, not the overlay's
+  //  program and textures – handles of the context that has gone –, not the fingers or the background)
+  plat::gl::native::forgetContext();
+  h = Host();
 }
 
 }  // namespace fs::sdl

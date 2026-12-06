@@ -73,6 +73,16 @@ void drain();
 /** how many answers and timers are still waiting (also those of the future, and the network's) */
 int pending();
 
+/**
+ * A new page in the same process (2.2.3: the SDL host's game made again – Android makes its activity
+ * anew when the screen turns, the program's main runs a second time): what the old page left
+ * waiting – timers, soon(), answers of fetch() (also those still on the network), animation
+ * frames, observers – is dropped and never run.  It would run into the old game, which is gone.
+ * (Not destroyed either: what it holds may reach the old page's objects as it goes – it is kept
+ * aside, a little memory once a restart.)  dom::native::reset() empties the page itself.
+ */
+void forgetPage();
+
 /** how many requests the network's threads are still busy with */
 int networkBusy();
 

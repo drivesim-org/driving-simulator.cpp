@@ -139,7 +139,15 @@ struct Net {
   int busy = 0;
   int threads = 0;
   native::NetworkFetch fetch;
+  /** the page the requests are of (forgetPage() begins a new one: answers of the old one are dropped) */
+  long page = 0;
 };
+
+/** what an old page left waiting (forgetPage): kept, never run and never destroyed */
+std::vector<std::function<void()>>& forgotten() {
+  static auto* v = new std::vector<std::function<void()>>();
+  return *v;
+}
 
 Net& net() {
   static auto* n = new Net();   // (never destroyed: its threads outlive whatever exit destroys)
@@ -286,7 +294,15 @@ static void askNetwork(Request request, std::function<void(Response)> done) {
   Net& n = net();
   request.progress = nullptr;   // (what it holds belongs to this thread: told in `done` instead)
   std::lock_guard<std::mutex> lock(n.m);
-  n.jobs.emplace_back(std::move(request), std::move(done));
+  const long page = n.page;
+  n.jobs.emplace_back(std::move(request), [page, done = std::move(done)](Response res) mutable {
+    // (an answer to an old page – forgetPage() since – is not given to it; see there)
+    if (page != net().page) {
+      forgotten().push_back([done = std::move(done), res = std::move(res)]() mutable {});
+      return;
+    }
+    done(std::move(res));
+  });
   n.busy++;
   if (n.threads < 4 && n.threads < n.busy) {
     n.threads++;
@@ -534,6 +550,29 @@ int networkBusy() {
 }
 
 int pending() { return static_cast<int>(host().ready.size() + host().timers.size()) + networkBusy(); }
+
+void forgetFramesAndObservers(std::vector<std::function<void()>>& into);   // (maps_native.cpp)
+
+void forgetPage() {
+  Host& h = host();
+  std::vector<std::function<void()>>& kept = forgotten();
+  for (auto& fn : h.ready) kept.push_back(std::move(fn));
+  h.ready.clear();
+  for (Timer& t : h.timers) kept.push_back(std::move(t.fn));
+  h.timers.clear();
+  {
+    Net& n = net();
+    std::lock_guard<std::mutex> lock(n.m);
+    n.page++;
+    // (asked, not yet fetched: not fetched at all; fetched: not given)
+    for (auto& job : n.jobs) kept.push_back([done = std::move(job.second)] {});
+    n.busy -= static_cast<int>(n.jobs.size() + n.answered.size());
+    n.jobs.clear();
+    for (auto& fn : n.answered) kept.push_back(std::move(fn));
+    n.answered.clear();
+  }
+  forgetFramesAndObservers(kept);
+}
 
 }  // namespace native
 }  // namespace fs::plat

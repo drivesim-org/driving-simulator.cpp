@@ -198,3 +198,13 @@ menus (as on the desktop), the region chooser (`--region` cannot be given to an 
 pause/menu button, speech, vibration, tilt steering, geolocation; a release key for a store.
 Going to the background stops the pictures and writes localStorage; whether the GL context
 survives that on every phone is not known.
+
+**The activity made anew** (the screen turned at the start, a theme or a package changed): Android
+ends the game's thread – main returns – and starts main again in the same process.  Since 2.2.3
+main_sdl.cpp then empties the page and the host's queues (`plat::native::forgetPage()`,
+`dom::native::reset()`): before, what the first game had left waiting – a handler on window, a timer,
+a tile still on the network – ran into the second start and the game fell (signal 11, the CI
+emulator check of 57eeab1; `tests/pagereset_test.cpp`).  A crash logs its pc and its offset in
+libmain.so (`gone: pc …`) and hands the signal on to debuggerd (the tombstone in logcat); the
+emulator job names those addresses with the build's unstripped library (artifact
+`…-android-x86_64-symbols`, `crash-symbolized.txt` in the check's artifact).

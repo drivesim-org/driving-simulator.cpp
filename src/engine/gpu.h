@@ -36,6 +36,23 @@ inline void releasePrograms(void* pointer) {
   if (pointer) freed().push_back(Freed{Kind::Programs, 0, pointer});
 }
 
+/**
+ * Which OpenGL context the handles are of (2.2.3).  The SDL host may close its context and open another in the
+ * same process (Android makes the activity anew): every handle an object kept is then of a context that is gone –
+ * objects that outlive a game (static geometries and materials) must make theirs anew, and the handles waiting to
+ * be freed must not be freed in the new context (the same numbers name its own objects there).  The renderer
+ * compares an object's `gpuContext` with this.
+ */
+inline uint32_t& contextGeneration() {
+  static uint32_t g = 1;
+  return g;
+}
+/** the context has gone: what was waiting to be freed is forgotten (with the context it is freed), its handles stale */
+inline void forgetContext() {
+  freed().clear();   // (the programs' lists it pointed to are let be: they hold only that context's handles)
+  contextGeneration()++;
+}
+
 /** the next id for a geometry, a material, a texture, an object */
 inline uint32_t nextId() {
   static uint32_t id = 0;
