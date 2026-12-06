@@ -56,6 +56,7 @@ TimetableJson baseJson(int version) {
 }  // namespace
 
 int main() {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
   // ---- the rows: a live trip where its vehicle really is, the timetable's others where the timetable has them
   {
     const std::unique_ptr<Timetable> tt = parseTimetable(read("tests/fixtures/timetable-combined.json"));
@@ -157,14 +158,14 @@ int main() {
     rail.schedule = sch.get();
     const RailPlayer player{1500, 100, 40, 0, 4, 2};
     const BoardPlace B{-1, "B"};
-    // something on the track at 1000 m until 08:09: the 08:02 from A (due away from B at 08:06) is held up behind it
+    // something on the track at 1000 m until 08:08: the 08:02 from A (due away from B at 08:06) is held up behind it
     const std::vector<RailObstacle> block{RailObstacle{1000, 0, 2}};
     const double t1 = 8 * 3600 + 120;   // the trip held up
     double boardSaid = -1;
     double came = -1;
     for (double t = 0; t < 900 && came < 0; t += 0.2) {
       const double now = 8 * 3600 + t;
-      rail.update(0.2, player, now < hms(8, 9) ? block : std::vector<RailObstacle>{});
+      rail.update(0.2, player, now < hms(8, 8) ? block : std::vector<RailObstacle>{});
       clock += 200;
       if (std::abs(now - hms(8, 8)) < 0.1) {
         const std::vector<LiveTrip> live = liveTrips(sch.get(), &rail, nullptr, nullptr);
@@ -187,7 +188,7 @@ int main() {
           if (v->speed == 0 && v->dwell > 0 && std::abs(v->s - 1500) < 4 && v->trip == "0:0:" + jsStr(t1)) came = now;
     }
     std::printf("the held-up tram came to B at +%.0f s after the board's minute\n", came - boardSaid);
-    assert(came > 0 && came - boardSaid < 180);
+    assert(came > 0 && came - boardSaid < 120);
     // once it stands there, the stops ahead (C) count from its lateness
     const std::vector<LiveTrip> live = liveTrips(sch.get(), &rail, nullptr, nullptr);
     bool seen = false;
