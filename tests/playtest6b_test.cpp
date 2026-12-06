@@ -93,8 +93,9 @@ int main() {
     assert(more);
     // (nothing recorded yet: the time, no replay; a click does nothing)
     // (the numbers in bold: <b>25</b>)
-    std::fprintf(stderr, "score: \"%s\"\n", dom::native::text(score).c_str());
-    assert(has(dom::native::text(score), "Faults") && has(dom::native::text(score), "25") && has(dom::native::text(score), "108"));
+    const std::string now = score.querySelector(".score-now").get("innerHTML");
+    std::fprintf(stderr, "score: \"%s\"\n", now.c_str());
+    assert(has(now, "Faults") && has(now, "<b>25</b>") && has(now, "<b>108</b>"));
     assert(dom::native::text(more) == tr("score.time", "en", {{"time", "12:34"}}));
     score.click();
     assert(replays == 0);
