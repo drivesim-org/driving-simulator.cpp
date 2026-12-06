@@ -187,5 +187,10 @@
   "watchPerson": "보행자",
   "watchPersonGone": "가려던 곳에 도착했습니다",
   "watchPersonHere": "여기를 걷는 사람 보기",
-  "signInfo.onMap": "지도에서 보기"
+  "signInfo.onMap": "지도에서 보기",
+  "transitLines": "노선",
+  "transitLinesAll": "전체",
+  "transitLinesTram": "트램",
+  "transitLinesBus": "버스",
+  "transitLinesNone": "이 지도에는 트램이나 버스 노선이 없습니다."
 }

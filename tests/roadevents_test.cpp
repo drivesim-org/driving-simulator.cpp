@@ -357,6 +357,11 @@ void theLight() {
       if (go(s.state)) lastGo[g] = t;
       lastState[g] = s.state;
       FS_OK(s.age >= 0 && s.age <= std::max(z.green[0], z.green[1]) + 2 * (3 + z.clear + 1));
+      // [2.2.3 issue #6 item 11] the countdown: what it shows lasts exactly that long, then comes `next`
+      const WorksChange c = worksChange(z, g, t);
+      FS_OK(c.state == s.state && c.next != c.state && c.left > 0 && c.left <= std::max(z.green[0], z.green[1]) + 2 * (3 + z.clear + 1));
+      FS_OK(lightAt(z, g, t + c.left - 0.02).state == c.state);
+      FS_OK(lightAt(z, g, t + c.left + 0.02).state == c.next);
     }
   }
   FS_OK(std::abs(greens[0] - 3 * z.green[0]) < 0.6 && std::abs(greens[1] - 3 * z.green[1]) < 0.6);

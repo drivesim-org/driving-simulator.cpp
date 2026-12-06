@@ -187,5 +187,10 @@
   "watchPerson": "Peão",
   "watchPersonGone": "chegou aonde ia",
   "watchPersonHere": "Seguir alguém que caminha aqui",
-  "signInfo.onMap": "Mostrar no mapa"
+  "signInfo.onMap": "Mostrar no mapa",
+  "transitLines": "Linhas",
+  "transitLinesAll": "Todas",
+  "transitLinesTram": "Elétricos",
+  "transitLinesBus": "Autocarros",
+  "transitLinesNone": "Este mapa não conhece linhas de elétrico nem de autocarro."
 }

@@ -37,6 +37,11 @@ struct BoardRow {
   TransitKind kind;
   /** the line's colour ('' where it has none) */
   std::string colour;
+  // [2.2.3 issue #6 item 1] what the vehicle running it really does
+  /** a vehicle of the game runs it: the minutes are when it really leaves, not when the timetable says */
+  bool live = false;
+  /** how late it is (whole minutes; 0: on time, or not known) */
+  int late = 0;
 };
 
 /** A stop place as the displays need it: its number in stops.json.gz and its name. */
@@ -58,6 +63,33 @@ bool servedAt(const Timetable& tt, const BoardPlace& place);
  * what it can without).
  */
 std::optional<std::vector<BoardRow>> boardRows(const Timetable& tt, const BoardPlace& place, const ServiceTime& at, int n = 3, double horizon = 2 * 3600);
+
+// [2.2.3 issue #6 item 1] the displays show the trams and buses of the game as they really run
+/**
+ * A trip a vehicle of the game runs now (a tram of the rail traffic, a bus
+ * of the traffic, both of src/game/timedtransit): which trip, where on it,
+ * and how late.
+ */
+struct LiveTrip {
+  const TimetablePattern* pattern = nullptr;
+  /** when it leaves the pattern's first stop, seconds after midnight of the day the board is asked about */
+  double t0 = 0;
+  /** the first stop of the pattern it has not left yet (index into its `stops`) */
+  int next = 0;
+  /** it stands at `next` now (its doors open: it leaves from there) */
+  bool standing = false;
+  /** how late it is: seconds (0: on time; never negative – it does not leave early) */
+  double late = 0;
+};
+
+/**
+ * The rows a display shows with the vehicles of the game: the trips those
+ * run are shown when they really leave (late ones too, after their time by
+ * the timetable has passed); the timetable's other trips as boardRows has
+ * them.  A board where no vehicle of the game calls is boardRows' alone.
+ */
+std::optional<std::vector<BoardRow>> liveBoardRows(const Timetable& tt, const BoardPlace& place, const ServiceTime& at, const std::vector<LiveTrip>& live, int n = 3,
+                                                   double horizon = 2 * 3600);
 
 /** A time of day as a display shows it, seconds after midnight → "07:05" (past midnight too: 25:10 is "01:10"). */
 std::string clockText(double s);

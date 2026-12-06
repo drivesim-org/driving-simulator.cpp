@@ -27,6 +27,12 @@ class Source : public TransitSource {
     return l && i >= 0 && i < static_cast<int>(l->lines.size()) ? &l->lines[static_cast<size_t>(i)] : nullptr;
   }
 
+  // [2.2.3 issue #6 item 9]
+  int tramLineCount() override {
+    const LinesJson* l = get_.lines();
+    return l ? static_cast<int>(l->lines.size()) : 0;
+  }
+
   std::optional<Spot> tramSpot(int i, const std::pair<int, double>& a, const std::pair<int, double>& b, double frac) override {
     RailTraffic* rail = get_.rail();
     if (!rail) return std::nullopt;

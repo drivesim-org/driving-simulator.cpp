@@ -2635,5 +2635,10 @@ R"FSLANG({
 "signInfo.onMap":"Show on the map",
 "craneFree":"Free crane operation (no construction site on this map)",
 "craneKeys.camAttach":"attach camera to tram/bus",
-"watchCam":"Camera: {mode} (tap to cycle: chase → cockpit → free)"
+"watchCam":"Camera: {mode} (tap to cycle: chase → cockpit → free)",
+"transitLines":"Lines",
+"transitLinesAll":"All",
+"transitLinesTram":"Trams",
+"transitLinesBus":"Buses",
+"transitLinesNone":"This map knows no tram or bus lines."
 })FSLANG"

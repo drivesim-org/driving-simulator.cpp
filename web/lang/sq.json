@@ -2634,5 +2634,10 @@
 "watchPerson":"Këmbësor",
 "watchPersonGone":"arriti atje ku po shkonte",
 "watchPersonHere":"Ndiqni dikë që ecën këtu",
-"signInfo.onMap":"Shfaq në hartë"
+"signInfo.onMap":"Shfaq në hartë",
+"transitLines":"Linjat",
+"transitLinesAll":"Të gjitha",
+"transitLinesTram":"Tramvajet",
+"transitLinesBus":"Autobusët",
+"transitLinesNone":"Kjo hartë nuk njeh asnjë linjë tramvaji ose autobusi."
 }

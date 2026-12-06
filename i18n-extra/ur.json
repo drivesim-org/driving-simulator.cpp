@@ -187,5 +187,10 @@
   "watchPerson": "پیدل چلنے والا",
   "watchPersonGone": "وہ وہاں پہنچ گئے جہاں جا رہے تھے",
   "watchPersonHere": "یہاں چلنے والے کسی شخص کو دیکھیں",
-  "signInfo.onMap": "نقشے پر دکھائیں"
+  "signInfo.onMap": "نقشے پر دکھائیں",
+  "transitLines": "لائنیں",
+  "transitLinesAll": "سب",
+  "transitLinesTram": "ٹرام",
+  "transitLinesBus": "بسیں",
+  "transitLinesNone": "یہ نقشہ کسی ٹرام یا بس لائن کو نہیں جانتا۔"
 }

@@ -187,5 +187,10 @@
   "watchPerson": "Пешеходец",
   "watchPersonGone": "стигна там, закъдето беше тръгнал",
   "watchPersonHere": "Наблюдавайте някого, който върви тук",
-  "signInfo.onMap": "Покажи на картата"
+  "signInfo.onMap": "Покажи на картата",
+  "transitLines": "Линии",
+  "transitLinesAll": "Всички",
+  "transitLinesTram": "Трамваи",
+  "transitLinesBus": "Автобуси",
+  "transitLinesNone": "Тази карта не познава трамвайни или автобусни линии."
 }

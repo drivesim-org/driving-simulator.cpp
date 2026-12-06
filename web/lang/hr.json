@@ -2634,5 +2634,10 @@
 "watchPerson":"Pješak",
 "watchPersonGone":"stigao je kamo je išao",
 "watchPersonHere":"Pratite nekoga tko ovdje hoda",
-"signInfo.onMap":"Prikaži na karti"
+"signInfo.onMap":"Prikaži na karti",
+"transitLines":"Linije",
+"transitLinesAll":"Sve",
+"transitLinesTram":"Tramvaji",
+"transitLinesBus":"Autobusi",
+"transitLinesNone":"Ova karta ne poznaje tramvajske ni autobusne linije."
 }

@@ -2634,5 +2634,10 @@
 "watchPerson":"Pedone",
 "watchPersonGone":"è arrivato dove stava andando",
 "watchPersonHere":"Segui qualcuno che cammina qui",
-"signInfo.onMap":"Mostra sulla mappa"
+"signInfo.onMap":"Mostra sulla mappa",
+"transitLines":"Linee",
+"transitLinesAll":"Tutte",
+"transitLinesTram":"Tram",
+"transitLinesBus":"Autobus",
+"transitLinesNone":"Questa mappa non conosce linee di tram o autobus."
 }

@@ -187,5 +187,10 @@
   "watchPerson": "Gyalogos",
   "watchPersonGone": "odaért, ahová tartott",
   "watchPersonHere": "Kövessen valakit, aki itt sétál",
-  "signInfo.onMap": "Megjelenítés a térképen"
+  "signInfo.onMap": "Megjelenítés a térképen",
+  "transitLines": "Járatok",
+  "transitLinesAll": "Mind",
+  "transitLinesTram": "Villamosok",
+  "transitLinesBus": "Buszok",
+  "transitLinesNone": "Ez a térkép nem ismer villamos- vagy buszjáratot."
 }

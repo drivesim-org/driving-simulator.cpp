@@ -2634,5 +2634,10 @@
 "watchPerson":"歩行者",
 "watchPersonGone":"目的地に着きました",
 "watchPersonHere":"ここを歩いている人を見る",
-"signInfo.onMap":"地図で表示"
+"signInfo.onMap":"地図で表示",
+"transitLines":"路線",
+"transitLinesAll":"すべて",
+"transitLinesTram":"路面電車",
+"transitLinesBus":"バス",
+"transitLinesNone":"この地図には路面電車やバスの路線がありません。"
 }

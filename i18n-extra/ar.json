@@ -187,5 +187,10 @@
   "watchPerson": "شخص يسير على قدميه",
   "watchPersonGone": "وصل إلى حيث كان ذاهبًا",
   "watchPersonHere": "شاهد شخصًا يمشي هنا",
-  "signInfo.onMap": "اعرض على الخريطة"
+  "signInfo.onMap": "اعرض على الخريطة",
+  "transitLines": "الخطوط",
+  "transitLinesAll": "الكل",
+  "transitLinesTram": "الترام",
+  "transitLinesBus": "الحافلات",
+  "transitLinesNone": "لا تعرف هذه الخريطة أي خطوط ترام أو حافلات."
 }

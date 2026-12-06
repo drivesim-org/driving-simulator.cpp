@@ -2634,5 +2634,10 @@
 "watchPerson":"Piéton",
 "watchPersonGone":"il est arrivé là où il allait",
 "watchPersonHere":"Suivre quelqu’un qui marche ici",
-"signInfo.onMap":"Afficher sur la carte"
+"signInfo.onMap":"Afficher sur la carte",
+"transitLines":"Lignes",
+"transitLinesAll":"Toutes",
+"transitLinesTram":"Tramways",
+"transitLinesBus":"Bus",
+"transitLinesNone":"Cette carte ne connaît aucune ligne de tram ou de bus."
 }

@@ -2634,5 +2634,10 @@
 "watchPerson":"Voetganger",
 "watchPersonGone":"is aangekomen waar hij heen ging",
 "watchPersonHere":"Volg iemand die hier loopt",
-"signInfo.onMap":"Op de kaart tonen"
+"signInfo.onMap":"Op de kaart tonen",
+"transitLines":"Lijnen",
+"transitLinesAll":"Alle",
+"transitLinesTram":"Trams",
+"transitLinesBus":"Bussen",
+"transitLinesNone":"Deze kaart kent geen tram- of buslijnen."
 }

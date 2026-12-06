@@ -2634,5 +2634,10 @@
 "watchPerson":"عابر پیاده",
 "watchPersonGone":"به جایی که می‌رفت رسید",
 "watchPersonHere":"کسی را که اینجا راه می‌رود تماشا کنید",
-"signInfo.onMap":"نمایش روی نقشه"
+"signInfo.onMap":"نمایش روی نقشه",
+"transitLines":"خطوط",
+"transitLinesAll":"همه",
+"transitLinesTram":"تراموا",
+"transitLinesBus":"اتوبوس",
+"transitLinesNone":"این نقشه هیچ خط تراموا یا اتوبوسی نمی‌شناسد."
 }

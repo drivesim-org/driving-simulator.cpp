@@ -1791,7 +1791,7 @@ void DepartureBoard::set(const std::vector<DepartureRow>& rows_, const std::stri
   const size_t n = static_cast<size_t>(BOARD_DIMS(size).rows);
   std::string key = size == BoardSize::Board ? clock : "";
   const std::vector<DepartureRow> first(rows.begin(), rows.begin() + static_cast<std::ptrdiff_t>(std::min(n, rows.size())));
-  for (const DepartureRow& r : first) key += "\n" + r.line + "\t" + r.destination + "\t" + (r.text ? *r.text : jsStr(r.minutes));
+  for (const DepartureRow& r : first) key += "\n" + r.line + "\t" + r.destination + "\t" + (r.text ? *r.text : jsStr(r.minutes)) + "\t" + std::to_string(r.late);
   if (key == shown) return;
   shown = key;
   draw(first, clock);
@@ -1828,8 +1828,15 @@ void DepartureBoard::draw(const std::vector<DepartureRow>& list, const std::stri
     const std::string minutes = !r.text ? (r.minutes <= 0 ? std::string("sofort") : jsStr(jsRound(r.minutes)) + " min") : *r.text;
     c.textAlign("right");
     c.fillText(minutes, W - edge, y, minW);
+    // [2.2.3 issue #6 item 1] a late one: how late, between where it goes and the minutes (as the boards in Kassel do)
+    const double lateW = r.late > 0 ? sz * 1.7 : 0;
+    if (r.late > 0) {
+      c.font("bold " + jsStr(jsRound(sz * 0.72)) + "px " + FONT);
+      c.fillText("+" + std::to_string(r.late), W - edge - minW - 4, y, lateW);
+      c.font("bold " + jsStr(sz) + "px " + FONT);
+    }
     c.textAlign("left");
-    c.fillText(r.destination, destX, y, W - destX - minW - 2 * edge - 2);
+    c.fillText(r.destination, destX, y, W - destX - minW - lateW - 2 * edge - 2);
   }
   // the grid of the light-emitting diodes
   c.fillStyle("rgba(0, 0, 0, 0.55)");

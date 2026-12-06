@@ -187,5 +187,10 @@
   "watchPerson": "行人",
   "watchPersonGone": "已到达目的地",
   "watchPersonHere": "观看在这里步行的人",
-  "signInfo.onMap": "在地图上显示"
+  "signInfo.onMap": "在地图上显示",
+  "transitLines": "线路",
+  "transitLinesAll": "全部",
+  "transitLinesTram": "有轨电车",
+  "transitLinesBus": "公交车",
+  "transitLinesNone": "此地图没有任何有轨电车或公交线路。"
 }

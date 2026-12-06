@@ -567,6 +567,8 @@ Task<void> Game::boot(URLSearchParams q) {
     }
     return rows;
   };
+  // [2.2.3 issue #6 item 1] … and the trams and buses of the game as they really run: when they leave, how late
+  transit->liveTrips = [this] { return liveTrips(railSchedule.get(), rail.get(), busTimes.get(), traffic.get()); };
   hud->onResume = [this] { resume(); };
   // (later: hud.onReality – game.ts:798)
   // the arcade mode: the world at another moment, the time faster while the autopilot drives (ui/arcade.h – 2.1.3: wired, issue #2 item 6)

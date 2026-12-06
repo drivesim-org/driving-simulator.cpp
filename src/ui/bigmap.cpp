@@ -105,6 +105,12 @@ BigMap::BigMap(BigMapHost host_, std::shared_ptr<WorldLayer> world) : host(std::
       if (host.watch) host.watch(v);
     };
     th.redraw = [this] { redraw(); };
+    // [2.2.3 issue #6 item 9] a line from the list: the map fitted to its way, its number and ends in the panel of the place
+    th.fit = [this](const std::vector<float>& way) {
+      showAll(way);
+      redraw();
+    };
+    th.note = [this](const std::string& text) { note(text); };
     transit = std::make_unique<TransitLayer>(std::move(th));
   }
   PathDrawHost dh;
@@ -127,6 +133,7 @@ BigMap::BigMap(BigMapHost host_, std::shared_ptr<WorldLayer> world) : host(std::
     spot.reset();
     spotBar.hidden(true);
     if (transit) transit->closePopup();
+    if (transit) transit->showLines(false);   // [2.2.3 issue #6 item 9]
     if (!on) fillPlan();
   };
   dh.drive = [this](const TourPreview& way, bool self) { host.startTrip({}, self, &way); };
@@ -352,6 +359,16 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   // (2.0: the box is in the panel of layers – aerialSwitch(), ui/bigmap_aerial.cpp)
   bottom.append(scaleBox, pathToggle, clear);
   if (host.transit && transit) bottom.append(transit->toggle());
+  // [2.2.3 issue #6 item 9] every line of public transport the map knows, as a list: a tap shows its way
+  if (host.transit && transit)
+    bottom.append(button(
+        t("transitLines"), t("transitLines"),
+        [this] {
+          const bool on = !transit->linesOpen();
+          if (on) planBox.hidden(true);
+          transit->showLines(on);
+        },
+        "bm-lbtn"));
   // which layers are shown: a small panel of switches
   El layersBox = el("div", "bm-layers");
   El layersBtn = button(t("mapLayers"), t("mapLayers"), [layersBox] { layersBox.hidden(!layersBox.hidden()); });
@@ -419,6 +436,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
         t("planTitle"), t("planTitle"),
         [this] {
           planBox.hidden(!planBox.hidden());
+          if (transit && !planBox.hidden()) transit->showLines(false);   // [2.2.3 issue #6 item 9]
           fillPlan();
         },
         "bm-demo"));
@@ -437,6 +455,11 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   El ui = el("div", "bm-ui");
   El mid = el("div", "bm-mid");
   mid.append(planBox);
+  // [2.2.3 issue #6 item 9] (the list of lines: where the panel for planning is, one of the two at a time)
+  if (transit) {
+    transit->showLines(false);
+    mid.append(transit->linesPanel());
+  }
   ui.append(top, mid, spotBar, bottom);
   spotBar.after(regionBar);   // 2.0
   o.append(canvas.el(), ui);

@@ -2634,5 +2634,10 @@
 "watchPerson":"Yaya",
 "watchPersonGone":"gideceği yere vardı",
 "watchPersonHere":"Burada yürüyen birini izleyin",
-"signInfo.onMap":"Haritada göster"
+"signInfo.onMap":"Haritada göster",
+"transitLines":"Hatlar",
+"transitLinesAll":"Tümü",
+"transitLinesTram":"Tramvaylar",
+"transitLinesBus":"Otobüsler",
+"transitLinesNone":"Bu harita hiçbir tramvay veya otobüs hattı bilmiyor."
 }

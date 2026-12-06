@@ -691,6 +691,20 @@ void Game::frameStep(double now) {
         signalTimers->onTap = [this](int controller) { signals->skip(controller); };
       }
       signalTimers->setHint(tr("signalTimers.hint", lang));
+      // [2.2.3 issue #6 item 11] the temporary lights of the road works near by: how long they stay as they are
+      signalTimers->works.clear();
+      if (roadEvents && !walker) {
+        const Vector3& cam = app.camera->position;
+        for (auto& [zid, zp] : roadEvents->zones) {
+          WorkZone& z = *zp;
+          if (z.control != "light" || std::abs(z.x - cam.x) > 200 || std::abs(z.z - cam.z) > 200) continue;
+          for (const WorksLayout::Light& l : roadEvents->worksLayout(z).lights) {
+            const WorksChange c = worksChange(z, l.group, signals->time);
+            // (amber and red-amber: how long until the next red or green, as the display under the head counts)
+            signalTimers->works.push_back(SignalTimers::WorksTimer{l.x, l.y - 0.4, l.z, l.yaw, SignalChange{c.left, c.next}});
+          }
+        }
+      }
       if (walker) signalTimers->update(*app.camera, vw, vh, settings.uiScale, signalHeads->spots, &pedPoles, *signals);
       else signalTimers->update(*app.camera, vw, vh, settings.uiScale, signalHeads->spots, nullptr, *signals);
     } else if (signalTimers) signalTimers->hide();

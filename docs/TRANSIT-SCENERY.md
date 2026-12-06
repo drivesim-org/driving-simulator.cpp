@@ -149,3 +149,27 @@ the layout today.
   Tests: `railcollide_test` (single track, nose to nose), `railsoak_realmap_test` (the timetable's trams round many
   stops of the real map).  Also as in 1.7.7: the buses' stops along each lane are looked up anew when the road network
   changes (`laneStops.clear()`, game.ts:6480).
+
+### Issue #6 of the 2.2.2 playtest (items 1, 9 and 11)
+
+- **Item 1** ("the departure boards don't show the real situation"): 1.7.7's boards read the timetable alone
+  (game.ts:790, transit.ts:485) – the same fault, fixed here.  A board now shows the trips the trams and buses of the
+  game really run where they are: `game/timedtransit` keeps how late each vehicle came to its last stop
+  (`TripEntry::late`, set in `wait` / `dwell`) and `liveTrips` reports every trip under way (the first stop it has not
+  left, standing or not, how late – at least as late as its time at the next stop has passed);
+  `sim/stopboards liveBoardRows` puts those trips at their real time (late ones too, after the timetable has forgotten
+  them) and the timetable's other trips where it has them; `TransitScene::liveTrips` (set in game.cpp) feeds the
+  displays.  A late row shows "+N" (minutes) between its destination and its minutes.  Stops without vehicles of the
+  game keep the timetable.  Not done: lines without a timetable (their trams run, but no board names them – as before),
+  and the stop popup of the big map still reads the timetable.  Test: `tests/livedepartures_test.cpp`.
+- **Item 9** (a list of all lines): `ui/transitmap lineList` – every line of lines.json.gz and buslines.json.gz (with
+  or without a timetable), trams first, by number, both directions between the same ends as one entry.  The button
+  "Lines" at the foot of the big map opens the list where the planning panel is (one of the two at a time): kinds to
+  choose (where there are both), rows of 44 px with the line's badge in its colour and its ends; a tap shows its way and
+  its stops (white dots ringed in its colour – also for a line shown from a vehicle or the search), fits the map to it,
+  notes its number and ends.  Test: `tests/transitlines_test.cpp`.
+- **Item 11** (roadworks lights, in `render/roadworks` – not this document's scenery, noted here with the rest):
+  `sim/roadevents worksChange` – how long a temporary light stays as it is and what comes then; a display under each
+  head counts the seconds of red or green (a canvas only within 90 m), and the timers over the traffic lights
+  (`ui/signaltimers`, the setting "signalTimers") show the temporary lights' too (a tap does not switch them).
+  Test: `tests/roadevents_test.cpp` (the countdown ends exactly when the light changes).

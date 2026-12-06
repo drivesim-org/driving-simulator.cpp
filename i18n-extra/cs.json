@@ -187,5 +187,10 @@
   "watchPerson": "Chodec",
   "watchPersonGone": "došel tam, kam měl namířeno",
   "watchPersonHere": "Sledovat někoho, kdo tu jde",
-  "signInfo.onMap": "Ukázat na mapě"
+  "signInfo.onMap": "Ukázat na mapě",
+  "transitLines": "Linky",
+  "transitLinesAll": "Vše",
+  "transitLinesTram": "Tramvaje",
+  "transitLinesBus": "Autobusy",
+  "transitLinesNone": "Tato mapa nezná žádné tramvajové ani autobusové linky."
 }

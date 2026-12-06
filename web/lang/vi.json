@@ -2634,5 +2634,10 @@
 "watchPerson":"Người đi bộ",
 "watchPersonGone":"họ đã đến nơi cần đến",
 "watchPersonHere":"Theo dõi một người đang đi bộ ở đây",
-"signInfo.onMap":"Hiện trên bản đồ"
+"signInfo.onMap":"Hiện trên bản đồ",
+"transitLines":"Tuyến",
+"transitLinesAll":"Tất cả",
+"transitLinesTram":"Xe điện",
+"transitLinesBus":"Xe buýt",
+"transitLinesNone":"Bản đồ này không có tuyến xe điện hay xe buýt nào."
 }

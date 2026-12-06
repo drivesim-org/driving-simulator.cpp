@@ -2634,5 +2634,10 @@
 "watchPerson":"पैदल यात्री",
 "watchPersonGone":"वे जहाँ जा रहे थे वहाँ पहुँच गए",
 "watchPersonHere":"यहाँ चल रहे किसी व्यक्ति को देखें",
-"signInfo.onMap":"मानचित्र पर दिखाएँ"
+"signInfo.onMap":"मानचित्र पर दिखाएँ",
+"transitLines":"लाइनें",
+"transitLinesAll":"सभी",
+"transitLinesTram":"ट्राम",
+"transitLinesBus":"बसें",
+"transitLinesNone":"यह नक्शा किसी ट्राम या बस लाइन को नहीं जानता।"
 }

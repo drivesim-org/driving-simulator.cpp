@@ -2634,5 +2634,10 @@
 "watchPerson":"Pejalan kaki",
 "watchPersonGone":"dia sudah sampai di tujuannya",
 "watchPersonHere":"Ikuti seseorang yang berjalan di sini",
-"signInfo.onMap":"Tampilkan di peta"
+"signInfo.onMap":"Tampilkan di peta",
+"transitLines":"Jalur",
+"transitLinesAll":"Semua",
+"transitLinesTram":"Trem",
+"transitLinesBus":"Bus",
+"transitLinesNone":"Peta ini tidak mengenal jalur trem atau bus."
 }

@@ -2634,5 +2634,10 @@
 "watchPerson":"Пішохід",
 "watchPersonGone":"дійшов туди, куди йшов",
 "watchPersonHere":"Стежити за людиною, що йде тут",
-"signInfo.onMap":"Показати на карті"
+"signInfo.onMap":"Показати на карті",
+"transitLines":"Маршрути",
+"transitLinesAll":"Усі",
+"transitLinesTram":"Трамваї",
+"transitLinesBus":"Автобуси",
+"transitLinesNone":"На цій карті немає трамвайних чи автобусних маршрутів."
 }

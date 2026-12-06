@@ -187,5 +187,10 @@
   "watchPerson": "Пешеход",
   "watchPersonGone": "дошёл туда, куда шёл",
   "watchPersonHere": "Следить за человеком, который идёт здесь",
-  "signInfo.onMap": "Показать на карте"
+  "signInfo.onMap": "Показать на карте",
+  "transitLines": "Маршруты",
+  "transitLinesAll": "Все",
+  "transitLinesTram": "Трамваи",
+  "transitLinesBus": "Автобусы",
+  "transitLinesNone": "На этой карте нет трамвайных или автобусных маршрутов."
 }

@@ -187,5 +187,10 @@
   "watchPerson": "পথচারী",
   "watchPersonGone": "তিনি যেখানে যাচ্ছিলেন সেখানে পৌঁছে গেছেন",
   "watchPersonHere": "এখানে হাঁটছেন এমন কাউকে দেখুন",
-  "signInfo.onMap": "মানচিত্রে দেখান"
+  "signInfo.onMap": "মানচিত্রে দেখান",
+  "transitLines": "লাইন",
+  "transitLinesAll": "সব",
+  "transitLinesTram": "ট্রাম",
+  "transitLinesBus": "বাস",
+  "transitLinesNone": "এই মানচিত্রে কোনো ট্রাম বা বাস লাইন নেই।"
 }

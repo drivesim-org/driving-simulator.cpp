@@ -100,6 +100,8 @@ class TransitSource {
   /** the course of a way (a road in one direction, src/world/routegraph.ts) as it is driven: x, z, … (null: not known yet) */
   virtual TransitCourse wayCourse(int way) = 0;
   virtual Stops* stops() = 0;
+  /** [2.2.3 issue #6 item 9] how many tram lines lines.json.gz has (0: none, or not known) */
+  virtual int tramLineCount() { return 0; }
 };
 
 /** A tram or bus under way, with where it is now. */
@@ -160,6 +162,32 @@ std::vector<MapVehicle> vehiclesAt(TransitSource& src, const Timetable& tt, cons
  */
 std::vector<Departure> stopDepartures(const Timetable& tt, const StopPlace& place, const ServiceTime& at, int n = 6, const Stops* stops = nullptr);
 
+// ---------------------------------------------------------------- [2.2.3 issue #6 item 9] the list of the lines
+
+/** One entry of the list of lines: a line (its two directions together where both run between the same ends). */
+struct LineListEntry {
+  TransitKind kind;
+  /** the line shown at a tap: its index in its own list (lines.json.gz, BusLines) */
+  int index = 0;
+  std::string ref;
+  std::string from;
+  std::string to;
+  std::string colour;
+  /** every index of the list that is this line (both directions, ways round) */
+  std::vector<int> variants;
+};
+
+/**
+ * Every tram and bus line the map knows (lines.json.gz, buslines.json.gz –
+ * with a timetable or not): the trams first, each kind by number (2 before
+ * 10, "N3" after the numbers) – one entry for the two directions of a line
+ * between the same ends, one for each other variant.
+ */
+std::vector<LineListEntry> lineList(TransitSource& src, const std::function<std::string(const TransitKind& kind, int line, const std::string& ref, const std::string& own)>& colour);
+
+/** The order of line numbers: by the number they begin with, then by the text ("2" < "10" < "10E" < "N3"). */
+bool lineRefLess(const std::string& a, const std::string& b);
+
 // ---------------------------------------------------------------- the layer on the big map
 
 /** Watching a vehicle: what game/spectate.ts needs to find it and follow it. */
@@ -182,6 +210,10 @@ struct TransitMapHost {
   std::function<void(const WatchRequest& v)> watch;
   /** draw the map again */
   std::function<void()> redraw;
+  /** [2.2.3 issue #6 item 9] the map moved and zoomed so that a way (x, z, x, z, …) is in view (null: not moved) */
+  std::function<void(const std::vector<float>& way)> fit;
+  /** [2.2.3 issue #6 item 9] a short line on the map (the line chosen from the list: its number and ends) */
+  std::function<void(const std::string& text)> note;
 };
 
 class TransitLayer {
@@ -211,6 +243,14 @@ class TransitLayer {
   bool lineShown(const TransitKind& kind, int index) const;
   /** The colour of a line (worked out once). */
   std::string colourOf(const TransitKind& kind, int line, const std::string& ref, const std::string& own);
+  /** [2.2.3 issue #6 item 9] The panel with the list of lines (made once; hidden until opened), and opening or closing it. */
+  dom::El linesPanel();
+  void showLines(bool on);
+  bool linesOpen() const { return lines_ && !lines_.hidden(); }
+  /** [2.2.3 issue #6 item 9] The line from the list: its way shown, the map fitted to it, the list closed. */
+  void chooseLine(const LineListEntry& l);
+  /** [2.2.3 issue #6 item 9] (for the tests) the stops of the line shown, where they are (x, z) */
+  std::vector<std::pair<double, double>> shownStops();
   /** Draw the trams, the buses and the stops (in screen pixels: x east to the right, z south downwards). */
   void draw(const Ctx2D& g, double W, double H, double s, double cx, double cz);
   /** A tap at a point of the map (px from its upper left corner): a vehicle or a stop there? Then its small window opens. */
@@ -259,6 +299,14 @@ class TransitLayer {
   std::vector<TransitCourse> lineCourses(TransitSource& src, const TransitKind& kind, int index);
   void render();
   dom::El badge(const TransitKind& kind, const std::string& ref, const std::string& colour);
+  // [2.2.3 issue #6 item 9]
+  dom::El lines_;
+  /** which kind the list shows ('' all, 'tram', 'bus') */
+  std::string linesKind_;
+  /** the stops of the line shown (worked out once for it) */
+  std::string stopsKey_;
+  std::vector<std::pair<double, double>> stopsAt_;
+  void fillLines();
 };
 
 }  // namespace fs

@@ -2634,5 +2634,10 @@
 "watchPerson":"Πεζός",
 "watchPersonGone":"έφτασε εκεί όπου πήγαινε",
 "watchPersonHere":"Παρακολουθήστε κάποιον που περπατά εδώ",
-"signInfo.onMap":"Εμφάνιση στον χάρτη"
+"signInfo.onMap":"Εμφάνιση στον χάρτη",
+"transitLines":"Γραμμές",
+"transitLinesAll":"Όλες",
+"transitLinesTram":"Τραμ",
+"transitLinesBus":"Λεωφορεία",
+"transitLinesNone":"Αυτός ο χάρτης δεν γνωρίζει γραμμές τραμ ή λεωφορείων."
 }

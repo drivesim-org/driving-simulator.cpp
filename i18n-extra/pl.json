@@ -187,5 +187,10 @@
   "watchPerson": "Pieszy",
   "watchPersonGone": "dotarł tam, dokąd szedł",
   "watchPersonHere": "Obserwuj kogoś, kto tu idzie",
-  "signInfo.onMap": "Pokaż na mapie"
+  "signInfo.onMap": "Pokaż na mapie",
+  "transitLines": "Linie",
+  "transitLinesAll": "Wszystkie",
+  "transitLinesTram": "Tramwaje",
+  "transitLinesBus": "Autobusy",
+  "transitLinesNone": "Ta mapa nie zna żadnych linii tramwajowych ani autobusowych."
 }

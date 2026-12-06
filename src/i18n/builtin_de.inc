@@ -2635,5 +2635,10 @@ R"FSLANG({
 "watchPerson":"Person zu Fuß",
 "watchPersonGone":"sie ist dort angekommen, wo sie hinwollte",
 "watchPersonHere":"Jemanden beobachten, der hier geht",
-"signInfo.onMap":"Auf der Karte zeigen"
+"signInfo.onMap":"Auf der Karte zeigen",
+"transitLines":"Linien",
+"transitLinesAll":"Alle",
+"transitLinesTram":"Straßenbahnen",
+"transitLinesBus":"Busse",
+"transitLinesNone":"Diese Karte kennt keine Straßenbahn- oder Buslinien."
 })FSLANG"

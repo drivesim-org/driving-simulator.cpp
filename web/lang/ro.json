@@ -2634,5 +2634,10 @@
 "watchPerson":"Pieton",
 "watchPersonGone":"a ajuns unde mergea",
 "watchPersonHere":"Urmăriți pe cineva care merge pe aici",
-"signInfo.onMap":"Arată pe hartă"
+"signInfo.onMap":"Arată pe hartă",
+"transitLines":"Linii",
+"transitLinesAll":"Toate",
+"transitLinesTram":"Tramvaie",
+"transitLinesBus":"Autobuze",
+"transitLinesNone":"Această hartă nu cunoaște linii de tramvai sau autobuz."
 }
