@@ -31,6 +31,18 @@ constexpr int ORANGE = 0xf2661c;
 constexpr int YELLOW = 0xf2c418;
 constexpr int DARK = 0x26282b;
 
+// [2.2.3 issue #6 item 11]
+/** the face of a light's countdown display (one for all) */
+const GeometryPtr& displayGeo() {
+  static const GeometryPtr g = planeGeometry(0.34, 0.2);
+  return g;
+}
+/** what a countdown shows: the whole seconds the light stays red or green (none while amber or red-amber, or with no end) */
+std::string countdownText(const WorksChange& w) {
+  if ((w.state != SIG_RED && w.state != SIG_GREEN) || !std::isfinite(w.left)) return "";
+  return std::to_string(static_cast<int>(std::max(1.0, std::ceil(w.left - 0.05))));
+}
+
 /** The red-and-white stripes of barriers, beacons and tape: one tile is half a metre square. */
 TexturePtr stripeTexture() {
   const Canvas c(64, 64);
@@ -152,6 +164,7 @@ RoadworksRenderer::RoadworksRenderer(AudioOut* audio)
       lampGeo(circleGeometry(0.085, 14)),
       noise(audio ? std::make_unique<CrowdNoise>(*audio) : nullptr) {
   group->name = "roadworks and demonstrations";
+  darkDisplay = basic({.color = Color(0x060606)});   // [2.2.3 issue #6 item 11]
   group->add(people->group);
   GeometryPtr stick = boxGeometry(0.03, 1.35, 0.03);
   stick->translate(0, 0.675, 0);
@@ -226,6 +239,12 @@ void RoadworksRenderer::update(RoadEvents* ev, SignRenderer* signs, double camX,
       l.red->material = st == SIG_RED || st == SIG_RED_AMBER ? onRed : offRed;
       l.amber->material = st == SIG_AMBER || st == SIG_RED_AMBER ? onAmber : offAmber;
       l.green->material = st == SIG_GREEN ? onGreen : offGreen;
+      // [2.2.3 issue #6 item 11] the seconds it stays so, on the display under the head (read within some 90 m)
+      if (l.countdown) {
+        Vector3 p;
+        l.countdown->face->getWorldPosition(p);
+        showCountdown(*l.countdown, worksChange(*l.zone, l.group, ev->signals.time), std::hypot(p.x - camX, p.z - camZ) < 90);
+      }
     }
   }
   // --- the people at work
@@ -651,10 +670,69 @@ RoadworksRenderer::Site RoadworksRenderer::buildWorks(const WorkZone& z, const W
       lamps[k] = lamp;
       parts.box(0.22, 0.04, 0.12, DARK, x - std::sin(l.yaw) * 0.17, fy + 0.11, zz - std::cos(l.yaw) * 0.17, l.yaw);
     }
-    site.lights.push_back(SiteLight{&z, l.group, lamps[0], lamps[1], lamps[2]});
+    // [2.2.3 issue #6 item 11] the display of the seconds left, under the head (as the mobile lights of the sites have it)
+    parts.box(0.4, 0.26, 0.08, DARK, x, y + 1.86, zz, l.yaw);
+    auto cd = std::make_shared<Countdown>();
+    cd->face = make<Mesh>(displayGeo(), darkDisplay);
+    cd->face->name = "roadworks light: countdown";
+    cd->face->position.set(x - std::sin(l.yaw) * 0.045, y + 1.86, zz - std::cos(l.yaw) * 0.045);
+    cd->face->rotation.set(0, l.yaw + PI, 0);
+    site.local->add(cd->face);
+    site.lights.push_back(SiteLight{&z, l.group, lamps[0], lamps[1], lamps[2], cd});
   }
   finishSite(site, parts, ox, oy, oz);
   return site;
+}
+
+// [2.2.3 issue #6 item 11]
+void RoadworksRenderer::showCountdown(Countdown& c, const WorksChange& w, bool near) {
+  const std::string text = near ? countdownText(w) : "";
+  const std::string key = text.empty() ? "" : text + (w.state == SIG_RED ? "r" : "g");
+  if (key == c.shown) return;
+  c.shown = key;
+  if (key.empty()) {
+    // (dark: its canvas goes – a town's worth of sites costs nothing far off)
+    c.face->material = darkDisplay;
+    c.canvas = Canvas();
+    c.ctx = Ctx2D();
+    c.texture = nullptr;
+    c.material = nullptr;
+    return;
+  }
+  if (!c.canvas) {
+    c.canvas = Canvas(96, 56);
+    c.ctx = c.canvas.getContext2D();
+    c.texture = canvasTexture(c.canvas);
+    c.texture->srgb = true;
+    c.material = basic({.map = c.texture, .toneMapped = false});
+  }
+  const Ctx2D& g = c.ctx;
+  g.fillStyle("#060606");
+  g.fillRect(0, 0, 96, 56);
+  g.fillStyle(w.state == SIG_RED ? "#ff3020" : "#30ff70");
+  g.font("bold 44px \"DIN 1451 Std\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif");
+  g.textAlign("center");
+  g.textBaseline("middle");
+  g.fillText(text, 48, 30, 90);
+  // (the grid of the light-emitting diodes)
+  g.fillStyle("rgba(0, 0, 0, 0.5)");
+  for (double x = 0; x < 96; x += 3) g.fillRect(x, 0, 1, 56);
+  for (double y = 0; y < 56; y += 3) g.fillRect(0, y, 96, 1);
+  c.texture->needsUpdate();
+  c.face->material = c.material;
+}
+
+std::vector<RoadworksRenderer::CountdownShown> RoadworksRenderer::countdowns() const {
+  std::vector<CountdownShown> out;
+  for (const auto& [key, site] : sites)
+    for (const SiteLight& l : site.lights) {
+      if (!l.countdown) continue;
+      Vector3 p;
+      l.countdown->face->getWorldPosition(p);
+      const std::string& s = l.countdown->shown;
+      out.push_back(CountdownShown{s.empty() ? "" : s.substr(0, s.size() - 1), s.empty() ? 0 : s.back() == 'r' ? SIG_RED : SIG_GREEN, p.x, p.z});
+    }
+  return out;
 }
 
 void RoadworksRenderer::finishSite(Site& site, Parts& parts, double ox, double oy, double oz) {

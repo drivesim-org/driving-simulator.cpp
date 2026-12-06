@@ -38,6 +38,7 @@
 #include <memory>
 
 #include "sim/rail.h"
+#include "sim/stopboards.h"
 #include "sim/timetable.h"
 #include "sim/traffic.h"
 #include "ui/transitmap.h"
@@ -86,5 +87,13 @@ struct BusScheduleHost {
  * trips are, and stand at a stop until their time.
  */
 std::unique_ptr<BusSchedule> busSchedule(BusScheduleHost h);
+
+/**
+ * [2.2.3 issue #6 item 1] The trips the trams (of `trams`, on `rail`) and
+ * the buses (of `buses`, in `traffic`) of the game run now – where on their
+ * trip each is and how late – for the departure boards (liveBoardRows).
+ * Either may be null.
+ */
+std::vector<LiveTrip> liveTrips(RailSchedule* trams, const RailTraffic* rail, BusSchedule* buses, const Traffic* traffic);
 
 }  // namespace fs

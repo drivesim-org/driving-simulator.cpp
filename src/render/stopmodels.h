@@ -89,6 +89,8 @@ struct DepartureRow {
   double minutes = 0;
   /** the text in place of the minutes (the original's `minutes: string`) */
   std::optional<std::string> text;
+  /** [2.2.3 issue #6 item 1] how late it is (whole minutes; shown as "+3" beside the minutes – 0: not) */
+  int late = 0;
 };
 
 /** The sizes of display: the departure board on a post of its own (three rows and the clock), and the small one beside a simple pole (two rows). */

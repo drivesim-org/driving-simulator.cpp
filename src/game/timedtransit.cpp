@@ -36,6 +36,8 @@ struct TripEntry {
   /** its vehicle has come to the end of it: it is not put on again */
   bool done = false;
   Marks marks;
+  /** [2.2.3 issue #6 item 1] how late its vehicle left the stop it stood at last (s, 0: on time) */
+  double late = 0;
 };
 
 /** Seconds after the midnight a trip counts from, at the moment `ms`. */
@@ -73,6 +75,41 @@ double arriveBy(const TripEntry& e, int k) {
   const auto K = static_cast<size_t>(k);
   const bool end = k == static_cast<int>(p.stops.size()) - 1 && !p.post;
   return e.t0 + (end ? p.arr[K] : std::min(p.arr[K], p.dep[K] - ARRIVE_EARLY));
+}
+
+// [2.2.3 issue #6 item 1] what the departure boards show of a trip under way
+/** How late a vehicle came to stand at stop k of its trip (s: after the departure there by the timetable – 0 when in time). */
+void noteLate(TripEntry& e, int k, double now) {
+  const TimetablePattern& p = *e.pattern;
+  const auto K = static_cast<size_t>(k);
+  const bool end = k == static_cast<int>(p.stops.size()) - 1 && !p.post;
+  e.late = std::max(0.0, now - (e.t0 + (end ? p.arr[K] : p.dep[K])));
+}
+
+/** A trip under way as the boards see it (null: its vehicle is at its end); `standing`: the vehicle stands at a stop with its doors open. */
+std::optional<LiveTrip> liveOf(const TripEntry& e, bool standing, double ms) {
+  if (e.done) return std::nullopt;
+  const TimetablePattern& p = *e.pattern;
+  const double now = since(e, ms);
+  LiveTrip lt;
+  lt.pattern = &p;
+  // (counted from the midnight of the moment, as the boards ask)
+  lt.t0 = e.t0 + (e.day - (ms - serviceTime(ms).s * 1000)) / 1000;
+  if (e.bound) {
+    lt.standing = standing && e.last >= 0;
+    lt.next = lt.standing ? e.last : e.last + 1;
+  } else {
+    // (not yet come to a stop: put where the clock has it – standing at `from` until its departure there)
+    const int from = std::max(0, e.from);
+    lt.standing = now < e.t0 + p.dep[static_cast<size_t>(std::min(from, static_cast<int>(p.dep.size()) - 1))];
+    lt.next = lt.standing ? from : from + 1;
+  }
+  if (lt.next < 0 || lt.next >= static_cast<int>(p.stops.size())) return std::nullopt;
+  lt.late = e.bound ? e.late : 0;
+  // (not there yet, and its time there has passed: at least that late)
+  if (!lt.standing) lt.late = std::max(lt.late, now - (e.t0 + p.dep[static_cast<size_t>(lt.next)]));
+  lt.late = std::max(0.0, lt.late);
+  return lt;
 }
 
 /** The index of a pattern in its line's patterns (indexOf). */
@@ -254,6 +291,7 @@ class TramSchedule : public RailSchedule {
     const int k = ks ? nearestCall(*e, *ks, now) : -1;
     if (k < 0) return 0;
     e->last = k;
+    noteLate(*e, k, now);   // [2.2.3 issue #6 item 1]
     if (k == static_cast<int>(p.stops.size()) - 1 && !p.post) return 0;
     return e->t0 + p.dep[static_cast<size_t>(k)] - now;
   }
@@ -312,6 +350,13 @@ class TramSchedule : public RailSchedule {
       if (at > from || (v.dir > 0 ? mark > v.s + 1 : mark < v.s - 1)) return PathMark{p, mark, v.line->index};
     }
     return std::nullopt;
+  }
+
+  /** [2.2.3 issue #6 item 1] the trip a tram runs, as the boards see it */
+  std::optional<LiveTrip> live(const RailVehicle& v) {
+    if (v.trip.empty() || v.retire) return std::nullopt;
+    TripEntry* e = entry(v);
+    return e ? liveOf(*e, v.dwell > 0 && v.speed < 0.5, h_.nowMs()) : std::nullopt;
   }
 
   bool hasEnds() const override { return true; }
@@ -486,6 +531,13 @@ class TimedBuses : public BusSchedule {
     }
   }
 
+  /** [2.2.3 issue #6 item 1] the trip a bus runs, as the boards see it */
+  std::optional<LiveTrip> live(const TrafficCar& car) {
+    if (!car.bus || car.bus->trip.empty() || car.bus->retired) return std::nullopt;
+    TripEntry* e = book_.get(car.bus->trip, h_.nowMs(), [](const TimetablePattern&) { return Marks(); });
+    return e ? liveOf(*e, car.bus->dwell > 0, h_.nowMs()) : std::nullopt;
+  }
+
   double dwell(TrafficCar& car, int pole, double least) override {
     TripEntry* e = car.bus ? book_.get(car.bus->trip, h_.nowMs(), [](const TimetablePattern&) { return Marks(); }) : nullptr;
     if (!car.bus || !e) return least;
@@ -500,6 +552,7 @@ class TimedBuses : public BusSchedule {
     const int k = nearestCall(*e, ks, now);
     if (k < 0) return std::min(least, BUS_DWELL * 1.5);
     e->last = k;
+    noteLate(*e, k, now);   // [2.2.3 issue #6 item 1]
     if (k == static_cast<int>(p.stops.size()) - 1 && !p.post) {
       // the end of its trip: everybody gets off, and it goes
       bus.retired = true;
@@ -537,5 +590,17 @@ void resyncBuses(Traffic& traffic) {
 }
 
 std::unique_ptr<BusSchedule> busSchedule(BusScheduleHost h) { return std::make_unique<TimedBuses>(std::move(h)); }
+
+// [2.2.3 issue #6 item 1]
+std::vector<LiveTrip> liveTrips(RailSchedule* trams, const RailTraffic* rail, BusSchedule* buses, const Traffic* traffic) {
+  std::vector<LiveTrip> out;
+  if (auto* ts = dynamic_cast<TramSchedule*>(trams); ts && rail)
+    for (const auto& v : rail->vehicles)
+      if (std::optional<LiveTrip> lt = ts->live(*v)) out.push_back(*lt);
+  if (auto* bs = dynamic_cast<TimedBuses*>(buses); bs && traffic)
+    for (const TrafficCar* c : traffic->cars)
+      if (std::optional<LiveTrip> lt = bs->live(*c)) out.push_back(*lt);
+  return out;
+}
 
 }  // namespace fs

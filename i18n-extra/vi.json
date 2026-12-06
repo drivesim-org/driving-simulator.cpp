@@ -180,5 +180,10 @@
   "news.2_2_2.ped": "Nút ở đèn cho người đi bộ lại hoạt động ở chỗ sang đường có đèn: bấm nó cho người đi bộ đèn xanh. (Issue #5, mục 5.)",
   "news.2_2_2.crane": "Cẩu có thể làm việc trên mọi bản đồ, không cần công trường, và trên bản đồ lớn cẩu di động hoặc cẩu gắn trên xe tải có thể lái tới chỗ đã chọn. (Issue #5, mục 8 và 10.)",
   "news.2_2_2.hud": "Đồng hồ nhiên liệu hiện ba chữ số thập phân khi bạn trỏ vào, và trên điện thoại dựng thẳng, thanh của xe điện hoặc xe buýt đang theo dõi đứng thành cột thay vì ngang qua màn hình. (Issue #5, mục 7 và 11.)",
-  "news.2_2_2.fixes": "Cũng đã sửa: đổi camera không còn tắt bộ lái tự động, và mọi ngôn ngữ giờ có các văn bản mà 2.2.1 được phát hành bằng. (Issue #5, mục 6 và 9.)"
+  "news.2_2_2.fixes": "Cũng đã sửa: đổi camera không còn tắt bộ lái tự động, và mọi ngôn ngữ giờ có các văn bản mà 2.2.1 được phát hành bằng. (Issue #5, mục 6 và 9.)",
+  "transitLines": "Tuyến",
+  "transitLinesAll": "Tất cả",
+  "transitLinesTram": "Xe điện",
+  "transitLinesBus": "Xe buýt",
+  "transitLinesNone": "Bản đồ này không có tuyến xe điện hay xe buýt nào."
 }
