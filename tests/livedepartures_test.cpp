@@ -156,7 +156,8 @@ int main() {
     h.nowMs = [&] { return clock; };
     const std::unique_ptr<RailSchedule> sch = tramSchedule(h);
     rail.schedule = sch.get();
-    const RailPlayer player{1500, 100, 40, 0, 4, 2};
+    // (the player watches between the two: a tram held up in sight is not put where its trip is by the clock)
+    const RailPlayer player{1200, 100, 40, 0, 4, 2};
     const BoardPlace B{-1, "B"};
     // something on the track at 1000 m until 08:08: the 08:02 from A (due away from B at 08:06) is held up behind it
     const std::vector<RailObstacle> block{RailObstacle{1000, 0, 2}};

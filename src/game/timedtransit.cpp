@@ -38,6 +38,8 @@ struct TripEntry {
   Marks marks;
   /** [2.2.3 issue #6 item 1] how late its vehicle left the stop it stood at last (s, 0: on time) */
   double late = 0;
+  /** [2.2.3 issue #6 item 1] the vehicle the boards saw run it last (−1: none yet) */
+  int vehicle = -1;
 };
 
 /** Seconds after the midnight a trip counts from, at the moment `ms`. */
@@ -84,6 +86,25 @@ void noteLate(TripEntry& e, int k, double now) {
   const auto K = static_cast<size_t>(k);
   const bool end = k == static_cast<int>(p.stops.size()) - 1 && !p.post;
   e.late = std::max(0.0, now - (e.t0 + (end ? p.arr[K] : p.dep[K])));
+}
+
+/**
+ * [2.2.3 issue #6 item 1] The boards see a trip run by vehicle `id`: another than before (the one before was taken
+ * out and the trip put in again where the clock has it) – what the one before did counts no longer.
+ */
+void seenBy(TripEntry& e, int id, double ms) {
+  if (e.vehicle == id) return;
+  if (e.vehicle >= 0) {
+    const TimetablePattern& p = *e.pattern;
+    const double now = since(e, ms);
+    int from = 0;
+    while (from + 1 < static_cast<int>(p.stops.size()) && e.t0 + p.dep[static_cast<size_t>(from) + 1] <= now) from++;
+    e.bound = false;
+    e.last = -1;
+    e.from = from;
+    e.late = 0;
+  }
+  e.vehicle = id;
 }
 
 /** A trip under way as the boards see it (null: its vehicle is at its end); `standing`: the vehicle stands at a stop with its doors open. */
@@ -283,6 +304,7 @@ class TramSchedule : public RailSchedule {
   double wait(const RailVehicle& v, int path, double mark) override {
     TripEntry* e = entry(v);
     if (!e) return 0;
+    seenBy(*e, v.id, h_.nowMs());   // [2.2.3 issue #6 item 1]
     bind(*e);
     const std::optional<std::vector<int>> ks = callsAt(*e, path, mark);
     const TimetablePattern& p = *e->pattern;
@@ -356,7 +378,9 @@ class TramSchedule : public RailSchedule {
   std::optional<LiveTrip> live(const RailVehicle& v) {
     if (v.trip.empty() || v.retire) return std::nullopt;
     TripEntry* e = entry(v);
-    return e ? liveOf(*e, v.dwell > 0 && v.speed < 0.5, h_.nowMs()) : std::nullopt;
+    if (!e) return std::nullopt;
+    seenBy(*e, v.id, h_.nowMs());
+    return liveOf(*e, v.dwell > 0 && v.speed < 0.5, h_.nowMs());
   }
 
   bool hasEnds() const override { return true; }
@@ -535,13 +559,16 @@ class TimedBuses : public BusSchedule {
   std::optional<LiveTrip> live(const TrafficCar& car) {
     if (!car.bus || car.bus->trip.empty() || car.bus->retired) return std::nullopt;
     TripEntry* e = book_.get(car.bus->trip, h_.nowMs(), [](const TimetablePattern&) { return Marks(); });
-    return e ? liveOf(*e, car.bus->dwell > 0, h_.nowMs()) : std::nullopt;
+    if (!e) return std::nullopt;
+    seenBy(*e, car.id, h_.nowMs());
+    return liveOf(*e, car.bus->dwell > 0, h_.nowMs());
   }
 
   double dwell(TrafficCar& car, int pole, double least) override {
     TripEntry* e = car.bus ? book_.get(car.bus->trip, h_.nowMs(), [](const TimetablePattern&) { return Marks(); }) : nullptr;
     if (!car.bus || !e) return least;
     TrafficCar::Bus& bus = *car.bus;
+    seenBy(*e, car.id, h_.nowMs());   // [2.2.3 issue #6 item 1]
     bind(*e);
     const TimetablePattern& p = *e->pattern;
     const int place = stopPlaceOf(pole);
