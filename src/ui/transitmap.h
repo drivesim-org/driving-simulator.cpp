@@ -152,7 +152,13 @@ std::vector<MapVehicle> vehiclesAt(TransitSource& src, const Timetable& tt, cons
  * there – and at a tram stop of a timetable that knows the trams' stops only
  * by their names, the trams of that name.
  */
-std::vector<Departure> stopDepartures(const Timetable& tt, const StopPlace& place, const ServiceTime& at, int n = 6);
+/**
+ * The next departures from a stop place: those of its own stop place, and – a tram stop where none
+ * came – those of the tram stop of its name.  `stops` (the world's, where it is known) keeps that
+ * second kind honest: the tram stop must be here, within `samePlace` metres, not one of the name
+ * in another town.
+ */
+std::vector<Departure> stopDepartures(const Timetable& tt, const StopPlace& place, const ServiceTime& at, int n = 6, const Stops* stops = nullptr);
 
 // ---------------------------------------------------------------- the layer on the big map
 

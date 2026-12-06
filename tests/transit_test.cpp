@@ -261,6 +261,42 @@ int main() {
     assert(stopDepartures(*tt, bus, at, 3).empty());
   }
 
+  // ---- a tram stop of the name far away is not this stop's tram stop (Baunatal Stadtmitte asking for
+  // Vellmar's trams of the same name: the board kept them until the places were looked at)
+  {
+    TimetableJson json = baseJson(2);
+    json.valid = {"2026-01-01", "2026-12-31"};
+    json.week = {"2026-11-02", "2026-11-08"};
+    json.attribution = "test";
+    json.stops = {"Altstadt", "Stadtmitte", "Bahnhof"};
+    json.stopPlaces = std::vector<std::vector<int>>{{-1}, {1}, {-1}};
+    TimetableLineJson l;
+    l.line = 0;
+    l.ref = "1";
+    TimetablePatternJson p;
+    p.s = {0, 1, 2};
+    p.j = {0, 1, 2};
+    p.d = {0, 300, 600};
+    p.to = "Bahnhof";
+    p.t = {std::vector<double>{8 * 3600, 8 * 3600 + 300, 8 * 3600 + 600}, {}, {}};
+    l.patterns.push_back(p);
+    json.lines.push_back(l);
+    const std::unique_ptr<Timetable> tt = parseTimetable(json);
+    const ServiceTime at{8 * 3600, 0, 0, 0};
+    StopsJson stopsJson;
+    stopsJson.v = 1;
+    stopsJson.towns = {"Baunatal", "Vellmar"};
+    stopsJson.places = {{"Stadtmitte", 0, STOP_FLAG_TRAM, 690, -17}, {"Stadtmitte", 1, STOP_FLAG_TRAM, 4671, -12095}};
+    const Stops stops(stopsJson);
+    const StopPlace here = stops.places[0];
+    const StopPlace there = stops.places[1];
+    // the trams of the name come without looking at the places – those 12 km away ask for them
+    assert(!stopDepartures(*tt, here, at, 3).empty());
+    assert(stopDepartures(*tt, here, at, 3, &stops).empty());
+    // where they do belong: still there
+    assert(!stopDepartures(*tt, there, at, 3, &stops).empty());
+  }
+
   // ---- the speed to keep: the distance in the time, starting and stopping included
   {
     assert(paceFor(500, 0) == INFINITY);   // no time left: as fast as it may

@@ -278,7 +278,19 @@ std::vector<MapVehicle> vehiclesAt(TransitSource& src, const Timetable& tt, cons
   return out;
 }
 
-std::vector<Departure> stopDepartures(const Timetable& tt, const StopPlace& place, const ServiceTime& at, int n) {
+/** How far apart two stop places may be and still be the same stop (two sides of a junction). */
+constexpr double samePlace = 300;
+
+/** Whether that stop place (its number in stops.json.gz, −1 where none) is the one asked about. */
+bool isHere(const StopPlace& place, int id, const Stops* stops) {
+  if (id < 0 || stops == nullptr) return true;
+  if (id == place.id) return true;
+  for (const StopPlace& other : stops->places)
+    if (other.id == id) return std::hypot(other.x - place.x, other.z - place.z) <= samePlace;
+  return true;
+}
+
+std::vector<Departure> stopDepartures(const Timetable& tt, const StopPlace& place, const ServiceTime& at, int n, const Stops* stops) {
   std::vector<Departure> list = departures(tt, StopKey(place.id), at, n);
   bool anyTram = false;
   for (const Departure& d : list)
@@ -286,7 +298,7 @@ std::vector<Departure> stopDepartures(const Timetable& tt, const StopPlace& plac
   if ((place.kind & STOP_FLAG_TRAM) != 0 && !anyTram) {
     std::vector<Departure> trams;
     for (Departure& d : departures(tt, StopKey(place.name), at, n))
-      if (d.kind == "tram") trams.push_back(std::move(d));
+      if (d.kind == "tram" && isHere(place, d.place, stops)) trams.push_back(std::move(d));
     if (!trams.empty()) {
       list.insert(list.end(), trams.begin(), trams.end());
       std::stable_sort(list.begin(), list.end(), [](const Departure& x, const Departure& y) { return x.time < y.time; });
@@ -716,7 +728,7 @@ void TransitLayer::render() {
     return;
   }
   const ServiceTime at = src->now();
-  const std::vector<Departure> list = stopDepartures(*tt, p, at, 6);
+  const std::vector<Departure> list = stopDepartures(*tt, p, at, 6, src->stops());
   if (list.empty()) {
     pop.append(el("small", "", t("transitNone")));
     return;
