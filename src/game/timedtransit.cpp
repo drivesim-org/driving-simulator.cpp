@@ -38,8 +38,9 @@ struct TripEntry {
   Marks marks;
   /** [2.2.3 issue #6 item 1] how late its vehicle left the stop it stood at last (s, 0: on time) */
   double late = 0;
-  /** [2.2.3 issue #6 item 1] the vehicle the boards saw run it last (−1: none yet) */
+  /** [2.2.3 issue #6 item 1] the vehicle the boards saw run it last (−1: none yet) – and `fresh`: another one runs it now that has not come to a stop yet (the boards then go by the clock) */
   int vehicle = -1;
+  bool fresh = false;
 };
 
 /** Seconds after the midnight a trip counts from, at the moment `ms`. */
@@ -86,6 +87,7 @@ void noteLate(TripEntry& e, int k, double now) {
   const auto K = static_cast<size_t>(k);
   const bool end = k == static_cast<int>(p.stops.size()) - 1 && !p.post;
   e.late = std::max(0.0, now - (e.t0 + (end ? p.arr[K] : p.dep[K])));
+  e.fresh = false;
 }
 
 /**
@@ -94,14 +96,9 @@ void noteLate(TripEntry& e, int k, double now) {
  */
 void seenBy(TripEntry& e, int id, double ms) {
   if (e.vehicle == id) return;
+  // (what the schedule keeps of the trip is left as it is: only what the boards see starts afresh)
   if (e.vehicle >= 0) {
-    const TimetablePattern& p = *e.pattern;
-    const double now = since(e, ms);
-    int from = 0;
-    while (from + 1 < static_cast<int>(p.stops.size()) && e.t0 + p.dep[static_cast<size_t>(from) + 1] <= now) from++;
-    e.bound = false;
-    e.last = -1;
-    e.from = from;
+    e.fresh = true;
     e.late = 0;
   }
   e.vehicle = id;
@@ -116,17 +113,21 @@ std::optional<LiveTrip> liveOf(const TripEntry& e, bool standing, double ms) {
   lt.pattern = &p;
   // (counted from the midnight of the moment, as the boards ask)
   lt.t0 = e.t0 + (e.day - (ms - serviceTime(ms).s * 1000)) / 1000;
-  if (e.bound) {
+  if (e.bound && !e.fresh) {
     lt.standing = standing && e.last >= 0;
     lt.next = lt.standing ? e.last : e.last + 1;
   } else {
     // (not yet come to a stop: put where the clock has it – standing at `from` until its departure there)
-    const int from = std::max(0, e.from);
+    int from = std::max(0, e.from);
+    if (e.fresh) {
+      from = 0;
+      while (from + 1 < static_cast<int>(p.stops.size()) && e.t0 + p.dep[static_cast<size_t>(from) + 1] <= now) from++;
+    }
     lt.standing = now < e.t0 + p.dep[static_cast<size_t>(std::min(from, static_cast<int>(p.dep.size()) - 1))];
     lt.next = lt.standing ? from : from + 1;
   }
   if (lt.next < 0 || lt.next >= static_cast<int>(p.stops.size())) return std::nullopt;
-  lt.late = e.bound ? e.late : 0;
+  lt.late = e.bound && !e.fresh ? e.late : 0;
   // (not there yet, and its time there has passed: at least that late)
   if (!lt.standing) lt.late = std::max(lt.late, now - (e.t0 + p.dep[static_cast<size_t>(lt.next)]));
   lt.late = std::max(0.0, lt.late);
