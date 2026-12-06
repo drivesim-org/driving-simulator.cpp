@@ -20,6 +20,7 @@
 #include <string>
 
 #include "game/game.h"
+#include "game/clock.h"
 #include "game/timedtransit.h"
 #include "input/input.h"
 #include "platform/dom.h"
