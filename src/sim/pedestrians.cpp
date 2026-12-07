@@ -340,6 +340,11 @@ std::string Crowd::describe(const Walker& w) const {
   return buf;
 }
 
+void Crowd::chatHere(Walker& w, double seconds) {
+  Person& p = static_cast<Person&>(w);
+  pauseHere(p, PAUSE::CHAT, seconds, p.yaw);
+}
+
 void Crowd::clear() {
   for (Person* p : all) p->state = "gone";
   sweep();
@@ -470,6 +475,37 @@ void Crowd::update(double dt, const PlayerState& player_, const std::vector<Traf
   }
   hornOn = horn;
   frame++;
+  // (2.3.0) somebody standing about on a tram's track, the tram waiting for them – a chat on a pavement the tracks run
+  // over (the real map, before Oberzwehren Mitte: a tram stood minutes behind two people chatting): they stop it and
+  // walk on, on the houses' side of the pavement
+  if (!railWaits.empty())
+    for (Person* p : all) {
+      if (p->state == "gone" || p->mode != MODE::PAUSE || !p->edge) continue;
+      bool waitedFor = false;
+      for (const std::array<double, 2>& w : railWaits)
+        if (std::abs(w[0] - p->x) < 0.3 && std::abs(w[1] - p->z) < 0.3) waitedFor = true;
+      if (!waitedFor) continue;
+      if (p->partner) {
+        p->partner->until = time;
+        p->partner->partner = nullptr;
+        p->partner = nullptr;
+      }
+      // (two steps on, over to the houses' side – then on their way as planned anew)
+      Edge& e = *p->edge;
+      p->frac = std::max(p->frac, 0.9);
+      p->goal = p->goal == GOAL::STOP ? GOAL::ERRAND : p->goal;
+      p->mode = MODE::WALK;
+      p->modeT = 0;
+      p->state = "walk";
+      p->np = 0;
+      p->pi = 0;
+      // (where they are – `s` is how far their way was planned)
+      const std::optional<PavementAt> here = nearestPavement(p->x, p->z, 6);
+      const double s0 = clamp(here && here->edge == &e ? here->s : p->s, startOf(e), endOf(e));
+      p->s = along(*p, e, p->side, s0, clamp(s0 + p->dir * 2.5, startOf(e), endOf(e)), e.width / 2 + p->frac * pavement(e, p->side));
+      p->next = NEXT::PLAN;
+      bounds(*p);
+    }
   for (size_t i = 0; i < all.size(); i++) {
     Person* p = all[i];
     if (p->state == "gone") continue;

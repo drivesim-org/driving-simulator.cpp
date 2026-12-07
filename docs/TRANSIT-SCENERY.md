@@ -184,7 +184,10 @@ the layout today.
   `blockedX` … say what a rail vehicle stands for (the test logs it, with the car's junction or the person's doings –
   `Crowd::describe`).  Test: `levelcrossing_test` (tracksInTheGap).  Seen once and not explained yet: the tram stood
   four minutes for a person 1.2 m from the middle of its track on piece 52 (before Oberzwehren Mitte), CI run
-  47899498892 – the test now logs what that person is doing.
+  47899498892 – found with the log (run 47936689167): somebody chatting (`PAUSE::CHAT`) on the kerb side of a
+  pavement the tracks run over (edge 247567).  Now a person a tram stands before (`RailTraffic::waitsFor(…, 3)` →
+  `Crowd::railWaits`) ends any pause, chat partner too, and walks on over to the houses' side of the pavement
+  (`pedestrians_test`: offTheTracks).
   Why the first rule did not fire at lane 5996 (found with the test's log, v23-tram3): the lane begins at station
   7.5, the tracks' danger area at 6.5 – and their stop point, 5 m before them, lay behind the line of the narrow
   junction before the gap.  A car that had stopped at that line (right before left there) counted as past the stop
