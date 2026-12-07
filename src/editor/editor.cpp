@@ -326,6 +326,11 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
       continue;
     }
     // --- lane C (R3): end ---
+    // (lane C, R5: a tile's heights – the tile is made anew: its terrain, and what stands on its ground)
+    if (o.op == "raster" && !o.t.tile.empty()) {
+      tiles.insert(o.t.tile);
+      continue;
+    }
     if (bakedKind(kind))
       // (lane B, B1: a new building is listed in the tile its record names)
       for (const std::string& key : o.op == "add" && o.v.at("tile").isString() ? std::vector<std::string>{o.v.at("tile").str} : bakedTiles(o.t)) {

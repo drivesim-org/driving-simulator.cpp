@@ -8,6 +8,7 @@
 
 #include "render/coveredge.h"
 #include "render/facadedetail.h"
+#include "render/terrainedit.h"
 #include "render/tiles.h"
 #include "world/cover.h"
 
@@ -34,6 +35,7 @@ bool TileManager::retile(const std::string& key) {
     tile.data.parkedCars() = tile.base->cars;
     tile.data.carIds.clear();
     if (patchTile) patchTile(tile.data);
+    reheightTile(tile);  // (lane C, R5: the ground's heights may be others now – the terrain follows)
     tile.header.signs = tile.data.header.signs;
     tile.header.objects = tile.data.header.objects;
     // --- lane C (S7): the ground's cover may be another now (an area that says "no grass" came or went –

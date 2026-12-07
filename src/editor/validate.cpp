@@ -14,6 +14,7 @@
 #include "editor/tools/road.h"
 #include "editor/tools/section.h"
 #include "editor/tools/sign.h"
+#include "editor/tools/terrain.h"  // (lane C, R5)
 #include "patch/netops.h"
 #include "platform/plat.h"
 #include "world/grid.h"
@@ -143,6 +144,16 @@ uint64_t tileFp(const LoadedTile& t) {
     for (double v : {o.x, o.z}) f.num(v);
     f.add(static_cast<uint64_t>(o.ed));
     f.str(o.k);
+  }
+  // (lane C, R5: its terrain's heights – the ground may lie above a road after a change)
+  {
+    double a = 0, b = 0;
+    for (size_t i = 0; i < t.heights.size(); i++) {
+      a += t.heights[i];
+      b += t.heights[i] * static_cast<double>(i % 257 + 1);
+    }
+    f.num(a);
+    f.num(b);
   }
   return f.h;
 }
@@ -751,13 +762,35 @@ std::vector<Finding> checkTile(const World& w, const LoadedTile& t) {
     f.id = "inLane" + id;
     out.push_back(std::move(f));
   }
+  // --- lane C (R5): the terrain lying above a road (its carriageway or its pavement shows the grass through) ---
+  {
+    const double half = t.header.size / 2;
+    w.edgesInBox(t.header.cx - half, t.header.cz - half, t.header.cx + half, t.header.cz + half, [&](const Edge& e) {
+      double x = 0, z = 0;
+      const double above = groundAboveRoad(w, t, e, x, z);
+      if (above < GROUND_OVER_ROAD) return;
+      Finding f;
+      f.kind = "groundOverRoad";
+      f.edge = e.id;
+      f.road = nameOf(e);
+      f.tile = t.key;
+      f.x = x;
+      f.z = z;
+      f.n = vcm(above);
+      f.fixes = {"sinkGround"};
+      f.sure = true;
+      f.id = "groundOverRoad:" + t.key + ":" + std::to_string(e.id);
+      out.push_back(std::move(f));
+    });
+  }
+  // --- lane C (R5): end ---
   return out;
 }
 
 }  // namespace
 
 const std::vector<std::string>& findingKinds() {
-  static const auto* kinds = new std::vector<std::string>{"walkOverRoad", "walkOverWalk", "walkGap", "kerbJump", "roadNarrow", "lanesWide", "roadsOnTop", "dangling", "noWayOut", "noTurn", "priorityMissing", "priorityWrong", "limitSign", "zoneSign", "noEntrySign", "arrowSign", "stopOff", "inLane"};
+  static const auto* kinds = new std::vector<std::string>{"walkOverRoad", "walkOverWalk", "walkGap", "kerbJump", "roadNarrow", "lanesWide", "roadsOnTop", "dangling", "noWayOut", "noTurn", "priorityMissing", "priorityWrong", "limitSign", "zoneSign", "noEntrySign", "arrowSign", "stopOff", "inLane", "groundOverRoad"};
   return *kinds;
 }
 
@@ -1020,6 +1053,8 @@ class Batch {
   /** a thing already changed in this batch (a key of its own) */
   bool touch(const std::string& key) { return !touched_.insert(key).second; }
   std::vector<patch::Op> things, structure;
+  /** (lane C, R5) the roads the ground is to be sunk under */
+  std::vector<int> sinkRoads;
 
   Step finish(const std::string& label, const std::string& what) {
     Step s;
@@ -1073,6 +1108,17 @@ class Batch {
     }
     for (patch::Op& o : things) s.ops.push_back(std::move(o));
     for (patch::Op& o : structure) s.ops.push_back(std::move(o));
+    // (lane C, R5: the ground sunk under roads – worked out on the loaded tiles, which are left as they were: the
+    //  step, once in force, changes them)
+    if (w && !sinkRoads.empty() && ed_.world().tiles) {
+      std::vector<const Edge*> roads;
+      for (int id : sinkRoads)
+        if (const Edge* e = w->edges[id]) roads.push_back(e);
+      TerrainChange change(ed_.world().tiles);
+      sinkUnder(*ed_.world().tiles, *w, roads, change);
+      for (patch::Op& o : change.ops()) s.ops.push_back(std::move(o));
+      change.revert();
+    }
     return s;
   }
 
@@ -1274,6 +1320,12 @@ bool addFix(Editor& ed, Batch& b, const Finding& f, const std::string& fix) {
     b.change(road, change);
     return true;
   };
+  // (lane C, R5: the ground under the road lowered – made when the batch is finished, all roads at once)
+  if (fix == "sinkGround") {
+    if (!e || b.touch("sink:" + std::to_string(e->id))) return false;
+    b.sinkRoads.push_back(e->id);
+    return true;
+  }
   if (fix == "narrowWalk" || fix == "dropWalk") {
     if (!e || f.side == 0) return false;
     const double to = fix == "dropWalk" ? 0 : f.m;
