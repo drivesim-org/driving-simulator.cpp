@@ -112,6 +112,10 @@ const Drawing DRAWINGS[] = {
     // --- lane D (R6): the findings of the validation (a clipboard with a mark of warning), a fix (a spanner) ---
     {"findings", "<path d='M9 3h6v3H9z'/><path d='M9 4.5H6v16.5h12V4.5h-3'/><path d='M12 9.5v5'/><path d='M12 17.5h.01' stroke-width='3'/>"},
     {"fix", "<path d='M14.5 4.5a4.5 4.5 0 0 0-5.6 5.6L3.5 15.5l5 5 5.4-5.4a4.5 4.5 0 0 0 5.6-5.6l-2.9 2.9-2.6-.6-.6-2.6 3.1-2.7z'/>"},
+    // (lane C, R5: the terrain – two peaks over the ground; a ramp – a slope with an arrow up it; the ground sunk under a road – a road over an arrow down)
+    {"mountain", "<path d='M2 20l7-12 4 6 3-4 6 10z'/><path d='M7.5 10.5l1.5 1.5 1.5-1.5'/>"},
+    {"ramp", "<path d='M3 20h18L3 12z'/><path d='M8 11l5 2.5M13 13.5l-1.2-2.6M13 13.5l-2.8.4'/>"},
+    {"sink", "<path d='M3 8h18M3 12h18'/><path d='M12 14v7M9 18l3 3 3-3'/>"},
     // --- lane D: end ---
 };
 

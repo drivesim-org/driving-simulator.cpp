@@ -950,7 +950,7 @@ std::optional<Finished> Editor::finish(const std::string& title, bool download) 
   f.file = patch::patchFile(*f.doc);
   f.fileName = "fahrsim-" + (host_.region.empty() ? std::string("map") : host_.region) + "-" + day + "-" + f.doc->id.substr(2, 6) + patch::patchFileEnding(*f.doc);
   if (host_.store) f.stored = host_.store->put(*f.doc, host_.region);
-  if (download) f.saved = plat::saveFile(f.fileName, f.doc->sections.empty() ? "application/json" : "application/octet-stream", f.file);
+  if (download) f.saved = plat::saveFile(f.fileName, patch::patchFileEnding(*f.doc) == ".fspatch.json" ? "application/json" : "application/octet-stream", f.file);
   // from now on it is one of the player's patches like the others (the same id: it takes the session's place)
   if (host_.patches) {
     // (lane C: the world stays as it is – the session's operations are in force already –, and what the applier said
