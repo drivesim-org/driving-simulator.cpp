@@ -252,6 +252,96 @@ int main() {
       CHECK(model, "the model in the baked tile, with its size");
     }
   }
+  // --- (lane H) a taper rule at a joint whose road reaches into the next chunk: the rule is not baked (it lives in the
+  //     patch left beside the part); the map with the part has the taper on the road whichever chunk comes first; and
+  //     the proof would see a part whose two copies of a road differ ---
+  {
+    // A 100 m west of the border of two chunks, the joint N 100 m east of it and B 300 m east.  E0 A → N, three lanes;
+    // E1 N → B, two.
+    const int cw = gridIndex(100, CHUNK), cz = gridIndex(300, CHUNK);
+    const double X = gridStart(cw + 1, CHUNK);
+    const std::string KW = tileKey(cw, cz), KE = tileKey(cw + 1, cz);
+    WorldChunkJson c0, c1;
+    const auto nodeAt = [](double x, std::vector<int> arms) {
+      NodeJson n;
+      n.x = x;
+      n.z = 300;
+      n.y = 50;
+      for (int e : arms) {
+        n.arms.push_back(ArmJson{e, ROLE_NONE, -1, 0});
+        n.fr.push_back(0);
+      }
+      return n;
+    };
+    const auto road = [](int a, int b, double x0, double x1, double w, int lanesF) {
+      EdgeJson e;
+      e.a = a;
+      e.b = b;
+      e.c = PRIMARY;
+      e.q = packEdgePoints({x0, 50, 300, (x0 + x1) / 2, 50, 300, x1, 50, 300});
+      e.lf = lanesF;
+      e.lb = 1;
+      e.lw = 3.25;
+      e.w = w;
+      e.mf = e.mb = 100;
+      return e;
+    };
+    EdgeJson e0 = road(0, 1, X - 100, X + 100, 9.75, 2), e1 = road(1, 2, X + 100, X + 300, 6.5, 1);
+    e0.cb = 2;
+    e1.ca = 2;
+    c0.nodes = {{0, nodeAt(X - 100, {0})}};
+    c0.edges = {{0, e0}};
+    c1.nodes = {{1, nodeAt(X + 100, {0, 1})}, {2, nodeAt(X + 300, {1})}};
+    c1.edges = {{0, e0}, {1, e1}};
+    MapIndexJson index;
+    index.version = 2;
+    index.meta.name = "two chunks";
+    index.meta.generated = BUILD;
+    index.tiles = GridSet::of({}).toJSON();
+    index.chunks = GridSet::of({{cw, cz}, {cw + 1, cz}}).toJSON();
+    index.nodes = 3;
+    index.edges = 2;
+    auto two = std::make_shared<MemoryFiles>();
+    two->files["map.json"] = jsonText(index);
+    two->files["w/" + KW + ".json.gz"] = jsonText(c0);
+    two->files["w/" + KE + ".json.gz"] = jsonText(c1);
+    const std::string x0 = std::to_string(X + 150), x1 = std::to_string(X + 350);
+    std::shared_ptr<patch::PatchDoc> p = patchOf("p-taper001", R"({"op":"area","id":"a","p":[)" + x0 + ",250," + x1 + ",250," + x1 + ",350," + x0 + R"(,350],"rule":{"zone":30}},
+      {"op":"rule","id":"r","k":"gen.taper","v":30})");
+    BakeOptions o;
+    o.n = 1;
+    o.file = "parts/1.tar";
+    const BakeResult r = plat::native::wait(bake(two, {p}, o));
+    CHECK(r.ok && at(r, true) == "1" && r.rest.size() == 1, "the area's zone baked, the taper rule left beside the part: baked '%s', left '%s'", at(r, false).c_str(), at(r, true).c_str());
+    const std::string diff = plat::native::wait(proveBake(two, {p}, r));
+    CHECK(diff.empty(), "proven:\n%s", diff.c_str());
+    // the map with the part, the rest beside it: the chunk without the joint first – and the other way round
+    for (const bool westFirst : {true, false}) {
+      std::vector<std::shared_ptr<const patch::PatchDoc>> rest(r.rest.begin(), r.rest.end());
+      std::shared_ptr<BakeWorld> w = plat::native::wait(BakeWorld::open(filesWithPart(two, r), rest));
+      plat::native::wait(w->loadAround(westFirst ? X - 100 : X + 300, 300, 50));
+      plat::native::wait(w->loadAround(westFirst ? X + 300 : X - 100, 300, 50));
+      plat::native::wait(plat::sleep(5));
+      const Edge* a = w->map->world.edges[0];
+      const Edge* b = w->map->world.edges[1];
+      CHECK(a && b && std::abs(a->cutB - 15) < 0.01 && std::abs(b->cutA - 15) < 0.01, "%s first: 15 m of taper on both roads (%g, %g)", westFirst ? "the chunk without the joint" : "the joint's chunk",
+            a ? a->cutB : -1, b ? b->cutA : -1);
+    }
+    // a part whose two copies of a road differ (as a taper baked in the joint's chunk alone would make it): the proof sees it
+    BakeResult bad = r;
+    for (TarFile& t : bad.files)
+      if (t.path == "w/" + KE + ".json.gz") {
+        WorldChunkJson c;
+        if (!parseWorldChunkJson(jsonTextOf(plat::gunzip(t.data)), c)) continue;
+        for (auto& [id, e] : c.edges)
+          if (id == 0) e.cb = 15;
+        const std::string text = jsonText(c);
+        t.data = gzipBytes(Bytes(text.begin(), text.end()));
+      }
+    const bool hasEast = std::find(bad.chunksWritten.begin(), bad.chunksWritten.end(), KE) != bad.chunksWritten.end();
+    const std::string caught = plat::native::wait(proveBake(two, {p}, bad));
+    CHECK(hasEast && caught.find("its copies in the chunks " + std::min(KW, KE) + " and " + std::max(KW, KE) + " differ") != std::string::npos, "the proof sees the copies differ:\n%s", caught.c_str());
+  }
   if (failures) {
     std::printf("bake_test: %d failure(s)\n", failures);
     return 1;
