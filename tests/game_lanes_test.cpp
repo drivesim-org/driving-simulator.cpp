@@ -55,6 +55,17 @@ static int failures = 0;
 
 namespace {
 
+/** what the applier made of the operations of the work in progress (for a failure's log) */
+void report(ed::Editor& ed) {
+  const patch::Loaded* l = ed.host().patches ? ed.host().patches->byId(ed.session.id) : nullptr;
+  if (!l) return;
+  for (size_t i = 0; i < l->doc->ops.size() && i < l->report.size(); i++) {
+    const patch::Op& o = l->doc->ops[i];
+    if (l->report[i].state == patch::OpState::Applied) continue;
+    std::printf("  op %zu %s %s%s: state %d %s\n", i, o.op.c_str(), o.t.empty() ? o.k.c_str() : o.t.k.c_str(), o.t.p.empty() ? "" : (" " + o.t.p).c_str(), static_cast<int>(l->report[i].state), l->report[i].why.c_str());
+  }
+}
+
 int turnsOf(const Lane& lane) {
   int bits = 0;
   for (const Connector* c : lane.out) bits |= c->turn == TURN_STRAIGHT ? ed::TURN_BIT_STRAIGHT : c->turn == TURN_RIGHT ? ed::TURN_BIT_RIGHT : ed::TURN_BIT_LEFT;
@@ -253,8 +264,11 @@ int main() {
                                }),
               "a stretch of %s", road->name.c_str());
         settle();
+        report(ed);
         const Edge* part = ed.selected && ed.selected->ref.n >= 0 ? world.edges[ed.selected->ref.n] : nullptr;
-        CHECK(world.edges.count() == before + 2 && part && part->swL == 0 && std::abs(part->len - 30) < 1, "cut in three, the middle without (%zu → %zu, %.1f m)", before, world.edges.count(), part ? part->len : -1);
+        // (the loaded roads come and go with the chunks: the count is not compared)
+        (void)before;
+        CHECK(part && part->id != rid && part->swL == 0 && std::abs(part->len - 30) < 1, "the middle part selected, without a pavement on its left (%.1f m, %.2f m)", part ? part->len : -1, part ? part->swL : -1);
         CHECK(world.edges[rid] && std::abs(world.edges[rid]->len - 20) < 1 && world.edges[rid]->swL > 0, "the first part as it was");
       }
     }
@@ -287,6 +301,7 @@ int main() {
       CHECK(made || why == "short" || why == "close" || why == "chunk", "a roundabout, or a reason (%s)", why.c_str());
       if (made) {
         settle();
+        report(ed);
         int ring = 0, rb = 0;
         world.edgesInBox(jx - 40, jz - 40, jx + 40, jz + 40, [&](Edge& e) {
           if (!(e.flags & EF_ROUNDABOUT) || std::hypot(e.a->x - jx, e.a->z - jz) > 30) return;

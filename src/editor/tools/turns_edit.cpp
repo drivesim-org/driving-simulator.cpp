@@ -48,6 +48,24 @@ Json armsRecord(const Node& n, const std::vector<int>& roles, const std::vector<
   return out;
 }
 
+/**
+ * A road's ref for a part of it only – from `s0` to `s1` metres – as it is after a cut in the same step: its anchors
+ * and length those of the part (a map whose refs are not taken by their numbers finds the part by its place; the
+ * cut's other part has the same way's id).
+ */
+patch::Ref partRef(const patch::Ref& whole, const Edge& e, double s0, double s1) {
+  patch::Ref r = whole;
+  r.at.clear();
+  PolySample p;
+  for (double share : {0.25, 0.5, 0.75}) {
+    samplePolyline(e.pl, s0 + (s1 - s0) * share, p);
+    r.at.push_back(cm(p.x));
+    r.at.push_back(cm(p.z));
+  }
+  r.len = cm(s1 - s0);
+  return r;
+}
+
 std::vector<ArmJson> armsList(const Json& arms) {
   std::vector<ArmJson> out;
   for (const Json& j : arms.array) out.push_back(ArmJson{static_cast<int>(j.at("e").asNum()), static_cast<int>(j.at("r").asNum()), static_cast<int>(j.at("g").asNum()), j.at("sl").asNum()});
@@ -196,27 +214,28 @@ bool Editor::changeStretch(double s0, double s1, const std::function<Json(const 
   Step s;
   s.label = "ed.step.stretch";
   s.what = road.label;
-  patch::Ref target = roadRef(*e);
-  const patch::Ref whole = target;
-  // (the far cut first: the road keeps the part before it, and the near cut is on that part)
-  if (cut1) {
+  const patch::Ref whole = roadRef(*e);
+  patch::Ref target = whole;
+  // (each cut names the part it cuts as that part is then: the near cut first on the whole road – it keeps the part
+  // before it –, the far cut on the part after it, which a patch names by its own name)
+  const auto split = [&](const patch::Ref& t, double at) {
     patch::Op o;
     o.op = "split";
     o.id = session.newThingId();
-    o.t = whole;
-    o.v = one("s", Json(s1));
+    o.t = t;
+    o.v = one("s", Json(cm(at)));
+    patch::Ref made;
+    made.k = "edge";
+    made.p = session.id + ":" + o.id;
     s.ops.push_back(std::move(o));
-  }
+    return made;
+  };
   if (cut0) {
-    patch::Op o;
-    o.op = "split";
-    o.id = session.newThingId();
-    o.t = whole;
-    o.v = one("s", Json(s0));
-    target = patch::Ref();
-    target.k = "edge";
-    target.p = session.id + ":" + o.id;
-    s.ops.push_back(std::move(o));
+    target = split(whole, s0);
+    if (cut1) split(target, s1 - s0);
+  } else if (cut1) {
+    split(whole, s1);
+    target = partRef(whole, *e, 0, s1);
   }
   patch::Op o;
   o.op = "set";
@@ -363,7 +382,7 @@ bool Editor::makeRoundabout(std::string* why) {
     del.op = "del";
     if (c.arm->out) {
       // (the road keeps the part up to the cut: that is the one inside)
-      del.t = roadRef(e);
+      del.t = partRef(roadRef(e), e, 0, c.s);
     } else {
       del.t.k = "edge";
       del.t.p = session.id + ":" + cut.id;
