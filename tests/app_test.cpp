@@ -1,4 +1,4 @@
-// LINK: game render engine world core platform geo
+// LINK: game patch sim render engine world core platform geo
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * What every picture needs (src/game/app): the camera as the original makes it, the sky with its sun,
