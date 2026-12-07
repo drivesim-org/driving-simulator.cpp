@@ -169,7 +169,21 @@ the layout today.
      along the line again.
   Wilhelmsstraße alone (`RAILSOAK_AT=Wilhelms tools/t.sh railsoak_realmap_test`, `RAILSOAK_TRACE=<id>` / `-2`
   for one tram's steps / where trams leave their line): longest stand 169 s → 45 s, off the line at most 304 s →
-  103 s, 25 % → 6 % of the looks off the line.  Also as in 1.7.7: the buses' stops along each lane are looked up anew when the road network
+  103 s, 25 % → 6 % of the looks off the line.
+- **2.3.0: a tram stood a minute behind a car on its track** (`game_watchtram_test`, line 7 at piece 38: the side view
+  saw it stand).  The car stood in the 4.3 m gap of a dual carriageway (lane 5996) with the tram tracks in it, waiting
+  at the far line (right before left) with its body on the rails; the tram waited for the car until the traffic took
+  the car out as stuck (45 s).  The level crossings' "no room behind the tracks" (§ 19 Abs. 3 StVO) looked only for
+  standing cars beyond the tracks, not for the car's own wait at the line just behind them.  Now
+  (`Traffic::drive`, `LevelCrossings::tracksOn`, `Traffic::wayOnFree`): tracks on the car's lane or on the lane after
+  its next junction, with less than a car length and a metre between them and that lane's line – the car goes onto
+  them only when it may go on at that line too, else it waits before them (or before its own junction).  And a car a
+  tram stands before all the same (`RailTraffic::waitsFor` → `Traffic::railWaits` → `TrafficCar::clearTracks`) takes
+  the first safe gap at its junction without waiting out its patience.  `RailVehicle::blockedKind` / `blockedId` /
+  `blockedX` … say what a rail vehicle stands for (the test logs it, with the car's junction or the person's doings –
+  `Crowd::describe`).  Test: `levelcrossing_test` (tracksInTheGap).  Seen once and not explained yet: the tram stood
+  four minutes for a person 1.2 m from the middle of its track on piece 52 (before Oberzwehren Mitte), CI run
+  47899498892 – the test now logs what that person is doing.  Also as in 1.7.7: the buses' stops along each lane are looked up anew when the road network
   changes (`laneStops.clear()`, game.ts:6480).
 
 ### Issue #6 of the 2.2.2 playtest (items 1, 9 and 11)

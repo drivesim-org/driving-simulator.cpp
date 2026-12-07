@@ -207,6 +207,104 @@ void noRoomBehind() {
   ok(car.lane != &fwd || car.s > along(fwd, AT + 10), "then over");
 }
 
+/**
+ * (2.3.0) Tram tracks in the gap of a dual carriageway's middle: a car that has to give way at the far side waits before
+ * the gap, not on the rails.  (The real map: a tram of line 7 stood a minute behind a car that waited there.)
+ *   0 (0,0) ── 1 (200,0) ─ gap with the tracks ─ 2 (216,0) ── 3 (400,0); a stub north at 1; at 2 the priority road
+ *   5 (216,-150) → 6 (216,150), which the cars from the gap give way to.
+ */
+void tracksInTheGap() {
+  test("§ 19 Abs. 3 StVO: tracks just before a junction it must give way at – the car waits before them, not on the rails");
+  const std::vector<std::pair<double, double>> pts = {{0, 0}, {200, 0}, {216, 0}, {400, 0}, {200, 150}, {216, -150}, {216, 150}};
+  std::vector<NodeJson> nodes;
+  for (const auto& [x, z] : pts) {
+    NodeJson n;
+    n.x = x;
+    n.y = 100;
+    n.z = z;
+    n.t = CTRL_NONE;
+    nodes.push_back(n);
+  }
+  const std::vector<std::pair<int, int>> ends = {{0, 1}, {1, 2}, {2, 3}, {1, 4}, {5, 2}, {2, 6}};
+  std::vector<EdgeJson> edges;
+  for (size_t i = 0; i < ends.size(); i++) {
+    EdgeJson e;
+    e.a = ends[i].first;
+    e.b = ends[i].second;
+    e.c = RESIDENTIAL;
+    e.n = "Road " + std::to_string(i);
+    e.p = roads::straightPoints(nodes[static_cast<size_t>(e.a)], nodes[static_cast<size_t>(e.b)]);
+    e.lf = 1;
+    e.lb = 1;
+    e.lw = 2.75;
+    e.w = 5.5;
+    e.mf = 50;
+    e.mb = 50;
+    e.f = EF_URBAN;
+    edges.push_back(e);
+  }
+  roads::linkArms(nodes, edges, [](size_t) { return ROLE_NONE; }, false);
+  // (at 2: the gap and the road on give way, the road from south to north has the right of way)
+  for (ArmJson& a : nodes[2].arms) a.r = a.e == 4 || a.e == 5 ? ROLE_PRIORITY : ROLE_YIELD;
+  for (ArmJson& a : nodes[1].arms) a.r = ROLE_PRIORITY;
+  LNet net;
+  net.json.version = 1;
+  net.json.meta.name = "Tracks in the gap";
+  net.json.meta.minX = -3000;
+  net.json.meta.maxX = 3000;
+  net.json.meta.minZ = -3000;
+  net.json.meta.maxZ = 3000;
+  net.json.meta.tileSize = 500;
+  net.json.nodes = nodes;
+  net.json.edges = edges;
+  CrossingJson x;
+  x.e = 1;
+  x.s = 8;
+  x.k = XING_TRAM;
+  x.w = 2;
+  net.json.crossings = {x};
+  computeAllCuts(net.json);
+  net.world = std::make_unique<World>(net.json);
+  net.lanes = std::make_unique<LaneGraph>(*net.world);
+  SignalSystem signals(net.world->signals);
+  Traffic traffic(*net.world, *net.lanes, signals);
+  traffic.targetCount = 0;
+  traffic.spawnRadius = 5000;
+  LevelCrossings lx(*net.world, traffic);
+  traffic.levelCrossings = &lx;
+  lx.refresh();
+  FS_OK(lx.list.size() == 1);
+  Lane& in = *net.lanes->edgeLanes[0]->fwd[0];
+  Lane& gap = *net.lanes->edgeLanes[1]->fwd[0];
+  const std::optional<LevelCrossings::TracksOn> te = lx.tracksOn(gap);
+  ok(te && gap.len - te->end < 5, "the gap: " + toFixed(gap.len, 1) + " m, the tracks end " + (te ? toFixed(te->end, 1) : std::string("–")) + " m into it");
+  // (the player comes along the priority road towards the junction, all the while: the car from the gap must give way)
+  PlayerState player{.x = 216, .y = 100, .z = -40, .yaw = PI, .speed = 9, .length = 4.3, .width = 1.8};
+  TrafficCar& car = *traffic.addCar(in, along(in, 150));
+  car.v = 10;
+  const int64_t id = car.id;
+  bool onGap = false;
+  for (double t = 0; t < 25; t += DT) {
+    traffic.update(DT, player);
+    const TrafficCar* c = nullptr;
+    for (const TrafficCar* o : traffic.cars)
+      if (o->id == id) c = o;
+    if (c && c->lane == &gap) onGap = true;
+  }
+  const TrafficCar* c = nullptr;
+  for (const TrafficCar* o : traffic.cars)
+    if (o->id == id) c = o;
+  ok(c && !onGap && c->lane == &in && c->v < 0.3, std::string("waited before the gap with the tracks") + (c ? " (on lane " + jsStr(c->lane ? c->lane->id : -1) + " at " + toFixed(c->s, 1) + ")" : ": gone"));
+  // the road is free: over the tracks and the junction in one go
+  bool past = false;
+  for (double t = 0; t < 20 && !past; t += DT) {
+    traffic.update(DT, WATCHER);
+    for (const TrafficCar* o : traffic.cars)
+      if (o->id == id && o->lane == net.lanes->edgeLanes[2]->fwd[0]) past = true;
+  }
+  ok(past, "then on over the tracks and the junction");
+}
+
 /** flat land at the height of the roads */
 class Flat : public TerrainSource {
  public:
@@ -362,6 +460,7 @@ int main() {
   oneInstallation();
   carWaits();
   noRoomBehind();
+  tracksInTheGap();
   theAutopilot();
   playerFaults();
   signs();

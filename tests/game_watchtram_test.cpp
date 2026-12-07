@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -151,17 +152,75 @@ int main() {
     return best;
   };
 
-  /** (for a failure's log: where the tram watched is and why it stands, every ten seconds) */
+  /** what the tram stands for (RailVehicle::blockedKind), with what is known of it */
+  const auto blocker = [&](const RailVehicle& f) {
+    char buf[600];
+    if (!f.blocked) return std::string("nothing");
+    const char* kinds[] = {"?", "the player", "a car", "a person", "a rail vehicle"};
+    int w = std::snprintf(buf, sizeof buf, "%s %.1f m ahead at %.1f, %.1f", kinds[std::clamp(f.blockedKind, 0, 4)], f.blockedIn, f.blockedX, f.blockedZ);
+    if (f.blockedKind == 2) {
+      const TrafficCar* best = nullptr;
+      double bd = 2;
+      for (const TrafficCar* c : game.traffic->cars)
+        if (std::hypot(c->x - f.blockedX, c->z - f.blockedZ) < bd) {
+          bd = std::hypot(c->x - f.blockedX, c->z - f.blockedZ);
+          best = c;
+        }
+      if (best)
+        std::snprintf(buf + w, sizeof buf - static_cast<size_t>(w), " (car %lld, %.1f m/s, lane %d at %.1f of %.1f, waited %.0f s, at the line %d, stuck %.0f s%s)",
+                      static_cast<long long>(best->id), best->v, best->lane ? best->lane->id : -1, best->s, best->lane ? best->lane->len : 0.0, best->waited,
+                      best->stoppedAtLine, best->stuck, best->bus ? ", a bus" : "");
+      else std::snprintf(buf + w, sizeof buf - static_cast<size_t>(w), " (no car there: a march?)");
+      // (and what it waits for at the end of its lane: the junction's control, its arm's role and light, the turn)
+      if (best && best->lane && best->lane->to && best->lane->armTo) {
+        const Lane& l = *best->lane;
+        const int light = l.to->sc >= 0 && l.armTo->sg >= 0 ? game.signals->get(l.to->sc, l.armTo->sg) : -1;
+        int tram = 0;
+        for (const CrossingJson& x : l.edge->xings) tram += x.k == XING_TRAM || x.k == XING_RAIL;
+        const size_t used = std::strlen(buf);
+        std::snprintf(buf + used, sizeof buf - used, " [junction ctrl %d, role %d, light %d, turn %d, %zu conflicts, %d level crossings on its road, yielding %.0f s, merge %d]",
+                      l.to->ctrl, l.armTo->role, light, best->next ? best->next->turn : -1, best->next ? best->next->conflicts.size() : 0, tram, best->yieldWait,
+                      best->merge != nullptr);
+      }
+    } else if (f.blockedKind == 3 && game.traffic->crowd) {
+      for (const Walker* q : game.traffic->crowd->people())
+        if (std::hypot(q->x - f.blockedX, q->z - f.blockedZ) < 0.01) {
+          std::snprintf(buf + w, sizeof buf - static_cast<size_t>(w), " (%s)", game.traffic->crowd->describe(*q).c_str());
+          break;
+        }
+    } else if (f.blockedKind == 4) {
+      const RailVehicle* o = game.rail->byId(f.blockedId);
+      if (o)
+        std::snprintf(buf + w, sizeof buf - static_cast<size_t>(w), " (tram %d piece %d at %.1f dir %d, %.1f m/s, dwell %.0f, blocked %d)", o->id, o->path, o->s, o->dir,
+                      o->speed, o->dwell, o->blocked);
+    }
+    return std::string(buf);
+  };
+  /** how long the tram watched has stood for something in its way (s), and the longest such stand */
+  double standing = 0, longestStand = 0;
+  std::string longestWhy;
+  /** (for a failure's log: where the tram watched is and why it stands – every ten seconds, and when it has stood five) */
   const auto note = [&](const char* phase, int i) {
-    if (i % 450) return;
     const RailVehicle* f = followed();
+    const double dt = (n % 2) ? 1.0 / 60 : 1.0 / 30;
+    if (f && f->blocked && f->speed < 0.3 && f->dwell <= 0) {
+      standing += dt;
+      if (standing > longestStand) {
+        longestStand = standing;
+        longestWhy = blocker(*f);
+      }
+      if (std::fmod(standing, 10) < dt && standing > 5) std::printf("  %s %3d s: standing %.0f s for %s\n", phase, i / 45, standing, blocker(*f).c_str());
+    } else {
+      standing = 0;
+    }
+    if (i % 450) return;
     if (!f) {
       std::printf("  %s %3d s: no tram\n", phase, i / 45);
       return;
     }
-    std::printf("  %s %3d s: tram %d piece %d at %.1f dir %d, %.1f m/s, dwell %.0f, blocked %d, nose to nose %.0f s, line %d:%d, way %zu pieces, retire %d\n",
-                phase, i / 45, f->id, f->path, f->s, f->dir, f->speed, f->dwell, f->blocked, f->headOnT, f->line ? f->line->index : -1, f->line ? f->line->k : -1,
-                f->route ? f->route->size() : 0, f->retire);
+    std::printf("  %s %3d s: tram %d piece %d at %.1f dir %d, %.1f m/s, dwell %.0f, nose to nose %.0f s, line %d:%d, way %zu pieces, retire %d; in its way: %s\n",
+                phase, i / 45, f->id, f->path, f->s, f->dir, f->speed, f->dwell, f->headOnT, f->line ? f->line->index : -1, f->line ? f->line->k : -1,
+                f->route ? f->route->size() : 0, f->retire, blocker(*f).c_str());
   };
 
   // ---- watching: the same tram all along, no jumps, no waiting at a place where no tram is
@@ -248,11 +307,19 @@ int main() {
     game.debugLook = std::array<double, 2>{M_PI / 2, 0};
     // (the camera comes round first)
     for (int i = 0; i < 45 * 4; i++) picture();
+    // (a tram waits now and then – at a stop, a red light, behind a car turning across its track: the look from the
+    //  side begins when it runs, within a minute, and lasts until it has run 15 s, two minutes at most)
+    for (int i = 0; i < 45 * 60 && game.watcher; i++) {
+      const RailVehicle* f = followed();
+      if (f && std::abs(f->speed) > 3) break;
+      picture();
+      note("side (waiting)", i);
+    }
     double worstShake = 0, sumShake = 0, minUp = 1e9, maxUp = -1e9;
     int frames = 0, moving = 0;
     std::optional<double> lastX, lastDx;
     const Camera& cam = *game.app.camera;
-    for (int i = 0; i < 45 * 30 && game.watcher; i++) {
+    for (int i = 0; i < 45 * 120 && moving < 45 * 15 && game.watcher; i++) {
       picture();
       note("side", i);
       const RailVehicle* f = followed();
@@ -292,6 +359,10 @@ int main() {
     CHECK(worstShake < 0.5, "the tram shook in the picture by up to %.2f px a picture", worstShake);
     CHECK(maxUp - minUp < 1.5 && minUp > 1, "the camera dived: %.1f … %.1f m above the tram", minUp, maxUp);
   }
+
+  // a tram does not stand long for something in its way (a car queued on its track, a person, another tram)
+  std::printf("the longest the tram watched stood for something in its way: %.0f s (%s)\n", longestStand, longestWhy.c_str());
+  CHECK(longestStand < 60, "the tram stood %.0f s for %s", longestStand, longestWhy.c_str());
 
   if (failures) {
     std::printf("%d failed\n", failures);

@@ -200,6 +200,17 @@ class LevelCrossings {
   /** The installations on a road (null: none). */
   const std::vector<LevelCrossing*>* on(const Edge& edge) const;
 
+  /** (2.3.0) The tracks on a lane: where to stop before them (the stop point of the first) and where the danger area of the last ends, in metres from the lane's start. */
+  struct TracksOn {
+    double stop = 0;
+    double end = 0;
+  };
+  /**
+   * (2.3.0) The tracks that cross `lane` – null where none does.  (The traffic does not drive onto tracks just before
+   * a junction where it would have to wait with its tail on them: Traffic::drive.)
+   */
+  std::optional<TracksOn> tracksOn(const Lane& lane) const;
+
   /** The installation a crossing of the map belongs to. */
   LevelCrossing* of(const CrossingJson& x) const;
 

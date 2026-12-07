@@ -1203,6 +1203,12 @@ void Traffic::update(double dt, const PlayerState& player) {
     levelCrossings->player = &player;
     levelCrossings->update(dt, player.x, player.z);
   }
+  // (2.3.0) the cars a tram waits for on its track
+  for (TrafficCar* car : cars) {
+    car->clearTracks = false;
+    for (const std::array<double, 2>& w : railWaits)
+      if (std::abs(w[0] - car->x) < 0.6 && std::abs(w[1] - car->z) < 0.6) car->clearTracks = true;
+  }
   // the roadworks and closures of the day: who is in or before each zone – and their fences, barriers and crowds are in the way, too
   if (roadEvents) roadEvents->step(dt, cars, player);
   const std::vector<PlayerState*>& obstacles_ = roadEvents ? roadEvents->withBlocks(obstacles, player) : obstacles;
@@ -1425,12 +1431,13 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
         } else if (yielding || node.ctrl == CTRL_RBL) {
           // only decide close to the line; approach at a speed that still allows stopping
           if (distToLine < 28) {
-            const bool ok = mayEnter(car, *next, jsMax(distToLine, 0), player);
+            // ((2.3.0) standing on a tram's track with the tram waiting: the first gap that is safe, however tight)
+            const bool ok = mayEnter(car, *next, jsMax(distToLine, 0), player, car.clearTracks);
             if (!ok) {
               mustStop = true;
               yieldingNow = true;
               // stalemate (everybody waits for somebody): after a while creep through
-              const double patience = node.ctrl == CTRL_RBL ? 6 + static_cast<double>(car.id % 5) : 10 + static_cast<double>(car.id % 7);
+              const double patience = car.clearTracks ? 0 : node.ctrl == CTRL_RBL ? 6 + static_cast<double>(car.id % 5) : 10 + static_cast<double>(car.id % 7);
               if (car.yieldWait > patience && junctionEmpty(*next) && mayEnter(car, *next, jsMax(distToLine, 0), player, true)) mustStop = false;
             }
           } else if (role != ROLE_PRIORITY) {
@@ -1540,6 +1547,24 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   if (lx && lx->stop < stopDist) {
     stopDist = lx->stop;
     car.stuck = 0;
+  }
+  // (2.3.0) tracks just before the line of a junction – less than a car length between the two (a tram in the middle of
+  // a dual carriageway, the gap in it hardly a car long): it goes onto them only when it may go on over that junction
+  // too, else it waits before them (or before the junction before them) – nobody stops on the rails, § 19 Abs. 3 StVO.
+  // (On the real map a tram stood a minute behind a car that waited in such a gap with its tail on the rails.)
+  if (lane && levelCrossings) {
+    const double front = car.s + car.length / 2;
+    // (not the impatience of a long wait at its own line: that took the gap here and then waited on the rails for the
+    //  next line, where its patience starts anew – only after a long while, to end a stalemate)
+    const bool impatient = car.waited > 40 + static_cast<double>(car.id % 7);
+    const auto keepClear = [&](Lane& l, double base, double atMost) {
+      const std::optional<LevelCrossings::TracksOn> t = levelCrossings->tracksOn(l);
+      if (!t || base + t->stop < -0.6 || l.len - t->end >= car.length + 1) return;
+      if (wayOnFree(car, l, base + l.len, player, impatient)) return;
+      stopDist = jsMin(stopDist, jsMax(0, jsMin(base + t->stop, atMost)));
+    };
+    keepClear(*lane, -front, JS_INF);
+    if (car.next && car.next->to && lane->len - front < 40) keepClear(*car.next->to, lane->len - front + car.next->len, jsMax(0, lane->len - front));
   }
   if (stopDist < JS_INF) {
     brakeFor(stopDist + 0.4, 0, 0.6);
@@ -1755,6 +1780,21 @@ double Traffic::wayYaw(TrafficCar& car, double h) {
   if (on) tmp2 = samplePolyline(on->pl, car.s + h - l->len, tmp2);
   else tmp2 = lanePoint(*l, car.s + h, tmp2);
   return chordYaw(ax, az, tmp2.x, tmp2.z);
+}
+
+bool Traffic::wayOnFree(TrafficCar& car, Lane& lane, double dist, const PlayerState& player, bool impatient) {
+  if (!lane.to || !lane.armTo) return true;
+  const Node& node = *lane.to;
+  const Arm& arm = *lane.armTo;
+  if (arm.sg >= 0 && node.sc >= 0) {
+    const int st = signals.get(node.sc, arm.sg);
+    if (st == SIG_RED || st == SIG_RED_AMBER || st == SIG_AMBER) return false;
+  }
+  for (Connector* c : lane.out) {
+    if (node.arms.size() <= 2 && c->conflicts.empty()) continue;
+    if (boxBlocked(*c) || !mayEnter(car, *c, dist, player, impatient)) return false;
+  }
+  return true;
 }
 
 bool Traffic::boxBlocked(Connector& c) {

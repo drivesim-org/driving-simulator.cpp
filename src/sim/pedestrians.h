@@ -195,6 +195,8 @@ class Crowd {
 
   /** Everybody (for the traffic, the picture, the replay). */
   const std::vector<Walker*>& people();
+  /** (2.3.0, for a test's log) what somebody of the crowd is doing: their mode, pause, goal, next step, crossing */
+  std::string describe(const Walker& w) const;
   /** Nobody any more (a new drive, a jump elsewhere). */
   void clear();
   /** Roads taken out of the network: whoever is on them (or going there) goes too. */

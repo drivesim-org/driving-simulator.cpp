@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "core/js.h"
 #include "sim/hooks.h"
@@ -328,6 +329,15 @@ Crowd::~Crowd() = default;
 const std::vector<Walker*>& Crowd::people() {
   walkers_.assign(all.begin(), all.end());
   return walkers_;
+}
+
+std::string Crowd::describe(const Walker& w) const {
+  const Person& p = static_cast<const Person&>(w);
+  char buf[200];
+  std::snprintf(buf, sizeof buf, "person %d: %s, mode %d, pause %d, goal %d, next %d, %.1f m/s, waited %.0f s, on edge %d side %d at %.1f (frac %.2f)%s", p.id,
+                p.state.c_str(), p.mode, p.pause, p.goal, p.next, p.speed, p.waited, p.edge ? p.edge->id : -1, p.side, p.s, p.frac,
+                p.crossing ? ", at a crossing" : "");
+  return buf;
 }
 
 void Crowd::clear() {

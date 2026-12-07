@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -93,6 +94,8 @@ struct TrafficCar {
   double stuck = 0;
   /** set while the player's car is the reason for braking */
   double blockedByPlayer = 0;
+  /** (2.3.0) a tram stands before it, waiting for it to clear the tracks: at its junction it takes the first safe gap, without waiting out its patience */
+  bool clearTracks = false;
   /**
    * How the player's car came to be in this one's way: the time gap (s) at
    * which it was first seen there (Infinity while it is not), and for how
@@ -274,6 +277,8 @@ class Traffic {
   const std::unique_ptr<Narrowings> narrowings;
   /** the level crossings: waiting while their lights are on or a train comes, never stopping on the tracks (src/sim/levelcrossing – null: none) */
   LevelCrossings* levelCrossings = nullptr;
+  /** (2.3.0) where trams stand, waiting for a car on their track (RailTraffic::waitsFor, set by the game each step): that car clears the tracks */
+  std::vector<std::array<double, 2>> railWaits;
   /** deer and wild boar crossing the country roads at dusk: the cars brake for them (src/sim/wildlife – null: none) */
   Wildlife* wild = nullptr;
   /**
@@ -576,6 +581,12 @@ class Traffic {
   double wayYaw(TrafficCar& car, double h);
   /** Is a car inside the junction on a path that crosses or joins connector `c` ahead of its conflict point? */
   bool boxBlocked(Connector& c);
+  /**
+   * (2.3.0) May `car`, `dist` metres before the line at the end of `lane`, go on there without waiting – its light not
+   * red, nobody it has to give way to coming (Traffic::mayEnter for each way on)?  Asked before tracks that lie just
+   * in front of that line: nobody stops on the rails (§ 19 Abs. 3 StVO).
+   */
+  bool wayOnFree(TrafficCar& car, Lane& lane, double dist, const PlayerState& player, bool impatient);
   bool junctionEmpty(Connector& c);
 
   // --- pedestrians (src/sim/pedestrians) ---------------------------------------

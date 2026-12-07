@@ -13,6 +13,7 @@
  */
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -212,6 +213,11 @@ struct RailVehicle {
    * or, where that cannot be and the player is not near, it is taken out – the timetable puts its trip in again.)
    */
   double headOnT = 0;
+  /** what it stands for when `blocked` (for a log, a test): 0 nothing, 1 the player, 2 a car of the traffic (or a
+   * march on the street), 3 a person on foot, 4 another rail vehicle (`blockedId`) – and where that is */
+  int blockedKind = 0;
+  int blockedId = 0;
+  double blockedX = 0, blockedZ = 0, blockedIn = 0;
 };
 
 /** how long the doors of a tram take to open or to close (s) */
@@ -424,6 +430,9 @@ class RailTraffic {
    */
   std::optional<RailLineAt> assignLine(RailVehicle& v, const std::string& prefer = "");
 
+  /** (2.3.0) Where the cars are that trams stand before, waiting for them to clear the track (the traffic's railWaits). */
+  void waitsFor(std::vector<std::array<double, 2>>& out) const;
+
   /**
    * The way over the tracks from the piece `path` (run in direction `dir`)
    * to the piece `to` – the shortest, at most `reach` metres, without sharp
@@ -564,6 +573,8 @@ class RailTraffic {
   /** (2.2.0: whose the points of trackPoints in a step's obstacles are – their vehicles' ids –, and where they begin) */
   std::vector<int> pointOwners_;
   size_t firstPoint_ = 0;
+  /** (where the cars of the traffic and the people begin among the obstacles of the vehicle stepped: RailVehicle::blockedKind) */
+  size_t firstOther_ = 2, firstPerson_ = 2;
   /** (the crossings found ahead in a look along the way) */
   std::vector<std::pair<int, double>> xs_;
   /** is any car of `w` on the crossing? */
