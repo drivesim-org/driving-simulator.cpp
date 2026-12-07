@@ -334,7 +334,7 @@ optional `"id"` (unique in the patch, needed to be referred to), `"note"`, `"src
 | `split`, `join` | cut an edge at a station into two (a new node), or make two edges at a plain joint one | `{"op":"split","t":{edge},"s":64.2,"id":"18"}` |
 | `weld`, `unweld` | make two nodes one junction / detach an arm into a node of its own | |
 | `area` | a polygon (or a list of tile cells) with a rule, applied to whatever lies in it – now and after a rebuild | `{"op":"area","id":"20","p":[[x,z],…],"rule":{"zone":30}}` |
-| `raster` | cells of a tile's height or cover raster: a section of deltas (`hgt:<tile>`), or a brush list | `{"op":"raster","tile":"343_400","what":"hgt","in":"hgt:343_400"}` |
+| `raster` | cells of a tile's height raster: the change of a rectangle of its grid in centimetres, `CODING_GRID`, base64 in `d` – in the container the section `hgt:<tile>:<n>` named by `in` (as built R5: 5.8; the cover is changed by `area` rules, S7) | `{"op":"raster","t":{"k":"tile","tile":"343_400"},"k":"hgt","v":{"i":12,"j":40,"w":9,"h":7,"d":"…"}}` |
 | `rule` | a world-wide or map-wide parameter | `{"op":"rule","k":"gen.grassClearance","v":0.6}` |
 | `content` | game content: a lesson, a route, a test place, an event rule, a price, a note | `{"op":"content","k":"route","id":"21","v":{…}}` |
 
@@ -1007,9 +1007,10 @@ trees and parked cars of build-outs and medians (things of the tiles' lists: the
 `roadextras.ts` (it derives `cm`, `mk`, `bo` from OpenStreetMap tags when the map is built – the game reads its
 results from the records; nothing to make anew), the beacons and shrub beds of build-outs (structures: the baked ones
 stay), the parapets' collision walls (the tile's list), the **terrain's conforming to a wider road** – the terrain is
-the tile's baked height raster; changing it at run time is slice R5's raster op, not done: a road made wider on a
-slope has the terrain's own edge where the map put it (a verge may be buried or float by a few centimetres up to the
-height difference across the new width) until the patch is baked into a modified part (T1) or R5 is built –, and
+the tile's baked height raster; R5 changes it at run time (5.8 "As built (R5)") but nothing calls it when a road is
+made wider: a road made wider on a slope has the terrain's own edge where the map put it (a verge may be buried or
+float by a few centimetres up to the height difference across the new width) – "Sink the ground under this road" in
+its inspector, or the validator's `groundOverRoad`, lays it under the new width –, and
 time slicing (a change is meshed in one go; the sets are small).
 
 **At load** (a player who plays with a patch, the editor never opened): the applier keeps, for every road a patch
@@ -1072,7 +1073,9 @@ session: its steps and the cursor, written after every step – `src/editor/sess
 4.12) and `fahrsim2.editor.snap` (the snapping sheet – 4.8). At the next start `App::ownPatches` puts the stored
 patches of the region that are on, and the session in progress, into the map's set before the first chunk is read.
 
-Later, with the first patches that carry binary sections (R5 terrain, B4 assets): `plat::blobs()` – named byte
+(R5 as built: a patch with changes of the terrain is kept as JSON text with its numbers in base64 – a mountain is a
+few tens of kB, so localStorage still does.)  Later, with the first patches that carry large binary sections (B4
+assets): `plat::blobs()` – named byte
 blobs, IndexedDB in the browser, files in the app's folder natively – for `ed/patches/<id>`, `ed/assets/<hash>`
 (imported files, shared by patches) and `ed/stamps/<name>`; localStorage then keeps only the list.
 
@@ -1679,6 +1682,53 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   preview mesh first, applied on release as `raster` deltas over the tiles it covers. Options: roads keep their
   heights (cuttings and embankments appear) or follow. The far view (`far.bin`) is not rebuilt by the game – a
   mountain is visible from afar only after a bake (the bake tool re-runs the far build for the touched cells).
+  **As built (R5, 2.3.0, lane C;** `src/patch/terrain.{h,cpp}`, `src/render/terrainedit.{h,cpp}`,
+  `src/editor/tools/terrain.{h,cpp}`, `src/ui/editor/terrain.{h,cpp}`, `tests/editor_terrain_test.cpp`,
+  `tests/game_terrain_test.cpp`**):**
+  - *The operation:* `{"op":"raster","t":{"k":"tile","tile":"343_400"},"k":"hgt","v":{"i","j","w","h","d"}}` – the
+    change in whole centimetres (int16) of every point of a rectangle (columns `i`…, rows `j`…) of the tile's grid of
+    heights (`hgt`, 101 × 101 points 5 m apart on the real map), `d` the rectangle's numbers in the tiles' coding
+    `CODING_GRID`, base64.  In the container the numbers are the section `hgt:<tile>:<n>` and the operation says
+    `"in"` instead of `"d"` (`heightsToSections` / `heightsFromSections` in `packPatch` / `readPatch`); a patch with
+    such operations is saved as a container (`*.fspatch`), the device's store keeps it as JSON text with `d` inline.
+    Changes add up (3.4); compaction folds every change of a tile into one operation, and one that comes to nothing
+    goes (`compactHeights`).  `describe` names the tile and the need `terrain`.  Numbers that cannot be read: orphaned.
+  - *The applier* (`PatchSet::applyHeights`, called by `applyTile` before the lists): the sum of the tile's changes
+    on the heights as the file has them; where a height falls below the tile's lowest the grid's base
+    (`terrainMin`) moves down by whole steps.  The file's heights (and that step count) are kept behind the grid in
+    the same section, so `retile` makes the tile anew from them.  What stands on the ground – signs, small things,
+    trees, parked cars, within 1.5 m of the file's ground – goes up or down with it; what a patch puts there stands on
+    the new ground.  Live, `TileManager::retile` calls `reheightTile`: the tile's heights (the physics' ground,
+    `heightAt`; the water and the grass, which read them) and its terrain mesh follow – the corners are moved in
+    place (one array of positions and of normals, shared by the three detail levels), the mesh is not built again.
+  - *The brushes* (More → Terrain): raise / lower (0.1 … 2 m a dab), flatten (to a height picked by a tap, or the one
+    where the stroke begins), smooth (towards the mean of the neighbours) – gentle / medium / strong –, 6 … 100 m wide.
+    A drag is the brush's: a dab every 0.3 brush-radii along the way, each put into the tiles' heights at once (only
+    the touched rows of the touched tiles' meshes are moved: `refreshTerrainMesh`) – no step yet; lifted, the stroke
+    becomes one step (`TerrainChange` → one `raster` per tile); broken off, the heights go back.  A tap is one dab.
+  - *Mountains, hills, ramps:* "Mountain here" and a tap – dome (cos²), cone, rugged (value noise of a seed: the same
+    mountain in every game; the next one gets the next seed), 60 … 500 m across, 5 … 100 m high; "Hill inside an
+    outline" – corners tapped, Finish: highest where it lies deepest inside; "Ramp between two places" – two taps, the
+    ground between them laid on the straight slope from the one height to the other, as wide as the brush.
+  - *Roads keep or follow* (`RoadKeep`): by default a change fades to nothing towards every road – none on the
+    carriageway and its pavements (+0.5 m) and on junctions' areas (+3 m), all of it 6 m (`KEEP_BLEND`) further out;
+    bridges and tunnels keep nothing.  "Follow the ground": the roads selected (none selected: every road the change
+    reaches) take the change under them too, and in the same step their centre lines go up and down by it (`geom`)
+    and the junctions at their ends with them (`set` of x, y, z – a "move" in place, so their roads' ends follow);
+    their picture is made anew by R1.
+  - *A road's inspector:* "Sink the ground under this road" (`sinkUnder`): every grid point within the road's reach
+    (carriageway and pavements) and one grid step beyond is laid 5 cm below the road's surface there, further out the
+    ground may rise one in one – the triangles between a point on the road and one beside it cannot rise over the
+    pavement's edge.  "Lay the road onto the ground" (`followSelected`): a road kept while the ground round it changed
+    rises or falls by the change beside it (6 m beyond its pavements), with the ground under it and its junctions.
+  - *Validation* (lane D's `src/editor/validate.cpp`, blocks marked lane C): the finding `groundOverRoad` – the
+    terrain of a loaded tile more than 10 cm above a road's carriageway or pavement (sampled every 2.5 m at five
+    places across; not bridges, tunnels) – with the sure fix `sinkGround` (all the roads of a "fix all" in one step).
+    A tile's fingerprint includes its heights.  On the real map: Altenritter Straße at (951, −651).
+  - *Not yet:* the far view (`far.bin`) keeps the map's terrain until a bake; buildings (baked meshes) do not follow
+    a change of the ground under them; roads' own baked meshes are not conformed when a road is kept on a slope that
+    a ramp crosses (they keep their surface, the terrain blends to them); a brush preview of the forms (a mountain is
+    made at the tap, undo takes it back); `observed-terrain.json` (N6).
 - **Rails, stops, lines.** Track tool = the line tool on `rail` (kind tram/light/train, overhead wire); "one track ↔
   two" duplicates the path at the track distance and joins the ends with switches (or removes one and closes the
   joints); switches where paths meet. **New stop**: place on a track or a road; choose what it has – shelter, bench,
@@ -1969,7 +2019,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **R2 Cross-section editor** | the section strip, presets, width handles, parking strips, kerbs, verges, cycle lanes, **remove separation**, one-way ↔ two-way, lane counts, quick fixes | L | R1 (the strip and its model can be built before R1 lands) | 2.3.0 |
 | **R3 Lines and junctions** (junction view, zebras, calming ✔ – 5.5 "As built (R3)") | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |
 | **R4 Pavements, paths, parking fields** (✔ – 5.5, 5.7, 5.8 "as built (R4)"; left: driveways and lowered kerbs along a pavement) | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |
-| **R5 Terrain** | brushes, mountain, ramps, roads keep/follow, raster ops and sections | M–L | F2 | 2.3.0 |
+| **R5 Terrain** ✔ (5.8 "As built (R5)") | brushes, mountain, ramps, roads keep/follow, raster ops and sections; the ground sunk under a road, the validator's finding | M–L | F2 | 2.3.0 |
 | **R6 Validation** ✔ (4.8 "As built (R6)") | the findings table of 4.8 with fixes, "fix all on this road" | M | R2, R3 | 2.3.0 |
 | **T1 Bake tool, stage 1** | `fs_bake`: attributes, lists, rasters, masks, regenerated roads → a modified part; the port **reads** modified parts (the 2.2-list item "version picker / map parts" in its minimal form) | L | R1, S5 | 2.3.0 |
 | **B1 Buildings** | pick by ring, move/rotate/scale with facades re-laid, delete, colours/styles, roof types and forms, new house from a footprint on the picture | L | F, `worldgen/buildings` | 2.4.0 |
