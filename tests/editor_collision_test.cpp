@@ -204,7 +204,9 @@ void shapes() {
     for (const patch::Op& o : again.ops) add = add || (o.op == "add" && o.k == "collider" && o.v.at("shape").asStr() == "cyl");
     CHECK(add, "a post is an `add` of kind collider: %s", patch::patchText(again).c_str());
     auto game = std::make_shared<patch::PatchSet>();
-    game->add(std::make_shared<patch::PatchDoc>(again));
+    game->generated = BUILD;
+    // (the player's own: those of the map's index are what attach reads from it)
+    game->add(std::make_shared<patch::PatchDoc>(again), true);
     Place other(game);
     CHECK(game->collision(tileKey(IX + 1, IZ)) && hits(other, *game, east, 200, 0.1) && game->count(patch::OpState::Orphaned) == 0, "the game has the post (%s; %s; %d applied, %d pending; %s)", game->collision(tileKey(IX + 1, IZ)) ? "there" : "not there", game->reportText().c_str(),
           game->count(patch::OpState::Applied), game->count(patch::OpState::Pending), patch::patchText(again).c_str());
