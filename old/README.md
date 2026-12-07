@@ -13,12 +13,13 @@ here whole.  In 2.2.0 everything that today's code has replaced was taken out (i
   and its demo drive (`startDemo`).
 - `tests/reality_test.cpp`.
 
-## The translation checker
-- `src/i18n/check.*` – rules over all 28 languages (bidi marks, foreign digits, sentence ends, long words, Latin
-  words in other scripts …); today's `i18n_test` checks less.  Worth carrying over.
-
-## Tests that today's tree has no counterpart for (a checklist of what still lacks a test)
-- `tests/*_test.cpp` – actors, address, app, bigmap, car, carBody, hud, instruments, mirrors, nav, playtest, props,
-  signs, sky, tiles, yardtask; `ce_test.cpp` and `input_test.cpp` also check things today's tests of the same
-  name do not (CE lessons and citations, touch input).  They are written against the draft's interfaces: port the
-  checks, not the code.
+## Carried over in 2.3.0 (branch v23-old) and taken out of here
+- The translation checker (`src/i18n/check.*`): its rules run strictly – hints too – on the game's texts and the
+  world editor's in `tests/i18n_test.cpp` (`theTextsAreCleanThroughout`), the form rules also in
+  `tools/editor-texts.mjs --check`.
+- The tests that had no counterpart: their checks are now in `tests/` – app_test, sky_test, tiles_test,
+  bigmap_test, address_test, nav_test, hud_test (new), and render_car_test (car, carBody, mirrors, instruments),
+  render_props_test, game_playtest_test (engine power), ce_test (CE lessons, texts, citations) extended.  actors,
+  signs, yardtask and the touch part of input were already covered (render_actors_test, render_signs_test,
+  semitrailer_test, input_test/touch_test).  What was the draft's own interface (its HUD host, renderer lists,
+  sign source) was not carried over.  `git log -- old/tests` has them.
