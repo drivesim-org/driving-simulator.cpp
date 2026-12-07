@@ -428,7 +428,8 @@ std::vector<RulePlace> ruleEffect(const World& w, const WorldRules& rules, const
       const auto maxCut = [&](const Arm& a) {
         const Node* other = a.out ? a.edge->b : a.edge->a;
         const bool dead = other && !other->stub && other->arms.size() <= 1 && chunkOf(*other) == chunkOf(*n);
-        return std::max(0.0, a.edge->len * (dead ? 0.8 : 0.45));
+        // (its length as the applier takes it: along the record's points, up and down too)
+        return std::max(0.0, lengthOf(a.edge->pl.pts) * (dead ? 0.8 : 0.45));
       };
       // (only where the joint has the taper the rules give it – one shaped otherwise stays)
       if (!reach && (std::fabs(p.cut - std::min(maxCut(p), now / 2)) > 0.02 || std::fabs(q.cut - std::min(maxCut(q), now / 2)) > 0.02)) continue;
