@@ -31,7 +31,7 @@ namespace fs::ed {
 
 class RoadRegen;
 
-/** 'building' | 'paint' */
+/** 'building' | 'paint' | 'path' (R4: a path the map's build drew into the ground – editor/tools/footpath.h) */
 bool bakedKind(const std::string& kind);
 
 /** The tiles an operation on such a thing acts in: a building's own tile, every tile a patch of paint reaches into (the first: where its middle lies). */
@@ -57,7 +57,9 @@ struct BakedGone {
   std::vector<bool> ringsForGood;
   /** paint: x, z, radius */
   std::vector<std::array<double, 3>> paint;
-  bool empty() const { return rings.empty() && paint.empty(); }
+  /** (R4) the paths of the ground (editor/tools/footpath.h): their refs */
+  std::vector<patch::Ref> paths;
+  bool empty() const { return rings.empty() && paint.empty() && paths.empty(); }
 };
 /** … for a loaded tile, as the operations say now. */
 BakedGone bakedGone(const patch::PatchSet& set, const LoadedTile& tile);

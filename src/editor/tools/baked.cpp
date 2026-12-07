@@ -3,9 +3,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 #include "core/geom.h"
 #include "editor/tools/building.h"
+#include "editor/tools/footpath.h"
+#include "editor/tools/parking.h"
 #include "editor/tools/roadregen.h"
 #include "world/grid.h"
 
@@ -138,6 +141,12 @@ BakedGone goneOf(const patch::PatchSet& set, const LoadedTile& tile, std::vector
         out.paint.push_back({o.t.at[0], o.t.at[1], o.t.len});
         ok = true;
       }
+    } else if (o.t.k == "path") {
+      // (R4: a path of the ground – its strip)
+      if (o.t.at.size() >= 4 && o.t.len > 0) {
+        out.paths.push_back(o.t);
+        ok = true;
+      }
     } else {
       const long ring = findBuilding(tile, o.t, same);
       if (ring >= 0) {
@@ -158,7 +167,7 @@ BakedGone goneOf(const patch::PatchSet& set, const LoadedTile& tile, std::vector
 
 }  // namespace
 
-bool bakedKind(const std::string& kind) { return kind == "building" || kind == "paint"; }
+bool bakedKind(const std::string& kind) { return kind == "building" || kind == "paint" || kind == "path"; }
 
 std::vector<std::string> bakedTiles(const patch::Ref& ref) {
   std::vector<std::string> out;
@@ -166,6 +175,8 @@ std::vector<std::string> bakedTiles(const patch::Ref& ref) {
     // (its outline is listed in one tile – said by the ref; else the tile its middle lies in)
     if (!ref.tile.empty()) out.push_back(ref.tile);
     else if (ref.at.size() >= 2) out.push_back(tileKey(gridIndex(ref.at[0], TILE), gridIndex(ref.at[1], TILE)));
+  } else if (ref.k == "path") {
+    out = pathTiles(ref);
   } else if (ref.k == "paint" && ref.at.size() >= 2) {
     const double r = std::clamp(ref.len, 0.0, 100.0);
     const int ix = gridIndex(ref.at[0], TILE), iz = gridIndex(ref.at[1], TILE);
@@ -289,7 +300,7 @@ BakedGone bakedGone(const patch::PatchSet& set, const LoadedTile& tile) { return
 
 bool bakedIsGone(const patch::PatchSet& set, const LoadedTile& tile, const patch::Ref& ref) {
   bool gone = false;
-  if (ref.k == "paint") {
+  if (ref.k == "paint" || ref.k == "path") {
     eachBakedOp(set, tile, [&](size_t, size_t, const patch::Op& o, bool) { gone = gone || patch::sameThing(o.t, ref); });
     return gone;
   }
@@ -369,6 +380,19 @@ void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const
     if (roads && roads->tilesTouched().count(tile.key)) tiles.mask(tile.key, "mark", [&](double x, double, double z) { return roads->masked(x, z); });
     else tiles.mask(tile.key, "mark", nullptr);
   }
+  // --- R4: the paths of the ground taken away – their triangles of the tile's ground (the roads made anew have theirs
+  // masked there too: both hold) – and the paint of the parking areas ---
+  const std::vector<std::array<double, 2>> paths = pathTrianglesGone(tile, gone.paths);
+  if (!paths.empty()) {
+    const auto key = [](double x, double z) { return (static_cast<int64_t>(std::llround(x * 1000)) * 73856093) ^ static_cast<int64_t>(std::llround(z * 1000)); };
+    std::unordered_set<int64_t> out;
+    for (const auto& p : paths) out.insert(key(p[0], p[1]));
+    tiles.mask(tile.key, "ground", [&](double x, double, double z) { return out.count(key(x, z)) > 0 || (roads && roads->masked(x, z)); });
+  } else if (all || !gone.paths.empty()) {
+    if (roads && roads->tilesTouched().count(tile.key)) tiles.mask(tile.key, "ground", [&](double x, double, double z) { return roads->masked(x, z); });
+    else tiles.mask(tile.key, "ground", nullptr);
+  }
+  paintParking(tiles, set, tile);
 }
 
 bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<float>& pts, std::vector<uint16_t>& cnt, std::vector<uint8_t>& skip) {

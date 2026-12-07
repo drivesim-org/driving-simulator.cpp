@@ -73,6 +73,11 @@ const Drawing DRAWINGS[] = {
     {"measure", "<path d='M3 16L16 3l5 5L8 21l-5-5z'/><path d='M7 12l2 2M10 9l2 2M13 6l2 2'/>"},
     {"snap", "<path d='M6 4v7a6 6 0 0 0 12 0V4h-4v7a2 2 0 0 1-4 0V4z'/><path d='M6 8h4M14 8h4'/>"},
     {"aerial", "<rect x='3' y='5' width='18' height='14' rx='2'/><path d='M3 15l5-5 4 4 3-3 6 6'/><circle cx='16' cy='9' r='1.4'/>"},
+    // (lane B, R4: a parking area – a P in a square; a footpath – a walker's two footprints on a dashed way; the ground
+    //  painted – a brush over a patch)
+    {"parking", "<rect x='3' y='3' width='18' height='18' rx='3'/><path d='M9 17V7h4a3 3 0 0 1 0 6H9'/>"},
+    {"path", "<path d='M4 21c3-4 1-7 5-10s9-3 11-8' stroke-dasharray='3 2.5'/><ellipse cx='8' cy='16' rx='1.4' ry='2.2'/><ellipse cx='14' cy='9' rx='1.4' ry='2.2'/>"},
+    {"brush", "<path d='M3 21c2 0 4-1 4-3a2 2 0 0 0-4 0c0 1-.5 2-1 3z'/><path d='M7 15l10-10a2 2 0 0 1 3 3L10 18'/>"},
     {"fuel", "<path d='M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16'/><path d='M3 21h14'/><path d='M7 7h6v4H7z'/><path d='M15 10l3 3v5a1.5 1.5 0 0 0 3 0V8l-3-3'/>"},
     {"play", "<path d='M7 4l12 8-12 8V4z'/>"},
     {"pause", "<path d='M8 5v14M16 5v14' stroke-width='3'/>"},

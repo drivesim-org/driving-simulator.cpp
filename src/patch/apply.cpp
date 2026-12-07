@@ -10,6 +10,7 @@
 
 #include "core/geom.h"
 #include "world/cover.h"
+#include "patch/parking.h"  // (lane B, R4)
 #include "world/grid.h"
 #include "world/world.h"
 #include "world/worldjson.h"
@@ -60,6 +61,8 @@ double round2(double v) { return std::round(v * 100) / 100; }
 /** (lane C, S7) The class of the ground's cover an area's rule `cover` names (world/cover.h; "none": no grass – bare ground); -1: none this game knows. */
 int coverClass(const std::string& name) {
   if (name == "none") return COVER_BARE;
+  // (lane B, R4: gravel – the grey of a railway's ballast; no class of its own)
+  if (name == "gravel") return COVER_RAILWAY;
   for (int i = 0; i < 18; i++)
     if (name == COVER_NAMES[i]) return i;
   return -1;
@@ -440,7 +443,8 @@ void PatchSet::index() {
       }
       // (lane B: a building or road paint deleted – baked things, taken out of the tiles' pictures by masks:
       // editor/tools/baked.h says what became of the operation when its tile comes; until then it is pending)
-      if (o.op == "del" && (kind == "building" || kind == "paint")) continue;
+      // (lane B, R4: and a footpath the map's build drew into the ground – editor/tools/footpath.h)
+      if (o.op == "del" && (kind == "building" || kind == "paint" || kind == "path")) continue;
       // (lane B, B1: a building made anew – the same: editor/tools/building.h, when its tile comes)
       if ((o.op == "set" || o.op == "add") && kind == "building") continue;
       const bool list = kind == "sign" || kind == "object" || kind == "tree" || kind == "parked";
@@ -653,6 +657,15 @@ void PatchSet::applyTile(UnpackedTile& tile) {
   const bool plain = hgt && hgt->type == SectionType::U16 && h.terrainN > 1 && hgt->u16.size() >= static_cast<size_t>(h.terrainN) * static_cast<size_t>(h.terrainN);
   const auto ground = [&](double x, double z) { return plain ? tileGround(h, hgt->u16, x, z) : JS_NAN; };
   applyLists(key, h.cx, h.cz, h.size, tile.header.signs, tile.header.objects, trees ? trees->f32 : none, tile.treeIds, ground, &tile.parkedCars(), &tile.carIds);
+  // --- lane B (R4): parking areas – the cars in their bays, the signs of disabled and bus bays (patch/parking.h) ---
+  for (const At& at : areas_) {
+    const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
+    const Op& o = d.ops[static_cast<size_t>(at.op)];
+    if (o.p.size() < 6 || !isParking(o.rule)) continue;
+    if (parkingIntoTile(o.id.empty() ? d.id : d.id + ":" + o.id, o.p, o.rule.at("parking"), h.cx, h.cz, h.size, tile.parkedCars(), tile.carIds, tile.header.signs, ground))
+      mark(at, OpState::Applied);
+  }
+  // --- lane B (R4): end ---
   // (lane C, S7) the ground's cover in areas that say so ("cover": "bare" – no grass –, "paved", "meadow" …): the
   // cells of the tile's raster whose middle lies in such an area get that class.  The terrain's picture, the blades
   // of grass and whoever asks what the ground is are made from the raster when the tile is built, so nothing else is
@@ -679,8 +692,9 @@ void PatchSet::applyTile(UnpackedTile& tile) {
     const double half = h.size / 2, cell = h.size / h.coverN;
     for (const At& at : areas_) {
       const Op& o = patches[static_cast<size_t>(at.patch)].doc->ops[static_cast<size_t>(at.op)];
-      if (o.p.size() < 6 || !o.rule.isObject() || !o.rule.at("cover").isString()) continue;
-      const int cls = coverClass(o.rule.at("cover").str);
+      // (lane B, R4: a parking area is asphalt unless it says otherwise)
+      if (o.p.size() < 6 || !o.rule.isObject() || !(o.rule.at("cover").isString() || isParking(o.rule))) continue;
+      const int cls = coverClass(o.rule.at("cover").isString() ? o.rule.at("cover").str : std::string("asphalt"));
       if (cls < 0) continue;
       double x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
       for (size_t i = 0; i + 1 < o.p.size(); i += 2) {
@@ -1030,7 +1044,7 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     if (boxed && (x1 < bx0 - CHUNK || x0 > bx1 + CHUNK || z1 < bz0 - CHUNK || z0 > bz1 + CHUNK)) continue;
     const Json& r = o.rule;
     bool known = false;
-    for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people", "cover"}) known = known || !r.at(name).isNull();
+    for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people", "cover", "parking"}) known = known || !r.at(name).isNull();
     if (!known) {
       mark(at, OpState::Unsupported, "this game knows none of the area's rules");
       continue;
