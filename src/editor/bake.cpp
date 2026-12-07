@@ -206,7 +206,12 @@ Task<std::shared_ptr<BakeWorld>> BakeWorld::open(std::shared_ptr<MapFiles> files
   co_return w;
 }
 
-Task<void> BakeWorld::loadAround(double x, double z, double radius) { co_await map->loadAround(x, z, radius); }
+Task<void> BakeWorld::loadAround(double x, double z, double radius) {
+  co_await map->loadAround(x, z, radius);
+  // (lane H: a road a world rule tapered at a joint of a chunk that came after its other one is put in anew a moment
+  //  later – patch::watchLateTapers)
+  co_await plat::sleep(1);
+}
 
 Task<LoadedTile*> BakeWorld::loadTile(std::string key) {
   const size_t bar = key.find('_');
@@ -987,6 +992,34 @@ Task<std::string> proveBake(std::shared_ptr<MapFiles> files, std::vector<std::sh
     std::shared_ptr<BakeWorld> w = co_await BakeWorld::open(filesWithPart(files, result), rest);
     co_await w->loadAround(cx, cz, radius);
     b = co_await shootWorld(*w, keys);
+    // a road is in the chunk of each of its ends: the copies the part wrote are the same as their other copies –
+    // whichever chunk a game reads first, it gets the same road (lane H: a taper decided at a joint of one chunk)
+    std::set<std::string> chunks(result.chunksWritten.begin(), result.chunksWritten.end());
+    for (const std::string& key : result.chunksWritten)
+      if (const std::optional<Bytes> bytes = co_await w->map->files()->bytes("w/" + key + ".json.gz")) {
+        WorldChunkJson c;
+        if (!parseWorldChunkJson(jsonTextOf(*bytes), c)) continue;
+        for (const auto& [id, e] : c.edges)
+          for (const int end : {e.a, e.b})
+            if (const Node* n = w->map->world.nodes[end]) chunks.insert(tileKey(gridIndex(n->x, CHUNK), gridIndex(n->z, CHUNK)));
+      }
+    std::map<int, std::pair<std::string, std::string>> copies;
+    std::set<int> written;
+    for (const std::string& key : chunks) {
+      const std::optional<Bytes> bytes = co_await w->map->files()->bytes("w/" + key + ".json.gz");
+      WorldChunkJson c;
+      if (!bytes || !parseWorldChunkJson(jsonTextOf(*bytes), c)) continue;
+      const bool ours = std::find(result.chunksWritten.begin(), result.chunksWritten.end(), key) != result.chunksWritten.end();
+      for (const auto& [id, e] : c.edges) {
+        if (ours) written.insert(id);
+        const std::string text = jsonText(e);
+        const auto it = copies.find(id);
+        if (it == copies.end()) copies.emplace(id, std::make_pair(key, text));
+        else if (it->second.second != text && (ours || written.count(id)))
+          b.net.push_back("edge " + std::to_string(id) + ": its copies in the chunks " + it->second.first + " and " + key + " differ");
+      }
+    }
+    std::sort(b.net.begin(), b.net.end());
   }
   if (shots) *shots = a.tiles.size();
   if (a.tiles.size() != b.tiles.size()) co_return "not the same tiles came: " + std::to_string(a.tiles.size()) + " and " + std::to_string(b.tiles.size()) + "\n" + shotDiff(a, b);
