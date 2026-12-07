@@ -63,6 +63,7 @@
 #include "ui/editor/pattern.h"
 #include "ui/editor/gamedata.h"
 #include "world/fixedprices.h"
+#include "world/mappart.h"
 #include "world/services.h"
 #include "ui/editor/icons.h"
 #include "ui/editor/notes.h"
@@ -665,10 +666,11 @@ void Game::enterEditor(double x, double y, double z) {
     // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
     shell.placeTap = [this, more](double px, double py, double pz) {
       if (more->assets->tapped(px, py, pz)) return true;  // (lane G, B4: a model put down where one taps)
-      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->terrain->tapped(px, py, pz) || more->ground->tapped(px, py, pz) || more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || editorAreas->tapped(px, py, pz);
-      // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's)
+      // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's.
+      //  2.3.0: one chain – the merges of lanes B and C had put a return of their own above this, so it never ran)
       if (!more->coll->tool.empty()) return more->coll->tapped(px, py, pz);
-      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || more->coll->tapped(px, py, pz) ||
+      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->terrain->tapped(px, py, pz) || more->ground->tapped(px, py, pz) ||
+             more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || more->coll->tapped(px, py, pz) ||
              editorAreas->tapped(px, py, pz);
     };
     shell.toolBar = [this, more](const dom::El& into) {
@@ -937,6 +939,12 @@ void Game::editorNetReady() {
   routeOverlay.reset();
   if (!netIndex) return;
   routeOverlay = std::make_unique<RouteOverlay>(netIndex->graph);
+  // --- 2.3, T1: the roads a baked part took away are shut for the planner (world/mappart.h BakeInfo) ---
+  if (app.map && app.map->part && !app.map->part->bake.gone.empty()) {
+    for (const int id : app.map->part->bake.gone) routeOverlay->closeEdge(id);
+    routeOverlay->flush();
+  }
+  // --- 2.3, T1: end ---
   if (!app.patches || app.patches->netTouched.empty() || !app.world || !lanes) return;
   for (const Edge* e : app.world->allEdges)
     if (app.patches->netTouched.count(e->id)) routeOverlay->follow(*lanes, *e);
