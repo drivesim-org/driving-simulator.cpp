@@ -27,6 +27,7 @@
 #include "platform/dom.h"
 #include "platform/native/canvas_native.h"
 #include "platform/native/dom_native.h"
+#include "platform/native/maps_native.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "tests/town.h"
