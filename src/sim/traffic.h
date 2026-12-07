@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -93,6 +94,8 @@ struct TrafficCar {
   double stuck = 0;
   /** set while the player's car is the reason for braking */
   double blockedByPlayer = 0;
+  /** (2.3.0) a tram stands before it, waiting for it to clear the tracks: at its junction it takes the first safe gap, without waiting out its patience */
+  bool clearTracks = false;
   /**
    * How the player's car came to be in this one's way: the time gap (s) at
    * which it was first seen there (Infinity while it is not), and for how
@@ -274,6 +277,8 @@ class Traffic {
   const std::unique_ptr<Narrowings> narrowings;
   /** the level crossings: waiting while their lights are on or a train comes, never stopping on the tracks (src/sim/levelcrossing – null: none) */
   LevelCrossings* levelCrossings = nullptr;
+  /** (2.3.0) where trams stand, waiting for a car on their track (RailTraffic::waitsFor, set by the game each step): that car clears the tracks */
+  std::vector<std::array<double, 2>> railWaits;
   /** deer and wild boar crossing the country roads at dusk: the cars brake for them (src/sim/wildlife – null: none) */
   Wildlife* wild = nullptr;
   /**

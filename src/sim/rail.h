@@ -13,6 +13,7 @@
  */
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -428,6 +429,9 @@ class RailTraffic {
    * where that one runs here.  Null if none does.
    */
   std::optional<RailLineAt> assignLine(RailVehicle& v, const std::string& prefer = "");
+
+  /** (2.3.0) Where the cars are that trams stand before, waiting for them to clear the track (the traffic's railWaits). */
+  void waitsFor(std::vector<std::array<double, 2>>& out) const;
 
   /**
    * The way over the tracks from the piece `path` (run in direction `dir`)
