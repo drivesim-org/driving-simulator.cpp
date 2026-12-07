@@ -726,8 +726,6 @@ const std::vector<std::pair<std::string, const char*>> ACCEPTED = {
     {"id:vehTowerCrane", "the original's text"},
     // the same words in the language
     {"fr:tbMenu", "\"Pause · menu\" is French"},
-    {"es:weatherReal", "\"Real\" is Spanish, Open-Meteo a name"},
-    {"pt:weatherReal", "\"Real\" is Portuguese, Open-Meteo a name"},
 };
 bool accepted(const std::string& code, const std::string& key) {
   for (const auto& [which, why] : ACCEPTED)
@@ -755,12 +753,12 @@ bool abbreviation(const std::string& text) {
  * Latin words in a language with a script of its own (the script rule only finds texts written
  * wholly in Latin letters): a word with small letters, three or more, that is not a name.  Allowed:
  * names of files and addresses (with a dot), and these terms, which the speakers write in Latin –
- * "world" (a "world file", the GIS format the files .jgw/.pgw are), and the Greek "patch" (as Greek
+ * "world" (a "world file", the GIS format the files .jgw/.pgw are), the formats glb and gltf, and the Greek "patch" (as Greek
  * writes "site" and "email": the word itself, not a translation).  Only on the editor's texts: the
  * original's carry German street names and the like.
  */
 std::vector<std::string> latinWords(const std::string& code, const std::string& text) {
-  static const std::set<std::string> TERMS = {"jgw", "pgw", "world"};
+  static const std::set<std::string> TERMS = {"jgw", "pgw", "world", "glb", "gltf"};
   std::vector<std::string> found;
   if (scriptOf(code).empty()) return found;
   const std::string s = bareAtOnce(text);
@@ -788,7 +786,9 @@ std::vector<std::string> latinWords(const std::string& code, const std::string& 
  * Invisible direction marks: the game's texts have none (the program sets citations apart itself –
  * violationRef), but the editor's have no such help: there an isolate (U+2066…U+2068 … U+2069) keeps
  * a run of Latin letters and numbers in one left-to-right piece ("274-30 1040-30" would otherwise be
- * read from the right).  Allowed in a right-to-left language, in pairs; every other mark is a fault.
+ * read from the right), and a left-to-right mark (U+200E) keeps the dot of ".glb" before its letters.
+ * Allowed in a right-to-left language – isolates in pairs, and the two marks; the embeddings and
+ * overrides (U+202A…U+202E), which reach beyond the text they are in, are a fault.
  */
 bool onlyIsolates(const std::string& code, const std::string& text) {
   if (!isRtl(code)) return false;
@@ -796,7 +796,7 @@ bool onlyIsolates(const std::string& code, const std::string& text) {
   for (char32_t c : decodeUtf8(text)) {
     if (c >= 0x2066 && c <= 0x2068) open++;
     else if (c == 0x2069 && --open < 0) return false;
-    else if ((c >= 0x200E && c <= 0x200F) || (c >= 0x202A && c <= 0x202E)) return false;
+    else if (c >= 0x202A && c <= 0x202E) return false;
   }
   return open == 0;
 }
@@ -831,15 +831,21 @@ std::vector<std::string> strictFindings(const std::string& code, const Dict& d, 
     for (const auto& [k, source] : ref) {
       const std::string* v = d.find(k);
       if (!v || *v != source || accepted(code, k)) continue;
+      // (two words of four letters or more, one of them written small: "Tower crane" – not a name like "Poly Haven")
       size_t words = 0, letters = 0;
+      bool small = false, first = false;
       for (char32_t c : decodeUtf8(bareAtOnce(source) + " ")) {
-        if (ascii(c)) letters++;
-        else {
-          words += letters >= 4;
+        if (ascii(c)) {
+          if (letters++ == 0) first = c >= U'a' && c <= U'z';
+        } else {
+          if (letters >= 4) {
+            words++;
+            small = small || first;
+          }
           letters = 0;
         }
       }
-      if (words >= 2) out.push_back(k + ": the same as English – untranslated? (\"" + source + "\")");
+      if (words >= 2 && small) out.push_back(k + ": the same as English – untranslated? (\"" + source + "\")");
     }
   }
   if (editor)
@@ -876,20 +882,22 @@ void theStrictRulesStillFind() {
   OK(latinWords("ru", "Это street view") == std::vector<std::string>({"street", "view"}));
   OK(latinWords("ru", "Königsplatz").empty(), "the end of a word in other letters is no word");
   OK(latinWords("de", "street view").empty(), "a language written in Latin letters");
-  OK(onlyIsolates("ar", "مثلاً " + LRI + "274-30 1040-30" + PDI) && !onlyIsolates("ar", "x" + RLM) && !onlyIsolates("ar", LRI + "x") && !onlyIsolates("de", LRI + "x" + PDI));
+  OK(onlyIsolates("ar", "مثلاً " + LRI + "274-30 1040-30" + PDI) && onlyIsolates("ar", "x" + RLM) && !onlyIsolates("ar", "x\u202Ey") && !onlyIsolates("ar", LRI + "x") && !onlyIsolates("de", LRI + "x" + PDI));
   Dict ref, d;
   ref.set("a", "Off");
   ref.set("b", "Move the sign here.");
   ref.set("c", "Tower crane");
   ref.set("d", "Lane width: {n} m");
+  ref.set("e", "Poly Haven");
   d.set("a", "Выкл.");
   d.set("b", "Переместите знак сюда");
   d.set("c", "Tower crane");
   d.set("d", "Ширина полосы: {n} м.");
+  d.set("e", "Poly Haven");
   const std::string found = join(strictFindings("ru", d, ref, true), "|");
-  OK(!contains(found, "a: "), found);
+  OK(!contains(found, "a: ") && !contains(found, "e: "), found);
   OK(contains(found, "b: ") && contains(found, "c: the same as English") && contains(found, "d: "), found);
-  d.set("b", "Переместите знак " + RLM + "сюда.");
+  d.set("b", "Переместите знак \u202Eсюда.");
   OK(contains(join(strictFindings("ar", d, ref, true), "|"), "direction mark"), "a mark other than an isolate");
 }
 

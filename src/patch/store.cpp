@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "patch/store.h"
 
+#include "patch/assets.h"
+
 #include "platform/plat.h"
 
 namespace fs::patch {
@@ -121,6 +123,8 @@ bool PatchStore::markSent(const std::string& id, const std::string& state) {
 std::string PatchStore::import(const Bytes& file, const std::string& region, std::string* why) {
   PatchDoc doc;
   if (!readPatch(file, doc, why)) return "";
+  // (B4: the bytes of its assets go into the device's library – kept once, apart from the patch)
+  takeAssets(doc, true, why);
   if (!doc.sections.empty()) {
     if (why) *why = "a patch with binary sections cannot be kept on this device yet";
     return "";

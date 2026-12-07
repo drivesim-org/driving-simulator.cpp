@@ -202,6 +202,9 @@ struct TileObject {
   std::string p;
   /** 2.2 (not in the files): as SignPost::ed */
   int32_t ed = -1;
+  /** 2.3 (world editor B4, not in the map's files): an imported model drawn in its place ("a-…", patch/assets.h), and its size (1 as imported) */
+  std::optional<std::string> a;
+  std::optional<double> s;
 };
 FS_JSON_DECLARE(TileObject)
 

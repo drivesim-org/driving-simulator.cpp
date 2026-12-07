@@ -12,6 +12,7 @@
 #include "editor/tools/building.h"
 #include "editor/tools/collision.h"
 #include "editor/tools/road.h"
+#include "patch/assets.h"
 #include "render/props.h"
 #include "ui/mapreport.h"
 #include "world/grid.h"
@@ -209,7 +210,7 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
     if (filter.signs)
       for (size_t i = 0; i < h.signs.size(); i++) offer(tile, 0, i, h.signs[i].x, h.signs[i].y, h.signs[i].z, h.signs[i].h + 0.9 * static_cast<double>(std::max<size_t>(1, h.signs[i].s.size())), 0.4);
     if (filter.objects)
-      for (size_t i = 0; i < h.objects.size(); i++) offer(tile, 1, i, h.objects[i].x, h.objects[i].y, h.objects[i].z, propHeight(h.objects[i].k), 0.35);
+      for (size_t i = 0; i < h.objects.size(); i++) offer(tile, 1, i, h.objects[i].x, h.objects[i].y, h.objects[i].z, patch::hasModel(h.objects[i]) ? patch::modelHeight(h.objects[i]) : propHeight(h.objects[i].k), patch::hasModel(h.objects[i]) ? 0.6 : 0.35);
     if (filter.cars) {
       // (lane B: a car is met like a thick, low post)
       const std::vector<ParkedCar>& cars = tile.data.parkedCars();

@@ -21,6 +21,7 @@
 #include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
+#include "patch/assets.h"  // (lane G, B4)
 #include "game/clock.h"
 #include "game/editor_baked.h"
 #include "game/game.h"
@@ -56,6 +57,7 @@
 #include "platform/plat.h"
 #include "ui/editor/areas.h"
 #include "ui/editor/ground.h"  // (lane B, R4)
+#include "ui/editor/assets.h"  // (lane G, B4)
 #include "ui/editor/collision.h"
 #include "ui/editor/library.h"
 #include "ui/editor/pattern.h"
@@ -121,6 +123,8 @@ struct EditorMore {
   std::shared_ptr<ed::FindingsUi> findings;
   /** (lane C, R5) the terrain */
   std::shared_ptr<ed::TerrainUi> terrain;
+  /** (lane G, B4) the asset library: imported models and pictures, Poly Haven */
+  std::shared_ptr<ed::AssetsUi> assets;
 };
 std::unordered_map<const Game*, std::weak_ptr<EditorMore>>& editorMores() {
   static auto* all = new std::unordered_map<const Game*, std::weak_ptr<EditorMore>>();
@@ -258,6 +262,8 @@ void Game::editorOwnPatches(MapLoader& map, patch::PatchSet& set) {
   // (lane C, S7: prices, set routes and road-works sites of the patches of this map)
   if (app.patches && app.patches.get() == &set) contentHooks(app.patches);
   if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
+  // (lane G, B4: the player's imported assets – known at once, their bytes read from the device's store meanwhile)
+  patch::Assets::get().loadDevice().detach();
   // (lane C: "Use my patches while playing" off – the stored ones stay out; the work in progress is seen in any case)
   if (settings.editorUseMine) patchStore->addTo(set, app.regionId);
   // (the session in progress: what was changed and not yet finished with "Done" is in force as well)
@@ -447,6 +453,27 @@ void Game::enterEditor(double x, double y, double z) {
     shell.inspectors["collider"] = [more](const dom::El& into, const ed::Thing& thing) { more->coll->inspector(into, thing); };
     shell.inspectors["wall"] = [more](const dom::El& into, const ed::Thing& thing) { more->coll->inspector(into, thing); };
     shell.more.push_back(ed::ShellMore{"stamp", "ed.stamp.title", [this] { editorShell->openPanel("stamps"); }});
+    // --- lane G (B4): the asset library ---
+    {
+      ed::AssetsHost ah;
+      ah.editor = editor.get();
+      ah.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      ah.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      ah.say = [this](const std::string& words) {
+        if (editorShell) editorShell->say(words);
+      };
+      ah.openPanel = [this](const std::string& name) {
+        if (editorShell) editorShell->openPanel(name);
+      };
+      ah.phone = [] { return plat::matchMedia("(pointer: coarse)"); };
+      ah.openLink = [](const std::string& url) { plat::openTab(url); };
+      more->assets = std::make_shared<ed::AssetsUi>(std::move(ah));
+    }
+    shell.more.push_back(ed::ShellMore{"asset", "ed.asset.title", [this] { editorShell->openPanel("assets"); }});
+    shell.panels["assets"] = [more](const dom::El& into) { more->assets->panel(into); };
+    // --- lane G: end ---
     shell.panels["stamps"] = [more](const dom::El& into) { more->patterns->panel(into); };
     // --- lane F: end ---
     // --- lane D (R6): the findings of the validation – the bar's button, its panel, the marks, in the inspectors ---
@@ -638,6 +665,7 @@ void Game::enterEditor(double x, double y, double z) {
     // (one tool at a time takes the taps: an outline being drawn, or the tape)
     // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
     shell.placeTap = [this, more](double px, double py, double pz) {
+      if (more->assets->tapped(px, py, pz)) return true;  // (lane G, B4: a model put down where one taps)
       // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's.
       //  2.3.0: one chain – the merges of lanes B and C had put a return of their own above this, so it never ran)
       if (!more->coll->tool.empty()) return more->coll->tapped(px, py, pz);
@@ -654,6 +682,7 @@ void Game::enterEditor(double x, double y, double z) {
       more->data->toolBar(into);
       if (more->aerial) more->aerial->toolBar(into);
       more->coll->toolBar(into);  // (lane F)
+      more->assets->toolBar(into);  // (lane G, B4)
     };
     shell.outlines = [this, more] {
       std::vector<ed::ShellOutline> all = editorAreas->outlines();
@@ -682,6 +711,7 @@ void Game::enterEditor(double x, double y, double z) {
       more->data->stationExtra(into, thing, [this] { editorShell->openPanel("prices"); });
       // (lane F: its collision; the cross-section of this road onto the others selected)
       more->coll->extra(into, thing);
+      more->assets->extra(into, thing);  // (lane G, B4: its model, its size; a building's pictures)
       more->patterns->roadExtra(into, thing);
       more->findings->inspector(into, thing);  // (lane D, R6: its findings and their fixes)
       if (thing.kind != "edge" || !app.world || ed::signalNear(*app.world, thing.x, thing.z, 45) < 0) return;
@@ -699,12 +729,14 @@ void Game::enterEditor(double x, double y, double z) {
         if (const std::shared_ptr<EditorMore> m = weak.lock()) {
           m->coll->addTiles(grid, close);
           m->patterns->addTiles(grid, close);
+          m->assets->addTiles(grid, close);  // (lane G, B4)
         }
       };
       editorShell->things->manyMore = [weak](const dom::El& into, const std::vector<ed::Thing>& things) {
         if (const std::shared_ptr<EditorMore> m = weak.lock()) {
           m->coll->many(into, things);
           m->patterns->many(into, things);
+          m->assets->many(into, things);  // (lane G, B4)
         }
       };
       editorShell->things->oneMore = [weak](const dom::El& into) {
@@ -795,6 +827,7 @@ void Game::leaveEditor(const std::string& saved) {
   if (const std::shared_ptr<EditorMore> more = editorMore(*this)) {
     if (more->data->drawing) more->data->cancelRoute();
     if (more->aerial) more->aerial->close();
+    if (more->assets) more->assets->cancel();  // (lane G, B4)
   }
   if (editorNotes && editorNotes->measuring) editorNotes->endMeasure();
   editorRun = false;

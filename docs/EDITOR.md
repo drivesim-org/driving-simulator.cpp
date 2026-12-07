@@ -226,6 +226,10 @@ assets do not fit), a model loader (there is none: every model in the game is co
 at all** (`docs/SDL.md` "Not yet") – only the small HUD of `src/ui/sdlhud.cpp`; an editor UI there needs the native
 DOM painter first (section 5.9, slice G5).
 
+(As built: saving – F2, `plat::saveFile`; picking – S5, `plat::pickFile`, natively also `FS_PICK_FILE` and the SDL
+app's system dialog (`plat::native::pickHook`, SDL3 `SDL_ShowOpenFileDialog`); the store for large blobs, the model
+loader and image textures – B4, 4.11 and 5.4 "As built (B4)".)
+
 ---------------------------------------------------------------------------------------------------------------------
 
 ## 3. The patch
@@ -249,6 +253,23 @@ DOM painter first (section 5.9, slice G5).
   "ops": [ … ]                               // in order; section 3.3
 }
 ```
+
+**Assets as built (B4, `src/patch/assets.h`).** An asset's `id` is `a-` and the first 24 hex digits of the SHA-256
+of its bytes (`sha256` has all 64); a document that says another id for a hash is not believed.  Its entry also
+has `box` and `tris` (a model's bounds in metres and triangles – every game knows its collision box without reading
+the model) or `w`, `h`, `tile` (a picture's pixels and the metres it covers).  `listAssets` (called by `describe`)
+writes the list from what the operations use – an object's `a`, a building's `wt` / `rt` – each once, in order, and
+adds `assets` to `needs`.  `in` is `asset:<id>` when the licence lets the bytes go with the patch (`licenceProblem`:
+a free SPDX id – CC0-1.0, CC-BY(-SA)-3.0/4.0, MIT –, the author where the licence needs one, a source address unless
+it is own work), else `url:<its source>` (other players' games fetch it from there, checked by its hash) or
+`none` (a grey stand-in of the model's size is drawn).  The bytes are added as sections when the file is made
+(`patchFile` → `bundleAssets`): the device keeps them once, apart from its patches.  A file read in (the patch
+manager's import, `PatchStore::import`; a patch the map's index lists, `patch::attach`) gives its sections to the
+game (`takeAssets`: size and hash checked, a section that is not what its entry says is left out); an imported patch's
+assets go into the player's library.  Limits (4.10): a model ≤ 20 000 triangles and 2 MB on a phone (100 000 and 8 MB
+on a desktop), a picture ≤ 1024 px (2048) and 4 MB after import; the library's tab "In this patch" warns from 8 MB of
+assets and says when a patch exceeds the server's 32 MB.  The bake tool (T1, lane E) has no part reader on this
+branch: "assets beside the part" waits for it – the overlay at load is the way assets reach a game now.
 
 **Encodings, and why.**
 
@@ -1095,6 +1116,14 @@ assets): `plat::blobs()` – named byte
 blobs, IndexedDB in the browser, files in the app's folder natively – for `ed/patches/<id>`, `ed/assets/<hash>`
 (imported files, shared by patches) and `ed/stamps/<name>`; localStorage then keeps only the list.
 
+As built (B4, lane G): `plat::blobs()` (`src/platform/plat.h` `Blobs`: get / put / remove / keys, each a task) – IndexedDB
+in the browser (database `fahrsim2`, store `blobs`; `library_fahrsim.js` `fsp_blob`), files in a folder natively
+(`plat::native::keepBlobs`; the SDL app keeps them beside its localStorage in its pref folder), memory in tests.  It
+holds the bytes of the player's imported assets under `ed/assets/<sha256>`; their list (meta, licence, a small
+picture as a data: address) is `fahrsim2.editor.assets` in localStorage (`patch::Assets`, `src/patch/assets.h`).  The
+patches themselves stay JSON text in localStorage – an asset is named in a patch by its id, its bytes are added to
+the file only when it is made (`patchFile`), so a patch with a model of 2 MB is still a few kB on the device.
+
 ### 4.12 Aerial compare
 
 - **Source.** The game's own layer: the states' orthophotos at 0.2 m/px where a state publishes them openly, in the
@@ -1249,7 +1278,55 @@ stamps) · **In this patch** · **Poly Haven**.
   source link; (2) a browse panel over Poly Haven's public API (categories, thumbnails, one-tap import at 1k) –
   **only if their API terms allow use from this game** (it may be used commercially; to be checked before the panel
   is built, open question 4). NOTICE.md gets a section listing embedded third-party assets per published patch.
-- **Using**: drag a card into the world (place), onto a selected thing (replace its model / texture), or tap "apply
+**As built (B4, lane G – `src/engine/gltf`, `src/patch/assets`, `src/render/assetmodels`, `src/editor/tools/{asset,
+polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_test`, `game_assets_realmap_test`).**
+
+- **Where:** "More" → "Assets" (a panel with the tabs *Mine*, *In this patch*, *Poly Haven*); "Add" has a tile
+  "Imported model"; the inspector of a thing has its model, its size, "Another model" / "Use an imported model" and
+  "Its own shape again"; the inspector of a building "Imported pictures": on the walls, on the roof, how many metres
+  one picture covers; several things selected: "Use an imported model for them".  There are no built-in cards (the
+  "Add" panel of S3 is that); the stamps of B5 are reached from *Mine*.
+- **Import** (`readImport`): `.glb`; a `.gltf` only when everything is inside it (data: addresses – a .gltf with
+  files beside it is refused with the advice to take the .glb: the browser's file input hands over one file);
+  PNG / JPEG / WebP.  A picture larger than the limit's side is drawn smaller into a canvas and kept as JPEG.  The
+  sheet shows name, triangles, size in metres, bytes (a picture: its pixels and how many metres of wall it covers,
+  3 m unless said), what was left out (animations, skins), and asks the licence: CC0 · CC BY 4.0 · CC BY-SA 4.0 ·
+  own work (CC0, with the author's name) · not free; author and source address.  "Keep" stays off until a licence
+  is chosen.  A file whose name is Poly Haven's (`<slug>_1k.glb`, `<slug>_diff_2k.jpg`) gets CC0, "Poly Haven" and
+  its page filled in.  A small picture is made for the card (a picture's middle; a model's triangles drawn from the
+  front right, `thumbnail`).  The scale / up axis / ground offset of the design are not asked at import: the size of
+  a placed model is set per thing (`s`), glTF is y-up in metres by its specification, and the origin is the foot.
+- **The glTF reader** (`src/engine/gltf.h`): meshes of mode 4 (triangles) with positions, normals, uv; indices of
+  8/16/32 bits; normalised integer attributes; nodes with matrix or TRS, nested, baked into the vertices (a mirrored
+  node's triangles turned round); materials: base colour factor and texture (also `EXT_texture_webp`), normal and
+  metallic-roughness textures (kept, not drawn: the engine's materials have a colour map only – lambert with the
+  base colour, transparent for BLEND, alpha test for MASK, double-sided); pictures in buffer views, data:
+  addresses or files beside a .gltf.  Refused: Draco / meshopt (`extensionsRequired`), sparse accessors, an index
+  past the vertices, a chunk past the end.  `packGlb` makes a .gltf and its files one .glb (what Poly Haven's import
+  keeps).
+- **Using:** a model put down is an object of kind `model` with `a` (and `s`, `yaw`); a lamp, a bench … with `a`
+  is drawn with the model instead of its own shape and keeps what it is (a lamp's light, a bench's post); the
+  model's meshes are made once per asset and shared by every thing that uses it (`AssetModels::instance`); until
+  the bytes are there (a patch that names an asset by address, or not at all) a grey box of the model's size stands
+  in.  **Collision:** a thing with a model stands in the box of its model's footprint, turned with it, as high as
+  it (`patch::modelShape`, `Game::onTile`) – switched off with B3's "col" like any thing.  A **picture on a
+  building** is drawn over the building as the map's mesher makes it anew (B1): its walls with u, v in pictures
+  along and up each wall, its roof in pictures east and south, a mesh per picture and tile (`skin:<asset>`, an
+  overlay of the tile).  Textures on the ground and on a placed model's material (the design's last line) are not
+  built.
+- **Poly Haven** – decided by their API's terms (`github.com/Poly-Haven/Public-API` ToS.md, read 2026-12-07: free
+  for any use including commercial; every call names the software by Referer or User-Agent; content shown from the
+  live API says where it comes from, without implying endorsement; scraping the web site is forbidden): **the
+  browse panel is built** – search (`/search?q=&t=`), their CDN's thumbnails, one tap imports (`/info`, `/files`): a
+  model's glTF at 1k (2k on a desktop) with its buffer and pictures packed into one .glb – on a phone without the
+  normal / roughness / AO maps, which are not drawn –, a texture's colour map as JPEG at 1k / 2k with its real size
+  from `dimensions`; licence CC0, the authors from `/info`, the asset's page as source.  The browser sends the
+  game's address as Referer itself; the native game sends `User-Agent: DriveSim-YourStreets-editor`.  The tab is
+  called "Poly Haven" and says "Powered by Poly Haven – free models and textures (CC0) from polyhaven.com".  The link
+  to polyhaven.com and the import of a file downloaded there are there as well, with or without the API.  The game
+  ships none of their assets.
+
+- **Using** (the design): drag a card into the world (place), onto a selected thing (replace its model / texture), or tap "apply
   to selection" (bulk). Textures apply to: a building's walls or roof (tiling in metres), a ground area (a new
   ground material slot), a placed model's material.
 
@@ -1952,7 +2029,7 @@ Keeping that manageable:
    gizmo     (handles as data + hit tests)                       facade, terrain, rail, transit, parking, car, route, lesson
  src/ui/editor/    (in fs_ui)   screens on the kit: shell, inspector, layers, list, library, signs, programme,
                                 section strip, patches, settings, first use; web/css/editor.css
- src/engine/gltf.{h,cpp}        the .glb loader (static meshes)
+ src/engine/gltf.{h,cpp}        the .glb loader (static meshes) – built (B4), with render/assetmodels, patch/assets, editor/tools/{asset,polyhaven}, ui/editor/assets
  src/game/game_editor.cpp       the hub's part: state `edit`, entering/leaving, frame, wiring of hooks
  tools/dev/patchtool.cpp        check · merge · refresh · add/remove (index) · convert (json ⇄ container) · to-observed
  tools/dev/fs_bake.cpp          map + patches → a modified part            tools/dev/maptool.cpp   segment · combine
@@ -2097,7 +2174,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **B1 Buildings** | pick by ring, move/rotate/scale with facades re-laid, delete, colours/styles, roof types and forms, new house from a footprint on the picture | L | F, `worldgen/buildings` | 2.4.0 |
 | **B2 Facades** | wall view: windows (grid, sizes), doors, steps, balconies, shop fronts | M–L | B1 | 2.4.0 |
 | **B3 Collision** ✔ (5.8 "As built (B3)") | Collision layer, per-object on/off, add/delete shapes | S–M | F | 2.4.0 → 2.3.0 |
-| **B4 Assets** | `.glb` loader, texture import, licences, library, place / replace model and texture, stamps, Poly Haven (link + import; API panel if allowed) | L | F | 2.4.0 |
+| **B4 Assets** ✔ (5.4 "As built (B4)"; lane G) | `.glb` loader, texture import, licences, library, place / replace model and texture, stamps, Poly Haven (link + import; API panel if allowed – it is: built) | L | F | 2.4.0 → 2.3.0 |
 | **B5 Patterns** ✔ (4.8 "Patterns (B5)") | fill area, mirror, copy cross-section / facade to selection, named stamps | M | S3 | 2.4.0 → 2.3.0 |
 | **N1 New roads** | draw roads and **autobahn** (dual carriageway presets, ramps, merges), new junctions with generated control (`control`, `signs`, `elevation` translated), route overlay for new edges | L–XL | R1, R3 | 2.5.0 |
 | **N2 Bridges and tunnels** | bridge decks and ramps as handles, fix/place bridges; tunnels: portals, tube, an opening in the terrain mesh | L | N1 | 2.5.0 |
@@ -2147,7 +2224,8 @@ everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** 
 3. **Whose patches does a player see?** Recommended: **only patches the admin listed in the map's index reach
    everybody; a player's own patches apply on their own device at once** (switchable). No automatic use of other
    people's uploads.
-4. **Poly Haven:** import of downloaded files with a link to the site is certain (CC0). A browse panel inside the
+4. **Poly Haven:** (answered by their terms, 2026-12-07: the API is free for any use, the panel is built – 5.4 "As
+   built (B4)".) Import of downloaded files with a link to the site is certain (CC0). A browse panel inside the
    game needs their API terms to allow it for a project that may be used commercially. Recommended: **ship import +
    link first, add the panel only after the terms are checked** (or with their consent).
 5. **Licence of uploaded edits.** Recommended: **CC0 for the edit data** (confirmed once before the first upload),
