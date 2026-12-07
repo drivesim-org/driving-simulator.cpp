@@ -44,6 +44,14 @@ dom::El buttonWith(const dom::El& root, const std::string& label) {
   return {};
 }
 
+/** a card of the menu whose title (its <b>) is exactly this – "Prüfungsfahrt" is part of "Prüfungsfahrt Klasse CE" */
+dom::El cardTitled(const dom::El& root, const std::string& title) {
+  for (const dom::El& b : buttons(root))
+    for (const dom::El& head : b.querySelectorAll("b"))
+      if (dom::native::text(head) == title) return b;
+  return {};
+}
+
 dom::Event pointer(const std::string& type) {
   dom::Event e;
   e.type = type;
@@ -125,8 +133,8 @@ int main() {
     vehicles.value("truck");
     dom::native::dispatch(vehicles, "change");
     assert(settings.vehicle == "truck");
-    assert(buttonWith(root, lessonTitle("ceExam", "de")));
-    assert(!buttonWith(root, lessonTitle("exam", "de")));
+    assert(cardTitled(root, lessonTitle("ceExam", "de")));
+    assert(!cardTitled(root, lessonTitle("exam", "de")));
     // (the lessons on the road are for every vehicle that drives there)
     assert(buttonWith(root, lessonTitle("rbl", "de")));
     settings.vehicle = "car";

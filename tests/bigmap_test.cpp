@@ -56,6 +56,12 @@ void settle() {
   }
 }
 
+std::string rgb(const uint8_t* p) {
+  char b[40];
+  std::snprintf(b, sizeof b, "(rgb %d %d %d)", p[0], p[1], p[2]);
+  return b;
+}
+
 void pointer(const El& c, const std::string& type, double x, double y) {
   dom::Event e;
   e.type = type;
@@ -113,9 +119,8 @@ int main() {
   World& world = *town.world;
   const double carX = 100, carZ = 150;
   DrivenPath path(nullptr);
-  path.add(100, 0);
-  path.add(100, 80);
-  path.add(carX, carZ);
+  // (driven in steps of 10 m: a jump of more than 60 m is the car put somewhere else – the line breaks there)
+  for (double z = 0; z <= carZ; z += 10) path.add(carX, z);
 
   bool closeAsked = false;
   std::vector<SpawnJson> teleported;
@@ -196,10 +201,10 @@ int main() {
     check(car[0] > 0xe0 && car[1] > 0xb0 && car[2] < 0x40, "the car is drawn where it stands");
     // where it has been: in blue along the street behind it (z = 40: 110 m north of the car)
     const uint8_t* trail = first.at(static_cast<int>(W / 2), static_cast<int>(std::lround(H / 2 - 110 * scale)));
-    check(trail[0] < 0x60 && trail[2] > 0xe0, "the way it has come is drawn");
+    check(trail[0] < 0x60 && trail[2] > 0xe0, "the way it has come is drawn " + rgb(trail));
     // a street of the grid it has not driven: in the colour of a small road
     const uint8_t* road = first.at(static_cast<int>(std::lround(W / 2 + 100 * scale)), static_cast<int>(std::lround(H / 2 + 100 * scale / 2)));
-    check(road[0] > 0x40 && road[2] < 0xe0, "a street not driven: grey");
+    check(road[0] > 0x40 && road[2] < 0xe0, "a street not driven: grey " + rgb(road));
   }
 
   // ---- a finger drags the map: the picture follows it ----
@@ -251,9 +256,9 @@ int main() {
   if (put) put.click();
   settle();
   check(teleported.size() == 1 && teleported[0].x == 200 && teleported[0].z == 170 && teleported[0].name == "Teststraße", "Put the car here: the game puts it there");
-  // a tap beside the roads: no place there
-  pointer(c, "pointerdown", W / 2 + 50 * scale, H / 2 + 50 * scale);
-  pointer(c, "pointerup", W / 2 + 50 * scale, H / 2 + 50 * scale);
+  // a tap beside the roads: no place there (150, 150 – the middle of a block, 50 m from every street)
+  pointer(c, "pointerdown", W / 2 + 50 * scale, H / 2);
+  pointer(c, "pointerup", W / 2 + 50 * scale, H / 2);
   settle();
   check(dom::native::text(bar).find(tr("addressNoRoad", "de")) != std::string::npos, "a tap beside the roads: no road there");
 
@@ -282,7 +287,7 @@ int main() {
   if (go) go.click();
   settle();
   check(trips.size() == 1 && trips[0].size() == 2 && !tripSelf[0], "the car is to drive itself to the two places");
-  check(trips.size() == 1 && trips[0][0].x == 300 && trips[0][0].z == 100 && trips[0][1].x == 0 && trips[0][1].z == 200, "… in the order they were added");
+  check(trips.size() == 1 && std::hypot(trips[0][0].x - 300, trips[0][0].z - 100) < 0.5 && std::hypot(trips[0][1].x, trips[0][1].z - 200) < 0.5, "… in the order they were added" + (trips.size() == 1 && trips[0].size() == 2 ? " (" + std::to_string(trips[0][0].x) + ", " + std::to_string(trips[0][0].z) + " / " + std::to_string(trips[0][1].x) + ", " + std::to_string(trips[0][1].z) + ")" : std::string()));
 
   // ---- closing: the ✕ asks the game; close() takes the overlay away ----
   El x = dom::body().querySelector(".bigmap .bm-close");

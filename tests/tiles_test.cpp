@@ -183,7 +183,8 @@ int main() {
   // ---- the viewer leaves: the first stays while it is near (within the view and 1.6 tiles of its middle), then both go ----
   tiles.update(X0 + TILE + 600, Z0 + 250);
   assert(tiles.tiles.size() == 2 && unloaded == 0);
-  tiles.update(X0 + 2 * TILE + 800, Z0 + 250);
+  // (at X0 + 3 tiles: the first's middle is 1250 m off – more than 100 + 1.6 × 500 – the second's 750 m)
+  tiles.update(X0 + 3 * TILE, Z0 + 250);
   assert(tiles.tiles.count(key2) && !tiles.tiles.count(key) && unloaded == 1 && told.back() == "-" + key);
   // (what went is no longer looked up – the ground there has no height any more)
   assert(std::isnan(tiles.heightAt(X0 + step, Z0 + step)) && tiles.coverAt(X0 + 10, Z0 + 62.5 + 10) == COVER_MEADOW);
