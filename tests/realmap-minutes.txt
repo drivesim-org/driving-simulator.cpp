@@ -1,0 +1,44 @@
+# Minutes each real-map test took in CI (.github/workflows/realmap.yml – tools/ci/realmap-tests.sh shard spreads them
+# longest first; a test not listed counts 5).  From run 47795170929 (2026-12-07, branch v23-ci, x86-64 runner,
+# Mesa llvmpipe).  Update from a run's table when the shards get uneven.
+game_watchtram_test            18.6
+game_stops_test                8.8
+game_planefly_test             7.5
+game_watchcar_test             6.4
+game_teleportwheels_test       5.1
+game_menuafter_test            2.3
+game_playtest6b_test           2.1
+game_onfoot_test               1.9
+game_roads_test                1.9
+crane_play_test                1.8
+game_plane_test                1.8
+autopilot_drive_test           1.4
+game_menus_test                1.4
+game_tram_test                 1.2
+game_bike_test                 1.0
+fleetplay_test                 0.6
+game_editor_signs_test         0.6
+game_station_test              0.5
+game_area_test                 0.4
+game_editor_things_test        0.4
+game_editor_test               0.4
+game_editor_buildings_test     0.4
+game_test                      0.4
+game_content_test              0.3
+forklift_play_test             0.2
+game_loadstuck_test            0.2
+game_signal_test               0.2
+game_junction_test             0.1
+game_patches_test              0.1
+game_routegone_test            0.1
+game_theory_test               0.1
+railsoak_realmap_test          0.1
+game_address_test              0.1
+railcross_realmap_test         0.1
+game_back_test                 0.1
+groundlookup_test              0.1
+mapview_test                   0.1
+game_lessonplaces_test         0.1
+game_routepresets_test         0.1
+crowd_pavements_test           0.1
+worldgen_road_test             0.1

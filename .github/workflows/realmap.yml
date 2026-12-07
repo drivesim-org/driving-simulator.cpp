@@ -1,0 +1,167 @@
+name: realmap
+
+# The real-map tests (game_*, worldgen_*, *_realmap_test … – every tests/*_test.cpp that reads the map) with the
+# real map: in build.yml they skip (no map there).  Built once, run in shards side by side; docs/REALMAP-CI.md.
+#
+#   gh workflow run build.yml -R drivesim-org/driving-simulator.cpp --ref <branch> [-f realmap='game_bike|game_tram']
+#   (build.yml's job "Real map" calls this one; -f realmap=none leaves it out.  Once this file is on main it can be
+#    run alone too: gh workflow run realmap.yml … --ref <branch> [-f tests=…])
+#
+# The map (Nordhessen, ~0.9 GB) is the one GitHub Pages serves beside the 1.7.7 game, fetched from the release it is
+# built from (tools/ci/fetch-map.sh) and kept in the Actions cache under its version (release, generated, patched);
+# the cache is written only by runs on main (one map, not one per branch: the cache holds 10 GB in all), which every
+# branch's run can read – a branch run before main has the map's version fetches it itself (a minute).
+
+on:
+  # (build.yml calls it – job "Real map" – on pushes to main and on every `gh workflow run build.yml`)
+  workflow_call:
+    inputs:
+      tests:
+        type: string
+        required: false
+        default: ""
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Only the tests whose names match this (grep -E), e.g. game_bike|railcross; empty: all"
+        required: false
+        default: ""
+
+concurrency:
+  # (github.workflow is the caller's when build.yml calls it: a group of its own, not build.yml's)
+  group: realmap-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SHARDS: 6   # (as many as the test job's matrix has)
+
+jobs:
+  build:
+    name: Build the real-map tests
+    runs-on: ubuntu-24.04
+    outputs:
+      mapkey: ${{ steps.key.outputs.mapkey }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The map's version (the cache key)
+        id: key
+        run: echo "mapkey=realmap-$(tools/ci/fetch-map.sh key)" | tee -a "$GITHUB_OUTPUT"
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build zlib1g-dev libpng-dev libegl-dev libgles-dev g++-14
+      - name: Build
+        env:
+          CC: gcc-14
+          CXX: g++-14
+          FILTER: ${{ inputs.tests }}
+        run: |
+          tools/ci/realmap-tests.sh list "${FILTER:-.}" > realmap-tests.txt
+          echo "$(wc -l < realmap-tests.txt) tests: $(tr '\n' ' ' < realmap-tests.txt)"
+          [ -s realmap-tests.txt ] || { echo "::error::no real-map test matches '$FILTER'"; exit 1; }
+          cmake -S . -B build -G Ninja > /dev/null
+          start=$(date +%s)
+          cmake --build build -j4 -t $(cat realmap-tests.txt) 2>&1 | grep -vE "^\[[0-9]+/[0-9]+\] (Building|Linking)"
+          echo "built in $(( ($(date +%s) - start) / 60 )) min"
+          mkdir -p bin && for t in $(cat realmap-tests.txt); do strip -o "bin/$t" "build/$t"; done
+          tar -cf realmap-bin.tar bin realmap-tests.txt && ls -la realmap-bin.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realmap-bin
+          path: realmap-bin.tar
+          retention-days: 3
+
+  test:
+    name: Real-map tests ${{ matrix.shard }}
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "MAP_DIR=$HOME/map" >> "$GITHUB_ENV"
+      - name: "Packages (OpenGL ES off screen, Mesa llvmpipe)"
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri libpng16-16t64 zlib1g
+      - uses: actions/download-artifact@v4
+        with:
+          name: realmap-bin
+      - name: The map from the cache
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/map
+          key: ${{ needs.build.outputs.mapkey }}
+      - name: The map from its release (not in the cache)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: tools/ci/fetch-map.sh fetch "$MAP_DIR"
+      - name: The map into the cache (main only)
+        if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.shard == 0
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/map
+          key: ${{ needs.build.outputs.mapkey }}
+      - name: The map where the tests look for it
+        # (most game_* tests name the original's folder /home/user/driving-simulator/public/map outright)
+        run: |
+          tar -xf realmap-bin.tar
+          sudo mkdir -p /home/user/driving-simulator/public
+          sudo ln -sfn "$(realpath "$MAP_DIR")" /home/user/driving-simulator/public/map
+          ls -la /home/user/driving-simulator/public/map/map.json
+          du -sh "$MAP_DIR/"
+      - name: Run
+        id: run
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mine=$(tools/ci/realmap-tests.sh shard "$SHARD" "$SHARDS" "^($(paste -sd'|' realmap-tests.txt))$")
+          echo "shard $SHARD of $SHARDS: $(echo $mine)"
+          [ -n "$mine" ] || { echo "(nothing for this shard)"; mkdir -p out; : > out/results.tsv; exit 0; }
+          tools/ci/realmap-tests.sh run bin out $mine
+      - name: Summary
+        if: always()
+        run: |
+          [ -f out/summary.md ] && { echo "### Shard ${{ matrix.shard }}"; cat out/summary.md; } >> "$GITHUB_STEP_SUMMARY" || true
+          mkdir -p out && cp out/results.tsv "out/results-${{ matrix.shard }}.tsv" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realmap-logs-${{ matrix.shard }}
+          path: out/
+          retention-days: 14
+
+  report:
+    name: Real-map results
+    needs: test
+    if: always() && needs.test.result != 'skipped'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: realmap-logs-*
+          merge-multiple: true
+          path: logs
+      - name: All results in one table
+        run: |
+          cat logs/results-*.tsv 2>/dev/null | sort > all.tsv || true
+          {
+            echo "## Real-map tests"
+            echo "$(grep -c . all.tsv) run: $(awk -F'\t' '$2 ~ /^passed/' all.tsv | wc -l) passed, $(awk -F'\t' '$2 == "known-failing"' all.tsv | wc -l) known-failing (tests/known-failing-realmap.txt), $(awk -F'\t' '$2 !~ /^passed/ && $2 != "known-failing"' all.tsv | wc -l) failed."
+            echo
+            echo "| test | result | time | note |"
+            echo "|---|---|---:|---|"
+            sort -t$'\t' -k3,3nr all.tsv | while IFS=$'\t' read -r t shown secs code note; do
+              mark=":white_check_mark:"
+              case "$shown" in known-failing) mark=":warning:" ;; passed*) ;; *) mark=":x:" ;; esac
+              printf '| %s | %s %s | %dm%02ds | %s |\n' "$t" "$mark" "$shown" $((secs / 60)) $((secs % 60)) "$note"
+            done
+            echo
+            echo "Logs of each test: the artifacts realmap-logs-0 … realmap-logs-$((SHARDS - 1)) (<test>.log)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+          [ "${{ needs.test.result }}" = success ]

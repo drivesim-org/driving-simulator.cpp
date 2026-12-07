@@ -1,0 +1,5 @@
+# Real-map tests known to fail – in CI too (.github/workflows/realmap.yml, docs/REALMAP-CI.md).
+# "<test>  # what fails, since when" – such a test still runs and its result is shown (a warning), it does not fail
+# the job; when it passes again the job says so: take it off this list.  Each is a fault to be found, not hidden.
+game_watchtram_test     # "tram hardly ran" – fails on main too (2.2.3, local runs on the PineTab), cause not found yet
+railsoak_realmap_test   # a tram stands 190 s between stops – fails on main too (2.2.3, local runs), cause not found yet

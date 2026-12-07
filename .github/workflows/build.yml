@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      realmap:
+        description: "Real-map tests (job Real map): empty = all, a grep -E of test names, or none"
+        required: false
+        default: ""
 
 concurrency:
   group: build-${{ github.ref }}
@@ -26,6 +31,15 @@ jobs:
           CC: gcc-14
           CXX: g++-14
         run: FS_JOBS=4 tools/check.sh
+
+  # the tests that read the real map, with the map (they skip in the job above): .github/workflows/realmap.yml,
+  # docs/REALMAP-CI.md – on pushes to main and on `gh workflow run build.yml --ref <branch>`, not on pull requests
+  realmap:
+    name: Real map
+    if: github.event_name != 'pull_request' && inputs.realmap != 'none'
+    uses: ./.github/workflows/realmap.yml
+    with:
+      tests: ${{ inputs.realmap }}
 
   web:
     name: WebAssembly build
