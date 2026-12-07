@@ -633,7 +633,7 @@ void screen() {
   // the panels: add, layers, changes
   shell.addBtn.click();
   // (since S3: every kind the game can place – a sign, the five small things, a tree, a car, a wood)
-  CHECK(!shell.panel.hidden() && shell.panel.querySelectorAll(".ed-btn").size() == 10 && shell.panel.querySelectorAll(".ed-btn")[6].dataset("kind") == "tree" && shell.panel.querySelectorAll(".ed-btn")[8].dataset("kind") == "building", "add: the kinds (a new house among them)");
+  CHECK(!shell.panel.hidden() && shell.panel.querySelectorAll(".ed-btn").size() == 11 /* lane F: and "Fill an area" */ && shell.panel.querySelectorAll(".ed-btn")[6].dataset("kind") == "tree" && shell.panel.querySelectorAll(".ed-btn")[8].dataset("kind") == "building", "add: the kinds (a new house among them)");
   const size_t treesBefore = p.trees(p.west()) + p.trees(p.east());
   shell.panel.querySelectorAll(".ed-btn")[6].click();
   CHECK(p.trees(p.west()) + p.trees(p.east()) == treesBefore + 1 && ed.selected && ed.selected->kind == "tree" && shell.panel.hidden(), "a tree where the view looks");
@@ -642,11 +642,12 @@ void screen() {
   CHECK(ed.selected->record.at("kind").number == 1 && shell.inspector.querySelectorAll(".ed-choice")[1].matches(".on"), "a conifer now");
   shell.layersBtn.click();
   std::vector<El> layers = shell.panel.querySelectorAll(".ed-check");
-  CHECK(layers.size() == 6 && layers[2].dataset("layer") == "trees" && layers[2].getAttribute("aria-pressed") == "true", "the layers");
-  if (layers.size() == 6) layers[2].click();
+  // (lane F, B3: the Collision layer is the seventh – off until asked for)
+  CHECK(layers.size() == 7 && layers[2].dataset("layer") == "trees" && layers[2].getAttribute("aria-pressed") == "true" && layers[6].dataset("layer") == "collision" && layers[6].getAttribute("aria-pressed") == "false", "the layers");
+  if (layers.size() == 7) layers[2].click();
   CHECK(!ed.layerShown("trees") && !ed.selected && shell.inspector.hidden(), "trees hidden");
   layers = shell.panel.querySelectorAll(".ed-check");
-  if (layers.size() == 6) {
+  if (layers.size() == 7) {
     CHECK(layers[2].getAttribute("aria-pressed") == "false", "the panel says so");
     layers[2].click();
   }

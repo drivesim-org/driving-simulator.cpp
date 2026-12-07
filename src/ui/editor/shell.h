@@ -51,7 +51,7 @@ struct ShellOutline {
   int mark = -1;
   /** (S7) a set route or a measured line: drawn dashed */
   bool dashed = false;
-  /** (lane D, R6) a class of its own for the drawing ('warn': a finding of the validation) */
+  /** a class of its own for the drawing ('warn': a finding of the validation – lane D, R6; 'coll', 'coll own': the Collision layer – lane F, B3) */
   std::string cls;
 };
 

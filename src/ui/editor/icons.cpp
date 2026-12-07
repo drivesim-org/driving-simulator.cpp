@@ -73,6 +73,11 @@ const Drawing DRAWINGS[] = {
     {"measure", "<path d='M3 16L16 3l5 5L8 21l-5-5z'/><path d='M7 12l2 2M10 9l2 2M13 6l2 2'/>"},
     {"snap", "<path d='M6 4v7a6 6 0 0 0 12 0V4h-4v7a2 2 0 0 1-4 0V4z'/><path d='M6 8h4M14 8h4'/>"},
     {"aerial", "<rect x='3' y='5' width='18' height='14' rx='2'/><path d='M3 15l5-5 4 4 3-3 6 6'/><circle cx='16' cy='9' r='1.4'/>"},
+    // (lane B, R4: a parking area – a P in a square; a footpath – a walker's two footprints on a dashed way; the ground
+    //  painted – a brush over a patch)
+    {"parking", "<rect x='3' y='3' width='18' height='18' rx='3'/><path d='M9 17V7h4a3 3 0 0 1 0 6H9'/>"},
+    {"path", "<path d='M4 21c3-4 1-7 5-10s9-3 11-8' stroke-dasharray='3 2.5'/><ellipse cx='8' cy='16' rx='1.4' ry='2.2'/><ellipse cx='14' cy='9' rx='1.4' ry='2.2'/>"},
+    {"brush", "<path d='M3 21c2 0 4-1 4-3a2 2 0 0 0-4 0c0 1-.5 2-1 3z'/><path d='M7 15l10-10a2 2 0 0 1 3 3L10 18'/>"},
     {"fuel", "<path d='M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16'/><path d='M3 21h14'/><path d='M7 7h6v4H7z'/><path d='M15 10l3 3v5a1.5 1.5 0 0 0 3 0V8l-3-3'/>"},
     {"play", "<path d='M7 4l12 8-12 8V4z'/>"},
     {"pause", "<path d='M8 5v14M16 5v14' stroke-width='3'/>"},
@@ -98,6 +103,12 @@ const Drawing DRAWINGS[] = {
     {"hump", "<path d='M2 17h5c2 0 3-6 5-6s3 6 5 6h5'/><path d='M2 20h20'/>"},
     {"buildout", "<path d='M3 4h18M3 20h7c1 0 2-1 2-3v-2c0-2 1-3 2-3h7'/><circle cx='16' cy='16' r='2'/>"},
     // --- lane C (R3): end ---
+    // --- lane F (B3, B5): a box of collision (a wire cube), a post (a cylinder), an area filled, a stamp ---
+    {"collision", "<path d='M4 8l8-4 8 4v8l-8 4-8-4z'/><path d='M4 8l8 4 8-4M12 12v8' stroke-dasharray='2 2'/>"},
+    {"cylinder", "<ellipse cx='12' cy='6' rx='6' ry='2.5'/><path d='M6 6v12c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6'/>"},
+    {"fill", "<rect x='3' y='3' width='18' height='18' rx='2' stroke-dasharray='3 2'/><circle cx='8' cy='8' r='1.5'/><circle cx='16' cy='8' r='1.5'/><circle cx='8' cy='16' r='1.5'/><circle cx='16' cy='16' r='1.5'/>"},
+    {"stamp", "<path d='M9 3h6v5l-1 4h-4L9 8z'/><path d='M4 15h16v3H4zM6 21h12'/>"},
+    // --- lane F: end ---
     // --- lane D (R6): the findings of the validation (a clipboard with a mark of warning), a fix (a spanner) ---
     {"findings", "<path d='M9 3h6v3H9z'/><path d='M9 4.5H6v16.5h12V4.5h-3'/><path d='M12 9.5v5'/><path d='M12 17.5h.01' stroke-width='3'/>"},
     {"fix", "<path d='M14.5 4.5a4.5 4.5 0 0 0-5.6 5.6L3.5 15.5l5 5 5.4-5.4a4.5 4.5 0 0 0 5.6-5.6l-2.9 2.9-2.6-.6-.6-2.6 3.1-2.7z'/>"},

@@ -520,7 +520,7 @@ void Shell::drawOutlines(Camera& cam) {
         svg += "<circle class='pin" + std::string(o.active ? " on" : "") + (o.cls.empty() ? std::string() : " " + o.cls) + "' cx='" + points.substr(0, comma) + "' cy='" + points.substr(comma + 1) + "' r='9'/>";
         continue;
       }
-      svg += std::string(o.closed ? "<polygon" : "<polyline") + " class='" + (o.active ? "on" : "") + (o.dashed ? " dashed" : "") + "' points='" + points + "'/>" + dots;
+      svg += std::string(o.closed ? "<polygon" : "<polyline") + " class='" + (o.active ? "on" : "") + (o.dashed ? " dashed" : "") + (o.cls.empty() ? "" : " " + o.cls) + "' points='" + points + "'/>" + dots;
     }
   }
   if (svg == outlinesDrawn) return;

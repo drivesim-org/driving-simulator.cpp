@@ -39,6 +39,8 @@ Editor::Editor(EditorHost host)
     : session(host.region, host.map ? host.map->world.json.meta.generated : std::string(), host.map ? host.map->world.json.meta.patched : std::string()), host_(std::move(host)) {
   watchTiles();
   if (host_.patches) host_.patches->hiding = true;
+  // (lane F, B3: the Collision layer – the lines of what collides – is shown when it is asked for)
+  hidden_["collision"] = true;
 }
 
 Editor::~Editor() { *alive_ = false; }
@@ -132,11 +134,13 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
   others.clear();
   // (lane C, S7: a tap onto the bare ground inside an area means the area)
   const std::optional<std::array<double, 2>> ground = hit && hit->kind == "ground" ? std::optional<std::array<double, 2>>({hit->x, hit->z}) : std::nullopt;
+  const std::optional<Thing> met = hit;  // (lane B, R4)
   select(std::move(hit));
   if (ground) {
     const std::string area = areaAt((*ground)[0], (*ground)[1]);
     if (!area.empty()) selectArea(area);
   }
+  if (met) tappedR4(*met);  // (lane B, R4: a path of the ground, a car of a parking area)
   // (lane C, S4: a tap into the middle of a junction with lights – or onto a crossing with a light – means the lights)
   if (selected && (selected->kind == "edge" || selected->kind == "node") && host_.map) {
     const int controller = signalNear(host_.map->world, selected->x, selected->z, 8);
@@ -248,6 +252,12 @@ void Editor::commit(Step step) {
         for (const TraceSource& s : from) session.addSource(s.id, s.name, s.licence, s.derive);
     }
   }
+  // (lane B, R4: a tool's own operations in this step)
+  if (nextStep) {
+    const std::function<void(Step&)> more = std::move(nextStep);
+    nextStep = nullptr;
+    more(step);
+  }
   const std::vector<patch::Op> ops = step.ops;
   session.push(std::move(step));
   sync();
@@ -324,6 +334,12 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
         // (B1: one made anew – or new – has a new outline too)
         if ((o.op == "del" || o.op == "set" || o.op == "add") && kind == "building") tiles.insert(key);
       }
+    // (lane F, B3: a collision shape, a wall's collision – the tile is told anew: the collisions are made with it)
+    if (kind == "collider" || kind == "wall") {
+      if (!o.t.tile.empty()) tiles.insert(o.t.tile);
+      if (o.t.at.size() >= 2) tiles.insert(tileOf(o.t.at[0], o.t.at[1]));
+      if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) tiles.insert(tileOf(o.v.at("x").number, o.v.at("z").number));
+    }
     if (listKind(kind)) {
       if (o.t.at.size() >= 2) tiles.insert(tileOf(o.t.at[0], o.t.at[1]));
       if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) tiles.insert(tileOf(o.v.at("x").number, o.v.at("z").number));
@@ -422,6 +438,11 @@ void Editor::maskBakedTiles() {
 // --- lane A (R1): the regenerator of the roads' picture, told which paint patches take away ---
 void Editor::makeRoads() {
   roads_ = std::make_unique<RoadRegen>(host_.tiles, host_.map->world);
+  // (lane B, R4: the roads and junctions a patch made – their footprints go with them)
+  if (host_.patches) {
+    roads_->firstEdge = host_.patches->firstEdge;
+    roads_->firstNode = host_.patches->firstNode;
+  }
   roads_->paintGone = [this](const std::string& key) {
     std::vector<std::array<double, 3>> out;
     if (!host_.tiles || !host_.patches) return out;

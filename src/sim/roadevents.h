@@ -46,6 +46,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -502,6 +503,12 @@ class RoadEvents {
 
   /** The obstacles for the traffic: the game's, and the fenced strips, the barriers and the crowd near the player. */
   const std::vector<PlayerState*>& withBlocks(const std::vector<PlayerState*>& obstacles, const PlayerState& player);
+  /**
+   * (2.3, world editor lane F – B3) What the world editor's patches put on the roads for good – a box, a post that
+   * collides (editor/tools/collision.h) – by the tile it is in: the traffic and the people go round it or stop,
+   * as for a car parked in the lane.  Set by the game when a tile comes, taken away when it goes.
+   */
+  std::unordered_map<std::string, std::vector<PlayerState>> placed;
 
   /** Where the crowd of the demonstration listed at (x, z) is at `ms`: its middle, facing the way it walks (none: none there, or its way not loaded). */
   struct CrowdPlace {

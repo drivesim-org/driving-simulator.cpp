@@ -10,6 +10,7 @@
 
 #include "core/geom.h"
 #include "world/cover.h"
+#include "patch/parking.h"  // (lane B, R4)
 #include "world/grid.h"
 #include "world/world.h"
 #include "world/worldjson.h"
@@ -60,6 +61,8 @@ double round2(double v) { return std::round(v * 100) / 100; }
 /** (lane C, S7) The class of the ground's cover an area's rule `cover` names (world/cover.h; "none": no grass – bare ground); -1: none this game knows. */
 int coverClass(const std::string& name) {
   if (name == "none") return COVER_BARE;
+  // (lane B, R4: gravel – the grey of a railway's ballast; no class of its own)
+  if (name == "gravel") return COVER_RAILWAY;
   for (int i = 0; i < 18; i++)
     if (name == COVER_NAMES[i]) return i;
   return -1;
@@ -440,9 +443,21 @@ void PatchSet::index() {
       }
       // (lane B: a building or road paint deleted – baked things, taken out of the tiles' pictures by masks:
       // editor/tools/baked.h says what became of the operation when its tile comes; until then it is pending)
-      if (o.op == "del" && (kind == "building" || kind == "paint")) continue;
+      // (lane B, R4: and a footpath the map's build drew into the ground – editor/tools/footpath.h)
+      if (o.op == "del" && (kind == "building" || kind == "paint" || kind == "path")) continue;
       // (lane B, B1: a building made anew – the same: editor/tools/building.h, when its tile comes)
       if ((o.op == "set" || o.op == "add") && kind == "building") continue;
+      // (lane F, B3: a collision shape, and the switch of a wall of the tile's own – by where they are, as the things of
+      // the lists; a building's switch is the business of the buildings: editor/tools/collision.h)
+      if (kind == "collider" || kind == "wall") {
+        if (kind == "wall" ? o.op != "set" : (o.op != "add" && o.op != "set" && o.op != "del")) mark(at, OpState::Unsupported, "this game cannot apply '" + o.op + "' to '" + kind + "'");
+        else if (o.op == "add" && o.v.at("x").isNumber() && o.v.at("z").isNumber()) byTile_[tileOf(o.v.at("x").number, o.v.at("z").number)].push_back(at);
+        else if (o.op == "add") mark(at, OpState::Unsupported, "a new thing without a place");
+        else if (kind == "wall" && !o.t.tile.empty()) byTile_[o.t.tile].push_back(at);
+        else if (o.t.at.size() >= 2) byTile_[tileOf(o.t.at[0], o.t.at[1])].push_back(at);
+        else mark(at, OpState::Orphaned, "its target has no place");
+        continue;
+      }
       const bool list = kind == "sign" || kind == "object" || kind == "tree" || kind == "parked";
       const bool net = kind == "edge" || kind == "node" || kind == "signal";
       if (list && (o.op == "set" || o.op == "del")) {
@@ -553,6 +568,9 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
   for (size_t i = 0; i < carIds->size(); i++) (*carIds)[i] = static_cast<int32_t>(i);
   // (lane B: the posts the game adds itself come before the operations – they can be changed like the tile's own)
   if (gameSigns) gameSigns(key, signs);
+  // (lane F, B3: what the patches say of the tile's collisions is made anew with its lists)
+  TileCollision& coll = coll_[key];
+  coll = TileCollision();
   // (lane C, S7) "no trees here": the trees of the tile that stand in such an area go (those a patch plants afterwards stay)
   for (const At& at : areas_) {
     const Op& o = patches[static_cast<size_t>(at.patch)].doc->ops[static_cast<size_t>(at.op)];
@@ -580,14 +598,20 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
   Objects objectList{objects};
   Trees treeList{trees, treeIds};
   Cars carList{*cars, *carIds};
-  const auto one = [&](auto& list, const At& at, const PatchDoc& d, const Op& o) {
+  // (lane F, B3: `off` – the things of that list without collision)
+  const auto one = [&](auto& list, const At& at, const PatchDoc& d, const Op& o, std::unordered_set<int32_t>* off) {
     if (o.op == "add") {
       Json rec = o.v;
       if (!rec.at("y").isNumber() && ground) {
         const double y = ground(rec.at("x").number, rec.at("z").number);
         if (y == y) rec.set("y", Json(std::round(y * 100) / 100));
       }
-      list.push(rec, o.id.empty() ? ED_UNKNOWN : edOf(d.id + ":" + o.id));
+      // (lane F, B3: a thing made without collision – a copy of one that had none)
+      const bool noColl = rec.at("col").isNumber() && rec.at("col").number == 0;
+      if (rec.isObject()) rec.object.erase("col");
+      const int32_t ed = o.id.empty() ? ED_UNKNOWN : edOf(d.id + ":" + o.id);
+      list.push(rec, ed);
+      if (off && noColl) off->insert(ed);
       mark(at, OpState::Applied);
       return;
     }
@@ -611,17 +635,37 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
       mark(at, OpState::Applied);
       return;
     }
+    // (lane F, B3: the switch of its collision is no member of its record – kept beside the list)
+    Op rest;
+    const Op* use = &o;
+    if (o.v.isObject() && o.v.at("col").isNumber()) {
+      const int32_t ed = list.ed(static_cast<size_t>(i));
+      const bool on = o.v.at("col").number != 0;
+      const bool was = !(off && off->count(ed));
+      if (off) {
+        if (on) off->erase(ed);
+        else off->insert(ed);
+      }
+      if (collisionOnly(o.v)) {
+        mark(at, !off ? OpState::Unsupported : was == on ? OpState::Obsolete : OpState::Applied, !off ? "no collision of its own" : "");
+        return;
+      }
+      rest = o;
+      rest.v.object.erase("col");
+      if (rest.was.isObject()) rest.was.object.erase("col");
+      use = &rest;
+    }
     Json rec = list.json(static_cast<size_t>(i));
     const double x0 = rec.at("x").number, z0 = rec.at("z").number;
     std::string why;
-    const OpState s = setMembers(rec, o, why);
+    const OpState s = setMembers(rec, *use, why);
     const double x1 = rec.at("x").number, z1 = rec.at("z").number;
     if (!inside(x1, z1)) {
       // (a thing moved into another tile is a `del` here and an `add` there: the editor writes it so)
       mark(at, OpState::Unsupported, "moved out of its tile – to be written as del + add");
       return;
     }
-    if ((x1 != x0 || z1 != z0) && ground && !(o.v.isObject() && o.v.at("y").isNumber())) {
+    if ((x1 != x0 || z1 != z0) && ground && !(use->v.isObject() && use->v.at("y").isNumber())) {
       const double y = ground(x1, z1);
       if (y == y) rec.set("y", Json(std::round(y * 100) / 100));
     }
@@ -634,12 +678,101 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
     const Op& o = d.ops[static_cast<size_t>(at.op)];
     const std::string& kind = !o.t.empty() ? o.t.k : o.k;
-    if (kind == "sign") one(signList, at, d, o);
-    else if (kind == "object") one(objectList, at, d, o);
-    else if (kind == "parked") one(carList, at, d, o);
-    else one(treeList, at, d, o);
+    if (kind == "sign") one(signList, at, d, o, &coll.signs);
+    else if (kind == "object") one(objectList, at, d, o, &coll.objects);
+    else if (kind == "parked") one(carList, at, d, o, &coll.cars);
+    // --- lane F (B3): collision shapes; the tile's walls switched off or on (found where the walls are known) ---
+    else if (kind == "collider") {
+      if (o.op == "add") {
+        CollShape sh;
+        sh.p = d.id + ":" + o.id;
+        shapeFrom(o.v, sh);
+        if (!o.v.at("y").isNumber() && ground) {
+          const double y = ground(sh.x, sh.z);
+          sh.y = y == y ? std::round(y * 100) / 100 : 0;
+        }
+        coll.shapes.push_back(std::move(sh));
+        mark(at, OpState::Applied);
+        continue;
+      }
+      const auto it = std::find_if(coll.shapes.begin(), coll.shapes.end(), [&](const CollShape& sh) { return !o.t.p.empty() && sh.p == o.t.p; });
+      if (it == coll.shapes.end()) {
+        mark(at, OpState::Orphaned, "no such collision shape");
+        continue;
+      }
+      if (o.op == "del") {
+        coll.shapes.erase(it);
+        mark(at, OpState::Applied);
+        continue;
+      }
+      Json rec = shapeRecord(*it);
+      std::string why;
+      const OpState s = setMembers(rec, o, why);
+      CollShape moved = *it;
+      shapeFrom(rec, moved);
+      if (!inside(moved.x, moved.z)) {
+        mark(at, OpState::Unsupported, "moved out of its tile – to be written as del + add");
+        continue;
+      }
+      if ((moved.x != it->x || moved.z != it->z) && ground && !(o.v.isObject() && o.v.at("y").isNumber())) {
+        const double y = ground(moved.x, moved.z);
+        if (y == y) moved.y = std::round(y * 100) / 100;
+      }
+      *it = std::move(moved);
+      mark(at, s, why);
+    } else if (kind == "wall") {
+      if (!o.v.isObject() || !o.v.at("col").isNumber()) {
+        mark(at, OpState::Unsupported, "a wall has nothing to change but its collision");
+        continue;
+      }
+      coll.walls.push_back(TileCollision::Wall{o.t, o.v.at("col").number != 0, at.patch, at.op});
+      mark(at, OpState::Applied);
+    }
+    // --- lane F (B3): end ---
+    else one(treeList, at, d, o, &coll.trees);
   }
 }
+
+// --- lane F (B3): collision ---------------------------------------------------------------------------------
+
+Json shapeRecord(const CollShape& s) {
+  Json j = Json::makeObject();
+  j.set("x", Json(round2(s.x)));
+  j.set("y", Json(round2(s.y)));
+  j.set("z", Json(round2(s.z)));
+  j.set("yaw", Json(std::round(s.yaw * 10000) / 10000));
+  j.set("shape", Json(s.cyl ? "cyl" : "box"));
+  j.set("w", Json(round2(s.w)));
+  j.set("l", Json(round2(s.l)));
+  j.set("h", Json(round2(s.h)));
+  if (!s.of.isNull()) j.set("of", s.of);
+  return j;
+}
+
+void shapeFrom(const Json& v, CollShape& into) {
+  if (!v.isObject()) return;
+  const auto num = [&](const char* k, double& to, double lo, double hi) {
+    if (v.at(k).isNumber() && v.at(k).number == v.at(k).number) to = std::clamp(v.at(k).number, lo, hi);
+  };
+  num("x", into.x, -1e7, 1e7);
+  num("y", into.y, -1e4, 1e4);
+  num("z", into.z, -1e7, 1e7);
+  num("yaw", into.yaw, -100, 100);
+  // (no smaller than a post, no larger than a house)
+  num("w", into.w, 0.05, 100);
+  num("l", into.l, 0.05, 100);
+  num("h", into.h, 0.1, 50);
+  if (v.at("shape").isString()) into.cyl = v.at("shape").str == "cyl";
+  if (v.object.count("of")) into.of = v.at("of");
+}
+
+bool collisionOnly(const Json& v) { return v.isObject() && v.object.size() == 1 && v.at("col").isNumber(); }
+
+const TileCollision* PatchSet::collision(const std::string& key) const {
+  const auto it = coll_.find(key);
+  return it == coll_.end() || it->second.empty() ? nullptr : &it->second;
+}
+// --- lane F (B3): end ---
 
 void PatchSet::applyTile(UnpackedTile& tile) {
   const TileHeader& h = tile.header;
@@ -653,6 +786,15 @@ void PatchSet::applyTile(UnpackedTile& tile) {
   const bool plain = hgt && hgt->type == SectionType::U16 && h.terrainN > 1 && hgt->u16.size() >= static_cast<size_t>(h.terrainN) * static_cast<size_t>(h.terrainN);
   const auto ground = [&](double x, double z) { return plain ? tileGround(h, hgt->u16, x, z) : JS_NAN; };
   applyLists(key, h.cx, h.cz, h.size, tile.header.signs, tile.header.objects, trees ? trees->f32 : none, tile.treeIds, ground, &tile.parkedCars(), &tile.carIds);
+  // --- lane B (R4): parking areas – the cars in their bays, the signs of disabled and bus bays (patch/parking.h) ---
+  for (const At& at : areas_) {
+    const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
+    const Op& o = d.ops[static_cast<size_t>(at.op)];
+    if (o.p.size() < 6 || !isParking(o.rule)) continue;
+    if (parkingIntoTile(o.id.empty() ? d.id : d.id + ":" + o.id, o.p, o.rule.at("parking"), h.cx, h.cz, h.size, tile.parkedCars(), tile.carIds, tile.header.signs, ground))
+      mark(at, OpState::Applied);
+  }
+  // --- lane B (R4): end ---
   // (lane C, S7) the ground's cover in areas that say so ("cover": "bare" – no grass –, "paved", "meadow" …): the
   // cells of the tile's raster whose middle lies in such an area get that class.  The terrain's picture, the blades
   // of grass and whoever asks what the ground is are made from the raster when the tile is built, so nothing else is
@@ -679,8 +821,9 @@ void PatchSet::applyTile(UnpackedTile& tile) {
     const double half = h.size / 2, cell = h.size / h.coverN;
     for (const At& at : areas_) {
       const Op& o = patches[static_cast<size_t>(at.patch)].doc->ops[static_cast<size_t>(at.op)];
-      if (o.p.size() < 6 || !o.rule.isObject() || !o.rule.at("cover").isString()) continue;
-      const int cls = coverClass(o.rule.at("cover").str);
+      // (lane B, R4: a parking area is asphalt unless it says otherwise)
+      if (o.p.size() < 6 || !o.rule.isObject() || !(o.rule.at("cover").isString() || isParking(o.rule))) continue;
+      const int cls = coverClass(o.rule.at("cover").isString() ? o.rule.at("cover").str : std::string("asphalt"));
       if (cls < 0) continue;
       double x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
       for (size_t i = 0; i + 1 < o.p.size(); i += 2) {
@@ -1030,7 +1173,7 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     if (boxed && (x1 < bx0 - CHUNK || x0 > bx1 + CHUNK || z1 < bz0 - CHUNK || z0 > bz1 + CHUNK)) continue;
     const Json& r = o.rule;
     bool known = false;
-    for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people", "cover"}) known = known || !r.at(name).isNull();
+    for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people", "cover", "parking"}) known = known || !r.at(name).isNull();
     if (!known) {
       mark(at, OpState::Unsupported, "this game knows none of the area's rules");
       continue;

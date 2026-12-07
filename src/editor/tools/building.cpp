@@ -595,6 +595,8 @@ std::vector<Remade> remadeBuildings(patch::PatchSet& set, const LoadedTile& tile
         continue;
       }
       if (o.t.k != "building") continue;
+      // (lane F, B3: its collision switched off or on changes nothing of how it looks – editor/tools/collision.h)
+      if (o.op == "set" && patch::collisionOnly(o.v)) continue;
       // --- a change of a new one, or the new one taken away ---
       if (!o.t.p.empty()) {
         const auto it = std::find_if(out.begin(), out.end(), [&](const Remade& m) { return m.made == o.t.p; });
