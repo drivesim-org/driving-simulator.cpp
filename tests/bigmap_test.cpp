@@ -204,7 +204,8 @@ int main() {
     check(trail[0] < 0x60 && trail[2] > 0xe0, "the way it has come is drawn " + rgb(trail));
     // a street of the grid it has not driven: in the colour of a small road
     const uint8_t* road = first.at(static_cast<int>(std::lround(W / 2 + 100 * scale)), static_cast<int>(std::lround(H / 2 + 100 * scale / 2)));
-    check(road[0] > 0x40 && road[2] < 0xe0, "a street not driven: grey " + rgb(road));
+    // (a small street is a light grey, 213 219 224 in the day style – not the path's blue, 56 182 255)
+    check(road[0] > 0x80 && std::abs(road[2] - road[0]) < 0x30, "a street not driven: grey " + rgb(road));
   }
 
   // ---- a finger drags the map: the picture follows it ----
