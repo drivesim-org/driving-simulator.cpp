@@ -177,7 +177,11 @@ int main() {
       bool block = false;
       for (const auto& [key, boxes] : game.roadEvents->placed)
         for (const PlayerState& b : boxes) block = block || (std::hypot(b.x - barX, b.z - barZ) < 0.1 && b.parked);
-      CHECK(block, "the traffic sees it standing for good");
+      {
+        SurfaceHit there;
+        const bool on = game.app.world->surfaceAt(barX, barZ, barY + 1, there);
+        CHECK(block, "the traffic sees it standing for good (the surface there: %s, zone %d, edge %s, junction %s; y %.2f)", on ? "found" : "none", there.zone, there.edge ? "yes" : "no", there.node ? "yes" : "no", barY);
+      }
       // the Collision layer shows it
       ed.showLayer("collision", true);
       game.editorShell->refresh();

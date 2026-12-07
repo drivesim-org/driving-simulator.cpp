@@ -1040,9 +1040,14 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
       std::vector<PlayerState> blocks;
       if (coll)
         for (PlayerState& b : ed::shapeBlocks(*coll)) {
-          // (only what stands on a carriageway is in the traffic's way)
-          SurfaceHit hit;
-          if (app.world && app.world->surfaceAt(b.x, b.z, b.y + 1, hit) && hit.edge && hit.zone == 0) blocks.push_back(b);
+          // (only what stands on a carriageway – or a junction – is in the traffic's way: its middle or one of its ends)
+          bool road = false;
+          const double fx = -std::sin(b.yaw), fz = -std::cos(b.yaw);
+          for (const double k : {0.0, 0.45, -0.45}) {
+            SurfaceHit hit;
+            road = road || (app.world && app.world->surfaceAt(b.x + fx * b.length * k, b.z + fz * b.length * k, b.y + 1, hit) && (hit.edge || hit.node) && hit.zone == 0);
+          }
+          if (road) blocks.push_back(b);
         }
       if (blocks.empty()) roadEvents->placed.erase(tile.key);
       else roadEvents->placed[tile.key] = std::move(blocks);
