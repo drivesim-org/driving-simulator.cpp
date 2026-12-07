@@ -1452,18 +1452,6 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
         if (care >= 0 && car.v > care) acc = jsMin(acc, (care - car.v) / 0.5);
       }
       if (mustStop && distToLine > -1.5) stopDist = jsMax(0, distToLine);
-      // (2.3.0) tracks just behind this junction, too close before the next line to stand between the two (a tram in
-      // the middle of a dual carriageway, the gap in it hardly a car long): it waits here, not on the rails, until it
-      // may go on over the next junction too – § 19 Abs. 3 StVO; a tram stood a minute behind a car waiting there
-      if (!mustStop && levelCrossings && next->to && distToLine > -1.5 && distToLine < 28) {
-        Lane& after = *next->to;
-        const std::optional<double> te = levelCrossings->tracksEnd(after);
-        if (te && after.len - *te < car.length + 1 &&
-            !wayOnFree(car, after, jsMax(distToLine, 0) + next->len + after.len, player, car.yieldWait > 10 + static_cast<double>(car.id % 7))) {
-          stopDist = jsMin(stopDist, jsMax(0, distToLine));
-          yieldingNow = true;
-        }
-      }
     }
     if (yieldingNow && car.v < 0.5) car.yieldWait += dt;
     else if (!yieldingNow) car.yieldWait = 0;
@@ -1552,6 +1540,22 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   if (lx && lx->stop < stopDist) {
     stopDist = lx->stop;
     car.stuck = 0;
+  }
+  // (2.3.0) tracks just before the line of a junction – less than a car length between the two (a tram in the middle of
+  // a dual carriageway, the gap in it hardly a car long): it goes onto them only when it may go on over that junction
+  // too, else it waits before them (or before the junction before them) – nobody stops on the rails, § 19 Abs. 3 StVO.
+  // (On the real map a tram stood a minute behind a car that waited in such a gap with its tail on the rails.)
+  if (lane && levelCrossings) {
+    const double front = car.s + car.length / 2;
+    const bool impatient = car.waited > 10 + static_cast<double>(car.id % 7);
+    const auto keepClear = [&](Lane& l, double base, double atMost) {
+      const std::optional<LevelCrossings::TracksOn> t = levelCrossings->tracksOn(l);
+      if (!t || base + t->stop < -0.6 || l.len - t->end >= car.length + 1) return;
+      if (wayOnFree(car, l, base + l.len, player, impatient)) return;
+      stopDist = jsMin(stopDist, jsMax(0, jsMin(base + t->stop, atMost)));
+    };
+    keepClear(*lane, -front, JS_INF);
+    if (car.next && car.next->to && lane->len - front < 40) keepClear(*car.next->to, lane->len - front + car.next->len, jsMax(0, lane->len - front));
   }
   if (stopDist < JS_INF) {
     brakeFor(stopDist + 0.4, 0, 0.6);

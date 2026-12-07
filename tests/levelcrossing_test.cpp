@@ -276,8 +276,8 @@ void tracksInTheGap() {
   FS_OK(lx.list.size() == 1);
   Lane& in = *net.lanes->edgeLanes[0]->fwd[0];
   Lane& gap = *net.lanes->edgeLanes[1]->fwd[0];
-  const std::optional<double> te = lx.tracksEnd(gap);
-  ok(te && gap.len - *te < 5, "the gap: " + toFixed(gap.len, 1) + " m, the tracks end " + (te ? toFixed(*te, 1) : std::string("–")) + " m into it");
+  const std::optional<LevelCrossings::TracksOn> te = lx.tracksOn(gap);
+  ok(te && gap.len - te->end < 5, "the gap: " + toFixed(gap.len, 1) + " m, the tracks end " + (te ? toFixed(te->end, 1) : std::string("–")) + " m into it");
   // (the player comes along the priority road towards the junction, all the while: the car from the gap must give way)
   PlayerState player{.x = 216, .y = 100, .z = -40, .yaw = PI, .speed = 9, .length = 4.3, .width = 1.8};
   TrafficCar& car = *traffic.addCar(in, along(in, 150));
