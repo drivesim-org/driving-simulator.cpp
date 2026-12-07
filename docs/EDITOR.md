@@ -761,6 +761,45 @@ session's changes as a second tab ("Changes": every op, tap to fly there, swipe 
   | A lesson's place or a route's road no longer exists | refs | re-pick · re-route |
   | Orphaned / conflicting ops of loaded patches | applier report | open at place · drop the op |
 
+  **As built (R6, lane D;** `src/editor/validate.{h,cpp}`, `src/ui/editor/findings.{h,cpp}`, `tests/editor_validate_test.cpp`,
+  `tests/game_editor_validate_test.cpp`**):** a `Validator` keeps, for every loaded road, junction and tile, a
+  fingerprint of what its checks read (a road's widths, lanes, pavements, limits, ends, line; a junction's arms, roles,
+  control, turns; a tile's posts and things) and the findings it had.  `update(budget)` compares the fingerprints
+  (a walk over what is loaded) and checks again only what changed – a road that changed with the roads, junctions and
+  tiles round it (30 m), a tile that changed with the junctions on it –, in slices of a few milliseconds a picture;
+  a piece of the map that comes or goes is a change like a step.  The findings (`Finding`: kind, place, the road /
+  other road / junction / sign or thing, numbers, the fixes – the one-tap fix first – and `sure`):
+
+  | Kind | Check | Fixes (first = one tap) |
+  | --- | --- | --- |
+  | `walkOverRoad` | a pavement of a road over another road's carriageway beyond 0.2 m, ≥ 3 samples of 4 m, roads alongside (within 32°), same level, out of junctions' areas (15 m round a junction both share) | narrow it to what fits (quarter metres, ≥ 1 m) · no pavement on that side |
+  | `walkOverWalk` | two pavements on each other beyond 0.2 m (each pair once) | both narrowed by half the overlap · no pavement on that side |
+  | `roadsOnTop` | centre lines within half a width (≥ 1 m) over ≥ 12 m, alongside within 18° | delete the shorter (not sure: never in "fix all") |
+  | `kerbJump`, `walkGap` | at a junction of two roads with the same lanes: carriageways differing by > 1 m; a pavement (≥ 1 m) on one side that the road going on (same name) does not have | as wide as the road before · the pavement carried on (sure where it is one street) |
+  | `roadNarrow`, `lanesWide` | the lanes' widths (`lw` × lanes) more than 0.5 m over what the carriageway leaves them, or 1.5 m under | lanes as wide as the carriageway allows · widen the road (first where lanes would be < 2.25 m) |
+  | `dangling` | a dead end that points at another road's carriageway within 5 m (or a junction within 8 m), same level and chunk | joined to the junction (`weld`) · to the road (`split` + `weld` into the new junction, one step) |
+  | `noWayOut`, `noTurn` | a junction with traffic coming and none leaving; an arm from which every way on is forbidden (`bn`) | make the shortest road coming in two-way (sure if there is only one) · allow the turns from it |
+  | `priorityMissing`, `priorityWrong` | at a junction of signs (not lights, a roundabout, lights out), its tiles loaded: an arm that gives way / stops without 205 / 206 read by its traffic within 30 m of its line; a plate of the priority family that says another role (a missing 306 is no fault: a priority road is signed where it begins) | the arm's signs as its role wants (`junctionSignOps`' rules for that arm) |
+  | `limitSign`, `zoneSign` | a post with 274-N / 274.1 read in a direction that is driven, ≥ 25 m before the road's end in that direction, no supplementary plate, saying another limit / zone than the road | the plate says the road's limit (sure) · the road takes the sign's rule (`signMeaning`) · the plate goes |
+  | `noEntrySign`, `arrowSign` | on a one-way road: 267 within 30 m of an end read by the traffic that may drive in; 220-10 / 220-20 pointing against the way it is driven | turned round to the other side of the road · the other arrow · the plate goes |
+  | `stopOff` | a `bus_stop` of a tile more than its pavement + 8 m off the nearest road buses may use (60 m), or on its carriageway | moved to the kerb (sure within 25 m) |
+  | `inLane` | a post or a thing (not a bollard) on a carriageway, 0.4 m inside its edge, out of junctions' areas | moved beside the road · deleted |
+
+  A fix is a `Step` of the operations a hand would make – `set`s of road members through the section model
+  (`sectionChange`, with the junctions' cuts and corners following as `changeRoads` does), `set`/`del`/`add` of posts
+  and things (a move into another tile is `del` + `add` as `Editor::moveTo`), `split`/`weld`/`del` of the network –
+  put in force by `Editor::apply`: shown at once, undone as one.  `fixAll` makes the first fix of every sure finding
+  given in one step (road changes of several findings on one road merged, each thing changed once, the network's
+  structure last).  The screen: a button in the bar (a clipboard with a mark) with the number of findings; its panel
+  lists those within 300 m of the place looked at, or all loaded, the nearest first (40 rows), each with "Go there"
+  (the view goes, the thing is selected) and its fixes, and "Fix all here"; the inspector of a road, a junction, a
+  post or a thing lists its own findings, a road's with "Fix all on this road"; an orange mark over the picture at
+  each finding within 600 m.  On the real map round the start (`game_editor_validate_test`): see the numbers printed
+  there.  **Not built:** a pavement crossing a road without a crossing (the map's minor ways are baked ground, not
+  roads – a footway drawn in the editor joins what it crosses), junctions' corners that cross, buildings in roads,
+  windows after a resize, a signal programme's findings (they stay in the programme's own sheet, S4), lessons' and
+  routes' places, the applier's orphaned operations (the patch manager's report shows them with "go there").
+
 **As built in S3** (`src/editor/tools/object.{h,cpp}`, `src/ui/editor/library.{h,cpp}`; `tests/editor_things_test.cpp`,
 `tests/game_editor_things_test.cpp`) – for the things with a place of their own in a tile's list: signs, the small
 things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parked`):
@@ -1872,7 +1911,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **R3 Lines and junctions** (junction view, zebras, calming ✔ – 5.5 "As built (R3)") | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |
 | **R4 Pavements, paths, parking fields** (✔ – 5.5, 5.7, 5.8 "as built (R4)"; left: driveways and lowered kerbs along a pavement) | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |
 | **R5 Terrain** | brushes, mountain, ramps, roads keep/follow, raster ops and sections | M–L | F2 | 2.3.0 |
-| **R6 Validation** | the findings table of 4.8 with fixes, "fix all on this road" | M | R2, R3 | 2.3.0 |
+| **R6 Validation** ✔ (4.8 "As built (R6)") | the findings table of 4.8 with fixes, "fix all on this road" | M | R2, R3 | 2.3.0 |
 | **T1 Bake tool, stage 1** | `fs_bake`: attributes, lists, rasters, masks, regenerated roads → a modified part; the port **reads** modified parts (the 2.2-list item "version picker / map parts" in its minimal form) | L | R1, S5 | 2.3.0 |
 | **B1 Buildings** | pick by ring, move/rotate/scale with facades re-laid, delete, colours/styles, roof types and forms, new house from a footprint on the picture | L | F, `worldgen/buildings` | 2.4.0 |
 | **B2 Facades** | wall view: windows (grid, sizes), doors, steps, balconies, shop fronts | M–L | B1 | 2.4.0 |

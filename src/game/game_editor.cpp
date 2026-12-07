@@ -52,6 +52,8 @@
 #include "sim/workssites.h"
 #include "editor/snap.h"
 #include "ui/editor/aerial.h"
+#include "ui/editor/findings.h"  // (lane D, R6)
+#include "platform/plat.h"
 #include "ui/editor/areas.h"
 #include "ui/editor/ground.h"  // (lane B, R4)
 #include "ui/editor/gamedata.h"
@@ -107,6 +109,8 @@ struct EditorMore {
   std::shared_ptr<ed::JunctionUi> junctions;
   /** (lane B, R4) parking, paths and pavements, the ground's cover */
   std::shared_ptr<ed::GroundUi> ground;
+  /** (lane D, R6) the findings of the validation */
+  std::shared_ptr<ed::FindingsUi> findings;
 };
 std::unordered_map<const Game*, std::weak_ptr<EditorMore>>& editorMores() {
   static auto* all = new std::unordered_map<const Game*, std::weak_ptr<EditorMore>>();
@@ -396,6 +400,30 @@ void Game::enterEditor(double x, double y, double z) {
     }
     shell.inspectors["node"] = [more](const dom::El& into, const ed::Thing& thing) { more->junctions->inspector(into, thing); };
     // --- lane C (R3): end ---
+    // --- lane D (R6): the findings of the validation – the bar's button, its panel, the marks, in the inspectors ---
+    {
+      ed::FindingsHost fh;
+      fh.editor = editor.get();
+      fh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      fh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      fh.goTo = [this](double gx, double gz) {
+        if (editorShell) editorShell->lookAt(gx, gz);
+      };
+      fh.center = [this] { return editorShell ? editorShell->focus() : std::array<double, 2>{0, 0}; };
+      fh.openPanel = [this] {
+        if (editorShell) editorShell->openPanel("findings");
+      };
+      more->findings = std::make_shared<ed::FindingsUi>(std::move(fh));
+    }
+    shell.panels["findings"] = [more](const dom::El& into) { more->findings->panel(into); };
+    shell.barExtra = [more] { return more->findings->barButton(); };
+    shell.inspectors["node"] = [more](const dom::El& into, const ed::Thing& thing) {
+      more->junctions->inspector(into, thing);
+      more->findings->inspector(into, thing);
+    };
+    // --- lane D: end ---
     {
       ed::GameDataHost dh;
       dh.editor = editor.get();
@@ -561,6 +589,7 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : editorNotes->outlines()) all.push_back(std::move(o));
       for (ed::ShellOutline& o : more->data->outlines()) all.push_back(std::move(o));
       for (ed::ShellOutline& o : more->ground->outlines()) all.push_back(std::move(o));  // (lane B, R4)
+      for (ed::ShellOutline& o : more->findings->outlines()) all.push_back(std::move(o));  // (lane D, R6)
       return all;
     };
     shell.inspectorExtra = [this, more](const dom::El& into, const ed::Thing& thing) {
@@ -574,6 +603,7 @@ void Game::enterEditor(double x, double y, double z) {
       more->data->roadExtra(into, thing);
       editorAreas->extra(into, thing);
       more->data->stationExtra(into, thing, [this] { editorShell->openPanel("prices"); });
+      more->findings->inspector(into, thing);  // (lane D, R6: its findings and their fixes)
       if (thing.kind != "edge" || !app.world || ed::signalNear(*app.world, thing.x, thing.z, 45) < 0) return;
       const double x = thing.x, z = thing.z;
       into.append(ed::iconButton("ed-wide ed-sig-here", "signal", ed::text("ed.sig.here", settings.lang), "", [this, x, z] { editor->selectSignalNear(x, z, 45); }));
@@ -606,6 +636,8 @@ void Game::enterEditor(double x, double y, double z) {
       editorShell->onFrame = [weak](Camera& cam) {
         const std::shared_ptr<EditorMore> m = weak.lock();
         if (m && m->aerial) m->aerial->frame(cam);
+        // (lane D, R6: the validation goes on a little every picture)
+        if (m && m->findings) m->findings->tick(plat::nowMs());
       };
       // (what is made while the picture is shown is traced from it: the patch says so)
       editor->tracing = [weak]() -> std::vector<ed::TraceSource> {
