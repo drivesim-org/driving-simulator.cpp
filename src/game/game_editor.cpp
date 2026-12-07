@@ -240,6 +240,11 @@ void makeEditor(Game& g) {
       // (whoever was on a road that went – cars, cyclists, people on foot, the rule monitor, the vehicle that drives
       //  itself – was told as it went and let go of it: sim/follow.h, game/roadsgone.h.  The others stay where they are.)
     };
+    // (lane H, N7: what world rules reach is made anew near the camera first)
+    host.viewer = [&g]() -> std::array<double, 2> {
+      if (!g.app.camera) return {0, 0};
+      return {g.app.camera->position.x, g.app.camera->position.z};
+    };
     host.author = [&g] { return g.settings.editorAuthor; };
     host.signalChanged = [&g](int controller) { g.editorSignalChanged(controller); };
     g.editor = std::make_shared<ed::Editor>(std::move(host));

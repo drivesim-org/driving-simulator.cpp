@@ -74,6 +74,8 @@
   "ed.rules.value": "Value",
   "ed.rules.changes": "Roads it changes now: {n}",
   "ed.rules.slow": "Many roads: they are made anew one after the other. Better choose an area, or bake the patch.",
+  "ed.rules.progress": "Making the roads anew: {n} of {m} – those near you first.",
+  "ed.rules.later": "{n} roads out of sight: made anew when you get there.",
   "ed.rules.apply": "Apply",
   "ed.rules.angle": "Angle for one lane: {n}°",
   "ed.rules.noLimit": "No limit",

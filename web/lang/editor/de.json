@@ -74,6 +74,8 @@
   "ed.rules.value": "Wert",
   "ed.rules.changes": "Straßen, die sie jetzt ändert: {n}",
   "ed.rules.slow": "Viele Straßen: Sie werden eine nach der anderen neu erzeugt. Besser ein Gebiet wählen oder den Patch einbacken.",
+  "ed.rules.progress": "Straßen werden neu gemacht: {n} von {m} – die nahen zuerst.",
+  "ed.rules.later": "{n} Straßen außer Sicht: werden neu gemacht, wenn du dort ankommst.",
   "ed.rules.apply": "Anwenden",
   "ed.rules.angle": "Winkel für einen Fahrstreifen: {n}°",
   "ed.rules.noLimit": "Kein Limit",

@@ -74,6 +74,8 @@
   "ed.rules.value": "Waarde",
   "ed.rules.changes": "Wegen die ze nu verandert: {n}",
   "ed.rules.slow": "Veel wegen: ze worden een voor een opnieuw gemaakt. Kies liever een gebied of bak de patch in.",
+  "ed.rules.progress": "Wegen worden opnieuw gemaakt: {n} van {m} – de dichtstbijzijnde eerst.",
+  "ed.rules.later": "{n} wegen buiten zicht: opnieuw gemaakt als je er komt.",
   "ed.rules.apply": "Toepassen",
   "ed.rules.angle": "Hoek voor één rijstrook: {n}°",
   "ed.rules.noLimit": "Geen limiet",

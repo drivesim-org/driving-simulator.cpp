@@ -74,6 +74,8 @@
   "ed.rules.value": "Valoare",
   "ed.rules.changes": "Drumuri pe care le schimbă acum: {n}",
   "ed.rules.slow": "Multe drumuri: sunt refăcute unul după altul. Mai bine alege o zonă sau integrează patch-ul.",
+  "ed.rules.progress": "Drumurile sunt refăcute: {n} din {m} – întâi cele apropiate.",
+  "ed.rules.later": "{n} drumuri nu se văd: refăcute când ajungi acolo.",
   "ed.rules.apply": "Aplică",
   "ed.rules.angle": "Unghi pentru o bandă: {n}°",
   "ed.rules.noLimit": "Fără limită",

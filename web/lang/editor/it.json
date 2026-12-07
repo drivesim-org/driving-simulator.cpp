@@ -74,6 +74,8 @@
   "ed.rules.value": "Valore",
   "ed.rules.changes": "Strade che cambia ora: {n}",
   "ed.rules.slow": "Molte strade: vengono rifatte una dopo l'altra. Meglio scegliere un'area o integrare la patch.",
+  "ed.rules.progress": "Strade rifatte: {n} di {m} – prima quelle vicine.",
+  "ed.rules.later": "{n} strade fuori vista: rifatte quando ci arrivi.",
   "ed.rules.apply": "Applica",
   "ed.rules.angle": "Angolo per una corsia: {n}°",
   "ed.rules.noLimit": "Nessun limite",

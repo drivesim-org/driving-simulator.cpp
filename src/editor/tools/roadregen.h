@@ -126,6 +126,11 @@ class RoadRegen {
   };
   std::unordered_map<int, RoadFoot> roadFeet_;
   std::unordered_map<int, NodeFoot> nodeFeet_;
+  // (lane H: the footprints by the cells of a grid – `masked` is asked for every triangle of a tile; built when asked, anew after a change)
+  mutable std::unordered_map<long long, std::vector<const RoadFoot*>> roadCells_;
+  mutable std::unordered_map<long long, std::vector<const NodeFoot*>> nodeCells_;
+  mutable bool indexed_ = false;
+  void index() const;
   std::unique_ptr<gen::TileSet> made_;
   /** the structures of the bridges among the roads made anew (deck sides, parapets, piers), by themselves */
   std::unique_ptr<gen::TileSet> bridges_;

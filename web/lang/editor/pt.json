@@ -74,6 +74,8 @@
   "ed.rules.value": "Valor",
   "ed.rules.changes": "Vias que muda agora: {n}",
   "ed.rules.slow": "Muitas vias: são refeitas uma após outra. Melhor escolher uma área ou integrar o patch.",
+  "ed.rules.progress": "Refazendo as vias: {n} de {m} – primeiro as próximas.",
+  "ed.rules.later": "{n} vias fora de vista: refeitas quando chegar lá.",
   "ed.rules.apply": "Aplicar",
   "ed.rules.angle": "Ângulo para uma faixa: {n}°",
   "ed.rules.noLimit": "Sem limite",

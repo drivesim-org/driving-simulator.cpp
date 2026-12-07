@@ -74,6 +74,8 @@
   "ed.rules.value": "Değer",
   "ed.rules.changes": "Şu an değiştirdiği yollar: {n}",
   "ed.rules.slow": "Çok sayıda yol: birbiri ardına yeniden oluşturulur. Bir alan seçmek ya da yamayı gömmek daha iyi.",
+  "ed.rules.progress": "Yollar yeniden yapılıyor: {m} yoldan {n} – önce yakındakiler.",
+  "ed.rules.later": "Görüş dışında {n} yol: oraya vardığında yeniden yapılır.",
   "ed.rules.apply": "Uygula",
   "ed.rules.angle": "Bir şerit için açı: {n}°",
   "ed.rules.noLimit": "Sınır yok",

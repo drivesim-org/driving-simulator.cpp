@@ -141,6 +141,11 @@ void RulesUi::panel(const dom::El& into) {
   const auto tt = [this](const std::string& key, const TrParams& params) { return t(key, params); };
   into.append(el("h3", "", t("ed.rules.title")));
   into.append(el("p", "ed-muted ed-rules-intro", t("ed.rules.intro")));
+  // (what a rule reaches is made anew a piece of the map at a time, near the viewer first – Editor::regenRules)
+  if (const auto [done, all] = ed.ruleProgress(); all > 0)
+    into.append(el("p", "ed-message ed-rules-progress", t("ed.rules.progress", {{"n", static_cast<double>(done)}, {"m", static_cast<double>(all)}})));
+  if (const size_t later = ed.picturesLater(); later > 0)
+    into.append(el("p", "ed-muted ed-rules-later", t("ed.rules.later", {{"n", static_cast<double>(later)}})));
   const patch::WorldRules& rules = ed.worldRules();
   for (const patch::RuleDef& def : patch::ruleDefs()) {
     const std::string key = def.key;

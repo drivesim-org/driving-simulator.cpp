@@ -15,6 +15,7 @@
  * It needs every layer of the game (no "LINK" line) and a graphics context.  The map:
  * /home/user/driving-simulator/public/map – without it, nothing to test.
  */
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -95,9 +96,17 @@ int main() {
     for (int i = 0; i < 60; i++) picture();
     ed::Editor& ed = *game.editor;
     World& w = *game.app.world;
+    // (the longest picture while a change was made anew: what the player would see as a freeze)
+    double longest = 0;
     const auto settle = [&] {
-      for (int i = 0; i < 3000 && ed.netBusy > 0; i++) picture();
-      plat::native::wait(ed.settled());
+      longest = 0;
+      Task<void> done = ed.settled();
+      for (int i = 0; i < 200000 && !done.done(); i++) {
+        const double t = plat::nowMs();
+        picture();
+        longest = std::max(longest, plat::nowMs() - t);
+      }
+      plat::native::wait(std::move(done));
       for (int i = 0; i < 5; i++) picture();
     };
     std::printf("%zu roads, %zu tiles loaded; the car at %.0f %.0f\n", w.allEdges.size(), game.app.tiles->tiles.size(), px, pz);
@@ -141,7 +150,7 @@ int main() {
     double t0 = plat::nowMs();
     CHECK(ed.addRule("gen.kerb", 0.16, area), "the kerb's rule");
     settle();
-    std::printf("kerbs of %zu roads made anew in %.0f ms (%zu roads in the picture made anew)\n", kerbed.size(), plat::nowMs() - t0, ed.roadRegen() ? ed.roadRegen()->roads() : 0);
+    std::printf("kerbs of %zu roads made anew in %.0f ms, the longest picture %.0f ms (%zu roads in the picture made anew)\n", kerbed.size(), plat::nowMs() - t0, longest, ed.roadRegen() ? ed.roadRegen()->roads() : 0);
     int high = 0;
     for (const patch::RulePlace& p : kerbed)
       if (const Edge* e = w.edges[p.edge]) high += std::abs(e->kerbL - 0.16) < 1e-6 || std::abs(e->kerbR - 0.16) < 1e-6;
@@ -178,7 +187,14 @@ int main() {
     int longer = 0;
     for (const auto& [id, was] : cuts)
       if (const Edge* e = w.edges[id]) longer += e->cutA > was.first + 0.5 || e->cutB > was.second + 0.5;
-    std::printf("tapers: %zu joints, %d roads end further out (%.0f ms)\n", joints.size(), longer, plat::nowMs() - t0);
+    std::printf("tapers: %zu joints, %d roads end further out (%.0f ms in all, the longest picture %.0f ms; %zu roads' picture waits for their tiles)\n", joints.size(), longer,
+                plat::nowMs() - t0, longest, ed.picturesLater());
+    CHECK(ed.ruleProgress().second == 0, "nothing left to make anew");
+    // (it used to be made anew all at once: 157 s on the PineTab; now a piece at a time, about 0.85 s at most there)
+    CHECK(longest < 2500, "no picture longer than 2.5 s: %.0f ms", longest);
+    for (const auto& [id, was] : cuts)
+      if (const Edge* e = w.edges[id]; e && !(e->cutA > was.first + 0.5 || e->cutB > was.second + 0.5))
+        std::printf("  not further out: road %d, cuts %.2f %.2f (were %.2f %.2f)\n", id, e->cutA, e->cutB, was.first, was.second);
     CHECK(joints.empty() || longer > 0, "the joints' roads follow");
 
     // --- the panel ---

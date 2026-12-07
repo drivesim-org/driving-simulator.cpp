@@ -74,6 +74,8 @@
   "ed.rules.value": "Valor",
   "ed.rules.changes": "Vías que cambia ahora: {n}",
   "ed.rules.slow": "Muchas vías: se rehacen una tras otra. Mejor elige un área o integra el parche.",
+  "ed.rules.progress": "Rehaciendo las vías: {n} de {m}, primero las cercanas.",
+  "ed.rules.later": "{n} vías fuera de la vista: se rehacen cuando llegues allí.",
   "ed.rules.apply": "Aplicar",
   "ed.rules.angle": "Ángulo para un carril: {n}°",
   "ed.rules.noLimit": "Sin límite",

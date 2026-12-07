@@ -74,6 +74,8 @@
   "ed.rules.value": "Vlera",
   "ed.rules.changes": "Rrugë që ndryshon tani: {n}",
   "ed.rules.slow": "Shumë rrugë: krijohen sërish njëra pas tjetrës. Më mirë zgjidh një zonë ose integro patch-in.",
+  "ed.rules.progress": "Rrugët po bëhen nga e para: {n} nga {m} – fillimisht ato pranë.",
+  "ed.rules.later": "{n} rrugë jashtë pamjes: bëhen nga e para kur të arrish atje.",
   "ed.rules.apply": "Zbato",
   "ed.rules.angle": "Këndi për një korsi: {n}°",
   "ed.rules.noLimit": "Pa kufi",

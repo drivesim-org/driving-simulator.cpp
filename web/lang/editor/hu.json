@@ -74,6 +74,8 @@
   "ed.rules.value": "Érték",
   "ed.rules.changes": "Utak, amelyeket most megváltoztat: {n}",
   "ed.rules.slow": "Sok út: egymás után készülnek újra. Jobb egy területet választani vagy beégetni a javítást.",
+  "ed.rules.progress": "Utak újraépítése: {n} / {m} – előbb a közeliek.",
+  "ed.rules.later": "{n} út nem látszik: akkor készül újra, amikor odaérsz.",
   "ed.rules.apply": "Alkalmaz",
   "ed.rules.angle": "Szög egy sávra: {n}°",
   "ed.rules.noLimit": "Nincs korlát",

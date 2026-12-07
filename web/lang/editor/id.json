@@ -74,6 +74,8 @@
   "ed.rules.value": "Nilai",
   "ed.rules.changes": "Jalan yang diubah sekarang: {n}",
   "ed.rules.slow": "Banyak jalan: dibuat ulang satu demi satu. Lebih baik pilih area atau gabungkan patch.",
+  "ed.rules.progress": "Jalan dibuat ulang: {n} dari {m} – yang dekat lebih dulu.",
+  "ed.rules.later": "{n} jalan di luar pandangan: dibuat ulang saat kamu sampai di sana.",
   "ed.rules.apply": "Terapkan",
   "ed.rules.angle": "Sudut untuk satu lajur: {n}°",
   "ed.rules.noLimit": "Tanpa batas",

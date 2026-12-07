@@ -59,7 +59,18 @@ void Editor::roadsCame(const WorldChange& came) {
   // (a junction that is whole now: the patched roads at it can be meshed)
   for (const Node* n : came.nodes)
     for (const Arm* arm : n->arms) patched(*arm->edge);
-  if (ids.empty()) return;
+  // (lane H, N7: a road where no tile is loaded is made anew when one of its tiles comes – not all of a town at once)
+  std::erase_if(ids, [&](int id) {
+    const Edge* e = host_.map->world.edges[id];
+    if (!e || inPicture(*e)) return false;
+    pictureLater_.insert(id);
+    return true;
+  });
+  pictureOf(ids);
+}
+
+void Editor::pictureOf(const std::vector<int>& ids) {
+  if (ids.empty() || !host_.patches || !host_.map) return;
   if (!roads_) makeRoads();
   // (lane A, R2: the roads patches took away at the junctions of these – what the tiles show of them is masked)
   if (!host_.patches->netGone.empty()) {
@@ -84,6 +95,11 @@ void Editor::watchTiles() {
   std::shared_ptr<bool> alive = alive_;
   host_.tiles->onTile([this, alive](LoadedTile& tile, bool loaded) {
     if (*alive && loaded && roads_) roads_->tileCame(tile.key);
+    // (lane H, N7: roads whose picture waited for this tile – made anew a moment later, with the others that came)
+    if (*alive && loaded && !pictureLater_.empty()) {
+      tilesCame_.push_back(tile.key);
+      if (!pictureRunning_) regenPictureLater().detach();
+    }
     // (lane B: the buildings and the paint a patch takes away – after the roads' own mask of the paint)
     if (*alive && loaded && host_.patches) maskBaked(*host_.tiles, *host_.patches, tile, roads_.get());
   });
@@ -434,6 +450,8 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
         maskBaked(*host_.tiles, *host_.patches, *it->second, roads_.get(), true);
       }
   if ((!netQueue_.empty() || netWide_) && !netRunning_) regenNet().detach();
+  // (lane H, N7: what world rules reach – a piece of the map at a time: editor/tools/rules_edit.cpp)
+  if (!ruleQueue_.empty() && !ruleRunning_) regenRules().detach();
 }
 
 // --- lane B: baked things taken away; operations taken out again ---
@@ -525,7 +543,8 @@ Task<std::shared_ptr<const WorldChunkJson>> Editor::chunk(std::string key) {
   if (!*alive || !bytes) co_return nullptr;
   auto parsed = std::make_shared<WorldChunkJson>();
   if (!parseWorldChunkJson(jsonTextOf(*bytes), *parsed)) co_return nullptr;
-  if (chunks_.size() >= 3) chunks_.erase(chunks_.begin());
+  // (lane H: six – the world rules go through the pieces round the viewer, two or three at a time)
+  if (chunks_.size() >= 6) chunks_.erase(chunks_.begin());
   chunks_.emplace_back(key, parsed);
   co_return parsed;
 }
@@ -635,7 +654,7 @@ Task<void> Editor::regenNet() {
 }
 
 Task<void> Editor::settled() {
-  while (netRunning_ || !netQueue_.empty() || netWide_ || netBusy > 0) co_await plat::sleep(1);
+  while (netRunning_ || !netQueue_.empty() || netWide_ || netBusy > 0 || ruleRunning_ || !ruleQueue_.empty() || pictureRunning_) co_await plat::sleep(1);
 }
 
 bool Editor::set(const std::string& key, const Json& value) {

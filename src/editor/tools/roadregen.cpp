@@ -44,6 +44,7 @@ void RoadRegen::adopt(const std::vector<int>& edges, const std::unordered_map<in
 
 // --- lane A (R2): a road that is gone – what the tiles show of it is masked, nothing is made of it ---
 void RoadRegen::gone(int id, const EdgeJson& was) {
+  indexed_ = false;
   edges_.insert(id);
   if (roadFeet_.count(id)) return;
   const std::vector<double> line = patch::netLine(was);
@@ -67,6 +68,7 @@ void RoadRegen::gone(int id, const EdgeJson& was) {
 }
 
 void RoadRegen::cover(const std::vector<int>& edges) {
+  indexed_ = false;
   for (int id : edges) {
     const int key = -(id + 1);
     roadFeet_.erase(key);
@@ -93,6 +95,7 @@ void RoadRegen::cover(const std::vector<int>& edges) {
 // --- lane A (R2): end ---
 
 void RoadRegen::mark(const std::vector<int>& edges, const std::unordered_map<int, EdgeJson>* base) {
+  indexed_ = false;
   // (the record the map has of a road, where a patch changed its picture before it came)
   const auto then = [&](const Edge& e) -> const EdgeJson* {
     if (!base) return nullptr;
@@ -185,20 +188,44 @@ bool RoadRegen::bridgeMasked(double x, double z) const {
   return false;
 }
 
+namespace {
+/** the grid of the footprints' index (metres) */
+const double CELL = 32;
+long long cellKey(int ix, int iz) { return (static_cast<long long>(ix) << 32) ^ static_cast<unsigned>(iz); }
+}  // namespace
+
+void RoadRegen::index() const {
+  roadCells_.clear();
+  nodeCells_.clear();
+  const auto put = [](auto& cells, const auto* f) {
+    const int x0 = static_cast<int>(std::floor(f->minX / CELL)), x1 = static_cast<int>(std::floor(f->maxX / CELL));
+    const int z0 = static_cast<int>(std::floor(f->minZ / CELL)), z1 = static_cast<int>(std::floor(f->maxZ / CELL));
+    for (int ix = x0; ix <= x1; ix++)
+      for (int iz = z0; iz <= z1; iz++) cells[cellKey(ix, iz)].push_back(f);
+  };
+  for (const auto& entry : roadFeet_) put(roadCells_, &entry.second);
+  for (const auto& entry : nodeFeet_) put(nodeCells_, &entry.second);
+  indexed_ = true;
+}
+
 bool RoadRegen::masked(double x, double z) const {
+  if (!indexed_) index();
+  const long long key = cellKey(static_cast<int>(std::floor(x / CELL)), static_cast<int>(std::floor(z / CELL)));
   PolyProjection at;
-  for (const auto& entry : roadFeet_) {
-    const RoadFoot& f = entry.second;
-    if (x < f.minX || x > f.maxX || z < f.minZ || z > f.maxZ) continue;
-    projectOnPolyline(f.pl, x, z, at);
-    if (at.s < f.s0 || at.s > f.s1) continue;
-    if (at.off <= f.left && -at.off <= f.right && at.d2 <= std::max(f.left, f.right) * std::max(f.left, f.right)) return true;
-  }
-  for (const auto& entry : nodeFeet_) {
-    const NodeFoot& f = entry.second;
-    if (x < f.minX || x > f.maxX || z < f.minZ || z > f.maxZ) continue;
-    if (pointInRing(x, z, f.ring) || ringDistance(f.ring, x, z) <= f.reach) return true;
-  }
+  if (const auto it = roadCells_.find(key); it != roadCells_.end())
+    for (const RoadFoot* p : it->second) {
+      const RoadFoot& f = *p;
+      if (x < f.minX || x > f.maxX || z < f.minZ || z > f.maxZ) continue;
+      projectOnPolyline(f.pl, x, z, at);
+      if (at.s < f.s0 || at.s > f.s1) continue;
+      if (at.off <= f.left && -at.off <= f.right && at.d2 <= std::max(f.left, f.right) * std::max(f.left, f.right)) return true;
+    }
+  if (const auto it = nodeCells_.find(key); it != nodeCells_.end())
+    for (const NodeFoot* p : it->second) {
+      const NodeFoot& f = *p;
+      if (x < f.minX || x > f.maxX || z < f.minZ || z > f.maxZ) continue;
+      if (pointInRing(x, z, f.ring) || ringDistance(f.ring, x, z) <= f.reach) return true;
+    }
   return false;
 }
 
@@ -354,6 +381,7 @@ void RoadRegen::tileCame(const std::string& key) {
 
 // --- lane B (R4, for lane A): the mask follows the roads as they are now ---
 bool RoadRegen::forgetGone() {
+  indexed_ = false;
   bool any = false;
   for (auto it = roadFeet_.begin(); it != roadFeet_.end();) {
     // (`cover`'s footprints are under −(number + 1): where a road lies now – gone with it)
@@ -393,6 +421,7 @@ bool RoadRegen::forgetGone() {
 void RoadRegen::clear() {
   edges_.clear();
   nodes_.clear();
+  indexed_ = false;
   roadFeet_.clear();
   nodeFeet_.clear();
   made_.reset();

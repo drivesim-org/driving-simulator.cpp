@@ -74,6 +74,8 @@
   "ed.rules.value": "Vrijednost",
   "ed.rules.changes": "Ceste koje sad mijenja: {n}",
   "ed.rules.slow": "Mnogo cesta: stvaraju se iznova jedna za drugom. Bolje odaberite područje ili ugradite zakrpu.",
+  "ed.rules.progress": "Ceste se iznova izrađuju: {n} od {m} – najprije one blizu.",
+  "ed.rules.later": "{n} cesta izvan pogleda: izradit će se kad stigneš tamo.",
   "ed.rules.apply": "Primijeni",
   "ed.rules.angle": "Kut za jednu traku: {n}°",
   "ed.rules.noLimit": "Bez ograničenja",

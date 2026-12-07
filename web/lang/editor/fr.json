@@ -74,6 +74,8 @@
   "ed.rules.value": "Valeur",
   "ed.rules.changes": "Routes qu'elle change maintenant : {n}",
   "ed.rules.slow": "Beaucoup de routes : elles sont refaites l'une après l'autre. Mieux vaut choisir une zone ou intégrer le patch.",
+  "ed.rules.progress": "Routes refaites : {n} sur {m} – les plus proches d’abord.",
+  "ed.rules.later": "{n} routes hors de vue : refaites quand vous y arrivez.",
   "ed.rules.apply": "Appliquer",
   "ed.rules.angle": "Angle pour une voie : {n}°",
   "ed.rules.noLimit": "Sans limite",

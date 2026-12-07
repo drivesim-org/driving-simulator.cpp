@@ -74,6 +74,8 @@
   "ed.rules.value": "Wartość",
   "ed.rules.changes": "Drogi, które teraz zmienia: {n}",
   "ed.rules.slow": "Dużo dróg: są tworzone na nowo jedna po drugiej. Lepiej wybierz obszar lub wbuduj łatkę.",
+  "ed.rules.progress": "Drogi tworzone na nowo: {n} z {m} – najpierw te w pobliżu.",
+  "ed.rules.later": "{n} dróg poza widokiem: zostaną odtworzone, gdy tam dotrzesz.",
   "ed.rules.apply": "Zastosuj",
   "ed.rules.angle": "Kąt dla jednego pasa: {n}°",
   "ed.rules.noLimit": "Bez limitu",

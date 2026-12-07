@@ -74,6 +74,8 @@
   "ed.rules.value": "Hodnota",
   "ed.rules.changes": "Silnice, které teď mění: {n}",
   "ed.rules.slow": "Mnoho silnic: vytvářejí se znovu jedna po druhé. Raději zvolte oblast nebo záplatu zapečte.",
+  "ed.rules.progress": "Silnice se vytvářejí znovu: {n} z {m} – nejdřív ty blízké.",
+  "ed.rules.later": "{n} silnic mimo dohled: vytvoří se znovu, až tam dojedeš.",
   "ed.rules.apply": "Použít",
   "ed.rules.angle": "Úhel pro jeden pruh: {n}°",
   "ed.rules.noLimit": "Bez limitu",

@@ -74,6 +74,8 @@
   "ed.rules.value": "値",
   "ed.rules.changes": "今変わる道路: {n}",
   "ed.rules.slow": "道路が多い: 1本ずつ作り直されます。エリアを選ぶか、パッチを焼き込む方がよいです。",
+  "ed.rules.progress": "道路を作り直しています：{m} 本中 {n} 本 – 近くから先に。",
+  "ed.rules.later": "見えていない道路 {n} 本：そこに着いたときに作り直します。",
   "ed.rules.apply": "適用",
   "ed.rules.angle": "1車線あたりの角度: {n}°",
   "ed.rules.noLimit": "制限なし",

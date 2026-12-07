@@ -74,6 +74,8 @@
   "ed.rules.value": "数值",
   "ed.rules.changes": "它现在改变的道路：{n}",
   "ed.rules.slow": "道路很多：将逐条重新生成。最好选择一个区域，或将补丁烘焙进去。",
+  "ed.rules.progress": "正在重建道路：{m} 条中的 {n} 条——先近后远。",
+  "ed.rules.later": "视野外的 {n} 条道路：到达那里时再重建。",
   "ed.rules.apply": "应用",
   "ed.rules.angle": "每条车道的角度：{n}°",
   "ed.rules.noLimit": "不限速",

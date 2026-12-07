@@ -64,6 +64,8 @@ struct EditorHost {
   std::function<void(const std::string& layer, bool on)> showLayer;
   /** roads were changed (the lanes and whoever follows them know already): for what keeps to a road by itself */
   std::function<void()> netChanged;
+  /** (lane H, N7) where the viewer is (x, z): what is near is made anew first; null: the middle of the loaded tiles */
+  std::function<std::array<double, 2>()> viewer;
 };
 
 /** What "Done" made. */
@@ -313,6 +315,13 @@ class Editor {
   std::vector<patch::RulePlace> rulePreview(const std::string& key, double value, const patch::RuleScope& in) const;
   /** The verges of a road as the rules have them (beside no pavement, behind a pavement – RoadRegen::verges). */
   std::array<double, 2> ruleVerges(const Edge& e) const;
+  /**
+   * The roads a rule reaches are made anew a piece of the map at a time, those nearest the viewer first, a picture
+   * in between (rules_edit.cpp regenRules): how many of how many are done.  {0, 0}: nothing waits.
+   */
+  std::pair<size_t, size_t> ruleProgress() const { return {ruleDone_, ruleDone_ + ruleQueue_.size()}; }
+  /** Roads whose picture waits for their tile to come (they lie where no tile is loaded) – made anew when it comes. */
+  size_t picturesLater() const { return pictureLater_.size(); }
   // --- lane H: end ---
 
   // --- lane C (R3): junctions and what lies along a road (editor/tools/junction_edit.cpp, editor/tools/junction.h) ---
@@ -457,6 +466,24 @@ class Editor {
   // --- lane A (R2): end ---
   /** (lane H, N7) a world rule came or went (its `rule`, or the `del` of it): the roads it may reach are queued, the tiles of its lamps noted */
   void ruleCameOrWent(const patch::Op& o, std::set<std::string>& tiles);
+  /** (lane H) the roads a rule reaches, waiting to be made anew; whether their picture changes */
+  std::vector<int> ruleQueue_;
+  std::set<int> ruleShows_;
+  size_t ruleDone_ = 0;
+  bool ruleRunning_ = false;
+  /** (lane H) works off `ruleQueue_`: a piece of the map at a time, nearest the viewer first, a picture in between */
+  Task<void> regenRules();
+  /** (lane H) roads whose picture changed where no tile is loaded: made anew when one of their tiles comes */
+  std::set<int> pictureLater_;
+  std::vector<std::string> tilesCame_;
+  bool pictureRunning_ = false;
+  Task<void> regenPictureLater();
+  /** (lane H) Does a road lie (partly) in a loaded tile? */
+  bool inPicture(const Edge& e) const;
+  /** what the tiles show of roads patches changed (their records as the map's files have them: netBase) is made anew */
+  void pictureOf(const std::vector<int>& ids);
+  /** (lane H) where the viewer is (EditorHost::viewer; without one: the middle of the loaded tiles) */
+  std::array<double, 2> viewerAt() const;
   /** (2.3, lane A) a thing a step makes, to be selected once the world has it (a stretch cut out of a road) */
   patch::Ref pendingSelect_;
   /** (lane B, R4) what a tap met, looked at again: a car of a parking area means the area, a path of the ground the path */

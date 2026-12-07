@@ -1914,7 +1914,15 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     read (`PatchSet::rulesWorld`, set by the game; the network is loaded further out than the tiles).
   - *Live and undo:* a step with a `rule` (or its `del`) queues every loaded road the rule may reach whatever its
     value (`ruleEffect(…, reach)`), so undo and a changed value are made anew alike; lamps: the loaded tiles along those
-    roads are told anew (`retile`).
+    roads are told anew (`retile`). The queue is worked off bit by bit (`Editor::regenRules`): the roads of the piece of
+    the map (chunk) nearest the camera (`EditorHost::viewer`), at most 60, then a picture, then the next piece. The
+    picture is made anew once the roads in loaded tiles are done; a road whose picture changes where no tile is loaded
+    waits (`pictureLater_`) and is made anew when one of its tiles comes (`regenPictureLater`) – so are roads a patch
+    changed that come with their piece of the map (`roadsCame`). The sheet says "Making the roads anew: n of m" and how
+    many roads' pictures wait. RoadRegen finds the footprints a place lies in by a grid of 32 m (`masked` is asked for
+    every triangle of a tile). On the PineTab, a taper rule on the whole loaded map (289 joints): before all at once,
+    157 s without a picture; now about 6 s in all, no picture longer than about 0.85 s (`game_editor_rules_test`
+    prints it).
   - *The sheet:* More → World rules: a card per rule with what it does and its usual value, the rules in force (value,
     where; − / + one step, delete), "New rule": the value (− / +), where (everywhere / in town / out of town; road
     classes as chips; an area of "Areas and rules"), "Roads it changes now: n" with a pin on each of them over the
@@ -1923,8 +1931,9 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     `gen.verge` (the verge strip of the road's mesh is); the corners of a junction keep their cuts and radii when a
     rule widens its pavements (the editor's own width change works them out anew – `junctionCutsFor` –, a rule does
     not); people on foot and the junction's physics take a pavement's height as `KERB_H`; picture rules over a whole
-    town remesh every road they reach (RoadRegen meshes all it holds each time: slow on a phone – the sheet warns,
-    a bake is the answer); the rest of the list above (lane widths, kerb radius, sign heights, wood edges, traffic by
+    town remesh every road of them in loaded tiles in one picture (RoadRegen meshes all it holds each time; the
+    rest waits for its tiles, but what RoadRegen holds only grows while the editor is open – the sheet warns, a bake is
+    the answer); the rest of the list above (lane widths, kerb radius, sign heights, wood edges, traffic by
     class) is not built.
 
 ### 5.9 The UI toolkit

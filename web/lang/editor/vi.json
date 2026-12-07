@@ -74,6 +74,8 @@
   "ed.rules.value": "Giá trị",
   "ed.rules.changes": "Số đường nó thay đổi bây giờ: {n}",
   "ed.rules.slow": "Nhiều đường: được làm lại lần lượt từng đường. Tốt hơn hãy chọn một vùng hoặc gộp bản vá.",
+  "ed.rules.progress": "Đang làm lại đường: {n} trên {m} – đường gần trước.",
+  "ed.rules.later": "{n} đường ngoài tầm nhìn: được làm lại khi bạn đến đó.",
   "ed.rules.apply": "Áp dụng",
   "ed.rules.angle": "Góc cho một làn: {n}°",
   "ed.rules.noLimit": "Không giới hạn",
