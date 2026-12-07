@@ -182,6 +182,12 @@ int main() {
                       l.to->ctrl, l.armTo->role, light, best->next ? best->next->turn : -1, best->next ? best->next->conflicts.size() : 0, tram, best->yieldWait,
                       best->merge != nullptr);
       }
+    } else if (f.blockedKind == 3 && game.traffic->crowd) {
+      for (const Walker* q : game.traffic->crowd->people())
+        if (std::hypot(q->x - f.blockedX, q->z - f.blockedZ) < 0.01) {
+          std::snprintf(buf + w, sizeof buf - static_cast<size_t>(w), " (%s)", game.traffic->crowd->describe(*q).c_str());
+          break;
+        }
     } else if (f.blockedKind == 4) {
       const RailVehicle* o = game.rail->byId(f.blockedId);
       if (o)
