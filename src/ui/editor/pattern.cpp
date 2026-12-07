@@ -37,7 +37,8 @@ void PatternsUi::stampRow(const dom::El& into, const std::vector<Thing>& things)
   const dom::El save = iconButton("ed-wide", "tickOn", t("ed.stamp.save"), "", [this, input, clips] {
     const std::string name = input.value();
     naming = false;
-    if (host.say) host.say(t(saveStamp(name, clips) ? "ed.stamp.saved" : "ed.stamp.notSaved", {{"name", name}}));
+    const bool kept = saveStamp(name, clips);
+    if (host.say) host.say(t(kept ? "ed.stamp.saved" : "ed.stamp.notSaved", {{"name", name}}));
     again();
   });
   save.dataset("act", "stampSave");
