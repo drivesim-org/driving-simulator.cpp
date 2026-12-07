@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 2.3 (T1, docs/EDITOR.md 1 principle 3 "overlay first, bake second", 3.5, 3.6; docs/BAKE.md): patches baked into
+ * a **modified part** of the map (world/mappart.h) – what a game shows with the patches as an overlay, written into
+ * tiles, chunks and the net, so that players get it without regenerating anything at load.
+ *
+ * The bake is not a second implementation of the patch: it opens the map as the game opens it (`BakeWorld`: the
+ * loader with `PatchSet::applyNet` on every chunk, the tile manager with `PatchSet::applyTile`, the editor's core
+ * for the roads made anew at load – `Editor::roadsCame`, `RoadRegen` – and for the baked things taken away –
+ * `maskBaked`), lets everything a patch touches arrive, and writes down what the game then has:
+ *
+ *   chunks   the records `applyNet` made of every chunk that changed  → "w/<cx>_<cz>.json.gz"
+ *   tiles    signs, objects, trees, parked cars as the lists are now; the triangles of ground, paint, structures and
+ *            buildings as they are drawn now (the masked index of the baked meshes, the meshes made anew appended);
+ *            the collision rings without the buildings deleted, the cars' walls as `patchCarWalls` makes them; the
+ *            height and cover rasters as `applyTile` left them                           → "<ix>_<iz>" (.fsb)
+ *   net      the planner's values of the roads that changed (way kinds, speeds, classes – as the map's build works
+ *            them out, tools/build-graph.ts) as a diff over the map's net (world/netdiff.h) → "net.bin.gz"
+ *
+ * Stage 1 bakes: attributes and structure of roads and junctions, signal programmes, the lists, areas' road rules,
+ * cover and parking, rasters as far as the applier makes them, masks (buildings, paint and paths deleted), the roads
+ * made anew.  What it cannot bake stays an overlay patch beside the part (`BakeResult::rest`): changes of buildings
+ * other than deleting them, collision shapes and switches (the tile format has no record of them), rails, stops,
+ * lines, services, the far view, game content (notes, prices, routes, works sites), world rules, `hide`, the areas'
+ * rules that are asked by place (traffic, people) – and every operation the applier did not apply (orphaned,
+ * unsupported): the game would not either.
+ */
+#pragma once
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "core/task.h"
+#include "patch/apply.h"
+#include "patch/format.h"
+#include "world/loader.h"
+#include "world/mappart.h"
+
+namespace fs {
+class TileManager;
+struct LoadedTile;
+}  // namespace fs
+
+namespace fs::ed {
+
+class Editor;
+
+/**
+ * A map opened as the game opens it – headless, with these patches as the overlay (none: as its files are, with its
+ * part): what fs_bake reads the patched world from, and what the proof of a bake compares.
+ */
+class BakeWorld {
+ public:
+  ~BakeWorld();
+  std::shared_ptr<MapLoader> map;
+  std::shared_ptr<patch::PatchSet> set;
+  std::unique_ptr<TileManager> tiles;
+  std::unique_ptr<Editor> editor;
+  /** the chunks `applyNet` changed, as it made them (JSON text), by key */
+  std::map<std::string, std::string> chunkNow;
+
+  /**
+   * Opens the map of `files` (its index's part chosen as `MapLoader::open` chooses it) with `patches` in this order
+   * (not those the map's index lists: a bake is of the patches it is given).
+   */
+  static Task<std::shared_ptr<BakeWorld>> open(std::shared_ptr<MapFiles> files, std::vector<std::shared_ptr<const patch::PatchDoc>> patches);
+  /** The network within `radius` of a place, loaded (the roads made anew are meshed as it arrives). */
+  Task<void> loadAround(double x, double z, double radius);
+  /** One tile loaded alone (the one before goes); null: the map has no such tile, or it does not come. */
+  Task<LoadedTile*> loadTile(std::string key);
+  /** the tile's file as it is read (with the part) */
+  Task<std::optional<Bytes>> tileFile(std::string key);
+};
+
+/** The tiles a box (minX, minZ, maxX, maxZ) reaches into, by key. */
+std::vector<std::string> tilesInBox(const TileGrid& grid, const std::vector<double>& box);
+
+/**
+ * A loaded tile as a file: its file (`file`) with what the game has of it now written in.  Null: nothing of it differs
+ * from its file.  `why`: what could not be written (a layer made anew that a tile's file cannot hold).
+ */
+std::optional<Bytes> bakedTile(const LoadedTile& tile, const Bytes& file, const patch::PatchSet& set, std::string* why = nullptr);
+
+/** An operation's place in its patch, for the report. */
+struct BakeOp {
+  std::string patch;
+  size_t op = 0;
+  std::string what;
+  std::string why;
+};
+
+struct BakeOptions {
+  /** the part's number and file (in the map's folder) */
+  int n = 1;
+  std::string file;
+  std::string title;
+  /** the type of the part ('modified'; 'unstable' for a test build) */
+  std::string type = "modified";
+};
+
+struct BakeResult {
+  bool ok = false;
+  /** what went wrong (ok false) */
+  std::string error;
+  /** the part: its files (manifest first) and its entry for the map's index */
+  std::vector<TarFile> files;
+  PartEntry entry;
+  BakeInfo info;
+  /** what is left as an overlay, one document per patch that has any (ids "<id>-rest") */
+  std::vector<std::shared_ptr<patch::PatchDoc>> rest;
+  /** the operations baked, and those left (with the reason) */
+  std::vector<BakeOp> baked, left;
+  /** the tiles and chunks it holds that the bake wrote (beside those taken over from the part it was baked over) */
+  std::vector<std::string> tilesWritten, chunksWritten;
+  bool netDiff = false;
+  /** notes for the admin (one line each) */
+  std::vector<std::string> notes;
+  /** the part as a tar */
+  Bytes tar() const { return writeTar(files); }
+};
+
+/** Patches baked into a part over the map of `files` (and its part, if its index lists one: the new part holds it too). */
+Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_ptr<const patch::PatchDoc>> patches, BakeOptions options);
+
+/**
+ * Which operations of a patch stage 1 bakes: `baked` gets those (an area's rules asked by place and a thing's
+ * collision switch split off), `rest` the others; `restIndex`/`bakedIndex`: each one's place in `doc`.
+ */
+void splitForBake(const patch::PatchDoc& doc, patch::PatchDoc& baked, std::vector<size_t>& bakedIndex, patch::PatchDoc& rest, std::vector<size_t>& restIndex,
+                  std::vector<std::string>& restWhy);
+
+// --- the proof: the same world ---
+
+/** What a player gets of a map at some places – the network, the tiles' lists, triangles and rasters – as lines of text. */
+struct WorldShot {
+  std::vector<std::string> net;
+  std::map<std::string, std::vector<std::string>> tiles;
+};
+/** The shot of an opened map: the roads and junctions loaded, and the tiles `keys` (each loaded alone). */
+Task<WorldShot> shootWorld(BakeWorld& w, std::vector<std::string> keys);
+/** The lines in which two shots differ ("" when they are the same), at most `max` of them. */
+std::string shotDiff(const WorldShot& a, const WorldShot& b, size_t max = 20);
+
+}  // namespace fs::ed

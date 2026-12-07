@@ -10,6 +10,7 @@
 #include "patch/attach.h"
 #include "platform/plat.h"
 #include "sim/signals.h"
+#include "world/mappart.h"
 
 namespace fs {
 
@@ -154,6 +155,8 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   bool asked = false;
   const double share0 = jsNumber(searchParam("lightsout", &asked));
   const double share = asked && std::isfinite(share0) ? std::max(0.0, std::min(1.0, share0)) : LIGHTS_OUT;
+  // (2.3, T1: which of the map's parts – world/mappart.h; ?part=base none, ?part=N that one, else the newest modified)
+  setPartChoice(searchParam("part"));
   const DateFields today = plat::localFields(plat::dateMs());
   const int day = today.year * 372 + today.month * 31 + today.date;
   WorldOptions options;
@@ -230,6 +233,9 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   patches->patches.clear();
   if (ownPatches) ownPatches(*map, *patches);
   co_await patch::attach(map, patches);
+  // (2.3, T1: the roads a baked part changed or made are, to the route planner, roads a patch changed)
+  if (map->part)
+    for (const int id : map->part->bake.edges) patches->netTouched.insert(id);
   tiles = std::make_unique<TileManager>(map->tiles, baseUrl, map->version);
   {
     std::shared_ptr<patch::PatchSet> set = patches;
@@ -244,6 +250,8 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
       return parts->fetch(key);
     };
   }
+  // (2.3, T1: the tiles the map's part holds come from it)
+  if (map->part) tiles->fetch = partTileFetch(map->part, tiles->fetch);
   scene->add(tiles->group);
 }
 
