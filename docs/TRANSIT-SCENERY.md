@@ -147,7 +147,29 @@ the layout today.
   where its clock has it), the one that has stood 30 s nose to nose changes ends and goes back the way it came, or –
   when it cannot and the player is not near – is taken out and its trip put in again by the timetable.
   Tests: `railcollide_test` (single track, nose to nose), `railsoak_realmap_test` (the timetable's trams round many
-  stops of the real map).  Also as in 1.7.7: the buses' stops along each lane are looked up anew when the road network
+  stops of the real map).
+- **2.3.0: trams that stood and turned between stops since 2.2.2** (`railsoak_realmap_test`: 190 s at
+  Wilhelmsstraße/Stadtmuseum, trams off their line for 193 s; `game_watchtram_test`: the tram watched hardly ran).
+  2.2.2 made a tram of the timetable keep to its line (`RailTraffic::wayTo` over the line's pieces only, and at the
+  end of a piece with no way on along its line it stops – then turns back as at the end of a line).  Three things
+  made that stop and turn mid-line:
+  1. A stop at the very start of a piece (Mark 0, e.g. piece 1584 of line 4) is stood at from the end of the piece
+     before; on arrival only the piece it stood on was searched for the stop, so the trip never counted it: its next
+     stop stayed the one behind it, its way there stayed the old one, and past that way's end it turned.  Now the
+     stop it braked for (`step`: `stopPath`/`stopMark`) is the one it reports to the timetable.
+  2. The lines' lists of pieces (`lines.json`, the map's line builder) have gaps: two pieces after each other that no
+     switch joins, or a piece listed the wrong way round (line 7 at piece 1450 → 1176; the
+     loops at Königsplatz listed three times).  The way along the line found nothing there.  `wayTo` with a line now
+     bridges such a gap over other track – each metre off the line counted 50 times, about 300 m at most – so it
+     never takes a short cut past part of its line, yet gets over the gap.
+  3. A tram off its line (it changed ends to let another by on a single track) found no way along its line and was
+     given the line's first piece: it stopped at the next piece end and turned again.  Its way is now worked out
+     anew whenever it is off the way it had (`steer`), along the line first, else – off the line only – the
+     shortest way to its stop, as before 2.2.2, which brings it back onto the line; back on it, it is worked out
+     along the line again.
+  Wilhelmsstraße alone (`RAILSOAK_AT=Wilhelms tools/t.sh railsoak_realmap_test`, `RAILSOAK_TRACE=<id>` / `-2`
+  for one tram's steps / where trams leave their line): longest stand 169 s → 45 s, off the line at most 304 s →
+  103 s, 25 % → 6 % of the looks off the line.  Also as in 1.7.7: the buses' stops along each lane are looked up anew when the road network
   changes (`laneStops.clear()`, game.ts:6480).
 
 ### Issue #6 of the 2.2.2 playtest (items 1, 9 and 11)

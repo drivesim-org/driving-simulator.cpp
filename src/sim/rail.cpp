@@ -27,6 +27,10 @@ constexpr double RETIRE_NEAR = 120;
 constexpr double HEAD_ON_GIVE = 30;
 /** a tram this far from where its trip is by the timetable (m) is put there anew, out of the player's sight */
 constexpr double MISPLACED = 300;
+/** a tram of a line on its way to its next stop: each metre off its line counts as this many (RailTraffic::wayTo) … */
+constexpr double LINE_GAP_COST = 50;
+/** … and at most about this many metres off it are taken (over a gap in the line's list of pieces) */
+constexpr double LINE_GAP_REACH = 300;
 
 double clamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
 
@@ -562,10 +566,10 @@ void RailTraffic::steer(RailVehicle& v, RailSchedule& sch) {
   const std::optional<PathMark> tg = sch.toward(v);
   // a tram of a line keeps to that line: its way to the next stop is not a short cut over any track it may use
   const std::vector<PathDir>* onLine = nullptr;
+  bool atLine = false;
   if (tg && tg->line >= 0 && tg->line < static_cast<int>(lines.size())) {
     onLine = &lines[static_cast<size_t>(tg->line)].seq;
     // (and its line is the one the timetable puts it on, not one drawn at random where two run)
-    bool atLine = false;
     for (size_t j = 0; j < onLine->size(); j++)
       if ((*onLine)[j].path == v.path && (*onLine)[j].dir == v.dir) {
         v.line = RailLineAt{tg->line, static_cast<int>(j)};
@@ -574,10 +578,22 @@ void RailTraffic::steer(RailVehicle& v, RailSchedule& sch) {
       }
     if (!atLine) v.line = RailLineAt{tg->line, 0};
   }
-  const std::string k = tg ? std::to_string(tg->path) + ":" + jsStr(tg->mark) + ":" + std::to_string(tg->line) : "";
-  if (v.routeFor && k == *v.routeFor) return;
+  // (worked out anew when it comes back onto its line: the way back to it is not the way on along it)
+  const std::string k = tg ? std::to_string(tg->path) + ":" + jsStr(tg->mark) + ":" + std::to_string(tg->line) + (onLine && !atLine ? ":off" : "") : "";
+  // (the same stop – and it is still on the way it worked out: nothing to do.  Off that way – it changed ends to let
+  //  another one by, or ran on past the way's end – it works it out anew from where it is)
+  const auto onRoute = [&] {
+    if (!v.route) return true;
+    for (const PathDir& q : *v.route)
+      if (q.path == v.path && q.dir == v.dir) return true;
+    return false;
+  };
+  if (v.routeFor && k == *v.routeFor && onRoute()) return;
   v.routeFor = k;
   v.route = tg ? wayTo(v.path, v.dir, tg->path, v.consist->tracks, 9000, onLine) : std::nullopt;
+  // (none along its line – it is off it, having changed ends to let another one by on a single track: the shortest
+  //  way back to the stop, as before 2.2.2, which brings it back onto its line)
+  if (!v.route && tg && onLine && !atLine) v.route = wayTo(v.path, v.dir, tg->path, v.consist->tracks);
   // (what was planned beyond the piece it is on is planned anew along that way)
   if (v.route) v.plan.clear();
 }
@@ -594,6 +610,10 @@ std::optional<std::vector<PathDir>> RailTraffic::wayTo(int path, int dir, int to
     }
   }
   const auto onLine = [&](int p, int d) { return !line || allowed.contains(p * 2 + (d > 0 ? 1 : 0)); };
+  // (a line's list of pieces has gaps here and there – two pieces after each other that no switch joins, a piece
+  //  listed the wrong way round: the map's line builder.  Over such a gap the way bridges a few hundred metres of
+  //  other track, each metre counted LINE_GAP_COST times: never a short cut that leaves out a part of the line)
+  if (line) reach += LINE_GAP_COST * LINE_GAP_REACH;
   if (path == to && (!line || allowedPaths.contains(to))) return std::vector<PathDir>{PathDir{path, dir}};
   std::unordered_map<int, double> cost{{start, 0}};
   std::unordered_map<int, int> from;
@@ -643,9 +663,8 @@ std::optional<std::vector<PathDir>> RailTraffic::wayTo(int path, int dir, int to
       break;
     }
     for (const RailNetwork::Way& w : net.waysOn(p, (s & 1) == 1 ? 1 : -1, tracks)) {
-      if (!onLine(w.path, w.dir)) continue;
       const int ns = w.path * 2 + (w.dir > 0 ? 1 : 0);
-      const double nc = c + net.paths[static_cast<size_t>(w.path)].len;
+      const double nc = c + net.paths[static_cast<size_t>(w.path)].len * (onLine(w.path, w.dir) ? 1 : LINE_GAP_COST);
       if (nc < costOf(ns)) {
         cost[ns] = nc;
         from[ns] = s;
@@ -1102,6 +1121,9 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
     allowed = std::min(allowed, std::max(PACE_MIN, *v.pace));
   }
   double stopIn = INF;
+  // (the stop it brakes for: a stop at the very start of the next piece is stood at from the end of this one)
+  int stopPath = -1;
+  double stopMark = 0;
   double blockIn = INF;
   size_t blockedBy = obstacles.size();
   double endIn = INF;
@@ -1137,7 +1159,11 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
         // (a stop its trip does not call at it passes)
         if (sch && sch->hasCalls() && !sch->calls(v, cp, st)) continue;
         const double ahead = (st - cs) * cd;
-        if (ahead >= 0 && ahead <= std::min(step, room) + 0.01) stopIn = std::min(stopIn, dist + ahead);
+        if (ahead >= 0 && ahead <= std::min(step, room) + 0.01 && dist + ahead < stopIn) {
+          stopIn = dist + ahead;
+          stopPath = cp;
+          stopMark = st;
+        }
       }
     }
     if (room > step) {
@@ -1264,11 +1290,19 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
       v.dwell = 12 + random_() * 8;
       // (by the timetable: not before its time – and no longer than the doors take when it is late; at the end of its trip it goes)
       if (sch) {
-        const RailPath& p = net.paths[static_cast<size_t>(v.path)];
-        double mark = -1;
-        for (double m : p.stops)
-          if (std::abs(m - v.s) < 4) mark = m;
-        if (mark >= 0) v.dwell = std::max(TIMED_DWELL, std::min(600.0, sch->wait(v, v.path, mark)));
+        // (the stop it braked for – on the piece it stands on, or at the start of the next one: there the trip
+        //  must count it as reached too, else its next stop stays this one, and its way on is the old one)
+        int path = stopPath;
+        double mark = stopMark;
+        if (path < 0) {
+          const RailPath& p = net.paths[static_cast<size_t>(v.path)];
+          for (double m : p.stops)
+            if (std::abs(m - v.s) < 4) {
+              path = v.path;
+              mark = m;
+            }
+        }
+        if (path >= 0) v.dwell = std::max(TIMED_DWELL, std::min(600.0, sch->wait(v, path, mark)));
         if (sch->hasEnds() && sch->ends(v)) v.retire = true;
       }
       v.pace.reset();
