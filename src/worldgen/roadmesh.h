@@ -12,6 +12,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -39,6 +40,10 @@ struct RoadMeshOptions {
   std::function<const std::vector<StripTree>*(int edge)> stripTrees;
   /** build only these roads and junctions */
   std::optional<RoadMeshOnly> only;
+  // --- 2.3, the world editor (lane H, N7): world rules (patch/worldrules.h) ---
+  /** how wide the verge is between a road and the grass: beside a carriageway without a pavement, behind a pavement (m; null: 1.7 and 0.5 as the map's build) */
+  std::function<std::array<double, 2>(const Edge& e)> verges;
+  // --- lane H: end ---
 };
 
 struct RoadMeshStats {

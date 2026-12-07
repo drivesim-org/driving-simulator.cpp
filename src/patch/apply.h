@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "patch/format.h"
+#include "patch/worldrules.h"
 #include "world/tilefmt.h"
 #include "world/types.h"
 
@@ -179,6 +180,12 @@ class PatchSet {
    */
   bool hiding = false;
   // --- end lane B ---
+  // --- lane H (N7): world rules (patch/worldrules.h) ---
+  /** The world rules in force: those of the patches in their order, without those a later operation took away. */
+  const WorldRules& rules();
+  /** The world the lamps of a tile are laid along when a rule says another spacing (null, or none: they stay as the map has them). */
+  std::function<const World*()> rulesWorld;
+  // --- lane H: end ---
   // --- lane F (B3): collision ---
   /** What the patches say of the collisions of a tile (by its key) as its lists were last made; null: nothing. */
   const TileCollision* collision(const std::string& key) const;
@@ -210,6 +217,9 @@ class PatchSet {
   uint64_t indexed_ = ~0ull;
 
   void index();
+  // --- lane H (N7) ---
+  WorldRules rules_;
+  // --- lane H: end ---
   // --- lane F (B3) ---
   std::unordered_map<std::string, TileCollision> coll_;
   // --- lane F (B3): end ---

@@ -258,6 +258,8 @@ void RoadMesher::edge(const Edge& e) {
   const std::vector<double> centre = line(e, st, 0, 0, true);
   const std::vector<double> left = line(e, st, half, 0, true);
   const std::vector<double> right = line(e, st, -half, 0, true);
+  // (lane H, N7: the verges as a world rule has them)
+  const std::array<double, 2> verges = opt.verges ? opt.verges(e) : std::array<double, 2>{1.7, 0.5};
 
   for (int side : {1, -1}) {
     const double sw = side > 0 ? e.swL : e.swR;
@@ -307,11 +309,11 @@ void RoadMesher::edge(const Edge& e) {
         back = std::move(next);
       }
       if (!isBridge) {
-        const std::vector<double> skirt = line(e, st, side * (half + sw + 0.5), -0.5);
+        const std::vector<double> skirt = line(e, st, side * (half + sw + verges[1]), -0.5);
         addBand(ts, Layer::ground, back, skirt, m1(GM_VERGE));
       }
     } else if (!isBridge) {
-      const std::vector<double> skirt = line(e, st, side * (half + 1.7), -0.5);
+      const std::vector<double> skirt = line(e, st, side * (half + verges[0]), -0.5);
       addBand(ts, Layer::ground, edgeLine, skirt, m1(e.surf >= SURF_GRAVEL ? mat : GM_VERGE));
     }
   }
@@ -484,7 +486,10 @@ void RoadMesher::junction(const Node& n) {
 
   bool anyBridge = false;
   for (const Arm* a : n.arms) anyBridge = anyBridge || (a->edge->flags & EF_BRIDGE) != 0;
+  // (lane H, N7: the verges as a world rule has them – of the arm a corner begins at)
+  const auto vergesOf = [&](const Arm* a) { return opt.verges && a ? opt.verges(*a->edge) : std::array<double, 2>{1.7, 0.5}; };
   if (n.arms.size() == 1) {
+    const double verge = vergesOf(n.arms[0])[0];
     // turning circle: grass skirt all round
     std::vector<double> a((count + 1) * 3);
     std::vector<double> b((count + 1) * 3);
@@ -500,9 +505,9 @@ void RoadMesher::junction(const Node& n) {
       a[i * 3] = x;
       a[i * 3 + 1] = y;
       a[i * 3 + 2] = z;
-      b[i * 3] = x + (dx / l) * 1.7;
+      b[i * 3] = x + (dx / l) * verge;
       b[i * 3 + 1] = y - 0.5;
-      b[i * 3 + 2] = z + (dz / l) * 1.7;
+      b[i * 3 + 2] = z + (dz / l) * verge;
     }
     addBand(ts, Layer::ground, a, b, m1(GM_VERGE));
     return;
@@ -521,6 +526,17 @@ void RoadMesher::junction(const Node& n) {
   for (const JunctionCorner& c : sh.corners) {
     // (the corner's pavement in the material of the pavements it joins: sidewalk:<side>:surface)
     const int walkMat = cornerWalk(n, ci);
+    // (lane H, N7: its verges, and its kerb where a world rule gives the pavements of its arms another height)
+    const Arm* armA = n.arms.empty() ? nullptr : n.arms[ci % n.arms.size()];
+    const Arm* armB = n.arms.empty() ? nullptr : n.arms[(ci + 1) % n.arms.size()];
+    const std::array<double, 2> verges = vergesOf(armA);
+    double kerbH = KERB_H;
+    {
+      const RoadSideJson* sa = armA ? (armA->out ? armA->edge->xl.get() : armA->edge->xr.get()) : nullptr;
+      const RoadSideJson* sb = armB ? (armB->out ? armB->edge->xr.get() : armB->edge->xl.get()) : nullptr;
+      if (sa && sa->kh) kerbH = *sa->kh;
+      else if (sb && sb->kh) kerbH = *sb->kh;
+    }
     ci++;
     const std::vector<double>& k = c.kerb;
     const size_t m = k.size() / 2;
@@ -575,13 +591,13 @@ void RoadMesher::junction(const Node& n) {
         set3(gutter, i, gx, world.planeY(n, gx, gz) + PAINT_LIFT, gz);
       }
       if (hasWalk) {
-        set3(top, i, x, y + KERB_H, z);
+        set3(top, i, x, y + kerbH, z);
         const double bx = x + ox * w;
         const double bz = z + oz * w;
-        set3(back, i, bx, world.planeY(n, bx, bz) + KERB_H, bz);
-        set3(skirt, i, bx + ox * 0.5, world.planeY(n, bx, bz) - 0.5, bz + oz * 0.5);
+        set3(back, i, bx, world.planeY(n, bx, bz) + kerbH, bz);
+        set3(skirt, i, bx + ox * verges[1], world.planeY(n, bx, bz) - 0.5, bz + oz * verges[1]);
       } else {
-        set3(skirt, i, x + ox * 1.7, y - 0.5, z + oz * 1.7);
+        set3(skirt, i, x + ox * verges[0], y - 0.5, z + oz * verges[0]);
       }
     }
     if (!gutter.empty()) {

@@ -390,6 +390,8 @@ void PatchSet::index() {
   areas_.clear();
   numberNet();  // (lane A, R2: the numbers of the roads and junctions patches make)
   std::vector<std::pair<At, std::string>> goneAreas;
+  std::vector<At> rulesAt;  // (lane H)
+  rules_ = WorldRules();
   const auto tileOf = [](double x, double z) { return tileKey(gridIndex(x, TILE), gridIndex(z, TILE)); };
   for (size_t pi = 0; pi < patches.size(); pi++) {
     const PatchDoc& d = *patches[pi].doc;
@@ -419,6 +421,11 @@ void PatchSet::index() {
       }
       if (o.op == "area") {
         areas_.push_back(at);
+        continue;
+      }
+      // (lane H, N7: a world rule – made into the list after all operations are known, below; one taken away again)
+      if (o.op == "rule" || (o.op == "del" && kind == "rule")) {
+        rulesAt.push_back(at);
         continue;
       }
       // (lane C, S6: a note taken away again – it is none for `notes()`; said to be applied if there is such a note.
@@ -487,6 +494,62 @@ void PatchSet::index() {
       break;
     }
     mark(del, found ? OpState::Applied : OpState::Orphaned, found ? "" : "no such area");
+  }
+  // (lane H, N7) the world rules: in the order of the operations, without those a later `del` takes away; an area named
+  // as the place of a rule is looked for among the areas in force
+  {
+    std::unordered_set<std::string> gone;
+    for (const At& at : rulesAt) {
+      const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
+      const Op& o = d.ops[static_cast<size_t>(at.op)];
+      if (o.op != "del") continue;
+      bool found = false;
+      for (const At& r : rulesAt) {
+        const PatchDoc& rd = *patches[static_cast<size_t>(r.patch)].doc;
+        const Op& ro = rd.ops[static_cast<size_t>(r.op)];
+        if (ro.op == "rule" && !ro.id.empty() && rd.id + ":" + ro.id == o.t.p && (r.patch < at.patch || (r.patch == at.patch && r.op < at.op))) found = true;
+      }
+      mark(at, found ? OpState::Applied : OpState::Orphaned, found ? "" : "no such rule");
+      if (found) gone.insert(o.t.p);
+    }
+    for (const At& at : rulesAt) {
+      const Loaded& l = patches[static_cast<size_t>(at.patch)];
+      const Op& o = l.doc->ops[static_cast<size_t>(at.op)];
+      if (o.op != "rule") continue;
+      const std::string p = o.id.empty() ? std::string() : l.doc->id + ":" + o.id;
+      const RuleDef* def = ruleDef(o.k);
+      if (!def) {
+        mark(at, OpState::Unsupported, "this game does not know the rule '" + o.k + "'");
+        continue;
+      }
+      if (!o.v.isNumber() || !(o.v.number >= def->min && o.v.number <= def->max)) {
+        mark(at, OpState::Unsupported, "a value the rule '" + o.k + "' cannot have");
+        continue;
+      }
+      if (!p.empty() && gone.count(p)) {
+        mark(at, OpState::Obsolete, "taken away again");
+        continue;
+      }
+      WorldRule r;
+      r.p = p;
+      r.key = o.k;
+      r.v = o.v.number;
+      r.in = scopeFrom(o.more.at("in"));
+      r.mine = l.mine;
+      if (!r.in.area.empty()) {
+        for (const At& a : areas_) {
+          const PatchDoc& ad = *patches[static_cast<size_t>(a.patch)].doc;
+          const Op& ao = ad.ops[static_cast<size_t>(a.op)];
+          if (!ao.id.empty() && ad.id + ":" + ao.id == r.in.area) r.in.ring = ao.p;
+        }
+        if (r.in.ring.size() < 6) {
+          mark(at, OpState::Orphaned, "the area it holds in is not there");
+          continue;
+        }
+      }
+      mark(at, OpState::Applied);
+      rules_.list.push_back(std::move(r));
+    }
   }
   // … and an area all of whose rules are asked for by place (patch/arearules.h) is in force as it stands
   for (const At& a : areas_) {
@@ -564,6 +627,9 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
   for (size_t i = 0; i < carIds->size(); i++) (*carIds)[i] = static_cast<int32_t>(i);
   // (lane B: the posts the game adds itself come before the operations – they can be changed like the tile's own)
   if (gameSigns) gameSigns(key, signs);
+  // (lane H, N7: the street lamps where a world rule says another spacing – before the operations, which may change them)
+  if (rulesWorld && !rules_.empty())
+    if (const World* w = rulesWorld()) relayLamps(rules_, *w, netBase, cx, cz, size, objects);
   // (lane F, B3: what the patches say of the tile's collisions is made anew with its lists)
   TileCollision& coll = coll_[key];
   coll = TileCollision();
@@ -851,6 +917,8 @@ void PatchSet::applyTile(UnpackedTile& tile) {
 
 void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
   index();
+  // (lane H, N7: the world rules first – the usual values of the map; what a patch says of a road itself comes after them)
+  applyRulesNet(rules_, chunk, netBase, netTouched);
   if (net_.empty() && areas_.empty()) return;
   // the chunk's square (known with its key): a target that belongs here and is not here is missing
   double bx0 = -INF, bz0 = -INF, bx1 = INF, bz1 = INF;
@@ -1212,6 +1280,13 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
   for (const int id : ne.touchedEdges) netTouched.insert(id);
   for (const auto& [id, rec] : ne.goneBase)
     if (firstEdge < 0 || id < firstEdge) netGone.emplace(id, rec);
+}
+
+// --- lane H (N7): the world rules in force ---
+
+const WorldRules& PatchSet::rules() {
+  index();
+  return rules_;
 }
 
 // --- what is known of it all --------------------------------------------------------------------------

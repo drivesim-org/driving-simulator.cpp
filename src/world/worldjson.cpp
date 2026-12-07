@@ -10,7 +10,7 @@
 namespace fs {
 
 FS_JSON_DEFINE(GridBits, x0, z0, w, h, bits)
-FS_JSON_DEFINE(RoadSideJson, p, po, pw, pm, pq, c, cw, cr, ca, cs, v, k, g, el, vp, vt, pt, ft, fh, fo, wm)
+FS_JSON_DEFINE(RoadSideJson, p, po, pw, pm, pq, c, cw, cr, ca, cs, v, k, g, el, vp, vt, pt, ft, fh, fo, wm, kh)
 FS_JSON_DEFINE(YardJson, x, z, len, wid, rot)
 FS_JSON_DEFINE(RailJson, k, p, a, b, st, sn, ss, e)
 FS_JSON_DEFINE(RailsFileJson, rails)
