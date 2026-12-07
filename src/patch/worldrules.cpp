@@ -164,7 +164,8 @@ double WorldRules::value(std::string_view key, int cls, bool urban, double x, do
 
 // --- the records of a chunk ------------------------------------------------------------------------------------
 
-int applyRulesNet(const WorldRules& rules, WorldChunkJson& chunk, std::unordered_map<int, EdgeJson>& netBase, std::unordered_set<int>& touched) {
+int applyRulesNet(const WorldRules& rules, WorldChunkJson& chunk, std::unordered_map<int, EdgeJson>& netBase, std::unordered_set<int>& touched, TaperSeen* seen,
+                  std::vector<int>* late) {
   if (rules.empty()) return 0;
   const bool limit = rules.has("limit"), kerb = rules.has("gen.kerb"), walk = rules.has("gen.walk"), verge = rules.has("gen.verge"),
              vergeWalk = rules.has("gen.vergeWalk"), taper = rules.has("gen.taper");
@@ -227,8 +228,28 @@ int applyRulesNet(const WorldRules& rules, WorldChunkJson& chunk, std::unordered
         changed.insert(id);
         shows.insert(id);
       }
+      // (what the copies of these roads in the chunks of their other ends are to take: TaperSeen)
+      const auto note = [&](int id, const EdgeJson& e, bool out, double cut) {
+        if (seen) seen->cut[static_cast<long long>(id) * 2 + (out ? 0 : 1)] = cut;
+        if (late && !nodeAt.count(out ? e.b : e.a)) late->push_back(id);
+      };
+      note(node.arms[0].e, P, pOut, cutP);
+      note(node.arms[1].e, Q, qOut, cutQ);
     }
   }
+  // the ends of roads whose joint lies in another chunk: as decided there (if that chunk was read before)
+  if (taper && seen && !seen->cut.empty())
+    for (auto& [id, e] : chunk.edges)
+      for (const bool atA : {true, false}) {
+        if (nodeAt.count(atA ? e.a : e.b)) continue;
+        const auto it = seen->cut.find(static_cast<long long>(id) * 2 + (atA ? 0 : 1));
+        double& cut = atA ? e.ca : e.cb;
+        if (it == seen->cut.end() || std::fabs(it->second - cut) < 0.005) continue;
+        keep(id, e);
+        cut = it->second;
+        changed.insert(id);
+        shows.insert(id);
+      }
 
   for (size_t i = 0; i < chunk.edges.size(); i++) {
     const int id = chunk.edges[i].first;
@@ -402,14 +423,24 @@ std::vector<RulePlace> ruleEffect(const World& w, const WorldRules& rules, const
       const bool urban = (wider.flags & EF_URBAN) != 0;
       if (!r.in.holds(wider.cls, urban, n->x, n->z)) continue;
       const double now = expected(rules, key, wider.cls, urban, n->x, n->z);
+      // (as the applier sees it in the chunk of the joint: the other end a dead end there – up to 80 % of the road)
+      const auto chunkOf = [](const Node& m) { return std::pair<int, int>{gridIndex(m.x, CHUNK), gridIndex(m.z, CHUNK)}; };
       const auto maxCut = [&](const Arm& a) {
         const Node* other = a.out ? a.edge->b : a.edge->a;
-        return std::max(0.0, a.edge->len * (other && other->arms.size() <= 1 ? 0.8 : 0.45));
+        const bool dead = other && !other->stub && other->arms.size() <= 1 && chunkOf(*other) == chunkOf(*n);
+        // (its length as the applier takes it: along the record's points, up and down too)
+        return std::max(0.0, lengthOf(a.edge->pl.pts) * (dead ? 0.8 : 0.45));
       };
       // (only where the joint has the taper the rules give it – one shaped otherwise stays)
-      if (!reach && (std::fabs(p.cut - std::min(maxCut(p), now / 2)) > 0.03 || std::fabs(q.cut - std::min(maxCut(q), now / 2)) > 0.03)) continue;
-      put(p.edge->id, n->x, n->z, now, r.v, 0.01);
-      if (reach) put(q.edge->id, n->x, n->z, now, r.v, 0.01);
+      if (!reach && (std::fabs(p.cut - std::min(maxCut(p), now / 2)) > 0.02 || std::fabs(q.cut - std::min(maxCut(q), now / 2)) > 0.02)) continue;
+      if (reach) {
+        put(p.edge->id, n->x, n->z, p.cut, p.cut, 0);
+        put(q.edge->id, n->x, n->z, q.cut, q.cut, 0);
+        continue;
+      }
+      // each arm whose cut changes: from its cut now to the one the rule gives it (a short road is cut no further than
+      // its share)
+      for (const Arm* a : {&p, &q}) put(a->edge->id, n->x, n->z, a->cut, cm(std::min(maxCut(*a), r.v / 2)), 0.01);
     }
     return out;
   }

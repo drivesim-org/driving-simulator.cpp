@@ -613,6 +613,13 @@ Task<void> Editor::regenNet() {
         }
       }
     }
+    // (lane H, N7: a road a world rule tapered at a joint in another of these chunks – that chunk's record of it)
+    if (!host_.patches->taperLate.empty())
+      for (auto& [id, rec] : put.edges)
+        if (const auto it = host_.patches->taperLate.find(id); it != host_.patches->taperLate.end()) {
+          rec = it->second;
+          host_.patches->taperLate.erase(it);
+        }
     if (!put.edges.empty()) {
       // R1: what of the tiles' picture these roads are, noted before they change – and made anew after
       if (shows && host_.tiles) {

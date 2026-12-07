@@ -397,6 +397,8 @@ void PatchSet::index() {
   std::vector<std::pair<At, std::string>> goneAreas;
   std::vector<At> rulesAt;  // (lane H)
   rules_ = WorldRules();
+  taperSeen_ = TaperSeen();
+  taperLate.clear();
   const auto tileOf = [](double x, double z) { return tileKey(gridIndex(x, TILE), gridIndex(z, TILE)); };
   for (size_t pi = 0; pi < patches.size(); pi++) {
     const PatchDoc& d = *patches[pi].doc;
@@ -1009,7 +1011,16 @@ void PatchSet::applyHeights(UnpackedTile& tile, const std::string& key, std::vec
 void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
   index();
   // (lane H, N7: the world rules first – the usual values of the map; what a patch says of a road itself comes after them)
-  applyRulesNet(rules_, chunk, netBase, netTouched);
+  std::vector<int> late;
+  applyRulesNet(rules_, chunk, netBase, netTouched, &taperSeen_, &late);
+  applyNetOps(chunk, key);
+  // (the roads tapered here whose other chunk may be in the world already: their records as they are now)
+  for (int id : late)
+    for (const auto& [eid, rec] : chunk.edges)
+      if (eid == id) taperLate[id] = rec;
+}
+
+void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
   if (net_.empty() && areas_.empty()) return;
   // the chunk's square (known with its key): a target that belongs here and is not here is missing
   double bx0 = -INF, bz0 = -INF, bx1 = INF, bz1 = INF;

@@ -22,4 +22,11 @@ namespace fs::patch {
  */
 Task<void> attach(std::shared_ptr<MapLoader> map, std::shared_ptr<PatchSet> set);
 
+/**
+ * (lane H, N7) A road tapered by a world rule at a joint of a chunk read now, whose copy from its other end's chunk is
+ * in the world already (without the taper): put in anew (MapLoader::edit) once its joint is whole – a moment later, not
+ * while the others are still being told of what came.  `attach` calls it; whoever hooks a set into a loader otherwise too.
+ */
+void watchLateTapers(const std::shared_ptr<MapLoader>& map, const std::shared_ptr<PatchSet>& set);
+
 }  // namespace fs::patch
