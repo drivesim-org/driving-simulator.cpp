@@ -34,7 +34,7 @@ struct Finding {
   /**
    * 'walkOverRoad' | 'walkOverWalk' | 'roadsOnTop' | 'kerbJump' | 'walkGap' | 'roadNarrow' | 'lanesWide' |
    * 'limitSign' | 'zoneSign' | 'noEntrySign' | 'arrowSign' | 'priorityMissing' | 'priorityWrong' | 'dangling' |
-   * 'noWayOut' | 'noTurn' | 'stopOff' | 'inLane' (findingKinds(); its text: "ed.find.<kind>")
+   * 'noWayOut' | 'noTurn' | 'stopOff' | 'inLane' | 'groundOverRoad' (lane C, R5) (findingKinds(); its text: "ed.find.<kind>")
    */
   std::string kind;
   /** what it is about, the same for as long as it is there (to keep a row when the list is made anew) */
@@ -67,7 +67,7 @@ struct Finding {
   /** the names of the roads (their name, else their number) */
   std::string road;
   std::string otherRoad;
-  /** the fixes there are, the one-tap fix first ('narrowWalk' | 'dropWalk' | 'shareWalks' | 'delRoad' | 'matchWidth' | 'carryWalk' | 'shareLanes' | 'widen' | 'signToRoad' | 'roadToSign' | 'delPlate' | 'turnSign' | 'swapArrow' | 'prioritySigns' | 'weld' | 'joinRoad' | 'twoWay' | 'allowTurns' | 'moveStop' | 'moveOut' | 'delThing'; text "ed.fix.<fix>") */
+  /** the fixes there are, the one-tap fix first ('narrowWalk' | 'dropWalk' | 'shareWalks' | 'delRoad' | 'matchWidth' | 'carryWalk' | 'shareLanes' | 'widen' | 'signToRoad' | 'roadToSign' | 'delPlate' | 'turnSign' | 'swapArrow' | 'prioritySigns' | 'weld' | 'joinRoad' | 'twoWay' | 'allowTurns' | 'moveStop' | 'moveOut' | 'delThing' | 'sinkGround'; text "ed.fix.<fix>") */
   std::vector<std::string> fixes;
   /** the first fix is the one wanted without doubt: "fix all" makes it */
   bool sure = false;

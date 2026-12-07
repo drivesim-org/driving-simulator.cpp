@@ -157,7 +157,7 @@ std::string Editor::exportPatch(const std::string& id) {
     if (c >= '0' && c <= '9') day += c;
   const std::string name = "fahrsim-" + (kept->region.empty() ? std::string("map") : kept->region) + "-" + (day.empty() ? std::string("patch") : day) + "-" +
                            (doc->id.size() > 8 ? doc->id.substr(2, 6) : doc->id) + patch::patchFileEnding(*doc);
-  return plat::saveFile(name, doc->sections.empty() ? "application/json" : "application/octet-stream", patch::patchFile(*doc)) ? name : std::string();
+  return plat::saveFile(name, patch::patchFileEnding(*doc) == ".fspatch.json" ? "application/json" : "application/octet-stream", patch::patchFile(*doc)) ? name : std::string();
 }
 
 }  // namespace fs::ed

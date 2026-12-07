@@ -327,6 +327,11 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
     replace(name, coded(name, typed(now->type, a)));
     changed = true;
   }
+  // (R5: heights moved below the file's lowest move the grid's lowest height down)
+  if (header.at("terrainMin").isNumber() && std::abs(header.at("terrainMin").number - h.terrainMin) > 1e-9) {
+    header.set("terrainMin", h.terrainMin);
+    changed = true;
+  }
   // the meshes: what is drawn of the tile's own (its masked index) and what was made anew, appended
   std::vector<std::string> made;
   for (const auto& o : tile.overlays)
@@ -394,7 +399,6 @@ void splitForBake(const PatchDoc& doc, PatchDoc& baked, std::vector<size_t>& bak
   rest = doc;
   baked.ops.clear();
   rest.ops.clear();
-  baked.sections.clear();
   for (size_t i = 0; i < doc.ops.size(); i++) {
     const Op& o = doc.ops[i];
     if (o.op == "area" && o.rule.isObject()) {

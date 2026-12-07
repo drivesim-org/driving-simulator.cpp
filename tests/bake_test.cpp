@@ -17,6 +17,7 @@
 #include "editor/pick.h"
 #include "editor/tools/baked.h"
 #include "editor_things.h"
+#include "patch/terrain.h"
 #include "world/mappart.h"
 
 using namespace fs;
@@ -112,6 +113,12 @@ int main() {
     p1->ops.push_back(del);
     del.t = paint;
     p1->ops.push_back(del);
+    // (R5) the ground of the tile's north-west corner two metres down – below the grid's lowest height
+    patch::HeightPatch hp;
+    hp.tile = WEST;
+    hp.w = hp.h = 2;
+    hp.cm = {-200, -200, -200, -100};
+    p1->ops.push_back(patch::heightOp(hp));
   }
   std::vector<std::shared_ptr<const patch::PatchDoc>> one{p1};
   BakeOptions o1;
@@ -119,7 +126,7 @@ int main() {
   o1.title = "first";
   const BakeResult r1 = plat::native::wait(bake(files, one, o1));
   CHECK(r1.ok, "baked (%s)", r1.error.c_str());
-  CHECK(at(r1, false) == "0 1 2 3 4 5 6 10 12 13", "the operations baked: %s", at(r1, false).c_str());
+  CHECK(at(r1, false) == "0 1 2 3 4 5 6 10 12 13 14", "the operations baked: %s", at(r1, false).c_str());
   CHECK(at(r1, true) == "6 7 8 9 10 11", "the operations left: %s", at(r1, true).c_str());
   for (const BakeOp& o : r1.left) std::printf("  left %zu %s: %s\n", o.op, o.what.c_str(), o.why.c_str());
   for (const std::string& n : r1.notes) std::printf("  note: %s\n", n.c_str());
@@ -165,6 +172,7 @@ int main() {
       CHECK(t->data.parkedCars().size() == 3 && t->data.parkedCars()[0].colour == 5, "three cars, the first of another colour");
       CHECK(buildingCount(*t) == 1, "one house");
       CHECK(t->cover[0] != 0, "the cover of the area");
+      CHECK(t->header.terrainMin < 48.01 && std::abs(t->heights[0] - 48) < 0.05 && std::abs(t->heights[24] - 50) < 0.05, "the ground lowered (%.2f, %.2f)", t->header.terrainMin, t->heights[0]);
       CHECK(t->overlays.empty() && t->fullIndex.empty(), "nothing made anew, nothing masked: it is all in the tile");
     }
   }

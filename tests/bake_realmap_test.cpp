@@ -10,6 +10,7 @@
  * triangles of every layer, collisions and rasters of every tile the part holds and round it.  The net diff carries the
  * new limits for the planner.
  */
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -21,6 +22,7 @@
 #include "editor/tools/baked.h"
 #include "game_realmap.h"
 #include "patch/format.h"
+#include "patch/terrain.h"
 #include "platform/native/native.h"
 #include "render/tiles.h"
 #include "world/mapfiles.h"
@@ -173,6 +175,18 @@ int main() {
       del.op = "del";
       del.t = buildingThing(*t, 0, ring[0], 0, ring[1]).ref;
       doc->ops.push_back(del);
+    }
+    // (R5) a hollow in the ground beside the street: a metre and a half down
+    {
+      const TileHeader& h = t->header;
+      const double step = h.size / (h.terrainN - 1);
+      patch::HeightPatch hp;
+      hp.tile = key;
+      hp.i = std::clamp(static_cast<int>(std::floor((mx + 35 - (h.cx - h.size / 2)) / step)), 0, h.terrainN - 4);
+      hp.j = std::clamp(static_cast<int>(std::floor((mz + 35 - (h.cz - h.size / 2)) / step)), 0, h.terrainN - 4);
+      hp.w = hp.h = 3;
+      hp.cm = {-50, -100, -50, -100, -150, -100, -50, -100, -50};
+      doc->ops.push_back(patch::heightOp(hp));
     }
     std::printf("  %zu operations in tile %s (%zu signs, %zu houses)\n", doc->ops.size(), key.c_str(), t->header.signs.size(), buildingCount(*t));
   }
