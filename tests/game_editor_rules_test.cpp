@@ -157,7 +157,7 @@ int main() {
     const auto lamps = [&] {
       int n = 0;
       for (const auto& [key, tile] : game.app.tiles->tiles)
-        for (const TileObject& o : tile->data.objects)
+        for (const TileObject& o : tile->header.objects)
           if (o.k == "lamp" && std::abs(o.x - px) < R && std::abs(o.z - pz) < R) n++;
       return n;
     };
