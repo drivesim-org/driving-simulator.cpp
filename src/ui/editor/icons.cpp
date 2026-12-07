@@ -106,6 +106,10 @@ const Drawing DRAWINGS[] = {
     {"priority", "<path d='M12 2l10 10-10 10L2 12z'/><path d='M12 7l5 5-5 5-5-5z'/>"},
     {"rbl", "<path d='M12 3L22 20H2L12 3z'/><path d='M12 9v7M8.5 12.5h7'/>"},
     // --- 2.3, lane A: end ---
+    // --- lane D (R6): the findings of the validation (a clipboard with a mark of warning), a fix (a spanner) ---
+    {"findings", "<path d='M9 3h6v3H9z'/><path d='M9 4.5H6v16.5h12V4.5h-3'/><path d='M12 9.5v5'/><path d='M12 17.5h.01' stroke-width='3'/>"},
+    {"fix", "<path d='M14.5 4.5a4.5 4.5 0 0 0-5.6 5.6L3.5 15.5l5 5 5.4-5.4a4.5 4.5 0 0 0 5.6-5.6l-2.9 2.9-2.6-.6-.6-2.6 3.1-2.7z'/>"},
+    // --- lane D: end ---
 };
 
 }  // namespace

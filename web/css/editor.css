@@ -370,3 +370,11 @@
 .ed-along-line { position: relative; flex: 1 1 auto; height: 14px; border-radius: 7px; background: var(--line); }
 .ed-along-mark { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--accent); }
 .ed-along-row > label { display: flex; align-items: center; gap: 6px; }
+/* --- lane D (R6): the findings of the validation – the bar's button with its number, the marks, the cards --- */
+.ed-btn.ed-findings { position: relative; }
+.ed-badge { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #ff7a3d; color: #111; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; pointer-events: none; }
+.ed-outlines circle.pin.warn { fill: #ff7a3d; stroke: #111; stroke-width: 2; }
+.ed-finding-words { font-size: 15px; overflow-wrap: anywhere; }
+.ed-btn.ed-finding-fix.ed-first { background: var(--accent); color: #111; }
+.ed-findings-here { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ed-findings-here > h4 { margin: 0; font-size: 15px; }
