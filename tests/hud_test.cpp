@@ -192,7 +192,7 @@ int main() {
     red.severity = "major";
     hud.toast(red);
     hud.update(s, now += 0.2);
-    assert(nav.hasClass("alert") && nav.hasClass("red") && navText.textContent() == violationTitle("redLight", "de"));
+    assert(nav.hasClass("alert") && nav.hasClass("red") && navText.textContent() == violationTitle("redLight", "de", {}));
     // the notices run out (8 s for a fault): the street name shows again
     plat::native::advance(8100);
     hud.update(s, now += 0.2);
