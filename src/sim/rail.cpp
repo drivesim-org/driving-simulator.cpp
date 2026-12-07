@@ -1012,9 +1012,11 @@ void RailTraffic::update(double dt, const RailPlayer& player, const std::vector<
     const double off = std::max(0.0, player.length / 2 - player.width / 2);
     obstacles.push_back(RailObstacle{player.x + px * off, player.z + pz * off, player.width / 2 + 0.15});
     obstacles.push_back(RailObstacle{player.x - px * off, player.z - pz * off, player.width / 2 + 0.15});
+    firstOther_ = obstacles.size();
     for (const RailObstacle& o : others)
       if (std::abs(o.x - v.cars[0].x) < 120 && std::abs(o.z - v.cars[0].z) < 120) obstacles.push_back(o);
     // (and the people on foot: 2.1.2)
+    firstPerson_ = obstacles.size();
     for (const RailObstacle& o : people)
       if (std::abs(o.x - v.cars[0].x) < 120 && std::abs(o.z - v.cars[0].z) < 120) obstacles.push_back(o);
     // (the other rail vehicles: along their tracks – one on the neighbouring track is not in the way; 2.1.2)
@@ -1235,6 +1237,17 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
     const RailVehicle* by = blockIn < INF && k < pointOwners_.size() ? byId(pointOwners_[k]) : nullptr;
     headOn = by && !by->cars.empty() && std::cos(by->cars[0].yaw - v.cars[0].yaw) < -0.3;
     v.headOnT = headOn && v.speed < 0.3 ? v.headOnT + dt : 0;
+    // (what it is that it stands for, for a log)
+    v.blockedKind = 0;
+    v.blockedId = 0;
+    if (blockIn < INF && blockedBy < obstacles.size()) {
+      const RailObstacle& o = obstacles[blockedBy];
+      v.blockedKind = blockedBy >= firstPoint_ ? 4 : blockedBy >= firstPerson_ ? 3 : blockedBy >= firstOther_ ? 2 : 1;
+      v.blockedId = v.blockedKind == 4 && k < pointOwners_.size() ? pointOwners_[k] : 0;
+      v.blockedX = o.x;
+      v.blockedZ = o.z;
+      v.blockedIn = blockIn;
+    }
   }
 
   // ---- the crossings of tracks ahead (2.1.2): one vehicle at a time over each – it takes those that are free, in turn,
