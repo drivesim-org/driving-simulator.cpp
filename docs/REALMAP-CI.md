@@ -81,5 +81,7 @@ First run: <https://github.com/drivesim-org/driving-simulator.cpp/actions/runs/4
   seconds to a few minutes here. The longest: game_watchtram_test 18.6 min (known-failing: it runs to its end),
   game_stops_test 8.8, game_planefly_test 7.5, game_watchcar_test 6.4, game_teleportwheels_test 5.1; most take
   under a minute (`tests/realmap-minutes.txt` has all of them);
-- with the shards spread by those minutes, the job takes about 8 + 2 + 19 = **~30 minutes** from start to the
-  table (the first run, spread by name only, took 41: one shard had both game_watchtram_test and game_stops_test).
+- with the shards spread by those minutes: run <https://github.com/drivesim-org/driving-simulator.cpp/actions/runs/47803496821>
+  took **22 minutes** from start to the table (build 6.5, shards 7–15, game_watchtram_test alone 14), the same
+  as build.yml's other jobs plus ~10 min; the first run, spread by name only, took 41 (one shard had both
+  game_watchtram_test and game_stops_test). Times vary by ±30 % between runs (game_watchcar_test 6.4 → 8.5 min).
