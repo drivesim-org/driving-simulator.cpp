@@ -256,7 +256,8 @@ void screen() {
   // --- add: every kind, by name ---
   shell.addBtn.click();
   std::vector<El> kinds = shell.panel.querySelectorAll(".ed-kind");
-  CHECK(kinds.size() == 10 && wordsOf(shell.panel).find("Traffic mirror") != std::string::npos && wordsOf(shell.panel).find("Wood in an area") != std::string::npos && wordsOf(shell.panel).find("Parked car") != std::string::npos, "ten things to add (a new house too): %zu", kinds.size());
+  // (lane F: "Fill an area", an invisible barrier and post are added where the game makes its screens – here the area's fill alone)
+  CHECK(kinds.size() == 11 && wordsOf(shell.panel).find("Traffic mirror") != std::string::npos && wordsOf(shell.panel).find("Wood in an area") != std::string::npos && wordsOf(shell.panel).find("Fill an area") != std::string::npos && wordsOf(shell.panel).find("Parked car") != std::string::npos, "eleven things to add (a new house and an area filled too): %zu", kinds.size());
   CHECK(pressIn(shell.panel, "kind", "object:bollard") && ed.selected && ed.selected->label == "bollard" && std::abs(ed.selected->x - 160) < 0.01 && shell.panel.hidden(), "a bollard where the view looks");
   CHECK(wordsOf(shell.inspector).find("Bollard") != std::string::npos && shell.inspector.querySelectorAll(".ed-more-actions .ed-btn").size() == 3, "its inspector: copy, repeat, hide");
   ed.undo();
@@ -379,7 +380,7 @@ void screen() {
     CHECK(count(p.west(), "lamp") == 4, "a second copy");
   }
   shell.addBtn.click();
-  CHECK(shell.panel.querySelectorAll(".ed-kind").size() == 11, "what was copied can be added from the panel too");
+  CHECK(shell.panel.querySelectorAll(".ed-kind").size() == 12, "what was copied can be added from the panel too");
   shell.addBtn.click();
   // hide for now
   ed.tap(above(180, 100), DOWN);

@@ -370,6 +370,12 @@
 .ed-along-line { position: relative; flex: 1 1 auto; height: 14px; border-radius: 7px; background: var(--line); }
 .ed-along-mark { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--accent); }
 .ed-along-row > label { display: flex; align-items: center; gap: 6px; }
+/* lane F (B3): the Collision layer – what collides as red lines, what is switched off dashed and grey, the patches' own shapes in cyan */
+.ed-outlines .coll { fill: rgba(255, 60, 60, 0.1); stroke: #ff5050; stroke-width: 2; stroke-dasharray: none; }
+.ed-outlines polyline.coll { fill: none; stroke-width: 3; }
+.ed-outlines .coll.off { fill: none; stroke: #b0b0b0; stroke-dasharray: 5 5; }
+.ed-outlines .coll.own { fill: rgba(40, 220, 255, 0.18); stroke: #28dcff; stroke-width: 3; }
+.ed-outlines .coll.own.on { stroke: var(--accent); fill: rgba(255, 200, 40, 0.22); }
 /* --- lane D (R6): the findings of the validation – the bar's button with its number, the marks, the cards --- */
 .ed-btn.ed-findings { position: relative; }
 .ed-badge { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #ff7a3d; color: #111; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; pointer-events: none; }

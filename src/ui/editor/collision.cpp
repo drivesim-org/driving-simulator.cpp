@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "ui/editor/collision.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "core/js.h"
+#include "editor/schema.h"
+#include "editor/tools/collision.h"
+#include "ui/editor/icons.h"
+
+namespace fs::ed {
+
+namespace {
+
+using dom::el;
+
+const double COLL_PI = 3.14159265358979323846;
+
+std::string metres(double v) { return jsNumberText(std::round(v * 100) / 100) + " m"; }
+
+/** the step of a size: a quarter metre, half a metre from a metre on */
+double sizeStep(double v) { return v >= 1 ? 0.5 : 0.25; }
+
+}  // namespace
+
+CollisionUi::CollisionUi(CollisionHost h) : host(std::move(h)) {}
+
+bool CollisionUi::shown() const { return host.editor && host.editor->layerShown("collision"); }
+
+void CollisionUi::cancel() {
+  tool.clear();
+  again();
+}
+
+std::vector<ShellOutline> CollisionUi::outlines() const {
+  std::vector<ShellOutline> out;
+  if (!shown() || !host.center) return out;
+  const Editor& ed = *host.editor;
+  const std::array<double, 2> c = host.center();
+  // (asked every picture: made anew when the view went some metres, the steps or the patches or the tiles changed)
+  const PickWorld w = ed.world();
+  const std::string key = std::to_string(std::lround(c[0] / 4)) + "," + std::to_string(std::lround(c[1] / 4)) + "," + std::to_string(w.patches ? w.patches->version : 0) + "," +
+                          std::to_string(ed.session.cursor) + "," + std::to_string(ed.session.steps.size()) + "," + std::to_string(w.tiles ? w.tiles->tiles.size() : 0) + "," +
+                          (ed.selected ? ed.selected->ref.p + ":" + std::to_string(ed.selected->x) : std::string());
+  if (key == drawnFor_) return drawn_;
+  // (what is selected is drawn as the one in hand)
+  std::vector<double> selected;
+  if (ed.selected && ed.selected->kind == "collider") {
+    patch::CollShape s;
+    patch::shapeFrom(ed.selected->record, s);
+    selected = shapeOutline(s);
+  }
+  for (CollDraw& d : collisionNear(ed.world(), c[0], c[1], 90, 500)) {
+    ShellOutline o;
+    o.closed = d.closed;
+    o.cls = std::string("coll") + (d.off ? " off" : "") + (d.own ? " own" : "");
+    o.active = d.own && !selected.empty() && d.xz.size() == selected.size() && std::equal(d.xz.begin(), d.xz.end(), selected.begin(), [](double a, double b) { return std::abs(a - b) < 0.01; });
+    o.xz = std::move(d.xz);
+    out.push_back(std::move(o));
+  }
+  drawnFor_ = key;
+  drawn_ = out;
+  return out;
+}
+
+bool CollisionUi::tapped(double x, double, double z) {
+  Editor& ed = *host.editor;
+  if (tool == "place") {
+    tool.clear();
+    patch::CollShape s;
+    s.x = x;
+    s.z = z;
+    s.y = JS_NAN;
+    s.cyl = placeCyl;
+    s.w = placeCyl ? 0.3 : 0.4;
+    s.l = placeCyl ? 0.3 : 3;
+    s.h = 1.2;
+    if (!addShape(ed, s)) again();
+    return true;
+  }
+  if (tool == "move") {
+    tool.clear();
+    if (!ed.selected || ed.selected->kind != "collider" || !changeShape(ed, *ed.selected, [&] {
+          Json v = Json::makeObject();
+          v.set("x", Json(std::round(x * 100) / 100));
+          v.set("z", Json(std::round(z * 100) / 100));
+          return v;
+        }()))
+      again();
+    return true;
+  }
+  if (!shown()) return false;
+  // a box, a post or a wall of the layer – things and buildings are the shell's to pick
+  const std::optional<Thing> hit = collisionAt(ed.world(), x, z, host.reach ? host.reach() : 1.0);
+  if (!hit) return false;
+  ed.others.clear();
+  ed.select(*hit);
+  return true;
+}
+
+void CollisionUi::toolBar(const dom::El& into) {
+  if (tool.empty()) return;
+  into.append(el("span", "ed-tool-words", t(tool == "move" ? "ed.coll.hintMove" : placeCyl ? "ed.coll.hintPost" : "ed.coll.hintBox")));
+  const dom::El cancelBtn = iconButton("ed-tool-cancel", "close", "", t("ed.cancel"), [this] { cancel(); });
+  cancelBtn.dataset("act", "collCancel");
+  into.append(cancelBtn);
+}
+
+dom::El CollisionUi::stepper(const std::string& label, const std::string& value, const std::string& key, std::function<void(int)> by) const {
+  const dom::El row = el("div", "ed-row");
+  row.dataset("key", key);
+  const dom::El ctl = el("div", "ed-ctl");
+  ctl.append(iconButton("ed-step", "", "−", t("ed.coll.smaller"), [by] { by(-1); }), el("output", "", value), iconButton("ed-step", "", "+", t("ed.coll.larger"), [by] { by(1); }));
+  row.append(el("label", "", label), ctl);
+  return row;
+}
+
+void CollisionUi::inspector(const dom::El& into, const Thing& thing) {
+  Editor& ed = *host.editor;
+  if (thing.kind == "wall") {
+    const bool on = hasCollision(ed.world(), thing);
+    into.append(el("p", "ed-muted", t("ed.coll.wall", {{"n", jsNumberText(std::round(thing.record.at("len").asNum() * 10) / 10)}})));
+    const dom::El row = el("div", "ed-row");
+    row.dataset("key", "col");
+    row.append(el("label", "", t("ed.coll.title")));
+    row.append(iconButton(std::string("ed-choice ed-tick") + (on ? " on" : ""), on ? "tickOn" : "tickOff", "", t("ed.coll.title"), [this, thing, on] { setCollision(*host.editor, {thing}, !on); }));
+    into.append(row);
+    return;
+  }
+  if (thing.kind != "collider") return;
+  patch::CollShape s;
+  patch::shapeFrom(thing.record, s);
+  // what it is for
+  {
+    const Json& of = thing.record.at("of");
+    const std::string kind = of.isObject() ? (of.at("k").asStr() == "object" && !of.at("code").asStr().empty() ? "object:" + of.at("code").asStr() : of.at("k").asStr()) : "";
+    into.append(el("p", "ed-muted ed-coll-of", kind.empty() ? t("ed.coll.alone") : t("ed.coll.of", {{"what", t(kindLabel(kind))}})));
+  }
+  // box or post
+  {
+    const dom::El row = el("div", "ed-row");
+    row.dataset("key", "shape");
+    row.append(el("label", "", t("ed.coll.shape")));
+    const dom::El set = el("div", "ed-choices");
+    for (const bool cyl : {false, true}) {
+      const dom::El b = iconButton(std::string("ed-choice") + (s.cyl == cyl ? " on" : ""), cyl ? "cylinder" : "collision", t(cyl ? "ed.coll.post" : "ed.coll.box"), "", [this, thing, cyl] {
+        Json v = Json::makeObject();
+        v.set("shape", Json(cyl ? "cyl" : "box"));
+        changeShape(*host.editor, thing, v);
+      });
+      b.dataset("shape", cyl ? "cyl" : "box");
+      set.append(b);
+    }
+    row.append(set);
+    into.append(row);
+  }
+  const auto size = [&](const char* key, const char* label, double now, double lo, double hi) {
+    into.append(stepper(t(label), metres(now), key, [this, thing, key, now, lo, hi](int by) {
+      Json v = Json::makeObject();
+      v.set(key, Json(std::clamp(now + by * sizeStep(by < 0 ? now - 0.01 : now), lo, hi)));
+      changeShape(*host.editor, thing, v);
+    }));
+  };
+  size("w", s.cyl ? "ed.coll.across" : "ed.coll.width", s.w, 0.1, 100);
+  if (!s.cyl) size("l", "ed.coll.length", s.l, 0.1, 100);
+  size("h", "ed.coll.height", s.h, 0.25, 50);
+  if (!s.cyl) {
+    const double deg = std::fmod(std::round(s.yaw * 180 / COLL_PI) + 720, 360);
+    const dom::El row = el("div", "ed-row");
+    row.dataset("key", "yaw");
+    row.append(el("label", "", t("ed.prop.facing")));
+    const dom::El ctl = el("div", "ed-ctl");
+    const auto turn = [this, thing, s](double by) {
+      Json v = Json::makeObject();
+      v.set("yaw", Json(std::round((s.yaw + by * COLL_PI / 180) * 10000) / 10000));
+      changeShape(*host.editor, thing, v);
+    };
+    ctl.append(iconButton("ed-step", "", "⟲", t("ed.coll.turnLeft"), [turn] { turn(15); }), el("output", "", jsNumberText(deg) + "°"), iconButton("ed-step", "", "⟳", t("ed.coll.turnRight"), [turn] { turn(-15); }));
+    row.append(ctl);
+    into.append(row);
+  }
+  const dom::El acts = el("div", "ed-actions");
+  const dom::El move = iconButton(std::string("ed-wide") + (tool == "move" ? " on" : ""), "move", t("ed.move"), t("ed.coll.hintMove"), [this] {
+    tool = tool == "move" ? std::string() : std::string("move");
+    again();
+  });
+  move.dataset("act", "collMove");
+  const dom::El del = iconButton("ed-wide ed-danger", "delete", t("ed.delete"), "", [this, thing] {
+    tool.clear();
+    removeShape(*host.editor, thing);
+  });
+  del.dataset("act", "collDelete");
+  acts.append(move, del);
+  into.append(acts);
+  (void)ed;
+}
+
+void CollisionUi::extra(const dom::El& into, const Thing& thing) {
+  if (!switchable(thing) || thing.kind == "wall") return;
+  Editor& ed = *host.editor;
+  const bool on = hasCollision(ed.world(), thing);
+  const dom::El box = el("div", "ed-coll");
+  const dom::El row = el("div", "ed-row");
+  row.dataset("key", "col");
+  row.append(el("label", "", t("ed.coll.title")));
+  const dom::El sw = iconButton(std::string("ed-choice ed-tick") + (on ? " on" : ""), on ? "tickOn" : "tickOff", t(on ? "ed.coll.on" : "ed.coll.off"), t("ed.coll.title"), [this, thing, on] { setCollision(*host.editor, {thing}, !on); });
+  sw.dataset("act", "collSwitch");
+  row.append(sw);
+  box.append(row);
+  const dom::El round = iconButton("ed-wide", "collision", t("ed.coll.round"), "", [this, thing] {
+    Editor& e = *host.editor;
+    const patch::CollShape s = shapeRound(thing, e.world());
+    // (the layer shows it: it cannot be seen otherwise)
+    if (!e.layerShown("collision")) e.showLayer("collision", true);
+    addShape(e, s);
+  });
+  round.dataset("act", "collRound");
+  box.append(round);
+  into.append(box);
+}
+
+void CollisionUi::many(const dom::El& into, const std::vector<Thing>& things) {
+  size_t can = 0, on = 0;
+  const PickWorld w = host.editor->world();
+  for (const Thing& th : things)
+    if (switchable(th)) {
+      can++;
+      on += hasCollision(w, th) ? 1 : 0;
+    }
+  if (!can) return;
+  const dom::El row = el("div", "ed-row ed-coll");
+  row.dataset("key", "col");
+  row.append(el("label", "", t("ed.coll.title") + (on == can ? "" : on == 0 ? " · " + t("ed.coll.off") : " · " + t("ed.mixed"))));
+  const dom::El set = el("div", "ed-choices");
+  const dom::El allOn = iconButton(std::string("ed-choice") + (on == can ? " on" : ""), "tickOn", t("ed.coll.allOn"), "", [this, things] { setCollision(*host.editor, things, true); });
+  allOn.dataset("act", "collAllOn");
+  const dom::El allOff = iconButton(std::string("ed-choice") + (on == 0 ? " on" : ""), "tickOff", t("ed.coll.allOff"), "", [this, things] { setCollision(*host.editor, things, false); });
+  allOff.dataset("act", "collAllOff");
+  set.append(allOn, allOff);
+  row.append(set);
+  into.append(row);
+}
+
+void CollisionUi::addTiles(const dom::El& grid, const std::function<void()>& close) {
+  for (const bool cyl : {false, true}) {
+    const dom::El b = iconButton("ed-kind", cyl ? "cylinder" : "collision", t(cyl ? "ed.coll.addPost" : "ed.coll.addBox"), "", [this, cyl, close] {
+      if (close) close();
+      placeCyl = cyl;
+      tool = "place";
+      // (what is put there cannot be seen but on this layer)
+      if (!host.editor->layerShown("collision")) host.editor->showLayer("collision", true);
+      again();
+    });
+    b.dataset("kind", cyl ? "collider:cyl" : "collider:box");
+    grid.append(b);
+  }
+}
+
+}  // namespace fs::ed

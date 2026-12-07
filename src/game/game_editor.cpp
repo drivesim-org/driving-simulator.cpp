@@ -55,6 +55,9 @@
 #include "ui/editor/findings.h"  // (lane D, R6)
 #include "platform/plat.h"
 #include "ui/editor/areas.h"
+#include "ui/editor/collision.h"
+#include "ui/editor/library.h"
+#include "ui/editor/pattern.h"
 #include "ui/editor/gamedata.h"
 #include "world/fixedprices.h"
 #include "world/services.h"
@@ -106,6 +109,9 @@ struct EditorMore {
   std::shared_ptr<ed::RoadNetTool> roads;
   /** (lane C, R3) the junction view and the strip along a road */
   std::shared_ptr<ed::JunctionUi> junctions;
+  /** (lane F, B3, B5) collision; patterns and stamps */
+  std::shared_ptr<ed::CollisionUi> coll;
+  std::shared_ptr<ed::PatternsUi> patterns;
   /** (lane D, R6) the findings of the validation */
   std::shared_ptr<ed::FindingsUi> findings;
 };
@@ -397,6 +403,45 @@ void Game::enterEditor(double x, double y, double z) {
     }
     shell.inspectors["node"] = [more](const dom::El& into, const ed::Thing& thing) { more->junctions->inspector(into, thing); };
     // --- lane C (R3): end ---
+    // --- lane F (B3, B5): collision; patterns and stamps ---
+    {
+      ed::CollisionHost ch;
+      ch.editor = editor.get();
+      ch.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      ch.redraw = [this] {
+        if (!editorShell) return;
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        // (while a tap is awaited the picture is free: the panel shuts)
+        if (m && m->coll && m->coll->tool == "place") editorShell->openPanel("");
+        else editorShell->refresh();
+      };
+      ch.reach = [this] { return editorShell ? std::max(0.6, editorShell->metresPerPixel() * 22) : 3.0; };
+      ch.center = [this] { return editorShell ? editorShell->focus() : std::array<double, 2>{0, 0}; };
+      more->coll = std::make_shared<ed::CollisionUi>(std::move(ch));
+      ed::PatternHost ph;
+      ph.editor = editor.get();
+      ph.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      ph.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      ph.paste = [this](const std::vector<ed::Clip>& clips) {
+        if (!editorShell || !editorShell->things) return;
+        ed::ThingsUi& th = *editorShell->things;
+        th.clipboard = clips;
+        th.tool.clear();
+        th.arm("paste");
+        editorShell->openPanel("");
+      };
+      ph.say = [this](const std::string& words) {
+        if (editorShell) editorShell->say(words);
+      };
+      more->patterns = std::make_shared<ed::PatternsUi>(std::move(ph));
+    }
+    shell.inspectors["collider"] = [more](const dom::El& into, const ed::Thing& thing) { more->coll->inspector(into, thing); };
+    shell.inspectors["wall"] = [more](const dom::El& into, const ed::Thing& thing) { more->coll->inspector(into, thing); };
+    shell.more.push_back(ed::ShellMore{"stamp", "ed.stamp.title", [this] { editorShell->openPanel("stamps"); }});
+    shell.panels["stamps"] = [more](const dom::El& into) { more->patterns->panel(into); };
+    // --- lane F: end ---
     // --- lane D (R6): the findings of the validation – the bar's button, its panel, the marks, in the inspectors ---
     {
       ed::FindingsHost fh;
@@ -537,7 +582,10 @@ void Game::enterEditor(double x, double y, double z) {
     // (one tool at a time takes the taps: an outline being drawn, or the tape)
     // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
     shell.placeTap = [this, more](double px, double py, double pz) {
-      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || editorAreas->tapped(px, py, pz);
+      // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's)
+      if (!more->coll->tool.empty()) return more->coll->tapped(px, py, pz);
+      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || more->coll->tapped(px, py, pz) ||
+             editorAreas->tapped(px, py, pz);
     };
     shell.toolBar = [this, more](const dom::El& into) {
       more->roads->toolBar(into);
@@ -545,6 +593,7 @@ void Game::enterEditor(double x, double y, double z) {
       editorNotes->toolBar(into);
       more->data->toolBar(into);
       if (more->aerial) more->aerial->toolBar(into);
+      more->coll->toolBar(into);  // (lane F)
     };
     shell.outlines = [this, more] {
       std::vector<ed::ShellOutline> all = editorAreas->outlines();
@@ -552,6 +601,7 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : more->junctions->outlines()) all.push_back(std::move(o));
       for (ed::ShellOutline& o : editorNotes->outlines()) all.push_back(std::move(o));
       for (ed::ShellOutline& o : more->data->outlines()) all.push_back(std::move(o));
+      for (ed::ShellOutline& o : more->coll->outlines()) all.push_back(std::move(o));  // (lane F)
       for (ed::ShellOutline& o : more->findings->outlines()) all.push_back(std::move(o));  // (lane D, R6)
       return all;
     };
@@ -564,12 +614,38 @@ void Game::enterEditor(double x, double y, double z) {
       more->data->roadExtra(into, thing);
       editorAreas->extra(into, thing);
       more->data->stationExtra(into, thing, [this] { editorShell->openPanel("prices"); });
+      // (lane F: its collision; the cross-section of this road onto the others selected)
+      more->coll->extra(into, thing);
+      more->patterns->roadExtra(into, thing);
       more->findings->inspector(into, thing);  // (lane D, R6: its findings and their fixes)
       if (thing.kind != "edge" || !app.world || ed::signalNear(*app.world, thing.x, thing.z, 45) < 0) return;
       const double x = thing.x, z = thing.z;
       into.append(ed::iconButton("ed-wide ed-sig-here", "signal", ed::text("ed.sig.here", settings.lang), "", [this, x, z] { editor->selectSignalNear(x, z, 45); }));
     };
     editorShell = std::make_shared<ed::Shell>(std::move(shell));
+    // --- lane F (B3, B5): "Add" gets the barrier, the post and the stamps; several things their collision, mirror, a stamp, a facade ---
+    {
+      const std::weak_ptr<EditorMore> weak = more;
+      const auto close = [this] {
+        if (editorShell) editorShell->closePanel();
+      };
+      editorShell->things->addMore = [weak, close](const dom::El& grid) {
+        if (const std::shared_ptr<EditorMore> m = weak.lock()) {
+          m->coll->addTiles(grid, close);
+          m->patterns->addTiles(grid, close);
+        }
+      };
+      editorShell->things->manyMore = [weak](const dom::El& into, const std::vector<ed::Thing>& things) {
+        if (const std::shared_ptr<EditorMore> m = weak.lock()) {
+          m->coll->many(into, things);
+          m->patterns->many(into, things);
+        }
+      };
+      editorShell->things->oneMore = [weak](const dom::El& into) {
+        if (const std::shared_ptr<EditorMore> m = weak.lock()) m->patterns->one(into);
+      };
+    }
+    // --- lane F: end ---
     // --- lane C (S6, second part): the picture from the air – a layer of the screen, under everything else of it ---
     {
       ed::AerialHost ah;
@@ -661,7 +737,7 @@ void Game::leaveEditor(const std::string& saved) {
     editor->select(std::nullopt);
     // (what was hidden to work is there again for the drive)
     for (const ed::LayerInfo& l : ed::layerList())
-      if (!editor->layerShown(l.id)) editor->showLayer(l.id, true);
+      if (!editor->layerShown(l.id) && l.id != "collision") editor->showLayer(l.id, true);
   }
   hud->setHudVisible(true);
   input->enabled = true;
