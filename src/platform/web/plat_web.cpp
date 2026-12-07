@@ -27,6 +27,7 @@ void fsp_open_tab(const char* url);
 void fsp_copy_text(const char* text);
 int fsp_save_file(const char* name, const char* mime, const uint8_t* bytes, int length);
 void fsp_pick_file(int id, const char* accept);
+void fsp_blob(int id, int op, const char* key, const uint8_t* bytes, int length);
 int fsp_match_media(const char* query);
 double fsp_number(int what);
 void fsp_vibrate(double ms);
@@ -147,6 +148,43 @@ Task<std::optional<PickedFile>> pickFile(std::string accept) {
   Response res = co_await answer;
   if (res.status != 200) co_return std::nullopt;
   co_return PickedFile{res.contentType, std::move(res.body)};
+}
+
+// --- 2.3 (editor B4): the store for large files – IndexedDB, answered the way fetch is ---
+namespace {
+
+/** op: 0 get (200 + bytes, 404 none), 1 put, 2 remove (200 done), 3 keys (200 + the keys, one a line); 0: failed */
+Task<Response> blobOp(int op, const std::string& key, const Bytes& bytes) {
+  const int id = nextId++;
+  Task<Response> answer = fetches()[id].resolver.task();
+  fsp_blob(id, op, key.c_str(), bytes.data(), static_cast<int>(bytes.size()));
+  return answer;
+}
+
+class WebBlobs : public Blobs {
+ public:
+  Task<std::optional<Bytes>> get(std::string key) override {
+    Response r = co_await blobOp(0, key, {});
+    if (r.status != 200) co_return std::nullopt;
+    co_return std::move(r.body);
+  }
+  Task<bool> put(std::string key, Bytes bytes) override { co_return (co_await blobOp(1, key, bytes)).status == 200; }
+  Task<bool> remove(std::string key) override { co_return (co_await blobOp(2, key, {})).status == 200; }
+  Task<std::vector<std::string>> keys(std::string prefix) override {
+    Response r = co_await blobOp(3, prefix, {});
+    std::vector<std::string> out;
+    if (r.status != 200) co_return out;
+    for (const std::string& k : split(r.text(), "\n"))
+      if (!k.empty()) out.push_back(k);
+    co_return out;
+  }
+};
+
+}  // namespace
+
+Blobs& blobs() {
+  static auto* b = new WebBlobs();
+  return *b;
 }
 
 std::vector<std::string> languages() { return split(take(fsp_text(2)), ","); }

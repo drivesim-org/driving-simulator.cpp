@@ -897,6 +897,56 @@ addToLibrary({
       deliver(0);
     }
   },
+  /**
+   * 2.3 (editor B4): the store for large files, in IndexedDB (database "fahrsim2", store "blobs"); answered like
+   * fetch: op 0 get (200 + the bytes, 404 none), 1 put, 2 remove (200), 3 keys beginning with the key (200 + one a line);
+   * status 0 when IndexedDB is not there or refused
+   */
+  fsp_blob__deps: ['$FSD', 'free'],
+  fsp_blob: function (id, op, keyPtr, ptr, n) {
+    const key = FSD.str(keyPtr);
+    const bytes = op === 1 ? HEAPU8.slice(ptr, ptr + n) : null;
+    const deliver = (status, out) => {
+      const len = out ? out.length : 0;
+      const at = _fsp_fetch_room(id, len);
+      if (len) HEAPU8.set(out, at);
+      const t = FSD.out('');
+      _fsp_fetch_done(id, status, t);
+      _free(t);
+    };
+    const open = () => {
+      if (!FSD.blobDb)
+        FSD.blobDb = new Promise((resolve, reject) => {
+          const req = indexedDB.open('fahrsim2', 1);
+          req.onupgradeneeded = () => req.result.createObjectStore('blobs');
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      return FSD.blobDb;
+    };
+    const ask = (db, mode, fn) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction('blobs', mode);
+        const req = fn(tx.objectStore('blobs'));
+        tx.oncomplete = () => resolve(req.result);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    let job;
+    try {
+      job = open().then((db) => {
+        if (op === 0) return ask(db, 'readonly', (s) => s.get(key)).then((v) => (v ? deliver(200, new Uint8Array(v)) : deliver(404, null)));
+        if (op === 1) return ask(db, 'readwrite', (s) => s.put(bytes.buffer, key)).then(() => deliver(200, null));
+        if (op === 2) return ask(db, 'readwrite', (s) => s.delete(key)).then(() => deliver(200, null));
+        return ask(db, 'readonly', (s) => s.getAllKeys()).then((all) =>
+          deliver(200, new TextEncoder().encode(all.filter((k) => typeof k === 'string' && k.startsWith(key)).join('\n'))),
+        );
+      });
+    } catch (e) {
+      return deliver(0, null);
+    }
+    job.catch(() => deliver(0, null));
+  },
   fsp_match_media__deps: ['$FSD'],
   fsp_match_media: function (query) {
     return window.matchMedia && matchMedia(FSD.str(query)).matches ? 1 : 0;

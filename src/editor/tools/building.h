@@ -18,6 +18,8 @@
  *   st     the walls' style (BS: 0 house, 1 garage, 2 commercial, 3 public, 4 church, 5 plain, 6 brick)
  *   rs     the roof's style (8 tiles, 9 flat, 10 metal; none: by the roof)
  *   wc, rc the walls' and the roof's colour ("#rrggbb"; no rc: by the roof's style, as the map's build picks it)
+ *   wt, rt (B4) an imported picture on the walls / on the roof (an asset's id, patch/assets.h; none: the map's look)
+ *   tm     (B4) how many metres of wall or roof one picture covers
  *
  * What a building is before any `set` names a member is measured from the baked triangles of its
  * outline (`measureBuilding`); the editor writes every member with the first change, so a patch says
@@ -67,6 +69,10 @@ struct BuildingSpec {
   std::optional<std::array<double, 4>> balc;
   /** (B2) a shop front on the ground storey of a wall: the wall, the middle along it, its width, its height (the windows of that storey there give way) */
   std::optional<std::array<double, 4>> shop;
+  // --- B4: imported pictures (patch/assets.h): on the walls, on the roof ('' none) and how many metres one covers ---
+  std::string wt;
+  std::string rt;
+  double tm = 3;
   /** does the facade have geometry of its own (then the shader draws no window grid on its walls) */
   bool detailed() const { return win || door || balc || shop; }
 };

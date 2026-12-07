@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "patch/attach.h"
 
+#include "patch/assets.h"
+
 namespace fs::patch {
 
 Task<void> attach(std::shared_ptr<MapLoader> map, std::shared_ptr<PatchSet> set) {
@@ -26,6 +28,8 @@ Task<void> attach(std::shared_ptr<MapLoader> map, std::shared_ptr<PatchSet> set)
       plat::warn("[patch] " + entry.file + ": " + why);
       continue;
     }
+    // (B4: its assets' bytes are known to the game from now on – the patch keeps its list)
+    takeAssets(*doc, false, &why);
     set->add(std::move(doc));
   }
   for (Loaded& l : own)

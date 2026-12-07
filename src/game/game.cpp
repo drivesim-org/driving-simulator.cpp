@@ -72,6 +72,7 @@
 #include "sim/clearlanes.h"
 #include "sim/collision.h"
 #include "editor/tools/collision.h"
+#include "patch/assets.h"  // (2.3, editor B4)
 #include "sim/emergency.h"
 #include "sim/follow.h"
 #include "sim/levelcrossing.h"
@@ -1036,6 +1037,16 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     // (put in after the walls that reach into a lane are cut back: a barrier across a lane is meant to be there)
     std::vector<float> shapeWalls;
     if (coll) ed::shapePrims(*coll, shapeWalls, discs);
+    // --- 2.3, editor B4: a thing drawn with an imported model stands in its model's box (patch/assets.h) ---
+    {
+      patch::TileCollision models;
+      for (const TileObject& o : tile.header.objects) {
+        patch::CollShape box;
+        if (!(coll && coll->objects.count(o.ed)) && patch::modelShape(o, box)) models.shapes.push_back(box);
+      }
+      if (!models.shapes.empty()) ed::shapePrims(models, shapeWalls, discs);
+    }
+    // --- end B4 ---
     if (roadEvents) {
       // (all of them: a tile may come before the roads under it – the cars and people only mind what is in their way)
       std::vector<PlayerState> blocks = coll ? ed::shapeBlocks(*coll) : std::vector<PlayerState>();

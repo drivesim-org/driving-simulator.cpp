@@ -126,6 +126,10 @@ void specMembers(BuildingSpec& s, const Json& v) {
   if (v.has("rs")) s.rs = v.at("rs").isNumber() ? static_cast<int>(v.at("rs").number) : -1;
   if (v.at("wc").isString() && gen::rgbOf(v.at("wc").str)) s.wc = v.at("wc").str;
   if (v.has("rc")) s.rc = v.at("rc").isString() && gen::rgbOf(v.at("rc").str) ? v.at("rc").str : "";
+  // (B4: imported pictures on the walls and the roof)
+  if (v.has("wt")) s.wt = v.at("wt").asStr();
+  if (v.has("rt")) s.rt = v.at("rt").asStr();
+  if (v.at("tm").isNumber()) s.tm = std::clamp(v.at("tm").number, 0.25, 50.0);
 }
 
 Json specRecord(const BuildingSpec& s) {
@@ -155,6 +159,10 @@ Json specRecord(const BuildingSpec& s) {
   j.set("steps", Json(s.steps));
   four("balc", s.balc);
   four("shop", s.shop);
+  // (B4: only where a picture is on it – a record of a building without stays as it was)
+  if (!s.wt.empty()) j.set("wt", Json(s.wt));
+  if (!s.rt.empty()) j.set("rt", Json(s.rt));
+  if (!s.wt.empty() || !s.rt.empty()) j.set("tm", Json(r2(s.tm)));
   return j;
 }
 
@@ -721,14 +729,74 @@ Thing remadeThing(const LoadedTile& tile, const Remade& m, double y) {
   return buildingThing(tile, m.ring, cx, y, cz);
 }
 
+namespace {
+
+/** (B4) the triangles of buildings made anew that carry an imported picture: by the picture's asset, x, y, z per corner, u, v per corner */
+struct Skin {
+  std::vector<double> pos;
+  std::vector<uint32_t> idx;
+  std::vector<double> uv;
+};
+/** (B4) a building's run of corners and triangles in a tile's `bldg` and the pictures on it */
+struct SkinRun {
+  size_t i0 = 0, i1 = 0;
+  std::string wt, rt;
+  double tm = 3;
+};
+
+/** (B4) the pictures' meshes of a tile: each a layer "skin:<asset>" of the tile's overlays – those no building carries any more go */
+void skinOverlays(TileManager& tiles, LoadedTile& tile, const std::map<std::string, Skin>& skins) {
+  static const std::vector<double> none;
+  static const std::vector<uint32_t> noIdx;
+  std::vector<std::string> gone;
+  for (const auto& [layer, mesh] : tile.overlays)
+    if (layer.rfind("skin:", 0) == 0 && !skins.count(layer.substr(5))) gone.push_back(layer);
+  for (const std::string& layer : gone) tiles.overlay(tile.key, layer, none, noIdx, none);
+  for (const auto& [id, sk] : skins) tiles.overlay(tile.key, "skin:" + id, sk.pos, sk.idx, sk.uv);
+}
+
+/** (B4) the triangles of a run laid out with their pictures: a wall's in metres along it and up (its u, v), a roof's in metres east and south; pushed 2 cm out */
+void addSkins(const gen::BldgTile& t, const SkinRun& run, std::map<std::string, Skin>& skins) {
+  const gen::MeshAcc& b = t.bldg;
+  for (size_t i = run.i0; i + 2 < run.i1; i += 3) {
+    const uint32_t v[3] = {b.idx[i], b.idx[i + 1], b.idx[i + 2]};
+    const int st = static_cast<int>(b.a8[v[0] * 4]);
+    const bool roof = st >= 8 && st < 16;
+    const std::string& id = roof ? run.rt : run.wt;
+    if (id.empty()) continue;
+    double p[3][3];
+    for (int k = 0; k < 3; k++)
+      for (int c = 0; c < 3; c++) p[k][c] = b.pos[v[k] * 3 + static_cast<size_t>(c)];
+    const double ax = p[1][0] - p[0][0], ay = p[1][1] - p[0][1], az = p[1][2] - p[0][2], bx = p[2][0] - p[0][0], by = p[2][1] - p[0][1], bz = p[2][2] - p[0][2];
+    double nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    const double len = std::hypot(nx, ny, nz);
+    if (len < 1e-9) continue;
+    nx /= len;
+    ny /= len;
+    nz /= len;
+    Skin& sk = skins[id];
+    const uint32_t base = static_cast<uint32_t>(sk.pos.size() / 3);
+    for (int k = 0; k < 3; k++) {
+      sk.pos.insert(sk.pos.end(), {p[k][0] + nx * 0.02, p[k][1] + ny * 0.02, p[k][2] + nz * 0.02});
+      if (roof) sk.uv.insert(sk.uv.end(), {p[k][0] / run.tm, p[k][2] / run.tm});
+      else sk.uv.insert(sk.uv.end(), {b.a16[v[k] * 4] / run.tm, b.a16[v[k] * 4 + 1] / run.tm});
+      sk.idx.push_back(base + static_cast<uint32_t>(k));
+    }
+  }
+}
+
+}  // namespace
+
 void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remade>& remade, const std::function<double(double x, double z)>& ground, const patch::PatchSet* set) {
   static const std::vector<double> none;
   static const std::vector<uint32_t> noIdx;
   if (remade.empty()) {
     tiles.overlay(tile.key, "bldg", none, noIdx, none);
     tiles.overlay(tile.key, "fdet", none, noIdx, none);
+    skinOverlays(tiles, tile, {});
     return;
   }
+  std::vector<SkinRun> runs;
   const size_t bar = tile.key.find('_');
   const int ix = std::atoi(tile.key.substr(0, bar).c_str()), iz = std::atoi(tile.key.substr(bar + 1).c_str());
   // (all of them into this one tile, wherever their middles are now: the tile is where their names are)
@@ -752,9 +820,20 @@ void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remad
       others = standingOutlines(tiles, *set, x0, z0, x1, z1, patch::Ref());
       std::erase_if(others, [&](const std::vector<double>& o) { return o == m.spec.p; });
     }
+    const gen::BldgTile* before = ts.find(0, 0);
+    const size_t i0 = before ? before->bldg.idx.size() : 0;
     makeBuilding(m.spec, at, ts, others);
+    // (B4: the pictures on its walls and roof)
+    if (const gen::BldgTile* after = ts.find(0, 0); after && (!m.spec.wt.empty() || !m.spec.rt.empty()))
+      runs.push_back(SkinRun{i0, after->bldg.idx.size(), m.spec.wt, m.spec.rt, std::max(0.25, m.spec.tm)});
   }
   gen::BldgTile* t = ts.find(0, 0);
+  {
+    std::map<std::string, Skin> skins;
+    if (t)
+      for (const SkinRun& r : runs) addSkins(*t, r, skins);
+    skinOverlays(tiles, tile, skins);
+  }
   // the facades' details (windows, doors, steps, balconies drawn as geometry): a mesh of their own
   if (t && !t->fdet.idx.empty()) tiles.overlay(tile.key, "fdet", t->fdet.pos, t->fdet.idx, t->fdet.a8);
   else tiles.overlay(tile.key, "fdet", none, noIdx, none);

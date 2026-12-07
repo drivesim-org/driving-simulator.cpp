@@ -1,0 +1,562 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "engine/gltf.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <memory>
+#include <optional>
+
+#include "platform/canvas.h"
+#include "platform/json.h"
+
+namespace fs::gltf {
+
+namespace {
+
+uint32_t le32(const uint8_t* p) { return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24); }
+void put32(Bytes& b, uint32_t v) {
+  for (int i = 0; i < 4; i++) b.push_back(static_cast<uint8_t>(v >> (8 * i)));
+}
+
+bool fail(std::string* why, const std::string& text) {
+  if (why) *why = text;
+  return false;
+}
+
+/** the bytes of a `data:` address (base64 only – the format writes no other); none: not one */
+std::optional<Bytes> dataUri(const std::string& uri) {
+  if (uri.rfind("data:", 0) != 0) return std::nullopt;
+  const size_t comma = uri.find(',');
+  if (comma == std::string::npos || uri.substr(0, comma).find(";base64") == std::string::npos) return std::nullopt;
+  static const auto value = [](char c) -> int {
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '+' || c == '-') return 62;
+    if (c == '/' || c == '_') return 63;
+    return -1;
+  };
+  Bytes out;
+  uint32_t acc = 0;
+  int bits = 0;
+  for (size_t i = comma + 1; i < uri.size(); i++) {
+    const int v = value(uri[i]);
+    if (v < 0) continue;
+    acc = (acc << 6) | static_cast<uint32_t>(v);
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push_back(static_cast<uint8_t>(acc >> bits));
+    }
+  }
+  return out;
+}
+
+/** %20 and the like in a relative uri */
+std::string unescape(const std::string& s) {
+  std::string out;
+  for (size_t i = 0; i < s.size(); i++) {
+    if (s[i] == '%' && i + 2 < s.size()) {
+      const std::string hex = s.substr(i + 1, 2);
+      char* end = nullptr;
+      const long v = std::strtol(hex.c_str(), &end, 16);
+      if (end == hex.c_str() + 2) {
+        out += static_cast<char>(v);
+        i += 2;
+        continue;
+      }
+    }
+    out += s[i];
+  }
+  return out;
+}
+
+using Mat = std::array<double, 16>;
+const Mat IDENTITY{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+Mat mul(const Mat& a, const Mat& b) {
+  Mat r{};
+  for (int c = 0; c < 4; c++)
+    for (int rr = 0; rr < 4; rr++) {
+      double s = 0;
+      for (int k = 0; k < 4; k++) s += a[k * 4 + rr] * b[c * 4 + k];
+      r[c * 4 + rr] = s;
+    }
+  return r;
+}
+
+/** a node's own matrix (column-major): `matrix`, or translation · rotation · scale */
+Mat nodeMatrix(const Json& n) {
+  if (n.at("matrix").isArray() && n.at("matrix").array.size() == 16) {
+    Mat m{};
+    for (int i = 0; i < 16; i++) m[i] = n.at("matrix").array[i].asNum();
+    return m;
+  }
+  double t[3] = {0, 0, 0}, q[4] = {0, 0, 0, 1}, s[3] = {1, 1, 1};
+  if (n.at("translation").isArray() && n.at("translation").array.size() == 3)
+    for (int i = 0; i < 3; i++) t[i] = n.at("translation").array[i].asNum();
+  if (n.at("rotation").isArray() && n.at("rotation").array.size() == 4)
+    for (int i = 0; i < 4; i++) q[i] = n.at("rotation").array[i].asNum();
+  if (n.at("scale").isArray() && n.at("scale").array.size() == 3)
+    for (int i = 0; i < 3; i++) s[i] = n.at("scale").array[i].asNum();
+  const double x = q[0], y = q[1], z = q[2], w = q[3];
+  const double x2 = x + x, y2 = y + y, z2 = z + z;
+  const double xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
+  return Mat{(1 - (yy + zz)) * s[0], (xy + wz) * s[0], (xz - wy) * s[0], 0, (xy - wz) * s[1], (1 - (xx + zz)) * s[1], (yz + wx) * s[1], 0,
+             (xz + wy) * s[2], (yz - wx) * s[2], (1 - (xx + yy)) * s[2], 0, t[0], t[1], t[2], 1};
+}
+
+/** the reader of one document: its JSON and its buffers' bytes */
+struct Reader {
+  Json doc;
+  std::vector<Bytes> buffers;
+  std::string* why = nullptr;
+
+  /** the numbers of an accessor, as floats (normalised integers to 0 … 1), `comps` per element; false: not readable */
+  bool floats(int index, std::vector<float>& out, int& comps) {
+    const Json& a = doc.at("accessors").isArray() && index >= 0 && static_cast<size_t>(index) < doc.at("accessors").array.size() ? doc.at("accessors").array[index] : Json();
+    if (!a.isObject()) return fail(why, "an accessor that is not there");
+    if (a.has("sparse")) return fail(why, "sparse accessors are not read");
+    const std::string type = a.at("type").asStr();
+    comps = type == "SCALAR" ? 1 : type == "VEC2" ? 2 : type == "VEC3" ? 3 : type == "VEC4" ? 4 : type == "MAT4" ? 16 : 0;
+    if (!comps) return fail(why, "an accessor of type " + type);
+    const int ct = static_cast<int>(a.at("componentType").asNum());
+    const size_t size = ct == 5126 || ct == 5125 ? 4 : ct == 5123 || ct == 5122 ? 2 : ct == 5121 || ct == 5120 ? 1 : 0;
+    if (!size) return fail(why, "an accessor of component type " + std::to_string(ct));
+    const size_t count = static_cast<size_t>(a.at("count").asNum());
+    const bool norm = a.at("normalized").isBool() && a.at("normalized").boolean;
+    out.assign(count * static_cast<size_t>(comps), 0);
+    if (!a.has("bufferView")) return true;  // (all zero, as the format says)
+    const int vi = static_cast<int>(a.at("bufferView").asNum());
+    const Json& views = doc.at("bufferViews");
+    if (!views.isArray() || vi < 0 || static_cast<size_t>(vi) >= views.array.size()) return fail(why, "a buffer view that is not there");
+    const Json& v = views.array[vi];
+    const int bi = static_cast<int>(v.at("buffer").asNum());
+    if (bi < 0 || static_cast<size_t>(bi) >= buffers.size()) return fail(why, "a buffer that is not there");
+    const Bytes& buf = buffers[bi];
+    const size_t start = static_cast<size_t>(v.at("byteOffset").asNum()) + static_cast<size_t>(a.at("byteOffset").asNum());
+    const size_t elem = size * static_cast<size_t>(comps);
+    const size_t stride = v.at("byteStride").isNumber() && v.at("byteStride").number > 0 ? static_cast<size_t>(v.at("byteStride").number) : elem;
+    if (count && start + stride * (count - 1) + elem > buf.size()) return fail(why, "an accessor reaches past its buffer");
+    for (size_t i = 0; i < count; i++) {
+      const uint8_t* p = buf.data() + start + stride * i;
+      for (int c = 0; c < comps; c++) {
+        const uint8_t* q = p + size * static_cast<size_t>(c);
+        double x = 0;
+        switch (ct) {
+          case 5126: {
+            float f;
+            std::memcpy(&f, q, 4);
+            x = f;
+            break;
+          }
+          case 5125: x = le32(q); break;
+          case 5123: x = static_cast<double>(uint16_t(q[0] | (q[1] << 8))) / (norm ? 65535.0 : 1.0); break;
+          case 5122: x = norm ? std::max(static_cast<double>(int16_t(q[0] | (q[1] << 8))) / 32767.0, -1.0) : static_cast<double>(int16_t(q[0] | (q[1] << 8))); break;
+          case 5121: x = static_cast<double>(q[0]) / (norm ? 255.0 : 1.0); break;
+          case 5120: x = norm ? std::max(static_cast<double>(static_cast<int8_t>(q[0])) / 127.0, -1.0) : static_cast<double>(static_cast<int8_t>(q[0])); break;
+        }
+        out[i * static_cast<size_t>(comps) + static_cast<size_t>(c)] = static_cast<float>(x);
+      }
+    }
+    return true;
+  }
+
+  bool read(const std::function<const Bytes*(const std::string&)>& file, Model& m) {
+    // what the model needs that is not read here
+    if (doc.at("extensionsRequired").isArray())
+      for (const Json& e : doc.at("extensionsRequired").array) {
+        const std::string name = e.asStr();
+        if (name != "KHR_materials_unlit" && name != "KHR_texture_transform") return fail(why, "the model needs " + name + " (export it without compression)");
+      }
+    if (doc.at("asset").at("version").asStr().rfind("2", 0) != 0) return fail(why, "not glTF 2");
+    m.generator = doc.at("asset").at("generator").asStr();
+    for (const char* passed : {"animations", "skins"})
+      if (doc.at(passed).isArray() && !doc.at(passed).array.empty()) m.ignored.push_back(passed);
+    // the pictures
+    if (doc.at("images").isArray())
+      for (const Json& im : doc.at("images").array) {
+        Image img;
+        img.name = im.at("name").asStr();
+        if (im.has("bufferView")) {
+          const int vi = static_cast<int>(im.at("bufferView").asNum());
+          const Json& views = doc.at("bufferViews");
+          if (views.isArray() && vi >= 0 && static_cast<size_t>(vi) < views.array.size()) {
+            const Json& v = views.array[vi];
+            const int bi = static_cast<int>(v.at("buffer").asNum());
+            const size_t off = static_cast<size_t>(v.at("byteOffset").asNum()), len = static_cast<size_t>(v.at("byteLength").asNum());
+            if (bi >= 0 && static_cast<size_t>(bi) < buffers.size() && off + len <= buffers[bi].size())
+              img.bytes.assign(buffers[bi].begin() + static_cast<long>(off), buffers[bi].begin() + static_cast<long>(off + len));
+          }
+        } else if (im.at("uri").isString()) {
+          const std::string uri = im.at("uri").str;
+          if (std::optional<Bytes> d = dataUri(uri)) img.bytes = std::move(*d);
+          else if (file) {
+            if (const Bytes* b = file(unescape(uri))) img.bytes = *b;
+          }
+          if (img.name.empty()) img.name = uri.rfind("data:", 0) == 0 ? std::string() : uri;
+        }
+        img.mime = imageMime(img.bytes);
+        if (img.mime.empty() && !img.bytes.empty()) img.mime = im.at("mimeType").asStr();
+        m.images.push_back(std::move(img));
+      }
+    // textures name pictures (their `source`)
+    std::vector<int> texImage;
+    if (doc.at("textures").isArray())
+      for (const Json& t : doc.at("textures").array) {
+        int src = t.at("source").isNumber() ? static_cast<int>(t.at("source").number) : -1;
+        // (a WebP picture by the extension EXT_texture_webp)
+        if (src < 0 && t.at("extensions").at("EXT_texture_webp").at("source").isNumber()) src = static_cast<int>(t.at("extensions").at("EXT_texture_webp").at("source").number);
+        texImage.push_back(src >= 0 && static_cast<size_t>(src) < m.images.size() && !m.images[src].bytes.empty() ? src : -1);
+      }
+    const auto tex = [&](const Json& info) {
+      if (!info.isObject() || !info.at("index").isNumber()) return -1;
+      const int i = static_cast<int>(info.at("index").number);
+      return i >= 0 && static_cast<size_t>(i) < texImage.size() ? texImage[i] : -1;
+    };
+    if (doc.at("materials").isArray())
+      for (const Json& mj : doc.at("materials").array) {
+        Material mat;
+        mat.name = mj.at("name").asStr();
+        const Json& pbr = mj.at("pbrMetallicRoughness");
+        if (pbr.at("baseColorFactor").isArray() && pbr.at("baseColorFactor").array.size() == 4)
+          for (int i = 0; i < 4; i++) mat.base[i] = pbr.at("baseColorFactor").array[i].asNum();
+        mat.baseTex = tex(pbr.at("baseColorTexture"));
+        mat.roughTex = tex(pbr.at("metallicRoughnessTexture"));
+        mat.normalTex = tex(mj.at("normalTexture"));
+        if (pbr.at("metallicFactor").isNumber()) mat.metallic = pbr.at("metallicFactor").number;
+        if (pbr.at("roughnessFactor").isNumber()) mat.roughness = pbr.at("roughnessFactor").number;
+        if (mj.at("alphaMode").isString()) mat.alphaMode = mj.at("alphaMode").str;
+        if (mj.at("alphaCutoff").isNumber()) mat.alphaCutoff = mj.at("alphaCutoff").number;
+        mat.doubleSided = mj.at("doubleSided").isBool() && mj.at("doubleSided").boolean;
+        m.materials.push_back(std::move(mat));
+      }
+    // the meshes, through the nodes of the scene (or every root node when there is no scene)
+    const Json& nodes = doc.at("nodes");
+    const Json& meshes = doc.at("meshes");
+    std::vector<int> roots;
+    const int scene = doc.at("scene").isNumber() ? static_cast<int>(doc.at("scene").number) : 0;
+    if (doc.at("scenes").isArray() && static_cast<size_t>(scene) < doc.at("scenes").array.size() && doc.at("scenes").array[scene].at("nodes").isArray()) {
+      for (const Json& n : doc.at("scenes").array[scene].at("nodes").array) roots.push_back(static_cast<int>(n.asNum()));
+    } else if (nodes.isArray()) {
+      std::vector<bool> child(nodes.array.size(), false);
+      for (const Json& n : nodes.array)
+        if (n.at("children").isArray())
+          for (const Json& c : n.at("children").array)
+            if (static_cast<size_t>(c.asNum()) < child.size()) child[static_cast<size_t>(c.asNum())] = true;
+      for (size_t i = 0; i < child.size(); i++)
+        if (!child[i]) roots.push_back(static_cast<int>(i));
+    }
+    bool first = true;
+    int depth = 0;
+    std::function<bool(int, const Mat&)> walk = [&](int ni, const Mat& parent) -> bool {
+      if (!nodes.isArray() || ni < 0 || static_cast<size_t>(ni) >= nodes.array.size()) return fail(why, "a node that is not there");
+      if (++depth > 64) return fail(why, "nodes nested too deep (or in a ring)");
+      const Json& n = nodes.array[ni];
+      const Mat world = mul(parent, nodeMatrix(n));
+      if (n.at("mesh").isNumber()) {
+        const int mi = static_cast<int>(n.at("mesh").number);
+        if (!meshes.isArray() || mi < 0 || static_cast<size_t>(mi) >= meshes.array.size()) return fail(why, "a mesh that is not there");
+        // the normals turn with the inverse transpose; for the plain transforms of models (rotation, scale) the
+        // matrix itself with the normals made unit length again is near enough – a mirrored node turns the triangles
+        const double det = world[0] * (world[5] * world[10] - world[9] * world[6]) - world[4] * (world[1] * world[10] - world[9] * world[2]) +
+                           world[8] * (world[1] * world[6] - world[5] * world[2]);
+        for (const Json& pj : meshes.array[mi].at("primitives").array) {
+          const int mode = pj.at("mode").isNumber() ? static_cast<int>(pj.at("mode").number) : 4;
+          if (mode != 4) {
+            if (std::find(m.ignored.begin(), m.ignored.end(), "points and lines") == m.ignored.end()) m.ignored.push_back("points and lines");
+            continue;
+          }
+          if (pj.at("extensions").has("KHR_draco_mesh_compression")) return fail(why, "the model needs KHR_draco_mesh_compression (export it without compression)");
+          const Json& at = pj.at("attributes");
+          if (!at.at("POSITION").isNumber()) continue;
+          Primitive p;
+          int c = 0;
+          std::vector<float> pos;
+          if (!floats(static_cast<int>(at.at("POSITION").number), pos, c) || c != 3) return fail(why, why && !why->empty() ? *why : "positions that are not x, y, z");
+          if (at.at("NORMAL").isNumber()) {
+            std::vector<float> nor;
+            if (floats(static_cast<int>(at.at("NORMAL").number), nor, c) && c == 3 && nor.size() == pos.size()) p.normal = std::move(nor);
+          }
+          if (at.at("TEXCOORD_0").isNumber()) {
+            std::vector<float> uv;
+            if (floats(static_cast<int>(at.at("TEXCOORD_0").number), uv, c) && c == 2 && uv.size() / 2 == pos.size() / 3) p.uv = std::move(uv);
+          }
+          const size_t nv = pos.size() / 3;
+          if (pj.at("indices").isNumber()) {
+            std::vector<float> idx;
+            if (!floats(static_cast<int>(pj.at("indices").number), idx, c) || c != 1) return fail(why, "indices that cannot be read");
+            p.index.reserve(idx.size());
+            for (float f : idx) {
+              const uint32_t i = static_cast<uint32_t>(f);
+              if (i >= nv) return fail(why, "an index past the vertices");
+              p.index.push_back(i);
+            }
+          } else {
+            for (uint32_t i = 0; i < nv; i++) p.index.push_back(i);
+          }
+          p.index.resize(p.index.size() / 3 * 3);
+          if (det < 0)
+            for (size_t i = 0; i + 2 < p.index.size(); i += 3) std::swap(p.index[i + 1], p.index[i + 2]);
+          p.pos.resize(pos.size());
+          for (size_t i = 0; i < nv; i++) {
+            const double x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+            for (int k = 0; k < 3; k++) {
+              const double v = world[k] * x + world[4 + k] * y + world[8 + k] * z + world[12 + k];
+              p.pos[i * 3 + static_cast<size_t>(k)] = static_cast<float>(v);
+              if (first) m.box[k] = m.box[3 + k] = v;
+              m.box[k] = std::min(m.box[k], v);
+              m.box[3 + k] = std::max(m.box[3 + k], v);
+            }
+            first = false;
+            if (!p.normal.empty()) {
+              const double nx = p.normal[i * 3], ny = p.normal[i * 3 + 1], nz = p.normal[i * 3 + 2];
+              double o[3];
+              for (int k = 0; k < 3; k++) o[k] = world[k] * nx + world[4 + k] * ny + world[8 + k] * nz;
+              const double len = std::hypot(o[0], o[1], o[2]);
+              for (int k = 0; k < 3; k++) p.normal[i * 3 + static_cast<size_t>(k)] = static_cast<float>(len > 0 ? o[k] / len : 0);
+            }
+          }
+          p.material = pj.at("material").isNumber() && static_cast<size_t>(pj.at("material").number) < m.materials.size() ? static_cast<int>(pj.at("material").number) : -1;
+          m.triangles += p.index.size() / 3;
+          m.vertices += nv;
+          if (!p.index.empty()) m.prims.push_back(std::move(p));
+        }
+      }
+      if (n.at("children").isArray())
+        for (const Json& ch : n.at("children").array)
+          if (!walk(static_cast<int>(ch.asNum()), world)) return false;
+      depth--;
+      return true;
+    };
+    for (int r : roots)
+      if (!walk(r, IDENTITY)) return false;
+    if (m.prims.empty()) return fail(why, "the model has no triangles");
+    return true;
+  }
+};
+
+/** the buffers of a .gltf: data: addresses, the files beside it, or (index 0 of a .glb) the binary chunk */
+bool loadBuffers(Reader& r, const std::function<const Bytes*(const std::string&)>& file, const Bytes* glbChunk) {
+  if (!r.doc.at("buffers").isArray()) return true;
+  for (size_t i = 0; i < r.doc.at("buffers").array.size(); i++) {
+    const Json& b = r.doc.at("buffers").array[i];
+    if (!b.at("uri").isString()) {
+      if (i == 0 && glbChunk) {
+        r.buffers.push_back(*glbChunk);
+        continue;
+      }
+      return fail(r.why, "a buffer without its bytes");
+    }
+    if (std::optional<Bytes> d = dataUri(b.at("uri").str)) {
+      r.buffers.push_back(std::move(*d));
+      continue;
+    }
+    const Bytes* f = file ? file(unescape(b.at("uri").str)) : nullptr;
+    if (!f) return fail(r.why, "the file " + b.at("uri").str + " is missing (pick the .gltf with its .bin, or a .glb)");
+    r.buffers.push_back(*f);
+  }
+  return true;
+}
+
+/** the JSON chunk and the binary chunk of a .glb */
+bool splitGlb(const Bytes& bytes, std::string_view& json, Bytes& bin, std::string* why) {
+  if (!isGlb(bytes)) return fail(why, "not a glTF binary (.glb)");
+  const size_t total = std::min<size_t>(le32(bytes.data() + 8), bytes.size());
+  size_t at = 12;
+  bool haveJson = false;
+  while (at + 8 <= total) {
+    const uint32_t len = le32(bytes.data() + at), type = le32(bytes.data() + at + 4);
+    if (at + 8 + len > total) return fail(why, "a chunk reaches past the end of the file");
+    if (type == 0x4E4F534A && !haveJson) {
+      json = std::string_view(reinterpret_cast<const char*>(bytes.data() + at + 8), len);
+      haveJson = true;
+    } else if (type == 0x004E4942 && bin.empty()) {
+      bin.assign(bytes.begin() + static_cast<long>(at + 8), bytes.begin() + static_cast<long>(at + 8 + len));
+    }
+    at += 8 + ((len + 3) & ~3u);
+  }
+  return haveJson ? true : fail(why, "a .glb without its JSON");
+}
+
+Task<void> decodeInto(TexturePtr t, Bytes bytes, std::string mime) {
+  fs::Image img = co_await decodeImage(std::move(bytes), mime.empty() ? "image/png" : mime);
+  if (!img) co_return;
+  t->image = img.handle;
+  t->width = img.width;
+  t->height = img.height;
+  t->needsUpdate();
+}
+
+}  // namespace
+
+bool isGlb(const Bytes& b) { return b.size() >= 20 && b[0] == 'g' && b[1] == 'l' && b[2] == 'T' && b[3] == 'F' && le32(b.data() + 4) == 2; }
+
+std::string imageMime(const Bytes& b) {
+  if (b.size() >= 8 && b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
+  if (b.size() >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return "image/jpeg";
+  if (b.size() >= 12 && std::memcmp(b.data(), "RIFF", 4) == 0 && std::memcmp(b.data() + 8, "WEBP", 4) == 0) return "image/webp";
+  return "";
+}
+
+bool parseGlb(const Bytes& bytes, Model& out, std::string* why) {
+  std::string_view json;
+  Bytes bin;
+  if (!splitGlb(bytes, json, bin, why)) return false;
+  Reader r;
+  r.why = why;
+  if (!Json::parse(json, r.doc) || !r.doc.isObject()) return fail(why, "its JSON cannot be read");
+  if (!loadBuffers(r, nullptr, &bin)) return false;
+  out = Model();
+  return r.read(nullptr, out);
+}
+
+bool parseGltf(std::string_view json, const std::function<const Bytes*(const std::string&)>& file, Model& out, std::string* why) {
+  Reader r;
+  r.why = why;
+  if (!Json::parse(json, r.doc) || !r.doc.isObject()) return fail(why, "its JSON cannot be read");
+  if (!loadBuffers(r, file, nullptr)) return false;
+  out = Model();
+  return r.read(file, out);
+}
+
+Bytes packGlb(std::string_view json, const std::function<const Bytes*(const std::string&)>& file, std::string* why, const std::function<bool(const std::string&)>& keep) {
+  Reader r;
+  r.why = why;
+  if (!Json::parse(json, r.doc) || !r.doc.isObject()) {
+    fail(why, "its JSON cannot be read");
+    return {};
+  }
+  if (!loadBuffers(r, file, nullptr)) return {};
+  Json doc = r.doc;
+  // one buffer: the old ones one after the other (each at a multiple of 4), the pictures after them
+  Bytes bin;
+  std::vector<size_t> base;
+  for (const Bytes& b : r.buffers) {
+    while (bin.size() % 4) bin.push_back(0);
+    base.push_back(bin.size());
+    bin.insert(bin.end(), b.begin(), b.end());
+  }
+  if (doc.at("bufferViews").isArray())
+    for (Json& v : doc.object["bufferViews"].array) {
+      const size_t bi = static_cast<size_t>(v.at("buffer").asNum());
+      v.set("buffer", Json(0));
+      v.set("byteOffset", Json(static_cast<double>((bi < base.size() ? base[bi] : 0) + static_cast<size_t>(v.at("byteOffset").asNum()))));
+    }
+  if (!doc.at("bufferViews").isArray()) doc.set("bufferViews", Json::makeArray());
+  if (doc.at("images").isArray())
+    for (Json& im : doc.object["images"].array) {
+      if (!im.at("uri").isString()) continue;
+      const std::string uri = im.at("uri").str;
+      Bytes bytes;
+      if (std::optional<Bytes> d = dataUri(uri)) bytes = std::move(*d);
+      else if (!keep || keep(unescape(uri))) {
+        const Bytes* f = file ? file(unescape(uri)) : nullptr;
+        if (f) bytes = *f;
+      }
+      if (bytes.empty()) {
+        // (left out, or not there: a picture without bytes – the textures naming it draw nothing)
+        im.object.erase("uri");
+        im.set("bufferView", Json(static_cast<double>(doc.at("bufferViews").array.size())));
+        Json v = Json::makeObject();
+        v.set("buffer", Json(0));
+        v.set("byteOffset", Json(static_cast<double>(bin.size())));
+        v.set("byteLength", Json(0));
+        doc.object["bufferViews"].push(std::move(v));
+        im.set("mimeType", Json("image/png"));
+        continue;
+      }
+      while (bin.size() % 4) bin.push_back(0);
+      Json v = Json::makeObject();
+      v.set("buffer", Json(0));
+      v.set("byteOffset", Json(static_cast<double>(bin.size())));
+      v.set("byteLength", Json(static_cast<double>(bytes.size())));
+      bin.insert(bin.end(), bytes.begin(), bytes.end());
+      im.object.erase("uri");
+      if (im.at("name").isNull()) im.set("name", Json(uri.rfind("data:", 0) == 0 ? std::string() : uri));
+      im.set("bufferView", Json(static_cast<double>(doc.at("bufferViews").array.size())));
+      const std::string mime = imageMime(bytes);
+      im.set("mimeType", Json(mime.empty() ? std::string("image/png") : mime));
+      doc.object["bufferViews"].push(std::move(v));
+    }
+  while (bin.size() % 4) bin.push_back(0);
+  Json buffers = Json::makeArray();
+  Json b0 = Json::makeObject();
+  b0.set("byteLength", Json(static_cast<double>(bin.size())));
+  buffers.push(std::move(b0));
+  doc.set("buffers", std::move(buffers));
+  std::string text = doc.stringify();
+  while (text.size() % 4) text += ' ';
+  Bytes out;
+  out.insert(out.end(), {'g', 'l', 'T', 'F'});
+  put32(out, 2);
+  put32(out, static_cast<uint32_t>(12 + 8 + text.size() + 8 + bin.size()));
+  put32(out, static_cast<uint32_t>(text.size()));
+  put32(out, 0x4E4F534A);
+  out.insert(out.end(), text.begin(), text.end());
+  put32(out, static_cast<uint32_t>(bin.size()));
+  put32(out, 0x004E4942);
+  out.insert(out.end(), bin.begin(), bin.end());
+  return out;
+}
+
+ObjectPtr buildObject(const Model& model) {
+  auto group = make<Group>();
+  group->name = "model";
+  // the pictures, each one texture shared by the materials that use it (decoded when the host has done so)
+  std::vector<TexturePtr> textures(model.images.size());
+  const auto texture = [&](int i) -> TexturePtr {
+    if (i < 0 || static_cast<size_t>(i) >= model.images.size() || model.images[i].bytes.empty()) return nullptr;
+    if (!textures[i]) {
+      auto t = std::make_shared<Texture>();
+      t->srgb = true;
+      t->flipY = false;  // (glTF's uv start at the top left)
+      t->wrapS = t->wrapT = Wrapping::Repeat;
+      decodeInto(t, model.images[i].bytes, model.images[i].mime).detach();
+      textures[i] = t;
+    }
+    return textures[i];
+  };
+  std::vector<MaterialPtr> mats(model.materials.size() + 1);
+  const auto material = [&](int i) -> MaterialPtr {
+    const size_t k = i < 0 ? model.materials.size() : static_cast<size_t>(i);
+    if (mats[k]) return mats[k];
+    MaterialParams p;
+    if (i < 0) {
+      p.color = Color(0.8, 0.8, 0.8);
+    } else {
+      const Material& m = model.materials[i];
+      // (the factor is linear; the engine's colours are sRGB, as three.js's Color.setRGB takes them with the colour management of the game)
+      const auto srgb = [](double v) { return v <= 0.0031308 ? v * 12.92 : 1.055 * std::pow(v, 1 / 2.4) - 0.055; };
+      p.color = Color(srgb(m.base[0]), srgb(m.base[1]), srgb(m.base[2]));
+      p.map = texture(m.baseTex);
+      if (m.alphaMode == "BLEND") {
+        p.transparent = true;
+        p.opacity = m.base[3];
+        p.depthWrite = false;
+      } else if (m.alphaMode == "MASK") {
+        p.alphaTest = m.alphaCutoff;
+      }
+      p.side = m.doubleSided ? Side::Double : Side::Front;
+      p.name = m.name;
+    }
+    mats[k] = lambert(p);
+    return mats[k];
+  };
+  for (const Primitive& pr : model.prims) {
+    auto geo = make<BufferGeometry>();
+    geo->setAttribute("position", attr(pr.pos, 3));
+    if (!pr.uv.empty()) geo->setAttribute("uv", attr(pr.uv, 2));
+    geo->setIndex(pr.index);
+    if (!pr.normal.empty()) geo->setAttribute("normal", attr(pr.normal, 3));
+    else geo->computeVertexNormals();
+    geo->computeBoundingSphere();
+    auto mesh = make<Mesh>(geo, material(pr.material));
+    mesh->castShadow = true;
+    group->add(mesh);
+  }
+  return group;
+}
+
+}  // namespace fs::gltf

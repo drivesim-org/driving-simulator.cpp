@@ -8,6 +8,8 @@
 #include "core/geom.h"
 #include "core/js.h"
 #include "engine/geometries.h"
+#include "patch/assets.h"
+#include "render/assetmodels.h"
 #include "render/tiles.h"
 
 namespace fs {
@@ -266,7 +268,7 @@ void PropRenderer::add(LoadedTile& tile) {
   }
   std::vector<const TileObject*> lamps;
   for (const TileObject& o : tile.header.objects)
-    if (o.k == "lamp") lamps.push_back(&o);
+    if (o.k == "lamp" && !patch::hasModel(o)) lamps.push_back(&o);
   if (!lamps.empty()) {
     auto mesh = make<InstancedMesh>(lampGeo_, lampMat_, static_cast<int>(lamps.size()));
     Matrix4 m4;
@@ -310,7 +312,7 @@ void PropRenderer::add(LoadedTile& tile) {
   for (const auto& [kind, geo] : thingGeos_) {
     std::vector<const TileObject*> mine;
     for (const TileObject& o : tile.header.objects)
-      if (o.k == kind) mine.push_back(&o);
+      if (o.k == kind && !patch::hasModel(o)) mine.push_back(&o);
     if (mine.empty()) continue;
     auto mesh = make<InstancedMesh>(geo, lampMat_, static_cast<int>(mine.size()));
     Matrix4 m4;
@@ -325,6 +327,18 @@ void PropRenderer::add(LoadedTile& tile) {
     mesh->computeBoundingSphere();
     mesh->name = "objects:" + kind;
     group->add(mesh);
+  }
+  // 2.3 (editor B4): the things drawn with an imported model – a model placed as a thing, or a lamp, a bench … whose
+  // model was replaced (render/assetmodels.h: the model's meshes shared, a stand-in until its bytes are here)
+  for (const TileObject& o : tile.header.objects) {
+    if (!patch::hasModel(o)) continue;
+    ObjectPtr m = AssetModels::get().instance(o.a.value_or(""));
+    const double size = o.s && *o.s > 0 ? *o.s : 1;
+    m->position.set(o.x, o.y, o.z);
+    m->rotation.set(0, o.yaw.value_or(0), 0);
+    m->scale.set(size, size, size);
+    m->name = "objects:model";
+    group->add(m);
   }
   parked.add(tile, group);
   tile.group->add(group);
