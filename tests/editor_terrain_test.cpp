@@ -12,6 +12,7 @@
  *    found by the validation and sunk by its fix; a road that follows the ground; the patch at the next start;
  *  - the screen (ui/editor/terrain.h): the panel, a stroke of the brush as one step.
  */
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>

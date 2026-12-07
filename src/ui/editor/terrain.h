@@ -17,6 +17,7 @@
 #pragma once
 
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -74,7 +75,7 @@ class TerrainUi {
  private:
   const TerrainUiHost host;
   std::unique_ptr<TerrainChange> stroke_;
-  double strokeHeight_ = 0.0 / 0.0;
+  double strokeHeight_ = std::numeric_limits<double>::quiet_NaN();
   double lastX_ = 0, lastZ_ = 0;
   std::string t(const std::string& key, const TrParams& params = {}) const;
   void again();

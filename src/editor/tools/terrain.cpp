@@ -395,7 +395,8 @@ bool sinkUnder(TileManager& tiles, const World& w, const std::vector<const Edge*
             if (b.lat > b.reach + step + 10) return 0;
             const double road = roadSurfaceAt(w, *e, b.s, b.off);
             const double aim = road - SINK_CLEARANCE + std::max(0.0, b.lat - b.reach - step);
-            return y > aim ? aim - y : 0;
+            // (within a quantisation step of the grid – 4 cm – it lies there already)
+            return y > aim + 0.02 ? aim - y : 0;
           }) > 0 ||
           any;
   }

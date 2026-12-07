@@ -1697,7 +1697,7 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     on the heights as the file has them; where a height falls below the tile's lowest the grid's base
     (`terrainMin`) moves down by whole steps.  The file's heights (and that step count) are kept behind the grid in
     the same section, so `retile` makes the tile anew from them.  What stands on the ground – signs, small things,
-    trees, parked cars, within 1.5 m of the file's ground – goes up or down with it; what a patch puts there stands on
+    trees, parked cars, standing on the file's terrain (within 6 cm; not on a pavement, a bridge, a roof) – goes up or down with it; what a patch puts there stands on
     the new ground.  Live, `TileManager::retile` calls `reheightTile`: the tile's heights (the physics' ground,
     `heightAt`; the water and the grass, which read them) and its terrain mesh follow – the corners are moved in
     place (one array of positions and of normals, shared by the three detail levels), the mesh is not built again.

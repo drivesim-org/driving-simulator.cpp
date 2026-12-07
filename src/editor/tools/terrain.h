@@ -26,6 +26,7 @@
 #pragma once
 
 #include <functional>
+#include <limits>
 #include <map>
 #include <string>
 #include <unordered_set>
@@ -50,7 +51,7 @@ struct TerrainBrush {
   /** raise / lower: metres at the middle of a dab; flatten / smooth: the share of the way to the aim (0 … 1) */
   double strength = 0.5;
   /** flatten: the height aimed at (NaN: not picked yet) */
-  double height = 0.0 / 0.0;
+  double height = std::numeric_limits<double>::quiet_NaN();
 };
 
 /** how much of a dab a point at distance `d` gets (1 in the middle, 0 at the rim and beyond; smooth) */

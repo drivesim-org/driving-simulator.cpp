@@ -903,12 +903,13 @@ void PatchSet::applyHeights(UnpackedTile& tile, const std::string& key, std::vec
   bool any = false;
   for (float v : d) any = any || std::abs(v) >= 0.005f;
   if (!any) return;
-  // what stands on the ground goes up or down with it (not what stands well above it: on a bridge, a roof)
+  // what stands on the terrain goes up or down with it – not what stands on something else (a pavement, a bridge, a
+  // roof: a sign on the pavement beside a road whose ground is sunk stays on the pavement)
   const auto file = [&](double x, double z) { return tileGround(h, g, x, z); };
   const auto by = [&](double x, double z) { return patch::gridHeight(d, n, h.cx, h.cz, h.size, x, z); };
   const auto lift = [&](double x, double& y, double z) {
     const double ground = file(x, z);
-    if (ground == ground && std::abs(y - ground) < 1.5) y += by(x, z);
+    if (ground == ground && std::abs(y - ground) < 0.06) y += by(x, z);
   };
   for (SignPost& s : h.signs) lift(s.x, s.y, s.z);
   for (TileObject& o : h.objects) lift(o.x, o.y, o.z);
