@@ -15,6 +15,7 @@
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/roadregen.h"
+#include "patch/assets.h"  // (lane G, B4)
 #include "engine/engine.h"
 #include "render/tiles.h"
 #include "world/grid.h"
@@ -695,8 +696,46 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
           mapCodecs[path] = codec.empty() ? (plat::isGzip(entries.back().data) ? "gzip" : "identity") : codec;
         }
       }
+  // --- B4 (lane G): the imported assets the baked things are drawn with go beside the tiles, in the part
+  // ("assets/<id>"), listed in its manifest's "assets" with "in": "part:assets/<id>" (patch::attach makes them
+  // known when the part is the map's); those of the part baked over are taken over ---
+  Json assetList = Json::makeArray();
+  {
+    std::set<std::string> have;
+    const auto take = [&](Json meta, Bytes bytes) {
+      const std::string id = meta.at("id").asStr();
+      if (id.empty() || have.count(id) || bytes.empty()) return;
+      have.insert(id);
+      const std::string path = "assets/" + id;
+      meta.set("in", Json("part:" + path));
+      entries.push_back(TarFile{path, std::move(bytes)});
+      assetList.push(std::move(meta));
+    };
+    for (const auto& s : splits) {
+      const std::vector<std::string> ids = patch::assetsNamed(*s.baked);
+      for (const std::string& id : ids) {
+        if (!s.doc->assets.isArray()) continue;
+        for (const Json& j : s.doc->assets.array) {
+          if (j.at("id").asStr() != id || j.at("in").asStr() != "asset:" + id) continue;
+          Bytes bytes;
+          for (const auto& [name, b] : s.doc->sections)
+            if (name == "asset:" + id) bytes = b;
+          if (bytes.empty())
+            if (std::shared_ptr<const Bytes> known = patch::Assets::get().bytes(id)) bytes = *known;
+          take(j, std::move(bytes));
+        }
+      }
+    }
+    if (over && over->manifest.at("assets").isArray())
+      for (const Json& j : over->manifest.at("assets").array) {
+        const std::string in = j.at("in").asStr();
+        if (in.rfind("part:", 0) != 0) continue;
+        if (std::optional<Bytes> b = over->stored(in.substr(5))) take(j, std::move(*b));
+      }
+  }
   Json manifest = Json::makeObject();
   manifest.set("type", parsePartType(options.type));
+  if (!assetList.array.empty()) manifest.set("assets", std::move(assetList));
   Json tiles = Json::makeObject(), maps = Json::makeObject();
   for (const auto& [k, c] : codecs) tiles.set(k, c);
   for (const auto& [k, c] : mapCodecs) maps.set(k, c);

@@ -13,10 +13,14 @@
  *  - a second bake over the first: the new part holds the first one's tiles too, says which part it was baked over and
  *    which patches it holds – proven the same way.
  */
+#include <fstream>
+
 #include "editor/bake.h"
 #include "editor/pick.h"
 #include "editor/tools/baked.h"
 #include "editor_things.h"
+#include "patch/assets.h"
+#include "patch/attach.h"
 #include "patch/terrain.h"
 #include "world/mappart.h"
 
@@ -197,6 +201,56 @@ int main() {
     CHECK(t && t->header.signs.size() == 2 && buildingCount(*t) == 1, "the west tile as the first bake made it");
     t = plat::native::wait(w->loadTile(EAST));
     CHECK(t && t->header.signs.size() == 1 && t->header.signs[0].s[0] == "206", "the east tile with its sign");
+  }
+  // --- (B4, lane G) a model imported into the library and put down: its bytes beside the tiles in the part, made
+  // known to a game that opens the map with the part (patch::attach) ---
+  {
+    std::ifstream f("tests/fixtures/assets/crate.glb", std::ios::binary);
+    const Bytes glb((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    patch::AssetMeta m;
+    m.kind = "model";
+    m.name = "crate";
+    m.mime = "model/gltf-binary";
+    m.box = {-0.5, 0, -0.5, 0.5, 1.5, 0.5};
+    m.triangles = 24;
+    m.licence.spdx = "CC0-1.0";
+    m.licence.own = true;
+    const std::optional<patch::AssetMeta> kept = patch::Assets::get().keep(m, glb, false);
+    CHECK(kept.has_value(), "the crate kept");
+    if (kept) {
+      const std::string id = kept->id;
+      std::shared_ptr<patch::PatchDoc> p3 = patchOf("p-bake0003", R"({"op":"add","id":"m","k":"object","v":{"k":"model","a":")" + id + R"(","s":2,"x":120,"z":80,"yaw":0}})");
+      patch::describe(*p3);
+      patch::bundleAssets(*p3);
+      CHECK(p3->sections.size() == 1, "the patch carries the crate");
+      // (the bake knows the asset only from the patch's file)
+      patch::Assets::get().clear();
+      std::shared_ptr<MapFiles> withTwo = filesWithPart(withOne, r2);
+      BakeOptions o3;
+      o3.n = 3;
+      const BakeResult r3 = plat::native::wait(bake(withTwo, {p3}, o3));
+      CHECK(r3.ok && r3.tilesWritten == std::vector<std::string>{WEST} && r3.rest.empty(), "the third bake: the model in the west tile");
+      bool inTar = false;
+      for (const TarFile& t : r3.files) inTar = inTar || (t.path == "assets/" + id && t.data == glb);
+      CHECK(inTar, "the crate's bytes in the part");
+      std::shared_ptr<MapPart> part = MapPart::fromBytes(3, "parts/3.tar", r3.tar());
+      CHECK(part && part->manifest.at("assets").isArray() && part->manifest.at("assets").array.size() == 1 && part->manifest.at("assets").array[0].at("in").asStr() == "part:assets/" + id,
+            "listed in its manifest");
+      const std::string diff = plat::native::wait(proveBake(withTwo, {p3}, r3));
+      CHECK(diff.empty(), "proven:\n%s", diff.c_str());
+      // a game that opens the map: the newest part, its asset known
+      auto set = std::make_shared<patch::PatchSet>();
+      auto loader = plat::native::wait(MapLoader::open(filesWithPart(withTwo, r3)));
+      CHECK(loader->part && loader->part->n == 3, "the part is read");
+      plat::native::wait(patch::attach(loader, set));
+      CHECK(patch::Assets::get().bytes(id) && *patch::Assets::get().bytes(id) == glb && patch::Assets::get().mine().empty(), "the game has the crate (not as the player's)");
+      std::shared_ptr<BakeWorld> w = plat::native::wait(BakeWorld::open(filesWithPart(withTwo, r3), {}));
+      LoadedTile* t = plat::native::wait(w->loadTile(WEST));
+      bool model = false;
+      if (t)
+        for (const TileObject& o : t->header.objects) model = model || (o.k == "model" && o.a == id && o.s == 2.0);
+      CHECK(model, "the model in the baked tile, with its size");
+    }
   }
   if (failures) {
     std::printf("bake_test: %d failure(s)\n", failures);
