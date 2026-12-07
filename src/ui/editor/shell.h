@@ -51,7 +51,7 @@ struct ShellOutline {
   int mark = -1;
   /** (S7) a set route or a measured line: drawn dashed */
   bool dashed = false;
-  /** (lane F, B3) a class of its own for the page's style ('coll', 'coll own' – the Collision layer) */
+  /** a class of its own for the drawing ('warn': a finding of the validation – lane D, R6; 'coll', 'coll own': the Collision layer – lane F, B3) */
   std::string cls;
 };
 
@@ -103,6 +103,9 @@ struct ShellHost {
   /** (S7) outlines on the ground to draw over the picture, asked every picture */
   std::function<std::vector<ShellOutline>()> outlines;
   // --- end lane C ---
+  // --- lane D (R6): a button of the bar of somebody else's (the findings), before "More" (null: none) ---
+  std::function<dom::El()> barExtra;
+  // --- lane D: end ---
 };
 
 class Shell {

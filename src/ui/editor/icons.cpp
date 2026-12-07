@@ -104,6 +104,10 @@ const Drawing DRAWINGS[] = {
     {"fill", "<rect x='3' y='3' width='18' height='18' rx='2' stroke-dasharray='3 2'/><circle cx='8' cy='8' r='1.5'/><circle cx='16' cy='8' r='1.5'/><circle cx='8' cy='16' r='1.5'/><circle cx='16' cy='16' r='1.5'/>"},
     {"stamp", "<path d='M9 3h6v5l-1 4h-4L9 8z'/><path d='M4 15h16v3H4zM6 21h12'/>"},
     // --- lane F: end ---
+    // --- lane D (R6): the findings of the validation (a clipboard with a mark of warning), a fix (a spanner) ---
+    {"findings", "<path d='M9 3h6v3H9z'/><path d='M9 4.5H6v16.5h12V4.5h-3'/><path d='M12 9.5v5'/><path d='M12 17.5h.01' stroke-width='3'/>"},
+    {"fix", "<path d='M14.5 4.5a4.5 4.5 0 0 0-5.6 5.6L3.5 15.5l5 5 5.4-5.4a4.5 4.5 0 0 0 5.6-5.6l-2.9 2.9-2.6-.6-.6-2.6 3.1-2.7z'/>"},
+    // --- lane D: end ---
 };
 
 }  // namespace

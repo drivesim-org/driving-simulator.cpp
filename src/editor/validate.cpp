@@ -1,0 +1,1505 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Validation (docs/EDITOR.md 4.8, slice R6; lane D) – the checks, their memory of what they saw, and the fixes.
+ */
+#include "editor/validate.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <functional>
+#include <map>
+
+#include "editor/tools/junction.h"
+#include "editor/tools/road.h"
+#include "editor/tools/section.h"
+#include "editor/tools/sign.h"
+#include "patch/netops.h"
+#include "platform/plat.h"
+#include "world/grid.h"
+
+namespace fs::ed {
+
+namespace {
+
+// --- small helpers -------------------------------------------------------------------------------------------------
+
+struct Fp {
+  uint64_t h = 1469598103934665603ull;
+  void add(uint64_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); }
+  void num(double d) {
+    uint64_t b = 0;
+    std::memcpy(&b, &d, sizeof b);
+    add(b);
+  }
+  void str(const std::string& s) { add(std::hash<std::string>{}(s)); }
+};
+
+double vcm(double v) { return std::round(v * 100) / 100; }
+/** down to a quarter of a metre */
+double quarterDown(double v) { return std::floor(v * 4 + 1e-6) / 4; }
+
+std::string nameOf(const Edge& e) { return !e.name.empty() ? e.name : e.ref; }
+
+/** a road that is driven (a footway made of two pavements, a closed road: not) */
+bool driven(const Edge& e) { return e.lanesF + e.lanesB > 0 && (e.no & NO_ALL) == 0 && e.width > 0.5 && e.a && e.b; }
+
+std::string baseOf(const std::string& plate) { return plate.substr(0, plate.find(':')); }
+
+/** a supplementary plate (Zusatzzeichen 1000 … 1099): what the post says holds only so far */
+bool supplementary(const std::string& plate) {
+  const std::string b = baseOf(plate);
+  if (b.size() < 4 || b[0] != '1' || b[1] != '0') return false;
+  for (size_t i = 0; i < 4; i++)
+    if (b[i] < '0' || b[i] > '9') return false;
+  return true;
+}
+
+double numberAfter(const std::string& s, size_t from) {
+  if (from >= s.size()) return 0;
+  double v = 0;
+  bool any = false;
+  for (size_t i = from; i < s.size() && s[i] >= '0' && s[i] <= '9'; i++) {
+    v = v * 10 + (s[i] - '0');
+    any = true;
+  }
+  return any ? v : 0;
+}
+
+/** the tiles' keys a box lies in */
+std::vector<std::string> tileKeys(double minX, double minZ, double maxX, double maxZ) {
+  std::vector<std::string> out;
+  const int x0 = gridIndex(minX, TILE), x1 = gridIndex(maxX, TILE), z0 = gridIndex(minZ, TILE), z1 = gridIndex(maxZ, TILE);
+  if (x1 - x0 > 8 || z1 - z0 > 8) return out;
+  for (int ix = x0; ix <= x1; ix++)
+    for (int iz = z0; iz <= z1; iz++) out.push_back(tileKey(ix, iz));
+  return out;
+}
+
+/** the road a place stands at: the nearest centre line within `reach` on its level (null: none) */
+const Edge* roadAt(const World& w, double x, double y, double z, double reach, const std::function<bool(const Edge&)>& may, PolyProjection& proj, PolySample& at) {
+  const Edge* best = nullptr;
+  double bestD2 = reach * reach;
+  w.edgesInBox(x - reach, z - reach, x + reach, z + reach, [&](const Edge& e) {
+    if (!may(e)) return;
+    PolyProjection p;
+    projectOnPolyline(e.pl, x, z, p);
+    if (p.d2 >= bestD2) return;
+    PolySample s;
+    samplePolyline(e.pl, p.s, s);
+    // (a road on another level – a bridge overhead – is not the one it stands at)
+    if (y == y && std::abs(s.y - y) > 4) return;
+    bestD2 = p.d2;
+    best = &e;
+    proj = p;
+    at = s;
+  });
+  return best;
+}
+
+// --- fingerprints: what the checks read of a road, a junction, a tile ----------------------------------------------
+
+uint64_t edgeFp(const Edge& e) {
+  Fp f;
+  f.add(reinterpret_cast<uintptr_t>(&e));
+  f.add(static_cast<uint64_t>(e.id));
+  for (double v : {e.len, e.width, e.laneW, e.margin, e.marginL, e.marginR, e.swL, e.swR, e.maxF, e.maxB, e.cutA, e.cutB}) f.num(v);
+  for (int v : {e.lanesF, e.lanesB, e.layer, e.flags, e.no, e.zone, e.median, e.cls, e.a ? e.a->id : -1, e.b ? e.b->id : -1}) f.add(static_cast<uint64_t>(v));
+  if (e.pl.pts.size() >= 6) {
+    const size_t l = e.pl.pts.size() - 3;
+    for (double v : {e.pl.pts[0], e.pl.pts[2], e.pl.pts[l], e.pl.pts[l + 2], static_cast<double>(e.pl.pts.size())}) f.num(v);
+  }
+  f.str(e.name);
+  f.str(e.ref);
+  return f.h;
+}
+
+uint64_t nodeFp(const World& w, const Node& n) {
+  Fp f;
+  f.add(reinterpret_cast<uintptr_t>(&n));
+  for (double v : {n.x, n.z}) f.num(v);
+  for (int v : {n.id, n.ctrl, n.sc, n.dark ? 1 : 0, n.stub ? 1 : 0}) f.add(static_cast<uint64_t>(v));
+  for (const Arm* a : n.arms) {
+    if (!a->edge) continue;
+    for (int v : {a->edge->id, a->role, a->isApproach ? 1 : 0, a->isExit ? 1 : 0, a->out ? 1 : 0}) f.add(static_cast<uint64_t>(v));
+    for (double v : {a->stopS, a->cut, a->swL, a->swR, a->edge->width}) f.num(v);
+    for (const Arm* to : n.arms)
+      if (to->edge && w.isBanned(a->edge->id, n.id, to->edge->id)) f.add(static_cast<uint64_t>(to->edge->id) * 31 + 7);
+  }
+  return f.h;
+}
+
+uint64_t tileFp(const LoadedTile& t) {
+  Fp f;
+  f.add(reinterpret_cast<uintptr_t>(&t));
+  for (const SignPost& s : t.header.signs) {
+    for (double v : {s.x, s.z, s.yaw}) f.num(v);
+    f.add(static_cast<uint64_t>(s.ed));
+    for (const std::string& p : s.s) f.str(p);
+    if (s.b)
+      for (const std::string& p : *s.b) f.str("b" + p);
+  }
+  for (const TileObject& o : t.header.objects) {
+    for (double v : {o.x, o.z}) f.num(v);
+    f.add(static_cast<uint64_t>(o.ed));
+    f.str(o.k);
+  }
+  return f.h;
+}
+
+/** what makes a finding a finding (to see whether a check found anything new) */
+std::string signature(const std::vector<Finding>& list) {
+  std::string out;
+  for (const Finding& f : list) {
+    out += f.id + "|" + std::to_string(std::lround(f.x * 10)) + "," + std::to_string(std::lround(f.z * 10)) + "|" + std::to_string(std::lround(f.n * 100)) + "," + std::to_string(std::lround(f.m * 100)) + "|" + std::to_string(f.index);
+    for (const std::string& x : f.fixes) out += "+" + x;
+    out += ";";
+  }
+  return out;
+}
+
+int kindOrder(const std::string& kind) {
+  const std::vector<std::string>& all = findingKinds();
+  const auto it = std::find(all.begin(), all.end(), kind);
+  return static_cast<int>(it - all.begin());
+}
+
+// --- the checks of a road ------------------------------------------------------------------------------------------
+
+constexpr double STEP = 4;
+// (the section model's sides are -1 left, +1 right of a → b; a finding's are +1 left, -1 right: `side(-f.side)`)
+
+struct Run {
+  int last = -10, len = 0, best = 0;
+  double val = 0, bestVal = 0, sx = 0, sz = 0, bx = 0, bz = 0;
+  int side2 = 0, bestSide2 = 0;
+};
+
+std::vector<Finding> checkEdge(const World& w, const Edge& e) {
+  std::vector<Finding> out;
+  if (!driven(e)) return out;
+  const Json rec = roadRecord(e);
+  const Section sec = sectionOf(rec);
+  // --- lanes that do not fit in the carriageway, or do not fill it ---
+  {
+    const int lanes = std::max(1, e.lanesF + e.lanesB);
+    const double need = e.laneW * lanes, room = sec.laneRoom;
+    PolySample mid;
+    samplePolyline(e.pl, e.len / 2, mid);
+    Finding f;
+    f.edge = e.id;
+    f.road = nameOf(e);
+    f.x = mid.x;
+    f.z = mid.z;
+    f.n = vcm(need);
+    f.m = vcm(room);
+    if (e.laneW > 0 && need > room + 0.5) {
+      f.kind = "roadNarrow";
+      // (lanes of less than 2.25 m: the road is too narrow, not the lanes too wide)
+      f.fixes = room / lanes < 2.25 ? std::vector<std::string>{"widen", "shareLanes"} : std::vector<std::string>{"shareLanes", "widen"};
+      f.sure = true;
+    } else if (e.laneW > 0 && need < room - 1.5) {
+      f.kind = "lanesWide";
+      f.fixes = {"shareLanes"};
+      f.sure = true;
+    }
+    if (!f.kind.empty()) {
+      f.id = f.kind + ":" + std::to_string(e.id);
+      out.push_back(std::move(f));
+    }
+  }
+  // --- along the road: its pavements over another carriageway or pavement, another road on top of it ---
+  const double hw = e.width / 2;
+  const double reach = hw + std::max(e.swL, e.swR) + 16;
+  std::vector<const Edge*> near;
+  w.edgesInBox(e.minX - reach, e.minZ - reach, e.maxX + reach, e.maxZ + reach, [&](const Edge& b) {
+    if (&b != &e && driven(b) && b.layer == e.layer && ((b.flags ^ e.flags) & (EF_BRIDGE | EF_TUNNEL)) == 0) near.push_back(&b);
+  });
+  if (near.empty()) return out;
+  std::map<uint64_t, Run> runs;
+  const auto hit = [&](uint64_t key, int i, double val, bool lowest, double x, double z, int side2) {
+    Run& r = runs[key];
+    if (r.last != i - 1) {
+      r.len = 0;
+      r.val = lowest ? 1e9 : -1e9;
+      r.sx = r.sz = 0;
+    }
+    r.last = i;
+    r.len++;
+    r.val = lowest ? std::min(r.val, val) : std::max(r.val, val);
+    r.sx += x;
+    r.sz += z;
+    r.side2 = side2;
+    if (r.len > r.best) {
+      r.best = r.len;
+      r.bestVal = r.val;
+      r.bx = r.sx / r.len;
+      r.bz = r.sz / r.len;
+      r.bestSide2 = side2;
+    }
+  };
+  const double from = e.cutA + 3, to = e.len - e.cutB - 3;
+  int i = 0;
+  PolySample p, q;
+  PolyProjection pr;
+  for (double s = from; s <= to; s += STEP, i++) {
+    samplePolyline(e.pl, s, p);
+    const double nx = p.tz, nz = -p.tx;
+    for (const Edge* bp : near) {
+      const Edge& b = *bp;
+      const double r = b.width / 2 + std::max(b.swL, b.swR) + hw + std::max(e.swL, e.swR) + 2;
+      if (p.x < b.minX - r || p.x > b.maxX + r || p.z < b.minZ - r || p.z > b.maxZ + r) continue;
+      // (at a junction they share, the corners are the junction's)
+      bool skip = false;
+      for (const Node* shared : {e.a, e.b})
+        if (shared && (shared == b.a || shared == b.b) && std::hypot(p.x - shared->x, p.z - shared->z) < 15 + std::max({e.cutA, e.cutB, b.cutA, b.cutB})) skip = true;
+      if (skip) continue;
+      projectOnPolyline(b.pl, p.x, p.z, pr);
+      if (pr.s < b.cutA + 1 || pr.s > b.len - b.cutB - 1) continue;
+      samplePolyline(b.pl, pr.s, q);
+      if (std::abs(q.y - p.y) > 3) continue;
+      const double cosA = std::abs(p.tx * q.tx + p.tz * q.tz);
+      if (cosA < 0.85) continue;
+      const double oB = (q.x - p.x) * nx + (q.z - p.z) * nz;
+      const double hwB = b.width / 2 / cosA;
+      if (std::abs(oB) > reach + hwB + 10) continue;
+      // a pavement of this road on the other's carriageway
+      for (int sd : {1, -1}) {
+        const double sw = sd > 0 ? e.swL : e.swR;
+        if (sw < 0.3) continue;
+        const double lo = sd > 0 ? hw : -(hw + sw), hi = sd > 0 ? hw + sw : -hw;
+        const double ov = std::min(hi, oB + hwB) - std::max(lo, oB - hwB);
+        if (ov <= 0.2) continue;
+        const double fit = sd > 0 ? (oB - hwB) - hw : -hw - (oB + hwB);
+        // (the carriageways themselves overlap: not a pavement's fault)
+        if (fit < -0.3) continue;
+        hit(static_cast<uint64_t>(b.id) * 8 + (sd > 0 ? 1 : 0), i, std::max(0.0, fit), true, p.x + nx * sd * (hw + sw / 2), p.z + nz * sd * (hw + sw / 2), 0);
+      }
+      // a pavement of this road on one of the other's (each pair once)
+      if (e.id < b.id) {
+        const int sd = oB > 0 ? 1 : -1;
+        const double swE = sd > 0 ? e.swL : e.swR;
+        const double lb = (p.x - q.x) * q.tz + (p.z - q.z) * -q.tx;
+        const int sideB = lb > 0 ? 1 : -1;
+        const double swB = sideB > 0 ? b.swL : b.swR;
+        if (swE >= 0.3 && swB >= 0.3) {
+          const double lo = sd > 0 ? hw : -(hw + swE), hi = sd > 0 ? hw + swE : -hw;
+          const double blo = oB > 0 ? oB - hwB - swB / cosA : oB + hwB, bhi = oB > 0 ? oB - hwB : oB + hwB + swB / cosA;
+          const double ov = std::min(hi, bhi) - std::max(lo, blo);
+          if (ov > 0.2) hit(static_cast<uint64_t>(b.id) * 8 + 2 + (sd > 0 ? 1 : 0), i, ov, false, p.x + nx * sd * (hw + swE), p.z + nz * sd * (hw + swE), sideB);
+        }
+        // the other road on top of this one
+        if (cosA > 0.95 && std::abs(oB) < std::max(1.0, std::min(e.width, b.width) / 2)) hit(static_cast<uint64_t>(b.id) * 8 + 4, i, std::abs(oB), true, (p.x + q.x) / 2, (p.z + q.z) / 2, 0);
+      }
+    }
+  }
+  for (const auto& [key, r] : runs) {
+    if (r.best < 3) continue;
+    const Edge* b = w.edges[static_cast<int64_t>(key / 8)];
+    if (!b) continue;
+    const int what = static_cast<int>(key % 8);
+    Finding f;
+    f.x = r.bx;
+    f.z = r.bz;
+    f.edge = e.id;
+    f.other = b->id;
+    f.road = nameOf(e);
+    f.otherRoad = nameOf(*b);
+    if (what < 2) {
+      const int sd = what == 1 ? 1 : -1;
+      const double walk = sec.side(-sd).walk;
+      if (walk < 0.3) continue;
+      const double outer = (sd > 0 ? e.swL : e.swR) - walk;
+      f.kind = "walkOverRoad";
+      f.side = sd;
+      f.n = vcm(walk);
+      f.m = quarterDown(r.bestVal - outer);
+      f.fixes = f.m >= 1.0 && f.m < walk - 0.05 ? std::vector<std::string>{"narrowWalk", "dropWalk"} : std::vector<std::string>{"dropWalk"};
+      f.sure = true;
+      f.id = "walkOverRoad:" + std::to_string(e.id) + ":" + std::to_string(sd) + ":" + std::to_string(b->id);
+    } else if (what < 4) {
+      const int sd = what == 3 ? 1 : -1;
+      const double walkE = sec.side(-sd).walk;
+      const Section other = sectionOf(roadRecord(*b));
+      const double walkB = other.side(-r.bestSide2).walk;
+      if (walkE < 0.3 || walkB < 0.3) continue;
+      const double cut = r.bestVal / 2 + 0.1;
+      f.kind = "walkOverWalk";
+      f.side = sd;
+      f.otherSide = r.bestSide2;
+      f.n = quarterDown(walkE - cut);
+      f.m = quarterDown(walkB - cut);
+      f.sure = f.n >= 1.0 && f.m >= 1.0;
+      f.fixes = f.sure ? std::vector<std::string>{"shareWalks", "dropWalk"} : std::vector<std::string>{"dropWalk"};
+      f.id = "walkOverWalk:" + std::to_string(e.id) + ":" + std::to_string(sd) + ":" + std::to_string(b->id);
+    } else {
+      // the shorter one is the one to go
+      const bool thisGoes = e.len < b->len || (e.len == b->len && e.id > b->id);
+      const Edge& goes = thisGoes ? e : *b;
+      const Edge& stays = thisGoes ? *b : e;
+      f.kind = "roadsOnTop";
+      f.edge = goes.id;
+      f.other = stays.id;
+      f.road = nameOf(goes);
+      f.otherRoad = nameOf(stays);
+      f.n = vcm(r.best * STEP);
+      f.fixes = {"delRoad"};
+      f.sure = false;
+      f.id = "roadsOnTop:" + std::to_string(std::min(e.id, b->id)) + ":" + std::to_string(std::max(e.id, b->id));
+    }
+    out.push_back(std::move(f));
+  }
+  return out;
+}
+
+// --- the checks of a junction --------------------------------------------------------------------------------------
+
+/** the posts by an arm that its traffic reads, within reach of its line: (tile, place in its list) */
+void armPosts(const TileManager& tm, const Node& n, const Arm& arm, const std::function<void(const LoadedTile&, size_t)>& visit) {
+  const Edge& e = *arm.edge;
+  const bool forward = !arm.out;
+  const double line = std::max(arm.stopS, arm.cut);
+  const double r = line + 40;
+  for (const std::string& key : tileKeys(n.x - r, n.z - r, n.x + r, n.z + r)) {
+    const auto it = tm.tiles.find(key);
+    if (it == tm.tiles.end()) continue;
+    const LoadedTile& tile = *it->second;
+    for (size_t k = 0; k < tile.header.signs.size(); k++) {
+      const SignPost& p = tile.header.signs[k];
+      if (std::abs(p.x - n.x) > r || std::abs(p.z - n.z) > r) continue;
+      PolyProjection proj;
+      projectOnPolyline(e.pl, p.x, p.z, proj);
+      const double fromNode = arm.out ? proj.s : e.len - proj.s;
+      if (fromNode > line + 30 || proj.d2 > (e.width / 2 + 6) * (e.width / 2 + 6)) continue;
+      PolySample ps;
+      samplePolyline(e.pl, proj.s, ps);
+      if ((ps.tx * std::sin(p.yaw) + ps.tz * std::cos(p.yaw) > 0) != forward) continue;
+      visit(tile, k);
+    }
+  }
+}
+
+bool priorityFamily(const std::string& plate) {
+  const std::string b = baseOf(plate);
+  return b == "205" || b == "206" || b == "301" || b == "306";
+}
+
+/** are the tiles round a junction loaded (its signs are known)? */
+bool tilesAround(const TileManager& tm, const Node& n, double r) {
+  for (const std::string& key : tileKeys(n.x - r, n.z - r, n.x + r, n.z + r))
+    if (!tm.tiles.count(key)) return false;
+  return true;
+}
+
+std::vector<Finding> checkNode(const World& w, const TileManager* tm, const Node& n) {
+  std::vector<Finding> out;
+  if (n.stub || n.arms.empty()) return out;
+  std::vector<const Arm*> arms;
+  for (const Arm* a : n.arms)
+    if (a->edge && driven(*a->edge)) arms.push_back(a);
+  const auto base = [&](const std::string& kind) {
+    Finding f;
+    f.kind = kind;
+    f.node = n.id;
+    f.x = n.x;
+    f.z = n.z;
+    return f;
+  };
+  // --- where a road goes on into another: kerbs and pavements that do not meet ---
+  if (n.arms.size() == 2 && arms.size() == 2 && arms[0]->edge != arms[1]->edge) {
+    const Arm& A = *arms[0];
+    const Arm& B = *arms[1];
+    const Edge& ea = *A.edge;
+    const Edge& eb = *B.edge;
+    const bool same = (!ea.name.empty() && ea.name == eb.name) || (ea.name.empty() && !ea.ref.empty() && ea.ref == eb.ref);
+    // the one to be changed: the shorter (of two alike: the later)
+    const bool aChanges = ea.len < eb.len || (ea.len == eb.len && ea.id > eb.id);
+    if (ea.lanesF + ea.lanesB == eb.lanesF + eb.lanesB && std::abs(ea.width - eb.width) > 1.0) {
+      Finding f = base("kerbJump");
+      const Edge& t = aChanges ? ea : eb;
+      const Edge& o = aChanges ? eb : ea;
+      f.edge = t.id;
+      f.other = o.id;
+      f.road = nameOf(t);
+      f.otherRoad = nameOf(o);
+      f.n = vcm(std::abs(ea.width - eb.width) / 2);
+      f.m = vcm(o.width);
+      f.fixes = {"matchWidth"};
+      f.sure = same;
+      f.id = "kerbJump:" + std::to_string(n.id);
+      out.push_back(std::move(f));
+    }
+    if (same) {
+      // going through from A to B: on the left A's arm-right and B's arm-left, on the right A's arm-left and B's arm-right
+      struct Pair {
+        double a, b;
+        int sideA, sideB;
+      };
+      const Pair pairs[2] = {{A.swR, B.swL, A.out ? -1 : 1, B.out ? 1 : -1}, {A.swL, B.swR, A.out ? 1 : -1, B.out ? -1 : 1}};
+      for (int k = 0; k < 2; k++) {
+        const Pair& pp = pairs[k];
+        const bool aLacks = pp.a < 0.3 && pp.b >= 1.0, bLacks = pp.b < 0.3 && pp.a >= 1.0;
+        if (!aLacks && !bLacks) continue;
+        Finding f = base("walkGap");
+        const Edge& t = aLacks ? ea : eb;
+        const Edge& o = aLacks ? eb : ea;
+        f.edge = t.id;
+        f.other = o.id;
+        f.road = nameOf(t);
+        f.otherRoad = nameOf(o);
+        f.side = aLacks ? pp.sideA : pp.sideB;
+        f.n = vcm(aLacks ? pp.b : pp.a);
+        f.fixes = {"carryWalk"};
+        f.sure = true;
+        f.id = "walkGap:" + std::to_string(n.id) + ":" + std::to_string(k);
+        out.push_back(std::move(f));
+      }
+    }
+  }
+  // --- a junction that cannot be left, an arm from which every way on is forbidden ---
+  if (!arms.empty()) {
+    std::vector<const Arm*> in, outs;
+    for (const Arm* a : arms) {
+      if (a->isApproach) in.push_back(a);
+      if (a->isExit) outs.push_back(a);
+    }
+    if (!in.empty() && outs.empty()) {
+      Finding f = base("noWayOut");
+      const Arm* pick = in[0];
+      for (const Arm* a : in)
+        if (a->edge->len < pick->edge->len) pick = a;
+      f.edge = pick->edge->id;
+      f.road = nameOf(*pick->edge);
+      f.arm = pick->idx;
+      f.fixes = {"twoWay"};
+      f.sure = in.size() == 1;
+      f.id = "noWayOut:" + std::to_string(n.id);
+      out.push_back(std::move(f));
+    } else if (!outs.empty() && arms.size() >= 2) {
+      for (const Arm* a : in) {
+        bool any = false;
+        for (const Arm* x : outs)
+          if (x != a && !w.isBanned(a->edge->id, n.id, x->edge->id)) any = true;
+        if (any) continue;
+        // (none – or only turning round: was anything forbidden at all?)
+        bool banned = false;
+        for (const Arm* x : outs)
+          if (x != a && w.isBanned(a->edge->id, n.id, x->edge->id)) banned = true;
+        if (!banned) continue;
+        Finding f = base("noTurn");
+        f.edge = a->edge->id;
+        f.road = nameOf(*a->edge);
+        f.arm = a->idx;
+        f.fixes = {"allowTurns"};
+        f.sure = true;
+        f.id = "noTurn:" + std::to_string(n.id) + ":" + std::to_string(a->edge->id);
+        out.push_back(std::move(f));
+      }
+    }
+  }
+  // --- a road that ends just short of another ---
+  if (n.arms.size() == 1 && arms.size() == 1) {
+    const Arm& arm = *arms[0];
+    const Edge& e = *arm.edge;
+    const Node* far = e.a == &n ? e.b : e.a;
+    // the nearest junction to make it one with
+    const Node* weld = nullptr;
+    double bestN = 8;
+    w.nodesInBox(n.x - 8, n.z - 8, n.x + 8, n.z + 8, [&](const Node& o) {
+      if (&o == &n || &o == far || o.stub) return;
+      if (patch::netChunkOf(o.x, o.z) != patch::netChunkOf(n.x, n.z)) return;
+      const double d = std::hypot(o.x - n.x, o.z - n.z);
+      if (d < bestN) {
+        bestN = d;
+        weld = &o;
+      }
+    });
+    // the road it points at
+    const Edge* road = nullptr;
+    double bestGap = 5, at = 0;
+    w.edgesInBox(n.x - 20, n.z - 20, n.x + 20, n.z + 20, [&](const Edge& b) {
+      if (&b == &e || !driven(b) || b.layer != e.layer || b.a == &n || b.b == &n) return;
+      PolyProjection p;
+      projectOnPolyline(b.pl, n.x, n.z, p);
+      if (p.s < 1 || p.s > b.len - 1) return;
+      PolySample s;
+      samplePolyline(b.pl, p.s, s);
+      if (std::abs(s.y - n.y) > 3) return;
+      const double d = std::sqrt(p.d2);
+      const double gap = d - b.width / 2;
+      if (gap > bestGap || gap < -b.width) return;
+      // (it has to point at it: a road alongside is no road that ends short of it)
+      if (d > 0.5) {
+        const double vx = (s.x - n.x) / d, vz = (s.z - n.z) / d;
+        if (vx * -arm.dx + vz * -arm.dz < 0.5) return;
+      }
+      bestGap = gap;
+      road = &b;
+      at = p.s;
+    });
+    if (road || weld) {
+      Finding f = base("dangling");
+      f.edge = e.id;
+      f.road = nameOf(e);
+      if (road) {
+        f.other = road->id;
+        f.otherRoad = nameOf(*road);
+        f.m = vcm(at);
+        PolySample s;
+        samplePolyline(road->pl, at, s);
+        f.toX = s.x;
+        f.toZ = s.z;
+        f.n = vcm(std::max(0.0, bestGap));
+      }
+      if (weld) {
+        f.arm = weld->id;
+        f.n = vcm(bestN);
+        // (the junction is named by a road of it)
+        if (!road)
+          for (const Arm* a : weld->arms)
+            if (a->edge && f.otherRoad.empty()) f.otherRoad = nameOf(*a->edge);
+        f.fixes = {"weld"};
+      } else if (patch::netChunkOf(f.toX, f.toZ) == patch::netChunkOf(n.x, n.z)) {
+        f.fixes = {"joinRoad"};
+      }
+      f.sure = !f.fixes.empty();
+      f.id = "dangling:" + std::to_string(n.id);
+      out.push_back(std::move(f));
+    }
+  }
+  // --- the signs of a junction's right of way ---
+  if (tm && n.arms.size() >= 3 && n.ctrl != CTRL_SIGNALS && n.ctrl != CTRL_ROUNDABOUT && !n.dark && n.sc < 0) {
+    bool loaded = true;
+    for (const Arm* a : arms) loaded = loaded && tilesAround(*tm, n, std::max(a->stopS, a->cut) + 40);
+    if (loaded) {
+      for (const Arm* a : arms) {
+        if (!a->isApproach) continue;
+        const std::string want = rolePlate(a->role);
+        const bool rbl = a->role == ROLE_RBL;
+        if (want.empty() && !rbl) continue;
+        bool there = false;
+        std::string wrong;
+        armPosts(*tm, n, *a, [&](const LoadedTile& tile, size_t k) {
+          for (const std::string& plate : tile.header.signs[k].s) {
+            if (!priorityFamily(plate)) continue;
+            if (!want.empty() && baseOf(plate) == want) there = true;
+            else if (wrong.empty()) wrong = baseOf(plate);
+          }
+        });
+        // (a road with priority is signed where it begins, not at every junction: a 306 missing is no fault)
+        const bool missing = !there && (a->role == ROLE_YIELD || a->role == ROLE_STOP);
+        if (!missing && wrong.empty()) continue;
+        Finding f = base(missing ? "priorityMissing" : "priorityWrong");
+        f.edge = a->edge->id;
+        f.road = nameOf(*a->edge);
+        f.arm = a->idx;
+        f.code = missing ? want : wrong;
+        f.fixes = {"prioritySigns"};
+        f.sure = true;
+        PolySample s;
+        const double into = std::min(std::max(a->stopS, a->cut) + 2, a->edge->len / 2);
+        samplePolyline(a->edge->pl, a->out ? into : a->edge->len - into, s);
+        f.x = s.x;
+        f.z = s.z;
+        f.id = "priority:" + std::to_string(n.id) + ":" + std::to_string(a->edge->id);
+        out.push_back(std::move(f));
+      }
+    }
+  }
+  return out;
+}
+
+// --- the checks of a tile's signs and things -----------------------------------------------------------------------
+
+/** a thing standing on a road's carriageway (not at its junctions): where beside the road it would stand */
+bool inCarriageway(const World& w, double x, double y, double z, Finding& f) {
+  PolyProjection pr;
+  PolySample at;
+  const Edge* e = roadAt(w, x, y, z, 20, [](const Edge& b) { return driven(b); }, pr, at);
+  if (!e) return false;
+  if (std::abs(pr.off) >= e->width / 2 - 0.4 || pr.s < e->cutA + 1 || pr.s > e->len - e->cutB - 1) return false;
+  const int sd = pr.off >= 0 ? 1 : -1;
+  const double sw = sd > 0 ? e->swL : e->swR;
+  const double to = sd * (e->width / 2 + (sw > 0.3 ? std::min(sw / 2, 1.0) : 0.6));
+  f.edge = e->id;
+  f.road = nameOf(*e);
+  f.toX = at.x + at.tz * to;
+  f.toZ = at.z - at.tx * to;
+  return true;
+}
+
+std::vector<Finding> checkTile(const World& w, const LoadedTile& t) {
+  std::vector<Finding> out;
+  const auto thing = [&](const std::string& kind, const std::string& what, size_t k, int32_t ed, double x, double z) {
+    Finding f;
+    f.kind = kind;
+    f.thing = what;
+    f.tile = t.key;
+    f.index = k;
+    f.ed = ed;
+    f.x = x;
+    f.z = z;
+    return f;
+  };
+  const std::string tag = ":" + t.key + ":";
+  for (size_t k = 0; k < t.header.signs.size(); k++) {
+    const SignPost& p = t.header.signs[k];
+    const std::string id = tag + "s" + std::to_string(p.ed) + ":" + std::to_string(k);
+    {
+      Finding f = thing("inLane", "sign", k, p.ed, p.x, p.z);
+      if (inCarriageway(w, p.x, p.y, p.z, f)) {
+        f.code = p.s.empty() ? std::string() : p.s[0];
+        f.fixes = {"moveOut", "delThing"};
+        f.sure = true;
+        f.id = "inLane" + id;
+        out.push_back(std::move(f));
+        continue;
+      }
+    }
+    bool conditional = false;
+    for (const std::string& plate : p.s) conditional = conditional || supplementary(plate);
+    PolyProjection pr;
+    PolySample at;
+    const Edge* e = roadAt(w, p.x, p.y, p.z, 20, [](const Edge& b) { return driven(b); }, pr, at);
+    if (!e) continue;
+    const bool forward = at.tx * std::sin(p.yaw) + at.tz * std::cos(p.yaw) > 0;
+    const int lanesDir = forward ? e->lanesF : e->lanesB;
+    const double toExit = forward ? e->len - pr.s : pr.s, toEntry = forward ? pr.s : e->len - pr.s;
+    const double limit = forward ? e->maxF : e->maxB;
+    const bool oneWay = (e->lanesF > 0) != (e->lanesB > 0);
+    const bool fwdAllowed = e->lanesF > 0;
+    const double beside = std::abs(pr.off) - e->width / 2;
+    for (size_t q = 0; q < p.s.size(); q++) {
+      const std::string b = baseOf(p.s[q]);
+      Finding f = thing("", "sign", k, p.ed, p.x, p.z);
+      f.edge = e->id;
+      f.road = nameOf(*e);
+      f.plate = static_cast<int>(q);
+      f.code = b;
+      if (b.rfind("274-", 0) == 0 && numberAfter(b, 4) > 0) {
+        // a limit read in a direction that is driven, inside the road (not one for the road after it)
+        if (conditional || lanesDir == 0 || toExit < 25 || std::abs(limit - numberAfter(b, 4)) < 0.5) continue;
+        f.kind = "limitSign";
+        f.n = numberAfter(b, 4);
+        f.m = limit;
+        f.fixes = limit > 0 ? std::vector<std::string>{"signToRoad", "roadToSign", "delPlate"} : std::vector<std::string>{"roadToSign", "delPlate"};
+        f.sure = limit > 0;
+      } else if (b == "274.1" || b.rfind("274.1-", 0) == 0) {
+        const double zone = b.size() > 6 && numberAfter(b, 6) > 0 ? numberAfter(b, 6) : 30;
+        if (conditional || lanesDir == 0 || toExit < 25 || e->zone == static_cast<int>(zone) || std::abs(limit - zone) < 0.5) continue;
+        f.kind = "zoneSign";
+        f.n = zone;
+        f.m = limit;
+        f.fixes = {"roadToSign", "delPlate"};
+        f.sure = false;
+      } else if (b == "267") {
+        // "no entry" at an end of a one-way street, read by who may drive in there
+        if (!oneWay || conditional || std::min(toExit, toEntry) > 30 || beside > std::max(e->swL, e->swR) + 3) continue;
+        if (forward != fwdAllowed) continue;
+        f.kind = "noEntrySign";
+        f.toX = p.x - 2 * pr.off * at.tz;
+        f.toZ = p.z + 2 * pr.off * at.tx;
+        f.fixes = {"turnSign", "delPlate"};
+        f.sure = true;
+      } else if (b == "220-10" || b == "220-20") {
+        if (!oneWay || conditional) continue;
+        const double vx = std::sin(p.yaw), vz = std::cos(p.yaw);
+        const double along = (b == "220-10" ? -1 : 1) * (-vz * at.tx + vx * at.tz);
+        if (std::abs(along) < 0.5 || (along > 0) == fwdAllowed) continue;
+        f.kind = "arrowSign";
+        f.fixes = {"swapArrow", "delPlate"};
+        f.sure = true;
+      } else {
+        continue;
+      }
+      f.id = f.kind + tag + "s" + std::to_string(p.ed) + ":" + std::to_string(k) + ":" + std::to_string(q);
+      out.push_back(std::move(f));
+    }
+  }
+  for (size_t k = 0; k < t.header.objects.size(); k++) {
+    const TileObject& o = t.header.objects[k];
+    if (o.k == "bollard") continue;
+    const std::string id = tag + "o" + std::to_string(o.ed) + ":" + std::to_string(k);
+    if (o.k == "bus_stop") {
+      PolyProjection pr;
+      PolySample at;
+      const Edge* e = roadAt(w, o.x, o.y, o.z, 60, [](const Edge& b) { return driven(b) && (b.no & NO_BUS) == 0; }, pr, at);
+      if (!e) continue;
+      const double off = std::sqrt(pr.d2) - e->width / 2;
+      const int sd = pr.off >= 0 ? 1 : -1;
+      const double sw = sd > 0 ? e->swL : e->swR;
+      if (off >= -0.3 && off <= std::max(sw, 0.0) + 8) continue;
+      Finding f = thing("stopOff", "object", k, o.ed, o.x, o.z);
+      f.edge = e->id;
+      f.road = nameOf(*e);
+      f.code = o.p;
+      f.n = vcm(std::max(0.0, off));
+      const double to = sd * (e->width / 2 + std::max(0.6, std::min(sw, 3.0) / 2));
+      f.toX = at.x + at.tz * to;
+      f.toZ = at.z - at.tx * to;
+      f.fixes = {"moveStop"};
+      f.sure = off < 25;
+      f.id = "stopOff" + id;
+      out.push_back(std::move(f));
+      continue;
+    }
+    Finding f = thing("inLane", "object", k, o.ed, o.x, o.z);
+    if (!inCarriageway(w, o.x, o.y, o.z, f)) continue;
+    f.code = o.k;
+    f.fixes = {"moveOut", "delThing"};
+    f.sure = true;
+    f.id = "inLane" + id;
+    out.push_back(std::move(f));
+  }
+  return out;
+}
+
+}  // namespace
+
+const std::vector<std::string>& findingKinds() {
+  static const auto* kinds = new std::vector<std::string>{"walkOverRoad", "walkOverWalk", "walkGap", "kerbJump", "roadNarrow", "lanesWide", "roadsOnTop", "dangling", "noWayOut", "noTurn", "priorityMissing", "priorityWrong", "limitSign", "zoneSign", "noEntrySign", "arrowSign", "stopOff", "inLane"};
+  return *kinds;
+}
+
+// --- the validator -------------------------------------------------------------------------------------------------
+
+Validator::Validator(const Editor& ed) : ed_(ed) {}
+
+void Validator::reset() {
+  edges_.clear();
+  nodes_.clear();
+  tiles_.clear();
+  dirtyEdges_.clear();
+  dirtyNodes_.clear();
+  dirtyTiles_.clear();
+  dirtyEdgeSet_.clear();
+  dirtyNodeSet_.clear();
+  dirtyTileSet_.clear();
+  stale_ = true;
+}
+
+void Validator::dirtyEdge(int id) {
+  if (dirtyEdgeSet_.insert(id).second) dirtyEdges_.push_back(id);
+}
+void Validator::dirtyNode(int id) {
+  if (dirtyNodeSet_.insert(id).second) dirtyNodes_.push_back(id);
+}
+void Validator::dirtyTile(const std::string& key) {
+  if (dirtyTileSet_.insert(key).second) dirtyTiles_.push_back(key);
+}
+
+void Validator::touchBox(double minX, double minZ, double maxX, double maxZ, double pad) {
+  const PickWorld pw = ed_.world();
+  minX -= pad;
+  minZ -= pad;
+  maxX += pad;
+  maxZ += pad;
+  if (pw.world) {
+    pw.world->edgesInBox(minX, minZ, maxX, maxZ, [&](const Edge& e) {
+      dirtyEdge(e.id);
+      for (const Node* n : {e.a, e.b})
+        if (n) dirtyNode(n->id);
+    });
+    pw.world->nodesInBox(minX, minZ, maxX, maxZ, [&](const Node& n) { dirtyNode(n.id); });
+  }
+  // (a junction whose finding reads what lies round it: a road that ends short of another)
+  for (const auto& [id, x, z] : nodeFound_)
+    if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) dirtyNode(id);
+  if (pw.tiles)
+    for (const std::string& key : tileKeys(minX, minZ, maxX, maxZ))
+      if (pw.tiles->tiles.count(key)) dirtyTile(key);
+}
+
+void Validator::scan() {
+  const PickWorld pw = ed_.world();
+  if (!pw.world) {
+    if (!edges_.empty() || !nodes_.empty() || !tiles_.empty()) {
+      reset();
+      stale_ = true;
+    }
+    return;
+  }
+  const World& w = *pw.world;
+  // (the first time everything is to be checked: no neighbours need to be found)
+  const bool first = edges_.empty() && nodes_.empty();
+  // roads
+  {
+    std::unordered_set<int> seen;
+    for (const Edge* e : w.allEdges) {
+      seen.insert(e->id);
+      const uint64_t fp = edgeFp(*e);
+      auto it = edges_.find(e->id);
+      if (it != edges_.end() && it->second.fp == fp) continue;
+      if (it != edges_.end()) touchBox(it->second.minX, it->second.minZ, it->second.maxX, it->second.maxZ, 30);
+      Memo& m = edges_[e->id];
+      m.fp = fp;
+      m.minX = e->minX;
+      m.minZ = e->minZ;
+      m.maxX = e->maxX;
+      m.maxZ = e->maxZ;
+      if (!first) touchBox(e->minX, e->minZ, e->maxX, e->maxZ, 30);
+      dirtyEdge(e->id);
+    }
+    std::vector<int> gone;
+    for (const auto& [id, m] : edges_)
+      if (!seen.count(id)) gone.push_back(id);
+    for (int id : gone) {
+      const Memo m = edges_[id];
+      if (!m.found.empty()) stale_ = true;
+      edges_.erase(id);
+      touchBox(m.minX, m.minZ, m.maxX, m.maxZ, 30);
+    }
+  }
+  // junctions
+  {
+    std::unordered_set<int> seen;
+    for (const Node* n : w.allNodes) {
+      seen.insert(n->id);
+      const uint64_t fp = nodeFp(w, *n);
+      auto it = nodes_.find(n->id);
+      if (it != nodes_.end() && it->second.fp == fp) continue;
+      Memo& m = nodes_[n->id];
+      m.fp = fp;
+      m.minX = m.maxX = n->x;
+      m.minZ = m.maxZ = n->z;
+      dirtyNode(n->id);
+    }
+    std::vector<int> gone;
+    for (const auto& [id, m] : nodes_)
+      if (!seen.count(id)) gone.push_back(id);
+    for (int id : gone) {
+      if (!nodes_[id].found.empty()) stale_ = true;
+      nodes_.erase(id);
+    }
+  }
+  // tiles
+  if (pw.tiles) {
+    std::unordered_set<std::string> seen;
+    for (const auto& [key, tp] : pw.tiles->tiles) {
+      if (!tp) continue;
+      seen.insert(key);
+      const uint64_t fp = tileFp(*tp);
+      auto it = tiles_.find(key);
+      if (it != tiles_.end() && it->second.fp == fp) continue;
+      Memo& m = tiles_[key];
+      m.fp = fp;
+      m.minX = gridStart(tp->header.ix, TILE);
+      m.minZ = gridStart(tp->header.iz, TILE);
+      m.maxX = m.minX + TILE;
+      m.maxZ = m.minZ + TILE;
+      dirtyTile(key);
+      if (first) continue;
+      // (the signs of the junctions there)
+      w.nodesInBox(m.minX - 40, m.minZ - 40, m.maxX + 40, m.maxZ + 40, [&](const Node& n) { dirtyNode(n.id); });
+    }
+    std::vector<std::string> gone;
+    for (const auto& [key, m] : tiles_)
+      if (!seen.count(key)) gone.push_back(key);
+    for (const std::string& key : gone) {
+      const Memo m = tiles_[key];
+      if (!m.found.empty()) stale_ = true;
+      tiles_.erase(key);
+      w.nodesInBox(m.minX - 40, m.minZ - 40, m.maxX + 40, m.maxZ + 40, [&](const Node& n) { dirtyNode(n.id); });
+    }
+  }
+}
+
+bool Validator::update(double budgetMs, bool rescan) {
+  const uint64_t before = version_;
+  if (rescan) scan();
+  const PickWorld pw = ed_.world();
+  const double start = plat::nowMs();
+  int k = 0;
+  const auto put = [&](Memo& m, std::vector<Finding> found) {
+    if (signature(found) != signature(m.found)) stale_ = true;
+    m.found = std::move(found);
+  };
+  while (busy() && pw.world) {
+    if ((++k & 7) == 0 && plat::nowMs() - start > budgetMs) break;
+    if (!dirtyEdges_.empty()) {
+      const int id = dirtyEdges_.front();
+      dirtyEdges_.pop_front();
+      dirtyEdgeSet_.erase(id);
+      const Edge* e = pw.world->edges[id];
+      auto it = edges_.find(id);
+      if (!e || it == edges_.end()) continue;
+      put(it->second, checkEdge(*pw.world, *e));
+    } else if (!dirtyNodes_.empty()) {
+      const int id = dirtyNodes_.front();
+      dirtyNodes_.pop_front();
+      dirtyNodeSet_.erase(id);
+      const Node* n = pw.world->nodes[id];
+      auto it = nodes_.find(id);
+      if (!n || it == nodes_.end()) continue;
+      put(it->second, checkNode(*pw.world, pw.tiles, *n));
+    } else {
+      const std::string key = dirtyTiles_.front();
+      dirtyTiles_.pop_front();
+      dirtyTileSet_.erase(key);
+      auto it = tiles_.find(key);
+      if (!pw.tiles || it == tiles_.end()) continue;
+      const auto tile = pw.tiles->tiles.find(key);
+      if (tile == pw.tiles->tiles.end() || !tile->second) continue;
+      put(it->second, checkTile(*pw.world, *tile->second));
+    }
+  }
+  if (stale_) rebuild();
+  return version_ != before;
+}
+
+void Validator::rebuild() {
+  list_.clear();
+  for (const auto* memos : {&edges_, &nodes_})
+    for (const auto& [id, m] : *memos) list_.insert(list_.end(), m.found.begin(), m.found.end());
+  for (const auto& [key, m] : tiles_) list_.insert(list_.end(), m.found.begin(), m.found.end());
+  nodeFound_.clear();
+  for (const auto& [id, m] : nodes_)
+    if (!m.found.empty()) nodeFound_.push_back({id, m.minX, m.minZ});
+  std::sort(list_.begin(), list_.end(), [](const Finding& a, const Finding& b) {
+    const int ka = kindOrder(a.kind), kb = kindOrder(b.kind);
+    if (ka != kb) return ka < kb;
+    return a.id < b.id;
+  });
+  stale_ = false;
+  version_++;
+}
+
+std::vector<const Finding*> Validator::near(double x, double z, double r) const {
+  std::vector<std::pair<double, const Finding*>> by;
+  for (const Finding& f : list_) {
+    const double d = std::hypot(f.x - x, f.z - z);
+    if (d <= r) by.emplace_back(d, &f);
+  }
+  std::stable_sort(by.begin(), by.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  std::vector<const Finding*> out;
+  for (const auto& p : by) out.push_back(p.second);
+  return out;
+}
+
+std::vector<const Finding*> Validator::ofRoad(int edge) const {
+  std::vector<const Finding*> out;
+  for (const Finding& f : list_)
+    if (edge >= 0 && (f.edge == edge || f.other == edge)) out.push_back(&f);
+  return out;
+}
+
+std::vector<const Finding*> Validator::ofThing(const Thing& t) const {
+  std::vector<const Finding*> out;
+  if (t.kind == "edge") return ofRoad(t.ref.n);
+  for (const Finding& f : list_) {
+    if (t.kind == "node" && f.node >= 0 && f.node == t.ref.n) out.push_back(&f);
+    else if ((t.kind == "sign" || t.kind == "object") && f.thing == t.kind && f.tile == t.tile && f.ed == t.ed && t.ed != patch::ED_UNKNOWN) out.push_back(&f);
+  }
+  return out;
+}
+
+const Finding* Validator::find(const std::string& id) const {
+  for (const Finding& f : list_)
+    if (f.id == id) return &f;
+  return nullptr;
+}
+
+// --- the fixes -----------------------------------------------------------------------------------------------------
+
+namespace {
+
+/** What a batch of fixes does: changes of roads' members (gathered per road), changes of things, of the network's structure. */
+class Batch {
+ public:
+  explicit Batch(Editor& ed) : ed_(ed) {}
+
+  World* world() const { return ed_.world().world; }
+
+  /** the record of a road as the changes so far leave it */
+  Json& record(const Edge& e) { return road(e).rec; }
+  void change(const Edge& e, const Json& change) {
+    Road& r = road(e);
+    for (const auto& m : change.object) r.change.set(m.first, m.second);
+    roadChanged(r.rec, change);
+  }
+  /** a thing already changed in this batch (a key of its own) */
+  bool touch(const std::string& key) { return !touched_.insert(key).second; }
+  std::vector<patch::Op> things, structure;
+
+  Step finish(const std::string& label, const std::string& what) {
+    Step s;
+    s.label = label;
+    s.what = what;
+    World* w = world();
+    std::vector<std::pair<int, Json>> changes;
+    for (Road& r : roads_) {
+      if (r.change.object.empty()) continue;
+      patch::Op o;
+      o.op = "set";
+      o.t = ed_.roadRef(*r.e);
+      o.v = r.change;
+      o.was = Json::makeObject();
+      for (const auto& m : r.change.object)
+        if (m.first != "bn") o.was.set(m.first, patch::memberAt(r.base, m.first));
+      s.ops.push_back(std::move(o));
+      changes.emplace_back(r.e->id, r.change);
+    }
+    // wider or narrower roads move the corners of the junctions at their ends (as Editor::changeRoads)
+    if (w && !changes.empty()) {
+      const CutChanges cuts = junctionCutsFor(*w, changes);
+      for (const CutChanges::Of& of : cuts.edges) {
+        patch::Op* own = nullptr;
+        for (patch::Op& o : s.ops)
+          if (o.t.k == "edge" && o.t.n == of.id) own = &o;
+        if (!own) {
+          const Edge* e = w->edges[of.id];
+          if (!e) continue;
+          patch::Op o;
+          o.op = "set";
+          o.t = ed_.roadRef(*e);
+          o.v = Json::makeObject();
+          o.was = Json::makeObject();
+          s.ops.push_back(std::move(o));
+          own = &s.ops.back();
+        }
+        for (const auto& m : of.v.object) own->v.set(m.first, m.second);
+        for (const auto& m : of.was.object) own->was.set(m.first, m.second);
+      }
+      for (const CutChanges::Of& of : cuts.nodes) {
+        const Node* n = w->nodes[of.id];
+        if (!n) continue;
+        patch::Op o;
+        o.op = "set";
+        o.t = ed_.junctionRef(*n);
+        o.v = of.v;
+        o.was = of.was;
+        s.ops.push_back(std::move(o));
+      }
+    }
+    for (patch::Op& o : things) s.ops.push_back(std::move(o));
+    for (patch::Op& o : structure) s.ops.push_back(std::move(o));
+    return s;
+  }
+
+ private:
+  struct Road {
+    const Edge* e;
+    Json base, rec, change;
+  };
+  Editor& ed_;
+  std::vector<Road> roads_;
+  std::unordered_set<std::string> touched_;
+  Road& road(const Edge& e) {
+    for (Road& r : roads_)
+      if (r.e == &e) return r;
+    const Json rec = roadRecord(e);
+    roads_.push_back(Road{&e, rec, rec, Json::makeObject()});
+    return roads_.back();
+  }
+};
+
+/** the thing of a tile's list a finding is about, as it is now (found by its `ed` if the list moved) */
+std::optional<Thing> thingOf(const Editor& ed, const Finding& f) {
+  const PickWorld pw = ed.world();
+  if (!pw.tiles || f.thing.empty()) return std::nullopt;
+  const auto it = pw.tiles->tiles.find(f.tile);
+  if (it == pw.tiles->tiles.end() || !it->second) return std::nullopt;
+  const LoadedTile& tile = *it->second;
+  if (f.thing == "sign") {
+    const auto& list = tile.header.signs;
+    size_t k = f.index;
+    if (k >= list.size() || list[k].ed != f.ed) {
+      k = list.size();
+      for (size_t i = 0; i < list.size(); i++)
+        if (list[i].ed == f.ed) k = i;
+    }
+    if (k >= list.size()) return std::nullopt;
+    Thing t = signThing(tile, k, pw.patches);
+    if (!t.editable()) return std::nullopt;
+    return t;
+  }
+  const auto& list = tile.header.objects;
+  size_t k = f.index;
+  if (k >= list.size() || list[k].ed != f.ed) {
+    k = list.size();
+    for (size_t i = 0; i < list.size(); i++)
+      if (list[i].ed == f.ed) k = i;
+  }
+  if (k >= list.size()) return std::nullopt;
+  Thing t = objectThing(tile, k, pw.patches);
+  if (!t.editable()) return std::nullopt;
+  return t;
+}
+
+/** a thing of a tile's list moved (and turned): as Editor::moveTo writes it – into another tile, gone and new */
+void moveOps(Editor& ed, const Thing& t, double x, double z, std::optional<double> yaw, std::vector<patch::Op>& out) {
+  x = vcm(x);
+  z = vcm(z);
+  const double y = ed.standAt(x, z, t.y);
+  if (tileKey(gridIndex(x, TILE), gridIndex(z, TILE)) == tileKey(gridIndex(t.x, TILE), gridIndex(t.z, TILE))) {
+    patch::Op o;
+    o.op = "set";
+    o.t = t.ref;
+    o.v = Json::makeObject();
+    o.was = Json::makeObject();
+    o.v.set("x", Json(x));
+    o.v.set("z", Json(z));
+    o.was.set("x", t.record.at("x"));
+    o.was.set("z", t.record.at("z"));
+    if (y == y) {
+      o.v.set("y", Json(vcm(y)));
+      o.was.set("y", t.record.at("y"));
+    }
+    if (yaw) {
+      o.v.set("yaw", Json(*yaw));
+      o.was.set("yaw", t.record.at("yaw"));
+    }
+    out.push_back(std::move(o));
+    return;
+  }
+  patch::Op del;
+  del.op = "del";
+  del.t = t.ref;
+  patch::Op add;
+  add.op = "add";
+  add.id = ed.session.newThingId();
+  add.k = t.kind;
+  add.v = t.record;
+  add.v.set("x", Json(x));
+  add.v.set("z", Json(z));
+  if (y == y) add.v.set("y", Json(vcm(y)));
+  if (yaw) add.v.set("yaw", Json(*yaw));
+  out.push_back(std::move(del));
+  out.push_back(std::move(add));
+}
+
+/** a post's plates set (none left on either side: the post goes) */
+void platesOps(const Thing& t, const Json& plates, std::vector<patch::Op>& out) {
+  patch::Op o;
+  o.t = t.ref;
+  const Json& back = t.record.at("b");
+  if (plates.array.empty() && !(back.isArray() && !back.array.empty())) {
+    o.op = "del";
+  } else {
+    o.op = "set";
+    o.v = Json::makeObject();
+    o.v.set("s", plates);
+    o.was = Json::makeObject();
+    o.was.set("s", t.record.at("s"));
+  }
+  out.push_back(std::move(o));
+}
+
+/** the signs an arm of a junction wants for its role (as junctionSignOps for that one arm; a 306 is not put up where none stands) */
+void armSignOps(Editor& ed, const Node& n, const Arm& arm, std::vector<patch::Op>& out) {
+  const PickWorld pw = ed.world();
+  if (!pw.tiles) return;
+  const Edge& e = *arm.edge;
+  const bool forward = !arm.out;
+  const std::string want = rolePlate(arm.role);
+  const double line = std::max(arm.stopS, arm.cut);
+  bool there = false;
+  std::vector<std::pair<Thing, size_t>> family;
+  armPosts(*pw.tiles, n, arm, [&](const LoadedTile& tile, size_t k) {
+    const SignPost& p = tile.header.signs[k];
+    for (size_t q = 0; q < p.s.size(); q++) {
+      if (!priorityFamily(p.s[q])) continue;
+      if (!want.empty() && baseOf(p.s[q]) == want) there = true;
+      else family.emplace_back(signThing(tile, k, pw.patches), q);
+    }
+  });
+  for (const auto& [post, q] : family) {
+    if (!post.editable()) continue;
+    const Json plates = post.record.at("s");
+    if (!plates.isArray() || q >= plates.array.size()) continue;
+    Json now = plates;
+    if (!want.empty() && !there) {
+      now.array[q] = Json(want);
+      there = true;
+    } else {
+      now.array.erase(now.array.begin() + static_cast<long>(q));
+    }
+    platesOps(post, now, out);
+  }
+  if (want.empty() || there || arm.role == ROLE_PRIORITY) return;
+  // a new post: on the right of who comes, 2 m before the line
+  const double into = std::min(line + 2, e.len / 2);
+  const double s = arm.out ? into : e.len - into;
+  PolySample at;
+  samplePolyline(e.pl, s, at);
+  const double dir = forward ? 1 : -1;
+  const double nx = at.tz, nz = -at.tx;
+  const double side = e.width / 2 + (arm.out ? e.swR : e.swL) * 0.5 + 0.6;
+  const double x = vcm(at.x - dir * nx * side), z = vcm(at.z - dir * nz * side);
+  patch::Op o;
+  o.op = "add";
+  o.k = "sign";
+  o.id = ed.session.newThingId();
+  o.v = Json::makeObject();
+  o.v.set("x", Json(x));
+  o.v.set("z", Json(z));
+  const double y = ed.standAt(x, z, at.y);
+  if (y == y) o.v.set("y", Json(vcm(y)));
+  o.v.set("yaw", Json(std::round(std::atan2(dir * at.tx, dir * at.tz) * 10000) / 10000));
+  o.v.set("h", Json(2.2));
+  Json plates = Json::makeArray();
+  plates.push(Json(want));
+  o.v.set("s", std::move(plates));
+  out.push_back(std::move(o));
+}
+
+/** the road's forbidden turns as the world has them, without those over one junction */
+Json bansWithout(const World& w, const Edge& e, int via) {
+  Json out = Json::makeArray();
+  for (const Node* n : {e.a, e.b}) {
+    if (!n || n->stub || n->id == via || (n == e.b && e.a == e.b)) continue;
+    for (const Arm* to : n->arms)
+      if (to->edge && w.isBanned(e.id, n->id, to->edge->id)) {
+        out.push(Json(n->id));
+        out.push(Json(to->edge->id));
+      }
+  }
+  return out;
+}
+
+/** one fix of a finding into the batch; false: it cannot be made (now) */
+bool addFix(Editor& ed, Batch& b, const Finding& f, const std::string& fix) {
+  World* w = b.world();
+  if (!w) return false;
+  const Edge* e = f.edge >= 0 ? w->edges[f.edge] : nullptr;
+  const Edge* other = f.other >= 0 ? w->edges[f.other] : nullptr;
+  const Node* n = f.node >= 0 ? w->nodes[f.node] : nullptr;
+  const auto sectionFix = [&](const Edge& road, const std::function<bool(Section&)>& how) {
+    if (b.touch("road:" + std::to_string(road.id) + ":" + fix + ":" + std::to_string(f.side))) return false;
+    const Json& rec = b.record(road);
+    Section s = sectionOf(rec);
+    if (!how(s)) return false;
+    const Json change = sectionChange(rec, s);
+    if (!change.isObject() || change.object.empty()) return false;
+    b.change(road, change);
+    return true;
+  };
+  if (fix == "narrowWalk" || fix == "dropWalk") {
+    if (!e || f.side == 0) return false;
+    const double to = fix == "dropWalk" ? 0 : f.m;
+    return sectionFix(*e, [&](Section& s) {
+      if (s.side(-f.side).walk <= to + 0.01) return false;
+      s.side(-f.side).walk = to;
+      return true;
+    });
+  }
+  if (fix == "shareWalks") {
+    if (!e || !other || f.side == 0 || f.otherSide == 0) return false;
+    const bool one = sectionFix(*e, [&](Section& s) {
+      if (s.side(-f.side).walk <= f.n + 0.01) return false;
+      s.side(-f.side).walk = f.n;
+      return true;
+    });
+    const bool two = sectionFix(*other, [&](Section& s) {
+      if (s.side(-f.otherSide).walk <= f.m + 0.01) return false;
+      s.side(-f.otherSide).walk = f.m;
+      return true;
+    });
+    return one || two;
+  }
+  if (fix == "carryWalk") {
+    if (!e || f.side == 0) return false;
+    return sectionFix(*e, [&](Section& s) {
+      if (s.side(-f.side).walk >= f.n - 0.01) return false;
+      s.side(-f.side).walk = f.n;
+      return true;
+    });
+  }
+  if (fix == "shareLanes") {
+    if (!e) return false;
+    // (the section as the record has it: its lanes' width follows from the room they have)
+    return sectionFix(*e, [](Section&) { return true; });
+  }
+  if (fix == "widen") {
+    if (!e) return false;
+    const int lanes = std::max(1, e->lanesF + e->lanesB);
+    return sectionFix(*e, [&](Section& s) {
+      s.laneRoom = vcm(e->laneW * lanes);
+      return true;
+    });
+  }
+  if (fix == "matchWidth") {
+    if (!e || !other) return false;
+    const double by = other->width - e->width;
+    return sectionFix(*e, [&](Section& s) {
+      if (s.laneRoom + by < 2) return false;
+      s.laneRoom = vcm(s.laneRoom + by);
+      return true;
+    });
+  }
+  if (fix == "twoWay") {
+    if (!e || b.touch("road:" + std::to_string(e->id) + ":dir")) return false;
+    const Json change = roadChange(b.record(*e), "dir", Json(0));
+    if (!change.isObject() || change.object.empty()) return false;
+    b.change(*e, change);
+    return true;
+  }
+  if (fix == "allowTurns") {
+    if (!e || !n || b.touch("road:" + std::to_string(e->id) + ":bn")) return false;
+    Json change = Json::makeObject();
+    change.set("bn", bansWithout(*w, *e, n->id));
+    b.change(*e, change);
+    return true;
+  }
+  if (fix == "delRoad") {
+    if (!e || b.touch("net:" + std::to_string(e->id))) return false;
+    patch::Op o;
+    o.op = "del";
+    o.t = ed.roadRef(*e);
+    b.structure.push_back(std::move(o));
+    return true;
+  }
+  if (fix == "weld") {
+    const Node* into = f.arm >= 0 ? w->nodes[f.arm] : nullptr;
+    if (!n || !into || into->stub || b.touch("net:n" + std::to_string(n->id)) || b.touch("net:n" + std::to_string(into->id))) return false;
+    patch::Op o;
+    o.op = "weld";
+    o.t = ed.junctionRef(*n);
+    o.v = Json::makeObject();
+    o.v.set("into", patch::refToJson(ed.junctionRef(*into)));
+    b.structure.push_back(std::move(o));
+    return true;
+  }
+  if (fix == "joinRoad") {
+    if (!n || !other || b.touch("net:n" + std::to_string(n->id)) || b.touch("net:" + std::to_string(other->id))) return false;
+    if (f.m < 1 || f.m > other->len - 1) return false;
+    patch::Op cut;
+    cut.op = "split";
+    cut.id = ed.session.newThingId();
+    cut.t = ed.roadRef(*other);
+    cut.v = Json::makeObject();
+    cut.v.set("s", Json(vcm(f.m)));
+    patch::Ref made;
+    made.k = "node";
+    made.p = ed.session.id + ":" + cut.id;
+    made.at = {vcm(f.toX), vcm(f.toZ)};
+    patch::Op weld;
+    weld.op = "weld";
+    weld.t = ed.junctionRef(*n);
+    weld.v = Json::makeObject();
+    weld.v.set("into", patch::refToJson(made));
+    b.structure.push_back(std::move(cut));
+    b.structure.push_back(std::move(weld));
+    return true;
+  }
+  if (fix == "prioritySigns") {
+    if (!n || f.arm < 0 || static_cast<size_t>(f.arm) >= n->arms.size() || b.touch("arm:" + std::to_string(n->id) + ":" + std::to_string(f.arm))) return false;
+    const size_t before = b.things.size();
+    armSignOps(ed, *n, *n->arms[static_cast<size_t>(f.arm)], b.things);
+    return b.things.size() > before;
+  }
+  if (fix == "roadToSign") {
+    if (!e) return false;
+    const std::optional<Thing> t = thingOf(ed, f);
+    if (!t) return false;
+    PolyProjection pr;
+    projectOnPolyline(e->pl, t->x, t->z, pr);
+    PolySample at;
+    samplePolyline(e->pl, pr.s, at);
+    const double yaw = t->record.at("yaw").asNum();
+    const bool forward = at.tx * std::sin(yaw) + at.tz * std::cos(yaw) > 0;
+    const std::optional<Json> says = signMeaning(f.code, forward);
+    if (!says || b.touch("road:" + std::to_string(e->id) + ":limit")) return false;
+    Json change = Json::makeObject();
+    for (const auto& m : says->object)
+      if (!patch::sameValue(patch::memberAt(b.record(*e), m.first), m.second)) change.set(m.first, m.second);
+    if (change.object.empty()) return false;
+    b.change(*e, change);
+    return true;
+  }
+  // --- the things of the tiles' lists ---
+  const std::optional<Thing> t = thingOf(ed, f);
+  if (!t || b.touch("thing:" + f.thing + ":" + f.tile + ":" + std::to_string(f.ed))) return false;
+  if (fix == "signToRoad" || fix == "swapArrow" || fix == "delPlate") {
+    const Json plates = t->record.at("s");
+    if (!plates.isArray() || f.plate < 0 || static_cast<size_t>(f.plate) >= plates.array.size()) return false;
+    Json now = plates;
+    const std::string was = plates.array[static_cast<size_t>(f.plate)].asStr();
+    if (fix == "delPlate") {
+      now.array.erase(now.array.begin() + f.plate);
+    } else if (fix == "swapArrow") {
+      now.array[static_cast<size_t>(f.plate)] = Json(std::string(baseOf(was) == "220-10" ? "220-20" : "220-10"));
+    } else {
+      if (f.m <= 0) return false;
+      now.array[static_cast<size_t>(f.plate)] = Json("274-" + std::to_string(static_cast<int>(std::lround(f.m))));
+    }
+    platesOps(*t, now, b.things);
+    return true;
+  }
+  if (fix == "turnSign") {
+    const double yaw = t->record.at("yaw").asNum() + 3.141592653589793;
+    const double turned = std::round(std::atan2(std::sin(yaw), std::cos(yaw)) * 10000) / 10000;
+    moveOps(ed, *t, f.toX, f.toZ, turned, b.things);
+    return true;
+  }
+  if (fix == "moveOut" || fix == "moveStop") {
+    moveOps(ed, *t, f.toX, f.toZ, std::nullopt, b.things);
+    return true;
+  }
+  if (fix == "delThing") {
+    patch::Op o;
+    o.op = "del";
+    o.t = t->ref;
+    b.things.push_back(std::move(o));
+    return true;
+  }
+  return false;
+}
+
+}  // namespace
+
+std::optional<Thing> findingThing(const Editor& ed, const Finding& f) {
+  const PickWorld pw = ed.world();
+  if (!pw.world) return std::nullopt;
+  if (!f.thing.empty()) return thingOf(ed, f);
+  const bool junction = f.kind == "noWayOut" || f.kind == "noTurn" || f.kind == "priorityMissing" || f.kind == "priorityWrong";
+  if (junction && f.node >= 0) {
+    const Node* n = pw.world->nodes[f.node];
+    if (n && !n->stub) return junctionThing(*n, pw.patches);
+  }
+  const Edge* e = f.edge >= 0 ? pw.world->edges[f.edge] : nullptr;
+  if (!e) return std::nullopt;
+  PolyProjection pr;
+  projectOnPolyline(e->pl, f.x, f.z, pr);
+  PolySample at;
+  samplePolyline(e->pl, pr.s, at);
+  return edgeThing(*e, at.x, at.y, at.z);
+}
+
+Step fixStep(Editor& ed, const Finding& f, const std::string& fix) {
+  const std::string which = !fix.empty() ? fix : f.fixes.empty() ? std::string() : f.fixes[0];
+  Batch b(ed);
+  if (which.empty() || std::find(f.fixes.begin(), f.fixes.end(), which) == f.fixes.end() || !addFix(ed, b, f, which)) return Step();
+  return b.finish("ed.step.fix", !f.road.empty() ? f.road : f.code);
+}
+
+bool fixFinding(Editor& ed, const Finding& f, const std::string& fix) {
+  Step s = fixStep(ed, f, fix);
+  if (s.ops.empty()) return false;
+  // (what is selected afterwards: the road or the junction it was about, where it is still there)
+  patch::Ref keep;
+  const World* w = ed.world().world;
+  const bool structure = std::any_of(s.ops.begin(), s.ops.end(), [](const patch::Op& o) { return o.op == "del" || o.op == "weld" || o.op == "split"; });
+  if (w && !structure) {
+    if (f.thing.empty() && f.edge >= 0 && w->edges[f.edge]) keep = ed.roadRef(*w->edges[f.edge]);
+    else if (f.thing.empty() && f.node >= 0 && w->nodes[f.node]) keep = ed.junctionRef(*w->nodes[f.node]);
+  }
+  ed.others.clear();
+  if (structure) ed.select(std::nullopt);
+  return ed.apply(std::move(s), keep);
+}
+
+int fixAll(Editor& ed, const std::vector<const Finding*>& findings) {
+  Batch b(ed);
+  int n = 0;
+  for (const Finding* f : findings)
+    if (f && f->sure && !f->fixes.empty() && addFix(ed, b, *f, f->fixes[0])) n++;
+  if (!n) return 0;
+  Step s = b.finish("ed.step.fixAll", std::to_string(n));
+  if (s.ops.empty()) return 0;
+  ed.others.clear();
+  ed.select(std::nullopt);
+  return ed.apply(std::move(s)) ? n : 0;
+}
+
+}  // namespace fs::ed
