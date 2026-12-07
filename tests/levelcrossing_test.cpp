@@ -214,7 +214,7 @@ void noRoomBehind() {
  *   5 (216,-150) → 6 (216,150), which the cars from the gap give way to.
  */
 void tracksInTheGap(bool inTheMouth) {
-  test(inTheMouth ? "… the tracks in the mouth of the junction before the gap, where the lane has not begun yet (the real map's lane 5996)"
+  test(inTheMouth ? "… the tracks at the start of the gap, the car already at its line before them: their stop point lies behind it (the real map's lane 5996)"
                   : "§ 19 Abs. 3 StVO: tracks just before a junction it must give way at – the car waits before them, not on the rails");
   const std::vector<std::pair<double, double>> pts = {{0, 0}, {200, 0}, {216, 0}, {400, 0}, {200, 150}, {216, -150}, {216, 150}};
   std::vector<NodeJson> nodes;
@@ -259,11 +259,16 @@ void tracksInTheGap(bool inTheMouth) {
   net.json.nodes = nodes;
   net.json.edges = edges;
   computeAllCuts(net.json);
+  if (inTheMouth) {
+    // (a narrow junction before the gap, as on the real map: its mouths 2 m deep – the way over it about 4 m)
+    net.json.edges[0].cb = net.json.edges[1].ca = net.json.edges[3].ca = 2;
+    for (ArmJson& a : net.json.nodes[1].arms) a.sl = 2;
+  }
   CrossingJson x;
   x.e = 1;
-  // (in the middle of the gap – or in the junction's mouth at its start, inside the cut-back where its lanes have not begun:
-  //  so it lies on the real map, the tracks beside the carriageway at the edge of the junction)
-  x.s = inTheMouth ? net.json.edges[1].ca - 0.8 : 8;
+  // (in the middle of the gap – or at its very start, in the junction's mouth: so they lie on the real map, the tracks
+  //  beside the carriageway at the edge of the junction – lane 5996 begins at station 7.5, the tracks from 6.5 to 9.6)
+  x.s = inTheMouth ? net.json.edges[1].ca - 0.6 : 8;
   x.k = XING_TRAM;
   x.w = 2;
   net.json.crossings = {x};
@@ -284,8 +289,19 @@ void tracksInTheGap(bool inTheMouth) {
                                       (te ? toFixed(te->end, 1) : std::string("–")) + " m into it");
   // (the player comes along the priority road towards the junction, all the while: the car from the gap must give way)
   PlayerState player{.x = 216, .y = 100, .z = -40, .yaw = PI, .speed = 9, .length = 4.3, .width = 1.8};
-  TrafficCar& car = *traffic.addCar(in, along(in, 150));
-  car.v = 10;
+  // (the car comes along – or, in the mouth case, stands at its line already, as one that has waited there for something
+  //  else: the tracks' stop point, 5 m before them, then lies behind its front)
+  TrafficCar& car = *traffic.addCar(in, inTheMouth ? in.len - 2.6 : along(in, 150));
+  car.v = inTheMouth ? 0 : 10;
+  if (inTheMouth) {
+    Connector* into = nullptr;
+    for (Connector* k : in.out)
+      if (k->to == &gap) into = k;
+    car.next = into;
+    const double base = in.len - (car.s + car.length / 2) + (into ? into->len : 0);
+    ok(into && te && base + te->stop < -0.6,
+       "the tracks' stop point lies behind the car at its line (" + (te ? toFixed(base + te->stop, 1) : std::string("–")) + " m ahead of its front)");
+  }
   const int64_t id = car.id;
   bool onGap = false;
   for (double t = 0; t < 25; t += DT) {
