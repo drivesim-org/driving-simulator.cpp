@@ -666,5 +666,11 @@
 "ed.sec.trim":"Marciapiede solo fino all’incrocio",
 "ed.sec.atStart":"All’inizio",
 "ed.sec.atEnd":"Alla fine",
-"ed.sig.junction":"L’incrocio (regolazione, corsie)"
+"ed.sig.junction":"L’incrocio (regolazione, corsie)",
+"ed.step.roundabout":"Rotatoria costruita: {what}",
+"ed.jn.rbNo.arms":"Una rotatoria richiede almeno tre strade.",
+"ed.jn.rbNo.short":"Una strada qui è troppo corta per l’anello.",
+"ed.jn.rbNo.close":"Due strade arrivano all’anello troppo vicine.",
+"ed.jn.rbNo.chunk":"L’anello finirebbe in un altro pezzo della mappa.",
+"ed.jn.rbNo.already":"È già una rotatoria."
 }

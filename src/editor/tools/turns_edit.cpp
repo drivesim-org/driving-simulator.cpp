@@ -8,10 +8,12 @@
 #include <cmath>
 
 #include "core/geom.h"
+#include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/junction.h"
 #include "editor/tools/turns.h"
 #include "patch/format.h"
+#include "patch/netops.h"
 
 namespace fs::ed {
 
@@ -272,6 +274,199 @@ bool Editor::trimWalksAt(bool atB) {
       if (patch::memberAt(road.record, k).asNum() > 0) v.set(k, Json(0));
     return v;
   });
+}
+
+}  // namespace fs::ed
+
+// --- a roundabout ------------------------------------------------------------------------------------------------
+
+namespace fs::ed {
+
+namespace {
+
+/** the station on an arm's road where it is `r` metres (as the crow flies) from the junction – NaN: never */
+double stationAt(const Arm& a, double r) {
+  const Edge& e = *a.edge;
+  const Node& n = *a.node;
+  PolySample p;
+  for (double d = 0.5; d < e.len - 0.5; d += 0.25) {
+    samplePolyline(e.pl, a.out ? d : e.len - d, p);
+    if (std::hypot(p.x - n.x, p.z - n.z) >= r) return a.out ? d : e.len - d;
+  }
+  return JS_NAN;
+}
+
+}  // namespace
+
+bool Editor::makeRoundabout(std::string* why) {
+  const auto no = [&](const char* w) {
+    if (why) *why = w;
+    return false;
+  };
+  const Node* n = selectedJunction(selected, host_.map.get());
+  if (!n) return false;
+  if (n->ctrl == CTRL_ROUNDABOUT) return no("already");
+  if (n->arms.size() < 3) return no("arms");
+  World& w = host_.map->world;
+  // the ring's middle line: round the junction's middle, wide enough for its widest road
+  double widest = 0;
+  for (const Arm* a : n->arms) widest = std::max(widest, a->edge->width);
+  const double r = cm(std::max(11.0, widest * 0.6 + 8));
+  struct Cut {
+    const Arm* arm;
+    double s = 0;
+    double x = 0, y = 0, z = 0;
+    /** its angle round the middle, anticlockwise seen from above with north up */
+    double psi = 0;
+    patch::Ref node;
+  };
+  std::vector<Cut> cuts;
+  const std::string chunk = patch::netChunkOf(n->x, n->z);
+  for (const Arm* a : n->arms) {
+    const Edge& e = *a->edge;
+    if (e.a == e.b || (e.flags & (EF_BRIDGE | EF_TUNNEL))) return no("short");
+    const double s = stationAt(*a, r);
+    if (!(s == s) || std::min(s, e.len - s) < 1 || (a->out ? e.len - s : s) < 8) return no("short");
+    Cut c;
+    c.arm = a;
+    c.s = cm(s);
+    PolySample p;
+    samplePolyline(e.pl, c.s, p);
+    c.x = p.x;
+    c.y = p.y;
+    c.z = p.z;
+    if (patch::netChunkOf(c.x, c.z) != chunk) return no("chunk");
+    c.psi = std::atan2(-(c.z - n->z), c.x - n->x);
+    cuts.push_back(c);
+  }
+  std::sort(cuts.begin(), cuts.end(), [](const Cut& p, const Cut& q) { return p.psi < q.psi; });
+  for (size_t i = 0; i < cuts.size(); i++) {
+    const Cut& p = cuts[i];
+    const Cut& q = cuts[(i + 1) % cuts.size()];
+    if (std::hypot(p.x - q.x, p.z - q.z) < 6) return no("close");
+  }
+  Step s;
+  s.label = "ed.step.roundabout";
+  s.what = selected->label;
+  // each road cut at the ring; its part inside goes
+  for (Cut& c : cuts) {
+    const Edge& e = *c.arm->edge;
+    patch::Op cut;
+    cut.op = "split";
+    cut.id = session.newThingId();
+    cut.t = roadRef(e);
+    cut.v = one("s", Json(c.s));
+    c.node.k = "node";
+    c.node.p = session.id + ":" + cut.id;
+    c.node.at = {cm(c.x), cm(c.z)};
+    patch::Op del;
+    del.op = "del";
+    if (c.arm->out) {
+      // (the road keeps the part up to the cut: that is the one inside)
+      del.t = roadRef(e);
+    } else {
+      del.t.k = "edge";
+      del.t.p = session.id + ":" + cut.id;
+    }
+    s.ops.push_back(std::move(cut));
+    s.ops.push_back(std::move(del));
+  }
+  // the ring: one-way, anticlockwise, from each cut to the next
+  const Edge* main = cuts[0].arm->edge;
+  for (const Cut& c : cuts)
+    if (c.arm->edge->tier > main->tier) main = c.arm->edge;
+  const bool urban = (main->flags & EF_URBAN) != 0;
+  for (size_t i = 0; i < cuts.size(); i++) {
+    const Cut& p = cuts[i];
+    const Cut& q = cuts[(i + 1) % cuts.size()];
+    double to = q.psi;
+    while (to <= p.psi) to += 2 * PI;
+    Json line = Json::makeArray();
+    const auto place = [&](double x, double y, double z) {
+      line.push(Json(cm(x)));
+      line.push(Json(cm(y)));
+      line.push(Json(cm(z)));
+    };
+    place(p.x, p.y, p.z);
+    const int steps = std::max(2, static_cast<int>(std::ceil((to - p.psi) / (PI / 18))));
+    for (int k = 1; k < steps; k++) {
+      const double a = p.psi + (to - p.psi) * k / steps;
+      const double x = n->x + r * std::cos(a), z = n->z - r * std::sin(a);
+      const double y = groundAt(x, z, n->y);
+      place(x, y == y ? y : n->y, z);
+    }
+    place(q.x, q.y, q.z);
+    Json v = Json::makeObject();
+    v.set("c", Json(main->cls));
+    v.set("n", Json(std::string()));
+    v.set("lf", Json(1));
+    v.set("lb", Json(0));
+    v.set("lw", Json(4.5));
+    v.set("w", Json(4.5));
+    const double limit = urban ? 30 : 40;
+    v.set("mf", Json(limit));
+    v.set("mb", Json(limit));
+    v.set("s", Json(static_cast<int>(SURF_ASPHALT)));
+    // (on the outside – the right of who drives round – a pavement in a town; the island has none)
+    v.set("sl", Json(0));
+    v.set("sr", Json(urban ? 2.0 : 0.0));
+    v.set("f", Json(EF_ROUNDABOUT | (main->flags & (EF_URBAN | EF_LIT))));
+    v.set("p", std::move(line));
+    v.set("a", patch::refToJson(p.node));
+    v.set("b", patch::refToJson(q.node));
+    patch::Op o;
+    o.op = "add";
+    o.k = "edge";
+    o.id = session.newThingId();
+    o.v = std::move(v);
+    s.ops.push_back(std::move(o));
+  }
+  // who comes in: give way (the applier's roles) – the signs say so, 205 over 215, on the right a few metres out
+  for (const Cut& c : cuts) {
+    const Arm& a = *c.arm;
+    if (!a.isApproach) continue;
+    const Edge& e = *a.edge;
+    const bool forward = !a.out;
+    const double into = r + 4;
+    if (into > e.len - 2) continue;
+    PolySample at;
+    samplePolyline(e.pl, a.out ? into : e.len - into, at);
+    const double dir = forward ? 1 : -1;
+    const double nx = at.tz, nz = -at.tx;
+    const double side = e.width / 2 + (a.out ? e.swR : e.swL) * 0.5 + 0.6;
+    const double x = cm(at.x - dir * nx * side), z = cm(at.z - dir * nz * side);
+    patch::Op o;
+    o.op = "add";
+    o.k = "sign";
+    o.id = session.newThingId();
+    o.v = Json::makeObject();
+    o.v.set("x", Json(x));
+    o.v.set("z", Json(z));
+    const double y = standAt(x, z, at.y);
+    if (y == y) o.v.set("y", Json(cm(y)));
+    o.v.set("yaw", Json(std::round(std::atan2(dir * at.tx, dir * at.tz) * 10000) / 10000));
+    o.v.set("h", Json(2.2));
+    Json plates = Json::makeArray();
+    plates.push(Json(std::string("205")));
+    plates.push(Json(std::string("215")));
+    o.v.set("s", std::move(plates));
+    s.ops.push_back(std::move(o));
+  }
+  // (afterwards: the junction where the first road meets the ring – once the world has it)
+  const patch::Ref first = cuts[0].node;
+  others.clear();
+  pendingSelect_ = first;
+  if (!apply(std::move(s), first)) {
+    pendingSelect_ = patch::Ref();
+    return false;
+  }
+  if (!selected && host_.patches) {
+    patch::Ref ref = first;
+    ref.n = host_.patches->madeNet("node", first.p);
+    if (ref.n >= 0 && w.nodes[ref.n]) selected = junctionThing(*w.nodes[ref.n], host_.patches.get());
+  }
+  pendingSelect_ = selected ? patch::Ref() : first;
+  return true;
 }
 
 }  // namespace fs::ed

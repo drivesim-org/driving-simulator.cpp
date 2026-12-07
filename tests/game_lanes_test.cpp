@@ -35,6 +35,7 @@
 #include "render/tiles.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
+#include "sim/vehicle/index.h"
 #include "ui/editor/shell.h"
 #include "world/gonecheck.h"
 #include "world/tilefmt.h"
@@ -275,6 +276,38 @@ int main() {
     {
       const Edge* e = world.edges[edgeId];
       CHECK(e && (fwd ? e->turnF : e->turnB).empty(), "no arrows again");
+    }
+    // --- the junction made a roundabout ---
+    {
+      CHECK(ed.selectJunction(id), "the junction again");
+      const double jx = world.nodes[id]->x, jz = world.nodes[id]->z;
+      std::string why;
+      const bool made = ed.makeRoundabout(&why);
+      std::printf("roundabout: %s\n", made ? "made" : why.c_str());
+      CHECK(made || why == "short" || why == "close" || why == "chunk", "a roundabout, or a reason (%s)", why.c_str());
+      if (made) {
+        settle();
+        int ring = 0, rb = 0;
+        world.edgesInBox(jx - 40, jz - 40, jx + 40, jz + 40, [&](Edge& e) {
+          if (!(e.flags & EF_ROUNDABOUT) || std::hypot(e.a->x - jx, e.a->z - jz) > 30) return;
+          ring++;
+          rb += e.b->ctrl == CTRL_ROUNDABOUT ? 1 : 0;
+          CHECK(e.lanesF == 1 && e.lanesB == 0, "one-way");
+        });
+        CHECK(ring >= 3 && rb == ring, "a ring of %d roads, %d junctions of a roundabout", ring, rb);
+        CHECK(!world.nodes[id] || world.nodes[id]->stub, "the junction is gone");
+        CHECK(paintNear(game, jx, jz, 30) > 0 || ed.roadRegen(), "the ring is drawn");
+        int round = 0;
+        for (int i = 0; i < 600; i++) {
+          picture();
+          for (const TrafficCar* car : game.traffic->cars)
+            if (car->lane && (car->lane->edge->flags & EF_ROUNDABOUT) && std::hypot(car->x - jx, car->z - jz) < 40) round++;
+        }
+        std::printf("cars on the ring: %d (pictures)\n", round);
+        ed.undo();
+        settle();
+        CHECK(world.nodes[id] && !world.nodes[id]->stub && world.nodes[id]->ctrl == ctrlBefore, "undone: the junction again");
+      }
     }
     game.editorShell->leaveBtn.click();
     if (const dom::El dialog = ui.querySelector(".ed-dialog"); dialog && !dialog.hidden()) dialog.querySelectorAll(".ed-btn")[1].click();

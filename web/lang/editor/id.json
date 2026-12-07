@@ -666,5 +666,11 @@
 "ed.sec.trim":"Trotoar hanya sampai persimpangan",
 "ed.sec.atStart":"Di awalnya",
 "ed.sec.atEnd":"Di ujungnya",
-"ed.sig.junction":"Persimpangan (pengaturan, lajur)"
+"ed.sig.junction":"Persimpangan (pengaturan, lajur)",
+"ed.step.roundabout":"Bundaran dibangun: {what}",
+"ed.jn.rbNo.arms":"Bundaran memerlukan sedikitnya tiga jalan.",
+"ed.jn.rbNo.short":"Salah satu jalan di sini terlalu pendek untuk cincin.",
+"ed.jn.rbNo.close":"Dua jalan bertemu cincin terlalu berdekatan.",
+"ed.jn.rbNo.chunk":"Cincin akan menjangkau bagian peta yang lain.",
+"ed.jn.rbNo.already":"Ini sudah bundaran."
 }

@@ -666,5 +666,11 @@
 "ed.sec.trim":"Trotuar doar până la intersecție",
 "ed.sec.atStart":"La început",
 "ed.sec.atEnd":"La sfârșit",
-"ed.sig.junction":"Intersecția (reglementare, benzi)"
+"ed.sig.junction":"Intersecția (reglementare, benzi)",
+"ed.step.roundabout":"Sens giratoriu construit: {what}",
+"ed.jn.rbNo.arms":"Un sens giratoriu are nevoie de cel puțin trei drumuri.",
+"ed.jn.rbNo.short":"Un drum de aici este prea scurt pentru inel.",
+"ed.jn.rbNo.close":"Două drumuri ajung la inel prea aproape unul de altul.",
+"ed.jn.rbNo.chunk":"Inelul ar ajunge într-o altă bucată a hărții.",
+"ed.jn.rbNo.already":"Este deja un sens giratoriu."
 }

@@ -666,5 +666,11 @@
 "ed.sec.trim":"Stoep alleen tot het kruispunt",
 "ed.sec.atStart":"Aan het begin",
 "ed.sec.atEnd":"Aan het eind",
-"ed.sig.junction":"Het kruispunt (regeling, rijstroken)"
+"ed.sig.junction":"Het kruispunt (regeling, rijstroken)",
+"ed.step.roundabout":"Rotonde gebouwd: {what}",
+"ed.jn.rbNo.arms":"Een rotonde heeft minstens drie wegen nodig.",
+"ed.jn.rbNo.short":"Een weg hier is te kort voor de ring.",
+"ed.jn.rbNo.close":"Twee wegen komen te dicht bij elkaar op de ring uit.",
+"ed.jn.rbNo.chunk":"De ring zou in een ander stuk van de kaart reiken.",
+"ed.jn.rbNo.already":"Het is al een rotonde."
 }

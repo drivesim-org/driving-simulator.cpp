@@ -666,5 +666,11 @@
 "ed.sec.trim":"Chodník jen ke křižovatce",
 "ed.sec.atStart":"Na začátku",
 "ed.sec.atEnd":"Na konci",
-"ed.sig.junction":"Křižovatka (řízení, pruhy)"
+"ed.sig.junction":"Křižovatka (řízení, pruhy)",
+"ed.step.roundabout":"Postaven kruhový objezd: {what}",
+"ed.jn.rbNo.arms":"Kruhový objezd potřebuje aspoň tři silnice.",
+"ed.jn.rbNo.short":"Jedna silnice je pro okruh příliš krátká.",
+"ed.jn.rbNo.close":"Dvě silnice ústí na okruh příliš blízko sebe.",
+"ed.jn.rbNo.chunk":"Okruh by zasahoval do jiného dílu mapy.",
+"ed.jn.rbNo.already":"Už je to kruhový objezd."
 }

@@ -666,5 +666,11 @@
 "ed.sec.trim":"Passeio só até ao cruzamento",
 "ed.sec.atStart":"No início",
 "ed.sec.atEnd":"No fim",
-"ed.sig.junction":"O cruzamento (regulação, faixas)"
+"ed.sig.junction":"O cruzamento (regulação, faixas)",
+"ed.step.roundabout":"Rotunda construída: {what}",
+"ed.jn.rbNo.arms":"Uma rotunda precisa de pelo menos três vias.",
+"ed.jn.rbNo.short":"Uma via aqui é curta demais para o anel.",
+"ed.jn.rbNo.close":"Duas vias chegam ao anel demasiado próximas.",
+"ed.jn.rbNo.chunk":"O anel chegaria a outra parte do mapa.",
+"ed.jn.rbNo.already":"Já é uma rotunda."
 }

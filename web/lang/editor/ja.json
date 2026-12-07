@@ -666,5 +666,11 @@
 "ed.sec.trim":"歩道は交差点まで",
 "ed.sec.atStart":"始点側",
 "ed.sec.atEnd":"終点側",
-"ed.sig.junction":"交差点（制御・車線）"
+"ed.sig.junction":"交差点（制御・車線）",
+"ed.step.roundabout":"環状交差点を作成：{what}",
+"ed.jn.rbNo.arms":"環状交差点には3本以上の道路が必要です。",
+"ed.jn.rbNo.short":"ここの道路の一つが環道には短すぎます。",
+"ed.jn.rbNo.close":"2本の道路が環道に近すぎる位置で接続します。",
+"ed.jn.rbNo.chunk":"環道が地図の別の区画にかかってしまいます。",
+"ed.jn.rbNo.already":"すでに環状交差点です。"
 }

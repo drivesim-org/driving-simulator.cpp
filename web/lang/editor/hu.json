@@ -666,5 +666,11 @@
 "ed.sec.trim":"Járda csak a kereszteződésig",
 "ed.sec.atStart":"Az elején",
 "ed.sec.atEnd":"A végén",
-"ed.sig.junction":"A kereszteződés (szabályozás, sávok)"
+"ed.sig.junction":"A kereszteződés (szabályozás, sávok)",
+"ed.step.roundabout":"Körforgalom megépítve: {what}",
+"ed.jn.rbNo.arms":"A körforgalomhoz legalább három út kell.",
+"ed.jn.rbNo.short":"Egy itteni út túl rövid a gyűrűhöz.",
+"ed.jn.rbNo.close":"Két út túl közel csatlakozik a gyűrűhöz.",
+"ed.jn.rbNo.chunk":"A gyűrű a térkép egy másik darabjába nyúlna.",
+"ed.jn.rbNo.already":"Ez már körforgalom."
 }

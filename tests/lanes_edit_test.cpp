@@ -408,7 +408,7 @@ void screen() {
   const int id = p.town.node(1, 1);
   p.ed->selectJunction(id);
   draw();
-  CHECK(into.querySelectorAll(".ed-jn-control .ed-choice").size() == 3 && into.querySelector(".ed-jn-ctl-rbl.on"), "three controls, right before left on");
+  CHECK(into.querySelectorAll(".ed-jn-control .ed-choice").size() == 4 && into.querySelector(".ed-jn-ctl-rbl.on"), "four controls, right before left on");
   CHECK(wordsOf(into.querySelector(".ed-jn-ctl-lights")) == "Traffic lights", "the words: %s", wordsOf(into.querySelector(".ed-jn-ctl-lights")).c_str());
   into.querySelector(".ed-jn-ctl-lights").click();
   draw();
@@ -495,6 +495,83 @@ void screen() {
   CHECK(into.querySelector(".ed-sec-trimA") || into.querySelector(".ed-sec-trimB") || p.ed->selected, "pavement only up to the junction offered where it meets roads");
 }
 
+void roundabout() {
+  Place p;
+  const int id = p.town.node(1, 1);
+  const size_t roads = p.world().edges.count();
+  p.ed->selectJunction(id);
+  std::string why;
+  CHECK(p.ed->makeRoundabout(&why), "a roundabout (%s)", why.c_str());
+  p.settle();
+  const Node* old = p.world().nodes[id];
+  CHECK(!old || old->stub, "the junction is gone");
+  std::vector<const Edge*> ring;
+  for (const Edge* e : p.world().edges)
+    if (e && (e->flags & EF_ROUNDABOUT)) ring.push_back(e);
+  CHECK(ring.size() == 4, "a ring of four roads (%zu)", ring.size());
+  CHECK(p.world().edges.count() == roads + 4, "the four arms cut, their insides gone, the ring added (%zu → %zu)", roads, p.world().edges.count());
+  int yields = 0, priority = 0, rb = 0;
+  for (const Edge* e : ring) {
+    CHECK(e->lanesF == 1 && e->lanesB == 0 && e->len > 10 && e->len < 30, "one-way, %.1f m", e->len);
+    const Node* b = e->b;
+    if (b->ctrl == CTRL_ROUNDABOUT) rb++;
+    for (const Arm* a : b->arms) {
+      if (!a->isApproach) continue;
+      if (a->edge->flags & EF_ROUNDABOUT) priority += a->role == ROLE_PRIORITY ? 1 : 0;
+      else yields += a->role == ROLE_YIELD ? 1 : 0;
+    }
+  }
+  CHECK(rb == 4 && priority == 4 && yields == 4, "the ring has priority, who comes gives way (%d junctions, %d ring, %d give way)", rb, priority, yields);
+  // anticlockwise seen from above (north up): from the east (+x) the ring goes north (−z)
+  {
+    bool ok = false;
+    for (const Edge* e : ring) {
+      const double ax = e->a->x - 1100, az = e->a->z - 1100, bx = e->b->x - 1100, bz = e->b->z - 1100;
+      if (ax > 5 && std::abs(az) < 3) ok = bz < -3 && bx < ax;
+    }
+    CHECK(ok, "driven anticlockwise");
+  }
+  // the lanes: who comes in gives way to who is on the ring
+  {
+    const Edge* r0 = ring[0];
+    const Node& n = *r0->b;
+    const Connector* onRing = nullptr;
+    const Connector* entering = nullptr;
+    for (const Connector* c : p.lanes->pathsThrough(n)) {
+      if ((c->from->edge->flags & EF_ROUNDABOUT) && (c->to->edge->flags & EF_ROUNDABOUT)) onRing = c;
+      if (!(c->from->edge->flags & EF_ROUNDABOUT) && (c->to->edge->flags & EF_ROUNDABOUT)) entering = c;
+    }
+    bool gives = false;
+    if (entering && onRing)
+      for (const Conflict& k : entering->conflicts)
+        if (k.other == onRing) gives = k.yield;
+    CHECK(onRing && entering && gives, "entering gives way to the ring");
+  }
+  CHECK(p.ed->selected && p.ed->selected->kind == "node", "a junction of the ring selected");
+  int signs = 0;
+  for (const patch::Op& o : p.ed->session.steps.back().ops)
+    if (o.op == "add" && o.k == "sign" && o.v.at("s").array.size() == 2 && o.v.at("s").array[1].str == "215") signs++;
+  CHECK(signs == 4, "205 and 215 for each road coming in (%d)", signs);
+  // the traffic drives round it
+  {
+    p.traffic->targetCount = 30;
+    if (p.traffic->crowd) p.traffic->crowd->target = 0;
+    const PlayerState player = nobody();
+    int onRing = 0;
+    for (double t = 0; t < 90; t += TDT) {
+      p.signals->update(TDT);
+      p.traffic->update(TDT, player);
+      for (const TrafficCar* car : p.traffic->cars)
+        if (car->lane && !car->conn && (car->lane->edge->flags & EF_ROUNDABOUT)) onRing++;
+    }
+    CHECK(onRing > 0, "cars drive round the ring (%d)", onRing);
+  }
+  CHECK(!p.ed->makeRoundabout(&why) && why == "already", "a junction of the ring is one already (%s)", why.c_str());
+  p.ed->undo();
+  p.settle();
+  CHECK(p.world().nodes[id] && !p.world().nodes[id]->stub && p.world().nodes[id]->arms.size() == 4 && p.world().edges.count() == roads, "undone: the junction again");
+}
+
 void texts() {
   for (const char* key : {"ed.jn.control", "ed.jn.ctl.signs", "ed.jn.ctl.rbl", "ed.jn.ctl.lights", "ed.jn.programme", "ed.jn.tab.lanes", "ed.lanes.hint", "ed.lanes.lane", "ed.lanes.arrows", "ed.lanes.centre", "ed.lanes.edge",
                           "ed.sec.applies", "ed.sec.stretch", "ed.sec.stretchHint", "ed.sec.drag", "ed.sec.trim", "ed.step.lanes", "ed.step.control", "ed.step.stretch", "ed.sig.junction"})
@@ -512,6 +589,8 @@ int main() {
   control();
   plat::localStorage().removeItem(ed::SESSION_KEY);
   stretch();
+  plat::localStorage().removeItem(ed::SESSION_KEY);
+  roundabout();
   plat::localStorage().removeItem(ed::SESSION_KEY);
   screen();
   if (failures) {

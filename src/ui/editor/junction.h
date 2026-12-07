@@ -61,6 +61,8 @@ class JunctionUi {
   // --- 2.3, lane A: the control as its own choice (signs, right before left, lights), the arrows on the lanes ---
   void control(const dom::El& into, const Node& n);
   void lanes(const dom::El& into, const Node& n);
+  /** why the junction could not be made a roundabout ('' none) – said under the control's row */
+  std::string roundaboutWhy;
   // --- 2.3, lane A: end ---
   void along(const dom::El& into, const Thing& thing, const Edge& e);
 };

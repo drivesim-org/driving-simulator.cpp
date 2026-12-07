@@ -666,5 +666,11 @@
 "ed.sec.trim":"Chodnik tylko do skrzyżowania",
 "ed.sec.atStart":"Na początku",
 "ed.sec.atEnd":"Na końcu",
-"ed.sig.junction":"Skrzyżowanie (sterowanie, pasy)"
+"ed.sig.junction":"Skrzyżowanie (sterowanie, pasy)",
+"ed.step.roundabout":"Zbudowano rondo: {what}",
+"ed.jn.rbNo.arms":"Rondo wymaga co najmniej trzech dróg.",
+"ed.jn.rbNo.short":"Jedna z dróg jest za krótka na pierścień.",
+"ed.jn.rbNo.close":"Dwie drogi dochodzą do pierścienia zbyt blisko siebie.",
+"ed.jn.rbNo.chunk":"Pierścień sięgałby do innego fragmentu mapy.",
+"ed.jn.rbNo.already":"To już jest rondo."
 }

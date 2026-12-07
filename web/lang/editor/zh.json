@@ -666,5 +666,11 @@
 "ed.sec.trim":"人行道只到路口",
 "ed.sec.atStart":"在起点",
 "ed.sec.atEnd":"在终点",
-"ed.sig.junction":"路口（控制方式、车道）"
+"ed.sig.junction":"路口（控制方式、车道）",
+"ed.step.roundabout":"已建成环岛：{what}",
+"ed.jn.rbNo.arms":"环岛至少需要三条道路。",
+"ed.jn.rbNo.short":"这里有一条道路太短，放不下环道。",
+"ed.jn.rbNo.close":"两条道路接入环道的位置太近。",
+"ed.jn.rbNo.chunk":"环道会伸入地图的另一块。",
+"ed.jn.rbNo.already":"这已经是环岛了。"
 }

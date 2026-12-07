@@ -222,10 +222,15 @@ void JunctionUi::control(const dom::El& into, const Node& n) {
   const bool fixed = n.ctrl == CTRL_MERGE || n.ctrl == CTRL_ROUNDABOUT || n.ctrl == CTRL_MAP_END;
   for (const std::string& kind : controlKinds()) {
     const char* ic = kind == "signs" ? "priority" : kind == "rbl" ? "rbl" : kind == "lights" ? "signal" : "junction";
-    // (a roundabout is shown where there is one – made or taken away it is not: its ring is a road of its own)
-    if (kind == "roundabout" && now != kind) continue;
+    // (a roundabout is made of the junction: a ring of roads of its own – it is not taken away again here, but undone)
     const dom::El b = iconButton(std::string("ed-choice ed-jn-ctl-") + kind + (now == kind ? " on" : ""), ic, t("ed.jn.ctl." + kind), "", [this, kind] {
-      host.editor->setControl(kind);
+      roundaboutWhy.clear();
+      if (kind == "roundabout") {
+        std::string why;
+        if (!host.editor->makeRoundabout(&why)) roundaboutWhy = why;
+      } else {
+        host.editor->setControl(kind);
+      }
       again();
     });
     if (fixed && now != kind) b.setAttribute("disabled", "");
@@ -233,6 +238,7 @@ void JunctionUi::control(const dom::El& into, const Node& n) {
   }
   row.append(set);
   into.append(row);
+  if (!roundaboutWhy.empty()) into.append(el("p", "ed-muted ed-jn-rbwhy", t("ed.jn.rbNo." + roundaboutWhy)));
   if (fixed) into.append(el("small", "ed-muted ed-jn-fixed", t(n.ctrl == CTRL_ROUNDABOUT ? "ed.jn.roundaboutFixed" : "ed.jn.ctlFixed")));
   // lights: their programme is changed in their own sheet
   if (now == "lights" && n.sc >= 0) {

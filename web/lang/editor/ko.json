@@ -666,5 +666,11 @@
 "ed.sec.trim":"보도는 교차로까지만",
 "ed.sec.atStart":"시작 지점",
 "ed.sec.atEnd":"끝 지점",
-"ed.sig.junction":"교차로 (통제, 차로)"
+"ed.sig.junction":"교차로 (통제, 차로)",
+"ed.step.roundabout":"회전교차로 건설: {what}",
+"ed.jn.rbNo.arms":"회전교차로에는 도로가 세 개 이상 필요합니다.",
+"ed.jn.rbNo.short":"이곳의 도로 하나가 회전 차로에 비해 너무 짧습니다.",
+"ed.jn.rbNo.close":"두 도로가 회전 차로에 너무 가깝게 만납니다.",
+"ed.jn.rbNo.chunk":"회전 차로가 지도의 다른 조각으로 넘어갑니다.",
+"ed.jn.rbNo.already":"이미 회전교차로입니다."
 }

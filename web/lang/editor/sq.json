@@ -666,5 +666,11 @@
 "ed.sec.trim":"Trotuar vetëm deri te kryqëzimi",
 "ed.sec.atStart":"Në fillim",
 "ed.sec.atEnd":"Në fund",
-"ed.sig.junction":"Kryqëzimi (rregullimi, korsitë)"
+"ed.sig.junction":"Kryqëzimi (rregullimi, korsitë)",
+"ed.step.roundabout":"U ndërtua rrethrrotullim: {what}",
+"ed.jn.rbNo.arms":"Rrethrrotullimi kërkon të paktën tri rrugë.",
+"ed.jn.rbNo.short":"Një rrugë këtu është shumë e shkurtër për unazën.",
+"ed.jn.rbNo.close":"Dy rrugë takojnë unazën shumë afër njëra-tjetrës.",
+"ed.jn.rbNo.chunk":"Unaza do të shtrihej në një pjesë tjetër të hartës.",
+"ed.jn.rbNo.already":"Është tashmë rrethrrotullim."
 }

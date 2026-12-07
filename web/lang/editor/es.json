@@ -666,5 +666,11 @@
 "ed.sec.trim":"Acera solo hasta el cruce",
 "ed.sec.atStart":"En su inicio",
 "ed.sec.atEnd":"En su final",
-"ed.sig.junction":"El cruce (regulación, carriles)"
+"ed.sig.junction":"El cruce (regulación, carriles)",
+"ed.step.roundabout":"Glorieta construida: {what}",
+"ed.jn.rbNo.arms":"Una glorieta necesita al menos tres calles.",
+"ed.jn.rbNo.short":"Una calle aquí es demasiado corta para el anillo.",
+"ed.jn.rbNo.close":"Dos calles llegan al anillo demasiado juntas.",
+"ed.jn.rbNo.chunk":"El anillo llegaría a otra parte del mapa.",
+"ed.jn.rbNo.already":"Ya es una glorieta."
 }

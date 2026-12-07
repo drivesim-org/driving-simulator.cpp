@@ -666,5 +666,11 @@
 "ed.sec.trim":"Trottoir seulement jusqu’au carrefour",
 "ed.sec.atStart":"À son début",
 "ed.sec.atEnd":"À sa fin",
-"ed.sig.junction":"Le carrefour (régime, voies)"
+"ed.sig.junction":"Le carrefour (régime, voies)",
+"ed.step.roundabout":"Giratoire construit : {what}",
+"ed.jn.rbNo.arms":"Un giratoire demande au moins trois routes.",
+"ed.jn.rbNo.short":"Une route ici est trop courte pour l’anneau.",
+"ed.jn.rbNo.close":"Deux routes rejoignent l’anneau trop près l’une de l’autre.",
+"ed.jn.rbNo.chunk":"L’anneau déborderait sur un autre morceau de la carte.",
+"ed.jn.rbNo.already":"C’est déjà un giratoire."
 }

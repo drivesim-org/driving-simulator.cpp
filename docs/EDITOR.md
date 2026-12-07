@@ -1344,8 +1344,19 @@ edits all at once). The road tool has four views of the same data:
   (`world/lanes.cpp` `parseTurns`: a lane leads only where its entry says) and the mesher paints; the traffic and the
   autopilot drive the lane graph's paths; the rule monitor reports **`laneArrow`** (minor; Zeichen 297) when the
   player leaves a junction where the arrows of the lane they came on do not point but another lane's do.
-  **Not built: a roundabout made from a junction** (or taken away) – its ring is a set of one-way roads of its own
-  with a new geometry, yield roles and cuts: a structural change the size of a slice; left for later.
+  **A roundabout** (the fourth choice; `Editor::makeRoundabout`): a ring round the junction's middle – its middle
+  line 0.6 × the widest road + 8 m out, at least 11 m – is built of ordinary structural operations in one step: each
+  road is cut where it meets the ring (`split`), its part inside goes (`del`; the junction, left without roads, goes
+  with it), and between the cuts one-way roads (`add` of kind `edge`, one lane of 4.5 m, `EF_ROUNDABOUT`, 30 km/h
+  in a town, 40 outside, a pavement on the outside in a town, the class of the most important road) are driven
+  anticlockwise; the applier's roles (`NetEdit::rolesOf`, the map build's rule) make the new junctions
+  `CTRL_ROUNDABOUT` with the ring's priority and give way for who comes in – so the lanes' conflicts, the traffic,
+  the autopilot and the rule monitor (the indicator rules of a roundabout) follow; each road coming in gets a post
+  with 205 over 215 on its right, 4 m before the ring.  Refused (said under the row): fewer than three roads, a road
+  too short for the ring or a bridge, two roads meeting the ring within 6 m of each other, a ring reaching into
+  another chunk.  Undo takes it all back.  Not built: a roundabout *taken away* (back to one junction) other than by
+  undo, a central island of its own (the ground shows inside the ring), splitter islands, more than one lane on the
+  ring.
 
 **Quick fixes** (the request's "overlapping, wrongly modelled pavement, quick and great to fix") – one-tap actions
 on a selection, each a short list of ordinary ops:

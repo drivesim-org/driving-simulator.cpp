@@ -356,6 +356,15 @@ class Editor {
    * stretch without pavement.  One step.  False: nothing of it lies in the other roads' pavements.
    */
   bool trimWalksAt(bool atB);
+  /**
+   * The selected junction becomes a roundabout: each of its roads is cut where it meets a ring round the junction's
+   * middle (its part inside goes, and so does the junction), the ring is one-way roads between the cuts, driven
+   * anticlockwise (EF_ROUNDABOUT – the applier gives the ring priority and has who comes give way), each road coming
+   * in gets a post with 205 and 215.  One step.  False (`why`): 'arms' – fewer than three roads; 'short' – a road too
+   * short for the ring; 'close' – two roads too close together on the ring; 'chunk' – the ring would reach into
+   * another piece of the network; 'already' – it is one.
+   */
+  bool makeRoundabout(std::string* why = nullptr);
   // --- 2.3, lane A: end ---
 
  private:

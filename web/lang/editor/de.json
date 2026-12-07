@@ -666,5 +666,11 @@
 "ed.sec.trim":"Gehweg nur bis zur Kreuzung",
 "ed.sec.atStart":"An ihrem Anfang",
 "ed.sec.atEnd":"An ihrem Ende",
-"ed.sig.junction":"Die Kreuzung (Regelung, Fahrstreifen)"
+"ed.sig.junction":"Die Kreuzung (Regelung, Fahrstreifen)",
+"ed.step.roundabout":"Kreisverkehr gebaut: {what}",
+"ed.jn.rbNo.arms":"Ein Kreisverkehr braucht mindestens drei Straßen.",
+"ed.jn.rbNo.short":"Eine Straße hier ist zu kurz für den Ring.",
+"ed.jn.rbNo.close":"Zwei Straßen treffen zu dicht beieinander auf den Ring.",
+"ed.jn.rbNo.chunk":"Der Ring würde in ein anderes Kartenstück reichen.",
+"ed.jn.rbNo.already":"Das ist schon ein Kreisverkehr."
 }

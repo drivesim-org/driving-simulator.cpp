@@ -666,5 +666,11 @@
 "ed.sec.trim":"Vỉa hè chỉ đến giao lộ",
 "ed.sec.atStart":"Ở đầu đường",
 "ed.sec.atEnd":"Ở cuối đường",
-"ed.sig.junction":"Giao lộ (điều khiển, làn)"
+"ed.sig.junction":"Giao lộ (điều khiển, làn)",
+"ed.step.roundabout":"Đã xây vòng xuyến: {what}",
+"ed.jn.rbNo.arms":"Vòng xuyến cần ít nhất ba con đường.",
+"ed.jn.rbNo.short":"Một con đường ở đây quá ngắn cho vòng.",
+"ed.jn.rbNo.close":"Hai con đường gặp vòng quá gần nhau.",
+"ed.jn.rbNo.chunk":"Vòng sẽ lấn sang một phần khác của bản đồ.",
+"ed.jn.rbNo.already":"Đây đã là vòng xuyến."
 }

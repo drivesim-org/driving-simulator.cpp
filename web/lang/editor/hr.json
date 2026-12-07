@@ -666,5 +666,11 @@
 "ed.sec.trim":"Nogostup samo do raskrižja",
 "ed.sec.atStart":"Na početku",
 "ed.sec.atEnd":"Na kraju",
-"ed.sig.junction":"Raskrižje (regulacija, trakovi)"
+"ed.sig.junction":"Raskrižje (regulacija, trakovi)",
+"ed.step.roundabout":"Izgrađen kružni tok: {what}",
+"ed.jn.rbNo.arms":"Kružni tok treba barem tri ceste.",
+"ed.jn.rbNo.short":"Jedna je cesta prekratka za prsten.",
+"ed.jn.rbNo.close":"Dvije ceste dolaze na prsten preblizu jedna drugoj.",
+"ed.jn.rbNo.chunk":"Prsten bi sezao u drugi dio karte.",
+"ed.jn.rbNo.already":"To je već kružni tok."
 }

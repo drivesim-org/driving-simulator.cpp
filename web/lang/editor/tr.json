@@ -666,5 +666,11 @@
 "ed.sec.trim":"Kaldırım yalnızca kavşağa kadar",
 "ed.sec.atStart":"Başında",
 "ed.sec.atEnd":"Sonunda",
-"ed.sig.junction":"Kavşak (düzen, şeritler)"
+"ed.sig.junction":"Kavşak (düzen, şeritler)",
+"ed.step.roundabout":"Dönel kavşak yapıldı: {what}",
+"ed.jn.rbNo.arms":"Dönel kavşak için en az üç yol gerekir.",
+"ed.jn.rbNo.short":"Buradaki bir yol halka için çok kısa.",
+"ed.jn.rbNo.close":"İki yol halkaya birbirine çok yakın bağlanıyor.",
+"ed.jn.rbNo.chunk":"Halka haritanın başka bir parçasına taşar.",
+"ed.jn.rbNo.already":"Burası zaten dönel kavşak."
 }
