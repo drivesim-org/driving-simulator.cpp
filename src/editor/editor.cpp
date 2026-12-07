@@ -303,6 +303,12 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
       }
     }
     // --- lane A (R2): end ---
+    // --- lane H (N7): a world rule came or went – every road it may reach is made anew (editor/tools/rules_edit.cpp) ---
+    if (o.op == "rule" || (o.op == "del" && kind == "rule")) {
+      ruleCameOrWent(o, tiles);
+      continue;
+    }
+    // --- lane H: end ---
     // --- lane C (R3): a junction's record changed (its arms' roles, stop lines, corners): it comes with the roads of its arms ---
     if (kind == "node" && o.op == "set" && host_.map) {
       const World& w = host_.map->world;
@@ -430,6 +436,8 @@ void Editor::maskBakedTiles() {
 // --- lane A (R1): the regenerator of the roads' picture, told which paint patches take away ---
 void Editor::makeRoads() {
   roads_ = std::make_unique<RoadRegen>(host_.tiles, host_.map->world);
+  // (lane H, N7: the verges as the world rules have them)
+  roads_->verges = [this](const Edge& e) { return ruleVerges(e); };
   roads_->paintGone = [this](const std::string& key) {
     std::vector<std::array<double, 3>> out;
     if (!host_.tiles || !host_.patches) return out;

@@ -374,3 +374,12 @@
 .ed-btn.ed-finding-fix.ed-first { background: var(--accent); color: #111; }
 .ed-findings-here { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .ed-findings-here > h4 { margin: 0; font-size: 15px; }
+/* --- lane H (N7): world rules --- */
+.ed-outlines circle.pin.rule { fill: #3fb6ff; stroke: #111; stroke-width: 2; }
+.ed-rule > h4 { margin: 0; font-size: 16px; }
+.ed-rule-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.ed-rule-item > .ed-words { font-size: 15px; overflow-wrap: anywhere; }
+.ed-rule-draft { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ed-rule-now { min-width: 88px; text-align: center; font-size: 17px; }
+.ed-rule-changes { font-size: 15px; }
+/* --- lane H: end --- */

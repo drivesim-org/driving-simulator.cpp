@@ -108,6 +108,9 @@ const Drawing DRAWINGS[] = {
     {"findings", "<path d='M9 3h6v3H9z'/><path d='M9 4.5H6v16.5h12V4.5h-3'/><path d='M12 9.5v5'/><path d='M12 17.5h.01' stroke-width='3'/>"},
     {"fix", "<path d='M14.5 4.5a4.5 4.5 0 0 0-5.6 5.6L3.5 15.5l5 5 5.4-5.4a4.5 4.5 0 0 0 5.6-5.6l-2.9 2.9-2.6-.6-.6-2.6 3.1-2.7z'/>"},
     // --- lane D: end ---
+    // --- lane H (N7): world rules (a globe with a ruler under it) ---
+    {"rules", "<circle cx='12' cy='10' r='7'/><path d='M5 10h14M12 3c-2.5 2-2.5 12 0 14M12 3c2.5 2 2.5 12 0 14'/><path d='M3 21h18M7 21v-2M11 21v-2M15 21v-2M19 21v-2'/>"},
+    // --- lane H: end ---
 };
 
 }  // namespace

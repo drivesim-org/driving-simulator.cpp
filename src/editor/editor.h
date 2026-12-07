@@ -16,6 +16,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -296,6 +297,24 @@ class Editor {
   bool changeRoads(const std::function<Json(const Thing& road)>& change);
   // --- lane A (R2): end ---
 
+  // --- lane H (N7): world rules (editor/tools/rules_edit.cpp, patch/worldrules.h) ---
+  /** The world rules in force: those of every patch in use and of the work in progress. */
+  const patch::WorldRules& worldRules() const;
+  /**
+   * A new rule (one step): its key (patch::ruleDefs), its value, where it holds.  What it reaches in the loaded world
+   * is made anew.  False: no such rule, a value it cannot have, an area that is not there.
+   */
+  bool addRule(const std::string& key, double value, const patch::RuleScope& in);
+  /** A rule in force ("<patch id>:<its id>") gets another value – written anew, one step.  False: no such rule, the same value. */
+  bool setRule(const std::string& p, double value);
+  /** … is taken away (one step). */
+  bool removeRule(const std::string& p);
+  /** What a rule as it would be changes in the loaded world: one place per road whose value it changes. */
+  std::vector<patch::RulePlace> rulePreview(const std::string& key, double value, const patch::RuleScope& in) const;
+  /** The verges of a road as the rules have them (beside no pavement, behind a pavement – RoadRegen::verges). */
+  std::array<double, 2> ruleVerges(const Edge& e) const;
+  // --- lane H: end ---
+
   // --- lane C (R3): junctions and what lies along a road (editor/tools/junction_edit.cpp, editor/tools/junction.h) ---
   /** A junction becomes the selection (kind 'node'); false: it is not loaded, or it is only the end of a loaded road. */
   bool selectJunction(int node);
@@ -374,6 +393,8 @@ class Editor {
   std::vector<std::array<double, 2>> netPlaces_;
   Task<void> regenWide(std::vector<int> edges, bool shows);
   // --- lane A (R2): end ---
+  /** (lane H, N7) a world rule came or went (its `rule`, or the `del` of it): the roads it may reach are queued, the tiles of its lamps noted */
+  void ruleCameOrWent(const patch::Op& o, std::set<std::string>& tiles);
   /** (lane C) a stored patch into or out of the map's set – the work in progress stays the last to apply – and what it touches made anew */
   void usePatch(const std::shared_ptr<patch::PatchDoc>& doc, bool on);
 };

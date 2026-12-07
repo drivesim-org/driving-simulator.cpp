@@ -73,6 +73,10 @@ class RoadRegen {
    * roads' paint leaves it out there as well – the baked paint is masked there anyway.  Null: none is taken away.
    */
   std::function<std::vector<std::array<double, 3>>(const std::string& key)> paintGone;
+  // --- lane H (N7): world rules ---
+  /** the verges of a road as the world rules have them (worldgen/roadmesh.h RoadMeshOptions::verges; null: the map's build's) */
+  std::function<std::array<double, 2>(const Edge& e)> verges;
+  // --- lane H: end ---
   /** The paint taken away changed: the tile's paint made anew is put in again without it. */
   void repaint(const std::string& key);
   /** Nothing is made anew any more: the tiles are as their files have them. */

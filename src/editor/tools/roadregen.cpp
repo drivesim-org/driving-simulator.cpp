@@ -226,6 +226,7 @@ void RoadRegen::after() {
   made_ = std::make_unique<gen::TileSet>(gridStart(gx0_, TILE), gridStart(gz0_, TILE), gridStart(gx1, TILE), gridStart(gz1, TILE), TILE);
   gen::RoadMeshOptions opt;
   if (tiles_) opt.ground = [this](double x, double z) { return tiles_->heightAt(x, z); };
+  opt.verges = verges;  // (lane H, N7)
   gen::RoadMesher mesher(world_, *made_, std::move(opt));
   // (in the order of the map's build: the roads, the junctions, the markings, the crossings)
   // a road is meshed where both its junctions are whole – at the rim of what is loaded its ends are not known

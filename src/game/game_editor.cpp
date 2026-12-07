@@ -55,6 +55,7 @@
 #include "ui/editor/findings.h"  // (lane D, R6)
 #include "platform/plat.h"
 #include "ui/editor/areas.h"
+#include "ui/editor/rules.h"  // (lane H, N7)
 #include "ui/editor/collision.h"
 #include "ui/editor/library.h"
 #include "ui/editor/pattern.h"
@@ -114,6 +115,8 @@ struct EditorMore {
   std::shared_ptr<ed::PatternsUi> patterns;
   /** (lane D, R6) the findings of the validation */
   std::shared_ptr<ed::FindingsUi> findings;
+  /** (lane H, N7) the world rules */
+  std::shared_ptr<ed::RulesUi> rules;
 };
 std::unordered_map<const Game*, std::weak_ptr<EditorMore>>& editorMores() {
   static auto* all = new std::unordered_map<const Game*, std::weak_ptr<EditorMore>>();
@@ -250,6 +253,8 @@ bool Game::canEdit() {
 void Game::editorOwnPatches(MapLoader& map, patch::PatchSet& set) {
   // (lane C, S7: prices, set routes and road-works sites of the patches of this map)
   if (app.patches && app.patches.get() == &set) contentHooks(app.patches);
+  // (lane H, N7: the street lamps of the tiles are laid along this world's roads where a world rule says another spacing)
+  if (app.patches && app.patches.get() == &set) app.patches->rulesWorld = [this]() -> const World* { return app.world; };
   if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
   // (lane C: "Use my patches while playing" off – the stored ones stay out; the work in progress is seen in any case)
   if (settings.editorUseMine) patchStore->addTo(set, app.regionId);
@@ -460,6 +465,22 @@ void Game::enterEditor(double x, double y, double z) {
       more->findings = std::make_shared<ed::FindingsUi>(std::move(fh));
     }
     shell.panels["findings"] = [more](const dom::El& into) { more->findings->panel(into); };
+    // --- lane H (N7): world rules – the sheet of the panel More, its marks on the picture ---
+    {
+      ed::RulesHost rh;
+      rh.editor = editor.get();
+      rh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      rh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      rh.goTo = [this](double gx, double gz) {
+        if (editorShell) editorShell->lookAt(gx, gz);
+      };
+      more->rules = std::make_shared<ed::RulesUi>(std::move(rh));
+    }
+    shell.more.push_back(ed::ShellMore{"rules", "ed.rules.title", [this] { editorShell->openPanel("rules"); }});
+    shell.panels["rules"] = [more](const dom::El& into) { more->rules->panel(into); };
+    // --- lane H: end ---
     shell.barExtra = [more] { return more->findings->barButton(); };
     shell.inspectors["node"] = [more](const dom::El& into, const ed::Thing& thing) {
       more->junctions->inspector(into, thing);
@@ -603,6 +624,7 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : more->data->outlines()) all.push_back(std::move(o));
       for (ed::ShellOutline& o : more->coll->outlines()) all.push_back(std::move(o));  // (lane F)
       for (ed::ShellOutline& o : more->findings->outlines()) all.push_back(std::move(o));  // (lane D, R6)
+      for (ed::ShellOutline& o : more->rules->outlines()) all.push_back(std::move(o));  // (lane H, N7)
       return all;
     };
     shell.inspectorExtra = [this, more](const dom::El& into, const ed::Thing& thing) {
