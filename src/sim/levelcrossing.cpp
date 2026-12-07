@@ -54,6 +54,19 @@ LevelCrossings::LevelCrossings(World& world, Traffic& road) : world(world), road
 
 LevelCrossings::~LevelCrossings() = default;
 
+std::optional<double> LevelCrossings::tracksEnd(const Lane& lane) const {
+  const auto it = byEdge.find(lane.edge->id);
+  if (it == byEdge.end()) return std::nullopt;
+  std::optional<double> out;
+  for (const LevelCrossing* c : it->second) {
+    const double e = along(lane, exitOf(*c, lane.dir));
+    // (a crossing of this edge that lies on this lane's stretch of it)
+    if (along(lane, entryOf(*c, lane.dir)) > lane.len || e < 0) continue;
+    if (!out || e > *out) out = e;
+  }
+  return out;
+}
+
 const std::vector<LevelCrossing*>* LevelCrossings::on(const Edge& edge) const {
   const auto it = byEdge.find(edge.id);
   return it == byEdge.end() ? nullptr : &it->second;

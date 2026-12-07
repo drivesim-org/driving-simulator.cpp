@@ -576,6 +576,12 @@ class Traffic {
   double wayYaw(TrafficCar& car, double h);
   /** Is a car inside the junction on a path that crosses or joins connector `c` ahead of its conflict point? */
   bool boxBlocked(Connector& c);
+  /**
+   * (2.3.0) May `car`, `dist` metres before the line at the end of `lane`, go on there without waiting – its light not
+   * red, nobody it has to give way to coming (Traffic::mayEnter for each way on)?  Asked before tracks that lie just
+   * in front of that line: nobody stops on the rails (§ 19 Abs. 3 StVO).
+   */
+  bool wayOnFree(TrafficCar& car, Lane& lane, double dist, const PlayerState& player, bool impatient);
   bool junctionEmpty(Connector& c);
 
   // --- pedestrians (src/sim/pedestrians) ---------------------------------------

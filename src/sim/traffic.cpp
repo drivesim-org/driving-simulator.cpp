@@ -1452,6 +1452,18 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
         if (care >= 0 && car.v > care) acc = jsMin(acc, (care - car.v) / 0.5);
       }
       if (mustStop && distToLine > -1.5) stopDist = jsMax(0, distToLine);
+      // (2.3.0) tracks just behind this junction, too close before the next line to stand between the two (a tram in
+      // the middle of a dual carriageway, the gap in it hardly a car long): it waits here, not on the rails, until it
+      // may go on over the next junction too – § 19 Abs. 3 StVO; a tram stood a minute behind a car waiting there
+      if (!mustStop && levelCrossings && next->to && distToLine > -1.5 && distToLine < 28) {
+        Lane& after = *next->to;
+        const std::optional<double> te = levelCrossings->tracksEnd(after);
+        if (te && after.len - *te < car.length + 1 &&
+            !wayOnFree(car, after, jsMax(distToLine, 0) + next->len + after.len, player, car.yieldWait > 10 + static_cast<double>(car.id % 7))) {
+          stopDist = jsMin(stopDist, jsMax(0, distToLine));
+          yieldingNow = true;
+        }
+      }
     }
     if (yieldingNow && car.v < 0.5) car.yieldWait += dt;
     else if (!yieldingNow) car.yieldWait = 0;
@@ -1755,6 +1767,21 @@ double Traffic::wayYaw(TrafficCar& car, double h) {
   if (on) tmp2 = samplePolyline(on->pl, car.s + h - l->len, tmp2);
   else tmp2 = lanePoint(*l, car.s + h, tmp2);
   return chordYaw(ax, az, tmp2.x, tmp2.z);
+}
+
+bool Traffic::wayOnFree(TrafficCar& car, Lane& lane, double dist, const PlayerState& player, bool impatient) {
+  if (!lane.to || !lane.armTo) return true;
+  const Node& node = *lane.to;
+  const Arm& arm = *lane.armTo;
+  if (arm.sg >= 0 && node.sc >= 0) {
+    const int st = signals.get(node.sc, arm.sg);
+    if (st == SIG_RED || st == SIG_RED_AMBER || st == SIG_AMBER) return false;
+  }
+  for (Connector* c : lane.out) {
+    if (node.arms.size() <= 2 && c->conflicts.empty()) continue;
+    if (boxBlocked(*c) || !mayEnter(car, *c, dist, player, impatient)) return false;
+  }
+  return true;
 }
 
 bool Traffic::boxBlocked(Connector& c) {
