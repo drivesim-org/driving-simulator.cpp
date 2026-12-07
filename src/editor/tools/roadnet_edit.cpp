@@ -781,6 +781,13 @@ Task<void> Editor::regenWide(std::vector<int> ids, bool shows) {
     if (host_.netChanged) host_.netChanged();
   }
   netBusy--;
+  // (2.3, lane A: what the step made, now that the world has it)
+  if (!selected && !pendingSelect_.empty()) {
+    patch::Ref r = pendingSelect_;
+    if (r.n < 0 && !r.p.empty() && host_.patches) r.n = host_.patches->madeNet(r.k, r.p);
+    reselect(r);
+    pendingSelect_ = patch::Ref();
+  }
   if (selected && selected->kind == "edge") {
     reselect(patch::Ref(selected->ref));
     reselectOthers();

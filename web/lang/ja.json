@@ -2650,5 +2650,7 @@
 "transitLinesTram":"路面電車",
 "transitLinesBus":"バス",
 "transitLinesNone":"この地図には路面電車やバスの路線がありません。",
-"qVeryLow":"最低"
+"qVeryLow":"最低",
+"v.laneArrow.title":"車線の矢印に反して曲がった",
+"v.laneArrow.why":"車線に描かれた矢印には従う義務があります。交差点の手前で、行きたい方向を示す矢印の車線に入ってください。"
 }

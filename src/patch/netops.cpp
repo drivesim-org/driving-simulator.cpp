@@ -832,6 +832,9 @@ void NetEdit::finish() {
 namespace fs::patch {
 
 namespace {
+/** the first number of the lights patches make (2.3, lane A) */
+int madeSignalsFrom(int mapNodes) { return std::max(4096, mapNodes / 50); }
+
 std::string madeKey(const PatchDoc& d, const Op& o, size_t index) { return d.id + ":" + (o.id.empty() ? "#" + std::to_string(index) : o.id); }
 }  // namespace
 
@@ -839,6 +842,9 @@ void PatchSet::numberNet() {
   netMadeIds_.clear();
   if (firstEdge < 0 || firstNode < 0) return;
   int edges = firstEdge, nodes = firstNode;
+  // (2.3, lane A: lights a patch makes – numbers after every controller the map can have: a map has far fewer lights
+  // than junctions – the map of northern Hesse 911 for 237 615 –, and the same number in every chunk)
+  int signals = madeSignalsFrom(firstNode);
   for (const Loaded& l : patches) {
     const PatchDoc& d = *l.doc;
     for (size_t oi = 0; oi < d.ops.size(); oi++) {
@@ -851,6 +857,8 @@ void PatchSet::numberNet() {
         netMadeIds_["e:" + p] = edges++;
         if (!o.v.at("a").isObject()) netMadeIds_["n:" + p + ".a"] = nodes++;
         if (!o.v.at("b").isObject()) netMadeIds_["n:" + p + ".b"] = nodes++;
+      } else if (o.op == "add" && o.k == "signal") {
+        netMadeIds_["s:" + p] = signals++;
       }
     }
   }
@@ -858,14 +866,14 @@ void PatchSet::numberNet() {
 
 int PatchSet::madeNet(const std::string& kind, const std::string& p) {
   index();
-  const auto it = netMadeIds_.find((kind == "node" ? "n:" : "e:") + p);
+  const auto it = netMadeIds_.find((kind == "node" ? "n:" : kind == "signal" ? "s:" : "e:") + p);
   return it == netMadeIds_.end() ? -1 : it->second;
 }
 
 Ref PatchSet::madeNetRef(const std::string& kind, int n) {
   index();
   Ref r;
-  const std::string prefix = kind == "node" ? "n:" : "e:";
+  const std::string prefix = kind == "node" ? "n:" : kind == "signal" ? "s:" : "e:";
   for (const auto& [k, id] : netMadeIds_)
     if (id == n && k.rfind(prefix, 0) == 0) {
       r.k = kind;
@@ -883,6 +891,37 @@ void PatchSet::applyStructure(NetEdit& ne, const At& at, const PatchDoc& d, cons
   std::string r;
   bool conflict = false;
   std::string why;
+  // --- 2.3, lane A: lights for a junction (editor/tools/turns.h) – the controller comes into the chunk of its junction ---
+  if (o.op == "add" && o.k == "signal") {
+    const int id = made("s:" + p);
+    if (id < 0) {
+      mark(at, OpState::Unsupported, "the map does not say how many junctions it has");
+      return;
+    }
+    const int n = nodeOf(refFromJson(o.v.at("node")));
+    NodeJson* nd = n >= 0 ? ne.node(n) : nullptr;
+    if (!nd) {
+      if (here) mark(at, OpState::Orphaned, "no such junction is there");
+      return;
+    }
+    SignalControllerJson rec;
+    {
+      Json v = o.v;
+      if (v.isObject()) v.object.erase("node");
+      jsonParse(v.stringify(), rec);
+    }
+    bool have = false;
+    for (auto& entry : ne.chunk.signals)
+      if (entry.first == id) {
+        entry.second = rec;
+        have = true;
+      }
+    if (!have) ne.chunk.signals.emplace_back(id, std::move(rec));
+    nd->sc = id;
+    mark(at, OpState::Applied);
+    return;
+  }
+  // --- 2.3, lane A: end ---
   if (o.op == "add") {
     const int id = made("e:" + p);
     if (id < 0) {
