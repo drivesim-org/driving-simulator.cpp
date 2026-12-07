@@ -885,6 +885,31 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
   ways along the road the things stand at (the nearest centre line within 40 m), as far as that one road goes between
   its junctions, each as far from the middle as the original and turned with the road – across the road turned
   round. Not over a junction into the next road, and no snapping of a pasted copy to a road's direction.
+- **Patterns (B5, 2.3.0, lane F;** `src/editor/tools/pattern.{h,cpp}`, `src/ui/editor/pattern.{h,cpp}`, the area tool of
+  `ui/editor/library.cpp`; `tests/editor_patterns_test.cpp`, `tests/game_editor_collision_test.cpp`**):**
+  - *Fill an area* ("Add" → "Fill an area"; the wood's tool generalised – "Wood in an area" is the same tool with
+    trees): what goes in – a street lamp, a mirror, a bollard, a bench, a bin, a parked car, a tree, or the copy –,
+    how far apart, in rows or scattered, and in rows how far each lies off its point (exactly / a little / much: 0,
+    15 %, 35 % of the spacing) and how the rows are turned (15° a step; each thing turned with them). `fillPlaces`
+    lays a grid in the outline's own frame, centred in its box; scattered is the wood's `treePlaces`. None on a road
+    (but cars). Plain `add`s, at most 3 000 a step.
+  - *Mirror* (the inspector of several things): across the middle of the road they stand at (the nearest centre line
+    within 40 m) – else the north–south line through their middle –, in place (`set` of x, z, yaw; del + add into
+    another tile) or as copies; the facing is mirrored as a mirror does it (a bench facing the road on this side faces
+    it from the other).
+  - *A road's cross-section onto the other roads selected* (several roads: the road's inspector, "This cross-section
+    onto the other roads"): lane A's model – `sectionOf` / `sectionChange` / `turned` (a road running the other way
+    gets it turned) – through `Editor::changeRoads`, one step, the junctions follow as for the strip.
+  - *A building's facade onto the others selected* (several buildings, the one selected first is the source): windows
+    by rule, the walls' style and colour, the roof's style and colour, steps, and door, balconies, shop front on the
+    same wall (by its place in the outline) at the same share of its length – where the wall is long enough. A
+    building of the map changed for the first time gets its whole record (as `changeBuilding`).
+  - *Stamps*: "Keep as a stamp" (several things, or one: a name – the only place that asks for the keyboard) keeps the
+    placed things and the collision shapes round their middle in `fahrsim2.editor.stamps` on the device; "Add" lists
+    them, a stamp pressed is the copy's tool (put down at every tap, turned in its bar); "More" → "Stamps": put down,
+    delete. Stamps are the player's, not part of a patch (what is put down is).
+  - *Not yet:* stamps in `plat::blobs()` and in the asset library (B4), a patterned row of houses, fill along a
+    road's side only ("repeat along the road" does it for one row).
 - **Things here** (the magnifying glass in the bar): what stands within 150 m of the place looked at, the nearest first, by kind with counts; a
   row pressed selects the thing and moves the view to it; "select all of these".
 - **Parked cars**: the tile's cars are a list (`UnpackedTile::parkedCars()`, from the sections `parked`/`parkedK`)
@@ -1543,6 +1568,36 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   door, **balconies** (width, depth, floor), shop fronts – the facts model of `observed-facades.json`. **Collision**:
   the Collision layer shows every ring and segment; per object "has collision" on/off, add a box/ring/segment by
   drawing, delete one by tapping it.
+  **As built (B3, 2.3.0, lane F;** `src/editor/tools/collision.{h,cpp}`, `src/ui/editor/collision.{h,cpp}`,
+  `tests/editor_collision_test.cpp`, `tests/game_editor_collision_test.cpp`**):**
+  - *The switch of a thing:* `{"op":"set","t":<ref>,"v":{"col":0},"was":{"col":1}}` on a sign, a small thing, a tree, a
+    parked car, a building, or a wall of the tile's own (`collSeg`; ref `{"k":"wall","tile","n","at":[its middle],
+    "len"}` – found again after a rebuild by a middle within 1.5 m and a length within a quarter, one only). The
+    applier keeps the switches of the lists' things beside the lists (`PatchSet::collision(tile)` → `TileCollision`:
+    the `ed`s without collision, the walls' switches in order, the shapes); "col" is no member of the record – a
+    thing without collision says `"col": 0` in its editor record (`pick.cpp`), so a copy or a move into another tile
+    (del + add) takes it along (`add` with `"col": 0`). A building's switch is a `set` the buildings' code passes over
+    (`remadeBuildings` ignores a `set` of "col" alone: it is not made anew); `bakedRings` leaves its outline out.
+  - *Shapes of a patch's own* (kind `collider`, `patch::CollShape`): `add` with `{x, y?, z, yaw, shape: box|cyl, w, l,
+    h, of?}` – a box's four sides go into the collider as walls, a cylinder as a post (`shapePrims`); named by
+    `p` = `<patch>:<id>`; `set` changes members, `del` takes it away, a move into another tile is del + add.
+  - *Who obeys at once:* `Game::onTile` (shared, marked lane F) makes the tile's collisions with the switches and
+    shapes – the vehicle, the forklift, a car put down, the people on foot (`circleBlocked`) –; a shape standing on a
+    carriageway is also an obstacle standing for good for the traffic and the cyclists (`RoadEvents::placed`, by
+    tile, given out in `withBlocks`: cars go round or wait as for a parked car). A step re-announces the tile
+    (`Editor::regen`: kinds `collider`, `wall`), so all of it follows at once, and with undo.
+  - *The layer "Collision"* (Layers; off until asked for – the editor's start hides it, leaving keeps it as it was):
+    within 90 m of the place looked at, as lines over the picture (`collisionNear`): red what collides – outlines,
+    walls, the posts of things –, grey and dashed what is switched off, cyan the shapes of patches. A tap selects a
+    shape (inside it or near its outline) or a wall (`collisionAt`); things and buildings are picked as ever.
+  - *Screens:* the inspector of a thing / a building: "Collision on/off" and "Put a box round it" (`shapeRound`: a
+    post's, a trunk's, a bench's, a car's, a building's outline's box); several selected: "On for all" / "Off for
+    all"; "Add": "Invisible barrier" (a box 3 m × 0.4 m) and "Invisible post", put where one taps next; the inspector
+    of a shape: box / cylinder, width (diameter), length, height (± ¼ m, ½ m from a metre), turned 15°, "Move" (where
+    one taps next), delete; of a wall: its switch and its length. `patch::describe` names the need `collision`.
+  - *Not yet:* rings and segments drawn as new shapes (only boxes and cylinders), a shape that follows the thing it
+    was put round when that thing moves (it stands where it was put), a shape's height in the collider (the
+    collider knows a foot and ±2.6 m, not a top), dragging a shape's corners.
 - **Terrain.** Brushes in the Top/Orbit camera: raise/lower, smooth, flatten to a height, ramp between two points,
   and "**mountain**": pick a centre, a radius and a height (a cone/dome/ridge profile with noise and a seed) – a
   preview mesh first, applied on release as `raster` deltas over the tiles it covers. Options: roads keep their
@@ -1824,9 +1879,9 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **T1 Bake tool, stage 1** | `fs_bake`: attributes, lists, rasters, masks, regenerated roads → a modified part; the port **reads** modified parts (the 2.2-list item "version picker / map parts" in its minimal form) | L | R1, S5 | 2.3.0 |
 | **B1 Buildings** | pick by ring, move/rotate/scale with facades re-laid, delete, colours/styles, roof types and forms, new house from a footprint on the picture | L | F, `worldgen/buildings` | 2.4.0 |
 | **B2 Facades** | wall view: windows (grid, sizes), doors, steps, balconies, shop fronts | M–L | B1 | 2.4.0 |
-| **B3 Collision** | Collision layer, per-object on/off, add/delete shapes | S–M | F | 2.4.0 |
+| **B3 Collision** ✔ (5.8 "As built (B3)") | Collision layer, per-object on/off, add/delete shapes | S–M | F | 2.4.0 → 2.3.0 |
 | **B4 Assets** | `.glb` loader, texture import, licences, library, place / replace model and texture, stamps, Poly Haven (link + import; API panel if allowed) | L | F | 2.4.0 |
-| **B5 Patterns** | fill area, mirror, copy cross-section / facade to selection, named stamps | M | S3 | 2.4.0 |
+| **B5 Patterns** ✔ (4.8 "Patterns (B5)") | fill area, mirror, copy cross-section / facade to selection, named stamps | M | S3 | 2.4.0 → 2.3.0 |
 | **N1 New roads** | draw roads and **autobahn** (dual carriageway presets, ramps, merges), new junctions with generated control (`control`, `signs`, `elevation` translated), route overlay for new edges | L–XL | R1, R3 | 2.5.0 |
 | **N2 Bridges and tunnels** | bridge decks and ramps as handles, fix/place bridges; tunnels: portals, tube, an opening in the terrain mesh | L | N1 | 2.5.0 |
 | **N3 Rails** | track drawing, switches, single ↔ double, level crossings, fix rails on bridges | L | R1 | 2.5.0 |

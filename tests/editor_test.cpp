@@ -642,11 +642,12 @@ void screen() {
   CHECK(ed.selected->record.at("kind").number == 1 && shell.inspector.querySelectorAll(".ed-choice")[1].matches(".on"), "a conifer now");
   shell.layersBtn.click();
   std::vector<El> layers = shell.panel.querySelectorAll(".ed-check");
-  CHECK(layers.size() == 6 && layers[2].dataset("layer") == "trees" && layers[2].getAttribute("aria-pressed") == "true", "the layers");
-  if (layers.size() == 6) layers[2].click();
+  // (lane F, B3: the Collision layer is the seventh – off until asked for)
+  CHECK(layers.size() == 7 && layers[2].dataset("layer") == "trees" && layers[2].getAttribute("aria-pressed") == "true" && layers[6].dataset("layer") == "collision" && layers[6].getAttribute("aria-pressed") == "false", "the layers");
+  if (layers.size() == 7) layers[2].click();
   CHECK(!ed.layerShown("trees") && !ed.selected && shell.inspector.hidden(), "trees hidden");
   layers = shell.panel.querySelectorAll(".ed-check");
-  if (layers.size() == 6) {
+  if (layers.size() == 7) {
     CHECK(layers[2].getAttribute("aria-pressed") == "false", "the panel says so");
     layers[2].click();
   }

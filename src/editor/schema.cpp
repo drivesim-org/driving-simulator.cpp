@@ -84,7 +84,9 @@ const Tables& tables() {
                   typed("f&16", "ed.prop.lit", PropType::Toggle),
                   // (lane C, S7: road works on this road – "always": a road-works site placed here)
                   choice("rw", "ed.prop.works", {{1, "ed.sig.out.usual"}, {0, "ed.sig.out.never"}, {5, "ed.sig.out.more"}, {1000, "ed.works.always"}})};
-    made->layers = {{"signs", "ed.layer.signs"}, {"objects", "ed.layer.objects"}, {"trees", "ed.layer.trees"}, {"cars", "ed.layer.cars"}, {"roads", "ed.layer.roads"}, {"buildings", "ed.layer.buildings"}};
+    made->layers = {{"signs", "ed.layer.signs"}, {"objects", "ed.layer.objects"}, {"trees", "ed.layer.trees"}, {"cars", "ed.layer.cars"}, {"roads", "ed.layer.roads"}, {"buildings", "ed.layer.buildings"},
+                    // (lane F, B3: what collides, drawn as lines – off until it is asked for)
+                    {"collision", "ed.layer.collision"}};
     return made;
   }();
   return *t;

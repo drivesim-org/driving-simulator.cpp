@@ -10,6 +10,7 @@
 #include "core/geom.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/building.h"
+#include "editor/tools/collision.h"
 #include "editor/tools/road.h"
 #include "render/props.h"
 #include "ui/mapreport.h"
@@ -36,6 +37,11 @@ patch::Ref listRef(const char* kind, const std::string& tile, int32_t ed, double
   r.at = {round2(x), round2(z)};
   r.code = code;
   return r;
+}
+
+/** (lane F, B3) a thing without collision says so in its record ("col": 0) – a copy or a move takes it along */
+void noteCollision(Thing& t, const patch::PatchSet* patches) {
+  if (collisionOff(patches, t.tile, t.kind, t.ed)) t.record.set("col", Json(0));
 }
 
 template <class T>
@@ -78,6 +84,7 @@ Thing signThing(const LoadedTile& tile, size_t i, const patch::PatchSet* patches
   t.tile = tile.key;
   t.ed = s.ed;
   t.ref = listRef("sign", tile.key, s.ed, s.x, s.z, t.label, patches);
+  noteCollision(t, patches);
   return t;
 }
 
@@ -93,6 +100,7 @@ Thing objectThing(const LoadedTile& tile, size_t i, const patch::PatchSet* patch
   t.tile = tile.key;
   t.ed = o.ed;
   t.ref = listRef("object", tile.key, o.ed, o.x, o.z, o.k, patches);
+  noteCollision(t, patches);
   return t;
 }
 
@@ -114,6 +122,7 @@ Thing treeThing(LoadedTile& tile, size_t i, const patch::PatchSet* patches) {
   t.tile = tile.key;
   t.ed = i < tile.data.treeIds.size() ? tile.data.treeIds[i] : patch::ED_UNKNOWN;
   t.ref = listRef("tree", tile.key, t.ed, v[0], v[2], "", patches);
+  noteCollision(t, patches);
   return t;
 }
 
@@ -138,6 +147,7 @@ Thing carThing(LoadedTile& tile, size_t i, const patch::PatchSet* patches) {
   t.tile = tile.key;
   t.ed = i < tile.data.carIds.size() ? tile.data.carIds[i] : patch::ED_UNKNOWN;
   t.ref = listRef("parked", tile.key, t.ed, c.x, c.z, "", patches);
+  noteCollision(t, patches);
   return t;
 }
 
@@ -298,6 +308,8 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
 
 std::optional<Thing> findThing(const patch::Ref& ref, const PickWorld& w) {
   if (ref.empty() || !w.tiles) return std::nullopt;
+  // (lane F, B3: a collision shape, a wall of a tile)
+  if (ref.k == "collider" || ref.k == "wall") return findCollision(ref, w);
   if (ref.k == "edge") {
     if (!w.world) return std::nullopt;
     const Edge* e = ref.n >= 0 ? w.world->edges[ref.n] : nullptr;

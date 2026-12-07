@@ -6,6 +6,7 @@
 
 #include "core/geom.h"
 #include "editor/tools/building.h"
+#include "editor/tools/collision.h"
 #include "editor/tools/roadregen.h"
 #include "world/grid.h"
 
@@ -378,7 +379,12 @@ bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<
   // (B1: a building made anew has its new outline in place of the old one – unless it is taken away)
   std::vector<Remade> remade = remadeBuildings(set, tile);
   std::erase_if(remade, [&](const Remade& m) { return std::find(gone.rings.begin(), gone.rings.end(), m.ring) != gone.rings.end(); });
-  if (!any && remade.empty()) return false;
+  // (lane F, B3: a building whose collision is switched off is out of the collisions as one deleted)
+  const BuildingsOff noColl = buildingsWithoutCollision(set, tile);
+  const auto collOff = [&](const Remade& m) {
+    return m.fresh() ? std::find(noColl.made.begin(), noColl.made.end(), m.made) != noColl.made.end() : std::find(noColl.rings.begin(), noColl.rings.end(), m.ring) != noColl.rings.end();
+  };
+  if (!any && remade.empty() && noColl.empty()) return false;
   const Rings r = ringsOf(tile);
   const SectionArray* had = const_cast<LoadedTile&>(tile).data.get("collSkip");
   pts.clear();
@@ -389,7 +395,8 @@ bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<
     const size_t n = (*r.cnt)[i];
     const auto at = std::find(gone.rings.begin(), gone.rings.end(), i);
     const bool away = (at != gone.rings.end() && gone.ringsForGood[static_cast<size_t>(at - gone.rings.begin())]) ||
-                      std::any_of(remade.begin(), remade.end(), [&](const Remade& m) { return m.ring == i; });
+                      std::any_of(remade.begin(), remade.end(), [&](const Remade& m) { return m.ring == i; }) ||
+                      std::find(noColl.rings.begin(), noColl.rings.end(), i) != noColl.rings.end();  // (lane F, B3)
     if (!away) {
       cnt.push_back(static_cast<uint16_t>(n));
       for (size_t k = 0; k < n * 2; k++) pts.push_back((*r.pts)[r.start[i] + k]);
@@ -398,7 +405,7 @@ bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<
     side += n;
   }
   for (const Remade& m : remade) {
-    if (m.spec.p.size() < 6) continue;
+    if (m.spec.p.size() < 6 || collOff(m)) continue;
     cnt.push_back(static_cast<uint16_t>(m.spec.p.size() / 2));
     for (const double v : m.spec.p) pts.push_back(static_cast<float>(v));
     for (size_t k = 0; k < m.spec.p.size() / 2; k++) sides.push_back(false);

@@ -71,6 +71,7 @@
 #include "sim/autodriver.h"
 #include "sim/clearlanes.h"
 #include "sim/collision.h"
+#include "editor/tools/collision.h"
 #include "sim/emergency.h"
 #include "sim/follow.h"
 #include "sim/levelcrossing.h"
@@ -977,10 +978,13 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     grass->add(tile);
     signs->add(tile);
     std::vector<double> discs;
-    for (const SignPost& s : tile.header.signs) discs.insert(discs.end(), {s.x, s.y, s.z, 0.06});
+    // (2.3, editor lane F – B3: what a patch says of the tile's collisions – things without, editor/tools/collision.h)
+    const patch::TileCollision* coll = app.patches ? app.patches->collision(tile.key) : nullptr;
+    for (const SignPost& s : tile.header.signs)
+      if (!(coll && coll->signs.count(s.ed))) discs.insert(discs.end(), {s.x, s.y, s.z, 0.06});
     // (2.2, lane B: what the world editor can place beside the lamps – a mirror, a bollard, a bench, a bin – stands in the way too)
     for (const TileObject& o : tile.header.objects)
-      if (const double post = propPost(o.k); post > 0) discs.insert(discs.end(), {o.x, o.y, o.z, post});
+      if (const double post = propPost(o.k); post > 0 && !(coll && coll->objects.count(o.ed))) discs.insert(discs.end(), {o.x, o.y, o.z, post});
     const auto f32 = [&](const char* name) -> const std::vector<float>* {
       const SectionArray* a = tile.data.get(name);
       return a ? &a->f32 : nullptr;
@@ -999,6 +1003,7 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
       for (size_t i = 0; i + 4 < trees->size(); i += 5) {
         const float kind = (*trees)[i + 4];
         if (kind == 2) continue;
+        if (coll && i / 5 < tile.data.treeIds.size() && coll->trees.count(tile.data.treeIds[i / 5])) continue;  // (lane F, B3)
         if (clear && postInLane(*lanes, (*trees)[i], (*trees)[i + 1], (*trees)[i + 2])) continue;
         discs.insert(discs.end(), {(*trees)[i], (*trees)[i + 1], (*trees)[i + 2], kind == 3 ? 0.12 : 0.22});
       }
@@ -1009,7 +1014,40 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     // (2.2, lane B: the parked cars are not those of the tile's file any more – a patch took one away or put one there:
     // the walls of their outlines follow)
     std::vector<float> carWalls;
-    if (tile.base && patchCarWalls(segments, tile.base->cars, tile.data.parkedCars(), tile.data.carIds, carWalls)) segments = &carWalls;
+    if (coll && !coll->cars.empty() && tile.base) {
+      // (2.3, lane F – B3: a car without collision is one whose walls went)
+      const std::vector<ParkedCar>& now = tile.data.parkedCars();
+      std::vector<ParkedCar> kept;
+      std::vector<int32_t> ids;
+      for (size_t i = 0; i < now.size(); i++) {
+        const int32_t id = i < tile.data.carIds.size() ? tile.data.carIds[i] : static_cast<int32_t>(i);
+        if (coll->cars.count(id)) continue;
+        kept.push_back(now[i]);
+        ids.push_back(id);
+      }
+      if (patchCarWalls(segments, tile.base->cars, kept, ids, carWalls)) segments = &carWalls;
+    } else if (tile.base && patchCarWalls(segments, tile.base->cars, tile.data.parkedCars(), tile.data.carIds, carWalls)) segments = &carWalls;
+    // --- 2.3, lane F – B3: the tile's walls a patch switched off; the patches' boxes and posts; what the traffic goes round ---
+    std::vector<float> keptWalls;
+    if (app.patches) {
+      ed::reportCollision(*app.patches, tile);
+      if (segments && ed::wallsWithCollision(*app.patches, tile, *segments, keptWalls)) segments = &keptWalls;
+    }
+    // (put in after the walls that reach into a lane are cut back: a barrier across a lane is meant to be there)
+    std::vector<float> shapeWalls;
+    if (coll) ed::shapePrims(*coll, shapeWalls, discs);
+    if (roadEvents) {
+      std::vector<PlayerState> blocks;
+      if (coll)
+        for (PlayerState& b : ed::shapeBlocks(*coll)) {
+          // (only what stands on a carriageway is in the traffic's way)
+          SurfaceHit hit;
+          if (app.world && app.world->surfaceAt(b.x, b.z, b.y + 1, hit) && hit.edge && hit.zone == 0) blocks.push_back(b);
+        }
+      if (blocks.empty()) roadEvents->placed.erase(tile.key);
+      else roadEvents->placed[tile.key] = std::move(blocks);
+    }
+    // --- end lane F ---
     // --- 2.2, lane B: the buildings and the road paint a patch takes away are out of the tile's picture; a building
     // deleted for good is out of the collisions too (game/editor_baked.h) ---
     editorBakedTile(*this, tile);
@@ -1024,14 +1062,24 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     }
     // --- end lane B ---
     if (clear) {
-      const std::vector<float> walls = clearWalls(*lanes, rings, ringCounts, segments);
+      std::vector<float> walls = clearWalls(*lanes, rings, ringCounts, segments);
+      walls.insert(walls.end(), shapeWalls.begin(), shapeWalls.end());  // (lane F, B3)
       collider->add({.key = tile.key, .rings = nullptr, .ringCounts = nullptr, .ringSkip = nullptr, .segments = &walls, .discs = discs});
-    } else collider->add({.key = tile.key, .rings = rings, .ringCounts = ringCounts, .ringSkip = ringSkip, .segments = segments, .discs = discs});
+    } else {
+      // (lane F, B3)
+      if (!shapeWalls.empty()) {
+        if (segments != &keptWalls) keptWalls = segments ? *segments : std::vector<float>();
+        keptWalls.insert(keptWalls.end(), shapeWalls.begin(), shapeWalls.end());
+        segments = &keptWalls;
+      }
+      collider->add({.key = tile.key, .rings = rings, .ringCounts = ringCounts, .ringSkip = ringSkip, .segments = segments, .discs = discs});
+    }
   } else {
     props->remove(tile);
     grass->remove(tile.key);
     signs->remove(tile);
     collider->remove(tile.key);
+    if (roadEvents) roadEvents->placed.erase(tile.key);  // (2.3, lane F – B3)
   }
 }
 

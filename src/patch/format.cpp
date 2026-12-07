@@ -481,7 +481,14 @@ void describe(PatchDoc& d) {
     // (lane B: baked things – a building deleted is masked, one changed or new is made anew by the mesher; their tiles:
     // the one that lists the building's outline, the ones a patch of paint reaches into)
     const bool baked = kind == "building" || kind == "paint";
-    if (baked) needs.insert(kind == "building" && (o.op == "set" || o.op == "add") ? "regen-bldg" : "mask-bldg");
+    // (lane F, B3: a collision shape, a thing's or a wall's collision switched – nothing of the picture changes)
+    const bool coll = kind == "collider" || kind == "wall" || (o.op == "set" && o.v.isObject() && o.v.object.size() == 1 && o.v.at("col").isNumber());
+    if (coll) needs.insert("collision");
+    if (kind == "collider" || kind == "wall") {
+      const std::string key = !o.t.tile.empty() ? o.t.tile : o.op == "add" && o.v.at("x").isNumber() && o.v.at("z").isNumber() ? tileKey(gridIndex(o.v.at("x").number, TILE), gridIndex(o.v.at("z").number, TILE)) : o.t.at.size() >= 2 ? tileKey(gridIndex(o.t.at[0], TILE), gridIndex(o.t.at[1], TILE)) : std::string();
+      if (!key.empty()) tiles.insert(key);
+    }
+    if (baked && !(coll && kind == "building")) needs.insert(kind == "building" && (o.op == "set" || o.op == "add") ? "regen-bldg" : "mask-bldg");
     if (baked && !o.t.tile.empty()) tiles.insert(o.t.tile);
     if (kind == "building" && o.op == "add" && o.v.isObject() && o.v.at("tile").isString()) tiles.insert(o.v.at("tile").str);
     if (kind == "paint" && o.t.at.size() >= 2) {

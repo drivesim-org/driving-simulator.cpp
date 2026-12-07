@@ -277,7 +277,7 @@ void platesAndRules() {
   CHECK(patchCarWalls(fileWalls, p.west().base->cars, p.west().data.parkedCars(), p.west().data.carIds, walls) && walls.size() == 9 * 5, "with walls of its own");
   CHECK(ed.moveTo(262, 322) && std::abs(p.west().data.parkedCars().back().x - 262) < 0.01 && ed.selected->kind == "parked", "moved");
   CHECK(ed.undo() && ed.undo() && ed.undo() && p.west().data.parkedCars().size() == 2 && p.west().data.parkedCars()[0].colour == 8, "undone: both cars are parked again");
-  CHECK(!ed.layerShown("cars") == false && layerList().size() == 6, "the cars are a layer");
+  CHECK(!ed.layerShown("cars") == false && layerList().size() == 7, "the cars are a layer");
 }
 
 std::string wordsOf(const El& e) { return e.textContent(); }

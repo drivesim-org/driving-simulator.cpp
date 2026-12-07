@@ -51,6 +51,8 @@ struct ShellOutline {
   int mark = -1;
   /** (S7) a set route or a measured line: drawn dashed */
   bool dashed = false;
+  /** (lane F, B3) a class of its own for the page's style ('coll', 'coll own' – the Collision layer) */
+  std::string cls;
 };
 
 struct ShellHost {
