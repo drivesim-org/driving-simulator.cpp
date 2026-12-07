@@ -23,6 +23,7 @@
 #include "world/mappart.h"
 #include "world/netdiff.h"
 #include "world/netfile.h"
+#include "world/tilefmt.h"
 #include "world/worldjson.h"
 
 using namespace fs;

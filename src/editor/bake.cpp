@@ -133,8 +133,6 @@ std::string fileLayer(const std::string& overlay) {
 /** the attribute of a layer's mesh that holds its bytes per corner */
 const char* byteAttr(const std::string& layer) { return layer == "struct" ? "color" : layer == "bldg" ? "astyle" : "amat"; }
 
-std::string tileCentreKey(const TileGrid& g, double x, double z) { return tileKey(tileIndex(x, g.x0, g.size), tileIndex(z, g.z0, g.size)); }
-
 uint64_t mix(uint64_t h, uint64_t v) {
   h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
   return h * 0x100000001b3ull;
@@ -602,13 +600,20 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
   for (const auto& entry : w->set->netGone) gone.insert(entry.first);
   // (a road made and taken away again is none)
   for (const int id : gone) edges.erase(id);
-  int maxEdge = w->map->mapEdges, maxNode = w->map->mapNodes;
-  for (const Edge* e : w->map->world.allEdges) maxEdge = std::max(maxEdge, e->id + 1);
-  for (const Node* n : w->map->world.allNodes) maxNode = std::max(maxNode, n->id + 1);
-  info.structure = info.structure || !gone.empty() || maxEdge > w->map->mapEdges || maxNode > w->map->mapNodes;
+  bool structural = false;
   for (const auto& s : splits)
     for (const Op& o : s.baked->ops)
-      info.structure = info.structure || o.op == "geom" || o.op == "split" || o.op == "join" || o.op == "weld" || (o.op == "add" && o.k == "edge") || (o.op == "set" && o.t.k == "node" && o.v.isObject() && (o.v.has("x") || o.v.has("z")));
+      structural = structural || o.op == "geom" || o.op == "split" || o.op == "join" || o.op == "weld" || (o.op == "add" && o.k == "edge") ||
+                   (o.op == "del" && (o.t.k == "edge" || o.t.k == "node")) || (o.op == "set" && o.t.k == "node" && o.v.isObject() && (o.v.has("x") || o.v.has("z")));
+  info.structure = info.structure || structural || !gone.empty();
+  // (the roads and junctions patches made are numbered after the map's own: the part says how many there are with them)
+  int maxEdge = w->map->mapEdges, maxNode = w->map->mapNodes;
+  if (structural) {
+    for (const int id : edges)
+      if (id >= w->map->mapEdges) maxEdge = std::max(maxEdge, id + 1);
+    for (const Node* n : w->map->world.allNodes)
+      if (n->id >= w->map->mapNodes) maxNode = std::max(maxNode, n->id + 1);
+  }
   info.edges.assign(edges.begin(), edges.end());
   info.gone.assign(gone.begin(), gone.end());
   info.edgesCount = maxEdge;
@@ -809,8 +814,9 @@ std::vector<std::string> tileLines(LoadedTile& tile, const PatchSet& set) {
   {
     uint64_t hh = 5, hc = 5, he = 5;
     for (const float v : tile.heights) hh = mix(hh, static_cast<uint64_t>(std::llround(v * 100)));
-    for (const uint8_t v : tile.cover) hc = mix(hc, v);
+    // (the applier keeps the file's raster behind the cells while it differs: only the cells count)
     const size_t cells = static_cast<size_t>(std::max(0, h.coverN)) * static_cast<size_t>(std::max(0, h.coverN));
+    for (size_t i = 0; i < cells && i < tile.cover.size(); i++) hc = mix(hc, tile.cover[i]);
     if (const SectionArray* e = tile.data.get("cedge"))
       for (size_t i = 0; i < cells && i < e->size(); i++) he = mix(he, static_cast<uint64_t>(e->at(i)));
     l.push_back("heights " + std::to_string(hh));

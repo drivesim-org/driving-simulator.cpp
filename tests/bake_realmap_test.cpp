@@ -187,7 +187,8 @@ int main() {
   CHECK(r.left.empty() && r.rest.empty() && r.baked.size() == doc->ops.size(), "every operation baked (%zu of %zu)", r.baked.size(), doc->ops.size());
   CHECK(!r.tilesWritten.empty() && !r.chunksWritten.empty(), "tiles (%zu) and chunks (%zu) written", r.tilesWritten.size(), r.chunksWritten.size());
   CHECK(r.netDiff, "the new limits as a diff over the net");
-  CHECK(r.info.edges.size() >= 2 && !r.info.structure, "the roads changed, no structure (%zu)", r.info.edges.size());
+  CHECK(r.info.edges.size() >= 2 && !r.info.structure && r.info.gone.empty(), "the roads changed, no structure (%zu changed, %zu gone, %d roads, %d junctions)", r.info.edges.size(),
+        r.info.gone.size(), r.info.edgesCount, r.info.nodes);
   std::printf("  the part: %zu tiles, %zu map files, %zu bytes\n", r.entry.tiles.size(), r.entry.maps.size(), r.tar().size());
   // the net the game reads with the part: the limits
   {
