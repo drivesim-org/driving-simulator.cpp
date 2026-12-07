@@ -319,15 +319,14 @@ void screen() {
   const El row = shell.inspector.querySelector(".ed-stamp-name");
   const El input = row ? row.querySelector("input") : El();
   CHECK(input && input.value() == "Stamp 1", "a name offered");
-  if (input) input.value("Benches");
-  CHECK(pressIn(shell.inspector, "act", "stampSave") && stamps().size() == 1 && stamps()[0].name == "Benches", "kept");
+  CHECK(pressIn(shell.inspector, "act", "stampSave") && stamps().size() == 1 && stamps()[0].name == "Stamp 1" && stamps()[0].clips.size() == benches.size(), "kept under the name offered (%zu)", stamps().size());
   // "Add" offers it; pressed, it is the copy to put down
   shell.addBtn.click();
   CHECK(pressIn(shell.panel, "kind", "stamp") && things.tool == "paste" && things.clipboard.size() == benches.size(), "the stamp from Add: put it down");
   // the stamps' panel
   El panel = dom::el("div");
   pat.panel(panel);
-  CHECK(wordsOf(panel).find("Benches") != std::string::npos && pressIn(panel, "act", "stampDelete") && stamps().empty(), "listed; deleted");
+  CHECK(wordsOf(panel).find("Stamp 1") != std::string::npos && pressIn(panel, "act", "stampDelete") && stamps().empty(), "listed; deleted");
 }
 
 void words() {

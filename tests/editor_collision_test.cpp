@@ -151,7 +151,8 @@ void shapes() {
   const patch::TileCollision* c = set.collision(tileKey(IX, IZ));
   CHECK(c && c->shapes.size() == 1 && std::abs(c->shapes[0].y - 50) < 0.01, "in the tile, on the ground");
   // facing north: four metres along z, 0.4 across
-  CHECK(hits(p, set, 260, 201.5, 0.1) && hits(p, set, 260.2, 200, 0.05) && !hits(p, set, 261, 200, 0.2) && !hits(p, set, 260, 203, 0.2), "its sides are walls");
+  // (its sides are walls: what touches one of them is stopped – 0.2 m either side of its middle, its ends 2 m along it)
+  CHECK(hits(p, set, 260.2, 201.5, 0.05) && hits(p, set, 260, 202, 0.05) && !hits(p, set, 261, 200, 0.2) && !hits(p, set, 260, 203, 0.2), "its sides are walls");
   {
     const std::vector<PlayerState> b = shapeBlocks(*c);
     CHECK(b.size() == 1 && b[0].parked && b[0].length == 4 && std::abs(b[0].width - 0.4) < 1e-9, "the traffic sees a box standing for good");
@@ -160,7 +161,7 @@ void shapes() {
   Json v = Json::makeObject();
   v.set("yaw", Json(1.5708));
   CHECK(changeShape(ed, *ed.selected, v) && ed.session.steps.back().ops[0].op == "set" && ed.session.steps.back().ops[0].v.object.size() == 1, "turned: a `set` of yaw only");
-  CHECK(hits(p, set, 261.5, 200, 0.1) && !hits(p, set, 260, 201.5, 0.1), "lies east–west now");
+  CHECK(hits(p, set, 261.5, 200.2, 0.05) && !hits(p, set, 260.2, 201.5, 0.05), "lies east–west now");
   v = Json::makeObject();
   v.set("shape", Json("cyl"));
   v.set("w", Json(1));
@@ -205,7 +206,7 @@ void shapes() {
     auto game = std::make_shared<patch::PatchSet>();
     game->add(std::make_shared<patch::PatchDoc>(again));
     Place other(game);
-    CHECK(game->collision(tileKey(IX + 1, IZ)) && hits(other, *game, east, 200, 0.1) && game->count(patch::OpState::Orphaned) == 0, "the game has the post");
+    CHECK(game->collision(tileKey(IX + 1, IZ)) && hits(other, *game, east, 200, 0.1) && game->count(patch::OpState::Orphaned) == 0, "the game has the post (%s; %s)", game->collision(tileKey(IX + 1, IZ)) ? "there" : "not there", game->reportText().c_str());
   }
 }
 
