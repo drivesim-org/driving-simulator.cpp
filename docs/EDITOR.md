@@ -160,8 +160,9 @@ terrain mesh (three detail levels, skirts, the cover texture) is built at load f
   – 406 parts, each a tar of gzipped tiles. The original has three part types (ts:`src/world/tileversions.ts:8-17`):
   `base`, `modified` (a stable patch of rebuilt tiles – **loaded by default, and what an unknown type is read as**,
   `:33-38`), `unstable`. A modified part may also carry map files (`maps`: `w/…json.gz`, the net as a diff –
-  ts:`src/world/patchpart.ts:28-40`, `src/world/netdiff.h`). The port does not read modified parts yet (version
-  picker and map packs are on the 2.2 list, `docs/STATUS.md`).
+  ts:`src/world/patchpart.ts:28-40`, `src/world/netdiff.h`). **As built (T1):** the port reads modified parts that a
+  map's own `map.json` lists (`"parts"`, `src/world/mappart.h`): the newest of type `modified` by default, `?part=base|N|
+  unstable` to choose – the minimal form of the version picker; docs/BAKE.md. (Map packs stay on the list, `docs/STATUS.md`.)
 - The port fetches single tiles by byte range out of the parts with its own index, `web/parts/N.json` (918 files)
   and `web/parts/regions.json` for corrections (`src/world/regiontiles.h`, `tools/build-part-index.mjs`,
   `tools/build-region-parts.mjs`).
@@ -449,6 +450,19 @@ Which path each kind of edit takes:
 | Imported models/textures | yes (assets in the patch) | yes (assets beside the part) | no |
 | Lessons, routes, test places, events, prices, world rules for the game | yes – **overlay is their only home** | copied into the part's `content.json` | world rules of the generators → pipeline constants |
 
+**As built (T1, stage 1 – `src/editor/bake.{h,cpp}`, `tools/dev/fs_bake.cpp`, docs/BAKE.md):** the bake opens the map
+headless as the game does (`BakeWorld`: loader + `applyNet`, tile manager + `applyTile`, the editor's core for
+`RoadRegen` and `maskBaked`) with only the patches it is given, loads the network and the tiles round them one by one and
+writes what the game then has: the chunks `applyNet` changed, each changed tile with its lists, the masked index of its
+meshes and the meshes made anew appended (a parking area's paint into the paint), the collision rings without deleted
+buildings, the cars' walls, the rasters; the planner's values of the changed roads as a net diff; in the manifest
+(`"bake"`) the roads changed and gone, the counts of roads and junctions with the part, the patches it holds. Operations
+the stage cannot bake – buildings changed beyond deleting, collision shapes and switches, rails, stops, lines, services,
+the far view, content, world rules, `hide`, areas' rules asked by place, and whatever the applier did not apply – stay in
+an overlay patch `<id>-rest` beside the part. Every bake is proven before it is written: the map with the patches as the
+overlay and the map with the part (and the rest) are compared (`proveBake`). Not as designed: content ops are not copied
+into a `content.json` of the part – they stay in the rest patch, their only home.
+
 A game applies an op only if it has the capability the patch names in `needs`; a 2.2.0 game meeting a patch with
 `regen-road` applies the data part (physics, traffic and rules follow the new road) and leaves the picture – and says
 so in the patch manager. That is acceptable for one's own work in progress, not for a public map: hence "bake
@@ -506,7 +520,9 @@ region of map-assets only the refs into the road network are refreshed (its tile
 data may be derived – 4.12). The global `index.json` `files` list is **not** used
 for editor patches: 1.7.7 reads an unknown part type as a `modified` tar (ts:`tileversions.ts:33-38`) and would try to unpack a
 patch as tiles. Baked results, in contrast, go exactly there as ordinary `modified` parts – which is what that list
-is for – once the port reads modified parts (slice N6 brings that with the bake tool).
+is for – once the port reads modified parts (slice N6 brings that with the bake tool). **As built (T1):** a map folder
+lists its parts in its own `map.json` (`"parts"`, the shape of an `index.json` entry); `fs_bake` writes the part and
+the entry, and the operations it cannot bake as an overlay patch listed beside it (docs/BAKE.md).
 
 **The player's own patches** need no admin: patches kept on the device (4.11) are applied after the map's own, for
 that player only, switched by the setting "Use my edits when I play" (on).
@@ -1009,7 +1025,7 @@ results from the records; nothing to make anew), the beacons and shrub beds of b
 stay), the parapets' collision walls (the tile's list), the **terrain's conforming to a wider road** – the terrain is
 the tile's baked height raster; changing it at run time is slice R5's raster op, not done: a road made wider on a
 slope has the terrain's own edge where the map put it (a verge may be buried or float by a few centimetres up to the
-height difference across the new width) until the patch is baked into a modified part (T1) or R5 is built –, and
+height difference across the new width) until R5 is built (a bake, T1, writes the heights as the applier leaves them) –, and
 time slicing (a change is meshed in one go; the sets are small).
 
 **At load** (a player who plays with a patch, the editor never opened): the applier keeps, for every road a patch
@@ -1971,7 +1987,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **R4 Pavements, paths, parking fields** (✔ – 5.5, 5.7, 5.8 "as built (R4)"; left: driveways and lowered kerbs along a pavement) | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |
 | **R5 Terrain** | brushes, mountain, ramps, roads keep/follow, raster ops and sections | M–L | F2 | 2.3.0 |
 | **R6 Validation** ✔ (4.8 "As built (R6)") | the findings table of 4.8 with fixes, "fix all on this road" | M | R2, R3 | 2.3.0 |
-| **T1 Bake tool, stage 1** | `fs_bake`: attributes, lists, rasters, masks, regenerated roads → a modified part; the port **reads** modified parts (the 2.2-list item "version picker / map parts" in its minimal form) | L | R1, S5 | 2.3.0 |
+| **T1 Bake tool, stage 1** ✔ (3.5 "As built (T1)", docs/BAKE.md) | `fs_bake`: attributes, lists, rasters, masks, regenerated roads → a modified part; the port **reads** modified parts (the 2.2-list item "version picker / map parts" in its minimal form). Built: `world/mappart` (tar, manifest, `PartFiles`, net diff, the choice), `editor/bake` (`BakeWorld`, `bakedTile`, `bake`, `proveBake`), `tools/dev/fs_bake`; tests `mappart_test`, `bake_test`, `bake_realmap_test` (CI) | L | R1, S5 | 2.3.0 |
 | **B1 Buildings** | pick by ring, move/rotate/scale with facades re-laid, delete, colours/styles, roof types and forms, new house from a footprint on the picture | L | F, `worldgen/buildings` | 2.4.0 |
 | **B2 Facades** | wall view: windows (grid, sizes), doors, steps, balconies, shop fronts | M–L | B1 | 2.4.0 |
 | **B3 Collision** ✔ (5.8 "As built (B3)") | Collision layer, per-object on/off, add/delete shapes | S–M | F | 2.4.0 → 2.3.0 |

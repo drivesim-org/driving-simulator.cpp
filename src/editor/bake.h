@@ -134,6 +134,12 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
 void splitForBake(const patch::PatchDoc& doc, patch::PatchDoc& baked, std::vector<size_t>& bakedIndex, patch::PatchDoc& rest, std::vector<size_t>& restIndex,
                   std::vector<std::string>& restWhy);
 
+/** The map of `files` with the part a bake made listed in its index (`parts`, the entry replacing one of the same number) and its tar beside it – as the admin publishes it. */
+std::shared_ptr<MapFiles> filesWithPart(std::shared_ptr<MapFiles> files, const BakeResult& result);
+
+/** The box (minX, minZ, maxX, maxZ) the operations of these patches act in (empty: none has a place). */
+std::vector<double> patchesBox(const std::vector<std::shared_ptr<const patch::PatchDoc>>& patches);
+
 // --- the proof: the same world ---
 
 /** What a player gets of a map at some places – the network, the tiles' lists, triangles and rasters – as lines of text. */
@@ -145,5 +151,12 @@ struct WorldShot {
 Task<WorldShot> shootWorld(BakeWorld& w, std::vector<std::string> keys);
 /** The lines in which two shots differ ("" when they are the same), at most `max` of them. */
 std::string shotDiff(const WorldShot& a, const WorldShot& b, size_t max = 20);
+/**
+ * The proof of a bake: the map of `files` with `patches` as the overlay, and the same map with the part `result` made
+ * and only what was left (`result.rest`) as the overlay, are the same world where the patches act – the network round
+ * them, the lists, triangles, collisions and rasters of every tile the part holds and of the tiles round them.  ""
+ * when they are; else the differences (`shots`: how many tiles were compared).
+ */
+Task<std::string> proveBake(std::shared_ptr<MapFiles> files, std::vector<std::shared_ptr<const patch::PatchDoc>> patches, const BakeResult& result, size_t* shots = nullptr);
 
 }  // namespace fs::ed

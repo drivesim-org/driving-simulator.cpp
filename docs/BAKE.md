@@ -1,0 +1,101 @@
+# Baking patches into a map part (fs_bake, slice T1 stage 1)
+
+A patch of the world editor works as an **overlay**: the game applies it whenever the map is opened (docs/EDITOR.md 3.5,
+3.6). That is right for one's own work and for small changes. For everything public the admin **bakes** accepted patches
+into a **modified part** of the map: a tar of rebuilt tiles and map files that the game loads in place of the map's own –
+nothing is applied or meshed anew on the players' devices, and a 1.7.7 game can read the part too.
+
+Overlay first, bake second (EDITOR.md 1, principle 3): the bake does not interpret a patch by itself. It opens the map as
+the game does – the loader with the applier on every chunk, the tile manager with the applier on every tile, the editor's
+core for the roads made anew and the baked things taken away – and writes down what the game then has.
+
+## The admin's steps
+
+```bash
+# 1. the patch from the server (server/, the CLI of the original repository; docs/EDITOR.md 3.7)
+patches get p-7kq2mz9axb -o p-7kq2mz9axb.fspatch.json
+#    (optional) what it would do on this build of the map – and its refs brought up to it after a rebuild
+tools/t.sh patchtool check   --map /srv/site/map p-7kq2mz9axb.fspatch.json
+tools/t.sh patchtool refresh --map /srv/site/map p-7kq2mz9axb.fspatch.json
+
+# 2. the bake: proven, then written into the map's folder
+tools/t.sh fs_bake --map /srv/site/map p-7kq2mz9axb.fspatch.json [more patches …] [--title "Baunatal, pavements"]
+
+# 3. publish the map folder as maps are published (the part is one more file: parts/N.tar, and map.json lists it)
+# 4. tell the server
+patches state p-7kq2mz9axb applied
+```
+
+`fs_bake` prints every operation – `baked`, or `LEFT` with the reason – and notes (for example that the network's
+structure changed). Then it **proves** the bake (below); only if the proof holds does it write:
+
+- `DIR/parts/N.tar` – the part. `N` is one more than every part `map.json` lists (`--part N` to choose).
+- `DIR/map.json` `"parts"` – its entry: `{"n", "file": "parts/N.tar", "type": "modified", "tiles": [...], "maps": [...],
+  "title", "patches": [ids]}` (an entry of the same number is replaced).
+- `DIR/patches/<id>-rest.fspatch.json` – what stage 1 cannot bake, per patch that has any, listed in `map.json`
+  `"patches"` like any overlay patch (`patchtool list` shows it). Its operations name the things of the tiles' lists by
+  their place only (the bake renumbers the lists), and what the baked operations made by the map's numbers.
+- A patch the map listed as an overlay and that is in the part now is taken off `"patches"` (it would apply twice); its
+  file stays.
+
+Options: `--dry` (report and proof, nothing written), `-o OUT.tar` (the tar there as well), `--no-verify` (no proof),
+`--type unstable` (a test build: the game loads it only with `?part=unstable` or `?part=N`).
+
+**Every bake holds the part it was baked over.** The bake reads the map with its current part (the newest), so the new
+part has all its tiles and map files – those the bake wrote anew, and the others taken over as they are stored. The newest
+part alone is the whole state of the map; older parts can be deleted once the new one is published.
+
+**After a full rebuild of the map** the parts are of the old build: take them off `map.json`, bring the patches up to the
+new build (`patchtool refresh`) and bake them again.
+
+## What the game does with parts
+
+`map.json` `"parts"` lists them (world/mappart.h). When a map is opened (`MapLoader::open`) the game takes **one**: by
+default the newest of type `modified` – as 1.7.7 loads "modified-latest-stable" (ts:`src/world/tileversions.ts`). The
+page's `?part=base` takes none, `?part=N` that one, `?part=unstable` the newest test build. Every file the part holds is
+read from it (`PartFiles`): its chunks (before any overlay patch is applied to them), its tiles (`partTileFetch`, before
+`TileManager::patchTile`), and its `net.bin.gz`, which is a **diff** over the map's own net (world/netdiff.h – a diff made
+against another network is not applied, with a warning). A part that is missing or is not a tar is left out with a
+warning: the map is used without it.
+
+What fs_bake adds to the manifest (`"bake"`, ignored by 1.7.7): the build it was baked on, the part it was baked over, the
+patches it holds, the roads it changed (the game hands them to the route planner's overlay as roads a patch changed, so
+routes follow the loaded roads as they do with the overlay) and those it took away (shut for the planner), and how many
+roads and junctions the map has with it (`MapLoader::mapEdges/mapNodes`: the roads a later patch makes are numbered after
+them).
+
+A region of map-assets may list parts in its own `map.json` the same way (paths relative to its folder); `fs_bake` itself
+works on a map folder (`--map`).
+
+## What stage 1 bakes, and what stays an overlay
+
+| Edits | Baked into | Stays an overlay patch |
+| --- | --- | --- |
+| Roads' and junctions' attributes, signal programmes; structure (split, join, weld, new and deleted roads, moved junctions, centre lines) | the chunks `w/…json.gz` as the applier makes them; the planner's values of changed roads (kinds, speeds, classes – as tools/build-graph.ts works them out) as the net diff | – (a change of structure: the planner follows the roads where they are loaded, far away it plans on the map's net until the map is built again – the tool says so) |
+| Cross-sections and lines that show (lanes, widths, pavements, markings …) | the tiles: the baked ground, paint and structures with the old footprints masked out and the meshes made anew (`RoadRegen`) appended | – |
+| Signs, objects, trees, parked cars (and the walls of the cars' outlines) | the tiles' lists (trees as plain `trees` numbers) | – |
+| Areas: zone, limit, built-up, lit, access, who may not use the roads, road-works rate, lights' failure rate, no trees, cover, parking | the chunks and tiles | the rules asked by place: traffic, people (the area is split) |
+| Height and cover rasters | as the applier leaves them (`hgt`, `cov`, `cedge`) | – |
+| Buildings, road paint and ground paths deleted | the masked index of the meshes; the collision rings without the deleted buildings | – |
+| Buildings changed other than deleted (moved, scaled, new, roofs, facades) | – | stage 2 (N6) |
+| Collision shapes and a thing's collision switch | – | the tile format has no record of them (the change of the thing itself is baked, the switch split off) |
+| Rails, stops, lines, services, prices, the far view | – | stage 2 / overlay |
+| Game content (notes, routes, works sites, lessons …), world rules, `hide` | – | their home is the patch |
+| An operation the applier did not apply (orphaned, unsupported) | – | stays, as it would in a game |
+
+## The proof
+
+`fs_bake` (and the tests `bake_test`, `bake_realmap_test`) open the map twice: with the patches as the overlay, and with
+the part and only the rest as the overlay. Round the place the patches act, they must be the same world (`proveBake`,
+`WorldShot` in src/editor/bake.h): every road and junction loaded (records as the world holds them), and for every tile the
+part holds and those round the patches' box: the signs, objects, trees, parked cars, the triangles of ground, paint,
+structures, buildings and facade details as drawn (the tile's own, masked, and those made anew – each triangle by its
+corners and their bytes), the collision rings and walls, the height and cover rasters. If they differ, nothing is written
+and the differences are printed.
+
+## Not yet (stage 2, slice N6)
+
+Buildings changed (with `worldgen/buildings`), rails and stops, the far view, `patchtool to-observed` (the export to the
+pipeline's lists), parts for a region's entry in map-assets' `index.json` (the port reads regions' tiles by byte range out
+of the original's base parts – `web/parts/N.json`), the terrain conformed to a road made wider (the bake writes the heights
+as the applier leaves them; slice R5 brings raster edits).

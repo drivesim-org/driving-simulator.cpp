@@ -864,4 +864,79 @@ std::string shotDiff(const WorldShot& a, const WorldShot& b, size_t max) {
   return out;
 }
 
+// --- the map with the part, the box, the proof ------------------------------------------------------------
+
+namespace {
+
+class WithPart : public MapFiles {
+ public:
+  WithPart(std::shared_ptr<MapFiles> base, PartEntry entry, Bytes tar) : base_(std::move(base)), entry_(std::move(entry)), tar_(std::move(tar)) {}
+  Task<std::optional<Bytes>> bytes(std::string path) override {
+    if (path == entry_.file) co_return tar_;
+    std::optional<Bytes> b = co_await base_->bytes(path);
+    if (path != "map.json" || !b) co_return b;
+    Json index;
+    if (!Json::parse(jsonTextOf(*b), index) || !index.isObject()) co_return b;
+    Json parts = index.at("parts").isArray() ? index.at("parts") : Json::makeArray();
+    std::erase_if(parts.array, [&](const Json& e) { return e.at("n").asNum() == entry_.n; });
+    parts.push(partEntryJson(entry_));
+    index.set("parts", std::move(parts));
+    const std::string text = index.stringify();
+    co_return Bytes(text.begin(), text.end());
+  }
+
+ private:
+  std::shared_ptr<MapFiles> base_;
+  PartEntry entry_;
+  Bytes tar_;
+};
+
+}  // namespace
+
+std::shared_ptr<MapFiles> filesWithPart(std::shared_ptr<MapFiles> files, const BakeResult& result) { return std::make_shared<WithPart>(std::move(files), result.entry, result.tar()); }
+
+std::vector<double> patchesBox(const std::vector<std::shared_ptr<const PatchDoc>>& patches) {
+  std::vector<double> box{1e300, 1e300, -1e300, -1e300};
+  for (const auto& d : patches) {
+    PatchDoc described = *d;
+    patch::describe(described);
+    if (described.box.size() != 4) continue;
+    box[0] = std::min(box[0], described.box[0]);
+    box[1] = std::min(box[1], described.box[1]);
+    box[2] = std::max(box[2], described.box[2]);
+    box[3] = std::max(box[3], described.box[3]);
+  }
+  if (!(box[0] <= box[2])) box.clear();
+  return box;
+}
+
+Task<std::string> proveBake(std::shared_ptr<MapFiles> files, std::vector<std::shared_ptr<const PatchDoc>> patches, const BakeResult& result, size_t* shots) {
+  if (!result.ok) co_return "the bake did not succeed: " + result.error;
+  const std::vector<double> box = patchesBox(patches);
+  if (box.empty()) co_return "";
+  const double cx = (box[0] + box[2]) / 2, cz = (box[1] + box[3]) / 2;
+  const double radius = std::hypot(box[2] - box[0], box[3] - box[1]) / 2 + 600;
+  std::vector<std::string> keys;
+  WorldShot a, b;
+  {
+    // the map as it was, the patches as the overlay
+    std::shared_ptr<BakeWorld> w = co_await BakeWorld::open(files, patches);
+    co_await w->loadAround(cx, cz, radius);
+    std::set<std::string> k(result.tilesWritten.begin(), result.tilesWritten.end());
+    for (const std::string& t : tilesInBox(w->map->tiles, {box[0] - 300, box[1] - 300, box[2] + 300, box[3] + 300})) k.insert(t);
+    keys.assign(k.begin(), k.end());
+    a = co_await shootWorld(*w, keys);
+  }
+  {
+    // the map with the part, what was left as the overlay
+    std::vector<std::shared_ptr<const PatchDoc>> rest(result.rest.begin(), result.rest.end());
+    std::shared_ptr<BakeWorld> w = co_await BakeWorld::open(filesWithPart(files, result), rest);
+    co_await w->loadAround(cx, cz, radius);
+    b = co_await shootWorld(*w, keys);
+  }
+  if (shots) *shots = a.tiles.size();
+  if (a.tiles.size() != b.tiles.size()) co_return "not the same tiles came: " + std::to_string(a.tiles.size()) + " and " + std::to_string(b.tiles.size()) + "\n" + shotDiff(a, b);
+  co_return shotDiff(a, b);
+}
+
 }  // namespace fs::ed
