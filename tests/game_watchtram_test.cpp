@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -153,7 +154,7 @@ int main() {
 
   /** what the tram stands for (RailVehicle::blockedKind), with what is known of it */
   const auto blocker = [&](const RailVehicle& f) {
-    char buf[300];
+    char buf[600];
     if (!f.blocked) return std::string("nothing");
     const char* kinds[] = {"?", "the player", "a car", "a person", "a rail vehicle"};
     int w = std::snprintf(buf, sizeof buf, "%s %.1f m ahead at %.1f, %.1f", kinds[std::clamp(f.blockedKind, 0, 4)], f.blockedIn, f.blockedX, f.blockedZ);
@@ -170,6 +171,17 @@ int main() {
                       static_cast<long long>(best->id), best->v, best->lane ? best->lane->id : -1, best->s, best->lane ? best->lane->len : 0.0, best->waited,
                       best->stoppedAtLine, best->stuck, best->bus ? ", a bus" : "");
       else std::snprintf(buf + w, sizeof buf - static_cast<size_t>(w), " (no car there: a march?)");
+      // (and what it waits for at the end of its lane: the junction's control, its arm's role and light, the turn)
+      if (best && best->lane && best->lane->to && best->lane->armTo) {
+        const Lane& l = *best->lane;
+        const int light = l.to->sc >= 0 && l.armTo->sg >= 0 ? game.signals->get(l.to->sc, l.armTo->sg) : -1;
+        int tram = 0;
+        for (const CrossingJson& x : l.edge->xings) tram += x.k == XING_TRAM || x.k == XING_RAIL;
+        const size_t used = std::strlen(buf);
+        std::snprintf(buf + used, sizeof buf - used, " [junction ctrl %d, role %d, light %d, turn %d, %zu conflicts, %d level crossings on its road, yielding %.0f s, merge %d]",
+                      l.to->ctrl, l.armTo->role, light, best->next ? best->next->turn : -1, best->next ? best->next->conflicts.size() : 0, tram, best->yieldWait,
+                      best->merge != nullptr);
+      }
     } else if (f.blockedKind == 4) {
       const RailVehicle* o = game.rail->byId(f.blockedId);
       if (o)
