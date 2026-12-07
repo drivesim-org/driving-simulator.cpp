@@ -40,7 +40,7 @@ class JunctionUi {
  public:
   explicit JunctionUi(JunctionUiHost host);
 
-  /** which tab of a junction's sheet is shown: 'roles' | 'turns' | 'corners' | 'crossings' */
+  /** which tab of a junction's sheet is shown: 'roles' | 'turns' | 'lanes' (2.3) | 'corners' | 'crossings' */
   std::string tab = "roles";
   /** The sheet of a selected junction (kind 'node'). */
   void inspector(const dom::El& into, const Thing& thing);
@@ -58,6 +58,10 @@ class JunctionUi {
   void turns(const dom::El& into, const Node& n);
   void corners(const dom::El& into, const Node& n);
   void crossings(const dom::El& into, const Node& n);
+  // --- 2.3, lane A: the control as its own choice (signs, right before left, lights), the arrows on the lanes ---
+  void control(const dom::El& into, const Node& n);
+  void lanes(const dom::El& into, const Node& n);
+  // --- 2.3, lane A: end ---
   void along(const dom::El& into, const Thing& thing, const Edge& e);
 };
 

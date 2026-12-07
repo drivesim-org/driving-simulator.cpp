@@ -326,6 +326,38 @@ class Editor {
   bool removeRoadFeature(const std::string& kind, int index);
   // --- lane C (R3): end ---
 
+  // --- 2.3, lane A: turn lanes, the control of a junction, a stretch of a road (editor/tools/turns_edit.cpp, turns.h) ---
+  /**
+   * The arrows of a lane – of road `edge` driven a → b (`fwd`) or b → a, lane `lane` from the left as who drives sees
+   * them – TURN_BIT_* (0: none): where it may go at the junction ahead.  One step; the lanes' paths, the arrows on the
+   * road, the traffic and the rule monitor follow.  False: no such lane, or it has them already.
+   */
+  bool setLaneTurns(int edge, bool fwd, int lane, int bits);
+  /** The selected junction: the arrows of lane `lane` (from the left) of who comes on arm `arm`. */
+  bool setArmLaneTurns(int arm, int lane, int bits);
+  /** The selected junction: the lanes of every arm with more than one lane get the arrows a usual junction has (`on`) – or none.  One step. */
+  bool setUsualArrows(bool on);
+  /**
+   * The selected junction is ruled by "signs" (the road through has priority, the others give way – the signs
+   * follow), "rbl" (right before left – the priority signs go) or "lights" (a controller made with the map build's
+   * programme, the arms' groups; its programme is changed in the lights' sheet).  One step.  False: it is so already,
+   * or cannot be made so here (a roundabout, a merge, a junction of two roads).
+   */
+  bool setControl(const std::string& kind);
+  /**
+   * The selected road changed over a stretch only – from `s0` to `s1` metres from its start (docs/EDITOR.md 5.5
+   * "Applies to"): cut at both stations (none at an end), the part between gets what `change` says of the road's
+   * record.  One step; the part between is selected afterwards.  False: the stretch is too short, or nothing changes.
+   */
+  bool changeStretch(double s0, double s1, const std::function<Json(const Thing& road)>& change);
+  /**
+   * "Pavement only up to the junction": the pavements of the selected road end where the roads it meets at its end
+   * `atB` (false: its start) begin – the last metres of it, inside the other roads' pavements, are cut off as a
+   * stretch without pavement.  One step.  False: nothing of it lies in the other roads' pavements.
+   */
+  bool trimWalksAt(bool atB);
+  // --- 2.3, lane A: end ---
+
  private:
   EditorHost host_;
   std::unordered_map<std::string, bool> hidden_;
@@ -374,6 +406,8 @@ class Editor {
   std::vector<std::array<double, 2>> netPlaces_;
   Task<void> regenWide(std::vector<int> edges, bool shows);
   // --- lane A (R2): end ---
+  /** (2.3, lane A) a thing a step makes, to be selected once the world has it (a stretch cut out of a road) */
+  patch::Ref pendingSelect_;
   /** (lane C) a stored patch into or out of the map's set – the work in progress stays the last to apply – and what it touches made anew */
   void usePatch(const std::shared_ptr<patch::PatchDoc>& doc, bool on);
 };

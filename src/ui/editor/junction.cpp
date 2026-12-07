@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 #include "core/geom.h"
 #include "core/js.h"
 #include "editor/tools/junction.h"
+#include "editor/tools/turns.h"
 #include "ui/editor/icons.h"
 
 namespace fs::ed {
@@ -70,9 +72,11 @@ void JunctionUi::inspector(const dom::El& into, const Thing& thing) {
     again();
   }));
   into.append(acts);
+  // (2.3, lane A) what rules it: signs, right before left, lights
+  control(into, *n);
   // the tabs: one part of the junction at a time
   const dom::El tabs = el("div", "ed-choices ed-jn-tabs");
-  for (const char* id : {"roles", "turns", "corners", "crossings"}) {
+  for (const char* id : {"roles", "turns", "lanes", "corners", "crossings"}) {
     const std::string k = id;
     tabs.append(iconButton(std::string("ed-choice ed-jn-tab-") + k + (tab == k ? " on" : ""), "", t("ed.jn.tab." + k), "", [this, k] {
       tab = k;
@@ -82,6 +86,7 @@ void JunctionUi::inspector(const dom::El& into, const Thing& thing) {
   into.append(tabs);
   const dom::El body = el("div", "ed-jn-body");
   if (tab == "turns") turns(body, *n);
+  else if (tab == "lanes") lanes(body, *n);
   else if (tab == "corners") corners(body, *n);
   else if (tab == "crossings") crossings(body, *n);
   else roles(body, *n);
@@ -202,6 +207,82 @@ void JunctionUi::crossings(const dom::El& into, const Node& n) {
       kinds.append(b);
     }
     box.append(kinds);
+    into.append(box);
+  }
+}
+
+// --- 2.3, lane A: the control, the arrows on the lanes ------------------------------------------------------------
+
+void JunctionUi::control(const dom::El& into, const Node& n) {
+  if (n.arms.size() < 3) return;
+  const std::string now = controlOf(n);
+  const dom::El row = el("div", "ed-row ed-jn-control");
+  row.append(el("label", "", t("ed.jn.control")));
+  const dom::El set = el("div", "ed-choices");
+  const bool fixed = n.ctrl == CTRL_MERGE || n.ctrl == CTRL_ROUNDABOUT || n.ctrl == CTRL_MAP_END;
+  for (const std::string& kind : controlKinds()) {
+    const char* ic = kind == "signs" ? "priority" : kind == "rbl" ? "rbl" : kind == "lights" ? "signal" : "junction";
+    // (a roundabout is shown where there is one – made or taken away it is not: its ring is a road of its own)
+    if (kind == "roundabout" && now != kind) continue;
+    const dom::El b = iconButton(std::string("ed-choice ed-jn-ctl-") + kind + (now == kind ? " on" : ""), ic, t("ed.jn.ctl." + kind), "", [this, kind] {
+      host.editor->setControl(kind);
+      again();
+    });
+    if (fixed && now != kind) b.setAttribute("disabled", "");
+    set.append(b);
+  }
+  row.append(set);
+  into.append(row);
+  if (fixed) into.append(el("small", "ed-muted ed-jn-fixed", t(n.ctrl == CTRL_ROUNDABOUT ? "ed.jn.roundaboutFixed" : "ed.jn.ctlFixed")));
+  // lights: their programme is changed in their own sheet
+  if (now == "lights" && n.sc >= 0) {
+    const int sc = n.sc;
+    const dom::El acts = el("div", "ed-actions ed-jn-lights");
+    acts.append(iconButton("ed-wide ed-jn-programme", "signal", t("ed.jn.programme"), "", [this, sc] { host.editor->selectSignal(sc); }));
+    into.append(acts);
+  }
+}
+
+void JunctionUi::lanes(const dom::El& into, const Node& n) {
+  const World& w = *host.editor->world().world;
+  into.append(el("small", "ed-muted", t("ed.lanes.hint")));
+  const dom::El acts = el("div", "ed-actions ed-jn-usual");
+  acts.append(iconButton("ed-wide ed-jn-usualOn", "turnStraight", t("ed.lanes.usual"), "", [this] { host.editor->setUsualArrows(true); }),
+              iconButton("ed-wide ed-jn-usualOff", "delete", t("ed.lanes.noArrows"), "", [this] { host.editor->setUsualArrows(false); }));
+  into.append(acts);
+  for (size_t i = 0; i < n.arms.size(); i++) {
+    const Arm& a = *n.arms[i];
+    if (!a.isApproach) continue;
+    const ArmLanes l = armLanes(a);
+    if (l.lanes <= 0) continue;
+    const dom::El box = el("div", "ed-jn-arm");
+    box.dataset("arm", std::to_string(i));
+    const dom::El head = el("div", "ed-jn-name");
+    head.append(armArrow(a));
+    const std::string name = armName(a);
+    head.append(el("strong", "", t("ed.jn.from", {{"road", name.empty() ? t("ed.jn.arm", {{"n", static_cast<double>(i + 1)}}) : name}})));
+    box.append(head);
+    const int ways = armWays(w, n, a);
+    const std::vector<int> bits = laneTurns(l.spec, l.lanes);
+    for (int k = 0; k < l.lanes; k++) {
+      const dom::El row = el("div", "ed-row ed-jn-lane");
+      row.dataset("lane", std::to_string(k));
+      row.append(el("label", "", t("ed.lanes.lane", {{"n", static_cast<double>(k + 1)}, {"of", static_cast<double>(l.lanes)}})));
+      const dom::El set = el("div", "ed-choices");
+      const int now = bits[static_cast<size_t>(k)];
+      const int arm = static_cast<int>(i);
+      for (const auto& [bit, ic, key] : {std::tuple<int, const char*, const char*>{TURN_BIT_LEFT, "turnLeft", "ed.lanes.left"}, {TURN_BIT_STRAIGHT, "turnStraight", "ed.lanes.straight"}, {TURN_BIT_RIGHT, "turnRight", "ed.lanes.right"}}) {
+        // (a way the junction does not have from here is not offered – unless the lane says it)
+        if (!(ways & bit) && !(now & bit)) continue;
+        const bool on = (now & bit) != 0;
+        const int to = now ^ bit;
+        const int lane = k;
+        const dom::El b = iconButton(std::string("ed-choice ed-jn-turn") + std::to_string(bit) + (on ? " on" : ""), ic, t(key), "", [this, arm, lane, to] { host.editor->setArmLaneTurns(arm, lane, to); });
+        set.append(b);
+      }
+      row.append(set);
+      box.append(row);
+    }
     into.append(box);
   }
 }

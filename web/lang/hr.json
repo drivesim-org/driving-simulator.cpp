@@ -2650,5 +2650,7 @@
 "transitLinesTram":"Tramvaji",
 "transitLinesBus":"Autobusi",
 "transitLinesNone":"Ova karta ne poznaje tramvajske ni autobusne linije.",
-"qVeryLow":"Vrlo niska"
+"qVeryLow":"Vrlo niska",
+"v.laneArrow.title":"Skretanje suprotno strelicama traka",
+"v.laneArrow.why":"Strelice na prometnim trakovima obvezuju: prije raskrižja svrstajte se u trak čija strelica pokazuje vaš smjer."
 }

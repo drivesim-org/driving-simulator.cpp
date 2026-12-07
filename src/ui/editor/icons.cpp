@@ -98,6 +98,14 @@ const Drawing DRAWINGS[] = {
     {"hump", "<path d='M2 17h5c2 0 3-6 5-6s3 6 5 6h5'/><path d='M2 20h20'/>"},
     {"buildout", "<path d='M3 4h18M3 20h7c1 0 2-1 2-3v-2c0-2 1-3 2-3h7'/><circle cx='16' cy='16' r='2'/>"},
     // --- lane C (R3): end ---
+    // --- 2.3, lane A: the arrows on a lane, a stretch of a road, priority signs, right before left ---
+    {"turnLeft", "<path d='M15 21v-8a4 4 0 0 0-4-4H5'/><path d='M9 5L5 9l4 4'/>"},
+    {"turnStraight", "<path d='M12 21V4'/><path d='M7 9l5-5 5 5'/>"},
+    {"turnRight", "<path d='M9 21v-8a4 4 0 0 1 4-4h6'/><path d='M15 5l4 4-4 4'/>"},
+    {"stretch", "<path d='M3 12h18'/><path d='M7 7v10M17 7v10'/><path d='M3 9v6M21 9v6' stroke-dasharray='1.5 1.5'/>"},
+    {"priority", "<path d='M12 2l10 10-10 10L2 12z'/><path d='M12 7l5 5-5 5-5-5z'/>"},
+    {"rbl", "<path d='M12 3L22 20H2L12 3z'/><path d='M12 9v7M8.5 12.5h7'/>"},
+    // --- 2.3, lane A: end ---
 };
 
 }  // namespace

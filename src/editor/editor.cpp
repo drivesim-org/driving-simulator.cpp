@@ -549,7 +549,17 @@ Task<void> Editor::regenNet() {
           for (const auto& entry : put.nodes) have = have || entry.first == n->id;
           if (have || n->stub) continue;
           for (auto& entry : patched.nodes)
-            if (entry.first == n->id) put.nodes.push_back(std::move(entry));
+            if (entry.first == n->id) {
+              // --- 2.3, lane A: the lights of a junction come with it (a patch may have made them: editor/tools/turns.h) ---
+              const int sc = entry.second.sc;
+              bool haveSc = sc < 0;
+              for (const auto& s : put.signals) haveSc = haveSc || s.first == sc;
+              if (!haveSc)
+                for (const auto& s : patched.signals)
+                  if (s.first == sc) put.signals.push_back(s);
+              // --- 2.3, lane A: end ---
+              put.nodes.push_back(std::move(entry));
+            }
         }
       }
     }
@@ -562,6 +572,9 @@ Task<void> Editor::regenNet() {
       if (roads_) roads_->editing = true;
       host_.map->edit(put);
       if (roads_) roads_->editing = false;
+      // (2.3, lane A: lights that came with their junction run as their record says – new ones, or written anew)
+      if (host_.signalChanged)
+        for (const auto& sig : put.signals) host_.signalChanged(sig.first);
       if (shows && roads_) {
         roads_->after();
         // (lane B: the paint a patch takes away stays away where the roads were made anew)
