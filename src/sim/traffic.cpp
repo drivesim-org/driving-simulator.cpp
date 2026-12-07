@@ -1557,14 +1557,21 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
     // (not the impatience of a long wait at its own line: that took the gap here and then waited on the rails for the
     //  next line, where its patience starts anew – only after a long while, to end a stalemate)
     const bool impatient = car.waited > 40 + static_cast<double>(car.id % 7);
-    const auto keepClear = [&](Lane& l, double base, double atMost) {
+    // (`line`: where it can stop at the latest – its own line, when the tracks lie behind the junction before them.
+    //  It goes on past that line only when it may: the tracks' own stop point – 5 m before them – lies before that
+    //  line where the junction is short, behind the car standing at the line; the lane 5996 of the real map: there the
+    //  check counted the car as past the tracks' stop point already, and let it into the gap)
+    const auto keepClear = [&](Lane& l, double base, std::optional<double> line) {
       const std::optional<LevelCrossings::TracksOn> t = levelCrossings->tracksOn(l);
-      if (!t || base + t->stop < -0.6 || l.len - t->end >= car.length + 1) return;
+      if (!t || l.len - t->end >= car.length + 1) return;
+      double at = base + t->stop;
+      if (line) at = at < -0.6 ? *line : jsMin(at, *line);
+      if (at < -0.6) return;
       if (wayOnFree(car, l, base + l.len, player, impatient)) return;
-      stopDist = jsMin(stopDist, jsMax(0, jsMin(base + t->stop, atMost)));
+      stopDist = jsMin(stopDist, jsMax(0, at));
     };
-    keepClear(*lane, -front, JS_INF);
-    if (car.next && car.next->to && lane->len - front < 40) keepClear(*car.next->to, lane->len - front + car.next->len, jsMax(0, lane->len - front));
+    keepClear(*lane, -front, std::nullopt);
+    if (car.next && car.next->to && lane->len - front < 40) keepClear(*car.next->to, lane->len - front + car.next->len, lane->len - front);
   }
   if (stopDist < JS_INF) {
     brakeFor(stopDist + 0.4, 0, 0.6);

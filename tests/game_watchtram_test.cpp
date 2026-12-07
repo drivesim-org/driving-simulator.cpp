@@ -43,6 +43,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "render/trams.h"
+#include "sim/levelcrossing.h"
 #include "sim/rail.h"
 #include "ui/transitmap.h"
 
@@ -154,7 +155,7 @@ int main() {
 
   /** what the tram stands for (RailVehicle::blockedKind), with what is known of it */
   const auto blocker = [&](const RailVehicle& f) {
-    char buf[600];
+    char buf[900];
     if (!f.blocked) return std::string("nothing");
     const char* kinds[] = {"?", "the player", "a car", "a person", "a rail vehicle"};
     int w = std::snprintf(buf, sizeof buf, "%s %.1f m ahead at %.1f, %.1f", kinds[std::clamp(f.blockedKind, 0, 4)], f.blockedIn, f.blockedX, f.blockedZ);
@@ -181,6 +182,16 @@ int main() {
         std::snprintf(buf + used, sizeof buf - used, " [junction ctrl %d, role %d, light %d, turn %d, %zu conflicts, %d level crossings on its road, yielding %.0f s, merge %d]",
                       l.to->ctrl, l.armTo->role, light, best->next ? best->next->turn : -1, best->next ? best->next->conflicts.size() : 0, tram, best->yieldWait,
                       best->merge != nullptr);
+        // (where the tracks are on its lane: LevelCrossings::tracksOn – and the installations on its road, by station)
+        if (LevelCrossings* lx = game.traffic->levelCrossings) {
+          const std::optional<LevelCrossings::TracksOn> t = lx->tracksOn(l);
+          std::string at;
+          if (const std::vector<LevelCrossing*>* on = lx->on(*l.edge))
+            for (const LevelCrossing* c : *on) at += " " + toFixed(c->s0, 1) + "…" + toFixed(c->s1, 1);
+          const size_t u2 = std::strlen(buf);
+          std::snprintf(buf + u2, sizeof buf - u2, " [lane from station %.1f dir %d, %.1f long; tracks on it: %s; installations at%s]", l.s0, l.dir, l.len,
+                        t ? (toFixed(t->stop, 1) + " … " + toFixed(t->end, 1)).c_str() : "none", at.c_str());
+        }
       }
     } else if (f.blockedKind == 3 && game.traffic->crowd) {
       for (const Walker* q : game.traffic->crowd->people())
