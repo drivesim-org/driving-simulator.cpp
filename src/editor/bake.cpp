@@ -2,6 +2,8 @@
 /** Patches baked into a modified part of the map (see bake.h; docs/BAKE.md). */
 #include "editor/bake.h"
 
+#include "patch/attach.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -176,6 +178,7 @@ Task<std::shared_ptr<BakeWorld>> BakeWorld::open(std::shared_ptr<MapFiles> files
     if (now != before) self->chunkNow[key] = std::move(now);
     else self->chunkNow.erase(key);
   };
+  patch::watchLateTapers(w->map, s);  // (lane H, N7)
   w->tiles = std::make_unique<TileManager>(w->map->tiles, "map/", w->map->version);
   std::shared_ptr<MapFiles> f = w->map->files();
   w->tiles->fetch = [f](std::string url) -> Task<plat::Response> {

@@ -307,6 +307,47 @@ void tapers() {
   CHECK(edgeOf(town, 4).cb == 2, "a rule for the towns leaves the country road alone");
 }
 
+/**
+ * The joint at node 7 in one chunk (E4's end b, E5, nodes 7 and 8), E4's other end in another (node 6, and E4 once
+ * more): the copy of E4 in the other chunk takes the taper too – read after the joint's chunk from what was decided
+ * there, read before it put in anew from the joint's chunk (PatchSet::taperLate).
+ */
+void tapersAcross() {
+  const auto split = [](bool joint) {
+    const WorldChunkJson all = piece();
+    WorldChunkJson c;
+    for (const auto& n : all.nodes)
+      if (joint ? (n.first == 7 || n.first == 8) : n.first == 6) c.nodes.push_back(n);
+    for (const auto& e : all.edges)
+      if (e.first == 4 || (joint && e.first == 5)) c.edges.push_back(e);
+    return c;
+  };
+  const auto fresh = [](PatchSet& set) {
+    set.generated = BUILT;
+    set.add(docOf("p-rules000000000001", {ruleOp("1", "gen.taper", 30)}));
+  };
+  {
+    PatchSet set;
+    fresh(set);
+    WorldChunkJson k2 = split(true), k1 = split(false);
+    set.applyNet(k2, "0_0");
+    CHECK(edgeOf(k2, 4).cb == 15 && edgeOf(k2, 5).ca == 15, "the joint's chunk: 15 m on each side");
+    CHECK(set.taperLate.count(4) && set.taperLate.at(4).cb == 15 && !set.taperLate.count(5), "E4 reaches into another chunk, E5 does not");
+    set.applyNet(k1, "-1_0");
+    CHECK(edgeOf(k1, 4).cb == 15 && edgeOf(k1, 4).ca == 0, "the other chunk read later: its E4 has the taper too (%g)", edgeOf(k1, 4).cb);
+    CHECK(set.netBase.count(4) && set.netBase.at(4).cb == 2, "… and is made anew from the record as read");
+  }
+  {
+    PatchSet set;
+    fresh(set);
+    WorldChunkJson k1 = split(false), k2 = split(true);
+    set.applyNet(k1, "-1_0");
+    CHECK(edgeOf(k1, 4).cb == 2, "read first, the other chunk knows nothing of the joint");
+    set.applyNet(k2, "0_0");
+    CHECK(set.taperLate.count(4) && set.taperLate.at(4).cb == 15, "the joint's chunk hands its E4 over (to be put in anew)");
+  }
+}
+
 void verges() {
   PatchSet set;
   const std::string plain = jsonText(piece());
@@ -442,6 +483,7 @@ int main() {
   kerbs();
   pavements();
   tapers();
+  tapersAcross();
   verges();
   lamps();
   preview();

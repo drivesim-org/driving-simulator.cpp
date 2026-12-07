@@ -34,6 +34,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "render/tiles.h"
+#include "world/grid.h"
 #include "sim/vehicle/index.h"
 #include "ui/editor/shell.h"
 #include "world/gonecheck.h"
@@ -178,24 +179,39 @@ int main() {
     CHECK(lampsAfter > lampsBefore, "closer together: more lamps");
 
     // --- the tapers, on all of the loaded map ---
+    // (one place per end of a road whose cut the rule changes: where the joint is, the cut now and the one to come)
     const std::vector<patch::RulePlace> joints = ed.rulePreview("gen.taper", 30, {});
     std::map<int, std::pair<double, double>> cuts;
     for (const patch::RulePlace& p : joints) cuts[p.edge] = {w.edges[p.edge]->cutA, w.edges[p.edge]->cutB};
+    std::set<int> across;
+    const auto chunkOf = [](const Node* n) { return tileKey(gridIndex(n->x, CHUNK), gridIndex(n->z, CHUNK)); };
+    for (const patch::RulePlace& p : joints)
+      if (const Edge* e = w.edges[p.edge]; e && chunkOf(e->a) != chunkOf(e->b)) across.insert(p.edge);
     t0 = plat::nowMs();
     CHECK(ed.addRule("gen.taper", 30, {}), "the taper's rule");
     settle();
-    int longer = 0;
-    for (const auto& [id, was] : cuts)
-      if (const Edge* e = w.edges[id]) longer += e->cutA > was.first + 0.5 || e->cutB > was.second + 0.5;
-    std::printf("tapers: %zu joints, %d roads end further out (%.0f ms in all, the longest picture %.0f ms; %zu roads' picture waits for their tiles)\n", joints.size(), longer,
-                plat::nowMs() - t0, longest, ed.picturesLater());
+    // every end the preview named has the cut it said – also where the road reaches into another chunk
+    int given = 0, missed = 0;
+    for (const patch::RulePlace& p : joints) {
+      const Edge* e = w.edges[p.edge];
+      if (!e) continue;
+      const bool atA = std::hypot(e->a->x - p.x, e->a->z - p.z) <= std::hypot(e->b->x - p.x, e->b->z - p.z);
+      const double cut = atA ? e->cutA : e->cutB;
+      if (std::fabs(cut - p.now) <= 0.011) {
+        given++;
+      } else {
+        missed++;
+        std::printf("  not as the preview said: road %d (end %s, chunks %s / %s), cut %.2f – the preview %.2f → %.2f\n", p.edge, atA ? "a" : "b", chunkOf(e->a).c_str(), chunkOf(e->b).c_str(),
+                    cut, p.was, p.now);
+      }
+    }
+    std::printf("tapers: %zu ends named (%zu roads across two chunks), %d as said (%.0f ms in all, the longest picture %.0f ms; %zu roads' picture waits for their tiles)\n", joints.size(),
+                across.size(), given, plat::nowMs() - t0, longest, ed.picturesLater());
+    CHECK(!joints.empty() && missed == 0, "every road the preview names gets its taper: %d of %zu not", missed, joints.size());
+    CHECK(!across.empty(), "some of them reach into another chunk (what this is about)");
     CHECK(ed.ruleProgress().second == 0, "nothing left to make anew");
     // (it used to be made anew all at once: 157 s on the PineTab; now a piece at a time, about 0.85 s at most there)
     CHECK(longest < 2500, "no picture longer than 2.5 s: %.0f ms", longest);
-    for (const auto& [id, was] : cuts)
-      if (const Edge* e = w.edges[id]; e && !(e->cutA > was.first + 0.5 || e->cutB > was.second + 0.5))
-        std::printf("  not further out: road %d, cuts %.2f %.2f (were %.2f %.2f)\n", id, e->cutA, e->cutB, was.first, was.second);
-    CHECK(joints.empty() || longer > 0, "the joints' roads follow");
 
     // --- the panel ---
     game.editorShell->openPanel("rules");

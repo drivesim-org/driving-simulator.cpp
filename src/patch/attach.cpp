@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "patch/attach.h"
 
+#include <cmath>
+
 #include "patch/assets.h"
+#include "platform/plat.h"
 #include "world/mappart.h"
 
 namespace fs::patch {
@@ -47,6 +50,47 @@ Task<void> attach(std::shared_ptr<MapLoader> map, std::shared_ptr<PatchSet> set)
   set->resetReport();
   set->version++;
   map->patchChunk = [set](const std::string& key, WorldChunkJson& chunk) { set->applyNet(chunk, key); };
+  watchLateTapers(map, set);
+}
+
+namespace {
+
+Task<void> putLateTapers(std::weak_ptr<MapLoader> wm, std::weak_ptr<PatchSet> ws) {
+  co_await plat::sleep(0);
+  const std::shared_ptr<MapLoader> map = wm.lock();
+  const std::shared_ptr<PatchSet> set = ws.lock();
+  if (!map || !set) co_return;
+  WorldChunkJson put;
+  for (auto it = set->taperLate.begin(); it != set->taperLate.end();) {
+    const Edge* e = map->world.edges[it->first];
+    // (not in the world (yet): its own chunk brings it with the taper – TaperSeen)
+    if (!e) {
+      it = set->taperLate.erase(it);
+      continue;
+    }
+    const EdgeJson& r = it->second;
+    if (std::fabs(e->cutA - r.ca) > 0.005 || std::fabs(e->cutB - r.cb) > 0.005) put.edges.emplace_back(it->first, r);
+    it = set->taperLate.erase(it);
+  }
+  if (!put.edges.empty()) map->edit(put);
+}
+
+}  // namespace
+
+void watchLateTapers(const std::shared_ptr<MapLoader>& map, const std::shared_ptr<PatchSet>& set) {
+  if (set->tapersWatched) return;
+  set->tapersWatched = true;
+  std::weak_ptr<MapLoader> wm = map;
+  std::weak_ptr<PatchSet> ws = set;
+  map->listen(MapListener{[wm, ws](const WorldChange& c) {
+                            const std::shared_ptr<PatchSet> set = ws.lock();
+                            if (!set || set->taperLate.empty()) return;
+                            bool any = false;
+                            for (const Node* n : c.nodes)
+                              for (const Arm* a : n->arms) any = any || set->taperLate.count(a->edge->id);
+                            if (any) putLateTapers(wm, ws).detach();
+                          },
+                          {}});
 }
 
 }  // namespace fs::patch

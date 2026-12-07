@@ -125,7 +125,21 @@ class WorldRules {
  * roads they reach are changed; the roads whose picture changes are put into `netBase` (their records as read) and
  * every road changed into `touched`.  Returns how many roads were changed.
  */
-int applyRulesNet(const WorldRules& rules, WorldChunkJson& chunk, std::unordered_map<int, EdgeJson>& netBase, std::unordered_set<int>& touched);
+/**
+ * The tapers decided at joints so far (`applyRulesNet`), by road and end (number × 2, +1 the end b): the cut there.  A
+ * road is in the chunk of each of its ends – the copy in the chunk that does not hold the joint takes the cut from
+ * here when that chunk is read later.  Forgotten when the patches change.
+ */
+struct TaperSeen {
+  std::unordered_map<long long, double> cut;
+};
+
+/**
+ * `seen`: the tapers decided before (read, and written for the joints of this chunk); `late`: the roads this chunk
+ * tapered whose other end lies in another chunk – the world may hold that chunk's copy of them, without the taper.
+ */
+int applyRulesNet(const WorldRules& rules, WorldChunkJson& chunk, std::unordered_map<int, EdgeJson>& netBase, std::unordered_set<int>& touched,
+                  TaperSeen* seen = nullptr, std::vector<int>* late = nullptr);
 
 /** Where the map's build puts the lamps of a lit street (ts:tools/mapgen/objects.ts addLamps), `spacing` metres apart, between the cuts `cutA`, `cutB`: x, y, z, yaw of each. */
 std::vector<std::array<double, 4>> lampPlaces(const World& w, const Edge& e, double spacing, double cutA, double cutB);

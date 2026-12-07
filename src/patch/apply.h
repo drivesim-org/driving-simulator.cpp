@@ -141,6 +141,16 @@ class PatchSet {
    */
   std::unordered_map<int, EdgeJson> netBase;
   // --- editor S2: end ---
+  // --- lane H (N7): tapers across chunks ---
+  /**
+   * The roads a world rule tapered at a joint of a chunk just read whose other end lies in another chunk – their
+   * records as that chunk has them now.  The world may hold the copy of the other chunk, read before, without the
+   * taper: whoever keeps the world puts these in (watchLateTapers, Editor::regenNet) and takes them out of here.
+   */
+  std::unordered_map<int, EdgeJson> taperLate;
+  /** … and a loader is watched for them (patch/attach.h watchLateTapers) */
+  bool tapersWatched = false;
+  // --- lane H: end ---
   // --- lane A (R2): structural changes of the network (patch/netops.h) ---
   /** the map's numbers of roads and junctions (MapIndexJson.edges, nodes): the first number a road / junction a patch makes gets (-1: not known – nothing is made) */
   int firstEdge = -1;
@@ -219,6 +229,9 @@ class PatchSet {
   void index();
   // --- lane H (N7) ---
   WorldRules rules_;
+  TaperSeen taperSeen_;
+  /** what applyNet did before the world rules came (the patches' operations on the network) */
+  void applyNetOps(WorldChunkJson& chunk, const std::string& key);
   // --- lane H: end ---
   // --- lane C (R5): the changes of heights, by the tile they are of (patch/terrain.h) ---
   std::unordered_map<std::string, std::vector<At>> raster_;
