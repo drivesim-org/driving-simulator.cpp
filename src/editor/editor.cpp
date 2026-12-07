@@ -134,11 +134,13 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
   others.clear();
   // (lane C, S7: a tap onto the bare ground inside an area means the area)
   const std::optional<std::array<double, 2>> ground = hit && hit->kind == "ground" ? std::optional<std::array<double, 2>>({hit->x, hit->z}) : std::nullopt;
+  const std::optional<Thing> met = hit;  // (lane B, R4)
   select(std::move(hit));
   if (ground) {
     const std::string area = areaAt((*ground)[0], (*ground)[1]);
     if (!area.empty()) selectArea(area);
   }
+  if (met) tappedR4(*met);  // (lane B, R4: a path of the ground, a car of a parking area)
   // (lane C, S4: a tap into the middle of a junction with lights – or onto a crossing with a light – means the lights)
   if (selected && (selected->kind == "edge" || selected->kind == "node") && host_.map) {
     const int controller = signalNear(host_.map->world, selected->x, selected->z, 8);
@@ -249,6 +251,12 @@ void Editor::commit(Step step) {
       if (named)
         for (const TraceSource& s : from) session.addSource(s.id, s.name, s.licence, s.derive);
     }
+  }
+  // (lane B, R4: a tool's own operations in this step)
+  if (nextStep) {
+    const std::function<void(Step&)> more = std::move(nextStep);
+    nextStep = nullptr;
+    more(step);
   }
   const std::vector<patch::Op> ops = step.ops;
   session.push(std::move(step));
@@ -430,6 +438,11 @@ void Editor::maskBakedTiles() {
 // --- lane A (R1): the regenerator of the roads' picture, told which paint patches take away ---
 void Editor::makeRoads() {
   roads_ = std::make_unique<RoadRegen>(host_.tiles, host_.map->world);
+  // (lane B, R4: the roads and junctions a patch made – their footprints go with them)
+  if (host_.patches) {
+    roads_->firstEdge = host_.patches->firstEdge;
+    roads_->firstNode = host_.patches->firstNode;
+  }
   roads_->paintGone = [this](const std::string& key) {
     std::vector<std::array<double, 3>> out;
     if (!host_.tiles || !host_.patches) return out;

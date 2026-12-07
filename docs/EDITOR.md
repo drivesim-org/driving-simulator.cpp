@@ -1439,6 +1439,38 @@ Pedestrian ways of their own ("minor roads": paths, steps, cycle tracks away fro
 line tool with a path preset; today they exist only as baked ground (ts:`tools/mapgen/paths.ts`), so the patch adds
 a `path` kind (line + width + surface) that the generator meshes and the pedestrians may use.
 
+As built (R4, lane B – `src/editor/tools/footpath.{h,cpp}`, `ground_edit.cpp`, `src/ui/editor/ground.{h,cpp}`,
+`tests/editor_r4_test.cpp`, `tests/game_r4_test.cpp`): no `path` kind of its own – a footpath the editor makes **is a
+footway of the network** (lane A's `addRoad`, kind `footway` / `path`: a strip between two pavements level with it,
+`no` = 1), because the people on foot walk the pavements of roads (`sim/pedestrians`): so they walk every footpath,
+it joins the streets it meets (they are cut there), and its line is changed as any road's ("Change its line").
+- **The paths the map's build drew into the ground** (ts:`paths.ts` – strips of the tile's `ground` mesh in a path's
+  material: `GM_PATH`, `PAVING`, `SETT`, `ASPHALT_OLD`, `CONCRETE`, `GRAVEL`, `DIRT`, not on a road's surface) are
+  **selectable**: a tap onto the bare ground looks for such a triangle there and follows the strip both ways
+  (`bakedPathAt`: steps of 1.5 m, each place put into the strip's middle, up to 45° of bend a step, 400 m at most) –
+  the thing of kind `path`, named in a patch by its middle line (`at`), its width (`len`) and its material
+  (`code`).  Its sheet says its width and length and has **"Delete"** – `{"op":"del","t":{"k":"path",…}}`: every game
+  masks the triangles of that material whose middle lies in the strip (`inPathStrip`; not beyond its ends, so the
+  pavement it meets stays), together with the roads' own mask of the ground (`maskBaked`) – and **"Make it a path
+  you can change"** (`Editor::replacePath`): one step of the `del` and lane A's new road along its middle line, its
+  ends moved onto the kerb of a road within 4 m of them (so it joins the street), as wide as the strip
+  (`footpathMembers`: a strip of 0.2 m between two pavements of the rest, at least 0.9 m each – a path narrower than
+  2 m becomes 2 m) and of its material (the pavements' `wm`, the road's `s` by `surfaceOfGround`).  A tool's own
+  operations go into the step another function makes through `Editor::nextStep` (taken by `commit`).  The roads made
+  anew (`RoadRegen`) forget the footprints of the roads and junctions a patch made once they are not in the world any
+  more (`forgetGone`, at every `after`: an undone new road, the piece of a road it cut off, their junctions, `cover`'s
+  footprint of a road that went) – before, the ground under an undone new road stayed masked until the map was
+  loaded anew.
+- **New footpaths and pavements drawn anywhere** (More → "Paths and pavements": width 2 / 2.5 / 3 / 4 / 5 m, surface
+  usual / paving stones / slabs / asphalt / cobbles / gravel / earth; "New footpath", "New pavement" – its places
+  tapped one after the other): `Editor::addFootpath`, the same footway.  A footway's sheet (any road with `no` & 1,
+  class track, kerbs flush) has its **width −/+ 0.5 m** and its **surface** (`Editor::setFootpaths`, through
+  `changeRoads`).
+- **"No people on foot here"**: an outline tapped, an area with lane C's rule `no` = 32 (`NO_PEDESTRIAN`).
+- A road's own pavements – add, width, kerb, material – are the section strip's (R2, above); **not built (R4):**
+  driveways and lowered kerbs at stations along a pavement (they need a member of the side and the mesher to read
+  it), a `path` that is no road (a strip the mesher draws without the network), steps.
+
 ### 5.6 Signs, signals
 
 **Sign changer.** Select a post (or `＋ Sign` at a place – it stands at the road's edge, facing oncoming traffic,
@@ -1639,6 +1671,11 @@ other (select, reshape, copy, delete) and are drawn translucent on the Areas lay
   (`far.bin`, beyond the loaded tiles) keeps the map's colours, and the smooth edges between cover classes
   (`cedge`) are not worked out for changed cells – they get a plain edge. The raster as the file has it is kept
   behind the cells in the same section, so that an area that goes gives the ground back.
+- *Painted with a finger* (R4, lane B): More → "Ground": what it becomes (no grass, lawn, meadow, paved, asphalt,
+  **gravel** – `coverClass` reads it as the railway's ballast, there is no class of its own), the brush 2 / 4 / 8 / 16 m,
+  "Paint with a finger" – the drag is the tool's (`ShellHost::placeDrag`), each stroke one step: an `area` with the
+  rule `cover` whose outline is the stroke made as wide as the brush (`strokeOutline`: both sides, round ends, the
+  inner side of a tight bend without its loop; a tap is a round dab) – or "Draw an outline" (taps).
 - *Left of S7:* a demonstration's route as an area's event; areas "between these roads" / a town's outline; the
   rule `trees` with a density (woods larger than a patch can list); the proposal of town signs at a built-up
   area's edge.
@@ -1708,7 +1745,26 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   the stops, a simple headway timetable (every n minutes from–to per day type) – real timetables stay the pipeline's.
 - **Parking.** Draw a field (polygon) → bays filled by size and angle, or draw single bays; kind **car / bus /
   disabled** (marking, pictogram, sign proposed), marked or not, share occupied. Along a road the cross-section's
-  parking strip is the tool. **Placed cars**: `＋ Car` → model, colour, plate, place, yaw; "for good" – a `car` thing
+  parking strip is the tool.
+  *As built (R4, lane B – `src/patch/parking.{h,cpp}`, `src/editor/tools/parking.{h,cpp}`, the panel and sheet in
+  `src/ui/editor/ground.cpp`):* a parking area is an `area` whose rule has `parking` – `{kind: car|bus|disabled,
+  angle: 90|60|0, dir, dis, q, lines, one}` (patch/parking.h) –, so it is drawn, selected (a tap inside it, or on one
+  of its cars), reshaped and deleted as every area is.  The rule fills the outline with bays the same way in every
+  game (`parkingBays`: rows along its longest side – or `dir` –, a row at the edge, then the aisle (6 m, 4.5 at an
+  angle, 3.5 along), then two rows back to back …; a bay where all its corners lie inside; car 2.5 × 5 m, disabled
+  3.5 × 5, bus 3.5 × 12, along the row 2 × 5.75; `dis` bays for the disabled first).  The applier puts **cars** into a
+  share `q` (0.6) of the bays (`parkingIntoTile`: the tiles' parked cars, by a hash of the area and the bay – no car
+  in a bus bay, fewer in disabled ones –, with `ed` -1: they are the area's, a tap on one selects the area; their
+  collision walls come as for any car a patch adds), a **sign** 314 with 1044-10 (disabled) or 1010-57 (bus) behind
+  each such bay where no other bay is, and the ground **asphalt** (the cover raster, as the map's own car parks).
+  The **lines**, the **wheelchair** of a disabled bay and the word **BUS** are paint: the tile's overlay `pmark`
+  (paint's material, `TileManager::overlay`), made by `maskBaked` whenever a tile comes or a step changed it.
+  More → "Parking": what the bays are for, how they stand, "New parking area" (corners tapped), "Single bay" (a tap:
+  `bayOutline` lays it along the nearest road beyond its kerb, else square to the view; the rule's `one` – the
+  outline is the bay), and the list.  A parking area's sheet: its bays counted, kind, how they stand, "Rows the other
+  way", bays for the disabled −/+, cars parked none / few / half / most / all, lines painted, its outline, delete.
+  Not built: the player told off for parking in a disabled bay; a car of the area moved by itself; bays along a road
+  as things (the cross-section's strip is that). **Placed cars**: `＋ Car` → model, colour, plate, place, yaw; "for good" – a `car` thing
   that every game draws there (collidable; optionally enterable where the game allows getting into parked cars).
 - **Petrol prices.** Select a station: per fuel "live (Tankerkönig)" / "typical" / a fixed price, or an offset
   ("always 3 ct above typical"); what it sells; the price sign's place.
@@ -1968,7 +2024,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **R1 Road generator** (stages 1–4 ✔) | **built:** `src/worldgen/meshacc`, `parking` (the bays), `roadmesh` (all of `roadmesh.ts`: surfaces, kerbs, pavements, verges, bridges, junctions, markings, arrows, crossings) – compared line by line with the original's output on 535 roads and 481 junctions of the real map (`tools/diff/worldgen_road.ts`, `worldgen_road_test`); junction areas are cut by `worldgen/earcut` – earcut 3.2.4 translated, the version the map's build uses (the engine's is three.js's copy of 3.0.2, which cuts 38 of these junctions into other triangles); `TileManager::overlay`; the editor's live regeneration of a changed cross-section and the same at load for whoever plays with the patch (`roadregen`). Round 2: `streetpaint` and `median` (compared with the original's output on every road and junction of the chunk that has any, and on six roads given made-up tables, build-outs, zigzags and texts), `roadside`'s `kerbedBox`, bridges' structures in the overlay, junctions' corners and stop lines that follow a wider road (4.9 "As built"). **To come:** `islands` and `roadside`'s frontage (they need OpenStreetMap's data: see 4.9), terrain conform (R5), time slices | XL | F2 | 2.3.0 |
 | **R2 Cross-section editor** | the section strip, presets, width handles, parking strips, kerbs, verges, cycle lanes, **remove separation**, one-way ↔ two-way, lane counts, quick fixes | L | R1 (the strip and its model can be built before R1 lands) | 2.3.0 |
 | **R3 Lines and junctions** (junction view, zebras, calming ✔ – 5.5 "As built (R3)") | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |
-| **R4 Pavements, paths, parking fields** | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |
+| **R4 Pavements, paths, parking fields** (✔ – 5.5, 5.7, 5.8 "as built (R4)"; left: driveways and lowered kerbs along a pavement) | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |
 | **R5 Terrain** | brushes, mountain, ramps, roads keep/follow, raster ops and sections | M–L | F2 | 2.3.0 |
 | **R6 Validation** ✔ (4.8 "As built (R6)") | the findings table of 4.8 with fixes, "fix all on this road" | M | R2, R3 | 2.3.0 |
 | **T1 Bake tool, stage 1** | `fs_bake`: attributes, lists, rasters, masks, regenerated roads → a modified part; the port **reads** modified parts (the 2.2-list item "version picker / map parts" in its minimal form) | L | R1, S5 | 2.3.0 |

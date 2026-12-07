@@ -77,6 +77,17 @@ class RoadRegen {
   void repaint(const std::string& key);
   /** Nothing is made anew any more: the tiles are as their files have them. */
   void clear();
+  // --- lane B (R4, for lane A): the mask follows the roads as they are now ---
+  /**
+   * the first numbers of roads and junctions a patch makes (PatchSet::firstEdge / firstNode; -1: not known): one of
+   * those that is not in the world any more (an undone new road, the piece of a road it cut off, their junctions)
+   * has nothing baked under it – `after` forgets its footprint, so that what it masked comes back
+   */
+  int firstEdge = -1;
+  int firstNode = -1;
+  /** Forgets those footprints (and those `cover` took of roads that are gone); whether any went. */
+  bool forgetGone();
+  // --- lane B (R4): end ---
 
   size_t roads() const { return edges_.size(); }
   size_t junctions() const { return nodes_.size(); }

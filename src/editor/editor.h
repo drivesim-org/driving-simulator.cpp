@@ -366,6 +366,27 @@ class Editor {
    */
   bool makeRoundabout(std::string* why = nullptr);
   // --- 2.3, lane A: end ---
+  // --- lane B (R4): pavements, paths, parking areas, the ground's cover (editor/tools/ground_edit.cpp) ---
+  /** made into the next step `commit` makes, then forgotten: a tool's own operations in the step of another (a footway's members, the path it replaces) */
+  std::function<void(Step& step)> nextStep;
+  /** The path the map's build drew into the ground at a place becomes the selection (kind 'path' – editor/tools/footpath.h); false: none there. */
+  bool selectPathAt(double x, double z);
+  /** The selected path of the ground is taken away (one step). */
+  bool removePath();
+  /**
+   * The selected path of the ground becomes a footway of the network along its middle line – as wide, of the same
+   * material, its ends at the roads near them –, the strip of the ground taken away: one step.
+   */
+  bool replacePath(std::string* why = nullptr);
+  /** A new footway (or pavement drawn anywhere) along the places drawn (x, z, …), `width` metres in all, of a ground material (GM_*): one step. */
+  bool addFootpath(const std::vector<double>& xz, double width, int material, std::string* why = nullptr);
+  /** The footways selected get another width in all and / or material (none: as they are) – one step.  False: none of them is a footway. */
+  bool setFootpaths(std::optional<double> width, std::optional<int> material);
+  /** A member of the selected parking area's rule `parking` gets another value (null: it goes) – the area written anew: one step. */
+  bool setParking(const std::string& member, const Json& value);
+  /** The ground's cover painted along a stroke (x, z, …) `width` metres wide – an area with the rule `cover` (patch/apply.cpp): one step. */
+  bool paintCover(const std::vector<double>& stroke, double width, const std::string& cover);
+  // --- lane B (R4): end ---
 
  private:
   EditorHost host_;
@@ -417,6 +438,10 @@ class Editor {
   // --- lane A (R2): end ---
   /** (2.3, lane A) a thing a step makes, to be selected once the world has it (a stretch cut out of a road) */
   patch::Ref pendingSelect_;
+  /** (lane B, R4) what a tap met, looked at again: a car of a parking area means the area, a path of the ground the path */
+  void tappedR4(const Thing& hit);
+  /** (lane B, R4) the members of a footway put into the new roads of a step, the path it replaces taken away with them */
+  void footwayStep(const Json& members, const patch::Ref& replaces);
   /** (lane C) a stored patch into or out of the map's set – the work in progress stays the last to apply – and what it touches made anew */
   void usePatch(const std::shared_ptr<patch::PatchDoc>& doc, bool on);
 };
