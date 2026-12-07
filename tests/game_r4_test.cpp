@@ -36,6 +36,7 @@
 #include "render/tiles.h"
 #include "sim/pedestrians.h"
 #include "sim/traffic.h"
+#include "sim/vehicle/index.h"
 #include "ui/editor/shell.h"
 #include "world/cover.h"
 #include "world/grid.h"

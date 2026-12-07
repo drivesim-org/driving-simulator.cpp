@@ -203,6 +203,11 @@ bool RoadRegen::masked(double x, double z) const {
 }
 
 void RoadRegen::after() {
+  // (lane B, R4: what a patch made and is gone again masks nothing any more)
+  if (forgetGone() && edges_.empty() && nodes_.empty()) {
+    clear();
+    return;
+  }
   if (edges_.empty() && nodes_.empty()) return;
   // the tiles everything lies in: the footprints then and the roads now
   double minX = 1e300, minZ = 1e300, maxX = -1e300, maxZ = -1e300;
@@ -345,6 +350,44 @@ void RoadRegen::repaint(const std::string& key) {
 void RoadRegen::tileCame(const std::string& key) {
   if (touched_.count(key)) apply(key);
 }
+
+// --- lane B (R4, for lane A): the mask follows the roads as they are now ---
+bool RoadRegen::forgetGone() {
+  bool any = false;
+  for (auto it = roadFeet_.begin(); it != roadFeet_.end();) {
+    // (`cover`'s footprints are under −(number + 1): where a road lies now – gone with it)
+    const int id = it->first >= 0 ? it->first : -(it->first + 1);
+    const bool made = it->first < 0 || (firstEdge >= 0 && id >= firstEdge);
+    if (made && !world_.edges[id]) {
+      if (it->first >= 0) edges_.erase(id);
+      it = roadFeet_.erase(it);
+      any = true;
+    } else {
+      ++it;
+    }
+  }
+  for (auto it = edges_.begin(); it != edges_.end();) {
+    if (firstEdge >= 0 && *it >= firstEdge && !world_.edges[*it] && !roadFeet_.count(*it)) {
+      it = edges_.erase(it);
+      any = true;
+    } else {
+      ++it;
+    }
+  }
+  if (firstNode >= 0)
+    for (auto it = nodes_.begin(); it != nodes_.end();) {
+      const Node* n = world_.nodes[*it];
+      if (*it >= firstNode && (!n || n->stub)) {
+        nodeFeet_.erase(*it);
+        it = nodes_.erase(it);
+        any = true;
+      } else {
+        ++it;
+      }
+    }
+  return any;
+}
+// --- lane B (R4): end ---
 
 void RoadRegen::clear() {
   edges_.clear();

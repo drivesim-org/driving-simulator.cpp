@@ -1375,7 +1375,11 @@ it joins the streets it meets (they are cut there), and its line is changed as a
   ends moved onto the kerb of a road within 4 m of them (so it joins the street), as wide as the strip
   (`footpathMembers`: a strip of 0.2 m between two pavements of the rest, at least 0.9 m each – a path narrower than
   2 m becomes 2 m) and of its material (the pavements' `wm`, the road's `s` by `surfaceOfGround`).  A tool's own
-  operations go into the step another function makes through `Editor::nextStep` (taken by `commit`).
+  operations go into the step another function makes through `Editor::nextStep` (taken by `commit`).  The roads made
+  anew (`RoadRegen`) forget the footprints of the roads and junctions a patch made once they are not in the world any
+  more (`forgetGone`, at every `after`: an undone new road, the piece of a road it cut off, their junctions, `cover`'s
+  footprint of a road that went) – before, the ground under an undone new road stayed masked until the map was
+  loaded anew.
 - **New footpaths and pavements drawn anywhere** (More → "Paths and pavements": width 2 / 2.5 / 3 / 4 / 5 m, surface
   usual / paving stones / slabs / asphalt / cobbles / gravel / earth; "New footpath", "New pavement" – its places
   tapped one after the other): `Editor::addFootpath`, the same footway.  A footway's sheet (any road with `no` & 1,

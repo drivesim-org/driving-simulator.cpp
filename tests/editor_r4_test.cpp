@@ -331,14 +331,19 @@ void paths() {
   int left = 0;
   for (const Edge* e : m.map->world.allEdges) left += e && isFootpath(*e) ? 1 : 0;
   CHECK(left == 0, "undone: no footway (%d left, %zu roads, %zu steps in force)", left, m.map->world.allEdges.size(), ed.session.cursor);
-  // (the patch no longer takes the path away; what the roads made anew in this session keep masked – lane A's
-  //  RoadRegen keeps every footprint it once had, the footway's too, until the map is loaded anew – is theirs)
   bool pathOp = false;
   for (size_t i = 0; i < ed.session.cursor; i++)
     for (const patch::Op& o : ed.session.steps[i].ops) pathOp = pathOp || o.t.k == "path";
-  const bool roadsMask = ed.roadRegen() && ed.roadRegen()->masked(200, 260);
-  CHECK(!pathOp && (m.groundTris() == all || roadsMask), "undone: no operation takes the path away (%zu of %zu triangles drawn%s)", m.groundTris(), all,
-        roadsMask ? "; the rest masked by the roads made anew" : "");
+  // (the roads made anew forget the footprints of the roads a patch made that are gone again – RoadRegen::forgetGone)
+  CHECK(!pathOp && m.groundTris() == all, "undone: the path of the ground back (%zu of %zu triangles drawn)", m.groundTris(), all);
+  // a footway laid over the other path masks it where it lies; undone, the ground comes back
+  CHECK(ed.addFootpath({400, 95, 400, 155}, 3, GM_PAVING, &why), "a footway over the other path: %s", why.c_str());
+  plat::native::wait(ed.settled());
+  CHECK(m.groundTris() < all, "the ground under it masked: %zu of %zu", m.groundTris(), all);
+  CHECK(ed.undo(), "undone");
+  plat::native::wait(ed.settled());
+  CHECK(m.groundTris() == all, "the ground back: %zu of %zu", m.groundTris(), all);
+  CHECK(!ed.roadRegen() || !ed.roadRegen()->masked(400, 120), "nothing masked there any more");
 }
 
 void parking() {

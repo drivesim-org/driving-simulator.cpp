@@ -430,6 +430,11 @@ void Editor::maskBakedTiles() {
 // --- lane A (R1): the regenerator of the roads' picture, told which paint patches take away ---
 void Editor::makeRoads() {
   roads_ = std::make_unique<RoadRegen>(host_.tiles, host_.map->world);
+  // (lane B, R4: the roads and junctions a patch made – their footprints go with them)
+  if (host_.patches) {
+    roads_->firstEdge = host_.patches->firstEdge;
+    roads_->firstNode = host_.patches->firstNode;
+  }
   roads_->paintGone = [this](const std::string& key) {
     std::vector<std::array<double, 3>> out;
     if (!host_.tiles || !host_.patches) return out;
