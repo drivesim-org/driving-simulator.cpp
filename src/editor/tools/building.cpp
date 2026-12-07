@@ -978,6 +978,14 @@ bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
       o.was.set(key, now.at(key));
     }
   }
+  // (B4: a member the building had and has no more – a picture taken away – is written as none)
+  for (const auto& entry : now.object) {
+    const std::string key(entry.first);
+    if (after.has(key) || entry.second.isNull()) continue;
+    any = true;
+    o.v.set(key, Json());
+    o.was.set(key, entry.second);
+  }
   if (!any) return false;
   Step step;
   step.label = label;

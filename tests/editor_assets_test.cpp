@@ -244,7 +244,7 @@ void place() {
     auto set = std::make_shared<patch::PatchSet>();
     auto doc = std::make_shared<patch::PatchDoc>(back);
     patch::takeAssets(*doc, false);
-    set->add(doc);
+    set->add(doc, true);
     Place q(set);
     const long k = objectOf(q.west(), "model");
     CHECK(k >= 0 && q.west().header.objects[static_cast<size_t>(k)].a == crate, "the model in its tile");

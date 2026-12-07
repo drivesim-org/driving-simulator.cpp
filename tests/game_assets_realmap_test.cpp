@@ -177,7 +177,8 @@ int main() {
       drawnModels(tile, all, meshes);
       CHECK(all == 1 && meshes == 1, "drawn with its meshes (%zu, %zu)", all, meshes);
       const double gy = game.app.tiles->heightAt(px, pz);
-      CHECK(game.collider->circleBlocked(px, gy, pz, 0.3), "it stands in the way");
+      // (its box's sides are walls: the middle of its eastern side, 1 m from its middle, turned with it)
+      CHECK(game.collider->circleBlocked(px + std::cos(0.3), gy, pz - std::sin(0.3), 0.3), "it stands in the way");
       // --- the library's panel ---
       game.editorShell->openPanel("assets");
       game.editorShell->refresh();
@@ -221,7 +222,7 @@ int main() {
       drawnModels(tile, all, meshes);
       CHECK(all == 1 && meshes == 1, "drawn with its meshes once its bytes came (%zu, %zu)", all, meshes);
       const double gy = game.app.tiles->heightAt(px, pz);
-      CHECK(game.collider->circleBlocked(px, gy, pz, 0.3), "it stands in the way");
+      CHECK(game.collider->circleBlocked(px + std::cos(0.3), gy, pz - std::sin(0.3), 0.3), "it stands in the way");
       CHECK(skinned(tile, brick), "the brick on the house's walls");
       CHECK(game.app.patches->count(patch::OpState::Orphaned) == 0 && game.app.patches->count(patch::OpState::Unsupported) == 0, "%s", game.app.patches->reportText().c_str());
     }
