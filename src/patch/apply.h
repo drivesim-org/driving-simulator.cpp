@@ -220,6 +220,11 @@ class PatchSet {
   // --- lane H (N7) ---
   WorldRules rules_;
   // --- lane H: end ---
+  // --- lane C (R5): the changes of heights, by the tile they are of (patch/terrain.h) ---
+  std::unordered_map<std::string, std::vector<At>> raster_;
+  /** the tile's heights changed by them (and the things standing on its ground with them); the file's kept behind */
+  void applyHeights(UnpackedTile& tile, const std::string& key, std::vector<float>* trees);
+  // --- lane C (R5): end ---
   // --- lane F (B3) ---
   std::unordered_map<std::string, TileCollision> coll_;
   // --- lane F (B3): end ---

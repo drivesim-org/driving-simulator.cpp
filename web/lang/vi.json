@@ -2650,5 +2650,7 @@
 "transitLinesTram":"Xe điện",
 "transitLinesBus":"Xe buýt",
 "transitLinesNone":"Bản đồ này không có tuyến xe điện hay xe buýt nào.",
-"qVeryLow":"Rất thấp"
+"qVeryLow":"Rất thấp",
+"v.laneArrow.title":"Rẽ ngược mũi tên của làn",
+"v.laneArrow.why":"Mũi tên sơn trên làn là bắt buộc: trước giao lộ, hãy vào làn có mũi tên chỉ hướng bạn muốn đi."
 }

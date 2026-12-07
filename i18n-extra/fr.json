@@ -203,5 +203,7 @@
   "transitLinesTram": "Tramways",
   "transitLinesBus": "Bus",
   "transitLinesNone": "Cette carte ne connaît aucune ligne de tram ou de bus.",
-  "qVeryLow": "Très bas"
+  "qVeryLow": "Très bas",
+  "v.laneArrow.title": "A tourné contre les flèches de la voie",
+  "v.laneArrow.why": "Les flèches peintes sur les voies sont obligatoires : avant le carrefour, placez-vous sur la voie dont la flèche indique votre direction."
 }

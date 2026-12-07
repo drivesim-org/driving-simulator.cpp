@@ -428,6 +428,8 @@ class RailTraffic {
    * The way over the tracks from the piece `path` (run in direction `dir`)
    * to the piece `to` – the shortest, at most `reach` metres, without sharp
    * bends – as the pieces in order, both ends included.  Null if there is none.
+   * With `line` (the pieces of a tram's line, in its direction): along them – other track only over a gap in that
+   * list (a few hundred metres at most, each metre counted 50 times), never a short cut past a part of the line.
    */
   std::optional<std::vector<PathDir>> wayTo(int path, int dir, int to, const std::vector<int>& tracks, double reach = 9000,
                                            const std::vector<PathDir>* line = nullptr) const;

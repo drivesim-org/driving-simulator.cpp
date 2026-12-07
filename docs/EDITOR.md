@@ -160,8 +160,9 @@ terrain mesh (three detail levels, skirts, the cover texture) is built at load f
   – 406 parts, each a tar of gzipped tiles. The original has three part types (ts:`src/world/tileversions.ts:8-17`):
   `base`, `modified` (a stable patch of rebuilt tiles – **loaded by default, and what an unknown type is read as**,
   `:33-38`), `unstable`. A modified part may also carry map files (`maps`: `w/…json.gz`, the net as a diff –
-  ts:`src/world/patchpart.ts:28-40`, `src/world/netdiff.h`). The port does not read modified parts yet (version
-  picker and map packs are on the 2.2 list, `docs/STATUS.md`).
+  ts:`src/world/patchpart.ts:28-40`, `src/world/netdiff.h`). **As built (T1):** the port reads modified parts that a
+  map's own `map.json` lists (`"parts"`, `src/world/mappart.h`): the newest of type `modified` by default, `?part=base|N|
+  unstable` to choose – the minimal form of the version picker; docs/BAKE.md. (Map packs stay on the list, `docs/STATUS.md`.)
 - The port fetches single tiles by byte range out of the parts with its own index, `web/parts/N.json` (918 files)
   and `web/parts/regions.json` for corrections (`src/world/regiontiles.h`, `tools/build-part-index.mjs`,
   `tools/build-region-parts.mjs`).
@@ -334,7 +335,7 @@ optional `"id"` (unique in the patch, needed to be referred to), `"note"`, `"src
 | `split`, `join` | cut an edge at a station into two (a new node), or make two edges at a plain joint one | `{"op":"split","t":{edge},"s":64.2,"id":"18"}` |
 | `weld`, `unweld` | make two nodes one junction / detach an arm into a node of its own | |
 | `area` | a polygon (or a list of tile cells) with a rule, applied to whatever lies in it – now and after a rebuild | `{"op":"area","id":"20","p":[[x,z],…],"rule":{"zone":30}}` |
-| `raster` | cells of a tile's height or cover raster: a section of deltas (`hgt:<tile>`), or a brush list | `{"op":"raster","tile":"343_400","what":"hgt","in":"hgt:343_400"}` |
+| `raster` | cells of a tile's height raster: the change of a rectangle of its grid in centimetres, `CODING_GRID`, base64 in `d` – in the container the section `hgt:<tile>:<n>` named by `in` (as built R5: 5.8; the cover is changed by `area` rules, S7) | `{"op":"raster","t":{"k":"tile","tile":"343_400"},"k":"hgt","v":{"i":12,"j":40,"w":9,"h":7,"d":"…"}}` |
 | `rule` | a world-wide or map-wide parameter (built in N7: 5.8 "World-wide rules") | `{"op":"rule","id":"4","k":"gen.verge","v":0.6,"in":{"urban":1}}` |
 | `content` | game content: a lesson, a route, a test place, an event rule, a price, a note | `{"op":"content","k":"route","id":"21","v":{…}}` |
 
@@ -449,6 +450,19 @@ Which path each kind of edit takes:
 | Imported models/textures | yes (assets in the patch) | yes (assets beside the part) | no |
 | Lessons, routes, test places, events, prices, world rules for the game | yes – **overlay is their only home** | copied into the part's `content.json` | world rules of the generators → pipeline constants |
 
+**As built (T1, stage 1 – `src/editor/bake.{h,cpp}`, `tools/dev/fs_bake.cpp`, docs/BAKE.md):** the bake opens the map
+headless as the game does (`BakeWorld`: loader + `applyNet`, tile manager + `applyTile`, the editor's core for
+`RoadRegen` and `maskBaked`) with only the patches it is given, loads the network and the tiles round them one by one and
+writes what the game then has: the chunks `applyNet` changed, each changed tile with its lists, the masked index of its
+meshes and the meshes made anew appended (a parking area's paint into the paint), the collision rings without deleted
+buildings, the cars' walls, the rasters; the planner's values of the changed roads as a net diff; in the manifest
+(`"bake"`) the roads changed and gone, the counts of roads and junctions with the part, the patches it holds. Operations
+the stage cannot bake – buildings changed beyond deleting, collision shapes and switches, rails, stops, lines, services,
+the far view, content, world rules, `hide`, areas' rules asked by place, and whatever the applier did not apply – stay in
+an overlay patch `<id>-rest` beside the part. Every bake is proven before it is written: the map with the patches as the
+overlay and the map with the part (and the rest) are compared (`proveBake`). Not as designed: content ops are not copied
+into a `content.json` of the part – they stay in the rest patch, their only home.
+
 A game applies an op only if it has the capability the patch names in `needs`; a 2.2.0 game meeting a patch with
 `regen-road` applies the data part (physics, traffic and rules follow the new road) and leaves the picture – and says
 so in the patch manager. That is acceptable for one's own work in progress, not for a public map: hence "bake
@@ -506,7 +520,9 @@ region of map-assets only the refs into the road network are refreshed (its tile
 data may be derived – 4.12). The global `index.json` `files` list is **not** used
 for editor patches: 1.7.7 reads an unknown part type as a `modified` tar (ts:`tileversions.ts:33-38`) and would try to unpack a
 patch as tiles. Baked results, in contrast, go exactly there as ordinary `modified` parts – which is what that list
-is for – once the port reads modified parts (slice N6 brings that with the bake tool).
+is for – once the port reads modified parts (slice N6 brings that with the bake tool). **As built (T1):** a map folder
+lists its parts in its own `map.json` (`"parts"`, the shape of an `index.json` entry); `fs_bake` writes the part and
+the entry, and the operations it cannot bake as an overlay patch listed beside it (docs/BAKE.md).
 
 **The player's own patches** need no admin: patches kept on the device (4.11) are applied after the map's own, for
 that player only, switched by the setting "Use my edits when I play" (on).
@@ -1007,9 +1023,10 @@ trees and parked cars of build-outs and medians (things of the tiles' lists: the
 `roadextras.ts` (it derives `cm`, `mk`, `bo` from OpenStreetMap tags when the map is built – the game reads its
 results from the records; nothing to make anew), the beacons and shrub beds of build-outs (structures: the baked ones
 stay), the parapets' collision walls (the tile's list), the **terrain's conforming to a wider road** – the terrain is
-the tile's baked height raster; changing it at run time is slice R5's raster op, not done: a road made wider on a
-slope has the terrain's own edge where the map put it (a verge may be buried or float by a few centimetres up to the
-height difference across the new width) until the patch is baked into a modified part (T1) or R5 is built –, and
+the tile's baked height raster; R5 changes it at run time (5.8 "As built (R5)") but nothing calls it when a road is
+made wider: a road made wider on a slope has the terrain's own edge where the map put it (a verge may be buried or
+float by a few centimetres up to the height difference across the new width) – "Sink the ground under this road" in
+its inspector, or the validator's `groundOverRoad`, lays it under the new width –, and
 time slicing (a change is meshed in one go; the sets are small).
 
 **At load** (a player who plays with a patch, the editor never opened): the applier keeps, for every road a patch
@@ -1072,7 +1089,9 @@ session: its steps and the cursor, written after every step – `src/editor/sess
 4.12) and `fahrsim2.editor.snap` (the snapping sheet – 4.8). At the next start `App::ownPatches` puts the stored
 patches of the region that are on, and the session in progress, into the map's set before the first chunk is read.
 
-Later, with the first patches that carry binary sections (R5 terrain, B4 assets): `plat::blobs()` – named byte
+(R5 as built: a patch with changes of the terrain is kept as JSON text with its numbers in base64 – a mountain is a
+few tens of kB, so localStorage still does.)  Later, with the first patches that carry large binary sections (B4
+assets): `plat::blobs()` – named byte
 blobs, IndexedDB in the browser, files in the app's folder natively – for `ed/patches/<id>`, `ed/assets/<hash>`
 (imported files, shared by patches) and `ed/stamps/<name>`; localStorage then keeps only the list.
 
@@ -1325,6 +1344,23 @@ edits all at once). The road tool has four views of the same data:
   `Editor::changeRoads`), meshed anew at once with its junctions, undone as one.  **Not yet (2.3.0):** dragging a
   boundary (the stepper sets widths), "Applies to" a stretch, "Pavement only up to the junction", "Widen to the
   picture", "Fix all findings"; lane markings and arrows per lane stay the inspector's rows.
+  As built (2.3.0, lane A – `src/editor/tools/turns{.h,.cpp,_edit.cpp}`, `src/ui/editor/section.cpp`, `junction.cpp`):
+  **a band's outer boundary is dragged** – a grip a finger wide on the band's outer edge (on the left of the road
+  its left edge, on the right its right one; of the lanes the one next to the kerb, for all of them); while the
+  finger moves the band shows its width (5 cm steps, at the band's own scale of metres per pixel), let go it is one
+  step as the stepper's.  **"Applies to"**: the whole road or *a stretch* – from / to in metres from its start (5 m
+  steppers, at first 20 m either side of where the road was tapped); every change of the strip then goes to that
+  stretch only (`Editor::changeStretch`): the road is cut at both stations (`split`, none within a metre of an end)
+  and the part between gets the change, selected afterwards – one step.  **"Pavement only up to the junction"** (at
+  its start / at its end, where it meets three roads or more; `Editor::trimWalksAt`): how far this road's pavements
+  reach into the roads it meets – their half width with pavements over the sine of the angle, plus this road's
+  half width over the tangent – and where that is beyond the road's own end (its cut) the last metres become a
+  stretch without pavement.  **A lane tapped** has its **arrows** (left / straight on / right, each a switch –
+  `Editor::setLaneTurns`, the road's `tf` / `tb`), on the lane next to the middle of a road driven both ways the
+  **middle line** (none – no lane lines at all, `f&64` off – / dashed / solid: `f&64`, `f&32`), on the lane next to the
+  kerb the **edge line** of its side (painted / none / as the road's class says: the side's `el`).  Not built: a
+  solid line *between* two lanes of a direction (the mesher dashes them; it needs a member of the road's record in
+  `world/types.h`), bus lanes, "Widen to the picture", "Fix all findings" (R6).
 - **(b) Centre line** – the line handles of 4.5 in the 3D/Top view, with the aerial picture under it; "shift the
   whole road" (the pipeline's `shift`), "align to the picture" by dragging; elevation profile strip (heights along
   the road, bridge/tunnel ramps as handles).
@@ -1365,6 +1401,45 @@ edits all at once). The road tool has four views of the same data:
   never showed) is dropped with the next change.  **Not yet (2.3.0):** the control type as its own choice (lights /
   roundabout made or taken away), turn lanes and arrows, islands and the width of a crossing, road texts, bus-stop
   zigzags, parking bays, lamps and limit changes in the strip, dragging the strip's marks.
+  As built (2.3.0, lane A – `src/editor/tools/turns{.h,.cpp,_edit.cpp}`, `src/ui/editor/junction.cpp`): above the
+  junction's tabs, **what rules it** – Priority signs · Right before left · Traffic lights (a roundabout is shown
+  where there is one; a merge or the map's end cannot be changed) – one step each (`Editor::setControl`): *signs*
+  give the pair of arms that makes the best road through priority and the others "give way" (the map build's
+  `pickPriorityPair`, ts:control.ts), *right before left* every arm, and the signs follow as for a role (S1/R3
+  `junctionSignOps`); *lights* make a controller with the programme the map's build gives a junction it signals
+  (ts:control.ts step 3: two groups – the roads along the most important one and those across –, 28 s / 18 s of
+  green, amber 3 s or 4 s where the main road is 70 or faster, its offset from its place; one group: 42 s), the arms
+  get their groups and keep their roles for when the lights are out (a junction of right before left gets a road
+  through), its signs stay; "Programme of the lights" opens S4's sheet, and that sheet has "The junction" back.
+  Lights taken away: the junction's `sc` is −1 again – the controller stays in the chunk unused (a crossing whose
+  light it serves keeps it, and now draws its own heads).  **The patch:** `{"op":"add","k":"signal","id":"5",
+  "v":{x, z, groups, phases, off,"node":{node ref}}}` – the applier puts the controller into the chunk of that
+  junction and sets its `sc`; a new controller is numbered after every controller the map can have:
+  `max(4096, nodes / 50)` and on, in the order of the operations of all patches in use (`PatchSet::numberNet`, the
+  key `s:<patch>:<id>`; northern Hesse has 911 controllers for 237 615 junctions) – the same in every chunk.  The
+  editor's road change brings a junction's controller with it (`Editor::regenNet`) and tells the game
+  (`signalChanged`): the lights run, their heads stand, the lanes' conflicts follow the groups.  S4's live change
+  (`applySignal`) looks for a controller in the chunk as every patch leaves it (one a patch made is in no file).
+  **Lanes** – a tab: for each arm driven into it, each lane from the left with left / straight on / right as
+  switches (only the ways the junction has from there; `Editor::setArmLaneTurns`), "Usual arrows" (every arm with
+  two lanes or more: the left lane left, the right one right, the others straight on – `usualTurns`) and "No
+  arrows".  The record is OpenStreetMap's turn:lanes (`tf`, `tb`), which the lane graph already obeyed
+  (`world/lanes.cpp` `parseTurns`: a lane leads only where its entry says) and the mesher paints; the traffic and the
+  autopilot drive the lane graph's paths; the rule monitor reports **`laneArrow`** (minor; Zeichen 297) when the
+  player leaves a junction where the arrows of the lane they came on do not point but another lane's do.
+  **A roundabout** (the fourth choice; `Editor::makeRoundabout`): a ring round the junction's middle – its middle
+  line 0.6 × the widest road + 8 m out, at least 11 m – is built of ordinary structural operations in one step: each
+  road is cut where it meets the ring (`split`), its part inside goes (`del`; the junction, left without roads, goes
+  with it), and between the cuts one-way roads (`add` of kind `edge`, one lane of 4.5 m, `EF_ROUNDABOUT`, 30 km/h
+  in a town, 40 outside, a pavement on the outside in a town, the class of the most important road) are driven
+  anticlockwise; the applier's roles (`NetEdit::rolesOf`, the map build's rule) make the new junctions
+  `CTRL_ROUNDABOUT` with the ring's priority and give way for who comes in – so the lanes' conflicts, the traffic,
+  the autopilot and the rule monitor (the indicator rules of a roundabout) follow; each road coming in gets a post
+  with 205 over 215 on its right, 4 m before the ring.  Refused (said under the row): fewer than three roads, a road
+  too short for the ring or a bridge, two roads meeting the ring within 6 m of each other, a ring reaching into
+  another chunk.  Undo takes it all back.  Not built: a roundabout *taken away* (back to one junction) other than by
+  undo, a central island of its own (the ground shows inside the ring), splitter islands, more than one lane on the
+  ring.
 
 **Quick fixes** (the request's "overlapping, wrongly modelled pavement, quick and great to fix") – one-tap actions
 on a selection, each a short list of ordinary ops:
@@ -1382,6 +1457,38 @@ on a selection, each a short list of ordinary ops:
 Pedestrian ways of their own ("minor roads": paths, steps, cycle tracks away from roads) are drawn with the same
 line tool with a path preset; today they exist only as baked ground (ts:`tools/mapgen/paths.ts`), so the patch adds
 a `path` kind (line + width + surface) that the generator meshes and the pedestrians may use.
+
+As built (R4, lane B – `src/editor/tools/footpath.{h,cpp}`, `ground_edit.cpp`, `src/ui/editor/ground.{h,cpp}`,
+`tests/editor_r4_test.cpp`, `tests/game_r4_test.cpp`): no `path` kind of its own – a footpath the editor makes **is a
+footway of the network** (lane A's `addRoad`, kind `footway` / `path`: a strip between two pavements level with it,
+`no` = 1), because the people on foot walk the pavements of roads (`sim/pedestrians`): so they walk every footpath,
+it joins the streets it meets (they are cut there), and its line is changed as any road's ("Change its line").
+- **The paths the map's build drew into the ground** (ts:`paths.ts` – strips of the tile's `ground` mesh in a path's
+  material: `GM_PATH`, `PAVING`, `SETT`, `ASPHALT_OLD`, `CONCRETE`, `GRAVEL`, `DIRT`, not on a road's surface) are
+  **selectable**: a tap onto the bare ground looks for such a triangle there and follows the strip both ways
+  (`bakedPathAt`: steps of 1.5 m, each place put into the strip's middle, up to 45° of bend a step, 400 m at most) –
+  the thing of kind `path`, named in a patch by its middle line (`at`), its width (`len`) and its material
+  (`code`).  Its sheet says its width and length and has **"Delete"** – `{"op":"del","t":{"k":"path",…}}`: every game
+  masks the triangles of that material whose middle lies in the strip (`inPathStrip`; not beyond its ends, so the
+  pavement it meets stays), together with the roads' own mask of the ground (`maskBaked`) – and **"Make it a path
+  you can change"** (`Editor::replacePath`): one step of the `del` and lane A's new road along its middle line, its
+  ends moved onto the kerb of a road within 4 m of them (so it joins the street), as wide as the strip
+  (`footpathMembers`: a strip of 0.2 m between two pavements of the rest, at least 0.9 m each – a path narrower than
+  2 m becomes 2 m) and of its material (the pavements' `wm`, the road's `s` by `surfaceOfGround`).  A tool's own
+  operations go into the step another function makes through `Editor::nextStep` (taken by `commit`).  The roads made
+  anew (`RoadRegen`) forget the footprints of the roads and junctions a patch made once they are not in the world any
+  more (`forgetGone`, at every `after`: an undone new road, the piece of a road it cut off, their junctions, `cover`'s
+  footprint of a road that went) – before, the ground under an undone new road stayed masked until the map was
+  loaded anew.
+- **New footpaths and pavements drawn anywhere** (More → "Paths and pavements": width 2 / 2.5 / 3 / 4 / 5 m, surface
+  usual / paving stones / slabs / asphalt / cobbles / gravel / earth; "New footpath", "New pavement" – its places
+  tapped one after the other): `Editor::addFootpath`, the same footway.  A footway's sheet (any road with `no` & 1,
+  class track, kerbs flush) has its **width −/+ 0.5 m** and its **surface** (`Editor::setFootpaths`, through
+  `changeRoads`).
+- **"No people on foot here"**: an outline tapped, an area with lane C's rule `no` = 32 (`NO_PEDESTRIAN`).
+- A road's own pavements – add, width, kerb, material – are the section strip's (R2, above); **not built (R4):**
+  driveways and lowered kerbs at stations along a pavement (they need a member of the side and the mesher to read
+  it), a `path` that is no road (a strip the mesher draws without the network), steps.
 
 ### 5.6 Signs, signals
 
@@ -1583,6 +1690,11 @@ other (select, reshape, copy, delete) and are drawn translucent on the Areas lay
   (`far.bin`, beyond the loaded tiles) keeps the map's colours, and the smooth edges between cover classes
   (`cedge`) are not worked out for changed cells – they get a plain edge. The raster as the file has it is kept
   behind the cells in the same section, so that an area that goes gives the ground back.
+- *Painted with a finger* (R4, lane B): More → "Ground": what it becomes (no grass, lawn, meadow, paved, asphalt,
+  **gravel** – `coverClass` reads it as the railway's ballast, there is no class of its own), the brush 2 / 4 / 8 / 16 m,
+  "Paint with a finger" – the drag is the tool's (`ShellHost::placeDrag`), each stroke one step: an `area` with the
+  rule `cover` whose outline is the stroke made as wide as the brush (`strokeOutline`: both sides, round ends, the
+  inner side of a tight bend without its loop; a tap is a round dab) – or "Draw an outline" (taps).
 - *Left of S7:* a demonstration's route as an area's event; areas "between these roads" / a town's outline; the
   rule `trees` with a density (woods larger than a patch can list); the proposal of town signs at a built-up
   area's edge.
@@ -1642,6 +1754,53 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   preview mesh first, applied on release as `raster` deltas over the tiles it covers. Options: roads keep their
   heights (cuttings and embankments appear) or follow. The far view (`far.bin`) is not rebuilt by the game – a
   mountain is visible from afar only after a bake (the bake tool re-runs the far build for the touched cells).
+  **As built (R5, 2.3.0, lane C;** `src/patch/terrain.{h,cpp}`, `src/render/terrainedit.{h,cpp}`,
+  `src/editor/tools/terrain.{h,cpp}`, `src/ui/editor/terrain.{h,cpp}`, `tests/editor_terrain_test.cpp`,
+  `tests/game_terrain_test.cpp`**):**
+  - *The operation:* `{"op":"raster","t":{"k":"tile","tile":"343_400"},"k":"hgt","v":{"i","j","w","h","d"}}` – the
+    change in whole centimetres (int16) of every point of a rectangle (columns `i`…, rows `j`…) of the tile's grid of
+    heights (`hgt`, 101 × 101 points 5 m apart on the real map), `d` the rectangle's numbers in the tiles' coding
+    `CODING_GRID`, base64.  In the container the numbers are the section `hgt:<tile>:<n>` and the operation says
+    `"in"` instead of `"d"` (`heightsToSections` / `heightsFromSections` in `packPatch` / `readPatch`); a patch with
+    such operations is saved as a container (`*.fspatch`), the device's store keeps it as JSON text with `d` inline.
+    Changes add up (3.4); compaction folds every change of a tile into one operation, and one that comes to nothing
+    goes (`compactHeights`).  `describe` names the tile and the need `terrain`.  Numbers that cannot be read: orphaned.
+  - *The applier* (`PatchSet::applyHeights`, called by `applyTile` before the lists): the sum of the tile's changes
+    on the heights as the file has them; where a height falls below the tile's lowest the grid's base
+    (`terrainMin`) moves down by whole steps.  The file's heights (and that step count) are kept behind the grid in
+    the same section, so `retile` makes the tile anew from them.  What stands on the ground – signs, small things,
+    trees, parked cars, standing on the file's terrain (within 6 cm; not on a pavement, a bridge, a roof) – goes up or down with it; what a patch puts there stands on
+    the new ground.  Live, `TileManager::retile` calls `reheightTile`: the tile's heights (the physics' ground,
+    `heightAt`; the water and the grass, which read them) and its terrain mesh follow – the corners are moved in
+    place (one array of positions and of normals, shared by the three detail levels), the mesh is not built again.
+  - *The brushes* (More → Terrain): raise / lower (0.1 … 2 m a dab), flatten (to a height picked by a tap, or the one
+    where the stroke begins), smooth (towards the mean of the neighbours) – gentle / medium / strong –, 6 … 100 m wide.
+    A drag is the brush's: a dab every 0.3 brush-radii along the way, each put into the tiles' heights at once (only
+    the touched rows of the touched tiles' meshes are moved: `refreshTerrainMesh`) – no step yet; lifted, the stroke
+    becomes one step (`TerrainChange` → one `raster` per tile); broken off, the heights go back.  A tap is one dab.
+  - *Mountains, hills, ramps:* "Mountain here" and a tap – dome (cos²), cone, rugged (value noise of a seed: the same
+    mountain in every game; the next one gets the next seed), 60 … 500 m across, 5 … 100 m high; "Hill inside an
+    outline" – corners tapped, Finish: highest where it lies deepest inside; "Ramp between two places" – two taps, the
+    ground between them laid on the straight slope from the one height to the other, as wide as the brush.
+  - *Roads keep or follow* (`RoadKeep`): by default a change fades to nothing towards every road – none on the
+    carriageway and its pavements (+0.5 m) and on junctions' areas (+3 m), all of it 6 m (`KEEP_BLEND`) further out;
+    bridges and tunnels keep nothing.  "Follow the ground": the roads selected (none selected: every road the change
+    reaches) take the change under them too, and in the same step their centre lines go up and down by it (`geom`)
+    and the junctions at their ends with them (`set` of x, y, z – a "move" in place, so their roads' ends follow);
+    their picture is made anew by R1.
+  - *A road's inspector:* "Sink the ground under this road" (`sinkUnder`): every grid point within the road's reach
+    (carriageway and pavements) and one grid step beyond is laid 5 cm below the road's surface there, further out the
+    ground may rise one in one – the triangles between a point on the road and one beside it cannot rise over the
+    pavement's edge.  "Lay the road onto the ground" (`followSelected`): a road kept while the ground round it changed
+    rises or falls by the change beside it (6 m beyond its pavements), with the ground under it and its junctions.
+  - *Validation* (lane D's `src/editor/validate.cpp`, blocks marked lane C): the finding `groundOverRoad` – the
+    terrain of a loaded tile more than 10 cm above a road's carriageway or pavement (sampled every 2.5 m at five
+    places across; not bridges, tunnels) – with the sure fix `sinkGround` (all the roads of a "fix all" in one step).
+    A tile's fingerprint includes its heights.  On the real map: Altenritter Straße at (951, −651).
+  - *Not yet:* the far view (`far.bin`) keeps the map's terrain until a bake; buildings (baked meshes) do not follow
+    a change of the ground under them; roads' own baked meshes are not conformed when a road is kept on a slope that
+    a ramp crosses (they keep their surface, the terrain blends to them); a brush preview of the forms (a mountain is
+    made at the tap, undo takes it back); `observed-terrain.json` (N6).
 - **Rails, stops, lines.** Track tool = the line tool on `rail` (kind tram/light/train, overhead wire); "one track ↔
   two" duplicates the path at the track distance and joins the ends with switches (or removes one and closes the
   joints); switches where paths meet. **New stop**: place on a track or a road; choose what it has – shelter, bench,
@@ -1652,7 +1811,26 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   the stops, a simple headway timetable (every n minutes from–to per day type) – real timetables stay the pipeline's.
 - **Parking.** Draw a field (polygon) → bays filled by size and angle, or draw single bays; kind **car / bus /
   disabled** (marking, pictogram, sign proposed), marked or not, share occupied. Along a road the cross-section's
-  parking strip is the tool. **Placed cars**: `＋ Car` → model, colour, plate, place, yaw; "for good" – a `car` thing
+  parking strip is the tool.
+  *As built (R4, lane B – `src/patch/parking.{h,cpp}`, `src/editor/tools/parking.{h,cpp}`, the panel and sheet in
+  `src/ui/editor/ground.cpp`):* a parking area is an `area` whose rule has `parking` – `{kind: car|bus|disabled,
+  angle: 90|60|0, dir, dis, q, lines, one}` (patch/parking.h) –, so it is drawn, selected (a tap inside it, or on one
+  of its cars), reshaped and deleted as every area is.  The rule fills the outline with bays the same way in every
+  game (`parkingBays`: rows along its longest side – or `dir` –, a row at the edge, then the aisle (6 m, 4.5 at an
+  angle, 3.5 along), then two rows back to back …; a bay where all its corners lie inside; car 2.5 × 5 m, disabled
+  3.5 × 5, bus 3.5 × 12, along the row 2 × 5.75; `dis` bays for the disabled first).  The applier puts **cars** into a
+  share `q` (0.6) of the bays (`parkingIntoTile`: the tiles' parked cars, by a hash of the area and the bay – no car
+  in a bus bay, fewer in disabled ones –, with `ed` -1: they are the area's, a tap on one selects the area; their
+  collision walls come as for any car a patch adds), a **sign** 314 with 1044-10 (disabled) or 1010-57 (bus) behind
+  each such bay where no other bay is, and the ground **asphalt** (the cover raster, as the map's own car parks).
+  The **lines**, the **wheelchair** of a disabled bay and the word **BUS** are paint: the tile's overlay `pmark`
+  (paint's material, `TileManager::overlay`), made by `maskBaked` whenever a tile comes or a step changed it.
+  More → "Parking": what the bays are for, how they stand, "New parking area" (corners tapped), "Single bay" (a tap:
+  `bayOutline` lays it along the nearest road beyond its kerb, else square to the view; the rule's `one` – the
+  outline is the bay), and the list.  A parking area's sheet: its bays counted, kind, how they stand, "Rows the other
+  way", bays for the disabled −/+, cars parked none / few / half / most / all, lines painted, its outline, delete.
+  Not built: the player told off for parking in a disabled bay; a car of the area moved by itself; bays along a road
+  as things (the cross-section's strip is that). **Placed cars**: `＋ Car` → model, colour, plate, place, yaw; "for good" – a `car` thing
   that every game draws there (collidable; optionally enterable where the game allows getting into parked cars).
 - **Petrol prices.** Select a station: per fuel "live (Tankerkönig)" / "typical" / a fixed price, or an offset
   ("always 3 ct above typical"); what it sells; the price sign's place.
@@ -1958,10 +2136,10 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **R1 Road generator** (stages 1–4 ✔) | **built:** `src/worldgen/meshacc`, `parking` (the bays), `roadmesh` (all of `roadmesh.ts`: surfaces, kerbs, pavements, verges, bridges, junctions, markings, arrows, crossings) – compared line by line with the original's output on 535 roads and 481 junctions of the real map (`tools/diff/worldgen_road.ts`, `worldgen_road_test`); junction areas are cut by `worldgen/earcut` – earcut 3.2.4 translated, the version the map's build uses (the engine's is three.js's copy of 3.0.2, which cuts 38 of these junctions into other triangles); `TileManager::overlay`; the editor's live regeneration of a changed cross-section and the same at load for whoever plays with the patch (`roadregen`). Round 2: `streetpaint` and `median` (compared with the original's output on every road and junction of the chunk that has any, and on six roads given made-up tables, build-outs, zigzags and texts), `roadside`'s `kerbedBox`, bridges' structures in the overlay, junctions' corners and stop lines that follow a wider road (4.9 "As built"). **To come:** `islands` and `roadside`'s frontage (they need OpenStreetMap's data: see 4.9), terrain conform (R5), time slices | XL | F2 | 2.3.0 |
 | **R2 Cross-section editor** | the section strip, presets, width handles, parking strips, kerbs, verges, cycle lanes, **remove separation**, one-way ↔ two-way, lane counts, quick fixes | L | R1 (the strip and its model can be built before R1 lands) | 2.3.0 |
 | **R3 Lines and junctions** (junction view, zebras, calming ✔ – 5.5 "As built (R3)") | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |
-| **R4 Pavements, paths, parking fields** | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |
-| **R5 Terrain** | brushes, mountain, ramps, roads keep/follow, raster ops and sections | M–L | F2 | 2.3.0 |
+| **R4 Pavements, paths, parking fields** (✔ – 5.5, 5.7, 5.8 "as built (R4)"; left: driveways and lowered kerbs along a pavement) | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |
+| **R5 Terrain** ✔ (5.8 "As built (R5)") | brushes, mountain, ramps, roads keep/follow, raster ops and sections; the ground sunk under a road, the validator's finding | M–L | F2 | 2.3.0 |
 | **R6 Validation** ✔ (4.8 "As built (R6)") | the findings table of 4.8 with fixes, "fix all on this road" | M | R2, R3 | 2.3.0 |
-| **T1 Bake tool, stage 1** | `fs_bake`: attributes, lists, rasters, masks, regenerated roads → a modified part; the port **reads** modified parts (the 2.2-list item "version picker / map parts" in its minimal form) | L | R1, S5 | 2.3.0 |
+| **T1 Bake tool, stage 1** ✔ (3.5 "As built (T1)", docs/BAKE.md) | `fs_bake`: attributes, lists, rasters, masks, regenerated roads → a modified part; the port **reads** modified parts (the 2.2-list item "version picker / map parts" in its minimal form). Built: `world/mappart` (tar, manifest, `PartFiles`, net diff, the choice), `editor/bake` (`BakeWorld`, `bakedTile`, `bake`, `proveBake`), `tools/dev/fs_bake`; tests `mappart_test`, `bake_test`, `bake_realmap_test` (CI) | L | R1, S5 | 2.3.0 |
 | **B1 Buildings** | pick by ring, move/rotate/scale with facades re-laid, delete, colours/styles, roof types and forms, new house from a footprint on the picture | L | F, `worldgen/buildings` | 2.4.0 |
 | **B2 Facades** | wall view: windows (grid, sizes), doors, steps, balconies, shop fronts | M–L | B1 | 2.4.0 |
 | **B3 Collision** ✔ (5.8 "As built (B3)") | Collision layer, per-object on/off, add/delete shapes | S–M | F | 2.4.0 → 2.3.0 |

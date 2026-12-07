@@ -2650,5 +2650,7 @@
 "transitLinesTram":"Tramwaje",
 "transitLinesBus":"Autobusy",
 "transitLinesNone":"Ta mapa nie zna żadnych linii tramwajowych ani autobusowych.",
-"qVeryLow":"Bardzo niska"
+"qVeryLow":"Bardzo niska",
+"v.laneArrow.title":"Skręt wbrew strzałkom na pasie",
+"v.laneArrow.why":"Strzałki namalowane na pasach są wiążące: przed skrzyżowaniem zajmij pas, którego strzałka wskazuje twój kierunek."
 }

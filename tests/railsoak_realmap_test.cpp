@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 
 #include "core/date.h"
@@ -81,7 +82,11 @@ int main(int argc, char** argv) {
   {
     std::vector<StopPlace*> tram = stops.tramPlaces();
     for (size_t i = 0; i < tram.size(); i += 12) where.push_back(tram[i]);
+    // (RAILSOAK_AT=<part of a name>: only the stop places of that name – to look at one closely)
+    if (const char* at = std::getenv("RAILSOAK_AT")) std::erase_if(where, [&](const StopPlace* p) { return p->name.find(at) == std::string::npos; });
   }
+  const char* traceEnv = std::getenv("RAILSOAK_TRACE");
+  const int trace = traceEnv ? std::atoi(traceEnv) : -1;
   double longest = 0;
   std::string worstText;
   int stuck = 0;
@@ -125,6 +130,9 @@ int main(int argc, char** argv) {
         if (!on) {
           offLine++;
           double& off = offFor[v->id];
+          if (trace == -2 && (off == 0 || std::fmod(off, 30) < DT / 2))
+            std::printf("    t %5.0f tram %d trip %s off line %d:%d piece %d %.1f dir %d v %.1f dwell %.0f blocked %d route %zu off %.0f\n", i * DT, v->id, v->trip.c_str(),
+                        v->line->index, v->line->k, v->path, v->s, v->dir, v->speed, v->dwell, v->blocked, v->route ? v->route->size() : 0, off);
           off += DT;
           if (off > offLongest) offLongest = off;
         } else {
@@ -132,6 +140,17 @@ int main(int argc, char** argv) {
         }
       }
       for (const auto& v : t.vehicles) {
+        if (v->id == trace && i % 10 == 0) {
+          std::string r;
+          if (v->route)
+            for (const PathDir& q : *v->route) r += " " + std::to_string(q.path) + (q.dir > 0 ? "+" : "-");
+          const std::optional<PathMark> tg = sch->toward(*v);
+          std::printf("    route [%s] plan %zu toward %d@%.0f/%d\n", r.c_str(), v->plan.size(), tg ? tg->path : -1, tg ? tg->mark : -1.0, tg ? tg->line : -1);
+        }
+        if (v->id == trace && i % 10 == 0)
+          std::printf("    t %5.0f tram %d trip %s line %d:%d piece %d %.1f dir %d v %.1f dwell %.0f blocked %d headOn %.0f route %zu singles %zu\n", i * DT, v->id, v->trip.c_str(),
+                      v->line ? v->line->index : -1, v->line ? v->line->k : -1, v->path, v->s, v->dir, v->speed, v->dwell, v->blocked, v->headOnT,
+                      v->route ? v->route->size() : 0, v->singlesAhead.size());
         double& s = standing[v->id];
         s = v->speed < 0.05 && v->dwell <= 0 ? s + DT : 0;
         if (s > here) here = s;

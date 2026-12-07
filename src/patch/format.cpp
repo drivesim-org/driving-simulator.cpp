@@ -9,6 +9,7 @@
 #include <set>
 
 #include "core/date.h"
+#include "patch/terrain.h"
 #include "world/grid.h"
 #include "world/tilefmt.h"
 
@@ -272,7 +273,10 @@ std::string patchText(const PatchDoc& d) {
   return out;
 }
 
-Bytes packPatch(const PatchDoc& d) {
+Bytes packPatch(const PatchDoc& d0) {
+  // (lane C, R5: the numbers of changes of heights go into sections of their own – patch/terrain.h)
+  PatchDoc d = d0;
+  heightsToSections(d);
   PatchDoc head = d;
   head.sections.clear();
   Json j;
@@ -302,6 +306,8 @@ bool readPatch(const Bytes& file, PatchDoc& out, std::string* why) {
         const SectionArray* a = u.get(s.first);
         if (a && a->type == SectionType::U8) out.sections.emplace_back(s.first, a->u8);
       }
+      // (lane C, R5: the changes of heights take their numbers back)
+      heightsFromSections(out);
       return true;
     } catch (const std::exception& err) {
       if (why) *why = err.what();
@@ -312,12 +318,13 @@ bool readPatch(const Bytes& file, PatchDoc& out, std::string* why) {
 }
 
 Bytes patchFile(const PatchDoc& doc) {
-  if (!doc.sections.empty()) return packPatch(doc);
+  // (lane C, R5: changes of heights make a container too)
+  if (!doc.sections.empty() || hasHeights(doc)) return packPatch(doc);
   const std::string text = patchText(doc);
   return Bytes(text.begin(), text.end());
 }
 
-std::string patchFileEnding(const PatchDoc& doc) { return doc.sections.empty() ? ".fspatch.json" : ".fspatch"; }
+std::string patchFileEnding(const PatchDoc& doc) { return doc.sections.empty() && !hasHeights(doc) ? ".fspatch.json" : ".fspatch"; }
 
 bool sameThing(const Ref& a, const Ref& b) {
   if (a.k != b.k || a.k.empty()) return false;
@@ -445,6 +452,8 @@ void compact(std::vector<Op>& ops) {
     out.push_back(std::move(o));
     if (structural) netFrom = out.size();
   }
+  // (lane C, R5: the changes of a tile's heights add up – one operation per tile)
+  compactHeights(out);
   ops = std::move(out);
 }
 
@@ -474,6 +483,21 @@ void describe(PatchDoc& d) {
     const bool net = kind == "edge" || kind == "node" || kind == "signal";
     const bool tile = kind == "sign" || kind == "object" || kind == "tree" || kind == "parked";
     if (o.op == "hide") continue;
+    // --- lane C (R5): a tile's heights changed ---
+    if (isHeightOp(o)) {
+      needs.insert("terrain");
+      if (!o.t.tile.empty()) {
+        tiles.insert(o.t.tile);
+        const size_t bar = o.t.tile.find('_');
+        if (bar != std::string::npos) {
+          const double x0 = gridStart(std::atoi(o.t.tile.substr(0, bar).c_str()), TILE), z0 = gridStart(std::atoi(o.t.tile.substr(bar + 1).c_str()), TILE);
+          point(x0, z0, false, false);
+          point(x0 + TILE - 0.01, z0 + TILE - 0.01, false, false);
+        }
+      }
+      continue;
+    }
+    // --- lane C (R5): end ---
     if (net) needs.insert("net");
     if (tile) needs.insert("tile-attr");
     // (R1: a road whose picture changes – a game that cannot make it anew still has the data)

@@ -8,6 +8,7 @@
 
 #include "render/coveredge.h"
 #include "render/facadedetail.h"
+#include "render/terrainedit.h"
 #include "render/tiles.h"
 #include "world/cover.h"
 
@@ -34,6 +35,7 @@ bool TileManager::retile(const std::string& key) {
     tile.data.parkedCars() = tile.base->cars;
     tile.data.carIds.clear();
     if (patchTile) patchTile(tile.data);
+    reheightTile(tile);  // (lane C, R5: the ground's heights may be others now – the terrain follows)
     tile.header.signs = tile.data.header.signs;
     tile.header.objects = tile.data.header.objects;
     // --- lane C (S7): the ground's cover may be another now (an area that says "no grass" came or went –
@@ -178,7 +180,8 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   // (… and "fdet": the details of their facades – windows, doors, steps, balconies – r, g, b per corner, in the material
   // of the measured details of the map's walls: render/facadedetail.h)
   static const MaterialPtr* detailMat = new MaterialPtr(makeDetailMaterial());
-  const MaterialPtr mat = layer == "ground" ? groundMat_ : layer == "mark" ? paintMat_ : layer == "struct" ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? *detailMat : nullptr;
+  // (lane B, R4: "pmark" – the paint of parking areas, beside the roads' own: editor/tools/parking.h)
+  const MaterialPtr mat = layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? *detailMat : nullptr;
   if (!mat) return false;
   const TileHeader& h = tile.header;
   // (as the tile's own meshes: whole numbers round the tile's middle – tilefmt.h POS_XZ_SCALE, POS_Y_SCALE)
@@ -220,7 +223,7 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   m->matrixAutoUpdate = false;
   m->name = layer;
   if (layer == "ground") m->receiveShadow = true;
-  else if (layer == "mark") m->renderOrder = 1;
+  else if (layer == "mark" || layer == "pmark") m->renderOrder = 1;
   else m->castShadow = m->receiveShadow = true;
   // among the tile's own parts (behind them hangs what the listeners put there – retile takes that away)
   tile.group->add(m);

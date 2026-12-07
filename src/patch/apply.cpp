@@ -10,6 +10,8 @@
 
 #include "core/geom.h"
 #include "world/cover.h"
+#include "patch/parking.h"  // (lane B, R4)
+#include "patch/terrain.h"  // (lane C, R5)
 #include "world/grid.h"
 #include "world/world.h"
 #include "world/worldjson.h"
@@ -60,6 +62,8 @@ double round2(double v) { return std::round(v * 100) / 100; }
 /** (lane C, S7) The class of the ground's cover an area's rule `cover` names (world/cover.h; "none": no grass – bare ground); -1: none this game knows. */
 int coverClass(const std::string& name) {
   if (name == "none") return COVER_BARE;
+  // (lane B, R4: gravel – the grey of a railway's ballast; no class of its own)
+  if (name == "gravel") return COVER_RAILWAY;
   for (int i = 0; i < 18; i++)
     if (name == COVER_NAMES[i]) return i;
   return -1;
@@ -388,6 +392,7 @@ void PatchSet::index() {
   byTile_.clear();
   net_.clear();
   areas_.clear();
+  raster_.clear();  // (lane C, R5)
   numberNet();  // (lane A, R2: the numbers of the roads and junctions patches make)
   std::vector<std::pair<At, std::string>> goneAreas;
   std::vector<At> rulesAt;  // (lane H)
@@ -411,6 +416,15 @@ void PatchSet::index() {
       }
       if (o.op == "content" && o.k == "note") {
         mark(at, OpState::Applied);
+        continue;
+      }
+      // (lane C, R5: a tile's heights – applied when the tile is read: applyHeights)
+      if (o.op == "raster") {
+        HeightPatch hp;
+        std::string why;
+        if (!isHeightOp(o)) mark(at, OpState::Unsupported, "this game changes only heights by 'raster'");
+        else if (!heightOf(o, hp, &why)) mark(at, OpState::Orphaned, why);
+        else raster_[o.t.tile].push_back(at);
         continue;
       }
       // (lane C, S7: game content the game asks for by itself – a station's prices, a set route, a road-works site: patch/content.h)
@@ -447,7 +461,8 @@ void PatchSet::index() {
       }
       // (lane B: a building or road paint deleted – baked things, taken out of the tiles' pictures by masks:
       // editor/tools/baked.h says what became of the operation when its tile comes; until then it is pending)
-      if (o.op == "del" && (kind == "building" || kind == "paint")) continue;
+      // (lane B, R4: and a footpath the map's build drew into the ground – editor/tools/footpath.h)
+      if (o.op == "del" && (kind == "building" || kind == "paint" || kind == "path")) continue;
       // (lane B, B1: a building made anew – the same: editor/tools/building.h, when its tile comes)
       if ((o.op == "set" || o.op == "add") && kind == "building") continue;
       // (lane F, B3: a collision shape, and the switch of a wall of the tile's own – by where they are, as the things of
@@ -472,7 +487,8 @@ void PatchSet::index() {
         else mark(at, OpState::Unsupported, "a new thing without a place");
       } else if (net && o.op == "set") {
         net_.push_back(at);
-      } else if ((kind == "edge" && (o.op == "del" || o.op == "geom" || o.op == "split" || (o.op == "add" && o.t.empty()))) || (kind == "node" && (o.op == "join" || o.op == "weld"))) {
+      } else if ((kind == "edge" && (o.op == "del" || o.op == "geom" || o.op == "split" || (o.op == "add" && o.t.empty()))) || (kind == "node" && (o.op == "join" || o.op == "weld")) ||
+                 (kind == "signal" && o.op == "add" && o.t.empty())) {
         // (lane A, R2: the network's structure – patch/netops.h)
         net_.push_back(at);
       } else {
@@ -847,7 +863,17 @@ void PatchSet::applyTile(UnpackedTile& tile) {
   const SectionArray* hgt = tile.get("hgt");
   const bool plain = hgt && hgt->type == SectionType::U16 && h.terrainN > 1 && hgt->u16.size() >= static_cast<size_t>(h.terrainN) * static_cast<size_t>(h.terrainN);
   const auto ground = [&](double x, double z) { return plain ? tileGround(h, hgt->u16, x, z) : JS_NAN; };
+  applyHeights(tile, key, trees ? &trees->f32 : nullptr);  // (lane C, R5: before the lists – what a patch puts there stands on the new ground)
   applyLists(key, h.cx, h.cz, h.size, tile.header.signs, tile.header.objects, trees ? trees->f32 : none, tile.treeIds, ground, &tile.parkedCars(), &tile.carIds);
+  // --- lane B (R4): parking areas – the cars in their bays, the signs of disabled and bus bays (patch/parking.h) ---
+  for (const At& at : areas_) {
+    const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
+    const Op& o = d.ops[static_cast<size_t>(at.op)];
+    if (o.p.size() < 6 || !isParking(o.rule)) continue;
+    if (parkingIntoTile(o.id.empty() ? d.id : d.id + ":" + o.id, o.p, o.rule.at("parking"), h.cx, h.cz, h.size, tile.parkedCars(), tile.carIds, tile.header.signs, ground))
+      mark(at, OpState::Applied);
+  }
+  // --- lane B (R4): end ---
   // (lane C, S7) the ground's cover in areas that say so ("cover": "bare" – no grass –, "paved", "meadow" …): the
   // cells of the tile's raster whose middle lies in such an area get that class.  The terrain's picture, the blades
   // of grass and whoever asks what the ground is are made from the raster when the tile is built, so nothing else is
@@ -874,8 +900,9 @@ void PatchSet::applyTile(UnpackedTile& tile) {
     const double half = h.size / 2, cell = h.size / h.coverN;
     for (const At& at : areas_) {
       const Op& o = patches[static_cast<size_t>(at.patch)].doc->ops[static_cast<size_t>(at.op)];
-      if (o.p.size() < 6 || !o.rule.isObject() || !o.rule.at("cover").isString()) continue;
-      const int cls = coverClass(o.rule.at("cover").str);
+      // (lane B, R4: a parking area is asphalt unless it says otherwise)
+      if (o.p.size() < 6 || !o.rule.isObject() || !(o.rule.at("cover").isString() || isParking(o.rule))) continue;
+      const int cls = coverClass(o.rule.at("cover").isString() ? o.rule.at("cover").str : std::string("asphalt"));
       if (cls < 0) continue;
       double x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
       for (size_t i = 0; i + 1 < o.p.size(); i += 2) {
@@ -912,6 +939,70 @@ void PatchSet::applyTile(UnpackedTile& tile) {
     }
   }
 }
+
+// --- lane C (R5): the terrain's heights (patch/terrain.h) ---
+
+void PatchSet::applyHeights(UnpackedTile& tile, const std::string& key, std::vector<float>* trees) {
+  SectionArray* hgt = tile.get("hgt");
+  TileHeader& h = tile.header;
+  const int n = h.terrainN;
+  if (!hgt || hgt->type != SectionType::U16 || n < 2 || !(h.terrainScale > 0)) return;
+  const size_t cells = static_cast<size_t>(n) * static_cast<size_t>(n);
+  if (hgt->u16.size() < cells) return;
+  std::vector<uint16_t>& g = hgt->u16;
+  // the heights as the file has them back first: they lie behind the grid, and behind them how many steps the
+  // grid's lowest height was moved down to hold heights below the file's lowest
+  if (g.size() >= 2 * cells + 1) {
+    const int down = g[2 * cells];
+    std::copy(g.begin() + static_cast<long>(cells), g.begin() + static_cast<long>(2 * cells), g.begin());
+    h.terrainMin += down * h.terrainScale;
+    g.resize(cells);
+  }
+  const auto ops = raster_.find(key);
+  if (ops == raster_.end()) return;
+  std::vector<float> d(cells, 0.0f);
+  for (const At& at : ops->second) {
+    HeightPatch p;
+    if (!heightOf(patches[static_cast<size_t>(at.patch)].doc->ops[static_cast<size_t>(at.op)], p)) continue;
+    addHeights(p, n, d);
+    mark(at, OpState::Applied);
+  }
+  bool any = false;
+  for (float v : d) any = any || std::abs(v) >= 0.005f;
+  if (!any) return;
+  // what stands on the terrain goes up or down with it – not what stands on something else (a pavement, a bridge, a
+  // roof: a sign on the pavement beside a road whose ground is sunk stays on the pavement)
+  const auto file = [&](double x, double z) { return tileGround(h, g, x, z); };
+  const auto by = [&](double x, double z) { return patch::gridHeight(d, n, h.cx, h.cz, h.size, x, z); };
+  const auto lift = [&](double x, double& y, double z) {
+    const double ground = file(x, z);
+    if (ground == ground && std::abs(y - ground) < 0.06) y += by(x, z);
+  };
+  for (SignPost& s : h.signs) lift(s.x, s.y, s.z);
+  for (TileObject& o : h.objects) lift(o.x, o.y, o.z);
+  if (trees)
+    for (size_t i = 0; i + 4 < trees->size(); i += 5) {
+      double y = (*trees)[i + 1];
+      lift((*trees)[i], y, (*trees)[i + 2]);
+      (*trees)[i + 1] = static_cast<float>(y);
+    }
+  for (ParkedCar& c : tile.parkedCars()) lift(c.x, c.y, c.z);
+  // the new heights: the grid's lowest height moved down by whole steps where a height lies below it
+  std::vector<double> m(cells);
+  double lowest = 0;
+  for (size_t i = 0; i < cells; i++) {
+    m[i] = h.terrainMin + g[i] * h.terrainScale + d[i];
+    lowest = i == 0 ? m[i] : std::min(lowest, m[i]);
+  }
+  const int down = lowest < h.terrainMin ? std::min(65535, static_cast<int>(std::ceil((h.terrainMin - lowest) / h.terrainScale - 1e-9))) : 0;
+  const std::vector<uint16_t> kept(g.begin(), g.end());
+  h.terrainMin -= down * h.terrainScale;
+  for (size_t i = 0; i < cells; i++) g[i] = static_cast<uint16_t>(std::clamp(std::lround((m[i] - h.terrainMin) / h.terrainScale), 0L, 65535L));
+  g.insert(g.end(), kept.begin(), kept.end());
+  g.push_back(static_cast<uint16_t>(down));
+}
+
+// --- lane C (R5): end ---
 
 // --- the road network -----------------------------------------------------------------------------------
 
@@ -1227,7 +1318,7 @@ void PatchSet::applyNet(WorldChunkJson& chunk, const std::string& key) {
     if (boxed && (x1 < bx0 - CHUNK || x0 > bx1 + CHUNK || z1 < bz0 - CHUNK || z0 > bz1 + CHUNK)) continue;
     const Json& r = o.rule;
     bool known = false;
-    for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people", "cover"}) known = known || !r.at(name).isNull();
+    for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people", "cover", "parking"}) known = known || !r.at(name).isNull();
     if (!known) {
       mark(at, OpState::Unsupported, "this game knows none of the area's rules");
       continue;

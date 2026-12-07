@@ -45,6 +45,8 @@
 
 namespace fs {
 
+class MapPart;
+
 /** How the files of a map folder are read. */
 class MapFiles {
  public:
@@ -122,6 +124,15 @@ class MapLoader : public std::enable_shared_from_this<MapLoader> {
   int mapEdges = 0;
   /** 2.2: a file of the map folder as bytes (gunzipped if it is gzipped), or null if it is not there */
   Task<std::optional<Bytes>> file(std::string path) { return files_->bytes(std::move(path)); }
+  // --- 2.3 (T1): the map's part ---
+  /**
+   * the part of the map's index (map.json "parts", world/mappart.h) whose files are read in place of the map's own –
+   * by default the newest of type modified; null: none
+   */
+  std::shared_ptr<const MapPart> part;
+  /** the files as the loader reads them (with the part over them, if there is one) */
+  const std::shared_ptr<MapFiles>& files() const { return files_; }
+  // --- 2.3 (T1): end ---
 
   /** The share of the pieces of the network within `radius` of a place that are there (0 … 1: for a progress bar). */
   double progress(double x, double z) { return progress(x, z, loadRadius); }

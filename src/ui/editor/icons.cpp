@@ -73,6 +73,11 @@ const Drawing DRAWINGS[] = {
     {"measure", "<path d='M3 16L16 3l5 5L8 21l-5-5z'/><path d='M7 12l2 2M10 9l2 2M13 6l2 2'/>"},
     {"snap", "<path d='M6 4v7a6 6 0 0 0 12 0V4h-4v7a2 2 0 0 1-4 0V4z'/><path d='M6 8h4M14 8h4'/>"},
     {"aerial", "<rect x='3' y='5' width='18' height='14' rx='2'/><path d='M3 15l5-5 4 4 3-3 6 6'/><circle cx='16' cy='9' r='1.4'/>"},
+    // (lane B, R4: a parking area – a P in a square; a footpath – a walker's two footprints on a dashed way; the ground
+    //  painted – a brush over a patch)
+    {"parking", "<rect x='3' y='3' width='18' height='18' rx='3'/><path d='M9 17V7h4a3 3 0 0 1 0 6H9'/>"},
+    {"path", "<path d='M4 21c3-4 1-7 5-10s9-3 11-8' stroke-dasharray='3 2.5'/><ellipse cx='8' cy='16' rx='1.4' ry='2.2'/><ellipse cx='14' cy='9' rx='1.4' ry='2.2'/>"},
+    {"brush", "<path d='M3 21c2 0 4-1 4-3a2 2 0 0 0-4 0c0 1-.5 2-1 3z'/><path d='M7 15l10-10a2 2 0 0 1 3 3L10 18'/>"},
     {"fuel", "<path d='M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16'/><path d='M3 21h14'/><path d='M7 7h6v4H7z'/><path d='M15 10l3 3v5a1.5 1.5 0 0 0 3 0V8l-3-3'/>"},
     {"play", "<path d='M7 4l12 8-12 8V4z'/>"},
     {"pause", "<path d='M8 5v14M16 5v14' stroke-width='3'/>"},
@@ -98,6 +103,14 @@ const Drawing DRAWINGS[] = {
     {"hump", "<path d='M2 17h5c2 0 3-6 5-6s3 6 5 6h5'/><path d='M2 20h20'/>"},
     {"buildout", "<path d='M3 4h18M3 20h7c1 0 2-1 2-3v-2c0-2 1-3 2-3h7'/><circle cx='16' cy='16' r='2'/>"},
     // --- lane C (R3): end ---
+    // --- 2.3, lane A: the arrows on a lane, a stretch of a road, priority signs, right before left ---
+    {"turnLeft", "<path d='M15 21v-8a4 4 0 0 0-4-4H5'/><path d='M9 5L5 9l4 4'/>"},
+    {"turnStraight", "<path d='M12 21V4'/><path d='M7 9l5-5 5 5'/>"},
+    {"turnRight", "<path d='M9 21v-8a4 4 0 0 1 4-4h6'/><path d='M15 5l4 4-4 4'/>"},
+    {"stretch", "<path d='M3 12h18'/><path d='M7 7v10M17 7v10'/><path d='M3 9v6M21 9v6' stroke-dasharray='1.5 1.5'/>"},
+    {"priority", "<path d='M12 2l10 10-10 10L2 12z'/><path d='M12 7l5 5-5 5-5-5z'/>"},
+    {"rbl", "<path d='M12 3L22 20H2L12 3z'/><path d='M12 9v7M8.5 12.5h7'/>"},
+    // --- 2.3, lane A: end ---
     // --- lane F (B3, B5): a box of collision (a wire cube), a post (a cylinder), an area filled, a stamp ---
     {"collision", "<path d='M4 8l8-4 8 4v8l-8 4-8-4z'/><path d='M4 8l8 4 8-4M12 12v8' stroke-dasharray='2 2'/>"},
     {"cylinder", "<ellipse cx='12' cy='6' rx='6' ry='2.5'/><path d='M6 6v12c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6'/>"},
@@ -107,6 +120,10 @@ const Drawing DRAWINGS[] = {
     // --- lane D (R6): the findings of the validation (a clipboard with a mark of warning), a fix (a spanner) ---
     {"findings", "<path d='M9 3h6v3H9z'/><path d='M9 4.5H6v16.5h12V4.5h-3'/><path d='M12 9.5v5'/><path d='M12 17.5h.01' stroke-width='3'/>"},
     {"fix", "<path d='M14.5 4.5a4.5 4.5 0 0 0-5.6 5.6L3.5 15.5l5 5 5.4-5.4a4.5 4.5 0 0 0 5.6-5.6l-2.9 2.9-2.6-.6-.6-2.6 3.1-2.7z'/>"},
+    // (lane C, R5: the terrain – two peaks over the ground; a ramp – a slope with an arrow up it; the ground sunk under a road – a road over an arrow down)
+    {"mountain", "<path d='M2 20l7-12 4 6 3-4 6 10z'/><path d='M7.5 10.5l1.5 1.5 1.5-1.5'/>"},
+    {"ramp", "<path d='M3 20h18L3 12z'/><path d='M8 11l5 2.5M13 13.5l-1.2-2.6M13 13.5l-2.8.4'/>"},
+    {"sink", "<path d='M3 8h18M3 12h18'/><path d='M12 14v7M9 18l3 3 3-3'/>"},
     // --- lane D: end ---
     // --- lane H (N7): world rules (a globe with a ruler under it) ---
     {"rules", "<circle cx='12' cy='10' r='7'/><path d='M5 10h14M12 3c-2.5 2-2.5 12 0 14M12 3c2.5 2 2.5 12 0 14'/><path d='M3 21h18M7 21v-2M11 21v-2M15 21v-2M19 21v-2'/>"},

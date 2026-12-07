@@ -2650,5 +2650,7 @@
 "transitLinesTram":"Trem",
 "transitLinesBus":"Bus",
 "transitLinesNone":"Peta ini tidak mengenal jalur trem atau bus.",
-"qVeryLow":"Sangat rendah"
+"qVeryLow":"Sangat rendah",
+"v.laneArrow.title":"Berbelok berlawanan dengan panah lajur",
+"v.laneArrow.why":"Panah yang dicat di lajur wajib dipatuhi: sebelum persimpangan, masuklah ke lajur yang panahnya menunjuk ke arah tujuan Anda."
 }

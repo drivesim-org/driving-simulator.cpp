@@ -134,11 +134,13 @@ bool Editor::tap(const Vector3& origin, const Vector3& dir) {
   others.clear();
   // (lane C, S7: a tap onto the bare ground inside an area means the area)
   const std::optional<std::array<double, 2>> ground = hit && hit->kind == "ground" ? std::optional<std::array<double, 2>>({hit->x, hit->z}) : std::nullopt;
+  const std::optional<Thing> met = hit;  // (lane B, R4)
   select(std::move(hit));
   if (ground) {
     const std::string area = areaAt((*ground)[0], (*ground)[1]);
     if (!area.empty()) selectArea(area);
   }
+  if (met) tappedR4(*met);  // (lane B, R4: a path of the ground, a car of a parking area)
   // (lane C, S4: a tap into the middle of a junction with lights – or onto a crossing with a light – means the lights)
   if (selected && (selected->kind == "edge" || selected->kind == "node") && host_.map) {
     const int controller = signalNear(host_.map->world, selected->x, selected->z, 8);
@@ -250,6 +252,12 @@ void Editor::commit(Step step) {
         for (const TraceSource& s : from) session.addSource(s.id, s.name, s.licence, s.derive);
     }
   }
+  // (lane B, R4: a tool's own operations in this step)
+  if (nextStep) {
+    const std::function<void(Step&)> more = std::move(nextStep);
+    nextStep = nullptr;
+    more(step);
+  }
   const std::vector<patch::Op> ops = step.ops;
   session.push(std::move(step));
   sync();
@@ -324,6 +332,11 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
       continue;
     }
     // --- lane C (R3): end ---
+    // (lane C, R5: a tile's heights – the tile is made anew: its terrain, and what stands on its ground)
+    if (o.op == "raster" && !o.t.tile.empty()) {
+      tiles.insert(o.t.tile);
+      continue;
+    }
     if (bakedKind(kind))
       // (lane B, B1: a new building is listed in the tile its record names)
       for (const std::string& key : o.op == "add" && o.v.at("tile").isString() ? std::vector<std::string>{o.v.at("tile").str} : bakedTiles(o.t)) {
@@ -438,6 +451,11 @@ void Editor::makeRoads() {
   roads_ = std::make_unique<RoadRegen>(host_.tiles, host_.map->world);
   // (lane H, N7: the verges as the world rules have them)
   roads_->verges = [this](const Edge& e) { return ruleVerges(e); };
+  // (lane B, R4: the roads and junctions a patch made – their footprints go with them)
+  if (host_.patches) {
+    roads_->firstEdge = host_.patches->firstEdge;
+    roads_->firstNode = host_.patches->firstNode;
+  }
   roads_->paintGone = [this](const std::string& key) {
     std::vector<std::array<double, 3>> out;
     if (!host_.tiles || !host_.patches) return out;
@@ -565,7 +583,17 @@ Task<void> Editor::regenNet() {
           for (const auto& entry : put.nodes) have = have || entry.first == n->id;
           if (have || n->stub) continue;
           for (auto& entry : patched.nodes)
-            if (entry.first == n->id) put.nodes.push_back(std::move(entry));
+            if (entry.first == n->id) {
+              // --- 2.3, lane A: the lights of a junction come with it (a patch may have made them: editor/tools/turns.h) ---
+              const int sc = entry.second.sc;
+              bool haveSc = sc < 0;
+              for (const auto& s : put.signals) haveSc = haveSc || s.first == sc;
+              if (!haveSc)
+                for (const auto& s : patched.signals)
+                  if (s.first == sc) put.signals.push_back(s);
+              // --- 2.3, lane A: end ---
+              put.nodes.push_back(std::move(entry));
+            }
         }
       }
     }
@@ -578,6 +606,9 @@ Task<void> Editor::regenNet() {
       if (roads_) roads_->editing = true;
       host_.map->edit(put);
       if (roads_) roads_->editing = false;
+      // (2.3, lane A: lights that came with their junction run as their record says – new ones, or written anew)
+      if (host_.signalChanged)
+        for (const auto& sig : put.signals) host_.signalChanged(sig.first);
       if (shows && roads_) {
         roads_->after();
         // (lane B: the paint a patch takes away stays away where the roads were made anew)
@@ -940,7 +971,7 @@ std::optional<Finished> Editor::finish(const std::string& title, bool download) 
   f.file = patch::patchFile(*f.doc);
   f.fileName = "fahrsim-" + (host_.region.empty() ? std::string("map") : host_.region) + "-" + day + "-" + f.doc->id.substr(2, 6) + patch::patchFileEnding(*f.doc);
   if (host_.store) f.stored = host_.store->put(*f.doc, host_.region);
-  if (download) f.saved = plat::saveFile(f.fileName, f.doc->sections.empty() ? "application/json" : "application/octet-stream", f.file);
+  if (download) f.saved = plat::saveFile(f.fileName, patch::patchFileEnding(*f.doc) == ".fspatch.json" ? "application/json" : "application/octet-stream", f.file);
   // from now on it is one of the player's patches like the others (the same id: it takes the session's place)
   if (host_.patches) {
     // (lane C: the world stays as it is – the session's operations are in force already –, and what the applier said

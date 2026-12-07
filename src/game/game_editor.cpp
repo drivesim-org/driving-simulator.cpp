@@ -56,11 +56,13 @@
 #include "platform/plat.h"
 #include "ui/editor/areas.h"
 #include "ui/editor/rules.h"  // (lane H, N7)
+#include "ui/editor/ground.h"  // (lane B, R4)
 #include "ui/editor/collision.h"
 #include "ui/editor/library.h"
 #include "ui/editor/pattern.h"
 #include "ui/editor/gamedata.h"
 #include "world/fixedprices.h"
+#include "world/mappart.h"
 #include "world/services.h"
 #include "ui/editor/icons.h"
 #include "ui/editor/notes.h"
@@ -69,6 +71,7 @@
 #include "ui/editor/junction.h"
 #include "ui/editor/roadnet.h"
 #include "ui/editor/shell.h"
+#include "ui/editor/terrain.h"  // (lane C, R5)
 #include "ui/editor/texts.h"
 #include "ui/hud.h"
 #include "ui/worldtap.h"
@@ -110,6 +113,8 @@ struct EditorMore {
   std::shared_ptr<ed::RoadNetTool> roads;
   /** (lane C, R3) the junction view and the strip along a road */
   std::shared_ptr<ed::JunctionUi> junctions;
+  /** (lane B, R4) parking, paths and pavements, the ground's cover */
+  std::shared_ptr<ed::GroundUi> ground;
   /** (lane F, B3, B5) collision; patterns and stamps */
   std::shared_ptr<ed::CollisionUi> coll;
   std::shared_ptr<ed::PatternsUi> patterns;
@@ -117,6 +122,8 @@ struct EditorMore {
   std::shared_ptr<ed::FindingsUi> findings;
   /** (lane H, N7) the world rules */
   std::shared_ptr<ed::RulesUi> rules;
+  /** (lane C, R5) the terrain */
+  std::shared_ptr<ed::TerrainUi> terrain;
 };
 std::unordered_map<const Game*, std::weak_ptr<EditorMore>>& editorMores() {
   static auto* all = new std::unordered_map<const Game*, std::weak_ptr<EditorMore>>();
@@ -561,6 +568,52 @@ void Game::enterEditor(double x, double y, double z) {
       };
       more->data = std::make_shared<ed::GameDataPanel>(std::move(dh));
     }
+    // --- lane B (R4): parking, paths and pavements, the ground's cover ---
+    {
+      ed::GroundUiHost gh;
+      gh.editor = editor.get();
+      gh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      gh.redraw = [this] {
+        if (!editorShell) return;
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        // (while something is drawn the picture is free: the panel shuts)
+        if (m && m->ground && !m->ground->tool.empty()) editorShell->openPanel("");
+        else editorShell->refresh();
+      };
+      gh.goTo = [this](double gx, double gz) {
+        if (editorShell) editorShell->lookAt(gx, gz);
+      };
+      gh.reach = [this] { return editorShell ? std::max(0.6, editorShell->metresPerPixel() * 22) : 3.0; };
+      gh.viewYaw = [this] { return editorShell ? editorShell->view.yaw : 0.0; };
+      gh.areaInspector = [this](const dom::El& into, const ed::Thing& thing) { editorAreas->inspector(into, thing); };
+      gh.reshape = [this] { return editorAreas->beginReshape(); };
+      more->ground = std::make_shared<ed::GroundUi>(std::move(gh));
+    }
+    shell.more.push_back(ed::ShellMore{"parking", "ed.park.title", [this] { editorShell->openPanel("parking"); }});
+    shell.more.push_back(ed::ShellMore{"path", "ed.path.title", [this] { editorShell->openPanel("paths"); }});
+    shell.more.push_back(ed::ShellMore{"brush", "ed.ground.title", [this] { editorShell->openPanel("ground"); }});
+    shell.panels["parking"] = [more](const dom::El& into) { more->ground->parkingPanel(into); };
+    shell.panels["paths"] = [more](const dom::El& into) { more->ground->pathsPanel(into); };
+    shell.panels["ground"] = [more](const dom::El& into) { more->ground->groundPanel(into); };
+    shell.inspectors["path"] = [more](const dom::El& into, const ed::Thing& thing) { more->ground->pathInspector(into, thing); };
+    // --- lane B (R4): end ---
+    // --- lane C (R5): the terrain – brushes, mountains, ramps; the ground under a road ---
+    {
+      ed::TerrainUiHost th;
+      th.editor = editor.get();
+      th.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      th.redraw = [this] {
+        if (!editorShell) return;
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        // (while a tool is armed the picture is free: the panel shuts)
+        if (m && m->terrain && !m->terrain->tool.empty()) editorShell->openPanel("");
+        else editorShell->refresh();
+      };
+      more->terrain = std::make_shared<ed::TerrainUi>(std::move(th));
+    }
+    shell.more.push_back(ed::ShellMore{"mountain", "ed.ter.title", [this] { editorShell->openPanel("terrain"); }});
+    shell.panels["terrain"] = [more](const dom::El& into) { more->terrain->panel(into); };
+    // --- lane C (R5): end ---
     // (lane A, R2: a new road – from a street to a footway)
     shell.more.push_back(ed::ShellMore{"road", "ed.road.new", [more] { more->roads->beginNew(); }});
     shell.more.push_back(ed::ShellMore{"area", "ed.area.title", [this] { editorShell->openPanel("areas"); }});
@@ -568,7 +621,9 @@ void Game::enterEditor(double x, double y, double z) {
     shell.more.push_back(ed::ShellMore{"route", "ed.route.title", [this] { editorShell->openPanel("routes"); }});
     shell.panels["prices"] = [more](const dom::El& into) { more->data->pricesPanel(into); };
     shell.panels["routes"] = [more](const dom::El& into) { more->data->routesPanel(into); };
-    shell.placeDrag = [this, more](int phase, double px, double py, double pz) { return more->roads->dragged(phase, px, py, pz) || editorAreas->dragged(phase, px, py, pz); };
+    shell.placeDrag = [this, more](int phase, double px, double py, double pz) {
+      return more->terrain->dragged(phase, px, py, pz) || more->ground->dragged(phase, px, py, pz) || more->roads->dragged(phase, px, py, pz) || editorAreas->dragged(phase, px, py, pz);  // (lane B, R4: painting the ground)
+    };
     shell.more.push_back(ed::ShellMore{"note", "ed.note.title", [this] { editorShell->openPanel("notes"); }});
     // --- lane C (S6, second part): the picture from the air, the snapping sheet ---
     shell.more.push_back(ed::ShellMore{"aerial", "ed.aerial.title", [this] { editorShell->openPanel("aerial"); }});
@@ -599,17 +654,22 @@ void Game::enterEditor(double x, double y, double z) {
     };
     shell.panels["areas"] = [this](const dom::El& into) { editorAreas->panel(into); };
     shell.panels["notes"] = [this](const dom::El& into) { editorNotes->panel(into); };
-    shell.inspectors["area"] = [this](const dom::El& into, const ed::Thing& thing) { editorAreas->inspector(into, thing); };
+    // (lane B, R4: a parking area has an inspector of its own – the others lane C's)
+    shell.inspectors["area"] = [more](const dom::El& into, const ed::Thing& thing) { more->ground->areaInspector(into, thing); };
     // (one tool at a time takes the taps: an outline being drawn, or the tape)
     // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
     shell.placeTap = [this, more](double px, double py, double pz) {
-      // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's)
+      // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's.
+      //  2.3.0: one chain – the merges of lanes B and C had put a return of their own above this, so it never ran)
       if (!more->coll->tool.empty()) return more->coll->tapped(px, py, pz);
-      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || more->coll->tapped(px, py, pz) ||
+      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->terrain->tapped(px, py, pz) || more->ground->tapped(px, py, pz) ||
+             more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || more->coll->tapped(px, py, pz) ||
              editorAreas->tapped(px, py, pz);
     };
     shell.toolBar = [this, more](const dom::El& into) {
       more->roads->toolBar(into);
+      more->ground->toolBar(into);  // (lane B, R4)
+      more->terrain->toolBar(into);  // (lane C, R5)
       editorAreas->toolBar(into);
       editorNotes->toolBar(into);
       more->data->toolBar(into);
@@ -622,6 +682,8 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : more->junctions->outlines()) all.push_back(std::move(o));
       for (ed::ShellOutline& o : editorNotes->outlines()) all.push_back(std::move(o));
       for (ed::ShellOutline& o : more->data->outlines()) all.push_back(std::move(o));
+      for (ed::ShellOutline& o : more->ground->outlines()) all.push_back(std::move(o));  // (lane B, R4)
+      for (ed::ShellOutline& o : more->terrain->outlines()) all.push_back(std::move(o));  // (lane C, R5)
       for (ed::ShellOutline& o : more->coll->outlines()) all.push_back(std::move(o));  // (lane F)
       for (ed::ShellOutline& o : more->findings->outlines()) all.push_back(std::move(o));  // (lane D, R6)
       for (ed::ShellOutline& o : more->rules->outlines()) all.push_back(std::move(o));  // (lane H, N7)
@@ -632,6 +694,10 @@ void Game::enterEditor(double x, double y, double z) {
       more->roads->inspector(into, thing);
       // (lane C, R3: its junctions, and what lies along it)
       more->junctions->roadExtra(into, thing);
+      // (lane B, R4: a footway's width and surface)
+      more->ground->roadExtra(into, thing);
+      // (lane C, R5: the ground under it, and it onto the ground)
+      more->terrain->roadExtra(into, thing);
       // (S7: road works exactly here; the area this lies in; the fuel station this stands at)
       more->data->roadExtra(into, thing);
       editorAreas->extra(into, thing);
@@ -862,6 +928,12 @@ void Game::editorNetReady() {
   routeOverlay.reset();
   if (!netIndex) return;
   routeOverlay = std::make_unique<RouteOverlay>(netIndex->graph);
+  // --- 2.3, T1: the roads a baked part took away are shut for the planner (world/mappart.h BakeInfo) ---
+  if (app.map && app.map->part && !app.map->part->bake.gone.empty()) {
+    for (const int id : app.map->part->bake.gone) routeOverlay->closeEdge(id);
+    routeOverlay->flush();
+  }
+  // --- 2.3, T1: end ---
   if (!app.patches || app.patches->netTouched.empty() || !app.world || !lanes) return;
   for (const Edge* e : app.world->allEdges)
     if (app.patches->netTouched.count(e->id)) routeOverlay->follow(*lanes, *e);

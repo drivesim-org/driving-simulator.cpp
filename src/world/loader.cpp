@@ -3,10 +3,12 @@
 /** A map, and how it gets into memory (see loader.h). */
 #include "world/loader.h"
 
+#include <algorithm>
 #include <cmath>
 #include <exception>
 
 #include "core/geom.h"
+#include "world/mappart.h"
 
 namespace fs {
 
@@ -54,7 +56,21 @@ MapLoader::MapLoader(std::shared_ptr<MapFiles> files, std::unique_ptr<World> wor
       chunks_(std::move(chunks)) {}
 
 Task<std::shared_ptr<MapLoader>> MapLoader::open(std::shared_ptr<MapFiles> files, WorldOptions opts) {
-  std::optional<MapIndexJson> index = co_await readJson<MapIndexJson>(files, "map.json");
+  // --- 2.3 (T1): the index read once – as a record, and as JSON where it lists parts (world/mappart.h) ---
+  std::optional<MapIndexJson> index;
+  std::shared_ptr<MapPart> part;
+  if (std::optional<Bytes> raw = co_await files->bytes("map.json")) {
+    const std::string_view text = jsonTextOf(*raw);
+    index.emplace();
+    if (!jsonParse(text, *index)) throw std::runtime_error("map.json is not JSON");
+    Json whole;
+    if (text.find("\"parts\"") != std::string_view::npos && Json::parse(text, whole) && whole.at("parts").isArray()) {
+      part = co_await openMapPart(files, std::move(whole), partChoice());
+      // (every file the part holds comes from it from now on: chunks, tiles, the net as a diff over the map's own)
+      if (part) files = std::make_shared<PartFiles>(files, part);
+    }
+  }
+  // --- 2.3 (T1): end ---
   if (index) {
     WorldJson json;
     json.version = index->version;
@@ -72,6 +88,12 @@ Task<std::shared_ptr<MapLoader>> MapLoader::open(std::shared_ptr<MapFiles> files
     auto loader = std::make_shared<MapLoader>(files, std::make_unique<World>(std::move(json), std::move(opts)), std::move(grid), GridSet::from(index->chunks));
     loader->mapNodes = index->nodes;
     loader->mapEdges = index->edges;
+    // (2.3, T1: a part baked with new roads or junctions says how many there are with it – a patch's are numbered after them)
+    if (part) {
+      loader->part = part;
+      loader->mapNodes = std::max(loader->mapNodes, part->bake.nodes);
+      loader->mapEdges = std::max(loader->mapEdges, part->bake.edgesCount);
+    }
     co_return loader;
   }
   std::optional<WorldJson> json = co_await readJson<WorldJson>(files, "world.json");

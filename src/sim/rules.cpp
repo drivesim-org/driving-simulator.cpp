@@ -621,6 +621,15 @@ void RuleMonitor::judgeTurn(Edge& exitEdge, const PlayerSnapshot& p) {
   }
   // entering forbidden directions
   if (world.isBanned(*e.arm->edge, node, exitEdge)) report("turnBan", "major", p, {}, 6);
+  // --- 2.3 (the world editor, lane A): the arrows on the lane (Zeichen 297) – the lane had no way there, another lane of the
+  // arm had: turned from the wrong lane (only where the road's lanes have arrows: turn:lanes, `tf` / `tb`) ---
+  else if (!conn && e.lane && !(e.arm->out ? e.arm->edge->turnB : e.arm->edge->turnF).empty()) {
+    bool other = false;
+    for (const Lane* l : graph.lanesInto(*e.arm))
+      for (const Connector* c : l->out) other = other || (c->to && c->to->edge == &exitEdge);
+    if (other) report("laneArrow", "minor", p, {}, 6);
+  }
+  // --- 2.3: end ---
 }
 
 void RuleMonitor::judgePriority(const TrafficCar& car, const PlayerSnapshot& p, bool cutIn) {
