@@ -64,6 +64,8 @@ const Record<std::string>& violationRefs() {
       {"roundaboutEntryIndicator", "§ 8 Abs. 1a StVO"},
       {"roundaboutExitIndicator", "§ 8 Abs. 1a, § 9 Abs. 1 StVO"},
       {"turnBan", "Anlage 2 StVO, Zeichen 209–214"},
+      // 2.3 (the world editor): the arrows on a lane – Pfeile in Verbindung mit Fahrstreifenbegrenzung oder Leitlinie
+      {"laneArrow", "Anlage 2 StVO, Zeichen 297"},
       {"wrongWay", "Anlage 2 StVO, Zeichen 220, 267"},
       {"keepRight", "§ 2 Abs. 2 StVO"},
       {"sidewalk", "§ 2 Abs. 1 StVO"},

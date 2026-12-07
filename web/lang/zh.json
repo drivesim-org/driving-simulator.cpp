@@ -2650,5 +2650,7 @@
 "transitLinesTram":"有轨电车",
 "transitLinesBus":"公交车",
 "transitLinesNone":"此地图没有任何有轨电车或公交线路。",
-"qVeryLow":"极低"
+"qVeryLow":"极低",
+"v.laneArrow.title":"违反车道箭头转弯",
+"v.laneArrow.why":"车道上的箭头必须遵守：在路口前进入箭头指向你要去方向的车道。"
 }

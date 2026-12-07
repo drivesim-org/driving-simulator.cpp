@@ -2650,5 +2650,7 @@
 "transitLinesTram":"Tramvaie",
 "transitLinesBus":"Autobuze",
 "transitLinesNone":"Această hartă nu cunoaște linii de tramvai sau autobuz.",
-"qVeryLow":"Foarte scăzută"
+"qVeryLow":"Foarte scăzută",
+"v.laneArrow.title":"A virat contrar săgeților benzii",
+"v.laneArrow.why":"Săgețile marcate pe benzi sunt obligatorii: înainte de intersecție, încadrați-vă pe banda a cărei săgeată arată direcția dorită."
 }

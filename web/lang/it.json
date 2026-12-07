@@ -2650,5 +2650,7 @@
 "transitLinesTram":"Tram",
 "transitLinesBus":"Autobus",
 "transitLinesNone":"Questa mappa non conosce linee di tram o autobus.",
-"qVeryLow":"Molto bassa"
+"qVeryLow":"Molto bassa",
+"v.laneArrow.title":"Svoltato contro le frecce della corsia",
+"v.laneArrow.why":"Le frecce dipinte sulle corsie sono vincolanti: prima dell’incrocio portati nella corsia la cui freccia indica la tua direzione."
 }

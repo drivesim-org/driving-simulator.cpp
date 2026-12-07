@@ -346,6 +346,16 @@
 .ed-sec-detail { display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
 .ed-sec-addlist, .ed-sec-presetlist { align-items: center; }
 .ed-sec-addlist > label { flex: 1 1 100%; font-size: 14px; color: var(--muted); }
+/* --- 2.3, lane A: a band's boundary dragged (a finger wide, half of it over the next band), the arrows on a lane --- */
+.ed-btn.ed-sec-band { position: relative; overflow: visible; }
+.ed-sec-grip { position: absolute; top: 0; bottom: 0; width: 44px; z-index: 1; touch-action: none; cursor: ew-resize; }
+.ed-sec-grip::after { content: ''; position: absolute; top: 25%; bottom: 25%; left: 20px; width: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.75); }
+.ed-sec-gripL { left: -22px; }
+.ed-sec-gripR { right: -22px; }
+.ed-sec-bands { padding-left: 22px; padding-right: 22px; }
+.ed-jn-control .ed-choice[disabled] { opacity: 0.45; }
+.ed-jn-lane > label { min-width: 6em; }
+/* --- 2.3, lane A: end --- */
 /* --- lane C (R3): the junction view and the strip along a road --- */
 .ed-jn-tabs { margin: 8px 0; }
 .ed-jn-body { display: flex; flex-direction: column; gap: 8px; }

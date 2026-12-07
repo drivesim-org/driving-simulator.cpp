@@ -1344,6 +1344,23 @@ edits all at once). The road tool has four views of the same data:
   `Editor::changeRoads`), meshed anew at once with its junctions, undone as one.  **Not yet (2.3.0):** dragging a
   boundary (the stepper sets widths), "Applies to" a stretch, "Pavement only up to the junction", "Widen to the
   picture", "Fix all findings"; lane markings and arrows per lane stay the inspector's rows.
+  As built (2.3.0, lane A – `src/editor/tools/turns{.h,.cpp,_edit.cpp}`, `src/ui/editor/section.cpp`, `junction.cpp`):
+  **a band's outer boundary is dragged** – a grip a finger wide on the band's outer edge (on the left of the road
+  its left edge, on the right its right one; of the lanes the one next to the kerb, for all of them); while the
+  finger moves the band shows its width (5 cm steps, at the band's own scale of metres per pixel), let go it is one
+  step as the stepper's.  **"Applies to"**: the whole road or *a stretch* – from / to in metres from its start (5 m
+  steppers, at first 20 m either side of where the road was tapped); every change of the strip then goes to that
+  stretch only (`Editor::changeStretch`): the road is cut at both stations (`split`, none within a metre of an end)
+  and the part between gets the change, selected afterwards – one step.  **"Pavement only up to the junction"** (at
+  its start / at its end, where it meets three roads or more; `Editor::trimWalksAt`): how far this road's pavements
+  reach into the roads it meets – their half width with pavements over the sine of the angle, plus this road's
+  half width over the tangent – and where that is beyond the road's own end (its cut) the last metres become a
+  stretch without pavement.  **A lane tapped** has its **arrows** (left / straight on / right, each a switch –
+  `Editor::setLaneTurns`, the road's `tf` / `tb`), on the lane next to the middle of a road driven both ways the
+  **middle line** (none – no lane lines at all, `f&64` off – / dashed / solid: `f&64`, `f&32`), on the lane next to the
+  kerb the **edge line** of its side (painted / none / as the road's class says: the side's `el`).  Not built: a
+  solid line *between* two lanes of a direction (the mesher dashes them; it needs a member of the road's record in
+  `world/types.h`), bus lanes, "Widen to the picture", "Fix all findings" (R6).
 - **(b) Centre line** – the line handles of 4.5 in the 3D/Top view, with the aerial picture under it; "shift the
   whole road" (the pipeline's `shift`), "align to the picture" by dragging; elevation profile strip (heights along
   the road, bridge/tunnel ramps as handles).
@@ -1384,6 +1401,45 @@ edits all at once). The road tool has four views of the same data:
   never showed) is dropped with the next change.  **Not yet (2.3.0):** the control type as its own choice (lights /
   roundabout made or taken away), turn lanes and arrows, islands and the width of a crossing, road texts, bus-stop
   zigzags, parking bays, lamps and limit changes in the strip, dragging the strip's marks.
+  As built (2.3.0, lane A – `src/editor/tools/turns{.h,.cpp,_edit.cpp}`, `src/ui/editor/junction.cpp`): above the
+  junction's tabs, **what rules it** – Priority signs · Right before left · Traffic lights (a roundabout is shown
+  where there is one; a merge or the map's end cannot be changed) – one step each (`Editor::setControl`): *signs*
+  give the pair of arms that makes the best road through priority and the others "give way" (the map build's
+  `pickPriorityPair`, ts:control.ts), *right before left* every arm, and the signs follow as for a role (S1/R3
+  `junctionSignOps`); *lights* make a controller with the programme the map's build gives a junction it signals
+  (ts:control.ts step 3: two groups – the roads along the most important one and those across –, 28 s / 18 s of
+  green, amber 3 s or 4 s where the main road is 70 or faster, its offset from its place; one group: 42 s), the arms
+  get their groups and keep their roles for when the lights are out (a junction of right before left gets a road
+  through), its signs stay; "Programme of the lights" opens S4's sheet, and that sheet has "The junction" back.
+  Lights taken away: the junction's `sc` is −1 again – the controller stays in the chunk unused (a crossing whose
+  light it serves keeps it, and now draws its own heads).  **The patch:** `{"op":"add","k":"signal","id":"5",
+  "v":{x, z, groups, phases, off,"node":{node ref}}}` – the applier puts the controller into the chunk of that
+  junction and sets its `sc`; a new controller is numbered after every controller the map can have:
+  `max(4096, nodes / 50)` and on, in the order of the operations of all patches in use (`PatchSet::numberNet`, the
+  key `s:<patch>:<id>`; northern Hesse has 911 controllers for 237 615 junctions) – the same in every chunk.  The
+  editor's road change brings a junction's controller with it (`Editor::regenNet`) and tells the game
+  (`signalChanged`): the lights run, their heads stand, the lanes' conflicts follow the groups.  S4's live change
+  (`applySignal`) looks for a controller in the chunk as every patch leaves it (one a patch made is in no file).
+  **Lanes** – a tab: for each arm driven into it, each lane from the left with left / straight on / right as
+  switches (only the ways the junction has from there; `Editor::setArmLaneTurns`), "Usual arrows" (every arm with
+  two lanes or more: the left lane left, the right one right, the others straight on – `usualTurns`) and "No
+  arrows".  The record is OpenStreetMap's turn:lanes (`tf`, `tb`), which the lane graph already obeyed
+  (`world/lanes.cpp` `parseTurns`: a lane leads only where its entry says) and the mesher paints; the traffic and the
+  autopilot drive the lane graph's paths; the rule monitor reports **`laneArrow`** (minor; Zeichen 297) when the
+  player leaves a junction where the arrows of the lane they came on do not point but another lane's do.
+  **A roundabout** (the fourth choice; `Editor::makeRoundabout`): a ring round the junction's middle – its middle
+  line 0.6 × the widest road + 8 m out, at least 11 m – is built of ordinary structural operations in one step: each
+  road is cut where it meets the ring (`split`), its part inside goes (`del`; the junction, left without roads, goes
+  with it), and between the cuts one-way roads (`add` of kind `edge`, one lane of 4.5 m, `EF_ROUNDABOUT`, 30 km/h
+  in a town, 40 outside, a pavement on the outside in a town, the class of the most important road) are driven
+  anticlockwise; the applier's roles (`NetEdit::rolesOf`, the map build's rule) make the new junctions
+  `CTRL_ROUNDABOUT` with the ring's priority and give way for who comes in – so the lanes' conflicts, the traffic,
+  the autopilot and the rule monitor (the indicator rules of a roundabout) follow; each road coming in gets a post
+  with 205 over 215 on its right, 4 m before the ring.  Refused (said under the row): fewer than three roads, a road
+  too short for the ring or a bridge, two roads meeting the ring within 6 m of each other, a ring reaching into
+  another chunk.  Undo takes it all back.  Not built: a roundabout *taken away* (back to one junction) other than by
+  undo, a central island of its own (the ground shows inside the ring), splitter islands, more than one lane on the
+  ring.
 
 **Quick fixes** (the request's "overlapping, wrongly modelled pavement, quick and great to fix") – one-tap actions
 on a selection, each a short list of ordinary ops:

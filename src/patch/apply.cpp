@@ -480,7 +480,8 @@ void PatchSet::index() {
         else mark(at, OpState::Unsupported, "a new thing without a place");
       } else if (net && o.op == "set") {
         net_.push_back(at);
-      } else if ((kind == "edge" && (o.op == "del" || o.op == "geom" || o.op == "split" || (o.op == "add" && o.t.empty()))) || (kind == "node" && (o.op == "join" || o.op == "weld"))) {
+      } else if ((kind == "edge" && (o.op == "del" || o.op == "geom" || o.op == "split" || (o.op == "add" && o.t.empty()))) || (kind == "node" && (o.op == "join" || o.op == "weld")) ||
+                 (kind == "signal" && o.op == "add" && o.t.empty())) {
         // (lane A, R2: the network's structure – patch/netops.h)
         net_.push_back(at);
       } else {
