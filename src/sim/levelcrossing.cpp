@@ -61,8 +61,11 @@ std::optional<LevelCrossings::TracksOn> LevelCrossings::tracksOn(const Lane& lan
   for (const LevelCrossing* c : it->second) {
     const double in = along(lane, entryOf(*c, lane.dir)) - (LX.STOP - LX.CROSS);
     const double e = along(lane, exitOf(*c, lane.dir));
-    // (a crossing of this edge that lies on this lane's stretch of it)
-    if (in > lane.len || e < 0) continue;
+    // (a crossing of this edge that lies on this lane's stretch of it – or before its start, in the mouth of the junction
+    //  it comes from: the lane begins at the junction's cut-back, and a track close beside the carriageway lies inside
+    //  that.  A car standing at the line of a short lane stood on such tracks all the same – the real map's lane 5996,
+    //  where it was not found)
+    if (in > lane.len) continue;
     if (!out) out = TracksOn{in, e};
     out->stop = std::min(out->stop, in);
     out->end = std::max(out->end, e);

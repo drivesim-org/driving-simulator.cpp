@@ -213,8 +213,9 @@ void noRoomBehind() {
  *   0 (0,0) ── 1 (200,0) ─ gap with the tracks ─ 2 (216,0) ── 3 (400,0); a stub north at 1; at 2 the priority road
  *   5 (216,-150) → 6 (216,150), which the cars from the gap give way to.
  */
-void tracksInTheGap() {
-  test("§ 19 Abs. 3 StVO: tracks just before a junction it must give way at – the car waits before them, not on the rails");
+void tracksInTheGap(bool inTheMouth) {
+  test(inTheMouth ? "… the tracks in the mouth of the junction before the gap, where the lane has not begun yet (the real map's lane 5996)"
+                  : "§ 19 Abs. 3 StVO: tracks just before a junction it must give way at – the car waits before them, not on the rails");
   const std::vector<std::pair<double, double>> pts = {{0, 0}, {200, 0}, {216, 0}, {400, 0}, {200, 150}, {216, -150}, {216, 150}};
   std::vector<NodeJson> nodes;
   for (const auto& [x, z] : pts) {
@@ -257,13 +258,15 @@ void tracksInTheGap() {
   net.json.meta.tileSize = 500;
   net.json.nodes = nodes;
   net.json.edges = edges;
+  computeAllCuts(net.json);
   CrossingJson x;
   x.e = 1;
-  x.s = 8;
+  // (in the middle of the gap – or in the junction's mouth at its start, inside the cut-back where its lanes have not begun:
+  //  so it lies on the real map, the tracks beside the carriageway at the edge of the junction)
+  x.s = inTheMouth ? net.json.edges[1].ca - 0.8 : 8;
   x.k = XING_TRAM;
   x.w = 2;
   net.json.crossings = {x};
-  computeAllCuts(net.json);
   net.world = std::make_unique<World>(net.json);
   net.lanes = std::make_unique<LaneGraph>(*net.world);
   SignalSystem signals(net.world->signals);
@@ -277,7 +280,8 @@ void tracksInTheGap() {
   Lane& in = *net.lanes->edgeLanes[0]->fwd[0];
   Lane& gap = *net.lanes->edgeLanes[1]->fwd[0];
   const std::optional<LevelCrossings::TracksOn> te = lx.tracksOn(gap);
-  ok(te && gap.len - te->end < 5, "the gap: " + toFixed(gap.len, 1) + " m, the tracks end " + (te ? toFixed(te->end, 1) : std::string("–")) + " m into it");
+  ok(te && gap.len - te->end < 5, "the gap: " + toFixed(gap.len, 1) + " m from " + toFixed(gap.s0, 1) + ", the tracks at " + toFixed(x.s, 1) + " end " +
+                                      (te ? toFixed(te->end, 1) : std::string("–")) + " m into it");
   // (the player comes along the priority road towards the junction, all the while: the car from the gap must give way)
   PlayerState player{.x = 216, .y = 100, .z = -40, .yaw = PI, .speed = 9, .length = 4.3, .width = 1.8};
   TrafficCar& car = *traffic.addCar(in, along(in, 150));
@@ -460,7 +464,8 @@ int main() {
   oneInstallation();
   carWaits();
   noRoomBehind();
-  tracksInTheGap();
+  tracksInTheGap(false);
+  tracksInTheGap(true);
   theAutopilot();
   playerFaults();
   signs();
