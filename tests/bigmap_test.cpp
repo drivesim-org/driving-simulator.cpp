@@ -1,0 +1,305 @@
+// LINK: ui reality i18n game sim audio world geo core platform
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The big map of a loaded road network, as 1.7.7 has it (without the world of all regions, which
+ * worldmap_test and mapview_test look at): it opens over the game with its title in the player's
+ * language, draws the roads, where the car has been and the car itself, follows a finger that
+ * drags it and the keys (arrows move it, + and - zoom), a tap on a road shows that place with
+ * "Put the car here", the panel for planning a drive takes the places tapped and starts the
+ * drive, and the ✕ asks the game to close the map.
+ *
+ * (Ported from the first draft's tests/bigmap_test.cpp – its checks, on today's interfaces.
+ * Origin of those: tests/ui/bigmap.test.ts @ ff37c5d, v0.7.0, and src/ui/bigmap.ts.)
+ *
+ *   tools/t.sh bigmap_test
+ */
+#include <cmath>
+#include <cstdio>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/task.h"
+#include "game/address.h"
+#include "game/track.h"
+#include "i18n/index.h"
+#include "platform/canvas.h"
+#include "platform/dom.h"
+#include "platform/native/canvas_native.h"
+#include "platform/native/dom_native.h"
+#include "platform/native/native.h"
+#include "platform/plat.h"
+#include "tests/town.h"
+#include "ui/bigmap.h"
+
+using namespace fs;
+using dom::El;
+
+namespace {
+
+int failures = 0;
+void check(bool ok, const std::string& what) {
+  if (!ok) {
+    std::fprintf(stderr, "FAIL: %s\n", what.c_str());
+    ++failures;
+  }
+}
+
+constexpr double W = 400;
+constexpr double H = 600;
+
+void settle() {
+  for (int i = 0; i < 8; i++) {
+    plat::native::drain();
+    plat::native::runFrames();
+  }
+}
+
+void pointer(const El& c, const std::string& type, double x, double y) {
+  dom::Event e;
+  e.type = type;
+  e.clientX = x;
+  e.clientY = y;
+  e.pointerId = 1;
+  e.pointerType = "touch";
+  dom::native::dispatch(c, e);
+}
+
+/** the picture on the map's canvas: RGBA, the top row first */
+struct Picture {
+  std::vector<uint8_t> px;
+  int w = 0, h = 0;
+  const uint8_t* at(int x, int y) const { return &px[(static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4]; }
+  /** pixels brighter than the dark map's ground and land (roads, the path, the car) */
+  int bright() const {
+    int n = 0;
+    for (size_t i = 0; i < px.size(); i += 4)
+      if (px[i] > 0x40 || px[i + 1] > 0x48 || px[i + 2] > 0x50) n++;
+    return n;
+  }
+};
+Picture picture(const El& canvasEl) {
+  Picture p;
+  check(canvasNative::pixels(canvasEl.handle(), p.px, p.w, p.h), "the map's canvas has pixels");
+  return p;
+}
+
+/**
+ * Is `after` the picture `before` moved by (dx, dy) pixels?  Compared in the middle of the map
+ * (the scale bar and whatever else stays in its corner aside): the share of the pixels that are the same.
+ */
+double sameMoved(const Picture& before, const Picture& after, int dx, int dy) {
+  int same = 0, all = 0;
+  for (int y = before.h / 4; y < before.h * 3 / 4; y++)
+    for (int x = before.w / 4; x < before.w * 3 / 4; x++) {
+      const uint8_t* a = before.at(x, y);
+      const uint8_t* b = after.at(x + dx, y + dy);
+      all++;
+      if (a[0] == b[0] && a[1] == b[1] && a[2] == b[2]) same++;
+    }
+  return static_cast<double>(same) / all;
+}
+
+}  // namespace
+
+int main() {
+  plat::native::manualClock(true);
+  dom::native::reset();
+
+  // a town of 4 × 4 junctions 100 m apart (x and z from 0 to 300); the car on the second street along z, halfway
+  TownOptions opt;
+  Town town = makeTown(opt);
+  World& world = *town.world;
+  const double carX = 100, carZ = 150;
+  DrivenPath path(nullptr);
+  path.add(100, 0);
+  path.add(100, 80);
+  path.add(carX, carZ);
+
+  bool closeAsked = false;
+  std::vector<SpawnJson> teleported;
+  std::vector<std::pair<double, double>> asked;
+  std::vector<std::vector<SpawnJson>> trips;
+  std::vector<bool> tripSelf;
+
+  BigMapHost host;
+  host.world = &world;
+  host.net = []() -> NetIndex* { return nullptr; };
+  host.lang = [] { return std::string("de"); };
+  host.car = [&] { return BigMapHost::Car{carX, carZ, 0}; };
+  host.path = &path;
+  // the place on the nearest street of the grid
+  host.spotAt = [&asked](double x, double z) -> std::optional<SpawnJson> {
+    asked.emplace_back(x, z);
+    const double rx = std::round(x / 100) * 100, rz = std::round(z / 100) * 100;
+    if (std::min(std::fabs(x - rx), std::fabs(z - rz)) > 30) return std::nullopt;
+    SpawnJson s;
+    s.kind = "street";
+    s.name = "Teststraße";
+    if (std::fabs(x - rx) < std::fabs(z - rz)) {
+      s.x = rx;
+      s.z = z;
+    } else {
+      s.x = x;
+      s.z = rz;
+    }
+    return s;
+  };
+  host.canTeleport = [] { return true; };
+  host.teleport = [&teleported](const SpawnJson& s) { teleported.push_back(s); };
+  host.loadAddresses = []() -> Task<AddressIndex*> { co_return nullptr; };
+  host.spotOf = [](const AddressHit&) -> std::optional<SpawnJson> { return std::nullopt; };
+  host.startTrip = [&](const std::vector<SpawnJson>& stops, bool self, const TourPreview*) {
+    trips.push_back(stops);
+    tripSelf.push_back(self);
+  };
+  host.planTour = [](double, std::optional<SpawnJson>, std::function<void(double)>) -> Task<std::optional<TourPreview>> { co_return std::nullopt; };
+  host.roadsKnown = [] { return false; };
+  host.tourPrefs = [] { return TourPrefs{}; };
+  host.setTourPrefs = [](const TourPrefs&) {};
+  host.tripActive = [] { return false; };
+  host.endTrip = [] {};
+  host.latLon = [](double x, double z) { return std::pair<double, double>(51.25 - z * 1e-5, 9.4 + x * 1e-5); };
+  host.aerial = [] { return false; };
+  host.setAerial = [](bool) {};
+  host.close = [&closeAsked] { closeAsked = true; };
+
+  BigMap map(host);
+  check(!map.isOpen() && !dom::body().querySelector(".bigmap"), "not open at first");
+
+  // ---- open: the overlay, its title in the player's language ----
+  map.open(dom::body());
+  check(map.isOpen(), "open");
+  El overlay = dom::body().querySelector(".bigmap");
+  check(static_cast<bool>(overlay), "the overlay is on the page");
+  El title = dom::body().querySelector(".bigmap .bm-title b");
+  check(title && dom::native::text(title) == "Karte", "the title says what it is, in German");
+  check(title && dom::native::text(dom::body().querySelector(".bigmap .bm-title small")) == tr("mapHint", "de"), "… and how to use it (a free drive: a car can be put anywhere)");
+  El c = dom::body().querySelector(".bigmap canvas");
+  dom::native::setRect(c, {0, 0, W, H});
+  settle();
+
+  // ---- the picture: the roads, the path and the car ----
+  // (zoomed in twice: the town – 300 m – nearly as wide as the screen)
+  dom::native::key("Equal", "=");
+  dom::native::key("Equal", "=");
+  settle();
+  const double scale = 0.22 * 1.6 * 1.6;
+  Picture first = picture(c);
+  check(first.w == static_cast<int>(W) && first.h == static_cast<int>(H), "the canvas is as big as the map on the screen");
+  // the eight streets of the grid alone, 300 m long and at least a pixel wide, are more than 8 × 300 × scale pixels
+  check(first.bright() > 8 * 300 * scale, "the roads are drawn");
+  {
+    // the car in the middle (where it is), in its yellow
+    const uint8_t* car = first.at(static_cast<int>(W / 2), static_cast<int>(H / 2) + 2);
+    check(car[0] > 0xe0 && car[1] > 0xb0 && car[2] < 0x40, "the car is drawn where it stands");
+    // where it has been: in blue along the street behind it (z = 40: 110 m north of the car)
+    const uint8_t* trail = first.at(static_cast<int>(W / 2), static_cast<int>(std::lround(H / 2 - 110 * scale)));
+    check(trail[0] < 0x60 && trail[2] > 0xe0, "the way it has come is drawn");
+    // a street of the grid it has not driven: in the colour of a small road
+    const uint8_t* road = first.at(static_cast<int>(std::lround(W / 2 + 100 * scale)), static_cast<int>(std::lround(H / 2 + 100 * scale / 2)));
+    check(road[0] > 0x40 && road[2] < 0xe0, "a street not driven: grey");
+  }
+
+  // ---- a finger drags the map: the picture follows it ----
+  pointer(c, "pointerdown", 200, 300);
+  pointer(c, "pointermove", 220, 310);
+  pointer(c, "pointermove", 240, 330);
+  pointer(c, "pointerup", 240, 330);
+  settle();
+  Picture dragged = picture(c);
+  check(dragged.px != first.px, "dragged: the picture changed");
+  check(sameMoved(first, dragged, 40, 30) > 0.97, "dragged: the picture moved with the finger (40, 30 px)");
+  check(asked.empty(), "a drag is not a tap");
+
+  // ---- the keys: an arrow moves the map by 90 px, + and - zoom ----
+  dom::native::key("ArrowRight");
+  settle();
+  Picture right = picture(c);
+  check(sameMoved(dragged, right, -90, 0) > 0.97, "→ moves the map 90 px");
+  dom::native::key("Equal", "=");
+  settle();
+  Picture closer = picture(c);
+  check(closer.bright() > right.bright(), "+ zooms in: the roads drawn wider");
+  dom::native::key("Minus", "-");
+  settle();
+  Picture back = picture(c);
+  check(back.px == right.px, "- zooms out again: the same picture as before");
+  // (back to the car: the arrow and the finger undone)
+  dom::native::key("ArrowLeft");
+  pointer(c, "pointerdown", 240, 330);
+  pointer(c, "pointermove", 220, 320);
+  pointer(c, "pointermove", 200, 300);
+  pointer(c, "pointerup", 200, 300);
+  settle();
+  check(picture(c).px == first.px, "moved back: the picture of the start");
+
+  // ---- a tap on a road: that place, with "Put the car here" ----
+  El bar = dom::body().querySelector(".bm-spot");
+  check(bar && bar.hidden(), "no place chosen yet");
+  pointer(c, "pointerdown", W / 2 + 100 * scale, H / 2 + 20 * scale);
+  pointer(c, "pointerup", W / 2 + 100 * scale, H / 2 + 20 * scale);
+  settle();
+  check(asked.size() == 1 && std::fabs(asked[0].first - 200) < 0.5 && std::fabs(asked[0].second - 170) < 0.5, "the tap asks the game for the place on the road there (200, 170)");
+  check(!bar.hidden(), "the place panel is shown");
+  const std::string barText = dom::native::text(bar);
+  check(barText.find("Teststraße") != std::string::npos, "… with the street's name");
+  check(barText.find("51.24830, 9.40200") != std::string::npos, "… and where it is on the globe");
+  El put = dom::native::find(bar, tr("mapTeleport", "de"), "button");
+  check(static_cast<bool>(put), "… and \"Put the car here\"");
+  if (put) put.click();
+  settle();
+  check(teleported.size() == 1 && teleported[0].x == 200 && teleported[0].z == 170 && teleported[0].name == "Teststraße", "Put the car here: the game puts it there");
+  // a tap beside the roads: no place there
+  pointer(c, "pointerdown", W / 2 + 50 * scale, H / 2 + 50 * scale);
+  pointer(c, "pointerup", W / 2 + 50 * scale, H / 2 + 50 * scale);
+  settle();
+  check(dom::native::text(bar).find(tr("addressNoRoad", "de")) != std::string::npos, "a tap beside the roads: no road there");
+
+  // ---- planning a drive: two places tapped, then off ----
+  El planBox = dom::body().querySelector(".bm-plan");
+  check(planBox && planBox.hidden(), "the planning panel is closed at first");
+  map.plan();
+  settle();
+  check(!planBox.hidden() && dom::native::text(planBox).find(tr("planTitle", "de")) != std::string::npos, "plan(): the planning panel opens");
+  El go = dom::native::find(planBox, tr("tripAuto", "de"), "button");
+  check(go && go.disabled(), "no places yet: nothing to start");
+  const auto addStop = [&](double x, double z) {
+    pointer(c, "pointerdown", W / 2 + (x - carX) * scale, H / 2 + (z - carZ) * scale);
+    pointer(c, "pointerup", W / 2 + (x - carX) * scale, H / 2 + (z - carZ) * scale);
+    settle();
+    El add = dom::native::find(bar, tr("planAdd", "de"), "button");
+    check(static_cast<bool>(add), "the place panel offers to add the place to the drive");
+    if (add) add.click();
+    settle();
+  };
+  addStop(300, 100);
+  addStop(0, 200);
+  check(dom::native::text(planBox.querySelector("ol")).find("Teststraße") != std::string::npos && planBox.querySelectorAll("ol li").size() == 2, "two places on the list");
+  go = dom::native::find(planBox, tr("tripAuto", "de"), "button");
+  check(go && !go.disabled(), "… now the drive can start");
+  if (go) go.click();
+  settle();
+  check(trips.size() == 1 && trips[0].size() == 2 && !tripSelf[0], "the car is to drive itself to the two places");
+  check(trips.size() == 1 && trips[0][0].x == 300 && trips[0][0].z == 100 && trips[0][1].x == 0 && trips[0][1].z == 200, "… in the order they were added");
+
+  // ---- closing: the ✕ asks the game; close() takes the overlay away ----
+  El x = dom::body().querySelector(".bigmap .bm-close");
+  check(static_cast<bool>(x), "the ✕ of the map");
+  if (x) x.click();
+  check(closeAsked, "the ✕: the game is asked to close the map");
+  map.close();
+  check(!map.isOpen() && !dom::body().querySelector(".bigmap"), "closed: the overlay is gone");
+  map.close();   // (twice: nothing happens)
+  // open again: as it was (the place panel closed)
+  map.open(dom::body());
+  check(map.isOpen() && dom::body().querySelector(".bm-spot").hidden(), "open again");
+  map.close();
+
+  if (failures) {
+    std::fprintf(stderr, "bigmap_test: %d failed\n", failures);
+    return 1;
+  }
+  std::printf("bigmap_test: ok\n");
+  return 0;
+}
