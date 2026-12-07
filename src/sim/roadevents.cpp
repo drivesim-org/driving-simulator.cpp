@@ -1082,6 +1082,10 @@ const std::vector<PlayerState*>& RoadEvents::withBlocks(const std::vector<Player
   out.clear();
   crowdList.clear();
   for (PlayerState* o : obstacles) out.push_back(o);
+  // (2.3, editor lane F: what a patch put on the roads)
+  for (auto& [key, boxes] : placed)
+    for (PlayerState& b : boxes)
+      if (std::abs(b.x - player.x) < 400 && std::abs(b.z - player.z) < 400) out.push_back(&b);
   for (auto& [id, z] : zones) {
     if (std::abs(z->x - player.x) > 400 || std::abs(z->z - player.z) > 400) continue;
     for (PlayerState& b : worksLayout(*z).boxes) out.push_back(&b);

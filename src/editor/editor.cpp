@@ -39,6 +39,8 @@ Editor::Editor(EditorHost host)
     : session(host.region, host.map ? host.map->world.json.meta.generated : std::string(), host.map ? host.map->world.json.meta.patched : std::string()), host_(std::move(host)) {
   watchTiles();
   if (host_.patches) host_.patches->hiding = true;
+  // (lane F, B3: the Collision layer – the lines of what collides – is shown when it is asked for)
+  hidden_["collision"] = true;
 }
 
 Editor::~Editor() { *alive_ = false; }
@@ -332,6 +334,12 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
         // (B1: one made anew – or new – has a new outline too)
         if ((o.op == "del" || o.op == "set" || o.op == "add") && kind == "building") tiles.insert(key);
       }
+    // (lane F, B3: a collision shape, a wall's collision – the tile is told anew: the collisions are made with it)
+    if (kind == "collider" || kind == "wall") {
+      if (!o.t.tile.empty()) tiles.insert(o.t.tile);
+      if (o.t.at.size() >= 2) tiles.insert(tileOf(o.t.at[0], o.t.at[1]));
+      if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) tiles.insert(tileOf(o.v.at("x").number, o.v.at("z").number));
+    }
     if (listKind(kind)) {
       if (o.t.at.size() >= 2) tiles.insert(tileOf(o.t.at[0], o.t.at[1]));
       if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) tiles.insert(tileOf(o.v.at("x").number, o.v.at("z").number));

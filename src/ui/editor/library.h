@@ -62,6 +62,22 @@ class ThingsUi {
   std::vector<double> house;
   int houseStoreys = 2;
   std::string houseRoof = "gable";
+  // --- lane F (B5): the area tool fills with more than trees ---
+  /** what an outline drawn with the area tool is filled with: 'tree' (a wood: `density`, `mix`), 'object:<kind>', 'parked', 'copy' (what was copied) */
+  std::string fillWhat = "tree";
+  /** … how far apart (m), how far off its point each lies (0 none, 1 a little, 2 much), in rows (else scattered), the rows turned (degrees) */
+  double fillSpacing = 6;
+  int fillJitter = 0;
+  bool fillRows = true;
+  double fillTurn = 0;
+  // --- lane F (B3, B5): what others add to these screens ---
+  /** more tiles of "Add" (collision shapes, stamps) */
+  std::function<void(const dom::El& grid)> addMore;
+  /** more of the inspector of several things (collision, mirror, a stamp, a facade) */
+  std::function<void(const dom::El& inspector, const std::vector<Thing>& things)> manyMore;
+  /** more of what can be done with one placed thing */
+  std::function<void(const dom::El& inspector)> oneMore;
+  // --- lane F: end ---
 
   void arm(const std::string& which);
   /** does a finger on the picture draw (a box, a lasso, an outline) / does a tap say a place? */

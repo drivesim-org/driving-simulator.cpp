@@ -9,6 +9,7 @@
 #include "editor/schema.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/building.h"
+#include "editor/tools/pattern.h"
 #include "game/spawnplace.h"
 #include "render/props.h"
 #include "ui/editor/icons.h"
@@ -42,6 +43,7 @@ const char* iconOf(const std::string& kind) {
   if (kind == "building") return "kindBuilding";
   if (kind == "paint") return "kindPaint";
   if (kind == "paste") return "copy";
+  if (kind == "fill") return "fill";  // (lane F, B5)
   return "";
 }
 
@@ -84,7 +86,7 @@ void ThingsUi::arm(const std::string& which) {
 std::string ThingsUi::hint() const {
   if (tool == "box") return shell_.phrase("ed.hint.box");
   if (tool == "lasso") return shell_.phrase("ed.hint.lasso");
-  if (tool == "forest") return shell_.phrase("ed.hint.forest");
+  if (tool == "forest") return shell_.phrase(fillWhat == "tree" ? "ed.hint.forest" : "ed.hint.fill");
   if (tool == "line") return shell_.phrase(roadSide >= 0 ? "ed.hint.lineRoad" : "ed.hint.line");
   if (tool == "paste") return shell_.phrase("ed.hint.paste");
   if (tool == "corner") return shell_.phrase("ed.hint.corner");
@@ -163,6 +165,14 @@ void ThingsUi::drawAdd(const dom::El& panel) {
   });
   tile("forest", shell_.phrase("ed.add.forest"), [this] {
     shell_.closePanel();
+    fillWhat = "tree";
+    arm("forest");
+    shell_.refresh();
+  });
+  // (lane F, B5: the same tool fills an area with other things – lamps, bollards, benches … or what was copied)
+  tile("fill", shell_.phrase("ed.add.fill"), [this] {
+    shell_.closePanel();
+    if (fillWhat == "tree") fillWhat = "object:bollard";
     arm("forest");
     shell_.refresh();
   });
@@ -172,12 +182,69 @@ void ThingsUi::drawAdd(const dom::El& panel) {
       arm("paste");
       shell_.refresh();
     });
+  if (addMore) addMore(grid);  // (lane F)
   panel.append(grid);
 }
 
 void ThingsUi::drawTool(const dom::El& panel) {
   if (tool == "forest") {
-    panel.append(el("h3", "", shell_.phrase("ed.add.forest")));
+    panel.append(el("h3", "", shell_.phrase(fillWhat == "tree" ? "ed.add.forest" : "ed.add.fill")));
+    // --- lane F (B5): what goes into the area ---
+    {
+      const dom::El what = el("div", "ed-choices ed-fill-what");
+      what.dataset("set", "fillWhat");
+      std::vector<std::pair<std::string, std::string>> kinds = {{"tree", "ed.kind.tree"}};
+      for (const std::string& k : propKinds()) kinds.emplace_back("object:" + k, "ed.object." + k);
+      kinds.emplace_back("parked", "ed.kind.parked");
+      if (!clipboard.empty()) kinds.emplace_back("copy", "ed.fill.copy");
+      for (const auto& [id, label] : kinds) {
+        const dom::El b = shell_.makeButton(std::string("ed-choice") + (fillWhat == id ? " on" : ""), shell_.phrase(label), "", [this, id] {
+          fillWhat = id;
+          shell_.refresh();
+        });
+        b.dataset("what", id);
+        what.append(b);
+      }
+      panel.append(what);
+    }
+    if (fillWhat != "tree") {
+      const dom::El sp = stepper(shell_.phrase("ed.repeat.spacing"), jsNumberText(fillSpacing) + " m", [this](int by) {
+        fillSpacing = std::clamp(fillSpacing + by * (fillSpacing >= 10 ? 2.0 : fillSpacing >= 3 ? 1.0 : 0.5), 1.0, 100.0);
+        shell_.refresh();
+      });
+      sp.dataset("set", "fillSpacing");
+      const dom::El layout = el("div", "ed-choices");
+      layout.dataset("set", "fillLayout");
+      for (const bool r : {true, false}) {
+        const dom::El b = shell_.makeButton(std::string("ed-choice") + (fillRows == r ? " on" : ""), shell_.phrase(r ? "ed.fill.rows" : "ed.fill.scatter"), "", [this, r] {
+          fillRows = r;
+          shell_.refresh();
+        });
+        b.dataset("rows", r ? "1" : "0");
+        layout.append(b);
+      }
+      const dom::El jit = el("div", "ed-choices");
+      jit.dataset("set", "fillJitter");
+      const char* const JITTER[3] = {"ed.fill.exact", "ed.fill.little", "ed.fill.much"};
+      for (int i = 0; i < 3; i++)
+        jit.append(shell_.makeButton(std::string("ed-choice") + (fillJitter == i ? " on" : ""), shell_.phrase(JITTER[i]), "", [this, i] {
+          fillJitter = i;
+          shell_.refresh();
+        }));
+      const dom::El turn = stepper(shell_.phrase("ed.paste.turn"), jsNumberText(fillTurn) + "°", [this](int by) {
+        fillTurn = std::fmod(fillTurn + by * 15 + 360, 360);
+        shell_.refresh();
+      });
+      turn.dataset("set", "fillTurn");
+      panel.append(sp, layout);
+      if (fillRows) panel.append(jit, turn);
+      panel.append(shell_.makeButton("ed-wide", shell_.phrase("ed.cancel"), "", [this] {
+        arm("");
+        shell_.refresh();
+      }));
+      return;
+    }
+    // --- lane F: end ---
     const dom::El dens = el("div", "ed-choices");
     dens.dataset("set", "density");
     for (int i = 0; i < 3; i++)
@@ -460,6 +527,7 @@ void ThingsUi::drawOne(const dom::El& inspector) {
   });
   act("hide", "hide", shell_.phrase("ed.hide"), [this] { hideThings(*shell_.editor(), chosen(*shell_.editor())); });
   inspector.append(acts);
+  if (oneMore) oneMore(inspector);  // (lane F)
 }
 
 void ThingsUi::drawBaked(const dom::El& inspector) {
@@ -659,6 +727,7 @@ void ThingsUi::drawMany(const dom::El& inspector) {
     }
     inspector.append(row);
   }
+  if (manyMore) manyMore(inspector, things);  // (lane F)
 }
 
 // --- the fingers --------------------------------------------------------------------------------------------------
@@ -716,6 +785,24 @@ void ThingsUi::finishDrag() {
     for (size_t i = 0; i < path_.size(); i += step) {
       std::array<double, 3> g{};
       if (ground(path_[i][0], path_[i][1], g)) outline.insert(outline.end(), {g[0], g[2]});
+    }
+    // (lane F, B5: other things than a wood – rows or scattered, the copy round each place)
+    if (fillWhat != "tree") {
+      FillSpec spec;
+      spec.clips = fillWhat == "copy" ? clipboard : std::vector<Clip>{fillClip(fillWhat)};
+      spec.spacing = fillSpacing;
+      spec.rows = fillRows;
+      spec.jitter = fillJitter == 0 ? 0 : fillJitter == 1 ? 0.15 : 0.35;
+      spec.turn = fillTurn * PI / 180;
+      spec.seed = static_cast<uint32_t>(ed.session.cursor * 7919 + 13);
+      // (cars stand on the road: they may go there)
+      spec.offRoads = fillWhat != "parked";
+      tool.clear();
+      if (!fillArea(ed, outline, spec)) {
+        shell_.refresh();
+        shell_.say(shell_.phrase("ed.fill.none"));
+      }
+      return;
     }
     TreeFill fill;
     fill.spacing = SPACINGS[std::clamp(density, 0, 2)];

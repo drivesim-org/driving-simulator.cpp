@@ -17,7 +17,7 @@
  *
  * This stage handles: `set` on roads, junctions and signal controllers; `del`, `geom`, `split`, `join`, `weld`
  * and `add` of roads (patch/netops.h); `set`, `add`, `del`
- * on signs, objects, trees and parked cars; `area` rules that are attributes of roads (zone, limit,
+ * on signs, objects, trees and parked cars; collision shapes and the switch "col" of things and walls (lane F, B3); `area` rules that are attributes of roads (zone, limit,
  * urban, lit, access); notes.  `hide` is the editor's own and changes nothing.
  */
 #pragma once
@@ -72,6 +72,51 @@ struct Note {
  * (`PatchSet::madeBy`).
  */
 inline constexpr int32_t ED_UNKNOWN = -1;
+
+// --- lane F (B3): collision (docs/EDITOR.md 5.8 "Collision") ---
+/**
+ * A collision shape a patch put into the world (kind 'collider'): an upright box or cylinder that the vehicles, the
+ * traffic and the people on foot do not go through – on its own (an invisible barrier) or for a thing (`of`: its
+ * ref, said for the editor's list; the shape stands where it was put).  Its record: x, y (none: on the ground),
+ * z, yaw (radians, as a sign's), shape 'box' | 'cyl', w across, l along its yaw (a cylinder: w its diameter), h.
+ */
+struct CollShape {
+  /** "<patch id>:<the add's id>" */
+  std::string p;
+  double x = 0;
+  double y = 0;
+  double z = 0;
+  double yaw = 0;
+  bool cyl = false;
+  double w = 1;
+  double l = 1;
+  double h = 1.2;
+  /** the ref of the thing it was put round (null: on its own) */
+  Json of;
+};
+/** the record of a shape as an `add` writes it (rounded as the patch's places are) */
+Json shapeRecord(const CollShape& s);
+/** a shape from such a record (members it does not have stay as `into` has them) */
+void shapeFrom(const Json& v, CollShape& into);
+/** Is a `set`'s `v` only the switch of collision ("col": 0 none, 1 as usual)? */
+bool collisionOnly(const Json& v);
+
+/** What the patches say of a tile's collisions (made with its lists – PatchSet::applyLists). */
+struct TileCollision {
+  std::vector<CollShape> shapes;
+  /** the things of the tile's lists without collision, by their `ed` (SignPost::ed, TileObject::ed, treeIds, carIds) */
+  std::unordered_set<int32_t> signs, objects, trees, cars;
+  /** the tile's own walls (`collSeg`) switched off – or on again –, in the order of the operations (found when the tile's walls are known) */
+  struct Wall {
+    Ref ref;
+    bool on = false;
+    int patch = 0;
+    int op = 0;
+  };
+  std::vector<Wall> walls;
+  bool empty() const { return shapes.empty() && signs.empty() && objects.empty() && trees.empty() && cars.empty() && walls.empty(); }
+};
+// --- lane F (B3): end ---
 
 class PatchSet {
  public:
@@ -134,6 +179,10 @@ class PatchSet {
    */
   bool hiding = false;
   // --- end lane B ---
+  // --- lane F (B3): collision ---
+  /** What the patches say of the collisions of a tile (by its key) as its lists were last made; null: nothing. */
+  const TileCollision* collision(const std::string& key) const;
+  // --- lane F (B3): end ---
 
   /** The ref of a thing a patch made, from its `ed` (-2 and below); an empty ref for anything else. */
   Ref madeBy(int32_t ed) const;
@@ -161,6 +210,9 @@ class PatchSet {
   uint64_t indexed_ = ~0ull;
 
   void index();
+  // --- lane F (B3) ---
+  std::unordered_map<std::string, TileCollision> coll_;
+  // --- lane F (B3): end ---
   // --- lane A (R2) ---
   /** "e:<p>" / "n:<p>" → the number a patch's road / junction gets (made by `index`) */
   std::unordered_map<std::string, int> netMadeIds_;
