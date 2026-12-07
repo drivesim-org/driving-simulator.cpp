@@ -108,6 +108,17 @@ void theShellAndTheWheels() {
     // the glass lies above the belt line, inside the body
     const Box3 glass = boxOf(*sh.glass);
     assert(glass.min.y > sh.cowlY - 0.05 && glass.max.y < sh.roofY + 1e-6 && glass.min.z > sh.zCowl - 1e-6 && glass.max.z < sh.zTail + 1e-6);
+    // (the first draft's carBody_test:) nothing of the body below the ground; the roof is its highest point, above the belt line
+    assert(paint.min.y > -1e-6 && near(sh.roofY, d->height) && sh.beltY < sh.roofY && sh.beltY > d->wheelRadius);
+    // … the cabin's lining and headliner lie inside the paint (pulled in by 2.5 cm), the headliner under the roof
+    const Box3 lining = boxOf(*sh.lining);
+    assert(lining.max.x < paint.max.x - 0.01 && lining.min.x > paint.min.x + 0.01 && lining.min.z > paint.min.z - 1e-6 && lining.max.z < paint.max.z + 1e-6);
+    const Box3 headliner = boxOf(*sh.headliner);
+    assert(headliner.max.y < sh.roofY && headliner.max.x < paint.max.x - 0.01);
+    // … and the A pillars run from the cowl up to the roof, one on each side of the windscreen
+    const Box3 pillars = boxOf(*sh.pillars);
+    assert(pillars.min.y < sh.cowlY + 0.05 && pillars.max.y > sh.roofY - 0.15 && pillars.min.x < -sh.halfWidth / 2 && pillars.max.x > sh.halfWidth / 2);
+    assert(pillars.min.z < sh.zCowl + 0.05 && pillars.max.z > sh.zRoofFront - 0.05);
     // the bumpers' outlines: from the middle of the floor to the middle of the top
     assert(sh.noseOutline.size() == 7 && sh.tailOutline.size() == 7);
     assert(sh.noseOutline.front()[0] == 0 && sh.noseOutline.back()[0] == 0 && sh.noseOutline.front()[1] < sh.noseOutline.back()[1]);
@@ -123,6 +134,10 @@ void theShellAndTheWheels() {
     const Box3 tyre = boxOf(*w.tyre);
     assert(near(tyre.max.x - tyre.min.x, d->tyreWidth, 1e-5) && near(tyre.max.y, d->wheelRadius, 1e-5) && near(tyre.min.z, -d->wheelRadius, 1e-5));
     assert(!w.tyre->uv() && w.tyre->normal() && w.rim->index && w.rim->normal());
+    // (the first draft's carBody_test:) the rim lies inside the tyre's round, and its spokes stand proud of the tread (1.06 × its width)
+    const Box3 rim = boxOf(*w.rim);
+    assert(rim.max.y < d->wheelRadius && rim.min.y > -d->wheelRadius && rim.max.z < d->wheelRadius && rim.min.z > -d->wheelRadius);
+    assert(near(rim.max.x - rim.min.x, d->tyreWidth * 1.06, 1e-5));
   }
   // the hatchback's tail is shorter than the estate's roof is long
   assert(buildCarShell(ESTATE).zRoofRear > buildCarShell(COMPACT_DIMS).zRoofRear + 0.3);
@@ -234,6 +249,8 @@ void thePlayersCar() {
   assert(car.mirrors[0]->spec.centre.y > car.eye.y && find(*car.cockpit, "mirror feet"));
   // the driver sits on the left, the instruments and the screen are there
   assert(car.eye.x < 0);
+  // (the first draft's car_test:) the eye is inside the cabin, at a seated driver's height
+  assert(car.eye.y > 1.0 && car.eye.y < 1.4 && car.eye.y < car.exterior.shell.roofY && car.eye.z > car.exterior.shell.zCowl);
   Object3D* cluster = find(*car.cockpit, "cluster");
   assert(cluster && cluster->position.x == car.eye.x);
   assert(car.screenMesh() && car.screenMesh()->name == "screen" && car.mapCanvas.width() == 512 && car.mapCanvas.height() == 288 && car.mapTexture->canvas == car.mapCanvas);
@@ -268,8 +285,12 @@ void thePlayersCar() {
   s.braking = true;
   s.indicator = 1;
   s.blinkOn = true;
+  s.wheelSteer = {0.2, 0.2, 0, 0};
+  s.wheelY = {0.316, 0.316, 0.32, 0.316};
   for (int i = 0; i < 100; i++) car.update(s, 0.05, 1 + i * 0.05);
   assert(near(steering.rotation.z, -0.8));
+  // (the first draft's car_test:) the car's state reaches its wheels: the front ones steer, one rear wheel stands higher
+  assert(near(car.exterior.wheels[0]->rotation.y, -0.2) && near(car.exterior.wheels[2]->rotation.y, 0) && near(car.exterior.wheels[2]->position.y, 0.32));
   // first gear: to the left and forward in the gate
   assert(near(rotationOf(lever, 2), 0.17, 1e-6) && near(rotationOf(lever, 0), -0.2, 1e-6));
   assert(near(rotationOf(handbrake, 0), 0.42));
@@ -432,6 +453,17 @@ void theMirrorsThemselves() {
   Vector3 look(0, 0, -1);
   look.transformDirection(m.camera->matrixWorld);
   assert(look.dot(m.spec.normal) > 0.999);
+  // (the first draft's mirrors_test:) the glass stands upright, and the camera keeps the world's up – the picture is not tilted
+  assert(std::fabs(c.clone().sub(b).normalize().y) > 0.9);
+  Vector3 up(0, 1, 0);
+  up.transformDirection(m.camera->matrixWorld);
+  assert(up.y > 0.9);
+  // … mirrorNormal turns the glass so that the eye's ray, reflected in it, goes the way asked for (here: back, a little down)
+  const Vector3 ray = centre.clone().sub(eye).normalize();
+  const Vector3 reflected = ray.clone().addScaledVector(m.spec.normal, -2 * ray.dot(m.spec.normal));
+  assert(reflected.distanceTo(Vector3(0, -0.03, 1).normalize()) < 1e-9);
+  // … and a mirror straight ahead that shows what is straight behind faces the driver
+  assert(mirrorNormal(Vector3(0, 1.2, -1), Vector3(0, 1.2, 0), Vector3(0, 0, 1)).distanceTo(Vector3(0, 0, 1)) < 1e-12);
   // switched off: a grey glass without a picture; on again: the picture
   m.setEnabled(false);
   assert(!m.enabled && !m.mesh->material->map && m.mesh->material->color.getHex() == 0x1c2228);
@@ -440,6 +472,14 @@ void theMirrorsThemselves() {
   // put elsewhere, with what is attached to it: 10 cm to the right, half as large again
   const std::shared_ptr<Mesh> housing = m.makeHousing(0.03, basic());
   assert(!housing->geometry->uv());
+  // (the first draft's mirrors_test:) the housing is a box behind the glass, along its normal, a border wider than the glass
+  {
+    const Box3 hb = boxOf(*housing->geometry);
+    Vector3 hc;
+    hb.getCenter(hc);
+    assert(housing->geometry->position()->count() == 24 && near(hc.clone().sub(centre).dot(m.spec.normal), -0.017, 1e-9));
+    assert(hb.max.y - hb.min.y > 0.042 + 0.02);
+  }
   m.attached.push_back(housing);
   m.place(0.1, 1.5, nullptr);
   assert(near(m.spec.centre.x, centre.x + 0.1) && near(m.spec.width, 0.225) && near(m.spec.height, 0.063));
@@ -498,6 +538,55 @@ void theInstruments() {
   assert(canvasNative::calls(g) == calls);
   panel.update(s, -100);
   assert(canvasNative::calls(g) > calls);
+
+  // ---- (the first draft's instruments_test) what the dials show, in their pixels ----
+  {
+    InstrumentPanel p;
+    std::vector<uint8_t> px;
+    int w = 0, h = 0;
+    const auto grab = [&] { assert(canvasNative::pixels(p.canvas.el().handle(), px, w, h) && w == 768 && h == 256); };
+    // is there a pixel of this kind within two of (x, y)?
+    const auto seen = [&](double x, double y, const auto& kind) {
+      for (int dy = -2; dy <= 2; dy++)
+        for (int dx = -2; dx <= 2; dx++) {
+          const int i = ((static_cast<int>(y) + dy) * w + static_cast<int>(x) + dx) * 4;
+          if (kind(px[i], px[i + 1], px[i + 2])) return true;
+        }
+      return false;
+    };
+    const auto red = [](int r, int gr, int b) { return r > 0xc0 && gr < 0x60 && b < 0x60; };
+    const auto white = [](int r, int gr, int b) { return r > 0xc0 && gr > 0xc0 && b > 0xc0; };
+    const auto needle = [](int r, int gr, int b) { return r > 0xf0 && gr > 0x40 && gr < 0x70 && b < 0x40; };
+    // a point of a dial (the rev counter's centre 150, 128, the speedometer's 618, 128, both 116 px across): at `frac` of
+    // its scale (¾ π … 2¼ π), `at` of its radius out
+    const auto onDial = [](double cx, double frac, double at) {
+      const double a = PI * 0.75 + frac * PI * 1.5;
+      return std::pair<double, double>(cx + std::cos(a) * 116 * at, 128 + std::sin(a) * 116 * at);
+    };
+    // the rev counter's scale is red from 6500/min (its marks and its "7"), white below
+    p.update(CarVisualState{}, 1);
+    grab();
+    const auto [rx, ry] = onDial(150, 6750 / 7000.0, 0.9);
+    const auto [wx, wy] = onDial(150, 3000 / 7000.0, 0.9);
+    assert(seen(rx, ry, red) && !seen(rx, ry, white) && seen(wx, wy, white) && !seen(wx, wy, red));
+    // the needles point at what the engine and the car do: at 6900/min and 120 km/h, not at 800/min and 30 km/h
+    const auto needles = [&](double rpm, double kmh) {
+      CarVisualState s = state();
+      s.rpm = rpm;
+      s.speedKmh = kmh;
+      return s;
+    };
+    p.update(needles(6900, 120), 2);
+    grab();
+    const auto [hx, hy] = onDial(150, 6900 / 7000.0, 0.5);
+    const auto [lx, ly] = onDial(150, 800 / 7000.0, 0.5);
+    const auto [fx, fy] = onDial(618, 120 / 240.0, 0.5);
+    const auto [sx, sy] = onDial(618, 30 / 240.0, 0.5);
+    assert(seen(hx, hy, needle) && !seen(lx, ly, needle) && seen(fx, fy, needle) && !seen(sx, sy, needle));
+    p.update(needles(800, 30), 3);
+    grab();
+    assert(!seen(hx, hy, needle) && seen(lx, ly, needle) && !seen(fx, fy, needle) && seen(sx, sy, needle));
+  }
 }
 
 void aVehiclesScreen() {
