@@ -19,6 +19,7 @@
 #include "engine/engine.h"
 #include "platform/dom.h"
 #include "platform/native/dom_native.h"
+#include "ui/editor/icons.h"
 #include "ui/editor/rules.h"
 #include "ui/editor/shell.h"
 #include "ui/editor/texts.h"
