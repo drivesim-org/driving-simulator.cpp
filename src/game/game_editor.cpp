@@ -61,6 +61,7 @@
 #include "ui/editor/pattern.h"
 #include "ui/editor/gamedata.h"
 #include "world/fixedprices.h"
+#include "world/mappart.h"
 #include "world/services.h"
 #include "ui/editor/icons.h"
 #include "ui/editor/notes.h"
@@ -904,6 +905,12 @@ void Game::editorNetReady() {
   routeOverlay.reset();
   if (!netIndex) return;
   routeOverlay = std::make_unique<RouteOverlay>(netIndex->graph);
+  // --- 2.3, T1: the roads a baked part took away are shut for the planner (world/mappart.h BakeInfo) ---
+  if (app.map && app.map->part && !app.map->part->bake.gone.empty()) {
+    for (const int id : app.map->part->bake.gone) routeOverlay->closeEdge(id);
+    routeOverlay->flush();
+  }
+  // --- 2.3, T1: end ---
   if (!app.patches || app.patches->netTouched.empty() || !app.world || !lanes) return;
   for (const Edge* e : app.world->allEdges)
     if (app.patches->netTouched.count(e->id)) routeOverlay->follow(*lanes, *e);
