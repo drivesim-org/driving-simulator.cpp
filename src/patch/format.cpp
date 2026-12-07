@@ -107,6 +107,8 @@ bool madeBy(const Ref& r, const Op& o) {
   if (o.op == "area") return r.k.empty() || r.k == "area";
   // (lane C, S6: … and so does a `content` – a note, a route)
   if (o.op == "content") return r.k.empty() || r.k == o.k;
+  // (lane H, N7: … and so does a world rule)
+  if (o.op == "rule") return r.k.empty() || r.k == "rule";
   return o.op == "add" && (r.k.empty() || r.k == o.k);
 }
 
@@ -547,6 +549,12 @@ void describe(PatchDoc& d) {
       for (size_t i = 0; i + 1 < o.v.at("p").array.size(); i += 2) point(o.v.at("p").array[i].asNum(), o.v.at("p").array[i + 1].asNum(), false, false);
     for (size_t i = 0; i + 1 < o.t.at.size(); i += 2) point(o.t.at[i], o.t.at[i + 1], net, tile || (baked && o.t.tile.empty()));
     if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) point(o.v.at("x").number, o.v.at("z").number, net, tile);
+    // (lane H, N7: a world rule changes the roads' records; one of their picture needs them made anew)
+    if (o.op == "rule") {
+      needs.insert("net");
+      if (o.k.rfind("gen.", 0) == 0 && o.k != "gen.lamps") needs.insert("regen-road");
+      if (o.k == "gen.lamps") needs.insert("tile-attr");
+    }
     if (o.op == "area" && o.p.size() >= 6) {
       needs.insert("net");
       double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;

@@ -96,6 +96,10 @@ struct RoadSideJson {
   std::optional<double> fo;
   /** what the pavement is made of: a ground material (src/world/tilefmt.h GM); absent: grey slabs (GM.SIDEWALK) */
   std::optional<int> wm;
+  // --- 2.3, the world editor (lane H, N7): world rules (src/patch/worldrules.h) ---
+  /** the kerb's height (m) where a world rule says another than KERB_HEIGHTS (the map's build writes none) */
+  std::optional<double> kh;
+  // --- lane H: end ---
 };
 
 /** kerb heights by KERB (m) */
@@ -113,7 +117,7 @@ double sideInner(const RoadSideJson* s);
 /** How much of the side lies beyond the kerb before the pavement proper: cars on it, verge, cycle track. */
 double sideOuter(const RoadSideJson* s);
 
-/** Height of the kerb of a side. */
+/** Height of the kerb of a side (its `kh` where it has one). */
 double kerbHeight(const RoadSideJson* s);
 
 /** Is there anything to store about a side? */

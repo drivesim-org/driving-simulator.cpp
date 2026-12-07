@@ -56,6 +56,7 @@
 #include "ui/editor/findings.h"  // (lane D, R6)
 #include "platform/plat.h"
 #include "ui/editor/areas.h"
+#include "ui/editor/rules.h"  // (lane H, N7)
 #include "ui/editor/ground.h"  // (lane B, R4)
 #include "ui/editor/assets.h"  // (lane G, B4)
 #include "ui/editor/collision.h"
@@ -121,6 +122,8 @@ struct EditorMore {
   std::shared_ptr<ed::PatternsUi> patterns;
   /** (lane D, R6) the findings of the validation */
   std::shared_ptr<ed::FindingsUi> findings;
+  /** (lane H, N7) the world rules */
+  std::shared_ptr<ed::RulesUi> rules;
   /** (lane C, R5) the terrain */
   std::shared_ptr<ed::TerrainUi> terrain;
   /** (lane G, B4) the asset library: imported models and pictures, Poly Haven */
@@ -241,6 +244,11 @@ void makeEditor(Game& g) {
       // (whoever was on a road that went – cars, cyclists, people on foot, the rule monitor, the vehicle that drives
       //  itself – was told as it went and let go of it: sim/follow.h, game/roadsgone.h.  The others stay where they are.)
     };
+    // (lane H, N7: what world rules reach is made anew near the camera first)
+    host.viewer = [&g]() -> std::array<double, 2> {
+      if (!g.app.camera) return {0, 0};
+      return {g.app.camera->position.x, g.app.camera->position.z};
+    };
     host.author = [&g] { return g.settings.editorAuthor; };
     host.signalChanged = [&g](int controller) { g.editorSignalChanged(controller); };
     g.editor = std::make_shared<ed::Editor>(std::move(host));
@@ -261,6 +269,8 @@ bool Game::canEdit() {
 void Game::editorOwnPatches(MapLoader& map, patch::PatchSet& set) {
   // (lane C, S7: prices, set routes and road-works sites of the patches of this map)
   if (app.patches && app.patches.get() == &set) contentHooks(app.patches);
+  // (lane H, N7: the street lamps of the tiles are laid along this world's roads where a world rule says another spacing)
+  if (app.patches && app.patches.get() == &set) app.patches->rulesWorld = [this]() -> const World* { return app.world; };
   if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
   // (lane G, B4: the player's imported assets – known at once, their bytes read from the device's store meanwhile)
   patch::Assets::get().loadDevice().detach();
@@ -494,6 +504,22 @@ void Game::enterEditor(double x, double y, double z) {
       more->findings = std::make_shared<ed::FindingsUi>(std::move(fh));
     }
     shell.panels["findings"] = [more](const dom::El& into) { more->findings->panel(into); };
+    // --- lane H (N7): world rules – the sheet of the panel More, its marks on the picture ---
+    {
+      ed::RulesHost rh;
+      rh.editor = editor.get();
+      rh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      rh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      rh.goTo = [this](double gx, double gz) {
+        if (editorShell) editorShell->lookAt(gx, gz);
+      };
+      more->rules = std::make_shared<ed::RulesUi>(std::move(rh));
+    }
+    shell.more.push_back(ed::ShellMore{"rules", "ed.rules.title", [this] { editorShell->openPanel("rules"); }});
+    shell.panels["rules"] = [more](const dom::El& into) { more->rules->panel(into); };
+    // --- lane H: end ---
     shell.barExtra = [more] { return more->findings->barButton(); };
     shell.inspectors["node"] = [more](const dom::El& into, const ed::Thing& thing) {
       more->junctions->inspector(into, thing);
@@ -694,6 +720,7 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : more->terrain->outlines()) all.push_back(std::move(o));  // (lane C, R5)
       for (ed::ShellOutline& o : more->coll->outlines()) all.push_back(std::move(o));  // (lane F)
       for (ed::ShellOutline& o : more->findings->outlines()) all.push_back(std::move(o));  // (lane D, R6)
+      for (ed::ShellOutline& o : more->rules->outlines()) all.push_back(std::move(o));  // (lane H, N7)
       return all;
     };
     shell.inspectorExtra = [this, more](const dom::El& into, const ed::Thing& thing) {

@@ -41,6 +41,8 @@ double sideOuter(const RoadSideJson* s) {
 }
 
 double kerbHeight(const RoadSideJson* s) {
+  // (lane H, N7: a world rule's height)
+  if (s && s->kh) return *s->kh;
   const int k = s && s->k ? *s->k : 0;
   // (a kind the list does not have: the raised kerb)
   return k >= 0 && k <= 2 ? KERB_HEIGHTS[k] : KERB_HEIGHTS[0];
@@ -49,7 +51,7 @@ double kerbHeight(const RoadSideJson* s) {
 bool sideIsPlain(const RoadSideJson* s) {
   if (!s) return true;
   return !(s->p || s->po || s->pw || s->pm || s->pq || s->c || s->cw || s->cr || s->ca || s->cs || s->v || s->k || s->g || s->el || s->vp ||
-           s->vt || s->pt || s->ft || s->fh || s->fo || s->wm);
+           s->vt || s->pt || s->ft || s->fh || s->fo || s->wm || s->kh);
 }
 
 SideLayout sideLayout(double half, double beyond, const RoadSideJson* s) {

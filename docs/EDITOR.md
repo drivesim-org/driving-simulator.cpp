@@ -357,7 +357,7 @@ optional `"id"` (unique in the patch, needed to be referred to), `"note"`, `"src
 | `weld`, `unweld` | make two nodes one junction / detach an arm into a node of its own | |
 | `area` | a polygon (or a list of tile cells) with a rule, applied to whatever lies in it – now and after a rebuild | `{"op":"area","id":"20","p":[[x,z],…],"rule":{"zone":30}}` |
 | `raster` | cells of a tile's height raster: the change of a rectangle of its grid in centimetres, `CODING_GRID`, base64 in `d` – in the container the section `hgt:<tile>:<n>` named by `in` (as built R5: 5.8; the cover is changed by `area` rules, S7) | `{"op":"raster","t":{"k":"tile","tile":"343_400"},"k":"hgt","v":{"i":12,"j":40,"w":9,"h":7,"d":"…"}}` |
-| `rule` | a world-wide or map-wide parameter | `{"op":"rule","k":"gen.grassClearance","v":0.6}` |
+| `rule` | a world-wide or map-wide parameter (built in N7: 5.8 "World-wide rules") | `{"op":"rule","id":"4","k":"gen.verge","v":0.6,"in":{"urban":1}}` |
 | `content` | game content: a lesson, a route, a test place, an event rule, a price, a note | `{"op":"content","k":"route","id":"21","v":{…}}` |
 
 Kinds for `add`/`set`/`del`: `edge node signal crossing calm buildout roadtext sign object tree trees(bulk) parked car
@@ -1957,6 +1957,61 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   mounting heights, tree density at wood edges; and of the game: default limits, traffic amount by class. Stored as
   `rule` ops, scoped world / this map / an area. Generator rules act where geometry is regenerated (edited roads at
   once; everything on a bake or a full build) – the sheet says so.
+  **As built (N7, 2.3.0, lane H;** `src/patch/worldrules.{h,cpp}`, `src/editor/tools/rules_edit.cpp`,
+  `src/ui/editor/rules.{h,cpp}`, `tests/patch_rules_test.cpp`, `tests/editor_rules_test.cpp`,
+  `tests/game_editor_rules_test.cpp`**):**
+  - *The operation:* `{"op":"rule","id":"4","k":"gen.kerb","v":0.15,"in":{"cls":[11,12],"urban":1,"area":"<patch>:<area id>"}}`
+    – `in` (kept as an unknown member of the op, `Op::more`) is where it holds; every part optional, none: the whole map
+    (a patch belongs to one map: "world" and "this map" are one scope). The later rule wins where two hold (the
+    patches' order, then the operations'). Taken away: `{"op":"del","t":{"k":"rule","p":"<patch>:<id>"}}`; changed: that
+    `del` and a new rule in one step; made and taken away in one patch: compacted away. A key this game does not know or
+    a value out of range is reported unsupported, an area that is gone orphans the rule.
+  - *The rules* (`patch::ruleDefs`; the usual values are the map build's, so a map without rules is exactly as before –
+    `patch_rules_test` compares the records byte for byte, also with every rule at its usual value):
+    `gen.verge` grass beside a road without a pavement (1.7 m, `roadmesh.ts` skirt) · `gen.vergeWalk` behind a pavement
+    (0.5 m) · `gen.taper` where a road meets one of another width nearly straight, at a joint of two arms – "3 lanes →
+    2" (4 m: the 2 m cut on each side of `computeJunctionCuts`; the sheet also says the angle for a lane of 3.25 m) ·
+    `gen.kerb` raised kerbs (0.12 m; lowered and flush ones stay) · `gen.walk` pavements (2.2 m beside main roads, 1.8 m
+    elsewhere – `roads.ts`) · `gen.lamps` lamp spacing on lit streets in town (34 / 40 m – `objects.ts addLamps`) ·
+    `limit` the limit where none is signed (50 in town, 100 out of town, 80 on motorway links, 30 on service roads and
+    tracks, none on motorways – `roads.ts`).
+  - *What "usual" means:* a rule changes only a value that is the usual one of the road's class – a road whose limit
+    is 30, a pavement mapped 2.75 m wide, a lowered kerb, a joint whose cuts are not the build's 2 m keep theirs. The
+    map does not say whether a value was mapped or taken as the usual one; a road mapped with exactly the usual value
+    is treated as usual.
+  - *The applier* (`patch::applyRulesNet`, called by `PatchSet::applyNet` before the patches' operations on single
+    roads – those win): `mf`/`mb`, the sides' new member `kh` (`RoadSideJson`, the kerb's height – `kerbHeight` takes it),
+    `sl`/`sr`, the joints' `ca`/`cb`. A road whose picture a rule changes (kerb, pavement, taper, verges) is put into
+    `netBase` with its record as read and meshed anew like any road an editor changed (4.9) – at load as its chunk
+    comes, live in the editor at once. The verges reach the mesher through `RoadMeshOptions::verges`
+    (`RoadRegen::verges` ← `Editor::ruleVerges`); the junctions' corners take a pavement's `kh` too. **Lamps**
+    (`patch::relayLamps`, in `PatchSet::applyLists` before the operations): along each lit street in a tile with
+    another spacing, the map's lamps where the build put them (`ed` ≥ 0, within 0.3 m) go and the street's lamps at the
+    rule's spacing come (`ed` −1: not editable one by one) – along the roads the world has when the tile's lists are
+    read (`PatchSet::rulesWorld`, set by the game; the network is loaded further out than the tiles).
+  - *Live and undo:* a step with a `rule` (or its `del`) queues every loaded road the rule may reach whatever its
+    value (`ruleEffect(…, reach)`), so undo and a changed value are made anew alike; lamps: the loaded tiles along those
+    roads are told anew (`retile`). The queue is worked off bit by bit (`Editor::regenRules`): the roads of the piece of
+    the map (chunk) nearest the camera (`EditorHost::viewer`), at most 60, then a picture, then the next piece. The
+    picture is made anew once the roads in loaded tiles are done; a road whose picture changes where no tile is loaded
+    waits (`pictureLater_`) and is made anew as soon as one of its tiles comes (`pictureCame`) – so are roads a patch
+    changed that come with their piece of the map (`roadsCame`). The sheet says "Making the roads anew: n of m" and how
+    many roads' pictures wait. RoadRegen finds the footprints a place lies in by a grid of 32 m (`masked` is asked for
+    every triangle of a tile). On the PineTab, a taper rule on the whole loaded map (289 joints): before all at once,
+    157 s without a picture; now about 6 s in all, no picture longer than about 0.85 s (`game_editor_rules_test`
+    prints it).
+  - *The sheet:* More → World rules: a card per rule with what it does and its usual value, the rules in force (value,
+    where; − / + one step, delete), "New rule": the value (− / +), where (everywhere / in town / out of town; road
+    classes as chips; an area of "Areas and rules"), "Roads it changes now: n" with a pin on each of them over the
+    picture and "Show where", a warning beyond 300 roads of picture ("better an area, or bake the patch"), Apply.
+  - *Not done / limits:* grass blades of the "No mercy" graphics and the tiles' baked cover raster are not moved by
+    `gen.verge` (the verge strip of the road's mesh is); the corners of a junction keep their cuts and radii when a
+    rule widens its pavements (the editor's own width change works them out anew – `junctionCutsFor` –, a rule does
+    not); people on foot and the junction's physics take a pavement's height as `KERB_H`; picture rules over a whole
+    town remesh every road of them in loaded tiles in one picture (RoadRegen meshes all it holds each time; the
+    rest waits for its tiles, but what RoadRegen holds only grows while the editor is open – the sheet warns, a bake is
+    the answer); the rest of the list above (lane widths, kerb radius, sign heights, wood edges, traffic by
+    class) is not built.
 
 ### 5.9 The UI toolkit
 
@@ -2182,7 +2237,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **N4 Stops and lines** | new stop and its look, lines: new, re-route, remove a stop with/without objects, headway timetable | L | N3 | 2.5.0 |
 | **N5 Signals II** | signal groups per turn: separate arrows, the heads to match | L | S4 | 2.5.0 |
 | **N6 Bake, stage 2 + export** | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 |
-| **N7 World-wide rules** | the rules sheet, scopes, generators reading rules, preview | M | R1 | 2.5.0 |
+| **N7 World-wide rules** ✔ (2.3.0, lane H) | the rules sheet, scopes, generators reading rules, preview – as built: 5.8 "World-wide rules". Tests: `patch_rules_test`, `editor_rules_test`, `game_editor_rules_test` (real map) | M | R1 | 2.3.0 |
 | **G1 Lessons** | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 |
 | **G2 New map** | `"base": "empty"` maps, the new-map flow, sharing | M–L | N1, R5 | 3.0.0 |
 | **G3 Segmenter / combiner** | the overlap page, plans, `maptool segment/combine` | L | T1 | 3.0.0 |
@@ -2294,7 +2349,7 @@ everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** 
 | 33 | Forbid a place for pedestrians | 5.7 `peds` | S7 | 2.2.0 |
 | 34 | … for cars, for kinds of cars | 5.7 `access`, S2 per road | S2, S7 | 2.2.0 |
 | 35 | How much traffic a place has | 5.7 `traffic` | S7 | 2.2.0 |
-| 36 | World-wide rules (grass distance, 3 → 2 lane angle) | 5.8 rules, `rule` op | N7 | 2.5.0 |
+| 36 | World-wide rules (grass distance, 3 → 2 lane angle) | 5.8 rules, `rule` op | N7 ✔ | 2.3.0 |
 | 37 | Friendly sign changer | 5.6 | S1 | 2.2.0 |
 | 38 | Combined signs | 5.6 | S1 | 2.2.0 |
 | 39 | Two-sided signs | 5.6 | S1 | 2.2.0 |

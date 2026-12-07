@@ -129,6 +129,9 @@ const Drawing DRAWINGS[] = {
     {"ramp", "<path d='M3 20h18L3 12z'/><path d='M8 11l5 2.5M13 13.5l-1.2-2.6M13 13.5l-2.8.4'/>"},
     {"sink", "<path d='M3 8h18M3 12h18'/><path d='M12 14v7M9 18l3 3 3-3'/>"},
     // --- lane D: end ---
+    // --- lane H (N7): world rules (a globe with a ruler under it) ---
+    {"rules", "<circle cx='12' cy='10' r='7'/><path d='M5 10h14M12 3c-2.5 2-2.5 12 0 14M12 3c2.5 2 2.5 12 0 14'/><path d='M3 21h18M7 21v-2M11 21v-2M15 21v-2M19 21v-2'/>"},
+    // --- lane H: end ---
 };
 
 }  // namespace

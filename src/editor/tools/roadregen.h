@@ -73,6 +73,10 @@ class RoadRegen {
    * roads' paint leaves it out there as well – the baked paint is masked there anyway.  Null: none is taken away.
    */
   std::function<std::vector<std::array<double, 3>>(const std::string& key)> paintGone;
+  // --- lane H (N7): world rules ---
+  /** the verges of a road as the world rules have them (worldgen/roadmesh.h RoadMeshOptions::verges; null: the map's build's) */
+  std::function<std::array<double, 2>(const Edge& e)> verges;
+  // --- lane H: end ---
   /** The paint taken away changed: the tile's paint made anew is put in again without it. */
   void repaint(const std::string& key);
   /** Nothing is made anew any more: the tiles are as their files have them. */
@@ -122,6 +126,11 @@ class RoadRegen {
   };
   std::unordered_map<int, RoadFoot> roadFeet_;
   std::unordered_map<int, NodeFoot> nodeFeet_;
+  // (lane H: the footprints by the cells of a grid – `masked` is asked for every triangle of a tile; built when asked, anew after a change)
+  mutable std::unordered_map<long long, std::vector<const RoadFoot*>> roadCells_;
+  mutable std::unordered_map<long long, std::vector<const NodeFoot*>> nodeCells_;
+  mutable bool indexed_ = false;
+  void index() const;
   std::unique_ptr<gen::TileSet> made_;
   /** the structures of the bridges among the roads made anew (deck sides, parapets, piers), by themselves */
   std::unique_ptr<gen::TileSet> bridges_;
