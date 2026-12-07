@@ -4,6 +4,7 @@
  * that can be driven by hand, and a queue in place of the browser's event loop.
  */
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -421,13 +422,114 @@ bool saveFile(const std::string& name, const std::string& mime, const Bytes& byt
   return ok;
 }
 
-Task<std::optional<PickedFile>> pickFile(std::string) {
+Task<std::optional<PickedFile>> pickFile(std::string accept) {
   co_await sleep(0);
-  if (native::filesToPick.empty()) co_return std::nullopt;
+  if (native::filesToPick.empty()) {
+    // (2.3: the system's dialog where the app has one; else a path the environment names, once)
+    if (native::pickHook) co_return co_await native::pickHook(accept);
+    static bool picked = false;
+    const char* path = std::getenv("FS_PICK_FILE");
+    if (picked || !path || !*path) co_return std::nullopt;
+    picked = true;
+    PickedFile f;
+    f.name = std::filesystem::path(path).filename().string();
+    if (!fileSystemRead(path, f.bytes)) co_return std::nullopt;
+    co_return f;
+  }
   PickedFile f{native::filesToPick.front().first, std::move(native::filesToPick.front().second)};
   native::filesToPick.erase(native::filesToPick.begin());
   co_return f;
 }
+
+// --- 2.3 (editor B4): the store for large files – a folder, or memory ---
+namespace {
+
+class NativeBlobs : public Blobs {
+ public:
+  std::string dir;
+  std::map<std::string, Bytes> memory;
+
+  /** the file of a key: its bytes as hex where they are not plain letters, digits, '-', '_', '.' ('/' → a folder) */
+  std::string pathOf(const std::string& key) const {
+    std::string p;
+    for (char c : key) {
+      if (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || (c == '.' && !p.empty() && p.back() != '/')) p += c;
+      else if (c == '/') p += '/';
+      else {
+        char hex[4];
+        std::snprintf(hex, sizeof hex, "%%%02x", static_cast<unsigned char>(c));
+        p += hex;
+      }
+    }
+    return dir + "/" + p;
+  }
+  Task<std::optional<Bytes>> get(std::string key) override {
+    if (dir.empty()) {
+      auto it = memory.find(key);
+      co_return it == memory.end() ? std::nullopt : std::optional<Bytes>(it->second);
+    }
+    Bytes b;
+    if (!fileSystemRead(pathOf(key), b)) co_return std::nullopt;
+    co_return b;
+  }
+  Task<bool> put(std::string key, Bytes bytes) override {
+    if (dir.empty()) {
+      memory[key] = std::move(bytes);
+      co_return true;
+    }
+    const std::string p = pathOf(key);
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::path(p).parent_path(), ec);
+    const std::string tmp = p + ".part";
+    FILE* f = std::fopen(tmp.c_str(), "wb");
+    if (!f) co_return false;
+    const bool ok = bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    std::fclose(f);
+    if (!ok) co_return false;
+    std::filesystem::rename(tmp, p, ec);
+    co_return !ec;
+  }
+  Task<bool> remove(std::string key) override {
+    if (dir.empty()) co_return memory.erase(key) > 0;
+    std::error_code ec;
+    co_return std::filesystem::remove(pathOf(key), ec);
+  }
+  Task<std::vector<std::string>> keys(std::string prefix) override {
+    std::vector<std::string> out;
+    if (dir.empty()) {
+      for (const auto& [k, v] : memory)
+        if (k.rfind(prefix, 0) == 0) out.push_back(k);
+      co_return out;
+    }
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dir, ec)) co_return out;
+    for (auto it = std::filesystem::recursive_directory_iterator(dir, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+      if (!it->is_regular_file()) continue;
+      std::string rel = std::filesystem::relative(it->path(), dir, ec).generic_string();
+      if (rel.size() > 5 && rel.ends_with(".part")) continue;
+      // (the hex of pathOf back)
+      std::string key;
+      for (size_t i = 0; i < rel.size(); i++) {
+        if (rel[i] == '%' && i + 2 < rel.size()) {
+          key += static_cast<char>(std::strtol(rel.substr(i + 1, 2).c_str(), nullptr, 16));
+          i += 2;
+        } else key += rel[i];
+      }
+      if (key.rfind(prefix, 0) == 0) out.push_back(key);
+    }
+    std::sort(out.begin(), out.end());
+    co_return out;
+  }
+};
+
+NativeBlobs& nativeBlobs() {
+  static auto* b = new NativeBlobs();
+  return *b;
+}
+
+}  // namespace
+
+Blobs& blobs() { return nativeBlobs(); }
 
 std::vector<std::string> languages() { return host().langs; }
 bool matchMedia(const std::string& query) {
@@ -468,6 +570,13 @@ bool readFile(const std::string& path, Bytes& out) {
   return reader ? reader(path, out) : fileSystemRead(path, out);
 }
 void keepLocalStorage(const std::string& file) { local().keep(file); }
+void keepBlobs(const std::string& dir) {
+  nativeBlobs().dir = dir;
+  if (!dir.empty()) {
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+  }
+}
 void flushLocalStorage() { local().flush(); }
 void setSearch(const std::string& search) { host().search = search; }
 void manualClock(bool on, double date) {

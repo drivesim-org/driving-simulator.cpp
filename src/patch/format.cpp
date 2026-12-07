@@ -9,6 +9,7 @@
 #include <set>
 
 #include "core/date.h"
+#include "patch/assets.h"
 #include "patch/terrain.h"
 #include "world/grid.h"
 #include "world/tilefmt.h"
@@ -315,14 +316,30 @@ bool readPatch(const Bytes& file, PatchDoc& out, std::string* why) {
   return parsePatch(std::string_view(reinterpret_cast<const char*>(file.data()), file.size()), out, why);
 }
 
+namespace {
+/** (B4) does the file carry the bytes of an asset (listed to go with it, and here)? */
+bool carriesAssets(const PatchDoc& doc) {
+  if (!doc.assets.isArray()) return false;
+  for (const Json& j : doc.assets.array)
+    if (j.at("in").asStr() == "asset:" + j.at("id").asStr() && Assets::get().bytes(j.at("id").asStr())) return true;
+  return false;
+}
+}  // namespace
+
 Bytes patchFile(const PatchDoc& doc) {
+  // (B4: the bytes of its assets go with it as sections – kept apart on the device)
+  if (carriesAssets(doc)) {
+    PatchDoc whole = doc;
+    bundleAssets(whole);
+    return packPatch(whole);
+  }
   // (lane C, R5: changes of heights make a container too)
   if (!doc.sections.empty() || hasHeights(doc)) return packPatch(doc);
   const std::string text = patchText(doc);
   return Bytes(text.begin(), text.end());
 }
 
-std::string patchFileEnding(const PatchDoc& doc) { return doc.sections.empty() && !hasHeights(doc) ? ".fspatch.json" : ".fspatch"; }
+std::string patchFileEnding(const PatchDoc& doc) { return doc.sections.empty() && !hasHeights(doc) && !carriesAssets(doc) ? ".fspatch.json" : ".fspatch"; }
 
 bool sameThing(const Ref& a, const Ref& b) {
   if (a.k != b.k || a.k.empty()) return false;
@@ -552,6 +569,9 @@ void describe(PatchDoc& d) {
   d.chunks.assign(chunks.begin(), chunks.end());
   // (what the patch asked for beyond what is worked out here stays)
   for (const std::string& n : d.needs) needs.insert(n);
+  // (B4: the assets its operations use – listed, and needed: an older game draws nothing for them)
+  listAssets(d);
+  if (d.assets.isArray() && !d.assets.array.empty()) needs.insert("assets");
   d.needs.assign(needs.begin(), needs.end());
 }
 

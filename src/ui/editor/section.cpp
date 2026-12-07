@@ -3,8 +3,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <tuple>
 
+#include "core/geom.h"
 #include "core/js.h"
+#include "editor/tools/turns.h"
 #include "patch/format.h"
 #include "ui/editor/icons.h"
 #include "world/xsection.h"
@@ -47,6 +51,20 @@ bool SectionStrip::change(const std::function<bool(Section&)>& edit, const Json&
   if (!ed.selected || ed.selected->kind != "edge") return false;
   const double dx = ed.selected->record.at("_dx").isNumber() ? ed.selected->record.at("_dx").number : 1;
   const double dz = ed.selected->record.at("_dz").isNumber() ? ed.selected->record.at("_dz").number : 0;
+  // (2.3: a stretch of the one road selected – cut there under the hood, the part between changed)
+  if (stretch && ed.others.empty()) {
+    const bool done = ed.changeStretch(from, to, [&](const Thing& road) {
+      Section s = sectionOf(road.record);
+      if (!edit(s)) return Json::makeObject();
+      Json c = sectionChange(road.record, s);
+      if (flags.isObject())
+        for (const auto& m : flags.object)
+          if (!patch::sameValue(patch::memberAt(road.record, m.first), m.second)) c.set(m.first, m.second);
+      return c;
+    });
+    if (done) stretch = false;
+    return done;
+  }
   return ed.changeRoads([&](const Thing& road) {
     // (a road that runs the other way: changed as it is seen from the one shown)
     const bool turn = against(road.record, dx, dz);
@@ -76,6 +94,16 @@ void SectionStrip::draw(const dom::El& into, const Thing& thing) {
     band.clear();
     adding = 0;
     presets = false;
+    // (2.3: a new road – the whole of it; a stretch would begin round where it was tapped)
+    stretch = false;
+    from = to = 0;
+    if (const World* w = host.editor->world().world)
+      if (const Edge* e = thing.ref.n >= 0 ? w->edges[thing.ref.n] : nullptr) {
+        PolyProjection at;
+        projectOnPolyline(e->pl, thing.x, thing.z, at);
+        from = std::round(std::max(0.0, at.s - 20));
+        to = std::round(std::min(e->len, at.s + 20));
+      }
   }
   const Section s = sectionOf(thing.record);
   const std::vector<Band> bands = bandsOf(s);
@@ -112,6 +140,8 @@ void SectionStrip::draw(const dom::El& into, const Thing& thing) {
       adding = 0;
       again();
     });
+    // (2.3: its outer boundary dragged – beside the stepper; the lanes: the one next to the kerb, for all of them)
+    if (b.kind != "lane" || b.lane == (b.side < 0 ? s.lb : s.lf) - 1) grip(btn, b);
     strip.append(btn);
   }
   strip.append(iconButton(std::string("ed-sec-add ed-sec-addR") + (adding > 0 ? " on" : ""), "add", "", t("ed.sec.addRight"), [this] {
@@ -120,6 +150,8 @@ void SectionStrip::draw(const dom::El& into, const Thing& thing) {
   }));
   box.append(strip);
   box.append(el("small", "ed-muted ed-sec-hint", t("ed.sec.hint")));
+  // (2.3) "Applies to": the whole road, or a stretch of it
+  if (host.editor->others.empty()) drawStretch(box, thing);
   // what can be added on a side
   if (adding != 0) {
     const dom::El list = el("div", "ed-choices ed-sec-addlist");
@@ -199,6 +231,25 @@ void SectionStrip::draw(const dom::El& into, const Thing& thing) {
     ctl.append(iconButton("ed-step", "", "−", "", [put, now] { put(now - STEP); }), el("output", "", metresText(now) + " m"), iconButton("ed-step", "", "+", "", [put, now] { put(now + STEP); }));
     row.append(ctl);
     box.append(row);
+  }
+  // (2.3) "Pavement only up to the junction" – at its start, at its end (where it meets roads)
+  if ((s.l.walk > 0.3 || s.r.walk > 0.3) && host.editor->others.empty()) {
+    const World* w = host.editor->world().world;
+    const Edge* e = w && thing.ref.n >= 0 ? w->edges[thing.ref.n] : nullptr;
+    const dom::El row = el("div", "ed-row ed-sec-trim");
+    row.append(el("label", "", t("ed.sec.trim")));
+    const dom::El set = el("div", "ed-choices");
+    for (const bool atB : {false, true}) {
+      const Node* n = e ? (atB ? e->b : e->a) : nullptr;
+      if (!n || n->stub || n->arms.size() < 3) continue;
+      set.append(iconButton(std::string("ed-choice ed-sec-trim") + (atB ? "B" : "A"), "junction", t(atB ? "ed.sec.atEnd" : "ed.sec.atStart"), "", [this, atB] {
+        band.clear();
+        host.editor->trimWalksAt(atB);
+        again();
+      }));
+    }
+    row.append(set);
+    if (set.querySelector(".ed-choice")) box.append(row);
   }
   const dom::El fix = el("div", "ed-actions ed-sec-fixes");
   fix.append(iconButton("ed-wide ed-sec-swap", "swap", t("ed.sec.swap"), "", [this] {
@@ -285,6 +336,8 @@ void SectionStrip::drawBand(const dom::El& into, const Section& s, const Thing& 
   if (kind == "track") choices("ed.sec.surface", {{"cs", 1, "ed.sec.track.stones"}}, true);
   if (kind == "verge") choices("ed.sec.surface", {{"vp", 1, "ed.sec.verge.paved"}, {"vt", 1, "ed.sec.verge.trees"}}, true);
   if (kind == "median") choices("ed.sec.median.holds", {{"md", MEDIAN_GRASS, "ed.sec.median.grass"}, {"md", MEDIAN_PAVED, "ed.sec.median.paved"}, {"md", MEDIAN_HEDGE, "ed.sec.median.hedge"}, {"md", MEDIAN_TREES, "ed.sec.verge.trees"}}, true);
+  // (2.3) a lane: its arrows and the lines beside it
+  if (kind == "lane") drawLane(box, s, thing);
   // what is done to it
   const dom::El acts = el("div", "ed-actions");
   if (kind == "lane")
@@ -305,6 +358,174 @@ void SectionStrip::drawBand(const dom::El& into, const Section& s, const Thing& 
     }));
   box.append(acts);
   into.append(box);
+}
+
+// --- 2.3: a lane's arrows and lines, the boundaries dragged, a stretch -------------------------------------------
+
+void SectionStrip::drawLane(const dom::El& into, const Section& s, const Thing& thing) {
+  Editor& ed = *host.editor;
+  const bool fwd = side > 0;
+  const int count = fwd ? s.lf : s.lb;
+  if (lane < 0 || lane >= count) return;
+  // (the band's lane counts from the middle outwards – for who drives either way that is from their left)
+  const std::vector<int> bits = laneTurns(thing.record.at(fwd ? "tf" : "tb").isString() ? thing.record.at(fwd ? "tf" : "tb").str : std::string(), count);
+  const int now = bits[static_cast<size_t>(lane)];
+  if (ed.others.empty()) {
+    const dom::El row = el("div", "ed-row ed-sec-arrows");
+    row.append(el("label", "", t("ed.lanes.arrows")));
+    const dom::El set = el("div", "ed-choices");
+    const int edge = thing.ref.n, ln = lane;
+    for (const auto& [bit, ic, key] : {std::tuple<int, const char*, const char*>{TURN_BIT_LEFT, "turnLeft", "ed.lanes.left"}, {TURN_BIT_STRAIGHT, "turnStraight", "ed.lanes.straight"}, {TURN_BIT_RIGHT, "turnRight", "ed.lanes.right"}}) {
+      const bool on = (now & bit) != 0;
+      const int to = now ^ bit;
+      set.append(iconButton(std::string("ed-choice ed-sec-arrow") + std::to_string(bit) + (on ? " on" : ""), ic, t(key), "", [this, edge, fwd, ln, to] {
+        host.editor->setLaneTurns(edge, fwd, ln, to);
+        again();
+      }));
+    }
+    row.append(set);
+    into.append(row);
+  }
+  // the line in the middle (beside the lane next to it, on a road driven both ways): none, dashed, solid
+  if (lane == 0 && s.lf > 0 && s.lb > 0) {
+    const bool marked = thing.record.at("f&64").asNum() != 0, solid = thing.record.at("f&32").asNum() != 0;
+    const int kindNow = !marked ? 0 : solid ? 2 : 1;
+    const dom::El row = el("div", "ed-row ed-sec-centre");
+    row.append(el("label", "", t("ed.lanes.centre")));
+    const dom::El set = el("div", "ed-choices");
+    for (const auto& [k, key] : {std::pair<int, const char*>{0, "ed.lanes.line.none"}, {1, "ed.lanes.line.dashed"}, {2, "ed.lanes.line.solid"}}) {
+      const int kind = k;
+      set.append(iconButton(std::string("ed-choice ed-sec-centre") + std::to_string(kind) + (kindNow == kind ? " on" : ""), "", t(key), "", [this, kind] {
+        Json f = Json::makeObject();
+        f.set("f&64", Json(kind > 0 ? 1 : 0));
+        f.set("f&32", Json(kind == 2 ? 1 : 0));
+        change([](Section&) { return true; }, f);
+        again();
+      }));
+    }
+    row.append(set);
+    into.append(row);
+  }
+  // the edge line beside the lane next to the kerb: painted, not, or as the road's class says
+  if (lane == count - 1) {
+    const int sd = side;
+    const Json& el0 = s.side(sd).x.at("el");
+    const int elNow = el0.isNumber() ? static_cast<int>(el0.number) : -1;
+    const dom::El row = el("div", "ed-row ed-sec-edgeline");
+    row.append(el("label", "", t("ed.lanes.edge")));
+    const dom::El set = el("div", "ed-choices");
+    for (const auto& [k, key] : {std::pair<int, const char*>{1, "ed.lanes.edge.yes"}, {0, "ed.lanes.edge.no"}, {-1, "ed.lanes.edge.usual"}}) {
+      const int v = k;
+      set.append(iconButton(std::string("ed-choice ed-sec-edgeline") + std::to_string(v + 1) + (elNow == v ? " on" : ""), "", t(key), "", [this, sd, v] {
+        change([sd, v](Section& x) {
+          Json& side = x.side(sd).x;
+          const Json& was = side.at("el");
+          if (v < 0 ? !was.isNumber() : (was.isNumber() && was.number == v)) return false;
+          if (v < 0) side.object.erase("el");
+          else side.set("el", Json(v));
+          return true;
+        });
+        again();
+      }));
+    }
+    row.append(set);
+    into.append(row);
+  }
+}
+
+void SectionStrip::drawStretch(const dom::El& into, const Thing& thing) {
+  const World* w = host.editor->world().world;
+  const Edge* e = w && thing.ref.n >= 0 ? w->edges[thing.ref.n] : nullptr;
+  if (!e || e->len < 6) return;
+  const dom::El row = el("div", "ed-row ed-sec-applies");
+  row.append(el("label", "", t("ed.sec.applies")));
+  const dom::El set = el("div", "ed-choices");
+  set.append(iconButton(std::string("ed-choice ed-sec-whole") + (stretch ? "" : " on"), "road", t("ed.sec.whole"), "", [this] {
+    stretch = false;
+    again();
+  }));
+  set.append(iconButton(std::string("ed-choice ed-sec-stretch") + (stretch ? " on" : ""), "stretch", t("ed.sec.stretch"), "", [this] {
+    stretch = true;
+    again();
+  }));
+  row.append(set);
+  into.append(row);
+  if (!stretch) return;
+  const double len = e->len;
+  const auto stepper = [&](const char* key, const char* cls, double value, std::function<void(double)> put) {
+    const dom::El r = el("div", std::string("ed-row ") + cls);
+    r.append(el("label", "", t(key)));
+    const dom::El ctl = el("div", "ed-ctl");
+    ctl.append(iconButton("ed-step ed-less", "", "−", "", [put, value] { put(value - 5); }), el("output", "", metresText(value) + " m"), iconButton("ed-step ed-more", "", "+", "", [put, value] { put(value + 5); }));
+    r.append(ctl);
+    into.append(r);
+  };
+  stepper("ed.sec.from", "ed-sec-from", from, [this, len](double v) {
+    from = std::max(0.0, std::min(v, to - 2));
+    (void)len;
+    again();
+  });
+  stepper("ed.sec.to", "ed-sec-to", to, [this, len](double v) {
+    to = std::min(len, std::max(v, from + 2));
+    again();
+  });
+  into.append(el("small", "ed-muted ed-sec-stretchhint", t("ed.sec.stretchHint", {{"from", metresText(from)}, {"to", metresText(to)}, {"len", metresText(std::round(len))}})));
+}
+
+void SectionStrip::grip(const dom::El& btn, const Band& b) {
+  if (b.kind == "kerb" || b.kind == "median" || !(b.w > 0)) return;
+  struct Drag {
+    bool on = false;
+    double x0 = 0, scale = 0, w = 0;
+  };
+  const auto d = std::make_shared<Drag>();
+  const std::string kind = b.kind;
+  const int sd = b.side;
+  const double w0 = b.w;
+  // (on the left of the road the band's outer edge is its left one: the grip on its left; on the right, on its right)
+  const dom::El g = el("span", std::string("ed-sec-grip ") + (sd < 0 ? "ed-sec-gripL" : "ed-sec-gripR"));
+  g.title(t("ed.sec.drag"));
+  g.setAttribute("aria-label", t("ed.sec.drag"));
+  g.setAttribute("role", "slider");
+  g.onpointerdown([d, btn, g, w0](dom::Event& e) {
+    e.stopPropagation();
+    e.preventDefault();
+    const dom::Rect r = btn.getBoundingClientRect();
+    d->on = true;
+    d->x0 = e.clientX;
+    d->w = w0;
+    // (metres per pixel where the finger is: the band's own scale – a narrow band is drawn a finger wide)
+    d->scale = r.width > 1 ? w0 / r.width : 0.05;
+    g.setPointerCapture(e.pointerId);
+  });
+  g.onpointermove([d, btn, sd, w0](dom::Event& e) {
+    if (!d->on) return;
+    e.stopPropagation();
+    // (outwards – away from the middle of the road – wider)
+    const double dx = (e.clientX - d->x0) * (sd < 0 ? -1 : 1);
+    d->w = std::round(std::max(0.0, w0 + dx * d->scale) * 20) / 20;
+    if (const dom::El out = btn.querySelector(".ed-sec-w")) out.textContent(metresText(d->w));
+  });
+  g.onpointerup([this, d, kind, sd, w0](dom::Event& e) {
+    if (!d->on) return;
+    d->on = false;
+    e.stopPropagation();
+    if (std::abs(d->w - w0) >= 0.05) {
+      const double to = d->w;
+      if (change([&](Section& x) { return setBandWidth(x, kind, sd, to); })) {
+        band = kind;
+        side = sd;
+      }
+    }
+    again();
+  });
+  g.onpointercancel([this, d](dom::Event&) {
+    if (!d->on) return;
+    d->on = false;
+    again();
+  });
+  g.onclick([](dom::Event& e) { e.stopPropagation(); });
+  btn.append(g);
 }
 
 }  // namespace fs::ed

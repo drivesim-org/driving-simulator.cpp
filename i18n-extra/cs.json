@@ -203,5 +203,7 @@
   "transitLinesTram": "Tramvaje",
   "transitLinesBus": "Autobusy",
   "transitLinesNone": "Tato mapa nezná žádné tramvajové ani autobusové linky.",
-  "qVeryLow": "Velmi nízká"
+  "qVeryLow": "Velmi nízká",
+  "v.laneArrow.title": "Odbočení proti šipkám v pruhu",
+  "v.laneArrow.why": "Šipky vyznačené v jízdních pruzích jsou závazné: před křižovatkou se zařaďte do pruhu, jehož šipka ukazuje vaším směrem."
 }

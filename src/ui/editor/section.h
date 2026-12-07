@@ -48,7 +48,12 @@ class SectionStrip {
   std::optional<Section> copied;
   double copiedDx = 1, copiedDz = 0;
 
-  /** A change of the section, for every road selected (in the frame of the one shown).  False: nothing changed. */
+  // --- 2.3: "Applies to" – the whole road, or a stretch of it (metres from its start; Editor::changeStretch) ---
+  bool stretch = false;
+  double from = 0, to = 0;
+  // --- 2.3: end ---
+
+  /** A change of the section, for every road selected (in the frame of the one shown) – or (`stretch`) for the stretch of the one road selected.  False: nothing changed. */
   bool change(const std::function<bool(Section&)>& edit, const Json& flags = Json());
   /** The section copied onto every road selected. */
   bool paste();
@@ -60,6 +65,12 @@ class SectionStrip {
   std::string t(const std::string& key, const TrParams& params = {}) const;
   void again();
   void drawBand(const dom::El& into, const Section& s, const Thing& thing);
+  // --- 2.3: a lane's arrows and lines; a band's boundary dragged; the stretch a change applies to ---
+  void drawLane(const dom::El& into, const Section& s, const Thing& thing);
+  void drawStretch(const dom::El& into, const Thing& thing);
+  /** a grip on a band's boundary: dragged, the band is wider or narrower – one step when it is let go */
+  void grip(const dom::El& band, const Band& b);
+  // --- 2.3: end ---
 };
 
 }  // namespace fs::ed

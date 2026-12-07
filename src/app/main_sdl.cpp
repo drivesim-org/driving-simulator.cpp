@@ -31,6 +31,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -219,8 +220,54 @@ int main(int argc, char** argv) {
   // localStorage (the settings, the progress …) kept in the app's own folder
   if (char* pref = SDL_GetPrefPath("MaurerAnton", "fahrsim2")) {
     plat::native::keepLocalStorage(std::string(pref) + "localStorage.txt");
+    // (2.3, editor B4: the large files – imported models and pictures – beside it)
+    plat::native::keepBlobs(std::string(pref) + "blobs");
     SDL_free(pref);
   }
+  // (2.3, editor B4: a file is chosen in the system's dialog – SDL answers on a thread of its own, the game asks again each 50 ms)
+  plat::native::pickHook = [](std::string accept) -> Task<std::optional<plat::PickedFile>> {
+    struct Answer {
+      SDL_Mutex* lock = SDL_CreateMutex();
+      bool done = false;
+      std::string path;
+    };
+    auto* answer = new Answer();
+    // ".glb,.png" → "glb;png"
+    std::string pattern;
+    for (size_t i = 0; i <= accept.size(); i++) {
+      const char c = i < accept.size() ? accept[i] : ',';
+      if (c == ',') {
+        if (!pattern.empty() && pattern.back() != ';') pattern += ';';
+      } else if (c != '.' && c != ' ' && c != '*') pattern += c;
+    }
+    while (!pattern.empty() && pattern.back() == ';') pattern.pop_back();
+    const std::string filter = pattern.empty() ? std::string("*") : pattern;
+    const SDL_DialogFileFilter filters[] = {{"", filter.c_str()}};
+    SDL_ShowOpenFileDialog(
+        [](void* user, const char* const* list, int) {
+          auto* a = static_cast<Answer*>(user);
+          SDL_LockMutex(a->lock);
+          if (list && list[0]) a->path = list[0];
+          a->done = true;
+          SDL_UnlockMutex(a->lock);
+        },
+        answer, nullptr, filters, 1, nullptr, false);
+    for (;;) {
+      SDL_LockMutex(answer->lock);
+      const bool done = answer->done;
+      SDL_UnlockMutex(answer->lock);
+      if (done) break;
+      co_await plat::sleep(50);
+    }
+    const std::string path = answer->path;
+    SDL_DestroyMutex(answer->lock);
+    delete answer;
+    if (path.empty()) co_return std::nullopt;
+    plat::PickedFile f;
+    f.name = std::filesystem::path(path).filename().string();
+    if (!plat::native::readFile(path, f.bytes)) co_return std::nullopt;
+    co_return f;
+  };
   plat::native::setLanguages(deviceLanguages());
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
   touch = true;

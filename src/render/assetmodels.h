@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The pictures of imported assets (docs/EDITOR.md 5.4, slice B4): a model (glTF) made into the engine's meshes once
+ * and drawn wherever a thing uses it (the meshes' geometry and materials shared), a picture made into a texture for
+ * the walls and roofs of buildings.  Until an asset's bytes are here – a patch names it at an address, or a picture
+ * is still being decoded – a neutral stand-in is drawn (a grey box of the model's size), and the model takes its
+ * place when they come (patch::Assets::arrived).
+ *
+ * (New in 2.3: there is no file of the original.)
+ */
+#pragma once
+
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "engine/engine.h"
+#include "engine/gltf.h"
+
+namespace fs {
+
+class AssetModels {
+ public:
+  /** the one of the game (made at the first call; it listens to patch::Assets from then on) */
+  static AssetModels& get();
+
+  /**
+   * An object for a thing drawn with model `id` (its origin at the thing's foot): its meshes, or the stand-in until they
+   * are here.  Its own Object3D – placed, turned and sized by the caller; the meshes inside share geometry and materials.
+   */
+  ObjectPtr instance(const std::string& id);
+  /** Is the model of `id` here and made (false: a stand-in is drawn)? */
+  bool ready(const std::string& id) const;
+  /** The picture of a texture asset (filled in when decoded; null: no such picture is known). */
+  TexturePtr texture(const std::string& id);
+  /** A material with that picture for walls and roofs (repeat; the uv are in pictures, not metres). */
+  MaterialPtr skin(const std::string& id);
+  /** The model of `id` read (null: not here, or not a model) – for the editor's import sheet and tests. */
+  std::shared_ptr<const gltf::Model> model(const std::string& id);
+  /** how many things wait for their model's bytes */
+  size_t waiting() const;
+
+ private:
+  AssetModels();
+  struct Made {
+    std::shared_ptr<const gltf::Model> model;
+    ObjectPtr meshes;
+    bool failed = false;
+  };
+  std::unordered_map<std::string, Made> made_;
+  std::unordered_map<std::string, std::vector<std::weak_ptr<Object3D>>> waiting_;
+  std::unordered_map<std::string, TexturePtr> textures_;
+  std::unordered_map<std::string, MaterialPtr> skins_;
+  /** the model made from the bytes now here (false: none) */
+  bool build(const std::string& id);
+  void fill(Object3D& into, const std::string& id);
+  void standIn(Object3D& into, const std::string& id);
+  void came(const std::string& id);
+};
+
+}  // namespace fs

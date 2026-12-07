@@ -203,5 +203,7 @@
   "transitLinesTram": "Elétricos",
   "transitLinesBus": "Autocarros",
   "transitLinesNone": "Este mapa não conhece linhas de elétrico nem de autocarro.",
-  "qVeryLow": "Muito baixa"
+  "qVeryLow": "Muito baixa",
+  "v.laneArrow.title": "Virou contra as setas da faixa",
+  "v.laneArrow.why": "As setas pintadas nas faixas são obrigatórias: antes do cruzamento, posicione-se na faixa cuja seta indica para onde quer ir."
 }

@@ -6,6 +6,7 @@
  */
 #include <algorithm>
 
+#include "render/assetmodels.h"
 #include "render/coveredge.h"
 #include "render/facadedetail.h"
 #include "render/terrainedit.h"
@@ -181,7 +182,10 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   // of the measured details of the map's walls: render/facadedetail.h)
   static const MaterialPtr* detailMat = new MaterialPtr(makeDetailMaterial());
   // (lane B, R4: "pmark" – the paint of parking areas, beside the roads' own: editor/tools/parking.h)
-  const MaterialPtr mat = layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? *detailMat : nullptr;
+  // (B4: "skin:<asset>" – an imported picture on the walls and roofs of buildings made anew: u, v per corner in `a8`,
+  // editor/tools/building.cpp overlayRemade; its material is the picture's – render/assetmodels.h)
+  const bool skin = layer.rfind("skin:", 0) == 0;
+  const MaterialPtr mat = skin ? AssetModels::get().skin(layer.substr(5)) : layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? *detailMat : nullptr;
   if (!mat) return false;
   const TileHeader& h = tile.header;
   // (as the tile's own meshes: whole numbers round the tile's middle – tilefmt.h POS_XZ_SCALE, POS_Y_SCALE)
@@ -192,8 +196,8 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
     p[i + 1] = q((pos[i + 1] - h.yBase) / POS_Y_SCALE);
     p[i + 2] = q((pos[i + 2] - h.cz) / POS_XZ_SCALE);
   }
-  std::vector<uint8_t> bytes(a8.size());
-  for (size_t i = 0; i < a8.size(); i++) bytes[i] = static_cast<uint8_t>(a8[i]);
+  std::vector<uint8_t> bytes(skin ? 0 : a8.size());
+  for (size_t i = 0; i < bytes.size(); i++) bytes[i] = static_cast<uint8_t>(a8[i]);
   std::vector<int16_t> uvd;
   if (layer == "bldg") {
     const size_t n = pos.size() / 3;
@@ -209,7 +213,11 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   auto g = make<BufferGeometry>();
   g->setAttribute("position", std::make_shared<BufferAttribute>(std::move(p), 3));
   g->setIndex(std::make_shared<BufferAttribute>(std::vector<uint32_t>(idx), 1));
-  if (layer == "struct" || layer == "fdet") g->setAttribute("color", std::make_shared<BufferAttribute>(std::move(bytes), 3, true));
+  if (skin) {
+    std::vector<float> uv(a8.begin(), a8.end());
+    if (uv.size() != pos.size() / 3 * 2) return false;
+    g->setAttribute("uv", std::make_shared<BufferAttribute>(std::move(uv), 2));
+  } else if (layer == "struct" || layer == "fdet") g->setAttribute("color", std::make_shared<BufferAttribute>(std::move(bytes), 3, true));
   else if (layer == "bldg") {
     g->setAttribute("astyle", std::make_shared<BufferAttribute>(std::move(bytes), 4));
     g->setAttribute("auvd", std::make_shared<BufferAttribute>(std::move(uvd), 4));

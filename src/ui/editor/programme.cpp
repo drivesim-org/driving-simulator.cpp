@@ -99,6 +99,18 @@ void ProgrammePanel::draw(const dom::El& into, const Thing& signal) {
   cycle = v.cycle;
   into.append(strip(v, signal));
   tick();
+  // --- 2.3, lane A: the junction these lights rule – its control (signs, right before left, lights), its lanes ---
+  if (const World* w = ed.world().world) {
+    for (const Node* n : w->nodes) {
+      if (!n || n->stub || n->sc != signal.ref.n || n->arms.size() < 3) continue;
+      const int id = n->id;
+      const dom::El acts = el("div", "ed-actions ed-sig-junction");
+      acts.append(iconButton("ed-wide ed-sig-tojunction", "junction", t("ed.sig.junction"), "", [this, id] { host.editor->selectJunction(id); }));
+      into.append(acts);
+      break;
+    }
+  }
+  // --- 2.3, lane A: end ---
 
   // --- the cycle, the offset, the lights running ---
   const dom::El facts = el("div", "ed-row ed-sig-facts");

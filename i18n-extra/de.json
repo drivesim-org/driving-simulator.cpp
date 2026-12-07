@@ -203,5 +203,7 @@
   "transitLinesTram": "Straßenbahnen",
   "transitLinesBus": "Busse",
   "transitLinesNone": "Diese Karte kennt keine Straßenbahn- oder Buslinien.",
-  "qVeryLow": "Sehr niedrig"
+  "qVeryLow": "Sehr niedrig",
+  "v.laneArrow.title": "Entgegen den Pfeilen des Fahrstreifens abgebogen",
+  "v.laneArrow.why": "Pfeile auf den Fahrstreifen sind verbindlich: Ordnen Sie sich vor der Kreuzung in den Fahrstreifen ein, dessen Pfeil in Ihre Richtung zeigt."
 }

@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "render/assetmodels.h"
+
+#include <algorithm>
+
+#include "engine/geometries.h"
+#include "world/assets.h"
+#include "platform/canvas.h"
+
+namespace fs {
+
+namespace {
+
+Task<void> decodeTexture(TexturePtr t, std::shared_ptr<const Bytes> bytes, std::string mime) {
+  Image img = co_await decodeImage(*bytes, mime);
+  if (!img) co_return;
+  t->image = img.handle;
+  t->width = img.width;
+  t->height = img.height;
+  t->needsUpdate();
+}
+
+const GeometryPtr& unitBox() {
+  static const auto* g = new GeometryPtr([] {
+    // (a box of 1 m from its foot up, its middle over the origin)
+    GeometryPtr b = boxGeometry(1, 1, 1);
+    b->translate(0, 0.5, 0);
+    return b;
+  }());
+  return *g;
+}
+
+const MaterialPtr& standInMaterial() {
+  static const auto* m = new MaterialPtr(lambert({.color = Color(0.62, 0.62, 0.6), .transparent = true, .opacity = 0.75}));
+  return *m;
+}
+
+}  // namespace
+
+AssetModels& AssetModels::get() {
+  static auto* a = new AssetModels();
+  return *a;
+}
+
+AssetModels::AssetModels() {
+  patch::Assets::get().arrived.push_back([this](const std::string& id) { came(id); });
+}
+
+bool AssetModels::build(const std::string& id) {
+  auto it = made_.find(id);
+  if (it != made_.end()) return it->second.meshes != nullptr;
+  std::shared_ptr<const Bytes> bytes = patch::Assets::get().bytes(id);
+  const patch::AssetMeta* meta = patch::Assets::get().meta(id);
+  if (!bytes || !meta || meta->kind != "model") return false;
+  Made m;
+  auto model = std::make_shared<gltf::Model>();
+  std::string why;
+  if (gltf::parseGlb(*bytes, *model, &why)) {
+    m.model = model;
+    m.meshes = gltf::buildObject(*model);
+  } else {
+    plat::warn("[assets] the model " + meta->name + " (" + id + ") cannot be read: " + why);
+    m.failed = true;
+  }
+  made_[id] = m;
+  return m.meshes != nullptr;
+}
+
+void AssetModels::fill(Object3D& into, const std::string& id) {
+  for (const ObjectPtr& c : std::vector<ObjectPtr>(into.children)) into.remove(c);
+  const ObjectPtr& meshes = made_[id].meshes;
+  for (const ObjectPtr& c : meshes->children) {
+    if (c->type != ObjectType::Mesh) continue;
+    const Mesh& src = static_cast<const Mesh&>(*c);
+    auto m = make<Mesh>(src.geometry, src.material);
+    m->castShadow = true;
+    m->receiveShadow = true;
+    m->name = "asset";
+    into.add(m);
+  }
+}
+
+void AssetModels::standIn(Object3D& into, const std::string& id) {
+  auto box = make<Mesh>(unitBox(), standInMaterial());
+  box->name = "asset stand-in";
+  if (const patch::AssetMeta* m = patch::Assets::get().meta(id); m && m->kind == "model") {
+    const double w = std::max(0.2, m->box[3] - m->box[0]), h = std::max(0.2, m->box[4]), l = std::max(0.2, m->box[5] - m->box[2]);
+    box->scale.set(w, h, l);
+    box->position.set((m->box[0] + m->box[3]) / 2, 0, (m->box[2] + m->box[5]) / 2);
+  }
+  into.add(box);
+}
+
+ObjectPtr AssetModels::instance(const std::string& id) {
+  auto g = make<Group>();
+  g->name = "asset:" + id;
+  if (build(id)) {
+    fill(*g, id);
+    return g;
+  }
+  standIn(*g, id);
+  // (it comes later – from the device's store, or from an address a patch names)
+  auto& list = waiting_[id];
+  std::erase_if(list, [](const std::weak_ptr<Object3D>& w) { return w.expired(); });
+  list.push_back(g);
+  if (!id.empty() && patch::Assets::get().find(id) && !patch::Assets::get().bytes(id)) patch::Assets::get().fetch(id).detach();
+  return g;
+}
+
+bool AssetModels::ready(const std::string& id) const {
+  const auto it = made_.find(id);
+  return it != made_.end() && it->second.meshes;
+}
+
+std::shared_ptr<const gltf::Model> AssetModels::model(const std::string& id) {
+  build(id);
+  const auto it = made_.find(id);
+  return it == made_.end() ? nullptr : it->second.model;
+}
+
+size_t AssetModels::waiting() const {
+  size_t n = 0;
+  for (const auto& [id, list] : waiting_)
+    for (const auto& w : list) n += w.expired() ? 0 : 1;
+  return n;
+}
+
+void AssetModels::came(const std::string& id) {
+  const patch::AssetMeta* meta = patch::Assets::get().meta(id);
+  if (!meta) return;
+  if (meta->kind == "texture") {
+    // (a texture asked for before its bytes were here: decoded now)
+    const auto t = textures_.find(id);
+    if (t != textures_.end() && !t->second->image) decodeTexture(t->second, patch::Assets::get().bytes(id), meta->mime).detach();
+    return;
+  }
+  made_.erase(id);
+  if (!build(id)) return;
+  const auto it = waiting_.find(id);
+  if (it == waiting_.end()) return;
+  for (const auto& w : it->second)
+    if (ObjectPtr o = w.lock()) fill(*o, id);
+  waiting_.erase(it);
+}
+
+TexturePtr AssetModels::texture(const std::string& id) {
+  const auto it = textures_.find(id);
+  if (it != textures_.end()) return it->second;
+  const patch::AssetMeta* meta = patch::Assets::get().meta(id);
+  if (!meta || meta->kind != "texture") return nullptr;
+  auto t = std::make_shared<Texture>();
+  t->srgb = true;
+  t->wrapS = t->wrapT = Wrapping::Repeat;
+  t->anisotropy = 4;
+  textures_[id] = t;
+  if (std::shared_ptr<const Bytes> b = patch::Assets::get().bytes(id)) decodeTexture(t, b, meta->mime).detach();
+  else patch::Assets::get().fetch(id).detach();
+  return t;
+}
+
+MaterialPtr AssetModels::skin(const std::string& id) {
+  const auto it = skins_.find(id);
+  if (it != skins_.end()) return it->second;
+  TexturePtr t = texture(id);
+  if (!t) return nullptr;
+  // (drawn over the building's own walls: pulled a little towards the eye)
+  MaterialPtr m = lambert({.map = t, .polygonOffset = true, .polygonOffsetFactor = -1, .polygonOffsetUnits = -2});
+  m->name = "skin:" + id;
+  skins_[id] = m;
+  return m;
+}
+
+}  // namespace fs

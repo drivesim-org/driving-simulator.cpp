@@ -88,11 +88,12 @@ Task<void> Editor::applySignal(patch::Ref ref) {
     std::shared_ptr<const WorldChunkJson> base = co_await chunk(key);
     if (!*alive) co_return;
     if (!base) continue;
-    bool here = false;
-    for (const auto& entry : base->signals) here = here || entry.first == ref.n;
-    if (!here) continue;
     WorldChunkJson patched = *base;
     host_.patches->applyNet(patched, key);
+    // (2.3, lane A: as every patch leaves it – lights a patch made are in no chunk's own file)
+    bool here = false;
+    for (const auto& entry : patched.signals) here = here || entry.first == ref.n;
+    if (!here) continue;
     WorldChunkJson change;
     for (auto& entry : patched.signals)
       if (entry.first == ref.n) change.signals.push_back(std::move(entry));

@@ -203,5 +203,7 @@
   "transitLinesTram": "Tranvías",
   "transitLinesBus": "Autobuses",
   "transitLinesNone": "Este mapa no conoce líneas de tranvía ni de autobús.",
-  "qVeryLow": "Muy baja"
+  "qVeryLow": "Muy baja",
+  "v.laneArrow.title": "Giró en contra de las flechas del carril",
+  "v.laneArrow.why": "Las flechas pintadas en los carriles son obligatorias: antes del cruce, colóquese en el carril cuya flecha indique hacia dónde va."
 }

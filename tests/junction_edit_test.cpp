@@ -381,7 +381,7 @@ void screen() {
   const int id = p.town.node(1, 1);
   p.ed->selectJunction(id);
   draw();
-  CHECK(into.querySelectorAll(".ed-jn-tabs .ed-choice").size() == 4 && into.querySelector(".ed-jn-tab-roles.on"), "four tabs, right of way shown");
+  CHECK(into.querySelectorAll(".ed-jn-tabs .ed-choice").size() == 5 && into.querySelector(".ed-jn-tab-roles.on"), "five tabs (2.3: lanes), right of way shown");
   CHECK(into.querySelectorAll(".ed-jn-arm").size() == 4 && into.querySelectorAll(".ed-jn-arm .ed-jn-role3.on").size() == 4, "four arms, all right before left");
   CHECK(wordsOf(into.querySelector(".ed-jn-arm .ed-jn-role1")) == "Give way", "the words: %s", wordsOf(into.querySelector(".ed-jn-arm .ed-jn-role1")).c_str());
   into.querySelector(".ed-jn-arm[data-arm=\"0\"] .ed-jn-role1").click();

@@ -134,9 +134,30 @@ struct PickedFile {
 /**
  * 2.2: let the user choose a file of the device (an `<input type="file">` clicked for them – so only from a
  * tap or a click); `accept` as that element's attribute (".fspatch,.json").  None: nothing was chosen.
- * Natively: the next of plat::native::filesToPick.
+ * Natively: the next of plat::native::filesToPick; else what plat::native::pickHook chooses (the SDL app: the system's
+ * file dialog); else the file the environment's FS_PICK_FILE names (a path) – once.
  */
 Task<std::optional<PickedFile>> pickFile(std::string accept);
+
+// --- 2.3 (editor B4): a store for large files ------------------------------------
+/**
+ * Named byte blobs that survive a reload – what does not fit localStorage (a few megabytes for everything): the
+ * world editor's imported models and pictures (docs/EDITOR.md 4.11).  IndexedDB in the browser; natively files in
+ * the folder `native::keepBlobs` names (the app's own), else kept in memory (tests).  Keys are plain names with
+ * '/' ("ed/assets/<sha256>").  Every call answers later: the browser's store is asynchronous.
+ */
+class Blobs {
+ public:
+  virtual ~Blobs() = default;
+  /** the bytes under the key (none: nothing is stored there) */
+  virtual Task<std::optional<Bytes>> get(std::string key) = 0;
+  /** false: they could not be stored (the store is full or shut) */
+  virtual Task<bool> put(std::string key, Bytes bytes) = 0;
+  virtual Task<bool> remove(std::string key) = 0;
+  /** the keys that begin with `prefix` */
+  virtual Task<std::vector<std::string>> keys(std::string prefix) = 0;
+};
+Blobs& blobs();
 
 // --- the device ------------------------------------------------------------------
 

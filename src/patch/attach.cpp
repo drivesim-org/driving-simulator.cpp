@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "patch/attach.h"
 
+#include "patch/assets.h"
+#include "world/mappart.h"
+
 namespace fs::patch {
 
 Task<void> attach(std::shared_ptr<MapLoader> map, std::shared_ptr<PatchSet> set) {
@@ -26,8 +29,19 @@ Task<void> attach(std::shared_ptr<MapLoader> map, std::shared_ptr<PatchSet> set)
       plat::warn("[patch] " + entry.file + ": " + why);
       continue;
     }
+    // (B4: its assets' bytes are known to the game from now on – the patch keeps its list)
+    takeAssets(*doc, false, &why);
     set->add(std::move(doc));
   }
+  // (B4: the imported assets a part of the map carries beside its tiles – fs_bake puts them there – known to the game)
+  if (map->part && map->part->manifest.at("assets").isArray())
+    for (const Json& j : map->part->manifest.at("assets").array) {
+      AssetMeta m;
+      const std::string in = j.at("in").asStr();
+      if (!assetFrom(j, m) || in.rfind("part:", 0) != 0) continue;
+      std::optional<Bytes> b = map->part->stored(in.substr(5));
+      if (!b || !Assets::get().put(m, std::make_shared<const Bytes>(std::move(*b)))) plat::warn("[patch] the part's asset " + m.id + " is missing or not what it says");
+    }
   for (Loaded& l : own)
     if (l.mine) set->add(l.doc, true);
   set->resetReport();
