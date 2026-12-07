@@ -782,6 +782,8 @@ std::vector<std::string> tileLines(LoadedTile& tile, const PatchSet& set) {
     triangles(*m->geometry, layer, tris[layer]);
   }
   for (auto& [layer, v] : tris) {
+    // (a layer with nothing left to draw is one the tile does not have)
+    if (v.empty()) continue;
     std::sort(v.begin(), v.end());
     uint64_t hsh = 3;
     for (const uint64_t x : v) hsh = mix(hsh, x);
