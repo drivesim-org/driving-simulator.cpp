@@ -151,6 +151,19 @@ int main() {
     return best;
   };
 
+  /** (for a failure's log: where the tram watched is and why it stands, every ten seconds) */
+  const auto note = [&](const char* phase, int i) {
+    if (i % 450) return;
+    const RailVehicle* f = followed();
+    if (!f) {
+      std::printf("  %s %3d s: no tram\n", phase, i / 45);
+      return;
+    }
+    std::printf("  %s %3d s: tram %d piece %d at %.1f dir %d, %.1f m/s, dwell %.0f, blocked %d, nose to nose %.0f s, line %d:%d, way %zu pieces, retire %d\n",
+                phase, i / 45, f->id, f->path, f->s, f->dir, f->speed, f->dwell, f->blocked, f->headOnT, f->line ? f->line->index : -1, f->line ? f->line->k : -1,
+                f->route ? f->route->size() : 0, f->retire);
+  };
+
   // ---- watching: the same tram all along, no jumps, no waiting at a place where no tram is
   struct Run {
     int pictures = 0, twins = 0, nobody = 0, switched = 0, jumps = 0;
@@ -164,6 +177,7 @@ int main() {
     double lx = JS_NAN, lz = JS_NAN;
     for (int i = 0; game.watcher && i < seconds * 45; i++) {
       picture();
+      note("watching", i);
       r.pictures++;
       const std::vector<const RailVehicle*> mine = ofTrip();
       if (mine.size() > 1) r.twins++;
@@ -240,6 +254,7 @@ int main() {
     const Camera& cam = *game.app.camera;
     for (int i = 0; i < 45 * 30 && game.watcher; i++) {
       picture();
+      note("side", i);
       const RailVehicle* f = followed();
       if (!f) {
         lastX = std::nullopt;
