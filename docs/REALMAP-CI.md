@@ -55,10 +55,15 @@ Locally the real-map tests stay as they were (`tools/t.sh game_bike_test` with t
   the small timetable/bus-line/sign/service files). It then compares map.json's meta with the one Pages serves
   and warns when they differ. Most `game_*` tests name `/home/user/driving-simulator/public/map/` outright: the
   job links that folder to the map (and sets `MAP_DIR` for the others).
-- **Which map.** CI's map is Pages' current one (patch 2026-11-20). The original's folder on the build machine
-  (`/home/user/driving-simulator/public/map`) still has the patch of 2026-11-19: `w/50_49.json.gz`, `net.bin.gz`
-  and some tiles differ. Every real-map test passes on both but `worldgen_road_test`, whose fixture was made on the
-  older one (known-failing in CI for that reason; it passes locally).
+- **Which map.** CI's map is Pages' current one (release karte-2026-11-16c with its tiles-patch of 2026-11-20).
+  The original's folder on the build machine (`/home/user/driving-simulator/public/map`) is older: patch of
+  2026-11-19 – `w/50_49.json.gz` (the chunk round the first start place), `net.bin.gz` and some tiles differ.
+  `tests/fixtures/worldgen-road.txt` is made from Pages' map (2026-12-07: `node tools/diff/worldgen_road.ts --root
+  /home/user/driving-simulator --map <dir with Pages' map.json and w/50_49.json.gz>`), so `worldgen_road_test`
+  passes in CI and fails on the machine's older map (138 lines differ, in the area of road surfaces only) until
+  that map is brought up to date: `cd /home/user/driving-simulator && npm run map:fetch` (tools/fetch-map.ts, the
+  same release and patch – 0.9 GB, mind the free disk; it replaces public/map, which every helper reads). All other
+  real-map tests pass on both.
 - **The cache.** The map is kept in the Actions cache under its version (`realmap-<release>-<generated>-
   <patched>`, `tools/ci/fetch-map.sh key`, from Pages' map.json) – a new map or a new patch is a new key. Only runs
   on main write it (one copy of ~0.9 GB, not one per branch: a repository's cache holds 10 GB, and the Windows
