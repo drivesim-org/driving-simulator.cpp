@@ -706,6 +706,193 @@ void theCheckerFindsWhatCanGoWrong() {
   OK(hint("freeDesc", "sentence"));
 }
 
+// --------------------------------------------------------------------------------------------
+// v23-old (2.3.0): the checker's rules kept strictly – the hints too, and on the world editor's texts
+// (web/lang/editor), which the original never had.  Carried over from the first draft's
+// src/i18n/check.* (old/), which ran the same rules; checkDict above stays the original's, word for
+// word (the comparison with the original reads its messages), and what the port decided differently
+// is here, each with its reason.
+// --------------------------------------------------------------------------------------------
+
+/** "key: …" → key */
+std::string keyOfFinding(const std::string& finding) { return finding.substr(0, finding.find(": ")); }
+
+/**
+ * Texts accepted although a rule speaks against them – "code:key", and why.  Keep this short: a
+ * finding is fixed in the texts, not listed here.
+ */
+const std::vector<std::pair<std::string, const char*>> ACCEPTED = {
+    // the original's own text (1.7.7): the export never replaces the original's texts (i18n-extra only adds)
+    {"id:vehTowerCrane", "the original's text"},
+    // the same words in the language
+    {"fr:tbMenu", "\"Pause · menu\" is French"},
+    {"es:weatherReal", "\"Real\" is Spanish, Open-Meteo a name"},
+    {"pt:weatherReal", "\"Real\" is Portuguese, Open-Meteo a name"},
+};
+bool accepted(const std::string& code, const std::string& key) {
+  for (const auto& [which, why] : ACCEPTED)
+    if (which == code + ":" + key) return true;
+  return false;
+}
+
+/**
+ * A label that ends with a full stop because it is an abbreviation ("Выкл.", "Вкл.", "ACCEL.") –
+ * one word of at most six letters.  (The original lets only the pedal labels do that; the editor's
+ * switches say "on"/"off", which Russian, Ukrainian and Bulgarian abbreviate as their speakers do.)
+ */
+bool abbreviation(const std::string& text) {
+  const std::u32string t = decodeUtf8(text);
+  if (t.size() < 2 || t.back() != U'.') return false;
+  size_t letters = 0;
+  for (size_t i = 0; i + 1 < t.size(); i++) {
+    if (i18n::isSpace(t[i]) || t[i] == U'.') return false;
+    letters++;
+  }
+  return letters <= 6;
+}
+
+/**
+ * Latin words in a language with a script of its own (the script rule only finds texts written
+ * wholly in Latin letters): a word with small letters, three or more, that is not a name.  Allowed:
+ * names of files and addresses (with a dot), and these terms, which the speakers write in Latin –
+ * "world" (a "world file", the GIS format the files .jgw/.pgw are), and the Greek "patch" (as Greek
+ * writes "site" and "email": the word itself, not a translation).  Only on the editor's texts: the
+ * original's carry German street names and the like.
+ */
+std::vector<std::string> latinWords(const std::string& code, const std::string& text) {
+  static const std::set<std::string> TERMS = {"jgw", "pgw", "world"};
+  std::vector<std::string> found;
+  if (scriptOf(code).empty()) return found;
+  const std::string s = bareAtOnce(text);
+  auto latin = [&](size_t i) { return i < s.size() && ascii(static_cast<unsigned char>(s[i])); };
+  for (size_t i = 0; i < s.size();) {
+    if (!latin(i)) {
+      i++;
+      continue;
+    }
+    size_t j = i;
+    while (latin(j) || (j < s.size() && (s[j] == '.' || s[j] == '-' || (s[j] >= '0' && s[j] <= '9')))) j++;
+    std::string word = s.substr(i, j - i);
+    while (!word.empty() && (word.back() == '.' || word.back() == '-')) word.pop_back();
+    const bool small = word.size() >= 3 && word[0] >= 'a' && word[0] <= 'z';
+    const bool name = contains(word, ".") || TERMS.count(word) || (code == "el" && word == "patch");
+    // (not the end of a word that began with a letter of another alphabet: "König")
+    const bool whole = i == 0 || static_cast<unsigned char>(s[i - 1]) < 0x80;
+    if (small && !name && whole) found.push_back(word);
+    i = j;
+  }
+  return found;
+}
+
+/**
+ * Invisible direction marks: the game's texts have none (the program sets citations apart itself –
+ * violationRef), but the editor's have no such help: there an isolate (U+2066…U+2068 … U+2069) keeps
+ * a run of Latin letters and numbers in one left-to-right piece ("274-30 1040-30" would otherwise be
+ * read from the right).  Allowed in a right-to-left language, in pairs; every other mark is a fault.
+ */
+bool onlyIsolates(const std::string& code, const std::string& text) {
+  if (!isRtl(code)) return false;
+  int open = 0;
+  for (char32_t c : decodeUtf8(text)) {
+    if (c >= 0x2066 && c <= 0x2068) open++;
+    else if (c == 0x2069 && --open < 0) return false;
+    else if ((c >= 0x200E && c <= 0x200F) || (c >= 0x202A && c <= 0x202E)) return false;
+  }
+  return open == 0;
+}
+
+/**
+ * The checker, strictly: its errors, and its hints as errors too, but for what the port decided
+ * otherwise (above).  `editor`: the world editor's texts.
+ */
+std::vector<std::string> strictFindings(const std::string& code, const Dict& d, const Dict& ref, bool editor) {
+  const Report report = checkDict(code, d, ref);
+  std::vector<std::string> out;
+  for (const std::string& e : report.errors) {
+    const std::string key = keyOfFinding(e);
+    const std::string* text = d.find(key);
+    if (editor && text && contains(e, "direction mark") && onlyIsolates(code, *text)) continue;
+    if (!accepted(code, key)) out.push_back(e);
+  }
+  for (const std::string& w : report.warnings) {
+    const std::string key = keyOfFinding(w);
+    const std::string* text = d.find(key);
+    const std::string* source = ref.find(key);
+    // "n texts are identical to the English ones": the same word is often the language's own ("Zone",
+    // "Tram", "Winter" – 13 in French, 15 in German, 14 in Dutch, all right).  Instead, below: a text
+    // of two words or more the same as English.
+    if (contains(w, "identical to the English ones")) continue;
+    if (text && contains(w, "label without a full stop") && abbreviation(*text)) continue;
+    // the English begins with a name written small ("drivesim.org plays …"): no capital to keep
+    if (source && contains(w, "starts with a capital letter") && contains(source->substr(0, source->find(' ')), ".")) continue;
+    if (!accepted(code, key)) out.push_back(w);
+  }
+  if (code != "en") {
+    for (const auto& [k, source] : ref) {
+      const std::string* v = d.find(k);
+      if (!v || *v != source || accepted(code, k)) continue;
+      size_t words = 0, letters = 0;
+      for (char32_t c : decodeUtf8(bareAtOnce(source) + " ")) {
+        if (ascii(c)) letters++;
+        else {
+          words += letters >= 4;
+          letters = 0;
+        }
+      }
+      if (words >= 2) out.push_back(k + ": the same as English – untranslated? (\"" + source + "\")");
+    }
+  }
+  if (editor)
+    for (const auto& [k, v] : d)
+      for (const std::string& w : latinWords(code, v))
+        if (!accepted(code, k)) out.push_back(k + ": the Latin word \"" + w + "\" in a text of another script");
+  return out;
+}
+
+Dict editorDict(const std::string& code) {
+  Dict d;
+  OK(i18n::parseDict(i18n::trimJs(readFile("web/lang/editor/" + code + ".json")), d), "web/lang/editor/" + code + ".json");
+  return d;
+}
+
+void theTextsAreCleanThroughout() {
+  // every language, the game's texts and the editor's: no error and no hint of the checker
+  const Dict editorEn = editorDict("en");
+  OK(editorEn.size() > 100);
+  std::string all;
+  for (const LangInfo& l : LANGS) {
+    OK(await(loadLang(l.code)));
+    for (const std::string& f : strictFindings(l.code, *dictOf(l.code), en(), false)) all += l.code + " (game): " + f + "\n";
+    for (const std::string& f : strictFindings(l.code, editorDict(l.code), editorEn, true)) all += l.code + " (editor): " + f + "\n";
+  }
+  if (!all.empty()) std::fprintf(stderr, "%s", all.c_str());
+  OK(all.empty(), "the checker finds faults in the texts (above)");
+}
+
+void theStrictRulesStillFind() {
+  // what the strict pass lets through, and what it does not
+  OK(abbreviation("Выкл.") && abbreviation("ACCEL.") && !abbreviation("Σε 5 μ.") && !abbreviation("Ende des Satzes."));
+  OK(latinWords("el", "Το patch, ο φάκελος world και το map.json").empty(), "terms and file names are allowed");
+  OK(latinWords("ru", "Это street view") == std::vector<std::string>({"street", "view"}));
+  OK(latinWords("ru", "Königsplatz").empty(), "the end of a word in other letters is no word");
+  OK(latinWords("de", "street view").empty(), "a language written in Latin letters");
+  OK(onlyIsolates("ar", "مثلاً " + LRI + "274-30 1040-30" + PDI) && !onlyIsolates("ar", "x" + RLM) && !onlyIsolates("ar", LRI + "x") && !onlyIsolates("de", LRI + "x" + PDI));
+  Dict ref, d;
+  ref.set("a", "Off");
+  ref.set("b", "Move the sign here.");
+  ref.set("c", "Tower crane");
+  ref.set("d", "Lane width: {n} m");
+  d.set("a", "Выкл.");
+  d.set("b", "Переместите знак сюда");
+  d.set("c", "Tower crane");
+  d.set("d", "Ширина полосы: {n} м.");
+  const std::string found = join(strictFindings("ru", d, ref, true), "|");
+  OK(!contains(found, "a: "), found);
+  OK(contains(found, "b: ") && contains(found, "c: the same as English") && contains(found, "d: "), found);
+  d.set("b", "Переместите знак " + RLM + "сюда.");
+  OK(contains(join(strictFindings("ar", d, ref, true), "|"), "direction mark"), "a mark other than an isolate");
+}
+
 /** `s.replace(/\s/g, ' ')` */
 std::string plain(const std::string& s) {
   std::u32string u = decodeUtf8(s);
@@ -1466,6 +1653,9 @@ int main(int argc, char** argv) {
   rightToLeft();
   theGamesName();
   theCheckerFindsWhatCanGoWrong();
+  // v23-old: the rules strictly, on the game's texts and the world editor's
+  theStrictRulesStillFind();
+  theTextsAreCleanThroughout();
   quantitiesAndDates();
   everyTextTheProgramAsksFor();
   // tests/i18n/speechtext.test.ts

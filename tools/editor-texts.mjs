@@ -28,6 +28,26 @@ const fail = (m) => {
   bad++;
 };
 for (const k of keys) if (!k.startsWith('ed.')) fail(`en: ${k} does not begin with "ed."`);
+// The checker's rules on the form of a text (tests/i18n_test.cpp runs them on the editor's texts too, with the
+// rest – the hints, Latin words in other scripts, texts left in English).
+const rtl = new Set(JSON.parse(readFileSync(join(ROOT, 'web', 'lang', 'index.json'), 'utf8')).langs.filter((l) => l.rtl).map((l) => l.code));
+const scripts = { ru: /[Ѐ-ӿ]/, uk: /[Ѐ-ӿ]/, bg: /[Ѐ-ӿ]/, el: /[Ͱ-Ͽ]/, ar: /[؀-ۿ]/, fa: /[؀-ۿ]/, ur: /[؀-ۿ]/, bn: /[ঀ-৿]/, hi: /[ऀ-ॿ]/, zh: /[一-鿿]/, ja: /[぀-ヿ一-鿿]/, ko: /[가-힯]/ };
+/** isolates (U+2066…2068 … U+2069) in pairs, in a right-to-left language: they keep "274-30 1040-30" in one piece */
+const isolatesOnly = (code, s) => {
+  if (!rtl.has(code) || /[‎‏‪-‮]/.test(s)) return false;
+  let open = 0;
+  for (const c of s) if (/[⁦-⁨]/.test(c)) open++; else if (c === '⁩' && --open < 0) return false;
+  return open === 0;
+};
+const form = (code, k, v, source) => {
+  if (v !== v.trim()) fail(`${code}: ${k} starts or ends with white space`);
+  if (/[<>]/.test(v)) fail(`${code}: ${k} contains < or > (no HTML in texts)`);
+  if (/\n/.test(v)) fail(`${code}: ${k} contains a line break`);
+  if (v.includes('  ')) fail(`${code}: ${k} has two spaces in a row`);
+  if (/[٠-٩۰-۹०-९০-৯０-９]/.test(v)) fail(`${code}: ${k}: digits must be the Western ones (0–9), as the game writes numbers`);
+  if (/[‎‏‪-‮⁦-⁩]/.test(v) && !isolatesOnly(code, v)) fail(`${code}: ${k} contains an invisible direction mark`);
+  if (code !== 'en' && /[.!?…]$/.test(source) && !/[.!?…。！？।؟۔;]["”»“’')）」』]*$/.test(v)) fail(`${code}: ${k}: English ends a sentence, this text does not`);
+};
 for (const code of langs) {
   const file = join(dir, `${code}.json`);
   if (!existsSync(file)) {
@@ -40,6 +60,13 @@ for (const code of langs) {
   for (const k of keys) {
     if (typeof t[k] !== 'string' || !t[k].trim()) fail(`${code}: ${k} is empty`);
     else if (holes(t[k]) !== holes(en[k])) fail(`${code}: ${k} has other placeholders than English (${holes(t[k])} / ${holes(en[k])})`);
+    else form(code, k, t[k], en[k]);
+  }
+  // a language with a script of its own is written in it (at least 93 % of the texts with words in English)
+  if (scripts[code]) {
+    const worded = keys.filter((k) => /[A-Za-zÀ-ɏ]{3}/.test(en[k]));
+    const own = worded.filter((k) => scripts[code].test(t[k] ?? ''));
+    if (own.length < worded.length * 0.93) fail(`${code}: only ${own.length} of ${worded.length} texts are written in the script of the language`);
   }
 }
 for (const f of readdirSync(dir)) if (f.endsWith('.json') && !langs.includes(f.slice(0, -5))) fail(`web/lang/editor/${f}: no such language`);

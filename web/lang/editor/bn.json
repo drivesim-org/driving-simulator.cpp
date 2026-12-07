@@ -229,7 +229,7 @@
   "ed.sig.night": "রাতে বন্ধ (জ্বলা-নেভা হলুদ)",
   "ed.sig.nightFrom": "থেকে",
   "ed.sig.nightTo": "পর্যন্ত",
-  "ed.sig.find.amberShort": "পর্যায় {phase}: হলুদ ৩ সেকেন্ডের কম",
+  "ed.sig.find.amberShort": "পর্যায় {phase}: হলুদ 3 সেকেন্ডের কম",
   "ed.sig.find.neverGreen": "গ্রুপ {g} কখনও সবুজ পায় না",
   "ed.sig.find.noAmber": "গ্রুপ {g} হলুদ ছাড়াই সবুজ থেকে লাল হয়",
   "ed.sig.find.empty": "প্রোগ্রামে কোনো পর্যায় নেই",

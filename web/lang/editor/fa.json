@@ -229,7 +229,7 @@
   "ed.sig.night": "شب‌ها خاموش (زرد چشمک‌زن)",
   "ed.sig.nightFrom": "از",
   "ed.sig.nightTo": "تا",
-  "ed.sig.find.amberShort": "فاز {phase}: زرد کوتاه‌تر از ۳ ثانیه است",
+  "ed.sig.find.amberShort": "فاز {phase}: زرد کوتاه‌تر از 3 ثانیه است",
   "ed.sig.find.neverGreen": "گروه {g} هرگز سبز نمی‌شود",
   "ed.sig.find.noAmber": "گروه {g} بدون زرد از سبز به قرمز می‌رود",
   "ed.sig.find.empty": "برنامه هیچ فازی ندارد",
