@@ -1917,7 +1917,7 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     roads are told anew (`retile`). The queue is worked off bit by bit (`Editor::regenRules`): the roads of the piece of
     the map (chunk) nearest the camera (`EditorHost::viewer`), at most 60, then a picture, then the next piece. The
     picture is made anew once the roads in loaded tiles are done; a road whose picture changes where no tile is loaded
-    waits (`pictureLater_`) and is made anew when one of its tiles comes (`regenPictureLater`) – so are roads a patch
+    waits (`pictureLater_`) and is made anew as soon as one of its tiles comes (`pictureCame`) – so are roads a patch
     changed that come with their piece of the map (`roadsCame`). The sheet says "Making the roads anew: n of m" and how
     many roads' pictures wait. RoadRegen finds the footprints a place lies in by a grid of 32 m (`masked` is asked for
     every triangle of a tile). On the PineTab, a taper rule on the whole loaded map (289 joints): before all at once,

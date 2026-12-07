@@ -475,9 +475,8 @@ class Editor {
   Task<void> regenRules();
   /** (lane H) roads whose picture changed where no tile is loaded: made anew when one of their tiles comes */
   std::set<int> pictureLater_;
-  std::vector<std::string> tilesCame_;
-  bool pictureRunning_ = false;
-  Task<void> regenPictureLater();
+  /** (lane H) a tile came: the roads of `pictureLater_` in it are made anew */
+  void pictureCame(const std::string& key);
   /** (lane H) Does a road lie (partly) in a loaded tile? */
   bool inPicture(const Edge& e) const;
   /** what the tiles show of roads patches changed (their records as the map's files have them: netBase) is made anew */

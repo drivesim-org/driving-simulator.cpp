@@ -317,48 +317,29 @@ Task<void> Editor::regenRules() {
   changed();
 }
 
-Task<void> Editor::regenPictureLater() {
-  std::shared_ptr<bool> alive = alive_;
-  pictureRunning_ = true;
-  // (the tiles that come together: made anew once)
-  co_await plat::sleep(1);
-  while (*alive && !tilesCame_.empty()) {
-    while (*alive && (netRunning_ || !netQueue_.empty() || netWide_ || netBusy > 0)) co_await plat::sleep(1);
-    if (!*alive) co_return;
-    const std::set<std::string> came(tilesCame_.begin(), tilesCame_.end());
-    tilesCame_.clear();
-    if (!host_.map) {
-      pictureLater_.clear();
-      break;
+void Editor::pictureCame(const std::string& key) {
+  if (!host_.map) return;
+  const World& w = host_.map->world;
+  const std::set<int> waiting(ruleQueue_.begin(), ruleQueue_.end());
+  std::vector<int> ids;
+  for (auto it = pictureLater_.begin(); it != pictureLater_.end();) {
+    const Edge* e = w.edges[*it];
+    // (gone with its piece of the map: it comes again with it – Editor::roadsCame)
+    if (!e) {
+      it = pictureLater_.erase(it);
+      continue;
     }
-    const World& w = host_.map->world;
-    const std::set<int> waiting(ruleQueue_.begin(), ruleQueue_.end());
-    std::vector<int> ids;
-    for (auto it = pictureLater_.begin(); it != pictureLater_.end();) {
-      const Edge* e = w.edges[*it];
-      // (gone with its piece of the map: it comes again with it – Editor::roadsCame)
-      if (!e) {
-        it = pictureLater_.erase(it);
-        continue;
-      }
-      // (its record is yet to be made anew: regenRules sees to its picture)
-      bool here = false;
-      if (!waiting.count(*it))
-        for (const std::string& key : tilesOf(*e)) here = here || came.count(key);
-      if (here) {
-        ids.push_back(*it);
-        it = pictureLater_.erase(it);
-      } else {
-        ++it;
-      }
+    // (its record is yet to be made anew: regenRules sees to its picture)
+    if (!waiting.count(*it) && tilesOf(*e).count(key)) {
+      ids.push_back(*it);
+      it = pictureLater_.erase(it);
+    } else {
+      ++it;
     }
-    if (!ids.empty()) {
-      pictureOf(ids);
-      changed();
-    }
-    co_await plat::sleep(1);
   }
-  pictureRunning_ = false;
+  if (ids.empty()) return;
+  pictureOf(ids);
+  changed();
 }
 
 }  // namespace fs::ed

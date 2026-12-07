@@ -95,11 +95,8 @@ void Editor::watchTiles() {
   std::shared_ptr<bool> alive = alive_;
   host_.tiles->onTile([this, alive](LoadedTile& tile, bool loaded) {
     if (*alive && loaded && roads_) roads_->tileCame(tile.key);
-    // (lane H, N7: roads whose picture waited for this tile – made anew a moment later, with the others that came)
-    if (*alive && loaded && !pictureLater_.empty()) {
-      tilesCame_.push_back(tile.key);
-      if (!pictureRunning_) regenPictureLater().detach();
-    }
+    // (lane H, N7: roads whose picture waited for this tile – made anew now, before anybody looks at it)
+    if (*alive && loaded && !pictureLater_.empty()) pictureCame(tile.key);
     // (lane B: the buildings and the paint a patch takes away – after the roads' own mask of the paint)
     if (*alive && loaded && host_.patches) maskBaked(*host_.tiles, *host_.patches, tile, roads_.get());
   });
@@ -654,7 +651,7 @@ Task<void> Editor::regenNet() {
 }
 
 Task<void> Editor::settled() {
-  while (netRunning_ || !netQueue_.empty() || netWide_ || netBusy > 0 || ruleRunning_ || !ruleQueue_.empty() || pictureRunning_) co_await plat::sleep(1);
+  while (netRunning_ || !netQueue_.empty() || netWide_ || netBusy > 0 || ruleRunning_ || !ruleQueue_.empty()) co_await plat::sleep(1);
 }
 
 bool Editor::set(const std::string& key, const Json& value) {
