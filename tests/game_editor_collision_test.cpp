@@ -34,6 +34,7 @@
 #include "render/tiles.h"
 #include "sim/collision.h"
 #include "sim/roadevents.h"
+#include "ui/editor/library.h"
 #include "ui/editor/shell.h"
 #include "world/grid.h"
 
@@ -181,6 +182,28 @@ int main() {
         SurfaceHit there;
         const bool on = game.app.world->surfaceAt(barX, barZ, barY + 1, there);
         CHECK(block, "the traffic sees it standing for good (the surface there: %s, zone %d, edge %s, junction %s; y %.2f)", on ? "found" : "none", there.zone, there.edge ? "yes" : "no", there.node ? "yes" : "no", barY);
+      }
+      // (2.3.0: a post put down through the screen – "Add" → "Invisible post", then a tap on the picture goes through
+      //  the shell's placeTap: the merges of lanes B and C had cut the collision tool out of that chain)
+      {
+        PolySample p2;
+        samplePolyline(hit.edge->pl, std::max(1.0, s - 8), p2);
+        const dom::El grid = dom::el("div");
+        game.editorShell->things->addMore(grid);
+        bool armed = false;
+        for (const dom::El& b : grid.querySelectorAll("[data-kind]"))
+          if (!armed && b.dataset("kind") == "collider:cyl") {
+            b.click();
+            armed = true;
+          }
+        CHECK(armed, "\"Invisible post\" is offered under Add");
+        const size_t steps = ed.session.cursor;
+        const bool took = game.editorShell->hostOf().placeTap(p2.x, p2.y, p2.z);
+        CHECK(took && ed.selected && ed.selected->kind == "collider" && ed.session.cursor == steps + 1, "a tap on the picture puts the post there");
+        for (int i = 0; i < 3; i++) picture();
+        CHECK(game.collider->circleBlocked(p2.x, p2.y, p2.z, 0.2), "the post is in the way");
+        CHECK(ed.undo(), "the post undone");
+        for (int i = 0; i < 3; i++) picture();
       }
       // the Collision layer shows it
       ed.showLayer("collision", true);

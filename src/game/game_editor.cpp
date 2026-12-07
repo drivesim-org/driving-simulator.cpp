@@ -637,10 +637,11 @@ void Game::enterEditor(double x, double y, double z) {
     // (one tool at a time takes the taps: an outline being drawn, or the tape)
     // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
     shell.placeTap = [this, more](double px, double py, double pz) {
-      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->terrain->tapped(px, py, pz) || more->ground->tapped(px, py, pz) || more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || editorAreas->tapped(px, py, pz);
-      // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's)
+      // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's.
+      //  2.3.0: one chain – the merges of lanes B and C had put a return of their own above this, so it never ran)
       if (!more->coll->tool.empty()) return more->coll->tapped(px, py, pz);
-      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || more->coll->tapped(px, py, pz) ||
+      return (more->aerial && more->aerial->tapped(px, py, pz)) || more->terrain->tapped(px, py, pz) || more->ground->tapped(px, py, pz) ||
+             more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || more->coll->tapped(px, py, pz) ||
              editorAreas->tapped(px, py, pz);
     };
     shell.toolBar = [this, more](const dom::El& into) {
