@@ -182,7 +182,9 @@ int main() {
       ed.showLayer("collision", true);
       game.editorShell->refresh();
       for (int i = 0; i < 3; i++) picture();
-      CHECK(game.editorShell->outlineLayer.innerHTML().find("coll own") != std::string::npos, "the Collision layer draws it");
+      bool drawn = false;
+      for (const ed::ShellOutline& o : game.editorShell->hostOf().outlines()) drawn = drawn || o.cls == "coll own";
+      CHECK(drawn, "the Collision layer draws it");
       ed.showLayer("collision", false);
       (void)barYaw;
     }

@@ -19,6 +19,7 @@
 
 #include "editor/pick.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/building.h"
 #include "editor/tools/collision.h"
 #include "editor/tools/object.h"
 #include "editor_things.h"
