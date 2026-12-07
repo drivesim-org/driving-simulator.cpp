@@ -127,12 +127,12 @@ Task<Imported> polyImport(std::string slug, std::string type, bool phone, std::f
     const std::string url = g.at("url").asStr();
     if (url.empty()) co_return failed("ed.ph.nofile");
     // the .gltf and its files; on a phone only what is drawn
-    double total = g.at("size").asNum(), got = 0;
+    double total = g.at("size").isNumber() ? g.at("size").number : 0, got = 0;
     std::vector<std::pair<std::string, std::string>> want;
     for (const auto& [uri, f] : g.at("include").object) {
       if (phone && unusedMap(uri)) continue;
       want.emplace_back(uri, f.at("url").asStr());
-      total += f.at("size").asNum();
+      if (f.at("size").isNumber()) total += f.at("size").number;
     }
     plat::Response main = co_await ask(url);
     if (!main.ok()) co_return failed("ed.ph.offline");

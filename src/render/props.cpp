@@ -8,7 +8,7 @@
 #include "core/geom.h"
 #include "core/js.h"
 #include "engine/geometries.h"
-#include "patch/assets.h"
+#include "world/assets.h"
 #include "render/assetmodels.h"
 #include "render/tiles.h"
 

@@ -14,6 +14,9 @@ namespace fs::gltf {
 
 namespace {
 
+/** a number of the document (a member that is not there – or not a number – is `none`, never NaN: NaN made a size is undefined) */
+double num(const Json& j, double none = 0) { return j.isNumber() && j.number == j.number ? j.number : none; }
+
 uint32_t le32(const uint8_t* p) { return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24); }
 void put32(Bytes& b, uint32_t v) {
   for (int i = 0; i < 4; i++) b.push_back(static_cast<uint8_t>(v >> (8 * i)));
@@ -90,16 +93,16 @@ Mat mul(const Mat& a, const Mat& b) {
 Mat nodeMatrix(const Json& n) {
   if (n.at("matrix").isArray() && n.at("matrix").array.size() == 16) {
     Mat m{};
-    for (int i = 0; i < 16; i++) m[i] = n.at("matrix").array[i].asNum();
+    for (int i = 0; i < 16; i++) m[i] = num(n.at("matrix").array[i]);
     return m;
   }
   double t[3] = {0, 0, 0}, q[4] = {0, 0, 0, 1}, s[3] = {1, 1, 1};
   if (n.at("translation").isArray() && n.at("translation").array.size() == 3)
-    for (int i = 0; i < 3; i++) t[i] = n.at("translation").array[i].asNum();
+    for (int i = 0; i < 3; i++) t[i] = num(n.at("translation").array[i]);
   if (n.at("rotation").isArray() && n.at("rotation").array.size() == 4)
-    for (int i = 0; i < 4; i++) q[i] = n.at("rotation").array[i].asNum();
+    for (int i = 0; i < 4; i++) q[i] = num(n.at("rotation").array[i]);
   if (n.at("scale").isArray() && n.at("scale").array.size() == 3)
-    for (int i = 0; i < 3; i++) s[i] = n.at("scale").array[i].asNum();
+    for (int i = 0; i < 3; i++) s[i] = num(n.at("scale").array[i]);
   const double x = q[0], y = q[1], z = q[2], w = q[3];
   const double x2 = x + x, y2 = y + y, z2 = z + z;
   const double xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
@@ -121,21 +124,21 @@ struct Reader {
     const std::string type = a.at("type").asStr();
     comps = type == "SCALAR" ? 1 : type == "VEC2" ? 2 : type == "VEC3" ? 3 : type == "VEC4" ? 4 : type == "MAT4" ? 16 : 0;
     if (!comps) return fail(why, "an accessor of type " + type);
-    const int ct = static_cast<int>(a.at("componentType").asNum());
+    const int ct = static_cast<int>(num(a.at("componentType")));
     const size_t size = ct == 5126 || ct == 5125 ? 4 : ct == 5123 || ct == 5122 ? 2 : ct == 5121 || ct == 5120 ? 1 : 0;
     if (!size) return fail(why, "an accessor of component type " + std::to_string(ct));
-    const size_t count = static_cast<size_t>(a.at("count").asNum());
+    const size_t count = static_cast<size_t>(std::max(0.0, num(a.at("count"))));
     const bool norm = a.at("normalized").isBool() && a.at("normalized").boolean;
     out.assign(count * static_cast<size_t>(comps), 0);
     if (!a.has("bufferView")) return true;  // (all zero, as the format says)
-    const int vi = static_cast<int>(a.at("bufferView").asNum());
+    const int vi = static_cast<int>(num(a.at("bufferView")));
     const Json& views = doc.at("bufferViews");
     if (!views.isArray() || vi < 0 || static_cast<size_t>(vi) >= views.array.size()) return fail(why, "a buffer view that is not there");
     const Json& v = views.array[vi];
-    const int bi = static_cast<int>(v.at("buffer").asNum());
+    const int bi = static_cast<int>(num(v.at("buffer")));
     if (bi < 0 || static_cast<size_t>(bi) >= buffers.size()) return fail(why, "a buffer that is not there");
     const Bytes& buf = buffers[bi];
-    const size_t start = static_cast<size_t>(v.at("byteOffset").asNum()) + static_cast<size_t>(a.at("byteOffset").asNum());
+    const size_t start = static_cast<size_t>(std::max(0.0, num(v.at("byteOffset")))) + static_cast<size_t>(std::max(0.0, num(a.at("byteOffset"))));
     const size_t elem = size * static_cast<size_t>(comps);
     const size_t stride = v.at("byteStride").isNumber() && v.at("byteStride").number > 0 ? static_cast<size_t>(v.at("byteStride").number) : elem;
     if (count && start + stride * (count - 1) + elem > buf.size()) return fail(why, "an accessor reaches past its buffer");
@@ -180,12 +183,12 @@ struct Reader {
         Image img;
         img.name = im.at("name").asStr();
         if (im.has("bufferView")) {
-          const int vi = static_cast<int>(im.at("bufferView").asNum());
+          const int vi = static_cast<int>(num(im.at("bufferView")));
           const Json& views = doc.at("bufferViews");
           if (views.isArray() && vi >= 0 && static_cast<size_t>(vi) < views.array.size()) {
             const Json& v = views.array[vi];
-            const int bi = static_cast<int>(v.at("buffer").asNum());
-            const size_t off = static_cast<size_t>(v.at("byteOffset").asNum()), len = static_cast<size_t>(v.at("byteLength").asNum());
+            const int bi = static_cast<int>(num(v.at("buffer")));
+            const size_t off = static_cast<size_t>(std::max(0.0, num(v.at("byteOffset")))), len = static_cast<size_t>(std::max(0.0, num(v.at("byteLength"))));
             if (bi >= 0 && static_cast<size_t>(bi) < buffers.size() && off + len <= buffers[bi].size())
               img.bytes.assign(buffers[bi].begin() + static_cast<long>(off), buffers[bi].begin() + static_cast<long>(off + len));
           }
@@ -221,7 +224,7 @@ struct Reader {
         mat.name = mj.at("name").asStr();
         const Json& pbr = mj.at("pbrMetallicRoughness");
         if (pbr.at("baseColorFactor").isArray() && pbr.at("baseColorFactor").array.size() == 4)
-          for (int i = 0; i < 4; i++) mat.base[i] = pbr.at("baseColorFactor").array[i].asNum();
+          for (int i = 0; i < 4; i++) mat.base[i] = num(pbr.at("baseColorFactor").array[i]);
         mat.baseTex = tex(pbr.at("baseColorTexture"));
         mat.roughTex = tex(pbr.at("metallicRoughnessTexture"));
         mat.normalTex = tex(mj.at("normalTexture"));
@@ -238,13 +241,13 @@ struct Reader {
     std::vector<int> roots;
     const int scene = doc.at("scene").isNumber() ? static_cast<int>(doc.at("scene").number) : 0;
     if (doc.at("scenes").isArray() && static_cast<size_t>(scene) < doc.at("scenes").array.size() && doc.at("scenes").array[scene].at("nodes").isArray()) {
-      for (const Json& n : doc.at("scenes").array[scene].at("nodes").array) roots.push_back(static_cast<int>(n.asNum()));
+      for (const Json& n : doc.at("scenes").array[scene].at("nodes").array) roots.push_back(static_cast<int>(num(n, -1)));
     } else if (nodes.isArray()) {
       std::vector<bool> child(nodes.array.size(), false);
       for (const Json& n : nodes.array)
         if (n.at("children").isArray())
           for (const Json& c : n.at("children").array)
-            if (static_cast<size_t>(c.asNum()) < child.size()) child[static_cast<size_t>(c.asNum())] = true;
+            if (static_cast<size_t>(std::max(0.0, num(c, 1e9))) < child.size()) child[static_cast<size_t>(std::max(0.0, num(c, 1e9)))] = true;
       for (size_t i = 0; i < child.size(); i++)
         if (!child[i]) roots.push_back(static_cast<int>(i));
     }
@@ -326,7 +329,7 @@ struct Reader {
       }
       if (n.at("children").isArray())
         for (const Json& ch : n.at("children").array)
-          if (!walk(static_cast<int>(ch.asNum()), world)) return false;
+          if (!walk(static_cast<int>(num(ch, -1)), world)) return false;
       depth--;
       return true;
     };
@@ -440,9 +443,9 @@ Bytes packGlb(std::string_view json, const std::function<const Bytes*(const std:
   }
   if (doc.at("bufferViews").isArray())
     for (Json& v : doc.object["bufferViews"].array) {
-      const size_t bi = static_cast<size_t>(v.at("buffer").asNum());
+      const size_t bi = static_cast<size_t>(std::max(0.0, num(v.at("buffer"))));
       v.set("buffer", Json(0));
-      v.set("byteOffset", Json(static_cast<double>((bi < base.size() ? base[bi] : 0) + static_cast<size_t>(v.at("byteOffset").asNum()))));
+      v.set("byteOffset", Json(static_cast<double>((bi < base.size() ? base[bi] : 0) + static_cast<size_t>(std::max(0.0, num(v.at("byteOffset")))))));
     }
   if (!doc.at("bufferViews").isArray()) doc.set("bufferViews", Json::makeArray());
   if (doc.at("images").isArray())

@@ -4,7 +4,7 @@
 #include <algorithm>
 
 #include "engine/geometries.h"
-#include "patch/assets.h"
+#include "world/assets.h"
 #include "platform/canvas.h"
 
 namespace fs {
