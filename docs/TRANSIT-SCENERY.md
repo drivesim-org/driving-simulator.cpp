@@ -147,7 +147,8 @@ the layout today.
   where its clock has it), the one that has stood 30 s nose to nose changes ends and goes back the way it came, or –
   when it cannot and the player is not near – is taken out and its trip put in again by the timetable.
   Tests: `railcollide_test` (single track, nose to nose), `railsoak_realmap_test` (the timetable's trams round many
-  stops of the real map).
+  stops of the real map).  Also as in 1.7.7: the buses' stops along each lane are looked up anew when the road network
+  changes (`laneStops.clear()`, game.ts:6480).
 - **2.3.0: trams that stood and turned between stops since 2.2.2** (`railsoak_realmap_test`: 190 s at
   Wilhelmsstraße/Stadtmuseum, trams off their line for 193 s; `game_watchtram_test`: the tram watched hardly ran).
   2.2.2 made a tram of the timetable keep to its line (`RailTraffic::wayTo` over the line's pieces only, and at the
@@ -183,8 +184,13 @@ the layout today.
   `blockedX` … say what a rail vehicle stands for (the test logs it, with the car's junction or the person's doings –
   `Crowd::describe`).  Test: `levelcrossing_test` (tracksInTheGap).  Seen once and not explained yet: the tram stood
   four minutes for a person 1.2 m from the middle of its track on piece 52 (before Oberzwehren Mitte), CI run
-  47899498892 – the test now logs what that person is doing.  Also as in 1.7.7: the buses' stops along each lane are looked up anew when the road network
-  changes (`laneStops.clear()`, game.ts:6480).
+  47899498892 – the test now logs what that person is doing.
+  Why the first rule did not fire at lane 5996 (found with the test's log, v23-tram3): the lane begins at station
+  7.5, the tracks' danger area at 6.5 – and their stop point, 5 m before them, lay behind the line of the narrow
+  junction before the gap.  A car that had stopped at that line (right before left there) counted as past the stop
+  point already and was let in.  Now the car's own line is where it waits when the tracks' stop point lies behind it
+  (`Traffic::drive`, `keepClear`); `levelcrossing_test` (tracksInTheGap with the tracks at the start of the gap and
+  the car standing at its line) fails without that.
 
 ### Issue #6 of the 2.2.2 playtest (items 1, 9 and 11)
 
