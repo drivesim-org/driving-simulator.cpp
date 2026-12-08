@@ -216,6 +216,9 @@ void editing() {
       };
       ed.selectSignal(0);
       draw();
+      // (the junction was made anew by undo and redo: its lanes as they are now)
+      west = laneTo(m, 0, 1, 1, 1);
+      const int westArm = west ? west->armTo->idx : -1;
       const std::vector<El> rows = into.querySelectorAll(".ed-sig-rows .ed-sig-row");
       CHECK(rows.size() == 3 && rows[2].querySelector(".ed-sig-turn"), "a row for the arrow, with its turn: %zu", rows.size());
       const std::vector<El> appr = into.querySelectorAll(".ed-sig-turns");
@@ -224,7 +227,7 @@ void editing() {
       for (const El& r : appr)
         for (const El& b : r.querySelectorAll(".ed-sig-turn-btn")) {
           if (r.dataset("arm") == std::to_string(eastArm) && b.dataset("turn") == "1") left = b;
-          if (r.dataset("arm") == std::to_string(west->armTo->idx) && b.dataset("turn") == "2") right = b;
+          if (r.dataset("arm") == std::to_string(westArm) && b.dataset("turn") == "2") right = b;
         }
       CHECK(left && left.getAttribute("aria-pressed") == "true" && wordsOf(left) == "Left", "the east's left: pressed");
       CHECK(right && right.getAttribute("aria-pressed") == "false" && wordsOf(right) == "Right", "the west's right: not");
@@ -233,15 +236,15 @@ void editing() {
       if (right) right.click();
       draw();
       n = w.nodes[mid];
-      CHECK(n && n->arms[static_cast<size_t>(west->armTo->idx)]->turnLamp[TURN_RIGHT] == 3 && m.record().groups == 4 && m.record().phases.size() == 16, "the west's right arrow: group 4 (%d groups)", m.record().groups);
+      CHECK(n && westArm >= 0 && n->arms[static_cast<size_t>(westArm)]->turnLamp[TURN_RIGHT] == 3 && m.record().groups == 4 && m.record().phases.size() == 16, "the west's right arrow: group 4 (%d groups)", m.record().groups);
       CHECK(ed.session.steps.back().label == "ed.step.turnSignal", "its step");
       // and taken away again by the screen
       for (const El& r : into.querySelectorAll(".ed-sig-turns"))
         for (const El& b : r.querySelectorAll(".ed-sig-turn-btn"))
-          if (r.dataset("arm") == std::to_string(west->armTo->idx) && b.dataset("turn") == "2") b.click();
+          if (r.dataset("arm") == std::to_string(westArm) && b.dataset("turn") == "2") b.click();
       draw();
       n = w.nodes[mid];
-      CHECK(n && !n->arms[static_cast<size_t>(west->armTo->idx)]->turnLamps() && m.record().groups == 3 && m.record().phases.size() == 12, "taken away: three groups, twelve phases");
+      CHECK(n && westArm >= 0 && !n->arms[static_cast<size_t>(westArm)]->turnLamps() && m.record().groups == 3 && m.record().phases.size() == 12, "taken away: three groups, twelve phases");
       into.remove();
     }
 

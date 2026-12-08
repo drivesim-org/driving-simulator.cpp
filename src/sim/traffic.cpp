@@ -1613,7 +1613,14 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   car.braking = acc < -0.5 || (car.v < 0.2 && stopDist < 3);
   car.v = jsMax(0, car.v + acc * dt);
   if (car.v < 0.05 && acc <= 0) car.v = 0;
-  car.stuck = car.v < 0.1 ? car.stuck + dt : 0;
+  // (2.4, N5: waiting before an approach with arrow signals of its own – whose cycle is longer by their phases – for
+  // the red of its turn is not being stuck)
+  bool redArrow = false;
+  if (car.lane && car.next && car.lane->armTo && car.lane->armTo->turnLamps() && car.lane->to && car.lane->to->sc >= 0) {
+    const int st = signals.get(car.lane->to->sc, car.lane->armTo->groupFor(car.next->turn));
+    redArrow = st == SIG_RED || st == SIG_RED_AMBER;
+  }
+  car.stuck = car.v < 0.1 && !redArrow ? car.stuck + dt : 0;
   const double ds = car.v * dt;
   car.wheelSpin += ds / 0.31;
   if (car.past) pastBlocks.slide(car, ds, dt);
