@@ -96,6 +96,8 @@ struct TrafficCar {
   double blockedByPlayer = 0;
   /** (2.3.0) a tram stands before it, waiting for it to clear the tracks: at its junction it takes the first safe gap, without waiting out its patience */
   bool clearTracks = false;
+  /** (2.4) what its stop point was last step – for a test's log: "light", "yield", "box", "crossing", "tracks" … ("" none) */
+  const char* held = "";
   /**
    * How the player's car came to be in this one's way: the time gap (s) at
    * which it was first seen there (Infinity while it is not), and for how

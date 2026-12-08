@@ -75,6 +75,8 @@ jobs:
     name: Real-map tests ${{ matrix.shard }}
     needs: build
     runs-on: ubuntu-24.04
+    # a test that hangs is cut off after 50 min (realmap-tests.sh), but several in one shard could run for hours: the shard ends at 120 min
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:

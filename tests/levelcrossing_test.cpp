@@ -213,9 +213,15 @@ void noRoomBehind() {
  *   0 (0,0) ── 1 (200,0) ─ gap with the tracks ─ 2 (216,0) ── 3 (400,0); a stub north at 1; at 2 the priority road
  *   5 (216,-150) → 6 (216,150), which the cars from the gap give way to.
  */
-void tracksInTheGap(bool inTheMouth) {
-  test(inTheMouth ? "… the tracks at the start of the gap, the car already at its line before them: their stop point lies behind it (the real map's lane 5996)"
-                  : "§ 19 Abs. 3 StVO: tracks just before a junction it must give way at – the car waits before them, not on the rails");
+/*
+ * (2.4) `light`: no giving way at 2 – the gap has the right of way there – but a crossing's light on the gap, in the
+ * mouth of 2 (the junctions' controller's, red): the real map's Heinrich-Plett-Straße, lanes 5996/5997, where the gap's
+ * own approach has no light and the people's crossing at its far end has – the cars waited at it on the rails.
+ */
+void tracksInTheGap(bool inTheMouth, bool light = false) {
+  test(light        ? "… and a crossing's light at the far end of the gap, red: the car waits before the tracks, not at the light on them"
+       : inTheMouth ? "… the tracks at the start of the gap, the car already at its line before them: their stop point lies behind it (the real map's lane 5996)"
+                    : "§ 19 Abs. 3 StVO: tracks just before a junction it must give way at – the car waits before them, not on the rails");
   const std::vector<std::pair<double, double>> pts = {{0, 0}, {200, 0}, {216, 0}, {400, 0}, {200, 150}, {216, -150}, {216, 150}};
   std::vector<NodeJson> nodes;
   for (const auto& [x, z] : pts) {
@@ -246,7 +252,7 @@ void tracksInTheGap(bool inTheMouth) {
   }
   roads::linkArms(nodes, edges, [](size_t) { return ROLE_NONE; }, false);
   // (at 2: the gap and the road on give way, the road from south to north has the right of way)
-  for (ArmJson& a : nodes[2].arms) a.r = a.e == 4 || a.e == 5 ? ROLE_PRIORITY : ROLE_YIELD;
+  for (ArmJson& a : nodes[2].arms) a.r = a.e == 4 || a.e == 5 || (light && a.e == 1) ? ROLE_PRIORITY : ROLE_YIELD;
   for (ArmJson& a : nodes[1].arms) a.r = ROLE_PRIORITY;
   LNet net;
   net.json.version = 1;
@@ -272,6 +278,25 @@ void tracksInTheGap(bool inTheMouth) {
   x.k = XING_TRAM;
   x.w = 2;
   net.json.crossings = {x};
+  if (light) {
+    // (the light: red for the first 30 s, then green)
+    SignalControllerJson c;
+    c.x = 216;
+    c.z = 0;
+    c.groups = 1;
+    c.phases = {SignalPhaseJson{30, "R"}, SignalPhaseJson{30, "G"}};
+    net.json.signals = {c};
+    CrossingJson p;
+    p.e = 1;
+    p.k = XING_SIGNAL;
+    p.w = 3.5;
+    p.sc = 0;
+    p.g = 0;
+    // (beyond the gap's lane, in the mouth of 2 – as at 13.9 on the real map's road, its lane ending at 11.8)
+    const double len = std::hypot(nodes[2].x - nodes[1].x, nodes[2].z - nodes[1].z);
+    p.s = len - net.json.edges[1].cb + 2;
+    net.json.crossings.push_back(p);
+  }
   net.world = std::make_unique<World>(net.json);
   net.lanes = std::make_unique<LaneGraph>(*net.world);
   SignalSystem signals(net.world->signals);
@@ -285,6 +310,9 @@ void tracksInTheGap(bool inTheMouth) {
   Lane& in = *net.lanes->edgeLanes[0]->fwd[0];
   Lane& gap = *net.lanes->edgeLanes[1]->fwd[0];
   const std::optional<LevelCrossings::TracksOn> te = lx.tracksOn(gap);
+  if (light)
+    for (const CrossingJson& c : gap.edge->xings)
+      if (c.k == XING_SIGNAL) ok(c.s > gap.s0 + gap.len, "the light beyond the gap's lane (" + toFixed(c.s, 1) + ", the lane " + toFixed(gap.s0, 1) + " … " + toFixed(gap.s0 + gap.len, 1) + ")");
   ok(te && gap.len - te->end < 5, "the gap: " + toFixed(gap.len, 1) + " m from " + toFixed(gap.s0, 1) + ", the tracks at " + toFixed(x.s, 1) + " end " +
                                       (te ? toFixed(te->end, 1) : std::string("–")) + " m into it");
   // (the player comes along the priority road towards the junction, all the while: the car from the gap must give way)
@@ -305,7 +333,8 @@ void tracksInTheGap(bool inTheMouth) {
   const int64_t id = car.id;
   bool onGap = false;
   for (double t = 0; t < 25; t += DT) {
-    traffic.update(DT, player);
+    signals.update(DT);
+    traffic.update(DT, light ? WATCHER : player);
     const TrafficCar* c = nullptr;
     for (const TrafficCar* o : traffic.cars)
       if (o->id == id) c = o;
@@ -317,7 +346,8 @@ void tracksInTheGap(bool inTheMouth) {
   ok(c && !onGap && c->lane == &in && c->v < 0.3, std::string("waited before the gap with the tracks") + (c ? " (on lane " + jsStr(c->lane ? c->lane->id : -1) + " at " + toFixed(c->s, 1) + ")" : ": gone"));
   // the road is free: over the tracks and the junction in one go
   bool past = false;
-  for (double t = 0; t < 20 && !past; t += DT) {
+  for (double t = 0; t < (light ? 40 : 20) && !past; t += DT) {
+    signals.update(DT);
     traffic.update(DT, WATCHER);
     for (const TrafficCar* o : traffic.cars)
       if (o->id == id && o->lane == net.lanes->edgeLanes[2]->fwd[0]) past = true;
@@ -482,6 +512,7 @@ int main() {
   noRoomBehind();
   tracksInTheGap(false);
   tracksInTheGap(true);
+  tracksInTheGap(false, true);
   theAutopilot();
   playerFaults();
   signs();
