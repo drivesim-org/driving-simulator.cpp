@@ -356,7 +356,10 @@ int main() {
     CHECK(game.rail->net.paths.size() == piecesBefore + 2, "the network as the patch has it");
     {
       // (the crossings follow the network: an installation of the street's level crossing)
-      for (int i = 0; i < 100; i++) picture();
+      for (int i = 0; i < 100; i++) {
+        std::printf("crossings, picture %d\n", i);
+        picture();
+      }
       const Edge* e = w.edges[streetId];
       const std::vector<LevelCrossing*>* on = e && game.levelCrossings ? game.levelCrossings->on(*e) : nullptr;
       CHECK(on && !on->empty(), "the level crossing is an installation of the crossings");

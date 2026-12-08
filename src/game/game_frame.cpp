@@ -299,6 +299,7 @@ void Game::updateLesson(double dt, PlayerState& p) {
 
 // ------------------------------------------------------------------ frame
 void Game::frame(double now) {
+  railTrace("frame: begins");  // (2.4, lane t)
   // (the port's, 2.1.3 – issue #2 item 2: "after the driving test the 3D picture stopped in the main menu, the HUD went
   //  on". 1.7.7 asks for the next picture at the end of a frame: whatever throws in one ends the loop of pictures for
   //  good – in the browser an uncaught exception leaves the page's buttons working and the picture standing. The next
@@ -509,8 +510,11 @@ void Game::frameStep(double now) {
     tiles.update(f[0], f[1]);
     props->update(f[0], f[1]);
     grass->update(f[0], f[1], dt);
+    railTrace("frame: the editor's");
     editorFrame();
+    railTrace("frame: visuals");
     updateVisuals(dt);
+    railTrace("frame: visuals done");
     // a crane posed as it works, the loads of its site where they are
     if (crane)
       if (CraneModel* cm = dynamic_cast<CraneModel*>(&model)) crane->render(*cm, time, state == "drive" && !walker);
