@@ -69,12 +69,15 @@ void Game::stopsRead(std::shared_ptr<const StopsJson> json) {
   stopSources.clear();
   for (const StopPlace& p : stops->places) stopSources.push_back(StopSource{p.name, p.town, p.x, p.z});
   // the lines of the city buses (they name the stops by their place in that file): the buses of the traffic run them
-  const int places = static_cast<int>(stops->places.size());
-  [](Game* self, int n) -> Task<void> {
-    std::shared_ptr<BusLines> got = co_await loadBusLines(self->app.map.get(), n);
-    self->busLines = got;
-    self->traffic->setBusLines(got.get());
-  }(this, places).detach();
+  // (2.4, lane t: the stops patches made count after the map's own – the bus lines count on the map's; they are read
+  //  once – the stops read again after an edit leave them as they are)
+  const int places = railEdit && railEdit->edits.base.stops ? static_cast<int>(railEdit->edits.base.stops->places.size()) : static_cast<int>(stops->places.size());
+  if (!busLines)
+    [](Game* self, int n) -> Task<void> {
+      std::shared_ptr<BusLines> got = co_await loadBusLines(self->app.map.get(), n);
+      self->busLines = got;
+      self->traffic->setBusLines(got.get());
+    }(this, places).detach();
   std::vector<TramStopChoice> choices;
   for (const StopPlace* p : stops->tramPlaces()) choices.push_back(TramStopChoice{p->name, p->town, p->x, p->z});
   hud->setTramStops(std::move(choices));
