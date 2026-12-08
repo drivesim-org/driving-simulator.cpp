@@ -652,6 +652,17 @@ void drain() {
   }
 }
 
+void post(std::function<void()> fn) {
+  Net& n = net();
+  std::lock_guard<std::mutex> lock(n.m);
+  const long page = n.page;
+  n.busy++;
+  n.answered.push_back([page, fn = std::move(fn)]() mutable {
+    if (page == net().page) fn();
+    else forgotten().push_back(std::move(fn));
+  });
+}
+
 int networkBusy() {
   Net& n = net();
   std::lock_guard<std::mutex> lock(n.m);

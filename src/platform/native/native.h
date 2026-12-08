@@ -86,6 +86,12 @@ void forgetPage();
 /** how many requests the network's threads are still busy with */
 int networkBusy();
 
+/**
+ * 2.4 (lane m): hand `fn` from another thread to the game's: it runs at a later pump() (the native
+ * WebSocket's events come this way).  Dropped, never run, when the page is forgotten meanwhile.
+ */
+void post(std::function<void()> fn);
+
 /** Run the host until the task has finished, and hand back its value. */
 template <class T>
 T wait(Task<T> task) {
