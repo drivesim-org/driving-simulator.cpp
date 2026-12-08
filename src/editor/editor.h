@@ -416,6 +416,41 @@ class Editor {
   bool paintCover(const std::vector<double>& stroke, double width, const std::string& cover);
   // --- lane B (R4): end ---
 
+  // --- 2.4, lane x (N1, N2): new roads and motorways, bridges and tunnels (editor/tools/roadnet_edit.cpp, newroad_edit.cpp, newroad.h) ---
+  /**
+   * A new road as `addRoad` makes it, meeting the roads it crosses as `crossing` says: "join" (a junction at each),
+   * "over" (it passes over them: the stretch that stands clear of the ground a bridge), "under" (under them: the
+   * stretch deep enough a tunnel).  Kind "motorway": two carriageways of `motorwayLanes` lanes, one each way, each on
+   * its side of the line drawn; "ramp": a slip road, one way as drawn (where it ends on a carriageway: a merge).  The
+   * signs of its junctions (editor/tools/newroad.h `junctionPosts`) come into the same step once the world has them.
+   */
+  bool addRoadWith(const std::vector<double>& xz, const std::string& kind, const std::string& crossing, std::string* why = nullptr);
+  /** how many lanes each carriageway of a new motorway has (2 … 4) */
+  int motorwayLanes = 2;
+  /**
+   * The selected road becomes a bridge ("bridge") or a tunnel ("tunnel") from `s0` to `s1` metres from its start: cut
+   * there, the part between spans straight from one end to the other (a deck, a tube), over (under) the roads it
+   * crosses with their headroom, the rest of the road ramps to it.  One step; the part between selected.  False
+   * (`why`): 'short' – under 6 m; 'already' – it is one.
+   */
+  bool makeStructure(const std::string& kind, double s0, double s1, std::string* why = nullptr);
+  /** The selected bridge's deck (tunnel's road) `by` metres higher (lower: negative) – the roads beyond its ends ramp to it.  One step. */
+  bool liftStructure(double by);
+  /** The ramps to the selected bridge or tunnel `metres` long (on the roads beyond its ends) – one step. */
+  bool setRamps(double metres);
+  /** how long the ramps of a bridge or tunnel are made (0: as its class – motorways 4 %, main roads 6 %, others 8 % over the height) */
+  double rampMetres = 0;
+  /**
+   * The selected bridge raised (tunnel lowered) as far as the roads under (over) it need (tools/mapgen/elevation.ts:
+   * 5.4 m over a road of standing, 3.6 m over a lesser one).  False (`why` 'clear'): it clears them already.
+   */
+  bool clearBeneath(std::string* why = nullptr);
+  /** The selected bridge or tunnel is a road on the ground again (its heights and its ramps the terrain's).  One step. */
+  bool removeStructure();
+  /** How much room there is under a bridge (over a tunnel's road) where another road crosses – the least; NaN: none crosses. */
+  double clearanceOf(const Edge& e) const;
+  // --- lane x: end ---
+
  private:
   EditorHost host_;
   std::unordered_map<std::string, bool> hidden_;
@@ -489,6 +524,15 @@ class Editor {
   void tappedR4(const Thing& hit);
   /** (lane B, R4) the members of a footway put into the new roads of a step, the path it replaces taken away with them */
   void footwayStep(const Json& members, const patch::Ref& replaces);
+  // --- 2.4, lane x (N1, N2) ---
+  /** a new road's operations along a line (x, z, …) into a step; `made`: the refs of the roads it makes */
+  bool roadLine(Step& step, std::vector<double> xz, const Json& record, const std::string& mode, std::string* why, std::vector<patch::Ref>* made);
+  /** the signs of the junctions of the roads a step made, once they are in the world – into that step */
+  Task<void> signNewRoads(size_t step, std::vector<patch::Ref> made);
+  int signsPending_ = 0;
+  /** a bridge's or tunnel's road given these heights (one per point of its line) – its ends, and the roads beyond them ramped over `ramp` m */
+  void structureOps(const Edge& e, const std::vector<double>& heights, double ramp, Step& step);
+  // --- lane x: end ---
   /** (lane C) a stored patch into or out of the map's set – the work in progress stays the last to apply – and what it touches made anew */
   void usePatch(const std::shared_ptr<patch::PatchDoc>& doc, bool on);
 };

@@ -89,6 +89,9 @@ const Drawing DRAWINGS[] = {
     {"join", "<path d='M3 12h7M14 12h7'/><path d='M10 8l4 4-4 4'/>"},
     {"weld", "<circle cx='12' cy='12' r='3'/><path d='M3 4l6.5 6M21 4l-6.5 6M12 15v6'/>"},
     {"merge", "<path d='M6 3v6c0 3 6 4 6 7v5M18 3v6c0 3-6 4-6 7'/>"},
+    // (2.4, lane x – N2: a bridge – a deck on an arch over a road; a tunnel – a mouth in a hill)
+    {"bridge", "<path d='M2 9h20'/><path d='M4 9v10M20 9v10'/><path d='M4 19c0-5 4-7 8-7s8 2 8 7'/><path d='M2 21h20'/>"},
+    {"tunnel", "<path d='M2 20c2-9 6-15 10-15s8 6 10 15'/><path d='M7 20v-4a5 5 0 0 1 10 0v4'/><path d='M2 20h20'/>"},
     {"road", "<path d='M7 21L10 3M17 21L14 3'/><path d='M12 6v2M12 11v2M12 16v2'/>"},
     // (the section strip: the sides swapped, one side onto the other, a section pasted, the presets – a road across)
     {"swap", "<path d='M4 8h15l-4-4M20 16H5l4 4'/>"},

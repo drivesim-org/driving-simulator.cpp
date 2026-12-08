@@ -658,7 +658,8 @@ Task<void> Editor::regenNet() {
 }
 
 Task<void> Editor::settled() {
-  while (netRunning_ || !netQueue_.empty() || netWide_ || netBusy > 0 || ruleRunning_ || !ruleQueue_.empty()) co_await plat::sleep(1);
+  // (2.4, lane x: and the signs of new roads that wait for them)
+  while (netRunning_ || !netQueue_.empty() || netWide_ || netBusy > 0 || ruleRunning_ || !ruleQueue_.empty() || signsPending_ > 0) co_await plat::sleep(1);
 }
 
 bool Editor::set(const std::string& key, const Json& value) {

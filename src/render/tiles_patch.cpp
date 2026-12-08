@@ -130,6 +130,37 @@ size_t TileManager::maskFaces(const std::string& key, const std::string& layer, 
   const auto it = tiles.find(key);
   if (it == tiles.end()) return 0;
   LoadedTile& tile = *it->second;
+  // --- 2.4, lane x (N2): the terrain – each level of its LOD (an opening over a road below the ground: editor/tools/roadregen.h) ---
+  if (layer == "terrain") {
+    std::shared_ptr<LOD> lod;
+    for (const ObjectPtr& child : tile.group->children)
+      if ((lod = std::dynamic_pointer_cast<LOD>(child))) break;
+    if (!lod) return 0;
+    const TileHeader& h = tile.header;
+    size_t taken = 0;
+    for (size_t li = 0; li < lod->levels.size(); li++) {
+      const std::shared_ptr<Mesh> level = std::dynamic_pointer_cast<Mesh>(lod->levels[li].object);
+      if (!level || !level->geometry || !level->geometry->index || !level->geometry->position()) continue;
+      BufferGeometry& g = *level->geometry;
+      const std::string name = "terrain" + std::to_string(li);
+      auto full = std::find_if(tile.fullIndex.begin(), tile.fullIndex.end(), [&](const auto& e) { return e.first == name; });
+      const bool had = full != tile.fullIndex.end();
+      if (had) {
+        g.setIndex(full->second);
+        if (!gone) tile.fullIndex.erase(full);
+      }
+      if (!gone) continue;
+      if (!had) tile.fullIndex.emplace_back(name, g.index);
+      size_t t = 0;
+      // (the terrain's corners are metres round the tile's middle, at the height above its base)
+      AttrPtr kept = maskedFaces(
+          *g.position(), *g.index, [&](double x, double y, double z, double nx, double ny, double nz) { return gone(h.cx + x, h.yBase + y, h.cz + z, nx, ny, nz); }, &t);
+      if (t > 0) g.setIndex(kept);
+      taken += t;
+    }
+    return taken;
+  }
+  // --- lane x: end ---
   std::shared_ptr<Mesh> mesh;
   for (const ObjectPtr& child : tile.group->children) {
     if (child->name != layer) continue;

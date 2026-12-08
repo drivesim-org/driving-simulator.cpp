@@ -6,6 +6,7 @@
 
 #include "ui/editor/icons.h"
 #include "ui/editor/section.h"
+#include "ui/editor/structure.h"
 
 namespace fs::ed {
 
@@ -115,7 +116,7 @@ void RoadNetTool::undoPoint() {
 bool RoadNetTool::finishNew() {
   if (!drawing) return false;
   std::string why;
-  if (!host.editor->addRoad(points, kind, &why)) {
+  if (!host.editor->addRoadWith(points, kind, crossingFor(kind, crossing), &why)) {  // (2.4, lane x: and how it meets the roads it crosses)
     message = t("ed.road.short");
     again();
     return false;
@@ -213,7 +214,7 @@ void RoadNetTool::toolBar(const dom::El& into) {
     point = -1;
   }
   if (drawing) {
-    into.append(el("span", "ed-tool-words", message.empty() ? t("ed.road.newHint") : message));
+    into.append(el("span", "ed-tool-words", message.empty() ? newRoadHint(host, kind, crossing) : message));
     // the kind of road it is to be
     const dom::El kinds = el("div", "ed-choices ed-road-kinds");
     for (const std::string& k : Editor::roadKinds())
@@ -222,6 +223,8 @@ void RoadNetTool::toolBar(const dom::El& into) {
         again();
       }));
     into.append(kinds);
+    // (2.4, lane x – N1: a motorway's lanes; a junction, a bridge or a tunnel where it crosses a road)
+    newRoadChoices(into, host, kind, crossing, [this] { again(); });
     const dom::El back = iconButton("ed-tool-back", "undo", "", t("ed.road.undoPoint"), [this] { undoPoint(); });
     back.disabled(points.empty());
     const dom::El done = iconButton("ed-done ed-tool-finish", "check", t("ed.finish"), "", [this] { finishNew(); });
@@ -313,6 +316,8 @@ void RoadNetTool::inspector(const dom::El& into, const Thing& thing) {
   }
   acts.append(iconButton("ed-wide ed-danger ed-road-delete", "delete", t("ed.road.delete"), "", [this] { host.editor->deleteRoads(); }));
   into.append(acts);
+  // (2.4, lane x – N2: a bridge or a tunnel made of it, its deck and ramps)
+  if (e) structureRows(into, host, thing, message);
   if (!message.empty()) into.append(el("p", "ed-muted ed-road-message", message));
 }
 

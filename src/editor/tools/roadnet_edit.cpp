@@ -8,18 +8,22 @@
  * hold taken out of it (MapLoader::edit); the picture of all of it is made anew (RoadRegen).
  */
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
 #include <map>
 #include <set>
 #include <unordered_map>
 
 #include "core/geom.h"
 #include "editor/editor.h"
+#include "editor/tools/newroad.h"
 #include "patch/netops.h"
 #include "platform/plat.h"
 #include "world/grid.h"
 #include "world/tilefmt.h"
 #include "world/worldjson.h"
+#include "worldgen/elevation.h"
 
 namespace fs::ed {
 
@@ -359,7 +363,7 @@ bool Editor::mergeCarriageways(std::string* why) {
 // --- a new road ----------------------------------------------------------------------------------------------------
 
 const std::vector<std::string>& Editor::roadKinds() {
-  static const auto* kinds = new std::vector<std::string>{"street", "main", "oneway", "living", "service", "track", "footway", "path"};
+  static const auto* kinds = new std::vector<std::string>{"street", "main", "oneway", "living", "service", "track", "footway", "path", "motorway", "ramp"};
   return *kinds;
 }
 
@@ -447,16 +451,76 @@ bool crossing(double ax, double az, double bx, double bz, double cx, double cz, 
 }  // namespace
 
 bool Editor::addRoad(const std::vector<double>& xz, const std::string& kind, std::string* why) {
+  // (2.4, lane x – N1: a motorway passes over the roads it crosses; the others join them)
+  return addRoadWith(xz, kind, kind == "motorway" ? "over" : "join", why);
+}
+
+bool Editor::addRoadWith(const std::vector<double>& xz, const std::string& kind, const std::string& mode, std::string* why) {
   if (!host_.map || !host_.map->pieces || xz.size() < 4 || xz.size() % 2 != 0) return false;
   World& w = host_.map->world;
+  Step step;
+  step.label = "ed.step.newRoad";
+  std::vector<patch::Ref> made;
+  if (kind == "motorway") {
+    // (2.4, lane x – N1: two carriageways, one each way, each on its side of the line drawn – driven on the right)
+    step.label = "ed.step.newMotorway";
+    const double off = carriagewayOffset(motorwayLanes);
+    const Json record = motorwayRecord(motorwayLanes);
+    if (!roadLine(step, offsetLine(xz, -off), record, mode, why, &made) || !roadLine(step, reversedLine(offsetLine(xz, off)), record, mode, why, &made)) return false;
+  } else {
+    bool urban = false;
+    if (kind != "ramp") {
+      double best = 60;
+      w.edgesInBox(xz[0] - 60, xz[1] - 60, xz[0] + 60, xz[1] + 60, [&](Edge& e) {
+        PolyProjection p;
+        projectOnPolyline(e.pl, xz[0], xz[1], p);
+        const double d = std::sqrt(p.d2);
+        if (d < best) {
+          best = d;
+          urban = (e.flags & EF_URBAN) != 0;
+        }
+      });
+    }
+    const Json record = kind == "ramp" ? slipRoadRecord() : newRoadRecord(kind, urban);
+    if (!roadLine(step, xz, record, mode, why, &made)) return false;
+  }
+  others.clear();
+  select(std::nullopt);
+  commit(std::move(step));
+  changed();
+  // (2.4, lane x: the signs of its junctions, once the world has them – into the same step)
+  signNewRoads(session.cursor - 1, std::move(made)).detach();
+  return true;
+}
+
+bool Editor::roadLine(Step& step, std::vector<double> xz, const Json& record, const std::string& mode, std::string* why, std::vector<patch::Ref>* made) {
+  if (!host_.map || !host_.map->pieces || xz.size() < 4 || xz.size() % 2 != 0) return false;
+  World& w = host_.map->world;
+  // (2.4, lane x – N1: over or under the roads it crosses – a point every 5 m, for the ramps' heights)
+  const bool join = mode != "over" && mode != "under";
+  const bool over = mode == "over";
+  if (!join) xz = denseLine(xz, 5);
+  // (2.4, lane x: where the ground's height is not known – no tile there –, that of the junction nearest)
+  const auto groundOr = [&](double x, double z) {
+    const double y = groundAt(x, z, JS_NAN);
+    if (y == y) return y;
+    double best = 1e300, h = 0;
+    w.nodesInBox(x - 400, z - 400, x + 400, z + 400, [&](const Node& n) {
+      const double d = std::hypot(n.x - x, n.z - z);
+      if (d < best) {
+        best = d;
+        h = n.y;
+      }
+    });
+    return h;
+  };
   // the places drawn, with the ground's height, and how far along each lies
   std::vector<double> pts, at;
   double run = 0;
   for (size_t i = 0; i + 1 < xz.size(); i += 2) {
     if (!pts.empty() && std::hypot(xz[i] - pts[pts.size() - 3], xz[i + 1] - pts[pts.size() - 1]) < 0.5) continue;
     if (!pts.empty()) run += std::hypot(xz[i] - pts[pts.size() - 3], xz[i + 1] - pts[pts.size() - 1]);
-    const double y = groundAt(xz[i], xz[i + 1], JS_NAN);
-    pts.insert(pts.end(), {xz[i], y == y ? y : 0, xz[i + 1]});
+    pts.insert(pts.end(), {xz[i], groundOr(xz[i], xz[i + 1]), xz[i + 1]});
     at.push_back(run);
   }
   if (pts.size() < 6 || run < 3) {
@@ -472,6 +536,8 @@ bool Editor::addRoad(const std::vector<double>& xz, const std::string& kind, std
     int edge = -1;
     double s = 0;
     patch::Ref ref;
+    /** (2.4, lane x) a joint between two stretches of the new road itself (a bridge begins): a junction of two roads */
+    bool plain = false;
   };
   const auto nodeNear = [&](double x, double z, double within) -> int {
     int best = -1;
@@ -491,8 +557,7 @@ bool Editor::addRoad(const std::vector<double>& xz, const std::string& kind, std
     j.along = along;
     j.x = x;
     j.z = z;
-    const double y = groundAt(x, z, JS_NAN);
-    j.y = y == y ? y : 0;
+    j.y = groundOr(x, z);
     const int n = nodeNear(x, z, 8);
     if (n >= 0) {
       // (the road ends where the junction is)
@@ -526,7 +591,9 @@ bool Editor::addRoad(const std::vector<double>& xz, const std::string& kind, std
   };
   std::vector<Joint> joints;
   joints.push_back(joint(0, pts[0], pts[2], true));
-  // every road it crosses on its way (not a bridge or a tunnel: they pass over or under)
+  // every road it crosses on its way (not a bridge or a tunnel: they pass over or under) – joined there, or (2.4, lane
+  // x) passed over or under
+  std::vector<Crossed> crossed;
   for (size_t i = 0; i + 1 < at.size(); i++) {
     const double ax = pts[i * 3], az = pts[i * 3 + 2], bx = pts[i * 3 + 3], bz = pts[i * 3 + 5];
     std::set<int64_t> seen;
@@ -540,13 +607,20 @@ bool Editor::addRoad(const std::vector<double>& xz, const std::string& kind, std
       // (at the ends of the new road the ends' own joints decide)
       if (along < 4 || along > run - 4) return;
       const double sx = q[k * 3] + u * (q[k * 3 + 3] - q[k * 3]), sz = q[k * 3 + 2] + u * (q[k * 3 + 5] - q[k * 3 + 2]);
+      const double s = e.pl.cum[static_cast<size_t>(k)] + u * (e.pl.cum[static_cast<size_t>(k) + 1] - e.pl.cum[static_cast<size_t>(k)]);
+      PolySample p;
+      samplePolyline(e.pl, s, p);
+      if (!join) {
+        // (how much of the new road the crossed one covers: its width with its pavements, at the angle they meet)
+        const double dx = bx - ax, dz = bz - az, dl = std::hypot(dx, dz);
+        const double sine = dl > 1e-9 ? std::abs((dx * p.tz - dz * p.tx) / dl) : 1;
+        crossed.push_back({along, p.y, (e.width / 2 + std::max(e.swL, e.swR)) / std::max(0.3, sine), e.tier});
+        return;
+      }
       Joint j;
       j.along = along;
       j.x = sx;
       j.z = sz;
-      const double s = e.pl.cum[static_cast<size_t>(k)] + u * (e.pl.cum[static_cast<size_t>(k) + 1] - e.pl.cum[static_cast<size_t>(k)]);
-      PolySample p;
-      samplePolyline(e.pl, s, p);
       j.y = p.y;
       // (near an end of the road crossed: its junction)
       const Node* end = s < 4 && !e.a->stub ? e.a : s > e.len - 4 && !e.b->stub ? e.b : nullptr;
@@ -564,6 +638,7 @@ bool Editor::addRoad(const std::vector<double>& xz, const std::string& kind, std
   }
   joints.push_back(joint(run, pts[pts.size() - 3], pts[pts.size() - 1], true));
   std::sort(joints.begin() + 1, joints.end() - 1, [](const Joint& p, const Joint& q) { return p.along < q.along; });
+  std::sort(crossed.begin(), crossed.end(), [](const Crossed& p, const Crossed& q) { return p.along < q.along; });
   // (two joints at one junction: one)
   for (size_t i = joints.size(); i-- > 1;)
     if ((joints[i].node >= 0 && joints[i].node == joints[i - 1].node) || std::abs(joints[i].along - joints[i - 1].along) < 2) {
@@ -574,8 +649,105 @@ bool Editor::addRoad(const std::vector<double>& xz, const std::string& kind, std
     if (why) *why = "short";
     return false;
   }
-  Step step;
-  step.label = "ed.step.newRoad";
+  // --- 2.4, lane x (N1): the heights the map's build gives a road (worldgen/elevation – tools/mapgen/elevation.ts):
+  // the terrain, smoothed along the road; the junctions and roads it meets keep theirs ---
+  std::vector<double> heights(at.size());
+  {
+    const int cls = static_cast<int>(record.at("c").asNum());
+    const int flags = static_cast<int>(record.at("f").asNum());
+    double fallback = 0;
+    for (const Joint& j : joints) fallback += j.y / static_cast<double>(joints.size());
+    const auto terrain = [&](double x, double z) {
+      const double g = host_.tiles ? host_.tiles->heightAt(x, z) : JS_NAN;
+      return g == g ? g : JS_NAN;
+    };
+    gen::ElevGraph g;
+    for (const Joint& j : joints) g.nodes.push_back({j.x, j.z, j.y, 0, 0});
+    size_t k = 0;
+    for (size_t i = 0; i + 1 < joints.size(); i++) {
+      gen::ElevEdge e;
+      e.a = static_cast<int>(i);
+      e.b = static_cast<int>(i + 1);
+      e.c = cls;
+      e.f = flags & ~(EF_BRIDGE | EF_TUNNEL);
+      e.p = {joints[i].x, joints[i].y, joints[i].z};
+      while (k < at.size() && at[k] <= joints[i].along + 0.5) k++;
+      for (; k < at.size() && at[k] < joints[i + 1].along - 0.5; k++) e.p.insert(e.p.end(), {pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]});
+      e.p.insert(e.p.end(), {joints[i + 1].x, joints[i + 1].y, joints[i + 1].z});
+      g.edges.push_back(std::move(e));
+    }
+    gen::ElevationPins pins;
+    pins.node = [&](int i) -> std::optional<double> {
+      const Joint& j = joints[static_cast<size_t>(i)];
+      if (j.node >= 0 || j.edge >= 0) return j.y;
+      return std::nullopt;
+    };
+    gen::solveElevation(
+        g,
+        [&](double x, double z, double r) {
+          double sum = 0;
+          int n = 0;
+          for (const auto& d : {std::array<double, 2>{0, 0}, {r, 0}, {-r, 0}, {0, r}, {0, -r}}) {
+            const double h = terrain(x + d[0], z + d[1]);
+            if (h == h) {
+              sum += h;
+              n++;
+            }
+          }
+          return n > 0 ? sum / n : fallback;
+        },
+        &pins);
+    // (back onto the places drawn: each point's height from the piece it lies on)
+    for (size_t i = 0; i < joints.size(); i++) joints[i].y = g.nodes[i].y;
+    std::vector<double> sAt, sH;
+    for (size_t i = 0; i < g.edges.size(); i++) {
+      const std::vector<double>& p = g.edges[i].p;
+      double along = joints[i].along;
+      for (size_t q = 0; q + 2 < p.size(); q += 3) {
+        if (q > 0) along += std::hypot(p[q] - p[q - 3], p[q + 2] - p[q - 1]);
+        sAt.push_back(along);
+        sH.push_back(p[q + 1]);
+      }
+    }
+    for (size_t i = 0; i < at.size(); i++) heights[i] = heightAlong(sAt, sH, at[i]);
+    // over or under the roads crossed: the deck clears them, ramps either side; the stretches that stand clear of the
+    // ground (lie under it) become bridges (tunnels) – each a road of its own, the joints between them junctions of two
+    if (!join && !crossed.empty()) {
+      std::vector<double> ground(at.size());
+      for (size_t i = 0; i < at.size(); i++) ground[i] = terrain(pts[i * 3], pts[i * 3 + 2]);
+      heights = gradeSeparated(at, heights, crossed, over, rampGrade(cls));
+      // (the ends stay where their junctions are)
+      heights.front() = joints.front().y;
+      heights.back() = joints.back().y;
+      for (const Stretch& st : structureStretches(at, heights, ground, crossed, over))
+        for (const double s : {st.from, st.to}) {
+          Joint j;
+          j.along = s;
+          j.plain = true;
+          PolySample ps;
+          const Polyline3 pl = makePolyline(pts);
+          samplePolyline(pl, s, ps);
+          j.x = rnd2(ps.x);
+          j.z = rnd2(ps.z);
+          j.y = heightAlong(at, heights, s);
+          joints.insert(joints.end() - 1, j);
+        }
+      std::sort(joints.begin() + 1, joints.end() - 1, [](const Joint& p, const Joint& q) { return p.along < q.along; });
+    }
+  }
+  // (what each stretch between two joints is: on the ground, a bridge, a tunnel)
+  const auto stretchKind = [&](double mid) {
+    if (join || crossed.empty()) return 0;
+    for (size_t i = 0; i + 1 < joints.size(); i++)
+      if (joints[i].plain && joints[i + 1].plain && mid > joints[i].along && mid < joints[i + 1].along) {
+        // (plain joints come in pairs: from, to of a structure)
+        size_t before = 0;
+        for (size_t q = 0; q <= i; q++) before += joints[q].plain ? 1 : 0;
+        if (before % 2 == 1) return over ? static_cast<int>(EF_BRIDGE) : static_cast<int>(EF_TUNNEL);
+      }
+    return 0;
+  };
+  // --- lane x: end ---
   // the cuts of the roads it meets – of each road by its stations from the start, the later ones of the part after the cut before
   std::map<int, std::vector<size_t>> cuts;
   for (size_t i = 0; i < joints.size(); i++)
@@ -606,20 +778,7 @@ bool Editor::addRoad(const std::vector<double>& xz, const std::string& kind, std
   for (Joint& j : joints)
     if (j.node >= 0) j.ref = junctionRef(*w.nodes[j.node]);
   // the pieces between the junctions
-  bool urban = false;
-  {
-    double best = 60;
-    w.edgesInBox(pts[0] - 60, pts[2] - 60, pts[0] + 60, pts[2] + 60, [&](Edge& e) {
-      PolyProjection p;
-      projectOnPolyline(e.pl, pts[0], pts[2], p);
-      const double d = std::sqrt(p.d2);
-      if (d < best) {
-        best = d;
-        urban = (e.flags & EF_URBAN) != 0;
-      }
-    });
-  }
-  const Json record = newRoadRecord(kind, urban);
+  patch::Ref madeEnd;
   for (size_t i = 0; i + 1 < joints.size(); i++) {
     const Joint& p = joints[i];
     const Joint& q = joints[i + 1];
@@ -631,22 +790,38 @@ bool Editor::addRoad(const std::vector<double>& xz, const std::string& kind, std
     };
     putPlace(p.x, p.y, p.z);
     for (size_t k = 0; k < at.size(); k++)
-      if (at[k] > p.along + 0.5 && at[k] < q.along - 0.5) putPlace(pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]);
+      if (at[k] > p.along + 0.5 && at[k] < q.along - 0.5) putPlace(pts[k * 3], heights[k], pts[k * 3 + 2]);
     putPlace(q.x, q.y, q.z);
     patch::Op o;
     o.op = "add";
     o.k = "edge";
     o.id = session.newThingId();
     o.v = record;
+    // (2.4, lane x: a bridge, a tunnel – the map's layer of such a road)
+    const int kind = stretchKind((p.along + q.along) / 2);
+    if (kind != 0) {
+      o.v.set("f", Json(static_cast<int>(record.at("f").asNum()) | kind));
+      o.v.set("ly", Json(kind == EF_BRIDGE ? 1 : -1));
+    }
     o.v.set("p", std::move(line));
-    o.v.set("a", p.ref.empty() ? Json() : patch::refToJson(p.ref));
-    o.v.set("b", q.ref.empty() ? Json() : patch::refToJson(q.ref));
+    // (a joint between two of its own stretches: the junction the piece before made at its end)
+    const patch::Ref a = p.plain ? madeEnd : p.ref;
+    o.v.set("a", a.empty() ? Json() : patch::refToJson(a));
+    o.v.set("b", q.plain || q.ref.empty() ? Json() : patch::refToJson(q.ref));
+    madeEnd = patch::Ref();
+    if (q.plain) {
+      madeEnd.k = "node";
+      madeEnd.p = session.id + ":" + o.id + ".b";
+      madeEnd.at = {rnd2(q.x), rnd2(q.z)};
+    }
+    if (made) {
+      patch::Ref r;
+      r.k = "edge";
+      r.p = session.id + ":" + o.id;
+      made->push_back(std::move(r));
+    }
     step.ops.push_back(std::move(o));
   }
-  others.clear();
-  select(std::nullopt);
-  commit(std::move(step));
-  changed();
   return true;
 }
 

@@ -32,6 +32,7 @@
 #include "world/world.h"
 #include "worldgen/meshacc.h"
 #include "worldgen/streetpaint.h"
+#include "worldgen/tunnel.h"
 
 namespace fs::ed {
 
@@ -102,6 +103,14 @@ class RoadRegen {
   /** … inside the footprint of a bridge made anew (its structures: the tiles' own are masked out there) */
   bool bridgeMasked(double x, double z) const;
   size_t bridges() const { return bridgeRoads_.size(); }
+  // --- 2.4, lane x (N2): roads below the ground ---
+  /** the roads made anew that lie below the ground somewhere (cuttings, tunnels): the terrain is opened over them */
+  const std::set<int>& openRoads() const { return openRoads_; }
+  /** what the last `after` made of them: tubes, portals, walls */
+  const gen::TunnelStats& tunnels() const { return tunnels_; }
+  /** Is the terrain at (x, y, z) – the middle of one of its triangles – opened over one of them? */
+  bool terrainOpened(double x, double y, double z) const;
+  // --- lane x: end ---
   /** what the last `after` made: for tests and whoever counts triangles */
   const gen::TileSet* made() const { return made_.get(); }
   /** … and of it the street detail (worldgen/streetpaint.h) */
@@ -137,6 +146,9 @@ class RoadRegen {
   /** the bridges' footprints: where the tiles' own structures are masked out (the roads' numbers) */
   std::set<int> bridgeRoads_;
   gen::StreetDetailStats detail_;
+  /** (2.4, lane x) the roads below the ground among those made anew, and what was made of them */
+  std::set<int> openRoads_;
+  gen::TunnelStats tunnels_;
   int gx0_ = 0, gz0_ = 0;
   std::set<std::string> touched_;
 
