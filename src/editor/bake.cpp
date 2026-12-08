@@ -59,7 +59,10 @@ std::string notBaked(const Op& o) {
   const std::string& k = o.op == "add" ? o.k : o.t.k;
   if (k == "collider") return "collision shapes: the tile format has no record of them (stage 1)";
   if (o.op == "set" && patch::collisionOnly(o.v)) return "a thing's collision switch: the tile format has no record of it (stage 1)";
-  if (k == "building" || k == "wall") return o.op == "del" ? "" : "buildings changed other than deleted: stage 2 (N6)";
+  // (lane B, 2.4.0: buildings changed, moved, new – baked as the overlay makes them; those with facade details, pictures
+  //  or a collision switch stay whole in the rest – splitForBake)
+  if (k == "building") return "";
+  if (k == "wall") return o.op == "del" ? "" : "a wall's collision: stage 2 (N6)";
   if (k == "paint" || k == "path") return o.op == "del" ? "" : "only deleting baked paint and paths is baked";
   if (k == "rail" || k == "stop" || k == "line" || k == "busline") return "rails, stops and lines: stage 2 (N6)";
   if (k == "service" || k == "price") return "services and prices live in patches only";
@@ -128,7 +131,8 @@ std::shared_ptr<Mesh> ownMesh(const LoadedTile& tile, const std::string& layer) 
 
 /** the layer of the tile's file a mesh made anew goes into ('' none: it cannot be written into a tile's file) */
 std::string fileLayer(const std::string& overlay) {
-  if (overlay == "ground" || overlay == "mark" || overlay == "struct") return overlay;
+  // (lane B, 2.4.0: the buildings made anew are buildings of the tile)
+  if (overlay == "ground" || overlay == "mark" || overlay == "struct" || overlay == "bldg") return overlay;
   // (the paint of parking areas is paint: the tile's own layer)
   if (overlay == "pmark") return "mark";
   return "";
@@ -376,6 +380,21 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
     if (!extra.empty()) {
       replace(layer + "_pos", coded(layer + "_pos", typed(fpos ? fpos->type : SectionType::I16, pos)));
       replace(layer + "_a8", coded(layer + "_a8", typed(SectionType::U8, a8)));
+      if (layer == "bldg") {
+        // (lane B, 2.4.0: the facades' numbers of every corner, the tile's and those made anew, as a section of their own –
+        //  a tile that has `bldg_a16` is read with it instead of working them out from the faces' runs: tilefmt.cpp)
+        std::vector<double> uvd;
+        const AttrPtr ownUvd = own && own->geometry ? own->geometry->getAttribute("auvd") : nullptr;
+        const size_t ownCorners = numbers(fpos).size() / 3;
+        for (size_t k = 0; k < ownCorners * 4; k++) uvd.push_back(ownUvd && k < ownUvd->length() ? ownUvd->at(k) : 0);
+        for (const std::shared_ptr<Mesh>& m : extra) {
+          const AttrPtr a = m->geometry->getAttribute("auvd");
+          const AttrPtr p = m->geometry->getAttribute("position");
+          if (!a || !p) continue;
+          for (size_t k = 0; k < p->length() / 3 * 4; k++) uvd.push_back(k < a->length() ? a->at(k) : 0);
+        }
+        replace("bldg_a16", SectionData(typed(SectionType::I16, uvd)));
+      }
     }
     replace(layer + "_idx", coded(layer + "_idx", typed(pos.size() / 3 <= 65536 ? SectionType::U16 : SectionType::U32, idx)));
     changed = true;
@@ -404,13 +423,45 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
 
 // --- which operations are baked -------------------------------------------------------------------------
 
+namespace {
+
+/** (lane B, 2.4.0) which building an operation is about ('' none): a new one by its patch's name, one of the map's by its tile and ring */
+std::string buildingKey(const PatchDoc& doc, const Op& o) {
+  if (o.op == "add" && o.k == "building") return "p:" + doc.id + ":" + o.id;
+  if (o.t.k != "building") return "";
+  if (!o.t.p.empty()) return "p:" + o.t.p;
+  return "b:" + o.t.tile + ":" + std::to_string(o.t.n) + ":" + (o.t.at.size() >= 2 ? jsNumberText(std::round(o.t.at[0])) + "," + jsNumberText(std::round(o.t.at[1])) : "");
+}
+
+/** does an operation give its building what stage 2 has to bake: facade details (a mesh the tile's file cannot draw yet), pictures, a collision switch? */
+bool buildingHeld(const Op& o) {
+  if (!o.v.isObject()) return false;
+  for (const char* k : {"win", "door", "balc", "shop", "fw", "col"})
+    if (o.v.has(k) && !o.v.at(k).isNull()) return true;
+  for (const char* k : {"wt", "rt"})
+    if (o.v.at(k).isString() && !o.v.at(k).str.empty()) return true;
+  return false;
+}
+
+}  // namespace
+
 void splitForBake(const PatchDoc& doc, PatchDoc& baked, std::vector<size_t>& bakedIndex, PatchDoc& rest, std::vector<size_t>& restIndex, std::vector<std::string>& restWhy) {
   baked = doc;
   rest = doc;
   baked.ops.clear();
   rest.ops.clear();
+  // (lane B, 2.4.0: a building is baked whole or not at all – one with facade details, pictures or a collision switch stays an overlay)
+  std::set<std::string> held;
+  for (const Op& o : doc.ops)
+    if (const std::string key = buildingKey(doc, o); !key.empty() && buildingHeld(o)) held.insert(key);
   for (size_t i = 0; i < doc.ops.size(); i++) {
     const Op& o = doc.ops[i];
+    if (const std::string key = buildingKey(doc, o); !key.empty() && held.count(key)) {
+      rest.ops.push_back(o);
+      restIndex.push_back(i);
+      restWhy.push_back("a building with facade details, imported pictures or a collision switch: stage 2 (N6)");
+      continue;
+    }
     if (o.op == "area" && o.rule.isObject()) {
       // an area: its rules asked by place stay; the others (attributes of roads, cover, parking, no trees) are baked
       Op a = o, b = o;

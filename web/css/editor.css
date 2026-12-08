@@ -427,3 +427,20 @@
 .ed-btn.ed-tick > .ed-icon { display: none; }
 /* imported pictures of a building in its inspector: the box was squeezed to 32 px with a scroll bar of its own */
 .ed-inspector > .ed-asset-extra { flex: 0 0 auto; max-height: none; overflow: visible; }
+/* lane B (B1, B2, 2.4.0): roof forms the outline cannot have; the wall view – one wall flat, in metres */
+.ed-choices > .ed-btn.ed-choice.ed-off { opacity: 0.5; }
+.ed-wall-pick { align-items: center; }
+.ed-wall-pick > .ed-wall-which { flex: 1 1 auto; text-align: center; font-size: 14px; }
+.ed-wallview { position: relative; width: 100%; margin: 6px auto; background: rgba(140, 180, 220, 0.18); border-bottom: 3px solid #6b5a45;
+  cursor: crosshair; touch-action: manipulation; overflow: hidden; }
+.ed-wallview > div { position: absolute; box-sizing: border-box; pointer-events: none; }
+.ed-wallview > .ed-wv-wall { outline: 1px solid rgba(0, 0, 0, 0.35); }
+.ed-wallview > .ed-wv-gable { outline: none; }
+.ed-wallview > .ed-wv-floor { border-top: 1px dashed rgba(0, 0, 0, 0.35); }
+.ed-wallview > .ed-wv-win { background: #33475a; border: 2px solid #f2f0ea; }
+.ed-wallview > .ed-wv-win.ed-wv-own { border-color: var(--accent); }
+.ed-wallview > .ed-wv-door { background: #6a4a32; border: 2px solid #e8e2d4; }
+.ed-wallview > .ed-wv-steps { background: #aaa9a3; }
+.ed-wallview > .ed-wv-shop { background: #2d4152; border: 3px solid #d9d4c8; }
+.ed-wallview > .ed-wv-balc { border-bottom: 4px solid #8f8f8f; border-left: 2px solid #555; border-right: 2px solid #555;
+  background: repeating-linear-gradient(90deg, transparent 0 6px, rgba(60, 60, 60, 0.8) 6px 7px); }

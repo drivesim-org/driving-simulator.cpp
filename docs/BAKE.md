@@ -77,7 +77,7 @@ works on a map folder (`--map`).
 | Areas: zone, limit, built-up, lit, access, who may not use the roads, road-works rate, lights' failure rate, no trees, cover, parking | the chunks and tiles | the rules asked by place: traffic, people (the area is split) |
 | Height and cover rasters | as the applier leaves them (`hgt`, `cov`, `cedge`) | – |
 | Buildings, road paint and ground paths deleted | the masked index of the meshes; the collision rings without the deleted buildings | – |
-| Buildings changed other than deleted (moved, scaled, new, roofs, facades) | – | stage 2 (N6) |
+| Buildings changed other than deleted (moved, turned, resized, higher, new, roofs of every form, eaves, colours) – 2.4.0 | the tile's buildings' mesh: the old house masked out of its index, the house made anew appended (with its facade numbers: the section `bldg_a16`, which the tile then holds itself instead of working them out from the faces' runs); its outline among the collision rings in place of the old | a building with facade details (windows, doors, balconies, shop fronts drawn as geometry – the game does not draw a tile's own `fdet` yet), imported pictures on it (`wt`/`rt`) or its collision switched: **all** of that building's operations stay (a building is baked whole or not at all) – stage 2 (N6) |
 | Collision shapes and a thing's collision switch | – | the tile format has no record of them (the change of the thing itself is baked, the switch split off) |
 | Rails, stops, lines, services, prices, the far view | – | stage 2 / overlay |
 | Game content (notes, routes, works sites, lessons …), world rules, `hide` | – | their home is the patch |
@@ -95,7 +95,7 @@ and the differences are printed.
 
 ## Not yet (stage 2, slice N6)
 
-Buildings changed (with `worldgen/buildings`), rails and stops, the far view, `patchtool to-observed` (the export to the
+Buildings with facade details, pictures or a collision switch (2.4.0 bakes the others), rails and stops, the far view, `patchtool to-observed` (the export to the
 pipeline's lists), parts for a region's entry in map-assets' `index.json` (the port reads regions' tiles by byte range out
 of the original's base parts – `web/parts/N.json`), the terrain conformed to a road made wider (the bake writes the heights
 as the applier leaves them; slice R5 brings raster edits).

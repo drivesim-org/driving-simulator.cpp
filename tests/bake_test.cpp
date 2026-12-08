@@ -79,8 +79,9 @@ int main() {
     std::vector<size_t> bi, ri;
     std::vector<std::string> why;
     splitForBake(*d, baked, bi, rest, ri, why);
-    CHECK(bi == (std::vector<size_t>{0, 2, 6, 8}), "baked: the area's zone, the sign's height, the building deleted, the split (%zu)", bi.size());
-    CHECK(ri == (std::vector<size_t>{0, 1, 2, 3, 4, 5, 7, 9}) && why.size() == ri.size(), "left: the rest (%zu)", ri.size());
+    // (2.4.0, lane B: a building changed is baked too – tests/bake_buildings_test.cpp)
+    CHECK(bi == (std::vector<size_t>{0, 2, 5, 6, 8}), "baked: the area's zone, the sign's height, the building changed and deleted, the split (%zu)", bi.size());
+    CHECK(ri == (std::vector<size_t>{0, 1, 2, 3, 4, 7, 9}) && why.size() == ri.size(), "left: the rest (%zu)", ri.size());
     CHECK(baked.ops[0].rule.object.size() == 1 && baked.ops[0].rule.at("zone").asNum() == 30 && rest.ops[0].rule.object.size() == 2 && rest.ops[0].rule.has("traffic"),
           "the area split by its rules");
     CHECK(baked.ops[1].v.object.size() == 1 && baked.ops[1].v.has("h") && !baked.ops[1].was.has("col") && rest.ops[2].v.object.size() == 1 && rest.ops[2].v.has("col"),
