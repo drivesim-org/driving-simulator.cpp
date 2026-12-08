@@ -273,6 +273,10 @@ void junction() {
   Place p;
   const int id = p.town.node(1, 1);
   const int road = p.street(1, 1, 2, 1);
+  // (its line changed first: the junction is made whole again with every patch read – a cut set afterwards stays)
+  p.select(road);
+  CHECK(p.ed->reshapeRoad(shiftedLine(p.edge(road).pl.pts, 0.5, 14, 14)), "its line moved a little");
+  p.settle();
   CHECK(p.ed->selectJunction(id), "the junction");
   const Node& n = *p.world().nodes[id];
   const int arm = armOf(n, road);
@@ -391,10 +395,16 @@ void screen() {
     e.clientX = 100;
     e.pointerId = 7;
     dom::native::dispatch(mark, e);
+    // (a fresh event each time: a handler stops the one before from going further)
+    e = dom::Event();
     e.type = "pointermove";
     e.clientX = 90;
+    e.pointerId = 7;
     dom::native::dispatch(mark, e);
+    e = dom::Event();
     e.type = "pointerup";
+    e.clientX = 90;
+    e.pointerId = 7;
     dom::native::dispatch(mark, e);
   }
   p.settle();
@@ -431,10 +441,15 @@ void screen() {
     e.clientY = 505;
     e.pointerId = 3;
     dom::native::dispatch(grip, e);
+    e = dom::Event();
     e.type = "pointermove";
     e.clientY = 405;
+    e.pointerId = 3;
     dom::native::dispatch(grip, e);
+    e = dom::Event();
     e.type = "pointerup";
+    e.clientY = 405;
+    e.pointerId = 3;
     dom::native::dispatch(grip, e);
   }
   // (436 px of 844)

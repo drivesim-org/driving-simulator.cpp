@@ -22,11 +22,13 @@
  */
 #pragma once
 
+#include <map>
 #include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "platform/json.h"
 #include "world/types.h"
 
 namespace fs::patch {
@@ -79,6 +81,10 @@ class NetEdit {
 
   /** The junctions whose roads changed made whole again (order, cuts, corners, who gives way); what is not of this chunk out. */
   void finish();
+  // --- 2.4 (lane e): a cut or the corners set by a later operation outlive the junction made whole again ---
+  /** road `e`'s record was set (its members `v`) after a structural change: its `ca` / `cb` stay as set (and a junction's `fr`) */
+  void keepSet(const std::string& kind, int id, const Json& v);
+  // --- lane e: end ---
 
   /** what changed here: roads (also new ones, and those taken away), junctions; roads taken away */
   std::set<int> touchedEdges;
@@ -92,6 +98,9 @@ class NetEdit {
   std::set<size_t> deadEdges_, deadNodes_;
   /** junctions whose arms changed: their order, cuts and roles are made anew in `finish` */
   std::set<int> rearm_;
+  // (2.4, lane e) cuts (edge id, at a) and corners set after the junction was to be made whole again
+  std::map<std::pair<int, bool>, double> keptCuts_;
+  std::map<int, std::vector<double>> keptCorners_;
   /** junctions whose roads came or went: who gives way there is worked out anew (not where only a line moved) */
   std::set<int> reroles_;
   /** junctions made here (only they may lie outside the chunk – and are left out then) */

@@ -1206,6 +1206,8 @@ void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
         recordFrom(rec, e);
         lines.erase(static_cast<size_t>(i));
         netTouched.insert(chunk.edges[static_cast<size_t>(i)].first);
+        // (2.4, lane e: a cut set after a structural change of its junction stays when that junction is made whole)
+        ne.keepSet("edge", chunk.edges[static_cast<size_t>(i)].first, o.v);
       }
       mark(at, s, why);
     } else if (t.k == "node") {
@@ -1275,7 +1277,10 @@ void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
         }
         lines.clear();
       }
-      if (s != OpState::Obsolete) recordFrom(rec, chunk.nodes[static_cast<size_t>(i)].second);
+      if (s != OpState::Obsolete) {
+        recordFrom(rec, chunk.nodes[static_cast<size_t>(i)].second);
+        ne.keepSet("node", chunk.nodes[static_cast<size_t>(i)].first, o.v);
+      }
       mark(at, s, why);
     } else {
       long i = -1;
