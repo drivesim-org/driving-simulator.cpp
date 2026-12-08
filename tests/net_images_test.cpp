@@ -407,8 +407,9 @@ int main() {
     std::function<void()> open = on.photoAt(px + 3, py - 2, 0.5, sx, sy);
     assert(open);
     open();
-    assert(pumpUntil([&] { return on.viewer && on.viewer->status() != "loading"; }));
-    assert(root.querySelector(".net-viewer") && on.viewer->status() == "shown");
+    assert(pumpUntil([&] { return static_cast<bool>(on.viewer); }));
+    // (a public picture straight from the server's address – the page's <img> loads it; the native page loads none)
+    assert(root.querySelector(".net-viewer .net-viewer-photo").get("src") == "https://srv.test/api/v1/images/1/file");
     assert(root.querySelector(".net-viewer .btn.warn") && "the own picture can be deleted");
     on.viewer->close();
     assert(!root.querySelector(".net-viewer"));
