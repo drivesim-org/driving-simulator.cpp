@@ -21,7 +21,9 @@
 #include "platform/websocket.h"
 
 #if !defined(_WIN32)
+#if !defined(__ANDROID__)
 #include <dlfcn.h>
+#endif
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -126,6 +128,10 @@ struct Ssl {
 const Ssl& ssl() {
   static const Ssl s = [] {
     Ssl s;
+#if defined(__ANDROID__)
+    // (Android keeps its BoringSSL to itself: no wss:// in the app yet)
+    return s;
+#else
 #if defined(__APPLE__)
     const char* names[] = {"libssl.3.dylib", "libssl.dylib"};
 #else
@@ -158,6 +164,7 @@ const Ssl& ssl() {
     get(s.SSL_get_error, "SSL_get_error");
     s.ok = all;
     return s;
+#endif
   }();
   return s;
 }

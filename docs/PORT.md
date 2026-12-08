@@ -33,6 +33,7 @@ out as a whole, and the places that would call it keep a nullable hook of the or
     src/render/     what is drawn: tiles, sky, vehicles, signs …         (origin: src/render)
     src/ui/         menus and the display, built on platform/dom.h       (origin: src/ui)
     src/game/       the game itself                                      (origin: src/game)
+    src/net/        the server: accounts, progress, playing together   (origin: src/net; 2.4)
     src/app/        the two entry points: main_web.cpp, main_native.cpp
     web/            the page: index.html, the original's style sheets, the language files
     tests/          <name>_test.cpp, one executable each (plain assert())
@@ -66,6 +67,7 @@ libraries it needs in a comment, so it builds even while another layer is being 
 | `new Date(ms).getHours()` … | `plat::localFields(ms).hours` …; `utcFields(ms)` for getUTC… (src/core/date.h) |
 | `console.warn` | `plat::warn(...)` |
 | `fetch`, `localStorage` | `plat::fetch…`, `plat::storage()` (src/platform/plat.h) |
+| `new WebSocket(url)` | `plat::openWebSocket(url)` (src/platform/websocket.h; 2.4) |
 | DOM (`document.createElement`, `el(...)`) | `dom::El` (src/platform/dom.h): the same calls by nearly the same names |
 | `CanvasRenderingContext2D` | `Canvas` / `Ctx2D` (src/platform/canvas.h) |
 | `THREE.*` | the same names in `namespace fs` (src/engine/engine.h); objects are held by `std::shared_ptr`, made with `make<Mesh>(…)` |

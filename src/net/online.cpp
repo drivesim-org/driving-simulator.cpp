@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Origin: src/net/online.ts @ v1.7.7
+#include "net/online.h"
+
+#include "game/mapreports.h"
+#include "game/settings.h"
+#include "i18n/index.h"
+#include "platform/plat.h"
+#include "sim/collision.h"
+#include "ui/netpanels.h"
+
+namespace fs::net {
+
+// ------------------------------------------------------------------ before the game starts
+
+NetCore netCore() {
+  // (never destroyed: the page's, as the original's module-level one)
+  static ServerClient* client = new ServerClient();
+  static ProgressSync* sync = new ProgressSync(SyncOptions{client, nullptr, nullptr, nullptr, nullptr});
+  return NetCore{*client, *sync};
+}
+
+std::string serverOf(const std::string& setting) { return mapReportServer(setting); }
+
+std::string settingOf(const std::string& url) {
+  if (url.empty()) return NO_SERVER;
+  return url == OFFICIAL_SERVER ? "" : url;
+}
+
+Task<void> netBeforeStart(double wait) {
+  NetCore core = netCore();
+  const UrlParams q = urlParams(plat::locationSearch());
+  Settings s = loadSettings();
+  if (q.server && !q.server->empty() && settingOf(*q.server) != s.server) {
+    s.server = settingOf(*q.server);
+    saveSettings(s);
+  }
+  // (some embedded views refuse: the token stays, nothing breaks)
+  if (q.cleaned) plat::replaceSearch(*q.cleaned);
+  core.client.setServer(serverOf(s.server));
+  if (q.token) core.client.setToken(*q.token);
+  if (core.client.url.empty()) co_return;
+  const auto job = [](NetCore core) -> Task<void> {
+    if (co_await core.client.connect()) co_await core.sync.sync();
+  };
+  Task<void> j = job(core);
+  // (the port's: nobody to sign in – nothing to pull: the game does not wait for the server)
+  if (core.client.token.empty()) co_return;
+  Resolver<void> first;
+  const auto pass = [](Task<void> t, Resolver<void> r) -> Task<void> {
+    try {
+      co_await t;
+    } catch (const std::exception&) {
+    }
+    r.resolve();
+  };
+  pass(j, first).detach();
+  plat::setTimeout([first] { first.resolve(); }, wait);
+  co_await first.task();
+}
+
+// ------------------------------------------------------------------ in the game
+
+Online::Online(OnlineHost h) : client(netCore().client), sync(netCore().sync), host(std::move(h)) {
+  const UrlParams q = urlParams(plat::locationSearch());
+  joinCode = q.join;
+  if (host.scene) host.scene->add(remote_.group);
+  // (the progress from the server: what the game holds in memory is taken over)
+  std::weak_ptr<bool> alive = alive_;
+  sync.pulled = [this, alive](const std::string& kind, const Json&) {
+    if (alive.lock()) pulled(kind);
+  };
+  unlisten_ = client.onChange([this] {
+    if (redraw) redraw();
+    // (signed in just now, or the server is back: the progress at once)
+    if (sync.possible()) sync.sync().detach();
+    tryJoin();
+  });
+  // (the network back: at once; going away: what changed goes out now, as far as it gets)
+  onlineListener_ = dom::window().on("online", [this] { client.wake(); });
+  visibilityListener_ = dom::document().on("visibilitychange", [this] {
+    if (dom::document().get("visibilityState") == "hidden") hidden();
+  });
+  // (the server of the settings: the one this game talks to – netBeforeStart may have set it already)
+  client.setServer(serverOf(host.settings->server));
+  if (!client.url.empty() && (client.status == "none" || client.status == "connecting") && !client.info) client.connect().detach();
+  // (the server may have answered before the game was built: netBeforeStart)
+  tryJoin();
+}
+
+Online::~Online() {
+  *alive_ = false;
+  if (unlisten_) unlisten_();
+  dom::window().off("online", onlineListener_);
+  dom::document().off("visibilitychange", visibilityListener_);
+  sync.pulled = [](const std::string&, const Json&) {};
+  if (session) session->leave();
+  if (host.collider) host.collider->remove("netplayers");
+  if (host.scene) host.scene->remove(remote_.group);
+}
+
+std::string Online::t(const std::string& key, const std::vector<std::pair<std::string, std::string>>& p) const { return tr(key, host.settings->lang, TrParams(p)); }
+
+void Online::tryJoin() {
+  if (!joinCode || !client.has("multiplayer") || session) return;
+  if (client.signedIn()) {
+    const std::string code = *joinCode;
+    joinCode.reset();
+    join(code);
+  } else if (client.info && client.token.empty() && !guestTold_) {
+    guestTold_ = true;
+    host.message(t("net.joinAsGuest", {{"code", *joinCode}}), "");
+  }
+}
+
+void Online::account(std::function<void()> back) { showAccount(*this, std::move(back)); }
+
+void Online::together(std::function<void()> back) {
+  showTogether(*this, back, [this, back] { showAccount(*this, [this, back] { together(back); }); });
+}
+
+void Online::pulled(const std::string& kind) {
+  if (kind == "settings") {
+    // (the stored settings are the merged ones now – the device's own kept as they were)
+    *host.settings = loadSettings();
+    if (host.settingsChanged) host.settingsChanged();
+  } else if (kind == "results") {
+    if (host.faultsChanged) host.faultsChanged();
+  }
+}
+
+void Online::setServer(const std::string& url) {
+  leave();
+  client.setServer(url);
+  host.settings->server = settingOf(client.url);
+  saveSettings(*host.settings);
+  client.connect().detach();
+}
+
+// ---------------------------------------------------------------- each frame
+
+void Online::frame(double dt, const Snapshot* me) {
+  ended_.reset();
+  if (!client.url.empty()) {
+    lookT_ += dt;
+    if (lookT_ >= 3) {
+      lookT_ = 0;
+      if (sync.possible()) {
+        sync.look();
+        if (sync.due()) sync.sync(true).detach();
+      }
+    }
+    // (now and then all of it: another device may have changed something)
+    syncT_ += dt;
+    if (syncT_ >= 300) {
+      syncT_ = 0;
+      if (sync.possible()) sync.sync().detach();
+    }
+  }
+  MultiplayerSession* ses = session.get();
+  if (!ses) {
+    if (colliderOn_) clearOthers();
+    return;
+  }
+  ses->tick(me);
+  if (!session) return;
+  const double now = plat::nowMs();
+  shown_.clear();
+  for (const Player* p : ses->playerList()) {
+    if (ses->stale(*p, now)) continue;
+    Shown s;
+    s.id = p->id;
+    s.name = p->name;
+    if (p->track.sample(now, s.s)) shown_.push_back(std::move(s));
+  }
+  remote_.update(shown_, now / 1000, dt);
+  // the others' boxes: the player's vehicle stops at them (nothing more – no physics between players)
+  if (host.collider) {
+    host.collider->remove("netplayers");
+    segments_ = remote_.segments();
+    CollisionSource src;
+    src.key = "netplayers";
+    src.segments = &segments_;
+    host.collider->add(src);
+  }
+  colliderOn_ = true;
+}
+
+void Online::clearOthers() {
+  remote_.clear();
+  if (host.collider) host.collider->remove("netplayers");
+  colliderOn_ = false;
+}
+
+void Online::obstacles(std::vector<PlayerState>& into) const {
+  if (!session) return;
+  for (const PlayerBox& b : remote_.boxes) {
+    PlayerState s;
+    s.x = b.x;
+    s.y = b.y;
+    s.z = b.z;
+    s.yaw = b.yaw;
+    s.speed = b.speed;
+    s.length = b.length;
+    s.width = b.width;
+    into.push_back(s);
+  }
+}
+
+std::vector<Online::Other> Online::others() const {
+  std::vector<Other> out;
+  if (!session) return out;
+  for (const Player* p : session->playerList()) out.push_back(Other{p->id, p->name, p->host, p->track.latest()});
+  return out;
+}
+
+// ---------------------------------------------------------------- playing together
+
+void Online::join(const std::string& code, const std::string& guest) {
+  leave();
+  SessionOptions o;
+  o.url = socketUrl(client.url, code, client.token, guest);
+  o.code = code;
+  o.events.line = [this](const ChatLine& l) { chatLine(l); };
+  o.events.players = [this] {
+    if (redraw) redraw();
+  };
+  o.events.hello = [this](const std::string& map, const std::string&) {
+    if (!map.empty() && host.mapStamp && map != host.mapStamp()) host.message(t("net.mapDiffers"), "");
+    if (redraw) redraw();
+  };
+  o.events.ended = [this](const std::string& reason) {
+    // (kept until the next frame: this runs inside the session)
+    if (session) ended_ = std::move(session);
+    clearOthers();
+    static const std::map<std::string, std::string> why = {{"kicked", "net.kicked"},       {"refused", "net.refused"},     {"lost", "net.lost"},
+                                                           {"full", "net.full"},           {"not_found", "net.errNotFound"}, {"guests_not_allowed", "net.noGuests"},
+                                                           {"bad_token", "net.errToken"},  {"unauthorized", "net.errToken"}, {"host_left", "net.hostLeft"},
+                                                           {"replaced", "net.replaced"}};
+    if (reason != "left") {
+      auto it = why.find(reason);
+      host.message(t(it != why.end() ? it->second : "net.sessionEnded"), "");
+    }
+    if (redraw) redraw();
+  };
+  o.events.error = [this](const std::string& c) {
+    if (c == "rate_limited") host.message(t("net.slowDown"), "");
+  };
+  session = std::make_unique<MultiplayerSession>(std::move(o));
+  if (redraw) redraw();
+}
+
+void Online::leave() {
+  std::unique_ptr<MultiplayerSession> s = std::move(session);
+  if (s) {
+    s->leave();
+    ended_ = std::move(s);
+  }
+  clearOthers();
+}
+
+void Online::hidden() {
+  if (sync.possible()) {
+    sync.look();
+    sync.sync(true).detach();
+  }
+}
+
+void Online::chatLine(const ChatLine& l) {
+  MultiplayerSession* ses = session.get();
+  if (l.system) {
+    std::string name = l.name;
+    if (name.empty() && ses) {
+      auto it = ses->players.find(l.id);
+      if (it != ses->players.end()) name = it->second.name;
+    }
+    const std::string key = l.text == "join" ? "net.joined" : l.text == "leave" ? "net.left" : "net.newHost";
+    host.message(t(key, {{"name", name}}), "");
+  } else if (!ses || l.id != ses->you) host.message(l.name, l.text);
+  if (onChat) onChat(l);
+  if (redraw) redraw();
+}
+
+}  // namespace fs::net

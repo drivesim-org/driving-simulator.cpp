@@ -31,6 +31,20 @@ jobs:
           CC: gcc-14
           CXX: g++-14
         run: FS_JOBS=4 tools/check.sh
+      # 2.4 (playing together): the game's side against the real server of driving-simulator.ts – two players
+      # and a guest in one session over this machine's own WebSocket, and the progress (tests/net_server_test.cpp)
+      - name: Node for the server
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: The server (driving-simulator.ts)
+        uses: actions/checkout@v4
+        with:
+          repository: drivesim-org/driving-simulator.ts
+          path: ts
+          sparse-checkout: server
+      - name: Real server
+        run: node tools/net-server.mjs ts/server -- build/net_server_test
 
   # the tests that read the real map, with the map (they skip in the job above): .github/workflows/realmap.yml,
   # docs/REALMAP-CI.md – on pushes to main and on `gh workflow run build.yml --ref <branch>`, not on pull requests
