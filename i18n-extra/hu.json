@@ -215,5 +215,6 @@
   "transitLinesNone": "Ez a térkép nem ismer villamos- vagy buszjáratot.",
   "qVeryLow": "Nagyon alacsony",
   "v.laneArrow.title": "A sáv nyilaival ellentétesen kanyarodott",
-  "v.laneArrow.why": "A sávokra festett nyilak kötelezőek: a kereszteződés előtt sorolj be abba a sávba, amelynek nyila a kívánt irányba mutat."
+  "v.laneArrow.why": "A sávokra festett nyilak kötelezőek: a kereszteződés előtt sorolj be abba a sávba, amelynek nyila a kívánt irányba mutat.",
+  "version.original": "A 2.0.0 előtti verziók az eredeti játék (TypeScript) – ezek a saját weboldalán játszhatók."
 }

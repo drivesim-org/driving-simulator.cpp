@@ -193,7 +193,11 @@ void Game::teleportSpot(const SpawnJson& spot_) {
 /** The full-screen map: where am I, where have I been – and, in a free drive, put the car elsewhere. */
 void Game::openMap(bool closeUp) {
   wantNet();
-  // (later: reality – from the photographs to the map – game.ts:2221)
+  // 2.4 (lane r): from the photographs to the map – back to where the photographs were opened from afterwards
+  if (state == "reality") {
+    if (reality) reality->close();
+    state = "pause";
+  }
   if (state != "drive" && state != "pause" && state != "menu") return;
   // (from the main menu: the map round the place the drive would begin – the vehicle shown there is put away meanwhile)
   const std::optional<MenuPreview> from = state == "menu" ? menuPreview : std::nullopt;
