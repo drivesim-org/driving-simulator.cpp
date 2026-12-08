@@ -216,7 +216,9 @@ bool Editor::setTurnSignal(int node, int arm, int turn, bool on, double green) {
   }));
   o.was = oneMember("arms", armsWithTurns(*n, nullptr));
   s.ops.push_back(std::move(o));
-  return apply(std::move(s), selected->ref);
+  // (the lights stay selected: `apply` lets go of the selection before it selects them anew)
+  const patch::Ref lights = selected->ref;
+  return apply(std::move(s), lights);
 }
 
 Task<bool> Editor::restoreSignal() {
