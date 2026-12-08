@@ -1015,6 +1015,8 @@ void intrinsicWidths(Box& b) {
       int cols = 1;
       if (grid) {
         cols = static_cast<int>(b.st->gridColumns.tracks.size());
+        // (columns repeated as often as they fit: as wide as all of them side by side at most)
+        if (b.st->gridColumns.repeatAt >= 0) cols = std::max(cols, static_cast<int>(b.kids.size()));
         if (cols == 0) cols = 1;
       }
       double rowSum = 0;
@@ -1429,8 +1431,10 @@ double layoutFlex(Box& b, double width, double definiteH, double cbH) {
           const double fh = sizeOf(k, ks.height, definiteH, false);
           if (!std::isnan(fh)) mn = std::min(basis, fh);
           else {
+            // (what it holds, at the width it will have: stretched across, or as wide as it wants)
             const double fw = sizeOf(k, ks.width, width, true);
-            layoutBox(k, width, width, NaN, std::isnan(fw) ? NaN : fw, NaN, std::isnan(fw));
+            const bool stretch = std::isnan(fw) && (ks.alignSelf == Align::Stretch || ((ks.alignSelf == Align::Auto || ks.alignSelf == Align::Normal) && (st.alignItems == Align::Normal || st.alignItems == Align::Stretch)));
+            layoutBox(k, width, width, NaN, stretch ? width - it.outerCrossEdges : fw, NaN, !stretch && std::isnan(fw));
             mn = k.h;
           }
         }

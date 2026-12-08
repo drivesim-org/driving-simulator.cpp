@@ -979,13 +979,15 @@ void Sheets::parse(std::string_view s, int media) {
       }
       const size_t end = blockEnd(s, j);
       const std::string_view inner = s.substr(j + 1, end - j - 2 > 0 && end >= j + 2 ? end - j - 2 : 0);
-      if (startsWith(prelude, "@media")) {
-        std::string cond = std::string(trim(std::string_view(prelude).substr(6)));
+      // (the at-rule's name without its '@')
+      const std::string rule = prelude.substr(1);
+      if (startsWith(rule, "media")) {
+        std::string cond = std::string(trim(std::string_view(rule).substr(5)));
         if (media >= 0) cond = "(" + media_[static_cast<size_t>(media)] + ") and (" + cond + ")";
         media_.push_back(cond);
         mediaOn_.push_back(1);
         parse(inner, static_cast<int>(media_.size()) - 1);
-      } else if (startsWith(prelude, "@supports") || startsWith(prelude, "@layer") || startsWith(prelude, "@container")) {
+      } else if (startsWith(rule, "supports") || startsWith(rule, "layer") || startsWith(rule, "container")) {
         parse(inner, media);
       }
       // (@keyframes, @font-face, @page …: not here)

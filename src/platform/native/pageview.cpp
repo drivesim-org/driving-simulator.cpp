@@ -836,7 +836,10 @@ struct Painter {
     if (!b.st) return;
     state(b);
     const bool inlineBox = b.st->display == Display::Inline && !b.replaced;
-    if (!inlineBox) background(b);
+    // (the root's and the body's backgrounds lie under the 3D view – #view fills the window over them – and are not
+    //  seen; painted, they would hide the 3D picture under the interface)
+    const bool underView = b.node && view().viewHandle && (b.node->h == dom::tree::html() || b.node->h == dom::tree::body());
+    if (!inlineBox && !underView) background(b);
     if (b.replaced) replaced(b);
     else {
       listMarker(b);
