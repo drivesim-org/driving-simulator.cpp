@@ -27,6 +27,7 @@
 #include "game/game.h"
 #include "game/nav.h"
 #include "game/vehicles.h"
+#include "sim/collision.h"
 #include "sim/rules.h"
 #include "game/releases.h"
 #include "game/settings.h"
@@ -251,6 +252,15 @@ void makeEditor(Game& g) {
     };
     host.author = [&g] { return g.settings.editorAuthor; };
     host.signalChanged = [&g](int controller) { g.editorSignalChanged(controller); };
+    // --- 2.4, lane x (N2): the walls of bridges and tunnels made anew – beside the tile's own, under a key of their own ---
+    host.roadWalls = [&g](const std::string& key, const std::vector<double>* walls) {
+      if (!g.collider) return;
+      g.collider->remove("regen " + key);
+      if (!walls) return;
+      const std::vector<float> f(walls->begin(), walls->end());
+      g.collider->add({.key = "regen " + key, .rings = nullptr, .ringCounts = nullptr, .ringSkip = nullptr, .segments = &f, .discs = {}});
+    };
+    // --- lane x: end ---
     g.editor = std::make_shared<ed::Editor>(std::move(host));
     g.editor->restore();
   }

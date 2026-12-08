@@ -110,6 +110,8 @@ class RoadRegen {
   const gen::TunnelStats& tunnels() const { return tunnels_; }
   /** Is the terrain at (x, y, z) – the middle of one of its triangles – opened over one of them? */
   bool terrainOpened(double x, double y, double z) const;
+  /** told the collision walls of what was made anew in a tile (bridges' parapets, cuttings', tubes' walls) – null: none there */
+  std::function<void(const std::string& key, const std::vector<double>* walls)> walls;
   // --- lane x: end ---
   /** what the last `after` made: for tests and whoever counts triangles */
   const gen::TileSet* made() const { return made_.get(); }

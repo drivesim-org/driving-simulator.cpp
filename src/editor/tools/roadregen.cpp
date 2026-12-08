@@ -352,6 +352,8 @@ void RoadRegen::apply(const std::string& key) {
   if (!bridgeRoads_.empty()) tiles_->mask(key, "struct", [this](double x, double, double z) { return bridgeMasked(x, z); });
   else tiles_->mask(key, "struct", nullptr);
   if (b) tiles_->overlay(key, "struct", b->struct_.pos, b->struct_.idx, b->struct_.a8);
+  // (2.4, lane x – N2: the walls of the bridges and tunnels made anew stop a car as the map's own do)
+  if (walls) walls(key, b && !b->collSeg.empty() ? &b->collSeg : nullptr);
   // (2.4, lane x – N2: the terrain opened over the roads below the ground)
   if (!openRoads_.empty()) tiles_->mask(key, "terrain", [this](double x, double y, double z) { return terrainOpened(x, y, z); });
   else tiles_->mask(key, "terrain", nullptr);

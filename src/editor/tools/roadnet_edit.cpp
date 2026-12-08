@@ -445,7 +445,8 @@ bool crossing(double ax, double az, double bx, double bz, double cx, double cz, 
   if (std::abs(den) < 1e-9) return false;
   t = ((cx - ax) * sz - (cz - az) * sx) / den;
   u = ((cx - ax) * rz - (cz - az) * rx) / den;
-  return t > 0 && t < 1 && u >= 0 && u <= 1;
+  // (2.4, lane x: a piece that ends exactly on the road crossed meets it – the next one, which begins there, does not)
+  return t >= 0 && t < 1 && u >= 0 && u <= 1;
 }
 
 }  // namespace

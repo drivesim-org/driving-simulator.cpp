@@ -28,6 +28,8 @@ constexpr double TUNNEL_CLEAR = 5.2;
 constexpr double TUNNEL_COVER = 1.2;
 /** how far below the ground a road has to lie before the terrain is opened over it (m) */
 constexpr double CUTTING_DEPTH = 0.35;
+/** how far below the ground its middle has to lie somewhere for a road to be one in a cutting at all (m) */
+constexpr double CUTTING_LEAST = 1.0;
 
 struct TunnelStats {
   int tunnels = 0;
@@ -39,7 +41,7 @@ struct TunnelStats {
 /** How far from a road's middle its walls stand (the carriageway, the pavement, a metre of shoulder). */
 double wallOffset(const Edge& e);
 
-/** Does any of this road lie below the ground (`ground`: the terrain's height, NaN unknown)? */
+/** Is this road a tunnel, or does its middle lie a metre or more below the ground somewhere (a cutting; `ground`: the terrain's height, NaN unknown)? */
 bool belowGround(const Edge& e, const std::function<double(double x, double z)>& ground);
 
 /** The walls, tube and portals of a road below the ground (nothing where it is not). */

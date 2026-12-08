@@ -466,6 +466,7 @@ void Editor::makeRoads() {
   roads_ = std::make_unique<RoadRegen>(host_.tiles, host_.map->world);
   // (lane H, N7: the verges as the world rules have them)
   roads_->verges = [this](const Edge& e) { return ruleVerges(e); };
+  roads_->walls = host_.roadWalls;  // (2.4, lane x: the walls of bridges and tunnels made anew, for the collisions)
   // (lane B, R4: the roads and junctions a patch made – their footprints go with them)
   if (host_.patches) {
     roads_->firstEdge = host_.patches->firstEdge;

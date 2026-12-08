@@ -63,7 +63,10 @@ void elevation() {
   gen::solveElevation(smooth, terrain, &pins);
   CHECK(std::abs(smooth.nodes[0].y - 104) < 0.01, "the junction given keeps its height (%.2f)", smooth.nodes[0].y);
   double bump = 0;
-  for (size_t i = 3; i + 3 < smooth.edges[0].p.size(); i += 3) bump = std::max(bump, std::abs(smooth.edges[0].p[i + 1] - (smooth.edges[0].p[i - 2] + smooth.edges[0].p[i + 4]) / 2));
+  // (away from the valley's walls, which are steps of 6 m)
+  for (size_t i = 3; i + 3 < smooth.edges[0].p.size(); i += 3)
+    if ((smooth.edges[0].p[i] > 50 && smooth.edges[0].p[i] < 120) || (smooth.edges[0].p[i] > 280 && smooth.edges[0].p[i] < 350) || (smooth.edges[0].p[i] > 180 && smooth.edges[0].p[i] < 220))
+      bump = std::max(bump, std::abs(smooth.edges[0].p[i + 1] - (smooth.edges[0].p[i - 2] + smooth.edges[0].p[i + 4]) / 2));
   CHECK(bump < 0.8, "the bumps are smoothed out (%.2f m from the neighbours' mean at most)", bump);
   const double mid = smooth.edges[0].p[20 * 3 + 1];
   CHECK(mid < 97 && mid > 93, "… but the valley is followed (%.2f at its middle)", mid);
@@ -165,11 +168,6 @@ void westRoad(Town& t) {
   j.nodes[static_cast<size_t>(to)].arms.push_back(ArmJson{id, ROLE_NONE, -1, 0});
 }
 
-const Edge* madeEdge(Place& p, const patch::Ref& r) {
-  const int id = p.set->madeNet("edge", r.p);
-  return id >= 0 ? p.world().edges[id] : nullptr;
-}
-
 void tunnelMesh() {
   Place p;
   const Edge& e = p.edge(p.street(0, 1, 1, 1));
@@ -202,7 +200,7 @@ void motorwayAndSlipRoad() {
   World& w = p.world();
   const int west = static_cast<int>(p.town.json.edges.size()) - 1;
   const int streets = static_cast<int>(w.allEdges.size());
-  CHECK(w.edges[west] && w.edges[west]->name == "West road", "the road west (%d)", west);
+  CHECK(w.edges[west] && std::abs(w.edges[west]->len - 300) < 0.5 && std::abs(w.edges[west]->a->x - 1000) < 0.01, "the road west (%d, %.1f m)", west, w.edges[west] ? w.edges[west]->len : 0.0);
   // a motorway north–south across it, 150 m west of the town
   std::string why;
   p.ed->motorwayLanes = 2;

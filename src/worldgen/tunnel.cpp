@@ -74,8 +74,11 @@ double wallOffset(const Edge& e) { return e.width / 2 + std::max(e.swL, e.swR) +
 bool belowGround(const Edge& e, const std::function<double(double x, double z)>& ground) {
   if (!ground || e.pl.pts.size() < 6) return false;
   if (e.flags & EF_BRIDGE) return false;
+  // (a cutting: the ground over the road's middle a metre above it somewhere – a road along a slope, whose uphill
+  // side lies higher, is none)
+  if (e.flags & EF_TUNNEL) return true;
   for (const Across& a : stations(e, ground))
-    if (std::max({a.gm, a.gl, a.gr}) > a.y + CUTTING_DEPTH) return true;
+    if (a.gm > a.y + CUTTING_LEAST) return true;
   return false;
 }
 
@@ -87,6 +90,8 @@ void tunnelOf(const Edge& e, TileSet& ts, const std::function<double(double x, d
   for (size_t i = 0; i + 1 < st.size(); i++) {
     const Across& a = st[i];
     const Across& b = st[i + 1];
+    // (outside a tunnel: walls only where the road's middle lies below the ground)
+    if (!tunnel && !(a.gm > a.y + CUTTING_DEPTH) && !(b.gm > b.y + CUTTING_DEPTH)) continue;
     for (const int side : {1, -1}) {
       const double ga = side > 0 ? a.gl : a.gr, gb = side > 0 ? b.gl : b.gr;
       // how high the wall stands: up to the ground beside it, at least the tube's height in a tunnel
@@ -148,13 +153,15 @@ bool terrainOpen(const Edge& e, double x, double y, double z, const std::functio
   PolySample ps;
   samplePolyline(e.pl, p.s, ps);
   if (y < ps.y + CUTTING_DEPTH * 0.5) return false;
+  const double off = wallOffset(e);
+  const double gm = heightOr(ground, ps.x, ps.z, y);
   if (e.flags & EF_TUNNEL) {
     // (the ground over a tube stays where it is thick enough: least over the road's middle and its walls)
-    const double off = wallOffset(e);
-    const double gm = heightOr(ground, ps.x, ps.z, y), gl = heightOr(ground, ps.x + ps.tz * off, ps.z - ps.tx * off, gm), gr = heightOr(ground, ps.x - ps.tz * off, ps.z + ps.tx * off, gm);
-    if (std::min({gm, gl, gr}) - ps.y >= TUNNEL_CLEAR + TUNNEL_COVER) return false;
+    const double gl = heightOr(ground, ps.x + ps.tz * off, ps.z - ps.tx * off, gm), gr = heightOr(ground, ps.x - ps.tz * off, ps.z + ps.tx * off, gm);
+    return std::min({gm, gl, gr}) - ps.y < TUNNEL_CLEAR + TUNNEL_COVER;
   }
-  return true;
+  // (a cutting: where the road's middle lies below the ground)
+  return gm > ps.y + CUTTING_DEPTH;
 }
 
 }  // namespace fs::gen

@@ -1719,14 +1719,16 @@ tests `newroad_test`, `game_newroads_test` – real map).**
   piers of `roadmesh`).  **A tunnel's picture** (`worldgen/tunnel`, made anew with the roads by `RoadRegen`, also at
   load for whoever plays with the patch): the **tube** – walls and a ceiling 5.2 m over the road, seen from inside –,
   a **portal** where the ground closes over it, and for every road below the ground (a tunnel's approach, a cutting)
-  **walls** from below the road up to the ground beside it, with collision walls; **the opening in the terrain
+  **walls** from below the road up to the ground beside it (where the road's middle lies below the ground – a road
+  along a slope is none), with collision walls; **the opening in the terrain
   mesh**: the terrain's triangles over the road's footprint that lie above the road are masked out where the road runs
   in a cutting and where the ground over a tube is thinner than 1.2 m (`terrainOpen`; `TileManager::mask` of the layer
   "terrain" – every level of the tile's LOD).  A car drives on the road under the terrain as on any road (the ground
   under the wheels is the road's surface where there is one at the car's height).
-- **Not built (2.5.0):** the collision walls of the parapets of a bridge made anew (the map's own bridges keep theirs;
-  a car that leaves a new deck falls to the ground) and of the tubes – both are in `RoadRegen`'s meshes but not yet in
-  the tiles' collision lists; tunnels' lights; the terrain's own heights changed under a cutting (it is masked, not
+  The collision walls of what is made anew – a new bridge's parapets, the walls of cuttings and tubes – stop a car
+  as the map's own do (`RoadRegen::walls` → `EditorHost::roadWalls`: the game's collider has them under a key of their
+  own beside each tile's).
+- **Not built (2.5.0):** tunnels' lights; the terrain's own heights changed under a cutting (it is masked, not
   dug: the ground beside a cutting stays where it was – R5's brushes do that by hand); interchanges as one tool
   (a slip road is drawn by itself); a bridge's deck dragged in the 3D view (the handles are steppers in the sheet).
 

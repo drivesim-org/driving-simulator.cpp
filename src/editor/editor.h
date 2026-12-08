@@ -66,6 +66,8 @@ struct EditorHost {
   std::function<void()> netChanged;
   /** (lane H, N7) where the viewer is (x, z): what is near is made anew first; null: the middle of the loaded tiles */
   std::function<std::array<double, 2>()> viewer;
+  /** (2.4, lane x – N2) the collision walls of the roads made anew in a tile (bridges' parapets, cuttings', tubes' walls: x1, z1, x2, z2, y each); null: none there any more */
+  std::function<void(const std::string& key, const std::vector<double>* walls)> roadWalls;
 };
 
 /** What "Done" made. */
