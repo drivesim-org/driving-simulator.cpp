@@ -329,7 +329,7 @@ void screen() {
   plat::native::wait(ed.settled());
   CHECK(ed.selected->record.at("rule").at("urban").boolean && wordsOf(rule("urban").querySelector(".ed-choice.on")) == "Yes", "built-up");
   // who may not use its roads
-  CHECK(shell->inspector.querySelectorAll(".ed-area-no .ed-choice").size() == 6 && wordsOf(shell->inspector.querySelector(".ed-area-no .ed-choice")) == "No pedestrians", "the switches of who may not use the roads");
+  CHECK(shell->inspector.querySelectorAll(".ed-area-no .ed-choice").size() == 7 && wordsOf(shell->inspector.querySelector(".ed-area-no .ed-choice")) == "No pedestrians", "the switches of who may not use the roads");
   shell->inspector.querySelector(".ed-area-no .ed-choice").click();
   shell->inspector.querySelector(".ed-area-no .ed-choice[data-no=\"4\"]").click();
   plat::native::wait(ed.settled());

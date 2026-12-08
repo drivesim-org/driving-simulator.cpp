@@ -337,6 +337,9 @@ void editor() {
     return c;
   });
   CHECK(done && ed.session.steps.size() == before + 1, "the preset: one step");
+  // (shown at once as it will be – while it is shown: the town map has no tiles, and once the road is made anew the
+  // editor cannot find it again to show; the road's record is looked at below)
+  CHECK(!ed.selected || ed.selected->record.at("bl").asNum() == 3, "the record shown says so");
   settle(ed);
   e = w.edges[id];
   CHECK(e && e->lanesF == 2 && e->lanesB == 2 && e->busLanes == (BL_FORWARD | BL_BACKWARD), "the world's road: two lanes a way, bus lanes (%d)", e ? e->busLanes : -1);
@@ -346,7 +349,7 @@ void editor() {
     for (Lane* l : el->back) buses += l->bus ? 1 : 0;
   }
   CHECK(buses == 2, "its lanes: two bus lanes (%d)", buses);
-  CHECK(ed.selected && ed.selected->record.at("bl").asNum() == 3, "the record shown says so");
+  CHECK(e && edgeThing(*e, 50, 0, 100).record.at("bl").asNum() == 3, "the road's record says so");
   CHECK(ed.undo(), "undone");
   settle(ed);
   e = w.edges[id];

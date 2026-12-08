@@ -689,6 +689,30 @@ void RoadMesher::markings(const Edge& e) {
   const bool ctlB = armB.isApproach && (armB.sg >= 0 || armB.role == ROLE_STOP || armB.role == ROLE_YIELD);
   const bool ctlA = armA.isApproach && (armA.sg >= 0 || armA.role == ROLE_STOP || armA.role == ROLE_YIELD);
 
+  // (2.4, lane u: a bus lane's boundary – a broad line (Zeichen 295 / 340, 25 cm), broken before the junction where
+  // who turns right crosses it; part of the bus lane, so drawn on a road otherwise not marked too)
+  const bool busF = busLaneOf(e, 1);
+  const bool busB = busLaneOf(e, -1);
+  const auto busBoundary = [&](int dir) {
+    if (dir > 0) {
+      const double b = ctlB ? jsMin(s1, stopB) : s1;
+      const double off = oR + lw;
+      const double open = jsMax(s0, b - BUS_LANE_OPEN);
+      stripe(e, s0, open, off, 0.25, GM_PAINT_WHITE);
+      for (double s = open; s < b; s += 6) stripe(e, s, jsMin(b, s + 3), off, 0.25, GM_PAINT_WHITE);
+    } else {
+      const double a = ctlA ? jsMax(s0, stopA) : s0;
+      const double off = oD + (B - 1) * lw;
+      const double open = jsMin(s1, a + BUS_LANE_OPEN);
+      stripe(e, open, s1, off, 0.25, GM_PAINT_WHITE);
+      for (double s = open; s > a; s -= 6) stripe(e, jsMax(a, s - 3), s, off, 0.25, GM_PAINT_WHITE);
+    }
+  };
+  if (!marked && s1 - s0 > 1) {
+    if (busF) busBoundary(1);
+    if (busB) busBoundary(-1);
+  }
+  // --- lane u: end ---
   if (marked && s1 - s0 > 1) {
     // Leitlinien (RMS): 3 m of line and 6 m of gap in towns, 6 m and 12 m outside them and on motorways
     const double dash = urban && !motorway ? 3 : 6;
@@ -717,16 +741,11 @@ void RoadMesher::markings(const Edge& e) {
     }
     // (2.4, the world editor: solid lines between the lanes of one direction – EF_SOLID_LANES)
     const bool solidLanes = (e.flags & EF_SOLID_LANES) != 0;
-    // (2.4, lane u: a bus lane's boundary – a broad line (Zeichen 295 / 340, 25 cm), broken before the junction
-    // where who turns right crosses it)
-    const bool busF = busLaneOf(e, 1);
-    const bool busB = busLaneOf(e, -1);
     for (int k = 1; k < F; k++) {
       const double b = ctlB ? jsMin(s1, stopB) : s1;
+      // (2.4, lane u: the bus lane's boundary)
       if (k == 1 && busF) {
-        const double open = jsMax(s0, b - BUS_LANE_OPEN);
-        stripe(e, s0, open, oR + k * lw, 0.25, GM_PAINT_WHITE);
-        for (double s = open; s < b; s += 6) stripe(e, s, jsMin(b, s + 3), oR + k * lw, 0.25, GM_PAINT_WHITE);
+        busBoundary(1);
         continue;
       }
       if (solidLanes) {
@@ -740,9 +759,7 @@ void RoadMesher::markings(const Edge& e) {
     for (int k = 1; k < B; k++) {
       const double a = ctlA ? jsMax(s0, stopA) : s0;
       if (k == B - 1 && busB) {
-        const double open = jsMin(s1, a + BUS_LANE_OPEN);
-        stripe(e, open, s1, oD + k * lw, 0.25, GM_PAINT_WHITE);
-        for (double s = open; s > a; s -= 6) stripe(e, jsMax(a, s - 3), s, oD + k * lw, 0.25, GM_PAINT_WHITE);
+        busBoundary(-1);
         continue;
       }
       if (solidLanes) {

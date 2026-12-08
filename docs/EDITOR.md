@@ -1650,7 +1650,7 @@ edits all at once). The road tool has four views of the same data:
     priority signs).
   - *The paint* (the mesher, made anew on a change): the boundary between the bus lane and the next is a broad line
     (25 cm, Zeichen 295) broken (3 m line, 3 m gap – Zeichen 340) over the last `BUS_LANE_OPEN` = 30 m before the
-    stop line at its end; "BUS" in the lane every 60 m (one at least) read by who drives it; red under it where the
+    stop line at its end (on a road otherwise not marked too: it is part of the bus lane); "BUS" in the lane every 60 m (one at least) read by who drives it; red under it where the
     record says so.
   - *The lane graph.* The bus lane is lane 0 of its direction (`Lane::bus`).  Who turns right at the junction at its
     end does so from the bus lane and from the lane beside it (over the broken line); a path from another lane does
