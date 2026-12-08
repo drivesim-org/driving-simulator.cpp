@@ -101,6 +101,7 @@ void drawWallView(Shell& shell, const dom::El& box) {
   if (things.wallScrollOf != static_cast<long>(wall)) {
     things.wallScrollOf = static_cast<long>(wall);
     things.wallScroll = 0;
+    things.wallScrollY = -1;
   }
   const double least = L * WALL_PX * things.wallZoom;
   const dom::El frameBox = el("div", "ed-wallscroll");
@@ -161,16 +162,22 @@ void drawWallView(Shell& shell, const dom::El& box) {
   frameBox.append(draw);
   box.append(frameBox);
   {
-    // (where it was scrolled to: again after the redraw – once the page has laid it out)
+    // (where it was scrolled to: again after the redraw – once the page has laid it out; at first a high drawing shows
+    //  its foot – the storeys and their windows – not the gable's top)
     ThingsUi* ui = shell.things.get();
-    frameBox.on("scroll", [ui, frameBox] { ui->wallScroll = frameBox.num("scrollLeft"); });
-    if (things.wallScroll > 0) {
-      const double at = things.wallScroll;
+    frameBox.on("scroll", [ui, frameBox] {
+      ui->wallScroll = frameBox.num("scrollLeft");
+      ui->wallScrollY = frameBox.num("scrollTop");
+    });
+    const double at = things.wallScroll, atY = things.wallScrollY;
+    const auto place = [frameBox, at, atY] {
       frameBox.set("scrollLeft", at);
-      plat::setTimeout([frameBox, at] {
-        if (frameBox.isConnected()) frameBox.set("scrollLeft", at);
-      }, 0);
-    }
+      frameBox.set("scrollTop", atY < 0 ? frameBox.num("scrollHeight") : atY);
+    };
+    place();
+    plat::setTimeout([frameBox, place] {
+      if (frameBox.isConnected()) place();
+    }, 0);
   }
   // the drawing's size
   {
@@ -180,6 +187,7 @@ void drawWallView(Shell& shell, const dom::El& box) {
       ui.wallZoom = std::clamp(std::round(was * (by > 0 ? 1.5 : 1 / 1.5) * 100) / 100, 1.0, WALL_ZOOM_MAX);
       // (what was in the middle of the frame stays about there)
       ui.wallScroll *= ui.wallZoom / was;
+      if (ui.wallScrollY > 0) ui.wallScrollY *= ui.wallZoom / was;
       shell.refresh();
     });
     box.append(zoom);

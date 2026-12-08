@@ -1015,7 +1015,7 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
     metres (CSS boxes in a box of the wall's proportions: the wall in its colour, the gable cut to the roof's line, the
     storeys, every window, door with its steps, balcony and shop front as the house will have them – `wallLayout`, the
     code that makes them; v24-fix3: never smaller than 18 px a metre – a storey or a column of windows a finger wide –,
-    a longer wall scrolls sideways in a frame of its own, a high one upwards, "Size of the drawing" − / + makes it up
+    a longer wall scrolls sideways in a frame of its own (at most 320 px high), a high one upwards – it opens at its foot, the storeys –, "Size of the drawing" − / + makes it up
     to 3.4 × bigger; a tap is placed by where the drawing is on the screen, scrolled or not). The wall is chosen with the arrows ("Wall 2 of 4") or by "Tap a wall" and a tap on the
     house. A brush says what a tap on the drawing puts there: a **window** of its own (as large as the wall's windows by
     rule, its middle where tapped), a **door** (1.0 × 2.1 m; as many steps as the wall's doors have), a **balcony** on

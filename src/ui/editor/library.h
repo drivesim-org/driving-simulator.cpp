@@ -71,6 +71,8 @@ class ThingsUi {
    *  scrolled sideways (kept over the redraws a tap makes; for the wall `wallScrollOf`) */
   double wallZoom = 1;
   double wallScroll = 0;
+  /** (… and upwards: -1 at its foot) */
+  double wallScrollY = -1;
   long wallScrollOf = -1;
   // --- lane F (B5): the area tool fills with more than trees ---
   /** what an outline drawn with the area tool is filled with: 'tree' (a wood: `density`, `mix`), 'object:<kind>', 'parked', 'copy' (what was copied) */

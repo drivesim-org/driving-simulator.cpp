@@ -442,7 +442,7 @@
 .ed-wallview { position: relative; width: 100%; margin: 6px auto; background: rgba(140, 180, 220, 0.18); border-bottom: 3px solid #6b5a45;
   cursor: crosshair; touch-action: manipulation; overflow: hidden; }
 /* (v24-fix3) never smaller than 18 px a metre: a long wall scrolls sideways in its frame (a tap still finds its place) */
-.ed-wallscroll { overflow: auto; max-height: 45vh; max-width: 100%; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+.ed-wallscroll { overflow: auto; max-height: min(45vh, 320px); max-width: 100%; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   scrollbar-width: thin; }
 .ed-wallscroll > .ed-wallview { max-width: none; flex: 0 0 auto; }
 .ed-wallview > div { position: absolute; box-sizing: border-box; pointer-events: none; }
