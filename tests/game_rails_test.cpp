@@ -313,7 +313,8 @@ int main() {
     for (int i = 0; i < 20; i++) picture();
     const patch::TransitResult& r3 = re->now();
     const int lineE = static_cast<int>(r3.lines->lines.size()) - 1;
-    const LineJson& le = r3.lines->lines[static_cast<size_t>(lineE)];
+    // (copies: the editor's result is made anew by every step)
+    const LineJson le = r3.lines->lines[static_cast<size_t>(lineE)];
     CHECK(le.ref == "E1" && le.stops.size() == 2 && std::find(r3.broken.begin(), r3.broken.end(), lineE) == r3.broken.end(), "the line is routed: %zu stops", le.stops.size());
     const int branchNow = patch::findRail(r3, patch::railRef(r1, branch));
     bool overBranch = false;
@@ -365,7 +366,11 @@ int main() {
       CHECK(on && !on->empty(), "the level crossing is an installation of the crossings");
       if (on && !on->empty()) CHECK(!(*on)[0]->hits.empty(), "it knows the track that crosses it");
     }
-    const std::array<double, 5> markB = at(game.rail->net.paths[static_cast<size_t>(le.stops[1].first)].pts, le.stops[1].second);
+    // (the new line as the game has it now – after Done, the patch kept)
+    CHECK(game.lines && static_cast<int>(game.lines->lines.size()) > lineE && game.lines->lines[static_cast<size_t>(lineE)].stops.size() == 2, "the game has the new line after Done");
+    if (!game.lines || static_cast<int>(game.lines->lines.size()) <= lineE || game.lines->lines[static_cast<size_t>(lineE)].stops.size() < 2) return 1;
+    const LineJson ln = game.lines->lines[static_cast<size_t>(lineE)];
+    const std::array<double, 5> markB = at(game.rail->net.paths[static_cast<size_t>(ln.stops[1].first)].pts, ln.stops[1].second);
     bool came = false, overSwitch = false, stood = false;
     double closest = 1e9;
     for (int i = 0; i < 20 * 60 * 12 && !stood; i++) {
@@ -374,12 +379,12 @@ int main() {
       for (const auto& v : game.rail->vehicles) {
         if (!v->line || v->line->index != lineE) continue;
         came = true;
-        if (v->path == le.stops[1].first) overSwitch = true;
+        if (v->path == ln.stops[1].first) overSwitch = true;
         RailSample smp;
         game.rail->net.sample(v->path, v->s, smp);
         const double d = std::hypot(smp.x - markB[0], smp.z - markB[2]);
         closest = std::min(closest, d);
-        if (v->path == le.stops[1].first && std::abs(v->s - le.stops[1].second) < 4 && v->speed < 0.3) stood = true;
+        if (v->path == ln.stops[1].first && std::abs(v->s - ln.stops[1].second) < 4 && v->speed < 0.3) stood = true;
       }
     }
     CHECK(came, "a tram of the new line came");

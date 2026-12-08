@@ -125,7 +125,7 @@ void railEditFrame(Game& g) {
   };
   if (st.railsAsked && due(st.railsAt, st.railsBuilt, "rails")) {
     trace("tracks read anew");
-    traceFrames = 400;
+    traceFrames = 4;
     g.railsRead(st.edits.base.rails);
     // (the trams drawn are known by their vehicles' numbers – those of the tracks before: the new ones count from 1
     //  again with other cars; they are drawn anew)
