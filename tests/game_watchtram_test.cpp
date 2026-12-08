@@ -168,9 +168,9 @@ int main() {
           best = c;
         }
       if (best)
-        std::snprintf(buf + w, sizeof buf - static_cast<size_t>(w), " (car %lld, %.1f m/s, lane %d at %.1f of %.1f, waited %.0f s, at the line %d, stuck %.0f s%s)",
+        std::snprintf(buf + w, sizeof buf - static_cast<size_t>(w), " (car %lld, %.1f m/s, lane %d at %.1f of %.1f, waited %.0f s, at the line %d, stuck %.0f s%s, held by '%s')",
                       static_cast<long long>(best->id), best->v, best->lane ? best->lane->id : -1, best->s, best->lane ? best->lane->len : 0.0, best->waited,
-                      best->stoppedAtLine, best->stuck, best->bus ? ", a bus" : "");
+                      best->stoppedAtLine, best->stuck, best->bus ? ", a bus" : "", best->held);
       else std::snprintf(buf + w, sizeof buf - static_cast<size_t>(w), " (no car there: a march?)");
       // (and what it waits for at the end of its lane: the junction's control, its arm's role and light, the turn)
       if (best && best->lane && best->lane->to && best->lane->armTo) {
@@ -220,7 +220,19 @@ int main() {
         longestStand = standing;
         longestWhy = blocker(*f);
       }
-      if (std::fmod(standing, 10) < dt && standing > 5) std::printf("  %s %3d s: standing %.0f s for %s\n", phase, i / 45, standing, blocker(*f).c_str());
+      if (std::fmod(standing, 10) < dt && standing > 5) {
+        std::printf("  %s %3d s: standing %.0f s for %s\n", phase, i / 45, standing, blocker(*f).c_str());
+        // (the cars round what it stands for: where each is, and what holds it)
+        if (f->blockedKind == 2)
+          for (const TrafficCar* c : game.traffic->cars) {
+            if (std::hypot(c->x - f->blockedX, c->z - f->blockedZ) > 40) continue;
+            std::printf("      car %lld at %.1f, %.1f: %s %d (%d→%d) at %.1f of %.1f, %.1f m/s, held by '%s', waited %.0f, line %d, stuck %.0f, yielding %.0f, next %d→%d turn %d\n",
+                        static_cast<long long>(c->id), c->x, c->z, c->conn ? "path" : "lane", c->conn ? c->conn->id : c->lane ? c->lane->id : -1,
+                        c->conn ? c->conn->from->id : -1, c->conn ? c->conn->to->id : -1, c->s,
+                        c->conn ? c->conn->len : c->lane ? c->lane->len : 0.0, c->v, c->held, c->waited, c->stoppedAtLine, c->stuck, c->yieldWait,
+                        c->next ? c->next->from->id : -1, c->next ? c->next->to->id : -1, c->next ? c->next->turn : -1);
+          }
+      }
     } else {
       standing = 0;
     }

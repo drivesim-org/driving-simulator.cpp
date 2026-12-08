@@ -1405,6 +1405,14 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
 
   // --- junction ahead ---
   double stopDist = JS_INF;
+  car.held = "";
+  // (what the stop point is: TrafficCar::held)
+  const auto hold = [&](double d, const char* why) {
+    if (d < stopDist) {
+      stopDist = d;
+      car.held = why;
+    }
+  };
   if (lane) {
     Connector* next = car.next;
     const double distToLine = lane->stopAt - car.s - car.length / 2;
@@ -1441,7 +1449,9 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
           mustStop = true;
         }
       }
+      const char* why = "light";
       if (!mustStop && distToLine > -1.5) {
+        why = "yield";
         const int role = arm.role;
         const bool needsStopSign = role == ROLE_STOP && !car.stoppedAtLine;
         bool anyYield = false;
@@ -1473,7 +1483,10 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
         }
       }
       // whoever has the right of way: never drive into a car that is crossing our path
-      if (!mustStop && distToLine > -1.5 && distToLine < 32 && boxBlocked(*next)) mustStop = true;
+      if (!mustStop && distToLine > -1.5 && distToLine < 32 && boxBlocked(*next)) {
+        mustStop = true;
+        why = "box";
+      }
       // whoever turns right lets the cyclists beside and behind ride on first (§ 9 Abs. 3 StVO)
       if (!mustStop && next->turn == TURN_RIGHT && distToLine > -1.5 && distToLine < 20 && cyclists && cyclists->blocksRightTurn(*lane, car.s, car.length / 2)) mustStop = true;
       // … and lets the people on foot who cross the road it turns into go first (§ 9 Abs. 3 StVO)
@@ -1484,7 +1497,7 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
         mustStop = care < 0;
         if (care >= 0 && car.v > care) acc = jsMin(acc, (care - car.v) / 0.5);
       }
-      if (mustStop && distToLine > -1.5) stopDist = jsMax(0, distToLine);
+      if (mustStop && distToLine > -1.5) hold(jsMax(0, distToLine), why);
     }
     if (yieldingNow && car.v < 0.5) car.yieldWait += dt;
     else if (!yieldingNow) car.yieldWait = 0;
@@ -1506,14 +1519,14 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
         // the player on foot: on the zebra, or at its kerb and about to step out (§ 26 Abs. 1 StVO)
         if (!stop && player.onFoot && atZebra(x, player)) stop = true;
       }
-      if (stop) stopDist = jsMin(stopDist, jsMax(0, d));
+      if (stop) hold(jsMax(0, d), x.k == XING_SIGNAL ? "crossing light" : "zebra");
     }
     // not yet over on the lane it needs: it waits before the stop line for room there
-    if (car.merge) stopDist = jsMin(stopDist, jsMax(0, lane->stopAt - car.s - car.length / 2 - 0.5));
+    if (car.merge) hold(jsMax(0, lane->stopAt - car.s - car.length / 2 - 0.5), "merge");
   }
   if (conn) {
     // turning: wait in the junction while somebody crosses the road it turns into
-    if ((conn->turn == TURN_RIGHT || conn->turn == TURN_LEFT) && peopleCrossing(*conn->to, player)) stopDist = jsMin(stopDist, jsMax(0, conn->len - car.s - car.length / 2 - 1.8));
+    if ((conn->turn == TURN_RIGHT || conn->turn == TURN_LEFT) && peopleCrossing(*conn->to, player)) hold(jsMax(0, conn->len - car.s - car.length / 2 - 1.8), "people");
     for (const Conflict& k : conn->conflicts) {
       const double dSelf = k.sSelf - car.s - car.length / 2;
       if (dSelf < -1) continue;  // already past the conflict point
@@ -1541,7 +1554,7 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
             wait = tSelf > tOther + 0.3 || (std::abs(tSelf - tOther) <= 0.3 && car.id > o->id);
           }
         }
-        if (wait) stopDist = jsMin(stopDist, jsMax(0, dSelf - (k.merge ? 1.0 : 3.0)));
+        if (wait) hold(jsMax(0, dSelf - (k.merge ? 1.0 : 3.0)), "conflict");
       }
     }
   }
@@ -1556,25 +1569,28 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
       // (a bus of the timetables: until its time – no longer than the doors take when it is late)
       if (!bus->trip.empty() && busSchedule) bus->dwell = busSchedule->dwell(car, st->id, bus->dwell);
     } else if (st) {
-      stopDist = jsMin(stopDist, jsMax(0, st->d));
+      hold(jsMax(0, st->d), "bus stop");
       // (pulling in: the indicator to the right – once it is on the road of the stop, not while it turns into it)
       if (st->here && st->d < 45) car.blinker = 1;
     }
     if (bus->pullOut > 0) car.blinker = -1;
   }
   // making way for an emergency vehicle: stopping at the side, or before the junction it crosses (src/sim/emergency)
-  if (emergency) stopDist = jsMin(stopDist, emergency->stopFor(car));
+  if (emergency) hold(emergency->stopFor(car), "emergency");
   if (works && works->stop < stopDist) {
     stopDist = jsMax(0, works->stop);
+    car.held = "works";
     // (waiting at a site light or for the oncoming traffic is not being stuck: a red there may last a minute or two)
     if (works->why == "light" || works->why == "oncoming") car.stuck = 0;
   }
   if (narrowStop < stopDist) {
     stopDist = narrowStop;
+    car.held = "narrow";
     car.stuck = 0;
   }
   if (lx && lx->stop < stopDist) {
     stopDist = lx->stop;
+    car.held = "level crossing";
     car.stuck = 0;
   }
   // (2.3.0) tracks just before the line of a junction – less than a car length between the two (a tram in the middle of
@@ -1597,7 +1613,7 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
       if (line) at = at < -0.6 ? *line : jsMin(at, *line);
       if (at < -0.6) return;
       if (wayOnFree(car, l, base + l.len, player, impatient)) return;
-      stopDist = jsMin(stopDist, jsMax(0, at));
+      hold(jsMax(0, at), "tracks");
     };
     keepClear(*lane, -front, std::nullopt);
     if (car.next && car.next->to && lane->len - front < 40) keepClear(*car.next->to, lane->len - front + car.next->len, lane->len - front);
