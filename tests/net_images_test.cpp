@@ -413,7 +413,8 @@ int main() {
     assert(photo);
     const std::string src = photo.get("src").empty() ? photo.getAttribute("src") : photo.get("src");
     std::printf("    the viewer shows %s\n", src.c_str());
-    assert(src.find("/api/v1/images/1/file") != std::string::npos);
+    const std::string id = on.images.all().begin()->first;  // (the fake server counts on from the uploads above)
+    assert(src == "https://srv.test/api/v1/images/" + id + "/file");
     assert(root.querySelector(".net-viewer-cap").textContent().find("Marktplatz") != std::string::npos);
     assert(root.querySelector(".net-viewer .btn.warn") && "the own picture can be deleted");
     on.viewer->close();
@@ -421,8 +422,8 @@ int main() {
 
     // the reality view: the server's pictures near the car
     const std::vector<StreetImage> near = run(on.realityImages(51.3001, 9.4501));
-    assert(near.size() == 1 && near[0].id == "server:1" && near[0].title == "Marktplatz" && near[0].located);
-    assert(near[0].url == "https://srv.test/api/v1/images/1/file" && near[0].thumb == "https://srv.test/api/v1/images/1/thumb");
+    assert(near.size() == 1 && near[0].id == "server:" + id && near[0].title == "Marktplatz" && near[0].located);
+    assert(near[0].url == "https://srv.test/api/v1/images/" + id + "/file" && near[0].thumb == "https://srv.test/api/v1/images/" + id + "/thumb");
     assert(run(on.realityImages(52.5, 13.4)).empty());
     root.remove();
   }
