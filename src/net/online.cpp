@@ -2,12 +2,18 @@
 // Origin: src/net/online.ts @ v1.7.7
 #include "net/online.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "game/mapreports.h"
+#include "geo/utm.h"
 #include "game/settings.h"
 #include "i18n/index.h"
 #include "platform/plat.h"
 #include "sim/collision.h"
+#include "ui/maplayers.h"
 #include "ui/netpanels.h"
+#include "ui/photoviewer.h"
 
 namespace fs::net {
 
@@ -61,7 +67,7 @@ Task<void> netBeforeStart(double wait) {
 
 // ------------------------------------------------------------------ in the game
 
-Online::Online(OnlineHost h) : client(netCore().client), sync(netCore().sync), host(std::move(h)) {
+Online::Online(OnlineHost h) : client(netCore().client), sync(netCore().sync), host(std::move(h)), images(client), urls(client) {
   const UrlParams q = urlParams(plat::locationSearch());
   joinCode = q.join;
   if (host.scene) host.scene->add(remote_.group);
@@ -81,6 +87,14 @@ Online::Online(OnlineHost h) : client(netCore().client), sync(netCore().sync), h
   visibilityListener_ = dom::document().on("visibilitychange", [this] {
     if (dom::document().get("visibilityState") == "hidden") hidden();
   });
+  // 2.4 (lane p): the photos as a layer of the big map
+  images.onChange = [this] {
+    if (host.photosChanged) host.photosChanged();
+  };
+  photoLayer_ = std::make_unique<ExtraLayer>();
+  photoLayer_->draw = [this](const Ctx2D& g, double W, double H, double scale, const MapScale& sx, const MapScale& sy) { drawPhotos(g, W, H, scale, sx, sy); };
+  photoLayer_->at = [this](double px, double py, double scale, const MapScale& sx, const MapScale& sy) { return photoAt(px, py, scale, sx, sy); };
+  extraLayers.photos = photoLayer_.get();
   // (the server of the settings: the one this game talks to – netBeforeStart may have set it already)
   client.setServer(serverOf(host.settings->server));
   if (!client.url.empty() && (client.status == "none" || client.status == "connecting") && !client.info) client.connect().detach();
@@ -90,6 +104,10 @@ Online::Online(OnlineHost h) : client(netCore().client), sync(netCore().sync), h
 
 Online::~Online() {
   *alive_ = false;
+  // 2.4 (lane p)
+  if (extraLayers.photos == photoLayer_.get()) extraLayers.photos = nullptr;
+  if (viewer) viewer->close();
+  viewer.reset();
   if (unlisten_) unlisten_();
   dom::window().off("online", onlineListener_);
   dom::document().off("visibilitychange", visibilityListener_);
@@ -131,10 +149,141 @@ void Online::pulled(const std::string& kind) {
 
 void Online::setServer(const std::string& url) {
   leave();
+  images.clear();  // 2.4 (lane p)
   client.setServer(url);
   host.settings->server = settingOf(client.url);
   saveSettings(*host.settings);
   client.connect().detach();
+}
+
+// ---------------------------------------------------------------- photos (2.4, lane p)
+
+namespace {
+
+/** (back from screen to world: the scale and the offset of the two functions) – west, south, east, north */
+std::array<double, 4> visibleBox(const MapScale& sx, const MapScale& sy, double W, double H) {
+  double k = sx(1) - sx(0);
+  if (k == 0) k = 1;
+  const double x0 = (0 - sx(0)) / k;
+  const double x1 = (W - sx(0)) / k;
+  const double z0 = (0 - sy(0)) / k;
+  const double z1 = (H - sy(0)) / k;
+  const auto [n, w] = worldToLatLon(x0, z0);
+  const auto [s, e] = worldToLatLon(x1, z1);
+  return {std::min(w, e), std::min(s, n), std::max(w, e), std::max(s, n)};
+}
+
+}  // namespace
+
+void Online::drawPhotos(const Ctx2D& g, double W, double H, double scale, const MapScale& sx, const MapScale& sy) {
+  if (!client.has("images") || scale < 0.03) return;
+  const auto [w, s, e, n] = visibleBox(sx, sy, W, H);
+  images.want(w, s, e, n);
+  g.save();
+  g.textAlign("center");
+  g.textBaseline("middle");
+  for (const auto& [id, img] : images.all()) {
+    const auto [x, z] = latLonToWorld(img.lat, img.lon);
+    const double px = sx(x);
+    const double py = sy(z);
+    if (px < -12 || py < -12 || px > W + 12 || py > H + 12) continue;
+    const bool pano = img.kind == "pano360";
+    g.fillStyle(pano ? "#7a3fd1" : "#d9822b");
+    g.strokeStyle("#ffffff");
+    g.lineWidth(1.5);
+    g.beginPath();
+    g.arc(px, py, 9, 0, M_PI * 2);
+    g.fill();
+    g.stroke();
+    // (which way it looks: a small wedge)
+    if (std::isfinite(img.heading) && !pano) {
+      const double a = img.heading * M_PI / 180;
+      g.beginPath();
+      g.moveTo(px + std::sin(a) * 15, py - std::cos(a) * 15);
+      g.lineTo(px + std::sin(a + 0.5) * 9, py - std::cos(a + 0.5) * 9);
+      g.lineTo(px + std::sin(a - 0.5) * 9, py - std::cos(a - 0.5) * 9);
+      g.closePath();
+      g.fill();
+    }
+    g.fillStyle("#ffffff");
+    g.font("700 10px system-ui, sans-serif");
+    g.fillText(pano ? "360" : "📷", px, py + 1);
+  }
+  g.restore();
+}
+
+std::function<void()> Online::photoAt(double px, double py, double scale, const MapScale& sx, const MapScale& sy) {
+  if (!client.has("images") || scale < 0.03) return nullptr;
+  const ServerImage* best = nullptr;
+  double bd = 16;
+  for (const auto& [id, img] : images.all()) {
+    const auto [x, z] = latLonToWorld(img.lat, img.lon);
+    const double d = std::hypot(sx(x) - px, sy(z) - py);
+    if (d < bd) {
+      bd = d;
+      best = &img;
+    }
+  }
+  if (!best) return nullptr;
+  const ServerImage pick = *best;
+  return [this, pick] { openImage(pick); };
+}
+
+Task<std::vector<StreetImage>> Online::realityImages(double lat, double lon) {
+  std::vector<StreetImage> out;
+  if (!client.has("images")) co_return out;
+  const std::shared_ptr<bool> alive = alive_;
+  const double d = 0.004;
+  images.want(lon - d, lat - d, lon + d, lat + d);
+  // (what is known already, and a moment for the rest to come)
+  co_await plat::sleep(900);
+  if (!*alive) co_return out;
+  // (a private picture is fetched with the token, whole – only the nearest few of those)
+  int privates = 0;
+  const double k = std::cos(lat * M_PI / 180);
+  std::vector<ServerImage> near = images.near(lat, lon, 400);
+  std::stable_sort(near.begin(), near.end(), [&](const ServerImage& a, const ServerImage& b) {
+    return std::hypot(a.lat - lat, (a.lon - lon) * k) < std::hypot(b.lat - lat, (b.lon - lon) * k);
+  });
+  if (near.size() > 40) near.resize(40);
+  for (const ServerImage& img : near) {
+    if (img.visibility == "private" && ++privates > 6) continue;
+    std::string thumb, url;
+    bool ok = true;
+    try {
+      thumb = co_await urls.url(img, "thumb");
+      url = co_await urls.url(img, "file");
+    } catch (const std::exception&) {
+      ok = false;  // (that one could not be fetched)
+    }
+    if (!*alive) co_return out;
+    if (!ok) continue;
+    StreetImage s;
+    s.source = "local";
+    s.id = "server:" + img.id;
+    s.lat = img.lat;
+    s.lon = img.lon;
+    s.heading = img.heading;
+    s.pano = img.kind == "pano360";
+    s.time = img.taken.empty() ? JS_NAN : parseDateMs(img.taken);
+    s.author = img.ownerName;
+    s.thumb = thumb;
+    s.url = url;
+    s.full = url;
+    s.title = !img.title.empty() ? img.title : t("net.photoBy", {{"name", img.ownerName.empty() ? "?" : img.ownerName}});
+    s.located = true;
+    out.push_back(std::move(s));
+  }
+  co_return out;
+}
+
+void Online::openImage(const ServerImage& img, std::function<void()> back) {
+  showImage(*this, img, back ? std::move(back) : [] {});
+}
+
+void Online::renderViewer(Renderer& renderer, const dom::El& canvas) {
+  if (viewer && viewer->closed()) viewer.reset();
+  if (viewer) viewer->render(renderer, canvas);
 }
 
 // ---------------------------------------------------------------- each frame

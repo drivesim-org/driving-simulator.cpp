@@ -218,5 +218,7 @@
   "v.laneArrow.why": "Las flechas pintadas en los carriles son obligatorias: antes del cruce, colóquese en el carril cuya flecha indique hacia dónde va.",
   "v.solidLane.title": "Cambio de carril sobre una línea continua",
   "v.solidLane.why": "No se puede pisar una línea continua entre dos carriles del mismo sentido: siga en su carril hasta que la línea vuelva a ser discontinua.",
-  "version.original": "Las versiones anteriores a la 2.0.0 son el juego original (TypeScript) y se juegan en su propio sitio web."
+  "version.original": "Las versiones anteriores a la 2.0.0 son el juego original (TypeScript) y se juegan en su propio sitio web.",
+  "net.pickFile": "Elegir imagen…",
+  "devMap.part": "Descargando una pieza del mapa"
 }

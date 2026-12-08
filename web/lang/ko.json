@@ -2665,5 +2665,7 @@
 "v.laneArrow.why":"차로에 그려진 화살표는 지켜야 합니다: 교차로 전에 가려는 방향을 가리키는 화살표의 차로로 들어가세요.",
 "v.solidLane.title":"실선을 넘어 차로 변경",
 "v.solidLane.why":"같은 방향 두 차로 사이의 실선은 넘으면 안 됩니다. 선이 다시 점선이 될 때까지 자기 차로를 유지하세요.",
-"version.original":"2.0.0 이전 버전은 원래 게임(TypeScript)이며 해당 웹사이트에서 플레이합니다."
+"version.original":"2.0.0 이전 버전은 원래 게임(TypeScript)이며 해당 웹사이트에서 플레이합니다.",
+"net.pickFile":"사진 선택…",
+"devMap.part":"지도 부분 다운로드 중"
 }

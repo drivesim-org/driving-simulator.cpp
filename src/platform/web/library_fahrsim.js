@@ -111,6 +111,57 @@ addToLibrary({
     css(name) {
       return name.startsWith('--') || name.includes('-') ? name : name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
     },
+    /**
+     * 2.4: chosen or dropped files as the C++ side reads them (plat_web.cpp pickFiles): name, type, an address,
+     * the size and the bytes – the whole file where `wholeText` (a regular expression) matches its name and it has
+     * less than 30 MB, else its first `head` bytes.
+     */
+    packFiles(files, head, wholeText) {
+      return (async () => {
+        const whole = wholeText ? new RegExp(wholeText, 'i') : null;
+        const enc = new TextEncoder();
+        const parts = [];
+        const u32 = (v) => {
+          const b = new Uint8Array(4);
+          new DataView(b.buffer).setUint32(0, v >>> 0, true);
+          parts.push(b);
+        };
+        const text = (s) => {
+          const b = enc.encode(s);
+          u32(b.length);
+          parts.push(b);
+        };
+        for (const f of files) {
+          let bytes = new Uint8Array(0);
+          try {
+            const all = whole && whole.test(f.name) && f.size < 30e6;
+            bytes = new Uint8Array(await (all ? f : f.slice(0, head)).arrayBuffer());
+          } catch (e) {
+            /* unreadable: the name may still tell where it belongs */
+          }
+          const url = URL.createObjectURL(f);
+          // (kept by its address: readChosen reads pieces of it later – a map pack)
+          FSD.chosen = FSD.chosen || new Map();
+          FSD.chosen.set(url, f);
+          text(f.webkitRelativePath || f.name);
+          text(f.type || '');
+          text(url);
+          u32(f.size % 4294967296);
+          u32(Math.floor(f.size / 4294967296));
+          u32(bytes.length);
+          parts.push(bytes);
+        }
+        let n = 0;
+        for (const p of parts) n += p.length;
+        const out = new Uint8Array(n);
+        let at = 0;
+        for (const p of parts) {
+          out.set(p, at);
+          at += p.length;
+        }
+        return out;
+      })();
+    },
   },
 
   fsd_init__deps: ['$FSD'],
@@ -928,50 +979,7 @@ addToLibrary({
       _free(t);
     };
     const wholeText = FSD.str(wholePtr);
-    const whole = wholeText ? new RegExp(wholeText, 'i') : null;
-    const enc = new TextEncoder();
-    const pack = async (files) => {
-      const parts = [];
-      const u32 = (v) => {
-        const b = new Uint8Array(4);
-        new DataView(b.buffer).setUint32(0, v >>> 0, true);
-        parts.push(b);
-      };
-      const text = (s) => {
-        const b = enc.encode(s);
-        u32(b.length);
-        parts.push(b);
-      };
-      for (const f of files) {
-        let bytes = new Uint8Array(0);
-        try {
-          const all = whole && whole.test(f.name) && f.size < 30e6;
-          bytes = new Uint8Array(await (all ? f : f.slice(0, head)).arrayBuffer());
-        } catch (e) {
-          /* unreadable: the name may still tell where it belongs */
-        }
-        const url = URL.createObjectURL(f);
-        // (kept by its address: readChosen reads pieces of it later – a map pack)
-        FSD.chosen = FSD.chosen || new Map();
-        FSD.chosen.set(url, f);
-        text(f.webkitRelativePath || f.name);
-        text(f.type || '');
-        text(url);
-        u32(f.size % 4294967296);
-        u32(Math.floor(f.size / 4294967296));
-        u32(bytes.length);
-        parts.push(bytes);
-      }
-      let n = 0;
-      for (const p of parts) n += p.length;
-      const out = new Uint8Array(n);
-      let at = 0;
-      for (const p of parts) {
-        out.set(p, at);
-        at += p.length;
-      }
-      return out;
-    };
+    const pack = (files) => FSD.packFiles(files, head, wholeText);
     try {
       input.type = 'file';
       input.multiple = true;
@@ -991,6 +999,83 @@ addToLibrary({
       input.click();
     } catch (e) {
       deliver(0);
+    }
+  },
+  /**
+   * 2.4 (lane p, the reality view): the next files dropped onto an element (a desktop browser), answered like
+   * fetch – 200 and the files packed as fsp_pick_files does (a dropped folder: all in it), 0 when fsp_drop_stop
+   * ends the waiting.  The element takes drops from its first call on (dragover is allowed there).
+   */
+  fsp_drop_files__deps: ['$FSD', 'free'],
+  fsp_drop_files: function (id, h, head, wholePtr) {
+    const el = FSD.el(h);
+    const wholeText = FSD.str(wholePtr);
+    const deliver = (id, status, bytes) => {
+      const n = bytes ? bytes.length : 0;
+      const ptr = _fsp_fetch_room(id, n);
+      if (n) HEAPU8.set(bytes, ptr);
+      const t = FSD.out('');
+      _fsp_fetch_done(id, status, t);
+      _free(t);
+    };
+    if (!el) return deliver(id, 0);
+    FSD.drops = FSD.drops || new WeakMap();
+    let d = FSD.drops.get(el);
+    if (!d) {
+      d = { id: 0, head, whole: wholeText, deliver };
+      FSD.drops.set(el, d);
+      el.addEventListener('dragover', (e) => e.preventDefault());
+      el.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const data = e.dataTransfer;
+        if (!data || !d.id) return;
+        const to = d.id;
+        d.id = 0;
+        // (a dropped folder: every file in it – 1.7.7's importDrop)
+        const out = [];
+        const walk = async (entry) => {
+          if (entry.isFile) {
+            const f = await new Promise((res) => entry.file(res, () => res(null)));
+            if (f) out.push(f);
+          } else if (entry.isDirectory) {
+            const reader = entry.createReader();
+            for (;;) {
+              const batch = await new Promise((res) => reader.readEntries(res, () => res([])));
+              if (batch.length === 0) break;
+              for (const b of batch) await walk(b);
+            }
+          }
+        };
+        const entries = [];
+        for (const item of [...(data.items || [])]) {
+          const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+          if (entry) entries.push(entry);
+        }
+        const plain = [...(data.files || [])];
+        (async () => {
+          if (entries.length > 0) for (const en of entries) await walk(en);
+          else out.push(...plain);
+          return FSD.packFiles(out, d.head, d.whole);
+        })().then(
+          (b) => d.deliver(to, 200, b),
+          () => d.deliver(to, 0),
+        );
+      });
+    }
+    // (a drop still awaited: it ends empty, this one takes its place)
+    if (d.id) d.deliver(d.id, 0);
+    d.id = id;
+    d.head = head;
+    d.whole = wholeText;
+  },
+  fsp_drop_stop__deps: ['$FSD'],
+  fsp_drop_stop: function (h) {
+    const el = FSD.el(h);
+    const d = el && FSD.drops ? FSD.drops.get(el) : null;
+    if (d && d.id) {
+      const id = d.id;
+      d.id = 0;
+      d.deliver(id, 0);
     }
   },
   /** 2.4 (map packs): a piece of a chosen file, answered like fetch (200 + its bytes; 0: no such file, or unreadable) */

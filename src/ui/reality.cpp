@@ -65,7 +65,10 @@ Task<void> setSrcWhenReady(El pic, std::shared_ptr<Task<std::string>> job) { pic
 
 RealityPanel::RealityPanel(El root, RealityHost host) : root_(std::move(root)), host_(std::move(host)), radius_(NEAR) {}
 
-RealityPanel::~RealityPanel() { close(); }
+RealityPanel::~RealityPanel() {
+  *alive_ = false;  // 2.4 (lane p)
+  close();
+}
 
 std::string RealityPanel::t(const std::string& key, const TrParams& p) const { return tr(key, host_.settings->lang, p); }
 
@@ -97,6 +100,8 @@ void RealityPanel::open(const RealityPlace& place) {
 void RealityPanel::close() {
   pano.close();
   panoShown_ = false;
+  // 2.4 (lane p): no more drops awaited on the panel that goes
+  if (node_) plat::stopDrops(node_.handle());
   if (node_) node_.remove();
   node_ = El();
   statusNodes_.clear();
@@ -188,6 +193,17 @@ void RealityPanel::build() {
   root_.append(o);
   node_ = o;
   closeBtn.focus();
+  // 2.4 (lane p): pictures dropped anywhere on the panel (a desktop browser; a folder brings all in it)
+  takeDrops(o, alive_).detach();
+}
+
+Task<void> RealityPanel::takeDrops(El node, std::shared_ptr<bool> alive) {
+  for (;;) {
+    std::optional<std::vector<plat::ChosenFile>> files = co_await plat::dropFiles(node.handle(), 512 * 1024, LIST_FILE);
+    if (!*alive || !files || node_ != node) co_return;
+    co_await importFiles(std::move(*files));
+    if (!*alive || node_ != node) co_return;
+  }
 }
 
 El RealityPanel::sourceRow(const std::string& s) {

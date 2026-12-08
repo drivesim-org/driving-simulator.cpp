@@ -395,6 +395,8 @@ void Hud::showSettings(std::function<void()> back) {
   target.append(voiceBox);
   // --- map & region (the version, the map pack, the region) ---
   goTab("map");
+  // 2.4 (lane p): developer mode – which map tiles have several versions, and where the parts come from (world/partcache.h)
+  devMapSettings(target);
   // the version of the game (an earlier one is a page of its own: ui/versionpicker.ts), the map (one stored from files: ui/mappacks.ts) and the region (ui/regions.ts)
   {
     const std::string locale = localeOf(lang());

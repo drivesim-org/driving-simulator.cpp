@@ -1,17 +1,21 @@
-// LINK: net platform core i18n game
+// LINK: net reality geo world platform core i18n game
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * 2.4 (playing together): the game's side of the server (net/client.h, net/multiplayer.h,
  * net/sync.h) against the real server of driving-simulator.ts – over this machine's own HTTP
  * (curl) and its own WebSocket (platform/native/websocket_native.cpp).  Two players and a guest
  * in one session: each sees where the other drives, the chat, the host sending the guest away,
- * the host leaving; and the progress of one device reaching another.
+ * the host leaving; and the progress of one device reaching another.  2.4 (lane p): the players'
+ * photos – one uploaded (with its preview), listed round its place, kept from others while it is
+ * private, its bytes fetched with the token, shown to all once public, deleted.
  *
  * Needs a server: tools/net-server.mjs starts one and sets FS_TEST_SERVER (CI: the job "Real
  * server").  Without it the test says so and passes.
  *
  *   node tools/net-server.mjs ../driving-simulator/server -- build/net_server_test
  */
+#include <algorithm>
+#include <array>
 #include <cassert>
 #include <chrono>
 #include <cmath>
@@ -21,6 +25,8 @@
 #include <thread>
 
 #include "net/client.h"
+#include "net/images.h"
+#include "platform/canvas.h"
 #include "net/multiplayer.h"
 #include "net/sync.h"
 #include "platform/native/native.h"
@@ -220,6 +226,67 @@ int main() {
     // … and back
     run(one.sync());
     assert(b.store.m["fahrsim.favourites"] == R"([{"name":"Rathaus","x":10,"z":20},{"name":"Bahnhof","x":500,"z":20}])");
+  }
+
+  std::printf("  2.4 (lane p) the photos: uploaded, listed round their place, private until public, deleted\n");
+  {
+    const auto jpeg = [](int w, int h) {
+      Canvas c(w, h);
+      Ctx2D g = c.getContext2D();
+      g.fillStyle("#4a8");
+      g.fillRect(0, 0, w, h);
+      return dataUrlBytes(c.toDataURL("image/jpeg", 0.9));
+    };
+    assert(b.client->has("images"));
+    UploadMeta meta;
+    meta.lat = 51.2903;
+    meta.lon = 9.4421;
+    meta.heading = 271.04;
+    meta.title = "Am Markt";
+    meta.taken = "2026-12-01T10:20:30.000Z";
+    const std::optional<ServerImage> up = run(uploadImage(*b.client, jpeg(320, 200), "markt.jpg", "image/jpeg", meta, jpeg(64, 40)));
+    assert(up && !up->id.empty());
+    std::printf("    image %s: %gx%g, %s, by %s\n", up->id.c_str(), up->width, up->height, up->visibility.c_str(), up->ownerName.c_str());
+    assert(up->width == 320 && up->height == 200 && up->visibility == "private" && up->ownerName == "Bea" && up->hasThumb);
+    assert(std::abs(up->heading - 271) < 1e-9 && up->title == "Am Markt" && up->kind == "photo");
+    const std::array<double, 4> box = {9.44, 51.29, 9.45, 51.30};
+    const auto has = [&](const std::vector<ServerImage>& list) {
+      return std::any_of(list.begin(), list.end(), [&](const ServerImage& i) { return i.id == up->id; });
+    };
+    assert(has(run(listImages(*b.client, box))));
+    assert(!has(run(listImages(*b.client, {9.0, 51.0, 9.01, 51.01}))) && "not elsewhere");
+    Seat guest(server);
+    assert(run(guest.client->connect()));
+    assert(!has(run(listImages(*guest.client, box))) && "a private one is the owner's");
+    // its bytes, with the token: a picture
+    ImageUrls urls(*b.client);
+    const std::string file = run(urls.url(*up, "file"));
+    assert(file.rfind("data:image/jpeg;base64,", 0) == 0);
+    const std::string thumb = run(urls.url(*up, "thumb"));
+    assert(thumb.rfind("data:image/jpeg;base64,", 0) == 0 && thumb != file);
+    // public: everybody sees it, by its plain address
+    Json p = Json::makeObject();
+    p.set("visibility", "public");
+    run(patchImage(*b.client, up->id, p));
+    const std::vector<ServerImage> seen = run(listImages(*guest.client, box));
+    assert(has(seen));
+    ImageUrls guestUrls(*guest.client);
+    const ServerImage pub = *std::find_if(seen.begin(), seen.end(), [&](const ServerImage& i) { return i.id == up->id; });
+    assert(run(guestUrls.url(pub, "file")) == std::string(server) + "/api/v1/images/" + up->id + "/file");
+    // a 360° panorama that is not 2:1 is refused by the server as well
+    UploadMeta pano = meta;
+    pano.kind = "pano360";
+    bool refused = false;
+    try {
+      run(uploadImage(*b.client, jpeg(300, 200), "p.jpg", "image/jpeg", pano, {}));
+    } catch (const ServerError& e) {
+      refused = true;
+      std::printf("    the panorama of 3:2: %d %s\n", e.status, e.code.c_str());
+    }
+    assert(refused);
+    // deleted: gone from the list
+    run(deleteImage(*b.client, up->id));
+    assert(!has(run(listImages(*b.client, box))));
   }
 
   std::printf("ok\n");

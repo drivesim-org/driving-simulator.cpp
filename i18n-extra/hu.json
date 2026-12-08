@@ -218,5 +218,7 @@
   "v.laneArrow.why": "A sávokra festett nyilak kötelezőek: a kereszteződés előtt sorolj be abba a sávba, amelynek nyila a kívánt irányba mutat.",
   "v.solidLane.title": "Sávváltás záróvonalon át",
   "v.solidLane.why": "Két azonos irányú sáv közötti záróvonalat nem szabad átlépni: maradjon a sávjában, amíg a vonal újra szaggatott nem lesz.",
-  "version.original": "A 2.0.0 előtti verziók az eredeti játék (TypeScript) – ezek a saját weboldalán játszhatók."
+  "version.original": "A 2.0.0 előtti verziók az eredeti játék (TypeScript) – ezek a saját weboldalán játszhatók.",
+  "net.pickFile": "Kép kiválasztása …",
+  "devMap.part": "Térképrész letöltése"
 }
