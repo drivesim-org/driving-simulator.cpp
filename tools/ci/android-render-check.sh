@@ -77,6 +77,27 @@ clear_foreign_dialogs() {   # the answer 0 when there was none
   fi
   return 1
 }
+# Another app that froze since the boot ("ANR in PKG" in the log) or holds the input focus while the game is in front:
+# stopped. (An ANR'd launcher whose dialog stayed hidden – hide_error_dialogs – kept the focus while the game was
+# drawn in front: run 48180979239.)
+stop_foreign_focus() {   # $1: the focus line of dumpsys window
+  local p
+  p="$(printf '%s\n' "$1" | grep -oE 'u[0-9]+ [A-Za-z0-9_.]+/' | head -1 | sed -E 's/^u[0-9]+ //; s#/$##')"
+  if [ -n "$p" ] && [ "$p" != "$app" ] && [ "$p" != "com.android.systemui" ]; then
+    echo "android-render-check: $p holds the focus over the game – $p stopped"
+    adb shell am force-stop "$p" 2>/dev/null
+    return 0
+  fi
+  return 1
+}
+stop_frozen_apps() {
+  local p
+  for p in $(adb logcat -d 2>/dev/null | grep -oE 'ANR in [A-Za-z0-9_.]+' | sed 's/ANR in //' | sort -u | grep -vx "$app"); do
+    echo "android-render-check: $p did not respond after the boot – $p stopped"
+    adb shell am force-stop "$p" 2>/dev/null
+  done
+}
+stop_frozen_apps
 # Before the game starts: the screen settled – a window has the focus (the launcher's, so the key it waited
 # for is delivered) and no such dialog, twice in a row (at most 90 s).
 calm=0
@@ -164,7 +185,7 @@ if [ -n "$ready" ]; then
     echo "android-render-check: focus: $focus"
     case "$focus" in *"$app"*) break ;; esac
     # (a dialog of another app over the game: that app stopped; else – a panel of the system's – the back key)
-    if clear_foreign_dialogs; then adb shell input keyevent KEYCODE_BACK; fi
+    if clear_foreign_dialogs && ! stop_foreign_focus "$focus"; then adb shell input keyevent KEYCODE_BACK; fi
     sleep 10
   done
   case "$focus" in *"$app"*) ;; *) echo "android-render-check: FAILED – the game's window does not have the focus"; status=1 ;; esac
