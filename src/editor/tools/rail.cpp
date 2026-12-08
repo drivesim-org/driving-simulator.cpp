@@ -879,8 +879,8 @@ bool RailEditor::addLine(const std::vector<int>& places, const std::string& ref,
   trace("addLine: the step");
   // (taken out before the operations are handed over: the arguments are made in no fixed order)
   const patch::Ref made = ed_.session.madeRef("line", ops[0].id);
-  const std::string ref = ops[0].v.at("ref").asStr();
-  return step("ed.step.line", ref, std::move(ops), made);
+  const std::string named = ops[0].v.at("ref").asStr();
+  return step("ed.step.line", named, std::move(ops), made);
 }
 
 bool RailEditor::setCalls(int line, const std::vector<patch::LineCall>& calls) {
