@@ -38,7 +38,7 @@ struct OverlayPointer {
 
 /**
  * What the picture over the frame does with a pointer (its own controls: the touch controls of
- * ui/sdlhud).  Offered each pointer as it comes down: true – the overlay takes it, and it and all
+ * platform/native/pageview: the page).  Offered each pointer as it comes down: true – the overlay takes it, and it and all
  * that follows of it (moves, up) are the overlay's alone; the page does not see them.
  */
 inline std::function<bool(const OverlayPointer&)> sdlOverlayPointerHook;

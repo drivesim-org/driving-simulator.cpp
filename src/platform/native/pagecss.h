@@ -103,7 +103,7 @@ struct Style {
   Display display = Display::Inline;
   Position position = Position::Static;
   Len top, right, bottom, left;
-  Len width, height, minWidth, minHeight, maxWidth{Len::None}, maxHeight{Len::None};
+  Len width, height, minWidth, minHeight, maxWidth{Len::None, 0, 0, nullptr}, maxHeight{Len::None, 0, 0, nullptr};
   double aspectRatio = 0;
   bool borderBox = false;
   Len margin[4];        // top right bottom left

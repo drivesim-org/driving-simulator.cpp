@@ -224,7 +224,8 @@ The original pipeline reads hand-made fact lists at build time – the editor is
 assets do not fit), a model loader (there is none: every model in the game is code), image textures from user files
 (`loadImage`/decode exist, `src/platform/canvas.h:61-73`). **In the SDL/Android build the HTML menus are not painted
 at all** (`docs/SDL.md` "Not yet") – only the small HUD of `src/ui/sdlhud.cpp`; an editor UI there needs the native
-DOM painter first (section 5.9, slice G5).
+DOM painter first (section 5.9, slice G5).  (2.4, lane n: that painter is built – `src/platform/native/pageview`
+paints the whole page with the site's sheets, `docs/SDL.md` "The page without a browser"; `sdlhud` is gone.)
 
 (As built: saving – F2, `plat::saveFile`; picking – S5, `plat::pickFile`, natively also `FS_PICK_FILE` and the SDL
 app's system dialog (`plat::native::pickHook`, SDL3 `SDL_ShowOpenFileDialog`); the store for large blobs, the model

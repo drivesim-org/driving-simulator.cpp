@@ -63,14 +63,15 @@ for pictures).
   stretched to the window (`glBlitFramebuffer`), as a browser stretches the canvas.
 * Over it, the interface: `src/platform/overlay.h` – `fs::sdlOverlayHook` hands back an RGBA
   picture (premultiplied, top row first, with a version that changes with its pixels); the window
-  draws it over the whole frame.  `src/ui/sdlhud.*` paints the HUD into it with the native 2D
-  canvas, and – while the driver uses fingers – the **touch controls**: the steering bar, the
-  accelerator, the brake (the clutch with a manual gearbox), the indicators, the starter, ▲ ▼,
-  D (first gear) and R, the handbrake and the camera; the tip line is a button too.  The window
-  offers every finger and the left mouse button to `fs::sdlOverlayPointerHook` first: what lands
-  on a control is the overlay's and feeds `Input` as the browser's controls do (`Input::touch`,
-  `touched()`, `press(code)`); everything else goes to the page.
-* Keys go to the page's body (and up to window) with the browser's `code` and `key`; the mouse
+  draws it over the whole frame.  Since 2.4 the picture is the whole page – the menus, the HUD, the
+  touch controls and their "⋯" sheet – laid out and painted by `src/platform/native/pageview.*`
+  ("The page without a browser" above; 2.2's `src/ui/sdlhud.*`, which painted the HUD and the touch
+  controls by hand, is gone).  The window offers every finger and the left mouse button to
+  `fs::sdlOverlayPointerHook` first: what lands on the interface is the page's (the touch controls feed
+  `Input` through their own pointer handlers, as in the browser); everything else goes to the 3D view.
+  The wheel, typed text and keys meant for a field are offered too (`sdlOverlayWheelHook`,
+  `sdlOverlayTextHook`, `sdlOverlayKeyHook`; `sdlOverlayWantsText` asks for SDL's text input).
+* Keys go to the element that has the focus (else the page's body, and up to window) with the browser's `code` and `key`; the mouse
   as pointer events (`pointerType` 'mouse'), `wheel` (100 a notch), `click`, `dblclick`,
   `contextmenu` at the canvas; fingers as pointer events ('touch') and touchstart/move/end;
   gamepads as `navigator.getGamepads()` in the 'standard' layout (the triggers are buttons 6

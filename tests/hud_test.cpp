@@ -7,7 +7,7 @@
  * screen standing in for keys.
  *
  * The first draft's tests/hud_test.cpp, ported onto today's Hud (plain DOM instead of the draft's widget
- * tree).  (The SDL window's picture of the same is sdlhud_test.cpp's; which notice of several shows is
+ * tree).  (The SDL window lays out and paints the same page: pageview_test.cpp, tramhud_test.cpp; which notice of several shows is
  * notices_test.cpp's; the tram's HUD tramhud_test.cpp's; the signs that take a tap hudsigntap_test.cpp's;
  * the score and the pause panel's score playtest6b_test.cpp's; the menu as a stage ui_stage_test.cpp's.)
  */
