@@ -68,6 +68,8 @@ class RoadNetTool {
   /** the places so far (x, z, …) and the kind it is to be (Editor::roadKinds) */
   std::vector<double> points;
   std::string kind = "street";
+  /** (2.4, lane x – N1) how it meets the roads it crosses: "join" | "over" | "under" ('': as its kind – ui/editor/structure.h crossingFor) */
+  std::string crossing;
   /** "New road" (the panel More): the taps on the ground are its places from now on. */
   void beginNew();
   void cancelNew();

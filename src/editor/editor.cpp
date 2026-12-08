@@ -471,6 +471,7 @@ void Editor::makeRoads() {
   roads_ = std::make_unique<RoadRegen>(host_.tiles, host_.map->world);
   // (lane H, N7: the verges as the world rules have them)
   roads_->verges = [this](const Edge& e) { return ruleVerges(e); };
+  roads_->walls = host_.roadWalls;  // (2.4, lane x: the walls of bridges and tunnels made anew, for the collisions)
   // (lane B, R4: the roads and junctions a patch made – their footprints go with them)
   if (host_.patches) {
     roads_->firstEdge = host_.patches->firstEdge;
@@ -663,7 +664,8 @@ Task<void> Editor::regenNet() {
 }
 
 Task<void> Editor::settled() {
-  while (netRunning_ || !netQueue_.empty() || netWide_ || netBusy > 0 || ruleRunning_ || !ruleQueue_.empty()) co_await plat::sleep(1);
+  // (2.4, lane x: and the signs of new roads that wait for them)
+  while (netRunning_ || !netQueue_.empty() || netWide_ || netBusy > 0 || ruleRunning_ || !ruleQueue_.empty() || signsPending_ > 0) co_await plat::sleep(1);
 }
 
 bool Editor::set(const std::string& key, const Json& value) {

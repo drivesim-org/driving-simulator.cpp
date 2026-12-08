@@ -43,3 +43,4 @@ game_lessonplaces_test         0.1
 game_routepresets_test         0.1
 crowd_pavements_test           0.1
 worldgen_road_test             0.1
+game_newroads_test             15

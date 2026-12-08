@@ -1705,6 +1705,76 @@ it joins the streets it meets (they are cut there), and its line is changed as a
   driveways and lowered kerbs at stations along a pavement (they need a member of the side and the mesher to read
   it), a `path` that is no road (a strip the mesher draws without the network), steps.
 
+**As built (N1, N2 – 2.4.0, lane x: `src/editor/tools/newroad{.h,.cpp,_edit.cpp}`, lane A's `roadnet_edit.cpp`
+`roadLine` / `addRoadWith`, `src/worldgen/elevation.{h,cpp}`, `src/worldgen/tunnel.{h,cpp}`, `src/ui/editor/structure.{h,cpp}`;
+tests `newroad_test`, `game_newroads_test` – real map).**
+- **New roads and motorways.**  The bar of "New road" has two kinds more – **Motorway** and **Slip road** – and, for
+  every kind, **where it crosses roads**: *Junction* (as before: each road crossed is cut and joined), *Bridge over*,
+  *Tunnel under* (a motorway: over, unless chosen otherwise).  A motorway is drawn as one line; two carriageways are
+  made of it (`motorwayRecord`: the map's own record of such a carriageway – A 44: lanes of 3.75 m, hard strips of
+  1.5 m, no limit, `EF_DUAL`), one each way, each on its side of the line (driven on the right), 2 · 3 · 4 lanes
+  (`Editor::motorwayLanes`).  A slip road (`slipRoadRecord`: class motorway link, one lane one way as drawn, 80 km/h,
+  `EF_LINK`) that ends on a carriageway cuts it there; the applier makes that junction a **merge** (or, leaving the
+  carriageway, a diverge) by the map build's rule – lane A's `NetEdit::rolesOf` is control.ts step 2 already; steps 1,
+  4 and 5 read OpenStreetMap's signs, crossings and turn restrictions, which a drawn road does not have, and step 3's
+  lights are the junction view's "Traffic lights".  The heights of every new road are those the map's build gives a
+  road: **tools/mapgen/elevation.ts translated** (`gen::solveElevation`: the terrain under its points, relaxed along
+  it, the junctions and roads it meets held at their heights by pins, bridges' and tunnels' points free, the
+  grade-separation pass, the junction planes `fitJunctionPlane`).  Over or under: where it crosses a road its height
+  is lifted to the deck the build asks for (5.4 m over a road of standing, 3.6 m over a lesser one – deck to road)
+  or lowered under it by a tube's height and the road's deck, flat over the crossed road's footprint, with ramps of
+  4 % (motorways), 6 % (main roads), 8 % (others) – `gradeSeparated`; the stretch whose deck stands more than a metre
+  clear of the ground becomes a **bridge** (its own road, `EF_BRIDGE`, layer 1), the stretch that lies deep enough for
+  a tube and its cover a **tunnel** (`EF_TUNNEL`, layer −1) – `structureStretches`; between them junctions of two
+  roads.  (The roads of the map it crosses keep their heights: elevation.ts's dip of the lower road is off,
+  `dipBelow` – the deck takes the whole headroom.)  **The signs of its junctions** are tools/mapgen/signs.ts
+  `junctionSigns` and `limitSigns` translated (`junctionPosts`, `postBeside`): give way / stop / priority (205, 206,
+  306 / 301), a roundabout's 205 + 215, none on an acceleration lane, the motorway sign 330.1 where a slip road leaves
+  a road towards a motorway, a zone's beginning and end, no entry at the far end of a one-way road (267), a dead end
+  (357), access plates, a limit after the junction – on the new roads all of them, on the map's roads at those
+  junctions only who gives way to whom, and nothing that stands there already.  They are worked out once the world
+  has the new junctions (their roles, cuts and stop lines are the applier's) and go **into the same step** (one undo
+  takes road and signs; `Editor::signNewRoads`).  The planner's network: the new roads' ways and turns come in through
+  the route overlay (S2's `RouteOverlay::follow` – `appendEdge`/`put` grow the graph; the numbers after the map's own,
+  `PatchSet::numberNet`) – the navigation, the drive by itself and the traffic use them.  The ways one can drive around on
+  (`NetIndex::main`, routegraph's `mainWays`: there and back again) are worked out anew whenever the overlay changed
+  the network's turns (`editorMainAnew`) – "Drive there" goes onto a new road that leads somewhere (a motorway with a
+  slip road off its far end), not onto one that ends nowhere.  A road drawn from a road's dead end (or from a junction
+  of two roads, which has no area) begins at it – joined, not drawn beside it.  A drive to a place (the big map's, a trip's stops) goes to the road
+  the editor made there when it is the nearest (`Game::edgeNear` asks the loaded world for roads the overlay has – the
+  index of the whole map does not know them).  The numbers of what patches make begin after the map's own (`MapLoader::mapEdges`,
+  `mapNodes`); a map patched after its build (meta `patched`: Nordhessen's chunks and net.bin have 4 roads and 6
+  junctions more than its map.json counts) gets a margin of 4096 (`PATCHED_MAP_MARGIN`) – else a new motorway took the
+  numbers of the map's roads and junctions there and was joined to them.
+- **Bridges and tunnels.**  A road's sheet has **"Make a bridge here"** and **"Make a tunnel here"**: around the road it
+  crosses nearest to where it was tapped (within 80 m; else 30 m round that place) the road gets a point every 5 m,
+  the stretch spans straight from one end to the other (a deck, a tube – as elevation.ts's free structure points),
+  lifted over (lowered under) the roads it crosses with their headroom, the rest of the road ramps to it; it is cut at
+  both ends of the stretch (lane A's `changeStretch`) and the part between gets the flag and layer – one step, the
+  part selected (`Editor::makeStructure`).  On a bridge or tunnel – one the editor made or one of the map's – the
+  **handles**: the **height of the deck** (the depth of a tunnel's road under the ground) − / + 0.5 m
+  (`liftStructure`: its road higher or lower, the junctions of two roads at its ends with it – a junction's `set` of
+  x, y, z –, the roads beyond ramped to it over the ramps' length, not further than their far ends; at a junction of
+  more roads its end stays and the structure ramps itself), the **ramps** − / + 10 m (`setRamps`), the room over the
+  roads crossed (`clearanceOf`), **"Give crossing roads their headroom"** (`clearBeneath`: elevation.ts's rule – the
+  deck raised, the tunnel lowered, by what is missing) and **"No bridge here" / "No tunnel here"** (`removeStructure`:
+  the flag off, the road and its ramps on the terrain again).  The bridges' picture is R1's (deck sides, parapets,
+  piers of `roadmesh`).  **A tunnel's picture** (`worldgen/tunnel`, made anew with the roads by `RoadRegen`, also at
+  load for whoever plays with the patch): the **tube** – walls and a ceiling 5.2 m over the road, seen from inside –,
+  a **portal** where the ground closes over it, and for every road below the ground (a tunnel's approach, a cutting)
+  **walls** from below the road up to the ground beside it (where the road's middle lies below the ground – a road
+  along a slope is none), with collision walls; **the opening in the terrain
+  mesh**: the terrain's triangles over the road's footprint that lie above the road are masked out where the road runs
+  in a cutting and where the ground over a tube is thinner than 1.2 m (`terrainOpen`; `TileManager::mask` of the layer
+  "terrain" – every level of the tile's LOD).  A car drives on the road under the terrain as on any road (the ground
+  under the wheels is the road's surface where there is one at the car's height).
+  The collision walls of what is made anew – a new bridge's parapets, the walls of cuttings and tubes – stop a car
+  as the map's own do (`RoadRegen::walls` → `EditorHost::roadWalls`: the game's collider has them under a key of their
+  own beside each tile's).
+- **Not built (2.5.0):** tunnels' lights; the terrain's own heights changed under a cutting (it is masked, not
+  dug: the ground beside a cutting stays where it was – R5's brushes do that by hand); interchanges as one tool
+  (a slip road is drawn by itself); a bridge's deck dragged in the 3D view (the handles are steppers in the sheet).
+
 ### 5.6 Signs, signals
 
 **Sign changer.** Select a post (or `＋ Sign` at a place – it stands at the road's edge, facing oncoming traffic,
@@ -2371,7 +2441,7 @@ headless; only `ui/editor` and `game_editor.cpp` see both sides.
 
 | Where | Change | Size, risk |
 | --- | --- | --- |
-| `src/world/world.{h,cpp}` | **built (F2):** `World::replaceBegin(put, dropEdges)` / `replaceEnd()` – in two steps, so that listeners are told what went before what came, exactly as when a chunk is dropped and another added; built from the private `addEdge`/`completeNode`/`indexEdge` plus a single-edge removal (`takeEdge`); junctions the change does not name are made whole again from what the world knows of them (`World::nodeRecord`), without the roads that were dropped; signal records replaced in place. **Still to come (N1, S2):** ids for patch-made roads **appended** after the map's counts (`MapIndexJson.nodes/edges`) in op order, so files that name roads by number stay valid | M; the "gone things stay valid until the next removal" contract (`world.h:15`) is kept; junction recomputation for neighbours is the subtle part |
+| `src/world/world.{h,cpp}` | **built (F2):** `World::replaceBegin(put, dropEdges)` / `replaceEnd()` – in two steps, so that listeners are told what went before what came, exactly as when a chunk is dropped and another added; built from the private `addEdge`/`completeNode`/`indexEdge` plus a single-edge removal (`takeEdge`); junctions the change does not name are made whole again from what the world knows of them (`World::nodeRecord`), without the roads that were dropped; signal records replaced in place. **Built (R2, N1):** ids for patch-made roads **appended** after the map's counts (`MapIndexJson.nodes/edges`) in op order (`PatchSet::numberNet`), so files that name roads by number stay valid | M; the "gone things stay valid until the next removal" contract (`world.h:15`) is kept; junction recomputation for neighbours is the subtle part |
 | `src/world/loader.{h,cpp}` | **built:** `patchChunk` before a chunk is taken apart for the world; `edit(put, dropEdges)` that tells the listeners (gone, then come); `map.json` `patches`; `file(path)` for patch files and for the editor's re-reading of a chunk. **Built (N3, N4 – 2.4.0, lane t):** the region files (rails, stops, lines, timetables) made anew from the map's and the patches' by `patch::applyTransit` where the game reads them (`game/railedit.h`) – not in the loader | S–M |
 | `src/world/netfile`, `routegraph`, `routeoverlay` | **built (S2):** `RouteOverlay` (`src/world/routeoverlay.{h,cpp}`) changes the game's own `RouteGraph` (made from the shared const `NetData`, which stays as it is) way by way and remembers what a way was: `follow(lanes, edge)` puts a loaded road in as its lanes are now – length 0 for a direction that cannot be driven, seconds at the new limit, `RG_NO_ENTRY` for a closed road, the new array `RouteGraph::no` (who may not use the way; `routeFor.noUse` / `LaneGraph::noUse` say what the vehicle is) – with the turns of every way that arrives at its ends; `closeEdge`, `appendEdge` (a patch's new road gets the first number after the map's own, so files that name roads by number stay valid) and `put` for N1; `flush` makes the turn lists anew only when a turn changed. The game (`Game::routeOverlay`, `editorRoadsCame`) feeds it from a map listener after the lanes: every road that comes – by a chunk or by an edit – and is patched (`PatchSet::netTouched`). **Limit:** a patched road enters the planner's network when its chunk has been loaded once in this session; far parts never visited are planned on as the map has them. The big map's drawing reads `NetData` and does not show closures yet | M; `routeoverlay_test`, `road_rules_test`, `game_roads_test` |
 | `src/render/tiles.{h,cpp}`, `tiles_patch.cpp` | **built:** `patchTile` after unpack; the tile's lists as its file has them kept (`LoadedTile::base`); `retile(key)` tells the listeners the tile went, takes what they hung into its picture out again (signs, trees, lamps: when a tile really leaves they go with it, so nobody removes them himself), makes the lists anew through `patchTile` and tells the listeners it came; `mask(key, layer, gone)` takes triangles out of a layer's mesh by the middle of each (the whole index is kept for un-masking; `maskedIndex` is the plain function). **To come (R1, R5):** `build` split into terrain / cover texture / one layer mesh, callable again for one tile; **overlay meshes** per tile and layer | M–L; this file already needs `-O1` under Emscripten (`CMakeLists.txt:74-77`) – keep new code in a new file `tiles_patch.cpp` |
@@ -2490,8 +2560,8 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **B3 Collision** ✔ (5.8 "As built (B3)") | Collision layer, per-object on/off, add/delete shapes | S–M | F | 2.4.0 → 2.3.0 |
 | **B4 Assets** ✔ (5.4 "As built (B4)"; lane G) | `.glb` loader, texture import, licences, library, place / replace model and texture, stamps, Poly Haven (link + import; API panel if allowed – it is: built) | L | F | 2.4.0 → 2.3.0 |
 | **B5 Patterns** ✔ (4.8 "Patterns (B5)") | fill area, mirror, copy cross-section / facade to selection, named stamps | M | S3 | 2.4.0 → 2.3.0 |
-| **N1 New roads** | draw roads and **autobahn** (dual carriageway presets, ramps, merges), new junctions with generated control (`control`, `signs`, `elevation` translated), route overlay for new edges | L–XL | R1, R3 | 2.5.0 |
-| **N2 Bridges and tunnels** | bridge decks and ramps as handles, fix/place bridges; tunnels: portals, tube, an opening in the terrain mesh | L | N1 | 2.5.0 |
+| **N1 New roads** ✔ (5.5 "As built (N1, N2)", as built (2.4.0)) | draw roads and **autobahn** (dual carriageway presets, ramps, merges), new junctions with generated control (`control`, `signs`, `elevation` translated), route overlay for new edges | L–XL | R1, R3 | 2.5.0 → 2.4.0 |
+| **N2 Bridges and tunnels** ✔ (5.5 "As built (N1, N2)", as built (2.4.0)) | bridge decks and ramps as handles, fix/place bridges; tunnels: portals, tube, an opening in the terrain mesh | L | N1 | 2.5.0 → 2.4.0 |
 | **N3 Rails** ✔ (5.8 "As built (N3, N4)", as built (2.4.0)) | track drawing, switches, single ↔ double, level crossings, fix rails on bridges | L | R1 | 2.5.0 → 2.4.0 |
 | **N4 Stops and lines** ✔ (5.8 "As built (N3, N4)", as built (2.4.0)) | new stop and its look, lines: new, re-route, remove a stop with/without objects, headway timetable | L | N3 | 2.5.0 → 2.4.0 |
 | **N5 Signals II** ✔ (5.6 "as built (2.4.0, N5)", with solid lines between the lanes; left: bus lanes – see there) | signal groups per turn: separate arrows, the heads to match | L | S4 | 2.5.0 → 2.4.0 |
@@ -2560,7 +2630,7 @@ everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** 
 | "Compare with the satellite image" | **aerial orthophotos** where a state publishes them openly (0.2 m/px, 14 German states), the user's own service or files elsewhere | free satellite pictures (Sentinel-2) have 10 m pixels – no house can be drawn on them; commercial imagery may not be derived from |
 | Everything live, everywhere | small edits live; large ones (a new autobahn, a mountain over many tiles) as a preview, exact after regeneration in slices, and **baked** for public use | a phone cannot regenerate square kilometres at tile-load time for every player |
 | "Separate arrow for turn right" in the light's config | durations and phases in 2.2.0; separate arrow signals in **N5** | the simulation has one signal group per arm; per-turn groups change signals, lanes, rules, the autopilot and traffic |
-| Tunnels: add / change / delete | flag and heights early (R3); a real tunnel (tube, portals, hole in the ground) in **N2** | today a tunnel is only a flag on a road – the tiles have no tunnel geometry and the terrain is a height grid without holes |
+| Tunnels: add / change / delete | flag and heights early (R3); a real tunnel (tube, portals, hole in the ground) in **N2** (built in 2.4.0: 5.5 "As built (N1, N2)") | today a tunnel is only a flag on a road – the tiles have no tunnel geometry and the terrain is a height grid without holes |
 | "New map" | an **empty map** built in the editor (G2); real places still come from the pipeline and are then corrected | the pipeline needs OSM extracts, terrain and building models of gigabytes and minutes-to-hours of build – not a phone's job |
 | Maps' segmenter / combiner in the game | the **overview and the plan** in the game, the work in a native tool | combining regions renumbers and stitches whole road networks and rewrites parts of 20–100 MB |
 | Public-transport timetables for new lines | a simple headway timetable; real ones stay with the GTFS build | a timetable editor is its own application |
@@ -2590,8 +2660,8 @@ everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** 
 | 15 | Draw a house's ground area on the satellite picture | 5.8 buildings, 4.12 (d) | B1 | 2.4.0 |
 | 16 | Everything about the selected road(s) changeable | 5.5 | S2 (rules), R2, R3 | 2.2.0 / 2.3.0 |
 | 17 | Overlapping / wrongly modelled pavements quick to fix | 5.5 quick fixes, 4.8 validation | R2, R6 | 2.3.0 |
-| 18 | New road | 5.5 (b), 5.3 | N1 | 2.5.0 |
-| 19 | New autobahn | 5.5 presets | N1 | 2.5.0 |
+| 18 | New road | 5.5 (b), 5.3 | N1 ✔ | 2.4.0 |
+| 19 | New autobahn | 5.5 presets | N1 ✔ | 2.4.0 |
 | 20 | One-way ↔ two-way | 5.5 (a) | R2 | 2.3.0 |
 | 21 | Number of lanes (3 → 2 …) | 5.5 (a) | R2 | 2.3.0 |
 | 22 | Delete the separation (grass, kerbs → one asphalt) | 5.5 (a), quick fix "make one asphalt" | R2 | 2.3.0 |
@@ -2603,8 +2673,8 @@ everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** 
 | 28 | Where the built-up area is | 5.7 | S7 | 2.2.0 |
 | 29 | Street lights (static road lights) | 2.4, S2 `lit` flag, lamps as things, pattern along a road | S2, S3 | 2.2.0 |
 | 30 | Road mirrors | new object kind | S3 | 2.2.0 |
-| 31 | Tunnels: add / change / delete | 8.2, 5.5 (b) | R3 (flag, heights), N2 (real tunnels) | 2.3.0 / 2.5.0 |
-| 32 | Bridges: fix / place | 5.5 (b) elevation strip | N2 (heights of existing ones: R3) | 2.5.0 |
+| 31 | Tunnels: add / change / delete | 8.2, 5.5 (b) | R3 (flag, heights), N2 ✔ (real tunnels) | 2.3.0 / 2.4.0 |
+| 32 | Bridges: fix / place | 5.5 (b) elevation strip | N2 ✔ (heights of existing ones: R3) | 2.4.0 |
 | 33 | Forbid a place for pedestrians | 5.7 `peds` | S7 | 2.2.0 |
 | 34 | … for cars, for kinds of cars | 5.7 `access`, S2 per road | S2, S7 | 2.2.0 |
 | 35 | How much traffic a place has | 5.7 `traffic` | S7 | 2.2.0 |
