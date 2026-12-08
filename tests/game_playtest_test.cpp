@@ -1,11 +1,12 @@
-// LINK: game core platform
+// LINK: game sim core platform
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * What the playtest asked for, as far as it is the game's own: the log of faults and the
  * driven path survive a session.
  *
- * Origin: tests/game/playtest.test.ts @ v1.7.7 (its cases about the citations, the engine
- * power and the aerial photographs are those of src/i18n, src/sim and src/reality).
+ * Origin: tests/game/playtest.test.ts @ v1.7.7 (its cases about the citations and the aerial
+ * photographs are i18n_test.cpp's and aerial_test.cpp's; the one about the engine power – which the
+ * playtest asked for: a weaker engine to choose – is here, at the end).
  */
 #include <cassert>
 #include <cmath>
@@ -17,6 +18,7 @@
 
 #include "game/faultlog.h"
 #include "game/track.h"
+#include "sim/vehicle/spec.h"
 
 using namespace fs;
 
@@ -122,6 +124,30 @@ int main() {
     assert(next.points.size() <= PATH_MAX_POINTS * 2);   // old points make room
     next.clear();
     assert(DrivenPath(&store).points.size() == 0);
+  }
+
+  // (v23-old) engine power: the torque curve follows the rated power, pulling away stays easy
+  {
+    const VehicleSpec& base = COMPACT_CAR;
+    const auto torqueAt = [](const VehicleSpec& spec, double rpm) {
+      for (const auto& [r, t] : spec.torqueCurve)
+        if (r == rpm) return t;
+      assert(false && "no such point of the curve");
+      return 0.0;
+    };
+    assert(std::fabs(peakPowerPs(base) - BASE_POWER_PS) < 12);   // the base engine has its rated power
+    const VehicleSpec same = withPower(base, BASE_POWER_PS);
+    assert(same.torqueCurve == base.torqueCurve && same.name == base.name && same.clutchTorque == base.clutchTorque);   // the base power is the car as it is
+    for (const double ps : {60.0, 75.0, 95.0, 115.0, 200.0}) {
+      const VehicleSpec s = withPower(base, ps);
+      assert(std::fabs(peakPowerPs(s) / peakPowerPs(base) - ps / BASE_POWER_PS) < 0.02);
+      assert(s.torqueCurve.size() == base.torqueCurve.size());
+      assert(s.mass == base.mass);
+    }
+    const VehicleSpec small = withPower(base, 75);
+    assert(torqueAt(small, 1000) > torqueAt(base, 1000) * 0.68);              // near idle the small engine keeps most of its torque
+    assert(std::fabs(torqueAt(small, 3500) - torqueAt(base, 3500) / 2) < 1);   // at speed it has half
+    assert(withPower(base, 200).clutchTorque > base.clutchTorque);             // a stronger engine gets a stronger clutch
   }
 
   std::printf("game_playtest_test: ok\n");

@@ -254,6 +254,9 @@ static void testTile() {
   second->key = "4_-2";
   props.add(*second);
   assert(second->group->children[0]->children[0]->castShadow && !second->group->children[0]->children[3]->castShadow);
+  // (v23-old, from the first draft's props_test: the shapes are shared by all tiles – each kind's is sent to the graphics card once)
+  assert(instanced(second->group->children[0]->children[0]).geometry == hi0 && instanced(second->group->children[0]->children[1]).geometry == hi1 &&
+         instanced(second->group->children[0]->children[3]).geometry == lamps.geometry);
   props.setShadows(false);
   assert(!trees0.castShadow && !second->group->children[0]->children[1]->castShadow);
 

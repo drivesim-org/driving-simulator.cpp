@@ -3,8 +3,9 @@
 // Origin: tests/game/ce.test.ts @ v1.7.7
 /**
  * Class CE on the practice yard: the layouts of the two basic manoeuvres,
- * their judging, and the order of coupling and uncoupling.
- * (The original's checks of the dictionaries and the citations are i18n's: tests/i18n_test.cpp.)
+ * their judging, the order of coupling and uncoupling, and the texts the
+ * tasks are shown with.  (The links of the citations are checked in tests/i18n_test.cpp:
+ * theCitations and textsPlaceholdersFallback.)
  */
 #include <algorithm>
 #include <cmath>
@@ -13,6 +14,8 @@
 
 #include "game/ce.h"
 #include "game/nav.h"
+#include "i18n/index.h"
+#include "i18n/violations.h"
 #include "tests/vehicle_harness.h"
 
 using namespace fs;
@@ -215,6 +218,14 @@ void couplingInOrder() {
   s.speed = 0;
   FS_OK(tick().state == "done");
   FS_OK(p.done.size() == COUPLING_STEPS.size());
+  // the test knows every step on foot: the catalogue's steps on foot are exactly the ones done above
+  std::vector<std::string> onFoot = {"uBrake", "uChocks", "uLeg", "uRed", "uYellow", "uCable", "uOpen", "cCheck", "cHeight", "cLocked", "cYellow", "cRed", "cCable", "cLeg", "cChocks", "cBrake", "cLights"};
+  std::vector<std::string> acts;
+  for (const CouplingStep& c : COUPLING_STEPS)
+    if (c.kind == "act") acts.push_back(c.id);
+  std::sort(onFoot.begin(), onFoot.end());
+  std::sort(acts.begin(), acts.end());
+  FS_OK(acts == onFoot);
 }
 
 void order() {
@@ -261,6 +272,52 @@ void lessons() {
   FS_OK(truck.size() == 4 && truck[0]->id == "ceCouple" && truck[1]->id == "ceCorner" && truck[2]->id == "ceRamp" && truck[3]->id == "ceExam");
   FS_OK(truck[3]->kind == "exam" && truck[3]->tasks && (*truck[3]->tasks == std::vector<std::string>{"couple", "corner", "ramp"}));
   FS_OK(truck[3]->targets.size() >= 4);
+  // the yard lessons each have their one task
+  FS_OK(truck[0]->kind == "yard" && truck[0]->tasks && *truck[0]->tasks == std::vector<std::string>{"couple"});
+  FS_OK(truck[1]->kind == "yard" && truck[1]->tasks && *truck[1]->tasks == std::vector<std::string>{"corner"});
+  FS_OK(truck[2]->kind == "yard" && truck[2]->tasks && *truck[2]->tasks == std::vector<std::string>{"ramp"});
+  for (const LessonDef& l : LESSONS) {
+    // every lesson has its title and introduction in English and German
+    for (const char* code : {"en", "de"}) {
+      const Dict* d = dictOf(code);
+      FS_OK(d != nullptr);
+      ok(d->find("lesson." + l.id + ".title") && !d->find("lesson." + l.id + ".title")->empty(), std::string(code) + ": lesson." + l.id + ".title");
+      ok(d->find("lesson." + l.id + ".intro") && !d->find("lesson." + l.id + ".intro")->empty(), std::string(code) + ": lesson." + l.id + ".intro");
+    }
+    // a lesson's yard tasks are tasks the yard has a layout for (taskLayout falls back to the coupling pad for any other word)
+    if (l.tasks)
+      for (const std::string& t : *l.tasks) ok(t == "couple" || t == "corner" || t == "ramp", l.id + ": task " + t);
+  }
+  // the car keeps its first lesson; the routes are for all vehicles, the test drive on the road for all but the truck with
+  // its trailer (it has its own, with the yard), the motorway for all but the tractor
+  const auto notFor = [](const LessonDef& l, const VehicleKind& v) { return l.notFor && has(*l.notFor, v); };
+  FS_OK(std::any_of(LESSONS.begin(), LESSONS.end(), [](const LessonDef& l) { return l.vehicle == "car" && l.kind == "basics"; }));
+  FS_OK(std::any_of(LESSONS.begin(), LESSONS.end(), [&](const LessonDef& l) { return l.kind == "exam" && !l.vehicle && notFor(l, "truck"); }));
+  FS_OK(std::any_of(LESSONS.begin(), LESSONS.end(), [&](const LessonDef& l) { return l.id == "motorway" && notFor(l, "tractor"); }));
+  FS_OK(std::any_of(LESSONS.begin(), LESSONS.end(), [](const LessonDef& l) { return !l.vehicle && l.kind == "route"; }));
+}
+
+void texts() {
+  test("every step of the coupling catalogue, every task and every fault has its texts");
+  const std::vector<std::string> faults = {"ceLine", "ceCorrections", "ceRamp", "ceSecure", "ceAir", "ceOpen", "ceLocked", "ceRelease", "ceLights", "ceHeight", "ceFast", "truckRightTurn", "truckSpeed"};
+  const auto text = [](const Dict& d, const std::string& key) { return d.find(key) && !d.find(key)->empty(); };
+  for (const char* code : {"en", "de"}) {
+    const Dict* d = dictOf(code);
+    FS_OK(d != nullptr);
+    for (const CouplingStep& step : COUPLING_STEPS) {
+      const std::string key = (step.kind == "act" ? "ce.step." : "ce.do.") + step.id;
+      ok(text(*d, key), std::string(code) + ": " + key);
+    }
+    for (const char* task : {"corner", "ramp"}) ok(text(*d, std::string("ce.do.") + task), std::string(code) + ": ce.do." + task);
+    for (const std::string& id : faults) {
+      ok(text(*d, "v." + id + ".title"), std::string(code) + ": v." + id + ".title");
+      ok(text(*d, "v." + id + ".why"), std::string(code) + ": v." + id + ".why");
+      ok(VIOLATION_REFS.find(id) && !VIOLATION_REFS.find(id)->empty(), id + ": its citation");
+    }
+  }
+  // the faults the catalogue itself names
+  for (const CouplingStep& step : COUPLING_STEPS)
+    if (!step.why.empty()) ok(has(faults, step.why), step.id + ": " + step.why);
 }
 
 void wholeRun() {
@@ -358,6 +415,7 @@ int main() {
   couplingInOrder();
   order();
   lessons();
+  texts();
   wholeRun();
   chamfers();
   kerbs();

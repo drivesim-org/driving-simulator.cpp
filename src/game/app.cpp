@@ -262,7 +262,9 @@ void App::resize() {
   const double dpr = plat::devicePixelRatio();
   renderer.setPixelRatio(std::min(dpr > 0 ? dpr : 1.0, pixelRatioCap) * renderScale);
   renderer.setSize(w, h);
-  camera->aspect = static_cast<double>(w) / static_cast<double>(h > 0 ? h : 1);
+  // v23-old: a window of no width or height (minimised, not laid out) keeps the camera's last shape – an aspect of
+  // 0 made the projection 0/0 = NaN (frustum, picking and the map's view all read it), found by app_test
+  if (w > 0 && h > 0) camera->aspect = static_cast<double>(w) / static_cast<double>(h);
   camera->updateProjectionMatrix();
 }
 
