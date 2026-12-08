@@ -100,6 +100,48 @@ AttrPtr maskedFaces(const BufferAttribute& position, const BufferAttribute& inde
 
 }  // namespace
 
+namespace {
+
+/**
+ * 2.4 (N6): the mask of the tile's own measured details (render/facadedetail: one mesh per square of the tile, each
+ * in a level of detail, all of them on the same corners) – each square's index masked by itself, its whole index kept
+ * as "fdet#<square>"; `gone` is kept with the tile, so that details built later get it too.
+ */
+size_t maskDetail(LoadedTile& tile, const std::function<bool(double x, double y, double z, double nx, double ny, double nz)>& gone) {
+  tile.detailGone = gone;
+  if (!tile.detail) return 0;
+  const TileHeader& h = tile.header;
+  size_t taken = 0, square = 0;
+  for (const ObjectPtr& child : tile.detail->children) {
+    const std::shared_ptr<LOD> lod = std::dynamic_pointer_cast<LOD>(child);
+    if (!lod || lod->levels.empty()) continue;
+    const std::shared_ptr<Mesh> mesh = std::dynamic_pointer_cast<Mesh>(lod->levels[0].object);
+    const std::string name = "fdet#" + std::to_string(square++);
+    if (!mesh || !mesh->geometry || !mesh->geometry->index || !mesh->geometry->position()) continue;
+    BufferGeometry& g = *mesh->geometry;
+    auto full = std::find_if(tile.fullIndex.begin(), tile.fullIndex.end(), [&](const auto& e) { return e.first == name; });
+    if (full != tile.fullIndex.end()) {
+      g.setIndex(full->second);
+      if (!gone) tile.fullIndex.erase(full);
+    }
+    if (!gone) continue;
+    if (full == tile.fullIndex.end()) tile.fullIndex.emplace_back(name, g.index);
+    size_t out = 0;
+    // (the squares' meshes are placed so that their corners are those of the tile's other meshes: round its middle)
+    AttrPtr kept = maskedFaces(
+        *g.position(), *g.index,
+        [&](double x, double y, double z, double nx, double ny, double nz) {
+          return gone(h.cx + x * POS_XZ_SCALE, h.yBase + y * POS_Y_SCALE, h.cz + z * POS_XZ_SCALE, nx * POS_Y_SCALE * POS_XZ_SCALE, ny * POS_XZ_SCALE * POS_XZ_SCALE, nz * POS_XZ_SCALE * POS_Y_SCALE);
+        },
+        &out);
+    if (out > 0) g.setIndex(kept);
+    taken += out;
+  }
+  return taken;
+}
+
+}  // namespace
+
 AttrPtr maskedIndex(const BufferAttribute& position, const BufferAttribute& index, const std::function<bool(double x, double y, double z)>& gone, size_t* taken) {
   const size_t n = index.length() / 3;
   std::vector<uint32_t> kept;
@@ -130,6 +172,7 @@ size_t TileManager::maskFaces(const std::string& key, const std::string& layer, 
   const auto it = tiles.find(key);
   if (it == tiles.end()) return 0;
   LoadedTile& tile = *it->second;
+  if (layer == "fdet") return maskDetail(tile, gone);
   std::shared_ptr<Mesh> mesh;
   for (const ObjectPtr& child : tile.group->children) {
     if (child->name != layer) continue;
@@ -180,12 +223,11 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   // length and its height in metres – the facades' numbers, editor/tools/building.h)
   // (… and "fdet": the details of their facades – windows, doors, steps, balconies – r, g, b per corner, in the material
   // of the measured details of the map's walls: render/facadedetail.h)
-  static const MaterialPtr* detailMat = new MaterialPtr(makeDetailMaterial());
   // (lane B, R4: "pmark" – the paint of parking areas, beside the roads' own: editor/tools/parking.h)
   // (B4: "skin:<asset>" – an imported picture on the walls and roofs of buildings made anew: u, v per corner in `a8`,
   // editor/tools/building.cpp overlayRemade; its material is the picture's – render/assetmodels.h)
   const bool skin = layer.rfind("skin:", 0) == 0;
-  const MaterialPtr mat = skin ? AssetModels::get().skin(layer.substr(5)) : layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? *detailMat : nullptr;
+  const MaterialPtr mat = skin ? AssetModels::get().skin(layer.substr(5)) : layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? detailMat_ : nullptr;
   if (!mat) return false;
   const TileHeader& h = tile.header;
   // (as the tile's own meshes: whole numbers round the tile's middle – tilefmt.h POS_XZ_SCALE, POS_Y_SCALE)

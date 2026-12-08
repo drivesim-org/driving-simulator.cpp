@@ -45,6 +45,32 @@ std::optional<FarGround> parseFar(const std::vector<uint8_t>& b) {
   return f;
 }
 
+std::vector<uint8_t> packFar(const FarGround& f) {
+  const size_t count = f.w > 0 && f.h > 0 ? static_cast<size_t>(f.w) * static_cast<size_t>(f.h) : 0;
+  std::vector<uint8_t> b;
+  b.reserve(32 + count * 4);
+  for (const uint8_t c : {'F', 'A', 'R', f.buildings ? '2' : '1'}) b.push_back(c);
+  const auto put32 = [&](uint32_t v) {
+    for (int k = 0; k < 4; k++) b.push_back(static_cast<uint8_t>((v >> (k * 8)) & 255));
+  };
+  for (const int v : {f.minX, f.minZ, f.cell, f.w, f.h}) put32(static_cast<uint32_t>(v));
+  for (const double v : {f.base, f.step}) {
+    const float x = static_cast<float>(v);
+    uint32_t bits;
+    std::memcpy(&bits, &x, 4);
+    put32(bits);
+  }
+  for (size_t i = 0; i < count; i++) {
+    const uint16_t v = i < f.heights.size() ? f.heights[i] : static_cast<uint16_t>(FAR_NONE);
+    b.push_back(static_cast<uint8_t>(v & 255));
+    b.push_back(static_cast<uint8_t>(v >> 8));
+  }
+  for (size_t i = 0; i < count; i++) b.push_back(i < f.cover.size() ? f.cover[i] : 0);
+  if (f.buildings)
+    for (size_t i = 0; i < count; i++) b.push_back(i < f.buildings->size() ? (*f.buildings)[i] : 0);
+  return b;
+}
+
 int farBuilt(const FarGround& f, double x, double z) {
   if (!f.buildings) return -1;
   const std::vector<uint8_t>& buildings = *f.buildings;

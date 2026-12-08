@@ -127,6 +127,13 @@ inline std::vector<ParkedCar> parkedCars() {
  * and three bars of paint on the street (at 120, 140 and 160 east), in the mesh "mark"
  */
 inline bool built = false;
+/**
+ * (2.4, N6 – bake_stage2_test; with `built`) the houses' walls have measured details as the map's build makes them
+ * (`fdet_*`): a window on the northern wall of each house, 5 cm out of it, and a balcony out of the eastern house's
+ * southern wall (1.2 m deep); the eastern house's walls are marked as having them (`bldg_obs`); and the tile says that
+ * nothing of it stands in a lane (`clr`)
+ */
+inline bool detailed = false;
 
 /** a level rectangle (two triangles, seen from above) or an upright one between two ground points, into a mesh's corners and index */
 inline void quadInto(std::vector<int16_t>& pos, std::vector<uint16_t>& idx, const TileHeader& h, const std::array<std::array<double, 3>, 4>& corners) {
@@ -227,6 +234,21 @@ inline Bytes tileBytes(bool west) {
       sections.emplace_back("mark_pos", SectionData(SectionArray(std::move(paint))));
       sections.emplace_back("mark_idx", SectionData(SectionArray(std::move(paintIdx))));
       sections.emplace_back("mark_a8", SectionData(SectionArray(std::vector<uint8_t>(paintCorners, 0))));
+    }
+    if (built && detailed) {
+      std::vector<int16_t> pos;
+      std::vector<uint16_t> idx;
+      for (const double x0 : {243.0, 253.0}) quadInto(pos, idx, h, {{{x0, 54, 149.95}, {x0 + 2, 54, 149.95}, {x0 + 2, 52, 149.95}, {x0, 52, 149.95}}});
+      quadInto(pos, idx, h, {{{254, 53, 160}, {254, 53, 161.2}, {257, 53, 161.2}, {257, 53, 160}}});
+      std::vector<uint8_t> colours;
+      for (size_t c = 0; c < pos.size() / 3; c++)
+        for (const uint8_t v : c < 8 ? std::array<uint8_t, 3>{40, 60, 80} : std::array<uint8_t, 3>{170, 170, 165}) colours.push_back(v);
+      sections.emplace_back("fdet_pos", SectionData(SectionArray(std::move(pos))));
+      sections.emplace_back("fdet_idx", SectionData(SectionArray(std::move(idx))));
+      sections.emplace_back("fdet_a8", SectionData(SectionArray(std::move(colours))));
+      // (the eastern house: corners 20 … 39, its walls from the 24th)
+      sections.emplace_back("bldg_obs", SectionData(SectionArray(std::vector<uint32_t>{24, 16})));
+      h.clr = 1;
     }
   }
   return packTile(h, sections);

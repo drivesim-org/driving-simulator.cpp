@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <string>
 #include <unordered_set>
 
 #include "core/geom.h"
@@ -23,6 +25,20 @@ double round2(double v) { return std::round(v * 100) / 100; }
 const double ON_OUTLINE = 0.3;
 /** … and to another building's outline to be a wall the two share */
 const double SHARED = 0.08;
+/** (N6) how far a wall's measured detail (a balcony, steps) may stand out of its building's outline (m) */
+const double DETAIL_REACH = 2.5;
+
+/** (N6) the tile's own meshes of pictures on its buildings (a bake's: render/tiles.cpp addSkins) – not those made anew */
+std::vector<std::string> ownSkins(const LoadedTile& tile) {
+  std::vector<std::string> out;
+  for (const ObjectPtr& child : tile.group->children) {
+    if (child->name.rfind("skin:", 0) != 0) continue;
+    bool overlay = false;
+    for (const auto& o : tile.overlays) overlay = overlay || o.second.get() == child.get();
+    if (!overlay) out.push_back(child->name);
+  }
+  return out;
+}
 
 struct Rings {
   const std::vector<float>* pts = nullptr;
@@ -348,7 +364,7 @@ void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const
       if (b.x1 < box.x0 || b.x0 > box.x1 || b.z1 < box.z0 || b.z0 > box.z1) continue;
       others.push_back(std::move(ring));
     }
-    tiles.maskFaces(tile.key, "bldg", [&](double x, double, double z, double nx, double ny, double nz) {
+    const std::function<bool(double, double, double, double, double, double)> wall = [&](double x, double, double z, double nx, double ny, double nz) {
       if (!box.has(x, z)) return false;
       for (const std::vector<double>& ring : out) {
         const double d = toOutline(x, z, ring);
@@ -366,9 +382,40 @@ void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const
         if (d < ON_OUTLINE || pointInRing(x, z, ring)) return true;
       }
       return false;
+    };
+    tiles.maskFaces(tile.key, "bldg", wall);
+    // --- 2.4 (N6): the buildings' measured details (the tile's own `fdet`, which the game draws now) and the pictures a
+    // bake put on them (`skin:<asset>` of the tile's own) go with them.  A detail stands out of its wall (a balcony,
+    // steps, a shop's sill – up to DETAIL_REACH): it is the building's whose outline is the nearest to it. ---
+    Box near = box;
+    near.x0 -= DETAIL_REACH;
+    near.z0 -= DETAIL_REACH;
+    near.x1 += DETAIL_REACH;
+    near.z1 += DETAIL_REACH;
+    std::vector<std::vector<double>> around;
+    for (size_t i = 0; i < r.start.size(); i++) {
+      if (std::find(masked.begin(), masked.end(), i) != masked.end()) continue;
+      std::vector<double> ring = ringAt(r, i);
+      Box b;
+      b.take(ring, 0);
+      if (b.x1 < near.x0 || b.x0 > near.x1 || b.z1 < near.z0 || b.z0 > near.z1) continue;
+      around.push_back(std::move(ring));
+    }
+    const auto distance = [](double x, double z, const std::vector<double>& ring) { return pointInRing(x, z, ring) ? 0.0 : toOutline(x, z, ring); };
+    tiles.maskFaces(tile.key, "fdet", [&](double x, double, double z, double, double, double) {
+      if (!near.has(x, z)) return false;
+      double mine = 1e300;
+      for (const std::vector<double>& ring : out) mine = std::min(mine, distance(x, z, ring));
+      if (mine > DETAIL_REACH) return false;
+      for (const std::vector<double>& ring : around)
+        if (distance(x, z, ring) < mine) return false;
+      return true;
     });
+    for (const std::string& layer : ownSkins(tile)) tiles.maskFaces(tile.key, layer, wall);
   } else if (all) {
     tiles.mask(tile.key, "bldg", nullptr);
+    tiles.mask(tile.key, "fdet", nullptr);
+    for (const std::string& layer : ownSkins(tile)) tiles.mask(tile.key, layer, nullptr);
   }
   // --- the paint (the roads made anew have the paint of their old footprints masked: both hold) ---
   if (!gone.paint.empty()) {
@@ -396,7 +443,7 @@ void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const
   paintParking(tiles, set, tile);
 }
 
-bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<float>& pts, std::vector<uint16_t>& cnt, std::vector<uint8_t>& skip) {
+bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<float>& pts, std::vector<uint16_t>& cnt, std::vector<uint8_t>& skip, bool keepSwitchedOff) {
   const BakedGone gone = bakedGone(set, tile);
   bool any = false;
   for (const bool g : gone.ringsForGood) any = any || g;
@@ -418,21 +465,22 @@ bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<
   for (size_t i = 0; i < r.start.size(); i++) {
     const size_t n = (*r.cnt)[i];
     const auto at = std::find(gone.rings.begin(), gone.rings.end(), i);
+    const bool off = std::find(noColl.rings.begin(), noColl.rings.end(), i) != noColl.rings.end();  // (lane F, B3)
     const bool away = (at != gone.rings.end() && gone.ringsForGood[static_cast<size_t>(at - gone.rings.begin())]) ||
-                      std::any_of(remade.begin(), remade.end(), [&](const Remade& m) { return m.ring == i; }) ||
-                      std::find(noColl.rings.begin(), noColl.rings.end(), i) != noColl.rings.end();  // (lane F, B3)
+                      std::any_of(remade.begin(), remade.end(), [&](const Remade& m) { return m.ring == i; }) || (off && !keepSwitchedOff);
     if (!away) {
       cnt.push_back(static_cast<uint16_t>(n));
       for (size_t k = 0; k < n * 2; k++) pts.push_back((*r.pts)[r.start[i] + k]);
-      for (size_t k = 0; k < n; k++) sides.push_back(had ? ((side + k) >> 3) < had->u8.size() && (had->u8[(side + k) >> 3] & (1 << ((side + k) & 7))) != 0 : false);
+      for (size_t k = 0; k < n; k++) sides.push_back(off || (had ? ((side + k) >> 3) < had->u8.size() && (had->u8[(side + k) >> 3] & (1 << ((side + k) & 7))) != 0 : false));
     }
     side += n;
   }
   for (const Remade& m : remade) {
-    if (m.spec.p.size() < 6 || collOff(m)) continue;
+    const bool off = collOff(m);
+    if (m.spec.p.size() < 6 || (off && !keepSwitchedOff)) continue;
     cnt.push_back(static_cast<uint16_t>(m.spec.p.size() / 2));
     for (const double v : m.spec.p) pts.push_back(static_cast<float>(v));
-    for (size_t k = 0; k < m.spec.p.size() / 2; k++) sides.push_back(false);
+    for (size_t k = 0; k < m.spec.p.size() / 2; k++) sides.push_back(off);
   }
   skip.assign((sides.size() + 7) / 8, 0);
   for (size_t i = 0; i < sides.size(); i++)

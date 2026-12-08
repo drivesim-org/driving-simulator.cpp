@@ -76,7 +76,9 @@ void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const
 /**
  * The outlines the collisions are made of, without the buildings deleted for good (as the tile's
  * `collPts`, `collCnt`, `collSkip`).  False: none is deleted – the tile's own are to be used.
+ * `keepSwitchedOff` (2.4, N6 – the bake): a building whose collision a patch switched off keeps its outline, every side
+ * of it skipped (`collSkip`), so that the baked tile still knows the building by it (picking, later patches).
  */
-bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<float>& pts, std::vector<uint16_t>& cnt, std::vector<uint8_t>& skip);
+bool bakedRings(const patch::PatchSet& set, const LoadedTile& tile, std::vector<float>& pts, std::vector<uint16_t>& cnt, std::vector<uint8_t>& skip, bool keepSwitchedOff = false);
 
 }  // namespace fs::ed

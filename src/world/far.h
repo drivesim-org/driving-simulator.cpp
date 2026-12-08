@@ -35,6 +35,8 @@ struct FarGround {
 
 /** Read far.bin (already inflated); null if it is not one. */
 std::optional<FarGround> parseFar(const std::vector<uint8_t>& buf);
+/** 2.4 (N6, editor/bake.h): far.bin written (not deflated) as tools/build-far.ts writes it – "FAR2" with the buildings, "FAR1" without. */
+std::vector<uint8_t> packFar(const FarGround& f);
 
 /**
  * What kind of place a point lies in, by the buildings around it: 0 no
