@@ -15,6 +15,7 @@
  *  - the editor: the preset "busLanes" on a street of the town map – one step, the world's road and its lanes have
  *    them, undone.
  */
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -180,29 +181,31 @@ void traffic() {
   {
     Traffic traffic(*town.world, *town.lanes, signals);
     traffic.targetCount = 0;
-    const PlayerState player{.x = 1000, .y = 100, .z = 1000, .yaw = 0, .speed = 0, .length = 4.3, .width = 1.8};
+    const PlayerState player{.x = 50, .y = 100, .z = 150, .yaw = 0, .speed = 0, .length = 4.3, .width = 1.8};
     int inBus = 0;
     for (int k = 0; k < 6; k++) {
       TrafficCar* car = traffic.addCar(*other, 5);
-      for (int step = 0; step < 30 * 25 && car->lane; step++) {
+      const auto alive = [&] { return std::find(traffic.cars.begin(), traffic.cars.end(), car) != traffic.cars.end(); };
+      for (int step = 0; step < 30 * 25 && alive() && car->lane; step++) {
         traffic.update(1.0 / 30, player);
+        if (!alive()) break;
         if (car->lane && car->lane->bus) inBus++;
         if (car->conn && car->conn->to->bus) inBus++;
       }
-      traffic.removeCar(car);
+      if (alive()) traffic.removeCar(car);
     }
     CHECK(inBus == 0, "cars beside the bus lane stay out of it: %d steps in it", inBus);
   }
   {
     Traffic traffic(*town.world, *town.lanes, signals);
     traffic.targetCount = 0;
-    const PlayerState player{.x = 1000, .y = 100, .z = 1000, .yaw = 0, .speed = 0, .length = 4.3, .width = 1.8};
+    const PlayerState player{.x = 50, .y = 100, .z = 150, .yaw = 0, .speed = 0, .length = 4.3, .width = 1.8};
     TrafficCar* b = traffic.addCar(*other, 5, true);
     CHECK(b && b->bus, "a bus on the lane beside it");
     bool moved = false;
-    for (int step = 0; step < 30 * 15 && !moved; step++) {
+    for (int step = 0; step < 30 * 15 && !moved && std::find(traffic.cars.begin(), traffic.cars.end(), b) != traffic.cars.end(); step++) {
       traffic.update(1.0 / 30, player);
-      moved = b->lane == bus;
+      moved = std::find(traffic.cars.begin(), traffic.cars.end(), b) != traffic.cars.end() && b->lane == bus;
     }
     CHECK(moved, "the bus moved over into the bus lane");
   }

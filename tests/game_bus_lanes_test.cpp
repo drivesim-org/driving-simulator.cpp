@@ -14,6 +14,7 @@
  */
 #include <cmath>
 #include <cstdio>
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -263,8 +264,13 @@ int main() {
     Traffic& traffic = *game.traffic;
     traffic.clear();
     traffic.targetCount = 0;
-    const PlayerState player{.x = px + 3000, .y = 0, .z = pz + 3000, .yaw = 0, .speed = 0, .length = 4.3, .width = 1.8};
+    // (the player stands still 40 m beside the road's middle: near enough that the traffic keeps its cars, out of their way)
+    PolySample side;
+    samplePolyline(e->pl, e->len / 2, side);
+    const PlayerState player{.x = side.x + side.tz * 40, .y = side.y, .z = side.z - side.tx * 40, .yaw = 0, .speed = 0, .length = 4.3, .width = 1.8};
     const double DT = 1.0 / 30;
+    // (the traffic takes away a car that stands too long: not looked at after that)
+    const auto alive = [&](const TrafficCar* c) { return c && std::find(traffic.cars.begin(), traffic.cars.end(), c) != traffic.cars.end(); };
     {
       int inBus = 0, cars = 0;
       double went = 0;
@@ -273,19 +279,20 @@ int main() {
         if (!car) continue;
         cars++;
         double s0 = car->s;
-        for (int step = 0; step < 30 * 25 && car->lane == other; step++) {
+        for (int step = 0; step < 30 * 25 && alive(car) && car->lane == other; step++) {
           game.signals->update(DT);
           traffic.update(DT, player);
+          if (!alive(car)) break;
           if (car->lane && car->lane->bus) inBus++;
           if (car->conn && car->conn->to->bus) inBus++;
           if (car->lane == other) went = std::max(went, car->s - s0);
         }
-        for (int step = 0; step < 30 * 10; step++) {
+        for (int step = 0; step < 30 * 10 && alive(car); step++) {
           game.signals->update(DT);
           traffic.update(DT, player);
-          if (car->lane && car->lane->bus) inBus++;
+          if (alive(car) && car->lane && car->lane->bus) inBus++;
         }
-        traffic.removeCar(car);
+        if (alive(car)) traffic.removeCar(car);
       }
       std::printf("%d cars beside the bus lane, %.0f m along it at most\n", cars, went);
       CHECK(cars == 4 && went > 50, "cars drove along the lane beside it (%.0f m)", went);
@@ -295,13 +302,13 @@ int main() {
       TrafficCar* b = traffic.addCar(*other, 5, true, std::nullopt);
       CHECK(b && b->bus, "a bus on the lane beside it");
       bool moved = false;
-      for (int step = 0; b && step < 30 * 20 && !moved; step++) {
+      for (int step = 0; alive(b) && step < 30 * 20 && !moved; step++) {
         game.signals->update(DT);
         traffic.update(DT, player);
-        moved = b->lane == bus;
+        moved = alive(b) && b->lane == bus;
       }
       CHECK(moved, "the bus moved over into the bus lane");
-      if (b) traffic.removeCar(b);
+      if (alive(b)) traffic.removeCar(b);
     }
 
     std::printf("- the player\n");
