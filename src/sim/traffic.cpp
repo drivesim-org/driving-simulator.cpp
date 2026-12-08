@@ -1842,6 +1842,17 @@ double Traffic::wayYaw(TrafficCar& car, double h) {
 }
 
 bool Traffic::wayOnFree(TrafficCar& car, Lane& lane, double dist, const PlayerState& player, bool impatient) {
+  // (2.4) a crossing's light ahead on that road – before the junction, or in its mouth – that is not green: the car
+  // would wait at it on the rails.  So on the real map's Heinrich-Plett-Straße (lanes 5996/5997): the gap between the
+  // two junctions of one controller has no light of its own, the people's crossing at its far end has – a car took the
+  // gap at the red of that crossing and stood at it with its tail on the tracks, the tram behind it for a minute.
+  for (const CrossingJson& x : lane.edge->xings) {
+    if (x.k != XING_SIGNAL || !x.sc) continue;
+    const double pos = lane.dir > 0 ? x.s - lane.s0 : lane.s0 - x.s;
+    if (pos < 0) continue;
+    const int st = signals.get(*x.sc, x.g.value_or(0));
+    if (st == SIG_RED || st == SIG_RED_AMBER || st == SIG_AMBER) return false;
+  }
   if (!lane.to || !lane.armTo) return true;
   const Node& node = *lane.to;
   const Arm& arm = *lane.armTo;
