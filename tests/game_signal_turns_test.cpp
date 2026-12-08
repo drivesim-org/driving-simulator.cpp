@@ -170,6 +170,14 @@ int main() {
           if (b.dataset("turn") == "1") press = b;
     CHECK(press && press.textContent() == "Left" && press.getAttribute("aria-pressed") == "false", "the approach's \"Left\" on the screen");
     if (!press) return 1;
+    {
+      const std::vector<ed::Phase> ph = ed::phasesOf(ed.selected->record);
+      const int gs = ed::groupsOf(ed.selected->record);
+      const int free = ed::freeGroup(world, sc, ph, gs);
+      std::string with;
+      for (const ed::Phase& x : ed::withTurnGroup(ph, gs, own, free, 8)) with += x.s + " ";
+      std::printf("before: record %s\n  groups %d, free %d, the arm's turn lamps %d %d %d, with the arrow: %s\n", ed.selected->record.stringify().substr(0, 400).c_str(), gs, free, p.from->turnLamp[0], p.from->turnLamp[1], p.from->turnLamp[2], with.c_str());
+    }
     press.click();
     for (int i = 0; i < 600 && ed.netBusy > 0; i++) picture();
     plat::native::wait(ed.settled());
