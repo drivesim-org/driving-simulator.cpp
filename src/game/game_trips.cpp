@@ -26,6 +26,7 @@
 #include "audio/audio.h"
 #include "core/date.h"
 #include "core/geom.h"
+#include "world/routeoverlay.h"
 #include "core/js.h"
 #include "core/task.h"
 #include "game/address.h"
@@ -164,7 +165,7 @@ std::function<bool(const Lane& l)> Game::usableLane() {
   if (app.map->pieces) {
     const NetIndex* index = netIndex.get();
     if (!index) return nullptr;
-    return [index](const Lane& l) { return index->main[static_cast<size_t>(wayOf(l))] == 1; };
+    return [index](const Lane& l) { return static_cast<size_t>(wayOf(l)) < index->main.size() && index->main[static_cast<size_t>(wayOf(l))] == 1; };  // (a road drawn in the editor: main once the network had it – Game::editorRoadsCame)
   }
   if (!mainSet) mainSet = mainNetwork(*app.world, *lanes);
   const std::unordered_set<int>* set = &*mainSet;
@@ -202,6 +203,13 @@ int Game::edgeNear(double x, double z) {
   if (index) {
     std::optional<NetSpot> hit = index->nearest(x, z, 150, [index](int e) { return index->main[static_cast<size_t>(e) * 2] == 1 || index->main[static_cast<size_t>(e) * 2 + 1] == 1; });
     if (!hit) hit = index->nearest(x, z, 150);
+    // (2.4, lane x – N1: a road the editor made or changed is in no index of the whole map – the loaded world's road
+    // there, if it is one of those and nearer: the trip goes onto the new motorway, not to the street beside it)
+    if (routeOverlay && app.world->nearestRoad(x, z, 60, 0, this->hit) && this->hit.edge && routeOverlay->has(this->hit.edge->id)) {
+      PolyProjection p;
+      projectOnPolyline(this->hit.edge->pl, x, z, p);
+      if (!hit || std::sqrt(p.d2) < hit->d) return this->hit.edge->id;
+    }
     if (hit) return hit->edge;
   }
   if (app.map->ready(x, z, 120)) return app.world->nearestRoad(x, z, 60, 0, this->hit) && this->hit.edge ? this->hit.edge->id : -1;

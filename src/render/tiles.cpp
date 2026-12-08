@@ -6,7 +6,9 @@
 
 #include "core/js.h"
 #include "platform/plat.h"
+#include "render/assetmodels.h"
 #include "render/coveredge.h"
+#include "render/facadedetail.h"
 #include "render/materials.h"
 #include "world/cover.h"
 
@@ -48,6 +50,7 @@ TileManager::TileManager(const TileGrid& grid, const std::string& baseUrl, const
   structMat_ = makeStructMaterial();
   bldgMat_ = makeBuildingMaterial();
   plainMat_ = makeBuildingMaterial(true);
+  detailMat_ = makeDetailMaterial();
   group->name = "tiles";
 }
 
@@ -58,6 +61,8 @@ void TileManager::setMaterialHook(std::function<void(Material&, TileMaterialKind
   materialHook_(*structMat_, TileMaterialKind::Struct);
   materialHook_(*bldgMat_, TileMaterialKind::Building);
   materialHook_(*plainMat_, TileMaterialKind::Building);
+  // (1.7.7 hooks the details' material as the structures' one)
+  materialHook_(*detailMat_, TileMaterialKind::Struct);
 }
 
 void TileManager::setFacades(bool on) {
@@ -67,9 +72,11 @@ void TileManager::setFacades(bool on) {
   group->traverse([&](Object3D& o) {
     if (o.name == "bldg" && o.type == ObjectType::Mesh) static_cast<Mesh&>(o).material = mat;
   });
-  // the measured details of walls: only with facades
-  for (auto& kv : tiles)
+  // the measured details of walls: only with facades (built for the tiles that came without)
+  for (auto& kv : tiles) {
+    if (on && !kv.second->detailBuilt) addDetail(*kv.second);
     if (kv.second->detail) kv.second->detail->visible = on;
+  }
 }
 
 void TileManager::update(double x, double z) {
@@ -370,6 +377,8 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
   // (the facades' section is worked out from the buildings' corners when it is first asked for:
   // ask before mesh() moves the corners into the geometry – the original moves nothing)
   SectionArray* bldgA16 = data.get("bldg_a16");
+  // (walls with measured details: no window grid of the shader's – render/facadedetail)
+  if (SectionArray* styles = a8("bldg"); styles && styles->type == SectionType::U8) flagObservedWalls(&styles->u8, data.get("bldg_obs"));
   auto bldg = mesh("bldg", facades_ ? bldgMat_ : plainMat_, [&](BufferGeometry& g) {
     g.setAttribute("astyle", attrOf(a8("bldg"), 4));
     g.setAttribute("auvd", attrOf(bldgA16, 4));
@@ -378,6 +387,7 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
     bldg->castShadow = true;
     bldg->receiveShadow = true;
   }
+  addSkins(*group, data);
 
   group->matrixAutoUpdate = false;
   auto tile = std::make_unique<LoadedTile>();
@@ -387,7 +397,51 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
   tile->heights = std::move(heights);
   tile->cover = std::move(cov);
   tile->data = std::move(data);
+  if (facades_) addDetail(*tile);
   return tile;
+}
+
+void TileManager::addDetail(LoadedTile& tile) {
+  tile.detailBuilt = true;
+  tile.detail = buildFacadeDetail(tile.data, tile.header, detailMat_);
+  if (!tile.detail) return;
+  tile.detail->visible = facades_;
+  tile.group->add(tile.detail);
+  // (built after a patch masked some: the mask holds for them too)
+  if (tile.detailGone && tiles.count(tile.key)) maskFaces(tile.key, "fdet", tile.detailGone);
+}
+
+void TileManager::addSkins(Group& group, UnpackedTile& data) {
+  const TileHeader& h = data.header;
+  if (!h.skins || h.skins->empty()) return;
+  SectionArray* pos = data.get("skin_pos");
+  SectionArray* idx = data.get("skin_idx");
+  SectionArray* uv = data.get("skin_uv");
+  const SectionArray* run = data.get("skin_run");
+  if (!pos || !idx || !uv || !run || pos->type != SectionType::I16 || uv->type != SectionType::F32 || uv->size() * 3 != pos->size() * 2) return;
+  const AttrPtr position = attrOf(pos, 3);
+  const AttrPtr uvs = attrOf(uv, 2);
+  std::vector<uint32_t> all;
+  for (size_t i = 0; i < idx->size(); i++) all.push_back(static_cast<uint32_t>(idx->at(i)));
+  for (size_t s = 0; s < h.skins->size() && s * 2 + 1 < run->size(); s++) {
+    const size_t first = static_cast<size_t>(run->at(s * 2)), n = static_cast<size_t>(run->at(s * 2 + 1));
+    if (first + n > all.size() || n < 3) continue;
+    auto g = make<BufferGeometry>();
+    g->setAttribute("position", position);
+    g->setAttribute("uv", uvs);
+    g->setIndex(attr(std::vector<uint32_t>(all.begin() + static_cast<long>(first), all.begin() + static_cast<long>(first + n)), 1));
+    g->computeVertexNormals();
+    g->computeBoundingSphere();
+    // (the picture's material: render/assetmodels.h – the part's assets are known before its tiles come, patch/attach.h)
+    auto m = make<Mesh>(g, AssetModels::get().skin((*h.skins)[s]));
+    m->position.set(h.cx, h.yBase, h.cz);
+    m->scale.set(POS_XZ_SCALE, POS_Y_SCALE, POS_XZ_SCALE);
+    m->updateMatrix();
+    m->matrixAutoUpdate = false;
+    m->name = "skin:" + (*h.skins)[s];
+    m->castShadow = m->receiveShadow = true;
+    group.add(m);
+  }
 }
 
 int TileManager::coverAt(double x, double z) {

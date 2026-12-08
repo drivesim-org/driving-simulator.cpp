@@ -239,7 +239,7 @@ SectionArray decodeSection(const uint8_t* bytes, const SectionInfo& info) {
 
 FS_JSON_DEFINE(SignPost, x, y, z, yaw, s, h, big, b)
 FS_JSON_DEFINE(TileObject, k, x, y, z, yaw, p, a, s)
-FS_JSON_DEFINE(TileHeader, v, ix, iz, cx, cz, yBase, size, terrainN, terrainMin, terrainScale, coverN, signs, objects, clr, sections)
+FS_JSON_DEFINE(TileHeader, v, ix, iz, cx, cz, yBase, size, terrainN, terrainMin, terrainScale, coverN, signs, objects, clr, skins, sections)
 
 const SectionInfo* SectionMap::find(std::string_view name) const {
   for (const value_type& item : items_)

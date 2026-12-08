@@ -77,9 +77,11 @@ works on a map folder (`--map`).
 | Areas: zone, limit, built-up, lit, access, who may not use the roads, road-works rate, lights' failure rate, no trees, cover, parking | the chunks and tiles | the rules asked by place: traffic, people (the area is split) |
 | Height and cover rasters | as the applier leaves them (`hgt`, `cov`, `cedge`) | – |
 | Buildings, road paint and ground paths deleted | the masked index of the meshes; the collision rings without the deleted buildings | – |
-| Buildings changed other than deleted (moved, turned, resized, higher, new, roofs of every form, eaves, colours) – 2.4.0 | the tile's buildings' mesh: the old house masked out of its index, the house made anew appended (with its facade numbers: the section `bldg_a16`, which the tile then holds itself instead of working them out from the faces' runs); its outline among the collision rings in place of the old | a building with facade details (windows, doors, balconies, shop fronts drawn as geometry – the game does not draw a tile's own `fdet` yet), imported pictures on it (`wt`/`rt`) or its collision switched: **all** of that building's operations stay (a building is baked whole or not at all) – stage 2 (N6) |
-| Collision shapes and a thing's collision switch | – | the tile format has no record of them (the change of the thing itself is baked, the switch split off) |
-| Rails, stops, lines, services, prices, the far view | – | stage 2 / overlay |
+| Buildings changed other than deleted (moved, turned, resized, higher, new, roofs of every form, eaves, colours) – 2.4.0 | the tile's buildings' mesh: the old house masked out of its index, the house made anew appended (with its facade numbers: the section `bldg_a16`, which the tile then holds itself instead of working them out from the faces' runs); its outline among the collision rings in place of the old | – |
+| A building's facade details, pictures, collision switch – N6 | the details into `fdet_*` (the house's own measured ones masked, the new ones appended – the game draws a tile's `fdet` since 2.4.0); the pictures into `skin_*` and the header's `skins`, their assets beside the tiles; a house without collision keeps its outline with every side skipped (`collSkip`; in a tile without `clr` the outline goes) | a house with a picture whose asset the patch does not carry (not free: only its address): **all** of that house's operations stay (a building is baked whole or not at all) |
+| The far view – N6 | far.bin.gz's points round the tiles written, worked out from them as tools/build-far.ts does (height, cover, the buildings' heights) | – |
+| Collision shapes and a thing's (not a building's) collision switch | – | the tile format has no record of them (the change of the thing itself is baked, the switch split off) |
+| Rails, stops, lines, services, prices | – | stage 2 / overlay (rails: below) |
 | Game content (notes, routes, works sites, lessons …), world rules, `hide` | – | their home is the patch |
 | An operation the applier did not apply (orphaned, unsupported) | – | stays, as it would in a game |
 
@@ -89,13 +91,27 @@ works on a map folder (`--map`).
 the part and only the rest as the overlay. Round the place the patches act, they must be the same world (`proveBake`,
 `WorldShot` in src/editor/bake.h): every road and junction loaded (records as the world holds them), and for every tile the
 part holds and those round the patches' box: the signs, objects, trees, parked cars, the triangles of ground, paint,
-structures, buildings and facade details as drawn (the tile's own, masked, and those made anew – each triangle by its
-corners and their bytes), the collision rings and walls, the height and cover rasters. If they differ, nothing is written
+structures, buildings, facade details and pictures as drawn (the tile's own, masked, and those made anew – each
+triangle by its corners and their bytes), the collision rings by the sides that are in the way, the walls, the height
+and cover rasters; and (N6) the far view's points round the tiles the part writes – in the part's far.bin.gz, and
+worked out from the tiles as the game has them with the patches. If they differ, nothing is written
 and the differences are printed.
 
-## Not yet (stage 2, slice N6)
+## The export to the map's build (`patchtool to-observed`, N6)
 
-Buildings with facade details, pictures or a collision switch (2.4.0 bakes the others), rails and stops, the far view, `patchtool to-observed` (the export to the
-pipeline's lists), parts for a region's entry in map-assets' `index.json` (the port reads regions' tiles by byte range out
+```bash
+tools/t.sh patchtool to-observed --map /srv/site/map p-7kq2mz9axb.fspatch.json -o ~/driving-simulator.ts/tools/mapgen
+```
+
+writes what the patches say in the facts lists of the original's map build – `observed-roads.json` (tags by OSM way,
+nodes moved), `observed-buildings.json` (`add`, `removeAt`), `observed-facades.json`, `observed-trees.json`,
+`observed-terrain.json` – merged into those already in the folder, and prints every operation the lists cannot say
+(`LEFT …`, exit 1): those stay patches (docs/EDITOR.md 3.5 "As built (N6)").  After the next full build of the map the
+exported operations are in the map itself; the patch is then refreshed (`patchtool refresh`) and what is left of it
+applied or baked again.
+
+## Not yet
+
+Rails and stops (lane t's N3/N4: see "Rails" when it is in), parts for a region's entry in map-assets' `index.json` (the port reads regions' tiles by byte range out
 of the original's base parts – `web/parts/N.json`), the terrain conformed to a road made wider (the bake writes the heights
 as the applier leaves them; slice R5 brings raster edits).

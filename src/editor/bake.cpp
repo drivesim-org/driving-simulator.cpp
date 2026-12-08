@@ -17,10 +17,12 @@
 
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/collision.h"
 #include "editor/tools/roadregen.h"
 #include "patch/assets.h"  // (lane G, B4)
 #include "engine/engine.h"
 #include "render/tiles.h"
+#include "world/far.h"
 #include "world/grid.h"
 #include "world/netdiff.h"
 #include "world/netfile.h"
@@ -58,10 +60,11 @@ std::string notBaked(const Op& o) {
   if (o.op == "area") return "";
   const std::string& k = o.op == "add" ? o.k : o.t.k;
   if (k == "collider") return "collision shapes: the tile format has no record of them (stage 1)";
-  if (o.op == "set" && patch::collisionOnly(o.v)) return "a thing's collision switch: the tile format has no record of it (stage 1)";
-  // (lane B, 2.4.0: buildings changed, moved, new – baked as the overlay makes them; those with facade details, pictures
-  //  or a collision switch stay whole in the rest – splitForBake)
+  // (lane B, 2.4.0: buildings changed, moved, new – baked as the overlay makes them; N6: with their facade details (the
+  //  tile's `fdet`), their pictures (`skin_*`, the assets in the part) and their collision switch (the outline kept, its
+  //  sides skipped) – one whose picture's asset cannot go into the part stays whole in the rest: splitForBake)
   if (k == "building") return "";
+  if (o.op == "set" && patch::collisionOnly(o.v)) return "a thing's collision switch: the tile format has no record of it (stage 1)";
   if (k == "wall") return o.op == "del" ? "" : "a wall's collision: stage 2 (N6)";
   if (k == "paint" || k == "path") return o.op == "del" ? "" : "only deleting baked paint and paths is baked";
   if (k == "rail" || k == "stop" || k == "line" || k == "busline") return "rails, stops and lines: stage 2 (N6)";
@@ -133,13 +136,33 @@ std::shared_ptr<Mesh> ownMesh(const LoadedTile& tile, const std::string& layer) 
 std::string fileLayer(const std::string& overlay) {
   // (lane B, 2.4.0: the buildings made anew are buildings of the tile)
   if (overlay == "ground" || overlay == "mark" || overlay == "struct" || overlay == "bldg") return overlay;
+  // (N6: the details of the facades of buildings made anew are the tile's details; the pictures on them its skins)
+  if (overlay == "fdet" || overlay.rfind("skin:", 0) == 0) return overlay;
   // (the paint of parking areas is paint: the tile's own layer)
   if (overlay == "pmark") return "mark";
   return "";
 }
 
 /** the attribute of a layer's mesh that holds its bytes per corner */
-const char* byteAttr(const std::string& layer) { return layer == "struct" ? "color" : layer == "bldg" ? "astyle" : "amat"; }
+const char* byteAttr(const std::string& layer) { return layer == "struct" || layer == "fdet" ? "color" : layer == "bldg" ? "astyle" : layer.rfind("skin:", 0) == 0 ? "uv" : "amat"; }
+
+/** (N6) the meshes of the tile's own details (render/facadedetail: one per square, in levels of detail) */
+std::vector<std::shared_ptr<Mesh>> detailMeshes(const LoadedTile& tile) {
+  std::vector<std::shared_ptr<Mesh>> out;
+  if (!tile.detail) return out;
+  for (const ObjectPtr& child : tile.detail->children) {
+    const std::shared_ptr<LOD> lod = std::dynamic_pointer_cast<LOD>(child);
+    if (!lod || lod->levels.empty()) continue;
+    if (std::shared_ptr<Mesh> m = std::dynamic_pointer_cast<Mesh>(lod->levels[0].object); m && m->geometry) out.push_back(std::move(m));
+  }
+  return out;
+}
+
+bool isOverlay(const LoadedTile& tile, const Object3D* o) {
+  for (const auto& e : tile.overlays)
+    if (e.second.get() == o) return true;
+  return false;
+}
 
 uint64_t mix(uint64_t h, uint64_t v) {
   h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
@@ -150,6 +173,182 @@ std::string fmt(const char* f, double v) {
   char b[48];
   std::snprintf(b, sizeof b, f, v);
   return b;
+}
+
+}  // namespace
+
+// --- the far view (N6) ------------------------------------------------------------------------------------
+
+FarWork::FarWork(const FarGround& far, const TileGrid& grid, const std::vector<std::string>& around) : f(far), g(grid) {
+  // the points within half a cell of the tiles (a building's corner counts for the point it is nearest to), in a tile
+  // of the map (where none is, tools/build-far.ts filled the ground in from the nearest: that stays)
+  if (f.cell <= 0 || g.size <= 0) return;
+  const double half = f.cell / 2.0;
+  for (const std::string& key : around) {
+    const size_t bar = key.find('_');
+    if (bar == std::string::npos) continue;
+    const int ix = std::atoi(key.substr(0, bar).c_str()), iz = std::atoi(key.substr(bar + 1).c_str());
+    const double x0 = g.x0 + ix * g.size, z0 = g.z0 + iz * g.size;
+    const int i0 = std::max(0, static_cast<int>(std::ceil((x0 - half - f.minX) / f.cell))), i1 = std::min(f.w - 1, static_cast<int>(std::floor((x0 + g.size + half - f.minX) / f.cell)));
+    const int j0 = std::max(0, static_cast<int>(std::ceil((z0 - half - f.minZ) / f.cell))), j1 = std::min(f.h - 1, static_cast<int>(std::floor((z0 + g.size + half - f.minZ) / f.cell)));
+    for (int j = j0; j <= j1; j++)
+      for (int i = i0; i <= i1; i++) {
+        const double x = f.minX + static_cast<double>(i) * f.cell, z = f.minZ + static_cast<double>(j) * f.cell;
+        const int ti = tileIndex(x, g.x0, g.size), tj = tileIndex(z, g.z0, g.size);
+        if (g.has && !g.has(ti, tj)) continue;
+        points.insert(static_cast<size_t>(j) * static_cast<size_t>(f.w) + static_cast<size_t>(i));
+      }
+  }
+  for (const size_t k : points) {
+    const double x = f.minX + static_cast<double>(k % static_cast<size_t>(f.w)) * f.cell, z = f.minZ + static_cast<double>(k / static_cast<size_t>(f.w)) * f.cell;
+    for (const std::string& t : tilesInBox(g, {x - half - 1, z - half - 1, x + half + 1, z + half + 1})) needs.insert(t);
+  }
+}
+
+void FarWork::tile(const TileHeader& hd, const std::vector<double>& hgt, const std::vector<double>& cov, const std::vector<double>& corners) {
+  if (points.empty() || hgt.empty() || hd.terrainN < 2) return;
+  const double x0 = hd.cx - hd.size / 2, z0 = hd.cz - hd.size / 2;
+  // (tools/build-far.ts: the points inside the tile – one on its edge belongs to the tile it begins)
+  const int i0 = std::max(0, static_cast<int>(std::ceil((x0 - f.minX) / f.cell))), i1 = std::min(f.w - 1, static_cast<int>(std::floor((x0 + hd.size - f.minX - 1e-6) / f.cell)));
+  const int j0 = std::max(0, static_cast<int>(std::ceil((z0 - f.minZ) / f.cell))), j1 = std::min(f.h - 1, static_cast<int>(std::floor((z0 + hd.size - f.minZ - 1e-6) / f.cell)));
+  for (int j = j0; j <= j1; j++)
+    for (int i = i0; i <= i1; i++) {
+      const size_t k = static_cast<size_t>(j) * static_cast<size_t>(f.w) + static_cast<size_t>(i);
+      if (!points.count(k)) continue;
+      const double x = f.minX + static_cast<double>(i) * f.cell, z = f.minZ + static_cast<double>(j) * f.cell;
+      height[k] = tileGround(hd, hgt, x, z);
+      int c = 0;
+      if (hd.coverN > 0 && !cov.empty()) {
+        const int cn = hd.coverN;
+        const int ci = std::min(cn - 1, std::max(0, static_cast<int>(std::floor((x - x0) / hd.size * cn))));
+        const int cj = std::min(cn - 1, std::max(0, static_cast<int>(std::floor((z - z0) / hd.size * cn))));
+        const size_t at = static_cast<size_t>(cj) * static_cast<size_t>(cn) + static_cast<size_t>(ci);
+        c = at < cov.size() ? static_cast<int>(cov[at]) : 0;
+      }
+      cover[k] = c;
+    }
+  // the buildings: every corner of their meshes, how high above the ground it is (in tile units: x, y, z per corner)
+  for (size_t v = 0; v + 2 < corners.size(); v += 3) {
+    const double x = hd.cx + corners[v] * POS_XZ_SCALE, y = hd.yBase + corners[v + 1] * POS_Y_SCALE, z = hd.cz + corners[v + 2] * POS_XZ_SCALE;
+    const double above = y - tileGround(hd, hgt, x, z);
+    if (above < 2) continue;
+    const double i = std::round((x - f.minX) / f.cell), j = std::round((z - f.minZ) / f.cell);
+    if (i < 0 || j < 0 || i >= f.w || j >= f.h) continue;
+    const size_t k = static_cast<size_t>(j) * static_cast<size_t>(f.w) + static_cast<size_t>(i);
+    if (!points.count(k)) continue;
+    auto& b = built[k];
+    b.first++;
+    b.second += above;
+  }
+}
+
+size_t FarWork::into(FarGround& out) const {
+  size_t changed = 0;
+  for (const size_t k : points) {
+    const auto h = height.find(k);
+    if (h == height.end() || k >= out.heights.size()) continue;
+    const uint16_t v = quantised(h->second);
+    const uint8_t c = static_cast<uint8_t>(cover.count(k) ? cover.at(k) : 0);
+    if (out.heights[k] != v || (k < out.cover.size() && out.cover[k] != c)) changed++;
+    out.heights[k] = v;
+    if (k < out.cover.size()) out.cover[k] = c;
+    if (out.buildings && k < out.buildings->size()) {
+      const uint8_t b = buildingsAt(k);
+      if ((*out.buildings)[k] != b) changed++;
+      (*out.buildings)[k] = b;
+    }
+  }
+  return changed;
+}
+
+uint16_t FarWork::quantised(double v) const {
+  if (v != v || f.step <= 0) return static_cast<uint16_t>(FAR_NONE);
+  return static_cast<uint16_t>(std::max(0.0, std::min(static_cast<double>(FAR_NONE - 1), std::round((v - f.base) / f.step))));
+}
+
+uint8_t FarWork::buildingsAt(size_t k) const {
+  // (a few points – a shed, a bus shelter – are no houses)
+  const auto b = built.find(k);
+  if (b == built.end() || b->second.first < 12) return 0;
+  return static_cast<uint8_t>(std::min(255.0, std::round(b->second.second / b->second.first * 2)));
+}
+
+std::vector<std::string> FarWork::lines(const FarGround* file, const std::set<std::string>& loaded) const {
+  std::vector<std::string> out;
+  const double half = f.cell / 2.0;
+  for (const size_t k : points) {
+    const double x = f.minX + static_cast<double>(k % static_cast<size_t>(f.w)) * f.cell, z = f.minZ + static_cast<double>(k / static_cast<size_t>(f.w)) * f.cell;
+    // (only where every tile that counts for the point was there)
+    bool all = true;
+    for (const std::string& t : tilesInBox(g, {x - half - 1, z - half - 1, x + half + 1, z + half + 1})) all = all && loaded.count(t);
+    if (!all) continue;
+    std::string l = "far " + std::to_string(k) + " ";
+    if (file) {
+      if (k >= file->heights.size()) continue;
+      l += std::to_string(file->heights[k]) + " " + std::to_string(k < file->cover.size() ? file->cover[k] : 0) + " " +
+           std::to_string(file->buildings && k < file->buildings->size() ? (*file->buildings)[k] : 0);
+    } else {
+      const auto h = height.find(k);
+      if (h == height.end()) continue;
+      l += std::to_string(quantised(h->second)) + " " + std::to_string(cover.count(k) ? cover.at(k) : 0) + " " + std::to_string(f.buildings ? buildingsAt(k) : 0);
+    }
+    out.push_back(std::move(l));
+  }
+  return out;
+}
+
+namespace {
+
+/** (N6) the corners a mesh's index uses (x, y, z each, in the tile's units) */
+void usedCorners(const BufferAttribute& pos, const BufferAttribute* index, std::vector<double>& out) {
+  std::vector<bool> used(pos.length() / 3, index == nullptr);
+  if (index)
+    for (size_t k = 0; k < index->length(); k++) {
+      const size_t v = static_cast<size_t>(index->at(k));
+      if (v < used.size()) used[v] = true;
+    }
+  for (size_t v = 0; v < used.size(); v++)
+    if (used[v])
+      for (size_t c = 0; c < 3; c++) out.push_back(pos.at(v * 3 + c));
+}
+
+/** (N6) the map's far view (none: it has none) */
+Task<std::optional<FarGround>> readFarOf(MapFiles& files) {
+  std::optional<Bytes> b = co_await files.bytes("far.bin.gz");
+  if (!b) co_return std::nullopt;
+  co_return parseFar(plat::isGzip(*b) ? plat::gunzip(*b) : *b);
+}
+
+/** (N6) a tile's file into the far view's work: its heights, cover and the buildings' corners its index uses */
+void farOfFile(FarWork& work, const Bytes& file) {
+  UnpackedTile t = unpackTile(plat::isGzip(file) ? plat::gunzip(file) : file);
+  std::vector<double> corners;
+  const SectionArray* pos = t.get("bldg_pos");
+  const SectionArray* idx = t.get("bldg_idx");
+  if (pos && idx) {
+    std::vector<bool> used(pos->size() / 3, false);
+    for (size_t k = 0; k < idx->size(); k++)
+      if (const size_t v = static_cast<size_t>(idx->at(k)); v < used.size()) used[v] = true;
+    for (size_t v = 0; v < used.size(); v++)
+      if (used[v])
+        for (size_t c = 0; c < 3; c++) corners.push_back(pos->at(v * 3 + c));
+  }
+  work.tile(t.header, numbers(t.get("hgt")), numbers(t.get("cov")), corners);
+}
+
+/** (N6) a loaded tile into the far view's work: as the game has it now – its rasters, the buildings drawn (its own as masked, those made anew) */
+void farOfLoaded(FarWork& work, LoadedTile& tile) {
+  std::vector<double> corners;
+  for (const ObjectPtr& child : tile.group->children) {
+    if (child->name != "bldg") continue;
+    const auto m = std::dynamic_pointer_cast<Mesh>(child);
+    if (!m || !m->geometry || !m->geometry->position()) continue;
+    usedCorners(*m->geometry->position(), m->geometry->index.get(), corners);
+  }
+  const size_t cells = tile.header.coverN > 0 ? static_cast<size_t>(tile.header.coverN) * static_cast<size_t>(tile.header.coverN) : 0;
+  std::vector<double> cov = numbers(tile.data.get("cov"), cells);
+  const size_t n = tile.header.terrainN > 0 ? static_cast<size_t>(tile.header.terrainN) * static_cast<size_t>(tile.header.terrainN) : 0;
+  work.tile(tile.header, numbers(tile.data.get("hgt"), n), cov, corners);
 }
 
 }  // namespace
@@ -317,7 +516,9 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
     std::vector<float> pts;
     std::vector<uint16_t> cnt;
     std::vector<uint8_t> skip;
-    if (bakedRings(set, tile, pts, cnt, skip)) {
+    // (N6: a building whose collision is switched off keeps its outline, its sides skipped – where the game reads the
+    //  skipped sides: in a tile whose header says nothing stands in a lane, game.cpp onTile; else it goes)
+    if (bakedRings(set, tile, pts, cnt, skip, h.clr && *h.clr)) {
       const SectionArray* q = u.get("collQ");
       std::vector<double> v(pts.size());
       for (size_t i = 0; i + 1 < pts.size(); i += 2) {
@@ -352,9 +553,9 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
     if (o.second && o.second->geometry && o.second->geometry->index && o.second->geometry->index->length() > 0) made.push_back(o.first);
   for (const std::string& m : made)
     if (fileLayer(m).empty() && why) *why += (why->empty() ? "" : "; ") + ("the layer '" + m + "' made anew cannot be written into a tile (stage 2)");
-  for (const std::string layer : {"ground", "mark", "struct", "bldg"}) {
+  for (const std::string layer : {"ground", "mark", "struct", "bldg", "fdet"}) {
     bool masked = false;
-    for (const auto& f : tile.fullIndex) masked = masked || f.first == layer;
+    for (const auto& f : tile.fullIndex) masked = masked || f.first == layer || (layer == "fdet" && f.first.rfind("fdet#", 0) == 0);
     std::vector<std::shared_ptr<Mesh>> extra;
     for (const auto& o : tile.overlays)
       if (fileLayer(o.first) == layer && o.second && o.second->geometry && o.second->geometry->index && o.second->geometry->index->length() > 0) extra.push_back(o.second);
@@ -368,6 +569,11 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
       idx.reserve(i.length());
       for (size_t k = 0; k < i.length(); k++) idx.push_back(i.at(k));
     }
+    // (N6: the tile's own details are its squares' meshes, all on the corners of `fdet_pos`)
+    if (layer == "fdet")
+      for (const std::shared_ptr<Mesh>& m : detailMeshes(tile))
+        if (m->geometry->index)
+          for (size_t k = 0; k < m->geometry->index->length(); k++) idx.push_back(m->geometry->index->at(k));
     for (const std::shared_ptr<Mesh>& m : extra) {
       const BufferGeometry& g = *m->geometry;
       const AttrPtr p = g.getAttribute("position"), a = g.getAttribute(byteAttr(layer));
@@ -398,6 +604,56 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
     }
     replace(layer + "_idx", coded(layer + "_idx", typed(pos.size() / 3 <= 65536 ? SectionType::U16 : SectionType::U32, idx)));
     changed = true;
+  }
+  // (N6) the pictures on the buildings: the tile's own (masked) and those made anew, each asset's triangles a run of
+  // `skin_idx` – the corners each one uses, with their u, v (render/tiles.cpp addSkins reads them)
+  {
+    std::map<std::string, std::vector<std::shared_ptr<Mesh>>> skins;
+    bool any = false;
+    for (const ObjectPtr& child : tile.group->children) {
+      if (child->name.rfind("skin:", 0) != 0) continue;
+      const bool overlay = isOverlay(tile, child.get());
+      any = any || overlay;
+      if (const auto m = std::dynamic_pointer_cast<Mesh>(child); m && m->geometry && m->geometry->index) skins[child->name.substr(5)].push_back(m);
+    }
+    for (const auto& f : tile.fullIndex) any = any || f.first.rfind("skin:", 0) == 0;
+    if (any) {
+      std::vector<double> pos, uv, idx, run;
+      Json ids = Json::makeArray();
+      for (const auto& [id, meshes] : skins) {
+        const size_t first = idx.size();
+        for (const std::shared_ptr<Mesh>& m : meshes) {
+          const BufferGeometry& g = *m->geometry;
+          const AttrPtr p = g.getAttribute("position"), t = g.getAttribute("uv");
+          if (!p || !t) continue;
+          std::map<size_t, size_t> corner;
+          for (size_t k = 0; k < g.index->length(); k++) {
+            const size_t v = static_cast<size_t>(g.index->at(k));
+            auto [it, fresh] = corner.emplace(v, pos.size() / 3);
+            if (fresh) {
+              for (size_t c = 0; c < 3; c++) pos.push_back(p->at(v * 3 + c));
+              for (size_t c = 0; c < 2; c++) uv.push_back(t->at(v * 2 + c));
+            }
+            idx.push_back(static_cast<double>(it->second));
+          }
+        }
+        if (idx.size() == first) continue;
+        ids.push(Json(id));
+        run.push_back(static_cast<double>(first));
+        run.push_back(static_cast<double>(idx.size() - first));
+      }
+      if (ids.array.empty()) {
+        header.object.erase("skins");
+        for (const char* old : {"skin_pos", "skin_uv", "skin_idx", "skin_run"}) drop.insert(old);
+      } else {
+        header.set("skins", std::move(ids));
+        replace("skin_pos", SectionData(typed(SectionType::I16, pos)));
+        replace("skin_uv", SectionData(typed(SectionType::F32, uv)));
+        replace("skin_idx", SectionData(typed(SectionType::U32, idx)));
+        replace("skin_run", SectionData(typed(SectionType::U32, run)));
+      }
+      changed = true;
+    }
   }
   if (!changed) return std::nullopt;
   // the file again: its sections in their order, with what changed in their places, then the new ones
@@ -433,13 +689,21 @@ std::string buildingKey(const PatchDoc& doc, const Op& o) {
   return "b:" + o.t.tile + ":" + std::to_string(o.t.n) + ":" + (o.t.at.size() >= 2 ? jsNumberText(std::round(o.t.at[0])) + "," + jsNumberText(std::round(o.t.at[1])) : "");
 }
 
-/** does an operation give its building what stage 2 has to bake: facade details (a mesh the tile's file cannot draw yet), pictures, a collision switch? */
-bool buildingHeld(const Op& o) {
+/**
+ * (N6) does an operation give its building what the bake cannot write: a picture whose asset cannot go into the part
+ * (only one the patch carries – "in": "asset:<id>", a free licence – goes beside its tiles; patch/assets.h)?  Facade
+ * details, pictures and the collision switch are baked otherwise (2.4.0, N6).
+ */
+bool buildingHeld(const PatchDoc& doc, const Op& o) {
   if (!o.v.isObject()) return false;
-  for (const char* k : {"win", "door", "balc", "shop", "fw", "col"})
-    if (o.v.has(k) && !o.v.at(k).isNull()) return true;
-  for (const char* k : {"wt", "rt"})
-    if (o.v.at(k).isString() && !o.v.at(k).str.empty()) return true;
+  for (const char* k : {"wt", "rt"}) {
+    const Json& id = o.v.at(k);
+    if (!id.isString() || id.str.empty()) continue;
+    bool carried = false;
+    if (doc.assets.isArray())
+      for (const Json& j : doc.assets.array) carried = carried || (j.at("id").asStr() == id.str && j.at("in").asStr() == "asset:" + id.str);
+    if (!carried) return true;
+  }
   return false;
 }
 
@@ -450,16 +714,16 @@ void splitForBake(const PatchDoc& doc, PatchDoc& baked, std::vector<size_t>& bak
   rest = doc;
   baked.ops.clear();
   rest.ops.clear();
-  // (lane B, 2.4.0: a building is baked whole or not at all – one with facade details, pictures or a collision switch stays an overlay)
+  // (lane B, 2.4.0: a building is baked whole or not at all – N6: one with a picture the part cannot carry stays an overlay)
   std::set<std::string> held;
   for (const Op& o : doc.ops)
-    if (const std::string key = buildingKey(doc, o); !key.empty() && buildingHeld(o)) held.insert(key);
+    if (const std::string key = buildingKey(doc, o); !key.empty() && buildingHeld(doc, o)) held.insert(key);
   for (size_t i = 0; i < doc.ops.size(); i++) {
     const Op& o = doc.ops[i];
     if (const std::string key = buildingKey(doc, o); !key.empty() && held.count(key)) {
       rest.ops.push_back(o);
       restIndex.push_back(i);
-      restWhy.push_back("a building with facade details, imported pictures or a collision switch: stage 2 (N6)");
+      restWhy.push_back("a building with a picture whose asset the patch does not carry (not free, or only an address): it cannot go into the part");
       continue;
     }
     if (o.op == "area" && o.rule.isObject()) {
@@ -479,7 +743,7 @@ void splitForBake(const PatchDoc& doc, PatchDoc& baked, std::vector<size_t>& bak
       }
       continue;
     }
-    if (o.op == "set" && o.v.isObject() && o.v.has("col") && o.v.object.size() > 1 && notBaked(o).empty()) {
+    if (o.op == "set" && o.t.k != "building" && o.v.isObject() && o.v.has("col") && o.v.object.size() > 1 && notBaked(o).empty()) {
       // a thing changed and its collision switched: the change is baked, the switch stays
       Op a = o, b = o;
       a.v.object.erase("col");
@@ -578,12 +842,32 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
   for (const std::string& key : keys) {
     LoadedTile* tile = co_await w->loadTile(key);
     if (!tile) continue;
+    // (B3/N6: what became of the collision switches of the tile's buildings – the game reports it in onTile)
+    reportCollision(*w->set, *tile);
     std::optional<Bytes> file = co_await w->tileFile(key);
     if (!file) continue;
     std::string why;
     std::optional<Bytes> baked = bakedTile(*tile, *file, *w->set, &why);
     if (!why.empty()) r.notes.push_back("tile " + key + ": " + why);
     if (baked) tilesOut[key] = gzipBytes(*baked);
+  }
+  // (N6) the far view round the tiles written, worked out from them as the map's build works it out from all of them
+  std::map<std::string, Bytes> farOut;
+  if (!tilesOut.empty()) {
+    std::optional<FarGround> far = co_await readFarOf(*w->map->files());
+    if (far && far->cell > 0) {
+      std::vector<std::string> written;
+      for (const auto& [key, b] : tilesOut) written.push_back(key);
+      FarWork work(*far, w->map->tiles, written);
+      for (const std::string& key : work.needs) {
+        const auto it = tilesOut.find(key);
+        std::optional<Bytes> b = it != tilesOut.end() ? std::optional<Bytes>(it->second) : co_await w->tileFile(key);
+        if (b) farOfFile(work, *b);
+      }
+      FarGround now = *far;
+      r.farChanged = work.into(now);
+      if (r.farChanged > 0) farOut["far.bin.gz"] = gzipBytes(packFar(now));
+    }
   }
   // what became of every operation: applied (also over another value, or already so) – baked; the others stay
   for (size_t p = 0; p < splits.size(); p++) {
@@ -646,7 +930,7 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
     r.rest.push_back(std::move(doc));
   }
   // the chunks as applyNet made them
-  std::map<std::string, Bytes> mapsOut;
+  std::map<std::string, Bytes> mapsOut = std::move(farOut);
   for (const auto& [key, text] : w->chunkNow) {
     mapsOut["w/" + key + ".json.gz"] = gzipBytes(Bytes(text.begin(), text.end()));
     r.chunksWritten.push_back(key);
@@ -840,10 +1124,12 @@ void triangles(const BufferGeometry& g, const std::string& layer, std::vector<ui
   const AttrPtr p = g.getAttribute("position"), a = g.getAttribute(byteAttr(layer)), ix = g.index;
   if (!p || !ix) return;
   const size_t per = a ? static_cast<size_t>(a->itemSize) : 0;
+  // (a picture's u, v are fractions: to a thousandth)
+  const double scale = layer.rfind("skin:", 0) == 0 ? 1000 : 1;
   const auto corner = [&](size_t v) {
     uint64_t h = 1469598103934665603ull;
     for (size_t k = 0; k < 3; k++) h = mix(h, static_cast<uint64_t>(static_cast<int64_t>(std::llround(p->at(v * 3 + k)))));
-    for (size_t k = 0; k < per; k++) h = mix(h, static_cast<uint64_t>(std::llround(a->at(v * per + k))));
+    for (size_t k = 0; k < per; k++) h = mix(h, static_cast<uint64_t>(std::llround(a->at(v * per + k) * scale)));
     return h;
   };
   for (size_t t = 0; t + 2 < ix->length(); t += 3) {
@@ -878,12 +1164,12 @@ std::vector<std::string> tileLines(LoadedTile& tile, const PatchSet& set) {
     const auto m = std::dynamic_pointer_cast<Mesh>(child);
     if (!m || !m->geometry) continue;
     std::string layer = child->name;
-    bool overlay = false;
-    for (const auto& o : tile.overlays) overlay = overlay || o.second.get() == child.get();
-    if (overlay) layer = fileLayer(layer).empty() ? layer : fileLayer(layer);
-    if (layer != "ground" && layer != "mark" && layer != "struct" && layer != "bldg" && layer != "fdet") continue;
+    if (isOverlay(tile, child.get())) layer = fileLayer(layer).empty() ? layer : fileLayer(layer);
+    if (layer != "ground" && layer != "mark" && layer != "struct" && layer != "bldg" && layer != "fdet" && layer.rfind("skin:", 0) != 0) continue;
     triangles(*m->geometry, layer, tris[layer]);
   }
+  // (N6: the tile's own details, as the game draws them – render/facadedetail)
+  for (const std::shared_ptr<Mesh>& m : detailMeshes(tile)) triangles(*m->geometry, "fdet", tris["fdet"]);
   for (auto& [layer, v] : tris) {
     // (a layer with nothing left to draw is one the tile does not have)
     if (v.empty()) continue;
@@ -900,13 +1186,26 @@ std::vector<std::string> tileLines(LoadedTile& tile, const PatchSet& set) {
     if (!bakedRings(set, tile, pts, cnt, skip)) {
       if (const SectionArray* p = tile.data.get("collPts")) pts = p->f32;
       if (const SectionArray* c = tile.data.get("collCnt")) cnt = c->u16;
+      if (const SectionArray* k = tile.data.get("collSkip"); k && k->type == SectionType::U8) skip = k->u8;
     }
+    // (each ring by the sides that are in the way – a side skipped is none – in a tile whose header says nothing of
+    //  it stands in a lane; else, as the game takes them then, every side: game.cpp onTile)
+    const bool skips = h.clr && *h.clr;
     size_t o = 0;
     for (const uint16_t n : cnt) {
       std::string ring = "ring";
-      for (size_t k = 0; k < static_cast<size_t>(n) * 2 && o + k < pts.size(); k++) ring += fmt(" %.2f", pts[o + k]);
+      bool some = false;
+      for (size_t i = 0; i < n && o + i * 2 + 1 < pts.size(); i++) {
+        const size_t side = o / 2 + i;
+        if (skips && (side >> 3) < skip.size() && (skip[side >> 3] & (1 << (side & 7))) != 0) {
+          ring += " -";
+          continue;
+        }
+        ring += fmt(" %.2f", pts[o + i * 2]) + fmt(",%.2f", pts[o + i * 2 + 1]);
+        some = true;
+      }
       o += static_cast<size_t>(n) * 2;
-      l.push_back(ring);
+      if (some) l.push_back(ring);
     }
     const SectionArray* seg = tile.data.get("collSeg");
     std::vector<float> walls = seg && seg->type == SectionType::F32 ? seg->f32 : std::vector<float>();
@@ -934,16 +1233,29 @@ std::vector<std::string> tileLines(LoadedTile& tile, const PatchSet& set) {
 
 }  // namespace
 
-Task<WorldShot> shootWorld(BakeWorld& w, std::vector<std::string> keys) {
+Task<WorldShot> shootWorld(BakeWorld& w, std::vector<std::string> keys, std::vector<std::string> farAround, FarFrom farFrom) {
   WorldShot s;
   for (const Edge* e : w.map->world.allEdges) s.net.push_back(edgeLine(*e));
   for (const Node* n : w.map->world.allNodes) s.net.push_back("node " + std::to_string(n->id) + " " + jsonText(w.map->world.nodeRecord(*n)));
   std::sort(s.net.begin(), s.net.end());
+  std::optional<FarGround> far;
+  if (farFrom != FarFrom::None && !farAround.empty()) far = co_await readFarOf(*w.map->files());
+  std::unique_ptr<FarWork> work;
+  if (far) work = std::make_unique<FarWork>(*far, w.map->tiles, farAround);
+  std::set<std::string> loaded;
   for (const std::string& key : keys) {
     LoadedTile* tile = co_await w.loadTile(key);
     if (!tile) continue;
     s.tiles[key] = tileLines(*tile, *w.set);
+    loaded.insert(key);
+    if (work && farFrom == FarFrom::Tiles && work->needs.count(key)) farOfLoaded(*work, *tile);
   }
+  // (a tile the map does not have counts as there)
+  if (work)
+    for (const std::string& t : work->needs)
+      if (!loaded.count(t) && !(co_await w.map->files()->bytes(tilePath(t)))) loaded.insert(t);
+  if (work) s.far = work->lines(farFrom == FarFrom::File ? &*far : nullptr, loaded);
+  std::sort(s.far.begin(), s.far.end());
   co_return s;
 }
 
@@ -960,6 +1272,7 @@ std::string shotDiff(const WorldShot& a, const WorldShot& b, size_t max) {
       if (n++ < max) out += where + " only in the second: " + l.substr(0, 300) + "\n";
   };
   lines("network", a.net, b.net);
+  lines("far view", a.far, b.far);
   std::set<std::string> keys;
   for (const auto& e : a.tiles) keys.insert(e.first);
   for (const auto& e : b.tiles) keys.insert(e.first);
@@ -1038,12 +1351,28 @@ Task<std::string> proveBake(std::shared_ptr<MapFiles> files, std::vector<std::sh
     keys.assign(k.begin(), k.end());
     a = co_await shootWorld(*w, keys);
   }
+  if (result.farChanged > 0) {
+    // (N6) the far view: the part's is what the map's build would work out from its tiles – the tiles with what was
+    // baked, not with what stays an overlay (the far view does not follow overlays)
+    std::vector<std::shared_ptr<const PatchDoc>> baked;
+    for (const auto& d : patches) {
+      auto b = std::make_shared<PatchDoc>();
+      PatchDoc rest;
+      std::vector<size_t> bi, ri;
+      std::vector<std::string> why;
+      splitForBake(*d, *b, bi, rest, ri, why);
+      baked.push_back(std::move(b));
+    }
+    std::shared_ptr<BakeWorld> w = co_await BakeWorld::open(files, baked);
+    co_await w->loadAround(cx, cz, radius);
+    a.far = (co_await shootWorld(*w, keys, result.tilesWritten, FarFrom::Tiles)).far;
+  }
   {
     // the map with the part, what was left as the overlay
     std::vector<std::shared_ptr<const PatchDoc>> rest(result.rest.begin(), result.rest.end());
     std::shared_ptr<BakeWorld> w = co_await BakeWorld::open(filesWithPart(files, result), rest);
     co_await w->loadAround(cx, cz, radius);
-    b = co_await shootWorld(*w, keys);
+    b = co_await shootWorld(*w, keys, result.farChanged > 0 ? result.tilesWritten : std::vector<std::string>(), FarFrom::File);
     // a road is in the chunk of each of its ends: the copies the part wrote are the same as their other copies –
     // whichever chunk a game reads first, it gets the same road (lane H: a taper decided at a joint of one chunk)
     std::set<std::string> chunks(result.chunksWritten.begin(), result.chunksWritten.end());

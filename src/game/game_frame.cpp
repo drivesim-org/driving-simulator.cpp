@@ -19,6 +19,7 @@
 #include "game/forkliftplay.h"
 #include "game/beamplay.h"
 #include "game/game.h"
+#include "game/railedit.h"  // (2.4, lane t)
 #include "net/online.h"
 #include "world/fuelprices.h"
 #include "render/forklift.h"
@@ -298,6 +299,7 @@ void Game::updateLesson(double dt, PlayerState& p) {
 
 // ------------------------------------------------------------------ frame
 void Game::frame(double now) {
+  railTrace("frame: begins");  // (2.4, lane t)
   // (the port's, 2.1.3 – issue #2 item 2: "after the driving test the 3D picture stopped in the main menu, the HUD went
   //  on". 1.7.7 asks for the next picture at the end of a frame: whatever throws in one ends the loop of pictures for
   //  good – in the browser an uncaught exception leaves the page's buttons working and the picture standing. The next
@@ -508,8 +510,11 @@ void Game::frameStep(double now) {
     tiles.update(f[0], f[1]);
     props->update(f[0], f[1]);
     grass->update(f[0], f[1], dt);
+    railTrace("frame: the editor's");
     editorFrame();
+    railTrace("frame: visuals");
     updateVisuals(dt);
+    railTrace("frame: visuals done");
     // a crane posed as it works, the loads of its site where they are
     if (crane)
       if (CraneModel* cm = dynamic_cast<CraneModel*>(&model)) crane->render(*cm, time, state == "drive" && !walker);
@@ -584,12 +589,15 @@ void Game::frameStep(double now) {
     lap(frameTimes.scene);
     static const std::vector<WildAnimal> noAnimals;
     if (wildView) wildView->update(traffic->wild ? traffic->wild->animals : noAnimals);
+    railTrace("frame: trams drawn");  // (2.4, lane t)
     railActors->update(rail->vehicles, rail->lines);
   }
   // [stops lane] the stops, the people at the stops – around the camera (game.ts:6686)
   if (transit) transit->setRail(rail.get());
   // the lines: the trams run them (later: roadworks, crossingView, explosion – game.ts:6685)
+  railTrace("frame: lines");
   updateLines();
+  railTrace("frame: lines done");
   {
     const Vector3& cam = app.camera->position;
     // [stops lane] (the player's bus on its line, its doors open at a stop: the people there get on it like on any other – game.ts:6697)
@@ -609,7 +617,9 @@ void Game::frameStep(double now) {
         own.bus->doors = true;
         buses.push_back(&own);
       }
+      railTrace("frame: stops");
       transit->update(cam.x, cam.z, time, dt, *signals, buses);
+      railTrace("# frame: stops done");
     }
     // the roadworks and the demonstrations of the day around the camera
     if (roadworks) {

@@ -468,6 +468,8 @@ template <class Rail>
 void LevelCrossings::setRail(Rail* r) {
   if (r) rail = std::make_unique<TrainsOf<Rail>>(r);
   else rail.reset();
+  // (2.4, lane t: the tracks may come anew after an edit – the crossings of the roads as they are now first)
+  refresh();
   for (auto& c : list) findTracks(*c);
   indexTracks();
   if (r) r->hold = [this](auto& v) {

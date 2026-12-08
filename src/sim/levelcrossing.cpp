@@ -86,10 +86,13 @@ LevelCrossing* LevelCrossings::of(const CrossingJson& x) const {
 void LevelCrossings::refresh() {
   const std::vector<CrossingJson*>& all = world.crossings;
   bool changed = false;
-  // (roads that went: their installations go)
+  // (roads that went: their installations go – and (2.4, lane t) those of a road whose crossings were put in anew by an
+  //  edit: they point to the crossings the road had – they are made again of those it has now)
+  const std::unordered_set<const CrossingJson*> now(all.begin(), all.end());
   for (int i = static_cast<int>(list.size()) - 1; i >= 0; i--) {
     LevelCrossing* c = list[i].get();
-    if (world.edges[c->edgeId] == c->edge && world.allEdges.has(c->edge)) continue;
+    const bool same = std::all_of(c->xings.begin(), c->xings.end(), [&](const CrossingJson* x) { return now.count(x) > 0; });
+    if (same && world.edges[c->edgeId] == c->edge && world.allEdges.has(c->edge)) continue;
     const auto on = byEdge.find(c->edgeId);
     if (on != byEdge.end()) {
       on->second.erase(std::find(on->second.begin(), on->second.end(), c));

@@ -19,9 +19,10 @@
  *
  * Stage 1 bakes: attributes and structure of roads and junctions, signal programmes, the lists, areas' road rules,
  * cover and parking, rasters as far as the applier makes them, masks (buildings, paint and paths deleted), the roads
- * made anew.  What it cannot bake stays an overlay patch beside the part (`BakeResult::rest`): changes of buildings
- * other than deleting them, collision shapes and switches (the tile format has no record of them), rails, stops,
- * lines, services, the far view, game content (notes, prices, routes, works sites), world rules, `hide`, the areas'
+ * made anew; (2.4.0) buildings changed and new; (N6) their facade details, pictures and collision switches, the far
+ * view round the tiles written.  What it cannot bake stays an overlay patch beside the part (`BakeResult::rest`):
+ * a house with a picture whose asset cannot go into the part, collision shapes and the switches of things other than
+ * buildings (the tile format has no record of them), rails, stops, lines, services, game content (notes, prices, routes, works sites), world rules, `hide`, the areas'
  * rules that are asked by place (traffic, people) – and every operation the applier did not apply (orphaned,
  * unsupported): the game would not either.
  */
@@ -38,6 +39,7 @@
 #include "core/task.h"
 #include "patch/apply.h"
 #include "patch/format.h"
+#include "world/far.h"
 #include "world/loader.h"
 #include "world/mappart.h"
 
@@ -75,6 +77,31 @@ class BakeWorld {
   Task<LoadedTile*> loadTile(std::string key);
   /** the tile's file as it is read (with the part) */
   Task<std::optional<Bytes>> tileFile(std::string key);
+};
+
+/**
+ * 2.4 (N6): the far view (far.bin.gz, world/far.h) round some tiles worked out anew, as tools/build-far.ts works it out
+ * from the map's tiles: the height and cover of every point in them, and how tall the buildings round it are (their
+ * corners more than 2 m above the ground, each counted for the point it is nearest to).  `points`: those within half a
+ * cell of the tiles `around` (in a tile of the map); `needs`: every tile that counts for them.  Each such tile is given
+ * by `tile` (its header, heights, cover, and the corners of its buildings that are drawn – tile units).
+ */
+struct FarWork {
+  FarWork(const FarGround& far, const TileGrid& grid, const std::vector<std::string>& around);
+  const FarGround& f;
+  TileGrid g;
+  std::set<size_t> points;
+  std::set<std::string> needs;
+  std::map<size_t, double> height;
+  std::map<size_t, int> cover;
+  std::map<size_t, std::pair<uint32_t, double>> built;
+  void tile(const TileHeader& header, const std::vector<double>& hgt, const std::vector<double>& cov, const std::vector<double>& corners);
+  /** the points worked out written into a far view (of the same grid): how many values changed */
+  size_t into(FarGround& out) const;
+  /** the points as lines of text (the proof) – those worked out, or those of `file` – where every tile that counts for one is in `loaded` */
+  std::vector<std::string> lines(const FarGround* file, const std::set<std::string>& loaded) const;
+  uint16_t quantised(double height) const;
+  uint8_t buildingsAt(size_t point) const;
 };
 
 /** The tiles a box (minX, minZ, maxX, maxZ) reaches into, by key. */
@@ -118,6 +145,8 @@ struct BakeResult {
   /** the tiles and chunks it holds that the bake wrote (beside those taken over from the part it was baked over) */
   std::vector<std::string> tilesWritten, chunksWritten;
   bool netDiff = false;
+  /** (N6) how many values of the far view's points the part changed (its far.bin.gz: 0 none written) */
+  size_t farChanged = 0;
   /** notes for the admin (one line each) */
   std::vector<std::string> notes;
   /** the part as a tar */
@@ -146,9 +175,16 @@ std::vector<double> patchesBox(const std::vector<std::shared_ptr<const patch::Pa
 struct WorldShot {
   std::vector<std::string> net;
   std::map<std::string, std::vector<std::string>> tiles;
+  /** (N6) the far view's points round `farAround` */
+  std::vector<std::string> far;
 };
-/** The shot of an opened map: the roads and junctions loaded, and the tiles `keys` (each loaded alone). */
-Task<WorldShot> shootWorld(BakeWorld& w, std::vector<std::string> keys);
+/** Where a shot's far view comes from (N6): none; the tiles as the game has them (what a bake would write); the map's far.bin.gz. */
+enum class FarFrom { None, Tiles, File };
+/**
+ * The shot of an opened map: the roads and junctions loaded, and the tiles `keys` (each loaded alone); (N6) the far
+ * view's points round the tiles `farAround`, as `far` says.
+ */
+Task<WorldShot> shootWorld(BakeWorld& w, std::vector<std::string> keys, std::vector<std::string> farAround = {}, FarFrom far = FarFrom::None);
 /** The lines in which two shots differ ("" when they are the same), at most `max` of them. */
 std::string shotDiff(const WorldShot& a, const WorldShot& b, size_t max = 20);
 /**

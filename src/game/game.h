@@ -104,6 +104,7 @@ class Navigator;
 class Outdoors;
 class NetIndex;
 class RouteOverlay;
+struct RailEditState;  // (2.4, lane t)
 class ParkedCarRenderer;
 class PedLightRenderer;
 struct PedPole;
@@ -1352,6 +1353,9 @@ class Game {
   /** The big map, opened at a sign: centred on it, its marker, its place panel (`title`: the sign's name). */
   void signOnMap(double x, double z, const std::string& title);
   // --- end v223/b ---
+  // --- 2.4, lane t: rails, stops and lines changed by patches (game/railedit.h) ---
+  std::shared_ptr<RailEditState> railEdit;
+  // --- end lane t ---
 };
 
 }  // namespace fs

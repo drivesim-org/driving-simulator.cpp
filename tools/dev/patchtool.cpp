@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// LINK: patch world core platform geo
 /**
  * The admin's tool for the world editor's patches (docs/EDITOR.md 3.4–3.6):
  *
@@ -22,6 +21,12 @@
  *                                                       what is not found keeps its ref (exit 1 if anything is orphaned)
  *   patchtool convert IN OUT                            *.json: the readable form; anything else: the container
  *   patchtool describe FILE                             works out box, tiles, chunks and needs, writes it back
+ *   patchtool to-observed [--map DIR] FILE… [-o DIR]    2.4 (N6): the patches as the facts lists of the map's build
+ *                                                       (observed-roads/-buildings/-facades/-trees/-terrain.json,
+ *                                                       editor/observed.h) into DIR (default: here) – merged into the
+ *                                                       lists already there; what they cannot say is printed (exit 1
+ *                                                       if anything is left).  --map: the map the patches were made on
+ *                                                       (the tiles' grids of heights, for the terrain)
  *
  * A region of map-assets instead of a map folder: `--assets DIR --region ID` in place of `--map DIR` (DIR: the folder
  * with regions.json).  The patch is copied to the region's folder (DIR/regions/ID/patches/) and listed in the
@@ -35,12 +40,16 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "editor/observed.h"
 #include "patch/apply.h"
 #include "patch/format.h"
 #include "patch/refresh.h"
+#include "world/mappart.h"
 #include "world/tilefmt.h"
 #include "world/worldjson.h"
 
@@ -340,9 +349,53 @@ int merge(const std::vector<std::string>& files, const std::string& out, const s
   return 0;
 }
 
+/** (N6) the patches as the facts lists of the map's build, merged into those in `dir` */
+int toObserved(const std::vector<std::string>& files, const std::string& map, const std::string& dir) {
+  ed::ObservedMap m;
+  if (!map.empty())
+    m.header = [map](const std::string& key) -> std::optional<TileHeader> {
+      Bytes b;
+      if (key.empty() || !readPlain(map + "/" + tilePath(key), b)) return std::nullopt;
+      try {
+        return unpackTile(std::move(b)).header;
+      } catch (const std::exception&) {
+        return std::nullopt;
+      }
+    };
+  size_t left = 0;
+  std::map<std::string, Json> lists;
+  for (const std::string& f : files) {
+    PatchDoc doc;
+    if (!load(f, doc)) return 2;
+    const ed::ObservedFiles o = ed::toObserved(doc, m);
+    std::printf("%s: %zu operation(s) into the lists\n", doc.id.c_str(), o.exported);
+    for (const std::string& l : o.left) std::printf("  LEFT %s\n", l.c_str());
+    left += o.left.size();
+    for (const auto& [name, j] : o.files) lists[name] = ed::mergeObserved(name, lists[name], j);
+  }
+  for (const auto& [name, j] : lists) {
+    const std::string path = (dir.empty() ? std::string(".") : dir) + "/" + name;
+    Bytes had;
+    Json old;
+    if (readFile(path, had) && !Json::parse(std::string(had.begin(), had.end()), old)) {
+      std::fprintf(stderr, "patchtool: %s is not JSON – not written\n", path.c_str());
+      return 2;
+    }
+    const Json now = ed::mergeObserved(name, old, j);
+    const std::string text = now.stringify() + "\n";
+    if (!writeFile(path, Bytes(text.begin(), text.end()))) {
+      std::fprintf(stderr, "patchtool: cannot write %s\n", path.c_str());
+      return 2;
+    }
+    std::printf("written: %s\n", path.c_str());
+  }
+  return left > 0 ? 1 : 0;
+}
+
 int usage() {
   std::fputs("usage: patchtool apply [--force] WHERE FILE… | check WHERE FILE… | add WHERE FILE | remove WHERE ID | list WHERE |\n"
-             "                 refresh WHERE FILE [-o OUT] | merge A B … -o OUT [--title TEXT] | convert IN OUT | describe FILE\n"
+             "                 refresh WHERE FILE [-o OUT] | merge A B … -o OUT [--title TEXT] | convert IN OUT | describe FILE |\n"
+             "                 to-observed [--map DIR] FILE… [-o DIR]\n"
              "       WHERE: --map DIR (a map folder with map.json)  or  --assets DIR --region ID (regions.json of map-assets)\n",
              stderr);
   return 2;
@@ -367,6 +420,7 @@ int main(int argc, char** argv) {
   const std::string cmd = args[0];
   args.erase(args.begin());
   if (cmd == "merge" && !out.empty() && !args.empty()) return merge(args, out, title);
+  if (cmd == "to-observed" && !args.empty()) return toObserved(args, map, out);
   const bool where = !map.empty() || (!assets.empty() && !region.empty());
   if (where && (cmd == "check" || cmd == "apply" || cmd == "add" || cmd == "remove" || cmd == "list" || cmd == "refresh")) {
     Index ix;

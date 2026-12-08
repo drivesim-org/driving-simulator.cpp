@@ -25,7 +25,7 @@ RoadSource roadSource(const RouteGraph& g, const NetIndex* net, const World& wor
     r.g = &g;
     r.roadsIn = [net](double a, double b, double c, double d, const std::function<void(int)>& visit) { net->edgesInBox(a, b, c, d, visit); };
     r.course = [net](int e) -> std::optional<std::vector<double>> { return netPolyline(*net->net, e); };
-    r.usable = [net](int w) { return net->main[static_cast<size_t>(w)] == 1; };
+    r.usable = [net](int w) { return w >= 0 && static_cast<size_t>(w) < net->main.size() && net->main[static_cast<size_t>(w)] == 1; };
     return r;
   }
   RoadSource r;

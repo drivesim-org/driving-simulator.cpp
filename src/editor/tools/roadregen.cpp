@@ -9,6 +9,7 @@
 #include "world/grid.h"
 #include "worldgen/median.h"
 #include "worldgen/roadmesh.h"
+#include "worldgen/tunnel.h"
 
 namespace fs::ed {
 
@@ -295,6 +296,19 @@ void RoadRegen::after() {
         bridgeRoads_.insert(id);
       }
   }
+  // --- 2.4, lane x (N2): roads below the ground – cuttings and tunnels: their walls, tubes and portals with the
+  // bridges' structures, the terrain opened over them (worldgen/tunnel.h) ---
+  openRoads_.clear();
+  tunnels_ = gen::TunnelStats();
+  if (tiles_) {
+    const auto ground = [this](double x, double z) { return tiles_->heightAt(x, z); };
+    for (int id : edges_)
+      if (const Edge* e = world_.edges[id]; e && whole(*e) && ((e->flags & EF_TUNNEL) || gen::belowGround(*e, ground))) {
+        gen::tunnelOf(*e, *bridges_, ground, tunnels_);
+        openRoads_.insert(id);
+      }
+  }
+  // --- lane x: end ---
   // into the tiles: those that hold something now, and those that held something before
   std::set<std::string> now;
   for (int ix = gx0_; ix < gx1; ix++)
@@ -338,7 +352,21 @@ void RoadRegen::apply(const std::string& key) {
   if (!bridgeRoads_.empty()) tiles_->mask(key, "struct", [this](double x, double, double z) { return bridgeMasked(x, z); });
   else tiles_->mask(key, "struct", nullptr);
   if (b) tiles_->overlay(key, "struct", b->struct_.pos, b->struct_.idx, b->struct_.a8);
+  // (2.4, lane x – N2: the walls of the bridges and tunnels made anew stop a car as the map's own do)
+  if (walls) walls(key, b && !b->collSeg.empty() ? &b->collSeg : nullptr);
+  // (2.4, lane x – N2: the terrain opened over the roads below the ground)
+  if (!openRoads_.empty()) tiles_->mask(key, "terrain", [this](double x, double y, double z) { return terrainOpened(x, y, z); });
+  else tiles_->mask(key, "terrain", nullptr);
 }
+
+// --- 2.4, lane x (N2) ---
+bool RoadRegen::terrainOpened(double x, double y, double z) const {
+  const auto ground = [this](double gx, double gz) { return tiles_ ? tiles_->heightAt(gx, gz) : JS_NAN; };
+  for (int id : openRoads_)
+    if (const Edge* e = world_.edges[id]; e && gen::terrainOpen(*e, x, y, z, ground)) return true;
+  return false;
+}
+// --- lane x: end ---
 
 void RoadRegen::putPaint(const std::string& key, const gen::TileData* t) {
   static const std::vector<double> none;
@@ -427,6 +455,7 @@ void RoadRegen::clear() {
   made_.reset();
   bridges_.reset();
   bridgeRoads_.clear();
+  openRoads_.clear();  // (2.4, lane x)
   const std::set<std::string> all = touched_;
   touched_.clear();
   for (const std::string& key : all) apply(key);

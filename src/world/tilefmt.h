@@ -245,6 +245,13 @@ struct TileHeader {
   std::vector<TileObject> objects;
   /** 1: nothing of this tile stands in a lane – the map build saw to it (src/sim/clearlanes.ts); missing: not said */
   std::optional<int> clr;
+  /**
+   * 2.4 (N6, editor/bake.h – not in the map build's tiles): the imported pictures baked onto the tile's buildings, by
+   * their assets' ids (patch/assets.h); the section `skin_run` says which of the triangles of `skin_idx` each one has
+   * (first index, number of indices – a pair per id, in this order).  1.7.7 does not read them (it draws the
+   * buildings without the pictures).
+   */
+  std::optional<std::vector<std::string>> skins;
   SectionMap sections;
 };
 FS_JSON_DECLARE(TileHeader)

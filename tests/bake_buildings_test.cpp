@@ -8,8 +8,9 @@
  *    with a mansard roof: baked – the old house's triangles out of the tile's index, the houses made anew in its
  *    buildings' mesh with their facade numbers (`bldg_a16`), their outlines among its collision rings; nothing of it
  *    left as an overlay, and **the proof**: the map with the part is the map with the patch;
- *  - the western house given a door and a balcony (facade details – a mesh the tile's file cannot draw yet): all of
- *    that house's operations stay in the rest patch, the others are baked, and the proof holds again.
+ *  - the western house given a door and a balcony (facade details): 2.4.0's first round left all of that house's
+ *    operations in the rest patch; N6 bakes them – the details into the tile's own `fdet`, which the game draws –
+ *    and the proof holds again (bake_stage2_test has the rest of N6).
  */
 #include <cmath>
 
@@ -161,7 +162,7 @@ int main() {
       CHECK(moved && gone, "its outline where it stands now, not where it stood");
     }
   }
-  // --- the western house with a door and balconies: it stays an overlay, the rest is baked ---
+  // --- the western house with a door and balconies: baked too (N6), its details in the tile's `fdet` ---
   std::shared_ptr<patch::PatchDoc> q = emptyPatch("p-bldgbake2");
   {
     q->ops = p->ops;
@@ -186,9 +187,17 @@ int main() {
   std::vector<std::shared_ptr<const patch::PatchDoc>> two{q};
   const BakeResult r2 = plat::native::wait(bake(files, two, o1));
   CHECK(r2.ok, "baked (%s)", r2.error.c_str());
-  CHECK(list(r2.baked) == "0 1" && list(r2.left) == "2 3", "the western house's two operations left (%s | %s)", list(r2.baked).c_str(), list(r2.left).c_str());
-  CHECK(!r2.left.empty() && r2.left[0].why.find("facade details") != std::string::npos, "and why: %s", r2.left.empty() ? "" : r2.left[0].why.c_str());
-  CHECK(r2.rest.size() == 1 && r2.rest[0]->ops.size() == 2, "the rest patch holds them");
+  CHECK(list(r2.baked) == "0 1 2 3" && r2.left.empty() && r2.rest.empty(), "the western house's two operations baked too (%s | %s)", list(r2.baked).c_str(), list(r2.left).c_str());
+  {
+    std::shared_ptr<BakeWorld> w = plat::native::wait(BakeWorld::open(filesWithPart(files, r2), {}));
+    LoadedTile* t = plat::native::wait(w->loadTile(WEST));
+    size_t details = 0;
+    if (t && t->detail)
+      t->detail->traverse([&](Object3D& o) {
+        if (o.type == ObjectType::Mesh && static_cast<Mesh&>(o).geometry && static_cast<Mesh&>(o).geometry->index) details += static_cast<Mesh&>(o).geometry->index->length() / 3;
+      });
+    CHECK(t && t->overlays.empty() && details > 0, "its door and balcony are the tile's own details, drawn by the game (%zu triangles)", details);
+  }
   {
     const std::string diff = plat::native::wait(proveBake(files, two, r2));
     CHECK(diff.empty(), "the map with the part and the rest is the map with the patch:\n%s", diff.c_str());

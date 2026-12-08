@@ -12,6 +12,7 @@
 #include "world/cover.h"
 #include "patch/parking.h"  // (lane B, R4)
 #include "patch/terrain.h"  // (lane C, R5)
+#include "patch/transit.h"  // (2.4, lane t)
 #include "world/grid.h"
 #include "world/world.h"
 #include "world/worldjson.h"
@@ -461,6 +462,8 @@ void PatchSet::index() {
         else goneAreas.push_back({at, o.t.p});
         continue;
       }
+      // (2.4, lane t: rails, stops, lines – region files, made anew from all the operations by patch/transit.h applyTransit, which marks them)
+      if (transitKind(kind)) continue;
       // (lane B: a building or road paint deleted – baked things, taken out of the tiles' pictures by masks:
       // editor/tools/baked.h says what became of the operation when its tile comes; until then it is pending)
       // (lane B, R4: and a footpath the map's build drew into the ground – editor/tools/footpath.h)
