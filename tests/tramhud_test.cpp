@@ -181,7 +181,7 @@ int main() {
   // (2.1.2: nothing in the middle of the screen – a tablet and a phone held sideways)
   for (const auto& [W, H] : std::vector<std::pair<double, double>>{{1280, 800}, {900, 420}}) {
     for (const auto& [cls, r] : shownControls(W, H)) {
-      std::printf("  %gx%g %s: %.0f %.0f %.0f×%.0f\n", W, H, cls.c_str(), r.left, r.top, r.width, r.height);
+      std::fprintf(stderr, "  %gx%g %s: %.0f %.0f %.0f×%.0f\n", W, H, cls.c_str(), r.left, r.top, r.width, r.height);
       assert(r.right() < W * 0.3 || r.left > W * 0.7 || r.top < H * 0.12);
       assert(r.left >= 0 && r.right() <= W && r.bottom() <= H);
       // (tap targets: 44 px at least where a finger goes)
