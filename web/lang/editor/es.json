@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Dar a las carreteras que cruzan su gálibo",
   "ed.str.isClear": "Las carreteras que cruzan ya tienen su gálibo.",
   "ed.str.removeBridge": "Sin puente aquí",
-  "ed.str.removeTunnel": "Sin túnel aquí"
+  "ed.str.removeTunnel": "Sin túnel aquí",
+  "ed.wall.zoom": "Tamaño del dibujo",
+  "ed.road.lanesN": "{n} carriles por sentido",
+  "ed.sig.from.n": "Desde el norte",
+  "ed.sig.from.ne": "Desde el nordeste",
+  "ed.sig.from.e": "Desde el este",
+  "ed.sig.from.se": "Desde el sudeste",
+  "ed.sig.from.s": "Desde el sur",
+  "ed.sig.from.sw": "Desde el sudoeste",
+  "ed.sig.from.w": "Desde el oeste",
+  "ed.sig.from.nw": "Desde el noroeste"
 }

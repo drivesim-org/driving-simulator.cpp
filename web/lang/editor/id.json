@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Beri jalan yang bersilangan ruang bebasnya",
   "ed.str.isClear": "Jalan yang bersilangan sudah punya ruang bebasnya.",
   "ed.str.removeBridge": "Tanpa jembatan di sini",
-  "ed.str.removeTunnel": "Tanpa terowongan di sini"
+  "ed.str.removeTunnel": "Tanpa terowongan di sini",
+  "ed.wall.zoom": "Ukuran gambar",
+  "ed.road.lanesN": "{n} lajur per arah",
+  "ed.sig.from.n": "Dari utara",
+  "ed.sig.from.ne": "Dari timur laut",
+  "ed.sig.from.e": "Dari timur",
+  "ed.sig.from.se": "Dari tenggara",
+  "ed.sig.from.s": "Dari selatan",
+  "ed.sig.from.sw": "Dari barat daya",
+  "ed.sig.from.w": "Dari barat",
+  "ed.sig.from.nw": "Dari barat laut"
 }

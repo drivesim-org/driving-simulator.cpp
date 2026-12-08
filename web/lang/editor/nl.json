@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Kruisende wegen hun vrije hoogte geven",
   "ed.str.isClear": "De kruisende wegen hebben hun vrije hoogte al.",
   "ed.str.removeBridge": "Hier geen brug",
-  "ed.str.removeTunnel": "Hier geen tunnel"
+  "ed.str.removeTunnel": "Hier geen tunnel",
+  "ed.wall.zoom": "Grootte van de tekening",
+  "ed.road.lanesN": "{n} rijstroken per richting",
+  "ed.sig.from.n": "Uit het noorden",
+  "ed.sig.from.ne": "Uit het noordoosten",
+  "ed.sig.from.e": "Uit het oosten",
+  "ed.sig.from.se": "Uit het zuidoosten",
+  "ed.sig.from.s": "Uit het zuiden",
+  "ed.sig.from.sw": "Uit het zuidwesten",
+  "ed.sig.from.w": "Uit het westen",
+  "ed.sig.from.nw": "Uit het noordwesten"
 }

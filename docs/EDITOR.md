@@ -1014,7 +1014,9 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
   - **The wall view** (`wallView`, `tapWall`, the inspector's section "Wall view"): one wall of the house drawn flat in
     metres (CSS boxes in a box of the wall's proportions: the wall in its colour, the gable cut to the roof's line, the
     storeys, every window, door with its steps, balcony and shop front as the house will have them – `wallLayout`, the
-    code that makes them). The wall is chosen with the arrows ("Wall 2 of 4") or by "Tap a wall" and a tap on the
+    code that makes them; v24-fix3: never smaller than 18 px a metre – a storey or a column of windows a finger wide –,
+    a longer wall scrolls sideways in a frame of its own, a high one upwards, "Size of the drawing" − / + makes it up
+    to 3.4 × bigger; a tap is placed by where the drawing is on the screen, scrolled or not). The wall is chosen with the arrows ("Wall 2 of 4") or by "Tap a wall" and a tap on the
     house. A brush says what a tap on the drawing puts there: a **window** of its own (as large as the wall's windows by
     rule, its middle where tapped), a **door** (1.0 × 2.1 m; as many steps as the wall's doors have), a **balcony** on
     the storey tapped (with its door; not on the ground storey), a **shop front**, or **Remove** (what lies there goes –
@@ -1769,7 +1771,9 @@ it joins the streets it meets (they are cut there), and its line is changed as a
 tests `newroad_test`, `game_newroads_test` – real map).**
 - **New roads and motorways.**  The bar of "New road" has two kinds more – **Motorway** and **Slip road** – and, for
   every kind, **where it crosses roads**: *Junction* (as before: each road crossed is cut and joined), *Bridge over*,
-  *Tunnel under* (a motorway: over, unless chosen otherwise).  A motorway is drawn as one line; two carriageways are
+  *Tunnel under* (a motorway: over, unless chosen otherwise).  (v24-fix3: these choices are folded into one button
+  that says them – "Motorway · 2 lanes each way · Bridge over" – and unfold when it is tapped; the first place tapped
+  folds them again: unfolded, the bar took 56–64 % of a phone held upright.)  A motorway is drawn as one line; two carriageways are
   made of it (`motorwayRecord`: the map's own record of such a carriageway – A 44: lanes of 3.75 m, hard strips of
   1.5 m, no limit, `EF_DUAL`), one each way, each on its side of the line (driven on the right), 2 · 3 · 4 lanes
   (`Editor::motorwayLanes`).  A slip road (`slipRoadRecord`: class motorway link, one lane one way as drawn, 80 km/h,
@@ -2230,6 +2234,10 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     timetabled trips (`tramSchedule`), the stops' furniture and departure boards (`TransitScene`), the level
     crossings (`LevelCrossings::setRail`), the start points of the tram, the big map's tramways – in play and in the
     editor, again after each step that changes them (not while the player drives a tram: once the tram is left).
+  - (v24-fix3) While the sheet of a line, a track or a stop chosen from "Rails, stops and lines" (its list, or a tap
+    on the picture) is open, the panel folds away (`Shell::foldForSheet`); the sheet closed, it is back.  Together they
+    had covered a phone's screen.  An approach of a signal's arrow lights without a name is said by where it comes
+    from ("From the east"), not by its group's number.
   - **N3 – tracks.**  "Rails, stops and lines" in the panel More: *New track* (tram / light rail / train, overhead
     wire or not) through the places tapped – drawn smooth, a point every 5 m; an end within 4 m of a track joins it:
     at its end, or in its middle, where that track is **cut** (`split`) and the new one leaves along it (a guide point

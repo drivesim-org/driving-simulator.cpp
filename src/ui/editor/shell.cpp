@@ -97,7 +97,31 @@ void Shell::lookAt(double x, double z) {
 
 void Shell::openPanel(const std::string& name) {
   open_ = name;
+  folded_.clear();
+  openedWith_ = selectionKey();
   refresh();
+}
+
+std::string Shell::selectionKey() const {
+  const Editor& ed = *host.editor;
+  if (!ed.selected) return "";
+  const Thing& th = *ed.selected;
+  return th.kind + "\n" + th.tile + "\n" + std::to_string(th.ed) + "\n" + jsNumberText(std::round(th.x)) + " " + jsNumberText(std::round(th.z));
+}
+
+void Shell::foldForSheet() {
+  // (v24-fix3: a line, a track or a stop chosen from "Rails, stops and lines" – its sheet came up under the panel and
+  //  the two covered the screen.  The panel folds away while that sheet is open and comes back when it is closed.)
+  static const char* const FOLDING[] = {"transit"};
+  const std::string sel = selectionKey();
+  if (!open_.empty() && !sel.empty() && sel != openedWith_ && std::find(std::begin(FOLDING), std::end(FOLDING), open_) != std::end(FOLDING)) {
+    folded_ = open_;
+    open_.clear();
+  } else if (sel.empty() && open_.empty() && !folded_.empty()) {
+    open_ = folded_;
+    folded_.clear();
+    openedWith_.clear();
+  }
 }
 
 void Shell::say(const std::string& words) {
@@ -167,6 +191,7 @@ void Shell::open(double x, double y, double z) {
   on = true;
   moving = false;
   open_.clear();
+  folded_.clear();
   downs.clear();
   root.hidden(false);
   // (the words of the player's language, once they have arrived – English until then)
@@ -195,6 +220,7 @@ void Shell::close() {
 void Shell::refresh() {
   // (lane B: the other selected things as they are now)
   refreshChosen(*host.editor);
+  foldForSheet();  // (v24-fix3)
   drawBar();
   drawInspector();
   drawPanel();
@@ -225,6 +251,8 @@ void Shell::drawBar() {
   });
   const auto toggle = [this](const std::string& which) {
     open_ = open_ == which ? std::string() : which;
+    folded_.clear();
+    openedWith_ = selectionKey();
     refresh();
   };
   addBtn = barButton(open_ == "add" ? "on" : "", "add", "ed.add", [toggle] { toggle("add"); });

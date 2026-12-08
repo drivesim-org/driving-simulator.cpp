@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Дати дорогам, що перетинаються, їхній габарит",
   "ed.str.isClear": "Дороги, що перетинаються, уже мають свій габарит.",
   "ed.str.removeBridge": "Тут без мосту",
-  "ed.str.removeTunnel": "Тут без тунелю"
+  "ed.str.removeTunnel": "Тут без тунелю",
+  "ed.wall.zoom": "Розмір креслення",
+  "ed.road.lanesN": "Смуг у кожному напрямку: {n}",
+  "ed.sig.from.n": "З півночі",
+  "ed.sig.from.ne": "З північного сходу",
+  "ed.sig.from.e": "Зі сходу",
+  "ed.sig.from.se": "З південного сходу",
+  "ed.sig.from.s": "З півдня",
+  "ed.sig.from.sw": "З південного заходу",
+  "ed.sig.from.w": "Із заходу",
+  "ed.sig.from.nw": "З північного заходу"
 }

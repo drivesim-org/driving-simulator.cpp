@@ -1217,5 +1217,15 @@
   "ed.str.fix": "امنح الطرق المتقاطعة خلوصها",
   "ed.str.isClear": "للطرق المتقاطعة خلوصها بالفعل.",
   "ed.str.removeBridge": "بلا جسر هنا",
-  "ed.str.removeTunnel": "بلا نفق هنا"
+  "ed.str.removeTunnel": "بلا نفق هنا",
+  "ed.wall.zoom": "حجم الرسم",
+  "ed.road.lanesN": "عدد المسارات في كل اتجاه: {n}",
+  "ed.sig.from.n": "من الشمال",
+  "ed.sig.from.ne": "من الشمال الشرقي",
+  "ed.sig.from.e": "من الشرق",
+  "ed.sig.from.se": "من الجنوب الشرقي",
+  "ed.sig.from.s": "من الجنوب",
+  "ed.sig.from.sw": "من الجنوب الغربي",
+  "ed.sig.from.w": "من الغرب",
+  "ed.sig.from.nw": "من الشمال الغربي"
 }

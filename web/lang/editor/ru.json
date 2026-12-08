@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Дать пересекаемым дорогам их габарит",
   "ed.str.isClear": "У пересекаемых дорог уже есть их габарит.",
   "ed.str.removeBridge": "Здесь без моста",
-  "ed.str.removeTunnel": "Здесь без тоннеля"
+  "ed.str.removeTunnel": "Здесь без тоннеля",
+  "ed.wall.zoom": "Размер чертежа",
+  "ed.road.lanesN": "Полос в каждом направлении: {n}",
+  "ed.sig.from.n": "С севера",
+  "ed.sig.from.ne": "С северо-востока",
+  "ed.sig.from.e": "С востока",
+  "ed.sig.from.se": "С юго-востока",
+  "ed.sig.from.s": "С юга",
+  "ed.sig.from.sw": "С юго-запада",
+  "ed.sig.from.w": "С запада",
+  "ed.sig.from.nw": "С северо-запада"
 }

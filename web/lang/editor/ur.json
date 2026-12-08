@@ -1217,5 +1217,15 @@
   "ed.str.fix": "کاٹنے والی سڑکوں کو ان کی خالی اونچائی دیں",
   "ed.str.isClear": "کاٹنے والی سڑکوں کی خالی اونچائی پہلے سے پوری ہے۔",
   "ed.str.removeBridge": "یہاں پل نہیں",
-  "ed.str.removeTunnel": "یہاں سرنگ نہیں"
+  "ed.str.removeTunnel": "یہاں سرنگ نہیں",
+  "ed.wall.zoom": "ڈرائنگ کا سائز",
+  "ed.road.lanesN": "ہر سمت میں لین: {n}",
+  "ed.sig.from.n": "شمال سے",
+  "ed.sig.from.ne": "شمال مشرق سے",
+  "ed.sig.from.e": "مشرق سے",
+  "ed.sig.from.se": "جنوب مشرق سے",
+  "ed.sig.from.s": "جنوب سے",
+  "ed.sig.from.sw": "جنوب مغرب سے",
+  "ed.sig.from.w": "مغرب سے",
+  "ed.sig.from.nw": "شمال مغرب سے"
 }

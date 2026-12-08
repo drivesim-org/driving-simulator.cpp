@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Donner aux routes croisées leur hauteur libre",
   "ed.str.isClear": "Les routes croisées ont déjà leur hauteur libre.",
   "ed.str.removeBridge": "Pas de pont ici",
-  "ed.str.removeTunnel": "Pas de tunnel ici"
+  "ed.str.removeTunnel": "Pas de tunnel ici",
+  "ed.wall.zoom": "Taille du dessin",
+  "ed.road.lanesN": "{n} voies par sens",
+  "ed.sig.from.n": "Depuis le nord",
+  "ed.sig.from.ne": "Depuis le nord-est",
+  "ed.sig.from.e": "Depuis l’est",
+  "ed.sig.from.se": "Depuis le sud-est",
+  "ed.sig.from.s": "Depuis le sud",
+  "ed.sig.from.sw": "Depuis le sud-ouest",
+  "ed.sig.from.w": "Depuis l’ouest",
+  "ed.sig.from.nw": "Depuis le nord-ouest"
 }

@@ -1217,5 +1217,15 @@
   "ed.str.fix": "به جاده‌های متقاطع فضای آزادشان را بده",
   "ed.str.isClear": "جاده‌های متقاطع فضای آزادشان را دارند.",
   "ed.str.removeBridge": "اینجا پل نباشد",
-  "ed.str.removeTunnel": "اینجا تونل نباشد"
+  "ed.str.removeTunnel": "اینجا تونل نباشد",
+  "ed.wall.zoom": "اندازهٔ نقشه",
+  "ed.road.lanesN": "تعداد خط در هر جهت: {n}",
+  "ed.sig.from.n": "از شمال",
+  "ed.sig.from.ne": "از شمال شرقی",
+  "ed.sig.from.e": "از شرق",
+  "ed.sig.from.se": "از جنوب شرقی",
+  "ed.sig.from.s": "از جنوب",
+  "ed.sig.from.sw": "از جنوب غربی",
+  "ed.sig.from.w": "از غرب",
+  "ed.sig.from.nw": "از شمال غربی"
 }

@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Daj cestama koje se križaju njihovu slobodnu visinu",
   "ed.str.isClear": "Ceste koje se križaju već imaju svoju slobodnu visinu.",
   "ed.str.removeBridge": "Ovdje bez mosta",
-  "ed.str.removeTunnel": "Ovdje bez tunela"
+  "ed.str.removeTunnel": "Ovdje bez tunela",
+  "ed.wall.zoom": "Veličina crteža",
+  "ed.road.lanesN": "Trakova u svakom smjeru: {n}",
+  "ed.sig.from.n": "Sa sjevera",
+  "ed.sig.from.ne": "Sa sjeveroistoka",
+  "ed.sig.from.e": "S istoka",
+  "ed.sig.from.se": "S jugoistoka",
+  "ed.sig.from.s": "S juga",
+  "ed.sig.from.sw": "S jugozapada",
+  "ed.sig.from.w": "Sa zapada",
+  "ed.sig.from.nw": "Sa sjeverozapada"
 }

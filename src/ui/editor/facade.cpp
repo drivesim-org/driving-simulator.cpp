@@ -12,6 +12,7 @@
 #include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/facade.h"
+#include "platform/plat.h"
 #include "ui/editor/icons.h"
 #include "ui/editor/library.h"
 #include "ui/editor/shell.h"
@@ -21,6 +22,11 @@ namespace fs::ed {
 namespace {
 
 using dom::el;
+
+/** the wall view's least scale (px a metre: a storey of 2.9 m about 52 px, a column of windows about as wide) and how
+ *  much bigger ± makes it */
+constexpr double WALL_PX = 18;
+constexpr double WALL_ZOOM_MAX = 3.4;
 
 std::string wallMetres(double v) { return toFixed(v, std::abs(v - std::round(v)) < 1e-6 ? 0 : 1) + " m"; }
 
@@ -89,10 +95,22 @@ void drawWallView(Shell& shell, const dom::El& box) {
   double roofTop = 0;
   for (const auto& t : v.top) roofTop = std::max(roofTop, t[1]);
   const double L = std::max(0.5, v.length), H = v.height, top = H + roofTop + 0.3;
+  // (v24-fix3: never smaller than WALL_PX a metre – a storey or a column of windows a finger's width; a long wall
+  //  is wider than the sheet and scrolls sideways in its frame, a high one upwards; ± makes it bigger still)
+  things.wallZoom = std::clamp(things.wallZoom, 1.0, WALL_ZOOM_MAX);
+  if (things.wallScrollOf != static_cast<long>(wall)) {
+    things.wallScrollOf = static_cast<long>(wall);
+    things.wallScroll = 0;
+  }
+  const double least = L * WALL_PX * things.wallZoom;
+  const dom::El frameBox = el("div", "ed-wallscroll");
+  frameBox.dataset("act", "wallScroll");
   const dom::El draw = el("div", "ed-wallview");
   draw.dataset("wall", std::to_string(wall));
   draw.style("aspect-ratio", toFixed(L, 2) + " / " + toFixed(top, 2));
-  draw.style("max-width", toFixed(std::max(120.0, 220 * L / top), 0) + "px");
+  // (a short wall as before: the sheet's width at most, not higher than about 220 px – but not below the least scale)
+  draw.style("width", "max(" + toFixed(least, 0) + "px, min(100%, " + toFixed(std::max(120.0, 220 * L / top), 0) + "px))");
+  draw.style("min-width", toFixed(least, 0) + "px");
   {
     const dom::El body = piece("ed-wv-wall", 0, 0, L, H, L, top);
     body.style("background", v.colour);
@@ -140,7 +158,32 @@ void drawWallView(Shell& shell, const dom::El& box) {
       shell.say(shell.phrase(brush == "erase" ? "ed.wall.byRule" : "ed.wall.noFit"));
     }
   });
-  box.append(draw);
+  frameBox.append(draw);
+  box.append(frameBox);
+  {
+    // (where it was scrolled to: again after the redraw – once the page has laid it out)
+    ThingsUi* ui = shell.things.get();
+    frameBox.on("scroll", [ui, frameBox] { ui->wallScroll = frameBox.num("scrollLeft"); });
+    if (things.wallScroll > 0) {
+      const double at = things.wallScroll;
+      frameBox.set("scrollLeft", at);
+      plat::setTimeout([frameBox, at] {
+        if (frameBox.isConnected()) frameBox.set("scrollLeft", at);
+      }, 0);
+    }
+  }
+  // the drawing's size
+  {
+    const dom::El zoom = wallStep(shell, shell.phrase("ed.wall.zoom"), toFixed(std::round(things.wallZoom * 100), 0) + " %", "wallZoom", [&shell](int by) {
+      ThingsUi& ui = *shell.things;
+      const double was = ui.wallZoom;
+      ui.wallZoom = std::clamp(std::round(was * (by > 0 ? 1.5 : 1 / 1.5) * 100) / 100, 1.0, WALL_ZOOM_MAX);
+      // (what was in the middle of the frame stays about there)
+      ui.wallScroll *= ui.wallZoom / was;
+      shell.refresh();
+    });
+    box.append(zoom);
+  }
   if (v.party) {
     box.append(el("small", "ed-muted", shell.phrase("ed.wall.party")));
     return;

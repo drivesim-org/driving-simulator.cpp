@@ -1217,5 +1217,15 @@
   "ed.str.fix": "交わる道路に必要な空間を確保",
   "ed.str.isClear": "交わる道路には必要な空間がすでにあります。",
   "ed.str.removeBridge": "ここは橋にしない",
-  "ed.str.removeTunnel": "ここはトンネルにしない"
+  "ed.str.removeTunnel": "ここはトンネルにしない",
+  "ed.wall.zoom": "図の大きさ",
+  "ed.road.lanesN": "片側{n}車線",
+  "ed.sig.from.n": "北から",
+  "ed.sig.from.ne": "北東から",
+  "ed.sig.from.e": "東から",
+  "ed.sig.from.se": "南東から",
+  "ed.sig.from.s": "南から",
+  "ed.sig.from.sw": "南西から",
+  "ed.sig.from.w": "西から",
+  "ed.sig.from.nw": "北西から"
 }

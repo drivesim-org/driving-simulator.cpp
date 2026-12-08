@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Daj przecinanym drogom ich skrajnię",
   "ed.str.isClear": "Przecinane drogi mają już swoją skrajnię.",
   "ed.str.removeBridge": "Bez mostu tutaj",
-  "ed.str.removeTunnel": "Bez tunelu tutaj"
+  "ed.str.removeTunnel": "Bez tunelu tutaj",
+  "ed.wall.zoom": "Rozmiar rysunku",
+  "ed.road.lanesN": "Pasy w każdym kierunku: {n}",
+  "ed.sig.from.n": "Z północy",
+  "ed.sig.from.ne": "Z północnego wschodu",
+  "ed.sig.from.e": "Ze wschodu",
+  "ed.sig.from.se": "Z południowego wschodu",
+  "ed.sig.from.s": "Z południa",
+  "ed.sig.from.sw": "Z południowego zachodu",
+  "ed.sig.from.w": "Z zachodu",
+  "ed.sig.from.nw": "Z północnego zachodu"
 }

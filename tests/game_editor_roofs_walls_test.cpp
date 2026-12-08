@@ -17,6 +17,7 @@
 #include <string>
 
 #include "core/geom.h"
+#include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/building.h"
@@ -236,6 +237,44 @@ int main() {
         dom::native::dispatch(drawing, e);
         const std::optional<ed::WallView> after = ed::wallView(ed, view->wall);
         CHECK(after && after->facade.doors.size() == 1 && std::abs(after->facade.doors[0][0] - view->length / 2) < 0.05, "a door in the middle of the wall (%zu)", after ? after->facade.doors.size() : 0);
+      }
+      // (v24-fix3) a phone's finger: the drawing never smaller than 18 px a metre, in a frame of its own that scrolls
+      // (a 49 m wall had been squeezed to 348 px, its windows 4 px); "+" makes it bigger, a tap still finds its place
+      if (view) {
+        game.editorShell->refresh();
+        const dom::El frameBox = game.editorShell->inspector.querySelector(".ed-wallscroll");
+        CHECK(frameBox && frameBox.querySelector(".ed-wallview"), "the drawing in its scrolling frame");
+        const std::string least = toFixed(view->length * 18, 0) + "px";
+        dom::El d = game.editorShell->inspector.querySelector(".ed-wallview");
+        CHECK(d && d.style("min-width") == least && d.style("width").find("max(" + least) == 0, "at least 18 px a metre: %s / %s", d ? d.style("width").c_str() : "", least.c_str());
+        dom::El bigger = button(game, "wallZoom", "", "");
+        CHECK(bigger, "the drawing's size: − and +");
+        if (bigger) bigger.click();
+        CHECK(std::abs(game.editorShell->things->wallZoom - 1.5) < 1e-9, "\"+\": half as big again (%.2f)", game.editorShell->things->wallZoom);
+        game.editorShell->refresh();
+        d = game.editorShell->inspector.querySelector(".ed-wallview");
+        const std::string wider = toFixed(view->length * 18 * 1.5, 0) + "px";
+        CHECK(d && d.style("min-width") == wider, "%s wide at 150 %% (%s)", wider.c_str(), d ? d.style("min-width").c_str() : "");
+        // a tap on the drawing scrolled sideways: what is under the finger is meant – the door in the middle, taken away
+        if (d) {
+          const double Wd = view->length * 18 * 1.5;
+          double roofTop2 = 0;
+          for (const auto& t : view->top) roofTop2 = std::max(roofTop2, t[1]);
+          const double top2 = view->height + roofTop2 + 0.3, Hd = Wd * top2 / view->length;
+          dom::native::setRect(d, {-200, 100, Wd, Hd});  // (scrolled 200 px to the right)
+          game.editorShell->things->wallBrush = "erase";
+          dom::Event e;
+          e.type = "click";
+          e.clientX = -200 + Wd / 2;
+          e.clientY = 100 + Hd * (1 - 1.0 / top2);
+          dom::native::dispatch(d, e);
+          const std::optional<ed::WallView> now = ed::wallView(ed, view->wall);
+          CHECK(now && now->facade.doors.empty(), "the door under the finger taken away (%zu doors)", now ? now->facade.doors.size() : 0);
+          // (and put on again for what follows)
+          CHECK(ed::tapWall(ed, view->wall, "door", view->length / 2, 1), "the door again");
+          game.editorShell->things->wallBrush = "door";
+        }
+        game.editorShell->things->wallZoom = 1;
       }
       for (int i = 0; i < 10; i++) picture();
       made.made = overlayIndex(tile, "bldg");

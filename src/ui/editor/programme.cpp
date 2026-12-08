@@ -271,7 +271,10 @@ void ProgrammePanel::draw(const dom::El& into, const Thing& signal) {
       const dom::El name = el("label", "ed-sig-name");
       const dom::El dir = icon("up");
       dir.style("transform", "rotate(" + jsNumberText(std::round(a.bearing)) + "deg)");
-      name.append(dir, el("span", "", a.road.empty() ? std::to_string(a.group + 1) : a.road));
+      // (v24-fix3: a road without a name is said by where it comes from – its group's number said nothing)
+      static const char* const FROM[] = {"n", "ne", "e", "se", "s", "sw", "w", "nw"};
+      const int octant = static_cast<int>(std::floor(std::fmod(a.bearing + 22.5, 360.0) / 45)) & 7;
+      name.append(dir, el("span", "", a.road.empty() ? t(std::string("ed.sig.from.") + FROM[octant]) : a.road));
       row.append(name);
       const dom::El set = el("div", "ed-choices");
       for (const int turn : {static_cast<int>(TURN_LEFT), static_cast<int>(TURN_STRAIGHT), static_cast<int>(TURN_RIGHT)}) {

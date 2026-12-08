@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Kesişen yollara serbest yüksekliklerini ver",
   "ed.str.isClear": "Kesişen yolların serbest yüksekliği zaten var.",
   "ed.str.removeBridge": "Burada köprü olmasın",
-  "ed.str.removeTunnel": "Burada tünel olmasın"
+  "ed.str.removeTunnel": "Burada tünel olmasın",
+  "ed.wall.zoom": "Çizimin boyutu",
+  "ed.road.lanesN": "Her yönde {n} şerit",
+  "ed.sig.from.n": "Kuzeyden",
+  "ed.sig.from.ne": "Kuzeydoğudan",
+  "ed.sig.from.e": "Doğudan",
+  "ed.sig.from.se": "Güneydoğudan",
+  "ed.sig.from.s": "Güneyden",
+  "ed.sig.from.sw": "Güneybatıdan",
+  "ed.sig.from.w": "Batıdan",
+  "ed.sig.from.nw": "Kuzeybatıdan"
 }

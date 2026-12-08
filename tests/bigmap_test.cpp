@@ -13,6 +13,7 @@
  *
  *   tools/t.sh bigmap_test
  */
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <optional>
@@ -32,6 +33,7 @@
 #include "platform/plat.h"
 #include "tests/town.h"
 #include "ui/bigmap.h"
+#include "ui/maplayers.h"
 
 using namespace fs;
 using dom::El;
@@ -302,6 +304,38 @@ int main() {
   map.open(dom::body());
   check(map.isOpen() && dom::body().querySelector(".bm-spot").hidden(), "open again");
   map.close();
+
+  // ---- v24-fix3: a place picked for a photo (net/online.h pickOnMap) – the game's pick clears itself and
+  //  closes the map while it runs (the crash from the main menu): the map calls it on a copy, so what the
+  //  pick holds is still there when it goes on
+  {
+    // (each copy of what the pick holds says when it goes: the one that runs must not be among them)
+    static std::vector<const void*> gone;
+    struct Held {
+      ~Held() { gone.push_back(this); }
+    };
+    map.open(dom::body());
+    El c2 = dom::body().querySelector(".bigmap canvas");
+    dom::native::setRect(c2, {0, 0, W, H});
+    settle();
+    int picked = 0;
+    bool aliveAfterClear = false;
+    extraLayers.pick = [&map, &picked, &aliveAfterClear, held = Held()](double, double) {
+      const void* me = &held;
+      gone.clear();
+      extraLayers.pick = nullptr;  // (as the game's does: the pick that was asked goes …)
+      aliveAfterClear = std::find(gone.begin(), gone.end(), me) == gone.end();
+      map.close();                 // (… and the map with it)
+      picked++;
+    };
+    pointer(c2, "pointerdown", W / 2, H / 2);
+    pointer(c2, "pointerup", W / 2, H / 2);
+    settle();
+    check(picked == 1, "a tap hands the place to the pick");
+    check(aliveAfterClear, "the pick runs on, held, after it cleared itself");
+    check(!extraLayers.pick && !map.isOpen(), "the pick is done and the map closed");
+    extraLayers.pick = nullptr;
+  }
 
   if (failures) {
     std::fprintf(stderr, "bigmap_test: %d failed\n", failures);

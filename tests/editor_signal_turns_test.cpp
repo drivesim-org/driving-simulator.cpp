@@ -223,6 +223,12 @@ void editing() {
       CHECK(rows.size() == 3 && rows[2].querySelector(".ed-sig-turn"), "a row for the arrow, with its turn: %zu", rows.size());
       const std::vector<El> appr = into.querySelectorAll(".ed-sig-turns");
       CHECK(appr.size() == 3, "three approaches with turns: %zu", appr.size());
+      // (v24-fix3: each approach said by its road's name, or where it comes from – not by a bare number)
+      for (const El& r : appr) {
+        const std::string said = wordsOf(r.querySelector(".ed-sig-name"));
+        CHECK(!said.empty() && said.find_first_not_of("0123456789 ") != std::string::npos, "an approach said only as \"%s\"", said.c_str());
+        if (r.dataset("arm") == std::to_string(eastArm) && said.rfind("From the", 0) == 0) CHECK(said == "From the east", "the eastern approach: %s", said.c_str());
+      }
       El left, right;
       for (const El& r : appr)
         for (const El& b : r.querySelectorAll(".ed-sig-turn-btn")) {

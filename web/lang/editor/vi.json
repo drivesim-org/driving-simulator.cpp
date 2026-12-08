@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Cho các đường cắt qua đủ khoảng trống",
   "ed.str.isClear": "Các đường cắt qua đã có đủ khoảng trống.",
   "ed.str.removeBridge": "Không làm cầu ở đây",
-  "ed.str.removeTunnel": "Không làm hầm ở đây"
+  "ed.str.removeTunnel": "Không làm hầm ở đây",
+  "ed.wall.zoom": "Kích thước bản vẽ",
+  "ed.road.lanesN": "{n} làn mỗi chiều",
+  "ed.sig.from.n": "Từ phía bắc",
+  "ed.sig.from.ne": "Từ phía đông bắc",
+  "ed.sig.from.e": "Từ phía đông",
+  "ed.sig.from.se": "Từ phía đông nam",
+  "ed.sig.from.s": "Từ phía nam",
+  "ed.sig.from.sw": "Từ phía tây nam",
+  "ed.sig.from.w": "Từ phía tây",
+  "ed.sig.from.nw": "Từ phía tây bắc"
 }

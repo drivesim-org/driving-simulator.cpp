@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Jepu rrugëve që kryqëzohen hapësirën e lirë",
   "ed.str.isClear": "Rrugët që kryqëzohen e kanë tashmë hapësirën e lirë.",
   "ed.str.removeBridge": "Pa urë këtu",
-  "ed.str.removeTunnel": "Pa tunel këtu"
+  "ed.str.removeTunnel": "Pa tunel këtu",
+  "ed.wall.zoom": "Madhësia e vizatimit",
+  "ed.road.lanesN": "Korsi në çdo drejtim: {n}",
+  "ed.sig.from.n": "Nga veriu",
+  "ed.sig.from.ne": "Nga verilindja",
+  "ed.sig.from.e": "Nga lindja",
+  "ed.sig.from.se": "Nga juglindja",
+  "ed.sig.from.s": "Nga jugu",
+  "ed.sig.from.sw": "Nga jugperëndimi",
+  "ed.sig.from.w": "Nga perëndimi",
+  "ed.sig.from.nw": "Nga veriperëndimi"
 }

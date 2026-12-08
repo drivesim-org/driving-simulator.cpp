@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Dă drumurilor traversate gabaritul lor",
   "ed.str.isClear": "Drumurile traversate au deja gabaritul lor.",
   "ed.str.removeBridge": "Fără pod aici",
-  "ed.str.removeTunnel": "Fără tunel aici"
+  "ed.str.removeTunnel": "Fără tunel aici",
+  "ed.wall.zoom": "Mărimea desenului",
+  "ed.road.lanesN": "Benzi pe sens: {n}",
+  "ed.sig.from.n": "Dinspre nord",
+  "ed.sig.from.ne": "Dinspre nord-est",
+  "ed.sig.from.e": "Dinspre est",
+  "ed.sig.from.se": "Dinspre sud-est",
+  "ed.sig.from.s": "Dinspre sud",
+  "ed.sig.from.sw": "Dinspre sud-vest",
+  "ed.sig.from.w": "Dinspre vest",
+  "ed.sig.from.nw": "Dinspre nord-vest"
 }

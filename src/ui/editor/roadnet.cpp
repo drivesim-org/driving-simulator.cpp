@@ -129,6 +129,7 @@ void RoadNetTool::beginNew() {
   drawing = true;
   points.clear();
   message.clear();
+  optsOpen = false;
   host.editor->select(std::nullopt);
   again();
 }
@@ -164,6 +165,7 @@ bool RoadNetTool::tapped(double x, double y, double z) {
   if (drawing) {
     points.insert(points.end(), {rnd2(x), rnd2(z)});
     message.clear();
+    optsOpen = false;  // (v24-fix3: the road is being drawn – its choices fold away)
     again();
     return true;
   }
@@ -283,16 +285,31 @@ void RoadNetTool::toolBar(const dom::El& into) {
   }
   if (drawing) {
     into.append(el("span", "ed-tool-words", message.empty() ? newRoadHint(host, kind, crossing) : message));
-    // the kind of road it is to be
-    const dom::El kinds = el("div", "ed-choices ed-road-kinds");
-    for (const std::string& k : Editor::roadKinds())
-      kinds.append(iconButton(std::string("ed-choice") + (k == kind ? " on" : ""), "", t("ed.road.kind." + k), "", [this, k] {
-        kind = k;
+    // (v24-fix3: the choices folded into one button that says them – opened, the bar took more than half of a phone
+    //  held upright; a tap on the ground folds them again)
+    {
+      std::string said = t("ed.road.kind." + kind);
+      if (kind == "motorway") said += " · " + t("ed.road.lanesN", {{"n", static_cast<double>(host.editor->motorwayLanes)}});
+      said += " · " + t("ed.road.crossing." + crossingFor(kind, crossing));
+      const dom::El opts = iconButton(std::string("ed-choice ed-road-opts") + (optsOpen ? " on" : ""), optsOpen ? "up" : "down", said, "", [this] {
+        optsOpen = !optsOpen;
         again();
-      }));
-    into.append(kinds);
-    // (2.4, lane x – N1: a motorway's lanes; a junction, a bridge or a tunnel where it crosses a road)
-    newRoadChoices(into, host, kind, crossing, [this] { again(); });
+      });
+      opts.setAttribute("aria-expanded", optsOpen ? "true" : "false");
+      into.append(opts);
+    }
+    if (optsOpen) {
+      // the kind of road it is to be
+      const dom::El kinds = el("div", "ed-choices ed-road-kinds");
+      for (const std::string& k : Editor::roadKinds())
+        kinds.append(iconButton(std::string("ed-choice") + (k == kind ? " on" : ""), "", t("ed.road.kind." + k), "", [this, k] {
+          kind = k;
+          again();
+        }));
+      into.append(kinds);
+      // (2.4, lane x – N1: a motorway's lanes; a junction, a bridge or a tunnel where it crosses a road)
+      newRoadChoices(into, host, kind, crossing, [this] { again(); });
+    }
     const dom::El back = iconButton("ed-tool-back", "undo", "", t("ed.road.undoPoint"), [this] { undoPoint(); });
     back.disabled(points.empty());
     const dom::El done = iconButton("ed-done ed-tool-finish", "check", t("ed.finish"), "", [this] { finishNew(); });

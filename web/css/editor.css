@@ -441,6 +441,10 @@
 .ed-wall-pick > .ed-wall-which { flex: 1 1 auto; text-align: center; font-size: 14px; }
 .ed-wallview { position: relative; width: 100%; margin: 6px auto; background: rgba(140, 180, 220, 0.18); border-bottom: 3px solid #6b5a45;
   cursor: crosshair; touch-action: manipulation; overflow: hidden; }
+/* (v24-fix3) never smaller than 18 px a metre: a long wall scrolls sideways in its frame (a tap still finds its place) */
+.ed-wallscroll { overflow: auto; max-height: 45vh; max-width: 100%; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  scrollbar-width: thin; }
+.ed-wallscroll > .ed-wallview { max-width: none; flex: 0 0 auto; }
 .ed-wallview > div { position: absolute; box-sizing: border-box; pointer-events: none; }
 .ed-wallview > .ed-wv-wall { outline: 1px solid rgba(0, 0, 0, 0.35); }
 .ed-wallview > .ed-wv-gable { outline: none; }
@@ -483,3 +487,10 @@
 .ed-sec-presetlist > .ed-btn { max-width: 100%; }
 .ed-sec-presetlist .ed-words { white-space: normal; }
 /* --- 2.4 look: end --- */
+/* (v24-fix3) "New road": its choices folded into one button that says them (kind · lanes · crossing) – it takes the
+   row's room beside the bar's buttons; its words may break into two lines; the icon (▾/▴) after them */
+.ed-tool > .ed-btn.ed-road-opts { flex: 1 1 180px; min-width: 0; justify-content: space-between; flex-direction: row-reverse; text-align: left; }
+.ed-tool > .ed-btn.ed-road-opts .ed-words { white-space: normal; }
+@media (max-width: 619px) {
+  .ed-tool > .ed-tool-words { font-size: 13px; line-height: 1.3; }
+}

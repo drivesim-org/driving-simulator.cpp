@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Kreuzenden Straßen ihre Durchfahrtshöhe geben",
   "ed.str.isClear": "Die kreuzenden Straßen haben ihre Durchfahrtshöhe schon.",
   "ed.str.removeBridge": "Hier keine Brücke",
-  "ed.str.removeTunnel": "Hier kein Tunnel"
+  "ed.str.removeTunnel": "Hier kein Tunnel",
+  "ed.wall.zoom": "Größe der Zeichnung",
+  "ed.road.lanesN": "{n} Fahrstreifen je Richtung",
+  "ed.sig.from.n": "Von Norden",
+  "ed.sig.from.ne": "Von Nordosten",
+  "ed.sig.from.e": "Von Osten",
+  "ed.sig.from.se": "Von Südosten",
+  "ed.sig.from.s": "Von Süden",
+  "ed.sig.from.sw": "Von Südwesten",
+  "ed.sig.from.w": "Von Westen",
+  "ed.sig.from.nw": "Von Nordwesten"
 }

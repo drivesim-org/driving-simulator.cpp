@@ -66,9 +66,14 @@ void Game::makeOnline() {
     openMap();
     if (state != "map") return;
     extraLayers.pick = [this, done](double x, double z) {
+      // (v24-fix3: what is needed is taken out of the closure first – clearing extraLayers.pick destroys this
+      //  very closure, and with it `this` and `done`; from the main menu closeMap() then builds the menu
+      //  anew in the freed memory and the wasm build fell over: "memory access out of bounds")
+      Game* self = this;
+      const std::function<void(double, double)> then = done;
       extraLayers.pick = nullptr;
-      closeMap();
-      done(x, z);
+      self->closeMap();
+      then(x, z);
     };
     hud->message(tr("net.pickPlace", settings.lang), "");
   };

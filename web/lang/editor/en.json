@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Give crossing roads their headroom",
   "ed.str.isClear": "The crossing roads have their headroom already.",
   "ed.str.removeBridge": "No bridge here",
-  "ed.str.removeTunnel": "No tunnel here"
+  "ed.str.removeTunnel": "No tunnel here",
+  "ed.wall.zoom": "Size of the drawing",
+  "ed.road.lanesN": "{n} lanes each way",
+  "ed.sig.from.n": "From the north",
+  "ed.sig.from.ne": "From the north-east",
+  "ed.sig.from.e": "From the east",
+  "ed.sig.from.se": "From the south-east",
+  "ed.sig.from.s": "From the south",
+  "ed.sig.from.sw": "From the south-west",
+  "ed.sig.from.w": "From the west",
+  "ed.sig.from.nw": "From the north-west"
 }

@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Дай на пресичащите пътища свободната им височина",
   "ed.str.isClear": "Пресичащите пътища вече имат свободната си височина.",
   "ed.str.removeBridge": "Без мост тук",
-  "ed.str.removeTunnel": "Без тунел тук"
+  "ed.str.removeTunnel": "Без тунел тук",
+  "ed.wall.zoom": "Размер на чертежа",
+  "ed.road.lanesN": "Ленти във всяка посока: {n}",
+  "ed.sig.from.n": "От север",
+  "ed.sig.from.ne": "От североизток",
+  "ed.sig.from.e": "От изток",
+  "ed.sig.from.se": "От югоизток",
+  "ed.sig.from.s": "От юг",
+  "ed.sig.from.sw": "От югозапад",
+  "ed.sig.from.w": "От запад",
+  "ed.sig.from.nw": "От северозапад"
 }

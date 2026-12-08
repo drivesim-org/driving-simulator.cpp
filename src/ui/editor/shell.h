@@ -150,7 +150,10 @@ class Shell {
   std::unique_ptr<ThingsUi> things;
   dom::El selectBtn, listBtn;
   const ShellHost& hostOf() const { return host; }
-  void closePanel() { open_.clear(); }
+  void closePanel() {
+    open_.clear();
+    folded_.clear();
+  }
   /** the name of the panel open under the bar ('' when none) */
   const std::string& openedPanel() const { return open_; }
   // --- end lane B ---
@@ -172,6 +175,11 @@ class Shell {
   bool on = false;
   /** which panel is open: '' | 'add' | 'layers' | 'changes' | 'more' | 'select' | 'list' */
   std::string open_;
+  /** (v24-fix3) a panel folded away while the sheet of what was chosen from it is open ('' none), and what was
+   *  selected when the panel was opened (that one's sheet does not fold it) */
+  std::string folded_, openedWith_;
+  std::string selectionKey() const;
+  void foldForSheet();
   struct Down {
     double x = 0, y = 0, x0 = 0, y0 = 0, t = 0;
     bool mouseOther = false;

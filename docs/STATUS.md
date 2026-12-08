@@ -249,6 +249,11 @@ revisions), `net_server_test` (two players and a guest against the real server o
   the upload panel from the account panel to the server, the map's layer and a tap on it, the viewer of a photo and
   of a panorama, the reality view's list), `net_server_test` (against the real server: uploaded with its preview,
   listed round its place, private until made public, its bytes, a 3:2 panorama refused, deleted).
+  (v24-fix3, the phone check: "Pick on the map" from the **main menu** crashed the wasm build – the game's pick
+  cleared `extraLayers.pick`, i.e. its own closure, before it closed the map and handed the place on; the big map now
+  calls the pick on a copy and the game's pick takes what it needs out first.  Tests: `bigmap_test` (a pick that
+  clears itself runs on), `game_photopick_test` (real map: the game in the menu, the upload panel, "Pick on the map",
+  a tap – the menu again with the form and the place, twice).)
 
 - **The developer mode's tile versions** (settings → map: "Developer: map tile versions"; the settings `devMap*`
   were there already): world/partcache (1.7.7's partcache.ts and the index part of tileversions.ts over the port's

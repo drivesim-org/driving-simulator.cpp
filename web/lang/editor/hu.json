@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Add meg a keresztező utaknak a szabad magasságukat",
   "ed.str.isClear": "A keresztező utaknak már megvan a szabad magasságuk.",
   "ed.str.removeBridge": "Itt ne legyen híd",
-  "ed.str.removeTunnel": "Itt ne legyen alagút"
+  "ed.str.removeTunnel": "Itt ne legyen alagút",
+  "ed.wall.zoom": "A rajz mérete",
+  "ed.road.lanesN": "Sávok irányonként: {n}",
+  "ed.sig.from.n": "Északról",
+  "ed.sig.from.ne": "Északkeletről",
+  "ed.sig.from.e": "Keletről",
+  "ed.sig.from.se": "Délkeletről",
+  "ed.sig.from.s": "Délről",
+  "ed.sig.from.sw": "Délnyugatról",
+  "ed.sig.from.w": "Nyugatról",
+  "ed.sig.from.nw": "Északnyugatról"
 }

@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Dát křižujícím silnicím jejich podjezdnou výšku",
   "ed.str.isClear": "Křižující silnice už mají svou podjezdnou výšku.",
   "ed.str.removeBridge": "Zde žádný most",
-  "ed.str.removeTunnel": "Zde žádný tunel"
+  "ed.str.removeTunnel": "Zde žádný tunel",
+  "ed.wall.zoom": "Velikost výkresu",
+  "ed.road.lanesN": "Pruhy v každém směru: {n}",
+  "ed.sig.from.n": "Od severu",
+  "ed.sig.from.ne": "Od severovýchodu",
+  "ed.sig.from.e": "Od východu",
+  "ed.sig.from.se": "Od jihovýchodu",
+  "ed.sig.from.s": "Od jihu",
+  "ed.sig.from.sw": "Od jihozápadu",
+  "ed.sig.from.w": "Od západu",
+  "ed.sig.from.nw": "Od severozápadu"
 }

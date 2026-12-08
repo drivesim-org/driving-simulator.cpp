@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Dai alle strade incrociate il loro spazio libero",
   "ed.str.isClear": "Le strade incrociate hanno già il loro spazio libero.",
   "ed.str.removeBridge": "Niente ponte qui",
-  "ed.str.removeTunnel": "Niente galleria qui"
+  "ed.str.removeTunnel": "Niente galleria qui",
+  "ed.wall.zoom": "Dimensione del disegno",
+  "ed.road.lanesN": "{n} corsie per senso di marcia",
+  "ed.sig.from.n": "Da nord",
+  "ed.sig.from.ne": "Da nord-est",
+  "ed.sig.from.e": "Da est",
+  "ed.sig.from.se": "Da sud-est",
+  "ed.sig.from.s": "Da sud",
+  "ed.sig.from.sw": "Da sud-ovest",
+  "ed.sig.from.w": "Da ovest",
+  "ed.sig.from.nw": "Da nord-ovest"
 }

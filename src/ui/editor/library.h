@@ -67,6 +67,11 @@ class ThingsUi {
   long wall = -1;
   /** what a tap on the wall view does: 'window' | 'door' | 'balcony' | 'shop' | 'erase' */
   std::string wallBrush = "window";
+  /** (v24-fix3) the drawing's size: a factor on its smallest scale (ed-wallview: 18 px a metre), and how far it is
+   *  scrolled sideways (kept over the redraws a tap makes; for the wall `wallScrollOf`) */
+  double wallZoom = 1;
+  double wallScroll = 0;
+  long wallScrollOf = -1;
   // --- lane F (B5): the area tool fills with more than trees ---
   /** what an outline drawn with the area tool is filled with: 'tree' (a wood: `density`, `mix`), 'object:<kind>', 'parked', 'copy' (what was copied) */
   std::string fillWhat = "tree";

@@ -959,7 +959,9 @@ void BigMap::choose(double px, double py) {
   signMark.reset();  // (v223/b: a tap elsewhere – the sign's marker goes)
   // a place asked for (the place of a photo to upload: net/online.ts): handed over, nothing else
   if (extraLayers.pick) {
-    extraLayers.pick(cx + (px - r.left - r.width / 2) / scale, cz + (py - r.top - r.height / 2) / scale);
+    // (called on a copy: the one asked may clear extraLayers.pick – and close the map – while it runs)
+    const std::function<void(double, double)> pick = extraLayers.pick;
+    pick(cx + (px - r.left - r.width / 2) / scale, cz + (py - r.top - r.height / 2) / scale);
     return;
   }
   // 2.0: far out, or beside the loaded map, a tap is the world's: it picks a region

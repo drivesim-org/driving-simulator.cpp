@@ -1217,5 +1217,15 @@
   "ed.str.fix": "Dar às estradas cruzadas a sua altura livre",
   "ed.str.isClear": "As estradas cruzadas já têm a sua altura livre.",
   "ed.str.removeBridge": "Sem ponte aqui",
-  "ed.str.removeTunnel": "Sem túnel aqui"
+  "ed.str.removeTunnel": "Sem túnel aqui",
+  "ed.wall.zoom": "Tamanho do desenho",
+  "ed.road.lanesN": "{n} faixas por sentido",
+  "ed.sig.from.n": "Do norte",
+  "ed.sig.from.ne": "Do nordeste",
+  "ed.sig.from.e": "Do leste",
+  "ed.sig.from.se": "Do sudeste",
+  "ed.sig.from.s": "Do sul",
+  "ed.sig.from.sw": "Do sudoeste",
+  "ed.sig.from.w": "Do oeste",
+  "ed.sig.from.nw": "Do noroeste"
 }

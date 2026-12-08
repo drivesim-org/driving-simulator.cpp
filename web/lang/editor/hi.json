@@ -1217,5 +1217,15 @@
   "ed.str.fix": "काटने वाली सड़कों को उनकी खाली ऊँचाई दें",
   "ed.str.isClear": "काटने वाली सड़कों की खाली ऊँचाई पहले से पूरी है।",
   "ed.str.removeBridge": "यहाँ पुल नहीं",
-  "ed.str.removeTunnel": "यहाँ सुरंग नहीं"
+  "ed.str.removeTunnel": "यहाँ सुरंग नहीं",
+  "ed.wall.zoom": "चित्र का आकार",
+  "ed.road.lanesN": "हर दिशा में {n} लेन",
+  "ed.sig.from.n": "उत्तर से",
+  "ed.sig.from.ne": "उत्तर-पूर्व से",
+  "ed.sig.from.e": "पूर्व से",
+  "ed.sig.from.se": "दक्षिण-पूर्व से",
+  "ed.sig.from.s": "दक्षिण से",
+  "ed.sig.from.sw": "दक्षिण-पश्चिम से",
+  "ed.sig.from.w": "पश्चिम से",
+  "ed.sig.from.nw": "उत्तर-पश्चिम से"
 }

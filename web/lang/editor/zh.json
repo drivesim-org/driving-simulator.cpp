@@ -1217,5 +1217,15 @@
   "ed.str.fix": "给交叉道路留出净空",
   "ed.str.isClear": "交叉道路已有足够净空。",
   "ed.str.removeBridge": "此处不要桥",
-  "ed.str.removeTunnel": "此处不要隧道"
+  "ed.str.removeTunnel": "此处不要隧道",
+  "ed.wall.zoom": "图的大小",
+  "ed.road.lanesN": "每个方向 {n} 条车道",
+  "ed.sig.from.n": "从北面",
+  "ed.sig.from.ne": "从东北面",
+  "ed.sig.from.e": "从东面",
+  "ed.sig.from.se": "从东南面",
+  "ed.sig.from.s": "从南面",
+  "ed.sig.from.sw": "从西南面",
+  "ed.sig.from.w": "从西面",
+  "ed.sig.from.nw": "从西北面"
 }

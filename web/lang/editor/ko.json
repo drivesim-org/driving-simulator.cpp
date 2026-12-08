@@ -1217,5 +1217,15 @@
   "ed.str.fix": "교차 도로에 여유 높이 확보",
   "ed.str.isClear": "교차 도로에는 이미 여유 높이가 있습니다.",
   "ed.str.removeBridge": "여기는 다리 없음",
-  "ed.str.removeTunnel": "여기는 터널 없음"
+  "ed.str.removeTunnel": "여기는 터널 없음",
+  "ed.wall.zoom": "그림 크기",
+  "ed.road.lanesN": "방향별 {n}차로",
+  "ed.sig.from.n": "북쪽에서",
+  "ed.sig.from.ne": "북동쪽에서",
+  "ed.sig.from.e": "동쪽에서",
+  "ed.sig.from.se": "남동쪽에서",
+  "ed.sig.from.s": "남쪽에서",
+  "ed.sig.from.sw": "남서쪽에서",
+  "ed.sig.from.w": "서쪽에서",
+  "ed.sig.from.nw": "북서쪽에서"
 }

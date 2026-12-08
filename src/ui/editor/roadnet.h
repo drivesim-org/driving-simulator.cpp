@@ -70,6 +70,8 @@ class RoadNetTool {
   std::string kind = "street";
   /** (2.4, lane x – N1) how it meets the roads it crosses: "join" | "over" | "under" ('': as its kind – ui/editor/structure.h crossingFor) */
   std::string crossing;
+  /** (v24-fix3) the choices (kind, lanes, crossing) unfolded in the bar – folded they are one button that says them */
+  bool optsOpen = false;
   /** "New road" (the panel More): the taps on the ground are its places from now on. */
   void beginNew();
   void cancelNew();

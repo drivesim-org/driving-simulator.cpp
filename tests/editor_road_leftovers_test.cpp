@@ -462,6 +462,76 @@ void screen() {
   canvas.remove();
 }
 
+// --- v24-fix3: the editor's panels leave the middle of a phone's screen free --------------------------------------
+
+void folds() {
+  Place p;
+  const int mid = p.street(1, 1, 2, 1);
+  // (a) "New road": its choices folded into one button that says them; opened, they are there; a tap on the ground folds them
+  RoadNetHost rh;
+  rh.editor = p.ed.get();
+  rh.t = [](const std::string& key, const TrParams& params) { return text(key, "en", params); };
+  RoadNetTool tool(rh);
+  const El bar = dom::el("div");
+  const auto draw = [&] {
+    bar.replaceChildren();
+    tool.toolBar(bar);
+  };
+  tool.beginNew();
+  draw();
+  El opts = bar.querySelector(".ed-road-opts");
+  CHECK(opts && wordsOf(opts) == "Street · Junction" && !bar.querySelector(".ed-road-kinds") && !bar.querySelector(".ed-road-crossing"), "folded: one button that says them (%s)", wordsOf(opts).c_str());
+  if (opts) opts.click();
+  draw();
+  CHECK(tool.optsOpen && bar.querySelector(".ed-road-kinds") && bar.querySelector(".ed-road-crossing"), "opened: the kinds and the crossings");
+  for (const El& b : bar.querySelectorAll(".ed-road-kinds .ed-choice"))
+    if (wordsOf(b) == "Motorway") b.click();
+  draw();
+  CHECK(tool.kind == "motorway" && bar.querySelector(".ed-road-lanes"), "a motorway: its lanes to choose");
+  CHECK(wordsOf(bar.querySelector(".ed-road-opts")) == "Motorway · 2 lanes each way · Bridge over", "what the button says: %s", wordsOf(bar.querySelector(".ed-road-opts")).c_str());
+  tool.tapped(1000, 100, 1000);
+  draw();
+  CHECK(!tool.optsOpen && !bar.querySelector(".ed-road-kinds") && bar.querySelector(".ed-road-opts"), "the first place tapped: folded again");
+  tool.cancelNew();
+
+  // (b) "Rails, stops and lines": the sheet of what was chosen from it folds the panel away; closed, the panel is back
+  const El page = dom::el("div");
+  const El canvas = dom::el("canvas");
+  dom::body().append(canvas, page);
+  dom::native::setRect(canvas, {0, 0, 390, 844});
+  ShellHost sh;
+  sh.ui = page;
+  sh.canvas = canvas;
+  sh.camera = perspectiveCamera(50, 390.0 / 844, 0.5, 4000);
+  sh.editor = p.ed.get();
+  sh.lang = [] { return std::string("en"); };
+  sh.heightAt = [](double, double) { return 100.0; };
+  sh.panels["transit"] = [](const El& into) { into.append(dom::el("h3", "ed-test-transit", "Rails")); };
+  Shell shell(std::move(sh));
+  shell.open(1150, 100, 1100);
+  p.ed->select(std::nullopt);
+  shell.openPanel("transit");
+  CHECK(!shell.panel.hidden() && shell.panel.querySelector(".ed-test-transit"), "the panel open");
+  p.select(mid);
+  shell.refresh();
+  CHECK(shell.panel.hidden() && !shell.inspector.hidden() && shell.openedPanel().empty(), "a thing chosen: its sheet, the panel folded away");
+  p.ed->select(std::nullopt);
+  shell.refresh();
+  CHECK(!shell.panel.hidden() && shell.openedPanel() == "transit" && shell.panel.querySelector(".ed-test-transit"), "the sheet closed: the panel back");
+  // (opened while a thing is selected: it stays – it was asked for over that sheet)
+  p.select(mid);
+  shell.refresh();
+  shell.openPanel("transit");
+  CHECK(!shell.panel.hidden() && shell.openedPanel() == "transit", "opened over a sheet: it stays");
+  shell.closePanel();
+  p.ed->select(std::nullopt);
+  shell.refresh();
+  CHECK(shell.panel.hidden(), "closed: not back again");
+  shell.close();
+  page.remove();
+  canvas.remove();
+}
+
 void texts() {
   for (const char* key : {"ed.along.kind.text", "ed.along.kind.zigzag", "ed.along.kind.driveway", "ed.along.length", "ed.along.words", "ed.along.wordsHint", "ed.along.readAB", "ed.along.readBA", "ed.along.turnText",
                           "ed.along.drag", "ed.jn.cutsHint", "ed.jn.cut", "ed.jn.xingWidth", "ed.jn.mouth", "ed.jn.mouthHint", "ed.road.shiftLeft", "ed.road.shiftRight", "ed.road.widthNow", "ed.sheet.drag"})
@@ -483,6 +553,8 @@ int main() {
   junction();
   plat::localStorage().removeItem(SESSION_KEY);
   screen();
+  plat::localStorage().removeItem(SESSION_KEY);
+  folds();
   plat::localStorage().removeItem(SESSION_KEY);
   if (failures) {
     std::printf("editor_road_leftovers_test: %d failure(s)\n", failures);
