@@ -214,7 +214,7 @@ int main() {
   }
 
   // 3. and 4.: the site's map gone – the game reads the pack; the reality view with the drawn panorama
-  plat::native::unmountAll();
+  plat::native::unmount(base);
   plat::native::mount(base, "/nonexistent-map-folder/");
   std::string realityState, currentTitle, stateAfter;
   bool panelOpen = false, pano = false;

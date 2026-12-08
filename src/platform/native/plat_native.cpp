@@ -614,6 +614,10 @@ namespace native {
 
 void mount(const std::string& prefix, const std::string& dir) { host().mounts.emplace_back(prefix, dir); }
 void unmountAll() { host().mounts.clear(); }
+void unmount(const std::string& prefix) {
+  auto& m = host().mounts;
+  m.erase(std::remove_if(m.begin(), m.end(), [&prefix](const auto& e) { return e.first == prefix; }), m.end());
+}
 void useNetwork(bool on) { host().network = on; }
 void setNetwork(NetworkFetch fetch) {
   Net& n = net();

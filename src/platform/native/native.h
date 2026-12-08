@@ -26,6 +26,8 @@ namespace fs::plat::native {
  * as it is (the game gunzips what it asks for by that name).
  */
 void mount(const std::string& prefix, const std::string& dir);
+/** 2.4: take back the folders mounted as this address (the others stay) */
+void unmount(const std::string& prefix);
 void unmountAll();
 /**
  * Addresses that nothing is mounted for are fetched from the real network (with the `curl`
