@@ -84,8 +84,13 @@ stop_foreign_focus() {   # $1: the focus line of dumpsys window
   local p
   p="$(printf '%s\n' "$1" | grep -oE 'u[0-9]+ [A-Za-z0-9_.]+/' | head -1 | sed -E 's/^u[0-9]+ //; s#/$##')"
   if [ -n "$p" ] && [ "$p" != "$app" ] && [ "$p" != "com.android.systemui" ]; then
-    echo "android-render-check: $p holds the focus over the game – $p stopped"
+    echo "android-render-check: $p holds the focus over the game – $p stopped, home pressed, the game brought back"
     adb shell am force-stop "$p" 2>/dev/null
+    # (the focus can stay on the dead window: home makes a new one, the game's task is then brought to the front again)
+    adb shell input keyevent KEYCODE_HOME
+    sleep 3
+    adb shell am start -n "$app/org.libsdl.nativeapp.NativeActivity" >/dev/null 2>&1
+    sleep 3
     return 0
   fi
   return 1
@@ -93,8 +98,10 @@ stop_foreign_focus() {   # $1: the focus line of dumpsys window
 stop_frozen_apps() {
   local p
   for p in $(adb logcat -d 2>/dev/null | grep -oE 'ANR in [A-Za-z0-9_.]+' | sed 's/ANR in //' | sort -u | grep -vx "$app"); do
-    echo "android-render-check: $p did not respond after the boot – $p stopped"
+    echo "android-render-check: $p did not respond after the boot – $p stopped, home pressed (a fresh launcher window)"
     adb shell am force-stop "$p" 2>/dev/null
+    adb shell input keyevent KEYCODE_HOME
+    sleep 5
   done
 }
 stop_frozen_apps
