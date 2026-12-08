@@ -14,7 +14,11 @@
  *
  * The map is not part of the repository: without it (the original's public/map) the test is skipped.
  */
+#include <execinfo.h>
+#include <unistd.h>
+
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -73,7 +77,9 @@ Run play(const std::string& query, const std::function<void(Game&, const std::fu
   dom::native::setRect(ui, {0, 0, 800, 450});
   {
     Game game(canvas, ui);
+    std::printf("  boot %s\n", query.c_str());
     plat::native::wait(game.boot(URLSearchParams(query)));
+    std::printf("  booted: %s\n", game.state.c_str());
     game.looping = false;
     double now = plat::nowMs();
     const auto picture = [&]() {
@@ -83,6 +89,7 @@ Run play(const std::string& query, const std::function<void(Game&, const std::fu
     };
     for (int i = 0; i < 20000 && game.state != "drive" && game.state != "reality"; i++) picture();
     r.state = game.state;
+    std::printf("  state %s\n", game.state.c_str());
     if (game.state == "drive" || game.state == "reality") {
       for (int i = 0; i < 900 && !game.app.tiles->settled(); i++) picture();
       game.vehicle->getModelPosition(game.mpos.data());
@@ -90,7 +97,9 @@ Run play(const std::string& query, const std::function<void(Game&, const std::fu
       r.z = game.mpos[2];
       for (const auto& [key, t] : game.app.tiles->tiles) r.tiles.insert(key);
       r.edges = game.app.world ? game.app.world->edges.count() : 0;
+      std::printf("  tiles settled: %d (%zu)\n", game.app.tiles->settled() ? 1 : 0, r.tiles.size());
       if (then) then(game, picture);
+      std::printf("  looked at\n");
     }
   }
   canvas.remove();
@@ -100,8 +109,19 @@ Run play(const std::string& query, const std::function<void(Game&, const std::fu
 
 }  // namespace
 
+/** (a crash says where it happened: the frames, for addr2line) */
+void onCrash(int sig) {
+  void* frames[64];
+  const int n = backtrace(frames, 64);
+  std::fprintf(stderr, "signal %d – the frames:\n", sig);
+  backtrace_symbols_fd(frames, n, 2);
+  _exit(128 + sig);
+}
+
 int main() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
+  std::signal(SIGSEGV, onCrash);
+  std::signal(SIGABRT, onCrash);
   const std::string mapDir = "/home/user/driving-simulator/public/map/";
   if (!std::filesystem::exists(mapDir + "map.json")) {
     std::printf("SKIP: no map at %s\n", mapDir.c_str());
@@ -171,12 +191,14 @@ int main() {
     CHECK(activeMapPack() && activeMapPack()->info.id == info.id, "the map is read from the pack");
     for (int i = 0; i < 300 && game.state != "reality"; i++) picture();
     realityState = game.state;
+    std::printf("  reality: %s\n", realityState.c_str());
     for (int i = 0; i < 300 && !(game.reality->currentImage() && game.reality->pano.active()); i++) picture();
     panelOpen = game.reality->isOpen() && static_cast<bool>(game.ui.querySelector(".overlay.reality"));
     if (StreetImagePtr cur = game.reality->currentImage()) {
       currentTitle = cur->title;
       pano = cur->pano;
     }
+    std::printf("  panel %d, picture %s\n", panelOpen ? 1 : 0, currentTitle.c_str());
     game.onAction("pause");
     stateAfter = game.state;
   });
