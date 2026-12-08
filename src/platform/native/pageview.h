@@ -43,7 +43,7 @@ struct Picture {
 
 /**
  * Show the page: read the style sheets the site links (`siteBase`: the address the site's files are
- * mounted at – css/*.css under it), and set the SDL window's hooks (platform/overlay.h) to paint and
+ * mounted at – the css folder under it), and set the SDL window's hooks (platform/overlay.h) to paint and
  * touch it.  `view`: the 3D canvas (the page's #view – not painted, and what is not the interface's).
  */
 void install(const dom::El& view, const std::string& siteBase);
@@ -75,6 +75,8 @@ void layoutNow(int width, int height);
 int elementAt(double x, double y);
 /** the first element shown whose text contains `text` (and that matches `selector`; text empty: the first that matches) – its box's middle */
 bool find(const std::string& selector, const std::string& text, double& x, double& y, int& handle);
+/** what is shown: one line an element (its tag, classes, box), indented – for a run that failed */
+std::string describe(size_t maxLines = 400);
 /** the style sheets read (how many rules) */
 size_t rules();
 /** for the tests: style sheets of their own instead of the site's */

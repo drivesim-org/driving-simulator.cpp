@@ -185,6 +185,11 @@ class UiScript {
     };
     auto fail = [&](const std::string& why) {
       std::printf("fahrsim-sdl: script FAILED at step %zu (%s): %s\n", at_ + 1, s.c_str(), why.c_str());
+      // (what was there: the page as laid out, and the picture)
+      std::printf("fahrsim-sdl: the page shown:\n%s", pageview::describe().c_str());
+#if !defined(SDL_PLATFORM_ANDROID)
+      sdl::screenshot(dir_ + "failed.png");
+#endif
       said_ = true;
       at_ = steps_.size();
       return 1;

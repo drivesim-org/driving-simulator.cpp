@@ -29,7 +29,7 @@ script="$script;tap:.hud .nav;state:pause;until:.pause-quit;tap:.pause-quit;stat
 timeout 900 "$program" --lang=en --script="$script" --shot="$out/shot.png" --mute --novsync --size=1280x720 "$@" > "$out/log.txt" 2>&1
 status=$?
 echo "desktop-render-check: the program answered $status after $((SECONDS - start)) s"
-cat "$out/log.txt" | head -60
+cat "$out/log.txt" | head -300
 [ $status = 0 ] || { echo "desktop-render-check: FAILED – the program did not end well"; exit 1; }
 grep -q "fahrsim-sdl: ready after" "$out/log.txt" || { echo "desktop-render-check: FAILED – the game never said it was ready"; exit 1; }
 grep -q "fahrsim-sdl: script: done" "$out/log.txt" || { echo "desktop-render-check: FAILED – the scripted run did not end"; exit 1; }

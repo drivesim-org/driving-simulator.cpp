@@ -367,6 +367,9 @@ void rebuild(int W, int H) {
   for (const auto& [id, hd] : v.held)
     if (!hd.scrolling && !hd.cancelled)
       for (int cur = hd.target; cur; cur = dom::tree::get(cur) ? dom::tree::get(cur)->parent : 0) states.active.push_back(cur);
+  // (what was hit before points into the boxes that go now: it is found again when the page is painted)
+  v.hits.clear();
+  v.paintedKey.clear();
   v.boxes.reset();
   v.root = copyNode(dom::tree::html());
   styleTree(*v.root, nullptr);
@@ -1325,6 +1328,38 @@ bool find(const std::string& selector, const std::string& text, double& x, doubl
   };
   look(*v.root);
   return found;
+}
+
+std::string describe(size_t maxLines) {
+  ensure();
+  View& v = view();
+  std::string out;
+  size_t lines = 0;
+  if (!v.root) return out;
+  std::function<void(const RNode&, int)> walkN = [&](const RNode& n, int depth) {
+    if (n.isText() || lines >= maxLines) return;
+    if (n.style.display == Display::None) return;
+    auto it = n.h ? v.boxOf.find(n.h) : v.boxOf.end();
+    char buf[160];
+    if (it != v.boxOf.end()) {
+      const Box& b = *it->second;
+      std::snprintf(buf, sizeof buf, " [%.0f,%.0f %.0fx%.0f]%s", b.ax, b.ay, b.w, b.h, n.style.pointerEvents ? "" : " (no pointer)");
+    } else std::snprintf(buf, sizeof buf, " [no box]");
+    std::string line(static_cast<size_t>(depth) * 2, ' ');
+    line += n.tag;
+    if (!n.id.empty()) line += "#" + n.id;
+    for (const std::string& c : n.classes) line += "." + c;
+    line += buf;
+    std::string t;
+    for (const auto& k : n.kids)
+      if (k->isText()) t += k->text;
+    if (!t.empty()) line += " \"" + t.substr(0, 40) + "\"";
+    out += line + "\n";
+    lines++;
+    for (const auto& k : n.kids) walkN(*k, depth + 1);
+  };
+  walkN(*v.root, 0);
+  return out;
 }
 
 size_t rules() {

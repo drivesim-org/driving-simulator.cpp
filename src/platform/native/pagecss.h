@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The page view's style sheets (platform/native/pageview.h): the site's CSS – web/css/*.css, as the
+ * The page view's style sheets (platform/native/pageview.h): the site's CSS – the files of web/css, as the
  * browser reads them – parsed, matched against the page and cascaded into one computed style an
  * element.  What a browser does, as far as the game's sheets need it:
  *
