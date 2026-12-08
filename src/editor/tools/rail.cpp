@@ -788,7 +788,12 @@ bool RailEditor::setLook(int place, int bit, bool on) {
     poles.push(std::move(pole));
     o.v.set("poles", std::move(poles));
   }
-  return step("ed.step.stop", std::get<0>(r.stops->places[static_cast<size_t>(place)]), {std::move(o)}, patch::stopRef(r, place));
+  trace("setLook: the step");
+  const std::string name = std::get<0>(r.stops->places[static_cast<size_t>(place)]);
+  const patch::Ref ref = patch::stopRef(r, place);
+  const bool ok = step("ed.step.stop", name, {std::move(o)}, ref);
+  trace("setLook: done");
+  return ok;
 }
 
 bool RailEditor::deleteStop(int place) {
@@ -835,6 +840,7 @@ std::string RailEditor::freeRef() {
 bool RailEditor::addLine(const std::vector<int>& places, const std::string& ref, const std::string& colour, const patch::Headway& every, bool back, std::string* whyOut) {
   why.clear();
   std::vector<patch::LineCall> calls;
+  trace("addLine: its calls");
   for (int p : places)
     if (const std::optional<patch::LineCall> c = callFor(p)) calls.push_back(*c);
   if (calls.size() < 2 || calls.size() != places.size()) why = "stops";
@@ -853,7 +859,9 @@ bool RailEditor::addLine(const std::vector<int>& places, const std::string& ref,
     ops.push_back(op(calls));
     if (back) ops.push_back(op(std::vector<patch::LineCall>(calls.rbegin(), calls.rend())));
     if (ed_.host().patches) {
+      trace("addLine: the trial");
       patch::PatchSet trial = *ed_.host().patches;
+      trace("addLine: the set copied");
       auto doc = std::make_shared<patch::PatchDoc>();
       doc->id = "railTrial000";
       doc->ops = ops;
@@ -868,6 +876,7 @@ bool RailEditor::addLine(const std::vector<int>& places, const std::string& ref,
     if (whyOut) *whyOut = why;
     return false;
   }
+  trace("addLine: the step");
   const std::string id = ops[0].id;
   return step("ed.step.line", ops[0].v.at("ref").asStr(), std::move(ops), ed_.session.madeRef("line", id));
 }

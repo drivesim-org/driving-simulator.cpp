@@ -300,9 +300,12 @@ int main() {
     const int placeB = re->stopNear(bx, bz, 2);
     CHECK(placeB >= 0 && ed.selected && ed.selected->kind == "stop", "the new stop is there and selected");
     CHECK(game.stops && game.stops->named("Neue Haltestelle", bx, bz) != nullptr, "the game's stops have it");
+    std::printf("the stop's look …\n");
     CHECK(re->setLook(placeB, STOP_FLAG_BIN, true), "its look: a bin too");
+    std::printf("… changed\n");
     const int placeA = re->stopNear(A.x, A.z, 40);
     CHECK(placeA >= 0, "the stop of line 5 as a stop place");
+    std::printf("the line: from place %d to %d\n", placeA, placeB);
     patch::Headway allDay{0, 86400 - 600, 5};
     const bool lineMade = re->addLine({placeA, placeB}, "E1", "#0069b4", allDay, false, &why);
     CHECK(lineMade, "the new line (%s)", why.c_str());
