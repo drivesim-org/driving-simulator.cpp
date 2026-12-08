@@ -196,7 +196,11 @@ int main() {
 
   // the client of the fake server
   ClientOptions co;
-  co.fetch = [](plat::Request r) -> Task<plat::Response> { co_return answer(r); };
+  co.fetch = [](plat::Request r) -> Task<plat::Response> {
+    // (an answer comes later, as the network's does: the requests under way can be counted)
+    co_await plat::sleep(0);
+    co_return answer(r);
+  };
   ServerClient c(co);
   c.setServer("https://srv.test");
   c.setToken("tok-0123456789");
