@@ -46,6 +46,7 @@
 #include "sim/traffic.h"
 #include "sim/vehicle/index.h"
 #include "ui/editor/shell.h"
+#include "world/routegraph.h"
 #include "world/routeoverlay.h"
 #include "worldgen/tunnel.h"
 
@@ -472,11 +473,12 @@ int main() {
             way += " " + std::to_string(prev);
           }
         std::printf("       the way:%s\n", way.c_str());
-        if (game.nav->ways) {
-          std::string ways;
-          for (const int v : *game.nav->ways) ways += " " + std::to_string(v >> 1) + (v & 1 ? "-" : "+");
-          std::printf("       planned (%zu of %zu as lanes):%s\n", game.nav->expanded, game.nav->ways->size(), ways.c_str());
-        }
+        const int to = game.edgeNear(goal.x, goal.z);
+        const std::optional<std::vector<int>> ways = l && to >= 0 ? quickestToEdge(*game.routeGraphNow(), wayOf(*l), to) : std::nullopt;
+        std::string list;
+        if (ways)
+          for (const int v : *ways) list += " " + std::to_string(v >> 1) + (v & 1 ? "-" : "+");
+        std::printf("       to road %d, planned:%s\n", to, ways ? list.c_str() : " none");
       }
       if (i % 2000 == 0)
         std::printf("%5d: on %d (%s), %.0f km/h, %.0f m to go\n", i, on ? on->id : -1, on ? on->name.c_str() : "", game.vehicle->speed * 3.6, std::hypot(game.mpos[0] - goal.x, game.mpos[2] - goal.z));
