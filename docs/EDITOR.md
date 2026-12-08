@@ -486,6 +486,34 @@ an overlay patch `<id>-rest` beside the part. Every bake is proven before it is 
 overlay and the map with the part (and the rest) are compared (`proveBake`). Not as designed: content ops are not copied
 into a `content.json` of the part – they stay in the rest patch, their only home.
 
+**As built (N6, 2.4.0, lane k – `src/editor/bake.cpp`, `src/editor/observed.{h,cpp}`, `src/render/tiles{,_patch}.cpp`,
+`tools/dev/patchtool.cpp`; tests `bake_stage2_test`, `bake_buildings_test`, `observed_export_test`):**
+- *Buildings, whole:* facade details (the tile's `fdet_pos/_idx/_a8`: the map's own as masked, those made anew
+  appended – the game draws them now, see 4.8 "Buildings made anew"), imported pictures (sections `skin_pos` i16,
+  `skin_uv` f32, `skin_idx` u32, `skin_run` u32 – first index and count per asset – and the header's `skins`, the asset
+  ids; the assets beside the tiles in the part as lane G's B4 puts them; `TileManager::addSkins` draws them among the
+  tile's own meshes, masked like the buildings when a later patch changes the house) and the collision switch (the
+  outline stays in the collision rings with every side skipped in `collSkip` – the baked tile still knows the house by
+  it; in a tile without `clr` the outline goes, as the game reads no skipped sides there).  A building with a picture
+  whose asset the patch does not carry (not free, an address only) stays whole in the rest patch.
+- *The far view:* the points of far.bin.gz within half a cell of the tiles the part writes are worked out anew from
+  them as tools/build-far.ts works them out (heights, cover, how tall the buildings are – only the corners the masked
+  index still draws), with the map's base and step, and the part holds the new far.bin.gz (`FarWork`, `packFar`).  The
+  proof compares them with the same points worked out from the tiles as the game has them with the patches as overlay.
+- *The proof* covers the tile's own details, the pictures and the collision rings by the sides that are in the way.
+- *Export* (`patchtool to-observed [--map DIR] FILE… [-o DIR]`, `ed::toObserved`): roads' attributes as OSM tags by
+  way (name, ref, maxspeed, zone:maxspeed, lanes, width, motor_vehicle, access/hgv/bus/bicycle/foot = no, lit),
+  junctions moved (`nodes`), trees put in, houses new and made anew (`add`, the editor's roof forms as the list's
+  nearest with `roofForm` beside it) and the map's houses changed or deleted (`removeAt`: a place in the outline –
+  the tiles do not know the models' identifiers), the new houses' walls (`observed-facades`, by the add's id, as
+  `wallLayout` lays them out), the ground's changes (`observed-terrain.json`: `changes` – `at` [x, z] of the first
+  point, `step`, `w`, `h`, `cm` row by row).  Merged into the lists in the folder given (a way's tags member by member,
+  an entry of the same id replaced).  Left, with the reason: the network's structure, a direction's limit or lanes
+  (the way's direction is not known), signs, objects, cars, signals, cross-sections, areas, trees taken away,
+  pictures, content.  The original's pipeline reads `observed-terrain.json` and `removeAt` on its branch
+  `observed-terrain` (drivesim-org/driving-simulator.ts – tools/mapgen/observedterrain.ts).
+- *Rails* (lane t's N3/N4 in v24): see docs/BAKE.md "Rails".
+
 A game applies an op only if it has the capability the patch names in `needs`; a 2.2.0 game meeting a patch with
 `regen-road` applies the data part (physics, traffic and rules follow the new road) and leaves the picture – and says
 so in the patch manager. That is acceptable for one's own work in progress, not for a public map: hence "bake
@@ -987,11 +1015,15 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
     the rule's windows wherever nothing else is – nothing overlaps, nothing leaves the wall, on every wall of every
     size (`editor_roofs_walls_test` tries 2 000 of them). "Copy this facade onto the others" (B5) takes the walls' own
     facades along, at the same share of each wall's length.
-  - **Baked** (`fs_bake`): a building changed or new is baked into the tile (docs/BAKE.md) – unless it has facade
-    details, pictures or a collision switch (the tile's own `fdet` is not drawn by the game yet): then all its
-    operations stay in the rest patch.
-  Not yet: the measured facade details (`fdet`) of a changed building of the map (the game does not draw them:
-  `buildFacadeDetail` is called nowhere), a model's real roof shape (a building made anew is the map's extrusion of
+  - **Baked** (`fs_bake`): a building changed or new is baked into the tile (docs/BAKE.md) – with its facade details,
+    its pictures and its collision switch since N6 (2.4.0, lane k); only one whose picture's asset cannot go into the
+    part (not free: the patch carries its address only) stays whole in the rest patch.
+  - **The map's own measured details** (N6, lane k): the game draws a tile's `fdet` as 1.7.7 does (`TileManager`
+    `addDetail` → `buildFacadeDetail`, the walls of `bldg_obs` marked so that the shader draws no window grid there,
+    built when facades are switched on for tiles that came without); a building changed, moved or deleted takes its
+    details with it (`maskBaked`: a detail belongs to the building whose outline is the nearest, up to 2.5 m out of it –
+    a balcony –, `TileManager::maskFaces(…, "fdet", …)`, kept with the tile for details built later).
+  Not yet: a model's real roof shape (a building made anew is the map's extrusion of
   its outline – a complicated LoD2 roof becomes a gable, hip or flat roof), the cut of an outline against buildings
   of tiles that are not loaded, a patterned row of houses ("several at once": B5), a party wall's blank part only
   where the neighbour stands (the whole wall is blank).
@@ -2397,7 +2429,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **N3 Rails** | track drawing, switches, single ↔ double, level crossings, fix rails on bridges | L | R1 | 2.5.0 |
 | **N4 Stops and lines** | new stop and its look, lines: new, re-route, remove a stop with/without objects, headway timetable | L | N3 | 2.5.0 |
 | **N5 Signals II** ✔ (5.6 "as built (2.4.0, N5)", with solid lines between the lanes; left: bus lanes – see there) | signal groups per turn: separate arrows, the heads to match | L | S4 | 2.5.0 → 2.4.0 |
-| **N6 Bake, stage 2 + export** | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 |
+| **N6 Bake, stage 2 + export** (3.5 "As built (N6, 2.4.0)"; docs/BAKE.md) | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 → 2.4.0 |
 | **N7 World-wide rules** ✔ (2.3.0, lane H) | the rules sheet, scopes, generators reading rules, preview – as built: 5.8 "World-wide rules". Tests: `patch_rules_test`, `editor_rules_test`, `game_editor_rules_test` (real map) | M | R1 | 2.3.0 |
 | **G1 Lessons** | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 |
 | **G2 New map** | `"base": "empty"` maps, the new-map flow, sharing | M–L | N1, R5 | 3.0.0 |

@@ -19,9 +19,10 @@
  *
  * Stage 1 bakes: attributes and structure of roads and junctions, signal programmes, the lists, areas' road rules,
  * cover and parking, rasters as far as the applier makes them, masks (buildings, paint and paths deleted), the roads
- * made anew.  What it cannot bake stays an overlay patch beside the part (`BakeResult::rest`): changes of buildings
- * other than deleting them, collision shapes and switches (the tile format has no record of them), rails, stops,
- * lines, services, the far view, game content (notes, prices, routes, works sites), world rules, `hide`, the areas'
+ * made anew; (2.4.0) buildings changed and new; (N6) their facade details, pictures and collision switches, the far
+ * view round the tiles written.  What it cannot bake stays an overlay patch beside the part (`BakeResult::rest`):
+ * a house with a picture whose asset cannot go into the part, collision shapes and the switches of things other than
+ * buildings (the tile format has no record of them), rails, stops, lines, services, game content (notes, prices, routes, works sites), world rules, `hide`, the areas'
  * rules that are asked by place (traffic, people) – and every operation the applier did not apply (orphaned,
  * unsupported): the game would not either.
  */
