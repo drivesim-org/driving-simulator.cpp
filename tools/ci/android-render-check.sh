@@ -1,13 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Does the APK draw the drive?  (CI: .github/workflows/android.yml, job "emulator" – docs/SDL.md.)
-# With an emulator (or a phone) on adb: install the APK, start it, wait until the game says it is
-# ready (logcat, tag fahrsim), let it draw a while, take the screen (screencap) and check the picture
-# (tools/ci/check-shot.py: the 3D world with the HUD over it) and the log (no crash, still running).
+# Does the APK draw its menus and the drive, and can they be used?  (CI: .github/workflows/android.yml, job
+# "emulator" – docs/SDL.md.)  With an emulator (or a phone) on adb: install the APK, start it with a scripted run
+# through the interface (the intent's extra "args": --script=…, fingers as SDL tells of them): the start menu, a
+# tap on its start button, the drive, a tap on the street block (the pause menu), its settings, back, resume,
+# the drive again, back to the menu.  At each stop the app says "script: shot NAME" in logcat and waits: the
+# screen is taken then (screencap) and checked (tools/ci/check-shot.py: the drive's with the HUD over the 3D
+# world, the menus' with the interface on them); and the log (no crash, still running).
 #
 #   tools/ci/android-render-check.sh drivesim-…-x86_64.apk OUT_DIR [minutes to wait for ready, 20]
 #
-# OUT_DIR gets screen.png (and screens taken while waiting), logcat.txt, check.json.
+# OUT_DIR gets menu.png, screen.png (the drive), pause.png, settings.png, back.png, menu-again.png (and screens
+# taken while waiting), logcat.txt, check*.json.
 set -u
 apk="$1" out="$2" minutes="${3:-20}"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -34,7 +38,11 @@ adb shell settings put global hide_error_dialogs 1
 # (the screen stays on and unlocked while the game runs)
 adb shell svc power stayon true
 adb shell wm dismiss-keyguard 2>/dev/null || adb shell input keyevent 82
-adb shell am start -W -n "$app/org.libsdl.nativeapp.NativeActivity"
+script="tapif:.news .x-close;until:.st-go;shot:menu;tap:.st-go;state:drive;wait:30000;shot:shot;tap:.hud .nav;state:pause;until:.pause-resume;shot:pause"
+script="$script;tap:.pause-small|Settings;until:.settings-tabs;shot:settings;tap:.x-close;until:.pause-resume;tap:.pause-resume;state:drive;wait:4000;shot:back"
+script="$script;tap:.hud .nav;state:pause;until:.pause-quit;tap:.pause-quit;state:menu;until:.st-go;shot:menu-again;tap:.st-go;state:drive"
+# (the extra goes through the shell on the device: quoted for it)
+adb shell "am start -W -n $app/org.libsdl.nativeapp.NativeActivity --es args '--lang=en --script=$script'"
 
 # Only our app's crashes count – not those of the emulator's other processes (a search box that fell with SIGILL
 # once failed a run): the lines our process wrote itself (its pid, the third column of `-v threadtime`) and the
@@ -70,9 +78,32 @@ done
 echo "android-render-check: ready: ${ready:-no} after $((SECONDS - start)) s"
 grep -E " fahrsim *:" "$out/logcat.txt" | head -40
 status=0
+# the scripted run's stops: each "script: shot NAME" in the log (after start number $1) is taken while the app waits
+shots_taken=0
+take_shots() {   # until "script: done" (or a failure) after start number $1; at most $2 s
+  local since="$1" t=$SECONDS
+  while [ $((SECONDS - t)) -lt "$2" ]; do
+    local lines
+    lines="$(awk -v since="$since" '/ fahrsim *: started \(the stack/ { n++ } n >= since && / fahrsim *: fahrsim-sdl: script: (shot |done|FAILED)/ { print }' "$out/logcat.txt")"
+    local count
+    count="$(printf '%s\n' "$lines" | grep -c "script: shot " || true)"
+    while [ "$shots_taken" -lt "$count" ]; do
+      shots_taken=$((shots_taken + 1))
+      local name
+      name="$(printf '%s\n' "$lines" | grep "script: shot " | sed -n "${shots_taken}p" | sed -E 's/.*script: shot ([^ ]+).*/\1/')"
+      [ "$name" = shot ] && name=screen
+      [ -n "${3:-}" ] && name="$name-$3"
+      adb exec-out screencap -p > "$out/$name.png" 2>/dev/null
+      echo "android-render-check: took $name.png"
+    done
+    if printf '%s\n' "$lines" | grep -q "script: FAILED"; then printf '%s\n' "$lines" | grep "script: FAILED"; return 1; fi
+    if printf '%s\n' "$lines" | grep -q "script: done"; then return 0; fi
+    if crashed || ! adb shell pidof "$app" > /dev/null; then return 1; fi
+    sleep 1
+  done
+  return 1
+}
 if [ -n "$ready" ]; then
-  # (the tiles around the start place come in, the HUD is painted: give it a while)
-  sleep 45
   # (the game's window must have the focus – nothing of the system's over it)
   for i in 1 2 3 4 5 6; do
     focus="$(adb shell dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus' || true)"
@@ -81,8 +112,21 @@ if [ -n "$ready" ]; then
     adb shell input keyevent KEYCODE_BACK; sleep 10
   done
   case "$focus" in *"$app"*) ;; *) echo "android-render-check: FAILED – the game's window does not have the focus"; status=1 ;; esac
-  adb exec-out screencap -p > "$out/screen.png"
-  python3 "$here/check-shot.py" "$out/screen.png" --json "$out/check.json" || status=1
+  if take_shots 1 $((minutes * 60)); then
+    echo "android-render-check: the scripted run went through"
+  else
+    echo "android-render-check: FAILED – the scripted run did not go through"; status=1
+  fi
+  grep -E " fahrsim *: fahrsim-sdl: script" "$out/logcat.txt" | head -60
+  for p in screen back; do
+    [ -f "$out/$p.png" ] || { echo "android-render-check: FAILED – no picture $p.png"; status=1; continue; }
+    python3 "$here/check-shot.py" "$out/$p.png" --json "$out/check-$p.json" || status=1
+  done
+  [ -f "$out/check-screen.json" ] && cp "$out/check-screen.json" "$out/check.json"
+  for p in menu pause settings menu-again; do
+    [ -f "$out/$p.png" ] || { echo "android-render-check: FAILED – no picture $p.png"; status=1; continue; }
+    python3 "$here/check-shot.py" "$out/$p.png" --menu --differs "$out/screen.png" --json "$out/check-$p.json" || status=1
+  done
 else
   adb exec-out screencap -p > "$out/screen.png" 2>/dev/null
   status=1
@@ -121,9 +165,13 @@ if [ -n "$ready" ] && [ "${ANDROID_CHECK_RESTART:-1}" = 1 ] && ! crashed; then
       done
       echo "android-render-check: ready again after the restarts: ${again:-no} after $((SECONDS - t)) s (starts: $(starts))"
       if [ -n "$again" ]; then
-        sleep 30
-        adb exec-out screencap -p > "$out/screen-restarted.png"
-        python3 "$here/check-shot.py" "$out/screen-restarted.png" --json "$out/check-restarted.json" || status=1
+        # (the activity made anew keeps its intent: the scripted run goes through once more – its drive is checked)
+        shots_taken=0
+        if take_shots "$(starts)" $((minutes * 60)) restarted; then
+          python3 "$here/check-shot.py" "$out/screen-restarted.png" --json "$out/check-restarted.json" || status=1
+        else
+          echo "android-render-check: FAILED – the scripted run after the restarts did not go through"; status=1
+        fi
       else
         status=1
       fi

@@ -426,7 +426,7 @@ kbd {
 .touch .gear-dn { right: calc(3vw + 62px); bottom: calc(43vh + 8px); }
 .touch .gear-up { right: 3vw; bottom: calc(43vh + 8px); }
 .touch .hb { right: calc(3vw + 124px); bottom: calc(43vh + 8px); }
-.touch .more-btn { left: 50%; top: 10px; transform: translateX(-50%); width: 64px; height: 34px; border-radius: 17px; font-size: 22px; line-height: 1; }
+.touch .more-btn { left: 50%; top: 10px; transform: translateX(-50%); width: 64px; height: 44px; border-radius: 22px; font-size: 22px; line-height: 1; }
 /* (issue #4 item 3: the full-screen button beside the ⋯ button – a little to its left, same pill shape) */
 .touch .fs-btn { left: calc(50% + 38px); top: 10px; width: 40px; height: 34px; border-radius: 17px; font-size: 18px; line-height: 1; padding: 0; }
 .touch .fs-btn[hidden] { display: none; }
@@ -684,7 +684,7 @@ kbd { direction: ltr; unicode-bidi: isolate; }
   .hud.touchmode .touch .gear-up { bottom: calc(5vh + min(36vh, 138px) + 10px); }
   .hud.touchmode .touch .gear-dn { right: calc(3vw + 52px); bottom: calc(5vh + min(36vh, 138px) + 10px); }
   .hud.touchmode .touch .hb { right: calc(3vw + 104px); bottom: calc(5vh + min(36vh, 138px) + 10px); }
-  .hud.touchmode .touch .more-btn { width: 54px; height: 30px; font-size: 19px; top: 6px; }
+  .hud.touchmode .touch .more-btn { width: 56px; height: 44px; border-radius: 22px; font-size: 19px; top: 6px; }
   .hud.touchmode .touch .fs-btn { left: calc(50% + 32px); width: 34px; height: 30px; font-size: 15px; top: 6px; }
   #ui.rail .hud.touchmode .touch .ind-l { bottom: 5vh; }
   #ui.rail .hud.touchmode .touch .ind-r { left: calc(3vw + 52px); bottom: 5vh; }

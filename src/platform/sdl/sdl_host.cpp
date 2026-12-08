@@ -18,6 +18,7 @@
 #include "platform/native/gl_native.h"
 #include "platform/native/maps_native.h"
 #include "platform/native/native.h"
+#include "platform/native/pageview.h"
 #include "platform/native/sensors_native.h"
 #include "platform/overlay.h"
 #include "platform/plat.h"
@@ -209,6 +210,16 @@ void sized(bool tell) {
   }
 #endif
   plat::native::setViewport(std::max(1, w), std::max(1, ht), density);
+  {
+    // (2.4, lane n: what the system's bars and the display's cutout cover – env(safe-area-inset-*) of the page)
+    SDL_Rect safe{0, 0, 0, 0};
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(h.window, &ww, &wh);
+    if (SDL_GetWindowSafeArea(h.window, &safe) && safe.w > 0 && safe.h > 0) {
+      const double k = h.cssScale > 0 ? h.cssScale : 1;
+      pageview::safeArea(safe.y / k, (ww - safe.x - safe.w) / k, (wh - safe.y - safe.h) / k, safe.x / k);
+    }
+  }
   if (h.canvas) {
     dom::native::setRect(h.canvas, dom::Rect{0, 0, static_cast<double>(w), static_cast<double>(ht)});
     if (tell) plat::native::notifyResize(h.canvas);
@@ -380,9 +391,15 @@ void event(const SDL_Event& ev) {
       e.key = keyOf(ev.key.scancode, ev.key.key, ev.key.mod);
       e.repeat = ev.key.repeat;
       modifiers(e, ev.key.mod);
-      dom::native::dispatch(dom::body(), e);
+      // (2.4, lane n: a field of the page being typed in takes its keys – Backspace, Enter … –, and the keys go
+      //  to the element that has the focus, as a browser sends them: the game leaves keys typed into a field alone)
+      if (sdlOverlayKeyHook && sdlOverlayKeyHook(e.code, e.type == "keydown")) break;
+      dom::native::dispatch(dom::activeElement() ? dom::activeElement() : dom::body(), e);
       break;
     }
+    case SDL_EVENT_TEXT_INPUT:
+      if (sdlOverlayTextHook && ev.text.text) sdlOverlayTextHook(ev.text.text);
+      break;
     case SDL_EVENT_MOUSE_MOTION: {
       if (ev.motion.which == SDL_TOUCH_MOUSEID) break;   // (a finger: its own events)
       const double x = ev.motion.x / h.cssScale, y = ev.motion.y / h.cssScale;
@@ -427,6 +444,8 @@ void event(const SDL_Event& ev) {
       e.deltaY = -ev.wheel.y * 100 * flip;
       e.pointerType = "mouse";
       modifiers(e, SDL_GetModState());
+      // (over the page's interface: its – a box that scrolls, a map that zooms)
+      if (sdlOverlayWheelHook && sdlOverlayWheelHook(e.clientX, e.clientY, e.deltaX, e.deltaY)) break;
       dom::native::dispatch(h.canvas, e);
       break;
     }
@@ -743,6 +762,14 @@ bool frame() {
   }
   if (h.quit) return false;
   readPads();
+  // (2.4, lane n: a field of the page waits for text – the keyboard, on a phone the one on the screen)
+  {
+    const bool want = sdlOverlayWantsText && sdlOverlayWantsText();
+    if (want != SDL_TextInputActive(h.window)) {
+      if (want) SDL_StartTextInput(h.window);
+      else SDL_StopTextInput(h.window);
+    }
+  }
   // what is due in the host's queue (answers of fetch, timers): for a while, not for ever – the picture waits
   const double until = plat::nowMs() + 12;
   while (plat::native::pump() > 0 && plat::nowMs() < until) {
@@ -753,6 +780,22 @@ bool frame() {
   feedAudio();
   present();
   return !h.quit;
+}
+
+void touch(const std::string& type, double x, double y) {
+  // (as SDL tells of a finger: the same way through event() as a real one – 2.4, lane n: the scripted runs)
+  Host& h = host();
+  if (!h.window) return;
+  const double W = std::max(1.0, static_cast<double>(plat::innerWidth())), H = std::max(1.0, static_cast<double>(plat::innerHeight()));
+  SDL_Event ev{};
+  ev.type = type == "down" ? SDL_EVENT_FINGER_DOWN : type == "up" ? SDL_EVENT_FINGER_UP : SDL_EVENT_FINGER_MOTION;
+  ev.tfinger.touchID = 0x7a7a;
+  ev.tfinger.fingerID = 0x5c;
+  ev.tfinger.x = static_cast<float>(x / W);
+  ev.tfinger.y = static_cast<float>(y / H);
+  ev.tfinger.pressure = type == "up" ? 0 : 1;
+  ev.tfinger.windowID = SDL_GetWindowID(h.window);
+  event(ev);
 }
 
 long callbacksRun() { return host().callbacks; }
