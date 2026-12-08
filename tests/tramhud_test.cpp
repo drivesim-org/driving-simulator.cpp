@@ -171,6 +171,8 @@ int main() {
   // the controls as laid out: no steering bar, gears or clutch – the pedals, the indicators and P stay
   hud.gearbox(Transmission("manual"));   // (even with a manual gearbox named: no clutch in the tram)
   assert(clutch.hidden());
+  // (the game marks the page while a tram is driven – game_frame.cpp: #ui.rail – and the sheet takes the steering bar away)
+  root.toggleClass("rail", true);
   cs = shownControls(1280, 720);
   hud.gearbox(std::nullopt);
   for (const char* cls : {"steer", "clutch", "gear-up", "gear-dn"}) assert(!hasControl(cs, cls));
@@ -187,6 +189,7 @@ int main() {
     }
   }
   plat::native::setViewport(1280, 720, 1);
+  root.toggleClass("rail", false);
 
   // ---- out of the tram into a car again: everything back (the starter by the engine)
   hud.update(carState(), 1.6);
