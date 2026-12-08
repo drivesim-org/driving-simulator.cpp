@@ -1348,6 +1348,10 @@ void expand(const std::string& name, const std::string& value, std::vector<std::
     out.emplace_back(name + "-end", v.size() > 1 ? v[1] : "auto");
   } else if (name == "grid-area") {
     const std::vector<std::string> v = split(value, '/');
+    if (v.size() == 1 && !v[0].empty() && (std::isalpha(static_cast<unsigned char>(v[0][0])) || v[0][0] == '_') && lv != "auto" && lv.rfind("span", 0) != 0) {
+      out.emplace_back("grid-area-name", v[0]);
+      return;
+    }
     if (v.size() >= 2) {
       out.emplace_back("grid-row-start", v[0]);
       out.emplace_back("grid-column-start", v[1]);
@@ -2078,6 +2082,22 @@ void Sheets::compute(const RNode& n, const Style* parent, const std::unordered_m
   // grid
   if (const std::string* gt = get("grid-template-columns")) st.gridColumns = parseTracks(*gt, u);
   if (const std::string* gt = get("grid-template-rows")) st.gridRows = parseTracks(*gt, u);
+  if (const std::string* ga = get("grid-template-areas")) {
+    // 'a a b' 'c d d': the rows of names (quoted)
+    const std::string& t = *ga;
+    for (size_t i = 0; i < t.size(); i++) {
+      if (t[i] != '"' && t[i] != '\'') continue;
+      const char q = t[i];
+      const size_t end = t.find(q, i + 1);
+      if (end == std::string::npos) break;
+      std::vector<std::string> row;
+      for (const std::string& w : split(std::string_view(t).substr(i + 1, end - i - 1), ' '))
+        if (!w.empty()) row.push_back(w);
+      if (!row.empty()) st.areas.push_back(row);
+      i = end;
+    }
+  }
+  if (const std::string* an = get("grid-area-name")) st.area = std::string(trim(*an));
   {
     int line = 0, span = 0, eline = 0, espan = 0;
     if (const std::string* s = get("grid-column-start")) gridLine(*s, line, span);

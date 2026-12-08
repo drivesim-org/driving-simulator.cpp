@@ -112,7 +112,7 @@ def main():
     light = sum(1 for p in corner if min(p) > 200) / len(corner)
     # (the notice: yellow, or red)
     notice = sum(1 for p in corner if (p[0] > 190 and p[1] > 140 and p[2] < 90) or (p[0] > 170 and p[1] < 90 and p[2] < 90)) / len(corner)
-    strip = region(0.38, 0.86, 0.62, 0.99)
+    strip = region(0.25, 0.84, 0.75, 0.99)
     figures = sum(1 for p in strip if min(p) > 200) / len(strip)
     street_block = (dark > 0.03 and light > 0.002) or (notice > 0.03 and dark > 0.003)
 

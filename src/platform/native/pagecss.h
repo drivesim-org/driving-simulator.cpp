@@ -153,6 +153,9 @@ struct Style {
   TrackList gridColumns, gridRows;
   int colStart = 0, colEnd = 0, colSpan = 1;   // 1-based lines (0: auto; −1: the last line)
   int rowStart = 0, rowSpan = 1;
+  /** grid-template-areas (rows of names) and the area an item names (grid-area: name) */
+  std::vector<std::vector<std::string>> areas;
+  std::string area;
   // generated content (::before / ::after): the text (empty with `hasContent`: an empty box)
   bool hasContent = false;
   std::string content;

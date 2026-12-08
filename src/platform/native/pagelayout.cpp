@@ -1674,6 +1674,12 @@ double layoutGrid(Box& b, double width, double definiteH, double cbH) {
   };
   std::vector<Cell> cells;
   std::vector<std::vector<bool>> taken;
+  // (named areas: as many columns as their rows have)
+  if (!st.areas.empty())
+    while (tracks.size() < st.areas[0].size()) {
+      Track t;
+      tracks.push_back(t);
+    }
   int ncols = static_cast<int>(tracks.size());
   auto occupy = [&](int r, int c, int span, int rspan) {
     for (int rr = r; rr < r + rspan; rr++) {
@@ -1691,7 +1697,10 @@ double layoutGrid(Box& b, double width, double definiteH, double cbH) {
     return true;
   };
   int curR = 0, curC = 0;
-  for (Box* k : items) {
+  // (the items of named areas first: the others are placed round them)
+  std::vector<Box*> placing = items;
+  if (!st.areas.empty()) std::stable_partition(placing.begin(), placing.end(), [](Box* k) { return !k->st->area.empty(); });
+  for (Box* k : placing) {
     const Style& ks = *k->st;
     int span = ks.colSpan;
     int col = ks.colStart > 0 ? ks.colStart - 1 : ks.colStart < 0 ? ncols + 1 + ks.colStart - 1 : -1;
@@ -1700,6 +1709,25 @@ double layoutGrid(Box& b, double width, double definiteH, double cbH) {
     span = std::min(span, ncols);
     const int rspan = std::max(1, ks.rowSpan);
     int row = ks.rowStart > 0 ? ks.rowStart - 1 : -1;
+    int rspanA = rspan;
+    if (!ks.area.empty() && !st.areas.empty()) {
+      // the named area: the rectangle its name covers
+      int r0 = -1, r1 = -1, c0 = -1, c1 = -1;
+      for (int r = 0; r < static_cast<int>(st.areas.size()); r++)
+        for (int c = 0; c < static_cast<int>(st.areas[static_cast<size_t>(r)].size()); c++)
+          if (st.areas[static_cast<size_t>(r)][static_cast<size_t>(c)] == ks.area) {
+            if (r0 < 0) r0 = r;
+            r1 = r;
+            c0 = c0 < 0 ? c : std::min(c0, c);
+            c1 = std::max(c1, c);
+          }
+      if (r0 >= 0) {
+        row = r0;
+        col = c0;
+        span = std::min(ncols - c0, c1 - c0 + 1);
+        rspanA = r1 - r0 + 1;
+      }
+    }
     if (col >= 0 && col + span > ncols) col = std::max(0, ncols - span);
     if (row >= 0 && col >= 0) {
     } else if (col >= 0) {
@@ -1724,8 +1752,9 @@ double layoutGrid(Box& b, double width, double definiteH, double cbH) {
         }
       }
     }
-    occupy(row, col, span, rspan);
-    cells.push_back(Cell{k, col, span, row, rspan});
+    occupy(row, col, span, rspanA);
+    cells.push_back(Cell{k, col, span, row, rspanA});
+    if (!ks.area.empty()) continue;   // (an item of a named area does not move the auto placement on)
     curR = row;
     curC = col + span;
     if (curC >= ncols) {
@@ -1849,7 +1878,7 @@ double layoutGrid(Box& b, double width, double definiteH, double cbH) {
     const Align js = ks.justifySelf == Align::Auto || ks.justifySelf == Align::Normal ? st.justifyItems : ks.justifySelf;
     const bool stretchW = (js == Align::Normal || js == Align::Stretch) && std::isnan(sizeOf(k, ks.width, cellW(c), true)) && !k.replaced;
     const double cw = cellW(c);
-    layoutBox(k, cw, cw, NaN, stretchW ? cw - k.margin[1] - k.margin[3] : NaN, NaN, !stretchW);
+    layoutBox(k, cw, cw, definiteH, stretchW ? cw - k.margin[1] - k.margin[3] : NaN, NaN, !stretchW);
     if (c.rspan == 1) rowH[static_cast<size_t>(c.row)] = std::max(rowH[static_cast<size_t>(c.row)], k.h + k.margin[0] + k.margin[2]);
   }
   // (fr rows in a grid of a given height: the room that is left)

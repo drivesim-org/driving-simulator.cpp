@@ -175,6 +175,30 @@ int main(int argc, char** argv) {
     ui.replaceChildren();
   }
 
+  // --- grid areas by name (the stage menu's foot) -------------------------------------------------
+  {
+    pageview::useSheets({R"(
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      #ui { position: fixed; inset: 0; }
+      .foot { display: grid; width: 300px; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: 'kinds kinds kinds' 'place go mode'; gap: 10px; }
+      .kinds { grid-area: kinds; height: 20px; }
+      .go { grid-area: go; width: 40px; height: 40px; }
+      .place { grid-area: place; height: 30px; }
+      .mode { grid-area: mode; height: 30px; }
+    )"});
+    const El foot = el("div", "foot");
+    const El go = el("div", "go"), place = el("div", "place"), mode = el("div", "mode"), kinds = el("div", "kinds");
+    foot.append(place, go, mode, kinds);   // (not in the areas' order)
+    ui.append(foot);
+    pageview::layoutNow(400, 300);
+    const dom::Rect k = kinds.getBoundingClientRect(), g = go.getBoundingClientRect(), p = place.getBoundingClientRect(), m = mode.getBoundingClientRect();
+    assert(near(k.left, 0) && near(k.width, 300) && near(k.top, 0));
+    assert(near(g.top, 30) && near(g.left, 130) && near(g.width, 40));
+    assert(near(p.left, 0) && near(p.width, 120) && near(m.left, 180) && near(m.width, 120));
+    ui.replaceChildren();
+  }
+
   // --- forms: a field typed into, a check box, a select -------------------------------------------
   {
     const El field = el("input");
