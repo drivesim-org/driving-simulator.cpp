@@ -14,31 +14,14 @@
 #include "platform/dom_internal.h"
 #include "platform/native/canvas_native.h"
 #include "platform/native/dom_native.h"
+#include "platform/native/dom_tree.h"
 
 namespace fs::dom {
 
 namespace {
 
-struct Listener {
-  std::string type;
-  int id;
-  int flags;
-};
-
-struct Node {
-  std::string tag;
-  /** text nodes: their text */
-  std::string data;
-  std::map<std::string, std::string> props, attrs, styles;
-  std::vector<std::string> classes;
-  std::vector<int> kids;
-  int parent = 0;
-  std::vector<Listener> listeners;
-  std::map<std::string, int> handlers;
-  double rect[4] = {0, 0, 0, 0};
-  bool connectedRoot = false;
-  int refs = 0;
-};
+using tree::Listener;
+using tree::Node;
 
 struct Page {
   std::vector<std::unique_ptr<Node>> nodes;   // by handle (0: none)
@@ -81,6 +64,7 @@ Node* node(int h) {
 bool isText(const Node& n) { return n.tag == "#text"; }
 
 void detach(int h) {
+  tree::touch();
   Node* n = node(h);
   if (!n || !n->parent) return;
   Node* par = node(n->parent);
@@ -93,6 +77,7 @@ void detach(int h) {
 }
 
 void insertAt(int parent, int child, size_t index) {
+  tree::touch();
   Node* par = node(parent);
   Node* c = node(child);
   if (!par || !c || parent == child) return;
@@ -502,6 +487,8 @@ void before(int h, int other) {
 }
 void remove(int h) { detach(h); }
 void clear(int h) {
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   Node* n = node(h);
   if (!n) return;
   std::vector<int> kids = n->kids;
@@ -518,6 +505,8 @@ void replaceWith(int h, int other) {
 }
 
 void setStr(int h, const char* prop, const char* value) {
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   Node* n = node(h);
   if (!n) return;
   std::string p = prop;
@@ -539,6 +528,8 @@ void setNum(int h, const char* prop, double value) {
   setStr(h, prop, buf);
 }
 void setBool(int h, const char* prop, bool value) {
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   Node* n = node(h);
   if (!n) return;
   if (value) n->props[prop] = "1";
@@ -565,6 +556,9 @@ double getNum(int h, const char* prop) {
   std::string p = prop;
   if (p == "clientWidth" || p == "offsetWidth") return n->rect[2];
   if (p == "clientHeight" || p == "offsetHeight") return n->rect[3];
+  // (laid out by the page view – platform/native/pageview: what it holds; else what was set)
+  if (p == "scrollWidth" && n->scrollSize[0] > 0) return n->scrollSize[0];
+  if (p == "scrollHeight" && n->scrollSize[1] > 0) return n->scrollSize[1];
   if (p == "childElementCount") return childCount(h);
   auto it = n->props.find(p);
   if (it == n->props.end()) return 0;
@@ -578,6 +572,8 @@ bool getBool(int h, const char* prop) {
 }
 
 void setAttr(int h, const char* name, const char* value) {
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   if (Node* n = node(h)) n->attrs[name] = value;
 }
 bool hasAttr(int h, const char* name) {
@@ -591,9 +587,13 @@ std::string getAttr(int h, const char* name) {
   return it == n->attrs.end() ? "" : it->second;
 }
 void removeAttr(int h, const char* name) {
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   if (Node* n = node(h)) n->attrs.erase(name);
 }
 void setStyle(int h, const char* prop, const char* value) {
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   Node* n = node(h);
   if (!n) return;
   std::string k = cssName(prop);
@@ -620,6 +620,7 @@ bool classOp(int h, const char* name, int op) {
   bool has = hasClass(*n, name);
   if (op == 3) return has;
   bool want = op == 1 ? true : op == 0 ? false : !has;
+  if (want != has && connected(h)) tree::touch();
   if (want && !has) n->classes.push_back(name);
   if (!want && has) {
     for (size_t i = 0; i < n->classes.size(); i++)
@@ -723,6 +724,7 @@ void call(int h, const char* method) {
     }
   } else if (m == "focus") {
     if (p.focused == h) return;
+    tree::touch();
     int was = p.focused;
     p.focused = h;
     if (was) {
@@ -735,6 +737,7 @@ void call(int h, const char* method) {
     fire(h, e, false);
   } else if (m == "blur") {
     if (p.focused != h) return;
+    tree::touch();
     p.focused = 0;
     Event e;
     e.type = "blur";
@@ -791,6 +794,33 @@ void forgetListener(int listener) {
 }
 
 }  // namespace backend
+
+// --- what the page view reads (dom_tree.h) ---------------------------------------------
+
+namespace tree {
+
+namespace {
+uint64_t changes = 1;
+}
+
+const Node* get(int h) { return node(h); }
+int html() { return page().html; }
+int body() { return page().body; }
+int focused() { return page().focused && connected(page().focused) ? page().focused : 0; }
+uint64_t version() { return changes; }
+void touch() { changes++; }
+void placed(int h, double left, double top, double width, double height, double scrollWidth, double scrollHeight) {
+  Node* n = node(h);
+  if (!n) return;
+  n->rect[0] = left;
+  n->rect[1] = top;
+  n->rect[2] = width;
+  n->rect[3] = height;
+  n->scrollSize[0] = scrollWidth;
+  n->scrollSize[1] = scrollHeight;
+}
+
+}  // namespace tree
 
 // --- what the tests use ------------------------------------------------------------
 

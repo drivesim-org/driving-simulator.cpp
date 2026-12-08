@@ -596,7 +596,7 @@ class Hud {
   /** the player's arrangement of the HUD's parts (ui/hudlayout.ts) */
   HudLayout layout;
 
-  // --- the native HUD (ui/sdlhud.h: the SDL window paints these values itself) ---
+  // --- what the HUD shows now (for the tests; the SDL window paints the page itself – platform/native/pageview) ---
   /** what update() was last given (none: nothing driven yet) */
   const std::optional<HudState>& lastState() const { return last; }
   /** the notice shown in the street name's place now (null: none) */
