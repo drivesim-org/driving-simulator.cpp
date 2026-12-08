@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "पैदल यात्री वर्जित",
   "ed.prop.urban": "आबादी क्षेत्र",
   "ed.prop.lit": "सड़क की रोशनी",
+  "ed.prop.solidLanes": "लेनों के बीच ठोस रेखाएँ (लेन बदलना मना)",
   "ed.road.toJunctions": "चौराहों तक",
   "ed.road.street": "पूरी सड़क",
   "ed.road.arrow": "सड़क पर बना तीर “आगे” की दिशा दिखाता है।",

@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "보행자 통행금지",
   "ed.prop.urban": "시가지",
   "ed.prop.lit": "가로등",
+  "ed.prop.solidLanes": "차로 사이 실선 (차로 변경 금지)",
   "ed.road.toJunctions": "교차로까지",
   "ed.road.street": "거리 전체",
   "ed.road.arrow": "도로 위의 화살표가 ‘앞쪽’ 방향을 가리킵니다.",

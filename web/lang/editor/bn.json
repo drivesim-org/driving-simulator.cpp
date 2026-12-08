@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "পথচারী নিষেধ",
   "ed.prop.urban": "লোকালয়",
   "ed.prop.lit": "রাস্তার আলো",
+  "ed.prop.solidLanes": "লেনগুলোর মাঝে নিরবচ্ছিন্ন রেখা (লেন বদল নিষেধ)",
   "ed.road.toJunctions": "মোড় পর্যন্ত",
   "ed.road.street": "পুরো রাস্তা",
   "ed.road.arrow": "রাস্তার ওপরের তীরটি “সামনের” দিক দেখায়।",

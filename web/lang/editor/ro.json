@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Interzis pietonilor",
   "ed.prop.urban": "Localitate",
   "ed.prop.lit": "Iluminat stradal",
+  "ed.prop.solidLanes": "Linii continue între benzi (fără schimbarea benzii)",
   "ed.road.toJunctions": "Până la intersecții",
   "ed.road.street": "Toată strada",
   "ed.road.arrow": "Săgeata de pe drum arată sensul „înainte”.",

@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Ndalohen këmbësorët",
   "ed.prop.urban": "Zonë e banuar",
   "ed.prop.lit": "Ndriçim rrugor",
+  "ed.prop.solidLanes": "Vija të plota midis korsive (pa ndërruar korsi)",
   "ed.road.toJunctions": "Deri te kryqëzimet",
   "ed.road.street": "E gjithë rruga",
   "ed.road.arrow": "Shigjeta mbi rrugë tregon drejtimin «përpara».",

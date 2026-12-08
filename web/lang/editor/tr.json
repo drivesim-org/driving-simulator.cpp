@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Yaya giremez",
   "ed.prop.urban": "Yerleşim yeri",
   "ed.prop.lit": "Sokak aydınlatması",
+  "ed.prop.solidLanes": "Şeritler arasında düz çizgiler (şerit değiştirme yok)",
   "ed.road.toJunctions": "Kavşaklara kadar",
   "ed.road.street": "Tüm sokak",
   "ed.road.arrow": "Yoldaki ok “ileri” yönünü gösterir.",

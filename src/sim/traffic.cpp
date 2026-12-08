@@ -435,7 +435,8 @@ Connector* Traffic::nextFor(BusOnLine* on, Lane& lane, TrafficCar* car) {
       }
     }
     if (best) return best;
-    Lane* other = car ? laneTowards(lane, ahead_) : nullptr;
+    // (2.4: no moving over to another lane across a solid line between them)
+    Lane* other = car && !(lane.edge->flags & EF_SOLID_LANES) ? laneTowards(lane, ahead_) : nullptr;
     if (car && other) {
       car->merge = other;
       return nullptr;

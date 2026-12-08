@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Interdite aux piétons",
   "ed.prop.urban": "Agglomération",
   "ed.prop.lit": "Éclairage public",
+  "ed.prop.solidLanes": "Lignes continues entre les voies (pas de changement de voie)",
   "ed.road.toJunctions": "Jusqu’aux carrefours",
   "ed.road.street": "Toute la rue",
   "ed.road.arrow": "La flèche sur la chaussée indique « vers l’avant ».",

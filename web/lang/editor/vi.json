@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Cấm người đi bộ",
   "ed.prop.urban": "Khu dân cư",
   "ed.prop.lit": "Đèn đường",
+  "ed.prop.solidLanes": "Vạch liền giữa các làn (không chuyển làn)",
   "ed.road.toJunctions": "Đến các giao lộ",
   "ed.road.street": "Cả con đường",
   "ed.road.arrow": "Mũi tên trên đường chỉ “chiều tiến”.",

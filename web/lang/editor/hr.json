@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Zabrana za pješake",
   "ed.prop.urban": "Naselje",
   "ed.prop.lit": "Ulična rasvjeta",
+  "ed.prop.solidLanes": "Pune crte između traka (bez promjene trake)",
   "ed.road.toJunctions": "Do raskrižja",
   "ed.road.street": "Cijela ulica",
   "ed.road.arrow": "Strelica na cesti pokazuje smjer „naprijed“.",

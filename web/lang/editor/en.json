@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "No pedestrians",
   "ed.prop.urban": "Built-up area",
   "ed.prop.lit": "Street lighting",
+  "ed.prop.solidLanes": "Solid lines between the lanes (no changing lanes)",
   "ed.road.toJunctions": "Up to the junctions",
   "ed.road.street": "Whole street",
   "ed.road.arrow": "The arrow on the road points “forwards”.",

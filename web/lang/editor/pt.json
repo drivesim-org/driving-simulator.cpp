@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Proibida a peões",
   "ed.prop.urban": "Localidade",
   "ed.prop.lit": "Iluminação pública",
+  "ed.prop.solidLanes": "Linhas contínuas entre as faixas (sem mudar de faixa)",
   "ed.road.toJunctions": "Até aos cruzamentos",
   "ed.road.street": "Rua inteira",
   "ed.road.arrow": "A seta na estrada aponta «para a frente».",

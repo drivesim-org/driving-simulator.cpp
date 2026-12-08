@@ -216,5 +216,7 @@
   "qVeryLow": "Muito baixa",
   "v.laneArrow.title": "Virou contra as setas da faixa",
   "v.laneArrow.why": "As setas pintadas nas faixas são obrigatórias: antes do cruzamento, posicione-se na faixa cuja seta indica para onde quer ir.",
+  "v.solidLane.title": "Mudou de faixa sobre uma linha contínua",
+  "v.solidLane.why": "Uma linha contínua entre duas faixas do mesmo sentido não pode ser pisada: mantenha-se na sua faixa até a linha voltar a ser tracejada.",
   "version.original": "As versões anteriores à 2.0.0 são o jogo original (TypeScript) e jogam-se no seu próprio site."
 }

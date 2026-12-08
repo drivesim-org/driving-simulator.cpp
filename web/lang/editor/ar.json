@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "ممنوع على المشاة",
   "ed.prop.urban": "منطقة مأهولة",
   "ed.prop.lit": "إنارة الشارع",
+  "ed.prop.solidLanes": "خطوط متصلة بين المسارات (بلا تغيير للمسار)",
   "ed.road.toJunctions": "حتى التقاطعات",
   "ed.road.street": "الشارع كله",
   "ed.road.arrow": "السهم على الطريق يشير إلى اتجاه «الأمام».",

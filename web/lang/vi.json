@@ -2663,5 +2663,7 @@
 "qVeryLow":"Rất thấp",
 "v.laneArrow.title":"Rẽ ngược mũi tên của làn",
 "v.laneArrow.why":"Mũi tên sơn trên làn là bắt buộc: trước giao lộ, hãy vào làn có mũi tên chỉ hướng bạn muốn đi.",
+"v.solidLane.title":"Chuyển làn qua vạch liền",
+"v.solidLane.why":"Không được đè lên vạch liền giữa hai làn cùng chiều: hãy đi trong làn của mình cho đến khi vạch lại là vạch đứt.",
 "version.original":"Các phiên bản trước 2.0.0 là trò chơi gốc (TypeScript) và được chơi trên trang web riêng của nó."
 }

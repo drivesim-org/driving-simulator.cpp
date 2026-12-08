@@ -2663,5 +2663,7 @@
 "qVeryLow":"Bardzo niska",
 "v.laneArrow.title":"Skręt wbrew strzałkom na pasie",
 "v.laneArrow.why":"Strzałki namalowane na pasach są wiążące: przed skrzyżowaniem zajmij pas, którego strzałka wskazuje twój kierunek.",
+"v.solidLane.title":"Zmiana pasa przez linię ciągłą",
+"v.solidLane.why":"Linii ciągłej między dwoma pasami tego samego kierunku nie wolno przekraczać: zostań na swoim pasie, aż linia znów będzie przerywana.",
 "version.original":"Wersje sprzed 2.0.0 to oryginalna gra (TypeScript), w którą gra się na jej własnej stronie."
 }

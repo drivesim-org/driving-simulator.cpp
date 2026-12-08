@@ -1605,7 +1605,8 @@ edits all at once). The road tool has four views of the same data:
     editor is open.
   **Not built, and why:** bus lanes and a solid line *between* two lanes of one direction (both need members of the
   road's record and the lane graph's rules – who may use a lane, who may change lanes – that 1.7.7's map has no
-  data for; with N5's signal groups per lane they come as one change); the elevation profile with bridge / tunnel
+  data for; with N5's signal groups per lane they come as one change – the solid line came with N5, 5.6 "as built
+  (2.4.0, N5)"; bus lanes are still to come); the elevation profile with bridge / tunnel
   ramps as handles (it is N2's – bridges and tunnels); the strip's lamps (S3's "repeat along a line" places them),
   limit changes (a stretch's limit is "Applies to: a stretch" of the section strip, or "Cut here" and the limit),
   parking bays (R4's parking fields); a crossing's island and a signalled crossing (the islands are R1's `islands`
@@ -1830,10 +1831,19 @@ controller – and "restore the generated programme".
   turn's icon.
 - *Not built:* an arrow that runs on beside the main green (a "leading" or "trailing" arrow) is made by changing
   the letters on the strip – the editor proposes only the protected phase; a light per *lane* (a lane that turns
-  and goes straight on is ruled by the turn the car takes); a separate light for cyclists.  **Bus lanes and a solid
-  line between two lanes of one direction** (lane e's leftovers, 5.5 "as built (2.4.0)") are not part of N5 as
-  built: they need members of the road's record (who may use each lane, where lane changes are forbidden), the lane
-  graph's rules for both, the mesher's paint and the traffic's lane choice – a slice of their own.
+  and goes straight on is ruled by the turn the car takes); a separate light for cyclists.
+- *A solid line between the lanes of one direction* (lane e's leftover, 5.5 "as built (2.4.0)"): a flag of the road,
+  `EF_SOLID_LANES` (`f&4096` in a patch – the bit keys of S2; no map file has it), switched in the road's inspector
+  ("Solid lines between the lanes"; the road is meshed anew).  The mesher paints the lines between the lanes of
+  each direction solid all along (Zeichen 295); the rule monitor reports a change of lanes over it (`solidLane`,
+  minor – "Changed lanes over a solid line", Anlage 2 StVO Zeichen 295); a bus does not move over to the lane its
+  line needs across it (it finds its way back as when it has lost its line), and a car going round something in
+  its lane takes the next lane only round road works.  One flag for the whole road and both directions: a line
+  solid over a stretch only is "Applies to: a stretch" of the section strip (R2).
+- **Bus lanes** are not built: a lane only buses (and taxis, bicycles) may use needs a member saying which lane of
+  which direction, the lane graph's rule (who may drive on it – the routes of cars must not lead along it, but they
+  must cross it to turn right), the traffic's choice of lane and the buses' preference for it, the mesher's paint
+  (the broad line, "BUS"), the rule monitor (driving along it) – a slice of its own (with lane e's "2+1").
 
 ### 5.7 Areas and zones
 
@@ -2381,7 +2391,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **N2 Bridges and tunnels** | bridge decks and ramps as handles, fix/place bridges; tunnels: portals, tube, an opening in the terrain mesh | L | N1 | 2.5.0 |
 | **N3 Rails** | track drawing, switches, single ↔ double, level crossings, fix rails on bridges | L | R1 | 2.5.0 |
 | **N4 Stops and lines** | new stop and its look, lines: new, re-route, remove a stop with/without objects, headway timetable | L | N3 | 2.5.0 |
-| **N5 Signals II** ✔ (5.6 "as built (2.4.0, N5)"; left: bus lanes and solid lines between lanes – see there) | signal groups per turn: separate arrows, the heads to match | L | S4 | 2.5.0 → 2.4.0 |
+| **N5 Signals II** ✔ (5.6 "as built (2.4.0, N5)", with solid lines between the lanes; left: bus lanes – see there) | signal groups per turn: separate arrows, the heads to match | L | S4 | 2.5.0 → 2.4.0 |
 | **N6 Bake, stage 2 + export** | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 |
 | **N7 World-wide rules** ✔ (2.3.0, lane H) | the rules sheet, scopes, generators reading rules, preview – as built: 5.8 "World-wide rules". Tests: `patch_rules_test`, `editor_rules_test`, `game_editor_rules_test` (real map) | M | R1 | 2.3.0 |
 | **G1 Lessons** | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 |

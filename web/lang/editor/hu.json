@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Gyalogosoknak tilos",
   "ed.prop.urban": "Lakott terület",
   "ed.prop.lit": "Közvilágítás",
+  "ed.prop.solidLanes": "Záróvonalak a sávok között (nincs sávváltás)",
   "ed.road.toJunctions": "A kereszteződésekig",
   "ed.road.street": "Az egész utca",
   "ed.road.arrow": "Az úton látható nyíl mutatja az „előre” irányt.",

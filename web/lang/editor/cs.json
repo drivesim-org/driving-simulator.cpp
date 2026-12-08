@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Zákaz vstupu chodců",
   "ed.prop.urban": "Obec",
   "ed.prop.lit": "Pouliční osvětlení",
+  "ed.prop.solidLanes": "Plné čáry mezi pruhy (bez změny pruhu)",
   "ed.road.toJunctions": "Až ke křižovatkám",
   "ed.road.street": "Celá ulice",
   "ed.road.arrow": "Šipka na silnici ukazuje směr „vpřed“.",

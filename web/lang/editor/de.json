@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Keine Fußgänger",
   "ed.prop.urban": "Innerorts",
   "ed.prop.lit": "Straßenbeleuchtung",
+  "ed.prop.solidLanes": "Durchgezogene Linien zwischen den Fahrstreifen (kein Spurwechsel)",
   "ed.road.toJunctions": "Bis zu den Kreuzungen",
   "ed.road.street": "Ganze Straße",
   "ed.road.arrow": "Der Pfeil auf der Straße zeigt nach „vorwärts“.",

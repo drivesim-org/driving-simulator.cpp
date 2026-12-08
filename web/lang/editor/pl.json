@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Zakaz ruchu pieszych",
   "ed.prop.urban": "Obszar zabudowany",
   "ed.prop.lit": "Oświetlenie uliczne",
+  "ed.prop.solidLanes": "Linie ciągłe między pasami (bez zmiany pasa)",
   "ed.road.toJunctions": "Do skrzyżowań",
   "ed.road.street": "Cała ulica",
   "ed.road.arrow": "Strzałka na drodze wskazuje kierunek „do przodu”.",

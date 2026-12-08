@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Prohibidos los peatones",
   "ed.prop.urban": "Zona urbana",
   "ed.prop.lit": "Alumbrado público",
+  "ed.prop.solidLanes": "Líneas continuas entre los carriles (sin cambiar de carril)",
   "ed.road.toJunctions": "Hasta los cruces",
   "ed.road.street": "Toda la calle",
   "ed.road.arrow": "La flecha sobre la calzada señala «hacia delante».",

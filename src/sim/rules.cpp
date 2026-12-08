@@ -478,6 +478,9 @@ void RuleMonitor::trackLane(Lane& lane_, double s, double dt, const PlayerSnapsh
   const double centre = lane_.dir > 0 ? s - lane_.s0 : lane_.s0 - s;
   const double front = centre + (p.front ? *p.front : p.length / 2);
   if (&lane_ != lane) {
+    // (2.4: from one lane into the next of the same road and direction over a solid line between them – Zeichen 295)
+    if (lane && lane->edge == lane_.edge && lane->dir == lane_.dir && lane->idx != lane_.idx && (lane_.edge->flags & EF_SOLID_LANES) != 0 && std::abs(p.speed) > 1)
+      report("solidLane", "minor", p, {}, 10);
     lane = &lane_;
     prevLaneS = front;
     stoppedNearLine = false;

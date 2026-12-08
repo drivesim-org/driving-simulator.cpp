@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Pejalan kaki dilarang",
   "ed.prop.urban": "Kawasan permukiman",
   "ed.prop.lit": "Penerangan jalan",
+  "ed.prop.solidLanes": "Garis utuh di antara lajur (tanpa pindah lajur)",
   "ed.road.toJunctions": "Sampai persimpangan",
   "ed.road.street": "Seluruh jalan",
   "ed.road.arrow": "Panah di jalan menunjuk ke arah “maju”.",

@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "پیدل چلنے والے ممنوع",
   "ed.prop.urban": "آبادی کا علاقہ",
   "ed.prop.lit": "سڑک کی روشنی",
+  "ed.prop.solidLanes": "لینوں کے درمیان ٹھوس لکیریں (لین بدلنا منع)",
   "ed.road.toJunctions": "چوراہوں تک",
   "ed.road.street": "پوری سڑک",
   "ed.road.arrow": "سڑک پر بنا تیر ”آگے“ کی سمت دکھاتا ہے۔",

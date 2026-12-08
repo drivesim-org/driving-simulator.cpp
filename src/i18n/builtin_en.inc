@@ -2664,5 +2664,7 @@ R"FSLANG({
 "qVeryLow":"Very low",
 "v.laneArrow.title":"Turned against the arrows of the lane",
 "v.laneArrow.why":"Where arrows are painted on the lanes they are binding: before the junction, get into the lane whose arrow points where you want to go.",
+"v.solidLane.title":"Changed lanes over a solid line",
+"v.solidLane.why":"A solid line between two lanes of the same direction must not be crossed: stay in your lane until the line is broken again.",
 "version.original":"Versions before 2.0.0 are the original game (TypeScript), played on its own website."
 })FSLANG"

@@ -97,6 +97,8 @@ enum EdgeFlags : uint32_t {
   EF_DUAL = 1024,
   /** bicycle road (Zeichen 244.1) */
   EF_BICYCLE_ROAD = 2048,
+  /** 2.4 (the world editor): solid lines between the lanes of one direction (Fahrstreifenbegrenzung, Zeichen 295) – nobody changes lanes over them */
+  EF_SOLID_LANES = 4096,
 };
 
 /** Who may drive here (ACCESS). */

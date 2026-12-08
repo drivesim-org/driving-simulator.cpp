@@ -13,10 +13,15 @@
  *  - the traffic: a car turning left from the east waits at its line for its arrow while a car from the west goes
  *    straight through on the main green, and turns once the arrow is green – while the main road has red;
  *  - the heads: an arrow head of three lamps beside each main head of the approach, lit as its group;
- *  - the screen: the approaches with their turns as buttons, pressed through the in-memory page.
+ *  - the screen: the approaches with their turns as buttons, pressed through the in-memory page;
+ *  - the rule monitor: who turns left from that approach on the main green (the arrow red) drives through a red
+ *    light, who goes straight on does not;
+ *  - solid lines between the lanes of one direction (EF_SOLID_LANES): set in the road's inspector, the world's road
+ *    has them, and the rule monitor reports a change of lanes over them (not over a broken line).
  */
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -28,8 +33,10 @@
 #include "platform/dom.h"
 #include "platform/native/dom_native.h"
 #include "render/actors.h"
+#include "sim/rules.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
+#include "town.h"
 #include "ui/editor/programme.h"
 #include "ui/editor/texts.h"
 #include "world/lanes.h"
@@ -327,12 +334,179 @@ void traffic() {
   edtest::forgetDevice();
 }
 
+// --- the rule monitor ---------------------------------------------------------------------------------------------
+
+/** a place along a path for the instructor: (x, y, z) and the heading */
+struct At {
+  double x = 0, y = 0, z = 0, tx = 0, tz = 1;
+};
+
+/** Drive along places given by `where(d)` from `from` to `to` metres at 6 m/s under the eyes of the instructor; the violations' ids. */
+std::vector<std::string> drive(World& world, LaneGraph& lanes, SignalSystem& signals, const std::function<At(double d)>& where, double from, double to, int indicator) {
+  Traffic traffic(world, lanes, signals);
+  traffic.targetCount = 0;
+  RuleMonitor rules(world, lanes, signals, traffic);
+  const double DT = 1.0 / 30, speed = 6;
+  for (double d = from; d < to; d += speed * DT) {
+    const At a = where(d);
+    PlayerSnapshot snap;
+    snap.x = a.x;
+    snap.y = a.y;
+    snap.z = a.z;
+    snap.yaw = std::atan2(-a.tx, -a.tz);
+    snap.speed = speed;
+    snap.indicator = indicator;
+    snap.hazard = false;
+    snap.lookYaw = indicator != 0 && d - from > 4 && d - from < 16 ? (indicator > 0 ? -1.3 : 1.3) : 0;
+    snap.seatbelt = true;
+    snap.handbrake = 0;
+    snap.stalled = false;
+    snap.hitScenery = 0;
+    snap.length = 4.3;
+    rules.update(DT, snap, {});
+    signals.update(DT);
+  }
+  std::vector<std::string> out;
+  for (const Violation& v : rules.log) out.push_back(v.id);
+  return out;
+}
+
+bool has(const std::vector<std::string>& list, const std::string& id) {
+  for (const std::string& s : list)
+    if (s == id) return true;
+  return false;
+}
+
+std::string joined(const std::vector<std::string>& list) {
+  std::string out;
+  for (const std::string& s : list) out += (out.empty() ? "" : ", ") + s;
+  return out;
+}
+
+At onPath(const Lane& lane, const Connector* c, double d) {
+  PolySample p;
+  if (d <= lane.len || !c) lanePoint(lane, std::min(d, lane.len), p);
+  else samplePolyline(c->pl, std::min(d - lane.len, c->len), p);
+  return At{p.x, p.y, p.z, p.tx, p.tz};
+}
+
+void rulesOnArrows() {
+  // the T of the test town, the approach from the east with its own light for turning left (group 3)
+  TownOptions o;
+  o.cols = 3;
+  o.rows = 3;
+  o.lights = {{1, 1}};
+  o.missing = {{1, 0, 1, 1}};
+  Town town = makeTown(o);
+  World& w = *town.world;
+  SignalControllerJson& c = *w.signals[0];
+  const std::vector<ed::Phase> with = withTurnGroup(USUAL, 2, 0, 2, 8);
+  c.groups = 3;
+  c.phases.clear();
+  for (const ed::Phase& p : with) c.phases.push_back(SignalPhaseJson{p.d, p.s});
+  Node& n = *w.nodes[town.node(1, 1)];
+  const LaneGraph::EdgeLanes& el = *town.lanes->edgeLanes[town.street(2, 1, 1, 1)];
+  Lane* east = nullptr;
+  for (Lane* l : el.fwd)
+    if (l->to == &n) east = l;
+  for (Lane* l : el.back)
+    if (l->to == &n) east = l;
+  CHECK(east, "the lane from the east");
+  if (!east) return;
+  Arm& arm = *east->armTo;
+  arm.turnLamp[TURN_LEFT] = arm.turnSg[TURN_LEFT] = arm.turnLamp[TURN_UTURN] = arm.turnSg[TURN_UTURN] = 2;
+  Connector* left = outOf(east, TURN_LEFT);
+  Connector* straight = outOf(east, TURN_STRAIGHT);
+  CHECK(left && straight, "both ways");
+  if (!left || !straight) return;
+  {
+    SignalSystem signals(w.signals);
+    signals.update(0.01);
+    CHECK(signals.get(0, 0) == SIG_GREEN && signals.get(0, 2) == SIG_RED, "main green, arrow red");
+    const std::vector<std::string> v = drive(w, *town.lanes, signals, [&](double d) { return onPath(*east, straight, d); }, east->stopAt - 30, east->len + straight->len + 10, 0);
+    CHECK(!has(v, "redLight"), "straight on, on the main green: no red light (%s)", joined(v).c_str());
+  }
+  {
+    SignalSystem signals(w.signals);
+    signals.update(0.01);
+    const std::vector<std::string> v = drive(w, *town.lanes, signals, [&](double d) { return onPath(*east, left, d); }, east->stopAt - 30, east->len + left->len, -1);
+    CHECK(has(v, "redLight"), "left on the main green, its arrow red: through a red light (%s)", joined(v).c_str());
+  }
+  {
+    // on the arrow's green: fine
+    SignalSystem signals(w.signals);
+    signals.update(0.01);
+    for (int i = 0; i < 4000 && !(signals.get(0, 2) == SIG_GREEN && signals.age(0, 2) < 0.5); i++) signals.update(0.05);
+    // (the car arrives at its line two seconds into the arrow's green: back to where it starts)
+    const std::vector<std::string> v = drive(w, *town.lanes, signals, [&](double d) { return onPath(*east, left, d); }, east->stopAt - 12, east->len + left->len, -1);
+    CHECK(!has(v, "redLight"), "left on its arrow: no red light (%s)", joined(v).c_str());
+  }
+}
+
+void solidLanes() {
+  // a street of two lanes each way: the street west of the middle
+  TownOptions o;
+  o.cols = 3;
+  o.rows = 3;
+  o.wide = {{0, 1, 1, 1}};
+  Town town = makeTown(o);
+  World& w = *town.world;
+  Edge& e = *w.edges[town.street(0, 1, 1, 1)];
+  const LaneGraph::EdgeLanes& el = *town.lanes->edgeLanes[e.id];
+  CHECK(el.fwd.size() == 2, "two lanes a way: %zu", el.fwd.size());
+  if (el.fwd.size() != 2) return;
+  Lane& a = *el.fwd[0];
+  Lane& b = *el.fwd[1];
+  // from the right lane over into the left one in the middle of the street
+  const auto across = [&](double d) {
+    PolySample p, q;
+    lanePoint(a, d, p);
+    lanePoint(b, d, q);
+    const double k = std::max(0.0, std::min(1.0, (d - a.len / 2 + 6) / 12));
+    return At{p.x + (q.x - p.x) * k, p.y, p.z + (q.z - p.z) * k, p.tx, p.tz};
+  };
+  SignalSystem signals(w.signals);
+  const std::vector<std::string> broken = drive(w, *town.lanes, signals, across, 10, a.len - 10, 0);
+  CHECK(!has(broken, "solidLane"), "over a broken line: nothing (%s)", joined(broken).c_str());
+  e.flags |= EF_SOLID_LANES;
+  const std::vector<std::string> solid = drive(w, *town.lanes, signals, across, 10, a.len - 10, 0);
+  CHECK(has(solid, "solidLane"), "over the solid line: reported (%s)", joined(solid).c_str());
+}
+
+void solidLanesInEditor() {
+  edtest::forgetDevice();
+  patch::PatchStore store;
+  TownMap m;
+  Editor ed(m.host(&store));
+  World& w = m.map->world;
+  Edge* e = w.edges[m.town.street(0, 1, 1, 1)];
+  CHECK(e && !(e->flags & EF_SOLID_LANES), "a road without them");
+  if (!e) return;
+  ed.select(edgeThing(*e, 50, 0, 100));
+  CHECK(ed.selected && ed.selected->kind == "edge" && ed.selected->record.at("f&4096").asNum() == 0, "the road's record says none");
+  bool listed = false;
+  for (const Property& p : propertiesOf("edge")) listed = listed || p.key == "f&4096";
+  CHECK(listed, "the road's inspector has the switch");
+  CHECK(ed.set("f&4096", Json(1)), "switched on");
+  settle(ed);
+  e = w.edges[m.town.street(0, 1, 1, 1)];
+  CHECK(e && (e->flags & EF_SOLID_LANES), "the world's road has them");
+  CHECK(ed.undo(), "undone");
+  settle(ed);
+  e = w.edges[m.town.street(0, 1, 1, 1)];
+  CHECK(e && !(e->flags & EF_SOLID_LANES), "none again");
+  edtest::forgetDevice();
+}
+
 }  // namespace
 
 int main() {
   model();
   editing();
   traffic();
+  rulesOnArrows();
+  solidLanes();
+  solidLanesInEditor();
   edtest::forgetDevice();
   if (failures) {
     std::printf("editor_signal_turns_test: %d failure(s)\n", failures);

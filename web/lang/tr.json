@@ -2663,5 +2663,7 @@
 "qVeryLow":"Çok düşük",
 "v.laneArrow.title":"Şeridin oklarına aykırı döndünüz",
 "v.laneArrow.why":"Şeritlere boyanmış oklar bağlayıcıdır: kavşaktan önce oku gitmek istediğiniz yönü gösteren şeride geçin.",
+"v.solidLane.title":"Düz çizgi üzerinden şerit değiştirildi",
+"v.solidLane.why":"Aynı yöndeki iki şerit arasındaki düz çizgi geçilmemelidir: çizgi yeniden kesikli olana kadar şeridinizde kalın.",
 "version.original":"2.0.0 öncesindeki sürümler özgün oyundur (TypeScript) ve kendi web sitesinde oynanır."
 }

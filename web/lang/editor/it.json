@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "Divieto ai pedoni",
   "ed.prop.urban": "Centro abitato",
   "ed.prop.lit": "Illuminazione stradale",
+  "ed.prop.solidLanes": "Linee continue tra le corsie (nessun cambio di corsia)",
   "ed.road.toJunctions": "Fino agli incroci",
   "ed.road.street": "Tutta la via",
   "ed.road.arrow": "La freccia sulla strada indica «in avanti».",

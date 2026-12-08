@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "歩行者通行止め",
   "ed.prop.urban": "市街地",
   "ed.prop.lit": "街路灯",
+  "ed.prop.solidLanes": "車線の間を実線にする（車線変更禁止）",
   "ed.road.toJunctions": "交差点まで",
   "ed.road.street": "通り全体",
   "ed.road.arrow": "道路上の矢印が「前向き」の方向を示します。",

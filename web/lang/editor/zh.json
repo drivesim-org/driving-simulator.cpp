@@ -192,6 +192,7 @@
   "ed.prop.noPedestrian": "禁止行人通行",
   "ed.prop.urban": "建成区",
   "ed.prop.lit": "路灯照明",
+  "ed.prop.solidLanes": "车道之间为实线（禁止变道）",
   "ed.road.toJunctions": "到路口为止",
   "ed.road.street": "整条街",
   "ed.road.arrow": "路面上的箭头指向“向前”的方向。",
