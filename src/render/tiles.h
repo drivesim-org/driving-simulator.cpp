@@ -146,8 +146,10 @@ class TileManager {
   double fetchTimeoutMs = 45000;
 
  private:
-  /** (2.4, lane t) the last `gone` each tile's layer was masked with ("key\nlayer") – for `remask` */
-  std::unordered_map<std::string, std::function<bool(double x, double y, double z, double nx, double ny, double nz)>> lastMask_;
+  /** (2.4, lane t) what the last `mask` of a tile's layer left ("key\nlayer"): the whole index it was made of, and the index left */
+  std::unordered_map<std::string, std::pair<AttrPtr, AttrPtr>> lastMask_;
+  /** … and the second mask (`maskAlso`) over it: the index put in force; how many triangles that took out */
+  size_t maskAlsoOver(LoadedTile& tile, const std::string& layer, BufferGeometry& g, const AttrPtr& whole, const AttrPtr& left);
   /**
    * The tile `heightAt` / `coverAt` looked up last – by its grid indices, so
    * that the ground under the wheels (many lookups a frame, nearly all in the
