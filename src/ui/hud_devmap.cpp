@@ -125,7 +125,8 @@ void Hud::devMapSettings(const El& target) {
   Settings& s = settings;
   target.append(el("h2", "", t("devMap.title")));
   const auto check = [this, &target](const std::string& label, bool value, std::function<void(bool)> set) {
-    const El row = el("div", "row");
+    // (2.4 look: the whole line is the label – a tap on its words ticks the box, not only on the 18 px box)
+    const El row = el("label", "row check-row");
     const El c = el("input");
     c.type("checkbox");
     c.checked(value);
@@ -134,10 +135,7 @@ void Hud::devMapSettings(const El& target) {
       saveSettings(settings);
       if (onSettingsChanged) onSettingsChanged();
     });
-    const El l = el("label", "", label);
-    l.style("minWidth", "0");
-    l.style("flex", "1");
-    row.append(c, l);
+    row.append(c, el("span", "", label));
     target.append(row);
   };
   const auto select = [this, &target](const std::string& label, const std::string& value, const std::vector<std::pair<std::string, std::string>>& options,
@@ -164,7 +162,7 @@ void Hud::devMapSettings(const El& target) {
   select(t("devMapFetch"), s.devMapFetch, fetches, [this](const std::string& v) { settings.devMapFetch = v; });
   target.append(el("p", "note", t("devMapFetch.note")));
   {
-    const El row = el("label", "row");
+    const El row = el("label", "row dev-repo");
     const El input = el("input");
     input.type("text");
     input.set("autocomplete", "off");
@@ -176,10 +174,8 @@ void Hud::devMapSettings(const El& target) {
       saveSettings(settings);
       if (onSettingsChanged) onSettingsChanged();
     });
-    const El l = el("label", "", t("devMapRepo"));
-    l.style("minWidth", "0");
-    l.style("flex", "1");
-    row.append(input, l);
+    // (2.4 look: its words above the field – beside it a phone cut them off)
+    row.append(el("span", "", t("devMapRepo")), input);
     target.append(row);
   }
   std::vector<std::pair<std::string, std::string>> rams;

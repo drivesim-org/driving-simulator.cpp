@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <type_traits>
 
 #include "core/js.h"
 #include "ui/editor/icons.h"
@@ -27,6 +28,9 @@ void choices(const dom::El& into, const std::string& cls, const std::string& lab
     const V v = value;
     const dom::El b = iconButton(std::string("ed-choice") + (is ? " on" : ""), "", words, "", [press, v] { press(v); });
     b.setAttribute("aria-pressed", is ? "true" : "false");
+    // (2.4 look: a line's colours – each dot in its colour; all six were white)
+    if constexpr (std::is_same_v<V, std::string>)
+      if (cls == "ed-tr-colour") b.style("color", value);
     set.append(b);
   }
   r.append(set);

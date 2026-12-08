@@ -469,3 +469,17 @@
 .ed-along-mark.ed-along-driveway { background: #a0a8b0; }
 .ed-along-words { flex: 1 1 8em; min-height: 44px; text-transform: uppercase; }
 /* --- lane e: end --- */
+/* --- 2.4 look (a phone, 390×844 and 844×390) ---
+   the bridge / tunnel sheet: each stepper a line of its own (they stood side by side, off the sheet's grid) */
+.ed-actions.ed-structure > .ed-row, .ed-actions.ed-structure > .ed-structure-head, .ed-actions.ed-structure > .ed-structure-room { flex: 1 1 100%; }
+/* "New road": each row of choices from the left edge ("Lanes each way" stood centred) */
+.ed-tool > .ed-choices { flex: 1 1 100%; }
+/* rails, stops and lines: room between the rows; a line's colours as dots in their colours (ui/editor/transit.cpp) on one row */
+.ed-panel > .ed-row[class*="ed-tr-"] + .ed-row[class*="ed-tr-"] { margin-top: 6px; }
+.ed-tr-colour .ed-btn.ed-choice { min-width: 44px; padding-left: 0; padding-right: 0; justify-content: center; }
+.ed-tr-colour .ed-choice .ed-words { font-size: 22px; line-height: 1; }
+/* a road's presets: a long name breaks into lines (German "Verkehrsberuhigter Bereich (Schrittgeschwindigkeit)" ran
+   past the sheet) */
+.ed-sec-presetlist > .ed-btn { max-width: 100%; }
+.ed-sec-presetlist .ed-words { white-space: normal; }
+/* --- 2.4 look: end --- */

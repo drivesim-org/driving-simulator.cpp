@@ -1202,6 +1202,33 @@ textarea.net-input { min-height: 0; resize: vertical; }
 .net-viewer-cap { bottom: 58px; }
 .net-viewer-stage { bottom: 84px; }
 .overlay.net-viewer.pano { background: linear-gradient(to top, #05080c 0 84px, transparent 84px); }
+/* --- 2.4 look (a phone, 390×844 and 844×390): the new panels' fields and buttons a finger's tap high, nothing cut off ---
+   the server's panels: a field and its button on a line, the field's words above them on a phone (the address field
+   was squeezed to 48 px between them) */
+.net-input { min-height: 44px; }
+.net-panel .row > .net-input { flex: 1 1 140px; }
+.net-panel .row .btn, .net-panel .btn.small, .net-acts .btn.small, .net-item > .btn.small { min-height: 44px; }
+@media (max-width: 559px) {
+  .net-panel .row > label:first-child { flex: 1 1 100%; min-width: 0; }
+}
+/* a checkbox's whole line is its label (ui/netpanels checkRow, the developer's map settings) – not only the 18 px box */
+label.row.check-row { min-height: 44px; cursor: pointer; }
+.check-row > span { flex: 1; min-width: 0; color: var(--muted); }
+/* the settings: a select with long options shrinks to the panel ("Game version" stood 437 px wide, past the panel's
+   edge); the developer's repository field as high as a select, its words above it */
+.row select { min-width: 0; max-width: 100%; min-height: 44px; }
+.settings-tab .row input[type='text'] { flex: 1 1 180px; min-width: 0; min-height: 44px; box-sizing: border-box; background: #0f171f; color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.row.dev-repo > span { flex: 1 1 100%; color: var(--muted); }
+.settings-tab .btn.chip { min-height: 44px; }
+/* the photo viewer's ✕ (it was 22 px) */
+.net-viewer .x-close { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 20px; line-height: 1; }
+/* the reality view: its buttons (30 px) and links (26 px) */
+.rv-side .btn, .rv-coords .btn, .rv-side .buttons .btn, .rv-cap .btn.small { min-height: 44px; }
+.rv-links { gap: 0 14px; margin: 2px 0; }
+.rv-links a { padding: 12px 0; }
+.rv-source label { min-height: 44px; }
+/* --- 2.4 look: end --- */
 
 /* (2.1.3) why the surroundings do not come, and the ways on – under the loading screen's bar */
 .load-stuck { margin-top: 12px; }
