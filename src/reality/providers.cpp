@@ -237,7 +237,8 @@ Task<SearchResult> searchImages(ImageSource source, SearchArea area, SearchOptio
   q.url = url;
   q.anonymous = true;
   q.headers = {{"Accept", "application/json"}};
-  const plat::Response r = opts.fetch ? co_await opts.fetch(std::move(q)) : co_await plat::fetch(std::move(q));
+  Task<plat::Response> asked = opts.fetch ? opts.fetch(std::move(q)) : plat::fetch(std::move(q));
+  const plat::Response r = co_await std::move(asked);
   Json json;
   if (!Json::parse(r.text(), json)) json = Json();  // not JSON: reported by the status below
   if (!r.ok()) {

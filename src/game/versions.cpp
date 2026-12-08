@@ -133,7 +133,8 @@ Task<std::optional<VersionList>> fetchList(std::string root, std::function<Task<
   plat::Request q;
   q.url = resolveUrl("versions.json", root);
   q.cache = "no-cache";
-  const plat::Response r = fetch ? co_await fetch(std::move(q)) : co_await plat::fetch(std::move(q));
+  Task<plat::Response> asked = fetch ? fetch(std::move(q)) : plat::fetch(std::move(q));
+  const plat::Response r = co_await std::move(asked);
   if (!r.ok() || r.contentType.find("text/html") != std::string::npos) co_return std::nullopt;
   Json j;
   if (!Json::parse(r.text(), j)) co_return std::nullopt;
@@ -152,7 +153,8 @@ std::shared_ptr<Task<std::optional<VersionList>>>& loadedBoth() {
 Task<std::optional<VersionList>> bothLists(std::string root, std::function<Task<plat::Response>(plat::Request)> fetch) {
   std::optional<VersionList> own = co_await loadVersions(root, fetch);
   // (the original's site: a list of its own, when the page is not that site itself)
-  std::optional<VersionList> original = siteRoot(root) == ORIGINAL_SITE ? std::nullopt : co_await fetchList(ORIGINAL_SITE, fetch);
+  std::optional<VersionList> original;
+  if (siteRoot(root) != ORIGINAL_SITE) original = co_await fetchList(ORIGINAL_SITE, fetch);
   if (!own && !original) co_return std::nullopt;
   VersionList list;
   if (own) list = *own;

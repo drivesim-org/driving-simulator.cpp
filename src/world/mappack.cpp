@@ -93,7 +93,8 @@ Active& active() {
 
 Task<std::vector<PackInfo>> listMapPacks() {
   std::vector<PackInfo> all;
-  for (const std::string& key : co_await plat::blobs().keys(ROOT)) {
+  const std::vector<std::string> keys = co_await plat::blobs().keys(ROOT);
+  for (const std::string& key : keys) {
     if (!endsWith(key, "/info")) continue;
     std::optional<Bytes> b = co_await plat::blobs().get(key);
     if (!b) continue;
@@ -107,7 +108,8 @@ Task<void> removeMapPack(std::string id) {
   // (the info first: a pack half removed is no pack)
   co_await plat::blobs().remove(infoKey(id));
   co_await plat::blobs().remove(indexKey(id));
-  for (const std::string& key : co_await plat::blobs().keys(ROOT + id + "/")) co_await plat::blobs().remove(key);
+  const std::vector<std::string> keys = co_await plat::blobs().keys(ROOT + id + "/");
+  for (const std::string& key : keys) co_await plat::blobs().remove(key);
 }
 
 Task<std::optional<plat::StorageRoom>> storageEstimate() { return plat::storageEstimate(); }
@@ -164,7 +166,8 @@ Task<std::shared_ptr<MapPack>> openMapPack(std::string id) {
   for (const auto& [k, v] : j.object)
     if (v.isArray() && v.array.size() == 2) index[k] = {v.array[0].asNum(), v.array[1].asNum()};
   int pieces = 0;
-  for (const std::string& key : co_await plat::blobs().keys(ROOT + id + "/p")) pieces += key.find('/', ROOT.size() + id.size() + 1) == std::string::npos ? 1 : 0;
+  const std::vector<std::string> pieceKeys = co_await plat::blobs().keys(ROOT + id + "/p");
+  for (const std::string& key : pieceKeys) pieces += key.find('/', ROOT.size() + id.size() + 1) == std::string::npos ? 1 : 0;
   if (pieces != info->pieces) {
     plat::warn("[map pack] " + id + ": pieces are missing");
     co_return nullptr;
@@ -292,7 +295,8 @@ Task<PackInfo> importMapPack(std::vector<plat::ChosenFile> files, std::function<
     while (held.size() - at >= P || (last && held.size() > at)) {
       const size_t n = std::min(P, held.size() - at);
       Bytes b(held.begin() + static_cast<long>(at), held.begin() + static_cast<long>(at + n));
-      if (!co_await plat::blobs().put(pieceKey(id, piece), std::move(b))) throw MapPackError("mapPack.err.space");
+      const bool put = co_await plat::blobs().put(pieceKey(id, piece), std::move(b));
+      if (!put) throw MapPackError("mapPack.err.space");
       piece++;
       at += n;
     }
@@ -395,8 +399,10 @@ Task<PackInfo> importMapPack(std::vector<plat::ChosenFile> files, std::function<
     const std::string ixText = ix.stringify();
     const std::string infoText = toJsonText(info);
     // (the index first, the info last: a pack is there once its info is)
-    if (!co_await plat::blobs().put(indexKey(id), Bytes(ixText.begin(), ixText.end())) || !co_await plat::blobs().put(infoKey(id), Bytes(infoText.begin(), infoText.end())))
-      throw MapPackError("mapPack.err.space");
+    const bool indexPut = co_await plat::blobs().put(indexKey(id), Bytes(ixText.begin(), ixText.end()));
+    bool infoPut = false;
+    if (indexPut) infoPut = co_await plat::blobs().put(infoKey(id), Bytes(infoText.begin(), infoText.end()));
+    if (!infoPut) throw MapPackError("mapPack.err.space");
     result = info;
   } catch (...) {
     failed = std::current_exception();
