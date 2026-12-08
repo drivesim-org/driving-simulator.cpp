@@ -26,6 +26,7 @@
 #include "audio/audio.h"
 #include "core/date.h"
 #include "core/geom.h"
+#include "world/routeoverlay.h"
 #include "core/js.h"
 #include "core/task.h"
 #include "game/address.h"
@@ -202,6 +203,13 @@ int Game::edgeNear(double x, double z) {
   if (index) {
     std::optional<NetSpot> hit = index->nearest(x, z, 150, [index](int e) { return index->main[static_cast<size_t>(e) * 2] == 1 || index->main[static_cast<size_t>(e) * 2 + 1] == 1; });
     if (!hit) hit = index->nearest(x, z, 150);
+    // (2.4, lane x – N1: a road the editor made or changed is in no index of the whole map – the loaded world's road
+    // there, if it is one of those and nearer: the trip goes onto the new motorway, not to the street beside it)
+    if (routeOverlay && app.map->ready(x, z, 120) && app.world->nearestRoad(x, z, 60, 0, this->hit) && this->hit.edge && routeOverlay->has(this->hit.edge->id)) {
+      PolyProjection p;
+      projectOnPolyline(this->hit.edge->pl, x, z, p);
+      if (!hit || std::sqrt(p.d2) < hit->d) return this->hit.edge->id;
+    }
     if (hit) return hit->edge;
   }
   if (app.map->ready(x, z, 120)) return app.world->nearestRoad(x, z, 60, 0, this->hit) && this->hit.edge ? this->hit.edge->id : -1;
