@@ -2429,7 +2429,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **N3 Rails** | track drawing, switches, single ↔ double, level crossings, fix rails on bridges | L | R1 | 2.5.0 |
 | **N4 Stops and lines** | new stop and its look, lines: new, re-route, remove a stop with/without objects, headway timetable | L | N3 | 2.5.0 |
 | **N5 Signals II** ✔ (5.6 "as built (2.4.0, N5)", with solid lines between the lanes; left: bus lanes – see there) | signal groups per turn: separate arrows, the heads to match | L | S4 | 2.5.0 → 2.4.0 |
-| **N6 Bake, stage 2 + export** (3.5 "As built (N6, 2.4.0)"; docs/BAKE.md) | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 → 2.4.0 |
+| **N6 Bake, stage 2 + export** ✔ but rails (3.5 "As built (N6, 2.4.0)"; docs/BAKE.md – left: rails, stops, lines in the part, which wait for lane t's N3/N4 in v24; a region's entry in map-assets' `index.json`; the pipeline drawing `observed-facades` of added houses) | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 → 2.4.0 |
 | **N7 World-wide rules** ✔ (2.3.0, lane H) | the rules sheet, scopes, generators reading rules, preview – as built: 5.8 "World-wide rules". Tests: `patch_rules_test`, `editor_rules_test`, `game_editor_rules_test` (real map) | M | R1 | 2.3.0 |
 | **G1 Lessons** | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 |
 | **G2 New map** | `"base": "empty"` maps, the new-map flow, sharing | M–L | N1, R5 | 3.0.0 |
