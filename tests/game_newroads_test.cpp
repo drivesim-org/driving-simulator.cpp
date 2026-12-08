@@ -415,6 +415,12 @@ int main() {
       std::printf("%.0f m of carriageway after the tunnel; the place to drive to half way\n", total);
       CHECK(total > 100, "carriageway after the tunnel (%.0f m)", total);
     }
+    {
+      std::string made;
+      for (const Edge* e : w.allEdges)
+        if (e->id >= firstEdge) made += " " + std::to_string(e->id) + (e->cls == MOTORWAY ? "M" : e->cls == MOTORWAY_LINK ? "L" : "") + "(" + std::to_string(e->a->id) + ">" + std::to_string(e->b->id) + ")";
+      std::printf("new roads:%s\n", made.c_str());
+    }
     game.editorShell->leaveBtn.click();
     {
       const dom::El dialog = ui.querySelector(".ed-dialog");
@@ -456,6 +462,17 @@ int main() {
         for (const TrafficCar* car : game.traffic->cars)
           if (car->lane && car->lane->edge->id >= firstEdge) trafficOn.insert(car->lane->edge->id);
       if (std::hypot(game.mpos[0] - goal.x, game.mpos[2] - goal.z) < 40 && on && on->cls == MOTORWAY && on->id >= firstEdge) arrived = true;
+      if (i % 2000 == 200 && game.nav->route) {
+        // (the way planned, road by road)
+        std::string way;
+        int prev = -1;
+        for (const Lane* l : *game.nav->routeLanes)
+          if (l->edge->id != prev) {
+            prev = l->edge->id;
+            way += " " + std::to_string(prev);
+          }
+        std::printf("       the way:%s\n", way.c_str());
+      }
       if (i % 2000 == 0)
         std::printf("%5d: on %d (%s), %.0f km/h, %.0f m to go\n", i, on ? on->id : -1, on ? on->name.c_str() : "", game.vehicle->speed * 3.6, std::hypot(game.mpos[0] - goal.x, game.mpos[2] - goal.z));
     }
