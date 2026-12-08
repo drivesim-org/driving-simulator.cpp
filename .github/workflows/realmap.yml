@@ -63,7 +63,7 @@ jobs:
           start=$(date +%s)
           cmake --build build -j4 -t $(cat realmap-tests.txt) 2>&1 | grep -vE "^\[[0-9]+/[0-9]+\] (Building|Linking)"
           echo "built in $(( ($(date +%s) - start) / 60 )) min"
-          mkdir -p bin && for t in $(cat realmap-tests.txt); do strip -o "bin/$t" "build/$t"; done
+          mkdir -p bin && for t in $(cat realmap-tests.txt); do strip --strip-debug -o "bin/$t" "build/$t"; done
           tar -cf realmap-bin.tar bin realmap-tests.txt && ls -la realmap-bin.tar
       - uses: actions/upload-artifact@v4
         with:
