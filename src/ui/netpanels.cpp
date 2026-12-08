@@ -58,9 +58,10 @@ El row(const std::string& label, std::initializer_list<El> parts) {
 
 /** A checkbox and its label on a line. */
 El checkRow(const El& box, const std::string& label) {
-  El l = el("label", "", label);
-  l.style("flex", "1");
-  return row("", {box, l});
+  // (2.4 look: the whole line is the label – a tap on its words ticks the box, not only on the 18 px box)
+  El r = el("label", "row check-row");
+  r.append(box, el("span", "", label));
+  return r;
 }
 
 El checkbox(bool on) {

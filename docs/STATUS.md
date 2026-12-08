@@ -268,6 +268,13 @@ revisions), `net_server_test` (two players and a guest against the real server o
   `FSD.packFiles`; natively `plat::native::dropOn` hands files over), the panel waits for drops while it is open
   (RealityPanel::takeDrops).  Test: `reality_test` (two drops taken over, none on a panel that went).
 
+- **The look on a phone (2.4, branch `v24-look2`)**: 2.4.0's new screens seen at 390×844 and 844×390 in English and
+  German; small faults mended in CSS (`web/css/style.css`, `editor.css` – "2.4 look" blocks): the server's fields and
+  buttons 44 px high (the address field had 48 px between its label and its button), a checkbox's whole line its label,
+  the settings' selects no wider than the panel ("Game version"), the developer's repository field with its words
+  above it, the photo viewer's ✕, the reality view's buttons and links, the bridge / tunnel sheet's steppers one per
+  line, the rows of "New road", a line's colours shown as coloured dots, long preset names broken into lines.
+
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 
 307 of 308 regions open and draw.  Köln's entry in 1.7.7's `regions.json` names the wrong part (62, its tiles are in
