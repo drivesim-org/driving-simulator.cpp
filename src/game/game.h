@@ -66,6 +66,11 @@
 #include "world/types.h"
 #include "world/world.h"
 
+namespace fs::net {
+class Online;
+struct Snapshot;
+}  // namespace fs::net
+
 namespace fs {
 
 // ---- the layers below, by the original's names (each .cpp includes what it uses) ----
@@ -443,7 +448,13 @@ class Game {
   // (wildView: in the block of the cyclists, emergency vehicles and wildlife at the end)
   /** every fault of this and of earlier sessions */
   const std::unique_ptr<FaultLog> faultLog;
-  // (later: online – game.ts:520)
+  // --- 2.4 lane m: playing together (net/online.h) ---
+  /** the server, when the player set one: accounts, progress, playing together (net/online.h) */
+  std::unique_ptr<net::Online> online;
+  void makeOnline();
+  /** The own vehicle (or the player on foot) as the others of a session are to see it (false: nothing to send). */
+  bool netSelf(net::Snapshot& out);
+  // --- end lane m ---
   /** where the car has been, for the map */
   const std::unique_ptr<DrivenPath> path;
   std::unique_ptr<BigMap> bigMap;

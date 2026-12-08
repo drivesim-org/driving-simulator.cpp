@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/game.ts @ v1.7.7 (the constructor, boot, the settings, the menu – game.ts:1 … 1952)
 #include "game/game.h"
+#include "net/online.h"
 #include "game/roadsgone.h"
 
 #include "world/fixedprices.h"
@@ -661,7 +662,8 @@ Task<void> Game::boot(URLSearchParams q) {
   hud->onTeleport = [this](const AddressHit& hit) { teleportTo(hit); };
   // (later: reality – game.ts:872)
   hud->onQuit = [this] { toMenu(); };
-  // (later: makeOnline – game.ts:886)
+  // 2.4 (lane m): the server – accounts, progress, playing together (game_online.cpp)
+  makeOnline();
   hud->faultLog = faultLog.get();
   hud->onMap = [this] { openMap(); };
   hud->where = [this]() -> std::optional<AddressIndex::Near> {
