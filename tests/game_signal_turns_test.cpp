@@ -28,6 +28,7 @@
 #include "platform/plat.h"
 #include "render/actors.h"
 #include "render/tiles.h"
+#include "sim/pedestrians.h"
 #include "sim/signals.h"
 #include "sim/vehicle/index.h"
 #include "sim/traffic.h"
@@ -270,6 +271,20 @@ int main() {
         otherRed = signals.get(sc, b->lamp) != SIG_GREEN;
       }
       if (!turnerWent && turner->lane == lane && turner->v < 0.3 && lane->stopAt - turner->s < 15 && signals.get(sc, own) == SIG_GREEN) waited += DT;
+      // (what holds it, once, while its arrow is green)
+      static bool told = false;
+      if (!told && !turnerWent && turner->lane == lane && turner->v < 0.1 && signals.get(sc, arrow) == SIG_GREEN && signals.age(sc, arrow) > 4) {
+        told = true;
+        int people = 0;
+        if (traffic.crowd)
+          for (const Walker* w2 : traffic.crowd->near(jx, jz, 25)) people += w2 ? 1 : 0;
+        std::printf("its arrow green for 4 s and it stands: %d people within 25 m; cars on the junction's paths:", people);
+        for (const Connector* c2 : lanes.pathsThrough(*world.nodes[nodeId])) {
+          const std::vector<TrafficCar*>* on = traffic.carsOnConn(*c2);
+          if (on && !on->empty()) std::printf(" %d", c2->id);
+        }
+        std::printf("\n");
+      }
       if (turner->lane == lane && turner->next != left) turner->next = left;
       if (through->lane == otherLane && through->next != straight) through->next = straight;
     }
