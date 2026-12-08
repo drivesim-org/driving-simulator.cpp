@@ -142,17 +142,20 @@ int main() {
     if (streets.empty()) return 1;
     const Edge* street = nullptr;
     double best = 0, free = -1, vx = 0, vz = 0;
+    bool room = false;
     PolySample mid;
     for (const auto& [dist, cand] : streets) {
       PolySample m;
       samplePolyline(cand->pl, cand->len / 2, m);
       const double tx = m.tx, tz = m.tz;
       double cfree = -1, cvx = tz, cvz = -tx;
+      bool cok = false;
       for (const int side : {1, -1})
         for (const double deg : {0.0, -20.0, 20.0, -40.0, 40.0}) {
           const double a = deg * M_PI / 180;
           const double cx = side * (tz * std::cos(a) - tx * std::sin(a)), cz = side * (-tx * std::cos(a) - tz * std::sin(a));
           double first = 1500;
+          bool ok = false;  // (the road it meets: one can drive it both ways – a slip road leaves the motorway onto it)
           const double ax = m.x + cx * 30, az = m.z + cz * 30, bx = m.x + cx * 1500, bz = m.z + cz * 1500;
           w.segmentsInBox(std::min(ax, bx), std::min(az, bz), std::max(ax, bx), std::max(az, bz), [&](Edge& e, int k) {
             if (&e == cand || static_cast<size_t>(k) * 3 + 5 >= e.pl.pts.size()) return;
@@ -161,30 +164,36 @@ int main() {
             const double den = rx * sz - rz * sx;
             if (std::abs(den) < 1e-9) return;
             const double t = ((q[0] - ax) * sz - (q[2] - az) * sx) / den, u = ((q[0] - ax) * rz - (q[2] - az) * rx) / den;
-            if (t >= 0 && t <= 1 && u >= 0 && u <= 1) first = std::min(first, 30 + t * 1470);
+            if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && 30 + t * 1470 < first) {
+              first = 30 + t * 1470;
+              ok = e.layer == 0 && e.lanesF >= 1 && e.lanesB >= 1 && e.access == ACCESS_YES;
+            }
           });
-          if (first > cfree) {
+          const bool better = (ok && first >= 700) != (cok && cfree >= 700) ? ok && first >= 700 : first > cfree;
+          if (better) {
             cfree = first;
+            cok = ok;
             cvx = cx;
             cvz = cz;
           }
         }
-      const bool fits = cfree >= 700 && cfree < 1500, had = free >= 700 && free < 1500;
+      const bool fits = cok && cfree >= 700 && cfree < 1500, had = room;
       if (!had && (fits || cfree > free)) {
         street = cand;
+        room = fits;
         best = dist;
         free = cfree;
         vx = cvx;
         vz = cvz;
         mid = m;
       }
-      if (free >= 700 && free < 1500) break;
+      if (room) break;
     }
     const int streetId = street->id;
     // (the street's course as the motorway sees it: to its right)
     const double tx = -vz, tz = vx;
     const double reach = std::min(1500.0, free - 25);
-    std::printf("the motorway's way runs %.0f m beyond the street before it meets another road\n", free);
+    std::printf("the motorway's way runs %.0f m beyond the street before it meets another road (one to leave it onto: %d; %zu streets looked at)\n", free, room, streets.size());
     std::printf("street %d (%s), %.0f m, %.0f m from the car; crossing at (%.1f, %.1f)\n", streetId, street->name.c_str(), street->len, best, mid.x, mid.z);
 
     // --- the editor: a motorway across it ---
