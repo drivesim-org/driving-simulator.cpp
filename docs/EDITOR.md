@@ -1709,7 +1709,10 @@ tests `newroad_test`, `game_newroads_test` – real map).**
   slip road off its far end), not onto one that ends nowhere.  A road drawn from a road's dead end (or from a junction
   of two roads, which has no area) begins at it – joined, not drawn beside it.  A drive to a place (the big map's, a trip's stops) goes to the road
   the editor made there when it is the nearest (`Game::edgeNear` asks the loaded world for roads the overlay has – the
-  index of the whole map does not know them).
+  index of the whole map does not know them).  The numbers of what patches make begin after the map's own (`MapLoader::mapEdges`,
+  `mapNodes`); a map patched after its build (meta `patched`: Nordhessen's chunks and net.bin have 4 roads and 6
+  junctions more than its map.json counts) gets a margin of 4096 (`PATCHED_MAP_MARGIN`) – else a new motorway took the
+  numbers of the map's roads and junctions there and was joined to them.
 - **Bridges and tunnels.**  A road's sheet has **"Make a bridge here"** and **"Make a tunnel here"**: around the road it
   crosses nearest to where it was tapped (within 80 m; else 30 m round that place) the road gets a point every 5 m,
   the stretch spans straight from one end to the other (a deck, a tube – as elevation.ts's free structure points),

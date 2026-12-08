@@ -88,6 +88,14 @@ Task<std::shared_ptr<MapLoader>> MapLoader::open(std::shared_ptr<MapFiles> files
     auto loader = std::make_shared<MapLoader>(files, std::make_unique<World>(std::move(json), std::move(opts)), std::move(grid), GridSet::from(index->chunks));
     loader->mapNodes = index->nodes;
     loader->mapEdges = index->edges;
+    // (2.4, lane x: a map patched after it was built – 1.7.7's map patch, meta.patched – has roads and junctions its
+    // map.json does not count: Nordhessen's chunks w/50_49, w/50_50 and its net.bin go to road 285 497 and junction
+    // 237 620, map.json says 285 494 and 237 615.  What patches make is numbered after a margin then – else a new road
+    // took the number of one of the map's and joined its junctions, and the planner's network turned into it)
+    if (!index->meta.patched.empty()) {
+      loader->mapNodes += PATCHED_MAP_MARGIN;
+      loader->mapEdges += PATCHED_MAP_MARGIN;
+    }
     // (2.3, T1: a part baked with new roads or junctions says how many there are with it – a patch's are numbered after them)
     if (part) {
       loader->part = part;
