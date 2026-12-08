@@ -1983,14 +1983,25 @@ bool Crowd::flinch(Person& p) {
 bool Crowd::arrowInto(const Person& p) const {
   // (2.4, N5: an arrow signal of its own for a turn into the road they cross – a protected turn: whoever crosses that
   // road waits while it is lit, though the vehicles beside them have red)
+  // (a crossing of the map: the junction at that end of its road whose lights it is part of)
   const Node* node = p.xNode;
+  if (!node && p.xCross && p.xEdge && p.xSc >= 0) node = p.xEdge->a && p.xEdge->a->sc == p.xSc && (!p.xEdge->b || p.xEdge->b->sc != p.xSc || p.xS < p.xEdge->len / 2) ? p.xEdge->a : p.xEdge->b;
   if (!node || node->sc != p.xSc || node->sc < 0 || !p.xEdge) return false;
   const Arm* into = nullptr;
   for (const Arm* a : node->arms)
     if (a->edge == p.xEdge) into = a;
   if (!into) return false;
   for (const Arm* from : node->arms) {
-    if (from == into || !from->turnLamps()) continue;
+    if (!from->turnLamps()) continue;
+    // (the road's own approach: whoever turns from it on an arrow crosses them before the junction)
+    if (from == into) {
+      for (int t = 0; t < 3; t++) {
+        if (from->turnLamp[t] < 0) continue;
+        const int h = signals.get(node->sc, from->turnLamp[t]);
+        if (h == SIG_GREEN || h == SIG_AMBER || h == SIG_RED_AMBER) return true;
+      }
+      continue;
+    }
     const double d = wrapAngle(angleOf(into->dx, into->dz) - angleOf(-from->dx, -from->dz));
     const double ad = std::fabs(d);
     const int turn = ad <= 0.62 ? TURN_STRAIGHT : ad > 2.8 ? TURN_UTURN : d > 0 ? TURN_LEFT : TURN_RIGHT;

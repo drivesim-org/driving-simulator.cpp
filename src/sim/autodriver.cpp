@@ -294,7 +294,11 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
       if (d < -0.5 || d > 70) continue;
       bool stop = false;
       if (c.sc) {
-        const int st = signals.get(*c.sc, c.g.value_or(0));
+        // (2.4, N5: a crossing of the junction ahead whose light is the approach's: the light of the turn taken there)
+        int grp = c.g.value_or(0);
+        const Connector* via = routeFrom(route, &l);
+        if (via && l.to && l.armTo && *c.sc == l.to->sc && grp == l.armTo->lamp) grp = l.armTo->groupFor(via->turn);
+        const int st = signals.get(*c.sc, grp);
         stop = st == SIG_RED || st == SIG_RED_AMBER || (st == SIG_AMBER && (speed * speed) / (2 * jsMax(d, 0.5)) < 3);
         if (stop) remark = "red";
       }

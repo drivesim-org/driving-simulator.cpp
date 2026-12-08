@@ -153,6 +153,7 @@ int main() {
     const int nodeId = p.node->id, armIdx = p.from->idx, otherIdx = p.other->idx, sc = p.node->sc, own = p.from->lamp;
     const double jx = p.node->x, jy = p.node->y, jz = p.node->z;
     const int groups0 = world.signals[sc]->groups;
+    const size_t phases0 = world.signals[sc]->phases.size();
     std::printf("junction %d (lights %d, %d groups) at %.0f, %.0f: arm %d turns left across arm %d, group %d\n", nodeId, sc, groups0, jx, jz, armIdx, otherIdx, own + 1);
     CHECK(yieldsTo(p.left, p.straight) == 1, "before: the left turn gives way to the other way");
 
@@ -208,7 +209,7 @@ int main() {
     std::printf("after Done: %d groups, %zu phases\n", world.signals[sc] ? world.signals[sc]->groups : -1, world.signals[sc] ? world.signals[sc]->phases.size() : 0);
     for (int i = 0; i < 120; i++) picture();
     std::printf("%s", game.app.patches->reportText().c_str());
-    CHECK(world.signals[sc] && world.signals[sc]->groups == std::max(groups0, arrow + 1) && world.signals[sc]->phases.size() > 8, "the programme stays in the drive: %d groups, %zu phases", world.signals[sc] ? world.signals[sc]->groups : -1,
+    CHECK(world.signals[sc] && world.signals[sc]->groups == std::max(groups0, arrow + 1) && world.signals[sc]->phases.size() == phases0 + 4, "the programme stays in the drive: %d groups, %zu phases", world.signals[sc] ? world.signals[sc]->groups : -1,
           world.signals[sc] ? world.signals[sc]->phases.size() : 0);
     {
       size_t arrows = 0;

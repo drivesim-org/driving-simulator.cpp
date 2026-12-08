@@ -1471,7 +1471,10 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
       if (d < -2 || d > 60) continue;
       bool stop = false;
       if (x.k == XING_SIGNAL && x.sc) {
-        const int st = signals.get(*x.sc, x.g.value_or(0));
+        // (2.4, N5: a crossing of the junction ahead whose light is the approach's: the light of the turn taken there)
+        int grp = x.g.value_or(0);
+        if (car.next && lane->to && lane->armTo && *x.sc == lane->to->sc && grp == lane->armTo->lamp) grp = lane->armTo->groupFor(car.next->turn);
+        const int st = signals.get(*x.sc, grp);
         stop = st == SIG_RED || st == SIG_RED_AMBER || (st == SIG_AMBER && (car.v * car.v) / (2 * jsMax(d, 0.5)) < 3.2 && d > 0);
       } else if (x.k == XING_ZEBRA) {
         for (const Pedestrian* p : peds())
