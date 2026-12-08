@@ -11,7 +11,7 @@
  *    there and on);
  *  - the planner's network has the new roads (their ways can be driven, the turns lead from the slip road onto the
  *    carriageway);
- *  - back in the drive, the car drives by itself to the motorway's far end: from the street onto the slip road, over
+ *  - back in the drive, the car drives by itself to a place on the motorway after the tunnel: from the street onto the slip road, over
  *    the merge onto the motorway, over the bridge (above the ground) and through the tunnel (below it) – and the
  *    traffic drives the new roads too.
  *
@@ -396,8 +396,25 @@ int main() {
       CHECK(last, "the carriageway's last piece leads into it");
       if (!last) return 1;
     }
+    // (the place to drive to: on the carriageway half way from the tunnel's end to the motorway's – well clear of the
+    // road the slip road leads onto, so that only the carriageway is near it)
     PolySample goal;
-    samplePolyline(last->pl, std::max(0.0, last->len - 30), goal);
+    {
+      std::vector<const Edge*> rest;
+      for (const Edge* e = nextCarriageway(*w.edges[tunnelId]); e && rest.size() < 50; e = nextCarriageway(*e)) rest.push_back(e);
+      double total = 0;
+      for (const Edge* e : rest) total += e->len;
+      double s = total / 2;
+      for (const Edge* e : rest) {
+        if (s <= e->len) {
+          samplePolyline(e->pl, s, goal);
+          break;
+        }
+        s -= e->len;
+      }
+      std::printf("%.0f m of carriageway after the tunnel; the place to drive to half way\n", total);
+      CHECK(total > 100, "carriageway after the tunnel (%.0f m)", total);
+    }
     game.editorShell->leaveBtn.click();
     {
       const dom::El dialog = ui.querySelector(".ed-dialog");
@@ -438,7 +455,7 @@ int main() {
       if (i % 20 == 0)
         for (const TrafficCar* car : game.traffic->cars)
           if (car->lane && car->lane->edge->id >= firstEdge) trafficOn.insert(car->lane->edge->id);
-      if (std::hypot(game.mpos[0] - goal.x, game.mpos[2] - goal.z) < 40) arrived = true;
+      if (std::hypot(game.mpos[0] - goal.x, game.mpos[2] - goal.z) < 40 && on && on->cls == MOTORWAY && on->id >= firstEdge) arrived = true;
       if (i % 2000 == 0)
         std::printf("%5d: on %d (%s), %.0f km/h, %.0f m to go\n", i, on ? on->id : -1, on ? on->name.c_str() : "", game.vehicle->speed * 3.6, std::hypot(game.mpos[0] - goal.x, game.mpos[2] - goal.z));
     }
@@ -448,7 +465,7 @@ int main() {
     CHECK(onMotorway, "… onto the motorway");
     CHECK(onBridge && overGround, "… over the bridge, above the ground");
     CHECK(inTunnel && underGround, "… through the tunnel, under the ground");
-    CHECK(arrived, "… to the motorway's end");
+    CHECK(arrived, "… to the place on the motorway after the tunnel");
     CHECK(!trafficOn.empty(), "the traffic drives the new roads too (%zu)", trafficOn.size());
     CHECK(std::isfinite(game.vehicle->speed), "the world goes on");
   }
