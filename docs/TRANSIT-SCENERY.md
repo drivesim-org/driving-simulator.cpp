@@ -194,6 +194,16 @@ the layout today.
   point already and was let in.  Now the car's own line is where it waits when the tracks' stop point lies behind it
   (`Traffic::drive`, `keepClear`); `levelcrossing_test` (tracksInTheGap with the tracks at the start of the gap and
   the car standing at its line) fails without that.
+  (2.4, v24-tram4) Seen again on v24 (CI run 48107307053; the same commit passed in another run – the test is not
+  deterministic): cars stood 40–45 s in the gap, at the far line, on the rails.  The gap (edge 6008, Heinrich-Plett-
+  Straße, between junctions 7435 and 7436 of one controller, 154) has no light of its own – but the people's crossing
+  at its far end, station 13.9 in the mouth of 7436, has one (group 0).  `wayOnFree` looked at the junction's light
+  for the approach (none) and at the paths through it, not at that crossing: a car could take the gap while it was
+  red (from 247570, group 1 – green while group 0 is red) and stop at it with its tail on the tracks.  Now
+  `wayOnFree` counts a crossing's light ahead on that road that is not green as "the way on is not free".  Test:
+  `levelcrossing_test` (tracksInTheGap with a red crossing's light at the far end of the gap) fails without it.
+  `TrafficCar::held` says what a car's stop point was in its last step ("light", "box", "crossing light", "tracks" …);
+  `game_watchtram_test` logs it, and the cars round the one the tram stands for.
 
 ### Issue #6 of the 2.2.2 playtest (items 1, 9 and 11)
 
