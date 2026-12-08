@@ -36,7 +36,7 @@ class ThingsUi {
 
   /**
    * the tool that has the fingers: '' none | 'box' | 'lasso' | 'forest' | 'line' | 'paste' | 'corner' (a building's corner goes
-   * where one taps) | 'door' | 'balcony' | 'shop' (on the building's wall nearest the tap) | 'house' (a new house: each tap a corner)
+   * where one taps) | 'door' | 'balcony' | 'shop' (on the building's wall nearest the tap) | 'house' (a new house: each tap a corner) | 'wall' (B2: the wall nearest the tap into the wall view)
    */
   std::string tool;
   /** what was copied */
@@ -62,6 +62,11 @@ class ThingsUi {
   std::vector<double> house;
   int houseStoreys = 2;
   std::string houseRoof = "gable";
+  // --- lane B (B2, 2.4.0): the wall view ---
+  /** the wall of the selected building shown flat (its first corner's place; -1: none chosen yet – the first) */
+  long wall = -1;
+  /** what a tap on the wall view does: 'window' | 'door' | 'balcony' | 'shop' | 'erase' */
+  std::string wallBrush = "window";
   // --- lane F (B5): the area tool fills with more than trees ---
   /** what an outline drawn with the area tool is filled with: 'tree' (a wood: `density`, `mix`), 'object:<kind>', 'parked', 'copy' (what was copied) */
   std::string fillWhat = "tree";
@@ -82,7 +87,7 @@ class ThingsUi {
   void arm(const std::string& which);
   /** does a finger on the picture draw (a box, a lasso, an outline) / does a tap say a place? */
   bool draws() const { return tool == "box" || tool == "lasso" || tool == "forest"; }
-  bool places() const { return tool == "line" || tool == "paste" || tool == "corner" || tool == "door" || tool == "balcony" || tool == "shop" || tool == "house"; }
+  bool places() const { return tool == "line" || tool == "paste" || tool == "corner" || tool == "door" || tool == "balcony" || tool == "shop" || tool == "house" || tool == "wall"; }
   /** the words under the bar while a tool is armed ('' none) */
   std::string hint() const;
 

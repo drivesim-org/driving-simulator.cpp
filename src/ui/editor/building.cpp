@@ -12,6 +12,8 @@
 #include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/building.h"
+#include "editor/tools/building_roof.h"
+#include "ui/editor/facade.h"
 #include "ui/editor/icons.h"
 #include "ui/editor/library.h"
 #include "ui/editor/shell.h"
@@ -82,10 +84,12 @@ void drawBuildingInspector(Shell& shell, const dom::El& inspector) {
   {
     const dom::El forms = el("div", "ed-choices");
     forms.dataset("act", "roofForm");
-    for (const char* form : {"flat", "gable", "hip"}) {
+    // (2.4.0: beside the map's flat, gable and hipped roofs half-hipped, pent, mansard and pyramid roofs – building_roof.h)
+    for (const std::string& form : roofForms()) {
       const bool is = now->roof == form;
-      const dom::El b = iconButton(std::string("ed-choice") + (is ? " on" : ""), "", shell.phrase(std::string("ed.roof.") + form), "", [&ed, &shell, form] {
-        if (!setRoofForm(ed, form)) shell.say(shell.phrase("ed.bldg.roofRect"));
+      const bool fits = roofFits(now->p, form);
+      const dom::El b = iconButton(std::string("ed-choice") + (is ? " on" : "") + (fits ? "" : " ed-off"), "", shell.phrase("ed.roof." + form), "", [&ed, &shell, form] {
+        if (!setRoofForm(ed, form)) shell.say(shell.phrase(form == "pyramid" ? "ed.bldg.pyramidNot" : "ed.bldg.roofRect"));
       });
       b.dataset("form", form);
       forms.append(b);
@@ -93,16 +97,25 @@ void drawBuildingInspector(Shell& shell, const dom::El& inspector) {
     box.append(forms);
     if (!canPitch(*now)) box.append(el("small", "ed-muted", shell.phrase("ed.bldg.roofRect")));
   }
-  if (ridgeAxisOf(*now) >= 0) {
+  if (now->roof != "flat") {
+    // the roof's height above the eaves (no higher than its form allows), the way its ridge runs
     const double r = now->r;
-    box.append(stepRow(shell, shell.phrase("ed.bldg.ridge"), metres(std::round(r * 10) / 10), "ridge", [&ed, r](int by) {
+    const double most = roofLimit(now->p, now->roof, now->dir >= 0 ? now->dir % 2 : -1);
+    box.append(stepRow(shell, shell.phrase("ed.bldg.ridge"), metres(std::round(std::min(r, most) * 10) / 10), "ridge", [&ed, r, most](int by) {
       Json m = Json::makeObject();
-      m.set("r", Json(std::max(0.5, std::round((r + 0.5 * by) * 10) / 10)));
+      m.set("r", Json(std::clamp(std::round((std::min(r, most) + 0.5 * by) * 10) / 10, 0.5, std::max(0.5, most))));
       changeBuilding(ed, m, "ed.step.roof");
     }));
+  }
+  if (ridgeAxisOf(*now) >= 0) {
     const dom::El turn = iconButton("ed-wide", "rotate", shell.phrase("ed.bldg.ridgeTurn"), "", [&ed] { turnRidge(ed); });
     turn.dataset("act", "ridgeTurn");
     box.append(turn);
+  }
+  {
+    // the eaves out over the walls (a quarter of a metre a step)
+    const double ov = now->ov;
+    box.append(stepRow(shell, shell.phrase("ed.bldg.overhang"), metres(ov), "overhang", [&ed, ov](int by) { setOverhang(ed, ov + 0.25 * by); }));
   }
   const auto swatches = [&](const char* act, const std::vector<gen::RGB>& colours, const std::string& current, const char* member) {
     const dom::El set = el("div", "ed-choices");
@@ -264,6 +277,8 @@ void drawBuildingInspector(Shell& shell, const dom::El& inspector) {
     gone.dataset("act", "shopRemove");
     box.append(gone);
   }
+  // --- (B2, 2.4.0) the wall view: one wall flat, what is on it, what a tap puts there ---
+  drawWallView(shell, box);
   inspector.append(box);
 }
 
