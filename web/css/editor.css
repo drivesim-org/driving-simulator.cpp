@@ -406,3 +406,24 @@
 .ed-rule-now { min-width: 88px; text-align: center; font-size: 17px; }
 .ed-rule-changes { font-size: 15px; }
 /* --- lane H: end --- */
+/* ---------- 2.3.0, the look on a phone (390×844, 844×390) ---------- */
+/* held upright, the bar's tools came to eight with Findings: "More" broke into a third row under them, which the panels,
+   the hint and an armed tool's bar (hung at --ed-top) lay over – and an open panel covered "More" itself.  "More" goes
+   to the first row beside Done; the title or count there gives way (it ends in "…"). */
+@media (max-width: 619px) {
+  .ed-bar > .ed-btn:has(+ .ed-done) { order: 0; flex: 0 0 auto; padding: 0; }
+  .ed-bar > .ed-count { flex: 1 1 0; }
+}
+/* a panel as high as the picture on a phone: its last rows lay under the hint at the lower edge (findings' fix buttons,
+   the terrain's heights) – it ends above the hint */
+@media (max-width: 899px) {
+  .ed-root:has(> .ed-hint:not([hidden])) > .ed-panel { max-height: calc(100% - var(--ed-top) - 64px); }
+}
+/* the asset library's tabs: in thirds of the panel "In this patch" and "Poly Haven" were cut and the panel scrolled
+   sideways – each as wide as its words, on a further row where they do not fit */
+.ed-asset-tabs { margin-bottom: 6px; }
+.ed-asset-tabs .ed-btn { flex: 1 1 auto; }
+/* a switch drawn as a box (ed-tick) that also carried the icon tickOn / tickOff showed two boxes (Collision) */
+.ed-btn.ed-tick > .ed-icon { display: none; }
+/* imported pictures of a building in its inspector: the box was squeezed to 32 px with a scroll bar of its own */
+.ed-inspector > .ed-asset-extra { flex: 0 0 auto; max-height: none; overflow: visible; }
