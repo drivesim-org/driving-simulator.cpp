@@ -122,6 +122,12 @@ int main(int argc, char** argv) {
   for (const ed::BakeOp& o : r.baked) std::printf("  baked  %s op %zu: %s%s%s\n", o.patch.c_str(), o.op, o.what.c_str(), o.why.empty() ? "" : " – ", o.why.c_str());
   for (const ed::BakeOp& o : r.left) std::printf("  LEFT   %s op %zu: %s – %s\n", o.patch.c_str(), o.op, o.what.c_str(), o.why.c_str());
   for (const std::string& note : r.notes) std::printf("  note: %s\n", note.c_str());
+  // (N6, rails) the region's files the part holds anew
+  if (!r.transitWritten.empty()) {
+    std::string files;
+    for (const std::string& f : r.transitWritten) files += (files.empty() ? "" : ", ") + f;
+    std::printf("  tracks, stops, lines: %s written\n", files.c_str());
+  }
   std::printf("  %zu tiles and %zu chunks written%s; the part holds %zu tiles and %zu map files%s\n", r.tilesWritten.size(), r.chunksWritten.size(), r.netDiff ? ", a net diff" : "",
               r.entry.tiles.size(), r.entry.maps.size(), r.info.over ? (" (over part " + std::to_string(r.info.over) + ")").c_str() : "");
   if (!r.rest.empty())

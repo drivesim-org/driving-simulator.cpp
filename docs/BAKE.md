@@ -81,9 +81,40 @@ works on a map folder (`--map`).
 | A building's facade details, pictures, collision switch – N6 | the details into `fdet_*` (the house's own measured ones masked, the new ones appended – the game draws a tile's `fdet` since 2.4.0); the pictures into `skin_*` and the header's `skins`, their assets beside the tiles; a house without collision keeps its outline with every side skipped (`collSkip`; in a tile without `clr` the outline goes) | a house with a picture whose asset the patch does not carry (not free: only its address): **all** of that house's operations stay (a building is baked whole or not at all) |
 | The far view – N6 | far.bin.gz's points round the tiles written, worked out from them as tools/build-far.ts does (height, cover, the buildings' heights) | – |
 | Collision shapes and a thing's (not a building's) collision switch | – | the tile format has no record of them (the change of the thing itself is baked, the switch split off) |
-| Rails, stops, lines, services, prices | – | stage 2 / overlay (rails: below) |
+| Rails, stops, the trams' lines and their timetables – N6 | the region's files `rails.json.gz`, `stops.json.gz`, `lines.json.gz`, `timetable.json.gz` as the patches make them (those that differ); the tracks drawn anew into the tiles' `struct` (rails, their bed, a bridge of their own), the rails of the map's tracks that went masked out of it (below: "Rails") | – |
+| The city buses' lines (`busline`), services, prices | – | overlay (the editor makes no bus lines yet; services and prices live in patches) |
 | Game content (notes, routes, works sites, lessons …), world rules, `hide` | – | their home is the patch |
 | An operation the applier did not apply (orphaned, unsupported) | – | stays, as it would in a game |
+
+## Rails, stops and lines (N6)
+
+The tracks, the stops, the trams' lines and their timetables are files of the whole region, which the game builds its
+trams, their lines, the stops' furniture, the departure boards and the level crossings from (docs/EDITOR.md 5.8 "As
+built (N3, N4)").  The bake reads them as the game reads them – the map's, with the part it bakes over – and makes of
+them what a game makes with the patches (`patch::applyTransit`, the same call the game's `railEditRails` …
+`railEditTimetable` make); each file that then differs from the map's goes into the part under its own name, as the map
+has it (`rails.json.gz` `{"rails": […]}`, `stops.json.gz`, `lines.json.gz`, `timetable.json.gz`).  The game reads them
+from the part like every other map file (`PartFiles`): with the part and without the patch it has the same tracks,
+switches, stops, lines and trips – nothing is applied or drawn anew.
+
+The picture goes into the tiles as the game draws it with the patch (`RailPicture`, the same class): the pieces drawn
+anew (made, moved, cut and moved, or given a bridge of their own) – their two rails, their bed of ballast where they do
+not run in a road, their bridge's slab, parapets and piers – are appended to the tile's `struct` mesh; the rails of the
+map's pieces that went or moved are masked out of it (those of a piece that stays where both lie are kept).  The level
+crossings and their St Andrew's crosses that the editor makes with a new track are operations on roads and signs:
+baked as those are.  The bake looks at the tiles of every track drawn anew or taken away, besides the patches' box.
+
+What changes for refs: the part's tracks are numbered anew (a piece taken away is no longer in the list; the parts of a
+cut and the new ones are numbered after the map's) – an operation of the rest patch names a track by its ends and middle
+only; the stop places and lines keep their numbers (a stop or a line taken away keeps its place, empty).  A patch made on
+the map before the bake and listed as an overlay beside the part names the tracks by the old numbers: refresh it
+(`patchtool refresh`) or make it again over the part.  A deleted track's ballast stays in the ground's cover (the cover
+does not know which of its cells a track made: the map's next build has it right), and a later patch that takes away a
+track baked this way masks its rails only, not its bed.
+
+`fs_bake` prints which of the four files the part holds anew and how many tracks were drawn into the tiles and taken out
+of them; a line of the trams that has no way over the tracks with the patches is noted (it runs no more – as in a game
+with the patches).
 
 ## The proof
 
@@ -92,9 +123,10 @@ the part and only the rest as the overlay. Round the place the patches act, they
 `WorldShot` in src/editor/bake.h): every road and junction loaded (records as the world holds them), and for every tile the
 part holds and those round the patches' box: the signs, objects, trees, parked cars, the triangles of ground, paint,
 structures, buildings, facade details and pictures as drawn (the tile's own, masked, and those made anew – each
-triangle by its corners and their bytes), the collision rings by the sides that are in the way, the walls, the height
-and cover rasters; and (N6) the far view's points round the tiles the part writes – in the part's far.bin.gz, and
-worked out from the tiles as the game has them with the patches. If they differ, nothing is written
+triangle by its corners and their bytes; the tracks' picture among the structures), the collision rings by the sides
+that are in the way, the walls, the height and cover rasters; (N6) the far view's points round the tiles the part writes
+– in the part's far.bin.gz, and worked out from the tiles as the game has them with the patches; and (N6, rails) every
+track, stop place, pole, line and timetable entry the game builds its trams from. If they differ, nothing is written
 and the differences are printed.
 
 ## The export to the map's build (`patchtool to-observed`, N6)
@@ -105,13 +137,16 @@ tools/t.sh patchtool to-observed --map /srv/site/map p-7kq2mz9axb.fspatch.json -
 
 writes what the patches say in the facts lists of the original's map build – `observed-roads.json` (tags by OSM way,
 nodes moved), `observed-buildings.json` (`add`, `removeAt`), `observed-facades.json`, `observed-trees.json`,
-`observed-terrain.json` – merged into those already in the folder, and prints every operation the lists cannot say
+`observed-terrain.json`, and (N6, rails) new tracks as new ways of the railway in `observed-roads.json` `newWays`
+(`railway=tram|light_rail|rail`, `electrified`, `connect`: their ends join the railway they meet – the build cuts its
+tracks there, the switch; a cut of a track says nothing more) – merged into those already in the folder, and prints every
+operation the lists cannot say
 (`LEFT …`, exit 1): those stay patches (docs/EDITOR.md 3.5 "As built (N6)").  After the next full build of the map the
 exported operations are in the map itself; the patch is then refreshed (`patchtool refresh`) and what is left of it
 applied or baked again.
 
 ## Not yet
 
-Rails and stops (lane t's N3/N4: see "Rails" when it is in), parts for a region's entry in map-assets' `index.json` (the port reads regions' tiles by byte range out
+Parts for a region's entry in map-assets' `index.json` (the port reads regions' tiles by byte range out
 of the original's base parts – `web/parts/N.json`), the terrain conformed to a road made wider (the bake writes the heights
 as the applier leaves them; slice R5 brings raster edits).

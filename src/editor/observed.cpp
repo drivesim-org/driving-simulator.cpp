@@ -166,6 +166,7 @@ std::string what(size_t i, const Op& o) {
 ObservedFiles toObserved(const patch::PatchDoc& doc, const ObservedMap& map) {
   ObservedFiles out;
   Json ways = Json::makeObject(), nodes = Json::makeObject();
+  Json newWays = Json::makeArray();
   Json adds = Json::makeArray(), removeAt = Json::makeArray(), facades = Json::makeArray(), trees = Json::makeArray(), terrain = Json::makeArray();
   const std::string source = doc.id + (doc.title.empty() ? "" : " (" + doc.title + ")");
   const auto left = [&](size_t i, const Op& o, const std::string& why) { out.left.push_back(what(i, o) + ": " + why); };
@@ -277,9 +278,49 @@ ObservedFiles toObserved(const patch::PatchDoc& doc, const ObservedMap& map) {
       out.exported++;
       continue;
     }
+    // (N6, rails) a new track: a way of the railway in observed-roads.json `newWays` (tools/mapgen/observedroads.ts) – read
+    // with the map's OpenStreetMap ways, so the build's tracks (tools/mapgen/rails.ts) and their rails (objects.ts) have
+    // it; with `connect` each end joins the nearest node of a railway within 3 m, or a piece of one (a node put in there:
+    // the switch – the build cuts its tracks where they join)
+    if (o.op == "add" && o.k == "rail") {
+      std::vector<double> p = o.p;
+      if (p.empty() && o.v.at("p").isArray())
+        for (const Json& n : o.v.at("p").array) p.push_back(n.asNum());
+      if (p.size() < 6) {
+        left(i, o, "a track without two places");
+        continue;
+      }
+      if (o.v.at("deck").isArray() && !o.v.at("deck").array.empty()) {
+        left(i, o, "a track on a bridge of its own: the list's new ways carry no bridge stretches (keep the patch, or map the bridge in OpenStreetMap)");
+        continue;
+      }
+      const int kind = o.v.at("k").isNumber() ? static_cast<int>(o.v.at("k").number) : RAIL_TRAM;
+      Json tags = Json::makeObject();
+      tags.set("railway", Json(kind == RAIL_TRAIN ? "rail" : kind == RAIL_LIGHT ? "light_rail" : "tram"));
+      if (o.v.at("e").isNumber()) tags.set("electrified", Json(o.v.at("e").number != 0 ? "contact_line" : "no"));
+      Json pts = Json::makeArray();
+      for (size_t k = 0; k + 2 < p.size(); k += 3) pts.push(point(p[k], p[k + 2]));
+      Json w = Json::makeObject();
+      w.set("id", Json("obs-" + doc.id + "-" + o.id));
+      w.set("tags", std::move(tags));
+      w.set("pts", std::move(pts));
+      w.set("connect", Json(true));
+      w.set("note", Json(source + ": a new track"));
+      newWays.push(std::move(w));
+      out.exported++;
+      continue;
+    }
+    // (a cut of a track: the build cuts its tracks itself where another joins – nothing to say)
+    if (o.op == "split" && o.t.k == "rail") {
+      out.exported++;
+      continue;
+    }
     // what the lists cannot say
     std::string why;
     if (o.op == "content" || o.op == "rule") why = "game content and world rules live in patches";
+    else if (o.t.k == "rail") why = "a track of the map changed or taken away: the tracks' files do not know its OpenStreetMap way (map the change there, or keep the patch)";
+    else if (o.k == "stop" || o.t.k == "stop" || o.k == "line" || o.t.k == "line")
+      why = "stops and lines: the map's build reads them from OpenStreetMap's data directly (tools/build-stops.ts, build-lines.ts) – map them there, or keep the patch";
     else if (o.op == "geom" || o.op == "split" || o.op == "join" || o.op == "weld" || o.op == "unweld" || (o.op == "add" && o.k == "edge") || (o.op == "del" && (o.t.k == "edge" || o.t.k == "node")))
       why = "the network's structure: the map's build makes it from OpenStreetMap ways (map the change there, or keep the patch)";
     else if (o.op == "del" && o.t.k == "tree") why = "the list of trees has no removal (keep the patch)";
@@ -322,11 +363,12 @@ ObservedFiles toObserved(const patch::PatchDoc& doc, const ObservedMap& map) {
     out.exported += h.ops.size();
   }
   const auto about = [](Json& j, const char* text) { j.set("about", Json(text)); };
-  if (!ways.object.empty() || !nodes.object.empty()) {
+  if (!ways.object.empty() || !nodes.object.empty() || !newWays.array.empty()) {
     Json j = Json::makeObject();
-    about(j, "Exported from world editor patches (patchtool to-observed): tags by OSM way id, node shifts by OSM node id.");
+    about(j, "Exported from world editor patches (patchtool to-observed): tags by OSM way id, node shifts by OSM node id, new ways (tracks) with their ends joined to the network.");
     if (!ways.object.empty()) j.set("ways", std::move(ways));
     if (!nodes.object.empty()) j.set("nodes", std::move(nodes));
+    if (!newWays.array.empty()) j.set("newWays", std::move(newWays));
     out.files.emplace_back("observed-roads.json", std::move(j));
   }
   if (!adds.array.empty() || !removeAt.array.empty()) {

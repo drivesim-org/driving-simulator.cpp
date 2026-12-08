@@ -18,6 +18,7 @@
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/collision.h"
+#include "editor/tools/railpicture.h"
 #include "editor/tools/roadregen.h"
 #include "patch/assets.h"  // (lane G, B4)
 #include "engine/engine.h"
@@ -67,7 +68,9 @@ std::string notBaked(const Op& o) {
   if (o.op == "set" && patch::collisionOnly(o.v)) return "a thing's collision switch: the tile format has no record of it (stage 1)";
   if (k == "wall") return o.op == "del" ? "" : "a wall's collision: stage 2 (N6)";
   if (k == "paint" || k == "path") return o.op == "del" ? "" : "only deleting baked paint and paths is baked";
-  if (k == "rail" || k == "stop" || k == "line" || k == "busline") return "rails, stops and lines: stage 2 (N6)";
+  // (N6, rails: tracks, stops, the trams' lines and their timetables are baked – the region's files and the tiles' picture)
+  if (k == "rail" || k == "stop" || k == "line") return "";
+  if (k == "busline") return "the city buses' lines: this game's applier makes nothing of them";
   if (k == "service" || k == "price") return "services and prices live in patches only";
   if (k == "far") return "the far view: stage 2 (N6)";
   if (k == "area") return o.op == "del" ? "" : "an area is changed by its own operation";
@@ -140,6 +143,8 @@ std::string fileLayer(const std::string& overlay) {
   if (overlay == "fdet" || overlay.rfind("skin:", 0) == 0) return overlay;
   // (the paint of parking areas is paint: the tile's own layer)
   if (overlay == "pmark") return "mark";
+  // (N6, rails: the tracks drawn anew are structures, as the map's build draws rails – objects.ts)
+  if (overlay == "rails") return "struct";
   return "";
 }
 
@@ -356,8 +361,9 @@ void farOfLoaded(FarWork& work, LoadedTile& tile) {
 // --- the world as the game opens it ----------------------------------------------------------------------
 
 BakeWorld::~BakeWorld() {
-  // (the editor first: it listens to the tiles)
+  // (the editor first: it listens to the tiles; the tracks' picture masks them)
   editor.reset();
+  railPicture.reset();
   tiles.reset();
 }
 
@@ -407,7 +413,81 @@ Task<std::shared_ptr<BakeWorld>> BakeWorld::open(std::shared_ptr<MapFiles> files
   set.hiding = false;
   Editor* ed = w->editor.get();
   w->map->listen(MapListener{[ed](const WorldChange& c) { ed->roadsCame(c); }, [](const WorldChange&) {}});
+  // (N6, rails: a tile that comes gets its part of the tracks' picture – as the game's railEditTile)
+  w->tiles->onTile([self](LoadedTile& t, bool loaded) {
+    if (loaded && self->railPicture) self->railPicture->tileCame(t.key);
+  });
   co_return w;
+}
+
+// --- (N6) rails, stops, lines -------------------------------------------------------------------------------
+
+Task<void> BakeWorld::readTransit() {
+  transitBase.rails = co_await map->rails();
+  transitBase.stops = co_await map->stops();
+  transitBase.lines = co_await map->lines();
+  transitBase.timetable = co_await map->timetable();
+  transit = patch::applyTransit(*set, transitBase);
+}
+
+const std::vector<RailJson>* BakeWorld::railsNow() const { return transit.edited && transit.rails ? transit.rails.get() : transitBase.rails.get(); }
+const StopsJson* BakeWorld::stopsNow() const { return transit.edited ? transit.stops.get() : transitBase.stops.get(); }
+const LinesJson* BakeWorld::linesNow() const { return transit.edited ? transit.lines.get() : transitBase.lines.get(); }
+const TimetableJson* BakeWorld::timetableNow() const { return transit.edited ? transit.timetable.get() : transitBase.timetable.get(); }
+
+std::vector<double> BakeWorld::transitBox() const {
+  std::vector<double> box{1e300, 1e300, -1e300, -1e300};
+  const auto take = [&](const std::vector<double>& p) {
+    for (size_t i = 0; i + 2 < p.size(); i += 3) {
+      box[0] = std::min(box[0], p[i]);
+      box[1] = std::min(box[1], p[i + 2]);
+      box[2] = std::max(box[2], p[i]);
+      box[3] = std::max(box[3], p[i + 2]);
+    }
+  };
+  if (transit.edited && transit.rails)
+    for (const int i : transit.drawn)
+      if (i >= 0 && static_cast<size_t>(i) < transit.rails->size()) take((*transit.rails)[static_cast<size_t>(i)].p);
+  if (transit.edited)
+    for (const std::vector<double>& p : transit.hidden) take(p);
+  if (!(box[0] <= box[2])) box.clear();
+  return box;
+}
+
+Task<void> BakeWorld::drawTransit() {
+  if (!transit.edited || !transit.rails || (transit.drawn.empty() && transit.hidden.empty())) co_return;
+  // the ground under the pieces drawn anew, as the game has it (the piers of a bridge of their own stand on it): their
+  // tiles read one by one first – the picture is made at once, the game makes it with the tiles round the player there
+  const TileGrid g = map->tiles;
+  auto ground = std::make_shared<std::map<std::string, std::pair<TileHeader, std::vector<double>>>>();
+  std::set<std::string> keys;
+  for (const int i : transit.drawn) {
+    if (i < 0 || static_cast<size_t>(i) >= transit.rails->size()) continue;
+    const std::vector<double>& p = (*transit.rails)[static_cast<size_t>(i)].p;
+    for (size_t k = 0; k + 2 < p.size(); k += 3) keys.insert(tileKey(tileIndex(p[k], g.x0, g.size), tileIndex(p[k + 2], g.z0, g.size)));
+  }
+  for (const std::string& key : keys) {
+    LoadedTile* t = co_await loadTile(key);
+    if (!t || t->header.terrainN < 2 || t->heights.size() < static_cast<size_t>(t->header.terrainN) * static_cast<size_t>(t->header.terrainN)) continue;
+    // (the tile's heights are in metres: read them as such)
+    TileHeader h = t->header;
+    h.terrainMin = 0;
+    h.terrainScale = 1;
+    (*ground)[key] = {h, std::vector<double>(t->heights.begin(), t->heights.end())};
+  }
+  World* world = &map->world;
+  railPicture = std::make_unique<RailPicture>(
+      *tiles,
+      [ground, g](double x, double z) {
+        const auto it = ground->find(tileKey(tileIndex(x, g.x0, g.size), tileIndex(z, g.z0, g.size)));
+        return it == ground->end() ? JS_NAN : tileGround(it->second.first, it->second.second, x, z);
+      },
+      // (as game/game_railedit.cpp asks: on a carriageway at that height)
+      [world](double x, double z, double y) {
+        SurfaceHit hit;
+        return world->surfaceAt(x, z, y + 1.2, hit) && hit.zone == 0 && std::abs(hit.y - y) < 1.2;
+      });
+  railPicture->set(transit);
 }
 
 Task<void> BakeWorld::loadAround(double x, double z, double radius) {
@@ -824,13 +904,24 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
     r.error = "the map is in one piece (world.json): parts are for maps in pieces";
     co_return r;
   }
+  // (N6, rails: what the patches make of the tracks, stops and lines – and where the tracks drawn anew or taken away lie)
+  co_await w->readTransit();
+  if (const std::vector<double> tb = w->transitBox(); tb.size() == 4) {
+    box[0] = std::min(box[0], tb[0]);
+    box[1] = std::min(box[1], tb[1]);
+    box[2] = std::max(box[2], tb[2]);
+    box[3] = std::max(box[3], tb[3]);
+  }
   const bool anywhere = box[0] <= box[2];
+  if (anywhere) r.box = box;
   std::set<std::string> keys;
   if (anywhere) {
     // the network round everything the patches touch – far enough that the junctions at its edge are whole
     const double cx = (box[0] + box[2]) / 2, cz = (box[1] + box[3]) / 2;
     const double radius = std::hypot(box[2] - box[0], box[3] - box[1]) / 2 + 600;
     co_await w->loadAround(cx, cz, radius);
+    // (N6, rails: the tracks' picture, into each tile as it comes)
+    co_await w->drawTransit();
     // the tiles: where the patches act (and a margin for the corners of the junctions and the footprints of the roads
     // made anew), and every tile the roads made anew reach into
     const double m = 300;
@@ -903,6 +994,9 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
       Op o = entry.first;
       patch::Ref& t = o.t;
       if (t.k == "sign" || t.k == "object" || t.k == "tree" || t.k == "parked" || t.k == "car" || t.k == "building") t.n = -1;
+      // (N6, rails: the part's tracks are numbered anew – a piece is found by its ends and middle; stop places and lines
+      //  keep their numbers)
+      if (t.k == "rail") t.n = -1;
       const std::string own = s.doc->id + ":";
       if (!t.p.empty() && t.p.rfind(own, 0) == 0) {
         const std::string local = t.p.substr(own.size());
@@ -936,6 +1030,29 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
     r.chunksWritten.push_back(key);
   }
   for (const auto& [key, b] : tilesOut) r.tilesWritten.push_back(key);
+  // (N6, rails) the region's tracks, stops, lines and timetables as the patches have them – those that differ from the
+  // map's (with the part baked over)
+  if (w->transit.edited) {
+    const patch::TransitBase& was = w->transitBase;
+    const patch::TransitResult& now = w->transit;
+    const auto put = [&](const std::string& path, const std::string& text, const std::string& before) {
+      if (text == before) return;
+      mapsOut[path] = gzipBytes(Bytes(text.begin(), text.end()));
+      r.transitWritten.push_back(path);
+    };
+    if (now.rails) {
+      RailsFileJson a, b;
+      a.rails = *now.rails;
+      if (was.rails) b.rails = *was.rails;
+      put("rails.json.gz", jsonText(a), was.rails ? jsonText(b) : std::string());
+    }
+    if (now.stops) put("stops.json.gz", jsonText(*now.stops), was.stops ? jsonText(*was.stops) : std::string());
+    if (now.lines) put("lines.json.gz", jsonText(*now.lines), was.lines ? jsonText(*was.lines) : std::string());
+    if (now.timetable) put("timetable.json.gz", jsonText(*now.timetable), was.timetable ? jsonText(*was.timetable) : std::string());
+    if (!now.broken.empty()) r.notes.push_back(std::to_string(now.broken.size()) + " line(s) of the trams have no way over the tracks with the patches: they run no more (as in a game with the patches)");
+    if (!now.drawn.empty() || !now.hidden.empty())
+      r.notes.push_back("tracks: " + std::to_string(now.drawn.size()) + " drawn into the tiles, " + std::to_string(now.hidden.size()) + " of the map's taken out of them");
+  }
   // what the planner knows of the roads that changed: a diff over the map's own net
   BakeInfo info;
   std::shared_ptr<const MapPart> over = w->map->part;
@@ -1256,6 +1373,29 @@ Task<WorldShot> shootWorld(BakeWorld& w, std::vector<std::string> keys, std::vec
       if (!loaded.count(t) && !(co_await w.map->files()->bytes(tilePath(t)))) loaded.insert(t);
   if (work) s.far = work->lines(farFrom == FarFrom::File ? &*far : nullptr, loaded);
   std::sort(s.far.begin(), s.far.end());
+  // (N6, rails) the files the game builds its trams from – each entry of each list a line
+  const auto entries = [&](const std::string& file, const std::string& text) {
+    Json j;
+    if (!Json::parse(text, j) || !j.isObject()) {
+      s.transit.push_back(file + " " + text);
+      return;
+    }
+    for (const auto& [k, v] : j.object) {
+      const std::string name = file + "." + std::string(k);
+      if (v.isArray())
+        for (size_t i = 0; i < v.array.size(); i++) s.transit.push_back(name + " " + std::to_string(i) + " " + v.array[i].stringify());
+      else s.transit.push_back(name + " " + v.stringify());
+    }
+  };
+  if (const std::vector<RailJson>* rails = w.railsNow()) {
+    RailsFileJson f;
+    f.rails = *rails;
+    entries("rails", jsonText(f));
+  }
+  if (const StopsJson* st = w.stopsNow()) entries("stops", jsonText(*st));
+  if (const LinesJson* li = w.linesNow()) entries("lines", jsonText(*li));
+  if (const TimetableJson* tt = w.timetableNow()) entries("timetable", jsonText(*tt));
+  std::sort(s.transit.begin(), s.transit.end());
   co_return s;
 }
 
@@ -1273,6 +1413,7 @@ std::string shotDiff(const WorldShot& a, const WorldShot& b, size_t max) {
   };
   lines("network", a.net, b.net);
   lines("far view", a.far, b.far);
+  lines("transit", a.transit, b.transit);
   std::set<std::string> keys;
   for (const auto& e : a.tiles) keys.insert(e.first);
   for (const auto& e : b.tiles) keys.insert(e.first);
@@ -1336,19 +1477,25 @@ std::vector<double> patchesBox(const std::vector<std::shared_ptr<const PatchDoc>
 
 Task<std::string> proveBake(std::shared_ptr<MapFiles> files, std::vector<std::shared_ptr<const PatchDoc>> patches, const BakeResult& result, size_t* shots) {
   if (!result.ok) co_return "the bake did not succeed: " + result.error;
-  const std::vector<double> box = patchesBox(patches);
-  if (box.empty()) co_return "";
-  const double cx = (box[0] + box[2]) / 2, cz = (box[1] + box[3]) / 2;
-  const double radius = std::hypot(box[2] - box[0], box[3] - box[1]) / 2 + 600;
+  // (where the bake looked: the patches' box and the tracks they draw or take away – N6, rails)
+  const std::vector<double> box = result.box.size() == 4 ? result.box : patchesBox(patches);
+  if (box.empty() && result.transitWritten.empty()) co_return "";
+  const bool anywhere = !box.empty();
+  const double cx = anywhere ? (box[0] + box[2]) / 2 : 0, cz = anywhere ? (box[1] + box[3]) / 2 : 0;
+  const double radius = anywhere ? std::hypot(box[2] - box[0], box[3] - box[1]) / 2 + 600 : 0;
   std::vector<std::string> keys;
   WorldShot a, b;
   {
     // the map as it was, the patches as the overlay
     std::shared_ptr<BakeWorld> w = co_await BakeWorld::open(files, patches);
-    co_await w->loadAround(cx, cz, radius);
-    std::set<std::string> k(result.tilesWritten.begin(), result.tilesWritten.end());
-    for (const std::string& t : tilesInBox(w->map->tiles, {box[0] - 300, box[1] - 300, box[2] + 300, box[3] + 300})) k.insert(t);
-    keys.assign(k.begin(), k.end());
+    co_await w->readTransit();
+    if (anywhere) {
+      co_await w->loadAround(cx, cz, radius);
+      co_await w->drawTransit();
+      std::set<std::string> k(result.tilesWritten.begin(), result.tilesWritten.end());
+      for (const std::string& t : tilesInBox(w->map->tiles, {box[0] - 300, box[1] - 300, box[2] + 300, box[3] + 300})) k.insert(t);
+      keys.assign(k.begin(), k.end());
+    }
     a = co_await shootWorld(*w, keys);
   }
   if (result.farChanged > 0) {
@@ -1371,7 +1518,11 @@ Task<std::string> proveBake(std::shared_ptr<MapFiles> files, std::vector<std::sh
     // the map with the part, what was left as the overlay
     std::vector<std::shared_ptr<const PatchDoc>> rest(result.rest.begin(), result.rest.end());
     std::shared_ptr<BakeWorld> w = co_await BakeWorld::open(filesWithPart(files, result), rest);
-    co_await w->loadAround(cx, cz, radius);
+    co_await w->readTransit();
+    if (anywhere) {
+      co_await w->loadAround(cx, cz, radius);
+      co_await w->drawTransit();
+    }
     b = co_await shootWorld(*w, keys, result.farChanged > 0 ? result.tilesWritten : std::vector<std::string>(), FarFrom::File);
     // a road is in the chunk of each of its ends: the copies the part wrote are the same as their other copies –
     // whichever chunk a game reads first, it gets the same road (lane H: a taper decided at a joint of one chunk)

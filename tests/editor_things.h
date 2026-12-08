@@ -134,6 +134,12 @@ inline bool built = false;
  * nothing of it stands in a lane (`clr`)
  */
 inline bool detailed = false;
+/**
+ * (2.4, N6 rails – bake_stage2_test) the western tile's structures have the rails of two tram tracks as the map's build
+ * draws them (objects.ts: the tops of two rails ±0.7175 m off the track's middle, 50.125 m high) – along z 230 and
+ * along z 400, each from x 60 to 460 – and a fence at x 50 (the tracks themselves: `railsFile`)
+ */
+inline bool railed = false;
 
 /** a level rectangle (two triangles, seen from above) or an upright one between two ground points, into a mesh's corners and index */
 inline void quadInto(std::vector<int16_t>& pos, std::vector<uint16_t>& idx, const TileHeader& h, const std::array<std::array<double, 3>, 4>& corners) {
@@ -234,6 +240,19 @@ inline Bytes tileBytes(bool west) {
       sections.emplace_back("mark_pos", SectionData(SectionArray(std::move(paint))));
       sections.emplace_back("mark_idx", SectionData(SectionArray(std::move(paintIdx))));
       sections.emplace_back("mark_a8", SectionData(SectionArray(std::vector<uint8_t>(paintCorners, 0))));
+    }
+    if (railed) {
+      std::vector<int16_t> pos;
+      std::vector<uint16_t> idx;
+      for (const double z : {230.0, 400.0})
+        for (const double c : {-0.7175, 0.7175}) quadInto(pos, idx, h, {{{60, 50.125, z + c - 0.035}, {60, 50.125, z + c + 0.035}, {460, 50.125, z + c + 0.035}, {460, 50.125, z + c - 0.035}}});
+      quadInto(pos, idx, h, {{{50, 51, 200}, {50, 51, 260}, {50, 50, 260}, {50, 50, 200}}});
+      std::vector<uint8_t> colours;
+      for (size_t c = 0; c < pos.size() / 3; c++)
+        for (const uint8_t v : c < 16 ? std::array<uint8_t, 3>{92, 86, 82} : std::array<uint8_t, 3>{140, 120, 90}) colours.push_back(v);
+      sections.emplace_back("struct_pos", SectionData(SectionArray(std::move(pos))));
+      sections.emplace_back("struct_idx", SectionData(SectionArray(std::move(idx))));
+      sections.emplace_back("struct_a8", SectionData(SectionArray(std::move(colours))));
     }
     if (built && detailed) {
       std::vector<int16_t> pos;

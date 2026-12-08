@@ -12,7 +12,11 @@
  *    piece, the street's level crossing is an installation of the crossings, the line runs over the switch onto the
  *    new track, the timetable has its trips;
  *  - back in the drive, a tram of the new line comes, runs over the switch and the level crossing and stands at the
- *    new stop – its timetable's; a stop taken out of the map's line 5 (without its stop) is no more called at by it.
+ *    new stop – its timetable's; a stop taken out of the map's line 5 (without its stop) is no more called at by it;
+ *  - (N6, rails) the patch baked into a part of the map (editor/bake.h – what tools/dev/fs_bake does), proven, and the
+ *    game started anew from the map with the part and without the patch: the tracks, the stop and the line are the
+ *    map's own now (nothing applied, nothing drawn anew), and a tram of the new line runs over the switch to the new
+ *    stop.
  *
  * It needs every layer of the game (no "LINK" line) and a graphics context.  The map:
  * /home/user/driving-simulator/public/map – without it, nothing to test.
@@ -29,6 +33,7 @@
 #include <utility>
 #include <vector>
 
+#include "editor/bake.h"
 #include "editor/editor.h"
 #include "editor/tools/rail.h"
 #include "editor/tools/railpicture.h"
@@ -46,6 +51,8 @@
 #include "sim/timetable.h"
 #include "sim/vehicle/index.h"
 #include "ui/editor/shell.h"
+#include "world/mapfiles.h"
+#include "world/mappart.h"
 #include "world/stops.h"
 
 using namespace fs;
@@ -103,6 +110,9 @@ int main() {
   plat::localStorage().removeItem(ed::SESSION_KEY);
   plat::localStorage().removeItem(patch::STORE_LIST_KEY);
   plat::native::savedFiles.clear();
+  // (N6, rails: the patch made, and the tracks the map had – for the game started from the part)
+  std::shared_ptr<const patch::PatchDoc> made;
+  size_t piecesKnown = 0;
   {
     const dom::El canvas = dom::el("canvas");
     const dom::El ui = dom::el("div");
@@ -130,6 +140,7 @@ int main() {
     game.vehicle->getModelPosition(game.mpos.data());
     const double cx = game.mpos[0], cz = game.mpos[2];
     const size_t piecesBefore = game.rail->net.paths.size();
+    piecesKnown = piecesBefore;
     std::printf("%zu pieces of track, %zu lines; the car at %.0f %.0f\n", piecesBefore, game.lines->lines.size(), cx, cz);
 
     // --- line 5 to Baunatal, and one of its stops near the car: the new track branches off after it ---
@@ -349,6 +360,7 @@ int main() {
         linesN += k == "line";
       }
       CHECK(rails >= 2 && stopsN >= 1 && linesN >= 2, "its operations: %d on tracks, %d on stops, %d on lines", rails, stopsN, linesN);
+      made = fin->doc;
     }
     game.leaveEditor("");
     std::printf("left the editor\n");
@@ -390,6 +402,108 @@ int main() {
     CHECK(came, "a tram of the new line came");
     CHECK(overSwitch, "it ran over the switch onto the new track");
     CHECK(stood, "it stood at the new stop (closest %.0f m)", closest);
+  }
+
+  // --- (N6, rails) the patch baked into a part; the game started from the map with the part, without the patch ---
+  if (made) {
+    std::printf("the bake …\n");
+    std::shared_ptr<MapFiles> files = diskFiles(mapDir);
+    std::vector<std::shared_ptr<const patch::PatchDoc>> patches{made};
+    ed::BakeOptions options;
+    options.n = 1;
+    const ed::BakeResult r = plat::native::wait(ed::bake(files, patches, options));
+    CHECK(r.ok, "baked (%s)", r.error.c_str());
+    for (const ed::BakeOp& o : r.left) std::printf("  left op %zu %s: %s\n", o.op, o.what.c_str(), o.why.c_str());
+    for (const std::string& n : r.notes) std::printf("  note: %s\n", n.c_str());
+    size_t transitLeft = 0;
+    for (const ed::BakeOp& o : r.left) transitLeft += o.what.find(" rail") != std::string::npos || o.what.find(" stop") != std::string::npos || o.what.find(" line") != std::string::npos;
+    CHECK(r.ok && transitLeft == 0, "the tracks, stops and lines baked (%zu left)", transitLeft);
+    const auto holds = [&](const char* f) { return std::find(r.transitWritten.begin(), r.transitWritten.end(), f) != r.transitWritten.end(); };
+    CHECK(holds("rails.json.gz") && holds("stops.json.gz") && holds("lines.json.gz") && holds("timetable.json.gz"), "the part holds the region's tracks, stops, lines and timetables");
+    size_t shots = 0;
+    const std::string diff = plat::native::wait(ed::proveBake(files, patches, r, &shots));
+    CHECK(diff.empty() && shots > 0, "the map with the part is the map with the patch (%zu tiles):\n%s", shots, diff.c_str());
+    // the map folder as the admin publishes it: map.json with the part, the part beside it (the rest of the folder as it is)
+    const std::filesystem::path out = std::filesystem::temp_directory_path() / "fs-game-rails-part";
+    std::filesystem::remove_all(out);
+    std::filesystem::create_directories(out / "parts");
+    {
+      std::shared_ptr<MapFiles> published = ed::filesWithPart(files, r);
+      const std::optional<Bytes> index = plat::native::wait(published->bytes("map.json"));
+      const Bytes tar = r.tar();
+      std::FILE* f = std::fopen((out / "map.json").c_str(), "wb");
+      if (f && index) std::fwrite(index->data(), 1, index->size(), f);
+      if (f) std::fclose(f);
+      std::FILE* t = std::fopen((out / "parts" / "1.tar").c_str(), "wb");
+      if (t) std::fwrite(tar.data(), 1, tar.size(), t);
+      if (t) std::fclose(t);
+      std::printf("the part: %zu bytes, %zu tiles\n", tar.size(), r.entry.tiles.size());
+    }
+    plat::native::mount(plat::locationBase() + "map/map.json", (out / "map.json").string());
+    plat::native::mount(plat::locationBase() + "map/parts/", (out / "parts").string() + "/");
+    // (no patch of the player's: the part alone)
+    plat::localStorage().removeItem(ed::SESSION_KEY);
+    plat::localStorage().removeItem(patch::STORE_LIST_KEY);
+    plat::native::savedFiles.clear();
+    const dom::El canvas = dom::el("canvas");
+    const dom::El ui = dom::el("div");
+    dom::body().append(canvas, ui);
+    dom::native::setRect(canvas, {0, 0, 800, 450});
+    dom::native::setRect(ui, {0, 0, 800, 450});
+    Game game(canvas, ui);
+    plat::native::wait(game.boot(URLSearchParams("?start=free&vehicle=car&lang=en&quality=low&traffic=1&at=2470,-1860,0")));
+    game.looping = false;
+    double now = plat::nowMs();
+    const auto picture = [&]() {
+      plat::native::pump();
+      now += 1000.0 / 20;
+      game.frame(now);
+    };
+    for (int i = 0; i < 40000 && game.state != "drive"; i++) picture();
+    CHECK(game.state == "drive", "the game with the part: state %s", game.state.c_str());
+    for (int i = 0; i < 40000 && !(game.rail && !game.rail->net.paths.empty() && game.lines && game.timetable && game.stops); i++) picture();
+    CHECK(game.app.map && game.app.map->part && game.app.map->part->n == 1, "the map's part is loaded");
+    CHECK(game.rail && game.lines && game.timetable && game.stops, "tracks, lines, timetables and stops are there");
+    if (game.rail && game.lines && game.timetable && game.stops) {
+      for (int i = 0; i < 100; i++) picture();
+      CHECK(game.rail->net.paths.size() == piecesKnown + 2, "the part's network has the cut and the new piece: %zu (the map's %zu)", game.rail->net.paths.size(), piecesKnown);
+      CHECK(!game.railEdit || !game.railEdit->edits.result.edited, "nothing of it applied as a patch");
+      bool drawnAnew = false;
+      for (const auto& [key, tile] : game.app.tiles->tiles)
+        for (const auto& o : tile->overlays) drawnAnew = drawnAnew || o.first == "rails";
+      CHECK(!drawnAnew, "no track drawn anew: the rails are in the tiles");
+      int lineE = -1;
+      for (size_t i = 0; i < game.lines->lines.size(); i++)
+        if (game.lines->lines[i].ref == "E1") lineE = static_cast<int>(i);
+      CHECK(lineE >= 0 && game.lines->lines[static_cast<size_t>(lineE)].stops.size() == 2, "the line E1 is the map's");
+      for (int i = 0; i < 400 && lineE >= 0 && !game.timetable->tram(lineE); i++) picture();
+      CHECK(lineE >= 0 && game.timetable->tram(lineE) != nullptr, "its timetable is the map's");
+      if (lineE >= 0) {
+        const LineJson ln = game.lines->lines[static_cast<size_t>(lineE)];
+        const std::array<double, 5> markB = at(game.rail->net.paths[static_cast<size_t>(ln.stops[1].first)].pts, ln.stops[1].second);
+        bool came = false, overSwitch = false, stood = false;
+        double closest = 1e9;
+        for (int i = 0; i < 20 * 60 * 12 && !stood; i++) {
+          if (i % 2000 == 0) std::printf("the game with the part, picture %d\n", i);
+          picture();
+          for (const auto& v : game.rail->vehicles) {
+            if (!v->line || v->line->index != lineE) continue;
+            came = true;
+            if (v->path == ln.stops[1].first) overSwitch = true;
+            RailSample smp;
+            game.rail->net.sample(v->path, v->s, smp);
+            closest = std::min(closest, std::hypot(smp.x - markB[0], smp.z - markB[2]));
+            if (v->path == ln.stops[1].first && std::abs(v->s - ln.stops[1].second) < 4 && v->speed < 0.3) stood = true;
+          }
+        }
+        CHECK(came, "with the part: a tram of the new line came");
+        CHECK(overSwitch, "with the part: it ran over the switch onto the new track");
+        CHECK(stood, "with the part: it stood at the new stop (closest %.0f m)", closest);
+      }
+    }
+    plat::native::unmount(plat::locationBase() + "map/map.json");
+    plat::native::unmount(plat::locationBase() + "map/parts/");
+    std::filesystem::remove_all(out);
   }
   if (failures) {
     std::printf("%d failure(s)\n", failures);

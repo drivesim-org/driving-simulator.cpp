@@ -6,7 +6,9 @@
  *
  *   observed-roads.json      `ways.<OSM way>.tags` – the attributes of roads in OpenStreetMap's keys (name, ref,
  *                            maxspeed, zone:maxspeed, lanes, width, access, motor_vehicle, hgv, bus, bicycle, foot,
- *                            lit); `nodes.<OSM node>` – a junction moved ([dx, dz])
+ *                            lit); `nodes.<OSM node>` – a junction moved ([dx, dz]); `newWays` – (N6, rails) new
+ *                            tracks (railway=tram|light_rail|rail, electrified), their ends joined to the railways
+ *                            they meet (`connect`: the switches)
  *   observed-buildings.json  `add` – new houses and houses of the map changed (their whole outline, height, roof,
  *                            colours, materials); `removeAt` – the map's houses changed or taken away, by a place in
  *                            their outline (the tiles do not know the models' identifiers – docs/EDITOR.md G6)
@@ -20,7 +22,8 @@
  * What the lists cannot say stays a patch and is listed in `left` with the reason: the network's structure (roads
  * made, cut, moved, taken away – the build makes ways from OpenStreetMap), attributes a way does not carry in one tag
  * for both directions, signs, objects, parked cars, signals, cross-sections, areas' rules, trees taken away, game
- * content, rails and stops.
+ * content, the map's tracks changed or taken away (the tracks' files do not know their OpenStreetMap ways), tracks on
+ * a bridge of their own, stops and lines (the build reads them from OpenStreetMap's data directly).
  */
 #pragma once
 

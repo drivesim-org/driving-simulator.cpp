@@ -12,6 +12,7 @@
 #include "editor/observed.h"
 #include "editor/tools/building.h"
 #include "patch/terrain.h"
+#include "world/types.h"
 
 using namespace fs;
 using namespace fs::ed;
@@ -158,6 +159,57 @@ int main() {
     c.v = Json::makeObject();
     d.ops.push_back(c);
   }
+  {
+    // (N6, rails) 12: a track of the map cut, 13: a new tram track branching off there with a wire, 14: one on a
+    // bridge of its own, 15: a track of the map taken away, 16: a new stop, 17: a new line
+    patch::Op cut;
+    cut.op = "split";
+    cut.id = "4";
+    cut.t.k = "rail";
+    cut.t.n = 3;
+    cut.t.at = {0, 0, 50, 0, 100, 0};
+    cut.v = Json::makeObject();
+    cut.v.set("s", Json(40));
+    d.ops.push_back(cut);
+    patch::Op add;
+    add.op = "add";
+    add.id = "5";
+    add.k = "rail";
+    add.v = Json::makeObject();
+    add.v.set("k", Json(static_cast<int>(RAIL_TRAM)));
+    add.v.set("e", Json(1));
+    Json p = Json::makeArray();
+    for (const double v : {40.0, 150.0, 0.0, 60.0, 150.0, 10.004, 90.0, 151.0, 40.0}) p.push(Json(v));
+    add.v.set("p", std::move(p));
+    d.ops.push_back(add);
+    patch::Op bridge = add;
+    bridge.id = "6";
+    Json deck = Json::makeArray();
+    deck.push(Json(5));
+    deck.push(Json(20));
+    bridge.v.set("deck", std::move(deck));
+    d.ops.push_back(bridge);
+    patch::Op del;
+    del.op = "del";
+    del.t.k = "rail";
+    del.t.n = 9;
+    del.t.at = {500, 0, 550, 0, 600, 0};
+    d.ops.push_back(del);
+    patch::Op stop;
+    stop.op = "add";
+    stop.id = "7";
+    stop.k = "stop";
+    stop.v = Json::makeObject();
+    stop.v.set("name", Json("Am Bahnhof"));
+    d.ops.push_back(stop);
+    patch::Op line;
+    line.op = "add";
+    line.id = "8";
+    line.k = "line";
+    line.v = Json::makeObject();
+    line.v.set("ref", Json("E1"));
+    d.ops.push_back(line);
+  }
   ObservedMap map;
   map.header = [](const std::string& key) -> std::optional<TileHeader> {
     if (key != "3_4") return std::nullopt;
@@ -219,7 +271,17 @@ int main() {
     CHECK(doors >= 1 && balconies >= 2 && windows > 4, "its door, balconies and windows (%zu, %zu, %zu)", doors, balconies, windows);
   }
   CHECK(hasLeft(f, "op 10 geom edge: the network's structure") && hasLeft(f, "op 11 content note"), "the road's line and the note left");
-  CHECK(f.exported == 1 + 1 + 1 + 1 + 1 + 2 + 1, "what went in (%zu)", f.exported);
+  // (N6, rails) the new track a way of the railway, joined where it meets one; the cut nothing to say; the rest left
+  CHECK(roads && roads->at("newWays").isArray() && roads->at("newWays").array.size() == 1, "one new way: the track");
+  if (roads && roads->at("newWays").isArray() && !roads->at("newWays").array.empty()) {
+    const Json& w = roads->at("newWays").array[0];
+    CHECK(w.at("id").asStr() == "obs-p-observe1-5" && w.at("tags").at("railway").asStr() == "tram" && w.at("tags").at("electrified").asStr() == "contact_line" && w.at("connect").isBool() &&
+              w.at("pts").array.size() == 3 && w.at("pts").array[1].array[1].asNum() == 10,
+          "the tram's track with its wire, joined at its ends, its places x, z: %s", w.stringify().c_str());
+  }
+  CHECK(hasLeft(f, "op 14 add rail: a track on a bridge") && hasLeft(f, "op 15 del rail: a track of the map") && hasLeft(f, "op 16 add stop: stops and lines") && hasLeft(f, "op 17 add line: stops and lines"),
+        "the bridge, the map's track taken away, the stop and the line left");
+  CHECK(f.exported == 1 + 1 + 1 + 1 + 1 + 2 + 1 + 2, "what went in (%zu)", f.exported);
   // merged into a list that is there
   if (roads && b) {
     Json had;

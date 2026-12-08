@@ -480,8 +480,8 @@ meshes and the meshes made anew appended (a parking area's paint into the paint)
 buildings, the cars' walls, the rasters; the planner's values of the changed roads as a net diff; in the manifest
 (`"bake"`) the roads changed and gone, the counts of roads and junctions with the part, the patches it holds. Operations
 the stage cannot bake – buildings with facade details, imported pictures or a collision switch (2.4.0 bakes the
-other changed and new buildings: docs/BAKE.md), collision shapes and switches, rails, stops, lines, services,
-the far view, content, world rules, `hide`, areas' rules asked by place, and whatever the applier did not apply – stay in
+other changed and new buildings: docs/BAKE.md), collision shapes and switches, rails, stops, lines (N6 bakes
+them: below), services, the far view, content, world rules, `hide`, areas' rules asked by place, and whatever the applier did not apply – stay in
 an overlay patch `<id>-rest` beside the part. Every bake is proven before it is written: the map with the patches as the
 overlay and the map with the part (and the rest) are compared (`proveBake`). Not as designed: content ops are not copied
 into a `content.json` of the part – they stay in the rest patch, their only home.
@@ -512,7 +512,22 @@ into a `content.json` of the part – they stay in the rest patch, their only ho
   (the way's direction is not known), signs, objects, cars, signals, cross-sections, areas, trees taken away,
   pictures, content.  The original's pipeline reads `observed-terrain.json` and `removeAt` on its branch
   `observed-terrain` (drivesim-org/driving-simulator.ts – tools/mapgen/observedterrain.ts).
-- *Rails* (lane t's N3/N4 in v24): see docs/BAKE.md "Rails".
+- *Rails, stops, lines* (2.4.0, lane k2 – on lane t's N3/N4; tests `bake_stage2_test`, `bake_realmap_test`,
+  `game_rails_test`, `observed_export_test`): the bake opens the region's `rails.json.gz`, `stops.json.gz`,
+  `lines.json.gz`, `timetable.json.gz` as the game does (with the part it bakes over: `BakeWorld::readTransit`) and
+  makes of them what the game makes with the patches (`patch::applyTransit`); each that differs goes into the part
+  under its own name – the game reads it from there as any map file, with nothing to apply.  The tracks' picture
+  (`BakeWorld::drawTransit`: lane t's `RailPicture` over the bake's tile manager, the ground under the piers read from
+  the tiles first) is baked as the overlays are: the overlay "rails" appended to the tile's `struct`, the map's rails
+  that went masked out of its index (`maskAlso`).  The bake looks at the tiles of every track drawn anew or taken
+  away (`BakeResult::box`).  The rest patch names tracks by their ends and middle (the part numbers them anew); stop
+  places and lines keep their numbers.  The proof compares every entry of the four files as the game builds from them
+  (`WorldShot::transit`) besides the tiles.  The export: a new track is a new way of the railway in
+  `observed-roads.json` `newWays` (`railway`, `electrified`, `connect` – the build's `observedroads.ts` joins its ends to
+  the railway they meet, where `rails.ts` cuts the tracks: the switch), a cut says nothing more; left: a track of the
+  map changed or taken away (the tracks' files do not know its OpenStreetMap way), a track on a bridge of its own,
+  stops and lines (the build reads them from OpenStreetMap's data directly).  Not baked: a deleted track's ballast in
+  the ground's cover (it stays until the map's next build), `busline` (the editor makes no bus lines yet).
 
 A game applies an op only if it has the capability the patch names in `needs`; a 2.2.0 game meeting a patch with
 `regen-road` applies the data part (physics, traffic and rules follow the new road) and leaves the picture – and says
@@ -2141,10 +2156,9 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     outlines over the picture.
   - *Not built (2.5.0):* points of a track pulled about (a track is drawn anew instead), sleepers and the ballast's
     colour in the ground's cover (the bed is a strip of its own; a deleted track's ballast stays in the cover until
-    a bake), a shelter model from the library (the look is the furniture of `STOP_FLAG_*`), new bus lines over the
+    the map's next build – a bake leaves it too), a shelter model from the library (the look is the furniture of `STOP_FLAG_*`), new bus lines over the
     roads and bus lines' stops (`busline` – bus stops are served by the buses that pass), separate timetables per
-    day type in the sheet (one headway for all three), platforms drawn as areas, the bake of rails, stops and lines
-    (N6).
+    day type in the sheet (one headway for all three), platforms drawn as areas.  (The bake of rails, stops and lines: 3.5 "As built (N6)".)
 - **Parking.** Draw a field (polygon) → bays filled by size and angle, or draw single bays; kind **car / bus /
   disabled** (marking, pictogram, sign proposed), marked or not, share occupied. Along a road the cross-section's
   parking strip is the tool.
@@ -2495,7 +2509,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **N3 Rails** ✔ (5.8 "As built (N3, N4)", as built (2.4.0)) | track drawing, switches, single ↔ double, level crossings, fix rails on bridges | L | R1 | 2.5.0 → 2.4.0 |
 | **N4 Stops and lines** ✔ (5.8 "As built (N3, N4)", as built (2.4.0)) | new stop and its look, lines: new, re-route, remove a stop with/without objects, headway timetable | L | N3 | 2.5.0 → 2.4.0 |
 | **N5 Signals II** ✔ (5.6 "as built (2.4.0, N5)", with solid lines between the lanes; left: bus lanes – see there) | signal groups per turn: separate arrows, the heads to match | L | S4 | 2.5.0 → 2.4.0 |
-| **N6 Bake, stage 2 + export** ✔ but rails (3.5 "As built (N6, 2.4.0)"; docs/BAKE.md – left: rails, stops, lines in the part, which wait for lane t's N3/N4 in v24; a region's entry in map-assets' `index.json`; the pipeline drawing `observed-facades` of added houses) | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 → 2.4.0 |
+| **N6 Bake, stage 2 + export** ✔ (3.5 "As built (N6, 2.4.0)", with rails, stops and lines; docs/BAKE.md "Rails, stops and lines" – left: a region's entry in map-assets' `index.json`; the pipeline drawing `observed-facades` of added houses; a deleted track's ballast in the cover) | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 → 2.4.0 |
 | **N7 World-wide rules** ✔ (2.3.0, lane H) | the rules sheet, scopes, generators reading rules, preview – as built: 5.8 "World-wide rules". Tests: `patch_rules_test`, `editor_rules_test`, `game_editor_rules_test` (real map) | M | R1 | 2.3.0 |
 | **G1 Lessons** | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 |
 | **G2 New map** | `"base": "empty"` maps, the new-map flow, sharing | M–L | N1, R5 | 3.0.0 |

@@ -12,7 +12,12 @@
  *    walls and roof: everything baked – the details into the tile's `fdet` (masked and made anew), the picture into
  *    its `skin_*` with the asset in the part, the switched-off house's outline kept with its sides skipped, the far
  *    view's points round the tile worked out anew – and the proof: the map with the part is the map with the patch;
- *  - a house with a picture whose asset is not free (only its address goes with the patch): left whole in the rest.
+ *  - a house with a picture whose asset is not free (only its address goes with the patch): left whole in the rest;
+ *  - (N6, rails) on the map with two tram tracks (their rails in the tile's structures), a stop and a line with its
+ *    timetable: one track cut and a new one branching off there (a switch), the other track taken away, a new stop by
+ *    the new track and a new line to it every 10 minutes – baked: the part holds the region's tracks, stops, lines and
+ *    timetables as the patch makes them, the new track's rails and bed in the tile's structures, the taken track's
+ *    rails masked out of them; the proof; the map with the part has the switch, and the line runs over it.
  */
 #include <cmath>
 
@@ -23,8 +28,10 @@
 #include "editor_things.h"
 #include "patch/assets.h"
 #include "render/facadedetail.h"
+#include "patch/transit.h"
 #include "world/far.h"
 #include "world/mappart.h"
+#include "world/worldjson.h"
 
 using namespace fs;
 using namespace fs::ed;
@@ -150,6 +157,224 @@ patch::Op newHouse(const std::string& id, double x, const std::string& picture) 
   return a;
 }
 
+/** a straight track from (x0, z0) to (x1, z1) on the western tile, the rails' tops at 50.125 m, a point every 5 m */
+RailJson straightTrack(double x0, double z0, double x1, double z1) {
+  RailJson r;
+  r.k = RAIL_TRAM;
+  r.e = 1;
+  const double len = std::hypot(x1 - x0, z1 - z0);
+  const int n = static_cast<int>(std::ceil(len / 5));
+  for (int i = 0; i <= n; i++) r.p.insert(r.p.end(), {x0 + (x1 - x0) * i / n, 50.125, z0 + (z1 - z0) * i / n});
+  return r;
+}
+
+/** (N6, rails) the made-up map with its western tile alone, with the tracks' rails in it, and the region's tracks, stops, line and timetable */
+std::shared_ptr<MemoryFiles> railFolder() {
+  built = false;
+  detailed = false;
+  railed = true;
+  std::shared_ptr<MemoryFiles> files = mapFiles();
+  MapIndexJson index;
+  jsonParse(files->files["map.json"], index);
+  index.tiles = GridSet::of({{IX, IZ}}).toJSON();
+  files->files["map.json"] = jsonText(index);
+  const Bytes b = tileBytes(true);
+  railed = false;
+  files->files[tilePath(tileKey(IX, IZ))] = std::string(b.begin(), b.end());
+  RailsFileJson rails;
+  rails.rails = {straightTrack(60, 230, 460, 230), straightTrack(60, 400, 460, 400)};
+  rails.rails[0].st = {40, 380};
+  rails.rails[0].sn = {"Schule", "Ende"};
+  rails.rails[0].ss = {1, 1};
+  files->files["rails.json.gz"] = jsonText(rails);
+  StopsJson stops;
+  stops.towns = {"Testdorf"};
+  stops.places = {{"Schule", 0, STOP_FLAG_TRAM, 100, 234}, {"Ende", 0, STOP_FLAG_TRAM, 440, 234}};
+  stops.poles = {{0, 100, 234, STOP_FLAG_TRAM | STOP_FLAG_SHELTER}, {1, 440, 234, STOP_FLAG_TRAM}};
+  files->files["stops.json.gz"] = jsonText(stops);
+  LinesJson lines;
+  LineJson l;
+  l.ref = "1";
+  l.from = "Schule";
+  l.to = "Ende";
+  l.paths = {{0, 1}};
+  l.stops = {{0, 40}, {0, 380}};
+  lines.lines.push_back(l);
+  files->files["lines.json.gz"] = jsonText(lines);
+  TimetableJson tt;
+  tt.version = 2;
+  tt.stops = {"Schule", "Ende"};
+  TimetableLineJson tl;
+  tl.line = 0;
+  tl.ref = "1";
+  TimetablePatternJson pat;
+  pat.s = {0, 1};
+  pat.j = {0, 1};
+  pat.d = {0, 70};
+  pat.to = "Ende";
+  pat.t[0] = {21600, 22200};
+  tl.patterns.push_back(pat);
+  tt.lines.push_back(tl);
+  files->files["timetable.json.gz"] = jsonText(tt);
+  return files;
+}
+
+patch::Ref railAt(int n, double x0, double z0, double x1, double z1) {
+  patch::Ref r;
+  r.k = "rail";
+  r.n = n;
+  r.at = {x0, z0, (x0 + x1) / 2, (z0 + z1) / 2, x1, z1};
+  return r;
+}
+
+Json numbersJson(std::initializer_list<double> v) {
+  Json a = Json::makeArray();
+  for (const double x : v) a.push(Json(x));
+  return a;
+}
+
+/** the triangles of a tile's own mesh of a layer as drawn */
+size_t ownTriangles(const LoadedTile& t, const std::string& layer) {
+  const std::shared_ptr<Mesh> m = ownMeshNamed(t, layer);
+  return m && m->geometry && m->geometry->index ? m->geometry->index->length() / 3 : 0;
+}
+
+size_t overlayTriangles(const LoadedTile& t, const std::string& layer) {
+  size_t n = 0;
+  for (const auto& o : t.overlays)
+    if (o.first == layer && o.second->geometry && o.second->geometry->index) n += o.second->geometry->index->length() / 3;
+  return n;
+}
+
+/** (N6, rails) a branch track with a switch, a stop and a line baked */
+void railsBaked() {
+  const std::string WEST = tileKey(IX, IZ);
+  std::shared_ptr<MemoryFiles> files = railFolder();
+  std::shared_ptr<patch::PatchDoc> p = emptyPatch("p-stage2r");
+  {
+    patch::Op cut;  // 0: the first track cut 200 m along (at x 260)
+    cut.op = "split";
+    cut.id = "1";
+    cut.t = railAt(0, 60, 230, 460, 230);
+    cut.v = Json::makeObject();
+    cut.v.set("s", Json(200));
+    p->ops.push_back(cut);
+    patch::Op add;  // 1: a new track from the cut, bending away south-east: the switch
+    add.op = "add";
+    add.id = "2";
+    add.k = "rail";
+    add.v = Json::makeObject();
+    add.v.set("k", Json(static_cast<int>(RAIL_TRAM)));
+    add.v.set("e", Json(1));
+    add.v.set("p", numbersJson({260, 50.125, 230, 270, 50.125, 230.3, 300, 50.125, 238, 340, 50.125, 258, 380, 50.125, 280, 420, 50.125, 298}));
+    p->ops.push_back(add);
+    patch::Op del;  // 2: the second track taken away
+    del.op = "del";
+    del.t = railAt(1, 60, 400, 460, 400);
+    p->ops.push_back(del);
+    patch::Op stop;  // 3: a stop beside the new track, with a shelter and a bench
+    stop.op = "add";
+    stop.id = "3";
+    stop.k = "stop";
+    stop.v = Json::makeObject();
+    stop.v.set("name", Json("Wiese"));
+    stop.v.set("kind", Json(STOP_FLAG_TRAM));
+    stop.v.set("x", Json(383));
+    stop.v.set("z", Json(276));
+    Json pole = numbersJson({383, 276, static_cast<double>(STOP_FLAG_TRAM | STOP_FLAG_SHELTER | STOP_FLAG_BENCH)});
+    Json poles = Json::makeArray();
+    poles.push(std::move(pole));
+    stop.v.set("poles", std::move(poles));
+    p->ops.push_back(stop);
+    patch::Op line;  // 4: a line from Schule to the new stop, every 10 minutes from 6 to 20 o'clock
+    line.op = "add";
+    line.id = "4";
+    line.k = "line";
+    line.v = Json::makeObject();
+    line.v.set("ref", Json("E1"));
+    line.v.set("name", Json("E1"));
+    line.v.set("colour", Json("#0069b4"));
+    line.v.set("kind", Json(0));
+    line.v.set("calls", patch::callsJson({{100, 230, "Schule"}, {380, 280, "Wiese"}}));
+    line.v.set("tt", patch::headwayJson({{21600, 72000, 10}, {0, 0, 0}, {0, 0, 0}}));
+    p->ops.push_back(line);
+  }
+  std::vector<std::shared_ptr<const patch::PatchDoc>> one{p};
+  // the overlay: the new track drawn into the tile, the second track's rails masked
+  size_t drawnTris = 0, ownBefore = 0, ownMasked = 0;
+  {
+    std::shared_ptr<BakeWorld> w = plat::native::wait(BakeWorld::open(files, one));
+    plat::native::wait(w->readTransit());
+    CHECK(w->transit.edited && w->transit.rails && w->transit.rails->size() == 3 && w->transit.hidden.size() == 1 && w->transit.drawn.size() == 1,
+          "the patch's tracks: three pieces (%zu), one drawn anew, one of the map's taken away", w->transit.rails ? w->transit.rails->size() : 0);
+    plat::native::wait(w->loadAround(260, 260, 600));
+    plat::native::wait(w->drawTransit());
+    LoadedTile* t = plat::native::wait(w->loadTile(WEST));
+    CHECK(t != nullptr, "the tile");
+    if (t) {
+      drawnTris = overlayTriangles(*t, "rails");
+      ownMasked = ownTriangles(*t, "struct");
+      for (const auto& f : t->fullIndex)
+        if (f.first == "struct") ownBefore = f.second->length() / 3;
+    }
+    CHECK(drawnTris > 100 && ownBefore == 10 && ownMasked == 6, "the new track drawn (%zu triangles), the taken track's rails masked out of the structures (%zu of %zu)", drawnTris, ownMasked, ownBefore);
+  }
+  BakeOptions o1;
+  o1.n = 1;
+  const BakeResult r = plat::native::wait(bake(files, one, o1));
+  CHECK(r.ok, "baked (%s)", r.error.c_str());
+  for (const BakeOp& o : r.left) std::printf("  left %zu %s: %s\n", o.op, o.what.c_str(), o.why.c_str());
+  for (const std::string& n : r.notes) std::printf("  note: %s\n", n.c_str());
+  CHECK(list(r.baked) == "0 1 2 3 4" && r.left.empty() && r.rest.empty(), "the tracks, the stop and the line baked (%s | %s)", list(r.baked).c_str(), list(r.left).c_str());
+  std::string written;
+  for (const std::string& f : r.transitWritten) written += f + " ";
+  CHECK(written == "rails.json.gz stops.json.gz lines.json.gz timetable.json.gz " && r.entry.maps.size() >= 4, "the region's files in the part: %s", written.c_str());
+  CHECK(std::find(r.tilesWritten.begin(), r.tilesWritten.end(), WEST) != r.tilesWritten.end(), "the tile written");
+  {
+    size_t shots = 0;
+    const std::string diff = plat::native::wait(proveBake(files, one, r, &shots));
+    CHECK(diff.empty() && shots == 1, "the map with the part is the map with the patch (%zu tiles):\n%s", shots, diff.c_str());
+  }
+  // the map with the part: everything is the map's own now
+  {
+    std::shared_ptr<BakeWorld> w = plat::native::wait(BakeWorld::open(filesWithPart(files, r), {}));
+    plat::native::wait(w->readTransit());
+    const std::vector<RailJson>* rails = w->railsNow();
+    const LinesJson* lines = w->linesNow();
+    const StopsJson* stops = w->stopsNow();
+    const TimetableJson* tt = w->timetableNow();
+    CHECK(!w->transit.edited && rails && rails->size() == 3, "the part's tracks: three pieces (%zu), nothing to apply", rails ? rails->size() : 0);
+    int branch = -1;
+    if (rails)
+      for (size_t i = 0; i < rails->size(); i++)
+        if (std::abs((*rails)[i].p[0] - 260) < 0.01 && std::abs((*rails)[i].p[2] - 230) < 0.01 && (*rails)[i].p.size() == 18) branch = static_cast<int>(i);
+    CHECK(branch >= 0 && (*rails)[static_cast<size_t>(branch)].a.size() == 2, "the new track, and the switch: three pieces join at its start");
+    CHECK(stops && stops->places.size() == 3 && std::get<0>(stops->places[2]) == "Wiese", "the new stop place");
+    const LineJson* e1 = nullptr;
+    if (lines)
+      for (const LineJson& l : lines->lines)
+        if (l.ref == "E1") e1 = &l;
+    bool overBranch = false;
+    if (e1)
+      for (const auto& [piece, dir] : e1->paths) overBranch = overBranch || piece == branch;
+    CHECK(lines && lines->lines.size() == 2 && e1 && e1->stops.size() == 2 && overBranch, "the line E1 with its two stops runs over the new track");
+    bool timed = false;
+    if (tt)
+      for (const TimetableLineJson& l : tt->lines) timed = timed || (l.ref == "E1" && !l.patterns.empty() && l.patterns[0].t[0].size() > 50);
+    CHECK(timed, "its timetable: every 10 minutes");
+    const LineJson* l1 = lines && !lines->lines.empty() ? &lines->lines[0] : nullptr;
+    CHECK(l1 && l1->ref == "1" && l1->paths.size() == 2 && l1->stops.size() == 2, "line 1 runs the two parts of its cut track");
+    // (a tram from Schule runs over the switch onto the new track)
+    if (rails && branch >= 0 && e1) {
+      const std::optional<patch::RailWay> way = patch::railWay(*rails, e1->stops[0].first, e1->stops[0].second, 1, branch, 100);
+      CHECK(way && way->seq.back().first == branch, "a way from Schule over the switch onto the new track");
+    }
+    LoadedTile* t = plat::native::wait(w->loadTile(WEST));
+    CHECK(t && t->overlays.empty() && t->fullIndex.empty(), "nothing made anew, nothing masked: it is all in the tile");
+    if (t) CHECK(ownTriangles(*t, "struct") == 6 + drawnTris, "the tile's structures: the rails that stay, the fence and the new track (%zu = 6 + %zu)", ownTriangles(*t, "struct"), drawnTris);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -270,6 +495,8 @@ int main() {
     const std::string diff = plat::native::wait(proveBake(files, two, r2));
     CHECK(diff.empty(), "the map with the part and the rest is the map with the patch:\n%s", diff.c_str());
   }
+  // --- (N6, rails) ---
+  railsBaked();
   if (tmap::failures) {
     std::printf("bake_stage2_test: %d failure(s)\n", tmap::failures);
     return 1;

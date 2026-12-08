@@ -20,9 +20,11 @@
  * Stage 1 bakes: attributes and structure of roads and junctions, signal programmes, the lists, areas' road rules,
  * cover and parking, rasters as far as the applier makes them, masks (buildings, paint and paths deleted), the roads
  * made anew; (2.4.0) buildings changed and new; (N6) their facade details, pictures and collision switches, the far
- * view round the tiles written.  What it cannot bake stays an overlay patch beside the part (`BakeResult::rest`):
+ * view round the tiles written; (N6, rails) tracks, stops, lines and their timetables – the region's files as
+ * `patch::applyTransit` makes them ("rails.json.gz", "stops.json.gz", "lines.json.gz", "timetable.json.gz" in the
+ * part), the tracks drawn anew into the tiles' "struct" and the map's that went masked out of it.  What it cannot bake stays an overlay patch beside the part (`BakeResult::rest`):
  * a house with a picture whose asset cannot go into the part, collision shapes and the switches of things other than
- * buildings (the tile format has no record of them), rails, stops, lines, services, game content (notes, prices, routes, works sites), world rules, `hide`, the areas'
+ * buildings (the tile format has no record of them), the city buses' lines (`busline`), services, game content (notes, prices, routes, works sites), world rules, `hide`, the areas'
  * rules that are asked by place (traffic, people) – and every operation the applier did not apply (orphaned,
  * unsupported): the game would not either.
  */
@@ -39,6 +41,7 @@
 #include "core/task.h"
 #include "patch/apply.h"
 #include "patch/format.h"
+#include "patch/transit.h"
 #include "world/far.h"
 #include "world/loader.h"
 #include "world/mappart.h"
@@ -51,6 +54,7 @@ struct LoadedTile;
 namespace fs::ed {
 
 class Editor;
+class RailPicture;
 
 /**
  * A map opened as the game opens it – headless, with these patches as the overlay (none: as its files are, with its
@@ -65,6 +69,19 @@ class BakeWorld {
   std::unique_ptr<Editor> editor;
   /** the chunks `applyNet` changed, as it made them (JSON text), by key */
   std::map<std::string, std::string> chunkNow;
+  /**
+   * (N6, rails) the map's tracks, stops, lines and timetables (read with its part) and what the patches make of them
+   * (patch/transit.h) – `readTransit`; the tracks' picture in the tiles as the game draws it (editor/tools/railpicture.h:
+   * the pieces drawn anew as each tile's overlay "rails", the map's that went masked out of its "struct") – `drawTransit`
+   */
+  patch::TransitBase transitBase;
+  patch::TransitResult transit;
+  std::unique_ptr<RailPicture> railPicture;
+  /** the files as the game builds its trams from them: what the patches made, else the map's */
+  const std::vector<RailJson>* railsNow() const;
+  const StopsJson* stopsNow() const;
+  const LinesJson* linesNow() const;
+  const TimetableJson* timetableNow() const;
 
   /**
    * Opens the map of `files` (its index's part chosen as `MapLoader::open` chooses it) with `patches` in this order
@@ -77,6 +94,16 @@ class BakeWorld {
   Task<LoadedTile*> loadTile(std::string key);
   /** the tile's file as it is read (with the part) */
   Task<std::optional<Bytes>> tileFile(std::string key);
+  /** (N6, rails) the map's transit files read and the patches' operations on them applied (`transit`) */
+  Task<void> readTransit();
+  /**
+   * (N6, rails) the tracks' picture put into the tiles as they come (after `readTransit`, with the network round the
+   * tracks loaded: whether a piece runs in a road decides its bed); the ground under the bridges' piers is read from
+   * the tiles the pieces cross first
+   */
+  Task<void> drawTransit();
+  /** (N6, rails) the box (minX, minZ, maxX, maxZ) of the tracks drawn anew and of those taken away (empty: none) */
+  std::vector<double> transitBox() const;
 };
 
 /**
@@ -147,6 +174,10 @@ struct BakeResult {
   bool netDiff = false;
   /** (N6) how many values of the far view's points the part changed (its far.bin.gz: 0 none written) */
   size_t farChanged = 0;
+  /** (N6, rails) the transit files the part holds anew ("rails.json.gz", "stops.json.gz", "lines.json.gz", "timetable.json.gz") */
+  std::vector<std::string> transitWritten;
+  /** the box (minX, minZ, maxX, maxZ) the bake looked at: where the patches act and the tracks they draw or take away (empty: none) */
+  std::vector<double> box;
   /** notes for the admin (one line each) */
   std::vector<std::string> notes;
   /** the part as a tar */
@@ -177,6 +208,8 @@ struct WorldShot {
   std::map<std::string, std::vector<std::string>> tiles;
   /** (N6) the far view's points round `farAround` */
   std::vector<std::string> far;
+  /** (N6, rails) the tracks, stop places, lines and timetables the game builds its trams from – a line per entry */
+  std::vector<std::string> transit;
 };
 /** Where a shot's far view comes from (N6): none; the tiles as the game has them (what a bake would write); the map's far.bin.gz. */
 enum class FarFrom { None, Tiles, File };
