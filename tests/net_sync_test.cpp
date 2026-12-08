@@ -118,7 +118,7 @@ struct ProgressServer {
   }
 };
 
-const KindDef& kindOf(const std::string& k) {
+const KindDef& kindOf(const char* k) {
   for (const KindDef& d : kinds())
     if (d.kind == k) return d;
   assert(false);

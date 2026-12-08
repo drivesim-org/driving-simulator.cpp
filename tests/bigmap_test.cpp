@@ -1,4 +1,4 @@
-// LINK: ui reality i18n game sim audio world geo core platform
+// LINK: ui reality i18n game sim audio world geo core platform net
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The big map of a loaded road network, as 1.7.7 has it (without the world of all regions, which
