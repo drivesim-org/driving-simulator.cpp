@@ -746,6 +746,11 @@ int Game::backPressed() {
     resume();
     return 1;
   }
+  // 2.4 (lane r): the reality view closes, back to the pause menu it came from
+  if (state == "reality") {
+    closeReality();
+    return 1;
+  }
   // (watching a tram or a bus: back ends the watching, as its own bar's button does)
   if (watcher) {
     endWatch(false);
@@ -771,13 +776,16 @@ void Game::onAction(const std::string& a) {
   // (watching a tram or bus: nothing is done to the player's own vehicle meanwhile)
   // (v223/b, issue #6 item 3: … but the camera key goes through the camera's modes, as when driving)
   if (watcher && a != "map" && a != "pause" && a != "help" && a != "view") return;
-  // (later: 'reality' – game.ts:3838)
-  if (a == "pause") {
+  // 2.4 (lane r): the reality view (key F)
+  if (a == "reality") {
+    if (state == "reality") closeReality();
+    else openReality();
+  } else if (a == "pause") {
     if (state == "drive") pause();
     else if (state == "pause") resume();
     else if (state == "edit") leaveEditor("");
     else if (state == "map") closeMap();
-    // (later: the reality view – game.ts:3843)
+    else if (state == "reality") closeReality();  // 2.4 (lane r)
     else if (state == "replay") endReplay();
     else if (state == "theory" && theory) theory->back();
   }

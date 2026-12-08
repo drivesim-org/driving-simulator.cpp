@@ -694,6 +694,12 @@ addToLibrary({
       // "Name: value" lines
       init.headers = {};
       for (const line of headers.split('\n')) {
+        // (2.4: no cookies, no referrer – the reality view's services: plat::Request::anonymous)
+        if (line === '!anonymous') {
+          init.credentials = 'omit';
+          init.referrerPolicy = 'no-referrer';
+          continue;
+        }
         const i = line.indexOf(':');
         if (i > 0) init.headers[line.slice(0, i)] = line.slice(i + 1).trim();
       }
@@ -895,6 +901,141 @@ addToLibrary({
       input.click();
     } catch (e) {
       deliver(0);
+    }
+  },
+  /**
+   * 2.4 (the reality view): several files, or a folder and all in it.  Answered like fetch: one body with, for each
+   * file, its name, type and object URL (each a u32 length + UTF-8), its size (two u32) and its bytes (u32 length +
+   * the bytes: the whole file where `whole` matches its name and it is below 30 MB, else the first `head` bytes)
+   */
+  fsp_pick_files__deps: ['$FSD', 'free'],
+  fsp_pick_files: function (id, acceptPtr, folder, head, wholePtr) {
+    let done = false;
+    const input = document.createElement('input');
+    const deliver = (status, bytes) => {
+      if (done) return;
+      done = true;
+      input.remove();
+      const n = bytes ? bytes.length : 0;
+      const ptr = _fsp_fetch_room(id, n);
+      if (n) HEAPU8.set(bytes, ptr);
+      const t = FSD.out('');
+      _fsp_fetch_done(id, status, t);
+      _free(t);
+    };
+    const wholeText = FSD.str(wholePtr);
+    const whole = wholeText ? new RegExp(wholeText, 'i') : null;
+    const enc = new TextEncoder();
+    const pack = async (files) => {
+      const parts = [];
+      const u32 = (v) => {
+        const b = new Uint8Array(4);
+        new DataView(b.buffer).setUint32(0, v >>> 0, true);
+        parts.push(b);
+      };
+      const text = (s) => {
+        const b = enc.encode(s);
+        u32(b.length);
+        parts.push(b);
+      };
+      for (const f of files) {
+        let bytes = new Uint8Array(0);
+        try {
+          const all = whole && whole.test(f.name) && f.size < 30e6;
+          bytes = new Uint8Array(await (all ? f : f.slice(0, head)).arrayBuffer());
+        } catch (e) {
+          /* unreadable: the name may still tell where it belongs */
+        }
+        const url = URL.createObjectURL(f);
+        // (kept by its address: readChosen reads pieces of it later – a map pack)
+        FSD.chosen = FSD.chosen || new Map();
+        FSD.chosen.set(url, f);
+        text(f.webkitRelativePath || f.name);
+        text(f.type || '');
+        text(url);
+        u32(f.size % 4294967296);
+        u32(Math.floor(f.size / 4294967296));
+        u32(bytes.length);
+        parts.push(bytes);
+      }
+      let n = 0;
+      for (const p of parts) n += p.length;
+      const out = new Uint8Array(n);
+      let at = 0;
+      for (const p of parts) {
+        out.set(p, at);
+        at += p.length;
+      }
+      return out;
+    };
+    try {
+      input.type = 'file';
+      input.multiple = true;
+      if (folder) input.setAttribute('webkitdirectory', '');
+      else input.accept = FSD.str(acceptPtr);
+      input.style.display = 'none';
+      input.addEventListener('change', () => {
+        const files = input.files ? [...input.files] : [];
+        if (files.length === 0) return deliver(0);
+        pack(files).then(
+          (b) => deliver(200, b),
+          () => deliver(0),
+        );
+      });
+      input.addEventListener('cancel', () => deliver(0));
+      document.body.appendChild(input);
+      input.click();
+    } catch (e) {
+      deliver(0);
+    }
+  },
+  /** 2.4 (map packs): a piece of a chosen file, answered like fetch (200 + its bytes; 0: no such file, or unreadable) */
+  fsp_read_chosen__deps: ['$FSD', 'free'],
+  fsp_read_chosen: function (id, urlPtr, offset, length) {
+    const deliver = (status, bytes) => {
+      const n = bytes ? bytes.length : 0;
+      const ptr = _fsp_fetch_room(id, n);
+      if (n) HEAPU8.set(bytes, ptr);
+      const t = FSD.out('');
+      _fsp_fetch_done(id, status, t);
+      _free(t);
+    };
+    const f = FSD.chosen && FSD.chosen.get(FSD.str(urlPtr));
+    if (!f) return deliver(0);
+    f.slice(offset, offset + length)
+      .arrayBuffer()
+      .then(
+        (b) => deliver(200, new Uint8Array(b)),
+        () => deliver(0),
+      );
+  },
+  /** 2.4: navigator.storage.estimate(), answered like fetch ("<usage> <quota>"; 0: the browser does not say) */
+  fsp_storage_estimate__deps: ['$FSD', 'free'],
+  fsp_storage_estimate: function (id) {
+    const deliver = (status, text) => {
+      const bytes = new TextEncoder().encode(text || '');
+      const ptr = _fsp_fetch_room(id, bytes.length);
+      if (bytes.length) HEAPU8.set(bytes, ptr);
+      const t = FSD.out('');
+      _fsp_fetch_done(id, status, t);
+      _free(t);
+    };
+    try {
+      const p = navigator.storage && navigator.storage.estimate ? navigator.storage.estimate() : null;
+      if (!p) return deliver(0);
+      p.then(
+        (e) => (e && typeof e.quota === 'number' ? deliver(200, `${e.usage || 0} ${e.quota}`) : deliver(0)),
+        () => deliver(0),
+      );
+    } catch (e) {
+      deliver(0);
+    }
+  },
+  fsp_persist_storage: function () {
+    try {
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    } catch (e) {
+      /* not offered */
     }
   },
   /**

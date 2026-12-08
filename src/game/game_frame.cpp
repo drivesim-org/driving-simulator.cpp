@@ -45,6 +45,8 @@
 #include "render/levelcrossings.h"
 #include "render/roadworks.h"
 #include "render/yard.h"
+#include "reality/testpano.h"  // 2.4 (lane r)
+#include "geo/utm.h"
 #include "render/signs.h"
 #include "render/truck.h"
 #include "render/transit.h"
@@ -455,7 +457,17 @@ void Game::frameStep(double now) {
       if (mode == "aerial") settings.reality.aerial = true;
       openMap(mode == "aerial");
     }
-    // (later: ?reality= – game.ts:6580)
+    // 2.4 (lane r)
+    if (!autoReality.empty() && time - startTime > 0.3) {
+      const std::string mode = autoReality;
+      autoReality = "";
+      openReality();
+      if (mode == "test" && reality) {
+        const auto [lat, lon] = worldToLatLon(mpos[0], mpos[2]);
+        // drawn as if taken looking north-east, a few metres from the car
+        if (std::optional<plat::ChosenFile> f = makeTestPanorama(lat + 0.00004, lon, 45)) reality->importFiles({std::move(*f)}).detach();
+      }
+    }
   }
 
   double tPart = plat::nowMs();
@@ -610,8 +622,10 @@ void Game::frameStep(double now) {
   headlights(dt, haveCar && !rp ? &model : nullptr);
   // (later: online.frame – game.ts:6716)
 
-  // (later: the reality view's own picture – game.ts:6718)
-  if (state == "map") {
+  // 2.4 (lane r): the panel covers the window – only a 360° panorama is drawn, not the world behind it
+  if (state == "reality") {
+    if (reality) reality->render(app.renderer, app.canvas);
+  } else if (state == "map") {
     // the map covers the window: nothing of the world needs drawing
   }
   else if (haveCar && rp) {
@@ -732,13 +746,21 @@ void Game::frameStep(double now) {
       mirrorZoom->frame({.mirrors = look ? &model.mirrors : nullptr, .cockpit = cameraMode == "cockpit", .eye = eyeWorld, .far = farMirror, .lang = lang});
     }
   }
-  // (later: the reality view counted ready – game.ts:6788)
+  // 2.4 (lane r)
+  if (state == "reality") {
+    // (the page is ready once a panorama shows, a picture is chosen, or nothing comes)
+    realityFrames++;
+    if (!ready && reality) {
+      const Json info = reality->debugInfo();
+      if ((info.at("panoActive").isBool() && info.at("panoActive").boolean) || (!info.at("current").isNull() && realityFrames > 6) || realityFrames > 60) ready = true;
+    }
+  } else realityFrames = 0;
   if (state == "map") {
     if (++mapFrames > 3) ready = true;
   } else mapFrames = 0;
   if (!ready && tiles.settled() && frames > 6 && (state == "drive" || state == "menu" || state == "intro")) {
-    if (!autoMap.empty()) {
-      /* the map is about to open */
+    if (!autoMap.empty() || !autoReality.empty()) {
+      /* the reality view or the map is about to open */
     } else if (state != "drive" || time - startTime > jsNumber(URLSearchParams(plat::locationSearch()).get("wait").value_or("0"))) ready = true;
   }
   if (state == "drive") {
@@ -1411,9 +1433,10 @@ std::string Game::debugInfo() {
   w.number(app.renderer.info.calls);
   w.key("tris");
   w.number(app.renderer.info.triangles);
-  // (later: reality.debugInfo – game.ts:7506)
   w.key("reality");
-  w.null();
+  // 2.4 (lane r)
+  if (reality) w.raw(reality->debugInfo().stringify());
+  else w.null();
   // the road network that is loaded (it may come in pieces around the car), and whether the roads of the whole map are known
   w.key("roads");
   if (app.world) {

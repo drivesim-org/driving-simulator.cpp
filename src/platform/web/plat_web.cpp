@@ -2,6 +2,7 @@
 /** plat.h in the browser (platform/web/library_fahrsim.js does the browser's part). */
 #include <emscripten.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <unordered_map>
 
@@ -27,6 +28,10 @@ void fsp_open_tab(const char* url);
 void fsp_copy_text(const char* text);
 int fsp_save_file(const char* name, const char* mime, const uint8_t* bytes, int length);
 void fsp_pick_file(int id, const char* accept);
+void fsp_pick_files(int id, const char* accept, int folder, int head, const char* whole);
+void fsp_read_chosen(int id, const char* url, double offset, double length);
+void fsp_storage_estimate(int id);
+void fsp_persist_storage();
 void fsp_blob(int id, int op, const char* key, const uint8_t* bytes, int length);
 int fsp_match_media(const char* query);
 double fsp_number(int what);
@@ -110,6 +115,8 @@ Task<Response> fetch(Request request) {
   Pending& p = fetches()[id];
   p.progress = std::move(request.progress);
   std::string headers;
+  // (2.4: a line of its own, which the page takes for the fetch's options – library_fahrsim.js)
+  if (request.anonymous) headers += "!anonymous\n";
   for (const auto& h : request.headers) headers += h.first + ": " + h.second + "\n";
   fsp_fetch(id, request.url.c_str(), request.method.c_str(), headers.c_str(), request.body.data(), static_cast<int>(request.body.size()), request.cache.c_str(),
             p.progress ? 1 : 0);
@@ -149,6 +156,64 @@ Task<std::optional<PickedFile>> pickFile(std::string accept) {
   if (res.status != 200) co_return std::nullopt;
   co_return PickedFile{res.contentType, std::move(res.body)};
 }
+
+Task<std::vector<ChosenFile>> pickFiles(std::string accept, bool folder, int head, std::string whole) {
+  // (the files come the way an answer of fetch does: one after another in its body – library_fahrsim.js fsp_pick_files)
+  const int id = nextId++;
+  Task<Response> answer = fetches()[id].resolver.task();
+  fsp_pick_files(id, accept.c_str(), folder ? 1 : 0, head, whole.c_str());
+  Response res = co_await answer;
+  std::vector<ChosenFile> out;
+  if (res.status != 200) co_return out;
+  const Bytes& b = res.body;
+  size_t p = 0;
+  const auto u32 = [&b, &p]() -> uint32_t {
+    if (p + 4 > b.size()) return 0;
+    const uint32_t v = uint32_t(b[p]) | (uint32_t(b[p + 1]) << 8) | (uint32_t(b[p + 2]) << 16) | (uint32_t(b[p + 3]) << 24);
+    p += 4;
+    return v;
+  };
+  const auto text = [&b, &p, &u32]() {
+    const size_t n = std::min<size_t>(u32(), b.size() - std::min(p, b.size()));
+    std::string s(b.begin() + p, b.begin() + p + n);
+    p += n;
+    return s;
+  };
+  while (p + 4 <= b.size()) {
+    ChosenFile f;
+    f.name = text();
+    f.type = text();
+    f.url = text();
+    f.size = static_cast<double>(u32()) + static_cast<double>(u32()) * 4294967296.0;
+    const size_t n = std::min<size_t>(u32(), b.size() - std::min(p, b.size()));
+    f.bytes.assign(b.begin() + p, b.begin() + p + n);
+    p += n;
+    out.push_back(std::move(f));
+  }
+  co_return out;
+}
+
+Task<std::optional<Bytes>> readChosen(std::string url, double offset, double length) {
+  const int id = nextId++;
+  Task<Response> answer = fetches()[id].resolver.task();
+  fsp_read_chosen(id, url.c_str(), offset, length);
+  Response res = co_await answer;
+  if (res.status != 200) co_return std::nullopt;
+  co_return std::move(res.body);
+}
+
+Task<std::optional<StorageRoom>> storageEstimate() {
+  const int id = nextId++;
+  Task<Response> answer = fetches()[id].resolver.task();
+  fsp_storage_estimate(id);
+  Response res = co_await answer;
+  // ("<usage> <quota>")
+  const std::vector<std::string> v = split(res.text(), " ");
+  if (res.status != 200 || v.size() != 2) co_return std::nullopt;
+  co_return StorageRoom{jsNumber(v[0]), jsNumber(v[1])};
+}
+
+void persistStorage() { fsp_persist_storage(); }
 
 // --- 2.3 (editor B4): the store for large files – IndexedDB, answered the way fetch is ---
 namespace {

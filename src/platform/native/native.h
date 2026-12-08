@@ -6,6 +6,8 @@
 #pragma once
 
 #include <chrono>
+#include <map>
+#include <optional>
 #include <functional>
 #include <stdexcept>
 #include <thread>
@@ -115,6 +117,10 @@ inline std::vector<SavedFile> savedFiles;
 inline std::vector<std::pair<std::string, Bytes>> filesToPick;
 /** 2.3: how a file is chosen when none is queued (the SDL app sets the system's dialog; null: FS_PICK_FILE) */
 inline std::function<Task<std::optional<PickedFile>>(std::string accept)> pickHook;
+/** 2.4: the files plat::pickFiles chose, by their address (plat::readChosen reads them) */
+inline std::map<std::string, Bytes> chosenFiles;
+/** 2.4: what plat::storageEstimate answers (none: the device does not say) */
+inline std::optional<StorageRoom> storageRoom;
 /** 2.3: plat::blobs() keeps its files in this folder from now on (made if it is not there; '' in memory) */
 void keepBlobs(const std::string& dir);
 /** what downloaded() says (bytes; a test sets it) */

@@ -59,6 +59,7 @@
 #include "ui/queuelabels.h"
 #include "ui/signaltimers.h"
 #include "ui/mapreport.h"
+#include "ui/reality.h"  // 2.4 (lane r)
 #include "world/lanes.h"
 #include "world/regions.h"
 #include "world/routegraph.h"
@@ -561,7 +562,13 @@ class Game {
   TourWishes tourWishes(const RouteGraph& g);
 
   // ---- game.cpp ----
-  // (later: autoReality, realityFrames, reality – game.ts:1173)
+  // 2.4 (lane r): the reality view – real photographs of where the car is (ui/reality.h; game_reality.cpp)
+  std::string autoReality;
+  int realityFrames = 0;
+  std::unique_ptr<RealityPanel> reality;
+  void makeReality();
+  void openReality();
+  void closeReality();
   std::string autoNotice;
   void onTile(LoadedTile& tile, bool loaded);
   void applyLanguage();

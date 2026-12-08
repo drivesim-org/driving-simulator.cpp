@@ -66,6 +66,9 @@ class Renderer {
   void clear(bool color = true, bool depth = true);
   /** the colour cleared to where the scene has no background */
   void setClearColor(const Color& color, double alpha = 1);
+  /** 2.4 (the reality view's panorama, render/panorama.h): `renderer.getClearColor(c)`, `getClearAlpha()` */
+  Color getClearColor() const;
+  double getClearAlpha() const;
 
   /** `renderer.shadowMap` */
   struct ShadowMap {
@@ -94,6 +97,8 @@ class Renderer {
 
   /** `renderer.capabilities.getMaxAnisotropy()` */
   int getMaxAnisotropy();
+  /** 2.4: `renderer.capabilities.maxTextureSize` (4096 without a context) */
+  int maxTextureSize();
   /** make the programs the scene needs now, so that the first frame does not stall (`renderer.compile`) */
   void compile(Scene& scene, Camera& camera);
   /** upload a texture now (`renderer.initTexture`) */

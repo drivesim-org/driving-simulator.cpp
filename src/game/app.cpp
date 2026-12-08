@@ -10,6 +10,7 @@
 #include "patch/attach.h"
 #include "platform/plat.h"
 #include "sim/signals.h"
+#include "world/mappack.h"  // 2.4 (lane r)
 #include "world/mappart.h"
 
 namespace fs {
@@ -93,6 +94,23 @@ class RegionFiles : public MapFiles {
 
  private:
   std::string root_, id_;
+};
+
+/** 2.4 (lane r): the files of a map stored in this device from files (world/mappack.h) – the site's map as it is there. */
+class PackFiles : public MapFiles {
+ public:
+  explicit PackFiles(std::shared_ptr<MapPack> pack) : pack_(std::move(pack)) {}
+
+  Task<std::optional<Bytes>> bytes(std::string path) override {
+    std::optional<Bytes> b = co_await pack_->file(path);
+    // (a file the pack has not got is not there – not one of the site's map, which would belong to another map)
+    if (!b) co_return std::nullopt;
+    if (plat::isGzip(*b)) co_return plat::gunzip(*b);
+    co_return std::move(*b);
+  }
+
+ private:
+  std::shared_ptr<MapPack> pack_;
 };
 
 /** "…/tiles/412_398.fsb?v=…" → "412_398" ("" when the address is not a tile's) */
@@ -216,7 +234,11 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
       plat::warn("[region] " + region->id + ": the index of its tiles could not be read: the site's map is loaded");
     }
   }
-  if (!regionTiles) {
+  // 2.4 (lane r): a map stored in this device from files, if one is chosen: its files then come from there (world/mappack.h)
+  bool fromPack = false;
+  if (!regionTiles && !mapPackId.empty()) fromPack = co_await useMapPack(mapPackId, baseUrl);
+  if (fromPack) map = co_await MapLoader::open(std::make_shared<PackFiles>(activeMapPack()), options);
+  else if (!regionTiles) {
     site = std::make_shared<SiteFiles>(baseUrl);
     site->mapJson = std::move(siteMapJson);
     siteMapJson.reset();
@@ -250,6 +272,13 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
       return parts->fetch(key);
     };
   }
+  // 2.4 (lane r): the tiles of a stored map come from it (a tile it has not got is not there)
+  if (fromPack)
+    tiles->fetch = [](std::string url) -> Task<plat::Response> {
+      plat::Request q;
+      q.url = std::move(url);
+      return mapFetch(std::move(q));
+    };
   // (2.3, T1: the tiles the map's part holds come from it)
   if (map->part) tiles->fetch = partTileFetch(map->part, tiles->fetch);
   scene->add(tiles->group);

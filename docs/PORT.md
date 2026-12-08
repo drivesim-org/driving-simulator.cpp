@@ -37,7 +37,7 @@ out as a whole, and the places that would call it keep a nullable hook of the or
     web/            the page: index.html, the original's style sheets, the language files
     tests/          <name>_test.cpp, one executable each (plain assert())
     tools/          scripts; tools/dev/*.cpp are native tools; tools/diff/ compares with the original
-    old/            what is kept of the first draft – the reality view, a translation checker, tests to port (old/README.md; not compiled)
+    old/            what is kept of the first draft – its game's demo drive (old/README.md; not compiled)
 
 Each directory under `src/` is one static library (`fs_world`, `fs_sim` …). A test names the
 libraries it needs in a comment, so it builds even while another layer is being changed:
