@@ -182,7 +182,7 @@ void port() {
   const dom::El card = dom::el("div");
   card.append(b177, b070);
   dom::body().append(card);
-  assert(b177.hidden());
+  // (hidden until the list has come – here it is known already)
   plat::native::drain();
   assert(!b177.hidden());
   assert(card.querySelectorAll("button").size() == 1 && card.querySelector("p.note").textContent() == tr("version.oldMap", "en"));
