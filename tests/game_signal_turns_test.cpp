@@ -179,6 +179,8 @@ int main() {
     const int arrow = a ? a->turnLamp[TURN_LEFT] : -1;
     CHECK(arrow >= 0 && a->groupFor(TURN_LEFT) == arrow && a->groupFor(TURN_STRAIGHT) == own, "the junction has the arrow: group %d", arrow + 1);
     CHECK(world.signals[sc] && world.signals[sc]->groups == std::max(groups0, arrow + 1), "the lights have its group: %d", world.signals[sc] ? world.signals[sc]->groups : -1);
+    std::printf("in the editor: %d groups, %zu phases; the step: %s\n", world.signals[sc] ? world.signals[sc]->groups : -1, world.signals[sc] ? world.signals[sc]->phases.size() : 0,
+                ed.session.steps.empty() ? "" : ed.session.doc(false, "t")->ops.front().v.stringify().substr(0, 300).c_str());
     {
       bool on = false;
       for (const dom::El& row : shell.inspector.querySelectorAll(".ed-sig-turns"))
@@ -194,7 +196,11 @@ int main() {
     const dom::El dialog = ui.querySelector(".ed-dialog");
     if (dialog && !dialog.hidden()) dialog.querySelector(".ed-btn.ed-done").click();
     CHECK(game.state == "drive" && game.patchStore->list.size() == 1, "saved, back in the drive");
+    std::printf("after Done: %d groups, %zu phases\n", world.signals[sc] ? world.signals[sc]->groups : -1, world.signals[sc] ? world.signals[sc]->phases.size() : 0);
     for (int i = 0; i < 120; i++) picture();
+    std::printf("%s", game.app.patches->reportText().c_str());
+    CHECK(world.signals[sc] && world.signals[sc]->groups == std::max(groups0, arrow + 1) && world.signals[sc]->phases.size() > 8, "the programme stays in the drive: %d groups, %zu phases", world.signals[sc] ? world.signals[sc]->groups : -1,
+          world.signals[sc] ? world.signals[sc]->phases.size() : 0);
     {
       size_t arrows = 0;
       for (const HeadSpot& s : game.signalHeads->spots) arrows += s.controller == sc && s.group == arrow && s.turn == TURN_LEFT ? 1 : 0;
