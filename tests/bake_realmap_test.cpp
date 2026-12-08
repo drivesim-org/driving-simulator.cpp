@@ -5,7 +5,8 @@
  *
  * Round the first place the game starts at: a street's limit and pavement (its picture made anew: ground and paint
  * masked and meshed again), another street's limit, a sign put up and one of the tile's taken away, a tree planted,
- * the ground of a square made bare, a house deleted.  Baked in memory (the map's folder is only read); then the map
+ * the ground of a square made bare, a house deleted; (N6) a house made anew with a door and a balcony, another's collision
+ * switched off, the far view round the tiles worked out anew.  Baked in memory (the map's folder is only read); then the map
  * with the patch as the overlay and the map with the part are compared – the network round the place, and the lists,
  * triangles of every layer, collisions and rasters of every tile the part holds and round it.  The net diff carries the
  * new limits for the planner.
@@ -20,6 +21,7 @@
 #include "editor/bake.h"
 #include "editor/pick.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/building.h"
 #include "game_realmap.h"
 #include "patch/format.h"
 #include "patch/terrain.h"
@@ -176,6 +178,30 @@ int main() {
       del.t = buildingThing(*t, 0, ring[0], 0, ring[1]).ref;
       doc->ops.push_back(del);
     }
+    // (N6) a house made anew higher with a door and a balcony, another's collision switched off: baked whole
+    if (buildingCount(*t) > 2) {
+      const std::vector<double> ring = buildingRing(*t, 1);
+      BuildingSpec s;
+      s.p = plainRing(ring);
+      for (double& v : s.p) v = std::round(v * 100) / 100;
+      s.h = storeysHeight(3);
+      s.door = std::array<double, 4>{0, 1.5, 1, 2.1};
+      s.balc = std::array<double, 4>{0, 2.5, 1.5, 1};
+      patch::Op set;
+      set.op = "set";
+      set.t = buildingThing(*t, 1, ring[0], 0, ring[1]).ref;
+      set.v = specRecord(s);
+      if (s.p.size() >= 6) doc->ops.push_back(set);
+      const std::vector<double> other = buildingRing(*t, 2);
+      patch::Op col;
+      col.op = "set";
+      col.t = buildingThing(*t, 2, other[0], 0, other[1]).ref;
+      col.v = Json::makeObject();
+      col.v.set("col", 0);
+      col.was = Json::makeObject();
+      col.was.set("col", 1);
+      doc->ops.push_back(col);
+    }
     // (R5) a hollow in the ground beside the street: a metre and a half down
     {
       const TileHeader& h = t->header;
@@ -203,7 +229,8 @@ int main() {
   CHECK(r.netDiff, "the new limits as a diff over the net");
   CHECK(r.info.edges.size() >= 2 && !r.info.structure && r.info.gone.empty(), "the roads changed, no structure (%zu changed, %zu gone, %d roads, %d junctions)", r.info.edges.size(),
         r.info.gone.size(), r.info.edgesCount, r.info.nodes);
-  std::printf("  the part: %zu tiles, %zu map files, %zu bytes\n", r.entry.tiles.size(), r.entry.maps.size(), r.tar().size());
+  std::printf("  the part: %zu tiles, %zu map files, %zu bytes; %zu values of the far view\n", r.entry.tiles.size(), r.entry.maps.size(), r.tar().size(), r.farChanged);
+  CHECK(r.farChanged > 0 && std::find(r.entry.maps.begin(), r.entry.maps.end(), "far.bin.gz") != r.entry.maps.end(), "(N6) the far view round the tiles written, in the part");
   // the net the game reads with the part: the limits
   {
     std::shared_ptr<MapLoader> map = plat::native::wait(MapLoader::open(filesWithPart(files, r)));
