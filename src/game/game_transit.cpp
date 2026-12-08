@@ -8,6 +8,7 @@
 #include "game/clock.h"
 #include "game/nav.h"
 #include "game/onfoot.h"
+#include "game/railedit.h"  // (2.4, lane t)
 #include "sim/vehicle/index.h"
 #include "game/game.h"
 #include "game/timedtransit.h"
@@ -31,6 +32,7 @@
 namespace fs {
 
 void Game::railsRead(std::shared_ptr<const std::vector<RailJson>> json) {
+  json = railEditRails(*this, std::move(json));   // (2.4, lane t: as the patches have them – game/railedit.h)
   if (!json || json->empty()) return;
   rail = std::make_unique<RailTraffic>(*json);
   // (the crossings and the roadworks hold the old one: they are given the new – game.ts:715)
@@ -40,15 +42,34 @@ void Game::railsRead(std::shared_ptr<const std::vector<RailJson>> json) {
 }
 
 void Game::linesRead(std::shared_ptr<const LinesJson> json) {
+  json = railEditLines(*this, std::move(json));   // (2.4, lane t)
   lines = json;
   lineStopsDirty = true;
   // … and their timetables (they refer to the lines by their place in that file)
   if (!json) return;
   [](Game* self, std::shared_ptr<const LinesJson> linesJson) -> Task<void> {
-    const std::shared_ptr<const TimetableJson> tj = co_await self->app.map->timetable();
+    const std::shared_ptr<const TimetableJson> tj = railEditTimetable(*self, co_await self->app.map->timetable());   // (2.4, lane t)
     if (!tj) co_return;
     try {
+      // (2.4, lane t: read again after an edit – the timed buses and what is known of trips under way held the old one's patterns)
+      const bool again = self->timetable != nullptr;
       self->timetable = parseTimetable(*tj, linesJson.get());
+      if (again && self->traffic) {
+        // (the timed buses' trips named the old one's patterns: they go, and their schedule is made anew)
+        resyncBuses(*self->traffic);
+        Game* g = self;
+        BusScheduleHost h;
+        h.timetable = [g] { return g->timetable.get(); };
+        h.source = [g] { return g->transitData(); };
+        h.traffic = [g]() -> Traffic& { return *g->traffic; };
+        h.nowMs = [] { return gameClock.ms(); };
+        self->busTimes = busSchedule(std::move(h));
+        self->traffic->busSchedule = self->busTimes.get();
+        self->transitSrc.reset();
+        // (… and so did the trams' trips: their schedule is made anew with the lines – updateLines)
+        if (self->rail) self->rail->schedule = nullptr;
+        self->railSchedule.reset();
+      }
       self->lineStopsDirty = true;
       if (self->transit) self->transit->setTimetable(self->timetable.get());   // [stops lane] game.ts:747
     } catch (const std::exception& e) {
@@ -58,6 +79,7 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
 }
 
 void Game::stopsRead(std::shared_ptr<const StopsJson> json) {
+  json = railEditStops(*this, std::move(json));   // (2.4, lane t)
   if (!json) return;
   stops = std::make_unique<Stops>(*json);
   if (transit) transit->setStops(stops.get());   // [stops lane] game.ts:763
@@ -65,12 +87,15 @@ void Game::stopsRead(std::shared_ptr<const StopsJson> json) {
   stopSources.clear();
   for (const StopPlace& p : stops->places) stopSources.push_back(StopSource{p.name, p.town, p.x, p.z});
   // the lines of the city buses (they name the stops by their place in that file): the buses of the traffic run them
-  const int places = static_cast<int>(stops->places.size());
-  [](Game* self, int n) -> Task<void> {
-    std::shared_ptr<BusLines> got = co_await loadBusLines(self->app.map.get(), n);
-    self->busLines = got;
-    self->traffic->setBusLines(got.get());
-  }(this, places).detach();
+  // (2.4, lane t: the stops patches made count after the map's own – the bus lines count on the map's; they are read
+  //  once – the stops read again after an edit leave them as they are)
+  const int places = railEdit && railEdit->edits.base.stops ? static_cast<int>(railEdit->edits.base.stops->places.size()) : static_cast<int>(stops->places.size());
+  if (!busLines)
+    [](Game* self, int n) -> Task<void> {
+      std::shared_ptr<BusLines> got = co_await loadBusLines(self->app.map.get(), n);
+      self->busLines = got;
+      self->traffic->setBusLines(got.get());
+    }(this, places).detach();
   std::vector<TramStopChoice> choices;
   for (const StopPlace* p : stops->tramPlaces()) choices.push_back(TramStopChoice{p->name, p->town, p->x, p->z});
   hud->setTramStops(std::move(choices));

@@ -66,6 +66,9 @@ struct EditorHost {
   std::function<void()> netChanged;
   /** (lane H, N7) where the viewer is (x, z): what is near is made anew first; null: the middle of the loaded tiles */
   std::function<std::array<double, 2>()> viewer;
+  // --- 2.4, lane t: things the editor does not keep itself (rails, stops, lines – editor/tools/rail.h), found again by their ref ---
+  std::function<std::optional<Thing>(const patch::Ref& ref)> findMore;
+  // --- lane t: end ---
 };
 
 /** What "Done" made. */

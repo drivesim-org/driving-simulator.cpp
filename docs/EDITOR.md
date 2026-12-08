@@ -2079,6 +2079,72 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   remove a stop from the line (**with** or **without** removing the stop's objects – a toggle in the confirm sheet),
   add a stop, re-route by drawing along tracks/roads (`matchStroke`); **new line**: ref, colour, draw the way, pick
   the stops, a simple headway timetable (every n minutes from–to per day type) – real timetables stay the pipeline's.
+  *As built (N3, N4 – 2.4.0, lane t: `src/patch/transit.{h,cpp}`, `src/editor/tools/rail.{h,cpp}`,
+  `src/editor/tools/railpicture.{h,cpp}`, `src/ui/editor/transit.{h,cpp}`, `src/game/game_railedit.cpp` with
+  `game/railedit.h`; tests `transit_patch_test`, `game_rails_test` – real map):*
+  - **The files as the patches have them.**  Tracks, stops, the trams' lines and their timetables are region files
+    the game builds its trams from once; `patch::applyTransit` makes them anew from the map's own and every operation
+    of the kinds `rail`, `stop`, `line` in use (3.3; the operations and their refs are in `patch/transit.h`), and
+    marks each in the set's report (the set's own index leaves them to it).  `TransitEdits` follows the set by a
+    fingerprint of those operations: a step of another kind changes nothing here; an undo is the list without the
+    step.  A piece of track is named by its number in `rails.json.gz` (the build the patch was made on), by the patch
+    that made it, else by its ends and its middle (3 m, 2 m); the rest of a cut by the cut's `p`.  The pieces keep
+    the joints the map gave them where their ends stay; ends that are new or moved are joined to every end within
+    0.6 m.  A line of the map runs the pieces that took the place of its own (the parts of a cut, a second track
+    that runs the way it keeps); where that is not possible it is **routed anew over its stops** (a Dijkstra over the
+    joints with the network's own rules: no turn sharper than a switch allows, a double track run on the right –
+    `railWays` is `RailNetwork`'s "double track"); a new or re-routed line is routed over its calls (each on a track
+    within 8 m; where the track has no stop there, one is made, named as the call).  A line that finds no way has
+    none (it is listed as broken; the editor says so).  **The timetables follow:** a map's line keeps its GTFS trips
+    over the stops it still has (a stop taken out is left out of every trip, one put in gets its time between its
+    neighbours by the metres), a line with a headway timetable (`tt`: first and last departure, every n minutes, per
+    day type) gets one pattern – 5.5 m/s between stops and 20 s at each.  `game_railedit.cpp` puts what comes out
+    into the game through its own doors (`Game::railsRead`, `linesRead` with the timetable, `stopsRead` – each reads
+    the map's file as the base and builds from the patched one): the trams (`RailTraffic`), their lines and
+    timetabled trips (`tramSchedule`), the stops' furniture and departure boards (`TransitScene`), the level
+    crossings (`LevelCrossings::setRail`), the start points of the tram, the big map's tramways – in play and in the
+    editor, again after each step that changes them (not while the player drives a tram: once the tram is left).
+  - **N3 – tracks.**  "Rails, stops and lines" in the panel More: *New track* (tram / light rail / train, overhead
+    wire or not) through the places tapped – drawn smooth, a point every 5 m; an end within 4 m of a track joins it:
+    at its end, or in its middle, where that track is **cut** (`split`) and the new one leaves along it (a guide point
+    10 m along the track: **a switch** – three pieces join, the trams' `waysOn` takes it); the rails' tops on the
+    ground or sunk into the road they run in (`rails.ts` `railY`).  Every road it crosses on the level gets **a level
+    crossing** in the same step (CrossingJson XING_TRAM / XING_RAIL, 6 m – `control.ts`) and its signs (`signs.ts`
+    `crossingSigns`: 201-50 4.5 m before it each way that is driven, 151 140 m before a railway's on a bigger road):
+    `LevelCrossings` makes it an installation, finds the track and works it as the map's own.  A track's sheet (a tap
+    on it beside the roads; on a road "The track here"): what runs on it, the wire, **double track** (a second track
+    3.6 m to its left, drawn in to its ends over 30 m – its `twin` is the piece: the lines that run the piece against
+    the way it now keeps run the second; its level crossings too) and **single track** (the second goes, the lines
+    come back), **"Lay the rails on what is under them"** (on the deck of a road's bridge of any height – the deck
+    nearest the rail before –, on the road, on the ground), **a bridge of its own** (here: 50 m round the place
+    tapped, its ends − / + 10 m, none: a straight deck between the heights at its ends – what the map's build left
+    lying on the ground of a valley), delete (its level crossings go too).  **The picture** (`RailPicture`): the
+    pieces made or moved are drawn as `objects.ts` draws rails (two rails 7 × 12.5 cm, 1.435 m apart) with a bed of
+    ballast where they do not run in a road, and on a bridge of their own a slab, parapets and piers every 20 m – an
+    overlay "rails" of each tile they cross (the tiles' material of structures); the rails of the map's pieces that
+    went or moved are masked out of the tiles' "struct" mesh by a second mask beside the one `mask` is given
+    (`TileManager::maskAlso`, `remask` – the masks of other lanes stay), those of pieces that stay where both lie
+    kept.  The overhead wire, its masts and the signals are `TransitScene`'s, which follows the tracks by itself.
+  - **N4 – stops and lines.**  *New stop*: who calls (tram, bus, both) and what it has – shelter, bench, bin,
+    departure board, tactile paving, light (`STOP_FLAG_*`, the furniture `TransitScene` puts up) – chosen first, then
+    a tap: a stop place with a pole there, named as the street (its name changed in its sheet; the tracks' stops of
+    the old name near it are renamed too).  A bus stop by a road is served by the city buses that pass it (as the
+    map's: `Game::busStopsOn`).  A stop's sheet: name, what it has, the lines that call, delete (its place stays
+    numbered – bus lines name stops by their number – but is empty; the tracks' stops of its name within 60 m go, and
+    the lines no longer call there).  *New line*: its stops tapped in order (each projected onto the track nearest
+    its pole within 25 m), routed – tried first, "no way over the tracks" if it has none –, a number of its own
+    ("E1" …), its colour, a headway timetable (every 5 … 60 minutes, first and last trip) and the line back the other
+    way if asked.  A line's sheet (from the panel's list): number, colour, **its stops as a list – each taken out
+    after a question with a switch "Take the stop itself away too"** (the line's `calls` set; with it the stop's
+    `del`), **"Put a stop into the line"** (a tap at the stop: put where it lies along the line's way), its timetable
+    (the map's, or every n minutes), delete.  The selected line's way and stops, a track, and what is being drawn are
+    outlines over the picture.
+  - *Not built (2.5.0):* points of a track pulled about (a track is drawn anew instead), sleepers and the ballast's
+    colour in the ground's cover (the bed is a strip of its own; a deleted track's ballast stays in the cover until
+    a bake), a shelter model from the library (the look is the furniture of `STOP_FLAG_*`), new bus lines over the
+    roads and bus lines' stops (`busline` – bus stops are served by the buses that pass), separate timetables per
+    day type in the sheet (one headway for all three), platforms drawn as areas, the bake of rails, stops and lines
+    (N6).
 - **Parking.** Draw a field (polygon) → bays filled by size and angle, or draw single bays; kind **car / bus /
   disabled** (marking, pictogram, sign proposed), marked or not, share occupied. Along a road the cross-section's
   parking strip is the tool.
@@ -2306,7 +2372,7 @@ headless; only `ui/editor` and `game_editor.cpp` see both sides.
 | Where | Change | Size, risk |
 | --- | --- | --- |
 | `src/world/world.{h,cpp}` | **built (F2):** `World::replaceBegin(put, dropEdges)` / `replaceEnd()` – in two steps, so that listeners are told what went before what came, exactly as when a chunk is dropped and another added; built from the private `addEdge`/`completeNode`/`indexEdge` plus a single-edge removal (`takeEdge`); junctions the change does not name are made whole again from what the world knows of them (`World::nodeRecord`), without the roads that were dropped; signal records replaced in place. **Still to come (N1, S2):** ids for patch-made roads **appended** after the map's counts (`MapIndexJson.nodes/edges`) in op order, so files that name roads by number stay valid | M; the "gone things stay valid until the next removal" contract (`world.h:15`) is kept; junction recomputation for neighbours is the subtle part |
-| `src/world/loader.{h,cpp}` | **built:** `patchChunk` before a chunk is taken apart for the world; `edit(put, dropEdges)` that tells the listeners (gone, then come); `map.json` `patches`; `file(path)` for patch files and for the editor's re-reading of a chunk. **To come:** region files (rails, stops, lines) through `applyRegion` | S–M |
+| `src/world/loader.{h,cpp}` | **built:** `patchChunk` before a chunk is taken apart for the world; `edit(put, dropEdges)` that tells the listeners (gone, then come); `map.json` `patches`; `file(path)` for patch files and for the editor's re-reading of a chunk. **Built (N3, N4 – 2.4.0, lane t):** the region files (rails, stops, lines, timetables) made anew from the map's and the patches' by `patch::applyTransit` where the game reads them (`game/railedit.h`) – not in the loader | S–M |
 | `src/world/netfile`, `routegraph`, `routeoverlay` | **built (S2):** `RouteOverlay` (`src/world/routeoverlay.{h,cpp}`) changes the game's own `RouteGraph` (made from the shared const `NetData`, which stays as it is) way by way and remembers what a way was: `follow(lanes, edge)` puts a loaded road in as its lanes are now – length 0 for a direction that cannot be driven, seconds at the new limit, `RG_NO_ENTRY` for a closed road, the new array `RouteGraph::no` (who may not use the way; `routeFor.noUse` / `LaneGraph::noUse` say what the vehicle is) – with the turns of every way that arrives at its ends; `closeEdge`, `appendEdge` (a patch's new road gets the first number after the map's own, so files that name roads by number stay valid) and `put` for N1; `flush` makes the turn lists anew only when a turn changed. The game (`Game::routeOverlay`, `editorRoadsCame`) feeds it from a map listener after the lanes: every road that comes – by a chunk or by an edit – and is patched (`PatchSet::netTouched`). **Limit:** a patched road enters the planner's network when its chunk has been loaded once in this session; far parts never visited are planned on as the map has them. The big map's drawing reads `NetData` and does not show closures yet | M; `routeoverlay_test`, `road_rules_test`, `game_roads_test` |
 | `src/render/tiles.{h,cpp}`, `tiles_patch.cpp` | **built:** `patchTile` after unpack; the tile's lists as its file has them kept (`LoadedTile::base`); `retile(key)` tells the listeners the tile went, takes what they hung into its picture out again (signs, trees, lamps: when a tile really leaves they go with it, so nobody removes them himself), makes the lists anew through `patchTile` and tells the listeners it came; `mask(key, layer, gone)` takes triangles out of a layer's mesh by the middle of each (the whole index is kept for un-masking; `maskedIndex` is the plain function). **To come (R1, R5):** `build` split into terrain / cover texture / one layer mesh, callable again for one tile; **overlay meshes** per tile and layer | M–L; this file already needs `-O1` under Emscripten (`CMakeLists.txt:74-77`) – keep new code in a new file `tiles_patch.cpp` |
 | `src/game/game.{h,cpp}`, `game_frame.cpp` | state `edit`; `onTile` made re-entrant for one tile (it is the single door already, `game.cpp:823`); the "Edit" button's host callbacks; `// --- editor ---` field block | S |
@@ -2426,8 +2492,8 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **B5 Patterns** ✔ (4.8 "Patterns (B5)") | fill area, mirror, copy cross-section / facade to selection, named stamps | M | S3 | 2.4.0 → 2.3.0 |
 | **N1 New roads** | draw roads and **autobahn** (dual carriageway presets, ramps, merges), new junctions with generated control (`control`, `signs`, `elevation` translated), route overlay for new edges | L–XL | R1, R3 | 2.5.0 |
 | **N2 Bridges and tunnels** | bridge decks and ramps as handles, fix/place bridges; tunnels: portals, tube, an opening in the terrain mesh | L | N1 | 2.5.0 |
-| **N3 Rails** | track drawing, switches, single ↔ double, level crossings, fix rails on bridges | L | R1 | 2.5.0 |
-| **N4 Stops and lines** | new stop and its look, lines: new, re-route, remove a stop with/without objects, headway timetable | L | N3 | 2.5.0 |
+| **N3 Rails** ✔ (5.8 "As built (N3, N4)", as built (2.4.0)) | track drawing, switches, single ↔ double, level crossings, fix rails on bridges | L | R1 | 2.5.0 → 2.4.0 |
+| **N4 Stops and lines** ✔ (5.8 "As built (N3, N4)", as built (2.4.0)) | new stop and its look, lines: new, re-route, remove a stop with/without objects, headway timetable | L | N3 | 2.5.0 → 2.4.0 |
 | **N5 Signals II** ✔ (5.6 "as built (2.4.0, N5)", with solid lines between the lanes; left: bus lanes – see there) | signal groups per turn: separate arrows, the heads to match | L | S4 | 2.5.0 → 2.4.0 |
 | **N6 Bake, stage 2 + export** ✔ but rails (3.5 "As built (N6, 2.4.0)"; docs/BAKE.md – left: rails, stops, lines in the part, which wait for lane t's N3/N4 in v24; a region's entry in map-assets' `index.json`; the pipeline drawing `observed-facades` of added houses) | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 → 2.4.0 |
 | **N7 World-wide rules** ✔ (2.3.0, lane H) | the rules sheet, scopes, generators reading rules, preview – as built: 5.8 "World-wide rules". Tests: `patch_rules_test`, `editor_rules_test`, `game_editor_rules_test` (real map) | M | R1 | 2.3.0 |
@@ -2566,11 +2632,11 @@ everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** 
 | 57 | A mountain (terrain) | 5.8 terrain | R5 | 2.3.0 |
 | 58 | A car parked for good | 5.8 | S3 | 2.2.0 |
 | 59 | Petrol prices at a station | 5.8 | S7 | 2.2.0 |
-| 60 | Rails: place / fix | 5.8 rails | N3 | 2.5.0 |
-| 61 | Rails: one track ↔ two | 5.8 rails | N3 | 2.5.0 |
-| 62 | New stop, and how it looks | 5.8 | N4 | 2.5.0 |
-| 63 | New line (public transport route) | 5.8 | N4 | 2.5.0 |
-| 64 | Remove stops from a line, with or without the stop's objects | 5.8 | N4 | 2.5.0 |
+| 60 | Rails: place / fix | 5.8 rails | N3 ✔ | 2.4.0 |
+| 61 | Rails: one track ↔ two | 5.8 rails | N3 ✔ | 2.4.0 |
+| 62 | New stop, and how it looks | 5.8 | N4 ✔ | 2.4.0 |
+| 63 | New line (public transport route) | 5.8 | N4 ✔ | 2.4.0 |
+| 64 | Remove stops from a line, with or without the stop's objects | 5.8 | N4 ✔ | 2.4.0 |
 | 65 | Preset routes / paths | 5.8 routes | S7 | 2.2.0 |
 | 66 | A lesson: new or edit (test map or a route in town) | 5.8 lessons | G1 | 3.0.0 |
 | 67 | A test place | 5.8 | G1 | 3.0.0 |
