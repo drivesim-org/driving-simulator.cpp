@@ -17,6 +17,7 @@
 
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/collision.h"
 #include "editor/tools/roadregen.h"
 #include "patch/assets.h"  // (lane G, B4)
 #include "engine/engine.h"
@@ -841,6 +842,8 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
   for (const std::string& key : keys) {
     LoadedTile* tile = co_await w->loadTile(key);
     if (!tile) continue;
+    // (B3/N6: what became of the collision switches of the tile's buildings – the game reports it in onTile)
+    reportCollision(*w->set, *tile);
     std::optional<Bytes> file = co_await w->tileFile(key);
     if (!file) continue;
     std::string why;
@@ -1346,7 +1349,23 @@ Task<std::string> proveBake(std::shared_ptr<MapFiles> files, std::vector<std::sh
     std::set<std::string> k(result.tilesWritten.begin(), result.tilesWritten.end());
     for (const std::string& t : tilesInBox(w->map->tiles, {box[0] - 300, box[1] - 300, box[2] + 300, box[3] + 300})) k.insert(t);
     keys.assign(k.begin(), k.end());
-    a = co_await shootWorld(*w, keys, result.farChanged > 0 ? result.tilesWritten : std::vector<std::string>(), FarFrom::Tiles);
+    a = co_await shootWorld(*w, keys);
+  }
+  if (result.farChanged > 0) {
+    // (N6) the far view: the part's is what the map's build would work out from its tiles – the tiles with what was
+    // baked, not with what stays an overlay (the far view does not follow overlays)
+    std::vector<std::shared_ptr<const PatchDoc>> baked;
+    for (const auto& d : patches) {
+      auto b = std::make_shared<PatchDoc>();
+      PatchDoc rest;
+      std::vector<size_t> bi, ri;
+      std::vector<std::string> why;
+      splitForBake(*d, *b, bi, rest, ri, why);
+      baked.push_back(std::move(b));
+    }
+    std::shared_ptr<BakeWorld> w = co_await BakeWorld::open(files, baked);
+    co_await w->loadAround(cx, cz, radius);
+    a.far = (co_await shootWorld(*w, keys, result.tilesWritten, FarFrom::Tiles)).far;
   }
   {
     // the map with the part, what was left as the overlay

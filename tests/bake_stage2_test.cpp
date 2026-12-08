@@ -154,7 +154,7 @@ patch::Op newHouse(const std::string& id, double x, const std::string& picture) 
 
 int main() {
   forgetDevice();
-  const std::string WEST = tileKey(IX, IZ), EAST = tileKey(IX + 1, IZ);
+  const std::string WEST = tileKey(IX, IZ);
   std::shared_ptr<MemoryFiles> files = folder();
   patch::Ref east, west;
   // --- the game draws the tile's own details ---
@@ -172,10 +172,13 @@ int main() {
           "the eastern house's walls marked as having their details (no windows of the shader's), not the western's nor the roofs");
     w->tiles->setFacades(false);
     CHECK(!t->detail->visible, "plain buildings: no details");
+  }
+  {
     // a tile that comes while the facades are off has none built – until they are switched on
-    CHECK(plat::native::wait(w->loadTile(EAST)) != nullptr, "the eastern tile (the western goes)");
-    t = plat::native::wait(w->loadTile(WEST));
-    CHECK(t && !t->detailBuilt && !t->detail, "the western tile again, with plain buildings: no details built");
+    std::shared_ptr<BakeWorld> w = plat::native::wait(BakeWorld::open(files, {}));
+    w->tiles->setFacades(false);
+    LoadedTile* t = plat::native::wait(w->loadTile(WEST));
+    CHECK(t && !t->detailBuilt && !t->detail, "the tile with plain buildings: no details built");
     w->tiles->setFacades(true);
     CHECK(t && t->detailBuilt && detailTriangles(*t) == 6 && t->detail->visible, "facades on: built and drawn (%zu)", t ? detailTriangles(*t) : 0);
   }
@@ -245,7 +248,8 @@ int main() {
       const SectionArray* skip = t->data.get("collSkip");
       CHECK(skip && skip->size() >= 1 && (static_cast<int>(skip->at(0)) & 15) == 15, "the western house's sides skipped: out of the collisions, still known by its outline");
     }
-    const std::optional<Bytes> farBytes = plat::native::wait(withPart->bytes("far.bin.gz"));
+    // (read as the game reads it: through the part – world/mappart.h PartFiles)
+    const std::optional<Bytes> farBytes = plat::native::wait(w->map->files()->bytes("far.bin.gz"));
     const std::optional<FarGround> far = farBytes ? parseFar(plat::isGzip(*farBytes) ? plat::gunzip(*farBytes) : *farBytes) : std::nullopt;
     size_t built = 0;
     if (far && far->buildings)
