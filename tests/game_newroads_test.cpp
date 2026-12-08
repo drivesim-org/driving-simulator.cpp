@@ -472,6 +472,11 @@ int main() {
             way += " " + std::to_string(prev);
           }
         std::printf("       the way:%s\n", way.c_str());
+        if (game.nav->ways) {
+          std::string ways;
+          for (const int v : *game.nav->ways) ways += " " + std::to_string(v >> 1) + (v & 1 ? "-" : "+");
+          std::printf("       planned (%zu of %zu as lanes):%s\n", game.nav->expanded, game.nav->ways->size(), ways.c_str());
+        }
       }
       if (i % 2000 == 0)
         std::printf("%5d: on %d (%s), %.0f km/h, %.0f m to go\n", i, on ? on->id : -1, on ? on->name.c_str() : "", game.vehicle->speed * 3.6, std::hypot(game.mpos[0] - goal.x, game.mpos[2] - goal.z));
