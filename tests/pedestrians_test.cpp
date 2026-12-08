@@ -346,6 +346,29 @@ void stepBack() {
   ok(back > 0.25, "stepped back from the kerb (" + f(back) + " m)");
 }
 
+void offTheTracks() {
+  test("(2.3.0) somebody chatting on a tram's track, the tram waiting for them: they stop and walk on, on the houses' side");
+  auto st = street(400);
+  Walker* w = st->traffic->crowd->add(*st->edge, NORTH, 150, 1, opts(7, AGE::ADULT, 1.3, st->edge, NORTH, 300));
+  const PlayerState player = nobody();
+  for (double t = 0; t < 2; t += TDT) st->traffic->update(TDT, player);
+  st->traffic->crowd->chatHere(*w, 120);
+  for (double t = 0; t < 3; t += TDT) st->traffic->update(TDT, player);
+  ok(st->traffic->crowd->modeOf(*w) == "pause", "chatting (" + st->traffic->crowd->modeOf(*w) + ")");
+  const double x0 = w->x;
+  const double z0 = w->z;
+  // a tram stands before them, waiting (RailTraffic::waitsFor, as the game hands it on)
+  for (double t = 0; t < 6; t += TDT) {
+    st->traffic->crowd->railWaits = {{w->x, w->z}};
+    st->traffic->update(TDT, player);
+  }
+  st->traffic->crowd->railWaits.clear();
+  ok(st->traffic->crowd->modeOf(*w) != "pause", "no longer chatting (" + st->traffic->crowd->modeOf(*w) + ")");
+  ok(std::hypot(w->x - x0, w->z - z0) > 2, "walked on (" + f(std::hypot(w->x - x0, w->z - z0)) + " m)");
+  // (the street 5.5 m wide, the pavement 2 m: the houses' side of it is beyond 4.35 m from the middle)
+  ok(-w->z > 4.3, "on the houses' side of the pavement (" + f(-w->z) + " m from the middle of the street, from " + f(-z0) + ")");
+}
+
 void horn() {
   test("the horn: those in front of the vehicle start and stop short");
   auto st = street(400);
@@ -627,6 +650,7 @@ int main() {
   gap();
   passing();
   stepBack();
+  offTheTracks();
   horn();
   nightAndRain();
   paces();

@@ -182,6 +182,7 @@ void Game::stepRail(double dt, const PlayerState& player, bool withCars) {
     for (const Walker* p : traffic->crowd->people()) rail->people.push_back(RailObstacle{p->x, p->z, 0.35});
   rail->update(dt, RailPlayer{player.x, player.y, player.z, player.yaw, player.length, player.width}, others);
   rail->waitsFor(traffic->railWaits);   // [v23-tram] the cars a tram waits for clear its track
+  if (traffic->crowd) rail->waitsFor(traffic->crowd->railWaits, 3);   // [v23-tram] … and the people standing about on it
 }
 
 void Game::updateLines() {
@@ -338,6 +339,7 @@ void Game::stepTram(double dt) {
     for (const Walker* p : traffic->crowd->people()) rail->people.push_back(RailObstacle{p->x, p->z, 0.35});
   rail->update(dt, RailPlayer{front.x, front.y, front.z, front.yaw, t.v.consist->carLen, t.v.consist->width}, others);
   rail->waitsFor(traffic->railWaits);   // [v23-tram] the cars a tram waits for clear its track
+  if (traffic->crowd) rail->waitsFor(traffic->crowd->railWaits, 3);   // [v23-tram] … and the people standing about on it
   // the road traffic keeps clear of every car of the tram
   std::vector<PlayerState>& boxes = railBoxes;
   boxes.clear();

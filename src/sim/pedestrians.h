@@ -193,10 +193,19 @@ class Crowd {
   /** others standing about that the people walk round: those waiting at the stops (render/transit) – null: none */
   std::function<std::vector<Spot>()> standing = nullptr;
 
+  /**
+   * (2.3.0) Where trams stand, waiting for somebody on their track (RailTraffic::waitsFor, set by the game each step):
+   * whoever stands about there – a chat, a shop window, a rest on a pavement the tracks run over – stops and steps
+   * towards the houses.
+   */
+  std::vector<std::array<double, 2>> railWaits;
+
   /** Everybody (for the traffic, the picture, the replay). */
   const std::vector<Walker*>& people();
   /** (2.3.0, for a test's log) what somebody of the crowd is doing: their mode, pause, goal, next step, crossing */
   std::string describe(const Walker& w) const;
+  /** (2.3.0, for a test) somebody stops where they are for a chat of `seconds` */
+  void chatHere(Walker& w, double seconds);
   /** Nobody any more (a new drive, a jump elsewhere). */
   void clear();
   /** Roads taken out of the network: whoever is on them (or going there) goes too. */

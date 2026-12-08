@@ -535,10 +535,10 @@ void RailTraffic::setLines(std::vector<RailLine> linesIn) {
     if (!v->player) assignLine(*v);
 }
 
-void RailTraffic::waitsFor(std::vector<std::array<double, 2>>& out) const {
+void RailTraffic::waitsFor(std::vector<std::array<double, 2>>& out, int kind) const {
   out.clear();
   for (const auto& v : vehicles)
-    if (!v->player && v->blocked && v->blockedKind == 2 && v->speed < 0.3) out.push_back({v->blockedX, v->blockedZ});
+    if (!v->player && v->blocked && v->blockedKind == kind && v->speed < 0.3) out.push_back({v->blockedX, v->blockedZ});
 }
 
 bool RailTraffic::hasLine(int path, int dir) const {

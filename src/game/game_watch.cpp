@@ -370,6 +370,7 @@ void Game::stepWatch(double dt) {
     for (const Walker* p : traffic->crowd->people()) rail->people.push_back(RailObstacle{p->x, p->z, 0.35});
   rail->update(dt, RailPlayer{g.x, g.y, g.z, g.yaw, g.length, g.width}, others);
   rail->waitsFor(traffic->railWaits);   // [v23-tram] the cars a tram waits for clear its track
+  if (traffic->crowd) rail->waitsFor(traffic->crowd->railWaits, 3);   // [v23-tram] … and the people standing about on it
   std::vector<PlayerState>& boxes = railBoxes;
   boxes.clear();
   for (const auto& rv : rail->vehicles) {

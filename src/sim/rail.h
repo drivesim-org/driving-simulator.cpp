@@ -430,8 +430,8 @@ class RailTraffic {
    */
   std::optional<RailLineAt> assignLine(RailVehicle& v, const std::string& prefer = "");
 
-  /** (2.3.0) Where the cars are that trams stand before, waiting for them to clear the track (the traffic's railWaits). */
-  void waitsFor(std::vector<std::array<double, 2>>& out) const;
+  /** (2.3.0) Where the cars (`kind` 2) or the people (3) are that trams stand before, waiting for them to clear the track (the traffic's and the crowd's railWaits). */
+  void waitsFor(std::vector<std::array<double, 2>>& out, int kind = 2) const;
 
   /**
    * The way over the tracks from the piece `path` (run in direction `dir`)
