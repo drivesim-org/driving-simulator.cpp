@@ -3,6 +3,7 @@
 # Mesa llvmpipe).  Update from a run's table when the shards get uneven.
 game_watchtram_test            18.6
 game_stops_test                8.8
+game_rails_test                8.0
 game_planefly_test             7.5
 game_watchcar_test             6.4
 game_teleportwheels_test       5.1

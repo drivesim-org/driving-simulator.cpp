@@ -575,7 +575,8 @@ void Work::split(WPiece& w, double s, const std::string& restId) {
 
 void Work::railOp(size_t pi, size_t oi, const PatchDoc& d, const Op& o) {
   if (o.op == "add") {
-    const std::vector<double> p = numbers(o.v.at("p"));
+    // (a `geom` made after it in the same patch is folded into its `p` – patch/format.h compact)
+    const std::vector<double> p = !o.p.empty() ? o.p : numbers(o.v.at("p"));
     if (p.size() < 6 || o.id.empty()) {
       mark(pi, oi, OpState::Unsupported, "a track needs two places and an id");
       return;
@@ -672,10 +673,8 @@ void Work::stopOp(size_t pi, size_t oi, const PatchDoc& d, const Op& o) {
     stops_.places.emplace_back(o.v.at("name").asStr(), town, kind, x, z);
     places_.push_back(WPlace{patchOf(d, o.id), false});
     putPoles(static_cast<int>(stops_.places.size()) - 1, o.v.at("poles"));
-    mark(pi, oi, OpState::Applied);
-    return;
   }
-  const int i = place(d, o.t);
+  const int i = o.op == "add" ? static_cast<int>(stops_.places.size()) - 1 : place(d, o.t);
   if (i < 0) {
     mark(pi, oi, OpState::Orphaned, "no such stop");
     return;
@@ -688,8 +687,9 @@ void Work::stopOp(size_t pi, size_t oi, const PatchDoc& d, const Op& o) {
     putPoles(i, Json());
     stops_.platforms.erase(std::remove_if(stops_.platforms.begin(), stops_.platforms.end(), [&](const auto& p) { return std::get<0>(p) == i; }), stops_.platforms.end());
     mark(pi, oi, OpState::Applied);
-  } else if (o.op == "set") {
-    if (o.v.at("name").isString()) {
+  } else if (o.op == "set" || o.op == "add") {
+    // (an `add` with the members a `set` after it in the same patch put into it – patch/format.h compact)
+    if (o.v.at("name").isString() && o.op == "set") {
       const std::string was = std::get<0>(pl);
       std::get<0>(pl) = o.v.at("name").str;
       // (the tracks' stops of the old name near it are called so too)
@@ -1355,11 +1355,13 @@ TransitResult applyTransit(PatchSet& set, const TransitBase& base) {
 std::string TransitEdits::fingerprint(const PatchSet& set) {
   std::string out = set.generated;
   for (const Loaded& l : set.patches) {
-    out += "|" + l.doc->id + ":";
+    // (only the patches that have any of them: another patch's step changes nothing here)
+    std::string mine;
     for (const Op& o : l.doc->ops) {
       const std::string& kind = !o.t.empty() ? o.t.k : o.k;
-      if (transitKind(kind)) out += opToJson(o).stringify();
+      if (transitKind(kind)) mine += opToJson(o).stringify();
     }
+    if (!mine.empty()) out += "|" + l.doc->id + ":" + mine;
   }
   return out;
 }

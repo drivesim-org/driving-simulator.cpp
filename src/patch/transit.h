@@ -127,6 +127,8 @@ class TransitEdits {
   bool sync(PatchSet& set);
   /** a fingerprint of the operations of the kinds above in the set: the result changes only when it does */
   static std::string fingerprint(const PatchSet& set);
+  /** the fingerprint the result was made for */
+  const std::string& seen() const { return seen_; }
 
  private:
   std::string seen_;

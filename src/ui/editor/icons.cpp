@@ -96,6 +96,11 @@ const Drawing DRAWINGS[] = {
     {"paste", "<rect x='5' y='4' width='14' height='17' rx='2'/><path d='M9 4V3h6v1M9 11h6M9 15h6'/>"},
     {"section", "<path d='M2 16h20M2 16v-3h4v3M18 16v-3h4v3M9 16v-1M12 16v-1M15 16v-1'/><path d='M6 13h12'/>"},
     // --- lane A (R2): end ---
+    // --- 2.4, lane t: a track (two rails on sleepers), a stop (the H of Zeichen 224 on its pole), a line (stops on a route) ---
+    {"rail", "<path d='M9 2L7 22M15 2l2 20'/><path d='M6 6h12M5.5 11h13M5 16h14M4.5 21h15'/>"},
+    {"stop", "<circle cx='12' cy='8' r='6'/><path d='M12 14v8M9.5 5v6M14.5 5v6M9.5 8h5'/>"},
+    {"line", "<circle cx='5' cy='18' r='2'/><circle cx='12' cy='10' r='2'/><circle cx='19' cy='5' r='2'/><path d='M6.6 16.6l3.8-5.2M13.7 8.9l3.6-2.6'/>"},
+    // --- lane t: end ---
     // --- lane C (R3): a junction (crossroads), a zebra crossing, a crossing without markings, a hump, a build-out ---
     {"junction", "<path d='M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6'/>"},
     {"zebra", "<path d='M3 5h18M3 19h18'/><path d='M5 8v8M9.5 8v8M14 8v8M18.5 8v8' stroke-width='2.6'/>"},

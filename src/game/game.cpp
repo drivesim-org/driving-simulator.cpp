@@ -103,6 +103,7 @@
 #include "ui/worldtap.h"
 #include "world/extrasigns.h"
 #include "game/editor_baked.h"
+#include "game/railedit.h"  // (2.4, lane t)
 #include "world/far.h"
 #include "world/netindex.h"
 #include "world/routeoverlay.h"
@@ -1074,6 +1075,7 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     // --- 2.2, lane B: the buildings and the road paint a patch takes away are out of the tile's picture; a building
     // deleted for good is out of the collisions too (game/editor_baked.h) ---
     editorBakedTile(*this, tile);
+    railEditTile(*this, tile.key);  // (2.4, lane t: the tracks patches made or took away – game/railedit.h)
     const std::vector<uint8_t>* ringSkip = u8("collSkip");
     std::vector<float> keptRings;
     std::vector<uint16_t> keptCounts;

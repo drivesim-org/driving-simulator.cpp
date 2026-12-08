@@ -127,6 +127,14 @@ class TileManager {
    * Nothing (`idx` empty): the layer's overlay goes.  False: no such tile is loaded.
    */
   bool overlay(const std::string& key, const std::string& layer, const std::vector<double>& pos, const std::vector<uint32_t>& idx, const std::vector<double>& a8);
+  // --- 2.4, lane t: a second mask beside the one `mask` is given (the tracks patches take away – editor/tools/railpicture.h) ---
+  /**
+   * Triangles of a layer's mesh that are out besides those of the last `mask` of that tile and layer (null: none) –
+   * asked with the layer's name and each triangle's middle.  `remask` puts both in force again for a loaded tile.
+   */
+  std::function<bool(const std::string& layer, double x, double y, double z)> maskAlso;
+  void remask(const std::string& key, const std::string& layer);
+  // --- lane t: end ---
   // (the port's, 2.1.3 – what the loading screen tells when the surroundings do not come: game/game_drive.cpp loadWatch)
   /** Is there a tile of the map at this place at all?  False: the place lies outside the map's area – nothing will come there. */
   bool covers(double x, double z) const;
@@ -138,6 +146,8 @@ class TileManager {
   double fetchTimeoutMs = 45000;
 
  private:
+  /** (2.4, lane t) the last `gone` each tile's layer was masked with ("key\nlayer") – for `remask` */
+  std::unordered_map<std::string, std::function<bool(double x, double y, double z, double nx, double ny, double nz)>> lastMask_;
   /**
    * The tile `heightAt` / `coverAt` looked up last – by its grid indices, so
    * that the ground under the wheels (many lookups a frame, nearly all in the

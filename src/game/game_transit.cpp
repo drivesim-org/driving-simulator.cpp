@@ -8,6 +8,7 @@
 #include "game/clock.h"
 #include "game/nav.h"
 #include "game/onfoot.h"
+#include "game/railedit.h"  // (2.4, lane t)
 #include "sim/vehicle/index.h"
 #include "game/game.h"
 #include "game/timedtransit.h"
@@ -31,6 +32,7 @@
 namespace fs {
 
 void Game::railsRead(std::shared_ptr<const std::vector<RailJson>> json) {
+  json = railEditRails(*this, std::move(json));   // (2.4, lane t: as the patches have them – game/railedit.h)
   if (!json || json->empty()) return;
   rail = std::make_unique<RailTraffic>(*json);
   // (the crossings and the roadworks hold the old one: they are given the new – game.ts:715)
@@ -40,12 +42,13 @@ void Game::railsRead(std::shared_ptr<const std::vector<RailJson>> json) {
 }
 
 void Game::linesRead(std::shared_ptr<const LinesJson> json) {
+  json = railEditLines(*this, std::move(json));   // (2.4, lane t)
   lines = json;
   lineStopsDirty = true;
   // … and their timetables (they refer to the lines by their place in that file)
   if (!json) return;
   [](Game* self, std::shared_ptr<const LinesJson> linesJson) -> Task<void> {
-    const std::shared_ptr<const TimetableJson> tj = co_await self->app.map->timetable();
+    const std::shared_ptr<const TimetableJson> tj = railEditTimetable(*self, co_await self->app.map->timetable());   // (2.4, lane t)
     if (!tj) co_return;
     try {
       self->timetable = parseTimetable(*tj, linesJson.get());
@@ -58,6 +61,7 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
 }
 
 void Game::stopsRead(std::shared_ptr<const StopsJson> json) {
+  json = railEditStops(*this, std::move(json));   // (2.4, lane t)
   if (!json) return;
   stops = std::make_unique<Stops>(*json);
   if (transit) transit->setStops(stops.get());   // [stops lane] game.ts:763

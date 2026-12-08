@@ -126,9 +126,22 @@ size_t TileManager::mask(const std::string& key, const std::string& layer, const
   return maskFaces(key, layer, [&gone](double x, double y, double z, double, double, double) { return gone(x, y, z); });
 }
 
-size_t TileManager::maskFaces(const std::string& key, const std::string& layer, const std::function<bool(double x, double y, double z, double nx, double ny, double nz)>& gone) {
+// (2.4, lane t) the last mask again, with the second one (`maskAlso`)
+void TileManager::remask(const std::string& key, const std::string& layer) {
+  const auto had = lastMask_.find(key + "\n" + layer);
+  const auto gone = had == lastMask_.end() ? nullptr : had->second;
+  maskFaces(key, layer, gone);
+}
+
+size_t TileManager::maskFaces(const std::string& key, const std::string& layer, const std::function<bool(double x, double y, double z, double nx, double ny, double nz)>& given) {
   const auto it = tiles.find(key);
   if (it == tiles.end()) return 0;
+  // (2.4, lane t: remembered for `remask`; the second mask beside it)
+  if (given) lastMask_[key + "\n" + layer] = given;
+  else lastMask_.erase(key + "\n" + layer);
+  const std::function<bool(const std::string&, double, double, double)> also = maskAlso;
+  std::function<bool(double, double, double, double, double, double)> gone = given;
+  if (also) gone = [given, also, layer](double x, double y, double z, double nx, double ny, double nz) { return (given && given(x, y, z, nx, ny, nz)) || also(layer, x, y, z); };
   LoadedTile& tile = *it->second;
   std::shared_ptr<Mesh> mesh;
   for (const ObjectPtr& child : tile.group->children) {
@@ -185,7 +198,7 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   // (B4: "skin:<asset>" – an imported picture on the walls and roofs of buildings made anew: u, v per corner in `a8`,
   // editor/tools/building.cpp overlayRemade; its material is the picture's – render/assetmodels.h)
   const bool skin = layer.rfind("skin:", 0) == 0;
-  const MaterialPtr mat = skin ? AssetModels::get().skin(layer.substr(5)) : layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? *detailMat : nullptr;
+  const MaterialPtr mat = skin ? AssetModels::get().skin(layer.substr(5)) : layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" || layer == "rails" /* 2.4, lane t: tracks drawn anew */ ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? *detailMat : nullptr;
   if (!mat) return false;
   const TileHeader& h = tile.header;
   // (as the tile's own meshes: whole numbers round the tile's middle – tilefmt.h POS_XZ_SCALE, POS_Y_SCALE)
@@ -217,7 +230,7 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
     std::vector<float> uv(a8.begin(), a8.end());
     if (uv.size() != pos.size() / 3 * 2) return false;
     g->setAttribute("uv", std::make_shared<BufferAttribute>(std::move(uv), 2));
-  } else if (layer == "struct" || layer == "fdet") g->setAttribute("color", std::make_shared<BufferAttribute>(std::move(bytes), 3, true));
+  } else if (layer == "struct" || layer == "fdet" || layer == "rails") g->setAttribute("color", std::make_shared<BufferAttribute>(std::move(bytes), 3, true));
   else if (layer == "bldg") {
     g->setAttribute("astyle", std::make_shared<BufferAttribute>(std::move(bytes), 4));
     g->setAttribute("auvd", std::make_shared<BufferAttribute>(std::move(uvd), 4));
