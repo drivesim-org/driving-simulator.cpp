@@ -215,5 +215,6 @@
   "transitLinesNone": "Diese Karte kennt keine Straßenbahn- oder Buslinien.",
   "qVeryLow": "Sehr niedrig",
   "v.laneArrow.title": "Entgegen den Pfeilen des Fahrstreifens abgebogen",
-  "v.laneArrow.why": "Pfeile auf den Fahrstreifen sind verbindlich: Ordnen Sie sich vor der Kreuzung in den Fahrstreifen ein, dessen Pfeil in Ihre Richtung zeigt."
+  "v.laneArrow.why": "Pfeile auf den Fahrstreifen sind verbindlich: Ordnen Sie sich vor der Kreuzung in den Fahrstreifen ein, dessen Pfeil in Ihre Richtung zeigt.",
+  "version.original": "Versionen vor 2.0.0 sind das ursprüngliche Spiel (TypeScript) und werden auf dessen eigener Website gespielt."
 }

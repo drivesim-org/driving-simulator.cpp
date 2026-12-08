@@ -27,6 +27,7 @@
 #include "game/app.h"
 #include "game/game.h"
 #include "game/settings.h"
+#include "game/versions.h"  // 2.4 (lane r)
 #include "i18n/index.h"
 #include "platform/dom.h"
 #include "platform/glhost.h"
@@ -343,6 +344,8 @@ EM_JS(void, hookPage, (), {
 });
 
 int main() {
+  // 2.4 (lane r): back from an earlier version of this site – the settings as they were before it (game/versions.h)
+  restoreAfterOldVersion(plat::locationBase());
   // (does this browser draw the 3D picture at all? – the WebGL 2 context is made on the page's canvas)
   if (!plat::gl::createContext("view", plat::innerWidth(), plat::innerHeight())) {
     giveUp("webglMissing").detach();

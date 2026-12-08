@@ -29,6 +29,7 @@ void fsp_copy_text(const char* text);
 int fsp_save_file(const char* name, const char* mime, const uint8_t* bytes, int length);
 void fsp_pick_file(int id, const char* accept);
 void fsp_pick_files(int id, const char* accept, int folder, int head, const char* whole);
+void fsp_assign(const char* url);
 void fsp_read_chosen(int id, const char* url, double offset, double length);
 void fsp_storage_estimate(int id);
 void fsp_persist_storage();
@@ -144,6 +145,7 @@ void replaceSearch(const std::string& search) { fsp_replace_search(search.c_str(
 void backGuard(bool on) { fsp_back_guard(on ? 1 : 0); }
 void reload() { fsp_reload(); }
 void openTab(const std::string& url) { fsp_open_tab(url.c_str()); }
+void assign(const std::string& url) { fsp_assign(url.c_str()); }
 void copyText(const std::string& text) { fsp_copy_text(text.c_str()); }
 bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes) { return fsp_save_file(name.c_str(), mime.c_str(), bytes.data(), static_cast<int>(bytes.size())) != 0; }
 

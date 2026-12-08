@@ -409,6 +409,7 @@ void replaceSearch(const std::string& search) { host().search = search; }
 void backGuard(bool on) { native::backGuarded = on; }
 void reload() {}
 void openTab(const std::string&) {}
+void assign(const std::string& url) { native::assigned.push_back(url); }
 void copyText(const std::string&) {}
 bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes) {
   native::savedFiles.push_back(native::SavedFile{name, mime, bytes});

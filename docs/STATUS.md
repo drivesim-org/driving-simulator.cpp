@@ -185,6 +185,12 @@ there is no stub left anywhere in `sim/tramdrive.cpp`, `sim/rail.cpp`, `render/t
   parts) is not part of it.  Tests: `mappack_test` (1.7.7's tarindex.test.ts and the pack's sorting, a whole pack
   stored and read back), `game_reality_mappack_test` (real map: the game started from a pack with the site's map gone,
   and the reality view with the drawn panorama).
+- **The version picker** (settings → map: "Game version"; "What's new": ▶ at every version that can be played):
+  game/versions, ui/versionpicker; `plat::assign` (location.assign).  The port's own site keeps no earlier versions
+  (no versions.json there); the versions before 2.0.0 are the original game, played on its site (ORIGINAL_SITE,
+  drivesim-org.github.io/driving-simulator.ts – 1.7.7 at its top, the earlier ones in its archive, as its
+  versions.json says): `siteVersions` puts that list below the running version.  Should drivesim.org keep earlier
+  2.x versions under v/ with a versions.json, they are read first.  Test: `versions_test`.
 
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 

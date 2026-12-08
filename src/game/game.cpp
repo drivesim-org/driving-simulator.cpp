@@ -8,6 +8,7 @@
 #include "game/drillplay.h"
 #include "game/beamplay.h"
 #include "ui/mappacks.h"  // 2.4 (lane r)
+#include "ui/versionpicker.h"  // 2.4 (lane r)
 #include "ui/learn.h"
 #include "render/skidmarks.h"
 #include "render/drillyard.h"
@@ -664,6 +665,9 @@ Task<void> Game::boot(URLSearchParams q) {
   makeReality();  // 2.4 (lane r): the reality view (game_reality.cpp)
   // 2.4 (lane r): the settings' part for a map stored from files (ui/mappacks.h)
   hud->mapPackSettings = [](Settings& s, const Hud::T& t, const std::string& locale) { return mapPackSettings(s, t, locale); };
+  // 2.4 (lane r): playing an earlier version – "What's new" and the settings (ui/versionpicker.h)
+  hud->playVersionButton = [](const std::string& version, const Hud::T& t) { return playVersionButton(version, t); };
+  hud->versionSettings = [](const Hud::T& t, std::function<std::string(const std::string& iso)> when) { return versionSettings(t, std::move(when)); };
   hud->onQuit = [this] { toMenu(); };
   // (later: makeOnline – game.ts:886)
   hud->faultLog = faultLog.get();

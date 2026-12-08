@@ -117,6 +117,8 @@ inline std::vector<SavedFile> savedFiles;
 inline std::vector<std::pair<std::string, Bytes>> filesToPick;
 /** 2.3: how a file is chosen when none is queued (the SDL app sets the system's dialog; null: FS_PICK_FILE) */
 inline std::function<Task<std::optional<PickedFile>>(std::string accept)> pickHook;
+/** 2.4: where plat::assign sent the page */
+inline std::vector<std::string> assigned;
 /** 2.4: the files plat::pickFiles chose, by their address (plat::readChosen reads them) */
 inline std::map<std::string, Bytes> chosenFiles;
 /** 2.4: what plat::storageEstimate answers (none: the device does not say) */

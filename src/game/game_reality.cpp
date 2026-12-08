@@ -8,7 +8,10 @@
  */
 #include <cmath>
 
+#include "audio/audio.h"
 #include "game/game.h"
+#include "input/input.h"
+#include "ui/hud.h"
 #include "geo/utm.h"
 #include "sim/rules.h"
 #include "sim/vehicle/vehicle.h"

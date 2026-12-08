@@ -838,6 +838,10 @@ addToLibrary({
   fsp_reload: function () {
     location.reload();
   },
+  fsp_assign__deps: ['$FSD'],
+  fsp_assign: function (url) {
+    location.assign(FSD.str(url));
+  },
   fsp_open_tab__deps: ['$FSD'],
   fsp_open_tab: function (url) {
     window.open(FSD.str(url), '_blank', 'noopener');

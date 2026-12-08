@@ -118,6 +118,8 @@ void reload();
  * A host without a history (the apps: the system's back) does nothing.
  */
 void backGuard(bool on);
+/** 2.4 (the version picker): location.assign(url) – this page goes there (natively: noted in plat::native::assigned) */
+void assign(const std::string& url);
 /** window.open(url, '_blank', 'noopener') */
 void openTab(const std::string& url);
 /** navigator.clipboard.writeText */

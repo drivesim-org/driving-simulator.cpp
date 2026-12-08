@@ -2,6 +2,7 @@
 // Origin: src/ui/mappacks.ts @ v1.7.7
 #include "ui/mappacks.h"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <vector>
