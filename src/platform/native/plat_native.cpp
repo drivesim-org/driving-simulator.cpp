@@ -15,6 +15,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <regex>
 #include <stdexcept>
 #include <thread>
 // (v22/apps: also on Windows – the temporary file and the shell's quoting below)
@@ -26,6 +27,7 @@
 #define pclose _pclose
 #endif
 
+#include "core/js.h"
 #include "platform/native/native.h"
 #include "platform/native/netstream.h"
 #include "platform/plat.h"
@@ -427,6 +429,7 @@ void replaceSearch(const std::string& search) { host().search = search; }
 void backGuard(bool on) { native::backGuarded = on; }
 void reload() {}
 void openTab(const std::string&) {}
+void assign(const std::string& url) { native::assigned.push_back(url); }
 void copyText(const std::string&) {}
 bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes) {
   native::savedFiles.push_back(native::SavedFile{name, mime, bytes});
@@ -460,6 +463,59 @@ Task<std::optional<PickedFile>> pickFile(std::string accept) {
   native::filesToPick.erase(native::filesToPick.begin());
   co_return f;
 }
+
+Task<std::vector<ChosenFile>> pickFiles(std::string accept, bool folder, int head, std::string whole) {
+  (void)folder;
+  std::vector<std::pair<std::string, Bytes>> picked;
+  if (!native::filesToPick.empty()) picked.swap(native::filesToPick);
+  else if (std::optional<PickedFile> one = co_await pickFile(accept)) picked.emplace_back(std::move(one->name), std::move(one->bytes));
+  else co_await sleep(0);
+  std::vector<ChosenFile> out;
+  const std::regex wholeRe(whole.empty() ? std::string("$^") : whole, std::regex::icase);
+  for (auto& [name, bytes] : picked) {
+    ChosenFile f;
+    f.name = name;
+    const std::string lower = toLowerAscii(name);
+    f.type = endsWith(lower, ".png") ? "image/png" : endsWith(lower, ".webp") ? "image/webp" : endsWith(lower, ".avif") ? "image/avif"
+             : (endsWith(lower, ".jpg") || endsWith(lower, ".jpeg")) ? "image/jpeg" : endsWith(lower, ".json") ? "application/json"
+             : endsWith(lower, ".csv") ? "text/csv" : "";
+    f.size = static_cast<double>(bytes.size());
+    // (the address: the file itself, as a data: address – what loadImage takes natively)
+    static const char* const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string b64;
+    for (size_t i = 0; i < bytes.size(); i += 3) {
+      const uint32_t v = (uint32_t(bytes[i]) << 16) | (i + 1 < bytes.size() ? uint32_t(bytes[i + 1]) << 8 : 0) | (i + 2 < bytes.size() ? uint32_t(bytes[i + 2]) : 0);
+      b64 += A[(v >> 18) & 63];
+      b64 += A[(v >> 12) & 63];
+      b64 += i + 1 < bytes.size() ? A[(v >> 6) & 63] : '=';
+      b64 += i + 2 < bytes.size() ? A[v & 63] : '=';
+    }
+    f.url = "data:" + (f.type.empty() ? std::string("application/octet-stream") : f.type) + ";base64," + b64;
+    native::chosenFiles[f.url] = bytes;
+    const bool all = std::regex_search(name, wholeRe) && bytes.size() < 30e6;
+    if (!all && bytes.size() > static_cast<size_t>(std::max(0, head))) bytes.resize(static_cast<size_t>(std::max(0, head)));
+    f.bytes = std::move(bytes);
+    out.push_back(std::move(f));
+  }
+  co_return out;
+}
+
+Task<std::optional<Bytes>> readChosen(std::string url, double offset, double length) {
+  co_await sleep(0);
+  auto it = native::chosenFiles.find(url);
+  if (it == native::chosenFiles.end()) co_return std::nullopt;
+  const Bytes& b = it->second;
+  const size_t from = static_cast<size_t>(std::clamp(offset, 0.0, static_cast<double>(b.size())));
+  const size_t to = static_cast<size_t>(std::clamp(offset + length, static_cast<double>(from), static_cast<double>(b.size())));
+  co_return Bytes(b.begin() + static_cast<long>(from), b.begin() + static_cast<long>(to));
+}
+
+Task<std::optional<StorageRoom>> storageEstimate() {
+  co_await sleep(0);
+  co_return native::storageRoom;
+}
+
+void persistStorage() {}
 
 // --- 2.3 (editor B4): the store for large files – a folder, or memory ---
 namespace {
@@ -578,6 +634,10 @@ namespace native {
 
 void mount(const std::string& prefix, const std::string& dir) { host().mounts.emplace_back(prefix, dir); }
 void unmountAll() { host().mounts.clear(); }
+void unmount(const std::string& prefix) {
+  auto& m = host().mounts;
+  m.erase(std::remove_if(m.begin(), m.end(), [&prefix](const auto& e) { return e.first == prefix; }), m.end());
+}
 void useNetwork(bool on) { host().network = on; }
 void setNetwork(NetworkFetch fetch) {
   Net& n = net();

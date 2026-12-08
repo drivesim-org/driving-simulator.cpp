@@ -8,6 +8,8 @@
 #include "world/fuelprices.h"
 #include "game/drillplay.h"
 #include "game/beamplay.h"
+#include "ui/mappacks.h"  // 2.4 (lane r)
+#include "ui/versionpicker.h"  // 2.4 (lane r)
 #include "ui/learn.h"
 #include "render/skidmarks.h"
 #include "render/drillyard.h"
@@ -331,6 +333,7 @@ Task<void> Game::boot(URLSearchParams q) {
       std::optional<Region> region = co_await chosenRegion();
       // (2.2: the player's own patches of the world editor go into the map's set as it opens)
       app.ownPatches = [this](MapLoader& map, patch::PatchSet& set) { editorOwnPatches(map, set); };
+      app.mapPackId = settings.mapPack;  // 2.4 (lane r): a map stored from files (world/mappack.h)
       co_await app.loadWorld(nullptr, std::move(region));
     } catch (...) {
       failed = std::current_exception();
@@ -574,7 +577,7 @@ Task<void> Game::boot(URLSearchParams q) {
   // [2.2.3 issue #6 item 1] … and the trams and buses of the game as they really run: when they leave, how late
   transit->liveTrips = [this] { return liveTrips(railSchedule.get(), rail.get(), busTimes.get(), traffic.get()); };
   hud->onResume = [this] { resume(); };
-  // (later: hud.onReality – game.ts:798)
+  hud->onReality = [this] { openReality(); };  // 2.4 (lane r)
   // the arcade mode: the world at another moment, the time faster while the autopilot drives (ui/arcade.h – 2.1.3: wired, issue #2 item 6)
   arcadeHost = std::make_unique<ArcadeHost>();
   arcadeHost->t = [this](const std::string& key, const TrParams& vars) { return tr(key, settings.lang, vars); };
@@ -660,7 +663,12 @@ Task<void> Game::boot(URLSearchParams q) {
   hud->onMapReport = [this] { showMapReports(); };
   hud->loadAddresses = [this] { return loadAddresses(); };
   hud->onTeleport = [this](const AddressHit& hit) { teleportTo(hit); };
-  // (later: reality – game.ts:872)
+  makeReality();  // 2.4 (lane r): the reality view (game_reality.cpp)
+  // 2.4 (lane r): the settings' part for a map stored from files (ui/mappacks.h)
+  hud->mapPackSettings = [](Settings& s, const Hud::T& t, const std::string& locale) { return mapPackSettings(s, t, locale); };
+  // 2.4 (lane r): playing an earlier version – "What's new" and the settings (ui/versionpicker.h)
+  hud->playVersionButton = [](const std::string& version, const Hud::T& t) { return playVersionButton(version, t); };
+  hud->versionSettings = [](const Hud::T& t, std::function<std::string(const std::string& iso)> when) { return versionSettings(t, std::move(when)); };
   hud->onQuit = [this] { toMenu(); };
   // 2.4 (lane m): the server – accounts, progress, playing together (game_online.cpp)
   makeOnline();
@@ -860,7 +868,14 @@ Task<void> Game::boot(URLSearchParams q) {
     free.pitch = (at(c, 4, -15) * M_PI) / 180;
   }
   autoDrive = numberOf(q.get("auto"));
-  // (later: ?reality=, ?rv= – game.ts:1016)
+  // 2.4 (lane r): ?reality=1|test opens the reality view once the drive has started ("test": with a drawn panorama),
+  // ?rv=panoramax,kartaview switches services on for this visit
+  autoReality = q.get("reality").value_or("");
+  for (const std::string& s : split(q.get("rv").value_or(""), ",")) {
+    if (s == "panoramax") settings.reality.panoramax = true;
+    else if (s == "kartaview") settings.reality.kartaview = true;
+    else if (s == "mapillary") settings.reality.mapillary = true;
+  }
   // ?notice=red|yellow|both shows sample notices, ?touch=on|off forces the on-screen controls,
   // ?addr=<street and number> starts at that address
   autoNotice = q.get("notice").value_or("");

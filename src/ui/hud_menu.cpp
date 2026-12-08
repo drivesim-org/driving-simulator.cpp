@@ -626,7 +626,7 @@ void Hud::showPause() {
       if (view) run(view->toggleFullscreen);
     });
   }
-  // (the reality view is not in this version: its tile shows once the game offers it)
+  // the reality view: real photographs of where the car is (2.4 – ui/reality.h, wired by the game)
   if (onReality) tile("📷", t("realityButton"), [this] { run(onReality); });
   // another vehicle, here and now (the world stays as it is) – 2.1.2: in every drive, also in the tram, the crane, the
   // forklift, on foot, flying and in a lesson (1.7.7 only where the teleport is offered: not there)
