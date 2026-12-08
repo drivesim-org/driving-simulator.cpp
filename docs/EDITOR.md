@@ -1706,7 +1706,8 @@ tests `newroad_test`, `game_newroads_test` – real map).**
   `PatchSet::numberNet`) – the navigation, the drive by itself and the traffic use them.  The ways one can drive around on
   (`NetIndex::main`, routegraph's `mainWays`: there and back again) are worked out anew whenever the overlay changed
   the network's turns (`editorMainAnew`) – "Drive there" goes onto a new road that leads somewhere (a motorway with a
-  slip road off its far end), not onto one that ends nowhere.
+  slip road off its far end), not onto one that ends nowhere.  A road drawn from a road's dead end (or from a junction
+  of two roads, which has no area) begins at it – joined, not drawn beside it.
 - **Bridges and tunnels.**  A road's sheet has **"Make a bridge here"** and **"Make a tunnel here"**: around the road it
   crosses nearest to where it was tapped (within 80 m; else 30 m round that place) the road gets a point every 5 m,
   the stretch spans straight from one end to the other (a deck, a tube – as elevation.ts's free structure points),

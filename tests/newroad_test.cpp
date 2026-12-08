@@ -281,6 +281,24 @@ void motorwayAndSlipRoad() {
     p.select(id);
     CHECK(!p.ed->clearBeneath(&why) && why == "clear", "and nothing more to do");
   }
+  // a slip road off the northbound carriageway's far end: it begins at that end (a dead end has no junction's area –
+  // the road is joined there all the same, not drawn beside it)
+  {
+    const Node* end = nullptr;
+    for (const Edge* e : w.allEdges)
+      if (e->cls == MOTORWAY && e->b->z > e->a->z && (!end || e->b->z > end->z)) end = e->b;
+    CHECK(end && end->arms.size() == 1 && std::abs(end->z - 1450) < 1, "the northbound carriageway ends at the line's end");
+    if (end) {
+      const int endId = end->id;
+      const double ex = end->x, ez = end->z;
+      CHECK(p.ed->addRoadWith({ex, ez, ex - 40, ez + 60}, "ramp", "join", &why), "a slip road off its end drawn (%s)", why.c_str());
+      p.settle();
+      const Edge* off = nullptr;
+      for (const Edge* e : w.allEdges)
+        if (e->cls == MOTORWAY_LINK && std::abs(e->b->x - (ex - 40)) < 0.5 && std::abs(e->b->z - (ez + 60)) < 0.5) off = e;
+      CHECK(off && off->a->id == endId && off->a->arms.size() == 2, "it begins at the carriageway's end (%d arms there)", off ? static_cast<int>(off->a->arms.size()) : -1);
+    }
+  }
   while (p.ed->undo()) p.settle();
   CHECK(static_cast<int>(w.allEdges.size()) == streets && w.edges[west], "undone: the town and the road west only (%zu)", w.allEdges.size());
 }

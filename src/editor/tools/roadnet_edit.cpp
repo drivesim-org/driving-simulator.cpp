@@ -543,13 +543,19 @@ bool Editor::roadLine(Step& step, std::vector<double> xz, const Json& record, co
   const auto nodeNear = [&](double x, double z, double within) -> int {
     int best = -1;
     double bestD = within;
-    w.nodesInBox(x - within, z - within, x + within, z + within, [&](const Node& n) {
+    const auto near = [&](const Node& n) {
       if (n.stub) return;
       const double d = std::hypot(n.x - x, n.z - z);
       if (d < bestD) {
         bestD = d;
         best = n.id;
       }
+    };
+    w.nodesInBox(x - within, z - within, x + within, z + within, near);
+    // (2.4, lane x: a dead end or a junction of two roads without an area is in no box of junctions – the roads' ends)
+    w.edgesInBox(x - within, z - within, x + within, z + within, [&](const Edge& e) {
+      if (e.a) near(*e.a);
+      if (e.b) near(*e.b);
     });
     return best;
   };
