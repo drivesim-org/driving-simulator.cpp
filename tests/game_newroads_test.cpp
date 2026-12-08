@@ -349,12 +349,12 @@ int main() {
     // --- a slip road off the carriageway's far end, straight on to the road the motorway stops short of ---
     const Edge* last = w.edges[tunnelId];
     for (const Edge* e = last; e; e = nextCarriageway(*e)) last = e;
-    const int lastId = last->id;
     {
       const double ax = last->b->x, az = last->b->z, bx = ax + vx * 150, bz = az + vz * 150;
       double hit = 2, hx = 0, hz = 0;
       w.segmentsInBox(std::min(ax, bx), std::min(az, bz), std::max(ax, bx), std::max(az, bz), [&](Edge& e, int k) {
-        if (e.id >= firstEdge || e.layer != 0 || static_cast<size_t>(k) * 3 + 5 >= e.pl.pts.size()) return;
+        // (a road one can drive both ways, on the ground)
+        if (e.id >= firstEdge || e.layer != 0 || e.lanesF < 1 || e.lanesB < 1 || e.access != ACCESS_YES || static_cast<size_t>(k) * 3 + 5 >= e.pl.pts.size()) return;
         const double* q = &e.pl.pts[static_cast<size_t>(k) * 3];
         const double rx = bx - ax, rz = bz - az, sx = q[3] - q[0], sz = q[5] - q[2];
         const double den = rx * sz - rz * sx;
@@ -370,12 +370,22 @@ int main() {
       if (hit > 1) return 1;
       CHECK(ed.addRoadWith({ax, az, hx, hz}, "ramp", "join", &why), "a slip road off it drawn (%s)", why.c_str());
       settle();
+      std::printf("the road ahead %.0f m from the motorway's end, at (%.1f, %.1f)\n", hit * 150, hx, hz);
+      // (the slip road off: the one that begins at the carriageway's end)
       const Edge* off = nullptr;
-      last = w.edges[lastId];
-      for (const Arm* a : last ? last->b->arms : std::vector<Arm*>{})
-        if (a->edge->cls == MOTORWAY_LINK && a->isExit) off = a->edge;
-      CHECK(off && off->b && off->b->arms.size() >= 3, "it leaves the motorway onto the road (%zu roads at its end)", off && off->b ? off->b->arms.size() : 0);
-      if (!off || !last) return 1;
+      for (const Edge* e : w.allEdges)
+        if (e->id >= firstEdge && e->cls == MOTORWAY_LINK && e->a && std::hypot(e->a->x - ax, e->a->z - az) < 3) off = e;
+      if (off)
+        std::printf("slip road off %d: %zu roads at its start, %zu at its end (%.1f m from the road ahead)\n", off->id, off->a->arms.size(), off->b ? off->b->arms.size() : 0,
+                    off->b ? std::hypot(off->b->x - hx, off->b->z - hz) : -1.0);
+      CHECK(off && off->a->arms.size() >= 2, "it leaves the motorway's end");
+      CHECK(off && off->b && off->b->arms.size() >= 3, "… onto the road ahead (%zu roads at its end)", off && off->b ? off->b->arms.size() : 0);
+      if (!off) return 1;
+      last = nullptr;
+      for (const Arm* a : off->a->arms)
+        if (a->edge != off && a->edge->cls == MOTORWAY && a->isApproach) last = a->edge;
+      CHECK(last, "the carriageway's last piece leads into it");
+      if (!last) return 1;
     }
     PolySample goal;
     samplePolyline(last->pl, std::max(0.0, last->len - 30), goal);
