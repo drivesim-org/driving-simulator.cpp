@@ -86,6 +86,8 @@ std::vector<Near> crossingsNear(const Arm& arm) {
 
 std::optional<Arrow> findArrow(World& world, LaneGraph& graph, SignalSystem& signals, Node& node, Arm& arm) {
   if (node.stub || node.dark || node.ctrl != CTRL_SIGNALS || node.sc < 0 || arm.sg < 0 || !arm.isApproach) return std::nullopt;
+  // (2.4, N5: an approach with an arrow signal of its own for turning right has no green-arrow plate beside it)
+  if (arm.turnLamp[TURN_RIGHT] >= 0) return std::nullopt;
   const SignalControllerJson* controller = world.signals[node.sc];
   if (!controller || controller->ped || controller->groups < 2) return std::nullopt;
   // the turns to the right, from the lane at the kerb
@@ -115,7 +117,7 @@ std::optional<Arrow> findArrow(World& world, LaneGraph& graph, SignalSystem& sig
         if (from->role != ROLE_MINOR || k.yield) return std::nullopt;
         continue;
       }
-      foes.insert(from->sg);
+      foes.insert(from->groupFor(k.other->turn));
     }
     // the people crossing the road the turn leads into
     const Arm* exit = nullptr;

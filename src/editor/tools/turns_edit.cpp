@@ -43,6 +43,12 @@ Json armsRecord(const Node& n, const std::vector<int>& roles, const std::vector<
     j.set("r", Json(i < roles.size() && roles[i] != -2 ? roles[i] : a.role));
     j.set("g", Json(i < groups.size() && groups[i] != -2 ? groups[i] : a.lamp));
     j.set("sl", Json(cm(a.stopRec)));
+    // (2.4, N5: the arrow signals per turn stay while the arm keeps its light)
+    if (a.turnLamps() && (i >= groups.size() || groups[i] == -2)) {
+      Json tg = Json::makeArray();
+      for (int t = 0; t < 3; t++) tg.push(Json(a.turnLamp[t]));
+      j.set("tg", std::move(tg));
+    }
     out.push(std::move(j));
   }
   return out;

@@ -424,7 +424,7 @@ double Emergencies::through(TrafficCar& car, const Connector& next, double distT
   SignalSystem& signals = traffic.signals;
   bool care;
   if (arm.sg >= 0 && node.sc >= 0) {
-    const int st = signals.get(node.sc, arm.sg);
+    const int st = signals.get(node.sc, arm.groupFor(next.turn));
     care = st != SIG_GREEN && !(next.turn == TURN_RIGHT && signals.arrow(&arm) == SIG_GREEN);
   } else if (node.ctrl == CTRL_MERGE) {
     // (onto the motorway it merges like everybody else: into a gap – nobody stops for it there)

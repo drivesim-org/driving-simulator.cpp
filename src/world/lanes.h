@@ -151,6 +151,9 @@ struct PathFoot {
   double d = 0;
 };
 
+/** 2.4 (N5): do two groups of a controller show green (or amber) at the same time in any phase of its programme? */
+bool greenTogether(const SignalControllerJson* c, int g1, int g2);
+
 /** Position on a lane at distance d from its start. */
 PolySample& lanePoint(const Lane& lane, double d, PolySample& out);
 
@@ -198,6 +201,8 @@ class LaneGraph {
 
   /** Compare the paths through a junction with each other: where do they cross, merge or share their way, and who yields? */
   void resolveNode(int nodeId);
+  /** 2.4 (N5): what `resolveNode` found at a junction is forgotten (its lights' programme changed) – worked out again when next asked. */
+  void unresolve(int nodeId);
 
   /**
    * The nearest centre line of a lane, or of a path through a junction, to a

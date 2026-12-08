@@ -22,6 +22,7 @@
 #include "game/game.h"
 #include "game/railedit.h"  // (2.4, lane t)
 #include "net/online.h"
+#include "ui/photoviewer.h"  // 2.4 (lane p)
 #include "game/drillplay.h"
 #include "game/beamplay.h"
 #include "game/timedtransit.h"
@@ -740,6 +741,11 @@ void Game::continueDrive() {
 
 int Game::backPressed() {
   // (what the phone's step back did, for the page: platform/web/library_fahrsim.js asks here)
+  // 2.4 (lane p): a photo over the map closes first
+  if (state == "map" && online && online->viewer && !online->viewer->closed()) {
+    online->viewer->close();
+    return 1;
+  }
   if (state == "map") {
     closeMap();
     return state == "menu" ? 2 : 1;

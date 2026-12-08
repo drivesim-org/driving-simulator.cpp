@@ -5,6 +5,7 @@
 
 #include "core/js.h"
 #include "ui/editor/icons.h"
+#include "world/lanes.h"
 
 namespace fs::ed {
 
@@ -69,6 +70,12 @@ dom::El ProgrammePanel::strip(const ProgrammeView& v, const Thing& signal) {
       // (the icon points up: turned to where the approach lies, seen from the junction with north up)
       dir.style("transform", "rotate(" + jsNumberText(std::round(a.bearing)) + "deg)");
       name.append(dir);
+      // (2.4, N5: an arrow signal of its own – the turn it is for)
+      if (a.turn >= 0) {
+        const dom::El way = icon(a.turn == TURN_LEFT ? "turnLeft" : a.turn == TURN_RIGHT ? "turnRight" : "turnStraight");
+        way.addClass("ed-sig-turn");
+        name.append(way);
+      }
       if (!a.road.empty() && roads.find(a.road) == std::string::npos) roads += (roads.empty() ? "" : ", ") + a.road;
     }
     if (!roads.empty()) name.title(roads);
@@ -241,6 +248,45 @@ void ProgrammePanel::draw(const dom::El& into, const Thing& signal) {
     }
     row.append(set);
     into.append(row);
+  }
+
+  // --- 2.4 (N5): arrow signals per turn – for each approach, the turns it can have a light of its own for ---
+  if (const World* w = ed.world().world) {
+    bool head = false;
+    for (const SignalArm& a : signalArms(*w, signal.ref.n)) {
+      if (a.turn >= 0 || a.node < 0 || a.arm < 0) continue;
+      const Node* n = w->nodes[a.node];
+      if (!n || static_cast<size_t>(a.arm) >= n->arms.size()) continue;
+      const Arm& arm = *n->arms[static_cast<size_t>(a.arm)];
+      const int ways = turnsWithSignal(*w, arm);
+      if (!ways) continue;
+      if (!head) {
+        into.append(el("h4", "", t("ed.sig.turns")));
+        into.append(el("p", "ed-muted ed-sig-turns-hint", t("ed.sig.turnsHint")));
+        head = true;
+      }
+      const dom::El row = el("div", "ed-row ed-sig-turns");
+      row.dataset("node", std::to_string(a.node));
+      row.dataset("arm", std::to_string(a.arm));
+      const dom::El name = el("label", "ed-sig-name");
+      const dom::El dir = icon("up");
+      dir.style("transform", "rotate(" + jsNumberText(std::round(a.bearing)) + "deg)");
+      name.append(dir, el("span", "", a.road.empty() ? std::to_string(a.group + 1) : a.road));
+      row.append(name);
+      const dom::El set = el("div", "ed-choices");
+      for (const int turn : {static_cast<int>(TURN_LEFT), static_cast<int>(TURN_STRAIGHT), static_cast<int>(TURN_RIGHT)}) {
+        if (!(ways & (1 << turn))) continue;
+        const bool is = arm.turnLamp[turn] >= 0;
+        const int node = a.node, which = a.arm;
+        const dom::El b = iconButton(std::string("ed-choice ed-sig-turn-btn") + (is ? " on" : ""), turn == TURN_LEFT ? "turnLeft" : turn == TURN_RIGHT ? "turnRight" : "turnStraight",
+                                     t("ed.sig.turn." + std::to_string(turn)), "", [this, node, which, turn, is] { host.editor->setTurnSignal(node, which, turn, !is); });
+        b.dataset("turn", std::to_string(turn));
+        b.setAttribute("aria-pressed", is ? "true" : "false");
+        set.append(b);
+      }
+      row.append(set);
+      into.append(row);
+    }
   }
 
   // --- the pedestrians' button ---

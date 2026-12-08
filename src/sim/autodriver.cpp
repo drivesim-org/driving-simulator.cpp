@@ -258,7 +258,7 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
       // (amber: stop if that is still possible with normal braking – otherwise on, without dithering)
       // (the green arrow beside it lets the car go on if it turns right there)
       const Connector* on2 = routeFrom(route, l2);
-      const int sg2 = a2->sg < 0 || l2->to->sc < 0 || (on2 && on2->turn == TURN_RIGHT && signals.arrow(a2) == SIG_GREEN) ? static_cast<int>(SIG_GREEN) : signals.get(l2->to->sc, a2->sg);
+      const int sg2 = a2->sg < 0 || l2->to->sc < 0 || (on2 && on2->turn == TURN_RIGHT && signals.arrow(a2) == SIG_GREEN) ? static_cast<int>(SIG_GREEN) : signals.get(l2->to->sc, on2 ? a2->groupFor(on2->turn) : a2->sg);
       const bool red = sg2 == SIG_RED || sg2 == SIG_RED_AMBER || (sg2 == SIG_AMBER && (speed * speed) / (2 * jsMax(dStop - 2.5, 0.5)) < 3);
       // (a line the front of the car has only just reached still counts: the car is not in the junction yet)
       if (obey && dStop > -0.6 && l2->to->arms.size() > 2 && (red || a2->role == ROLE_STOP)) {
@@ -294,7 +294,11 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
       if (d < -0.5 || d > 70) continue;
       bool stop = false;
       if (c.sc) {
-        const int st = signals.get(*c.sc, c.g.value_or(0));
+        // (2.4, N5: a crossing of the junction ahead whose light is the approach's: the light of the turn taken there)
+        int grp = c.g.value_or(0);
+        const Connector* via = routeFrom(route, &l);
+        if (via && l.to && l.armTo && *c.sc == l.to->sc && grp == l.armTo->lamp) grp = l.armTo->groupFor(via->turn);
+        const int st = signals.get(*c.sc, grp);
         stop = st == SIG_RED || st == SIG_RED_AMBER || (st == SIG_AMBER && (speed * speed) / (2 * jsMax(d, 0.5)) < 3);
         if (stop) remark = "red";
       }
@@ -471,7 +475,8 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
       // the lights are out of order: the signs decide (said here; "stop" and "give way" follow where they apply)
       if (node.dark && distToLine < 50) remark = "lightsOut";
       if (obey && arm.sg >= 0 && node.sc >= 0) {
-        const int st = signals.get(node.sc, arm.sg);
+        // (2.4, N5: the light of the turn it takes – an arrow signal of its own, or the approach's)
+        const int st = signals.get(node.sc, arm.groupFor(next->turn));
         // the green arrow beside the light: turning right is allowed while it is lit, whatever the main light shows
         const int arrow = next->turn == TURN_RIGHT ? signals.arrow(&arm) : -1;
         if (arrow == SIG_GREEN) {

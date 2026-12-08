@@ -136,7 +136,7 @@ void Game::footFlyFrame() {
   if (!w) walkCtl.cancel();
   touchStick->frame(touch ? (walking ? StickUse("walk") : flying ? StickUse("fly") : std::nullopt) : std::nullopt);
   worldTap->frame();
-  // (later: tileVersionsFrame – game.ts:5210)
+  tileVersionsFrame();  // 2.4 (lane p)
 }
 
 /** The pedestrian lights of the roads that are loaded: their heads, and their poles in the way of whoever moves. */
@@ -642,6 +642,8 @@ void Game::frameStep(double now) {
     if (reality) reality->render(app.renderer, app.canvas);
   } else if (state == "map") {
     // the map covers the window: nothing of the world needs drawing
+    // 2.4 (lane p): … but a panorama of the photo viewer, opened from the map's photos, is drawn
+    if (online) online->renderViewer(app.renderer, app.canvas);
   }
   else if (haveCar && rp) {
     replayCamera();

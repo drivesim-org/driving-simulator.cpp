@@ -364,6 +364,10 @@ kbd {
 .hud .tile-versions:hover, .hud .tile-versions:focus-visible { border-color: var(--accent); outline: none; }
 .tile-versions-list { display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
 .tile-versions-list .btn { text-align: left; }
+/* 2.4 (lane p): the corner label is a finger's tap high; above the touch controls' row in touch mode */
+.hud .tile-versions { min-height: 44px; }
+.hud.touchmode .tile-versions { left: 3vw; bottom: calc(27vh + 64px); }
+.hud.touchmode .asset-progress { bottom: calc(27vh + 64px); }
 .hud .fps[hidden] { display: none; }
 .hud .tip { position: absolute; left: 50%; bottom: 82px; transform: translateX(-50%); background: rgba(0,0,0,.6); border-radius: 8px; padding: 6px 12px; font-size: 14px; white-space: nowrap; }
 /* bottom right: the bottom left corner is where the left door mirror is */
@@ -1192,6 +1196,12 @@ textarea.net-input { min-height: 0; resize: vertical; }
 .net-viewer-cap { position: absolute; left: 16px; right: 16px; bottom: 44px; color: #dfe6ee; font-size: 13px; text-align: center; }
 .net-viewer-bar { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; gap: 10px; justify-content: center; }
 .net-viewer-bar .btn { min-height: 36px; }
+/* 2.4 (lane p): the viewer of the port – its buttons a finger's tap high (the caption above them); a panorama is drawn
+   by the game on the canvas under the page, so the stage is see-through there (ui/photoviewer.h) */
+.net-viewer-bar .btn { min-height: 44px; }
+.net-viewer-cap { bottom: 58px; }
+.net-viewer-stage { bottom: 84px; }
+.overlay.net-viewer.pano { background: linear-gradient(to top, #05080c 0 84px, transparent 84px); }
 
 /* (2.1.3) why the surroundings do not come, and the ways on – under the loading screen's bar */
 .load-stuck { margin-top: 12px; }

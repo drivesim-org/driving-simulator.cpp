@@ -558,6 +558,18 @@ void panel() {
   // the same files again are not taken twice
   plat::native::wait(p.importFiles(files));
   assert(p.ownImages().size() == 3);
+  // 2.4 (lane p): a picture dropped onto the panel (a desktop browser) is taken over as a chosen one
+  {
+    const dom::El panel = root.querySelector(".overlay.reality");
+    const V dropped = jpeg({.width = 4000, .height = 3000});
+    assert(plat::native::dropOn(panel.handle(), {{"51.25563_9.41103_h180.jpg", dropped}}));
+    plat::native::drain();
+    assert(p.ownImages().size() == 4 && "the dropped one is there");
+    // (and again: the panel waits for the next drop)
+    assert(plat::native::dropOn(panel.handle(), {{"51.25564_9.41104_h0.jpg", jpeg({.width = 4000, .height = 3000})}}));
+    plat::native::drain();
+    assert(p.ownImages().size() == 5);
+  }
 
   // the map from above, and closing
   const std::vector<dom::El> ghost = root.querySelectorAll(".rv-side .buttons .btn.ghost");
@@ -566,8 +578,11 @@ void panel() {
   assert(aerial == 1);
   root.querySelector(".rv-head .btn").click();
   assert(closed == 1);
+  const dom::El gone = root.querySelector(".overlay.reality");
   p.close();
   assert(!p.isOpen() && !root.querySelector(".overlay.reality"));
+  plat::native::drain();
+  assert(!plat::native::dropOn(gone.handle(), {{"x.jpg", V()}}) && "a panel that went takes no drops");
 
   // the drawn test panorama: a 2:1 JPEG named after where it pretends to be
   const std::optional<plat::ChosenFile> test = makeTestPanorama(51.25529, 9.4111, 45);

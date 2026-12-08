@@ -12,6 +12,7 @@
 #include "render/carBody.h"
 #include "render/cyclist.h"
 #include "sim/hooks.h"
+#include "world/lanes.h"
 #include "world/types.h"
 
 namespace fs {
@@ -274,7 +275,7 @@ SignalRenderer::SignalRenderer(const World& world, const SignalSystem* signals) 
 }
 
 void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
-  for (const std::shared_ptr<InstancedMesh>& m : {housing_, housing_ ? lamps_ : nullptr, arrowHousing_, arrowLamps_}) {
+  for (const std::shared_ptr<InstancedMesh>& m : {housing_, housing_ ? lamps_ : nullptr, arrowHousing_, arrowLamps_, turnHousing_, turnLamps_}) {
     if (!m) continue;
     group->remove(m);
     m->geometry->dispose();
@@ -283,8 +284,12 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
   }
   arrowHousing_ = nullptr;
   arrowLamps_ = nullptr;
+  turnHousing_ = nullptr;
+  turnLamps_ = nullptr;
   heads_.clear();
   arrowHeads_.clear();
+  turnHeads_.clear();
+  std::vector<HeadSpot> turnSpots;
   poles.clear();
   PolySample tmp = newPolySample();
   std::vector<HeadSpot> placements;
@@ -313,7 +318,33 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
       // (the arrow for turning right hangs beside the head at the right-hand kerb)
       place(e, s, dir, node->sc, arm->lamp, 1, signals && signals->arrows.has(arm) ? arm : nullptr);
       const int lanesIn = arm->out ? e.lanesB : e.lanesF;
-      if (lanesIn >= 2 || e.lanesF == 0 || e.lanesB == 0) place(e, s, dir, node->sc, arm->lamp, -1);
+      const bool both = lanesIn >= 2 || e.lanesF == 0 || e.lanesB == 0;
+      if (both) place(e, s, dir, node->sc, arm->lamp, -1);
+      // (2.4, N5: an arrow signal of its own for a turn – a head of three arrow lamps beside each main head of the
+      // approach: the right turn's on its right, the left turn's on its left, straight on's left of that)
+      if (arm->turnLamps()) {
+        const size_t heads = both ? 2 : 1;
+        for (size_t h = 0; h < heads; h++) {
+          const HeadSpot main = placements[placements.size() - heads + h];
+          double left = 0.34;
+          for (const int t : {TURN_RIGHT, TURN_LEFT, TURN_STRAIGHT}) {
+            if (arm->turnLamp[t] < 0) continue;
+            // (seen from the approaching car, its right is the head's local −X: (cos yaw, −sin yaw) is local +X)
+            double side = -0.34;
+            if (t != TURN_RIGHT) {
+              side = left;
+              left += 0.34;
+            }
+            HeadSpot spot = main;
+            spot.x += side * std::cos(main.yaw);
+            spot.z -= side * std::sin(main.yaw);
+            spot.group = arm->turnLamp[t];
+            spot.arrow = nullptr;
+            spot.turn = t;
+            turnSpots.push_back(spot);
+          }
+        }
+      }
     }
   }
   for (const CrossingJson* c : world.crossings) {
@@ -328,6 +359,7 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
   }
 
   spots = placements;
+  spots.insert(spots.end(), turnSpots.begin(), turnSpots.end());
   const int n = static_cast<int>(placements.size());
   const GeometryPtr pole = cylinderGeometry(0.055, 0.065, 3.5, 8, 1, true);
   pole->translate(0, 1.75, 0);
@@ -376,6 +408,49 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
   lamps_->frustumCulled = false;
   housing_ = housing;
   group->add(housing, lamps_);
+
+  // ---- 2.4 (N5): the heads of arrow signals per turn – the main head's box without a pole, three arrow lamps ----
+  if (!turnSpots.empty()) {
+    std::vector<GeometryPtr> boxParts;
+    for (const GeometryPtr& indexed : {box, visor}) {
+      GeometryPtr g = indexed->toNonIndexed();
+      g->deleteAttribute("uv");
+      boxParts.push_back(g);
+    }
+    const GeometryPtr head = mergeGeometries(boxParts, false);
+    head->computeVertexNormals();
+    const int count = static_cast<int>(turnSpots.size());
+    const std::shared_ptr<InstancedMesh> turnHousing = make<InstancedMesh>(head, lambert({.color = Color(0x1d2022)}), count);
+    // (the arrow a little larger than the green arrow's: it fills the lens of a full head)
+    const GeometryPtr arrowLens = arrowShape();
+    arrowLens->scale(1.1, 1.1, 1);
+    const std::shared_ptr<InstancedMesh> turnLamps = make<InstancedMesh>(arrowLens, basic({.color = Color(0xffffff), .fog = true}), count * 3);
+    const Vector3 ahead(0, 0, 1);
+    for (int i = 0; i < count; i++) {
+      const HeadSpot& p = turnSpots[static_cast<size_t>(i)];
+      q.setFromAxisAngle(up, p.yaw);
+      m4.compose(Vector3(p.x, p.y - 0.25, p.z), q, Vector3(1, 1, 1));
+      turnHousing->setMatrixAt(i, m4);
+      // (the shape points along +X; turned round to face the car it points to the car's right – left: half a turn
+      // more about its own axis, straight on: a quarter, up)
+      const double spin = p.turn == TURN_LEFT ? PI : p.turn == TURN_STRAIGHT ? PI / 2 : 0;
+      const Quaternion ql = q.clone().multiply(Quaternion().setFromAxisAngle(up, PI)).multiply(Quaternion().setFromAxisAngle(ahead, spin));
+      for (int k = 0; k < 3; k++) {
+        off.set(0, 3.0 + 0.29 - k * 0.29 - 0.25, -0.095).applyQuaternion(q);
+        m4.compose(Vector3(p.x + off.x, p.y + off.y, p.z + off.z), ql, Vector3(1, 1, 1));
+        turnLamps->setMatrixAt(i * 3 + k, m4);
+        turnLamps->setColorAt(i * 3 + k, dark);
+      }
+      turnHeads_.push_back({p.controller, p.group, i * 3, -1});
+    }
+    turnHousing->instanceMatrix->needsUpdate();
+    turnLamps->instanceMatrix->needsUpdate();
+    turnHousing->frustumCulled = false;
+    turnLamps->frustumCulled = false;
+    turnHousing_ = turnHousing;
+    turnLamps_ = turnLamps;
+    group->add(turnHousing, turnLamps);
+  }
 
   // ---- the green arrows: a smaller head with two arrow lamps (amber, green) on the kerb side of the main one ----
   std::vector<HeadSpot> withArrow;
@@ -436,6 +511,21 @@ void SignalRenderer::update(const SignalSystem& signals) {
     lamps_->setColorAt(h.lamp + 2, st == SIG_GREEN ? green : dark);
   }
   if (changed && lamps_->instanceColor) lamps_->instanceColor->needsUpdate();
+  // (2.4, N5: the arrow signals per turn, as the main heads)
+  if (turnLamps_) {
+    changed = false;
+    for (Head& h : turnHeads_) {
+      int st = signals.get(h.controller, h.group);
+      if (st == SIG_FLASH && !flash) st = -1;
+      if (st == h.state) continue;
+      h.state = st;
+      changed = true;
+      turnLamps_->setColorAt(h.lamp, st == SIG_RED || st == SIG_RED_AMBER ? red : dark);
+      turnLamps_->setColorAt(h.lamp + 1, st == SIG_AMBER || st == SIG_RED_AMBER || st == SIG_FLASH ? amber : dark);
+      turnLamps_->setColorAt(h.lamp + 2, st == SIG_GREEN ? green : dark);
+    }
+    if (changed && turnLamps_->instanceColor) turnLamps_->instanceColor->needsUpdate();
+  }
   if (!arrowLamps_) return;
   changed = false;
   for (ArrowHead& h : arrowHeads_) {
@@ -447,6 +537,13 @@ void SignalRenderer::update(const SignalSystem& signals) {
     arrowLamps_->setColorAt(h.lamp + 1, st == SIG_GREEN ? green : dark);
   }
   if (changed && arrowLamps_->instanceColor) arrowLamps_->instanceColor->needsUpdate();
+}
+
+int SignalRenderer::turnLampColour(size_t i, int k) const {
+  if (!turnLamps_ || i >= turnHeads_.size()) return -1;
+  Color c;
+  turnLamps_->getColorAt(turnHeads_[i].lamp + k, c);
+  return static_cast<int>(c.getHex());
 }
 
 }  // namespace fs

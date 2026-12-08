@@ -2663,5 +2663,9 @@
 "qVeryLow":"Velmi nízká",
 "v.laneArrow.title":"Odbočení proti šipkám v pruhu",
 "v.laneArrow.why":"Šipky vyznačené v jízdních pruzích jsou závazné: před křižovatkou se zařaďte do pruhu, jehož šipka ukazuje vaším směrem.",
-"version.original":"Verze před 2.0.0 jsou původní hra (TypeScript) a hrají se na jejím vlastním webu."
+"v.solidLane.title":"Změna pruhu přes plnou čáru",
+"v.solidLane.why":"Plnou čáru mezi dvěma pruhy téhož směru nelze přejet: zůstaňte ve svém pruhu, dokud čára opět nebude přerušovaná.",
+"version.original":"Verze před 2.0.0 jsou původní hra (TypeScript) a hrají se na jejím vlastním webu.",
+"net.pickFile":"Vybrat obrázek …",
+"devMap.part":"Stahuje se část mapy"
 }

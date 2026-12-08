@@ -92,7 +92,7 @@ Json roadRecord(const Edge& e) {
   r.set("md", Json(e.median));
   r.set("xl", sideRecord(e.xl));
   r.set("xr", sideRecord(e.xr));
-  for (int bit : {EF_URBAN, EF_LIT, EF_SOLID_CENTER, EF_MARKED, EF_EDGE_LINES}) r.set("f&" + std::to_string(bit), Json((e.flags & bit) != 0 ? 1 : 0));
+  for (int bit : {EF_URBAN, EF_LIT, EF_SOLID_CENTER, EF_MARKED, EF_EDGE_LINES, EF_SOLID_LANES}) r.set("f&" + std::to_string(bit), Json((e.flags & bit) != 0 ? 1 : 0));
   for (int bit : {NO_ALL, NO_MOTOR, NO_HGV, NO_BUS, NO_BICYCLE, NO_PEDESTRIAN}) r.set("no&" + std::to_string(bit), Json((e.no & bit) != 0 ? 1 : 0));
   r.set("dir", Json(direction(e.lanesF, e.lanesB)));
   r.set("closed", Json((e.no & NO_ALL) != 0 ? 1 : 0));

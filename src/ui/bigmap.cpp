@@ -2214,4 +2214,13 @@ void BigMap::showForeignSpot(const Region& r, const OverviewSpot& at) {
   redraw();
 }
 
+// 2.4 (lane p)
+void BigMap::setHidden(bool hidden) {
+  if (node) node.hidden(hidden);
+}
+
+void BigMap::photosCame() {
+  if (node) redraw();
+}
+
 }  // namespace fs

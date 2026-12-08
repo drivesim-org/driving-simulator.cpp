@@ -435,7 +435,8 @@ Connector* Traffic::nextFor(BusOnLine* on, Lane& lane, TrafficCar* car) {
       }
     }
     if (best) return best;
-    Lane* other = car ? laneTowards(lane, ahead_) : nullptr;
+    // (2.4: no moving over to another lane across a solid line between them)
+    Lane* other = car && !(lane.edge->flags & EF_SOLID_LANES) ? laneTowards(lane, ahead_) : nullptr;
     if (car && other) {
       car->merge = other;
       return nullptr;
@@ -1402,7 +1403,8 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
     if (next && (node.arms.size() > 2 || next->conflicts.size() > 0) && distToLine < 70) {
       bool mustStop = false;
       if (arm.sg >= 0 && node.sc >= 0) {
-        const int st = signals.get(node.sc, arm.sg);
+        // (2.4, N5: the light of its turn – an arrow signal of its own, or the approach's)
+        const int st = signals.get(node.sc, arm.groupFor(next->turn));
         // the green arrow beside the light: whoever turns right may go while it is lit
         const int arrow = next->turn == TURN_RIGHT ? signals.arrow(&arm) : -1;
         if (arrow == SIG_GREEN) {
@@ -1469,7 +1471,10 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
       if (d < -2 || d > 60) continue;
       bool stop = false;
       if (x.k == XING_SIGNAL && x.sc) {
-        const int st = signals.get(*x.sc, x.g.value_or(0));
+        // (2.4, N5: a crossing of the junction ahead whose light is the approach's: the light of the turn taken there)
+        int grp = x.g.value_or(0);
+        if (car.next && lane->to && lane->armTo && *x.sc == lane->to->sc && grp == lane->armTo->lamp) grp = lane->armTo->groupFor(car.next->turn);
+        const int st = signals.get(*x.sc, grp);
         stop = st == SIG_RED || st == SIG_RED_AMBER || (st == SIG_AMBER && (car.v * car.v) / (2 * jsMax(d, 0.5)) < 3.2 && d > 0);
       } else if (x.k == XING_ZEBRA) {
         for (const Pedestrian* p : peds())
@@ -1611,7 +1616,14 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   car.braking = acc < -0.5 || (car.v < 0.2 && stopDist < 3);
   car.v = jsMax(0, car.v + acc * dt);
   if (car.v < 0.05 && acc <= 0) car.v = 0;
-  car.stuck = car.v < 0.1 ? car.stuck + dt : 0;
+  // (2.4, N5: waiting before an approach with arrow signals of its own – whose cycle is longer by their phases – for
+  // the red of its turn is not being stuck)
+  bool redArrow = false;
+  if (car.lane && car.next && car.lane->armTo && car.lane->armTo->turnLamps() && car.lane->to && car.lane->to->sc >= 0) {
+    const int st = signals.get(car.lane->to->sc, car.lane->armTo->groupFor(car.next->turn));
+    redArrow = st == SIG_RED || st == SIG_RED_AMBER;
+  }
+  car.stuck = car.v < 0.1 && !redArrow ? car.stuck + dt : 0;
   const double ds = car.v * dt;
   car.wheelSpin += ds / 0.31;
   if (car.past) pastBlocks.slide(car, ds, dt);
@@ -1794,7 +1806,8 @@ bool Traffic::wayOnFree(TrafficCar& car, Lane& lane, double dist, const PlayerSt
   const Node& node = *lane.to;
   const Arm& arm = *lane.armTo;
   if (arm.sg >= 0 && node.sc >= 0) {
-    const int st = signals.get(node.sc, arm.sg);
+    // (2.4, N5: the light of the turn it takes there)
+    const int st = signals.get(node.sc, car.next && car.next->from == &lane ? arm.groupFor(car.next->turn) : arm.sg);
     if (st == SIG_RED || st == SIG_RED_AMBER || st == SIG_AMBER) return false;
   }
   for (Connector* c : lane.out) {

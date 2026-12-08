@@ -2663,5 +2663,9 @@
 "qVeryLow":"Vrlo niska",
 "v.laneArrow.title":"Skretanje suprotno strelicama traka",
 "v.laneArrow.why":"Strelice na prometnim trakovima obvezuju: prije raskrižja svrstajte se u trak čija strelica pokazuje vaš smjer.",
-"version.original":"Verzije prije 2.0.0 izvorna su igra (TypeScript) i igraju se na njezinoj vlastitoj web-stranici."
+"v.solidLane.title":"Promjena trake preko pune crte",
+"v.solidLane.why":"Punu crtu između dviju traka istog smjera ne smijete prijeći: ostanite u svojoj traci dok crta ponovno ne postane isprekidana.",
+"version.original":"Verzije prije 2.0.0 izvorna su igra (TypeScript) i igraju se na njezinoj vlastitoj web-stranici.",
+"net.pickFile":"Odaberi sliku…",
+"devMap.part":"Preuzimanje dijela karte"
 }

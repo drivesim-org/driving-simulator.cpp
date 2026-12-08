@@ -13,8 +13,8 @@
  * Everything here works on the record as JSON (the patch's language): a change is a new value of
  * `phases` (or of another member), written by the editor as one `set` on the controller.
  *
- * Signal groups are per approach today.  Separate arrow signals per turn (slice N5) will be
- * further groups of the same list – nothing here counts on a group being an approach.
+ * Signal groups are per approach, and (2.4, N5) per turn where an approach has an arrow signal of its
+ * own: a further group of the same list – nothing here counts on a group being an approach.
  */
 #pragma once
 
@@ -110,7 +110,35 @@ struct SignalArm {
   std::string road;
   double bearing = 0;
   int node = -1;
+  /** 2.4 (N5): an arrow signal of its own – the turn it is for (0 straight on, 1 left, 2 right), -1 the approach's main light; `arm` its place in the junction's list */
+  int turn = -1;
+  int arm = -1;
 };
+/** (with the arrow signals per turn: an approach with one is listed once more for each, with its group and turn) */
 std::vector<SignalArm> signalArms(const World& world, int controller);
+
+// --- 2.4 (N5): separate arrow signals per turn ---------------------------------------------------------------------
+/**
+ * An approach may have an arrow signal of its own for a turn (left, right, straight on): a further group of its
+ * controller, `tg` of the arm in the junction's record (ArmJson.tg – the group for straight on, left, right; −1 the
+ * arm's own `g`).  Who turns there goes by that light only – the traffic, the autopilot, the rule monitor –, and
+ * where it is never green together with the group of a way it crosses, nobody has to give way there
+ * (world/lanes.cpp `yields`).
+ *
+ * `withTurnGroup`: the programme with such a group – number `into`: `groups` adds one, a smaller one is a group
+ * nobody uses (`freeGroup`) – red in every phase
+ * there is, and a phase of its own put in before the approach's own group `own` begins its green – red and amber
+ * 1 s, green `green` s, amber 3 s, red for all 2 s, everybody else red then (as in the phase before, which at a
+ * junction the map's build made is red for all).  The phases' letters are spelled out for every group.
+ * `withoutGroup`: group `g` taken away – the last group: its letters go; another one: it is red everywhere (unused –
+ * `freeGroup` finds it for the next arrow, the groups of the others keep their numbers) –, and the phases that are
+ * then red for all after one that is red for all too are left out (so the cycle is what it was before the arrow).
+ */
+std::vector<Phase> withTurnGroup(const std::vector<Phase>& phases, int groups, int own, int into, double green = 8);
+std::vector<Phase> withoutGroup(const std::vector<Phase>& phases, int groups, int g);
+/** The group an arrow signal can take at a controller: one no approach and no crossing uses and that is red in every phase, else `groups` (a new one). */
+int freeGroup(const World& world, int controller, const std::vector<Phase>& phases, int groups);
+/** The turns an approach can have an arrow signal for (bits 1 << TURN: straight on, left, right – editor/tools/turns.h TURN_BIT_*): the ways there are from it (`armWays`), at a junction with lights of more than two arms. */
+int turnsWithSignal(const World& world, const Arm& arm);
 
 }  // namespace fs::ed

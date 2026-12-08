@@ -49,6 +49,17 @@ struct Arm {
   int sg = -1;
   /** the group of the light that stands at this approach (it stands there when it is out of order, too); -1: none */
   int lamp = -1;
+  // --- 2.4 (N5, the world editor): separate arrow signals per turn (ArmJson.tg) ---
+  /** the group of the arrow signal for each turn from this approach (index TURN: straight, left, right, U-turn), -1: the arm's own; `turnLamp` the lights that stand there, `turnSg` those that rule (-1 while the lights are out) */
+  int turnLamp[4] = {-1, -1, -1, -1};
+  int turnSg[4] = {-1, -1, -1, -1};
+  /** the group that rules who takes turn `turn` (TURN) from here: its arrow signal's, else the approach's own (-1: none) */
+  int groupFor(int turn) const { return turn >= 0 && turn < 4 && turnSg[turn] >= 0 ? turnSg[turn] : sg; }
+  /** … and the light that stands for it */
+  int lampFor(int turn) const { return turn >= 0 && turn < 4 && turnLamp[turn] >= 0 ? turnLamp[turn] : lamp; }
+  /** has the approach an arrow signal of its own for a turn? */
+  bool turnLamps() const { return turnLamp[0] >= 0 || turnLamp[1] >= 0 || turnLamp[2] >= 0 || turnLamp[3] >= 0; }
+  // --- 2.4 (N5): end ---
   /** stop/yield line distance from the node */
   double stopS = 0;
   /** 2.2: … as the junction's record says it (ArmJson.sl – a mapped line, light or crossing; 0: none): `stopS` is this or the cut, whichever is further */
@@ -67,6 +78,9 @@ struct Arm {
   /** true if vehicles can leave the node on this arm */
   bool isExit = false;
 };
+
+/** 2.4 (N5): an approach as its junction's record writes it (ArmJson: road, role, group, stop line, the groups of its arrow signals per turn) */
+ArmJson armRecord(const Arm& a);
 
 struct Edge {
   int id = 0;

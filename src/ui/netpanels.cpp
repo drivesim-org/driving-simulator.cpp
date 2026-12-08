@@ -2,6 +2,9 @@
 // Origin: src/ui/netpanels.ts @ v1.7.7
 #include "ui/netpanels.h"
 
+#include <cmath>
+#include <cstdio>
+#include <ctime>
 #include <memory>
 #include <optional>
 
@@ -15,6 +18,9 @@
 #include "platform/plat.h"
 #include "ui/closex.h"
 #include "ui/hud_parts.h"
+#include "ui/photoviewer.h"  // 2.4 (lane p)
+#include "geo/utm.h"
+#include "net/images.h"
 
 namespace fs::net {
 
@@ -276,6 +282,19 @@ void signedIn(const AccountP& st, const El& p) {
     p.append(el("p", s.lastError.empty() ? "note" : "note warn", !s.lastError.empty() ? on.t("net.syncFailed") : on.t("net.synced", {{"time", when}})));
     p.append(el("p", "note", on.t("net.syncNote")));
     p.append(button(on.t("net.syncNow"), [st] { act(st, st->on->sync.sync()); }, "btn ghost"));
+  }
+  // photos (2.4, lane p)
+  if (c.has("images")) {
+    p.append(el("h2", "", on.t("net.photos")));
+    p.append(button(
+        on.t("net.upload"),
+        [st] {
+          Online* on = st->on;
+          on->redraw = nullptr;
+          std::function<void()> back = st->back;
+          showUpload(*on, [on, back] { showAccount(*on, back); });
+        },
+        "btn ghost"));
   }
   if (me.admin) {
     p.append(el("h2", "", on.t("net.admin")));
@@ -845,6 +864,330 @@ void drawTogether(const TogetherP& st) {
   on.host.show(f.o);
 }
 
+// ------------------------------------------------------------------ uploading a picture (2.4, lane p)
+
+struct UploadPanel {
+  Online* on = nullptr;
+  std::function<void()> back;
+  std::optional<plat::ChosenFile> file;
+  Bytes thumb;
+  std::string thumbUrl;
+  double width = 0, height = 0;
+  ImageKind kind = "photo";
+  double lat = JS_NAN, lon = JS_NAN;
+  /** 'exif' | 'game' | 'map' | '' */
+  std::string from;
+  std::string heading;
+  std::string taken;
+  std::string title;
+  std::string visibility = "private";
+  std::string note;
+  bool busy = false;
+  bool uploaded = false;
+};
+using UploadP = std::shared_ptr<UploadPanel>;
+
+void drawUpload(const UploadP& st);
+
+void fromGame(const UploadP& st) {
+  const std::optional<OnlineHost::Where> w = st->on->host.where ? st->on->host.where() : std::nullopt;
+  if (!w) return;
+  const auto [lat, lon] = worldToLatLon(w->x, w->z);
+  st->lat = lat;
+  st->lon = lon;
+  st->from = "game";
+  // (yaw 0 = north, positive to the left; a compass counts clockwise)
+  st->heading = jsStr(jsRound(std::fmod(std::fmod((-w->yaw * 180) / M_PI, 360.0) + 360, 360.0)));
+}
+
+/** an ISO time of milliseconds since 1970 (Date.toISOString) */
+std::string isoOf(double ms) {
+  const time_t secs = static_cast<time_t>(std::floor(ms / 1000));
+  std::tm tm{};
+#ifdef _WIN32
+  gmtime_s(&tm, &secs);
+#else
+  gmtime_r(&secs, &tm);
+#endif
+  char buf[40];
+  std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec,
+                static_cast<int>(ms - std::floor(ms / 1000) * 1000));
+  return buf;
+}
+
+/** the type of a picked file: what the device said, else by its bytes */
+std::string typeOf(const plat::ChosenFile& f) {
+  if (!f.type.empty()) return f.type;
+  return sniffImageType(f.bytes);
+}
+
+Task<void> pickUploadFile(UploadP st) {
+  std::string accept;
+  for (const std::string& t : IMAGE_TYPES) accept += (accept.empty() ? "" : ",") + t;
+  std::vector<plat::ChosenFile> files = co_await plat::pickFiles(accept, false, 512 * 1024, R"(\.(jpe?g|png|webp)$)");
+  if (files.empty()) co_return;
+  plat::ChosenFile f = std::move(files[0]);
+  st->note = "";
+  st->uploaded = false;
+  // (a big one came only in part: the rest of it, for the upload)
+  if (static_cast<double>(f.bytes.size()) < f.size && f.size < 512 * 1024 * 1024.0) {
+    if (std::optional<Bytes> whole = co_await plat::readChosen(f.url, 0, f.size)) f.bytes = std::move(*whole);
+  }
+  f.type = typeOf(f);
+  st->file = f;
+  if (std::find(IMAGE_TYPES.begin(), IMAGE_TYPES.end(), f.type) == IMAGE_TYPES.end()) {
+    st->note = st->on->t("net.imgBadType");
+    drawUpload(st);
+    co_return;
+  }
+  st->busy = true;
+  drawUpload(st);
+  const ImageMeta meta = fileMeta(f.bytes);
+  const Thumb th = co_await makeThumb(f.url, 384);
+  st->thumb = th.thumb;
+  st->thumbUrl = th.thumb.empty() ? "" : dataUrl("image/jpeg", th.thumb);
+  st->width = th.width ? th.width : meta.width;
+  st->height = th.height ? th.height : meta.height;
+  ImageMeta shape = meta;
+  shape.width = st->width;
+  shape.height = st->height;
+  st->kind = kindOf(shape);
+  if (std::isfinite(meta.lat) && std::isfinite(meta.lon)) {
+    st->lat = meta.lat;
+    st->lon = meta.lon;
+    st->from = "exif";
+  } else if (st->from.empty()) fromGame(st);
+  if (std::isfinite(meta.heading)) st->heading = jsStr(jsRound(meta.heading));
+  st->taken = std::isfinite(meta.time) ? isoOf(meta.time) : "";
+  if (st->title.empty()) {
+    std::string name = f.name;
+    if (const size_t slash = name.find_last_of("/\\"); slash != std::string::npos) name = name.substr(slash + 1);
+    if (const size_t dot = name.rfind('.'); dot != std::string::npos && dot > 0) name = name.substr(0, dot);
+    st->title = name.substr(0, 120);
+  }
+  st->busy = false;
+  drawUpload(st);
+}
+
+Task<void> uploadJob(UploadP st, UploadMeta meta) {
+  Online& on = *st->on;
+  std::exception_ptr failed;
+  std::optional<ServerImage> img;
+  try {
+    img = co_await uploadImage(on.client, st->file->bytes, st->file->name, st->file->type, meta, st->thumb);
+  } catch (...) {
+    failed = std::current_exception();
+  }
+  if (failed) st->note = errorText(on, failed);
+  else {
+    if (img) on.images.add(*img);
+    st->file.reset();
+    st->thumb.clear();
+    st->thumbUrl = "";
+    st->title = "";
+    st->note = on.t("net.uploaded");
+    st->uploaded = true;
+  }
+  st->busy = false;
+  drawUpload(st);
+}
+
+void drawUpload(const UploadP& st) {
+  Online& on = *st->on;
+  const auto leave = [st] { st->back(); };
+  Frame f = frame(on, on.t("net.upload"), leave);
+  const El& p = f.p;
+  p.append(el("p", "note", on.t("net.uploadNote")));
+  // (the port's: a button that opens the device's file dialog – the original's <input type="file">)
+  const El pick = button(on.t("net.pickFile"), [st] {
+    if (!st->busy) pickUploadFile(st).detach();
+  }, "btn ghost net-file");
+  p.append(row(on.t("net.file"), {pick}));
+  if (st->file) {
+    const plat::ChosenFile& file = *st->file;
+    if (!st->thumbUrl.empty()) {
+      El img = el("img", "net-thumb");
+      img.src(st->thumbUrl);
+      img.setAttribute("alt", "");
+      p.append(img);
+    }
+    std::string name = file.name;
+    if (const size_t slash = name.find_last_of("/\\"); slash != std::string::npos) name = name.substr(slash + 1);
+    p.append(el("p", "note", name + " · " + toFixed(file.size / 1048576, 1) + " MB" + (st->width ? " · " + jsStr(st->width) + "×" + jsStr(st->height) : "")));
+    // photo or panorama
+    El kind = el("select");
+    for (const char* k : {"photo", "pano360"}) {
+      El op = el("option", "", on.t(std::string(k) == "photo" ? "net.kindPhoto" : "net.kindPano"));
+      op.value(k);
+      kind.append(op);
+    }
+    kind.value(st->kind);
+    kind.on("change", [st, kind] {
+      st->kind = kind.value();
+      drawUpload(st);
+    });
+    p.append(row(on.t("net.kind"), {kind}));
+    // where
+    const std::string where = std::isfinite(st->lat) ? toFixed(st->lat, 5) + ", " + toFixed(st->lon, 5) + " (" + on.t("net.from." + (st->from.empty() ? std::string("game") : st->from)) + ")" : on.t("net.noPlace");
+    p.append(row(on.t("net.place"), {el("span", "", where)}));
+    El places = el("div", "buttons");
+    if (on.host.where && on.host.where()) places.append(button(on.t("net.placeGame"), [st] {
+      fromGame(st);
+      drawUpload(st);
+    }, "btn ghost small"));
+    if (on.host.pickOnMap)
+      places.append(button(on.t("net.placeMap"), [st] {
+        st->on->host.pickOnMap([st](double x, double z) {
+          const auto [lat, lon] = worldToLatLon(x, z);
+          st->lat = lat;
+          st->lon = lon;
+          st->from = "map";
+          drawUpload(st);
+        });
+      }, "btn ghost small"));
+    p.append(places);
+    const El hd = input(st->heading, "0 … 359", "number");
+    hd.set("min", "0");
+    hd.set("max", "359");
+    hd.on("input", [st, hd] { st->heading = hd.value(); });
+    if (st->kind == "photo") p.append(row(on.t("net.heading"), {hd}));
+    const El title = input(st->title, on.t("net.titlePlaceholder"));
+    title.set("maxLength", 120);
+    title.on("input", [st, title] { st->title = title.value(); });
+    p.append(row(on.t("net.title"), {title}));
+    El vis = el("select");
+    for (const char* v : {"private", "public"}) {
+      El op = el("option", "", on.t(std::string(v) == "private" ? "net.private" : "net.public"));
+      op.value(v);
+      vis.append(op);
+    }
+    vis.value(st->visibility);
+    vis.on("change", [st, vis] { st->visibility = vis.value(); });
+    p.append(row(on.t("net.visibility"), {vis}), el("p", "note", on.t("net.visibilityNote")));
+    p.append(button(on.t(st->busy ? "net.uploading" : "net.uploadGo"), [st] {
+      if (st->busy || !st->file) return;
+      Online& on = *st->on;
+      ServerClient& c = on.client;
+      const std::string hs = trim(st->heading);
+      const double h = hs.empty() ? JS_NAN : jsNumber(hs);
+      if (!hs.empty() && !(h >= 0 && h < 360)) {
+        st->note = on.t("net.errHeading");
+        drawUpload(st);
+        return;
+      }
+      UploadMeta meta;
+      meta.lat = st->lat;
+      meta.lon = st->lon;
+      meta.kind = st->kind;
+      meta.visibility = st->visibility;
+      meta.title = trim(st->title);
+      meta.taken = st->taken;
+      meta.heading = st->kind == "photo" && std::isfinite(h) ? h : JS_NAN;
+      const double maxBytes = c.info && c.info->limits.count("imageBytes") ? c.info->limits.at("imageBytes") : 0;
+      const std::string bad = checkUpload(st->file->type, st->file->size, meta, maxBytes, st->width, st->height);
+      if (!bad.empty()) {
+        st->note = on.t(bad, {{"mb", jsStr(jsRound(maxBytes / 1048576))}});
+        drawUpload(st);
+        return;
+      }
+      if (st->kind == "pano360" && !c.has("images360")) {
+        st->note = on.t("net.noPanos");
+        drawUpload(st);
+        return;
+      }
+      st->busy = true;
+      st->note = "";
+      drawUpload(st);
+      uploadJob(st, meta).detach();
+    }));
+  }
+  if (!st->note.empty()) p.append(el("p", st->uploaded ? "note" : "note warn", st->note));
+  El b = el("div", "buttons");
+  b.append(button(on.t("back"), leave));
+  p.append(b);
+  on.host.show(f.o);
+}
+
+}  // namespace
+
+void showUpload(Online& on, std::function<void()> back) {
+  auto st = std::make_shared<UploadPanel>();
+  st->on = &on;
+  st->back = std::move(back);
+  drawUpload(st);
+}
+
+void showImage(Online& on, const ServerImage& img, std::function<void()> back) {
+  [](Online* on, ServerImage img, std::function<void()> back) -> Task<void> {
+    std::string url;
+    std::exception_ptr failed;
+    try {
+      url = co_await on->urls.url(img, "file");
+    } catch (...) {
+      failed = std::current_exception();
+    }
+    if (failed) {
+      // (the port's: the original's alert() – a line in the HUD)
+      if (on->host.message) on->host.message(errorText(*on, failed), "");
+      co_return;
+    }
+    ServerClient& c = on->client;
+    const bool mine = c.me && (c.me->id == img.owner || c.me->admin);
+    std::string when;
+    if (!img.taken.empty()) {
+      const double ms = parseDateMs(img.taken);
+      if (std::isfinite(ms)) {
+        plat::DateTimeFormat f;
+        f.dateStyle = "medium";
+        when = plat::formatDate(ms, localeOf(on->host.settings->lang), f);
+      }
+    }
+    std::string caption;
+    for (const std::string& part : {img.title, img.ownerName.empty() ? std::string() : on->t("net.photoBy", {{"name", img.ownerName}}), when,
+                                    img.visibility == "private" ? on->t("net.private") : std::string()})
+      if (!part.empty()) caption += (caption.empty() ? "" : " · ") + part;
+    ViewerOptions o;
+    o.url = url;
+    o.pano = img.kind == "pano360";
+    o.heading = img.heading;
+    o.caption = caption;
+    o.closeLabel = on->t("back");
+    o.gyroLabel = on->t("net.gyro");
+    o.deleteLabel = on->t("net.deleteImage");
+    o.maxTexture = on->host.maxTexture;
+    o.cover = on->host.cover;
+    o.onClose = back;
+    if (mine) {
+      const std::string id = img.id;
+      o.onDelete = [on, id, back] {
+        if (!plat::confirm(on->t("net.deleteImageAsk"))) return;
+        [](Online* on, std::string id, std::function<void()> back) -> Task<void> {
+          std::exception_ptr failed;
+          try {
+            co_await deleteImage(on->client, id);
+          } catch (...) {
+            failed = std::current_exception();
+          }
+          if (failed) {
+            if (on->host.message) on->host.message(errorText(*on, failed), "");
+            co_return;
+          }
+          on->images.remove(id);
+          on->urls.forget(id);
+          if (on->viewer) on->viewer->close();
+          if (back) back();
+        }(on, id, back)
+            .detach();
+      };
+    }
+    if (on->viewer) on->viewer->close();
+    on->viewer = std::make_unique<PhotoViewer>(std::move(o));
+    if (on->host.ui) on->host.ui.append(on->viewer->node);
+  }(&on, img, std::move(back))
+      .detach();
+}
+
+namespace {
 }  // namespace
 
 std::string gameLink(const std::string& base, const std::string& server, const std::vector<std::pair<std::string, std::string>>& extra) {

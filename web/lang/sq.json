@@ -2663,5 +2663,9 @@
 "qVeryLow":"Shumë e ulët",
 "v.laneArrow.title":"Ktheu në kundërshtim me shigjetat e korsisë",
 "v.laneArrow.why":"Shigjetat e lyera në korsi janë të detyrueshme: para kryqëzimit zini korsinë, shigjeta e së cilës tregon drejtimin tuaj.",
-"version.original":"Versionet para 2.0.0 janë loja origjinale (TypeScript) dhe luhen në faqen e saj të internetit."
+"v.solidLane.title":"Ndërroi korsinë mbi një vijë të plotë",
+"v.solidLane.why":"Një vijë e plotë midis dy korsive të të njëjtit drejtim nuk duhet kaluar: qëndroni në korsinë tuaj derisa vija të bëhet sërish e ndërprerë.",
+"version.original":"Versionet para 2.0.0 janë loja origjinale (TypeScript) dhe luhen në faqen e saj të internetit.",
+"net.pickFile":"Zgjidh një foto …",
+"devMap.part":"Po shkarkohet një pjesë e hartës"
 }

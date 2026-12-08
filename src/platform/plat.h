@@ -168,6 +168,16 @@ Task<std::vector<ChosenFile>> pickFiles(std::string accept, bool folder, int hea
  * Fewer at its end; none when there is no such file (any more) or it cannot be read.
  */
 Task<std::optional<Bytes>> readChosen(std::string url, double offset, double length);
+/**
+ * 2.4 (lane p, the reality view): the next files dropped onto the element `element` (dom::El::handle()) –
+ * a desktop browser's drag and drop; a dropped folder brings all in it.  As pickFiles: their first `head`
+ * bytes, or the whole file where `whole` matches its name.  None: the waiting was ended (stopDrops), or
+ * the host takes no drops.  The element accepts drops from the first call on.  Natively: what
+ * plat::native::dropOn hands over.
+ */
+Task<std::optional<std::vector<ChosenFile>>> dropFiles(int element, int head, std::string whole);
+/** End the waiting of dropFiles on that element (its task ends with none). */
+void stopDrops(int element);
 /** 2.4 (map packs): `navigator.storage.estimate()` – how much this site keeps in the device, and may keep (bytes); none: not said */
 struct StorageRoom {
   double usage = 0;

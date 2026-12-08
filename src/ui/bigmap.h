@@ -214,6 +214,10 @@ class BigMap {
   void showAllRegions();
   /** Show a region on the world and select it (its card opens); the loaded one: back into it.  (The map must be open.) */
   void showRegion(const std::string& id);
+  // 2.4 (lane p): the photo viewer's panorama is drawn under the page – the map steps aside meanwhile (hidden), and
+  // the players' photos that came are drawn at once (net/online.h)
+  void setHidden(bool hidden);
+  void photosCame();
   /** the region the player has selected on the map (null: none) */
   const Region* chosenRegion() const;
 
