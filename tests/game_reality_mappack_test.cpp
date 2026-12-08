@@ -36,6 +36,7 @@
 #include "platform/plat.h"
 #include "render/tiles.h"
 #include "world/grid.h"
+#include "world/loader.h"
 #include "world/mappack.h"
 #include "world/mappart.h"
 #include "world/tilefmt.h"
@@ -59,6 +60,19 @@ Bytes read(const std::string& path) {
   std::ifstream f(path, std::ios::binary);
   return Bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
 }
+
+/** the pack's files for the loader, as the App takes them (game/app.cpp PackFiles) */
+class PackFilesT : public MapFiles {
+ public:
+  explicit PackFilesT(std::shared_ptr<MapPack> p) : pack(std::move(p)) {}
+  std::shared_ptr<MapPack> pack;
+  Task<std::optional<Bytes>> bytes(std::string path) override {
+    std::optional<Bytes> b = co_await pack->file(path);
+    if (!b) co_return std::nullopt;
+    if (plat::isGzip(*b)) co_return plat::gunzip(*b);
+    co_return std::move(*b);
+  }
+};
 
 struct Run {
   std::string state;
@@ -180,6 +194,23 @@ int main() {
     Settings s = loadSettings();
     s.mapPack = info.id;
     saveSettings(s);
+  }
+
+  // (the pack alone first: opened, a file read, the map opened from it, a tile through mapFetch)
+  {
+    std::printf("  use the pack\n");
+    const bool used = plat::native::wait(useMapPack(info.id, base));
+    CHECK(used, "the pack opens");
+    if (!used) return 1;
+    const std::optional<Bytes> mj = plat::native::wait(activeMapPack()->file("map.json"));
+    std::printf("  map.json from the pack: %zu bytes\n", mj ? mj->size() : size_t(0));
+    std::shared_ptr<MapLoader> m = plat::native::wait(MapLoader::open(std::make_shared<PackFilesT>(activeMapPack())));
+    std::printf("  the map opened from the pack: %zu roads\n", m ? m->world.edges.count() : size_t(0));
+    plat::Request q;
+    q.url = base + "tiles/" + *site.tiles.begin() + ".fsb";
+    const plat::Response r = plat::native::wait(mapFetch(q));
+    std::printf("  a tile through mapFetch: %d, %zu bytes\n", r.status, r.body.size());
+    CHECK(r.status == 200, "a tile of the pack");
   }
 
   // 3. and 4.: the site's map gone – the game reads the pack; the reality view with the drawn panorama
