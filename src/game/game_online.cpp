@@ -74,10 +74,10 @@ void Game::makeOnline() {
   };
   // (a panorama is drawn on the 3D canvas under the page: the big map over it steps aside meanwhile)
   h.cover = [this](bool on) {
-    if (bigMap && bigMap->node) bigMap->node.hidden(on);
+    if (bigMap) bigMap->setHidden(on);
   };
   h.photosChanged = [this] {
-    if (state == "map" && bigMap && bigMap->isOpen()) bigMap->redraw();
+    if (state == "map" && bigMap && bigMap->isOpen()) bigMap->photosCame();
   };
   // --- end lane p ---
   online = std::make_unique<net::Online>(std::move(h));
