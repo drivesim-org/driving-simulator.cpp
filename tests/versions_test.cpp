@@ -146,7 +146,9 @@ void port() {
   assert(hrefOf(*list, "https://drivesim.org/", "1.7.7") == ORIGINAL_SITE && "the original's newest: the top of its site");
   assert(hrefOf(*list, "https://drivesim.org/", "1.7.6") == "https://example.github.io/archive/v/1.7.6/" && "its earlier ones: its archive");
   assert(hrefOf(*list, "https://drivesim.org/", VERSION) == "https://drivesim.org/");
-  assert(list->versions[0].at && "1.7.7's moment from the releases");
+  // (1.7.7's moment, as the releases have it – none while it is not filled in)
+  for (const Release& r : RELEASES)
+    if (r.version == "1.7.7") assert(list->versions[0].at.has_value() == !r.at.empty());
 
   // the settings' part and "What's new"'s buttons on the native page (the page's address is the native one)
   forgetVersions();
