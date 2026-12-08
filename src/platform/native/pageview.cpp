@@ -1211,7 +1211,7 @@ void install(const dom::El& viewEl, const std::string& siteBase) {
   v.builtW = 0;
   v.dirty++;
   sdlOverlayHook = [] {
-    const Picture p = paint(static_cast<int>(std::lround(plat::innerWidth())), static_cast<int>(std::lround(plat::innerHeight())), std::clamp(plat::devicePixelRatio(), 1.0, 2.0));
+    const Picture p = paint(static_cast<int>(std::lround(plat::innerWidth())), static_cast<int>(std::lround(plat::innerHeight())), std::clamp(plat::devicePixelRatio(), 1.0, 1.5));
     OverlayImage o;
     o.rgba = p.rgba;
     o.width = p.width;
@@ -1325,12 +1325,12 @@ bool find(const std::string& selector, const std::string& text, double& x, doubl
   ensure();
   View& v = view();
   if (!v.root) return false;
-  bool found = false;
+  bool found = false, stop = false;
   std::function<void(RNode&)> look = [&](RNode& n) {
-    if (found || n.isText()) return;
+    if (found || stop || n.isText()) return;
     if (n.style.display == Display::None) return;
     for (auto& k : n.kids) look(*k);
-    if (found || !n.h) return;
+    if (found || stop || !n.h) return;
     auto it = v.boxOf.find(n.h);
     if (it == v.boxOf.end()) return;
     const Box& b = *it->second;
@@ -1342,7 +1342,18 @@ bool find(const std::string& selector, const std::string& text, double& x, doubl
     // (it must be what a finger there would touch: not under something else, not clipped away)
     if (view().hits.empty()) paint(v.builtW, v.builtH, 1);
     const int at = hitElement(cx, cy);
-    if (!at || !(at == n.h || dom::El::of(n.h).contains(dom::El::of(at)))) return;
+    if (!at || !(at == n.h || dom::El::of(n.h).contains(dom::El::of(at)))) {
+      // (out of sight in a box that scrolls: scrolled to, as a finger would – found when the page is laid out again)
+      if (const int sc = scrollerAt(n.h, true)) {
+        const Box& sb = *v.boxOf.at(sc);
+        const double top = sb.ay + sb.bord[0], bottom = sb.ay + sb.h - sb.bord[2];
+        if (cy < top + 4 || cy > bottom - 4) {
+          scrollBy(sc, 0, cy - (top + bottom) / 2);
+          stop = true;
+        }
+      }
+      return;
+    }
     x = cx;
     y = cy;
     handle = n.h;

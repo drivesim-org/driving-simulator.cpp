@@ -1894,6 +1894,16 @@ double layoutGrid(Box& b, double width, double definiteH, double cbH) {
         if (r < static_cast<int>(st.gridRows.tracks.size()) && st.gridRows.tracks[static_cast<size_t>(r)].fr > 0)
           rowH[static_cast<size_t>(r)] = std::max(rowH[static_cast<size_t>(r)], (definiteH - usedH) * st.gridRows.tracks[static_cast<size_t>(r)].fr / frs);
   }
+  // (a grid of a given height whose rows are less: its auto rows take the rest – align-content: normal stretches them)
+  if (!std::isnan(definiteH) && !cells.empty() && (st.alignContent == Align::Normal || st.alignContent == Align::Stretch)) {
+    double sum = rowGap * std::max(0, static_cast<int>(rowH.size()) - 1);
+    for (double r : rowH) sum += r;
+    std::vector<size_t> autos;
+    for (size_t r = 0; r < rowH.size(); r++)
+      if (r >= st.gridRows.tracks.size() || (st.gridRows.tracks[r].fr == 0 && !st.gridRows.tracks[r].min.definite())) autos.push_back(r);
+    if (sum < definiteH && !autos.empty())
+      for (size_t r : autos) rowH[r] += (definiteH - sum) / static_cast<double>(autos.size());
+  }
   std::vector<double> rowY(rowH.size(), 0);
   double h = 0;
   for (size_t r = 0; r < rowH.size(); r++) {

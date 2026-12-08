@@ -234,10 +234,15 @@ Face* systemFace(const std::string& name) {
   if (file != systemFiles().end()) {
     face = std::make_unique<Face>();
     if (!face->load(file->second, 0)) face.reset();
-  } else if (name == "notoemoji-regular.ttf" && !fontDir().empty()) {
+  } else if (!fontDir().empty()) {
     // (ours, beside the other fonts – also where the system's folders cannot be listed: an APK's assets)
-    face = std::make_unique<Face>();
-    if (!face->load(fontDir() + "/NotoEmoji-Regular.ttf", 0)) face.reset();
+    static const std::map<std::string, std::string> bundled = {{"notoemoji-regular.ttf", "NotoEmoji-Regular.ttf"},
+                                                               {"notosanssymbols2-regular.ttf", "NotoSansSymbols2-Regular.ttf"}};
+    const auto own = bundled.find(name);
+    if (own != bundled.end()) {
+      face = std::make_unique<Face>();
+      if (!face->load(fontDir() + "/" + own->second, 0)) face.reset();
+    }
   }
   Face* out = face.get();
   faces[name] = std::move(face);

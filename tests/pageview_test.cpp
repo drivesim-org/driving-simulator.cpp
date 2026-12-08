@@ -196,6 +196,24 @@ int main(int argc, char** argv) {
     assert(near(k.left, 0) && near(k.width, 300) && near(k.top, 0));
     assert(near(g.top, 30) && near(g.left, 130) && near(g.width, 40));
     assert(near(p.left, 0) && near(p.width, 120) && near(m.left, 180) && near(m.width, 120));
+    // a round button that holds its picture in the middle (the stage menu's start: display grid, place-items center)
+    pageview::useSheets({R"(
+      #ui { position: fixed; inset: 0; }
+      .go { display: grid; place-items: center; width: 84px; height: 84px; padding: 0; border: 0; border-radius: 50%; }
+      .go svg { width: 44%; height: 44%; }
+    )"});
+    ui.replaceChildren();
+    const El round = el("button", "go");
+    const El pic = el("svg");
+    pic.setAttribute("viewBox", "0 0 24 24");
+    pic.innerHTML(R"(<path d="M8 5v14l11-7z" fill="currentColor"/>)");
+    round.append(pic);
+    ui.append(round);
+    pageview::layoutNow(400, 300);
+    const dom::Rect rr = round.getBoundingClientRect(), pr = pic.getBoundingClientRect();
+    std::printf("  the round button: %.1f %.1f %.1f × %.1f, its picture %.1f %.1f %.1f × %.1f\n", rr.left, rr.top, rr.width, rr.height, pr.left, pr.top, pr.width, pr.height);
+    assert(near(rr.width, 84) && near(rr.height, 84));
+    assert(near(pr.width, 84 * 0.44) && near(pr.height, 84 * 0.44) && near(pr.left - rr.left, 84 * 0.28) && near(pr.top - rr.top, 84 * 0.28));
     ui.replaceChildren();
   }
 
