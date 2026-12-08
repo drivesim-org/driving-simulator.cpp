@@ -105,7 +105,10 @@ code (`src/ui`).  Nothing is drawn by hand per menu:
   its shadow, SVG (innerHTML and elements, `currentColor`), pictures, canvases (the corner map, the full
   map), the form controls (buttons, check boxes, radio buttons, sliders, text fields with the caret,
   selects, progress bars), opacity, z-index, clipping, a thin bar where a box scrolls.  Painted again only
-  when the page, the window or a canvas in it changed.  Emoji come from the bundled Noto Emoji (outlines).
+  when the page, the window or a canvas in it changed, at up to 1.5 picture pixels a CSS pixel.  Emoji
+  come from the bundled Noto Emoji (outlines), ▲ ▼ ☰ ✕ … from a subset of Noto Sans Symbols 2.
+  What it costs is said in the log every 30 s (`pageview: N layouts (… ms each), N pictures (… ms each)`):
+  in CI's Android emulator (SwiftShader, software) about 6 ms a layout and 13–20 ms a picture while driving.
 * **Touch, mouse, keys**: a finger or the left button that lands on the interface is the page's – the
   `pointerdown/move/up` (and `touch…`, `mouse…`) events go to the element under it, pointer capture as the
   page asks, `click` where it went down and up; `:active` while it is down; a finger that moves more than
