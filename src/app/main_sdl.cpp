@@ -23,7 +23,8 @@
  *                    from the start and work with the mouse too (on Android always)
  *   --script=STEPS   a run through the interface, step by step (`;` between them – CI's checks): wait:MS,
  *                    until:SELECTOR[|TEXT] (shown), tap:SELECTOR[|TEXT] (a finger on its middle), state:NAME
- *                    (the game's: menu, drive, pause …), shot:NAME (a picture NAME.png beside --shot; on
+ *                    (the game's: menu, drive, pause …), tapif:SELECTOR[|TEXT] (a tap if it is shown within
+ *                    8 s, else nothing), shot:NAME (a picture NAME.png beside --shot; on
  *                    Android a line in the log and a pause for adb's screencap), key:CODE, log:TEXT.  When it
  *                    is done the program ends (on Android it goes on); a step that times out ends it with 1.
  *
@@ -208,6 +209,14 @@ class UiScript {
       int h;
       if (pageview::find(sel, text, x, y, h)) return next();
       return waited > 180000 ? fail("not shown") : -1;
+    }
+    if (what == "tapif") {
+      // (a tap where it is shown within 8 s – a page that may come or not: "What's new" after an update)
+      double x, y;
+      int h;
+      if (phase_ == 0 && !pageview::find(sel, text, x, y, h)) return waited > 8000 ? next() : -1;
+      steps_[at_] = "tap:" + arg;
+      return -1;
     }
     if (what == "key") {
       dom::native::key(arg, "", true);

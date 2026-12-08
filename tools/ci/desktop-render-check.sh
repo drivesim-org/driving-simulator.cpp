@@ -10,7 +10,7 @@
 #
 #   tools/ci/desktop-render-check.sh PROGRAM OUT_DIR [FRAMES, ignored] [-- more options for the program]
 #
-# OUT_DIR gets menu.png, shot.png (the drive), pause.png, settings.png, back.png, menu-again.png, log.txt,
+# OUT_DIR gets news.png ("What's new", shown at the first start), menu.png, shot.png (the drive), pause.png, settings.png, back.png, menu-again.png, log.txt,
 # check*.json.  The display: what SDL finds (a virtual X display – xvfb-run – on Linux; the runner's desktop
 # on Windows and macOS).
 set -u
@@ -22,7 +22,7 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 rm -f "$out"/*.png
 start=$SECONDS
-script="until:.st-go;shot:menu;tap:.st-go;state:drive;wait:30000;shot:shot;tap:.hud .nav;state:pause;until:.pause-resume;shot:pause"
+script="until:.news;shot:news;tap:.news .x-close;until:.st-go;shot:menu;tap:.st-go;state:drive;wait:30000;shot:shot;tap:.hud .nav;state:pause;until:.pause-resume;shot:pause"
 script="$script;tap:.pause-small|Settings;until:.settings-tabs;shot:settings;tap:.x-close;until:.pause-resume;tap:.pause-resume;state:drive;wait:4000;shot:back"
 script="$script;tap:.hud .nav;state:pause;until:.pause-quit;tap:.pause-quit;state:menu;until:.st-go;shot:menu-again"
 # (a quarter of an hour at most: software rendering is slow, the map comes over the network)
@@ -33,12 +33,12 @@ cat "$out/log.txt" | head -300
 [ $status = 0 ] || { echo "desktop-render-check: FAILED – the program did not end well"; exit 1; }
 grep -q "fahrsim-sdl: ready after" "$out/log.txt" || { echo "desktop-render-check: FAILED – the game never said it was ready"; exit 1; }
 grep -q "fahrsim-sdl: script: done" "$out/log.txt" || { echo "desktop-render-check: FAILED – the scripted run did not end"; exit 1; }
-for p in menu shot pause settings back menu-again; do
+for p in news menu shot pause settings back menu-again; do
   [ -f "$out/$p.png" ] || { echo "desktop-render-check: FAILED – no picture $p.png"; exit 1; }
 done
 "${PYTHON:-python3}" "$here/check-shot.py" "$out/shot.png" --json "$out/check.json" || { echo "desktop-render-check: FAILED – the drive's picture"; exit 1; }
 "${PYTHON:-python3}" "$here/check-shot.py" "$out/back.png" --json "$out/check-back.json" || { echo "desktop-render-check: FAILED – the drive after the pause"; exit 1; }
-for p in menu pause settings menu-again; do
+for p in news menu pause settings menu-again; do
   "${PYTHON:-python3}" "$here/check-shot.py" "$out/$p.png" --menu --differs "$out/shot.png" --json "$out/check-$p.json" || { echo "desktop-render-check: FAILED – the picture $p.png"; exit 1; }
 done
 echo "desktop-render-check: passed"

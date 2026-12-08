@@ -33,7 +33,7 @@ the page is painted natively, see "The page without a browser").  The program's 
 | `--frames=N`, `--shot=PATH` | stop N pictures after the game is ready (writing the last frame as a PNG) |
 | `--mute`, `--novsync` | no sound; do not wait for the screen's refresh |
 | `--touch` | the pointer counts as coarse (a touch screen): the touch controls are shown from the start, and work with the mouse too |
-| `--script=STEP;STEP…` | a run through the interface (CI): `wait:MS`, `until:SELECTOR[\|TEXT]` (shown), `tap:SELECTOR[\|TEXT]` (a finger on its middle, through SDL's event path), `state:NAME` (the game's state: menu, drive, pause …), `shot:NAME` (NAME.png beside `--shot`; on Android a log line `script: shot NAME` and a 6 s pause for adb's screencap), `key:CODE`, `log:TEXT`.  Done: the program ends (Android: goes on); a step that times out ends it with 1 |
+| `--script=STEP;STEP…` | a run through the interface (CI): `wait:MS`, `until:SELECTOR[\|TEXT]` (shown), `tap:SELECTOR[\|TEXT]` (a finger on its middle, through SDL's event path), `state:NAME` (the game's state: menu, drive, pause …), `tapif:SELECTOR[\|TEXT]` (a tap if it is shown within 8 s), `shot:NAME` (NAME.png beside `--shot`; on Android a log line `script: shot NAME` and a 6 s pause for adb's screencap), `key:CODE`, `log:TEXT`.  Done: the program ends (Android: goes on); a step that times out ends it with 1 |
 
 On Android the same words come from the intent's string extra `args`
 (`adb shell "am start -n org.drivesim.app/org.libsdl.nativeapp.NativeActivity --es args '--lang=en --script=…'"`).
@@ -176,7 +176,7 @@ site's (no test map is bundled – a network failure on the runner fails the che
   logcat (Fatal signal, FATAL EXCEPTION, ANR, "gone: signal") or when the app is no longer running.
   Artifact `drivesim-<commit>-android-emulator-check`: screen.png, logcat.txt, check.json.
 * **The menus, used** (2.4): both checks start the app with a scripted run (`--script`, above): the
-  start menu → a tap on its start button → the drive → a tap on the street block (the pause menu) → its
+  start menu ("What's new" first, closed, where it shows) → a tap on its start button → the drive → a tap on the street block (the pause menu) → its
   settings → back → resume → the drive again → the menu.  Pictures `menu`, `screen`/`shot` (the drive),
   `pause`, `settings`, `back`, `menu-again`; the drives are checked as before, the menus with
   `check-shot.py --menu --differs` (light writing on dark panels, not the drive's picture).
