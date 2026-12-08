@@ -39,7 +39,9 @@ void Game::railsRead(std::shared_ptr<const std::vector<RailJson>> json) {
   // (the crossings and the roadworks hold the old one: they are given the new – game.ts:715)
   if (roadEvents) roadEvents->setTracks(&rail->net);
   if (levelCrossings) levelCrossings->setRail(rail.get());
-  applySettings();
+  // (2.4, N6 rails – lane k2: tracks that are there at once – a map's part holds them, read before the display is made –
+  //  come before the HUD: boot's applySettings after it applies them then)
+  if (hud) applySettings();
 }
 
 void Game::linesRead(std::shared_ptr<const LinesJson> json) {
