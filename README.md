@@ -9,6 +9,10 @@ game, the same maps, the same picture, with less work for the processor and no p
 **Test builds:** <https://drivesim-org.github.io/driving-simulator.cpp/> (every push to `main`).
 **The original (1.7.7, TypeScript):** <https://drivesim-org.github.io/driving-simulator.ts/>.
 
+<img width="1440" alt="DriveSim 2.3.0" src="https://github.com/user-attachments/assets/b2829f21-a846-4fa2-ae3a-11cefda90086" />
+
+*DriveSim 2.3.0.*
+
 > **Status: being brought up.** The foundation is in place (see below); the game itself is being moved onto it.
 > What works and what is still missing is listed under [Progress](#progress), updated as it changes.
 
