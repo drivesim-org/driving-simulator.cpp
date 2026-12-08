@@ -54,9 +54,21 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
       // (2.4, lane t: read again after an edit – the timed buses and what is known of trips under way held the old one's patterns)
       const bool again = self->timetable != nullptr;
       self->timetable = parseTimetable(*tj, linesJson.get());
-      if (again) {
-        if (self->traffic) resyncBuses(*self->traffic);
+      if (again && self->traffic) {
+        // (the timed buses' trips named the old one's patterns: they go, and their schedule is made anew)
+        resyncBuses(*self->traffic);
+        Game* g = self;
+        BusScheduleHost h;
+        h.timetable = [g] { return g->timetable.get(); };
+        h.source = [g] { return g->transitData(); };
+        h.traffic = [g]() -> Traffic& { return *g->traffic; };
+        h.nowMs = [] { return gameClock.ms(); };
+        self->busTimes = busSchedule(std::move(h));
+        self->traffic->busSchedule = self->busTimes.get();
         self->transitSrc.reset();
+        // (… and so did the trams' trips: their schedule is made anew with the lines – updateLines)
+        if (self->rail) self->rail->schedule = nullptr;
+        self->railSchedule.reset();
       }
       self->lineStopsDirty = true;
       if (self->transit) self->transit->setTimetable(self->timetable.get());   // [stops lane] game.ts:747
