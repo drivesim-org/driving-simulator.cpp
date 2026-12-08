@@ -1594,7 +1594,10 @@ edits all at once). The road tool has four views of the same data:
     `ca` / `cb`, ± 0.5 m – the corners keep their radii as far as the roads leave room); its tab Crossings has for
     each arm with a crossing **its width** (± 0.5 m, 2 … 10 m) and for each arm **"Over a continuous pavement"** (the
     road's `mk`: a lowered kerb across its mouth, the pavement running on – at both ends of that road, as the
-    record has it).
+    record has it).  A fault found on the way: a junction whose road's line was changed (or that was cut, joined,
+    welded) is made whole again after all of a chunk's operations (`NetEdit::finish`: its cuts and corners worked
+    out as the map's build does) – which threw away a cut or a corner set *later* in the patch.  Now such a later
+    `set` of `ca` / `cb` / `fr` stays (`NetEdit::keepSet`).
   - **The sheet on a phone held upright** (the 2.3.0 phone check: a junction's sheet covered 68 % of the picture):
     a junction's sheet begins at 40 % (`ed-low`), and every sheet has a **grip** at its top (a finger's height, a
     pill drawn) – dragged, the sheet is as high as wanted (a fifth of the picture to 85 %), and stays so while the

@@ -274,6 +274,7 @@ void junction() {
   const int id = p.town.node(1, 1);
   const int road = p.street(1, 1, 2, 1);
   // (its line changed first: the junction is made whole again with every patch read – a cut set afterwards stays)
+  const double cutMap = p.edge(road).a->id == id ? p.edge(road).cutA : p.edge(road).cutB;
   p.select(road);
   CHECK(p.ed->reshapeRoad(shiftedLine(p.edge(road).pl.pts, 0.5, 14, 14)), "its line moved a little");
   p.settle();
@@ -306,7 +307,7 @@ void junction() {
     CHECK(at >= 0 && std::abs(a2.edge->xings[static_cast<size_t>(at)].w - 6) < 0.01, "the crossing is 6 m wide");
   }
   while (p.ed->undo()) p.settle();
-  CHECK(p.edge(road).mouth == 0 && std::abs((p.edge(road).a->id == id ? p.edge(road).cutA : p.edge(road).cutB) - cut0) < 0.01, "undone");
+  CHECK(p.edge(road).mouth == 0 && std::abs((p.edge(road).a->id == id ? p.edge(road).cutA : p.edge(road).cutB) - cutMap) < 0.01, "undone: as the map has it");
 }
 
 // --- the screen ----------------------------------------------------------------------------------------------------
