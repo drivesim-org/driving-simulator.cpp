@@ -444,3 +444,20 @@
 .ed-wallview > .ed-wv-shop { background: #2d4152; border: 3px solid #d9d4c8; }
 .ed-wallview > .ed-wv-balc { border-bottom: 4px solid #8f8f8f; border-left: 2px solid #555; border-right: 2px solid #555;
   background: repeating-linear-gradient(90deg, transparent 0 6px, rgba(60, 60, 60, 0.8) 6px 7px); }
+/* --- 2.4, lane e: the sheet's grip (a phone held upright: dragged, the sheet is higher or lower); a junction's sheet
+   begins low, so the junction stays in sight above it; the strip's marks are dragged along it; a road text's words --- */
+.ed-sheet-grip { display: none; }
+@media (max-width: 619px) {
+  .ed-inspector:has(.ed-sheet-grip) { padding-top: 18px; }
+  .ed-sheet-grip { display: flex; justify-content: center; align-items: flex-start; position: absolute; top: 0; left: 50%; width: 120px; height: 44px;
+    margin-left: -60px; padding-top: 6px; box-sizing: border-box; touch-action: none; cursor: ns-resize; }
+  .ed-sheet-pill { width: 44px; height: 5px; border-radius: 3px; background: var(--muted); opacity: 0.7; }
+  .ed-inspector.ed-tall.ed-low { max-height: 40%; }
+}
+.ed-along-mark { touch-action: none; cursor: ew-resize; }
+.ed-along-mark::after { content: ""; position: absolute; left: -16px; right: -16px; top: -16px; bottom: -16px; }
+.ed-along-mark.ed-along-text { background: #f2f2f2; }
+.ed-along-mark.ed-along-zigzag { background: #f0c020; }
+.ed-along-mark.ed-along-driveway { background: #a0a8b0; }
+.ed-along-words { flex: 1 1 8em; min-height: 44px; text-transform: uppercase; }
+/* --- lane e: end --- */

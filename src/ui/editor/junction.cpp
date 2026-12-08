@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <tuple>
 
 #include "core/geom.h"
@@ -32,6 +33,10 @@ const char* featureIcon(const std::string& kind) {
   if (kind == "zebra") return "zebra";
   if (kind == "crossing" || kind == "signal") return "crossing";
   if (kind == "buildout") return "buildout";
+  // (2.4, lane e)
+  if (kind == "text") return "roadText";
+  if (kind == "zigzag") return "zigzag";
+  if (kind == "driveway") return "driveway";
   return "hump";
 }
 
@@ -178,6 +183,17 @@ void JunctionUi::corners(const dom::El& into, const Node& n) {
     row.dataset("corner", std::to_string(i));
     into.append(row);
   }
+  // (2.4, lane e) where each road ends – the cuts as knobs; the corners keep their radii as far as the roads leave room
+  into.append(el("small", "ed-muted", t("ed.jn.cutsHint")));
+  for (size_t i = 0; i < n.arms.size(); i++) {
+    const Arm& a = *n.arms[i];
+    const std::string an = armName(a).empty() ? t("ed.jn.arm", {{"n", static_cast<double>(i + 1)}}) : armName(a);
+    const double c = a.out ? a.edge->cutA : a.edge->cutB;
+    const int arm = static_cast<int>(i);
+    const dom::El row = stepper(t("ed.jn.cut", {{"road", an}}), metres(c), [this, arm, c] { host.editor->setArmCut(arm, c - 0.5); }, [this, arm, c] { host.editor->setArmCut(arm, c + 0.5); }, "ed-jn-cut");
+    row.dataset("arm", std::to_string(i));
+    into.append(row);
+  }
 }
 
 void JunctionUi::crossings(const dom::El& into, const Node& n) {
@@ -207,6 +223,15 @@ void JunctionUi::crossings(const dom::El& into, const Node& n) {
       kinds.append(b);
     }
     box.append(kinds);
+    // (2.4, lane e) how wide the crossing is; the road's mouth over a continuous pavement
+    if (now >= 0) {
+      const double w = a.edge->xings[static_cast<size_t>(at)].w;
+      box.append(stepper(t("ed.jn.xingWidth"), metres(w), [this, arm, w] { host.editor->setArmCrossingWidth(arm, w - 0.5); }, [this, arm, w] { host.editor->setArmCrossingWidth(arm, w + 0.5); }, "ed-jn-xingw"));
+    }
+    const bool mouth = a.edge->mouth != 0;
+    const dom::El mk = el("div", "ed-choices ed-jn-mouth");
+    mk.append(iconButton(std::string("ed-choice ed-jn-mouth") + (mouth ? " on" : ""), mouth ? "tickOn" : "tickOff", t("ed.jn.mouth"), t("ed.jn.mouthHint"), [this, arm, mouth] { host.editor->setArmMouth(arm, !mouth); }));
+    box.append(mk);
     into.append(box);
   }
 }
@@ -325,6 +350,8 @@ void JunctionUi::along(const dom::El& into, const Thing& thing, const Edge& e) {
     const dom::El mark = el("span", "ed-along-mark ed-along-" + f.kind);
     mark.style("left", jsNumberText(std::round(std::max(0.0, std::min(1.0, f.s / std::max(1.0, e.len))) * 1000) / 10) + "%");
     mark.title(t("ed.along.kind." + f.kind) + " · " + metres(f.s));
+    // (2.4, lane e: a mark dragged along the bar moves its thing there – one step when it is let go)
+    if (f.kind != "signal") dragMark(mark, line, f, e.len);
     line.append(mark);
   }
   bar.append(line);
@@ -336,7 +363,7 @@ void JunctionUi::along(const dom::El& into, const Thing& thing, const Edge& e) {
     const int index = f.index;
     const double s = f.s;
     std::string label = t("ed.along.kind." + kind);
-    if (kind == "buildout") label += " · " + t(f.side > 0 ? "ed.along.left" : "ed.along.right");
+    if (kind == "buildout" || kind == "driveway" || (kind == "zigzag" && f.side != 0)) label += " · " + t(f.side > 0 ? "ed.along.left" : "ed.along.right");
     const dom::El row = el("div", "ed-row ed-along-row");
     row.dataset("kind", kind);
     row.dataset("index", std::to_string(index));
@@ -355,6 +382,13 @@ void JunctionUi::along(const dom::El& into, const Thing& thing, const Edge& e) {
                iconButton("ed-step ed-danger ed-along-remove", "delete", "", t("ed.delete"), [this, kind, index] { host.editor->removeRoadFeature(kind, index); }));
     row.append(ctl);
     box.append(row);
+    // (2.4, lane e) a stretch's length; a road text's words and the way it is read
+    if (kind == "zigzag" || kind == "driveway") {
+      const double len = f.len, step = kind == "zigzag" ? 5 : 1;
+      box.append(stepper(t("ed.along.length"), metres(len), [this, kind, index, len, step] { host.editor->resizeRoadFeature(kind, index, len - step); },
+                         [this, kind, index, len, step] { host.editor->resizeRoadFeature(kind, index, len + step); }, "ed-along-len"));
+    }
+    if (kind == "text") roadText(box, f);
   }
   // new ones: where the road was tapped
   PolyProjection at;
@@ -363,13 +397,87 @@ void JunctionUi::along(const dom::El& into, const Thing& thing, const Edge& e) {
   const int side = at.off >= 0 ? 1 : -1;
   box.append(el("small", "ed-muted", t("ed.along.hint")));
   const dom::El adds = el("div", "ed-choices ed-along-add");
-  for (const char* k : {"zebra", "crossing", "hump", "table", "cushion", "buildout"}) {
+  for (const char* k : {"zebra", "crossing", "hump", "table", "cushion", "buildout", "text", "zigzag", "driveway"}) {
     const std::string kind = k;
     const dom::El b = iconButton("ed-choice ed-along-add-" + kind, featureIcon(kind), t("ed.along.kind." + kind), t("ed.along.addHere"), [this, kind, s, side] { host.editor->addRoadFeature(kind, s, side); });
     adds.append(b);
   }
   box.append(adds);
   into.append(box);
+}
+
+// --- 2.4, lane e: a road text's words, a mark dragged ------------------------------------------------------------------
+
+void JunctionUi::roadText(const dom::El& into, const RoadFeature& f) {
+  const int index = f.index, dir = f.side;
+  const dom::El row = el("div", "ed-row ed-along-text");
+  row.append(el("label", "", t("ed.along.words")));
+  const dom::El input = el("input", "ed-text ed-along-words");
+  input.type("text");
+  input.value(f.text);
+  input.setAttribute("maxlength", "12");
+  input.setAttribute("autocapitalize", "characters");
+  input.title(t("ed.along.wordsHint"));
+  input.on("keydown", [](dom::Event& e) { e.stopPropagation(); });
+  input.onpointerdown([](dom::Event& e) { e.stopPropagation(); });
+  input.onchange([this, input, index, dir] {
+    host.editor->setRoadText(index, input.value(), dir);
+    again();
+  });
+  row.append(input);
+  into.append(row);
+  // the usual ones a tap away; the way it is read
+  const dom::El set = el("div", "ed-choices ed-along-texts");
+  for (const std::string& w : roadTextChoices()) {
+    const std::string words = w;
+    set.append(iconButton(std::string("ed-choice") + (w == f.text ? " on" : ""), "", w, "", [this, index, words, dir] { host.editor->setRoadText(index, words, dir); }));
+  }
+  const std::string text = f.text;
+  set.append(iconButton("ed-choice ed-along-turn", dir > 0 ? "up" : "down", t(dir > 0 ? "ed.along.readAB" : "ed.along.readBA"), t("ed.along.turnText"),
+                        [this, index, text, dir] { host.editor->setRoadText(index, text, -dir); }));
+  into.append(set);
+}
+
+void JunctionUi::dragMark(const dom::El& mark, const dom::El& line, const RoadFeature& f, double len) {
+  struct Drag {
+    bool on = false;
+    double x0 = 0, s = 0;
+  };
+  const auto d = std::make_shared<Drag>();
+  const std::string kind = f.kind;
+  const int index = f.index;
+  const double s0 = f.s;
+  mark.setAttribute("role", "slider");
+  mark.setAttribute("aria-label", t("ed.along.drag"));
+  mark.onpointerdown([d, mark, s0](dom::Event& e) {
+    e.stopPropagation();
+    e.preventDefault();
+    d->on = true;
+    d->x0 = e.clientX;
+    d->s = s0;
+    mark.setPointerCapture(e.pointerId);
+  });
+  mark.onpointermove([d, mark, line, s0, len](dom::Event& e) {
+    if (!d->on) return;
+    e.stopPropagation();
+    const dom::Rect r = line.getBoundingClientRect();
+    // (the bar is the road: its width is the road's length)
+    const double perPx = r.width > 1 ? len / r.width : 0;
+    d->s = std::round(std::max(0.0, std::min(len, s0 + (e.clientX - d->x0) * perPx)) * 2) / 2;
+    mark.style("left", jsNumberText(std::round(d->s / std::max(1.0, len) * 1000) / 10) + "%");
+  });
+  mark.onpointerup([this, d, kind, index, s0](dom::Event& e) {
+    if (!d->on) return;
+    d->on = false;
+    e.stopPropagation();
+    if (std::abs(d->s - s0) >= 0.5) host.editor->moveRoadFeature(kind, index, d->s);
+    again();
+  });
+  mark.onpointercancel([this, d](dom::Event&) {
+    if (!d->on) return;
+    d->on = false;
+    again();
+  });
 }
 
 std::vector<ShellOutline> JunctionUi::outlines() const {

@@ -48,10 +48,24 @@ double kerbHeight(const RoadSideJson* s) {
   return k >= 0 && k <= 2 ? KERB_HEIGHTS[k] : KERB_HEIGHTS[0];
 }
 
+double drivewayFactor(const RoadSideJson* s, double kerbH, double at) {
+  if (!s || !s->dw || !(kerbH > KERB_HEIGHTS[KERB_LOWERED])) return 1;
+  const std::vector<double>& d = *s->dw;
+  // (the lowest the kerb is at that station: inside a driveway lowered, beside it up its ramp)
+  double f = 1;
+  const double low = KERB_HEIGHTS[KERB_LOWERED] / kerbH;
+  for (size_t i = 0; i + 1 < d.size(); i += 2) {
+    const double out = at < d[i] ? d[i] - at : at > d[i + 1] ? at - d[i + 1] : 0;
+    if (out >= DRIVEWAY_RAMP) continue;
+    f = std::min(f, low + (1 - low) * out / DRIVEWAY_RAMP);
+  }
+  return f;
+}
+
 bool sideIsPlain(const RoadSideJson* s) {
   if (!s) return true;
   return !(s->p || s->po || s->pw || s->pm || s->pq || s->c || s->cw || s->cr || s->ca || s->cs || s->v || s->k || s->g || s->el || s->vp ||
-           s->vt || s->pt || s->ft || s->fh || s->fo || s->wm || s->kh);
+           s->vt || s->pt || s->ft || s->fh || s->fo || s->wm || s->kh || s->dw);
 }
 
 SideLayout sideLayout(double half, double beyond, const RoadSideJson* s) {
