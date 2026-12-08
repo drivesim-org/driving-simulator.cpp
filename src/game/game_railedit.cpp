@@ -10,6 +10,7 @@
 #include "editor/tools/rail.h"
 #include "editor/tools/railpicture.h"
 #include "game/game.h"
+#include "sim/levelcrossing.h"
 #include "render/tiles.h"
 #include "world/loader.h"
 #include "world/world.h"
@@ -46,7 +47,18 @@ void follow(Game& g, RailEditState& st) {
 }  // namespace
 
 RailEditState& railEdit(Game& g) {
-  if (!g.railEdit) g.railEdit = std::make_shared<RailEditState>();
+  if (!g.railEdit) {
+    g.railEdit = std::make_shared<RailEditState>();
+    // (the level crossings point to the crossings of the roads: a road put in anew by an edit – a level crossing
+    //  made or taken away, the patch applied anew when the editor is done – has new ones; they follow at once)
+    if (g.app.map) {
+      Game* game = &g;
+      g.app.map->listen(MapListener{.added = [game](const WorldChange&) {
+                                      if (game->levelCrossings) game->levelCrossings->refresh();
+                                    },
+                                    .removed = nullptr});
+    }
+  }
   return *g.railEdit;
 }
 

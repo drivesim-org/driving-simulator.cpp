@@ -335,7 +335,9 @@ int main() {
     CHECK(std::find(re->now().broken.begin(), re->now().broken.end(), line5) == re->now().broken.end(), "line 5 still has its way");
 
     // --- Done, back in the drive: a tram of the new line runs over the switch and the crossing to the new stop ---
+    std::printf("Done …\n");
     const std::optional<ed::Finished> fin = ed.finish("Neue Strecke");
+    std::printf("… finished\n");
     CHECK(fin && fin->doc, "the patch is made");
     if (fin && fin->doc) {
       int rails = 0, stopsN = 0, linesN = 0;
@@ -348,6 +350,7 @@ int main() {
       CHECK(rails >= 2 && stopsN >= 1 && linesN >= 2, "its operations: %d on tracks, %d on stops, %d on lines", rails, stopsN, linesN);
     }
     game.leaveEditor("");
+    std::printf("left the editor\n");
     for (int i = 0; i < 200 && game.state != "drive"; i++) picture();
     CHECK(game.state == "drive", "back in the drive");
     CHECK(game.rail->net.paths.size() == piecesBefore + 2, "the network as the patch has it");
@@ -363,6 +366,7 @@ int main() {
     bool came = false, overSwitch = false, stood = false;
     double closest = 1e9;
     for (int i = 0; i < 20 * 60 * 12 && !stood; i++) {
+      if (i < 3 || i % 2000 == 0) std::printf("drive, picture %d\n", i);
       picture();
       for (const auto& v : game.rail->vehicles) {
         if (!v->line || v->line->index != lineE) continue;
