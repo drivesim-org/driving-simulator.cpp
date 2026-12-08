@@ -192,8 +192,8 @@ How it talks to the server:
   `NETCHECK=1`) – `GET https://drivesim.org/api/v1/info` and a guest at a made-up session of the official
   WebSocket (open, `bye` not_found, close 4404).
 - The native apps have no DOM panels either (native menus are another lane): there the panels are not reachable yet.
-- The players' photos (`net/images.ts`: upload, the map layer, the viewer, the reality view's server pictures) come
-  with the reality view's picture viewer and EXIF reader (lane r): not in this lane.
+- The players' photos (`net/images.ts`: upload, the map layer, the viewer, the reality view's server pictures): lane p,
+  below.
 - (deviation) `netBeforeStart` waits for the server only when there is a token to sign in with – the official server
   is the default now, and a game without an account need not wait for it.
 
@@ -212,7 +212,7 @@ revisions), `net_server_test` (two players and a guest against the real server o
   `panos/index.json`, and links to the same place at KartaView, Mapillary, Panoramax, Google Street View / Maps /
   Earth and OpenStreetMap.  The platform's new calls: `plat::pickFiles` (several files or a folder – only their
   first bytes come over, and an address to show them by), `Request::anonymous` (no cookies, no referrer),
-  `Renderer::maxTextureSize`/`getClearColor`.  Not taken over: dropping files onto the panel (desktop only).
+  `Renderer::maxTextureSize`/`getClearColor`.  Dropping files onto the panel (desktop browsers): lane p, below.
   Tests: `reality_test` (1.7.7's reality.test.ts without its indexing tool, and the panel on the native page).
 - **Map packs** (settings → map): a map stored in the device from a release's files (map.tar or its parts, .tar.gz,
   loose files) – world/tarindex, world/mappack (in `plat::blobs`, pieces of exactly 8 MB), ui/mappacks; the App reads
@@ -228,6 +228,45 @@ revisions), `net_server_test` (two players and a guest against the real server o
   drivesim-org.github.io/driving-simulator.ts – 1.7.7 at its top, the earlier ones in its archive, as its
   versions.json says): `siteVersions` puts that list below the running version.  Should drivesim.org keep earlier
   2.x versions under v/ with a versions.json, they are read first.  Test: `versions_test`.
+
+## 2.4.0, lane p: the players' photos, the developer mode's tile versions (from 1.7.7)
+
+- **The players' photos** (a server that offers `images`): src/net/images (1.7.7's net/images.ts – the server's
+  objects, the checks, the upload as multipart/form-data written by the game, the pictures round a place fetched by
+  squares of 0.05°, a private picture's bytes fetched with the token and shown as a data: address), ui/photoviewer
+  (a photo zoomed and moved; a 360° panorama looked round in by dragging, pinching, the wheel or the phone's turning –
+  drawn with the game's renderer, render/panorama, as the reality view does: the frame draws it in state "map", the
+  big map steps aside meanwhile), ui/netpanels `showUpload` / `showImage`, net/online (the big map's layer of the
+  photos – `extraLayers.photos`, a tap opens one –, `realityImages` for the reality view's `extraImages`).
+  Where a player meets it: Settings → Account / server → "Upload a photo or 360° panorama" (the file from the
+  device's dialog, its place from its EXIF, else where the player is, or picked on the map; its direction; title;
+  private or public); the photos on the big map (the layer "Photos"); the server's pictures among the reality
+  view's.  (The port's: a file is chosen with a button – `net.pickFile` –, the original's alert() of the viewer
+  is a line in the HUD, back/Esc closes an open photo before the map.)
+  Tests: `net_images_test` (1.7.7's images test, the multipart body, the squares, the addresses; on the native page
+  the upload panel from the account panel to the server, the map's layer and a tap on it, the viewer of a photo and
+  of a panorama, the reality view's list), `net_server_test` (against the real server: uploaded with its preview,
+  listed round its place, private until made public, its bytes, a 3:2 panorama refused, deleted).
+
+- **The developer mode's tile versions** (settings → map: "Developer: map tile versions"; the settings `devMap*`
+  were there already): world/partcache (1.7.7's partcache.ts and the index part of tileversions.ts over the port's
+  MapPart of world/mappart.h – a part of map-assets downloaded whole from the repository, the site or a stored map
+  pack, held within the memory budget, the least recently used dropped first), game/game_devmap.cpp (applyDevMap:
+  the cache made from the settings – anew only when they change –, the tiles it holds served before the site's through
+  the TileManager's fetch, the index read once: which tiles ever had a version, "there is a newer part";
+  onTileVersion: a version loaded now, or remembered for the next time the tile is loaded; tileVersionsFrame: the
+  corner label on such a tile), ui/hud_devmap.cpp (the label – 44 px high, above the touch controls in touch mode –,
+  its list with the loaded one marked, "now" or "next time", the bar of a download, the settings).  (The port's: the
+  bar shows when a part's download begins – 1.7.7 never called its showAssetProgress; a part's map files other than
+  tiles are the map's own parts' business here – world/mappart.h; a region's tiles come by byte range as before.)
+  New text: `devMap.part`.  Test: `partcache_test` (1.7.7's partcache.test.ts and the index tests of
+  patchpart.test.ts; the HUD's settings, label, list, question and bar on the native page).
+
+- **Pictures dropped onto the reality view** (a desktop browser; a dropped folder brings all in it – 1.7.7's
+  importDrop): `plat::dropFiles(element, head, whole)` (the next drop onto an element, the files as pickFiles has
+  them; library_fahrsim.js `fsp_drop_files` / `fsp_drop_stop`, its file packing shared with `fsp_pick_files` as
+  `FSD.packFiles`; natively `plat::native::dropOn` hands files over), the panel waits for drops while it is open
+  (RealityPanel::takeDrops).  Test: `reality_test` (two drops taken over, none on a panel that went).
 
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 #include "editor/tools/signal.h"
 #include "world/grid.h"
@@ -111,6 +112,115 @@ Task<void> Editor::applySignal(patch::Ref ref) {
   changed();
 }
 
+// --- 2.4 (N5): separate arrow signals per turn ----------------------------------------------------------------------
+
+namespace {
+
+/** a junction's arms as its record writes them, each arm's arrow signals as `turns` says (arm → straight, left, right) */
+Json armsWithTurns(const Node& n, const std::function<void(size_t arm, std::vector<int>& tg)>& turns) {
+  Json out = Json::makeArray();
+  for (size_t i = 0; i < n.arms.size(); i++) {
+    const ArmJson a = armRecord(*n.arms[i]);
+    Json j = Json::makeObject();
+    j.set("e", Json(a.e));
+    j.set("r", Json(a.r));
+    j.set("g", Json(a.g));
+    j.set("sl", Json(std::round(a.sl * 100) / 100));
+    std::vector<int> tg = a.tg ? *a.tg : std::vector<int>{-1, -1, -1};
+    tg.resize(3, -1);
+    if (turns) turns(i, tg);
+    if (a.g >= 0 && (tg[0] >= 0 || tg[1] >= 0 || tg[2] >= 0)) {
+      Json list = Json::makeArray();
+      for (int g : tg) list.push(Json(g));
+      j.set("tg", std::move(list));
+    }
+    out.push(std::move(j));
+  }
+  return out;
+}
+
+Json oneMember(const std::string& key, Json value) {
+  Json o = Json::makeObject();
+  o.set(key, std::move(value));
+  return o;
+}
+
+}  // namespace
+
+bool Editor::setTurnSignal(int node, int arm, int turn, bool on, double green) {
+  if (!selected || selected->kind != "signal" || !host_.map || !host_.map->pieces || turn < 0 || turn > 2) return false;
+  const World& w = host_.map->world;
+  const Node* n = node >= 0 ? w.nodes[node] : nullptr;
+  const int sc = selected->ref.n;
+  if (!n || n->stub || n->sc != sc || sc < 0 || arm < 0 || static_cast<size_t>(arm) >= n->arms.size()) return false;
+  const Arm& a = *n->arms[static_cast<size_t>(arm)];
+  if (a.lamp < 0 || !a.isApproach || (a.turnLamp[turn] >= 0) == on) return false;
+  if (on && !(turnsWithSignal(w, a) & (1 << turn))) return false;
+  const Json& record = selected->record;
+  const std::vector<Phase> phases = phasesOf(record);
+  const int groups = groupsOf(record);
+  if (phases.empty() || (record.at("ped").isBool() && record.at("ped").boolean)) return false;
+  std::vector<Phase> now;
+  int groupsNow = groups;
+  int g = -1;
+  if (on) {
+    g = freeGroup(w, sc, phases, groups);
+    now = withTurnGroup(phases, groups, a.lamp, g, green);
+    groupsNow = std::max(groups, g + 1);
+  } else {
+    g = a.turnLamp[turn];
+    // (another approach – or another turn – with the same light keeps it)
+    bool shared = false;
+    for (const Node* m : w.nodes) {
+      if (!m || m->sc != sc) continue;
+      for (const Arm* b : m->arms) {
+        shared = shared || b->lamp == g;
+        for (int t = 0; t < 3; t++) shared = shared || (b->turnLamp[t] == g && !(b == &a && t == turn));
+      }
+    }
+    now = shared ? phases : withoutGroup(phases, groups, g);
+    if (!shared && g == groups - 1) groupsNow = groups - 1;
+  }
+  Step s;
+  s.label = on ? "ed.step.turnSignal" : "ed.step.turnSignalOff";
+  s.what = selected->label;
+  patch::Op c;
+  c.op = "set";
+  c.t = selected->ref;
+  c.v = Json::makeObject();
+  c.was = Json::makeObject();
+  const auto put = [&](const char* key, Json value) {
+    const Json& was = patch::memberAt(record, key);
+    if (patch::sameValue(was, value)) return;
+    c.v.set(key, std::move(value));
+    c.was.set(key, was);
+  };
+  put("phases", phasesJson(now));
+  put("groups", Json(groupsNow));
+  // (the green-arrow plate: an arrow signal has none – the list, where there is one, as long as the groups)
+  if (record.at("ga").isArray()) {
+    std::vector<int> ga;
+    for (const Json& e : record.at("ga").array) ga.push_back(static_cast<int>(e.asNum()));
+    ga.resize(static_cast<size_t>(groupsNow), 0);
+    if (on) ga[static_cast<size_t>(g)] = 1;
+    Json list = Json::makeArray();
+    for (int v : ga) list.push(Json(v));
+    put("ga", std::move(list));
+  }
+  if (!c.v.object.empty()) s.ops.push_back(std::move(c));
+  patch::Op o;
+  o.op = "set";
+  o.t = junctionRef(*n);
+  o.v = oneMember("arms", armsWithTurns(*n, [&](size_t i, std::vector<int>& tg) {
+    if (i == static_cast<size_t>(arm)) tg[static_cast<size_t>(turn)] = on ? g : -1;
+  }));
+  o.was = oneMember("arms", armsWithTurns(*n, nullptr));
+  s.ops.push_back(std::move(o));
+  // (the lights stay selected: `apply` lets go of the selection before it selects them anew)
+  const patch::Ref lights = selected->ref;
+  return apply(std::move(s), lights);
+}
+
 Task<bool> Editor::restoreSignal() {
   std::shared_ptr<bool> alive = alive_;
   if (!selected || selected->kind != "signal" || !host_.map) co_return false;
@@ -130,8 +240,40 @@ Task<bool> Editor::restoreSignal() {
       Json file;
       Json::parse(jsonText(entry.second), file);
       Json values = Json::makeObject();
-      for (const char* k : {"phases", "off", "ped", "out", "nf", "nt", "ga"}) values.set(k, file.at(k));
-      co_return setMembers(values);
+      for (const char* k : {"phases", "off", "ped", "out", "nf", "nt", "ga", "groups"}) values.set(k, file.at(k));
+      // (2.4, N5: the arrow signals per turn go with the programme the map's file has – the junctions' arms lose them in the same step)
+      std::vector<const Node*> turns;
+      for (const Node* n : host_.map->world.nodes) {
+        if (!n || n->stub || n->sc != t.ref.n) continue;
+        bool any = false;
+        for (const Arm* a : n->arms) any = any || a->turnLamps();
+        if (any) turns.push_back(n);
+      }
+      if (turns.empty()) co_return setMembers(values);
+      Step s;
+      s.label = "ed.step.set";
+      s.what = t.label;
+      patch::Op c;
+      c.op = "set";
+      c.t = t.ref;
+      c.v = Json::makeObject();
+      c.was = Json::makeObject();
+      for (const auto& m : values.object) {
+        const Json& was = patch::memberAt(t.record, m.first);
+        if (patch::sameValue(was, m.second)) continue;
+        c.v.set(m.first, m.second);
+        c.was.set(m.first, was);
+      }
+      if (!c.v.object.empty()) s.ops.push_back(std::move(c));
+      for (const Node* n : turns) {
+        patch::Op o;
+        o.op = "set";
+        o.t = junctionRef(*n);
+        o.v = oneMember("arms", armsWithTurns(*n, [](size_t, std::vector<int>& tg) { tg.assign(3, -1); }));
+        o.was = oneMember("arms", armsWithTurns(*n, nullptr));
+        s.ops.push_back(std::move(o));
+      }
+      co_return apply(std::move(s), t.ref);
     }
   }
   co_return false;

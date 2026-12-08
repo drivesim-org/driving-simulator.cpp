@@ -6,6 +6,7 @@
 #include <limits>
 
 #include "core/geom.h"
+#include "editor/tools/turns.h"
 #include "world/worldjson.h"
 
 namespace fs::ed {
@@ -306,6 +307,15 @@ std::vector<SignalArm> signalArms(const World& world, int controller) {
       if (deg < 0) deg += 360;
       s.bearing = deg;
       s.node = n->id;
+      s.arm = a->idx;
+      // (2.4, N5: its arrow signals, each a row of its own)
+      for (int t = 0; t < 3; t++) {
+        if (a->turnLamp[t] < 0) continue;
+        SignalArm turn = s;
+        turn.group = a->turnLamp[t];
+        turn.turn = t;
+        out.push_back(std::move(turn));
+      }
       out.push_back(std::move(s));
     }
   }
@@ -329,8 +339,103 @@ std::vector<SignalArm> signalArms(const World& world, int controller) {
       }
     }
   }
-  std::sort(out.begin(), out.end(), [](const SignalArm& a, const SignalArm& b) { return a.group != b.group ? a.group < b.group : a.bearing < b.bearing; });
+  std::sort(out.begin(), out.end(), [](const SignalArm& a, const SignalArm& b) { return a.group != b.group ? a.group < b.group : a.bearing != b.bearing ? a.bearing < b.bearing : a.turn < b.turn; });
   return out;
+}
+
+// --- 2.4 (N5): separate arrow signals per turn -------------------------------------------------------------------
+
+std::vector<Phase> withTurnGroup(const std::vector<Phase>& phases, int groups, int own, int into, double green) {
+  std::vector<Phase> out;
+  if (into < 0 || into > groups) into = groups;
+  const int all = std::max(groups, into + 1);
+  for (const Phase& p : phases) {
+    std::string s2 = spelled(p, all);
+    s2[static_cast<size_t>(into)] = 'R';
+    out.push_back(Phase{p.d, s2});
+  }
+  if (out.empty() || own < 0 || own >= groups || own == into) return out;
+  // where the approach's own green begins: its red and amber (or its green, without one) after a phase without it
+  const size_t n = out.size();
+  size_t at = n;
+  for (const char want : {'Y', 'G'}) {
+    for (size_t k = 0; k < n && at == n; k++)
+      if (letterAt(out[k], own) == want && letterAt(out[(k + n - 1) % n], own) != want && letterAt(out[(k + n - 1) % n], own) != 'Y') at = k;
+    if (at != n) break;
+  }
+  if (at == n) at = 0;
+  // everybody else as in the phase before – at a junction of the map's build, red for all – the new group through its sequence
+  std::string before = out[(at + n - 1) % n].s;
+  for (int g = 0; g < all; g++) {
+    char& c = before[static_cast<size_t>(g)];
+    // (nobody else may have green beside it: what had is red, what was going to is too)
+    if (c != 'O') c = 'R';
+  }
+  const auto phase = [&](double d, char mine) {
+    Phase p{d, before};
+    p.s[static_cast<size_t>(into)] = mine;
+    return p;
+  };
+  const std::vector<Phase> block = {phase(1, 'Y'), phase(round1(std::max(PHASE_MIN, green)), 'G'), phase(3, 'A'), phase(2, 'R')};
+  out.insert(out.begin() + static_cast<std::ptrdiff_t>(at), block.begin(), block.end());
+  return out;
+}
+
+std::vector<Phase> withoutGroup(const std::vector<Phase>& phases, int groups, int g) {
+  std::vector<Phase> out;
+  if (g < 0 || g >= groups) {
+    for (const Phase& p : phases) out.push_back(Phase{p.d, spelled(p, groups)});
+    return out;
+  }
+  const bool last = g == groups - 1;
+  for (const Phase& p : phases) {
+    std::string s2 = spelled(p, groups);
+    if (last) s2.erase(static_cast<size_t>(g), 1);
+    else s2[static_cast<size_t>(g)] = 'R';
+    out.push_back(Phase{p.d, s2});
+  }
+  // (red for all after red for all: the time of the arrow – left out)
+  const auto allRed = [](const std::string& s2) { return s2.find_first_not_of("R") == std::string::npos; };
+  std::vector<Phase> joined;
+  for (const Phase& p : out) {
+    if (!joined.empty() && allRed(p.s) && allRed(joined.back().s)) continue;
+    joined.push_back(p);
+  }
+  // (… also round the end of the cycle)
+  while (joined.size() > 1 && allRed(joined.back().s) && allRed(joined.front().s)) joined.pop_back();
+  return joined;
+}
+
+int freeGroup(const World& world, int controller, const std::vector<Phase>& phases, int groups) {
+  std::vector<char> used(static_cast<size_t>(std::max(groups, 0)), 0);
+  const auto use = [&](int g) {
+    if (g >= 0 && g < groups) used[static_cast<size_t>(g)] = 1;
+  };
+  for (const Node* n : world.nodes) {
+    if (!n || n->sc != controller) continue;
+    for (const Arm* a : n->arms) {
+      use(a->lamp);
+      for (int t = 0; t < 4; t++) use(a->turnLamp[t]);
+    }
+  }
+  for (const Edge* e : world.edges) {
+    if (!e) continue;
+    for (const CrossingJson& x : e->xings)
+      if (x.sc && *x.sc == controller) use(x.g.value_or(0));
+  }
+  for (int g = 0; g < groups; g++) {
+    if (used[static_cast<size_t>(g)]) continue;
+    bool red = true;
+    for (const Phase& p : phases) red = red && letterAt(p, g) == 'R';
+    if (red) return g;
+  }
+  return groups;
+}
+
+int turnsWithSignal(const World& world, const Arm& arm) {
+  const Node* n = arm.node;
+  if (!n || n->stub || n->sc < 0 || arm.lamp < 0 || !arm.isApproach || n->arms.size() < 3) return 0;
+  return armWays(world, *n, arm) & (TURN_BIT_STRAIGHT | TURN_BIT_LEFT | TURN_BIT_RIGHT);
 }
 
 }  // namespace fs::ed

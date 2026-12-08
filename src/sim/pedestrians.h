@@ -270,6 +270,8 @@ class Crowd {
     double z = 0;
   };
 
+  /** 2.4 (N5): is an arrow signal of a turn into the road a person is about to cross lit? */
+  bool arrowInto(const Person& p) const;
   void sweep();
   double wanted();
   void spawning(double dt, const PlayerState& player);

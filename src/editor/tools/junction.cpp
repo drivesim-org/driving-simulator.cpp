@@ -57,7 +57,7 @@ Thing junctionThing(const Node& n, const patch::PatchSet* patches) {
   rec.fr = n.fr;
   rec.tc = n.tc;
   rec.o = n.osm;
-  for (const Arm* a : n.arms) rec.arms.push_back(ArmJson{a->edge->id, a->role, a->lamp, a->stopRec});
+  for (const Arm* a : n.arms) rec.arms.push_back(armRecord(*a));
   t.record = parsed(jsonText(rec));
   t.record.set("x", Json(cm2(n.x)));
   t.record.set("z", Json(cm2(n.z)));

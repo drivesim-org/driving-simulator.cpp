@@ -220,6 +220,8 @@ class RuleMonitor {
     double tol = 0;
     Severity severity;
     bool lineReported = false;
+    /** 2.4 (N5): the group whose light was red (an arrow signal of the driver's turn, or the approach's) */
+    int group = -1;
   };
   struct Oncoming {
     Node* node = nullptr;

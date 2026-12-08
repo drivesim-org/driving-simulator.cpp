@@ -216,5 +216,9 @@
   "qVeryLow": "Foarte scăzută",
   "v.laneArrow.title": "A virat contrar săgeților benzii",
   "v.laneArrow.why": "Săgețile marcate pe benzi sunt obligatorii: înainte de intersecție, încadrați-vă pe banda a cărei săgeată arată direcția dorită.",
-  "version.original": "Versiunile dinaintea lui 2.0.0 sunt jocul original (TypeScript) și se joacă pe propriul său site."
+  "v.solidLane.title": "Schimbare de bandă peste o linie continuă",
+  "v.solidLane.why": "O linie continuă între două benzi de același sens nu are voie să fie călcată: rămâneți pe banda dumneavoastră până când linia devine din nou discontinuă.",
+  "version.original": "Versiunile dinaintea lui 2.0.0 sunt jocul original (TypeScript) și se joacă pe propriul său site.",
+  "net.pickFile": "Alege o imagine …",
+  "devMap.part": "Se descarcă o bucată a hărții"
 }

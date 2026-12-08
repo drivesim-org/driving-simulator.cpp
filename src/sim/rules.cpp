@@ -449,12 +449,38 @@ int RuleMonitor::segIndex(const Edge& edge, double s) const {
   return lo;
 }
 
+namespace {
+
+/**
+ * 2.4 (N5): the light that counts for the driver on `lane` at its junction – where the approach has arrow signals of
+ * their own per turn: the one of the turn the lane leads to, if it leads only one way (or all its ways have one
+ * light); else the one of the turn the indicator says (none: straight on).
+ */
+int driverGroup(const Lane& lane, const Arm& arm, const PlayerSnapshot& p) {
+  if (!arm.turnLamps() || arm.sg < 0) return arm.sg;
+  int only = -2;
+  for (const Connector* c : lane.out) {
+    const int g = arm.groupFor(c->turn);
+    only = only == -2 || only == g ? g : -1;
+  }
+  if (only >= 0) return only;
+  const int turn = p.indicator < 0 && !p.hazard ? TURN_LEFT : p.indicator > 0 && !p.hazard ? TURN_RIGHT : TURN_STRAIGHT;
+  for (const Connector* c : lane.out)
+    if (c->turn == turn) return arm.groupFor(turn);
+  return arm.sg;
+}
+
+}  // namespace
+
 void RuleMonitor::trackLane(Lane& lane_, double s, double dt, const PlayerSnapshot& p, double fx, double fz) {
   RuleContext& ctx = context;
   // position of the front bumper along the lane
   const double centre = lane_.dir > 0 ? s - lane_.s0 : lane_.s0 - s;
   const double front = centre + (p.front ? *p.front : p.length / 2);
   if (&lane_ != lane) {
+    // (2.4: from one lane into the next of the same road and direction over a solid line between them – Zeichen 295)
+    if (lane && lane->edge == lane_.edge && lane->dir == lane_.dir && lane->idx != lane_.idx && (lane_.edge->flags & EF_SOLID_LANES) != 0 && std::abs(p.speed) > 1)
+      report("solidLane", "minor", p, {}, 10);
     lane = &lane_;
     prevLaneS = front;
     stoppedNearLine = false;
@@ -469,7 +495,7 @@ void RuleMonitor::trackLane(Lane& lane_, double s, double dt, const PlayerSnapsh
     j.dist = jsMax(0, dist);
     j.role = arm.role;
     j.ctrl = node.ctrl;
-    j.signal = arm.sg >= 0 && node.sc >= 0 ? signals.get(node.sc, arm.sg) : -1;
+    j.signal = arm.sg >= 0 && node.sc >= 0 ? signals.get(node.sc, driverGroup(lane_, arm, p)) : -1;
     j.arrow = signals.arrows.has(&arm) ? signals.arrow(&arm) : -2;
     j.dark = node.dark;
     ctx.junction = j;
@@ -486,15 +512,16 @@ void RuleMonitor::trackLane(Lane& lane_, double s, double dt, const PlayerSnapsh
   if (prevLaneS < lane_.stopAt && front >= lane_.stopAt && p.speed > 0.3) {
     bool onArrow = false;
     if (arm.sg >= 0 && node.sc >= 0) {
-      const int st = signals.get(node.sc, arm.sg);
-      const double age = signals.age(node.sc, arm.sg);
+      const int grp = driverGroup(lane_, arm, p);
+      const int st = signals.get(node.sc, grp);
+      const double age = signals.age(node.sc, grp);
       if ((st == SIG_RED || st == SIG_RED_AMBER) && signals.arrow(&arm) >= 0) {
         // The green arrow beside the light is lit (or has just turned amber): whoever turns right
         // may go.  Whether the car does turn right is seen when it leaves the junction (judgeTurn).
         onArrow = true;
       } else if (st == SIG_RED || st == SIG_RED_AMBER) {
         // judged in judgeRedLine(); a moment of grace right after the change to red
-        redLine = RedLine{&lane_, p.x, p.z, jsMax(1, jsMin(lane_.len - lane_.stopAt, 2)), st == SIG_RED && age < 0.6 ? "major" : "fail", false};
+        redLine = RedLine{&lane_, p.x, p.z, jsMax(1, jsMin(lane_.len - lane_.stopAt, 2)), st == SIG_RED && age < 0.6 ? "major" : "fail", false, grp};
       } else if (st == SIG_AMBER && age > 1 + p.speed / 7) {
         // Amber: stop if that is possible with normal braking.  Whoever was
         // closer than reaction distance plus a 3.5 m/s² stop when it came on
@@ -536,7 +563,7 @@ void RuleMonitor::judgeRedLine(const PlayerSnapshot& p) {
   if (!redLine) return;
   RedLine& rl = *redLine;
   const Node& node = *rl.lane->to;
-  const int st = signals.get(node.sc, rl.lane->armTo->sg);
+  const int st = signals.get(node.sc, rl.group >= 0 ? rl.group : rl.lane->armTo->sg);
   if (st != SIG_RED && st != SIG_RED_AMBER) {
     // green (or amber again) before the car got any further: a rolling start
     if (!rl.lineReported) report("stopLine", "minor", p, {}, 8);

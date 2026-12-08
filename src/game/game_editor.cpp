@@ -915,6 +915,14 @@ void Game::leaveEditor(const std::string& saved) {
 void Game::editorSignalChanged(int controller) {
   if (!signals || !app.map || !lanes) return;
   signals->reread(controller);
+  // (2.4, N5: where an approach has arrow signals of its own, who gives way to whom depends on the programme – which
+  // groups have green together: worked out again when next asked)
+  for (const Node* n : app.map->world.nodes) {
+    if (!n || n->sc != controller || n->stub) continue;
+    bool turns = false;
+    for (const Arm* a : n->arms) turns = turns || a->turnLamps();
+    if (turns) lanes->unresolve(n->id);
+  }
   signalFollowsDark(controller);
 }
 

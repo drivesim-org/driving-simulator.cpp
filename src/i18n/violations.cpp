@@ -66,6 +66,8 @@ const Record<std::string>& violationRefs() {
       {"turnBan", "Anlage 2 StVO, Zeichen 209–214"},
       // 2.3 (the world editor): the arrows on a lane – Pfeile in Verbindung mit Fahrstreifenbegrenzung oder Leitlinie
       {"laneArrow", "Anlage 2 StVO, Zeichen 297"},
+      // 2.4 (the world editor): a solid line between the lanes of one direction – Fahrstreifenbegrenzung
+      {"solidLane", "Anlage 2 StVO, Zeichen 295"},
       {"wrongWay", "Anlage 2 StVO, Zeichen 220, 267"},
       {"keepRight", "§ 2 Abs. 2 StVO"},
       {"sidewalk", "§ 2 Abs. 1 StVO"},

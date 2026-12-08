@@ -2664,5 +2664,9 @@ R"FSLANG({
 "qVeryLow":"Sehr niedrig",
 "v.laneArrow.title":"Entgegen den Pfeilen des Fahrstreifens abgebogen",
 "v.laneArrow.why":"Pfeile auf den Fahrstreifen sind verbindlich: Ordnen Sie sich vor der Kreuzung in den Fahrstreifen ein, dessen Pfeil in Ihre Richtung zeigt.",
-"version.original":"Versionen vor 2.0.0 sind das ursprüngliche Spiel (TypeScript) und werden auf dessen eigener Website gespielt."
+"v.solidLane.title":"Über eine Fahrstreifenbegrenzung den Fahrstreifen gewechselt",
+"v.solidLane.why":"Eine durchgezogene Linie zwischen zwei Fahrstreifen derselben Richtung darf nicht überfahren werden: Bleiben Sie in Ihrem Fahrstreifen, bis die Linie wieder unterbrochen ist.",
+"version.original":"Versionen vor 2.0.0 sind das ursprüngliche Spiel (TypeScript) und werden auf dessen eigener Website gespielt.",
+"net.pickFile":"Bild wählen …",
+"devMap.part":"Kartenteil wird heruntergeladen"
 })FSLANG"

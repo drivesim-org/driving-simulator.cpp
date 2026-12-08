@@ -23,10 +23,12 @@ double waitOf(const TrafficCar& head, int n, const SignalSystem& signals) {
   const Arm& arm = *lane->armTo;
   const int sc = lane->to->sc;
   if (arm.sg < 0 || sc < 0 || lane->stopAt - head.s - head.length / 2 > 15 || signals.isDark(sc)) return JS_NAN;
-  const int st = signals.get(sc, arm.sg);
+  // (2.4, N5: the light of the turn the first car takes)
+  const int grp = head.next && head.next->from == lane ? arm.groupFor(head.next->turn) : arm.sg;
+  const int st = signals.get(sc, grp);
   const double move = PER_CAR * (n - 1) + 1;
   if (st == SIG_GREEN) return move;
-  const std::optional<SignalChange> ch = signals.change(sc, arm.sg);
+  const std::optional<SignalChange> ch = signals.change(sc, grp);
   if (!ch || !std::isfinite(ch->left)) return JS_NAN;
   // red: then red-amber (a second or so), then green
   if (st == SIG_RED) return ch->left + 1 + move;

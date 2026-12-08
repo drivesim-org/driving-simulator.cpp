@@ -291,6 +291,8 @@ std::optional<PastPlan> PastBlocks::plan(TrafficCar& car, const PlayerState* pla
   for (const int k : {lane->idx + 1, lane->idx - 1}) {
     Lane* other = k >= 0 && static_cast<size_t>(k) < mine.size() ? mine[static_cast<size_t>(k)] : nullptr;
     if (!other) continue;
+    // (2.4: over a solid line between the lanes only round what stands there for good – road works)
+    if ((e.flags & EF_SOLID_LANES) != 0 && !permanent) continue;
     const double at = (other->off - lane->off) * lane->dir;
     if (at + other->width / 2 > lo && at - other->width / 2 < hi) continue;
     if (re && !re->laneOpen(*other, car.s + front)) continue;

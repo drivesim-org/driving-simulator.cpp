@@ -715,14 +715,24 @@ void RoadMesher::markings(const Edge& e) {
         if (sb > sa) dashed(e, sa, sb, oD, lineW, dash, gap);
       }
     }
+    // (2.4, the world editor: solid lines between the lanes of one direction – EF_SOLID_LANES)
+    const bool solidLanes = (e.flags & EF_SOLID_LANES) != 0;
     for (int k = 1; k < F; k++) {
       const double b = ctlB ? jsMin(s1, stopB) : s1;
+      if (solidLanes) {
+        stripe(e, s0, b, oR + k * lw, lineW, GM_PAINT_WHITE);
+        continue;
+      }
       const double sb = b - solidLenB;
       dashed(e, s0, jsMax(s0, sb), oR + k * lw, lineW, dash, gap);
       if (solidLenB > 0) stripe(e, jsMax(sb, s0), b, oR + k * lw, lineW, GM_PAINT_WHITE);
     }
     for (int k = 1; k < B; k++) {
       const double a = ctlA ? jsMax(s0, stopA) : s0;
+      if (solidLanes) {
+        stripe(e, a, s1, oD + k * lw, lineW, GM_PAINT_WHITE);
+        continue;
+      }
       const double sa = a + solidLenA;
       dashed(e, jsMin(sa, s1), s1, oD + k * lw, lineW, dash, gap);
       if (solidLenA > 0) stripe(e, a, jsMin(sa, s1), oD + k * lw, lineW, GM_PAINT_WHITE);
