@@ -177,13 +177,15 @@ void Editor::structureOps(const Edge& e, const std::vector<double>& heights, dou
     const std::vector<double> oat = stationsOf(other);
     const bool fromA = beyond->a == n;
     const double olen = oat.empty() ? 0 : oat.back();
+    // (the road beyond keeps its far end: a ramp longer than it ends there)
+    const double ramp = std::min(L, olen);
     for (size_t i = 0; i < oat.size(); i++) {
       const double d = fromA ? oat[i] : olen - oat[i];
       // (from the junction's new height to what the road beyond would have of itself – the ground, where the
       // structure was one already: its own heights)
       const double natural = (beyond->flags & (EF_BRIDGE | EF_TUNNEL)) ? other[i * 3 + 1] : terrain(other[i * 3], other[i * 3 + 2], other[i * 3 + 1]);
-      const double far = d >= L ? other[i * 3 + 1] : natural;
-      other[i * 3 + 1] = rnd2(want + (far - want) * smooth(d / L));
+      const double far = d >= ramp ? other[i * 3 + 1] : natural;
+      other[i * 3 + 1] = rnd2(want + (far - want) * smooth(d / std::max(ramp, 1.0)));
     }
     patch::Op g;
     g.op = "geom";
@@ -292,11 +294,14 @@ bool Editor::setRamps(double metres) {
       const std::vector<double> oat = stationsOf(other);
       const bool fromA = beyond->a == n;
       const double olen = oat.empty() ? 0 : oat.back();
+      const double ramp = std::max(1.0, std::min(rampMetres, olen));
       for (size_t i = 0; i < oat.size(); i++) {
         const double d = fromA ? oat[i] : olen - oat[i];
         const double g = host_.tiles ? host_.tiles->heightAt(other[i * 3], other[i * 3 + 2]) : JS_NAN;
         const double natural = g == g && !(beyond->flags & (EF_BRIDGE | EF_TUNNEL)) ? g : other[i * 3 + 1];
-        other[i * 3 + 1] = rnd2(n->y + (natural - n->y) * smooth(d / rampMetres));
+        // (beyond the ramp the road lies on the ground again – up to its last ten metres: its far end stays where it is)
+        const double settled = natural + (other[i * 3 + 1] - natural) * smooth((d - (olen - 10)) / 10);
+        other[i * 3 + 1] = rnd2(d >= ramp ? settled : n->y + (settled - n->y) * smooth(d / ramp));
       }
       patch::Op o;
       o.op = "geom";
