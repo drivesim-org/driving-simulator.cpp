@@ -7,6 +7,8 @@
  *    away from it (a merge; its signs: 330.1 where it leaves the street), a stretch of that carriageway after the
  *    merge made a bridge and its deck raised 3 m, a stretch after that made a tunnel and lowered 7 m under the ground
  *    (a tube, its portals, the terrain opened where the ground over it is thin);
+ *  - a slip road leaves the motorway at its far end onto the road there (the motorway leads somewhere: one can drive
+ *    there and on);
  *  - the planner's network has the new roads (their ways can be driven, the turns lead from the slip road onto the
  *    carriageway);
  *  - back in the drive, the car drives by itself to the motorway's far end: from the street onto the slip road, over
@@ -119,7 +121,9 @@ int main() {
     // (the motorway's way: across the street – of the ways within 40° of square to it, the one that runs furthest
     // beyond it before it meets another road of the loaded map.  After the bridge over the street (its ramps ~150 m)
     // the test needs 420 m of carriageway on the ground – a slip road joins it, a bridge and a tunnel are made of it –
-    // so the nearest street with 700 m of room that way is taken; where none has, the one with the most.)
+    // so the nearest street with 700 m of room that way is taken – and a road at its end, where a slip road leaves
+    // the motorway again (a motorway that ends nowhere is no way one can drive around on: Drive there does not go
+    // there); where none has, the one with the most room.)
     game.vehicle->getModelPosition(game.mpos.data());
     const double x0 = game.mpos[0], z0 = game.mpos[2];
     std::vector<std::pair<double, const Edge*>> streets;
@@ -165,7 +169,8 @@ int main() {
             cvz = cz;
           }
         }
-      if (cfree > free) {
+      const bool fits = cfree >= 700 && cfree < 1500, had = free >= 700 && free < 1500;
+      if (!had && (fits || cfree > free)) {
         street = cand;
         best = dist;
         free = cfree;
@@ -173,7 +178,7 @@ int main() {
         vz = cvz;
         mid = m;
       }
-      if (free >= 700) break;
+      if (free >= 700 && free < 1500) break;
     }
     const int streetId = street->id;
     // (the street's course as the motorway sees it: to its right)
@@ -269,6 +274,7 @@ int main() {
       if (e->id >= firstEdge && e->cls == MOTORWAY_LINK) ramp = e;
     CHECK(ramp, "the slip road is there");
     if (!ramp) return 1;
+    const int rampId = ramp->id;
     // (it may pass over a road on its way: its last piece is the one that merges)
     const Edge* rampEnd = ramp;
     for (const Edge* e : w.allEdges)
@@ -336,13 +342,41 @@ int main() {
     }
     // --- the planner's network has them ---
     const RouteGraph& net = *game.routeGraphNow();
-    for (const int id : {ramp->id, ontoId, bridgeId, tunnelId}) {
+    for (const int id : {rampId, ontoId, bridgeId, tunnelId}) {
       const size_t way = static_cast<size_t>(id) * 2;
       CHECK(way < static_cast<size_t>(net.n) && net.len[way] > 0, "road %d can be driven in the planner's network", id);
     }
-    // --- back in the drive: to the motorway's far end, by itself ---
+    // --- a slip road off the carriageway's far end, straight on to the road the motorway stops short of ---
     const Edge* last = w.edges[tunnelId];
     for (const Edge* e = last; e; e = nextCarriageway(*e)) last = e;
+    const int lastId = last->id;
+    {
+      const double ax = last->b->x, az = last->b->z, bx = ax + vx * 150, bz = az + vz * 150;
+      double hit = 2, hx = 0, hz = 0;
+      w.segmentsInBox(std::min(ax, bx), std::min(az, bz), std::max(ax, bx), std::max(az, bz), [&](Edge& e, int k) {
+        if (e.id >= firstEdge || e.layer != 0 || static_cast<size_t>(k) * 3 + 5 >= e.pl.pts.size()) return;
+        const double* q = &e.pl.pts[static_cast<size_t>(k) * 3];
+        const double rx = bx - ax, rz = bz - az, sx = q[3] - q[0], sz = q[5] - q[2];
+        const double den = rx * sz - rz * sx;
+        if (std::abs(den) < 1e-9) return;
+        const double t = ((q[0] - ax) * sz - (q[2] - az) * sx) / den, u = ((q[0] - ax) * rz - (q[2] - az) * rx) / den;
+        if (t > 0 && t < hit && u >= 0 && u <= 1) {
+          hit = t;
+          hx = ax + rx * t;
+          hz = az + rz * t;
+        }
+      });
+      CHECK(hit <= 1, "a road ahead of the motorway's end");
+      if (hit > 1) return 1;
+      CHECK(ed.addRoadWith({ax, az, hx, hz}, "ramp", "join", &why), "a slip road off it drawn (%s)", why.c_str());
+      settle();
+      const Edge* off = nullptr;
+      last = w.edges[lastId];
+      for (const Arm* a : last ? last->b->arms : std::vector<Arm*>{})
+        if (a->edge->cls == MOTORWAY_LINK && a->isExit) off = a->edge;
+      CHECK(off && off->b && off->b->arms.size() >= 3, "it leaves the motorway onto the road (%zu roads at its end)", off && off->b ? off->b->arms.size() : 0);
+      if (!off || !last) return 1;
+    }
     PolySample goal;
     samplePolyline(last->pl, std::max(0.0, last->len - 30), goal);
     game.editorShell->leaveBtn.click();

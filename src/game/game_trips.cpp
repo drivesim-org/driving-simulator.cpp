@@ -164,7 +164,7 @@ std::function<bool(const Lane& l)> Game::usableLane() {
   if (app.map->pieces) {
     const NetIndex* index = netIndex.get();
     if (!index) return nullptr;
-    return [index](const Lane& l) { return index->main[static_cast<size_t>(wayOf(l))] == 1; };
+    return [index](const Lane& l) { return static_cast<size_t>(wayOf(l)) < index->main.size() && index->main[static_cast<size_t>(wayOf(l))] == 1; };  // (a road drawn in the editor: main once the network had it – Game::editorRoadsCame)
   }
   if (!mainSet) mainSet = mainNetwork(*app.world, *lanes);
   const std::unordered_set<int>* set = &*mainSet;
