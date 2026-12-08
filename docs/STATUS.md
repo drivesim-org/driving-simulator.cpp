@@ -176,6 +176,8 @@ official https://drivesim.org, `none` none).
 
 How it talks to the server:
 - **HTTP**: `plat::fetch` as before – the browser's fetch; natively the `curl` program (desktop) or Java (Android).
+  (2.4: the native `curl` fetch sends a request's body now – until 2.3 a POST/PUT/PATCH went out empty natively, so the
+  server's JSON requests and the map reports failed there.)
 - **WebSocket** (`src/platform/websocket.h`): in the browser its own `WebSocket` (`library_websocket.js`) – players see
   each other drive in the browser build.  Natively (the SDL apps, the tests) the protocol is spoken by the game itself
   (`platform/native/websocket_native.cpp`, RFC 6455 on a thread of its own): `ws://` on Linux, macOS and Android;

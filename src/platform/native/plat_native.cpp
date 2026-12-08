@@ -264,6 +264,19 @@ static Response curlFetch(const Request& request) {
   const char* quiet = " 2>/dev/null";
 #endif
   if (request.method != "GET") cmd += " -X " + request.method;
+  // (2.4, lane m: a body – the server's JSON requests – from a file of its own beside the answer's)
+  const std::string sent = tmp + ".body";
+  if (!request.body.empty()) {
+    FILE* f = std::fopen(sent.c_str(), "wb");
+    if (!f) return res;
+    const bool ok = std::fwrite(request.body.data(), 1, request.body.size(), f) == request.body.size();
+    std::fclose(f);
+    if (!ok) {
+      std::remove(sent.c_str());
+      return res;
+    }
+    cmd += std::string(" --data-binary ") + q + "@" + sent + q;
+  }
   for (const auto& h : request.headers) {
     // (only what a header may hold: nothing that could end the quoting)
     std::string v = h.first + ": " + h.second;
@@ -287,6 +300,7 @@ static Response curlFetch(const Request& request) {
   }
   if (res.status > 0) fileSystemRead(tmp, res.body);
   std::remove(tmp.c_str());
+  if (!request.body.empty()) std::remove(sent.c_str());
   return res;
 }
 

@@ -17,6 +17,7 @@
 #include "render/plane.h"
 #include "sim/flight.h"
 #include "sim/tramdrive.h"
+#include "sim/vehicle/vehicle.h"
 #include "ui/hud.h"
 #include "world/world.h"
 
