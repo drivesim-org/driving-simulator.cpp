@@ -54,6 +54,9 @@ void railEditFrame(Game& g);
 void railEditTile(Game& g, const std::string& key);
 /** The editor's rails, stops and lines (null: no editor yet). */
 ed::RailEditor* railEditor(Game& g);
+/** (FS_RAIL_TRACE) said on stdout during the pictures after the tracks were read again – where a test stands */
+void railTrace(const char* where);
+
 /** A piece, a stop or a line by its ref, as the editor selects it. */
 std::optional<ed::Thing> railEditFind(Game& g, const patch::Ref& ref);
 

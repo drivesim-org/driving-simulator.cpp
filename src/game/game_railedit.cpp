@@ -30,6 +30,8 @@ bool tracing() {
 void trace(const char* what) {
   if (tracing()) std::printf("[rail] %s\n", what);
 }
+/** pictures left to say where the frame is (after the tracks were read again) */
+int traceFrames = 0;
 
 std::string ptrKey(const void* p) { return std::to_string(reinterpret_cast<uintptr_t>(p)); }
 
@@ -123,6 +125,7 @@ void railEditFrame(Game& g) {
   };
   if (st.railsAsked && due(st.railsAt, st.railsBuilt, "rails")) {
     trace("tracks read anew");
+    traceFrames = 4;
     g.railsRead(st.edits.base.rails);
     // (the trams drawn are known by their vehicles' numbers – those of the tracks before: the new ones count from 1
     //  again with other cars; they are drawn anew)
@@ -159,6 +162,11 @@ void railEditFrame(Game& g) {
     if (st.picture) st.picture->set(st.edits.result);
     trace("picture done");
   }
+}
+
+void railTrace(const char* where) {
+  if (traceFrames > 0) trace(where);
+  if (traceFrames > 0 && where[0] == '#') traceFrames--;
 }
 
 void railEditTile(Game& g, const std::string& key) {

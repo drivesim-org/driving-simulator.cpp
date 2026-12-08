@@ -20,6 +20,7 @@
 #include "game/forkliftmodes.h"
 #include "game/forkliftplay.h"
 #include "game/game.h"
+#include "game/railedit.h"  // (2.4, lane t)
 #include "net/online.h"
 #include "game/drillplay.h"
 #include "game/beamplay.h"
@@ -1289,7 +1290,9 @@ void Game::stepDrive(double dt) {
   signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
   signals->update(dt);
   // trams and trains: they keep clear of the cars, the cars of them
+  railTrace("drive: rails");  // (2.4, lane t)
   stepRail(dt, player, true);
+  railTrace("drive: rails stepped");
   std::vector<PlayerState>& boxes = railBoxes;
   boxes.clear();
   for (const auto& rv : rail->vehicles) {
@@ -1356,7 +1359,9 @@ void Game::stepDrive(double dt) {
   for (PlayerState& b : boxes) traffic->obstacles.push_back(&b);
   // (the horn: the people on foot near it start)
   player.horn = c.horn && !away;
+  railTrace("drive: traffic");
   traffic->update(dt, player);
+  railTrace("drive: traffic stepped");
   // run into a tram (or hit by one): pushed clear – it does not give way
   if (const std::optional<RailTraffic::Touch> tram = rail->touching(RailPlayer{player.x, player.y, player.z, player.yaw, player.length, player.width})) {
     v.translate(tram->nx * std::min(0.4, tram->depth + 0.02), 0, tram->nz * std::min(0.4, tram->depth + 0.02));

@@ -19,6 +19,7 @@
 #include "game/forkliftplay.h"
 #include "game/beamplay.h"
 #include "game/game.h"
+#include "game/railedit.h"  // (2.4, lane t)
 #include "net/online.h"
 #include "world/fuelprices.h"
 #include "render/forklift.h"
@@ -584,12 +585,15 @@ void Game::frameStep(double now) {
     lap(frameTimes.scene);
     static const std::vector<WildAnimal> noAnimals;
     if (wildView) wildView->update(traffic->wild ? traffic->wild->animals : noAnimals);
+    railTrace("frame: trams drawn");  // (2.4, lane t)
     railActors->update(rail->vehicles, rail->lines);
   }
   // [stops lane] the stops, the people at the stops – around the camera (game.ts:6686)
   if (transit) transit->setRail(rail.get());
   // the lines: the trams run them (later: roadworks, crossingView, explosion – game.ts:6685)
+  railTrace("frame: lines");
   updateLines();
+  railTrace("frame: lines done");
   {
     const Vector3& cam = app.camera->position;
     // [stops lane] (the player's bus on its line, its doors open at a stop: the people there get on it like on any other – game.ts:6697)
@@ -609,7 +613,9 @@ void Game::frameStep(double now) {
         own.bus->doors = true;
         buses.push_back(&own);
       }
+      railTrace("frame: stops");
       transit->update(cam.x, cam.z, time, dt, *signals, buses);
+      railTrace("# frame: stops done");
     }
     // the roadworks and the demonstrations of the day around the camera
     if (roadworks) {
