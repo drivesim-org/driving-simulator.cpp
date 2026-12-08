@@ -1559,6 +1559,70 @@ edits all at once). The road tool has four views of the same data:
   undo, a central island of its own (the ground shows inside the ring), splitter islands, more than one lane on the
   ring.
 
+  As built (2.4.0, lane e – `src/editor/tools/{along_edit,roadline,roadline_edit}.cpp`, `roadline.h`, additions to
+  `section.cpp`, `junction{,_edit}.cpp`, `src/ui/editor/{roadnet,junction,shell}.cpp`, `src/worldgen/roadmesh.cpp`,
+  `src/world/{xsection,world}.cpp`; tests `editor_road_leftovers_test`, `game_editor_road_leftovers_test` (real map)):
+  the leftovers of R2, R3 and R4.
+  - **Presets** (R2): four more – *motorway carriageway* (three lanes of 3.75 m the way the road is driven, hard
+    strips of 0.75 m, lines and edge lines, asphalt), *living street* (one surface: 2 × 2.75 m, the kerbs flush, 1.5 m
+    of pavement each side, paved, no lines, zone 7 with its limit), *pedestrian zone* (the same 2 × 2.25 m with 3.5 m
+    each side, no motor vehicles – `no&2`), *track* (two directions on 3 m, nothing beside it, gravel).  The design's
+    "2+1" (lanes that alternate along the road) and "bus street" (buses only) need members the road's record does not
+    have (a lane count that changes along a road; a "buses only" rule – `no` forbids buses with everything else).
+  - **The middle line moved sideways** (R3 (b) "shift the whole road", "align to the picture"): in "Change its line"
+    the bar has ◀ ▶ (0.25 m to the left / right of the road's arrow), and a drag that starts on the road between its
+    points moves the whole line with the finger, sideways (`shiftedLine`: its ends stay at their junctions; it eases
+    over within its junction's area + 6 m of each end, points put in there).  With the picture from the air shown
+    (S6) that is aligning it to the picture.
+  - **"Widen / narrow to the picture"** (the quick fix): the line tool draws both kerbs dashed; a kerb dragged moves
+    out or in with the finger (the other kerb stays: the width changes by the drag, the middle by half of it –
+    `kerbMoved`; the lanes at least 2 m each), the bar says the width.  "Finish" makes one step of both
+    (`Editor::fitRoad`: the section's `set`s – the lanes share the width, the junctions' corners follow as
+    `changeRoads` lays them – and the `geom` of the line, through `nextStep`).
+  - **Along the road** (R3 (d)): **road texts** (`rt` – added as "BUS" on the side tapped, read by who drives there;
+    its words in a field, A–Z and 0–9 up to 12 – the mesher has block letters for those only –, the usual ones a tap
+    away: BUS, SCHULE, STOP, TAXI, 30, P, FEUERWEHR; turned round), **zigzags over a stretch** (`zs`, a bus stop's
+    Zeichen 299: 30 m on the side tapped, length ± 5 m) and **driveways** (R4's leftover, below); each moved by ± 2 m,
+    or **its mark dragged along the strip's bar** (any thing along the road, not pedestrian lights – one step when it
+    is let go), taken away.
+  - **Driveways – the kerb lowered at stations along a pavement** (R4): a new member of a side, `dw` ([from, to, …]
+    metres from a; `xl.dw` / `xr.dw` in a patch, `world/xsection.h`): the mesher puts stations at either end and
+    half a metre beyond (`DRIVEWAY_RAMP`), lowers the kerb's top there to the lowered kerb's 3 cm (`drivewayFactor`),
+    and the strip beyond the kerb ramps up to the pavement's height; the world's surface (`World::surfaceAt` – what
+    the wheels and the people stand on) is as low there and ramps the same way.  Only on a side with a raised kerb
+    and a pavement; 4 m at first, 2 … 15 m (± 1 m); none over another.
+  - **The junction** (R3 (c)): its tab Corners has, under the corners' radii, **where each road ends** (its cut
+    `ca` / `cb`, ± 0.5 m – the corners keep their radii as far as the roads leave room); its tab Crossings has for
+    each arm with a crossing **its width** (± 0.5 m, 2 … 10 m) and for each arm **"Over a continuous pavement"** (the
+    road's `mk`: a lowered kerb across its mouth, the pavement running on – at both ends of that road, as the
+    record has it).  A fault found on the way: a junction whose road's line was changed (or that was cut, joined,
+    welded) is made whole again after all of a chunk's operations (`NetEdit::finish`: its cuts and corners worked
+    out as the map's build does) – which threw away a cut or a corner set *later* in the patch.  Now such a later
+    `set` of `ca` / `cb` / `fr` stays (`NetEdit::keepSet`).
+  - **The sheet on a phone held upright** (the 2.3.0 phone check: a junction's sheet covered 68 % of the picture):
+    a junction's sheet begins at 40 % (`ed-low`), and every sheet has a **grip** at its top (a finger's height, a
+    pill drawn) – dragged, the sheet is as high as wanted (a fifth of the picture to 85 %), and stays so while the
+    editor is open.
+  **Not built, and why:** bus lanes and a solid line *between* two lanes of one direction (both need members of the
+  road's record and the lane graph's rules – who may use a lane, who may change lanes – that 1.7.7's map has no
+  data for; with N5's signal groups per lane they come as one change); the elevation profile with bridge / tunnel
+  ramps as handles (it is N2's – bridges and tunnels); the strip's lamps (S3's "repeat along a line" places them),
+  limit changes (a stretch's limit is "Applies to: a stretch" of the section strip, or "Cut here" and the limit),
+  parking bays (R4's parking fields); a crossing's island and a signalled crossing (the islands are R1's `islands`
+  – below –, a crossing's lights are S4's controller); a roundabout taken back to one junction other than by undo,
+  its central and splitter islands, more lanes on the ring.  **Frontage** (`roadside.ts`'s hedge, fence, wall or
+  lawn behind the pavement, the verge's young trees): its members (`ft`, `fh`, `fo`, `vt`) are the road's own, and
+  its gaps could mostly be found without OpenStreetMap (buildings from the tiles' rings, other roads from the world;
+  not the paved yards OpenStreetMap maps as areas) – but what the map's build made of it is not only triangles:
+  each hedge, fence and wall is a run of the tile's collision segments, and the verge's trees are entries of the
+  tile's tree list.  Made anew, a hedge taken away would leave its baked wall standing invisibly (the regenerated
+  roads change triangles only; B3's switches act on single walls), and the struct triangles masked in its band
+  would take the barriers OpenStreetMap maps there (`objects.ts`) with them, which cannot be told apart in a tile.
+  So frontage waits for G6 (owner runs in the tiles: which triangles and walls belong to which road) – until then
+  the section strip keeps what stands behind the pavement as the map has it (a preset keeps it too).  **Traffic islands** (`islands.ts`) are drawn from OpenStreetMap's areas and tags
+  (`area:highway=traffic_island`, `crossing:island=yes` on a node, the space between split branches with their
+  `median:contents`) which no game has: an island the editor would make needs a record of its own first.
+
 **Quick fixes** (the request's "overlapping, wrongly modelled pavement, quick and great to fix") – one-tap actions
 on a selection, each a short list of ordinary ops:
 
@@ -2260,10 +2324,10 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **S5 Patch I/O** ✔ | patch manager (mine, on/off, go on editing, rename, download, import, delete, report with "go there", merge several into one), the settings of "Done", upload + server branch `server/patches` + CLI, `patchtool apply / merge / refresh`, regions' `patches` entry, the admin's commands (3.6), the game reading the server's word on sent patches (incl. the applied list) | M–L | F | 2.2.0 |
 | **S6 Compare, notes, measure** ✔ (4.8 and 4.12 "as built") | notes, the tape with length / straight / height / slope / angle / area / road width, the snapping sheet, the picture from the air (open orthophotos, own WMS / XYZ, own picture file; over / side by side / blink; provenance into the patch) – left: the drape onto the terrain, outlines over the picture | M | F | 2.2.0 |
 | **S7 Areas and game data I** ✔ (5.7 and 5.8 "as built") | area tool with rules (zones 30/20/10/7/5 with their signs, built-up, lit, traffic and people amount, lights' failure rate, no trees, who may not use the roads, road-works rate, the ground's cover – "no grass"); an area picked by a tap, its outline reshaped; a road-works site at an exact place; petrol prices per station; set routes (new, changed, deleted, the game's own switched off or laid anew) – left: see the end of 5.7 "as built" | M–L | F, S2 | 2.2.0 |
-| **R1 Road generator** (stages 1–4 ✔) | **built:** `src/worldgen/meshacc`, `parking` (the bays), `roadmesh` (all of `roadmesh.ts`: surfaces, kerbs, pavements, verges, bridges, junctions, markings, arrows, crossings) – compared line by line with the original's output on 535 roads and 481 junctions of the real map (`tools/diff/worldgen_road.ts`, `worldgen_road_test`); junction areas are cut by `worldgen/earcut` – earcut 3.2.4 translated, the version the map's build uses (the engine's is three.js's copy of 3.0.2, which cuts 38 of these junctions into other triangles); `TileManager::overlay`; the editor's live regeneration of a changed cross-section and the same at load for whoever plays with the patch (`roadregen`). Round 2: `streetpaint` and `median` (compared with the original's output on every road and junction of the chunk that has any, and on six roads given made-up tables, build-outs, zigzags and texts), `roadside`'s `kerbedBox`, bridges' structures in the overlay, junctions' corners and stop lines that follow a wider road (4.9 "As built"). **To come:** `islands` and `roadside`'s frontage (they need OpenStreetMap's data: see 4.9), terrain conform (R5), time slices | XL | F2 | 2.3.0 |
-| **R2 Cross-section editor** | the section strip, presets, width handles, parking strips, kerbs, verges, cycle lanes, **remove separation**, one-way ↔ two-way, lane counts, quick fixes | L | R1 (the strip and its model can be built before R1 lands) | 2.3.0 |
-| **R3 Lines and junctions** (junction view, zebras, calming ✔ – 5.5 "As built (R3)") | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |
-| **R4 Pavements, paths, parking fields** (✔ – 5.5, 5.7, 5.8 "as built (R4)"; left: driveways and lowered kerbs along a pavement) | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |
+| **R1 Road generator** (stages 1–4 ✔) | **built:** `src/worldgen/meshacc`, `parking` (the bays), `roadmesh` (all of `roadmesh.ts`: surfaces, kerbs, pavements, verges, bridges, junctions, markings, arrows, crossings) – compared line by line with the original's output on 535 roads and 481 junctions of the real map (`tools/diff/worldgen_road.ts`, `worldgen_road_test`); junction areas are cut by `worldgen/earcut` – earcut 3.2.4 translated, the version the map's build uses (the engine's is three.js's copy of 3.0.2, which cuts 38 of these junctions into other triangles); `TileManager::overlay`; the editor's live regeneration of a changed cross-section and the same at load for whoever plays with the patch (`roadregen`). Round 2: `streetpaint` and `median` (compared with the original's output on every road and junction of the chunk that has any, and on six roads given made-up tables, build-outs, zigzags and texts), `roadside`'s `kerbedBox`, bridges' structures in the overlay, junctions' corners and stop lines that follow a wider road (4.9 "As built"). **To come:** `islands` (it needs OpenStreetMap's areas and tags) and `roadside`'s frontage (its walls and trees are the tiles' lists: with G6 – 5.5 "as built (2.4.0)"), terrain conform (R5), time slices | XL | F2 | 2.3.0 |
+| **R2 Cross-section editor** ✔ (5.5 "As built (R2)", "(2.3, lane A)", "as built (2.4.0)": presets, quick fixes, widen to the picture; left: 2+1, bus lanes – see there) | the section strip, presets, width handles, parking strips, kerbs, verges, cycle lanes, **remove separation**, one-way ↔ two-way, lane counts, quick fixes | L | R1 (the strip and its model can be built before R1 lands) | 2.3.0 |
+| **R3 Lines and junctions** ✔ (5.5 "As built (R3)", "(2.3, lane A)", "as built (2.4.0)": the line moved / aligned, the cuts, crossings' width, mouths, road texts, zigzags, marks dragged; left: the elevation profile (N2) – see there) | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |
+| **R4 Pavements, paths, parking fields** (✔ – 5.5, 5.7, 5.8 "as built (R4)"; driveways and lowered kerbs along a pavement: 5.5 "as built (2.4.0)") | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |
 | **R5 Terrain** ✔ (5.8 "As built (R5)") | brushes, mountain, ramps, roads keep/follow, raster ops and sections; the ground sunk under a road, the validator's finding | M–L | F2 | 2.3.0 |
 | **R6 Validation** ✔ (4.8 "As built (R6)") | the findings table of 4.8 with fixes, "fix all on this road" | M | R2, R3 | 2.3.0 |
 | **T1 Bake tool, stage 1** ✔ (3.5 "As built (T1)", docs/BAKE.md) | `fs_bake`: attributes, lists, rasters, masks, regenerated roads → a modified part; the port **reads** modified parts (the 2.2-list item "version picker / map parts" in its minimal form). Built: `world/mappart` (tar, manifest, `PartFiles`, net diff, the choice), `editor/bake` (`BakeWorld`, `bakedTile`, `bake`, `proveBake`), `tools/dev/fs_bake`; tests `mappart_test`, `bake_test`, `bake_realmap_test` (CI) | L | R1, S5 | 2.3.0 |

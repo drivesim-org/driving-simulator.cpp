@@ -24,6 +24,7 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace fs {
 
@@ -100,6 +101,10 @@ struct RoadSideJson {
   /** the kerb's height (m) where a world rule says another than KERB_HEIGHTS (the map's build writes none) */
   std::optional<double> kh;
   // --- lane H: end ---
+  // --- 2.4, the world editor (lane e): driveways ---
+  /** the kerb lowered over stretches of this side (driveways, Bordsteinabsenkung): [from, to, from, to, …] metres from a (the map's build writes none) */
+  std::optional<std::vector<double>> dw;
+  // --- lane e: end ---
 };
 
 /** kerb heights by KERB (m) */
@@ -116,6 +121,13 @@ double sideInner(const RoadSideJson* s);
 
 /** How much of the side lies beyond the kerb before the pavement proper: cars on it, verge, cycle track. */
 double sideOuter(const RoadSideJson* s);
+
+/**
+ * (2.4, lane e) How much of the kerb's height is left at station `s` of a side with driveways (`dw`): 1 where it is
+ * not lowered, the lowered kerb's share inside a driveway, a ramp of DRIVEWAY_RAMP metres either side of it.
+ */
+inline constexpr double DRIVEWAY_RAMP = 0.5;
+double drivewayFactor(const RoadSideJson* s, double kerbH, double at);
 
 /** Height of the kerb of a side (its `kh` where it has one). */
 double kerbHeight(const RoadSideJson* s);

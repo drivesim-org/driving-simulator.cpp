@@ -1022,7 +1022,20 @@ bool World::surfaceAt(double x, double z, double yRef, SurfaceHit& out) {
     const bool onSidewalk = lateral > half;
     // (raised tables and humps lift the carriageway: src/world/roadfeatures.h)
     if (edge->calm && !onSidewalk) y += calmLift(*edge, s);
-    if (onSidewalk) y += off > 0 ? edge->kerbL : edge->kerbR;
+    if (onSidewalk) {
+      const double kh = off > 0 ? edge->kerbL : edge->kerbR;
+      // (2.4, lane e: a driveway – the kerb lowered there, the pavement ramping up to its height as the mesher lays it)
+      const RoadSideJson* xs = off > 0 ? edge->xl.get() : edge->xr.get();
+      double f = xs && xs->dw ? drivewayFactor(xs, kh, s) : 1;
+      if (f < 1) {
+        const SideLayout lay = sideLayout(half, off > 0 ? edge->swL : edge->swR, xs);
+        double first = lay.outer;
+        for (const auto* r : {&lay.park, &lay.verge, &lay.track})
+          if (*r && (**r)[1] > half + 0.01) first = std::min(first, (**r)[0] > half + 0.01 ? (**r)[0] : (**r)[1]);
+        f += (1 - f) * std::clamp((lateral - half) / std::max(0.3, first - half), 0.0, 1.0);
+      }
+      y += kh * f;
+    }
     if (y > ceiling) continue;
     consider(out, y, lateral - half + (onSidewalk ? 2 : 0) + (inJunctionZone ? 1 : 0), edge, nullptr, s, off, onSidewalk ? 1 : 0, onSidewalk ? SURF_PAVING : edge->surf);
   }

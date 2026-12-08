@@ -70,6 +70,8 @@ struct Request {
   std::string cache;
   /** called while the answer arrives: bytes so far, and of how many (-1: the server did not say) */
   std::function<void(double got, double total)> progress;
+  /** 2.4 (the reality view): `credentials: 'omit', referrerPolicy: 'no-referrer'` – the server learns the address asked for and nothing else */
+  bool anonymous = false;
 };
 
 /** fetch(url) and `await response.arrayBuffer()` in one: never throws, see Response::status */
@@ -116,6 +118,8 @@ void reload();
  * A host without a history (the apps: the system's back) does nothing.
  */
 void backGuard(bool on);
+/** 2.4 (the version picker): location.assign(url) – this page goes there (natively: noted in plat::native::assigned) */
+void assign(const std::string& url);
 /** window.open(url, '_blank', 'noopener') */
 void openTab(const std::string& url);
 /** navigator.clipboard.writeText */
@@ -138,6 +142,40 @@ struct PickedFile {
  * file dialog); else the file the environment's FS_PICK_FILE names (a path) – once.
  */
 Task<std::optional<PickedFile>> pickFile(std::string accept);
+/** 2.4 (the reality view): one of the files the user chose at once */
+struct ChosenFile {
+  /** its name – with the folders below the one chosen, when a folder was chosen (webkitRelativePath) */
+  std::string name;
+  /** its MIME type ('' when the device does not know) */
+  std::string type;
+  /** its size in bytes */
+  double size = 0;
+  /** the whole file where `whole` (a regular expression, case ignored) matches its name and it has less than 30 MB;
+   *  else its first `head` bytes */
+  Bytes bytes;
+  /** an address the page shows it by while it is open (URL.createObjectURL; natively a data: address) */
+  std::string url;
+};
+/**
+ * 2.4: let the user choose several files – or, with `folder`, a folder and all in it (`<input type="file" multiple
+ * [webkitdirectory]>`, from a tap or a click).  Big pictures stay where they are: only their first bytes come over,
+ * and an address to show them by.  Nothing chosen: none.  Natively: all of plat::native::filesToPick; else one file
+ * as pickFile has it.
+ */
+Task<std::vector<ChosenFile>> pickFiles(std::string accept, bool folder, int head, std::string whole);
+/**
+ * 2.4 (map packs): `length` bytes of a chosen file from `offset` on (`file.slice(…).arrayBuffer()`) – by its `url`.
+ * Fewer at its end; none when there is no such file (any more) or it cannot be read.
+ */
+Task<std::optional<Bytes>> readChosen(std::string url, double offset, double length);
+/** 2.4 (map packs): `navigator.storage.estimate()` – how much this site keeps in the device, and may keep (bytes); none: not said */
+struct StorageRoom {
+  double usage = 0;
+  double quota = 0;
+};
+Task<std::optional<StorageRoom>> storageEstimate();
+/** 2.4: `navigator.storage.persist()` – ask the browser to keep what is stored even when it is short of space */
+void persistStorage();
 
 // --- 2.3 (editor B4): a store for large files ------------------------------------
 /**

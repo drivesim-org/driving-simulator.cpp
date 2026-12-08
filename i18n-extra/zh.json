@@ -215,5 +215,6 @@
   "transitLinesNone": "此地图没有任何有轨电车或公交线路。",
   "qVeryLow": "极低",
   "v.laneArrow.title": "违反车道箭头转弯",
-  "v.laneArrow.why": "车道上的箭头必须遵守：在路口前进入箭头指向你要去方向的车道。"
+  "v.laneArrow.why": "车道上的箭头必须遵守：在路口前进入箭头指向你要去方向的车道。",
+  "version.original": "2.0.0 之前的版本是原版游戏（TypeScript），在其自己的网站上游玩。"
 }

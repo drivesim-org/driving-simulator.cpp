@@ -344,6 +344,11 @@ bool Editor::addRoadFeature(const std::string& kind, double s, int side) {
   const Edge* e = roadOf(selected, others, host_.map.get());
   const std::string list = featureList(kind);
   if (!e || list.empty() || kind == "signal") return false;
+  // (2.4, lane e: road texts, zigzags over a stretch, driveways – editor/tools/along_edit.cpp)
+  if (list == "rt" || list == "zs" || list == "dw") {
+    Json v, was;
+    return alongChange(*e, "add", kind, -1, s, side, v, was) && setRoadMembers(*e, v, was, "ed.step.along");
+  }
   if (list == "x") {
     if (e->lanesF + e->lanesB == 0) return false;
     const Json was = crossingsJson(*e);
@@ -371,6 +376,10 @@ bool Editor::moveRoadFeature(const std::string& kind, int index, double s) {
   const Edge* e = roadOf(selected, others, host_.map.get());
   const std::string list = featureList(kind);
   if (!e || list.empty() || index < 0) return false;
+  if (list == "rt" || list == "zs" || list == "dw") {
+    Json v, was;
+    return alongChange(*e, "move", kind, index, s, 0, v, was) && setRoadMembers(*e, v, was, "ed.step.along");
+  }
   if (list == "x") {
     if (static_cast<size_t>(index) >= e->xings.size()) return false;
     const Json was = crossingsJson(*e);
@@ -405,6 +414,10 @@ bool Editor::removeRoadFeature(const std::string& kind, int index) {
   const Edge* e = roadOf(selected, others, host_.map.get());
   const std::string list = featureList(kind);
   if (!e || list.empty() || index < 0) return false;
+  if (list == "rt" || list == "zs" || list == "dw") {
+    Json v, was;
+    return alongChange(*e, "del", kind, index, 0, 0, v, was) && setRoadMembers(*e, v, was, "ed.step.along");
+  }
   if (list == "x") {
     if (static_cast<size_t>(index) >= e->xings.size() || e->xings[static_cast<size_t>(index)].k == XING_SIGNAL) return false;
     const Json was = crossingsJson(*e);
@@ -423,6 +436,90 @@ bool Editor::removeRoadFeature(const std::string& kind, int index) {
   if (i + BO_STRIDE > v.size()) return false;
   v.erase(v.begin() + static_cast<long>(i), v.begin() + static_cast<long>(i + BO_STRIDE));
   return setRoadMembers(*e, obj1("bo", numbers(v)), Json::makeObject(), "ed.step.along");
+}
+
+// --- 2.4 (lane e): a stretch's length along the road, a road text's words ---------------------------------------------
+
+bool Editor::resizeRoadFeature(const std::string& kind, int index, double len) {
+  const Edge* e = roadOf(selected, others, host_.map.get());
+  if (!e || (kind != "zigzag" && kind != "driveway")) return false;
+  Json v, was;
+  return alongChange(*e, "size", kind, index, len, 0, v, was) && setRoadMembers(*e, v, was, "ed.step.along");
+}
+
+bool Editor::setRoadText(int index, const std::string& text, int dir) {
+  const Edge* e = roadOf(selected, others, host_.map.get());
+  if (!e) return false;
+  Json v, was;
+  return roadTextChange(*e, index, text, dir, v, was) && setRoadMembers(*e, v, was, "ed.step.along");
+}
+
+// --- 2.4 (lane e): the junction's cuts as knobs, a mouth over a continuous pavement, the width of a crossing ---------
+
+bool Editor::setArmCut(int arm, double metres) {
+  const Node* n = junctionOf(selected, host_.map.get());
+  if (!n || arm < 0 || static_cast<size_t>(arm) >= n->arms.size()) return false;
+  const Arm& a = *n->arms[static_cast<size_t>(arm)];
+  const Edge& e = *a.edge;
+  // (a road that comes back to the same junction has two arms there: which end is the arm's)
+  const double other = a.out ? e.cutB : e.cutA;
+  metres = cm2(std::max(0.5, std::min(metres, e.len - other - 1)));
+  const double was = a.out ? e.cutA : e.cutB;
+  if (std::abs(metres - was) < 0.005 || metres < 0.5) return false;
+  const patch::Ref keep = selected->ref;
+  patch::Op o;
+  o.op = "set";
+  o.t = roadRef(e);
+  o.v = obj1(a.out ? "ca" : "cb", Json(metres));
+  o.was = obj1(a.out ? "ca" : "cb", Json(cm2(was)));
+  Step s;
+  s.label = "ed.step.junction";
+  s.what = selected->label;
+  s.ops = {std::move(o)};
+  return apply(std::move(s), keep);
+}
+
+bool Editor::setArmMouth(int arm, bool on) {
+  const Node* n = junctionOf(selected, host_.map.get());
+  if (!n || arm < 0 || static_cast<size_t>(arm) >= n->arms.size()) return false;
+  const Edge& e = *n->arms[static_cast<size_t>(arm)]->edge;
+  if ((e.mouth != 0) == on) return false;
+  const patch::Ref keep = selected->ref;
+  patch::Op o;
+  o.op = "set";
+  o.t = roadRef(e);
+  o.v = obj1("mk", Json(on ? 1 : 0));
+  o.was = obj1("mk", Json(e.mouth));
+  Step s;
+  s.label = "ed.step.junction";
+  s.what = selected->label;
+  s.ops = {std::move(o)};
+  return apply(std::move(s), keep);
+}
+
+bool Editor::setArmCrossingWidth(int arm, double w) {
+  const Node* n = junctionOf(selected, host_.map.get());
+  if (!n || arm < 0 || static_cast<size_t>(arm) >= n->arms.size()) return false;
+  const Arm& a = *n->arms[static_cast<size_t>(arm)];
+  const Edge& e = *a.edge;
+  const int at = armCrossing(a);
+  if (at < 0 || e.xings[static_cast<size_t>(at)].k == XING_SIGNAL) return false;
+  w = cm2(std::max(2.0, std::min(10.0, w)));
+  if (std::abs(e.xings[static_cast<size_t>(at)].w - w) < 0.005) return false;
+  const Json was = crossingsJson(e);
+  Json now = was;
+  now.array[static_cast<size_t>(at)].set("w", Json(w));
+  const patch::Ref keep = selected->ref;
+  patch::Op o;
+  o.op = "set";
+  o.t = roadRef(e);
+  o.v = obj1("x", now);
+  o.was = obj1("x", was);
+  Step s;
+  s.label = "ed.step.junction";
+  s.what = selected->label;
+  s.ops = {std::move(o)};
+  return apply(std::move(s), keep);
 }
 
 }  // namespace fs::ed

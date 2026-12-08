@@ -722,6 +722,22 @@ void NetEdit::rolesOf(int n) {
   }
 }
 
+void NetEdit::keepSet(const std::string& kind, int id, const Json& v) {
+  if (!v.isObject()) return;
+  if (kind == "node") {
+    if (rearm_.count(id) && v.at("fr").isArray()) {
+      std::vector<double> fr;
+      for (const Json& r : v.at("fr").array) fr.push_back(r.asNum());
+      keptCorners_[id] = std::move(fr);
+    }
+    return;
+  }
+  const EdgeJson* e = edge(id);
+  if (!e) return;
+  if (v.at("ca").isNumber() && rearm_.count(e->a)) keptCuts_[{id, true}] = v.at("ca").number;
+  if (v.at("cb").isNumber() && rearm_.count(e->b)) keptCuts_[{id, false}] = v.at("cb").number;
+}
+
 void NetEdit::cutsOf(int n) {
   NodeJson* nd = node(n);
   if (!nd || nd->arms.empty()) return;
@@ -803,9 +819,18 @@ void NetEdit::finish() {
     sortArms(n);
     if (reroles_.count(n)) rolesOf(n);
     cutsOf(n);
+    // (2.4, lane e: what a later operation set of its corners and its roads' cuts stays)
+    if (const auto k = keptCorners_.find(n); k != keptCorners_.end() && k->second.size() == nd->arms.size()) nd->fr = k->second;
+    for (const ArmJson& a : nd->arms)
+      if (EdgeJson* e = edge(a.e))
+        for (const bool atA : {true, false})
+          if ((atA ? e->a : e->b) == n)
+            if (const auto c = keptCuts_.find({a.e, atA}); c != keptCuts_.end()) (atA ? e->ca : e->cb) = c->second;
   }
   rearm_.clear();
   reroles_.clear();
+  keptCuts_.clear();
+  keptCorners_.clear();
   if (deadEdges_.empty() && deadNodes_.empty()) return;
   std::vector<std::pair<int, EdgeJson>> edges;
   edges.reserve(chunk.edges.size());

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui/editor/shell.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 
 #include "core/js.h"
 #include "game/spawnplace.h"
@@ -311,6 +313,49 @@ void Shell::drawPanel() {
   }
 }
 
+// --- 2.4, lane e: the sheet's grip ---------------------------------------------------------------------------------
+
+dom::El Shell::sheetGrip() {
+  struct Drag {
+    bool on = false;
+    double y0 = 0, h0 = 0, room = 0;
+  };
+  const auto d = std::make_shared<Drag>();
+  const dom::El g = el("div", "ed-sheet-grip");
+  g.setAttribute("role", "slider");
+  g.setAttribute("aria-label", t("ed.sheet.drag"));
+  g.title(t("ed.sheet.drag"));
+  g.append(el("span", "ed-sheet-pill"));
+  const std::shared_ptr<bool> live = alive;
+  g.onpointerdown([this, d, g](dom::Event& e) {
+    e.stopPropagation();
+    e.preventDefault();
+    d->on = true;
+    d->y0 = e.clientY;
+    d->h0 = inspector.getBoundingClientRect().height;
+    d->room = root.getBoundingClientRect().height;
+    g.setPointerCapture(e.pointerId);
+  });
+  g.onpointermove([this, d, live](dom::Event& e) {
+    if (!d->on || !*live || !(d->room > 1)) return;
+    e.stopPropagation();
+    // (up: higher; between a fifth of the picture and most of it)
+    sheetShare = std::clamp((d->h0 - (e.clientY - d->y0)) / d->room, 0.2, 0.85);
+    inspector.style("max-height", jsNumberText(std::round(sheetShare * 1000) / 10) + "%");
+    inspector.style("height", jsNumberText(std::round(sheetShare * 1000) / 10) + "%");
+  });
+  const auto end = [this, d, live](dom::Event& e) {
+    if (!d->on || !*live) return;
+    d->on = false;
+    e.stopPropagation();
+    inspector.style("height", "");
+  };
+  g.onpointerup(end);
+  g.onpointercancel(end);
+  g.onclick([](dom::Event& e) { e.stopPropagation(); });
+  return g;
+}
+
 void Shell::drawInspector() {
   Editor& ed = *host.editor;
   inspector.replaceChildren();
@@ -322,6 +367,9 @@ void Shell::drawInspector() {
   }
   inspector.hidden(false);
   const Thing& thing = *ed.selected;
+  // (2.4, lane e: a junction's sheet begins low, so the junction stays in sight; its height as the grip at its top left it)
+  inspector.toggleClass("ed-low", thing.kind == "node");
+  inspector.style("max-height", sheetShare > 0 ? jsNumberText(std::round(sheetShare * 1000) / 10) + "%" : std::string());
   // (first look: another thing's sheet begins at its top – it stood where the one before had been pushed to)
   {
     const std::string now = thing.kind + "\n" + thing.tile + "\n" + std::to_string(thing.ed) + "\n" +
@@ -350,6 +398,8 @@ void Shell::drawInspector() {
   if (many) head.append(el("span", "ed-muted ed-many", t("ed.many", {{"n", static_cast<double>(ed.selectedCount())}})));
   else if (!thing.label.empty() && thing.kind != "object") head.append(el("span", "ed-muted", thing.label));
   head.append(barButton("ed-small", "close", "ed.cancel", [this] { host.editor->select(std::nullopt); }));
+  // (2.4, lane e: the grip at the top of the sheet – dragged, the sheet is higher or lower)
+  head.append(sheetGrip());
   inspector.append(head);
   if (!thing.editable()) {
     inspector.append(el("p", "ed-muted", t("ed.notEditable")));

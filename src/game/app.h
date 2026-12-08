@@ -68,6 +68,9 @@ class App {
   Task<void> followMapPointer();
   /** the region that is open ("": the site's own map) */
   std::string regionId;
+  /** 2.4 (lane r): the map stored in this device from files to read in place of the site's (settings.mapPack; '' none –
+   *  world/mappack.h); asked when loadWorld opens the site's map */
+  std::string mapPackId;
   /** the open region's tiles (null: the site's own map) */
   std::shared_ptr<RegionTiles> regionTiles;
   /** (2.2) followMapPointer asked already; the site's map.json as it was read then, when it was a map */

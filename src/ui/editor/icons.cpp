@@ -132,6 +132,13 @@ const Drawing DRAWINGS[] = {
     // --- lane H (N7): world rules (a globe with a ruler under it) ---
     {"rules", "<circle cx='12' cy='10' r='7'/><path d='M5 10h14M12 3c-2.5 2-2.5 12 0 14M12 3c2.5 2 2.5 12 0 14'/><path d='M3 21h18M7 21v-2M11 21v-2M15 21v-2M19 21v-2'/>"},
     // --- lane H: end ---
+    // --- 2.4, lane e: a road text, zigzags, a driveway, the line shifted, the kerbs dragged, a sheet's grip ---
+    {"roadText", "<path d='M3 3v18M21 3v18'/><path d='M8 17l4-10 4 10M9.6 13h4.8'/>"},
+    {"zigzag", "<path d='M2 20h20'/><path d='M3 16l3-6 3 6 3-6 3 6 3-6 3 6'/>"},
+    {"driveway", "<path d='M2 9h6l2 4h4l2-4h6'/><path d='M2 13h8M14 13h8'/><path d='M12 15v6M9.5 18.5L12 21l2.5-2.5'/>"},
+    {"shift", "<path d='M12 3v18' stroke-dasharray='2 2'/><path d='M3 12h6M6 9l-3 3 3 3M21 12h-6M18 9l3 3-3 3'/>"},
+    {"widen", "<path d='M3 3v18M21 3v18'/><path d='M6 12h12M9 9l-3 3 3 3M15 9l3 3-3 3'/>"},
+    // --- lane e: end ---
 };
 
 }  // namespace

@@ -194,6 +194,34 @@ Tests: `net_test` (client and session against fakes), `net_sync_test` (the progr
 revisions), `net_server_test` (two players and a guest against the real server of driving-simulator.ts, started by
 `tools/net-server.mjs`; CI: the native job's step "Real server" with Node 26 – without a server the test skips).
 
+## 2.4.0, lane r: the reality view, map packs, the version picker (from 1.7.7)
+
+- **The reality view** (key F, the pause menu's 📷 tile, `?reality=1|test`, `?rv=panoramax,kartaview`): real
+  photographs of where the car is – src/reality/{types,providers,local,imagemeta,testpano}, render/panorama (the
+  360° view drawn with the game's renderer), ui/reality (the panel), wired in game/game_reality.cpp (and onAction,
+  backPressed, openMap, the frame).  Free services on opt-in (Panoramax, KartaView; Mapillary with the player's own
+  token – a token can be built in with `-DFS_MAPILLARY_TOKEN`), the player's own files (EXIF/XMP, lists beside them,
+  file names – read on the device, nothing uploaded; Google Street View downloads included), a self-hosted
+  `panos/index.json`, and links to the same place at KartaView, Mapillary, Panoramax, Google Street View / Maps /
+  Earth and OpenStreetMap.  The platform's new calls: `plat::pickFiles` (several files or a folder – only their
+  first bytes come over, and an address to show them by), `Request::anonymous` (no cookies, no referrer),
+  `Renderer::maxTextureSize`/`getClearColor`.  Not taken over: dropping files onto the panel (desktop only).
+  Tests: `reality_test` (1.7.7's reality.test.ts without its indexing tool, and the panel on the native page).
+- **Map packs** (settings → map): a map stored in the device from a release's files (map.tar or its parts, .tar.gz,
+  loose files) – world/tarindex, world/mappack (in `plat::blobs`, pieces of exactly 8 MB), ui/mappacks; the App reads
+  the chosen pack in place of the site's map (game/app.cpp `PackFiles`, the tiles through `mapFetch`).  Platform:
+  `plat::readChosen` (a slice of a picked file), `plat::storageEstimate`, `plat::persistStorage`, `GunzipStream`
+  (gzip inflated as it streams).  The developer mode's part cache (world/partcache.ts, tiles picked from map-assets'
+  parts) is not part of it.  Tests: `mappack_test` (1.7.7's tarindex.test.ts and the pack's sorting, a whole pack
+  stored and read back), `game_reality_mappack_test` (real map: the game started from a pack with the site's map gone,
+  and the reality view with the drawn panorama).
+- **The version picker** (settings → map: "Game version"; "What's new": ▶ at every version that can be played):
+  game/versions, ui/versionpicker; `plat::assign` (location.assign).  The port's own site keeps no earlier versions
+  (no versions.json there); the versions before 2.0.0 are the original game, played on its site (ORIGINAL_SITE,
+  drivesim-org.github.io/driving-simulator.ts – 1.7.7 at its top, the earlier ones in its archive, as its
+  versions.json says): `siteVersions` puts that list below the running version.  Should drivesim.org keep earlier
+  2.x versions under v/ with a versions.json, they are read first.  Test: `versions_test`.
+
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 
 307 of 308 regions open and draw.  Köln's entry in 1.7.7's `regions.json` names the wrong part (62, its tiles are in

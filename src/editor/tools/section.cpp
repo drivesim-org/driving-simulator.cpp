@@ -6,6 +6,7 @@
 #include <set>
 
 #include "patch/format.h"
+#include "world/types.h"
 #include "world/xsection.h"
 
 namespace fs::ed {
@@ -315,7 +316,8 @@ bool setBandOption(Section& s, const std::string& kind, int side, const std::str
 }
 
 const std::vector<std::string>& sectionPresets() {
-  static const std::vector<std::string> list = {"town", "parking", "cycle", "rural", "twoEach", "oneWay"};
+  // (2.4: the motorway's carriageway, a living street, a pedestrian zone, a track)
+  static const std::vector<std::string> list = {"town", "parking", "cycle", "rural", "twoEach", "oneWay", "motorway", "living", "pedestrian", "track"};
   return list;
 }
 
@@ -359,6 +361,22 @@ Section presetSection(const std::string& name, const Section& now) {
     p.l.walk = p.r.walk = 2.0;
     // (the cars on the right as it is driven)
     (back ? p.l : p.r).x.set("p", Json(PARK_LANE));
+  } else if (name == "motorway") {
+    // --- 2.4 (lane e): one carriageway of a motorway – three lanes the way it is driven, hard strips, no kerbs ---
+    const bool back = now.lf == 0 && now.lb > 0;
+    lanes(back ? 0 : 3, back ? 3 : 0, 3.75);
+    p.mg = 0.75;
+  } else if (name == "living" || name == "pedestrian") {
+    // one surface from wall to wall: the kerbs flush, no lines (a pedestrian zone wider on foot, the lanes for who delivers)
+    const bool zone = name == "pedestrian";
+    lanes(1, 1, zone ? 2.25 : 2.75);
+    p.l.walk = p.r.walk = zone ? 3.5 : 1.5;
+    p.l.x.set("k", Json(KERB_FLUSH));
+    p.r.x.set("k", Json(KERB_FLUSH));
+  } else if (name == "track") {
+    // a field or forest track: one narrow way for both directions, nothing beside it
+    lanes(1, 1, 1.5);
+    // --- lane e: end ---
   } else {
     return now;
   }
@@ -367,9 +385,19 @@ Section presetSection(const std::string& name, const Section& now) {
 
 Json presetFlags(const std::string& name) {
   Json f = Json::makeObject();
-  const bool marked = name == "cycle" || name == "rural" || name == "twoEach";
+  const bool marked = name == "cycle" || name == "rural" || name == "twoEach" || name == "motorway";
   f.set("f&64", Json(marked ? 1 : 0));
-  f.set("f&128", Json(name == "rural" ? 1 : 0));
+  f.set("f&128", Json(name == "rural" || name == "motorway" ? 1 : 0));
+  // (2.4, lane e: what makes a living street, a pedestrian zone, a track, a motorway – the zone and its limit, who may not drive there, the surface)
+  if (name == "living") {
+    f.set("z", Json(7));
+    f.set("mf", Json(7));
+    f.set("mb", Json(7));
+  }
+  if (name == "living" || name == "pedestrian") f.set("s", Json(static_cast<int>(SURF_PAVING)));
+  if (name == "pedestrian") f.set("no&2", Json(1));
+  if (name == "track") f.set("s", Json(static_cast<int>(SURF_GRAVEL)));
+  if (name == "motorway") f.set("s", Json(static_cast<int>(SURF_ASPHALT)));
   return f;
 }
 

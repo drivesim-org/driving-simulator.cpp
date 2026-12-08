@@ -249,7 +249,14 @@ void RoadMesher::edge(const Edge& e) {
   if (s1 - s0 < 0.05) return;
   std::vector<double> breaks;
   if (e.calm) breaks = calmBreaks(e);
-  const std::vector<Station> st = stationsOf(e, s0, s1, 6, e.calm ? &breaks : nullptr);
+  // --- 2.4 (lane e): driveways – the kerb goes down and up again where a side's `dw` says (stations there) ---
+  for (const RoadSideJson* xs : {e.xl.get(), e.xr.get()})
+    if (xs && xs->dw)
+      for (size_t i = 0; i + 1 < xs->dw->size(); i += 2)
+        breaks.insert(breaks.end(), {(*xs->dw)[i] - DRIVEWAY_RAMP, (*xs->dw)[i], (*xs->dw)[i + 1], (*xs->dw)[i + 1] + DRIVEWAY_RAMP});
+  const bool driveways = (e.xl && e.xl->dw) || (e.xr && e.xr->dw);
+  // --- lane e: end ---
+  const std::vector<Station> st = stationsOf(e, s0, s1, 6, e.calm || driveways ? &breaks : nullptr);
   if (st.size() < 2) return;
   stats.edges++;
   const double half = e.width / 2;
@@ -285,7 +292,10 @@ void RoadMesher::edge(const Edge& e) {
     }
     if (sw > 0) {
       const double kh = lay.kerbH;
-      const std::vector<double> top = line(e, st, side * half, kh);
+      std::vector<double> top = line(e, st, side * half, kh);
+      // (2.4, lane e: lowered over a driveway – the first strip beyond the kerb ramps up to the pavement)
+      if (xs && xs->dw)
+        for (size_t i = 0; i < st.size(); i++) top[i * 3 + 1] -= kh * (1 - drivewayFactor(xs, kh, st[i].s));
       if (kh > 0.005) addBandFacing(ts, Layer::ground, edgeLine, top, m1(GM_KERB), centre);
       // beyond the kerb, outwards: cars on the pavement, verge, cycle track, pavement (src/world/xsection.ts)
       std::vector<std::array<double, 3>> strips;
