@@ -116,6 +116,8 @@ struct HeadSpot {
   int group = 0;
   /** the green arrow that hangs beside it (null: none) */
   const Arm* arrow = nullptr;
+  /** 2.4 (N5): the head of an arrow signal of its own for a turn (TURN: 0 straight on, 1 left, 2 right), -1: a main head */
+  int turn = -1;
 };
 
 /** All traffic-light heads of the map (a few hundred instances at most). */
@@ -162,6 +164,15 @@ class SignalRenderer {
   std::vector<ArrowHead> arrowHeads_;
   std::shared_ptr<InstancedMesh> arrowLamps_;
   std::shared_ptr<InstancedMesh> arrowHousing_;
+  // --- 2.4 (N5): the heads of arrow signals per turn – three arrow lamps (red, amber, green) beside the main head ---
+  std::vector<Head> turnHeads_;
+  std::shared_ptr<InstancedMesh> turnLamps_;
+  std::shared_ptr<InstancedMesh> turnHousing_;
+
+ public:
+  /** (for the tests) how many heads of arrow signals per turn stand, and what lamp `k` (0 red, 1 amber, 2 green) of head `i` shows now – its colour as 0xRRGGBB */
+  size_t turnHeadCount() const { return turnHeads_.size(); }
+  int turnLampColour(size_t i, int k) const;
 };
 
 }  // namespace fs

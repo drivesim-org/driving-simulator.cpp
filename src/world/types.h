@@ -551,6 +551,8 @@ struct EdgeJson {
 };
 
 struct ArmJson {
+  ArmJson() = default;
+  ArmJson(int e_, int r_, int g_, double sl_, std::optional<std::vector<int>> tg_ = std::nullopt) : e(e_), r(r_), g(g_), sl(sl_), tg(std::move(tg_)) {}
   int e = 0;  // edge index
   /** approach role (ROLE) for traffic arriving on this arm */
   int r = 0;
@@ -558,6 +560,12 @@ struct ArmJson {
   int g = -1;
   /** distance from the node to the stop/yield line along the edge (>= cut) */
   double sl = 0;
+  /**
+   * 2.4 (the world editor, N5 – docs/EDITOR.md 5.6): separate arrow signals per turn – the group of the light that
+   * rules who goes straight on, left, right from this arm (that order; a U-turn goes with the left), -1: the arm's
+   * own `g`.  Missing (as in every map's own files): all of them go by `g`.
+   */
+  std::optional<std::vector<int>> tg;
 };
 
 struct NodeJson {

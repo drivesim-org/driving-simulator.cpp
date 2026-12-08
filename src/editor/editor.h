@@ -194,6 +194,15 @@ class Editor {
   bool setMembers(const Json& values, const std::string& label = "");
   /** The selected controller as the map's own file has it – one step, like any other change. */
   Task<bool> restoreSignal();
+  // --- 2.4 (N5): separate arrow signals per turn (editor/tools/signal_edit.cpp) ---
+  /**
+   * The selected controller: approach `arm` of junction `node` gets an arrow signal of its own for `turn` (0
+   * straight on, 1 left, 2 right; a U-turn goes with the left) – a group of the controller with a phase of its own
+   * before the approach's green (`withTurnGroup`, `green` seconds) – or loses it (`on` false: the group goes from
+   * the programme if nobody else has it).  One step: a `set` of the controller's phases and groups, and one of the
+   * junction's arms (`tg`).  False: nothing to change, or not possible here.
+   */
+  bool setTurnSignal(int node, int arm, int turn, bool on, double green = 8);
 
   // --- lane C (S7): areas with rules (editor/tools/area_edit.cpp) ---
   /** The areas there are: those of every patch in use and of the work in progress. */

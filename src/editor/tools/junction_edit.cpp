@@ -30,7 +30,7 @@ Json obj1(const std::string& key, Json value) {
 /** the arms of a junction's record as the list a change writes */
 std::vector<ArmJson> armsOf(const Node& n) {
   std::vector<ArmJson> out;
-  for (const Arm* a : n.arms) out.push_back(ArmJson{a->edge->id, a->role, a->lamp, a->stopRec});
+  for (const Arm* a : n.arms) out.push_back(armRecord(*a));
   return out;
 }
 
@@ -42,6 +42,12 @@ Json armsJson(const std::vector<ArmJson>& arms) {
     j.set("r", Json(a.r));
     j.set("g", Json(a.g));
     j.set("sl", Json(cm2(a.sl)));
+    // (2.4, N5: the arrow signals per turn stay with the arm's light)
+    if (a.g >= 0 && a.tg) {
+      Json tg = Json::makeArray();
+      for (int g : *a.tg) tg.push(Json(g));
+      j.set("tg", std::move(tg));
+    }
     out.push(std::move(j));
   }
   return out;

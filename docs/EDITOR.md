@@ -1747,8 +1747,8 @@ strip**:
 "What it has": per arm – main head, repeat head, pedestrian heads (with button), the **green-arrow plate** (today
 computed: override on/off), and a **separate arrow signal for a turn** (right or left). The last needs signal groups
 per *turn* instead of per arm – a change in `sim/signals`, `lanes` and everything that asks `Arm::sg`
-(`world.h:48-51`); it is its own slice (N5), until then the strip edits durations, offsets, pedestrian phases and
-the green arrow. Also here: "out of order: never / as everywhere / more often here (× n)" – an `event` rule on the
+(`world.h:48-51`); it is its own slice (N5 – built in 2.4.0, below), until then the strip edits durations, offsets,
+pedestrian phases and the green arrow. Also here: "out of order: never / as everywhere / more often here (× n)" – an `event` rule on the
 controller – and "restore the generated programme".
 
 **As built in S4** (`src/editor/tools/signal.{h,cpp}` the model, `signal_edit.cpp` the editor's side,
@@ -1793,6 +1793,47 @@ controller – and "restore the generated programme".
 - *For N5* (separate arrow signals per turn): the lists are per group, not per approach – `ga`, the rows, the
   cells; an arrow signal will be a further group of the same controller with letters of its own in every phase,
   and `Arm::sg` becomes a group per turn. Nothing in the patch format changes for that.
+
+**As built (2.4.0, N5 – Signals II)** (`src/editor/tools/signal{,_edit}.cpp`, `src/ui/editor/programme.cpp`,
+`src/world/{types.h,world,lanes}`, `src/sim/{traffic,autodriver,rules,arrows,queues,emergency}.cpp`,
+`src/render/actors.{h,cpp}`; tests `editor_signal_turns_test`, `game_signal_turns_test` (real map)):
+
+- *The record.* An approach's arrow signals are a member of its arm in the junction's record, `tg`: the group for
+  straight on, left, right (−1: the arm's own `g`; a U-turn goes with the left) – left out where there is none, so
+  no map file changes.  An arrow signal is a group of the controller like any other: a row of the timeline, letters
+  in every phase.  The world reads it into `Arm::turnLamp` / `turnSg` (−1 while the lights are out), and
+  `Arm::groupFor(turn)` is the light that rules who takes that turn.
+- *Who obeys it.* The traffic (at the line and on the tracks' gap check), the autopilot (the junction ahead and the
+  one behind it), the emergency vehicles, the queue meter and the rule monitor ask the light of the turn they take –
+  the rule monitor the one of the turn the lane leads to, or, where a lane leads several ways with different lights,
+  the one the indicator says (none: straight on); a red-light offence is judged by that light.  The lane graph
+  (`LaneGraph::yields`) compares the groups of the two *turns*: two groups never green (or amber) together in the
+  programme (`greenTogether`) keep their paths apart – nobody gives way; where they are (an arrow that runs on
+  beside the main green), the usual rules of one green count.  A programme changed while a junction has arrows is
+  worked out again (`LaneGraph::unresolve`, in `Game::editorSignalChanged`).  An approach with an arrow for turning
+  right has no green-arrow plate (`findArrow`), and the plate's foes are the groups of the turns that cross it.
+- *The heads.* Beside every main head of such an approach stands a head of three arrow lamps (red, amber, green –
+  the lenses arrow-shaped, pointing the way): the right turn's on the head's right, the left turn's on its left,
+  straight on's left of that; each is a `HeadSpot` of its own (`turn`), so the timers over the heads count its
+  light too.
+- *The editor.* The programme's sheet has "Arrow signals for turns": every approach of the controller (its arrow
+  and road) with the turns it has (`turnsWithSignal` – the ways of `armWays`) as buttons Left / Straight on /
+  Right, pressed where it has its own light.  Pressed (`Editor::setTurnSignal`): one step of two `set`s – the
+  controller's `phases` and `groups` (and `ga`, where the record has one: none for the arrow), the junction's
+  `arms` with `tg`.  The new group (`freeGroup`: one no approach and no crossing uses and that is red throughout,
+  else a new one) is red in every phase, and gets a phase of its own before the approach's green begins
+  (`withTurnGroup`: red and amber 1 s, green 8 s, amber 3 s, red for all 2 s; everybody else red) – fully
+  protected; its durations, letters and order are then the strip's like any other phase's.  Pressed again, the
+  arrow goes (`withoutGroup`: the last group's letters go, another one is red throughout; phases red for all
+  after red for all are left out – the programme as before).  "Restore the map's programme" takes the arrows of
+  its junctions away in the same step.  The arrow groups have rows of their own on the timeline, marked with the
+  turn's icon.
+- *Not built:* an arrow that runs on beside the main green (a "leading" or "trailing" arrow) is made by changing
+  the letters on the strip – the editor proposes only the protected phase; a light per *lane* (a lane that turns
+  and goes straight on is ruled by the turn the car takes); a separate light for cyclists.  **Bus lanes and a solid
+  line between two lanes of one direction** (lane e's leftovers, 5.5 "as built (2.4.0)") are not part of N5 as
+  built: they need members of the road's record (who may use each lane, where lane changes are forbidden), the lane
+  graph's rules for both, the mesher's paint and the traffic's lane choice – a slice of their own.
 
 ### 5.7 Areas and zones
 
@@ -2340,7 +2381,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **N2 Bridges and tunnels** | bridge decks and ramps as handles, fix/place bridges; tunnels: portals, tube, an opening in the terrain mesh | L | N1 | 2.5.0 |
 | **N3 Rails** | track drawing, switches, single ↔ double, level crossings, fix rails on bridges | L | R1 | 2.5.0 |
 | **N4 Stops and lines** | new stop and its look, lines: new, re-route, remove a stop with/without objects, headway timetable | L | N3 | 2.5.0 |
-| **N5 Signals II** | signal groups per turn: separate arrows, the heads to match | L | S4 | 2.5.0 |
+| **N5 Signals II** ✔ (5.6 "as built (2.4.0, N5)"; left: bus lanes and solid lines between lanes – see there) | signal groups per turn: separate arrows, the heads to match | L | S4 | 2.5.0 → 2.4.0 |
 | **N6 Bake, stage 2 + export** | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 |
 | **N7 World-wide rules** ✔ (2.3.0, lane H) | the rules sheet, scopes, generators reading rules, preview – as built: 5.8 "World-wide rules". Tests: `patch_rules_test`, `editor_rules_test`, `game_editor_rules_test` (real map) | M | R1 | 2.3.0 |
 | **G1 Lessons** | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 |

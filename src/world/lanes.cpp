@@ -512,6 +512,28 @@ void LaneGraph::addConnector(Node& node, Lane& from, Lane& to, int turn) {
   to.in.push_back(c);
 }
 
+bool greenTogether(const SignalControllerJson* c, int g1, int g2) {
+  if (!c) return false;
+  const auto lit = [](const std::string& s, int g) {
+    if (s.empty() || g < 0) return false;
+    const char k = s[static_cast<size_t>(std::min(g, static_cast<int>(s.size()) - 1))];
+    return k == 'G' || k == 'A';
+  };
+  for (const SignalPhaseJson& p : c->phases)
+    if (lit(p.s, g1) && lit(p.s, g2)) return true;
+  return false;
+}
+
+void LaneGraph::unresolve(int nodeId) {
+  if (!resolved_.erase(nodeId)) return;
+  auto at = pathsAt_.find(nodeId);
+  if (at == pathsAt_.end()) return;
+  for (Connector* c : at->second) {
+    c->foundConflicts.clear();
+    c->foundSiblings.clear();
+  }
+}
+
 bool LaneGraph::yields(const Connector& c1, const Connector& c2, bool merge) const {
   const Arm& a1 = *c1.from->armTo;
   const Arm& a2 = *c2.from->armTo;
@@ -522,7 +544,11 @@ bool LaneGraph::yields(const Connector& c1, const Connector& c2, bool merge) con
   }
   if (node.ctrl == CTRL_SIGNALS && a1.sg >= 0 && a2.sg >= 0) {
     // both signal-controlled: only permissive conflicts within the same green remain
-    if (a1.sg != a2.sg) return false;
+    // (2.4, N5: the group of each one's turn – an arrow signal of its own, or the approach's; two groups that have
+    // green at the same time somewhere in the programme meet as within one green)
+    const int g1 = a1.groupFor(c1.turn);
+    const int g2 = a2.groupFor(c2.turn);
+    if (g1 != g2 && !((a1.turnLamps() || a2.turnLamps()) && greenTogether(world.signals[node.sc], g1, g2))) return false;
   } else {
     const int r1 = rank(a1);
     const int r2 = rank(a2);

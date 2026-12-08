@@ -485,6 +485,7 @@ void World::newArm(Arm& arm, Node* node, Edge* edge, bool out) {
   arm.role = ROLE_NONE;
   arm.sg = -1;
   arm.lamp = -1;
+  for (int t = 0; t < 4; t++) arm.turnLamp[t] = arm.turnSg[t] = -1;
   arm.stopS = out ? edge->cutA : edge->cutB;
   arm.cut = out ? edge->cutA : edge->cutB;
   arm.dx = 1;
@@ -620,6 +621,12 @@ Node* World::completeNode(int id, const NodeJson& nj) {
     arm->role = aj.r;
     arm->lamp = aj.g;
     arm->sg = node->dark ? -1 : arm->lamp;
+    // (2.4, N5: separate arrow signals per turn – straight, left, right; the U-turn goes with the left)
+    for (int t = 0; t < 4; t++) {
+      const size_t at = t == 3 ? 1 : static_cast<size_t>(t);
+      arm->turnLamp[t] = aj.g >= 0 && aj.tg && at < aj.tg->size() && (*aj.tg)[at] >= 0 && (*aj.tg)[at] != aj.g ? (*aj.tg)[at] : -1;
+      arm->turnSg[t] = node->dark ? -1 : arm->turnLamp[t];
+    }
     arm->stopRec = aj.sl;
     arm->stopS = jsMax(aj.sl, arm->cut);
     arms.push_back(arm);
@@ -776,8 +783,14 @@ NodeJson World::nodeRecord(const Node& node) const {
   nj.fr = node.fr;
   nj.tc = node.tc;
   nj.o = node.osm;
-  for (const Arm* a : node.arms) nj.arms.push_back(ArmJson{a->edge->id, a->role, a->lamp, a->stopRec});
+  for (const Arm* a : node.arms) nj.arms.push_back(armRecord(*a));
   return nj;
+}
+
+ArmJson armRecord(const Arm& a) {
+  ArmJson j(a.edge->id, a.role, a.lamp, a.stopRec);
+  if (a.lamp >= 0 && a.turnLamps()) j.tg = std::vector<int>{a.turnLamp[0], a.turnLamp[1], a.turnLamp[2]};
+  return j;
 }
 
 WorldChange World::replaceBegin(const WorldChunkJson& put, const std::vector<int>& dropEdges) {

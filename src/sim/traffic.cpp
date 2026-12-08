@@ -1402,7 +1402,8 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
     if (next && (node.arms.size() > 2 || next->conflicts.size() > 0) && distToLine < 70) {
       bool mustStop = false;
       if (arm.sg >= 0 && node.sc >= 0) {
-        const int st = signals.get(node.sc, arm.sg);
+        // (2.4, N5: the light of its turn – an arrow signal of its own, or the approach's)
+        const int st = signals.get(node.sc, arm.groupFor(next->turn));
         // the green arrow beside the light: whoever turns right may go while it is lit
         const int arrow = next->turn == TURN_RIGHT ? signals.arrow(&arm) : -1;
         if (arrow == SIG_GREEN) {
@@ -1794,7 +1795,8 @@ bool Traffic::wayOnFree(TrafficCar& car, Lane& lane, double dist, const PlayerSt
   const Node& node = *lane.to;
   const Arm& arm = *lane.armTo;
   if (arm.sg >= 0 && node.sc >= 0) {
-    const int st = signals.get(node.sc, arm.sg);
+    // (2.4, N5: the light of the turn it takes there)
+    const int st = signals.get(node.sc, car.next && car.next->from == &lane ? arm.groupFor(car.next->turn) : arm.sg);
     if (st == SIG_RED || st == SIG_RED_AMBER || st == SIG_AMBER) return false;
   }
   for (Connector* c : lane.out) {
