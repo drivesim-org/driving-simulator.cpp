@@ -190,7 +190,9 @@ How it talks to the server:
   Certificates are checked everywhere (chain and host name), nothing loosens it.  Proven in CI on each platform:
   `fahrsim-sdl --net-check` (desktop.yml, step "Network (HTTPS, wss://)"; android.yml's emulator with
   `NETCHECK=1`) – `GET https://drivesim.org/api/v1/info` and a guest at a made-up session of the official
-  WebSocket (open, `bye` not_found, close 4404).
+  WebSocket (open, `bye` not_found, close 4404).  The frames that came before the stream's end are read before the
+  socket ends (macOS's TLS hands the answer, `bye`, the close and the end over at once – it closed 1006 with no
+  message before); `tests/websocket_test.cpp` feeds such streams without a network.
 - The native apps reach these panels too: since lane n (2.4.0) the whole page is painted natively (docs/SDL.md, "The page without a browser").
 - The players' photos (`net/images.ts`: upload, the map layer, the viewer, the reality view's server pictures): lane p,
   below.

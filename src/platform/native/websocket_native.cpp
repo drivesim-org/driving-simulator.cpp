@@ -537,15 +537,18 @@ void run(std::shared_ptr<WebSocketNative> ws, std::string url) {
         sentClose = true;
       }
     }
+    // (the connection gone: the frames that came before it are still read below – the server's last
+    // message and its close often come in the same read as the end, or with the handshake's answer:
+    // macOS's TLS hands them over all at once with the end of the stream, 2.4.0's net-check saw 1006)
     bool gone = false;
     for (const std::string& f : out)
       if (!c.writeAll(f.data(), f.size())) gone = true;
-    if (gone) break;
     // what came
-    if (c.pending() || c.wait(false, 10)) {
+    if (gone) {
+    } else if (c.pending() || c.wait(false, 10)) {
       const long k = c.readSome(buf, sizeof buf);
-      if (k < 0) break;
-      in.append(buf, static_cast<size_t>(k));
+      if (k < 0) gone = true;
+      else in.append(buf, static_cast<size_t>(k));
     } else if (sentClose && (sinceClose += 10) > 3000) {
       // (the server never answered our close: done anyway)
       code = sh->closeCode;
@@ -614,7 +617,7 @@ void run(std::shared_ptr<WebSocketNative> ws, std::string url) {
         break;
       }
     }
-    if (done) break;
+    if (done || gone) break;
   }
   closed(ws, code, reason, code == 1006);
 }
