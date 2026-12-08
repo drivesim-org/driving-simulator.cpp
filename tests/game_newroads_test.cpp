@@ -404,7 +404,15 @@ int main() {
       if (dialog && !dialog.hidden()) dialog.querySelectorAll(".ed-btn")[1].click();
     }
     CHECK(game.state == "drive", "back in the drive (state %s)", game.state.c_str());
-    game.driveHere(goal.x, goal.z);
+    // (a drive to that place on the carriageway, as the big map's drive to a place does – startTrip with a spot on the
+    // road and its direction; "Drive there" on the picture would choose a street beside a motorway: address.cpp's
+    // findRoadSpot, "nobody lives on the motorway" – here the road the slip road leads onto)
+    SpawnJson spot;
+    spot.x = goal.x;
+    spot.z = goal.z;
+    spot.yaw = std::atan2(-goal.tx, -goal.tz);
+    spot.kind = "street";
+    game.startTrip({spot}, false, nullptr);
     CHECK(game.demo && game.demo->active && game.demo->driver, "the car drives there by itself");
     bool onRamp = false, onBridge = false, inTunnel = false, onMotorway = false, overGround = false, underGround = false, arrived = false;
     std::set<int> trafficOn;
