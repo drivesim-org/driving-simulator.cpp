@@ -1101,11 +1101,13 @@ TransitResult Work::run() {
       }
       return kept;
     };
-    const std::vector<LineCall> callsIn = withoutGone(before);
-    if (l.calls) {
-      calls = withoutGone(*l.calls);
+    // (what it is to call at: as a patch says – a stop taken out, one put in –, else the stops it has)
+    const std::vector<LineCall> callsIn = withoutGone(l.calls ? *l.calls : before);
+    if (l.base < 0) {
+      calls = callsIn;
       ok = calls.size() >= 2 && route(calls, lj, metres);
-    } else if (l.base >= 0) {
+    } else {
+      // (first over the pieces it runs now – a stop taken out leaves the way as it is; else routed anew)
       // the map's line over the pieces it is now: each of its pieces by the pieces that took its place
       bool whole = true;
       std::vector<std::pair<int, int>> seq;

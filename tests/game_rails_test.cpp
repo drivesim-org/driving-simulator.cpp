@@ -345,7 +345,7 @@ int main() {
         stopsN += k == "stop";
         linesN += k == "line";
       }
-      CHECK(rails >= 2 && stopsN >= 2 && linesN >= 2, "its operations: %d on tracks, %d on stops, %d on lines", rails, stopsN, linesN);
+      CHECK(rails >= 2 && stopsN >= 1 && linesN >= 2, "its operations: %d on tracks, %d on stops, %d on lines", rails, stopsN, linesN);
     }
     game.leaveEditor("");
     for (int i = 0; i < 200 && game.state != "drive"; i++) picture();

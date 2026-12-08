@@ -51,7 +51,13 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
     const std::shared_ptr<const TimetableJson> tj = railEditTimetable(*self, co_await self->app.map->timetable());   // (2.4, lane t)
     if (!tj) co_return;
     try {
+      // (2.4, lane t: read again after an edit – the timed buses and what is known of trips under way held the old one's patterns)
+      const bool again = self->timetable != nullptr;
       self->timetable = parseTimetable(*tj, linesJson.get());
+      if (again) {
+        if (self->traffic) resyncBuses(*self->traffic);
+        self->transitSrc.reset();
+      }
       self->lineStopsDirty = true;
       if (self->transit) self->transit->setTimetable(self->timetable.get());   // [stops lane] game.ts:747
     } catch (const std::exception& e) {
