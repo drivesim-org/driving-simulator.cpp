@@ -12,9 +12,8 @@
  * "Later") is left out here, and so are the public functions that serve only those
  * parts:
  *
- *   showAssetProgress, setAssetProgress,
- *   hideAssetProgress, setTileVersions,
- *   onTileVersion                              (developer map modes)
+ * (2.4, lane p: the developer map modes – showAssetProgress, setAssetProgress, hideAssetProgress,
+ * setTileVersions, onTileVersion – are translated: hud_devmap.cpp.)
  *
  * Where the Hud itself would open such a part, a hook of the original's name stands
  * in its place, empty until the part is there (see "hooks" below): the arcade panel,
@@ -465,6 +464,28 @@ class Hud {
   /** ui/mappacks.ts mapPackSettings */
   std::function<dom::El(Settings& s, const T& t, const std::string& locale)> mapPackSettings = nullptr;
 
+  // --- 2.4 (lane p): the developer mode's map parts (hud_devmap.cpp; settings: devMap) ---
+  /** a version of the tile the player stands on, as the game worked it out (world/partcache.h versionsOfTile) */
+  struct TileVersionItem {
+    std::string label;
+    bool loaded = false;
+    int n = 0;
+  };
+  /** Begin showing the progress of a download of map assets (a part of map-assets): a small bar in the corner (off: devMapProgress). */
+  void showAssetProgress(const std::string& title);
+  /** How far a download has got (0 … 1; the bytes so far beside it). */
+  void setAssetProgress(double share);
+  /** The download finished (or failed): the bar goes. */
+  void hideAssetProgress();
+  /** The tile the player stands on (`key`, or '' off a versioned tile): the corner label shows when it has several versions – and only then. */
+  void setTileVersions(const std::string& key, const std::vector<TileVersionItem>& versions);
+  /** a version chosen from the label's list: the part to load, 'now' | 'next' */
+  std::function<void(const std::string& tile, int part, const std::string& when)> onTileVersion = nullptr;
+  /** (for the tests) the tile the corner label is for ('' none), the bar is shown */
+  const std::string& tileLabelFor() const { return tileLabelKey_; }
+  bool assetBarShown() const { return static_cast<bool>(assetBar_.box); }
+  // --- end lane p ---
+
  private:
   const dom::El root;
   Settings& settings;
@@ -591,6 +612,18 @@ class Hud {
   };
   std::optional<ReplayBox> replayBox;
   const std::vector<ReplayNote>* replayNotes = nullptr;
+  // 2.4 (lane p): the developer mode's bar and corner label (hud_devmap.cpp)
+  struct AssetBar {
+    dom::El box, bar, pct;
+  } assetBar_;
+  dom::El tileLabel_, tileLabelText_;
+  std::string tileLabelKey_;
+  std::vector<TileVersionItem> tileVersions_;
+  void hideTileLabel();
+  void openTileVersions();
+  void confirmTileVersion(const std::string& tile, const TileVersionItem& v);
+  /** the settings' part of the developer mode (the map tab) */
+  void devMapSettings(const dom::El& target);
 
  public:
   /** the player's arrangement of the HUD's parts (ui/hudlayout.ts) */

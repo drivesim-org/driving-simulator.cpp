@@ -2665,5 +2665,6 @@ R"FSLANG({
 "v.laneArrow.title":"Turned against the arrows of the lane",
 "v.laneArrow.why":"Where arrows are painted on the lanes they are binding: before the junction, get into the lane whose arrow points where you want to go.",
 "version.original":"Versions before 2.0.0 are the original game (TypeScript), played on its own website.",
-"net.pickFile":"Choose a picture …"
+"net.pickFile":"Choose a picture …",
+"devMap.part":"Downloading a map part"
 })FSLANG"

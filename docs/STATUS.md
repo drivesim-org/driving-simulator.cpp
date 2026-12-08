@@ -205,7 +205,7 @@ revisions), `net_server_test` (two players and a guest against the real server o
   `panos/index.json`, and links to the same place at KartaView, Mapillary, Panoramax, Google Street View / Maps /
   Earth and OpenStreetMap.  The platform's new calls: `plat::pickFiles` (several files or a folder – only their
   first bytes come over, and an address to show them by), `Request::anonymous` (no cookies, no referrer),
-  `Renderer::maxTextureSize`/`getClearColor`.  Not taken over: dropping files onto the panel (desktop only).
+  `Renderer::maxTextureSize`/`getClearColor`.  Dropping files onto the panel (desktop browsers): lane p, below.
   Tests: `reality_test` (1.7.7's reality.test.ts without its indexing tool, and the panel on the native page).
 - **Map packs** (settings → map): a map stored in the device from a release's files (map.tar or its parts, .tar.gz,
   loose files) – world/tarindex, world/mappack (in `plat::blobs`, pieces of exactly 8 MB), ui/mappacks; the App reads
@@ -240,6 +240,26 @@ revisions), `net_server_test` (two players and a guest against the real server o
   the upload panel from the account panel to the server, the map's layer and a tap on it, the viewer of a photo and
   of a panorama, the reality view's list), `net_server_test` (against the real server: uploaded with its preview,
   listed round its place, private until made public, its bytes, a 3:2 panorama refused, deleted).
+
+- **The developer mode's tile versions** (settings → map: "Developer: map tile versions"; the settings `devMap*`
+  were there already): world/partcache (1.7.7's partcache.ts and the index part of tileversions.ts over the port's
+  MapPart of world/mappart.h – a part of map-assets downloaded whole from the repository, the site or a stored map
+  pack, held within the memory budget, the least recently used dropped first), game/game_devmap.cpp (applyDevMap:
+  the cache made from the settings – anew only when they change –, the tiles it holds served before the site's through
+  the TileManager's fetch, the index read once: which tiles ever had a version, "there is a newer part";
+  onTileVersion: a version loaded now, or remembered for the next time the tile is loaded; tileVersionsFrame: the
+  corner label on such a tile), ui/hud_devmap.cpp (the label – 44 px high, above the touch controls in touch mode –,
+  its list with the loaded one marked, "now" or "next time", the bar of a download, the settings).  (The port's: the
+  bar shows when a part's download begins – 1.7.7 never called its showAssetProgress; a part's map files other than
+  tiles are the map's own parts' business here – world/mappart.h; a region's tiles come by byte range as before.)
+  New text: `devMap.part`.  Test: `partcache_test` (1.7.7's partcache.test.ts and the index tests of
+  patchpart.test.ts; the HUD's settings, label, list, question and bar on the native page).
+
+- **Pictures dropped onto the reality view** (a desktop browser; a dropped folder brings all in it – 1.7.7's
+  importDrop): `plat::dropFiles(element, head, whole)` (the next drop onto an element, the files as pickFiles has
+  them; library_fahrsim.js `fsp_drop_files` / `fsp_drop_stop`, its file packing shared with `fsp_pick_files` as
+  `FSD.packFiles`; natively `plat::native::dropOn` hands files over), the panel waits for drops while it is open
+  (RealityPanel::takeDrops).  Test: `reality_test` (two drops taken over, none on a panel that went).
 
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 

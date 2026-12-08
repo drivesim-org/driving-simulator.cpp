@@ -2664,5 +2664,6 @@
 "v.laneArrow.title":"Tegen de pijlen van de rijstrook afgeslagen",
 "v.laneArrow.why":"Pijlen op de rijstroken zijn bindend: voorsorteer vóór het kruispunt op de rijstrook waarvan de pijl jouw richting aangeeft.",
 "version.original":"Versies vóór 2.0.0 zijn het oorspronkelijke spel (TypeScript) en worden op de eigen website daarvan gespeeld.",
-"net.pickFile":"Foto kiezen…"
+"net.pickFile":"Foto kiezen…",
+"devMap.part":"Kaartdeel wordt gedownload"
 }

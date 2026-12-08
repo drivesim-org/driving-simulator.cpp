@@ -2664,5 +2664,6 @@
 "v.laneArrow.title":"Skretanje suprotno strelicama traka",
 "v.laneArrow.why":"Strelice na prometnim trakovima obvezuju: prije raskrižja svrstajte se u trak čija strelica pokazuje vaš smjer.",
 "version.original":"Verzije prije 2.0.0 izvorna su igra (TypeScript) i igraju se na njezinoj vlastitoj web-stranici.",
-"net.pickFile":"Odaberi sliku…"
+"net.pickFile":"Odaberi sliku…",
+"devMap.part":"Preuzimanje dijela karte"
 }

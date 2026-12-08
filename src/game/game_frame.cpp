@@ -135,7 +135,7 @@ void Game::footFlyFrame() {
   if (!w) walkCtl.cancel();
   touchStick->frame(touch ? (walking ? StickUse("walk") : flying ? StickUse("fly") : std::nullopt) : std::nullopt);
   worldTap->frame();
-  // (later: tileVersionsFrame – game.ts:5210)
+  tileVersionsFrame();  // 2.4 (lane p)
 }
 
 /** The pedestrian lights of the roads that are loaded: their heads, and their poles in the way of whoever moves. */

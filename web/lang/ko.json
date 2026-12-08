@@ -2664,5 +2664,6 @@
 "v.laneArrow.title":"차로 화살표와 다르게 회전함",
 "v.laneArrow.why":"차로에 그려진 화살표는 지켜야 합니다: 교차로 전에 가려는 방향을 가리키는 화살표의 차로로 들어가세요.",
 "version.original":"2.0.0 이전 버전은 원래 게임(TypeScript)이며 해당 웹사이트에서 플레이합니다.",
-"net.pickFile":"사진 선택…"
+"net.pickFile":"사진 선택…",
+"devMap.part":"지도 부분 다운로드 중"
 }

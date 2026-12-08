@@ -9,7 +9,7 @@
  * links that open the same place on the web sites of the imagery services.
  *
  * (The port's: own pictures are chosen with the device's file dialog – files or a folder – as in the original;
- * dropping files onto the panel, which only a desktop browser can, is not taken over.)
+ * 2.4, lane p: or dropped onto the panel, which only a desktop browser can – plat::dropFiles.)
  */
 #pragma once
 
@@ -117,6 +117,8 @@ class RealityPanel {
   double openedAt_ = 0;
   /** the panorama is shown (the original's class 'pano' of the view) */
   bool panoShown_ = false;
+  /** 2.4 (lane p): the panel is still there (a drop awaited after it went does nothing) */
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 
   std::string t(const std::string& key, const TrParams& p = {}) const;
   std::string token() const;
@@ -128,6 +130,8 @@ class RealityPanel {
   Task<void> loadExtra(RealityPlace place, int id);
   Task<void> loadHosted();
   Task<void> pickAndImport(bool folder);
+  /** 2.4 (lane p): the files dropped onto the panel `node`, taken over as chosen ones, while it is open */
+  Task<void> takeDrops(dom::El node, std::shared_ptr<bool> alive);
   std::shared_ptr<Task<std::string>> ownThumb(StreetImagePtr img);
   std::vector<StreetImagePtr> all() const;
   void refresh();

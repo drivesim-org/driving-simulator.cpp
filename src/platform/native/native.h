@@ -129,6 +129,11 @@ inline std::function<Task<std::optional<PickedFile>>(std::string accept)> pickHo
 inline std::vector<std::string> assigned;
 /** 2.4: the files plat::pickFiles chose, by their address (plat::readChosen reads them) */
 inline std::map<std::string, Bytes> chosenFiles;
+/**
+ * 2.4 (lane p): files dropped onto an element (by its handle), as a desktop browser's drag and drop – what
+ * plat::dropFiles waits for there gets them (name, bytes).  False: nothing waits for a drop there.
+ */
+bool dropOn(int element, std::vector<std::pair<std::string, Bytes>> files);
 /** 2.4: what plat::storageEstimate answers (none: the device does not say) */
 inline std::optional<StorageRoom> storageRoom;
 /** 2.3: plat::blobs() keeps its files in this folder from now on (made if it is not there; '' in memory) */

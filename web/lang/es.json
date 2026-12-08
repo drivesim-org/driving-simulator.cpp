@@ -2664,5 +2664,6 @@
 "v.laneArrow.title":"Giró en contra de las flechas del carril",
 "v.laneArrow.why":"Las flechas pintadas en los carriles son obligatorias: antes del cruce, colóquese en el carril cuya flecha indique hacia dónde va.",
 "version.original":"Las versiones anteriores a la 2.0.0 son el juego original (TypeScript) y se juegan en su propio sitio web.",
-"net.pickFile":"Elegir imagen…"
+"net.pickFile":"Elegir imagen…",
+"devMap.part":"Descargando una pieza del mapa"
 }

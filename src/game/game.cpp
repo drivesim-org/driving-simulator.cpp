@@ -808,6 +808,8 @@ Task<void> Game::boot(URLSearchParams q) {
   // the driven path is written down now and then; make sure the last stretch is, too
   dom::window().on("pagehide", [this](dom::Event&) { path->save(); });
   hud->onSettingsChanged = [this] { applySettings(); };
+  // 2.4 (lane p): a version of a tile chosen from the corner label (game_devmap.cpp)
+  hud->onTileVersion = [this](const std::string& tile, int part, const std::string& when) { onTileVersion(tile, part, when); };
   hud->onTiltSteer = [this](bool on) { return setTiltSteer(on); };
   // (issue #4 item 1: a HID joystick through WebHID – opened from the settings' gesture)
   hud->onHidConnect = [this]() -> Task<bool> { return input->openHid(); };
@@ -1178,7 +1180,7 @@ void Game::applySettings() {
     rail->ringMax = std::min(620.0, app.tiles->viewRadius * 0.8);
     rail->far = std::min(900.0, app.tiles->viewRadius * 1.1);
   }
-  // (later: applyDevMap – game.ts:1290)
+  applyDevMap();  // 2.4 (lane p): the developer mode's map parts (game_devmap.cpp)
   // (issue #4 item 3: the full-screen button beside the ⋯ button follows its setting at once)
   hud->refreshFsButton();
 }

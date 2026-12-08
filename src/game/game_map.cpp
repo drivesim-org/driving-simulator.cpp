@@ -29,6 +29,7 @@
 #include "game/forkliftplay.h"
 #include "game/game.h"
 #include "net/online.h"  // 2.4 (lane p)
+#include "ui/photoviewer.h"
 #include "game/nav.h"
 #include "game/settings.h"
 #include "game/track.h"

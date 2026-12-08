@@ -458,12 +458,8 @@ Task<std::optional<PickedFile>> pickFile(std::string accept) {
   co_return f;
 }
 
-Task<std::vector<ChosenFile>> pickFiles(std::string accept, bool folder, int head, std::string whole) {
-  (void)folder;
-  std::vector<std::pair<std::string, Bytes>> picked;
-  if (!native::filesToPick.empty()) picked.swap(native::filesToPick);
-  else if (std::optional<PickedFile> one = co_await pickFile(accept)) picked.emplace_back(std::move(one->name), std::move(one->bytes));
-  else co_await sleep(0);
+/** files of the machine as a page would have them chosen (pickFiles, dropFiles) */
+static std::vector<ChosenFile> chosenOf(std::vector<std::pair<std::string, Bytes>> picked, int head, const std::string& whole) {
   std::vector<ChosenFile> out;
   const std::regex wholeRe(whole.empty() ? std::string("$^") : whole, std::regex::icase);
   for (auto& [name, bytes] : picked) {
@@ -491,7 +487,58 @@ Task<std::vector<ChosenFile>> pickFiles(std::string accept, bool folder, int hea
     f.bytes = std::move(bytes);
     out.push_back(std::move(f));
   }
-  co_return out;
+  return out;
+}
+
+Task<std::vector<ChosenFile>> pickFiles(std::string accept, bool folder, int head, std::string whole) {
+  (void)folder;
+  std::vector<std::pair<std::string, Bytes>> picked;
+  if (!native::filesToPick.empty()) picked.swap(native::filesToPick);
+  else if (std::optional<PickedFile> one = co_await pickFile(accept)) picked.emplace_back(std::move(one->name), std::move(one->bytes));
+  else co_await sleep(0);
+  co_return chosenOf(std::move(picked), head, whole);
+}
+
+namespace {
+struct PendingDrop {
+  int head = 0;
+  std::string whole;
+  Resolver<std::optional<std::vector<ChosenFile>>> done;
+};
+std::map<int, PendingDrop>& pendingDrops() {
+  static std::map<int, PendingDrop> m;
+  return m;
+}
+}  // namespace
+
+Task<std::optional<std::vector<ChosenFile>>> dropFiles(int element, int head, std::string whole) {
+  // (a drop still awaited there: it ends empty, this one takes its place)
+  stopDrops(element);
+  PendingDrop& d = pendingDrops()[element];
+  d.head = head;
+  d.whole = std::move(whole);
+  d.done = Resolver<std::optional<std::vector<ChosenFile>>>();
+  Task<std::optional<std::vector<ChosenFile>>> t = d.done.task();
+  co_return co_await t;
+}
+
+void stopDrops(int element) {
+  auto it = pendingDrops().find(element);
+  if (it == pendingDrops().end()) return;
+  Resolver<std::optional<std::vector<ChosenFile>>> r = it->second.done;
+  pendingDrops().erase(it);
+  r.resolve(std::nullopt);
+}
+
+bool native::dropOn(int element, std::vector<std::pair<std::string, Bytes>> files) {
+  auto it = pendingDrops().find(element);
+  if (it == pendingDrops().end()) return false;
+  Resolver<std::optional<std::vector<ChosenFile>>> r = it->second.done;
+  const int head = it->second.head;
+  const std::string whole = it->second.whole;
+  pendingDrops().erase(it);
+  r.resolve(chosenOf(std::move(files), head, whole));
+  return true;
 }
 
 Task<std::optional<Bytes>> readChosen(std::string url, double offset, double length) {

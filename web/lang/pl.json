@@ -2664,5 +2664,6 @@
 "v.laneArrow.title":"Skręt wbrew strzałkom na pasie",
 "v.laneArrow.why":"Strzałki namalowane na pasach są wiążące: przed skrzyżowaniem zajmij pas, którego strzałka wskazuje twój kierunek.",
 "version.original":"Wersje sprzed 2.0.0 to oryginalna gra (TypeScript), w którą gra się na jej własnej stronie.",
-"net.pickFile":"Wybierz zdjęcie…"
+"net.pickFile":"Wybierz zdjęcie…",
+"devMap.part":"Pobieranie części mapy"
 }

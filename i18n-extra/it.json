@@ -217,5 +217,6 @@
   "v.laneArrow.title": "Svoltato contro le frecce della corsia",
   "v.laneArrow.why": "Le frecce dipinte sulle corsie sono vincolanti: prima dell’incrocio portati nella corsia la cui freccia indica la tua direzione.",
   "version.original": "Le versioni precedenti alla 2.0.0 sono il gioco originale (TypeScript) e si giocano sul suo sito.",
-  "net.pickFile": "Scegli un’immagine…"
+  "net.pickFile": "Scegli un’immagine…",
+  "devMap.part": "Download di una parte della mappa"
 }

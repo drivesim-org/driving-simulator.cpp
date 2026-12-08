@@ -31,6 +31,8 @@ void fsp_pick_file(int id, const char* accept);
 void fsp_pick_files(int id, const char* accept, int folder, int head, const char* whole);
 void fsp_assign(const char* url);
 void fsp_read_chosen(int id, const char* url, double offset, double length);
+void fsp_drop_files(int id, int element, int head, const char* whole);
+void fsp_drop_stop(int element);
 void fsp_storage_estimate(int id);
 void fsp_persist_storage();
 void fsp_blob(int id, int op, const char* key, const uint8_t* bytes, int length);
@@ -159,15 +161,9 @@ Task<std::optional<PickedFile>> pickFile(std::string accept) {
   co_return PickedFile{res.contentType, std::move(res.body)};
 }
 
-Task<std::vector<ChosenFile>> pickFiles(std::string accept, bool folder, int head, std::string whole) {
-  // (the files come the way an answer of fetch does: one after another in its body – library_fahrsim.js fsp_pick_files)
-  const int id = nextId++;
-  Task<Response> answer = fetches()[id].resolver.task();
-  fsp_pick_files(id, accept.c_str(), folder ? 1 : 0, head, whole.c_str());
-  Response res = co_await answer;
+/** the files as library_fahrsim.js packs them (FSD.packFiles) */
+static std::vector<ChosenFile> unpackChosen(const Bytes& b) {
   std::vector<ChosenFile> out;
-  if (res.status != 200) co_return out;
-  const Bytes& b = res.body;
   size_t p = 0;
   const auto u32 = [&b, &p]() -> uint32_t {
     if (p + 4 > b.size()) return 0;
@@ -192,8 +188,30 @@ Task<std::vector<ChosenFile>> pickFiles(std::string accept, bool folder, int hea
     p += n;
     out.push_back(std::move(f));
   }
-  co_return out;
+  return out;
 }
+
+Task<std::vector<ChosenFile>> pickFiles(std::string accept, bool folder, int head, std::string whole) {
+  // (the files come the way an answer of fetch does: one after another in its body – library_fahrsim.js fsp_pick_files)
+  const int id = nextId++;
+  Task<Response> answer = fetches()[id].resolver.task();
+  fsp_pick_files(id, accept.c_str(), folder ? 1 : 0, head, whole.c_str());
+  Response res = co_await answer;
+  if (res.status != 200) co_return std::vector<ChosenFile>{};
+  co_return unpackChosen(res.body);
+}
+
+Task<std::optional<std::vector<ChosenFile>>> dropFiles(int element, int head, std::string whole) {
+  // (2.4, lane p: the files come as those of pickFiles do; status 0: the waiting was ended)
+  const int id = nextId++;
+  Task<Response> answer = fetches()[id].resolver.task();
+  fsp_drop_files(id, element, head, whole.c_str());
+  Response res = co_await answer;
+  if (res.status != 200) co_return std::nullopt;
+  co_return unpackChosen(res.body);
+}
+
+void stopDrops(int element) { fsp_drop_stop(element); }
 
 Task<std::optional<Bytes>> readChosen(std::string url, double offset, double length) {
   const int id = nextId++;

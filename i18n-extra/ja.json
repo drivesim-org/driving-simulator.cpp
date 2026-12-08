@@ -217,5 +217,6 @@
   "v.laneArrow.title": "車線の矢印に反して曲がった",
   "v.laneArrow.why": "車線に描かれた矢印には従う義務があります。交差点の手前で、行きたい方向を示す矢印の車線に入ってください。",
   "version.original": "2.0.0 より前のバージョンは元のゲーム（TypeScript 版）で、その専用サイトでプレイします。",
-  "net.pickFile": "画像を選択…"
+  "net.pickFile": "画像を選択…",
+  "devMap.part": "地図のパートをダウンロード中"
 }

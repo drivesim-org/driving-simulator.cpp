@@ -21,6 +21,7 @@
 #include "game/forkliftplay.h"
 #include "game/game.h"
 #include "net/online.h"
+#include "ui/photoviewer.h"  // 2.4 (lane p)
 #include "game/drillplay.h"
 #include "game/beamplay.h"
 #include "game/timedtransit.h"

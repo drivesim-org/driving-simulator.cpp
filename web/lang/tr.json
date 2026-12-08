@@ -2664,5 +2664,6 @@
 "v.laneArrow.title":"Şeridin oklarına aykırı döndünüz",
 "v.laneArrow.why":"Şeritlere boyanmış oklar bağlayıcıdır: kavşaktan önce oku gitmek istediğiniz yönü gösteren şeride geçin.",
 "version.original":"2.0.0 öncesindeki sürümler özgün oyundur (TypeScript) ve kendi web sitesinde oynanır.",
-"net.pickFile":"Fotoğraf seçin …"
+"net.pickFile":"Fotoğraf seçin …",
+"devMap.part":"Harita parçası indiriliyor"
 }

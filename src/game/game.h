@@ -19,6 +19,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <set>
 #include <memory>
 #include <optional>
 #include <string>
@@ -60,6 +61,7 @@
 #include "ui/signaltimers.h"
 #include "ui/mapreport.h"
 #include "ui/reality.h"  // 2.4 (lane r)
+#include "world/partcache.h"  // 2.4 (lane p)
 #include "world/lanes.h"
 #include "world/regions.h"
 #include "world/routegraph.h"
@@ -680,7 +682,29 @@ class Game {
   const std::unique_ptr<FlyCam> fly;
   std::unique_ptr<TouchStick> touchStick;
   std::unique_ptr<WorldTap> worldTap;
-  // (later: parts, regionParts, versioned, partIndex, labelTile, pendingParts – game.ts:5167)
+  // --- 2.4 (lane p): the developer mode's map parts (game_devmap.cpp; settings: devMap) ---
+  // (1.7.7's regionParts is App::regionTiles here: a region's tiles come by byte range out of its parts)
+  /** the parts of map-assets in memory – null while off */
+  std::shared_ptr<PartCache> parts;
+  /** which tiles ever had several versions (from the index) – where the corner label may show */
+  std::set<std::string> versioned;
+  /** the index of map-assets, read once on load (the update check) */
+  std::optional<PartIndex> partIndex;
+  /** the tile the corner label is for now ('' = none) */
+  std::string labelTile;
+  /** the versions chosen for "next time": tile -> the part to prefer on the next drive into its region */
+  std::shared_ptr<std::map<std::string, int>> pendingParts = std::make_shared<std::map<std::string, int>>();
+  /** the tiles' fetch as the App set it (the developer's parts go before it), and the TileManager it belongs to */
+  std::function<Task<plat::Response>(std::string url)> devBaseFetch;
+  const TileManager* devTilesOf = nullptr;
+  /** the options the cache was made with (made anew only when they change) */
+  std::string devMapKey;
+  void applyDevMap();
+  void checkForNewerParts(const PartIndex& idx);
+  void onTileVersion(const std::string& tile, int part, const std::string& when);
+  void tileVersionsFrame();
+  int loadedPartOf(const std::string& key) const;
+  // --- end lane p ---
   /** the free camera flies and the vehicle stands where it was left */
   bool flyParked = false;
   // (on foot: below, "on foot")  (later: in the tram, the bus line, the tram driven – game.ts:5418 … 6247)

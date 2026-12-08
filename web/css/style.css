@@ -364,6 +364,10 @@ kbd {
 .hud .tile-versions:hover, .hud .tile-versions:focus-visible { border-color: var(--accent); outline: none; }
 .tile-versions-list { display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
 .tile-versions-list .btn { text-align: left; }
+/* 2.4 (lane p): the corner label is a finger's tap high; above the touch controls' row in touch mode */
+.hud .tile-versions { min-height: 44px; }
+.hud.touchmode .tile-versions { left: 3vw; bottom: calc(27vh + 64px); }
+.hud.touchmode .asset-progress { bottom: calc(27vh + 64px); }
 .hud .fps[hidden] { display: none; }
 .hud .tip { position: absolute; left: 50%; bottom: 82px; transform: translateX(-50%); background: rgba(0,0,0,.6); border-radius: 8px; padding: 6px 12px; font-size: 14px; white-space: nowrap; }
 /* bottom right: the bottom left corner is where the left door mirror is */
