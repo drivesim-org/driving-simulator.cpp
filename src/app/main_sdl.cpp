@@ -21,6 +21,10 @@
  *   --mute, --novsync
  *   --touch          the pointer counts as coarse (a touch screen): the touch controls are shown
  *                    from the start and work with the mouse too (on Android always)
+ *   --net-check[=URL] (2.4) only check the network: HTTPS and wss:// to the server (drivesim.org),
+ *                    printed, the answer 0 when both worked (plat::native::networkCheck); on
+ *                    Android the property debug.drivesim.netcheck=1 has it checked (and logged)
+ *                    before the game starts
  *
  * On Android (src/app/main_android.cpp starts this) the site's files and the fonts are the APK's
  * assets (web/, fonts/), the map comes over the network, and localStorage is kept in SDL's
@@ -28,6 +32,9 @@
  * macOS) carry web/ and fonts/ beside the program (SDL_GetBasePath: in a macOS .app, Resources/).
  */
 #include <cstdio>
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>
+#endif
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
@@ -139,6 +146,7 @@ int usage() {
   std::printf(
       "fahrsim-sdl [--start=free] [--vehicle=car] [--region=ID] [--lang=de] [--NAME=VALUE …]\n"
       "            [--map=DIR] [--site=DIR] [--offline] [--size=WxH] [--frames=N] [--shot=PATH] [--mute] [--novsync] [--touch]\n"
+      "            [--net-check[=URL]]\n"
       "Every --NAME=VALUE the program does not take itself is handed to the game as ?NAME=VALUE.\n");
   return 0;
 }
@@ -159,6 +167,8 @@ int main(int argc, char** argv) {
   });
   canvasFonts::useFontDir("fonts");
   plat::native::setNetwork(sdl::androidFetch);
+  // (2.4, lane w: wss:// through Java's TLS – android_tls.cpp)
+  plat::native::setSecureStreams(sdl::androidSecureStream);
 #else
   // (what it says reaches a log at once, also when it is piped – CI – or the program falls)
   std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -169,6 +179,7 @@ int main(int argc, char** argv) {
 #endif
   std::string search, mapAsked, region, shot;
   bool offline = false, startGiven = false, touch = false;
+  std::string netCheck;   // (2.4, lane w: the server to check the network with – --net-check)
   int frames = -1;
   sdl::Options options;
   for (int i = 1; i < argc; i++) {
@@ -186,6 +197,7 @@ int main(int argc, char** argv) {
     else if (name == "region") region = value;
     else if (name == "offline") offline = true;
     else if (name == "touch") touch = true;
+    else if (name == "net-check") netCheck = value.empty() ? "https://drivesim.org" : value;
     else if (name == "mute") options.audio = false;
     else if (name == "novsync") options.vsync = false;
     else if (name == "frames") frames = std::atoi(value.c_str());
@@ -198,6 +210,22 @@ int main(int argc, char** argv) {
   }
   if (!startGiven) search += std::string(search.empty() ? "?" : "&") + "start=free";
   if (!shot.empty() && frames < 0) frames = 120;
+
+  // (2.4, lane w: the network checked – alone, before any window, on the desktop; on Android when the
+  //  property asks for it, before the game starts: CI's emulator – android.yml)
+#if defined(SDL_PLATFORM_ANDROID)
+  {
+    char value[PROP_VALUE_MAX] = {0};
+    if (__system_property_get("debug.drivesim.netcheck", value) > 0 && value[0] == '1') {
+      plat::native::useNetwork(true);
+      plat::native::networkCheck();
+    }
+  }
+#endif
+  if (!netCheck.empty()) {
+    plat::native::useNetwork(true);
+    return plat::native::networkCheck(netCheck) ? 0 : 1;
+  }
 
   std::string why;
   if (!sdl::open(options, &why)) {

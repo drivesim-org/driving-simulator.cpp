@@ -8,6 +8,8 @@
 #   tools/ci/android-render-check.sh drivesim-…-x86_64.apk OUT_DIR [minutes to wait for ready, 20]
 #
 # OUT_DIR gets screen.png (and screens taken while waiting), logcat.txt, check.json.
+# (2.4) NETCHECK=1: the app first checks the network (HTTPS and wss:// to drivesim.org – the property
+# debug.drivesim.netcheck, main_sdl.cpp), and the check fails unless logcat says "net-check: passed".
 set -u
 apk="$1" out="$2" minutes="${3:-20}"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -34,6 +36,7 @@ adb shell settings put global hide_error_dialogs 1
 # (the screen stays on and unlocked while the game runs)
 adb shell svc power stayon true
 adb shell wm dismiss-keyguard 2>/dev/null || adb shell input keyevent 82
+[ -n "${NETCHECK:-}" ] && adb shell setprop debug.drivesim.netcheck 1
 adb shell am start -W -n "$app/org.libsdl.nativeapp.NativeActivity"
 
 # Only our app's crashes count – not those of the emulator's other processes (a search box that fell with SIGILL
@@ -86,6 +89,12 @@ if [ -n "$ready" ]; then
 else
   adb exec-out screencap -p > "$out/screen.png" 2>/dev/null
   status=1
+fi
+if [ -n "${NETCHECK:-}" ]; then
+  adb shell setprop debug.drivesim.netcheck 0
+  echo "android-render-check: the network check:"
+  grep -E "net-check: |fahrsim-sdl: wss" "$out/logcat.txt" | head -20
+  grep -q "net-check: passed" "$out/logcat.txt" || { echo "android-render-check: FAILED – the network check (HTTPS, wss://)"; status=1; }
 fi
 # The activity made anew – as Android does when the screen turns at the start, a theme or the language changes
 # (2.2.3: the second start fell, signal 11, when the first game's leftovers ran into it).  The app's own language is

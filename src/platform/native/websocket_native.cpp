@@ -5,10 +5,12 @@
  * the closing handshake – over a TCP socket of its own, on a thread of its own.  Its events reach
  * the game's thread through native::post (as the network's answers do).
  *
- * `wss://` needs TLS: the system's OpenSSL 3 is borrowed at run time (dlopen of libssl.so.3 – every
- * Linux desktop has it; nothing is linked, so a system without it only lacks `wss://`).  The peer's
- * certificate is checked against the system's roots and the host name.  Windows has no socket here
- * at all (yet): every address closes at once (1006), as a connection refused.
+ * `wss://` needs TLS, which each system lends in its own way (platform/native/netstream.h): Linux's
+ * OpenSSL 3 borrowed at run time (dlopen of libssl.so.3 – nothing is linked, so a system without it
+ * only lacks `wss://`), macOS's Network.framework (tls_apple.cpp), Android's Java (set by the SDL
+ * program: platform/sdl/android_tls.cpp).  The peer's certificate is checked against the system's
+ * roots and the host name.  Windows speaks through WinHTTP instead (net_windows.cpp: openWebSocket
+ * is defined there).
  */
 #include <atomic>
 #include <cstring>
@@ -18,6 +20,7 @@
 #include <thread>
 
 #include "platform/native/native.h"
+#include "platform/native/netstream.h"
 #include "platform/websocket.h"
 
 #if !defined(_WIN32)
@@ -128,15 +131,11 @@ struct Ssl {
 const Ssl& ssl() {
   static const Ssl s = [] {
     Ssl s;
-#if defined(__ANDROID__)
-    // (Android keeps its BoringSSL to itself: no wss:// in the app yet)
+#if defined(__ANDROID__) || defined(__APPLE__)
+    // (Android keeps its BoringSSL to itself – Java's TLS is asked instead; macOS: Network.framework)
     return s;
 #else
-#if defined(__APPLE__)
-    const char* names[] = {"libssl.3.dylib", "libssl.dylib"};
-#else
     const char* names[] = {"libssl.so.3", "libssl.so"};
-#endif
     void* lib = nullptr;
     for (const char* n : names)
       if ((lib = dlopen(n, RTLD_NOW | RTLD_LOCAL))) break;
@@ -179,6 +178,7 @@ constexpr int ERROR_WANT_WRITE = 3;
 
 // ---------------------------------------------------------------------------------------------
 
+#if !defined(_WIN32)
 /** What the thread and the game share of one connection. */
 struct Shared {
   std::mutex m;
@@ -253,15 +253,17 @@ void closed(const std::shared_ptr<WebSocketNative>& ws, int code, std::string re
   });
 }
 
+#endif
+
 #if FS_WS_SOCKETS
 
-/** The connection on its thread: a plain socket, or TLS over it. */
-class Conn {
+/** The connection on its thread: a plain socket, or OpenSSL's TLS over it (Linux). */
+class Conn : public native::NetStream {
  public:
   int fd = -1;
   void* ctx = nullptr;
   void* tls = nullptr;
-  ~Conn() {
+  ~Conn() override {
     if (tls) {
       ssl().SSL_shutdown(tls);
       ssl().SSL_free(tls);
@@ -270,12 +272,12 @@ class Conn {
     if (fd >= 0) ::close(fd);
   }
   /** wait until the socket can be read (or written: `write`) – false after `ms` */
-  bool wait(bool write, int ms) const {
+  bool wait(bool write, int ms) override {
     pollfd p{fd, static_cast<short>(write ? POLLOUT : POLLIN), 0};
     return ::poll(&p, 1, ms) > 0;
   }
   /** everything of `data` written; false: the connection is gone */
-  bool writeAll(const char* data, size_t n) {
+  bool writeAll(const char* data, size_t n) override {
     while (n > 0) {
       long k;
       if (tls) {
@@ -306,7 +308,7 @@ class Conn {
     return true;
   }
   /** what has come (at most `n` bytes): > 0 bytes, 0 nothing now, < 0 the connection is gone */
-  long readSome(char* into, size_t n) {
+  long readSome(char* into, size_t n) override {
     if (tls) {
       const int k = ssl().SSL_read(tls, into, static_cast<int>(n));
       if (k > 0) return k;
@@ -318,7 +320,7 @@ class Conn {
     if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return 0;
     return -1;
   }
-  bool pending() const { return tls && ssl().SSL_pending(tls) > 0; }
+  bool pending() const override { return tls && ssl().SSL_pending(tls) > 0; }
 };
 
 struct Url {
@@ -392,34 +394,69 @@ int connectTo(const Url& u, int ms) {
   return fd;
 }
 
+/** how wss:// streams are made (setSecureStreams; unset: the system's default) */
+std::mutex secureLock;
+native::SecureOpener& secureOpener() {
+  static native::SecureOpener o;
+  return o;
+}
+
+#if !defined(__APPLE__)
+/** Linux: OpenSSL over a socket of our own */
+std::unique_ptr<native::NetStream> openSslStream(const Url& u, int ms) {
+  const Ssl& s = ssl();
+  if (!s.ok) return nullptr;
+  auto c = std::make_unique<Conn>();
+  c->fd = connectTo(u, ms);
+  if (c->fd < 0) return nullptr;
+  c->ctx = s.SSL_CTX_new(s.TLS_client_method());
+  if (c->ctx) {
+    s.SSL_CTX_set_default_verify_paths(c->ctx);
+    s.SSL_CTX_set_verify(c->ctx, VERIFY_PEER, nullptr);
+    c->tls = s.SSL_new(c->ctx);
+  }
+  if (!c->tls || s.SSL_set_fd(c->tls, c->fd) != 1 || s.SSL_ctrl(c->tls, CTRL_SET_TLSEXT_HOSTNAME, 0, const_cast<char*>(u.host.c_str())) != 1 ||
+      s.SSL_set1_host(c->tls, u.host.c_str()) != 1 || s.SSL_connect(c->tls) != 1)
+    return nullptr;
+  return c;
+}
+#endif
+
+/** a stream to the server of `u` (TLS for wss://) – null: none could be made */
+std::unique_ptr<native::NetStream> openStream(const Url& u, int ms) {
+  if (!u.secure) {
+    auto c = std::make_unique<Conn>();
+    c->fd = connectTo(u, ms);
+    if (c->fd < 0) return nullptr;
+    return c;
+  }
+  native::SecureOpener opener;
+  {
+    std::lock_guard<std::mutex> lock(secureLock);
+    opener = secureOpener();
+  }
+  if (opener) return opener(u.host, u.port, ms);
+#if defined(__APPLE__)
+  return native::appleSecureStream(u.host, u.port, ms);
+#else
+  return openSslStream(u, ms);
+#endif
+}
+
 /** The connection's whole life, on its own thread. */
 void run(std::shared_ptr<WebSocketNative> ws, std::string url) {
   std::shared_ptr<Shared> sh = ws->sh;
   Url u;
-  if (!parseUrl(url, u) || (u.secure && !ssl().ok)) {
+  if (!parseUrl(url, u)) {
     closed(ws, 1006, "", true);
     return;
   }
-  Conn c;
-  c.fd = connectTo(u, 15000);
-  if (c.fd < 0) {
+  const std::unique_ptr<native::NetStream> stream = openStream(u, 15000);
+  if (!stream) {
     closed(ws, 1006, "", true);
     return;
   }
-  if (u.secure) {
-    const Ssl& s = ssl();
-    c.ctx = s.SSL_CTX_new(s.TLS_client_method());
-    if (c.ctx) {
-      s.SSL_CTX_set_default_verify_paths(c.ctx);
-      s.SSL_CTX_set_verify(c.ctx, VERIFY_PEER, nullptr);
-      c.tls = s.SSL_new(c.ctx);
-    }
-    if (!c.tls || s.SSL_set_fd(c.tls, c.fd) != 1 || s.SSL_ctrl(c.tls, CTRL_SET_TLSEXT_HOSTNAME, 0, const_cast<char*>(u.host.c_str())) != 1 ||
-        s.SSL_set1_host(c.tls, u.host.c_str()) != 1 || s.SSL_connect(c.tls) != 1) {
-      closed(ws, 1006, "", true);
-      return;
-    }
-  }
+  native::NetStream& c = *stream;
   // the opening handshake
   uint8_t keyBytes[16];
   {
@@ -586,6 +623,20 @@ void run(std::shared_ptr<WebSocketNative> ws, std::string url) {
 
 }  // namespace
 
+namespace native {
+
+void setSecureStreams(SecureOpener opener) {
+#if FS_WS_SOCKETS
+  std::lock_guard<std::mutex> lock(secureLock);
+  secureOpener() = std::move(opener);
+#else
+  (void)opener;
+#endif
+}
+
+}  // namespace native
+
+#if !defined(_WIN32)
 std::shared_ptr<WebSocket> openWebSocket(const std::string& url) {
   auto ws = std::make_shared<WebSocketNative>();
   ws->keep = ws;
@@ -599,10 +650,19 @@ std::shared_ptr<WebSocket> openWebSocket(const std::string& url) {
 
 bool secureWebSocketsAvailable() {
 #if FS_WS_SOCKETS
+  {
+    std::lock_guard<std::mutex> lock(secureLock);
+    if (secureOpener()) return true;
+  }
+#if defined(__APPLE__)
+  return true;
+#else
   return ssl().ok;
+#endif
 #else
   return false;
 #endif
 }
+#endif
 
 }  // namespace fs::plat

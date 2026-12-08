@@ -22,9 +22,11 @@
  */
 #pragma once
 
+#include <memory>
 #include <string>
 
 #include "platform/dom.h"
+#include "platform/native/netstream.h"
 #include "platform/plat.h"
 
 namespace fs::sdl {
@@ -71,5 +73,10 @@ void close();
  * plat::native::setNetwork: it runs on a network thread and waits for its answer).
  */
 plat::Response androidFetch(const plat::Request& request);
+/**
+ * (2.4, lane w) Android: a TLS stream for `wss://` through Java's SSLSocket, the certificate and
+ * host name checked by the platform (android_tls.cpp – for plat::native::setSecureStreams).
+ */
+std::unique_ptr<plat::native::NetStream> androidSecureStream(const std::string& host, const std::string& port, int ms);
 
 }  // namespace fs::sdl
