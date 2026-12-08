@@ -10,6 +10,7 @@
 #include "editor/tools/rail.h"
 #include "editor/tools/railpicture.h"
 #include "game/game.h"
+#include "render/trams.h"
 #include "sim/levelcrossing.h"
 #include "render/tiles.h"
 #include "world/loader.h"
@@ -123,6 +124,13 @@ void railEditFrame(Game& g) {
   if (st.railsAsked && due(st.railsAt, st.railsBuilt, "rails")) {
     trace("tracks read anew");
     g.railsRead(st.edits.base.rails);
+    // (the trams drawn are known by their vehicles' numbers – those of the tracks before: the new ones count from 1
+    //  again with other cars; they are drawn anew)
+    if (g.railActors) {
+      const bool on = g.railActors->detail();
+      g.railActors->detail(!on);
+      g.railActors->detail(on);
+    }
     trace("tracks done");
   }
   if (st.linesAsked && due(st.linesAt, st.linesBuilt, "lines")) {
