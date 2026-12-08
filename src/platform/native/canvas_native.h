@@ -27,6 +27,8 @@ uint64_t version(const Ctx2D& g);
 bool pixels(int canvasElement, std::vector<uint8_t>& rgba, int& width, int& height, bool premultiplied = false, bool flipY = false);
 /** the same of a picture loadImage/decodeImage made (an SVG one at its own size); false: there is no such picture */
 bool imagePixels(int image, std::vector<uint8_t>& rgba, int& width, int& height, bool premultiplied = false, bool flipY = false);
+/** a picture from the bytes of a file at once (SVG markup, PNG, JPEG …; handle 0: not a picture) – decodeImage without the wait */
+Image decodeNow(const std::vector<uint8_t>& bytes);
 /** what the canvas holds, as a PNG file */
 bool savePng(const Canvas& canvas, const std::string& path);
 

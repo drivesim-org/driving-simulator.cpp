@@ -27,6 +27,9 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include <vector>
+
+#include <jni.h>
 
 extern "C" int SDL_main(int argc, char** argv);
 
@@ -120,6 +123,38 @@ void outputToLogcat() {
   }).detach();
 }
 
+/**
+ * The words the activity was started with (`am start … --es args "--script=…"`): handed to the game as its
+ * command line (the CI emulator check scripts a run through the menus with it – docs/SDL.md).  Read once, on the
+ * activity's own thread, where its JNIEnv is.
+ */
+std::string startArgs;
+
+void readStartArgs(ANativeActivity* activity) {
+  JNIEnv* env = activity ? activity->env : nullptr;
+  if (!env || !activity->clazz) return;
+  jclass cls = env->GetObjectClass(activity->clazz);
+  jmethodID getIntent = cls ? env->GetMethodID(cls, "getIntent", "()Landroid/content/Intent;") : nullptr;
+  jobject intent = getIntent ? env->CallObjectMethod(activity->clazz, getIntent) : nullptr;
+  if (env->ExceptionCheck()) env->ExceptionClear();
+  if (!intent) return;
+  jclass icls = env->GetObjectClass(intent);
+  jmethodID getExtra = icls ? env->GetMethodID(icls, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;") : nullptr;
+  jstring key = env->NewStringUTF("args");
+  auto value = getExtra ? static_cast<jstring>(env->CallObjectMethod(intent, getExtra, key)) : nullptr;
+  if (env->ExceptionCheck()) env->ExceptionClear();
+  if (value) {
+    const char* chars = env->GetStringUTFChars(value, nullptr);
+    if (chars) {
+      startArgs = chars;
+      env->ReleaseStringUTFChars(value, chars);
+    }
+    env->DeleteLocalRef(value);
+  }
+  env->DeleteLocalRef(key);
+  env->DeleteLocalRef(intent);
+}
+
 int run(int, char**) {
   outputToLogcat();
   {
@@ -132,9 +167,25 @@ int run(int, char**) {
     }
     __android_log_print(ANDROID_LOG_INFO, TAG, "started (the stack: %zu bytes)", tall);
   }
-  char name[] = "fahrsim-sdl";
-  char* argv[] = {name, nullptr};
-  const int said = SDL_main(1, argv);
+  // the program's name, then the start's words (split at blanks; a word "--script=…" may hold blanks of its own
+  // only where it is the last one)
+  std::vector<std::string> words = {"fahrsim-sdl"};
+  {
+    std::string cur;
+    for (size_t i = 0; i < startArgs.size(); i++) {
+      const char c = startArgs[i];
+      if (c == ' ' && !(cur.rfind("--script=", 0) == 0)) {
+        if (!cur.empty()) words.push_back(cur);
+        cur.clear();
+      } else cur += c;
+    }
+    if (!cur.empty()) words.push_back(cur);
+  }
+  if (words.size() > 1) __android_log_print(ANDROID_LOG_INFO, TAG, "started with: %s", startArgs.c_str());
+  std::vector<char*> argv;
+  for (std::string& w : words) argv.push_back(w.data());
+  argv.push_back(nullptr);
+  const int said = SDL_main(static_cast<int>(words.size()), argv.data());
   __android_log_print(ANDROID_LOG_INFO, TAG, "it answered %d", said);
   return said;
 }
@@ -142,5 +193,6 @@ int run(int, char**) {
 }  // namespace
 
 extern "C" __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActivity* activity, void* saved, size_t size) {
+  readStartArgs(activity);
   SDL_AndroidNativeActivity(activity, saved, size, run);
 }

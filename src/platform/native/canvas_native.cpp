@@ -1301,6 +1301,8 @@ void freeImage(Image& image) {
 
 namespace canvasNative {
 
+Image decodeNow(const std::vector<uint8_t>& bytes) { return decodeBytes(bytes); }
+
 long calls(const Ctx2D& g) {
   Ctx* c = ctxOf(g.handle());
   return c ? c->calls : 0;

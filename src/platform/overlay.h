@@ -43,4 +43,13 @@ struct OverlayPointer {
  */
 inline std::function<bool(const OverlayPointer&)> sdlOverlayPointerHook;
 
+/** the wheel over the window (CSS pixels, the browser's deltas): true – the overlay took it (a box of the page scrolled) */
+inline std::function<bool(double x, double y, double dx, double dy)> sdlOverlayWheelHook;
+/** text the keyboard typed (SDL's text input): true – a field of the overlay took it */
+inline std::function<bool(const std::string& text)> sdlOverlayTextHook;
+/** a key (the browser's code): true – the overlay took it (a field being typed in), the page does not see it */
+inline std::function<bool(const std::string& code, bool down)> sdlOverlayKeyHook;
+/** whether a field of the overlay waits for text (the window then asks for the keyboard – on a phone, the one on the screen) */
+inline std::function<bool()> sdlOverlayWantsText;
+
 }  // namespace fs

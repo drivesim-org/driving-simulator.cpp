@@ -10,10 +10,14 @@ screencap – docs/SDL.md.)  Fails (exit 1) unless the picture
     or the instructor's notice in its place (a yellow or red panel with dark writing), which neither
     the sky nor the ground there have – and the speed's white figures in the strip at the bottom.
 
+With --menu (2.4, the native menus) it asks instead whether a menu is painted: the picture is not
+empty, and it holds the interface – light writing on dark panels (> 3 % dark, > 0.2 % light pixels);
+--differs OTHER.png: and it is not the other picture (the menu is over the drive, not the drive alone).
+
 Only the standard library (zlib): PNGs of 8 bits a channel, grey/RGB/RGBA, not interlaced – what
 libpng (fahrsim-sdl --shot) and Android's screencap write.
 
-    tools/ci/check-shot.py shot.png [--json out.json]
+    tools/ci/check-shot.py shot.png [--menu] [--differs other.png] [--json out.json]
 """
 import json
 import struct
@@ -111,6 +115,36 @@ def main():
     strip = region(0.38, 0.86, 0.62, 0.99)
     figures = sum(1 for p in strip if min(p) > 200) / len(strip)
     street_block = (dark > 0.03 and light > 0.002) or (notice > 0.03 and dark > 0.003)
+
+    if "--menu" in sys.argv:
+        dark_all = sum(1 for p in every if max(p) < 90) / len(every)
+        light_all = sum(1 for p in every if min(p) > 200) / len(every)
+        checks = {
+            "not empty (> 40 distinct colours, the commonest < 90 %)": distinct > 40 and commonest < 0.90,
+            "the interface: light writing on dark panels": dark_all > 0.03 and light_all > 0.002,
+        }
+        facts = {"picture": path, "size": [w, h], "distinct colours": distinct, "commonest colour share": round(commonest, 3),
+                 "dark share": round(dark_all, 4), "light share": round(light_all, 4)}
+        if "--differs" in sys.argv:
+            ow, oh, opx = read_png(sys.argv[sys.argv.index("--differs") + 1])
+            diff, n = 0.0, 0
+            for y in range(0, min(h, oh), step * 2):
+                for x in range(0, min(w, ow), step * 2):
+                    a, b = px(x, y), opx(x, y)
+                    diff += sum(abs(a[i] - b[i]) for i in range(3)) / 3
+                    n += 1
+            diff /= max(1, n)
+            facts["mean difference to " + sys.argv[sys.argv.index("--differs") + 1]] = round(diff, 2)
+            checks["not the other picture (mean difference > 6)"] = diff > 6
+        facts["checks"] = checks
+        print(json.dumps(facts, indent=1, ensure_ascii=False))
+        if out:
+            with open(out, "w") as f:
+                json.dump(facts, f, indent=1, ensure_ascii=False)
+        failed = [name for name, ok in checks.items() if not ok]
+        for name in failed:
+            print(f"check-shot: FAILED – {name}", file=sys.stderr)
+        return 1 if failed else 0
 
     checks = {
         "many colours (> 150 distinct, the commonest < 70 %)": distinct > 150 and commonest < 0.70,
