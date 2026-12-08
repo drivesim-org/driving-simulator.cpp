@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -1372,7 +1374,10 @@ bool TransitEdits::sync(PatchSet& set) {
   seen_ = std::move(fp);
   seenBase_ = base;
   made_ = true;
+  static const bool trace = std::getenv("FS_RAIL_TRACE") != nullptr;
+  if (trace) std::printf("[rail] applyTransit\n");
   result = applyTransit(set, base);
+  if (trace) std::printf("[rail] applyTransit done: %zu pieces, edited %d\n", result.rails ? result.rails->size() : 0, result.edited ? 1 : 0);
   version++;
   return true;
 }

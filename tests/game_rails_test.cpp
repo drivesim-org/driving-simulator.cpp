@@ -21,6 +21,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -98,6 +99,7 @@ int main() {
     std::printf("SKIP: no OpenGL ES here\n");
     return 0;
   }
+  setenv("FS_RAIL_TRACE", "1", 1);
   plat::localStorage().removeItem(ed::SESSION_KEY);
   plat::localStorage().removeItem(patch::STORE_LIST_KEY);
   plat::native::savedFiles.clear();
@@ -217,10 +219,13 @@ int main() {
 
     // --- N3: the new track (a switch, a level crossing) ---
     std::string why;
+    std::printf("the new track …\n");
     const bool added = re->addTrack({S[0], S[2], qx, qz, E[0], E[1]}, RAIL_TRAM, true, &why);
+    std::printf("… made: %d\n", added ? 1 : 0);
     CHECK(added, "the new track (%s)", why.c_str());
     if (!added) return 1;
     settle();
+    std::printf("settled\n");
     const patch::TransitResult& r1 = re->now();
     CHECK(r1.edited && r1.rails->size() == piecesBefore + 2, "a cut and a new piece: %zu pieces", r1.rails->size());
     CHECK(ed.selected && ed.selected->kind == "rail", "the new track is selected");

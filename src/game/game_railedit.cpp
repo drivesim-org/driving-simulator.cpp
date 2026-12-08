@@ -3,6 +3,8 @@
 #include "game/railedit.h"
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 #include "editor/editor.h"
 #include "editor/tools/rail.h"
@@ -17,6 +19,15 @@ namespace fs {
 RailEditState::~RailEditState() = default;
 
 namespace {
+
+/** (FS_RAIL_TRACE=1: what is built anew, said on stdout – for the real-map test in CI) */
+bool tracing() {
+  static const bool on = std::getenv("FS_RAIL_TRACE") != nullptr;
+  return on;
+}
+void trace(const char* what) {
+  if (tracing()) std::printf("[rail] %s\n", what);
+}
 
 std::string ptrKey(const void* p) { return std::to_string(reinterpret_cast<uintptr_t>(p)); }
 
@@ -97,9 +108,21 @@ void railEditFrame(Game& g) {
     }
     return true;
   };
-  if (st.railsAsked && due(st.railsAt, st.railsBuilt, "rails")) g.railsRead(st.edits.base.rails);
-  if (st.linesAsked && due(st.linesAt, st.linesBuilt, "lines")) g.linesRead(st.edits.base.lines);
-  if (st.stopsAsked && g.hud && due(st.stopsAt, st.stopsBuilt, "stops")) g.stopsRead(st.edits.base.stops);
+  if (st.railsAsked && due(st.railsAt, st.railsBuilt, "rails")) {
+    trace("tracks read anew");
+    g.railsRead(st.edits.base.rails);
+    trace("tracks done");
+  }
+  if (st.linesAsked && due(st.linesAt, st.linesBuilt, "lines")) {
+    trace("lines read anew");
+    g.linesRead(st.edits.base.lines);
+    trace("lines done");
+  }
+  if (st.stopsAsked && g.hud && due(st.stopsAt, st.stopsBuilt, "stops")) {
+    trace("stops read anew");
+    g.stopsRead(st.edits.base.stops);
+    trace("stops done");
+  }
   if (st.pictureAt != v && g.app.tiles) {
     st.pictureAt = v;
     if (!st.picture && edited) {
@@ -112,7 +135,9 @@ void railEditFrame(Game& g) {
             return game->app.world->surfaceAt(x, z, y + 1.2, hit) && hit.zone == 0 && std::abs(hit.y - y) < 1.2;
           });
     }
+    trace("picture");
     if (st.picture) st.picture->set(st.edits.result);
+    trace("picture done");
   }
 }
 

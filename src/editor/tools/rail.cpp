@@ -10,6 +10,8 @@
 #include <iterator>
 #include <limits>
 #include <set>
+#include <cstdio>
+#include <cstdlib>
 
 #include "core/geom.h"
 #include "render/tiles.h"
@@ -28,6 +30,12 @@ constexpr double TAPER = 30;
 constexpr double JOIN_REACH = 4;
 
 double r2(double v) { return std::round(v * 100) / 100; }
+
+/** (FS_RAIL_TRACE=1: the steps said on stdout – for the real-map test in CI) */
+void trace(const char* what) {
+  static const bool on = std::getenv("FS_RAIL_TRACE") != nullptr;
+  if (on) std::printf("[rail] %s\n", what);
+}
 
 std::vector<double> cumOf(const std::vector<double>& p) {
   const size_t n = p.size() / 3;
@@ -499,7 +507,9 @@ std::vector<double> RailEditor::trackLine(const std::vector<double>& taps) {
 
 bool RailEditor::addTrack(const std::vector<double>& taps, int kind, bool wire, std::string* whyOut) {
   why.clear();
+  trace("addTrack: its line");
   const std::vector<double> line = trackLine(taps);
+  trace("addTrack: laid");
   const std::vector<double> cum = cumOf(line);
   if (line.size() < 6 || cum.back() < 10) {
     why = "short";
@@ -547,8 +557,12 @@ bool RailEditor::addTrack(const std::vector<double>& taps, int kind, bool wire, 
   add.id = ed_.session.newThingId();
   add.v = obj({{"k", Json(std::clamp(kind, 0, 2))}, {"e", Json(wire ? 1 : 0)}, {"p", numbersJson(line)}});
   ops.push_back(add);
+  trace("addTrack: crossings");
   crossings(line, kind, false, ops);
-  return step("ed.step.rail", "", std::move(ops), ed_.session.madeRef("rail", add.id));
+  trace("addTrack: the step");
+  const bool ok = step("ed.step.rail", "", std::move(ops), ed_.session.madeRef("rail", add.id));
+  trace("addTrack: done");
+  return ok;
 }
 
 bool RailEditor::deleteTrack(int piece) {
