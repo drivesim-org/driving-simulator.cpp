@@ -85,9 +85,14 @@ jobs:
       - uses: actions/checkout@v4
       - run: echo "MAP_DIR=$HOME/map" >> "$GITHUB_ENV"
       - name: "Packages (OpenGL ES off screen, Mesa llvmpipe)"
+        # (bounded: an apt mirror that does not answer once held two shards for two hours – tried three times, 30 min at most)
+        timeout-minutes: 30
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri libpng16-16t64 zlib1g
+          for try in 1 2 3; do
+            timeout 300 sudo apt-get update -q && timeout 600 sudo apt-get install -y -q libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri libpng16-16t64 zlib1g && exit 0
+            echo "apt did not finish (try $try)"
+          done
+          exit 1
       - uses: actions/download-artifact@v4
         with:
           name: realmap-bin
