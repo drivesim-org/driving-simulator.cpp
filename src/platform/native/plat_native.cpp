@@ -29,6 +29,7 @@
 
 #include "core/js.h"
 #include "platform/native/native.h"
+#include "platform/native/netstream.h"
 #include "platform/plat.h"
 
 namespace fs::plat {
@@ -247,7 +248,7 @@ static bool rangeOf(const Request& request, double& a, double& b) {
 }
 
 /** The real network, for the tools that look at the published maps: through the `curl` program. */
-static Response curlFetch(const Request& request) {
+[[maybe_unused]] static Response curlFetch(const Request& request) {
   Response res;
   // (a file of its own in the temporary folder: curl writes the body there)
   static std::atomic<unsigned> count{0};
@@ -337,7 +338,12 @@ static void askNetwork(Request request, std::function<void(Response)> done) {
           std::lock_guard<std::mutex> lock(n.m);
           fn = n.fetch;
         }
+#if defined(_WIN32)
+        // (2.4, lane w: Windows asks WinHTTP – net_windows.cpp)
+        Response res = fn ? fn(job.first) : native::winhttpFetch(job.first);
+#else
         Response res = fn ? fn(job.first) : curlFetch(job.first);
+#endif
         std::lock_guard<std::mutex> lock(n.m);
         n.answered.push_back([done = std::move(job.second), res = std::move(res)]() mutable { done(std::move(res)); });
       }

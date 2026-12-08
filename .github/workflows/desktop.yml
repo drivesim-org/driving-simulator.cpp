@@ -71,6 +71,11 @@ jobs:
           ldd "dist/$name/drivesim"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           ls -la dist
+      # (2.4, lane w: HTTPS and wss:// to the official server, from the package – platform/native/netstream.h)
+      - name: Network (HTTPS, wss://)
+        run: |
+          mkdir -p net && tar -C net -xzf "dist/drivesim-${COMMIT}-linux-x86_64.tar.gz"
+          timeout 180 "net/drivesim-${COMMIT}-linux-x86_64/drivesim" --net-check
       - name: Rendered? (Xvfb, Mesa's llvmpipe)
         run: |
           mkdir -p check && tar -C check -xzf "dist/drivesim-${COMMIT}-linux-x86_64.tar.gz"
@@ -134,6 +139,13 @@ jobs:
           ldd "$d/DriveSim.exe"
           (cd dist && zip -q -r "$name.zip" "$name")
           ls -la dist "$d"
+      # (2.4, lane w: HTTPS and wss:// through WinHTTP, from the package alone)
+      - name: Network (HTTPS, wss://)
+        run: |
+          mkdir -p net && (cd net && unzip -q "../dist/drivesim-${COMMIT}-windows-x86_64.zip")
+          export PATH="/usr/bin:/c/Windows/system32:/c/Windows"
+          s=0; timeout 180 "net/drivesim-${COMMIT}-windows-x86_64/DriveSim.exe" --net-check > net/log.txt 2>&1 || s=$?
+          cat net/log.txt; exit $s
       - name: Rendered? (ANGLE, Direct3D 11 – WARP on the runner)
         run: |
           mkdir -p check && (cd check && unzip -q "../dist/drivesim-${COMMIT}-windows-x86_64.zip")
@@ -237,6 +249,11 @@ jobs:
           otool -L "$app/Contents/MacOS/DriveSim"
           (cd dist && ditto -c -k --keepParent "$name" "$name.zip")
           ls -la dist
+      # (2.4, lane w: HTTPS and wss:// – Network.framework's TLS – from the package)
+      - name: Network (HTTPS, wss://)
+        run: |
+          mkdir -p net && ditto -x -k "dist/drivesim-${COMMIT}-macos-arm64.zip" net
+          "$(brew --prefix coreutils)/bin/gtimeout" 180 "net/drivesim-${COMMIT}-macos-arm64/DriveSim.app/Contents/MacOS/DriveSim" --net-check
       - name: Rendered? (ANGLE on Metal)
         run: |
           mkdir -p check && ditto -x -k "dist/drivesim-${COMMIT}-macos-arm64.zip" check
