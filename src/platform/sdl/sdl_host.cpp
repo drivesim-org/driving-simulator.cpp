@@ -786,7 +786,7 @@ void touch(const std::string& type, double x, double y) {
   // (as SDL tells of a finger: the same way through event() as a real one – 2.4, lane n: the scripted runs)
   Host& h = host();
   if (!h.window) return;
-  const double W = std::max(1.0, plat::innerWidth()), H = std::max(1.0, plat::innerHeight());
+  const double W = std::max(1.0, static_cast<double>(plat::innerWidth())), H = std::max(1.0, static_cast<double>(plat::innerHeight()));
   SDL_Event ev{};
   ev.type = type == "down" ? SDL_EVENT_FINGER_DOWN : type == "up" ? SDL_EVENT_FINGER_UP : SDL_EVENT_FINGER_MOTION;
   ev.tfinger.touchID = 0x7a7a;

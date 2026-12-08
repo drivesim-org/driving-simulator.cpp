@@ -234,6 +234,10 @@ Face* systemFace(const std::string& name) {
   if (file != systemFiles().end()) {
     face = std::make_unique<Face>();
     if (!face->load(file->second, 0)) face.reset();
+  } else if (name == "notoemoji-regular.ttf" && !fontDir().empty()) {
+    // (ours, beside the other fonts – also where the system's folders cannot be listed: an APK's assets)
+    face = std::make_unique<Face>();
+    if (!face->load(fontDir() + "/NotoEmoji-Regular.ttf", 0)) face.reset();
   }
   Face* out = face.get();
   faces[name] = std::move(face);
@@ -265,7 +269,9 @@ std::vector<std::string> candidates(uint32_t cp, bool bold) {
   }
   add({"notosanssymbols2-regular.ttf", "notosanssymbols-regular.ttf", "notosansmath-regular.ttf"});
   add(bold ? std::vector<std::string>{"dejavusans-bold.ttf", "dejavusans.ttf"} : std::vector<std::string>{"dejavusans.ttf"});
-  add({"notocoloremoji.ttf"});
+  // (2.4, lane n: the emoji of the interface – our own Noto Emoji, drawn in outlines, before a system's colour one, which
+  //  is pictures the canvas cannot draw)
+  add({"notoemoji-regular.ttf", "notocoloremoji.ttf"});
   return c;
 }
 

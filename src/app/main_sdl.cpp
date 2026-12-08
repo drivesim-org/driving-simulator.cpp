@@ -144,9 +144,9 @@ Task<void> boot(Game* game, std::string search, std::string* failed) {
  * A scripted run through the interface (--script): the steps one after another, each frame asked whether the one
  * at hand is done.  Taps are fingers as SDL tells of them (sdl::touch): the same way into the page as a real one.
  */
-class Script {
+class UiScript {
  public:
-  Script(const std::string& text, const std::string& shot) {
+  UiScript(const std::string& text, const std::string& shot) {
     std::string cur;
     for (char c : text + ";") {
       if (c == ';') {
@@ -412,7 +412,7 @@ int main(int argc, char** argv) {
   int status = 0;
   {
     std::unique_ptr<Game> game;
-    Script run(script, shot);
+    UiScript run(script, shot);
     try {
       game = std::make_unique<Game>(canvas, ui);
     } catch (const std::exception& e) {
