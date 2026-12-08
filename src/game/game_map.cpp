@@ -28,6 +28,7 @@
 #include "game/flycam.h"
 #include "game/forkliftplay.h"
 #include "game/game.h"
+#include "net/online.h"  // 2.4 (lane p)
 #include "game/nav.h"
 #include "game/settings.h"
 #include "game/track.h"
@@ -231,6 +232,8 @@ void Game::closeMap() {
   if (state != "map") return;
   // (a place that was to be picked for a photo: not any more)
   extraLayers.pick = nullptr;
+  // 2.4 (lane p): a photo opened from the map goes with it
+  if (online && online->viewer) online->viewer->close();
   bigMap->close();
   if (mapFrom == "menu") {
     // (back to the main menu: it places the vehicle anew – where it stood, or where it was chosen on the map)

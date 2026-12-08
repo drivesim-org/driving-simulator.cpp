@@ -216,5 +216,6 @@
   "qVeryLow": "Sangat rendah",
   "v.laneArrow.title": "Berbelok berlawanan dengan panah lajur",
   "v.laneArrow.why": "Panah yang dicat di lajur wajib dipatuhi: sebelum persimpangan, masuklah ke lajur yang panahnya menunjuk ke arah tujuan Anda.",
-  "version.original": "Versi sebelum 2.0.0 adalah game aslinya (TypeScript) dan dimainkan di situs webnya sendiri."
+  "version.original": "Versi sebelum 2.0.0 adalah game aslinya (TypeScript) dan dimainkan di situs webnya sendiri.",
+  "net.pickFile": "Pilih gambar…"
 }

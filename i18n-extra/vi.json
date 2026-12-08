@@ -216,5 +216,6 @@
   "qVeryLow": "Rất thấp",
   "v.laneArrow.title": "Rẽ ngược mũi tên của làn",
   "v.laneArrow.why": "Mũi tên sơn trên làn là bắt buộc: trước giao lộ, hãy vào làn có mũi tên chỉ hướng bạn muốn đi.",
-  "version.original": "Các phiên bản trước 2.0.0 là trò chơi gốc (TypeScript) và được chơi trên trang web riêng của nó."
+  "version.original": "Các phiên bản trước 2.0.0 là trò chơi gốc (TypeScript) và được chơi trên trang web riêng của nó.",
+  "net.pickFile": "Chọn ảnh …"
 }

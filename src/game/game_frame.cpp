@@ -632,6 +632,8 @@ void Game::frameStep(double now) {
     if (reality) reality->render(app.renderer, app.canvas);
   } else if (state == "map") {
     // the map covers the window: nothing of the world needs drawing
+    // 2.4 (lane p): … but a panorama of the photo viewer, opened from the map's photos, is drawn
+    if (online) online->renderViewer(app.renderer, app.canvas);
   }
   else if (haveCar && rp) {
     replayCamera();

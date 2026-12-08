@@ -11,8 +11,9 @@
  * Without a server nothing of this does anything (and costs nothing).
  *
  * (the port's) The server is the one of Settings.server – the address the map reports and the
- * editor's patches use (game/mapreports.h: '' the official server, "none" none).  The players'
- * photos (net/images.ts) come with the reality view's picture viewer: not in this build yet.
+ * editor's patches use (game/mapreports.h: '' the official server, "none" none).
+ * 2.4 (lane p): the players' photos (net/images.h) – a layer of the big map, the viewer of one
+ * (ui/photoviewer.h), the server's pictures for the reality view, the upload in the account panel.
  */
 #pragma once
 
@@ -25,15 +26,21 @@
 #include "core/task.h"
 #include "engine/engine.h"
 #include "net/client.h"
+#include "net/images.h"  // 2.4 (lane p)
 #include "net/multiplayer.h"
 #include "net/netrender.h"
 #include "net/sync.h"
+#include "platform/canvas.h"
 #include "platform/dom.h"
+#include "reality/types.h"  // 2.4 (lane p)
 #include "sim/playerstate.h"
 
 namespace fs {
 struct Settings;
 class SceneryCollider;
+class PhotoViewer;  // 2.4 (lane p)
+struct ExtraLayer;
+class Renderer;
 }  // namespace fs
 
 namespace fs::net {
@@ -83,6 +90,18 @@ struct OnlineHost {
   std::function<void()> faultsChanged;
   /** put the player near (x, z) (from the pause menu: a free drive only) – false: not now */
   std::function<bool(double x, double z)> goNear;
+  // --- 2.4 (lane p): the players' photos ---
+  /** the game's layer of panels (the viewer goes over everything there) */
+  dom::El ui;
+  /** let the player pick a place on the big map; `done` gets it (world x, z) – the map closes again */
+  std::function<void(std::function<void(double x, double z)> done)> pickOnMap;
+  /** (the port's) a panorama of the viewer is showing: what covers the 3D canvas steps aside (false: back) */
+  std::function<void(bool on)> cover;
+  /** (the port's) new pictures came: the big map draws them, if it is open */
+  std::function<void()> photosChanged;
+  /** widest texture the graphics chip takes */
+  int maxTexture = 4096;
+  // --- end lane p ---
 };
 
 class Online {
@@ -134,6 +153,22 @@ class Online {
 
   std::string t(const std::string& key, const std::vector<std::pair<std::string, std::string>>& p = {}) const;
 
+  // --- 2.4 (lane p): the players' photos (net/images.h) ---
+  ImageCache images;
+  ImageUrls urls;
+  /** the viewer, while one is open (ui/photoviewer.h) */
+  std::unique_ptr<PhotoViewer> viewer;
+  /** Open a picture in its viewer (over the game); `back`: what was there before. */
+  void openImage(const ServerImage& img, std::function<void()> back = nullptr);
+  /** The viewer's panorama, drawn by the game's frame while it shows one. */
+  void renderViewer(Renderer& renderer, const dom::El& canvas);
+  /** The server's pictures near a place, for the reality view (public ones and the player's own). */
+  Task<std::vector<StreetImage>> realityImages(double lat, double lon);
+  /** the big map's layer (ui/maplayers.h extraLayers.photos) – for the tests */
+  void drawPhotos(const Ctx2D& g, double W, double H, double scale, const std::function<double(double)>& sx, const std::function<double(double)>& sy);
+  std::function<void()> photoAt(double px, double py, double scale, const std::function<double(double)>& sx, const std::function<double(double)>& sy);
+  // --- end lane p ---
+
  private:
   RemotePlayers remote_;
   std::vector<Shown> shown_;
@@ -148,6 +183,8 @@ class Online {
   /** a session that ended, kept until the next frame (it may end inside its own handler) */
   std::unique_ptr<MultiplayerSession> ended_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  /** 2.4 (lane p): the map's layer of the photos, as handed to ui/maplayers.h */
+  std::unique_ptr<fs::ExtraLayer> photoLayer_;
 
   void tryJoin();
   void pulled(const std::string& kind);

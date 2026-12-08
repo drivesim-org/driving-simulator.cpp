@@ -185,8 +185,8 @@ How it talks to the server:
   Android, macOS or Windows yet (a session there is not reached: tried again a few times, then "the connection was
   lost"); Windows has no native socket at all yet.  The native apps have no DOM panels either (native menus are another lane): there the panels
   are not reachable yet.
-- The players' photos (`net/images.ts`: upload, the map layer, the viewer, the reality view's server pictures) come
-  with the reality view's picture viewer and EXIF reader (lane r): not in this lane.
+- The players' photos (`net/images.ts`: upload, the map layer, the viewer, the reality view's server pictures): lane p,
+  below.
 - (deviation) `netBeforeStart` waits for the server only when there is a token to sign in with – the official server
   is the default now, and a game without an account need not wait for it.
 
@@ -221,6 +221,25 @@ revisions), `net_server_test` (two players and a guest against the real server o
   drivesim-org.github.io/driving-simulator.ts – 1.7.7 at its top, the earlier ones in its archive, as its
   versions.json says): `siteVersions` puts that list below the running version.  Should drivesim.org keep earlier
   2.x versions under v/ with a versions.json, they are read first.  Test: `versions_test`.
+
+## 2.4.0, lane p: the players' photos, the developer mode's tile versions (from 1.7.7)
+
+- **The players' photos** (a server that offers `images`): src/net/images (1.7.7's net/images.ts – the server's
+  objects, the checks, the upload as multipart/form-data written by the game, the pictures round a place fetched by
+  squares of 0.05°, a private picture's bytes fetched with the token and shown as a data: address), ui/photoviewer
+  (a photo zoomed and moved; a 360° panorama looked round in by dragging, pinching, the wheel or the phone's turning –
+  drawn with the game's renderer, render/panorama, as the reality view does: the frame draws it in state "map", the
+  big map steps aside meanwhile), ui/netpanels `showUpload` / `showImage`, net/online (the big map's layer of the
+  photos – `extraLayers.photos`, a tap opens one –, `realityImages` for the reality view's `extraImages`).
+  Where a player meets it: Settings → Account / server → "Upload a photo or 360° panorama" (the file from the
+  device's dialog, its place from its EXIF, else where the player is, or picked on the map; its direction; title;
+  private or public); the photos on the big map (the layer "Photos"); the server's pictures among the reality
+  view's.  (The port's: a file is chosen with a button – `net.pickFile` –, the original's alert() of the viewer
+  is a line in the HUD, back/Esc closes an open photo before the map.)
+  Tests: `net_images_test` (1.7.7's images test, the multipart body, the squares, the addresses; on the native page
+  the upload panel from the account panel to the server, the map's layer and a tap on it, the viewer of a photo and
+  of a panorama, the reality view's list), `net_server_test` (against the real server: uploaded with its preview,
+  listed round its place, private until made public, its bytes, a 3:2 panorama refused, deleted).
 
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 

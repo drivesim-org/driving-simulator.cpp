@@ -216,5 +216,6 @@
   "qVeryLow": "Très bas",
   "v.laneArrow.title": "A tourné contre les flèches de la voie",
   "v.laneArrow.why": "Les flèches peintes sur les voies sont obligatoires : avant le carrefour, placez-vous sur la voie dont la flèche indique votre direction.",
-  "version.original": "Les versions antérieures à 2.0.0 sont le jeu d'origine (TypeScript), joué sur son propre site."
+  "version.original": "Les versions antérieures à 2.0.0 sont le jeu d'origine (TypeScript), joué sur son propre site.",
+  "net.pickFile": "Choisir une image…"
 }

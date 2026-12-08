@@ -9,6 +9,7 @@
 #include <cmath>
 
 #include "audio/audio.h"
+#include "net/online.h"  // 2.4 (lane p)
 #include "game/game.h"
 #include "input/input.h"
 #include "ui/hud.h"
@@ -31,7 +32,11 @@ void Game::makeReality() {
   };
   host.maxTexture = app.renderer.maxTextureSize();
   host.openAerial = [this] { openMap(true); };
-  // (extraImages: the players' photos on a server – net/online.ts – come with the multiplayer)
+  // 2.4 (lane p): the players' photos on a server (net/online.h) – asked for when the view opens (the Online is made after it)
+  host.extraImages = [this](double lat, double lon) -> Task<std::vector<StreetImage>> {
+    if (!online) return []() -> Task<std::vector<StreetImage>> { co_return std::vector<StreetImage>{}; }();
+    return online->realityImages(lat, lon);
+  };
   reality = std::make_unique<RealityPanel>(ui, std::move(host));
 }
 

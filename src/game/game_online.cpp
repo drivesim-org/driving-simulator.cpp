@@ -18,7 +18,9 @@
 #include "sim/flight.h"
 #include "sim/tramdrive.h"
 #include "sim/vehicle/vehicle.h"
+#include "ui/bigmap.h"
 #include "ui/hud.h"
+#include "ui/maplayers.h"
 #include "world/world.h"
 
 namespace fs {
@@ -57,6 +59,27 @@ void Game::makeOnline() {
     teleportSpot(*sp);
     return true;
   };
+  // --- 2.4 (lane p): the players' photos – the viewer over the game, a place picked on the map ---
+  h.ui = ui;
+  h.maxTexture = app.renderer.maxTextureSize();
+  h.pickOnMap = [this](std::function<void(double x, double z)> done) {
+    openMap();
+    if (state != "map") return;
+    extraLayers.pick = [this, done](double x, double z) {
+      extraLayers.pick = nullptr;
+      closeMap();
+      done(x, z);
+    };
+    hud->message(tr("net.pickPlace", settings.lang), "");
+  };
+  // (a panorama is drawn on the 3D canvas under the page: the big map over it steps aside meanwhile)
+  h.cover = [this](bool on) {
+    if (bigMap && bigMap->node) bigMap->node.hidden(on);
+  };
+  h.photosChanged = [this] {
+    if (state == "map" && bigMap && bigMap->isOpen()) bigMap->redraw();
+  };
+  // --- end lane p ---
   online = std::make_unique<net::Online>(std::move(h));
   net::Online* on = online.get();
   hud->onAccount = [on](std::function<void()> back) { on->account(std::move(back)); };
