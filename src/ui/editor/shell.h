@@ -151,6 +151,8 @@ class Shell {
   dom::El selectBtn, listBtn;
   const ShellHost& hostOf() const { return host; }
   void closePanel() { open_.clear(); }
+  /** the name of the panel open under the bar ('' when none) */
+  const std::string& openedPanel() const { return open_; }
   // --- end lane B ---
 
   EditCamera view;

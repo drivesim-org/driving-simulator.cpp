@@ -498,8 +498,8 @@ void Game::enterEditor(double x, double y, double z) {
         if (editorShell) editorShell->lookAt(gx, gz);
       };
       fh.center = [this] { return editorShell ? editorShell->focus() : std::array<double, 2>{0, 0}; };
-      fh.openPanel = [this] {
-        if (editorShell) editorShell->openPanel("findings");
+      fh.openPanel = [this] {  // the bar's Findings button: a second tap shuts the panel, as the other bar buttons do
+        if (editorShell) editorShell->openPanel(editorShell->openedPanel() == "findings" ? "" : "findings");
       };
       more->findings = std::make_shared<ed::FindingsUi>(std::move(fh));
     }
