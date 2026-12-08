@@ -22,6 +22,7 @@
 #include "sim/pedestrians.h"
 #include "sim/traffic.h"
 #include "ui/hud.h"
+#include "world/mappart.h"  // (2.4, N6 rails – lane k2)
 #include "core/js.h"
 #include "render/fleet.h"
 #include "world/buslines.h"
@@ -89,7 +90,9 @@ void Game::stopsRead(std::shared_ptr<const StopsJson> json) {
   // the lines of the city buses (they name the stops by their place in that file): the buses of the traffic run them
   // (2.4, lane t: the stops patches made count after the map's own – the bus lines count on the map's; they are read
   //  once – the stops read again after an edit leave them as they are)
-  const int places = railEdit && railEdit->edits.base.stops ? static_cast<int>(railEdit->edits.base.stops->places.size()) : static_cast<int>(stops->places.size());
+  int places = railEdit && railEdit->edits.base.stops ? static_cast<int>(railEdit->edits.base.stops->places.size()) : static_cast<int>(stops->places.size());
+  // (2.4, N6 rails – lane k2: a part with stops baked in says how many the map's own file has)
+  if (app.map && app.map->part && app.map->part->bake.places > 0) places = app.map->part->bake.places;
   if (!busLines)
     [](Game* self, int n) -> Task<void> {
       std::shared_ptr<BusLines> got = co_await loadBusLines(self->app.map.get(), n);

@@ -21,7 +21,11 @@
  * It needs every layer of the game (no "LINK" line) and a graphics context.  The map:
  * /home/user/driving-simulator/public/map – without it, nothing to test.
  */
+#include <execinfo.h>
+#include <unistd.h>
+
 #include <algorithm>
+#include <csignal>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -89,10 +93,21 @@ std::array<double, 5> at(const std::vector<double>& p, double s) {
   return {p[0], p[1], p[2], 1, 0};
 }
 
+/** (a crash says where it happened: the frames, for addr2line) */
+void onCrash(int sig) {
+  void* frames[64];
+  const int n = backtrace(frames, 64);
+  std::fprintf(stderr, "signal %d – the frames:\n", sig);
+  backtrace_symbols_fd(frames, n, 2);
+  _exit(128 + sig);
+}
+
 }  // namespace
 
 int main() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
+  std::signal(SIGSEGV, onCrash);
+  std::signal(SIGABRT, onCrash);
   const std::string mapDir = "/home/user/driving-simulator/public/map/";
   if (!std::filesystem::exists(mapDir + "map.json")) {
     std::printf("SKIP: no map at %s\n", mapDir.c_str());
@@ -472,6 +487,8 @@ int main() {
       for (const auto& [key, tile] : game.app.tiles->tiles)
         for (const auto& o : tile->overlays) drawnAnew = drawnAnew || o.first == "rails";
       CHECK(!drawnAnew, "no track drawn anew: the rails are in the tiles");
+      for (int i = 0; i < 400 && !game.busLines; i++) picture();
+      CHECK(game.busLines != nullptr, "the city buses' lines still fit the stops (the part's stop places after the map's)");
       int lineE = -1;
       for (size_t i = 0; i < game.lines->lines.size(); i++)
         if (game.lines->lines[i].ref == "E1") lineE = static_cast<int>(i);

@@ -113,6 +113,11 @@ struct BakeInfo {
   int edgesCount = 0;
   /** whether the network's structure changed (then there is no net diff: the planner follows the loaded roads) */
   bool structure = false;
+  /**
+   * (2.4, N6 rails) how many stop places the map's own stops.json.gz has, where the part's has more (stops a patch put
+   * in are numbered after them): the city buses' lines count on the map's (BusLines::fits); 0 – the same
+   */
+  int places = 0;
 };
 Json bakeInfoJson(const BakeInfo& b);
 BakeInfo bakeInfoOf(const Json& j);

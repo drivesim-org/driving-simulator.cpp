@@ -1082,6 +1082,9 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
   }
   info.edges.assign(edges.begin(), edges.end());
   info.gone.assign(gone.begin(), gone.end());
+  // (N6, rails: stop places put in are numbered after the map's own – the city buses' lines count on those)
+  if (info.places <= 0 && w->transitBase.stops && w->transit.edited && w->transit.stops && w->transit.stops->places.size() != w->transitBase.stops->places.size())
+    info.places = static_cast<int>(w->transitBase.stops->places.size());
   info.edgesCount = maxEdge;
   info.nodes = maxNode;
   {

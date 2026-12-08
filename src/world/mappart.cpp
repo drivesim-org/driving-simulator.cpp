@@ -235,6 +235,7 @@ Json bakeInfoJson(const BakeInfo& b) {
   if (b.nodes > 0) j.set("nodes", b.nodes);
   if (b.edgesCount > 0) j.set("edgeCount", b.edgesCount);
   j.set("structure", b.structure);
+  if (b.places > 0) j.set("places", b.places);
   return j;
 }
 
@@ -252,6 +253,7 @@ BakeInfo bakeInfoOf(const Json& j) {
   if (j.at("nodes").isNumber()) b.nodes = static_cast<int>(j.at("nodes").number);
   if (j.at("edgeCount").isNumber()) b.edgesCount = static_cast<int>(j.at("edgeCount").number);
   b.structure = j.at("structure").isBool() && j.at("structure").boolean;
+  if (j.at("places").isNumber()) b.places = static_cast<int>(j.at("places").number);
   return b;
 }
 
