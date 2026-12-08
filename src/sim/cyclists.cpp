@@ -63,6 +63,8 @@ bool rideable(const Lane& lane) {
   if (e.cls <= TRUNK_LINK || e.cls >= TRACK || !LaneGraph::drivable(e, true)) return false;
   // 2.2 (editor): a road a patch forbids to bicycles
   if ((e.no & NO_BICYCLE) != 0) return false;
+  // 2.4 (lane u): a bus lane only where its plate lets cyclists on ("Radverkehr frei")
+  if (lane.bus && (e.busLanes & BL_BICYCLE) == 0) return false;
   return (lane.dir > 0 ? e.swR : e.swL) >= 1;
 }
 

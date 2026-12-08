@@ -337,7 +337,7 @@ void AreasPanel::inspector(const dom::El& into, const Thing& area) {
   {
     const int now = rule.at("no").isNumber() ? static_cast<int>(rule.at("no").number) : 0;
     const dom::El set = el("div", "ed-choices ed-area-no");
-    const std::pair<int, const char*> KINDS[] = {{NO_PEDESTRIAN, "ed.prop.noPedestrian"}, {NO_ALL, "ed.prop.closed"}, {NO_MOTOR, "ed.prop.noMotor"}, {NO_HGV, "ed.prop.noHgv"}, {NO_BUS, "ed.prop.noBus"}, {NO_BICYCLE, "ed.prop.noBicycle"}};
+    const std::pair<int, const char*> KINDS[] = {{NO_PEDESTRIAN, "ed.prop.noPedestrian"}, {NO_ALL, "ed.prop.closed"}, {NO_MOTOR, "ed.prop.noMotor"}, {NO_HGV, "ed.prop.noHgv"}, {NO_BUS, "ed.prop.noBus"}, {NO_BICYCLE, "ed.prop.noBicycle"}, {NO_NOT_BUS, "ed.prop.busOnly"}};
     for (const auto& [bit, key] : KINDS) {
       const bool is = (now & bit) != 0;
       const int to = is ? (now & ~bit) : (now | bit);

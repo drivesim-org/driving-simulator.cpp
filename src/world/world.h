@@ -119,6 +119,8 @@ struct Edge {
   int access = 0;
   /** 2.2 (editor): who may not use it (NoUse bits, EdgeJson.no) */
   int no = 0;
+  /** 2.4 (lane u): its bus lanes (BusLaneBits, EdgeJson.bl) – `busLaneOf` says whether a direction has one */
+  int busLanes = 0;
   /** 2.2 (editor): how many times as likely as elsewhere it has road works on a day (EdgeJson.rw: 0 never, 1000 and more always) */
   double works = 1;
   /** 2.2 (worldgen): the give-way line as the road's record says (EdgeJson.gl) – the map's mesher reads it from the record */
@@ -465,5 +467,8 @@ class World {
 void computeAllCuts(WorldJson& json);
 
 inline bool hasFlag(const Edge& e, int flag) { return (e.flags & flag) != 0; }
+
+/** 2.4 (lane u): has the direction `dir` (+1 a → b, −1 b → a) of the road a bus lane – its right-most lane, where it has two or more? */
+inline bool busLaneOf(const Edge& e, int dir) { return (e.busLanes & (dir > 0 ? BL_FORWARD : BL_BACKWARD)) != 0 && (dir > 0 ? e.lanesF : e.lanesB) >= 2; }
 
 }  // namespace fs

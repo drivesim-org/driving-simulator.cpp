@@ -119,14 +119,17 @@ void SectionStrip::draw(const dom::El& into, const Thing& thing) {
   }));
   for (const Band& b : bands) {
     const bool on = b.kind == band && b.side == side && (b.kind != "lane" || b.lane == lane);
-    const dom::El btn = el("button", std::string("ed-btn ed-sec-band ed-sec-") + b.kind + (on ? " on" : ""));
+    // (2.4, lane u: a bus lane – the lane next to the kerb of a direction with two lanes or more)
+    const bool busLane = b.kind == "lane" && b.lane == (b.side < 0 ? s.lb : s.lf) - 1 && (b.side < 0 ? s.lb : s.lf) >= 2 && (s.bl & (b.side < 0 ? BL_BACKWARD : BL_FORWARD)) != 0;
+    const dom::El btn = el("button", std::string("ed-btn ed-sec-band ed-sec-") + b.kind + (busLane ? " ed-sec-bus" : "") + (on ? " on" : ""));
     btn.type("button");
     // (as wide as it is – a finger's width at least; the kerb a finger's width)
     btn.style("flex", jsNumberText(std::round(b.w * 10)) + " 1 44px");
-    const std::string name = t("ed.sec.band." + b.kind);
+    const std::string name = busLane ? t("ed.sec.band.bus") : t("ed.sec.band." + b.kind);
     btn.title(name);
     btn.setAttribute("aria-label", name);
     if (b.kind == "lane") btn.append(icon(b.side < 0 ? "down" : "up"));
+    if (busLane) btn.append(el("span", "ed-sec-bustag", "BUS"));
     if (b.w > 0) btn.append(el("span", "ed-sec-w", metresText(b.w)));
     const std::string kind = b.kind;
     const int sd = b.side, ln = b.lane;
@@ -336,6 +339,11 @@ void SectionStrip::drawBand(const dom::El& into, const Section& s, const Thing& 
   if (kind == "track") choices("ed.sec.surface", {{"cs", 1, "ed.sec.track.stones"}}, true);
   if (kind == "verge") choices("ed.sec.surface", {{"vp", 1, "ed.sec.verge.paved"}, {"vt", 1, "ed.sec.verge.trees"}}, true);
   if (kind == "median") choices("ed.sec.median.holds", {{"md", MEDIAN_GRASS, "ed.sec.median.grass"}, {"md", MEDIAN_PAVED, "ed.sec.median.paved"}, {"md", MEDIAN_HEDGE, "ed.sec.median.hedge"}, {"md", MEDIAN_TREES, "ed.sec.verge.trees"}}, true);
+  // (2.4, lane u) the lane next to the kerb of a direction with two lanes: a bus lane – and whom else it lets on
+  if (kind == "lane" && lane == (sd < 0 ? s.lb : s.lf) - 1 && (sd < 0 ? s.lb : s.lf) >= 2) {
+    choices("ed.sec.bus.title", {{"bus", 1, "ed.sec.bus.lane"}}, true);
+    if (s.bl & (BL_FORWARD | BL_BACKWARD)) choices("ed.sec.bus.also", {{"bt", 1, "ed.sec.bus.taxi"}, {"bc", 1, "ed.sec.bus.cycle"}, {"br", 1, "ed.sec.bus.red"}}, true);
+  }
   // (2.3) a lane: its arrows and the lines beside it
   if (kind == "lane") drawLane(box, s, thing);
   // what is done to it

@@ -2666,6 +2666,8 @@ R"FSLANG({
 "v.laneArrow.why":"Pfeile auf den Fahrstreifen sind verbindlich: Ordnen Sie sich vor der Kreuzung in den Fahrstreifen ein, dessen Pfeil in Ihre Richtung zeigt.",
 "v.solidLane.title":"Über eine Fahrstreifenbegrenzung den Fahrstreifen gewechselt",
 "v.solidLane.why":"Eine durchgezogene Linie zwischen zwei Fahrstreifen derselben Richtung darf nicht überfahren werden: Bleiben Sie in Ihrem Fahrstreifen, bis die Linie wieder unterbrochen ist.",
+"v.busLane.title":"Auf einem Bussonderfahrstreifen gefahren",
+"v.busLane.why":"Ein mit Zeichen 245 und „BUS“ markierter Fahrstreifen ist nur für Linienbusse (und für Taxis oder Radfahrer, wo ein Zusatzzeichen es erlaubt). Andere Fahrzeuge dürfen ihn nur zum Rechtsabbiegen benutzen, dort wo die Breitstrichlinie vor der Kreuzung unterbrochen ist.",
 "version.original":"Versionen vor 2.0.0 sind das ursprüngliche Spiel (TypeScript) und werden auf dessen eigener Website gespielt.",
 "net.pickFile":"Bild wählen …",
 "devMap.part":"Kartenteil wird heruntergeladen"

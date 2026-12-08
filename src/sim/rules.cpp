@@ -483,9 +483,13 @@ void RuleMonitor::trackLane(Lane& lane_, double s, double dt, const PlayerSnapsh
       report("solidLane", "minor", p, {}, 10);
     lane = &lane_;
     prevLaneS = front;
+    laneFrom = front;
     stoppedNearLine = false;
   }
   laneS = front;
+  // 2.4 (lane u): along a bus lane (Zeichen 245) without being a bus – who turns right uses it where its line is
+  // broken, the last BUS_LANE_OPEN metres before the junction (taxis may where a plate says so: the player drives none)
+  if (lane_.bus && (noUse & NO_BUS) == 0 && std::abs(p.speed) > 1 && front - laneFrom > 20 && lane_.stopAt - front > BUS_LANE_OPEN) report("busLane", "minor", p, {}, 30);
   Node& node = *lane_.to;
   Arm& arm = *lane_.armTo;
   const double dist = lane_.stopAt - front;

@@ -1024,6 +1024,8 @@ void Game::editorVehicle(const VehicleDef& d) {
   if (d.kind != "pedestrian") no |= NO_MOTOR;
   if (d.heavy && !bus) no |= NO_HGV;
   if (bus) no |= NO_BUS;
+  // 2.4 (lane u): a road for buses only is shut to everything else
+  else if (d.kind != "pedestrian") no |= NO_NOT_BUS;
   lanes->noUse = routeFor.noUse = rules->noUse = no;
 }
 

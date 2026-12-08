@@ -254,6 +254,7 @@ void LaneGraph::addEdge(Edge& e) {
     lane->armFrom = e.armA;
     lane->limit = e.maxF > 0 ? e.maxF / 3.6 : JS_INF;
     lane->stopAt = jsMax(0, len - jsMax(0, e.armB->stopS - e.cutB));
+    lane->bus = k == 0 && busLaneOf(e, 1);
     const int id = lane->id;
     fwd.push_back(lanes.set(id, std::move(lane)));
   }
@@ -277,6 +278,7 @@ void LaneGraph::addEdge(Edge& e) {
     lane->armFrom = e.armB;
     lane->limit = e.maxB > 0 ? e.maxB / 3.6 : JS_INF;
     lane->stopAt = jsMax(0, len - jsMax(0, e.armA->stopS - e.cutA));
+    lane->bus = k == 0 && busLaneOf(e, -1);
     const int id = lane->id;
     back.push_back(lanes.set(id, std::move(lane)));
   }
@@ -436,7 +438,7 @@ void LaneGraph::completeNode(Node& node) {
       }
       const int n = static_cast<int>(ins.size());
       const std::optional<std::vector<int>> tagged = parseTurns(a->out ? a->edge->turnB : a->edge->turnF, n);
-      auto allowed = [&](int laneIdx, int turn) -> bool {
+      auto allowedAs = [&](int laneIdx, int turn) -> bool {
         if (arms.size() <= 2) return true;
         const int bit = turn == TURN_STRAIGHT ? 1 : turn == TURN_RIGHT ? 4 : 2;
         if (tagged) return ((*tagged)[static_cast<size_t>(laneIdx)] & bit) != 0;
@@ -444,6 +446,13 @@ void LaneGraph::completeNode(Node& node) {
         if (turn == TURN_STRAIGHT) return true;
         if (turn == TURN_RIGHT) return laneIdx == 0;
         return laneIdx == n - 1;  // left and U-turn from the left-most lane
+      };
+      // (2.4, lane u: beside a bus lane who turns right does so from the lane next to it – over the bus lane's
+      // broken line before the junction, `BUS_LANE_OPEN`)
+      const bool busIn = n >= 2 && ins[0]->bus;
+      auto allowed = [&](int laneIdx, int turn) -> bool {
+        if (allowedAs(laneIdx, turn)) return true;
+        return busIn && laneIdx == 1 && turn == TURN_RIGHT && allowedAs(0, TURN_RIGHT);
       };
       // (the list of lanes is the road's own: it does not change while paths are added)
       for (Lane* lane : ins) {
@@ -455,6 +464,8 @@ void LaneGraph::completeNode(Node& node) {
             Lane* target = m.turn == TURN_RIGHT
                                ? outs[0]
                                : m.turn == TURN_LEFT || m.turn == TURN_UTURN ? outs[outs.size() - 1] : outs[std::min(static_cast<size_t>(lane->idx), outs.size() - 1)];
+            // (2.4, lane u: who does not come from a bus lane does not go into one – the lane beside it)
+            if (target->bus && !lane->bus && outs.size() > 1) target = outs[1];
             addConnector(node, *lane, *target, m.turn);
             made++;
           }
@@ -776,6 +787,8 @@ bool LaneGraph::drivable(const Edge& e, bool forTraffic) {
   if (e.access == ACCESS_PRIVATE || e.access == ACCESS_AGRICULTURAL) return false;
   // 2.2 (editor): a road closed by a patch – to everything, or (the traffic is cars) to motor vehicles
   if ((e.no & NO_ALL) != 0 || (forTraffic && (e.no & NO_MOTOR) != 0)) return false;
+  // 2.4 (lane u): a road for buses only – not for the cars of the traffic (the buses go by their lines)
+  if (forTraffic && (e.no & NO_NOT_BUS) != 0) return false;
   if (forTraffic && (e.tier < 2 || e.laneW < 2.4 || (e.flags & EF_MINOR_SERVICE) != 0)) return false;
   return true;
 }
@@ -804,6 +817,8 @@ std::vector<Connector*> LaneGraph::route(const Lane& start, const Edge& goal, bo
       if (noMotorway && next->edge != &goal && next->edge->cls <= MOTORWAY_LINK) continue;
       // 2.2 (editor): not through a road this kind of vehicle may not use
       if (next->edge != &goal && (next->edge->no & noUse) != 0) continue;
+      // 2.4 (lane u): not into a bus lane from another lane – unless it is a bus
+      if (next->bus && !lane->bus && !onBusLanes()) continue;
       // (round a road closed today, a little longer through a work zone)
       const double extra = wayCost ? wayCost(next->edge->id * 2 + (next->dir > 0 ? 0 : 1)) : 0;
       if (extra == JS_INF && next->edge != &goal) continue;

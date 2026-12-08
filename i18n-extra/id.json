@@ -218,6 +218,8 @@
   "v.laneArrow.why": "Panah yang dicat di lajur wajib dipatuhi: sebelum persimpangan, masuklah ke lajur yang panahnya menunjuk ke arah tujuan Anda.",
   "v.solidLane.title": "Pindah lajur melewati garis utuh",
   "v.solidLane.why": "Garis utuh di antara dua lajur yang searah tidak boleh dilewati: tetaplah di lajur Anda sampai garisnya putus-putus lagi.",
+  "v.busLane.title": "Melaju di lajur bus",
+  "v.busLane.why": "Lajur yang ditandai rambu 245 dan tulisan \"BUS\" hanya untuk bus (dan untuk taksi atau pesepeda bila papan tambahan mengizinkan). Kendaraan lain hanya boleh memakainya untuk belok kanan, di tempat garis lebarnya terputus-putus sebelum persimpangan.",
   "version.original": "Versi sebelum 2.0.0 adalah game aslinya (TypeScript) dan dimainkan di situs webnya sendiri.",
   "net.pickFile": "Pilih gambar…",
   "devMap.part": "Mengunduh bagian peta"
