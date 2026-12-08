@@ -53,6 +53,15 @@ class RoadNetTool {
   bool finishReshape();
   /** The point in hand taken out (not an end; false: none is in hand, or only the ends are left). */
   bool removePoint();
+  // --- 2.4, lane e: the whole line moved sideways ("shift the road", "align it to the picture" – a drag on the line
+  // between its points), a kerb dragged onto the picture ("widen / narrow to the picture": width and line in one step) ---
+  /** the carriageway as it is being changed, and as it was (m) */
+  double width = 0, width0 = 0;
+  /** The line moved `d` metres to the left of its arrow (negative: right); its ends stay at their junctions. */
+  bool shiftBy(double d);
+  /** The kerb on `side` (+1 left, −1 right of its arrow) moved `by` metres outwards: wider, and the middle with it. */
+  bool kerbBy(int side, double by);
+  // --- lane e: end ---
 
   // --- a new road drawn: its places tapped one after the other ---
   bool drawing = false;
@@ -82,6 +91,11 @@ class RoadNetTool {
  private:
   const RoadNetHost host;
   std::array<double, 3> pointWas{};
+  // --- 2.4, lane e: what the finger holds while the line is changed (0 a point, 1 the line, 2 the left kerb, 3 the right one) ---
+  int holding = 0;
+  std::vector<double> held;
+  double heldAt = 0, heldWidth = 0, rampA = 6, rampB = 6;
+  // --- lane e: end ---
   /** what the last action said, and of which road ('' nothing) */
   std::string message;
   int messageFor = -1;

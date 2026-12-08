@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "editor/editor.h"
+#include "editor/tools/junction.h"
 #include "i18n/index.h"
 #include "platform/dom.h"
 #include "ui/editor/shell.h"
@@ -65,6 +66,10 @@ class JunctionUi {
   std::string roundaboutWhy;
   // --- 2.3, lane A: end ---
   void along(const dom::El& into, const Thing& thing, const Edge& e);
+  // --- 2.4, lane e: a road text's words; a mark of the strip dragged along it ---
+  void roadText(const dom::El& into, const RoadFeature& f);
+  void dragMark(const dom::El& mark, const dom::El& line, const RoadFeature& f, double len);
+  // --- lane e: end ---
 };
 
 }  // namespace fs::ed

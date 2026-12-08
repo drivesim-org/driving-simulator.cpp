@@ -4,14 +4,13 @@ The first draft of the port (before "A new foundation: layers, a host interface,
 here whole.  In 2.2.0 everything that today's code has replaced was taken out (it stays in git's history:
 `git log -- old/`).  Kept – not compiled – is what is still worth reading:
 
-## The reality view (not ported yet – STATUS.md lists it as missing; the HUD already offers "tap the map: real photos")
-- `src/reality/` – street-level photos around a place: Panoramax, Mapillary and KartaView (`providers.*`), the
-  player's own photos and their EXIF/XMP place and direction (`imagemeta.*`, `local.*`), ranking by distance and
-  heading (`types.*`), a test panorama (`testpano.*`); `aerial.*` is the draft of what is now `src/reality/aerial.*`.
-- `src/render/panorama.*` – the 360° view; `src/ui/reality.*` – its panel.
-- `src/game/game.{h,cpp}` – how the draft's game wired the reality view in (`openReality`, `RealityHostImpl`, …)
-  and its demo drive (`startDemo`).
-- `tests/reality_test.cpp`.
+## What is still kept
+- `src/game/game.{h,cpp}` – the draft's game: its demo drive (`startDemo`).
+
+## Carried over in 2.4.0 (lane r) and taken out of here
+- The reality view: `src/reality/` (types, providers, local, imagemeta, testpano), `src/render/panorama.*`,
+  `src/ui/reality.*` and `tests/reality_test.cpp` – ported anew from 1.7.7 onto today's page, platform and engine
+  (the draft was of 0.4.0, on the first draft's widget tree); the game wires it in `src/game/game_reality.cpp`.
 
 ## Carried over in 2.3.0 (branch v23-old) and taken out of here
 - The translation checker (`src/i18n/check.*`): its rules run strictly – hints too – on the game's texts and the

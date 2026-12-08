@@ -1503,6 +1503,14 @@ void Renderer::setClearColor(const Color& color, double alpha) {
   d_->clearColor = color;
   d_->clearAlpha = alpha;
 }
+Color Renderer::getClearColor() const { return d_->clearColor; }
+double Renderer::getClearAlpha() const { return d_->clearAlpha; }
+int Renderer::maxTextureSize() {
+  if (!available_) return 4096;
+  GLint v = 4096;
+  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &v);
+  return static_cast<int>(v);
+}
 
 void Renderer::clear(bool color, bool depth) {
   if (!available_) return;
@@ -1694,6 +1702,9 @@ void Renderer::setScissor(int, int, int, int) {}
 void Renderer::setScissorTest(bool) {}
 void Renderer::clear(bool, bool) {}
 void Renderer::setClearColor(const Color&, double) {}
+Color Renderer::getClearColor() const { return Color(0, 0, 0); }
+double Renderer::getClearAlpha() const { return 1; }
+int Renderer::maxTextureSize() { return 4096; }
 int Renderer::getMaxAnisotropy() { return 1; }
 void Renderer::compile(Scene&, Camera&) {}
 void Renderer::initTexture(Texture&) {}

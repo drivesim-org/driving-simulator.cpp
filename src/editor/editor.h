@@ -450,6 +450,23 @@ class Editor {
   /** How much room there is under a bridge (over a tunnel's road) where another road crosses – the least; NaN: none crosses. */
   double clearanceOf(const Edge& e) const;
   // --- lane x: end ---
+  // --- 2.4 (lane e): the leftovers of R2 / R3 / R4 (editor/tools/along_edit.cpp, roadline_edit.cpp, junction_edit.cpp) ---
+  /** Along the selected road: zigzags or a driveway (`kind`) of `index` made `len` metres long.  One step. */
+  bool resizeRoadFeature(const std::string& kind, int index, double len);
+  /** Along the selected road: road text `index` says `text` (capitals A–Z, 0–9), read going a → b (`dir` +1) or b → a (−1).  One step. */
+  bool setRoadText(int index, const std::string& text, int dir);
+  /** The selected junction: where the road of arm `arm` ends (its cut, m from the junction's middle – the corners follow as the map's build lays them).  One step. */
+  bool setArmCut(int arm, double metres);
+  /** The selected junction: the road of arm `arm` meets its junctions over a continuous pavement (a lowered kerb across its mouth, `mk`) – or not.  One step. */
+  bool setArmMouth(int arm, bool on);
+  /** The selected junction: the crossing over arm `arm` `w` metres wide (2 … 10).  One step. */
+  bool setArmCrossingWidth(int arm, double w);
+  /**
+   * The selected road's middle line becomes `line` (as reshapeRoad) and, in the same step, its carriageway `width`
+   * metres from kerb to kerb (the lanes share it; the junctions' corners follow) – "Widen / narrow to the picture".
+   */
+  bool fitRoad(std::vector<double> line, double width);
+  // --- lane e: end ---
 
  private:
   EditorHost host_;

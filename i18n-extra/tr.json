@@ -215,5 +215,6 @@
   "transitLinesNone": "Bu harita hiçbir tramvay veya otobüs hattı bilmiyor.",
   "qVeryLow": "Çok düşük",
   "v.laneArrow.title": "Şeridin oklarına aykırı döndünüz",
-  "v.laneArrow.why": "Şeritlere boyanmış oklar bağlayıcıdır: kavşaktan önce oku gitmek istediğiniz yönü gösteren şeride geçin."
+  "v.laneArrow.why": "Şeritlere boyanmış oklar bağlayıcıdır: kavşaktan önce oku gitmek istediğiniz yönü gösteren şeride geçin.",
+  "version.original": "2.0.0 öncesindeki sürümler özgün oyundur (TypeScript) ve kendi web sitesinde oynanır."
 }

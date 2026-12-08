@@ -238,6 +238,28 @@ std::vector<RoadFeature> roadFeatures(const Edge& e) {
       const Narrowing& n = (*e.narrow)[i];
       out.push_back({"buildout", static_cast<int>(i), n.at, n.side});
     }
+  // (2.4, lane e) road texts, zigzags over a stretch, driveways
+  for (size_t i = 0; i < e.roadTexts.size(); i++) {
+    RoadFeature f{"text", static_cast<int>(i), std::get<1>(e.roadTexts[i]), std::get<2>(e.roadTexts[i]) < 0 ? -1 : 1};
+    f.text = std::get<0>(e.roadTexts[i]);
+    out.push_back(std::move(f));
+  }
+  for (size_t i = 0; i + 2 < e.zigzagRuns.size(); i += 3) {
+    const int bits = static_cast<int>(e.zigzagRuns[i + 2]);
+    RoadFeature f{"zigzag", static_cast<int>(i / 3), (e.zigzagRuns[i] + e.zigzagRuns[i + 1]) / 2, bits == 1 ? 1 : bits == 2 ? -1 : 0};
+    f.len = e.zigzagRuns[i + 1] - e.zigzagRuns[i];
+    out.push_back(std::move(f));
+  }
+  int dw = 0;
+  for (const int side : {1, -1}) {
+    const RoadSideJson* xs = side > 0 ? e.xl.get() : e.xr.get();
+    if (!xs || !xs->dw) continue;
+    for (size_t i = 0; i + 1 < xs->dw->size(); i += 2) {
+      RoadFeature f{"driveway", dw++, ((*xs->dw)[i] + (*xs->dw)[i + 1]) / 2, side};
+      f.len = (*xs->dw)[i + 1] - (*xs->dw)[i];
+      out.push_back(std::move(f));
+    }
+  }
   std::stable_sort(out.begin(), out.end(), [](const RoadFeature& a, const RoadFeature& b) { return a.s < b.s; });
   return out;
 }
@@ -246,6 +268,10 @@ std::string featureList(const std::string& kind) {
   if (kind == "zebra" || kind == "crossing" || kind == "signal") return "x";
   if (kind == "hump" || kind == "table" || kind == "bump" || kind == "cushion") return "cm";
   if (kind == "buildout") return "bo";
+  // (2.4, lane e)
+  if (kind == "text") return "rt";
+  if (kind == "zigzag") return "zs";
+  if (kind == "driveway") return "dw";
   return "";
 }
 

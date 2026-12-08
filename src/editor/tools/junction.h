@@ -53,14 +53,21 @@ std::vector<patch::Op> junctionSignOps(const Editor& ed, const Node& n, const st
 
 /** Something along a road (5.5 (d)). */
 struct RoadFeature {
-  /** 'zebra' | 'crossing' | 'signal' (lights: shown, not changed here) | 'hump' | 'table' | 'bump' | 'cushion' | 'buildout' */
+  /** 'zebra' | 'crossing' | 'signal' (lights: shown, not changed here) | 'hump' | 'table' | 'bump' | 'cushion' | 'buildout'
+   *  | (2.4, lane e) 'text' (a road text, `rt`) | 'zigzag' (zigzag lines over a stretch, `zs`) | 'driveway' (the kerb lowered, a side's `dw`) */
   std::string kind;
-  /** its place among the entries of its list (`x`, `cm`, `bo`) */
+  /** its place among the entries of its list (`x`, `cm`, `bo`, `rt`, `zs`; driveways: the left side's first, then the right side's) */
   int index = 0;
-  /** metres from the road's start (a) */
+  /** metres from the road's start (a) – of a stretch its middle */
   double s = 0;
-  /** a build-out: +1 left of a → b, −1 right */
+  /** a build-out, zigzags, a driveway: +1 left of a → b, −1 right (zigzags on both sides: 0); a road text: +1 read going a → b, −1 going b → a */
   int side = 0;
+  // --- 2.4 (lane e) ---
+  /** a stretch (zigzags, a driveway): how long it is (m) */
+  double len = 0;
+  /** a road text: its words */
+  std::string text;
+  // --- lane e: end ---
 };
 /** Everything along a road, by its stations. */
 std::vector<RoadFeature> roadFeatures(const Edge& e);
@@ -71,6 +78,24 @@ std::string featureList(const std::string& kind);
 Json crossingsJson(const Edge& e);
 Json calmingJson(const Edge& e);
 Json buildOutsJson(const Edge& e);
+
+// --- 2.4 (lane e): road texts, zigzags over a stretch, driveways along the strip; the words of a road text ---
+/** The road's texts `rt` ([[text, station, ±1], …]), its zigzag stretches `zs` ([from, to, side bits, …]) and the driveways of a side (`dw` of `xl` (+1) / `xr` (−1): [from, to, …]) as its record holds them. */
+Json roadTextsJson(const Edge& e);
+Json zigzagsJson(const Edge& e);
+Json drivewaysJson(const Edge& e, int side);
+/**
+ * What a road's record is to have for a road text, zigzag stretch or driveway (`kind` 'text' | 'zigzag' |
+ * 'driveway') added at station `s` ('add'; `side` as RoadFeature's – a driveway only where that side has a raised kerb
+ * and a pavement), moved to `s` ('move'), made `s` metres long ('size') or taken away ('del'): the members to set
+ * (`v`) and what they were (`was`).  False: nothing changes.
+ */
+bool alongChange(const Edge& e, const std::string& op, const std::string& kind, int index, double s, int side, Json& v, Json& was);
+/** The same for the words (and the way it is read) of road text `index`. */
+bool roadTextChange(const Edge& e, int index, const std::string& text, int dir, Json& v, Json& was);
+/** The texts a road text is offered with (as roads in Germany have them painted). */
+const std::vector<std::string>& roadTextChoices();
+// --- lane e: end ---
 
 /** The crossing of an arm of a junction: the index in its road's `x` of the crossing next to the junction (within the arm's first 15 m past its end) – -1: none. */
 int armCrossing(const Arm& arm);

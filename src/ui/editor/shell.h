@@ -182,6 +182,10 @@ class Shell {
   std::optional<std::array<double, 3>> moveAt;
   Raycaster ray;
   std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+  // --- 2.4, lane e: the sheet's height on a phone held upright – dragged by its grip (a share of the picture; 0: as its kind has it) ---
+  double sheetShare = 0;
+  dom::El sheetGrip();
+  // --- lane e: end ---
 
   std::string t(const std::string& key, const TrParams& params = {}) const;
   /** the words of a language fetched, and the screen drawn with them */

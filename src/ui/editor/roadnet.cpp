@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/js.h"
+#include "editor/tools/roadline.h"
 #include "ui/editor/icons.h"
 #include "ui/editor/section.h"
 #include "ui/editor/structure.h"
@@ -58,6 +60,35 @@ bool RoadNetTool::beginReshape() {
   line = e->pl.pts;
   reshaping = true;
   point = -1;
+  // (2.4, lane e) its width, and how far a shift eases over from either end
+  width = width0 = std::round(e->width * 100) / 100;
+  rampA = shiftRamp(e->cutA);
+  rampB = shiftRamp(e->cutB);
+  holding = 0;
+  again();
+  return true;
+}
+
+// --- 2.4, lane e: the line moved sideways, a kerb dragged ----------------------------------------------------------
+
+bool RoadNetTool::shiftBy(double d) {
+  if (!reshaping || std::abs(d) < 0.005) return false;
+  line = shiftedLine(line, d, rampA, rampB);
+  point = -1;
+  again();
+  return true;
+}
+
+bool RoadNetTool::kerbBy(int side, double by) {
+  if (!reshaping || side == 0 || std::abs(by) < 0.005) return false;
+  // (each lane at least 2 m wide)
+  const Edge* e = still() && host.editor->host().map ? host.editor->host().map->world.edges[host.editor->selected->ref.n] : nullptr;
+  const double least = std::max(2.5, 2.0 * std::max(1, e ? e->lanesF + e->lanesB : 1));
+  const KerbMove k = kerbMoved(width, side, by, least);
+  if (std::abs(k.width - width) < 0.005) return false;
+  width = k.width;
+  line = shiftedLine(line, k.shift, rampA, rampB);
+  point = -1;
   again();
   return true;
 }
@@ -75,7 +106,8 @@ bool RoadNetTool::finishReshape() {
   reshaping = false;
   line.clear();
   point = -1;
-  const bool ok = host.editor->reshapeRoad(to);
+  // (2.4, lane e: a kerb was dragged – the width and the line in one step)
+  const bool ok = std::abs(width - width0) >= 0.05 ? host.editor->fitRoad(to, width) : host.editor->reshapeRoad(to);
   again();
   return ok;
 }
@@ -176,6 +208,31 @@ bool RoadNetTool::tapped(double x, double y, double z) {
 bool RoadNetTool::dragged(int phase, double x, double, double z) {
   if (!reshaping) return false;
   const size_t n = line.size() / 3;
+  // --- 2.4, lane e: the line or a kerb in hand – moved sideways with the finger ---
+  if (phase != 0 && holding > 0) {
+    if (phase == 3) {
+      line = held;
+      width = heldWidth;
+    } else {
+      // (how far the finger is now to the side of the line as it was when it took hold)
+      const double by = std::round((sideOf(held, x, z) - heldAt) * 20) / 20;
+      if (holding == 1) line = shiftedLine(held, by, rampA, rampB);
+      else {
+        const int side = holding == 2 ? 1 : -1;
+        const Edge* e = host.editor->selected && host.editor->host().map ? host.editor->host().map->world.edges[host.editor->selected->ref.n] : nullptr;
+        const double least = std::max(2.5, 2.0 * std::max(1, e ? e->lanesF + e->lanesB : 1));
+        const KerbMove k = kerbMoved(heldWidth, side, by * side, least);
+        width = k.width;
+        line = shiftedLine(held, k.shift, rampA, rampB);
+      }
+    }
+    if (phase != 1) {
+      holding = 0;
+      again();
+    }
+    return true;
+  }
+  // --- lane e: end ---
   if (phase == 0) {
     // the point under the finger (its ends stay at the junctions: not those)
     int best = -1;
@@ -187,7 +244,18 @@ bool RoadNetTool::dragged(int phase, double x, double, double z) {
         best = static_cast<int>(i);
       }
     }
-    if (best < 0) return false;
+    if (best < 0) {
+      // (2.4, lane e: no point under the finger – a kerb, or the line between them: moved sideways)
+      const double off = sideOf(line, x, z);
+      const double r = reach() * 0.75;
+      holding = std::abs(off - width / 2) <= r ? 2 : std::abs(off + width / 2) <= r ? 3 : std::abs(off) < width / 2 ? 1 : 0;
+      if (holding == 0) return false;
+      held = line;
+      heldAt = off;
+      heldWidth = width;
+      point = -1;
+      return true;
+    }
     point = best;
     pointWas = {line[static_cast<size_t>(best) * 3], line[static_cast<size_t>(best) * 3 + 1], line[static_cast<size_t>(best) * 3 + 2]};
     return true;
@@ -234,6 +302,10 @@ void RoadNetTool::toolBar(const dom::El& into) {
   }
   if (!reshaping) return;
   into.append(el("span", "ed-tool-words", t("ed.road.lineHint")));
+  // (2.4, lane e) the whole line to the left or the right of its arrow; how wide it is now (its kerbs are dragged onto the picture)
+  into.append(iconButton("ed-tool-back ed-road-shiftL", "left", "", t("ed.road.shiftLeft"), [this] { shiftBy(0.25); }),
+              iconButton("ed-tool-back ed-road-shiftR", "right", "", t("ed.road.shiftRight"), [this] { shiftBy(-0.25); }),
+              el("span", "ed-tool-words ed-road-width", t("ed.road.widthNow", {{"w", jsNumberText(std::round(width * 100) / 100)}})));
   const dom::El take = iconButton("ed-tool-back ed-road-point-remove", "delete", "", t("ed.road.removePoint"), [this] { removePoint(); });
   const size_t n = line.size() / 3;
   take.disabled(point <= 0 || static_cast<size_t>(point) + 1 >= n);
@@ -260,6 +332,15 @@ std::vector<ShellOutline> RoadNetTool::outlines() const {
   o.corners = true;
   o.mark = point;
   out.push_back(std::move(o));
+  // (2.4, lane e) its kerbs, to be dragged onto the picture
+  if (line.size() >= 6 && width > 0)
+    for (const double side : {1.0, -1.0}) {
+      ShellOutline k;
+      k.xz = kerbLine(line, side * width / 2);
+      k.closed = false;
+      k.dashed = true;
+      out.push_back(std::move(k));
+    }
   return out;
 }
 
