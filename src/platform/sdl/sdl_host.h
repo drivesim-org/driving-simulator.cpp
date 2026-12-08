@@ -55,6 +55,8 @@ void attach(const dom::El& canvas);
  * asked for (requestAnimationFrame), the sound, the frame shown.  False: the window was closed.
  */
 bool frame();
+/** a finger on the window (CSS pixels; type "down", "move", "up"), as if SDL had told of it – for the scripted runs */
+void touch(const std::string& type, double x, double y);
 /** The window's name (the game's, in the player's language). */
 void setTitle(const std::string& title);
 /** how many requestAnimationFrame callbacks ran so far, and in how many turns of frame() some ran */

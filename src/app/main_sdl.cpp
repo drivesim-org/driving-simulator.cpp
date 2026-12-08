@@ -21,6 +21,12 @@
  *   --mute, --novsync
  *   --touch          the pointer counts as coarse (a touch screen): the touch controls are shown
  *                    from the start and work with the mouse too (on Android always)
+ *   --script=STEPS   a run through the interface, step by step (`;` between them – CI's checks): wait:MS,
+ *                    until:SELECTOR[|TEXT] (shown), tap:SELECTOR[|TEXT] (a finger on its middle), state:NAME
+ *                    (the game's: menu, drive, pause …), tapif:SELECTOR[|TEXT] (a tap if it is shown within
+ *                    8 s, else nothing), shot:NAME (a picture NAME.png beside --shot; on
+ *                    Android a line in the log and a pause for adb's screencap), key:CODE, log:TEXT.  When it
+ *                    is done the program ends (on Android it goes on); a step that times out ends it with 1.
  *   --net-check[=URL] (2.4) only check the network: HTTPS and wss:// to the server (drivesim.org),
  *                    printed, the answer 0 when both worked (plat::native::networkCheck); on
  *                    Android the property debug.drivesim.netcheck=1 has it checked (and logged)
@@ -49,7 +55,7 @@
 #include "core/task.h"
 #include "engine/gpu.h"
 #include "game/game.h"
-#include "ui/sdlhud.h"
+#include "platform/native/pageview.h"
 #include "platform/overlay.h"
 #include "game/settings.h"
 #include "i18n/index.h"
@@ -142,10 +148,140 @@ Task<void> boot(Game* game, std::string search, std::string* failed) {
   }
 }
 
+/**
+ * A scripted run through the interface (--script): the steps one after another, each frame asked whether the one
+ * at hand is done.  Taps are fingers as SDL tells of them (sdl::touch): the same way into the page as a real one.
+ */
+class UiScript {
+ public:
+  UiScript(const std::string& text, const std::string& shot) {
+    std::string cur;
+    for (char c : text + ";") {
+      if (c == ';') {
+        if (!cur.empty()) steps_.push_back(cur);
+        cur.clear();
+      } else cur += c;
+    }
+    const size_t slash = shot.find_last_of("/\\");
+    dir_ = slash == std::string::npos ? std::string() : shot.substr(0, slash + 1);
+  }
+  bool active() const { return at_ < steps_.size() || (!steps_.empty() && !said_); }
+
+  /** -1: going on; 0: done; 1: a step failed */
+  int step(Game& game) {
+    if (at_ >= steps_.size()) {
+      said_ = true;
+      std::printf("fahrsim-sdl: script: done\n");
+      return 0;
+    }
+    const double now = plat::nowMs();
+    if (since_ < 0) {
+      since_ = now;
+      phase_ = 0;
+      std::printf("fahrsim-sdl: script: %s\n", steps_[at_].c_str());
+    }
+    const std::string& s = steps_[at_];
+    const size_t colon = s.find(':');
+    const std::string what = s.substr(0, colon), arg = colon == std::string::npos ? "" : s.substr(colon + 1);
+    const size_t bar = arg.find('|');
+    const std::string sel = arg.substr(0, bar), text = bar == std::string::npos ? "" : arg.substr(bar + 1);
+    const double waited = now - since_;
+    auto next = [&] {
+      at_++;
+      since_ = -1;
+      return -1;
+    };
+    auto fail = [&](const std::string& why) {
+      std::printf("fahrsim-sdl: script FAILED at step %zu (%s): %s\n", at_ + 1, s.c_str(), why.c_str());
+      // (what was there: the page as laid out, and the picture)
+      std::printf("fahrsim-sdl: the page shown:\n%s", pageview::describe().c_str());
+#if !defined(SDL_PLATFORM_ANDROID)
+      sdl::screenshot(dir_ + "failed.png");
+#endif
+      said_ = true;
+      at_ = steps_.size();
+      return 1;
+    };
+    if (what == "wait") return waited >= std::atof(arg.c_str()) ? next() : -1;
+    if (what == "log") {
+      std::printf("fahrsim-sdl: script: %s\n", arg.c_str());
+      return next();
+    }
+    if (what == "state") {
+      if (game.state == arg) return next();
+      return waited > 300000 ? fail("the game is in state " + game.state) : -1;
+    }
+    if (what == "until") {
+      double x, y;
+      int h;
+      if (pageview::find(sel, text, x, y, h)) return next();
+      return waited > 180000 ? fail("not shown") : -1;
+    }
+    if (what == "tapif") {
+      // (a tap where it is shown within 8 s – a page that may come or not: "What's new" after an update)
+      double x, y;
+      int h;
+      if (phase_ == 0 && !pageview::find(sel, text, x, y, h)) return waited > 8000 ? next() : -1;
+      steps_[at_] = "tap:" + arg;
+      return -1;
+    }
+    if (what == "key") {
+      dom::native::key(arg, "", true);
+      dom::native::key(arg, "", false);
+      return next();
+    }
+    if (what == "shot") {
+#if defined(SDL_PLATFORM_ANDROID)
+      // (adb takes the screen: the line says when, the pause gives it the time)
+      if (phase_ == 0) {
+        std::printf("fahrsim-sdl: script: shot %s\n", arg.c_str());
+        phase_ = 1;
+      }
+      return waited > 6000 ? next() : -1;
+#else
+      if (waited < 600) return -1;   // (a few pictures: what changed is painted)
+      const std::string path = dir_ + arg + ".png";
+      std::printf("fahrsim-sdl: script: %s %s\n", sdl::screenshot(path) ? "wrote" : "could not write", path.c_str());
+      return next();
+#endif
+    }
+    if (what == "tap") {
+      if (phase_ == 0) {
+        double x, y;
+        int h;
+        if (!pageview::find(sel, text, x, y, h)) return waited > 60000 ? fail("nothing to tap") : -1;
+        x_ = x;
+        y_ = y;
+        std::printf("fahrsim-sdl: script: tap %s at %.0f, %.0f\n", sel.c_str(), x, y);
+        sdl::touch("down", x, y);
+        phase_ = 1;
+        return -1;
+      }
+      if (phase_ == 1) {
+        sdl::touch("up", x_, y_);
+        phase_ = 2;
+        return -1;
+      }
+      return waited > 400 ? next() : -1;
+    }
+    return fail("what is " + what + "?");
+  }
+
+ private:
+  std::vector<std::string> steps_;
+  std::string dir_;
+  size_t at_ = 0;
+  double since_ = -1;
+  int phase_ = 0;
+  double x_ = 0, y_ = 0;
+  bool said_ = false;
+};
+
 int usage() {
   std::printf(
       "fahrsim-sdl [--start=free] [--vehicle=car] [--region=ID] [--lang=de] [--NAME=VALUE …]\n"
       "            [--map=DIR] [--site=DIR] [--offline] [--size=WxH] [--frames=N] [--shot=PATH] [--mute] [--novsync] [--touch]\n"
+      "            [--script=STEP;STEP…]   (wait:MS until:SEL[|TEXT] tap:SEL[|TEXT] state:NAME shot:NAME key:CODE log:TEXT)\n"
       "            [--net-check[=URL]]\n"
       "Every --NAME=VALUE the program does not take itself is handed to the game as ?NAME=VALUE.\n");
   return 0;
@@ -177,8 +313,8 @@ int main(int argc, char** argv) {
   if (site.empty()) site = std::string(FS_SOURCE_DIR) + "/web";
   if (const std::string fonts = besideProgram("fonts", "NotoSans-400.ttf"); !fonts.empty()) canvasFonts::useFontDir(fonts);
 #endif
-  std::string search, mapAsked, region, shot;
-  bool offline = false, startGiven = false, touch = false;
+  std::string search, mapAsked, region, shot, script;
+  bool offline = false, touch = false;
   std::string netCheck;   // (2.4, lane w: the server to check the network with – --net-check)
   int frames = -1;
   sdl::Options options;
@@ -202,13 +338,10 @@ int main(int argc, char** argv) {
     else if (name == "novsync") options.vsync = false;
     else if (name == "frames") frames = std::atoi(value.c_str());
     else if (name == "shot") shot = value;
+    else if (name == "script") script = value;
     else if (name == "size") std::sscanf(value.c_str(), "%dx%d", &options.width, &options.height);
-    else {
-      if (name == "start") startGiven = true;
-      search += (search.empty() ? "?" : "&") + encodeURIComponent(name) + (eq == std::string::npos ? "" : "=" + encodeURIComponent(value));
-    }
+    else search += (search.empty() ? "?" : "&") + encodeURIComponent(name) + (eq == std::string::npos ? "" : "=" + encodeURIComponent(value));
   }
-  if (!startGiven) search += std::string(search.empty() ? "?" : "&") + "start=free";
   if (!shot.empty() && frames < 0) frames = 120;
 
   // (2.4, lane w: the network checked – alone, before any window, on the desktop; on Android when the
@@ -314,11 +447,14 @@ int main(int argc, char** argv) {
   ui.id("ui");
   dom::body().append(canvas, ui);
   sdl::attach(canvas);
+  // (2.4, lane n: the page – menus, the HUD, the touch controls – laid out with the site's sheets and painted over the
+  //  3D view; a finger or the mouse on it is the page's)
+  pageview::install(canvas, plat::locationBase());
 
   int status = 0;
   {
     std::unique_ptr<Game> game;
-    const void* hudShown = nullptr;
+    UiScript run(script, shot);
     try {
       game = std::make_unique<Game>(canvas, ui);
     } catch (const std::exception& e) {
@@ -341,24 +477,29 @@ int main(int argc, char** argv) {
         status = 1;
         break;
       }
-      // the small display drawn over the picture (ui/sdlhud: the street, the speed, the tips, the corner map):
-      // as soon as boot has made the Hud – boot itself goes on a while after the game is ready
-      if (game->hud && game->hud.get() != (const void*)hudShown) {
-        installSdlHud(*game->hud);
-        hudShown = game->hud.get();
-      }
       if (game->ready && readyAt < 0) {
         readyAt = sdl::picturesShown();
         std::printf("fahrsim-sdl: ready after %ld pictures (%s)\n", readyAt, game->state.c_str());
       }
-      if (frames >= 0 && readyAt >= 0 && sdl::picturesShown() - readyAt >= frames) {
+      if (readyAt >= 0 && run.active()) {
+        const int said = run.step(*game);
+        if (said >= 0) {
+          status = said;
+#if defined(SDL_PLATFORM_ANDROID)
+          // (on a phone the app goes on: the run's end is a line in the log)
+          if (said != 0) break;
+#else
+          break;
+#endif
+        }
+      }
+      if (frames >= 0 && readyAt >= 0 && sdl::picturesShown() - readyAt >= frames && !run.active()) {
         if (!shot.empty()) std::printf("fahrsim-sdl: %s %s\n", sdl::screenshot(shot) ? "wrote" : "could not write", shot.c_str());
         break;
       }
     }
     // (the game's GL objects go while the context is still there)
-    sdlOverlayHook = nullptr;   // (it reads the Hud that goes with the game)
-    sdlOverlayPointerHook = nullptr;
+    pageview::uninstall();
     game.reset();
   }
   // (2.2.3: the page goes with the game.  On Android main runs again in the same process when the activity is

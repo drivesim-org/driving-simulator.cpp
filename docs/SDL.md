@@ -20,8 +20,8 @@ Needs SDL3 (3.2 or newer; `pkg-config --modversion sdl3`), EGL and GLES 3 (as th
 
 The command line is the page's address: every `--name=value` becomes `?name=value`, so
 `fahrsim-sdl --start=free --vehicle=car --lang=en` is the page opened with
-`?start=free&vehicle=car&lang=en`.  Without `--start` a free drive starts (the menus are not painted
-yet, see below).  The program's own options:
+`?start=free&vehicle=car&lang=en`.  Without `--start` the menu opens, as in the browser (since 2.4:
+the page is painted natively, see "The page without a browser").  The program's own options:
 
 | option | |
 |---|---|
@@ -33,6 +33,10 @@ yet, see below).  The program's own options:
 | `--frames=N`, `--shot=PATH` | stop N pictures after the game is ready (writing the last frame as a PNG) |
 | `--mute`, `--novsync` | no sound; do not wait for the screen's refresh |
 | `--touch` | the pointer counts as coarse (a touch screen): the touch controls are shown from the start, and work with the mouse too |
+| `--script=STEP;STEP…` | a run through the interface (CI): `wait:MS`, `until:SELECTOR[\|TEXT]` (shown), `tap:SELECTOR[\|TEXT]` (a finger on its middle, through SDL's event path), `state:NAME` (the game's state: menu, drive, pause …), `tapif:SELECTOR[\|TEXT]` (a tap if it is shown within 8 s), `shot:NAME` (NAME.png beside `--shot`; on Android a log line `script: shot NAME` and a 6 s pause for adb's screencap), `key:CODE`, `log:TEXT`.  Done: the program ends (Android: goes on); a step that times out ends it with 1 |
+
+On Android the same words come from the intent's string extra `args`
+(`adb shell "am start -n org.drivesim.app/org.libsdl.nativeapp.NativeActivity --es args '--lang=en --script=…'"`).
 
 Without a map on disk (and without `--offline`) the map comes over the network, fetched as the
 browser would: from `https://drivesim.org/map/` when its `map.json` answers (one byte of it is asked
@@ -59,14 +63,15 @@ for pictures).
   stretched to the window (`glBlitFramebuffer`), as a browser stretches the canvas.
 * Over it, the interface: `src/platform/overlay.h` – `fs::sdlOverlayHook` hands back an RGBA
   picture (premultiplied, top row first, with a version that changes with its pixels); the window
-  draws it over the whole frame.  `src/ui/sdlhud.*` paints the HUD into it with the native 2D
-  canvas, and – while the driver uses fingers – the **touch controls**: the steering bar, the
-  accelerator, the brake (the clutch with a manual gearbox), the indicators, the starter, ▲ ▼,
-  D (first gear) and R, the handbrake and the camera; the tip line is a button too.  The window
-  offers every finger and the left mouse button to `fs::sdlOverlayPointerHook` first: what lands
-  on a control is the overlay's and feeds `Input` as the browser's controls do (`Input::touch`,
-  `touched()`, `press(code)`); everything else goes to the page.
-* Keys go to the page's body (and up to window) with the browser's `code` and `key`; the mouse
+  draws it over the whole frame.  Since 2.4 the picture is the whole page – the menus, the HUD, the
+  touch controls and their "⋯" sheet – laid out and painted by `src/platform/native/pageview.*`
+  ("The page without a browser" above; 2.2's `src/ui/sdlhud.*`, which painted the HUD and the touch
+  controls by hand, is gone).  The window offers every finger and the left mouse button to
+  `fs::sdlOverlayPointerHook` first: what lands on the interface is the page's (the touch controls feed
+  `Input` through their own pointer handlers, as in the browser); everything else goes to the 3D view.
+  The wheel, typed text and keys meant for a field are offered too (`sdlOverlayWheelHook`,
+  `sdlOverlayTextHook`, `sdlOverlayKeyHook`; `sdlOverlayWantsText` asks for SDL's text input).
+* Keys go to the element that has the focus (else the page's body, and up to window) with the browser's `code` and `key`; the mouse
   as pointer events (`pointerType` 'mouse'), `wheel` (100 a notch), `click`, `dblclick`,
   `contextmenu` at the canvas; fingers as pointer events ('touch') and touchstart/move/end;
   gamepads as `navigator.getGamepads()` in the 'standard' layout (the triggers are buttons 6
@@ -76,6 +81,45 @@ for pictures).
   oscillators (also PeriodicWaves), buffer sources, gains, biquad filters, delays, stereo
   panners, a plain compressor, every setting's automation and nodes that move settings – into
   an SDL audio stream (48 kHz stereo, about 0.1 s ahead).
+
+## The page without a browser (2.4)
+
+`src/platform/native/pageview.*` shows the whole page – the menus (the stage, the classic menu and the
+carousel), the region and map choice, the settings, the pause menu, "What's new", the full map, the HUD,
+the touch controls and their "⋯" sheet – in the window, the same page the browser shows, built by the same
+code (`src/ui`).  Nothing is drawn by hand per menu:
+
+* **Style** (`pagecss.*`): the site's own sheets (`web/css/*.css`, in the order `web/index.html` links them)
+  over a sheet of the browser's own (Chromium's defaults, dark colour scheme), parsed and cascaded: selectors
+  with `:not :is :where :has :nth-child :first/last-child :empty :checked :disabled :focus :focus-within
+  :active` and `::before ::after ::placeholder` (`:hover` never holds), `@media` (width, height, aspect ratio,
+  orientation, `hover`, `pointer`), `!important`, inheritance, `var()`, the shorthands, `calc() min() max()
+  clamp()`, `env(safe-area-inset-*)` (SDL_GetWindowSafeArea: the status bar and the cutout of a phone).
+* **Layout** (`pagelayout.*`): block flow, lines of text (wrapping, `white-space`, `text-align`,
+  `text-overflow: ellipsis`, `line-clamp`, inline boxes and inline-blocks), flex (direction, wrap, grow and
+  shrink, gap, the alignments, auto margins, order), grid (`repeat(auto-fill, minmax())`, `fr`, spans,
+  auto placement), absolute and fixed boxes, relative offsets, 2D transforms, boxes that scroll.  The boxes
+  are written back to the page (`getBoundingClientRect`, `clientWidth`, `scrollHeight`), so the interface's
+  code that measures (the steering bar, the map windows) works as in a browser.
+* **Painting**: backgrounds (colours, linear and radial gradients), borders and rounded corners, text with
+  its shadow, SVG (innerHTML and elements, `currentColor`), pictures, canvases (the corner map, the full
+  map), the form controls (buttons, check boxes, radio buttons, sliders, text fields with the caret,
+  selects, progress bars), opacity, z-index, clipping, a thin bar where a box scrolls.  Painted again only
+  when the page, the window or a canvas in it changed, at up to 1.5 picture pixels a CSS pixel.  Emoji
+  come from the bundled Noto Emoji (outlines), ▲ ▼ ☰ ✕ … from a subset of Noto Sans Symbols 2.
+  What it costs is said in the log every 30 s (`pageview: N layouts (… ms each), N pictures (… ms each)`):
+  in CI's Android emulator (SwiftShader, software) about 6 ms a layout and 13–20 ms a picture while driving.
+* **Touch, mouse, keys**: a finger or the left button that lands on the interface is the page's – the
+  `pointerdown/move/up` (and `touch…`, `mouse…`) events go to the element under it, pointer capture as the
+  page asks, `click` where it went down and up; `:active` while it is down; a finger that moves more than
+  10 px in a box that scrolls scrolls it (the wheel too); fields take the focus and the typing (SDL's text
+  input – the phone's keyboard comes up), Backspace, Enter; a `<select>` opens a list of its options (44 px
+  and more a row); sliders follow the finger; a label clicks its control; `<details>` opens.  What lands on
+  nothing of the interface goes to the 3D view as before.  Keys go to the element that has the focus.
+
+Not (yet): text shaping (Arabic letters stand unjoined; right-to-left lines are laid from the right, not
+reordered by bidi), `:hover`, animations and transitions (their end state is shown), box shadows and blurs,
+floats (in the flow), tables (blocks).
 
 ## What works, what does not (yet)
 
@@ -91,9 +135,6 @@ mouse, fingers and gamepads have not been tried by hand yet.  `--touch --shot=�
 touch controls painted over the drive (2026-11-25); pressing them has not been tried by hand.
 
 Not yet:
-* **The HTML menus are not seen** – only the small HUD and the touch controls are painted
-  (ui/sdlhud).  The game starts straight into a drive (`--start=…`); everything that needs a
-  click on the page's menus cannot be reached.
 * Speech (spoken instructions) is silent: the native host has no speech synthesis.
 * The network is the `curl` program on Linux and macOS, WinHTTP on Windows (2.4: no console flashing up,
   no curl.exe needed), Java's HttpURLConnection on Android – asked on up to four threads of its own: the
@@ -102,8 +143,6 @@ Not yet:
   (`src/platform/native/netstream.h`); `--net-check[=URL]` checks both (HTTPS and `wss://`) and ends.
 * No region is guessed from the IP address (the first start in the browser does that).
 * Pointer lock, fullscreen, vibration, tilt steering, geolocation: not wired.
-* Only the touch controls' main part is painted: the page's "⋯" sheet (lights, wipers, horn,
-  the map …) is not; those are keys on the desktop.
 * The compressor is a simple one (no make-up gain); oscillators are not band-limited.
 
 ## Desktop apps (Linux, Windows, macOS)
@@ -146,8 +185,13 @@ the property `debug.drivesim.netcheck`) and fails unless logcat says "net-check:
   logcat, waits 45 s more, takes `adb exec-out screencap -p`; fails on the picture, on a crash in
   logcat (Fatal signal, FATAL EXCEPTION, ANR, "gone: signal") or when the app is no longer running.
   Artifact `drivesim-<commit>-android-emulator-check`: screen.png, logcat.txt, check.json.
+* **The menus, used** (2.4): both checks start the app with a scripted run (`--script`, above): the
+  start menu ("What's new" first, closed, where it shows) → a tap on its start button → the drive → a tap on the street block (the pause menu) → its
+  settings → back → resume → the drive again → the menu.  Pictures `menu`, `screen`/`shot` (the drive),
+  `pause`, `settings`, `back`, `menu-again`; the drives are checked as before, the menus with
+  `check-shot.py --menu --differs` (light writing on dark panels, not the drive's picture).
 * **Desktop** (`desktop.yml`): `tools/ci/desktop-render-check.sh` runs the unpacked package with
-  `--frames=300 --shot=… --mute --novsync --size=1280x720` (Linux under Xvfb with Mesa's llvmpipe;
+  `--script=… --shot=… --mute --novsync --size=1280x720` (Linux under Xvfb with Mesa's llvmpipe;
   Windows on the runner's desktop, ANGLE on the "Microsoft Basic Render Driver" – WARP; macOS on the
   runner's desktop, ANGLE on Metal – the "Apple Paravirtual device"; when it falls, lldb's backtrace and
   macOS's crash report are printed and kept).  The macOS runner's screen is 1024 × 768: the window, and
@@ -199,9 +243,9 @@ CSS pixels of the display's scale, as a phone's browser does.  stdout and stderr
 SwiftShader) and draws the drive with the HUD and the touch controls (2026-12-03, see above).  Seen
 there: Android's status bar (the clock, the battery) is drawn over the top of the picture – the
 street block lies under the clock – and a black band is left on the display cutout's side
-(the dex writer's activity knows no immersive mode yet).  Not there: the
-menus (as on the desktop), the region chooser (`--region` cannot be given to an APK), the
-pause/menu button, speech, vibration, tilt steering, geolocation; a release key for a store.
+(the dex writer's activity knows no immersive mode yet; since 2.4 the page keeps out of SDL's safe area).
+Since 2.4 the menus, the region chooser, the pause menu and the "⋯" sheet are the page's, painted natively
+(above) and used by the CI check's scripted run.  Not there: speech, vibration, tilt steering, geolocation; a release key for a store.
 Going to the background stops the pictures and writes localStorage; whether the GL context
 survives that on every phone is not known.
 

@@ -3,7 +3,7 @@
  * The tram's HUD and desk (issue #1 of driving-simulator.cpp, items 2, 7, 8 and 9): driving a tram, the HUD shows
  * what a tram has – its controller's notch in the gear's place, no seat belt lamp, no engine speed, none of the car's
  * gears, ignition, lights, hazard lights or "back to the road" among the touch controls, "Turn around" greyed out –
- * in the page (ui/hud, ui/hud_touch) and in the SDL window (ui/sdlhud); and the desk in the tram's cab shows the
+ * in the page (ui/hud, ui/hud_touch) – also as the SDL window lays it out (platform/native/pageview, 2.4); and the desk in the tram's cab shows the
  * controller and the speed instead of a car's rev counter, fuel, mileage and gear 'P' (render/tramdesk, render/fleet
  * TramCab).
  *
@@ -24,12 +24,14 @@
 #include "platform/dom.h"
 #include "platform/native/canvas_native.h"
 #include "platform/native/dom_native.h"
+#include "platform/native/native.h"
+#include "platform/native/pageview.h"
+#include "platform/plat.h"
 #include "render/car.h"
 #include "render/fleet.h"
 #include "render/instruments.h"
 #include "render/tramdesk.h"
 #include "ui/hud.h"
-#include "ui/sdlhud.h"
 #include "world/world.h"
 
 using namespace fs;
@@ -47,8 +49,19 @@ dom::El item(const dom::El& root, const std::string& label) {
   return {};
 }
 
-bool hasControl(const std::vector<SdlHud::Control>& cs, const std::string& code) {
-  return std::any_of(cs.begin(), cs.end(), [&code](const SdlHud::Control& c) { return c.code == code; });
+/** the touch controls the page shows (laid out by the page view with the site's sheets) and their boxes */
+std::vector<std::pair<std::string, dom::Rect>> shownControls(double W, double H) {
+  plat::native::setViewport(static_cast<int>(W), static_cast<int>(H), 1);
+  pageview::layoutNow(static_cast<int>(W), static_cast<int>(H));
+  std::vector<std::pair<std::string, dom::Rect>> out;
+  for (const dom::El& c : dom::root().querySelectorAll(".touch > *")) {
+    const dom::Rect r = c.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && c.className() != "more") out.emplace_back(c.className(), r);
+  }
+  return out;
+}
+bool hasControl(const std::vector<std::pair<std::string, dom::Rect>>& cs, const std::string& cls) {
+  return std::any_of(cs.begin(), cs.end(), [&cls](const auto& c) { return (" " + c.first + " ").find(" " + cls + " ") != std::string::npos; });
 }
 
 HudState carState() {
@@ -91,7 +104,12 @@ int main() {
   // (a manual gearbox chosen for the car: its clutch pedal is shown – not in the tram)
   settings.transmission = "manual";
   const dom::El root = dom::el("div");
+  root.id("ui");
   dom::body().append(root);
+  // (the page as the SDL window lays it out: the site's own sheets – 2.4, platform/native/pageview)
+  plat::native::mount(plat::locationBase(), "web");
+  const dom::El view = dom::el("canvas");
+  pageview::install(view, plat::locationBase());
   Hud hud(root, settings, world);
   const dom::El canvas = dom::el("canvas");
   root.append(canvas);
@@ -100,7 +118,6 @@ int main() {
   hud.attachInput(input);
   hud.setInputMode("touch");
   hud.setHudVisible(true);
-  SdlHud sdl(hud);
   const auto t = [&settings](const std::string& key) { return tr(key, settings.lang); };
 
   const dom::El belt = item(root, t("tbBelt")), starter = item(root, t("tbStarter")), engineOff = item(root, t("tbEngineOff")), ignition = item(root, t("tbIgnition"));
@@ -120,9 +137,9 @@ int main() {
   assert(!belt.hidden() && !starter.hidden() && engineOff.hidden() && !ignition.hidden() && !lights.hidden() && !highBeam.hidden() && !flasher.hidden() && !hazard.hidden());
   assert(!reset.hidden() && !turn.hidden() && !turn.disabled());
   assert(!gearUp.hidden() && !gearDn.hidden() && !clutch.hidden() && !handbrake.hidden());
-  std::vector<SdlHud::Control> cs = sdl.controls(1280, 720);
-  for (const char* code : {"steer", "gas", "brk", "KeyZ", "KeyC", "Enter", "KeyE", "KeyQ", "Space", "Digit1", "KeyR", "KeyV"}) assert(hasControl(cs, code));
-  const SdlHud::Picture carPic = sdl.paint(1280, 720);
+  auto cs = shownControls(1280, 720);
+  for (const char* cls : {"steer", "gas", "brk", "ind-l", "ind-r", "gear-up", "gear-dn", "hb", "more-btn"}) assert(hasControl(cs, cls));
+  const pageview::Picture carPic = pageview::paint(1280, 720, 1);
   assert(carPic.rgba);
   const uint64_t carVersion = carPic.version;
 
@@ -151,29 +168,28 @@ int main() {
   running.engineOn = true;
   hud.update(running, 1.5);
   assert(starter.hidden() && engineOff.hidden());
-  // the SDL window's controls: no steering bar, gears, D/R, starter or clutch – the pedals, indicators, P and the camera stay
+  // the controls as laid out: no steering bar, gears or clutch – the pedals, the indicators and P stay
   hud.gearbox(Transmission("manual"));   // (even with a manual gearbox named: no clutch in the tram)
   assert(clutch.hidden());
-  cs = sdl.controls(1280, 720);
+  // (the game marks the page while a tram is driven – game_frame.cpp: #ui.rail – and the sheet takes the steering bar away)
+  root.toggleClass("rail", true);
+  cs = shownControls(1280, 720);
   hud.gearbox(std::nullopt);
-  for (const char* code : {"steer", "clutch", "Enter", "KeyE", "KeyQ", "Digit1", "KeyR"}) assert(!hasControl(cs, code));
-  for (const char* code : {"gas", "brk", "KeyZ", "KeyC", "Space", "KeyV"}) assert(hasControl(cs, code));
-  assert(sdl.paint(1280, 720).version != carVersion);
-  // (2.1.2: without the steering bar and the gears the arrows go down into the bottom-left corner, P (the emergency
-  //  brake) and the camera right above the gas pedal – nothing in the middle of the screen; a tablet and a phone)
+  for (const char* cls : {"steer", "clutch", "gear-up", "gear-dn"}) assert(!hasControl(cs, cls));
+  for (const char* cls : {"gas", "brk", "ind-l", "ind-r", "hb"}) assert(hasControl(cs, cls));
+  assert(pageview::paint(1280, 720, 1).version != carVersion);
+  // (2.1.2: nothing in the middle of the screen – a tablet and a phone held sideways)
   for (const auto& [W, H] : std::vector<std::pair<double, double>>{{1280, 800}, {900, 420}}) {
-    const std::vector<SdlHud::Control> c = sdl.controls(W, H);
-    const auto find = [&c](const std::string& code) {
-      const auto it = std::find_if(c.begin(), c.end(), [&code](const SdlHud::Control& x) { return x.code == code; });
-      assert(it != c.end());
-      return *it;
-    };
-    const SdlHud::Control l = find("KeyZ"), r = find("KeyC"), p = find("Space"), cam = find("KeyV"), gas = find("gas");
-    assert(std::abs(l.y + l.h - H * 0.95) < 1 && std::abs(r.y - l.y) < 0.01 && l.x < W * 0.05 && r.x > l.x + l.w);
-    assert(std::abs((p.x + p.w / 2) - (gas.x + gas.w / 2)) < 0.5 && p.y + p.h < gas.y && gas.y - (p.y + p.h) <= 12);
-    assert(std::abs(cam.x - p.x) < 0.01 && cam.y + cam.h < p.y);
-    for (const SdlHud::Control& x : c) assert(x.x + x.w < W * 0.3 || x.x > W * 0.7);
+    for (const auto& [cls, r] : shownControls(W, H)) {
+      std::fprintf(stderr, "  %gx%g %s: %.0f %.0f %.0f×%.0f\n", W, H, cls.c_str(), r.left, r.top, r.width, r.height);
+      assert(r.right() < W * 0.3 || r.left > W * 0.7 || r.top < H * 0.12);
+      assert(r.left >= 0 && r.right() <= W && r.bottom() <= H);
+      // (tap targets: 44 px at least where a finger goes)
+      assert(r.width >= 40 && r.height >= 40);
+    }
   }
+  plat::native::setViewport(1280, 720, 1);
+  root.toggleClass("rail", false);
 
   // ---- out of the tram into a car again: everything back (the starter by the engine)
   hud.update(carState(), 1.6);
