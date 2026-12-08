@@ -195,6 +195,7 @@ int main() {
     // --- the editor: the preset "Main road with bus lanes" on its section strip ---
     PolySample mid;
     samplePolyline(found->pl, found->len / 2, mid);
+    std::printf("- entering the editor\n");
     game.enterEditor(mid.x, mid.y, mid.z);
     CHECK(game.state == "edit" && game.editor, "the editor is open");
     if (game.state != "edit") return 1;
@@ -206,6 +207,7 @@ int main() {
       plat::native::wait(ed.settled());
       for (int i = 0; i < 5; i++) picture();
     };
+    std::printf("- selecting the road\n");
     ed.others.clear();
     ed.select(ed::edgeThing(*found, mid.x, mid.y, mid.z));
     shell.refresh();
@@ -213,11 +215,13 @@ int main() {
     const dom::El presets = shell.inspector.querySelector(".ed-sec-presets");
     CHECK(presets, "the strip's presets");
     if (!presets) return 1;
+    std::printf("- opening the presets\n");
     presets.click();
     for (int i = 0; i < 3; i++) picture();
     const dom::El preset = shell.inspector.querySelector(".ed-sec-preset-busLanes");
     CHECK(preset && preset.textContent() == "Main road with bus lanes", "the preset \"%s\"", preset ? preset.textContent().c_str() : "(none)");
     if (!preset) return 1;
+    std::printf("- pressing the preset\n");
     preset.click();
     settle();
     shell.refresh();
@@ -242,6 +246,7 @@ int main() {
     }
 
     // --- Done ---
+    std::printf("- Done\n");
     shell.doneBtn.click();
     if (const dom::El dialog = ui.querySelector(".ed-dialog"); dialog && !dialog.hidden()) dialog.querySelector(".ed-btn.ed-done").click();
     for (int i = 0; i < 60; i++) picture();
@@ -254,6 +259,7 @@ int main() {
     Lane* other = el->fwd[1];
 
     // --- the traffic ---
+    std::printf("- the traffic\n");
     Traffic& traffic = *game.traffic;
     traffic.clear();
     traffic.targetCount = 0;
@@ -298,6 +304,7 @@ int main() {
       if (b) traffic.removeCar(b);
     }
 
+    std::printf("- the player\n");
     // --- the player in a car ---
     const std::vector<std::string> along = driveAlong(game, *bus, 3, std::max(4.0, bus->stopAt - BUS_LANE_OPEN - 2));
     CHECK(has(along, "busLane"), "along the bus lane: reported (%s)", joined(along).c_str());

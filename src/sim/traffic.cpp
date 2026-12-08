@@ -338,6 +338,8 @@ TrafficCar* Traffic::addCar(Lane& lane, double s, bool bus, const std::optional<
   car->crashed = 0;
   car->wheelSpin = 0;
   if (on) car->next = nextFor(&*car->bus->line, lane, car);
+  // (2.4, lane u: a bus without a line beside a bus lane – it moves over at once)
+  else if (bus && busLaneBeside(lane)) car->next = nextFor(nullptr, lane, car);
   cars.push_back(car);
   attach(car);
   return car;
