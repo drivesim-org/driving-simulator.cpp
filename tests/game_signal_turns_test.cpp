@@ -260,6 +260,12 @@ int main() {
       if (through->lane == otherLane && through->next != straight) through->next = straight;
     }
     std::printf("waited %.1f s on the approach's green; went straight on: %d; turned: %d\n", waited, throughWent, turnerWent);
+    if (!turnerWent) {
+      std::printf("the programme:");
+      for (const SignalPhaseJson& ph : world.signals[sc]->phases) std::printf(" %s/%.0f", ph.s.c_str(), ph.d);
+      std::printf("\nthe car: lane %d s %.1f of %.1f (line %.1f), v %.2f, next %s\n", turner->lane ? turner->lane->id : -1, turner->s, turner->lane ? turner->lane->len : 0.0, lane->stopAt, turner->v,
+                  turner->next == left ? "left" : turner->next ? "other" : "none");
+    }
     CHECK(throughWent, "the car coming the other way went straight through on the main green");
     CHECK(waited > 4, "the car turning left waited at its line for its arrow while the approach had green (%.1f s)", waited);
     CHECK(turnerWent && onArrow && !onMain, "it turned on its arrow");

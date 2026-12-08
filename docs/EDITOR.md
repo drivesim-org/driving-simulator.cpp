@@ -1811,7 +1811,10 @@ controller – and "restore the generated programme".
   (`LaneGraph::yields`) compares the groups of the two *turns*: two groups never green (or amber) together in the
   programme (`greenTogether`) keep their paths apart – nobody gives way; where they are (an arrow that runs on
   beside the main green), the usual rules of one green count.  A programme changed while a junction has arrows is
-  worked out again (`LaneGraph::unresolve`, in `Game::editorSignalChanged`).  An approach with an arrow for turning
+  worked out again (`LaneGraph::unresolve`, in `Game::editorSignalChanged`).  The people on foot at such a junction
+  also wait while an arrow of a turn into the road they cross is lit (`Person::xHold` – their light follows the
+  vehicles beside them, which have red then); a car waiting for the red of its arrow is not "stuck" (the traffic
+  takes away cars that stand 45 s – an arrow's phase makes the cycle longer).  An approach with an arrow for turning
   right has no green-arrow plate (`findArrow`), and the plate's foes are the groups of the turns that cross it.
 - *The heads.* Beside every main head of such an approach stands a head of three arrow lamps (red, amber, green –
   the lenses arrow-shaped, pointing the way): the right turn's on the head's right, the left turn's on its left,

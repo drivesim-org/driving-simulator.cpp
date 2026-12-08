@@ -262,6 +262,8 @@ struct Person : Walker {
   int xRule = RULE::GAP;
   int xSc = -1;
   int xG = 0;
+  /** 2.4 (N5): the arrow signals of turns from the other approaches into the road crossed – they wait while one of them is lit */
+  std::vector<int> xHold;
   const CrossingJson* xCross = nullptr;
   Node* xNode = nullptr;
   /** after it: on with the moves at the junction (walking back to its mouth first?) – or on along the street, which way */
@@ -1261,6 +1263,7 @@ void Crowd::wait(Person& p, Edge& e, int side, double xs, double ws, const Cross
   p.xAfter = after;
   p.xSc = -1;
   p.xG = 0;
+  p.xHold.clear();
   if (c && c->k == XING_ZEBRA) p.xRule = RULE::ZEBRA;
   else if (c && c->k == XING_SIGNAL && c->sc && !signals.isDark(*c->sc)) {
     p.xRule = RULE::LIGHT;
@@ -1272,6 +1275,16 @@ void Crowd::wait(Person& p, Edge& e, int side, double xs, double ws, const Cross
     p.xSc = node->sc;
     p.xG = arm->sg;
   } else p.xRule = RULE::GAP;
+  // (2.4, N5: an arrow signal of its own for a turn into the road crossed – a protected turn: whoever crosses that
+  // road waits while it is lit, though the vehicles beside them have red)
+  if (p.xRule == RULE::LIGHT && node && arm && node->sc == p.xSc)
+    for (const Arm* from : node->arms) {
+      if (from == arm || !from->turnLamps()) continue;
+      const double d = wrapAngle(angleOf(arm->dx, arm->dz) - angleOf(-from->dx, -from->dz));
+      const double ad = std::fabs(d);
+      const int turn = ad <= 0.62 ? TURN_STRAIGHT : ad > 2.8 ? TURN_UTURN : d > 0 ? TURN_LEFT : TURN_RIGHT;
+      if (from->turnLamp[turn] >= 0) p.xHold.push_back(from->turnLamp[turn]);
+    }
   // the line across, kerb to kerb
   samplePolyline(e.pl, xs, tmp);
   p.kx = tmp.x + tmp.tz * side * half;
@@ -1985,7 +1998,12 @@ void Crowd::kerbLook(Person& p) {
   const double need = p.age == AGE::OLD ? 2.4 : p.age == AGE::CHILD ? (p.bold ? 0.5 : 0.9) : p.bold ? 0.8 : 1.9;
   int rule = p.xRule;
   if (rule == RULE::LIGHT) {
-    const std::string st = signals.pedestrian(p.xSc, p.xG);
+    std::string st = signals.pedestrian(p.xSc, p.xG);
+    // (2.4, N5: a protected turn into their road is lit)
+    for (const int g : p.xHold) {
+      const int h = signals.get(p.xSc, g);
+      if (st == "green" && (h == SIG_GREEN || h == SIG_AMBER || h == SIG_RED_AMBER)) st = "red";
+    }
     if (st == "dark") {
       p.xRule = rule = RULE::GAP;
     } else {
