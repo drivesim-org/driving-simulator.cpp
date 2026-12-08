@@ -1653,7 +1653,7 @@ edits all at once). The road tool has four views of the same data:
   **Not built, and why:** bus lanes and a solid line *between* two lanes of one direction (both need members of the
   road's record and the lane graph's rules – who may use a lane, who may change lanes – that 1.7.7's map has no
   data for; with N5's signal groups per lane they come as one change – the solid line came with N5, 5.6 "as built
-  (2.4.0, N5)"; bus lanes are still to come); the elevation profile with bridge / tunnel
+  (2.4.0, N5)"; bus lanes came with lane u – "as built (2.4.0, lane u)" below); the elevation profile with bridge / tunnel
   ramps as handles (it is N2's – bridges and tunnels); the strip's lamps (S3's "repeat along a line" places them),
   limit changes (a stretch's limit is "Applies to: a stretch" of the section strip, or "Cut here" and the limit),
   parking bays (R4's parking fields); a crossing's island and a signalled crossing (the islands are R1's `islands`
@@ -1670,6 +1670,50 @@ edits all at once). The road tool has four views of the same data:
   the section strip keeps what stands behind the pavement as the map has it (a preset keeps it too).  **Traffic islands** (`islands.ts`) are drawn from OpenStreetMap's areas and tags
   (`area:highway=traffic_island`, `crossing:island=yes` on a node, the space between split branches with their
   `median:contents`) which no game has: an island the editor would make needs a record of its own first.
+
+  As built (2.4.0, lane u – bus lanes; `src/world/{types.h,world,lanes}`, `src/editor/tools/{section,buslane}.cpp`,
+  `src/ui/editor/section.cpp`, `src/worldgen/{roadmesh,streetpaint}.cpp`, `src/sim/{traffic,rules,cyclists}.cpp`;
+  tests `editor_bus_lanes_test`, `game_bus_lanes_test` (real map)):
+  - *The record.* A new member of the road, `bl` (`BusLaneBits`, world/types.h – `bl` in a patch, a `set` like any
+    member of the record, re-meshed as one of `roadMemberShows`): 1 the right-most lane of who drives a → b is a bus
+    lane (Zeichen 245), 2 the same b → a, 4 "Taxi frei" (1026-30), 8 "Radverkehr frei" (1022-10), 16 its surface red.
+    A bus lane is only where its direction has two lanes or more (`busLaneOf`; the strip offers it only there, and
+    a direction left with one lane loses it).  A road turned round (`netops`) and a section turned round take the
+    bits with their directions.  No map file has it: the 1.7.7 map build reads no `lanes:psv` / `busway=lane` /
+    `bus:lanes` tags (the road's record has no member for them), and its `highway=busway` roads are in the network
+    as `ACCESS_PRIVATE` like any private road – the map's own bus lanes cannot be read from the map as it is; they
+    need the map build to write `bl` (a slice of the pipeline, not of the game).
+  - *A street for buses only* – `NoUse` `NO_NOT_BUS` (`no&64`): the inspector's "Buses only", the area rules' list,
+    the preset "Street for buses only"; every vehicle but a bus is shut out (the player's car: reported as a road
+    shut to it; the traffic's cars: not `drivable`; the buses follow their lines).
+  - *The editor.* On the section strip the lane next to the kerb of a direction with two lanes has "Bus lane – Buses
+    only in this lane"; a road with one has "Also allowed in it: Taxis, Bicycles, Red surface"; the strip draws a bus
+    lane red with "BUS".  Presets "Main road with bus lanes" (2 × 2 lanes of 3.25 m, the outer ones bus lanes,
+    pavements of 2.5 m, marked) and "Street for buses only".  Whatever changes a road's `bl` (or its lanes, where it
+    has bus lanes) – the strip, a preset, paste – puts into the same step the **sign at the start of each bus lane**
+    (`busLaneSignOps`): a post with a 245 read by who drives it within 40 m of the lane's start gets the plates the
+    record says (245, 1026-30, 1022-10) or loses them (the post with them, when they were its only ones); none – a
+    new post 3 m into the lane on the right beyond the kerb.  Only where the tiles are loaded (as the junction's
+    priority signs).
+  - *The paint* (the mesher, made anew on a change): the boundary between the bus lane and the next is a broad line
+    (25 cm, Zeichen 295) broken (3 m line, 3 m gap – Zeichen 340) over the last `BUS_LANE_OPEN` = 30 m before the
+    stop line at its end (on a road otherwise not marked too: it is part of the bus lane); "BUS" in the lane every 60 m (one at least) read by who drives it; red under it where the
+    record says so.
+  - *The lane graph.* The bus lane is lane 0 of its direction (`Lane::bus`).  Who turns right at the junction at its
+    end does so from the bus lane and from the lane beside it (over the broken line); a path from another lane does
+    not lead into a bus lane (into the lane beside it instead).  A way (`LaneGraph::route`: the autopilot, the
+    navigation) never goes from another lane into a bus lane, unless the vehicle is a bus (`onBusLanes`).
+  - *The traffic.* A car does not take a path into a bus lane (`chooseNext`) and does not come into being on one; a
+    bus on the lane beside a bus lane moves over into it where that leads its way on (and while 30 m are left; not
+    over a solid line between the lanes) – a bus without a line too; cyclists ride in a bus lane only with
+    "Radverkehr frei".
+  - *The rule monitor.* A vehicle that is not a bus along a bus lane for more than 20 m outside the last 30 m before
+    its junction: `busLane` (minor, "Drove along a bus lane" – Anlage 2 StVO Zeichen 245), in 28 languages.  The
+    player drives no taxi or bicycle on a road – their plates matter to the traffic's cyclists only.
+  - *Not built:* a bus lane on the left (beside the median) or one that runs over a stretch only (use "Applies to: a
+    stretch" – the road is cut there); 2+1 roads and a lane count that changes along a road other than by cutting
+    the road ("Applies to: a stretch" of the section strip cuts the road: two roads with their own
+    lanes, which meet at the cut as at any junction of two roads); times on the sign (a bus lane from 7 to 9 only); taxis in the traffic (it has none).
 
 **Quick fixes** (the request's "overlapping, wrongly modelled pavement, quick and great to fix") – one-tap actions
 on a selection, each a short list of ordinary ops:
@@ -1962,10 +2006,7 @@ controller – and "restore the generated programme".
   line needs across it (it finds its way back as when it has lost its line), and a car going round something in
   its lane takes the next lane only round road works.  One flag for the whole road and both directions: a line
   solid over a stretch only is "Applies to: a stretch" of the section strip (R2).
-- **Bus lanes** are not built: a lane only buses (and taxis, bicycles) may use needs a member saying which lane of
-  which direction, the lane graph's rule (who may drive on it – the routes of cars must not lead along it, but they
-  must cross it to turn right), the traffic's choice of lane and the buses' preference for it, the mesher's paint
-  (the broad line, "BUS"), the rule monitor (driving along it) – a slice of its own (with lane e's "2+1").
+- **Bus lanes** came with lane u (2.4.0): 5.5 "as built (2.4.0, lane u)".
 
 ### 5.7 Areas and zones
 
@@ -2563,7 +2604,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **S6 Compare, notes, measure** ✔ (4.8 and 4.12 "as built") | notes, the tape with length / straight / height / slope / angle / area / road width, the snapping sheet, the picture from the air (open orthophotos, own WMS / XYZ, own picture file; over / side by side / blink; provenance into the patch) – left: the drape onto the terrain, outlines over the picture | M | F | 2.2.0 |
 | **S7 Areas and game data I** ✔ (5.7 and 5.8 "as built") | area tool with rules (zones 30/20/10/7/5 with their signs, built-up, lit, traffic and people amount, lights' failure rate, no trees, who may not use the roads, road-works rate, the ground's cover – "no grass"); an area picked by a tap, its outline reshaped; a road-works site at an exact place; petrol prices per station; set routes (new, changed, deleted, the game's own switched off or laid anew) – left: see the end of 5.7 "as built" | M–L | F, S2 | 2.2.0 |
 | **R1 Road generator** (stages 1–4 ✔) | **built:** `src/worldgen/meshacc`, `parking` (the bays), `roadmesh` (all of `roadmesh.ts`: surfaces, kerbs, pavements, verges, bridges, junctions, markings, arrows, crossings) – compared line by line with the original's output on 535 roads and 481 junctions of the real map (`tools/diff/worldgen_road.ts`, `worldgen_road_test`); junction areas are cut by `worldgen/earcut` – earcut 3.2.4 translated, the version the map's build uses (the engine's is three.js's copy of 3.0.2, which cuts 38 of these junctions into other triangles); `TileManager::overlay`; the editor's live regeneration of a changed cross-section and the same at load for whoever plays with the patch (`roadregen`). Round 2: `streetpaint` and `median` (compared with the original's output on every road and junction of the chunk that has any, and on six roads given made-up tables, build-outs, zigzags and texts), `roadside`'s `kerbedBox`, bridges' structures in the overlay, junctions' corners and stop lines that follow a wider road (4.9 "As built"). **To come:** `islands` (it needs OpenStreetMap's areas and tags) and `roadside`'s frontage (its walls and trees are the tiles' lists: with G6 – 5.5 "as built (2.4.0)"), terrain conform (R5), time slices | XL | F2 | 2.3.0 |
-| **R2 Cross-section editor** ✔ (5.5 "As built (R2)", "(2.3, lane A)", "as built (2.4.0)": presets, quick fixes, widen to the picture; left: 2+1, bus lanes – see there) | the section strip, presets, width handles, parking strips, kerbs, verges, cycle lanes, **remove separation**, one-way ↔ two-way, lane counts, quick fixes | L | R1 (the strip and its model can be built before R1 lands) | 2.3.0 |
+| **R2 Cross-section editor** ✔ (5.5 "As built (R2)", "(2.3, lane A)", "as built (2.4.0)": presets, quick fixes, widen to the picture; bus lanes and buses-only streets: "as built (2.4.0, lane u)"; left: 2+1 – see there) | the section strip, presets, width handles, parking strips, kerbs, verges, cycle lanes, **remove separation**, one-way ↔ two-way, lane counts, quick fixes | L | R1 (the strip and its model can be built before R1 lands) | 2.3.0 |
 | **R3 Lines and junctions** ✔ (5.5 "As built (R3)", "(2.3, lane A)", "as built (2.4.0)": the line moved / aligned, the cuts, crossings' width, mouths, road texts, zigzags, marks dragged; left: the elevation profile (N2) – see there) | centre-line handles, shift/align to picture, split/join/weld, junction view (cuts, radii, turn matrix, crossings, **zebras**), along-the-road strip, calming | L | R1 | 2.3.0 |
 | **R4 Pavements, paths, parking fields** (✔ – 5.5, 5.7, 5.8 "as built (R4)"; driveways and lowered kerbs along a pavement: 5.5 "as built (2.4.0)") | add pavement / change width as its own flow, pedestrian ways as `path` things, parking fields and bays (car/bus/disabled), cover edits (remove grass, paved) | M–L | R1 | 2.3.0 |
 | **R5 Terrain** ✔ (5.8 "As built (R5)") | brushes, mountain, ramps, roads keep/follow, raster ops and sections; the ground sunk under a road, the validator's finding | M–L | F2 | 2.3.0 |

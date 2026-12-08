@@ -68,6 +68,8 @@ const Record<std::string>& violationRefs() {
       {"laneArrow", "Anlage 2 StVO, Zeichen 297"},
       // 2.4 (the world editor): a solid line between the lanes of one direction – Fahrstreifenbegrenzung
       {"solidLane", "Anlage 2 StVO, Zeichen 295"},
+      // 2.4 (the world editor, lane u): along a bus lane – Sonderfahrstreifen für Omnibusse des Linienverkehrs
+      {"busLane", "Anlage 2 StVO, Zeichen 245"},
       {"wrongWay", "Anlage 2 StVO, Zeichen 220, 267"},
       {"keepRight", "§ 2 Abs. 2 StVO"},
       {"sidewalk", "§ 2 Abs. 1 StVO"},

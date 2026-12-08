@@ -468,7 +468,9 @@ class Traffic {
   // --- bookkeeping -------------------------------------------------------------
   void attach(TrafficCar* car);
   void detach(TrafficCar* car);
-  Connector* chooseNext(const Lane& lane);
+  Connector* chooseNext(const Lane& lane, bool bus = false);
+  /** 2.4 (lane u): the bus lane beside a lane of the same road and direction (null: none) */
+  Lane* busLaneBeside(const Lane& lane) const;
   static int64_t cellKey(double x, double z);
   void spawn(const PlayerState& player);
 

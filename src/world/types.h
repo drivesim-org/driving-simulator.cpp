@@ -127,7 +127,31 @@ enum NoUse : int {
   NO_BICYCLE = 16,
   /** nobody on foot (Zeichen 259): nobody walks on its pavements or crosses it */
   NO_PEDESTRIAN = 32,
+  /** 2.4 (lane u): buses only – every other vehicle may not (a busway: Zeichen 250 with "Linienverkehr frei", 1026-32) */
+  NO_NOT_BUS = 64,
 };
+
+// --- 2.4 (lane u): bus lanes ---
+/**
+ * A road's bus lanes (EdgeJson.bl, bits): the lane next to the kerb of a direction is for buses only (Zeichen 245,
+ * Bussonderfahrstreifen) – and for whom its plates let on as well.  Only where that direction has two lanes or more
+ * (`busLaneOf`): the others stay for everybody.
+ */
+enum BusLaneBits : int {
+  /** the right-most lane of who drives a → b */
+  BL_FORWARD = 1,
+  /** the right-most lane of who drives b → a */
+  BL_BACKWARD = 2,
+  /** "Taxi frei" (Zusatzzeichen 1026-30) */
+  BL_TAXI = 4,
+  /** "Radverkehr frei" (Zusatzzeichen 1022-10): cyclists ride in it */
+  BL_BICYCLE = 8,
+  /** its surface red */
+  BL_RED = 16,
+};
+/** how far before the line at its end the boundary of a bus lane is broken: who turns right crosses it there (m) */
+constexpr double BUS_LANE_OPEN = 30;
+// --- lane u: end ---
 // --- editor: end ---
 
 /** Junction control type (CTRL). */
@@ -547,6 +571,8 @@ struct EdgeJson {
   // --- editor (2.2) ---
   /** who may not use it (NoUse bits); the map build writes none – an editor's patch does */
   int no = 0;
+  /** 2.4 (lane u): its bus lanes (BusLaneBits); the map build writes none – an editor's patch does */
+  int bl = 0;
   /** (lane C, S7) how many times as likely as elsewhere it has road works on a day: 0 never, 1 as everywhere, 1000 and more: every day ("road works here") */
   double rw = 1;
   // --- editor: end ---

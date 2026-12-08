@@ -2666,6 +2666,8 @@ R"FSLANG({
 "v.laneArrow.why":"Where arrows are painted on the lanes they are binding: before the junction, get into the lane whose arrow points where you want to go.",
 "v.solidLane.title":"Changed lanes over a solid line",
 "v.solidLane.why":"A solid line between two lanes of the same direction must not be crossed: stay in your lane until the line is broken again.",
+"v.busLane.title":"Drove along a bus lane",
+"v.busLane.why":"A lane marked with Zeichen 245 and \"BUS\" is for buses only (and for taxis or cyclists where a plate says so). Other vehicles may use it only to turn right, where its broad line is broken before the junction.",
 "version.original":"Versions before 2.0.0 are the original game (TypeScript), played on its own website.",
 "net.pickFile":"Choose a picture …",
 "devMap.part":"Downloading a map part"

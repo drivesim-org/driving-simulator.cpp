@@ -2665,6 +2665,8 @@
 "v.laneArrow.why":"Strelice na prometnim trakovima obvezuju: prije raskrižja svrstajte se u trak čija strelica pokazuje vaš smjer.",
 "v.solidLane.title":"Promjena trake preko pune crte",
 "v.solidLane.why":"Punu crtu između dviju traka istog smjera ne smijete prijeći: ostanite u svojoj traci dok crta ponovno ne postane isprekidana.",
+"v.busLane.title":"Vožnja autobusnim trakom",
+"v.busLane.why":"Trak označen znakom 245 i natpisom „BUS” namijenjen je samo autobusima (te taksijima ili biciklistima ako dopunska ploča to dopušta). Ostala vozila smiju ga koristiti samo za skretanje udesno, ondje gdje je njegova široka crta prije raskrižja isprekidana.",
 "version.original":"Verzije prije 2.0.0 izvorna su igra (TypeScript) i igraju se na njezinoj vlastitoj web-stranici.",
 "net.pickFile":"Odaberi sliku…",
 "devMap.part":"Preuzimanje dijela karte"

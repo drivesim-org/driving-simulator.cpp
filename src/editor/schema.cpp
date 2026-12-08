@@ -80,6 +80,8 @@ const Tables& tables() {
                   typed("no&8", "ed.prop.noBus", PropType::Toggle),
                   typed("no&16", "ed.prop.noBicycle", PropType::Toggle),
                   typed("no&32", "ed.prop.noPedestrian", PropType::Toggle),
+                  // (2.4, lane u: a street for buses only)
+                  typed("no&64", "ed.prop.busOnly", PropType::Toggle),
                   typed("f&256", "ed.prop.urban", PropType::Toggle),
                   typed("f&16", "ed.prop.lit", PropType::Toggle),
                   // (2.4, N5: solid lines between the lanes of one direction – no changing lanes)

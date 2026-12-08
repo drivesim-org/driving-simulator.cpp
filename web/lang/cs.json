@@ -2665,6 +2665,8 @@
 "v.laneArrow.why":"Šipky vyznačené v jízdních pruzích jsou závazné: před křižovatkou se zařaďte do pruhu, jehož šipka ukazuje vaším směrem.",
 "v.solidLane.title":"Změna pruhu přes plnou čáru",
 "v.solidLane.why":"Plnou čáru mezi dvěma pruhy téhož směru nelze přejet: zůstaňte ve svém pruhu, dokud čára opět nebude přerušovaná.",
+"v.busLane.title":"Jízda ve vyhrazeném pruhu pro autobusy",
+"v.busLane.why":"Pruh označený značkou 245 a nápisem „BUS“ je jen pro autobusy (a pro taxi nebo cyklisty, pokud to dodatková tabulka dovoluje). Ostatní vozidla ho smějí použít jen k odbočení vpravo tam, kde je jeho široká čára před křižovatkou přerušovaná.",
 "version.original":"Verze před 2.0.0 jsou původní hra (TypeScript) a hrají se na jejím vlastním webu.",
 "net.pickFile":"Vybrat obrázek …",
 "devMap.part":"Stahuje se část mapy"

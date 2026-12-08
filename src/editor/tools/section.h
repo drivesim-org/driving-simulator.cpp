@@ -38,6 +38,8 @@ struct Section {
   SectionSide l, r;
   /** a carriageway of a dual road: what lies between it and the other (MEDIAN bits; 0: none) */
   int md = 0;
+  /** 2.4 (lane u): the bus lanes (BusLaneBits: which direction's lane next to the kerb, who else, red) */
+  int bl = 0;
   /** the width of one lane */
   double laneWidth() const { return lf + lb > 0 ? laneRoom / (lf + lb) : laneRoom; }
   SectionSide& side(int s) { return s < 0 ? l : r; }
@@ -81,13 +83,15 @@ std::vector<std::string> addable(const Section& s, int side);
 /**
  * One of a band's choices: the kerb's "k" (KERB), the parking's "p" (PARK) and "po" (ORIENT), the cycle lane's "ca"
  * (advisory) and "cr" (red), the verge's "vp" (paved) and "vt" (trees), the median's bits ("md": the value is a bit
- * that is switched).  False: nothing changes.
+ * that is switched); 2.4 (lane u) a lane's "bus" (the lane next to the kerb of its side's direction is a bus lane –
+ * where that direction has two lanes or more) and, of a road with a bus lane, "bt" (taxis too), "bc" (cyclists too),
+ * "br" (red).  False: nothing changes.
  */
 bool setBandOption(Section& s, const std::string& kind, int side, const std::string& key, int value);
 /** The value of such a choice now. */
 int bandOption(const Section& s, const std::string& kind, int side, const std::string& key);
 
-/** The presets, in the order they are offered ("town", "parking", "cycle", "rural", "twoEach", "oneWay"). */
+/** The presets, in the order they are offered ("town", "parking", "cycle", "rural", "twoEach", "oneWay", … 2.4: "busLanes", "busStreet"). */
 const std::vector<std::string>& sectionPresets();
 /** A preset's section for a road that has `now` (what a preset does not say – a hedge behind the pavement – stays). */
 Section presetSection(const std::string& name, const Section& now);

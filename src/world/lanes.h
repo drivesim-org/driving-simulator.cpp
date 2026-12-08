@@ -64,6 +64,8 @@ struct Lane {
   double limit = std::numeric_limits<double>::infinity();
   /** distance from the lane start to the stop/yield line before `to` */
   double stopAt = 0;
+  /** 2.4 (lane u): a bus lane (Zeichen 245 – `busLaneOf`): only buses (and whom its plates let on) drive along it */
+  bool bus = false;
 };
 
 struct Conflict {
@@ -234,6 +236,8 @@ class LaneGraph {
   bool noMotorway = false;
   /** 2.2 (editor): what the vehicle is, as the NoUse bits that shut a road to it (a car: NO_MOTOR) – ways do not lead through such a road */
   int noUse = 0;
+  /** 2.4 (lane u): may the vehicle drive along bus lanes (a bus: NO_BUS among its `noUse`)? – else ways do not lead into them */
+  bool onBusLanes() const { return (noUse & NO_BUS) != 0; }
   /** what a way (edge * 2 + 0 a → b, 1 b → a) costs on top (s): Infinity where it is closed today (sim/roadevents.ts) – null: nothing */
   std::function<double(int way)> wayCost;
 

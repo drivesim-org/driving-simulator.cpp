@@ -192,7 +192,7 @@ void Traffic::detach(TrafficCar* car) {
   if (it != list->end()) list->erase(it);
 }
 
-Connector* Traffic::chooseNext(const Lane& lane) {
+Connector* Traffic::chooseNext(const Lane& lane, bool bus) {
   const std::vector<Connector*>& outs = lane.out;
   if (outs.empty()) return nullptr;
   double total = 0;
@@ -203,6 +203,8 @@ Connector* Traffic::chooseNext(const Lane& lane) {
       weight = c->turn == TURN_STRAIGHT ? 4 : c->turn == TURN_UTURN ? 0.02 : 1.4;
       weight *= 0.5 + c->to->edge->tier * 0.5;
       if (c->to->edge->cls <= MOTORWAY_LINK && lane.edge->cls > MOTORWAY_LINK) weight *= 0.35;
+      // 2.4 (lane u): a car does not go into a bus lane from another lane; a bus likes to
+      if (c->to->bus && !lane.bus) weight *= bus ? 3 : 0;
     }
     w.push_back(weight);
     total += weight;
@@ -218,6 +220,14 @@ Connector* Traffic::chooseNext(const Lane& lane) {
 
 int64_t Traffic::cellKey(double x, double z) {
   return static_cast<int64_t>((std::floor(x / 120) + 512) * 1024 + std::floor(z / 120) + 512);
+}
+
+Lane* Traffic::busLaneBeside(const Lane& lane) const {
+  if (lane.bus) return nullptr;
+  const LaneGraph::EdgeLanes* el = graph.edgeLanes[lane.edge->id];
+  if (!el) return nullptr;
+  const std::vector<Lane*>& list = lane.dir > 0 ? el->fwd : el->back;
+  return !list.empty() && list[0]->bus ? list[0] : nullptr;
 }
 
 const std::vector<Lane*>* Traffic::lanesAt(double x, double z) const { return listOf(spawnGrid, cellKey(x, z)); }
@@ -263,6 +273,8 @@ void Traffic::spawn(const PlayerState& player) {
       }
     }
     bus = bus && !someNear(others, s, 22);
+    // 2.4 (lane u): nobody but a bus comes into being on a bus lane
+    if (lane->bus && !bus) continue;
     Lane* at = lane;
     std::optional<BusOnLine> line;
     if (bus && lineHere) {
@@ -294,7 +306,7 @@ TrafficCar* Traffic::addCar(Lane& lane, double s, bool bus, const std::optional<
   car->v = jsMin(lane.limit, 13) * 0.8;
   car->a = 0;
   // (a bus on a line chooses below, once it exists: it may have to move over to another lane first)
-  car->next = on ? nullptr : chooseNext(lane);
+  car->next = on ? nullptr : chooseNext(lane, bus);
   car->length = bus ? 12 : style == 1 ? 4.55 : 4.25;
   car->width = bus ? 2.55 : 1.8;
   car->color = COLORS[static_cast<size_t>(std::floor(rand() * COLORS_LENGTH))];
@@ -326,6 +338,8 @@ TrafficCar* Traffic::addCar(Lane& lane, double s, bool bus, const std::optional<
   car->crashed = 0;
   car->wheelSpin = 0;
   if (on) car->next = nextFor(&*car->bus->line, lane, car);
+  // (2.4, lane u: a bus without a line beside a bus lane – it moves over at once)
+  else if (bus && busLaneBeside(lane)) car->next = nextFor(nullptr, lane, car);
   cars.push_back(car);
   attach(car);
   return car;
@@ -419,11 +433,21 @@ Connector* Traffic::nextFor(BusOnLine* on, Lane& lane, TrafficCar* car) {
       return first;
     }
   }
-  if (!on || !lines || lane.out.empty()) return chooseNext(lane);
+  // 2.4 (lane u): a bus on the lane beside a bus lane moves over into it – where that leads on its way, and while
+  // there is road enough left (a solid line between the lanes keeps it where it is)
+  if (car && car->bus && !car->em && car->stuck <= 20 && !(lane.edge->flags & EF_SOLID_LANES) && lane.len - car->s > 30) {
+    Lane* bl = busLaneBeside(lane);
+    if (bl && std::abs(bl->idx - lane.idx) == 1 && !bl->out.empty() && (!on || !lines || on->off != 0 || reaches(*bl, ahead(*on, 4), 0, 3))) {
+      car->merge = bl;
+      return nullptr;
+    }
+  }
+  const bool bus = car && car->bus;
+  if (!on || !lines || lane.out.empty()) return chooseNext(lane, bus);
   if (on->off == 0) {
     const std::vector<int>& ahead_ = ahead(*on, 4);
     // (its line ends here, and none goes on from here)
-    if (ahead_.empty()) return chooseNext(lane);
+    if (ahead_.empty()) return chooseNext(lane, bus);
     Connector* best = nullptr;
     double bestScore = -JS_INF;
     for (Connector* c : lane.out) {
@@ -456,7 +480,7 @@ Connector* Traffic::nextFor(BusOnLine* on, Lane& lane, TrafficCar* car) {
       if (c) return c;
     }
   }
-  return chooseNext(lane);
+  return chooseNext(lane, bus);
 }
 
 std::optional<std::vector<Connector*>> Traffic::wayBack(Lane& lane, const BusOnLine& on) {
@@ -1291,7 +1315,7 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   // roadworks and closures (src/sim/roadevents): a site light, the oncoming traffic at a narrowing, a lane or a road closed ahead
   const Gate* works = roadEvents ? roadEvents->gateCar(car) : nullptr;
   if (works && works->move && !car.merge) car.merge = works->move;
-  if (works && works->reroute && lane) car.next = chooseNext(*lane);
+  if (works && works->reroute && lane) car.next = chooseNext(*lane, car.bus.has_value());
   // --- desired speed ---
   double limit = lane ? lane->limit : conn->to->limit;
   if (!std::isfinite(limit)) limit = 36;  // Richtgeschwindigkeit 130 km/h

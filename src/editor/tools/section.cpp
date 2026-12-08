@@ -78,6 +78,7 @@ Section sectionOf(const Json& record) {
   s.lb = static_cast<int>(numOr(record.at("lb"), 1));
   s.mg = numOr(record.at("mg"), 0);
   s.md = static_cast<int>(numOr(record.at("md"), 0));
+  s.bl = static_cast<int>(numOr(record.at("bl"), 0));
   if (record.at("xl").isObject()) s.l.x = record.at("xl");
   if (record.at("xr").isObject()) s.r.x = record.at("xr");
   const double w = numOr(record.at("w"), 0);
@@ -108,6 +109,14 @@ Json sectionChange(const Json& record, const Section& to) {
   put("lw", Json(r2(to.laneRoom / n)));
   put("mg", Json(r2(to.mg)));
   put("md", Json(to.md));
+  // (2.4, lane u: a bus lane only where its direction has two lanes)
+  {
+    int bl = to.bl;
+    if (to.lf < 2) bl &= ~BL_FORWARD;
+    if (to.lb < 2) bl &= ~BL_BACKWARD;
+    if (!(bl & (BL_FORWARD | BL_BACKWARD))) bl = 0;
+    put("bl", Json(bl));
+  }
   put("sl", Json(r2(outerOf(to.l) + to.l.walk)));
   put("sr", Json(r2(outerOf(to.r) + to.r.walk)));
   // (lanes whose number changed lose their arrows; a direction that is new drives at the other's limit)
@@ -287,8 +296,20 @@ std::vector<std::string> addable(const Section& s, int side) {
   return out;
 }
 
+namespace {
+/** 2.4 (lane u): the bit of a lane's bus choices */
+int busBit(const std::string& key, int side) {
+  if (key == "bus") return side < 0 ? BL_BACKWARD : BL_FORWARD;
+  if (key == "bt") return BL_TAXI;
+  if (key == "bc") return BL_BICYCLE;
+  if (key == "br") return BL_RED;
+  return 0;
+}
+}  // namespace
+
 int bandOption(const Section& s, const std::string& kind, int side, const std::string& key) {
   if (kind == "median") return s.md;
+  if (kind == "lane") return (s.bl & busBit(key, side)) != 0 ? 1 : 0;
   return intOf(s.side(side).x, key.c_str());
 }
 
@@ -299,6 +320,18 @@ bool setBandOption(Section& s, const std::string& kind, int side, const std::str
     // (a median is something: the last of what it holds stays)
     if (to == 0) return false;
     s.md = to;
+    return true;
+  }
+  if (kind == "lane") {
+    // --- 2.4 (lane u): bus lanes ---
+    const int bit = busBit(key, side);
+    if (!bit) return false;
+    if (key == "bus" && (side < 0 ? s.lb : s.lf) < 2) return false;
+    // (taxis, cyclists, red: of a road that has a bus lane)
+    if (key != "bus" && !(s.bl & (BL_FORWARD | BL_BACKWARD))) return false;
+    const int to = value ? (s.bl | bit) : (s.bl & ~bit);
+    if (to == s.bl) return false;
+    s.bl = (to & (BL_FORWARD | BL_BACKWARD)) != 0 ? to : 0;
     return true;
   }
   Json& x = s.side(side).x;
@@ -317,7 +350,9 @@ bool setBandOption(Section& s, const std::string& kind, int side, const std::str
 
 const std::vector<std::string>& sectionPresets() {
   // (2.4: the motorway's carriageway, a living street, a pedestrian zone, a track)
-  static const std::vector<std::string> list = {"town", "parking", "cycle", "rural", "twoEach", "oneWay", "motorway", "living", "pedestrian", "track"};
+  static const std::vector<std::string> list = {"town", "parking", "cycle", "rural", "twoEach", "oneWay", "motorway", "living", "pedestrian", "track",
+                                                // (2.4, lane u: two lanes each way, the outer ones bus lanes; a street for buses only)
+                                                "busLanes", "busStreet"};
   return list;
 }
 
@@ -377,6 +412,16 @@ Section presetSection(const std::string& name, const Section& now) {
     // a field or forest track: one narrow way for both directions, nothing beside it
     lanes(1, 1, 1.5);
     // --- lane e: end ---
+  } else if (name == "busLanes") {
+    // --- 2.4 (lane u): a main road in town with a bus lane each way (Zeichen 245), pavements ---
+    lanes(2, 2, 3.25);
+    p.l.walk = p.r.walk = 2.5;
+    p.bl = BL_FORWARD | BL_BACKWARD;
+  } else if (name == "busStreet") {
+    // a street for buses only: one lane each way, pavements (who else may not – the flags)
+    lanes(1, 1, 3.25);
+    p.l.walk = p.r.walk = 2.5;
+    // --- lane u: end ---
   } else {
     return now;
   }
@@ -385,7 +430,7 @@ Section presetSection(const std::string& name, const Section& now) {
 
 Json presetFlags(const std::string& name) {
   Json f = Json::makeObject();
-  const bool marked = name == "cycle" || name == "rural" || name == "twoEach" || name == "motorway";
+  const bool marked = name == "cycle" || name == "rural" || name == "twoEach" || name == "motorway" || name == "busLanes" || name == "busStreet";
   f.set("f&64", Json(marked ? 1 : 0));
   f.set("f&128", Json(name == "rural" || name == "motorway" ? 1 : 0));
   // (2.4, lane e: what makes a living street, a pedestrian zone, a track, a motorway – the zone and its limit, who may not drive there, the surface)
@@ -398,6 +443,9 @@ Json presetFlags(const std::string& name) {
   if (name == "pedestrian") f.set("no&2", Json(1));
   if (name == "track") f.set("s", Json(static_cast<int>(SURF_GRAVEL)));
   if (name == "motorway") f.set("s", Json(static_cast<int>(SURF_ASPHALT)));
+  // (2.4, lane u: a street for buses only – and no longer, once another preset is chosen)
+  f.set("no&64", Json(name == "busStreet" ? 1 : 0));
+  if (name == "busLanes" || name == "busStreet") f.set("s", Json(static_cast<int>(SURF_ASPHALT)));
   return f;
 }
 
@@ -428,6 +476,8 @@ Section turned(const Section& s) {
   Section t = s;
   std::swap(t.l, t.r);
   std::swap(t.lf, t.lb);
+  // (2.4, lane u: the bus lanes go with their directions)
+  t.bl = (s.bl & ~(BL_FORWARD | BL_BACKWARD)) | ((s.bl & BL_FORWARD) ? BL_BACKWARD : 0) | ((s.bl & BL_BACKWARD) ? BL_FORWARD : 0);
   return t;
 }
 

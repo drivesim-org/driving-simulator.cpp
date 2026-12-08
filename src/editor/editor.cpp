@@ -8,6 +8,7 @@
 
 #include "core/date.h"
 #include "editor/tools/road.h"
+#include "editor/tools/buslane.h"
 #include "core/geom.h"
 #include "editor/tools/area.h"
 #include "editor/tools/baked.h"
@@ -784,6 +785,23 @@ bool Editor::changeRoads(const std::function<Json(const Thing& road)>& by) {
     }
   }
   // --- lane A: end ---
+  // --- 2.4 (lane u): a road whose bus lanes change – the signs at their starts follow (editor/tools/buslane.h) ---
+  {
+    World& world = host_.map->world;
+    for (const auto& [id, change] : changes) {
+      const Edge* e = id >= 0 ? world.edges[id] : nullptr;
+      if (!e || !change.isObject()) continue;
+      const Json* bl = change.object.find("bl");
+      const Json* lf = change.object.find("lf");
+      const Json* lb = change.object.find("lb");
+      if (!bl && !((lf || lb) && e->busLanes)) continue;
+      for (patch::Op& sign : busLaneSignOps(*this, *e, bl ? static_cast<int>(bl->asNum()) : e->busLanes, lf ? static_cast<int>(lf->asNum()) : e->lanesF, lb ? static_cast<int>(lb->asNum()) : e->lanesB)) {
+        if (sign.op == "add") sign.id = session.newThingId();
+        s.ops.push_back(std::move(sign));
+      }
+    }
+  }
+  // --- lane u: end ---
   s.label = roads.size() > 1 ? "ed.step.setMany" : "ed.step.set";
   s.what = roads.size() > 1 ? std::to_string(s.ops.size()) : selected->label;
   commit(std::move(s));

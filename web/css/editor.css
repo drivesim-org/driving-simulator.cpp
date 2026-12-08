@@ -340,6 +340,9 @@
 .ed-btn.ed-sec-band.on { outline: 3px solid var(--accent); outline-offset: -3px; color: #fff; font-weight: 700; }
 .ed-btn.ed-sec-add { min-height: 56px; flex: 0 0 44px; }
 .ed-sec-lane { background: #3b3f44; }
+/* (2.4, lane u) a bus lane: red, "BUS" on it */
+.ed-sec-lane.ed-sec-bus { background: #8e2a24; }
+.ed-sec-bustag { font-size: 11px; font-weight: 700; letter-spacing: 1px; }
 .ed-sec-strip { background: #5a5f66; }
 .ed-sec-cycle { background: #a8443d; }
 .ed-sec-park { background: #3f5670; }

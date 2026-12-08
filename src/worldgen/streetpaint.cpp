@@ -385,6 +385,58 @@ int texts(Painter& p, const Edge& e) {
   return n;
 }
 
+/**
+ * 2.4 (lane u): a bus lane's paint – "BUS" in it, read by who drives there, every 60 m (one at least), and where its
+ * record says so its surface red (under the lines and letters).  Its boundary is the road's markings (roadmesh).
+ */
+int busLanePaint(Painter& p, const Edge& e) {
+  if (!busLaneOf(e, 1) && !busLaneOf(e, -1)) return 0;
+  const LaneOffsets lo = lanesOf(e);
+  const double s0 = e.cutA + 0.5;
+  const double s1 = e.len - e.cutB - 0.5;
+  if (s1 - s0 < 8) return 0;
+  int n = 0;
+  for (const int dir : {1, -1}) {
+    if (!busLaneOf(e, dir)) continue;
+    const double o0 = dir > 0 ? lo.oR : lo.oL - e.laneW;
+    const double o1 = dir > 0 ? lo.oR + e.laneW : lo.oL;
+    const double oc = (o0 + o1) / 2;
+    if ((e.busLanes & BL_RED) != 0) {
+      // (a little below the paint of lines and letters, a little above the asphalt)
+      const double half = jsMax(0.3, (o1 - o0) / 2 - 0.2);
+      const int steps = static_cast<int>(jsMax(1, std::ceil((s1 - s0) / (e.calm ? 0.5 : 2.5))));
+      std::vector<double> a, b;
+      for (int k = 0; k <= steps; k++) {
+        const double s = s0 + ((s1 - s0) * k) / steps;
+        push(a, onRoad(p.world, e, s, oc + half, LIFT * 0.6));
+        push(b, onRoad(p.world, e, s, oc - half, LIFT * 0.6));
+      }
+      addBand(p.ts, Layer::mark, a, b, {static_cast<double>(GM_PAINT_RED)});
+      p.quads += steps;
+    }
+    const double room = jsMin(o1 - o0, 3.6) - 0.5;
+    TextStrokes t = textStrokes("BUS");
+    if (t.width > room) t = textStrokes("BUS", (0.75 * room) / t.width, (0.3 * room) / t.width);
+    if (t.strokes.empty()) continue;
+    const double H = 2.6;
+    const double len = s1 - s0 - H - 2;
+    if (len < 0) continue;
+    const int count = std::max(1, static_cast<int>(std::floor(len / 60)) + 1);
+    for (int i = 0; i < count; i++) {
+      // (from the start of the lane as it is driven: the first a few metres in)
+      const double along = count == 1 ? len / 2 : jsMin(len, 6 + i * 60.0);
+      const double sc = dir > 0 ? s0 + 1 + H / 2 + along : s1 - 1 - H / 2 - along;
+      const double width = t.width;
+      const auto S = [&](double y) { return sc + dir * (y - 0.5) * H; };
+      const auto O = [&](double x) { return oc - dir * (x - width / 2); };
+      for (const std::vector<double>& st : t.strokes)
+        for (size_t k = 0; k + 3 < st.size(); k += 2) p.line(e, S(st[k + 1]), O(st[k]), S(st[k + 3]), O(st[k + 2]), 0.16);
+      n++;
+    }
+  }
+  return n;
+}
+
 /** Point at distance `d` along an arm from the node and `off` to its left (looking away from the node), on the junction plane. */
 P3 armSidePoint(World& world, const Arm& arm, double off) {
   const Edge& e = *arm.edge;
@@ -498,6 +550,7 @@ void streetDetailOf(World& world, TileSet& ts, const Edge& e, StreetDetailStats&
   stats.buildOuts += buildOuts(world, ts, e);
   stats.zigzags += zigzags(p, e);
   stats.texts += texts(p, e);
+  stats.texts += busLanePaint(p, e);
 }
 
 void streetDetailAt(World& world, TileSet& ts, const Node& n, StreetDetailStats& stats) {

@@ -244,6 +244,8 @@ class RuleMonitor {
   Lane* lane = nullptr;
   double laneS = 0;
   double prevLaneS = 0;
+  /** 2.4 (lane u): where along the lane the vehicle came onto it (a bus lane: how far it has driven along it) */
+  double laneFrom = 0;
   bool stoppedNearLine = false;
   std::optional<Entry> entry = std::nullopt;
   /**

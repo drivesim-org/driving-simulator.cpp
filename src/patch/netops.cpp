@@ -145,6 +145,8 @@ void netReverse(EdgeJson& e) {
   std::swap(e.ca, e.cb);
   std::swap(e.tf, e.tb);
   e.zz = ((e.zz & 1) ? 2 : 0) | ((e.zz & 2) ? 1 : 0);
+  // (2.4, lane u: the bus lanes go with their directions)
+  e.bl = (e.bl & ~(BL_FORWARD | BL_BACKWARD)) | ((e.bl & BL_FORWARD) ? BL_BACKWARD : 0) | ((e.bl & BL_BACKWARD) ? BL_FORWARD : 0);
   for (EdgeCrossingJson& x : e.x) x.s = r2(len - x.s);
   std::reverse(e.x.begin(), e.x.end());
   if (e.cm)
