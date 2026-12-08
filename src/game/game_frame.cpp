@@ -19,6 +19,7 @@
 #include "game/forkliftplay.h"
 #include "game/beamplay.h"
 #include "game/game.h"
+#include "net/online.h"
 #include "world/fuelprices.h"
 #include "render/forklift.h"
 #include "game/outdoors.h"
@@ -608,7 +609,11 @@ void Game::frameStep(double now) {
   }
   // (later: explosion – game.ts:6708)
   headlights(dt, haveCar && !rp ? &model : nullptr);
-  // (later: online.frame – game.ts:6716)
+  // the server: the progress kept in step, the own vehicle sent, the other players drawn (net/online.h; lane m)
+  if (online) {
+    net::Snapshot self;
+    online->frame(dt, haveCar && !rp && netSelf(self) ? &self : nullptr);
+  }
 
   // (later: the reality view's own picture – game.ts:6718)
   if (state == "map") {

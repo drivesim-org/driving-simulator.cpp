@@ -164,6 +164,36 @@ there is no stub left anywhere in `sim/tramdrive.cpp`, `sim/rail.cpp`, `render/t
 6. Autopilot trips, big map, the world layer with all regions; region switching; a tool that opens every region.
 7. Speed work on real phones; README progress table; release notes; 2.0.0.
 
+## 2.4: playing together (lane m, branch `v24-m`)
+
+Ported from 1.7.7: `src/net/client` (the server, the token per server, `?server=` `?tk=` `?join=`, accounts and the
+admin API), `src/net/multiplayer` (sessions, snapshots drawn 100 ms behind, the chat, kicking), `src/net/sync` (the
+progress kept on the server), `src/net/netrender` (the others' vehicles with the game's models, name tags, their boxes for
+the collider and the traffic), `src/net/online` and `src/ui/netpanels` ("Account / server" in the settings, "Play
+together" in the pause menu, the admin panel); wired in `game_online.cpp`, `game_frame.cpp`, `game_drive.cpp` and
+`main_web.cpp` (netBeforeStart).  The server is the one of the setting the map reports use (`Settings.server`: '' the
+official https://drivesim.org, `none` none).
+
+How it talks to the server:
+- **HTTP**: `plat::fetch` as before – the browser's fetch; natively the `curl` program (desktop) or Java (Android).
+  (2.4: the native `curl` fetch sends a request's body now – until 2.3 a POST/PUT/PATCH went out empty natively, so the
+  server's JSON requests and the map reports failed there.)
+- **WebSocket** (`src/platform/websocket.h`): in the browser its own `WebSocket` (`library_websocket.js`) – players see
+  each other drive in the browser build.  Natively (the SDL apps, the tests) the protocol is spoken by the game itself
+  (`platform/native/websocket_native.cpp`, RFC 6455 on a thread of its own): `ws://` on Linux, macOS and Android;
+  **`wss://` (the official server) only where the system lends OpenSSL 3 (`libssl.so.3`: Linux desktops)** – not on
+  Android, macOS or Windows yet (a session there is not reached: tried again a few times, then "the connection was
+  lost"); Windows has no native socket at all yet.  The native apps have no DOM panels either (native menus are another lane): there the panels
+  are not reachable yet.
+- The players' photos (`net/images.ts`: upload, the map layer, the viewer, the reality view's server pictures) come
+  with the reality view's picture viewer and EXIF reader (lane r): not in this lane.
+- (deviation) `netBeforeStart` waits for the server only when there is a token to sign in with – the official server
+  is the default now, and a game without an account need not wait for it.
+
+Tests: `net_test` (client and session against fakes), `net_sync_test` (the progress against a fake server keeping
+revisions), `net_server_test` (two players and a guest against the real server of driving-simulator.ts, started by
+`tools/net-server.mjs`; CI: the native job's step "Real server" with Node 26 – without a server the test skips).
+
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 
 307 of 308 regions open and draw.  Köln's entry in 1.7.7's `regions.json` names the wrong part (62, its tiles are in

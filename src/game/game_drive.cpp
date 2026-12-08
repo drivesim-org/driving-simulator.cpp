@@ -20,6 +20,7 @@
 #include "game/forkliftmodes.h"
 #include "game/forkliftplay.h"
 #include "game/game.h"
+#include "net/online.h"
 #include "game/drillplay.h"
 #include "game/beamplay.h"
 #include "game/timedtransit.h"
@@ -1341,7 +1342,8 @@ void Game::stepDrive(double dt) {
     b.parked = true;
     boxes.push_back(b);
   }
-  // (later: the other players' vehicles, when playing together – game.ts:4313)
+  // (the other players' vehicles, when playing together: the traffic keeps clear of them too – lane m)
+  if (online) online->obstacles(boxes);
   traffic->obstacles.clear();
   for (PlayerState& b : boxes) traffic->obstacles.push_back(&b);
   // (the horn: the people on foot near it start)

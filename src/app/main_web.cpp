@@ -26,6 +26,7 @@
 #include "core/task.h"
 #include "game/app.h"
 #include "game/game.h"
+#include "net/online.h"
 #include "game/settings.h"
 #include "i18n/index.h"
 #include "platform/dom.h"
@@ -289,6 +290,13 @@ Task<void> bootGame() {
   // (the page's own screen while the program was downloaded: the game shows its own from here)
   if (dom::El boot = dom::getElementById("boot")) boot.remove();
   std::string why;
+  // (a server set by the player – or ?server= –: the ?tk= token taken out of the address, and the progress kept there
+  // pulled before the game reads it – at most 2.5 s; without a server at once: net/online.h – lane m)
+  try {
+    co_await net::netBeforeStart();
+  } catch (const std::exception& e) {
+    plat::warn(e.what());
+  }
   try {
     game = std::make_unique<Game>(dom::getElementById("view"), dom::getElementById("ui"));
   } catch (const std::exception& e) {

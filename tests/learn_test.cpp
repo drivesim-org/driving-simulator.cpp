@@ -1,4 +1,4 @@
-// LINK: game ui render engine world sim i18n core platform geo
+// LINK: game ui render engine world sim i18n core platform geo net
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tests/game/learn.test.ts @ v1.7.7
 /**
