@@ -72,6 +72,8 @@ std::function<void()> warnOnPlay(El b, std::function<std::string()> version, std
 }
 
 Task<void> showButton(El b, std::string version, VersionT t) {
+  // (a promise's .then: always later – the button is in its card by then, also when the list is known already)
+  co_await plat::sleep(0);
   const std::optional<VersionList> list = co_await siteVersions(root());
   // (one built for a map of another form – the development versions before 0.8.0 – is listed: said so in place of the button)
   if (list) {
