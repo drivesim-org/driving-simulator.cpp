@@ -149,6 +149,12 @@ Für das Spiel umgerechnet, beschnitten und vereinfacht (`tools/build-outline.mj
 | [Pillow](https://python-pillow.github.io), [NumPy](https://numpy.org) | Geländedaten laden und verkleinern (`tools/fetch-geodata.py`, nur beim Kartenbau; nicht mitgeliefert) | MIT-CMU, BSD-3-Clause |
 | [Playwright](https://playwright.dev) | Bildschirmfotos beim Entwickeln | Apache-2.0 |
 
+Verschlüsselte Verbindungen (HTTPS, `wss://`) der Apps nutzen allein, was das jeweilige System mitbringt – unter
+Windows WinHTTP, unter macOS Network.framework, unter Android Javas TLS, unter Linux das OpenSSL 3 des Systems
+(zur Laufzeit geladen); die Apps enthalten keine fremde TLS-Bibliothek. / The apps' encrypted connections use only
+what each system provides (WinHTTP, Network.framework, Android's Java TLS, the system's OpenSSL 3 loaded at run time on
+Linux); no third-party TLS library is bundled.
+
 Das ausgelieferte Spiel enthält keine Schriften, Texturen, 3D-Modelle oder Tonaufnahmen Dritter: Flächen,
 Fahrzeuge, Gebäudefassaden und alle Geräusche werden zur Laufzeit erzeugt.
 

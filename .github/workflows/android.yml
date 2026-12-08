@@ -188,7 +188,8 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: tools/ci/android-render-check.sh "$(ls apk/*.apk | head -1)" emulator-out 25
+          # (2.4: NETCHECK – HTTPS and wss:// to drivesim.org checked by the app first)
+          script: NETCHECK=1 tools/ci/android-render-check.sh "$(ls apk/*.apk | head -1)" emulator-out 25
 
       - name: What it showed
         if: always()
