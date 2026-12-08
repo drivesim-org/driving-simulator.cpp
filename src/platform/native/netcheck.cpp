@@ -45,7 +45,12 @@ bool networkCheck(const std::string& server) {
   };
   // HTTPS: the server's info
   bool https = false;
-  {
+  // (a network not quite there yet – the emulator's DNS just after it booted: tried again, three times in all)
+  for (int attempt = 0; attempt < 3 && !https; attempt++) {
+    if (attempt > 0) {
+      say("again in 10 s");
+      std::this_thread::sleep_for(std::chrono::seconds(10));
+    }
     Request q;
     q.url = server + "/api/v1/info";
     q.cache = "no-store";
@@ -69,7 +74,12 @@ bool networkCheck(const std::string& server) {
   }
   // WebSocket: a guest at a session that is (almost certainly) not there
   bool ws = false;
-  {
+  // (a network not quite there yet – the emulator's DNS just after it booted: tried again, three times in all)
+  for (int attempt = 0; attempt < 3 && !ws; attempt++) {
+    if (attempt > 0) {
+      say("again in 10 s");
+      std::this_thread::sleep_for(std::chrono::seconds(10));
+    }
     std::string base = server;
     if (base.compare(0, 8, "https://") == 0) base = "wss://" + base.substr(8);
     else if (base.compare(0, 7, "http://") == 0) base = "ws://" + base.substr(7);
