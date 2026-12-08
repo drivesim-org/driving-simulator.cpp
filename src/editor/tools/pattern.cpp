@@ -375,8 +375,27 @@ int copyFacade(Editor& ed, const Thing& from, const std::vector<Thing>& to) {
     next.door = onWall(src, spec, src.door);
     next.balc = onWall(src, spec, src.balc);
     next.shop = onWall(src, spec, src.shop);
+    // (lane B, B2 2.4.0: the walls' own facades – each onto the wall of the same place in the outline, at the same share of its length)
+    next.fw.clear();
+    {
+      const size_t ns = src.p.size() / 2, nt = spec.p.size() / 2;
+      const auto len = [](const std::vector<double>& p, size_t i) {
+        const size_t n = p.size() / 2, j = (i + 1) % n;
+        return std::hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]);
+      };
+      for (const auto& [wall, f] : src.fw) {
+        if (wall >= ns || wall >= nt) continue;
+        const double k = len(spec.p, wall) / std::max(0.1, len(src.p, wall));
+        WallFacade g = f;
+        for (auto& q : g.one) q[0] *= k;
+        for (auto& q : g.doors) q[0] *= k;
+        for (auto& q : g.balc) q[0] *= k;
+        for (auto& q : g.shops) q[0] *= k;
+        next.fw[wall] = std::move(g);
+      }
+    }
     // (a door or a balcony needs windows beside it: the rule of the facade, or the usual one)
-    if (!next.win && (next.door || next.balc || next.shop)) next.win = defaultWindows();
+    if (!next.win && (next.door || next.balc || next.shop || !next.fw.empty())) next.win = defaultWindows();
     const Json now = specRecord(spec), after = specRecord(next);
     patch::Op o;
     o.op = "set";
@@ -392,6 +411,13 @@ int copyFacade(Editor& ed, const Thing& from, const std::vector<Thing>& to) {
         o.v.set(m.first, m.second);
         o.was.set(m.first, now.at(m.first));
       }
+    }
+    // (lane B, 2.4.0: a member it had and has no more – its walls' own facades – is written as none)
+    for (const auto& m : now.object) {
+      if (after.has(m.first) || m.second.isNull()) continue;
+      any = true;
+      o.v.set(m.first, Json());
+      o.was.set(m.first, m.second);
     }
     if (!any) continue;
     step.ops.push_back(std::move(o));

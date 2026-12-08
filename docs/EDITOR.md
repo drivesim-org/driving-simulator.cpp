@@ -478,7 +478,8 @@ writes what the game then has: the chunks `applyNet` changed, each changed tile 
 meshes and the meshes made anew appended (a parking area's paint into the paint), the collision rings without deleted
 buildings, the cars' walls, the rasters; the planner's values of the changed roads as a net diff; in the manifest
 (`"bake"`) the roads changed and gone, the counts of roads and junctions with the part, the patches it holds. Operations
-the stage cannot bake – buildings changed beyond deleting, collision shapes and switches, rails, stops, lines, services,
+the stage cannot bake – buildings with facade details, imported pictures or a collision switch (2.4.0 bakes the
+other changed and new buildings: docs/BAKE.md), collision shapes and switches, rails, stops, lines, services,
 the far view, content, world rules, `hide`, areas' rules asked by place, and whatever the applier did not apply – stay in
 an overlay patch `<id>-rest` beside the part. Every bake is proven before it is written: the map with the patches as the
 overlay and the map with the part (and the rest) are compared (`proveBake`). Not as designed: content ops are not copied
@@ -949,6 +950,45 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
     the storeys), a door with steps, balconies, and **shop fronts**: "Shop front", a tap on a wall → a glazed front
     on the ground storey (4 m × 2.6 m, width and height in the inspector), kept beside the door; the storey's windows
     there give way (`shop` = wall, middle, width, height).
+  *2.4.0 (lane B, finishing B1 and B2 – `src/editor/tools/building_roof.{h,cpp}`, `src/editor/tools/facade.{h,cpp}`,
+  `src/ui/editor/facade.{h,cpp}`; tests `editor_roofs_walls_test`, `bake_buildings_test`, `game_editor_roofs_walls_test`
+  (real map)):*
+  - **Roof forms** (`roofForms`): beside the map's flat, gable and hipped roofs – which stay the map's own
+    `gen::extrude`, so that a house changed only in its size looks as the map's build makes it – **half-hipped**
+    (`halfhip`: the gable to 0.6 of the height, then a short hip), **pent** (`pent`: one plane, the high wall up to
+    it; `dir` 0 … 3 – the ridge's two ways, each with the high side on either side; "Turn the ridge" goes round all
+    four), **mansard** (a steep lower part to 0.7 of the height at about 68°, then a low hipped top) and **pyramid**
+    (one plane from each side to the point above the middle). The four-cornered ones are the lowest of a few planes over
+    the outline's own frame (s along the ridge, t across): the planes meet in their ridges and hips by themselves, the
+    walls go up to the roof's line along them (`roofLine`, also what the wall view draws above the eaves); a pyramid
+    stands on any convex outline (`roofFits`). A roof is no higher than its form allows (`roofLimit`: the map's 0.39 of
+    the width for the gabled ones, 0.6 of it for a pent roof). The house's inspector has the seven forms (one the
+    outline cannot have is shown paler and says why), the roof's height for every pitched form, and the **eaves**
+    (`ov`: 0 … 1.5 m, a quarter of a metre a step): the roof grown by them on every side, boards under them and an
+    edge (`setOverhang`). A new house can have any of the forms ("Add" → "New house"). Members: `roof` takes the new
+    names, `ov` is written only where there are eaves (an older record stays as it was).
+  - **The wall view** (`wallView`, `tapWall`, the inspector's section "Wall view"): one wall of the house drawn flat in
+    metres (CSS boxes in a box of the wall's proportions: the wall in its colour, the gable cut to the roof's line, the
+    storeys, every window, door with its steps, balcony and shop front as the house will have them – `wallLayout`, the
+    code that makes them). The wall is chosen with the arrows ("Wall 2 of 4") or by "Tap a wall" and a tap on the
+    house. A brush says what a tap on the drawing puts there: a **window** of its own (as large as the wall's windows by
+    rule, its middle where tapped), a **door** (1.0 × 2.1 m; as many steps as the wall's doors have), a **balcony** on
+    the storey tapped (with its door; not on the ground storey), a **shop front**, or **Remove** (what lies there goes –
+    a window of the row cannot go alone: fewer columns or storeys do that, and the view says so). What does not fit
+    (on the wall's ends, on a door, over the eaves) is not put and the view says so. The wall's windows by rule:
+    **columns** (as many as fit, or a number – 0 is a blank wall – spread evenly), the **storeys** that have them (from,
+    up to), their **width, height, sill**; the **steps** up to its doors; "As the building's rule" takes back what the
+    wall says of its own (and the building's one door, balcony or shop front on it). A party wall is drawn blank and
+    takes nothing. Member `fw`: `{"<wall>": {"win", "cols", "rows", "one", "doors", "balc", "shops"}}` (building.h) – a
+    wall named by its first corner's place in the outline, places in wall metres; every change one step, a `set` of
+    `fw` (and of `door`/`balc`/`shop` where the building's own goes). All of it is laid out by one function
+    (`wallLayout`): doors first, then shop fronts beside them, balconies storey by storey, the wall's own windows, then
+    the rule's windows wherever nothing else is – nothing overlaps, nothing leaves the wall, on every wall of every
+    size (`editor_roofs_walls_test` tries 2 000 of them). "Copy this facade onto the others" (B5) takes the walls' own
+    facades along, at the same share of each wall's length.
+  - **Baked** (`fs_bake`): a building changed or new is baked into the tile (docs/BAKE.md) – unless it has facade
+    details, pictures or a collision switch (the tile's own `fdet` is not drawn by the game yet): then all its
+    operations stay in the rest patch.
   Not yet: the measured facade details (`fdet`) of a changed building of the map (the game does not draw them:
   `buildFacadeDetail` is called nowhere), a model's real roof shape (a building made anew is the map's extrusion of
   its outline – a complicated LoD2 roof becomes a gable, hip or flat roof), the cut of an outline against buildings
@@ -2226,8 +2266,8 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **R5 Terrain** ✔ (5.8 "As built (R5)") | brushes, mountain, ramps, roads keep/follow, raster ops and sections; the ground sunk under a road, the validator's finding | M–L | F2 | 2.3.0 |
 | **R6 Validation** ✔ (4.8 "As built (R6)") | the findings table of 4.8 with fixes, "fix all on this road" | M | R2, R3 | 2.3.0 |
 | **T1 Bake tool, stage 1** ✔ (3.5 "As built (T1)", docs/BAKE.md) | `fs_bake`: attributes, lists, rasters, masks, regenerated roads → a modified part; the port **reads** modified parts (the 2.2-list item "version picker / map parts" in its minimal form). Built: `world/mappart` (tar, manifest, `PartFiles`, net diff, the choice), `editor/bake` (`BakeWorld`, `bakedTile`, `bake`, `proveBake`), `tools/dev/fs_bake`; tests `mappart_test`, `bake_test`, `bake_realmap_test` (CI) | L | R1, S5 | 2.3.0 |
-| **B1 Buildings** | pick by ring, move/rotate/scale with facades re-laid, delete, colours/styles, roof types and forms, new house from a footprint on the picture | L | F, `worldgen/buildings` | 2.4.0 |
-| **B2 Facades** | wall view: windows (grid, sizes), doors, steps, balconies, shop fronts | M–L | B1 | 2.4.0 |
+| **B1 Buildings** ✔ (4.8 "Buildings made anew", with "2.4.0") | pick by ring, move/rotate/scale with facades re-laid, delete, colours/styles, roof types and forms, new house from a footprint on the picture | L | F, `worldgen/buildings` | 2.4.0 |
+| **B2 Facades** ✔ (4.8 "Buildings made anew", "2.4.0": the wall view) | wall view: windows (grid, sizes), doors, steps, balconies, shop fronts | M–L | B1 | 2.4.0 |
 | **B3 Collision** ✔ (5.8 "As built (B3)") | Collision layer, per-object on/off, add/delete shapes | S–M | F | 2.4.0 → 2.3.0 |
 | **B4 Assets** ✔ (5.4 "As built (B4)"; lane G) | `.glb` loader, texture import, licences, library, place / replace model and texture, stamps, Poly Haven (link + import; API panel if allowed – it is: built) | L | F | 2.4.0 → 2.3.0 |
 | **B5 Patterns** ✔ (4.8 "Patterns (B5)") | fill area, mirror, copy cross-section / facade to selection, named stamps | M | S3 | 2.4.0 → 2.3.0 |
