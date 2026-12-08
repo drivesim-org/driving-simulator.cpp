@@ -126,6 +126,16 @@ int main() {
       const dom::El badge = ui.querySelector(".ed-findings .ed-badge");
       CHECK(badge, "the bar's button has a number");
       if (badge) std::printf("the bar says %s\n", badge.textContent().c_str());
+      // (a tap opens the panel, a second tap shuts it – as the bar's other buttons do)
+      dom::El btn = ui.querySelector(".ed-findings");
+      CHECK(btn, "the bar's Findings button");
+      if (btn) btn.click();
+      for (int i = 0; i < 3; i++) picture();
+      CHECK(game.editorShell->openedPanel() == "findings", "a tap opens the findings");
+      btn = ui.querySelector(".ed-findings");
+      if (btn) btn.click();
+      for (int i = 0; i < 3; i++) picture();
+      CHECK(game.editorShell->openedPanel().empty(), "a second tap shuts them");
     }
 
     // --- one finding near the car, with a sure fix of a road's or a sign's – fixed through its card ---
