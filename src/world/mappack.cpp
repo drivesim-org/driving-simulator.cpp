@@ -134,6 +134,9 @@ Task<std::shared_ptr<const Bytes>> MapPack::piece(int n) {
 }
 
 Task<std::optional<Bytes>> MapPack::file(std::string path) {
+  // (the answer comes with a later turn of the host's loop, as the browser's store answers – whoever asked goes on first;
+  //  the map's loader counts on that – world/mapfiles.h)
+  co_await plat::sleep(0);
   auto it = index_.find(path);
   if (it == index_.end()) co_return std::nullopt;
   const double o = it->second.first, n = it->second.second;
