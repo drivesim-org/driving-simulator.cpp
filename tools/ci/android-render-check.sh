@@ -41,6 +41,55 @@ adb shell settings put global hide_error_dialogs 1
 adb shell svc power stayon true
 adb shell wm dismiss-keyguard 2>/dev/null || adb shell input keyevent 82
 [ -n "${NETCHECK:-}" ] && adb shell setprop debug.drivesim.netcheck 1
+# (2.4) The emulator's own apps' "… isn't responding" / "… keeps stopping" dialogs.  The emulator runner presses
+# a key (82, the menu) the moment the emulator has booted; when the launcher has no focused window yet (a busy
+# boot), Android waits for one and then raises an ANR of the launcher – up to 20 s later, after this script has
+# begun, even after the game has started.  hide_error_dialogs (above) is read at the next configuration change
+# only, so the dialog came anyway: it stayed over the game and held the input focus (dumpsys window: the
+# launcher's), the game had lost the focus (paused at once) – run 48142587117, both attempts.  Such a dialog is
+# not the game's: the app it belongs to is stopped (its dialogs go with its process).  An ANR of our own app is
+# never touched – crashed() counts it.
+foreign_dialogs() {   # the packages whose error dialogs are shown (not ours)
+  adb shell dumpsys window windows 2>/dev/null |
+    grep -oE "Window\{[0-9a-f]+ u[0-9]+ Application (Not Responding|Error): [A-Za-z0-9_.:]+\}" |
+    sed -E 's/.*: ([^}]+)\}$/\1/; s/:.*//' | grep -vx "$app" | sort -u
+}
+clear_foreign_dialogs() {   # the answer 0 when there was none
+  local pkgs p
+  pkgs="$(foreign_dialogs)"
+  [ -z "$pkgs" ] && return 0
+  for p in $pkgs; do
+    echo "android-render-check: \"$p isn't responding\" (or fell) – its dialog over the screen: $p stopped"
+    adb shell am force-stop "$p" 2>/dev/null
+  done
+  sleep 2
+  # (a process that cannot be stopped – a persistent one: its dialog's "Wait" tapped)
+  if [ -n "$(foreign_dialogs)" ]; then
+    local bounds
+    bounds="$(timeout 30 adb shell 'uiautomator dump /sdcard/fs-ui.xml >/dev/null 2>&1; cat /sdcard/fs-ui.xml' 2>/dev/null |
+      grep -oE 'resource-id="android:id/aerr_wait"[^>]*bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tail -4 | tr '\n' ' ')"
+    if [ -n "$bounds" ]; then
+      set -- $bounds
+      echo "android-render-check: … its \"Wait\" tapped"
+      adb shell input tap $(((${1} + ${3}) / 2)) $(((${2} + ${4}) / 2))
+      sleep 2
+    fi
+  fi
+  return 1
+}
+# Before the game starts: the screen settled – a window has the focus (the launcher's, so the key it waited
+# for is delivered) and no such dialog, twice in a row (at most 90 s).
+calm=0
+for i in $(seq 1 30); do
+  focus="$(adb shell dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus' || true)"
+  if clear_foreign_dialogs && case "$focus" in *"mCurrentFocus=Window{"*) true ;; *) false ;; esac; then
+    calm=$((calm + 1)); [ "$calm" -ge 2 ] && break
+  else
+    calm=0
+  fi
+  sleep 3
+done
+echo "android-render-check: before the start:$focus"
 script="tapif:.news .x-close;until:.st-go;shot:menu;tap:.st-go;state:drive;wait:30000;shot:shot;tap:.hud .nav;state:pause;until:.pause-resume;shot:pause"
 script="$script;tap:.pause-small|Settings;until:.settings-tabs;shot:settings;tap:.x-close;until:.pause-resume;tap:.pause-resume;state:drive;wait:4000;shot:back"
 script="$script;tap:.hud .nav;state:pause;until:.pause-quit;tap:.pause-quit;state:menu;until:.st-go;shot:menu-again;tap:.st-go;state:drive"
@@ -72,6 +121,8 @@ while [ $((SECONDS - start)) -lt $((minutes * 60)) ]; do
 #  the screen is turned sideways, the activity is made again and the game begins anew)
   if grep -qE "fahrsim *: fahrsim-sdl: the game did not start" "$out/logcat.txt"; then echo "android-render-check: the game did not start"; break; fi
   if ! adb shell pidof "$app" > /dev/null; then echo "android-render-check: the app is not running"; break; fi
+  # (a late dialog of the emulator's own apps – the launcher's ANR – taken away while it loads)
+  clear_foreign_dialogs
   # (a picture a minute while it loads – what it showed, if it never gets ready)
   if [ $(((SECONDS - start) / 60)) -ge "$shot" ]; then
     adb exec-out screencap -p > "$out/waiting-$shot.png" 2>/dev/null
@@ -112,7 +163,9 @@ if [ -n "$ready" ]; then
     focus="$(adb shell dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus' || true)"
     echo "android-render-check: focus: $focus"
     case "$focus" in *"$app"*) break ;; esac
-    adb shell input keyevent KEYCODE_BACK; sleep 10
+    # (a dialog of another app over the game: that app stopped; else – a panel of the system's – the back key)
+    if clear_foreign_dialogs; then adb shell input keyevent KEYCODE_BACK; fi
+    sleep 10
   done
   case "$focus" in *"$app"*) ;; *) echo "android-render-check: FAILED – the game's window does not have the focus"; status=1 ;; esac
   if take_shots 1 $((minutes * 60)); then

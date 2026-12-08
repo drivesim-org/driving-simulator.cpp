@@ -185,6 +185,12 @@ the property `debug.drivesim.netcheck`) and fails unless logcat says "net-check:
   logcat, waits 45 s more, takes `adb exec-out screencap -p`; fails on the picture, on a crash in
   logcat (Fatal signal, FATAL EXCEPTION, ANR, "gone: signal") or when the app is no longer running.
   Artifact `drivesim-<commit>-android-emulator-check`: screen.png, logcat.txt, check.json.
+  The game's window must hold the input focus.  The emulator's own apps' error dialogs are not the game's: the
+  runner's key 82 right after boot, while the launcher has no focused window yet, can end in "Pixel Launcher
+  isn't responding" up to 20 s later – over the game, holding the focus (2.4, run 48142587117, both attempts;
+  `hide_error_dialogs` only counts after a configuration change).  The check waits for a settled screen before
+  it starts the app and, before the start, while it loads and in the focus test, stops any other app whose
+  "isn't responding"/"keeps stopping" dialog is shown (its "Wait" tapped if it cannot be stopped).
 * **The menus, used** (2.4): both checks start the app with a scripted run (`--script`, above): the
   start menu ("What's new" first, closed, where it shows) → a tap on its start button → the drive → a tap on the street block (the pause menu) → its
   settings → back → resume → the drive again → the menu.  Pictures `menu`, `screen`/`shot` (the drive),
