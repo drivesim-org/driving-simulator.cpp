@@ -4,12 +4,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
+#include <string>
+#include <type_traits>
 
 #include "core/geom.h"
 #include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/building_roof.h"
 #include "world/grid.h"
 #include "world/tilefmt.h"
 
@@ -87,6 +91,71 @@ bool simple(const std::vector<double>& ring) {
 
 }  // namespace
 
+WallFacade wallFacadeOf(const Json& r) {
+  WallFacade f;
+  if (!r.isObject()) return f;
+  // (a list of items of `n` numbers each – at most 64)
+  const auto items = [&](const char* key, size_t n, auto& out) {
+    const Json& a = r.at(key);
+    if (!a.isArray()) return;
+    for (const Json& it : a.array) {
+      if (!it.isArray() || it.array.size() != n || out.size() >= 64) continue;
+      typename std::remove_reference_t<decltype(out)>::value_type q{};
+      bool ok = true;
+      for (size_t i = 0; i < n; i++) {
+        ok = ok && it.array[i].isNumber() && std::isfinite(it.array[i].number);
+        if (ok) q[i] = it.array[i].number;
+      }
+      if (ok) out.push_back(q);
+    }
+  };
+  const Json& win = r.at("win");
+  if (win.isArray() && win.array.size() == 4 && std::all_of(win.array.begin(), win.array.end(), [](const Json& x) { return x.isNumber(); }))
+    f.win = std::array<double, 4>{win.array[0].number, win.array[1].number, win.array[2].number, win.array[3].number};
+  if (r.at("cols").isNumber()) f.cols = std::clamp(static_cast<int>(r.at("cols").number), -1, 60);
+  const Json& rows = r.at("rows");
+  if (rows.isArray() && rows.array.size() == 2 && rows.array[0].isNumber() && rows.array[1].isNumber()) {
+    f.from = std::clamp(static_cast<int>(rows.array[0].number), 0, 60);
+    f.to = std::clamp(static_cast<int>(rows.array[1].number), -1, 60);
+  }
+  items("one", 4, f.one);
+  items("doors", 4, f.doors);
+  items("balc", 4, f.balc);
+  items("shops", 3, f.shops);
+  return f;
+}
+
+Json wallFacadeRecord(const WallFacade& f) {
+  Json j = Json::makeObject();
+  const auto list = [&](const char* key, const auto& items) {
+    if (items.empty()) return;
+    Json a = Json::makeArray();
+    for (const auto& q : items) {
+      Json one = Json::makeArray();
+      for (const double v : q) one.push(Json(r2(v)));
+      a.push(std::move(one));
+    }
+    j.set(key, std::move(a));
+  };
+  if (f.win) {
+    Json a = Json::makeArray();
+    for (const double v : *f.win) a.push(Json(r2(v)));
+    j.set("win", std::move(a));
+  }
+  if (f.cols >= 0) j.set("cols", Json(f.cols));
+  if (f.from != 0 || f.to >= 0) {
+    Json a = Json::makeArray();
+    a.push(Json(f.from));
+    a.push(Json(f.to));
+    j.set("rows", std::move(a));
+  }
+  list("one", f.one);
+  list("doors", f.doors);
+  list("balc", f.balc);
+  list("shops", f.shops);
+  return j;
+}
+
 void specMembers(BuildingSpec& s, const Json& v) {
   if (!v.isObject()) return;
   if (v.at("p").isArray() && v.at("p").array.size() >= 6) {
@@ -119,9 +188,24 @@ void specMembers(BuildingSpec& s, const Json& v) {
   if (v.at("r").isNumber()) s.r = std::clamp(v.at("r").number, 0.0, 30.0);
   if (v.at("roof").isString()) {
     const std::string& r = v.at("roof").str;
-    if (r == "flat" || r == "gable" || r == "hip") s.roof = r;
+    if (knownRoof(r)) s.roof = r;
   }
-  if (v.has("dir")) s.dir = v.at("dir").isNumber() ? static_cast<int>(v.at("dir").number) : -1;
+  if (v.has("dir")) s.dir = v.at("dir").isNumber() ? std::clamp(static_cast<int>(v.at("dir").number), -1, 3) : -1;
+  // (2.4.0: the eaves out over the walls; the facade wall by wall)
+  if (v.has("ov")) s.ov = v.at("ov").isNumber() ? std::clamp(v.at("ov").number, 0.0, 1.5) : 0;
+  if (v.has("fw")) {
+    s.fw.clear();
+    const Json& fw = v.at("fw");
+    if (fw.isObject())
+      for (const auto& entry : fw.object) {
+        const std::string key(entry.first);
+        char* end = nullptr;
+        const unsigned long wall = std::strtoul(key.c_str(), &end, 10);
+        if (key.empty() || !end || *end != 0 || wall > 4096) continue;
+        WallFacade f = wallFacadeOf(entry.second);
+        if (!f.empty()) s.fw[static_cast<size_t>(wall)] = std::move(f);
+      }
+  }
   if (v.at("st").isNumber()) s.st = static_cast<int>(v.at("st").number);
   if (v.has("rs")) s.rs = v.at("rs").isNumber() ? static_cast<int>(v.at("rs").number) : -1;
   if (v.at("wc").isString() && gen::rgbOf(v.at("wc").str)) s.wc = v.at("wc").str;
@@ -163,91 +247,147 @@ Json specRecord(const BuildingSpec& s) {
   if (!s.wt.empty()) j.set("wt", Json(s.wt));
   if (!s.rt.empty()) j.set("rt", Json(s.rt));
   if (!s.wt.empty() || !s.rt.empty()) j.set("tm", Json(r2(s.tm)));
+  // (2.4.0: only where there is any – a record of a building without stays as it was)
+  if (s.ov > 0) j.set("ov", Json(r2(s.ov)));
+  if (!s.fw.empty()) {
+    Json fw = Json::makeObject();
+    for (const auto& [wall, f] : s.fw)
+      if (!f.empty()) fw.set(std::to_string(wall), wallFacadeRecord(f));
+    if (!fw.object.empty()) j.set("fw", std::move(fw));
+  }
   return j;
 }
 
 std::array<double, 4> defaultWindows() { return {1.1, 1.3, 0.9, 1.4}; }
 
-gen::ObservedWall wallDetails(const BuildingSpec& spec, size_t wall, double L, double H) {
-  gen::ObservedWall w;
+gen::ObservedWall wallDetails(const BuildingSpec& spec, size_t wall, double L, double H) { return wallLayout(spec, wall, L, H).w; }
+
+WallLayout wallLayout(const BuildingSpec& spec, size_t wall, double L, double H) {
+  WallLayout out;
+  gen::ObservedWall& w = out.w;
   const size_t n = spec.p.size() / 2;
   const double STEP = 0.17, STOREY = 2.9, MARGIN = 0.5, CLEAR = 0.3;
-  // the door, raised by its steps; kept on the wall
-  std::array<double, 4> door{-1, -1, -1, -1};
-  if (spec.door && n && static_cast<size_t>(spec.door->at(0)) % n == wall) {
-    // (the door stays in the ground storey: under the next floor, with room for its frame – so as many steps as leave
-    // a door of 1.8 m below it, five at most)
-    const double top = std::min(STOREY - 0.2, H - 0.1);
-    const int steps = std::clamp(spec.steps, 0, static_cast<int>(std::floor((top - 1.8) / STEP + 1e-9)));
-    const double v0 = steps * STEP;
-    const double dw = std::clamp(spec.door->at(2), 0.7, std::max(0.7, L - 2 * 0.2));
-    const double dh = std::clamp(spec.door->at(3), 1.8, std::max(1.8, top - v0));
-    const double mid = std::clamp(spec.door->at(1) < 0 ? L / 2 : spec.door->at(1), dw / 2 + 0.2, std::max(dw / 2 + 0.2, L - dw / 2 - 0.2));
-    if (L >= dw + 0.4 && v0 + dh <= top + 1e-9) {
-      door = {mid - dw / 2, v0, mid + dw / 2, v0 + dh};
-      w.doors.push_back(door);
-    }
-  }
-  // (B2) the shop front: on the ground storey, kept on the wall and beside the door
-  std::array<double, 2> shop{-1, -1};
-  if (spec.shop && n && static_cast<size_t>(spec.shop->at(0)) % n == wall) {
-    const double top = std::min(STOREY - 0.2, H - 0.1);
-    const double sw = std::clamp(spec.shop->at(2), 1.0, std::max(1.0, L - 2 * 0.3));
-    const double v0 = 0.25, v1 = std::min(top, v0 + std::clamp(spec.shop->at(3), 1.2, 3.0));
-    const double mid = std::clamp(spec.shop->at(1) < 0 ? L / 2 : spec.shop->at(1), sw / 2 + 0.3, std::max(sw / 2 + 0.3, L - sw / 2 - 0.3));
-    double a = mid - sw / 2, b = mid + sw / 2;
-    if (door[0] >= 0 && b > door[0] - CLEAR && a < door[2] + CLEAR) {
-      // (the door stays: the shop front is the larger piece beside it)
-      const double left = door[0] - CLEAR - a, right = b - (door[2] + CLEAR);
-      if (left >= right) b = door[0] - CLEAR;
-      else a = door[2] + CLEAR;
-    }
-    if (b - a >= 1.0 && v1 - v0 >= 1.0 && L >= sw + 0.6 - 1e-9) {
-      w.shopfront.push_back({a, v0, b, v1});
-      shop = {a, b};
-    }
-  }
+  const auto here = [&](const std::optional<std::array<double, 4>>& q) { return q && n && static_cast<size_t>(std::max(0.0, q->at(0))) % n == wall; };
+  const auto fit = spec.fw.find(wall);
+  const WallFacade* f = fit != spec.fw.end() ? &fit->second : nullptr;
+  // (the ground storey's doors and shop fronts stay under the next floor, with room for their frames)
+  const double groundTop = std::min(STOREY - 0.2, H - 0.1);
   // the storeys below the eaves
   const int storeys = std::max(1, static_cast<int>(std::floor((H - 0.4) / STOREY + 0.2)));
-  // the balconies: on every storey above the ground, kept on the wall; the doors out to them (windows of their storey give way)
-  std::vector<std::array<double, 2>> balcU;
-  if (spec.balc && n && static_cast<size_t>(spec.balc->at(0)) % n == wall && storeys > 1) {
-    const double bw = std::clamp(spec.balc->at(2), 1.0, std::max(1.0, L - 2 * MARGIN));
-    const double depth = std::clamp(spec.balc->at(3), 0.6, 2.5);
-    const double mid = std::clamp(spec.balc->at(1) < 0 ? L / 2 : spec.balc->at(1), bw / 2 + MARGIN, std::max(bw / 2 + MARGIN, L - bw / 2 - MARGIN));
-    if (L >= bw + 2 * MARGIN)
-      for (int k = 1; k < storeys; k++) {
-        const double v = k * STOREY;
-        if (v + 2.2 > H) break;
-        w.balconies.push_back({mid - bw / 2, mid + bw / 2, v, depth});
-        // the door out onto it
-        w.doors.push_back({mid - 0.45, v + 0.02, mid + 0.45, v + 2.1});
-        balcU.push_back({mid - bw / 2, mid + bw / 2});
+  out.storeys = storeys;
+  // what is placed: windows give way to it (with room for its frame beside it), and nothing else may lie on it
+  std::vector<std::array<double, 4>> fixed;
+  const auto clash = [&](double a, double v0, double b, double v1, double clear) {
+    for (const auto& r : fixed)
+      if (b > r[0] - clear && a < r[2] + clear && v1 > r[1] && v0 < r[3]) return true;
+    return false;
+  };
+  // --- the doors, each raised by its steps; kept on the wall ---
+  const auto door = [&](double u, double dw0, double dh0, int steps0, const std::string& from) {
+    // (as many steps as leave a door of 1.8 m below the next floor)
+    const int most = std::max(0, static_cast<int>(std::floor((groundTop - 1.8) / STEP + 1e-9)));
+    const int steps = std::clamp(steps0, 0, most);
+    const double v0 = steps * STEP;
+    const double dw = std::clamp(dw0, 0.7, std::max(0.7, L - 2 * 0.2));
+    const double dh = std::clamp(dh0, 1.8, std::max(1.8, groundTop - v0));
+    const double mid = std::clamp(u < 0 ? L / 2 : u, dw / 2 + 0.2, std::max(dw / 2 + 0.2, L - dw / 2 - 0.2));
+    if (L < dw + 0.4 || v0 + dh > groundTop + 1e-9) return;
+    const std::array<double, 4> r{mid - dw / 2, v0, mid + dw / 2, v0 + dh};
+    if (clash(r[0], r[1], r[2], r[3], 0.1)) return;
+    w.doors.push_back(r);
+    out.steps.push_back(steps);
+    out.doorFrom.push_back(from);
+    fixed.push_back(r);
+  };
+  if (here(spec.door)) door(spec.door->at(1), spec.door->at(2), spec.door->at(3), spec.steps, "door");
+  if (f)
+    for (size_t i = 0; i < f->doors.size(); i++) door(f->doors[i][0], f->doors[i][1], f->doors[i][2], static_cast<int>(f->doors[i][3]), "doors:" + std::to_string(i));
+  // --- the shop fronts: on the ground storey, kept on the wall and beside the doors ---
+  const auto shop = [&](double u, double sw0, double sh, const std::string& from) {
+    const double sw = std::clamp(sw0, 1.0, std::max(1.0, L - 2 * 0.3));
+    const double v0 = 0.25, v1 = std::min(groundTop, v0 + std::clamp(sh, 1.2, 3.0));
+    const double mid = std::clamp(u < 0 ? L / 2 : u, sw / 2 + 0.3, std::max(sw / 2 + 0.3, L - sw / 2 - 0.3));
+    double a = mid - sw / 2, b = mid + sw / 2;
+    for (const auto& d : w.doors)
+      if (b > d[0] - CLEAR && a < d[2] + CLEAR) {
+        // (the door stays: the shop front is the larger piece beside it)
+        const double left = d[0] - CLEAR - a, right = b - (d[2] + CLEAR);
+        if (left >= right) b = d[0] - CLEAR;
+        else a = d[2] + CLEAR;
       }
-  }
-  // the windows: whole columns, centred; on each storey whose window fits under the next floor and under the eaves
-  const std::array<double, 4> win = spec.win ? *spec.win : defaultWindows();
+    if (b - a < 1.0 || v1 - v0 < 1.0 || L < sw + 0.6 - 1e-9 || clash(a, v0, b, v1, 0.1)) return;
+    w.shopfront.push_back({a, v0, b, v1});
+    out.shopFrom.push_back(from);
+    fixed.push_back({a, v0, b, v1});
+  };
+  if (here(spec.shop)) shop(spec.shop->at(1), spec.shop->at(2), spec.shop->at(3), "shop");
+  if (f)
+    for (size_t i = 0; i < f->shops.size(); i++) shop(f->shops[i][0], f->shops[i][1], f->shops[i][2], "shops:" + std::to_string(i));
+  // --- the balconies, each with the door out onto it (the windows of its storey give way) ---
+  std::vector<std::array<double, 4>> slabs;
+  const auto balcony = [&](double u, int storey, double bw0, double depth0, const std::string& from) {
+    const double bw = std::clamp(bw0, 1.0, std::max(1.0, L - 2 * MARGIN));
+    const double depth = std::clamp(depth0, 0.6, 2.5);
+    const double mid = std::clamp(u < 0 ? L / 2 : u, bw / 2 + MARGIN, std::max(bw / 2 + MARGIN, L - bw / 2 - MARGIN));
+    const double v = storey * STOREY;
+    if (storey < 1 || storey >= storeys || v + 2.2 > H || L < bw + 2 * MARGIN) return false;
+    for (const auto& sl : slabs)
+      if (std::abs(sl[2] - v) < 1e-6 && mid + bw / 2 > sl[0] && mid - bw / 2 < sl[1]) return false;
+    const std::array<double, 4> d{mid - 0.45, v + 0.02, mid + 0.45, v + 2.1};
+    if (clash(d[0], d[1], d[2], d[3], 0.1)) return false;
+    w.balconies.push_back({mid - bw / 2, mid + bw / 2, v, depth});
+    slabs.push_back({mid - bw / 2, mid + bw / 2, v, depth});
+    out.balcFrom.push_back(from);
+    w.doors.push_back(d);
+    out.steps.push_back(0);
+    out.doorFrom.push_back("balc");
+    fixed.push_back(d);
+    return true;
+  };
+  if (here(spec.balc))
+    for (int k = 1; k < storeys; k++)
+      if (!balcony(spec.balc->at(1), k, spec.balc->at(2), spec.balc->at(3), "balc") && k * STOREY + 2.2 > H) break;
+  if (f)
+    for (size_t i = 0; i < f->balc.size(); i++) balcony(f->balc[i][0], static_cast<int>(f->balc[i][1]), f->balc[i][2], f->balc[i][3], "balc:" + std::to_string(i));
+  // --- windows of the wall's own: where they are said, kept on the wall, not on anything placed ---
+  if (f)
+    for (size_t i = 0; i < f->one.size(); i++) {
+      const double ww = std::clamp(f->one[i][2], 0.3, 4.0), wh = std::clamp(f->one[i][3], 0.3, 3.0);
+      if (L < ww + 0.4 || H - 0.2 - wh < 0.3) continue;
+      const double a = std::clamp(f->one[i][0] - ww / 2, 0.2, L - 0.2 - ww), v0 = std::clamp(f->one[i][1], 0.3, H - 0.2 - wh);
+      if (clash(a, v0, a + ww, v0 + wh, 0.1)) continue;
+      w.windows.push_back({a, v0, a + ww, v0 + wh});
+      out.winFrom.push_back("one:" + std::to_string(i));
+      fixed.push_back({a, v0, a + ww, v0 + wh});
+    }
+  // --- the windows by rule: whole columns, centred; on each storey whose window fits under the next floor and the eaves ---
+  const std::array<double, 4> win = f && f->win ? *f->win : spec.win ? *spec.win : defaultWindows();
   const double ww = std::clamp(win[0], 0.4, 4.0), wh = std::clamp(win[1], 0.4, 2.4), sill = std::clamp(win[2], 0.2, 2.0), gap = std::clamp(win[3], 0.3, 6.0);
-  const int cols = static_cast<int>(std::floor((L - 2 * MARGIN + gap) / (ww + gap)));
+  int cols = static_cast<int>(std::floor((L - 2 * MARGIN + gap) / (ww + gap)));
+  double step = ww + gap;
+  if (f && f->cols >= 0) {
+    // (so many columns, as far apart as the wall gives – no closer than 0.3 m, no nearer its ends than half a metre)
+    cols = f->cols;
+    while (cols > 0 && cols * ww + (cols - 1) * 0.3 > L - 2 * MARGIN + 1e-9) cols--;
+    step = cols > 1 ? std::min(ww + (L - 2 * MARGIN - cols * ww) / (cols - 1), L / cols) : 0;
+  }
+  const int first = f ? f->from : 0, last = f && f->to >= 0 ? std::min(f->to, storeys - 1) : storeys - 1;
   if (cols >= 1) {
-    const double row = cols * ww + (cols - 1) * gap;
+    const double row = cols * ww + (cols - 1) * (step - ww);
     const double u0 = (L - row) / 2;
-    for (int k = 0; k < storeys; k++) {
+    for (int k = std::max(0, first); k <= last; k++) {
       const double v0 = k * STOREY + sill, v1 = v0 + wh;
       if (v1 > std::min((k + 1) * STOREY - 0.2, H - 0.2)) continue;
       for (int c = 0; c < cols; c++) {
-        const double a = u0 + c * (ww + gap), b = a + ww;
-        // (none where a door is, with room for its frame; none behind a balcony's door)
-        if (door[0] >= 0 && k == 0 && b > door[0] - CLEAR && a < door[2] + CLEAR) continue;
-        if (shop[0] >= 0 && k == 0 && b > shop[0] - CLEAR && a < shop[1] + CLEAR) continue;
-        bool behind = false;
-        for (const auto& bu : balcU) behind = behind || (k >= 1 && b > (bu[0] + bu[1]) / 2 - 0.45 - CLEAR && a < (bu[0] + bu[1]) / 2 + 0.45 + CLEAR);
-        if (behind) continue;
+        const double a = u0 + c * step, b = a + ww;
+        // (none where a door, a shop front, a balcony's door or a window of the wall's own is, with room for its frame)
+        if (clash(a, v0, b, v1, CLEAR)) continue;
         w.windows.push_back({a, v0, b, v1});
+        out.winFrom.push_back("");
       }
     }
   }
-  return w;
+  return out;
 }
 
 std::vector<double> plainRing(std::vector<double> ring) {
@@ -480,11 +620,12 @@ bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x,
   o.wall = spec.h;
   o.ridge = spec.roof == "flat" ? 0 : spec.r;
   o.roof = spec.roof == "gable" ? gen::RoofShape::gable : spec.roof == "hip" ? gen::RoofShape::hip : gen::RoofShape::flat;
+  // (2.4.0: a pent roof's way is one of four – the map's roofs take the ridge's two)
   o.style = spec.st;
   o.wallCol = gen::rgbOf(spec.wc).value_or(gen::RGB{233, 225, 207});
   if (!spec.rc.empty()) o.roofCol = gen::rgbOf(spec.rc);
   if (spec.rs >= 0) o.roofStyle = spec.rs;
-  if (spec.dir == 0 || spec.dir == 1) o.ridgeAxis = spec.dir;
+  if (spec.dir >= 0 && spec.dir <= 3) o.ridgeAxis = spec.roof == "pent" ? spec.dir : spec.dir % 2;
   double cx = 0, cz = 0;
   for (size_t i = 0; i + 1 < ring.size(); i += 2) {
     cx += ring[i];
@@ -496,7 +637,8 @@ bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x,
   gen::BuildingStats stats;
   gen::BldgTile& tile = ts.at(cx / static_cast<double>(corners), cz / static_cast<double>(corners));
   const size_t first = tile.bldg.count();
-  gen::extrude(ts, ring, o, stats);
+  // (the map's mesher for the map's roofs; the others, and eaves out over the walls: building_roof.h)
+  raiseBuilding(ts, ring, o, spec.roof, spec.ov, stats);
   const size_t n = ring.size() / 2;
   // the walls that stand against a neighbour: blank – no window grid of the shader's (style + 16), no details
   const std::vector<bool> party = partyWalls(ring, others);
@@ -526,12 +668,14 @@ bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x,
     const double L = std::hypot(B[0] - A[0], B[1] - A[1]);
     if (L < 0.3 || party[i]) continue;
     const double nx = -(B[1] - A[1]) / L, nz = (B[0] - A[0]) / L;
-    const gen::ObservedWall w = wallDetails(spec, i, L, spec.h);
+    const WallLayout lay = wallLayout(spec, i, L, spec.h);
+    const gen::ObservedWall& w = lay.w;
     gen::emitWallDetail(tile.fdet, w, A, B, nx, nz, base, base + spec.h, o.wallCol);
-    // the steps up to the door: slabs out from the wall, the highest at the door
-    const int steps = w.doors.empty() ? 0 : static_cast<int>(std::lround(w.doors[0][1] / 0.17));
-    if (!w.doors.empty() && spec.door && static_cast<size_t>(spec.door->at(0)) % n == i && steps > 0) {
-      const auto& d = w.doors[0];
+    // the steps up to each door that has them: slabs out from the wall, the highest at the door
+    for (size_t di = 0; di < w.doors.size() && di < lay.steps.size(); di++) {
+      const int steps = lay.steps[di];
+      if (steps <= 0) continue;
+      const auto& d = w.doors[di];
       const double tx = (B[0] - A[0]) / L, tz = (B[1] - A[1]) / L;
       const std::vector<double> stone{172, 170, 164};
       for (int k = 0; k < steps; k++) {
@@ -1079,29 +1223,34 @@ bool moveCorner(Editor& ed, size_t corner, double x, double z) {
 bool canPitch(const BuildingSpec& spec) { return spec.p.size() == 8; }
 
 int ridgeAxisOf(const BuildingSpec& spec) {
-  if (spec.roof == "flat" || spec.r <= 0 || !canPitch(spec)) return -1;
-  if (spec.dir == 0 || spec.dir == 1) return spec.dir;
+  if (spec.roof == "flat" || spec.roof == "pyramid" || spec.r <= 0 || !roofFits(spec.p, spec.roof)) return -1;
+  if (spec.roof == "pent" && spec.dir >= 0 && spec.dir <= 3) return spec.dir;
+  if (spec.dir >= 0 && spec.dir <= 3) return spec.dir % 2;
   const std::vector<double>& r = spec.p;
   return std::hypot(r[2] - r[0], r[3] - r[1]) >= std::hypot(r[4] - r[2], r[5] - r[3]) ? 0 : 1;
 }
 
 bool setRoofForm(Editor& ed, const std::string& form) {
   const std::optional<BuildingSpec> s = buildingNow(ed);
-  if (!s || (form != "flat" && form != "gable" && form != "hip") || (form != "flat" && !canPitch(*s))) return false;
+  if (!s || !knownRoof(form) || !roofFits(s->p, form)) return false;
   Json m = Json::makeObject();
   m.set("roof", Json(form));
-  if (form != "flat" && s->r < 0.5) {
-    // (as high as the map's build makes a ridge of a footprint: 3.5 m, on a narrow house less – extrude: 0.39 of its width)
-    const std::vector<double>& r = s->p;
-    const double narrow = std::min(std::hypot(r[2] - r[0], r[3] - r[1]), std::hypot(r[4] - r[2], r[5] - r[3]));
-    m.set("r", Json(r2(std::min(3.5, 0.5 * narrow * 0.78))));
+  if (form != "flat") {
+    // (as high as the map's build makes a ridge of a footprint: 3.5 m, on a narrow house less – no higher than the form allows)
+    const int axis = s->dir >= 0 ? s->dir % 2 : -1;
+    const double most = roofLimit(s->p, form, axis);
+    if (s->r < 0.5) m.set("r", Json(r2(std::min(3.5, most))));
+    else if (s->r > most) m.set("r", Json(r2(most)));
     // (tiles on a roof that was flat)
     if (s->rs == BS_ROOF_FLAT || s->rs < 0) {
+      const std::vector<double>& r = s->p;
       m.set("rs", Json(static_cast<int>(BS_ROOF_TILES)));
       const gen::RGB c = gen::paletteRoof("tile", gen::buildingSeed(r[0], r[1]));
       m.set("rc", Json(hexOf(c[0], c[1], c[2])));
     }
   }
+  // (a pent roof's ways are four, the others' two)
+  if (form != "pent" && s->dir >= 2) m.set("dir", Json(s->dir % 2));
   return changeBuilding(ed, m, "ed.step.roof");
 }
 
@@ -1111,7 +1260,17 @@ bool turnRidge(Editor& ed) {
   const int now = ridgeAxisOf(*s);
   if (now < 0) return false;
   Json m = Json::makeObject();
-  m.set("dir", Json(1 - now));
+  m.set("dir", Json(s->roof == "pent" ? (now + 1) % 4 : 1 - now));
+  return changeBuilding(ed, m, "ed.step.roof");
+}
+
+bool setOverhang(Editor& ed, double ov) {
+  const std::optional<BuildingSpec> s = buildingNow(ed);
+  if (!s) return false;
+  Json m = Json::makeObject();
+  const double v = r2(std::clamp(ov, 0.0, 1.5));
+  if (std::abs(v - s->ov) < 1e-9) return false;
+  m.set("ov", v > 0 ? Json(v) : Json());
   return changeBuilding(ed, m, "ed.step.roof");
 }
 
@@ -1238,11 +1397,10 @@ bool addBuilding(Editor& ed, const std::vector<double>& outline, int storeys, co
   const gen::RGB wc = gen::paletteWall(BS_WALL_HOUSE, seed);
   s.wc = hexOf(wc[0], wc[1], wc[2]);
   s.st = BS_WALL_HOUSE;
-  const bool pitched = (roof == "gable" || roof == "hip") && canPitch(s);
+  const bool pitched = roof != "flat" && knownRoof(roof) && roofFits(p, roof);
   s.roof = pitched ? roof : "flat";
   if (pitched) {
-    const double narrow = std::min(std::hypot(p[2] - p[0], p[3] - p[1]), std::hypot(p[4] - p[2], p[5] - p[3]));
-    s.r = r2(std::min(3.5, 0.5 * narrow * 0.78));
+    s.r = r2(std::min(3.5, roofLimit(p, roof, -1)));
     s.rs = BS_ROOF_TILES;
     const gen::RGB rc = gen::paletteRoof("tile", seed + 7);
     s.rc = hexOf(rc[0], rc[1], rc[2]);

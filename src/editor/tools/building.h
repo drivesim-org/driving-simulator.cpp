@@ -20,6 +20,14 @@
  *   wc, rc the walls' and the roof's colour ("#rrggbb"; no rc: by the roof's style, as the map's build picks it)
  *   wt, rt (B4) an imported picture on the walls / on the roof (an asset's id, patch/assets.h; none: the map's look)
  *   tm     (B4) how many metres of wall or roof one picture covers
+ *   ov     (2.4.0) how far the eaves reach out over the walls (m; none: 0, as the map's)
+ *   fw     (B2, 2.4.0) the facade wall by wall: {"<wall>": {"win": [w, h, sill, gap], "cols": n, "rows": [first, last],
+ *          "one": [[u, v, w, h] …], "doors": [[u, w, h, steps] …], "balc": [[u, storey, w, depth] …],
+ *          "shops": [[u, w, h] …]}} – a wall is named by its first corner's place in `p`, u is the middle along it
+ *          from that corner, v up from its foot (WallFacade)
+ *
+ * `roof` is one of editor/tools/building_roof.h `roofForms()`: the map's flat, gable and hip roofs, and half-hipped,
+ * pent, mansard and pyramid roofs; `dir` 2 and 3 are a pent roof's two ways with its high side across.
  *
  * What a building is before any `set` names a member is measured from the baked triangles of its
  * outline (`measureBuilding`); the editor writes every member with the first change, so a patch says
@@ -30,6 +38,7 @@
 
 #include <array>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -44,12 +53,39 @@ namespace fs::ed {
 
 class Editor;
 
+/**
+ * (B2, 2.4.0) One wall's facade as it is drawn in the wall view – what the building's rule (`win`) and its one door,
+ * balcony and shop front (`door`, `balc`, `shop`) do not say: windows by a rule of this wall's own, how many columns
+ * and which storeys have them, windows of their own, more doors (with steps), balconies storey by storey, shop
+ * fronts.  Places are in wall metres: u the middle along the wall from its first corner, v up from its foot.
+ */
+struct WallFacade {
+  /** windows by rule on this wall: width, height, sill, gap (none: the building's) */
+  std::optional<std::array<double, 4>> win;
+  /** columns of windows (-1: as many as fit by the gap; 0: none – a blank wall) */
+  int cols = -1;
+  /** the storeys that have windows: the first (0 the ground storey) and the last (-1: up to the eaves) */
+  int from = 0;
+  int to = -1;
+  /** windows of their own: u, v (the sill above the foot), width, height */
+  std::vector<std::array<double, 4>> one;
+  /** doors: u, width, height, steps (0 … 6) */
+  std::vector<std::array<double, 4>> doors;
+  /** balconies: u, storey (1 …), width, depth */
+  std::vector<std::array<double, 4>> balc;
+  /** shop fronts on the ground storey: u, width, height */
+  std::vector<std::array<double, 3>> shops;
+  bool empty() const { return !win && cols < 0 && from == 0 && to < 0 && one.empty() && doors.empty() && balc.empty() && shops.empty(); }
+  /** does it have anything drawn as geometry (then the shader's window grid is not drawn on the building) */
+  bool detailed() const { return win || cols >= 0 || from != 0 || to >= 0 || !one.empty() || !doors.empty() || !balc.empty() || !shops.empty(); }
+};
+
 struct BuildingSpec {
   /** the outline: x, z, … counter-clockwise */
   std::vector<double> p;
   double h = 6;
   double r = 0;
-  /** 'flat' | 'gable' | 'hip' */
+  /** 'flat' | 'gable' | 'hip' | 'halfhip' | 'pent' | 'mansard' | 'pyramid' (building_roof.h) */
   std::string roof = "flat";
   int dir = -1;
   int st = 0;
@@ -73,8 +109,17 @@ struct BuildingSpec {
   std::string wt;
   std::string rt;
   double tm = 3;
+  // --- 2.4.0 ---
+  /** the eaves out over the walls (m) */
+  double ov = 0;
+  /** (B2) the facade wall by wall (by the wall's first corner's place in `p`) */
+  std::map<size_t, WallFacade> fw;
   /** does the facade have geometry of its own (then the shader draws no window grid on its walls) */
-  bool detailed() const { return win || door || balc || shop; }
+  bool detailed() const {
+    bool any = win || door || balc || shop;
+    for (const auto& w : fw) any = any || w.second.detailed();
+    return any;
+  }
 };
 
 /** the windows a facade has by rule when it has none said but a door or a balcony: 1.1 × 1.3 m, sill 0.9 m, 1.4 m apart */
@@ -87,6 +132,23 @@ std::array<double, 4> defaultWindows();
  * overlaps another or is cut by the wall's ends or the eaves; the door, raised by its steps; the balconies.
  */
 gen::ObservedWall wallDetails(const BuildingSpec& spec, size_t wall, double length, double height);
+
+/** (B2) a wall's details laid out, and what each is: which item of the spec it comes from (for the wall view's taps) */
+struct WallLayout {
+  gen::ObservedWall w;
+  /** per door of `w.doors`: its steps, and where it comes from: 'door' (the building's), 'doors:<i>' (the wall's), 'balc' (a balcony's door) */
+  std::vector<int> steps;
+  std::vector<std::string> doorFrom;
+  /** per window: '' by rule (the grid), 'one:<i>' one of the wall's own */
+  std::vector<std::string> winFrom;
+  /** per balcony: 'balc' (the building's) or 'balc:<i>' */
+  std::vector<std::string> balcFrom;
+  /** per shop front: 'shop' or 'shops:<i>' */
+  std::vector<std::string> shopFrom;
+  /** the storeys below the eaves */
+  int storeys = 1;
+};
+WallLayout wallLayout(const BuildingSpec& spec, size_t wall, double length, double height);
 
 /**
  * The walls of an outline that stand against another building (a terraced house's party walls): wall i (from corner i
@@ -101,6 +163,10 @@ std::vector<bool> partyWalls(const std::vector<double>& p, const std::vector<std
  * the neighbour's wall instead of standing in it.  Empty: less than half of it would be left.
  */
 std::vector<double> clipToNeighbours(const std::vector<double>& p, const std::vector<std::vector<double>>& others);
+
+/** (B2) one wall's facade from its record in `fw`, and back (only what is not the default) */
+WallFacade wallFacadeOf(const Json& record);
+Json wallFacadeRecord(const WallFacade& f);
 
 /** The members of a record (a `set`'s `v`) over a spec: what the record says replaces what the spec had. */
 void specMembers(BuildingSpec& spec, const Json& v);
@@ -197,12 +263,17 @@ bool moveCorner(Editor& ed, size_t corner, double x, double z);
 // --- the roof (B1) ---
 /** Can the outline have a pitched roof?  The map's mesher raises gable and hip roofs on four corners only. */
 bool canPitch(const BuildingSpec& spec);
-/** along which side of the outline the ridge runs now: 0 its first, 1 its second (-1: no ridge) */
+/** along which side of the outline the ridge runs now: 0 its first, 1 its second; a pent roof 0 … 3 (-1: no ridge – flat, a pyramid) */
 int ridgeAxisOf(const BuildingSpec& spec);
-/** the roof's form ('flat' | 'gable' | 'hip'); a pitched one gets a ridge as the map's build gives it if it has none */
+/**
+ * The roof's form (building_roof.h `roofForms`); a pitched one gets a ridge as the map's build gives it if it has
+ * none (no higher than the form allows: `roofLimit`).  False: the outline cannot have it (`roofFits`).
+ */
 bool setRoofForm(Editor& ed, const std::string& form);
-/** the ridge turned to run along the other pair of sides */
+/** the ridge turned to run along the other pair of sides (a pent roof: its high side a quarter round) */
 bool turnRidge(Editor& ed);
+/** (2.4.0) the eaves out over the walls: `ov` metres (0 … 1.5) */
+bool setOverhang(Editor& ed, double ov);
 
 // --- the facade (B1, item 4) ---
 /** the wall of the outline nearest a place (its first corner's place) and how far along it the place is (m); false: no outline */

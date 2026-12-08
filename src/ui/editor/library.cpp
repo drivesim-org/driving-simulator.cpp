@@ -9,6 +9,8 @@
 #include "editor/schema.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/building.h"
+#include "editor/tools/building_roof.h"
+#include "editor/tools/facade.h"
 #include "editor/tools/pattern.h"
 #include "game/spawnplace.h"
 #include "render/props.h"
@@ -93,6 +95,7 @@ std::string ThingsUi::hint() const {
   if (tool == "door") return shell_.phrase("ed.hint.door");
   if (tool == "balcony") return shell_.phrase("ed.hint.balcony");
   if (tool == "shop") return shell_.phrase("ed.hint.shop");
+  if (tool == "wall") return shell_.phrase("ed.hint.wall");
   if (tool == "house") return shell_.phrase(house.size() >= 6 ? "ed.hint.houseMore" : "ed.hint.house");
   return std::string();
 }
@@ -296,8 +299,9 @@ void ThingsUi::drawTool(const dom::El& panel) {
     panel.append(st);
     const dom::El roofs = el("div", "ed-choices");
     roofs.dataset("set", "roof");
-    for (const char* form : {"flat", "gable", "hip"}) {
-      const dom::El b = shell_.makeButton(std::string("ed-choice") + (houseRoof == form ? " on" : ""), shell_.phrase(std::string("ed.roof.") + form), "", [this, form] {
+    // (2.4.0: every roof the editor makes – a form the outline cannot have comes out flat, as a house of five corners did)
+    for (const std::string& form : roofForms()) {
+      const dom::El b = shell_.makeButton(std::string("ed-choice") + (houseRoof == form ? " on" : ""), shell_.phrase("ed.roof." + form), "", [this, form] {
         houseRoof = form;
         shell_.refresh();
       });
@@ -866,6 +870,12 @@ void ThingsUi::tapAt(double cx, double cy) {
     // (B1: on the selected building's wall nearest the tap – once)
     tool.clear();
     if (!(which == "door" ? placeDoor(ed, g[0], g[2]) : which == "shop" ? placeShop(ed, g[0], g[2]) : placeBalcony(ed, g[0], g[2]))) shell_.refresh();
+  } else if (which == "wall") {
+    // (B2, 2.4.0: the wall of the selected building nearest the tap into the wall view – once)
+    tool.clear();
+    const long w = wallAt(ed, g[0], g[2]);
+    if (w >= 0) wall = w;
+    shell_.refresh();
   } else if (which == "house") {
     // (B1: a corner of the new house – at the right angle to the last side where it is near it)
     const std::array<double, 2> c = snapCorner(house, g[0], g[2]);
