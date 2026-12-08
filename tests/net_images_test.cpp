@@ -409,7 +409,10 @@ int main() {
     open();
     assert(pumpUntil([&] { return static_cast<bool>(on.viewer); }));
     // (a public picture straight from the server's address – the page's <img> loads it; the native page loads none)
-    assert(root.querySelector(".net-viewer .net-viewer-photo").get("src") == "https://srv.test/api/v1/images/1/file");
+    const dom::El photo = root.querySelector(".net-viewer .net-viewer-photo");
+    assert(photo);
+    std::printf("    the viewer shows %s\n", photo.getAttribute("src").c_str());
+    assert(photo.getAttribute("src") == "https://srv.test/api/v1/images/1/file");
     assert(root.querySelector(".net-viewer .btn.warn") && "the own picture can be deleted");
     on.viewer->close();
     assert(!root.querySelector(".net-viewer"));
