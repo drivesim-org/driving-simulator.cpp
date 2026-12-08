@@ -95,8 +95,11 @@ Not yet:
   (ui/sdlhud).  The game starts straight into a drive (`--start=…`); everything that needs a
   click on the page's menus cannot be reached.
 * Speech (spoken instructions) is silent: the native host has no speech synthesis.
-* The network is the `curl` program on the desktop (Java's HttpURLConnection on Android), asked on
-  up to four threads of its own: the picture goes on while a region's tiles download.
+* The network is the `curl` program on Linux and macOS, WinHTTP on Windows (2.4: no console flashing up,
+  no curl.exe needed), Java's HttpURLConnection on Android – asked on up to four threads of its own: the
+  picture goes on while a region's tiles download.  The WebSocket (playing together, `wss://` to the
+  official server) works on every platform since 2.4 – each with the system's TLS
+  (`src/platform/native/netstream.h`); `--net-check[=URL]` checks both (HTTPS and `wss://`) and ends.
 * No region is guessed from the IP address (the first start in the browser does that).
 * Pointer lock, fullscreen, vibration, tilt steering, geolocation: not wired.
 * Only the touch controls' main part is painted: the page's "⋯" sheet (lights, wipers, horn,
@@ -132,7 +135,10 @@ Every build is started once on the runner and its picture checked by `tools/ci/c
 colour on more than 70 %), the sky (top middle) differs from the ground (lower middle), and the HUD's
 street block is painted top left (a dark panel with light writing).  The map comes **over the
 network**, as on a player's machine: `https://drivesim.org/map/` when it answers, else the 1.7.7
-site's (no test map is bundled – a network failure on the runner fails the check).
+site's (no test map is bundled – a network failure on the runner fails the check).  Each desktop job also runs its package once with `--net-check` (step "Network (HTTPS, wss://)": `GET
+https://drivesim.org/api/v1/info`, and a guest at a made-up session of `wss://drivesim.org/api/v1/ws` – the server
+opens, says `bye`, closes); the emulator job has the app check the same before the game starts (`NETCHECK=1`:
+the property `debug.drivesim.netcheck`) and fails unless logcat says "net-check: passed".
 
 * **Android** (`android.yml`, job "emulator"): the x86_64 APK in an Android 14 emulator (API 34,
   google_apis, pixel_6: 2400 × 1080, KVM, `-gpu swiftshader_indirect` – OpenGL ES 3 in software),

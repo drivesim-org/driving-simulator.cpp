@@ -175,16 +175,23 @@ together" in the pause menu, the admin panel); wired in `game_online.cpp`, `game
 official https://drivesim.org, `none` none).
 
 How it talks to the server:
-- **HTTP**: `plat::fetch` as before – the browser's fetch; natively the `curl` program (desktop) or Java (Android).
+- **HTTP**: `plat::fetch` as before – the browser's fetch; natively the `curl` program (Linux, macOS), WinHTTP
+  (Windows, since 2.4) or Java (Android).
   (2.4: the native `curl` fetch sends a request's body now – until 2.3 a POST/PUT/PATCH went out empty natively, so the
   server's JSON requests and the map reports failed there.)
 - **WebSocket** (`src/platform/websocket.h`): in the browser its own `WebSocket` (`library_websocket.js`) – players see
   each other drive in the browser build.  Natively (the SDL apps, the tests) the protocol is spoken by the game itself
-  (`platform/native/websocket_native.cpp`, RFC 6455 on a thread of its own): `ws://` on Linux, macOS and Android;
-  **`wss://` (the official server) only where the system lends OpenSSL 3 (`libssl.so.3`: Linux desktops)** – not on
-  Android, macOS or Windows yet (a session there is not reached: tried again a few times, then "the connection was
-  lost"); Windows has no native socket at all yet.  The native apps have no DOM panels either (native menus are another lane): there the panels
-  are not reachable yet.
+  (`platform/native/websocket_native.cpp`, RFC 6455 on a thread of its own) over a byte stream – plain `ws://` a
+  socket of its own; **`wss://` (the official server) with the system's TLS on every platform** (2.4, lane w:
+  `platform/native/netstream.h`): Linux the system's OpenSSL 3 (`libssl.so.3`, borrowed at run time), macOS
+  Network.framework (`tls_apple.cpp`), Android Java's `SSLSocket` through JNI with the platform's trust store and
+  `HostnameVerifier` (`platform/sdl/android_tls.cpp`); Windows speaks the whole WebSocket through WinHTTP
+  (`net_windows.cpp`, `ws://` and `wss://`), and its HTTP requests too (`winhttpFetch` in place of curl.exe).
+  Certificates are checked everywhere (chain and host name), nothing loosens it.  Proven in CI on each platform:
+  `fahrsim-sdl --net-check` (desktop.yml, step "Network (HTTPS, wss://)"; android.yml's emulator with
+  `NETCHECK=1`) – `GET https://drivesim.org/api/v1/info` and a guest at a made-up session of the official
+  WebSocket (open, `bye` not_found, close 4404).
+- The native apps have no DOM panels either (native menus are another lane): there the panels are not reachable yet.
 - The players' photos (`net/images.ts`: upload, the map layer, the viewer, the reality view's server pictures) come
   with the reality view's picture viewer and EXIF reader (lane r): not in this lane.
 - (deviation) `netBeforeStart` waits for the server only when there is a token to sign in with – the official server

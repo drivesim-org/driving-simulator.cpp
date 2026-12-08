@@ -6,9 +6,9 @@
  * Two hosts implement it:
  *  - the browser (platform/web/websocket_web.cpp + library_websocket.js): `new WebSocket(url)`;
  *  - this machine and the apps (platform/native/websocket_native.cpp): the protocol (RFC 6455) spoken
- *    over a socket of its own on a thread of its own – `ws://` everywhere but Windows, `wss://` (TLS)
- *    where the system has OpenSSL 3 to lend (libssl.so.3: Linux); elsewhere a `wss://` address
- *    closes at once with code 1006 and onerror (docs/STATUS.md "Playing together").
+ *    over a socket of its own on a thread of its own – `wss://` with the system's TLS (2.4, lane w:
+ *    platform/native/netstream.h – OpenSSL 3 on Linux, Network.framework on macOS, Java's on Android);
+ *    on Windows WinHTTP's WebSocket (net_windows.cpp).
  *
  * Every callback comes on the game's thread, from the host's loop (as the browser's events do).
  * The socket keeps itself alive while it is open: dropping the last pointer does not close it
