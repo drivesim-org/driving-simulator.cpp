@@ -236,7 +236,11 @@ int main() {
     drain();
     assert(fake.asked.size() == before + 4);
     cache.want(9.4, 51.25, 9.5, 51.35, 3000);
+    cache.want(9.4, 51.25, 9.5, 51.35, 3500);  // (2 under way: nothing more meanwhile)
+    drain();
+    assert(fake.asked.size() == before + 6);
     cache.want(9.4, 51.25, 9.5, 51.35, 4000);
+    drain();
     cache.want(9.4, 51.25, 9.5, 51.35, 5000);
     drain();
     assert(fake.asked.size() == before + 9);
