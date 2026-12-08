@@ -238,6 +238,7 @@ int main(int argc, char** argv) {
     plat::native::setViewport(390, 844, 1);
     pageview::layoutNow(390, 844);
     const dom::Rect pr = panel.getBoundingClientRect();
+    std::printf("  the menu's panel: %.1f %.1f %.1f × %.1f\n", pr.left, pr.top, pr.width, pr.height);
     // the panel in the middle of the phone, inside it with the overlay's 16 px
     assert(pr.left >= 15.5 && pr.right() <= 390 - 15.5 && pr.top > 0 && pr.bottom() < 844);
     const dom::Rect gr = go.getBoundingClientRect();

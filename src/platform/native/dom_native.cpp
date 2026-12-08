@@ -487,7 +487,8 @@ void before(int h, int other) {
 }
 void remove(int h) { detach(h); }
 void clear(int h) {
-  tree::touch();
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   Node* n = node(h);
   if (!n) return;
   std::vector<int> kids = n->kids;
@@ -504,7 +505,8 @@ void replaceWith(int h, int other) {
 }
 
 void setStr(int h, const char* prop, const char* value) {
-  tree::touch();
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   Node* n = node(h);
   if (!n) return;
   std::string p = prop;
@@ -526,7 +528,8 @@ void setNum(int h, const char* prop, double value) {
   setStr(h, prop, buf);
 }
 void setBool(int h, const char* prop, bool value) {
-  tree::touch();
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   Node* n = node(h);
   if (!n) return;
   if (value) n->props[prop] = "1";
@@ -569,7 +572,8 @@ bool getBool(int h, const char* prop) {
 }
 
 void setAttr(int h, const char* name, const char* value) {
-  tree::touch();
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   if (Node* n = node(h)) n->attrs[name] = value;
 }
 bool hasAttr(int h, const char* name) {
@@ -583,11 +587,13 @@ std::string getAttr(int h, const char* name) {
   return it == n->attrs.end() ? "" : it->second;
 }
 void removeAttr(int h, const char* name) {
-  tree::touch();
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   if (Node* n = node(h)) n->attrs.erase(name);
 }
 void setStyle(int h, const char* prop, const char* value) {
-  tree::touch();
+  // (what is not in the page does not change what it shows)
+  if (connected(h)) tree::touch();
   Node* n = node(h);
   if (!n) return;
   std::string k = cssName(prop);
@@ -614,7 +620,7 @@ bool classOp(int h, const char* name, int op) {
   bool has = hasClass(*n, name);
   if (op == 3) return has;
   bool want = op == 1 ? true : op == 0 ? false : !has;
-  if (want != has) tree::touch();
+  if (want != has && connected(h)) tree::touch();
   if (want && !has) n->classes.push_back(name);
   if (!want && has) {
     for (size_t i = 0; i < n->classes.size(); i++)

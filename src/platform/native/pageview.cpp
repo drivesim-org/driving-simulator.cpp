@@ -132,6 +132,9 @@ struct View {
   Canvas measureCanvas;
   Ctx2D measureCtx;
   std::string measureFont;
+  // what it costs (said in the log now and then: the page is laid out and painted on the game's thread)
+  double layoutMs = 0, paintMs = 0, toldAt = 0;
+  int layouts = 0, paints = 0;
 };
 
 View& view() {
@@ -355,6 +358,7 @@ void extent(Box& b) {
 
 void rebuild(int W, int H) {
   View& v = view();
+  const double started = plat::nowMs();
   readSheets();
   Viewport vp;
   vp.width = W;
@@ -413,6 +417,8 @@ void rebuild(int W, int H) {
   v.builtW = W;
   v.builtH = H;
   v.builtDirty = v.dirty;
+  v.layoutMs += plat::nowMs() - started;
+  v.layouts++;
 }
 
 bool fresh(int W, int H) {
@@ -1201,6 +1207,8 @@ void install(const dom::El& viewEl, const std::string& siteBase) {
   v.siteBase = siteBase;
   if (!v.siteBase.empty() && v.siteBase.back() != '/') v.siteBase += '/';
   v.sheetsRead = false;
+  v.testSheets = false;
+  v.builtW = 0;
   v.dirty++;
   sdlOverlayHook = [] {
     const Picture p = paint(static_cast<int>(std::lround(plat::innerWidth())), static_cast<int>(std::lround(plat::innerHeight())), std::clamp(plat::devicePixelRatio(), 1.0, 2.0));
@@ -1267,6 +1275,7 @@ Picture paint(int width, int height, double ratio) {
   }
   if (key == v.paintedKey && !v.pixels.empty()) return Picture{v.pixels.data(), pw, ph, v.picVersion};
   v.paintedCanvases.clear();
+  const double started = plat::nowMs();
   if (!v.g.handle() || v.canvas.width() != pw || v.canvas.height() != ph) {
     if (!v.g.handle()) v.canvas = Canvas(pw, ph);
     v.canvas.width(pw);
@@ -1293,6 +1302,16 @@ Picture paint(int width, int height, double ratio) {
   for (int c : v.paintedCanvases) key += "," + std::to_string(canvasNative::version(Canvas(dom::El::of(c)).getContext2D()));
   v.paintedKey = key;
   v.picVersion++;
+  v.paintMs += plat::nowMs() - started;
+  v.paints++;
+  if (started - v.toldAt > 30000) {
+    if (v.toldAt > 0 && v.paints > 0)
+      std::printf("pageview: %d layouts (%.1f ms each), %d pictures (%.1f ms each) in the last %.0f s\n", v.layouts, v.layouts ? v.layoutMs / v.layouts : 0.0, v.paints,
+                  v.paintMs / v.paints, (started - v.toldAt) / 1000);
+    v.toldAt = started;
+    v.layoutMs = v.paintMs = 0;
+    v.layouts = v.paints = 0;
+  }
   return Picture{v.pixels.data(), w, h, v.picVersion};
 }
 
