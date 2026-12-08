@@ -27,6 +27,7 @@
 #include "game/game.h"
 #include "game/nav.h"
 #include "game/vehicles.h"
+#include "sim/collision.h"
 #include "sim/rules.h"
 #include "game/releases.h"
 #include "game/settings.h"
@@ -47,6 +48,8 @@
 #include "sim/pedestrians.h"
 #include "sim/traffic.h"
 #include "game/routeextra.h"
+#include "world/netindex.h"
+#include "world/routegraph.h"
 #include "game/serviceworld.h"
 #include "patch/content.h"
 #include "sim/roadevents.h"
@@ -196,6 +199,13 @@ void contentHooks(const std::shared_ptr<patch::PatchSet>& patches) {
   };
 }
 
+// --- 2.4, lane x (N1): the ways one can drive around on, anew when the planner's network changed – a road drawn
+// joins them (Drive there, the big map's places; NetIndex::main is the map's alone else, and shorter than the graph) ---
+static void editorMainAnew(Game& g, bool changed) {
+  if (changed && g.netIndex) g.netIndex->main = mainWays(g.netIndex->graph);
+}
+// --- 2.4, lane x: end ---
+
 // --- lane A (R2): roads patches took away, or made and no more, are shut in the route planner's network ---
 void editorCloseGone(Game& g) {
   if (!g.routeOverlay || !g.app.patches || !g.app.world) return;
@@ -214,7 +224,7 @@ void editorCloseGone(Game& g) {
         g.routeOverlay->closeEdge(id);
         any = true;
       }
-  if (any) g.routeOverlay->flush();
+  if (any) editorMainAnew(g, g.routeOverlay->flush());  // (2.4, lane x: and the main ways)
 }
 // --- lane A (R2): end ---
 
@@ -256,6 +266,15 @@ void makeEditor(Game& g) {
     host.author = [&g] { return g.settings.editorAuthor; };
     host.signalChanged = [&g](int controller) { g.editorSignalChanged(controller); };
     host.findMore = [&g](const patch::Ref& ref) { return railEditFind(g, ref); };  // (2.4, lane t)
+    // --- 2.4, lane x (N2): the walls of bridges and tunnels made anew – beside the tile's own, under a key of their own ---
+    host.roadWalls = [&g](const std::string& key, const std::vector<double>* walls) {
+      if (!g.collider) return;
+      g.collider->remove("regen " + key);
+      if (!walls) return;
+      const std::vector<float> f(walls->begin(), walls->end());
+      g.collider->add({.key = "regen " + key, .rings = nullptr, .ringCounts = nullptr, .ringSkip = nullptr, .segments = &f, .discs = {}});
+    };
+    // --- lane x: end ---
     g.editor = std::make_shared<ed::Editor>(std::move(host));
     g.editor->restore();
   }
@@ -1022,13 +1041,13 @@ void Game::editorNetReady() {
   // --- 2.3, T1: the roads a baked part took away are shut for the planner (world/mappart.h BakeInfo) ---
   if (app.map && app.map->part && !app.map->part->bake.gone.empty()) {
     for (const int id : app.map->part->bake.gone) routeOverlay->closeEdge(id);
-    routeOverlay->flush();
+    editorMainAnew(*this, routeOverlay->flush());  // (2.4, lane x: and the main ways)
   }
   // --- 2.3, T1: end ---
   if (!app.patches || app.patches->netTouched.empty() || !app.world || !lanes) return;
   for (const Edge* e : app.world->allEdges)
     if (app.patches->netTouched.count(e->id)) routeOverlay->follow(*lanes, *e);
-  routeOverlay->flush();
+  editorMainAnew(*this, routeOverlay->flush());  // (2.4, lane x: and the main ways)
   editorCloseGone(*this);  // (lane A, R2)
 }
 
@@ -1058,7 +1077,7 @@ void Game::editorRoadsCame(const WorldChange& c) {
   for (const Node* n : c.nodes)
     for (const Arm* arm : n->arms)
       if (patched(arm->edge->id)) routeOverlay->follow(*lanes, *arm->edge);
-  routeOverlay->flush();
+  editorMainAnew(*this, routeOverlay->flush());  // (2.4, lane x: and the main ways)
   // (lane A, R2: a chunk read with roads a patch took away – they are shut for the planner too)
   if (app.patches && !app.patches->netGone.empty()) editorCloseGone(*this);
 }
