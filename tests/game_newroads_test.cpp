@@ -2,7 +2,7 @@
 /**
  * New roads, a motorway, a bridge and a tunnel in the game, on the real map (docs/EDITOR.md 7.3 N1, N2; 2.4, lane x):
  *
- *  - in the editor, a motorway is drawn across the street nearest the car (it passes over it on a bridge with its
+ *  - in the editor, a motorway is drawn across a street near the car (the nearest with room beyond it) (it passes over it on a bridge with its
  *    headroom – two carriageways, the street not cut), a slip road from the street onto the carriageway that leads
  *    away from it (a merge; its signs: 330.1 where it leaves the street), a stretch of that carriageway after the
  *    merge made a bridge and its deck raised 3 m, a stretch after that made a tunnel and lowered 7 m under the ground
@@ -16,6 +16,8 @@
  * It needs every layer of the game (no "LINK" line) and a graphics context.  The map:
  * /home/user/driving-simulator/public/map – without it, nothing to test.
  */
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -23,6 +25,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "editor/editor.h"
@@ -112,12 +115,15 @@ int main() {
     for (int i = 0; i < 100; i++) picture();
     World& w = *game.app.world;
 
-    // --- the street nearest the car: two-way, of some standing, straight for 150 m ---
+    // --- a street near the car: two-way, of some standing, straight for 150 m – and room beyond it for a motorway ---
+    // (the motorway's way: across the street – of the ways within 40° of square to it, the one that runs furthest
+    // beyond it before it meets another road of the loaded map.  After the bridge over the street (its ramps ~150 m)
+    // the test needs 420 m of carriageway on the ground – a slip road joins it, a bridge and a tunnel are made of it –
+    // so the nearest street with 700 m of room that way is taken; where none has, the one with the most.)
     game.vehicle->getModelPosition(game.mpos.data());
     const double x0 = game.mpos[0], z0 = game.mpos[2];
-    const Edge* street = nullptr;
-    double best = 600;
-    w.edgesInBox(x0 - 600, z0 - 600, x0 + 600, z0 + 600, [&](Edge& e) {
+    std::vector<std::pair<double, const Edge*>> streets;
+    w.edgesInBox(x0 - 1200, z0 - 1200, x0 + 1200, z0 + 1200, [&](Edge& e) {
       if (e.tier < 2 || e.cls <= TRUNK_LINK || e.lanesF < 1 || e.lanesB < 1 || e.len < 150 || (e.flags & (EF_BRIDGE | EF_TUNNEL | EF_LINK | EF_MINOR_SERVICE | EF_ROUNDABOUT)) || e.access != ACCESS_YES || e.layer != 0) return;
       if (!e.a || !e.b || e.a->stub || e.b->stub) return;
       const double chord = std::hypot(e.b->x - e.a->x, e.b->z - e.a->z);
@@ -125,50 +131,59 @@ int main() {
       PolyProjection p;
       projectOnPolyline(e.pl, x0, z0, p);
       const double d = std::sqrt(p.d2);
-      if (d < best) {
-        best = d;
-        street = &e;
-      }
+      if (d < 1200) streets.emplace_back(d, &e);
     });
-    CHECK(street, "a straight street near the car");
-    if (!street) return 1;
-    const int streetId = street->id;
+    std::sort(streets.begin(), streets.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    CHECK(!streets.empty(), "a straight street near the car");
+    if (streets.empty()) return 1;
+    const Edge* street = nullptr;
+    double best = 0, free = -1, vx = 0, vz = 0;
     PolySample mid;
-    samplePolyline(street->pl, street->len / 2, mid);
-    // (the motorway's way: across the street – of the ways within 40° of square to it, the one that runs furthest
-    // beyond it before it meets another road of the loaded map)
-    double tx = mid.tx, tz = mid.tz;
-    double vx = tz, vz = -tx, free = -1;
-    for (const int side : {1, -1})
-      for (const double deg : {0.0, -20.0, 20.0, -40.0, 40.0}) {
-        const double a = deg * M_PI / 180;
-        const double cx = side * (tz * std::cos(a) - tx * std::sin(a)), cz = side * (-tx * std::cos(a) - tz * std::sin(a));
-        double first = 1500;
-        const double ax = mid.x + cx * 30, az = mid.z + cz * 30, bx = mid.x + cx * 1500, bz = mid.z + cz * 1500;
-        w.segmentsInBox(std::min(ax, bx), std::min(az, bz), std::max(ax, bx), std::max(az, bz), [&](Edge& e, int k) {
-          if (e.id == streetId || static_cast<size_t>(k) * 3 + 5 >= e.pl.pts.size()) return;
-          const double* q = &e.pl.pts[static_cast<size_t>(k) * 3];
-          const double rx = bx - ax, rz = bz - az, sx = q[3] - q[0], sz = q[5] - q[2];
-          const double den = rx * sz - rz * sx;
-          if (std::abs(den) < 1e-9) return;
-          const double t = ((q[0] - ax) * sz - (q[2] - az) * sx) / den, u = ((q[0] - ax) * rz - (q[2] - az) * rx) / den;
-          if (t >= 0 && t <= 1 && u >= 0 && u <= 1) first = std::min(first, 30 + t * 1470);
-        });
-        if (first > free) {
-          free = first;
-          vx = cx;
-          vz = cz;
+    for (const auto& [dist, cand] : streets) {
+      PolySample m;
+      samplePolyline(cand->pl, cand->len / 2, m);
+      const double tx = m.tx, tz = m.tz;
+      double cfree = -1, cvx = tz, cvz = -tx;
+      for (const int side : {1, -1})
+        for (const double deg : {0.0, -20.0, 20.0, -40.0, 40.0}) {
+          const double a = deg * M_PI / 180;
+          const double cx = side * (tz * std::cos(a) - tx * std::sin(a)), cz = side * (-tx * std::cos(a) - tz * std::sin(a));
+          double first = 1500;
+          const double ax = m.x + cx * 30, az = m.z + cz * 30, bx = m.x + cx * 1500, bz = m.z + cz * 1500;
+          w.segmentsInBox(std::min(ax, bx), std::min(az, bz), std::max(ax, bx), std::max(az, bz), [&](Edge& e, int k) {
+            if (&e == cand || static_cast<size_t>(k) * 3 + 5 >= e.pl.pts.size()) return;
+            const double* q = &e.pl.pts[static_cast<size_t>(k) * 3];
+            const double rx = bx - ax, rz = bz - az, sx = q[3] - q[0], sz = q[5] - q[2];
+            const double den = rx * sz - rz * sx;
+            if (std::abs(den) < 1e-9) return;
+            const double t = ((q[0] - ax) * sz - (q[2] - az) * sx) / den, u = ((q[0] - ax) * rz - (q[2] - az) * rx) / den;
+            if (t >= 0 && t <= 1 && u >= 0 && u <= 1) first = std::min(first, 30 + t * 1470);
+          });
+          if (first > cfree) {
+            cfree = first;
+            cvx = cx;
+            cvz = cz;
+          }
         }
+      if (cfree > free) {
+        street = cand;
+        best = dist;
+        free = cfree;
+        vx = cvx;
+        vz = cvz;
+        mid = m;
       }
+      if (free >= 700) break;
+    }
+    const int streetId = street->id;
     // (the street's course as the motorway sees it: to its right)
-    tx = -vz;
-    tz = vx;
+    const double tx = -vz, tz = vx;
     const double reach = std::min(1500.0, free - 25);
     std::printf("the motorway's way runs %.0f m beyond the street before it meets another road\n", free);
     std::printf("street %d (%s), %.0f m, %.0f m from the car; crossing at (%.1f, %.1f)\n", streetId, street->name.c_str(), street->len, best, mid.x, mid.z);
 
     // --- the editor: a motorway across it ---
-    game.enterEditor(x0, game.mpos[1], z0);
+    game.enterEditor(mid.x, mid.y, mid.z);  // (where the work is, as a player looks there)
     CHECK(game.state == "edit", "the editor is open (state %s)", game.state.c_str());
     if (game.state != "edit") return 1;
     ed::Editor& ed = *game.editor;
