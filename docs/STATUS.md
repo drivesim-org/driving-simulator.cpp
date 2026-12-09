@@ -345,6 +345,11 @@ Requests 5 and 6 of 2026-12-09 (docs/EDITOR.md 5.4 "As built (2.6.0, lane t)", 4
   files as presets and value by value, "no limit", "Reduce"; Poly Haven's categories, order, pages, resolution,
   favourites, "in this map", "import all shown"; an HDRI as the sky while editing; traffic and people go round a
   thing drawn with a model.
+- **Added the same day (requests 16, 17):** "Quick look" – tap one thing after another, a strip of choices at the
+  screen's edge, one tap puts it on, "the same for the street / the houses nearby / all like this"; the "Poly Haven
+  look" – one switch, the ground's materials everywhere drawn with nine Poly Haven textures fetched once and kept
+  on the device, stock per material until its texture is here.  The look covers the ground's mesh only: terrain,
+  buildings, trees, furniture stay stock; no switch in the game's own Settings screen.
 - **Not in:** the clipboard read by the game; a road's parking strip by itself; a road's picture following a changed
   centre line; the HDRI as light; KTX; played animations; measured (not estimated) memory.
 

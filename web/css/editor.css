@@ -522,3 +522,16 @@
 .ed-t26-surftool .ed-choices { flex-wrap: wrap; }
 .ed-t26-memory, .ed-t26-limits, .ed-t26-resnote { font-size: 13px; }
 /* --- lane t: end --- */
+/* --- 2.6 lane t: Quick look – the bar and its strip of choices; the look's credits --- */
+.ed-t26-dress { display: flex; flex-direction: column; gap: 6px; max-width: 100%; }
+.ed-t26-dress-head { gap: 6px; align-items: center; }
+.ed-t26-dress-what { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-t26-dress-parts { flex-wrap: wrap; }
+.ed-t26-dress-status { margin: 0; font-size: 13px; }
+.ed-t26-strip { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+.ed-btn.ed-t26-pick { flex: 0 0 72px; width: 72px; min-height: 88px; padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; }
+.ed-t26-pick img { width: 64px; height: 64px; border-radius: 6px; object-fit: cover; background: #e8ebee; }
+.ed-t26-pick span { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-t26-pick.ed-t26-theirs img { outline: 2px solid #3fb6ff; }
+.ed-t26-credits p { margin: 2px 0; font-size: 13px; }
+/* --- lane t: end --- */

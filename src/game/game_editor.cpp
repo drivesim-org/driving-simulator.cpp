@@ -597,11 +597,18 @@ void Game::enterEditor(double x, double y, double z) {
           if (editorShell) editorShell->say(words);
         };
         sh.assets = more->assets.get();
+        sh.phone = [] { return plat::matchMedia("(pointer: coarse)"); };
         more->surface = std::make_shared<ed::SurfaceUi>(std::move(sh));
       }
       // --- lane t: end ---
     }
     shell.more.push_back(ed::ShellMore{"asset", "ed.asset.title", [this] { editorShell->openPanel("assets"); }});
+    // --- 2.6 lane t (request 16): "Quick look" – tap one thing after another and give it its look; the camera stays ---
+    shell.more.push_back(ed::ShellMore{"brush", "ed.t26.dress.title", [this, more] {
+                                         more->surface->setDress(true);
+                                         if (editorShell) editorShell->openPanel("");
+                                       }});
+    // --- lane t: end ---
     shell.panels["assets"] = [more](const dom::El& into) { more->assets->panel(into); };
     // --- lane G: end ---
     shell.panels["stamps"] = [more](const dom::El& into) { more->patterns->panel(into); };
@@ -1230,6 +1237,7 @@ void Game::leaveEditor(const std::string& saved) {
     if (more->aerial) more->aerial->close();
     if (more->assets) more->assets->cancel();  // (lane G, B4)
     if (more->surface) more->surface->cancel();  // (2.6, lane t)
+    if (more->surface) more->surface->dress = false;
     // (2.6, lane t: an HDRI was the sky of the editing session only – the game's own sky again)
     if (more->skyDome) {
       if (app.sky.dome) app.sky.dome->remove(more->skyDome);

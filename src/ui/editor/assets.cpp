@@ -173,6 +173,32 @@ void AssetsUi::limitsPanel(const dom::El& into) {
     reset.dataset("act", "lim-reset");
     into.append(reset);
   }
+  // --- request 17: the Poly Haven look ---
+  {
+    into.append(el("h4", "", t("ed.t26.look.title")));
+    const bool on = lookOn();
+    const size_t have = lookHave(), total = lookTable().size();
+    const bool maps = skinmat::detailedChosen() ? skinmat::detailed() : !phone();
+    const dom::El sw = iconButton(std::string("ed-wide") + (on ? " on" : ""), on ? "tickOn" : "tickOff", t("ed.t26.look.toggle"), "", [this, on] { setLook(!on); });
+    sw.dataset("act", "look");
+    sw.disabled(lookBusy);
+    into.append(sw);
+    into.append(el("p", "ed-muted", t("ed.t26.look.about")));
+    if (have < total) into.append(el("p", on ? "ed-warn" : "ed-muted", t(on ? "ed.t26.look.missing" : "ed.t26.look.size", {{"size", sizeText(lookMissingBytes(maps))}, {"have", static_cast<double>(have)}, {"total", static_cast<double>(total)}})));
+    else into.append(el("p", "ed-muted", t("ed.t26.look.here", {{"total", static_cast<double>(total)}})));
+    if (!lookStatus.empty()) into.append(el("p", "ed-muted ed-t26-lookstatus", lookStatus));
+    if (on && have < total) {
+      const dom::El get = iconButton("ed-wide", "download", t("ed.t26.look.fetch"), "", [this] { fetchLook().detach(); });
+      get.dataset("act", "look-fetch");
+      get.disabled(lookBusy);
+      into.append(get);
+    }
+    // the credits: what is drawn with whose texture
+    const dom::El credits = el("div", "ed-t26-credits");
+    for (const LookEntry& e : lookTable()) credits.append(el("p", "ed-muted", t(e.what) + ": " + e.name + " – " + e.authors + (lookAsset(e).empty() ? "" : " ✓")));
+    credits.append(el("p", "ed-muted", t("ed.t26.look.credit")));
+    into.append(credits);
+  }
   // the detailed materials
   into.append(el("h4", "", t("ed.t26.detail.title")));
   const bool on = skinmat::detailed();
@@ -908,6 +934,32 @@ Task<void> AssetsUi::importAll() {
   }
   busy = false;
   status = t(left > 0 ? "ed.t26.ph.bulkLeft" : "ed.t26.ph.bulkDone", {{"n", static_cast<double>(kept)}, {"left", static_cast<double>(left)}});
+  again();
+}
+
+void AssetsUi::setLook(bool on) {
+  setLookOn(on);
+  lookStatus.clear();
+  again();
+  // (switched on: what is missing is fetched at once – the size was said beside the switch)
+  if (on && lookHave() < lookTable().size()) fetchLook().detach();
+}
+
+Task<void> AssetsUi::fetchLook() {
+  const std::weak_ptr<bool> alive = alive_;
+  if (lookBusy) co_return;
+  lookBusy = true;
+  lookStatus = t("ed.t26.look.fetching", {{"i", 0.0}, {"n", static_cast<double>(lookTable().size() - lookHave())}, {"name", ""}});
+  again();
+  const bool maps = skinmat::detailedChosen() ? skinmat::detailed() : !phone();
+  const size_t failed = co_await lookFetch(phone(), maps, [this, alive](size_t done, size_t total, const std::string& name) {
+    if (alive.expired()) return;
+    lookStatus = t("ed.t26.look.fetching", {{"i", static_cast<double>(done)}, {"n", static_cast<double>(total)}, {"name", name}});
+    again();
+  });
+  if (alive.expired()) co_return;
+  lookBusy = false;
+  lookStatus = failed > 0 ? t("ed.t26.look.failed", {{"n", static_cast<double>(failed)}}) : t("ed.t26.look.done");
   again();
 }
 

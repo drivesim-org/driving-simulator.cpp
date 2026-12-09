@@ -6,6 +6,10 @@
 
 #include "core/js.h"
 #include "editor/tools/asset.h"
+#include "editor/tools/baked.h"
+#include "editor/tools/object.h"
+#include "patch/arearules.h"
+#include "render/skinmat.h"
 #include "ui/editor/assets.h"
 #include "ui/editor/icons.h"
 
@@ -141,6 +145,7 @@ bool SurfaceUi::tapped(double x, double y, double z) {
 }
 
 void SurfaceUi::toolBar(const dom::El& into) {
+  if (dress && tool != "put") dressBar(into);
   if (tool != "put") return;
   Editor& ed = *host.editor;
   const patch::AssetMeta* m = patch::Assets::get().meta(asset);
@@ -193,5 +198,309 @@ void SurfaceUi::toolBar(const dom::El& into) {
   bar.append(less, el("output", "", jsNumberText(std::round(square)) + " m"), more, no);
   into.append(bar);
 }
+
+// --- 2.6 lane t (request 16): "Quick look" ---
+
+namespace {
+
+inline constexpr const char* RECENT_KEY = "fahrsim2.editor.dress.recent";
+
+}  // namespace
+
+void SurfaceUi::setDress(bool on) {
+  dress = on;
+  dressStatus.clear();
+  dressSteps = 0;
+  if (on) cancel();
+  again();
+}
+
+std::vector<std::string> SurfaceUi::dressRecent() const {
+  std::vector<std::string> out;
+  const std::optional<std::string> text = plat::localStorage().getItem(RECENT_KEY);
+  Json j;
+  if (!text || !Json::parse(*text, j) || !j.isArray()) return out;
+  for (const Json& e : j.array)
+    if (e.isString() && patch::Assets::get().meta(e.str) && out.size() < 12) out.push_back(e.str);
+  return out;
+}
+
+void SurfaceUi::remember(const std::string& asset) {
+  std::vector<std::string> all = dressRecent();
+  std::erase(all, asset);
+  all.insert(all.begin(), asset);
+  if (all.size() > 12) all.resize(12);
+  Json j = Json::makeArray();
+  for (const std::string& a : all) j.push(Json(a));
+  plat::localStorage().setItem(RECENT_KEY, j.stringify());
+  dressLast = asset;
+}
+
+std::vector<std::string> SurfaceUi::dressParts(const Thing& thing) const {
+  if (!thing.editable()) return {};
+  if (thing.kind == "building") return {"walls", "roof"};
+  if (thing.kind == "tree") return {"model"};
+  if (thing.kind == "object") return {"model"};
+  std::vector<std::string> parts = surfaceParts(*host.editor, thing);
+  // (the mode's choices: the single surfaces – "everything" is the inspector's)
+  std::erase_if(parts, [](const std::string& p) { return p == "all" || p == "both"; });
+  return parts;
+}
+
+std::pair<std::string, std::string> SurfaceUi::dressQuery(const Thing& thing, const std::string& part) const {
+  if (part == "model") {
+    if (thing.kind == "tree") return {"models", "tree"};
+    const std::string k = thing.record.at("k").asStr();
+    return {"models", k == "lamp" ? "lamp" : k == "bench" ? "bench" : k == "bin" ? "bin" : k == "bollard" ? "bollard" : k == "bus_stop" ? "bench" : "street"};
+  }
+  if (part == "walls") return {"textures", "wall"};
+  if (part == "roof") return {"textures", "roof"};
+  if (part == "road") return {"textures", "asphalt"};
+  if (part == "walk") return {"textures", "pavement"};
+  if (part == "kerb") return {"textures", "concrete"};
+  if (part == "verge") return {"textures", "grass"};
+  return {"textures", "ground"};
+}
+
+bool SurfaceUi::dressApply(const Thing& thing, const std::string& part, const std::string& asset) {
+  Editor& ed = *host.editor;
+  const patch::AssetMeta* m = patch::Assets::get().meta(asset);
+  if (!m) return false;
+  bool ok = false;
+  int steps = 1;
+  if (part == "model") {
+    if (m->kind != "model") return false;
+    if (thing.kind == "tree") {
+      // a tree becomes a thing drawn with the model, where it stood
+      ed.select(thing);
+      if (!ed.remove()) return false;
+      ok = placeModel(ed, asset, thing.x, thing.z);
+      steps = ok ? 2 : 1;
+      if (!ok) ed.undo();
+    } else ok = setModel(ed, {thing}, asset);
+  } else if (m->kind != "texture") {
+    return false;
+  } else if (part == "walls" || part == "roof") {
+    ed.select(thing);
+    ok = setBuildingPicture(ed, part == "roof", asset);
+  } else {
+    ok = setSurface(ed, thing, part, asset);
+  }
+  if (ok) {
+    dressSteps = steps;
+    remember(asset);
+  }
+  return ok;
+}
+
+int SurfaceUi::dressAll(const Thing& thing, const std::string& part, const std::string& asset) {
+  Editor& ed = *host.editor;
+  std::vector<Thing> like;
+  if (thing.kind == "edge") {
+    // the whole street of its name (to the next junctions where it has none)
+    ed.select(thing);
+    ed.selectConnected(true);
+    like = ed.all();
+  } else if (thing.kind == "building") {
+    // the houses within 80 m
+    const PickWorld w = ed.world();
+    if (w.tiles)
+      for (const auto& [key, tile] : w.tiles->tiles)
+        for (size_t i = 0; i < buildingCount(*tile) && like.size() < 200; i++) {
+          double mx = 0, mz = 0;
+          const std::vector<double> ring = buildingRing(*tile, i);
+          if (ring.size() < 6) continue;
+          patch::ringMiddle(ring, mx, mz);
+          if (std::hypot(mx - thing.x, mz - thing.z) > 80) continue;
+          Thing t = buildingThing(*tile, i, mx, thing.y, mz);
+          if (t.editable()) like.push_back(std::move(t));
+        }
+  } else {
+    like = thingsLike(ed.world(), thing);
+  }
+  int n = 0, steps = 0;
+  for (const Thing& t : like) {
+    if (!dressApply(t, part, asset)) continue;
+    n++;
+    steps += dressSteps;
+  }
+  dressSteps = steps;
+  ed.select(thing);
+  return n;
+}
+
+Task<void> SurfaceUi::dressOffers(std::string type, std::string words) {
+  const std::weak_ptr<bool> alive = alive_;
+  const std::string key = type + "/" + words;
+  if (dressHits.count(key) || dressBusy == key) co_return;
+  dressBusy = key;
+  PolyQuery q;
+  q.type = type;
+  q.words = words;
+  q.per = 10;
+  PolyPage page = co_await polyBrowse(q);
+  if (alive.expired()) co_return;
+  if (dressBusy == key) dressBusy.clear();
+  // (no answer: asked again with the next tap – not kept as "nothing")
+  if (page.why != "ed.ph.offline") dressHits[key] = std::move(page.hits);
+  else dressStatus = t("ed.ph.offline");
+  again();
+}
+
+Task<void> SurfaceUi::dressImport(Thing thing, std::string part, std::string type, std::string slug, bool all) {
+  const std::weak_ptr<bool> alive = alive_;
+  const bool phone = host.phone && host.phone();
+  // (one of theirs that is in the library already: no second download)
+  std::string asset;
+  for (const patch::AssetMeta& m : patch::Assets::get().mine())
+    if (m.from == "polyhaven:" + slug && patch::Assets::get().bytes(m.id)) asset = m.id;
+  if (asset.empty()) {
+    dressBusy = "import";
+    dressStatus = t("ed.ph.downloading", {{"name", polyName(slug)}});
+    again();
+    PolyOptions how;
+    how.phone = phone;
+    how.res = "1k";
+    how.maps = skinmat::detailedChosen() ? skinmat::detailed() : !phone;
+    PolySet set = co_await polyImportSet(slug, type, how);
+    if (alive.expired()) co_return;
+    dressBusy.clear();
+    if (!set.main.ok() || set.main.bytes.empty()) {
+      dressStatus = t(set.main.why.empty() ? "ed.ph.offline" : set.main.why);
+      again();
+      co_return;
+    }
+    for (Imported& m : set.maps) {
+      if (!m.ok() || m.bytes.empty()) continue;
+      const std::optional<patch::AssetMeta> map = patch::Assets::get().keep(m.meta, m.bytes, phone);
+      if (map) (m.meta.role == "nor" ? set.main.meta.nor : set.main.meta.arm) = map->id;
+    }
+    std::string why;
+    const std::optional<patch::AssetMeta> kept = patch::Assets::get().keep(set.main.meta, set.main.bytes, phone, &why);
+    if (!kept) {
+      dressStatus = t(why.empty() ? "ed.asset.why.big" : why);
+      again();
+      co_return;
+    }
+    asset = kept->id;
+  }
+  const int n = all ? dressAll(thing, part, asset) : (dressApply(thing, part, asset) ? 1 : 0);
+  dressStatus = n > 0 ? t("ed.t26.dress.done", {{"n", static_cast<double>(n)}}) : t("ed.t26.surf.not");
+  again();
+}
+
+void SurfaceUi::dressBar(const dom::El& into) {
+  Editor& ed = *host.editor;
+  const dom::El bar = el("div", "ed-toolbar ed-t26-dress");
+  const dom::El head = el("div", "ed-row ed-t26-dress-head");
+  const std::optional<Thing> thing = ed.selected;
+  const std::vector<std::string> parts = thing ? dressParts(*thing) : std::vector<std::string>();
+  head.append(el("span", "ed-t26-dress-what", parts.empty() ? t("ed.t26.dress.tap") : thing->label.empty() ? t("ed.t26.dress.this") : thing->label));
+  const dom::El undo = iconButton("ed-step", "undo", "", t("ed.t26.dress.undo"), [this] {
+    for (int i = 0; i < std::max(1, dressSteps); i++) host.editor->undo();
+    dressSteps = 0;
+    dressStatus.clear();
+    again();
+  });
+  undo.dataset("act", "dress-undo");
+  undo.disabled(dressSteps <= 0);
+  const dom::El off = iconButton("ed-step", "close", "", t("ed.t26.dress.off"), [this] { setDress(false); });
+  off.dataset("act", "dress-off");
+  head.append(undo, off);
+  bar.append(head);
+  if (!dressStatus.empty()) bar.append(el("p", "ed-muted ed-t26-dress-status", dressStatus));
+  if (parts.empty()) {
+    into.append(bar);
+    return;
+  }
+  // what of it
+  std::string& chosen = dressPart[thing->kind];
+  if (std::find(parts.begin(), parts.end(), chosen) == parts.end()) chosen = parts[0];
+  const std::string part = chosen;
+  if (parts.size() > 1) {
+    const dom::El chips = el("div", "ed-choices ed-t26-dress-parts");
+    for (const std::string& p : parts) {
+      const dom::El b = iconButton(std::string("ed-choice ed-small") + (p == part ? " on" : ""), "", partName(p), "", [this, p, kind = thing->kind] {
+        dressPart[kind] = p;
+        again();
+      });
+      b.dataset("act", "dress-part");
+      b.dataset("part", p);
+      chips.append(b);
+    }
+    bar.append(chips);
+  }
+  // the choices: the last used, the library's, the favourites and offers of Poly Haven for this kind of surface
+  const auto [type, words] = dressQuery(*thing, part);
+  const std::string want = type == "models" ? "model" : "texture";
+  const dom::El strip = el("div", "ed-t26-strip");
+  std::vector<std::string> shown;
+  const Thing target = *thing;
+  const auto own = [&](const std::string& id) {
+    const patch::AssetMeta* m = patch::Assets::get().meta(id);
+    if (!m || m->kind != want || !m->role.empty() || std::find(shown.begin(), shown.end(), id) != shown.end() || shown.size() >= 16) return;
+    shown.push_back(id);
+    const dom::El b = el("button", "ed-btn ed-t26-pick");
+    b.type("button");
+    b.dataset("act", "dress-use");
+    b.dataset("asset", id);
+    b.setAttribute("title", m->name);
+    const dom::El img = el("img", "");
+    if (!m->thumb.empty()) img.src(m->thumb);
+    img.setAttribute("alt", m->name);
+    b.append(img, el("span", "", m->name));
+    b.disabled(!dressBusy.empty());
+    b.onclick([this, target, part, id] {
+      const bool ok = dressApply(target, part, id);
+      dressStatus = ok ? t("ed.t26.dress.done", {{"n", 1.0}}) : t("ed.t26.surf.not");
+      again();
+    });
+    strip.append(b);
+  };
+  for (const std::string& id : dressRecent()) own(id);
+  for (const patch::AssetMeta& m : patch::Assets::get().mine()) own(m.id);
+  std::vector<std::string> slugs;
+  for (const patch::AssetMeta& m : patch::Assets::get().mine())
+    if (m.from.rfind("polyhaven:", 0) == 0) slugs.push_back(m.from.substr(10));
+  const auto theirs = [&](const std::string& slug, const std::string& name) {
+    if (std::find(slugs.begin(), slugs.end(), slug) != slugs.end() || slugs.size() >= 40) return;
+    slugs.push_back(slug);
+    const dom::El b = el("button", "ed-btn ed-t26-pick ed-t26-theirs");
+    b.type("button");
+    b.dataset("act", "dress-get");
+    b.dataset("slug", slug);
+    b.setAttribute("title", name + " – Poly Haven");
+    const dom::El img = el("img", "");
+    img.src("https://cdn.polyhaven.com/asset_img/thumbs/" + slug + ".png?width=96&height=96");
+    img.setAttribute("alt", name);
+    img.setAttribute("loading", "lazy");
+    b.append(img, el("span", "", name));
+    b.disabled(!dressBusy.empty());
+    b.onclick([this, target, part, type, slug] { dressImport(target, part, type, slug, false).detach(); });
+    strip.append(b);
+  };
+  for (const std::string& f : polyFavourites())
+    if (f.rfind(type + "/", 0) == 0) theirs(f.substr(type.size() + 1), polyName(f.substr(type.size() + 1)));
+  const auto offers = dressHits.find(type + "/" + words);
+  if (offers != dressHits.end())
+    for (const PolyHit& h : offers->second) theirs(h.slug, h.name);
+  else dressOffers(type, words).detach();
+  bar.append(strip);
+  bar.append(el("p", "ed-muted ed-ph-credit", t("ed.t26.dress.credit")));
+  // the same for all like this
+  if (!dressLast.empty() && patch::Assets::get().meta(dressLast) && patch::Assets::get().meta(dressLast)->kind == want) {
+    const std::string last = dressLast;
+    const dom::El all = iconButton("ed-wide", "alike", t(target.kind == "edge" ? "ed.t26.dress.allStreet" : target.kind == "building" ? "ed.t26.dress.allHouses" : "ed.t26.dress.allLike"), "", [this, target, part, last] {
+      const int n = dressAll(target, part, last);
+      dressStatus = n > 0 ? t("ed.t26.dress.done", {{"n", static_cast<double>(n)}}) : t("ed.t26.surf.not");
+      again();
+    });
+    all.dataset("act", "dress-all");
+    bar.append(all);
+  }
+  into.append(bar);
+}
+
+// --- lane t: end ---
 
 }  // namespace fs::ed

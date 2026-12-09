@@ -27,6 +27,7 @@
 #include "core/task.h"
 #include "editor/editor.h"
 #include "editor/tools/asset.h"
+#include "editor/tools/look.h"
 #include "editor/tools/polyhaven.h"
 #include "i18n/index.h"
 #include "platform/dom.h"
@@ -142,6 +143,11 @@ class AssetsUi {
   Task<void> loadCategories();
   /** the import sheet's "Reduce": its pictures drawn smaller (half their longest side) */
   Task<void> reducePending();
+  /** (request 17) the Poly Haven look switched on or off; its missing textures fetched (the progress in `lookStatus`) */
+  void setLook(bool on);
+  Task<void> fetchLook();
+  std::string lookStatus;
+  bool lookBusy = false;
   // --- lane t: end ---
 
  private:
