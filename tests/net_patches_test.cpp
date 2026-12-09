@@ -203,7 +203,10 @@ void roundTrip(const std::string& server, const std::string& admin) {
     return region == "kassel" ? std::string() : std::string("net.pq.lookOtherMap");
   };
   host.reviewDone = [&](const std::string& id) { done.push_back(id); };
+  Online* self = nullptr;
+  host.patchQueue = [&](std::function<void()> back) { showPatchQueue(*self, std::move(back)); };
   Online on(host);
+  self = &on;
   on.client.setToken(admin);
   CHECK(run(on.client.connect()) && on.client.signedIn() && on.client.me->admin, "the admin is signed in");
   if (!on.client.has("patches")) {

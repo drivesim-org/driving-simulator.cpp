@@ -109,6 +109,8 @@ struct OnlineHost {
    * of the text that says why not (no map open, another map, not now).
    */
   std::function<std::string(const std::string& region, const Bytes& file, bool hasBox, double x, double z)> reviewPatch;
+  /** open the review queue (ui/patchqueue.h showPatchQueue; null: the admin panel offers none) */
+  std::function<void(std::function<void()> back)> patchQueue;
   /** the admin decided on a patch (or deleted it): the copy taken to look at it goes */
   std::function<void(const std::string& id)> reviewDone;
   // --- end G4 ---

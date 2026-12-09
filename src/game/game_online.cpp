@@ -17,6 +17,7 @@
 #include "input/input.h"
 #include "net/online.h"
 #include "patch/store_upload.h"  // G4
+#include "ui/patchqueue.h"  // G4
 #include "render/plane.h"
 #include "sim/flight.h"
 #include "sim/tramdrive.h"
@@ -91,6 +92,9 @@ void Game::makeOnline() {
   // --- G4 (2.5): the review queue's "Look on the map", and the copy gone once decided ---
   h.reviewPatch = [this](const std::string& region, const Bytes& file, bool hasBox, double x, double z) { return reviewPatch(region, file, hasBox, x, z); };
   h.reviewDone = [this](const std::string& id) { reviewDone(id); };
+  h.patchQueue = [this](std::function<void()> back) {
+    if (online) net::showPatchQueue(*online, std::move(back));
+  };
   // the credits in "About": who changed what of this map, as far as the official map has taken it
   hud->aboutCredits = [this](dom::El into) {
     const std::string server = mapReportServer(settings.server);
