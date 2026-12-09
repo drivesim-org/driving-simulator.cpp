@@ -12,7 +12,9 @@
 #include "net/patchreview.h"
 #include "platform/dom.h"
 #include "platform/plat.h"
+#include "game/settings.h"  // (2.6 lane x)
 #include "ui/closex.h"
+#include "ui/editor/texts.h"  // (2.6 lane x)
 #include "ui/hud_parts.h"
 
 namespace fs::net {
@@ -51,6 +53,8 @@ struct Queue {
   /** a request on its way: the buttons wait */
   bool busy = false;
   bool shown = true;
+  /** (2.6 lane x) only the patches that act near where the player is */
+  bool near = false;
 };
 using QueueP = std::shared_ptr<Queue>;
 
@@ -139,6 +143,39 @@ bool save(const patch::PatchDoc& doc, const std::string& region, std::string& na
   const std::string mime = patch::patchFileEnding(doc) == ".fspatch.json" ? "application/json" : "application/octet-stream";
   return plat::saveFile(name, mime, patch::patchFile(doc));
 }
+
+// --- 2.6 lane x: the queue's leftovers – its words are the editor's (web/lang/editor, key prefix ed.x26.pq.) ---
+
+/** how far "near me" reaches (m) */
+constexpr double QUEUE_NEAR = 1500;
+
+std::string qt(const Online& on, const std::string& key, const TrParams& params = {}) { return ed::text(key, on.host.settings ? on.host.settings->lang : std::string("en"), params); }
+
+/** the patches of the list as the panel shows them: all, or those near the player on the map they are on */
+std::vector<const ServerPatch*> listed(const Queue& q) {
+  std::vector<const ServerPatch*> out;
+  const std::optional<OnlineHost::ReviewPlace> at = q.near && q.on->host.reviewPlace ? q.on->host.reviewPlace() : std::nullopt;
+  for (const ServerPatch& p : q.list.patches)
+    if (!at || (p.region == at->region && patchNear(p, at->x, at->z, QUEUE_NEAR))) out.push_back(&p);
+  return out;
+}
+
+/** this game's report of the patch stored beside it on the server; then the stored report is shown */
+Task<void> storeReportJob(QueueP st, std::string id) {
+  const std::optional<OnlineHost::ReviewReport> r = st->on->host.reviewReportOf ? st->on->host.reviewReportOf(id) : std::nullopt;
+  if (!r) throw PlainError(qt(*st->on, "ed.x26.pq.notHere"));
+  co_await reviewStoreReport(st->on->client, id, r->map, r->text);
+  st->note = qt(*st->on, "ed.x26.pq.stored", {{"map", r->map.substr(0, std::min<size_t>(10, r->map.size()))}});
+  // (shown anew: what the server keeps now)
+  st->reportOf = id;
+  st->report.reset();
+  st->reportLoaded = false;
+  std::optional<ServerReport> now = co_await reviewReport(st->on->client, id);
+  st->report = std::move(now);
+  st->reportLoaded = true;
+}
+
+// --- 2.6 lane x: end ---
 
 Task<void> downloadJob(QueueP st, std::string id, std::string region) {
   const Bytes file = co_await reviewFile(st->on->client, id);
@@ -260,6 +297,8 @@ El card(const QueueP& st, const ServerPatch& p) {
       reportJob(st, id).detach();
     }
   }));
+  // (2.6 lane x: the patch is applied in this game now – looked at on the map –: what its applier says can be stored beside it)
+  if (on.host.reviewReportOf && on.host.reviewReportOf(id)) add(qButton(qt(on, "ed.x26.pq.store"), [st, id] { queueAct(st, storeReportJob(st, id)); }, "btn ghost small pq-store"));
   const std::string region = p.region;
   add(qButton(on.t("net.pq.download"), [st, id, region] { queueAct(st, downloadJob(st, id, region)); }));
   for (const std::string& d : decisions(p.state)) {
@@ -335,7 +374,7 @@ void drawQueue(const QueueP& st) {
     const std::string state = s;
     const bool here = st->tab == state;
     std::string label = on.t("net.pq.state." + state);
-    if (here && st->loaded) label += " (" + jsStr(static_cast<double>(st->list.patches.size())) + ")";
+    if (here && st->loaded) label += " (" + jsStr(static_cast<double>(listed(*st).size())) + ")";  // (2.6 lane x: as listed)
     El b = qButton(label, [st, state] {
       if (st->tab == state) return;
       st->tab = state;
@@ -361,10 +400,22 @@ void drawQueue(const QueueP& st) {
       p.append(m);
     }
   }
+  // --- 2.6 lane x: "only near me" – the patches that act within 1.5 km of the player, on the map the player is on ---
+  if (on.host.reviewPlace && on.host.reviewPlace()) {
+    El nearBtn = qButton(qt(on, "ed.x26.pq.near"), [st] {
+      st->near = !st->near;
+      drawQueue(st);
+    }, std::string("btn small pq-near") + (st->near ? " on" : " ghost"));
+    nearBtn.setAttribute("aria-pressed", st->near ? "true" : "false");
+    p.append(nearBtn);
+  }
+  const std::vector<const ServerPatch*> shownNow = listed(*st);
   El list = el("div", "net-list pq-list");
   if (!st->loaded) list.append(el("p", "note", on.t("net.pq.loading")));
   else if (st->list.patches.empty()) list.append(el("p", "note pq-empty", on.t("net.pq.none")));
-  for (const ServerPatch& sp : st->list.patches) list.append(card(st, sp));
+  else if (shownNow.empty()) list.append(el("p", "note pq-empty pq-none-near", qt(on, "ed.x26.pq.noneNear", {{"n", jsStr(static_cast<double>(st->list.patches.size()))}})));
+  for (const ServerPatch* sp : shownNow) list.append(card(st, *sp));
+  // --- 2.6 lane x: end ---
   p.append(list);
   El b = el("div", "buttons");
   b.append(qButton(on.t("net.refresh"), [st] { loadQueue(st).detach(); }, "btn ghost"), qButton(on.t("back"), [st] {
@@ -383,6 +434,15 @@ void showPatchQueue(Online& on, std::function<void()> back) {
   st->back = std::move(back);
   drawQueue(st);
   loadQueue(st).detach();
+  // (2.6 lane x: the queue's newer words are the editor's – fetched for the language in use, the panel drawn with them)
+  const std::string lang = on.host.settings ? on.host.settings->lang : std::string("en");
+  if (!ed::haveTexts(lang)) {
+    [](QueueP st, std::string lang) -> Task<void> {
+      const bool ok = co_await ed::loadTexts(lang);
+      if (ok && st->shown) drawQueue(st);
+    }(st, lang)
+        .detach();
+  }
 }
 
 }  // namespace fs::net

@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Lascialo libero",
   "ed.fix.dropPicture": "Togli l’immagine",
   "ed.fix.moveApart": "Spostalo accanto all’altro",
-  "ed.fix.dropOp": "Togli la modifica"
+  "ed.fix.dropOp": "Togli la modifica",
+  "ed.x26.pq.store": "Salva il rapporto di questo gioco",
+  "ed.x26.pq.stored": "Rapporto salvato (mappa del {map}).",
+  "ed.x26.pq.notHere": "Questo gioco non ha applicato la patch: guardala prima sulla mappa.",
+  "ed.x26.pq.near": "Solo vicino a me",
+  "ed.x26.pq.noneNear": "Nessuna delle {n} agisce vicino a te."
 }

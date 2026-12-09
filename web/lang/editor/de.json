@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Frei stehen lassen",
   "ed.fix.dropPicture": "Bild entfernen",
   "ed.fix.moveApart": "Neben das andere versetzen",
-  "ed.fix.dropOp": "Änderung herausnehmen"
+  "ed.fix.dropOp": "Änderung herausnehmen",
+  "ed.x26.pq.store": "Bericht dieses Spiels speichern",
+  "ed.x26.pq.stored": "Bericht gespeichert (Kartenstand {map}).",
+  "ed.x26.pq.notHere": "Dieses Spiel hat den Patch nicht angewendet – erst auf der Karte ansehen.",
+  "ed.x26.pq.near": "Nur in meiner Nähe",
+  "ed.x26.pq.noneNear": "Keiner der {n} wirkt in deiner Nähe."
 }

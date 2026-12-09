@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Lëre të lirë",
   "ed.fix.dropPicture": "Hiqe figurën",
   "ed.fix.moveApart": "Zhvendose pranë tjetrit",
-  "ed.fix.dropOp": "Hiqe ndryshimin"
+  "ed.fix.dropOp": "Hiqe ndryshimin",
+  "ed.x26.pq.store": "Ruaj raportin e kësaj loje",
+  "ed.x26.pq.stored": "Raporti u ruajt (harta e {map}).",
+  "ed.x26.pq.notHere": "Kjo lojë nuk e ka zbatuar arnën – shiheni më parë në hartë.",
+  "ed.x26.pq.near": "Vetëm pranë meje",
+  "ed.x26.pq.noneNear": "Asnjë nga {n} nuk vepron pranë jush."
 }

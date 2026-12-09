@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Để đứng tự do",
   "ed.fix.dropPicture": "Gỡ hình ảnh",
   "ed.fix.moveApart": "Dời ra cạnh vật kia",
-  "ed.fix.dropOp": "Loại bỏ thay đổi"
+  "ed.fix.dropOp": "Loại bỏ thay đổi",
+  "ed.x26.pq.store": "Lưu báo cáo của trò chơi này",
+  "ed.x26.pq.stored": "Đã lưu báo cáo (bản đồ ngày {map}).",
+  "ed.x26.pq.notHere": "Trò chơi này chưa áp dụng bản vá – hãy xem nó trên bản đồ trước.",
+  "ed.x26.pq.near": "Chỉ ở gần tôi",
+  "ed.x26.pq.noneNear": "Không bản nào trong {n} bản tác động gần bạn."
 }

@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Ostavi slobodno",
   "ed.fix.dropPicture": "Ukloni sliku",
   "ed.fix.moveApart": "Pomakni pokraj drugoga",
-  "ed.fix.dropOp": "Izbaci promjenu"
+  "ed.fix.dropOp": "Izbaci promjenu",
+  "ed.x26.pq.store": "Spremi izvješće ove igre",
+  "ed.x26.pq.stored": "Izvješće spremljeno (karta od {map}).",
+  "ed.x26.pq.notHere": "Ova igra nije primijenila zakrpu – najprije je pogledajte na karti.",
+  "ed.x26.pq.near": "Samo u mojoj blizini",
+  "ed.x26.pq.noneNear": "Nijedna od {n} ne djeluje u vašoj blizini."
 }

@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Let it stand free",
   "ed.fix.dropPicture": "Take the picture off",
   "ed.fix.moveApart": "Move it out beside the other",
-  "ed.fix.dropOp": "Take the change out"
+  "ed.fix.dropOp": "Take the change out",
+  "ed.x26.pq.store": "Store this game’s report",
+  "ed.x26.pq.stored": "Report stored (map of {map}).",
+  "ed.x26.pq.notHere": "This game has not applied the patch – look at it on the map first.",
+  "ed.x26.pq.near": "Only near me",
+  "ed.x26.pq.noneNear": "None of the {n} acts near you."
 }

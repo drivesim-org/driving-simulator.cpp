@@ -21,6 +21,7 @@
 
 #include "core/task.h"
 #include "net/client.h"
+#include "patch/apply.h"  // (2.6 lane x: Loaded)
 #include "patch/format.h"
 
 namespace fs::net {
@@ -87,6 +88,17 @@ Task<void> reviewDelete(ServerClient& c, std::string id);
 std::shared_ptr<patch::PatchDoc> mergeFiles(const std::vector<Bytes>& files, const std::string& title = "", std::vector<std::string>* notes = nullptr,
                                             std::string* why = nullptr);
 
+// --- 2.6 lane x (docs/EDITOR.md 3.7, the server's leftovers): the report stored from the game, the queue by place ---
+/**
+ * The applier's report of one patch as this game holds it, in the words of `patchtool check` (PatchSet::reportText):
+ * a line per operation that is not simply applied, then the sums.
+ */
+std::string reportOf(const patch::Loaded& l);
+/** The report stored beside the patch on the server, for a build of the map (admin; `PUT …/<id>/report?map=`). */
+Task<void> reviewStoreReport(ServerClient& c, std::string id, std::string map, std::string text);
+/** Does a patch act within `r` metres of a place – its box reaches there (one that says no box: no)? */
+bool patchNear(const ServerPatch& p, double x, double z, double r);
+// --- 2.6 lane x: end ---
 /** The name a patch's file is saved under (`fahrsim-<region>-<id>.fspatch[.json]`). */
 std::string reviewFileName(const patch::PatchDoc& doc, const std::string& region);
 

@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Lasă-l liber",
   "ed.fix.dropPicture": "Scoate imaginea",
   "ed.fix.moveApart": "Mută-l lângă celălalt",
-  "ed.fix.dropOp": "Scoate modificarea"
+  "ed.fix.dropOp": "Scoate modificarea",
+  "ed.x26.pq.store": "Salvează raportul acestui joc",
+  "ed.x26.pq.stored": "Raport salvat (harta din {map}).",
+  "ed.x26.pq.notHere": "Acest joc nu a aplicat patch-ul – priviți-l mai întâi pe hartă.",
+  "ed.x26.pq.near": "Doar în apropierea mea",
+  "ed.x26.pq.noneNear": "Niciunul dintre cele {n} nu acționează în apropiere."
 }

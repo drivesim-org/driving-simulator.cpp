@@ -680,8 +680,22 @@ that player only, switched by the setting "Use my edits when I play" (on).
   carries `accountName` (branch `server/patches`, PROTOCOL.md); "About" lists under "Map changes by players" who
   changed what of the open map (`patch::appliedPatches`, `patch::credits`: the patch's author, else the account
   that sent it; most first; patches without a name last), filled when the server answers (`Hud::aboutCredits`).
-  Not built: the game storing the applier's report on the server (`PUT …/report` stays the CLI's), a bbox filter
-  of the queue, the queue listing a revision's earlier files (the server keeps only the newest). Tests:
+  Not built: ~~the game storing the applier's report on the server (`PUT …/report` stays the CLI's), a bbox filter
+  of the queue~~ (2.6.0, lane x: below), the queue listing a revision's earlier files (the server keeps only the
+  newest – it would have to keep them first; the server branch was not changed in 2.6.0).
+  **As built (2.6.0, lane x; `net_patches_test`, CI "Real server (patches)"):** a patch of the queue that is applied
+  in this game – the admin looked at it on the map – has **"Store this game's report"** in its card: what this
+  game's applier says of it (`net::reportOf`, the words of `patchtool check`) goes to the server for the game's
+  build of the map (`reviewStoreReport`, `PUT …/report?map=`), and the card shows what the server keeps now.
+  **"Only near me"** lists the patches whose box reaches within 1.5 km of where the player is, on the map the
+  player is on (`patchNear`; client-side – the server's list has no bbox parameter); the tab counts what is listed.
+  The two controls' words are editor texts (`ed.x26.pq.*`, fetched when the queue opens).
+  *The step's silent failure in CI (three runs on 2026-12-09):* the admin panel shows "Patches" at once and loads
+  its accounts afterwards; when that list arrived after the queue's own, `drawAdmin` drew the admin panel over the
+  queue, the test waited 10 s for a card that was no longer shown and then pressed a button of nothing – it died
+  with everything it had printed still in stdout's buffer. Fixed in the product (`AdminPanel::away`: a panel that
+  was left draws nothing), the test prints line by line and stops where it cannot go on (`NEED`), and
+  `tools/net-server.mjs` says when its command was ended by a signal. Tests:
   `net_patches_test` – the answers read without a server, then against the real server of `server/patches` (CI
   "Real server (patches)"): a player and a guest send patches, the admin's panel lists them, the admin looks at
   one, reads its stored report, downloads one, accepts with a note, rejects with one, merges two accepted ones,
@@ -912,7 +926,27 @@ session's changes as a second tab ("Changes": every op, tap to fly there, swipe 
   there.  **Not built:** a pavement crossing a road without a crossing (the map's minor ways are baked ground, not
   roads – a footway drawn in the editor joins what it crosses), junctions' corners that cross, buildings in roads,
   windows after a resize, a signal programme's findings (they stay in the programme's own sheet, S4), lessons' and
-  routes' places, the applier's orphaned operations (the patch manager's report shows them with "go there").
+  routes' places, ~~the applier's orphaned operations~~ (the patch manager's report shows them with "go there";
+  **2.6.0, lane x: findings of their own**, below).
+  **As built (2.6.0, lane x) – checks of 2.6.0's things** (`validate.cpp` `checkTile26`, `orphanFindings`; test
+  `editor_validate26_test`), each with a one-tap fix in the Findings panel and in the thing's own sheet:
+  - `anchorGone` – a thing fixed to a wall (`on.k` "wall") or standing on a thing ("top") whose building or thing
+    is not there (in a loaded tile): **"Let it stand free"** (`set on = null`: it stays where it is) or "Delete it";
+  - `stacked` – a thing put within 12 cm of another of the same kind, model and height (a copy on its original: one
+    is seen, two collide, two are saved): **"Delete it"** takes the later one;
+  - `thingsOverlap` – a model whose footprint's middle lies inside another model's box, both on the ground and
+    neither fixed to anything: **"Move it out beside the other"** (along the line of the two middles, clear by a
+    hand's width) or "Delete it"; not offered by "fix all" (a vase on a table is lifted and is none);
+  - `modelMissing` / `pictureMissing` – a thing whose model, or a picture on its model (`tex`), has no bytes on
+    this device (a patch from elsewhere without its assets): "Delete it" / **"Take the picture off"**; the finding
+    goes by itself when the asset arrives;
+  - `orphanOp` – an operation of the player's own patches in force (the work in progress above all) that the
+    applier reports as orphaned – its thing is gone: found where the thing was, **"Take the change out"** drops it
+    from its patch (`Editor::dropOps`; no step – there is nothing to undo); "fix all" takes all of them.
+  *Still not built:* junctions' corners that cross, buildings in roads, windows after a resize, a signal
+  programme's findings, lessons' and routes' places; of 2.6.0's things a garage door that cannot open (lane g's
+  openables were not merged when this was written) and a ground area's picture that is missing (the area draws
+  its stock material – no finding).
 
 **As built in S3** (`src/editor/tools/object.{h,cpp}`, `src/ui/editor/library.{h,cpp}`; `tests/editor_things_test.cpp`,
 `tests/game_editor_things_test.cpp`) – for the things with a place of their own in a tile's list: signs, the small

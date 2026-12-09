@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Dejarlo suelto",
   "ed.fix.dropPicture": "Quitar la imagen",
   "ed.fix.moveApart": "Moverlo junto al otro",
-  "ed.fix.dropOp": "Quitar el cambio"
+  "ed.fix.dropOp": "Quitar el cambio",
+  "ed.x26.pq.store": "Guardar el informe de este juego",
+  "ed.x26.pq.stored": "Informe guardado (mapa del {map}).",
+  "ed.x26.pq.notHere": "Este juego no ha aplicado el parche; míralo primero en el mapa.",
+  "ed.x26.pq.near": "Solo cerca de mí",
+  "ed.x26.pq.noneNear": "Ninguno de los {n} actúa cerca de ti."
 }

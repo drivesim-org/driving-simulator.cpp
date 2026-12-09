@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "固定を解除する",
   "ed.fix.dropPicture": "画像を外す",
   "ed.fix.moveApart": "もう一方の隣へ移動",
-  "ed.fix.dropOp": "この変更を取り除く"
+  "ed.fix.dropOp": "この変更を取り除く",
+  "ed.x26.pq.store": "このゲームのレポートを保存",
+  "ed.x26.pq.stored": "レポートを保存しました（{map} の地図）。",
+  "ed.x26.pq.notHere": "このゲームではパッチが適用されていません。まず地図上で確認してください。",
+  "ed.x26.pq.near": "近くのものだけ",
+  "ed.x26.pq.noneNear": "{n}件のうち、近くに作用するものはありません。"
 }

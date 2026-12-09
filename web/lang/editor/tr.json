@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Serbest bırak",
   "ed.fix.dropPicture": "Resmi kaldır",
   "ed.fix.moveApart": "Diğerinin yanına taşı",
-  "ed.fix.dropOp": "Değişikliği çıkar"
+  "ed.fix.dropOp": "Değişikliği çıkar",
+  "ed.x26.pq.store": "Bu oyunun raporunu kaydet",
+  "ed.x26.pq.stored": "Rapor kaydedildi ({map} tarihli harita).",
+  "ed.x26.pq.notHere": "Bu oyun yamayı uygulamadı – önce haritada bakın.",
+  "ed.x26.pq.near": "Yalnızca yakınımdakiler",
+  "ed.x26.pq.noneNear": "{n} yamanın hiçbiri yakınınızda etkili değil."
 }

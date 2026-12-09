@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Pozostaw wolno stojące",
   "ed.fix.dropPicture": "Zdejmij obraz",
   "ed.fix.moveApart": "Przesuń obok drugiego",
-  "ed.fix.dropOp": "Usuń tę zmianę"
+  "ed.fix.dropOp": "Usuń tę zmianę",
+  "ed.x26.pq.store": "Zapisz raport tej gry",
+  "ed.x26.pq.stored": "Raport zapisany (mapa z {map}).",
+  "ed.x26.pq.notHere": "Ta gra nie zastosowała łatki – najpierw obejrzyj ją na mapie.",
+  "ed.x26.pq.near": "Tylko w pobliżu",
+  "ed.x26.pq.noneNear": "Żadna z {n} nie działa w pobliżu."
 }

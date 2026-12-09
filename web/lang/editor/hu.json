@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Álljon szabadon",
   "ed.fix.dropPicture": "Kép levétele",
   "ed.fix.moveApart": "Áthelyezés a másik mellé",
-  "ed.fix.dropOp": "A változtatás kivétele"
+  "ed.fix.dropOp": "A változtatás kivétele",
+  "ed.x26.pq.store": "A játék jelentésének mentése",
+  "ed.x26.pq.stored": "Jelentés elmentve (térkép: {map}).",
+  "ed.x26.pq.notHere": "Ez a játék nem alkalmazta a foltot – előbb nézze meg a térképen.",
+  "ed.x26.pq.near": "Csak a közelemben",
+  "ed.x26.pq.noneNear": "A(z) {n} közül egyik sem hat a közelében."
 }

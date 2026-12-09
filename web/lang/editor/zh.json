@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "解除固定",
   "ed.fix.dropPicture": "移除图片",
   "ed.fix.moveApart": "移到另一个旁边",
-  "ed.fix.dropOp": "移除该更改"
+  "ed.fix.dropOp": "移除该更改",
+  "ed.x26.pq.store": "保存本游戏的报告",
+  "ed.x26.pq.stored": "报告已保存（{map} 的地图）。",
+  "ed.x26.pq.notHere": "本游戏尚未应用该补丁，请先在地图上查看。",
+  "ed.x26.pq.near": "仅显示我附近的",
+  "ed.x26.pq.noneNear": "{n} 个中没有作用于你附近的。"
 }

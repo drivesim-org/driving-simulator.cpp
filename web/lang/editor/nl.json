@@ -1518,5 +1518,10 @@
   "ed.fix.standFree": "Los laten staan",
   "ed.fix.dropPicture": "Afbeelding verwijderen",
   "ed.fix.moveApart": "Naast het andere zetten",
-  "ed.fix.dropOp": "Wijziging eruit halen"
+  "ed.fix.dropOp": "Wijziging eruit halen",
+  "ed.x26.pq.store": "Rapport van dit spel opslaan",
+  "ed.x26.pq.stored": "Rapport opgeslagen (kaart van {map}).",
+  "ed.x26.pq.notHere": "Dit spel heeft de patch niet toegepast – bekijk hem eerst op de kaart.",
+  "ed.x26.pq.near": "Alleen bij mij in de buurt",
+  "ed.x26.pq.noneNear": "Geen van de {n} werkt bij jou in de buurt."
 }

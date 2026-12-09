@@ -114,6 +114,21 @@ struct OnlineHost {
   /** the admin decided on a patch (or deleted it): the copy taken to look at it goes */
   std::function<void(const std::string& id)> reviewDone;
   // --- end G4 ---
+  // --- 2.6 lane x: the queue's leftovers (docs/EDITOR.md 3.7) ---
+  /** what this game's applier says of a patch of the queue that is looked at here now, and the build of the map it is on (nullopt: it is not applied here) */
+  struct ReviewReport {
+    std::string map;
+    std::string text;
+  };
+  std::function<std::optional<ReviewReport>(const std::string& id)> reviewReportOf;
+  /** where the player is, on which map: the queue's "only near me" (nullopt: on no map) */
+  struct ReviewPlace {
+    std::string region;
+    double x = 0;
+    double z = 0;
+  };
+  std::function<std::optional<ReviewPlace>()> reviewPlace;
+  // --- 2.6 lane x: end ---
 };
 
 class Online {
