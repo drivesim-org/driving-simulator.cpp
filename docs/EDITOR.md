@@ -3008,7 +3008,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-459 rows, 25 open.
+462 rows, 25 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3146,6 +3146,9 @@ stay when 2.6.0 is released.
 | findings.cpp | ed-finding-goto | view | the editor's screen | the editor's screen | n/a | – |
 | findings.cpp | fix=shareLanes / widen / narrowWalk / dropWalk / shareWalks / carryWalk / matchWidth / twoWay | set edge.{lw,w,sl,sr,lf,lb,…} | editor.cpp:Editor::regenNet + roadregen.cpp:RoadRegen | apply.cpp:PatchSet::applyNet ; editor.cpp:Editor::roadsCame | bake.cpp:1026 + tiles | – |
 | findings.cpp | fix=allowTurns / prioritySigns / weld / joinRoad / delRoad | set node… / add sign / weld node / join / del edge | editor.cpp:Editor::regen (structure 291-327) -&gt; regenNet | apply.cpp:PatchSet::applyNetOps | bake.cpp:1026 (notBaked 58: split/join/weld baked) | – |
+| findings.cpp | fix=standFree / dropPicture (2.6: a thing fixed to what is gone; a picture that is not here) | set object.on = null / object.tex = null | editor.cpp:Editor::regen -&gt; retile -&gt; apply.cpp:applyLists (the object's record without the member) – editor_validate26_test | apply.cpp:applyLists | bake.cpp listKind (tiles' lists) | – |
+| findings.cpp | fix=moveApart / delThing (2.6: things in each other, a copy on its original, a model that is not here) | set object.x,z / del object | editor.cpp:Editor::regen -&gt; retile -&gt; apply.cpp:applyLists – editor_validate26_test | apply.cpp:applyLists | bake.cpp listKind (tiles' lists) | – |
+| findings.cpp | fix=dropOp (2.6: an operation the applier could not place) | the operation leaves its patch (session or stored patch; no step) | editor.cpp:Editor::dropOps (the patch applied anew without it) – editor_validate26_test | patch/store.cpp (the stored patch without it) | n/a | – |
 | findings.cpp | fix=roadToSign / signToRoad / swapArrow / delPlate / turnSign / moveOut / moveStop / delThing | set edge.mf\|mb\|… / set sign.s\|yaw / set {x,z} / del thing | apply.cpp:applyLists ; applyNetOps | apply.cpp:PatchSet::applyTile / applyNet | bake.cpp:bakedTile ; 1026 | – |
 | findings.cpp | fix=sinkGround | raster (heights) | editor.cpp:Editor::regen (341 retile) -&gt; apply.cpp:PatchSet::applyHeights | apply.cpp:PatchSet::applyTile (881) | bake.cpp (BAKE.md "Height and cover rasters") | – |
 | findings.cpp | ed-find-fixall / ed-find-fixroad | as the single fixes | as the single fixes | as the single fixes | as the single fixes | – |

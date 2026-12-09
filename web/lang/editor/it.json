@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Traffico, persone e semafori si muovono mentre modifichi.",
   "ed.x26.world.off": "Il mondo è fermo.",
   "ed.x26.world.hint": "In «Altro»: traffico, persone e semafori si muovono durante la modifica, oppure restano fermi.",
-  "ed.x26.derive.noSend": "Non inviata: ricalcata da «{name}», che non consente di derivarne dati cartografici. La patch resta su questo dispositivo."
+  "ed.x26.derive.noSend": "Non inviata: ricalcata da «{name}», che non consente di derivarne dati cartografici. La patch resta su questo dispositivo.",
+  "ed.find.anchorGone": "Fissato a qualcosa che non c’è più: {what}",
+  "ed.find.stacked": "Due nello stesso punto: {what}",
+  "ed.find.thingsOverlap": "Si trova dentro un altro oggetto: {what}",
+  "ed.find.modelMissing": "Il suo modello non è su questo dispositivo: {what}",
+  "ed.find.pictureMissing": "Un’immagine applicata non è su questo dispositivo: {what}",
+  "ed.find.orphanOp": "Una modifica di «{road}» non ha più nulla a cui applicarsi: {what}",
+  "ed.fix.standFree": "Lascialo libero",
+  "ed.fix.dropPicture": "Togli l’immagine",
+  "ed.fix.moveApart": "Spostalo accanto all’altro",
+  "ed.fix.dropOp": "Togli la modifica"
 }

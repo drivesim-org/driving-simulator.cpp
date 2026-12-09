@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Lalu lintas, orang, dan lampu tetap bergerak selama Anda menyunting.",
   "ed.x26.world.off": "Dunia berhenti.",
   "ed.x26.world.hint": "Di “Lainnya”: lalu lintas, orang, dan lampu bergerak selama menyunting, atau berhenti.",
-  "ed.x26.derive.noSend": "Tidak dikirim: dijiplak dari “{name}”, yang tidak mengizinkan data peta diturunkan darinya. Tambalan tetap di perangkat ini."
+  "ed.x26.derive.noSend": "Tidak dikirim: dijiplak dari “{name}”, yang tidak mengizinkan data peta diturunkan darinya. Tambalan tetap di perangkat ini.",
+  "ed.find.anchorGone": "Terpasang pada sesuatu yang sudah tidak ada: {what}",
+  "ed.find.stacked": "Dua di tempat yang sama: {what}",
+  "ed.find.thingsOverlap": "Berada di dalam benda lain: {what}",
+  "ed.find.modelMissing": "Modelnya tidak ada di perangkat ini: {what}",
+  "ed.find.pictureMissing": "Gambar padanya tidak ada di perangkat ini: {what}",
+  "ed.find.orphanOp": "Sebuah perubahan dari “{road}” tidak lagi punya sasaran: {what}",
+  "ed.fix.standFree": "Biarkan berdiri bebas",
+  "ed.fix.dropPicture": "Lepas gambar",
+  "ed.fix.moveApart": "Pindahkan ke samping yang lain",
+  "ed.fix.dropOp": "Buang perubahan ini"
 }

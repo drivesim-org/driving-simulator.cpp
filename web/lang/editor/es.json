@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "El tráfico, la gente y los semáforos siguen en marcha mientras editas.",
   "ed.x26.world.off": "El mundo está detenido.",
   "ed.x26.world.hint": "En «Más»: el tráfico, la gente y los semáforos siguen en marcha al editar, o se detienen.",
-  "ed.x26.derive.noSend": "No enviado: trazado a partir de «{name}», que no permite derivar datos de mapa. El parche se queda en este dispositivo."
+  "ed.x26.derive.noSend": "No enviado: trazado a partir de «{name}», que no permite derivar datos de mapa. El parche se queda en este dispositivo.",
+  "ed.find.anchorGone": "Fijado a algo que ya no existe: {what}",
+  "ed.find.stacked": "Dos en el mismo sitio: {what}",
+  "ed.find.thingsOverlap": "Está dentro de otro objeto: {what}",
+  "ed.find.modelMissing": "Su modelo no está en este dispositivo: {what}",
+  "ed.find.pictureMissing": "Una imagen aplicada no está en este dispositivo: {what}",
+  "ed.find.orphanOp": "Un cambio de «{road}» ya no tiene a qué aplicarse: {what}",
+  "ed.fix.standFree": "Dejarlo suelto",
+  "ed.fix.dropPicture": "Quitar la imagen",
+  "ed.fix.moveApart": "Moverlo junto al otro",
+  "ed.fix.dropOp": "Quitar el cambio"
 }

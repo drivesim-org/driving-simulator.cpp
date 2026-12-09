@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Siz düzenlerken trafik, insanlar ve ışıklar işlemeye devam eder.",
   "ed.x26.world.off": "Dünya duruyor.",
   "ed.x26.world.hint": "“Diğer” altında: düzenlerken trafik, insanlar ve ışıklar işler ya da durur.",
-  "ed.x26.derive.noSend": "Gönderilmedi: “{name}” kaynağından çizildi ve bu kaynak harita verisi türetilmesine izin vermiyor. Yama bu cihazda kalır."
+  "ed.x26.derive.noSend": "Gönderilmedi: “{name}” kaynağından çizildi ve bu kaynak harita verisi türetilmesine izin vermiyor. Yama bu cihazda kalır.",
+  "ed.find.anchorGone": "Artık olmayan bir şeye sabitlenmiş: {what}",
+  "ed.find.stacked": "Aynı yerde iki tane: {what}",
+  "ed.find.thingsOverlap": "Başka bir nesnenin içinde duruyor: {what}",
+  "ed.find.modelMissing": "Modeli bu cihazda yok: {what}",
+  "ed.find.pictureMissing": "Üzerindeki bir resim bu cihazda yok: {what}",
+  "ed.find.orphanOp": "“{road}” içindeki bir değişikliğin uygulanacağı şey kalmadı: {what}",
+  "ed.fix.standFree": "Serbest bırak",
+  "ed.fix.dropPicture": "Resmi kaldır",
+  "ed.fix.moveApart": "Diğerinin yanına taşı",
+  "ed.fix.dropOp": "Değişikliği çıkar"
 }

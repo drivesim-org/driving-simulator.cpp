@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Ruch, ludzie i sygnalizacja działają podczas edycji.",
   "ed.x26.world.off": "Świat stoi w miejscu.",
   "ed.x26.world.hint": "W „Więcej”: ruch, ludzie i sygnalizacja działają podczas edycji albo stoją.",
-  "ed.x26.derive.noSend": "Nie wysłano: odrysowano z „{name}”, a to źródło nie pozwala wyprowadzać z niego danych mapy. Łatka zostaje na tym urządzeniu."
+  "ed.x26.derive.noSend": "Nie wysłano: odrysowano z „{name}”, a to źródło nie pozwala wyprowadzać z niego danych mapy. Łatka zostaje na tym urządzeniu.",
+  "ed.find.anchorGone": "Przymocowane do czegoś, czego już nie ma: {what}",
+  "ed.find.stacked": "Dwa w tym samym miejscu: {what}",
+  "ed.find.thingsOverlap": "Stoi wewnątrz innego obiektu: {what}",
+  "ed.find.modelMissing": "Brak modelu na tym urządzeniu: {what}",
+  "ed.find.pictureMissing": "Brak nałożonego obrazu na tym urządzeniu: {what}",
+  "ed.find.orphanOp": "Zmiana z „{road}” nie ma już do czego się odnosić: {what}",
+  "ed.fix.standFree": "Pozostaw wolno stojące",
+  "ed.fix.dropPicture": "Zdejmij obraz",
+  "ed.fix.moveApart": "Przesuń obok drugiego",
+  "ed.fix.dropOp": "Usuń tę zmianę"
 }

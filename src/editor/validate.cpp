@@ -9,12 +9,14 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <optional>
 
 #include "editor/tools/junction.h"
 #include "editor/tools/road.h"
 #include "editor/tools/section.h"
 #include "editor/tools/sign.h"
 #include "editor/tools/terrain.h"  // (lane C, R5)
+#include "patch/assets.h"  // (2.6 lane x)
 #include "patch/netops.h"
 #include "platform/plat.h"
 #include "world/grid.h"
@@ -787,10 +789,211 @@ std::vector<Finding> checkTile(const World& w, const LoadedTile& t) {
   return out;
 }
 
+// --- 2.6 lane x: checks of 2.6.0's things (docs/EDITOR.md 4.8 "validation", as built 2.6.0) -------------------------
+//
+//  anchorGone      a thing fixed to a wall (or standing on another thing) whose building or thing is not there
+//                  any more – it hangs in the air where the wall was: "let it stand free" or delete it
+//  stacked         a thing put exactly onto another of the same kind (a copy on its original: one is drawn, two
+//                  collide and two are saved): delete the copy
+//  thingsOverlap   a model whose middle stands inside another model's box (both on the ground, neither fixed to
+//                  anything): move it out beside the other, or delete it
+//  modelMissing    a thing drawn with an imported model that is not on this device (a patch from elsewhere without
+//                  its assets): the stock thing is drawn in its place – delete it, or import the model again
+//  pictureMissing  a thing with a picture on its model that is not on this device: take the picture off
+
+/** what the checks below read of a tile beyond tileFp – and of the assets and patches, where the tile has such things */
+uint64_t tileFp26(const PickWorld& pw, const LoadedTile& t) {
+  Fp f;
+  bool anchored = false, assets = false;
+  for (const TileObject& o : t.header.objects) {
+    if (o.yaw) f.num(*o.yaw);
+    if (o.s) f.num(*o.s);
+    if (o.dy) f.num(*o.dy);
+    if (o.a) {
+      f.str(*o.a);
+      assets = true;
+    }
+    if (o.tex) {
+      f.str(o.tex->stringify());
+      assets = true;
+    }
+    if (o.on) {
+      anchored = true;
+      f.str(o.on->k);
+      f.add(static_cast<uint64_t>(o.on->w + 7));
+      f.num(o.on->u);
+      f.num(o.on->v);
+      f.str(o.on->b.stringify());
+    }
+  }
+  // (what a thing is fixed to may go by any patch; a model or a picture may arrive)
+  if (anchored && pw.patches) f.add(pw.patches->version);
+  if (assets) f.add(patch::Assets::get().version);
+  return f.h;
+}
+
+/** is the asset here (its bytes on this device)? */
+bool assetHere(const std::string& id) { return static_cast<bool>(patch::Assets::get().bytes(id)); }
+
+std::vector<Finding> checkTile26(const PickWorld& pw, const LoadedTile& t) {
+  std::vector<Finding> out;
+  const auto& list = t.header.objects;
+  const auto make = [&](const char* kind, size_t k) {
+    const TileObject& o = list[k];
+    Finding f;
+    f.kind = kind;
+    f.thing = "object";
+    f.tile = t.key;
+    f.index = k;
+    f.ed = o.ed;
+    f.x = o.x;
+    f.z = o.z;
+    f.code = o.k;
+    f.id = std::string(kind) + ":" + t.key + ":o" + std::to_string(o.ed) + ":" + std::to_string(k);
+    return f;
+  };
+  // the boxes of the things drawn with a model (found once)
+  std::vector<std::optional<patch::CollShape>> boxes(list.size());
+  for (size_t k = 0; k < list.size(); k++) {
+    patch::CollShape box;
+    if (list[k].a && patch::modelShape(list[k], box)) boxes[k] = box;
+  }
+  const auto inside = [](const patch::CollShape& b, double x, double z) {
+    const double fx = -std::sin(b.yaw), fz = -std::cos(b.yaw);
+    const double a = (x - b.x) * fx + (z - b.z) * fz, c = (x - b.x) * -fz + (z - b.z) * fx;
+    return std::abs(a) < b.l / 2 && std::abs(c) < b.w / 2;
+  };
+  for (size_t k = 0; k < list.size(); k++) {
+    const TileObject& o = list[k];
+    // --- fixed to something that is gone ---
+    if (o.on && pw.tiles) {
+      const patch::Ref to = patch::refFromJson(o.on->b);
+      // (only where the tile it would be in is loaded: a neighbour that has not come yet is no finding)
+      const bool loaded = to.tile.empty() || pw.tiles->tiles.count(to.tile) > 0;
+      bool there = true;
+      if (to.empty()) there = false;
+      else if (o.on->k == "wall") there = wallPlace(pw, to, o.on->w, o.on->u, o.on->v).has_value();
+      else if (o.on->k == "top") there = findThing(to, pw).has_value();
+      if (!there && (loaded || to.empty())) {
+        Finding f = make("anchorGone", k);
+        f.fixes = {"standFree", "delThing"};
+        f.sure = true;
+        out.push_back(std::move(f));
+        continue;
+      }
+    }
+    // --- its model, or a picture on it, is not on this device ---
+    if (o.a && !assetHere(*o.a)) {
+      Finding f = make("modelMissing", k);
+      f.fixes = {"delThing"};
+      out.push_back(std::move(f));
+      continue;
+    }
+    if (o.tex && o.tex->isObject()) {
+      bool missing = false;
+      for (const auto& m : o.tex->object) {
+        const std::string a = m.second.at("a").asStr();
+        missing = missing || (!a.empty() && !assetHere(a));
+      }
+      if (missing) {
+        Finding f = make("pictureMissing", k);
+        f.fixes = {"dropPicture"};
+        f.sure = true;
+        out.push_back(std::move(f));
+        continue;
+      }
+    }
+    // --- on top of another one: the later of the two is the finding ---
+    bool found = false;
+    for (size_t j = 0; j < k && !found; j++) {
+      const TileObject& p = list[j];
+      const double d = std::hypot(o.x - p.x, o.z - p.z);
+      const bool same = o.k == p.k && o.a == p.a && std::abs(objectY(o) - objectY(p)) < 0.1;
+      if (same && d < 0.12) {
+        Finding f = make("stacked", k);
+        f.fixes = {"delThing"};
+        f.sure = true;
+        out.push_back(std::move(f));
+        found = true;
+        break;
+      }
+      // (two models on the ground, neither fixed to anything nor lifted: the middle of one inside the other's box)
+      if (!boxes[k] || !boxes[j] || o.on || p.on || std::abs(o.dy.value_or(0)) > 0.05 || std::abs(p.dy.value_or(0)) > 0.05) continue;
+      if (!inside(*boxes[j], boxes[k]->x, boxes[k]->z) && !inside(*boxes[k], boxes[j]->x, boxes[j]->z)) continue;
+      Finding f = make("thingsOverlap", k);
+      // out beside the other: along the line of the two middles (east, if they are one place), clear by a hand's width
+      double ux = boxes[k]->x - boxes[j]->x, uz = boxes[k]->z - boxes[j]->z;
+      const double ul = std::hypot(ux, uz);
+      if (ul < 0.01) {
+        ux = 1;
+        uz = 0;
+      } else {
+        ux /= ul;
+        uz /= ul;
+      }
+      const double reach = (std::hypot(boxes[j]->l, boxes[j]->w) + std::hypot(boxes[k]->l, boxes[k]->w)) / 2 + 0.1;
+      f.toX = vcm(p.x + ux * reach);
+      f.toZ = vcm(p.z + uz * reach);
+      f.n = vcm(std::max(0.0, ul));
+      f.fixes = {"moveApart", "delThing"};
+      out.push_back(std::move(f));
+      found = true;
+    }
+  }
+  return out;
+}
+
+/**
+ * The operations of the player's own patches in force – the work in progress above all – that the applier could not
+ * place (the thing they are about is not there: OpState::Orphaned): findings of kind 'orphanOp', where the operation
+ * says its thing was.  The fix takes the operation out of its patch (Editor::dropOps).
+ */
+std::vector<Finding> orphanFindings(const Editor& ed) {
+  std::vector<Finding> out;
+  const patch::PatchSet* set = ed.host().patches.get();
+  if (!set) return out;
+  for (const patch::Loaded& l : set->patches) {
+    if (!l.doc || !(l.mine || l.doc->id == ed.session.id)) continue;
+    for (size_t i = 0; i < l.doc->ops.size() && i < l.report.size(); i++) {
+      if (l.report[i].state != patch::OpState::Orphaned) continue;
+      const patch::Op& o = l.doc->ops[i];
+      if (o.t.at.size() < 2) continue;
+      Finding f;
+      f.kind = "orphanOp";
+      f.x = o.t.at[0];
+      f.z = o.t.at[1];
+      f.code = !o.t.k.empty() ? o.t.k : o.k;
+      f.road = l.doc->title.empty() ? l.doc->id : l.doc->title;
+      f.tile = l.doc->id;  // (the patch it is of)
+      f.index = i;
+      f.fixes = {"dropOp"};
+      f.sure = true;
+      f.id = "orphanOp:" + l.doc->id + ":" + std::to_string(i);
+      out.push_back(std::move(f));
+    }
+  }
+  return out;
+}
+
+/** the orphaned operations of these findings taken out of their patches (the later ones first: the places stay true); how many */
+int dropOrphans(Editor& ed, std::vector<Finding> which) {
+  std::sort(which.begin(), which.end(), [](const Finding& a, const Finding& b) { return a.tile != b.tile ? a.tile < b.tile : a.index > b.index; });
+  int n = 0;
+  for (const Finding& f : which) {
+    if (f.kind != "orphanOp") continue;
+    size_t at = 0;
+    const size_t want = f.index;
+    n += ed.dropOps(f.tile, [&](const patch::Op&) { return at++ == want; });
+  }
+  return n;
+}
+
+// --- 2.6 lane x: end ---
+
 }  // namespace
 
 const std::vector<std::string>& findingKinds() {
-  static const auto* kinds = new std::vector<std::string>{"walkOverRoad", "walkOverWalk", "walkGap", "kerbJump", "roadNarrow", "lanesWide", "roadsOnTop", "dangling", "noWayOut", "noTurn", "priorityMissing", "priorityWrong", "limitSign", "zoneSign", "noEntrySign", "arrowSign", "stopOff", "inLane", "groundOverRoad"};
+  static const auto* kinds = new std::vector<std::string>{"walkOverRoad", "walkOverWalk", "walkGap", "kerbJump", "roadNarrow", "lanesWide", "roadsOnTop", "dangling", "noWayOut", "noTurn", "priorityMissing", "priorityWrong", "limitSign", "zoneSign", "noEntrySign", "arrowSign", "stopOff", "inLane", "groundOverRoad", "anchorGone", "stacked", "thingsOverlap", "modelMissing", "pictureMissing", "orphanOp" /* 2.6 lane x */};
   return *kinds;
 }
 
@@ -808,6 +1011,7 @@ void Validator::reset() {
   dirtyEdgeSet_.clear();
   dirtyNodeSet_.clear();
   dirtyTileSet_.clear();
+  orphans_.clear();  // (2.6 lane x)
   stale_ = true;
 }
 
@@ -911,7 +1115,7 @@ void Validator::scan() {
     for (const auto& [key, tp] : pw.tiles->tiles) {
       if (!tp) continue;
       seen.insert(key);
-      const uint64_t fp = tileFp(*tp);
+      const uint64_t fp = tileFp(*tp) ^ (tileFp26(pw, *tp) * 1099511628211ull);  // (2.6 lane x)
       auto it = tiles_.find(key);
       if (it != tiles_.end() && it->second.fp == fp) continue;
       Memo& m = tiles_[key];
@@ -940,6 +1144,13 @@ void Validator::scan() {
 bool Validator::update(double budgetMs, bool rescan) {
   const uint64_t before = version_;
   if (rescan) scan();
+  // (2.6 lane x: the operations the applier could not place – looked at with every rescan: the reports are written
+  //  as tiles and roads are made)
+  if (rescan) {
+    std::vector<Finding> now = orphanFindings(ed_);
+    if (signature(now) != signature(orphans_)) stale_ = true;
+    orphans_ = std::move(now);
+  }
   const PickWorld pw = ed_.world();
   const double start = plat::nowMs();
   int k = 0;
@@ -973,7 +1184,10 @@ bool Validator::update(double budgetMs, bool rescan) {
       if (!pw.tiles || it == tiles_.end()) continue;
       const auto tile = pw.tiles->tiles.find(key);
       if (tile == pw.tiles->tiles.end() || !tile->second) continue;
-      put(it->second, checkTile(*pw.world, *tile->second));
+      std::vector<Finding> found = checkTile(*pw.world, *tile->second);
+      // (2.6 lane x: the checks of 2.6.0's things)
+      for (Finding& f : checkTile26(pw, *tile->second)) found.push_back(std::move(f));
+      put(it->second, std::move(found));
     }
   }
   if (stale_) rebuild();
@@ -985,6 +1199,7 @@ void Validator::rebuild() {
   for (const auto* memos : {&edges_, &nodes_})
     for (const auto& [id, m] : *memos) list_.insert(list_.end(), m.found.begin(), m.found.end());
   for (const auto& [key, m] : tiles_) list_.insert(list_.end(), m.found.begin(), m.found.end());
+  list_.insert(list_.end(), orphans_.begin(), orphans_.end());  // (2.6 lane x)
   nodeFound_.clear();
   for (const auto& [id, m] : nodes_)
     if (!m.found.empty()) nodeFound_.push_back({id, m.minX, m.minZ});
@@ -1484,10 +1699,25 @@ bool addFix(Editor& ed, Batch& b, const Finding& f, const std::string& fix) {
     moveOps(ed, *t, f.toX, f.toZ, turned, b.things);
     return true;
   }
-  if (fix == "moveOut" || fix == "moveStop") {
+  if (fix == "moveOut" || fix == "moveStop" || fix == "moveApart" /* 2.6 lane x */) {
     moveOps(ed, *t, f.toX, f.toZ, std::nullopt, b.things);
     return true;
   }
+  // --- 2.6 lane x: a thing let go of what it was fixed to; a picture taken off its model ---
+  if (fix == "standFree" || fix == "dropPicture") {
+    const char* member = fix == "standFree" ? "on" : "tex";
+    if (t->record.at(member).isNull()) return false;
+    patch::Op o;
+    o.op = "set";
+    o.t = t->ref;
+    o.v = Json::makeObject();
+    o.was = Json::makeObject();
+    o.v.set(member, Json());
+    o.was.set(member, t->record.at(member));
+    b.things.push_back(std::move(o));
+    return true;
+  }
+  // --- 2.6 lane x: end ---
   if (fix == "delThing") {
     patch::Op o;
     o.op = "del";
@@ -1526,6 +1756,8 @@ Step fixStep(Editor& ed, const Finding& f, const std::string& fix) {
 }
 
 bool fixFinding(Editor& ed, const Finding& f, const std::string& fix) {
+  // (2.6 lane x: an operation nothing is left of to apply to is taken out of its patch – no step: there is nothing to undo)
+  if (f.kind == "orphanOp") return (fix.empty() || fix == "dropOp") && dropOrphans(ed, {f}) > 0;
   Step s = fixStep(ed, f, fix);
   if (s.ops.empty()) return false;
   // (what is selected afterwards: the road or the junction it was about, where it is still there)
@@ -1542,16 +1774,24 @@ bool fixFinding(Editor& ed, const Finding& f, const std::string& fix) {
 }
 
 int fixAll(Editor& ed, const std::vector<const Finding*>& findings) {
+  // (2.6 lane x: the orphaned operations first, by themselves – they are no step)
+  std::vector<Finding> orphans;
+  for (const Finding* f : findings)
+    if (f && f->kind == "orphanOp") orphans.push_back(*f);
+  std::vector<Finding> rest;
+  for (const Finding* f : findings)
+    if (f && f->kind != "orphanOp") rest.push_back(*f);
+  const int dropped = orphans.empty() ? 0 : dropOrphans(ed, orphans);
   Batch b(ed);
   int n = 0;
-  for (const Finding* f : findings)
-    if (f && f->sure && !f->fixes.empty() && addFix(ed, b, *f, f->fixes[0])) n++;
-  if (!n) return 0;
+  for (const Finding& f : rest)
+    if (f.sure && !f.fixes.empty() && addFix(ed, b, f, f.fixes[0])) n++;
+  if (!n) return dropped;
   Step s = b.finish("ed.step.fixAll", std::to_string(n));
-  if (s.ops.empty()) return 0;
+  if (s.ops.empty()) return dropped;
   ed.others.clear();
   ed.select(std::nullopt);
-  return ed.apply(std::move(s)) ? n : 0;
+  return (ed.apply(std::move(s)) ? n : 0) + dropped;
 }
 
 }  // namespace fs::ed

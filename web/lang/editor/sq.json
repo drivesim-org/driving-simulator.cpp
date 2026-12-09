@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Trafiku, njerëzit dhe semaforët lëvizin ndërsa redaktoni.",
   "ed.x26.world.off": "Bota qëndron në vend.",
   "ed.x26.world.hint": "Te «Më shumë»: trafiku, njerëzit dhe semaforët lëvizin gjatë redaktimit, ose qëndrojnë në vend.",
-  "ed.x26.derive.noSend": "Nuk u dërgua: u vizatua sipas «{name}», që nuk lejon nxjerrjen e të dhënave të hartës prej tij. Arna mbetet në këtë pajisje."
+  "ed.x26.derive.noSend": "Nuk u dërgua: u vizatua sipas «{name}», që nuk lejon nxjerrjen e të dhënave të hartës prej tij. Arna mbetet në këtë pajisje.",
+  "ed.find.anchorGone": "I fiksuar te diçka që nuk është më: {what}",
+  "ed.find.stacked": "Dy në të njëjtin vend: {what}",
+  "ed.find.thingsOverlap": "Ndodhet brenda një objekti tjetër: {what}",
+  "ed.find.modelMissing": "Modeli nuk është në këtë pajisje: {what}",
+  "ed.find.pictureMissing": "Një figurë mbi të nuk është në këtë pajisje: {what}",
+  "ed.find.orphanOp": "Një ndryshim i «{road}» nuk ka më ku të zbatohet: {what}",
+  "ed.fix.standFree": "Lëre të lirë",
+  "ed.fix.dropPicture": "Hiqe figurën",
+  "ed.fix.moveApart": "Zhvendose pranë tjetrit",
+  "ed.fix.dropOp": "Hiqe ndryshimin"
 }

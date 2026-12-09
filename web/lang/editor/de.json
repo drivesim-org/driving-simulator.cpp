@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Verkehr, Menschen und Ampeln laufen, während du bearbeitest.",
   "ed.x26.world.off": "Die Welt steht still.",
   "ed.x26.world.hint": "Unter „Mehr“: Verkehr, Menschen und Ampeln laufen beim Bearbeiten oder stehen still.",
-  "ed.x26.derive.noSend": "Nicht gesendet: abgezeichnet von „{name}“, und daraus dürfen keine Kartendaten abgeleitet werden. Der Patch bleibt auf diesem Gerät."
+  "ed.x26.derive.noSend": "Nicht gesendet: abgezeichnet von „{name}“, und daraus dürfen keine Kartendaten abgeleitet werden. Der Patch bleibt auf diesem Gerät.",
+  "ed.find.anchorGone": "An etwas befestigt, das es nicht mehr gibt: {what}",
+  "ed.find.stacked": "Zwei an derselben Stelle: {what}",
+  "ed.find.thingsOverlap": "Steht in einem anderen Objekt: {what}",
+  "ed.find.modelMissing": "Das Modell fehlt auf diesem Gerät: {what}",
+  "ed.find.pictureMissing": "Ein Bild darauf fehlt auf diesem Gerät: {what}",
+  "ed.find.orphanOp": "Eine Änderung aus „{road}“ hat kein Ziel mehr: {what}",
+  "ed.fix.standFree": "Frei stehen lassen",
+  "ed.fix.dropPicture": "Bild entfernen",
+  "ed.fix.moveApart": "Neben das andere versetzen",
+  "ed.fix.dropOp": "Änderung herausnehmen"
 }

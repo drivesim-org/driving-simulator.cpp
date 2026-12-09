@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "编辑时车流、行人和信号灯照常运行。",
   "ed.x26.world.off": "世界静止。",
   "ed.x26.world.hint": "在“更多”中：编辑时让车流、行人和信号灯运行或静止。",
-  "ed.x26.derive.noSend": "未发送：依据“{name}”描绘，而该来源不允许从中派生地图数据。补丁保留在此设备上。"
+  "ed.x26.derive.noSend": "未发送：依据“{name}”描绘，而该来源不允许从中派生地图数据。补丁保留在此设备上。",
+  "ed.find.anchorGone": "固定的对象已不存在：{what}",
+  "ed.find.stacked": "同一位置有两个：{what}",
+  "ed.find.thingsOverlap": "位于另一个物体内部：{what}",
+  "ed.find.modelMissing": "此设备上没有它的模型：{what}",
+  "ed.find.pictureMissing": "此设备上没有它所用的图片：{what}",
+  "ed.find.orphanOp": "“{road}”中的一项更改已没有可应用的对象：{what}",
+  "ed.fix.standFree": "解除固定",
+  "ed.fix.dropPicture": "移除图片",
+  "ed.fix.moveApart": "移到另一个旁边",
+  "ed.fix.dropOp": "移除该更改"
 }

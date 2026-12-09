@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "편집하는 동안 교통, 사람, 신호등이 움직입니다.",
   "ed.x26.world.off": "세상이 멈춰 있습니다.",
   "ed.x26.world.hint": "‘더 보기’에서: 편집 중 교통, 사람, 신호등을 움직이거나 멈춥니다.",
-  "ed.x26.derive.noSend": "전송되지 않음: ‘{name}’을(를) 따라 그렸으며, 이 출처는 지도 데이터 파생을 허용하지 않습니다. 패치는 이 기기에 남습니다."
+  "ed.x26.derive.noSend": "전송되지 않음: ‘{name}’을(를) 따라 그렸으며, 이 출처는 지도 데이터 파생을 허용하지 않습니다. 패치는 이 기기에 남습니다.",
+  "ed.find.anchorGone": "고정된 대상이 사라졌습니다: {what}",
+  "ed.find.stacked": "같은 자리에 두 개: {what}",
+  "ed.find.thingsOverlap": "다른 물체 안에 놓여 있습니다: {what}",
+  "ed.find.modelMissing": "모델이 이 기기에 없습니다: {what}",
+  "ed.find.pictureMissing": "적용된 그림이 이 기기에 없습니다: {what}",
+  "ed.find.orphanOp": "‘{road}’의 변경을 적용할 대상이 더 이상 없습니다: {what}",
+  "ed.fix.standFree": "고정 해제",
+  "ed.fix.dropPicture": "그림 제거",
+  "ed.fix.moveApart": "다른 것 옆으로 옮기기",
+  "ed.fix.dropOp": "변경 빼기"
 }

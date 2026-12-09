@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui/editor/findings.h"
 
+#include "editor/schema.h"  // (2.6 lane x: kindLabel)
+
 #include <algorithm>
 #include <cmath>
 
@@ -73,6 +75,18 @@ std::string FindingsUi::describe(const Finding& f) const {
     }
   }
   if (f.kind == "stopOff" && what.empty()) what = t("ed.find.aStop");
+  // --- 2.6 lane x: the checks of 2.6.0's things name the thing by its kind; an orphaned operation says what it was about ---
+  if (f.kind == "anchorGone" || f.kind == "stacked" || f.kind == "thingsOverlap" || f.kind == "modelMissing" || f.kind == "pictureMissing") {
+    const std::vector<std::string>& keys = textKeys();
+    const std::string k = "ed.object." + f.code;
+    what = std::find(keys.begin(), keys.end(), k) != keys.end() ? t(k) : t("ed.find.thing");
+  }
+  if (f.kind == "orphanOp") {
+    const std::string k = kindLabel(f.code);
+    const std::string named = t(k);
+    what = named != k ? named : t("ed.find.thing");
+  }
+  // --- 2.6 lane x: end ---
   return t(key, {{"road", f.road.empty() ? aRoad : f.road}, {"other", f.otherRoad.empty() ? aRoad : f.otherRoad}, {"n", f.n}, {"m", f.m}, {"what", what}});
 }
 

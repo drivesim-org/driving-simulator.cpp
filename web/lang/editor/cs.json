@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Provoz, lidé a semafory běží, zatímco upravujete.",
   "ed.x26.world.off": "Svět stojí.",
   "ed.x26.world.hint": "V nabídce „Více“: provoz, lidé a semafory při úpravách běží, nebo stojí.",
-  "ed.x26.derive.noSend": "Neodesláno: obkresleno podle „{name}“, a z toho se mapová data odvozovat nesmějí. Záplata zůstává v tomto zařízení."
+  "ed.x26.derive.noSend": "Neodesláno: obkresleno podle „{name}“, a z toho se mapová data odvozovat nesmějí. Záplata zůstává v tomto zařízení.",
+  "ed.find.anchorGone": "Připevněno k něčemu, co už neexistuje: {what}",
+  "ed.find.stacked": "Dva na stejném místě: {what}",
+  "ed.find.thingsOverlap": "Stojí uvnitř jiného objektu: {what}",
+  "ed.find.modelMissing": "Model není v tomto zařízení: {what}",
+  "ed.find.pictureMissing": "Obrázek na něm není v tomto zařízení: {what}",
+  "ed.find.orphanOp": "Změna z „{road}“ už nemá na co působit: {what}",
+  "ed.fix.standFree": "Nechat volně stát",
+  "ed.fix.dropPicture": "Odebrat obrázek",
+  "ed.fix.moveApart": "Přesunout vedle druhého",
+  "ed.fix.dropOp": "Vyjmout změnu"
 }

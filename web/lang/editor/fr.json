@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Le trafic, les piétons et les feux fonctionnent pendant que vous éditez.",
   "ed.x26.world.off": "Le monde est figé.",
   "ed.x26.world.hint": "Dans « Plus » : le trafic, les piétons et les feux fonctionnent pendant l’édition, ou restent figés.",
-  "ed.x26.derive.noSend": "Non envoyé : tracé d’après « {name} », qui n’autorise pas à en dériver des données cartographiques. Le patch reste sur cet appareil."
+  "ed.x26.derive.noSend": "Non envoyé : tracé d’après « {name} », qui n’autorise pas à en dériver des données cartographiques. Le patch reste sur cet appareil.",
+  "ed.find.anchorGone": "Fixé à un élément disparu : {what}",
+  "ed.find.stacked": "Deux au même endroit : {what}",
+  "ed.find.thingsOverlap": "Placé à l’intérieur d’un autre objet : {what}",
+  "ed.find.modelMissing": "Son modèle n’est pas sur cet appareil : {what}",
+  "ed.find.pictureMissing": "Une image appliquée dessus n’est pas sur cet appareil : {what}",
+  "ed.find.orphanOp": "Un changement de « {road} » ne s’applique plus à rien : {what}",
+  "ed.fix.standFree": "Le laisser libre",
+  "ed.fix.dropPicture": "Retirer l’image",
+  "ed.fix.moveApart": "Le déplacer à côté de l’autre",
+  "ed.fix.dropOp": "Retirer ce changement"
 }

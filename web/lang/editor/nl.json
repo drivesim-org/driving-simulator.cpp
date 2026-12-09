@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Verkeer, mensen en verkeerslichten lopen door terwijl je bewerkt.",
   "ed.x26.world.off": "De wereld staat stil.",
   "ed.x26.world.hint": "Onder ‘Meer’: verkeer, mensen en verkeerslichten lopen door tijdens het bewerken, of staan stil.",
-  "ed.x26.derive.noSend": "Niet verzonden: overgetrokken van ‘{name}’, en daaruit mogen geen kaartgegevens worden afgeleid. De patch blijft op dit apparaat."
+  "ed.x26.derive.noSend": "Niet verzonden: overgetrokken van ‘{name}’, en daaruit mogen geen kaartgegevens worden afgeleid. De patch blijft op dit apparaat.",
+  "ed.find.anchorGone": "Bevestigd aan iets dat er niet meer is: {what}",
+  "ed.find.stacked": "Twee op dezelfde plek: {what}",
+  "ed.find.thingsOverlap": "Staat in een ander object: {what}",
+  "ed.find.modelMissing": "Het model staat niet op dit apparaat: {what}",
+  "ed.find.pictureMissing": "Een afbeelding erop staat niet op dit apparaat: {what}",
+  "ed.find.orphanOp": "Een wijziging uit ‘{road}’ heeft geen doel meer: {what}",
+  "ed.fix.standFree": "Los laten staan",
+  "ed.fix.dropPicture": "Afbeelding verwijderen",
+  "ed.fix.moveApart": "Naast het andere zetten",
+  "ed.fix.dropOp": "Wijziging eruit halen"
 }

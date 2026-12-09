@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "編集中も交通・人・信号が動きます。",
   "ed.x26.world.off": "世界は止まっています。",
   "ed.x26.world.hint": "「その他」内: 編集中に交通・人・信号を動かすか、止めるかを切り替えます。",
-  "ed.x26.derive.noSend": "送信されません:「{name}」をなぞって作成されており、そこから地図データを作ることは許可されていません。パッチはこの端末に残ります。"
+  "ed.x26.derive.noSend": "送信されません:「{name}」をなぞって作成されており、そこから地図データを作ることは許可されていません。パッチはこの端末に残ります。",
+  "ed.find.anchorGone": "固定先がなくなっています: {what}",
+  "ed.find.stacked": "同じ場所に2つあります: {what}",
+  "ed.find.thingsOverlap": "ほかの物の中に入り込んでいます: {what}",
+  "ed.find.modelMissing": "モデルがこの端末にありません: {what}",
+  "ed.find.pictureMissing": "貼られた画像がこの端末にありません: {what}",
+  "ed.find.orphanOp": "「{road}」の変更の対象がなくなっています: {what}",
+  "ed.fix.standFree": "固定を解除する",
+  "ed.fix.dropPicture": "画像を外す",
+  "ed.fix.moveApart": "もう一方の隣へ移動",
+  "ed.fix.dropOp": "この変更を取り除く"
 }

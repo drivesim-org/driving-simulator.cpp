@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "A forgalom, az emberek és a lámpák szerkesztés közben is mozognak.",
   "ed.x26.world.off": "A világ áll.",
   "ed.x26.world.hint": "A(z) „Továbbiak” alatt: a forgalom, az emberek és a lámpák szerkesztés közben mozognak vagy állnak.",
-  "ed.x26.derive.noSend": "Nincs elküldve: a(z) „{name}” alapján készült, amelyből nem szabad térképadatot származtatni. A folt ezen az eszközön marad."
+  "ed.x26.derive.noSend": "Nincs elküldve: a(z) „{name}” alapján készült, amelyből nem szabad térképadatot származtatni. A folt ezen az eszközön marad.",
+  "ed.find.anchorGone": "Olyasmihez rögzítve, ami már nincs meg: {what}",
+  "ed.find.stacked": "Kettő ugyanazon a helyen: {what}",
+  "ed.find.thingsOverlap": "Egy másik tárgy belsejében áll: {what}",
+  "ed.find.modelMissing": "A modellje nincs ezen az eszközön: {what}",
+  "ed.find.pictureMissing": "A rajta lévő kép nincs ezen az eszközön: {what}",
+  "ed.find.orphanOp": "A(z) „{road}” egyik változtatásának már nincs célpontja: {what}",
+  "ed.fix.standFree": "Álljon szabadon",
+  "ed.fix.dropPicture": "Kép levétele",
+  "ed.fix.moveApart": "Áthelyezés a másik mellé",
+  "ed.fix.dropOp": "A változtatás kivétele"
 }

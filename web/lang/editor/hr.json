@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Promet, ljudi i semafori rade dok uređujete.",
   "ed.x26.world.off": "Svijet stoji.",
   "ed.x26.world.hint": "U „Više”: promet, ljudi i semafori rade tijekom uređivanja ili stoje.",
-  "ed.x26.derive.noSend": "Nije poslano: precrtano s „{name}”, a iz toga se ne smiju izvoditi kartografski podaci. Zakrpa ostaje na ovom uređaju."
+  "ed.x26.derive.noSend": "Nije poslano: precrtano s „{name}”, a iz toga se ne smiju izvoditi kartografski podaci. Zakrpa ostaje na ovom uređaju.",
+  "ed.find.anchorGone": "Pričvršćeno na nešto čega više nema: {what}",
+  "ed.find.stacked": "Dva na istom mjestu: {what}",
+  "ed.find.thingsOverlap": "Stoji unutar drugog objekta: {what}",
+  "ed.find.modelMissing": "Model nije na ovom uređaju: {what}",
+  "ed.find.pictureMissing": "Slika na njemu nije na ovom uređaju: {what}",
+  "ed.find.orphanOp": "Promjena iz „{road}” više se nema na što primijeniti: {what}",
+  "ed.fix.standFree": "Ostavi slobodno",
+  "ed.fix.dropPicture": "Ukloni sliku",
+  "ed.fix.moveApart": "Pomakni pokraj drugoga",
+  "ed.fix.dropOp": "Izbaci promjenu"
 }

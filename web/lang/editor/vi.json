@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Xe cộ, người và đèn tín hiệu vẫn hoạt động trong khi bạn chỉnh sửa.",
   "ed.x26.world.off": "Thế giới đứng yên.",
   "ed.x26.world.hint": "Trong “Thêm”: xe cộ, người và đèn tín hiệu hoạt động khi chỉnh sửa, hoặc đứng yên.",
-  "ed.x26.derive.noSend": "Không gửi: được vẽ theo “{name}”, nguồn này không cho phép suy ra dữ liệu bản đồ. Bản vá vẫn nằm trên thiết bị này."
+  "ed.x26.derive.noSend": "Không gửi: được vẽ theo “{name}”, nguồn này không cho phép suy ra dữ liệu bản đồ. Bản vá vẫn nằm trên thiết bị này.",
+  "ed.find.anchorGone": "Gắn vào thứ không còn nữa: {what}",
+  "ed.find.stacked": "Hai vật ở cùng một chỗ: {what}",
+  "ed.find.thingsOverlap": "Nằm bên trong một vật khác: {what}",
+  "ed.find.modelMissing": "Mô hình không có trên thiết bị này: {what}",
+  "ed.find.pictureMissing": "Một hình ảnh trên đó không có trên thiết bị này: {what}",
+  "ed.find.orphanOp": "Một thay đổi của “{road}” không còn gì để áp dụng: {what}",
+  "ed.fix.standFree": "Để đứng tự do",
+  "ed.fix.dropPicture": "Gỡ hình ảnh",
+  "ed.fix.moveApart": "Dời ra cạnh vật kia",
+  "ed.fix.dropOp": "Loại bỏ thay đổi"
 }

@@ -1508,5 +1508,15 @@
   "ed.x26.world.on": "Traffic, people and lights move while you edit.",
   "ed.x26.world.off": "The world stands still.",
   "ed.x26.world.hint": "In “More”: traffic, people and lights move while you edit, or stand still.",
-  "ed.x26.derive.noSend": "Not sent: traced from “{name}”, which does not allow map data to be derived from it. The patch stays on this device."
+  "ed.x26.derive.noSend": "Not sent: traced from “{name}”, which does not allow map data to be derived from it. The patch stays on this device.",
+  "ed.find.anchorGone": "Fixed to something that is gone: {what}",
+  "ed.find.stacked": "Two in the same place: {what}",
+  "ed.find.thingsOverlap": "Stands inside another thing: {what}",
+  "ed.find.modelMissing": "Its model is not on this device: {what}",
+  "ed.find.pictureMissing": "A picture on it is not on this device: {what}",
+  "ed.find.orphanOp": "A change of “{road}” has nothing to apply to any more: {what}",
+  "ed.fix.standFree": "Let it stand free",
+  "ed.fix.dropPicture": "Take the picture off",
+  "ed.fix.moveApart": "Move it out beside the other",
+  "ed.fix.dropOp": "Take the change out"
 }
