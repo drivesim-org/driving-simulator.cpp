@@ -72,6 +72,40 @@ Thing carThing(LoadedTile& tile, size_t i, const patch::PatchSet* patches);
 /** A road as a Thing, met at (x, y, z). */
 Thing edgeThing(const Edge& e, double x, double y, double z);
 
+// --- 2.6 lane p: a wall of a building, met by a ray or named (docs/EDITOR.md 5.9 "Attach"; editor/tools/attach.cpp) ---
+/** A place on a wall of a building. */
+struct WallHit {
+  /** the building (kind 'building'; its ref names it in a patch – of the map, made anew, or a patch's own) */
+  Thing building;
+  /** the wall: its first corner's place in the building's outline (counter-clockwise seen from above); how many walls the outline has */
+  int wall = -1;
+  int walls = 0;
+  /** the wall's two ends (x, z), its length, its height to the eaves and the height (y) of its foot */
+  double ax = 0, az = 0, bx = 0, bz = 0;
+  double len = 0;
+  double height = 0;
+  double foot = 0;
+  /** the place: metres along the wall from its first corner, and up from its foot */
+  double u = 0;
+  double v = 0;
+  /** … in the world */
+  double x = 0, y = 0, z = 0;
+  /** the way the wall looks: out of the building, level (a unit vector) */
+  double nx = 0, nz = 0;
+  /** the storey the place is on (0 the ground storey) and a storey's height there (m) */
+  int storey = 0;
+  double storeyH = 2.9;
+  /** the yaw of a thing that stands with its back to the wall (TileObject::yaw: its −z looks along the wall's normal) */
+  double yaw = 0;
+};
+/** The wall a ray meets first (none: it meets no building, or one whose outline is not known). */
+std::optional<WallHit> pickWall(const Vector3& origin, const Vector3& dir, const PickWorld& w, double max = 2500);
+/** A place on wall `wall` of a building – `u` metres along it, `v` up from its foot (none: no such building or wall in the loaded tiles). */
+std::optional<WallHit> wallPlace(const PickWorld& w, const patch::Ref& building, int wall, double u, double v);
+/** The wall of a building nearest a place on the ground (x, z), at height y. */
+std::optional<WallHit> wallNear(const PickWorld& w, const Thing& building, double x, double y, double z);
+// --- 2.6 lane p: end ---
+
 /** How far a ray passes from an upright post (from its foot up by `height`), and how far along the ray that is. */
 double rayPostDistance(const Vector3& origin, const Vector3& dir, double x, double y, double z, double height, double& along);
 

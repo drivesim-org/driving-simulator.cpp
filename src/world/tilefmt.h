@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -191,6 +192,46 @@ FS_JSON_DECLARE(SignPost)
 /** SignPost::ed of the first post signs.json.gz adds to a tile (no tile has a million posts of its own) */
 inline constexpr int32_t ED_EXTRA_SIGN = 1000000;
 
+// --- 2.6 lane p: placing in 3D (docs/EDITOR.md 5.9) – the parts of a TileObject's record that are records themselves ---
+/**
+ * What an object is fixed to (TileObject::on).  The object's own place (x, z, dy, yaw) is always written too – a game
+ * that cannot find `b` draws it where it was put; the editor moves it when what it is fixed to moves
+ * (editor/tools/attach.h).
+ */
+struct ObjectAnchor {
+  /** "wall": on wall `w` of building `b` | "roof": on the roof of building `b` | "top": on top of the thing `b` */
+  std::string k;
+  /** the ref of the building or thing, as a patch names it (patch/format.h refJson) */
+  Json b;
+  /** the wall: its first corner's place in the building's outline */
+  int w = -1;
+  /** on a wall: metres along it from that corner to the object's middle, and up from the wall's foot to its origin; d: how far its back stands off the wall (m; negative: let into it) */
+  double u = 0;
+  double v = 0;
+  double d = 0;
+};
+FS_JSON_DECLARE(ObjectAnchor)
+/**
+ * (for lane g) A thing that opens – a garage door, a gate, a barrier, an imported door on a wall: how its model moves
+ * between shut and open (game/openables.h plays it with OpenPlay).
+ */
+struct ObjectOpens {
+  /** "swing" (turns round an axis: a door's leaf, a gate, a barrier) | "slide" (moves along `ax`) | "up" (an up-and-over door) | "roll" (a roller door: goes up into itself) */
+  std::string k;
+  /** the hinge, or where the slide starts: a place in the model's own metres */
+  std::array<double, 3> at{0, 0, 0};
+  /** the axis it turns round / the way it slides (the model's own axes) */
+  std::array<double, 3> ax{0, 1, 0};
+  /** how far: radians (swing, up) or metres (slide, roll) */
+  double by = 1.5708;
+  /** how long it takes (s) */
+  double t = 1.5;
+  /** open when the game starts */
+  bool open = false;
+};
+FS_JSON_DECLARE(ObjectOpens)
+// --- 2.6 lane p: end ---
+
 struct TileObject {
   /** kind: lamp, bus_stop, bollard, bench, … */
   std::string k;
@@ -205,8 +246,44 @@ struct TileObject {
   /** 2.3 (world editor B4, not in the map's files): an imported model drawn in its place ("a-…", patch/assets.h), and its size (1 as imported) */
   std::optional<std::string> a;
   std::optional<double> s;
+  // --- 2.6 lane p: placing in 3D (docs/EDITOR.md 5.9; not in the map's files; every member optional – a patch of 2.5 reads unchanged) ---
+  // `y` stays what it was: the ground the thing stands on (a pavement, the roadside, the terrain) – written by the
+  // editor, found by the applier where a patch does not say it.  Where the thing is drawn and collides: objectY().
+  /** its origin above (below: negative) the ground at its place (m) */
+  std::optional<double> dy;
+  /** tipped forwards / backwards round its own x axis, and sideways round its own z axis (radians; applied after `yaw`: Euler YXZ) */
+  std::optional<double> pitch;
+  std::optional<double> roll;
+  /** its size along its own x, y (up), z axes, times `s` (1: as `s` alone) */
+  std::optional<double> sx;
+  std::optional<double> sy;
+  std::optional<double> sz;
+  /** what it is fixed to (none: it stands free) */
+  std::optional<ObjectAnchor> on;
+  /** the named group it belongs to (select one → all of them; editor/tools/group.h) */
+  std::optional<std::string> g;
+  /** (lane t) pictures on the materials of its model: {"<material slot or *>": {"a": asset, "m": metres per picture, "r": turn}} */
+  std::optional<Json> tex;
+  /** (lane g) it opens: how (none: it does not) */
+  std::optional<ObjectOpens> op;
+  /** (lane g) the filling it is one of ("<patch id>:<the fill's id>" – made by the applier from one `fill`, patch/fillset.h) */
+  std::optional<std::string> f;
+  // --- 2.6 lane p: end ---
 };
 FS_JSON_DECLARE(TileObject)
+
+// --- 2.6 lane p ---
+/** The height an object's origin is at: the ground it stands on and its `dy`. */
+inline double objectY(const TileObject& o) { return o.y + o.dy.value_or(0); }
+/** Its size along its own axes (x, y, z): `s` times `sx` / `sy` / `sz` – what is not said or not above 0 counts 1. */
+inline std::array<double, 3> objectScale(const TileObject& o) {
+  const auto f = [](const std::optional<double>& v) { return v && *v > 0 ? *v : 1.0; };
+  const double s = f(o.s);
+  return {s * f(o.sx), s * f(o.sy), s * f(o.sz)};
+}
+/** Is it tipped (a pitch or a roll that is not 0)? */
+inline bool objectTipped(const TileObject& o) { return std::abs(o.pitch.value_or(0)) > 1e-9 || std::abs(o.roll.value_or(0)) > 1e-9; }
+// --- 2.6 lane p: end ---
 
 /** `Record<string, SectionInfo>`: the sections of a container by their names, in the order of the file. */
 class SectionMap {
