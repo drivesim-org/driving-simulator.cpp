@@ -302,7 +302,7 @@ WallHit snapOnWall(const PickWorld& w, WallHit hit, double width, double height,
 bool attachToWall(Editor& ed, const WallHit& at, double depth) {
   if (!selectedObject(ed) || at.wall < 0 || at.building.ref.empty()) return false;
   const Thing t = *ed.selected;
-  return ed.place(wallPose(ed, t, objectOf(t), at, depth), "ed.step.attach");
+  return ed.place(wallPose(ed, t, objectOf(t), at, depth), "ed.p26.step.place");
 }
 
 bool attachToWallSnapped(Editor& ed, const WallHit& at, double depth, const WallSnap& snap) {
@@ -312,6 +312,31 @@ bool attachToWallSnapped(Editor& ed, const WallHit& at, double depth, const Wall
   WallHit want = at;
   want.v = std::max(0.0, at.v - m.height / 2);
   return attachToWall(ed, snapOnWall(ed.world(), want, m.width, m.height, snap, ed.selected->ref), depth);
+}
+
+bool placeOnWall(Editor& ed, const std::string& asset, const WallHit& at, double size, double depth, const WallSnap& snap) {
+  if (at.wall < 0 || at.building.ref.empty()) return false;
+  const size_t before = ed.session.cursor;
+  // put down half a metre before the wall (where it says: the assistant is not asked), then fixed to it
+  Json v = Json::makeObject();
+  v.set("k", Json("model"));
+  v.set("a", Json(asset));
+  v.set("yaw", Json(std::round(at.yaw * 10000) / 10000));
+  if (std::abs(size - 1) > 1e-9) v.set("s", Json(round2(std::clamp(size, 0.05, 50.0))));
+  const patch::AssetMeta* m = patch::Assets::get().meta(asset);
+  if (!m || m->kind != "model" || !ed.addAt("object", at.x + at.nx * 0.5, at.z + at.nz * 0.5, std::move(v), false)) return false;
+  if (!attachToWallSnapped(ed, at, depth, snap)) return true;
+  // the two steps are one: undone together
+  Session& s = ed.session;
+  if (s.cursor == before + 2 && s.steps.size() == s.cursor) {
+    Step fixed = std::move(s.steps.back());
+    s.steps.pop_back();
+    Step& made = s.steps.back();
+    made.ops.insert(made.ops.end(), fixed.ops.begin(), fixed.ops.end());
+    s.cursor = s.steps.size();
+    s.save();
+  }
+  return true;
 }
 
 bool slideOnWall(Editor& ed, double du, double dv) {
@@ -338,7 +363,7 @@ bool attachOnTop(Editor& ed, const Thing& under) {
   // (where it is, if that is over the thing; else over its middle)
   double u = t.x - box->c[0], v = t.z - box->c[2];
   if (std::abs(u) > box->reach({1, 0, 0}) || std::abs(v) > box->reach({0, 0, 1})) u = v = 0;
-  return ed.place(topPose(ed, t, objectOf(t), "top", under.ref, box->hi(), box->c[0], box->c[2], u, v), "ed.step.attach");
+  return ed.place(topPose(ed, t, objectOf(t), "top", under.ref, box->hi(), box->c[0], box->c[2], u, v), "ed.p26.step.place");
 }
 
 bool attachToRoof(Editor& ed, const Thing& building, double x, double z) {
@@ -351,7 +376,7 @@ bool attachToRoof(Editor& ed, const Thing& building, double x, double z) {
   double cx = 0, cz = 0;
   ringMiddle(spec->p, cx, cz);
   const Thing t = *ed.selected;
-  return ed.place(topPose(ed, t, objectOf(t), "roof", building.ref, foot + spec->h, cx, cz, x - cx, z - cz), "ed.step.attach");
+  return ed.place(topPose(ed, t, objectOf(t), "roof", building.ref, foot + spec->h, cx, cz, x - cx, z - cz), "ed.p26.step.place");
 }
 
 bool detach(Editor& ed, bool toGround) {
@@ -363,7 +388,7 @@ bool detach(Editor& ed, bool toGround) {
     v.set("pitch", Json());
     v.set("roll", Json());
   }
-  return ed.place(v, toGround ? "ed.step.toGround" : "ed.step.detach");
+  return ed.place(v, toGround ? "ed.p26.step.place" : "ed.p26.step.place");
 }
 
 std::vector<patch::Op> followOps(Editor& ed, const std::vector<patch::Op>& ops) {

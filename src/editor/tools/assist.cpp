@@ -103,6 +103,7 @@ std::string AssistSettings::toText() const {
   j.set("y", Json(y));
   j.set("z", Json(z));
   j.set("walls", Json(walls));
+  j.set("stick", Json(stick));
   return j.stringify();
 }
 
@@ -112,6 +113,7 @@ AssistSettings AssistSettings::fromText(const std::string& text) {
   if (!Json::parse(text, j) || !j.isObject()) return s;
   if (j.at("on").isBool()) s.on = j.at("on").boolean;
   if (j.at("walls").isBool()) s.walls = j.at("walls").boolean;
+  if (j.at("stick").isBool()) s.stick = j.at("stick").boolean;
   const auto len = [&](const char* key, double& into) {
     if (j.at(key).isNumber()) into = std::clamp(j.at(key).number, 0.0, 50.0);
   };
@@ -250,7 +252,7 @@ bool alignThings(Editor& ed, const std::vector<Thing>& things, const std::string
     return false;
   }
   Step step;
-  step.label = "ed.step.align";
+  step.label = "ed.p26.step.together";
   for (size_t i = 0; i < placed.size(); i++) {
     if (to[i].object.empty()) continue;
     // (put elsewhere by hand: a thing fixed to something stands free again)

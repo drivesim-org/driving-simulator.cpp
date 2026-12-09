@@ -103,6 +103,9 @@ struct ShellHost {
   /** (S7) outlines on the ground to draw over the picture, asked every picture */
   std::function<std::vector<ShellOutline>()> outlines;
   // --- end lane C ---
+  // --- 2.6 lane p: a tool that takes a tap by its ray – a wall is met where the ray meets it, not on the ground behind it; asked before `placeTap` (true: it took the tap) ---
+  std::function<bool(const Vector3& origin, const Vector3& dir)> rayTap;
+  // --- 2.6 lane p: end ---
   // --- lane D (R6): a button of the bar of somebody else's (the findings), before "More" (null: none) ---
   std::function<dom::El()> barExtra;
   // --- lane D: end ---

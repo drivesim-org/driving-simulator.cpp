@@ -476,7 +476,9 @@ void Shell::drawInspector() {
   }
   // (lane B: a post's plates as pictures, with the catalogue behind them)
   if (thing.kind == "sign") signs->drawPost(inspector);
-  for (const Property& p : propertiesOf(thing.kind)) {
+  // --- 2.6 lane p: a model has a schema of its own (editor/schema.h "model"), not a lamp's ---
+  for (const Property& p : propertiesOf(thing.kind == "object" && thing.label == "model" ? std::string("model") : thing.kind)) {
+    // --- 2.6 lane p: end ---
     // (several selected: the value they share – where they differ the row says so, and the first one's is what a step starts from)
     const Json shared = many ? ed.common(p.key) : Json();
     const bool mixed = many && shared.isNull();
@@ -736,6 +738,9 @@ void Shell::tap(double cx, double cy) {
     return;
   }
   if (!rayAt(cx, cy)) return;
+  // --- 2.6 lane p: a tool that wants the ray itself (attach to the wall tapped) ---
+  if (host.rayTap && host.rayTap(ray.ray.origin, ray.ray.direction)) return;
+  // --- 2.6 lane p: end ---
   // (lane C, S7: a tool that is armed takes the place tapped)
   if (host.placeTap) {
     const Vector3& o = ray.ray.origin;
@@ -888,6 +893,9 @@ void Shell::frame(Camera& cam) {
     return;
   }
   Vector3 p(ed.selected->x, ed.selected->y, ed.selected->z);
+  // --- 2.6 lane p: the mark of a thing that hangs above the ground is where the thing is ---
+  if (ed.selected->kind == "object" && ed.selected->record.at("dy").isNumber()) p.y += ed.selected->record.at("dy").number;
+  // --- 2.6 lane p: end ---
   if (moveAt) p.set((*moveAt)[0], (*moveAt)[1], (*moveAt)[2]);
   p.project(cam);
   const bool off = p.z > 1 || std::abs(p.x) > 1.05 || std::abs(p.y) > 1.05;

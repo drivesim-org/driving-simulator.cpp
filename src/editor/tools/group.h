@@ -11,6 +11,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -42,5 +43,7 @@ bool selectGroup(Editor& ed);
 
 /** The buildings and the patches' collision shapes whose middle lies in an outline on the ground (x, z, …) – for a box selection. */
 std::vector<Thing> solidsInArea(const PickWorld& w, const std::vector<double>& outline, size_t max = 200);
+/** … within `radius` of a place, whose middle `inside` takes (asked with x, the ground's height, z): a box drawn on the screen. */
+std::vector<Thing> solidsInside(const PickWorld& w, double x, double z, double radius, const std::function<bool(double x, double y, double z)>& inside, size_t max = 200);
 
 }  // namespace fs::ed

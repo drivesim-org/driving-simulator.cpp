@@ -170,7 +170,7 @@ Place3d placeIn(const Editor& ed, const Thing& t, PlaceFrame frame, const std::o
     p.frame = PlaceFrame::Map;
   }
   (void)ed;
-  p.at = {o.x, dy, o.z};
+  p.at = {o.x, p.frame == PlaceFrame::Map ? o.y + dy : dy, o.z};
   return p;
 }
 
@@ -186,14 +186,14 @@ bool setPlaceValue(Editor& ed, PlaceFrame frame, int part, double value, const s
     Json v = Json::makeObject();
     const double f = std::clamp(value, 0.01, 100.0) / s;
     v.set(KEYS[part - 6], std::abs(f - 1) < 1e-9 ? Json() : Json(f));
-    return ed.place(v, "ed.step.place");
+    return ed.place(v, "ed.p26.step.place");
   }
   if (part >= 3) {
     static const char* const KEYS[3] = {"yaw", "pitch", "roll"};
     Json v = Json::makeObject();
     const double a = rad(value);
     v.set(KEYS[part - 3], part != 3 && std::abs(a) < 1e-9 ? Json() : Json(a));
-    return ed.place(v, "ed.step.place");
+    return ed.place(v, "ed.p26.step.place");
   }
   if (frame == PlaceFrame::Wall && o.on && o.on->k == "wall") {
     // along the wall, up it, off it: the anchor says where – the place follows (editor/tools/attach.h)
@@ -203,12 +203,14 @@ bool setPlaceValue(Editor& ed, PlaceFrame frame, int part, double value, const s
   }
   double to = value;
   if (frame == PlaceFrame::Previous && previous) to = value + (*previous)[static_cast<size_t>(part)];
+  // (the map's height: above the ground the thing stands on, that is so much)
+  else if (frame == PlaceFrame::Map && part == 1) to = value - o.y;
   Json v = Json::makeObject();
   if (part == 1) v.set("dy", std::abs(to) < 1e-9 ? Json() : Json(to));
   else v.set(part == 0 ? "x" : "z", Json(to));
   // (a thing fixed to something that is put elsewhere by hand stands free again)
   if (o.on) v.set("on", Json());
-  return ed.place(v, "ed.step.place");
+  return ed.place(v, "ed.p26.step.place");
 }
 
 bool copyPlace(Editor& ed) {
@@ -256,7 +258,7 @@ bool pastePlace(Editor& ed, bool where, bool turned, bool sized) {
     v.set("sy", orNone("sy", 1));
     v.set("sz", orNone("sz", 1));
   }
-  return ed.place(v, "ed.step.place");
+  return ed.place(v, "ed.p26.step.place");
 }
 
 }  // namespace fs::ed

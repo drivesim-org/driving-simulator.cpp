@@ -138,7 +138,7 @@ std::array<double, 3> middleOf(const std::vector<Thing>& things) {
 bool offsetThings(Editor& ed, const std::vector<Thing>& things, double dx, double dy, double dz) {
   if (std::hypot(dx, dz) < 0.005 && std::abs(dy) < 0.0005) return false;
   return applyMoved(
-      ed, things, "ed.step.offset", [&](double x, double z) { return std::array<double, 2>{x + dx, z + dz}; }, 0, [&](const Thing& t) {
+      ed, things, "ed.p26.step.together", [&](double x, double z) { return std::array<double, 2>{x + dx, z + dz}; }, 0, [&](const Thing& t) {
         Json more = Json::makeObject();
         if (t.kind == "object" && std::abs(dy) >= 0.0005) {
           const double to = (t.record.at("dy").isNumber() ? t.record.at("dy").number : 0) + dy;
@@ -154,7 +154,7 @@ bool turnThings(Editor& ed, const std::vector<Thing>& things, double degrees) {
   const double a = degrees * GROUP_PI / 180, cs = std::cos(a), sn = std::sin(a);
   // (anticlockwise seen from above – x east, z south –, as a building is turned and as a yaw counts)
   return applyMoved(
-      ed, things, "ed.step.turnMany",
+      ed, things, "ed.p26.step.together",
       [&](double x, double z) {
         const double rx = x - c[0], rz = z - c[2];
         return std::array<double, 2>{c[0] + rx * cs + rz * sn, c[2] - rx * sn + rz * cs};
@@ -166,7 +166,7 @@ bool scaleThings(Editor& ed, const std::vector<Thing>& things, double factor) {
   if (!(factor > 0) || std::abs(factor - 1) < 1e-6) return false;
   const std::array<double, 3> c = middleOf(things);
   return applyMoved(
-      ed, things, "ed.step.scaleMany", [&](double x, double z) { return std::array<double, 2>{c[0] + (x - c[0]) * factor, c[2] + (z - c[2]) * factor}; }, 0, [&](const Thing& t) {
+      ed, things, "ed.p26.step.together", [&](double x, double z) { return std::array<double, 2>{c[0] + (x - c[0]) * factor, c[2] + (z - c[2]) * factor}; }, 0, [&](const Thing& t) {
         Json more = Json::makeObject();
         if (t.kind != "object") return more;
         // (a model grows; a thing of the game's own shapes keeps its size unless it was sized already)
@@ -208,7 +208,7 @@ std::string freeGroupName(const PickWorld& w, const std::string& word) {
 
 bool nameGroup(Editor& ed, const std::vector<Thing>& things, const std::string& name) {
   Step step;
-  step.label = name.empty() ? "ed.step.ungroup" : "ed.step.group";
+  step.label = name.empty() ? "ed.p26.step.ungroup" : "ed.p26.step.group";
   for (const Thing& t : things) {
     if (!t.editable() || t.kind != "object" || groupOf(t) == name) continue;
     patch::Op o;
@@ -241,24 +241,16 @@ bool selectGroup(Editor& ed) {
   return true;
 }
 
-std::vector<Thing> solidsInArea(const PickWorld& w, const std::vector<double>& outline, size_t max) {
+std::vector<Thing> solidsInside(const PickWorld& w, double x, double z, double radius, const std::function<bool(double x, double y, double z)>& inside, size_t max) {
   std::vector<Thing> out;
-  if (!w.tiles || outline.size() < 6) return out;
-  double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;
-  for (size_t i = 0; i + 1 < outline.size(); i += 2) {
-    x0 = std::min(x0, outline[i]);
-    x1 = std::max(x1, outline[i]);
-    z0 = std::min(z0, outline[i + 1]);
-    z1 = std::max(z1, outline[i + 1]);
-  }
+  if (!w.tiles || !inside) return out;
   // the buildings by their middles (thingsNear knows which stand now)
   PickFilter f;
   f.signs = f.objects = f.trees = f.cars = f.roads = false;
-  const double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, radius = std::hypot(x1 - x0, z1 - z0) / 2 + 1;
-  for (Thing& t : thingsNear(w, f, cx, cz, radius, 400)) {
+  for (Thing& t : thingsNear(w, f, x, z, radius, 400)) {
     if (out.size() >= max) break;
     const std::array<double, 2> at = placeOf(t);
-    if (t.kind == "building" && pointInRing(at[0], at[1], outline)) out.push_back(std::move(t));
+    if (t.kind == "building" && inside(at[0], t.y, at[1])) out.push_back(std::move(t));
   }
   // the patches' own boxes and posts
   if (w.patches)
@@ -266,9 +258,21 @@ std::vector<Thing> solidsInArea(const PickWorld& w, const std::vector<double>& o
       const patch::TileCollision* c = w.patches->collision(entry.first);
       if (!c) continue;
       for (const patch::CollShape& s : c->shapes)
-        if (out.size() < max && s.x >= x0 && s.x <= x1 && s.z >= z0 && s.z <= z1 && pointInRing(s.x, s.z, outline)) out.push_back(shapeThing(s, entry.first));
+        if (out.size() < max && std::hypot(s.x - x, s.z - z) <= radius && inside(s.x, s.y, s.z)) out.push_back(shapeThing(s, entry.first));
     }
   return out;
+}
+
+std::vector<Thing> solidsInArea(const PickWorld& w, const std::vector<double>& outline, size_t max) {
+  if (outline.size() < 6) return {};
+  double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;
+  for (size_t i = 0; i + 1 < outline.size(); i += 2) {
+    x0 = std::min(x0, outline[i]);
+    x1 = std::max(x1, outline[i]);
+    z0 = std::min(z0, outline[i + 1]);
+    z1 = std::max(z1, outline[i + 1]);
+  }
+  return solidsInside(w, (x0 + x1) / 2, (z0 + z1) / 2, std::hypot(x1 - x0, z1 - z0) / 2 + 1, [&](double x, double, double z) { return pointInRing(x, z, outline); }, max);
 }
 
 }  // namespace fs::ed

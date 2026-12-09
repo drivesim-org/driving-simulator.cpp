@@ -33,6 +33,8 @@ struct AssistSettings {
   double z = 0.5;
   /** buildings' walls count as neighbours too */
   bool walls = true;
+  /** a model that is being put down and tapped onto a wall is fixed to it (editor/tools/attach.h `placeOnWall`) */
+  bool stick = true;
   std::string toText() const;
   static AssistSettings fromText(const std::string& text);
 };

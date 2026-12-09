@@ -48,6 +48,11 @@ WallHit snapOnWall(const PickWorld& w, WallHit hit, double width, double height,
 bool attachToWall(Editor& ed, const WallHit& at, double depth = 0);
 /** The same with the place snapped first (`snapOnWall` with the object's own width and height). */
 bool attachToWallSnapped(Editor& ed, const WallHit& at, double depth = 0, const WallSnap& snap = {});
+/**
+ * A model of the library put onto a wall at once (the library's "Put down" with a tap on a house): made, turned to
+ * the wall and fixed to it as `attachToWallSnapped` does – one step of the session; selected afterwards.
+ */
+bool placeOnWall(Editor& ed, const std::string& asset, const WallHit& at, double size = 1, double depth = 0, const WallSnap& snap = {});
 /** A thing fixed to a wall moved on it: `du` metres along, `dv` up. */
 bool slideOnWall(Editor& ed, double du, double dv);
 /** … its back `depth` metres off the wall (negative: let into it). */

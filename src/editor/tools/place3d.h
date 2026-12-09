@@ -39,9 +39,9 @@ std::vector<patch::Op> placeOps(Editor& ed, const Thing& t, const Json& members,
 
 /** What the "Position" box shows a place relative to. */
 enum class PlaceFrame {
-  /** the map: x east, z south, the height above the ground at the thing's place */
+  /** the map: x east, z south, the height as the map counts it (metres above sea level) */
   Map,
-  /** the ground here: as the map, the height above the ground */
+  /** the ground here: x, z as the map, the height above the ground the thing stands on */
   Ground,
   /** the wall it is fixed to: along the wall, up from its foot, off the wall */
   Wall,
@@ -51,7 +51,7 @@ enum class PlaceFrame {
 
 /** A place as the box shows it: three lengths (m) and the three angles (degrees) – what they mean depends on the frame. */
 struct Place3d {
-  /** Map / Ground: x, height, z.  Wall: along, up, off.  Previous: dx, dy (height), dz. */
+  /** Map / Ground: x, height, z.  Wall: along, up (to its lowest point), off.  Previous: dx, dy (the difference of the heights above the ground), dz. */
   std::array<double, 3> at{0, 0, 0};
   /** yaw, pitch, roll in degrees (yaw 0 … 360) */
   std::array<double, 3> turn{0, 0, 0};

@@ -138,7 +138,9 @@ void attach() {
     const Place3d onWall = placeIn(ed, *ed.selected, PlaceFrame::Wall);
     CHECK(onWall.frame == PlaceFrame::Wall && near(onWall.at[0], 5) && near(onWall.at[1], 3.8) && near(onWall.at[2], 0), "relative to the wall: 5 m along, 3.8 m up, on it");
     const Place3d onMap = placeIn(ed, *ed.selected, PlaceFrame::Map);
-    CHECK(near(onMap.at[0], 245) && near(onMap.at[1], 3.8) && near(onMap.at[2], 149.95) && near(onMap.turn[0], 180, 0.1), "on the map: %.2f, %.2f up, %.2f, %.1f°", onMap.at[0], onMap.at[1], onMap.at[2], onMap.turn[0]);
+    CHECK(near(onMap.at[0], 245) && near(onMap.at[1], 53.8) && near(onMap.at[2], 149.95) && near(onMap.turn[0], 180, 0.1), "on the map: %.2f, at %.2f m, %.2f, %.1f°", onMap.at[0], onMap.at[1], onMap.at[2], onMap.turn[0]);
+    const Place3d onGround = placeIn(ed, *ed.selected, PlaceFrame::Ground);
+    CHECK(near(onGround.at[1], 3.8) && near(onGround.at[2], 149.95), "above the ground: 3.8 m");
   }
   // a centimetre along the wall
   CHECK(setPlaceValue(ed, PlaceFrame::Wall, 0, 5.01), "5.01 m along the wall, typed");
