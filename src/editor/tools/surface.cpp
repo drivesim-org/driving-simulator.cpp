@@ -170,6 +170,12 @@ std::vector<double> surfaceOutline(const Editor& ed, const Thing& thing, const s
 bool setSurface(Editor& ed, const Thing& thing, const std::string& part, const std::string& asset, double metres, double turn) {
   if (!thing.editable()) return false;
   if (!asset.empty() && !isPicture(asset)) return false;
+  // (how large a picture lies is always written down: the asset's own size where none is said – a game that has the
+  //  patch but not yet the asset's record lays it the same)
+  if (!asset.empty() && thing.kind != "object" && !(metres > 0)) {
+    const patch::AssetMeta* meta = patch::Assets::get().meta(asset);
+    metres = meta && meta->tile > 0 ? meta->tile : 3;
+  }
   const std::vector<std::string> parts = surfaceParts(ed, thing);
   if (std::find(parts.begin(), parts.end(), part) == parts.end()) return false;
   const std::optional<SurfaceNow> now = surfaceNow(ed, thing, part);
@@ -218,8 +224,7 @@ bool setSurface(Editor& ed, const Thing& thing, const std::string& part, const s
     else {
       Json tex = ed.selected->record.at("rule").at("tex");
       tex.set("a", Json(asset));
-      if (metres > 0) tex.set("m", Json(r2(std::clamp(metres, 0.05, 500.0))));
-      else tex.object.erase("m");
+      tex.set("m", Json(r2(std::clamp(metres, 0.05, 500.0))));
       if (std::abs(turn) > 1e-9) tex.set("r", Json(std::round(turn * 10) / 10));
       else tex.object.erase("r");
       done = ed.setAreaRule("tex", tex);
@@ -239,6 +244,10 @@ bool setSurface(Editor& ed, const Thing& thing, const std::string& part, const s
 
 bool addSurface(Editor& ed, const std::vector<double>& outline, const std::string& on, const std::string& asset, double metres, double turn) {
   if (!isPicture(asset) || (on != "ground" && on != "all" && on != "both") || !outlineOk(outline)) return false;
+  if (!(metres > 0)) {
+    const patch::AssetMeta* meta = patch::Assets::get().meta(asset);
+    metres = meta && meta->tile > 0 ? meta->tile : 3;
+  }
   Json rule = Json::makeObject();
   rule.set("tex", patch::texRecord(asset, metres, turn, on));
   return ed.addArea(outline, rule);
