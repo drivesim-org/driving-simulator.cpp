@@ -175,6 +175,15 @@ overlay only while the patch is applied – a baked bridge made by a patch has i
 mesh in their light colour (`fileLayer`). A tile's file has no layer that shines by itself – in a baked tunnel the
 lamps are lit as its walls are, not unlit-bright as while the patch is applied.
 
+**2.6.0's operations, checked (lane n, after merging v26 of 2026-12-09):** a thing's place in three dimensions
+(lane p's `dy`, pitch, roll, size per axis, `on` – members of `object`, written with the tile's lists), an area's
+picture on the ground (lane t's rule `tex` – drawn into the tiles as the game draws it), a parking area's cars and
+lines (lane s – the tiles' lists and `pmark`), a roundabout's central island (an `area` with `cover`), a roundabout
+taken away (`weld` and a junction's `set`), a bus lane's times (`bl` bits of a road's record), a timetable per day type
+(`tt` of a tram line – `timetable.json.gz`) are baked; a note's kind and "to myself only" (lane x – game content),
+`gen.signH` (a world rule) and a bus line's `tt` (`busline`) stay in the patch, named `LEFT` with their reason by
+`notBaked`.
+
 ## Not yet
 
 Parts for a region's entry in map-assets' `index.json` (the port reads regions' tiles by byte range out
