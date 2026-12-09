@@ -50,7 +50,7 @@ const char* lookBuiltin() {
   "textures": {
     "clean_asphalt": {"name": "Clean Asphalt", "authors": "Dimitrios Savva", "metres": 2.1, "bytes": {"1k": 697630, "2k": 3314999}, "normal": {"1k": 776360, "2k": 3923727}, "why": "the roads: a fine, even grey grain without a crack of its own – Asphalt 02's one long crack came back every 3 m"},
     "asphalt_04": {"name": "Asphalt 04", "authors": "Jenelle van Heerden, Sergej Majboroda", "metres": 4.04, "bytes": {"1k": 880083, "2k": 3999385}, "normal": {"1k": 986045, "2k": 4581129}, "why": "old asphalt: worn, lighter, fine cracks – 4 m a picture, so a repeat is rare"},
-    "concrete_floor_02": {"name": "Concrete Floor 02", "authors": "Rob Tuytel", "metres": 2.0, "bytes": {"1k": 776097, "2k": 3310792}, "normal": {"1k": 192757, "2k": 935810}, "why": "concrete slabs, kerbs (as detail) and flat roofs: an even, mottled concrete (on walls it looked like grey stone: concrete walls take Beige Wall 001)"},
+    "concrete_floor_02": {"name": "Concrete Floor 02", "authors": "Rob Tuytel", "metres": 2.0, "bytes": {"1k": 776097, "2k": 3310792}, "normal": {"1k": 192757, "2k": 935810}, "why": "concrete slabs, kerbs (as detail) and flat roofs: an even, mottled concrete (on walls it looked like grey stone: concrete walls take White Stucco 02)"},
     "brick_pavement_02": {"name": "Brick Pavement 02", "authors": "Charlotte Baglioni", "metres": 2.0, "pattern": true, "bytes": {"1k": 961154, "2k": 3883116}, "normal": {"1k": 1050532, "2k": 4341100}, "why": "paving and parking bays: grey rectangular concrete pavers as they lie in German streets (Pavement 02 was orange crazy paving)"},
     "cobblestone_floor_08": {"name": "Cobblestone Floor 08", "authors": "Rob Tuytel", "metres": 2.0, "pattern": true, "bytes": {"1k": 585727, "2k": 2289909}, "normal": {"1k": 1002410, "2k": 3948187}, "why": "setts: grey cobbles"},
     "concrete_pavement": {"name": "Concrete Pavement", "authors": "Charlotte Baglioni", "metres": 1.8, "pattern": true, "bytes": {"1k": 926197, "2k": 3817566}, "normal": {"1k": 1184345, "2k": 5179971}, "why": "pavements and their slabs"},
@@ -58,7 +58,7 @@ const char* lookBuiltin() {
     "dirt": {"name": "Dirt", "authors": "Charlotte Baglioni", "metres": 2.0, "bytes": {"1k": 730425, "2k": 3053062}, "normal": {"1k": 1202783, "2k": 4914156}, "why": "dirt, footpaths and the terrain's soil (as detail): a fine-grained earth without leaves or twigs that repeat (Forest Ground 01 drew twigs and purple specks)"},
     "sparse_grass": {"name": "Sparse Grass", "authors": "Amal Kumar", "metres": 2.0, "bytes": {"1k": 955945, "2k": 3733797}, "normal": {"1k": 1440314, "2k": 5892473}, "why": "verges, grass tracks and the terrain's grass (as detail over the map's green: no autumn-brown strips; Leafy Grass was brown and its leaves repeated)"},
     "red_brick_03": {"name": "Red Brick 03", "authors": "Rob Tuytel", "metres": 1.0, "pattern": true, "bytes": {"1k": 694500, "2k": 2969950}, "normal": {"1k": 955430, "2k": 3684630}, "why": "brick walls (as detail over the house's own colour)"},
-    "beige_wall_001": {"name": "Beige Wall 001", "authors": "Dimitrios Savva, Rico Cilliers", "metres": 3.0, "bytes": {"1k": 33074, "2k": 235868}, "normal": {"1k": 153434, "2k": 815507}, "why": "plastered and concrete walls (as detail over the house's own colour): a light, smooth painted render – White Plaster 02's specks and Concrete Floor 02's blotches made walls look like grey stone"},
+    "white_stucco_02": {"name": "White Stucco 02", "authors": "Dimitrios Savva", "metres": 1.8, "bytes": {"1k": 704132, "2k": 2887168}, "normal": {"1k": 1223733, "2k": 4746171}, "why": "plastered and concrete walls (as detail over the house's own colour): a light, fine-grained render as German houses have it – White Plaster 02's specks and Concrete Floor 02's blotches made walls look like grey stone, Beige Wall 001 was so smooth it showed nothing"},
     "clay_roof_tiles_02": {"name": "Clay Roof Tiles 02", "authors": "Amal Kumar", "metres": 2.5, "pattern": true, "bytes": {"1k": 903929, "2k": 3459427}, "normal": {"1k": 990101, "2k": 3526539}, "why": "tiled roofs (as detail over the roof's own colour)"},
     "corrugated_iron": {"name": "Corrugated Iron", "authors": "Jenelle van Heerden, Dimitrios Savva", "metres": 1.12, "pattern": true, "bytes": {"1k": 719557, "2k": 2605861}, "normal": {"1k": 755185, "2k": 3453777}, "why": "metal roofs (as detail)"}
   },
@@ -86,8 +86,8 @@ const char* lookBuiltin() {
   },
   "buildings": {
     "brick": "red_brick_03",
-    "plaster": "beige_wall_001",
-    "concrete": "beige_wall_001",
+    "plaster": "white_stucco_02",
+    "concrete": "white_stucco_02",
     "roofTiles": "clay_roof_tiles_02",
     "roofFlat": "concrete_floor_02",
     "roofMetal": "corrugated_iron"

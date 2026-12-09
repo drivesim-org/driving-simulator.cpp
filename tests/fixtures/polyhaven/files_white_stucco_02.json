@@ -1,0 +1,50 @@
+{
+ "Diffuse": {
+  "1k": {
+   "jpg": {
+    "md5": "388388828a5999a17da48921494a4039",
+    "size": 704132,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco_02/white_stucco_02_diff_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "46667ca70dc3bcb3ec96f6da86502577",
+    "size": 2887168,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_stucco_02/white_stucco_02_diff_2k.jpg"
+   }
+  }
+ },
+ "arm": {
+  "1k": {
+   "jpg": {
+    "md5": "9ca7b12a7b90da5d518b46866d7613db",
+    "size": 944603,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco_02/white_stucco_02_arm_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "2edf9c516b426d25cdb89dfd13efa4b3",
+    "size": 3541170,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_stucco_02/white_stucco_02_arm_2k.jpg"
+   }
+  }
+ },
+ "nor_gl": {
+  "1k": {
+   "jpg": {
+    "md5": "07670dfc9f6198642f621ad1aa5e3e08",
+    "size": 1223733,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco_02/white_stucco_02_nor_gl_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "22ad831b8d075eefbc9169774a49e5f0",
+    "size": 4746171,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_stucco_02/white_stucco_02_nor_gl_2k.jpg"
+   }
+  }
+ }
+}

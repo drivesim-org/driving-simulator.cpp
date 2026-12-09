@@ -196,7 +196,7 @@ void look() {
   bool sound = true;
   for (const LookTexture& t : table.textures) sound = sound && t.metres > 0.2 && t.bytes.count("1k") && t.bytes.count("2k") && t.normal.count("1k") && t.normal.count("2k") && !t.authors.empty() && t.why.size() > 10 && !table.uses(t.slug).empty() && parseLink("https://polyhaven.com/a/" + t.slug).ok();
   CHECK(sound, "every texture has a size, the bytes of its colour and normal maps, its authors, why it was chosen and a use");
-  CHECK(table.ground.at("asphalt") == "clean_asphalt" && table.ground.at("kerb") == "concrete_floor_02" && table.buildings.at("roofTiles") == "clay_roof_tiles_02" && table.buildings.at("plaster") == "beige_wall_001" && table.terrain.at("grass") == "sparse_grass" && table.ground.at("verge") == "sparse_grass" && table.wantsNormal("clean_asphalt") && !table.wantsNormal("sparse_grass"), "what is drawn with what (2.6 fix: an asphalt without a crack of its own, a smooth light plaster, a grass)");
+  CHECK(table.ground.at("asphalt") == "clean_asphalt" && table.ground.at("kerb") == "concrete_floor_02" && table.buildings.at("roofTiles") == "clay_roof_tiles_02" && table.buildings.at("plaster") == "white_stucco_02" && table.terrain.at("grass") == "sparse_grass" && table.ground.at("verge") == "sparse_grass" && table.wantsNormal("clean_asphalt") && !table.wantsNormal("sparse_grass"), "what is drawn with what (2.6 fix: an asphalt without a crack of its own, a light fine render, a grass)");
   CHECK(table.detail.size() == 7 && std::count(table.detail.begin(), table.detail.end(), "verge") == 1 && std::count(table.detail.begin(), table.detail.end(), "cycle") == 1 && std::count(table.detail.begin(), table.detail.end(), "asphalt") == 0, "verges, grass, cycle paths … keep the map's colour (the texture's detail only); asphalt takes the texture's colour");
   CHECK(table.texture("red_brick_03")->pattern && table.texture("brick_pavement_02")->pattern && !table.texture("clean_asphalt")->pattern && !table.texture("sparse_grass")->pattern, "regular patterns are drawn as they are; asphalt and grass as shifted copies");
   CHECK(!lookParse("{}", file, &why) && !lookParse(R"({"textures":{"a_b":{}},"ground":{"asphalt":"other"}})", file, &why) && why.find("not listed") != std::string::npos, "what is no table is refused: %s", why.c_str());
@@ -206,7 +206,7 @@ void look() {
   CHECK(!lookOn() && lookSpec(true).empty() && lookHave() == 0, "off, and nothing here");
   CHECK(lookRes(true) == "1k" && lookRes(false) == "2k", "1k on a phone, 2k on a desktop");
   const double c1 = lookMissingBytes("1k", false), c2 = lookMissingBytes("2k", false), n2 = lookMissingBytes("2k", true);
-  CHECK(c1 > 9e6 && c1 < 11e6 && c2 > 34e6 && c2 < 40e6 && n2 > c2 + 5e6 && n2 < 47e6, "what is to download is known before: %.1f MB at 1k, %.1f MB at 2k, %.1f MB with the three normal maps (no ARM maps, each file at the resolution the limits take)", c1 / (1 << 20), c2 / (1 << 20), n2 / (1 << 20));
+  CHECK(c1 > 9e6 && c1 < 11e6 && c2 > 36e6 && c2 < 44e6 && n2 > c2 + 5e6 && n2 < 50e6, "what is to download is known before: %.1f MB at 1k, %.1f MB at 2k, %.1f MB with the three normal maps (no ARM maps, each file at the resolution the limits take)", c1 / (1 << 20), c2 / (1 << 20), n2 / (1 << 20));
   // (2.6 fix: the look fetched three textures at 2k that the limit on a picture's bytes refused, and again at 1k – the limit is asked first)
   {
     const auto sizes = [](const LookTexture* t) { return [t](const std::string& r) { return t && t->bytes.count(r) ? t->bytes.at(r) : 0.0; }; };
@@ -434,7 +434,7 @@ void dress() {
     const auto has = [&](const std::string& slug) { return std::find(offered.begin(), offered.end(), lookAsset(slug)) != offered.end(); };
     // (asphalt_04 is in the library already – the look brought it: it is among the library's, not offered again; asphalt_02 is not: offered)
     CHECK(own >= 2 && theirs == 1, "the strip: the library's pictures (%zu), nothing offered that is here already (%zu)", own, theirs);
-    CHECK(has("clean_asphalt") && has("asphalt_04") && has("brick_pavement_02") && !has("clay_roof_tiles_02") && !has("corrugated_iron") && !has("beige_wall_001") && !has("sparse_grass") &&
+    CHECK(has("clean_asphalt") && has("asphalt_04") && has("brick_pavement_02") && !has("clay_roof_tiles_02") && !has("corrugated_iron") && !has("white_stucco_02") && !has("sparse_grass") &&
               std::find(offered.begin(), offered.end(), brick) == offered.end(),
           "for a carriageway: asphalt and paving – no roof tiles, corrugated iron, plaster, grass or brick (%zu)", offered.size());
     CHECK(noPicture == 0, "each with its small picture (%zu without)", noPicture);
@@ -496,7 +496,7 @@ void dress() {
       if (b.dataset("act") == "dress-use") offered.push_back(b.dataset("asset"));
     const auto has = [&](const std::string& id) { return std::find(offered.begin(), offered.end(), id) != offered.end(); };
     CHECK(ui.dressStatus.empty() && into.textContent().find("Done: 1.") == std::string::npos, "a new tap: the old words are gone (%s)", ui.dressStatus.c_str());
-    CHECK(has(lookAsset("beige_wall_001")) && has(lookAsset("red_brick_03")) && has(brick) && !has(asphalt) && !has(lookAsset("clay_roof_tiles_02")) && !has(lookAsset("sparse_grass")),
+    CHECK(has(lookAsset("white_stucco_02")) && has(lookAsset("red_brick_03")) && has(brick) && !has(asphalt) && !has(lookAsset("clay_roof_tiles_02")) && !has(lookAsset("sparse_grass")),
           "for the walls: plaster, brick – no asphalt, roof tiles or grass (%zu)", offered.size());
   }
   CHECK(ui.dressParts(house) == (std::vector<std::string>{"walls", "wall", "roof"}), "a house: its walls, the wall that was tapped, its roof");
