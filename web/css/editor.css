@@ -562,4 +562,9 @@
 /* a dialog's box inside the inspector ("Surface", a model's extras): the inspector is a flex column, so the box
    shrank to its heading (34 px of 346) and its "Choose a picture" could not be reached at all */
 .ed-inspector .ed-box { flex: 0 0 auto; width: auto; max-height: none; overflow: visible; }
+/* Quick look's strip (and any wide tool bar) beside the inspector, not under it: its "Leave Quick look" lay under
+   the sheet of the thing that was selected */
+@media (min-width: 900px) {
+  .ed-root:has(> .ed-inspector:not([hidden])) > .ed-tool { right: 356px; }
+}
 /* --- 2.6 look: end --- */
