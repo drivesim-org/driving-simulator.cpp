@@ -461,7 +461,7 @@ Each "as built (2.6.0, lane x)" in docs/EDITOR.md; compiled and tested in CI onl
   lists arrived late (fixed: `AdminPanel::away`); the test prints line by line and says where it stops.
 - **Second pass (each "as built (2.6.0, lane x)" in docs/EDITOR.md):**
   - *Validation:* junction corners that cross, buildings in roads, the lights' programme (crossing ways green at once,
-    a group never green), a door that cannot open (`op` of lane p's record), routes' and lessons' places, an area's
+    a group never green), a door that cannot open (`op` of lane p's record, the doors of lane g's garages), routes' and lessons' places, an area's
     missing picture – each with its one-tap fix. `editor_checks26_test`, `editor_validate26_test`.
   - *Dimension lines:* the selected thing's distances to the kerb, the wall and the nearest thing, drawn and typed;
     the tape kept as a line that stays. `editor_dims26_test`.

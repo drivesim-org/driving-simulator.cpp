@@ -996,7 +996,7 @@ session's changes as a second tab ("Changes": every op, tap to fly there, swipe 
     (its letters as those of a group none of whose approaches crosses it) where there is such a group, else by hand
     in the programme's sheet;
   - `doorBlocked` – a thing standing where a door that opens (a model with `op`: "swing", "up" – lane p's record;
-    lane g's garage itself was not on v26 when this was written) swings out in front of it: **"Move it out beside the
+    and each bay's door of lane g's garage – up-and-over doors and two leaves; sectional and roller doors go up inside it) swings out in front of it: **"Move it out beside the
     other"** (beyond the door's reach, along the way it swings) or "Delete it"; what stands behind the door (in the
     garage) is no finding;
   - `routePlaceGone` – a place of a set route of the patches with no driven road within 25 m (where its tile is loaded):
