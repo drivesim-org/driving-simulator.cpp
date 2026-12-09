@@ -1,0 +1,52 @@
+{
+ "attributes": {
+  "condition": [
+   "weathered",
+   "cracked"
+  ],
+  "origin": "man_made",
+  "setting": "outdoor",
+  "surface_use": "floor"
+ },
+ "authors": {
+  "Rob Tuytel": "All"
+ },
+ "categories": [
+  "terrain",
+  "road",
+  "man made",
+  "outdoor",
+  "floor"
+ ],
+ "category": "Asphalt & Bitumen/Asphalt/Cracked Asphalt",
+ "date_published": 1596694249,
+ "description": "Free 8K texture of weathered grey asphalt: gritty coarse aggregate, subtle tar cracks, rough matte surface with uneven wear.",
+ "dimensions": [
+  3000.000238418579,
+  3000
+ ],
+ "download_count": 411231,
+ "img_version": "6af3d04c",
+ "max_resolution": [
+  8192,
+  8192
+ ],
+ "name": "Asphalt 02",
+ "scale": "3M x 3M",
+ "tags": [
+  "asphalt",
+  "cracked",
+  "flat",
+  "road",
+  "asphalt road",
+  "tarmac road",
+  "gritty",
+  "weathered",
+  "grey",
+  "cracking",
+  "tar",
+  "cracks"
+ ],
+ "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/asphalt_02.png?width=256&height=256&format=webp&v=6af3d04c",
+ "type": 1
+}

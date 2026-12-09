@@ -1342,6 +1342,9 @@ void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
     const Json& r = o.rule;
     bool known = false;
     for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people", "cover", "parking"}) known = known || !r.at(name).isNull();
+    // --- 2.6 lane t --- (a picture on the ground's surfaces: drawn by the tiles – render/tiles.h setSurfaces; nothing of the roads' records)
+    known = known || r.at("tex").isObject();
+    // --- lane t: end ---
     if (!known) {
       mark(at, OpState::Unsupported, "this game knows none of the area's rules");
       continue;

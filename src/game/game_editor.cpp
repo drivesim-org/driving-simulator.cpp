@@ -1273,6 +1273,13 @@ void Game::editorFrame() {
       traffic->crowd->target = crowdTarget(settings.traffic * fewer * people, settings.quality);
     }
   }
+  // --- 2.6 lane t --- (the pictures the patches' areas put on the ground's surfaces, whenever the patches changed:
+  // in the editor and in a game played with them – render/tiles.h setSurfaces)
+  if (app.tiles && app.patches && app.tiles->surfacesOf != app.patches->version) {
+    app.tiles->surfacesOf = app.patches->version;
+    app.tiles->setSurfaces(patch::surfacePictures(*app.patches));
+  }
+  // --- lane t: end ---
   if (state == "edit" && editorRun && signals) {
     signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
     signals->update(dt);

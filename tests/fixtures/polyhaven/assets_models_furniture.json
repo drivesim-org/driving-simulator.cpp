@@ -1,0 +1,168 @@
+{
+ "ArmChair_01": {
+  "authors": {
+   "Kirill Sannikov": "All"
+  },
+  "categories": [
+   "furniture",
+   "seating"
+  ],
+  "category": "Furniture/Seating/Chairs",
+  "date_published": 1585605600,
+  "dimensions": [
+   848.4309017658234,
+   765.7602727413177,
+   1065.087635157397
+  ],
+  "download_count": 33644,
+  "img_version": "abbc4732",
+  "max_resolution": [
+   4096,
+   4096
+  ],
+  "name": "Arm Chair 01",
+  "polycount": 5626,
+  "texel_density": 1972.3631956341671,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/ArmChair_01.png?width=256&height=256&format=webp&v=abbc4732",
+  "type": 2
+ },
+ "Sofa_01": {
+  "authors": {
+   "Kirill Sannikov": "All"
+  },
+  "categories": [
+   "furniture",
+   "seating"
+  ],
+  "category": "Furniture/Seating/Sofas & Couches",
+  "date_published": 1585605600,
+  "dimensions": [
+   1571.4675784111023,
+   658.0145359039307,
+   796.515051391907
+  ],
+  "download_count": 51807,
+  "img_version": "4f8a0e72",
+  "max_resolution": [
+   4096,
+   4096
+  ],
+  "name": "Sofa 01",
+  "polycount": 4101,
+  "texel_density": 1881.557650237209,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/Sofa_01.png?width=256&height=256&format=webp&v=4f8a0e72",
+  "type": 2
+ },
+ "modern_arm_chair_01": {
+  "authors": {
+   "Vibrant Nordic": "All"
+  },
+  "categories": [
+   "furniture",
+   "seating",
+   "office"
+  ],
+  "category": "Furniture/Seating/Chairs",
+  "date_published": 1667174400,
+  "dimensions": [
+   820.3444182872772,
+   986.5616858005524,
+   1022.8520567470696
+  ],
+  "donated": true,
+  "download_count": 54381,
+  "img_version": "f0268ac6",
+  "info": null,
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "name": "Modern Arm Chair 01",
+  "polycount": 8916,
+  "texel_density": 2929.070490134976,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/modern_arm_chair_01.png?width=256&height=256&format=webp&v=f0268ac6",
+  "type": 2
+ },
+ "sofa_02": {
+  "authors": {
+   "Kirill Sannikov": "All"
+  },
+  "categories": [
+   "furniture",
+   "seating"
+  ],
+  "category": "Furniture/Seating/Sofas & Couches",
+  "date_published": 1593521418,
+  "dimensions": [
+   1807.1673512458801,
+   817.7513778209686,
+   709.4888985157013
+  ],
+  "download_count": 87734,
+  "img_version": "5c7e6c29",
+  "max_resolution": [
+   4096,
+   4096
+  ],
+  "name": "Sofa 02",
+  "polycount": 2728,
+  "texel_density": 1389.082945945206,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/sofa_02.png?width=256&height=256&format=webp&v=5c7e6c29",
+  "type": 2
+ },
+ "sofa_03": {
+  "authors": {
+   "Fran Calvente": "All"
+  },
+  "categories": [
+   "furniture",
+   "seating"
+  ],
+  "category": "Furniture/Seating/Sofas & Couches",
+  "date_published": 1632441600,
+  "dimensions": [
+   2731.17733001709,
+   925.0842034816742,
+   1118.2640366605483
+  ],
+  "download_count": 59460,
+  "img_version": "8e75f00a",
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "name": "Sofa 03",
+  "polycount": 8004,
+  "texel_density": 2473.260796497094,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/sofa_03.png?width=256&height=256&format=webp&v=8e75f00a",
+  "type": 2
+ },
+ "wooden_table_02": {
+  "authors": {
+   "Serhii Khromov": "All"
+  },
+  "categories": [
+   "furniture",
+   "table"
+  ],
+  "category": "Furniture/Tables/Dining Tables",
+  "date_published": 1630540800,
+  "dimensions": [
+   1134.41663980484,
+   706.0248255729675,
+   799.5428870490286
+  ],
+  "donated": true,
+  "download_count": 64296,
+  "img_version": "005eb841",
+  "max_resolution": [
+   4096,
+   4096
+  ],
+  "name": "Wooden Table 02",
+  "polycount": 196,
+  "texel_density": 2299.708768124882,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/wooden_table_02.png?width=256&height=256&format=webp&v=005eb841",
+  "type": 2
+ }
+}

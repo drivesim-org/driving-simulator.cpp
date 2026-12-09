@@ -18,6 +18,7 @@
 
 #include "core/task.h"
 #include "engine/engine.h"
+#include "world/assets.h"
 #include "world/loader.h"
 #include "world/tilefmt.h"
 
@@ -140,6 +141,22 @@ class TileManager {
   std::function<bool(const std::string& layer, double x, double y, double z)> maskAlso;
   void remask(const std::string& key, const std::string& layer);
   // --- lane t: end ---
+  // --- 2.6 lane t: pictures on the ground's surfaces (docs/EDITOR.md 5.4 "A picture on any surface") ---
+  /**
+   * The pictures that lie on the ground from now on (patch/assets.h `surfacePictures`).  In every loaded tile – and
+   * every tile that comes – the triangles of the ground's mesh (the tile's own and the one made anew, "ground") whose
+   * middle lies in a picture's outline and whose material it takes are **taken out of that mesh and drawn with the
+   * picture instead** (a mesh "skin:<asset>" of the tile, an overlay under the name "skin:<asset>#s"; the same
+   * triangles, so nothing of the stock surface shows beside or through it); a picture that takes the terrain gets a
+   * mesh laid on it.  Whenever the ground's mask or its overlay changes, this is done again over it.
+   */
+  void setSurfaces(std::vector<patch::SurfacePicture> list);
+  const std::vector<patch::SurfacePicture>& surfaces() const { return surfaces_; }
+  /** the version of the patch set the pictures were last taken from (whoever feeds them keeps it here) */
+  uint64_t surfacesOf = ~0ull;
+  /** How many triangles of a loaded tile's ground are drawn with a picture instead of their own material. */
+  size_t surfaced(const std::string& key) const;
+  // --- lane t: end ---
   // (the port's, 2.1.3 – what the loading screen tells when the surroundings do not come: game/game_drive.cpp loadWatch)
   /** Is there a tile of the map at this place at all?  False: the place lies outside the map's area – nothing will come there. */
   bool covers(double x, double z) const;
@@ -155,6 +172,20 @@ class TileManager {
   std::unordered_map<std::string, std::pair<AttrPtr, AttrPtr>> lastMask_;
   /** … and the second mask (`maskAlso`) over it: the index put in force; how many triangles that took out */
   size_t maskAlsoOver(LoadedTile& tile, const std::string& layer, BufferGeometry& g, const AttrPtr& whole, const AttrPtr& left);
+  // --- 2.6 lane t ---
+  std::vector<patch::SurfacePicture> surfaces_;
+  bool surfaceListens_ = false;
+  /** what `surface` did to a tile: the meshes it took triangles out of with their index before, whether it noted the tile's own whole index, how many it took */
+  struct Surfaced {
+    std::vector<std::pair<std::weak_ptr<Mesh>, AttrPtr>> before;
+    bool addedFull = false;
+    size_t triangles = 0;
+  };
+  std::unordered_map<std::string, Surfaced> surfaced_;
+  /** the ground's meshes as they were before `surface`, its pictures' meshes away */
+  void unsurface(LoadedTile& tile);
+  void surface(LoadedTile& tile);
+  // --- lane t: end ---
   /**
    * The tile `heightAt` / `coverAt` looked up last – by its grid indices, so
    * that the ground under the wheels (many lookups a frame, nearly all in the

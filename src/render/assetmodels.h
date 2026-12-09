@@ -6,6 +6,10 @@
  * is still being decoded – a neutral stand-in is drawn (a grey box of the model's size), and the model takes its
  * place when they come (patch::Assets::arrived).
  *
+ * 2.6 (lane t): where the detailed materials are on (render/skinmat.h) a model's normal, roughness and occlusion
+ * pictures and a picture's own normal and ARM maps (patch::AssetMeta::nor, ::arm) are drawn with them; the same
+ * material lies on buildings (`skin`) and on every other surface a picture is put on (render/tiles_patch.cpp).
+ *
  * (New in 2.3: there is no file of the original.)
  */
 #pragma once
@@ -36,6 +40,8 @@ class AssetModels {
   TexturePtr texture(const std::string& id);
   /** A material with that picture for walls and roofs (repeat; the uv are in pictures, not metres). */
   MaterialPtr skin(const std::string& id);
+  /** 2.6 (lane t): a picture's normal or ARM map as a texture of plain numbers (null: no such picture is known). */
+  TexturePtr map(const std::string& id);
   /** The model of `id` read (null: not here, or not a model) – for the editor's import sheet and tests. */
   std::shared_ptr<const gltf::Model> model(const std::string& id);
   /** how many things wait for their model's bytes */

@@ -228,6 +228,7 @@ struct Reader {
         mat.baseTex = tex(pbr.at("baseColorTexture"));
         mat.roughTex = tex(pbr.at("metallicRoughnessTexture"));
         mat.normalTex = tex(mj.at("normalTexture"));
+        mat.occlusionTex = tex(mj.at("occlusionTexture"));  // (2.6, lane t)
         if (pbr.at("metallicFactor").isNumber()) mat.metallic = pbr.at("metallicFactor").number;
         if (pbr.at("roughnessFactor").isNumber()) mat.roughness = pbr.at("roughnessFactor").number;
         if (mj.at("alphaMode").isString()) mat.alphaMode = mj.at("alphaMode").str;
@@ -504,7 +505,10 @@ Bytes packGlb(std::string_view json, const std::function<const Bytes*(const std:
   return out;
 }
 
-ObjectPtr buildObject(const Model& model) {
+ObjectPtr buildObject(const Model& model) { return buildObject(model, nullptr); }
+
+// --- 2.6 lane t: each material through a maker (the detailed materials: render/skinmat.h) ---
+ObjectPtr buildObject(const Model& model, const MaterialMaker& maker) {
   auto group = make<Group>();
   group->name = "model";
   // the pictures, each one texture shared by the materials that use it (decoded when the host has done so)
@@ -544,7 +548,8 @@ ObjectPtr buildObject(const Model& model) {
       p.side = m.doubleSided ? Side::Double : Side::Front;
       p.name = m.name;
     }
-    mats[k] = lambert(p);
+    if (maker && i >= 0) mats[k] = maker(p, model.materials[i]);
+    if (!mats[k]) mats[k] = lambert(p);
     return mats[k];
   };
   for (const Primitive& pr : model.prims) {
@@ -561,5 +566,136 @@ ObjectPtr buildObject(const Model& model) {
   }
   return group;
 }
+
+
+TexturePtr mapTexture(const Image& image) {
+  if (image.bytes.empty()) return nullptr;
+  auto t = std::make_shared<Texture>();
+  t->srgb = false;
+  t->flipY = false;
+  t->wrapS = t->wrapT = Wrapping::Repeat;
+  decodeInto(t, image.bytes, image.mime).detach();
+  return t;
+}
+
+bool imageSize(const Bytes& b, int& w, int& h) {
+  const auto be16 = [&](size_t i) { return (static_cast<int>(b[i]) << 8) | b[i + 1]; };
+  if (b.size() >= 24 && b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
+    w = (be16(16) << 16) | be16(18);
+    h = (be16(20) << 16) | be16(22);
+    return w > 0 && h > 0;
+  }
+  if (b.size() >= 4 && b[0] == 0xFF && b[1] == 0xD8) {
+    // the frame's head (SOF0 … SOF15, but the tables DHT, JPG, DAC) among the segments
+    size_t at = 2;
+    while (at + 9 < b.size()) {
+      if (b[at] != 0xFF) return false;
+      const uint8_t marker = b[at + 1];
+      if (marker == 0xFF) {
+        at++;
+        continue;
+      }
+      if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) {
+        h = be16(at + 5);
+        w = be16(at + 7);
+        return w > 0 && h > 0;
+      }
+      if (marker == 0xD8 || (marker >= 0xD0 && marker <= 0xD7) || marker == 0x01) {
+        at += 2;
+        continue;
+      }
+      at += 2 + static_cast<size_t>(be16(at + 2));
+    }
+    return false;
+  }
+  if (b.size() >= 30 && std::memcmp(b.data(), "RIFF", 4) == 0 && std::memcmp(b.data() + 8, "WEBP", 4) == 0) {
+    if (std::memcmp(b.data() + 12, "VP8X", 4) == 0) {
+      w = 1 + (b[24] | (b[25] << 8) | (b[26] << 16));
+      h = 1 + (b[27] | (b[28] << 8) | (b[29] << 16));
+      return true;
+    }
+    if (std::memcmp(b.data() + 12, "VP8 ", 4) == 0) {
+      w = (b[26] | (b[27] << 8)) & 0x3fff;
+      h = (b[28] | (b[29] << 8)) & 0x3fff;
+      return w > 0 && h > 0;
+    }
+    if (std::memcmp(b.data() + 12, "VP8L", 4) == 0) {
+      const uint32_t bits = le32(b.data() + 21);
+      w = 1 + static_cast<int>(bits & 0x3fff);
+      h = 1 + static_cast<int>((bits >> 14) & 0x3fff);
+      return true;
+    }
+  }
+  return false;
+}
+
+double picturePixels(const Model& model) {
+  double n = 0;
+  for (const Image& im : model.images) {
+    if (im.bytes.empty()) continue;
+    int w = 0, h = 0;
+    n += imageSize(im.bytes, w, h) ? static_cast<double>(w) * h : 1024.0 * 1024.0;
+  }
+  return n;
+}
+
+Bytes rebuildGlb(const Bytes& glb, const std::function<const Bytes*(size_t)>& with, std::string* why) {
+  std::string_view json;
+  Bytes bin;
+  if (!splitGlb(glb, json, bin, why)) return {};
+  Json doc;
+  if (!Json::parse(json, doc) || !doc.isObject()) {
+    fail(why, "its JSON cannot be read");
+    return {};
+  }
+  if (!doc.at("bufferViews").isArray() || !doc.at("buffers").isArray() || doc.at("buffers").array.size() != 1 || doc.at("buffers").array[0].at("uri").isString()) {
+    fail(why, "its pictures are not inside the file");
+    return {};
+  }
+  // which view is which picture's
+  const size_t views = doc.at("bufferViews").array.size();
+  std::vector<long> imageOf(views, -1);
+  if (doc.at("images").isArray())
+    for (size_t i = 0; i < doc.at("images").array.size(); i++) {
+      const Json& v = doc.at("images").array[i].at("bufferView");
+      if (v.isNumber() && v.number >= 0 && static_cast<size_t>(v.number) < views) imageOf[static_cast<size_t>(v.number)] = static_cast<long>(i);
+    }
+  Bytes out;
+  for (size_t k = 0; k < views; k++) {
+    Json& v = doc.object["bufferViews"].array[k];
+    const size_t off = static_cast<size_t>(std::max(0.0, num(v.at("byteOffset")))), len = static_cast<size_t>(std::max(0.0, num(v.at("byteLength"))));
+    if (off + len > bin.size()) {
+      fail(why, "a buffer view reaches past the end of the file");
+      return {};
+    }
+    const Bytes* other = imageOf[k] >= 0 && with ? with(static_cast<size_t>(imageOf[k])) : nullptr;
+    while (out.size() % 4) out.push_back(0);
+    v.set("byteOffset", Json(static_cast<double>(out.size())));
+    if (other) {
+      v.set("byteLength", Json(static_cast<double>(other->size())));
+      out.insert(out.end(), other->begin(), other->end());
+      const std::string mime = imageMime(*other);
+      if (!mime.empty()) doc.object["images"].array[static_cast<size_t>(imageOf[k])].set("mimeType", Json(mime));
+    } else {
+      out.insert(out.end(), bin.begin() + static_cast<long>(off), bin.begin() + static_cast<long>(off + len));
+    }
+  }
+  while (out.size() % 4) out.push_back(0);
+  doc.object["buffers"].array[0].set("byteLength", Json(static_cast<double>(out.size())));
+  std::string text = doc.stringify();
+  while (text.size() % 4) text += ' ';
+  Bytes file;
+  file.insert(file.end(), {'g', 'l', 'T', 'F'});
+  put32(file, 2);
+  put32(file, static_cast<uint32_t>(12 + 8 + text.size() + 8 + out.size()));
+  put32(file, static_cast<uint32_t>(text.size()));
+  put32(file, 0x4E4F534A);
+  file.insert(file.end(), text.begin(), text.end());
+  put32(file, static_cast<uint32_t>(out.size()));
+  put32(file, 0x004E4942);
+  file.insert(file.end(), out.begin(), out.end());
+  return file;
+}
+// --- lane t: end ---
 
 }  // namespace fs::gltf

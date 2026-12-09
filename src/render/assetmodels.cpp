@@ -6,6 +6,7 @@
 #include "engine/geometries.h"
 #include "world/assets.h"
 #include "platform/canvas.h"
+#include "render/skinmat.h"
 
 namespace fs {
 
@@ -57,7 +58,35 @@ bool AssetModels::build(const std::string& id) {
   std::string why;
   if (gltf::parseGlb(*bytes, *model, &why)) {
     m.model = model;
-    m.meshes = gltf::buildObject(*model);
+    // --- 2.6 lane t: its normal, roughness and occlusion pictures drawn where the detailed materials are on
+    // (render/skinmat.h; the pictures are made textures when they are first drawn – shared by its materials) ---
+    const auto maps = std::make_shared<std::vector<TexturePtr>>(model->images.size());
+    const std::shared_ptr<const gltf::Model> kept = model;
+    m.meshes = gltf::buildObject(*model, [maps, kept](const MaterialParams& plain, const gltf::Material& of) -> MaterialPtr {
+      const bool factors = of.roughness < 0.999 || (of.metallic > 0.001 && of.roughTex >= 0);
+      if (of.normalTex < 0 && of.roughTex < 0 && !factors) return nullptr;
+      const int normal = of.normalTex, rough = of.roughTex;
+      const bool occlusion = of.occlusionTex >= 0 && of.occlusionTex == of.roughTex;
+      // (a model without a metalness picture and the format's default of 1: Blender writes 0 for what is no metal; a
+      //  factor of 1 without a picture would make a crate a mirror – taken as no metal)
+      const double roughness = of.roughness, metallic = of.roughTex >= 0 ? of.metallic : (of.metallic < 0.999 ? of.metallic : 0.0);
+      return skinmat::make(plain, [maps, kept, normal, rough, occlusion, roughness, metallic] {
+        const auto texture = [&](int i) -> TexturePtr {
+          if (i < 0 || static_cast<size_t>(i) >= kept->images.size()) return nullptr;
+          if (!(*maps)[static_cast<size_t>(i)]) (*maps)[static_cast<size_t>(i)] = gltf::mapTexture(kept->images[static_cast<size_t>(i)]);
+          return (*maps)[static_cast<size_t>(i)];
+        };
+        skinmat::Maps out;
+        out.normal = texture(normal);
+        out.arm = texture(rough);
+        out.occlusion = occlusion;
+        out.gltf = true;
+        out.roughness = roughness;
+        out.metallic = metallic;
+        return out;
+      });
+    });
+    // --- lane t: end ---
   } else {
     plat::warn("[assets] the model " + meta->name + " (" + id + ") cannot be read: " + why);
     m.failed = true;
@@ -158,13 +187,40 @@ TexturePtr AssetModels::texture(const std::string& id) {
   return t;
 }
 
+// (2.6, lane t) a map that belongs to a picture: plain numbers, laid as the picture is
+TexturePtr AssetModels::map(const std::string& id) {
+  const auto it = textures_.find(id);
+  if (it != textures_.end()) return it->second;
+  const patch::AssetMeta* meta = patch::Assets::get().meta(id);
+  if (!meta || meta->kind != "texture") return nullptr;
+  auto t = std::make_shared<Texture>();
+  t->srgb = false;
+  t->wrapS = t->wrapT = Wrapping::Repeat;
+  t->anisotropy = 4;
+  textures_[id] = t;
+  if (std::shared_ptr<const Bytes> b = patch::Assets::get().bytes(id)) decodeTexture(t, b, meta->mime).detach();
+  else patch::Assets::get().fetch(id).detach();
+  return t;
+}
+
 MaterialPtr AssetModels::skin(const std::string& id) {
   const auto it = skins_.find(id);
   if (it != skins_.end()) return it->second;
   TexturePtr t = texture(id);
   if (!t) return nullptr;
   // (drawn over the building's own walls: pulled a little towards the eye)
-  MaterialPtr m = lambert({.map = t, .polygonOffset = true, .polygonOffsetFactor = -1, .polygonOffsetUnits = -2});
+  // --- 2.6 lane t: with the picture's normal and ARM maps where it has them and the detailed materials are on ---
+  const patch::AssetMeta* meta = patch::Assets::get().meta(id);
+  const std::string nor = meta ? meta->nor : std::string(), arm = meta ? meta->arm : std::string();
+  const MaterialParams params{.map = t, .polygonOffset = true, .polygonOffsetFactor = -1, .polygonOffsetUnits = -2};
+  MaterialPtr m = nor.empty() && arm.empty() ? lambert(params) : skinmat::make(params, [this, nor, arm] {
+    skinmat::Maps maps;
+    maps.normal = nor.empty() ? nullptr : map(nor);
+    maps.arm = arm.empty() ? nullptr : map(arm);
+    maps.occlusion = true;
+    return maps;
+  });
+  // --- lane t: end ---
   m->name = "skin:" + id;
   skins_[id] = m;
   return m;

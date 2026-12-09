@@ -3,6 +3,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+
+#include "patch/arearules.h"
 
 namespace fs::patch {
 
@@ -27,10 +30,29 @@ std::vector<std::string> assetsNamed(const PatchDoc& doc) {
       if (m.isString() && namedAsset(m.str) && std::find(out.begin(), out.end(), m.str) == out.end()) out.push_back(m.str);
     }
   };
+  // --- 2.6 lane t: a picture on a surface (`tex`: {a, m, r} – of an area's rules, or per material of a thing's
+  // model), wherever a record carries one; and the maps that belong to a picture (its normal and ARM maps) ---
+  const std::function<void(const Json&, int)> deep = [&](const Json& v, int depth) {
+    if (depth > 6) return;
+    if (v.isString()) {
+      if (namedAsset(v.str) && std::find(out.begin(), out.end(), v.str) == out.end()) out.push_back(v.str);
+    } else if (v.isObject()) {
+      for (const auto& [k, m] : v.object) deep(m, depth + 1);
+    } else if (v.isArray()) {
+      for (const Json& m : v.array) deep(m, depth + 1);
+    }
+  };
   for (const Op& o : doc.ops) {
     if (o.op == "hide") continue;
     take(o.v);
+    deep(o.v.at("tex"), 0);
+    deep(o.rule.at("tex"), 0);
   }
+  for (size_t i = 0; i < out.size(); i++)
+    if (const AssetMeta* m = Assets::get().meta(out[i]))
+      for (const std::string* more : {&m->nor, &m->arm})
+        if (namedAsset(*more) && std::find(out.begin(), out.end(), *more) == out.end()) out.push_back(*more);
+  // --- lane t: end ---
   return out;
 }
 
@@ -107,6 +129,50 @@ int takeAssets(PatchDoc& doc, bool keep, std::string* why) {
     }
   return taken;
 }
+
+// --- 2.6 lane t: pictures on the ground's surfaces ---
+
+std::vector<SurfacePicture> surfacePictures(const PatchSet& set) {
+  std::vector<SurfacePicture> out;
+  for (const AreaRule& a : areaRulesOf(set)) {
+    const Json& t = a.rule.at("tex");
+    if (!t.isObject() || !namedAsset(t.at("a").asStr()) || a.ring.size() < 6) continue;
+    SurfacePicture s;
+    if (!surfacePart(t.at("on").asStr(), s.mats, s.terrain)) continue;
+    s.id = a.p;
+    s.asset = t.at("a").str;
+    const AssetMeta* meta = Assets::get().meta(s.asset);
+    s.m = t.at("m").isNumber() && t.at("m").number > 0 ? t.at("m").number : meta && meta->tile > 0 ? meta->tile : 3.0;
+    s.m = std::clamp(s.m, 0.05, 500.0);
+    s.r = t.at("r").asNum() * 3.14159265358979323846 / 180;
+    s.ring = a.ring;
+    s.x0 = a.x0;
+    s.z0 = a.z0;
+    s.x1 = a.x1;
+    s.z1 = a.z1;
+    if (t.at("l").isArray() && t.at("l").array.size() >= 4 && t.at("l").array.size() % 2 == 0)
+      for (const Json& v : t.at("l").array) s.along.push_back(v.asNum());
+    out.push_back(std::move(s));
+  }
+  return out;
+}
+
+Json texRecord(const std::string& asset, double metres, double turnDeg, const std::string& on, const std::string& of, const std::vector<double>& along) {
+  Json t = Json::makeObject();
+  t.set("a", Json(asset));
+  if (metres > 0) t.set("m", Json(std::round(std::clamp(metres, 0.05, 500.0) * 100) / 100));
+  if (std::abs(turnDeg) > 1e-9) t.set("r", Json(std::round(turnDeg * 10) / 10));
+  t.set("on", Json(on));
+  if (!of.empty()) t.set("of", Json(of));
+  if (along.size() >= 4) {
+    Json l = Json::makeArray();
+    for (double v : along) l.push(Json(std::round(v * 100) / 100));
+    t.set("l", std::move(l));
+  }
+  return t;
+}
+
+// --- lane t: end ---
 
 bool modelShape(const TileObject& o, CollShape& out) {
   if (!hasModel(o)) return false;
