@@ -558,3 +558,37 @@
 #ui[dir='rtl'] .ed-icon[data-icon='back'] svg { transform: scaleX(-1); }
 #ui[dir='rtl'] .ed-btn.ed-small { margin-left: 0; margin-right: auto; }
 /* --- 2.5 look: end --- */
+/* --- 2.6 look (v26-look, the new screens seen in a browser) --- */
+/* a dialog's box inside the inspector ("Surface", a model's extras): the inspector is a flex column, so the box
+   shrank to its heading (34 px of 346) and its "Choose a picture" could not be reached at all */
+.ed-inspector .ed-box { flex: 0 0 auto; width: auto; max-height: none; overflow: visible; }
+/* Quick look's strip (and any wide tool bar) beside the inspector, not under it: its "Leave Quick look" lay under
+   the sheet of the thing that was selected */
+@media (min-width: 900px) {
+  .ed-root:has(> .ed-inspector:not([hidden])) > .ed-tool { right: 356px; }
+}
+/* a row of small choices (Poly Haven's words, Quick look's parts "Carriageway · Verges", "Walls · Wall · Roof"):
+   each small button's own margin-left: auto spread a wrapped row raggedly over the panel ("window … door") */
+.ed-choices > .ed-btn.ed-small, #ui .ed-choices > .ed-btn.ed-small, #ui[dir='rtl'] .ed-choices > .ed-btn.ed-small { margin-left: 0; margin-right: 0; }
+/* a panel moves beside the inspector only while the inspector is there: with no thing selected it stood in the middle
+   of a phone held sideways (x 168…488 of 844) with the right half of the picture empty */
+@media (min-width: 900px), (min-width: 620px) and (max-height: 520px) {
+  .ed-root:has(> .ed-inspector[hidden]) > .ed-panel { right: 8px; }
+}
+/* Quick look on a phone held sideways: the strip took 72…355 of a picture 390 px high – the thing tapped lay under it.
+   The parts beside the head in one row, smaller pictures, the credit only in "Assets" (Poly Haven's CC0 needs none) */
+@media (max-height: 480px) {
+  .ed-t26-dress { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 4px; }
+  .ed-t26-dress > * { grid-column: 1 / -1; }
+  .ed-t26-dress:has(> .ed-t26-dress-parts) > .ed-t26-dress-head { grid-column: 2; grid-row: 1; }
+  .ed-t26-dress > .ed-t26-dress-parts { grid-column: 1; grid-row: 1; align-self: center; }
+  .ed-t26-dress > .ed-ph-credit { display: none; }
+  .ed-t26-dress .ed-btn.ed-t26-pick { flex-basis: 56px; width: 56px; min-height: 68px; }
+  .ed-t26-dress .ed-t26-pick img { width: 48px; height: 48px; }
+  .ed-t26-dress .ed-t26-pick span { max-width: 52px; }
+}
+/* Quick look's first words ("Tippe auf ein Haus, eine Straße, einen Baum oder ein Ding.") were cut to one line */
+.ed-t26-dress-what { white-space: normal; overflow-wrap: anywhere; }
+/* right to left: the Position box's steps read "cm 10", "m 1" – each by its own direction ("10 cm") */
+.ed-pos .ed-choices > .ed-btn .ed-words { unicode-bidi: plaintext; }
+/* --- 2.6 look: end --- */

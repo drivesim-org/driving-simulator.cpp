@@ -225,6 +225,12 @@ class Shell {
   /** (v24-fix3) a panel folded away while the sheet of what was chosen from it is open ('' none), and what was
    *  selected when the panel was opened (that one's sheet does not fold it) */
   std::string folded_, openedWith_;
+  /** (v26-look) the panel last drawn: another one begins at its top ("More" opened scrolled down, its search out of sight) */
+  std::string drawn_;
+  /** (v26-look) a refresh asked for while one is drawing (an answer that came at once, as Quick look's offers from
+   *  the cache): done after it, not inside it – inside, the tool bar was drawn twice, one under the other */
+  bool refreshing_ = false, refreshAgain_ = false;
+  void refreshOnce();
   std::string selectionKey() const;
   void drawCards();     // (2.6 lane s)
   void drawCommands();  // (2.6 lane s)

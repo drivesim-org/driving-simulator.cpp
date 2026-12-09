@@ -666,8 +666,12 @@ double perMetre(double metres) { return std::max(1.0, std::round(TILE / std::max
 
 const char* const LOOK_VARYING = "varying vec2 vFsPhLocal;\n";
 const char* const LOOK_VERTEX = "vFsPhLocal = ( modelMatrix * vec4( position, 0.0 ) ).xz;\n";
-/** a texture's detail: its colour over its mean (its smallest copy) – 1 on average, and 1 far away */
-const char* const LOOK_DETAIL = "vec3 fsPhDetail( sampler2D t, vec2 uv ) { return texture2D( t, uv ).rgb / max( textureLod( t, uv, 12.0 ).rgb, vec3( 0.03 ) ); }\n";
+/** a texture's detail: its brightness over its mean (its smallest copy) – 1 on average, and 1 far away.  (v26-look: its
+ *  brightness only, and as the eye sees it (the samples are linear): its colour over a brown mean made grey ground
+ *  purple, and the linear ratio made a clean plaster look like camouflage) */
+const char* const LOOK_DETAIL =
+    "vec3 fsPhDetail( sampler2D t, vec2 uv ) { const vec3 w = vec3( 0.2126, 0.7152, 0.0722 ); "
+    "return vec3( pow( dot( texture2D( t, uv ).rgb, w ) / max( dot( textureLod( t, uv, 12.0 ).rgb, w ), 0.03 ), 0.4545 ) ); }\n";
 
 /** "the material is one of these" for a flat float */
 std::string matIs(uint32_t mats) {
