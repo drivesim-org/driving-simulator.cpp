@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "patch/store_upload.h"
 
+#include <algorithm>
+
+#include "core/js.h"
+
 namespace fs::patch {
 
 namespace {
@@ -111,8 +115,12 @@ Task<int> refreshPatchStates(std::shared_ptr<PatchStore> store, std::string serv
       const std::string id = e.at("id").asStr();
       const std::string state = fixed ? std::string(fixed) : e.at("state").asStr();
       const StoredPatch* p = store->byId(id);
-      if (!p || !p->sent || p->state == state || state.empty()) continue;
-      store->markSent(id, state);
+      if (!p || !p->sent || state.empty()) continue;
+      // (G4: the own list carries the admin's note as well – the applied list does not)
+      const bool hasNote = !fixed && e.at("note").isString();
+      const std::string note = hasNote ? e.at("note").str : p->note;
+      if (p->state == state && p->note == note) continue;
+      store->markSent(id, state, &note);
       changed++;
     }
   };
@@ -132,6 +140,61 @@ Task<int> refreshPatchStates(std::shared_ptr<PatchStore> store, std::string serv
   Json j;
   if (res.ok() && Json::parse(res.text(), j)) take(j.at("patches"), "applied");
   co_return changed;
+}
+
+// --- G4: the credits ---
+
+std::vector<AppliedPatch> parseApplied(const Json& j) {
+  std::vector<AppliedPatch> out;
+  const Json& list = j.at("patches");
+  if (!list.isArray()) return out;
+  for (const Json& e : list.array) {
+    if (!e.isObject() || !validPatchId(e.at("id").asStr())) continue;
+    AppliedPatch a;
+    a.id = e.at("id").str;
+    a.title = e.at("title").asStr();
+    a.author = e.at("author").asStr();
+    a.accountName = e.at("accountName").asStr();
+    a.region = e.at("region").asStr();
+    a.updated = e.at("updated").asStr();
+    out.push_back(std::move(a));
+  }
+  return out;
+}
+
+Task<std::optional<std::vector<AppliedPatch>>> appliedPatches(std::string server, std::string region, PatchFetch fetch) {
+  if (server.empty()) co_return std::nullopt;
+  plat::Request req;
+  req.url = server + API + "/patches/applied?region=" + encodeURIComponent(region);
+  req.cache = "no-store";
+  const plat::Response res = co_await ask(fetch, std::move(req));
+  Json j;
+  if (!res.ok() || !Json::parse(res.text(), j) || !j.isObject()) co_return std::nullopt;
+  co_return parseApplied(j);
+}
+
+std::string creditName(const AppliedPatch& a) { return !trim(a.author).empty() ? trim(a.author) : trim(a.accountName); }
+
+std::vector<Credit> credits(const std::vector<AppliedPatch>& list) {
+  std::vector<Credit> out;
+  for (const AppliedPatch& a : list) {
+    const std::string who = creditName(a);
+    Credit* c = nullptr;
+    for (Credit& x : out)
+      if (x.name == who) c = &x;
+    if (!c) {
+      out.push_back(Credit{who, {}});
+      c = &out.back();
+    }
+    c->titles.push_back(a.title.empty() ? a.id : a.title);
+  }
+  // (named ones first, by how much they gave, then by name; the patches without a name last)
+  std::stable_sort(out.begin(), out.end(), [](const Credit& a, const Credit& b) {
+    if (a.name.empty() != b.name.empty()) return b.name.empty();
+    if (a.titles.size() != b.titles.size()) return a.titles.size() > b.titles.size();
+    return a.name < b.name;
+  });
+  return out;
 }
 
 }  // namespace fs::patch

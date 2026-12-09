@@ -11,7 +11,9 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "core/task.h"
 #include "patch/store.h"
@@ -62,5 +64,29 @@ Task<PatchSent> sendPatch(std::shared_ptr<PatchStore> store, std::string id, std
  * date.  Returns how many changed.
  */
 Task<int> refreshPatchStates(std::shared_ptr<PatchStore> store, std::string server, std::string token, PatchFetch fetch = nullptr);
+
+// --- G4 (docs/EDITOR.md 3.7): the patches that are part of the map now – for the credits ---
+
+/** One line of `GET /api/v1/patches/applied`. */
+struct AppliedPatch {
+  std::string id;
+  std::string title;
+  /** the name the patch gives its author ('' none), the account that sent it ('' none, or an older server) */
+  std::string author;
+  std::string accountName;
+  std::string region;
+  std::string updated;
+};
+std::vector<AppliedPatch> parseApplied(const Json& j);
+/** The patches of a region ('' the site's own map) the official map has taken (nullopt: no answer, or no such list). */
+Task<std::optional<std::vector<AppliedPatch>>> appliedPatches(std::string server, std::string region, PatchFetch fetch = nullptr);
+/** Who is credited for it: its author, else the account that sent it ('' nobody named). */
+std::string creditName(const AppliedPatch& a);
+/** The credits: one line per name with what they gave (named ones first, most first; nobody named last). */
+struct Credit {
+  std::string name;
+  std::vector<std::string> titles;
+};
+std::vector<Credit> credits(const std::vector<AppliedPatch>& list);
 
 }  // namespace fs::patch

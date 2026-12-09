@@ -300,6 +300,19 @@ Left: a canvas's `direction: inherit` is taken as ltr (a browser takes the canva
 for `textAlign` start/end on canvases inside `#ui` in ar/fa/ur); Chinese, Japanese and Korean still come from the
 machine's fonts (none on Android's assets – the system's `/system/fonts` are used there).
 
+## 2.5.0, lane sc: maps cut into pieces and put together – G3 (branch `v25-sc`)
+
+`tools/dev/maptool` cuts a piece out of a map (`segment` – a box, a side of a line, a list of tiles), splits one along a
+line (`split`), and puts maps or pieces together (`combine`), also where regions overlap (who keeps a tile: the first,
+the newer build, the larger map, by hand, by a drawn line) – roads cut where they leave their map's tiles and stitched
+again where two maps meet, everything numbered anew, the planner's network, tiles, far view, places, stops, lines and
+timetables carried over (`src/patch/mapcut.*`; docs/MAPCUT.md).  In the game: the editor's "More" → "Maps: overlaps
+and plans" – the world map, regions chosen by a tap, their tiles and overlaps drawn, the plan handed out as a file for
+`maptool --plan` (`src/editor/mapplan.*`, `src/ui/editor/mapsui.*`; texts in 28 languages).  Tests: `mapcut_test`
+(a made-up town over a tile and chunk edge: halves cut, combined, the autopilot and the traffic over the seam, the
+page's plans carried out), `mapcut_realmap_test` (Kassel cut at x = 0 into two pieces and combined, CI's real map).
+Left: lines over a seam are left out; tiles of map-assets' regions in shared parts are listed, not copied.
+
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 
 307 of 308 regions open and draw.  Köln's entry in 1.7.7's `regions.json` names the wrong part (62, its tiles are in

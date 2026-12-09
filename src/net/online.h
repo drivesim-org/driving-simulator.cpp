@@ -102,6 +102,18 @@ struct OnlineHost {
   /** widest texture the graphics chip takes */
   int maxTexture = 4096;
   // --- end lane p ---
+  // --- G4 (2.5): the review queue of the world editor's patches (ui/patchqueue.h) ---
+  /**
+   * Look at a patch of the queue on the map: the game goes into the editor where it acts (`hasBox`: x, z is
+   * its middle), the patch applied as a copy of the queue.  '' it is shown (the panels are gone); else the key
+   * of the text that says why not (no map open, another map, not now).
+   */
+  std::function<std::string(const std::string& region, const Bytes& file, bool hasBox, double x, double z)> reviewPatch;
+  /** open the review queue (ui/patchqueue.h showPatchQueue; null: the admin panel offers none) */
+  std::function<void(std::function<void()> back)> patchQueue;
+  /** the admin decided on a patch (or deleted it): the copy taken to look at it goes */
+  std::function<void(const std::string& id)> reviewDone;
+  // --- end G4 ---
 };
 
 class Online {

@@ -79,6 +79,12 @@ Task<void> PatchesPanel::askServer() {
   if (*live && on && changed > 0) draw();
 }
 
+void PatchesPanel::openOn(const std::string& id) {
+  if (!on) open();
+  details = id;
+  draw();
+}
+
 bool PatchesPanel::mergeChosen() {
   std::string why;
   const size_t n = chosen.size();
@@ -184,13 +190,18 @@ dom::El PatchesPanel::card(const patch::StoredPatch& p) {
   std::string facts = t("ed.count", {{"n", static_cast<double>(p.ops)}}) + " · " + dayOf(p.created);
   if (!here) facts += " · " + t("ed.pm.otherMap");
   if (editing) facts += " · " + t("ed.pm.editing");
-  if (host.hasServer && host.hasServer()) {
+  if (p.review) {
+    // (G4: an admin's copy of a patch of the review queue – not the player's own, never sent from here)
+    facts += " · " + t("ed.pm.review");
+  } else if (host.hasServer && host.hasServer()) {
     if (!p.sent) facts += " · " + t("ed.pm.notSent");
     else facts += " · " + t(p.state.empty() ? std::string("ed.pm.sent") : "ed.pm.server." + p.state);
   } else if (p.sent) {
     facts += " · " + t("ed.pm.sent");
   }
   c.append(el("span", "ed-muted ed-card-facts", facts));
+  // (G4: what the server's admin wrote about it)
+  if (p.sent && !p.note.empty()) c.append(el("p", "ed-card-note", t("ed.pm.note", {{"note", p.note}})));
 
   // what the applier said, in sums (a patch in use on this map)
   const patch::Loaded* loaded = here && ed.host().patches ? ed.host().patches->byId(id) : nullptr;
@@ -299,7 +310,7 @@ dom::El PatchesPanel::card(const patch::StoredPatch& p) {
     message = file.empty() ? t("ed.done.failed") : t("ed.done.saved", {{"file", file}});
     draw();
   }));
-  if (host.hasServer && host.hasServer() && host.send) {
+  if (host.hasServer && host.hasServer() && host.send && !p.review) {
     const dom::El send = iconButton("ed-send", "upload", sending == id ? t("ed.pm.sending") : t("ed.pm.send"), "", [this, id] {
       if (host.prefs && !host.prefs().licenceOk) {
         agreeing = id;

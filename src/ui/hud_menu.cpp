@@ -570,6 +570,12 @@ void Hud::showAbout(std::function<void()> back) {
   text("about.timetables");
   text("about.signs");
   text("about.photos");
+  // (G4: the changes of players the map has taken – filled when the server answers)
+  if (aboutCredits) {
+    El edits = el("div", "about-edits");
+    p.append(edits);
+    aboutCredits(edits);
+  }
   p.append(el("h2", "", t("source")));
   p.append(html("p", "", "<a href=\"https://drivesim.org\" target=\"_blank\" rel=\"noopener\">drivesim.org</a> · <a href=\"https://github.com/drivesim-org/driving-simulator.cpp\" target=\"_blank\" rel=\"noopener\">github.com/drivesim-org/driving-simulator.cpp</a>"));
   El b = el("div", "buttons");

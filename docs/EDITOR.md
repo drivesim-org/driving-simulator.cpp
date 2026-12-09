@@ -636,7 +636,7 @@ that player only, switched by the setting "Use my edits when I play" (on).
   | `GET /api/v1/patches?region=&state=new\|accepted\|rejected\|applied&bbox=&limit=` | admin | list, newest first, with `total` |
   | `GET /api/v1/patches/<id>` · `/file` · `/report?map=<generated>` | admin (owner: own) | meta · bytes · the applier's report stored by the CLI |
   | `PATCH /api/v1/patches/<id>` `{"state", "note"}` · `DELETE` | admin | review |
-  | `GET /api/v1/patches/applied?region=` | anyone | ids, titles, authors of accepted patches (for credits and for the game to mark "applied – you may delete your copy") |
+  | `GET /api/v1/patches/applied?region=` | anyone | ids, titles, authors (and, since G4, `accountName`) of applied patches (for credits and for the game to mark "applied – you may delete your copy") |
 
   Limits (in `info.limits`): `patchBytes` 33 554 432 (32 MB), `patchOps` 50 000, per hour and account or IP
   `FAHRSIM_PATCHES_PER_HOUR` (default 20), total store `FAHRSIM_PATCH_STORE_BYTES` (default 5 GB → 503
@@ -656,8 +656,37 @@ that player only, switched by the setting "Use my edits when I play" (on).
   `/patches/applied` lists the patches in state `applied`. The game reads the states of its sent patches – with an
   account `?mine=1`, and `/patches/applied` without one – whenever the editor or the patch manager is opened
   (`patch::refreshPatchStates`; nothing is asked while no patch was sent): a card says "waiting for review" /
-  "accepted" / "rejected" / "part of the map now", and under the last "You may delete your copy". `/report` (the
-  admin's report of a patch on the server's map) is not read by the game (G4).
+  "accepted" / "rejected" / "part of the map now", and under the last "You may delete your copy".
+
+  **As built (G4, 2.5.0): the server workflow in the game.** *The review queue* – the admin panel ("Account /
+  server" → "Admin", for a server whose `info` lists `patches`) has **Review the patches** (`ui/patchqueue.{h,cpp}`;
+  the requests in `net/patchreview.{h,cpp}` through the game's one `ServerClient`): tabs by state (waiting, accepted,
+  rejected, part of the map – the open one with how many it lists), a card per patch (title; who sent it – the patch's
+  author, else the account, else "guest"; region; changes; day; version when revised; the admin's note) with
+  **Look on the map** (the file is fetched and `OnlineHost::reviewPatch` – `Game::reviewPatch`, `game_editor.cpp` –
+  goes on with the drive from the pause menu, opens the editor where the patch's `box` is, imports the patch as a
+  *review copy* – `StoredPatch::review`, shown in "My patches" as "from the review queue", never sent from there –
+  and opens the patch manager with the applier's report of it on this map; another map, no map or no editor now:
+  a line says why), **Report** (`GET …/report` – the text `patchtool` stored, with the map's build and day; or "none
+  stored yet"), **Download** (`fahrsim-<region>-<id>.fspatch[.json]`), **Accept** / **Reject** / **Part of the map
+  now** with a note to the player (≤ 1000 characters; a decided patch's review copy is deleted – `reviewDone`),
+  **Delete** (asked first). **Merge**: in the accepted tab every card has "Choose for merging"; "Merge the chosen
+  into one file (n)" fetches them and saves one patch (`patch::mergePatches`, as `patchtool merge` does) for
+  `patchtool apply` – the hint says the path: apply, publish the map, then mark them "part of the map". *The
+  player's side* – `refreshPatchStates` also takes the admin's note from `?mine=1` (`StoredPatch::note`, kept on
+  the device); a card of "My patches" shows "The server's note: …". *Credits* – `GET /patches/applied?region=` now
+  carries `accountName` (branch `server/patches`, PROTOCOL.md); "About" lists under "Map changes by players" who
+  changed what of the open map (`patch::appliedPatches`, `patch::credits`: the patch's author, else the account
+  that sent it; most first; patches without a name last), filled when the server answers (`Hud::aboutCredits`).
+  Not built: the game storing the applier's report on the server (`PUT …/report` stays the CLI's), a bbox filter
+  of the queue, the queue listing a revision's earlier files (the server keeps only the newest). Tests:
+  `net_patches_test` – the answers read without a server, then against the real server of `server/patches` (CI
+  "Real server (patches)"): a player and a guest send patches, the admin's panel lists them, the admin looks at
+  one, reads its stored report, downloads one, accepts with a note, rejects with one, merges two accepted ones,
+  marks one part of the map, deletes one; the player's game reads "accepted" with the note, then "applied", and
+  the credits name the account; `game_review_test` (real map, CI "Real map") – "Look on the map" in the game: from
+  the pause menu, another map's patch refused, this map's applied as the queue's copy where the editor opens, "My
+  patches" with it (no "Send"), the copy gone once decided, the player's own patch of the same id left alone.
 
 ---------------------------------------------------------------------------------------------------------------------
 
@@ -2546,6 +2575,29 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   lists per region, for a combination also renumbering and stitching the road networks at their map-end nodes
   (`CTRL_MAP_END`, `types.h:126`) and re-cutting chunks, net, bus lines – is done by the native tool
   (`maptool segment/combine --plan`) on the admin's machine or in CI, never on a phone.
+  **As built (G3, 2.5.0;** `src/patch/mapcut.{h,cpp}`, `tools/dev/maptool.cpp`, `src/editor/mapplan.{h,cpp}`,
+  `src/ui/editor/mapsui.{h,cpp}`, `tests/mapcut_test.cpp`, `tests/mapcut_realmap_test.cpp` – the whole of it in
+  docs/MAPCUT.md**):**
+  - *The work* (`patch::cutMaps`, `maptool segment | split | combine | overlaps | --plan`): every tile of the result has
+    one owner – the plan's box, side of a line or list (segment), else the map that has it, else by hand, by the side of
+    a drawn line, by the rule (first listed, newer build, larger map). A junction comes from the owner of its tile; a road
+    with one end taken is cut where it leaves its map's tiles (to the millimetre, 2 cm inside; what lies on it parted as
+    the editor's `split` does) and ends at a new `CTRL_MAP_END`; where two maps meet, ends within 1 m on roads of the same
+    class and layer are **stitched** into one junction of two arms and the planner's ways turn straight from one into the
+    other. Everything is numbered anew and densely and written in chunks again; the net taken from each map's own (cut
+    roads' lengths and courses by the share kept, `RG_TO_MAP_END` into ends), made from the records where it does not
+    fit; tiles, far view, places, start places, yard, addresses, airfields, services, timed signs, stops, tracks, tram
+    and bus lines and their timetables carried over by owner and numbered anew (a line over a seam is left out).
+    Not the regions' entry: the tool prints it.
+  - *The overlap page* ("More" → "Maps: overlaps and plans"): the world map (the regions' layer) with the regions' boxes
+    and their overlaps in red; a tap chooses a region (up to six) and reads its tiles, drawn in the colour of the map
+    that keeps each, a red edge where several hold one; the overlaps' tile counts; who keeps them (newer, larger,
+    first), by hand (a tap gives a tile to the next map that has it), a line drawn by taps; "Combine these maps" /
+    "Split along the line" hand out the plan file (`<id>.<op>.fsmapplan.json`) and say the `maptool --plan` command.
+    Texts `ed.maps.*` in 28 languages.
+  - *Not built:* a tram or bus line over a seam is left out (lines are kept whole); a road crossing the seam several
+    times can be cut at two places that do not meet (they stay ends of the map); tiles of map-assets' regions in shared
+    parts are listed (`--shared-tiles`), not copied; a drawn area of tiles given by hand.
 - **World-wide rules.** A sheet of the generators' parameters, each with its default and a live preview on the roads
   in view: grass clearance from the carriageway, verge width defaults, kerb radius by class, taper angle where lanes
   end (3 → 2), lamp spacing, lane widths by class (`CLASS_LANE_WIDTH`, `types.h:62`), default pavement widths, sign
@@ -2835,8 +2887,8 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **N7 World-wide rules** ✔ (2.3.0, lane H) | the rules sheet, scopes, generators reading rules, preview – as built: 5.8 "World-wide rules". Tests: `patch_rules_test`, `editor_rules_test`, `game_editor_rules_test` (real map) | M | R1 | 2.3.0 |
 | **G1 Lessons** ✔ as built (2.5.0) – 5.8 "Lessons and test places as built (G1, 2.5.0)" | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 → 2.5.0 |
 | **G2 New map** ✔ as built (2.5.0) – 5.8 "New map as built (G2, 2.5.0)" | `"base": "empty"` maps, the new-map flow, sharing | M–L | N1, R5 | 3.0.0 → 2.5.0 |
-| **G3 Segmenter / combiner** | the overlap page, plans, `maptool segment/combine` | L | T1 | 3.0.0 |
-| **G4 Server workflow** | review queue in the game's admin panel, applied list, credits | M | S5 | 3.0.0 |
+| **G3 Segmenter / combiner** ✔ as built (2.5.0) – 5.8 "Maps' segmenter / combiner" as built (G3, 2.5.0), docs/MAPCUT.md | the overlap page, plans, `maptool segment/combine` | L | T1 | 3.0.0 → 2.5.0 |
+| **G4 Server workflow** ✔ (as built (2.5.0): 3.7 "As built (G4)") | review queue in the game's admin panel (look on the map, report, download, accept/reject with a note, part of the map, delete, merge the chosen into one file), the player's game reading the state and the note, the applied list naming the account, credits in "About"; `net/patchreview`, `ui/patchqueue`, tests `net_patches_test` (CI "Real server (patches)"), `game_review_test` (CI "Real map") | M | S5 | 2.5.0 |
 | **G5 Editor on SDL / Android** | the native painter for the kit's subset, file dialogs, share | L | the SDL track | 3.0.0 |
 | **G6 Tile format v3** | owner runs and building ids from the map build; exact masks and building refs | M | original repo | with the next full map build |
 
@@ -2977,7 +3029,7 @@ everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** 
 | 66 | A lesson: new or edit (test map or a route in town) | 5.8 lessons | G1 ✔ | 2.5.0 |
 | 67 | A test place | 5.8 | G1 ✔ | 2.5.0 |
 | 68 | A new map | 5.8, 8.2 | G2 ✔ | 2.5.0 |
-| 69 | Maps' segmenter / combiner (overlapping regional maps) | 5.8, 8.2 | G3 | 3.0.0 |
+| 69 | Maps' segmenter / combiner (overlapping regional maps) | 5.8, 8.2 | G3 | 3.0.0 → 2.5.0 |
 | 70 | Measuring, snapping, validation with one-tap fixes (asked of the design) | 4.8 | S6, R6 | 2.2.0 / 2.3.0 |
 | 71 | Undo/redo as the operation log that is the patch | 3.3, 4.8 | F1, F3 | 2.2.0 |
 | 72 | Change the size / width of a pavement | 5.5 (a) width handles | R2 | 2.3.0 |

@@ -15,6 +15,8 @@
  * player plays on the world as they changed it.
  */
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <memory>
 #include <string>
 
@@ -61,6 +63,10 @@
 #include "sim/workssites.h"
 #include "editor/snap.h"
 #include "ui/editor/lessons.h"
+#include "ui/editor/mapsui.h"  // (2.5, G3)
+#include "ui/worldlayer.h"  // (2.5, G3)
+#include "world/regions.h"  // (2.5, G3)
+#include "world/worldjson.h"  // (2.5, G3)
 #include "ui/editor/aerial.h"
 #include "ui/editor/findings.h"  // (lane D, R6)
 #include "platform/plat.h"
@@ -145,6 +151,9 @@ struct EditorMore {
   std::shared_ptr<ed::BusLinesUi> buses;  // (2.5.0, lane z)
   /** (2.5, G1) lessons and test places */
   std::shared_ptr<ed::LessonsUi> lessons;
+  /** (2.5, G3) the overlap page: maps combined and split – the plans; the world's regions it is drawn on */
+  std::shared_ptr<ed::MapsUi> maps;
+  std::shared_ptr<WorldLayer> mapsWorld;
   /** (2.5, lane nm – G2) "This map" on a map made in the editor */
   std::shared_ptr<ed::NewMapUi> newmap;
 };
@@ -156,6 +165,21 @@ std::shared_ptr<EditorMore> editorMore(const Game& g) {
   const auto it = editorMores().find(&g);
   return it == editorMores().end() ? nullptr : it->second.lock();
 }
+
+// --- 2.5, G3: the overlap page's reads (named coroutines: emscripten's clang has crashed on lambda coroutines) ---
+/** the world's regions for the page, then the page drawn anew (while the editor's screen is still there) */
+Task<void> mapsWorldLoad(std::shared_ptr<WorldLayer> layer, std::array<double, 4> box, std::string name, std::weak_ptr<EditorMore> alive, Game* game) {
+  co_await layer->load(plat::locationBase(), box, name);
+  if (alive.lock() && game->editorShell) game->editorShell->refresh();
+}
+/** a region's map.json (none: it cannot be read) */
+Task<std::optional<MapIndexJson>> mapsIndexRead(std::string url) {
+  const plat::Response res = co_await plat::fetch(url);
+  MapIndexJson index;
+  if (!res.ok() || !parseMapIndexJson(res.text(), index)) co_return std::nullopt;
+  co_return index;
+}
+// --- G3: end ---
 
 /**
  * (lane C, S7) The game content of the patches in use reaches the game through three doors that ask by
@@ -707,6 +731,34 @@ void Game::enterEditor(double x, double y, double z) {
       more->lessons = std::make_shared<ed::LessonsUi>(std::move(lh));
     }
     // --- 2.5, G1: end ---
+    // --- 2.5, G3: the overlap page – maps combined and split, the plan handed out for maptool ---
+    {
+      ed::MapsHost mh;
+      mh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      mh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      mh.lang = [this] { return settings.lang; };
+      mh.world = [this]() -> std::shared_ptr<WorldLayer> {
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        if (!m) return nullptr;
+        if (!m->mapsWorld) {
+          // (a layer of its own: the big map's is made and handed to it when the map is first opened)
+          m->mapsWorld = std::make_shared<WorldLayer>();
+          const bool site = app.regionId.empty() && app.world;
+          const WorldMetaJson meta = site ? app.world->json.meta : WorldMetaJson{};
+          const std::weak_ptr<EditorMore> weak = m;
+          mapsWorldLoad(m->mapsWorld, site ? std::array<double, 4>{meta.minX, meta.minZ, meta.maxX, meta.maxZ} : std::array<double, 4>{0, 0, 0, 0}, site ? meta.name : std::string(), weak, this).detach();
+        }
+        return m->mapsWorld;
+      };
+      mh.index = [this](const ed::PlanRegion& r) -> Task<std::optional<MapIndexJson>> {
+        const std::string url = r.id.empty() ? app.baseUrl + "map.json" : std::string(MAP_ASSETS_URL) + r.map;
+        return mapsIndexRead(url);
+      };
+      more->maps = std::make_shared<ed::MapsUi>(std::move(mh));
+    }
+    // --- 2.5, G3: end ---
     // --- lane B (R4): parking, paths and pavements, the ground's cover ---
     {
       ed::GroundUiHost gh;
@@ -820,6 +872,8 @@ void Game::enterEditor(double x, double y, double z) {
     shell.more.push_back(ed::ShellMore{"route", "ed.route.title", [this] { editorShell->openPanel("routes"); }});
     shell.more.push_back(ed::ShellMore{"lesson", "ed.les.title", [this] { editorShell->openPanel("lessons"); }});  // (2.5, G1)
     shell.panels["lessons"] = [more](const dom::El& into) { more->lessons->panel(into); };  // (2.5, G1)
+    shell.more.push_back(ed::ShellMore{"join", "ed.maps.title", [this] { editorShell->openPanel("maps"); }});  // (2.5, G3)
+    shell.panels["maps"] = [more](const dom::El& into) { more->maps->panel(into); };  // (2.5, G3)
     // --- 2.5 (lane nm – G2): "This map" on a map made in the editor (world/newmap.h, ui/editor/newmap.h) ---
     if (const std::string mapId = newMapOfRegion(app.regionId); !mapId.empty()) {
       ed::NewMapUiHost nh;
@@ -1061,6 +1115,51 @@ void Game::enterEditor(double x, double y, double z) {
   hud->setHudVisible(false);
   editorShell->open(x, y, z);
 }
+
+// --- G4 (2.5): the review queue's "Look on the map" ---
+std::string Game::reviewPatch(const std::string& region, const Bytes& file, bool hasBox, double x, double z) {
+  if (!app.tiles || !app.map || state == "menu" || state == "loading") return "net.pq.lookNoMap";
+  if (region != app.regionId) return "net.pq.lookOtherMap";
+  patch::PatchDoc peek;
+  if (!patch::readPatch(file, peek)) return "net.pq.notPatch";
+  if (!settings.editor) return "net.pq.lookNotNow";
+  // (from the pause menu, where the settings and so the admin's panels are: the drive goes on first)
+  if (state == "pause") resume();
+  if (state != "edit") {
+    if (!canEdit()) return "net.pq.lookNotNow";
+    // (a patch without a box: where the player is)
+    const std::array<double, 2> at = hasBox ? std::array<double, 2>{x, z} : std::array<double, 2>{mpos[0], mpos[2]};
+    const double y = app.tiles->heightAt(at[0], at[1]);
+    enterEditor(at[0], std::isfinite(y) ? y : mpos[1], at[1]);
+  } else if (hasBox && editorShell) {
+    editorShell->lookAt(x, z);
+  }
+  if (!editor || !patchStore) return "net.pq.lookNotNow";
+  // (the admin's own patch of that id is not replaced by the queue's copy: it is looked at as it is)
+  const patch::StoredPatch* have = patchStore->byId(peek.id);
+  std::string id = peek.id;
+  if (!have || have->review) {
+    std::string why;
+    id = editor->importPatch(file, &why);
+    if (id.empty()) {
+      plat::warn("[review] " + peek.id + " could not be looked at: " + why);
+      return "net.pq.lookFailed";
+    }
+    patchStore->markReview(id);
+  }
+  // (the patch manager with the applier's report of this patch on this map)
+  if (editorPatches) editorPatches->openOn(id);
+  return "";
+}
+
+void Game::reviewDone(const std::string& id) {
+  const patch::StoredPatch* have = patchStore ? patchStore->byId(id) : nullptr;
+  if (!have || !have->review) return;
+  if (editor) editor->deletePatch(id);
+  else patchStore->remove(id);
+  if (editorPatches && editorPatches->shown()) editorPatches->draw();
+}
+// --- end G4 ---
 
 void Game::leaveEditor(const std::string& saved) {
   if (state != "edit") return;
