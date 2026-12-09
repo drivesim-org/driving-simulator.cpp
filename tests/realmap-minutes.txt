@@ -13,6 +13,7 @@ game_onfoot_test               1.9
 game_roads_test                1.9
 crane_play_test                1.8
 game_plane_test                1.8
+game_editor_lessons_test       1.5
 autopilot_drive_test           1.4
 game_menus_test                1.4
 game_tram_test                 1.2

@@ -27,6 +27,7 @@
 #include "game/weather.h"
 #include "render/trams.h"
 #include "game/nav.h"
+#include "game/routeextra.h"
 #include "game/routepresets.h"
 #include "game/theorymode.h"
 #include "game/track.h"
@@ -230,6 +231,29 @@ void Game::updateLesson(double dt, PlayerState& p) {
     const TargetType type = targetIdx < static_cast<int>(l->targets.size()) ? l->targets[targetIdx] : TargetType();
     Edge* home = app.world->edges[homeEdge];
     // (the first destination of a lesson in a real place: the road behind that place – game/lessonplaces.ts)
+    // --- 2.5, G1: a step "route:<id>" – a set route (an exam route) driven from here through its places ---
+    if (type.rfind("route:", 0) == 0) {
+      const RoutePreset* preset = routePreset(type.substr(6));
+      RouteGraph* g = preset ? routeGraphNow() : nullptr;
+      if (preset && !g && !netGaveUp) {
+        wantNet();
+        return;
+      }
+      const std::optional<PresetPlan> plan = g ? (netIndex ? planPreset(*g, wayOf(*lane), *preset, netIndex->main) : planPreset(*g, wayOf(*lane), *preset)) : std::nullopt;
+      if (plan) {
+        nav->net = g;
+        nav->setWays(plan->ways, *lane, true);
+        hudRouteLanes = nav->routeLanes;
+        hud->routeLanes = *nav->routeLanes;
+        return;
+      }
+      // (the route cannot be driven from here: the next step)
+      hud->message(tr("routes.none", lang));
+      targetIdx++;
+      if (targetIdx >= static_cast<int>(l->targets.size())) finish();
+      return;
+    }
+    // --- 2.5, G1: end ---
     Edge* placed = placeGoal;
     placeGoal = nullptr;
     Edge* goal = placed ? placed : type == "home" && !home ? nullptr : findTarget(*app.world, *lanes, type, p.x, p.z, *lane, home, visited);

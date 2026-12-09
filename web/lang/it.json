@@ -2680,5 +2680,8 @@
 "v.busLane.why":"Una corsia segnalata con il cartello 245 e la scritta «BUS» è riservata agli autobus (e a taxi o ciclisti se un pannello lo consente). Gli altri veicoli possono usarla solo per svoltare a destra, dove la sua linea larga è tratteggiata prima dell'incrocio.",
 "version.original":"Le versioni precedenti alla 2.0.0 sono il gioco originale (TypeScript) e si giocano sul suo sito.",
 "net.pickFile":"Scegli un’immagine…",
-"devMap.part":"Download di una parte della mappa"
+"devMap.part":"Download di una parte della mappa",
+"drill.place.name":"Area di prova",
+"drill.step.placeGo":"Guida fino al riquadro segnato: attento al bordo, ai cordoli e alle auto parcheggiate.",
+"drill.step.placeStop":"Metti tutta l’auto nel riquadro, fermati e tira il freno a mano."
 }

@@ -17,6 +17,8 @@
 namespace fs {
 
 std::optional<PlaceKind> placeKindOf(const LessonDef& l) {
+  // (2.5, G1: a lesson with a set route begins at the route's first place; one on a test place there)
+  if (!l.route.empty() || !l.yard.empty()) return std::nullopt;
   if (l.kind == "basics") return "quiet";
   if (l.kind == "exam") return "area";
   if (l.kind == "route") {

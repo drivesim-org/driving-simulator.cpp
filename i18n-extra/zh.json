@@ -233,5 +233,8 @@
   "v.busLane.why": "标有245号标志和“BUS”字样的车道仅供公交车使用（辅助标志允许时也供出租车或骑自行车的人使用）。其他车辆只能在路口前其宽线变为虚线的地方驶入以右转。",
   "version.original": "2.0.0 之前的版本是原版游戏（TypeScript），在其自己的网站上游玩。",
   "net.pickFile": "选择图片…",
-  "devMap.part": "正在下载地图部分"
+  "devMap.part": "正在下载地图部分",
+  "drill.place.name": "测试场",
+  "drill.step.placeGo": "开到标出的方框里——注意边缘、路缘石和停着的车。",
+  "drill.step.placeStop": "让整辆车停在方框内，停车并拉起手刹。"
 }

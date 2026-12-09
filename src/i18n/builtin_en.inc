@@ -2681,5 +2681,8 @@ R"FSLANG({
 "v.busLane.why":"A lane marked with Zeichen 245 and \"BUS\" is for buses only (and for taxis or cyclists where a plate says so). Other vehicles may use it only to turn right, where its broad line is broken before the junction.",
 "version.original":"Versions before 2.0.0 are the original game (TypeScript), played on its own website.",
 "net.pickFile":"Choose a picture …",
-"devMap.part":"Downloading a map part"
+"devMap.part":"Downloading a map part",
+"drill.place.name":"Test place",
+"drill.step.placeGo":"Drive to the marked box – mind the edge, the kerbs and the parked cars.",
+"drill.step.placeStop":"Stand in the box with the whole car, stop and apply the handbrake."
 })FSLANG"

@@ -233,5 +233,8 @@
   "v.busLane.why": "A 245-ös táblával és „BUS” felirattal jelölt sáv csak buszoknak szól (és taxiknak vagy kerékpárosoknak, ha kiegészítő tábla engedi). Más jármű csak jobbra kanyarodáshoz használhatja, ott, ahol széles vonala a kereszteződés előtt szaggatott.",
   "version.original": "A 2.0.0 előtti verziók az eredeti játék (TypeScript) – ezek a saját weboldalán játszhatók.",
   "net.pickFile": "Kép kiválasztása …",
-  "devMap.part": "Térképrész letöltése"
+  "devMap.part": "Térképrész letöltése",
+  "drill.place.name": "Gyakorlópálya",
+  "drill.step.placeGo": "Hajts a megjelölt mezőhöz – figyelj a szélére, a szegélykövekre és a parkoló autókra.",
+  "drill.step.placeStop": "Állj az egész autóval a mezőbe, állj meg, és húzd be a kéziféket."
 }

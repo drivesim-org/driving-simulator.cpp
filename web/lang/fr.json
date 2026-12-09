@@ -2680,5 +2680,8 @@
 "v.busLane.why":"Une voie marquée du panneau 245 et de « BUS » est réservée aux bus (et aux taxis ou aux cyclistes si un panonceau l'indique). Les autres véhicules ne peuvent l'emprunter que pour tourner à droite, là où sa ligne large est discontinue avant le carrefour.",
 "version.original":"Les versions antérieures à 2.0.0 sont le jeu d'origine (TypeScript), joué sur son propre site.",
 "net.pickFile":"Choisir une image…",
-"devMap.part":"Téléchargement d’une pièce de la carte"
+"devMap.part":"Téléchargement d’une pièce de la carte",
+"drill.place.name":"Terrain d’essai",
+"drill.step.placeGo":"Roule jusqu’au cadre marqué – attention au bord, aux bordures et aux voitures garées.",
+"drill.step.placeStop":"Place toute la voiture dans le cadre, arrête-toi et serre le frein à main."
 }

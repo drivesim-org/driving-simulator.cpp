@@ -244,6 +244,20 @@ class Editor {
   bool setWorks(const std::string& p, double x, double z, double len);
   bool removeWorks(const std::string& p);
 
+  // --- 2.5, G1: lessons and test places (editor/tools/lesson.cpp; docs/EDITOR.md 5.8 "Lessons") ---
+  /**
+   * A lesson made (`l.p` empty; an empty `l.id` gets one) or changed (`l.p` names the one it is written in place
+   * of) – one step.  One of the game's own changed or switched off: `l.replaces` its id.  False: nothing to do in it.
+   */
+  bool putLesson(patch::LessonRule l);
+  bool removeLesson(const std::string& p);
+  /** A test place made or changed (the same way) – one step.  False: its goal box is not on it. */
+  bool putTestPlace(patch::TestPlaceRule t);
+  bool removeTestPlace(const std::string& p);
+  /** an id for something new of the game's content: `prefix` and ten letters and digits */
+  static std::string newContentId(const std::string& prefix);
+  // --- 2.5, G1: end ---
+
   // --- lane C (S6): notes at a place (editor/tools/note_edit.cpp) ---
   /** The notes there are: those of every patch in use and of the work in progress. */
   std::vector<patch::Note> notes() const;

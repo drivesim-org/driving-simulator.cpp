@@ -233,5 +233,8 @@
   "v.busLane.why": "Un carril señalizado con la señal 245 y «BUS» es solo para autobuses (y para taxis o ciclistas si una placa lo indica). Los demás vehículos solo pueden usarlo para girar a la derecha, donde su línea ancha es discontinua antes del cruce.",
   "version.original": "Las versiones anteriores a la 2.0.0 son el juego original (TypeScript) y se juegan en su propio sitio web.",
   "net.pickFile": "Elegir imagen…",
-  "devMap.part": "Descargando una pieza del mapa"
+  "devMap.part": "Descargando una pieza del mapa",
+  "drill.place.name": "Pista de prueba",
+  "drill.step.placeGo": "Conduce hasta el recuadro marcado: cuidado con el borde, los bordillos y los coches aparcados.",
+  "drill.step.placeStop": "Deja todo el coche dentro del recuadro, detente y pon el freno de mano."
 }
