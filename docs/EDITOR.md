@@ -1377,7 +1377,7 @@ Outlines are drawn on the ground itself, so that a corner is taken in hand where
 picture's middle): the editor's own card the first time it opens ("Select several" moves many things together;
 "More" has a search), a placed thing's ("Collision … Edit collision" further down its sheet), a house's ("Put a
 door", then the wall – an existing house too), a road's (its lanes, parking and pavements are in "Cross-section") –
-each once per device ("Got it"; kept under `fs.ed.cards`), none while a panel, a tool or a question is open;
+each once per device ("Got it"; kept under `fahrsim2.editor.cards`), none while a panel, a tool or a question is open;
 "Show the tips again" is found by the search. **The search of "More"** (`ui/editor/commands.h`): a field at the top
 of the panel; every word typed must be in a command's name, its explanation or its English key words (case
 ignored, also Greek and Cyrillic) – "collision", "door", "several" find the three things the user of 2.5 asked for
@@ -2266,10 +2266,14 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     drawn on the Collision layer (it collided unseen). **Several shapes per thing**: "Another shape for it" in a
     shape's sheet; the thing's sheet lists them all. Tests: `editor_collision_edit_test`,
     `game_collision_height_test` (real map: the game's own collider).
+    **A shape follows its thing**: a shape made by "Edit collision" (or added beside one) says where its thing stood
+    (`ofAt`: x, z, yaw); when a tile's lists are made the applier moves and turns it as the thing was moved and
+    turned since (`applyLists`, after the operations) – live, at the next start and in the bake alike; a change of
+    the shape afterwards says its place anew for the thing as it stands (`changeShape`).
   - *Not built (2.6.0), said in lane s's report:* rings and segments drawn as new shapes and "as the model's shape"
-    (the convex outline of its footprint) – only boxes and cylinders; a shape that follows its thing when the thing
-    moves, turns or is scaled (it stands where it was put – "Edit collision" finds it again by `of`); dragging a
-    shape's corners and typed sizes (the rows' −/+ of ¼ and ½ m).
+    (the convex outline of its footprint) – only boxes and cylinders; a shape does not follow a thing that is moved
+    into another tile (that is a `del` + `add`: a new thing) nor its scale; shapes made before 2.6 have no `ofAt` and
+    stand where they were put; dragging a shape's corners and typed sizes (the rows' −/+ of ¼ and ½ m).
 - **Terrain.** Brushes in the Top/Orbit camera: raise/lower, smooth, flatten to a height, ramp between two points,
   and "**mountain**": pick a centre, a radius and a height (a cone/dome/ridge profile with noise and a seed) – a
   preview mesh first, applied on release as `raster` deltas over the tiles it covers. Options: roads keep their
@@ -3274,9 +3278,9 @@ stay when 2.6.0 is released.
 | (data) | object.tex (pictures on a model's materials) – record of 2.6, no control yet | set object.tex | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane t**: in the record; not drawn, no control (lane t) |
 | (data) | object.op (it opens: how) – record of 2.6, no control yet | set object.op {k,at,ax,by,t,open} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record (tilefmt.h ObjectOpens); nothing opens yet, no control (lane g) |
 | (data) | object.f (one of a filling) – record of 2.6, no control yet | nothing yet (made by the applier from one fill) | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record; no fill operation yet (lane g) |
-| cards.cpp | first-use card (ed-card): "Got it" (ed-card-ok) | device (fs.ed.cards: which cards were seen) | shell.cpp:Shell::drawCards &lt;- cards.cpp:Cards::due | cards.cpp:Cards::Cards (read from the device's store) | n/a | – |
+| cards.cpp | first-use card (ed-card): "Got it" (ed-card-ok) | device (fahrsim2.editor.cards: which cards were seen) | shell.cpp:Shell::drawCards &lt;- cards.cpp:Cards::due | cards.cpp:Cards::Cards (read from the device's store) | n/a | – |
 | commands.cpp | the search of "More" (ed-cmd-search), a found command (ed-cmd, data-cmd) | view | shell.cpp:Shell::drawCommands &lt;- commands.cpp:commandMatches ; a tap runs the command and says its hint (Shell::say) | n/a | n/a | – |
-| commands.cpp | cmd=ed.s26.cmd.tips ("Show the tips again") | device (fs.ed.cards forgotten) | game_editor.cpp (ShellHost::commands) -&gt; cards.cpp:Cards::forget | cards.cpp:Cards::Cards | n/a | – |
+| commands.cpp | cmd=ed.s26.cmd.tips ("Show the tips again") | device (fahrsim2.editor.cards forgotten) | game_editor.cpp (ShellHost::commands) -&gt; cards.cpp:Cards::forget | cards.cpp:Cards::Cards | n/a | – |
 <!-- audit:end -->
 
 ---------------------------------------------------------------------------------------------------------------------

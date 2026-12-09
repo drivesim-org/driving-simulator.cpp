@@ -194,6 +194,46 @@ void edit() {
     CHECK(now && shapesOf(w, *now).size() == 2 && collisionOf(w, *now).shapes.size() == 2, "two shapes of its own");
     CHECK(ed.undo(), "taken away again");
   }
+  // the shape follows its thing: the lamp moved three metres on and turned a quarter – the shape with it
+  {
+    // (a box of 0.6 m is four walls: met at its east side)
+    const auto boxAt = [&](double x, double z) { return hits(x + 0.3, z, 0.1); };
+    while (ed.session.cursor > 1 && ed.undo()) {
+    }
+    std::optional<Thing> now = findThing(lamp.ref, w);
+    CHECK(now && shapesOf(w, *now).size() == 1, "the lamp with its one shape again");
+    // (a box beside the lamp: a metre ahead of it – north, the way a thing of yaw 0 faces)
+    if (now) editCollision(ed, *now);
+    Json v = Json::makeObject();
+    v.set("shape", Json("box"));
+    v.set("z", Json(99));
+    v.set("w", Json(0.6));
+    v.set("l", Json(0.6));
+    CHECK(ed.selected && ed.selected->kind == "collider" && changeShape(ed, *ed.selected, v) && boxAt(140, 99) && !boxAt(143, 99), "its shape made a small box a metre north of it");
+    ed.select(now);
+    CHECK(ed.moveTo(143, 100), "the lamp moved 3 m east");
+    CHECK(!boxAt(140, 99) && boxAt(143, 99), "its shape went with it");
+    now = findThing(lamp.ref, w);
+    const std::vector<Thing> mine = now ? shapesOf(w, *now) : std::vector<Thing>();
+    CHECK(mine.size() == 1 && std::abs(mine[0].x - 143) < 0.02 && std::abs(mine[0].z - 99) < 0.02, "found again by its thing, where it stands now (%.2f, %.2f)", mine.empty() ? 0 : mine[0].x,
+          mine.empty() ? 0 : mine[0].z);
+    // turned a quarter to the left: what stood ahead of the lamp (north) stands west of it now
+    if (now) {
+      ed.select(now);
+      CHECK(ed.set("yaw", Json(HALF_PI)), "the lamp turned a quarter to the left");
+      CHECK(!boxAt(143, 99) && boxAt(142, 100), "its shape turned round it");
+    }
+    // the shape changed after that keeps its place (its place is said anew for the lamp as it stands)
+    now = findThing(lamp.ref, w);
+    const std::vector<Thing> turned = now ? shapesOf(w, *now) : std::vector<Thing>();
+    if (!turned.empty()) {
+      Json wider = Json::makeObject();
+      wider.set("h", Json(2));
+      CHECK(changeShape(ed, turned[0], wider) && boxAt(142, 100) && !boxAt(143, 99), "made higher: it stays where it stands");
+      CHECK(ed.undo() && boxAt(142, 100), "undone: still there");
+    }
+    CHECK(ed.undo() && boxAt(143, 99) && ed.undo() && boxAt(140, 99), "the turn and the move undone: the shape back with the lamp");
+  }
   while (ed.undo()) {
   }
   {
@@ -276,7 +316,7 @@ void screen() {
 
 void words() {
   for (const char* key : {"ed.s26.coll.edit", "ed.s26.coll.up", "ed.s26.coll.more"}) {
-    for (const LangInfo& l : langs()) {
+    for (const LangInfo& l : LANGS) {
       const std::string v = text(key, l.code);
       CHECK(!v.empty() && v != key, "%s in %s", key, l.code.c_str());
     }

@@ -216,7 +216,7 @@ void words() {
   const std::vector<std::string> keys = {"ed.s26.cmd.search", "ed.s26.cmd.none",       "ed.s26.cmd.collision", "ed.s26.cmd.collisionHint", "ed.s26.cmd.door",     "ed.s26.cmd.doorHint",
                                          "ed.s26.cmd.several", "ed.s26.cmd.severalHint", "ed.s26.cmd.tips",      "ed.s26.card.ok",           "ed.s26.card.bar",     "ed.s26.card.thing",
                                          "ed.s26.card.building", "ed.s26.card.road"};
-  for (const LangInfo& l : langs()) {
+  for (const LangInfo& l : LANGS) {
     for (const std::string& key : keys) {
       const std::string v = text(key, l.code);
       CHECK(!v.empty() && v != key, "%s in %s", key.c_str(), l.code.c_str());

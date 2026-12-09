@@ -96,6 +96,12 @@ struct CollShape {
   // --- 2.6 lane s ---
   /** how far above the ground its foot is (m; member "up", absent: 0 – it stands on the ground): what is lower than that passes under it, what does not reach its foot + `h`… it stands from y + up to y + up + h */
   double up = 0;
+  /**
+   * where the thing it was put round stood when the shape's place was last said (member "ofAt": x, z, yaw; absent:
+   * the shape stands where it was put).  The applier moves and turns the shape with its thing: what `x`, `z`, `yaw`
+   * are once a tile's lists are made is where it stands now.
+   */
+  std::vector<double> ofAt;
   // --- 2.6 lane s: end ---
   /** the ref of the thing it was put round (null: on its own) */
   Json of;

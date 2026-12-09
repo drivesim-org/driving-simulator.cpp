@@ -38,8 +38,8 @@ struct CollisionSource {
    * x, z, r, y0, y1 per post.  They stand from y0 up to y1 and stop only what reaches into that: a car goes under a
    * beam that begins above its roof and over nothing; somebody on foot goes under what begins above their head.
    */
-  std::vector<double> tallWalls;
-  std::vector<double> tallPosts;
+  std::vector<double> tallWalls = {};
+  std::vector<double> tallPosts = {};
 };
 
 class SceneryCollider {

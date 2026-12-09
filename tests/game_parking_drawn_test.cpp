@@ -38,6 +38,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "render/tiles.h"
+#include "sim/vehicle/index.h"
 #include "ui/editor/shell.h"
 #include "world/cover.h"
 #include "world/grid.h"

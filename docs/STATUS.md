@@ -346,11 +346,12 @@ The user's requests 1 and 12 of 2026-12-09 (each "as built (2.6.0, lane s)" in d
   none fits, a road's parking strip has cars. `editor_parking_drawn_test`, `game_parking_drawn_test` (real map,
   pixels and PNGs).
 - **Collision** (EDITOR.md 5.8): "Edit collision" in every thing's sheet, a shape's height and its foot above the
-  ground honoured by the collider, a model's box drawn and of its height, several shapes per thing.
+  ground honoured by the collider, a model's box drawn and of its height, several shapes per thing, a shape follows
+  its thing when that is moved or turned.
   `editor_collision_edit_test`, `game_collision_height_test`.
 - **Finding things** (EDITOR.md 5.2): first-use cards, the search of "More". `editor_shell26_test`.
-- Not built: shapes as rings / segments / a model's outline, shapes that follow their thing, dragged corners and
-  typed sizes; a 3D outline of the selection, per-change revert, the "world runs" toggle; a strip's painted bays.
+- Not built: shapes as rings / segments / a model's outline, a shape following its thing into another tile or its
+  scale, dragged corners and typed sizes; a 3D outline of the selection, per-change revert, the "world runs" toggle; a strip's painted bays.
 
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 

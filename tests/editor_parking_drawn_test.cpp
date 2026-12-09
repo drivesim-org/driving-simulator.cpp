@@ -474,7 +474,7 @@ void strip() {
 
 void words() {
   for (const char* key : {"ed.s26.park.small", "ed.s26.park.one"}) {
-    for (const LangInfo& l : langs()) {
+    for (const LangInfo& l : LANGS) {
       const std::string v = text(key, l.code);
       CHECK(!v.empty() && v != key, "%s in %s", key, l.code.c_str());
     }

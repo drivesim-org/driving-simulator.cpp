@@ -2,7 +2,9 @@
 #include "editor/tools/collision.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
 
 #include "core/geom.h"
 #include "editor/tools/baked.h"
@@ -492,6 +494,16 @@ patch::CollShape shapeRound(const Thing& t, const PickWorld& w) {
 
 namespace {
 
+/** Where the thing a shape was put round stands now – x, z, yaw –, for a thing of a tile's list (the others do not move). */
+std::optional<std::array<double, 3>> poseOf(const PickWorld& w, const Json& of) {
+  if (!of.isObject()) return std::nullopt;
+  const patch::Ref r = patch::refFromJson(of);
+  if (r.k != "sign" && r.k != "object" && r.k != "tree" && r.k != "parked") return std::nullopt;
+  const std::optional<Thing> t = findThing(r, w);
+  if (!t) return std::nullopt;
+  return std::array<double, 3>{t->x, t->z, t->record.at("yaw").isNumber() ? t->record.at("yaw").number : 0.0};
+}
+
 /** Is a shape's `of` the thing (by what both refs say)? */
 bool putRound(const patch::CollShape& s, const Thing& t) {
   if (!s.of.isObject() || !t.editable()) return false;
@@ -545,6 +557,8 @@ bool editCollision(Editor& ed, const Thing& t) {
   }
   patch::CollShape s = shapeRound(t, w);
   if (!(s.x == s.x) || !(s.z == s.z)) return false;
+  // (it follows the thing from now on: where the thing stands as the shape's place is said)
+  if (const std::optional<std::array<double, 3>> pose = poseOf(w, s.of)) s.ofAt = {(*pose)[0], (*pose)[1], (*pose)[2]};
   patch::Op o;
   o.op = "add";
   o.k = "collider";
@@ -577,6 +591,9 @@ bool addShapeBeside(Editor& ed, const Thing& shape) {
   s.x = round2(s.x + rx * (s.w + 0.2));
   s.z = round2(s.z + rz * (s.w + 0.2));
   s.y = JS_NAN;
+  // (its place is said for the thing as it stands now)
+  s.ofAt.clear();
+  if (const std::optional<std::array<double, 3>> pose = poseOf(ed.world(), s.of)) s.ofAt = {(*pose)[0], (*pose)[1], (*pose)[2]};
   return addShape(ed, s);
 }
 
@@ -612,6 +629,15 @@ bool changeShape(Editor& ed, const Thing& shape, const Json& members, const std:
   patch::shapeFrom(shape.record, now);
   patch::CollShape next = now;
   patch::shapeFrom(members, next);
+  // (2.6, lane s: a shape that followed its thing is where the record says – for the thing as it stands now: said so
+  //  with the change, or the applier would move it once more)
+  bool anchored = false;
+  if (now.ofAt.size() >= 3)
+    if (const std::optional<std::array<double, 3>> pose = poseOf(ed.world(), now.of);
+        pose && (std::abs((*pose)[0] - now.ofAt[0]) > 0.005 || std::abs((*pose)[1] - now.ofAt[1]) > 0.005 || std::abs((*pose)[2] - now.ofAt[2]) > 1e-4)) {
+      next.ofAt = {(*pose)[0], (*pose)[1], (*pose)[2]};
+      anchored = true;
+    }
   const Json was = patch::shapeRecord(now), after = patch::shapeRecord(next);
   Step step;
   step.label = label;
@@ -640,7 +666,9 @@ bool changeShape(Editor& ed, const Thing& shape, const Json& members, const std:
     o.v = Json::makeObject();
     o.was = Json::makeObject();
     for (const auto& m : after.object) {
-      if (m.first == "y" || patch::sameValue(m.second, was.at(m.first))) continue;
+      if (m.first == "y") continue;
+      const bool place = m.first == "x" || m.first == "z" || m.first == "yaw" || m.first == "ofAt";
+      if (!(anchored && place) && (m.first == "ofAt" || patch::sameValue(m.second, was.at(m.first)))) continue;
       o.v.set(m.first, m.second);
       o.was.set(m.first, was.at(m.first));
     }
