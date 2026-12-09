@@ -203,7 +203,8 @@ void api() {
         "the colour map with its licence: %s", set.main.why.c_str());
   CHECK(std::abs(set.main.meta.tile - 3) < 1e-3, "its real size: 3 m a picture (%.2f)", set.main.meta.tile);
   CHECK(set.maps.size() == 2 && set.maps[0].meta.role == "nor" && set.maps[1].meta.role == "arm" && set.maps[0].meta.licence.spdx == "CC0-1.0", "its normal and ARM maps (%zu)", set.maps.size());
-  CHECK(askedFor("/2k/asphalt_02/asphalt_02_nor_gl_2k.jpg") == 1 && askedFor("/1k/asphalt_02") == 0, "at the resolution asked for");
+  // (2.6 fix: each file at the resolution the limits take as it is – the normal map is 4.9 MB at 2k, over the 4 MB a picture may have: at 1k, fetched once)
+  CHECK(askedFor("/2k/asphalt_02/asphalt_02_diff_2k.jpg") == 1 && askedFor("/2k/asphalt_02/asphalt_02_arm_2k.jpg") == 1 && askedFor("/2k/asphalt_02/asphalt_02_nor_gl_2k.jpg") == 0 && askedFor("/1k/asphalt_02/asphalt_02_nor_gl_1k.jpg") == 1 && askedFor("/1k/asphalt_02/asphalt_02_diff") == 0, "at the resolution asked for – but the file over the limit, at 1k straight away");
   how.maps = false;
   how.res = "";
   how.phone = true;

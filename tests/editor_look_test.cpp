@@ -277,7 +277,7 @@ void look() {
     CHECK(fs.find("if ( abs( m - 8.0 ) < 0.5 ) return stock * fsPhDetail(") != std::string::npos && fs.find("abs( m - 6.0 ) < 0.5 || abs( m - 9.0 ) < 0.5 ) return stock * fsPhDetail(") != std::string::npos, "kerbs, verges and grass keep their colour and take the texture's detail");
     CHECK(fs.find("fsPhFlat( fsPhC") != std::string::npos && fs.find("vec4 fsPhPair( sampler2D t") != std::string::npos && fs.find("textureGrad( t, uv + sin(") != std::string::npos && fs.find("smoothstep( 10.0, 60.0, dist )") != std::string::npos, "the setts' and pavers' pattern as it is; the rest without visible repeats (shifted copies, a larger copy farther off)");
     CHECK(fs.find("abs( m - 7.0 ) < 0.5") == std::string::npos, "the pavements (material 7) have none: drawn as the game draws them");
-    CHECK(fs.find("normal = fsPhGroundNormal( normal, vFsMat, vFsPhLocal );") != std::string::npos && fs.find("uniform sampler2D fsPhN0;") != std::string::npos, "with the asphalt's normal map");
+    CHECK(fs.find("normal = fsPhGroundNormal( normal, vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );") != std::string::npos && fs.find("uniform sampler2D fsPhN0;") != std::string::npos, "with the asphalt's normal map");
     CHECK(groundMat->patch->key.rfind(groundStock->key + "|fsph:ground:", 0) == 0 && groundMat->patch->uniforms.count("fsPhC0") && std::get<TexturePtr>(groundMat->patch->uniforms.at("fsPhC0")->value) == AssetModels::get().texture(asphaltId), "a program of its own, its textures the library's");
     // (a whole number of pictures on a tile's side: 3 m → 167 pictures on 500 m)
     // (a whole number of pictures on a tile's side: 2.1 m → 238 pictures on 500 m; the large copy 72)
@@ -285,7 +285,7 @@ void look() {
     sp.patch = terrainMat->patch.get();
     sp.map = true;
     buildShader(sp, vs, fs);
-    CHECK(fs.find("diffuseColor.rgb = fsPhTerrain( diffuseColor.rgb, vFsPhLocal, vFsWorld );") != std::string::npos && fs.find("uniform sampler2D fsPhGrass;") != std::string::npos && fs.find("textureLod( t, uv, 12.0 )") != std::string::npos, "the terrain's cover colours take the grass's and the soil's detail");
+    CHECK(fs.find("diffuseColor.rgb = fsPhTerrain( diffuseColor.rgb, vFsPhLocal, vFsWorld );") != std::string::npos && fs.find("uniform sampler2D fsPhGrass;") != std::string::npos && fs.find("textureLod( t, vec2( 0.5 ), 12.0 )") != std::string::npos, "the terrain's cover colours take the grass's and the soil's detail");
     sp.patch = bldgMat->patch.get();
     sp.map = false;
     buildShader(sp, vs, fs);
