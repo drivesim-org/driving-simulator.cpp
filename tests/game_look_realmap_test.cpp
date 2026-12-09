@@ -255,6 +255,13 @@ int main() {
         drawn += static_cast<size_t>(m->count);
       }
     std::printf("look-2: %zu lamps drawn with the model (%zu parts, %zu instances)\n", game.props->lookShown(), parts, drawn);
+    for (const ObjectPtr& c : game.props->lookGroup->children)
+      if (const auto m = std::dynamic_pointer_cast<InstancedMesh>(c); m && m->count > 0) {
+        Matrix4 at;
+        m->getMatrixAt(0, at);
+        std::printf("look-2: the nearest at %.1f %.1f %.1f\n", at.elements[12], at.elements[13], at.elements[14]);
+        break;
+      }
     CHECK(game.props->lookGroup->parent && parts >= 1 && game.props->lookShown() >= 1 && game.props->lookShown() <= 24 && drawn == parts * game.props->lookShown(),
           "look-2: the nearest lamps (at most 24) drawn with the lamps' model (%zu)", game.props->lookShown());
   }
