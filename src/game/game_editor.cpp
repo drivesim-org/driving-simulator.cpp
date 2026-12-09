@@ -164,6 +164,21 @@ std::shared_ptr<EditorMore> editorMore(const Game& g) {
   return it == editorMores().end() ? nullptr : it->second.lock();
 }
 
+// --- 2.5, G3: the overlap page's reads (named coroutines: emscripten's clang has crashed on lambda coroutines) ---
+/** the world's regions for the page, then the page drawn anew (while the editor's screen is still there) */
+Task<void> mapsWorldLoad(std::shared_ptr<WorldLayer> layer, std::array<double, 4> box, std::string name, std::weak_ptr<EditorMore> alive, Game* game) {
+  co_await layer->load(plat::locationBase(), box, name);
+  if (alive.lock() && game->editorShell) game->editorShell->refresh();
+}
+/** a region's map.json (none: it cannot be read) */
+Task<std::optional<MapIndexJson>> mapsIndexRead(std::string url) {
+  const plat::Response res = co_await plat::fetch(url);
+  MapIndexJson index;
+  if (!res.ok() || !parseMapIndexJson(res.text(), index)) co_return std::nullopt;
+  co_return index;
+}
+// --- G3: end ---
+
 /**
  * (lane C, S7) The game content of the patches in use reaches the game through three doors that ask by
  * themselves: a station's price of a fuel (world/fixedprices.h), the set routes (game/routeextra.h), a road-works
@@ -730,22 +745,13 @@ void Game::enterEditor(double x, double y, double z) {
           const bool site = app.regionId.empty() && app.world;
           const WorldMetaJson meta = site ? app.world->json.meta : WorldMetaJson{};
           const std::weak_ptr<EditorMore> weak = m;
-          [](std::shared_ptr<WorldLayer> layer, std::array<double, 4> box, std::string name, std::weak_ptr<EditorMore> w, Game* g) -> Task<void> {
-            co_await layer->load(plat::locationBase(), box, name);
-            if (w.lock() && g->editorShell) g->editorShell->refresh();
-          }(m->mapsWorld, site ? std::array<double, 4>{meta.minX, meta.minZ, meta.maxX, meta.maxZ} : std::array<double, 4>{0, 0, 0, 0}, site ? meta.name : std::string(), weak, this)
-              .detach();
+          mapsWorldLoad(m->mapsWorld, site ? std::array<double, 4>{meta.minX, meta.minZ, meta.maxX, meta.maxZ} : std::array<double, 4>{0, 0, 0, 0}, site ? meta.name : std::string(), weak, this).detach();
         }
         return m->mapsWorld;
       };
       mh.index = [this](const ed::PlanRegion& r) -> Task<std::optional<MapIndexJson>> {
         const std::string url = r.id.empty() ? app.baseUrl + "map.json" : std::string(MAP_ASSETS_URL) + r.map;
-        return [](std::string u) -> Task<std::optional<MapIndexJson>> {
-          const plat::Response res = co_await plat::fetch(u);
-          MapIndexJson index;
-          if (!res.ok() || !parseMapIndexJson(res.text(), index)) co_return std::nullopt;
-          co_return index;
-        }(url);
+        return mapsIndexRead(url);
       };
       more->maps = std::make_shared<ed::MapsUi>(std::move(mh));
     }
