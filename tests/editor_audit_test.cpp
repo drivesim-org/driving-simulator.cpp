@@ -4,6 +4,7 @@
  * the user's request 1 – "search for such stubs and make sure they all get a proper implementation".  It fails for
  *
  *  - a property of the inspector's table (editor/schema.h) without a row,
+ *  - a member of a placed thing's record (TileObject, read from src/world/tilefmt.cpp),
  *  - a world rule (patch/worldrules.h ruleDefs), an area's rule (the names the applier knows, read from
  *    src/patch/apply.cpp), a kind of content (… read from the same file), a verb of the format (read from
  *    src/patch/format.h) without a row,
@@ -81,6 +82,26 @@ int main() {
   // --- every property of the inspector's table ---
   for (const char* kind : {"sign", "object", "tree", "parked", "edge"})
     for (const Property& p : propertiesOf(kind)) need(std::string(kind) + "." + p.key, "a property of the inspector, editor/schema.cpp");
+
+  // --- every member of a placed thing's record (world/tilefmt.cpp: what a patch can say of an object) ---
+  {
+    const std::string fmt = fileText("src/world/tilefmt.cpp");
+    const size_t at = fmt.find("FS_JSON_DEFINE(TileObject,");
+    CHECK(at != std::string::npos, "src/world/tilefmt.cpp: the members of TileObject are not where they were");
+    if (at != std::string::npos) {
+      std::string list = fmt.substr(at + 26, fmt.find(')', at) - at - 26);
+      for (char& c : list)
+        if (c == ',') c = ' ';
+      std::istringstream words(list);
+      std::string member;
+      int n = 0;
+      while (words >> member) {
+        need("object." + member, "a member of a placed thing's record, world/tilefmt.cpp");
+        n++;
+      }
+      CHECK(n >= 8, "the members of an object: %d", n);
+    }
+  }
 
   // --- every world rule ---
   for (const patch::RuleDef& d : patch::ruleDefs()) need(std::string("rule.") + d.key, "a world rule, patch/worldrules.cpp");

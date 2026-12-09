@@ -2773,7 +2773,8 @@ stay when 2.6.0 is released.
 
 - The rows are `src/editor/audit_rows.inc` (edited by hand – a new control gets its row in the same commit);
   `node tools/editor-audit.mjs` writes the table below from them, `--check` compares, `--open` lists what is open.
-- `editor_audit_test` fails for: a property of the inspector's table (`editor/schema.cpp`), a world rule
+- `editor_audit_test` fails for: a property of the inspector's table (`editor/schema.cpp`), a member of a placed
+  thing's record (`TileObject`, `world/tilefmt.cpp`), a world rule
   (`ruleDefs`), a rule of an area and a kind of content (the lists of `patch/apply.cpp`), a verb of the format
   (`patch/format.h`) or a panel file of `src/ui/editor` **without a row**; a row with an empty cell; a row naming a
   source file that is not there; an open row without its lane; this table not being the rows. With
@@ -2785,7 +2786,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-425 rows, 35 open.
+434 rows, 43 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3052,7 +3053,7 @@ stay when 2.6.0 is released.
 | assets.cpp | act=tab-mine\|tab-patch\|tab-polyhaven, act=modeOff, act=stamps, act=addModel, act=sourcePage, act=ph-open | view | the editor's screen | the editor's screen | n/a | – |
 | assets.cpp | act=import | device (pending import) | the device | the device | n/a | – |
 | assets.cpp | key=name | device (asset meta.name; listed in patch assets[] by patch/assets.cpp:37 listAssets) | ui/assets.cpp:card title | the device | n/a | – |
-| assets.cpp | key=tile (import sheet) | device (asset meta.tile) | tools/asset.cpp:320 setBuildingPicture (default tm when put on a building) | the device | n/a | – |
+| assets.cpp | key=tile (import sheet) | device (asset meta.tile) | tools/asset_place.cpp:setBuildingPicture (default tm when put on a building) | the device | n/a | – |
 | assets.cpp | act=lic-cc0\|lic-ccby\|lic-ccbysa\|lic-own\|lic-notfree, key=author, key=source, act=licence, act=saveLicence | device (asset licence {spdx,own,author,source}) | world/assets.cpp:39 licenceProblem -&gt; patch/assets.cpp:46 listAssets ("in": asset:&lt;id&gt; only if free) | patch/assets.cpp:79 takeAssets | bake.cpp:777-806 buildingHeld (asset not carried -&gt; building stays in rest) | – |
 | assets.cpp | act=keep, act=importCancel, act=dismiss | device (asset library) | the device | the device | n/a | – |
 | assets.cpp | act=delete | device | the device | the device | n/a | – |
@@ -3214,6 +3215,15 @@ stay when 2.6.0 is released.
 | programme.cpp | ed-sig-restore | set signal {phases,off,ped,out,nf,nt,ga,groups} back to the map's file | sim/signals.cpp | apply.cpp:applyNetOps | bake.cpp:50 netKind | – |
 | (data) | sign.b (plates on the back) | set sign.b | render/signs.cpp:625-633 | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (562-567) | – |
 | (data) | op unweld (no control writes it) | unweld node | open | open | by design: bake.cpp:58 leaves it in the rest patch | **lane n**: the format names the verb, no editor action writes it and the applier marks it unsupported (apply.cpp: "this game cannot apply") |
+| (data) | object.p (a free word of the map's own things: a bus stop's name) – no control | nothing (no editor action writes it; a copy carries it along) | by design: of the map's build only – tilefmt.h TileObject::p; the stops of the editor have their names in their own records (patch/transit.cpp) | by design: as live | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
+| (data) | object.dy (height above the ground) – record of 2.6, no control yet | set object.dy | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: the record has the member (tilefmt.h objectY); the renderer and the collider do not read it yet, no control writes it – lane p's next commit |
+| (data) | object.pitch / object.roll (tipped) – record of 2.6, no control yet | set object.pitch / roll | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record (tilefmt.h objectTipped); not drawn, not collided with, no control yet |
+| (data) | object.sx / sy / sz (size along its own axes) – record of 2.6, no control yet | set object.sx / sy / sz | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record (tilefmt.h objectScale); not drawn, not collided with, no control yet |
+| (data) | object.on (fixed to a wall, a roof, another thing) – record of 2.6, no control yet | set object.on {k,b,w,u,v,d} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record (tilefmt.h ObjectAnchor); nothing follows what it is fixed to yet, no control |
+| (data) | object.g (a named group) – record of 2.6, no control yet | set object.g | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record; selecting one selects none of the others yet, no control |
+| (data) | object.tex (pictures on a model's materials) – record of 2.6, no control yet | set object.tex | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane t**: in the record; not drawn, no control (lane t) |
+| (data) | object.op (it opens: how) – record of 2.6, no control yet | set object.op {k,at,ax,by,t,open} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record (tilefmt.h ObjectOpens); nothing opens yet, no control (lane g) |
+| (data) | object.f (one of a filling) – record of 2.6, no control yet | nothing yet (made by the applier from one fill) | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record; no fill operation yet (lane g) |
 <!-- audit:end -->
 
 ---------------------------------------------------------------------------------------------------------------------
