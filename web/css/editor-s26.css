@@ -2,7 +2,7 @@
 /* The world editor, 2.6.0 lane s: first-use cards, the search of "More", a thing's collision in its sheet. */
 
 /* a first-use card: under the bar, at the side on a wide picture – the middle of the picture stays free */
-.ed-cards { position: absolute; left: 8px; right: 8px; top: calc(var(--ed-top, 56px) + 44px); z-index: 2; display: flex; justify-content: flex-start; pointer-events: none; }
+.ed-cards { position: absolute; left: 8px; width: 420px; max-width: calc(100% - 16px); top: calc(var(--ed-top, 56px) + 44px); z-index: 2; display: flex; justify-content: flex-start; pointer-events: none; }
 .ed-cards[hidden] { display: none; }
 .ed-card { pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: 420px; /* (2.6: a plain length – the apps' page painter left min(420px, 100%) unapplied: the card was the window's width and took the view's gestures) */ box-sizing: border-box; padding: 8px 8px 8px 14px; border-radius: 14px;
   background: rgba(16, 24, 34, 0.92); color: #fff; font-size: 14px; line-height: 1.35; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
@@ -10,6 +10,7 @@
 .ed-card .ed-card-ok { flex: 0 0 auto; min-width: 44px; min-height: 44px; }
 /* on a phone held sideways the card is narrow and low: it must not reach the picture's middle */
 @media (max-height: 480px) {
+  .ed-cards { width: 340px; }
   .ed-card { max-width: 340px; font-size: 13px; }
 }
 

@@ -22,6 +22,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <sstream>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -367,6 +368,11 @@ int main(int argc, char** argv) {
       // the card no wider than its text allows (420 px), and closed by its OK as a user does
       if (!shell.cards.hidden()) {
         const dom::Rect cr = shell.cards.querySelector(".ed-card").getBoundingClientRect();
+        {
+          std::istringstream lines(pageview::describe(4000));
+          for (std::string line; std::getline(lines, line);)
+            if (line.find("ed-card") != std::string::npos) std::printf("native-editor: %s\n", line.c_str());
+        }
         CHECK(cr.width <= 421, "the first-use card is at most 420 px wide (%.0f): the view stays free beside it", cr.width);
         const dom::El ok = shell.cards.querySelector(".ed-card-ok");
         const dom::Rect okr = ok.getBoundingClientRect();
