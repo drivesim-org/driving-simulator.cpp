@@ -1125,6 +1125,13 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
   - **A party wall blank only where the neighbour stands** (`wallsAgainst`): the stretches along a wall where
     another outline lies within 25 cm; a wall against its neighbour from end to end is blank whole as before, one
     against it for a stretch is cut at the stretch's ends, has its windows beside it, and takes no door there.
+  - **A wall plain where a model is attached** (asked by lane p; `WallFacade::blank`, record `fw.<wall>.blank:
+    [[u0, v0, u1, v1] …]`; `blankFacadeOp` / `unblankFacadeOp` / `blankFacadeAt` in editor/tools/facade.h): the window
+    by rule, the map's own window (`KeptWalls::windows`) or measured detail that overlaps a rectangle is not drawn.
+    The functions give the `set` on the building – by its ref, selected or not (`buildingOf`, `buildingChangeOp`) –
+    for the caller's own step beside the object's `add` / `set` / `del` (`TileObject::on` {k: "wall"}); a house of
+    the map stays kept, only that wall's windows become geometry.  A house made anew gets its windows as geometry on
+    every wall then (the rule's, or the usual ones) – the shader's grid cannot leave one window out.
   - **A row of houses** (`rowOfHouses`; the inspector's "Houses in a row" and "Add n more beside wall w"): the
     selected house again and again out of the wall shown in the wall view, each a new building with the house's
     whole record (its facades and materials with it), wall to wall – the walls between them party walls; the row

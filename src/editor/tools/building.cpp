@@ -158,6 +158,7 @@ WallFacade wallFacadeOf(const Json& r) {
   items("doors", 4, f.doors);
   items("balc", 4, f.balc);
   items("shops", 3, f.shops);
+  items("blank", 4, f.blank);
   return f;
 }
 
@@ -189,6 +190,7 @@ Json wallFacadeRecord(const WallFacade& f) {
   list("doors", f.doors);
   list("balc", f.balc);
   list("shops", f.shops);
+  list("blank", f.blank);
   // (2.6.0: only where it says any)
   materialInto(j, f.mat);
   {
@@ -468,6 +470,9 @@ WallLayout wallLayout(const BuildingSpec& spec, size_t wall, double L, double H)
       out.winFrom.push_back("one:" + std::to_string(i));
       fixed.push_back({a, v0, a + ww, v0 + wh});
     }
+  // --- (2.6.0) where the wall is to be plain (a model stands there – `blank`): none of the windows that follow ---
+  if (f)
+    for (const auto& b : f->blank) fixed.push_back({std::min(b[0], b[2]) + CLEAR, std::min(b[1], b[3]), std::max(b[0], b[2]) - CLEAR, std::max(b[1], b[3])});
   // --- (2.6.0) a kept building's wall that has no rule of its own: the windows the map draws on it stay where they
   // are – but for those something was put on; a wall with measured details has those ---
   if (spec.kept && !spec.win && !(f && (f->win || f->cols >= 0 || f->from != 0 || f->to >= 0))) {
@@ -1158,9 +1163,16 @@ struct Selected {
   bool remade = false;
 };
 
+std::optional<Selected> buildingByRef(const Editor& ed, const patch::Ref& ref);
+
 std::optional<Selected> selectedBuilding(const Editor& ed) {
-  if (!ed.selected || ed.selected->kind != "building" || !ed.selected->editable() || !ed.host().tiles || !ed.host().patches) return std::nullopt;
-  const patch::Ref& ref = ed.selected->ref;
+  if (!ed.selected || ed.selected->kind != "building" || !ed.selected->editable()) return std::nullopt;
+  return buildingByRef(ed, ed.selected->ref);
+}
+
+/** (2.6.0) a building by its ref – the selected one, or one something is attached to */
+std::optional<Selected> buildingByRef(const Editor& ed, const patch::Ref& ref) {
+  if (ref.k != "building" || !ed.host().tiles || !ed.host().patches) return std::nullopt;
   const std::vector<std::string> keys = bakedTiles(ref);
   if (keys.empty()) return std::nullopt;
   const auto it = ed.host().tiles->tiles.find(keys[0]);
@@ -1249,9 +1261,11 @@ std::optional<BuildingSpec> buildingNow(const Editor& ed) {
   return s->spec;
 }
 
-bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
-  const std::optional<Selected> s = selectedBuilding(ed);
-  if (!s || !members.isObject()) return false;
+namespace {
+
+/** the `set` that gives a building those members (none: nothing of it changes) */
+std::optional<patch::Op> changeOp(const std::optional<Selected>& s, const patch::Ref& ref, const Json& members) {
+  if (!s || !members.isObject()) return std::nullopt;
   // (2.6.0: a building of the map nothing has changed yet is the map's own – but no record says `keep` of it yet: the
   // first change writes it, with "was: none")
   BuildingSpec before = s->spec;
@@ -1274,7 +1288,7 @@ bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
   const Json after = specRecord(next);
   patch::Op o;
   o.op = "set";
-  o.t = ed.selected->ref;
+  o.t = ref;
   o.v = Json::makeObject();
   o.was = Json::makeObject();
   // (the first change says the whole building; later ones what they change)
@@ -1297,11 +1311,29 @@ bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
     o.v.set(key, Json());
     o.was.set(key, entry.second);
   }
-  if (!any) return false;
+  if (!any) return std::nullopt;
+  return o;
+}
+
+}  // namespace
+
+std::optional<BuildingSpec> buildingOf(const Editor& ed, const patch::Ref& building) {
+  const std::optional<Selected> s = buildingByRef(ed, building);
+  if (!s) return std::nullopt;
+  return s->spec;
+}
+
+std::optional<patch::Op> buildingChangeOp(const Editor& ed, const patch::Ref& building, const Json& members) { return changeOp(buildingByRef(ed, building), building, members); }
+
+bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
+  const std::optional<Selected> s = selectedBuilding(ed);
+  if (!s) return false;
+  const std::optional<patch::Op> o = changeOp(s, ed.selected->ref, members);
+  if (!o) return false;
   Step step;
   step.label = label;
   step.what = ed.selected->label;
-  step.ops = {o};
+  step.ops = {*o};
   // (a copy: `apply` lets go of the selection before it selects the thing named here again)
   const patch::Ref ref = ed.selected->ref;
   return ed.apply(std::move(step), ref);

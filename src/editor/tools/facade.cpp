@@ -429,4 +429,47 @@ bool paintAllWalls(Editor& ed, size_t wall) {
   return changeBuilding(ed, members, "ed.b26.stepPaint");
 }
 
+// --- 2.6.0: the wall plain where a model is attached to it ---
+
+namespace {
+
+std::optional<patch::Op> blankOp(const Editor& ed, const patch::Ref& building, size_t wall, double u0, double u1, double v0, double v1, bool on) {
+  const std::optional<BuildingSpec> s = buildingOf(ed, building);
+  if (!s || wall >= s->p.size() / 2) return std::nullopt;
+  const auto r = [](double v) { return std::round(v * 100) / 100; };
+  const std::array<double, 4> rect{r(std::min(u0, u1)), r(std::min(v0, v1)), r(std::max(u0, u1)), r(std::max(v0, v1))};
+  if (rect[2] - rect[0] < 0.05 || rect[3] - rect[1] < 0.05) return std::nullopt;
+  std::map<size_t, WallFacade> fw = s->fw;
+  WallFacade& f = fw[wall];
+  const auto same = [&](const std::array<double, 4>& b) { return std::abs(b[0] - rect[0]) < 0.06 && std::abs(b[1] - rect[1]) < 0.06 && std::abs(b[2] - rect[2]) < 0.06 && std::abs(b[3] - rect[3]) < 0.06; };
+  const auto had = std::find_if(f.blank.begin(), f.blank.end(), same);
+  if (on) {
+    if (had != f.blank.end() || f.blank.size() >= 64) return std::nullopt;
+    f.blank.push_back(rect);
+  } else {
+    if (had == f.blank.end()) return std::nullopt;
+    f.blank.erase(had);
+  }
+  if (f.empty()) fw.erase(wall);
+  Json members = Json::makeObject();
+  members.set("fw", fwMember(fw));
+  return buildingChangeOp(ed, building, members);
+}
+
+}  // namespace
+
+std::optional<patch::Op> blankFacadeOp(const Editor& ed, const patch::Ref& building, size_t wall, double u0, double u1, double v0, double v1) { return blankOp(ed, building, wall, u0, u1, v0, v1, true); }
+
+std::optional<patch::Op> unblankFacadeOp(const Editor& ed, const patch::Ref& building, size_t wall, double u0, double u1, double v0, double v1) { return blankOp(ed, building, wall, u0, u1, v0, v1, false); }
+
+bool blankFacadeAt(Editor& ed, const patch::Ref& building, size_t wall, double u0, double u1, double v0, double v1) {
+  const std::optional<patch::Op> o = blankFacadeOp(ed, building, wall, u0, u1, v0, v1);
+  if (!o) return false;
+  Step step;
+  step.label = "ed.step.facade";
+  step.what = "building";
+  step.ops = {*o};
+  return ed.apply(std::move(step));
+}
+
 }  // namespace fs::ed

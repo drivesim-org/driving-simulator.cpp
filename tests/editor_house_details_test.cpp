@@ -212,6 +212,57 @@ void kept() {
   tmap::detailed = false;
 }
 
+/** (asked by lane p) a rectangle of a wall made plain where a model is attached: the map's window there is not drawn */
+void blank() {
+  forgetDevice();
+  tmap::built = true;
+  patch::PatchStore store;
+  Place p;
+  Editor ed(p.host(&store));
+  LoadedTile& t = p.west();
+  CHECK(ed.tap(above(245, 155), DOWN) && ed.selected && ed.selected->kind == "building", "the western house");
+  const patch::Ref house = ed.selected->ref;
+  const BuildingSpec first = now(ed);
+  const size_t N = b26::wallNear(first, 245, 150);
+  ed.select(std::nullopt);
+  CHECK(!ed.selected && buildingOf(ed, house) && buildingOf(ed, house)->keep && first.kept && first.kept->windows[N].size() == 8, "the house by its ref, not selected");
+  if (!first.kept || first.kept->windows[N].empty()) return;
+  // (one of the windows the map draws on the northern wall, upper storey)
+  std::array<double, 4> w = first.kept->windows[N][0];
+  for (const auto& q : first.kept->windows[N])
+    if (q[1] > 2.9) w = q;
+  CHECK(blankFacadeAt(ed, house, N, w[0] - 0.1, w[2] + 0.1, w[1] - 0.1, w[3] + 0.1), "the wall plain where that window is");
+  CHECK(!blankFacadeOp(ed, house, N, w[0] - 0.1, w[2] + 0.1, w[1] - 0.1, w[3] + 0.1) && !blankFacadeOp(ed, house, 9, 1, 2, 1, 2) && !blankFacadeOp(ed, house, N, 1, 1.01, 1, 2), "not twice, not on a wall that is not there, not a line");
+  {
+    const std::optional<BuildingSpec> s = buildingOf(ed, house);
+    CHECK(s && s->keep && s->fw.count(N) && s->fw.at(N).blank.size() == 1 && s->detailedWall(N) && !s->detailedWall((N + 2) % 4), "the house kept; its wall says the rectangle");
+    const std::vector<Tri> made = b26::made(t, "bldg"), fdet = b26::made(t, "fdet");
+    std::string why;
+    CHECK(made.size() == 10 && b26::own(t).size() == 10 && mapsRoof(made, 56, 240, 250, 150, 160, why), "drawn again as the map has it, the roof untouched: %s", why.c_str());
+    CHECK(s && wallLayout(*s, N, 10, 6).w.windows.size() == 7, "seven of the eight windows are left (%zu)", s ? wallLayout(*s, N, 10, 6).w.windows.size() : 0);
+    // (no detail is drawn in the rectangle: along the wall from its first corner, up from 50 m)
+    const double x0 = s->p[N * 2], dir = s->p[((N + 1) % 4) * 2] > x0 ? 1 : -1;
+    const double xa = std::min(x0 + dir * w[0], x0 + dir * w[2]), xb = std::max(x0 + dir * w[0], x0 + dir * w[2]);
+    size_t in = 0;
+    for (const Tri& d : fdet) in += d.middle().x > xa && d.middle().x < xb && d.middle().y > 50 + w[1] && d.middle().y < 50 + w[3] ? 1 : 0;
+    CHECK(!fdet.empty() && in == 0, "nothing drawn where the model stands (%zu triangles there, %zu in all)", in, fdet.size());
+  }
+  // in a step of the caller's own, with something else: undone together
+  {
+    const std::optional<patch::Op> back = unblankFacadeOp(ed, house, N, w[0] - 0.1, w[2] + 0.1, w[1] - 0.1, w[3] + 0.1);
+    CHECK(back && back->op == "set" && back->t.k == "building", "the operation that takes the rectangle away");
+    if (back) {
+      Step step;
+      step.label = "ed.step.facade";
+      step.ops = {*back};
+      CHECK(ed.apply(std::move(step)) && buildingOf(ed, house) && !buildingOf(ed, house)->fw.count(N), "applied: the wall says nothing any more");
+      CHECK(b26::made(t, "fdet").empty() && b26::onPlane(b26::made(t, "bldg"), true, 150).size() == 2 && b26::onPlane(b26::made(t, "bldg"), true, 150)[0].style == 0, "the shader draws the wall's windows again");
+    }
+  }
+  CHECK(ed.undo() && buildingOf(ed, house)->fw.count(N) && ed.undo() && b26::own(t).size() == 20 && b26::made(t, "bldg").empty(), "undone: the rectangle again, then the house of the map");
+  tmap::built = false;
+}
+
 void rules() {
   // a wall against a neighbour for a stretch: blank only there
   const std::vector<double> house{0, 0, 10, 0, 10, 10, 0, 10};
@@ -385,6 +436,7 @@ void screens() {
 
 int main() {
   kept();
+  blank();
   rules();
   row();
   screens();

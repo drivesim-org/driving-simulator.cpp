@@ -672,6 +672,8 @@ bool raiseKept(const LoadedTile& tile, size_t ring, const BakedHouse& house, Bui
     const auto fit2 = spec.fw.find(w);
     const bool relaid = spec.win || (fit2 != spec.fw.end() && (fit2->second.win || fit2->second.cols >= 0 || fit2->second.from != 0 || fit2->second.to >= 0));
     if (relaid) holes.push_back(Hole{w, -1e9, -1e9, 1e9, 1e9});
+    if (fit2 != spec.fw.end())
+      for (const auto& b : fit2->second.blank) holes.push_back(Hole{w, std::min(b[0], b[2]), std::min(b[1], b[3]), std::max(b[0], b[2]), std::max(b[1], b[3])});
     for (const auto& d : lay.w.doors) holes.push_back(Hole{w, d[0], d[1], d[2], d[3]});
     for (const auto& d : lay.w.shopfront) holes.push_back(Hole{w, d[0], d[1], d[2], d[3]});
     for (const auto& d : lay.w.balconies) holes.push_back(Hole{w, d[0], d[2] - 0.2, d[1], d[2] + 1.2});

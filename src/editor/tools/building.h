@@ -23,7 +23,7 @@
  *   ov     (2.4.0) how far the eaves reach out over the walls (m; none: 0, as the map's)
  *   fw     (B2, 2.4.0) the facade wall by wall: {"<wall>": {"win": [w, h, sill, gap], "cols": n, "rows": [first, last],
  *          "one": [[u, v, w, h] …], "doors": [[u, w, h, steps] …], "balc": [[u, storey, w, depth] …],
- *          "shops": [[u, w, h] …]}} – a wall is named by its first corner's place in `p`, u is the middle along it
+ *          "shops": [[u, w, h] …], (2.6.0) "blank": [[u0, v0, u1, v1] …]}} – a wall is named by its first corner's place in `p`, u is the middle along it
  *          from that corner, v up from its foot (WallFacade); (2.6.0) what the wall is made of: "st", "wc", "wt" of its
  *          own, "bands": {"plinth" | "ground" | "upper" | "gable": {"st", "wc", "wt"}} (the plinth's also "h"), and
  *          "split": [u, {"st", "wc", "wt"}] – what the wall is made of beyond a line u metres along it (WallMaterial)
@@ -102,6 +102,11 @@ struct WallFacade {
   std::vector<std::array<double, 4>> balc;
   /** shop fronts on the ground storey: u, width, height */
   std::vector<std::array<double, 3>> shops;
+  /**
+   * (2.6.0) rectangles of the wall that stay plain: u0, v0, u1, v1 – no window by rule and none of the map's own is
+   * drawn where one overlaps it (a model attached to the wall stands there: facade.h `blankFacadeOp`)
+   */
+  std::vector<std::array<double, 4>> blank;
   // --- 2.6.0: what it is made of ---
   /** the wall's own material */
   WallMaterial mat;
@@ -117,9 +122,9 @@ struct WallFacade {
       if (!b.empty()) return true;
     return !mat.empty() || (split >= 0 && !beyond.empty());
   }
-  bool empty() const { return !win && cols < 0 && from == 0 && to < 0 && one.empty() && doors.empty() && balc.empty() && shops.empty() && !painted(); }
+  bool empty() const { return !win && cols < 0 && from == 0 && to < 0 && one.empty() && doors.empty() && balc.empty() && shops.empty() && blank.empty() && !painted(); }
   /** does it have anything drawn as geometry (then the shader's window grid is not drawn on the building) */
-  bool detailed() const { return win || cols >= 0 || from != 0 || to >= 0 || !one.empty() || !doors.empty() || !balc.empty() || !shops.empty(); }
+  bool detailed() const { return win || cols >= 0 || from != 0 || to >= 0 || !one.empty() || !doors.empty() || !balc.empty() || !shops.empty() || !blank.empty(); }
 };
 
 /**
@@ -342,6 +347,13 @@ bool addBuilding(Editor& ed, const std::vector<double>& outline, int storeys, co
 
 // --- the editor's changes of a building (each one step; false: nothing to change, or it cannot be) ---
 
+/** (2.6.0) What a building is now, by its ref (none: no such building in a loaded tile). */
+std::optional<BuildingSpec> buildingOf(const Editor& ed, const patch::Ref& building);
+/**
+ * (2.6.0) The `set` that gives a building – selected or not – those members, for a step of the caller's own (the first
+ * change of a building of the map writes all of them and `keep`).  None: nothing of it would change.
+ */
+std::optional<patch::Op> buildingChangeOp(const Editor& ed, const patch::Ref& building, const Json& members);
 /** What the selected building is now (none: no building is selected, or its tile is not loaded). */
 std::optional<BuildingSpec> buildingNow(const Editor& ed);
 /** Members of the selected building set (the first change writes all of them). */
