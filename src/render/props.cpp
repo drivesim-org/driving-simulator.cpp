@@ -449,8 +449,10 @@ size_t PropRenderer::lookShown() const {
  */
 bool PropRenderer::lookMake(LookKind& k) {
   if (!k.parts.empty()) return true;
-  if (!AssetModels::get().ready(k.model.asset)) return false;
+  // (asking for an instance makes the model from its bytes – or has them fetched; until it is made: the stand-in, not used)
   ObjectPtr model = AssetModels::get().instance(k.model.asset);
+  if (!AssetModels::get().ready(k.model.asset)) return false;
+  model = AssetModels::get().instance(k.model.asset);
   model->updateMatrixWorld(true);
   std::vector<std::shared_ptr<Mesh>> meshes;
   model->traverse([&](Object3D& o) {
