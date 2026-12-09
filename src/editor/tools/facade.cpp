@@ -72,7 +72,8 @@ std::optional<WallView> wallView(const Editor& ed, size_t wall) {
   v.kept = s->keep;
   v.measured = s->kept && wall < s->kept->measured.size() && s->kept->measured[wall];
   // (a kept building's roof is the map's own: its line along the wall is not known here)
-  if (!s->keep)
+  if (s->keep) v.top = {{0.0, 0.0}, {v.length, 0.0}};
+  else
     for (const auto& q : roofLine(s->p, s->roof, s->r, s->dir, wall)) v.top.push_back({q[0] * v.length, q[1]});
   if (const auto it = s->fw.find(wall); it != s->fw.end()) v.facade = it->second;
   v.win = v.facade.win ? *v.facade.win : s->win ? *s->win : defaultWindows();
@@ -93,13 +94,11 @@ std::optional<WallView> wallView(const Editor& ed, size_t wall) {
     }
     std::vector<std::vector<double>> others = standingOutlines(*ed.host().tiles, *ed.host().patches, x0, z0, x1, z1, ed.selected->ref);
     std::erase_if(others, [&](const std::vector<double>& o) { return o == s->p; });
-    // (2.6.0: blank only where the neighbour stands – a kept building's walls are the map's as they are)
-    if (!s->keep) {
-      const std::map<size_t, std::vector<std::array<double, 2>>> against = wallsAgainst(s->p, others);
-      if (const auto it = against.find(wall); it != against.end()) {
-        v.against = it->second;
-        v.party = whollyAgainst(v.against, v.length);
-      }
+    // (2.6.0: blank only where the neighbour stands; nothing is put there – on a kept building's wall neither)
+    const std::map<size_t, std::vector<std::array<double, 2>>> against = wallsAgainst(s->p, others);
+    if (const auto it = against.find(wall); it != against.end()) {
+      v.against = it->second;
+      v.party = whollyAgainst(v.against, v.length);
     }
   }
   {

@@ -584,14 +584,15 @@ BuildingSpec measureBuilding(const LoadedTile& tile, size_t ring) {
         const double y = h.yBase + b.pos->at(c * 3 + 1) * POS_Y_SCALE;
         const int st = static_cast<int>(b.style->at(c * 4));
         const uint32_t col = (static_cast<uint32_t>(b.style->at(c * 4 + 1)) << 16) | (static_cast<uint32_t>(b.style->at(c * 4 + 2)) << 8) | static_cast<uint32_t>(b.style->at(c * 4 + 3));
-        if (st >= BS_ROOF_TILES) {
+        // (2.6.0: a wall with measured details has its style + 16 – it is no roof)
+        if (st % 16 >= BS_ROOF_TILES) {
           roofLo = std::min(roofLo, y);
           roofHi = std::max(roofHi, y);
           roofStyles[st]++;
           roofCols[col]++;
         } else {
           wallHi = std::max(wallHi, y);
-          wallStyles[st]++;
+          wallStyles[st % 16]++;
           wallCols[col]++;
         }
       }
@@ -1095,6 +1096,7 @@ void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remad
     // (2.6.0) a kept building: the tile's own triangles of it, where it stands now; else – a new one, one whose
     // outline or roof is another now, one the tile has nothing of – made anew by the map's mesher
     bool kept = false;
+    spec.against = wallsAgainst(spec.p, others);
     if (spec.keep && !m.fresh()) {
       const size_t k = static_cast<size_t>(std::find(keptRings.begin(), keptRings.end(), m.ring) - keptRings.begin());
       kept = k < houses.size() && raiseKept(tile, m.ring, houses[k], spec, at, ts, &base);
@@ -1102,7 +1104,6 @@ void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remad
     if (!kept) {
       spec.keep = false;
       spec.kept.reset();
-      spec.against = wallsAgainst(spec.p, others);
       for (size_t i = 0; i + 1 < spec.p.size(); i += 2)
         if (const double g = at(spec.p[i], spec.p[i + 1]); g == g) base = std::min(base, g);
       makeBuilding(spec, at, ts, others);
@@ -1251,7 +1252,11 @@ std::optional<BuildingSpec> buildingNow(const Editor& ed) {
 bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
   const std::optional<Selected> s = selectedBuilding(ed);
   if (!s || !members.isObject()) return false;
-  const Json now = specRecord(s->spec);
+  // (2.6.0: a building of the map nothing has changed yet is the map's own – but no record says `keep` of it yet: the
+  // first change writes it, with "was: none")
+  BuildingSpec before = s->spec;
+  if (!s->remade) before.keep = false;
+  const Json now = specRecord(before);
   BuildingSpec next = s->spec;
   specMembers(next, members);
   // (2.6.0: a kept building stays kept while its outline is the measured one moved, turned or resized and its roof
@@ -1277,7 +1282,8 @@ bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
   for (const auto& entry : after.object) {
     const std::string key(entry.first);
     const bool differs = entry.second.stringify() != now.at(key).stringify();
-    any = any || differs;
+    // (that the building is kept is no change of it by itself)
+    any = any || (differs && !(key == "keep" && !s->remade));
     if (!s->remade || differs) {
       o.v.set(key, entry.second);
       o.was.set(key, now.at(key));
@@ -1576,6 +1582,9 @@ bool rowOfHouses(Editor& ed, size_t wall, int count) {
     }
     // (not into a building that stands there: the row ends before it)
     std::vector<std::vector<double>> others = neighbours(ed, one.p, ed.selected->ref);
+    double mx = 0, mz = 0;
+    middleOf(one.p, mx, mz);
+    if (std::any_of(others.begin(), others.end(), [&](const std::vector<double>& o) { return pointInRing(mx, mz, o); })) break;
     const std::vector<double> clipped = clipToNeighbours(one.p, others);
     if (clipped.size() != one.p.size() || std::abs(ringArea(clipped)) < 0.9 * std::abs(ringArea(one.p))) break;
     double cx = 0, cz = 0;

@@ -10,6 +10,7 @@
 #include "core/geom.h"
 #include "core/js.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/building_paint.h"
 #include "world/grid.h"
 #include "world/tilefmt.h"
 
@@ -649,6 +650,8 @@ bool raiseKept(const LoadedTile& tile, size_t ring, const BakedHouse& house, Bui
   std::vector<Hole> holes;
   for (size_t w = 0; w < n; w++) {
     if (!spec.detailedWall(w) || length[w] < 0.3) continue;
+    // (a wall against a neighbour from end to end takes nothing: it stays as the map has it)
+    if (const auto against = spec.against.find(w); against != spec.against.end() && whollyAgainst(against->second, length[w])) continue;
     for (size_t ti = 0; ti < walls.size(); ti++) {
       if (walls[ti] != static_cast<long>(w)) continue;
       for (size_t k = 0; k < 3; k++) {

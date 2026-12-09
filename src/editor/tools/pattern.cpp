@@ -110,9 +110,6 @@ bool buildingSpecOf(const Editor& ed, const Thing& t, BuildingSpec& spec, bool& 
       remade = true;
     }
   if (!remade) spec = measureBuilding(tile, static_cast<size_t>(ring));
-  // --- 2.6 lane b --- (a building of the map changed for the first time stays the map's own: building_keep.h)
-  if (!remade) spec.keep = true;
-  // --- 2.6 lane b: end ---
   return true;
 }
 
@@ -369,6 +366,9 @@ int copyFacade(Editor& ed, const Thing& from, const std::vector<Thing>& to) {
     bool remade = false;
     if (!buildingSpecOf(ed, t, spec, remade)) continue;
     BuildingSpec next = spec;
+    // --- 2.6 lane b --- (a building of the map changed for the first time stays the map's own: building_keep.h)
+    if (!remade) next.keep = true;
+    // --- 2.6 lane b: end ---
     next.win = src.win;
     next.st = src.st;
     next.wc = src.wc;
@@ -415,7 +415,7 @@ int copyFacade(Editor& ed, const Thing& from, const std::vector<Thing>& to) {
     bool any = false;
     for (const auto& m : after.object) {
       const bool differs = m.second.stringify() != now.at(m.first).stringify();
-      any = any || differs;
+      any = any || (differs && !(m.first == "keep" && !remade));  // (2.6 lane b: kept is no change by itself)
       // (the first change of one of the map's says the whole building)
       if (!remade || differs) {
         o.v.set(m.first, m.second);
