@@ -1657,5 +1657,6 @@
   "ed.x26.note.ofSel": "Over het geselecteerde: {what}",
   "ed.x26.note.of": "Over: {what}",
   "ed.rules.k.gen.signH": "Hoogte van bordpalen",
-  "ed.rules.hint.gen.signH": "Borden van de kaart binnen 20 m van een weg: hoe hoog hun platen hangen. Gebruikelijk: 2,2 m"
+  "ed.rules.hint.gen.signH": "Borden van de kaart binnen 20 m van een weg: hoe hoog hun platen hangen. Gebruikelijk: 2,2 m",
+  "ed.x26.signs.along": "Borden langs de weg selecteren: {n}"
 }

@@ -2267,8 +2267,11 @@ As built in S1 (`src/editor/tools/sign.{h,cpp}`, `src/ui/editor/signs.{h,cpp}`, 
   new plate instead of a second post. Zone *ends* (274.2) are put up by the area tool (5.7), not here.
 - **A plate replaced on many posts**: several things selected with signs among them – their plates as buttons
   ("Replace a plate on all of them"), the catalogue says by what, `replacePlate` does it as one step. The posts are
-  chosen as any several things are (box, lasso, "all like this one"); "the signs along the selected roads" as a
-  selection of its own is not built.
+  chosen as any several things are (box, lasso, "all like this one"); ~~"the signs along the selected roads" as a
+  selection of its own is not built~~ – **built in 2.6.0 by lane x**: a road's sheet has "Select the signs along
+  it: n" (`signsAlongRoads`, ui/editor/signs.h – the posts within 8 m of the carriageway's edge of the selected
+  road and the others selected with it); a tap selects them in the road's place, and the sheet of several things
+  offers the plates to replace, moving and deleting as ever. Test: `editor_changes26_test`.
 - **Road mirror**, bollard, bench, litter bin: new kinds of `TileObject` drawn by `render/props` (`propKinds()`),
   placed and replaced by one another through the object's "Kind"; each stands in the collider as a post.
 
@@ -3185,7 +3188,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-483 rows, 19 open.
+484 rows, 19 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3436,6 +3439,7 @@ stay when 2.6.0 is released.
 | structure.cpp | ed-structure-ramps stepper | geom edge (the roads beyond); Editor::rampMetres (kept in the editor only) | Editor::regenWide | apply.cpp:PatchSet::applyNetOps&gt;applyStructure | bake.cpp:notBaked(netKind) | – |
 | structure.cpp | ed-structure-fix | geom edge; set node.y | Editor::regenWide | apply.cpp:PatchSet::applyNetOps&gt;applyStructure | bake.cpp:notBaked(netKind) | – |
 | structure.cpp | ed-structure-remove | geom edge; set node.y; set edge.f&1 / f&2 = 0, ly = 0 | Editor::regenWide; RoadRegen::after | apply.cpp:PatchSet::applyNetOps&gt;applyStructure | bake.cpp:notBaked(netKind) | – |
+| signs.cpp | act=signsAlong (ed-road-signs-select, a road's sheet: the signs along the selected roads) | view (a selection) | n/a | n/a | n/a | – |
 | signs.cpp | act=roadSigns | add sign {x,y,z,yaw,h,s}; set sign.s | editor.cpp:Editor::regen (tile lists) &gt; apply.cpp:PatchSet::applyLists &gt; render/signs.cpp | apply.cpp:PatchSet::applyLists | bake.cpp:notBaked(listKind)&gt;bakedTile (tile lists) | – |
 | signs.cpp | ed-plate-card (replace), ed-plate-add, up / down, remove; side=front\|back | set sign.s (front) / sign.b (back) | apply.cpp:PatchSet::applyLists (Signs::put) &gt; render/signs.cpp:597,624-627 | apply.cpp:PatchSet::applyLists | bake.cpp:notBaked(listKind)&gt;bakedTile | – |
 | signs.cpp | key=b (two-sided) | set sign.b | render/signs.cpp:624-627 | apply.cpp:PatchSet::applyLists | bake.cpp:notBaked(listKind)&gt;bakedTile | – |

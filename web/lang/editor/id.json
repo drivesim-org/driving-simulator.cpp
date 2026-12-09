@@ -1657,5 +1657,6 @@
   "ed.x26.note.ofSel": "Tentang yang dipilih: {what}",
   "ed.x26.note.of": "Tentang: {what}",
   "ed.rules.k.gen.signH": "Tinggi tiang rambu",
-  "ed.rules.hint.gen.signH": "Rambu peta dalam 20 m dari jalan: setinggi apa papannya. Biasanya: 2,2 m"
+  "ed.rules.hint.gen.signH": "Rambu peta dalam 20 m dari jalan: setinggi apa papannya. Biasanya: 2,2 m",
+  "ed.x26.signs.along": "Pilih rambu di sepanjang jalan: {n}"
 }

@@ -1657,5 +1657,6 @@
   "ed.x26.note.ofSel": "Sobre o que está selecionado: {what}",
   "ed.x26.note.of": "Sobre: {what}",
   "ed.rules.k.gen.signH": "Altura dos postes de sinais",
-  "ed.rules.hint.gen.signH": "Sinais do mapa a menos de 20 m de uma estrada: a que altura ficam as placas. Habitual: 2,2 m"
+  "ed.rules.hint.gen.signH": "Sinais do mapa a menos de 20 m de uma estrada: a que altura ficam as placas. Habitual: 2,2 m",
+  "ed.x26.signs.along": "Selecionar os sinais ao longo da estrada: {n}"
 }

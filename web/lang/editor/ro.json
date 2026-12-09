@@ -1657,5 +1657,6 @@
   "ed.x26.note.ofSel": "Despre ce este selectat: {what}",
   "ed.x26.note.of": "Despre: {what}",
   "ed.rules.k.gen.signH": "Înălțimea stâlpilor de indicatoare",
-  "ed.rules.hint.gen.signH": "Indicatoarele hărții la cel mult 20 m de un drum: la ce înălțime sunt plăcile. De obicei: 2,2 m"
+  "ed.rules.hint.gen.signH": "Indicatoarele hărții la cel mult 20 m de un drum: la ce înălțime sunt plăcile. De obicei: 2,2 m",
+  "ed.x26.signs.along": "Selectează indicatoarele de-a lungul drumului: {n}"
 }

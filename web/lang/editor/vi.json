@@ -1657,5 +1657,6 @@
   "ed.x26.note.ofSel": "Về vật đang chọn: {what}",
   "ed.x26.note.of": "Về: {what}",
   "ed.rules.k.gen.signH": "Chiều cao cột biển báo",
-  "ed.rules.hint.gen.signH": "Biển báo của bản đồ trong vòng 20 m quanh đường: biển treo cao bao nhiêu. Thông thường: 2,2 m"
+  "ed.rules.hint.gen.signH": "Biển báo của bản đồ trong vòng 20 m quanh đường: biển treo cao bao nhiêu. Thông thường: 2,2 m",
+  "ed.x26.signs.along": "Chọn các biển báo dọc đường: {n}"
 }

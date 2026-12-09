@@ -1657,5 +1657,6 @@
   "ed.x26.note.ofSel": "À propos de la sélection : {what}",
   "ed.x26.note.of": "À propos de : {what}",
   "ed.rules.k.gen.signH": "Hauteur des poteaux de signalisation",
-  "ed.rules.hint.gen.signH": "Panneaux de la carte à moins de 20 m d’une route : hauteur de leurs plaques. Habituel : 2,2 m"
+  "ed.rules.hint.gen.signH": "Panneaux de la carte à moins de 20 m d’une route : hauteur de leurs plaques. Habituel : 2,2 m",
+  "ed.x26.signs.along": "Sélectionner les panneaux le long de la route : {n}"
 }

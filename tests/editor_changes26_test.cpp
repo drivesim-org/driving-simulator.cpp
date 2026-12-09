@@ -33,6 +33,7 @@
 #include "platform/plat.h"
 #include "ui/editor/cards.h"
 #include "ui/editor/shell.h"
+#include "ui/editor/signs.h"
 #include "ui/editor/texts.h"
 
 using namespace fs;
@@ -187,6 +188,21 @@ void screen() {
   if (sw) sw.click();
   CHECK(!runs, "pressed again: it stands still");
   shell.moreBtn.click();
+
+  // --- the signs along the selected road, as a selection (ui/editor/signs.h) ---
+  ed.select(std::nullopt);
+  CHECK(signsAlongRoads(ed).empty(), "no road selected: none");
+  CHECK(ed.tap(above(200, 300.5), DOWN) && ed.selected->kind == "edge", "the street selected");
+  {
+    const std::vector<Thing> posts = signsAlongRoads(ed);
+    CHECK(posts.size() == 1 && posts[0].kind == "sign" && std::abs(posts[0].x - 150) < 0.5 && std::abs(posts[0].z - 296) < 0.5, "the give-way sign beside it – not the sign a block away (%zu)", posts.size());
+    shell.refresh();
+    const El pick = shell.inspector.querySelector(".ed-road-signs-select");
+    CHECK(pick && pick.textContent().find("1") != std::string::npos, "the street's sheet offers \"Select the signs along it: 1\"");
+    if (pick) pick.click();
+    CHECK(ed.selected && ed.selected->kind == "sign" && ed.selectedCount() == 1 && std::abs(ed.selected->x - 150) < 0.5, "tapped: the post is what is selected");
+  }
+  ed.select(std::nullopt);
 
   // --- "Done": traced from a picture whose owner does not allow deriving ---
   ed.tracing = [] { return std::vector<TraceSource>{TraceSource{"own", "Town survey 2024", "all rights reserved", 0}}; };

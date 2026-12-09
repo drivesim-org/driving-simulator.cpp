@@ -1657,5 +1657,6 @@
   "ed.x26.note.ofSel": "A kijelöltről: {what}",
   "ed.x26.note.of": "Erről: {what}",
   "ed.rules.k.gen.signH": "A táblaoszlopok magassága",
-  "ed.rules.hint.gen.signH": "A térkép táblái az úttól 20 m-en belül: milyen magasan vannak a lapjaik. Szokásos: 2,2 m"
+  "ed.rules.hint.gen.signH": "A térkép táblái az úttól 20 m-en belül: milyen magasan vannak a lapjaik. Szokásos: 2,2 m",
+  "ed.x26.signs.along": "Az út menti táblák kijelölése: {n}"
 }

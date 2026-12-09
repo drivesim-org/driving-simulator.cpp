@@ -1657,5 +1657,6 @@
   "ed.x26.note.ofSel": "Për atë që është zgjedhur: {what}",
   "ed.x26.note.of": "Për: {what}",
   "ed.rules.k.gen.signH": "Lartësia e shtyllave të tabelave",
-  "ed.rules.hint.gen.signH": "Tabelat e hartës deri 20 m nga rruga: sa lart varen pllakat. Zakonisht: 2,2 m"
+  "ed.rules.hint.gen.signH": "Tabelat e hartës deri 20 m nga rruga: sa lart varen pllakat. Zakonisht: 2,2 m",
+  "ed.x26.signs.along": "Zgjidh tabelat përgjatë rrugës: {n}"
 }

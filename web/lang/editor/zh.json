@@ -1657,5 +1657,6 @@
   "ed.x26.note.ofSel": "关于所选对象：{what}",
   "ed.x26.note.of": "关于：{what}",
   "ed.rules.k.gen.signH": "标志杆高度",
-  "ed.rules.hint.gen.signH": "距道路 20 米以内的地图标志：标志牌的悬挂高度。通常：2.2 米"
+  "ed.rules.hint.gen.signH": "距道路 20 米以内的地图标志：标志牌的悬挂高度。通常：2.2 米",
+  "ed.x26.signs.along": "选择沿路的标志：{n}"
 }

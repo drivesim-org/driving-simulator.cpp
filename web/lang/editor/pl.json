@@ -1657,5 +1657,6 @@
   "ed.x26.note.ofSel": "Dotyczy zaznaczonego obiektu: {what}",
   "ed.x26.note.of": "Dotyczy: {what}",
   "ed.rules.k.gen.signH": "Wysokość słupków znaków",
-  "ed.rules.hint.gen.signH": "Znaki mapy do 20 m od drogi: na jakiej wysokości wiszą tarcze. Zwykle: 2,2 m"
+  "ed.rules.hint.gen.signH": "Znaki mapy do 20 m od drogi: na jakiej wysokości wiszą tarcze. Zwykle: 2,2 m",
+  "ed.x26.signs.along": "Zaznacz znaki wzdłuż drogi: {n}"
 }

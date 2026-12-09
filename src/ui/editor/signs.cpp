@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "core/geom.h"  // (2.6 lane x)
 #include "editor/tools/object.h"
 #include "platform/canvas.h"
 #include "platform/plat.h"
@@ -73,7 +74,46 @@ void SignUi::chooseFor(const std::string& plate) {
   shell_.refresh();
 }
 
+// --- 2.6 lane x: "the signs along the selected roads" as a selection (docs/EDITOR.md 5.5) ---
+
+std::vector<Thing> signsAlongRoads(const Editor& ed, double reach) {
+  const PickWorld pw = ed.world();
+  std::vector<const Edge*> roads;
+  if (!pw.world) return {};
+  for (const Thing& t : ed.all())
+    if (t.kind == "edge" && t.ref.n >= 0)
+      if (const Edge* e = pw.world->edges[t.ref.n]) roads.push_back(e);
+  if (roads.empty()) return {};
+  PickFilter only;
+  only.objects = only.trees = only.roads = only.buildings = only.cars = false;
+  return thingsInside(pw, only, [&](double x, double, double z) {
+    for (const Edge* e : roads) {
+      PolyProjection pr;
+      projectOnPolyline(e->pl, x, z, pr);
+      const double far = e->width / 2 + reach;
+      if (pr.d2 <= far * far) return true;
+    }
+    return false;
+  });
+}
+
+// --- 2.6 lane x: end ---
+
 void SignUi::drawRoad(const dom::El& into) {
+  // --- 2.6 lane x: the posts beside the selected road(s), selected in their place – to replace a plate on all of them, move or delete them ---
+  {
+    const size_t n = signsAlongRoads(*shell_.editor()).size();
+    if (n > 0) {
+      const dom::El pick = iconButton("ed-wide ed-road-signs-select", "kindSign", shell_.phrase("ed.x26.signs.along", {{"n", static_cast<double>(n)}}), "", [this] {
+        Editor& e = *shell_.editor();
+        std::vector<Thing> posts = signsAlongRoads(e);
+        if (!posts.empty()) choose(e, std::move(posts));
+      });
+      pick.dataset("act", "signsAlong");
+      into.append(pick);
+    }
+  }
+  // --- 2.6 lane x: end ---
   const std::optional<RoadSigns> offer = roadSignOffer(*shell_.editor());
   if (!offer) return;
   const dom::El box = el("div", "ed-rule ed-road-signs");

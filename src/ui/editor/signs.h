@@ -64,4 +64,12 @@ class SignUi {
   void drawValue(const dom::El& into);
 };
 
+// --- 2.6 lane x ---
+/**
+ * The sign posts that stand along the roads that are selected (the selected one and the others): within `reach`
+ * metres of their carriageway's edge, in the loaded tiles.  None: no road is selected.
+ */
+std::vector<Thing> signsAlongRoads(const Editor& ed, double reach = 8);
+// --- 2.6 lane x: end ---
+
 }  // namespace fs::ed

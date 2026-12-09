@@ -1657,5 +1657,6 @@
   "ed.x26.note.ofSel": "O odabranom: {what}",
   "ed.x26.note.of": "O: {what}",
   "ed.rules.k.gen.signH": "Visina stupova znakova",
-  "ed.rules.hint.gen.signH": "Znakovi karte do 20 m od ceste: na kojoj su visini ploče. Uobičajeno: 2,2 m"
+  "ed.rules.hint.gen.signH": "Znakovi karte do 20 m od ceste: na kojoj su visini ploče. Uobičajeno: 2,2 m",
+  "ed.x26.signs.along": "Odaberi znakove uz cestu: {n}"
 }

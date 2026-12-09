@@ -1658,3 +1658,4 @@
 {"ed.x26.note.of", "About: {what}"},
 {"ed.rules.k.gen.signH", "Height of sign posts"},
 {"ed.rules.hint.gen.signH", "The map’s signs within 20 m of a road: how high their plates hang. Usual: 2.2 m"},
+{"ed.x26.signs.along", "Select the signs along it: {n}"},
