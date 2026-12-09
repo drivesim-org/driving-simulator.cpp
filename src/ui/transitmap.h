@@ -23,6 +23,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -188,6 +189,13 @@ std::vector<LineListEntry> lineList(TransitSource& src, const std::function<std:
 /** The order of line numbers: by the number they begin with, then by the text ("2" < "10" < "10E" < "N3"). */
 bool lineRefLess(const std::string& a, const std::string& b);
 
+// --- 2.6 lane c: the course of a line ridden, on the corner map ---
+/** A line's course on the map: its pieces (a tram's along its tracks, a bus's way by way) – as the big map draws it. */
+std::vector<TransitCourse> transitLineCourses(TransitSource& src, const TransitKind& kind, int index);
+/** Where the stops of a course of the timetable stand (x, z of each – a stop whose place is not known: NaN). */
+std::vector<std::array<double, 2>> patternStopSpots(TransitSource& src, const TimetablePattern& pattern);
+// --- end 2.6 lane c ---
+
 // ---------------------------------------------------------------- the layer on the big map
 
 /** Watching a vehicle: what game/spectate.ts needs to find it and follow it. */
@@ -202,12 +210,31 @@ struct WatchRequest {
   std::string trip;
 };
 
+// --- 2.6 lane c (request 15): "Ride this line" ---
+/** A line to be ridden from end to end: which course of it (a pattern of the timetable), from which of its stops, seen how. */
+struct LineRideRequest {
+  TransitKind kind;
+  /** the line: its place in its own list (lines.json.gz, BusLines), its number and colour */
+  int line = 0;
+  std::string ref;
+  std::string colour;
+  /** the course: a pattern of that line's timetable (null: its longest) */
+  const TimetablePattern* pattern = nullptr;
+  /** the stop the ride begins at (its place in the pattern's stops) */
+  int from = 0;
+  /** 'passenger' | 'cockpit' | 'chase' */
+  std::string view = "passenger";
+};
+// --- end 2.6 lane c ---
+
 struct TransitMapHost {
   std::function<std::string()> lang;
   std::function<TransitSource*()> source;
   /** may a vehicle be watched now (a free drive)? */
   std::function<bool()> canWatch;
   std::function<void(const WatchRequest& v)> watch;
+  /** 2.6 (lane c): "Ride this line" – the camera on a vehicle of the line for its whole course (null: not offered) */
+  std::function<void(const LineRideRequest& r)> ride;
   /** draw the map again */
   std::function<void()> redraw;
   /** [2.2.3 issue #6 item 9] the map moved and zoomed so that a way (x, z, x, z, …) is in view (null: not moved) */
@@ -241,6 +268,9 @@ class TransitLayer {
   void showLine(const TransitKind& kind, int index, const std::string& colour);
   /** Is this line's way shown now? */
   bool lineShown(const TransitKind& kind, int index) const;
+  /** 2.6 (lane c): the card of the line chosen from the list is up (for the tests: its element is the small window) */
+  bool lineCardOpen() const { return sel_ && sel_->kind == "line"; }
+  dom::El popup() const { return pop_; }
   /** The colour of a line (worked out once). */
   std::string colourOf(const TransitKind& kind, int line, const std::string& ref, const std::string& own);
   /** [2.2.3 issue #6 item 9] The panel with the list of lines (made once; hidden until opened), and opening or closing it. */
@@ -261,7 +291,7 @@ class TransitLayer {
     double W = 0, H = 0, s = 1, cx = 0, cz = 0;
   };
   struct Sel {
-    /** 'vehicle' | 'stop' */
+    /** 'vehicle' | 'stop' | 'line' (2.6, lane c: the line chosen from the list – its card with "Ride this line") */
     std::string kind;
     std::string trip;
     StopPlace* place = nullptr;
@@ -288,6 +318,14 @@ class TransitLayer {
   /** the line whose way is shown */
   std::optional<LineShown> line_;
   double popAt_ = 0;
+  // --- 2.6 lane c: the card of the line chosen from the list ---
+  std::optional<LineListEntry> card_;
+  /** the course chosen (its place among ridePatterns of the line), the stop to begin at, the view */
+  int cardCourse_ = 0;
+  int cardFrom_ = 0;
+  std::string cardView_ = "passenger";
+  void renderLineCard(const dom::El& pop, const dom::El& head, const dom::El& close);
+  // --- end 2.6 lane c ---
   /** where the menu of a vehicle was put last (px of the map), so that it is moved only when its vehicle has */
   std::optional<MenuAt> menuAt_;
 

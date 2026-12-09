@@ -104,6 +104,11 @@ BigMap::BigMap(BigMapHost host_, std::shared_ptr<WorldLayer> world) : host(std::
     th.watch = [this](const WatchRequest& v) {
       if (host.watch) host.watch(v);
     };
+    // 2.6 (lane c): "Ride this line" of the card of a line chosen from the list
+    if (host.ride)
+      th.ride = [this](const LineRideRequest& r) {
+        if (host.ride) host.ride(r);
+      };
     th.redraw = [this] { redraw(); };
     // [2.2.3 issue #6 item 9] a line from the list: the map fitted to its way, its number and ends in the panel of the place
     th.fit = [this](const std::vector<float>& way) {

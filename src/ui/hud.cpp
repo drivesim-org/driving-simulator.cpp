@@ -810,6 +810,41 @@ void Hud::drawMap(const HudState& s, const Canvas& c, double zoom) {
       line(e);
     }
   }
+  // --- 2.6 lane c: the course of the line ridden, its stops (the next one larger) ---
+  if (s.rideCourse && s.rideCourse->size() >= 4) {
+    const std::vector<float>& c = *s.rideCourse;
+    g.strokeStyle(s.rideColour.empty() ? "#1f6fd1" : s.rideColour);
+    g.globalAlpha(0.85);
+    g.lineWidth(6 / scale);
+    g.beginPath();
+    bool pen = false;
+    for (size_t i = 0; i + 1 < c.size(); i += 2) {
+      if (!std::isfinite(c[i]) || !std::isfinite(c[i + 1])) {
+        pen = false;
+        continue;
+      }
+      if (pen) g.lineTo(c[i], c[i + 1]);
+      else g.moveTo(c[i], c[i + 1]);
+      pen = true;
+    }
+    g.stroke();
+    g.globalAlpha(1);
+  }
+  if (s.rideStops) {
+    for (size_t k = 0; k < s.rideStops->size(); k++) {
+      const std::array<double, 2>& p = (*s.rideStops)[k];
+      if (!std::isfinite(p[0]) || !std::isfinite(p[1]) || std::abs(p[0] - mx) > range || std::abs(p[1] - mz) > range) continue;
+      const bool next = static_cast<int>(k) == s.rideNext;
+      g.fillStyle(next ? "#ffcc00" : "#ffffff");
+      g.strokeStyle(s.rideColour.empty() ? "#1f6fd1" : s.rideColour);
+      g.lineWidth((next ? 3 : 2) / scale);
+      g.beginPath();
+      g.arc(p[0], p[1], (next ? 7 : 4.5) / scale, 0, 2 * M_PI);
+      g.fill();
+      g.stroke();
+    }
+  }
+  // --- end 2.6 lane c ---
   // the car (off the middle while the map is looked round on)
   g.setTransform(1, 0, 0, 1, 0, 0);
   const double cs = std::cos(s.yaw);

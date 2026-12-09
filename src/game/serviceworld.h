@@ -144,6 +144,9 @@ class ServiceWorld {
 
   /** The frame's pictures: the fuel gauge of the instruments, the dirt, the sites, the nozzle, the gantry, the loading. */
   void visual(CarVisualState& s, VehicleModel& model, double dt);
+  // --- 2.6 lane c: a replay shows the dirt the vehicle had then ---
+  void showDirt(double level, VehicleModel& model);
+  // --- end 2.6 lane c ---
 
   /** The HUD: the fuel gauge and its lamp, and the tip of what to do here. */
   void hud(HudState& hs, bool touch);

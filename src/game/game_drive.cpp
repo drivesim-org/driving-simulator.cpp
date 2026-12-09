@@ -20,6 +20,7 @@
 #include "game/yardtask.h"
 #include "game/forkliftmodes.h"
 #include "game/forkliftplay.h"
+#include "game/c26.h"
 #include "game/game.h"
 #include "game/railedit.h"  // (2.4, lane t)
 #include "net/online.h"
@@ -679,7 +680,10 @@ void Game::clockJumped() {
  * fair afternoon the game has always had.
  */
 void Game::updateSun() {
-  const bool own = !gameClock.real() || settings.daylight == "clock";
+  // --- 2.6 lane c: a movie has the world's clock run by its pictures – that alone does not move the sun (game_movie.cpp) ---
+  const bool movieClock = c26 && c26->movie.on && c26->movie.keepsSun;
+  const bool own = (!gameClock.real() && !movieClock) || settings.daylight == "clock";
+  // --- end 2.6 lane c ---
   const double ms = gameClock.ms();
   if (own) {
     if (sunPlacedAt >= 0 && std::abs(ms - sunPlacedAt) < 20000) return;

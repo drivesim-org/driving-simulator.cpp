@@ -374,6 +374,17 @@ inspector translates. `area` rules: `zone` (30/20/10/7/5 → edges' `z` + limits
 `none` = remove grass), `trees` (`{"density":"dense|medium|sparse","leaf":"broad|conifer|mixed","seed":7}` – filled
 by the applier exactly as ts:`tools/mapgen/greenery.ts` fills observed woods, so it is reproducible).
 
+**Views, camera paths, scenes (2.6.0, lane c).** Three more kinds of `content`, which no game applies – they are the
+editor's and the movie renderer's, and travel in the patch so that whoever opens it stands where its author stood:
+`view` ({id, name, n, mode, x, y, z, yaw, pitch, fov, dist, hour} – `editor/tools/views.h`), `campath` ({id, name, ease,
+look: {k, x, y, z}, keys: [{t, x, y, z, yaw, pitch, fov, view}]} – `campath.h`) and `scene` ({id, name, start: {x, z,
+yaw}, hour, weather, w, h, fps, steps: [{k, t, d, ref, mode, text, sub, x, z, n}]} – `scene.h`).  Each has an id of its
+own (`v-…`, `c-…`, `s-…`) that survives being written anew (a scene names its views and paths by it); of two with
+one id the later holds; a `del` with `{"k":"view|campath|scene","p":"<patch>:<op id>"}` takes one away.  The applier
+marks them applied and does nothing else (`patch/apply.cpp`, the block of lane c); the bake leaves them in the rest
+patch (`notBaked`).  A scene for the movie tool is a document of its own, cut out of the patch with what it uses:
+`{"fsscene": 1, "scene": {…}, "views": […], "paths": […]}` (`sceneDocument`; the panel's "Export").
+
 **Single bits of a flag member** (built in S2): a key `"<member>&<bit>"` – `"f&256"` (built-up), `"f&16"` (lit),
 `"no&1"` (closed) – sets (1) or clears (0) that one bit of a whole-number member and leaves the others as the map has
 them; `was` holds the bit's old value under the same key (`patch/apply.cpp` `setMembers`).  A patch therefore never
@@ -735,6 +746,21 @@ camera's place to try the edit – the patch stays applied through `editorUseMin
 | **Orbit** | objects, buildings; turns round the selection or the tapped point | drag orbits, shift-drag pans, wheel dollies | one finger orbits, two fingers pan, pinch dollies |
 | **Fly** | getting around; `FlyCam` as it is | as `flycam.h:9-17` | the stick flies, one finger looks, two fingers lift, pinch = speed |
 | **Walk / drive check** | eye height on the road, along a lane | arrows | stick; "ride this lane" plays the camera along a lane at its limit |
+
+**As built (2.6.0, lane c – `src/editor/camera.*`).** All four cameras are built: *Top* and *Orbit* as before (the
+bar's view button), and – chosen in the panel **Views** (the bar's camera button, or More → Views) – *Fly* and *Walk*.
+They are the same `EditCamera`: the eye is what stays, the place "looked at" is kept `dist` in front of it (so that
+everything that asks where the view looks – the world's loading, "put it here" – goes on working).  Fly: a drag looks
+round from the eye (also upwards: the pitch reaches 75° up), two fingers (shift-drag, the right button) move the eye
+sideways and up, a pinch or the wheel flies forwards and back the way it looks; it keeps 0.6 m above the ground.
+Walk: the same with the eye 1.7 m above the ground and moving over it.  Changing the camera keeps the eye where it
+is where that can be.  **Drive check:** the panel's "Drive along the road here (at its limit)" plays the camera –
+Walk, the eye 1.2 m above the road – along the road nearest where it looks, the way it looks, in the right-hand
+lane at the road's limit (50 km/h where none is known), on through each junction to the road that turns least (not
+beyond 120°, no road twice, 1.5 km at most); "Stop driving", or the end, gives the camera back
+(`ed::laneCourse` / `laneCourseAt`, `editor_views_test`).  Not built: `FlyCam`'s keys and stick in the editor (the
+editor's hands are the shell's: drag, two fingers, pinch); a way chosen at the junctions (the drive check goes the
+straightest way – a set route is driven by a scene's "drive" step).
 
 One rule keeps hands unambiguous: **a finger that goes down on a handle or on the selected thing manipulates; a
 finger that goes down anywhere else moves the camera; a tap selects; a long press opens the context ring** (edit /
@@ -3090,6 +3116,84 @@ steps that are plain models, assisted placing with a distance per axis, several 
   `editor_place_ui_test`, `game_attach_realmap_test` (a model on a real house's wall at the second storey: drawn,
   colliding up there only, after a restart, baked and proven).
 
+**Views, pictures, camera paths, scenes and movies – as built (2.6.0, lane c).**
+
+- **Views** (request 4; `src/editor/tools/views.*`, `src/ui/editor/views.*`, `src/game/game_views.cpp`).  The bar has a
+  camera button; its panel: the camera (above / side / fly / walk), "Picture of what I see", a name and "Save this
+  view" – in the patch (one step, undone like any other) or "only on this device" (`localStorage` `fs.ed.views`, by
+  map), optionally "with the time of day" (the world's hour then; going there sets the world's clock to it: the
+  setting "daylight" becomes "clock" for the visit).  Each saved view: go there, **Picture**, **Compare**, "save the
+  camera's place here again" (overwrite: the same id, name and place in the list), up / down, delete.  "Pictures of
+  all n views" takes them one after the other.  A picture is the drawing buffer read back after the frame is drawn
+  (`Renderer::readPixels` – in the browser too, where `plat::gl::savePng` has nothing), written as a PNG by the
+  game's own writer (`src/platform/pngwrite.*`: zlib, 8-bit RGB) and handed out by `plat::saveFile` as
+  `view-<name>.png`.  The editor's screen is the page's, not the canvas's: it is not in the picture.  Before a
+  view's picture the camera is put there and the game waits until the tiles round it are loaded (at most half a
+  minute).  **Compare** lays the view's last picture (kept while the game runs, and in `plat::blobs` as
+  `ed/views/<id>.png`) over the live picture from the same place and blinks it (`web/css/cameras.css`): what changed
+  since is what flickers.  The same view gives the same picture again (`movie_frames_test`, `editor_views_test`).
+  Not built: a picture at another size than the canvas's (a movie has its own size), thumbnails in the list.
+- **Camera paths** (request 14; `src/editor/tools/campath.*`).  "New path through the saved views" makes a path whose
+  keyframes are the views in their order, four seconds apart; a key can be set to where the camera stands now, the
+  time to the next key changed in half seconds, keys added (the camera as it stands) and deleted; the flight eases
+  in and out, or one of them, or runs evenly; the camera looks the way its keys look, at a place (where the editor's
+  camera looks when chosen), at the player's vehicle or at the vehicle of a line ridden.  The flight is a
+  Catmull-Rom spline through the eyes whose tangents are measured in time – the mean of the slopes to the two
+  neighbouring keys (`engine/curves.cpp`'s curve is parametrised by the key's number, which overshoots where keys
+  are close in time and far apart in space; this one is free of the engine and tested without it) – the heading the
+  short way round.  "Preview" flies the editor's camera along it.
+- **Scenes** (`src/editor/tools/scene.*`, `src/ui/editor/scene.*`, `src/game/scenerun.*`, `src/game/game_scene.cpp`).  A
+  scene is a list of steps on one clock: camera steps that follow each other – at a view, along a path (its own time
+  stretched over the step), on the player's vehicle (behind / beside / in front / the driver's seat), riding a line
+  (below), the replay of the drive so far – and actions at times of their own: words over the picture (a plate in
+  front of the camera, drawn into the picture, fading in and out), the autopilot driving (a round tour, to a place,
+  a set route), a traffic light's next phase ("Traffic light: next phase" – the light within 60 m of where the
+  camera looks goes on to the end of the phase that runs, as a tap on its timer does; an amber or a phase just begun
+  is waited for), a garage door that opens, shuts or goes the other way ("Garage door": the one within 12 m of
+  where the camera looks – lane g's `openablesToggleAt`).  Its head: where the vehicle is put at the start, the hour, a movie's size (720p … 4K, with a
+  warning of the memory from 1440p on) and rate (24 / 30 / 60).  **Play** leaves the editor (the world must run),
+  plays the scene with a small bar (name, seconds, Stop) and returns to the editor's panel.  While it plays, the
+  camera at a view, on a path or round the vehicle is the game's developer camera put there every picture, so the
+  world loads round it.  The traffic lives round the player's vehicle: a flight far from it shows empty streets.
+- **Movies** (`src/game/movie.h`, `game_movie.cpp`, `src/platform/movie.h`).  **Render movie** plays the scene with a
+  fixed step – every picture exactly 1 / fps of the scene's and the world's time, the world's clock its own
+  meanwhile – on a canvas of the size chosen (pixel ratio 1) and keeps every picture.  Natively: PNG files
+  `frame-000001.png` … in a folder – the tool `fs_movie --scene=FILE|demo --out=DIR [--size=WxH] [--fps=N]
+  [--frames=N]` (`tools/dev/fs_movie.cpp`; its clock is the tool's, so two runs give the same pictures) and the app
+  `drivesim --scene=FILE|demo --out=DIR [--scene-frames=N]`; both print the ffmpeg line.  In the browser
+  (`src/platform/web/library_movie.js`): WebCodecs' `VideoEncoder` (VP9, else VP8) with a WebM writer of the game's
+  own (EBML header, Info, Tracks, a Cluster of SimpleBlocks from each key frame, Cues – checked in Node by
+  `tools/dev/webm-check.mjs`), every picture encoded once with its own time stamp while the game waits for the
+  encoder's queue; where the browser has no WebCodecs, `canvas.captureStream(0)` + `MediaRecorder` with
+  `requestFrame()` a picture, in real time (the scene is stepped by the real time then; the panel says which of the
+  two it is and what that means).  The file is handed out as a download.  "Export" hands the scene out as
+  `scene-<name>.fsscene.json` for the tool.
+- **Left for a later release:** sound in the movie; depth of field and motion blur; a timeline with tracks (2.6.0
+  has the list of steps); people acting to a script; a light put to a phase of choice (the step below puts it forward by one); a camera path's
+  keys dragged in the 3D picture; the MP4 container in the browser (WebM is written; MediaRecorder gives MP4 where
+  the browser records nothing else).  The movie of the browser was checked in Node for its container only – a
+  browser's own encoder was not run in CI.
+
+**Riding a line – as built (2.6.0, lane c; request 15).**  The big map's list of lines (2.2.3) draws a line's course
+and stops at a tap; since 2.6.0 the tap also opens the line's **card**: the courses to choose from (towards … – the
+longest course of each destination, four at most), the stop to begin at (‹ ›), the view (passenger's seat / driver's
+seat / behind) and **Ride this line**.  The ride (`src/game/lineride.*`, `game_lineride.cpp`): the next trip of that
+course from that stop is looked up in the timetable (a day without trips of the course: the next day that has
+some), the world's clock is put to the moment it stands there – no waiting at the stop – and the vehicle is watched
+as any vehicle of the timetables is (`Watcher`, with a passenger's seat as a fourth view).  A strip at the foot of
+the picture names the next stop and has ‹ › (ride on from the stop before / after: the clock is set to the trip's
+time there), "Stops" (the list; a tap rides on from there), the speed ×1 / ×2 / ×4 (the world's clock rate) and, at
+the last stop, "Way back" (the course that begins where this one ends), "Ride again" and "Back to my vehicle" – the
+camera stays at the end of the line instead of falling back to wherever the timetable has something.  Ending the
+ride puts the world's clock back.  A scene's camera can ride a line too.  The corner map follows the vehicle ridden
+and draws the line's course in its colour with the trip's stops, the next one larger and yellow
+(`HudState::rideCourse`, `patternStopSpots`).  **From the editor:** the sheet of a line in "Rails, stops and
+lines" (a tram's or a bus's, the map's or one just drawn) has **Ride this line** – the editor is left, the line's
+longest course with trips is ridden from its first stop (a line drawn or changed gets its trips from its headway
+timetable, `patch::addBusHeadways` / the rails' timetable, read again after each step), and when the ride ends the
+editor opens again where it was (`C26::rideFromEditor`).  A line without trips says why the button cannot be pressed
+(`ed.c26.ride.needTimes`: give it a timetable).
+
 ### 5.8.2 Garages, things that open, bulk filling – as built (2.6.0, lane g)
 
 The user's requests 8 ("place a garage and select whether its door is open by default; on a click on any garage in
@@ -3291,7 +3395,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-495 rows, 17 open.
+518 rows, 17 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3787,6 +3891,29 @@ stay when 2.6.0 is released.
 | building.cpp | act=rowCount, act=rowAdd | add building x n (the house's record, moved) | tools/building.cpp:rowOfHouses -&gt; remadeBuildings -&gt; overlayRemade (party walls: wallsAgainst) | tools/baked.cpp:maskBaked | bake.cpp:bakedTile | – |
 | facade.cpp | act=wallBrush data-brush=garage\|steps\|split (tap on the wall drawing) | set building.fw.&lt;wall&gt;{doors, split} | tools/facade.cpp:tapWall, splitWall -&gt; building_paint.cpp:paintBuilding | tools/baked.cpp:maskBaked | bake.cpp:bakedTile | – |
 | facade.cpp | act=paintPart (data-part), act=paintStyle, act=paintColour, act=paintPicture, act=plinthHeight, act=splitAt, act=partClear, act=splitRemove, act=paintAll | set building.fw.&lt;wall&gt;{st,wc,wt,bands,split} | tools/facade.cpp:paintWall, paintAllWalls -&gt; building_paint.cpp:paintBuilding (the wall cut, styles per corner; pictures out of bldg into skin:&lt;asset&gt;) | tools/baked.cpp:maskBaked -&gt; overlayRemade | bake.cpp:bakedTile (bldg, skin_*) | – |
+| views.cpp | data-cam=top\|orbit\|fly\|walk (the camera) | view | editor/camera.cpp:EditCamera::setMode (shell.cpp:Shell::frame puts the picture's camera there) | the editor's screen | n/a | – |
+| views.cpp | ed-c26-view-name + data-flag=device\|hour + ed-c26-view-save | content view {id,name,n,mode,x,y,z,yaw,pitch,fov,dist,hour} – or, on the device, plat::localStorage fs.ed.views | views.cpp:ViewsUi::panel (the list) via editor/tools/views.cpp:allViews | same (editor only: a view has no effect in the drive; the movie renderer reads it – game_scene.cpp) | overlay by design: bake.cpp:notBaked (views live in patches only) | – |
+| views.cpp | ed-c26-road-drive / ed-c26-road-stop (the drive-check camera along the road looked at) | view | editor/tools/views.cpp:laneCourse, laneCourseAt -&gt; game_scene.cpp:Game::laneCStep (the editor's camera moved) | the editor's screen | n/a | – |
+| views.cpp | data-view=&lt;id&gt;: ed-c26-view-go | view | editor/tools/views.cpp:cameraToView | the editor's screen | n/a | – |
+| views.cpp | data-view=&lt;id&gt;: ed-c26-view-over (save here again) | content view (del old + content anew) | editor/tools/views.cpp:saveView | same | overlay by design | – |
+| views.cpp | data-view=&lt;id&gt;: ed-c26-view-up / ed-c26-view-down | content view.n of two views (del + content anew each) | editor/tools/views.cpp:moveView | same | overlay by design | – |
+| views.cpp | data-view=&lt;id&gt;: ed-c26-view-delete | del view | editor/tools/views.cpp:removeView | apply.cpp:PatchSet::index (2.6 lane c block) | overlay by design | – |
+| views.cpp | ed-c26-shot, data-view=&lt;id&gt;: ed-c26-view-shot, ed-c26-shot-all (pictures) | a PNG file (plat::saveFile) – nothing in the patch | game_views.cpp:Game::afterPicture (the drawing buffer read back) -&gt; pngwrite.cpp:encodePng | n/a | n/a | – |
+| views.cpp | data-view=&lt;id&gt;: ed-c26-view-compare (the last picture blinks over the live one) | device (plat::blobs ed/views/&lt;id&gt;.png) | views.cpp:ViewsUi::compare | n/a | n/a | – |
+| scene.cpp | ed-c26-path-new (a path through the saved views) | content campath {id,name,ease,look,keys:[{t,x,y,z,yaw,pitch,fov,view}]} | scene.cpp:SceneUi::frame (preview) -&gt; editor/tools/campath.cpp:samplePath | game_scene.cpp:Game::laneCamera via scenerun.cpp:SceneRun::at (a scene's flight) | overlay by design: bake.cpp:notBaked (camera paths live in patches only) | – |
+| scene.cpp | data-path=&lt;id&gt;: ed-c26-path-name, data-key=&lt;n&gt;: ed-c26-key-set / ed-c26-key-time −/+ / ed-c26-key-delete, ed-c26-key-add, ed-c26-ease, ed-c26-look | content campath (del old + content anew) | editor/tools/campath.cpp:savePath -&gt; samplePath | game_scene.cpp:Game::laneCamera | overlay by design | – |
+| scene.cpp | data-path=&lt;id&gt;: ed-c26-path-preview, ed-c26-path-edit, ed-c26-key-go, ed-c26-back | view | scene.cpp:SceneUi::frame | the editor's screen | n/a | – |
+| scene.cpp | data-path=&lt;id&gt;: ed-c26-path-delete | del campath | editor/tools/campath.cpp:removePath | apply.cpp:PatchSet::index (2.6 lane c block) | overlay by design | – |
+| scene.cpp | ed-c26-scene-name + ed-c26-scene-new, ed-c26-scene-rename | content scene {id,name,start,hour,w,h,fps,steps:[]} | scene.cpp:SceneUi::panel | game_scene.cpp:Game::playScene (played from the panel, the tool fs_movie, the app's --scene) | overlay by design: bake.cpp:notBaked (scenes live in patches only) | – |
+| scene.cpp | ed-c26-add-view / -path / -car / -ride / -replay / -titleStep / -drive / -signal / -door (+ ed-c26-add-one, ed-c26-title-text, ed-c26-title-sub) | content scene.steps[] {k,t,d,ref,mode,text,sub,x,z,n} | editor/tools/scene.cpp:tidyScene | game_scene.cpp:Game::laneCStep (actions), laneCamera (the camera), scenePlate (titles) via scenerun.cpp | overlay by design | – |
+| scene.cpp | data-step=&lt;n&gt;: ed-c26-step-length −/+, ed-c26-step-time −/+, ed-c26-step-up / -down, ed-c26-step-delete | content scene.steps[] | editor/tools/scene.cpp:tidyScene | scenerun.cpp:SceneRun::at / due | overlay by design | – |
+| scene.cpp | data-flag=placed, data-flag=hour (the scene's start) | content scene.start {x,z,yaw}, scene.hour | scene.cpp:SceneUi::sceneEditor | game_scene.cpp:Game::playScene (the vehicle put there, the world's clock) | overlay by design | – |
+| scene.cpp | ed-c26-size (720p … 4K), ed-c26-fps (24/30/60) | content scene.w, scene.h, scene.fps | scene.cpp:SceneUi::sceneEditor | game_movie.cpp:Game::renderMovie (the canvas's size, the fixed step) | overlay by design | – |
+| scene.cpp | ed-c26-scene-play, ed-c26-scene-movie | nothing (the scene is played / rendered in the world) | game_views.cpp:Game::editorLaneC (play) -&gt; game_scene.cpp:Game::playScene, game_movie.cpp:Game::renderMovie | n/a | n/a | – |
+| scene.cpp | ed-c26-scene-export | a file &lt;name&gt;.fsscene.json (plat::saveFile) – nothing in the patch | editor/tools/scene.cpp:sceneDocument | n/a (read by the tool fs_movie and the app (main_sdl.cpp --scene)) | n/a | – |
+| scene.cpp | data-scene=&lt;id&gt;: ed-c26-scene-edit | view | the editor's screen | the editor's screen | n/a | – |
+| scene.cpp | data-scene=&lt;id&gt;: ed-c26-scene-delete | del scene | editor/tools/scene.cpp:removeScene | apply.cpp:PatchSet::index (2.6 lane c block) | overlay by design | – |
+| transit.cpp | a line's sheet (a tram's; buslines.cpp: a bus's): ed-c26-ride-go (Ride this line) | nothing (the line is ridden in the world; the editor opens again after the ride) | game/game_views.cpp:editedLineRide -&gt; game/game_lineride.cpp:Game::rideLine | the line's trips: the patch's headway timetable (game_railedit.cpp / game_busedit.cpp) | n/a | – |
 | assets.cpp | act=look (the Poly Haven look), act=look-fetch, act=look-res-1k\|2k\|4k; the same switch among the game's graphics settings (ui/hud_settings.cpp settingsLook) | device (the switch, the resolution; the look's textures kept in the asset library) | tools/look.cpp lookSpec -&gt; game_editor.cpp:Game::editorFrame -&gt; render/tiles_patch.cpp TileManager::setLook / lookFollow (the ground's, terrain's and buildings' own shaders take the textures' colours; a material whose texture is not here: as the game draws it) | same (the switch and the library are the device's; editorFrame runs in the drive) | n/a (the look is the device's, never the map's) | – |
 | assets.cpp | act=link-paste | device (the clipboard's text into the link field) | platform plat::pasteText -&gt; ui/assets.cpp pasteLink -&gt; openLink | the device | n/a | – |
 | surface.cpp | Quick look (More): act=dress-part, dress-use, dress-get, dress-all, dress-undo, dress-off; act=dress-lock (the view held: ui/shell.cpp lockView) | as the Surface rows: area rule.tex (a road, a junction, an area) / set building.wt, rt / set object.a / a tree: del tree + add object {k:model,a} | tools/surface.cpp setSurface ; tools/asset_place.cpp setBuildingPicture, setModel, placeModel -&gt; their rows | as their rows | as their rows | – |

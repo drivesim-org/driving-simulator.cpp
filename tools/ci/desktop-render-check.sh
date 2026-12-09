@@ -13,7 +13,8 @@
 #
 # OUT_DIR gets news.png ("What's new", shown at the first start), menu.png, shot.png (the drive), pause.png, settings.png, back.png,
 # offer.png, editor.png, editor-changed.png, editor-done.png, after-editor.png, menu-again.png, saved/ (the patch),
-# menu-ar.png and menu-hi.png (2.5: the menu in Arabic and Hindi, the program started again), log*.txt,
+# menu-ar.png and menu-hi.png (2.5: the menu in Arabic and Hindi, the program started again), scene-first.png and
+# scene-last.png (2.6: a scene rendered as pictures, --scene=demo), log*.txt,
 # check*.json.  The display: what SDL finds (a virtual X display – xvfb-run – on Linux; the runner's desktop
 # on Windows and macOS).
 set -u
@@ -69,4 +70,16 @@ for lang in ar hi; do
   [ $status = 0 ] && [ -f "$out/menu-$lang.png" ] || { echo "desktop-render-check: FAILED – the menu in $lang (the program answered $status)"; tail -40 "$out/log-$lang.txt"; exit 1; }
   "${PYTHON:-python3}" "$here/check-shot.py" "$out/menu-$lang.png" --menu --differs "$out/shot.png" --json "$out/check-menu-$lang.json" || { echo "desktop-render-check: FAILED – the picture menu-$lang.png"; exit 1; }
 done
+# (2.6, lane c) a scene rendered as pictures with a fixed step: the demo scene – a flight round the vehicle – begun in a
+# free drive, 20 pictures of 640 × 360 into $out/scene (the first and the last are kept), the ffmpeg line said
+rm -rf "$out/scene"
+timeout 900 "$program" --lang=en --start=free --scene=demo --out="$out/scene" --scene-frames=20 --mute --novsync --size=640x360 "$@" > "$out/log-scene.txt" 2>&1
+status=$?
+grep -E "scene|ready|ffmpeg" "$out/log-scene.txt" | head -20
+frames_written="$(ls "$out"/scene/frame-*.png 2>/dev/null | wc -l | tr -d ' ')"
+[ $status = 0 ] && [ "$frames_written" = 20 ] || { echo "desktop-render-check: FAILED – the scene (the program answered $status, $frames_written pictures of 20)"; tail -40 "$out/log-scene.txt"; exit 1; }
+grep -q "ffmpeg -framerate" "$out/log-scene.txt" || { echo "desktop-render-check: FAILED – the scene's ffmpeg line was not said"; exit 1; }
+[ "$(wc -c < "$out/scene/frame-000020.png")" -gt 5000 ] || { echo "desktop-render-check: FAILED – the scene's last picture is empty"; exit 1; }
+cp "$out/scene/frame-000001.png" "$out/scene-first.png" && cp "$out/scene/frame-000020.png" "$out/scene-last.png" && rm -rf "$out/scene"
+echo "desktop-render-check: the scene rendered 20 pictures"
 echo "desktop-render-check: passed"

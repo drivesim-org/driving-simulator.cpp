@@ -156,6 +156,12 @@ const Drawing DRAWINGS[] = {
     // --- lane e: end ---
     // 2.5 (lane nm): a map made in the editor – a folded map
     {"map", "<path d='M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z'/><path d='M9 4v14M15 6v14'/>"},
+    // --- 2.6 lane c: a camera (saved views), a framed picture, two pictures side by side (compare), a film strip ---
+    {"camera", "<path d='M4 8h3l2-3h6l2 3h3v11H4z'/><circle cx='12' cy='13' r='3.5'/>"},
+    {"picture", "<rect x='3' y='5' width='18' height='14' rx='1'/><path d='M3 16l5-5 4 4 3-3 6 5'/><circle cx='16' cy='9' r='1.3'/>"},
+    {"compare", "<rect x='3' y='5' width='8' height='14' rx='1'/><rect x='13' y='5' width='8' height='14' rx='1' stroke-dasharray='3 2'/>"},
+    {"movie", "<rect x='3' y='5' width='18' height='14' rx='1'/><path d='M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4'/><path d='M10.5 9.5v5l4-2.5z'/>"},
+    // --- end 2.6 lane c ---
 };
 
 }  // namespace

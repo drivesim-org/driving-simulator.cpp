@@ -156,6 +156,96 @@ void VisualPacker::unpack(const std::vector<float>& p, const PackedFields& rec) 
   }
 }
 
+// --- 2.6 lane c ---
+std::vector<float> VisualPacker::mix(const std::vector<float>& a, const std::vector<float>& b, double u, const std::vector<std::string>& smooth) const {
+  std::vector<float> out = a;
+  if (!keys_ || a.size() != b.size() || u <= 0) return out;
+  size_t at = 0;
+  for (size_t i = 0; i < keys_->size(); i++) {
+    const size_t n = static_cast<size_t>(sizes_[i]);
+    if ((kinds_[i] == 'n' || kinds_[i] == 'a') && std::find(smooth.begin(), smooth.end(), (*keys_)[i]) != smooth.end())
+      for (size_t j = at; j < at + n && j < out.size(); j++) out[j] = static_cast<float>(a[j] + (static_cast<double>(b[j]) - a[j]) * u);
+    at += n;
+  }
+  return out;
+}
+
+std::vector<float> packFx(const ReplayFx& fx) {
+  std::vector<float> p;
+  p.reserve(FX_HEAD + 4 * FX_WHEEL_FIELDS);
+  for (double v : {static_cast<double>(REPLAY_FX_VERSION), fx.speed, fx.yaw, fx.lean, fx.dirt, fx.wet, fx.rpm, fx.load, fx.engine ? 1.0 : 0.0, fx.radius}) p.push_back(static_cast<float>(v));
+  for (size_t i = 0; i < 4; i++) {
+    const WheelState& w = fx.wheels[i];
+    for (double v : {w.contact ? 1.0 : 0.0, w.skid, w.slipRatio, w.hx, w.hy, w.hz, w.grip, fx.water[i], fx.hard[i] ? 1.0 : 0.0}) p.push_back(static_cast<float>(v));
+  }
+  return p;
+}
+
+bool unpackFx(const std::vector<float>& p, ReplayFx& fx) {
+  if (p.size() < static_cast<size_t>(FX_HEAD + 4 * FX_WHEEL_FIELDS) || p[0] != static_cast<float>(REPLAY_FX_VERSION)) return false;
+  fx.speed = p[1];
+  fx.yaw = p[2];
+  fx.lean = p[3];
+  fx.dirt = p[4];
+  fx.wet = p[5];
+  fx.rpm = p[6];
+  fx.load = p[7];
+  fx.engine = p[8] == 1;
+  fx.radius = p[9];
+  for (size_t i = 0; i < 4; i++) {
+    const size_t k = static_cast<size_t>(FX_HEAD) + i * FX_WHEEL_FIELDS;
+    WheelState& w = fx.wheels[i];
+    w.contact = p[k] == 1;
+    w.skid = p[k + 1];
+    w.slipRatio = p[k + 2];
+    w.hx = p[k + 3];
+    w.hy = p[k + 4];
+    w.hz = p[k + 5];
+    w.grip = p[k + 6];
+    fx.water[i] = p[k + 7];
+    fx.hard[i] = p[k + 8] == 1;
+  }
+  return true;
+}
+
+ReplayFx mixFx(const ReplayFx& a, const ReplayFx& b, double u) {
+  ReplayFx m = a;
+  const auto mid = [u](double x, double y) { return x + (y - x) * u; };
+  m.speed = mid(a.speed, b.speed);
+  m.yaw = lerpAngle(a.yaw, b.yaw, u);
+  m.lean = mid(a.lean, b.lean);
+  m.dirt = mid(a.dirt, b.dirt);
+  m.wet = mid(a.wet, b.wet);
+  m.rpm = mid(a.rpm, b.rpm);
+  m.load = mid(a.load, b.load);
+  for (size_t i = 0; i < 4; i++) {
+    WheelState& w = m.wheels[i];
+    const WheelState& y = b.wheels[i];
+    w.skid = mid(w.skid, y.skid);
+    w.slipRatio = mid(w.slipRatio, y.slipRatio);
+    w.hx = mid(w.hx, y.hx);
+    w.hy = mid(w.hy, y.hy);
+    w.hz = mid(w.hz, y.hz);
+    w.grip = mid(w.grip, y.grip);
+    m.water[i] = mid(a.water[i], b.water[i]);
+  }
+  return m;
+}
+
+std::optional<ReplayFx> ReplayView::fx() const {
+  const auto& f = rec.frames;
+  if (f.empty()) return std::nullopt;
+  const size_t i = index(t);
+  const ReplayFrame& a = f[i];
+  ReplayFx fa;
+  if (!a.fx || !unpackFx(*a.fx, fa)) return std::nullopt;
+  const ReplayFrame& b = f[std::min(f.size() - 1, i + 1)];
+  ReplayFx fb;
+  if (&b == &a || !b.fx || !unpackFx(*b.fx, fb) || !(b.t > a.t)) return fa;
+  return mixFx(fa, fb, std::max(0.0, std::min(1.0, (t - a.t) / (b.t - a.t))));
+}
+// --- end 2.6 lane c ---
+
 // ------------------------------------------------------------------ Recorder
 
 void Recorder::clear(const std::string& v) {
@@ -219,7 +309,10 @@ void ReplayView::advance(double dt) {
   }
 }
 
-void ReplayView::seek(double to) { t = std::max(start(), std::min(end(), to)); }
+void ReplayView::seek(double to) {
+  t = std::max(start(), std::min(end(), to));
+  seeks++;
+}
 
 size_t ReplayView::index(double at) const {
   const auto& f = rec.frames;
