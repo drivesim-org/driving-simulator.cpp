@@ -436,19 +436,30 @@ process – something of the App is not given back; run it in batches with `--fr
   share of cars and tree bulbs as controls, a stop's tactile paving and lamp, the far view following terrain edits,
   houses keeping their ground, a bus line drawn along its roads; in the rules: buses and `noBus`, taxis on a bus lane,
   cyclists on cycle lanes and tracks, no stopping on zigzags.
-- Of the 3.0.0 list: a bus line's timetable per day type (the line's sheet: "Days"); a tunnel's lamps baked (as
-  structures); what follows a road's record baked (`bake_leftovers_realmap_test`: live, baked, proved on the real map).
+- Of the 3.0.0 list, built: a bus line's and a tram line's timetable per day type (the lines' sheets: "Days");
+  a stop of a bus line made with it where no bus stop is; a roundabout taken away (`Editor::removeRoundabout`, the
+  junction sheet's "Take the roundabout away") and its central island (grass, made and taken away with the ring);
+  a bus lane at times only (Mon–Fri 7–9, 16–19 h / Mon–Sat 6–20 h: `BL_PEAK`, `BL_DAY`, the panel 1042-33; the
+  traffic and the rule monitor by the game's clock); a mountain shown in the ground before it is made; a tunnel's
+  lamps baked (as structures); what follows a road's record baked (`bake_leftovers_realmap_test`); 2.6.0's
+  operations checked against the bake (docs/BAKE.md). Tests: `editor_roundabout26_test`, `game_lanes_test` (real
+  map: the posts with 215 and the island's grass in the tiles, the ring taken away), `editor_lines26_test`,
+  `editor_rail_tunnel_test`, `buslane_times26_test`, `editor_terrain_test`, `game_terrain_test`.
+- Already built before 2.6.0 (the brief named them): a map's own track changed or deleted, a track on its own bridge
+  (2.4.0 / 2.5.0, docs/EDITOR.md 5.8).
 - Left: `unweld` (named by the format, reported as not applied); buildings following changed ground (needs tile
-  format v3's building ids); the traffic has no lorries, so `noHgv` binds the player's only.
+  format v3's building ids); the traffic has no lorries, so `noHgv` binds the player's only; the navigation's routes
+  keep out of a bus lane with times at all times.
 - **Not built of lane n's list, and why** (each needs more than could be compiled and proven through CI alone in the
-  lane's hours): tile format v3 (G6 – the plan is docs/EDITOR.md 7.3 "G6 – tile format v3": a format change proven on
-  baked tiles only would be half a format); ~~a roundabout taken away~~ (built: `Editor::removeRoundabout`,
-  `editor_roundabout26_test`), its islands (~~the central island~~ built: grass inside the ring; splitter islands not), two lanes on the ring; R1's islands
-  and frontage; the lane-end taper drawn; bus lanes on a stretch / ~~with times~~ (built: `BL_PEAK` / `BL_DAY`, `buslane_times26_test`) / on the left; interchange shapes; a
-  light per lane and for cyclists; a bridge's deck dragged in 3D; the minor ways of the ground (`paths.ts`) changed,
-  steps, a pavement crossing a road; ~~a stop made with the line~~ (built: `BusLinesUiHost::newStop`, `editor_lines26_test`); a map's own track changed, a track on its own bridge;
-  roads conformed on a ramp, ~~a brush preview~~ (built: a mountain shown before it is made); the bake of `busline` (needs the planner's whole net routed in the
-  bake), a region's entry in map-assets' index, terrain conformed to a widened road.
+  lane's hours – no local builds on this machine): tile format v3 (G6 – the plan is docs/EDITOR.md 7.3 "G6 – tile
+  format v3": a format change proven on baked tiles only would be half a format, and the map build that makes the
+  other half cannot run here); splitter islands and two lanes on a ring; R1's islands and frontage; the lane-end
+  taper drawn; bus lanes on a stretch only (use "Applies to: a stretch") and on the left; interchange shapes (half /
+  full cloverleaf, trumpet); a light per lane and for cyclists, leading / trailing arrows; a bridge's deck dragged in
+  3D; the minor ways of the ground (`paths.ts`) changed, steps, a pavement crossing a road; roads' baked meshes
+  conformed on a ramp; the bake of `busline` (needs the planner's whole net routed in the bake); a region's entry in
+  map-assets' index (the original's base parts by byte range – a pipeline change); terrain conformed to a widened
+  road (the bake writes the heights as the applier leaves them).
 
 ## 2.6.0, lane x – the rest of the 3.0.0 list in lane C's files, the shell's and the collision's leftovers (branch `v26-x`)
 Each "as built (2.6.0, lane x)" in docs/EDITOR.md; compiled and tested in CI only (no local builds on the machine).
