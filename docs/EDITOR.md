@@ -2544,7 +2544,13 @@ picture from the air (a canvas: painted as the corner map is).  What 2.5 added:
 - **The asset store** (`plat::blobs`) was native since B4: files under the app's own folder (`SDL_GetPrefPath` +
   `blobs/`), on Android the app's internal storage.
 - **Lane n's leftovers**: the editor's sheet (`editor.css`) has no affordance that shows only on `:hover` (its one
-  `:hover` colours a border); every icon of the editor is painted natively (the test paints all of them).
+  `:hover` colours a border); every icon of the editor is painted natively (the test paints all of them).  Two faults
+  of the native page found on the way and mended: the 3D view's canvas was laid out as nothing and its box written
+  back empty – every tap on the world was dropped in the apps (no "Teleport here" either); and a flex or grid box that
+  only its `min-height` made taller kept its items at its top (the editor's 44 px buttons had their icons and words
+  at the top edge, the world tap's offers too) – `pagelayout.cpp` lays them out in that height now, as browsers do.
+- **CI and the server**: `fahrsim-sdl --editor-save=MODE` sets what Done does; the apps' scripted runs say
+  `download`, so their test patches never go to the official server (the default is "download+server").
 - Tests: `game_editor_native_test` (real map, CI): the page painted as the app paints it, every touch handed on as
   the SDL window does – the offer, the bar's icons and panels painted (tap targets ≥ 44 px), every icon, the
   gestures (pinch, twist, wheel, the right button, one finger's orbit), the road's inspector and cross-section
