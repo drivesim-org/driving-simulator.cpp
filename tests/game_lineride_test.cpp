@@ -119,9 +119,9 @@ int main() {
   // ---- the big map: the line chosen from the list – its course, its card
   game.openMap();
   for (int i = 0; i < 10; i++) picture();
-  CHECK(game.state == "map" && game.bigMap && game.bigMap->transit, "the map is not open (%s)", game.state.c_str());
-  if (!game.bigMap || !game.bigMap->transit) return 1;
-  TransitLayer& layer = *game.bigMap->transit;
+  CHECK(game.state == "map" && game.bigMap && game.bigMap->transitLayer(), "the map is not open (%s)", game.state.c_str());
+  if (!game.bigMap || !game.bigMap->transitLayer()) return 1;
+  TransitLayer& layer = *game.bigMap->transitLayer();
   layer.chooseLine(*chosen);
   CHECK(layer.lineShown(chosen->kind, chosen->index) && !layer.shownStops().empty(), "the line's course and stops are not on the map");
   const dom::El card = layer.popup();
