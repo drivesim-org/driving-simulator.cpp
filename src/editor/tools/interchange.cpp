@@ -114,9 +114,73 @@ std::vector<double> curve(std::array<double, 2> p0, std::array<double, 2> p1, st
   return out;
 }
 
+// --- 2.6.x roads: the loops of a cloverleaf ---
+
+/** does a line (x, z, …) cross another anywhere but within `near` m of their ends */
+bool linesCross(const std::vector<double>& p, const std::vector<double>& q, double near = 4) {
+  const auto nearEnd = [&](double x, double z) {
+    for (const std::vector<double>* l : {&p, &q})
+      if (l->size() >= 4 && (std::hypot(x - (*l)[0], z - (*l)[1]) < near || std::hypot(x - (*l)[l->size() - 2], z - (*l)[l->size() - 1]) < near)) return true;
+    return false;
+  };
+  for (size_t i = 0; i + 3 < p.size(); i += 2)
+    for (size_t k = 0; k + 3 < q.size(); k += 2) {
+      const LineHit h = segSeg(p[i], p[i + 1], p[i + 2], p[i + 3], q[k], q[k + 1], q[k + 2], q[k + 3]);
+      if (!h) continue;
+      const double x = p[i] + h.t * (p[i + 2] - p[i]), z = p[i + 1] + h.t * (p[i + 3] - p[i + 1]);
+      if (!nearEnd(x, z)) return true;
+    }
+  return false;
+}
+
+/**
+ * The loop from a carriageway onto the road crossed, in the frame of one side: `c` the carriageway's crossing, `t` the
+ * way it is driven, `u` the road crossed outwards; `s` where it leaves the carriageway (after the crossing, `t`
+ * pointing on), `r` its radius.  It runs beside the carriageway, turns right through three quarters of a circle and
+ * joins the road crossed (`join`, on the road) heading back towards the motorway.  Mirrored (`mirror`: the quarter
+ * before the crossing) and read backwards it is the loop from the road crossed onto the carriageway.
+ */
+std::vector<double> loopLine(std::array<double, 2> c, std::array<double, 2> t, std::array<double, 2> u, std::array<double, 2> s, double gapA, double gap2, double r,
+                             std::array<double, 2> join, bool mirror) {
+  // (a, b: along the carriageway – mirrored: against it – and out along the road crossed)
+  const double k = mirror ? -1 : 1;
+  const auto at = [&](double a, double b) { return std::array<double, 2>{c[0] + t[0] * a * k + u[0] * b, c[1] + t[1] * a * k + u[1] * b}; };
+  const double sa = ((s[0] - c[0]) * t[0] + (s[1] - c[1]) * t[1]) * k;
+  const double qx = std::max(r + gap2, sa + 35);
+  std::vector<double> line;
+  const auto put = [&](const std::vector<double>& part, bool first) { line.insert(line.end(), part.begin() + (first ? 0 : 2), part.end()); };
+  // from the carriageway beside it to the top of the circle, heading on
+  const std::array<double, 2> top = at(qx, gapA);
+  const std::array<double, 2> tk{t[0] * k, t[1] * k};
+  put(curve(s, {s[0] + tk[0] * 12, s[1] + tk[1] * 12}, {top[0] - tk[0] * 12, top[1] - tk[1] * 12}, top, 6), true);
+  // three quarters of the circle, turning out and round (every 10° or so)
+  const int n = 27;
+  std::vector<double> arc;
+  for (int i = 0; i <= n; i++) {
+    const double phi = 1.5 * PI * i / n;
+    const std::array<double, 2> p = at(qx + r * std::sin(phi), gapA + r - r * std::cos(phi));
+    arc.push_back(std::round(p[0] * 100) / 100);
+    arc.push_back(std::round(p[1] * 100) / 100);
+  }
+  put(arc, false);
+  // from the circle's side nearest the road to the road crossed, heading in along it
+  const std::array<double, 2> west = at(qx - r, gapA + r);
+  put(curve(west, {west[0] - u[0] * 8, west[1] - u[1] * 8}, {join[0] + u[0] * 8, join[1] + u[1] * 8}, join, 6), false);
+  if (mirror) {
+    // (read backwards: from the road crossed onto the carriageway)
+    std::vector<double> back;
+    for (size_t i = line.size(); i >= 2; i -= 2) {
+      back.push_back(line[i - 2]);
+      back.push_back(line[i - 1]);
+    }
+    line = std::move(back);
+  }
+  return line;
+}
+
 }  // namespace
 
-InterchangePlan planInterchange(const World& w, double x, double z, double reach) {
+InterchangePlan planInterchange(const World& w, double x, double z, double reach, InterchangeShape shape) {
   InterchangePlan plan;
   plan.why = "crossing";
   // where carriageways cross roads (in the plan – over or under them)
@@ -185,9 +249,43 @@ InterchangePlan planInterchange(const World& w, double x, double z, double reach
     const double tx = side->t[0], tz = side->t[1];
     // the junction on the road crossed: beside the motorway, on a stretch of it on the ground
     const auto groundRoad = [](const Edge& e) { return isCrossRoad(e) && !(e.flags & (EF_BRIDGE | EF_TUNNEL)); };
+    // --- 2.6.x roads --- (a cloverleaf's loops first: the slip roads' junction beyond them)
+    std::vector<std::vector<double>> loops;
+    double beyond = side->m->width / 2 + 25;
+    if (shape != InterchangeShape::Diamond) {
+      PolyProjection pc;
+      projectOnPolyline(side->m->pl, side->x, side->z, pc);
+      const double gapA = side->m->width / 2 + 8, gap2 = side->r->width / 2 + 6;
+      bool fits = false;
+      for (const double r : INTERCHANGE_LOOP_R) {
+        for (const double d1 : {20.0, 30.0, 45.0, 60.0, 80.0}) {
+          // where the loops meet the carriageway (on the ground) and the road crossed (on the ground, 14 m apart: the loop off
+          // the carriageway joins it 12 m nearer than the circle's side, the loop onto it leaves it 26 m nearer)
+          const std::optional<Along> after = alongWay(*side->m, pc.s, true, d1), before = alongWay(*side->m, pc.s, false, d1);
+          if (!after || !before) continue;
+          const std::optional<std::array<double, 2>> jOut = roadPoint(w, side->x + ux * (gapA + r - 12), side->z + uz * (gapA + r - 12), 4, groundRoad);
+          const std::optional<std::array<double, 2>> jIn = roadPoint(w, side->x + ux * (gapA + r - 26), side->z + uz * (gapA + r - 26), 4, groundRoad);
+          if (!jIn || (shape == InterchangeShape::Clover && !jOut)) continue;
+          loops.clear();
+          loops.push_back(loopLine({side->x, side->z}, {tx, tz}, {ux, uz}, {before->x, before->z}, gapA, gap2, r, *jIn, true));
+          if (shape == InterchangeShape::Clover) loops.push_back(loopLine({side->x, side->z}, {tx, tz}, {ux, uz}, {after->x, after->z}, gapA, gap2, r, *jOut, false));
+          // (the slip roads' junction beyond the loops; whether their lines go round the loops is checked below – linesCross)
+          beyond = gapA + 2 * r + 25;
+          fits = true;
+          break;
+        }
+        if (fits) break;
+      }
+      if (!fits) {
+        plan.sides.clear();
+        plan.loops.clear();
+        return plan;
+      }
+    }
+    // --- roads: end ---
     std::optional<std::array<double, 2>> e;
     for (const double d : INTERCHANGE_BESIDE) {
-      if (d < side->m->width / 2 + 25) continue;
+      if (d < beyond) continue;
       e = roadPoint(w, side->x + ux * d, side->z + uz * d, 8, groundRoad);
       if (e) break;
     }
@@ -224,6 +322,23 @@ InterchangePlan planInterchange(const World& w, double x, double z, double reach
     // (the point on the road crossed itself is left out: the line crosses it there, and is joined to it)
     std::vector<double> line(a.begin(), a.end() - 2);
     line.insert(line.end(), b.begin() + 2, b.end());
+    // --- 2.6.x roads --- (no line of the interchange may cross another where neither is joined: the loops and the slip
+    // roads go round each other, or the shape does not fit here)
+    for (size_t i = 0; i < loops.size(); i++) {
+      if (linesCross(loops[i], line)) {
+        plan.sides.clear();
+        plan.loops.clear();
+        return plan;
+      }
+      for (size_t k = i + 1; k < loops.size(); k++)
+        if (linesCross(loops[i], loops[k])) {
+          plan.sides.clear();
+          plan.loops.clear();
+          return plan;
+        }
+    }
+    for (std::vector<double>& l : loops) plan.loops.push_back(std::move(l));
+    // --- roads: end ---
     plan.sides.push_back(std::move(line));
   }
   plan.ok = true;
@@ -231,9 +346,11 @@ InterchangePlan planInterchange(const World& w, double x, double z, double reach
   return plan;
 }
 
-bool Editor::makeInterchange(double x, double z, std::string* why) {
+bool Editor::makeInterchange(double x, double z, std::string* why) { return makeInterchange(x, z, 0, why); }
+
+bool Editor::makeInterchange(double x, double z, int shape, std::string* why) {
   if (!host_.map || !host_.map->pieces) return false;
-  const InterchangePlan plan = planInterchange(host_.map->world, x, z);
+  const InterchangePlan plan = planInterchange(host_.map->world, x, z, 120, static_cast<InterchangeShape>(std::clamp(shape, 0, 2)));
   if (!plan.ok) {
     if (why) *why = plan.why;
     return false;
@@ -245,6 +362,12 @@ bool Editor::makeInterchange(double x, double z, std::string* why) {
   const size_t at = step.ops.size();
   for (const std::vector<double>& side : plan.sides)
     if (!roadLine(step, side, slipRoadRecord(), "join", why, &made, &cuts)) return false;
+  // (2.6.x roads: the loops – slip roads of their own limit)
+  Json loopRecord = slipRoadRecord();
+  loopRecord.set("mf", Json(INTERCHANGE_LOOP_LIMIT));
+  loopRecord.set("mb", Json(INTERCHANGE_LOOP_LIMIT));
+  for (const std::vector<double>& loop : plan.loops)
+    if (!roadLine(step, loop, loopRecord, "join", why, &made, &cuts)) return false;
   emitCuts(step, at, std::move(cuts));
   others.clear();
   select(std::nullopt);

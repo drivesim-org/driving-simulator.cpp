@@ -366,5 +366,10 @@
   "open.garage": "Abrir la puerta del garaje",
   "open.garageShut": "Cerrar la puerta del garaje",
   "open.thing": "Abrir",
-  "open.thingShut": "Cerrar"
+  "open.thingShut": "Cerrar",
+  "news.next_roads.intro": "Esta versión trae más para las vías en el editor. Novedades:",
+  "news.next_roads.roundabout": "Glorietas de dos carriles y con isletas separadoras: cada vía se divide en entrada y salida antes del anillo, con una isleta de césped y la señal 222 entre ellas. El tráfico circula por ambos carriles, y «Quitar la glorieta» también quita las isletas.",
+  "news.next_roads.buses": "Las líneas de autobús que dibujes se integran en las partes del mapa: la línea, su recorrido por las vías y los autobuses de su horario están en la parte, incluso sin el parche.",
+  "news.next_roads.rules": "Dos nuevas reglas del mundo: el radio del bordillo en los cruces (esquinas más abiertas o más cerradas, los extremos de las vías se ajustan) y los árboles en los lindes del bosque (aclarados o más densos con árboles jóvenes). Dentro de un área, ambas se integran.",
+  "news.next_roads.interchange": "Además del diamante, el editor construye ahora enlaces en medio trébol y en trébol, con lazos de entrada y salida de la autopista."
 }

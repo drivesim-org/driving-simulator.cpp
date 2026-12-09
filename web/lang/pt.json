@@ -2813,5 +2813,10 @@
 "open.garage":"Abrir o portão da garagem",
 "open.garageShut":"Fechar o portão da garagem",
 "open.thing":"Abrir",
-"open.thingShut":"Fechar"
+"open.thingShut":"Fechar",
+"news.next_roads.intro":"Esta versão traz mais para as vias no editor. Novidades:",
+"news.next_roads.roundabout":"Rotundas de duas faixas e com ilhas separadoras: cada via divide-se em entrada e saída antes do anel, com uma ilha de relva e o sinal 222 entre elas. O trânsito circula nas duas faixas, e «Remover a rotunda» remove também as ilhas.",
+"news.next_roads.buses":"As linhas de autocarro que desenha são integradas nas partes do mapa: a linha, o seu percurso pelas vias e os autocarros do seu horário estão na parte, mesmo sem o patch.",
+"news.next_roads.rules":"Duas novas regras do mundo: o raio do lancil nos cruzamentos (esquinas mais abertas ou mais apertadas, as extremidades das vias acompanham) e as árvores na orla do bosque (rareadas ou adensadas com árvores jovens). Dentro de uma área, ambas são integradas.",
+"news.next_roads.interchange":"Além do diamante, o editor constrói agora nós em meio trevo e em trevo, com laços de entrada e saída da autoestrada."
 }

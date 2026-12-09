@@ -273,6 +273,9 @@ class PatchSet {
   // --- lane H (N7) ---
   WorldRules rules_;
   TaperSeen taperSeen_;
+  // --- 2.6.x roads --- (the ground's cover class of the tile whose lists are read – the wood edges' rule; -1 outside it)
+  std::function<int(double x, double z)> tileCover_;
+  // --- roads: end ---
   /** what applyNet did before the world rules came (the patches' operations on the network) */
   void applyNetOps(WorldChunkJson& chunk, const std::string& key);
   // --- lane H: end ---

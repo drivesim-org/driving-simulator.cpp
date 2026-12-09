@@ -366,5 +366,10 @@
   "open.garage": "Garaj kapısını aç",
   "open.garageShut": "Garaj kapısını kapat",
   "open.thing": "Aç",
-  "open.thingShut": "Kapat"
+  "open.thingShut": "Kapat",
+  "news.next_roads.intro": "Bu sürüm düzenleyicide yollar için daha fazlasını getiriyor. Yeni:",
+  "news.next_roads.roundabout": "İki şeritli ve ayırıcı adalı dönel kavşaklar: her yol halkadan önce giriş ve çıkışa ayrılır, aralarında 222 levhalı çimen bir ada bulunur. Trafik iki şeridi de kullanır ve \"Dönel kavşağı kaldır\" adaları da kaldırır.",
+  "news.next_roads.buses": "Çizdiğiniz otobüs hatları harita parçalarına işlenir: hat, yollardaki güzergâhı ve tarifesindeki otobüsler yama olmadan da parçada yer alır.",
+  "news.next_roads.rules": "İki yeni dünya kuralı: kavşaklarda bordür yarıçapı (köşeler daha yuvarlak ya da daha dar, yol uçları buna uyar) ve orman kenarındaki ağaçlar (seyreltilir ya da genç ağaçlarla sıklaştırılır). Bir alan içinde ikisi de işlenir.",
+  "news.next_roads.interchange": "Düzenleyici artık elmasın yanı sıra yarım yonca ve yonca yaprağı kavşaklar da kuruyor; otoyola giriş ve çıkış döngüleriyle."
 }

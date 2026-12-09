@@ -25,12 +25,16 @@
 #include "patch/assets.h"  // (lane G, B4)
 #include "engine/engine.h"
 #include "render/tiles.h"
+#include "world/buslines.h"
 #include "world/far.h"
 #include "world/grid.h"
+#include "world/lanes.h"
 #include "world/netdiff.h"
 #include "world/netfile.h"
+#include "world/netindex.h"
 #include "world/parked.h"
 #include "world/routegraph.h"
+#include "world/routeoverlay.h"
 #include "world/tilefmt.h"
 #include "world/types.h"
 #include "world/world.h"
@@ -56,7 +60,10 @@ bool listKind(const std::string& k) { return k == "sign" || k == "object" || k =
 std::string notBaked(const Op& o) {
   if (o.op == "hide") return "hide is the editor's own (a game does not apply it)";
   if (o.op == "content") return "game content (" + o.k + ") lives in patches only";
-  if (o.op == "rule") return "a world rule lives in patches only";
+  // (2.6.x roads: the kerb radius and the wood edges' rule inside an area are baked – the junctions' corners into the
+  //  chunks, the trees into the tiles' lists; a rule over the whole map stays: a bake writes the pieces it loads)
+  if (o.op == "rule" && (o.k == "gen.kerbR" || o.k == "gen.woodEdge") && o.more.at("in").at("area").isString() && !o.more.at("in").at("area").str.empty()) return "";
+  if (o.op == "rule") return "a world rule lives in patches only (one in an area: gen.kerbR and gen.woodEdge are baked)";
   if (o.op == "unweld") return "unweld: not done by this game's applier";
   if (o.op == "split" || o.op == "join" || o.op == "weld") return "";
   if (o.op == "raster") return "";
@@ -75,7 +82,7 @@ std::string notBaked(const Op& o) {
   if (k == "paint" || k == "path") return o.op == "del" ? "" : "only deleting baked paint and paths is baked";
   // (N6, rails: tracks, stops, the trams' lines and their timetables are baked – the region's files and the tiles' picture)
   if (k == "rail" || k == "stop" || k == "line") return "";
-  if (k == "busline") return "the city buses' lines: applied by every game from the patch (patch/busedit.h), not baked";
+  if (k == "busline") return "";  // (2.6.x roads: the region's buslines.json.gz and the timetable's buses – BakeWorld::readBuses)
   if (k == "service" || k == "price") return "services and prices live in patches only";
   if (k == "far") return "the far view: stage 2 (N6)";
   if (k == "area") return o.op == "del" ? "" : "an area is changed by its own operation";
@@ -374,6 +381,11 @@ void farOfLoaded(FarWork& work, LoadedTile& tile) {
 // --- the world as the game opens it ----------------------------------------------------------------------
 
 BakeWorld::~BakeWorld() {
+  // (2.6.x roads: the buses' router – the overlay follows the net's graph, the lanes the world)
+  busOverlay.reset();
+  busGraph.reset();
+  busLanes.reset();
+  busNet.reset();
   // (the editor first: it listens to the tiles; the tracks' picture masks them)
   editor.reset();
   railPicture.reset();
@@ -459,6 +471,113 @@ Task<void> BakeWorld::readTransit() {
   transitBase.timetable = co_await map->timetable();
   transit = patch::applyTransit(*set, transitBase);
 }
+
+// --- 2.6.x roads: the city buses' lines ---------------------------------------------------------------------
+
+namespace {
+
+/** a course of the whole map's network as a polyline (NetIndex::trace's path – as game/game_busedit.cpp) */
+struct BusCourse {
+  std::vector<double> pts;
+  void moveTo(double x, double z) { lineTo(x, z); }
+  void lineTo(double x, double z) {
+    pts.push_back(x);
+    pts.push_back(0);
+    pts.push_back(z);
+  }
+};
+
+}  // namespace
+
+Task<void> BakeWorld::readBuses() {
+  // (the stop places the game counts the lines' file on: the map's own file's – a part with stops baked says how many)
+  busPlaces = transitBase.stops ? static_cast<int>(transitBase.stops->places.size()) : 0;
+  if (map->part && map->part->bake.places > 0) busPlaces = map->part->bake.places;
+  busBase.lines = co_await loadBusLinesJson(map.get(), busPlaces);
+  busBase.stops = transit.edited && transit.stops ? transit.stops : transitBase.stops;
+  bool any = false;
+  for (const patch::Loaded& l : set->patches)
+    for (const Op& o : l.doc->ops) any = any || patch::busKind(o.op == "add" ? o.k : o.t.k);
+  if (!any) co_return;
+  // the router: as the game's – the whole map's network with the roads patches changed, else the loaded world's
+  World& world = map->world;
+  busLanes = std::make_unique<LaneGraph>(world);
+  std::shared_ptr<const NetData> net;
+  try {
+    net = co_await map->net();
+  } catch (...) {
+    net = nullptr;
+  }
+  RouteGraph* graph = nullptr;
+  if (net) {
+    busNet = std::make_shared<NetIndex>(net);
+    busOverlay = std::make_unique<RouteOverlay>(busNet->graph);
+    if (map->part)
+      for (const int id : map->part->bake.gone) busOverlay->closeEdge(id);
+    for (const Edge* e : world.allEdges)
+      if (set->netTouched.count(e->id)) busOverlay->follow(*busLanes, *e);
+    for (const auto& entry : set->netGone)
+      if (!world.edges[entry.first]) busOverlay->closeEdge(entry.first);
+    busOverlay->flush();
+    graph = &busNet->graph;
+  } else {
+    busGraph = std::make_unique<RouteGraph>(routeGraphOf(*busLanes));
+    graph = busGraph.get();
+  }
+  MapLoader* m = map.get();
+  NetIndex* index = busNet.get();
+  const auto spotOf = [m, index](double x, double z) -> std::optional<patch::RoadSpotAt> {
+    SurfaceHit hit;
+    if (m->ready(x, z, 40) && m->world.nearestRoad(x, z, 30, 0, hit) && hit.edge) {
+      PolyProjection p;
+      projectOnPolyline(hit.edge->pl, x, z, p);
+      return patch::RoadSpotAt{hit.edge->id, p.s, hit.edge->len};
+    }
+    if (!index) return std::nullopt;
+    const std::optional<NetSpot> s = index->nearest(x, z, 30);
+    if (!s) return std::nullopt;
+    BusCourse c;
+    index->trace(s->edge, c);
+    const Polyline3 pl = makePolyline(std::move(c.pts));
+    PolyProjection p;
+    projectOnPolyline(pl, x, z, p);
+    return patch::RoadSpotAt{s->edge, p.s, pl.len};
+  };
+  const patch::BusRouter router = [graph, spotOf](const std::vector<patch::LineCall>& calls) -> std::optional<patch::BusRoute> {
+    std::vector<patch::RoadSpotAt> at;
+    for (const patch::LineCall& c : calls) {
+      const std::optional<patch::RoadSpotAt> s = spotOf(c.x, c.z);
+      if (!s) return std::nullopt;
+      at.push_back(*s);
+    }
+    return patch::routeOverWays(*graph, at);
+  };
+  buses = patch::applyBusLines(*set, busBase, router);
+  // (a map without a lines' file of its own: the file the bake writes names the map's build and its stop places, as the
+  //  game checks it – BusLines::fits)
+  if (buses.edited && buses.lines && buses.lines->map.empty()) {
+    auto file = std::make_shared<BusLinesJson>(*buses.lines);
+    file->map = world.json.meta.generated;
+    file->places = busPlaces;
+    if (file->v == 0) file->v = 1;
+    buses.lines = std::move(file);
+  }
+}
+
+std::shared_ptr<const BusLinesJson> BakeWorld::busLinesNow() const { return buses.edited && buses.lines ? buses.lines : busBase.lines; }
+
+std::shared_ptr<const TimetableJson> BakeWorld::timetableWithBuses() const {
+  const TimetableJson* tt = timetableNow();
+  bool headways = false;
+  for (size_t i = 0; i < buses.headways.size(); i++) headways = headways || (!buses.headways[i].empty() && i < buses.metres.size() && !buses.metres[i].empty());
+  if (!headways) return tt ? std::make_shared<const TimetableJson>(*tt) : nullptr;
+  auto out = tt ? std::make_shared<TimetableJson>(*tt) : std::make_shared<TimetableJson>();
+  if (!tt) out->version = 2;
+  patch::addBusHeadways(*out, buses);
+  return out;
+}
+
+// --- roads: end ---
 
 const std::vector<RailJson>* BakeWorld::railsNow() const { return transit.edited && transit.rails ? transit.rails.get() : transitBase.rails.get(); }
 const StopsJson* BakeWorld::stopsNow() const { return transit.edited ? transit.stops.get() : transitBase.stops.get(); }
@@ -987,6 +1106,7 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
     if (const RoadRegen* roads = w->editor->roadRegen())
       for (const std::string& k : roads->tilesTouched()) keys.insert(k);
   }
+  co_await w->readBuses();  // (2.6.x roads: the buses' lines, routed over the roads as the game has them)
   std::map<std::string, Bytes> tilesOut;
   for (const std::string& key : keys) {
     LoadedTile* tile = co_await w->loadTile(key);
@@ -1111,6 +1231,20 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
     if (!now.drawn.empty() || !now.hidden.empty())
       r.notes.push_back("tracks: " + std::to_string(now.drawn.size()) + " drawn into the tiles, " + std::to_string(now.hidden.size()) + " of the map's taken out of them");
   }
+  // --- 2.6.x roads --- (the city buses' lines as the patches have them, routed as the game routes them; the buses of
+  // their headways in the timetable – a game with the part and without the patch runs the same buses)
+  if (w->buses.edited) {
+    const auto put = [&](const std::string& path, const std::string& text, const std::string& before) {
+      if (text == before) return;
+      mapsOut[path] = gzipBytes(Bytes(text.begin(), text.end()));
+      if (std::find(r.transitWritten.begin(), r.transitWritten.end(), path) == r.transitWritten.end()) r.transitWritten.push_back(path);
+    };
+    if (const std::shared_ptr<const BusLinesJson> now = w->busLinesNow()) put("buslines.json.gz", jsonText(*now), w->busBase.lines ? jsonText(*w->busBase.lines) : std::string());
+    const TimetableJson* was = w->timetableNow();
+    if (const std::shared_ptr<const TimetableJson> tt = w->timetableWithBuses()) put("timetable.json.gz", jsonText(*tt), was ? jsonText(*was) : std::string());
+    if (!w->buses.broken.empty()) r.notes.push_back(std::to_string(w->buses.broken.size()) + " line(s) of the buses have no way over the roads with the patches: they run no more (as in a game with the patches)");
+  }
+  // --- roads: end ---
   // what the planner knows of the roads that changed: a diff over the map's own net
   BakeInfo info;
   std::shared_ptr<const MapPart> over = w->map->part;
@@ -1455,7 +1589,9 @@ Task<WorldShot> shootWorld(BakeWorld& w, std::vector<std::string> keys, std::vec
   }
   if (const StopsJson* st = w.stopsNow()) entries("stops", jsonText(*st));
   if (const LinesJson* li = w.linesNow()) entries("lines", jsonText(*li));
-  if (const TimetableJson* tt = w.timetableNow()) entries("timetable", jsonText(*tt));
+  // (2.6.x roads: with the buses' lines, and the timetable with their buses)
+  if (const std::shared_ptr<const TimetableJson> tt = w.timetableWithBuses()) entries("timetable", jsonText(*tt));
+  if (const std::shared_ptr<const BusLinesJson> bl = w.busLinesNow()) entries("buslines", jsonText(*bl));
   std::sort(s.transit.begin(), s.transit.end());
   co_return s;
 }
@@ -1557,6 +1693,7 @@ Task<std::string> proveBake(std::shared_ptr<MapFiles> files, std::vector<std::sh
       for (const std::string& t : tilesInBox(w->map->tiles, {box[0] - 300, box[1] - 300, box[2] + 300, box[3] + 300})) k.insert(t);
       keys.assign(k.begin(), k.end());
     }
+    co_await w->readBuses();  // (2.6.x roads)
     a = co_await shootWorld(*w, keys);
   }
   if (result.farChanged > 0) {
@@ -1584,6 +1721,7 @@ Task<std::string> proveBake(std::shared_ptr<MapFiles> files, std::vector<std::sh
       co_await w->loadAround(cx, cz, radius);
       co_await w->drawTransit();
     }
+    co_await w->readBuses();  // (2.6.x roads)
     b = co_await shootWorld(*w, keys, result.farChanged > 0 ? result.tilesWritten : std::vector<std::string>(), FarFrom::File);
     // a road is in the chunk of each of its ends: the copies the part wrote are the same as their other copies –
     // whichever chunk a game reads first, it gets the same road (lane H: a taper decided at a joint of one chunk)

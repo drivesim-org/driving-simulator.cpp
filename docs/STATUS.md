@@ -534,3 +534,20 @@ Each "as built (2.6.0, lane x)" in docs/EDITOR.md; compiled and tested in CI onl
   Rechtsfahrgebot on a 2+1 (rules of the drive that need the parked state / the traffic in the next lane); world
   rules for kerb radius and wood edges (see EDITOR.md); maps' cut / combine: lines over a seam and shared parts copied
   (the offline `maptool`, not started).
+
+## 2.6.x, roads (part H, branch `p-roads`)
+Compiled and tested in CI only (no local builds on the machine); each "as built (2.6.x, roads)" in docs/EDITOR.md, the
+bake in docs/BAKE.md "The city buses' lines".
+- **Roundabouts:** a ring of two lanes, splitter islands on the roads coming in (forks, one-way halves, grass with 222),
+  taken away with the ring – `editor_roads26x_test` (both lanes driven, the patch at load, undo / redo, the sheet).
+- **Bus lines baked:** `BakeWorld::readBuses` routes the lines as the game does; the part holds `buslines.json.gz`
+  and the headways' buses in `timetable.json.gz`; the proof compares them – `bake_roads26x_realmap_test` (real map).
+- **World rules:** `gen.kerbR` (junction corners and the roads' cuts, `cutsWithRadii` on the chunk's records) and
+  `gen.woodEdge` (the trees at a forest's edge thinned or made denser, from the tile's cover raster); both baked
+  inside an area – `editor_rules26x_test`, `bake_roads26x_realmap_test`.
+- **Interchanges:** a half cloverleaf and a cloverleaf beside the diamond (loops, no line crossing another) –
+  `editor_interchange_shapes_test`.
+- **Not built, and why** (docs/EDITOR.md): a light per lane and for cyclists (every reader of a light – lane graph,
+  traffic, autopilot, rule monitor, heads, cyclists – changes at once; not provable through CI alone in the lane's
+  hours); a bridge's deck dragged in 3D (the shell passes places on the ground only – its file is the editor lane's);
+  a trumpet interchange (a road ending at the motorway, which the plan does not look for).

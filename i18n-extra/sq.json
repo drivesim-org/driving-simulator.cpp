@@ -366,5 +366,10 @@
   "open.garage": "Hap derën e garazhit",
   "open.garageShut": "Mbyll derën e garazhit",
   "open.thing": "Hap",
-  "open.thingShut": "Mbyll"
+  "open.thingShut": "Mbyll",
+  "news.next_roads.intro": "Ky version sjell më shumë për rrugët në redaktor. E re:",
+  "news.next_roads.roundabout": "Rrethrrotullime me dy korsi dhe me ishuj ndarës: çdo rrugë ndahet para unazës në hyrje dhe dalje, me një ishull me bar dhe shenjën 222 mes tyre. Trafiku ecën në të dyja korsitë dhe „Hiq rrethrrotullimin” heq edhe ishujt.",
+  "news.next_roads.buses": "Linjat e autobusit që vizatoni piqen në pjesët e hartës: linja, rruga e saj nëpër rrugë dhe autobusët e orarit të saj janë në pjesë, edhe pa arnimin.",
+  "news.next_roads.rules": "Dy rregulla të reja të botës: rrezja e bordurës në kryqëzime (qoshet më të rrumbullakëta ose më të ngushta, skajet e rrugëve ndjekin) dhe pemët në skaj të pyllit (të rralluara ose më të dendura me pemë të reja). Brenda një zone të dyja piqen.",
+  "news.next_roads.interchange": "Përveç diamantit, redaktori tani ndërton nyje si gjysmë tërfili dhe tërfil, me laqe hyrjeje dhe daljeje nga autostrada."
 }

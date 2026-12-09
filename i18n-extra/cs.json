@@ -366,5 +366,10 @@
   "open.garage": "Otevřít garážová vrata",
   "open.garageShut": "Zavřít garážová vrata",
   "open.thing": "Otevřít",
-  "open.thingShut": "Zavřít"
+  "open.thingShut": "Zavřít",
+  "news.next_roads.intro": "Tato verze přináší víc pro silnice v editoru. Nové:",
+  "news.next_roads.roundabout": "Kruhové objezdy se dvěma pruhy a s dělicími ostrůvky: každá silnice se před okruhem rozdělí na vjezd a výjezd, mezi nimi travnatý ostrůvek se značkou 222. Provoz jezdí v obou pruzích a „Odstranit kruhový objezd“ odstraní i ostrůvky.",
+  "news.next_roads.buses": "Autobusové linky, které nakreslíte, se zapékají do dílů mapy: linka, její trasa po silnicích i autobusy jejího taktu jsou v dílu i bez záplaty.",
+  "news.next_roads.rules": "Dvě nová pravidla světa: poloměr obrubníku na křižovatkách (rohy oblejší nebo ostřejší, konce silnic se přizpůsobí) a stromy na okraji lesa (prořídit nebo zahustit mladými stromy). V oblasti se obě zapékají.",
+  "news.next_roads.interchange": "Vedle diamantu teď editor staví mimoúrovňové křižovatky jako poloviční čtyřlístek a čtyřlístek, se smyčkami na dálnici a z ní."
 }

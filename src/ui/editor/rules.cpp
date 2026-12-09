@@ -42,7 +42,7 @@ std::string ruleValueText(const std::string& key, double v, const std::function<
   const patch::RuleDef* def = patch::ruleDef(key);
   const double shown = toStep(v, def ? def->step : 1);
   if (key == "limit") return shown <= 0 ? t("ed.rules.noLimit", {}) : t("ed.rules.kmh", {{"n", shown}});
-  if (key == "traffic") return t("ed.x26.rules.percent", {{"n", std::round(shown * 100)}});  // (2.6 lane x: a share of the setting)
+  if (key == "traffic" || key == "gen.woodEdge") return t("ed.x26.rules.percent", {{"n", std::round(shown * 100)}});  // (2.6 lane x: a share of the setting; 2.6.x roads: of the map's trees)
   return t("ed.rules.m", {{"n", shown}});
 }
 
@@ -242,7 +242,9 @@ void RulesUi::panel(const dom::El& into) {
       draft.append(r);
     }
     // what it changes in the loaded part of the map – marked on the picture
-    draft.append(el("p", "ed-rule-changes", t("ed.rules.changes", {{"n", static_cast<double>(places.size())}})));
+    // (2.6.x roads: the wood edges' rule changes no road – the trees of the tiles as they are read)
+    if (key == "gen.woodEdge") draft.append(el("p", "ed-rule-changes ed-rule-woods", t("ed.roads.rules.woodNote")));
+    else draft.append(el("p", "ed-rule-changes", t("ed.rules.changes", {{"n", static_cast<double>(places.size())}})));
     if (patch::ruleDef(key)->shows && places.size() > MANY_ROADS) draft.append(el("p", "ed-message ed-rule-slow", t("ed.rules.slow")));
     if (!places.empty() && host.goTo) {
       const double gx = places[0].x, gz = places[0].z;

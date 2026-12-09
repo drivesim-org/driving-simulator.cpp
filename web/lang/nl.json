@@ -2813,5 +2813,10 @@
 "open.garage":"Garagedeur openen",
 "open.garageShut":"Garagedeur sluiten",
 "open.thing":"Openen",
-"open.thingShut":"Sluiten"
+"open.thingShut":"Sluiten",
+"news.next_roads.intro":"Deze versie brengt meer voor wegen in de editor. Nieuw:",
+"news.next_roads.roundabout":"Rotondes met twee rijstroken en met splitsingseilanden: elke weg splitst zich voor de ring in een in- en uitrit, met een grasheuvel en bord 222 ertussen. Het verkeer rijdt op beide stroken, en ‘Rotonde verwijderen’ neemt de eilanden mee.",
+"news.next_roads.buses":"Buslijnen die je tekent worden in kaartdelen ingebakken: de lijn, haar route over de wegen en de bussen van haar dienstregeling zitten in het deel, ook zonder de patch.",
+"news.next_roads.rules":"Twee nieuwe wereldregels: de stoepbandstraal bij kruispunten (hoeken ronder of krapper, de wegeinden volgen) en de bomen aan de bosrand (uitgedund of dichter met jonge bomen). Binnen een gebied worden beide ingebakken.",
+"news.next_roads.interchange":"Naast de ruit bouwt de editor nu aansluitingen als half klaverblad en als klaverblad, met lussen de snelweg op en af."
 }

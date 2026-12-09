@@ -1955,5 +1955,19 @@
   "ed.n26.rb.no.none": "Este cruzamento não está no anel de uma rotunda.",
   "ed.n26.rb.no.open": "O anel não fecha aqui – uma parte não está carregada.",
   "ed.n26.rb.no.chunk": "O anel entra noutra parte do mapa.",
-  "ed.n26.step.unroundabout": "Rotunda removida"
+  "ed.n26.step.unroundabout": "Rotunda removida",
+  "ed.roads.rb.ring": "Anel",
+  "ed.roads.rb.oneLane": "Uma faixa",
+  "ed.roads.rb.twoLanes": "Duas faixas",
+  "ed.roads.rb.splitters": "Ilhas separadoras",
+  "ed.roads.rb.splittersHint": "Cada via de dois sentidos divide-se antes do anel: a entrada à direita, a saída à esquerda e entre elas uma ilha de relva com o sinal 222.",
+  "ed.rules.k.gen.kerbR": "Raio do lancil nos cruzamentos",
+  "ed.rules.hint.gen.kerbR": "Quão arredondados são os lancis nas esquinas dos cruzamentos; as extremidades das vias acompanham. Habitual: 8 m nas vias principais, 5,5 m nas ruas residenciais, 3 a 3,5 m em vias de serviço e caminhos",
+  "ed.rules.k.gen.woodEdge": "Árvores na orla do bosque",
+  "ed.rules.hint.gen.woodEdge": "As árvores a menos de 15 m da orla, como parte das do mapa: menos rareia-as, mais acrescenta árvores jovens. Habitual: 100 %",
+  "ed.roads.rules.woodNote": "Não muda nenhuma via: as árvores dos mosaicos onde vale, ao serem lidos.",
+  "ed.roads.ic.half": "Nó aqui (meio trevo)",
+  "ed.roads.ic.clover": "Nó aqui (trevo)",
+  "ed.roads.ic.hint": "Como o diamante, com laços: o meio trevo tem em cada lado um laço de entrada na autoestrada, o trevo também um de saída.",
+  "ed.roads.ic.room": "Não há espaço para os laços aqui: precisam de terreno livre junto à autoestrada e da via cruzada ao nível do solo até uns 120 m ao lado, sem se cruzarem."
 }
