@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 2.6 (lane t, request 17): the "Poly Haven look" – one switch that draws the ground's stock materials with textures
- * of Poly Haven (polyhaven.com, all CC0) where a fitting one is in the table below, with their normal and ARM maps
- * where the detailed materials are on (render/skinmat.h).
+ * 2.6 (lane t, request 17): the "Poly Haven look" – one switch that draws the game's stock materials with textures
+ * of Poly Haven (polyhaven.com, all CC0) "where possible, so that the game already looks like a modern one".
  *
- * **What it covers:** the materials of the tiles' ground mesh – asphalt (new and old), concrete and kerbs, paving and
- * bays, setts, pavements and cycle tracks, gravel, dirt and paths, verges – everywhere in the world, by the mechanism
- * of pictures on surfaces (render/tiles.h `setSurfaces`: the triangles of a material are taken out of the ground's
- * mesh and drawn with the picture; a picture a patch puts on a surface lies over the look's).  **What stays stock:**
- * the terrain (grass, fields, forest floor – one picture per tile of the map's cover), buildings' walls and roofs
- * (drawn by the facades' own shader with their windows), trees and street furniture, vehicles, paint.
+ * **The table is a data file**: `web/data/polyhaven-look.json` (fetched when the game starts; the same text is
+ * built in for a game that cannot fetch it – tests compare the two).  It names, for each stock material, a texture
+ * there: the materials of the ground's mesh (`ground`: asphalt, asphaltOld, concrete, kerb, paving, bay, sett,
+ * sidewalk, cycle, gravel, dirt, path, verge, grass), the terrain (`terrain`: grass, soil), the buildings' walls and
+ * roofs by the kind the map says (`buildings`: brick, plaster, concrete, roofTiles, roofFlat, roofMetal), and per
+ * texture (`textures`) its title, authors, metres a picture covers and bytes (said before the download).  Whoever
+ * runs a site changes single entries there; a picture a patch puts on a surface, and what "Quick look" puts on a
+ * house, lie over the look.
  *
- * The textures are **never part of the game or of a map**: they are fetched from Poly Haven's API when the player
- * switches the look on (the size is said before), kept in the device's asset library like any import – so the look
- * works without the network afterwards – and held to the limits for imported files (world/assets.h).  Until a
- * texture is there, and where its download failed, its material is drawn as the game draws it (the stock material).
+ * **How it is drawn** (render/tiles.h `TileLook`, render/tiles_patch.cpp): the stock shaders stay – with the season,
+ * the wet road, the snow, the tyre marks they draw – and only the surface's colour is the texture's: the ground's
+ * materials take the texture's colour (a few its normal map too, where the detailed materials are on), the
+ * terrain's cover colours and the buildings' wall and roof colours take the texture's *detail* (its colour over its
+ * mean), so fields stay fields and a yellow house stays yellow.  **What stays stock:** trees and street furniture
+ * (Poly Haven's tree models have 50 000 to 500 000 triangles each – a street of them cannot be drawn), vehicles,
+ * people, paint, the far view, buildings drawn "plain" (the graphics setting without facades).
+ *
+ * The textures are **never part of the game or of a map**: fetched from Poly Haven's API when the player switches
+ * the look on (the size is said before), at 1k on a phone and 2k else (or as chosen; a texture a limit for imported
+ * files refuses at 2k is taken at 1k), kept in the device's asset library – so the look works without the network
+ * afterwards.  Until a texture is there, and where its download failed, its material is drawn as the game draws it.
  *
  * (New in 2.6: there is no file of the original.)
  */
@@ -22,6 +31,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -30,42 +40,83 @@
 
 namespace fs::ed {
 
-/** One row of the table: a texture of Poly Haven and the materials of the ground it is drawn for. */
-struct LookEntry {
-  /** its name there (polyhaven.com/a/<slug>), its title and authors (for the credits) */
-  const char* slug;
-  const char* name;
-  const char* authors;
-  /** metres one picture covers (its real size) */
-  double metres;
-  /** the bytes of its colour map, and of its normal and ARM maps together, at 1k (as recorded 2026-12-09: what is said before the download) */
-  double colourBytes;
-  double mapsBytes;
-  /** the ground's materials it is drawn for: a bit per GroundMat (world/tilefmt.h) */
-  uint32_t mats;
-  /** what it is for, as a text key of the editor ("ed.t26.look.for.asphalt" …) */
-  const char* what;
+/** A texture the table names. */
+struct LookTexture {
+  std::string slug;
+  std::string name;
+  std::string authors;
+  double metres = 2;
+  /** the bytes of its colour map, and of its normal and ARM maps together, by resolution ('1k', '2k'; none said: an estimate) */
+  std::map<std::string, double> bytes, maps;
 };
-const std::vector<LookEntry>& lookTable();
+
+/** The table: what is drawn with what. */
+struct LookData {
+  std::vector<LookTexture> textures;
+  /** ground material ('asphalt' …) → slug; the materials whose normal map is drawn too */
+  std::map<std::string, std::string> ground;
+  std::vector<std::string> groundNormals;
+  /** 'grass', 'soil' → slug;  'brick', 'plaster', 'concrete', 'roofTiles', 'roofFlat', 'roofMetal' → slug */
+  std::map<std::string, std::string> terrain, buildings;
+  const LookTexture* texture(const std::string& slug) const;
+  /** does a texture's normal map get drawn (it is one of `groundNormals`' textures)? */
+  bool wantsNormal(const std::string& slug) const;
+  /** what a texture is for, as the table's names of it ("asphalt", "kerb", "roofFlat" …) */
+  std::vector<std::string> uses(const std::string& slug) const;
+};
+/** The names of the ground's materials in the table and their GroundMat (world/tilefmt.h). */
+const std::vector<std::pair<std::string, int>>& lookGroundNames();
+/** The table built into the game (the text of web/data/polyhaven-look.json). */
+const char* lookBuiltin();
+/** A table read from its text; false: not one (`why`). */
+bool lookParse(const std::string& json, LookData& out, std::string* why = nullptr);
+/** The table in force: the site's file once `lookLoad` has it, else the built-in one. */
+const LookData& lookTable();
+/** The site's file fetched (once; a file that is missing or wrong leaves the built-in table). */
+Task<void> lookLoad();
+/** (tests) another table from now on; '' the built-in one again. */
+bool lookUse(const std::string& json);
 
 inline constexpr const char* LOOK_KEY = "fahrsim2.look";
-/** Is the look switched on (kept on the device)? */
+inline constexpr const char* LOOK_RES_KEY = "fahrsim2.look.res";
+/** Is the look switched on (kept on the device)?  `lookVersion` goes up with every change of the switch, the table or the resolution. */
 bool lookOn();
 void setLookOn(bool on);
-/** The asset kept on the device for a row ('' not here yet). */
-std::string lookAsset(const LookEntry& e);
-/** How many rows have their texture here, and the bytes the missing ones are to download (`maps`: with their normal and ARM maps). */
+uint64_t lookVersion();
+/** The resolution its textures are fetched at: the player's choice ('1k' | '2k' | '4k'), else 1k on a phone and 2k on a desktop. */
+std::string lookRes(bool phone);
+/** '' the device's own again */
+void setLookRes(const std::string& res);
+/** The asset kept on the device for a texture of the table ('' not here yet). */
+std::string lookAsset(const std::string& slug);
+/** How many of the table's textures are here, and the bytes the missing ones are to download at a resolution (`maps`: with the normal maps the look draws). */
 size_t lookHave();
-double lookMissingBytes(bool maps);
+double lookMissingBytes(const std::string& res, bool maps);
 /**
- * The textures that are not here yet fetched and kept (1k; with their maps if `maps`), one after the other;
- * `progress(done, total, name)` after each.  Returns how many could not be had (no network, a limit) – their
- * materials stay stock.
+ * The textures that are not here yet fetched and kept, one after the other; `progress(done, total, name)` after
+ * each.  Returns how many could not be had (no network, a limit) – their materials stay stock.
  */
 Task<size_t> lookFetch(bool phone, bool maps, std::function<void(size_t done, size_t total, const std::string& name)> progress = nullptr);
-/** The look's pictures for the tiles: one per row whose texture is here ("everywhere" pictures, the first of the list a renderer is given). Empty: the look is off. */
-std::vector<patch::SurfacePicture> lookPictures();
-/** The credits: "<name> – <authors> (Poly Haven, CC0)" per row. */
+
+/** What the renderer is to draw: per use the asset that is here ('' none: stock) and its metres. */
+struct LookSpec {
+  struct Use {
+    std::string asset;
+    /** its normal map's asset ('' none, or not drawn) */
+    std::string normal;
+    double metres = 2;
+    /** ground only: the materials (a bit per GroundMat) */
+    uint32_t mats = 0;
+  };
+  std::vector<Use> ground;
+  std::map<std::string, Use> terrain, buildings;
+  /** the same for the same look */
+  std::string key;
+  bool empty() const { return ground.empty() && terrain.empty() && buildings.empty(); }
+};
+/** The look as it can be drawn now (`normals`: with the normal maps); empty: it is off, or nothing is here. */
+LookSpec lookSpec(bool normals);
+/** The credits: "<name> – <authors> (Poly Haven, CC0)" per texture of the table. */
 std::vector<std::string> lookCredits();
 
 }  // namespace fs::ed

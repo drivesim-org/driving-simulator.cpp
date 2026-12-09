@@ -905,6 +905,31 @@ addToLibrary({
       /* no clipboard here */
     }
   },
+  /** 2.6 (lane t): the clipboard's text, delivered as an answer of fetch is (status 0: none, refused, or no such API) */
+  fsp_paste_text__deps: ['$FSD', 'free'],
+  fsp_paste_text: function (id) {
+    let done = false;
+    const deliver = (status, text) => {
+      if (done) return;
+      done = true;
+      const bytes = status === 200 ? new TextEncoder().encode(String(text).slice(0, 4000)) : null;
+      const n = bytes ? bytes.length : 0;
+      const ptr = _fsp_fetch_room(id, n);
+      if (n) HEAPU8.set(bytes, ptr);
+      const t = FSD.out('');
+      _fsp_fetch_done(id, status, t);
+      _free(t);
+    };
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) return deliver(0);
+      navigator.clipboard.readText().then(
+        (text) => deliver(text ? 200 : 0, text),
+        () => deliver(0),
+      );
+    } catch (e) {
+      deliver(0);
+    }
+  },
   /** 2.2: a download – a Blob behind a link that is clicked */
   fsp_save_file__deps: ['$FSD'],
   fsp_save_file: function (name, mime, ptr, n) {

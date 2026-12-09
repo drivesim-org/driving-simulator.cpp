@@ -42,6 +42,8 @@ struct SurfaceHost {
   AssetsUi* assets = nullptr;
   /** is this a phone (the smaller imports)? null: no */
   std::function<bool()> phone;
+  /** the view locked or free again (Quick look: the camera stays) */
+  std::function<void(bool locked)> lockView;
 };
 
 class SurfaceUi {
@@ -75,6 +77,9 @@ class SurfaceUi {
    * same for the whole street, the houses nearby, every thing of that kind; "Undo" takes the last one back.
    */
   bool dress = false;
+  /** the camera is held while the mode is on (no drag, pinch or wheel moves it) – "Unlock camera" in the bar lets it go */
+  bool dressLock = true;
+  void setDressLock(bool locked);
   /** the part chosen per kind of thing ("building" → "walls" …) */
   std::unordered_map<std::string, std::string> dressPart;
   /** Poly Haven's offers per kind of surface (asked for once each), and which are being asked for */
@@ -90,7 +95,11 @@ class SurfaceUi {
   std::pair<std::string, std::string> dressQuery(const Thing& thing, const std::string& part) const;
   /** A choice put on a thing's part: an asset of the library (true: done; the steps it made counted). */
   bool dressApply(const Thing& thing, const std::string& part, const std::string& asset);
-  /** … on every thing like it: the street of a road, the houses within 80 m, every thing of its kind in the loaded tiles.  How many got it. */
+  /**
+   * … on every thing like it: the street of a road; the houses of the loaded tiles with the same kind of wall (for
+   * the walls: the map's style of them – house, commercial, brick …) or the same kind of roof (for the roof: its form
+   * and covering) within 300 m; every thing of its kind in the loaded tiles.  How many got it.
+   */
   int dressAll(const Thing& thing, const std::string& part, const std::string& asset);
   /** One of Poly Haven's fetched, kept and put on (`all`: on every thing like it). */
   Task<void> dressImport(Thing thing, std::string part, std::string type, std::string slug, bool all);

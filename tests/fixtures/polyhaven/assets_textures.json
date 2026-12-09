@@ -216,6 +216,28 @@
   ],
   "type": 1
  },
+ "roof_slates_03": {
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "categories": [
+   "roofing",
+   "outdoor"
+  ],
+  "date_published": 1600000000,
+  "dimensions": [
+   3000,
+   3000
+  ],
+  "download_count": 83112,
+  "name": "Roof Slates 03",
+  "tags": [
+   "roof",
+   "slate",
+   "tiles"
+  ],
+  "type": 1
+ },
  "white_plaster_02": {
   "authors": {
    "Rob Tuytel": "All"

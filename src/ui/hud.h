@@ -272,6 +272,10 @@ class Hud {
   std::function<void()> onTogether = nullptr;
   /** G4 (2.5): the players' changes the map has taken, credited in "About" – the hook fills `into` when the server answers (null: none) */
   std::function<void(dom::El into)> aboutCredits = nullptr;
+  // --- 2.6 lane t --- (the Poly Haven look: its switch among the graphics settings, its credits in "About")
+  std::function<void(dom::El into)> settingsLook = nullptr;
+  std::function<void(dom::El into)> aboutLook = nullptr;
+  // --- lane t: end ---
   /** 2.1.2: "Report a map problem" in the pause menu (null: not offered) */
   std::function<void()> onMapReport = nullptr;
   std::vector<Lane*> routeLanes;

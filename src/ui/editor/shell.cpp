@@ -170,6 +170,7 @@ Shell::Shell(ShellHost host_) : host(std::move(host_)) {
   c.on("wheel", [this, live](dom::Event& e) {
     if (!*live || !on) return;
     e.preventDefault();
+    if (lockView) return;  // (2.6, lane t)
     view.zoom(std::exp(e.deltaY * 0.0012));
   });
   signs = std::make_unique<SignUi>(*this);
@@ -799,12 +800,12 @@ void Shell::pointerMove(dom::Event& e) {
     } else if (dragged && things->draws() && !d.mouseOther) {
       // (lane B: the finger draws a box, a lasso, a wood's outline)
       things->dragTo(d.x0, d.y0, e.clientX, e.clientY);
-    } else if (dragged) {
+    } else if (dragged && !lockView) {  // (2.6, lane t: the view is locked in Quick look)
       // (the other mouse button moves the place looked at, as two fingers do)
       if (d.mouseOther) view.pan(dx, dy);
       else view.drag(dx, dy, r.width / r.height);
     }
-  } else if (downs.size() == 2) {
+  } else if (downs.size() == 2 && !lockView) {
     // two fingers: the picture goes with their middle, and their distance zooms
     const Down* other = nullptr;
     for (const auto& entry : downs)

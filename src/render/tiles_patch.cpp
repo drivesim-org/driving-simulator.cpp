@@ -6,6 +6,7 @@
  */
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <initializer_list>
 #include <map>
 
@@ -16,6 +17,7 @@
 #include "render/terrainedit.h"
 #include "render/tiles.h"
 #include "world/cover.h"
+#include "world/grid.h"
 
 namespace fs {
 
@@ -647,6 +649,178 @@ void TileManager::surface(LoadedTile& tile) {
   for (const auto& [asset, o] : out)
     if (!o.idx.empty()) overlay(tile.key, "skin:" + asset + "#s", o.pos, o.idx, o.uv);
   if (state.triangles > 0 || !state.before.empty()) surfaced_[tile.key] = std::move(state);
+}
+
+// --- 2.6 lane t: the Poly Haven look of the tiles' own materials ---
+
+namespace {
+
+std::string num(double v) {
+  char s[32];
+  std::snprintf(s, sizeof s, "%.6f", v);
+  return s;
+}
+
+/** pictures per metre, such that a whole number of pictures lies on a tile's side: the tiles' own corners (exact, small numbers) can be the uv, and the picture runs on across their rims */
+double perMetre(double metres) { return std::max(1.0, std::round(TILE / std::max(0.05, metres))) / TILE; }
+
+const char* const LOOK_VARYING = "varying vec2 vFsPhLocal;\n";
+const char* const LOOK_VERTEX = "vFsPhLocal = ( modelMatrix * vec4( position, 0.0 ) ).xz;\n";
+/** a texture's detail: its colour over its mean (its smallest copy) – 1 on average, and 1 far away */
+const char* const LOOK_DETAIL = "vec3 fsPhDetail( sampler2D t, vec2 uv ) { return texture2D( t, uv ).rgb / max( textureLod( t, uv, 12.0 ).rgb, vec3( 0.03 ) ); }\n";
+
+/** "the material is one of these" for a flat float */
+std::string matIs(uint32_t mats) {
+  std::string c;
+  for (int m = 0; m < 32; m++)
+    if ((mats >> m) & 1u) c += (c.empty() ? "" : " || ") + std::string("abs( m - ") + std::to_string(m) + ".0 ) < 0.5";
+  return c.empty() ? "false" : c;
+}
+
+}  // namespace
+
+std::string TileManager::lookShader(const TileLook& look, const std::string& kind) {
+  std::string code;
+  if (kind == "ground") {
+    std::string colours, normals;
+    for (size_t i = 0; i < look.ground.size(); i++) {
+      const TileLook::Ground& g = look.ground[i];
+      if (!g.on() || g.mats == 0) continue;
+      const std::string n = std::to_string(i), uv = "uv * " + num(perMetre(g.metres));
+      code += "uniform sampler2D fsPhC" + n + ";\n";
+      colours += "\tif ( " + matIs(g.mats) + " ) return texture2D( fsPhC" + n + ", " + uv + " ).rgb;\n";
+      if (g.normal) {
+        code += "uniform sampler2D fsPhN" + n + ";\n";
+        normals += "\tif ( " + matIs(g.mats) + " ) { vec3 t = texture2D( fsPhN" + n + ", " + uv + " ).xyz * 2.0 - 1.0; return normalize( n + ( viewMatrix * vec4( t.x, 0.0, t.y, 0.0 ) ).xyz * 0.7 ); }\n";
+      }
+    }
+    if (colours.empty()) return "";
+    code = std::string(LOOK_VARYING) + code;
+    code += "vec3 fsPhGround( vec3 stock, float m, vec2 uv ) {\n" + colours + "\treturn stock;\n}\n";
+    code += "vec3 fsPhGroundNormal( vec3 n, float m, vec2 uv ) {\n" + normals + "\treturn n;\n}\n";
+    return code;
+  }
+  if (kind == "terrain") {
+    const TileLook::Slot& grass = look.grass.on() ? look.grass : look.soil;
+    const TileLook::Slot& soil = look.soil.on() ? look.soil : look.grass;
+    if (!grass.on()) return "";
+    code = std::string(LOOK_VARYING) + "uniform sampler2D fsPhGrass;\nuniform sampler2D fsPhSoil;\n" + LOOK_DETAIL;
+    code += "vec3 fsPhTerrain( vec3 c, vec2 uv ) {\n"
+            "\tfloat green = clamp( ( c.g - max( c.r, c.b ) ) * 10.0, 0.0, 1.0 );\n"
+            "\tvec3 d = mix( fsPhDetail( fsPhSoil, uv * " + num(perMetre(soil.metres)) + " ), fsPhDetail( fsPhGrass, uv * " + num(perMetre(grass.metres)) + " ), green );\n"
+            "\treturn c * mix( vec3( 1.0 ), d, 0.85 );\n}\n";
+    return code;
+  }
+  if (kind == "building") {
+    const auto slot = [&](const TileLook::Slot& s, const char* name, const std::string& when, double strength) {
+      if (!s.on()) return std::string();
+      code += std::string("uniform sampler2D ") + name + ";\n";
+      return "\tif ( " + when + " ) return c * mix( vec3( 1.0 ), fsPhDetail( " + name + ", uvd.xy * " + num(1 / std::max(0.05, s.metres)) + " ), " + num(strength) + " );\n";
+    };
+    std::string body;
+    body += slot(look.roofMetal, "fsPhRoofMetal", "style > 9.5", 0.8);
+    body += slot(look.roofFlat, "fsPhRoofFlat", "style > 8.5 && style <= 9.5", 0.8);
+    body += slot(look.roofTiles, "fsPhRoofTiles", "style > 7.5 && style <= 8.5", 0.9);
+    body += slot(look.brick, "fsPhBrick", "style > 5.5 && style < 6.5", 0.6);
+    body += slot(look.concrete, "fsPhConcrete", "style > 1.5 && style < 4.5", 0.8);
+    body += slot(look.plaster, "fsPhPlaster", "style < 7.5", 0.8);
+    if (body.empty()) return "";
+    return code + LOOK_DETAIL + "vec3 fsPhWall( vec3 c, float style, vec4 uvd ) {\n" + body + "\treturn c;\n}\n";
+  }
+  return "";
+}
+
+void TileManager::lookOn(const MaterialPtr& material, int kind) {
+  if (!material) return;
+  auto it = std::find_if(looked_.begin(), looked_.end(), [&](const Looked& l) { return l.material.lock() == material; });
+  const std::string key = look_ ? look_->key : std::string();
+  if (it != looked_.end()) {
+    // (its shader is still ours and of this look: nothing to do; somebody gave it another: that is what it has from now on)
+    if (material->patch == it->mine && it->key == key) return;
+    if (material->patch != it->mine) it->base = material->patch;
+  } else {
+    if (!look_) return;
+    Looked l;
+    l.material = material;
+    l.base = material->patch;
+    l.kind = kind;
+    looked_.push_back(std::move(l));
+    it = looked_.end() - 1;
+  }
+  it->key = key;
+  it->mine = nullptr;
+  const std::string name = kind == 0 ? "ground" : kind == 1 ? "terrain" : "building";
+  const std::string code = look_ && it->base ? lookShader(*look_, name) : std::string();
+  if (code.empty()) {
+    // (off, or nothing of this kind is here: as it was)
+    if (material->patch != it->base) {
+      material->patch = it->base;
+      material->needsUpdate();
+    }
+    it->mine = it->base;
+    return;
+  }
+  auto mine = std::make_shared<ShaderPatch>(*it->base);
+  mine->key = it->base->key + "|fsph:" + name + ":" + key;
+  const TileLook& look = *look_;
+  if (kind == 0) {
+    mine->replaceText(ShaderPatch::Vertex, "flat varying float vFsMat;", std::string("flat varying float vFsMat;\n") + LOOK_VARYING);
+    mine->after(ShaderPatch::Vertex, "begin_vertex", LOOK_VERTEX);
+    mine->replaceText(ShaderPatch::Fragment, "void main() {", code + "void main() {");
+    mine->replaceText(ShaderPatch::Fragment, "diffuseColor.rgb = fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition));",
+                      "diffuseColor.rgb = fsPhGround( fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition)), vFsMat, vFsPhLocal );");
+    mine->after(ShaderPatch::Fragment, "normal_fragment_maps", "normal = fsPhGroundNormal( normal, vFsMat, vFsPhLocal );\n");
+    for (size_t i = 0; i < look.ground.size(); i++) {
+      if (!look.ground[i].on() || look.ground[i].mats == 0) continue;
+      mine->uniform("fsPhC" + std::to_string(i), uniform(look.ground[i].colour));
+      if (look.ground[i].normal) mine->uniform("fsPhN" + std::to_string(i), uniform(look.ground[i].normal));
+    }
+  } else if (kind == 1) {
+    mine->replaceText(ShaderPatch::Vertex, "varying vec3 vFsWorld;", std::string("varying vec3 vFsWorld;\n") + LOOK_VARYING);
+    mine->after(ShaderPatch::Vertex, "begin_vertex", LOOK_VERTEX);
+    mine->replaceText(ShaderPatch::Fragment, "void main() {", code + "void main() {");
+    mine->replaceText(ShaderPatch::Fragment, "  diffuseColor *= vec4(fsCoverRGB, 1.0);", "  diffuseColor *= vec4(fsCoverRGB, 1.0);\n  diffuseColor.rgb = fsPhTerrain( diffuseColor.rgb, vFsPhLocal );");
+    mine->uniform("fsPhGrass", uniform((look.grass.on() ? look.grass : look.soil).colour));
+    mine->uniform("fsPhSoil", uniform((look.soil.on() ? look.soil : look.grass).colour));
+  } else {
+    mine->replaceText(ShaderPatch::Fragment, "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {", code + "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {");
+    mine->replaceText(ShaderPatch::Fragment, "  vec3 c = base + grain;", "  vec3 c = fsPhWall( base + grain, style, uvd );");
+    const std::pair<const char*, const TileLook::Slot*> slots[] = {{"fsPhRoofMetal", &look.roofMetal}, {"fsPhRoofFlat", &look.roofFlat}, {"fsPhRoofTiles", &look.roofTiles}, {"fsPhBrick", &look.brick}, {"fsPhConcrete", &look.concrete}, {"fsPhPlaster", &look.plaster}};
+    for (const auto& [name2, slot] : slots)
+      if (slot->on()) mine->uniform(name2, uniform(slot->colour));
+  }
+  it->mine = mine;
+  material->patch = mine;
+  material->needsUpdate();
+}
+
+void TileManager::setLook(std::shared_ptr<const TileLook> look) {
+  look_ = std::move(look);
+  lookFollow();
+}
+
+void TileManager::lookFollow() {
+  if (!look_ && looked_.empty()) return;
+  std::erase_if(looked_, [](const Looked& l) { return l.material.expired(); });
+  lookOn(groundMat_, 0);
+  lookOn(bldgMat_, 2);
+  for (auto& [key, tile] : tiles)
+    for (const ObjectPtr& child : tile->group->children) {
+      const std::shared_ptr<LOD> lod = std::dynamic_pointer_cast<LOD>(child);
+      if (!lod || lod->levels.empty()) continue;
+      if (const std::shared_ptr<Mesh> mesh = std::dynamic_pointer_cast<Mesh>(lod->levels[0].object)) lookOn(mesh->material, 1);
+      break;
+    }
+  if (!look_) looked_.clear();
+}
+
+size_t TileManager::looked() const {
+  size_t n = 0;
+  for (const Looked& l : looked_) {
+    const MaterialPtr m = l.material.lock();
+    n += m && m->patch == l.mine && l.mine != l.base ? 1 : 0;
+  }
+  return n;
 }
 
 // --- lane t: end ---

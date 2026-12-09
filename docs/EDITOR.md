@@ -1484,9 +1484,10 @@ assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/ass
   surface tool (below); an **HDRI** becomes the sky of the editing session.  Any other http(s) address that ends in
   `.glb`, `.gltf`, `.png`, `.jpg`, `.jpeg` or `.webp` is fetched as a file (a `.gltf` with the buffers and pictures
   beside it at the same address, packed into one `.glb`); its licence is asked, the address is its source.  A server
-  that does not let the page read it (no CORS) is said so, with "download it and use Import a file".  *Not built:*
-  the clipboard offered by itself when it holds a link – the game has no way to read the clipboard (only to write
-  it); pasting into the field is the way.
+  that does not let the page read it (no CORS) is said so, with "download it and use Import a file".  Beside the
+  field is **Paste**: the clipboard's text is put into the field and opened (`plat::pasteText` – the browser's
+  `navigator.clipboard.readText`, which may ask the player first; the apps: the system's clipboard through SDL); a
+  browser that does not let a page read the clipboard says so, and pasting into the field works everywhere.
 - **A picture on any surface** (request 5).  *Deviation from the plan:* the picture is **not a member `tex` of each
   kind of record** but **an area with the rule `tex`** – `{"a": asset, "m": metres one picture covers, "r": its turn
   in degrees, "on": which surfaces, "of": what it was made for, "l": the line it runs along}` – so one mechanism
@@ -1543,42 +1544,57 @@ assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/ass
   import sheet says so, as before).
 - **Quick look** (request 16, added 2026-12-09: "camera stays on its place, and I just quickly change textures of
   background objects"; `SurfaceUi::dressBar`, test `editor_look_test`).  More → **Quick look** switches a mode on in
-  which nothing but the look is edited: the camera is left alone (a tap never moves it), the player taps one thing
-  after another, and a bar at the screen's edge shows for what was tapped (a) what of it can be dressed – a house:
-  walls, roof; a road: carriageway, pavements, kerbs, verges; a junction; an area: its ground; a tree or a thing:
-  its model – and (b) a strip of choices, thumbnails of 64 px: the last used, the library's own, the player's
-  Poly Haven favourites, and what Poly Haven has for that kind of surface (asked once per kind: "asphalt",
-  "pavement", "concrete", "grass", "wall", "roof", "ground"; "tree", "bench", "lamp" … for models).  **One tap on a
-  choice puts it on** – one of Poly Haven's is fetched at 1k, kept with its licence and put on –, "Undo" takes the
-  last one back, the next tap on the picture goes on.  **"The same for …"** spreads the last choice: the whole
-  street of a road, the houses within 80 m, every thing of that kind in the loaded tiles.  It writes what the
-  Surface box writes (an area's `tex`, a building's `wt` / `rt` through lane B's functions, an object's `a`); a tree
-  that gets a model is a tree deleted and a thing of kind `model` put where it stood (two steps, undone together
-  by the bar's Undo).  *Not built:* a lock that keeps the camera from being dragged while the mode is on (taps do
-  not move it; a drag still does); "all houses of this kind in view" by their style – it is "the houses nearby";
-  a wall of a house by itself (lane B's record has one picture for all walls until request 11 is merged).
-- **The Poly Haven look** (request 17, added 2026-12-09: "all textures come from polyhaven, where possible";
-  `editor/tools/look`, tests `editor_look_test`, `game_look_realmap_test`).  One switch – More → Assets → Limits →
-  "Draw the ground with Poly Haven's textures" – kept on the device and in force **in the whole game, while driving
-  too**.  A table in the code (`lookTable`) names, per material of the ground's mesh, a texture of Poly Haven: asphalt
-  → Asphalt 02, old asphalt → Asphalt 04, concrete and kerbs → Concrete Floor 02, paving and bays → Pavement 02,
-  setts → Cobblestone Floor 08, pavements and cycle tracks → Concrete Pavement, gravel → Rocky Trail, dirt and paths
-  → Forest Ground 01, verges → Leafy Grass (their authors are listed under the switch; all CC0).  The textures are
-  **not in the repository and not in any map**: switching the look on fetches those that are missing (1k JPEGs: about
-  8 MB of colour maps, about 23 MB with the normal and ARM maps – said beside the switch before anything is
-  fetched), with the progress shown; they are kept in the device's asset library like any import, under the limits
-  for imported files, so afterwards the look works **without the network**.  Drawn by the mechanism of pictures on
-  surfaces, without an outline (`SurfacePicture::everywhere`): in every tile the triangles of a material go out of
-  the ground's mesh into the mesh of its texture, laid in the texture's real size from the map's origin (the same
-  picture across the tiles' rims); a picture a patch puts on a surface lies over the look's.  **Fallback:** a
-  material whose texture is not here – not fetched yet, a download that failed, over a limit – is drawn as the game
-  draws it; "Download the missing textures" tries again.  **What stays stock** (said in the panel): the terrain
-  (grass, fields, forest floor), buildings' walls and roofs, trees and street furniture, vehicles, paint – and on
-  the look's surfaces the game's own wetness, snow and tyre marks of the stock ground material are not drawn.
-  *Not built of the request's brief:* a switch in the game's own Settings screen and the credits in its About (the
-  switch and the credits are in the editor's panel), brick / plaster / roof / bark for stock buildings and trees
-  (their shaders draw windows and leaves themselves – Quick look puts a Poly Haven picture on single houses),
-  Poly Haven models in place of stock trees and furniture, 2k on desktops.
+  which nothing but the look is edited.  **The camera is held**: while the mode is on no drag, pinch or wheel moves
+  the view (`Shell::lockView`) – the bar says so and has "Unlock camera" / "Hold the camera"; leaving the mode
+  frees it.  The player taps one thing after another, and a bar at the screen's edge shows for what was tapped (a)
+  what of it can be dressed – a house: walls, roof; a road: carriageway, pavements, kerbs, verges; a junction; an
+  area: its ground; a tree or a thing: its model – and (b) a strip of choices, thumbnails of 64 px: the last used,
+  the library's own, the player's Poly Haven favourites, and what Poly Haven has for that kind of surface (asked
+  once per kind: "asphalt", "pavement", "concrete", "grass", "wall", "roof", "ground"; "tree", "bench", "lamp" … for
+  models).  **One tap on a choice puts it on** – one of Poly Haven's is fetched at 1k, kept with its licence and put
+  on; a model from the strip takes the place of a thing's own shape, and of a tree –, "Undo" takes the last one
+  back, the next tap on the picture goes on.  **"The same for …"** spreads the last choice: the whole street of a
+  road; **all houses like this** – for the walls those with the same kind of wall the map says (house, commercial,
+  public, brick …), for the roof those with the same form and covering, within 300 m; every thing of that kind in
+  the loaded tiles.  It writes what the Surface box writes (an area's `tex`, a building's `wt` / `rt` through lane
+  B's functions, an object's `a`); a tree that gets a model is a tree deleted and a thing of kind `model` put where
+  it stood (two steps, undone together by the bar's Undo).  What Quick look puts on a house or a road lies over the
+  Poly Haven look.  *Not built:* a wall of a house by itself (lane B's record has one picture for all walls until
+  its per-wall materials are merged – the bar's parts are then to grow by them).
+- **The Poly Haven look** (request 17, added 2026-12-09: "all textures come from polyhaven, where possible, so that
+  the game will already look like modern graphics game"; `editor/tools/look`, `render/tiles_patch.cpp` `setLook`,
+  tests `editor_look_test`, `game_look_realmap_test`).  One switch – in the game's **Settings → graphics** and in
+  More → Assets → Limits – kept on the device and in force in the whole game, while driving too.
+  **The table is a data file**, `web/data/polyhaven-look.json` (the same text is built into the game for when it
+  cannot be fetched): per stock material the name of a texture at polyhaven.com – the ground's fourteen materials
+  (asphalt, old asphalt, concrete, kerb, paving, bay, sett, sidewalk, cycle track, gravel, dirt, path, verge,
+  grass), the terrain (`grass`, `soil`), the buildings by the kind of wall and roof the map says (`brick`,
+  `plaster`, `concrete`; `roofTiles`, `roofFlat`, `roofMetal`) – and per texture its title, authors, the metres a
+  picture covers and its bytes.  Whoever runs a site changes single entries there (another texture's name, added
+  under `textures`); an entry that names a texture not listed, or a file that is no table, leaves the built-in one
+  in force (said in the console).
+  **How it is drawn:** not with meshes made anew – the tiles' own materials keep their shaders (so the **seasons,
+  the wet road, snow and tyre marks are drawn as before**), and only the colour they start from is the texture's:
+  the ground's materials take the texture's colour per material id (three of them – asphalt, pavements, paving –
+  their normal map too where the detailed materials are on), the terrain's cover colours take the *detail* of the
+  grass's or the soil's texture (its colour over its mean; green ground the grass's, the rest the soil's), walls
+  and roofs take the detail of their kind's texture over their own colour – so a field stays a field and a yellow
+  house stays yellow, with the photographed grain.  The pictures are laid in the tile's own coordinates with a
+  whole number of pictures on a tile's side (no jitter far from the map's origin, no seam at the tiles' rims).  A
+  shader the season or the water gives a material later gets the look again (`lookFollow`, every frame).
+  **Download:** nothing is in the repository or in a map; switching on fetches what is missing – **1k on a phone,
+  2k on a desktop, 4k if chosen** (a texture a limit for imported files refuses at that size is taken at 1k) –
+  about 11 MB at 1k and 45 MB at 2k, said beside the switch before anything is fetched, with the progress; kept in
+  the device's asset library like any import, so afterwards the look works **without the network**.  **Fallback
+  per material:** a material whose texture is not here is drawn exactly as the game draws it (the shader has no
+  branch for it).  **Credits:** every texture with its authors under the switch and in the game's **About**
+  ("Poly Haven", CC0).  A picture a patch or Quick look puts on a surface lies over the look.
+  **What still stays stock:** trees and street furniture (Poly Haven's tree models have tens to hundreds of
+  thousands of triangles each; the game draws thousands of trees as instances of a few hundred triangles – a
+  replacement needs simplified models nobody has made yet, so none is offered rather than one that stalls a
+  phone), vehicles, people, paint and signs, the far view beyond the tiles, buildings when the graphics setting
+  "facades" is off, and roughness / shine on the look's surfaces (their shaders are the game's diffuse ones – the
+  detailed maps are drawn on pictures put on single surfaces and on models).
 - **Tests do not reach polyhaven.com**: `tests/fixtures/polyhaven` holds answers of their API recorded once (their
   data, CC0) and cut down; the bytes served under the recorded download addresses are the tests' own fixtures.
 
@@ -2917,7 +2933,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-450 rows, 40 open.
+451 rows, 40 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3369,8 +3385,9 @@ stay when 2.6.0 is released.
 | assets.cpp | act=ph-favs, act=ph-used, act=ph-fav, act=ph-cats, act=ph-cat, act=ph-sort-popular\|new\|name, act=ph-res-1k\|2k\|4k, act=ph-prev, act=ph-next | device / view (favourites, the page shown, the resolution of the next import) | the editor's screen ; tools/polyhaven.cpp polyBrowse, polyCategories, polyImportSet (res) | the device (favourites) | n/a | – |
 | assets.cpp | act=ph-all (import all shown) | device (asset library) | ui/assets.cpp importAll | the device | n/a | – |
 | assets.cpp | act=pickThis, act=surface (a picture's card) | as surface.cpp's rows (the picture goes to who asked / to the surface tool) | ui/surface.cpp put, tools/surface.cpp setSurface | as surface.cpp's rows | as surface.cpp's rows | – |
-| assets.cpp | act=look (the Poly Haven look), act=look-fetch | device (the switch; the look's textures kept in the asset library) | tools/look.cpp lookPictures -&gt; game_editor.cpp:Game::editorFrame -&gt; render/tiles_patch.cpp setSurfaces (a material's triangles out of the ground's mesh, drawn with its texture; a material whose texture is not here: the stock one) | same (the switch and the library are the device's; editorFrame runs in the drive) | n/a (the look is the device's, never the map's) | – |
-| surface.cpp | Quick look (More): act=dress-part, dress-use, dress-get, dress-all, dress-undo, dress-off | as the Surface rows: area rule.tex (a road, a junction, an area) / set building.wt, rt / set object.a / a tree: del tree + add object {k:model,a} | tools/surface.cpp setSurface ; tools/asset_place.cpp setBuildingPicture, setModel, placeModel -&gt; their rows | as their rows | as their rows | – |
+| assets.cpp | act=look (the Poly Haven look), act=look-fetch, act=look-res-1k\|2k\|4k; the same switch among the game's graphics settings (ui/hud_settings.cpp settingsLook) | device (the switch, the resolution; the look's textures kept in the asset library) | tools/look.cpp lookSpec -&gt; game_editor.cpp:Game::editorFrame -&gt; render/tiles_patch.cpp TileManager::setLook / lookFollow (the ground's, terrain's and buildings' own shaders take the textures' colours; a material whose texture is not here: as the game draws it) | same (the switch and the library are the device's; editorFrame runs in the drive) | n/a (the look is the device's, never the map's) | – |
+| assets.cpp | act=link-paste | device (the clipboard's text into the link field) | platform plat::pasteText -&gt; ui/assets.cpp pasteLink -&gt; openLink | the device | n/a | – |
+| surface.cpp | Quick look (More): act=dress-part, dress-use, dress-get, dress-all, dress-undo, dress-off; act=dress-lock (the view held: ui/shell.cpp lockView) | as the Surface rows: area rule.tex (a road, a junction, an area) / set building.wt, rt / set object.a / a tree: del tree + add object {k:model,a} | tools/surface.cpp setSurface ; tools/asset_place.cpp setBuildingPicture, setModel, placeModel -&gt; their rows | as their rows | as their rows | – |
 <!-- audit:end -->
 
 ---------------------------------------------------------------------------------------------------------------------

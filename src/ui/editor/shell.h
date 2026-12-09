@@ -173,6 +173,9 @@ class Shell {
  private:
   const ShellHost host;
   bool on = false;
+  // --- 2.6 lane t --- (Quick look: the camera stays – no drag, pinch or wheel moves the view while this is set)
+  bool lockView = false;
+  // --- lane t: end ---
   /** which panel is open: '' | 'add' | 'layers' | 'changes' | 'more' | 'select' | 'list' */
   std::string open_;
   /** (v24-fix3) a panel folded away while the sheet of what was chosen from it is open ('' none), and what was

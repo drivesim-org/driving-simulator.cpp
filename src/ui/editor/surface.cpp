@@ -7,6 +7,7 @@
 #include "core/js.h"
 #include "editor/tools/asset.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/building.h"
 #include "editor/tools/object.h"
 #include "patch/arearules.h"
 #include "render/skinmat.h"
@@ -207,8 +208,15 @@ inline constexpr const char* RECENT_KEY = "fahrsim2.editor.dress.recent";
 
 }  // namespace
 
+void SurfaceUi::setDressLock(bool locked) {
+  dressLock = locked;
+  if (host.lockView) host.lockView(dress && dressLock);
+  again();
+}
+
 void SurfaceUi::setDress(bool on) {
   dress = on;
+  if (host.lockView) host.lockView(on && dressLock);
   dressStatus.clear();
   dressSteps = 0;
   if (on) cancel();
@@ -302,18 +310,24 @@ int SurfaceUi::dressAll(const Thing& thing, const std::string& part, const std::
     ed.selectConnected(true);
     like = ed.all();
   } else if (thing.kind == "building") {
-    // the houses within 80 m
+    // the houses like it: the same kind of wall (for the walls) or of roof (for the roof), within 300 m
+    ed.select(thing);
+    const std::optional<BuildingSpec> mine = buildingNow(ed);
     const PickWorld w = ed.world();
-    if (w.tiles)
+    if (w.tiles && mine)
       for (const auto& [key, tile] : w.tiles->tiles)
-        for (size_t i = 0; i < buildingCount(*tile) && like.size() < 200; i++) {
+        for (size_t i = 0; i < buildingCount(*tile) && like.size() < 300; i++) {
           double mx = 0, mz = 0;
           const std::vector<double> ring = buildingRing(*tile, i);
           if (ring.size() < 6) continue;
           patch::ringMiddle(ring, mx, mz);
-          if (std::hypot(mx - thing.x, mz - thing.z) > 80) continue;
+          if (std::hypot(mx - thing.x, mz - thing.z) > 300) continue;
           Thing t = buildingThing(*tile, i, mx, thing.y, mz);
-          if (t.editable()) like.push_back(std::move(t));
+          if (!t.editable()) continue;
+          ed.select(t);
+          const std::optional<BuildingSpec> its = buildingNow(ed);
+          if (!its || (part == "roof" ? its->roof != mine->roof || its->rs != mine->rs : its->st != mine->st)) continue;
+          like.push_back(std::move(t));
         }
   } else {
     like = thingsLike(ed.world(), thing);
@@ -404,11 +418,14 @@ void SurfaceUi::dressBar(const dom::El& into) {
   });
   undo.dataset("act", "dress-undo");
   undo.disabled(dressSteps <= 0);
+  const dom::El lock = iconButton(std::string("ed-step") + (dressLock ? " on" : ""), "viewTop", "", t(dressLock ? "ed.t26.dress.unlock" : "ed.t26.dress.lock"), [this] { setDressLock(!dressLock); });
+  lock.dataset("act", "dress-lock");
   const dom::El off = iconButton("ed-step", "close", "", t("ed.t26.dress.off"), [this] { setDress(false); });
   off.dataset("act", "dress-off");
-  head.append(undo, off);
+  head.append(undo, lock, off);
   bar.append(head);
   if (!dressStatus.empty()) bar.append(el("p", "ed-muted ed-t26-dress-status", dressStatus));
+  if (dressLock) bar.append(el("p", "ed-muted ed-t26-dress-status", t("ed.t26.dress.locked")));
   if (parts.empty()) {
     into.append(bar);
     return;

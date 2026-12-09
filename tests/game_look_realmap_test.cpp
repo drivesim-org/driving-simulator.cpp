@@ -3,12 +3,13 @@
  * 2.6 (lane t, request 17) in the game on the real map: the Poly Haven look while driving.
  *
  * The textures are put into the device's library as the look's download leaves them (pictures made here, under the
- * names of the table's rows – no test reaches polyhaven.com) – all but the pavements'.  The game is started and
- * driven, the editor never opened.  Switched **on**: in every loaded tile no triangle of asphalt is left in the
- * ground's mesh – they are drawn in the mesh of the asphalt's texture, as many as went, with the detailed material –,
- * while the pavements, whose texture is missing, are **drawn as before** (the stock material: the fallback).  A tile
- * that comes later gets the look too.  Switched **off**: the ground is the game's own again, triangle for triangle.
- * Pictures of it go into `out/` (CI's artifact `realmap-logs-N`).
+ * names of the table's textures – no test reaches polyhaven.com) – all but the pavements'.  The game is started and
+ * driven, the editor never opened.  Switched **on**: the ground's, the buildings' and every loaded tile's terrain
+ * material draw with the textures – the same meshes, the game's own shaders (season, wet, snow) with another colour:
+ * the ground's shader has the asphalt's texture for the asphalt and **none for the pavements, whose texture is
+ * missing: they are drawn as before** (the fallback, per material) –, and the picture on the screen is another (the
+ * road under the car takes the colour of the asphalt's texture).  Switched **off**: the materials and the picture
+ * are the game's own again.  Pictures of it go into `out/` (CI's artifact `realmap-logs-N`).
  *
  * The map is not part of the repository: without it (the original's public/map) the test is skipped.
  */
@@ -20,8 +21,11 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "editor/editor.h"
+#include "engine/renderer.h"
+#include "engine/shaders.h"
 #include "editor/tools/look.h"
 #include "game/game.h"
 #include "patch/assets.h"
@@ -86,31 +90,45 @@ std::string keep(const std::string& slug, const std::string& role, const Bytes& 
   return kept ? kept->id : std::string();
 }
 
-/** what is drawn of the ground in the loaded tiles: the triangles of each material still in the ground's meshes, and those of each picture's meshes */
-struct Drawn {
-  std::map<int, size_t> stock;
-  std::map<std::string, size_t> pictures;
-  size_t detailed = 0;
-  size_t tiles = 0;
-};
-Drawn drawn(TileManager& tiles) {
-  Drawn d;
-  for (auto& [key, tile] : tiles.tiles) {
-    d.tiles++;
+/** the mean colour of a part of the picture on the screen (x0 … x1, y0 … y1 as shares of it, y from the top) */
+std::array<double, 3> meanColour(Renderer& r, double x0, double x1, double y0, double y1) {
+  const int W = 800, H = 450;
+  std::vector<uint8_t> px(static_cast<size_t>(W * H * 4));
+  r.readPixels(0, 0, W, H, px.data());
+  std::array<double, 3> sum{0, 0, 0};
+  int n = 0;
+  for (int y = static_cast<int>(y0 * H); y < static_cast<int>(y1 * H); y++)
+    for (int x = static_cast<int>(x0 * W); x < static_cast<int>(x1 * W); x++) {
+      const size_t i = (static_cast<size_t>(H - 1 - y) * W + static_cast<size_t>(x)) * 4;
+      for (size_t k = 0; k < 3; k++) sum[k] += px[i + k];
+      n++;
+    }
+  for (double& v : sum) v /= std::max(1, n);
+  return sum;
+}
+
+/** the material of the ground's mesh of some loaded tile, and how many triangles the ground's meshes have */
+MaterialPtr groundMaterial(TileManager& tiles, size_t& triangles) {
+  MaterialPtr mat;
+  triangles = 0;
+  for (auto& [key, tile] : tiles.tiles)
     for (const ObjectPtr& c : tile->group->children) {
       const auto m = std::dynamic_pointer_cast<Mesh>(c);
-      if (!m || !m->geometry || !m->geometry->index) continue;
-      if (c->name == "ground") {
-        const AttrPtr amat = m->geometry->getAttribute("amat");
-        if (!amat) continue;
-        for (size_t i = 0; i + 2 < m->geometry->index->length(); i += 3) d.stock[static_cast<int>(amat->at(static_cast<size_t>(m->geometry->index->at(i))))]++;
-      } else if (c->name.rfind("skin:", 0) == 0) {
-        d.pictures[c->name.substr(5)] += m->geometry->index->length() / 3;
-        d.detailed += m->material && skinmat::isDetailed(*m->material) ? 1 : 0;
-      }
+      if (!m || c->name != "ground" || !m->geometry || !m->geometry->index) continue;
+      mat = m->material;
+      triangles += m->geometry->index->length() / 3;
     }
-  }
-  return d;
+  return mat;
+}
+
+std::string fragmentOf(const Material& m) {
+  ShaderParams sp;
+  sp.patch = m.patch.get();
+  sp.numDirLights = 1;
+  sp.numHemiLights = 1;
+  std::string vs, fs;
+  buildShader(sp, vs, fs);
+  return fs;
 }
 
 }  // namespace
@@ -138,20 +156,19 @@ int main() {
   skinmat::setDetailed(true);
   const bool shots = std::filesystem::is_directory("out");
 
-  // --- the library as the look's download leaves it: every row's texture with its maps, but the pavements' ---
-  const std::map<std::string, std::array<int, 3>> colours = {{"asphalt_02", {58, 58, 62}},        {"asphalt_04", {84, 82, 80}},        {"concrete_floor_02", {150, 150, 146}}, {"pavement_02", {136, 128, 120}},
-                                                             {"cobblestone_floor_08", {110, 104, 98}}, {"rocky_trail", {140, 124, 100}}, {"forrest_ground_01", {92, 76, 52}},     {"leafy_grass", {70, 110, 50}}};
+  // --- the library as the look's download leaves it: every texture of the table, but the pavements' ---
   int n = 1;
   std::string asphalt;
-  for (const ed::LookEntry& e : ed::lookTable()) {
-    const auto c = colours.find(e.slug);
-    if (c == colours.end()) continue;
-    const std::string nor = keep(e.slug, "nor", pictureNo(n++, 128, 128, 250), e.metres), arm = keep(e.slug, "arm", pictureNo(n++, 255, 200, 0), e.metres);
-    const std::string id = keep(e.slug, "", pictureNo(n++, c->second[0], c->second[1], c->second[2]), e.metres, nor, arm);
-    CHECK(!id.empty() && ed::lookAsset(e) == id, "%s is in the library", e.slug);
-    if (std::string(e.slug) == "asphalt_02") asphalt = id;
+  for (const ed::LookTexture& e : ed::lookTable().textures) {
+    if (e.slug == "concrete_pavement") continue;
+    // (the asphalt's: a strong blue, to be told on the screen; the others greys of their own)
+    const bool isAsphalt = e.slug == "asphalt_02";
+    const std::string nor = ed::lookTable().wantsNormal(e.slug) ? keep(e.slug, "nor", pictureNo(n++, 128, 128, 250), e.metres) : std::string();
+    const std::string id = keep(e.slug, "", isAsphalt ? pictureNo(n++, 30, 60, 200) : pictureNo(n++, 90 + n * 7, 90 + n * 5, 80 + n * 6), e.metres, nor, "");
+    CHECK(!id.empty() && ed::lookAsset(e.slug) == id, "%s is in the library", e.slug.c_str());
+    if (isAsphalt) asphalt = id;
   }
-  CHECK(ed::lookHave() == 8 && !ed::lookOn(), "eight of nine textures here, the look off");
+  CHECK(ed::lookHave() == 12 && !ed::lookOn(), "twelve of thirteen textures here, the look off");
 
   const dom::El canvas = dom::el("canvas");
   const dom::El ui = dom::el("div");
@@ -173,32 +190,42 @@ int main() {
   for (int i = 0; i < 900 && !game.app.tiles->settled(); i++) picture();
   for (int i = 0; i < 60; i++) picture();
 
-  // --- off: the game's own ground ---
-  const Drawn stock = drawn(*game.app.tiles);
-  const size_t asphaltStock = stock.stock.count(GM_ASPHALT) ? stock.stock.at(GM_ASPHALT) : 0, walkStock = stock.stock.count(GM_SIDEWALK) ? stock.stock.at(GM_SIDEWALK) : 0;
-  std::printf("off: %zu tiles; %zu triangles of asphalt, %zu of pavement in the ground's meshes; %zu meshes of pictures\n", stock.tiles, asphaltStock, walkStock, stock.pictures.size());
-  CHECK(asphaltStock > 100 && walkStock > 20 && stock.pictures.empty(), "the stock ground: asphalt and pavements, no picture");
+  // --- off: the game's own materials ---
+  size_t trianglesStock = 0;
+  const MaterialPtr ground = groundMaterial(*game.app.tiles, trianglesStock);
+  CHECK(ground && trianglesStock > 1000 && game.app.tiles->looked() == 0, "the stock ground (%zu triangles), no material wears the look", trianglesStock);
+  if (!ground) return 1;
+  const std::string stockKey = ground->patch ? ground->patch->key : std::string();
+  CHECK(fragmentOf(*ground).find("fsPhGround") == std::string::npos, "its shader is the game's own");
+  // (the road right before the camera, under and round the car)
+  const std::array<double, 3> roadStock = meanColour(game.app.renderer, 0.3, 0.7, 0.8, 0.98);
+  std::printf("off: the road before the camera is %.0f %.0f %.0f\n", roadStock[0], roadStock[1], roadStock[2]);
   if (shots) plat::gl::savePng("out/game_look_realmap_test-0-stock.png", 800, 450);
 
   // --- on ---
   ed::setLookOn(true);
-  for (int i = 0; i < 60; i++) picture();
-  const Drawn look = drawn(*game.app.tiles);
-  const size_t asphaltLeft = look.stock.count(GM_ASPHALT) ? look.stock.at(GM_ASPHALT) : 0, walkLeft = look.stock.count(GM_SIDEWALK) ? look.stock.at(GM_SIDEWALK) : 0;
-  const size_t asphaltDrawn = look.pictures.count(asphalt) ? look.pictures.at(asphalt) : 0;
-  std::printf("on: %zu tiles; %zu triangles of asphalt left in the ground's meshes, %zu drawn with the asphalt's texture; %zu of pavement still stock; %zu textures drawn, %zu meshes detailed\n", look.tiles, asphaltLeft, asphaltDrawn, walkLeft,
-              look.pictures.size(), look.detailed);
-  CHECK(look.tiles == stock.tiles, "the same tiles (%zu, %zu)", look.tiles, stock.tiles);
-  CHECK(asphaltLeft == 0 && asphaltDrawn == asphaltStock, "every triangle of asphalt is drawn with the texture instead of the stock material (%zu of %zu, %zu left)", asphaltDrawn, asphaltStock, asphaltLeft);
-  CHECK(walkLeft == walkStock, "the pavements, whose texture is missing, are drawn as before (%zu of %zu)", walkLeft, walkStock);
-  CHECK(look.pictures.size() >= 3 && look.detailed > 0, "several materials wear their textures, with the detailed material (%zu, %zu)", look.pictures.size(), look.detailed);
+  for (int i = 0; i < 90; i++) picture();
+  size_t trianglesLook = 0;
+  groundMaterial(*game.app.tiles, trianglesLook);
+  const size_t tiles = game.app.tiles->tiles.size();
+  std::printf("on: %zu materials wear the look (%zu tiles); the ground's shader: %s\n", game.app.tiles->looked(), tiles, ground->patch ? ground->patch->key.substr(0, 80).c_str() : "-");
+  CHECK(game.app.tiles->looked() >= 2 + tiles / 2, "the ground's, the buildings' and the tiles' terrain materials wear it (%zu of %zu tiles)", game.app.tiles->looked(), tiles);
+  CHECK(trianglesLook == trianglesStock, "the same meshes – nothing is made anew for it (%zu, %zu)", trianglesLook, trianglesStock);
+  const std::string fs = fragmentOf(*ground);
+  CHECK(ground->patch && ground->patch->key.find("|fsph:ground:") != std::string::npos && ground->patch->key.rfind(stockKey, 0) == 0, "the ground's own shader (with its season and wetness), and the look on it");
+  CHECK(fs.find("if ( abs( m - 0.0 ) < 0.5 ) return texture2D( fsPhC0") != std::string::npos, "the asphalt is drawn with its texture");
+  CHECK(fs.find("abs( m - 7.0 ) < 0.5") == std::string::npos && fs.find("return stock;") != std::string::npos, "the pavements, whose texture is missing, are drawn as before");
+  const std::array<double, 3> roadLook = meanColour(game.app.renderer, 0.3, 0.7, 0.8, 0.98);
+  std::printf("on: the road before the camera is %.0f %.0f %.0f\n", roadLook[0], roadLook[1], roadLook[2]);
+  CHECK(roadLook[2] > roadLook[0] + 25 && roadLook[2] - roadLook[0] > (roadStock[2] - roadStock[0]) + 25, "on the screen: the road has the colour of the asphalt's texture (%.0f %.0f %.0f, stock %.0f %.0f %.0f)", roadLook[0], roadLook[1], roadLook[2], roadStock[0], roadStock[1], roadStock[2]);
   if (shots) plat::gl::savePng("out/game_look_realmap_test-1-look.png", 800, 450);
 
-  // --- off again: triangle for triangle the stock ground ---
+  // --- off again: the game's own materials and picture ---
   ed::setLookOn(false);
-  for (int i = 0; i < 60; i++) picture();
-  const Drawn back = drawn(*game.app.tiles);
-  CHECK(back.pictures.empty() && back.stock == stock.stock, "switched off: the game's own ground again");
+  for (int i = 0; i < 90; i++) picture();
+  const std::array<double, 3> roadBack = meanColour(game.app.renderer, 0.3, 0.7, 0.8, 0.98);
+  CHECK(game.app.tiles->looked() == 0 && ground->patch && ground->patch->key == stockKey, "switched off: the ground's own shader again");
+  CHECK(std::abs(roadBack[0] - roadStock[0]) < 12 && std::abs(roadBack[2] - roadStock[2]) < 12, "and the picture as before (%.0f %.0f %.0f)", roadBack[0], roadBack[1], roadBack[2]);
   if (failures) {
     std::printf("game_look_realmap_test: %d failure(s)\n", failures);
     return 1;

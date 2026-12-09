@@ -75,7 +75,10 @@
 #include "ui/editor/ground.h"  // (lane B, R4)
 #include "ui/editor/assets.h"  // (lane G, B4)
 #include "ui/editor/surface.h"  // (2.6, lane t)
+#include "core/js.h"  // (2.6, lane t)
 #include "editor/tools/look.h"  // (2.6, lane t)
+#include "render/assetmodels.h"  // (2.6, lane t)
+#include "ui/editor/texts.h"  // (2.6, lane t)
 #include "render/skinmat.h"  // (2.6, lane t)
 #include "engine/geometries.h"  // (2.6, lane t: the sky of an HDRI)
 #include "ui/editor/collision.h"
@@ -598,6 +601,9 @@ void Game::enterEditor(double x, double y, double z) {
         };
         sh.assets = more->assets.get();
         sh.phone = [] { return plat::matchMedia("(pointer: coarse)"); };
+        sh.lockView = [this](bool locked) {
+          if (editorShell) editorShell->lockView = locked;
+        };
         more->surface = std::make_shared<ed::SurfaceUi>(std::move(sh));
       }
       // --- lane t: end ---
@@ -1238,6 +1244,7 @@ void Game::leaveEditor(const std::string& saved) {
     if (more->assets) more->assets->cancel();  // (lane G, B4)
     if (more->surface) more->surface->cancel();  // (2.6, lane t)
     if (more->surface) more->surface->dress = false;
+    if (editorShell) editorShell->lockView = false;
     // (2.6, lane t: an HDRI was the sky of the editing session only – the game's own sky again)
     if (more->skyDome) {
       if (app.sky.dome) app.sky.dome->remove(more->skyDome);
@@ -1348,18 +1355,97 @@ void Game::editorFrame() {
   }
   // --- 2.6 lane t --- (the pictures the patches' areas put on the ground's surfaces, whenever the patches changed:
   // in the editor and in a game played with them – render/tiles.h setSurfaces)
-  // (… and under them the Poly Haven look: the ground's stock materials drawn with its textures, where they are here)
-  if (app.tiles && app.patches) {
-    const uint64_t now = app.patches->version * 1000003ull + patch::Assets::get().version;
-    if (app.tiles->surfacesOf != now) {
-      app.tiles->surfacesOf = now;
-      std::vector<patch::SurfacePicture> pictures = ed::lookPictures();
-      for (patch::SurfacePicture& s : patch::surfacePictures(*app.patches)) pictures.push_back(std::move(s));
-      // (the assets' version goes up for many reasons – a small picture made, a licence changed: only another list is news)
-      const auto same = [](const patch::SurfacePicture& a, const patch::SurfacePicture& b) { return a.id == b.id && a.asset == b.asset && a.m == b.m && a.r == b.r && a.mats == b.mats && a.terrain == b.terrain && a.everywhere == b.everywhere && a.ring == b.ring && a.along == b.along; };
-      const std::vector<patch::SurfacePicture>& had = app.tiles->surfaces();
-      if (pictures.size() != had.size() || !std::equal(pictures.begin(), pictures.end(), had.begin(), same)) app.tiles->setSurfaces(std::move(pictures));
+  if (app.tiles && app.patches && app.tiles->surfacesOf != app.patches->version) {
+    app.tiles->surfacesOf = app.patches->version;
+    app.tiles->setSurfaces(patch::surfacePictures(*app.patches));
+  }
+  // (the Poly Haven look – request 17: the tiles' stock materials given the textures that are on the device; its
+  //  table is the site's data/polyhaven-look.json, asked for once; its switch among the graphics settings, its credits in "About")
+  if (app.tiles) {
+    static bool asked = false;
+    if (!asked) {
+      asked = true;
+      ed::lookLoad().detach();
     }
+    const uint64_t now = ed::lookVersion() * 1000003ull + patch::Assets::get().version * 2 + (skinmat::detailed() ? 1 : 0);
+    if (app.tiles->lookOf != now) {
+      app.tiles->lookOf = now;
+      const ed::LookSpec spec = ed::lookSpec(skinmat::detailed());
+      const std::string had = app.tiles->look() ? app.tiles->look()->key : std::string();
+      if (spec.key != had) {
+        if (spec.empty()) app.tiles->setLook(nullptr);
+        else {
+          auto look = std::make_shared<TileLook>();
+          look->key = spec.key;
+          const auto slot = [](const ed::LookSpec::Use& u, TileLook::Slot& into) {
+            into.colour = AssetModels::get().texture(u.asset);
+            into.metres = u.metres;
+          };
+          for (const ed::LookSpec::Use& u : spec.ground) {
+            TileLook::Ground g;
+            slot(u, g);
+            g.mats = u.mats;
+            if (!u.normal.empty()) g.normal = AssetModels::get().map(u.normal);
+            look->ground.push_back(std::move(g));
+          }
+          const auto named = [&](const std::map<std::string, ed::LookSpec::Use>& from, const char* name, TileLook::Slot& into) {
+            const auto it = from.find(name);
+            if (it != from.end()) slot(it->second, into);
+          };
+          named(spec.terrain, "grass", look->grass);
+          named(spec.terrain, "soil", look->soil);
+          named(spec.buildings, "brick", look->brick);
+          named(spec.buildings, "plaster", look->plaster);
+          named(spec.buildings, "concrete", look->concrete);
+          named(spec.buildings, "roofTiles", look->roofTiles);
+          named(spec.buildings, "roofFlat", look->roofFlat);
+          named(spec.buildings, "roofMetal", look->roofMetal);
+          app.tiles->setLook(std::move(look));
+        }
+      }
+    }
+    app.tiles->lookFollow();
+  }
+  if (hud && !hud->settingsLook) {
+    hud->settingsLook = [this](dom::El into) {
+      const std::string lang = settings.lang;
+      ed::loadTexts(lang).detach();
+      const bool phone = plat::matchMedia("(pointer: coarse)");
+      const dom::El row = dom::el("div", "row");
+      const dom::El box = dom::el("input");
+      box.type("checkbox");
+      box.checked(ed::lookOn());
+      const dom::El label = dom::el("label", "", ed::text("ed.t26.look.toggle", lang));
+      label.style("minWidth", "0");
+      label.style("flex", "1");
+      const dom::El note = dom::el("p", "hint");
+      const auto say = [note, lang, phone] {
+        const size_t have = ed::lookHave(), total = ed::lookTable().textures.size();
+        note.textContent(have >= total ? ed::text("ed.t26.look.here", lang, {{"total", static_cast<double>(total)}})
+                                       : ed::text(ed::lookOn() ? "ed.t26.look.missing" : "ed.t26.look.size", lang,
+                                                  {{"size", jsNumberText(std::round(ed::lookMissingBytes(ed::lookRes(phone), skinmat::detailed()) / (1 << 20) * 10) / 10) + " MB"}, {"have", static_cast<double>(have)}, {"total", static_cast<double>(total)}}));
+      };
+      say();
+      box.onchange([box, say, phone] {
+        ed::setLookOn(box.checked());
+        say();
+        if (!box.checked() || ed::lookHave() >= ed::lookTable().textures.size()) return;
+        // (what is missing is fetched now; the line under the switch counts along)
+        [](std::function<void()> told, bool onPhone) -> Task<void> {
+          co_await ed::lookFetch(onPhone, skinmat::detailed(), [told](size_t, size_t, const std::string&) { told(); });
+          told();
+        }(say, phone).detach();
+      });
+      row.append(box, label);
+      into.append(row, note);
+    };
+    hud->aboutLook = [this](dom::El into) {
+      const std::string lang = settings.lang;
+      into.append(dom::el("h2", "", "Poly Haven"), dom::el("p", "", ed::text("ed.t26.look.credit", lang)));
+      const dom::El ul = dom::el("ul", "about-edits-list");
+      for (const std::string& line : ed::lookCredits()) ul.append(dom::el("li", "", line));
+      into.append(ul);
+    };
   }
   // --- lane t: end ---
   if (state == "edit" && editorRun && signals) {
