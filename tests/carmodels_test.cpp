@@ -115,9 +115,9 @@ void bodies() {
       for (const auto& q : at(z)) inside = inside && q[0] >= 0 && q[0] <= m.width / 2 + 1e-9 && q[1] > 0.15 && q[1] <= m.height + 1e-9;
     CHECK(inside, "%s: the body's outline within its measures", m.id.c_str());
     // the lamps and the grille on the faces: inside each face's outline at their top and bottom
-    const CarShape& s = *d->shape;
+    const BodyShape& s = *d->shape;
     const double hw = m.width / 2;
-    const auto onFace = [&](const CarShape::Lamp& l, const std::vector<std::array<double, 2>>& outline, const char* what) {
+    const auto onFace = [&](const BodyShape::Lamp& l, const std::vector<std::array<double, 2>>& outline, const char* what) {
       const double top = outline.back()[1];
       const double outer = l.x * hw + l.w / 2;
       const double room = std::min(halfWidthAt(outline, l.y - l.h / 2), halfWidthAt(outline, l.y + l.h / 2));
@@ -132,9 +132,9 @@ void bodies() {
     onFace(s.tailBlink, sh.tailOutline, "rear indicator");
     onFace(s.reverse, sh.tailOutline, "reversing lamp");
     // the lettering strips below the lamps (they would hide them)
-    for (const CarShape::Lamp* l : {&s.head, &s.blink, &s.grille})
+    for (const BodyShape::Lamp* l : {&s.head, &s.blink, &s.grille})
       CHECK(s.letterFront[1] <= l->y - l->h / 2 + 1e-9, "%s: the front lettering below the lamps", m.id.c_str());
-    for (const CarShape::Lamp* l : {&s.tail, &s.tailBlink, &s.reverse})
+    for (const BodyShape::Lamp* l : {&s.tail, &s.tailBlink, &s.reverse})
       CHECK(s.letterRear[1] <= l->y - l->h / 2 + 1e-9 || s.letterRear[0] >= l->y + l->h / 2 - 1e-9, "%s: the rear lettering clear of the lamps", m.id.c_str());
   }
 }

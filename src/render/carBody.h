@@ -27,7 +27,7 @@ namespace fs {
  * saloon): a CarDims without a shape is built exactly as it was.  The real cars of issue #9 have their own
  * (render/carshapes.h).  Heights in metres above the ground, lengths along the car.
  */
-struct CarShape {
+struct BodyShape {
   /** names the shape (part of the shell cache's key); empty for the default */
   const char* id = "";
   /** belt line (window sills) as a share of the height */
@@ -84,8 +84,8 @@ struct CarDims {
   double frontOverhang = 0;
   /** 0 = hatchback, 1 = estate/van-like long roof, 2 = saloon boot */
   int tail = 0;
-  /** (2.6 lane cars) the body's own shape; null: the default (CarShape{}) */
-  const CarShape* shape = nullptr;
+  /** (2.6 lane cars) the body's own shape; null: the default (BodyShape{}) */
+  const BodyShape* shape = nullptr;
 };
 
 inline const CarDims COMPACT_DIMS = {

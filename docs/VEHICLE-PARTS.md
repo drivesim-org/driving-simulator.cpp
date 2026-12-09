@@ -62,7 +62,7 @@ Measured on the benchmark scene: 36 cars, 300 meshes fewer, the picture the same
 - Add it to `tests/perf_bench_realmap_test.cpp`'s picture comparison if it is drawn in the traffic (merged against
   not merged: no pixel different).
 
-As built (2.6.x lane cars, issue #9): the real cars of docs/CARS.md are `CarDims` with a `CarShape` of their own –
+As built (2.6.x lane cars, issue #9): the real cars of docs/CARS.md are `CarDims` with a `BodyShape` of their own –
 the same parts, the same materials, their lamps and grille placed on the flat end faces instead of the generic
 boxes – so each merges into the compact's 19 meshes (`tests/carmodels_test.cpp` checks every car against it).
 

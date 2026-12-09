@@ -10,15 +10,15 @@ namespace fs {
 
 namespace {
 
-using Lamp = CarShape::Lamp;
+using Lamp = BodyShape::Lamp;
 
 /**
  * The shapes, by the model's id.  Read off the real cars' proportions (side view, front and rear view) – heights in
  * metres, lengths along the car from its axles; the lamps sit on the flat nose and tail faces of the shell, each
  * within the face's outline at its height (tests/carmodels_test.cpp checks that), the lettering strips below them.
  */
-std::vector<CarShape> build() {
-  std::vector<CarShape> out;
+std::vector<BodyShape> build() {
+  std::vector<BodyShape> out;
   // ---- part F: Volkswagen and Audi --------------------------------------------------------------------------
   // Golf IV: a low belt, a thick C pillar ending over the rear axle, a fairly upright tailgate; wide headlamps with
   // the slim grille between them, horizontal tail lamps on the corners
@@ -78,15 +78,15 @@ std::vector<CarShape> build() {
   return out;
 }
 
-const std::vector<CarShape>& shapes() {
-  static const std::vector<CarShape>* all = new std::vector<CarShape>(build());
+const std::vector<BodyShape>& shapes() {
+  static const std::vector<BodyShape>* all = new std::vector<BodyShape>(build());
   return *all;
 }
 
 }  // namespace
 
-const CarShape* carShape(std::string_view id) {
-  for (const CarShape& s : shapes())
+const BodyShape* carShape(std::string_view id) {
+  for (const BodyShape& s : shapes())
     if (id == s.id) return &s;
   return nullptr;
 }

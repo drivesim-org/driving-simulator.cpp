@@ -347,9 +347,9 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
   const double hw = sh.halfWidth;
   std::vector<std::pair<GeometryPtr, MaterialPtr>> lamps;
   // --- 2.6 lane cars: a real car's lamps on its flat nose and tail faces (render/carshapes.h) – the same parts, the same materials ---
-  const CarShape* faces = d.shape && d.shape->faceLamps ? d.shape : nullptr;
+  const BodyShape* faces = d.shape && d.shape->faceLamps ? d.shape : nullptr;
   if (faces) {
-    const auto onFace = [hw](const CarShape::Lamp& l, double side, double z) { return box(l.w, l.h, 0.03, side * hw * l.x, l.y, z); };
+    const auto onFace = [hw](const BodyShape::Lamp& l, double side, double z) { return box(l.w, l.h, 0.03, side * hw * l.x, l.y, z); };
     for (const double side : {-1.0, 1.0}) {
       lamps.push_back({onFace(faces->head, side, sh.zFront + 0.004), head});
       lamps.push_back({onFace(faces->blink, side, sh.zFront + 0.004), side < 0 ? blinkL : blinkR});
@@ -429,8 +429,8 @@ void CarExterior::addLettering(const std::string& text, int paint_) {
     m->renderOrder = 4;
     group->add(m);
   };
-  static const CarShape PLAIN{};   // (2.6 lane cars: a real car's strips where its lamps leave room)
-  const CarShape& at = dims.shape ? *dims.shape : PLAIN;
+  static const BodyShape PLAIN{};   // (2.6 lane cars: a real car's strips where its lamps leave room)
+  const BodyShape& at = dims.shape ? *dims.shape : PLAIN;
   strip(sh.noseOutline, at.letterFront[0], at.letterFront[1], sh.zFront, -1);
   strip(sh.tailOutline, at.letterRear[0], at.letterRear[1], sh.zRear, 1);
   // (the port's, 2.1.3) the flanks: on the doors, between the wheel arches (render/carBody.ts: an arch is the wheel's

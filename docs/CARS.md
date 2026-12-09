@@ -25,10 +25,10 @@ The generic bodies of the traffic (compact, estate, saloon) keep a share of 10: 
 **Where it is** – `src/sim/vehicle/carmodels.{h,cpp}`: the measures and the physics (mass, torque curve through
 the data sheet's power and torque, five-speed gearing, final drive, turning circle → wheel angle, drag area,
 centre of mass; springs, dampers, anti-roll bars, brakes and inertias scaled from the compact so the ride
-frequencies stay those of the compact).  `src/render/carshapes.{h,cpp}`: each car's `CarShape` – where its
+frequencies stay those of the compact).  `src/render/carshapes.{h,cpp}`: each car's `BodyShape` – where its
 windscreen and roof begin and end, belt line, bonnet and boot heights, how upright its flanks are, the width of its
 roof, its lamps and grille on the flat nose and tail faces, the lettering strips below them.
-`src/render/carBody.h` `CarShape`: a body without a shape is built exactly as before (the compact, the traffic's
+`src/render/carBody.h` `BodyShape`: a body without a shape is built exactly as before (the compact, the traffic's
 estate and saloon – `tests/render_car_test.cpp` checks them number by number against the original's fixtures).
 
 **Parts** (docs/VEHICLE-PARTS.md): the real cars are built of the same parts as every car – the same meshes, the

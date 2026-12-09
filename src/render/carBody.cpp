@@ -369,8 +369,8 @@ Layout layout(const CarDims& d) {
   const double zAR = L.zAR = d.wheelbase / 2;
   const double H = L.H = d.height;
   // (2.6 lane cars: the body's own shape – the default one gives every number as before)
-  static const CarShape DEFAULT_SHAPE{};
-  const CarShape& S = d.shape ? *d.shape : DEFAULT_SHAPE;
+  static const BodyShape DEFAULT_SHAPE{};
+  const BodyShape& S = d.shape ? *d.shape : DEFAULT_SHAPE;
   const double belt = L.belt = H * S.belt;
   const double zCowl = L.zCowl = zAF + S.cowl;
   const double zRoofF = L.zRoofF = zCowl + S.screen;
