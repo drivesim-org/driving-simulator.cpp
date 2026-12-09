@@ -2067,8 +2067,27 @@ edits all at once). The road tool has four views of the same data:
   and takes the posts with 215 round it away, one step; refused with a reason when the ring does not close in the
   loaded part or reaches into another piece; `editor_roundabout26_test`), ~~a central island of its own (the ground shows
   inside the ring)~~ (2.6.0, lane n: made with the ring – an area of grass half a metre inside its inner edge,
-  `area {cover: grass}` – and taken away with it), splitter islands, more than one lane on the
-  ring.
+  `area {cover: grass}` – and taken away with it), ~~splitter islands, more than one lane on the
+  ring~~ (2.6.x, roads – below).
+
+  **As built (2.6.x, roads – a ring of two lanes, splitter islands;** `Editor::makeRoundabout(lanes, splitters)` in
+  `src/editor/tools/turns_edit.cpp`, the choices in `src/ui/editor/junction.cpp`; test `editor_roads26x_test`**).**
+  Under the control's row of a junction that is no roundabout the sheet asks how the ring is made: **One lane / Two
+  lanes** and **Splitter islands** (44 px choices; the defaults are 2.4.0's ring).  *Two lanes:* the ring's roads are
+  8 m wide with two lanes of 4 m (`lf` 2), its radius at least 14 m (wider for wide roads); the lane graph, the traffic,
+  the autopilot and the rule monitor take the two lanes as on any one-way road of two lanes (the test sees cars on
+  both).  *Splitter islands:* each road coming in that is driven both ways and long enough ends at a **fork** 16 m
+  out from the ring's outer edge (`split`, the inner part `del`); from the fork two one-way halves of 3.5 m (the road's
+  class and name, a pavement on the outer side where the road had one) meet the ring at junctions of their own
+  3.25 m either side of the road's line – the way in on the right of who comes in, the way out on the left, the exit
+  before the entry going round; the ring's roads run between all those junctions (the ring makes the junctions it
+  needs: `add edge` with an end of its own).  Between the halves an island of grass (`area {cover: grass}`, clear of
+  both halves and the ring's outer edge – the test checks no corner lies on a carriageway) with **222** (keep right)
+  at its nose; the 205/215 post stands on the right of the way in.  A road too short for its fork gets no island (the
+  ring cuts it as before).  **Take the roundabout away** finds the forks too (a junction of three roads whose two
+  one-way roads both meet the ring) and welds them into the middle with the ring – the halves go as the ring's roads
+  do, the islands and the 222 posts with the ring's island and posts; undo / redo as one step.  The bake takes it as
+  roads, areas and signs (`bake.cpp:notBaked(netKind)`).
 
   As built (2.4.0, lane e – `src/editor/tools/{along_edit,roadline,roadline_edit}.cpp`, `roadline.h`, additions to
   `section.cpp`, `junction{,_edit}.cpp`, `src/ui/editor/{roadnet,junction,shell}.cpp`, `src/worldgen/roadmesh.cpp`,
@@ -2123,7 +2142,7 @@ edits all at once). The road tool has four views of the same data:
   limit changes (a stretch's limit is "Applies to: a stretch" of the section strip, or "Cut here" and the limit),
   parking bays (R4's parking fields); a crossing's island and a signalled crossing (the islands are R1's `islands`
   – below –, a crossing's lights are S4's controller); a roundabout taken back to one junction other than by undo,
-  its central and splitter islands, more lanes on the ring.  **Frontage** (`roadside.ts`'s hedge, fence, wall or
+  ~~its central and splitter islands, more lanes on the ring~~ (2.6.0 lane n; 2.6.x roads – above).  **Frontage** (`roadside.ts`'s hedge, fence, wall or
   lawn behind the pavement, the verge's young trees): its members (`ft`, `fh`, `fo`, `vt`) are the road's own, and
   its gaps could mostly be found without OpenStreetMap (buildings from the tiles' rings, other roads from the world;
   not the paved yards OpenStreetMap maps as areas) – but what the map's build made of it is not only triangles:
@@ -2333,7 +2352,11 @@ tests `newroad_test`, `game_newroads_test` – real map).**
   own beside each tile's).
 - **Not built (2.5.0):** tunnels' lights (built in 2.5.0: below, "a tunnel's lamps"); the terrain's own heights changed under a cutting (it is masked, not
   dug: the ground beside a cutting stays where it was – R5's brushes do that by hand); interchanges as one tool
-  (a slip road is drawn by itself – built in 2.5.0, below); a bridge's deck dragged in the 3D view (the handles are steppers in the sheet).
+  (a slip road is drawn by itself – built in 2.5.0, below); a bridge's deck dragged in the 3D view (the handles are steppers in the sheet).  *Not built in 2.6.x either (roads
+  lane), and why:* the editor's drags reach a tool as places on the ground (`ShellHost::placeDrag` – the ground under
+  the finger); a deck's height is not a place on the ground, it needs the finger's way up or down the screen (or a
+  vertical plane through the deck to cast it on), which the shell does not pass – `src/ui/editor/shell.cpp` is the
+  editor lane's file in this round.  The deck stays on the sheet's − / + (0.5 m a step, `Editor::liftStructure`).
 
 **As built (2.5.0, lane z – the interchange: `src/editor/tools/interchange.{h,cpp}`, `Editor::roadLine`'s shared cuts and
 `emitCuts` in `roadnet_edit.cpp`, the button in `src/ui/editor/structure.cpp`; tests `editor_interchange_test`,
@@ -2350,9 +2373,27 @@ cut the road crossed: the lines of one step collect their cuts (`SharedCut`) and
 each road before the new roads – two lines drawn one by one would each cut the same road as it was.  One step, the
 signs of the junctions in it (`signNewRoads`: 330.1 at the start of each on-ramp, the give-way signs).  Refused, said
 in the sheet: "No room for an interchange here" (the carriageways or the road crossed not on the ground where the slip
-roads would meet them), "No motorway crosses a road here".  *Not built:* other shapes (a half or full cloverleaf, a
-trumpet), traffic lights at the slip roads' junctions (the junction view's "Traffic lights" does it), lanes added on
+roads would meet them), "No motorway crosses a road here".  *Not built:* other shapes (~~a half or full cloverleaf~~ –
+2.6.x, roads, below –, a trumpet), traffic lights at the slip roads' junctions (the junction view's "Traffic lights" does it), lanes added on
 the road crossed for turning.
+
+**As built (2.6.x, roads – interchange shapes: `planInterchange(…, InterchangeShape)`, `loopLine`, `linesCross` in
+`src/editor/tools/interchange.cpp`, `Editor::makeInterchange(x, z, shape)`, the buttons in `src/ui/editor/structure.cpp`;
+test `editor_interchange_shapes_test`).**  Where the diamond is offered, the sheet also has **"Interchange here (half
+cloverleaf)"** and **"(cloverleaf)"**.  Both keep the diamond's two sides (their slip roads and the junction on the
+road crossed) and add loops – slip roads of their own at 40 km/h, one lane, one way, each turning right through three
+quarters of a circle: the **half cloverleaf** on each side the loop from the road crossed onto the carriageway (in
+the quarter before the crossing: it leaves the road crossed going outwards, turns round and merges onto the
+carriageway close before the crossing), the **cloverleaf** also the loop from the carriageway onto the road crossed
+(in the quarter after it: it leaves the carriageway close after the crossing and joins the road crossed heading
+towards the motorway) – between the two loops the carriageway's weave under or over the road crossed.  A loop's circle
+is 32, 40 or 50 m round (the first that fits), 8 m clear of the carriageway's edge and 6 m of the road crossed's;
+where it meets the carriageway (20 … 80 m from the crossing) and the road crossed (14 m apart for the two loops of a
+side) must be on the ground; the diamond's junction on the road crossed then lies beyond the loops (`beyond`).  No
+line of the plan may cross another where neither is joined (`linesCross` – the lines of one step are not yet roads, so
+`roadLine` could not join them): else, or where nothing fits, "No room for the loops here".  One step with the
+diamond's cuts (`emitCuts` – a side of a cloverleaf cuts the road crossed three times) and its signs.  *Not built:* a
+trumpet (a road that ends at the motorway – the plan looks for crossings), a full cloverleaf's collector lanes.
 
 **As built (2.5.0, lane z – a tunnel's lamps: `worldgen/tunnel.cpp`, the tiles' `glow` – `MeshAcc glow` of
 `TileData`, the overlay "glow" of `TileManager` in an unlit material of its vertex colours; test
@@ -2529,6 +2570,16 @@ controller – and "restore the generated programme".
 - *Not built:* an arrow that runs on beside the main green (a "leading" or "trailing" arrow) is made by changing
   the letters on the strip – the editor proposes only the protected phase; a light per *lane* (a lane that turns
   and goes straight on is ruled by the turn the car takes); a separate light for cyclists.
+  *Not built in 2.6.x either (roads lane), and why:* the record has a group per arm (`g`) and per turn (`tg`); a light
+  per lane is a group per lane of an approach, and everything that reads a light would have to ask it by lane – the
+  lane graph's yields (`greenTogether` compares the groups of two *turns*; with lanes it would compare lanes, and a
+  shared lane would yield by its own group), the traffic, the autopilot, the emergency vehicles, the queue meter, the
+  rule monitor (a red-light offence judged by the lane's light), the heads drawn over each lane, the programme's sheet.
+  A cyclists' light needs the cyclists (`sim/cyclists.cpp`) to stop at a junction's line by a group of their own –
+  today they ride with the vehicles' light of their arm and have no stop line – and a head with a bicycle lens.  Both
+  are one change across `sim/`, `render/` (the heads, while two other lanes change the renderer) and the editor, that
+  could not be compiled and proven through CI alone (no local builds on this machine) in the lane's hours: left whole
+  for a lane of its own rather than half-landed.
 - *A solid line between the lanes of one direction* (lane e's leftover, 5.5 "as built (2.4.0)"): a flag of the road,
   `EF_SOLID_LANES` (`f&4096` in a patch – the bit keys of S2; no map file has it), switched in the road's inspector
   ("Solid lines between the lanes"; the road is meshed anew).  The mesher paints the lines between the lanes of
@@ -2894,8 +2945,11 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     tapped where no bus stop is is made there with it: a bus stop named after the street, with what stops have
     (`BusLinesUiHost::newStop` → `RailEditor::addStop`), a step of its own before the line's; `editor_lines26_test`); ~~separate headways per day type~~ (2.6.0, lane n: the line's
     sheet has "Days" – every day / Monday to Friday / Saturday / Sundays and holidays –, the timetable rows show and
-    change that day type's entry of `tt`, `BusLineEditor::setHeadway(line, every, day)`; `editor_lines26_test`); the bake of `busline` (fs_bake
-    still leaves it in the rest: it would need the map build's road numbers of the patched network).
+    change that day type's entry of `tt`, `BusLineEditor::setHeadway(line, every, day)`; `editor_lines26_test`); ~~the bake of `busline`~~ (2.6.x,
+    roads: baked – `BakeWorld::readBuses` routes the lines as the game does, over the loaded roads and the whole map's
+    network with the patched roads followed, and the part holds `buslines.json.gz` – named by the map's build and its
+    stop places, as the game checks it – and the headways' buses in `timetable.json.gz`; docs/BAKE.md "The city
+    buses' lines"; `bake_roads26x_realmap_test`).
 - **Parking.** Draw a field (polygon) → bays filled by size and angle, or draw single bays; kind **car / bus /
   disabled** (marking, pictogram, sign proposed), marked or not, share occupied. Along a road the cross-section's
   parking strip is the tool.
@@ -3184,10 +3238,26 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     not); people on foot and the junction's physics take a pavement's height as `KERB_H`; picture rules over a whole
     town remesh every road of them in loaded tiles in one picture (RoadRegen meshes all it holds each time; the
     rest waits for its tiles, but what RoadRegen holds only grows while the editor is open – the sheet warns, a bake is
-    the answer); the rest of the list above (~~lane widths~~, kerb radius, ~~sign heights~~, wood edges, ~~traffic by
-    class~~) is not built – kerb radius: the corners' radii are the junction's record (`fr`) and its cuts follow them,
-    worked out on the world, not on a chunk's records where the rules apply; wood edges: the map's trees are baked
-    into the tiles by the build, which has no wood edge the game could thin.
+    the answer); the rest of the list above (~~lane widths~~, ~~kerb radius~~, ~~sign heights~~, ~~wood edges~~,
+    ~~traffic by class~~) – kerb radius and wood edges: 2.6.x, roads (below).
+  - **As built (2.6.x, roads)** (tests `editor_rules26x_test`, `bake_roads26x_realmap_test`): **`gen.kerbR`** "Kerb
+    radius at junctions" (1 … 25 m by 0.5; usual: the build's radius by the lesser road's tier – 8 m at main roads down to
+    tertiary, 5.5 m in residential streets, 3.5 / 3 m on living streets, service roads and tracks): at a junction of three roads or more (not a ring) each corner whose lesser
+    road the rule's scope holds for is made as round as it says, as far as the roads leave room – worked out on the
+    chunk's records as `NetEdit::cutsOf` does (a small world of the junction and its roads, `cutsWithRadii` – the
+    build's corner solver with the wanted radii): the record's `fr` and the roads' cuts `ca` / `cb`; a corner of roads
+    the rule does not hold for, and both corners beside a mouth over a continuous pavement (`mk`), keep the record's.
+    The roads' records as read go into `netBase` (meshed anew, the junction with them), the cuts are told to the
+    copies of the roads in the chunks of their other ends (`TaperSeen`, as the taper).  The sheet counts the corners'
+    roads it changes.  **`gen.woodEdge`** "Trees at wood edges" (0 … 200 %, usual 100 %): the trees of a tile's list
+    that stand in the cover class forest with ground of another class within 15 m (`atWoodEdge`, the tile's own cover
+    raster as its file has it) – below 100 % a tree stays by a fixed draw of its place (thinned), above it some get a
+    younger neighbour 3 … 5 m away on forest or open ground (`relayWoodEdges`, id −1: not editable one by one); a wood
+    edge counts as out of town and of no road class (a scope of classes holds for no wood).  Live: a rule step reads
+    every loaded tile's lists anew; the sheet says it changes no road.  **Baked** inside an area (`notBaked`: the rule
+    of an area is applied by the bake – the junctions' records into the chunks, the roads meshed anew, the trees into
+    the tiles' lists – and not left over); a rule over the whole map stays an overlay, since a bake writes only the
+    pieces it loads.
   - **As built (2.6.0, lane x, second pass)** (test `editor_rules26b_test`): **`gen.laneW`** "Lane width" (2 … 5 m by
     5 cm; usual: the class's `CLASS_LANE_WIDTH`) – a road whose lanes have the usual width gets the rule's, its
     carriageway as much wider or narrower (`lw`, `w`), meshed anew like a road changed by hand; **`traffic`** "Traffic
@@ -3589,7 +3659,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
   `zigzag_rule26_test`.
 
 <!-- audit:begin -->
-542 rows, 0 open.
+546 rows, 0 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3619,6 +3689,8 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | rules.cpp | data-rule=gen.signH: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule gen.signH v, in:{cls,urban,area} / del rule | rules_edit.cpp:ruleCameOrWent (tiles retiled) -&gt; apply.cpp:applyLists relaySigns (worldrules.cpp) -&gt; the tile's sign posts (SignPost::h: drawn by render/signs.cpp) – editor_rules26_test | apply.cpp (rules_.list) + apply.cpp:applyLists relaySigns | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
 | rules.cpp | data-rule=gen.laneW: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule gen.laneW v, in:{cls,urban,area} / del rule | rules_edit.cpp:regenRules -&gt; worldrules.cpp:applyRulesNet (e.lw, e.w – the carriageway as much wider) -&gt; RoadRegen (worldgen/roadmesh.cpp), lanes.cpp (the lanes' places) – editor_rules26b_test | apply.cpp (rules_.list) + apply.cpp applyRulesNet | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
 | rules.cpp | data-rule=traffic: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule traffic v, in:{cls,urban,area} / del rule | game_editor.cpp:Game::editorFrame (Traffic::density: the rule of the nearest road's class times the area's, densityMax) -&gt; sim/traffic.cpp:Traffic::spawn – editor_rules26b_test | same (editorFrame runs in the drive) | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
+| rules.cpp | data-rule=gen.kerbR: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete (2.6.x roads) | rule gen.kerbR v, in:{cls,urban,area} / del rule | rules_edit.cpp:regenRules -&gt; worldrules.cpp:applyRulesNet (node.fr, the arms' e.ca/e.cb by cutsWithRadii; TaperSeen for the other chunk) -&gt; RoadRegen (the junction meshed anew), lanes.cpp – editor_rules26x_test | apply.cpp (rules_.list) + apply.cpp applyRulesNet | bake.cpp:notBaked (in an area: baked – the chunks' records, the roads meshed anew) – bake_roads26x_realmap_test; on the whole map: overlay (a bake writes the pieces it loads) | – |
+| rules.cpp | data-rule=gen.woodEdge: ed-rule-new, draft (value −/+, data-area; ed-rule-woods in place of the count), ed-rule-apply; per rule ed-rule-less/more/delete (2.6.x roads) | rule gen.woodEdge v, in:{area} / del rule | rules_edit.cpp:ruleCameOrWent (every loaded tile retiled) -&gt; apply.cpp:applyTile (tileCover_) &gt; applyLists relayWoodEdges (worldrules.cpp: the trees at a forest edge thinned or a younger neighbour added) -&gt; the tile's trees drawn and collided with – editor_rules26x_test | apply.cpp (rules_.list) + apply.cpp:applyLists relayWoodEdges | bake.cpp:notBaked (in an area: baked – the tiles' tree lists) – bake_roads26x_realmap_test; on the whole map: overlay (a bake writes the pieces it loads) | – |
 | rules.cpp | ed-rule-goto | view | n/a | n/a | n/a | – |
 | rules.cpp | ed-rule-cancel | view | n/a | n/a | n/a | – |
 | gamedata.cpp | data-station=&lt;key&gt; (list), ed-price-here, ed-price-back | view | n/a | n/a | n/a | – |
@@ -3821,6 +3893,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | junction.cpp | ed-jn-ctl-signs / -rbl / -lights | set node.arms[].r/group, node.t, node.sc; add signal {…}; add/set/del sign | world.cpp:World::completeNode (:584-631) &gt; world/lanes.cpp priorities; game signalChanged (editor.cpp:640) | apply.cpp:PatchSet::applyNetOps (netops.cpp:922 add signal) | bake.cpp:notBaked(netKind)&gt;chunks | – |
 | junction.cpp | ed-jn-ctl-roundabout | split/add/del edge, set node (a ring of roads); area {cover: grass} (its central island – 2.6 lane n, editor_roundabout26_test) | roadnet_edit.cpp:Editor::regenWide | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) | – |
 | junction.cpp | ed-jn-unroundabout (a roundabout taken away) | weld node (the ring's junctions into one; the ring's roads go), set node.x, z (to the ring's middle), del/set sign (215), del area (the island) | turns_edit.cpp:Editor::removeRoundabout -&gt; roadnet_edit.cpp:Editor::regenWide (netops.cpp:NetEdit::weld, NetEdit::move, rolesOf) – editor_roundabout26_test | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind)&gt;chunks | – |
+| junction.cpp | ed-jn-ring1 / ed-jn-ring2 / ed-jn-splitters (the ring a roundabout is made with: lanes, splitter islands – 2.6.x roads) | with ed-jn-ctl-roundabout: add edge {lf: 2, w: 8} (the ring); split + add edge ×2 (one-way halves from the fork), area {cover: grass} (the island), add sign 222 – removeRoundabout welds the forks with the ring | turns_edit.cpp:Editor::makeRoundabout(lanes, splitters) -&gt; roadnet_edit.cpp:Editor::regenWide (lanes.cpp: the ring's two lanes, the halves) – editor_roads26x_test | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind)&gt;chunks | – |
 | junction.cpp | ed-jn-programme | view (selects the lights) | the editor's screen | the editor's screen | n/a | – |
 | junction.cpp | ed-jn-tab-roles/turns/lanes/corners/crossings | view | the editor's screen | the editor's screen | n/a | – |
 | junction.cpp | arm=&lt;i&gt; ed-jn-role&lt;r&gt; (priority / give way / stop / right before left) | set node.arms[].r (+ node.t); add/set/del sign | world.cpp:World::completeNode (arm role) &gt; world/lanes.cpp, sim/rules.cpp:536 (stopSign) | apply.cpp:PatchSet::applyNetOps + applyLists | bake.cpp:notBaked(netKind, listKind) | – |
@@ -3853,6 +3926,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | structure.cpp | ed-road-lanes-2/3/4 (a new motorway's lanes each way) | view (a choice of the road being drawn – then add edge lf/lb/w) | the editor's screen | the editor's screen | n/a | – |
 | structure.cpp | ed-road-crossing-join / -over / -under | view (a choice of the road being drawn – then split/add edge, f&1 / f&2, ly, heights) | the editor's screen | the editor's screen | n/a | – |
 | structure.cpp | ed-structure-interchange | add edge (ramps), split edge, set node | roadnet_edit.cpp:Editor::regenWide | apply.cpp:PatchSet::applyNetOps&gt;applyStructure | bake.cpp:notBaked(netKind) | – |
+| structure.cpp | ed-structure-interchange-half / ed-structure-interchange-clover (2.6.x roads: a half cloverleaf, a cloverleaf) | add edge (the diamond's slip roads and the loops, 40 km/h), split edge (carriageways, the road crossed), add sign (330.1) | interchange.cpp:planInterchange(shape) loopLine / linesCross -&gt; Editor::makeInterchange(x, z, shape) -&gt; roadnet_edit.cpp:roadLine, emitCuts -&gt; Editor::regenWide (lanes.cpp: the loops in the lane graph) – editor_interchange_shapes_test | apply.cpp:PatchSet::applyNetOps&gt;applyStructure | bake.cpp:notBaked(netKind) | – |
 | structure.cpp | ed-structure-make-bridge / ed-structure-make-tunnel | split edge; set edge.f&1 / f&2, ly; geom edge (heights); set node.y | Editor::regenWide; roadregen.cpp:RoadRegen::after (:286-310 bridges_, worldgen/tunnel.h tunnelOf, walls :359) | apply.cpp:PatchSet::applyNetOps&gt;applyStructure; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile (struct) | – |
 | structure.cpp | ed-structure-deck stepper | geom edge (heights); set node.y; geom of the roads beyond | Editor::regenWide; RoadRegen::after | apply.cpp:PatchSet::applyNetOps&gt;applyStructure | bake.cpp:notBaked(netKind) | – |
 | structure.cpp | ed-structure-ramps stepper | geom edge (the roads beyond); Editor::rampMetres (kept in the editor only) | Editor::regenWide | apply.cpp:PatchSet::applyNetOps&gt;applyStructure | bake.cpp:notBaked(netKind) | – |
@@ -4002,20 +4076,20 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | transit.cpp | line: ed-tr-every / ed-tr-first / ed-tr-last | set line.tt | patch/transit.cpp:731, 1267-1269 -&gt; game_railedit.cpp:railEditTimetable -&gt; sim/timetable.cpp | same | bake.cpp:1400 timetable.json.gz | – |
 | transit.cpp | line: ed-tr-deleteLine | del line | patch/transit.cpp:751 -&gt; Game::linesRead | game_railedit.cpp:railEditLines | bake.cpp:1399 lines.json.gz | – |
 | transit.cpp | edge: ed-tr-here | view | the editor's screen | the editor's screen | n/a | – |
-| buslines.cpp | ed-bus-colour (new line) | add busline {colour} | patch/busedit.cpp:94, 360 -&gt; world/buslines.cpp:43, sim/stopboards.cpp:61 | game/game_busedit.cpp:busEditRead | by design: overlay by design: bake.cpp:73 notBaked "applied by every game from the patch"; docs/BAKE.md:85 | – |
-| buslines.cpp | ed-bus-every / ed-bus-first / ed-bus-last (new line) | add busline {tt} | patch/busedit.cpp:371-390 (bus timetable) via game_busedit.cpp:busEditFrame / busEditTimetable | game_busedit.cpp:busEditTimetable | by design: overlay by design, bake.cpp:73 | – |
-| buslines.cpp | ed-bus-back (new line: and back) | a second add busline, calls reversed | as the line | as the line | by design: overlay by design | – |
-| buslines.cpp | ed-bus-new (stops tapped, undo, ed-bus-finish, ed-bus-cancel) | add busline {ref,colour,calls,tt} | game_busedit.cpp:busEditFrame (the lines built anew; world/buslines.cpp) | game_busedit.cpp:busEditRead (patch/busedit.cpp) | by design: overlay by design, bake.cpp:73 | – |
+| buslines.cpp | ed-bus-colour (new line) | add busline {colour} | patch/busedit.cpp:94, 360 -&gt; world/buslines.cpp:43, sim/stopboards.cpp:61 | game/game_busedit.cpp:busEditRead | bake.cpp:BakeWorld::readBuses (buslines.json.gz; the headways' buses into timetable.json.gz) – bake_roads26x_realmap_test | – |
+| buslines.cpp | ed-bus-every / ed-bus-first / ed-bus-last (new line) | add busline {tt} | patch/busedit.cpp:371-390 (bus timetable) via game_busedit.cpp:busEditFrame / busEditTimetable | game_busedit.cpp:busEditTimetable | bake.cpp:BakeWorld::readBuses (buslines.json.gz; the headways' buses into timetable.json.gz) – bake_roads26x_realmap_test | – |
+| buslines.cpp | ed-bus-back (new line: and back) | a second add busline, calls reversed | as the line | as the line | bake.cpp:BakeWorld::readBuses (buslines.json.gz; the headways' buses into timetable.json.gz) – bake_roads26x_realmap_test | – |
+| buslines.cpp | ed-bus-new (stops tapped, undo, ed-bus-finish, ed-bus-cancel) | add busline {ref,colour,calls,tt} | game_busedit.cpp:busEditFrame (the lines built anew; world/buslines.cpp) | game_busedit.cpp:busEditRead (patch/busedit.cpp) | bake.cpp:BakeWorld::readBuses (buslines.json.gz; the headways' buses into timetable.json.gz) – bake_roads26x_realmap_test | – |
 | buslines.cpp | ed-bus-new / ed-bus-addCall: a stop tapped where no bus stop is (made with the line) | add stop {name,kind: bus,poles} (a step of its own), then the line's add / set busline.calls | game_editor.cpp:BusLinesUiHost::newStop -&gt; rail.cpp:RailEditor::addStop -&gt; patch/transit.cpp (stops) -&gt; game_busedit.cpp:prepare (the buses' stops) – editor_lines26_test | game_railedit.cpp / game_busedit.cpp (read at start) | bake.cpp: stops as transit (BAKE.md); busline by design: overlay | – |
 | buslines.cpp | ed-bus-line (data-line: a line near here) | view | the editor's screen | the editor's screen | n/a | – |
 | buslines.cpp | busline selected: its outline (the line along the roads it drives, its stops as pins) | view | buslines.cpp:busLineOutline (the ways' centre lines) &gt; shell.cpp (drawn over the picture); editor_lines26_test.cpp | the editor's screen | n/a | – |
-| buslines.cpp | busline: ed-bus-refIn | set busline.ref | patch/busedit.cpp:92 -&gt; world/buslines.cpp, boards | game_busedit.cpp:busEditRead | by design: overlay by design | – |
-| buslines.cpp | busline: ed-bus-colour | set busline.colour | patch/busedit.cpp:94, 360; world/buslines.cpp:43; sim/stopboards.cpp:61 | game_busedit.cpp:busEditRead | by design: overlay by design | – |
-| buslines.cpp | busline: ed-bus-remove | set busline.calls | patch/busedit.cpp:95 (routed anew) -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | by design: overlay by design | – |
-| buslines.cpp | busline: ed-bus-day (every day / Monday to Friday / Saturday / Sundays and holidays), then ed-bus-every / -first / -last | set busline.tt (that day type's entry; every day: all three) | tools/busline.cpp:BusLineEditor::setHeadway &gt; patch/busedit.cpp:addBusHeadways (the pattern's departures of each day type) via game_busedit.cpp:busEditTimetable &gt; sim/timetable.cpp (the timed buses of the day); editor_lines26_test.cpp | game_busedit.cpp:busEditTimetable | by design: overlay by design, bake.cpp:73 | – |
-| buslines.cpp | busline: ed-bus-addCall (then a stop tapped) | set busline.calls | patch/busedit.cpp:95 -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | by design: overlay by design | – |
-| buslines.cpp | busline: ed-bus-every / ed-bus-first / ed-bus-last | set busline.tt | patch/busedit.cpp:96, 371-390; game_busedit.cpp:130 (timetables read again) | game_busedit.cpp:busEditTimetable | by design: overlay by design | – |
-| buslines.cpp | busline: ed-bus-delete | del busline | patch/busedit.cpp -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | by design: overlay by design | – |
+| buslines.cpp | busline: ed-bus-refIn | set busline.ref | patch/busedit.cpp:92 -&gt; world/buslines.cpp, boards | game_busedit.cpp:busEditRead | bake.cpp:BakeWorld::readBuses (buslines.json.gz; the headways' buses into timetable.json.gz) – bake_roads26x_realmap_test | – |
+| buslines.cpp | busline: ed-bus-colour | set busline.colour | patch/busedit.cpp:94, 360; world/buslines.cpp:43; sim/stopboards.cpp:61 | game_busedit.cpp:busEditRead | bake.cpp:BakeWorld::readBuses (buslines.json.gz; the headways' buses into timetable.json.gz) – bake_roads26x_realmap_test | – |
+| buslines.cpp | busline: ed-bus-remove | set busline.calls | patch/busedit.cpp:95 (routed anew) -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | bake.cpp:BakeWorld::readBuses (buslines.json.gz; the headways' buses into timetable.json.gz) – bake_roads26x_realmap_test | – |
+| buslines.cpp | busline: ed-bus-day (every day / Monday to Friday / Saturday / Sundays and holidays), then ed-bus-every / -first / -last | set busline.tt (that day type's entry; every day: all three) | tools/busline.cpp:BusLineEditor::setHeadway &gt; patch/busedit.cpp:addBusHeadways (the pattern's departures of each day type) via game_busedit.cpp:busEditTimetable &gt; sim/timetable.cpp (the timed buses of the day); editor_lines26_test.cpp | game_busedit.cpp:busEditTimetable | bake.cpp:BakeWorld::readBuses (buslines.json.gz; the headways' buses into timetable.json.gz) – bake_roads26x_realmap_test | – |
+| buslines.cpp | busline: ed-bus-addCall (then a stop tapped) | set busline.calls | patch/busedit.cpp:95 -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | bake.cpp:BakeWorld::readBuses (buslines.json.gz; the headways' buses into timetable.json.gz) – bake_roads26x_realmap_test | – |
+| buslines.cpp | busline: ed-bus-every / ed-bus-first / ed-bus-last | set busline.tt | patch/busedit.cpp:96, 371-390; game_busedit.cpp:130 (timetables read again) | game_busedit.cpp:busEditTimetable | bake.cpp:BakeWorld::readBuses (buslines.json.gz; the headways' buses into timetable.json.gz) – bake_roads26x_realmap_test | – |
+| buslines.cpp | busline: ed-bus-delete | del busline | patch/busedit.cpp -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | bake.cpp:BakeWorld::readBuses (buslines.json.gz; the headways' buses into timetable.json.gz) – bake_roads26x_realmap_test | – |
 | lessons.cpp | ed-les-new | content lesson {id,title,kind,targets} | game/testplace.cpp:lessonHooks -&gt; game/lessonextra.h:lessonList (menus: ui/stage.cpp:201, carousel.cpp:369, hud_menu.cpp:390) | same (game_editor.cpp:contentHooks :189; patch/content.cpp:Content::sync) | by design: bake.cpp:77 "game content lives in patches only"; docs/BAKE.md:86 | – |
 | lessons.cpp | ed-les-open / ed-les-back | view | the editor's screen | the editor's screen | n/a | – |
 | lessons.cpp | ed-les-play (card and sheet) | session | game_drive.cpp:225 lessonById | the session | n/a | – |

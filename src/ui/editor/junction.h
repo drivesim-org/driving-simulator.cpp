@@ -64,6 +64,10 @@ class JunctionUi {
   void lanes(const dom::El& into, const Node& n);
   /** why the junction could not be made a roundabout ('' none) – said under the control's row */
   std::string roundaboutWhy;
+  // --- 2.6.x roads --- (the ring a roundabout is made with: its lanes, splitter islands on the roads coming in)
+  int ringLanes = 1;
+  bool ringSplitters = false;
+  // --- roads: end ---
   // --- 2.3, lane A: end ---
   void along(const dom::El& into, const Thing& thing, const Edge& e);
   // --- 2.4, lane e: a road text's words; a mark of the strip dragged along it ---

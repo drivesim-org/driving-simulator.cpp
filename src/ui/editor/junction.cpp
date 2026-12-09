@@ -252,7 +252,7 @@ void JunctionUi::control(const dom::El& into, const Node& n) {
       roundaboutWhy.clear();
       if (kind == "roundabout") {
         std::string why;
-        if (!host.editor->makeRoundabout(&why)) roundaboutWhy = why;
+        if (!host.editor->makeRoundabout(ringLanes, ringSplitters, &why)) roundaboutWhy = why;  // (2.6.x roads)
       } else {
         host.editor->setControl(kind);
       }
@@ -263,6 +263,24 @@ void JunctionUi::control(const dom::El& into, const Node& n) {
   }
   row.append(set);
   into.append(row);
+  // --- 2.6.x roads --- (how the ring is made, before "Roundabout" is pressed: one or two lanes, splitter islands)
+  if (!fixed) {
+    const dom::El ring = el("div", "ed-row ed-jn-ring");
+    ring.append(el("label", "", t("ed.roads.rb.ring")));
+    const dom::El ch = el("div", "ed-choices");
+    for (int k : {1, 2})
+      ch.append(iconButton(std::string("ed-choice ed-jn-ring") + std::to_string(k) + (ringLanes == k ? " on" : ""), "road", t(k == 1 ? "ed.roads.rb.oneLane" : "ed.roads.rb.twoLanes"), "", [this, k] {
+        ringLanes = k;
+        again();
+      }));
+    ch.append(iconButton(std::string("ed-choice ed-jn-splitters") + (ringSplitters ? " on" : ""), ringSplitters ? "tickOn" : "tickOff", t("ed.roads.rb.splitters"), t("ed.roads.rb.splittersHint"), [this] {
+      ringSplitters = !ringSplitters;
+      again();
+    }));
+    ring.append(ch);
+    into.append(ring);
+  }
+  // --- roads: end ---
   if (!roundaboutWhy.empty()) into.append(el("p", "ed-muted ed-jn-rbwhy", t(roundaboutWhy.rfind("n26:", 0) == 0 ? "ed.n26.rb.no." + roundaboutWhy.substr(4) : "ed.jn.rbNo." + roundaboutWhy)));  // (2.6 lane n: its own reasons)
   if (fixed) into.append(el("small", "ed-muted ed-jn-fixed", t(n.ctrl == CTRL_ROUNDABOUT ? "ed.jn.roundaboutFixed" : "ed.jn.ctlFixed")));
   // --- 2.6 lane n --- (a roundabout taken away again: back to one junction in the ring's middle)

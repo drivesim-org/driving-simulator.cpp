@@ -1955,5 +1955,19 @@
   "ed.n26.rb.no.none": "この交差点はラウンドアバウトの環の上にありません。",
   "ed.n26.rb.no.open": "ここでは環が閉じていません。一部が読み込まれていません。",
   "ed.n26.rb.no.chunk": "環が地図の別の区画にまたがっています。",
-  "ed.n26.step.unroundabout": "ラウンドアバウトを撤去"
+  "ed.n26.step.unroundabout": "ラウンドアバウトを撤去",
+  "ed.roads.rb.ring": "環道",
+  "ed.roads.rb.oneLane": "1車線",
+  "ed.roads.rb.twoLanes": "2車線",
+  "ed.roads.rb.splitters": "分離島",
+  "ed.roads.rb.splittersHint": "双方向の道路は環道の手前で分かれます。右が流入、左が流出、その間に標識222のある芝生の島。",
+  "ed.rules.k.gen.kerbR": "交差点の縁石半径",
+  "ed.rules.hint.gen.kerbR": "交差点の角の縁石の丸み。道路の端もそれに合わせます。通常：主要道路 8 m、住宅街の道路 5.5 m、管理用道路や農道 3〜3.5 m",
+  "ed.rules.k.gen.woodEdge": "林縁の木",
+  "ed.rules.hint.gen.woodEdge": "林縁から 15 m 以内の木を地図の本数に対する割合で。少なくすると間引き、多くすると若木を加えます。通常：100 %",
+  "ed.roads.rules.woodNote": "道路は変えません。適用されるタイルの木を、読み込むときに変えます。",
+  "ed.roads.ic.half": "ここにインターチェンジ（部分クローバー型）",
+  "ed.roads.ic.clover": "ここにインターチェンジ（クローバー型）",
+  "ed.roads.ic.hint": "ダイヤモンド型に加えてループ：部分クローバー型は両側に本線への流入ループ、クローバー型は流出ループも。",
+  "ed.roads.ic.room": "ここにはループの余地がありません。本線の脇に空き地があり、交差する道路が横 120 m ほどまで地上にあり、ループ同士が交差しないことが必要です。"
 }

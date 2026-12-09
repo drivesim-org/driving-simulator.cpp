@@ -2825,5 +2825,10 @@
 "open.garage":"Garázskapu nyitása",
 "open.garageShut":"Garázskapu zárása",
 "open.thing":"Nyitás",
-"open.thingShut":"Zárás"
+"open.thingShut":"Zárás",
+"news.2_6_2.intro":"Ez a kiadás többet hoz az utakhoz a szerkesztőben. Újdonságok:",
+"news.2_6_2.roundabout":"Kétsávos körforgalmak terelőszigetekkel: minden út a gyűrű előtt be- és kihajtó ágra válik, köztük füves sziget 222-es táblával. A forgalom mindkét sávot használja, és a „Körforgalom eltávolítása” a szigeteket is eltávolítja.",
+"news.2_6_2.buses":"A megrajzolt buszvonalak beépülnek a térképrészekbe: a vonal, az útvonala és a menetrend szerinti buszai a részben vannak, folt nélkül is.",
+"news.2_6_2.rules":"Két új világszabály: a szegélysugár a kereszteződésekben (a sarkok kerekebbek vagy élesebbek, az utak végei követik) és a fák az erdőszélen (ritkítva vagy fiatal fákkal sűrítve). Egy területen belül mindkettő beépül.",
+"news.2_6_2.interchange":"A gyémánt mellett a szerkesztő most fél lóhere és lóhere csomópontot is épít, fel- és lehajtó hurkokkal."
 }

@@ -2825,5 +2825,10 @@
 "open.garage":"Otvori garažna vrata",
 "open.garageShut":"Zatvori garažna vrata",
 "open.thing":"Otvori",
-"open.thingShut":"Zatvori"
+"open.thingShut":"Zatvori",
+"news.2_6_2.intro":"Ovo izdanje donosi više za ceste u uređivaču. Novo:",
+"news.2_6_2.roundabout":"Kružni tokovi s dva traka i s razdjelnim otocima: svaka se cesta prije prstena dijeli na ulaz i izlaz, između njih travnati otok sa znakom 222. Promet vozi u oba traka, a „Ukloni kružni tok“ uklanja i otoke.",
+"news.2_6_2.buses":"Autobusne linije koje nacrtate ugrađuju se u dijelove karte: linija, njezin put cestama i autobusi njezina voznog reda nalaze se u dijelu, i bez zakrpe.",
+"news.2_6_2.rules":"Dva nova pravila svijeta: polumjer rubnjaka na raskrižjima (uglovi obliji ili oštriji, krajevi cesta slijede) i stabla na rubu šume (prorijeđena ili zgusnuta mladim stablima). Unutar područja oba se ugrađuju.",
+"news.2_6_2.interchange":"Osim romba, uređivač sada gradi čvorove kao polovicu djeteline i djetelinu, s petljama na autocestu i s nje."
 }

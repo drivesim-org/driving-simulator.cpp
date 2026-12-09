@@ -39,6 +39,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -167,6 +168,23 @@ inline constexpr double SIGN_ROAD_REACH = 20;
  */
 int relaySigns(const WorldRules& rules, const World& w, std::vector<SignPost>& signs);
 // --- 2.6 lane x: end ---
+// --- 2.6.x roads: trees at wood edges (gen.woodEdge) ---
+/** how deep a wood's edge is: a tree of the wood with ground of another kind this near (m) */
+inline constexpr double WOOD_EDGE_DEPTH = 15;
+/**
+ * The trees of a tile's list (`trees`: x, y, z, height, kind each; `treeIds` beside them) that stand at the edge of a
+ * wood – in the cover class forest (`cover`: the tile's raster, -1 outside it) with ground of another class within
+ * WOOD_EDGE_DEPTH – thinned or made denser as the rule `gen.woodEdge` says where they stand (a share of the map's:
+ * below 1 a tree stays by a fixed draw of its place, above 1 some get a younger neighbour 3 … 5 m away, on the wood's
+ * or the open ground's side, standing on `ground`; those are not editable one by one: id −1).  A wood edge counts as
+ * out of town and of no road class.  Called when a tile's lists are read, before the patches' operations.  Returns
+ * how many trees went or came.
+ */
+int relayWoodEdges(const WorldRules& rules, const std::function<int(double x, double z)>& cover, double cx, double cz, double size, std::vector<float>& trees,
+                   std::vector<int32_t>& treeIds, const std::function<double(double x, double z)>& ground);
+/** Is (x, z) at a wood's edge (as relayWoodEdges takes it)? */
+bool atWoodEdge(const std::function<int(double x, double z)>& cover, double x, double z);
+// --- roads: end ---
 
 /** A place where a rule changes something: the road (or one of the two roads at a joint), where to mark it, the value now and with the rule. */
 struct RulePlace {

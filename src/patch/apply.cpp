@@ -733,6 +733,9 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
       relayLamps(rules_, *w, netBase, cx, cz, size, objects);
       relaySigns(rules_, *w, signs);  // (2.6 lane x: the posts' height where a world rule says one)
     }
+  // --- 2.6.x roads --- (the trees at wood edges where a world rule says another share of them)
+  if (tileCover_ && !rules_.empty()) relayWoodEdges(rules_, tileCover_, cx, cz, size, trees, treeIds, ground);
+  // --- roads: end ---
   // --- 2.6 lane s --- (the cars of the roads' parking strips patches changed: the map's own of such a strip go, the strip's come)
   if (stripCars && (!netBase.empty() || !netGone.empty())) stripCars(cx, cz, size, signs, objects, *cars, *carIds);
   // --- 2.6 lane s: end ---
@@ -1026,7 +1029,23 @@ void PatchSet::applyTile(UnpackedTile& tile) {
   const bool plain = hgt && hgt->type == SectionType::U16 && h.terrainN > 1 && hgt->u16.size() >= static_cast<size_t>(h.terrainN) * static_cast<size_t>(h.terrainN);
   const auto ground = [&](double x, double z) { return plain ? tileGround(h, hgt->u16, x, z) : JS_NAN; };
   applyHeights(tile, key, trees ? &trees->f32 : nullptr);  // (lane C, R5: before the lists – what a patch puts there stands on the new ground)
+  // --- 2.6.x roads --- (the tile's cover as its file has it – areas' covers come after the lists – for the wood edges)
+  {
+    const SectionArray* cv = tile.get("cov");
+    const size_t cn = h.coverN > 0 ? static_cast<size_t>(h.coverN) : 0;
+    if (cv && cn > 0 && cv->type == SectionType::U8 && cv->u8.size() >= cn * cn) {
+      const size_t from = cv->u8.size() >= 2 * cn * cn ? cn * cn : 0;
+      const double x0 = h.cx - h.size / 2, z0 = h.cz - h.size / 2, size = h.size;
+      tileCover_ = [cv, cn, from, x0, z0, size](double x, double z) -> int {
+        const double fx = (x - x0) / size * static_cast<double>(cn), fz = (z - z0) / size * static_cast<double>(cn);
+        if (!(fx >= 0 && fz >= 0 && fx < static_cast<double>(cn) && fz < static_cast<double>(cn))) return -1;
+        return cv->u8[from + static_cast<size_t>(fz) * cn + static_cast<size_t>(fx)];
+      };
+    }
+  }
   applyLists(key, h.cx, h.cz, h.size, tile.header.signs, tile.header.objects, trees ? trees->f32 : none, tile.treeIds, ground, &tile.parkedCars(), &tile.carIds);
+  tileCover_ = nullptr;
+  // --- roads: end ---
   // --- lane B (R4): parking areas – the cars in their bays, the signs of disabled and bus bays (patch/parking.h) ---
   for (const At& at : areas_) {
     const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
