@@ -1048,7 +1048,7 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
       if (slot->on() && slot->normal) mine->uniform(std::string(name2) + "N", uniform(slot->normal));
     }
     mine->after(ShaderPatch::Fragment, "normal_fragment_maps",
-                std::string(code.find("fsPhWallNormal") != std::string::npos ? "normal = fsPhWallNormal( normal, - vViewPosition, vFsStyle.x, vFsUvd, distance( vFsWorld, cameraPosition ) );\n" : "") +
+                std::string(code.find("fsPhWallNormal") != std::string::npos ? "normal = normalize( mix( fsPhWallNormal( normal, - vViewPosition, vFsStyle.x, vFsUvd, distance( vFsWorld, cameraPosition ) ), normal, fsGlass ) );\n" : "") +
                     "fsPhWallLight( vFsStyle.x, vFsUvd, fsGlass, diffuseColor.rgb );\n");
   }
   it->mine = mine;

@@ -338,7 +338,7 @@ void look() {
     sp.patch = bldgMat->patch.get();
     sp.map = false;
     buildShader(sp, vs, fs);
-    CHECK(fs.find("normal = fsPhWallNormal( normal, - vViewPosition, vFsStyle.x, vFsUvd, distance( vFsWorld, cameraPosition ) );") != std::string::npos && fs.find("uniform sampler2D fsPhConcreteN;") != std::string::npos && fs.find("uniform sampler2D fsPhPlaster;") == std::string::npos && fs.find("uniform sampler2D fsPhRoofFlatN;") == std::string::npos && bldgMat->patch->uniforms.count("fsPhBrickN"),
+    CHECK(fs.find("normal = normalize( mix( fsPhWallNormal( normal, - vViewPosition, vFsStyle.x, vFsUvd, distance( vFsWorld, cameraPosition ) ), normal, fsGlass ) );") != std::string::npos && fs.find("uniform sampler2D fsPhConcreteN;") != std::string::npos && fs.find("uniform sampler2D fsPhPlaster;") == std::string::npos && fs.find("uniform sampler2D fsPhRoofFlatN;") == std::string::npos && bldgMat->patch->uniforms.count("fsPhBrickN"),
           "look-1: walls and roofs with their normal maps (but the flat roofs, the table draws none there); plaster and concrete walls share one sampler (one texture)");
     CHECK(fs.find("fsPhWallLight( vFsStyle.x, vFsUvd, fsGlass, diffuseColor.rgb );") != std::string::npos && fs.find("r = mix( r, 0.05, glass )") == std::string::npos && fs.find("fsPhRough = clamp( mix( r, 0.05, glass )") != std::string::npos && fs.find("ao = mix( 0.45, 1.0, smoothstep( 0.0, 1.8, above ) );") != std::string::npos,
           "look-1: glass smooth, the wall's foot and its eaves shaded");
