@@ -29,6 +29,7 @@
 #include "engine/shaders.h"
 #include "editor/tools/look.h"
 #include "game/game.h"
+#include "game/outdoors.h"
 #include "patch/assets.h"
 #include "patch/store.h"
 #include "platform/canvas.h"
