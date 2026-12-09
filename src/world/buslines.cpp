@@ -113,4 +113,15 @@ Task<std::shared_ptr<BusLines>> loadBusLines(MapLoader* map, std::optional<int> 
   }
 }
 
+Task<std::shared_ptr<const BusLinesJson>> loadBusLinesJson(MapLoader* map, std::optional<int> places) {
+  try {
+    std::optional<BusLinesJson> json = co_await map->json<BusLinesJson>("buslines.json.gz");
+    if (!json) co_return nullptr;
+    auto file = std::make_shared<const BusLinesJson>(std::move(*json));
+    co_return BusLines(*file).fits(map->world.json.meta.generated, places) ? file : nullptr;
+  } catch (...) {
+    co_return nullptr;
+  }
+}
+
 }  // namespace fs

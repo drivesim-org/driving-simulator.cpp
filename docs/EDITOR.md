@@ -527,7 +527,8 @@ into a `content.json` of the part – they stay in the rest patch, their only ho
   the railway they meet, where `rails.ts` cuts the tracks: the switch), a cut says nothing more; left: a track of the
   map changed or taken away (the tracks' files do not know its OpenStreetMap way), a track on a bridge of its own,
   stops and lines (the build reads them from OpenStreetMap's data directly).  Not baked: a deleted track's ballast in
-  the ground's cover (it stays until the map's next build), `busline` (the editor makes no bus lines yet).
+  the ground's cover (it stays until the map's next build), `busline` (2.5.0: the editor makes bus lines – applied by
+  every game, 5.8 "as built (2.5.0, lane z)" –, but the bake leaves them in the rest).
 
 A game applies an op only if it has the capability the patch names in `needs`; a 2.2.0 game meeting a patch with
 `regen-road` applies the data part (physics, traffic and rules follow the new road) and leaves the picture – and says
@@ -2311,6 +2312,38 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     the map's next build – a bake leaves it too), a shelter model from the library (the look is the furniture of `STOP_FLAG_*`), new bus lines over the
     roads and bus lines' stops (`busline` – bus stops are served by the buses that pass), separate timetables per
     day type in the sheet (one headway for all three), platforms drawn as areas.  (The bake of rails, stops and lines: 3.5 "As built (N6)".)
+    (Bus lines: built in 2.5.0 – below.)
+  *As built (2.5.0, lane z – **bus lines**: `src/patch/busedit.{h,cpp}`, `src/editor/tools/busline.{h,cpp}`,
+  `src/ui/editor/buslines.{h,cpp}`, `src/game/game_busedit.cpp` with `game/railedit.h`; tests `editor_buslines_test`,
+  `game_buslines_test` – real map):*
+  - **The file as the patches have it.**  buslines.json.gz names roads by their numbers in the map's build, a patch
+    cannot: an operation of kind `busline` says where a line calls (`calls`, [x, z, name] – as a tram line's), its
+    number, colour and headway (`tt`); `patch::applyBusLines` makes the file anew from the map's own and the
+    operations in use and routes every line a patch made or gave calls over the roads the game has
+    (`routeOverWays`: each call on one of its road's two ways, the whole shortest, between two calls `quickest` of
+    the route planner – on the whole map's network with the editor's new roads, `Game::routeGraphNow`; a call is
+    placed on the loaded road there, else on the whole map's).  Each call is the bus stop place within 30 m (its number
+    in the line's stops).  A line of the map keeps its ways until a patch gives it calls (its calls are then its
+    stops' places); deleted, it keeps its place in the list with no ways (the timetables count the lines so).  A line
+    that finds no way has none (listed as broken; the editor says so).
+  - **The game** (`busEditRead`, `busEditFrame`): the map's file is read as the base (`loadBusLinesJson`), the game's
+    `BusLines` and the traffic's (`Traffic::setBusLines` – the buses pick their lines anew) are built from the
+    result, again after each step that changes it (or when the roads the router routes on change).  A line with a
+    headway gets one pattern in the buses' timetable (`patch::addBusHeadways`: 5.5 m/s between stops, 20 s at each,
+    a trip every n minutes from the first to the last departure) – the timetables are read again with it
+    (`busEditTimetable` in `Game::linesRead`), so the timed buses (game/timedtransit) bring its buses; a map line a
+    patch re-routed or took away loses its GTFS timetable (it named its old stops).
+  - **The editor.**  In the panel "Rails, stops and lines", after the tracks' part, **Bus lines**: colour, every n
+    minutes, first and last trip, "And back the other way", **New bus line** – its bus stops tapped in order (a tap
+    snaps to the bus stop within 25 m; "No bus stop there" else – lane t's *New stop* with *Bus* makes one), Finish:
+    one step of one or two `add` operations, refused with "There is no way over the roads between these stops"; the
+    bus lines that call within 800 m of the place looked at, each opening its sheet: number, colour, **its stops**
+    (each taken out – the line re-routed; not below two), **"Put a stop into the line"** (a tap at the stop: put
+    where the whole way is shortest), its timetable (the map's, or every n minutes – a map line then gets its stops
+    as calls), delete.  The selected line's stops are drawn joined over the picture.
+  - *Not built:* the line drawn along its roads (the outline joins its stops straight); a stop of a line by a road
+    where no bus stop is (the stop is made first); separate headways per day type; the bake of `busline` (fs_bake
+    still leaves it in the rest: it would need the map build's road numbers of the patched network).
 - **Parking.** Draw a field (polygon) → bays filled by size and angle, or draw single bays; kind **car / bus /
   disabled** (marking, pictogram, sign proposed), marked or not, share occupied. Along a road the cross-section's
   parking strip is the tool.

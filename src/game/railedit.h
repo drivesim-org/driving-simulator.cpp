@@ -14,13 +14,16 @@
 #include <string>
 
 #include "editor/pick.h"
+#include "patch/busedit.h"
 #include "patch/transit.h"
 #include "world/types.h"
 
 namespace fs {
 
 class Game;
+class BusLines;
 namespace ed {
+class BusLineEditor;
 class RailEditor;
 class RailPicture;
 }  // namespace ed
@@ -38,6 +41,16 @@ struct RailEditState {
   /** the editor's side (made with the editor) */
   std::unique_ptr<ed::RailEditor> editor;
   const void* editorOf = nullptr;
+  // --- 2.5.0, lane z: the buses' lines changed by patches (patch/busedit.h, game/game_busedit.cpp) ---
+  patch::BusEdits buses;
+  /** the map's file has been read (with no lines, perhaps); the version of `buses` the game's lines were built from */
+  bool busesRead = false;
+  uint64_t busesAt = 0;
+  /** what the lines' timetable was last read with ('' none of them had one) */
+  std::string busTimesBuilt;
+  std::unique_ptr<ed::BusLineEditor> busEditor;
+  const void* busEditorOf = nullptr;
+  // --- lane z: end ---
   ~RailEditState();
 };
 
@@ -56,6 +69,18 @@ void railEditTile(Game& g, const std::string& key);
 ed::RailEditor* railEditor(Game& g);
 /** (FS_RAIL_TRACE) said on stdout during the pictures after the tracks were read again – where a test stands */
 void railTrace(const char* where);
+
+// --- 2.5.0, lane z: the buses' lines ---
+/** The map's bus lines (null: none, or for another build) as the patches have them – the game's lines from now on. */
+void busEditRead(Game& g, std::shared_ptr<const BusLinesJson> base);
+/** Every picture: the lines built anew when a step changed them (and the timetables read again when their headways did). */
+void busEditFrame(Game& g);
+/** The timetables as read, with the buses of the edited lines' headways. */
+std::shared_ptr<const TimetableJson> busEditTimetable(Game& g, std::shared_ptr<const TimetableJson> tt);
+/** The editor's bus lines (null: no editor yet). */
+ed::BusLineEditor* busEditor(Game& g);
+std::optional<ed::Thing> busEditFind(Game& g, const patch::Ref& ref);
+// --- lane z: end ---
 
 /** A piece, a stop or a line by its ref, as the editor selects it. */
 std::optional<ed::Thing> railEditFind(Game& g, const patch::Ref& ref);

@@ -102,7 +102,8 @@ bool Editor::makeTwoPlusOne(bool firstForward) {
     pendingSelect_ = patch::Ref();
     return false;
   }
-  if (!selected && host_.map->world.edges[first.n]) reselect(first);
+  // (the first stretch as the world has it now – its number is the road's)
+  if (const Edge* now = host_.map->world.edges[first.n]; now && std::abs(now->len - each) < 1) reselect(first);
   pendingSelect_ = selected ? patch::Ref() : first;
   return true;
 }

@@ -108,5 +108,7 @@ class BusLines {
  * stops.
  */
 Task<std::shared_ptr<BusLines>> loadBusLines(MapLoader* map, std::optional<int> places);
+/** 2.5.0 (lane z): the same file as it is (the base of patches' bus lines – patch/busedit.h); null where loadBusLines would give none. */
+Task<std::shared_ptr<const BusLinesJson>> loadBusLinesJson(MapLoader* map, std::optional<int> places);
 
 }  // namespace fs

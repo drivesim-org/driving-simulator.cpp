@@ -188,7 +188,7 @@ void Editor::reselect(const patch::Ref& ref) {
     return;
   }
   // (2.4, lane t: a piece of track, a stop, a line – patch/transit.h)
-  if ((ref.k == "rail" || ref.k == "stop" || ref.k == "line") && host_.findMore) {
+  if ((ref.k == "rail" || ref.k == "stop" || ref.k == "line" || ref.k == "busline" /* 2.5.0, lane z */) && host_.findMore) {
     selected = host_.findMore(ref);
     return;
   }

@@ -1058,7 +1058,8 @@ Traffic::Leader Traffic::leader(TrafficCar& car, double horizon) {
         }
       }
       // still on the neighbouring lane of the same carriageway (zip merging)
-      if (other->from->armTo == c.from->armTo) {
+      // (2.5.0, lane z: on a 2+1 road's passing lane only near its end – further back the car beside is overtaken)
+      if (other->from->armTo == c.from->armTo && !((c.from->edge->flags & EF_PASSING) && off > 50)) {
         const std::vector<TrafficCar*>* l3 = listOf(onLane, other->from->id);
         if (l3) {
           for (const TrafficCar* o : *l3) {
