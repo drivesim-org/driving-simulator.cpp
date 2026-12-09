@@ -1263,3 +1263,7 @@ label.row.check-row { min-height: 44px; cursor: pointer; }
 }
 @media (max-width: 500px) { .hud .sign-info { width: min(300px, 46vw); } }
 @media (max-height: 500px) and (min-width: 501px) { .hud .sign-info { width: min(300px, 28vw); } }
+/* 2.5 (lane nm – G2): the menu's "New map" – choices and the name with room for a finger */
+.newmap-choice .btn.chip { min-height: 44px; min-width: 44px; font-size: 14px; }
+.row input.newmap-name { flex: 1 1 220px; min-width: 0; min-height: 44px; box-sizing: border-box; background: #0f171f; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.newmap-page .buttons .btn { min-height: 44px; }

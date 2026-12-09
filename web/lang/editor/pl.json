@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Wysłano: serwer przechowuje mapę jak łatkę.",
   "ed.nm.noServer": "Serwer nie przyjmuje łatek.",
   "ed.nm.notSent": "Nie wysłano ({why}).",
-  "ed.nm.bake": "Rysuj drogi, skrzyżowania i wszystko inne pozostałymi narzędziami z „Więcej”. Zapisaną jako plik mapę mogą otworzyć inni („Otwórz plik mapy” w menu) albo można z niej wypiec folder mapy: fs_bake --new-map PLIK --map FOLDER."
+  "ed.nm.bake": "Rysuj drogi, skrzyżowania i wszystko inne pozostałymi narzędziami z „Więcej”. Zapisaną jako plik mapę mogą otworzyć inni („Otwórz plik mapy” w menu) albo można z niej wypiec folder mapy."
 }

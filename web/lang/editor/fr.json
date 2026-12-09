@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Envoyée : le serveur garde la carte comme un patch.",
   "ed.nm.noServer": "Le serveur n'accepte pas de patchs.",
   "ed.nm.notSent": "Non envoyée ({why}).",
-  "ed.nm.bake": "Dessinez routes, carrefours et tout le reste avec les autres outils de « Plus ». Enregistrée comme fichier, la carte peut être ouverte par d'autres (« Ouvrir un fichier de carte » dans le menu) ou cuite en dossier de carte : fs_bake --new-map FICHIER --map DOSSIER."
+  "ed.nm.bake": "Dessinez routes, carrefours et tout le reste avec les autres outils de « Plus ». Enregistrée comme fichier, la carte peut être ouverte par d'autres (« Ouvrir un fichier de carte » dans le menu) ou cuite en dossier de carte."
 }

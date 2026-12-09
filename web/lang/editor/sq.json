@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "U dërgua: serveri e mban hartën si një arnë.",
   "ed.nm.noServer": "Serveri nuk pranon arna.",
   "ed.nm.notSent": "Nuk u dërgua ({why}).",
-  "ed.nm.bake": "Vizato rrugë, kryqëzime dhe gjithçka tjetër me veglat e tjera te “Më shumë”. E ruajtur si skedar, harta mund të hapet nga të tjerët (“Hap një skedar harte” në menu) ose të pjeket në një dosje harte: fs_bake --new-map SKEDAR --map DOSJE."
+  "ed.nm.bake": "Vizato rrugë, kryqëzime dhe gjithçka tjetër me veglat e tjera te “Më shumë”. E ruajtur si skedar, harta mund të hapet nga të tjerët (“Hap një skedar harte” në menu) ose të pjeket në një dosje harte."
 }

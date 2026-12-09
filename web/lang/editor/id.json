@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Terkirim: server menyimpan peta seperti tambalan.",
   "ed.nm.noServer": "Server tidak menerima tambalan.",
   "ed.nm.notSent": "Tidak terkirim ({why}).",
-  "ed.nm.bake": "Gambar jalan, persimpangan, dan semua lainnya dengan alat lain di “Lainnya”. Setelah disimpan sebagai berkas, peta dapat dibuka orang lain (“Buka berkas peta” di menu) atau dipanggang menjadi folder peta: fs_bake --new-map BERKAS --map FOLDER."
+  "ed.nm.bake": "Gambar jalan, persimpangan, dan semua lainnya dengan alat lain di “Lainnya”. Setelah disimpan sebagai berkas, peta dapat dibuka orang lain (“Buka berkas peta” di menu) atau dipanggang menjadi folder peta."
 }

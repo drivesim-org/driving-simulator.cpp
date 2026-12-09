@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Enviado: el servidor guarda el mapa como un parche.",
   "ed.nm.noServer": "El servidor no acepta parches.",
   "ed.nm.notSent": "No enviado ({why}).",
-  "ed.nm.bake": "Dibuja carreteras, cruces y todo lo demás con las otras herramientas de «Más». Guardado como archivo, otros pueden abrir el mapa («Abrir un archivo de mapa» en el menú) o convertirlo en una carpeta de mapa: fs_bake --new-map ARCHIVO --map CARPETA."
+  "ed.nm.bake": "Dibuja carreteras, cruces y todo lo demás con las otras herramientas de «Más». Guardado como archivo, otros pueden abrir el mapa («Abrir un archivo de mapa» en el menú) o convertirlo en una carpeta de mapa."
 }

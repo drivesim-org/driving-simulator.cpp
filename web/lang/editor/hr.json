@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Poslano: poslužitelj čuva kartu kao zakrpu.",
   "ed.nm.noServer": "Poslužitelj ne prima zakrpe.",
   "ed.nm.notSent": "Nije poslano ({why}).",
-  "ed.nm.bake": "Crtaj ceste, raskrižja i sve ostalo ostalim alatima pod „Više”. Spremljenu kao datoteku kartu mogu otvoriti drugi („Otvori datoteku karte” u izborniku) ili se od nje može ispeći mapa karte: fs_bake --new-map DATOTEKA --map MAPA."
+  "ed.nm.bake": "Crtaj ceste, raskrižja i sve ostalo ostalim alatima pod „Više”. Spremljenu kao datoteku kartu mogu otvoriti drugi („Otvori datoteku karte” u izborniku) ili se od nje može ispeći mapa karte."
 }

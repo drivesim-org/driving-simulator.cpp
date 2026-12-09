@@ -244,7 +244,7 @@
   "newMap.name": "Όνομα",
   "newMap.unnamed": "Ο χάρτης μου {n}",
   "newMap.size": "Μέγεθος",
-  "newMap.sizeKm": "{n} χλμ.",
+  "newMap.sizeKm": "{n} χλμ",
   "newMap.ground": "Έδαφος",
   "newMap.ground.flat": "Επίπεδο",
   "newMap.ground.hills": "Λόφοι",

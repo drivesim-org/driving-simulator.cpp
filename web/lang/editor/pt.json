@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Enviado: o servidor guarda o mapa como um patch.",
   "ed.nm.noServer": "O servidor não aceita patches.",
   "ed.nm.notSent": "Não enviado ({why}).",
-  "ed.nm.bake": "Desenhe estradas, cruzamentos e tudo o resto com as outras ferramentas de «Mais». Guardado como ficheiro, o mapa pode ser aberto por outros («Abrir um ficheiro de mapa» no menu) ou convertido numa pasta de mapa: fs_bake --new-map FICHEIRO --map PASTA."
+  "ed.nm.bake": "Desenhe estradas, cruzamentos e tudo o resto com as outras ferramentas de «Mais». Guardado como ficheiro, o mapa pode ser aberto por outros («Abrir um ficheiro de mapa» no menu) ou convertido numa pasta de mapa."
 }

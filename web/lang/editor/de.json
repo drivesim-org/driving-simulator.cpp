@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Gesendet: Der Server bewahrt die Karte wie einen Patch auf.",
   "ed.nm.noServer": "Der Server nimmt keine Patches an.",
   "ed.nm.notSent": "Nicht gesendet ({why}).",
-  "ed.nm.bake": "Zeichne Straßen, Kreuzungen und alles andere mit den übrigen Werkzeugen unter „Mehr“. Als Datei gespeichert, können andere die Karte öffnen („Kartendatei öffnen“ im Menü), oder sie wird zu einem Kartenordner gebacken: fs_bake --new-map DATEI --map ORDNER."
+  "ed.nm.bake": "Zeichne Straßen, Kreuzungen und alles andere mit den übrigen Werkzeugen unter „Mehr“. Als Datei gespeichert, können andere die Karte öffnen („Kartendatei öffnen“ im Menü), oder sie wird zu einem Kartenordner gebacken."
 }

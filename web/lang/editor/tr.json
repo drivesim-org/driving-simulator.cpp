@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Gönderildi: sunucu haritayı bir yama gibi saklıyor.",
   "ed.nm.noServer": "Sunucu yama kabul etmiyor.",
   "ed.nm.notSent": "Gönderilmedi ({why}).",
-  "ed.nm.bake": "Yolları, kavşakları ve diğer her şeyi “Daha fazla” altındaki diğer araçlarla çiz. Dosya olarak kaydedilen haritayı başkaları açabilir (menüde “Harita dosyası aç”) ya da ondan bir harita klasörü pişirilebilir: fs_bake --new-map DOSYA --map KLASÖR."
+  "ed.nm.bake": "Yolları, kavşakları ve diğer her şeyi “Daha fazla” altındaki diğer araçlarla çiz. Dosya olarak kaydedilen haritayı başkaları açabilir (menüde “Harita dosyası aç”) ya da ondan bir harita klasörü pişirilebilir."
 }

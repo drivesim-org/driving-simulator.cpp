@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Odesláno: server mapu uchová jako záplatu.",
   "ed.nm.noServer": "Server nepřijímá záplaty.",
   "ed.nm.notSent": "Neodesláno ({why}).",
-  "ed.nm.bake": "Kresli silnice, křižovatky a vše ostatní dalšími nástroji v „Více“. Uloženou jako soubor mohou mapu otevřít ostatní („Otevřít soubor mapy“ v nabídce) nebo z ní lze upéct složku mapy: fs_bake --new-map SOUBOR --map SLOŽKA."
+  "ed.nm.bake": "Kresli silnice, křižovatky a vše ostatní dalšími nástroji v „Více“. Uloženou jako soubor mohou mapu otevřít ostatní („Otevřít soubor mapy“ v nabídce) nebo z ní lze upéct složku mapy."
 }

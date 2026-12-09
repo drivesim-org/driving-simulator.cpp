@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Inviata: il server conserva la mappa come una patch.",
   "ed.nm.noServer": "Il server non accetta patch.",
   "ed.nm.notSent": "Non inviata ({why}).",
-  "ed.nm.bake": "Disegna strade, incroci e tutto il resto con gli altri strumenti di «Altro». Salvata come file, la mappa può essere aperta da altri («Apri un file di mappa» nel menu) o trasformata in una cartella di mappa: fs_bake --new-map FILE --map CARTELLA."
+  "ed.nm.bake": "Disegna strade, incroci e tutto il resto con gli altri strumenti di «Altro». Salvata come file, la mappa può essere aperta da altri («Apri un file di mappa» nel menu) o trasformata in una cartella di mappa."
 }

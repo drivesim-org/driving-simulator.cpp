@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Sent: the server keeps the map like a patch.",
   "ed.nm.noServer": "The server takes no patches.",
   "ed.nm.notSent": "Not sent ({why}).",
-  "ed.nm.bake": "Draw roads, junctions and everything else with the other tools of “More”. Saved as a file, the map can be opened by others (“Open a map file” in the menu) or baked into a map folder: fs_bake --new-map FILE --map FOLDER."
+  "ed.nm.bake": "Draw roads, junctions and everything else with the other tools of “More”. Saved as a file, the map can be opened by others (“Open a map file” in the menu) or baked into a map folder."
 }

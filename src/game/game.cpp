@@ -955,6 +955,8 @@ Task<void> Game::boot(URLSearchParams q) {
   else if (!newMapOfRegion(app.regionId).empty() && takeEditAfterLoad()) {
     // 2.5 (lane nm – G2): a map just made ("New map" of the menu): a free drive at its start, and the editor opened there
     afterPlace = [this] {
+      // (where the editor can be: not on SDL yet – G5)
+      if (!canEdit()) return;
       vehicle->getModelPosition(mpos.data());
       enterEditor(mpos[0], mpos[1], mpos[2]);
     };

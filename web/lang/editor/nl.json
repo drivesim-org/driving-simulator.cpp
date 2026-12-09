@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Verstuurd: de server bewaart de kaart als een patch.",
   "ed.nm.noServer": "De server neemt geen patches aan.",
   "ed.nm.notSent": "Niet verstuurd ({why}).",
-  "ed.nm.bake": "Teken wegen, kruispunten en al het andere met de andere gereedschappen onder „Meer”. Als bestand opgeslagen kunnen anderen de kaart openen („Kaartbestand openen” in het menu) of er een kaartmap van bakken: fs_bake --new-map BESTAND --map MAP."
+  "ed.nm.bake": "Teken wegen, kruispunten en al het andere met de andere gereedschappen onder „Meer”. Als bestand opgeslagen kunnen anderen de kaart openen („Kaartbestand openen” in het menu) of er een kaartmap van bakken."
 }

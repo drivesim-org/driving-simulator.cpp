@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Trimisă: serverul păstrează harta ca pe un patch.",
   "ed.nm.noServer": "Serverul nu acceptă patch-uri.",
   "ed.nm.notSent": "Netrimisă ({why}).",
-  "ed.nm.bake": "Desenează drumuri, intersecții și tot restul cu celelalte unelte din „Mai mult”. Salvată ca fișier, harta poate fi deschisă de alții („Deschide un fișier de hartă” în meniu) sau transformată într-un dosar de hartă: fs_bake --new-map FIȘIER --map DOSAR."
+  "ed.nm.bake": "Desenează drumuri, intersecții și tot restul cu celelalte unelte din „Mai mult”. Salvată ca fișier, harta poate fi deschisă de alții („Deschide un fișier de hartă” în meniu) sau transformată într-un dosar de hartă."
 }

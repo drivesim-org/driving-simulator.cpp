@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Elküldve: a szerver foltként őrzi meg a térképet.",
   "ed.nm.noServer": "A szerver nem fogad foltokat.",
   "ed.nm.notSent": "Nincs elküldve ({why}).",
-  "ed.nm.bake": "Rajzolj utakat, kereszteződéseket és minden mást a „Továbbiak” többi eszközével. Fájlként mentve mások is megnyithatják („Térképfájl megnyitása” a menüben), vagy térképmappa süthető belőle: fs_bake --new-map FÁJL --map MAPPA."
+  "ed.nm.bake": "Rajzolj utakat, kereszteződéseket és minden mást a „Továbbiak” többi eszközével. Fájlként mentve mások is megnyithatják („Térképfájl megnyitása” a menüben), vagy térképmappa süthető belőle."
 }

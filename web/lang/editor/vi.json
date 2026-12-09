@@ -1309,5 +1309,5 @@
   "ed.nm.sent": "Đã gửi: máy chủ giữ bản đồ như một bản vá.",
   "ed.nm.noServer": "Máy chủ không nhận bản vá.",
   "ed.nm.notSent": "Chưa gửi ({why}).",
-  "ed.nm.bake": "Vẽ đường, ngã tư và mọi thứ khác bằng các công cụ khác trong “Thêm”. Khi lưu thành tệp, người khác có thể mở bản đồ (“Mở tệp bản đồ” trong menu) hoặc nướng nó thành thư mục bản đồ: fs_bake --new-map TỆP --map THƯ_MỤC."
+  "ed.nm.bake": "Vẽ đường, ngã tư và mọi thứ khác bằng các công cụ khác trong “Thêm”. Khi lưu thành tệp, người khác có thể mở bản đồ (“Mở tệp bản đồ” trong menu) hoặc nướng nó thành thư mục bản đồ."
 }
