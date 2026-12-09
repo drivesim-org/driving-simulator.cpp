@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui/editor/gamedata.h"
+#include "editor/tools/content26.h"  // (2.6 lane x)
 
 #include <algorithm>
 #include <cmath>
@@ -103,8 +104,52 @@ void GameDataPanel::stationSheet(const dom::El& into, const StationInfo& s) {
         again();
       }));
     into.append(row);
+    // --- 2.6 lane x: an offset from the price it would have (today's, else the typical one) ---
+    if (!fixed) {
+      const double off = set && set->off.count(fuel) ? set->off.at(fuel) : 0;
+      const dom::El orow = el("div", "ed-row ed-price-off");
+      orow.dataset("fuel", fuel);
+      orow.append(el("label", "", t("ed.x26.price.off")));
+      const dom::El octl = el("div", "ed-ctl");
+      const auto shift = [this, info, fuel, off](double by) {
+        setFuelOffset(*host.editor, info.osm, info.x, info.z, fuel, off + by);
+        again();
+      };
+      octl.append(iconButton("ed-step ed-price-off-less", "", "−1", t("ed.price.less", {{"n", 1.0}}), [shift] { shift(-0.01); }),
+                  el("output", "", (off > 0 ? "+" : "") + num(off * 100, 1) + " ct"), iconButton("ed-step ed-price-off-more", "", "+1", t("ed.price.more", {{"n", 1.0}}), [shift] { shift(0.01); }));
+      orow.append(octl);
+      into.append(orow);
+    }
+    // --- 2.6 lane x: end ---
   }
   into.append(el("p", "ed-muted", t("ed.price.hint")));
+  // --- 2.6 lane x: what it sells ---
+  if (host.allFuels) {
+    into.append(el("label", "ed-label", t("ed.x26.price.sells")));
+    const dom::El sells = el("div", "ed-actions ed-wrap ed-price-sells");
+    const std::vector<std::string> has = s.fuels;
+    for (const std::string& fuel : host.allFuels()) {
+      const bool on = std::find(has.begin(), has.end(), fuel) != has.end();
+      const dom::El b = iconButton(std::string("ed-choice ed-price-sell") + (on ? " on" : ""), on ? "check" : "", host.fuelName ? host.fuelName(fuel) : fuel, "", [this, info, has, fuel, on] {
+        std::vector<std::string> next = has;
+        if (on) std::erase(next, fuel);
+        else next.push_back(fuel);
+        // (a station sells something: the last one stays)
+        if (!next.empty()) setStationSells(*host.editor, info.osm, info.x, info.z, next);
+        again();
+      });
+      b.dataset("fuel", fuel);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      sells.append(b);
+    }
+    into.append(sells);
+    if (set && !set->sells.empty())
+      into.append(iconButton("ed-price-sells-usual", "undo", t("ed.x26.price.sellsMap"), "", [this, info] {
+        setStationSells(*host.editor, info.osm, info.x, info.z, {});
+        again();
+      }));
+  }
+  // --- 2.6 lane x: end ---
 }
 
 void GameDataPanel::pricesPanel(const dom::El& into) {
@@ -265,6 +310,58 @@ void GameDataPanel::routesPanel(const dom::El& into) {
       again();
     });
     card.append(name, el("small", "ed-muted", facts(r.points)));
+    // --- 2.6 lane x: its description, "exam route", its name and description in another language ---
+    {
+      const auto field = [&](const char* cls, const std::string& value, const std::string& label, size_t max, std::function<void(patch::RouteRule&, const std::string&)> put) {
+        const dom::El in = el("input", std::string("ed-text ") + cls);
+        in.type("text");
+        in.value(value);
+        in.placeholder(label);
+        in.setAttribute("maxlength", std::to_string(max));
+        in.setAttribute("aria-label", label);
+        in.on("keydown", [](dom::Event& e) { e.stopPropagation(); });
+        in.onpointerdown([](dom::Event& e) { e.stopPropagation(); });
+        in.onchange([this, route, in, put] {
+          patch::RouteRule next = route;
+          put(next, in.value());
+          host.editor->putRoute(std::move(next));
+          again();
+        });
+        card.append(in);
+      };
+      field("ed-route-desc", r.desc, t("ed.x26.route.desc"), 400, [](patch::RouteRule& n, const std::string& v) { n.desc = v; });
+      const bool exam = r.kind == "exam";
+      const dom::El ex = iconButton(std::string("ed-wide ed-check ed-route-exam") + (exam ? " on" : ""), exam ? "check" : "", t("ed.x26.route.exam"), "", [this, route, exam] {
+        patch::RouteRule next = route;
+        next.kind = exam ? "" : "exam";
+        host.editor->putRoute(std::move(next));
+        again();
+      });
+      ex.setAttribute("role", "switch");
+      ex.setAttribute("aria-checked", exam ? "true" : "false");
+      card.append(ex);
+      const std::vector<std::pair<std::string, std::string>> langs = host.languages ? host.languages() : std::vector<std::pair<std::string, std::string>>();
+      if (!langs.empty()) {
+        if (routeLang >= langs.size()) routeLang = 0;
+        const std::string code = langs[routeLang].first;
+        const dom::El pick = el("div", "ed-ctl ed-route-lang");
+        pick.append(iconButton("ed-step ed-route-lang-prev", "left", "", t("ed.les.lang"), [this, n = langs.size()] {
+                      routeLang = (routeLang + n - 1) % n;
+                      again();
+                    }),
+                    el("output", "", langs[routeLang].second), iconButton("ed-step ed-route-lang-next", "right", "", t("ed.les.lang"), [this, n = langs.size()] {
+                      routeLang = (routeLang + 1) % n;
+                      again();
+                    }));
+        card.append(pick);
+        const auto it = r.words.find(code);
+        field("ed-route-word-name", it == r.words.end() ? "" : it->second.first, t("ed.route.name") + " · " + langs[routeLang].second, 80,
+              [code](patch::RouteRule& n, const std::string& v) { n.words[code].first = v; });
+        field("ed-route-word-desc", it == r.words.end() ? "" : it->second.second, t("ed.x26.route.desc") + " · " + langs[routeLang].second, 400,
+              [code](patch::RouteRule& n, const std::string& v) { n.words[code].second = v; });
+      }
+    }
+    // --- 2.6 lane x: end ---
     const dom::El acts = el("div", "ed-actions ed-wrap");
     const double x = r.points.empty() ? 0 : r.points[0].x, z = r.points.empty() ? 0 : r.points[0].z;
     acts.append(iconButton("ed-route-goto", "goto", t("ed.pm.goto"), "", [this, x, z] {

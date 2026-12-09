@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "A imagem e a sua posição ficam neste dispositivo para a próxima visita.",
   "ed.x26.aerial.forget": "Esquecer a imagem",
   "ed.x26.aerial.notKept": "Não foi possível guardar a imagem neste dispositivo (armazenamento cheio): está aqui só nesta visita.",
-  "ed.x26.aerial.outlines": "Edifícios e lancis do mundo como linhas sobre a imagem"
+  "ed.x26.aerial.outlines": "Edifícios e lancis do mundo como linhas sobre a imagem",
+  "ed.x26.price.off": "Acima ou abaixo do preço habitual",
+  "ed.x26.price.sells": "O que vende",
+  "ed.x26.price.sellsMap": "O que vende segundo o mapa",
+  "ed.x26.route.desc": "Descrição",
+  "ed.x26.route.exam": "Percurso de exame (avaliado tão rigorosamente como o exame)",
+  "ed.x26.les.fails": "Reprovada de imediato por",
+  "ed.x26.les.most": "Máximo de faltas permitidas",
+  "ed.x26.les.mostGame": "Como o jogo avalia",
+  "ed.x26.les.fewer": "Menos",
+  "ed.x26.les.more": "Mais",
+  "ed.x26.les.failsHint": "Uma falta de um tipo escolhido aqui, ou uma falta a mais do que o permitido, termina a lição como reprovada."
 }

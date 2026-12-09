@@ -399,6 +399,39 @@ void LessonsUi::lessonSheet(const dom::El& into, const patch::LessonRule& l) {
       change(next);
     }));
   }
+  // --- 2.6 lane x: when it is failed – a fault of these kinds at once; more faults than so many ---
+  if (!l.off) {
+    into.append(el("label", "ed-label", t("ed.x26.les.fails")));
+    const dom::El fails = el("div", "ed-actions ed-wrap ed-les-fails");
+    for (const std::string& k : patch::LESSON_FAULTS) {
+      const bool on = std::find(l.fails.begin(), l.fails.end(), k) != l.fails.end();
+      const dom::El b = toggle("ed-les-fail", on, host.faultName ? host.faultName(k) : k, [this, now, k, on] {
+        patch::LessonRule next = now;
+        if (on) std::erase(next.fails, k);
+        else next.fails.push_back(k);
+        change(next);
+      });
+      b.dataset("fault", k);
+      fails.append(b);
+    }
+    into.append(fails);
+    const dom::El row = el("div", "ed-row ed-les-most");
+    row.append(el("label", "", t("ed.x26.les.most")));
+    const dom::El ctl = el("div", "ed-ctl");
+    const int most = l.most;
+    const auto setMost = [this, now](int v) {
+      patch::LessonRule next = now;
+      next.most = std::max(-1, std::min(99, v));
+      change(next);
+    };
+    const dom::El less = iconButton("ed-step ed-les-most-less", "", "−", t("ed.x26.les.fewer"), [setMost, most] { setMost(most - 1); });
+    less.disabled(most < 0);
+    ctl.append(less, el("output", "", most < 0 ? t("ed.x26.les.mostGame") : std::to_string(most)), iconButton("ed-step ed-les-most-more", "", "+", t("ed.x26.les.more"), [setMost, most] { setMost(most + 1); }));
+    row.append(ctl);
+    into.append(row);
+    into.append(el("small", "ed-muted", t("ed.x26.les.failsHint")));
+  }
+  // --- 2.6 lane x: end ---
   const std::string id = l.id;
   into.append(iconButton("ed-wide ed-done ed-les-play", "play", t("ed.les.play"), "", [this, id] {
     if (host.play) host.play(id);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/render/services.ts @ v1.7.7
 #include "render/services.h"
+#include "world/fixedprices.h"  // (2.6 lane x)
 
 #include <algorithm>
 #include <cmath>
@@ -409,7 +410,9 @@ void SiteView::pump(Parts& parts, double x, double y, double z, double ux, doubl
   PumpView view{x, y, z, ux, uz, {}};
   const double vx = -uz;
   const double vz = ux;
-  const std::vector<std::string> fuels = !site.sells.empty() ? site.sells : std::vector<std::string>{"e10", "diesel"};
+  // (2.6 lane x: what a patch says the station sells – world/fixedprices.h)
+  const std::vector<std::string> sold = svc::sellsAt(site.osm, site.x, site.z, site.sells);
+  const std::vector<std::string> fuels = !sold.empty() ? sold : std::vector<std::string>{"e10", "diesel"};
   for (double side : {-1.0, 1.0}) {
     // the display, a little out from the face
     auto d = make<Mesh>(planeGeometry(0.42, 0.3), idleDisplayMaterial());
@@ -450,7 +453,8 @@ void SiteView::pylon(const std::array<double, 3>& sign, const std::function<doub
   const ServiceSite& s = site;
   const std::string label = toUpperAscii(!s.brand.empty() ? s.brand : !s.name.empty() ? s.name : "Tankstelle");
   std::vector<std::string> rows;
-  for (const std::string& f : !s.sells.empty() ? s.sells : std::vector<std::string>{"e10", "e5", "diesel"})
+  const std::vector<std::string> sold = svc::sellsAt(s.osm, s.x, s.z, s.sells);  // (2.6 lane x)
+  for (const std::string& f : !sold.empty() ? sold : std::vector<std::string>{"e10", "e5", "diesel"})
     if (f != "adblue" && rows.size() < 4) rows.push_back(f);
   const uint32_t col = colour;
   TexturePtr tex = canvasTex(256, 1024, [&](const Ctx2D& c) {

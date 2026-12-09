@@ -3206,7 +3206,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-498 rows, 19 open.
+503 rows, 19 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3238,8 +3238,12 @@ stay when 2.6.0 is released.
 | rules.cpp | ed-rule-cancel | view | n/a | n/a | n/a | – |
 | gamedata.cpp | data-station=&lt;key&gt; (list), ed-price-here, ed-price-back | view | n/a | n/a | n/a | – |
 | gamedata.cpp | data-fuel=&lt;fuel&gt;: ed-price-less10/less/more/more10, ed-price-usual | content price {osm,x,z,prices:{fuel}} (del old + content anew) | editor.cpp:regen 386-398 (tile of the price sign retiled) + game_editor.cpp:contentHooks 197-200 fixedPriceHook -&gt; world/services.cpp:124 priceAt, game.cpp:745 | game_editor.cpp:contentHooks -&gt; world/services.cpp:124 | overlay by design: bake.cpp:56,69 (BAKE.md:85-86) | – |
+| gamedata.cpp | data-fuel=&lt;fuel&gt;: ed-price-off-less / ed-price-off-more (2.6: an offset from the usual price) | content price.off {fuel: euros} | game_editor.cpp:contentHooks priceOffsetHook -&gt; world/services.cpp:priceAt (the pump, the price sign, the big map) – editor_gamedata26_test | same | overlay by design: bake.cpp:56,69 | – |
+| gamedata.cpp | data-fuel=&lt;fuel&gt;: ed-price-sell, ed-price-sells-usual (2.6: what a station sells) | content price.sells [fuels] | game_editor.cpp:contentHooks stationSellsHook -&gt; svc::sellsAt: game/serviceworld.cpp (the pump's fuel), render/services.cpp (the pump's display, the price sign) – editor_gamedata26_test | same | overlay by design: bake.cpp:56,69 | – |
 | gamedata.cpp | ed-route-new (+ toolbar undoPlace, finish, cancel; taps = places) | content route {id,name,points:[{x,z,road}]} | game_editor.cpp:contentHooks 203-221 customRoutesHook -&gt; game/routeextra.h:66 (menu routes, ?start=route:&lt;id&gt;) | same | overlay by design: bake.cpp:56,71 | – |
 | gamedata.cpp | data-route=&lt;p&gt;: ed-route-name (input) | content route.name | game_editor.cpp:215 -&gt; routeextra.h:75,103 words | same | overlay by design | – |
+| gamedata.cpp | data-route=&lt;p&gt;: ed-route-desc, ed-route-lang-prev/next, ed-route-word-name, ed-route-word-desc (2.6: description, other languages) | content route.desc / route.words {lang: {name, desc}} | game_editor.cpp:contentHooks -&gt; routeextra.h:routeNameOf(id, lang) / routeDescOf (the menu's routes, the big map, the drive's message) – editor_gamedata26_test | same | overlay by design | – |
+| gamedata.cpp | data-route=&lt;p&gt;: ed-route-exam (2.6: an exam route) | content route.kind = exam | routeextra.h:routeKindOf -&gt; game_trips.cpp:startPreset (rules-&gt;strict) – editor_gamedata26_test | same | overlay by design | – |
 | gamedata.cpp | data-route=&lt;p&gt;: ed-route-goto | view | n/a | n/a | n/a | – |
 | gamedata.cpp | data-route=&lt;p&gt;: ed-route-relay / data-own=&lt;id&gt;: ed-route-relay | content route.points (own: + replaces=id) | game_editor.cpp:211-219 (replaces -&gt; routeextra.h) | same | overlay by design | – |
 | gamedata.cpp | data-route=&lt;p&gt;: ed-route-delete / data-own: ed-route-asGame | del route | game_editor.cpp:contentHooks (Content::sync) | apply.cpp:455-463 | overlay by design | – |
@@ -3648,6 +3652,7 @@ stay when 2.6.0 is released.
 | lessons.cpp | ed-les-placelesson | content lesson {kind:place, yard} | testplace.cpp:22,28 -&gt; game_drive.cpp:228,328 | same | by design:  | – |
 | lessons.cpp | ed-les-placedelete | del of the content yard | lessonextra.h:testPlaceById (ui/stage.cpp:201: a yard lesson on it is no longer offered) | same | by design:  | – |
 | lessons.cpp | tool bar: ed-tool-finish | view | the editor's screen | the editor's screen | n/a | – |
+| lessons.cpp | data-fault=&lt;kind&gt;: ed-les-fail; ed-les-most-less / ed-les-most-more (2.6: pass conditions) | content lesson.fails [kinds], lesson.most | testplace.cpp:gameLessonOf -&gt; lessonextra.h:lessonPassOf -&gt; game.cpp:onViolation (the fault made a fail, the lesson ends failed) – editor_gamedata26_test | same | overlay by design: bake.cpp:56 | – |
 | programme.cpp | ed-sig-tojunction | view | the editor's screen | the editor's screen | n/a | – |
 | programme.cpp | ed-sig-run-btn | view | the editor's screen | the editor's screen | n/a | – |
 | programme.cpp | ed-sig-offset (- / +) | set signal.off | sim/signals.cpp:180,189,394 (after patch/apply.cpp:PatchSet::applyNetOps :1295-1320) | same | bake.cpp:50 netKind (signal baked with the net chunk) | – |

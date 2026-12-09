@@ -16,6 +16,8 @@ CustomLesson gameLessonOf(const patch::LessonRule& r) {
   c.title = r.title;
   c.intro = r.intro;
   c.words = r.words;
+  c.fails = r.fails;  // (2.6 lane x: when it is failed)
+  c.most = r.most;
   LessonDef& d = c.def;
   d.id = r.id;
   // (a test place's lesson is a yard lesson of one task – its own: drillplay's "place")

@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "De afbeelding en waar die ligt blijven op dit apparaat voor uw volgende bezoek.",
   "ed.x26.aerial.forget": "Afbeelding vergeten",
   "ed.x26.aerial.notKept": "De afbeelding kon niet op dit apparaat blijven (opslag vol): ze is er alleen voor dit bezoek.",
-  "ed.x26.aerial.outlines": "Gebouwen en stoepranden van de wereld als lijnen over het beeld"
+  "ed.x26.aerial.outlines": "Gebouwen en stoepranden van de wereld als lijnen over het beeld",
+  "ed.x26.price.off": "Boven of onder de gewone prijs",
+  "ed.x26.price.sells": "Wat het verkoopt",
+  "ed.x26.price.sellsMap": "Wat het volgens de kaart verkoopt",
+  "ed.x26.route.desc": "Beschrijving",
+  "ed.x26.route.exam": "Examenroute (net zo streng beoordeeld als het examen)",
+  "ed.x26.les.fails": "Meteen gezakt bij",
+  "ed.x26.les.most": "Maximaal toegestane fouten",
+  "ed.x26.les.mostGame": "Zoals het spel beoordeelt",
+  "ed.x26.les.fewer": "Minder",
+  "ed.x26.les.more": "Meer",
+  "ed.x26.les.failsHint": "Een fout van een hier gekozen soort, of één fout meer dan toegestaan, beëindigt de les als gezakt."
 }

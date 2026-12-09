@@ -709,7 +709,7 @@ void BigMap::fillPlan() {
   if (host.startPreset && !(host.menu && host.menu()))
     box.append(routePresetSection([this](const std::string& k, const TrParams& v) { return t(k, v); }, [this](const std::string& id) {
       if (host.startPreset) host.startPreset(id);
-    }));
+    }, host.lang ? host.lang() : std::string() /* 2.6 lane x */));
   // --- a tour of the streets: as long as asked for, through as many different streets as possible ---
   El tourBox = el("div", "bm-tour");
   tourBox.append(el("b", "", t("tourTitle")), el("small", "", t(!stops.empty() ? "tourHintTo" : "tourHintRound")));

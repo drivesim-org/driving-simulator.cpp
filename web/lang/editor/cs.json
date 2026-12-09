@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "Obrázek a jeho poloha zůstanou v tomto zařízení pro příští návštěvu.",
   "ed.x26.aerial.forget": "Zapomenout obrázek",
   "ed.x26.aerial.notKept": "Obrázek nešlo v zařízení ponechat (úložiště je plné): je tu jen pro tuto návštěvu.",
-  "ed.x26.aerial.outlines": "Budovy a obrubníky světa jako čáry přes obraz"
+  "ed.x26.aerial.outlines": "Budovy a obrubníky světa jako čáry přes obraz",
+  "ed.x26.price.off": "Nad nebo pod obvyklou cenou",
+  "ed.x26.price.sells": "Co prodává",
+  "ed.x26.price.sellsMap": "Co prodává podle mapy",
+  "ed.x26.route.desc": "Popis",
+  "ed.x26.route.exam": "Zkušební trasa (hodnocená přísně jako zkouška)",
+  "ed.x26.les.fails": "Okamžitě nesplněno při",
+  "ed.x26.les.most": "Nejvýše povolených chyb",
+  "ed.x26.les.mostGame": "Jak hodnotí hra",
+  "ed.x26.les.fewer": "Méně",
+  "ed.x26.les.more": "Více",
+  "ed.x26.les.failsHint": "Chyba zde zvoleného druhu nebo o jednu chybu víc, než je povoleno, ukončí lekci jako nesplněnou."
 }

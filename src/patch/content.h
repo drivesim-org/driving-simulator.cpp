@@ -97,6 +97,10 @@ struct WorksSite {
 inline const std::vector<std::string> LESSON_TARGETS = {"rbl", "priority", "signals", "roundabout", "rural", "motorway", "home"};
 /** the basic tasks of class B (game/drills.h DRILL_IDS, and "exam": three as in the test) */
 inline const std::vector<std::string> LESSON_DRILLS = {"parallel", "bayFwd", "bayBack", "backStraight", "backCorner", "turn", "hill", "brake", "exam"};
+/** (2.6 lane x) the rule monitor's fault kinds a lesson can be failed by (sim/rules.cpp – the texts "v.<kind>.title") */
+inline const std::vector<std::string> LESSON_FAULTS = {"speed", "redLight", "amberLight", "stopSign", "stopLine", "rightBeforeLeft", "prioritySign", "leftTurnOncoming", "pedestrian", "zebra",
+                                                       "cyclistHit", "crash", "crashObject", "wrongWay", "solidLane", "laneArrow", "turnBan", "offRoad", "sidewalk", "seatbelt",
+                                                       "noShoulderCheck", "noIndicator", "wrongIndicator", "distance", "keepRight", "busLane", "stall"};
 /** the tasks of class CE on the map's practice yard (game/ce.h TaskId) */
 inline const std::vector<std::string> LESSON_TASKS = {"couple", "corner", "ramp"};
 

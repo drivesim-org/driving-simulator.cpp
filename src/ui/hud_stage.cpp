@@ -116,7 +116,7 @@ void Hud::showStage(const std::vector<SpawnJson>& spawnList) {
                                         .run = [this, spawns] {
                                           setOverlay(routePresetPage(
                                               tFn(), [this](const std::string& id) { onStart(StartRequest{.mode = routeMode(id), .spawn = 0}); },
-                                              [this, spawns] { showMenu(*spawns); }));
+                                              [this, spawns] { showMenu(*spawns); }, lang() /* 2.6 lane x */));
                                         }});
   // the forklift's work on its yard (game/forkliftplay.ts: FORK_WORK_MODE) – its free drive begins at the place chosen
   c.extraModes.push_back(StageExtraMode{.id = "forklift",

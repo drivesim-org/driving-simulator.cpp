@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "Gambar dan letaknya disimpan di perangkat ini untuk kunjungan berikutnya.",
   "ed.x26.aerial.forget": "Lupakan gambar",
   "ed.x26.aerial.notKept": "Gambar tidak dapat disimpan di perangkat ini (penyimpanan penuh): hanya ada untuk kunjungan ini.",
-  "ed.x26.aerial.outlines": "Bangunan dan tepi trotoar dunia sebagai garis di atas gambar"
+  "ed.x26.aerial.outlines": "Bangunan dan tepi trotoar dunia sebagai garis di atas gambar",
+  "ed.x26.price.off": "Di atas atau di bawah harga biasa",
+  "ed.x26.price.sells": "Apa yang dijual",
+  "ed.x26.price.sellsMap": "Apa yang dijual menurut peta",
+  "ed.x26.route.desc": "Deskripsi",
+  "ed.x26.route.exam": "Rute ujian (dinilai seketat ujian)",
+  "ed.x26.les.fails": "Langsung gagal karena",
+  "ed.x26.les.most": "Kesalahan terbanyak yang diizinkan",
+  "ed.x26.les.mostGame": "Seperti penilaian permainan",
+  "ed.x26.les.fewer": "Lebih sedikit",
+  "ed.x26.les.more": "Lebih banyak",
+  "ed.x26.les.failsHint": "Kesalahan jenis yang dipilih di sini, atau satu kesalahan lebih dari yang diizinkan, mengakhiri pelajaran sebagai gagal."
 }

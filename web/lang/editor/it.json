@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "L’immagine e la sua posizione restano su questo dispositivo per la prossima visita.",
   "ed.x26.aerial.forget": "Dimentica l’immagine",
   "ed.x26.aerial.notKept": "L’immagine non è stata salvata su questo dispositivo (memoria piena): c’è solo per questa visita.",
-  "ed.x26.aerial.outlines": "Edifici e cordoli del mondo come linee sull’immagine"
+  "ed.x26.aerial.outlines": "Edifici e cordoli del mondo come linee sull’immagine",
+  "ed.x26.price.off": "Sopra o sotto il prezzo solito",
+  "ed.x26.price.sells": "Cosa vende",
+  "ed.x26.price.sellsMap": "Cosa vende secondo la mappa",
+  "ed.x26.route.desc": "Descrizione",
+  "ed.x26.route.exam": "Percorso d’esame (giudicato severamente come l’esame)",
+  "ed.x26.les.fails": "Fallita subito per",
+  "ed.x26.les.most": "Errori ammessi al massimo",
+  "ed.x26.les.mostGame": "Come giudica il gioco",
+  "ed.x26.les.fewer": "Meno",
+  "ed.x26.les.more": "Di più",
+  "ed.x26.les.failsHint": "Un errore di un tipo scelto qui, o un errore in più del consentito, chiude la lezione come fallita."
 }

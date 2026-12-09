@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "A kép és a helye ezen az eszközön marad a következő látogatásra.",
   "ed.x26.aerial.forget": "A kép elfelejtése",
   "ed.x26.aerial.notKept": "A képet nem sikerült ezen az eszközön tartani (megtelt a tár): csak erre a látogatásra van itt.",
-  "ed.x26.aerial.outlines": "A világ épületei és szegélyei vonalakként a képen"
+  "ed.x26.aerial.outlines": "A világ épületei és szegélyei vonalakként a képen",
+  "ed.x26.price.off": "A szokásos ár felett vagy alatt",
+  "ed.x26.price.sells": "Mit árul",
+  "ed.x26.price.sellsMap": "Amit a térkép szerint árul",
+  "ed.x26.route.desc": "Leírás",
+  "ed.x26.route.exam": "Vizsgaútvonal (olyan szigorúan értékelve, mint a vizsga)",
+  "ed.x26.les.fails": "Azonnal elbukik ezért",
+  "ed.x26.les.most": "Legfeljebb megengedett hibák",
+  "ed.x26.les.mostGame": "Ahogy a játék értékel",
+  "ed.x26.les.fewer": "Kevesebb",
+  "ed.x26.les.more": "Több",
+  "ed.x26.les.failsHint": "Egy itt választott fajta hiba, vagy eggyel több hiba a megengedettnél, sikertelenül zárja a leckét."
 }

@@ -47,6 +47,8 @@ struct LessonsHost {
   std::function<std::string(const std::string& id)> drillName;
   std::function<std::string(const std::string& kind)> vehicleName;
   std::function<std::string(const std::string& id)> taskName;
+  /** (2.6 lane x) what a fault of the rule monitor is called ("Ran a red light") */
+  std::function<std::string(const std::string& id)> faultName;
   /** the game's languages: code and name */
   std::function<std::vector<std::pair<std::string, std::string>>()> languages;
   /** the editor is left and the lesson begins */

@@ -41,6 +41,10 @@ struct CustomLesson {
   std::string title;
   std::string intro;
   std::map<std::string, std::pair<std::string, std::string>> words;
+  // --- 2.6 lane x: when it is failed – a fault of these kinds (sim/rules.cpp ids) at once; more faults than `most` (-1: as the game judges) ---
+  std::vector<std::string> fails;
+  int most = -1;
+  // --- 2.6 lane x: end ---
 };
 
 /** A thing of the kit on a test place (patch/content.h YardPiece): in the place's frame. */
@@ -160,6 +164,16 @@ inline const std::string* lessonWordOf(const std::string& id, const std::string&
   // (one of the game's own that a patch did not give this word keeps the game's text; a new one says it, empty or not)
   if (w.empty() && !c.replaces.empty()) return nullptr;
   return &w;
+}
+
+/** (2.6 lane x) What a patch says fails a lesson (its fault kinds, how many faults at most) – null: as the game judges. */
+inline const CustomLesson* lessonPassOf(const std::string& id) {
+  const CustomLessons* custom = customLessonsHook() ? customLessonsHook()() : nullptr;
+  if (!custom || id.empty()) return nullptr;
+  const CustomLesson* found = nullptr;
+  for (const CustomLesson& c : custom->list)
+    if (!c.off && (c.replaces == id || (c.replaces.empty() && c.def.id == id))) found = &c;
+  return found && (!found->fails.empty() || found->most >= 0) ? found : nullptr;
 }
 
 /** A test place of the patches (null: none of that id). */

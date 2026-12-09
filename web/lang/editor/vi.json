@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "Hình và vị trí của nó được giữ trên thiết bị này cho lần sau.",
   "ed.x26.aerial.forget": "Quên hình này",
   "ed.x26.aerial.notKept": "Không giữ được hình trên thiết bị này (bộ nhớ đầy): nó chỉ có trong lần này.",
-  "ed.x26.aerial.outlines": "Nhà và mép vỉa hè của thế giới thành đường kẻ trên hình"
+  "ed.x26.aerial.outlines": "Nhà và mép vỉa hè của thế giới thành đường kẻ trên hình",
+  "ed.x26.price.off": "Cao hơn hoặc thấp hơn giá thường",
+  "ed.x26.price.sells": "Bán những gì",
+  "ed.x26.price.sellsMap": "Bán những gì theo bản đồ",
+  "ed.x26.route.desc": "Mô tả",
+  "ed.x26.route.exam": "Tuyến thi (chấm nghiêm như bài thi)",
+  "ed.x26.les.fails": "Trượt ngay nếu",
+  "ed.x26.les.most": "Số lỗi tối đa được phép",
+  "ed.x26.les.mostGame": "Như trò chơi chấm",
+  "ed.x26.les.fewer": "Ít hơn",
+  "ed.x26.les.more": "Nhiều hơn",
+  "ed.x26.les.failsHint": "Một lỗi thuộc loại chọn ở đây, hoặc nhiều hơn số lỗi cho phép một lỗi, sẽ kết thúc bài học là trượt."
 }

@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "Resim ve konumu bir sonraki ziyaretiniz için bu cihazda saklanır.",
   "ed.x26.aerial.forget": "Resmi unut",
   "ed.x26.aerial.notKept": "Resim bu cihazda saklanamadı (depolama dolu): yalnızca bu ziyaret için burada.",
-  "ed.x26.aerial.outlines": "Dünyanın binaları ve kaldırım kenarları resmin üzerinde çizgi olarak"
+  "ed.x26.aerial.outlines": "Dünyanın binaları ve kaldırım kenarları resmin üzerinde çizgi olarak",
+  "ed.x26.price.off": "Olağan fiyatın üstünde ya da altında",
+  "ed.x26.price.sells": "Ne satıyor",
+  "ed.x26.price.sellsMap": "Haritaya göre ne satıyor",
+  "ed.x26.route.desc": "Açıklama",
+  "ed.x26.route.exam": "Sınav güzergâhı (sınav kadar sıkı değerlendirilir)",
+  "ed.x26.les.fails": "Hemen başarısız sayılır",
+  "ed.x26.les.most": "İzin verilen en çok hata",
+  "ed.x26.les.mostGame": "Oyunun değerlendirdiği gibi",
+  "ed.x26.les.fewer": "Daha az",
+  "ed.x26.les.more": "Daha çok",
+  "ed.x26.les.failsHint": "Burada seçilen türde bir hata ya da izin verilenden bir fazla hata dersi başarısız olarak bitirir."
 }

@@ -36,6 +36,7 @@
 #include "game/flycam.h"
 #include "game/yardtask.h"
 #include "game/nav.h"
+#include "game/lessonextra.h"  // (2.6 lane x: a lesson's pass conditions)
 #include "game/netstats.h"
 #include "game/releases.h"
 #include "game/routepresets.h"
@@ -745,7 +746,8 @@ Task<void> Game::boot(URLSearchParams q) {
       if (const auto& fixedPrice = svc::fixedPriceHook())
         if (const std::optional<double> set = fixedPrice(sv.osm, sv.x, sv.z, fuel)) return BigMapHost::FuelPrice{*set, false};
       const std::optional<double> live = fuelPrices().priceAt(sv.x, sv.z, fuel);
-      return live ? BigMapHost::FuelPrice{*live, true} : BigMapHost::FuelPrice{svc::priceAt(sv.osm, sv.x, sv.z, fuel), false};
+      // (2.6 lane x: priceAt adds what a patch says on top of today's price too)
+      return live ? BigMapHost::FuelPrice{svc::priceAt(sv.osm, sv.x, sv.z, fuel), true} : BigMapHost::FuelPrice{svc::priceAt(sv.osm, sv.x, sv.z, fuel), false};
     };
     host.priceSource = [] { return std::string(FUEL_PRICE_SOURCE.name) + ", " + FUEL_PRICE_SOURCE.licence; };
     host.watchPoint = [this](const BigMapHost::WatchPoint& what) { startPointWatch(WatchWhat{.kind = what.kind, .id = what.id, .ev = what.ev}); };
@@ -827,6 +829,21 @@ Task<void> Game::boot(URLSearchParams q) {
     recorder.note({.t = time, .id = v.id, .severity = v.severity, .data = v.data});
     audio->click("chime");
     if (v.severity == "fail" && lesson && lesson->kind == "exam" && failT < 0) failT = time + 2.5;
+    // --- 2.6 lane x: a lesson of a patch failed by a fault of a kind it names, or by more faults than it allows ---
+    if (lesson && v.severity != "hint")
+      if (const CustomLesson* pass = lessonPassOf(lesson->id)) {
+        bool fail = std::find(pass->fails.begin(), pass->fails.end(), v.id) != pass->fails.end();
+        if (pass->most >= 0) {
+          int faults = 0;
+          for (const Violation& w : rules->log) faults += w.severity != "hint" ? 1 : 0;
+          fail = fail || faults > pass->most;
+        }
+        if (fail) {
+          if (!rules->log.empty() && rules->log.back().severity != "fail") rules->log.back().severity = "fail";
+          if (failT < 0) failT = time + 2.5;
+        }
+      }
+    // --- 2.6 lane x: end ---
   };
   hud->attachInput(*input);
   // test overrides (not saved): ?quality=low|medium|high&mirrors=off|alternate|full&traffic=0..1

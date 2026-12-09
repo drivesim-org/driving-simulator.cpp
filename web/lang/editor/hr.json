@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "Slika i njezin položaj ostaju na ovom uređaju za sljedeći posjet.",
   "ed.x26.aerial.forget": "Zaboravi sliku",
   "ed.x26.aerial.notKept": "Sliku nije bilo moguće zadržati na uređaju (spremište je puno): tu je samo za ovaj posjet.",
-  "ed.x26.aerial.outlines": "Zgrade i rubnjaci svijeta kao crte preko slike"
+  "ed.x26.aerial.outlines": "Zgrade i rubnjaci svijeta kao crte preko slike",
+  "ed.x26.price.off": "Iznad ili ispod uobičajene cijene",
+  "ed.x26.price.sells": "Što prodaje",
+  "ed.x26.price.sellsMap": "Što prodaje prema karti",
+  "ed.x26.route.desc": "Opis",
+  "ed.x26.route.exam": "Ispitna ruta (ocjenjuje se strogo kao ispit)",
+  "ed.x26.les.fails": "Odmah pao zbog",
+  "ed.x26.les.most": "Najviše dopuštenih pogrešaka",
+  "ed.x26.les.mostGame": "Kako ocjenjuje igra",
+  "ed.x26.les.fewer": "Manje",
+  "ed.x26.les.more": "Više",
+  "ed.x26.les.failsHint": "Pogreška ovdje odabrane vrste ili jedna pogreška više od dopuštenog završava lekciju kao neuspješnu."
 }

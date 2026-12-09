@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "图片及其位置会保存在此设备上，供下次使用。",
   "ed.x26.aerial.forget": "忘记这张图片",
   "ed.x26.aerial.notKept": "无法在此设备上保存图片（存储已满）：仅本次可用。",
-  "ed.x26.aerial.outlines": "以线条在图片上显示世界的建筑和路缘"
+  "ed.x26.aerial.outlines": "以线条在图片上显示世界的建筑和路缘",
+  "ed.x26.price.off": "高于或低于通常价格",
+  "ed.x26.price.sells": "出售什么",
+  "ed.x26.price.sellsMap": "按地图所示出售的燃料",
+  "ed.x26.route.desc": "说明",
+  "ed.x26.route.exam": "考试路线（按考试一样严格评判）",
+  "ed.x26.les.fails": "出现以下错误立即不合格",
+  "ed.x26.les.most": "最多允许的错误",
+  "ed.x26.les.mostGame": "按游戏的评判",
+  "ed.x26.les.fewer": "更少",
+  "ed.x26.les.more": "更多",
+  "ed.x26.les.failsHint": "出现此处所选类型的错误，或错误比允许的多一次，课程即以不合格结束。"
 }

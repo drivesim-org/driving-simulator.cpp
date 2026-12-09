@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "L’image et sa position sont gardées sur cet appareil pour votre prochaine visite.",
   "ed.x26.aerial.forget": "Oublier l’image",
   "ed.x26.aerial.notKept": "L’image n’a pas pu être gardée sur cet appareil (stockage plein) : elle n’est là que pour cette visite.",
-  "ed.x26.aerial.outlines": "Bâtiments et bordures du monde en lignes sur l’image"
+  "ed.x26.aerial.outlines": "Bâtiments et bordures du monde en lignes sur l’image",
+  "ed.x26.price.off": "Au-dessus ou au-dessous du prix habituel",
+  "ed.x26.price.sells": "Ce qu’elle vend",
+  "ed.x26.price.sellsMap": "Ce qu’elle vend selon la carte",
+  "ed.x26.route.desc": "Description",
+  "ed.x26.route.exam": "Parcours d’examen (jugé aussi strictement que l’examen)",
+  "ed.x26.les.fails": "Échouée aussitôt en cas de",
+  "ed.x26.les.most": "Fautes permises au plus",
+  "ed.x26.les.mostGame": "Comme le jeu juge",
+  "ed.x26.les.fewer": "Moins",
+  "ed.x26.les.more": "Plus",
+  "ed.x26.les.failsHint": "Une faute d’un type choisi ici, ou une faute de plus que permis, termine la leçon par un échec."
 }

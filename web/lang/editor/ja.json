@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "画像とその位置は次回のためにこの端末に保存されます。",
   "ed.x26.aerial.forget": "画像を忘れる",
   "ed.x26.aerial.notKept": "画像をこの端末に保存できませんでした（容量不足）: 今回だけ使えます。",
-  "ed.x26.aerial.outlines": "世界の建物と縁石を画像の上に線で表示"
+  "ed.x26.aerial.outlines": "世界の建物と縁石を画像の上に線で表示",
+  "ed.x26.price.off": "いつもの価格より上か下",
+  "ed.x26.price.sells": "販売しているもの",
+  "ed.x26.price.sellsMap": "地図どおりの販売品",
+  "ed.x26.route.desc": "説明",
+  "ed.x26.route.exam": "試験ルート（試験と同じ厳しさで判定）",
+  "ed.x26.les.fails": "すぐに不合格になる違反",
+  "ed.x26.les.most": "許される違反の数",
+  "ed.x26.les.mostGame": "ゲームの判定どおり",
+  "ed.x26.les.fewer": "減らす",
+  "ed.x26.les.more": "増やす",
+  "ed.x26.les.failsHint": "ここで選んだ種類の違反、または許された数より一つ多い違反で、レッスンは不合格で終わります。"
 }

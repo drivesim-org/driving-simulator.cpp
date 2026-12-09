@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "Das Bild und seine Lage bleiben für den nächsten Besuch auf diesem Gerät.",
   "ed.x26.aerial.forget": "Bild vergessen",
   "ed.x26.aerial.notKept": "Das Bild konnte nicht auf diesem Gerät bleiben (der Speicher ist voll): es ist nur für diesen Besuch da.",
-  "ed.x26.aerial.outlines": "Gebäude und Bordsteine der Welt als Linien über dem Bild"
+  "ed.x26.aerial.outlines": "Gebäude und Bordsteine der Welt als Linien über dem Bild",
+  "ed.x26.price.off": "Über oder unter dem üblichen Preis",
+  "ed.x26.price.sells": "Was sie verkauft",
+  "ed.x26.price.sellsMap": "Was sie laut Karte verkauft",
+  "ed.x26.route.desc": "Beschreibung",
+  "ed.x26.route.exam": "Prüfungsstrecke (so streng bewertet wie die Prüfung)",
+  "ed.x26.les.fails": "Sofort nicht bestanden bei",
+  "ed.x26.les.most": "Höchstens erlaubte Fehler",
+  "ed.x26.les.mostGame": "Wie das Spiel bewertet",
+  "ed.x26.les.fewer": "Weniger",
+  "ed.x26.les.more": "Mehr",
+  "ed.x26.les.failsHint": "Ein Fehler einer hier gewählten Art oder ein Fehler mehr als erlaubt beendet die Lektion als nicht bestanden."
 }

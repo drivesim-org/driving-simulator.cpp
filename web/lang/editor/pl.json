@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "Obraz i jego położenie zostają na tym urządzeniu na następną wizytę.",
   "ed.x26.aerial.forget": "Zapomnij obraz",
   "ed.x26.aerial.notKept": "Nie udało się zachować obrazu na tym urządzeniu (pamięć pełna): jest tylko na tę wizytę.",
-  "ed.x26.aerial.outlines": "Budynki i krawężniki świata jako linie na obrazie"
+  "ed.x26.aerial.outlines": "Budynki i krawężniki świata jako linie na obrazie",
+  "ed.x26.price.off": "Powyżej lub poniżej zwykłej ceny",
+  "ed.x26.price.sells": "Co sprzedaje",
+  "ed.x26.price.sellsMap": "Co sprzedaje według mapy",
+  "ed.x26.route.desc": "Opis",
+  "ed.x26.route.exam": "Trasa egzaminacyjna (oceniana tak surowo jak egzamin)",
+  "ed.x26.les.fails": "Od razu niezaliczona za",
+  "ed.x26.les.most": "Najwięcej dozwolonych błędów",
+  "ed.x26.les.mostGame": "Jak ocenia gra",
+  "ed.x26.les.fewer": "Mniej",
+  "ed.x26.les.more": "Więcej",
+  "ed.x26.les.failsHint": "Błąd wybranego tu rodzaju albo jeden błąd ponad limit kończy lekcję jako niezaliczoną."
 }

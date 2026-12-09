@@ -1697,5 +1697,16 @@
   "ed.x26.aerial.kept": "Fotografia dhe vendi i saj ruhen në këtë pajisje për vizitën e ardhshme.",
   "ed.x26.aerial.forget": "Harroje fotografinë",
   "ed.x26.aerial.notKept": "Fotografia nuk u ruajt dot në këtë pajisje (hapësira është plot): është vetëm për këtë vizitë.",
-  "ed.x26.aerial.outlines": "Ndërtesat dhe bordurat e botës si vija mbi foto"
+  "ed.x26.aerial.outlines": "Ndërtesat dhe bordurat e botës si vija mbi foto",
+  "ed.x26.price.off": "Mbi ose nën çmimin e zakonshëm",
+  "ed.x26.price.sells": "Çfarë shet",
+  "ed.x26.price.sellsMap": "Çfarë shet sipas hartës",
+  "ed.x26.route.desc": "Përshkrim",
+  "ed.x26.route.exam": "Itinerar provimi (gjykohet aq rreptë sa provimi)",
+  "ed.x26.les.fails": "Dështon menjëherë për",
+  "ed.x26.les.most": "Gabime të lejuara më së shumti",
+  "ed.x26.les.mostGame": "Siç gjykon loja",
+  "ed.x26.les.fewer": "Më pak",
+  "ed.x26.les.more": "Më shumë",
+  "ed.x26.les.failsHint": "Një gabim i një lloji të zgjedhur këtu, ose një gabim më shumë se sa lejohet, e mbyll mësimin si të dështuar."
 }

@@ -211,6 +211,21 @@ std::optional<double> Content::price(const std::string& osm, double x, double z,
   return it == r->prices.end() ? std::nullopt : std::optional<double>(it->second);
 }
 
+// --- 2.6 lane x ---
+double Content::offset(const std::string& osm, double x, double z, const std::string& fuel) const {
+  const FuelPriceRule* r = station(osm, x, z);
+  if (!r) return 0;
+  const auto it = r->off.find(fuel);
+  return it == r->off.end() ? 0 : it->second;
+}
+
+std::optional<std::vector<std::string>> Content::sells(const std::string& osm, double x, double z) const {
+  const FuelPriceRule* r = station(osm, x, z);
+  if (!r || r->sells.empty()) return std::nullopt;
+  return r->sells;
+}
+// --- 2.6 lane x: end ---
+
 const RouteRule* Content::route(const std::string& id) const {
   for (const RouteRule& r : routes)
     if (r.id == id) return &r;
@@ -316,6 +331,9 @@ Op lessonOp(const std::string& id, const LessonRule& r) {
   if (!r.vehicles.empty()) o.v.set("vehicles", words(r.vehicles));
   if (!r.replaces.empty()) o.v.set("replaces", Json(r.replaces));
   if (r.off) o.v.set("off", Json(true));
+  // (2.6 lane x: when it is failed)
+  if (!r.fails.empty()) o.v.set("fails", words(r.fails));
+  if (r.most >= 0) o.v.set("most", Json(r.most));
   return o;
 }
 
@@ -340,6 +358,9 @@ bool lessonOf(const Json& v, LessonRule& r) {
   r.vehicles = wordsOf(v.at("vehicles"), nullptr, 16);
   r.replaces = v.at("replaces").asStr();
   r.off = v.at("off").isBool() && v.at("off").boolean;
+  // (2.6 lane x: when it is failed)
+  r.fails = wordsOf(v.at("fails"), &LESSON_FAULTS, 40);
+  r.most = v.at("most").isNumber() && v.at("most").number >= 0 ? static_cast<int>(std::min(99.0, std::floor(v.at("most").number))) : -1;
   if (!validContentId(r.id)) return false;
   if (r.off) return !r.replaces.empty();
   // (a lesson must have something to do)

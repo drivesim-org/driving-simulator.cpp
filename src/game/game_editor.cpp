@@ -237,6 +237,16 @@ void contentHooks(const std::shared_ptr<patch::PatchSet>& patches) {
     const patch::Content* c = read();
     return c && !c->prices.empty() ? c->price(osm, x, z, fuel) : std::nullopt;
   };
+  // --- 2.6 lane x: an offset from the price it would have; what a station sells ---
+  svc::priceOffsetHook() = [read](const std::string& osm, double x, double z, const std::string& fuel) -> double {
+    const patch::Content* c = read();
+    return c && !c->prices.empty() ? c->offset(osm, x, z, fuel) : 0;
+  };
+  svc::stationSellsHook() = [read](const std::string& osm, double x, double z) -> std::optional<std::vector<std::string>> {
+    const patch::Content* c = read();
+    return c && !c->prices.empty() ? c->sells(osm, x, z) : std::nullopt;
+  };
+  // --- 2.6 lane x: end ---
   const auto routes = std::make_shared<CustomRoutes>();
   const auto seen = std::make_shared<uint64_t>(~0ull);
   customRoutesHook() = [read, routes, seen]() -> const CustomRoutes* {
@@ -254,6 +264,9 @@ void contentHooks(const std::shared_ptr<patch::PatchSet>& patches) {
         out.desc = r.desc;
         out.replaces = r.replaces;
         out.off = r.off;
+        // (2.6 lane x: its kind, its words in other languages)
+        out.kind = r.kind;
+        for (const auto& [lang, w] : r.words) out.words[lang] = w;
         routes->list.push_back(std::move(out));
       }
     }
@@ -789,7 +802,7 @@ void Game::enterEditor(double x, double y, double z) {
           info.name = !s.brand.empty() ? s.brand : s.name;
           info.x = s.x;
           info.z = s.z;
-          for (const std::string& f : s.sells)
+          for (const std::string& f : svc::sellsAt(s.osm, s.x, s.z, s.sells))  // (2.6 lane x: what a patch says it sells)
             if (svc::FUELS->count(f)) info.fuels.push_back(f);
           out.push_back(std::move(info));
         }
@@ -824,6 +837,14 @@ void Game::enterEditor(double x, double y, double z) {
       };
       // (can the game set a work zone up for a site there?  Asked of the road itself: the zones of the day are made
       //  when the drive goes on, the answer is wanted now)
+      // --- 2.6 lane x: every fuel a station may sell; the languages a route's name is given in ---
+      dh.allFuels = [] { return svc::FUEL_ORDER(); };
+      dh.languages = [] {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const LangInfo& l : LANGS) out.emplace_back(l.code, l.name);
+        return out;
+      };
+      // --- 2.6 lane x: end ---
       dh.worksShown = [this](double px, double pz) {
         if (!app.world || !lanes) return true;
         bool can = false, road = false;
@@ -880,7 +901,7 @@ void Game::enterEditor(double x, double y, double z) {
       };
       lh.routes = [this] {
         std::vector<std::pair<std::string, std::string>> out;
-        for (const RoutePreset& r : routePresets()) out.emplace_back(r.id, routeNameOf(r.id) ? *routeNameOf(r.id) : tr("routes." + r.id + ".name", settings.lang));
+        for (const RoutePreset& r : routePresets()) out.emplace_back(r.id, routeNameOf(r.id, settings.lang) ? *routeNameOf(r.id, settings.lang) : tr("routes." + r.id + ".name", settings.lang));
         return out;
       };
       lh.drillName = [this](const std::string& id) { return tr("drill." + id + ".name", settings.lang); };
@@ -888,6 +909,7 @@ void Game::enterEditor(double x, double y, double z) {
         const VehicleDef* d = VEHICLES.find(kind);
         return d ? tr(d->name, settings.lang) : kind;
       };
+      lh.faultName = [this](const std::string& id) { return tr("v." + id + ".title", settings.lang); };  // (2.6 lane x: a lesson's pass conditions)
       lh.taskName = [this](const std::string& id) {
         const std::string lesson = id == "couple" ? "ceCouple" : id == "corner" ? "ceCorner" : "ceRamp";
         return tr("lesson." + lesson + ".title", settings.lang);
