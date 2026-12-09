@@ -1067,7 +1067,8 @@ void skinOverlays(TileManager& tiles, LoadedTile& tile, const std::map<std::stri
   static const std::vector<uint32_t> noIdx;
   std::vector<std::string> gone;
   for (const auto& [layer, mesh] : tile.overlays)
-    if (layer.rfind("skin:", 0) == 0 && !skins.count(layer.substr(5))) gone.push_back(layer);
+    // (2.6: not the ground's pictures – lane t's "skin:<asset>#s", render/tiles_patch.cpp)
+    if (layer.rfind("skin:", 0) == 0 && !(layer.size() > 7 && layer.compare(layer.size() - 2, 2, "#s") == 0) && !skins.count(layer.substr(5))) gone.push_back(layer);
   for (const std::string& layer : gone) tiles.overlay(tile.key, layer, none, noIdx, none);
   for (const auto& [id, sk] : skins) tiles.overlay(tile.key, "skin:" + id, sk.pos, sk.idx, sk.uv);
 }
