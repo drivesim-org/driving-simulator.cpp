@@ -12,6 +12,7 @@
 #include "sim/signals.h"
 #include "world/mappack.h"  // 2.4 (lane r)
 #include "world/mappart.h"
+#include "world/newmap.h"  // 2.5 (lane nm)
 
 namespace fs {
 
@@ -193,6 +194,16 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   regionId.clear();
   regionTiles = nullptr;
   std::shared_ptr<SiteFiles> site;
+  // --- 2.5 (lane nm – G2): a map made from nothing in the editor, if one is played (world/newmap.h): its files are made
+  // here, its patches are kept under its own "region" (new:<id>) – no region, no stored map, not the site's map ---
+  std::optional<NewMapSpec> own;
+  if (const std::string id = activeNewMap(); !id.empty()) own = newMapById(id);
+  if (own) {
+    region.reset();
+    map = co_await MapLoader::open(newMapFiles(*own), options);
+    regionId = newMapRegion(own->id);
+  }
+  // --- lane nm: end ---
   if (region) {
     // 2.0: its tiles are fetched one at a time out of the parts (1.7.7 downloads whole parts)
     auto parts = std::make_shared<RegionTiles>(plat::locationBase() + "parts/", MAP_ASSETS_URL);
@@ -236,8 +247,10 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   }
   // 2.4 (lane r): a map stored in this device from files, if one is chosen: its files then come from there (world/mappack.h)
   bool fromPack = false;
-  if (!regionTiles && !mapPackId.empty()) fromPack = co_await useMapPack(mapPackId, baseUrl);
-  if (fromPack) map = co_await MapLoader::open(std::make_shared<PackFiles>(activeMapPack()), options);
+  if (!own && !regionTiles && !mapPackId.empty()) fromPack = co_await useMapPack(mapPackId, baseUrl);
+  if (own) {
+    // (2.5, lane nm: opened above)
+  } else if (fromPack) map = co_await MapLoader::open(std::make_shared<PackFiles>(activeMapPack()), options);
   else if (!regionTiles) {
     site = std::make_shared<SiteFiles>(baseUrl);
     site->mapJson = std::move(siteMapJson);
@@ -279,6 +292,11 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
       q.url = std::move(url);
       return mapFetch(std::move(q));
     };
+  // (2.5, lane nm: the ground of a new map is made as its tiles are asked for)
+  if (own) {
+    const NewMapSpec spec = *own;
+    tiles->fetch = [spec](std::string url) -> Task<plat::Response> { return newMapTileFetch(spec, std::move(url)); };
+  }
   // (2.3, T1: the tiles the map's part holds come from it)
   if (map->part) tiles->fetch = partTileFetch(map->part, tiles->fetch);
   scene->add(tiles->group);

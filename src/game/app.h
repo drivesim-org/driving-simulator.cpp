@@ -66,7 +66,7 @@ class App {
    * kept for its first read, so it is not fetched twice.
    */
   Task<void> followMapPointer();
-  /** the region that is open ("": the site's own map) */
+  /** the region that is open ("": the site's own map; 2.5, lane nm: "new:<id>" a map made in the editor – world/newmap.h) */
   std::string regionId;
   /** 2.4 (lane r): the map stored in this device from files to read in place of the site's (settings.mapPack; '' none –
    *  world/mappack.h); asked when loadWorld opens the site's map */

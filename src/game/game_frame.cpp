@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "world/newmap.h"  // (2.5, lane nm)
 #include "audio/audio.h"
 #include "audio/profiles.h"
 #include "audio/siren.h"
@@ -1564,6 +1565,8 @@ std::string Game::debugInfo() {
  */
 void Game::edgeCheck() {
   if (!settings.edgePrompt || edgeOffered) return;
+  // (2.5, lane nm: a map made in the editor borders on no region)
+  if (!newMapOfRegion(app.regionId).empty()) return;
   if (state != "drive") return;
   // (the index of regions is read once: null while it is being read, and after it failed)
   if (!edgeIndex.valid()) {

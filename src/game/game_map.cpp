@@ -17,6 +17,7 @@
 #include <string>
 #include <utility>
 
+#include "world/newmap.h"  // (2.5, lane nm)
 #include "audio/audio.h"
 #include "core/geom.h"
 #include "core/js.h"
@@ -219,7 +220,8 @@ void Game::openMap(bool closeUp) {
   // 2.0: one map for all regions – the layer of every region (the countries' outlines, regions.json), made
   //  once and handed to the map; its "Open this map" (BigMapHost::onOpenRegion: settings.region kept, the
   //  page loaded anew) is given where the map is made (game.cpp)
-  if (!worldLayer) {
+  // (2.5, lane nm: a map made in the editor lies in no country: no regions round it)
+  if (!worldLayer && newMapOfRegion(app.regionId).empty()) {
     worldLayer = std::make_shared<WorldLayer>();
     std::optional<WorldMetaJson> here;
     if (app.regionId.empty()) here = app.world->json.meta;

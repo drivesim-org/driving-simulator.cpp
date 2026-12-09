@@ -16,8 +16,11 @@ namespace {
 struct NetHeader {
   double v = 0;
   std::string kind;
+  // (2.5, lane nm: how many junctions and roads – a network without any, a new map's, has none of its sections)
+  double nodes = -1;
+  double edges = -1;
 };
-FS_JSON_STRUCT(NetHeader, v, kind)
+FS_JSON_STRUCT(NetHeader, v, kind, nodes, edges)
 
 /** the numbers of a section in the type the network keeps them in (as they are, when the file has them in that type) */
 template <class T>
@@ -60,6 +63,13 @@ NetData unpackNet(std::vector<uint8_t> buf) {
   NetHeader header;
   u.header(header);
   if (header.kind != "net") throw std::runtime_error("not a road-network file");
+  // (2.5, lane nm: a network of no roads – a new map's, world/newmap.h – has no sections: empty ones are not stored)
+  if (header.nodes == 0 && header.edges == 0) {
+    NetData none;
+    none.first = {0};
+    none.polyFirst = {0};
+    return none;
+  }
   auto need = [&](const char* name) -> SectionArray* {
     SectionArray* a = u.get(name);
     if (!a) throw std::runtime_error(std::string("road-network file without \"") + name + "\"");
