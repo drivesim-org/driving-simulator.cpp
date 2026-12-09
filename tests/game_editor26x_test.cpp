@@ -41,6 +41,7 @@
 #include "sim/vehicle/vehicle.h"
 #include "ui/editor/aerial.h"
 #include "ui/editor/shell.h"
+#include "world/fixedprices.h"
 #include "world/services.h"
 #include "world/world.h"
 
