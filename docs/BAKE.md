@@ -87,7 +87,8 @@ works on a map folder (`--map`).
 | Rails, stops, the trams' lines and their timetables – N6 | the region's files `rails.json.gz`, `stops.json.gz`, `lines.json.gz`, `timetable.json.gz` as the patches make them (those that differ); the tracks drawn anew into the tiles' `struct` (rails, their bed, a bridge of their own), the rails of the map's tracks that went masked out of it (below: "Rails") | – |
 | The city buses' lines (`busline`) – 2.6.x, roads | the region's `buslines.json.gz` as the patches make it (routed as the game routes it), the buses of the lines' headways in `timetable.json.gz` (below: "The city buses' lines") | – |
 | Services, prices | – | overlay (they live in patches) |
-| Game content (notes, routes, works sites, lessons …), world rules, `hide` | – | their home is the patch |
+| World rules `gen.kerbR` and `gen.woodEdge` inside an area – 2.6.x, roads | the chunks (the junctions' corners and the roads' cuts as the applier makes them, the roads meshed anew into the tiles) and the tiles' tree lists | – (over the whole map they stay: a bake writes the pieces it loads) |
+| Game content (notes, routes, works sites, lessons …), the other world rules, `hide` | – | their home is the patch |
 | Saved views, camera paths, scenes (2.6.0, lane c) | – | the editor's and the movie renderer's: their home is the patch |
 | An operation the applier did not apply (orphaned, unsupported) | – | stays, as it would in a game |
 
