@@ -1,0 +1,50 @@
+{
+ "Diffuse": {
+  "1k": {
+   "jpg": {
+    "md5": "7edccb95cbf72e63889baade8455f9e5",
+    "size": 697630,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clean_asphalt/clean_asphalt_diff_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "d3afa117daf0846a743bbf5b4eb2464d",
+    "size": 3314999,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clean_asphalt/clean_asphalt_diff_2k.jpg"
+   }
+  }
+ },
+ "arm": {
+  "1k": {
+   "jpg": {
+    "md5": "8a10fddc8c708e2415d2dc5592296b1c",
+    "size": 760451,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clean_asphalt/clean_asphalt_arm_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "683b881a2b614cd57fd518102f6ce99a",
+    "size": 3461113,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clean_asphalt/clean_asphalt_arm_2k.jpg"
+   }
+  }
+ },
+ "nor_gl": {
+  "1k": {
+   "jpg": {
+    "md5": "24dadd366637a722b59c19a672cbbcf6",
+    "size": 776360,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clean_asphalt/clean_asphalt_nor_gl_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "f9d4e1b14ac5b231748b600dcd59f20e",
+    "size": 3923727,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clean_asphalt/clean_asphalt_nor_gl_2k.jpg"
+   }
+  }
+ }
+}

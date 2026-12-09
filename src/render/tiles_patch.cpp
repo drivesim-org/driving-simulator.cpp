@@ -666,12 +666,43 @@ double perMetre(double metres) { return std::max(1.0, std::round(TILE / std::max
 
 const char* const LOOK_VARYING = "varying vec2 vFsPhLocal;\n";
 const char* const LOOK_VERTEX = "vFsPhLocal = ( modelMatrix * vec4( position, 0.0 ) ).xz;\n";
-/** a texture's detail: its brightness over its mean (its smallest copy) – 1 on average, and 1 far away.  (v26-look: its
- *  brightness only, and as the eye sees it (the samples are linear): its colour over a brown mean made grey ground
- *  purple, and the linear ratio made a clean plaster look like camouflage) */
-const char* const LOOK_DETAIL =
-    "vec3 fsPhDetail( sampler2D t, vec2 uv ) { const vec3 w = vec3( 0.2126, 0.7152, 0.0722 ); "
-    "return vec3( pow( dot( texture2D( t, uv ).rgb, w ) / max( dot( textureLod( t, uv, 12.0 ).rgb, w ), 0.03 ), 0.4545 ) ); }\n";
+/**
+ * (2.6 fix of the look, after the look check: grass repeated in stripes, one crack of the asphalt every 3 m, a white
+ * plaster drawn as speckled stone, verges autumn-brown)
+ *
+ * `fsPhTex`: a picture **without visible repeats** – two of eight shifted copies of it, chosen by a smooth noise over
+ * the world (`w`: about two pictures to a change) and blended where they meet (after Inigo Quilez, "texture
+ * repetition", technique 3), and from 10 m on a copy three times as large blended in, so that what is left of a
+ * repeat near by is not seen from afar either.  The gradients are the surface's own (`d`: taken where the flow is
+ * the same for all pixels), so the copies' seams have no mip-map rims.  A picture of a regular pattern (bricks,
+ * pavers, roof tiles – `pattern`) is drawn as it is: shifted copies would cut its joints.
+ *
+ * `fsPhDetail`: the picture's *detail* – its brightness over its mean (its smallest copy): 1 on average, so the
+ * colour stays the map's (a verge green, a house its own colour), and only the light and dark of the picture is
+ * added.  `strength` is an exponent: 1 the picture's own contrast in linear light.
+ */
+const char* const LOOK_COMMON =
+    "float fsPhHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }\n"
+    "float fsPhNoise( vec2 p ) {\n"
+    "\tvec2 i = floor( p ); vec2 f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );\n"
+    "\treturn mix( mix( fsPhHash( i ), fsPhHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( fsPhHash( i + vec2( 0.0, 1.0 ) ), fsPhHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );\n"
+    "}\n"
+    "vec4 fsPhPair( sampler2D t, vec2 uv, vec2 w, vec2 dx, vec2 dy ) {\n"
+    "\tfloat k = fsPhNoise( w ) * 8.0; float i = floor( k );\n"
+    "\tvec4 a = textureGrad( t, uv + sin( vec2( 3.0, 7.0 ) * i ), dx, dy );\n"
+    "\tvec4 b = textureGrad( t, uv + sin( vec2( 3.0, 7.0 ) * ( i + 1.0 ) ), dx, dy );\n"
+    "\treturn mix( a, b, smoothstep( 0.2, 0.8, fract( k ) ) );\n"
+    "}\n"
+    "vec4 fsPhTex( sampler2D t, vec2 p, float k, float kFar, vec2 w, float far, vec4 d ) {\n"
+    "\tvec4 c = fsPhPair( t, p * k, w, d.xy * k, d.zw * k );\n"
+    "\tif ( far > 0.001 ) c = mix( c, fsPhPair( t, p * kFar, w * 0.31 + 41.0, d.xy * kFar, d.zw * kFar ), far );\n"
+    "\treturn c;\n"
+    "}\n"
+    "vec4 fsPhFlat( sampler2D t, vec2 p, float k, vec4 d ) { return textureGrad( t, p * k, d.xy * k, d.zw * k ); }\n"
+    "float fsPhLum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }\n"
+    "float fsPhDetail( sampler2D t, vec4 s, float strength ) {\n"
+    "\treturn pow( max( fsPhLum( s.rgb ), 0.002 ) / max( fsPhLum( textureLod( t, vec2( 0.5 ), 12.0 ).rgb ), 0.02 ), strength );\n"
+    "}\n";
 
 /** "the material is one of these" for a flat float */
 std::string matIs(uint32_t mats) {
@@ -679,6 +710,19 @@ std::string matIs(uint32_t mats) {
   for (int m = 0; m < 32; m++)
     if ((mats >> m) & 1u) c += (c.empty() ? "" : " || ") + std::string("abs( m - ") + std::to_string(m) + ".0 ) < 0.5";
   return c.empty() ? "false" : c;
+}
+
+/**
+ * A picture's sample as GLSL: `p` the surface's place in metres (`perTile`: laid so that a whole number of pictures
+ * lies on a tile's side), `w` the world's place in metres (for the copies' noise), `d` p's gradients.
+ */
+std::string sampleOf(const std::string& tex, const TileLook::Slot& s, const std::string& p, const std::string& w, bool perTile) {
+  const double metres = std::max(0.05, s.metres);
+  const double k = perTile ? perMetre(metres) : 1 / metres;
+  if (s.pattern) return "fsPhFlat( " + tex + ", " + p + ", " + num(k) + ", d )";
+  // (the large copy: about 3.3 pictures in one – on the ground a whole number of them on a tile's side too)
+  const double kFar = perTile ? std::max(1.0, std::round(TILE / (metres * 3.3))) / TILE : 1 / (metres * 3.3);
+  return "fsPhTex( " + tex + ", " + p + ", " + num(k) + ", " + num(kFar) + ", " + w + " * " + num(0.45 / metres) + ", far, d )";
 }
 
 }  // namespace
@@ -690,46 +734,55 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
     for (size_t i = 0; i < look.ground.size(); i++) {
       const TileLook::Ground& g = look.ground[i];
       if (!g.on() || g.mats == 0) continue;
-      const std::string n = std::to_string(i), uv = "uv * " + num(perMetre(g.metres));
+      const std::string n = std::to_string(i);
       code += "uniform sampler2D fsPhC" + n + ";\n";
-      colours += "\tif ( " + matIs(g.mats) + " ) return texture2D( fsPhC" + n + ", " + uv + " ).rgb;\n";
-      if (g.normal) {
+      const std::string sample = sampleOf("fsPhC" + n, g, "p", "wp.xz", true);
+      // its colour (asphalt, paving: a little lighter and darker over tens of metres, as the stock one is), or its detail over the stock colour (a verge stays green)
+      colours += "\tif ( " + matIs(g.mats) + " ) return " +
+                 (g.detail ? "stock * fsPhDetail( fsPhC" + n + ", " + sample + ", 0.85 );\n" : sample + ".rgb * ( 0.9 + 0.2 * fsPhNoise( wp.xz * 0.09 ) );\n");
+      if (g.normal && !g.detail) {
         code += "uniform sampler2D fsPhN" + n + ";\n";
-        normals += "\tif ( " + matIs(g.mats) + " ) { vec3 t = texture2D( fsPhN" + n + ", " + uv + " ).xyz * 2.0 - 1.0; return normalize( n + ( viewMatrix * vec4( t.x, 0.0, t.y, 0.0 ) ).xyz * 0.7 ); }\n";
+        normals += "\tif ( " + matIs(g.mats) + " ) { vec3 t = " + sampleOf("fsPhN" + n, g, "p", "wp.xz", true) +
+                   ".xyz * 2.0 - 1.0; return normalize( n + ( viewMatrix * vec4( t.x, 0.0, t.y, 0.0 ) ).xyz * 0.7 * ( 1.0 - far ) ); }\n";
       }
     }
     if (colours.empty()) return "";
-    code = std::string(LOOK_VARYING) + code;
-    code += "vec3 fsPhGround( vec3 stock, float m, vec2 uv ) {\n" + colours + "\treturn stock;\n}\n";
-    code += "vec3 fsPhGroundNormal( vec3 n, float m, vec2 uv ) {\n" + normals + "\treturn n;\n}\n";
+    code = std::string(LOOK_VARYING) + LOOK_COMMON + code;
+    const char* head = "\tvec4 d = vec4( dFdx( p ), dFdy( p ) );\n\tfloat far = smoothstep( 10.0, 60.0, dist ) * 0.55;\n";
+    code += "vec3 fsPhGround( vec3 stock, float m, vec2 p, vec3 wp, float dist ) {\n" + std::string(head) + colours + "\treturn stock;\n}\n";
+    code += "vec3 fsPhGroundNormal( vec3 n, float m, vec2 p, vec3 wp, float dist ) {\n" + std::string(head) + normals + "\treturn n;\n}\n";
     return code;
   }
   if (kind == "terrain") {
     const TileLook::Slot& grass = look.grass.on() ? look.grass : look.soil;
     const TileLook::Slot& soil = look.soil.on() ? look.soil : look.grass;
     if (!grass.on()) return "";
-    code = std::string(LOOK_VARYING) + "uniform sampler2D fsPhGrass;\nuniform sampler2D fsPhSoil;\n" + LOOK_DETAIL;
-    code += "vec3 fsPhTerrain( vec3 c, vec2 uv ) {\n"
+    code = std::string(LOOK_VARYING) + "uniform sampler2D fsPhGrass;\nuniform sampler2D fsPhSoil;\n" + LOOK_COMMON;
+    code += "vec3 fsPhTerrain( vec3 c, vec2 p, vec3 wp ) {\n"
+            "\tvec4 d = vec4( dFdx( p ), dFdy( p ) );\n"
+            "\tfloat far = smoothstep( 12.0, 80.0, distance( wp, cameraPosition ) ) * 0.6;\n"
             "\tfloat green = clamp( ( c.g - max( c.r, c.b ) ) * 10.0, 0.0, 1.0 );\n"
-            "\tvec3 d = mix( fsPhDetail( fsPhSoil, uv * " + num(perMetre(soil.metres)) + " ), fsPhDetail( fsPhGrass, uv * " + num(perMetre(grass.metres)) + " ), green );\n"
-            "\treturn c * mix( vec3( 1.0 ), d, 0.85 );\n}\n";
+            "\tfloat g = green > 0.001 ? fsPhDetail( fsPhGrass, " + sampleOf("fsPhGrass", grass, "p", "wp.xz", true) + ", 0.85 ) : 1.0;\n"
+            "\tfloat s = green < 0.999 ? fsPhDetail( fsPhSoil, " + sampleOf("fsPhSoil", soil, "p", "wp.xz", true) + ", 0.7 ) : 1.0;\n"
+            "\treturn c * mix( s, g, green );\n}\n";
     return code;
   }
   if (kind == "building") {
+    // (the facade's colours are the eye's – fsFacade's result is made linear after it: the detail as the eye sees it, strength / 2.2)
     const auto slot = [&](const TileLook::Slot& s, const char* name, const std::string& when, double strength) {
       if (!s.on()) return std::string();
       code += std::string("uniform sampler2D ") + name + ";\n";
-      return "\tif ( " + when + " ) return c * mix( vec3( 1.0 ), fsPhDetail( " + name + ", uvd.xy * " + num(1 / std::max(0.05, s.metres)) + " ), " + num(strength) + " );\n";
+      return "\tif ( " + when + " ) return c * fsPhDetail( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 2.2) + " );\n";
     };
     std::string body;
-    body += slot(look.roofMetal, "fsPhRoofMetal", "style > 9.5", 0.8);
+    body += slot(look.roofMetal, "fsPhRoofMetal", "style > 9.5", 0.9);
     body += slot(look.roofFlat, "fsPhRoofFlat", "style > 8.5 && style <= 9.5", 0.8);
-    body += slot(look.roofTiles, "fsPhRoofTiles", "style > 7.5 && style <= 8.5", 0.9);
-    body += slot(look.brick, "fsPhBrick", "style > 5.5 && style < 6.5", 0.6);
+    body += slot(look.roofTiles, "fsPhRoofTiles", "style > 7.5 && style <= 8.5", 1.0);
+    body += slot(look.brick, "fsPhBrick", "style > 5.5 && style < 6.5", 0.9);
     body += slot(look.concrete, "fsPhConcrete", "style > 1.5 && style < 4.5", 0.8);
-    body += slot(look.plaster, "fsPhPlaster", "style < 7.5", 0.8);
+    body += slot(look.plaster, "fsPhPlaster", "style < 7.5", 0.9);
     if (body.empty()) return "";
-    return code + LOOK_DETAIL + "vec3 fsPhWall( vec3 c, float style, vec4 uvd ) {\n" + body + "\treturn c;\n}\n";
+    return code + LOOK_COMMON + "vec3 fsPhWall( vec3 c, float style, vec4 uvd, vec3 wp, float dist ) {\n\tvec4 d = vec4( dFdx( uvd.xy ), dFdy( uvd.xy ) );\n\tfloat far = smoothstep( 20.0, 90.0, dist ) * 0.5;\n" + body + "\treturn c;\n}\n";
   }
   return "";
 }
@@ -772,8 +825,8 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
     mine->after(ShaderPatch::Vertex, "begin_vertex", LOOK_VERTEX);
     mine->replaceText(ShaderPatch::Fragment, "void main() {", code + "void main() {");
     mine->replaceText(ShaderPatch::Fragment, "diffuseColor.rgb = fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition));",
-                      "diffuseColor.rgb = fsPhGround( fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition)), vFsMat, vFsPhLocal );");
-    mine->after(ShaderPatch::Fragment, "normal_fragment_maps", "normal = fsPhGroundNormal( normal, vFsMat, vFsPhLocal );\n");
+                      "diffuseColor.rgb = fsPhGround( fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition)), vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );");
+    mine->after(ShaderPatch::Fragment, "normal_fragment_maps", "normal = fsPhGroundNormal( normal, vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );\n");
     for (size_t i = 0; i < look.ground.size(); i++) {
       if (!look.ground[i].on() || look.ground[i].mats == 0) continue;
       mine->uniform("fsPhC" + std::to_string(i), uniform(look.ground[i].colour));
@@ -783,12 +836,12 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
     mine->replaceText(ShaderPatch::Vertex, "varying vec3 vFsWorld;", std::string("varying vec3 vFsWorld;\n") + LOOK_VARYING);
     mine->after(ShaderPatch::Vertex, "begin_vertex", LOOK_VERTEX);
     mine->replaceText(ShaderPatch::Fragment, "void main() {", code + "void main() {");
-    mine->replaceText(ShaderPatch::Fragment, "  diffuseColor *= vec4(fsCoverRGB, 1.0);", "  diffuseColor *= vec4(fsCoverRGB, 1.0);\n  diffuseColor.rgb = fsPhTerrain( diffuseColor.rgb, vFsPhLocal );");
+    mine->replaceText(ShaderPatch::Fragment, "  diffuseColor *= vec4(fsCoverRGB, 1.0);", "  diffuseColor *= vec4(fsCoverRGB, 1.0);\n  diffuseColor.rgb = fsPhTerrain( diffuseColor.rgb, vFsPhLocal, vFsWorld );");
     mine->uniform("fsPhGrass", uniform((look.grass.on() ? look.grass : look.soil).colour));
     mine->uniform("fsPhSoil", uniform((look.soil.on() ? look.soil : look.grass).colour));
   } else {
     mine->replaceText(ShaderPatch::Fragment, "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {", code + "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {");
-    mine->replaceText(ShaderPatch::Fragment, "  vec3 c = base + grain;", "  vec3 c = fsPhWall( base + grain, style, uvd );");
+    mine->replaceText(ShaderPatch::Fragment, "  vec3 c = base + grain;", "  vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );");
     const std::pair<const char*, const TileLook::Slot*> slots[] = {{"fsPhRoofMetal", &look.roofMetal}, {"fsPhRoofFlat", &look.roofFlat}, {"fsPhRoofTiles", &look.roofTiles}, {"fsPhBrick", &look.brick}, {"fsPhConcrete", &look.concrete}, {"fsPhPlaster", &look.plaster}};
     for (const auto& [name2, slot] : slots)
       if (slot->on()) mine->uniform(name2, uniform(slot->colour));

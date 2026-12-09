@@ -1586,11 +1586,13 @@ void Game::editorFrame() {
           const auto slot = [](const ed::LookSpec::Use& u, TileLook::Slot& into) {
             into.colour = AssetModels::get().texture(u.asset);
             into.metres = u.metres;
+            into.pattern = u.pattern;
           };
           for (const ed::LookSpec::Use& u : spec.ground) {
             TileLook::Ground g;
             slot(u, g);
             g.mats = u.mats;
+            g.detail = u.detail;
             if (!u.normal.empty()) g.normal = AssetModels::get().map(u.normal);
             look->ground.push_back(std::move(g));
           }
@@ -1629,7 +1631,7 @@ void Game::editorFrame() {
         const size_t have = ed::lookHave(), total = ed::lookTable().textures.size();
         note.textContent(have >= total ? ed::text("ed.t26.look.here", lang, {{"total", static_cast<double>(total)}})
                                        : ed::text(ed::lookOn() ? "ed.t26.look.missing" : "ed.t26.look.size", lang,
-                                                  {{"size", jsNumberText(std::round(ed::lookMissingBytes(ed::lookRes(phone), skinmat::detailed()) / (1 << 20) * 10) / 10) + " MB"}, {"have", static_cast<double>(have)}, {"total", static_cast<double>(total)}}));
+                                                  {{"size", jsNumberText(std::round(ed::lookMissingBytes(ed::lookRes(phone), skinmat::detailed(), phone) / (1 << 20) * 10) / 10) + " MB"}, {"have", static_cast<double>(have)}, {"total", static_cast<double>(total)}}));
       };
       say();
       box.onchange([box, say, phone] {

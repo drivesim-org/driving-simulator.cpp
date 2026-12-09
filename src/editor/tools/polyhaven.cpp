@@ -10,6 +10,7 @@
 
 #include "engine/gltf.h"
 #include "platform/json.h"
+#include "world/assets.h"
 
 namespace fs::ed {
 
@@ -339,6 +340,22 @@ Task<std::vector<std::pair<std::string, int>>> polyCategories(std::string type) 
   co_return out;
 }
 
+std::string polyFitRes(const std::function<double(const std::string&)>& bytesAt, const std::string& want, bool phone) {
+  const patch::ImportLimits lim = patch::importLimits(phone);
+  static const std::pair<const char*, double> SIDES[] = {{"4k", 4096}, {"2k", 2048}, {"1k", 1024}};
+  bool reached = false;
+  for (const auto& [res, side] : SIDES) {
+    reached = reached || want == res;
+    if (!reached) continue;
+    if (std::string(res) == "1k") return res;
+    if (lim.textureSide > 0 && side > lim.textureSide) continue;
+    const double bytes = bytesAt ? bytesAt(res) : 0;
+    if (bytes > 0 && patch::ImportLimits::over(bytes, lim.textureBytes)) continue;
+    return res;
+  }
+  return "1k";
+}
+
 Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how, std::function<void(double, double)> progress) {
   PolySet set;
   const bool phone = how.phone;
@@ -371,15 +388,23 @@ Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how,
     std::vector<Want> wants{{"Diffuse", "", "_diff"}};
     if (how.maps) {
       wants.push_back({"nor_gl", "nor", "_nor_gl"});
-      wants.push_back({"arm", "arm", "_arm"});
+      if (how.arm) wants.push_back({"arm", "arm", "_arm"});
     }
+    // (2.6 fix: each file at the resolution the limits take as it is – the look fetched three textures at 2k, the
+    //  limit refused them, and fetched them again at 1k)
+    const auto fit = [&](const Want& w) {
+      return polyFitRes([&](const std::string& r) {
+        const Json& size = files.at(w.map).at(r).at("jpg").at("size");
+        return size.isNumber() ? size.number : 0.0;
+      }, res, phone);
+    };
     double total = 0, got = 0;
     for (const Want& w : wants) {
-      const Json& size = atResolution(files.at(w.map), res).at("jpg").at("size");
+      const Json& size = atResolution(files.at(w.map), fit(w)).at("jpg").at("size");
       total += size.isNumber() ? size.number : 0;
     }
     for (const Want& w : wants) {
-      const std::string url = atResolution(files.at(w.map), res).at("jpg").at("url").asStr();
+      const std::string url = atResolution(files.at(w.map), fit(w)).at("jpg").at("url").asStr();
       const bool colour = std::string(w.role).empty();
       if (url.empty()) {
         if (colour) co_return failed("ed.ph.nofile");
@@ -392,7 +417,7 @@ Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how,
         continue;
       }
       got += static_cast<double>(r.body.size());
-      Imported im = co_await readImport(slug + w.file + "_" + res + ".jpg", std::move(r.body), phone);
+      Imported im = co_await readImport(slug + w.file + "_" + fit(w) + ".jpg", std::move(r.body), phone);
       im.meta.licence = licence;
       im.meta.from = "polyhaven:" + slug;
       im.meta.role = w.role;

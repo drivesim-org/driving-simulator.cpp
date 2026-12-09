@@ -1774,6 +1774,22 @@ assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/ass
   phone), vehicles, people, paint and signs, the far view beyond the tiles, buildings when the graphics setting
   "facades" is off, and roughness / shine on the look's surfaces (their shaders are the game's diffuse ones – the
   detailed maps are drawn on pictures put on single surfaces and on models).
+- **As built (2.6.0 fix, after the look check of 2026-12-09)** – the check's pictures showed the look worse than
+  stock but for the asphalt: white plaster as speckled grey stone, verges autumn-brown strips (Leafy Grass drawn by
+  its colour), grass repeating in stripes, one crack of the asphalt every 3 m, no difference in rain, 64 MB with
+  14 MB fetched twice.  Now: **other textures** chosen through Poly Haven's API, each with its reason in the
+  table (`why`): Clean Asphalt (no crack of its own), Beige Wall 001 (a light, smooth render), Sparse Grass (for
+  verges, grass tracks and the terrain's grass), Dirt (soil, dirt, paths), Brick Pavement 02 (grey pavers for
+  paving and bays); **colour:** the ground's materials listed under `detail` (kerb, cycle, gravel, dirt, path,
+  verge, grass) keep the map's colour and take the texture's brightness only, as terrain, walls and roofs always
+  do (walls in the eye's scale – fsFacade's colours are sRGB); asphalt, concrete, paving, setts and pavements take
+  the texture's colour; **no visible repeats:** `fsPhTex` draws two of eight shifted copies chosen by a noise over
+  the world and blended where they meet, and from 10 m on a copy 3.3 times as large blended in; regular patterns
+  (`pattern`: bricks, pavers, setts, roof tiles, corrugated iron) are drawn as they are; **download:** each file at
+  the resolution the limits for imported files take as it is (`polyFitRes`, asked before fetching – nothing is
+  fetched twice), the normal map only (no ARM map: the look draws none), the size said is what is fetched – about
+  12 MB at 1k and 42 MB at 2k; **rain:** `game_look_realmap_test` drives in the rain and compares the road's
+  darkening with the look and without.
 - **Tests do not reach polyhaven.com**: `tests/fixtures/polyhaven` holds answers of their API recorded once (their
   data, CC0) and cut down; the bytes served under the recorded download addresses are the tests' own fixtures.
 

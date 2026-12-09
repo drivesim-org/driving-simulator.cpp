@@ -1,0 +1,50 @@
+{
+ "Diffuse": {
+  "1k": {
+   "jpg": {
+    "md5": "a99610d7d72ec6fb20ae991ad69b3eb7",
+    "size": 33074,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/beige_wall_001/beige_wall_001_diff_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "c927ac1136767f1df758ae064f50a2d1",
+    "size": 235868,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/beige_wall_001/beige_wall_001_diff_2k.jpg"
+   }
+  }
+ },
+ "arm": {
+  "1k": {
+   "jpg": {
+    "md5": "665a2f0a2669e423ecdab3719a396739",
+    "size": 87358,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/beige_wall_001/beige_wall_001_arm_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "4b2733ac3dba7944316915e180a70a24",
+    "size": 437640,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/beige_wall_001/beige_wall_001_arm_2k.jpg"
+   }
+  }
+ },
+ "nor_gl": {
+  "1k": {
+   "jpg": {
+    "md5": "2f5fc5b63c425b359089468f4d719ef5",
+    "size": 153434,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/beige_wall_001/beige_wall_001_nor_gl_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "127b2f5f2f8c2e57b1f08b263c0690bd",
+    "size": 815507,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/beige_wall_001/beige_wall_001_nor_gl_2k.jpg"
+   }
+  }
+ }
+}

@@ -139,7 +139,15 @@ struct PolyOptions {
   std::string res;
   /** the normal and ARM maps too (a texture: as assets of their own; a model: inside its .glb) */
   bool maps = false;
+  /** a texture with `maps`: its ARM map too (false: the normal map only – what the Poly Haven look draws) */
+  bool arm = true;
 };
+/**
+ * The resolution a picture is fetched at (2.6 fix): at most `want`, not larger than the longest side the limits for
+ * imported files allow, and not one whose file (`bytesAt(res)`, 0: not known) a limit on a picture's bytes refuses –
+ * the next smaller one then ('1k' at the least).  So nothing is fetched that the import would refuse or make smaller.
+ */
+std::string polyFitRes(const std::function<double(const std::string&)>& bytesAt, const std::string& want, bool phone);
 /** An asset and the maps that belong to it (a texture's normal and ARM maps: `maps[i].meta.role` 'nor' | 'arm'). */
 struct PolySet {
   Imported main;

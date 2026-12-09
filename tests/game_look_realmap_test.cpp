@@ -21,6 +21,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "editor/editor.h"
@@ -162,7 +163,7 @@ int main() {
   for (const ed::LookTexture& e : ed::lookTable().textures) {
     if (e.slug == "concrete_pavement") continue;
     // (the asphalt's: a strong blue, to be told on the screen; the others greys of their own)
-    const bool isAsphalt = e.slug == "asphalt_02";
+    const bool isAsphalt = e.slug == "clean_asphalt";
     const std::string nor = ed::lookTable().wantsNormal(e.slug) ? keep(e.slug, "nor", pictureNo(n++, 128, 128, 250), e.metres) : std::string();
     const std::string id = keep(e.slug, "", isAsphalt ? pictureNo(n++, 30, 60, 200) : pictureNo(n++, 90 + n * 7, 90 + n * 5, 80 + n * 6), e.metres, nor, "");
     CHECK(!id.empty() && ed::lookAsset(e.slug) == id, "%s is in the library", e.slug.c_str());
@@ -213,12 +214,38 @@ int main() {
   CHECK(trianglesLook == trianglesStock, "the same meshes – nothing is made anew for it (%zu, %zu)", trianglesLook, trianglesStock);
   const std::string fs = fragmentOf(*ground);
   CHECK(ground->patch && ground->patch->key.find("|fsph:ground:") != std::string::npos && ground->patch->key.rfind(stockKey, 0) == 0, "the ground's own shader (with its season and wetness), and the look on it");
-  CHECK(fs.find("if ( abs( m - 0.0 ) < 0.5 ) return texture2D( fsPhC0") != std::string::npos, "the asphalt is drawn with its texture");
+  CHECK(fs.find("if ( abs( m - 0.0 ) < 0.5 ) return fsPhTex( fsPhC0") != std::string::npos, "the asphalt is drawn with its texture (as shifted copies: no repeat seen)");
+  CHECK(fs.find("return stock * fsPhDetail(") != std::string::npos, "the verges and cycle paths keep the map's colour and take the texture's detail");
   CHECK(fs.find("abs( m - 7.0 ) < 0.5") == std::string::npos && fs.find("return stock;") != std::string::npos, "the pavements, whose texture is missing, are drawn as before");
   const std::array<double, 3> roadLook = meanColour(game.app.renderer, 0.3, 0.7, 0.8, 0.98);
   std::printf("on: the road before the camera is %.0f %.0f %.0f\n", roadLook[0], roadLook[1], roadLook[2]);
   CHECK(roadLook[2] > roadLook[0] + 25 && roadLook[2] - roadLook[0] > (roadStock[2] - roadStock[0]) + 25, "on the screen: the road has the colour of the asphalt's texture (%.0f %.0f %.0f, stock %.0f %.0f %.0f)", roadLook[0], roadLook[1], roadLook[2], roadStock[0], roadStock[1], roadStock[2]);
   if (shots) plat::gl::savePng("out/game_look_realmap_test-1-look.png", 800, 450);
+
+  // --- rain (2.6 fix: the look check saw no wet road with the look on): the look's road darkens as the stock one does ---
+  const std::string weatherWas = game.settings.weather;
+  game.settings.weather = "rain";
+  if (game.outdoors) game.outdoors->view.roadWater = true;
+  for (int i = 0; i < 240; i++) picture();
+  const auto lum = [](const std::array<double, 3>& c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const std::array<double, 3> lookWet = meanColour(game.app.renderer, 0.3, 0.7, 0.8, 0.98);
+  const auto wetIn = [](const Material& m) -> double {
+    if (!m.patch) return -1;
+    const auto it = m.patch->uniforms.find("uFsWet");
+    return it != m.patch->uniforms.end() && it->second && std::holds_alternative<double>(it->second->value) ? std::get<double>(it->second->value) : -1.0;
+  };
+  CHECK(ground->patch && ground->patch->key.find("|fs-wet") != std::string::npos && ground->patch->key.find("|fsph:ground:") != std::string::npos && fragmentOf(*ground).find("uFsWet") != std::string::npos && wetIn(*ground) > 0.5,
+        "in the rain the look's ground shader is the wet one (wet %.2f)", wetIn(*ground));
+  if (shots) plat::gl::savePng("out/game_look_realmap_test-2-look-rain.png", 800, 450);
+  ed::setLookOn(false);
+  for (int i = 0; i < 90; i++) picture();
+  const std::array<double, 3> stockWet = meanColour(game.app.renderer, 0.3, 0.7, 0.8, 0.98);
+  if (shots) plat::gl::savePng("out/game_look_realmap_test-3-stock-rain.png", 800, 450);
+  const double lookDark = lum(lookWet) / std::max(1.0, lum(roadLook)), stockDark = lum(stockWet) / std::max(1.0, lum(roadStock));
+  std::printf("rain: the road %.2f of its dry brightness with the look, %.2f without\n", lookDark, stockDark);
+  CHECK(lookDark < 0.92 && std::abs(lookDark - stockDark) < 0.15, "in the rain the look's road darkens as the stock one does (%.2f, stock %.2f)", lookDark, stockDark);
+  game.settings.weather = weatherWas;
+  for (int i = 0; i < 400; i++) picture();
 
   // --- off again: the game's own materials and picture ---
   ed::setLookOn(false);

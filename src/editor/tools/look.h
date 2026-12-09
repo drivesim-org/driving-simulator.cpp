@@ -14,15 +14,18 @@
  *
  * **How it is drawn** (render/tiles.h `TileLook`, render/tiles_patch.cpp): the stock shaders stay – with the season,
  * the wet road, the snow, the tyre marks they draw – and only the surface's colour is the texture's: the ground's
- * materials take the texture's colour (a few its normal map too, where the detailed materials are on), the
- * terrain's cover colours and the buildings' wall and roof colours take the texture's *detail* (its colour over its
- * mean), so fields stay fields and a yellow house stays yellow.  **What stays stock:** trees and street furniture
+ * materials take the texture's colour (a few its normal map too, where the detailed materials are on) – those the
+ * table lists under `detail` (verges, cycle paths …), the terrain's cover colours and the buildings' wall and roof
+ * colours take the texture's *detail* only (its brightness over its mean), so fields stay fields, a verge stays
+ * green and a yellow house stays yellow.  (2.6 fix) No picture repeats visibly: two shifted copies of it, chosen
+ * by a noise over the world and blended where they meet, and farther off a copy three times as large blended in
+ * (render/tiles_patch.cpp `fsPhTex`).  **What stays stock:** trees and street furniture
  * (Poly Haven's tree models have 50 000 to 500 000 triangles each – a street of them cannot be drawn), vehicles,
  * people, paint, the far view, buildings drawn "plain" (the graphics setting without facades).
  *
  * The textures are **never part of the game or of a map**: fetched from Poly Haven's API when the player switches
- * the look on (the size is said before), at 1k on a phone and 2k else (or as chosen; a texture a limit for imported
- * files refuses at 2k is taken at 1k), kept in the device's asset library – so the look works without the network
+ * the look on (the size is said before), at 1k on a phone and 2k else (or as chosen; a file a limit for imported
+ * files would refuse at 2k is fetched at 1k straight away – polyFitRes – and said so in the size before), kept in the device's asset library – so the look works without the network
  * afterwards.  Until a texture is there, and where its download failed, its material is drawn as the game draws it.
  *
  * (New in 2.6: there is no file of the original.)
@@ -46,8 +49,12 @@ struct LookTexture {
   std::string name;
   std::string authors;
   double metres = 2;
-  /** the bytes of its colour map, and of its normal and ARM maps together, by resolution ('1k', '2k'; none said: an estimate) */
-  std::map<std::string, double> bytes, maps;
+  /** the bytes of its colour map and of its normal map by resolution ('1k', '2k'; none said: an estimate) */
+  std::map<std::string, double> bytes, normal;
+  /** why it was chosen (the table's own words) */
+  std::string why;
+  /** a regular pattern (bricks, pavers, roof tiles): its repeats are not hidden (shifted copies would cut its joints) */
+  bool pattern = false;
 };
 
 /** The table: what is drawn with what. */
@@ -56,6 +63,11 @@ struct LookData {
   /** ground material ('asphalt' …) → slug; the materials whose normal map is drawn too */
   std::map<std::string, std::string> ground;
   std::vector<std::string> groundNormals;
+  /**
+   * (2.6 fix) the ground's materials drawn with the texture's *detail* over the map's own colour (a verge stays green,
+   * a cycle path red) – the others take the texture's colour (asphalt, paving)
+   */
+  std::vector<std::string> detail;
   /** 'grass', 'soil' → slug;  'brick', 'plaster', 'concrete', 'roofTiles', 'roofFlat', 'roofMetal' → slug */
   std::map<std::string, std::string> terrain, buildings;
   const LookTexture* texture(const std::string& slug) const;
@@ -89,9 +101,10 @@ std::string lookRes(bool phone);
 void setLookRes(const std::string& res);
 /** The asset kept on the device for a texture of the table ('' not here yet). */
 std::string lookAsset(const std::string& slug);
-/** How many of the table's textures are here, and the bytes the missing ones are to download at a resolution (`maps`: with the normal maps the look draws). */
+/** How many of the table's textures are here, and the bytes the missing ones are to download at a resolution (`maps`: with the normal maps the look draws) –
+ *  each file at the resolution it is really fetched at (polyFitRes: the limits for imported files can make it smaller). */
 size_t lookHave();
-double lookMissingBytes(const std::string& res, bool maps);
+double lookMissingBytes(const std::string& res, bool maps, bool phone = false);
 /**
  * The textures that are not here yet fetched and kept, one after the other; `progress(done, total, name)` after
  * each.  Returns how many could not be had (no network, a limit) – their materials stay stock.
@@ -105,8 +118,10 @@ struct LookSpec {
     /** its normal map's asset ('' none, or not drawn) */
     std::string normal;
     double metres = 2;
-    /** ground only: the materials (a bit per GroundMat) */
+    bool pattern = false;
+    /** ground only: the materials (a bit per GroundMat), and whether they take the texture's detail only (`LookData::detail`) */
     uint32_t mats = 0;
+    bool detail = false;
   };
   std::vector<Use> ground;
   std::map<std::string, Use> terrain, buildings;

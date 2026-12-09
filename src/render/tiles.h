@@ -89,12 +89,16 @@ struct TileLook {
     TexturePtr colour;
     /** metres one picture covers */
     double metres = 2;
+    /** (2.6 fix) a regular pattern (bricks, pavers, roof tiles): drawn as it is, not as shifted copies that hide its repeats */
+    bool pattern = false;
     bool on() const { return colour != nullptr; }
   };
   /** the ground: per row the materials it is for (a bit per GroundMat), its texture and – for a few – its normal map */
   struct Ground : Slot {
     uint32_t mats = 0;
     TexturePtr normal;
+    /** (2.6 fix) the texture's detail (its brightness over its mean) over the stock colour, not its colour */
+    bool detail = false;
   };
   std::vector<Ground> ground;
   Slot grass, soil;

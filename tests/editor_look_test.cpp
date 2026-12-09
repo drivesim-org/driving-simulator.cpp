@@ -28,6 +28,7 @@
 #include "editor/tools/building.h"
 #include "editor/tools/facade.h"
 #include "editor/tools/look.h"
+#include "editor/tools/polyhaven.h"
 #include "editor/tools/surface.h"
 #include "editor_things.h"
 #include "patch/assets.h"
@@ -141,11 +142,13 @@ std::shared_ptr<TileLook> tileLook(const LookSpec& spec) {
   const auto slot = [](const LookSpec::Use& u, TileLook::Slot& into) {
     into.colour = AssetModels::get().texture(u.asset);
     into.metres = u.metres;
+    into.pattern = u.pattern;
   };
   for (const LookSpec::Use& u : spec.ground) {
     TileLook::Ground g;
     slot(u, g);
     g.mats = u.mats;
+    g.detail = u.detail;
     if (!u.normal.empty()) g.normal = AssetModels::get().map(u.normal);
     look->ground.push_back(std::move(g));
   }
@@ -191,9 +194,11 @@ void look() {
   const LookData& table = lookTable();
   CHECK(table.textures.size() == 13 && table.ground.size() == 14 && table.terrain.size() == 2 && table.buildings.size() == 6 && table.groundNormals.size() == 3, "13 textures for 14 materials of the ground, the terrain's grass and soil, six kinds of wall and roof (%zu, %zu)", table.textures.size(), table.ground.size());
   bool sound = true;
-  for (const LookTexture& t : table.textures) sound = sound && t.metres > 0.2 && t.bytes.count("1k") && t.bytes.count("2k") && !t.authors.empty() && !table.uses(t.slug).empty() && parseLink("https://polyhaven.com/a/" + t.slug).ok();
-  CHECK(sound, "every texture has a size, its bytes, its authors and a use");
-  CHECK(table.ground.at("asphalt") == "asphalt_02" && table.ground.at("kerb") == "concrete_floor_02" && table.buildings.at("roofTiles") == "clay_roof_tiles_02" && table.terrain.at("grass") == "leafy_grass" && table.wantsNormal("asphalt_02") && !table.wantsNormal("leafy_grass"), "what is drawn with what");
+  for (const LookTexture& t : table.textures) sound = sound && t.metres > 0.2 && t.bytes.count("1k") && t.bytes.count("2k") && t.normal.count("1k") && t.normal.count("2k") && !t.authors.empty() && t.why.size() > 10 && !table.uses(t.slug).empty() && parseLink("https://polyhaven.com/a/" + t.slug).ok();
+  CHECK(sound, "every texture has a size, the bytes of its colour and normal maps, its authors, why it was chosen and a use");
+  CHECK(table.ground.at("asphalt") == "clean_asphalt" && table.ground.at("kerb") == "concrete_floor_02" && table.buildings.at("roofTiles") == "clay_roof_tiles_02" && table.buildings.at("plaster") == "beige_wall_001" && table.terrain.at("grass") == "sparse_grass" && table.ground.at("verge") == "sparse_grass" && table.wantsNormal("clean_asphalt") && !table.wantsNormal("sparse_grass"), "what is drawn with what (2.6 fix: an asphalt without a crack of its own, a smooth light plaster, a grass)");
+  CHECK(table.detail.size() == 7 && std::count(table.detail.begin(), table.detail.end(), "verge") == 1 && std::count(table.detail.begin(), table.detail.end(), "cycle") == 1 && std::count(table.detail.begin(), table.detail.end(), "asphalt") == 0, "verges, grass, cycle paths … keep the map's colour (the texture's detail only); asphalt takes the texture's colour");
+  CHECK(table.texture("red_brick_03")->pattern && table.texture("brick_pavement_02")->pattern && !table.texture("clean_asphalt")->pattern && !table.texture("sparse_grass")->pattern, "regular patterns are drawn as they are; asphalt and grass as shifted copies");
   CHECK(!lookParse("{}", file, &why) && !lookParse(R"({"textures":{"a_b":{}},"ground":{"asphalt":"other"}})", file, &why) && why.find("not listed") != std::string::npos, "what is no table is refused: %s", why.c_str());
   // (a site changes one entry: the asphalt another texture)
   CHECK(lookUse(R"({"textures":{"asphalt_04":{"metres":4}},"ground":{"asphalt":"asphalt_04","moon":"asphalt_04"}})") && lookTable().ground.size() == 1 && lookTable().ground.at("asphalt") == "asphalt_04" && lookTable().textures[0].name == "Asphalt 04", "another table in force (a use this game does not know passed over)");
@@ -201,8 +206,15 @@ void look() {
   CHECK(!lookOn() && lookSpec(true).empty() && lookHave() == 0, "off, and nothing here");
   CHECK(lookRes(true) == "1k" && lookRes(false) == "2k", "1k on a phone, 2k on a desktop");
   const double c1 = lookMissingBytes("1k", false), c2 = lookMissingBytes("2k", false), n2 = lookMissingBytes("2k", true);
-  CHECK(c1 > 9e6 && c1 < 13e6 && c2 > 40e6 && c2 < 50e6 && n2 > c2 + 15e6, "what is to download is known before: %.1f MB at 1k, %.1f MB at 2k, %.1f MB with the three normal maps", c1 / (1 << 20), c2 / (1 << 20), n2 / (1 << 20));
-  CHECK(lookCredits().size() == 13 && lookCredits()[0] == "Asphalt 02 – Rob Tuytel (Poly Haven, CC0)", "the credits: %s", lookCredits()[0].c_str());
+  CHECK(c1 > 9e6 && c1 < 11e6 && c2 > 34e6 && c2 < 40e6 && n2 > c2 + 5e6 && n2 < 47e6, "what is to download is known before: %.1f MB at 1k, %.1f MB at 2k, %.1f MB with the three normal maps (no ARM maps, each file at the resolution the limits take)", c1 / (1 << 20), c2 / (1 << 20), n2 / (1 << 20));
+  // (2.6 fix: the look fetched three textures at 2k that the limit on a picture's bytes refused, and again at 1k – the limit is asked first)
+  {
+    const auto sizes = [](const LookTexture* t) { return [t](const std::string& r) { return t && t->bytes.count(r) ? t->bytes.at(r) : 0.0; }; };
+    const LookTexture* rocky = table.texture("rocky_trail");
+    CHECK(rocky && rocky->bytes.at("2k") > (4 << 20) && polyFitRes(sizes(rocky), "2k", false) == "1k" && polyFitRes(sizes(table.texture("dirt")), "2k", false) == "2k", "a file over the limit on a picture's bytes is fetched at 1k straight away, one within it at 2k");
+    CHECK(polyFitRes(sizes(table.texture("dirt")), "2k", true) == "1k" && polyFitRes(nullptr, "4k", false) == "2k", "a phone's longest side (1024) takes 1k; a desktop's (2048) 2k at most");
+  }
+  CHECK(lookCredits().size() == 13 && lookCredits()[0] == "Clean Asphalt – Dimitrios Savva (Poly Haven, CC0)", "the credits: %s", lookCredits()[0].c_str());
 
   // --- a road with a pavement, made anew ---
   patch::PatchStore store;
@@ -234,16 +246,16 @@ void look() {
   setLookRes("1k");
   std::vector<std::string> told;
   const size_t failed = plat::native::wait(lookFetch(false, true, [&](size_t done, size_t total, const std::string& name) { told.push_back(std::to_string(done) + "/" + std::to_string(total) + " " + name); }));
-  CHECK(failed == 1 && lookHave() == 12 && told.size() == 13 && told[0] == "1/13 Asphalt 02", "twelve of thirteen came, each told (%zu failed, %zu here, %s)", failed, lookHave(), told.empty() ? "-" : told[0].c_str());
-  CHECK(askedFor("/2k/") == 0 && askedFor("asphalt_02_nor_gl_1k") == 1 && askedFor("leafy_grass_nor_gl") == 0, "at 1k; a normal map only where the look draws one");
-  const std::string asphaltId = lookAsset("asphalt_02");
+  CHECK(failed == 1 && lookHave() == 12 && told.size() == 13 && told[0] == "1/13 Clean Asphalt", "twelve of thirteen came, each told (%zu failed, %zu here, %s)", failed, lookHave(), told.empty() ? "-" : told[0].c_str());
+  CHECK(askedFor("/2k/") == 0 && askedFor("clean_asphalt_nor_gl_1k") == 1 && askedFor("sparse_grass_nor_gl") == 0 && askedFor("_arm_") == 0, "at 1k; a normal map only where the look draws one, no ARM map (the look draws none)");
+  const std::string asphaltId = lookAsset("clean_asphalt");
   const patch::AssetMeta* am = patch::Assets::get().meta(asphaltId);
-  CHECK(am && am->licence.spdx == "CC0-1.0" && am->licence.source == "https://polyhaven.com/a/asphalt_02" && !am->nor.empty() && std::abs(am->tile - 3) < 1e-9, "kept like any import: its licence, its normal map, its real size");
+  CHECK(am && am->licence.spdx == "CC0-1.0" && am->licence.source == "https://polyhaven.com/a/clean_asphalt" && !am->nor.empty() && std::abs(am->tile - 2.1) < 1e-9, "kept like any import: its licence, its normal map, its real size");
   CHECK(lookAsset("concrete_pavement").empty(), "the pavement's is still missing");
 
   // --- what is drawn: the stock shaders, their colours the textures' ---
   const LookSpec spec = lookSpec(true);
-  CHECK(spec.ground.size() == 8 && spec.terrain.size() == 2 && spec.buildings.size() == 6 && spec.ground[0].asset == asphaltId && !spec.ground[0].normal.empty() && (spec.ground[0].mats >> GM_ASPHALT & 1), "the look as it can be drawn: eight textures for the ground, two for the terrain, six for the buildings");
+  CHECK(spec.ground.size() == 10 && spec.terrain.size() == 2 && spec.buildings.size() == 6 && spec.ground[0].asset == asphaltId && !spec.ground[0].normal.empty() && (spec.ground[0].mats >> GM_ASPHALT & 1), "the look as it can be drawn: ten rows for the ground (a texture by its colour or as detail), two for the terrain, six for the buildings");
   bool pavement = false;
   for (const LookSpec::Use& u : spec.ground) pavement = pavement || (u.mats >> GM_SIDEWALK & 1);
   CHECK(!pavement, "no texture for the pavements: theirs did not come");
@@ -260,21 +272,24 @@ void look() {
     std::string vs, fs;
     buildShader(sp, vs, fs);
     CHECK(vs.find("vFsPhLocal = ( modelMatrix * vec4( position, 0.0 ) ).xz;") != std::string::npos, "the tile's own corners are the picture's place");
-    CHECK(fs.find("diffuseColor.rgb = fsPhGround( fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition)), vFsMat, vFsPhLocal );") != std::string::npos, "the ground's colour is the texture's, the stock one where there is none");
-    CHECK(fs.find("if ( abs( m - 0.0 ) < 0.5 ) return texture2D( fsPhC0") != std::string::npos && fs.find("abs( m - 1.0 ) < 0.5 || abs( m - 8.0 ) < 0.5") != std::string::npos, "asphalt its texture; concrete and kerbs theirs");
+    CHECK(fs.find("diffuseColor.rgb = fsPhGround( fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition)), vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );") != std::string::npos, "the ground's colour is the texture's, the stock one where there is none");
+    CHECK(fs.find("if ( abs( m - 0.0 ) < 0.5 ) return fsPhTex( fsPhC0") != std::string::npos && fs.find("if ( abs( m - 1.0 ) < 0.5 ) return fsPhTex(") != std::string::npos, "asphalt and concrete their textures' colours, as shifted copies");
+    CHECK(fs.find("if ( abs( m - 8.0 ) < 0.5 ) return stock * fsPhDetail(") != std::string::npos && fs.find("abs( m - 6.0 ) < 0.5 || abs( m - 9.0 ) < 0.5 ) return stock * fsPhDetail(") != std::string::npos, "kerbs, verges and grass keep their colour and take the texture's detail");
+    CHECK(fs.find("fsPhFlat( fsPhC") != std::string::npos && fs.find("vec4 fsPhPair( sampler2D t") != std::string::npos && fs.find("textureGrad( t, uv + sin(") != std::string::npos && fs.find("smoothstep( 10.0, 60.0, dist )") != std::string::npos, "the setts' and pavers' pattern as it is; the rest without visible repeats (shifted copies, a larger copy farther off)");
     CHECK(fs.find("abs( m - 7.0 ) < 0.5") == std::string::npos, "the pavements (material 7) have none: drawn as the game draws them");
     CHECK(fs.find("normal = fsPhGroundNormal( normal, vFsMat, vFsPhLocal );") != std::string::npos && fs.find("uniform sampler2D fsPhN0;") != std::string::npos, "with the asphalt's normal map");
     CHECK(groundMat->patch->key.rfind(groundStock->key + "|fsph:ground:", 0) == 0 && groundMat->patch->uniforms.count("fsPhC0") && std::get<TexturePtr>(groundMat->patch->uniforms.at("fsPhC0")->value) == AssetModels::get().texture(asphaltId), "a program of its own, its textures the library's");
     // (a whole number of pictures on a tile's side: 3 m → 167 pictures on 500 m)
-    CHECK(fs.find("uv * 0.334000") != std::string::npos, "laid so that it runs on across the tiles' rims");
+    // (a whole number of pictures on a tile's side: 2.1 m → 238 pictures on 500 m; the large copy 72)
+    CHECK(fs.find("fsPhTex( fsPhC0, p, 0.476000, 0.144000, wp.xz * 0.214286, far, d )") != std::string::npos, "laid so that it runs on across the tiles' rims, the copies chosen by the world's place");
     sp.patch = terrainMat->patch.get();
     sp.map = true;
     buildShader(sp, vs, fs);
-    CHECK(fs.find("diffuseColor.rgb = fsPhTerrain( diffuseColor.rgb, vFsPhLocal );") != std::string::npos && fs.find("uniform sampler2D fsPhGrass;") != std::string::npos && fs.find("textureLod( t, uv, 12.0 )") != std::string::npos, "the terrain's cover colours take the grass's and the soil's detail");
+    CHECK(fs.find("diffuseColor.rgb = fsPhTerrain( diffuseColor.rgb, vFsPhLocal, vFsWorld );") != std::string::npos && fs.find("uniform sampler2D fsPhGrass;") != std::string::npos && fs.find("textureLod( t, uv, 12.0 )") != std::string::npos, "the terrain's cover colours take the grass's and the soil's detail");
     sp.patch = bldgMat->patch.get();
     sp.map = false;
     buildShader(sp, vs, fs);
-    CHECK(fs.find("vec3 c = fsPhWall( base + grain, style, uvd );") != std::string::npos && fs.find("fsPhDetail( fsPhBrick") != std::string::npos && fs.find("fsPhDetail( fsPhRoofTiles") != std::string::npos && fs.find("style > 9.5") != std::string::npos, "walls and roofs take their kind's detail: brick, plaster, concrete; tiles, flat, metal");
+    CHECK(fs.find("vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );") != std::string::npos && fs.find("fsPhDetail( fsPhBrick") != std::string::npos && fs.find("fsPhDetail( fsPhRoofTiles") != std::string::npos && fs.find("style > 9.5") != std::string::npos, "walls and roofs take their kind's detail: brick, plaster, concrete; tiles, flat, metal");
   }
   // the season gives the ground another shader: the look is put on that one
   {
@@ -321,7 +336,7 @@ void look() {
     El into = dom::el("div");
     ui.panel(into);
     const std::string words = into.textContent();
-    CHECK(words.find("Poly Haven look") != std::string::npos && words.find("12 of 13 textures are here") != std::string::npos && words.find("Asphalt 02 – Rob Tuytel ✓") != std::string::npos && words.find("Concrete Pavement – Charlotte Baglioni") != std::string::npos && words.find("Concrete Pavement – Charlotte Baglioni ✓") == std::string::npos,
+    CHECK(words.find("Poly Haven look") != std::string::npos && words.find("12 of 13 textures are here") != std::string::npos && words.find("Clean Asphalt – Dimitrios Savva ✓") != std::string::npos && words.find("Concrete Pavement – Charlotte Baglioni") != std::string::npos && words.find("Concrete Pavement – Charlotte Baglioni ✓") == std::string::npos,
           "the switch, what is here, the credits: %s", words.substr(words.find("Poly Haven look") == std::string::npos ? 0 : words.find("Poly Haven look"), 900).c_str());
     CHECK(press(into, "act", "look-res-2k") && lookRes(true) == "2k", "the resolution chosen: 2k");
   }
@@ -333,7 +348,7 @@ void look() {
     CHECK(press(into, "act", "look") && lookOn(), "switched on from the screen");
   }
   for (int i = 0; i < 300 && ui.lookBusy; i++) plat::native::wait(plat::sleep(1));
-  CHECK(!ui.lookBusy && lookHave() == 13 && ui.lookStatus == "The look is complete." && askedFor("/2k/concrete_pavement/") >= 1, "and what was missing is fetched, at 2k: %s (%zu)", ui.lookStatus.c_str(), lookHave());
+  CHECK(!ui.lookBusy && lookHave() == 13 && ui.lookStatus == "The look is complete." && askedFor("/2k/concrete_pavement/") >= 1 && askedFor("concrete_pavement_nor_gl_2k") == 0 && askedFor("concrete_pavement_nor_gl_1k") >= 1, "and what was missing is fetched, at 2k – its normal map, over the limit at 2k, at 1k: %s (%zu)", ui.lookStatus.c_str(), lookHave());
   bool walks = false;
   for (const LookSpec::Use& u : lookSpec(true).ground) walks = walks || (u.mats >> GM_SIDEWALK & 1);
   CHECK(walks, "the pavements have their texture now");
@@ -404,8 +419,8 @@ void dress() {
     ui.toolBar(into);
     size_t own = 0, theirs = 0;
     for (const El& b : into.querySelectorAll(".ed-t26-pick")) (b.dataset("act") == "dress-use" ? own : theirs)++;
-    // (asphalt_02 is in the library already – the look brought it: it is among the library's, not offered again)
-    CHECK(own >= 2 && theirs == 0, "the strip: the library's pictures (%zu), nothing offered that is here already (%zu)", own, theirs);
+    // (asphalt_04 is in the library already – the look brought it: it is among the library's, not offered again; asphalt_02 is not: offered)
+    CHECK(own >= 2 && theirs == 1, "the strip: the library's pictures (%zu), nothing offered that is here already (%zu)", own, theirs);
     CHECK(press(into, "act", "dress-use", "asset", brick), "one tap on the brick");
   }
   CHECK(surfaceNow(ed, street, "road") && surfaceNow(ed, street, "road")->asset == brick && ui.dressSteps == 1 && ui.dressRecent() == std::vector<std::string>{brick}, "the carriageway wears it; it is the last used");
@@ -473,7 +488,7 @@ void dress() {
   {
     std::string wood;
     for (const patch::AssetMeta& m : patch::Assets::get().mine())
-      if (m.from == "polyhaven:leafy_grass") wood = m.id;
+      if (m.from == "polyhaven:sparse_grass") wood = m.id;
     ed.select(house);
     const long wall = wallAt(ed, house.x, house.z);
     CHECK(wall >= 0 && !wood.empty() && ui.dressApply(house, "wall", wood), "another picture on the wall that was tapped");

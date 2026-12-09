@@ -45,47 +45,48 @@ double bytesAt(const std::map<std::string, double>& by, const std::string& res, 
 
 const char* lookBuiltin() {
   return R"JSON({
-  "version": 1,
-  "about": "The Poly Haven look of DriveSim (docs/EDITOR.md 5.4): which texture of polyhaven.com (all CC0) each stock material of the game is drawn with when the look is switched on. Change an entry to another texture's name there (polyhaven.com/a/<name>) and add it under \"textures\" with the metres one picture covers; nothing else needs to change. The textures themselves are never part of the game: each player's device fetches them once.",
+  "version": 2,
+  "about": "The Poly Haven look of DriveSim (docs/EDITOR.md 5.4): which texture of polyhaven.com (all CC0) each stock material of the game is drawn with when the look is switched on. Change an entry to another texture's name there (polyhaven.com/a/<name>) and add it under \"textures\" with the metres one picture covers, the bytes of its colour and normal maps (api.polyhaven.com/files/<name>) and why it was chosen; nothing else needs to change. The ground's materials listed under \"detail\" keep the map's own colour and take only the texture's detail (its brightness), as the terrain and the buildings always do. The textures themselves are never part of the game: each player's device fetches them once.",
   "textures": {
-    "asphalt_02": {"name": "Asphalt 02", "authors": "Rob Tuytel", "metres": 3.0, "bytes": {"1k": 731707, "2k": 3075676}, "maps": {"1k": 1536892, "2k": 6243136}},
-    "asphalt_04": {"name": "Asphalt 04", "authors": "Jenelle van Heerden, Sergej Majboroda", "metres": 4.04, "bytes": {"1k": 880083, "2k": 3999385}, "maps": {"1k": 1540821, "2k": 7129260}},
-    "concrete_floor_02": {"name": "Concrete Floor 02", "authors": "Rob Tuytel", "metres": 2.0, "bytes": {"1k": 776097, "2k": 3310792}, "maps": {"1k": 339240, "2k": 1638617}},
-    "pavement_02": {"name": "Pavement 02", "authors": "Dario Barresi, Charlotte Baglioni", "metres": 2.12, "bytes": {"1k": 1178347, "2k": 5016531}, "maps": {"1k": 1613226, "2k": 7213201}},
-    "cobblestone_floor_08": {"name": "Cobblestone Floor 08", "authors": "Rob Tuytel", "metres": 2.0, "bytes": {"1k": 585727, "2k": 2289909}, "maps": {"1k": 1200680, "2k": 4753745}},
-    "concrete_pavement": {"name": "Concrete Pavement", "authors": "Charlotte Baglioni", "metres": 1.8, "bytes": {"1k": 926197, "2k": 3817566}, "maps": {"1k": 1986729, "2k": 8645260}},
-    "rocky_trail": {"name": "Rocky Trail", "authors": "Amal Kumar", "metres": 2.0, "bytes": {"1k": 1076180, "2k": 4208713}, "maps": {"1k": 2484275, "2k": 9512852}},
-    "forrest_ground_01": {"name": "Forest Ground 01", "authors": "Rob Tuytel", "metres": 2.0, "bytes": {"1k": 833711, "2k": 3077552}, "maps": {"1k": 1725732, "2k": 6711920}},
-    "leafy_grass": {"name": "Leafy Grass", "authors": "Charlotte Baglioni", "metres": 2.0, "bytes": {"1k": 1195394, "2k": 4766204}, "maps": {"1k": 2476130, "2k": 10163862}},
-    "red_brick_03": {"name": "Red Brick 03", "authors": "Rob Tuytel", "metres": 1.0, "bytes": {"1k": 694500, "2k": 2969950}, "maps": {"1k": 1500000, "2k": 6000000}},
-    "white_plaster_02": {"name": "White Plaster 02", "authors": "Rob Tuytel", "metres": 1.0, "bytes": {"1k": 527219, "2k": 2568315}, "maps": {"1k": 1100000, "2k": 5500000}},
-    "clay_roof_tiles_02": {"name": "Clay Roof Tiles 02", "authors": "Amal Kumar", "metres": 2.5, "bytes": {"1k": 903929, "2k": 3459427}, "maps": {"1k": 1800000, "2k": 7000000}},
-    "corrugated_iron": {"name": "Corrugated Iron", "authors": "Jenelle van Heerden, Dimitrios Savva", "metres": 1.12, "bytes": {"1k": 719557, "2k": 2605861}, "maps": {"1k": 1400000, "2k": 5500000}}
+    "clean_asphalt": {"name": "Clean Asphalt", "authors": "Dimitrios Savva", "metres": 2.1, "bytes": {"1k": 697630, "2k": 3314999}, "normal": {"1k": 776360, "2k": 3923727}, "why": "the roads: a fine, even grey grain without a crack of its own – Asphalt 02's one long crack came back every 3 m"},
+    "asphalt_04": {"name": "Asphalt 04", "authors": "Jenelle van Heerden, Sergej Majboroda", "metres": 4.04, "bytes": {"1k": 880083, "2k": 3999385}, "normal": {"1k": 986045, "2k": 4581129}, "why": "old asphalt: worn, lighter, fine cracks – 4 m a picture, so a repeat is rare"},
+    "concrete_floor_02": {"name": "Concrete Floor 02", "authors": "Rob Tuytel", "metres": 2.0, "bytes": {"1k": 776097, "2k": 3310792}, "normal": {"1k": 192757, "2k": 935810}, "why": "concrete slabs, kerbs (as detail), flat roofs and concrete walls: an even, mottled concrete"},
+    "brick_pavement_02": {"name": "Brick Pavement 02", "authors": "Charlotte Baglioni", "metres": 2.0, "pattern": true, "bytes": {"1k": 961154, "2k": 3883116}, "normal": {"1k": 1050532, "2k": 4341100}, "why": "paving and parking bays: grey rectangular concrete pavers as they lie in German streets (Pavement 02 was orange crazy paving)"},
+    "cobblestone_floor_08": {"name": "Cobblestone Floor 08", "authors": "Rob Tuytel", "metres": 2.0, "pattern": true, "bytes": {"1k": 585727, "2k": 2289909}, "normal": {"1k": 1002410, "2k": 3948187}, "why": "setts: grey cobbles"},
+    "concrete_pavement": {"name": "Concrete Pavement", "authors": "Charlotte Baglioni", "metres": 1.8, "pattern": true, "bytes": {"1k": 926197, "2k": 3817566}, "normal": {"1k": 1184345, "2k": 5179971}, "why": "pavements and their slabs"},
+    "rocky_trail": {"name": "Rocky Trail", "authors": "Amal Kumar", "metres": 2.0, "bytes": {"1k": 1076180, "2k": 4208713}, "normal": {"1k": 1398291, "2k": 5525906}, "why": "gravel (as detail over the map's colour)"},
+    "dirt": {"name": "Dirt", "authors": "Charlotte Baglioni", "metres": 2.0, "bytes": {"1k": 730425, "2k": 3053062}, "normal": {"1k": 1202783, "2k": 4914156}, "why": "dirt, footpaths and the terrain's soil (as detail): a fine-grained earth without leaves or twigs that repeat (Forest Ground 01 drew twigs and purple specks)"},
+    "sparse_grass": {"name": "Sparse Grass", "authors": "Amal Kumar", "metres": 2.0, "bytes": {"1k": 955945, "2k": 3733797}, "normal": {"1k": 1440314, "2k": 5892473}, "why": "verges, grass tracks and the terrain's grass (as detail over the map's green: no autumn-brown strips; Leafy Grass was brown and its leaves repeated)"},
+    "red_brick_03": {"name": "Red Brick 03", "authors": "Rob Tuytel", "metres": 1.0, "pattern": true, "bytes": {"1k": 694500, "2k": 2969950}, "normal": {"1k": 955430, "2k": 3684630}, "why": "brick walls (as detail over the house's own colour)"},
+    "beige_wall_001": {"name": "Beige Wall 001", "authors": "Dimitrios Savva, Rico Cilliers", "metres": 3.0, "bytes": {"1k": 33074, "2k": 235868}, "normal": {"1k": 153434, "2k": 815507}, "why": "plastered walls (as detail over the house's own colour): a light, smooth painted render – White Plaster 02's specks made walls look like grey stone"},
+    "clay_roof_tiles_02": {"name": "Clay Roof Tiles 02", "authors": "Amal Kumar", "metres": 2.5, "pattern": true, "bytes": {"1k": 903929, "2k": 3459427}, "normal": {"1k": 990101, "2k": 3526539}, "why": "tiled roofs (as detail over the roof's own colour)"},
+    "corrugated_iron": {"name": "Corrugated Iron", "authors": "Jenelle van Heerden, Dimitrios Savva", "metres": 1.12, "pattern": true, "bytes": {"1k": 719557, "2k": 2605861}, "normal": {"1k": 755185, "2k": 3453777}, "why": "metal roofs (as detail)"}
   },
   "ground": {
-    "asphalt": "asphalt_02",
+    "asphalt": "clean_asphalt",
     "asphaltOld": "asphalt_04",
     "concrete": "concrete_floor_02",
     "kerb": "concrete_floor_02",
-    "paving": "pavement_02",
-    "bay": "pavement_02",
+    "paving": "brick_pavement_02",
+    "bay": "brick_pavement_02",
     "sett": "cobblestone_floor_08",
     "sidewalk": "concrete_pavement",
-    "cycle": "concrete_pavement",
+    "cycle": "clean_asphalt",
     "gravel": "rocky_trail",
-    "dirt": "forrest_ground_01",
-    "path": "forrest_ground_01",
-    "verge": "leafy_grass",
-    "grass": "leafy_grass"
+    "dirt": "dirt",
+    "path": "dirt",
+    "verge": "sparse_grass",
+    "grass": "sparse_grass"
   },
   "groundNormals": ["asphalt", "sidewalk", "paving"],
+  "detail": ["kerb", "cycle", "gravel", "dirt", "path", "verge", "grass"],
   "terrain": {
-    "grass": "leafy_grass",
-    "soil": "forrest_ground_01"
+    "grass": "sparse_grass",
+    "soil": "dirt"
   },
   "buildings": {
     "brick": "red_brick_03",
-    "plaster": "white_plaster_02",
+    "plaster": "beige_wall_001",
     "concrete": "concrete_floor_02",
     "roofTiles": "clay_roof_tiles_02",
     "roofFlat": "concrete_floor_02",
@@ -142,8 +143,10 @@ bool lookParse(const std::string& json, LookData& out, std::string* why) {
     x.metres = t.at("metres").isNumber() && t.at("metres").number > 0.05 ? std::min(200.0, t.at("metres").number) : 2;
     for (const auto& [res, v] : t.at("bytes").object)
       if (v.isNumber() && v.number > 0) x.bytes[res] = v.number;
-    for (const auto& [res, v] : t.at("maps").object)
-      if (v.isNumber() && v.number > 0) x.maps[res] = v.number;
+    for (const auto& [res, v] : t.at("normal").object)
+      if (v.isNumber() && v.number > 0) x.normal[res] = v.number;
+    if (t.at("why").isString()) x.why = t.at("why").str.substr(0, 400);
+    x.pattern = t.at("pattern").isBool() && t.at("pattern").boolean;
     d.textures.push_back(std::move(x));
   }
   if (d.textures.empty() || d.textures.size() > 64) return fail("no textures (or more than 64)");
@@ -160,6 +163,8 @@ bool lookParse(const std::string& json, LookData& out, std::string* why) {
   if (!take("ground", groundNames, d.ground) || !take("terrain", {"grass", "soil"}, d.terrain) || !take("buildings", {"brick", "plaster", "concrete", "roofTiles", "roofFlat", "roofMetal"}, d.buildings)) return false;
   for (const Json& n : j.at("groundNormals").array)
     if (n.isString() && d.ground.count(n.str) && d.groundNormals.size() < 3) d.groundNormals.push_back(n.str);
+  for (const Json& n : j.at("detail").array)
+    if (n.isString() && d.ground.count(n.str) && std::find(d.detail.begin(), d.detail.end(), n.str) == d.detail.end()) d.detail.push_back(n.str);
   if (d.ground.empty() && d.terrain.empty() && d.buildings.empty()) return fail("nothing is drawn with anything");
   out = std::move(d);
   return true;
@@ -229,11 +234,21 @@ size_t lookHave() {
   return n;
 }
 
-double lookMissingBytes(const std::string& res, bool maps) {
+namespace {
+
+/** the resolution a file of the table is fetched at (as polyImportSet chooses it: what the limits take as it is) */
+std::string fitted(const std::map<std::string, double>& by, const std::string& res, double guess, bool phone) {
+  return polyFitRes([&](const std::string& r) { return bytesAt(by, r, guess); }, res, phone);
+}
+
+}  // namespace
+
+double lookMissingBytes(const std::string& res, bool maps, bool phone) {
   double bytes = 0;
   const LookData& d = lookTable();
   for (const LookTexture& t : d.textures)
-    if (lookAsset(t.slug).empty()) bytes += bytesAt(t.bytes, res, 900000) + (maps && d.wantsNormal(t.slug) ? bytesAt(t.maps, res, 1600000) : 0);
+    if (lookAsset(t.slug).empty())
+      bytes += bytesAt(t.bytes, fitted(t.bytes, res, 900000, phone), 900000) + (maps && d.wantsNormal(t.slug) ? bytesAt(t.normal, fitted(t.normal, res, 1000000, phone), 1000000) : 0);
   return bytes;
 }
 
@@ -247,12 +262,16 @@ Task<size_t> lookFetch(bool phone, bool maps, std::function<void(size_t, size_t,
   for (size_t i = 0; i < missing.size(); i++) {
     const LookTexture& e = missing[i];
     bool kept = false;
-    // (at the resolution wanted; what a limit for imported files refuses there: at 1k)
-    for (const std::string& r : res == "1k" ? std::vector<std::string>{"1k"} : std::vector<std::string>{res, "1k"}) {
+    // (at the resolution wanted – each file at the one the limits for imported files take as it is: polyImportSet
+    //  asks the API for the files' sizes first; the normal map only, the look draws no ARM map.  A second try at 1k
+    //  only for a file larger than the API said)
+    const std::string first = fitted(e.bytes, res, 900000, phone);
+    for (const std::string& r : first == "1k" ? std::vector<std::string>{"1k"} : std::vector<std::string>{first, "1k"}) {
       PolyOptions how;
       how.phone = phone;
       how.res = r;
       how.maps = maps && table.wantsNormal(e.slug);
+      how.arm = false;
       PolySet set = co_await polyImportSet(e.slug, "textures", how);
       if (set.main.bytes.empty()) break;  // (it did not come at all: no second try now)
       if (!set.main.ok()) continue;
@@ -280,25 +299,31 @@ LookSpec lookSpec(bool normals) {
     LookSpec::Use u;
     const LookTexture* t = d.texture(slug);
     u.asset = lookAsset(slug);
-    if (t) u.metres = t->metres;
+    if (t) {
+      u.metres = t->metres;
+      u.pattern = t->pattern;
+    }
     if (normal && !u.asset.empty())
       if (const patch::AssetMeta* m = patch::Assets::get().meta(u.asset); m && !m->nor.empty() && patch::Assets::get().meta(m->nor)) u.normal = m->nor;
     return u;
   };
-  // the ground: one row per texture, with all the materials it is for
-  for (const LookTexture& t : d.textures) {
-    uint32_t mats = 0;
-    for (const auto& [name, mat] : lookGroundNames()) {
-      const auto it = d.ground.find(name);
-      if (it != d.ground.end() && it->second == t.slug) mats |= 1u << mat;
+  // the ground: one row per texture and way of drawing it (its colour, or its detail over the map's colour), with all the materials it is for
+  for (const LookTexture& t : d.textures)
+    for (const bool detail : {false, true}) {
+      uint32_t mats = 0;
+      for (const auto& [name, mat] : lookGroundNames()) {
+        const auto it = d.ground.find(name);
+        const bool isDetail = std::find(d.detail.begin(), d.detail.end(), name) != d.detail.end();
+        if (it != d.ground.end() && it->second == t.slug && isDetail == detail) mats |= 1u << mat;
+      }
+      if (!mats) continue;
+      LookSpec::Use u = use(t.slug, normals && d.wantsNormal(t.slug) && !detail);
+      if (u.asset.empty()) continue;
+      u.mats = mats;
+      u.detail = detail;
+      spec.key += std::string(detail ? "d" : "g") + u.asset + (u.normal.empty() ? "" : "n") + ";";
+      spec.ground.push_back(std::move(u));
     }
-    if (!mats) continue;
-    LookSpec::Use u = use(t.slug, normals && d.wantsNormal(t.slug));
-    if (u.asset.empty()) continue;
-    u.mats = mats;
-    spec.key += "g" + u.asset + (u.normal.empty() ? "" : "n") + ";";
-    spec.ground.push_back(std::move(u));
-  }
   for (const auto& [name, slug] : d.terrain) {
     LookSpec::Use u = use(slug, false);
     if (u.asset.empty()) continue;

@@ -190,7 +190,7 @@ void AssetsUi::limitsPanel(const dom::El& into) {
     sw.disabled(lookBusy);
     into.append(sw);
     into.append(el("p", "ed-muted", t("ed.t26.look.about")));
-    if (have < total) into.append(el("p", on ? "ed-warn" : "ed-muted", t(on ? "ed.t26.look.missing" : "ed.t26.look.size", {{"size", sizeText(lookMissingBytes(res, maps))}, {"have", static_cast<double>(have)}, {"total", static_cast<double>(total)}})));
+    if (have < total) into.append(el("p", on ? "ed-warn" : "ed-muted", t(on ? "ed.t26.look.missing" : "ed.t26.look.size", {{"size", sizeText(lookMissingBytes(res, maps, phone()))}, {"have", static_cast<double>(have)}, {"total", static_cast<double>(total)}})));
     else into.append(el("p", "ed-muted", t("ed.t26.look.here", {{"total", static_cast<double>(total)}})));
     // the resolution of what is fetched from now on
     const dom::El row = el("div", "ed-row ed-t26-res");
