@@ -86,7 +86,8 @@ void records() {
                           x.id = "u-def";
                           x.targets = {"rbl"};
                           return x;
-                        }()),
+                        }())
+                            .v,
                         none) &&
             none.fails.empty() && none.most == -1,
         "without them: as the game judges");
