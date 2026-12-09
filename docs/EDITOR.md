@@ -3177,8 +3177,9 @@ the picture names the next stop and has ‹ › (ride on from the stop before / 
 time there), "Stops" (the list; a tap rides on from there), the speed ×1 / ×2 / ×4 (the world's clock rate) and, at
 the last stop, "Way back" (the course that begins where this one ends), "Ride again" and "Back to my vehicle" – the
 camera stays at the end of the line instead of falling back to wherever the timetable has something.  Ending the
-ride puts the world's clock back.  A scene's camera can ride a line too.  Not built: the course on the corner mini
-map (the big map shows it), and the ride of a line just drawn in the panel "Rails, stops and lines" – a ride follows
+ride puts the world's clock back.  A scene's camera can ride a line too.  The corner map follows the vehicle ridden
+and draws the line's course in its colour with the trip's stops, the next one larger and yellow
+(`HudState::rideCourse`, `patternStopSpots`).  Not built: the ride of a line just drawn in the panel "Rails, stops and lines" – a ride follows
 a trip of the timetable, which a line drawn a minute ago does not have.
 
 ### 5.9 The UI toolkit

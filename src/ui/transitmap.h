@@ -23,6 +23,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -187,6 +188,13 @@ std::vector<LineListEntry> lineList(TransitSource& src, const std::function<std:
 
 /** The order of line numbers: by the number they begin with, then by the text ("2" < "10" < "10E" < "N3"). */
 bool lineRefLess(const std::string& a, const std::string& b);
+
+// --- 2.6 lane c: the course of a line ridden, on the corner map ---
+/** A line's course on the map: its pieces (a tram's along its tracks, a bus's way by way) – as the big map draws it. */
+std::vector<TransitCourse> transitLineCourses(TransitSource& src, const TransitKind& kind, int index);
+/** Where the stops of a course of the timetable stand (x, z of each – a stop whose place is not known: NaN). */
+std::vector<std::array<double, 2>> patternStopSpots(TransitSource& src, const TimetablePattern& pattern);
+// --- end 2.6 lane c ---
 
 // ---------------------------------------------------------------- the layer on the big map
 

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 #include "core/js.h"
 #include "platform/plat.h"
@@ -579,7 +580,10 @@ void TransitLayer::drawVehicle(const Ctx2D& g, const MapVehicle& v, double x, do
   g.globalAlpha(1);
 }
 
-std::vector<TransitCourse> TransitLayer::lineCourses(TransitSource& src, const TransitKind& kind, int index) {
+std::vector<TransitCourse> TransitLayer::lineCourses(TransitSource& src, const TransitKind& kind, int index) { return transitLineCourses(src, kind, index); }
+
+// --- 2.6 lane c: the course of a line ridden, on the corner map ---
+std::vector<TransitCourse> transitLineCourses(TransitSource& src, const TransitKind& kind, int index) {
   std::vector<TransitCourse> out;
   if (kind == "tram") {
     TransitCourse c = src.tramCourse(index);
@@ -596,6 +600,31 @@ std::vector<TransitCourse> TransitLayer::lineCourses(TransitSource& src, const T
   }
   return out;
 }
+
+std::vector<std::array<double, 2>> patternStopSpots(TransitSource& src, const TimetablePattern& pattern) {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  std::vector<std::array<double, 2>> out(pattern.stops.size(), {nan, nan});
+  Stops* stops = src.stops();
+  const TimetableLine* line = pattern.line;
+  const LineJson* tram = line && line->kind == "tram" ? src.tramLine(line->index) : nullptr;
+  BusLines* bl = line && line->kind != "tram" ? src.busLines() : nullptr;
+  const BusLine* bus = bl && line->index >= 0 && line->index < static_cast<int>(bl->lines.size()) ? bl->lines[static_cast<size_t>(line->index)] : nullptr;
+  for (size_t k = 0; k < out.size(); k++) {
+    const int place = k < pattern.places.size() ? pattern.places[k] : -1;
+    const int ls = k < pattern.lineStops.size() ? pattern.lineStops[k] : -1;
+    if (place >= 0 && stops && place < static_cast<int>(stops->places.size())) {
+      out[k] = {stops->places[static_cast<size_t>(place)].x, stops->places[static_cast<size_t>(place)].z};
+    } else if (tram && ls >= 0 && ls < static_cast<int>(tram->stops.size())) {
+      const std::pair<int, double>& st = tram->stops[static_cast<size_t>(ls)];
+      if (const std::optional<Spot> p = src.tramSpot(line->index, st, st, 0)) out[k] = {p->x, p->z};
+    } else if (bus && stops && ls >= 0 && ls < static_cast<int>(bus->stops.size())) {
+      const int pl = bus->stops[static_cast<size_t>(ls)].place;
+      if (pl >= 0 && pl < static_cast<int>(stops->places.size())) out[k] = {stops->places[static_cast<size_t>(pl)].x, stops->places[static_cast<size_t>(pl)].z};
+    }
+  }
+  return out;
+}
+// --- end 2.6 lane c ---
 
 bool TransitLayer::tap(double px, double py) {
   if (!shown || !pop_) return false;

@@ -7,6 +7,7 @@
  */
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 
 #include "game/c26.h"
@@ -26,11 +27,28 @@ namespace {
 
 using dom::el;
 
-/** the lines that are the line of a request (both directions), as the list of lines groups them */
-std::vector<int> linesOf(TransitSource& src, const TransitKind& kind, int line) {
-  for (const LineListEntry& e : lineList(src, [](const TransitKind&, int, const std::string&, const std::string& own) { return own; }))
-    if (e.kind == kind && std::find(e.variants.begin(), e.variants.end(), line) != e.variants.end()) return e.variants;
+/** the lines that are the line of a request (both directions), as the list of lines groups them – and the line's colour */
+std::vector<int> linesOf(TransitSource& src, const TransitKind& kind, int line, std::string* colour = nullptr) {
+  for (const LineListEntry& e : lineList(src, [](const TransitKind& k, int, const std::string& ref, const std::string& own) { return lineColour(k, ref, own.empty() ? std::vector<std::string>{} : std::vector<std::string>{own}); }))
+    if (e.kind == kind && std::find(e.variants.begin(), e.variants.end(), line) != e.variants.end()) {
+      if (colour) *colour = e.colour;
+      return e.variants;
+    }
   return {line};
+}
+
+/** the course of a ride on the corner map: the line's pieces one after the other, and where the trip's stops stand */
+void courseOf(TransitSource& src, LineRide& r) {
+  auto course = std::make_shared<std::vector<float>>();
+  for (const TransitCourse& c : transitLineCourses(src, r.req.kind, r.req.line))
+    if (c && c->size() >= 4) {
+      // (a NaN pair between pieces: the map lifts the pen there)
+      if (!course->empty()) course->insert(course->end(), {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::quiet_NaN()});
+      course->insert(course->end(), c->begin(), c->end());
+    }
+  r.course = course;
+  r.stops = std::make_shared<const std::vector<std::array<double, 2>>>(r.leg.pattern ? patternStopSpots(src, *r.leg.pattern) : std::vector<std::array<double, 2>>{});
+  if (r.colour.empty()) r.colour = r.req.kind == "tram" ? "#e3000f" : "#1f6fd1";
 }
 
 /** the ride is over for good: its strip goes, the world's clock is what it was */
@@ -200,8 +218,9 @@ bool Game::rideLine(const LineRideRequest& req) {
   LineRide& r = *lc.ride;
   r.req = req;
   r.req.pattern = leg->pattern;
-  r.lines = linesOf(*src, req.kind, req.line);
+  r.lines = linesOf(*src, req.kind, req.line, &r.colour);
   r.leg = *leg;
+  courseOf(*src, r);
   r.clockWasReal = wasReal;
   if (gameClock.rate() != 1) gameClock.setRate(1);
   // the world at the moment the trip stands at the stop: its vehicle is there at once

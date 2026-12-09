@@ -177,6 +177,24 @@ int main() {
     const double off = std::hypot(cam.x - tram->cars[0].x, cam.z - tram->cars[0].z), up = cam.y - tram->cars[0].y;
     CHECK(off < 12 && up > 1 && up < 4, "the camera is not in the tram: %.1f m from its first car, %.1f m above its floor", off, up);
   }
+  // the course on the corner map: the line's course along which the tram runs, the trip's stops on it
+  if (const RailVehicle* tram = tramOf()) {
+    const LineRide& r = *game.c26->ride;
+    CHECK(r.course && r.course->size() >= 4 && !r.colour.empty() && r.stops && static_cast<int>(r.stops->size()) == stops, "the ride's course for the corner map: %zu numbers, %zu stops of %d, colour '%s'",
+          r.course ? r.course->size() : 0, r.stops ? r.stops->size() : 0, stops, r.colour.c_str());
+    double near = 1e9;
+    if (r.course)
+      for (size_t i = 0; i + 1 < r.course->size(); i += 2)
+        if (std::isfinite((*r.course)[i])) near = std::min(near, std::hypot((*r.course)[i] - tram->cars[0].x, (*r.course)[i + 1] - tram->cars[0].z));
+    int known = 0;
+    if (r.stops)
+      for (const auto& p : *r.stops) known += std::isfinite(p[0]) ? 1 : 0;
+    CHECK(near < 25 && known * 2 >= stops, "the tram is %.0f m from the course drawn; %d of %d stops placed", near, known, stops);
+    if (r.stops && std::isfinite((*r.stops)[0][0])) {
+      const double d0 = std::hypot((*r.stops)[0][0] - tram->cars[0].x, (*r.stops)[0][1] - tram->cars[0].z);
+      CHECK(d0 < 80, "the first stop is drawn %.0f m from the tram standing there", d0);
+    }
+  }
   // "next stop": the ride goes on from there
   {
     const int before = game.c26->ride->at.to;

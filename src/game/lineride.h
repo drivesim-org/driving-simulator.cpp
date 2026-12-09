@@ -17,6 +17,8 @@
  */
 #pragma once
 
+#include <array>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -90,6 +92,10 @@ struct LineRide {
   /** what the strip shows (drawn anew when it changes) */
   std::string drawn;
   double lookedAt = -1;
+  /** the line's course on the corner map (x, z, … of its pieces one after the other), its colour, where the trip's stops stand */
+  std::shared_ptr<const std::vector<float>> course;
+  std::string colour;
+  std::shared_ptr<const std::vector<std::array<double, 2>>> stops;
 };
 
 }  // namespace fs

@@ -1210,6 +1210,14 @@ void Game::updateVisuals(double dt) {
     hs.x = watcher->at.x;
     hs.z = watcher->at.z;
     hs.yaw = watcher->at.yaw;
+    // --- 2.6 lane c: riding a line – its course and stops on the corner map ---
+    if (c26 && c26->ride) {
+      hs.rideCourse = c26->ride->course;
+      hs.rideColour = c26->ride->colour;
+      hs.rideStops = c26->ride->stops;
+      hs.rideNext = c26->ride->at.standing ? c26->ride->at.from : c26->ride->at.to;
+    }
+    // --- end 2.6 lane c ---
   }
   services->hud(hs, touch);
   // (on foot below the tower crane: the walker's place)
