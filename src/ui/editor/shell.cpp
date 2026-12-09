@@ -566,7 +566,7 @@ void Shell::drawInspector() {
   // (lane B: a post's plates as pictures, with the catalogue behind them)
   if (thing.kind == "sign") signs->drawPost(inspector);
   // --- 2.6 lane p: a model has a schema of its own (editor/schema.h "model"), not a lamp's ---
-  for (const Property& p : propertiesOf(thing.kind == "object" && thing.label == "model" ? std::string("model") : thing.kind)) {
+  for (const Property& p : propertiesOf(thing.kind == "object" && (thing.label == "model" || thing.label == "garage" /* 2.6 lane g: a garage is no lamp to become a bench */) ? std::string("model") : thing.kind)) {
     // --- 2.6 lane p: end ---
     // (several selected: the value they share – where they differ the row says so, and the first one's is what a step starts from)
     const Json shared = many ? ed.common(p.key) : Json();

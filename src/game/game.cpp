@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/game.ts @ v1.7.7 (the constructor, boot, the settings, the menu – game.ts:1 … 1952)
+#include "game/game_openables.h"  // (2.6 lane g)
 #include "game/game.h"
 #include "world/newmap.h"  // (2.5, lane nm)
 #include "net/online.h"
@@ -1076,6 +1077,7 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     {
       for (const TileObject& o : tile.header.objects) {
         patch::CollShape box;
+        if (openableThing(o)) continue;  // (2.6 lane g: a thing that opens stands where it is now – game/game_openables.h)
         if (!(coll && coll->objects.count(o.ed)) && patch::modelShape(o, box)) models.shapes.push_back(box);
       }
       if (!models.shapes.empty()) ed::shapeTall(models, tallWalls, tallPosts);  // (2.6 lane s: with the model's height)
@@ -1118,7 +1120,9 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
       }
       collider->add({.key = tile.key, .rings = rings, .ringCounts = ringCounts, .ringSkip = ringSkip, .segments = segments, .discs = discs, .tallWalls = tallWalls, .tallPosts = tallPosts});
     }
+    openablesTile(*this, tile, true);  // (2.6 lane g: its garages drawn, its doors in the collisions)
   } else {
+    openablesTile(*this, tile, false);  // (2.6 lane g)
     props->remove(tile);
     grass->remove(tile.key);
     signs->remove(tile);

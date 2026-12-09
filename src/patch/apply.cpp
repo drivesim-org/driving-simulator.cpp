@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** The applier (see apply.h). */
+#include "patch/fillset.h"  // (2.6 lane g)
 #include "patch/apply.h"
 #include "patch/netops.h"
 #include "patch/refresh.h"
@@ -385,6 +386,14 @@ Ref PatchSet::madeBy(int32_t ed) const {
   if (l)
     for (const Op& o : l->doc->ops)
       if (o.op == "add" && o.id == r.p.substr(colon + 1)) r.k = o.k;
+  // --- 2.6 lane g --- (a thing of a filling, "<patch>:<the fill's id>#<i>": an object – patch/fillset.h)
+  if (l && r.k.empty()) {
+    const size_t hash = r.p.find('#', colon);
+    if (hash != std::string::npos)
+      for (const Op& o : l->doc->ops)
+        if (o.op == "fill" && o.id == r.p.substr(colon + 1, hash - colon - 1)) r.k = "object";
+  }
+  // --- 2.6 lane g: end ---
   return r;
 }
 
@@ -398,6 +407,10 @@ void PatchSet::index() {
   numberNet();  // (lane A, R2: the numbers of the roads and junctions patches make)
   std::vector<std::pair<At, std::string>> goneAreas;
   std::vector<At> rulesAt;  // (lane H)
+  // --- 2.6 lane g --- (fillings, and those taken away again: patch/fillset.h)
+  std::vector<std::pair<At, std::vector<std::string>>> fills;
+  std::vector<std::pair<At, std::string>> goneFills;
+  // --- 2.6 lane g: end ---
   rules_ = WorldRules();
   taperSeen_ = TaperSeen();
   taperLate.clear();
@@ -442,6 +455,34 @@ void PatchSet::index() {
         areas_.push_back(at);
         continue;
       }
+      // --- 2.6 lane g --- (a filling: made into its things in every tile its outline reaches into – applyLists; one taken away)
+      if (o.op == "fill") {
+        FillSet f;
+        if (!fillFrom(o, f)) {
+          mark(at, OpState::Unsupported, "a filling without an outline or a set");
+          continue;
+        }
+        double x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
+        for (size_t i = 0; i + 1 < o.p.size(); i += 2) {
+          x0 = std::min(x0, o.p[i]);
+          x1 = std::max(x1, o.p[i]);
+          z0 = std::min(z0, o.p[i + 1]);
+          z1 = std::max(z1, o.p[i + 1]);
+        }
+        std::vector<std::string> keys;
+        if ((x1 - x0) / TILE * ((z1 - z0) / TILE) < 64)
+          for (int ix = gridIndex(x0, TILE); ix <= gridIndex(x1, TILE); ix++)
+            for (int iz = gridIndex(z0, TILE); iz <= gridIndex(z1, TILE); iz++) keys.push_back(tileKey(ix, iz));
+        if (keys.empty()) mark(at, OpState::Unsupported, "a filling too large");
+        else fills.push_back({at, std::move(keys)});
+        continue;
+      }
+      if (o.op == "del" && kind == "fill") {
+        if (o.t.p.empty()) mark(at, OpState::Orphaned, "a filling is named by the patch that made it");
+        else goneFills.push_back({at, o.t.p});
+        continue;
+      }
+      // --- 2.6 lane g: end ---
       // (lane H, N7: a world rule – made into the list after all operations are known, below; one taken away again)
       if (o.op == "rule" || (o.op == "del" && kind == "rule")) {
         rulesAt.push_back(at);
@@ -505,6 +546,28 @@ void PatchSet::index() {
       }
     }
   }
+  // --- 2.6 lane g --- (the fillings that were not taken away again go to their tiles, in the order of the operations
+  //     – before the later operations of those tiles: a thing of a filling changed afterwards is found)
+  for (const auto& [del, p] : goneFills) {
+    bool found = false;
+    for (auto it = fills.begin(); it != fills.end(); ++it) {
+      const PatchDoc& d = *patches[static_cast<size_t>(it->first.patch)].doc;
+      const Op& o = d.ops[static_cast<size_t>(it->first.op)];
+      if (o.id.empty() || d.id + ":" + o.id != p) continue;
+      mark(it->first, OpState::Obsolete, "deleted again");
+      fills.erase(it);
+      found = true;
+      break;
+    }
+    mark(del, found ? OpState::Applied : OpState::Orphaned, found ? "" : "no such filling");
+  }
+  for (const auto& [at, keys] : fills)
+    for (const std::string& key : keys) {
+      std::vector<At>& list = byTile_[key];
+      const auto before = std::find_if(list.begin(), list.end(), [&](const At& a) { return a.patch > at.patch || (a.patch == at.patch && a.op > at.op); });
+      list.insert(before, at);
+    }
+  // --- 2.6 lane g: end ---
   // (lane C, S7) the areas that were deleted are out of the list; a `del` that finds its area is applied
   for (const auto& [del, p] : goneAreas) {
     bool found = false;
@@ -768,6 +831,21 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
     const Op& o = d.ops[static_cast<size_t>(at.op)];
     const std::string& kind = !o.t.empty() ? o.t.k : o.k;
+    // --- 2.6 lane g --- (a filling: its things, those of them that stand in this tile – patch/fillset.h)
+    if (o.op == "fill") {
+      FillSet f;
+      if (!fillFrom(o, f)) continue;
+      const std::string p = d.id + ":" + o.id;
+      const std::vector<TileObject> things = expandFill(f, p, ground);
+      for (size_t i = 0; i < things.size(); i++) {
+        if (!inside(things[i].x, things[i].z)) continue;
+        objects.push_back(things[i]);
+        objects.back().ed = o.id.empty() ? ED_UNKNOWN : edOf(p + "#" + std::to_string(i));
+      }
+      mark(at, things.empty() ? OpState::Obsolete : OpState::Applied, things.empty() ? "nothing of it fits" : "");
+      continue;
+    }
+    // --- 2.6 lane g: end ---
     if (kind == "sign") one(signList, at, d, o, &coll.signs);
     else if (kind == "object") one(objectList, at, d, o, &coll.objects);
     else if (kind == "parked") one(carList, at, d, o, &coll.cars);
