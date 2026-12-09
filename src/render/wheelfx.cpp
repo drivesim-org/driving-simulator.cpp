@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "engine/renderer.h"
+
 namespace fs {
 
 namespace {
