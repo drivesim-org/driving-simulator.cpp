@@ -165,8 +165,13 @@ void made(Place& p) {
 void screen(Place& p) {
   World& w = p.world();
   const Edge* west = nullptr;
-  for (const Edge* e : w.allEdges)
-    if (e->name == "West road" && e->cls != MOTORWAY) west = e;
+  // (the road west where it passes under the motorway's eastern side)
+  for (const Edge* e : w.allEdges) {
+    if (e->cls == MOTORWAY || e->cls == MOTORWAY_LINK) continue;
+    PolyProjection pr;
+    projectOnPolyline(e->pl, 870, 1100, pr);
+    if (pr.d2 < 16) west = e;
+  }
   CHECK(west, "the road west");
   if (!west) return;
   ed::RoadNetHost h;
