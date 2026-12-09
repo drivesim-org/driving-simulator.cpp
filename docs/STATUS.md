@@ -348,6 +348,18 @@ What 2.4.0's lanes left "not built" in docs/EDITOR.md, built (each "as built (2.
 Left: the bake of `busline` (fs_bake leaves it in the rest), the lamps in a baked tunnel, other interchange shapes,
 the Rechtsfahrgebot on a 2+1 road's passing lane in the rule monitor.
 
+## 2.6.0, lane g: garages, things that open, bulk filling (branch `v26-g`)
+
+- Requests 8 and 9: docs/EDITOR.md 5.8.2 "as built (2.6.0, lane g)".  A garage is a thing ("Add" → Garage; open or
+  shut at the start is asked in its bar); in the game a tap, a click or "." opens and shuts any garage door,
+  animated, the collisions following the door; a model can be said to open (a gate, a barrier, a door on a wall);
+  "Random from a set" fills a garage or an outline with models of the library – one operation `fill`, expanded by
+  the applier, the same things everywhere.
+- Left: a wall-style garage of the map made into a real one; a garage as a member of the facade record; a Poly
+  Haven search as a set without importing it first; ~~doors' states over the network~~ (built: a door moved is sent
+  to the others as the session's world event `door`; who joins later is not told what was moved before); traffic
+  that uses garages.
+
 ## 2.6.0, lane p: placing in 3D (branch `v26-p`)
 
 Built (docs/EDITOR.md 5.8.1): an object's height above the ground, pitch, roll and size per axis – drawn, picked,
@@ -450,8 +462,8 @@ process – something of the App is not given back; run it in batches with `--fr
 - Left: the roof's line of a kept house in the wall view; a kept house whose corner is pulled keeps no measured roof;
   `patchtool to-observed` leaves a kept house's operations in the rest patch (the lists would replace the measured
   model by an extrusion; `observed-buildings.json` has one wall colour and material per building and no walls of a
-  model by their corners yet) – a house made anew is exported as before, without its walls' own materials; a garage
-  door that opens is lane g's.
+  model by their corners yet) – a house made anew is exported as before, without its walls' own materials; ~~a garage
+  door that opens is lane g's~~ (built: "2.6.0, lane g" below).
 
 ## 2.6.0, lane x – the rest of the 3.0.0 list in lane C's files, the shell's and the collision's leftovers (branch `v26-x`)
 Each "as built (2.6.0, lane x)" in docs/EDITOR.md; compiled and tested in CI only (no local builds on the machine).

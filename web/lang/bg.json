@@ -2792,5 +2792,9 @@
 "movie.playing":"{name}: {s} с от {of} с",
 "movie.noEncoder":"Този браузър не може да създаде филм.",
 "movie.saved":"Филмът е запазен ({mb} МБ).",
-"movie.failed":"Филмът не можа да бъде създаден."
+"movie.failed":"Филмът не можа да бъде създаден.",
+"open.garage":"Отвори гаражната врата",
+"open.garageShut":"Затвори гаражната врата",
+"open.thing":"Отвори",
+"open.thingShut":"Затвори"
 }

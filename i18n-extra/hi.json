@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} से, कुल {of} से",
   "movie.noEncoder": "यह ब्राउज़र फ़िल्म नहीं बना सकता।",
   "movie.saved": "फ़िल्म सहेज ली गई ({mb} एमबी)।",
-  "movie.failed": "फ़िल्म नहीं बन सकी।"
+  "movie.failed": "फ़िल्म नहीं बन सकी।",
+  "open.garage": "गैराज का दरवाज़ा खोलें",
+  "open.garageShut": "गैराज का दरवाज़ा बंद करें",
+  "open.thing": "खोलें",
+  "open.thingShut": "बंद करें"
 }

@@ -2793,5 +2793,9 @@ R"FSLANG({
 "movie.playing":"{name}: {s} s von {of} s",
 "movie.noEncoder":"Dieser Browser kann keinen Film erzeugen.",
 "movie.saved":"Film gespeichert ({mb} MB).",
-"movie.failed":"Der Film konnte nicht erzeugt werden."
+"movie.failed":"Der Film konnte nicht erzeugt werden.",
+"open.garage":"Garagentor öffnen",
+"open.garageShut":"Garagentor schließen",
+"open.thing":"Öffnen",
+"open.thingShut":"Schließen"
 })FSLANG"

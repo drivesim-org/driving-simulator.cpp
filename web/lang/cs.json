@@ -2792,5 +2792,9 @@
 "movie.playing":"{name}: {s} s z {of} s",
 "movie.noEncoder":"Tento prohlížeč neumí vytvořit film.",
 "movie.saved":"Film uložen ({mb} MB).",
-"movie.failed":"Film se nepodařilo vytvořit."
+"movie.failed":"Film se nepodařilo vytvořit.",
+"open.garage":"Otevřít garážová vrata",
+"open.garageShut":"Zavřít garážová vrata",
+"open.thing":"Otevřít",
+"open.thingShut":"Zavřít"
 }

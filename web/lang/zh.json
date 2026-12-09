@@ -2792,5 +2792,9 @@
 "movie.playing":"{name}:{s} 秒,共 {of} 秒",
 "movie.noEncoder":"此浏览器无法制作影片。",
 "movie.saved":"影片已保存({mb} MB)。",
-"movie.failed":"无法制作影片。"
+"movie.failed":"无法制作影片。",
+"open.garage":"打开车库门",
+"open.garageShut":"关上车库门",
+"open.thing":"打开",
+"open.thingShut":"关上"
 }

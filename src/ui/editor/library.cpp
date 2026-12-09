@@ -204,6 +204,7 @@ void ThingsUi::drawTool(const dom::El& panel) {
       for (const std::string& k : propKinds()) kinds.emplace_back("object:" + k, "ed.object." + k);
       kinds.emplace_back("parked", "ed.kind.parked");
       if (!clipboard.empty()) kinds.emplace_back("copy", "ed.fill.copy");
+      if (setPanel && setFill) kinds.emplace_back("set", "ed.g26.fill.title");  // (2.6 lane g: random things of a set)
       for (const auto& [id, label] : kinds) {
         const dom::El b = shell_.makeButton(std::string("ed-choice") + (fillWhat == id ? " on" : ""), shell_.phrase(label), "", [this, id] {
           fillWhat = id;
@@ -214,6 +215,16 @@ void ThingsUi::drawTool(const dom::El& panel) {
       }
       panel.append(what);
     }
+    // --- 2.6 lane g --- (random things of a set: how many, which, how – its own panel)
+    if (fillWhat == "set" && setPanel) {
+      setPanel(panel);
+      panel.append(shell_.makeButton("ed-wide", shell_.phrase("ed.cancel"), "", [this] {
+        arm("");
+        shell_.refresh();
+      }));
+      return;
+    }
+    // --- 2.6 lane g: end ---
     if (fillWhat != "tree") {
       const dom::El sp = stepper(shell_.phrase("ed.repeat.spacing"), jsNumberText(fillSpacing) + " m", [this](int by) {
         fillSpacing = std::clamp(fillSpacing + by * (fillSpacing >= 10 ? 2.0 : fillSpacing >= 3 ? 1.0 : 0.5), 1.0, 100.0);
@@ -806,6 +817,13 @@ void ThingsUi::finishDrag() {
       if (ground(path_[i][0], path_[i][1], g)) outline.insert(outline.end(), {g[0], g[2]});
     }
     // (lane F, B5: other things than a wood – rows or scattered, the copy round each place)
+    // --- 2.6 lane g --- (random things of a set: one operation, editor/tools/scatter.h)
+    if (fillWhat == "set" && setFill) {
+      tool.clear();
+      if (!setFill(outline)) shell_.refresh();
+      return;
+    }
+    // --- 2.6 lane g: end ---
     if (fillWhat != "tree") {
       FillSpec spec;
       spec.clips = fillWhat == "copy" ? clipboard : std::vector<Clip>{fillClip(fillWhat)};

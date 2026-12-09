@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} dtk dari {of} dtk",
   "movie.noEncoder": "Peramban ini tidak dapat membuat film.",
   "movie.saved": "Film disimpan ({mb} MB).",
-  "movie.failed": "Film tidak dapat dibuat."
+  "movie.failed": "Film tidak dapat dibuat.",
+  "open.garage": "Buka pintu garasi",
+  "open.garageShut": "Tutup pintu garasi",
+  "open.thing": "Buka",
+  "open.thingShut": "Tutup"
 }

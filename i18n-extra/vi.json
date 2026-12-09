@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} giây trên {of} giây",
   "movie.noEncoder": "Trình duyệt này không tạo được phim.",
   "movie.saved": "Đã lưu phim ({mb} MB).",
-  "movie.failed": "Không tạo được phim."
+  "movie.failed": "Không tạo được phim.",
+  "open.garage": "Mở cửa nhà để xe",
+  "open.garageShut": "Đóng cửa nhà để xe",
+  "open.thing": "Mở",
+  "open.thingShut": "Đóng"
 }

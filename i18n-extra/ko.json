@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s}초/{of}초",
   "movie.noEncoder": "이 브라우저에서는 영상을 만들 수 없습니다.",
   "movie.saved": "영상을 저장했습니다({mb} MB).",
-  "movie.failed": "영상을 만들 수 없습니다."
+  "movie.failed": "영상을 만들 수 없습니다.",
+  "open.garage": "차고 문 열기",
+  "open.garageShut": "차고 문 닫기",
+  "open.thing": "열기",
+  "open.thingShut": "닫기"
 }

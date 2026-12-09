@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} s od {of} s",
   "movie.noEncoder": "Ovaj preglednik ne može izraditi film.",
   "movie.saved": "Film spremljen ({mb} MB).",
-  "movie.failed": "Film nije bilo moguće izraditi."
+  "movie.failed": "Film nije bilo moguće izraditi.",
+  "open.garage": "Otvori garažna vrata",
+  "open.garageShut": "Zatvori garažna vrata",
+  "open.thing": "Otvori",
+  "open.thingShut": "Zatvori"
 }

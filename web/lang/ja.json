@@ -2792,5 +2792,9 @@
 "movie.playing":"{name}: {s} 秒 / {of} 秒",
 "movie.noEncoder":"このブラウザーでは動画を作成できません。",
 "movie.saved":"動画を保存しました({mb} MB)。",
-"movie.failed":"動画を作成できませんでした。"
+"movie.failed":"動画を作成できませんでした。",
+"open.garage":"ガレージのドアを開ける",
+"open.garageShut":"ガレージのドアを閉める",
+"open.thing":"開ける",
+"open.thingShut":"閉める"
 }

@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} с із {of} с",
   "movie.noEncoder": "Цей браузер не може створити фільм.",
   "movie.saved": "Фільм збережено ({mb} МБ).",
-  "movie.failed": "Не вдалося створити фільм."
+  "movie.failed": "Не вдалося створити фільм.",
+  "open.garage": "Відчинити ворота гаража",
+  "open.garageShut": "Зачинити ворота гаража",
+  "open.thing": "Відчинити",
+  "open.thingShut": "Зачинити"
 }

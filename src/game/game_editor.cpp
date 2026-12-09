@@ -88,6 +88,8 @@
 #include "editor/tools/assist.h"
 #include "editor/tools/attach.h"
 #include "ui/editor/assist.h"
+#include "ui/editor/garage.h"   // (2.6 lane g)
+#include "ui/editor/scatter.h"  // (2.6 lane g)
 #include "ui/editor/position.h"
 // --- 2.6 lane p: end ---
 #include "ui/editor/library.h"
@@ -170,6 +172,10 @@ struct EditorMore {
   std::shared_ptr<ed::PlaceUi> place;
   std::shared_ptr<ed::AssistUi> assist;
   // --- 2.6 lane p: end ---
+  // --- 2.6 lane g: garages and things that open; bulk filling ---
+  std::shared_ptr<ed::GarageUi> garages;
+  std::shared_ptr<ed::ScatterUi> scatter;
+  // --- 2.6 lane g: end ---
   /** (lane D, R6) the findings of the validation */
   std::shared_ptr<ed::FindingsUi> findings;
   /** (lane H, N7) the world rules */
@@ -619,6 +625,44 @@ void Game::enterEditor(double x, double y, double z) {
     shell.moveDrag = [more](const Vector3& origin, const Vector3& dir, const std::array<double, 3>* at) { more->place->dragging(origin, dir, at); };
     shell.moveDrop = [more](bool cancelled) { return more->place->dropped(cancelled); };
     // --- 2.6 lane p: end ---
+    // --- 2.6 lane g: garages, things that open, bulk filling (ui/editor/garage.h, scatter.h) ---
+    {
+      ed::GarageHost gh;
+      gh.editor = editor.get();
+      gh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      gh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      gh.say = [this](const std::string& words) {
+        if (editorShell) editorShell->say(words);
+      };
+      gh.openPanel = [this](const std::string& name) {
+        if (editorShell) editorShell->openPanel(name);
+      };
+      more->garages = std::make_shared<ed::GarageUi>(std::move(gh));
+      ed::ScatterHost sc;
+      sc.editor = editor.get();
+      sc.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      sc.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      sc.say = [this](const std::string& words) {
+        if (editorShell) editorShell->say(words);
+      };
+      sc.openPanel = [this](const std::string& name) {
+        if (editorShell) editorShell->openPanel(name);
+      };
+      more->scatter = std::make_shared<ed::ScatterUi>(std::move(sc));
+    }
+    shell.more.push_back(ed::ShellMore{"fill", "ed.g26.fill.title", [this] { editorShell->openPanel("scatter"); }});
+    shell.panels["scatter"] = [more](const dom::El& into) { more->scatter->panel(into); };
+    shell.panels["garage"] = [more](const dom::El& into) { more->garages->panel(into); };
+    {
+      // (a garage's door on a wall: the wall is met by the ray, before lane p's own tools are asked)
+      auto before = shell.rayTap;
+      shell.rayTap = [more, before](const Vector3& origin, const Vector3& dir) { return more->garages->rayTapped(origin, dir) || (before && before(origin, dir)); };
+    }
+    // --- 2.6 lane g: end ---
     shell.inspectors["collider"] = [more](const dom::El& into, const ed::Thing& thing) { more->coll->inspector(into, thing); };
     shell.inspectors["wall"] = [more](const dom::El& into, const ed::Thing& thing) { more->coll->inspector(into, thing); };
     shell.more.push_back(ed::ShellMore{"stamp", "ed.stamp.title", [this] { editorShell->openPanel("stamps"); }});
@@ -1140,6 +1184,7 @@ void Game::enterEditor(double x, double y, double z) {
     // (one tool at a time takes the taps: an outline being drawn, or the tape)
     // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
     shell.placeTap = [this, more](double px, double py, double pz) {
+      if (more->garages->tapped(px, py, pz)) return true;  // (2.6 lane g: a garage put down where one taps)
       if (more->assets->tapped(px, py, pz)) return true;  // (lane G, B4: a model put down where one taps)
       if (more->surface->tapped(px, py, pz)) return true;  // (2.6, lane t: a picture onto what is tapped)
       // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's.
@@ -1165,6 +1210,7 @@ void Game::enterEditor(double x, double y, double z) {
       more->buses->toolBar(into);  // (2.5.0, lane z)
       more->lessons->toolBar(into);  // (2.5, G1)
       more->place->toolBar(into);  // (2.6 lane p: "tap the wall")
+      more->garages->toolBar(into);  // (2.6 lane g: a garage or a garage's door being put down)
     };
     shell.outlines = [this, more] {
       std::vector<ed::ShellOutline> all = editorAreas->outlines();
@@ -1204,6 +1250,10 @@ void Game::enterEditor(double x, double y, double z) {
       more->place->extra(into, thing);
       // --- 2.6 lane p: end ---
       more->surface->extra(into, thing);  // (2.6, lane t: a picture on its surfaces)
+      // --- 2.6 lane g: a garage's choices, a model's "It opens"; "Fill this garage", a filling's things ---
+      more->garages->extra(into, thing);
+      more->scatter->extra(into, thing);
+      // --- 2.6 lane g: end ---
       more->patterns->roadExtra(into, thing);
       more->findings->inspector(into, thing);  // (lane D, R6: its findings and their fixes)
       more->transit->roadExtra(into, thing);  // (2.4, lane t: the track that runs in it)
@@ -1226,6 +1276,7 @@ void Game::enterEditor(double x, double y, double z) {
           m->coll->addTiles(grid, close);
           m->patterns->addTiles(grid, close);
           m->assets->addTiles(grid, close);  // (lane G, B4)
+          m->garages->addTiles(grid, close);  // (2.6 lane g: a garage, a garage's door on a wall)
         }
       };
       editorShell->things->manyMore = [weak](const dom::El& into, const std::vector<ed::Thing>& things) {
@@ -1236,6 +1287,15 @@ void Game::enterEditor(double x, double y, double z) {
           m->place->many(into, things);  // (2.6 lane p: offset, turn, size, line, group)
         }
       };
+      // --- 2.6 lane g: "Fill an area" with random things of a set ---
+      editorShell->things->setPanel = [weak](const dom::El& into) {
+        if (const std::shared_ptr<EditorMore> m = weak.lock()) m->scatter->areaTool(into);
+      };
+      editorShell->things->setFill = [weak](const std::vector<double>& outline) {
+        const std::shared_ptr<EditorMore> m = weak.lock();
+        return m && m->scatter->fillOutline(outline);
+      };
+      // --- 2.6 lane g: end ---
       editorShell->things->oneMore = [weak](const dom::El& into) {
         if (const std::shared_ptr<EditorMore> m = weak.lock()) m->patterns->one(into);
       };

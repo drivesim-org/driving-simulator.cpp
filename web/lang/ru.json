@@ -2792,5 +2792,9 @@
 "movie.playing":"{name}: {s} с из {of} с",
 "movie.noEncoder":"Этот браузер не может создать фильм.",
 "movie.saved":"Фильм сохранён ({mb} МБ).",
-"movie.failed":"Не удалось создать фильм."
+"movie.failed":"Не удалось создать фильм.",
+"open.garage":"Открыть ворота гаража",
+"open.garageShut":"Закрыть ворота гаража",
+"open.thing":"Открыть",
+"open.thingShut":"Закрыть"
 }

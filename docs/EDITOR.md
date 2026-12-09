@@ -362,6 +362,7 @@ optional `"id"` (unique in the patch, needed to be referred to), `"note"`, `"src
 | `raster` | cells of a tile's height raster: the change of a rectangle of its grid in centimetres, `CODING_GRID`, base64 in `d` – in the container the section `hgt:<tile>:<n>` named by `in` (as built R5: 5.8; the cover is changed by `area` rules, S7) | `{"op":"raster","t":{"k":"tile","tile":"343_400"},"k":"hgt","v":{"i":12,"j":40,"w":9,"h":7,"d":"…"}}` |
 | `rule` | a world-wide or map-wide parameter (built in N7: 5.8 "World-wide rules") | `{"op":"rule","id":"4","k":"gen.verge","v":0.6,"in":{"urban":1}}` |
 | `content` | game content: a lesson, a route, a test place, an event rule, a price, a note | `{"op":"content","k":"route","id":"21","v":{…}}` |
+| `fill` | (2.6.0, lane g: 5.8.2) many things from one record: models drawn at random from a set and put down in a volume – expanded by the applier, the same things in every game | `{"op":"fill","id":"9","k":"object","p":[x,z,…],"v":{"set":[{"a":"a-…","w":2,"b":[…]}],"n":40,"seed":7,"on":"stack",…}}` |
 
 Kinds for `add`/`set`/`del`: `edge node signal crossing calm buildout roadtext sign object tree trees(bulk) parked car
 building wall(facade facts) collider rail stop line busline service` and the content kinds `note lesson route yard
@@ -1212,7 +1213,8 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
   ~~a patterned row of houses~~, ~~a party wall's blank part only where the neighbour stands~~.
   Not built (2.6.0): the cut of an outline against buildings of tiles that are not loaded; a kept house whose
   corner is pulled or whose outline is cut keeps its roof (it is made anew then); the roof's line of a kept house
-  in the wall view (the drawing ends at the eaves); a garage's door that opens (lane g); a picture per roof face.
+  in the wall view (the drawing ends at the eaves); ~~a garage's door that opens~~ (2.6.0, lane g: "Add" → "Garage
+  door on a wall", 5.8.2); a picture per roof face.
 - **A copy turned** (the paste tool's "Turn the copy", 15° a step; `pasteThings(…, turn)`), and **copies along the
   road** (`repeatAlongRoad`; in the line tool: "This side / Other side / Both sides in turn" – a side chosen arms the
   tool, and the tap that follows says where the copies end: every *d* metres from the things towards that place, as far
@@ -3192,6 +3194,89 @@ timetable, `patch::addBusHeadways` / the rails' timetable, read again after each
 editor opens again where it was (`C26::rideFromEditor`).  A line without trips says why the button cannot be pressed
 (`ed.c26.ride.needTimes`: give it a timetable).
 
+### 5.8.2 Garages, things that open, bulk filling – as built (2.6.0, lane g)
+
+The user's requests 8 ("place a garage and select whether its door is open by default; on a click on any garage in
+the game it changes its door position, closed / open; best if animated") and 9 ("bulk place random objects – fill a
+garage with models from Poly Haven").
+
+**The records.** Nothing new in the tile format beyond lane p's members of an object:
+
+- A **garage** is an object of kind `garage` (`patch/garage.h`).  Its `p` says what it is, as a short text of
+  `key=value` pairs that names only what differs from the usual garage – `n` bays (1 single, 2 double, up to 12: a
+  row), a bay's `w`idth, `d`epth and `h`eight inside, `roof` (`flat` | `mono` | `gable`), `door` (`up` up-and-over |
+  `sectional` | `roller` | `leaves`), the door's `dw` × `dh`, the colours `wc` / `dc` / `rc`, pictures `wt` / `dt`
+  (texture assets – lane t's; a patch names them with its assets, `patch/assets.cpp`), `lamp`, and `body=0`: only
+  the door in its frame, for a house's wall.  Its `op` (`ObjectOpens`) says how its doors move and – `open` –
+  whether they are open when the game starts.  Its own metres: the origin in the middle of its footprint on the
+  ground, the doors in the wall at −z (the way a thing looks), one per bay.  `objectBounds` knows its box, so the
+  editor's pick, the selection's mark and "Position" treat it as any thing; the placing aid knows it is hollow.
+- A **thing that opens** is any object drawn with a model whose `op` is set: `k` `swing` (round the hinge `at`
+  about the axis `ax` of its own, by `by` radians) or `slide` / `roll` (along `ax` by `by` metres), in `t` seconds,
+  `open` at the start.
+- A **filling** is one operation **`fill`** (`patch/fillset.h`): its outline (`p`), and in `v` the floor `y` (none:
+  the ground at each place) and the height `h` of the volume, the `set` (each model with its weight `w` and its
+  bounds `b`), how many (`n`), the `seed`, the ranges of turn (`yaw`), tilt and size (`s`), `on` (`floor` | `stack` |
+  `tops`), the `gap`, and `ob` – the boxes of what stood in the volume when it was made.  The applier expands it
+  (`expandFill`: tries of a seeded generator; a thing is kept when all its corners lie in the outline, it reaches
+  into nothing and – stacked – its middle lies over what carries it: settling by the boxes, no physics) into
+  objects of kind `model` with `f` = "<patch>:<id>", named "<patch>:<id>#<i>" – so a later `set` or `del` of one
+  of them is an ordinary operation.  Everything the expansion needs is in the record: the same patch gives the same
+  things in every game (to the last bit of the platform's sine and cosine).  A `del` of kind `fill` takes a filling
+  away; made and deleted in one patch, nothing is saved.  Bake: its things are objects of the tiles (BAKE.md).
+
+**The editor** (`editor/tools/{garage,openable,scatter}.h`, `ui/editor/{garage,scatter}.h`):
+
+- "Add" → **Garage**: the next tap on the ground puts it down.  Its bar asks what matters before it stands – "Door
+  open at the start" – and turns it by 45°; "More choices" opens the panel with everything.  Its sheet has the same
+  rows, each a step: bays (Single / Double / Row), door, roof, sizes, colours, a picture of the library on the walls
+  and on the doors, the lamp.
+- "Add" → **Garage door on a wall**: the next tap on a house's wall (lane p's `pickWall`) puts a door alone there,
+  its back in the wall – what lane b's painted garage door of "Add to this house" could not do: it opens.
+- A model's sheet has **"It opens"**: No · Door, hinge left · Door, hinge right · Slides aside · Barrier · Goes up
+  (the hinge and the axis from the model's bounds), then by how much, how long, "Open at the start".
+- **"Random from a set"** (panel in "More"; `Editor::toolState`): the models of the library ticked, each drawn
+  ×1 … ×9; "All of my library", "Only from Poly Haven" (what lane t's import – one asset, a link, a whole search
+  or category – brought), the way to the assets' panel; how many; on the floor / stacked / on shelves and tables;
+  random turn, tilt, size; the gap; "Another roll".  **"Fill this garage"** on a garage's sheet fills its inside (the
+  walls between its bays are obstacles).  "Add" → "Fill an area" has "Random from a set" beside the lamps and
+  bollards: the outline drawn is filled (a scrapyard, a market).  The sheet of a thing of a filling: "Roll again"
+  (another seed), "Make them single things" (a `del` of the filling and an `add` each), "Remove the filling".
+
+**The game** (`game/openables.h` – free of the game; `game/game_openables.cpp`; `render/garages.h`):
+
+- A tile comes: its garages are drawn (floor, walls with the openings, roof, lamp; each door its own parts) and
+  hung into the tile's picture; a model that opens is the object the tile drew for it.  Their collisions are a
+  source of their own a tile (`open:<tile>`): a garage's walls with the doors' openings and the wall over each
+  door (what is higher than the door does not fit), and each door as far as it is shut – a door that goes up stops
+  what is higher than its lower edge, two leaves stand where they are; a model's box where it is now.  While a
+  door moves the source is made anew every picture: **the collider follows the door**.
+- In the drive a **tap or click** on a garage (any part of it: its nearest door) or on a thing that opens toggles
+  it – asked before the road signs' cards (`WorldTap::picked`).  The key **"."** (the input action `open`) does it
+  on foot within 3 m and in a standing vehicle within 8 m; the HUD's tip line says so ("Open the garage door: .")
+  and is the button on a touch screen.  The demonstration drive's car has a shut garage door it looks at opened.
+  The door is animated (an up-and-over panel tips up under the lintel, sections run up and back under the ceiling,
+  a roller's curtain goes up, leaves swing out), with the latch's click and the thud when it is shut.
+- A door stays as it was left for the session (its tile may go and come); the editor's "open at the start" changed
+  meanwhile wins.  What was done when is noted: **a replay** puts every door as it was at its clock's time.
+  `openablesToggleAt(game, x, z, open)` is there for a scene's script (lane c's `toggle` action).
+- **Playing together.**  What a player does to a door is sent to the others of the session as its world event
+  `door` (`{"id": <tile:place:bay>, "open": …}` – `net::Online::onEvent`, `openablesHeard`): there the door moves too,
+  heard and noted for a replay; one whose tile a player has not got yet stands so when it comes (`Openables::told`).
+  A player who joins later sees the doors as the map has them until somebody moves one again.
+
+Tests: `patch_fillset_test`, `openable_test`, `editor_garage_test`, `editor_scatter_test`,
+`game_garage_realmap_test` (placed open and driven into; tapped: seen moving, shut, the car stopped by the door; the
+key; the bake; the game started again), `game_scatter_realmap_test` (forty crates "from Poly Haven" into a double
+garage, none through a wall; the bake; started again: the same things).
+
+Not built (2.6.0): a wall-style garage of the map turned into a real one by a tap ("make it open" – its house would
+have to be cut open: the door on a wall is what there is); a garage as a member of lane b's facade record (the door
+on a wall is a thing fixed before the wall, not a `fw` member); a stamp or a Poly Haven search *as* a set (the set
+is models of the library – a search or category is imported whole by lane t's "Import all" first); ~~doors over the
+network~~ (built, "Playing together" above – the doors' states are not handed to who joins later); the autopilot of the traffic (only the demonstration drive's car opens a door); a filling's things are
+dropped by their boxes – round things do not roll into the gaps.
+
 ### 5.9 The UI toolkit
 
 The editor's screens are built on `dom::El` like every other screen, but only from a small **kit**
@@ -3310,7 +3395,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-513 rows, 19 open.
+518 rows, 17 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3766,8 +3851,13 @@ stay when 2.6.0 is released.
 | position.cpp | act=attWall (+ tap on a wall), act=attTop (+ tap on a thing or roof), act=attGround; the library's Put down tapped onto a wall | set object {x,z,y,dy,yaw,on:{k,b,w,u,v,d}} (attGround: on, dy, pitch, roll = null) | editor/tools/attach.cpp:attachToWall / attachOnTop / attachToRoof -&gt; Editor::place -&gt; retile ; followOps (Editor::followers, editor.cpp:commit): the things fixed to a building or thing that a step moves go with it | apply.cpp:PatchSet::applyLists (the object's own x, z, dy, yaw are written: drawn where it was put without resolving `on`) | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
 | position.cpp | act=group / act=ungroup / group name (input) ; act=groupSelect | set object.g | editor/tools/group.cpp:nameGroup, selectGroup (the editor's selection; the game does not read it – by design) | apply.cpp:PatchSet::applyLists (kept in the record) | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
 | surface.cpp | act=surf-pick / surf-off / surf-on (part m:&lt;material&gt; \| m:*) of a thing with an imported model | set object.tex {&lt;material&gt;\|*: {a}} | render/props.cpp (AssetModels::instance(id, tex) – assetmodels.cpp retex: the picture's material in place of the model's own) | patch/apply.cpp applyLists -&gt; same | bake.cpp:bakedTile (the objects of the tile as the game has them) + assets | – |
-| (data) | object.op (it opens: how) – record of 2.6, no control yet | set object.op {k,at,ax,by,t,open} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record (tilefmt.h ObjectOpens); nothing opens yet, no control (lane g) |
-| (data) | object.f (one of a filling) – record of 2.6, no control yet | nothing yet (made by the applier from one fill) | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record; no fill operation yet (lane g) |
+| garage.cpp | kind=garage (Add) + a tap on the ground; its bar: act=garageOpen (open or shut at the start), garageTurn, garageMore; the panel garage: act=garagePlace | add object {k:garage, p, yaw, op} | game_openables.cpp:openablesTile (render/garages.cpp:GarageModel hung into the tile's picture; game/openables.cpp:walls -&gt; sim/collision.cpp tallWalls: walls with the doors' openings) ; editor/pick.cpp, patch/object3d.cpp:objectBounds (its box) | patch/apply.cpp:PatchSet::applyLists -&gt; game_openables.cpp:openablesTile | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
+| garage.cpp | kind=garage:door (Add) + a tap on a house's wall | add object {k:garage, p:body=0, y, yaw, op} | editor/tools/garage.cpp:placeGarageDoor (editor/pick.cpp:pickWall) -&gt; game_openables.cpp:openablesTile (render/garages.cpp: the door in its frame) | patch/apply.cpp:PatchSet::applyLists -&gt; game_openables.cpp:openablesTile | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
+| garage.cpp | box=garage: act=open; key=n, door, roof, w, d, h, dw, dh, wc, dc, rc, wt, dt; act=lamp (a garage's sheet; in the panel garage: the next garage's – session) | set object.p + object.op {k,at,ax,by,t,open} (one step) | editor/tools/garage.cpp:setGarage -&gt; retile -&gt; game_openables.cpp:openablesTile (GarageModel made anew; game/openables.cpp: placed open – open, its collisions) ; in play game_openables.cpp:openablesTap / openablesKey / openablesHud -&gt; game/openables.cpp:toggle, step, walls (the collider follows the door), render/garages.cpp:GarageModel::pose | patch/apply.cpp:PatchSet::applyLists -&gt; the same readers | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
+| garage.cpp | box=opens: key=op (none \| left \| right \| slide \| lift \| up), key=by, key=t, act=opensOpen (the sheet of a thing drawn with a model) | set object.op {k,at,ax,by,t,open} (none: null) | editor/tools/openable.cpp:setOpens -&gt; retile -&gt; game_openables.cpp:openablesTile (render/garages.cpp:poseOpening on the object the tile drew for the model; game/openables.cpp:walls – its box where it is now; game.cpp:onTile leaves it out of the tile's own) | patch/apply.cpp:PatchSet::applyLists -&gt; the same readers | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
+| scatter.cpp | the panel scatter: key=set (all \| polyhaven \| none), data-model (tick, − / + how often), key=count, on, turn, tilt, sizeFrom, sizeTo, gap; act=scatterSeed, scatterAssets, scatterPanel | session | editor/tools/scatter.cpp:scatterChoice (Editor::toolState) | n/a | n/a | – |
+| scatter.cpp | act=fillGarage (a garage's sheet; the panel scatter) ; Fill an area: data-what=set + the outline drawn (library.cpp) | fill {p (outline), v:{set,n,seed,yaw,tilt,s,on,gap,y,h,ob}} | editor.cpp:Editor::regen (the tiles its outline reaches) -&gt; patch/apply.cpp:PatchSet::applyLists -&gt; patch/fillset.cpp:expandFill -&gt; render/props.cpp (the models), game.cpp:onTile (their boxes in the collisions) | patch/apply.cpp:PatchSet::applyLists (patch/fillset.cpp:expandFill: the same things from the same record) | bake.cpp:bakedTile (its things are objects of the tile as the game has them) | – |
+| scatter.cpp | box=filling: act=fillReroll / fillSingle / fillRemove (the sheet of a thing that is one of a filling) | del fill + fill (another seed) / del fill + add object for each thing / del fill | editor/tools/scatter.cpp:rerollFill, splitFill, removeFill -&gt; editor.cpp:Editor::regen -&gt; patch/apply.cpp:PatchSet::index (the filling taken out again) | patch/apply.cpp:PatchSet::index | bake.cpp:bakedTile (nothing of it is in the tiles' lists) | – |
 | position.cpp | key=pos:x / pos:z (typed, − / +), key=step (1 cm \| 10 cm \| 1 m), key=frame, key=angle | set sign\|object\|tree\|parked {x,z,y} (other tile: del + add) ; step / frame / angle: view | editor/tools/place3d.cpp:setPlaceValue -&gt; Editor::place -&gt; retile | apply.cpp:PatchSet::applyLists | bake.cpp:bakedTile | – |
 | position.cpp | act=posCopy | session | editor/tools/place3d.cpp:copyPlace (Editor::toolState) | n/a | n/a | – |
 | position.cpp | act=posPaste / act=posPasteTurn | set object {x,z,dy,yaw,pitch,roll,s,sx,sy,sz} | editor/tools/place3d.cpp:pastePlace -&gt; Editor::place | apply.cpp:PatchSet::applyLists | bake.cpp:bakedTile | – |

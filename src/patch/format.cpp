@@ -109,6 +109,9 @@ bool madeBy(const Ref& r, const Op& o) {
   if (o.op == "content") return r.k.empty() || r.k == o.k;
   // (lane H, N7: … and so does a world rule)
   if (o.op == "rule") return r.k.empty() || r.k == "rule";
+  // --- 2.6 lane g --- (… and a filling: taken away again in the same patch, nothing happened – patch/fillset.h)
+  if (o.op == "fill") return r.k == "fill";
+  // --- 2.6 lane g: end ---
   return o.op == "add" && (r.k.empty() || r.k == o.k);
 }
 
@@ -557,6 +560,12 @@ void describe(PatchDoc& d) {
       if (o.k.rfind("gen.", 0) == 0 && o.k != "gen.lamps") needs.insert("regen-road");
       if (o.k == "gen.lamps") needs.insert("tile-attr");
     }
+    // --- 2.6 lane g --- (a filling reaches every tile its outline does)
+    if (o.op == "fill") {
+      needs.insert("fill");
+      for (size_t i = 0; i + 1 < o.p.size(); i += 2) point(o.p[i], o.p[i + 1], false, true);
+    }
+    // --- 2.6 lane g: end ---
     if (o.op == "area" && o.p.size() >= 6) {
       needs.insert("net");
       double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;

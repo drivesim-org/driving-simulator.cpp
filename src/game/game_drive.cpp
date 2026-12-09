@@ -8,6 +8,7 @@
 #include "audio/profiles.h"
 #include "core/geom.h"
 #include "core/js.h"
+#include "game/game_openables.h"  // (2.6 lane g)
 #include "game/address.h"
 #include "game/arcadedrive.h"
 #include "game/ce.h"
@@ -807,7 +808,8 @@ void Game::onAction(const std::string& a) {
   }
   else if (a == "open" && state == "drive") {
     // on foot beside the vehicle: open or shut what is there (game/openplay.ts)
-    opens.toggleAt(walker.get());
+    // (2.6 lane g: nothing of the vehicle there – the garage door or the thing that opens before the player: game/game_openables.h)
+    if (!opens.toggleAt(walker.get())) openablesKey(*this);
   } else if (a == "door" && state == "drive" && def->kind == "pedestrian") {
     footAction();
   } else if (a == "door" && state == "drive" && aircraft) {

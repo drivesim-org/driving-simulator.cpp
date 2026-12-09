@@ -10,6 +10,7 @@
 #include "audio/speech.h"
 #include "core/geom.h"
 #include "core/js.h"
+#include "game/game_openables.h"  // (2.6 lane g)
 #include "game/address.h"
 #include "game/arcadedrive.h"
 #include "game/clock.h"
@@ -114,6 +115,9 @@ void Game::footFlyFrame() {
     // (2.1.3, issue #2 item 10: a road sign in the picture – what it means)
     host.picked = [this](double ox, double oy, double oz, double dx, double dy, double dz) {
       if (state != "drive") return false;
+      // --- 2.6 lane g --- (a garage, a gate, a door on a wall: a tap opens or shuts it – game/game_openables.h)
+      if (openablesTap(*this, ox, oy, oz, dx, dy, dz)) return true;
+      // --- 2.6 lane g: end ---
       // (v223/b, issue #6 item 8: with where its post stands – the card leads to the big map there)
       const std::optional<SignHit> hit = signPostAlong(ox, oy, oz, dx, dy, dz);
       if (!hit) return false;
@@ -376,6 +380,7 @@ void Game::frameStep(double now) {
   TileManager& tiles = *app.tiles;
   if (spawnCars) spawnCars->frame();
   footFlyFrame();
+  openablesFrame(*this, dt);  // (2.6 lane g: the doors move on; in a replay they stand as they did)
 
   // the road network around where things happen (it may come in pieces), and the signal heads of what is loaded
   if (state == "placing") app.map->update(spawn->x, spawn->z, 40);
@@ -1163,6 +1168,9 @@ void Game::updateVisuals(double dt) {
     hs.tip = opens.seatTip(touch, lang, out);
     hs.tipAction = out ? "KeyG" : "";
   }
+  // --- 2.6 lane g --- (before a garage's door or a thing that opens: the tip line offers it – and is its button on a touch screen)
+  if (state == "drive" && !opens.busy() && !(w && opens.walkHud(w, touch, lang, &model == &car))) openablesHud(*this, hs, touch);
+  // --- 2.6 lane g: end ---
   // the buttons beside the person on foot: open, shut, get in (game/openplay.ts)
   // (later: !wrecked – game.ts:7212)
   const std::optional<WalkHud> near = w && state == "drive" && def->kind != "pedestrian" ? opens.walkHud(w, touch, lang, &model == &car) : std::nullopt;

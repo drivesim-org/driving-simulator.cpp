@@ -2793,5 +2793,9 @@ R"FSLANG({
 "movie.playing":"{name}: {s} s of {of} s",
 "movie.noEncoder":"This browser cannot make a movie.",
 "movie.saved":"Movie saved ({mb} MB).",
-"movie.failed":"The movie could not be made."
+"movie.failed":"The movie could not be made.",
+"open.garage":"Open the garage door",
+"open.garageShut":"Shut the garage door",
+"open.thing":"Open",
+"open.thingShut":"Shut"
 })FSLANG"

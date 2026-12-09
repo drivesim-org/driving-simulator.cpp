@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} s di {of} s",
   "movie.noEncoder": "Questo browser non può creare un filmato.",
   "movie.saved": "Filmato salvato ({mb} MB).",
-  "movie.failed": "Non è stato possibile creare il filmato."
+  "movie.failed": "Non è stato possibile creare il filmato.",
+  "open.garage": "Apri la porta del garage",
+  "open.garageShut": "Chiudi la porta del garage",
+  "open.thing": "Apri",
+  "open.thingShut": "Chiudi"
 }

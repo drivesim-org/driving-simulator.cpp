@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} ث از {of} ث",
   "movie.noEncoder": "این مرورگر نمی‌تواند فیلم بسازد.",
   "movie.saved": "فیلم ذخیره شد ({mb} مگابایت).",
-  "movie.failed": "فیلم ساخته نشد."
+  "movie.failed": "فیلم ساخته نشد.",
+  "open.garage": "باز کردن درِ گاراژ",
+  "open.garageShut": "بستن درِ گاراژ",
+  "open.thing": "باز کردن",
+  "open.thingShut": "بستن"
 }

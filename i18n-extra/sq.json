@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} s nga {of} s",
   "movie.noEncoder": "Ky shfletues nuk mund të krijojë film.",
   "movie.saved": "Filmi u ruajt ({mb} MB).",
-  "movie.failed": "Filmi nuk mund të krijohej."
+  "movie.failed": "Filmi nuk mund të krijohej.",
+  "open.garage": "Hap derën e garazhit",
+  "open.garageShut": "Mbyll derën e garazhit",
+  "open.thing": "Hap",
+  "open.thingShut": "Mbyll"
 }

@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} s din {of} s",
   "movie.noEncoder": "Acest browser nu poate crea un film.",
   "movie.saved": "Film salvat ({mb} MB).",
-  "movie.failed": "Filmul nu a putut fi creat."
+  "movie.failed": "Filmul nu a putut fi creat.",
+  "open.garage": "Deschide ușa garajului",
+  "open.garageShut": "Închide ușa garajului",
+  "open.thing": "Deschide",
+  "open.thingShut": "Închide"
 }

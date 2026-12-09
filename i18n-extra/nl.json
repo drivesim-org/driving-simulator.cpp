@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} s van {of} s",
   "movie.noEncoder": "Deze browser kan geen film maken.",
   "movie.saved": "Film bewaard ({mb} MB).",
-  "movie.failed": "De film kon niet worden gemaakt."
+  "movie.failed": "De film kon niet worden gemaakt.",
+  "open.garage": "Garagedeur openen",
+  "open.garageShut": "Garagedeur sluiten",
+  "open.thing": "Openen",
+  "open.thingShut": "Sluiten"
 }

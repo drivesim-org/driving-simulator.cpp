@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} sn / {of} sn",
   "movie.noEncoder": "Bu tarayıcı film oluşturamıyor.",
   "movie.saved": "Film kaydedildi ({mb} MB).",
-  "movie.failed": "Film oluşturulamadı."
+  "movie.failed": "Film oluşturulamadı.",
+  "open.garage": "Garaj kapısını aç",
+  "open.garageShut": "Garaj kapısını kapat",
+  "open.thing": "Aç",
+  "open.thingShut": "Kapat"
 }

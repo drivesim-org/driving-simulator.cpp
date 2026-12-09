@@ -345,5 +345,9 @@
   "movie.playing": "{name}: {s} mp a {of} mp-ből",
   "movie.noEncoder": "Ez a böngésző nem tud filmet készíteni.",
   "movie.saved": "Film mentve ({mb} MB).",
-  "movie.failed": "A filmet nem sikerült elkészíteni."
+  "movie.failed": "A filmet nem sikerült elkészíteni.",
+  "open.garage": "Garázskapu nyitása",
+  "open.garageShut": "Garázskapu zárása",
+  "open.thing": "Nyitás",
+  "open.thingShut": "Zárás"
 }

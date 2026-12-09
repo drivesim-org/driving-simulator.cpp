@@ -2792,5 +2792,9 @@
 "movie.playing":"{name}: {s} ث من {of} ث",
 "movie.noEncoder":"لا يستطيع هذا المتصفح إنشاء فيلم.",
 "movie.saved":"حُفظ الفيلم ({mb} ميغابايت).",
-"movie.failed":"تعذّر إنشاء الفيلم."
+"movie.failed":"تعذّر إنشاء الفيلم.",
+"open.garage":"افتح باب المرأب",
+"open.garageShut":"أغلق باب المرأب",
+"open.thing":"افتح",
+"open.thingShut":"أغلق"
 }

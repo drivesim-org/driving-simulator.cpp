@@ -2792,5 +2792,9 @@
 "movie.playing":"{name}: {s} s z {of} s",
 "movie.noEncoder":"Ta przeglądarka nie potrafi utworzyć filmu.",
 "movie.saved":"Film zapisany ({mb} MB).",
-"movie.failed":"Nie udało się utworzyć filmu."
+"movie.failed":"Nie udało się utworzyć filmu.",
+"open.garage":"Otwórz bramę garażu",
+"open.garageShut":"Zamknij bramę garażu",
+"open.thing":"Otwórz",
+"open.thingShut":"Zamknij"
 }

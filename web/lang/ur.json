@@ -2792,5 +2792,9 @@
 "movie.playing":"{name}: {s} سیکنڈ، کل {of} سیکنڈ",
 "movie.noEncoder":"یہ براؤزر فلم نہیں بنا سکتا۔",
 "movie.saved":"فلم محفوظ ہو گئی ({mb} میگا بائٹ)۔",
-"movie.failed":"فلم نہیں بن سکی۔"
+"movie.failed":"فلم نہیں بن سکی۔",
+"open.garage":"گیراج کا دروازہ کھولیں",
+"open.garageShut":"گیراج کا دروازہ بند کریں",
+"open.thing":"کھولیں",
+"open.thingShut":"بند کریں"
 }
