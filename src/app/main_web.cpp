@@ -355,7 +355,10 @@ int main() {
   // 2.4 (lane r): back from an earlier version of this site – the settings as they were before it (game/versions.h)
   restoreAfterOldVersion(plat::locationBase());
   // (does this browser draw the 3D picture at all? – the WebGL 2 context is made on the page's canvas)
-  if (!plat::gl::createContext("view", plat::innerWidth(), plat::innerHeight())) {
+  // (2.6 lane perf: smooth edges or not – the settings' choice, taken when the page starts)
+  plat::gl::ContextOptions contextOptions;
+  contextOptions.antialias = loadSettings().antialias;
+  if (!plat::gl::createContext("view", plat::innerWidth(), plat::innerHeight(), contextOptions)) {
     giveUp("webglMissing").detach();
     return 0;
   }

@@ -47,6 +47,7 @@ class GrassRenderer {
 
   /** The grass on (or off): the "No mercy" graphics turn it on. */
   void setEnabled(bool on);
+  bool enabled() const { return enabled_; }
   /** Blades standing up out of a tile's grass cover. */
   void add(LoadedTile& tile);
   void remove(const std::string& key);

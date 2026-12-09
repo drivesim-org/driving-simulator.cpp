@@ -532,3 +532,38 @@ Measured (run 48412831984, one runner, rounds taking turns; perf-1 and perf-2 ag
 The rounds' medians spread ±0.5 % (street, above) to ±0.6 % (cockpit) around each median.  What the picture is made of
 now (cockpit, perf-2, by triangles): the screen's `ground` 371 k, the mirrors' trees 337 k and people 323 k, the
 screen's `bldg` 266 k, the mirrors' `bldg` 220 k and `ground` 214 k – the mirrors are part C.
+
+### 7.4 Part C (perf-3): shadows, mirrors, headlights, smooth edges
+
+- **Shadow map kept** (§B.2): `Renderer::shadowMap.every` (the game: 2) – the screen's picture draws the sun's map
+  anew only every 2nd time **while the shadow camera stands where it stood** (its matrix the same to the bit: the car
+  still, the sun as it was); as soon as it moves, every picture again – so the own car's shadow never lags while
+  driving; standing, the traffic's shadows may lag one picture.  `shadowMap.targetsReuse` (on): a picture into a target
+  (a mirror) uses the screen's map instead of drawing its own – 2.6.0 drew the same map three times a frame in the
+  cockpit.  The held-still scene: 0 pixels differ.
+- **Mirrors with less detail** (§C): `game_frame.cpp` around the mirrors (`Game::mirrorDetailCut`): no standing grass,
+  no facade details, the tile layers' thin triangles left out by `thinForMirror(d) = 0.002·d` (no near zone), and
+  `Renderer::smallCull = 0.004` – a mesh whose bounding sphere is smaller than a quarter of a degree from the mirror's
+  eye is left out (instanced meshes are not).  212 pixels of the cockpit's picture differ (0.023 %, in the mirrors).
+- **Headlights out of the scene while off** (§G, item 7): `PlayerLights` takes its two spot lights out of the scene
+  when they are off (day, nobody at the wheel, switched off) and back in when on – so after one night drive the lit
+  materials go back to the programs without two spot loops.  `render_far_test`.  (Not on the day-time bench scene.)
+- **Smooth edges** (§I): setting `antialias` (on), in the settings under the 3D resolution, in the browser only – the
+  WebGL context's multisampling, which is fixed when the context is made: it counts from the next start of the page.
+  The native builds have none to switch (their picture is the game's own framebuffer, without multisampling).  The
+  render scale was a setting already ("3D resolution", `render3d`).
+- **Not built, measured:** the static-subtree matrix skip (§D) – `scene.updateMatrixWorld()` takes 1.2–1.5 ms and the
+  walk that finds what to draw 0.6 ms of a 160–310 ms frame on CI (`Info::matricesMs`, `projectMs`): under 1 %, and the
+  tiles' groups get children from other code (signs, trees, parked cars, garage doors) that moves them without telling
+  – no safe dirty flag without changing that code.  The shadow caster cutoff (§B.1): the casters outside the sun's box
+  are already left out by its frustum, and the walk that collects them is the main pass's – nothing left to save.
+
+Measured (run 48412831984, perf-3 against perf-2 and 2.6.0, the same rounds as §7.3):
+
+| View | perf-2 | perf-3 | vs 2.6.0 | Calls (main / shadow / mirrors) perf-3 | Mirrors' triangles perf-2 → perf-3 |
+| --- | --- | --- | --- | --- | --- |
+| street | 161.9 ms | 158.4 (−2.2 %) | −14.7 % | 922 / 0 (kept) / 0 | – |
+| cockpit | 287.9 ms | **238.8 (−17.1 %)** | **−23.9 %** | 954 / 0 (kept) / 358 | 1.638 M → 1.078 M (−34 %) |
+| above | 174.9 ms | 169.3 (−3.2 %) | −22.7 % | 1121 / 0 (kept) / 0 | – |
+
+(The shadow pass shows 0 on the frame read out: the held-still scene keeps its map every other frame.)

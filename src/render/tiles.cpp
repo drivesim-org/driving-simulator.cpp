@@ -129,12 +129,17 @@ void TileManager::update(double x, double z) {
 }
 
 // --- 2.6 lane perf: the tile layers' level of detail (render/tilelod.h) ---
-void TileManager::detailFor(double x, double z) {
+void TileManager::showFacadeDetail(bool on) {
+  for (auto& [key, tile] : tiles)
+    if (tile->detail) tile->detail->visible = on && facades_;
+}
+
+void TileManager::detailFor(double x, double z, bool mirror) {
   for (auto& [key, tile] : tiles) {
     const TileHeader& h = tile->header;
     const double half = grid_.size / 2;
     const double dx = std::max(0.0, std::abs(x - h.cx) - half), dz = std::max(0.0, std::abs(z - h.cz) - half);
-    const double thin = tileLayerLod ? thinFor(std::hypot(dx, dz)) : 0;
+    const double thin = !tileLayerLod ? 0 : mirror ? thinForMirror(std::hypot(dx, dz)) : thinFor(std::hypot(dx, dz));
     for (const ObjectPtr& c : tile->group->children) {
       if (c->type != ObjectType::Mesh || !c->userData.count("thickFirst")) continue;
       BufferGeometry& g = *static_cast<Mesh&>(*c).geometry;

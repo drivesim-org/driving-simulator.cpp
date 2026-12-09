@@ -124,7 +124,7 @@ const char* const KNOWN[] = {"lang",         "vehicle",        "transmission", "
                              "invertLookY",  "reality",        "touchControls", "touchOpacity", "tiltSteer",   "keyHints",        "showFps",          "fullscreenButton", "confirmBack", "edgePrompt", "startOutside",
                              "startHere",    "placeExact",     "mapOnScreen",  "mapPack",      "region",       "screenTap",       "zoomRelease",      "insideMirror",
                              "lessonPlace",  "lessonPlaceAsked", "regionAsked", "lessonArea", "lessonWatch",  "wasm",         "server",          "version",          "speech",
-                             "power"};
+                             "power",        "antialias"};
 
 /** Defaults, overlaid with what was stored – whatever is missing or implausible keeps its default. */
 Settings merge(const Json& parsed) {
@@ -178,6 +178,7 @@ Settings merge(const Json& parsed) {
   take(parsed, "render3d", s.render3d);
   take(parsed, "mirrors", s.mirrors);
   take(parsed, "hudRules", s.hudRules);
+  take(parsed, "antialias", s.antialias);   // (2.6 lane perf)
   take(parsed, "signalTimers", s.signalTimers);
   take(parsed, "queueLabels", s.queueLabels);
   take(parsed, "hudGear", s.hudGear);
@@ -491,6 +492,7 @@ std::string textOf(const Settings& s) {
   num("pixelCap", s.pixelCap);
   num("render3d", s.render3d);
   str("mirrors", s.mirrors);
+  flag("antialias", s.antialias);   // (2.6 lane perf)
   flag("hudRules", s.hudRules);
   flag("signalTimers", s.signalTimers);
   flag("queueLabels", s.queueLabels);
