@@ -326,7 +326,7 @@ void screen() {
   shell->panel.querySelector(".ed-c26-add-one").click();
   shell->panel.querySelector(".ed-c26-add-drive").click();
   shell->panel.querySelector(".ed-c26-add-one[data-ref=ring]").click();
-  shell->panel.querySelector(".ed-c26-add-titleStep").click();
+  shell->panel.querySelector(".ed-c26-add-title").click();
   El titleText = shell->panel.querySelector(".ed-c26-title-text");
   titleText.value("Good morning");
   dom::native::dispatch(titleText, "input");

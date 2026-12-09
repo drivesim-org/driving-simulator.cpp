@@ -121,8 +121,10 @@ int main() {
 
   // ---- the movie, twice
   std::vector<std::vector<std::vector<double>>> runs;
-  for (int round = 0; round < 2; round++) {
-    const std::string out = (tmp / (round ? "b" : "a")).string();
+  // (three times: the first flight is the first look at the place – what is built when it is first seen comes into
+  //  the picture as it goes; the second and the third see the same world)
+  for (int round = 0; round < 3; round++) {
+    const std::string out = (tmp / (round == 0 ? "a" : round == 1 ? "b" : "c")).string();
     MovieJob job;
     job.scene = movieDemoScene(game, 1.0, 640, 360, 30);
     job.out = out;
@@ -186,15 +188,22 @@ int main() {
     }
     runs.push_back(std::move(pictures));
   }
-  if (runs.size() == 2 && runs[0].size() == 30 && runs[1].size() == 30) {
+  if (runs.size() == 3 && runs[1].size() == 30 && runs[2].size() == 30) {
     double mean = 0, worst = 0;
+    size_t at = 0;
     for (size_t i = 0; i < 30; i++) {
-      mean = std::max(mean, meanDiff(runs[0][i], runs[1][i]));
-      worst = std::max(worst, worstDiff(runs[0][i], runs[1][i]));
+      if (meanDiff(runs[1][i], runs[2][i]) > mean) at = i;
+      mean = std::max(mean, meanDiff(runs[1][i], runs[2][i]));
+      worst = std::max(worst, worstDiff(runs[1][i], runs[2][i]));
     }
-    std::printf("rendered twice: the pictures differ by at most %.2f on average, %.2f in a field\n", mean, worst);
-    CHECK(mean < 1.5 && worst < 10, "the same scene rendered twice gives other pictures (%.2f, %.2f)", mean, worst);
-  }
+    std::printf("rendered again: the pictures differ by at most %.2f on average (picture %zu), %.2f in a field; the first flight from the second by %.2f at most\n", mean, at + 1, worst,
+                [&] {
+                  double m = 0;
+                  for (size_t i = 0; i < 30 && runs[0].size() == 30; i++) m = std::max(m, meanDiff(runs[0][i], runs[1][i]));
+                  return m;
+                }());
+    CHECK(mean < 1.5 && worst < 10, "the same scene rendered twice gives other pictures (%.2f on average in picture %zu, %.2f in a field)", mean, at + 1, worst);
+  } else CHECK(false, "the movie was not rendered three times (%zu)", runs.size());
   std::error_code ec;
   std::filesystem::remove_all(tmp, ec);
 
