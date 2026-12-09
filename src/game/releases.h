@@ -81,7 +81,7 @@ inline const std::vector<Release> RELEASES = {
         .intro = "news.2_6_0.intro",
         .items = {"news.2_6_0.polyhaven", "news.2_6_0.placing", "news.2_6_0.houses", "news.2_6_0.garages", "news.2_6_0.movies",
                   "news.2_6_0.parking", "news.2_6_0.roads", "news.2_6_0.checks", "news.2_6_0.fixes"},
-        .size = ReleaseSize{.lines = 0, .code = 0, .tests = 0, .i18n = 0, .bytes = 0},
+        .size = ReleaseSize{.lines = 670475, .code = 315837, .tests = 105773, .i18n = 159998, .bytes = 75403742},
     },
     {
         .version = "2.5.0",
