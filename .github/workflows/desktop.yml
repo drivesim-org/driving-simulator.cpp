@@ -66,6 +66,7 @@ jobs:
           strip "dist/$name/drivesim"
           cp -r web "dist/$name/web"
           mkdir -p "dist/$name/fonts" && cp third_party/fonts/*.ttf third_party/fonts/OFL-*.txt "dist/$name/fonts/"
+          mkdir -p "dist/$name/licences" && cp third_party/harfbuzz/COPYING "dist/$name/licences/harfbuzz-COPYING" && cp third_party/sheenbidi/LICENSE "dist/$name/licences/sheenbidi-LICENSE"
           cp LICENSE NOTICE.md "dist/$name/"
           cp tools/ci/README-desktop.txt "dist/$name/README.txt"
           ldd "dist/$name/drivesim"
@@ -134,6 +135,7 @@ jobs:
           cp -r web "$d/web"
           mkdir -p "$d/fonts" "$d/licences" && cp third_party/fonts/*.ttf third_party/fonts/OFL-*.txt "$d/fonts/"
           for p in angleproject sdl3 libpng zlib; do [ -d "/clang64/share/licenses/$p" ] && cp -r "/clang64/share/licenses/$p" "$d/licences/"; done
+          cp third_party/harfbuzz/COPYING "$d/licences/harfbuzz-COPYING" && cp third_party/sheenbidi/LICENSE "$d/licences/sheenbidi-LICENSE"
           cp LICENSE NOTICE.md "$d/"
           cp tools/ci/README-desktop.txt "$d/README.txt"
           ldd "$d/DriveSim.exe"
@@ -242,6 +244,7 @@ jobs:
           cp -r web "$app/Contents/Resources/web"
           cp third_party/fonts/*.ttf third_party/fonts/OFL-*.txt "$app/Contents/Resources/fonts/"
           mkdir -p "$app/Contents/Resources/licences/angle" && cp "$a"/licences/* "$app/Contents/Resources/licences/angle/"
+          cp third_party/harfbuzz/COPYING "$app/Contents/Resources/licences/harfbuzz-COPYING" && cp third_party/sheenbidi/LICENSE "$app/Contents/Resources/licences/sheenbidi-LICENSE"
           cp LICENSE NOTICE.md "$app/Contents/Resources/"
           cp tools/ci/README-desktop.txt "dist/$name/README.txt"
           sed "s/@VERSION@/$(git describe --tags --match 'v*' | sed 's/^v//')/" tools/ci/Info.plist > "$app/Contents/Info.plist"

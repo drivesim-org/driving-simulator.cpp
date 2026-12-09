@@ -48,6 +48,10 @@ mkdir -p "$work/assets"
 cp -r "$root/web" "$work/assets/web"
 mkdir -p "$work/assets/fonts"
 cp "$root"/third_party/fonts/*.ttf "$root"/third_party/fonts/OFL-*.txt "$work/assets/fonts/"
+# (2.5: the licences of the shaping and bidi libraries linked in – HarfBuzz, SheenBidi)
+mkdir -p "$work/assets/licences"
+cp "$root/third_party/harfbuzz/COPYING" "$work/assets/licences/harfbuzz-COPYING"
+cp "$root/third_party/sheenbidi/LICENSE" "$work/assets/licences/sheenbidi-LICENSE"
 
 # the resources (the icon, the app's name in the phone's language), compiled, and linked with the manifest against the platform's own
 "$tools/aapt2" compile --dir "$root/android/res" -o "$work/res.zip"

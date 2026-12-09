@@ -117,9 +117,24 @@ code (`src/ui`).  Nothing is drawn by hand per menu:
   and more a row); sliders follow the finger; a label clicks its control; `<details>` opens.  What lands on
   nothing of the interface goes to the 3D view as before.  Keys go to the element that has the focus.
 
-Not (yet): text shaping (Arabic letters stand unjoined; right-to-left lines are laid from the right, not
-reordered by bidi), `:hover`, animations and transitions (their end state is shown), box shadows and blurs,
-floats (in the flow), tables (blocks).
+* **Text in every script of the game's languages** (2.5): each piece of text is shaped with HarfBuzz – Arabic,
+  Persian and Urdu letters joined (and lam-alef as one), the conjuncts, half forms and vowel signs of Hindi and
+  Bengali (ि and ে before their consonant, marks above and below), kerning and ligatures – in the bundled Noto Sans
+  Arabic, Devanagari and Bengali (`third_party/fonts`, OFL; Chinese, Japanese and Korean still from the machine's
+  fonts).  Right to left: `dir="rtl"` (the game sets it on `#ui` for ar, fa, ur) and `direction: rtl` resolve the
+  Unicode Bidirectional Algorithm (SheenBidi, `src/platform/native/bidi.*`) over each paragraph of a block's inline
+  content; a line's words, spaces, inline boxes and atoms are put in the order rule L2 gives, each word's own letters
+  laid by the canvas in its direction, so a Latin name or "3D" in an Arabic sentence reads left to right in its place,
+  and the isolates (LRI … PDI) the texts carry hold.  `text-align: start/end`, flex rows and grids follow the
+  direction.  The canvas's `fillText`/`measureText` shape the same way (their `direction`).  Checked by
+  `tests/pageview_test.cpp` (the game's words for "Settings" in ar, fa, ur, hi, bn against HarfBuzz's glyphs; the bidi
+  order of runs and words; ink of right-to-left lines from the right) and in CI against Chromium: the job "Native
+  build and tests" paints the game's titles in the five scripts and compares them line by line with headless
+  Chromium's picture of the same page and fonts (`tools/ci/compare-shaping.py`); the desktop and Android runs take
+  the menu in Arabic and in Hindi (`menu-ar.png`, `menu-hi.png`).
+
+Not (yet): `:hover`, animations and transitions (their end state is shown), box shadows and blurs, floats (in the
+flow), tables (blocks); a canvas's `direction: inherit` is taken as ltr (a browser takes the canvas element's).
 
 ## What works, what does not (yet)
 

@@ -604,7 +604,7 @@ double baselineShift(const State& s, const canvasFonts::Layout& l) {
 void drawText(Ctx& c, const std::string& text, double x, double y, double maxWidth, bool stroke) {
   if (!finite({x, y}) || std::isnan(maxWidth) || maxWidth <= 0) return;
   canvasFonts::Layout l;
-  if (!canvasFonts::layout(c.s.font, text, spacingPx(c.s), l) || l.glyphs.empty()) return;
+  if (!canvasFonts::layout(c.s.font, text, spacingPx(c.s), l, c.s.direction == "rtl") || l.glyphs.empty()) return;
   const double squeeze = std::isfinite(maxWidth) && l.width > maxWidth ? maxWidth / l.width : 1;
   // text space: from the start of the text on its baseline (x right, y down), squeezed, slanted where the face has no italic
   M t;
@@ -1195,7 +1195,7 @@ void measure(int ctx, const char* text, double out[5]) {
   Ctx* c = ctxOf(ctx);
   const State s = c ? c->s : State();
   canvasFonts::Layout l;
-  if (!canvasFonts::layout(s.font, text, spacingPx(s), l)) {
+  if (!canvasFonts::layout(s.font, text, spacingPx(s), l, s.direction == "rtl")) {
     // no font on this machine: roughly, from the size
     size_t chars = 0;
     for (const char* p = text; *p; p++)

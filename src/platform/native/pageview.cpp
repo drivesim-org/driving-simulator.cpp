@@ -563,9 +563,11 @@ struct Painter {
     }
   }
 
-  void text(const std::string& s, const Style& st, double x, double baseline) {
+  void text(const std::string& s, const Style& st, double x, double baseline, bool rtl = false) {
     if (s.empty() || !st.visible) return;
     g.font(st.font());
+    // (2.5, lane y: a piece of a right-to-left run – its letters laid from the right, by the bidi algorithm)
+    g.direction(rtl ? "rtl" : "ltr");
     if (st.letterSpacing != 0) {
       char buf[32];
       std::snprintf(buf, sizeof buf, "%.2fpx", st.letterSpacing);
@@ -621,7 +623,7 @@ struct Painter {
     }
     for (const Line& l : b.lines)
       for (const Frag& f : l.frags)
-        if (!f.text.empty() && f.st) text(f.text, *f.st, ox + f.x, oy + l.baseline);
+        if (!f.text.empty() && f.st) text(f.text, *f.st, ox + f.x, oy + l.baseline, f.rtl());
   }
 
   Image svgImage(const RNode& n, const Color& color) {
