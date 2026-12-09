@@ -2662,7 +2662,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **G1 Lessons** | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 |
 | **G2 New map** | `"base": "empty"` maps, the new-map flow, sharing | M–L | N1, R5 | 3.0.0 |
 | **G3 Segmenter / combiner** | the overlap page, plans, `maptool segment/combine` | L | T1 | 3.0.0 |
-| **G4 Server workflow** ✔ (as built (2.5.0): 3.7 "As built (G4)") | review queue in the game's admin panel (look on the map, report, download, accept/reject with a note, part of the map, delete, merge the chosen into one file), the player's game reading the state and the note, the applied list naming the account, credits in "About"; `net/patchreview`, `ui/patchqueue`, test `net_patches_test` (CI "Real server (patches)") | M | S5 | 2.5.0 |
+| **G4 Server workflow** ✔ (as built (2.5.0): 3.7 "As built (G4)") | review queue in the game's admin panel (look on the map, report, download, accept/reject with a note, part of the map, delete, merge the chosen into one file), the player's game reading the state and the note, the applied list naming the account, credits in "About"; `net/patchreview`, `ui/patchqueue`, tests `net_patches_test` (CI "Real server (patches)"), `game_review_test` (CI "Real map") | M | S5 | 2.5.0 |
 | **G5 Editor on SDL / Android** | the native painter for the kit's subset, file dialogs, share | L | the SDL track | 3.0.0 |
 | **G6 Tile format v3** | owner runs and building ids from the map build; exact masks and building refs | M | original repo | with the next full map build |
 
