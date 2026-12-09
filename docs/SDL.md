@@ -33,7 +33,7 @@ the page is painted natively, see "The page without a browser").  The program's 
 | `--frames=N`, `--shot=PATH` | stop N pictures after the game is ready (writing the last frame as a PNG) |
 | `--mute`, `--novsync` | no sound; do not wait for the screen's refresh |
 | `--touch` | the pointer counts as coarse (a touch screen): the touch controls are shown from the start, and work with the mouse too |
-| `--script=STEP;STEP…` | a run through the interface (CI): `wait:MS`, `until:SELECTOR[\|TEXT]` (shown), `tap:SELECTOR[\|TEXT]` (a finger on its middle, through SDL's event path), `state:NAME` (the game's state: menu, drive, pause …), `tapif:SELECTOR[\|TEXT]` (a tap if it is shown within 8 s), `shot:NAME` (NAME.png beside `--shot`; on Android a log line `script: shot NAME` and a 6 s pause for adb's screencap), `key:CODE`, `log:TEXT`.  Done: the program ends (Android: goes on); a step that times out ends it with 1 |
+| `--script=STEP;STEP…` | a run through the interface (CI): `wait:MS`, `until:SELECTOR[\|TEXT]` (shown), `tap:SELECTOR[\|TEXT]` (a finger on its middle, through SDL's event path), `state:NAME` (the game's state: menu, drive, pause …), `tapif:SELECTOR[\|TEXT]` (a tap if it is shown within 8 s), `shot:NAME` (NAME.png beside `--shot`; on Android a log line `script: shot NAME` and a 6 s pause for adb's screencap), `key:CODE`, `log:TEXT`, (2.5) `tapat:X,Y` (a finger at X %, Y % of the window), `tapground:M` (a finger on the ground M metres ahead of the vehicle, where the camera of the moment shows it – the 3D view, e.g. the world editor's offer).  Done: the program ends (Android: goes on); a step that times out ends it with 1 |
 
 On Android the same words come from the intent's string extra `args`
 (`adb shell "am start -n org.drivesim.app/org.libsdl.nativeapp.NativeActivity --es args '--lang=en --script=…'"`).
@@ -117,6 +117,14 @@ code (`src/ui`).  Nothing is drawn by hand per menu:
   and more a row); sliders follow the finger; a label clicks its control; `<details>` opens.  What lands on
   nothing of the interface goes to the 3D view as before.  Keys go to the element that has the focus.
 
+**The world editor** (2.5, G5 – docs/EDITOR.md 5.9 "As built (G5, 2.5.0)") is offered and used in the apps as in
+the browser: a tap on the 3D view offers "Edit"; the editor's layer takes fingers (two fingers pinch, move and twist),
+the wheel and – since 2.5 – the right and the middle mouse button (`OverlayPointer::button`).  Files go through the
+system (`src/platform/sdl/sdl_files.cpp`): choosing – SDL's open dialog, on Android the documents' picker (a
+`content://` address, its name from the ContentResolver); saving – the desktop's save dialog in Downloads (no dialog
+possible: into Downloads), Android 10+ straight into `Download/DriveSim` (MediaStore; before 10: "save as");
+sharing (Android) – the share sheet with the saved file.  `FS_SAVE_DIR` still writes into a folder without asking.
+
 Not (yet): text shaping (Arabic letters stand unjoined; right-to-left lines are laid from the right, not
 reordered by bidi), `:hover`, animations and transitions (their end state is shown), box shadows and blurs,
 floats (in the flow), tables (blocks).
@@ -193,9 +201,13 @@ the property `debug.drivesim.netcheck`) and fails unless logcat says "net-check:
   "isn't responding"/"keeps stopping" dialog is shown (its "Wait" tapped if it cannot be stopped).
 * **The menus, used** (2.4): both checks start the app with a scripted run (`--script`, above): the
   start menu ("What's new" first, closed, where it shows) → a tap on its start button → the drive → a tap on the street block (the pause menu) → its
-  settings → back → resume → the drive again → the menu.  Pictures `menu`, `screen`/`shot` (the drive),
-  `pause`, `settings`, `back`, `menu-again`; the drives are checked as before, the menus with
-  `check-shot.py --menu --differs` (light writing on dark panels, not the drive's picture).
+  settings → back → resume → the drive again → (2.5) the world editor: a finger on the road ahead (`tapground:12`),
+  "Edit", the road's speed limit a step up ("+" in its inspector), Done → the drive → the menu.  Pictures `menu`,
+  `screen`/`shot` (the drive), `pause`, `settings`, `back`, `offer`, `editor`, `editor-changed`, `editor-done`,
+  `after-editor`, `menu-again`; the drives are checked as before, the menus with `check-shot.py --menu --differs`
+  (light writing on dark panels, not the drive's picture), the editor's with `--editor` (the same, and the 3D world
+  beside the panels).  The patch Done saved must be there: on the desktop in `OUT_DIR/saved` (`FS_SAVE_DIR`, holding
+  the limit `mf`), on Android in the device's Downloads (logcat: `fahrsim-sdl: saved …`).
 * **Desktop** (`desktop.yml`): `tools/ci/desktop-render-check.sh` runs the unpacked package with
   `--script=… --shot=… --mute --novsync --size=1280x720` (Linux under Xvfb with Mesa's llvmpipe;
   Windows on the runner's desktop, ANGLE on the "Microsoft Basic Render Driver" – WARP; macOS on the
