@@ -27,6 +27,7 @@
 #include "platform/dom.h"
 #include "ui/editor/cards.h"
 #include "ui/editor/commands.h"
+#include "ui/editor/selbox.h"  // (2.6 lane x)
 
 namespace fs::ed {
 
@@ -184,6 +185,9 @@ class Shell {
   // --- 2.6 lane x: the list "Changes" – one change taken back by itself (Editor::revertStep).  The change whose
   //     "Take back" was pressed and waits for a second press, because later changes go with it (-1: none) ---
   int revertAsk = -1;
+  /** the box of what is selected, drawn in three dimensions over the picture (ui/editor/selbox.h): what it was made for, and it */
+  std::string selBoxFor;
+  std::optional<SelBox> selBox;
   // --- 2.6 lane x: end ---
 
   EditCamera view;

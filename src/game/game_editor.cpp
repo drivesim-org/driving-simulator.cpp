@@ -1031,6 +1031,7 @@ void Game::enterEditor(double x, double y, double z) {
     shell.panels["prices"] = [more](const dom::El& into) { more->data->pricesPanel(into); };
     shell.panels["routes"] = [more](const dom::El& into) { more->data->routesPanel(into); };
     shell.placeDrag = [this, more](int phase, double px, double py, double pz) {
+      if (more->coll->dragged(phase, px, py, pz)) return true;  // (2.6 lane x: a corner of the selected collision box pulled)
       return more->terrain->dragged(phase, px, py, pz) || more->ground->dragged(phase, px, py, pz) || more->roads->dragged(phase, px, py, pz) || editorAreas->dragged(phase, px, py, pz);  // (lane B, R4: painting the ground)
     };
     shell.more.push_back(ed::ShellMore{"note", "ed.note.title", [this] { editorShell->openPanel("notes"); }});

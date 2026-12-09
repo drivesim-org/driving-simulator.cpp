@@ -7,3 +7,13 @@
 .ed-step .ed-step-what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .ed-step .ed-step-revert { flex: 0 0 auto; min-width: 44px; min-height: 44px; font-size: 13px; }
 .ed-step .ed-step-revert.on { outline: 2px solid #ffd23c; }
+
+/* a size one can type (a collision shape's rows): the field between − and +, its unit after it */
+.ed-ctl input.ed-num { width: 76px; min-height: 44px; box-sizing: border-box; margin: 0 2px; text-align: right; font-size: 16px; }
+.ed-ctl .ed-unit { margin: 0 6px 0 2px; font-size: 13px; opacity: 0.8; }
+/* a collision shape while a corner is pulled */
+.ed-outlines polygon.coll.pull { stroke-dasharray: 6 4; }
+
+/* what is selected, in three dimensions: the edges of the box it stands in */
+.ed-outlines path.sel3d { fill: none; stroke: #ffd23c; stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
+.ed-outlines path.sel3d.moving { stroke-dasharray: 6 4; }

@@ -725,6 +725,33 @@ void Shell::drawOutlines(Camera& cam) {
       svg += std::string(o.closed ? "<polygon" : "<polyline") + " class='" + (o.active ? "on" : "") + (o.dashed ? " dashed" : "") + (o.cls.empty() ? "" : " " + o.cls) + "' points='" + points + "'/>" + dots;
     }
   }
+  // --- 2.6 lane x: what is selected in three dimensions – the edges of the box it stands in (ui/editor/selbox.h; the
+  //     box is found anew when another thing is selected or something changed, and goes along while the thing is moved) ---
+  {
+    const Editor& ed = *host.editor;
+    const std::string key = !ed.selected ? std::string()
+                                         : selectionKey() + "|" + std::to_string(ed.session.cursor) + "|" + std::to_string(ed.session.steps.size()) + "|" + jsNumberText(ed.selected->x) + "," +
+                                               jsNumberText(ed.selected->y) + "," + jsNumberText(ed.selected->z) + "|" + jsNumberText(ed.selected->record.at("yaw").asNum());
+    if (key != selBoxFor) {
+      selBoxFor = key;
+      selBox = ed.selected ? selectionBox(ed, *ed.selected) : std::nullopt;
+    }
+    if (selBox) {
+      SelBox box = *selBox;
+      if (moveAt && ed.selected) {
+        const double dx = (*moveAt)[0] - ed.selected->x, dy = (*moveAt)[1] - ed.selected->y, dz = (*moveAt)[2] - ed.selected->z;
+        for (size_t i = 0; i + 1 < box.xz.size(); i += 2) {
+          box.xz[i] += dx;
+          box.xz[i + 1] += dz;
+        }
+        box.y0 += dy;
+        box.y1 += dy;
+      }
+      const std::string d = selectionPath(box, cam, host.canvas.getBoundingClientRect(), host.ui.getBoundingClientRect());
+      if (!d.empty()) svg += "<path class='sel3d" + std::string(moveAt ? " moving" : "") + "' d='" + d + "'/>";
+    }
+  }
+  // --- 2.6 lane x: end ---
   if (svg == outlinesDrawn) return;
   outlinesDrawn = svg;
   outlineLayer.innerHTML(svg.empty() ? std::string() : "<svg width='100%' height='100%'>" + svg + "</svg>");

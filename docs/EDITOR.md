@@ -1417,6 +1417,13 @@ list:* ~~a 3D outline of the selection (the ring at its foot stays), per-change 
   round the place the editor looks at (as the watcher's view steps them, 40 m above the ground – nobody brakes for
   the camera); the player's own vehicle stands as an obstacle. Off again when the editor is left. "Let the lights
   run" of a programme's sheet stays (lights alone).
+- **What is selected, in three dimensions** (`ui/editor/selbox.h`, tests `editor_selbox26_test`,
+  `game_editor_leftovers26_test`): the edges of the box the selected thing stands in – a round thing's cylinder –
+  drawn over the picture through the camera (a `path.sel3d` of the outlines' layer): a model's bounds, a lamp's or a
+  sign's height, a tree as high as it is, a parked car's box, a house as high as its walls where it was met, a
+  collision shape from its foot to its top. It goes along while the thing is moved, and is found anew when the thing
+  changes. The mark at its foot stays; roads, areas and the ground keep the outlines their tools draw. (Not the
+  design's "meshes drawn again with an edge shader" – a box, which also says the size of things that are thin.)
 - **"May map data be derived from it?" is read** (`patch::notDerivable`, test `editor_changes26_test`): a patch with
   a change traced from a source that says no is kept and handed out as a file, but not sent to a server – "Done"
   says so before it is pressed, `patch::sendPatch` refuses before any request (`not_derivable`), the patch manager
@@ -2429,7 +2436,15 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   - *Not built (2.6.0), said in lane s's report:* rings and segments drawn as new shapes and "as the model's shape"
     (the convex outline of its footprint) – only boxes and cylinders; a shape does not follow a thing that is moved
     into another tile (that is a `del` + `add`: a new thing) nor its scale; shapes made before 2.6 have no `ofAt` and
-    stand where they were put; dragging a shape's corners and typed sizes (the rows' −/+ of ¼ and ½ m).
+    stand where they were put; ~~dragging a shape's corners and typed sizes (the rows' −/+ of ¼ and ½ m)~~.
+  - **As built (2.6.0, lane x) – typed sizes and pulled corners** (test `editor_collision_shape26_test`; real map:
+    `game_editor_leftovers26_test`, the game's own collider): the rows width, length, height and "foot above the
+    ground" of a shape's sheet have a number field between − and + (the phone's number keys; a comma or a point; to
+    the centimetre; held to the row's limits; what is no number changes nothing). The selected box shows its four
+    corners on the Collision layer: a drag that begins on one pulls it – the corner across stays, the box keeps its
+    turn, size and middle follow (`CollisionUi::pullCorner`); a post's rim pulled makes it wider round its middle.
+    While pulled the layer draws the shape as it would be (dashed, the corner in hand larger); lifting the finger is
+    one step. A drag that begins anywhere else moves the view as ever.
 - **Terrain.** Brushes in the Top/Orbit camera: raise/lower, smooth, flatten to a height, ramp between two points,
   and "**mountain**": pick a centre, a radius and a height (a cone/dome/ridge profile with noise and a seed) – a
   preview mesh first, applied on release as `raster` deltas over the tiles it covers. Options: roads keep their
@@ -2993,7 +3008,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-457 rows, 25 open.
+459 rows, 25 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3091,6 +3106,7 @@ stay when 2.6.0 is released.
 | shell.cpp | key=no&8 (edge) | set edge.no&8 | sim/rules.cpp:302 and world/lanes.cpp:819 via game_editor.cpp:1346 (player's bus) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | **lane n**: only the player's bus is kept off |
 | shell.cpp | ed-step-revert (list Changes: Take back, per change) | session (the step leaves the changes in force, kept for Redo) | editor/revert.cpp:Editor::revertStep (sync + regen of the step's operations, as undo) – editor_changes26_test | session.cpp (the patch is the steps in force) | n/a | – |
 | shell.cpp | ed-world-runs (panel More) | nothing (while the editor is open) | game_editor.cpp:Game::stepEditWorld (signals, rail, traffic, crowd stepped round the editor's focus) – game_editor_leftovers26_test | n/a | n/a | – |
+| selbox.cpp | path.sel3d (the box of what is selected, in three dimensions over the picture) | view | n/a | n/a | n/a | – |
 | shell.cpp | key=no&16 (edge) | set edge.no&16 | sim/cyclists.cpp:65 | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | shell.cpp | key=no&32 (edge) | set edge.no&32 | sim/pedestrians.cpp:90 | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | shell.cpp | key=no&64 (edge) | set edge.no&64 | world/lanes.cpp:791 ; sim/rules.cpp:302 (game_editor.cpp:1348) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
@@ -3250,6 +3266,7 @@ stay when 2.6.0 is released.
 | collision.cpp | kind=collider:box\|collider:cyl (Add grid) + tap | add collider {x,y,z,yaw,shape,w,l,h} | game/game.cpp:1069 shapePrims -&gt; sim/collision.cpp SceneryCollider::add; traffic+people game.cpp:1082 shapeBlocks -&gt; sim/roadevents.cpp:1086 (tile retiled by editor.cpp:373-377 regen) ; height: game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | patch/apply.cpp:772-776 applyLists -&gt; game/game.cpp:1069 onTile | rest patch only: bake.cpp:63 notBaked "tile format has no record" | – |
 | collision.cpp | data-shape=box\|cyl (key=shape) | set collider.shape | tools/collision.cpp:152 shapePrims (cyl -&gt; disc, box -&gt; 4 walls) via game.cpp:1069 | patch/apply.cpp:785-799 -&gt; game.cpp:1069 | rest patch (bake.cpp:63) | – |
 | collision.cpp | key=w, key=l | set collider.w, collider.l | tools/collision.cpp:153,157 shapePrims; :173-174 shapeBlocks | patch/apply.cpp:785-799 -&gt; game.cpp:1069 | rest patch (bake.cpp:63) | – |
+| collision.cpp | input.ed-num of key=w / l / h / up (a typed size); a corner of the selected box or a post's rim pulled (CollisionUi::dragged) | set collider.w, l, h, up (pulled: w, l, x, z) | as key=w, key=l: tools/collision.cpp:shapePrims, shapeTall via game.cpp:Game::onTile – editor_collision_shape26_test | patch/apply.cpp:785-799 -&gt; game.cpp:1069 | rest patch (bake.cpp:63) | – |
 | collision.cpp | key=h | set collider.h | game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) – the shape stands from its foot to its foot + h: tests/editor_collision_edit_test.cpp, game_collision_height_test.cpp | apply.cpp:shapeFrom -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | rest patch (bake.cpp:63) | – |
 | collision.cpp | key=up ("Foot above the ground") | set collider.up | game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) – the shape stands from its foot to its foot + h: tests/editor_collision_edit_test.cpp, game_collision_height_test.cpp | apply.cpp:shapeFrom -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | rest patch (bake.cpp:63) | – |
 | collision.cpp | act=collMore ("Another shape for it") | add collider {… of} beside the one in hand | editor/tools/collision.cpp:addShapeBeside -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | apply.cpp:shapeFrom -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | rest patch (bake.cpp:63) | – |
