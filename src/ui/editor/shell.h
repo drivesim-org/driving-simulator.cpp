@@ -135,6 +135,9 @@ class Shell {
   std::function<void(Camera& cam)> onFrame;
   /** (lane C) Words shown in the hint line until the screen is next drawn anew. */
   void say(const std::string& words);
+  // --- 2.6 lane t --- (Quick look: the camera stays – no drag, pinch or wheel moves the view while this is set)
+  bool lockView = false;
+  // --- lane t: end ---
   /** where the view looks: the world loads round it */
   std::array<double, 2> focus() const { return {view.x, view.z}; }
 
@@ -173,9 +176,6 @@ class Shell {
  private:
   const ShellHost host;
   bool on = false;
-  // --- 2.6 lane t --- (Quick look: the camera stays – no drag, pinch or wheel moves the view while this is set)
-  bool lockView = false;
-  // --- lane t: end ---
   /** which panel is open: '' | 'add' | 'layers' | 'changes' | 'more' | 'select' | 'list' */
   std::string open_;
   /** (v24-fix3) a panel folded away while the sheet of what was chosen from it is open ('' none), and what was
