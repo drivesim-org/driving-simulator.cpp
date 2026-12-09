@@ -70,7 +70,7 @@ std::string notBaked(const Op& o) {
   if (k == "paint" || k == "path") return o.op == "del" ? "" : "only deleting baked paint and paths is baked";
   // (N6, rails: tracks, stops, the trams' lines and their timetables are baked – the region's files and the tiles' picture)
   if (k == "rail" || k == "stop" || k == "line") return "";
-  if (k == "busline") return "the city buses' lines: this game's applier makes nothing of them";
+  if (k == "busline") return "the city buses' lines: applied by every game from the patch (patch/busedit.h), not baked";
   if (k == "service" || k == "price") return "services and prices live in patches only";
   if (k == "far") return "the far view: stage 2 (N6)";
   if (k == "area") return o.op == "del" ? "" : "an area is changed by its own operation";

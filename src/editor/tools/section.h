@@ -91,8 +91,14 @@ bool setBandOption(Section& s, const std::string& kind, int side, const std::str
 /** The value of such a choice now. */
 int bandOption(const Section& s, const std::string& kind, int side, const std::string& key);
 
-/** The presets, in the order they are offered ("town", "parking", "cycle", "rural", "twoEach", "oneWay", … 2.4: "busLanes", "busStreet"). */
+/**
+ * The presets, in the order they are offered ("town", "parking", "cycle", "rural", "twoEach", "oneWay", … 2.4: "busLanes",
+ * "busStreet"; 2.5.0: "twoPlusOne" – one stretch of a 2+1 road: two lanes forwards, one backwards, as the road is now
+ * turned; the whole road is made 2+1 by Editor::makeTwoPlusOne, which cuts it into such stretches).
+ */
 const std::vector<std::string>& sectionPresets();
+/** 2.5.0 (lane z): the length a 2+1 road's stretches are made (m), and the least one may have */
+inline constexpr double PASSING_STRETCH = 1000, PASSING_MIN = 100;
 /** A preset's section for a road that has `now` (what a preset does not say – a hedge behind the pavement – stays). */
 Section presetSection(const std::string& name, const Section& now);
 /** What else a preset sets of the record: its markings (the centre line, edge lines). */

@@ -51,7 +51,8 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
   // … and their timetables (they refer to the lines by their place in that file)
   if (!json) return;
   [](Game* self, std::shared_ptr<const LinesJson> linesJson) -> Task<void> {
-    const std::shared_ptr<const TimetableJson> tj = railEditTimetable(*self, co_await self->app.map->timetable());   // (2.4, lane t)
+    // (2.4, lane t; 2.5.0, lane z: with the headways of the buses' lines the patches made or changed)
+    const std::shared_ptr<const TimetableJson> tj = busEditTimetable(*self, railEditTimetable(*self, co_await self->app.map->timetable()));
     if (!tj) co_return;
     try {
       // (2.4, lane t: read again after an edit – the timed buses and what is known of trips under way held the old one's patterns)
@@ -95,11 +96,11 @@ void Game::stopsRead(std::shared_ptr<const StopsJson> json) {
   int places = railEdit && railEdit->edits.base.stops ? static_cast<int>(railEdit->edits.base.stops->places.size()) : static_cast<int>(stops->places.size());
   // (2.4, N6 rails – lane k2: a part with stops baked in says how many the map's own file has)
   if (app.map && app.map->part && app.map->part->bake.places > 0) places = app.map->part->bake.places;
-  if (!busLines)
+  // (2.5.0, lane z: the map's file kept as the base of the patches' bus lines – game/game_busedit.cpp)
+  if (!busLines && !(railEdit && railEdit->busesRead))
     [](Game* self, int n) -> Task<void> {
-      std::shared_ptr<BusLines> got = co_await loadBusLines(self->app.map.get(), n);
-      self->busLines = got;
-      self->traffic->setBusLines(got.get());
+      std::shared_ptr<const BusLinesJson> got = co_await loadBusLinesJson(self->app.map.get(), n);
+      busEditRead(*self, std::move(got));
     }(this, places).detach();
   std::vector<TramStopChoice> choices;
   for (const StopPlace* p : stops->tramPlaces()) choices.push_back(TramStopChoice{p->name, p->town, p->x, p->z});

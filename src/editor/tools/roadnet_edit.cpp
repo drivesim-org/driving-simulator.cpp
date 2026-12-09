@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <optional>
 #include <map>
 #include <set>
@@ -494,7 +495,7 @@ bool Editor::addRoadWith(const std::vector<double>& xz, const std::string& kind,
   return true;
 }
 
-bool Editor::roadLine(Step& step, std::vector<double> xz, const Json& record, const std::string& mode, std::string* why, std::vector<patch::Ref>* made) {
+bool Editor::roadLine(Step& step, std::vector<double> xz, const Json& record, const std::string& mode, std::string* why, std::vector<patch::Ref>* made, std::vector<SharedCut>* shared) {
   if (!host_.map || !host_.map->pieces || xz.size() < 4 || xz.size() % 2 != 0) return false;
   World& w = host_.map->world;
   // (2.4, lane x – N1: over or under the roads it crosses – a point every 5 m, for the ramps' heights)
@@ -759,6 +760,22 @@ bool Editor::roadLine(Step& step, std::vector<double> xz, const Json& record, co
   std::map<int, std::vector<size_t>> cuts;
   for (size_t i = 0; i < joints.size(); i++)
     if (joints[i].edge >= 0 && joints[i].node < 0) cuts[joints[i].edge].push_back(i);
+  // (2.5.0, lane z: the cuts of several lines of one step – an interchange's slip roads cut the same road – are made
+  //  together by `emitCuts`: here only their names)
+  if (shared) {
+    for (auto& [edge, list] : cuts)
+      for (size_t i : list) {
+        SharedCut c;
+        c.edge = edge;
+        c.s = joints[i].s;
+        c.id = session.newThingId();
+        joints[i].ref.k = "node";
+        joints[i].ref.p = session.id + ":" + c.id;
+        joints[i].ref.at = {rnd2(joints[i].x), rnd2(joints[i].z)};
+        shared->push_back(std::move(c));
+      }
+    cuts.clear();
+  }
   for (auto& [edge, list] : cuts) {
     std::sort(list.begin(), list.end(), [&](size_t p, size_t q) { return joints[p].s < joints[q].s; });
     patch::Ref target = roadRef(*w.edges[edge]);
@@ -830,6 +847,41 @@ bool Editor::roadLine(Step& step, std::vector<double> xz, const Json& record, co
     step.ops.push_back(std::move(o));
   }
   return true;
+}
+
+// (2.5.0, lane z) the cuts several lines of a step collected – each road's by its stations, the later ones of the part
+// after the cut before, as roadLine makes its own
+void Editor::emitCuts(Step& step, size_t at, std::vector<SharedCut> cuts) {
+  if (!host_.map) return;
+  World& w = host_.map->world;
+  std::sort(cuts.begin(), cuts.end(), [](const SharedCut& p, const SharedCut& q) { return p.edge != q.edge ? p.edge < q.edge : p.s < q.s; });
+  std::vector<patch::Op> ops;
+  for (size_t i = 0; i < cuts.size();) {
+    const int edge = cuts[i].edge;
+    if (!w.edges[edge]) {
+      i++;
+      continue;
+    }
+    patch::Ref target = roadRef(*w.edges[edge]);
+    double from = 0;
+    for (; i < cuts.size() && cuts[i].edge == edge; i++) {
+      patch::Op o;
+      o.op = "split";
+      o.id = cuts[i].id;
+      o.t = target;
+      o.v = Json::makeObject();
+      o.v.set("s", Json(rnd2(cuts[i].s - from)));
+      from = cuts[i].s;
+      PolySample p;
+      samplePolyline(w.edges[edge]->pl, cuts[i].s, p);
+      target = patch::Ref();
+      target.k = "edge";
+      target.p = session.id + ":" + o.id;
+      target.at = {rnd2(p.x), rnd2(p.z)};
+      ops.push_back(std::move(o));
+    }
+  }
+  step.ops.insert(step.ops.begin() + static_cast<long>(std::min(at, step.ops.size())), std::make_move_iterator(ops.begin()), std::make_move_iterator(ops.end()));
 }
 
 // --- how a change of the structure reaches the world ---------------------------------------------------------

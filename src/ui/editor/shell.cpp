@@ -112,9 +112,11 @@ std::string Shell::selectionKey() const {
 void Shell::foldForSheet() {
   // (v24-fix3: a line, a track or a stop chosen from "Rails, stops and lines" – its sheet came up under the panel and
   //  the two covered the screen.  The panel folds away while that sheet is open and comes back when it is closed.)
-  static const char* const FOLDING[] = {"transit"};
+  // (2.5.0, lane z: "Things here" too – a row pressed selects the thing and its sheet comes up; not while things are
+  //  being added to the selection, where the list is what is worked from)
+  static const char* const FOLDING[] = {"transit", "list"};
   const std::string sel = selectionKey();
-  if (!open_.empty() && !sel.empty() && sel != openedWith_ && std::find(std::begin(FOLDING), std::end(FOLDING), open_) != std::end(FOLDING)) {
+  if (!open_.empty() && !sel.empty() && sel != openedWith_ && !(open_ == "list" && host.editor->adding) && std::find(std::begin(FOLDING), std::end(FOLDING), open_) != std::end(FOLDING)) {
     folded_ = open_;
     open_.clear();
   } else if (sel.empty() && open_.empty() && !folded_.empty()) {

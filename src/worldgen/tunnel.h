@@ -36,7 +36,12 @@ struct TunnelStats {
   int portals = 0;
   /** stations of the roads' walls (cuttings and tubes) */
   int walls = 0;
+  /** 2.5.0 (lane z): the lamps under the tubes' ceilings */
+  int lamps = 0;
 };
+
+/** 2.5.0 (lane z): how far apart a tunnel's lamps hang along it (m), on both sides under its ceiling */
+inline constexpr double TUNNEL_LAMP_EVERY = 12;
 
 /** How far from a road's middle its walls stand (the carriageway, the pavement, a metre of shoulder). */
 double wallOffset(const Edge& e);

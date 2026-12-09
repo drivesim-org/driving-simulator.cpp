@@ -7,6 +7,7 @@
 #include <cstdlib>
 
 #include "editor/editor.h"
+#include "editor/tools/busline.h"  // (2.5.0, lane z)
 #include "editor/tools/rail.h"
 #include "editor/tools/railpicture.h"
 #include "game/game.h"

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui/editor/structure.h"
 
+#include "editor/tools/interchange.h"  // (2.5.0, lane z)
+
 #include <algorithm>
 #include <cmath>
 
@@ -81,6 +83,19 @@ void structureRows(const dom::El& into, const RoadNetHost& host, const Thing& th
   const dom::El box = el("div", "ed-actions ed-structure");
   const bool bridge = (e->flags & EF_BRIDGE) != 0, tunnel = (e->flags & EF_TUNNEL) != 0;
   std::string* said = &message;
+  // (2.5.0, lane z: where a motorway crosses a road near the place tapped – an interchange there, from one tap)
+  if (e->cls == MOTORWAY || (e->cls > MOTORWAY_LINK && e->cls <= RESIDENTIAL)) {
+    const InterchangePlan plan = planInterchange(ed.host().map->world, thing.x, thing.z);
+    if (plan.ok || plan.why == "room") {
+      const double ix = thing.x, iz = thing.z;
+      box.append(iconButton("ed-wide ed-structure-interchange", "junction", tr(host, "ed.str.interchange"), "", [&ed, ix, iz, said, host] {
+        std::string why;
+        if (!ed.makeInterchange(ix, iz, &why)) *said = tr(host, why == "room" ? "ed.str.interchangeRoom" : "ed.str.interchangeNone");
+        else said->clear();
+        redraw(host);
+      }));
+    }
+  }
   if (!bridge && !tunnel) {
     // where: around the road it crosses nearest to the place tapped (within 80 m), else 30 m round that place
     PolyProjection at;

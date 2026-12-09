@@ -50,7 +50,7 @@ class TransitUi {
  public:
   explicit TransitUi(TransitUiHost host);
 
-  /** the tool that is armed: '' | 'track' | 'stop' | 'line' | 'call' */
+  /** the tool that is armed: '' | 'track' | 'stop' | 'line' | 'call' | (2.5.0, lane z) 'point' – a point of a track moved */
   std::string tool;
   /** a new track's places (x, z, …); a new line's stops (stop places) */
   std::vector<double> points;
@@ -63,6 +63,8 @@ class TransitUi {
   patch::Headway every{6 * 3600, 22 * 3600, 10};
   bool back = true;
   std::string colour = "#e3000f";
+  /** (2.5.0, lane z) the track whose point is moved ('point'), and the point picked (-1: not yet) */
+  int pointPiece = -1, pointK = -1;
   /** the line a stop is put into ('call') */
   int lineFor = -1;
   /** the stop of a line asked about (taken out?), and whether the stop goes with it */

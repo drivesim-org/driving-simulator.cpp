@@ -109,6 +109,8 @@ const Drawing DRAWINGS[] = {
     {"stop", "<circle cx='12' cy='8' r='6'/><path d='M12 14v8M9.5 5v6M14.5 5v6M9.5 8h5'/>"},
     {"line", "<circle cx='5' cy='18' r='2'/><circle cx='12' cy='10' r='2'/><circle cx='19' cy='5' r='2'/><path d='M6.6 16.6l3.8-5.2M13.7 8.9l3.6-2.6'/>"},
     // --- lane t: end ---
+    // (2.5.0, lane z: a bus seen from the front – its windscreen, its lights, its wheels)
+    {"bus", "<rect x='5' y='3' width='14' height='16' rx='2'/><path d='M5 11h14M7 15h1M16 15h1M7 19v2M17 19v2'/>"},
     // --- lane C (R3): a junction (crossroads), a zebra crossing, a crossing without markings, a hump, a build-out ---
     {"junction", "<path d='M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6'/>"},
     {"zebra", "<path d='M3 5h18M3 19h18'/><path d='M5 8v8M9.5 8v8M14 8v8M18.5 8v8' stroke-width='2.6'/>"},

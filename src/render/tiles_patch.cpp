@@ -313,7 +313,7 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   // (B4: "skin:<asset>" – an imported picture on the walls and roofs of buildings made anew: u, v per corner in `a8`,
   // editor/tools/building.cpp overlayRemade; its material is the picture's – render/assetmodels.h)
   const bool skin = layer.rfind("skin:", 0) == 0;
-  const MaterialPtr mat = skin ? AssetModels::get().skin(layer.substr(5)) : layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" || layer == "rails" /* 2.4, lane t: tracks drawn anew */ ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? detailMat_ : nullptr;
+  const MaterialPtr mat = skin ? AssetModels::get().skin(layer.substr(5)) : layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" || layer == "rails" /* 2.4, lane t: tracks drawn anew */ ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? detailMat_ : layer == "glow" /* 2.5.0, lane z: a tunnel's lamps */ ? glowMat_ : nullptr;
   if (!mat) return false;
   const TileHeader& h = tile.header;
   // (as the tile's own meshes: whole numbers round the tile's middle – tilefmt.h POS_XZ_SCALE, POS_Y_SCALE)
@@ -345,7 +345,7 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
     std::vector<float> uv(a8.begin(), a8.end());
     if (uv.size() != pos.size() / 3 * 2) return false;
     g->setAttribute("uv", std::make_shared<BufferAttribute>(std::move(uv), 2));
-  } else if (layer == "struct" || layer == "fdet" || layer == "rails") g->setAttribute("color", std::make_shared<BufferAttribute>(std::move(bytes), 3, true));
+  } else if (layer == "struct" || layer == "fdet" || layer == "rails" || layer == "glow") g->setAttribute("color", std::make_shared<BufferAttribute>(std::move(bytes), 3, true));
   else if (layer == "bldg") {
     g->setAttribute("astyle", std::make_shared<BufferAttribute>(std::move(bytes), 4));
     g->setAttribute("auvd", std::make_shared<BufferAttribute>(std::move(uvd), 4));

@@ -89,6 +89,7 @@
 #include "ui/editor/roadnet.h"
 #include "game/railedit.h"  // (2.4, lane t)
 #include "ui/editor/transit.h"  // (2.4, lane t)
+#include "ui/editor/buslines.h"  // (2.5.0, lane z)
 #include "ui/editor/shell.h"
 #include "ui/editor/terrain.h"  // (lane C, R5)
 #include "ui/editor/texts.h"
@@ -147,6 +148,7 @@ struct EditorMore {
   std::shared_ptr<ed::AssetsUi> assets;
   /** (2.4, lane t) rails, stops and lines */
   std::shared_ptr<ed::TransitUi> transit;
+  std::shared_ptr<ed::BusLinesUi> buses;  // (2.5.0, lane z)
   /** (2.5, G1) lessons and test places */
   std::shared_ptr<ed::LessonsUi> lessons;
   /** (2.5, G3) the overlap page: maps combined and split – the plans; the world's regions it is drawn on */
@@ -301,7 +303,8 @@ void makeEditor(Game& g) {
     };
     host.author = [&g] { return g.settings.editorAuthor; };
     host.signalChanged = [&g](int controller) { g.editorSignalChanged(controller); };
-    host.findMore = [&g](const patch::Ref& ref) { return railEditFind(g, ref); };  // (2.4, lane t)
+    // (2.4, lane t; 2.5.0, lane z: a bus line)
+    host.findMore = [&g](const patch::Ref& ref) { return ref.k == "busline" ? busEditFind(g, ref) : railEditFind(g, ref); };
     // --- 2.4, lane x (N2): the walls of bridges and tunnels made anew – beside the tile's own, under a key of their own ---
     host.roadWalls = [&g](const std::string& key, const std::vector<double>* walls) {
       if (!g.collider) return;
@@ -833,7 +836,32 @@ void Game::enterEditor(double x, double y, double z) {
       more->transit = std::make_shared<ed::TransitUi>(std::move(th));
     }
     shell.more.push_back(ed::ShellMore{"rail", "ed.tr.title", [this] { editorShell->openPanel("transit"); }});
-    shell.panels["transit"] = [more](const dom::El& into) { more->transit->panel(into); };
+    // --- 2.5.0, lane z: the buses' lines – in the same panel, their sheet ---
+    {
+      ed::BusLinesUiHost bh;
+      bh.editor = editor.get();
+      bh.buses = [this] { return busEditor(*this); };
+      bh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      bh.redraw = [this] {
+        if (!editorShell) return;
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        // (while stops are tapped the picture is free: the panel shuts)
+        if (m && m->buses && !m->buses->tool.empty()) editorShell->openPanel("");
+        else editorShell->refresh();
+      };
+      bh.view = [this]() -> std::array<double, 2> {
+        if (!editorShell) return {0, 0};
+        return {editorShell->view.x, editorShell->view.z};
+      };
+      bh.reach = [this] { return editorShell ? std::max(0.6, editorShell->metresPerPixel() * 22) : 3.0; };
+      more->buses = std::make_shared<ed::BusLinesUi>(std::move(bh));
+    }
+    shell.panels["transit"] = [more](const dom::El& into) {
+      more->transit->panel(into);
+      more->buses->panel(into);
+    };
+    shell.inspectors["busline"] = [more](const dom::El& into, const ed::Thing& thing) { more->buses->lineInspector(into, thing); };
+    // --- lane z: end ---
     shell.inspectors["rail"] = [more](const dom::El& into, const ed::Thing& thing) { more->transit->railInspector(into, thing); };
     shell.inspectors["stop"] = [more](const dom::El& into, const ed::Thing& thing) { more->transit->stopInspector(into, thing); };
     shell.inspectors["line"] = [more](const dom::El& into, const ed::Thing& thing) { more->transit->lineInspector(into, thing); };
@@ -933,7 +961,7 @@ void Game::enterEditor(double x, double y, double z) {
       if (more->lessons->tapped(px, py, pz)) return true;  // (2.5, G1: a piece of the kit put on a test place)
       return (more->aerial && more->aerial->tapped(px, py, pz)) || more->terrain->tapped(px, py, pz) || more->ground->tapped(px, py, pz) ||
              more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || more->coll->tapped(px, py, pz) ||
-             editorAreas->tapped(px, py, pz) || more->transit->tapped(px, py, pz);  // (2.4, lane t: a tool of the tracks – or a track, a stop beside the roads)
+             editorAreas->tapped(px, py, pz) || more->buses->tapped(px, py, pz) /* 2.5.0, lane z */ || more->transit->tapped(px, py, pz);  // (2.4, lane t: a tool of the tracks – or a track, a stop beside the roads)
     };
     shell.toolBar = [this, more](const dom::El& into) {
       more->roads->toolBar(into);
@@ -946,6 +974,7 @@ void Game::enterEditor(double x, double y, double z) {
       more->coll->toolBar(into);  // (lane F)
       more->assets->toolBar(into);  // (lane G, B4)
       more->transit->toolBar(into);  // (2.4, lane t)
+      more->buses->toolBar(into);  // (2.5.0, lane z)
       more->lessons->toolBar(into);  // (2.5, G1)
     };
     shell.outlines = [this, more] {
@@ -960,6 +989,7 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : more->findings->outlines()) all.push_back(std::move(o));  // (lane D, R6)
       for (ed::ShellOutline& o : more->rules->outlines()) all.push_back(std::move(o));  // (lane H, N7)
       for (ed::ShellOutline& o : more->transit->outlines()) all.push_back(std::move(o));  // (2.4, lane t)
+      for (ed::ShellOutline& o : more->buses->outlines()) all.push_back(std::move(o));  // (2.5.0, lane z)
       for (ed::ShellOutline& o : more->lessons->outlines()) all.push_back(std::move(o));  // (2.5, G1)
       return all;
     };
@@ -1250,6 +1280,7 @@ void Game::editorFrame() {
   if (state == "edit" && editorProgramme && editor && editor->selected && editor->selected->kind == "signal") editorProgramme->tick();
   // (2.4, lane t: rails, stops and lines as the patches have them – game/railedit.h)
   railEditFrame(*this);
+  busEditFrame(*this);  // (2.5.0, lane z: the buses' lines)
   if (state != "edit" || !editor || !app.tiles) return;
   for (const ed::LayerInfo& l : ed::layerList()) {
     if (editor->layerShown(l.id)) continue;

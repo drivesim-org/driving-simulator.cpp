@@ -724,8 +724,10 @@ void RoadMesher::markings(const Edge& e) {
     if (F > 0 && B > 0) {
       const double a = ctlA ? jsMax(s0, stopA) : s0;
       const double b = ctlB ? jsMin(s1, stopB) : s1;
-      if ((e.flags & EF_SOLID_CENTER) != 0 || F + B >= 4) {
-        if (F + B >= 4) {
+      // (2.5.0, lane z: a 2+1 road's stretch – a double line between the directions, as on a road of four lanes)
+      const bool passing = (e.flags & EF_PASSING) != 0;
+      if ((e.flags & EF_SOLID_CENTER) != 0 || F + B >= 4 || passing) {
+        if (F + B >= 4 || passing) {
           stripe(e, a, b, oD + 0.12, 0.12, GM_PAINT_WHITE);
           stripe(e, a, b, oD - 0.12, 0.12, GM_PAINT_WHITE);
         } else {
@@ -806,6 +808,14 @@ void RoadMesher::markings(const Edge& e) {
   stopLine(armB, true);
   stopLine(armA, false);
 
+  // (2.5.0, lane z: the passing lane of a 2+1 road's stretch ends – arrows bent to the right before its end, Zeichen 297.1)
+  if (marked && (e.flags & EF_PASSING) != 0) {
+    const double stretch = urban ? 1 : 1.5;
+    for (const double back : {30.0, 80.0, 130.0}) {
+      if (F == 2 && B >= 1 && s1 - back > s0 + 20) mergeArrow(e, s1 - back, oD - lw / 2, 1, stretch);
+      if (B == 2 && F >= 1 && s0 + back < s1 - 20) mergeArrow(e, s0 + back, oD + lw / 2, -1, stretch);
+    }
+  }
   // lane arrows from turn:lanes
   arrows(e, e.turnF, true, oR, lw, F, ctlB ? stopB : s1);
   arrows(e, e.turnB, false, oL, lw, B, ctlA ? stopA : s0);
@@ -964,6 +974,28 @@ void RoadMesher::arrow(const Edge& e, double s, double off, int dir, bool throug
     poly({0, y0 - 0.15, sgn * 0.55, y0 + 0.75, sgn * 0.55, y0 + 0.95, 0, y0 + 0.15});
     poly({sgn * 0.45, y0 + 0.35, sgn * 1.25, y0 + 1.15, sgn * 0.45, y0 + 1.75});
   }
+}
+
+void RoadMesher::mergeArrow(const Edge& e, double s, double off, int dir, double stretch) {
+  // (as `arrow`: u across – + to the left of who drives –, v along; a shaft that bends to the right, a head pointing
+  //  forwards and to the right – the arrow of Zeichen 297.1 announcing that the lane ends)
+  const auto poly = [&](std::initializer_list<double> uvList) {
+    const std::vector<double> uv(uvList);
+    std::vector<double> p;
+    for (size_t i = 0; i + 1 < uv.size(); i += 2) pt(e, s + uv[i + 1] * stretch * dir, off + uv[i] * dir, p);
+    const uint32_t n = static_cast<uint32_t>(uv.size() / 2);
+    std::vector<uint32_t> tris;
+    for (uint32_t i = 1; i + 1 < n; i++) {
+      tris.push_back(0);
+      tris.push_back(i);
+      tris.push_back(i + 1);
+    }
+    addTriangles(ts, Layer::mark, p.data(), n, tris, m1(GM_PAINT_WHITE));
+    stats.paintQuads += static_cast<int>(n) - 2;
+  };
+  poly({-0.075, 0, 0.075, 0, 0.075, 2.2, -0.075, 2.2});
+  poly({-0.075, 2.2, 0.075, 2.2, -0.75, 3.6, -0.9, 3.45});
+  poly({-0.45, 3.75, -1.3, 4.4, -1.05, 3.05});
 }
 
 void RoadMesher::crossingsOf(const Edge& e) {

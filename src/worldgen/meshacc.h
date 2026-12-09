@@ -56,6 +56,8 @@ class TileData {
   MeshAcc mark{1};
   /** bridges, walls, fences, guard rails: r, g, b */
   MeshAcc struct_{3};
+  /** 2.5.0 (lane z): what shines by itself – a tunnel's lamps: r, g, b (drawn unlit: the overlay "glow") */
+  MeshAcc glow{3};
   /** collision segments x1,z1,x2,z2,baseY (walls, parapets, guard rails) */
   std::vector<double> collSeg;
   /** trees the mesher plants (build-outs, medians, bulbs, verges): x, y, z, height, kind – five numbers each */

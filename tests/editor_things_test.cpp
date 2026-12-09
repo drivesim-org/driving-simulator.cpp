@@ -323,11 +323,25 @@ void screen() {
   CHECK(pressIn(shell.panel, "kind", "tree") && shell.panel.querySelectorAll(".ed-list-row").size() == 2, "the trees");
   shell.panel.querySelectorAll(".ed-list-row")[1].click();
   CHECK(ed.selected && ed.selected->kind == "tree" && shell.view.x == ed.selected->x, "one pressed: selected, and the view goes there");
+  // (2.5.0, lane z: the list folds away while the sheet of what was picked from it is open, and is back when it closes)
+  CHECK(shell.panel.hidden() && !shell.inspector.hidden() && !shell.listBtn.matches(".on"), "the list folded away under the sheet");
+  choose(ed, {});
+  shell.refresh();
+  CHECK(!shell.panel.hidden() && shell.listBtn.matches(".on") && shell.panel.querySelectorAll(".ed-list-row").size() == 2, "the sheet closed: the list is back, still of the trees");
+  // (while things are added to the selection the list stays: it is what they are picked from)
+  ed.adding = true;
+  shell.panel.querySelectorAll(".ed-list-row")[0].click();
+  CHECK(ed.selected && !shell.panel.hidden(), "adding: the list stays");
+  ed.adding = false;
+  choose(ed, {});
+  shell.refresh();
   for (const El& b : shell.panel.querySelectorAll(".ed-btn"))
     if (wordsOf(b) == "Select all of these") b.click();
-  CHECK(ed.all().size() == 2, "all of the kind");
-  shell.listBtn.click();
+  CHECK(ed.all().size() == 2 && shell.panel.hidden(), "all of the kind (the list folded under their sheet)");
   choose(ed, {});
+  shell.refresh();
+  CHECK(!shell.panel.hidden(), "back");
+  shell.listBtn.click();
   shell.view.x = 160;
   shell.view.z = 100;
   shell.frame(*camera);

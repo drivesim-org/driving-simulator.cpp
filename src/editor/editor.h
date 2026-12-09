@@ -407,6 +407,14 @@ class Editor {
    */
   bool changeStretch(double s0, double s1, const std::function<Json(const Thing& road)>& change);
   /**
+   * 2.5.0 (lane z, editor/tools/passing_edit.cpp): the selected road becomes a 2+1 road – cut into stretches of about
+   * `PASSING_STRETCH` m (two at least, each `PASSING_MIN` m at least), each of three lanes (`presetSection("twoPlusOne")`),
+   * the overtaking lane alternately forwards and backwards (the first one as `firstForward` says), the centre line
+   * double, EF_PASSING.  One step; the first stretch is selected afterwards.  False: the road is too short, not one
+   * road, or one of its stretches would be no road (a bridge's).
+   */
+  bool makeTwoPlusOne(bool firstForward = true);
+  /**
    * "Pavement only up to the junction": the pavements of the selected road end where the roads it meets at its end
    * `atB` (false: its start) begin – the last metres of it, inside the other roads' pavements, are cut off as a
    * stretch without pavement.  One step.  False: nothing of it lies in the other roads' pavements.
@@ -478,6 +486,14 @@ class Editor {
   /** How much room there is under a bridge (over a tunnel's road) where another road crosses – the least; NaN: none crosses. */
   double clearanceOf(const Edge& e) const;
   // --- lane x: end ---
+  /**
+   * 2.5.0 (lane z, editor/tools/interchange.{h,cpp}): an interchange where a motorway crosses a road near (x, z) – a
+   * diamond: on each side a slip road off the carriageway before the crossing to the road crossed, and one from there
+   * back onto it after the crossing (`planInterchange`).  One step, with the signs of its junctions.  False (`why`):
+   * 'crossing' – no motorway crossing a road there; 'room' – no room for the slip roads (the carriageways or the road
+   * crossed do not reach far enough, or only on bridges).
+   */
+  bool makeInterchange(double x, double z, std::string* why = nullptr);
   // --- 2.4 (lane e): the leftovers of R2 / R3 / R4 (editor/tools/along_edit.cpp, roadline_edit.cpp, junction_edit.cpp) ---
   /** Along the selected road: zigzags or a driveway (`kind`) of `index` made `len` metres long.  One step. */
   bool resizeRoadFeature(const std::string& kind, int index, double len);
@@ -571,7 +587,15 @@ class Editor {
   void footwayStep(const Json& members, const patch::Ref& replaces);
   // --- 2.4, lane x (N1, N2) ---
   /** a new road's operations along a line (x, z, …) into a step; `made`: the refs of the roads it makes */
-  bool roadLine(Step& step, std::vector<double> xz, const Json& record, const std::string& mode, std::string* why, std::vector<patch::Ref>* made);
+  /** (2.5.0, lane z) a cut of a road several lines of one step make: made by `emitCuts` once they all have theirs */
+  struct SharedCut {
+    int edge = -1;
+    double s = 0;
+    std::string id;
+  };
+  bool roadLine(Step& step, std::vector<double> xz, const Json& record, const std::string& mode, std::string* why, std::vector<patch::Ref>* made, std::vector<SharedCut>* shared = nullptr);
+  /** (2.5.0, lane z) the cuts the lines of a step collected, as `split` operations put in at `at` – each road's in the order along it */
+  void emitCuts(Step& step, size_t at, std::vector<SharedCut> cuts);
   /** the signs of the junctions of the roads a step made, once they are in the world – into that step */
   Task<void> signNewRoads(size_t step, std::vector<patch::Ref> made);
   int signsPending_ = 0;

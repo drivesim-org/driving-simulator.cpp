@@ -14,6 +14,8 @@
 #include <cstdlib>
 
 #include "core/geom.h"
+#include "editor/tools/footpath.h"  // (2.5.0, lane z: strokeOutline)
+#include "world/cover.h"
 #include "render/tiles.h"
 #include "world/loader.h"
 #include "world/world.h"
@@ -574,8 +576,95 @@ bool RailEditor::deleteTrack(int piece) {
   o.t = patch::railRef(r, piece);
   ops.push_back(std::move(o));
   crossings((*r.rails)[static_cast<size_t>(piece)].p, (*r.rails)[static_cast<size_t>(piece)].k, true, ops);
+  // (2.5.0, lane z: a piece of the map's: its ballast is a colour of the ground's cover (COVER_RAILWAY) – painted over
+  //  with the cover beside it, in the same step: an area with the rule `cover` along its line, 4 m wide)
+  if (r.railIds[static_cast<size_t>(piece)].rfind("n:", 0) == 0) {
+    if (std::optional<patch::Op> cover = ballastCover((*r.rails)[static_cast<size_t>(piece)].p)) ops.push_back(std::move(*cover));
+  }
   ed_.select(std::nullopt);
   return step("ed.step.railGone", "", std::move(ops), patch::Ref());
+}
+
+std::optional<patch::Op> RailEditor::ballastCover(const std::vector<double>& p) {
+  TileManager* tiles = ed_.host().tiles;
+  const std::function<int(double, double)> cover = coverAt ? coverAt : tiles ? std::function<int(double, double)>([tiles](double x, double z) { return tiles->coverAt(x, z); }) : nullptr;
+  if (!cover || p.size() < 6) return std::nullopt;
+  // what lies under the track (ballast?) and beside it (the cover it gets: the most common beside, ballast and
+  // roads' asphalt not counted)
+  int ballast = 0, seen = 0;
+  std::array<int, 18> beside{};
+  const size_t n = p.size() / 3;
+  for (size_t i = 0; i + 1 < n; i++) {
+    const double dx = p[i * 3 + 3] - p[i * 3], dz = p[i * 3 + 5] - p[i * 3 + 2], l = std::hypot(dx, dz);
+    if (l < 1e-6) continue;
+    const double mx = (p[i * 3] + p[i * 3 + 3]) / 2, mz = (p[i * 3 + 2] + p[i * 3 + 5]) / 2;
+    const int here = cover(mx, mz);
+    if (here < 0) continue;
+    seen++;
+    ballast += here == COVER_RAILWAY ? 1 : 0;
+    for (const double off : {-7.0, 7.0}) {
+      const int c = cover(mx + dz / l * off, mz - dx / l * off);
+      if (c >= 0 && c < 18 && c != COVER_RAILWAY && c != COVER_ASPHALT) beside[static_cast<size_t>(c)]++;
+    }
+  }
+  if (seen == 0 || ballast * 2 < seen) return std::nullopt;
+  const int cls = static_cast<int>(std::max_element(beside.begin(), beside.end()) - beside.begin());
+  std::vector<double> stroke;
+  for (size_t i = 0; i < n; i++) stroke.insert(stroke.end(), {p[i * 3], p[i * 3 + 2]});
+  const std::vector<double> outline = strokeOutline(stroke, 4);
+  if (outline.size() < 6) return std::nullopt;
+  patch::Op o;
+  o.op = "area";
+  o.id = ed_.session.newThingId();
+  for (double v : outline) o.p.push_back(std::round(v * 100) / 100);
+  o.rule = Json::makeObject();
+  o.rule.set("cover", Json(std::string(beside[static_cast<size_t>(cls)] > 0 ? COVER_NAMES[cls] : "meadow")));
+  return o;
+}
+
+int RailEditor::pointNear(int piece, double x, double z, double reach) {
+  const patch::TransitResult& r = now();
+  if (!r.rails || piece < 0 || piece >= static_cast<int>(r.rails->size())) return -1;
+  const std::vector<double>& p = (*r.rails)[static_cast<size_t>(piece)].p;
+  const size_t n = p.size() / 3;
+  int best = -1;
+  double bd = reach;
+  for (size_t i = 1; i + 1 < n; i++) {
+    const double d = std::hypot(p[i * 3] - x, p[i * 3 + 2] - z);
+    if (d < bd) {
+      bd = d;
+      best = static_cast<int>(i);
+    }
+  }
+  return best;
+}
+
+bool RailEditor::movePoint(int piece, int k, double x, double z) {
+  const patch::TransitResult& r = now();
+  if (!r.rails || piece < 0 || piece >= static_cast<int>(r.rails->size())) return false;
+  std::vector<double> line = (*r.rails)[static_cast<size_t>(piece)].p;
+  const size_t n = line.size() / 3;
+  if (k <= 0 || k + 1 >= static_cast<int>(n)) return false;
+  const std::vector<double> cum = cumOf(line);
+  const double len = cum.back(), at = cum[static_cast<size_t>(k)];
+  const double dx = x - line[static_cast<size_t>(k) * 3], dz = z - line[static_cast<size_t>(k) * 3 + 2];
+  if (std::hypot(dx, dz) < 0.05) return false;
+  // (the points beside it follow, the less the further – softly, a cosine; its ends never)
+  for (size_t i = 1; i + 1 < n; i++) {
+    const double d = std::abs(cum[i] - at);
+    if (d >= PULL_REACH) continue;
+    const double wgt = 0.5 * (1 + std::cos(PI * d / PULL_REACH)) * std::clamp(std::min(cum[i], len - cum[i]) / 8, 0.0, 1.0);
+    line[i * 3] = std::round((line[i * 3] + dx * wgt) * 100) / 100;
+    line[i * 3 + 2] = std::round((line[i * 3 + 2] + dz * wgt) * 100) / 100;
+    // (the rails' tops on the ground or in the road where they are now – where the ground there is known)
+    const double g = ed_.host().tiles ? ed_.host().tiles->heightAt(line[i * 3], line[i * 3 + 2]) : JS_NAN;
+    if (g == g) line[i * 3 + 1] = std::round(railTop(line[i * 3], line[i * 3 + 2]) * 100) / 100;
+  }
+  patch::Op o;
+  o.op = "geom";
+  o.t = patch::railRef(r, piece);
+  o.p = line;
+  return step("ed.step.railMoved", "", {std::move(o)}, patch::railRef(r, piece));
 }
 
 bool RailEditor::setTrack(int piece, const std::string& key, int value) {

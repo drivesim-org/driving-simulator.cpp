@@ -68,6 +68,8 @@ class NewMapFiles : public MapFiles {
       co_return Bytes(text.begin(), text.end());
     }
     if (path == "net.bin.gz") co_return newMapEmptyNet();
+    // (2.5.0, lane z: the far view – the land round the square up to the horizon)
+    if (path == "far.bin.gz") co_return packFar(newMapFar(m_));
     // (a chunk of the square: empty – the patches put the roads in; one outside it is not there)
     if (path.rfind("w/", 0) == 0) co_return newMapEmptyChunk();
     if (path.rfind("tiles/", 0) == 0) {
@@ -258,6 +260,45 @@ Bytes newMapTile(const NewMapSpec& m, int ix, int iz) {
   sections.emplace_back("hgt", SectionArray(std::move(hgt)));
   sections.emplace_back("cov", SectionArray(std::move(cov)));
   return packTile(h, sections);
+}
+
+FarGround newMapFar(const NewMapSpec& m) {
+  const double half = newMapHalf(m);
+  FarGround f;
+  f.cell = static_cast<int>(FAR_CELL);
+  f.minX = f.minZ = -static_cast<int>(std::ceil((half + NEW_MAP_FAR) / FAR_CELL) * FAR_CELL);
+  f.w = f.h = static_cast<int>(-2 * f.minX / f.cell) + 1;
+  f.base = NEW_MAP_GROUND - NEW_MAP_HILLS - 20;
+  f.step = 0.05;
+  f.heights.resize(static_cast<size_t>(f.w) * static_cast<size_t>(f.h));
+  f.cover.resize(f.heights.size());
+  const int own = newMapCover(m);
+  const auto smooth = [](double e0, double e1, double v) {
+    const double t = std::clamp((v - e0) / (e1 - e0), 0.0, 1.0);
+    return t * t * (3 - 2 * t);
+  };
+  for (int j = 0; j < f.h; j++)
+    for (int i = 0; i < f.w; i++) {
+      const double x = f.minX + i * f.cell, z = f.minZ + j * f.cell;
+      // how far beyond the square's edge (0 inside it)
+      const double out = std::max({0.0, std::abs(x) - half, std::abs(z) - half});
+      double y = newMapGround(m, x, z);
+      if (out > 0) {
+        // hills that rise slowly towards the horizon, higher and lower along it – and smaller ones nearer
+        const double swell = (noise(x, z, 2200, m.seed + 7) + 1) / 2;
+        y += smooth(0, 6000, out) * NEW_MAP_FAR_HILLS * (0.35 + 0.65 * swell) + smooth(0, 1200, out) * noise(x, z, 650, m.seed + 8) * 14;
+      }
+      const size_t k = static_cast<size_t>(j) * static_cast<size_t>(f.w) + static_cast<size_t>(i);
+      f.heights[k] = static_cast<uint16_t>(std::clamp(std::round((y - f.base) / f.step), 0.0, static_cast<double>(FAR_NONE - 1)));
+      // the map's own cover in it and near it; further out woods on the hills, fields and meadows between
+      int cover = own;
+      if (out > 300) {
+        const double wood = noise(x, z, 1100, m.seed + 9) + smooth(1500, 6000, out) * 0.35;
+        cover = wood > 0.3 ? COVER_FOREST : noise(x, z, 500, m.seed + 10) > 0 ? COVER_FARMLAND : COVER_MEADOW;
+      }
+      f.cover[k] = static_cast<uint8_t>(cover);
+    }
+  return f;
 }
 
 Bytes newMapEmptyChunk() {
