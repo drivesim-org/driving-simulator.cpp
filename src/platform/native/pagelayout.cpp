@@ -2015,7 +2015,16 @@ void layoutBox(Box& b, double fitW, double cbW, double cbH, double forceW, doubl
   }
   if (!std::isnan(fixedH) && std::isnan(forceH)) fixedH = clampH(b, fixedH, cbH);
   const double definiteH = std::isnan(fixedH) ? NaN : std::max(0.0, fixedH - ve);
-  const double ch = layoutContent(b, contentW, definiteH, definiteH);
+  double ch = layoutContent(b, contentW, definiteH, definiteH);
+  // (2.5, lane d: a flex or grid box whose height its min-height makes larger than its content lays its items out in
+  //  that height – a browser centres a button's icon in its 44 px, not at its top)
+  if (std::isnan(fixedH) && (st.display == Display::Flex || st.display == Display::InlineFlex || st.display == Display::Grid || st.display == Display::InlineGrid)) {
+    const double grown = clampH(b, ch + ve, cbH) - ve;
+    if (grown > ch + 0.5) {
+      layoutContent(b, contentW, grown, grown);
+      ch = grown;
+    }
+  }
   b.contentH = ch;
   double h = std::isnan(fixedH) ? clampH(b, ch + ve, cbH) : fixedH;
   b.h = std::max(h, ve);

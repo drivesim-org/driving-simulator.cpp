@@ -107,25 +107,28 @@ void mouse(const char* type, int button, double x, double y) {
 }
 
 /** a tap on what the page shows by `sel` (and `text`): false – not shown */
-bool tapOn(const std::string& sel, const std::string& text = "") {
-  pageview::layoutNow(W, H);
-  double x = 0, y = 0;
+/** where the page shows `sel` (and `text`) to a finger – scrolled to where it must be, as the app's script does */
+bool findShown(const std::string& sel, const std::string& text, double& x, double& y) {
   int h = 0;
-  if (!pageview::find(sel, text, x, y, h)) {
-    // (found once it is scrolled to: the next layout)
+  for (int tries = 0; tries < 6; tries++) {
     pageview::layoutNow(W, H);
-    if (!pageview::find(sel, text, x, y, h)) return false;
+    if (pageview::find(sel, text, x, y, h)) return true;
   }
+  std::printf("  not shown: %s|%s – the page:\n%s", sel.c_str(), text.c_str(), pageview::describe(160).c_str());
+  return false;
+}
+
+bool tapOn(const std::string& sel, const std::string& text = "") {
+  double x = 0, y = 0;
+  if (!findShown(sel, text, x, y)) return false;
   finger("down", 7, x, y);
   finger("up", 7, x, y);
   return true;
 }
 
 bool shown(const std::string& sel, const std::string& text = "") {
-  pageview::layoutNow(W, H);
   double x = 0, y = 0;
-  int h = 0;
-  return pageview::find(sel, text, x, y, h);
+  return findShown(sel, text, x, y);
 }
 
 const uint8_t* px(const pageview::Picture& p, int x, int y) { return p.rgba + (static_cast<size_t>(y) * static_cast<size_t>(p.width) + static_cast<size_t>(x)) * 4; }
