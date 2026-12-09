@@ -1,0 +1,50 @@
+{
+ "Diffuse": {
+  "1k": {
+   "jpg": {
+    "md5": "f515d1f026fe4a022d5c182f191d60dc",
+    "size": 1076180,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_trail/rocky_trail_diff_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "7327bf7d48d33688fb12465222ee3f22",
+    "size": 4208713,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rocky_trail/rocky_trail_diff_2k.jpg"
+   }
+  }
+ },
+ "arm": {
+  "1k": {
+   "jpg": {
+    "md5": "fb9fdd5a66762bfc2c0c82ccb8d34088",
+    "size": 1085984,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_trail/rocky_trail_arm_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "97daa9ca7cc355d7fe3389a1b555a407",
+    "size": 3986946,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rocky_trail/rocky_trail_arm_2k.jpg"
+   }
+  }
+ },
+ "nor_gl": {
+  "1k": {
+   "jpg": {
+    "md5": "72db2dba30e2c1685c2c203508528a29",
+    "size": 1398291,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_trail/rocky_trail_nor_gl_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "4642b3c833d526b23c96baa84f5bf429",
+    "size": 5525906,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rocky_trail/rocky_trail_nor_gl_2k.jpg"
+   }
+  }
+ }
+}

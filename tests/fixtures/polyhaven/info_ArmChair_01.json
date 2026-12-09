@@ -1,0 +1,48 @@
+{
+ "attributes": {
+  "condition": [
+   "worn"
+  ],
+  "material": [
+   "wood",
+   "fabric"
+  ]
+ },
+ "authors": {
+  "Kirill Sannikov": "All"
+ },
+ "categories": [
+  "furniture",
+  "seating"
+ ],
+ "category": "Furniture/Seating/Chairs",
+ "date_published": 1585605600,
+ "description": "Free (CC0) vintage Victorian armchair 3D model - varnished carved wood frame, upholstered seat; gothic/classic styling ideal for interiors, period scenes, and renders.",
+ "dimensions": [
+  848.4309017658234,
+  765.7602727413177,
+  1065.087635157397
+ ],
+ "download_count": 33660,
+ "img_version": "abbc4732",
+ "max_resolution": [
+  4096,
+  4096
+ ],
+ "name": "Arm Chair 01",
+ "polycount": 5626,
+ "tags": [
+  "gothic",
+  "vintage",
+  "chair",
+  "furniture",
+  "victorian",
+  "couch",
+  "wood",
+  "varnished",
+  "classic"
+ ],
+ "texel_density": 1972.3631956341671,
+ "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/ArmChair_01.png?width=256&height=256&format=webp&v=abbc4732",
+ "type": 2
+}

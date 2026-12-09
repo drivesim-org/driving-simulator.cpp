@@ -27,6 +27,7 @@
 #include "core/task.h"
 #include "editor/editor.h"
 #include "editor/tools/asset.h"
+#include "editor/tools/look.h"
 #include "editor/tools/polyhaven.h"
 #include "i18n/index.h"
 #include "platform/dom.h"
@@ -46,15 +47,21 @@ struct AssetsHost {
   std::function<bool()> phone;
   /** a page of the web opened in a new tab */
   std::function<void(const std::string& url)> openLink;
+  // --- 2.6 lane t ---
+  /** a picture is to be put on a surface: the selection's, or what is tapped next (ui/editor/surface.h) */
+  std::function<void(const std::string& asset)> putPicture;
+  /** an HDRI as the sky of this editing session (null: the game's own sky again); false: it cannot be shown here */
+  std::function<bool(const PolySky* sky)> setSky;
+  // --- lane t: end ---
 };
 
 class AssetsUi {
  public:
   explicit AssetsUi(AssetsHost host);
 
-  /** the tab shown: 'mine' | 'patch' | 'polyhaven' */
+  /** the tab shown: 'mine' | 'patch' | 'polyhaven' | 'limits' (2.6: the limits for imported files, the detailed materials) */
   std::string tab = "mine";
-  /** what a card's main button does: '' put the model down | 'model' the selected things' model | 'walls' | 'roof' the selected building's picture */
+  /** what a card's main button does: '' put the model down | 'model' the selected things' model | 'walls' | 'roof' the selected building's picture | 'pick' (2.6) a picture for whoever asked (`picked`) */
   std::string mode;
   /** the tool that takes the next tap: '' none | 'place' (the model `placing` goes there) */
   std::string tool;
@@ -74,6 +81,27 @@ class AssetsUi {
   std::string status;
   /** (tests) the last import finished: its id ('' none) */
   std::string lastKept;
+  // --- 2.6 lane t ---
+  /** the link field's text; what the asset a link brought is used for once it is kept ('' nothing | 'use': a model is put down, a picture put on a surface) */
+  std::string link;
+  std::string afterKeep;
+  /** a picture is being chosen for somebody (the Surface row): told its id when one is taken */
+  std::function<void(const std::string& asset)> picked;
+  /** the maps that belong to the picture waiting in the import sheet (its normal and ARM maps) */
+  std::vector<Imported> pendingMaps;
+  /** Poly Haven: the category ('' all), the order ('popular' | 'new' | 'name'), the page, how many there are, the view ('browse' | 'favs' | 'used'), the categories of the kind shown */
+  std::string polyCategory;
+  std::string polySort = "popular";
+  size_t polyPageNo = 0;
+  size_t polyTotal = 0;
+  std::string polyView = "browse";
+  std::vector<std::pair<std::string, int>> polyCats;
+  std::string polyCatsOf;
+  /** the resolution of the next imports ('' the device's: 1k on a phone, 2k else | '1k' | '2k' | '4k') */
+  std::string polyRes;
+  /** the sky of the session is an HDRI's (its name; '' the game's own) */
+  std::string skyName;
+  // --- lane t: end ---
 
   /** the panel "Assets" */
   void panel(const dom::El& into);
@@ -100,6 +128,27 @@ class AssetsUi {
   Task<void> importPoly(std::string slug);
   /** the card's main action for an asset in the current mode (true: done) */
   bool use(const std::string& id);
+  // --- 2.6 lane t ---
+  /**
+   * A pasted link opened: a Poly Haven page – its asset imported (the sheet with its licence filled in; once kept, a
+   * model is armed for placing, a picture asks where it goes; an HDRI becomes the session's sky) –, an address of a
+   * file – fetched and read into the sheet.  Not a link: said (`status`).
+   */
+  Task<void> openLink(std::string text);
+  /** The library opened to choose a picture for somebody: `then` is told the one taken (a card's "Use here", or the next picture kept). */
+  void pick(std::function<void(const std::string& asset)> then);
+  /** Poly Haven: the page shown asked anew (category, order, page); everything the search shows imported and kept (up to the device's memory); the categories of the kind */
+  Task<void> browse();
+  Task<void> importAll();
+  Task<void> loadCategories();
+  /** the import sheet's "Reduce": its pictures drawn smaller (half their longest side) */
+  Task<void> reducePending();
+  /** (request 17) the Poly Haven look switched on or off; its missing textures fetched (the progress in `lookStatus`) */
+  void setLook(bool on);
+  Task<void> fetchLook();
+  std::string lookStatus;
+  bool lookBusy = false;
+  // --- lane t: end ---
 
  private:
   AssetsHost host;
@@ -113,6 +162,9 @@ class AssetsUi {
   void minePanel(const dom::El& into);
   void patchPanel(const dom::El& into);
   void polyPanel(const dom::El& into);
+  void limitsPanel(const dom::El& into);
+  void linkRow(const dom::El& into);
+  void afterKept(const std::string& id);
   void sheet(const dom::El& into);
   void licenceRows(const dom::El& into, patch::Licence& l, const std::function<void()>& changed);
   dom::El card(const patch::AssetMeta& m);

@@ -1,0 +1,246 @@
+{
+ "asphalt_02": {
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "categories": [
+   "terrain",
+   "road",
+   "man made",
+   "outdoor",
+   "floor"
+  ],
+  "date_published": 1596694249,
+  "dimensions": [
+   3000.000238418579,
+   3000
+  ],
+  "download_count": 411248,
+  "name": "Asphalt 02",
+  "tags": [
+   "asphalt",
+   "cracked",
+   "flat",
+   "road",
+   "asphalt road",
+   "tarmac road",
+   "gritty",
+   "weathered",
+   "grey",
+   "cracking",
+   "tar",
+   "cracks"
+  ],
+  "type": 1
+ },
+ "asphalt_04": {
+  "authors": {
+   "Jenelle van Heerden": "Processing",
+   "Sergej Majboroda": "Photography"
+  },
+  "categories": [
+   "man made",
+   "outdoor",
+   "road"
+  ],
+  "date_published": 1700092800,
+  "dimensions": [
+   4039.9999618530273,
+   4039.9999618530273
+  ],
+  "download_count": 60401,
+  "name": "Asphalt 04",
+  "tags": [
+   "rough",
+   "weathered",
+   "dry",
+   "cracked",
+   "discolored",
+   "asphalt",
+   "road",
+   "street"
+  ],
+  "type": 1
+ },
+ "clay_roof_tiles_02": {
+  "authors": {
+   "Amal Kumar": "All"
+  },
+  "categories": [
+   "man made",
+   "roofing",
+   "outdoor"
+  ],
+  "date_published": 1720051200,
+  "dimensions": [
+   2500,
+   2500
+  ],
+  "download_count": 57567,
+  "name": "Clay Roof Tiles 02",
+  "tags": [
+   "weathered",
+   "old",
+   "interlocking",
+   "roof",
+   "roofing",
+   "tile roofing",
+   "clay",
+   "clay tiles",
+   "traditional",
+   "traditional roofing ",
+   "overlapping tiles"
+  ],
+  "type": 1
+ },
+ "concrete_pavement": {
+  "authors": {
+   "Charlotte Baglioni": "All"
+  },
+  "categories": [
+   "floor",
+   "man made",
+   "concrete",
+   "plaster-concrete"
+  ],
+  "date_published": 1708387200,
+  "dimensions": [
+   1800.0000715255737,
+   1800.0000715255737
+  ],
+  "download_count": 55449,
+  "name": "Concrete Pavement",
+  "tags": [
+   "rough",
+   "urban",
+   "concrete",
+   "floor",
+   "rough  ",
+   "exterior",
+   "pavers",
+   "outdoor flooring",
+   "cement",
+   "flat",
+   "coarse",
+   "pavement",
+   "sidewalk"
+  ],
+  "type": 1
+ },
+ "leafy_grass": {
+  "authors": {
+   "Charlotte Baglioni": "All"
+  },
+  "categories": [
+   "outdoor",
+   "floor"
+  ],
+  "date_published": 1685145600,
+  "dimensions": [
+   2000,
+   2000
+  ],
+  "download_count": 102128,
+  "name": "Leafy Grass",
+  "tags": [
+   "grass",
+   "green",
+   "nature",
+   "ground",
+   "foliage",
+   "leaves",
+   "plants",
+   "outdoors",
+   "twigs",
+   "sticks",
+   "trampled"
+  ],
+  "type": 1
+ },
+ "pavement_02": {
+  "authors": {
+   "Charlotte Baglioni": "Photography",
+   "Dario Barresi": "Processing"
+  },
+  "categories": [
+   "outdoor",
+   "man made",
+   "floor",
+   "plaster-concrete",
+   "plaster"
+  ],
+  "date_published": 1676332800,
+  "dimensions": [
+   2119.999647140503,
+   2119.999885559082
+  ],
+  "download_count": 63281,
+  "name": "Pavement 02",
+  "tags": [
+   "worn",
+   "floor",
+   "sidewalk",
+   "pavement",
+   "flat",
+   "dirty",
+   "city",
+   "textured",
+   "paving",
+   "ground"
+  ],
+  "type": 1
+ },
+ "red_brick_03": {
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "categories": [
+   "outdoor",
+   "wall",
+   "clean",
+   "man made",
+   "brick"
+  ],
+  "date_published": 1530171674,
+  "dimensions": [
+   1000,
+   1000
+  ],
+  "download_count": 147909,
+  "name": "Red Brick 03",
+  "tags": [
+   "red",
+   "industrial",
+   "factory",
+   "brown"
+  ],
+  "type": 1
+ },
+ "white_plaster_02": {
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "categories": [
+   "plaster-concrete",
+   "wall",
+   "man made",
+   "outdoor",
+   "indoor",
+   "clean",
+   "floor"
+  ],
+  "date_published": 1531287574,
+  "dimensions": [
+   1000,
+   1000
+  ],
+  "download_count": 230264,
+  "name": "White Plaster 02",
+  "tags": [
+   "smooth",
+   "flat",
+   "even"
+  ],
+  "type": 1
+ }
+}

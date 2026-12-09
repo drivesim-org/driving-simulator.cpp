@@ -282,6 +282,20 @@ revisions), `net_server_test` (two players and a guest against the real server o
   above it, the photo viewer's ✕, the reality view's buttons and links, the bridge / tunnel sheet's steppers one per
   line, the rows of "New road", a line's colours shown as coloured dots, long preset names broken into lines.
 
+- **The look on a phone (2.5, branch `v25-phone`)**: 2.5.0's new screens seen at 390×844 and 844×390 in English,
+  German and Arabic (CI's site of v25 26328be in headless Chromium; the review queue and the credits against the real
+  server of `server/patches` on this machine, with patches sent to it by hand): the lesson editor (list, a lesson's
+  sheet, steps, a test place and its kit), "My maps" / "New map" / "This map", the review queue (tabs, deciding with
+  a note, the report, merging) and "Map changes by players" in About, "My patches", "Things here" folding away, the
+  2+1 preset and its refusal, the bus lines (list, a line's sheet, the new line's bar), the interchange (built at the
+  A 49 over Altenbaunaer Straße).  Mended in `web/css/editor.css` ("2.5 look"): the bar's count was cut on an upright
+  phone in 19 of 28 languages ("Änderun…", "World edi…") – two lines now; buttons and fields straight in a panel
+  stood on each other (lesson, test place, bus lines), the lesson sheet's labels right under the row before; the same in "This map"; "Add"'s
+  long words ran into the next tile (German); right to left: a stepper's "+5" read "5+", the "All lessons" arrow
+  pointed the wrong way, a bus line's "take out" buttons stood in a ragged column.  Seen and left: "My maps" is only
+  in the menu's simple list (not in the default stage menu or the tile rows); a lesson's sheet is some 2000 px of
+  full-width switches; the track's "Move a point" was not reached in the browser (no tap found the track).
+
 ## 2.5.0, lane y: text shaping and right to left in the native page (branch `v25-y`)
 
 The SDL desktop and Android apps (the page painted natively since 2.4) now write Arabic, Persian and Urdu with joined
@@ -333,6 +347,25 @@ What 2.4.0's lanes left "not built" in docs/EDITOR.md, built (each "as built (2.
 
 Left: the bake of `busline` (fs_bake leaves it in the rest), the lamps in a baked tunnel, other interchange shapes,
 the Rechtsfahrgebot on a 2+1 road's passing lane in the rule monitor.
+
+## 2.6.0, lane t: Poly Haven and pictures everywhere (branch `v26-t`)
+
+Requests 5 and 6 of 2026-12-09 (docs/EDITOR.md 5.4 "As built (2.6.0, lane t)", 4.10 "the limits … are the player's").
+
+- **In:** a pasted `polyhaven.com/a/…` link (or an address of a `.glb` / `.gltf` / picture) imports and arms the
+  asset; a picture on a road's carriageway / pavements / kerbs / verges, a junction, an area's ground and paving, the
+  bare ground, a model's materials – drawn in place of the stock surface, at once, in a game played with the patch,
+  and in a bake; normal / roughness / occlusion maps drawn (models and Poly Haven textures); the limits for imported
+  files as presets and value by value, "no limit", "Reduce"; Poly Haven's categories, order, pages, resolution,
+  favourites, "in this map", "import all shown"; an HDRI as the sky while editing; traffic and people go round a
+  thing drawn with a model.
+- **Added the same day (requests 16, 17):** "Quick look" – tap one thing after another, a strip of choices at the
+  screen's edge, one tap puts it on, "the same for the street / the houses nearby / all like this"; the "Poly Haven
+  look" – one switch, the ground's materials everywhere drawn with nine Poly Haven textures fetched once and kept
+  on the device, stock per material until its texture is here.  The look covers the ground's mesh only: terrain,
+  buildings, trees, furniture stay stock; no switch in the game's own Settings screen.
+- **Not in:** the clipboard read by the game; a road's parking strip by itself; a road's picture following a changed
+  centre line; the HDRI as light; KTX; played animations; measured (not estimated) memory.
 
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 

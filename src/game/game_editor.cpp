@@ -74,6 +74,10 @@
 #include "ui/editor/rules.h"  // (lane H, N7)
 #include "ui/editor/ground.h"  // (lane B, R4)
 #include "ui/editor/assets.h"  // (lane G, B4)
+#include "ui/editor/surface.h"  // (2.6, lane t)
+#include "editor/tools/look.h"  // (2.6, lane t)
+#include "render/skinmat.h"  // (2.6, lane t)
+#include "engine/geometries.h"  // (2.6, lane t: the sky of an HDRI)
 #include "ui/editor/collision.h"
 #include "ui/editor/library.h"
 #include "ui/editor/pattern.h"
@@ -146,6 +150,9 @@ struct EditorMore {
   std::shared_ptr<ed::TerrainUi> terrain;
   /** (lane G, B4) the asset library: imported models and pictures, Poly Haven */
   std::shared_ptr<ed::AssetsUi> assets;
+  /** (2.6, lane t) a picture on any surface: the inspector's rows, the tool; the dome of an HDRI's sky */
+  std::shared_ptr<ed::SurfaceUi> surface;
+  std::shared_ptr<Mesh> skyDome;
   /** (2.4, lane t) rails, stops and lines */
   std::shared_ptr<ed::TransitUi> transit;
   std::shared_ptr<ed::BusLinesUi> buses;  // (2.5.0, lane z)
@@ -544,9 +551,64 @@ void Game::enterEditor(double x, double y, double z) {
       };
       ah.phone = [] { return plat::matchMedia("(pointer: coarse)"); };
       ah.openLink = [](const std::string& url) { plat::openTab(url); };
+      // --- 2.6 lane t --- (a picture onto a surface; an HDRI as the sky while editing; the detailed materials' default)
+      const std::weak_ptr<EditorMore> weakMore = more;
+      ah.putPicture = [weakMore](const std::string& asset) {
+        if (const std::shared_ptr<EditorMore> m = weakMore.lock(); m && m->surface) m->surface->put(asset);
+      };
+      ah.setSky = [this, weakMore](const ed::PolySky* sky) {
+        const std::shared_ptr<EditorMore> m = weakMore.lock();
+        if (!m || !app.sky.dome) return false;
+        if (m->skyDome) app.sky.dome->remove(m->skyDome);
+        m->skyDome = nullptr;
+        if (!sky) return true;
+        if (!sky->ok()) return false;
+        auto picture = std::make_shared<Texture>();
+        picture->data = sky->rgba;
+        picture->width = sky->w;
+        picture->height = sky->h;
+        picture->srgb = true;
+        picture->flipY = true;
+        picture->wrapS = Wrapping::Repeat;
+        picture->generateMipmaps = false;
+        picture->minFilter = Filter::Linear;
+        picture->needsUpdate();
+        // (a ball round the eye, inside the game's own dome and drawn right after it: seen from inside, never in anything's way)
+        auto dome = make<Mesh>(sphereGeometry(50, 48, 24), basic({.map = picture, .side = Side::Back, .depthWrite = false, .depthTest = false, .fog = false, .toneMapped = false}));
+        dome->frustumCulled = false;
+        dome->renderOrder = -999;
+        dome->name = "sky:hdri";
+        app.sky.dome->add(dome);
+        m->skyDome = dome;
+        return true;
+      };
+      skinmat::setPhone(plat::matchMedia("(pointer: coarse)"));
+      // --- lane t: end ---
       more->assets = std::make_shared<ed::AssetsUi>(std::move(ah));
+      // --- 2.6 lane t ---
+      {
+        ed::SurfaceHost sh;
+        sh.editor = editor.get();
+        sh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+        sh.redraw = [this] {
+          if (editorShell) editorShell->refresh();
+        };
+        sh.say = [this](const std::string& words) {
+          if (editorShell) editorShell->say(words);
+        };
+        sh.assets = more->assets.get();
+        sh.phone = [] { return plat::matchMedia("(pointer: coarse)"); };
+        more->surface = std::make_shared<ed::SurfaceUi>(std::move(sh));
+      }
+      // --- lane t: end ---
     }
     shell.more.push_back(ed::ShellMore{"asset", "ed.asset.title", [this] { editorShell->openPanel("assets"); }});
+    // --- 2.6 lane t (request 16): "Quick look" – tap one thing after another and give it its look; the camera stays ---
+    shell.more.push_back(ed::ShellMore{"brush", "ed.t26.dress.title", [this, more] {
+                                         more->surface->setDress(true);
+                                         if (editorShell) editorShell->openPanel("");
+                                       }});
+    // --- lane t: end ---
     shell.panels["assets"] = [more](const dom::El& into) { more->assets->panel(into); };
     // --- lane G: end ---
     shell.panels["stamps"] = [more](const dom::El& into) { more->patterns->panel(into); };
@@ -955,6 +1017,7 @@ void Game::enterEditor(double x, double y, double z) {
     // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
     shell.placeTap = [this, more](double px, double py, double pz) {
       if (more->assets->tapped(px, py, pz)) return true;  // (lane G, B4: a model put down where one taps)
+      if (more->surface->tapped(px, py, pz)) return true;  // (2.6, lane t: a picture onto what is tapped)
       // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's.
       //  2.3.0: one chain – the merges of lanes B and C had put a return of their own above this, so it never ran)
       if (!more->coll->tool.empty()) return more->coll->tapped(px, py, pz);
@@ -973,6 +1036,7 @@ void Game::enterEditor(double x, double y, double z) {
       if (more->aerial) more->aerial->toolBar(into);
       more->coll->toolBar(into);  // (lane F)
       more->assets->toolBar(into);  // (lane G, B4)
+      more->surface->toolBar(into);  // (2.6, lane t)
       more->transit->toolBar(into);  // (2.4, lane t)
       more->buses->toolBar(into);  // (2.5.0, lane z)
       more->lessons->toolBar(into);  // (2.5, G1)
@@ -1009,6 +1073,7 @@ void Game::enterEditor(double x, double y, double z) {
       // (lane F: its collision; the cross-section of this road onto the others selected)
       more->coll->extra(into, thing);
       more->assets->extra(into, thing);  // (lane G, B4: its model, its size; a building's pictures)
+      more->surface->extra(into, thing);  // (2.6, lane t: a picture on its surfaces)
       more->patterns->roadExtra(into, thing);
       more->findings->inspector(into, thing);  // (lane D, R6: its findings and their fixes)
       more->transit->roadExtra(into, thing);  // (2.4, lane t: the track that runs in it)
@@ -1171,6 +1236,14 @@ void Game::leaveEditor(const std::string& saved) {
     if (more->data->drawing) more->data->cancelRoute();
     if (more->aerial) more->aerial->close();
     if (more->assets) more->assets->cancel();  // (lane G, B4)
+    if (more->surface) more->surface->cancel();  // (2.6, lane t)
+    if (more->surface) more->surface->dress = false;
+    // (2.6, lane t: an HDRI was the sky of the editing session only – the game's own sky again)
+    if (more->skyDome) {
+      if (app.sky.dome) app.sky.dome->remove(more->skyDome);
+      more->skyDome = nullptr;
+      if (more->assets) more->assets->skyName.clear();
+    }
     if (more->lessons && !more->lessons->tool.empty()) more->lessons->cancel();  // (2.5, G1)
   }
   if (editorNotes && editorNotes->measuring) editorNotes->endMeasure();
@@ -1273,6 +1346,22 @@ void Game::editorFrame() {
       traffic->crowd->target = crowdTarget(settings.traffic * fewer * people, settings.quality);
     }
   }
+  // --- 2.6 lane t --- (the pictures the patches' areas put on the ground's surfaces, whenever the patches changed:
+  // in the editor and in a game played with them – render/tiles.h setSurfaces)
+  // (… and under them the Poly Haven look: the ground's stock materials drawn with its textures, where they are here)
+  if (app.tiles && app.patches) {
+    const uint64_t now = app.patches->version * 1000003ull + patch::Assets::get().version;
+    if (app.tiles->surfacesOf != now) {
+      app.tiles->surfacesOf = now;
+      std::vector<patch::SurfacePicture> pictures = ed::lookPictures();
+      for (patch::SurfacePicture& s : patch::surfacePictures(*app.patches)) pictures.push_back(std::move(s));
+      // (the assets' version goes up for many reasons – a small picture made, a licence changed: only another list is news)
+      const auto same = [](const patch::SurfacePicture& a, const patch::SurfacePicture& b) { return a.id == b.id && a.asset == b.asset && a.m == b.m && a.r == b.r && a.mats == b.mats && a.terrain == b.terrain && a.everywhere == b.everywhere && a.ring == b.ring && a.along == b.along; };
+      const std::vector<patch::SurfacePicture>& had = app.tiles->surfaces();
+      if (pictures.size() != had.size() || !std::equal(pictures.begin(), pictures.end(), had.begin(), same)) app.tiles->setSurfaces(std::move(pictures));
+    }
+  }
+  // --- lane t: end ---
   if (state == "edit" && editorRun && signals) {
     signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
     signals->update(dt);

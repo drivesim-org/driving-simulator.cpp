@@ -5,7 +5,11 @@
  * own: render/tiles.cpp is built with less optimisation in the browser build – CMakeLists.txt.)
  */
 #include <algorithm>
+#include <cmath>
+#include <initializer_list>
+#include <map>
 
+#include "core/geom.h"
 #include "render/assetmodels.h"
 #include "render/coveredge.h"
 #include "render/facadedetail.h"
@@ -222,8 +226,14 @@ size_t TileManager::maskFaces(const std::string& key, const std::string& layer, 
   }
   // --- lane x: end ---
   if (layer == "fdet") return maskDetail(tile, gone);  // (N6: the tile's own facade details)
+  // (2.6, lane t: the pictures on the ground are taken out of what this mask leaves – first the ground as it was)
+  const bool pictures = layer == "ground";
+  if (pictures) unsurface(tile);
   const std::shared_ptr<Mesh> mesh = ownMesh(tile, layer);
-  if (!mesh) return 0;
+  if (!mesh) {
+    if (pictures) surface(tile);
+    return 0;
+  }
   BufferGeometry& g = *mesh->geometry;
   // the whole index back first
   auto full = std::find_if(tile.fullIndex.begin(), tile.fullIndex.end(), [&](const auto& e) { return e.first == layer; });
@@ -250,7 +260,9 @@ size_t TileManager::maskFaces(const std::string& key, const std::string& layer, 
   // (those of tiles no longer loaded go now and then)
   if (lastMask_.size() > 64)
     for (auto e = lastMask_.begin(); e != lastMask_.end();) e = tiles.count(e->first.substr(0, e->first.find('\n'))) ? std::next(e) : lastMask_.erase(e);
-  return taken + maskAlsoOver(tile, layer, g, whole, kept);
+  const size_t out = taken + maskAlsoOver(tile, layer, g, whole, kept);
+  if (pictures) surface(tile);  // (2.6, lane t)
+  return out;
 }
 
 // (2.4, lane t) the second mask over what the last `mask` left (or the whole index)
@@ -280,8 +292,12 @@ void TileManager::remask(const std::string& key, const std::string& layer) {
   const auto it = tiles.find(key);
   if (it == tiles.end()) return;
   LoadedTile& tile = *it->second;
+  if (layer == "ground") unsurface(tile);  // (2.6, lane t)
   const std::shared_ptr<Mesh> mesh = ownMesh(tile, layer);
-  if (!mesh) return;
+  if (!mesh) {
+    if (layer == "ground") surface(tile);
+    return;
+  }
   BufferGeometry& g = *mesh->geometry;
   auto full = std::find_if(tile.fullIndex.begin(), tile.fullIndex.end(), [&](const auto& e) { return e.first == layer; });
   const AttrPtr whole = full != tile.fullIndex.end() ? full->second : g.index;
@@ -289,12 +305,15 @@ void TileManager::remask(const std::string& key, const std::string& layer) {
   const auto had = lastMask_.find(key + "\n" + layer);
   const AttrPtr left = had != lastMask_.end() && had->second.first == whole ? had->second.second : whole;
   maskAlsoOver(tile, layer, g, whole, left);
+  if (layer == "ground") surface(tile);  // (2.6, lane t)
 }
 
 bool TileManager::overlay(const std::string& key, const std::string& layer, const std::vector<double>& pos, const std::vector<uint32_t>& idx, const std::vector<double>& a8) {
   const auto it = tiles.find(key);
   if (it == tiles.end()) return false;
   LoadedTile& tile = *it->second;
+  // (2.6, lane t: the ground made anew comes or goes – the pictures on it are taken out of the new one)
+  if (layer == "ground") unsurface(tile);
   const auto had = std::find_if(tile.overlays.begin(), tile.overlays.end(), [&](const auto& e) { return e.first == layer; });
   if (had != tile.overlays.end()) {
     // (one of the tile's own parts goes: what the listeners hung behind them moves up)
@@ -304,7 +323,10 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
     if (had->second->geometry) had->second->geometry->dispose();
     tile.overlays.erase(had);
   }
-  if (idx.empty() || pos.empty()) return true;
+  if (idx.empty() || pos.empty()) {
+    if (layer == "ground") surface(tile);
+    return true;
+  }
   // (lane B, B1: buildings made anew – "bldg": eight numbers per corner in `a8`: style, r, g, b, then u, v, the wall's
   // length and its height in metres – the facades' numbers, editor/tools/building.h)
   // (… and "fdet": the details of their facades – windows, doors, steps, balconies – r, g, b per corner, in the material
@@ -312,8 +334,12 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   // (lane B, R4: "pmark" – the paint of parking areas, beside the roads' own: editor/tools/parking.h)
   // (B4: "skin:<asset>" – an imported picture on the walls and roofs of buildings made anew: u, v per corner in `a8`,
   // editor/tools/building.cpp overlayRemade; its material is the picture's – render/assetmodels.h)
+  // (2.6, lane t: "skin:<asset>#s" – a picture on the ground's surfaces, `surface` below: a mesh "skin:<asset>" like the
+  // buildings', beside theirs – the bake writes both into the tile's `skin_*`)
   const bool skin = layer.rfind("skin:", 0) == 0;
-  const MaterialPtr mat = skin ? AssetModels::get().skin(layer.substr(5)) : layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" || layer == "rails" /* 2.4, lane t: tracks drawn anew */ ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? detailMat_ : layer == "glow" /* 2.5.0, lane z: a tunnel's lamps */ ? glowMat_ : nullptr;
+  const bool onGround = skin && layer.size() > 7 && layer.compare(layer.size() - 2, 2, "#s") == 0;
+  const std::string skinId = skin ? layer.substr(5, layer.size() - 5 - (onGround ? 2 : 0)) : std::string();
+  const MaterialPtr mat = skin ? AssetModels::get().skin(skinId) : layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" || layer == "rails" /* 2.4, lane t: tracks drawn anew */ ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? detailMat_ : layer == "glow" /* 2.5.0, lane z: a tunnel's lamps */ ? glowMat_ : nullptr;
   if (!mat) return false;
   const TileHeader& h = tile.header;
   // (as the tile's own meshes: whole numbers round the tile's middle – tilefmt.h POS_XZ_SCALE, POS_Y_SCALE)
@@ -357,8 +383,8 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   m->scale.set(POS_XZ_SCALE, POS_Y_SCALE, POS_XZ_SCALE);
   m->updateMatrix();
   m->matrixAutoUpdate = false;
-  m->name = layer;
-  if (layer == "ground") m->receiveShadow = true;
+  m->name = onGround ? "skin:" + skinId : layer;
+  if (layer == "ground" || onGround) m->receiveShadow = true;
   else if (layer == "mark" || layer == "pmark") m->renderOrder = 1;
   else m->castShadow = m->receiveShadow = true;
   // among the tile's own parts (behind them hangs what the listeners put there – retile takes that away)
@@ -369,7 +395,260 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
     tile.ownParts++;
   }
   tile.overlays.emplace_back(layer, m);
+  if (layer == "ground") surface(tile);  // (2.6, lane t)
   return true;
 }
+
+// --- 2.6 lane t: pictures on the ground's surfaces ---------------------------------------------------------------
+
+namespace {
+
+/** a polygon (x, z, …) cut to the half-plane `keep(x, z) >= 0` of a line across one axis (Sutherland–Hodgman) */
+std::vector<double> clipAxis(const std::vector<double>& poly, bool xAxis, double at, bool above) {
+  std::vector<double> out;
+  const size_t n = poly.size() / 2;
+  const auto side = [&](size_t i) {
+    const double v = xAxis ? poly[i * 2] : poly[i * 2 + 1];
+    return above ? v - at : at - v;
+  };
+  for (size_t i = 0; i < n; i++) {
+    const size_t j = (i + 1) % n;
+    const double a = side(i), b = side(j);
+    if (a >= 0) out.insert(out.end(), {poly[i * 2], poly[i * 2 + 1]});
+    if ((a >= 0) != (b >= 0)) {
+      const double t = a / (a - b);
+      out.insert(out.end(), {poly[i * 2] + (poly[j * 2] - poly[i * 2]) * t, poly[i * 2 + 1] + (poly[j * 2 + 1] - poly[i * 2 + 1]) * t});
+    }
+  }
+  return out;
+}
+
+/** what the pictures of a tile are drawn from, by their assets */
+struct SkinOut {
+  std::vector<double> pos, uv;
+  std::vector<uint32_t> idx;
+};
+
+/** where a place lies in a picture: u, v in pictures */
+struct SurfaceUv {
+  const patch::SurfacePicture& s;
+  Polyline3 line;
+  double c = 1, sn = 0;
+  /** where u, v are 0 (a picture without an outline: a whole number of pictures from the map's origin, near the tile – small numbers, and the same picture across the tiles' rims) */
+  double ox = 0, oz = 0;
+  SurfaceUv(const patch::SurfacePicture& picture, double nearX, double nearZ) : s(picture) {
+    const double m = s.m > 0 ? s.m : 3;
+    if (s.ring.size() >= 2) {
+      ox = s.ring[0];
+      oz = s.ring[1];
+    } else {
+      ox = std::floor(nearX / m) * m;
+      oz = std::floor(nearZ / m) * m;
+    }
+    c = std::cos(s.r);
+    sn = std::sin(s.r);
+    if (s.along.size() >= 4) {
+      std::vector<double> pts;
+      for (size_t i = 0; i + 1 < s.along.size(); i += 2) pts.insert(pts.end(), {s.along[i], 0.0, s.along[i + 1]});
+      line = makePolyline(std::move(pts));
+    }
+  }
+  void at(double x, double z, double& u, double& v) const {
+    double a, b;
+    if (line.pts.size() >= 6 && line.len > 0) {
+      // (along the line: v its station, u how far to its left)
+      PolyProjection p;
+      projectOnPolyline(line, x, z, p);
+      a = p.off;
+      b = p.s;
+    } else {
+      a = x - ox;
+      b = z - oz;
+    }
+    const double m = s.m > 0 ? s.m : 3;
+    u = (a * c + b * sn) / m;
+    v = (-a * sn + b * c) / m;
+  }
+};
+
+}  // namespace
+
+void TileManager::setSurfaces(std::vector<patch::SurfacePicture> list) {
+  if (!surfaceListens_) {
+    surfaceListens_ = true;
+    // (a tile that comes, or whose lists were made anew: its ground as the pictures have it)
+    onTile([this](LoadedTile& t, bool loaded) {
+      if (!loaded || !tiles.count(t.key)) return;
+      unsurface(t);
+      surface(t);
+    });
+  }
+  const std::vector<patch::SurfacePicture> old = std::move(surfaces_);
+  surfaces_ = std::move(list);
+  // (the states of tiles no longer loaded go now and then)
+  if (surfaced_.size() > 64)
+    for (auto e = surfaced_.begin(); e != surfaced_.end();) e = tiles.count(e->first) ? std::next(e) : surfaced_.erase(e);
+  for (auto& [key, tile] : tiles) {
+    const TileHeader& h = tile->header;
+    const double x0 = h.cx - h.size / 2, z0 = h.cz - h.size / 2, x1 = h.cx + h.size / 2, z1 = h.cz + h.size / 2;
+    bool touched = surfaced_.count(key) > 0;
+    for (const std::vector<patch::SurfacePicture>* l : std::initializer_list<const std::vector<patch::SurfacePicture>*>{&old, &surfaces_})
+      for (const patch::SurfacePicture& s : *l) touched = touched || s.everywhere || !(s.x1 < x0 || s.x0 > x1 || s.z1 < z0 || s.z0 > z1);
+    if (!touched) continue;
+    unsurface(*tile);
+    surface(*tile);
+  }
+}
+
+size_t TileManager::surfaced(const std::string& key) const {
+  const auto it = surfaced_.find(key);
+  return it == surfaced_.end() ? 0 : it->second.triangles;
+}
+
+void TileManager::unsurface(LoadedTile& tile) {
+  const auto it = surfaced_.find(tile.key);
+  if (it != surfaced_.end()) {
+    for (const auto& [weak, before] : it->second.before)
+      if (const std::shared_ptr<Mesh> m = weak.lock(); m && m->geometry) m->geometry->setIndex(before);
+    if (it->second.addedFull) {
+      const auto full = std::find_if(tile.fullIndex.begin(), tile.fullIndex.end(), [](const auto& e) { return e.first == "ground"; });
+      if (full != tile.fullIndex.end()) tile.fullIndex.erase(full);
+    }
+    surfaced_.erase(it);
+  }
+  std::vector<std::string> mine;
+  for (const auto& o : tile.overlays)
+    if (o.first.rfind("skin:", 0) == 0 && o.first.size() > 7 && o.first.compare(o.first.size() - 2, 2, "#s") == 0) mine.push_back(o.first);
+  static const std::vector<double> none;
+  static const std::vector<uint32_t> noIdx;
+  for (const std::string& layer : mine) overlay(tile.key, layer, none, noIdx, none);
+}
+
+void TileManager::surface(LoadedTile& tile) {
+  if (surfaces_.empty()) return;
+  const TileHeader& h = tile.header;
+  const double tx0 = h.cx - h.size / 2, tz0 = h.cz - h.size / 2, tx1 = h.cx + h.size / 2, tz1 = h.cz + h.size / 2;
+  std::vector<SurfaceUv> here;
+  for (const patch::SurfacePicture& s : surfaces_)
+    if (!s.asset.empty() && (s.everywhere || (s.ring.size() >= 6 && !(s.x1 < tx0 || s.x0 > tx1 || s.z1 < tz0 || s.z0 > tz1)))) here.emplace_back(s, tx0, tz0);
+  if (here.empty()) return;
+  std::map<std::string, SkinOut> out;
+  Surfaced state;
+  std::shared_ptr<Mesh> own = ownMesh(tile, "ground");
+  // the ground's meshes: the tile's own and the one made anew – each triangle to the last picture that takes it
+  const auto take = [&](const std::shared_ptr<Mesh>& mesh) {
+    if (!mesh || !mesh->geometry || !mesh->geometry->index || !mesh->geometry->position()) return;
+    BufferGeometry& g = *mesh->geometry;
+    const BufferAttribute& position = *g.position();
+    const BufferAttribute& index = *g.index;
+    const AttrPtr amat = g.getAttribute("amat");
+    const size_t n = index.length() / 3;
+    std::vector<uint32_t> kept;
+    kept.reserve(n * 3);
+    // (per picture: a corner of this mesh → its corner among the picture's)
+    std::vector<std::unordered_map<uint32_t, uint32_t>> corner(here.size());
+    size_t taken = 0;
+    for (size_t t = 0; t < n; t++) {
+      const uint32_t v[3] = {static_cast<uint32_t>(index.at(t * 3)), static_cast<uint32_t>(index.at(t * 3 + 1)), static_cast<uint32_t>(index.at(t * 3 + 2))};
+      double wx[3], wy[3], wz[3];
+      for (size_t k = 0; k < 3; k++) {
+        wx[k] = h.cx + position.at(v[k] * 3) * POS_XZ_SCALE;
+        wy[k] = h.yBase + position.at(v[k] * 3 + 1) * POS_Y_SCALE;
+        wz[k] = h.cz + position.at(v[k] * 3 + 2) * POS_XZ_SCALE;
+      }
+      const double mx = (wx[0] + wx[1] + wx[2]) / 3, mz = (wz[0] + wz[1] + wz[2]) / 3;
+      const int mat = amat && v[0] < amat->length() ? static_cast<int>(amat->at(v[0])) : -1;
+      size_t which = here.size();
+      for (size_t k = here.size(); k-- > 0;) {
+        const patch::SurfacePicture& s = here[k].s;
+        if (s.mats == 0 || (!s.everywhere && (mx < s.x0 || mx > s.x1 || mz < s.z0 || mz > s.z1))) continue;
+        if (s.mats != 0xffffffffu && (mat < 0 || mat > 31 || !((s.mats >> mat) & 1u))) continue;
+        if (!s.everywhere && !pointInRing(mx, mz, s.ring)) continue;
+        which = k;
+        break;
+      }
+      if (which == here.size()) {
+        kept.insert(kept.end(), {v[0], v[1], v[2]});
+        continue;
+      }
+      taken++;
+      SkinOut& o = out[here[which].s.asset];
+      for (size_t k = 0; k < 3; k++) {
+        const auto [at, fresh] = corner[which].emplace(v[k], static_cast<uint32_t>(o.pos.size() / 3));
+        if (fresh) {
+          o.pos.insert(o.pos.end(), {wx[k], wy[k], wz[k]});
+          double u, w;
+          here[which].at(wx[k], wz[k], u, w);
+          o.uv.insert(o.uv.end(), {u, w});
+        }
+        o.idx.push_back(at->second);
+      }
+    }
+    if (taken == 0) return;
+    state.before.emplace_back(mesh, g.index);
+    state.triangles += taken;
+    if (index.type == AttrType::U16) g.setIndex(std::make_shared<BufferAttribute>(std::vector<uint16_t>(kept.begin(), kept.end()), 1));
+    else g.setIndex(std::make_shared<BufferAttribute>(std::move(kept), 1));
+    // (the tile's own mesh drawn without some of its triangles: its whole index is kept, as a mask keeps it – the
+    //  bake then writes the index as drawn)
+    if (mesh == own && std::none_of(tile.fullIndex.begin(), tile.fullIndex.end(), [](const auto& e) { return e.first == "ground"; })) {
+      tile.fullIndex.emplace_back("ground", state.before.back().second);
+      state.addedFull = true;
+    }
+  };
+  take(own);
+  for (const auto& o : tile.overlays)
+    if (o.first == "ground") take(o.second);
+  // the terrain inside an outline: a mesh of the picture laid on it, cut to the outline cell by cell
+  for (const SurfaceUv& p : here) {
+    const patch::SurfacePicture& s = p.s;
+    if (!s.terrain || s.everywhere) continue;
+    const double x0 = std::max(tx0, s.x0), z0 = std::max(tz0, s.z0), x1 = std::min(tx1, s.x1), z1 = std::min(tz1, s.z1);
+    if (!(x1 > x0) || !(z1 > z0)) continue;
+    double step = 2;
+    while ((x1 - x0) * (z1 - z0) / (step * step) > 20000) step *= 2;
+    SkinOut& o = out[s.asset];
+    for (double cz = std::floor(z0 / step) * step; cz < z1; cz += step)
+      for (double cx = std::floor(x0 / step) * step; cx < x1; cx += step) {
+        // (a cell belongs to the tile its middle lies in: the neighbours' meshes meet without lying twice)
+        const double ax = std::max(cx, tx0), bx = std::min(cx + step, tx1), az = std::max(cz, tz0), bz = std::min(cz + step, tz1);
+        if (!(bx > ax) || !(bz > az)) continue;
+        std::vector<double> poly = clipAxis(s.ring, true, ax, true);
+        poly = clipAxis(poly, true, bx, false);
+        poly = clipAxis(poly, false, az, true);
+        poly = clipAxis(poly, false, bz, false);
+        const size_t n = poly.size() / 2;
+        if (n < 3) continue;
+        const uint32_t first = static_cast<uint32_t>(o.pos.size() / 3);
+        bool whole = true;
+        std::vector<double> ys(n);
+        for (size_t i = 0; i < n && whole; i++) {
+          // (asked a hair inside the tile: a place on its rim is the neighbour's, which need not be here)
+          ys[i] = heightAt(std::clamp(poly[i * 2], tx0 + 0.01, tx1 - 0.01), std::clamp(poly[i * 2 + 1], tz0 + 0.01, tz1 - 0.01));
+          whole = ys[i] == ys[i];
+        }
+        if (!whole) continue;
+        for (size_t i = 0; i < n; i++) {
+          o.pos.insert(o.pos.end(), {poly[i * 2], ys[i] + 0.04, poly[i * 2 + 1]});
+          double u, w;
+          p.at(poly[i * 2], poly[i * 2 + 1], u, w);
+          o.uv.insert(o.uv.end(), {u, w});
+        }
+        for (size_t i = 1; i + 1 < n; i++) {
+          const double area2 = (poly[i * 2] - poly[0]) * (poly[(i + 1) * 2 + 1] - poly[1]) - (poly[(i + 1) * 2] - poly[0]) * (poly[i * 2 + 1] - poly[1]);
+          if (std::abs(area2) < 1e-6) continue;
+          // (seen from above: the triangle's front is its upper side)
+          const uint32_t b = first + static_cast<uint32_t>(area2 < 0 ? i : i + 1), c = first + static_cast<uint32_t>(area2 < 0 ? i + 1 : i);
+          o.idx.insert(o.idx.end(), {first, b, c});
+          state.triangles++;
+        }
+      }
+  }
+  for (const auto& [asset, o] : out)
+    if (!o.idx.empty()) overlay(tile.key, "skin:" + asset + "#s", o.pos, o.idx, o.uv);
+  if (state.triangles > 0 || !state.before.empty()) surfaced_[tile.key] = std::move(state);
+}
+
+// --- lane t: end ---
 
 }  // namespace fs
