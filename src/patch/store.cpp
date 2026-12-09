@@ -23,6 +23,8 @@ PatchStore::PatchStore(bool load) {
     p.on = !e.at("on").isBool() || e.at("on").boolean;
     p.sent = e.at("sent").isBool() && e.at("sent").boolean;
     p.state = e.at("state").asStr();
+    p.note = e.at("note").asStr();
+    p.review = e.at("review").isBool() && e.at("review").boolean;
     list.push_back(std::move(p));
   }
 }
@@ -39,6 +41,8 @@ bool PatchStore::saveList() const {
     e.set("on", Json(p.on));
     if (p.sent) e.set("sent", Json(true));
     if (!p.state.empty()) e.set("state", Json(p.state));
+    if (!p.note.empty()) e.set("note", Json(p.note));
+    if (p.review) e.set("review", Json(true));
     a.push(std::move(e));
   }
   return plat::localStorage().setItem(STORE_LIST_KEY, a.stringify());
@@ -65,6 +69,8 @@ bool PatchStore::put(const PatchDoc& doc, const std::string& region) {
     if (same) {
       p.sent = old.sent;
       p.state = old.state;
+      p.note = old.note;
+      p.review = old.review;
     }
     old = p;
     have = true;
@@ -110,11 +116,21 @@ bool PatchStore::rename(const std::string& id, const std::string& title) {
   return put(*doc, std::string(have->region));
 }
 
-bool PatchStore::markSent(const std::string& id, const std::string& state) {
+bool PatchStore::markSent(const std::string& id, const std::string& state, const std::string* note) {
   for (StoredPatch& p : list) {
     if (p.id != id) continue;
     p.sent = true;
     p.state = state;
+    if (note) p.note = *note;
+    return saveList();
+  }
+  return false;
+}
+
+bool PatchStore::markReview(const std::string& id) {
+  for (StoredPatch& p : list) {
+    if (p.id != id) continue;
+    p.review = true;
     return saveList();
   }
   return false;

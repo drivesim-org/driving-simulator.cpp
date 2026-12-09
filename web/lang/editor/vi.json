@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} bản vá giờ là một: {title}",
   "ed.pm.mergeFailed": "Không thể gộp các bản vá này",
   "ed.pm.appliedHint": "Bản vá này hiện đã là một phần của bản đồ. Bạn có thể xóa bản sao của mình.",
+  "ed.pm.review": "từ hàng chờ duyệt",
+  "ed.pm.note": "Ghi chú của máy chủ: {note}",
   "ed.aerial.elsewhere": "Địa điểm này ở nơi khác:",
   "ed.hidden": "Đang ẩn",
   "ed.hidden.none": "Không có gì đang ẩn.",

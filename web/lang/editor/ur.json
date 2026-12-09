@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} پیچ اب ایک ہیں: {title}",
   "ed.pm.mergeFailed": "یہ پیچ ملائے نہ جا سکے",
   "ed.pm.appliedHint": "یہ پیچ اب نقشے کا حصہ ہے۔ آپ اپنی نقل حذف کر سکتے ہیں۔",
+  "ed.pm.review": "جائزے کی قطار سے",
+  "ed.pm.note": "سرور کا نوٹ: {note}",
   "ed.aerial.elsewhere": "یہ جگہ دوسری جگہوں پر:",
   "ed.hidden": "چھپی ہوئی چیزیں",
   "ed.hidden.none": "کچھ بھی چھپا ہوا نہیں ہے۔",

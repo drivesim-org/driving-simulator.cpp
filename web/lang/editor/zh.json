@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} 个补丁现已合为一个：{title}",
   "ed.pm.mergeFailed": "无法合并这些补丁",
   "ed.pm.appliedHint": "此补丁现已成为地图的一部分。您可以删除自己的副本。",
+  "ed.pm.review": "来自审核队列",
+  "ed.pm.note": "服务器的备注：{note}",
   "ed.aerial.elsewhere": "在别处查看此地点：",
   "ed.hidden": "已隐藏",
   "ed.hidden.none": "没有隐藏的东西。",

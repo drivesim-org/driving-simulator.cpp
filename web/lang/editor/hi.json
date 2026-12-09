@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} पैच अब एक हैं: {title}",
   "ed.pm.mergeFailed": "ये पैच मिलाए नहीं जा सके",
   "ed.pm.appliedHint": "यह पैच अब नक्शे का हिस्सा है। आप अपनी प्रति हटा सकते हैं।",
+  "ed.pm.review": "समीक्षा कतार से",
+  "ed.pm.note": "सर्वर की टिप्पणी: {note}",
   "ed.aerial.elsewhere": "यह जगह अन्य स्थानों पर:",
   "ed.hidden": "छिपी चीज़ें",
   "ed.hidden.none": "कुछ भी छिपा नहीं है।",

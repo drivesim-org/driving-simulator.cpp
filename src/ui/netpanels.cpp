@@ -2,6 +2,7 @@
 // Origin: src/ui/netpanels.ts @ v1.7.7
 #include "ui/netpanels.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -19,6 +20,7 @@
 #include "ui/closex.h"
 #include "ui/hud_parts.h"
 #include "ui/photoviewer.h"  // 2.4 (lane p)
+#include "ui/patchqueue.h"  // G4 (2.5)
 #include "geo/utm.h"
 #include "net/images.h"
 
@@ -615,6 +617,16 @@ void drawAdmin(const AdminP& st) {
     }
   }
   p.append(list);
+  // --- G4 (2.5): the patches players sent with the world editor – the review queue (ui/patchqueue.h) ---
+  if (c.info && std::find(c.info->capabilities.begin(), c.info->capabilities.end(), "patches") != c.info->capabilities.end()) {
+    p.append(el("h2", "", on.t("net.pq.title")));
+    p.append(el("p", "note", on.t("net.pq.intro")));
+    p.append(button(on.t("net.pq.open"), [st] {
+      Online* o = st->on;
+      showPatchQueue(*o, [st] { loadAdmin(st).detach(); });
+    }, "btn pq-open"));
+  }
+  // --- end G4 ---
   // the sessions running
   if (!st->sessions.empty()) {
     p.append(el("h2", "", on.t("net.adminSessions")));

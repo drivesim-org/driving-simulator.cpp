@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} patch sono ora una sola: {title}",
   "ed.pm.mergeFailed": "Non è stato possibile unire queste patch",
   "ed.pm.appliedHint": "Questa patch fa ora parte della mappa. Puoi eliminare la tua copia.",
+  "ed.pm.review": "dalla coda di revisione",
+  "ed.pm.note": "Nota del server: {note}",
   "ed.aerial.elsewhere": "Questo luogo altrove:",
   "ed.hidden": "Nascosti",
   "ed.hidden.none": "Niente è nascosto.",

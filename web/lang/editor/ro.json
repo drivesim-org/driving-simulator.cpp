@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} patch-uri sunt acum unul: {title}",
   "ed.pm.mergeFailed": "Aceste patch-uri nu au putut fi unite",
   "ed.pm.appliedHint": "Acest patch face acum parte din hartă. Îți poți șterge copia.",
+  "ed.pm.review": "din coada de verificare",
+  "ed.pm.note": "Nota serverului: {note}",
   "ed.aerial.elsewhere": "Acest loc în altă parte:",
   "ed.hidden": "Ascunse",
   "ed.hidden.none": "Nimic nu este ascuns.",

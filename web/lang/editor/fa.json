@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} وصله اکنون یکی شد: {title}",
   "ed.pm.mergeFailed": "این وصله‌ها ادغام نشدند",
   "ed.pm.appliedHint": "این وصله اکنون بخشی از نقشه است. می‌توانید نسخهٔ خود را پاک کنید.",
+  "ed.pm.review": "از صف بررسی",
+  "ed.pm.note": "یادداشت سرور: {note}",
   "ed.aerial.elsewhere": "این مکان در جای دیگر:",
   "ed.hidden": "پنهان‌شده‌ها",
   "ed.hidden.none": "چیزی پنهان نیست.",

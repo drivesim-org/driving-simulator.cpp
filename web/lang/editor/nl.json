@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} patches zijn nu één: {title}",
   "ed.pm.mergeFailed": "Deze patches konden niet worden samengevoegd",
   "ed.pm.appliedHint": "Deze patch maakt nu deel uit van de kaart. Je kunt je kopie verwijderen.",
+  "ed.pm.review": "uit de beoordelingswachtrij",
+  "ed.pm.note": "Notitie van de server: {note}",
   "ed.aerial.elsewhere": "Deze plek elders:",
   "ed.hidden": "Verborgen",
   "ed.hidden.none": "Er is niets verborgen.",

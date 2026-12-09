@@ -15,6 +15,8 @@
  * player plays on the world as they changed it.
  */
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <memory>
 #include <string>
 
@@ -907,6 +909,51 @@ void Game::enterEditor(double x, double y, double z) {
   hud->setHudVisible(false);
   editorShell->open(x, y, z);
 }
+
+// --- G4 (2.5): the review queue's "Look on the map" ---
+std::string Game::reviewPatch(const std::string& region, const Bytes& file, bool hasBox, double x, double z) {
+  if (!app.tiles || !app.map || state == "menu" || state == "loading") return "net.pq.lookNoMap";
+  if (region != app.regionId) return "net.pq.lookOtherMap";
+  patch::PatchDoc peek;
+  if (!patch::readPatch(file, peek)) return "net.pq.notPatch";
+  if (!settings.editor) return "net.pq.lookNotNow";
+  // (from the pause menu, where the settings and so the admin's panels are: the drive goes on first)
+  if (state == "pause") resume();
+  if (state != "edit") {
+    if (!canEdit()) return "net.pq.lookNotNow";
+    // (a patch without a box: where the player is)
+    const std::array<double, 2> at = hasBox ? std::array<double, 2>{x, z} : std::array<double, 2>{mpos[0], mpos[2]};
+    const double y = app.tiles->heightAt(at[0], at[1]);
+    enterEditor(at[0], std::isfinite(y) ? y : mpos[1], at[1]);
+  } else if (hasBox && editorShell) {
+    editorShell->lookAt(x, z);
+  }
+  if (!editor || !patchStore) return "net.pq.lookNotNow";
+  // (the admin's own patch of that id is not replaced by the queue's copy: it is looked at as it is)
+  const patch::StoredPatch* have = patchStore->byId(peek.id);
+  std::string id = peek.id;
+  if (!have || have->review) {
+    std::string why;
+    id = editor->importPatch(file, &why);
+    if (id.empty()) {
+      plat::warn("[review] " + peek.id + " could not be looked at: " + why);
+      return "net.pq.lookFailed";
+    }
+    patchStore->markReview(id);
+  }
+  // (the patch manager with the applier's report of this patch on this map)
+  if (editorPatches) editorPatches->openOn(id);
+  return "";
+}
+
+void Game::reviewDone(const std::string& id) {
+  const patch::StoredPatch* have = patchStore ? patchStore->byId(id) : nullptr;
+  if (!have || !have->review) return;
+  if (editor) editor->deletePatch(id);
+  else patchStore->remove(id);
+  if (editorPatches && editorPatches->shown()) editorPatches->draw();
+}
+// --- end G4 ---
 
 void Game::leaveEditor(const std::string& saved) {
   if (state != "edit") return;

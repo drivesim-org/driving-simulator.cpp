@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} patch kini menjadi satu: {title}",
   "ed.pm.mergeFailed": "Patch-patch ini tidak dapat digabungkan",
   "ed.pm.appliedHint": "Patch ini sekarang menjadi bagian dari peta. Anda boleh menghapus salinan Anda.",
+  "ed.pm.review": "dari antrean tinjauan",
+  "ed.pm.note": "Catatan server: {note}",
   "ed.aerial.elsewhere": "Tempat ini di situs lain:",
   "ed.hidden": "Disembunyikan",
   "ed.hidden.none": "Tidak ada yang disembunyikan.",

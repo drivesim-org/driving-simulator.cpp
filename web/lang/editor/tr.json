@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} yama artık tek yama: {title}",
   "ed.pm.mergeFailed": "Bu yamalar birleştirilemedi",
   "ed.pm.appliedHint": "Bu yama artık haritanın bir parçası. Kendi kopyanızı silebilirsiniz.",
+  "ed.pm.review": "inceleme kuyruğundan",
+  "ed.pm.note": "Sunucunun notu: {note}",
   "ed.aerial.elsewhere": "Bu yer başka yerde:",
   "ed.hidden": "Gizlenenler",
   "ed.hidden.none": "Gizlenen bir şey yok.",

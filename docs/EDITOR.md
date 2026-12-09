@@ -635,7 +635,7 @@ that player only, switched by the setting "Use my edits when I play" (on).
   | `GET /api/v1/patches?region=&state=new\|accepted\|rejected\|applied&bbox=&limit=` | admin | list, newest first, with `total` |
   | `GET /api/v1/patches/<id>` · `/file` · `/report?map=<generated>` | admin (owner: own) | meta · bytes · the applier's report stored by the CLI |
   | `PATCH /api/v1/patches/<id>` `{"state", "note"}` · `DELETE` | admin | review |
-  | `GET /api/v1/patches/applied?region=` | anyone | ids, titles, authors of accepted patches (for credits and for the game to mark "applied – you may delete your copy") |
+  | `GET /api/v1/patches/applied?region=` | anyone | ids, titles, authors (and, since G4, `accountName`) of applied patches (for credits and for the game to mark "applied – you may delete your copy") |
 
   Limits (in `info.limits`): `patchBytes` 33 554 432 (32 MB), `patchOps` 50 000, per hour and account or IP
   `FAHRSIM_PATCHES_PER_HOUR` (default 20), total store `FAHRSIM_PATCH_STORE_BYTES` (default 5 GB → 503
@@ -655,8 +655,35 @@ that player only, switched by the setting "Use my edits when I play" (on).
   `/patches/applied` lists the patches in state `applied`. The game reads the states of its sent patches – with an
   account `?mine=1`, and `/patches/applied` without one – whenever the editor or the patch manager is opened
   (`patch::refreshPatchStates`; nothing is asked while no patch was sent): a card says "waiting for review" /
-  "accepted" / "rejected" / "part of the map now", and under the last "You may delete your copy". `/report` (the
-  admin's report of a patch on the server's map) is not read by the game (G4).
+  "accepted" / "rejected" / "part of the map now", and under the last "You may delete your copy".
+
+  **As built (G4, 2.5.0): the server workflow in the game.** *The review queue* – the admin panel ("Account /
+  server" → "Admin", for a server whose `info` lists `patches`) has **Review the patches** (`ui/patchqueue.{h,cpp}`;
+  the requests in `net/patchreview.{h,cpp}` through the game's one `ServerClient`): tabs by state (waiting, accepted,
+  rejected, part of the map – the open one with its `total`), a card per patch (title; who sent it – the patch's
+  author, else the account, else "guest"; region; changes; day; version when revised; the admin's note) with
+  **Look on the map** (the file is fetched and `OnlineHost::reviewPatch` – `Game::reviewPatch`, `game_editor.cpp` –
+  goes on with the drive from the pause menu, opens the editor where the patch's `box` is, imports the patch as a
+  *review copy* – `StoredPatch::review`, shown in "My patches" as "from the review queue", never sent from there –
+  and opens the patch manager with the applier's report of it on this map; another map, no map or no editor now:
+  a line says why), **Report** (`GET …/report` – the text `patchtool` stored, with the map's build and day; or "none
+  stored yet"), **Download** (`fahrsim-<region>-<id>.fspatch[.json]`), **Accept** / **Reject** / **Part of the map
+  now** with a note to the player (≤ 1000 characters; a decided patch's review copy is deleted – `reviewDone`),
+  **Delete** (asked first). **Merge**: in the accepted tab every card has "Choose for merging"; "Merge the chosen
+  into one file (n)" fetches them and saves one patch (`patch::mergePatches`, as `patchtool merge` does) for
+  `patchtool apply` – the hint says the path: apply, publish the map, then mark them "part of the map". *The
+  player's side* – `refreshPatchStates` also takes the admin's note from `?mine=1` (`StoredPatch::note`, kept on
+  the device); a card of "My patches" shows "The server's note: …". *Credits* – `GET /patches/applied?region=` now
+  carries `accountName` (branch `server/patches`, PROTOCOL.md); "About" lists under "Map changes by players" who
+  changed what of the open map (`patch::appliedPatches`, `patch::credits`: the patch's author, else the account
+  that sent it; most first; patches without a name last), filled when the server answers (`Hud::aboutCredits`).
+  Not built: the game storing the applier's report on the server (`PUT …/report` stays the CLI's), a bbox filter
+  of the queue, the queue listing a revision's earlier files (the server keeps only the newest). Tests:
+  `net_patches_test` – the answers read without a server, then against the real server of `server/patches` (CI
+  "Real server (patches)"): a player and a guest send patches, the admin's panel lists them, the admin looks at
+  one, reads its stored report, downloads one, accepts with a note, rejects with one, merges two accepted ones,
+  marks one part of the map, deletes one; the player's game reads "accepted" with the note, then "applied", and
+  the credits name the account.
 
 ---------------------------------------------------------------------------------------------------------------------
 
@@ -2633,7 +2660,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **G1 Lessons** | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 |
 | **G2 New map** | `"base": "empty"` maps, the new-map flow, sharing | M–L | N1, R5 | 3.0.0 |
 | **G3 Segmenter / combiner** | the overlap page, plans, `maptool segment/combine` | L | T1 | 3.0.0 |
-| **G4 Server workflow** | review queue in the game's admin panel, applied list, credits | M | S5 | 3.0.0 |
+| **G4 Server workflow** ✔ (as built (2.5.0): 3.7 "As built (G4)") | review queue in the game's admin panel (look on the map, report, download, accept/reject with a note, part of the map, delete, merge the chosen into one file), the player's game reading the state and the note, the applied list naming the account, credits in "About"; `net/patchreview`, `ui/patchqueue`, test `net_patches_test` (CI "Real server (patches)") | M | S5 | 2.5.0 |
 | **G5 Editor on SDL / Android** | the native painter for the kit's subset, file dialogs, share | L | the SDL track | 3.0.0 |
 | **G6 Tile format v3** | owner runs and building ids from the map build; exact masks and building refs | M | original repo | with the next full map build |
 

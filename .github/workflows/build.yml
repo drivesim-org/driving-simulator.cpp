@@ -45,6 +45,19 @@ jobs:
           sparse-checkout: server
       - name: Real server
         run: node tools/net-server.mjs ts/server -- build/net_server_test
+      # G4 (2.5): the world editor's patches – the review queue round trip (tests/net_patches_test.cpp) against the
+      # server branch that has them (`server/patches` of driving-simulator.ts, docs/EDITOR.md 3.7; not on its main yet)
+      - name: The server with patches (driving-simulator.ts, server/patches)
+        uses: actions/checkout@v4
+        with:
+          repository: drivesim-org/driving-simulator.ts
+          ref: server/patches
+          path: ts-patches
+          sparse-checkout: server
+      - name: Real server (patches)
+        env:
+          FS_TEST_PATCHES: "1"
+        run: node tools/net-server.mjs ts-patches/server -- build/net_patches_test
 
   # the tests that read the real map, with the map (they skip in the job above): .github/workflows/realmap.yml,
   # docs/REALMAP-CI.md – on pushes to main and on `gh workflow run build.yml --ref <branch>`, not on pull requests

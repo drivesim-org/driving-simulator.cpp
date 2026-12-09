@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} رقع أصبحت الآن واحدة: {title}",
   "ed.pm.mergeFailed": "تعذّر دمج هذه الرقع",
   "ed.pm.appliedHint": "هذه الرقعة أصبحت الآن جزءًا من الخريطة. يمكنك حذف نسختك.",
+  "ed.pm.review": "من قائمة المراجعة",
+  "ed.pm.note": "ملاحظة الخادم: {note}",
   "ed.aerial.elsewhere": "هذا المكان في مواقع أخرى:",
   "ed.hidden": "المخفيّة",
   "ed.hidden.none": "لا شيء مخفي.",

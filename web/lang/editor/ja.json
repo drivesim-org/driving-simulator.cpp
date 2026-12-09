@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} 個のパッチが 1 つになりました: {title}",
   "ed.pm.mergeFailed": "これらのパッチは統合できませんでした",
   "ed.pm.appliedHint": "このパッチはマップの一部になりました。手元のコピーは削除してかまいません。",
+  "ed.pm.review": "審査待ちリストから",
+  "ed.pm.note": "サーバーからのメモ: {note}",
   "ed.aerial.elsewhere": "この場所を他で見る:",
   "ed.hidden": "隠した物",
   "ed.hidden.none": "隠した物はありません。",

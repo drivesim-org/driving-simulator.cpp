@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} javítócsomagból egy lett: {title}",
   "ed.pm.mergeFailed": "Ezeket a javítócsomagokat nem sikerült egyesíteni",
   "ed.pm.appliedHint": "Ez a javítócsomag már a térkép része. A saját példányodat törölheted.",
+  "ed.pm.review": "az áttekintési sorból",
+  "ed.pm.note": "A szerver megjegyzése: {note}",
   "ed.aerial.elsewhere": "Ez a hely máshol:",
   "ed.hidden": "Elrejtve",
   "ed.hidden.none": "Semmi sincs elrejtve.",

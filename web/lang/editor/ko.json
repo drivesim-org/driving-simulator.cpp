@@ -408,6 +408,8 @@
   "ed.pm.merged": "패치 {n}개가 이제 하나입니다: {title}",
   "ed.pm.mergeFailed": "이 패치들은 병합할 수 없습니다",
   "ed.pm.appliedHint": "이 패치는 이제 지도의 일부입니다. 내 사본은 삭제해도 됩니다.",
+  "ed.pm.review": "검토 대기열에서",
+  "ed.pm.note": "서버의 메모: {note}",
   "ed.aerial.elsewhere": "다른 곳에서 이 장소 보기:",
   "ed.hidden": "숨긴 것",
   "ed.hidden.none": "숨긴 것이 없습니다.",

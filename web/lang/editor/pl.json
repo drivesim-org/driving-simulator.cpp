@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} łatek to teraz jedna: {title}",
   "ed.pm.mergeFailed": "Nie udało się scalić tych łatek",
   "ed.pm.appliedHint": "Ta łatka jest już częścią mapy. Możesz usunąć swoją kopię.",
+  "ed.pm.review": "z kolejki do przeglądu",
+  "ed.pm.note": "Notatka serwera: {note}",
   "ed.aerial.elsewhere": "To miejsce gdzie indziej:",
   "ed.hidden": "Ukryte",
   "ed.hidden.none": "Nic nie jest ukryte.",

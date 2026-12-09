@@ -7,13 +7,16 @@
  */
 #include <cmath>
 
+#include "core/js.h"
 #include "game/faultlog.h"
+#include "game/mapreports.h"  // G4
 #include "game/game.h"
 #include "game/onfoot.h"
 #include "game/settings.h"
 #include "i18n/index.h"
 #include "input/input.h"
 #include "net/online.h"
+#include "patch/store_upload.h"  // G4
 #include "render/plane.h"
 #include "sim/flight.h"
 #include "sim/tramdrive.h"
@@ -85,6 +88,26 @@ void Game::makeOnline() {
     if (state == "map" && bigMap && bigMap->isOpen()) bigMap->photosCame();
   };
   // --- end lane p ---
+  // --- G4 (2.5): the review queue's "Look on the map", and the copy gone once decided ---
+  h.reviewPatch = [this](const std::string& region, const Bytes& file, bool hasBox, double x, double z) { return reviewPatch(region, file, hasBox, x, z); };
+  h.reviewDone = [this](const std::string& id) { reviewDone(id); };
+  // the credits in "About": who changed what of this map, as far as the official map has taken it
+  hud->aboutCredits = [this](dom::El into) {
+    const std::string server = mapReportServer(settings.server);
+    if (server.empty()) return;
+    [](Game* self, dom::El box, std::string server, std::string region) -> Task<void> {
+      const std::optional<std::vector<patch::AppliedPatch>> list = co_await patch::appliedPatches(server, region);
+      if (!list || list->empty()) co_return;
+      const std::string& lang = self->settings.lang;
+      box.append(dom::el("h2", "", tr("about.edits", lang)), dom::el("p", "", tr("about.editsText", lang)));
+      const dom::El ul = dom::el("ul", "about-edits-list");
+      for (const patch::Credit& c : patch::credits(*list))
+        ul.append(dom::el("li", "", tr("about.editsBy", lang, {{"name", c.name.empty() ? tr("about.editsNoName", lang) : c.name}, {"what", join(c.titles, ", ")}})));
+      box.append(ul);
+    }(this, into, server, app.regionId)
+        .detach();
+  };
+  // --- end G4 ---
   online = std::make_unique<net::Online>(std::move(h));
   net::Online* on = online.get();
   hud->onAccount = [on](std::function<void()> back) { on->account(std::move(back)); };

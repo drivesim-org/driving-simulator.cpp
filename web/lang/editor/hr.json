@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} zakrpa sada je jedna: {title}",
   "ed.pm.mergeFailed": "Ove zakrpe nije bilo moguće spojiti",
   "ed.pm.appliedHint": "Ova je zakrpa sada dio karte. Svoju kopiju možete izbrisati.",
+  "ed.pm.review": "iz reda za pregled",
+  "ed.pm.note": "Napomena poslužitelja: {note}",
   "ed.aerial.elsewhere": "Ovo mjesto drugdje:",
   "ed.hidden": "Skriveno",
   "ed.hidden.none": "Ništa nije skriveno.",

@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} Patches sind jetzt einer: {title}",
   "ed.pm.mergeFailed": "Diese Patches konnten nicht zusammengeführt werden",
   "ed.pm.appliedHint": "Dieser Patch ist jetzt Teil der Karte. Du kannst deine Kopie löschen.",
+  "ed.pm.review": "aus der Prüfliste des Servers",
+  "ed.pm.note": "Notiz des Servers: {note}",
   "ed.aerial.elsewhere": "Dieser Ort anderswo:",
   "ed.hidden": "Ausgeblendet",
   "ed.hidden.none": "Nichts ist ausgeblendet.",

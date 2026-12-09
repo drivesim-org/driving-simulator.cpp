@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} patchs n'en font plus qu'un : {title}",
   "ed.pm.mergeFailed": "Ces patchs n'ont pas pu être fusionnés",
   "ed.pm.appliedHint": "Ce patch fait désormais partie de la carte. Vous pouvez supprimer votre copie.",
+  "ed.pm.review": "de la file d'examen",
+  "ed.pm.note": "Note du serveur : {note}",
   "ed.aerial.elsewhere": "Ce lieu ailleurs :",
   "ed.hidden": "Masqués",
   "ed.hidden.none": "Rien n’est masqué.",

@@ -1263,3 +1263,17 @@ label.row.check-row { min-height: 44px; cursor: pointer; }
 }
 @media (max-width: 500px) { .hud .sign-info { width: min(300px, 46vw); } }
 @media (max-height: 500px) and (min-width: 501px) { .hud .sign-info { width: min(300px, 28vw); } }
+/* --- G4 (2.5): the review queue of the editor's patches (ui/patchqueue.cpp) and the players' changes in "About" --- */
+.pq-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.pq-tabs .btn.on { outline: 2px solid var(--accent, #4a9eff); }
+.pq-item { align-items: flex-start; }
+.pq-item .net-who { flex: 1 1 220px; }
+.pq-note { overflow-wrap: anywhere; }
+.pq-decide { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; }
+.pq-decide .buttons .btn { min-height: 44px; }
+.pq-report { flex: 1 1 100%; margin: 0; }
+pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.pq-take.on { outline: 2px solid var(--accent, #4a9eff); }
+.pq-merge { min-height: 44px; margin: 0 0 8px; }
+.about-edits-list { margin: 4px 0 8px; padding-left: 20px; }
+.about-edits-list li { overflow-wrap: anywhere; }

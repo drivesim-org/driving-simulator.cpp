@@ -408,6 +408,8 @@
   "ed.pm.merged": "{n} patches são agora um só: {title}",
   "ed.pm.mergeFailed": "Não foi possível fundir estes patches",
   "ed.pm.appliedHint": "Este patch já faz parte do mapa. Pode eliminar a sua cópia.",
+  "ed.pm.review": "da fila de revisão",
+  "ed.pm.note": "Nota do servidor: {note}",
   "ed.aerial.elsewhere": "Este local noutros sítios:",
   "ed.hidden": "Ocultos",
   "ed.hidden.none": "Nada está oculto.",
