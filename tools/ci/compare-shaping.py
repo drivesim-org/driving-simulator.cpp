@@ -9,12 +9,14 @@ that page is the reference:
 
     tools/ci/compare-shaping.py shaping.png chromium.png [--json out.json]
 
-Line by line (10 lines of 44 px), the two pictures' writing is compared where it lies best on each other (shifted
-by up to 6 px down or up – the line's baseline is placed from the font's metrics in a browser, from the size here –
-and 4 px sideways): what differs, over the ink there is.  Joined letters drawn unjoined, a run laid in the wrong
-order or a vowel sign in the wrong place differ by about as much ink as there is (a ratio near 1 and above);
-the same glyphs differ only at their antialiased edges.  Fails (exit 1) when a line's ratio is above 0.35 or its
-ink starts or ends more than 4 px away from the reference's.
+Line by line (10 lines of 44 px), each piece of our writing (a run of columns with ink: a word, a few letters) is
+looked for in the reference where it fits best (up to 12 px sideways – a browser rounds its advances, the lines'
+ends drift a little – and 6 px up or down: its baseline comes from the font's metrics, here from the size), both
+blurred a little (a browser draws text a little heavier), and how alike they are is their normalised
+cross-correlation.  Measured on the development tablet (2026-12-09, Chrome for Testing 159, headless shell): the same glyphs
+0.93–0.96 a line, no piece below 0.86; the same picture with each piece mirrored (its letters in the wrong order)
+0.53–0.69, pieces down to 0.35.  Fails (exit 1) when a line is below 0.85 or a piece below 0.7, or its ink starts or
+ends further from the reference's than 4 px and 3 % of its length.
 
 Only the standard library (zlib): read_png of check-shot.py.
 """
