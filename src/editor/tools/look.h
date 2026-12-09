@@ -63,6 +63,8 @@ struct LookData {
   /** ground material ('asphalt' …) → slug; the materials whose normal map is drawn too */
   std::map<std::string, std::string> ground;
   std::vector<std::string> groundNormals;
+  /** (2.6.x look-1) the walls' and roofs' kinds ('plaster', 'brick', 'roofTiles' …) whose texture's normal map is drawn too */
+  std::vector<std::string> buildingNormals;
   /**
    * (2.6 fix) the ground's materials drawn with the texture's *detail* over the map's own colour (a verge stays green,
    * a cycle path red) – the others take the texture's colour (asphalt, paving)
@@ -71,7 +73,7 @@ struct LookData {
   /** 'grass', 'soil' → slug;  'brick', 'plaster', 'concrete', 'roofTiles', 'roofFlat', 'roofMetal' → slug */
   std::map<std::string, std::string> terrain, buildings;
   const LookTexture* texture(const std::string& slug) const;
-  /** does a texture's normal map get drawn (it is one of `groundNormals`' textures)? */
+  /** does a texture's normal map get drawn (it is one of `groundNormals`' or `buildingNormals`' textures)? */
   bool wantsNormal(const std::string& slug) const;
   /** what a texture is for, as the table's names of it ("asphalt", "kerb", "roofFlat" …) */
   std::vector<std::string> uses(const std::string& slug) const;
@@ -105,6 +107,8 @@ std::string lookAsset(const std::string& slug);
  *  each file at the resolution it is really fetched at (polyFitRes: the limits for imported files can make it smaller). */
 size_t lookHave();
 double lookMissingBytes(const std::string& res, bool maps, bool phone = false);
+/** (2.6.x look-1) a picture of the table here whose normal map the look draws but that has none yet (fetched by `lookFetch` with `maps`) */
+bool lookNeedsNormal(const LookData& d, const std::string& slug);
 /**
  * The textures that are not here yet fetched and kept, one after the other; `progress(done, total, name)` after
  * each.  Returns how many could not be had (no network, a limit) – their materials stay stock.

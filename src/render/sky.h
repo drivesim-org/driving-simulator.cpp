@@ -29,8 +29,22 @@ class Sky {
   const UniformPtr uHorizon = uniform(Color(0xc4d4e4));
   const UniformPtr uSunColor = uniform(Color(0xfff2d0));
 
+  // --- 2.6.x lane look (look-1) ---
+  /**
+   * The Poly Haven look's sky (on) or the game's own (off): the same colours and sun (the weather and the night reach
+   * it as before), a deeper blue overhead, a light haze on the horizon towards the sun, and fair-weather clouds
+   * (`cheap`: fewer layers of their noise – a phone).  At the horizon it is exactly the game's own, so the fog fits.
+   */
+  void setLook(bool on, bool cheap = false);
+  bool look() const { return lookOn_; }
+  // --- lane look: end ---
+
  private:
   Vector3 lightRight_, lightUp_;
+  // --- 2.6.x lane look (look-1) ---
+  MaterialPtr stockMat_, lookMat_;
+  bool lookOn_ = false, lookCheap_ = false;
+  // --- lane look: end ---
 };
 
 }  // namespace fs

@@ -385,7 +385,8 @@ Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how,
       const char* role;
       const char* file;
     };
-    std::vector<Want> wants{{"Diffuse", "", "_diff"}};
+    std::vector<Want> wants;
+    if (how.colour) wants.push_back({"Diffuse", "", "_diff"});
     if (how.maps) {
       wants.push_back({"nor_gl", "nor", "_nor_gl"});
       if (how.arm) wants.push_back({"arm", "arm", "_arm"});

@@ -91,18 +91,28 @@ struct TileLook {
     double metres = 2;
     /** (2.6 fix) a regular pattern (bricks, pavers, roof tiles): drawn as it is, not as shifted copies that hide its repeats */
     bool pattern = false;
+    /** (2.6.x look-1) its normal map (null: flat) – the ground's few and the walls' and roofs' */
+    TexturePtr normal;
     bool on() const { return colour != nullptr; }
   };
   /** the ground: per row the materials it is for (a bit per GroundMat), its texture and – for a few – its normal map */
   struct Ground : Slot {
     uint32_t mats = 0;
-    TexturePtr normal;
     /** (2.6 fix) the texture's detail (its brightness over its mean) over the stock colour, not its colour */
     bool detail = false;
   };
   std::vector<Ground> ground;
   Slot grass, soil;
   Slot brick, plaster, concrete, roofTiles, roofFlat, roofMetal;
+  // --- 2.6.x lane look (look-1): the light of the look ---
+  /**
+   * The sky the look's light reflects and its fog fits: the game's Sky's own uniforms (the weather and the night reach
+   * in there) – the sun's direction (world), the sky overhead and at the horizon, the sun's colour.  Null: a fixed day.
+   */
+  UniformPtr sunDir, zenith, horizon, sunColor;
+  /** a phone's cheaper light (no normal maps on walls and roofs, a smaller map of what shades the ground) */
+  bool cheap = false;
+  // --- lane look: end ---
 };
 // --- lane t: end ---
 
@@ -196,6 +206,8 @@ class TileManager {
    */
   void setLook(std::shared_ptr<const TileLook> look);
   void lookFollow();
+  /** (2.6.x look-1) the same, with where the camera is: the map of what shades the ground (houses) is kept round it */
+  void lookFollow(double x, double z);
   size_t looked() const;
   /** what the look was last made of (whoever feeds it keeps its stamp here) */
   uint64_t lookOf = ~0ull;
@@ -238,6 +250,16 @@ class TileManager {
   };
   std::vector<Looked> looked_;
   void lookOn(const MaterialPtr& material, int kind);
+  // --- 2.6.x lane look (look-1): what shades the ground – the houses' footprints round the camera, blurred ---
+  TexturePtr aoTex_;
+  UniformPtr aoMap_ = uniform(dataTexture(std::vector<uint8_t>(16, 0), 4, 4, PixelFormat::Red));
+  UniformPtr aoAt_ = uniform(Vector4(0, 0, 0, 0));
+  static void lookSkyUniforms(ShaderPatch& patch, const TileLook& look);
+  double aoX_ = 0, aoZ_ = 0;
+  bool aoHave_ = false;
+  size_t aoStamp_ = 0;
+  void lookAo(double x, double z);
+  // --- lane look: end ---
   /** the ground's meshes as they were before `surface`, its pictures' meshes away */
   void unsurface(LoadedTile& tile);
   void surface(LoadedTile& tile);

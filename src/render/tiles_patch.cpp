@@ -725,6 +725,127 @@ std::string sampleOf(const std::string& tex, const TileLook::Slot& s, const std:
   return "fsPhTex( " + tex + ", " + p + ", " + num(k) + ", " + num(kFar) + ", " + w + " * " + num(0.45 / metres) + ", far, d )";
 }
 
+// --- 2.6.x lane look (look-1): the look's light ---
+/**
+ * (look-1) The stock materials are Lambert's: light that falls on them is spread evenly, nothing shines, nothing is
+ * shaded but by the sun's shadow – a photographed texture then looks printed on.  With the look on, the ground's,
+ * the terrain's and the buildings' shaders light the surface as a modern game does (the stock shaders stay, with
+ * their season, wetness and snow – only the light's equations are others):
+ *  - **specular light** (GGX, Smith, Schlick – as three.js's MeshStandardMaterial) from the sun and every lamp, with
+ *    a **roughness** per material (dry asphalt 0.74, setts 0.6, paving 0.8, grass 0.95, plaster 0.88, roof tiles 0.58,
+ *    metal roofs 0.42, window glass 0.05), rougher in the texture's dark joints and cracks; a wet road is smooth
+ *    (0.3, puddles 0.07): the sun and the lamps shine in it;
+ *  - **the sky reflected** (Karis's approximation of the split-sum's lookup, so no cube map is needed): the sky's own
+ *    colours from the game's Sky (night and weather reach in), blurred to their mean as the surface gets rough –
+ *    windows show the sky, wet roads the horizon;
+ *  - **ambient occlusion**: the ground near houses (`fsPhAoGround`: a map of the houses' footprints round the camera,
+ *    blurred – TileManager::lookAo), the walls' foot and under the eaves; it takes away the sky's light (fully) and a
+ *    little of the sun's;
+ *  - **normal maps** on the ground (as 2.6 had them) and on walls and roofs (a tangent frame from the screen's
+ *    derivatives – the walls' meshes have no tangents);
+ *  - **fog that fits the sky**: brighter towards the sun as the sky is there, and a little haze from nearer on.
+ */
+const char* const LOOK_GLOBALS =
+    "float fsPhRough = 1.0;\nfloat fsPhF0 = 0.04;\nfloat fsPhAo = 1.0;\nfloat fsPhGrain = 1.0;\n"
+    "uniform vec3 fsPhSunDir;\nuniform vec3 fsPhZenith;\nuniform vec3 fsPhHorizon;\nuniform vec3 fsPhSunCol;\n";
+const char* const LOOK_AO =
+    "uniform sampler2D fsPhAoMap;\nuniform vec4 fsPhAoAt;\n"
+    "float fsPhAoGround( vec3 wp ) {\n"
+    "\tvec2 uv = ( wp.xz - fsPhAoAt.xy ) * fsPhAoAt.z;\n"
+    "\tvec2 e = min( uv, 1.0 - uv );\n"
+    "\tfloat inside = fsPhAoAt.w * smoothstep( 0.0, 0.08, min( e.x, e.y ) );\n"
+    "\tif ( inside <= 0.0 ) return 1.0;\n"
+    "\treturn 1.0 - 0.8 * texture( fsPhAoMap, uv ).r * inside;\n"
+    "}\n";
+const char* const LOOK_LIGHT =
+    "void RE_Direct_FsPh( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {\n"
+    "\tfloat dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n"
+    "\tvec3 irradiance = dotNL * directLight.color;\n"
+    "\treflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor ) * mix( 1.0, fsPhAo, 0.4 );\n"
+    "\tvec3 h = normalize( directLight.direction + geometryViewDir );\n"
+    "\tfloat a = max( fsPhRough * fsPhRough, 0.003 );\n"
+    "\tfloat a2 = a * a;\n"
+    "\tfloat nh = saturate( dot( geometryNormal, h ) );\n"
+    "\tfloat nv = saturate( dot( geometryNormal, geometryViewDir ) ) + 1e-4;\n"
+    "\tfloat dd = nh * nh * ( a2 - 1.0 ) + 1.0;\n"
+    "\tfloat k = a * 0.5;\n"
+    "\tfloat vis = 0.25 / ( ( dotNL * ( 1.0 - k ) + k ) * ( nv * ( 1.0 - k ) + k ) );\n"
+    "\tfloat f = fsPhF0 + ( 1.0 - fsPhF0 ) * pow( 1.0 - saturate( dot( geometryViewDir, h ) ), 5.0 );\n"
+    "\treflectedLight.directSpecular += irradiance * min( f * a2 / ( PI * dd * dd ) * vis, 40.0 ) * fsPhAo;\n"
+    "}\n"
+    "#undef RE_Direct\n#define RE_Direct RE_Direct_FsPh\n"
+    "void RE_IndirectDiffuse_FsPh( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {\n"
+    "\treflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor ) * fsPhAo;\n"
+    "}\n"
+    "#undef RE_IndirectDiffuse\n#define RE_IndirectDiffuse RE_IndirectDiffuse_FsPh\n"
+    "vec3 fsPhSky( vec3 r ) {\n"
+    "\tvec3 sky = mix( fsPhHorizon, fsPhZenith, smoothstep( 0.0, 0.55, r.y ) );\n"
+    "\treturn mix( fsPhHorizon * 0.32, sky, smoothstep( -0.1, 0.03, r.y ) );\n"
+    "}\n"
+    "vec3 fsPhIndirectSpecular( vec3 n, vec3 v ) {\n"
+    "\tvec3 r = inverseTransformDirection( reflect( - v, n ), viewMatrix );\n"
+    "\tfloat nv = saturate( dot( n, v ) );\n"
+    "\tvec4 q = fsPhRough * vec4( - 1.0, - 0.0275, - 0.572, 0.022 ) + vec4( 1.0, 0.0425, 1.04, - 0.04 );\n"
+    "\tfloat a004 = min( q.x * q.x, exp2( - 9.28 * nv ) ) * q.x + q.y;\n"
+    "\tvec2 ab = vec2( - 1.04, 1.04 ) * a004 + q.zw;\n"
+    "\tvec3 env = mix( fsPhSky( r ), ( fsPhHorizon + fsPhZenith ) * 0.4, fsPhRough * fsPhRough );\n"
+    "\treturn env * ( fsPhF0 * ab.x + ab.y ) * fsPhAo;\n"
+    "}\n";
+const char* const LOOK_OUTGOING_STOCK = "vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;";
+const char* const LOOK_OUTGOING =
+    "reflectedLight.indirectSpecular += fsPhIndirectSpecular( geometryNormal, geometryViewDir );\n"
+    "\tvec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;";
+/** the fog: as the stock one, towards the sun as bright as the sky is there (render/sky.cpp), and a little haze nearer by */
+const char* const LOOK_FOG =
+    "#ifdef USE_FOG\n"
+    "\t#ifdef FOG_EXP2\n"
+    "\t\tfloat fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );\n"
+    "\t#else\n"
+    "\t\tfloat fogFactor = smoothstep( fogNear, fogFar, vFogDepth );\n"
+    "\t#endif\n"
+    "\tfogFactor = max( fogFactor, ( 1.0 - exp( - vFogDepth * 0.0006 ) ) * 0.3 );\n"
+    "\tfloat fsPhS = max( dot( normalize( vFsWorld - cameraPosition ), fsPhSunDir ), 0.0 );\n"
+    "\tvec3 fsPhFog = fogColor + fsPhSunCol * ( pow( fsPhS, 4.0 ) * 0.06 + pow( fsPhS, 24.0 ) * 0.22 ) * 0.8;\n"
+    "\tgl_FragColor.rgb = mix( gl_FragColor.rgb, fsPhFog, fogFactor );\n"
+    "#endif\n";
+/** the ground's roughness per material (GroundMat), its wetness, its shade near houses */
+const char* const LOOK_GROUND_LIGHT =
+    "void fsPhGroundLight( float m, vec3 wp, float wet, float puddle ) {\n"
+    "\tfloat hard = 1.0;\n"
+    "\tfloat r = 0.95;\n"
+    "\tif ( m < 0.5 || abs( m - 10.0 ) < 0.5 || abs( m - 13.0 ) < 0.5 ) r = 0.74;\n"
+    "\telse if ( abs( m - 3.0 ) < 0.5 ) r = 0.6;\n"
+    "\telse if ( m < 2.5 || abs( m - 7.0 ) < 0.5 || abs( m - 8.0 ) < 0.5 || abs( m - 12.0 ) < 0.5 || abs( m - 14.0 ) < 0.5 ) r = 0.8;\n"
+    "\telse hard = 0.0;\n"
+    "\tr = clamp( r + ( 1.0 - clamp( fsPhGrain, 0.0, 2.0 ) ) * 0.3, 0.3, 1.0 );\n"
+    "\tr = mix( r, mix( 0.3, 0.07, puddle ), wet * hard );\n"
+    "\tr = mix( r, 0.7, wet * ( 1.0 - hard ) * 0.5 );\n"
+    "\tfsPhRough = r;\n"
+    "\tfsPhF0 = 0.04;\n"
+    "\tfsPhAo = fsPhAoGround( wp );\n"
+    "}\n";
+/** the walls' and roofs' roughness (by their style, as fsFacade draws them; glass smooth), the shade at a wall's foot and under its eaves */
+const char* const LOOK_WALL_LIGHT =
+    "void fsPhWallLight( float style, vec4 uvd, float glass, inout vec3 col ) {\n"
+    "\tstyle -= 16.0 * step( 15.5, style );\n"
+    "\tfloat r = 0.88;\n"
+    "\tfloat f0 = 0.04;\n"
+    "\tfloat ao = 1.0;\n"
+    "\tif ( style > 9.5 ) { r = 0.42; f0 = 0.25; col *= 0.72; }\n"
+    "\telse if ( style > 8.5 ) r = 0.9;\n"
+    "\telse if ( style > 7.5 ) r = 0.58;\n"
+    "\telse {\n"
+    "\t\tif ( style > 5.5 && style < 6.5 ) r = 0.82;\n"
+    "\t\tfloat H = max( uvd.w, 0.1 );\n"
+    "\t\tao = mix( 0.5, 1.0, smoothstep( 0.0, 1.6, uvd.y ) );\n"
+    "\t\tif ( uvd.y < H ) ao *= mix( 0.7, 1.0, smoothstep( 0.0, 0.8, H - uvd.y ) );\n"
+    "\t}\n"
+    "\tfsPhRough = clamp( mix( r, 0.05, glass ) + ( 1.0 - clamp( fsPhGrain, 0.0, 2.0 ) ) * 0.2 * ( 1.0 - glass ), 0.04, 1.0 );\n"
+    "\tfsPhF0 = mix( f0, 0.08, glass );\n"
+    "\tfsPhAo = ao;\n"
+    "}\n";
+// --- lane look: end ---
+
 }  // namespace
 
 std::string TileManager::lookShader(const TileLook& look, const std::string& kind) {
@@ -785,7 +906,36 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
     body += slot(look.concrete, "fsPhConcrete", "style > 1.5 && style < 4.5", 0.8);
     body += slot(look.plaster, "fsPhPlaster", "style < 7.5", 0.9);
     if (body.empty()) return "";
-    return code + LOOK_COMMON + "vec3 fsPhWall( vec3 c, float style, vec4 uvd, vec3 wp, float dist ) {\n\tvec4 d = vec4( dFdx( uvd.xy ), dFdy( uvd.xy ) );\n\tfloat far = smoothstep( 20.0, 90.0, dist ) * 0.5;\n" + body + "\treturn c;\n}\n";
+    // --- 2.6.x lane look (look-1): the walls' and roofs' normal maps – a tangent frame from the screen's derivatives
+    //     of the wall's own metres (uvd.xy) and of the place `p` (the eye's space) ---
+    std::string normals;
+    const auto normalOf = [&](const TileLook::Slot& s, const char* name, const std::string& when) {
+      if (!s.on() || !s.normal) return;
+      code += std::string("uniform sampler2D ") + name + "N;\n";
+      normals += "\tif ( " + when + " ) t = " + sampleOf(std::string(name) + "N", s, "uvd.xy", "uvd.xy", false) + ".xyz * 2.0 - 1.0;\n\telse";
+    };
+    normalOf(look.roofMetal, "fsPhRoofMetal", "style > 9.5");
+    normalOf(look.roofFlat, "fsPhRoofFlat", "style > 8.5 && style <= 9.5");
+    normalOf(look.roofTiles, "fsPhRoofTiles", "style > 7.5 && style <= 8.5");
+    normalOf(look.brick, "fsPhBrick", "style > 5.5 && style < 6.5");
+    normalOf(look.concrete, "fsPhConcrete", "style > 1.5 && style < 4.5");
+    normalOf(look.plaster, "fsPhPlaster", "style < 7.5");
+    std::string wallNormal;
+    if (!normals.empty())
+      wallNormal = "vec3 fsPhWallNormal( vec3 n, vec3 p, float style, vec4 uvd, float dist ) {\n"
+                   "\tstyle -= 16.0 * step( 15.5, style );\n"
+                   "\tvec4 d = vec4( dFdx( uvd.xy ), dFdy( uvd.xy ) );\n"
+                   "\tfloat far = smoothstep( 20.0, 90.0, dist ) * 0.5;\n"
+                   "\tvec3 q1 = cross( dFdy( p ), n ), q2 = cross( n, dFdx( p ) );\n"
+                   "\tvec3 T = q1 * d.x + q2 * d.z, B = q1 * d.y + q2 * d.w;\n"
+                   "\tfloat s = inversesqrt( max( max( dot( T, T ), dot( B, B ) ), 1e-12 ) );\n"
+                   "\tfloat fade = 1.0 - smoothstep( 12.0, 70.0, dist );\n"
+                   "\tvec3 t = vec3( 0.0, 0.0, 1.0 );\n" +
+                   normals + " return n;\n"
+                   "\treturn normalize( mix( n, mat3( T * s, B * s, n ) * t, fade * 0.85 ) );\n"
+                   "}\n";
+    // --- lane look: end ---
+    return code + LOOK_COMMON + "vec3 fsPhWall( vec3 c, float style, vec4 uvd, vec3 wp, float dist ) {\n\tvec4 d = vec4( dFdx( uvd.xy ), dFdy( uvd.xy ) );\n\tfloat far = smoothstep( 20.0, 90.0, dist ) * 0.5;\n" + body + "\treturn c;\n}\n" + wallNormal;
   }
   return "";
 }
@@ -823,13 +973,28 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
   auto mine = std::make_shared<ShaderPatch>(*it->base);
   mine->key = it->base->key + "|fsph:" + name + ":" + key;
   const TileLook& look = *look_;
+  // --- 2.6.x lane look (look-1): the look's light (LOOK_LIGHT) on all three kinds ---
+  const bool wet = it->base->key.find("fs-wet") != std::string::npos;
+  mine->after(ShaderPatch::Fragment, "lights_lambert_pars_fragment",
+              std::string(kind == 2 ? "" : LOOK_GLOBALS) + (kind == 2 ? "" : LOOK_AO) + LOOK_LIGHT + (kind == 0 ? LOOK_GROUND_LIGHT : kind == 2 ? LOOK_WALL_LIGHT : ""));
+  mine->replaceText(ShaderPatch::Fragment, LOOK_OUTGOING_STOCK, LOOK_OUTGOING);
+  mine->replace(ShaderPatch::Fragment, "fog_fragment", LOOK_FOG);
+  lookSkyUniforms(*mine, look);
+  if (kind != 2) mine->uniform("fsPhAoMap", aoMap_).uniform("fsPhAoAt", aoAt_);
+  // --- lane look: end ---
   if (kind == 0) {
     mine->replaceText(ShaderPatch::Vertex, "flat varying float vFsMat;", std::string("flat varying float vFsMat;\n") + LOOK_VARYING);
     mine->after(ShaderPatch::Vertex, "begin_vertex", LOOK_VERTEX);
     mine->replaceText(ShaderPatch::Fragment, "void main() {", code + "void main() {");
+    // (look-1: and how much lighter or darker than the stock colour the texture made it – its grain, for the roughness)
     mine->replaceText(ShaderPatch::Fragment, "diffuseColor.rgb = fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition));",
-                      "diffuseColor.rgb = fsPhGround( fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition)), vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );");
-    mine->after(ShaderPatch::Fragment, "normal_fragment_maps", "normal = fsPhGroundNormal( normal, vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );\n");
+                      "vec3 fsPhStock = fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition));\n"
+                      "diffuseColor.rgb = fsPhGround( fsPhStock, vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );\n"
+                      "fsPhGrain = fsPhLum( diffuseColor.rgb ) / max( fsPhLum( fsPhStock ), 0.001 );");
+    mine->after(ShaderPatch::Fragment, "normal_fragment_maps",
+                "normal = fsPhGroundNormal( normal, vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );\n" +
+                    std::string(wet ? "fsPhGroundLight( vFsMat, vFsWorld, uFsWet, smoothstep( 0.64, 0.74, fsWetNoise( vFsWetXZ * 0.23 ) ) * smoothstep( 0.55, 1.0, uFsWet ) );\n"
+                                    : "fsPhGroundLight( vFsMat, vFsWorld, 0.0, 0.0 );\n"));
     for (size_t i = 0; i < look.ground.size(); i++) {
       if (!look.ground[i].on() || look.ground[i].mats == 0) continue;
       mine->uniform("fsPhC" + std::to_string(i), uniform(look.ground[i].colour));
@@ -840,14 +1005,22 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
     mine->after(ShaderPatch::Vertex, "begin_vertex", LOOK_VERTEX);
     mine->replaceText(ShaderPatch::Fragment, "void main() {", code + "void main() {");
     mine->replaceText(ShaderPatch::Fragment, "  diffuseColor *= vec4(fsCoverRGB, 1.0);", "  diffuseColor *= vec4(fsCoverRGB, 1.0);\n  diffuseColor.rgb = fsPhTerrain( diffuseColor.rgb, vFsPhLocal, vFsWorld );");
+    // (look-1: grass and soil are rough; shaded near houses)
+    mine->after(ShaderPatch::Fragment, "normal_fragment_maps", "fsPhRough = 0.95;\nfsPhAo = fsPhAoGround( vFsWorld );\n");
     mine->uniform("fsPhGrass", uniform((look.grass.on() ? look.grass : look.soil).colour));
     mine->uniform("fsPhSoil", uniform((look.soil.on() ? look.soil : look.grass).colour));
   } else {
-    mine->replaceText(ShaderPatch::Fragment, "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {", code + "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {");
-    mine->replaceText(ShaderPatch::Fragment, "  vec3 c = base + grain;", "  vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );");
+    // (look-1: the light's globals before fsFacade, which sets the grain)
+    mine->replaceText(ShaderPatch::Fragment, "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {", std::string(LOOK_GLOBALS) + code + "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {");
+    mine->replaceText(ShaderPatch::Fragment, "  vec3 c = base + grain;", "  vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );\n  fsPhGrain = fsPhLum( c ) / max( fsPhLum( base + grain ), 0.001 );");
     const std::pair<const char*, const TileLook::Slot*> slots[] = {{"fsPhRoofMetal", &look.roofMetal}, {"fsPhRoofFlat", &look.roofFlat}, {"fsPhRoofTiles", &look.roofTiles}, {"fsPhBrick", &look.brick}, {"fsPhConcrete", &look.concrete}, {"fsPhPlaster", &look.plaster}};
-    for (const auto& [name2, slot] : slots)
+    for (const auto& [name2, slot] : slots) {
       if (slot->on()) mine->uniform(name2, uniform(slot->colour));
+      if (slot->on() && slot->normal) mine->uniform(std::string(name2) + "N", uniform(slot->normal));
+    }
+    mine->after(ShaderPatch::Fragment, "normal_fragment_maps",
+                std::string(code.find("fsPhWallNormal") != std::string::npos ? "normal = fsPhWallNormal( normal, - vViewPosition, vFsStyle.x, vFsUvd, distance( vFsWorld, cameraPosition ) );\n" : "") +
+                    "fsPhWallLight( vFsStyle.x, vFsUvd, fsGlass, diffuseColor.rgb );\n");
   }
   it->mine = mine;
   material->patch = mine;
@@ -873,6 +1046,130 @@ void TileManager::lookFollow() {
     }
   if (!look_) looked_.clear();
 }
+
+// --- 2.6.x lane look (look-1): what shades the ground near houses ---
+void TileManager::lookFollow(double x, double z) {
+  lookFollow();
+  if (look_) lookAo(x, z);
+}
+
+/**
+ * The map of what shades the ground (fsPhAoGround): the houses' footprints – their roofs seen from above – in a square
+ * round the camera (512 cells of half a metre, a phone 256), blurred twice by a box of a metre: next to a wall about
+ * half of it is house, in a corner three quarters.  Made anew when the camera has gone a quarter of the square or the
+ * loaded tiles changed; between, nothing is done.
+ */
+void TileManager::lookAo(double x, double z) {
+  const int N = look_ && look_->cheap ? 256 : 512;
+  const double cell = 0.5, side = N * cell;
+  size_t stamp = 1469598103934665603ull;
+  for (const auto& [key, tile] : tiles)
+    for (const ObjectPtr& c : tile->group->children)
+      if (c->name == "bldg")
+        if (const auto m = std::dynamic_pointer_cast<Mesh>(c); m && m->geometry && m->geometry->index)
+          stamp = (stamp ^ reinterpret_cast<size_t>(m->geometry->index.get())) * 1099511628211ull;
+  stamp ^= static_cast<size_t>(N);
+  if (aoHave_ && stamp == aoStamp_ && std::abs(x - aoX_) < side / 4 && std::abs(z - aoZ_) < side / 4) return;
+  aoHave_ = true;
+  aoStamp_ = stamp;
+  // (on whole cells: the map does not crawl as the camera moves)
+  aoX_ = std::round(x / (cell * 8)) * cell * 8;
+  aoZ_ = std::round(z / (cell * 8)) * cell * 8;
+  const double x0 = aoX_ - side / 2, z0 = aoZ_ - side / 2;
+  std::vector<float> in(static_cast<size_t>(N) * static_cast<size_t>(N), 0.0f);
+  for (const auto& [key, tile] : tiles) {
+    const TileHeader& h = tile->header;
+    const double half = h.size / 2 + 50;
+    if (h.cx + half < x0 || h.cx - half > x0 + side || h.cz + half < z0 || h.cz - half > z0 + side) continue;
+    for (const ObjectPtr& c : tile->group->children) {
+      if (c->name != "bldg") continue;
+      const auto m = std::dynamic_pointer_cast<Mesh>(c);
+      if (!m || !m->geometry || !m->geometry->index || !m->geometry->position()) continue;
+      const BufferAttribute& pos = *m->geometry->position();
+      const BufferAttribute& idx = *m->geometry->index;
+      const size_t tris = idx.length() / 3;
+      for (size_t t = 0; t < tris; t++) {
+        double px[3], pz[3], py[3];
+        for (int k = 0; k < 3; k++) {
+          const size_t v = static_cast<size_t>(idx.at(t * 3 + static_cast<size_t>(k)));
+          px[k] = h.cx + pos.at(v * 3) * POS_XZ_SCALE;
+          py[k] = h.yBase + pos.at(v * 3 + 1) * POS_Y_SCALE;
+          pz[k] = h.cz + pos.at(v * 3 + 2) * POS_XZ_SCALE;
+        }
+        // (a roof: its normal points up – the walls stand on its outline)
+        const double ux = px[1] - px[0], uy = py[1] - py[0], uz = pz[1] - pz[0], vx = px[2] - px[0], vy = py[2] - py[0], vz = pz[2] - pz[0];
+        const double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        if (std::abs(ny) < 0.35 * std::sqrt(nx * nx + ny * ny + nz * nz) || std::abs(ny) < 1e-9) continue;
+        const int i0 = std::max(0, static_cast<int>(std::floor((std::min({px[0], px[1], px[2]}) - x0) / cell)));
+        const int i1 = std::min(N - 1, static_cast<int>(std::floor((std::max({px[0], px[1], px[2]}) - x0) / cell)));
+        const int j0 = std::max(0, static_cast<int>(std::floor((std::min({pz[0], pz[1], pz[2]}) - z0) / cell)));
+        const int j1 = std::min(N - 1, static_cast<int>(std::floor((std::max({pz[0], pz[1], pz[2]}) - z0) / cell)));
+        if (i0 > i1 || j0 > j1) continue;
+        const double area = (px[1] - px[0]) * (pz[2] - pz[0]) - (px[2] - px[0]) * (pz[1] - pz[0]);
+        for (int j = j0; j <= j1; j++)
+          for (int i = i0; i <= i1; i++) {
+            const double cx = x0 + (i + 0.5) * cell, cz = z0 + (j + 0.5) * cell;
+            double w[3];
+            for (int k = 0; k < 3; k++) {
+              const int a = (k + 1) % 3, b = (k + 2) % 3;
+              w[k] = ((px[b] - px[a]) * (cz - pz[a]) - (cx - px[a]) * (pz[b] - pz[a])) * (area < 0 ? -1 : 1);
+            }
+            if (w[0] >= 0 && w[1] >= 0 && w[2] >= 0) in[static_cast<size_t>(j) * static_cast<size_t>(N) + static_cast<size_t>(i)] = 1.0f;
+          }
+      }
+    }
+  }
+  // (a box of 2 cells either side, twice, along x and z: a soft shade about two metres wide)
+  std::vector<float> tmp(in.size());
+  const int R = 2;
+  for (int pass = 0; pass < 2; pass++) {
+    for (int j = 0; j < N; j++) {
+      float sum = 0;
+      const size_t row = static_cast<size_t>(j) * static_cast<size_t>(N);
+      for (int i = -R; i <= R; i++) sum += in[row + static_cast<size_t>(std::clamp(i, 0, N - 1))];
+      for (int i = 0; i < N; i++) {
+        tmp[row + static_cast<size_t>(i)] = sum / (2 * R + 1);
+        sum += in[row + static_cast<size_t>(std::min(N - 1, i + R + 1))] - in[row + static_cast<size_t>(std::max(0, i - R))];
+      }
+    }
+    for (int i = 0; i < N; i++) {
+      float sum = 0;
+      for (int j = -R; j <= R; j++) sum += tmp[static_cast<size_t>(std::clamp(j, 0, N - 1)) * static_cast<size_t>(N) + static_cast<size_t>(i)];
+      for (int j = 0; j < N; j++) {
+        in[static_cast<size_t>(j) * static_cast<size_t>(N) + static_cast<size_t>(i)] = sum / (2 * R + 1);
+        sum += tmp[static_cast<size_t>(std::min(N - 1, j + R + 1)) * static_cast<size_t>(N) + static_cast<size_t>(i)] - tmp[static_cast<size_t>(std::max(0, j - R)) * static_cast<size_t>(N) + static_cast<size_t>(i)];
+      }
+    }
+  }
+  std::vector<uint8_t> bytes(in.size());
+  for (size_t i = 0; i < in.size(); i++) bytes[i] = static_cast<uint8_t>(std::clamp(in[i], 0.0f, 1.0f) * 255.0f + 0.5f);
+  if (!aoTex_ || aoTex_->width != N) {
+    aoTex_ = dataTexture(std::move(bytes), N, N, PixelFormat::Red);
+    aoTex_->magFilter = Filter::Linear;
+    aoTex_->minFilter = Filter::Linear;
+    aoTex_->generateMipmaps = false;
+    aoMap_->value = aoTex_;
+  } else {
+    *aoTex_->data = std::move(bytes);
+  }
+  aoTex_->needsUpdate();
+  aoAt_->value = Vector4(x0, z0, 1 / side, 1);
+}
+
+namespace {
+const UniformPtr& fixedUniform(int which) {
+  static const UniformPtr u[4] = {uniform(Vector3(0.4, 0.7, 0.3).normalize()), uniform(Color(0x3a74c6)), uniform(Color(0xc2d3e4)), uniform(Color(0xfff2d0))};
+  return u[which];
+}
+}  // namespace
+
+void TileManager::lookSkyUniforms(ShaderPatch& patch, const TileLook& look) {
+  patch.uniform("fsPhSunDir", look.sunDir ? look.sunDir : fixedUniform(0));
+  patch.uniform("fsPhZenith", look.zenith ? look.zenith : fixedUniform(1));
+  patch.uniform("fsPhHorizon", look.horizon ? look.horizon : fixedUniform(2));
+  patch.uniform("fsPhSunCol", look.sunColor ? look.sunColor : fixedUniform(3));
+}
+// --- lane look: end ---
 
 size_t TileManager::looked() const {
   size_t n = 0;
