@@ -3,7 +3,7 @@
  * A new map of any size and shape, anywhere, and maps merged (2.6.0, lane x – world/newmap.h, editor/mapshare.h,
  * ui/editor/newmap.h; docs/EDITOR.md 5.9 "New map", as built 2.6.0):
  *
- *  - a map 3 km wide and 1.5 km deep with its middle at (6000, −2000): its tiles and chunks are those of that box,
+ *  - a map 3 km wide and 1.5 km deep with its middle at (6000, −2250): its tiles and chunks are those of that box,
  *    map.json says it, the far view reaches round it, a place on it and one beside it; read back from its record the
  *    same (and a record of 2.5 – a square at (0, 0) – as before);
  *  - "This map": wider by half a kilometre, its middle where the view looks – kept, the start still on it;
@@ -52,20 +52,20 @@ void clean() {
 
 void shape() {
   std::printf("  any size and shape, anywhere\n");
-  const NewMapSpec m = makeNewMapOf("Box", 3, 1.5, 6000, -2000, "flat", "meadow", "middle");
-  CHECK(m.w == 3 && m.d == 1.5 && m.cx == 6000 && m.cz == -2000 && newMapHalfX(m) == 1500 && newMapHalfZ(m) == 750 && m.startX == 6000 && m.startZ == -2000, "the box and its start");
+  const NewMapSpec m = makeNewMapOf("Box", 3, 1.5, 6000, -2250, "flat", "meadow", "middle");
+  CHECK(m.w == 3 && m.d == 1.5 && m.cx == 6000 && m.cz == -2250 && newMapHalfX(m) == 1500 && newMapHalfZ(m) == 750 && m.startX == 6000 && m.startZ == -2250, "the box and its start");
   const std::vector<std::pair<int, int>> tiles = newMapTiles(m);
   CHECK(tiles.size() == 6 * 3, "its tiles: 6 × 3 (%zu)", tiles.size());
   bool inside = true;
-  for (const auto& [ix, iz] : tiles) inside = inside && gridStart(ix, TILE) >= 6000 - 1500 && gridStart(ix, TILE) < 6000 + 1500 && gridStart(iz, TILE) >= -2000 - 750 && gridStart(iz, TILE) < -2000 + 750;
+  for (const auto& [ix, iz] : tiles) inside = inside && gridStart(ix, TILE) >= 6000 - 1500 && gridStart(ix, TILE) < 6000 + 1500 && gridStart(iz, TILE) >= -2250 - 750 && gridStart(iz, TILE) < -2250 + 750;
   CHECK(inside, "all in the box");
   const Json index = newMapIndex(m);
-  CHECK(index.at("meta").at("minX").asNum() == 4500 && index.at("meta").at("maxX").asNum() == 7500 && index.at("meta").at("minZ").asNum() == -2750 && index.at("meta").at("maxZ").asNum() == -1250, "map.json says it");
+  CHECK(index.at("meta").at("minX").asNum() == 4500 && index.at("meta").at("maxX").asNum() == 7500 && index.at("meta").at("minZ").asNum() == -3000 && index.at("meta").at("maxZ").asNum() == -1500, "map.json says it");
   const FarGround far = newMapFar(m);
-  CHECK(far.minX <= 4500 - NEW_MAP_FAR && far.minX + far.w * far.cell >= 7500 + NEW_MAP_FAR && far.minZ <= -2750 - NEW_MAP_FAR && far.minZ + far.h * far.cell >= -1250 + NEW_MAP_FAR, "the far view reaches round it");
-  CHECK(onNewMap(m, 7400, -1300) && !onNewMap(m, 7600, -2000) && !onNewMap(m, 0, 0), "a place on it, beside it");
+  CHECK(far.minX <= 4500 - NEW_MAP_FAR && far.minX + far.w * far.cell >= 7500 + NEW_MAP_FAR && far.minZ <= -3000 - NEW_MAP_FAR && far.minZ + far.h * far.cell >= -1500 + NEW_MAP_FAR, "the far view reaches round it");
+  CHECK(onNewMap(m, 7400, -1600) && !onNewMap(m, 7600, -2250) && !onNewMap(m, 0, 0), "a place on it, beside it");
   NewMapSpec back;
-  CHECK(newMapFromJson(newMapJson(m), back) && back.w == 3 && back.d == 1.5 && back.cx == 6000 && back.cz == -2000 && back.startX == 6000, "read back the same");
+  CHECK(newMapFromJson(newMapJson(m), back) && back.w == 3 && back.d == 1.5 && back.cx == 6000 && back.cz == -2250 && back.startX == 6000, "read back the same");
   const NewMapSpec old = makeNewMap("Old", 2, "flat", "meadow", "middle");
   const Json oj = newMapJson(old);
   CHECK(!oj.has("w") && !oj.has("cx") && newMapFromJson(oj, back) && back.w == 0 && newMapHalfX(back) == 1000 && newMapTiles(back).size() == 16, "a square at (0, 0) is written and read as 2.5 did");
