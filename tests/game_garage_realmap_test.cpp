@@ -9,7 +9,7 @@
  * again is stopped by the door.  The key opens it again.  Then the game started again: the garage is there from the
  * patch kept on the device, open as placed, and is driven into.
  * Playing together (2.6.x lane editor): the host of a session, the door opened, a player joins – the host sends the
- * world event "doors" naming it open; heard by a newcomer the door moves as the host has it.
+ * world event "doors" naming it shut (placed open, shut by a script); heard by a newcomer the door moves as the host has it.
  *
  * The map is not part of the repository: without it (the original's public/map) the test is skipped.
  */
@@ -287,8 +287,7 @@ int main() {
 
       // --- 2.6.x lane editor: a player who joins later is told the doors' state ---
       {
-        CHECK(openablesToggleAt(game, dx, dz, true), "opened again for the session");
-        for (int i = 0; i < 240; i++) picture();
+        // (placed open, shut by the script: it differs from its record – what a newcomer must be told)
         const std::string id = game.openables->all.list[0].id;
         struct Sock : net::SocketLike {
           int state = 0;
@@ -319,19 +318,19 @@ int main() {
         sock->sent.clear();
         sock->onmessage(R"({"t":"join","player":{"id":"p2","name":"Late"}})");
         bool told = false;
-        for (const std::string& m : sock->sent) told = told || (m.find("\"doors\"") != std::string::npos && m.find(id) != std::string::npos && m.find("true") != std::string::npos);
-        CHECK(told, "a player joined: the host sends the doors' state, this door open (%zu messages)", sock->sent.size());
+        for (const std::string& m : sock->sent) told = told || (m.find("\"doors\"") != std::string::npos && m.find(id) != std::string::npos && m.find("false") != std::string::npos);
+        CHECK(told, "a player joined: the host sends the doors' state, this door shut (%zu messages)", sock->sent.size());
         // the newcomer's side: the host's list heard – the door moves as the host has it
         Json pair = Json::makeArray();
         pair.push(Json(id));
-        pair.push(Json(false));
+        pair.push(Json(true));
         Json list = Json::makeArray();
         list.push(std::move(pair));
         Json data = Json::makeObject();
         data.set("list", std::move(list));
-        CHECK(openablesHeard(game, DOORS_EVENT, data) && !game.openables->all.list[0].open, "the doors' state heard: shut as the host has it");
+        CHECK(openablesHeard(game, DOORS_EVENT, data) && game.openables->all.list[0].open, "the doors' state heard (a newcomer's side): open as that host has it");
         for (int i = 0; i < 240; i++) picture();
-        CHECK(model->shown(0) == 0, "… and seen shut");
+        CHECK(model->shown(0) == 1, "… and seen open");
         on->session.reset();
       }
       // --- 2.6.x lane editor: end ---
