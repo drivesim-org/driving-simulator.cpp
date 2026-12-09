@@ -18,6 +18,7 @@
 #include "game/exam/questions.h"
 #include "game/exam/signs.h"
 #include "game/faultlog.h"
+#include "game/lessonextra.h"
 #include "game/nav.h"
 #include "game/theory.h"
 #include "game/tourlog.h"
@@ -622,7 +623,7 @@ class LearnUi : public std::enable_shared_from_this<LearnUi> {
     }
     LogInput in;
     in.learn = d;
-    for (const LessonDef& l : LESSONS) in.lessons.push_back(l.id);
+    for (const LessonDef& l : lessonList()) in.lessons.push_back(l.id);  // (2.5, G1: with those of the patches)
     if (learnHooks.DRILL_IDS) in.drills = learnHooks.DRILL_IDS();
     for (const theory::LessonDef& l : theory::THEORY()) in.theory.push_back(l.id);
     in.theoryDone = theoryDone;

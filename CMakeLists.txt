@@ -190,6 +190,39 @@ else()
   set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/platform/native/canvas_native.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/native/canvas_fonts.cpp"
     PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/third_party/plutovg/include;${CMAKE_CURRENT_SOURCE_DIR}/third_party/plutosvg/source;${CMAKE_CURRENT_SOURCE_DIR}/third_party/plutovg/source"
                COMPILE_DEFINITIONS "PLUTOVG_BUILD_STATIC;PLUTOSVG_BUILD_STATIC;FS_FONT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts\"")
+  # --- 2.5, lane y: text shaping and right-to-left (docs/SDL.md "The page without a browser") ---
+  # SheenBidi (third_party/sheenbidi, Apache-2.0): the Unicode Bidirectional Algorithm – one source (unity build).
+  add_library(fs_sheenbidi STATIC "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sheenbidi/Source/SheenBidi.c")
+  target_include_directories(fs_sheenbidi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sheenbidi/Headers")
+  target_compile_definitions(fs_sheenbidi PRIVATE SB_CONFIG_UNITY)
+  target_compile_options(fs_sheenbidi PRIVATE -O2 -w)
+  # HarfBuzz (MIT): shaping – Arabic letters joined, Devanagari and Bengali conjuncts and vowel signs.  The machine's
+  # (pkg-config) on Linux when it has one; else its release, fetched and built as one source (src/harfbuzz.cc) with
+  # its own font functions (no FreeType, ICU or GLib) – Windows, macOS, Android, and -DFS_FETCH_HARFBUZZ=ON.
+  option(FS_FETCH_HARFBUZZ "build HarfBuzz from its release even where the machine has one" OFF)
+  if(NOT FS_FETCH_HARFBUZZ AND NOT ANDROID AND NOT WIN32 AND NOT APPLE AND PkgConfig_FOUND)
+    pkg_check_modules(FS_HB IMPORTED_TARGET harfbuzz)
+  endif()
+  if(FS_HB_FOUND)
+    # (its headers and library only – not its -pthread, which would keep the precompiled header from being used)
+    add_library(fs_harfbuzz INTERFACE)
+    target_include_directories(fs_harfbuzz SYSTEM INTERFACE ${FS_HB_INCLUDE_DIRS})
+    target_link_libraries(fs_harfbuzz INTERFACE ${FS_HB_LINK_LIBRARIES})
+  else()
+    include(FetchContent)
+    # (SOURCE_SUBDIR names no CMakeLists: only fetched – the one source is built here)
+    FetchContent_Declare(harfbuzz
+      URL https://github.com/harfbuzz/harfbuzz/releases/download/14.6.0/harfbuzz-14.6.0.tar.xz
+      URL_HASH SHA256=d07a007327277708a2a73ae437887cdbaf282937f6d03ca5467723e9099af586
+      SOURCE_SUBDIR fs-not-built)
+    FetchContent_MakeAvailable(harfbuzz)
+    add_library(fs_harfbuzz STATIC "${harfbuzz_SOURCE_DIR}/src/harfbuzz.cc")
+    target_include_directories(fs_harfbuzz SYSTEM PUBLIC "${harfbuzz_SOURCE_DIR}/src")
+    set_target_properties(fs_harfbuzz PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS OFF)
+    target_compile_options(fs_harfbuzz PRIVATE -O2 -w -fno-exceptions -fno-rtti)
+  endif()
+  target_link_libraries(fs_platform PUBLIC fs_harfbuzz fs_sheenbidi)
+  # --- end 2.5, lane y
   set(FS_SYSTEM_LIBS ZLIB::ZLIB fs_pluto)
   if(ANDROID)
     list(APPEND FS_SYSTEM_LIBS EGL GLESv3)

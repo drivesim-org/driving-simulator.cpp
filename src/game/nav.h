@@ -158,6 +158,10 @@ struct LessonDef {
   std::optional<std::vector<std::string>> tasks = std::nullopt;
   /** the basic tasks of class B on the practice yard, one after the other (see game/drills.ts: its DrillId; 'exam': three tasks as in the test – one of group a, two of group b, Anlage 7 FeV Nr. 2.1.4.2) */
   std::optional<std::vector<std::string>> drills = std::nullopt;
+  /** 2.5 (the world editor, G1 – game/lessonextra.h): a set route driven first, from its first place ('' none) –
+   *  then `targets` holds "route:<its id>" as its first step – and the test place the yard tasks are on ('' the map's yard) */
+  std::string route = "";
+  std::string yard = "";
 };
 
 inline const std::vector<LessonDef> LESSONS = [] {

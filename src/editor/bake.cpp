@@ -374,8 +374,8 @@ Task<std::shared_ptr<BakeWorld>> BakeWorld::open(std::shared_ptr<MapFiles> files
   // (as patch::attach does it – but with the patches given, not those the map's index lists)
   PatchSet& set = *w->set;
   set.generated = w->map->world.json.meta.generated;
-  set.firstEdge = w->map->mapEdges > 0 ? w->map->mapEdges : -1;
-  set.firstNode = w->map->mapNodes > 0 ? w->map->mapNodes : -1;
+  set.firstEdge = w->map->mapEdges > 0 || w->map->emptyBase ? w->map->mapEdges : -1;
+  set.firstNode = w->map->mapNodes > 0 || w->map->emptyBase ? w->map->mapNodes : -1;
   for (std::shared_ptr<const PatchDoc>& d : patches) set.add(std::move(d));
   set.resetReport();
   set.version++;

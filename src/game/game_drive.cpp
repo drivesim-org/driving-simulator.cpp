@@ -27,7 +27,9 @@
 #include "game/beamplay.h"
 #include "game/timedtransit.h"
 #include "render/trams.h"
+#include "game/lessonextra.h"
 #include "game/lessonplaces.h"
+#include "game/testplace.h"
 #include "game/nav.h"
 #include "game/routeextra.h"
 #include "game/routepresets.h"
@@ -101,12 +103,15 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   }
   presetPending = preset ? preset->id : "";
   // a lesson on the road: where it takes place, and whether it is driven or watched (ui/lessonstart.ts – game/lessonplaces.ts, lessonwatch.ts)
-  const LessonDef* lessonAsked = nullptr;
-  for (const LessonDef& l : LESSONS)
-    if (l.id == mode) {
-      lessonAsked = &l;
-      break;
+  // (2.5, G1: the game's own and those of the patches – game/lessonextra.h)
+  const LessonDef* lessonAsked = lessonById(mode);
+  // --- 2.5, G1: a lesson with a set route (an exam route) begins at the route's first place ---
+  if (lessonAsked && !lessonAsked->route.empty() && !address)
+    if (const RoutePreset* r = routePreset(lessonAsked->route); r && !r->points.empty()) {
+      address = AddressHit{.label = lessonTitle(lessonAsked->id, settings.lang), .street = "", .x = r->points[0].x, .z = r->points[0].z, .exact = false};
+      wantNet();
     }
+  // --- 2.5, G1: end ---
   // (later: canWatch, watching the lesson – game/lessonwatch.ts, game.ts:2746)
   if (lessonAsked && !lessonChosen && placeKindOf(*lessonAsked)) {
     const std::string lang = settings.lang;
@@ -216,12 +221,11 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
       tipUntil = time + 10;
     }
   }
-  lesson = nullptr;
-  for (const LessonDef& l : LESSONS)
-    if (l.id == mode) {
-      lesson = &l;
-      break;
-    }
+  lesson = lessonById(mode);  // (2.5, G1: with those of the patches)
+  // (2.5, G1: the test place the lesson's yard tasks are on – the map's practice yard if none)
+  lessonYard.reset();
+  if (lesson && !lesson->yard.empty())
+    if (const TestPlace* tp = testPlaceById(lesson->yard)) lessonYard = std::make_shared<LessonYard>(*tp);
   demo = nullptr;
   routeWatch = nullptr;
   // (later: wrecked, explosion – game.ts:2815)
@@ -321,7 +325,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   else if (def->long_ && !address && spawn) spawn = truckSpot(*spawn);
   // the basic tasks of class B: on the practice yard, one after the other (game/drillplay.ts)
   drill = nullptr;
-  if (lesson && lesson->drills && yardFrame) drillBegin(*lesson->drills);
+  if (lesson && lesson->drills && (yardFrame || lessonYard)) drillBegin(*lesson->drills);  // (2.5, G1: or on a test place)
   // a crane: its free drive is the work on the construction site (game/craneplay.ts) – from the depot, the tower crane on its base
   if (crane) crane->dispose();
   crane = nullptr;

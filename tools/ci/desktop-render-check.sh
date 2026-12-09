@@ -12,7 +12,8 @@
 #   tools/ci/desktop-render-check.sh PROGRAM OUT_DIR [FRAMES, ignored] [-- more options for the program]
 #
 # OUT_DIR gets news.png ("What's new", shown at the first start), menu.png, shot.png (the drive), pause.png, settings.png, back.png,
-# offer.png, editor.png, editor-changed.png, editor-done.png, after-editor.png, menu-again.png, saved/ (the patch), log.txt,
+# offer.png, editor.png, editor-changed.png, editor-done.png, after-editor.png, menu-again.png, saved/ (the patch),
+# menu-ar.png and menu-hi.png (2.5: the menu in Arabic and Hindi, the program started again), log*.txt,
 # check*.json.  The display: what SDL finds (a virtual X display – xvfb-run – on Linux; the runner's desktop
 # on Windows and macOS).
 set -u
@@ -60,4 +61,13 @@ patch="$(ls "$out"/saved/*.fspatch* 2>/dev/null | head -1)"
 [ -n "$patch" ] || { echo "desktop-render-check: FAILED – Done saved no patch"; exit 1; }
 grep -q '"mf"' "$patch" || { echo "desktop-render-check: FAILED – the patch $patch does not hold the limit (mf)"; head -c 2000 "$patch"; exit 1; }
 echo "desktop-render-check: the patch $(basename "$patch") ($(wc -c < "$patch") bytes) holds the limit"
+# (2.5, lane y) the menu in Arabic (right to left, joined letters) and in Hindi (conjuncts, vowel signs): the program
+# started again with --lang, its menu taken (menu-ar.png, menu-hi.png) and checked as the menus are
+for lang in ar hi; do
+  timeout 600 "$program" --lang=$lang --script="tapif:.news .x-close;until:.st-go;wait:3000;shot:menu-$lang" --shot="$out/shot-$lang.png" --mute --novsync --size=1280x720 "$@" > "$out/log-$lang.txt" 2>&1
+  status=$?
+  grep -E "script|ready" "$out/log-$lang.txt" | head -20
+  [ $status = 0 ] && [ -f "$out/menu-$lang.png" ] || { echo "desktop-render-check: FAILED – the menu in $lang (the program answered $status)"; tail -40 "$out/log-$lang.txt"; exit 1; }
+  "${PYTHON:-python3}" "$here/check-shot.py" "$out/menu-$lang.png" --menu --differs "$out/shot.png" --json "$out/check-menu-$lang.json" || { echo "desktop-render-check: FAILED – the picture menu-$lang.png"; exit 1; }
+done
 echo "desktop-render-check: passed"

@@ -35,6 +35,7 @@
 
 #include "core/task.h"
 #include "game/address.h"
+#include "game/lessonextra.h"
 #include "game/nav.h"
 #include "game/settings.h"
 #include "game/vehicles.h"
@@ -110,7 +111,7 @@ struct StageMode {
  * it, in their order: the drives of one's own, then its lessons (those on the
  * practice yard first, the test last).
  */
-std::vector<StageMode> stageModes(const VehicleKind& kind, bool hasYard, const std::vector<LessonDef>& lessons = LESSONS);
+std::vector<StageMode> stageModes(const VehicleKind& kind, bool hasYard, const std::vector<LessonDef>& lessons = lessonList());
 
 /** The way to play that was chosen, if this vehicle has it – else the first (the free drive). */
 std::string pickMode(const std::vector<std::string>& modes, const std::string& wanted);

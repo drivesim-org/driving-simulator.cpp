@@ -18,6 +18,9 @@
 #include <memory>
 #include <string>
 
+#include "world/newmap.h"  // (2.5, lane nm)
+#include "editor/mapshare.h"  // (2.5, lane nm)
+#include "ui/editor/newmap.h"  // (2.5, lane nm)
 #include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
@@ -47,6 +50,8 @@
 #include "patch/arearules.h"
 #include "sim/pedestrians.h"
 #include "sim/traffic.h"
+#include "game/lessonextra.h"
+#include "game/testplace.h"
 #include "game/routeextra.h"
 #include "world/netindex.h"
 #include "world/routegraph.h"
@@ -55,6 +60,7 @@
 #include "sim/roadevents.h"
 #include "sim/workssites.h"
 #include "editor/snap.h"
+#include "ui/editor/lessons.h"
 #include "ui/editor/aerial.h"
 #include "ui/editor/findings.h"  // (lane D, R6)
 #include "platform/plat.h"
@@ -135,6 +141,10 @@ struct EditorMore {
   std::shared_ptr<ed::AssetsUi> assets;
   /** (2.4, lane t) rails, stops and lines */
   std::shared_ptr<ed::TransitUi> transit;
+  /** (2.5, G1) lessons and test places */
+  std::shared_ptr<ed::LessonsUi> lessons;
+  /** (2.5, lane nm – G2) "This map" on a map made in the editor */
+  std::shared_ptr<ed::NewMapUi> newmap;
 };
 std::unordered_map<const Game*, std::weak_ptr<EditorMore>>& editorMores() {
   static auto* all = new std::unordered_map<const Game*, std::weak_ptr<EditorMore>>();
@@ -185,6 +195,8 @@ void contentHooks(const std::shared_ptr<patch::PatchSet>& patches) {
     }
     return routes.get();
   };
+  // (2.5, G1: the lessons and test places of the patches, and their words – game/testplace.h)
+  lessonHooks(read);
   fixedWorksHook() = [read](const Edge& e) -> std::optional<FixedWorks> {
     const patch::Content* c = read();
     if (!c || c->works.empty() || !e.a || !e.b) return std::nullopt;
@@ -300,7 +312,8 @@ void Game::editorOwnPatches(MapLoader& map, patch::PatchSet& set) {
   // (lane G, B4: the player's imported assets – known at once, their bytes read from the device's store meanwhile)
   patch::Assets::get().loadDevice().detach();
   // (lane C: "Use my patches while playing" off – the stored ones stay out; the work in progress is seen in any case)
-  if (settings.editorUseMine) patchStore->addTo(set, app.regionId);
+  // (2.5, lane nm: on a map made in the editor its patches are the map – they are applied whatever the setting says)
+  if (settings.editorUseMine || !newMapOfRegion(app.regionId).empty()) patchStore->addTo(set, app.regionId);
   // (the session in progress: what was changed and not yet finished with "Done" is in force as well)
   ed::Session session(app.regionId, map.world.json.meta.generated, map.world.json.meta.patched);
   if (session.restore() && !session.empty()) set.add(session.doc(false, VERSION), true);
@@ -625,6 +638,73 @@ void Game::enterEditor(double x, double y, double z) {
       };
       more->data = std::make_shared<ed::GameDataPanel>(std::move(dh));
     }
+    // --- 2.5, G1: lessons and test places – the panel of More, a lesson's sheet, a test place's with its kit ---
+    {
+      ed::LessonsHost lh;
+      lh.editor = editor.get();
+      lh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      lh.redraw = [this] {
+        if (!editorShell) return;
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        // (while pieces are put on a test place the picture is free: the panel shuts)
+        if (m && m->lessons && !m->lessons->tool.empty()) editorShell->openPanel("");
+        else if (m && m->lessons && m->lessons->reopen) {
+          m->lessons->reopen = false;
+          editorShell->openPanel("lessons");
+        } else editorShell->refresh();
+      };
+      lh.goTo = [this](double gx, double gz) {
+        if (editorShell) editorShell->lookAt(gx, gz);
+      };
+      lh.center = [this] { return editorShell ? editorShell->focus() : std::array<double, 2>{0, 0}; };
+      lh.ownLessons = [this] {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const LessonDef& l : LESSONS) out.emplace_back(l.id, tr("lesson." + l.id + ".title", settings.lang));
+        return out;
+      };
+      lh.ownLesson = [](const std::string& id) {
+        patch::LessonRule r;
+        for (const LessonDef& l : LESSONS) {
+          if (l.id != id) continue;
+          r.kind = l.kind == "exam" ? "exam" : l.kind == "yard" ? "yard" : "route";
+          for (const std::string& tg : l.targets)
+            if (std::find(patch::LESSON_TARGETS.begin(), patch::LESSON_TARGETS.end(), tg) != patch::LESSON_TARGETS.end()) r.targets.push_back(tg);
+          if (l.drills) r.drills = *l.drills;
+          if (l.tasks) r.tasks = *l.tasks;
+          if (l.vehicles) r.vehicles = *l.vehicles;
+          else if (l.vehicle) r.vehicles = {*l.vehicle};
+          // (the basics, the tram, the bus: no steps of these kinds – a change of them is a lesson on the road)
+          if (r.kind == "route" && r.targets.empty()) r.targets = {"rbl", "home"};
+        }
+        return r;
+      };
+      lh.routes = [this] {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const RoutePreset& r : routePresets()) out.emplace_back(r.id, routeNameOf(r.id) ? *routeNameOf(r.id) : tr("routes." + r.id + ".name", settings.lang));
+        return out;
+      };
+      lh.drillName = [this](const std::string& id) { return tr("drill." + id + ".name", settings.lang); };
+      lh.vehicleName = [this](const std::string& kind) {
+        const VehicleDef* d = VEHICLES.find(kind);
+        return d ? tr(d->name, settings.lang) : kind;
+      };
+      lh.taskName = [this](const std::string& id) {
+        const std::string lesson = id == "couple" ? "ceCouple" : id == "corner" ? "ceCorner" : "ceRamp";
+        return tr("lesson." + lesson + ".title", settings.lang);
+      };
+      lh.languages = [] {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const LangInfo& l : LANGS) out.emplace_back(l.code, l.name);
+        return out;
+      };
+      lh.play = [this](const std::string& id) {
+        // (the work in progress is in force while playing: the lesson is there as it is now)
+        leaveEditor("");
+        begin(id, 0, false);
+      };
+      more->lessons = std::make_shared<ed::LessonsUi>(std::move(lh));
+    }
+    // --- 2.5, G1: end ---
     // --- lane B (R4): parking, paths and pavements, the ground's cover ---
     {
       ed::GroundUiHost gh;
@@ -711,6 +791,47 @@ void Game::enterEditor(double x, double y, double z) {
     shell.more.push_back(ed::ShellMore{"area", "ed.area.title", [this] { editorShell->openPanel("areas"); }});
     shell.more.push_back(ed::ShellMore{"fuel", "ed.kind.price", [this] { editorShell->openPanel("prices"); }});
     shell.more.push_back(ed::ShellMore{"route", "ed.route.title", [this] { editorShell->openPanel("routes"); }});
+    shell.more.push_back(ed::ShellMore{"lesson", "ed.les.title", [this] { editorShell->openPanel("lessons"); }});  // (2.5, G1)
+    shell.panels["lessons"] = [more](const dom::El& into) { more->lessons->panel(into); };  // (2.5, G1)
+    // --- 2.5 (lane nm – G2): "This map" on a map made in the editor (world/newmap.h, ui/editor/newmap.h) ---
+    if (const std::string mapId = newMapOfRegion(app.regionId); !mapId.empty()) {
+      ed::NewMapUiHost nh;
+      nh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      nh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      nh.id = mapId;
+      nh.center = [this] { return editorShell ? editorShell->focus() : std::array<double, 2>{0, 0}; };
+      nh.viewYaw = [this] { return editorShell ? editorShell->view.yaw : 0.0; };
+      nh.changed = [this](const NewMapSpec& m) {
+        // (the next drive starts there – the map's index is made of the map when it is next loaded)
+        if (!app.world) return;
+        app.world->json.meta.name = m.name;
+        std::vector<SpawnJson>& spawns = app.world->json.spawns;
+        if (spawns.empty()) spawns.emplace_back();
+        spawns[0].name = m.name;
+        spawns[0].x = m.startX;
+        spawns[0].z = m.startZ;
+        spawns[0].yaw = m.startYaw;
+        spawns[0].kind = "street";
+      };
+      nh.share = [this](const NewMapSpec& m) {
+        if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
+        std::shared_ptr<const patch::PatchDoc> work = editor && !editor->session.empty() ? editor->session.doc(true, VERSION) : nullptr;
+        return ed::newMapShare(m, *patchStore, std::move(work), VERSION);
+      };
+      nh.canSend = [this] { return !mapReportServer(settings.server).empty(); };
+      nh.send = [this, mapId](std::shared_ptr<const patch::PatchDoc> doc) {
+        const std::string server = mapReportServer(settings.server);
+        return ed::sendNewMap(std::move(doc), newMapRegion(mapId), server, mapReportToken(server));
+      };
+      more->newmap = std::make_shared<ed::NewMapUi>(std::move(nh));
+      shell.more.push_back(ed::ShellMore{"map", "ed.nm.title", [this] { editorShell->openPanel("newmap"); }});
+      shell.panels["newmap"] = [more](const dom::El& into) {
+        if (more->newmap) more->newmap->panel(into);
+      };
+    }
+    // --- lane nm: end ---
     shell.panels["prices"] = [more](const dom::El& into) { more->data->pricesPanel(into); };
     shell.panels["routes"] = [more](const dom::El& into) { more->data->routesPanel(into); };
     shell.placeDrag = [this, more](int phase, double px, double py, double pz) {
@@ -755,6 +876,7 @@ void Game::enterEditor(double x, double y, double z) {
       // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's.
       //  2.3.0: one chain – the merges of lanes B and C had put a return of their own above this, so it never ran)
       if (!more->coll->tool.empty()) return more->coll->tapped(px, py, pz);
+      if (more->lessons->tapped(px, py, pz)) return true;  // (2.5, G1: a piece of the kit put on a test place)
       return (more->aerial && more->aerial->tapped(px, py, pz)) || more->terrain->tapped(px, py, pz) || more->ground->tapped(px, py, pz) ||
              more->roads->tapped(px, py, pz) || more->data->tapped(px, py, pz) || editorNotes->tapped(px, py, pz) || more->coll->tapped(px, py, pz) ||
              editorAreas->tapped(px, py, pz) || more->transit->tapped(px, py, pz);  // (2.4, lane t: a tool of the tracks – or a track, a stop beside the roads)
@@ -770,6 +892,7 @@ void Game::enterEditor(double x, double y, double z) {
       more->coll->toolBar(into);  // (lane F)
       more->assets->toolBar(into);  // (lane G, B4)
       more->transit->toolBar(into);  // (2.4, lane t)
+      more->lessons->toolBar(into);  // (2.5, G1)
     };
     shell.outlines = [this, more] {
       std::vector<ed::ShellOutline> all = editorAreas->outlines();
@@ -783,6 +906,7 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : more->findings->outlines()) all.push_back(std::move(o));  // (lane D, R6)
       for (ed::ShellOutline& o : more->rules->outlines()) all.push_back(std::move(o));  // (lane H, N7)
       for (ed::ShellOutline& o : more->transit->outlines()) all.push_back(std::move(o));  // (2.4, lane t)
+      for (ed::ShellOutline& o : more->lessons->outlines()) all.push_back(std::move(o));  // (2.5, G1)
       return all;
     };
     shell.inspectorExtra = [this, more](const dom::El& into, const ed::Thing& thing) {
@@ -918,6 +1042,7 @@ void Game::leaveEditor(const std::string& saved) {
     if (more->data->drawing) more->data->cancelRoute();
     if (more->aerial) more->aerial->close();
     if (more->assets) more->assets->cancel();  // (lane G, B4)
+    if (more->lessons && !more->lessons->tool.empty()) more->lessons->cancel();  // (2.5, G1)
   }
   if (editorNotes && editorNotes->measuring) editorNotes->endMeasure();
   editorRun = false;

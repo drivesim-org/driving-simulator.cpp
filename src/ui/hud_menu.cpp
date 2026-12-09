@@ -7,11 +7,13 @@
 
 #include "core/date.h"
 #include "core/js.h"
+#include "game/lessonextra.h"
 #include "game/nav.h"
 #include "game/releases.h"
 #include "i18n/violations.h"
 #include "platform/intl.h"
 #include "platform/plat.h"
+#include "ui/newmap.h"  // 2.5 (lane nm)
 #include "ui/addresspicker.h"
 #include "ui/closex.h"
 #include "ui/hud.h"
@@ -381,11 +383,11 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
   const bool hasYard = world.json.yard.has_value();
   auto has = [&kind](const std::vector<VehicleKind>& list) { return std::find(list.begin(), list.end(), kind) != list.end(); };
   std::vector<const LessonDef*> lessons;
-  for (const LessonDef& l : LESSONS) {
+  for (const LessonDef& l : lessonList()) {  // (2.5, G1: with those of the patches)
     const bool forKind = l.vehicles  ? has(*l.vehicles)
                          : l.vehicle ? *l.vehicle == kind
                                      : kind != "tram" && kind != "pedestrian" && kind != "plane" && kind != "forklift" && !(l.notFor && has(*l.notFor));
-    if (forKind && (l.kind != "yard" || hasYard)) lessons.push_back(&l);
+    if (forKind && (l.kind != "yard" || hasYard || testPlaceById(l.yard))) lessons.push_back(&l);
   }
   std::stable_sort(lessons.begin(), lessons.end(), [&rank](const LessonDef* a, const LessonDef* b) { return rank(a->kind) < rank(b->kind); });
   // (the lessons on the road were written for the car: what is different with this vehicle is said first)
@@ -412,6 +414,8 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
     }
     p.append(learn);
   }
+  // 2.5 (lane nm – G2): the maps made in the editor – a new one, those kept, one from a file (ui/newmap.h)
+  if (settings.editor) p.append(newMapSection(NewMapMenu{.t = tFn(), .show = [this](const El& page) { setOverlay(page); }, .back = again, .reload = nullptr, .game = VERSION}));
 
   El b = el("div", "buttons");
   El bs = el("button", "btn ghost", t("settings"));

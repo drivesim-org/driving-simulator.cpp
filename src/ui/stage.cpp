@@ -197,7 +197,8 @@ std::vector<StageMode> stageModes(const VehicleKind& kind, bool hasYard, const s
     const bool forKind = l.vehicles ? std::find(l.vehicles->begin(), l.vehicles->end(), kind) != l.vehicles->end()
                          : l.vehicle ? *l.vehicle == kind
                                      : road && !(l.notFor && std::find(l.notFor->begin(), l.notFor->end(), kind) != l.notFor->end());
-    if (forKind && (l.kind != "yard" || hasYard)) fits.push_back(&l);
+    // (2.5, G1: a lesson of a patch on a test place of its own needs no yard of the map)
+    if (forKind && (l.kind != "yard" || hasYard || testPlaceById(l.yard))) fits.push_back(&l);
   }
   std::stable_sort(fits.begin(), fits.end(), [&rank](const LessonDef* a, const LessonDef* b) { return rank(a->kind) < rank(b->kind); });
   for (const LessonDef* l : fits) out.push_back({.id = l->id, .group = l->kind == "exam" ? "exam" : "lesson", .lesson = l});

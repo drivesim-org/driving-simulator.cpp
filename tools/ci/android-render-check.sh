@@ -10,8 +10,9 @@
 #
 #   tools/ci/android-render-check.sh drivesim-…-x86_64.apk OUT_DIR [minutes to wait for ready, 20]
 #
-# OUT_DIR gets menu.png, screen.png (the drive), pause.png, settings.png, back.png, menu-again.png (and screens
-# taken while waiting), logcat.txt, check*.json.
+# OUT_DIR gets menu.png, screen.png (the drive), pause.png, settings.png, back.png, menu-again.png, menu-ar.png and
+# menu-hi.png (2.5: the menu in Arabic and Hindi, the app started anew), (and screens taken while waiting), logcat.txt,
+# check*.json.
 # (2.4) NETCHECK=1: the app first checks the network (HTTPS and wss:// to drivesim.org – the property
 # debug.drivesim.netcheck, main_sdl.cpp), and the check fails unless logcat says "net-check: passed".
 set -u
@@ -284,6 +285,25 @@ if [ -n "$ready" ] && [ "${ANDROID_CHECK_RESTART:-1}" = 1 ] && ! crashed; then
     fi
   fi
   adb shell cmd locale set-app-locales "$app" --locales "" 2>/dev/null || true
+fi
+# (2.5, lane y) The menu in Arabic (right to left, joined letters) and in Hindi (conjuncts, vowel signs): the app
+# started anew with --lang, its menu taken (menu-ar.png, menu-hi.png) and checked as the menus are.
+if [ -n "$ready" ] && ! crashed; then
+  for lang in ar hi; do
+    adb shell am force-stop "$app"
+    sleep 2
+    n0=$(starts)
+    adb shell "am start -W -n $app/org.libsdl.nativeapp.NativeActivity --es args '--lang=$lang --script=tapif:.news .x-close;until:.st-go;wait:3000;shot:menu'"
+    if ! waitstarts "$n0" 90; then
+      echo "android-render-check: FAILED – the app did not start in $lang"; status=1; continue
+    fi
+    shots_taken=0
+    if take_shots "$(starts)" $((minutes * 60)) "$lang" && [ -f "$out/menu-$lang.png" ]; then
+      python3 "$here/check-shot.py" "$out/menu-$lang.png" --menu --differs "$out/screen.png" --json "$out/check-menu-$lang.json" || status=1
+    else
+      echo "android-render-check: FAILED – the menu in $lang"; status=1
+    fi
+  done
 fi
 if crashed; then
   echo "android-render-check: FAILED – logcat says it crashed:"
