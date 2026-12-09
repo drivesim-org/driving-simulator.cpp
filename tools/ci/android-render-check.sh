@@ -113,11 +113,12 @@ stop_frozen_apps() {
 # the ANR after the runner's key 82 (runs 48180979239, 48199472923, 48220355435: the same window id throughout,
 # though the launcher was stopped five times and the game held the focus).  Likewise `dumpsys input` ends with
 # "Input Dispatcher State at time of last ANR".
-wm_focus() {   # the window manager's focus: mCurrentFocus of the live part of `dumpsys window`
-  adb shell dumpsys window 2>/dev/null | tr -d '\r' | awk '
-    /^WINDOW MANAGER LAST ANR/ { skip = 1; next }
-    /^WINDOW MANAGER / { skip = 0 }
-    !skip && /mCurrentFocus=/ { print; exit }'
+wm_focus() {   # the window manager's focus: mCurrentFocus of the live windows (`dumpsys window windows` has no
+  # LAST ANR part; the snapshot's own "WINDOW MANAGER …" headings fooled a skip of that part: run 48226296794)
+  local f
+  f="$(adb shell dumpsys window windows 2>/dev/null | tr -d '\r' | grep -m1 'mCurrentFocus=')"
+  [ -n "$f" ] || f="$(adb shell dumpsys window displays 2>/dev/null | tr -d '\r' | grep -m1 'mCurrentFocus=')"
+  printf '%s\n' "$f"
 }
 input_focus() {   # the input dispatcher's focused window on its focused display – where a key goes
   adb shell dumpsys input 2>/dev/null | tr -d '\r' | awk '
@@ -162,6 +163,8 @@ provoke_anr() {
   adb shell input keyevent KEYCODE_HOME
   adb unroot > /dev/null 2>&1; sleep 3; adb wait-for-device
   sleep 5
+  # (adb root and unroot each began adbd anew: the logcat reader ended with it – read on, into the same file)
+  adb logcat -v threadtime -T 1 >> "$out/logcat.txt" 2>&1 &
   echo "android-render-check: after it – the snapshot's focus: $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r')"
   echo "android-render-check: after it – the live focus: $(wm_focus)"
 }
