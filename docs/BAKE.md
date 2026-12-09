@@ -85,7 +85,8 @@ works on a map folder (`--map`).
 | The far view – N6 | far.bin.gz's points round the tiles written, worked out from them as tools/build-far.ts does (height, cover, the buildings' heights) | – |
 | Collision shapes and a thing's (not a building's) collision switch | – | the tile format has no record of them (the change of the thing itself is baked, the switch split off) |
 | Rails, stops, the trams' lines and their timetables – N6 | the region's files `rails.json.gz`, `stops.json.gz`, `lines.json.gz`, `timetable.json.gz` as the patches make them (those that differ); the tracks drawn anew into the tiles' `struct` (rails, their bed, a bridge of their own), the rails of the map's tracks that went masked out of it (below: "Rails") | – |
-| The city buses' lines (`busline`), services, prices | – | overlay (the editor makes no bus lines yet; services and prices live in patches) |
+| The city buses' lines (`busline`) – 2.6.x, roads | the region's `buslines.json.gz` as the patches make it (routed as the game routes it), the buses of the lines' headways in `timetable.json.gz` (below: "The city buses' lines") | – |
+| Services, prices | – | overlay (they live in patches) |
 | Game content (notes, routes, works sites, lessons …), world rules, `hide` | – | their home is the patch |
 | Saved views, camera paths, scenes (2.6.0, lane c) | – | the editor's and the movie renderer's: their home is the patch |
 | An operation the applier did not apply (orphaned, unsupported) | – | stays, as it would in a game |
@@ -183,8 +184,24 @@ picture on the ground (lane t's rule `tex` – drawn into the tiles as the game 
 lines (lane s – the tiles' lists and `pmark`), a roundabout's central island (an `area` with `cover`), a roundabout
 taken away (`weld` and a junction's `set`), a bus lane's times (`bl` bits of a road's record), a timetable per day type
 (`tt` of a tram line – `timetable.json.gz`) are baked; a note's kind and "to myself only" (lane x – game content),
-`gen.signH` (a world rule) and a bus line's `tt` (`busline`) stay in the patch, named `LEFT` with their reason by
-`notBaked`.
+`gen.signH` (a world rule) stays in the patch, named `LEFT` with its reason by `notBaked`; a bus line with its `tt`
+(`busline`) is baked since 2.6.x (roads – below).
+
+## The city buses' lines (2.6.x, roads)
+
+A bus line of a patch says where it calls (`calls`), not which roads it drives; the game routes it when the map is
+opened (`patch::applyBusLines`, game/game_busedit.cpp).  The bake does the same (`BakeWorld::readBuses`): the map's
+`buslines.json.gz` (with its part) as the base, the stop places as the patches have them, and the router the game
+uses – a call's road from the loaded world where it is loaded, else from the whole map's network (`net.bin.gz`,
+`NetIndex`), the way between the calls over that network with the roads the patches changed followed (`RouteOverlay`,
+as `Game::editorNetReady`).  What comes out goes into the part as the region's `buslines.json.gz` – named by the map's
+build and the number of the map's own stop places (`BusLines::fits`: what the game checks before it runs a file's
+lines; a map without a file of its own gets one) – and the buses of every line with a headway timetable into
+`timetable.json.gz` (`addBusHeadways`, as the game adds them when it reads the timetable).  A game with the part and
+without the patch runs the same lines over the same ways with the same buses; the proof compares the lines and the
+timetable's buses with the other transit files.  A line that finds no way is baked as the game has it – running no
+more – and the tool says so.  The roads' numbers in the file are those of the map with the part: a later full build
+of the map renumbers them – the part is then baked again from the refreshed patch, as every part is.
 
 ## Not yet
 
