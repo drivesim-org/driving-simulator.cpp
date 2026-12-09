@@ -368,6 +368,8 @@ void Shell::drawPanel() {
   // (lane B: a tool that is armed shows its settings where the panels are)
   const bool tool = open_.empty() && (things->tool == "forest" || things->tool == "line" || things->tool == "paste" || things->tool == "house" /* lane B, B1 */);
   panel.hidden(open_.empty() && !tool);
+  if (open_ != drawn_) panel.scrollTop(0);
+  drawn_ = open_;
   if (tool) things->drawTool(panel);
   if (open_.empty()) return;
   if (open_ == "add") {
