@@ -29,6 +29,8 @@ double cm(double v) { return std::round(v * 100) / 100; }
 // --- 2.6.x roads --- (a ring of two lanes; a splitter island's length from the ring's outer edge to the fork, how far
 // each half's middle lies from the road's line at the ring, a half's width)
 constexpr double RB_TWO_LANES_W = 8.0, RB_SPLITTER_LEN = 16, RB_SPLITTER_OFF = 3.25, RB_SPLITTER_LANE = 3.5;
+/** (a ring of two lanes: the way in has two lanes of 3.25 m – both lanes of the ring are entered –, the halves lie further apart) */
+constexpr double RB_SPLITTER_OFF2 = 5.0, RB_SPLITTER_LANE2 = 3.25;
 // --- roads: end ---
 
 Json one(const std::string& key, Json value) {
@@ -421,7 +423,10 @@ bool Editor::makeRoundabout(int lanes, bool splitters, std::string* why) {
     size_t cut = 0;
     int kind = 0;
   };
-  const double half = RB_SPLITTER_OFF / r;
+  const double splitOff = lanes == 2 ? RB_SPLITTER_OFF2 : RB_SPLITTER_OFF;
+  /** the way in's width (two lanes on a ring of two), the way out's */
+  const double inW = lanes == 2 ? 2 * RB_SPLITTER_LANE2 : RB_SPLITTER_LANE, outW = RB_SPLITTER_LANE;
+  const double half = splitOff / r;
   std::vector<RingPlace> places;
   for (size_t i = 0; i < cuts.size(); i++) {
     const Cut& c = cuts[i];
@@ -584,7 +589,6 @@ bool Editor::makeRoundabout(int lanes, bool splitters, std::string* why) {
     for (const RingPlace& p : places)
       if (p.cut == i) (p.kind == 1 ? exit : entry) = &p;
     if (!exit || !entry) continue;
-    const double laneW = RB_SPLITTER_LANE;
     const bool walk = (e.swL > 0 || e.swR > 0);
     for (int side : {1, -1}) {
       // the way in (side 1: its right of who comes in) from the fork to the ring, the way out back
@@ -593,7 +597,7 @@ bool Editor::makeRoundabout(int lanes, bool splitters, std::string* why) {
       pts.push_back({c.x, c.y, c.z});
       for (const auto& [d, share] : {std::pair{forkAt - 6, 0.7}, std::pair{r + ringW / 2 + 4, 0.92}, std::pair{r + ringW / 2 + 0.5, 1.0}}) {
         const Frame f = frameAt(a, d);
-        const double off = RB_SPLITTER_OFF * share * side;
+        const double off = splitOff * share * side;
         const double x = f.x + f.rx * off, z = f.z + f.rz * off;
         const double y = groundAt(x, z, f.y);
         pts.push_back({x, y == y ? y : f.y, z});
@@ -605,10 +609,13 @@ bool Editor::makeRoundabout(int lanes, bool splitters, std::string* why) {
       Json v = Json::makeObject();
       v.set("c", Json(e.cls));
       v.set("n", Json(e.name));
-      v.set("lf", Json(1));
+      // (the way in: as many lanes as the ring – side 1; the way out: one)
+      const int halfLanes = side == 1 ? lanes : 1;
+      const double halfW = side == 1 ? inW : outW;
+      v.set("lf", Json(halfLanes));
       v.set("lb", Json(0));
-      v.set("lw", Json(laneW));
-      v.set("w", Json(laneW));
+      v.set("lw", Json(halfW / halfLanes));
+      v.set("w", Json(halfW));
       v.set("mf", Json(limit));
       v.set("mb", Json(limit));
       v.set("s", Json(static_cast<int>(SURF_ASPHALT)));
@@ -626,16 +633,26 @@ bool Editor::makeRoundabout(int lanes, bool splitters, std::string* why) {
       o.v = std::move(v);
       s.ops.push_back(std::move(o));
     }
-    // the island: from its nose (a few metres inside the fork) to the ring's outer edge, clear of both halves
+    // the island: from its nose to the ring's outer edge, clear of both halves (0.35 m from the wider one's edge – the
+    // halves' lines run out from the fork as `bend` has them)
+    const auto bend = [&](double d) {
+      const std::array<std::pair<double, double>, 4> at{std::pair{forkAt, 0.0}, std::pair{forkAt - 6, 0.7}, std::pair{r + ringW / 2 + 4, 0.92}, std::pair{r + ringW / 2 + 0.5, 1.0}};
+      for (size_t k = 0; k + 1 < at.size(); k++)
+        if (d <= at[k].first && d >= at[k + 1].first) return splitOff * (at[k].second + (at[k + 1].second - at[k].second) * (at[k].first - d) / (at[k].first - at[k + 1].first));
+      return splitOff;
+    };
+    const double clear = std::max(inW, outW) / 2 + 0.35;
+    const double base = r + ringW / 2 + 0.9;
+    double nose = forkAt;
+    while (nose > base + 2 && bend(nose) < clear + 0.05) nose -= 0.25;
     {
       patch::Op o;
       o.op = "area";
       o.id = session.newThingId();
-      const double base = r + ringW / 2 + 0.9;
-      const double wide = RB_SPLITTER_OFF - laneW / 2 - 0.45;
-      const std::vector<std::pair<double, double>> shape{{forkAt - 5.5, 0},       {forkAt - 6.5, 0.4},  {base + 3, wide},
-                                                         {base, wide},          {base, -wide},       {base + 3, -wide},
-                                                         {forkAt - 6.5, -0.4}};
+      std::vector<std::pair<double, double>> shape{{nose, 0}};
+      for (double d = nose - 1; d > base; d -= 2) shape.push_back({d, std::min(1.2, bend(d) - clear)});
+      shape.push_back({base, std::min(1.2, bend(base) - clear)});
+      for (size_t k = shape.size(); k-- > 1;) shape.push_back({shape[k].first, -shape[k].second});
       for (const auto& [d, off] : shape) {
         const Frame f = frameAt(a, d);
         o.p.push_back(cm(f.x + f.rx * off));
@@ -646,7 +663,7 @@ bool Editor::makeRoundabout(int lanes, bool splitters, std::string* why) {
     }
     // 222 (keep right) at its nose
     {
-      const Frame f = frameAt(a, forkAt - 5.6);
+      const Frame f = frameAt(a, nose - 0.8);
       post(f.x, f.z, f.y, f.ux, f.uz, 1.45, {"222"});
     }
   }
@@ -658,7 +675,7 @@ bool Editor::makeRoundabout(int lanes, bool splitters, std::string* why) {
     const double into = r + ringW / 2 + 1.75;
     if (into > e.len - 2) continue;
     const Frame f = frameAt(a, into);
-    const double side = c.split ? RB_SPLITTER_OFF + RB_SPLITTER_LANE / 2 + ((e.swL > 0 || e.swR > 0) ? 1.0 : 0.6)
+    const double side = c.split ? splitOff + inW / 2 + ((e.swL > 0 || e.swR > 0) ? 1.0 : 0.6)
                                 : e.width / 2 + (a.out ? e.swR : e.swL) * 0.5 + 0.6;
     post(f.x + f.rx * side, f.z + f.rz * side, f.y, f.ux, f.uz, 2.2, {"205", "215"});
   }
