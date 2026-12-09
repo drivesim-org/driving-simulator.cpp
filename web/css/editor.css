@@ -570,4 +570,9 @@
 /* a row of small choices (Poly Haven's words, Quick look's parts "Carriageway · Verges", "Walls · Wall · Roof"):
    each small button's own margin-left: auto spread a wrapped row raggedly over the panel ("window … door") */
 .ed-choices > .ed-btn.ed-small, #ui .ed-choices > .ed-btn.ed-small, #ui[dir='rtl'] .ed-choices > .ed-btn.ed-small { margin-left: 0; margin-right: 0; }
+/* a panel moves beside the inspector only while the inspector is there: with no thing selected it stood in the middle
+   of a phone held sideways (x 168…488 of 844) with the right half of the picture empty */
+@media (min-width: 900px), (min-width: 620px) and (max-height: 520px) {
+  .ed-root:has(> .ed-inspector[hidden]) > .ed-panel { right: 8px; }
+}
 /* --- 2.6 look: end --- */
