@@ -450,7 +450,7 @@ std::vector<ShellOutline> TerrainUi::outlines() const {
     o.active = true;
     o.dashed = true;
     for (int k = 0; k < 48; k++) {
-      const double a = k * 2 * PI / 48;
+      const double a = k * 6.283185307179586 / 48;
       o.xz.push_back(previewAt[0] + mountainRadius * std::cos(a));
       o.xz.push_back(previewAt[1] + mountainRadius * std::sin(a));
     }
