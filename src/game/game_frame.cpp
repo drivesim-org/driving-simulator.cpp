@@ -372,7 +372,7 @@ void Game::frameStep(double now) {
     updateSun();
     // (the triangles drawn in the picture beside it: issue #4 item 4)
     hud->setFps(fpsSince > 0 && state == "drive" ? (fpsFrames * 1000) / (now - fpsSince) : -1,
-                fpsSince > 0 && state == "drive" ? static_cast<double>(this->app.renderer.info.triangles) : -1);
+                fpsSince > 0 && state == "drive" ? static_cast<double>(this->app.renderer.info.frameTriangles()) : -1);   // (2.6 lane perf: the mirrors' too)
     fpsSince = now;
     fpsFrames = 0;
   }
@@ -1510,6 +1510,20 @@ std::string Game::debugInfo() {
   w.number(app.renderer.info.calls);
   w.key("tris");
   w.number(app.renderer.info.triangles);
+  // --- 2.6 lane perf: each pass of the frame – [draw calls, triangles] of the screen's draws, its shadow map, the mirrors' ---
+  w.key("passes");
+  w.beginObject();
+  for (const auto& [name, p] : {std::pair<const char*, const Renderer::Info::Pass*>{"main", &app.renderer.info.main},
+                                {"shadow", &app.renderer.info.shadow},
+                                {"offscreen", &app.renderer.info.offscreen}}) {
+    w.key(name);
+    w.beginArray();
+    w.number(p->calls);
+    w.number(p->triangles);
+    w.endArray();
+  }
+  w.endObject();
+  // --- lane perf: end ---
   w.key("reality");
   // 2.4 (lane r)
   if (reality) w.raw(reality->debugInfo().stringify());

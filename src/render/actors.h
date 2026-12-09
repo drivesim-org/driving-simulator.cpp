@@ -62,6 +62,8 @@ class TrafficRenderer {
   TrafficRenderer& operator=(const TrafficRenderer&) = delete;
 
   void update(const std::vector<TrafficCar*>& cars, const std::vector<Pedestrian*>& peds, double time, const std::vector<Cyclist*>& cyclists = {});
+  /** 2.6 lane perf: the cars' models let go (the next update makes them anew – merged or not, as `mergeTrafficCars` says) */
+  void forgetCars();
 
  private:
   /** `Map<number, T>`: the models by the id of what they show, gone through in the order they came (as JavaScript's) */
