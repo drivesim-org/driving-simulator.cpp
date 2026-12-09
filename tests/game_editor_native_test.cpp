@@ -354,6 +354,16 @@ int main(int argc, char** argv) {
     {
       shell.view.setTop(false);
       picture();
+      // (2.6: what lies under the fingers – a first-use card of the editor (lane s) must not take the view's gestures)
+      {
+        const dom::Rect cr = shell.cards.getBoundingClientRect();
+        std::printf("native-editor: card %s, its box %.0f,%.0f %.0fx%.0f\n", shell.cards.hidden() ? "hidden" : "shown", cr.left, cr.top, cr.width, cr.height);
+        for (const auto& [x, y] : std::vector<std::pair<double, double>>{{300, 200}, {544, 200}, {422, 200}, {549, 290}})
+          {
+            const dom::El e = dom::El::of(pageview::elementAt(x, y));
+            std::printf("native-editor: at %.0f,%.0f: %s%s\n", x, y, e ? ("<" + e.className() + ">").c_str() : "(the 3D view)", e && shell.cards.contains(e) ? " – inside the card" : "");
+          }
+      }
       const double yaw0 = shell.view.yaw, dist0 = shell.view.dist;
       // two fingers: the second turns round the first and moves away from it
       finger("down", 11, 300, 200);
