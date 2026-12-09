@@ -72,7 +72,10 @@ bool placeGarageDoor(Editor& ed, patch::GarageSpec g, bool open, const WallHit& 
   const double tx = wall.len > 0 ? (wall.bx - wall.ax) / wall.len : 1, tz = wall.len > 0 ? (wall.bz - wall.az) / wall.len : 0;
   const double out = patch::garageDepth(g) / 2 - 0.1;
   const double x = wall.ax + tx * u + wall.nx * out, z = wall.az + tz * u + wall.nz * out;
-  Json v = garageRecord(g, open, wall.yaw);
+  // (a wall's yaw turns a thing's own +z out of the wall – tools/attach.cpp; a garage looks out with its −z)
+  double yaw = wall.yaw + 3.141592653589793;
+  if (yaw > 3.141592653589793) yaw -= 2 * 3.141592653589793;
+  Json v = garageRecord(g, open, yaw);
   v.set("y", Json(std::round(wall.foot * 100) / 100));
   return ed.addAt("object", x, z, std::move(v), false);
 }
