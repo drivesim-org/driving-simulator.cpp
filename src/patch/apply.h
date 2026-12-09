@@ -79,7 +79,8 @@ inline constexpr int32_t ED_UNKNOWN = -1;
  * A collision shape a patch put into the world (kind 'collider'): an upright box or cylinder that the vehicles, the
  * traffic and the people on foot do not go through – on its own (an invisible barrier) or for a thing (`of`: its
  * ref, said for the editor's list; the shape stands where it was put).  Its record: x, y (none: on the ground),
- * z, yaw (radians, as a sign's), shape 'box' | 'cyl', w across, l along its yaw (a cylinder: w its diameter), h.
+ * z, yaw (radians, as a sign's), shape 'box' | 'cyl', w across, l along its yaw (a cylinder: w its diameter), h,
+ * up (2.6: its foot above the ground; a shape stops only what reaches into the heights it has).
  */
 struct CollShape {
   /** "<patch id>:<the add's id>" */
@@ -92,6 +93,16 @@ struct CollShape {
   double w = 1;
   double l = 1;
   double h = 1.2;
+  // --- 2.6 lane s ---
+  /** how far above the ground its foot is (m; member "up", absent: 0 – it stands on the ground): what is lower than that passes under it, what does not reach its foot + `h`… it stands from y + up to y + up + h */
+  double up = 0;
+  /**
+   * where the thing it was put round stood when the shape's place was last said (member "ofAt": x, z, yaw; absent:
+   * the shape stands where it was put).  The applier moves and turns the shape with its thing: what `x`, `z`, `yaw`
+   * are once a tile's lists are made is where it stands now.
+   */
+  std::vector<double> ofAt;
+  // --- 2.6 lane s: end ---
   /** the ref of the thing it was put round (null: on its own) */
   Json of;
 };
@@ -196,6 +207,14 @@ class PatchSet {
   /** The world the lamps of a tile are laid along when a rule says another spacing (null, or none: they stay as the map has them). */
   std::function<const World*()> rulesWorld;
   // --- lane H: end ---
+  // --- 2.6 lane s ---
+  /**
+   * The parked cars of a tile where patches laid, changed or took away a road's parking strip (editor/tools/parking.h
+   * stripCarsIntoTile – whoever keeps the world sets this; null: the cars stay as the map has them).  Asked when a
+   * tile's lists are made, before the patches' own operations on single cars; `carIds` as `applyLists` numbers them.
+   */
+  std::function<void(double cx, double cz, double size, const std::vector<SignPost>& signs, const std::vector<TileObject>& objects, std::vector<ParkedCar>& cars, std::vector<int32_t>& carIds)> stripCars;
+  // --- 2.6 lane s: end ---
   // --- lane F (B3): collision ---
   /** What the patches say of the collisions of a tile (by its key) as its lists were last made; null: nothing. */
   const TileCollision* collision(const std::string& key) const;

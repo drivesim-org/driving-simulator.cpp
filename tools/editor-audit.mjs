@@ -44,6 +44,7 @@ const walk = (dir) => {
   }
 };
 walk(join(ROOT, 'src'));
+walk(join(ROOT, 'tests'));
 const panels = readdirSync(join(ROOT, 'src/ui/editor')).filter((f) => f.endsWith('.cpp'));
 const lanes = new Set(['s', 'p', 't', 'b', 'c', 'g', 'n', 'x']);
 const seen = new Set();
@@ -54,7 +55,7 @@ for (const r of rows) {
     if (!panels.includes(r.panel)) fail(`${at}: src/ui/editor has no ${r.panel}`);
   }
   for (const c of [r.panel, r.control, r.writes, r.live, r.start, r.bake]) if (!c || c === '-' || c === '?') fail(`${at}: an empty cell`);
-  for (const c of [r.live, r.start, r.bake]) for (const m of c.matchAll(/([A-Za-z0-9_]+\.(?:cpp|h|md|inc))/g)) if (!files.has(m[1])) fail(`${at}: ${m[1]} is no file of src`);
+  for (const c of [r.live, r.start, r.bake]) for (const m of c.matchAll(/([A-Za-z0-9_]+\.(?:cpp|h|md|inc))/g)) if (!files.has(m[1])) fail(`${at}: ${m[1]} is no file of src or tests`);
   if (r.open) {
     if (!lanes.has(r.open)) fail(`${at}: open, but for no lane ('${r.open}')`);
     if (!r.note) fail(`${at}: open, without saying what is missing`);

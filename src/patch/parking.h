@@ -12,9 +12,10 @@
  *    "lines": false,                        no lines painted (absent: painted)
  *    "one": true}                           a single bay: the outline is the bay itself
  *
- * The outline is filled with rows of bays as they fit – a row along the edge, then the aisle, then two rows
- * back to back, an aisle … –, so the same rule gives the same bays in every game; a rebuilt map does not move
- * them.  What the game makes of them: the ground inside is asphalt (the tiles' cover raster, as the map's own
+ * The outline is filled with rows of bays as they fit – a row along the outline's longest side, then the aisle, then
+ * two rows back to back, an aisle … –, so the same rule gives the same bays in every game; a rebuilt map does not
+ * move them.  (2.6: a bay's corner may lie a hand's breadth beyond the outline, the rows begin at the side they run
+ * along – or, where they were turned, where the most bays fit: a small or skewed field tapped by hand gets its bays.)  What the game makes of them: the ground inside is asphalt (the tiles' cover raster, as the map's own
  * car parks are), the bays' lines and the pictograms of disabled and bus bays are painted (editor/tools/
  * parkingmarks.h), cars stand in a share of them – parked cars of the tiles' lists, with their collision walls –
  * and a disabled or bus bay has its sign (314 with 1044-10 / 1010-57).
@@ -61,8 +62,12 @@ const char* bayKindName(int kind);
 /** The bays of a parking area: its outline (x, z, …) and its rule's `parking` object. */
 std::vector<ParkBay> parkingBays(const std::vector<double>& ring, const Json& parking);
 
-/** Does a car stand in bay `i` of the area `p` ("<patch id>:<its id>")?  The same in every game. */
-bool bayTaken(const std::string& p, size_t i, const ParkBay& bay, double share);
+/**
+ * In which bays of the area `p` ("<patch id>:<its id>") a car stands – one flag per bay, the same in every game:
+ * the share's part of the car bays (rounded; at least one where any were asked for), a third of that of the bays
+ * for the disabled, none of the bus bays.
+ */
+std::vector<char> baysTaken(const std::string& p, const std::vector<ParkBay>& bays, double share);
 
 /**
  * What a parking area puts into a tile's lists: the cars in its bays and the signs of its disabled and bus bays

@@ -348,6 +348,24 @@ What 2.4.0's lanes left "not built" in docs/EDITOR.md, built (each "as built (2.
 Left: the bake of `busline` (fs_bake leaves it in the rest), the lamps in a baked tunnel, other interchange shapes,
 the Rechtsfahrgebot on a 2+1 road's passing lane in the rule monitor.
 
+## 2.6.0, lane s: stubs, collision, finding things (branch `v26-s`)
+
+The user's requests 1 and 12 of 2026-12-09 (each "as built (2.6.0, lane s)" in docs/EDITOR.md):
+
+- **The audit** (EDITOR.md 5.11): every control of every panel and every thing the patch format can say, with who
+  makes its effect live / at the next start / in the bake – `src/editor/audit_rows.inc`, `node tools/editor-audit.mjs`
+  (`--check`, `--open`), `editor_audit_test`. The open rows name the lane that closes them; `FS_AUDIT_STRICT=1`
+  fails for any that is left.
+- **Parking** (EDITOR.md 5.8): a hand-tapped field gets its bays (the cause of "no cars, no lines"), says so when
+  none fits, a road's parking strip has cars. `editor_parking_drawn_test`, `game_parking_drawn_test` (real map,
+  pixels and PNGs).
+- **Collision** (EDITOR.md 5.8): "Edit collision" in every thing's sheet, a shape's height and its foot above the
+  ground honoured by the collider, a model's box drawn and of its height, several shapes per thing, a shape follows
+  its thing when that is moved or turned.
+  `editor_collision_edit_test`, `game_collision_height_test`.
+- **Finding things** (EDITOR.md 5.2): first-use cards, the search of "More". `editor_shell26_test`.
+- Not built: shapes as rings / segments / a model's outline, a shape following its thing into another tile or its
+  scale, dragged corners and typed sizes; a 3D outline of the selection, per-change revert, the "world runs" toggle; a strip's painted bays.
 ## 2.6.0, lane t: Poly Haven and pictures everywhere (branch `v26-t`)
 
 Requests 5 and 6 of 2026-12-09 (docs/EDITOR.md 5.4 "As built (2.6.0, lane t)", 4.10 "the limits … are the player's").
