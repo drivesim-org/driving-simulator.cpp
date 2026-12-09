@@ -281,6 +281,18 @@ void Editor::commit(Step step) {
   session.push(std::move(step));
   sync();
   regen(ops);
+  // --- 2.6 lane p: what is fixed to the things changed goes with them – in the same step (undone with it) ---
+  if (followers && session.cursor > 0) {
+    std::vector<patch::Op> more = followers(ops);
+    if (!more.empty()) {
+      Step& made = session.steps[session.cursor - 1];
+      made.ops.insert(made.ops.end(), more.begin(), more.end());
+      session.save();
+      sync();
+      regen(more);
+    }
+  }
+  // --- 2.6 lane p: end ---
 }
 
 void Editor::regen(const std::vector<patch::Op>& ops) {
@@ -825,6 +837,16 @@ bool Editor::moveTo(double x, double z) {
   const Thing t = *selected;
   x = round2(x);
   z = round2(z);
+  // --- 2.6 lane p: assisted placing – the nearest place that keeps its distance from the others ---
+  if (placeAssist) {
+    Json rec = t.record;
+    rec.set("x", Json(x));
+    rec.set("z", Json(z));
+    if (!placeAssist(t.kind, rec, t.ref)) return false;
+    x = round2(rec.at("x").asNum());
+    z = round2(rec.at("z").asNum());
+  }
+  // --- 2.6 lane p: end ---
   if (std::hypot(x - t.x, z - t.z) < 0.01) return false;
   const double y = groundAt(x, z, t.y);
   Step s;
@@ -911,6 +933,15 @@ bool Editor::add(const std::string& kind, double x, double z, Json v) {
   }
   v.set("x", Json(x));
   v.set("z", Json(z));
+  // --- 2.6 lane p: assisted placing ---
+  if (placeAssist) {
+    if (!placeAssist(kind, v, patch::Ref())) return false;
+    x = round2(v.at("x").asNum());
+    z = round2(v.at("z").asNum());
+    v.set("x", Json(x));
+    v.set("z", Json(z));
+  }
+  // --- 2.6 lane p: end ---
   const double y = groundAt(x, z, v.at("y").isNumber() ? v.at("y").number : JS_NAN);
   if (y == y) v.set("y", Json(round2(y)));
   patch::Op o;
@@ -935,6 +966,102 @@ bool Editor::duplicate() {
   v.object.erase("y");
   return add(selected->kind, selected->x + 3, selected->z + 3, std::move(v));
 }
+
+// --- 2.6 lane p: placing in 3D ---
+bool Editor::addAt(const std::string& kind, double x, double z, Json v, bool assist) {
+  if (assist || !placeAssist) return add(kind, x, z, std::move(v));
+  // (where it says, whatever stands there: the assistant is asked nothing this once)
+  auto keep = std::move(placeAssist);
+  placeAssist = nullptr;
+  const bool ok = add(kind, x, z, std::move(v));
+  placeAssist = std::move(keep);
+  return ok;
+}
+
+bool Editor::place(const Json& v, const std::string& label, bool assist) {
+  if (!selected || !selected->editable() || !listKind(selected->kind) || !v.isObject()) return false;
+  const Thing t = *selected;
+  const auto rounded = [](const std::string& key, const Json& value) {
+    if (!value.isNumber()) return value;
+    if (key == "x" || key == "z") return Json(std::round(value.number * 100) / 100);
+    if (key == "yaw" || key == "pitch" || key == "roll") return Json(std::round(value.number * 10000) / 10000);
+    return Json(std::round(value.number * 1000) / 1000);
+  };
+  Json rec = t.record;
+  Json set = Json::makeObject(), was = Json::makeObject();
+  const auto put = [&](const std::string& key, const Json& value) {
+    const Json val = rounded(key, value);
+    if (val.stringify() == rec.at(key).stringify()) return;
+    // (back to what it was before this call: no change of that member)
+    if (!was.has(key)) was.set(key, rec.at(key));
+    set.set(key, val);
+    if (val.isNull()) rec.object.erase(key);
+    else rec.set(key, val);
+  };
+  for (const auto& m : v.object) {
+    const std::string key(m.first);
+    if (key == "y" || key == "k" || key == "a") continue;
+    const bool plain = key == "x" || key == "z" || (key == "yaw" && t.kind != "tree");
+    if (!plain && t.kind != "object") continue;
+    put(key, m.second);
+  }
+  if (assist && placeAssist) {
+    Json asked = rec;
+    if (!placeAssist(t.kind, asked, t.ref)) return false;
+    for (const char* key : {"x", "z", "dy"})
+      if (asked.at(key).isNumber()) put(key, asked.at(key));
+  }
+  // (members put and put back)
+  std::vector<std::string> same;
+  for (const auto& m : set.object)
+    if (m.second.stringify() == was.at(m.first).stringify()) same.push_back(std::string(m.first));
+  for (const std::string& key : same) {
+    set.object.erase(key);
+    was.object.erase(key);
+  }
+  if (set.object.empty()) return false;
+  const double x = rec.at("x").asNum(), z = rec.at("z").asNum();
+  const bool moved = set.has("x") || set.has("z");
+  Step s;
+  s.label = label;
+  s.what = t.label;
+  patch::Ref after = t.ref;
+  if (moved) {
+    const double y = groundAt(x, z, t.y);
+    if (y == y) {
+      rec.set("y", Json(round2(y)));
+      if (rec.at("y").stringify() != t.record.at("y").stringify()) {
+        set.set("y", rec.at("y"));
+        was.set("y", t.record.at("y"));
+      }
+    }
+  }
+  if (!moved || tileOf(x, z) == tileOf(t.x, t.z)) {
+    patch::Op o;
+    o.op = "set";
+    o.t = t.ref;
+    o.v = std::move(set);
+    o.was = std::move(was);
+    s.ops = {o};
+  } else {
+    // into another tile: gone from this one, new in that one
+    patch::Op del;
+    del.op = "del";
+    del.t = t.ref;
+    patch::Op add;
+    add.op = "add";
+    add.id = session.newThingId();
+    add.k = t.kind;
+    add.v = rec;
+    s.ops = {del, add};
+    after = session.madeRef(t.kind, add.id);
+  }
+  commit(std::move(s));
+  reselect(after);
+  changed();
+  return true;
+}
+// --- 2.6 lane p: end ---
 
 // --- lane B ---
 bool Editor::apply(Step step, const patch::Ref& select) {
