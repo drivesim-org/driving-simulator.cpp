@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Laporan disimpan (peta {map}).",
   "ed.x26.pq.notHere": "Game ini belum menerapkan tambalan – lihat dulu di peta.",
   "ed.x26.pq.near": "Hanya di dekat saya",
-  "ed.x26.pq.noneNear": "Tak satu pun dari {n} berlaku di dekat Anda."
+  "ed.x26.pq.noneNear": "Tak satu pun dari {n} berlaku di dekat Anda.",
+  "ed.x26.note.cat.none": "Catatan",
+  "ed.x26.note.cat.todo": "Harus dikerjakan",
+  "ed.x26.note.cat.ask": "Pertanyaan",
+  "ed.x26.note.cat.fix": "Kesalahan",
+  "ed.x26.note.cat.idea": "Ide",
+  "ed.x26.note.own": "Hanya untuk saya (tidak dikirim)",
+  "ed.x26.note.ofSel": "Tentang yang dipilih: {what}",
+  "ed.x26.note.of": "Tentang: {what}"
 }

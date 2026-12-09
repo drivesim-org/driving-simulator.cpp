@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Raporti u ruajt (harta e {map}).",
   "ed.x26.pq.notHere": "Kjo lojë nuk e ka zbatuar arnën – shiheni më parë në hartë.",
   "ed.x26.pq.near": "Vetëm pranë meje",
-  "ed.x26.pq.noneNear": "Asnjë nga {n} nuk vepron pranë jush."
+  "ed.x26.pq.noneNear": "Asnjë nga {n} nuk vepron pranë jush.",
+  "ed.x26.note.cat.none": "Shënim",
+  "ed.x26.note.cat.todo": "Për t’u bërë",
+  "ed.x26.note.cat.ask": "Pyetje",
+  "ed.x26.note.cat.fix": "Gabim",
+  "ed.x26.note.cat.idea": "Ide",
+  "ed.x26.note.own": "Vetëm për mua (nuk dërgohet)",
+  "ed.x26.note.ofSel": "Për atë që është zgjedhur: {what}",
+  "ed.x26.note.of": "Për: {what}"
 }

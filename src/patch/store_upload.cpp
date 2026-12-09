@@ -64,6 +64,22 @@ plat::Request patchUploadRequest(const PatchDoc& doc, const std::string& region,
   return req;
 }
 
+PatchDoc withoutOwnNotes(const PatchDoc& doc) {
+  std::vector<std::string> own;
+  for (const Op& o : doc.ops)
+    if (o.op == "content" && o.k == "note" && o.v.at("own").isBool() && o.v.at("own").boolean) own.push_back(doc.id + ":" + o.id);
+  if (own.empty()) return doc;
+  PatchDoc out = doc;
+  out.ops.clear();
+  for (const Op& o : doc.ops) {
+    if (o.op == "content" && o.k == "note" && o.v.at("own").isBool() && o.v.at("own").boolean) continue;
+    if (o.op == "del" && o.t.k == "note" && std::find(own.begin(), own.end(), o.t.p) != own.end()) continue;
+    out.ops.push_back(o);
+  }
+  describe(out);
+  return out;
+}
+
 std::vector<std::string> notDerivable(const PatchDoc& doc) {
   std::vector<std::string> out;
   if (!doc.sources.isArray()) return out;
@@ -106,12 +122,13 @@ Task<PatchSent> sendPatch(std::shared_ptr<PatchStore> store, std::string id, std
     co_return out;
   }
   const std::string region = have->region;
-  if (info.maxBytes > 0 && static_cast<double>(patchFile(*doc).size()) > info.maxBytes) {
+  if (info.maxBytes > 0 && static_cast<double>(patchFile(withoutOwnNotes(*doc)).size()) > info.maxBytes) {
     out.status = 413;
     out.error = "too_large";
     co_return out;
   }
-  const plat::Response res = co_await ask(fetch, patchUploadRequest(*doc, region, server, token));
+  // (2.6 lane x: the notes that are to the player alone stay here)
+  const plat::Response res = co_await ask(fetch, patchUploadRequest(withoutOwnNotes(*doc), region, server, token));
   out.status = res.status;
   Json j;
   const bool parsed = Json::parse(res.text(), j) && j.isObject();

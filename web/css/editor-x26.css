@@ -17,3 +17,18 @@
 /* what is selected, in three dimensions: the edges of the box it stands in */
 .ed-outlines path.sel3d { fill: none; stroke: #ffd23c; stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
 .ed-outlines path.sel3d.moving { stroke-dasharray: 6 4; }
+
+/* notes: a kind has a colour – on the chips of the panel, the note's card and its pin; a note to the player alone has a dashed rim */
+.ed-note-cats { flex-wrap: wrap; }
+.ed-note-cat, .ed-note-kind { border-left: 6px solid #ffd23f; }
+.ed-note-cat-todo, .ed-note.ed-note-cat-todo .ed-note-kind { border-left-color: #ff7a3d; }
+.ed-note-cat-ask, .ed-note.ed-note-cat-ask .ed-note-kind { border-left-color: #3fb6ff; }
+.ed-note-cat-fix, .ed-note.ed-note-cat-fix .ed-note-kind { border-left-color: #ff4f6d; }
+.ed-note-cat-idea, .ed-note.ed-note-cat-idea .ed-note-kind { border-left-color: #6fdc6f; }
+.ed-note .ed-note-about { display: block; font-size: 13px; }
+.ed-note .ed-note-kind, .ed-note .ed-note-private { min-width: 44px; min-height: 44px; }
+.ed-outlines circle.pin.on.note-todo { fill: #ff7a3d; }
+.ed-outlines circle.pin.on.note-ask { fill: #3fb6ff; }
+.ed-outlines circle.pin.on.note-fix { fill: #ff4f6d; }
+.ed-outlines circle.pin.on.note-idea { fill: #6fdc6f; }
+.ed-outlines circle.pin.note-own { stroke-dasharray: 3 2; }

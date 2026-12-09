@@ -856,8 +856,16 @@ session's changes as a second tab ("Changes": every op, tap to fly there, swipe 
   something, the distance **straight** from the first point to the last (a tape with a bend), the **height
   difference** between them and the **slope** in per cent, the **angle** at the last bend, the area, and – for a
   point tapped on a carriageway – **how wide the road is there** (`tapeStraight`, `tapeRise`, `tapeSlope`,
-  `tapeAngle`, `NotesHost::roadWidth`). Colour / category of a note, a ref to a thing, "note to self only" and
+  `tapeAngle`, `NotesHost::roadWidth`). ~~Colour / category of a note, a ref to a thing, "note to self only"~~ and
   dimension lines that stay are still to come.
+  **As built (2.6.0, lane x; test `editor_notes26_test`):** a note has a **kind** – plain, to do, question, fault,
+  idea (member `cat`; `Editor::noteCats`) – chosen for the next note in the panel and changed on a note's card by a
+  tap; the pin has the kind's colour. A note **about a thing** (member `of`: the thing's ref): while something that
+  can be changed is selected the panel offers "About what is selected" – the note stands at the thing, its card
+  names it, "Go there" selects it. A note **to myself only** (member `own`) stays in the patch on the device and is
+  left out of what `patch::sendPatch` sends and of the file the patch manager's Export / Share hands out
+  (`patch::withoutOwnNotes`; the file "Done" hands the player is the device's own and keeps it). Setting "done"
+  keeps all three. A game of 2.5 reads such notes as plain ones (it passes the members over).
 - **Snapping** (each a toggle in one sheet): to the ground; to vertices and edges of nearby outlines; to road centre
   lines, kerbs and lane edges; to junction nodes (welding); to right angles and to parallels of the nearest road or
   wall; to a grid (0.1/0.5/1 m); to angle steps (5°/15°). Snap targets come from the pick proxies and `World`'s
@@ -3042,7 +3050,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-462 rows, 25 open.
+465 rows, 25 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3086,6 +3094,9 @@ stay when 2.6.0 is released.
 | notes.cpp | data-snap=nodes\|corners\|lines\|edges (switches) | device | editor/snap.cpp:51,65,80-100 | n/a | n/a | – |
 | notes.cpp | data-snap=angle (off/90/15/5), data-snap=grid (off/0.1/0.5/1) | device | editor/snap.cpp:125-143 | n/a | n/a | – |
 | notes.cpp | ed-note-text + ed-note-add | content note {x,z,text} | notes.cpp:NotesPanel::outlines (pin in the editor) via apply.cpp:1408 PatchSet::notes | same (editor only: a note has no effect in the drive) | overlay by design: bake.cpp:71 | – |
+| notes.cpp | ed-note-cat (data-cat=none\|todo\|ask\|fix\|idea, the next note) / ed-note-kind (a note's card: the next kind) | content note.cat | notes.cpp:NotesPanel::outlines (the pin's colour: ShellOutline::cls note-&lt;cat&gt;) via apply.cpp:PatchSet::notes – editor_notes26_test | same (editor only: a note has no effect in the drive) | overlay by design: bake.cpp:71 | – |
+| notes.cpp | ed-note-own (the next note) / ed-note-private (a note's card): to myself only | content note.own | patch/store_upload.cpp:withoutOwnNotes – left out of what sendPatch sends and Editor::exportPatch hands out (editor/patches.cpp); the pin's rim (note-own) – editor_notes26_test | same | overlay by design: bake.cpp:71 | – |
+| notes.cpp | ed-note-of (the next note is about what is selected); a card's ed-note-about and its Go there | content note.of (the thing's ref) | notes.cpp:NotesPanel::panel (the card names the thing, Go there selects it: pick.cpp:findThing) – editor_notes26_test | same | overlay by design: bake.cpp:71 | – |
 | notes.cpp | data-note=&lt;p&gt;: ed-note-state | content note.done | notes.cpp:outlines (pin active = !done) | same | overlay by design | – |
 | notes.cpp | data-note=&lt;p&gt;: ed-note-goto | view | n/a | n/a | n/a | – |
 | notes.cpp | data-note=&lt;p&gt;: ed-note-delete | del note | notes.cpp:outlines | apply.cpp:455-463 | overlay by design | – |

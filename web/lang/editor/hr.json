@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Izvješće spremljeno (karta od {map}).",
   "ed.x26.pq.notHere": "Ova igra nije primijenila zakrpu – najprije je pogledajte na karti.",
   "ed.x26.pq.near": "Samo u mojoj blizini",
-  "ed.x26.pq.noneNear": "Nijedna od {n} ne djeluje u vašoj blizini."
+  "ed.x26.pq.noneNear": "Nijedna od {n} ne djeluje u vašoj blizini.",
+  "ed.x26.note.cat.none": "Bilješka",
+  "ed.x26.note.cat.todo": "Za napraviti",
+  "ed.x26.note.cat.ask": "Pitanje",
+  "ed.x26.note.cat.fix": "Greška",
+  "ed.x26.note.cat.idea": "Ideja",
+  "ed.x26.note.own": "Samo za mene (ne šalje se)",
+  "ed.x26.note.ofSel": "O odabranom: {what}",
+  "ed.x26.note.of": "O: {what}"
 }

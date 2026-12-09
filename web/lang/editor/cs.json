@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Zpráva uložena (mapa z {map}).",
   "ed.x26.pq.notHere": "Tato hra záplatu nepoužila – nejprve si ji prohlédněte na mapě.",
   "ed.x26.pq.near": "Jen poblíž mě",
-  "ed.x26.pq.noneNear": "Žádná z {n} nepůsobí ve vaší blízkosti."
+  "ed.x26.pq.noneNear": "Žádná z {n} nepůsobí ve vaší blízkosti.",
+  "ed.x26.note.cat.none": "Poznámka",
+  "ed.x26.note.cat.todo": "Udělat",
+  "ed.x26.note.cat.ask": "Otázka",
+  "ed.x26.note.cat.fix": "Chyba",
+  "ed.x26.note.cat.idea": "Nápad",
+  "ed.x26.note.own": "Jen pro mě (neodesílá se)",
+  "ed.x26.note.ofSel": "K vybranému objektu: {what}",
+  "ed.x26.note.of": "K objektu: {what}"
 }

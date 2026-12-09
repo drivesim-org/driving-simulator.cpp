@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Raport salvat (harta din {map}).",
   "ed.x26.pq.notHere": "Acest joc nu a aplicat patch-ul – priviți-l mai întâi pe hartă.",
   "ed.x26.pq.near": "Doar în apropierea mea",
-  "ed.x26.pq.noneNear": "Niciunul dintre cele {n} nu acționează în apropiere."
+  "ed.x26.pq.noneNear": "Niciunul dintre cele {n} nu acționează în apropiere.",
+  "ed.x26.note.cat.none": "Notă",
+  "ed.x26.note.cat.todo": "De făcut",
+  "ed.x26.note.cat.ask": "Întrebare",
+  "ed.x26.note.cat.fix": "Defect",
+  "ed.x26.note.cat.idea": "Idee",
+  "ed.x26.note.own": "Doar pentru mine (nu se trimite)",
+  "ed.x26.note.ofSel": "Despre ce este selectat: {what}",
+  "ed.x26.note.of": "Despre: {what}"
 }

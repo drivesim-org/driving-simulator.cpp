@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Rapor kaydedildi ({map} tarihli harita).",
   "ed.x26.pq.notHere": "Bu oyun yamayı uygulamadı – önce haritada bakın.",
   "ed.x26.pq.near": "Yalnızca yakınımdakiler",
-  "ed.x26.pq.noneNear": "{n} yamanın hiçbiri yakınınızda etkili değil."
+  "ed.x26.pq.noneNear": "{n} yamanın hiçbiri yakınınızda etkili değil.",
+  "ed.x26.note.cat.none": "Not",
+  "ed.x26.note.cat.todo": "Yapılacak",
+  "ed.x26.note.cat.ask": "Soru",
+  "ed.x26.note.cat.fix": "Hata",
+  "ed.x26.note.cat.idea": "Fikir",
+  "ed.x26.note.own": "Yalnızca bana (gönderilmez)",
+  "ed.x26.note.ofSel": "Seçili olan hakkında: {what}",
+  "ed.x26.note.of": "Hakkında: {what}"
 }

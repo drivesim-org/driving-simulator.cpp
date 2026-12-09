@@ -57,6 +57,11 @@ struct PatchSent {
  * whose map goes out under an open licence.
  */
 std::vector<std::string> notDerivable(const PatchDoc& doc);
+/**
+ * A patch without the notes that are "to myself only" (a note's member "own") and without the operations that take
+ * such a note away again: what is sent to a server or handed to somebody.  The device keeps the patch whole.
+ */
+PatchDoc withoutOwnNotes(const PatchDoc& doc);
 // --- 2.6 lane x: end ---
 
 /** The request that sends a patch (`token` '': sent without an account). */

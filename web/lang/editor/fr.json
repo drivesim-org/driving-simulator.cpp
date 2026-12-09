@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Rapport enregistré (carte du {map}).",
   "ed.x26.pq.notHere": "Ce jeu n’a pas appliqué le patch – regardez-le d’abord sur la carte.",
   "ed.x26.pq.near": "Seulement près de moi",
-  "ed.x26.pq.noneNear": "Aucun des {n} n’agit près de vous."
+  "ed.x26.pq.noneNear": "Aucun des {n} n’agit près de vous.",
+  "ed.x26.note.cat.none": "Note",
+  "ed.x26.note.cat.todo": "À faire",
+  "ed.x26.note.cat.ask": "Question",
+  "ed.x26.note.cat.fix": "Défaut",
+  "ed.x26.note.cat.idea": "Idée",
+  "ed.x26.note.own": "Pour moi seulement (non envoyée)",
+  "ed.x26.note.ofSel": "À propos de la sélection : {what}",
+  "ed.x26.note.of": "À propos de : {what}"
 }

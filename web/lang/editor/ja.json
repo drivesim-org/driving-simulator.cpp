@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "レポートを保存しました（{map} の地図）。",
   "ed.x26.pq.notHere": "このゲームではパッチが適用されていません。まず地図上で確認してください。",
   "ed.x26.pq.near": "近くのものだけ",
-  "ed.x26.pq.noneNear": "{n}件のうち、近くに作用するものはありません。"
+  "ed.x26.pq.noneNear": "{n}件のうち、近くに作用するものはありません。",
+  "ed.x26.note.cat.none": "メモ",
+  "ed.x26.note.cat.todo": "やること",
+  "ed.x26.note.cat.ask": "質問",
+  "ed.x26.note.cat.fix": "不具合",
+  "ed.x26.note.cat.idea": "アイデア",
+  "ed.x26.note.own": "自分用（送信されません）",
+  "ed.x26.note.ofSel": "選択中のものについて: {what}",
+  "ed.x26.note.of": "対象: {what}"
 }

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui/editor/notes.h"
 
+#include <algorithm>
 #include <cmath>
+#include <optional>
 
+#include "editor/pick.h"  // (2.6 lane x)
+#include "editor/schema.h"  // (2.6 lane x: kindLabel)
 #include "platform/plat.h"
 #include "ui/editor/icons.h"
 
@@ -205,11 +209,55 @@ void NotesPanel::panel(const dom::El& into) {
   input.on("keydown", [](dom::Event& e) { e.stopPropagation(); });
   input.onpointerdown([](dom::Event& e) { e.stopPropagation(); });
   into.append(input);
+  // --- 2.6 lane x: its kind (the colour of its pin), "to myself only", and – while a thing is selected – "about what
+  //     is selected" (the note stands at the thing and leads to it) ---
+  const auto catName = [this](const std::string& cat) { return t("ed.x26.note.cat." + (cat.empty() ? std::string("none") : cat)); };
+  {
+    const dom::El kinds = el("div", "ed-choices ed-note-cats");
+    for (const std::string& cat : Editor::noteCats()) {
+      const dom::El b = iconButton(std::string("ed-choice ed-note-cat ed-note-cat-") + (cat.empty() ? "none" : cat) + (newCat == cat ? " on" : ""), "", catName(cat), "", [this, cat] {
+        newCat = cat;
+        again();
+      });
+      b.dataset("cat", cat.empty() ? "none" : cat);
+      b.setAttribute("aria-pressed", newCat == cat ? "true" : "false");
+      kinds.append(b);
+    }
+    into.append(kinds);
+    const dom::El own = iconButton(std::string("ed-wide ed-check ed-note-own") + (newOwn ? " on" : ""), newOwn ? "tickOn" : "tickOff", t("ed.x26.note.own"), "", [this] {
+      newOwn = !newOwn;
+      again();
+    });
+    own.setAttribute("aria-pressed", newOwn ? "true" : "false");
+    into.append(own);
+    if (ed.selected && ed.selected->editable()) {
+      const dom::El of = iconButton(std::string("ed-wide ed-check ed-note-of") + (newOfSelected ? " on" : ""), newOfSelected ? "tickOn" : "tickOff", t("ed.x26.note.ofSel", {{"what", ed.selected->label}}), "", [this] {
+        newOfSelected = !newOfSelected;
+        again();
+      });
+      of.setAttribute("aria-pressed", newOfSelected ? "true" : "false");
+      into.append(of);
+    }
+  }
   into.append(iconButton("ed-wide ed-check ed-note-add", "note", t("ed.note.add"), "", [this, input] {
     const std::array<double, 2> at = host.center ? host.center() : std::array<double, 2>{0, 0};
-    host.editor->addNote(at[0], at[1], input.value());
+    Editor& e = *host.editor;
+    patch::Note n;
+    n.x = at[0];
+    n.z = at[1];
+    n.text = input.value();
+    n.cat = newCat;
+    n.own = newOwn;
+    if (newOfSelected && e.selected && e.selected->editable()) {
+      // (about the thing: it stands where the thing is – a road: where it was met)
+      n.of = patch::refToJson(e.selected->ref);
+      n.x = e.selected->x;
+      n.z = e.selected->z;
+    }
+    e.addNote(n);
     again();
   }));
+  // --- 2.6 lane x: end ---
   into.append(iconButton("ed-wide ed-check ed-measure-begin", "measure", t("ed.measure.title"), "", [this] { beginMeasure(); }));
   const std::vector<patch::Note> notes = ed.notes();
   if (notes.empty()) into.append(el("p", "ed-muted", t("ed.note.none")));
@@ -223,6 +271,15 @@ void NotesPanel::panel(const dom::El& into) {
     const dom::El card = el("div", std::string("ed-card ed-note") + (done ? " ed-note-done" : ""));
     card.dataset("note", p);
     card.append(el("span", "ed-note-words", words));
+    // --- 2.6 lane x: what it is about; its kind (a tap: the next kind); "to myself only" ---
+    const patch::Note note = n;
+    if (!note.cat.empty()) card.addClass("ed-note-cat-" + note.cat);
+    card.dataset("cat", note.cat.empty() ? "none" : note.cat);
+    if (note.of.isObject()) {
+      const patch::Ref about = patch::refFromJson(note.of);
+      const std::optional<Thing> thing = findThing(about, ed.world());
+      card.append(el("span", "ed-muted ed-note-about", t("ed.x26.note.of", {{"what", thing && !thing->label.empty() ? thing->label : t(kindLabel(about.k))}})));
+    }
     const dom::El acts = el("div", "ed-actions ed-wrap");
     const dom::El state = iconButton(std::string("ed-note-state") + (done ? " on" : ""), done ? "check" : "", t(done ? "ed.note.done" : "ed.note.open"), "", [this, p, words, done] {
       host.editor->setNote(p, words, !done);
@@ -230,8 +287,32 @@ void NotesPanel::panel(const dom::El& into) {
     });
     state.setAttribute("role", "switch");
     state.setAttribute("aria-checked", done ? "true" : "false");
-    acts.append(state, iconButton("ed-note-goto", "goto", t("ed.pm.goto"), "", [this, x, z] {
+    const dom::El kind = iconButton("ed-note-kind", "", catName(note.cat), "", [this, p, note] {
+      const std::vector<std::string>& cats = Editor::noteCats();
+      const size_t at = static_cast<size_t>(std::find(cats.begin(), cats.end(), note.cat) - cats.begin());
+      patch::Note now = note;
+      now.cat = cats[(at + 1) % cats.size()];
+      host.editor->putNote(p, now);
+      again();
+    });
+    const dom::El own = iconButton(std::string("ed-note-private") + (note.own ? " on" : ""), note.own ? "tickOn" : "tickOff", t("ed.x26.note.own"), "", [this, p, note] {
+      patch::Note now = note;
+      now.own = !note.own;
+      host.editor->putNote(p, now);
+      again();
+    });
+    own.setAttribute("role", "switch");
+    own.setAttribute("aria-checked", note.own ? "true" : "false");
+    acts.append(kind, own);
+    // --- 2.6 lane x: end ---
+    acts.append(state, iconButton("ed-note-goto", "goto", t("ed.pm.goto"), "", [this, x, z, note] {
                   if (host.goTo) host.goTo(x, z);
+                  // (2.6 lane x: a note about a thing leads to the thing)
+                  if (note.of.isObject())
+                    if (const std::optional<Thing> thing = findThing(patch::refFromJson(note.of), host.editor->world())) {
+                      host.editor->others.clear();
+                      host.editor->select(thing);
+                    }
                 }),
                 iconButton("ed-danger ed-note-delete", "delete", "", t("ed.delete"), [this, p] {
                   host.editor->removeNote(p);
@@ -255,6 +336,9 @@ std::vector<ShellOutline> NotesPanel::outlines() const {
     o.xz = {n.x, n.z};
     o.pin = true;
     o.active = !n.done;
+    // (2.6 lane x: its kind's colour; one to the player alone has a dashed rim)
+    if (!n.cat.empty()) o.cls = "note-" + n.cat;
+    if (n.own) o.cls += std::string(o.cls.empty() ? "" : " ") + "note-own";
     out.push_back(std::move(o));
   }
   if (measuring && !tape.empty()) {

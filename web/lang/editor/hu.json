@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Jelentés elmentve (térkép: {map}).",
   "ed.x26.pq.notHere": "Ez a játék nem alkalmazta a foltot – előbb nézze meg a térképen.",
   "ed.x26.pq.near": "Csak a közelemben",
-  "ed.x26.pq.noneNear": "A(z) {n} közül egyik sem hat a közelében."
+  "ed.x26.pq.noneNear": "A(z) {n} közül egyik sem hat a közelében.",
+  "ed.x26.note.cat.none": "Jegyzet",
+  "ed.x26.note.cat.todo": "Teendő",
+  "ed.x26.note.cat.ask": "Kérdés",
+  "ed.x26.note.cat.fix": "Hiba",
+  "ed.x26.note.cat.idea": "Ötlet",
+  "ed.x26.note.own": "Csak nekem (nem kerül elküldésre)",
+  "ed.x26.note.ofSel": "A kijelöltről: {what}",
+  "ed.x26.note.of": "Erről: {what}"
 }

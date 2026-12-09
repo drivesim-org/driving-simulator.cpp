@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Report stored (map of {map}).",
   "ed.x26.pq.notHere": "This game has not applied the patch – look at it on the map first.",
   "ed.x26.pq.near": "Only near me",
-  "ed.x26.pq.noneNear": "None of the {n} acts near you."
+  "ed.x26.pq.noneNear": "None of the {n} acts near you.",
+  "ed.x26.note.cat.none": "Note",
+  "ed.x26.note.cat.todo": "To do",
+  "ed.x26.note.cat.ask": "Question",
+  "ed.x26.note.cat.fix": "Fault",
+  "ed.x26.note.cat.idea": "Idea",
+  "ed.x26.note.own": "To myself only (not sent)",
+  "ed.x26.note.ofSel": "About what is selected: {what}",
+  "ed.x26.note.of": "About: {what}"
 }

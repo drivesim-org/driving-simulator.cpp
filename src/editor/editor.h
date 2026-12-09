@@ -231,6 +231,15 @@ class Editor {
    * They become the next ones "Redo" does again (in their order).  False: no such change in force.
    */
   bool revertStep(size_t step);
+  /**
+   * (notes of 2.6: a kind, the thing it is about, "to myself only" – editor/tools/note_edit.cpp) A note put down as
+   * given (`patch` and `id` are made here), and a note replaced by another state
+   * of itself – its place and what it is about stay.  False: no words, no such note, or nothing changed.
+   */
+  bool addNote(const patch::Note& note);
+  bool putNote(const std::string& p, const patch::Note& now);
+  /** the kinds a note can be of, the plain one ('') first */
+  static const std::vector<std::string>& noteCats();
   // --- 2.6 lane x: end ---
 
   // --- lane C (S4): traffic lights (editor/tools/signal_edit.cpp) ---

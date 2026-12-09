@@ -1485,6 +1485,11 @@ std::vector<Note> PatchSet::notes() const {
       n.z = o.v.at("z").asNum();
       n.text = o.v.at("text").asStr();
       n.done = o.v.at("done").isBool() && o.v.at("done").boolean;
+      // --- 2.6 lane x ---
+      n.cat = o.v.at("cat").asStr();
+      if (o.v.at("of").isObject()) n.of = o.v.at("of");
+      n.own = o.v.at("own").isBool() && o.v.at("own").boolean;
+      // --- 2.6 lane x: end ---
       out.push_back(std::move(n));
     }
   }

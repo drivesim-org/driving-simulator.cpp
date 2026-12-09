@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Rapporto salvato (mappa del {map}).",
   "ed.x26.pq.notHere": "Questo gioco non ha applicato la patch: guardala prima sulla mappa.",
   "ed.x26.pq.near": "Solo vicino a me",
-  "ed.x26.pq.noneNear": "Nessuna delle {n} agisce vicino a te."
+  "ed.x26.pq.noneNear": "Nessuna delle {n} agisce vicino a te.",
+  "ed.x26.note.cat.none": "Nota",
+  "ed.x26.note.cat.todo": "Da fare",
+  "ed.x26.note.cat.ask": "Domanda",
+  "ed.x26.note.cat.fix": "Difetto",
+  "ed.x26.note.cat.idea": "Idea",
+  "ed.x26.note.own": "Solo per me (non inviata)",
+  "ed.x26.note.ofSel": "Riguarda la selezione: {what}",
+  "ed.x26.note.of": "Riguarda: {what}"
 }

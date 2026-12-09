@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "تم حفظ التقرير (خريطة {map}).",
   "ed.x26.pq.notHere": "هذه اللعبة لم تطبّق التعديل – اعرضه على الخريطة أولًا.",
   "ed.x26.pq.near": "القريبة مني فقط",
-  "ed.x26.pq.noneNear": "لا شيء من {n} يؤثر بالقرب منك."
+  "ed.x26.pq.noneNear": "لا شيء من {n} يؤثر بالقرب منك.",
+  "ed.x26.note.cat.none": "ملاحظة",
+  "ed.x26.note.cat.todo": "للتنفيذ",
+  "ed.x26.note.cat.ask": "سؤال",
+  "ed.x26.note.cat.fix": "خلل",
+  "ed.x26.note.cat.idea": "فكرة",
+  "ed.x26.note.own": "لي فقط (لا تُرسل)",
+  "ed.x26.note.ofSel": "حول العنصر المحدد: {what}",
+  "ed.x26.note.of": "حول: {what}"
 }

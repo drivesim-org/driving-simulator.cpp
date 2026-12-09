@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Rapport opgeslagen (kaart van {map}).",
   "ed.x26.pq.notHere": "Dit spel heeft de patch niet toegepast – bekijk hem eerst op de kaart.",
   "ed.x26.pq.near": "Alleen bij mij in de buurt",
-  "ed.x26.pq.noneNear": "Geen van de {n} werkt bij jou in de buurt."
+  "ed.x26.pq.noneNear": "Geen van de {n} werkt bij jou in de buurt.",
+  "ed.x26.note.cat.none": "Notitie",
+  "ed.x26.note.cat.todo": "Te doen",
+  "ed.x26.note.cat.ask": "Vraag",
+  "ed.x26.note.cat.fix": "Fout",
+  "ed.x26.note.cat.idea": "Idee",
+  "ed.x26.note.own": "Alleen voor mij (niet verzonden)",
+  "ed.x26.note.ofSel": "Over het geselecteerde: {what}",
+  "ed.x26.note.of": "Over: {what}"
 }

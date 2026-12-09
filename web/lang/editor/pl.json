@@ -1523,5 +1523,13 @@
   "ed.x26.pq.stored": "Raport zapisany (mapa z {map}).",
   "ed.x26.pq.notHere": "Ta gra nie zastosowała łatki – najpierw obejrzyj ją na mapie.",
   "ed.x26.pq.near": "Tylko w pobliżu",
-  "ed.x26.pq.noneNear": "Żadna z {n} nie działa w pobliżu."
+  "ed.x26.pq.noneNear": "Żadna z {n} nie działa w pobliżu.",
+  "ed.x26.note.cat.none": "Notatka",
+  "ed.x26.note.cat.todo": "Do zrobienia",
+  "ed.x26.note.cat.ask": "Pytanie",
+  "ed.x26.note.cat.fix": "Usterka",
+  "ed.x26.note.cat.idea": "Pomysł",
+  "ed.x26.note.own": "Tylko dla mnie (nie jest wysyłana)",
+  "ed.x26.note.ofSel": "Dotyczy zaznaczonego obiektu: {what}",
+  "ed.x26.note.of": "Dotyczy: {what}"
 }
