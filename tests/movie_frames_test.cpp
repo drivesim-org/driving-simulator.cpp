@@ -22,11 +22,14 @@
 #include <string>
 #include <vector>
 
+#include "editor/tools/scene.h"
 #include "game/c26.h"
 #include "game/clock.h"
 #include "game/game.h"
+#include "game/lineride.h"
 #include "game/movie.h"
 #include "game/scenerun.h"
+#include "game/spectate.h"
 #include "platform/dom.h"
 #include "platform/glhost.h"
 #include "platform/native/native.h"
@@ -34,6 +37,7 @@
 #include "platform/pngwrite.h"
 #include "ui/editor/shell.h"
 #include "ui/editor/views.h"
+#include "ui/transitmap.h"
 
 using namespace fs;
 
@@ -260,6 +264,133 @@ int main() {
       }
       game.leaveEditor("");
       CHECK(game.state == "drive", "back in %s", game.state.c_str());
+    }
+  }
+
+  // ---- the brief's movie: ten seconds at 1920 × 1080, 24 pictures a second – a flight, then a ride on a bus (a tram
+  //      where the map's buses have no timetable), a title over the first seconds – written as PNG files
+  {
+    TransitSource* src = game.transitData();
+    for (int i = 0; i < 30 * 120 && !(src && src->timetable()); i++) {
+      picture();
+      src = game.transitData();
+    }
+    const Timetable* tt = src ? src->timetable() : nullptr;
+    CHECK(tt != nullptr, "this map has no timetables");
+    std::string rideRef;
+    if (src && tt)
+      for (const char* want : {"bus", "tram"}) {
+        for (const LineListEntry& e : lineList(*src, [](const TransitKind&, int, const std::string&, const std::string& own) { return own; }))
+          if (e.kind == want && !e.ref.empty() && !ridePatterns(*tt, e.kind, e.variants).empty()) {
+            rideRef = e.kind + ":" + e.ref;
+            break;
+          }
+        if (!rideRef.empty()) break;
+      }
+    CHECK(!rideRef.empty(), "no line to ride in the movie");
+    if (!rideRef.empty()) {
+      std::printf("the movie of 10 s at 1920 × 1080: a flight, then a ride on %s\n", rideRef.c_str());
+      const double x = game.mpos[0], y = game.mpos[1], z = game.mpos[2];
+      ed::CamPath path;
+      path.id = "c-hd";
+      path.name = "Flight";
+      path.look.k = "car";
+      for (int i = 0; i < 5; i++) {
+        const double a = 0.6 + i * 0.75;
+        ed::CamKey k;
+        k.t = i;
+        k.pose.x = x + std::sin(a) * 16;
+        k.pose.z = z + std::cos(a) * 16;
+        k.pose.y = y + 4 + i * 1.5;
+        k.pose.yaw = a;
+        k.pose.pitch = -0.25;
+        k.pose.fov = 55;
+        path.keys.push_back(k);
+      }
+      ed::Scene scene;
+      scene.id = "s-hd";
+      scene.name = "HD";
+      scene.width = 1920;
+      scene.height = 1080;
+      scene.fps = 24;
+      ed::SceneStep fly;
+      fly.k = "path";
+      fly.ref = path.id;
+      fly.d = 5;
+      ed::SceneStep ride;
+      ride.k = "ride";
+      ride.ref = rideRef;
+      ride.mode = "chase";
+      ride.d = 5;
+      ed::SceneStep title;
+      title.k = "title";
+      title.text = "DriveSim";
+      title.sub = rideRef;
+      title.t = 0;
+      title.d = 3;
+      scene.steps = {fly, ride, title};
+      ed::tidyScene(scene);
+      const std::string out = (tmp / "hd").string();
+      MovieJob job;
+      job.scene = ed::sceneDocument(scene, {}, {path}).stringify();
+      job.out = out;
+      bool over = false, ok = false;
+      int done = 0, sizesWrong = 0, riding = 0, rideFrames = 0, near = 0;
+      std::vector<double> clocks;
+      std::vector<std::vector<double>> sig;
+      job.progress = [&](int n, int total) {
+        const int w = game.app.renderer.bufferWidth(), h = game.app.renderer.bufferHeight();
+        if (w != 1920 || h != 1080 || total != 240 || n != done + 1) sizesWrong++;
+        done = n;
+        const double t = game.c26 && game.c26->scene ? game.c26->scene->t : -1;
+        clocks.push_back(t);
+        if (t >= 5.2) {
+          rideFrames++;
+          if (game.c26->ride && game.watcher) {
+            riding++;
+            const Vector3& cam = game.app.camera->position;
+            if (std::hypot(cam.x - game.watcher->at.x, cam.z - game.watcher->at.z) < 40) near++;
+          }
+        }
+        if (n == 60 || n == 120 || n == 200 || n == 239) {
+          std::vector<uint8_t> px(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
+          game.app.renderer.readPixels(0, 0, w, h, px.data());
+          sig.push_back(signature(px.data(), w, h, 4));
+        }
+      };
+      job.finished = [&](bool good, const std::string&) {
+        over = true;
+        ok = good;
+      };
+      std::string why;
+      const bool begun = game.renderMovie(job, &why);
+      CHECK(begun, "the HD movie does not begin: %s", why.c_str());
+      for (int i = 0; begun && i < 2000 && !over; i++) picture(70);
+      CHECK(over && ok && done == 240 && sizesWrong == 0, "the HD movie: %d pictures of 240 (%d of another size), %s", done, sizesWrong, ok ? "ended" : "not ended");
+      double worstClock = 0;
+      for (size_t i = 0; i < clocks.size(); i++) worstClock = std::max(worstClock, std::abs(clocks[i] - static_cast<double>(i) / 24));
+      CHECK(worstClock < 1e-6, "the HD movie's clock is %.4f s off its fixed step", worstClock);
+      std::printf("the ride: in %d of %d pictures of its half, the camera near its vehicle in %d\n", riding, rideFrames, near);
+      CHECK(rideFrames > 100 && riding * 10 >= rideFrames * 9 && near * 10 >= riding * 8, "the ride in the movie: %d of %d pictures, near its vehicle in %d", riding, rideFrames, near);
+      for (const std::vector<double>& g : sig) {
+        double low = 255, high = 0;
+        for (const double v : g) low = std::min(low, v), high = std::max(high, v);
+        CHECK(high - low > 15, "a picture of the HD movie shows nothing (%.0f … %.0f)", low, high);
+      }
+      int files = 0, wrongSize = 0;
+      for (int i = 0; i < 240; i++) {
+        std::ifstream f(out + "/" + movieFrameName(i), std::ios::binary);
+        std::vector<uint8_t> head(33);
+        if (!f.read(reinterpret_cast<char*>(head.data()), 33)) continue;
+        files++;
+        int w = 0, h = 0;
+        if (!pngSize(head, w, h) || w != 1920 || h != 1080) wrongSize++;
+      }
+      CHECK(files == 240 && wrongSize == 0, "%d PNG files of the HD movie (%d of another size)", files, wrongSize);
+      for (int i = 0; i < 5; i++) picture();
+      CHECK(game.state == "drive" && !game.c26->scene && !game.c26->ride && !game.watcher && gameClock.real() == wasReal && game.app.renderer.bufferWidth() == wasW, "the game is as before the HD movie (%s)", game.state.c_str());
+      std::error_code gone;
+      std::filesystem::remove_all(out, gone);
     }
   }
 

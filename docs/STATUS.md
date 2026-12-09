@@ -413,6 +413,8 @@ Requests 4, 13, 14, 15 of 2026-12-09 (docs/EDITOR.md 4.2, 3.3, 5.8 "as built (2.
 - **Saved views and pictures** (4), **camera paths, scenes and movies** (14), **riding a line** (15): docs/EDITOR.md.
 - Tests: `replay_format_test`, `editor_views_test`, `campath_test`, `scene_script_test` (native job);
   `game_replay_fx_test`, `movie_frames_test`, `game_lineride_test` (real map); `node tools/dev/webm-check.mjs`.
+- `movie_frames_test` also renders the brief's movie: 10 s at 1920 × 1080, 24 pictures a second – a flight, then a
+  ride on a bus (a tram where no bus has a timetable) – as 240 PNG files, the camera at the ridden vehicle.
 - desktop.yml's check (`tools/ci/desktop-render-check.sh`) renders 20 pictures of the demo scene with the packaged app
   (`--scene=demo --out=DIR --scene-frames=20`).
 - Not done: see the "Not built" / "Left for a later release" notes there.
