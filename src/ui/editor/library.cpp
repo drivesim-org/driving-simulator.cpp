@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui/editor/library.h"
 
+#include "editor/tools/group.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -14,6 +16,7 @@
 #include "editor/tools/pattern.h"
 #include "game/spawnplace.h"
 #include "render/props.h"
+#include "ui/editor/building.h"  // --- 2.6 lane b ---
 #include "ui/editor/icons.h"
 #include "ui/editor/shell.h"
 #include "ui/editor/signs.h"
@@ -86,6 +89,7 @@ void ThingsUi::arm(const std::string& which) {
 }
 
 std::string ThingsUi::hint() const {
+  if (tool.rfind("b26:", 0) == 0) return houseTapHint(shell_, tool.substr(4));  // --- 2.6 lane b ---
   if (tool == "box") return shell_.phrase("ed.hint.box");
   if (tool == "lasso") return shell_.phrase("ed.hint.lasso");
   if (tool == "forest") return shell_.phrase(fillWhat == "tree" ? "ed.hint.forest" : "ed.hint.fill");
@@ -368,6 +372,17 @@ void ThingsUi::drawSelect(const dom::El& panel) {
   };
   armed("box", "select", "ed.select.box");
   armed("lasso", "lasso", "ed.select.lasso");
+  // --- 2.6 lane p: what a box or a lasso takes beside the things; what can be done with several ---
+  {
+    const dom::El solids = iconButton(std::string("ed-wide ed-check") + (boxSolids ? " on" : ""), boxSolids ? "tickOn" : "tickOff", shell_.phrase("ed.p26.select.solids"), "", [this] {
+      boxSolids = !boxSolids;
+      shell_.refresh();
+    });
+    solids.dataset("tool", "solids");
+    panel.append(solids);
+    panel.append(el("small", "ed-muted ed-select-what", shell_.phrase("ed.p26.select.what")));
+  }
+  // --- 2.6 lane p: end ---
   if (ed.selected && placedKind(ed.selected->kind)) {
     const auto like = [this](double radius) {
       return [this, radius] {
@@ -826,12 +841,30 @@ void ThingsUi::finishDrag() {
     // (a thing is taken by its foot, or by a point a little above it: a tree's foot may be hidden)
     return (project(x, y, z, cx, cy) && inPolygon(poly, cx, cy)) || (project(x, y + 1.5, z, cx, cy) && inPolygon(poly, cx, cy));
   });
+  // --- 2.6 lane p: the buildings and collision shapes whose middle the box holds ---
+  if (boxSolids) {
+    const std::array<double, 2> at = shell_.focus();
+    for (Thing& t : solidsInside(ed.world(), at[0], at[1], 600, [&](double x, double y, double z) {
+           double cx = 0, cy = 0;
+           return project(x, y, z, cx, cy) && inPolygon(poly, cx, cy);
+         }))
+      found.push_back(std::move(t));
+  }
+  // --- 2.6 lane p: end ---
   tool.clear();
   choose(ed, std::move(found), ed.adding);
 }
 
 void ThingsUi::tapAt(double cx, double cy) {
   Editor& ed = *shell_.editor();
+  // --- 2.6 lane b --- (a tool of the building's inspector – "Add to this house", a wall picked, its line: ui/editor/building.h)
+  if (tool.rfind("b26:", 0) == 0) {
+    const std::string what = tool.substr(4);
+    tool.clear();
+    houseTap(shell_, what, cx, cy);
+    return;
+  }
+  // --- 2.6 lane b: end ---
   std::array<double, 3> g{};
   if (!ground(cx, cy, g)) return;
   const std::string which = tool;

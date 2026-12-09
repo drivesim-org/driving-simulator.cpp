@@ -72,7 +72,7 @@ Thing carThing(LoadedTile& tile, size_t i, const patch::PatchSet* patches);
 /** A road as a Thing, met at (x, y, z). */
 Thing edgeThing(const Edge& e, double x, double y, double z);
 
-// --- 2.6 lane p: a wall of a building, met by a ray or named (docs/EDITOR.md 5.9 "Attach"; editor/tools/attach.cpp) ---
+// --- 2.6 lane p: a wall of a building, met by a ray or named (docs/EDITOR.md 5.8.1 "Attach"; editor/tools/attach.cpp) ---
 /** A place on a wall of a building. */
 struct WallHit {
   /** the building (kind 'building'; its ref names it in a patch – of the map, made anew, or a patch's own) */

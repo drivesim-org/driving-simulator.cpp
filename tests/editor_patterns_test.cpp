@@ -190,13 +190,15 @@ void roadsAndFacades() {
     ed.adding = false;
     const std::vector<Thing> both = chosen(ed);
     CHECK(copyFacade(ed, from, both) == 1 && ed.session.steps.back().label == "ed.step.facadeCopy", "its facade onto the other, one step");
-    bool door = false, windows = false;
+    bool door = false, windows = false, kept = false;
     for (const Remade& m : remadeBuildings(*p.set, p.west()))
       if (m.ring == 1) {
         door = m.spec.door.has_value();
         windows = m.spec.win.has_value();
+        kept = m.spec.keep;
       }
-    CHECK(door && windows, "the eastern house has a door and the windows by rule");
+    // (2.6.0: a house of the map stays the map's own – the door goes among the windows the map draws)
+    CHECK(door && (windows || kept), "the eastern house has a door, and windows: by rule, or the map's own");
     CHECK(copyFacade(ed, from, both) == 0, "again: nothing to do");
     built = false;
   }

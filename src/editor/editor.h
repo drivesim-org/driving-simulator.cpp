@@ -154,7 +154,7 @@ class Editor {
   void maskBakedTiles();
   // --- end lane B ---
 
-  // --- 2.6 lane p: placing in 3D (docs/EDITOR.md 5.9; editor/tools/{attach,assist,group}.h, asset_place.cpp) ---
+  // --- 2.6 lane p: placing in 3D (docs/EDITOR.md 5.8.1; editor/tools/{attach,assist,group}.h, asset_place.cpp) ---
   /**
    * Assisted placing (editor/tools/assist.h sets it; null: a thing stands where it is put): asked by `add`, `moveTo`
    * and `duplicate` with the record the thing will have (its place in it: x, z, and dy if any) and, for a thing that
@@ -179,7 +179,7 @@ class Editor {
    * ground there) follows a move, and a move into another tile is written as del + add.  `assist` false: where it
    * says, whatever stands there.  False: nothing changes.  (Several things together: editor/tools/group.h.)
    */
-  bool place(const Json& v, const std::string& label = "ed.step.place", bool assist = false);
+  bool place(const Json& v, const std::string& label = "ed.p26.step.place", bool assist = false);
   /** A new thing as `add`, at a height above the ground and with any of the members above. */
   bool addAt(const std::string& kind, double x, double z, Json v, bool assist);
   // --- 2.6 lane p: end ---

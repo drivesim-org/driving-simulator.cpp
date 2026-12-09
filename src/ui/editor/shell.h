@@ -106,6 +106,18 @@ struct ShellHost {
   /** (S7) outlines on the ground to draw over the picture, asked every picture */
   std::function<std::vector<ShellOutline>()> outlines;
   // --- end lane C ---
+  // --- 2.6 lane p: a tool that takes a tap by its ray – a wall is met where the ray meets it, not on the ground behind it; asked before `placeTap` (true: it took the tap) ---
+  std::function<bool(const Vector3& origin, const Vector3& dir)> rayTap;
+  /** while the selected thing is dragged: may it not stand at (x, z)?  (true: its mark there is drawn red – the placing aid; null: never) */
+  std::function<bool(double x, double z)> moveBlocked;
+  /**
+   * while the selected thing is dragged ("Move"): the ray through the finger and the place on the ground under it
+   * (null: none) – for a ghost of the thing where it would land (a wall the ray meets: on the wall)
+   */
+  std::function<void(const Vector3& origin, const Vector3& dir, const std::array<double, 3>* at)> moveDrag;
+  /** … the finger was lifted (`cancelled`: the drag was broken off).  True: the drop was done by whoever was asked (the thing fixed to the wall) – the shell moves nothing. */
+  std::function<bool(bool cancelled)> moveDrop;
+  // --- 2.6 lane p: end ---
   // --- 2.6 lane s: what the search of the panel "More" finds beside its own entries (ui/editor/commands.h): things
   //     that are no entry of a panel – "Collision" of a thing's sheet, "Door" of a house's, "Select several" of the bar ---
   std::vector<ShellCommand> commands;

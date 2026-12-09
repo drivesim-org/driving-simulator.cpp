@@ -82,6 +82,9 @@ class ThingsUi {
   int fillJitter = 0;
   bool fillRows = true;
   double fillTurn = 0;
+  // --- 2.6 lane p: a box or lasso takes the buildings and the patches' collision shapes too (editor/tools/group.h) ---
+  bool boxSolids = false;
+  // --- 2.6 lane p: end ---
   // --- lane F (B3, B5): what others add to these screens ---
   /** more tiles of "Add" (collision shapes, stamps) */
   std::function<void(const dom::El& grid)> addMore;
@@ -94,7 +97,7 @@ class ThingsUi {
   void arm(const std::string& which);
   /** does a finger on the picture draw (a box, a lasso, an outline) / does a tap say a place? */
   bool draws() const { return tool == "box" || tool == "lasso" || tool == "forest"; }
-  bool places() const { return tool == "line" || tool == "paste" || tool == "corner" || tool == "door" || tool == "balcony" || tool == "shop" || tool == "house" || tool == "wall"; }
+  bool places() const { return tool == "line" || tool == "paste" || tool == "corner" || tool == "door" || tool == "balcony" || tool == "shop" || tool == "house" || tool == "wall" || tool.rfind("b26:", 0) == 0 /* --- 2.6 lane b: the building inspector's tools (ui/editor/building.h) --- */; }
   /** the words under the bar while a tool is armed ('' none) */
   std::string hint() const;
 
