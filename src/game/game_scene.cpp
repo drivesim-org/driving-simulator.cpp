@@ -220,7 +220,10 @@ void Game::laneCStep(double dt) {
   // (the scene's clock runs with the world: not while the game is paused or the map is open)
   const bool running = state == "drive" || state == "replay";
   const double from = lc.sceneAt;
-  if (running && from >= 0) run.t += std::clamp(dt, 0.0, 0.25);
+  // (a movie's picture n is exactly n / fps of the scene – not a sum of steps, whose rounding would put a cut one
+  //  picture earlier in one render than in the next)
+  if (lc.movie.on && lc.movie.how != "recorder") run.t = lc.movie.frame / lc.movie.job.fps;
+  else if (running && from >= 0) run.t += std::clamp(dt, 0.0, 0.25);
   const SceneShot shot = run.at(run.t);
   if (shot.step != lc.sceneStep) {
     leave(*this, lc.sceneStep);
