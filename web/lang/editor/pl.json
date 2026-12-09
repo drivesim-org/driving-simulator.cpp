@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Węzeł tutaj (pół koniczyny)",
   "ed.roads.ic.clover": "Węzeł tutaj (koniczyna)",
   "ed.roads.ic.hint": "Jak romb, z pętlami: pół koniczyny ma po każdej stronie pętlę wjazdową na autostradę, koniczyna także pętlę zjazdową.",
-  "ed.roads.ic.room": "Brak miejsca na pętle: potrzebują wolnego terenu obok autostrady i przecinanej drogi na poziomie gruntu do ok. 120 m obok, bez wzajemnego przecinania się."
+  "ed.roads.ic.room": "Brak miejsca na pętle: potrzebują wolnego terenu obok autostrady i przecinanej drogi na poziomie gruntu do ok. 120 m obok, bez wzajemnego przecinania się.",
+  "ed.mp.deckBy": "W górę lub w dół o {m} m",
+  "ed.mp.deckDrag": "Albo chwyć pomost na obrazie i przeciągnij go w górę lub w dół.",
+  "ed.mp.roadDrag": "Albo chwyć drogę na obrazie i przeciągnij ją w górę lub w dół."
 }

@@ -963,6 +963,10 @@ void Shell::pointerDown(dom::Event& e) {
     // (lane C, S7: a second finger – the two move the view; what a tool had in hand is put back)
     if (toolDrag && host.placeDrag) host.placeDrag(3, toolAt[0], toolAt[1], toolAt[2]);
     toolDrag = false;
+    // --- 2.6.x maps lane: so is a deck in hand ---
+    if (rayDragging && host.rayDrag && rayAt(e.clientX, e.clientY)) host.rayDrag(3, ray.ray.origin, ray.ray.direction);
+    rayDragging = false;
+    // --- maps lane: end ---
   }
 }
 
@@ -974,6 +978,17 @@ void Shell::pointerMove(dom::Event& e) {
   if (r.height == 0) return;
   const double dx = (e.clientX - d.x) / r.height, dy = (e.clientY - d.y) / r.height;
   if (std::hypot(e.clientX - d.x0, e.clientY - d.y0) > TAP_PX) dragged = true;
+  // --- 2.6.x maps lane: a drag taken by its ray (a bridge's deck up or down) – asked first, once per drag ---
+  if (downs.size() == 1 && dragged && !toolAsked && !d.mouseOther && host.rayDrag && !moving && !things->draws() && rayAt(d.x0, d.y0)) {
+    toolAsked = rayDragging = host.rayDrag(0, ray.ray.origin, ray.ray.direction);
+  }
+  if (downs.size() == 1 && rayDragging) {
+    if (rayAt(e.clientX, e.clientY)) host.rayDrag(1, ray.ray.origin, ray.ray.direction);
+    d.x = e.clientX;
+    d.y = e.clientY;
+    return;
+  }
+  // --- maps lane: end ---
   // (lane C, S7: a tool that is armed is asked once per drag whether what lies under the finger is its own to pull)
   if (downs.size() == 1 && dragged && !toolAsked && !d.mouseOther && host.placeDrag && !(moving && host.editor->selected) && !things->draws()) {
     toolAsked = true;
@@ -1037,6 +1052,14 @@ void Shell::pointerUp(dom::Event& e, bool cancelled) {
   if (it == downs.end()) return;
   const Down d = it->second;
   downs.erase(it);
+  // --- 2.6.x maps lane: the deck in hand is put down ---
+  if (rayDragging) {
+    rayDragging = false;
+    toolAsked = false;
+    if (host.rayDrag && rayAt(e.clientX, e.clientY)) host.rayDrag(cancelled ? 3 : 2, ray.ray.origin, ray.ray.direction);
+    return;
+  }
+  // --- maps lane: end ---
   // (lane C, S7: what a tool had in hand is put down)
   if (toolDrag) {
     toolDrag = false;

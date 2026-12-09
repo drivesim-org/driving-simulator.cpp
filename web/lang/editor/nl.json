@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Aansluiting hier (half klaverblad)",
   "ed.roads.ic.clover": "Aansluiting hier (klaverblad)",
   "ed.roads.ic.hint": "Als de ruit, met lussen: het halve klaverblad heeft aan elke kant een lus de snelweg op, het klaverblad ook een lus eraf.",
-  "ed.roads.ic.room": "Hier is geen ruimte voor de lussen: ze hebben vrije grond naast de snelweg nodig en de gekruiste weg op maaiveld tot zo'n 120 m ernaast, zonder elkaar te kruisen."
+  "ed.roads.ic.room": "Hier is geen ruimte voor de lussen: ze hebben vrije grond naast de snelweg nodig en de gekruiste weg op maaiveld tot zo'n 120 m ernaast, zonder elkaar te kruisen.",
+  "ed.mp.deckBy": "Omhoog of omlaag met {m} m",
+  "ed.mp.deckDrag": "Of pak het brugdek in het beeld en trek het omhoog of omlaag.",
+  "ed.mp.roadDrag": "Of pak de weg in het beeld en trek hem omhoog of omlaag."
 }

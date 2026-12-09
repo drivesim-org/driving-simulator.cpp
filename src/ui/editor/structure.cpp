@@ -146,6 +146,9 @@ void structureRows(const dom::El& into, const RoadNetHost& host, const Thing& th
             ed.liftStructure(bridge ? 0.5 : -0.5);
             redraw(host);
           });
+  // --- 2.6.x maps lane: the deck can be pulled in the picture too (editor/tools/deckdrag.h) ---
+  box.append(el("small", "ed-muted ed-structure-deckdrag", tr(host, bridge ? "ed.mp.deckDrag" : "ed.mp.roadDrag")));
+  // --- maps lane: end ---
   const double ramp = ed.rampMetres > 0 ? ed.rampMetres : 60;
   stepper(box, host, "ed-structure-ramps", tr(host, "ed.str.ramps"), metres(ramp) + " m", tr(host, "ed.str.shorter"), tr(host, "ed.str.longer"),
           [&ed, ramp, host] {

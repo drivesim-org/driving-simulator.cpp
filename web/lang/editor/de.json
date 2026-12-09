@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Anschlussstelle hier (halbes Kleeblatt)",
   "ed.roads.ic.clover": "Anschlussstelle hier (Kleeblatt)",
   "ed.roads.ic.hint": "Wie die Raute, dazu Schleifen: das halbe Kleeblatt mit einer Schleife je Seite auf die Autobahn, das Kleeblatt auch mit einer Schleife herunter.",
-  "ed.roads.ic.room": "Kein Platz für die Schleifen hier: Sie brauchen neben der Autobahn freien Boden und die gekreuzte Straße bis etwa 120 m daneben auf dem Boden, ohne einander zu kreuzen."
+  "ed.roads.ic.room": "Kein Platz für die Schleifen hier: Sie brauchen neben der Autobahn freien Boden und die gekreuzte Straße bis etwa 120 m daneben auf dem Boden, ohne einander zu kreuzen.",
+  "ed.mp.deckBy": "Höher oder tiefer um {m} m",
+  "ed.mp.deckDrag": "Oder die Fahrbahn im Bild greifen und nach oben oder unten ziehen.",
+  "ed.mp.roadDrag": "Oder die Straße im Bild greifen und nach oben oder unten ziehen."
 }

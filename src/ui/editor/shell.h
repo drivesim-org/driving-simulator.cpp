@@ -121,6 +121,11 @@ struct ShellHost {
   /** … the finger was lifted (`cancelled`: the drag was broken off).  True: the drop was done by whoever was asked (the thing fixed to the wall) – the shell moves nothing. */
   std::function<bool(bool cancelled)> moveDrop;
   // --- 2.6 lane p: end ---
+  // --- 2.6.x maps lane: a drag taken by its ray, not by the ground under the finger – a bridge's deck pulled up or down
+  //     (editor/tools/deckdrag.h).  `phase` as placeDrag's (0: asked once when a drag begins – true: the tool takes it; 1
+  //     on, 2 lifted, 3 broken off); asked before placeDrag ---
+  std::function<bool(int phase, const Vector3& origin, const Vector3& dir)> rayDrag;
+  // --- maps lane: end ---
   // --- 2.6 lane s: what the search of the panel "More" finds beside its own entries (ui/editor/commands.h): things
   //     that are no entry of a panel – "Collision" of a thing's sheet, "Door" of a house's, "Select several" of the bar ---
   std::vector<ShellCommand> commands;
@@ -263,6 +268,7 @@ class Shell {
   bool askDownload = true, askSend = true;
   /** (S7) a tool was asked whether the drag is its own, and it is */
   bool toolAsked = false, toolDrag = false;
+  bool rayDragging = false;  // (2.6.x maps lane: a drag rayDrag took)
   std::array<double, 3> toolAt{};
   /** the ground under a point of the page (none: the sky) */
   std::optional<std::array<double, 3>> groundUnder(double cx, double cy);

@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Simpang susun di sini (setengah semanggi)",
   "ed.roads.ic.clover": "Simpang susun di sini (semanggi)",
   "ed.roads.ic.hint": "Seperti belah ketupat, ditambah putaran: setengah semanggi punya satu putaran masuk tol di tiap sisi, semanggi juga satu putaran keluar.",
-  "ed.roads.ic.room": "Tidak ada ruang untuk putaran di sini: diperlukan lahan terbuka di samping jalan tol dan jalan yang dilintasi berada di permukaan hingga sekitar 120 m di sampingnya, tanpa saling bersilangan."
+  "ed.roads.ic.room": "Tidak ada ruang untuk putaran di sini: diperlukan lahan terbuka di samping jalan tol dan jalan yang dilintasi berada di permukaan hingga sekitar 120 m di sampingnya, tanpa saling bersilangan.",
+  "ed.mp.deckBy": "Naik atau turun {m} m",
+  "ed.mp.deckDrag": "Atau pegang lantai jembatan di gambar lalu tarik ke atas atau ke bawah.",
+  "ed.mp.roadDrag": "Atau pegang jalan di gambar lalu tarik ke atas atau ke bawah."
 }

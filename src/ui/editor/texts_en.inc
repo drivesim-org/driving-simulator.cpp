@@ -1970,3 +1970,6 @@
 {"ed.roads.ic.clover", "Interchange here (cloverleaf)"},
 {"ed.roads.ic.hint", "As the diamond, with loops: the half cloverleaf has a loop onto the motorway on each side, the cloverleaf a loop off it too."},
 {"ed.roads.ic.room", "No room for the loops here: they need open ground beside the motorway and the road crossed on the ground up to some 120 m beside it, without crossing each other."},
+{"ed.mp.deckBy", "Up or down by {m} m"},
+{"ed.mp.deckDrag", "Or take the deck in the picture and pull it up or down."},
+{"ed.mp.roadDrag", "Or take the road in the picture and pull it up or down."},

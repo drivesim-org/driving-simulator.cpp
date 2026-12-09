@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Nút giao khác mức tại đây (nửa hoa thị)",
   "ed.roads.ic.clover": "Nút giao khác mức tại đây (hoa thị)",
   "ed.roads.ic.hint": "Như nút kim cương, thêm các vòng xoay: nửa hoa thị có mỗi bên một vòng vào cao tốc, hoa thị có thêm một vòng ra.",
-  "ed.roads.ic.room": "Không đủ chỗ cho các vòng xoay ở đây: cần đất trống bên cạnh cao tốc và đường bị cắt nằm trên mặt đất đến khoảng 120 m bên cạnh, không cắt nhau."
+  "ed.roads.ic.room": "Không đủ chỗ cho các vòng xoay ở đây: cần đất trống bên cạnh cao tốc và đường bị cắt nằm trên mặt đất đến khoảng 120 m bên cạnh, không cắt nhau.",
+  "ed.mp.deckBy": "Lên hoặc xuống {m} m",
+  "ed.mp.deckDrag": "Hoặc nắm mặt cầu trong hình rồi kéo lên hay xuống.",
+  "ed.mp.roadDrag": "Hoặc nắm con đường trong hình rồi kéo lên hay xuống."
 }

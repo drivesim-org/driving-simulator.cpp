@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Enlace aquí (medio trébol)",
   "ed.roads.ic.clover": "Enlace aquí (trébol)",
   "ed.roads.ic.hint": "Como el diamante, con lazos: el medio trébol tiene a cada lado un lazo de entrada a la autopista, el trébol también uno de salida.",
-  "ed.roads.ic.room": "No hay sitio para los lazos aquí: necesitan terreno libre junto a la autopista y la vía cruzada a ras de suelo hasta unos 120 m al lado, sin cruzarse entre sí."
+  "ed.roads.ic.room": "No hay sitio para los lazos aquí: necesitan terreno libre junto a la autopista y la vía cruzada a ras de suelo hasta unos 120 m al lado, sin cruzarse entre sí.",
+  "ed.mp.deckBy": "Arriba o abajo {m} m",
+  "ed.mp.deckDrag": "O coge el tablero en la imagen y arrástralo hacia arriba o hacia abajo.",
+  "ed.mp.roadDrag": "O coge la carretera en la imagen y arrástrala hacia arriba o hacia abajo."
 }

@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Čvor ovdje (polovična djetelina)",
   "ed.roads.ic.clover": "Čvor ovdje (djetelina)",
   "ed.roads.ic.hint": "Kao romb, uz petlje: polovična djetelina ima sa svake strane petlju na autocestu, djetelina i petlju s nje.",
-  "ed.roads.ic.room": "Ovdje nema mjesta za petlje: trebaju slobodno tlo uz autocestu i presječenu cestu na tlu do oko 120 m pokraj nje, bez međusobnog križanja."
+  "ed.roads.ic.room": "Ovdje nema mjesta za petlje: trebaju slobodno tlo uz autocestu i presječenu cestu na tlu do oko 120 m pokraj nje, bez međusobnog križanja.",
+  "ed.mp.deckBy": "Gore ili dolje za {m} m",
+  "ed.mp.deckDrag": "Ili uhvatite kolnik mosta na slici i povucite ga gore ili dolje.",
+  "ed.mp.roadDrag": "Ili uhvatite cestu na slici i povucite je gore ili dolje."
 }

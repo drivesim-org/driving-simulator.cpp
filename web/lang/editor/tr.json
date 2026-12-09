@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Buraya kavşak (yarım yonca)",
   "ed.roads.ic.clover": "Buraya kavşak (yonca yaprağı)",
   "ed.roads.ic.hint": "Elmas gibi, döngülerle: yarım yoncada her yanda otoyola çıkan bir döngü, yoncada ayrıca otoyoldan inen bir döngü vardır.",
-  "ed.roads.ic.room": "Burada döngülere yer yok: otoyolun yanında boş zemin ve kesişen yolun yaklaşık 120 m'ye kadar zeminde olması gerekir, birbirlerini kesmeden."
+  "ed.roads.ic.room": "Burada döngülere yer yok: otoyolun yanında boş zemin ve kesişen yolun yaklaşık 120 m'ye kadar zeminde olması gerekir, birbirlerini kesmeden.",
+  "ed.mp.deckBy": "{m} m yukarı ya da aşağı",
+  "ed.mp.deckDrag": "Ya da köprü tabliyesini resimde tutup yukarı veya aşağı sürükleyin.",
+  "ed.mp.roadDrag": "Ya da yolu resimde tutup yukarı veya aşağı sürükleyin."
 }

@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Csomópont ide (fél lóhere)",
   "ed.roads.ic.clover": "Csomópont ide (lóhere)",
   "ed.roads.ic.hint": "Mint a gyémánt, hurkokkal: a fél lóherének mindkét oldalon van egy felhajtó hurka az autópályára, a lóherének lehajtó hurka is.",
-  "ed.roads.ic.room": "Itt nincs hely a hurkoknak: szabad terep kell az autópálya mellett, és a keresztezett út kb. 120 m-ig a talajon, egymás keresztezése nélkül."
+  "ed.roads.ic.room": "Itt nincs hely a hurkoknak: szabad terep kell az autópálya mellett, és a keresztezett út kb. 120 m-ig a talajon, egymás keresztezése nélkül.",
+  "ed.mp.deckBy": "Fel vagy le {m} m-rel",
+  "ed.mp.deckDrag": "Vagy fogja meg a hídpályát a képen, és húzza fel vagy le.",
+  "ed.mp.roadDrag": "Vagy fogja meg az utat a képen, és húzza fel vagy le."
 }

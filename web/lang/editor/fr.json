@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Échangeur ici (demi-trèfle)",
   "ed.roads.ic.clover": "Échangeur ici (trèfle)",
   "ed.roads.ic.hint": "Comme le losange, avec des boucles : le demi-trèfle a de chaque côté une boucle vers l'autoroute, le trèfle aussi une boucle pour en sortir.",
-  "ed.roads.ic.room": "Pas de place pour les boucles ici : il leur faut du terrain libre à côté de l'autoroute et la route croisée au sol jusqu'à 120 m environ, sans qu'elles se croisent."
+  "ed.roads.ic.room": "Pas de place pour les boucles ici : il leur faut du terrain libre à côté de l'autoroute et la route croisée au sol jusqu'à 120 m environ, sans qu'elles se croisent.",
+  "ed.mp.deckBy": "Plus haut ou plus bas de {m} m",
+  "ed.mp.deckDrag": "Ou saisissez le tablier dans l’image et tirez-le vers le haut ou vers le bas.",
+  "ed.mp.roadDrag": "Ou saisissez la route dans l’image et tirez-la vers le haut ou vers le bas."
 }

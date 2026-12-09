@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Mimoúrovňová křižovatka zde (poloviční čtyřlístek)",
   "ed.roads.ic.clover": "Mimoúrovňová křižovatka zde (čtyřlístek)",
   "ed.roads.ic.hint": "Jako diamant, navíc smyčky: poloviční čtyřlístek má na každé straně smyčku na dálnici, čtyřlístek i smyčku z ní.",
-  "ed.roads.ic.room": "Pro smyčky tu není místo: potřebují volný terén vedle dálnice a křižovanou silnici na zemi až asi 120 m od ní, aniž by se křížily."
+  "ed.roads.ic.room": "Pro smyčky tu není místo: potřebují volný terén vedle dálnice a křižovanou silnici na zemi až asi 120 m od ní, aniž by se křížily.",
+  "ed.mp.deckBy": "Nahoru nebo dolů o {m} m",
+  "ed.mp.deckDrag": "Nebo vozovku mostu uchopte v obraze a táhněte ji nahoru či dolů.",
+  "ed.mp.roadDrag": "Nebo silnici uchopte v obraze a táhněte ji nahoru či dolů."
 }

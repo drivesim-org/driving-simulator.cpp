@@ -1969,5 +1969,8 @@
   "ed.roads.ic.half": "Nod rutier aici (jumătate de trifoi)",
   "ed.roads.ic.clover": "Nod rutier aici (trifoi)",
   "ed.roads.ic.hint": "Ca rombul, cu bucle: jumătatea de trifoi are pe fiecare parte o buclă de intrare pe autostradă, trifoiul și una de ieșire.",
-  "ed.roads.ic.room": "Nu e loc pentru bucle aici: au nevoie de teren liber lângă autostradă și de drumul traversat la sol până la circa 120 m alături, fără să se intersecteze."
+  "ed.roads.ic.room": "Nu e loc pentru bucle aici: au nevoie de teren liber lângă autostradă și de drumul traversat la sol până la circa 120 m alături, fără să se intersecteze.",
+  "ed.mp.deckBy": "În sus sau în jos cu {m} m",
+  "ed.mp.deckDrag": "Sau prindeți tablierul în imagine și trageți-l în sus sau în jos.",
+  "ed.mp.roadDrag": "Sau prindeți drumul în imagine și trageți-l în sus sau în jos."
 }
