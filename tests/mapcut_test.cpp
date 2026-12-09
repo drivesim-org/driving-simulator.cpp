@@ -564,7 +564,9 @@ int main() {
     CHECK(ov.size() == 1 && ov[0].exact && ov[0].tiles == 1, "they overlap in one tile");
     CHECK(into.querySelectorAll(".ed-maps-overlap").size() == 1 && into.querySelectorAll(".ed-maps-region").size() == 2, "the page says so, with both maps");
     const int westTileX = gridIndex(-1, TILE), tileZ = gridIndex(150, TILE);
-    CHECK(pl.ownerOf(westTileX, tileZ) == 1, "by the newer build (the whole map was put through later) the whole map keeps it");
+    CHECK(pl.keep == "newer" && pl.ownerOf(westTileX, tileZ) == 0, "by the newer build – both of one time: the first chosen keeps it");
+    into.querySelector(".ed-maps-keep-larger").click();
+    CHECK(pl.keep == "larger" && pl.ownerOf(westTileX, tileZ) == 1, "the larger map keeps it");
     into.querySelector(".ed-maps-keep-first").click();
     CHECK(pl.keep == "first" && pl.ownerOf(westTileX, tileZ) == 0, "the first chosen keeps it");
     const auto runSaved = [&](int side) {
@@ -593,6 +595,7 @@ int main() {
     // split the whole map along a line drawn over it
     into.querySelector(".ed-maps-hand").click();
     ui->planner.toggle(pl.chosen[0]);
+    into.innerHTML("");
     ui->panel(into);
     CHECK(pl.chosen.size() == 1 && into.querySelector(".ed-maps-split") && !into.querySelector(".ed-maps-combine"), "one map: it can be split");
     into.innerHTML("");

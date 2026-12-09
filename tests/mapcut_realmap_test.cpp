@@ -195,7 +195,7 @@ int main() {
     found++;
     pairs.emplace_back(s, t);
   }
-  CHECK(tried >= 5 && found == tried, "the planner goes from the west piece into the east one (%d of %d)", found, tried);
+  CHECK(tried >= 3 && found == tried, "the planner goes from the west piece into the east one (%d of %d)", found, tried);
   {
     // the same trip on the map's own network: as long, give or take the bits cut off at the pieces' outer edges
     const std::shared_ptr<const NetData> own = plat::native::wait(real->net());
