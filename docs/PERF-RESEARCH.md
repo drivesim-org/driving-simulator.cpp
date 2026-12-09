@@ -495,3 +495,40 @@ Measured (run 48402996636, the same run's rounds):
 
 The frame time does not move beyond the rounds' spread on llvmpipe – as §H expected for batching ("frame time will
 not move much"); the triangle work is parts B and C.
+
+### 7.3 Part B (perf-2): tile-layer LOD, vehicle LOD
+
+- **Tile layers** (§A): `src/render/tilelod.{h,cpp}`.  The layers are triangle soups, so the terrain's strides
+  (every other row) would tear holes; what is left out far off are the triangles that are **thin** there – a
+  triangle's thickness is its smallest height, in metres.  At load (`TileManager`'s `mesh()`, after the normals are
+  made) each of `ground`, `mark`, `struct`, `bldg` puts its triangles thickest first; each frame
+  (`TileManager::detailFor`, from `App::render` with the camera) a tile draws the first n of them – those at least a
+  quarter of a pixel thick (720 rows, 60°) at the tile's nearest point: `thinFor(d) = 0.0004·d` beyond 400 m, all
+  within 400 m.  The count is the geometry's new `renderCount` (engine.h): the renderer's limit only – raycasts and the
+  editor's picking see every triangle, the editor's masks keep the order of what they leave.  No map rebuild, no
+  second index buffer.
+- **Traffic cars** (§0b, item 12): `addFarLevel` – beyond 40 m without mirror housings, grille, plates, lettering;
+  the wheels held still and merged (tyres one mesh, rims one).  The scheme: docs/VEHICLE-PARTS.md §3.
+- **Trams** (§0b): beyond 200 m (`RailActors::farFrom`, of the camera) doors drawn shut without their leaves, no
+  destination displays.  (The tram body's lofting and the people's figures are left as they were: on the scene the
+  trams are not among the largest, and the people's parts are instanced already – see the table below.)
+
+Pictures (all against 2.6.0's way):
+
+| Change | street | cockpit | above |
+| --- | --- | --- | --- |
+| layers thickest first instead of the map's order (all drawn) | 0 | 0 | 46 px (faces lying in one another far off swap) |
+| tile-layer LOD | 0 | 0 | 603 px (0.065 %) |
+| traffic cars' far level | 0 | 0 | 42 px |
+
+Measured (run 48412831984, one runner, rounds taking turns; perf-1 and perf-2 against 2.6.0's way):
+
+| View | 2.6.0 | perf-1 | perf-2 | Calls 2.6.0 → perf-2 | Triangles 2.6.0 → perf-2 |
+| --- | --- | --- | --- | --- | --- |
+| street | 185.7 ms | 183.7 (−1.1 %) | **161.9 (−12.8 %)** | 1153 → 973 | 1.565 M → 1.335 M (−14.7 %) |
+| cockpit | 313.6 ms | 310.5 (−1.0 %) | **287.9 (−8.2 %)** | 1792 → 1545 | 3.270 M → 3.009 M (−8.0 %) |
+| above | 218.9 ms | 218.1 (−0.4 %) | **174.9 (−20.1 %)** | 1458 → 1161 | 1.852 M → 1.413 M (−23.7 %) |
+
+The rounds' medians spread ±0.5 % (street, above) to ±0.6 % (cockpit) around each median.  What the picture is made of
+now (cockpit, perf-2, by triangles): the screen's `ground` 371 k, the mirrors' trees 337 k and people 323 k, the
+screen's `bldg` 266 k, the mirrors' `bldg` 220 k and `ground` 214 k – the mirrors are part C.
