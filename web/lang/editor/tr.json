@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "Ağaç aralığı",
   "ed.n26.park.noTrees": "yok",
   "ed.n26.ter.houses": "Evler zeminlerini korur: bir evin altındaki ve çevresindeki bir metrelik arazi değişmez.",
+  "ed.n26.ter.preview": "Böyle görünecek – boyutunu ve yüksekliğini değiştir, taşımak için başka yere dokun ya da oluştur.",
+  "ed.n26.ter.make": "Oluştur",
   "ed.n26.bus.days": "Günler",
   "ed.n26.bus.all": "Her gün",
   "ed.n26.bus.week": "Pazartesi–Cuma",

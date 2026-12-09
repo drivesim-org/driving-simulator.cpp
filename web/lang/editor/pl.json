@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "Drzewo co",
   "ed.n26.park.noTrees": "brak",
   "ed.n26.ter.houses": "Domy zachowują swój grunt: teren pod domem i metr wokół niego się nie zmienia.",
+  "ed.n26.ter.preview": "Tak będzie wyglądać – zmień rozmiar i wysokość, dotknij gdzie indziej, by przesunąć, albo utwórz.",
+  "ed.n26.ter.make": "Utwórz",
   "ed.n26.bus.days": "Dni",
   "ed.n26.bus.all": "Codziennie",
   "ed.n26.bus.week": "Od poniedziałku do piątku",

@@ -447,7 +447,7 @@ process – something of the App is not given back; run it in batches with `--fr
   and frontage; the lane-end taper drawn; bus lanes on a stretch / ~~with times~~ (built: `BL_PEAK` / `BL_DAY`, `buslane_times26_test`) / on the left; interchange shapes; a
   light per lane and for cyclists; a bridge's deck dragged in 3D; the minor ways of the ground (`paths.ts`) changed,
   steps, a pavement crossing a road; ~~a stop made with the line~~ (built: `BusLinesUiHost::newStop`, `editor_lines26_test`); a map's own track changed, a track on its own bridge;
-  roads conformed on a ramp, a brush preview; the bake of `busline` (needs the planner's whole net routed in the
+  roads conformed on a ramp, ~~a brush preview~~ (built: a mountain shown before it is made); the bake of `busline` (needs the planner's whole net routed in the
   bake), a region's entry in map-assets' index, terrain conformed to a widened road.
 
 ## 2.6.0, lane x – the rest of the 3.0.0 list in lane C's files, the shell's and the collision's leftovers (branch `v26-x`)

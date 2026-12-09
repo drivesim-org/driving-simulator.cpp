@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "Egy fa ennyinként",
   "ed.n26.park.noTrees": "nincs",
   "ed.n26.ter.houses": "A házak megtartják a talajukat: a ház alatti terep és körülötte egy méter nem változik.",
+  "ed.n26.ter.preview": "Így fog kinézni – változtasd a méretét és magasságát, koppints máshova az áthelyezéshez, vagy hozd létre.",
+  "ed.n26.ter.make": "Létrehozás",
   "ed.n26.bus.days": "Napok",
   "ed.n26.bus.all": "Minden nap",
   "ed.n26.bus.week": "Hétfőtől péntekig",

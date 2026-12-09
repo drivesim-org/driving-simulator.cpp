@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "Stablo svakih",
   "ed.n26.park.noTrees": "nema",
   "ed.n26.ter.houses": "Kuće zadržavaju svoje tlo: teren ispod kuće i metar oko nje ne mijenja se.",
+  "ed.n26.ter.preview": "Ovako će izgledati – promijenite veličinu i visinu, dodirnite drugdje za premještanje ili je napravite.",
+  "ed.n26.ter.make": "Napravi",
   "ed.n26.bus.days": "Dani",
   "ed.n26.bus.all": "Svaki dan",
   "ed.n26.bus.week": "Od ponedjeljka do petka",

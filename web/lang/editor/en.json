@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "A tree every",
   "ed.n26.park.noTrees": "none",
   "ed.n26.ter.houses": "Houses keep their ground: the terrain under a house and a metre round it does not change.",
+  "ed.n26.ter.preview": "This is how it will look – change its size and height, tap elsewhere to move it, or make it.",
+  "ed.n26.ter.make": "Make it",
   "ed.n26.bus.days": "Days",
   "ed.n26.bus.all": "Every day",
   "ed.n26.bus.week": "Monday to Friday",

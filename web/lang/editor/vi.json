@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "Khoảng cách giữa các cây",
   "ed.n26.park.noTrees": "không có",
   "ed.n26.ter.houses": "Nhà giữ nguyên nền đất: địa hình dưới ngôi nhà và trong một mét quanh nó không thay đổi.",
+  "ed.n26.ter.preview": "Nó sẽ trông như thế này – đổi kích thước và độ cao, chạm chỗ khác để dời đi, hoặc tạo nó.",
+  "ed.n26.ter.make": "Tạo",
   "ed.n26.bus.days": "Ngày",
   "ed.n26.bus.all": "Mỗi ngày",
   "ed.n26.bus.week": "Thứ Hai đến thứ Sáu",

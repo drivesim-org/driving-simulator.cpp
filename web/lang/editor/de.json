@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "Ein Baum alle",
   "ed.n26.park.noTrees": "keiner",
   "ed.n26.ter.houses": "Häuser behalten ihren Boden: Das Gelände unter einem Haus und einen Meter darum herum ändert sich nicht.",
+  "ed.n26.ter.preview": "So wird er aussehen – Größe und Höhe ändern, woanders tippen zum Versetzen, oder anlegen.",
+  "ed.n26.ter.make": "Anlegen",
   "ed.n26.bus.days": "Tage",
   "ed.n26.bus.all": "Jeden Tag",
   "ed.n26.bus.week": "Montag bis Freitag",

@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "Strom každých",
   "ed.n26.park.noTrees": "žádný",
   "ed.n26.ter.houses": "Domy si drží svou půdu: terén pod domem a metr kolem něj se nemění.",
+  "ed.n26.ter.preview": "Takhle bude vypadat – změňte velikost a výšku, klepnutím jinam ji přesuňte, nebo ji vytvořte.",
+  "ed.n26.ter.make": "Vytvořit",
   "ed.n26.bus.days": "Dny",
   "ed.n26.bus.all": "Každý den",
   "ed.n26.bus.week": "Pondělí až pátek",

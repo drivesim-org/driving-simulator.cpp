@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "Uma árvore a cada",
   "ed.n26.park.noTrees": "nenhuma",
   "ed.n26.ter.houses": "As casas mantêm o seu chão: o terreno debaixo de uma casa e um metro à volta não muda.",
+  "ed.n26.ter.preview": "É assim que vai ficar – altere o tamanho e a altura, toque noutro sítio para o mover, ou crie-o.",
+  "ed.n26.ter.make": "Criar",
   "ed.n26.bus.days": "Dias",
   "ed.n26.bus.all": "Todos os dias",
   "ed.n26.bus.week": "De segunda a sexta",

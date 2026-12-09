@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "並木の間隔",
   "ed.n26.park.noTrees": "なし",
   "ed.n26.ter.houses": "家は地面を保ちます。家の下とその周囲1メートルの地形は変わりません。",
+  "ed.n26.ter.preview": "このように見えます。大きさと高さを変える、別の場所をタップして動かす、または作成してください。",
+  "ed.n26.ter.make": "作成",
   "ed.n26.bus.days": "曜日",
   "ed.n26.bus.all": "毎日",
   "ed.n26.bus.week": "月曜～金曜",

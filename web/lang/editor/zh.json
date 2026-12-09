@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "树的间距",
   "ed.n26.park.noTrees": "无",
   "ed.n26.ter.houses": "房屋保持其地面：房屋下方及周围一米内的地形不会改变。",
+  "ed.n26.ter.preview": "效果如此——可更改大小和高度，点按别处移动它，或直接创建。",
+  "ed.n26.ter.make": "创建",
   "ed.n26.bus.days": "日期",
   "ed.n26.bus.all": "每天",
   "ed.n26.bus.week": "周一至周五",

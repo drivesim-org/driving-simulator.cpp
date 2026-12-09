@@ -2637,8 +2637,11 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   - *Not yet:* ~~the far view (`far.bin`) keeps the map's terrain until a bake~~ (2.6.0, lane n: it follows – 5.11);
     buildings (baked meshes) do not follow a change of the ground under them (2.6.0, lane n: a new change leaves the
     ground under a house alone – houses keep their ground, 5.11; following needs tile format v3); roads' own baked meshes are not conformed when a road is kept on a slope that
-    a ramp crosses (they keep their surface, the terrain blends to them); a brush preview of the forms (a mountain is
-    made at the tap, undo takes it back); `observed-terrain.json` (N6).
+    a ramp crosses (they keep their surface, the terrain blends to them); ~~a brush preview of the forms (a mountain is
+    made at the tap, undo takes it back)~~ (2.6.0, lane n: a mountain tapped is shown in the ground first – its
+    change in the tiles, not a step, the ring of its foot dashed –; its size and height with −/+ in the tool's bar, a
+    tap elsewhere moves it, **Make it** makes it one step, Cancel takes it out again: `TerrainUi::previewAgain`;
+    `editor_terrain_test`, `game_terrain_test`); `observed-terrain.json` (N6).
 - **Rails, stops, lines.** Track tool = the line tool on `rail` (kind tram/light/train, overhead wire); "one track ↔
   two" duplicates the path at the track distance and joins the ends with switches (or removes one and closes the
   joints); switches where paths meet. **New stop**: place on a track or a road; choose what it has – shelter, bench,
@@ -3272,7 +3275,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
   `zigzag_rule26_test`.
 
 <!-- audit:begin -->
-491 rows, 2 open.
+492 rows, 2 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3621,6 +3624,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | ground.cpp | ed-tool-finish, ed-tool-back, ed-tool-cancel | view | the editor's screen | the editor's screen | n/a | – |
 | terrain.cpp | ed-ter-brush, ed-ter-size, ed-ter-strength, ed-ter-pick, ed-ter-form, ed-ter-wide, ed-ter-peak (tool settings) | view | tools/terrain.cpp:97 brushDelta, :108 mountainAt, :161 outlineHillAt (when the tool is used) | the editor's screen | n/a | – |
 | terrain.cpp | ed-ter-shape (dab / stroke), ed-ter-mountain, ed-ter-outline, ed-ter-ramp | raster hgt (per tile) | tools/terrain.cpp:226 TerrainChange::change -&gt; render/terrainedit.cpp:38 reheightTile; the far view: game_editor.cpp:editorFarFollow &gt; farfollow.cpp:farLiftOf &gt; render/far.cpp:FarTerrain::setLift (its points in the changed tiles, its chunks made anew); houses keep their ground (tools/terrain.cpp:RoadKeep::keepHouses – no change under a building, so none is buried or left in the air) | patch/apply.cpp:954 applyHeights; game_editor.cpp:editorFarFollow (the far view from the patches, where no tile is loaded) | bake.cpp:60 + :531 bakedTile; far.bin.gz: bake.cpp:FarWork (the same points); terrain_far26_test.cpp | – |
+| terrain.cpp | a mountain shown (the tool's bar: ed-n26-ter-wide / ed-n26-ter-peak −/+, a tap moves it, ed-n26-ter-make, cancel) | nothing until made; then raster hgt (per tile) | terrain.cpp:TerrainUi::previewAgain (TerrainChange in the tiles, not a step: drawn and walked on, the ring of its foot dashed – TerrainUi::outlines) – editor_terrain_test, game_terrain_test | as ed-ter-mountain once made | as ed-ter-mountain once made | – |
 | terrain.cpp | ed-ter-roads (keep \| follow) | set node.{x,y,z} + geom edge (when follow) | editor.cpp:292-331 regen (netWide_) | patch/apply.cpp:1030 applyNetOps | bake.cpp:78 | – |
 | terrain.cpp | ed-ter-sink | raster hgt | render/terrainedit.cpp:38 reheightTile | patch/apply.cpp:954 | bake.cpp:60 | – |
 | terrain.cpp | ed-ter-layon | set node.y + geom edge | editor.cpp:292-331 regen | patch/apply.cpp:1030 | bake.cpp:78 | – |

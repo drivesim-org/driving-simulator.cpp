@@ -1543,6 +1543,8 @@
   "ed.n26.park.trees": "나무 간격",
   "ed.n26.park.noTrees": "없음",
   "ed.n26.ter.houses": "집은 제 땅을 유지합니다. 집 아래와 그 둘레 1미터의 지형은 바뀌지 않습니다.",
+  "ed.n26.ter.preview": "이렇게 보입니다. 크기와 높이를 바꾸거나, 다른 곳을 눌러 옮기거나, 만드세요.",
+  "ed.n26.ter.make": "만들기",
   "ed.n26.bus.days": "요일",
   "ed.n26.bus.all": "매일",
   "ed.n26.bus.week": "월요일~금요일",
