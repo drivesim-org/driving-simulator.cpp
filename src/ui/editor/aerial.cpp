@@ -1178,21 +1178,22 @@ std::vector<ShellOutline> AerialPanel::outlines() const {
   if (pw.world) {
     size_t n = 0;
     pw.world->edgesInBox(x0, z0, x1, z1, [&](const Edge& e) {
-      if (n >= 300 || e.width < 0.5 || e.pl.size() < 6) return;
+      const std::vector<double>& pl = e.pl.pts;
+      if (n >= 300 || e.width < 0.5 || pl.size() < 6) return;
       n++;
       for (const double side : {1.0, -1.0}) {
         ShellOutline o;
-        const size_t m = e.pl.size() / 3;
+        const size_t m = pl.size() / 3;
         for (size_t i = 0; i < m; i++) {
           // (the direction of the line there: from the point before to the point after)
           const size_t a = i == 0 ? 0 : i - 1, b = i + 1 < m ? i + 1 : m - 1;
-          double tx = e.pl[b * 3] - e.pl[a * 3], tz = e.pl[b * 3 + 2] - e.pl[a * 3 + 2];
+          double tx = pl[b * 3] - pl[a * 3], tz = pl[b * 3 + 2] - pl[a * 3 + 2];
           const double l = std::hypot(tx, tz);
           if (l < 1e-6) continue;
           tx /= l;
           tz /= l;
-          o.xz.push_back(e.pl[i * 3] + tz * side * e.width / 2);
-          o.xz.push_back(e.pl[i * 3 + 2] - tx * side * e.width / 2);
+          o.xz.push_back(pl[i * 3] + tz * side * e.width / 2);
+          o.xz.push_back(pl[i * 3 + 2] - tx * side * e.width / 2);
         }
         if (o.xz.size() < 4) continue;
         o.closed = false;
