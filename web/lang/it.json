@@ -2818,5 +2818,9 @@
 "news.next_roads.roundabout":"Rotatorie a due corsie e con isole spartitraffico: ogni strada si divide in ingresso e uscita prima dell'anello, con un'isola d'erba e il segnale 222 in mezzo. Il traffico usa entrambe le corsie e «Elimina la rotatoria» toglie anche le isole.",
 "news.next_roads.buses":"Le linee di autobus che disegni vengono integrate nelle parti della mappa: la linea, il suo percorso sulle strade e gli autobus del suo orario sono nella parte, anche senza la patch.",
 "news.next_roads.rules":"Due nuove regole del mondo: il raggio del cordolo agli incroci (angoli più ampi o più stretti, le estremità delle strade si adeguano) e gli alberi al margine del bosco (diradati o infittiti con alberi giovani). Dentro un'area entrambe vengono integrate.",
-"news.next_roads.interchange":"Oltre al diamante, l'editor costruisce ora svincoli a mezzo quadrifoglio e a quadrifoglio, con anelli di entrata e uscita dall'autostrada."
+"news.next_roads.interchange":"Oltre al diamante, l'editor costruisce ora svincoli a mezzo quadrifoglio e a quadrifoglio, con anelli di entrata e uscita dall'autostrada.",
+"news.next_maps.intro":"Questa versione porta di più per le mappe e l'editor. Novità:",
+"news.next_maps.lines":"Tagliare una mappa in pezzi o unire mappe conserva le loro linee di autobus e tram: una linea che passa la cucitura viene accorciata alle sue fermate su ciascun lato, orario compreso, e le sue due metà tornano una sola linea quando le mappe vengono unite.",
+"news.next_maps.tiles":"Le mappe ritagliate da una regione si portano dietro il suo terreno: lo strumento mappe copia le tessere della regione dalle parti di mappa condivise, e la parte di una regione cotta viene iscritta nell'indice delle mappe.",
+"news.next_maps.deck":"L'impalcato di un ponte o la strada di una galleria ora si trascinano in su o in giù direttamente nella vista 3D dell'editor."
 }

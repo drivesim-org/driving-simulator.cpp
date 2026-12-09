@@ -371,5 +371,9 @@
   "news.next_roads.roundabout": "Glorietas de dos carriles y con isletas separadoras: cada vía se divide en entrada y salida antes del anillo, con una isleta de césped y la señal 222 entre ellas. El tráfico circula por ambos carriles, y «Quitar la glorieta» también quita las isletas.",
   "news.next_roads.buses": "Las líneas de autobús que dibujes se integran en las partes del mapa: la línea, su recorrido por las vías y los autobuses de su horario están en la parte, incluso sin el parche.",
   "news.next_roads.rules": "Dos nuevas reglas del mundo: el radio del bordillo en los cruces (esquinas más abiertas o más cerradas, los extremos de las vías se ajustan) y los árboles en los lindes del bosque (aclarados o más densos con árboles jóvenes). Dentro de un área, ambas se integran.",
-  "news.next_roads.interchange": "Además del diamante, el editor construye ahora enlaces en medio trébol y en trébol, con lazos de entrada y salida de la autopista."
+  "news.next_roads.interchange": "Además del diamante, el editor construye ahora enlaces en medio trébol y en trébol, con lazos de entrada y salida de la autopista.",
+  "news.next_maps.intro": "Esta versión trae más para los mapas y el editor. Novedades:",
+  "news.next_maps.lines": "Al cortar un mapa en trozos o unir mapas se conservan sus líneas de autobús y tranvía: una línea que cruza la costura se acorta a sus paradas de cada lado, con su horario, y sus dos mitades vuelven a ser una sola línea al unir los mapas.",
+  "news.next_maps.tiles": "Los mapas recortados de una región se llevan su terreno: la herramienta de mapas copia las teselas de la región de las partes de mapa compartidas, y la parte de una región horneada se inscribe en el índice de mapas.",
+  "news.next_maps.deck": "El tablero de un puente o la carretera de un túnel ya se pueden arrastrar hacia arriba o hacia abajo directamente en la vista 3D del editor."
 }

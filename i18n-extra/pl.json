@@ -371,5 +371,9 @@
   "news.next_roads.roundabout": "Ronda dwupasowe i z wyspami dzielącymi: każda droga przed pierścieniem dzieli się na wjazd i wyjazd, a między nimi jest trawiasta wyspa ze znakiem 222. Ruch korzysta z obu pasów, a „Usuń rondo” usuwa też wyspy.",
   "news.next_roads.buses": "Narysowane linie autobusowe są wypiekane w częściach mapy: linia, jej trasa po drogach i autobusy jej rozkładu są w części, nawet bez łatki.",
   "news.next_roads.rules": "Dwie nowe reguły świata: promień krawężnika na skrzyżowaniach (narożniki bardziej zaokrąglone lub ciaśniejsze, końce dróg się dostosowują) i drzewa na skraju lasu (przerzedzone lub zagęszczone młodymi drzewami). W obrębie obszaru obie są wypiekane.",
-  "news.next_roads.interchange": "Oprócz rombu edytor buduje teraz węzły w kształcie pół koniczyny i koniczyny, z pętlami wjazdowymi i zjazdowymi."
+  "news.next_roads.interchange": "Oprócz rombu edytor buduje teraz węzły w kształcie pół koniczyny i koniczyny, z pętlami wjazdowymi i zjazdowymi.",
+  "news.next_maps.intro": "Ta wersja daje więcej dla map i edytora. Nowości:",
+  "news.next_maps.lines": "Cięcie mapy na kawałki lub łączenie map zachowuje ich linie autobusowe i tramwajowe: linia przechodząca przez szew jest skracana do swoich przystanków po każdej stronie, razem z rozkładem, a przy łączeniu map jej dwie połowy znów stają się jedną linią.",
+  "news.next_maps.tiles": "Mapy wycięte z regionu zabierają ze sobą jego teren: narzędzie map kopiuje kafle regionu ze wspólnych części map, a część wypieczonego regionu jest wpisywana do indeksu map.",
+  "news.next_maps.deck": "Pomost mostu lub drogę w tunelu można teraz przeciągać w górę lub w dół bezpośrednio w widoku 3D edytora."
 }

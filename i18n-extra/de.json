@@ -371,5 +371,9 @@
   "news.next_roads.roundabout": "Kreisverkehre mit zwei Fahrstreifen und mit Fahrbahnteilern: Jede Zufahrt teilt sich vor dem Ring in Ein- und Ausfahrt, eine Grasinsel mit Zeichen 222 dazwischen. Der Verkehr fährt auf beiden Streifen, und „Kreisverkehr entfernen“ nimmt die Inseln mit.",
   "news.next_roads.buses": "Selbst gezeichnete Buslinien werden in Kartenteile eingebacken: Die Linie, ihr Weg über die Straßen und die Busse ihres Takts sind im Teil enthalten, auch ohne den Patch.",
   "news.next_roads.rules": "Zwei neue Weltregeln: der Bordsteinradius an Kreuzungen (die Ecken werden runder oder enger, die Straßenenden folgen) und die Bäume am Waldrand (lichten oder mit jungen Bäumen verdichten). In einem Gebiet werden beide eingebacken.",
-  "news.next_roads.interchange": "Neben der Raute baut der Editor jetzt Anschlussstellen als halbes Kleeblatt und als Kleeblatt, mit Schleifen auf die und von der Autobahn."
+  "news.next_roads.interchange": "Neben der Raute baut der Editor jetzt Anschlussstellen als halbes Kleeblatt und als Kleeblatt, mit Schleifen auf die und von der Autobahn.",
+  "news.next_maps.intro": "Diese Version bringt mehr für Karten und den Editor. Neu:",
+  "news.next_maps.lines": "Wird eine Karte zerteilt oder werden Karten zusammengefügt, bleiben ihre Bus- und Straßenbahnlinien erhalten: Eine Linie über die Naht wird auf jeder Seite auf ihre Haltestellen dort gekürzt, samt Fahrplan, und beim Zusammenfügen werden ihre zwei Hälften wieder eine Linie.",
+  "news.next_maps.tiles": "Aus einer Region geschnittene Karten nehmen ihr Gelände mit: Das Kartenwerkzeug kopiert die Kacheln der Region aus den gemeinsamen Kartenteilen, und der Teil einer eingebackenen Region wird im Kartenverzeichnis eingetragen.",
+  "news.next_maps.deck": "Die Fahrbahn einer Brücke oder die Straße eines Tunnels lässt sich jetzt direkt in der 3D-Ansicht des Editors nach oben oder unten ziehen."
 }

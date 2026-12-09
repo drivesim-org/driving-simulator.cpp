@@ -2818,5 +2818,9 @@
 "news.next_roads.roundabout":"Kruhové objezdy se dvěma pruhy a s dělicími ostrůvky: každá silnice se před okruhem rozdělí na vjezd a výjezd, mezi nimi travnatý ostrůvek se značkou 222. Provoz jezdí v obou pruzích a „Odstranit kruhový objezd“ odstraní i ostrůvky.",
 "news.next_roads.buses":"Autobusové linky, které nakreslíte, se zapékají do dílů mapy: linka, její trasa po silnicích i autobusy jejího taktu jsou v dílu i bez záplaty.",
 "news.next_roads.rules":"Dvě nová pravidla světa: poloměr obrubníku na křižovatkách (rohy oblejší nebo ostřejší, konce silnic se přizpůsobí) a stromy na okraji lesa (prořídit nebo zahustit mladými stromy). V oblasti se obě zapékají.",
-"news.next_roads.interchange":"Vedle diamantu teď editor staví mimoúrovňové křižovatky jako poloviční čtyřlístek a čtyřlístek, se smyčkami na dálnici a z ní."
+"news.next_roads.interchange":"Vedle diamantu teď editor staví mimoúrovňové křižovatky jako poloviční čtyřlístek a čtyřlístek, se smyčkami na dálnici a z ní.",
+"news.next_maps.intro":"Tato verze přináší víc pro mapy a editor. Nové:",
+"news.next_maps.lines":"Při dělení mapy na kusy nebo spojování map zůstávají jejich autobusové a tramvajové linky: linka přes švem se na každé straně zkrátí na tamní zastávky i s jízdním řádem a při spojení map se její dvě poloviny znovu stanou jednou linkou.",
+"news.next_maps.tiles":"Mapy vyříznuté z regionu si berou i jeho terén: nástroj pro mapy zkopíruje dlaždice regionu ze sdílených částí map a část zapečeného regionu se zapíše do rejstříku map.",
+"news.next_maps.deck":"Vozovku mostu nebo silnici tunelu teď lze táhnout nahoru či dolů přímo ve 3D pohledu editoru."
 }
