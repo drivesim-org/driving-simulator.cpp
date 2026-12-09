@@ -348,6 +348,18 @@ Op lessonOp(const std::string& id, const LessonRule& r) {
   // (2.6 lane x: when it is failed)
   if (!r.fails.empty()) o.v.set("fails", words(r.fails));
   if (r.most >= 0) o.v.set("most", Json(r.most));
+  // (2.6.x lane editor: its own route)
+  if (r.way.size() >= 2) {
+    Json way = Json::makeArray();
+    for (const RoutePlace& p : r.way) {
+      Json j = Json::makeObject();
+      j.set("x", Json(round2(p.x)));
+      j.set("z", Json(round2(p.z)));
+      if (!p.road.empty() && p.road != "street") j.set("road", Json(p.road));
+      way.push(std::move(j));
+    }
+    o.v.set("way", std::move(way));
+  }
   return o;
 }
 
@@ -375,10 +387,22 @@ bool lessonOf(const Json& v, LessonRule& r) {
   // (2.6 lane x: when it is failed)
   r.fails = wordsOf(v.at("fails"), &LESSON_FAULTS, 40);
   r.most = v.at("most").isNumber() && v.at("most").number >= 0 ? static_cast<int>(std::min(99.0, std::floor(v.at("most").number))) : -1;
+  // (2.6.x lane editor: its own route)
+  r.way.clear();
+  if (v.at("way").isArray())
+    for (const Json& j : v.at("way").array) {
+      RoutePlace place;
+      place.x = j.at("x").asNum();
+      place.z = j.at("z").asNum();
+      const std::string road = j.at("road").asStr();
+      if (road == "motorway" || road == "rural") place.road = road;
+      if (place.x == place.x && place.z == place.z && r.way.size() < 40) r.way.push_back(std::move(place));
+    }
+  if (r.way.size() < 2) r.way.clear();
   if (!validContentId(r.id)) return false;
   if (r.off) return !r.replaces.empty();
   // (a lesson must have something to do)
-  if (r.kind == "route" || r.kind == "exam") return !r.targets.empty() || !r.route.empty();
+  if (r.kind == "route" || r.kind == "exam") return !r.targets.empty() || !r.route.empty() || !r.way.empty();
   if (r.kind == "yard") return !r.drills.empty() || (!r.tasks.empty() && r.yard.empty());
   return !r.yard.empty();
 }

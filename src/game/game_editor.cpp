@@ -55,12 +55,14 @@
 #include "sim/arrows.h"
 #include "sim/signals.h"
 #include "patch/arearules.h"
+#include "patch/parking.h"  // (2.6.x lane editor: the bays for the disabled)
 #include "sim/pedestrians.h"
 #include "sim/rail.h"  // (2.6 lane x: stepEditWorld)
 #include "sim/traffic.h"
 #include "game/lessonextra.h"
 #include "game/testplace.h"
 #include "game/routeextra.h"
+#include "ui/pathdraw.h"  // (2.6.x lane editor: a route drawn with the finger)
 #include "world/netindex.h"
 #include "world/routegraph.h"
 #include "game/serviceworld.h"
@@ -968,6 +970,41 @@ void Game::enterEditor(double x, double y, double z) {
         return out;
       };
       // --- 2.6 lane x: end ---
+      // --- 2.6.x lane editor: a line drawn with the finger laid onto the roads (ui/pathdraw.h matchStroke), its places
+      //     along it: where it begins, every 300 m (more on a long one – at most 40), where it ends ---
+      dh.strokePlaces = [this](const std::vector<double>& line) {
+        std::vector<patch::RoutePlace> out;
+        RouteGraph* g = routeGraphNow();
+        if (!g || !app.world || line.size() < 4) return out;
+        const RoadSource src = roadSource(*g, netIndex.get(), *app.world);
+        const std::optional<MatchedPath> m = matchStroke(line, src);
+        if (!m || m->line.size() < 4) return out;
+        const std::vector<float>& l = m->line;
+        double total = 0;
+        for (size_t i = 2; i + 1 < l.size(); i += 2) total += std::hypot(l[i] - l[i - 2], l[i + 1] - l[i - 1]);
+        const double every = std::max(300.0, total / 38);
+        const auto put = [&](double px, double pz) {
+          patch::RoutePlace p;
+          p.x = std::round(px * 100) / 100;
+          p.z = std::round(pz * 100) / 100;
+          SurfaceHit hit;
+          const double y = app.tiles ? app.tiles->heightAt(px, pz) : 0;
+          if (app.world->surfaceAt(px, pz, std::isfinite(y) ? y : 0, hit) && hit.edge && hit.edge->cls == MOTORWAY) p.road = "motorway";
+          out.push_back(std::move(p));
+        };
+        put(l[0], l[1]);
+        double run = 0, last = 0;
+        for (size_t i = 2; i + 1 < l.size(); i += 2) {
+          run += std::hypot(l[i] - l[i - 2], l[i + 1] - l[i - 1]);
+          if (run - last >= every && total - run >= every / 2) {
+            put(l[i], l[i + 1]);
+            last = run;
+          }
+        }
+        put(l[l.size() - 2], l[l.size() - 1]);
+        return out;
+      };
+      // --- 2.6.x lane editor: end ---
       dh.worksShown = [this](double px, double pz) {
         if (!app.world || !lanes) return true;
         bool can = false, road = false;
@@ -1042,6 +1079,12 @@ void Game::enterEditor(double x, double y, double z) {
         for (const LangInfo& l : LANGS) out.emplace_back(l.code, l.name);
         return out;
       };
+      // --- 2.6.x lane editor: a lesson's own route – drawn (or tapped) with the route tool of "Set routes" ---
+      lh.drawRoute = [this](std::function<void(std::vector<patch::RoutePlace>)> done) {
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        if (m && m->data) m->data->beginRouteFor(std::move(done));
+      };
+      // --- 2.6.x lane editor: end ---
       lh.play = [this](const std::string& id) {
         // (the work in progress is in force while playing: the lesson is there as it is now)
         leaveEditor("");
@@ -1283,6 +1326,7 @@ void Game::enterEditor(double x, double y, double z) {
     shell.panels["routes"] = [more](const dom::El& into) { more->data->routesPanel(into); };
     shell.placeDrag = [this, more](int phase, double px, double py, double pz) {
       if (more->coll->dragged(phase, px, py, pz)) return true;  // (2.6 lane x: a corner of the selected collision box pulled)
+      if (more->data->dragged(phase, px, py, pz)) return true;  // (2.6.x lane editor: a route drawn with the finger)
       return more->terrain->dragged(phase, px, py, pz) || more->ground->dragged(phase, px, py, pz) || more->roads->dragged(phase, px, py, pz) || editorAreas->dragged(phase, px, py, pz);  // (lane B, R4: painting the ground)
     };
     shell.more.push_back(ed::ShellMore{"note", "ed.note.title", [this] { editorShell->openPanel("notes"); }});
@@ -1670,7 +1714,23 @@ void Game::editorFrame() {
   if (traffic && app.patches && nowMs - editorAreaAt > 1000) {
     editorAreaAt = nowMs;
     if (!areaRules) areaRules = std::make_shared<patch::AreaRules>();
-    areaRules->sync(*app.patches);
+    const bool areasNew = areaRules->sync(*app.patches);
+    // --- 2.6.x lane editor: the bays for the disabled of the parking areas in use, for the rule monitor ---
+    if (rules && (areasNew || !rules->disabledBayAt)) {
+      auto bays = std::make_shared<std::vector<std::vector<double>>>();
+      for (const patch::AreaRule& a : areaRules->list)
+        if (patch::isParking(a.rule))
+          for (const patch::ParkBay& b : patch::parkingBays(a.ring, a.rule.at("parking")))
+            if (b.kind == patch::BAY_DISABLED) bays->push_back(b.corners());
+      if (bays->empty()) rules->disabledBayAt = nullptr;
+      else
+        rules->disabledBayAt = [bays](double x, double z) {
+          for (const std::vector<double>& c : *bays)
+            if (pointInRing(x, z, c)) return true;
+          return false;
+        };
+    }
+    // --- 2.6.x lane editor: end ---
     // (2.6 lane x: with the world running in the editor the traffic lives round the place looked at)
     const std::array<double, 2> at = state == "edit" && vehicle && !editorWorldRuns ? std::array<double, 2>{mpos[0], mpos[2]} : focus();
     // --- 2.6 lane x: the density inside the areas – the count round the player is the setting times the mean of what

@@ -242,8 +242,48 @@ void GameDataPanel::cancelRoute() {
   drawing = false;
   places.clear();
   target.clear();
+  line.clear();
+  onPlaces = nullptr;
   again();
 }
+
+// --- 2.6.x lane editor: a route drawn with the finger; a lesson's own route ---
+void GameDataPanel::beginRouteFor(std::function<void(std::vector<patch::RoutePlace>)> done) {
+  beginRoute("lesson");
+  onPlaces = std::move(done);
+}
+
+bool GameDataPanel::dragged(int phase, double x, double, double z) {
+  if (!drawing || !stroke) return false;
+  if (phase == 0) {
+    line = {x, z};
+    return true;
+  }
+  if (line.empty()) return false;
+  if (phase == 1) {
+    const size_t n = line.size();
+    if (std::hypot(line[n - 2] - x, line[n - 1] - z) >= 2 && line.size() < 20000) line.insert(line.end(), {x, z});
+    return true;
+  }
+  if (phase == 3) {
+    line.clear();
+    again();
+    return true;
+  }
+  // (put down: the line laid onto the roads, its places after those tapped or drawn before)
+  line.insert(line.end(), {x, z});
+  const std::vector<patch::RoutePlace> got = host.strokePlaces && line.size() >= 4 ? host.strokePlaces(line) : std::vector<patch::RoutePlace>();
+  line.clear();
+  if (got.empty()) message = t("ed.e26.stroke.none");
+  else {
+    message.clear();
+    for (const patch::RoutePlace& p : got)
+      if (places.size() < 40 && (places.empty() || std::hypot(places.back().x - p.x, places.back().z - p.z) >= 2)) places.push_back(p);
+  }
+  again();
+  return true;
+}
+// --- 2.6.x lane editor: end ---
 
 void GameDataPanel::undoPlace() {
   if (!places.empty()) places.pop_back();
@@ -287,6 +327,20 @@ bool GameDataPanel::finishRoute() {
     again();
     return false;
   }
+  // --- 2.6.x lane editor: a lesson's own route – its places go to the lesson ---
+  if (target == "lesson") {
+    std::function<void(std::vector<patch::RoutePlace>)> done = std::move(onPlaces);
+    std::vector<patch::RoutePlace> got = std::move(places);
+    onPlaces = nullptr;
+    drawing = false;
+    places.clear();
+    target.clear();
+    message.clear();
+    if (done) done(std::move(got));
+    again();
+    return true;
+  }
+  // --- 2.6.x lane editor: end ---
   Editor& ed = *host.editor;
   patch::RouteRule r;
   if (target.rfind("p:", 0) == 0) {
@@ -323,11 +377,19 @@ void GameDataPanel::toolBar(const dom::El& into) {
   }
   // --- 2.6.x lane editor: end ---
   if (!drawing) return;
-  into.append(el("span", "ed-tool-words", !message.empty() ? message : places.empty() ? t("ed.route.hint") : t("ed.route.places", {{"n", static_cast<double>(places.size())}})));
+  into.append(el("span", "ed-tool-words", !message.empty() ? message : places.empty() ? t(stroke ? "ed.e26.stroke.hint" : "ed.route.hint") : t("ed.route.places", {{"n", static_cast<double>(places.size())}})));
   const dom::El back = iconButton("ed-tool-back", "undo", "", t("ed.route.undoPlace"), [this] { undoPlace(); });
   back.disabled(places.empty());
   const dom::El done = iconButton("ed-done ed-tool-finish", "check", t("ed.finish"), "", [this] { finishRoute(); });
   done.disabled(places.size() < 2);
+  // --- 2.6.x lane editor: one finger draws the way (on) or moves the view (off: places are tapped) ---
+  const dom::El pen = iconButton(std::string("ed-tool-stroke") + (stroke ? " on" : ""), "path", "", t("ed.e26.stroke.pen"), [this] {
+    stroke = !stroke;
+    again();
+  });
+  pen.setAttribute("aria-pressed", stroke ? "true" : "false");
+  into.append(pen);
+  // --- 2.6.x lane editor: end ---
   into.append(back, done, iconButton("ed-tool-cancel", "close", "", t("ed.cancel"), [this] { cancelRoute(); }));
 }
 
@@ -539,6 +601,14 @@ std::vector<ShellOutline> GameDataPanel::outlines() const {
     o.active = true;
     o.corners = true;
     o.dashed = true;
+    out.push_back(std::move(o));
+  }
+  // (2.6.x lane editor: the line being drawn with the finger)
+  if (drawing && line.size() >= 4) {
+    ShellOutline o;
+    o.xz = line;
+    o.closed = false;
+    o.active = true;
     out.push_back(std::move(o));
   }
   for (const patch::WorksSite& s : host.editor->content().works) {

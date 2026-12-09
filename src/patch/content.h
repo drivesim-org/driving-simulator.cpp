@@ -103,7 +103,8 @@ inline const std::vector<std::string> LESSON_DRILLS = {"parallel", "bayFwd", "ba
 /** (2.6 lane x) the rule monitor's fault kinds a lesson can be failed by (sim/rules.cpp – the texts "v.<kind>.title") */
 inline const std::vector<std::string> LESSON_FAULTS = {"speed", "redLight", "amberLight", "stopSign", "stopLine", "rightBeforeLeft", "prioritySign", "leftTurnOncoming", "pedestrian", "zebra",
                                                        "cyclistHit", "crash", "crashObject", "wrongWay", "solidLane", "laneArrow", "turnBan", "offRoad", "sidewalk", "seatbelt",
-                                                       "noShoulderCheck", "noIndicator", "wrongIndicator", "distance", "keepRight", "busLane", "stall"};
+                                                       "noShoulderCheck", "noIndicator", "wrongIndicator", "distance", "keepRight", "busLane", "stall",
+                                                       "disabledBay" /* 2.6.x lane editor */};
 /** the tasks of class CE on the map's practice yard (game/ce.h TaskId) */
 inline const std::vector<std::string> LESSON_TASKS = {"couple", "corner", "ramp"};
 
@@ -138,6 +139,9 @@ struct LessonRule {
   /** at most this many faults of any kind (-1: as the game judges) */
   int most = -1;
   // --- 2.6 lane x: end ---
+  // --- 2.6.x lane editor: a route drawn for the lesson alone (its places, 2 … 40; it is driven first, as a set route is) ---
+  std::vector<RoutePlace> way;
+  // --- 2.6.x lane editor: end ---
 };
 
 /** A thing of the kit on a test place, in the place's own frame (u along it, w across; game/ce.h YardFrame). */

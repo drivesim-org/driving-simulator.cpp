@@ -166,7 +166,7 @@ int pieceNear(const patch::TestPlaceRule& t, double x, double z, double within) 
 
 bool lessonUsable(const patch::LessonRule& l) {
   if (l.off) return !l.replaces.empty();
-  if (l.kind == "route" || l.kind == "exam") return !l.targets.empty() || !l.route.empty();
+  if (l.kind == "route" || l.kind == "exam") return !l.targets.empty() || !l.route.empty() || l.way.size() >= 2 /* 2.6.x lane editor */;
   if (l.kind == "yard") return !l.drills.empty() || (!l.tasks.empty() && l.yard.empty());
   if (l.kind == "place") return !l.yard.empty();
   return false;
@@ -195,7 +195,16 @@ bool Editor::putLesson(patch::LessonRule l) {
   if (l.kind != "route" && l.kind != "exam") {
     l.targets.clear();
     l.route.clear();
+    l.way.clear();  // (2.6.x lane editor)
   }
+  // (2.6.x lane editor: its own route – 2 … 40 places, rounded to a centimetre; it takes the place of a set route)
+  if (l.way.size() > 40) l.way.resize(40);
+  if (l.way.size() < 2) l.way.clear();
+  for (patch::RoutePlace& p : l.way) {
+    p.x = std::round(p.x * 100) / 100;
+    p.z = std::round(p.z * 100) / 100;
+  }
+  if (!l.way.empty()) l.route.clear();
   if (l.kind != "yard") {
     l.drills.clear();
     l.tasks.clear();
