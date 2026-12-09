@@ -416,7 +416,7 @@ void facade() {
     Json a = Json::makeArray();
     for (const double v : defaultWindows()) a.push(Json(v));
     m.set("win", std::move(a));
-    CHECK(changeBuilding(ed, m, "ed.step.facade") && detail() > 0 && stylesOf(t)[16] == 16, "windows as geometry (%zu), the walls' style + 16 (%d)", detail(), stylesOf(t)[16]);
+    CHECK(changeBuilding(ed, m, "ed.step.facade") && detail() > 0 && stylesOf(t)[16] == 12, "windows as geometry (%zu), the three free walls' style + 16 – the one against the neighbour as the map has it (%d)", detail(), stylesOf(t)[16]);
   }
   const size_t windows = detail();
   // a door on the northern wall, where the tap is; three steps

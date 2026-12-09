@@ -298,7 +298,10 @@ int main() {
         const size_t blankBefore = blankCorners(tile);
         Json m = Json::makeObject();
         m.set("wc", Json("#b07050"));
-        CHECK(ed::changeBuilding(ed, m, "ed.step.look") && blankCorners(tile) > blankBefore, "recoloured: made anew, its wall against the neighbour blank (%zu)", blankCorners(tile));
+        // (2.6.0: a house of the map recoloured stays the map's own – its walls and roof as measured, none blanked)
+        const bool done = ed::changeBuilding(ed, m, "ed.step.look");
+        const std::optional<ed::BuildingSpec> kept = ed::buildingNow(ed);
+        CHECK(done && kept && kept->keep && blankCorners(tile) == blankBefore, "recoloured: still the map's own house (%zu blank corners, %zu before)", blankCorners(tile), blankBefore);
       }
       // --- (B1) a new house where none stands: a rectangle of three taps ---
       {

@@ -124,8 +124,12 @@ void kept() {
     CHECK(!out, "all of it on the northern wall");
     // (the measured window the map has on that wall stays: nothing new lies on it)
     if (details > 0) {
-      CHECK(count(fdet, [](const Tri& d) { return std::abs(d.a.z - 149.95) < 0.011 && std::abs(d.b.z - 149.95) < 0.011 && std::abs(d.c.z - 149.95) < 0.011 && d.foot() > 51.9 && d.top() < 54.1 && d.middle().x > 243 && d.middle().x < 245; }) == 2,
-            "the map's measured window is still there");
+      // (its two triangles: 2 m × 2 m from 52 m up, 5 cm out of the wall)
+      const size_t window = count(fdet, [](const Tri& d) {
+        return std::abs(d.a.z - 149.95) < 0.021 && std::abs(d.b.z - 149.95) < 0.021 && std::abs(d.c.z - 149.95) < 0.021 && std::abs(d.foot() - 52) < 0.011 && std::abs(d.top() - 54) < 0.011 && std::min({d.a.x, d.b.x, d.c.x}) > 242.97 &&
+               std::max({d.a.x, d.b.x, d.c.x}) < 245.03;
+      });
+      CHECK(window == 2, "the map's measured window is still there (%zu triangles of it among %zu)", window, fdet.size());
       CHECK(b26::own(t, "fdet").size() == details - 2, "… drawn once: the tile's own of it is out (%zu of %zu)", b26::own(t, "fdet").size(), details);
     }
   }

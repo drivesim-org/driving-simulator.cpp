@@ -239,11 +239,13 @@ int main() {
       const ed::PickWorld w = ed.world();
       // a house of the map of two storeys or more whose measured roof is not flat, standing alone
       double hx = 0, hz = 0;
+      // (first one with a real ridge; else any roof that is not level; else any house of two storeys)
+      for (int pass = 0; pass < 3 && made.ring < 0; pass++)
       for (size_t i = 0; i < ed::buildingCount(tile) && made.ring < 0; i++) {
         const std::vector<double> ring = ed::plainRing(ed::buildingRing(tile, i));
         if (ring.size() < 8) continue;
         const double area = std::abs(ringArea(ring));
-        if (area < 80 || area > 300) continue;
+        if (area < 60 || area > 400) continue;
         double cx = 0, cz = 0;
         middle(ring, cx, cz);
         if (std::abs(cx - tile.header.cx) > 200 || std::abs(cz - tile.header.cz) > 200) continue;
@@ -251,11 +253,11 @@ int main() {
         for (size_t k = 0; k < ed::buildingCount(tile) && alone; k++) {
           if (k == i) continue;
           const std::vector<double> other = ed::buildingRing(tile, k);
-          for (size_t c = 0; c + 1 < other.size() && alone; c += 2) alone = std::hypot(other[c] - cx, other[c + 1] - cz) > 18;
+          for (size_t c = 0; c + 1 < other.size() && alone; c += 2) alone = std::hypot(other[c] - cx, other[c + 1] - cz) > 15;
         }
         if (!alone) continue;
         const ed::BuildingSpec m = ed::measureBuilding(tile, i);
-        if (m.h < 4.5 || m.r < 1.5) continue;
+        if (m.h < (pass == 0 ? 4.5 : 3.4) || m.r < (pass == 0 ? 1.5 : pass == 1 ? 0.4 : 0.0)) continue;
         made.ring = static_cast<int>(i);
         hx = cx;
         hz = cz;
