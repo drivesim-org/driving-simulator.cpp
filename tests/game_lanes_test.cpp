@@ -37,6 +37,7 @@
 #include "sim/traffic.h"
 #include "sim/vehicle/index.h"
 #include "ui/editor/shell.h"
+#include "world/cover.h"  // (2.6 lane n)
 #include "world/gonecheck.h"
 #include "world/tilefmt.h"
 
@@ -319,6 +320,44 @@ int main() {
             if (car->lane && (car->lane->edge->flags & EF_ROUNDABOUT) && std::hypot(car->x - jx, car->z - jz) < 40) round++;
         }
         std::printf("cars on the ring: %d (pictures)\n", round);
+        // --- 2.6 lane n: what the tiles have of it – the posts with 215, the island's grass – and the roundabout taken away ---
+        {
+          TileManager* tiles = ed.world().tiles;
+          const auto posts215 = [&] {
+            int k = 0;
+            if (tiles)
+              for (auto& entry : tiles->tiles)
+                for (const SignPost& sp : entry.second->header.signs) {
+                  if (std::hypot(sp.x - jx, sp.z - jz) > 60) continue;
+                  for (const std::string& plate : sp.s) k += plate.substr(0, plate.find(':')) == "215" ? 1 : 0;
+                }
+            return k;
+          };
+          const int posts = posts215();
+          const int cover = tiles ? tiles->coverAt(jx + 1, jz + 1) : -1;
+          std::printf("posts with 215: %d; the cover in the middle: %d\n", posts, cover);
+          CHECK(posts >= 3, "the posts with 215 in the tiles (%d)", posts);
+          CHECK(cover == COVER_GRASS, "the island's grass in the middle (cover %d)", cover);
+          int onRing = -1;
+          world.edgesInBox(jx - 40, jz - 40, jx + 40, jz + 40, [&](Edge& e) {
+            if ((e.flags & EF_ROUNDABOUT) && onRing < 0) onRing = e.a->id;
+          });
+          std::string whyNot;
+          CHECK(onRing >= 0 && ed.selectJunction(onRing) && ed.removeRoundabout(&whyNot), "taken away (%s)", whyNot.c_str());
+          settle();
+          for (int i = 0; i < 10; i++) picture();
+          int left = 0;
+          world.edgesInBox(jx - 40, jz - 40, jx + 40, jz + 40, [&](Edge& e) { left += (e.flags & EF_ROUNDABOUT) ? 1 : 0; });
+          const Node* mid = nullptr;
+          for (const Node* nd : world.nodes)
+            if (nd && !nd->stub && std::hypot(nd->x - jx, nd->z - jz) < 4 && nd->arms.size() >= 3) mid = nd;
+          std::printf("taken away: %d roads of a ring left, a junction in the middle: %s, posts with 215: %d, cover %d\n", left, mid ? "yes" : "no", posts215(), tiles ? tiles->coverAt(jx + 1, jz + 1) : -1);
+          CHECK(left == 0 && mid && mid->ctrl != CTRL_ROUNDABOUT, "no ring, one junction in the middle again");
+          CHECK(posts215() == 0, "the posts with 215 gone from the tiles");
+          ed.undo();
+          settle();
+        }
+        // --- lane n: end ---
         ed.undo();
         settle();
         CHECK(world.nodes[id] && !world.nodes[id]->stub && world.nodes[id]->ctrl == ctrlBefore, "undone: the junction again");

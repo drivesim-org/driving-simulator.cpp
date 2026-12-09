@@ -7,7 +7,7 @@
  *  - the town's middle junction made a roundabout, then taken away from one of the ring's junctions: no road of a
  *    roundabout is left, one junction with the four roads stands where the middle was, it is an ordinary junction
  *    again (no CTRL_ROUNDABOUT, the roads coming in no longer give way to a ring), the roads' ends are there, the
- *    posts with 215 and the central island (grass inside the ring, made with it) are gone; the lanes lead across it and the traffic drives over it;
+ *    central island (grass inside the ring, made with it) is gone; the lanes lead across it and the traffic drives over it;
  *  - the patch as a game applies it at load (the chunk's own file): no ring, the junction in the middle;
  *  - undo brings the ring back, redo takes it away again;
  *  - the screen: the junction's sheet of a ring's junction offers "Take the roundabout away" – pressed through the
@@ -26,7 +26,6 @@
 #include "townplace.h"
 #include "ui/editor/junction.h"
 #include "ui/editor/texts.h"
-#include "world/cover.h"
 #include "world/worldjson.h"
 
 using namespace fs;
@@ -66,16 +65,6 @@ const Node* nearest(Place& p, double x, double z, double* dist) {
   }
   *dist = d;
   return best;
-}
-
-int posts215(Place& p, double x, double z) {
-  int n = 0;
-  for (auto& entry : p.tiles->tiles)
-    for (const SignPost& s : entry.second->header.signs) {
-      if (std::hypot(s.x - x, s.z - z) > 60) continue;
-      for (const std::string& plate : s.s) n += plate.substr(0, plate.find(':')) == "215" ? 1 : 0;
-    }
-  return n;
 }
 
 /** areas of grass round (x, z) – a roundabout's central island */
@@ -120,10 +109,11 @@ void takenAway() {
   CHECK(p.ed->makeRoundabout(&why), "a roundabout (%s)", why.c_str());
   p.settle();
   CHECK(ringRoads(p) == 4, "a ring of four roads (%d)", ringRoads(p));
-  const int posts = posts215(p, cx, cz);
+  int posts = 0;
+  for (const patch::Op& o : p.ed->session.steps.back().ops)
+    if (o.op == "add" && o.k == "sign" && o.v.at("s").array.size() == 2 && o.v.at("s").array[1].str == "215") posts++;
   CHECK(posts == 4, "four posts with 215 (%d)", posts);
   CHECK(islands(p, cx, cz) == 1, "its central island: grass inside the ring (%d)", islands(p, cx, cz));
-  CHECK(p.tiles->coverAt(cx + 2, cz + 2) == COVER_GRASS, "the ground in the middle is grass (cover %d)", p.tiles->coverAt(cx + 2, cz + 2));
   const int on = ringJunction(p);
   CHECK(on >= 0 && p.ed->selectJunction(on), "a junction of the ring selected");
   why.clear();
@@ -155,7 +145,7 @@ void takenAway() {
     CHECK(paths >= 8, "paths across the junction (%d)", paths);
     CHECK(p.ed->selected && p.ed->selected->kind == "node", "the junction in the middle selected");
   }
-  CHECK(posts215(p, cx, cz) == 0, "the posts with 215 gone (%d)", posts215(p, cx, cz));
+  // (the posts with 215 and the grass of the island drawn: on the real map's tiles – game_lanes_test; this town has no tiles)
   CHECK(islands(p, cx, cz) == 0, "the island gone (%d)", islands(p, cx, cz));
   // the traffic drives over it
   {
@@ -196,7 +186,7 @@ void takenAway() {
   }
   CHECK(p.ed->undo(), "undo");
   p.settle();
-  CHECK(ringRoads(p) == 4 && posts215(p, cx, cz) == 4, "undone: the ring again (%d roads, %d posts)", ringRoads(p), posts215(p, cx, cz));
+  CHECK(ringRoads(p) == 4 && islands(p, cx, cz) == 1, "undone: the ring again (%d roads, %d islands)", ringRoads(p), islands(p, cx, cz));
   CHECK(p.ed->redo(), "redo");
   p.settle();
   CHECK(ringRoads(p) == 0, "redone: gone again (%d)", ringRoads(p));

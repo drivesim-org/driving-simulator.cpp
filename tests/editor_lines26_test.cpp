@@ -205,6 +205,7 @@ int main() {
   // --- a stop of a new line where no bus stop is: made with the line ---
   {
     const size_t lines = be.now().lines ? be.now().lines->lines.size() : 0;
+    ui.back = false;
     ui.begin("busline");
     CHECK(ui.tapped(50, 0, 5) && ui.picked.size() == 1 && ui.picked[0] == 0 && made == 0, "the stop West tapped");
     CHECK(ui.tapped(100, 0, 5) && made == 1 && ui.picked.size() == 2 && ui.picked[1] == 3, "no stop there: one made, and it is the line's (%zu, %d)", ui.picked.size(), made);
