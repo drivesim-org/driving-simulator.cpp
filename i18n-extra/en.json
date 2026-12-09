@@ -366,5 +366,12 @@
   "open.garage": "Open the garage door",
   "open.garageShut": "Shut the garage door",
   "open.thing": "Open",
-  "open.thingShut": "Shut"
+  "open.thingShut": "Shut",
+  "carModel": "Model",
+  "carModelSchool": "Driving-school car",
+  "news.next_cars1.intro": "Cars of the late 1990s join the traffic – the first of two releases with real cars of that time. New:",
+  "news.next_cars1.traffic": "Ten bodies of real cars of the late 1990s – hatchbacks, a saloon, estates, a people carrier and a van – drive in the traffic, each with its own measures, windows and lamps. The game draws them itself: no badges, no logos.",
+  "news.next_cars1.choose": "Class B in the menu: choose one of them as your car, with its own weight, engines and gearing. The driving-school car stays the default.",
+  "news.next_cars1.show": "On the test place they stand in a row of their own with their names: walk up to one and get in to drive it.",
+  "news.next_cars1.take": "A car of the traffic that you take over is now driven as the car it is."
 }

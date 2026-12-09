@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/settings.ts @ v1.7.7
 #include "game/settings.h"
+#include "sim/vehicle/carmodels.h"
 
 #include <algorithm>
 #include <cmath>
@@ -115,7 +116,7 @@ bool oneOf(const std::string& v, std::initializer_list<const char*> words) {
 bool oneOf(double v, const std::vector<double>& numbers) { return std::find(numbers.begin(), numbers.end(), v) != numbers.end(); }
 
 /** every setting by its name (and the two that are settings no more, or not always there) */
-const char* const KNOWN[] = {"lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "arcadeDrive",      "evenRoads",      "fuelSim",
+const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "arcadeDrive",      "evenRoads",      "fuelSim",
                              "evenTerrain",  "beamAssist",     "daylight",     "fuelKey",      "weather",      "season",          "flightAssist",     "music",
                              "musicVolume",  "runSpeed",       "steerSensitivity", "speedGentle", "footView", "walkControls", "teleportTap",     "editor",           "editorSave", "editorUseMine", "editorAuthor", "editorLicenceOk", "devMap",           "devMapFetch",
                              "devMapRepo",   "devMapRam",      "devMapProgress", "tramSet",    "menuStyle",    "tourPrefs",       "view",             "cabinOpacity",
@@ -134,6 +135,7 @@ Settings merge(const Json& parsed) {
   take(parsed, "lang", s.lang);
   take(parsed, "vehicle", s.vehicle);
   take(parsed, "transmission", s.transmission);
+  take(parsed, "carModel", s.carModel);   // (2.6 lane cars)
   take(parsed, "limiter", s.limiter);
   take(parsed, "autopilotAssist", s.autopilotAssist);
   take(parsed, "arcadeDrive", s.arcadeDrive);
@@ -281,7 +283,7 @@ Settings merge(const Json& parsed) {
   // (kept are the powers of the kinds of vehicle there are, where they are numbers)
   if (powers.isObject()) {
     for (const auto& [k, p] : powers.object)
-      if (vehicleKind(k) && isNumber(p)) s.powers[k] = p.number;
+      if ((vehicleKind(k) || (k.starts_with("car:") && findCarModel(k.substr(4)))) && isNumber(p)) s.powers[k] = p.number;   // (2.6 lane cars: a real car's own)
   }
   if (isNumber(old) && !powers.has("car")) s.powers["car"] = old.number;
   if (s.view != "chase" && s.view != "cockpit") s.view = d.view;
@@ -293,6 +295,7 @@ Settings merge(const Json& parsed) {
   if (!oneOf(s.walkControls, {"auto", "classic", "tank", "tap"})) s.walkControls = d.walkControls;
   if (s.devMapFetch != "site" && s.devMapFetch != "repo" && s.devMapFetch != "pack") s.devMapFetch = d.devMapFetch;
   if (!(s.devMapRam >= 16 && s.devMapRam <= 4096)) s.devMapRam = d.devMapRam;
+  if (!s.carModel.empty() && !findCarModel(s.carModel)) s.carModel = d.carModel;   // (2.6 lane cars)
   if (s.tramSet != "single" && s.tramSet != "double" && s.tramSet != "trailer") s.tramSet = d.tramSet;
   if (s.menuStyle != "stage" && s.menuStyle != "carousel" && s.menuStyle != "classic") s.menuStyle = d.menuStyle;
   s.tourPrefs = DEFAULT_TOUR_PREFS;
@@ -411,6 +414,7 @@ std::string textOf(const Settings& s) {
   str("lang", s.lang);
   str("vehicle", s.vehicle);
   str("transmission", s.transmission);
+  if (!s.carModel.empty()) str("carModel", s.carModel);   // (2.6 lane cars: only when one is chosen)
   o.key("powers");
   o.beginObject();
   for (const auto& [kind, power] : s.powers) num(kind.c_str(), power);

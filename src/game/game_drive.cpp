@@ -279,6 +279,8 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
     static const std::set<std::string> drawn = {"car", "truck", "truckLight", "truckHeavy", "semi", "bus", "minibus", "tractor", "motorcycle", "walker", "forklift", "tram"};
     if (!drawn.count(def->model) && def->model != "plane" && !def->crane) def = &VEHICLES.at("car");
   }
+  // (2.6 lane cars: the car of class B as the real car chosen, if one is)
+  def = &withCarModel(*def, settings.carModel);
   // the tram: at the stop nearest to the place chosen (on the tracks of Kassel and Baunatal)
   tram = nullptr;
   tramAt = std::nullopt;
@@ -1068,7 +1070,7 @@ bool Game::arcadeNow() {
 }
 
 void Game::stepOpen(double dt) {
-  PlayerCar* c = &model() == &car ? &car : nullptr;
+  PlayerCar* c = playerCar();   // (2.6 lane cars: a real car's too)
   const BoardStep r = opens.step(dt, [this](const std::string& k) { audio->click(k); });
   const Boarding* b = opens.board.get();
   if (r.start && b) {

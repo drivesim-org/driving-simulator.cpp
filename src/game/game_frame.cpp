@@ -1144,7 +1144,7 @@ void Game::updateVisuals(double dt) {
     hs.tip = "";
     hs.tipAction = "";
     // (later: !wrecked – game.ts:7189)
-    const std::optional<WalkHud> open = time < tipUntil ? std::nullopt : opens.walkHud(w, touch, lang, &model == &car);
+    const std::optional<WalkHud> open = time < tipUntil ? std::nullopt : opens.walkHud(w, touch, lang, dynamic_cast<PlayerCar*>(&model) != nullptr);
     if (time < tipUntil) hs.tip = tipText;
     else if (open) {
       hs.tip = open->tip;
@@ -1162,18 +1162,18 @@ void Game::updateVisuals(double dt) {
     hs.tip = tr(touch ? "getOutHintTouch" : "getOutHint", lang);
     hs.tipAction = "KeyG";
   }
-  if (!w && opens.passenger() && &model == &car && !opens.busy() && time >= tipUntil) {
+  if (!w && opens.passenger() && dynamic_cast<PlayerCar*>(&model) != nullptr && !opens.busy() && time >= tipUntil) {
     // a passenger: where one sits – and, the car standing, how to get out
     const bool out = std::abs(kmh) < 1 && !(demo && demo->active);
     hs.tip = opens.seatTip(touch, lang, out);
     hs.tipAction = out ? "KeyG" : "";
   }
   // --- 2.6 lane g --- (before a garage's door or a thing that opens: the tip line offers it – and is its button on a touch screen)
-  if (state == "drive" && !opens.busy() && !(w && opens.walkHud(w, touch, lang, &model == &car))) openablesHud(*this, hs, touch);
+  if (state == "drive" && !opens.busy() && !(w && opens.walkHud(w, touch, lang, dynamic_cast<PlayerCar*>(&model) != nullptr))) openablesHud(*this, hs, touch);
   // --- 2.6 lane g: end ---
   // the buttons beside the person on foot: open, shut, get in (game/openplay.ts)
   // (later: !wrecked – game.ts:7212)
-  const std::optional<WalkHud> near = w && state == "drive" && def->kind != "pedestrian" ? opens.walkHud(w, touch, lang, &model == &car) : std::nullopt;
+  const std::optional<WalkHud> near = w && state == "drive" && def->kind != "pedestrian" ? opens.walkHud(w, touch, lang, dynamic_cast<PlayerCar*>(&model) != nullptr) : std::nullopt;
   opens.buttons(ui, near ? near->buttons : std::vector<OpenButton>{}, [this](const std::string& id) {
     if (id == "enter") getIn();
     else opens.toggleAt(walker.get());

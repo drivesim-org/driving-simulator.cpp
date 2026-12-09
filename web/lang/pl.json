@@ -2813,5 +2813,12 @@
 "open.garage":"Otwórz bramę garażu",
 "open.garageShut":"Zamknij bramę garażu",
 "open.thing":"Otwórz",
-"open.thingShut":"Zamknij"
+"open.thingShut":"Zamknij",
+"carModel":"Model",
+"carModelSchool":"Samochód szkoły jazdy",
+"news.next_cars1.intro":"Samochody z końca lat 90. dołączają do ruchu – pierwsza z dwóch wersji z prawdziwymi autami z tamtych lat. Nowości:",
+"news.next_cars1.traffic":"Dziesięć nadwozi prawdziwych samochodów z końca lat 90. – hatchbacki, sedan, kombi, minivan i furgon – jeździ w ruchu, każde z własnymi wymiarami, szybami i światłami. Gra rysuje je sama: bez emblematów, bez logo.",
+"news.next_cars1.choose":"Kategoria B w menu: wybierz jeden z nich jako swój samochód, z własną masą, silnikami i przełożeniami. Samochód szkoły jazdy pozostaje domyślny.",
+"news.next_cars1.show":"Na placu testowym stoją we własnym rzędzie ze swoimi nazwami: podejdź do jednego i wsiądź, aby nim jechać.",
+"news.next_cars1.take":"Samochód z ruchu, który przejmiesz, prowadzi się teraz jak ten samochód, którym jest."
 }

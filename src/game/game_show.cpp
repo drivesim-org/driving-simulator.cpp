@@ -8,6 +8,7 @@
  */
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -22,6 +23,7 @@
 #include "render/actors.h"
 #include "render/bike.h"
 #include "render/car.h"
+#include "render/carshapes.h"
 #include "render/fleet.h"
 #include "render/people.h"
 #include "render/plane.h"
@@ -33,6 +35,7 @@
 #include "sim/ground.h"
 #include "sim/rail.h"
 #include "sim/trailer.h"
+#include "sim/vehicle/carmodels.h"
 #include "sim/vehicle/fleet.h"
 #include "sim/vehicle/index.h"
 
@@ -234,6 +237,8 @@ void Game::buildShowroom() {
     const std::array<double, 2> at = frame.toWorld(u + 1.6, smallRow);
     nameSign(tr("showPeople", lang), at[0], groundAt(at[0], at[1]) + 2.6, at[1]);
   }
+  // (2.6 lane cars) the real cars of the late 1990s, in a row of their own between the trams and the small ones
+  showCarModels(frame, -wid / 2 + 7.6, south, groundAt);
   // the big ones
   u = -len / 2 + 8;
   for (const char* kind : {"carTrailer", "lightTruck", "lightTruckTrailer", "truckSolo", "truck", "semi", "minibus", "minibusTrailer", "bus", "busTrailer"}) place(kind, bigRow, north, 6.5);
@@ -281,5 +286,66 @@ void Game::buildShowroom() {
     if (o.type == ObjectType::Mesh) o.castShadow = true;
   });
 }
+
+// --- 2.6 lane cars ---
+void Game::showCarModels(const YardFrame& frame, double row, double facing, const std::function<double(double, double)>& groundAt) {
+  showModelSpots.clear();
+  // (each in a paint of its time; side by side, their names over them – every other one a little higher, to be read)
+  static const int PAINTS[] = {0xc9cdd2, 0x1f3f6e, 0x8c1d1d, 0x2e5a3a, 0xd8d6cc, 0x2a2c30, 0x6f7f8c, 0xb08a3e};
+  double u = -frame.yard.len / 2 + 8;
+  const std::vector<CarModel>& all = carModels();
+  for (size_t i = 0; i < all.size(); i++) {
+    const CarModel& cm = all[i];
+    CarExteriorOptions o;
+    o.dims = carModelDims(static_cast<int>(i));
+    o.lettering = LETTERING;
+    auto e = std::make_unique<CarExterior>(PAINTS[i % std::size(PAINTS)], o);
+    const std::array<double, 2> at = frame.toWorld(u, row);
+    const double x = at[0];
+    const double z = at[1];
+    e->group->position.set(x, groundAt(x, z), z);
+    e->group->rotation.y = facing;
+    const double r = e->dims.wheelRadius;
+    e->setWheels({0, 0, 0, 0}, {0, 0, 0, 0}, {r, r, r, r});
+    e->setLamps({.low = false, .high = false, .brake = false, .reverse = false, .left = false, .right = false});
+    showGroup->add(e->group);
+    const double front = cm.wheelbase / 2 + cm.frontOverhang;
+    showModelSpots.push_back(static_cast<int>(showSpots.list.size()));
+    showSpots.add(ShowSpot{.kind = "car",
+                           .x = x,
+                           .y = groundAt(x, z),
+                           .z = z,
+                           .yaw = facing,
+                           .outline = Outline{.front = front, .rear = cm.length - front, .hw = cm.width / 2},
+                           .height = cm.height,
+                           .roots = {e->group.get()},
+                           .carModel = cm.id});
+    nameSign(cm.name, x, groundAt(x, z) + cm.height + (i % 2 == 0 ? 0.9 : 1.8), z);
+    showExteriors.push_back(std::move(e));
+    u += 4.4;
+  }
+}
+
+bool Game::carLook(int i, int view) {
+  if (!showBuilt || i < 0 || static_cast<size_t>(i) >= showModelSpots.size()) return false;
+  const ShowSpot& s = showSpots.list[static_cast<size_t>(showModelSpots[static_cast<size_t>(i)])];
+  // the car's forward and right in the world (yaw 0: facing north, −z)
+  const double fx = -std::sin(s.yaw);
+  const double fz = -std::cos(s.yaw);
+  const double rx = std::cos(s.yaw);
+  const double rz = -std::sin(s.yaw);
+  const double along = view == 1 ? -5.4 : view == 2 ? 0 : 5.4;
+  const double side = view == 1 ? 3.4 : view == 2 ? 6.8 : -3.4;
+  const double cx = s.x + fx * along + rx * side;
+  const double cz = s.z + fz * along + rz * side;
+  // looking at the middle of the car, from 1.5 m up down to 0.7 m
+  const double dx = s.x - cx;
+  const double dz = s.z - cz;
+  const double heading = std::atan2(dx, -dz) * 180 / M_PI;
+  const double pitch = std::atan2(0.7 - 1.5, std::hypot(dx, dz)) * 180 / M_PI;
+  devView(cx, 1.5, cz, heading, pitch, 50);
+  return true;
+}
+// --- lane cars: end ---
 
 }  // namespace fs

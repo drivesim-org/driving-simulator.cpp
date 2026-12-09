@@ -2813,5 +2813,12 @@
 "open.garage":"Otevřít garážová vrata",
 "open.garageShut":"Zavřít garážová vrata",
 "open.thing":"Otevřít",
-"open.thingShut":"Zavřít"
+"open.thingShut":"Zavřít",
+"carModel":"Model",
+"carModelSchool":"Vůz autoškoly",
+"news.next_cars1.intro":"Do provozu přibývají auta z konce 90. let – první ze dvou verzí se skutečnými auty té doby. Novinky:",
+"news.next_cars1.traffic":"Deset karoserií skutečných aut z konce 90. let – hatchbacky, sedan, kombi, MPV a dodávka – jezdí v provozu, každá s vlastními rozměry, okny a světly. Hra je kreslí sama: žádné znaky, žádná loga.",
+"news.next_cars1.choose":"Skupina B v nabídce: vyberte si jedno z nich jako své auto, s vlastní hmotností, motory a převody. Vůz autoškoly zůstává výchozí.",
+"news.next_cars1.show":"Na zkušební ploše stojí ve vlastní řadě se svými jmény: dojděte k jednomu a nastupte, abyste ho řídili.",
+"news.next_cars1.take":"Auto z provozu, které převezmete, se teď řídí jako auto, kterým je."
 }

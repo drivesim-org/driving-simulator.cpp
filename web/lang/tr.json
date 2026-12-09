@@ -2813,5 +2813,12 @@
 "open.garage":"Garaj kapısını aç",
 "open.garageShut":"Garaj kapısını kapat",
 "open.thing":"Aç",
-"open.thingShut":"Kapat"
+"open.thingShut":"Kapat",
+"carModel":"Model",
+"carModelSchool":"Sürücü kursu aracı",
+"news.next_cars1.intro":"1990’ların sonunun otomobilleri trafiğe katılıyor – o döneme ait gerçek otomobillerle gelen iki sürümün ilki. Yenilikler:",
+"news.next_cars1.traffic":"1990’ların sonuna ait gerçek otomobillerin on gövdesi – hatchback’ler, bir sedan, station wagon’lar, bir minivan ve bir panelvan – trafikte dolaşıyor; her biri kendi ölçüleri, camları ve lambalarıyla. Oyun onları kendisi çiziyor: amblem yok, logo yok.",
+"news.next_cars1.choose":"Menüde B sınıfı: bunlardan birini kendi ağırlığı, motorları ve vites oranlarıyla aracın olarak seç. Sürücü kursu aracı varsayılan olarak kalıyor.",
+"news.next_cars1.show":"Test alanında adlarıyla birlikte kendi sıralarında duruyorlar: birine yürü ve sürmek için bin.",
+"news.next_cars1.take":"Devraldığın bir trafik aracı artık olduğu araç olarak sürülüyor."
 }

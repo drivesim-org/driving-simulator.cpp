@@ -130,7 +130,7 @@ void Game::getOut() {
     tipUntil = time + 3;
     return;
   }
-  if (&model() == &car && opens.passenger()) {
+  if (playerCar() && opens.passenger()) {
     // a passenger: out through the door of that seat (what the driver has to see to is not the passenger's)
     walkStart = false;
     opens.beginOut();
@@ -172,7 +172,7 @@ void Game::getOut() {
   parkedSteer = c.steer;
   walkStart = false;
   // (the car: its door opens, no fade – game/openplay.ts)
-  if (&model() == &car) opens.beginOut();
+  if (playerCar()) opens.beginOut();
   else startDoor("out");
 }
 
@@ -180,7 +180,7 @@ void Game::getIn() {
   OnFoot* w = walker.get();
   const std::string& lang = settings.lang;
   if (!w || doorT >= 0 || opens.busy()) return;
-  if (&model() == &car) {
+  if (playerCar()) {
     // the car: into the seat of the door one stands at (at the bonnet or the boot: open or shut it)
     const std::optional<OpeningSpot> at = opens.at(w);
     if (at && !isDoor(at->id)) {
@@ -220,7 +220,7 @@ void Game::enterWalk() {
   const WalkVehicle wv = walkVehicle();
   auto w = std::make_unique<OnFoot>(wv);
   // (where its parts open; out of the car through another door: beside that one)
-  opens.walk(*w, wv, &model() == &car ? &car : nullptr, dynamic_cast<PlayerTruck*>(&model()) != nullptr);
+  opens.walk(*w, wv, playerCar(), dynamic_cast<PlayerTruck*>(&model()) != nullptr);
   w->y = footGround(w->x, w->z, mpos[1] + 1);
   walker = std::move(w);
   // (nobody sits on the motorcycle while its rider walks round it)
@@ -356,7 +356,7 @@ std::unique_ptr<SpawnCars> Game::makeSpawnCars() {
     return SpawnCarPlace{sp->x, sp->z, sp->yaw};
   };
   h.exact = [this] { return settings.placeExact; };
-  h.paint = [this] { return static_cast<int>(car.exterior.paint->color.getHex()); };
+  h.paint = [this] { return static_cast<int>((playerCar() ? playerCar() : &car)->exterior.paint->color.getHex()); };   // (2.6 lane cars)
   h.carOutline = VEHICLES.at("car").outline;
   h.enter = [this](Parked& p) { enterParked(p); };
   h.tip = [this](const std::string& text) {

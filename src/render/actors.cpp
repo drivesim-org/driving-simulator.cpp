@@ -10,6 +10,7 @@
 #include "core/js.h"
 #include "engine/geometries.h"
 #include "render/carBody.h"
+#include "render/carshapes.h"
 #include "render/cyclist.h"
 #include "render/vehicleparts.h"
 #include "sim/hooks.h"
@@ -36,6 +37,15 @@ const CarDims* const STYLES[] = {
     &ESTATE_DIMS,
     &SALOON_DIMS,
 };
+
+// --- 2.6 lane cars ---
+/** the body a car of the traffic is drawn with: one of the three generic ones, or a real car's (sim/traffic.h CAR_MODEL_STYLE) */
+const CarDims* dimsOfStyle(int style) {
+  const int model = carModelOfStyle(style);
+  if (const CarDims* d = model >= 0 ? carModelDims(model) : nullptr) return d;
+  return STYLES[style >= 0 && style < 3 ? style : 0];
+}
+// --- lane cars: end ---
 
 // --- 2.6 lane n ---
 /** The sign on the roof of a taxi of the traffic (sim/traffic.h TrafficCar::taxi): a yellow box across the roof, `roof` metres up. */
@@ -109,7 +119,7 @@ void TrafficRenderer::forgetCars() {
   for (auto& [id, m] : cars_.list) group->remove(m->group);
   cars_.list.clear();
   cars_.at.clear();
-  for (auto& pool : pool_) pool.clear();
+  pool_.clear();   // (2.6 lane cars: by their bodies)
 }
 // --- lane perf: end ---
 
@@ -158,12 +168,13 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
     seen.insert(c->id);
     CarExterior* m = cars_.get(c->id);
     if (!m) {
-      std::vector<std::unique_ptr<CarExterior>>& pool = pool_[c->style];
+      const CarDims* body = dimsOfStyle(c->style);   // (2.6 lane cars)
+      std::vector<std::unique_ptr<CarExterior>>& pool = pool_[body];
       std::unique_ptr<CarExterior> made;
       if (!pool.empty()) {
         made = std::move(pool.back());
         pool.pop_back();
-      } else made = std::make_unique<CarExterior>(c->color, CarExteriorOptions{.dims = STYLES[c->style], .lettering = LETTERING, .merged = mergeTrafficCars});   // (2.6 lane perf)
+      } else made = std::make_unique<CarExterior>(c->color, CarExteriorOptions{.dims = body, .lettering = LETTERING, .merged = mergeTrafficCars});   // (2.6 lane perf)
       // (2.1.3: the cars of the traffic carry the game's site too – 1.7.7's carried none; the ink follows the paint)
       made->setPaint(c->color);
       m = cars_.set(c->id, std::move(made));
@@ -191,9 +202,7 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
     }
     CarExterior& m = *it->second;
     group->remove(m.group);
-    const auto found = std::find(std::begin(STYLES), std::end(STYLES), &m.dims);
-    const size_t style = found == std::end(STYLES) ? 0 : static_cast<size_t>(found - std::begin(STYLES));
-    pool_[style].push_back(std::move(it->second));
+    pool_[&m.dims].push_back(std::move(it->second));   // (2.6 lane cars: kept for the next car of its body)
     cars_.at.erase(it->first);
     it = cars_.list.erase(it);
   }

@@ -101,6 +101,8 @@ struct VehicleDef {
   bool dash = false;
   /** a crane (game/craneplay.ts): its free drive is the work on the construction site ('tower' | 'mobile' | 'loader') */
   std::optional<std::string> crane = std::nullopt;
+  /** (2.6 lane cars) one of the real cars of sim/vehicle/carmodels.h (its id), driven as the car of class B; empty: the driving-school compact */
+  std::string body{};
 };
 
 /**
@@ -121,6 +123,20 @@ class VehicleTable {
   const std::vector<VehicleDef>& all() const;
 };
 inline constexpr VehicleTable VEHICLES;
+
+// --- 2.6 lane cars ---
+/**
+ * The car of class B as one of the real cars (sim/vehicle/carmodels.h): the car's row of the table with the
+ * model's physics, powers, measures and `body` – null: no such model.  (It lives as long as the program.)
+ */
+const VehicleDef* carModelDef(const std::string& id);
+
+/** The car the player drives for a kind: the real car chosen (settings.carModel) when the kind is the car, else the kind's own. */
+const VehicleDef& withCarModel(const VehicleDef& def, const std::string& carModel);
+
+/** where a vehicle's chosen engine power is kept in settings.powers: its kind, or "car:<model>" for a real car */
+std::string powerKey(const VehicleDef& def);
+// --- lane cars: end ---
 
 /** The outline of the trailer of a vehicle (null: it has none). */
 std::optional<TrailerOutline> trailerOf(const VehicleDef& def);

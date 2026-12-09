@@ -900,10 +900,20 @@ void buildSeat(Kit& kit, double x, double zFront, double width, double recline, 
 
 }  // namespace
 
-PlayerCar::PlayerCar()
-    : VehicleModel(Vector3(-0.36, 1.2, 0.2)),
+namespace {
+/** (2.6 lane cars) the driver's eye in a real car's body: as far behind its windscreen's foot as in the compact, higher in a taller car */
+Vector3 eyeIn(const CarDims* d) {
+  if (!d) return Vector3(-0.36, 1.2, 0.2);
+  const double zCowl = -(d->wheelbase / 2) + (d->shape ? d->shape->cowl : 0.36);
+  return Vector3(-0.36, 1.2 + std::max(0.0, d->height - 1.46) * 0.6, 0.2 + 0.5 * (zCowl + 0.955));
+}
+}  // namespace
+
+PlayerCar::PlayerCar(const CarDims* dims)
+    : VehicleModel(eyeIn(dims)),
       exterior(0xc9cdd2,
                CarExteriorOptions{
+                   .dims = dims,
                    .plate = "KS FS 2026",
                    .seeThroughGlass = true,
                    .roofSign = true,
@@ -1386,6 +1396,8 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
 }
 
 void PlayerCar::setDetail(bool on) {
+  // (2.6 lane cars: the finer model is the driving-school car's – a real car's body keeps its plain parts)
+  if (exterior.dims.shape) on = false;
   if (on && !detail_) {
     std::vector<Mirror*> all;
     for (const std::unique_ptr<Mirror>& m : mirrors) all.push_back(m.get());

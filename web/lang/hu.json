@@ -2813,5 +2813,12 @@
 "open.garage":"Garázskapu nyitása",
 "open.garageShut":"Garázskapu zárása",
 "open.thing":"Nyitás",
-"open.thingShut":"Zárás"
+"open.thingShut":"Zárás",
+"carModel":"Modell",
+"carModelSchool":"Oktatóautó",
+"news.next_cars1.intro":"Az 1990-es évek végének autói is megjelennek a forgalomban – az első két kiadás közül, amelyek valódi korabeli autókat hoznak. Újdonságok:",
+"news.next_cars1.traffic":"Tíz valódi, 1990-es évek végi autó karosszériája – ferdehátúak, egy szedán, kombik, egy egyterű és egy furgon – közlekedik a forgalomban, mindegyik saját méretekkel, ablakokkal és lámpákkal. A játék maga rajzolja őket: se emblémák, se logók.",
+"news.next_cars1.choose":"B kategória a menüben: válassz közülük egyet autódnak, saját tömeggel, motorokkal és áttételekkel. Az oktatóautó marad az alapértelmezett.",
+"news.next_cars1.show":"A tesztpályán saját sorban állnak a nevükkel: menj oda az egyikhez, és szállj be, hogy vezesd.",
+"news.next_cars1.take":"Egy forgalomból átvett autót most annak az autónak megfelelően vezethetsz, ami."
 }

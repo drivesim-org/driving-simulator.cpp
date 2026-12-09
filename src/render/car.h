@@ -151,7 +151,8 @@ class PlayerCar : public VehicleModel {
   /** the door panels inside: their material's mesh, the same without them, and each door's own (fl fr rl rr) */
   std::vector<DoorTrim> doorTrim;
 
-  PlayerCar();
+  /** (2.6 lane cars) `dims`: one of the real cars' bodies (render/carshapes.h), outside – the cabin stays the driving-school car's; null: the compact */
+  explicit PlayerCar(const CarDims* dims = nullptr);
   PlayerCar(const PlayerCar&) = delete;
   PlayerCar& operator=(const PlayerCar&) = delete;
 

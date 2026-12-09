@@ -366,5 +366,12 @@
   "open.garage": "Ouvrir la porte du garage",
   "open.garageShut": "Fermer la porte du garage",
   "open.thing": "Ouvrir",
-  "open.thingShut": "Fermer"
+  "open.thingShut": "Fermer",
+  "carModel": "Modèle",
+  "carModelSchool": "Voiture d'auto-école",
+  "news.next_cars1.intro": "Des voitures de la fin des années 1990 rejoignent la circulation – la première de deux versions avec de vraies voitures de cette époque. Nouveautés :",
+  "news.next_cars1.traffic": "Dix carrosseries de vraies voitures de la fin des années 1990 – compactes, une berline, des breaks, un monospace et une fourgonnette – roulent dans la circulation, chacune avec ses propres dimensions, vitres et feux. Le jeu les dessine lui-même : ni emblèmes, ni logos.",
+  "news.next_cars1.choose": "Catégorie B dans le menu : choisissez l'une d'elles comme voiture, avec son propre poids, ses moteurs et ses rapports. La voiture d'auto-école reste le choix par défaut.",
+  "news.next_cars1.show": "Sur le terrain d'essai, elles sont alignées dans leur propre rangée avec leurs noms : approchez-vous de l'une d'elles et montez pour la conduire.",
+  "news.next_cars1.take": "Une voiture de la circulation que vous reprenez se conduit désormais comme la voiture qu'elle est."
 }

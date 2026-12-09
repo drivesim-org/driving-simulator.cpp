@@ -32,6 +32,7 @@
 #include "game/address.h"
 #include "game/c26.h"
 #include "game/game.h"
+#include "sim/vehicle/carmodels.h"
 #include "game/nav.h"
 #include "game/routeextra.h"
 #include "game/routepresets.h"
@@ -705,6 +706,11 @@ void Game::takeOverCar(int id) {
   if (demo) endDemo("ended");
   const VehicleKind was = settings.vehicle;
   settings.vehicle = kind;
+  // --- 2.6 lane cars: a real car of the traffic is driven as that car ---
+  const std::string wasModel = settings.carModel;
+  const int bodyOf = carModelOfStyle(car->style);
+  settings.carModel = bodyOf >= 0 ? carModels()[static_cast<size_t>(bodyOf)].id : "";
+  // --- lane cars: end ---
   parkedAt = Place{.x = d.x, .z = d.z, .yaw = d.yaw};
   // (it keeps the drive from beginning on foot)
   intoParked = true;
@@ -713,14 +719,16 @@ void Game::takeOverCar(int id) {
     begin("free", 0, true, &at);
   } catch (...) {
     settings.vehicle = was;
+    settings.carModel = wasModel;   // (2.6 lane cars)
     throw;
   }
   settings.vehicle = was;
+  settings.carModel = wasModel;   // (2.6 lane cars)
   // --- 2.6 lane n --- (a taxi stays one: the bus lanes whose plate lets taxis on are its to drive along)
   if (rules) rules->taxi = taxi;
   // --- lane n: end ---
   // (a car of the traffic: in its paint)
-  if (paint >= 0 && def->model == "car") this->car.exterior.setPaint(paint);
+  if (PlayerCar* pc = paint >= 0 && def->model == "car" ? playerCar() : nullptr) pc->exterior.setPaint(paint);   // (2.6 lane cars: whichever body)
   if (way) afterPlace = [this, way] { startTrip({}, true, &*way); };
   hud->message(tr("watchTakenVehicle", lang, {{"what", tr(VEHICLES.at(kind).name, lang)}}));
 }

@@ -28,6 +28,8 @@
 
 namespace fs {
 
+struct CarDims;
+
 // ------------------------------------------------------------------ cyclists ----
 //
 // The cyclists' model (render/cyclist.ts) is made by render/cyclist.h's makeCyclistModel; the
@@ -83,7 +85,8 @@ class TrafficRenderer {
     }
   };
   ById<CarExterior> cars_;
-  std::vector<std::unique_ptr<CarExterior>> pool_[3];
+  /** the cars that went, kept for the next of their body (2.6 lane cars: by their measures – three generic bodies and the real cars) */
+  std::unordered_map<const CarDims*, std::vector<std::unique_ptr<CarExterior>>> pool_;
   /** (the original keeps the poses in a pool of objects and hands on a list of them: here the list holds them, and keeps its room) */
   std::vector<PersonPose> shown_;
   Vector3 look_;

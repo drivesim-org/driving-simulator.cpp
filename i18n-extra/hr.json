@@ -366,5 +366,12 @@
   "open.garage": "Otvori garažna vrata",
   "open.garageShut": "Zatvori garažna vrata",
   "open.thing": "Otvori",
-  "open.thingShut": "Zatvori"
+  "open.thingShut": "Zatvori",
+  "carModel": "Model",
+  "carModelSchool": "Vozilo autoškole",
+  "news.next_cars1.intro": "U promet stižu automobili s kraja 1990-ih – prvo od dva izdanja sa stvarnim automobilima tog doba. Novo:",
+  "news.next_cars1.traffic": "Deset karoserija stvarnih automobila s kraja 1990-ih – hečbekovi, limuzina, karavani, jednovolumen i kombi – vozi u prometu, svaka sa svojim mjerama, prozorima i svjetlima. Igra ih sama crta: bez amblema, bez logotipa.",
+  "news.next_cars1.choose": "Kategorija B u izborniku: odaberite jedan od njih kao svoj automobil, s vlastitom masom, motorima i prijenosnim omjerima. Vozilo autoškole ostaje zadano.",
+  "news.next_cars1.show": "Na probnom poligonu stoje u vlastitom redu sa svojim imenima: priđite jednom i uđite da ga vozite.",
+  "news.next_cars1.take": "Automobil iz prometa koji preuzmete sada se vozi kao automobil koji jest."
 }

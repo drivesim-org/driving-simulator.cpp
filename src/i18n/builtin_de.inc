@@ -2814,5 +2814,12 @@ R"FSLANG({
 "open.garage":"Garagentor öffnen",
 "open.garageShut":"Garagentor schließen",
 "open.thing":"Öffnen",
-"open.thingShut":"Schließen"
+"open.thingShut":"Schließen",
+"carModel":"Modell",
+"carModelSchool":"Fahrschulwagen",
+"news.next_cars1.intro":"Autos der späten 1990er fahren mit – die erste von zwei Versionen mit echten Autos dieser Zeit. Neu:",
+"news.next_cars1.traffic":"Zehn Karosserien echter Autos der späten 1990er – Fließheck, Stufenheck, Kombis, ein Großraumwagen und ein Transporter – fahren im Verkehr, jede mit ihren eigenen Maßen, Fenstern und Leuchten. Das Spiel zeichnet sie selbst: keine Embleme, keine Logos.",
+"news.next_cars1.choose":"Klasse B im Menü: Wähle eines davon als dein Auto, mit eigenem Gewicht, eigenen Motoren und eigener Übersetzung. Der Fahrschulwagen bleibt die Voreinstellung.",
+"news.next_cars1.show":"Auf dem Testplatz stehen sie in einer eigenen Reihe mit ihren Namen: Geh zu einem hin und steig ein, um es zu fahren.",
+"news.next_cars1.take":"Ein Auto aus dem Verkehr, das du übernimmst, fährt jetzt als das Auto, das es ist."
 })FSLANG"

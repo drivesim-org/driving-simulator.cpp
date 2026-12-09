@@ -3,12 +3,14 @@
 #include "game/vehicles.h"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <unordered_map>
 
 #include "render/carBody.h"
 #include "sim/semitrailer.h"
 #include "sim/trailer.h"
+#include "sim/vehicle/carmodels.h"
 #include "sim/vehicle/fleet.h"
 #include "sim/vehicle/index.h"
 
@@ -636,8 +638,52 @@ std::optional<TrailerOutline> trailerOf(const VehicleDef& def) {
   return std::nullopt;
 }
 
+// --- 2.6 lane cars ---
+const VehicleDef* carModelDef(const std::string& id) {
+  static const std::vector<VehicleDef>* defs = [] {
+    auto* v = new std::vector<VehicleDef>();
+    for (const CarModel& m : carModels()) {
+      VehicleDef d = VEHICLES.at("car");
+      const CarModel* mp = &m;
+      d.body = m.id;
+      d.spec = [mp](const std::string& t, double power) { return carModelSpec(*mp, t, power); };
+      d.powers = m.powers;
+      d.power = m.power;
+      const double front = m.wheelbase / 2 + m.frontOverhang;
+      d.outline = {.front = front, .rear = m.length - front, .hw = m.width / 2};
+      d.axles = {m.wheelbase / 2, -m.wheelbase / 2};
+      d.track = m.track / 2;
+      // (the circles that stand for it against walls and posts: as the compact's, along its own length)
+      d.radius = std::round((m.width / 2 + 0.035) * 1000) / 1000;
+      const double a = -front + d.radius;
+      const double b = m.length - front - d.radius;
+      const int n = std::max(2, static_cast<int>(std::ceil((b - a) / 1.25)) + 1);
+      d.circles.clear();
+      for (int i = 0; i < n; i++) d.circles.push_back(std::round((a + (b - a) * i / (n - 1)) * 1000) / 1000);
+      // (a van stands taller: the camera a little further back)
+      if (m.height > 1.6) {
+        d.zoom = 8;
+        d.zoomMax = 20;
+      }
+      v->push_back(std::move(d));
+    }
+    return v;
+  }();
+  const int i = carModelIndex(id);
+  return i >= 0 ? &(*defs)[static_cast<size_t>(i)] : nullptr;
+}
+
+const VehicleDef& withCarModel(const VehicleDef& def, const std::string& carModel) {
+  if (def.kind != "car" || carModel.empty()) return def;
+  const VehicleDef* m = carModelDef(carModel);
+  return m ? *m : def;
+}
+
+std::string powerKey(const VehicleDef& def) { return def.body.empty() ? def.kind : "car:" + def.body; }
+// --- lane cars: end ---
+
 double powerOf(const VehicleDef& def, const std::map<std::string, double>& chosen) {
-  auto p = chosen.find(def.kind);
+  auto p = chosen.find(powerKey(def));   // (2.6 lane cars: a real car's power kept under its own key)
   return p != chosen.end() && std::find(def.powers.begin(), def.powers.end(), p->second) != def.powers.end() ? p->second : def.power;
 }
 

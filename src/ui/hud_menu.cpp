@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "sim/vehicle/carmodels.h"
 #include "core/date.h"
 #include "core/js.h"
 #include "game/lessonextra.h"
@@ -325,6 +326,29 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
     rowSet.append(el("label", "", t("tramSet")), selSet);
     opts.append(rowSet);
   }
+  // --- 2.6 lane cars: the car of class B as one of the real cars of the late 1990s (sim/vehicle/carmodels.h) ---
+  if (def.kind == "car") {
+    El rowCm = el("div", "row");
+    El selCm = el("select");
+    El none = el("option");
+    none.value("");
+    none.textContent(t("carModelSchool"));
+    selCm.append(none);
+    for (const CarModel& cm : carModels()) {
+      El op = el("option");
+      op.value(cm.id);
+      op.textContent(cm.name + " (" + cm.years + ")");
+      selCm.append(op);
+    }
+    selCm.value(settings.carModel);
+    selCm.onchange([this, selCm] {
+      settings.carModel = selCm.value();
+      saveSettings(settings);
+    });
+    rowCm.append(el("label", "", t("carModel")), selCm);
+    opts.append(rowCm);
+  }
+  // --- lane cars: end ---
   // its engine: the powers a vehicle of its class may have, each kind of vehicle with its own
   if (def.powers.size() > 1) {
     El rowPw = el("div", "row");

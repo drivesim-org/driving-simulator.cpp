@@ -8,6 +8,7 @@
 
 #include "core/geom.h"
 #include "sim/jsmath.h"
+#include "sim/vehicle/carmodels.h"
 #include "world/goneroads.h"
 #include "world/routegraph.h"
 
@@ -347,9 +348,17 @@ TrafficCar* Traffic::addCar(Lane& lane, double s, bool bus, const std::optional<
   car->next = on ? nullptr : chooseNext(lane, bus, car->taxi);
   car->length = bus ? 12 : style == 1 ? 4.55 : 4.25;
   car->width = bus ? 2.55 : 1.8;
+  // --- 2.6 lane cars: one of the real cars (chosen by its number, not by the dice), in its own measures ---
+  const int model = bus ? -1 : trafficModelFor(car->id);
+  if (model >= 0) {
+    const CarModel& m = carModels()[static_cast<size_t>(model)];
+    car->length = m.length;
+    car->width = m.width;
+  }
+  // --- lane cars: end ---
   car->color = COLORS[static_cast<size_t>(std::floor(rand() * COLORS_LENGTH))];
   if (car->taxi) car->color = TAXI_COLOR;  // (2.6 lane n; the dice are thrown all the same)
-  car->style = style;
+  car->style = model >= 0 ? CAR_MODEL_STYLE + model : style;   // (2.6 lane cars)
   if (bus) {
     car->bus = TrafficCar::Bus{};
     car->bus->dwell = 0;
@@ -2073,5 +2082,30 @@ bool boxesOverlap(double ax, double az, double ayaw, double ahl, double ahw, dou
   }
   return true;
 }
+
+// --- 2.6 lane cars ---
+int carModelOfStyle(int style) {
+  const int i = style - CAR_MODEL_STYLE;
+  return i >= 0 && static_cast<size_t>(i) < carModels().size() ? i : -1;
+}
+
+int trafficModelFor(int64_t id) {
+  const std::vector<CarModel>& all = carModels();
+  double total = TRAFFIC_GENERIC_SHARE;
+  for (const CarModel& m : all) total += m.traffic;
+  // (a mix of the number's bits: neighbouring numbers far apart, the same number always the same)
+  uint64_t h = static_cast<uint64_t>(id) * 0x9E3779B97F4A7C15ull;
+  h ^= h >> 31;
+  h *= 0xBF58476D1CE4E5B9ull;
+  h ^= h >> 29;
+  double x = static_cast<double>(h >> 11) * (1.0 / 9007199254740992.0) * total - TRAFFIC_GENERIC_SHARE;
+  if (x < 0) return -1;
+  for (size_t i = 0; i < all.size(); i++) {
+    if (x < all[i].traffic) return static_cast<int>(i);
+    x -= all[i].traffic;
+  }
+  return -1;
+}
+// --- lane cars: end ---
 
 }  // namespace fs

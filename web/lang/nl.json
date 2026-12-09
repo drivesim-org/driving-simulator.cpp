@@ -2813,5 +2813,12 @@
 "open.garage":"Garagedeur openen",
 "open.garageShut":"Garagedeur sluiten",
 "open.thing":"Openen",
-"open.thingShut":"Sluiten"
+"open.thingShut":"Sluiten",
+"carModel":"Model",
+"carModelSchool":"Lesauto",
+"news.next_cars1.intro":"Auto’s van eind jaren negentig rijden mee – de eerste van twee versies met echte auto’s uit die tijd. Nieuw:",
+"news.next_cars1.traffic":"Tien carrosserieën van echte auto’s van eind jaren negentig – hatchbacks, een sedan, stationwagens, een MPV en een bestelbus – rijden in het verkeer, elk met eigen maten, ramen en lampen. Het spel tekent ze zelf: geen emblemen, geen logo’s.",
+"news.next_cars1.choose":"Rijbewijs B in het menu: kies er een als jouw auto, met eigen gewicht, motoren en overbrengingen. De lesauto blijft de standaard.",
+"news.next_cars1.show":"Op het testterrein staan ze in een eigen rij met hun namen: loop naar een ervan en stap in om ermee te rijden.",
+"news.next_cars1.take":"Een auto uit het verkeer die je overneemt, rijdt nu als de auto die hij is."
 }

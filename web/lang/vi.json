@@ -2813,5 +2813,12 @@
 "open.garage":"Mở cửa nhà để xe",
 "open.garageShut":"Đóng cửa nhà để xe",
 "open.thing":"Mở",
-"open.thingShut":"Đóng"
+"open.thingShut":"Đóng",
+"carModel":"Mẫu xe",
+"carModelSchool":"Xe tập lái",
+"news.next_cars1.intro":"Những chiếc xe cuối thập niên 1990 tham gia giao thông – bản đầu tiên trong hai bản phát hành với xe thật của thời đó. Mới:",
+"news.next_cars1.traffic":"Mười thân xe của những chiếc xe thật cuối thập niên 1990 – hatchback, một sedan, xe wagon, một xe đa dụng và một xe van – chạy trong dòng xe, mỗi chiếc với kích thước, cửa kính và đèn riêng. Trò chơi tự vẽ chúng: không huy hiệu, không logo.",
+"news.next_cars1.choose":"Hạng B trong menu: chọn một trong số đó làm xe của bạn, với khối lượng, động cơ và tỉ số truyền riêng. Xe tập lái vẫn là mặc định.",
+"news.next_cars1.show":"Ở bãi thử, chúng đứng thành một hàng riêng kèm tên: đi đến một chiếc và lên xe để lái.",
+"news.next_cars1.take":"Chiếc xe trong dòng xe mà bạn tiếp quản giờ được lái đúng như chiếc xe đó."
 }
