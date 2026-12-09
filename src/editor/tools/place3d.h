@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * A thing's place in 3D, for the editor's tools (2.6, lane p – docs/EDITOR.md 5.9): its record read as the object
+ * A thing's place in 3D, for the editor's tools (2.6, lane p – docs/EDITOR.md 5.8.1): its record read as the object
  * it is, the box it fills (patch/object3d.h, with the shapes of the game's own small things), and the operations
  * that give it another place – a `set`, or `del` + `add` where it goes into another tile – as attach.h, assist.h,
  * group.h and the inspector's "Position" box (ui/editor/position.h) all write them.

@@ -154,7 +154,7 @@ class Editor {
   void maskBakedTiles();
   // --- end lane B ---
 
-  // --- 2.6 lane p: placing in 3D (docs/EDITOR.md 5.9; editor/tools/{attach,assist,group}.h, asset_place.cpp) ---
+  // --- 2.6 lane p: placing in 3D (docs/EDITOR.md 5.8.1; editor/tools/{attach,assist,group}.h, asset_place.cpp) ---
   /**
    * Assisted placing (editor/tools/assist.h sets it; null: a thing stands where it is put): asked by `add`, `moveTo`
    * and `duplicate` with the record the thing will have (its place in it: x, z, and dy if any) and, for a thing that

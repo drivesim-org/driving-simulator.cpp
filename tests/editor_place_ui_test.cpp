@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The screens of placing in 3D (2.6, lane p – ui/editor/position.h, ui/editor/assist.h; docs/EDITOR.md 5.9), through
+ * The screens of placing in 3D (2.6, lane p – ui/editor/position.h, ui/editor/assist.h; docs/EDITOR.md 5.8.1), through
  * the in-memory DOM, on the small made-up map of editor_things.h with its two houses:
  *
  *  - the library's "Put down" with a tap on a wall: the model is fixed to the wall at once – one step;

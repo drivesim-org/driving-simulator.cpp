@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The screens of placing in 3D (2.6, lane p – docs/EDITOR.md 5.9; the model: editor/tools/place3d.h, attach.h,
+ * The screens of placing in 3D (2.6, lane p – docs/EDITOR.md 5.8.1; the model: editor/tools/place3d.h, attach.h,
  * group.h):
  *
  *  - the inspector's "Position" box of a placed thing: x, its height, z, and an object's angles and its size along

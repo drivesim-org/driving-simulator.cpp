@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * "Attach to" and the exact place (2.6, lane p – editor/tools/attach.h, place3d.h; docs/EDITOR.md 5.9), on the small
+ * "Attach to" and the exact place (2.6, lane p – editor/tools/attach.h, place3d.h; docs/EDITOR.md 5.8.1), on the small
  * made-up map of editor_things.h, whose western tile has two houses wall to wall (240…250 and 250…260 east, 150…160
  * south, 6 m to a flat roof, on ground at 50 m):
  *

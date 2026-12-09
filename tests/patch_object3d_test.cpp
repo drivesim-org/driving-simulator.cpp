@@ -97,9 +97,9 @@ void applier() {
   // an old patch's operations, and the new members: added, set, taken away
   set.add(doc(std::string("{\"op\":\"add\",\"id\":\"l1\",\"k\":\"object\",\"v\":{\"k\":\"lamp\",\"x\":33,\"z\":6}},") +
               "{\"op\":\"add\",\"id\":\"w1\",\"k\":\"object\",\"v\":{\"k\":\"model\",\"a\":\"" + WINDOW + "\",\"x\":40,\"z\":8,\"dy\":4.3,\"yaw\":1.5708,\"on\":{\"k\":\"wall\",\"b\":{\"k\":\"building\",\"tile\":\"" + key +
-              "\",\"n\":0},\"w\":2,\"u\":3,\"v\":4.3,\"d\":0}}}," + "{\"op\":\"set\",\"t\":{\"k\":\"object\",\"p\":\"p-object3d:w1\"},\"v\":{\"pitch\":0.2,\"sx\":2,\"g\":\"row\"}}," +
-              "{\"op\":\"set\",\"t\":{\"k\":\"object\",\"p\":\"p-object3d:w1\"},\"v\":{\"pitch\":null,\"x\":140},\"was\":{\"pitch\":0.2}}," +
-              "{\"op\":\"set\",\"t\":{\"k\":\"object\",\"p\":\"p-object3d:l1\"},\"v\":{\"dy\":0.5}}"));
+              "\",\"n\":0},\"w\":2,\"u\":3,\"v\":4.3,\"d\":0}}}," + "{\"op\":\"set\",\"t\":{\"k\":\"object\",\"p\":\"p-object3d:w1\",\"at\":[[40,8]]},\"v\":{\"pitch\":0.2,\"sx\":2,\"g\":\"row\"}}," +
+              "{\"op\":\"set\",\"t\":{\"k\":\"object\",\"p\":\"p-object3d:w1\",\"at\":[[40,8]]},\"v\":{\"pitch\":null,\"x\":140},\"was\":{\"pitch\":0.2}}," +
+              "{\"op\":\"set\",\"t\":{\"k\":\"object\",\"p\":\"p-object3d:l1\",\"at\":[[33,6]]},\"v\":{\"dy\":0.5}}"));
   std::vector<SignPost> signs;
   std::vector<TileObject> objects;
   std::vector<float> trees;
@@ -218,6 +218,7 @@ void arithmetic() {
 }  // namespace
 
 int main() {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
   assets();
   record();
   applier();

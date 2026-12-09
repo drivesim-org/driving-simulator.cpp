@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Several things together (2.6, lane p – editor/tools/group.h; docs/EDITOR.md 5.9), on the small made-up map of
+ * Several things together (2.6, lane p – editor/tools/group.h; docs/EDITOR.md 5.8.1), on the small made-up map of
  * editor_things.h with its two houses (240…260 east, 150…160 south):
  *
  *  - three crates and a tree moved by a typed offset – dx, dy up (the crates only: a tree stands on the ground), dz –

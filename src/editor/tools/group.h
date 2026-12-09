@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Several things together (2.6, lane p – docs/EDITOR.md 5.9; the user's request 3): what is selected moved by a
+ * Several things together (2.6, lane p – docs/EDITOR.md 5.8.1; the user's request 3): what is selected moved by a
  * typed offset (dx, dy up, dz), turned round its middle, made larger or smaller from its middle – each one step –,
  * and kept as a named group: a tap on one of a group selects all of it.
  *

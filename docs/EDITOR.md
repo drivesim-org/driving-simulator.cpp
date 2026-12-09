@@ -856,7 +856,8 @@ session's changes as a second tab ("Changes": every op, tap to fly there, swipe 
   The shell asks it (`ShellHost::snap`) for the taps and drags of the tools – an area's corners (drawn or pulled),
   a route's places, the tape's points – and for a thing that is moved by a drag. To the ground is no switch: things
   always stand on it. Not built: kerbs and lane edges as lines of their own (the carriageway's edge stands for
-  them), right angles and parallels to the nearest wall, welding.
+  them), right angles and parallels to the nearest wall, welding. (2.6.0, lane p: still not built – the lane's hours
+  went into placing in 3D, 5.8.1; a model does cling to a wall, its storeys, its window grid and its neighbours there.)
 - **Validation** runs on the dirty set after each step and on demand for the view; findings are pins with a
   one-tap fix where one exists:
 
@@ -2668,6 +2669,58 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     the answer); the rest of the list above (lane widths, kerb radius, sign heights, wood edges, traffic by
     class) is not built.
 
+### 5.8.1 Placing in 3D – as built (2.6.0, lane p)
+
+The user's requests 2 and 3 of 2026-12-09: a height, an exact place, "attach to" for windows, doors, balconies and
+steps that are plain models, assisted placing with a distance per axis, several things moved together.
+
+- **The record.** `TileObject` (`world/tilefmt.h`) has, beside x, y, z, yaw, a, s: `dy` (its origin above the ground –
+  `y` stays the ground it stands on, written by the editor, found by the applier), `pitch`, `roll` (Euler YXZ after
+  the yaw), `sx` / `sy` / `sz` (its size along its own axes, times `s`), `on` (what it is fixed to: `{k: wall | roof |
+  top, b: the ref, w, u, v, d}`), `g` (a named group); for other lanes `tex`, `op`, `f`. All optional: a patch of 2.5
+  reads and is written unchanged (`patch_object3d_test`). One piece of arithmetic – `patch/object3d.h`: the axes, the
+  box a thing fills, boxes too near each other, a ray into a box – serves the picture (`render/props.cpp`: models and
+  the game's own small things lifted, tipped, sized), the collisions (`patch/assets.cpp modelShape`: the footprint of
+  the box as it stands, from its lowest point – the collider minds what is within 2.6 m of that, so a window on the
+  second storey is in nobody's way on the pavement), the editor's pick (a model is met where its box is) and the
+  bake (the tiles' lists carry the members as they are). A model has a schema of its own (`schema.cpp` "model": no
+  Kind row, no Facing row).
+- **The exact place** (`editor/tools/place3d.h`, `ui/editor/position.h`): the inspector's "Position" box of every
+  placed thing – x, height, z, and an object's three angles and its size along each axis, each typed (the phone's
+  number keyboard) and with − / + in steps of 1 cm, 10 cm or 1 m (1°, 15°, 90°); "relative to" the ground here, the
+  map (the height above sea level), the wall it is fixed to (along, up, off the wall) or the thing selected before;
+  a place copied and pasted (all of it, or the angles only). `Editor::place` writes any of these members as one
+  step (into another tile: del + add).
+- **Attach to** (`editor/tools/attach.h`): `pickWall` – the wall a ray meets, with its normal, length, height, foot
+  and storey (the `sub` wall of 4.3; walls are those of the building's outline as `measureBuilding` or the patches
+  have it). A model fixed to a wall is turned to look out of it, its back face (by its bounds) on the wall plus a
+  depth that can be set, its lowest point at a height above the wall's foot; the place clings to the storeys' floors
+  and sills, to the wall's middle and window columns, to the middles and edges of what hangs there already
+  (`snapOnWall`). "On top of" another thing or a roof; "Back to the ground". The library's "Put down" with a tap on
+  a wall does it at once – library card, tap: the model is on the wall (`placeOnWall`, one step; a switch of the
+  placing aid). The things fixed to a building or thing go with it when it is moved, turned, resized, made higher –
+  in the same step (`followOps` through `Editor::followers`). *Not built:* the wall's own (shader-drawn or
+  geometry) window under an attached window model is not blanked – it needs a member of lane b's facade record; a
+  roof's pitch (a thing on a roof stands at the eaves' height); attaching by dragging (it is: tool, tap).
+- **Assisted placing** (`editor/tools/assist.h`, `ui/editor/assist.h` – "Placing aid" in More, beside Snapping): an
+  object that is put down or moved goes to the nearest place where its box keeps the distance set along X, Y and Z
+  (half a metre along X and Z as it comes) from the boxes of the other things and from buildings' outlines; "free"
+  switches it off; what a thing stands too near to is said under its inspector and drawn red, with "Next free
+  place". Several things: onto one line, with equal gaps, onto one x / z, to one height. *Not built:* a ghost that
+  follows the finger and turns red while dragging (the red footprints show after the thing is put); the collision
+  shapes of patches and the tile's own walls are not asked, only boxes and building outlines; signs, trees and
+  parked cars are put where they are put.
+- **Several together** (`editor/tools/group.h`; selecting several is S3's "Select several" in the bar – now also a
+  button under every placed thing, and the Select panel says what can be done): a typed offset (dx, dy up, dz),
+  turned round their middle, made larger or smaller from it – each one step, for placed things, the patches'
+  collision shapes and buildings (their outlines); a named group (a thing of a group offers "Select the whole
+  group"); "All like this one" tells models apart by their asset; a box or lasso takes buildings and collision
+  shapes too when asked. *Not built:* a group as a thing of its own (it is a name on its objects; trees, signs and
+  cars cannot be of one); buildings are not scaled with a group.
+- Tests: `patch_object3d_test`, `editor_attach_test`, `editor_assist_test`, `editor_group_test`,
+  `editor_place_ui_test`, `game_attach_realmap_test` (a model on a real house's wall at the second storey: drawn,
+  colliding up there only, after a restart, baked and proven).
+
 ### 5.9 The UI toolkit
 
 The editor's screens are built on `dom::El` like every other screen, but only from a small **kit**
@@ -2786,7 +2839,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-434 rows, 43 open.
+444 rows, 37 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -2863,7 +2916,8 @@ stay when 2.6.0 is released.
 | shell.cpp | key=yaw (sign) | set sign.yaw | render/signs.cpp:591-592 | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (562-567) | – |
 | shell.cpp | key=h (sign) | set sign.h | render/signs.cpp:596, 625 | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (562-567) | – |
 | shell.cpp | key=big (sign) | set sign.big | render/signs.cpp:604, 633 ; game_signinfo.cpp:102 | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (562-567) | – |
-| shell.cpp | key=k (object) | set object.k (lamp\|mirror\|bollard\|bench\|bin) | render/props.cpp:271, 315 (picture by kind) ; game.cpp:1017 (propPost disc) | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (569-573) | **lane p**: on an imported model the Kind row is still shown and only renames it |
+| shell.cpp | key=k (object) | set object.k (lamp\|mirror\|bollard\|bench\|bin) | render/props.cpp:271, 315 (picture by kind) ; game.cpp:1017 (propPost disc) | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (569-573) | – |
+| shell.cpp | inspector of an imported model (schema 'model') | view | by design: no Kind row and no Facing row of the table – editor/schema.cpp 'model' (no rows); its place, angles and size are position.cpp's | n/a | n/a | – |
 | shell.cpp | key=yaw (object) | set object.yaw | render/props.cpp:279, 322, 338 ; patch/assets.cpp:modelShape | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (569-573) | – |
 | shell.cpp | key=h (tree) | set tree.h | render/props.cpp:249 | apply.cpp:PatchSet::applyTile (Trees::put 240) | bake.cpp:bakedTile (575-580) | – |
 | shell.cpp | key=kind (tree) | set tree.kind | render/props.cpp:232-246 ; game.cpp:1036-1041 (shrub: no trunk disc) | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (575-580) | – |
@@ -3216,14 +3270,23 @@ stay when 2.6.0 is released.
 | (data) | sign.b (plates on the back) | set sign.b | render/signs.cpp:625-633 | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (562-567) | – |
 | (data) | op unweld (no control writes it) | unweld node | open | open | by design: bake.cpp:58 leaves it in the rest patch | **lane n**: the format names the verb, no editor action writes it and the applier marks it unsupported (apply.cpp: "this game cannot apply") |
 | (data) | object.p (a free word of the map's own things: a bus stop's name) – no control | nothing (no editor action writes it; a copy carries it along) | by design: of the map's build only – tilefmt.h TileObject::p; the stops of the editor have their names in their own records (patch/transit.cpp) | by design: as live | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
-| (data) | object.dy (height above the ground) – record of 2.6, no control yet | set object.dy | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: the record has the member (tilefmt.h objectY); the renderer and the collider do not read it yet, no control writes it – lane p's next commit |
-| (data) | object.pitch / object.roll (tipped) – record of 2.6, no control yet | set object.pitch / roll | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record (tilefmt.h objectTipped); not drawn, not collided with, no control yet |
-| (data) | object.sx / sy / sz (size along its own axes) – record of 2.6, no control yet | set object.sx / sy / sz | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record (tilefmt.h objectScale); not drawn, not collided with, no control yet |
-| (data) | object.on (fixed to a wall, a roof, another thing) – record of 2.6, no control yet | set object.on {k,b,w,u,v,d} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record (tilefmt.h ObjectAnchor); nothing follows what it is fixed to yet, no control |
-| (data) | object.g (a named group) – record of 2.6, no control yet | set object.g | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record; selecting one selects none of the others yet, no control |
+| position.cpp | key=pos:h (typed, − / +; frames ground \| map \| wall \| previous) | set object.dy (wall: object.on.v + x, z, dy) | render/props.cpp:PropRenderer::add (model block: objectY, Euler YXZ, objectScale) ; patch/assets.cpp:modelShape via patch/object3d.cpp:objectBox (game.cpp:1071-1078) ; editor/pick.cpp (rayBox) | apply.cpp:PatchSet::applyLists (recordFrom) ; same readers | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
+| position.cpp | key=pos:yaw / pos:pitch / pos:roll (typed, − / + by 1° \| 15° \| 90°) | set object.yaw / pitch / roll | render/props.cpp:PropRenderer::add (model block: objectY, Euler YXZ, objectScale) ; patch/assets.cpp:modelShape via patch/object3d.cpp:objectBox (game.cpp:1071-1078) ; editor/pick.cpp (rayBox) | apply.cpp:PatchSet::applyLists (recordFrom) ; same readers | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
+| position.cpp | key=pos:sx / pos:sy / pos:sz (typed, − / +) | set object.sx / sy / sz | render/props.cpp:PropRenderer::add (model block: objectY, Euler YXZ, objectScale) ; patch/assets.cpp:modelShape via patch/object3d.cpp:objectBox (game.cpp:1071-1078) ; editor/pick.cpp (rayBox) | apply.cpp:PatchSet::applyLists (recordFrom) ; same readers | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
+| position.cpp | act=attWall (+ tap on a wall), act=attTop (+ tap on a thing or roof), act=attGround; the library's Put down tapped onto a wall | set object {x,z,y,dy,yaw,on:{k,b,w,u,v,d}} (attGround: on, dy, pitch, roll = null) | editor/tools/attach.cpp:attachToWall / attachOnTop / attachToRoof -&gt; Editor::place -&gt; retile ; followOps (Editor::followers, editor.cpp:commit): the things fixed to a building or thing that a step moves go with it | apply.cpp:PatchSet::applyLists (the object's own x, z, dy, yaw are written: drawn where it was put without resolving `on`) | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
+| position.cpp | act=group / act=ungroup / group name (input) ; act=groupSelect | set object.g | editor/tools/group.cpp:nameGroup, selectGroup (the editor's selection; the game does not read it – by design) | apply.cpp:PatchSet::applyLists (kept in the record) | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
 | (data) | object.tex (pictures on a model's materials) – record of 2.6, no control yet | set object.tex | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane t**: in the record; not drawn, no control (lane t) |
 | (data) | object.op (it opens: how) – record of 2.6, no control yet | set object.op {k,at,ax,by,t,open} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record (tilefmt.h ObjectOpens); nothing opens yet, no control (lane g) |
 | (data) | object.f (one of a filling) – record of 2.6, no control yet | nothing yet (made by the applier from one fill) | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record; no fill operation yet (lane g) |
+| position.cpp | key=pos:x / pos:z (typed, − / +), key=step (1 cm \| 10 cm \| 1 m), key=frame, key=angle | set sign\|object\|tree\|parked {x,z,y} (other tile: del + add) ; step / frame / angle: view | editor/tools/place3d.cpp:setPlaceValue -&gt; Editor::place -&gt; retile | apply.cpp:PatchSet::applyLists | bake.cpp:bakedTile | – |
+| position.cpp | act=posCopy | session | editor/tools/place3d.cpp:copyPlace (Editor::toolState) | n/a | n/a | – |
+| position.cpp | act=posPaste / act=posPasteTurn | set object {x,z,dy,yaw,pitch,roll,s,sx,sy,sz} | editor/tools/place3d.cpp:pastePlace -&gt; Editor::place | apply.cpp:PatchSet::applyLists | bake.cpp:bakedTile | – |
+| position.cpp | act=several | view | Editor::adding (a tap adds to the selection) + the bar's Select panel | n/a | n/a | – |
+| position.cpp | several: key=many:dx/dy/dz + act=manyOffset ; key=many:turn + act=manyTurnLeft/Right ; key=many:size + act=manySize | set x,z,y (,dy, yaw, s) of every thing ; a collision shape's x,z,yaw ; a building's p | editor/tools/group.cpp:offsetThings / turnThings / scaleThings -&gt; Editor::apply | apply.cpp:PatchSet::applyLists ; building.cpp:remadeBuildings | bake.cpp:bakedTile ; buildings as any set of a building | – |
+| position.cpp | several: act=align:line \| gaps \| x \| z \| height | set x,z (,dy) of every thing | editor/tools/assist.cpp:alignThings -&gt; Editor::apply | apply.cpp:PatchSet::applyLists | bake.cpp:bakedTile | – |
+| assist.cpp | data-assist=on \| walls \| stick ; key=clear:x / clear:y / clear:z (typed, − / +) | device | editor/tools/assist.cpp:installAssist (Editor::placeAssist asked by add / moveTo / place) ; stick: ui/editor/position.cpp:rayTapped -&gt; attach.cpp:placeOnWall | n/a (a setting of the device: fahrsim2.editor.assist) | n/a | – |
+| assist.cpp | act=nextFree (under a thing that stands too near) ; the red footprints | set object {x,z,y} | editor/tools/assist.cpp:moveToFree -&gt; Editor::place ; outlines: AssistUi::outlines -&gt; shell | apply.cpp:PatchSet::applyLists | bake.cpp:bakedTile | – |
+| library.cpp | data-tool=solids (Select: houses and collision shapes too) | view | library.cpp:finishDrag -&gt; editor/tools/group.cpp:solidsInside | n/a | n/a | – |
 <!-- audit:end -->
 
 ---------------------------------------------------------------------------------------------------------------------

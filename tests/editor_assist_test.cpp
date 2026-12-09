@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Assisted placing (2.6, lane p – editor/tools/assist.h; docs/EDITOR.md 5.9), on the small made-up map of
+ * Assisted placing (2.6, lane p – editor/tools/assist.h; docs/EDITOR.md 5.8.1), on the small made-up map of
  * editor_things.h with its two houses (240…260 east, 150…160 south):
  *
  *  - five crates dropped on the same spot stand half a metre apart from each other, none far from the spot;

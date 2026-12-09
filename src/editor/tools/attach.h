@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * "Attach to" (2.6, lane p – docs/EDITOR.md 5.9; the user's request 2: windows, doors, balconies, steps that are
+ * "Attach to" (2.6, lane p – docs/EDITOR.md 5.8.1; the user's request 2: windows, doors, balconies, steps that are
  * plain models): a model fixed to a wall of a building – turned to it, its back flush on it (the model's back face
  * by its bounds; `depth` off the wall, negative let into it), at a height above the wall's foot –, put on top of
  * another thing or on a roof, and put on the ground again.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The sheet of assisted placing (2.6, lane p – docs/EDITOR.md 5.9; the model: editor/tools/assist.h), beside
+ * The sheet of assisted placing (2.6, lane p – docs/EDITOR.md 5.8.1; the model: editor/tools/assist.h), beside
  * "Snapping" in the panel "More":
  *
  *  - on, or "free" (a thing stands exactly where it is put);

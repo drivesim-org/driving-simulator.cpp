@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* The world editor, 2.6 lane p: the "Position" box, attach to, several together, the placing aid (docs/EDITOR.md 5.9). */
+/* The world editor, 2.6 lane p: the "Position" box, attach to, several together, the placing aid (docs/EDITOR.md 5.8.1). */
 .ed-pos { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .ed-pos h4 { margin: 4px 0 0; font-size: 15px; }
 .ed-pos p { margin: 0; font-size: 14px; line-height: 1.35; }

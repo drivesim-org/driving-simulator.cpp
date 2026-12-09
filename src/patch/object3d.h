@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * An object's place in 3D (2.6, lane p – docs/EDITOR.md 5.9): what its record says – x, y (the ground), z, `dy` above
+ * An object's place in 3D (2.6, lane p – docs/EDITOR.md 5.8.1): what its record says – x, y (the ground), z, `dy` above
  * it, `yaw`, `pitch`, `roll` (Euler YXZ: turned, then tipped forwards, then sideways), `s` and `sx` / `sy` / `sz` – as
  * the box it fills in the world.  One piece of arithmetic for the picture (render/props.cpp), the collisions
  * (patch/assets.h `modelShape`), the editor's pick and its assisted placing (editor/tools/assist.h).

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Assisted placing (2.6, lane p – docs/EDITOR.md 5.9; the user's request 2, second half): a thing that is put down
+ * Assisted placing (2.6, lane p – docs/EDITOR.md 5.8.1; the user's request 2, second half): a thing that is put down
  * or moved does not stand in another thing or in a wall, and keeps a distance to its neighbours that is set per
  * axis – X, Y (up) and Z in metres.  Where the place asked for is not free the nearest one that is, is taken
  * (`nextFreePlace`: rings round the place, a quarter metre apart).  Switched off ("free"), a thing stands exactly
