@@ -126,6 +126,8 @@ int main() {
     MovieJob job;
     job.scene = movieDemoScene(game, 1.0, 640, 360, 30);
     job.out = out;
+    // (the scene is a little longer – its steps last half a second at least: the first thirty pictures of it)
+    job.maxFrames = 30;
     bool over = false, ok = false;
     std::string what;
     int sizesWrong = 0;

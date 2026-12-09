@@ -96,15 +96,16 @@ int main() {
   const TimetablePattern* course = nullptr;
   for (const LineListEntry& e : list) {
     if (e.kind != "tram") continue;
+    // (what the card offers: of each destination the longest course, four at most – of those the shortest ride)
+    std::vector<const TimetablePattern*> offered;
     for (const TimetablePattern* p : ridePatterns(*tt, e.kind, e.variants)) {
+      const std::string to = !p->to.empty() ? p->to : p->stops.back();
+      bool have = false;
+      for (const TimetablePattern* q : offered) have = have || (!q->to.empty() ? q->to : q->stops.back()) == to;
+      if (!have && offered.size() < 4) offered.push_back(p);
+    }
+    for (const TimetablePattern* p : offered) {
       if (p->stops.size() < 5 || p->starts[static_cast<size_t>(DAY_WEEKDAY)].empty()) continue;
-      // (the first course the card offers for its destination: the longest to there – of those the shortest line)
-      bool first = true;
-      for (const TimetablePattern* q : ridePatterns(*tt, e.kind, e.variants)) {
-        if (q == p) break;
-        if ((!q->to.empty() ? q->to : q->stops.back()) == (!p->to.empty() ? p->to : p->stops.back())) first = false;
-      }
-      if (!first) continue;
       if (!course || p->arr.back() < course->arr.back()) {
         course = p;
         chosen = e;
@@ -113,7 +114,7 @@ int main() {
   }
   CHECK(course != nullptr, "no tram line with a timetable among %zu lines", list.size());
   if (!course || !chosen) return 1;
-  const int stops = static_cast<int>(course->stops.size());
+  int stops = static_cast<int>(course->stops.size());
   std::printf("tram %s: %s → %s, %d stops, %.0f minutes\n", chosen->ref.c_str(), course->stops.front().c_str(), course->stops.back().c_str(), stops, course->arr.back() / 60);
 
   // ---- the big map: the line chosen from the list – its course, its card
@@ -150,6 +151,10 @@ int main() {
   if (!game.c26 || !game.c26->ride || !game.watcher) return 1;
   {
     const LineRide& r = *game.c26->ride;
+    CHECK(r.leg.pattern == course, "the card's course is not the one ridden (%zu stops, not %d)", r.leg.pattern ? r.leg.pattern->stops.size() : 0, stops);
+    // (whatever the card chose is what the rest looks at)
+    course = r.leg.pattern;
+    stops = static_cast<int>(course->stops.size());
     CHECK(r.leg.pattern == course && r.leg.from == 0 && game.watcher->view == "passenger" && game.watcher->rideSeat && !gameClock.real(), "the ride: from stop %d, seen from %s", r.leg.from, game.watcher->view.c_str());
     CHECK(std::abs(gameNow() - r.leg.momentAt(0)) < 2000, "the world's clock is %.0f s from the trip's time at the stop", (gameNow() - r.leg.momentAt(0)) / 1000);
     const dom::El strip = game.ui.querySelector(".c26-ride");

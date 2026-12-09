@@ -88,7 +88,7 @@ CamPath pathFrom(const std::string& id, double x0, double x1, double seconds) {
 }
 
 void script() {
-  Scene s;
+  ed::Scene s;
   s.id = "s-1";
   s.name = "Opening";
   s.width = 1921;
@@ -116,7 +116,7 @@ void script() {
   const std::vector<CamPath> paths = {pathFrom("c-a", 0, 60, 3)};
   CHECK(sceneProblems(s, views, paths).empty(), "nothing wrong (%zu)", sceneProblems(s, views, paths).size());
   CHECK(sceneProblems(s, {}, paths) == std::vector<std::string>{"ed.c26.scene.bad.noView"} && sceneProblems(s, views, {}) == std::vector<std::string>{"ed.c26.scene.bad.noPath"}, "a view, a path that is not there");
-  Scene empty;
+  ed::Scene empty;
   empty.id = "s-2";
   CHECK(sceneProblems(empty, views, paths) == std::vector<std::string>{"ed.c26.scene.bad.empty"}, "no steps");
   empty.steps = {title};
@@ -131,15 +131,15 @@ void script() {
   s.yaw = 1.5;
   s.hour = 7.5;
   s.weather = "rain";
-  Scene read;
-  CHECK(sceneOf(sceneJson(s), read) && sceneJson(read).stringify() == sceneJson(s).stringify(), "written and read back the same");
-  CHECK(read.placed && read.x == 4265.13 && read.hour == 7.5 && read.weather == "rain" && read.steps.size() == 6 && read.steps[4].text == "Baunatal" && read.steps[4].sub == "A morning" && read.steps[3].ref == "tram:4", "its head and steps");
-  CHECK(!sceneOf(Json(), read) && !sceneOf(Json::makeObject(), read), "what is no scene");
+  ed::Scene got;
+  CHECK(sceneOf(sceneJson(s), got) && sceneJson(got).stringify() == sceneJson(s).stringify(), "written and read back the same");
+  CHECK(got.placed && got.x == 4265.13 && got.hour == 7.5 && got.weather == "rain" && got.steps.size() == 6 && got.steps[4].text == "Baunatal" && got.steps[4].sub == "A morning" && got.steps[3].ref == "tram:4", "its head and steps");
+  CHECK(!sceneOf(Json(), got) && !sceneOf(Json::makeObject(), got), "what is no scene");
   // the document: the scene with the views and paths it names – and nothing else
   std::vector<SavedView> manyViews = {viewAt("v-a", 0), viewAt("v-unused", 50)};
   const Json doc = sceneDocument(s, manyViews, paths);
   CHECK(doc.at("fsscene").number == 1 && doc.at("views").array.size() == 1 && doc.at("paths").array.size() == 1, "the document has what the scene uses: %zu views, %zu paths", doc.at("views").array.size(), doc.at("paths").array.size());
-  Scene s2;
+  ed::Scene s2;
   std::vector<SavedView> v2;
   std::vector<CamPath> p2;
   std::string why;
@@ -154,7 +154,7 @@ void script() {
 }
 
 void run() {
-  Scene s;
+  ed::Scene s;
   s.id = "s-1";
   s.name = "Run";
   SceneStep title = step("title", 2);
@@ -311,7 +311,7 @@ void screen() {
   name.value("Morning tour");
   dom::native::dispatch(name, "input");
   shell->panel.querySelector(".ed-c26-scene-new").click();
-  std::vector<Scene> scenes = allScenes(ed);
+  std::vector<ed::Scene> scenes = allScenes(ed);
   CHECK(scenes.size() == 1 && scenes[0].name == "Morning tour" && panel->sceneId == scenes[0].id && scenes[0].steps.empty(), "a scene (%zu)", scenes.size());
   CHECK(shell->panel.querySelector(".ed-c26-scene-play").disabled() && shell->panel.querySelector(".ed-c26-bad"), "an empty scene cannot be played, and says why");
   const std::vector<SavedView> views = allViews(ed);
@@ -359,7 +359,7 @@ void screen() {
   // played: the host gets the document with the view and the path the scene uses; as a movie: with its size
   shell->panel.querySelector(".ed-c26-scene-play").click();
   Json doc;
-  Scene s2;
+  ed::Scene s2;
   std::vector<SavedView> v2;
   std::vector<CamPath> p2;
   CHECK(!played.empty() && !asMovie && Json::parse(played, doc) && readSceneDocument(doc, s2, v2, p2) && v2.size() == 1 && v2[0].id == views[1].id && p2.size() == 1 && s2.steps.size() == 5, "played: the document (%zu bytes)", played.size());
