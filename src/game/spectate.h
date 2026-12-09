@@ -117,8 +117,11 @@ class WatchView {
   virtual void dispose() = 0;
 
   // --- v223/b (issue #6 item 3): the camera modes of the game while watching – the same key (V) and button (Camera) ---
-  /** "cockpit" (the seat of what is watched – a person's own eyes) | "chase" (behind and above, as the player looks round) | "free" (the game's free camera, going along) */
+  /** "cockpit" (the seat of what is watched – a person's own eyes) | "chase" (behind and above, as the player looks round) | "free" (the game's free camera, going along)
+   *  | "passenger" (2.6, lane c: a seat by a window – a line ridden: `rideSeat`) */
   std::string view = "chase";
+  /** 2.6 (lane c): a line is ridden on it – the camera's modes have a passenger's seat too */
+  bool rideSeat = false;
   /** its seat (null: it has none – a site of roadworks, a demonstration: no "cockpit") */
   virtual std::optional<WatchSeat> seat() const { return std::nullopt; }
   /** how long it is (m) – the free camera starts further back from a long one */

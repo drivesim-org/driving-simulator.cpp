@@ -252,7 +252,9 @@ void Watcher::step(double dt, const Controls& c) {
 // --- v223/b (issue #6 item 3): the game's camera modes while watching ---
 const std::string& WatchView::nextView() {
   // (as when driving: the driver's seat → behind → the free camera → …; without a seat: behind ↔ free)
-  if (view == "cockpit") view = "chase";
+  // (2.6, lane c: riding a line – the driver's seat → a passenger's → behind → free)
+  if (view == "cockpit") view = rideSeat ? "passenger" : "chase";
+  else if (view == "passenger") view = "chase";
   else if (view == "chase") view = "free";
   else view = seat() ? "cockpit" : "chase";
   return view;
@@ -279,8 +281,8 @@ std::optional<WatchSeat> Watcher::seat() const {
 // --- end v223/b ---
 
 dom::El watchCamButton(const std::string& view, const std::function<std::string(const std::string&)>& t, const std::function<void()>& next) {
-  const std::string name = t(view == "cockpit" ? "viewCockpit" : view == "free" ? "viewFree" : "viewChase");
-  El b = el("button", "btn ghost wb-cam", view == "cockpit" ? "👁" : view == "free" ? "🕊" : "🎥");
+  const std::string name = t(view == "cockpit" ? "viewCockpit" : view == "free" ? "viewFree" : view == "passenger" ? "cam.passenger" : "viewChase");
+  El b = el("button", "btn ghost wb-cam", view == "cockpit" ? "👁" : view == "free" ? "🕊" : view == "passenger" ? "💺" : "🎥");
   b.type("button");
   b.title(t("tbCamera") + ": " + name);
   b.setAttribute("aria-label", t("tbCamera") + ": " + name);
@@ -299,6 +301,19 @@ void Watcher::camera(Camera& cam, const Controls& c, double dt) {
   locate();
   const WatchAt& a = at;
   const bool isLong = req.kind == "tram";
+  // --- 2.6 lane c: a passenger's seat – by a window on the right, some rows behind the cab, looking ahead and out ---
+  if (view == "passenger") {
+    if (const RailVehicle* rv = tram(); rv && !rv->cars.empty()) {
+      const RailCar& f = rv->cars[0];
+      const std::vector<CarRole>& roles = carLayout(*rv->consist);
+      const double len = roles.empty() ? 8 : roles[0].len;
+      const WatchAt car{.x = f.x, .y = f.y, .z = f.z, .yaw = f.yaw};
+      seatCamera(cam, c, WatchSeat{.fwd = std::max(0.0, len / 2 - 4.2), .up = 2.05, .left = -0.78}, &car);
+    } else seatCamera(cam, c, WatchSeat{.fwd = std::max(0.0, length_ / 2 - 4.4), .up = 2.1, .left = -0.8});
+    camReady_ = false;
+    return;
+  }
+  // --- end 2.6 lane c ---
   // (v223/b: the seat; the free camera is the game's – Game::updateCamera)
   if (view == "cockpit") {
     if (const RailVehicle* rv = tram(); rv && !rv->cars.empty()) {

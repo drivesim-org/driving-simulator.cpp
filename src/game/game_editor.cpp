@@ -1016,6 +1016,9 @@ void Game::enterEditor(double x, double y, double z) {
       const double x = thing.x, z = thing.z;
       into.append(ed::iconButton("ed-wide ed-sig-here", "signal", ed::text("ed.sig.here", settings.lang), "", [this, x, z] { editor->selectSignalNear(x, z, 45); }));
     };
+    // --- 2.6 lane c: the panels "Views" (saved cameras, pictures) and "Scenes and movies", the bar's camera button ---
+    editorLaneC(shell);
+    // --- end 2.6 lane c ---
     editorShell = std::make_shared<ed::Shell>(std::move(shell));
     // --- lane F (B3, B5): "Add" gets the barrier, the post and the stamps; several things their collision, mirror, a stamp, a facade ---
     {

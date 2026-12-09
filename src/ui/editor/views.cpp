@@ -87,7 +87,7 @@ void ViewsUi::took(const std::string& id, const SavedView* v, plat::Bytes png) {
 void ViewsUi::next() {
   if (queue.empty()) {
     busy = false;
-    if (host.say && taken > 0) host.say(taken == 1 ? t("ed.c26.views.saved1") : t("ed.c26.views.savedN", {{"n", static_cast<double>(taken)}}));
+    if (host.say && taken > 0) host.say(t("ed.c26.views.savedN", {{"n", static_cast<double>(taken)}}));
     again();
     return;
   }
@@ -188,9 +188,11 @@ void ViewsUi::panel(const dom::El& into) {
     const std::string now = cam ? cam->mode() : "orbit";
     for (const char* m : {"top", "orbit", "fly", "walk"}) {
       const std::string mode = m;
-      const dom::El b = iconButton(std::string("ed-choice") + (now == mode ? " on" : ""), "", t("ed.c26.cam." + mode), "", [this, mode] {
+      const std::string name = mode == "top" ? "ed.camTop" : mode == "orbit" ? "ed.camOrbit" : "ed.c26.cam." + mode;
+      const dom::El b = iconButton(std::string("ed-choice") + (now == mode ? " on" : ""), "", t(name), "", [this, mode] {
         if (EditCamera* c = host.camera ? host.camera() : nullptr) c->setMode(mode.c_str());
-        if (host.say) host.say(t("ed.c26.cam." + mode + ".how"));
+        // (the two new cameras say how they are moved)
+        if (host.say && (mode == "fly" || mode == "walk")) host.say(t("ed.c26.cam." + mode + ".how"));
         again();
       });
       b.dataset("cam", mode);
@@ -258,7 +260,7 @@ void ViewsUi::panel(const dom::El& into) {
     head.append(el("span", "ed-muted ed-c26-view-where", where));
     card.append(head);
     const dom::El acts = el("div", "ed-actions ed-wrap");
-    acts.append(iconButton("ed-c26-view-go", "goto", t("ed.c26.views.go"), "", [this, id] {
+    acts.append(iconButton("ed-c26-view-go", "goto", t("ed.pm.goto"), "", [this, id] {
       compare("");
       goTo(id);
       again();
@@ -285,12 +287,12 @@ void ViewsUi::panel(const dom::El& into) {
       }
       again();
     }));
-    const dom::El up = iconButton("ed-c26-view-up", "up", "", t("ed.c26.views.up"), [this, id] {
+    const dom::El up = iconButton("ed-c26-view-up", "up", "", t("ed.signs.up"), [this, id] {
       moveView(*host.editor, id, -1);
       again();
     });
     up.disabled(i == 0);
-    const dom::El down = iconButton("ed-c26-view-down", "down", "", t("ed.c26.views.down"), [this, id] {
+    const dom::El down = iconButton("ed-c26-view-down", "down", "", t("ed.signs.down"), [this, id] {
       moveView(*host.editor, id, 1);
       again();
     });

@@ -772,6 +772,7 @@ Task<void> Game::boot(URLSearchParams q) {
     };
     host.transit = [this] { return transitData(); };
     host.watch = [this](const WatchRequest& v) { startWatch(v); };
+    host.ride = [this](const LineRideRequest& r) { rideLine(r); };  // (2.6 lane c)
     host.roads = [this, &world]() -> const RoadSource* {
       RouteGraph* g = routeGraphNow();
       if (!g) return nullptr;

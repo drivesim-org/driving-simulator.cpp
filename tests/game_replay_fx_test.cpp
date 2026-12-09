@@ -73,9 +73,13 @@ int main() {
 
   // up to speed
   game.input->press("KeyW", true);
-  for (int i = 0; i < 60 * 7; i++) picture();
+  double top = 0;
+  // (until it is fast enough to slide – the start place is a car park: not into its far end)
+  for (int i = 0; i < 60 * 7 && game.vehicle->speed < 9; i++) {
+    picture();
+    top = std::max(top, game.vehicle->speed);
+  }
   game.input->press("KeyW", false);
-  const double top = game.vehicle->speed;
   // the parking brake pulled, the wheel turned: the rear tyres slide (the arcade pedals would let the brake go again)
   game.settings.arcadeDrive = false;
   game.input->press("KeyA", true);

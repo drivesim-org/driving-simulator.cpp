@@ -162,6 +162,8 @@ struct BigMapHost {
   std::function<TransitSource*()> transit = nullptr;
   /** ? watch one of them: the camera goes with it (in a free drive) */
   std::function<void(const WatchRequest& v)> watch = nullptr;
+  /** ? 2.6 (lane c): "Ride this line" – the camera on a vehicle of a line for its whole course */
+  std::function<void(const LineRideRequest& r)> ride = nullptr;
   /** ? the roads as the route planner sees them, for laying a way drawn on the map onto them (null: not read yet) */
   std::function<const RoadSource*()> roads = nullptr;
   /** ? the aeroplane is flown: it is put somewhere in the air, `height` metres above the ground there */

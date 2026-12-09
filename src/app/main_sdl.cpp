@@ -31,6 +31,9 @@
  *                    is done the program ends (on Android it goes on); a step that times out ends it with 1.
  *   --editor-save=MODE (2.5) what the world editor's Done does (the setting "editorSave": download, device, server,
  *                    download+server, ask) – kept; CI's scripted runs say "download" (no test patch to the server)
+ *   --scene=FILE|demo --out=DIR (2.6, lane c) render a scene (a scene document: the editor's "Export"; demo: a flight
+ *                    round the vehicle) as PNG pictures into DIR with a fixed step, say the ffmpeg line, and end;
+ *                    --scene-frames=N: at most N pictures; the pictures' size is the scene's (demo: --size)
  *   --net-check[=URL] (2.4) only check the network: HTTPS and wss:// to the server (drivesim.org),
  *                    printed, the answer 0 when both worked (plat::native::networkCheck); on
  *                    Android the property debug.drivesim.netcheck=1 has it checked (and logged)
@@ -59,6 +62,10 @@
 #include "core/js.h"
 #include "core/task.h"
 #include "engine/gpu.h"
+#include <fstream>
+#include <sstream>
+
+#include "game/c26.h"
 #include "game/game.h"
 #include "sim/vehicle/vehicle.h"
 #include "platform/native/pageview.h"
@@ -360,6 +367,12 @@ int main(int argc, char** argv) {
   bool offline = false, touch = false;
   std::string netCheck;   // (2.4, lane w: the server to check the network with – --net-check)
   int frames = -1;
+  // --- 2.6 lane c: --scene, --out, --scene-frames ---
+  std::string sceneFile, sceneOut;
+  int sceneFrames = 0;
+  bool sceneBegun = false, sceneOver = false, sceneOk = false;
+  std::string sceneSaid;
+  // --- end 2.6 lane c ---
   sdl::Options options;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
@@ -383,6 +396,11 @@ int main(int argc, char** argv) {
     else if (name == "shot") shot = value;
     else if (name == "script") script = value;
     else if (name == "editor-save") editorSave = value;
+    // --- 2.6 lane c ---
+    else if (name == "scene") sceneFile = value;
+    else if (name == "out") sceneOut = value;
+    else if (name == "scene-frames") sceneFrames = std::atoi(value.c_str());
+    // --- end 2.6 lane c ---
     else if (name == "size") std::sscanf(value.c_str(), "%dx%d", &options.width, &options.height);
     else search += (search.empty() ? "?" : "&") + encodeURIComponent(name) + (eq == std::string::npos ? "" : "=" + encodeURIComponent(value));
   }
@@ -496,6 +514,38 @@ int main(int argc, char** argv) {
 #endif
         }
       }
+      // --- 2.6 lane c: a scene rendered as pictures (two seconds after the game is ready: the world round the start is there) ---
+      if (!sceneFile.empty() && readyAt >= 0 && !sceneBegun && game->state == "drive" && sdl::picturesShown() - readyAt >= 120) {
+        sceneBegun = true;
+        MovieJob job;
+        if (sceneFile == "demo") job.scene = movieDemoScene(*game, 4, options.width, options.height, 30);
+        else {
+          std::ifstream f(sceneFile, std::ios::binary);
+          std::stringstream text;
+          text << f.rdbuf();
+          job.scene = text.str();
+        }
+        job.out = sceneOut;
+        job.maxFrames = sceneFrames;
+        job.finished = [&sceneOver, &sceneOk, &sceneSaid](bool ok, const std::string& what) {
+          sceneOver = true;
+          sceneOk = ok;
+          sceneSaid = what;
+        };
+        std::string why;
+        if (!game->renderMovie(job, &why)) {
+          std::fprintf(stderr, "fahrsim-sdl: the scene cannot be rendered: %s\n", why.c_str());
+          status = 1;
+          break;
+        }
+      }
+      if (sceneOver) {
+        if (sceneOk) std::printf("fahrsim-sdl: scene: %d pictures in %s\n%s\n", game->c26 ? game->c26->movie.written : 0, sceneSaid.c_str(), ffmpegLine(sceneSaid, 30).c_str());
+        else std::fprintf(stderr, "fahrsim-sdl: the scene was not rendered: %s\n", sceneSaid.c_str());
+        status = sceneOk ? 0 : 1;
+        break;
+      }
+      // --- end 2.6 lane c ---
       if (frames >= 0 && readyAt >= 0 && sdl::picturesShown() - readyAt >= frames && !run.active()) {
         if (!shot.empty()) std::printf("fahrsim-sdl: %s %s\n", sdl::screenshot(shot) ? "wrote" : "could not write", shot.c_str());
         break;
