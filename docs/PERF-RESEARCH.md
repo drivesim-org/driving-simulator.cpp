@@ -1,4 +1,4 @@
-# Engine performance research for 3.0.0
+# Engine performance research for 2.7.0
 
 What the renderer does today, what it costs, and what can be changed to draw faster —
 without changing how the picture looks. Written from the code as it stands at `v2.3.0`
@@ -76,6 +76,86 @@ Second: **grass**. One blade = one quad = 2 triangles (`grass.cpp:20-25`), space
 On "No mercy" a grassy tile near the camera can hold tens of thousands of blades; several such
 tiles in view add up to hundreds of thousands of triangles for a surface that could be a texture.
 
+### 2.1 Vehicles: traffic, buses, trams, trains
+
+The vehicles are the other big block, and they are handled *worse* than the scenery in one
+specific way: **they have no LOD at all.**
+
+| What | Count in view | Meshes each | LOD |
+| --- | --- | --- | --- |
+| Traffic cars | `targetCount = traffic × 34 × areaTraffic` (`game.cpp:1155`) — 0.6 × 34 ≈ **20** at default | ~24 meshes (`car.cpp:308-420`) | **none** |
+| City buses | as many as the traffic has | full model + displays | **none** |
+| Emergency vehicles | as many as are called | own model (`emergency.cpp:665`) | **none** |
+| Trams and trains | `target = 4`, capped at `max(target+8, target×6) = 32` vehicles (`rail.h:381`, `rail.cpp:966`) | 1–4 cars × (body + optional pantograph + 4 door-leaf groups + 2 displays) | **none** |
+
+Each traffic car is a `CarExterior`: paint, trim, pillars, glass, 4 wheels × (tyre + rim), 10 lamp
+boxes, grille, mirror housings, 2 number plates, 4 lettering strips — all separate `Mesh` objects
+(`car.cpp:308-420`). Geometry is shared through `SHELL_CACHE` (`car.cpp:253`), but **every mesh
+instance is its own draw call**, so 20 cars ≈ 480 draw calls before anything else in the frame.
+That, not triangles, is why the draw-call count is 71 for tiles but the traffic is the other half.
+
+The tram body is a lofted shell — skirt, belt, window band, roof, with door openings cut into it —
+at one resolution forever (`trams.cpp:191-300`). With the detail on, each car additionally carries
+four groups of door leaves plus two destination displays (a 512×96 canvas texture per line,
+`trams.cpp:430-453`). A tram never receives shadow (`trams.cpp` sets none) yet casts one
+(`trams.cpp:499`), so its shadow map work is not free either.
+
+**Why vehicles are a special case:** they move, so a static LOD baked at load is useless — but
+nothing stops the *renderer* from picking a level per frame, which is what trees already do
+(`props.cpp:396-402`). Traffic cars could keep a full model within ~40 m and a merged
+"one body + four wheels" model beyond; trams could drop door leaves and displays beyond ~200 m
+(they are unreadable at that range anyway) and loft the body at a coarser section count.
+
+### 2.2 Public transport scenery: stops, shelters, overhead line, boards
+
+`TransitScene` (`transit.h:43`) builds what is near the camera and drops it again — but its
+distances are much tighter than the rest of the game's, which is *good*, and its cost is
+concentrated in a few places:
+
+- **Stops** are built within `radius = 320 m` and one per frame (`transit.cpp:87-97`, budget 1).
+  Each stop is a shelter, bench, bin, sign, platform and its people — but they are **merged** into
+  one mesh per material by `mergeStatic` (`stopmodels.cpp:1424`), so a stop is a handful of draws,
+  not dozens. This part is already well done.
+- **Overhead line and masts** within `trackRadius = 420 m` (`transit.h:49`), also merged
+  (`transit.cpp:494`).
+- **Level crossings** within `REACH = 700 m` (`levelcrossings.cpp:19`).
+- **Departure boards** are the expensive item: each has its own canvas and texture, redrawn when
+  its rows change (`stopmodels.cpp:1787-1800`), and woken only within 130 m (big) / 80 m (small)
+  (`transit.cpp:105`). That gating is already right. But `departures()` is computed per board per
+  refresh, and `liveTrips()` is asked once per refresh for all of them (`transit.cpp:95-100`) —
+  worth checking that a screen full of boards does not re-run the timetable search per board.
+
+Nothing here needs LOD. What it needs is for the **whole transit group** to be distance-gated as a
+unit rather than built per place: at 320 m a stop's shelter is a few pixels, yet it is drawn at
+full detail with its waiting people.
+
+### 2.3 Pedestrians, cyclists, wildlife
+
+People are instanced per body part — thigh, shin, torso, arm, head, item — each an
+`InstancedMesh` with its own count and bounding sphere (`people.cpp:650-759`). That is good: one
+draw per part for the whole crowd, and the count is capped (`crowdTarget`, `game.cpp:1157`).
+
+But **every visible person is drawn at full joint detail regardless of distance**, and the crowd
+target scales with quality only, not with how far away the people are. A pedestrian 300 m away is
+still a torso, two arms, a head and an item. Cyclists and wildlife (`cyclist.cpp`, `animals.cpp`)
+are individual `Mesh`es with `castShadow = true`.
+
+### 2.4 Cranes, forklifts, airfield, roadworks
+
+These are built only where the player is (`crane.cpp`, `forkliftyard.cpp`, `roadworks.cpp:206`),
+dropped beyond `DROP = 820 m` (`roadworks.cpp:22`), and are mostly merged or instanced. Roadworks
+crowds are capped at 300 poses and drawn within `CROWD_NEAR = 420 m` (`roadworks.cpp:24,413`).
+This category is in reasonable shape; the only real cost is that a roadworks site is built at full
+detail at 600 m (`BUILD`, `roadworks.cpp:21`) and stays until 820 m.
+
+### 2.5 What is *not* a problem
+
+Worth recording so it does not get "optimized": the **player's own vehicle** (with the cockpit
+detail) is one vehicle and is drawn once; the **theory scenes** and **show scenes** are separate
+groups toggled as wholes; the **sky dome** is one sphere with `frustumCulled = false` and
+`renderOrder = -1000` (`sky.cpp:50-51`), i.e. drawn first and cheap; the **far terrain** is already
+chunked and stepped. The **HUD, maps and menus** are HTML, not GL.
+
 ---
 
 ## 3. What already works (so it is not on the list)
@@ -96,6 +176,41 @@ tiles in view add up to hundreds of thousands of triangles for a surface that co
 ---
 
 ## 4. The gaps, ranked by expected win
+
+### 0. Traffic cars: merge each car into fewer meshes (biggest single draw-call win)
+
+This is not a triangle problem, it is a **draw-call** problem, and it is the one place in the game
+where batching genuinely pays. A `CarExterior` is ~24 separate meshes (`car.cpp:308-420`): paint,
+trim, pillars, glass, 8 wheel meshes (4 × tyre+rim), 10 lamp boxes, grille, 2 mirror housings,
+2 plates, 4 lettering strips. Twenty cars on screen is ~480 draw calls.
+
+They cannot be instanced across cars (each has its own paint colour and plate texture), but each
+car can be **merged by material** the way `mergeStatic` already does for stops
+(`stopmodels.cpp:1424`): the opaque solids that share `paint` into one mesh, the lamps into one,
+the lettering into one. That takes a car from ~24 draws to ~6. Geometry is already shared
+(`SHELL_CACHE`, `car.cpp:253`), so only the index buffers change.
+
+Worth doing before any LOD work on vehicles: it is a pure win, changes no pixels, and it makes the
+per-pass counters (§5) tell a truer story.
+
+### 0b. Vehicle LOD — the one thing vehicles do not have
+
+Everything else in the game has distance-based detail; the vehicles do not. Traffic cars, buses,
+emergency vehicles, trams and trains are all drawn at full detail at any distance within their
+spawn radius (cars 330 m, `traffic.h:268`; trams `far = 900 m`, `rail.h:389`).
+
+Concretely:
+
+- **Traffic cars beyond ~40 m:** one merged body mesh + four wheels, no glass, no plates, no
+  lettering, no mirror housings. The glass and lettering are transparent/polygon-offset planes that
+  cost overdraw as well as draws.
+- **Trams beyond ~200 m:** drop the door leaves (four groups per car, `trams.cpp:515`) and the two
+  destination displays (a 512×96 texture each, `trams.cpp:430`) — both are unreadable at that range
+  — and loft the body with fewer sections along its length.
+- **People beyond ~60 m:** drop to a single merged "figure" mesh instead of six instanced parts.
+
+All three are the same pattern trees already use (`props.cpp:396-402`): one `LOD`-style switch per
+object, chosen per frame from the camera distance.
 
 ### A. LOD for the baked tile layers — biggest win, low risk
 
@@ -221,15 +336,21 @@ WebGL 2 has no `glMultiDrawElementsIndirect` and no GPU-driven culling. What it 
   and `drawRange`. Generating one big index buffer per (material, region) at tile load is the
   classic approach; the trade is memory and rebuild cost when a tile is masked
   (`tiles.cpp:120` `mask()` rewrites indices).
+- **Merging per object, not across objects:** the highest-value use of this is §0 — merging the
+  ~24 meshes of one traffic car into ~6 by material. It needs no new machinery: `mergeStatic`
+  (`stopmodels.cpp:1424`) already does exactly this for stops, and the car's materials are already
+  shared (`car.cpp:282`).
 - **Instancing where it is not used yet:** traffic cars share geometry already (comment at
-  `renderer.cpp:665`), but each car is its own `Mesh` with its own matrix. Making the traffic a
-  single `InstancedMesh` per vehicle type would turn N draw calls into 1 and let the GPU do the
-  transform. Same for the parked cars (already instanced per tile — `parked.cpp:126`), the signs
-  (`signs.cpp:583` instanced posts, but plates are individual meshes at `signs.cpp:671`), and the
-  people (`people.cpp:650` is instanced — good).
+  `renderer.cpp:665`), but each car is its own `Mesh` with its own matrix and its own paint colour,
+  so a single `InstancedMesh` across cars is *not* possible without per-instance colour (which
+  `InstancedMesh` does support — `instanceColor`, `renderer.cpp:735-742`). That would turn 20 cars
+  × 6 meshes into 6 draws total. Worth costing against the simpler per-car merge.
+- Parked cars are already instanced per tile (`parked.cpp:126`), sign posts are instanced but their
+  plates are not (`signs.cpp:583` vs `signs.cpp:671`), and people are instanced (`people.cpp:650`).
 
-Realistic expectation: draw calls are already ~71. Batching might take that to ~40. **The frame
-time will not move much.** Triangle count, passes and CPU walk will.
+Realistic expectation: tile draw calls are already low and batching them buys little; **the traffic
+is where the draws are**, and merging/instancing cars is the one batching change that will show up
+in a profile. Triangle count, passes and CPU walk remain the other levers.
 
 ### I. Resolution and antialiasing
 
@@ -272,13 +393,15 @@ The tooling exists; use it, or the numbers will be guesses.
 Suggested order of work, each step measured before the next:
 
 1. Per-pass counters + fixed benchmark scene (no behaviour change).
-2. Opaque front-to-back sort (§F) — measure; expect a small win, no risk.
-3. Grass distance cut (§E.1) — measure triangle drop; decide the number by looking at `shot.mjs`.
-4. Tile-layer LOD (§A) — the big one; build strides at load, verify with `shot.mjs` at 600/1200 m.
-5. Shadow caster distance cutoff + `autoUpdate` timer (§B.1-2).
-6. Mirror detail reduction (§C).
-7. Static-subtree matrix update skip (§D).
-8. Only then consider cascades (§B.3), instancing traffic (§H), WebGPU (§J).
+2. Merge each traffic car's meshes by material (§0) — pure draw-call win, no pixel change.
+3. Opaque front-to-back sort (§F) — measure; expect a small win, no risk.
+4. Grass distance cut (§E.1) — measure triangle drop; decide the number by looking at `shot.mjs`.
+5. Tile-layer LOD (§A) — the big one; build strides at load, verify with `shot.mjs` at 600/1200 m.
+6. Vehicle LOD: traffic cars, trams, people (§0b).
+7. Shadow caster distance cutoff + `autoUpdate` timer (§B.1-2).
+8. Mirror detail reduction (§C).
+9. Static-subtree matrix update skip (§D).
+10. Only then consider cascades (§B.3), instancing traffic across cars (§H), WebGPU (§J).
 
 ---
 
@@ -287,9 +410,18 @@ Suggested order of work, each step measured before the next:
 The engine is a competent three.js-style renderer: culling, instancing, LOD where it was written,
 VAO and uniform caching, sorted draws. It is not a modern one in three specific ways — **no
 occlusion culling, no cascades (though the shader for them is present and switched off), no depth
-prepass** — and it carries two structural costs that are entirely self-inflicted: **baked tile
-layers have no LOD**, and **mirrors re-render the whole scene**.
+prepass** — and it carries three structural costs that are largely self-inflicted:
 
-For 3.0.0 the highest return per unit of risk is: measure properly, cut grass distance, give the
-four baked layers the same treatment terrain already has, and stop the shadow pass from walking
-and redrawing more than its 120 m box needs. Everything else is refinement.
+1. **Baked tile layers have no LOD** — terrain and trees do, buildings and roads do not.
+2. **Vehicles have no LOD at all**, and a traffic car is ~24 separate draw calls.
+3. **Mirrors re-render the whole scene.**
+
+The scenery side of the game (stops, shelters, overhead line, roadworks, level crossings) is
+already in good shape: built near, dropped far, merged per material, boards gated by readability.
+The work is on the two things that are drawn *everywhere at once* — the tile layers and the
+vehicles.
+
+For 2.7.0 the highest return per unit of risk is: measure properly with per-pass counters, merge
+traffic cars by material, cut grass distance, give the four baked layers the treatment terrain
+already has, and stop the shadow pass from walking and redrawing more than its 120 m box needs.
+Everything else is refinement.
