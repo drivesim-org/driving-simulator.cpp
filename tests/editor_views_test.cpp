@@ -413,7 +413,7 @@ void roads() {
   // looking west: the other way, in the other lane
   const std::vector<ed::LaneRidePoint> back = ed::laneCourse(w, 50, 1, -east);
   CHECK(back.size() > 10 && back[5].x < back[0].x && std::abs(back[0].z + 1.375) < 0.3, "looking west: westwards, north of the middle (%.2f)", back.empty() ? 0.0 : back[0].z);
-  CHECK(ed::laneCourse(w, 50, 60, east).empty(), "no road within 40 m: no course");
+  CHECK(ed::laneCourse(w, 50, -60, east).empty(), "no road within 40 m: no course");
 }
 
 int main() {
