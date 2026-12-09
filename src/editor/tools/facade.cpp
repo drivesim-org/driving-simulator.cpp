@@ -9,7 +9,9 @@
 #include <utility>
 
 #include "editor/editor.h"
+#include "editor/tools/building_paint.h"
 #include "editor/tools/building_roof.h"
+#include "world/tilefmt.h"
 
 namespace fs::ed {
 
@@ -65,12 +67,21 @@ std::optional<WallView> wallView(const Editor& ed, size_t wall) {
   v.walls = n;
   const size_t j = (wall + 1) % n;
   v.length = std::hypot(s->p[j * 2] - s->p[wall * 2], s->p[j * 2 + 1] - s->p[wall * 2 + 1]);
-  v.height = s->h;
-  for (const auto& q : roofLine(s->p, s->roof, s->r, s->dir, wall)) v.top.push_back({q[0] * v.length, q[1]});
-  v.layout = wallLayout(*s, wall, v.length, s->h);
+  // (2.6.0: a kept building's wall from its own foot – on a slope its walls are of different heights)
+  v.height = wallHeight(*s, wall);
+  v.kept = s->keep;
+  v.measured = s->kept && wall < s->kept->measured.size() && s->kept->measured[wall];
+  // (a kept building's roof is the map's own: its line along the wall is not known here)
+  if (!s->keep)
+    for (const auto& q : roofLine(s->p, s->roof, s->r, s->dir, wall)) v.top.push_back({q[0] * v.length, q[1]});
   if (const auto it = s->fw.find(wall); it != s->fw.end()) v.facade = it->second;
   v.win = v.facade.win ? *v.facade.win : s->win ? *s->win : defaultWindows();
   v.colour = s->wc;
+  // (2.6.0: what each storey band is made of here, and the part beyond the wall's line)
+  for (size_t b = 0; b < BAND_COUNT; b++) {
+    v.look[b] = wallMaterialAt(*s, wall, 0, b);
+    v.lookBeyond[b] = wallMaterialAt(*s, wall, v.length + 1, b);
+  }
   // (a wall against another building has nothing: the building is made so – partyWalls)
   if (ed.host().tiles && ed.host().patches && ed.selected) {
     double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;
@@ -82,8 +93,19 @@ std::optional<WallView> wallView(const Editor& ed, size_t wall) {
     }
     std::vector<std::vector<double>> others = standingOutlines(*ed.host().tiles, *ed.host().patches, x0, z0, x1, z1, ed.selected->ref);
     std::erase_if(others, [&](const std::vector<double>& o) { return o == s->p; });
-    const std::vector<bool> party = partyWalls(s->p, others);
-    v.party = wall < party.size() && party[wall];
+    // (2.6.0: blank only where the neighbour stands – a kept building's walls are the map's as they are)
+    if (!s->keep) {
+      const std::map<size_t, std::vector<std::array<double, 2>>> against = wallsAgainst(s->p, others);
+      if (const auto it = against.find(wall); it != against.end()) {
+        v.against = it->second;
+        v.party = whollyAgainst(v.against, v.length);
+      }
+    }
+  }
+  {
+    BuildingSpec laid = *s;
+    if (!v.against.empty()) laid.against[wall] = v.against;
+    v.layout = wallLayout(laid, wall, v.length, v.height);
   }
   if (v.party) {
     const int storeys = v.layout.storeys;
@@ -178,12 +200,40 @@ bool tapWall(Editor& ed, size_t wall, const std::string& what, double u, double 
   } else if (what == "shop") {
     f.shops.push_back({u, 4.0, 2.6});
     kind = "shops";
+  } else if (what == "garage") {
+    // (2.6.0: a garage's door – a door two and a half metres wide, at the ground)
+    f.doors.push_back({u, 2.5, 2.1, 0.0});
+    kind = "doors";
+  } else if (what == "steps") {
+    // (2.6.0: one more step up to the door nearest the place – the wall's own, or the building's one door)
+    long best = -1;
+    double least = 1e300;
+    for (size_t i = 0; i < lay.w.doors.size() && i < lay.doorFrom.size(); i++) {
+      if (lay.doorFrom[i] == "balc") continue;
+      const double d = std::abs((lay.w.doors[i][0] + lay.w.doors[i][2]) / 2 - u);
+      if (d < least) {
+        least = d;
+        best = static_cast<long>(i);
+      }
+    }
+    if (best < 0) return false;
+    const auto [from, k] = fromOf(lay.doorFrom[static_cast<size_t>(best)]);
+    Json members = Json::makeObject();
+    if (k < 0) {
+      if (s->steps >= 6) return false;
+      members.set("steps", Json(s->steps + 1));
+    } else {
+      if (static_cast<size_t>(k) >= f.doors.size() || f.doors[static_cast<size_t>(k)][3] >= 6) return false;
+      f.doors[static_cast<size_t>(k)][3] += 1;
+    }
+    return commit(ed, *s, wall, f, std::move(members));
   } else {
     return false;
   }
   // (only what fits there: kept on the wall, on nothing else that is placed)
   BuildingSpec trial = *s;
   trial.fw[wall] = f;
+  if (!view->against.empty()) trial.against[wall] = view->against;
   const size_t last = kind == "one" ? f.one.size() - 1 : kind == "doors" ? f.doors.size() - 1 : kind == "balc" ? f.balc.size() - 1 : f.shops.size() - 1;
   if (!laidOut(wallLayout(trial, wall, L, H), kind, last)) return false;
   return commit(ed, *s, wall, f, Json::makeObject());
@@ -259,6 +309,125 @@ bool clearWall(Editor& ed, size_t wall) {
   if (here(s->shop)) members.set("shop", Json());
   if (members.object.empty() && !s->fw.count(wall)) return false;
   return commit(ed, *s, wall, WallFacade{}, std::move(members));
+}
+
+// --- 2.6.0: what a wall is made of ---
+
+namespace {
+
+/** the part of a wall's facade a name means (null: no such part) */
+WallMaterial* partOf(WallFacade& f, const std::string& part) {
+  if (part == "wall") return &f.mat;
+  if (part == "beyond") return &f.beyond;
+  for (size_t b = 0; b < BAND_COUNT; b++)
+    if (part == wallBandName(b)) return &f.band[b];
+  return nullptr;
+}
+
+}  // namespace
+
+WallMaterial wallPart(const WallFacade& f, const std::string& part) {
+  WallFacade copy = f;
+  const WallMaterial* m = partOf(copy, part);
+  return m ? *m : WallMaterial{};
+}
+
+bool paintWall(Editor& ed, size_t wall, const std::string& part, const WallMaterial& with) {
+  return changeWall(ed, wall, [&](WallFacade& f, const BuildingSpec&) {
+    WallMaterial* m = partOf(f, part);
+    // (the part beyond a line: only where the wall has one)
+    if (!m || (part == "beyond" && f.split < 0)) return false;
+    WallMaterial next = *m;
+    if (with.st >= 0) next.st = with.st;
+    if (!with.wc.empty()) next.wc = with.wc;
+    if (!with.wt.empty()) next.wt = with.wt;
+    if (next == *m) return false;
+    *m = next;
+    return true;
+  });
+}
+
+bool clearWallPaint(Editor& ed, size_t wall, const std::string& part) {
+  return changeWall(ed, wall, [&](WallFacade& f, const BuildingSpec&) {
+    if (part.empty()) {
+      if (!f.painted() && f.split < 0) return false;
+      f.mat = WallMaterial{};
+      f.beyond = WallMaterial{};
+      for (WallMaterial& b : f.band) b = WallMaterial{};
+      f.split = -1;
+      return true;
+    }
+    WallMaterial* m = partOf(f, part);
+    if (!m || m->empty()) return false;
+    *m = WallMaterial{};
+    return true;
+  });
+}
+
+bool splitWall(Editor& ed, size_t wall, double u) {
+  const std::optional<WallView> view = wallView(ed, wall);
+  if (!view) return false;
+  const double L = view->length;
+  return changeWall(ed, wall, [&](WallFacade& f, const BuildingSpec& s) {
+    if (u < 0) {
+      if (f.split < 0) return false;
+      f.split = -1;
+      f.beyond = WallMaterial{};
+      return true;
+    }
+    if (L < 1.0) return false;
+    const double at = std::round(std::clamp(u, 0.5, L - 0.5) * 100) / 100;
+    if (std::abs(at - f.split) < 1e-9) return false;
+    f.split = at;
+    // (a line alone says nothing: the part beyond it starts as facing brick – or as plain render on a brick wall –
+    // so that it is seen at once; any other material is chosen after)
+    if (f.beyond.empty()) f.beyond.st = wallMaterialAt(s, wall, 0, BAND_COUNT).st == BS_WALL_BRICK ? BS_WALL_HOUSE : BS_WALL_BRICK;
+    return true;
+  });
+}
+
+bool setPlinth(Editor& ed, size_t wall, double h) {
+  return changeWall(ed, wall, [&](WallFacade& f, const BuildingSpec&) {
+    const double v = std::round(std::clamp(h, 0.1, 2.0) * 100) / 100;
+    if (std::abs(v - f.plinth) < 1e-9 || f.band[BAND_PLINTH].empty()) return false;
+    f.plinth = v;
+    return true;
+  });
+}
+
+bool paintAllWalls(Editor& ed, size_t wall) {
+  const std::optional<BuildingSpec> s = buildingNow(ed);
+  if (!s || wall >= s->p.size() / 2) return false;
+  const size_t n = s->p.size() / 2;
+  WallFacade from;
+  if (const auto it = s->fw.find(wall); it != s->fw.end()) from = it->second;
+  const size_t j = (wall + 1) % n;
+  const double fromL = std::hypot(s->p[j * 2] - s->p[wall * 2], s->p[j * 2 + 1] - s->p[wall * 2 + 1]);
+  std::map<size_t, WallFacade> fw = s->fw;
+  bool any = false;
+  for (size_t w = 0; w < n; w++) {
+    if (w == wall) continue;
+    WallFacade f;
+    if (const auto it = fw.find(w); it != fw.end()) f = it->second;
+    WallFacade next = f;
+    next.mat = from.mat;
+    next.band = from.band;
+    next.plinth = from.plinth;
+    next.beyond = from.beyond;
+    // (its line at the same share of each wall's length)
+    const size_t k = (w + 1) % n;
+    const double L = std::hypot(s->p[k * 2] - s->p[w * 2], s->p[k * 2 + 1] - s->p[w * 2 + 1]);
+    next.split = from.split >= 0 && fromL > 0.1 && L >= 1.0 ? std::round(std::clamp(from.split / fromL * L, 0.5, L - 0.5) * 100) / 100 : -1;
+    if (next.split < 0) next.beyond = WallMaterial{};
+    if (next.mat == f.mat && next.band == f.band && next.beyond == f.beyond && std::abs(next.split - f.split) < 1e-9 && std::abs(next.plinth - f.plinth) < 1e-9) continue;
+    any = true;
+    if (next.empty()) fw.erase(w);
+    else fw[w] = next;
+  }
+  if (!any) return false;
+  Json members = Json::makeObject();
+  members.set("fw", fwMember(fw));
+  return changeBuilding(ed, members, "ed.b26.stepPaint");
 }
 
 }  // namespace fs::ed

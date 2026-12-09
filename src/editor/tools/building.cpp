@@ -1530,7 +1530,7 @@ bool keepBuilding(Editor& ed) {
   }
   if (o.v.object.empty()) return false;
   Step step;
-  step.label = "ed.step.keep";
+  step.label = "ed.b26.stepKeep";
   step.what = ed.selected->label;
   step.ops = {o};
   const patch::Ref ref = ed.selected->ref;
@@ -1557,7 +1557,7 @@ bool rowOfHouses(Editor& ed, size_t wall, int count) {
   const double width = hi - lo;
   if (width < 2) return false;
   Step step;
-  step.label = "ed.step.row";
+  step.label = "ed.b26.stepRow";
   // (each house the selected one's whole record – its walls' own facades and materials with it – as a new building;
   // not kept: a new one is made by the map's mesher)
   BuildingSpec copy = s->spec;

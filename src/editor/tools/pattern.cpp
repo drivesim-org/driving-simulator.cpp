@@ -110,6 +110,9 @@ bool buildingSpecOf(const Editor& ed, const Thing& t, BuildingSpec& spec, bool& 
       remade = true;
     }
   if (!remade) spec = measureBuilding(tile, static_cast<size_t>(ring));
+  // --- 2.6 lane b --- (a building of the map changed for the first time stays the map's own: building_keep.h)
+  if (!remade) spec.keep = true;
+  // --- 2.6 lane b: end ---
   return true;
 }
 
@@ -391,11 +394,18 @@ int copyFacade(Editor& ed, const Thing& from, const std::vector<Thing>& to) {
         for (auto& q : g.doors) q[0] *= k;
         for (auto& q : g.balc) q[0] *= k;
         for (auto& q : g.shops) q[0] *= k;
+        // --- 2.6 lane b --- (the wall's materials come along whole; its line at the same share of the length)
+        if (g.split >= 0) g.split *= k;
+        // --- 2.6 lane b: end ---
         next.fw[wall] = std::move(g);
       }
     }
     // (a door or a balcony needs windows beside it: the rule of the facade, or the usual one)
-    if (!next.win && (next.door || next.balc || next.shop || !next.fw.empty())) next.win = defaultWindows();
+    // --- 2.6 lane b --- (walls that are only painted need none; a kept building's walls have the map's windows)
+    bool laid = false;
+    for (const auto& w : next.fw) laid = laid || w.second.detailed();
+    if (!next.win && !next.keep && (next.door || next.balc || next.shop || laid)) next.win = defaultWindows();
+    // --- 2.6 lane b: end ---
     const Json now = specRecord(spec), after = specRecord(next);
     patch::Op o;
     o.op = "set";
