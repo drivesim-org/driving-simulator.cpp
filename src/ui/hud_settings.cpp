@@ -227,7 +227,7 @@ void Hud::showSettings(std::function<void()> back) {
 #ifdef __EMSCRIPTEN__
   // --- 2.6 lane perf (part C, docs/PERF-RESEARCH.md §I): smooth edges – the browser's multisampling, which costs with
   //     every pixel; it is the page's from its start, so it counts from the next start (natively the picture has none) ---
-  select(t("antialias"), s.antialias ? "on" : "off", {{"on", t("antialiasOn")}, {"off", t("antialiasOff")}}, [sp](const std::string& v) { sp->antialias = v == "on"; });
+  select(t("perf.antialias"), s.antialias ? "on" : "off", {{"on", t("perf.antialiasOn")}, {"off", t("perf.antialiasOff")}}, [sp](const std::string& v) { sp->antialias = v == "on"; });
   // --- lane perf: end ---
 #endif
   {
