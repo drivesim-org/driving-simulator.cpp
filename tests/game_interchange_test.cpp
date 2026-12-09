@@ -112,17 +112,20 @@ int main() {
         if (e.cls == MOTORWAY && (e.lanesF == 0) != (e.lanesB == 0)) ways.push_back(&e);
       });
       std::sort(ways.begin(), ways.end(), [&](const Edge* a, const Edge* b) { return std::hypot(a->pl.pts[0] - cx, a->pl.pts[2] - cz) < std::hypot(b->pl.pts[0] - cx, b->pl.pts[2] - cz); });
-      int tried = 0;
+      int tried = 0, room = 0, none = 0, taken = 0;
       for (const Edge* e : ways) {
         for (const ed::Crossed& c : ed::crossingsAlong(world, *e)) {
           PolySample at;
           samplePolyline(e->pl, c.along, at);
           ed::InterchangePlan p = ed::planInterchange(world, at.x, at.z, 40);
           tried++;
+          room += p.why == "room" ? 1 : 0;
+          none += p.why == "crossing" ? 1 : 0;
           // (a crossing without an interchange of its own: no slip roads within 450 m)
           bool links = false;
           if (p.ok)
             world.edgesInBox(p.x - 450, p.z - 450, p.x + 450, p.z + 450, [&](Edge& l) { links = links || l.cls == MOTORWAY_LINK; });
+          taken += p.ok && links ? 1 : 0;
           if (p.ok && !links) {
             plan = p;
             carriageway = e;
@@ -131,7 +134,7 @@ int main() {
         }
         if (plan) break;
       }
-      std::printf("near (%.0f, %.0f): %zu carriageways, %d crossings tried%s\n", cx, cz, ways.size(), tried, plan ? " – one found" : "");
+      std::printf("near (%.0f, %.0f): %zu carriageways, %d crossings tried (%d no room, %d no second carriageway, %d with slip roads already)%s\n", cx, cz, ways.size(), tried, room, none, taken, plan ? " – one found" : "");
     };
     search(px, pz, 2500);
     if (!plan && game.netIndex) {

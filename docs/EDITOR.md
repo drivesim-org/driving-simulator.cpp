@@ -1907,8 +1907,8 @@ tests `newroad_test`, `game_newroads_test` – real map).**
 crossing, has **"Interchange here (diamond)"** in its sheet (`planInterchange`): the crossing nearest the tap of a
 carriageway (one-way, class motorway) with a road (trunk … residential), and the other carriageway's crossing of
 the same road beside it (opposite way, within 90 m).  On each side a line is drawn as a slip road (`slipRoadRecord`,
-`roadLine` "join"): from the carriageway 260 m before the crossing (320, 400 where that lies on a bridge or beyond its
-end), a curve out to the road crossed 45 m beside the carriageway (60 … 150 m where the road is a bridge there), and on
+`roadLine` "join"): from the carriageway 260 m before the crossing, measured along it over the carriageways that go on from its
+junctions (320, 400 where that lies on a bridge or beyond its end), a curve out to the road crossed 45 m beside the carriageway (60 … 150 m where the road is a bridge there), and on
 from that point back onto the carriageway as far after the crossing – cut at both ends (the applier's roles: a diverge
 and a merge where who comes on the slip road gives way) and in the middle, where the two slip roads meet the road
 crossed at a junction of four roads (its control the applier's: who comes off the slip roads gives way).  Both sides

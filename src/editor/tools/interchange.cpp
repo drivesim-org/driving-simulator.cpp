@@ -56,6 +56,52 @@ std::optional<std::array<double, 2>> roadPoint(const World& w, double x, double 
   return out;
 }
 
+/** a place along a carriageway: where, and the way it is driven there */
+struct Along {
+  double x = 0, z = 0, tx = 0, tz = 0;
+};
+
+/**
+ * `dist` m along a carriageway from station `s` of `e` – the way it is driven (`ahead`) or back against it – over the
+ * carriageways that go on from its junctions; none where it ends or runs onto a bridge or into a tunnel there.
+ */
+std::optional<Along> alongWay(const Edge& start, double s, bool ahead, double dist) {
+  const Edge* e = &start;
+  for (int hops = 0; hops < 40 && e; hops++) {
+    const int k = (e->lanesF > 0 ? 1 : -1) * (ahead ? 1 : -1);
+    const double target = s + k * dist;
+    if (target >= 0 && target <= e->len) {
+      if (e->flags & (EF_BRIDGE | EF_TUNNEL)) return std::nullopt;
+      if (target < 6 || target > e->len - 6) {
+        // (too near a junction to cut there: a little further)
+        dist += 8;
+        continue;
+      }
+      PolySample p;
+      samplePolyline(e->pl, target, p);
+      const std::array<double, 2> t = travel(*e, target);
+      return Along{p.x, p.z, t[0], t[1]};
+    }
+    dist -= k > 0 ? e->len - s : s;
+    const Node* n = k > 0 ? e->b : e->a;
+    const Edge* next = nullptr;
+    if (n)
+      for (const Arm* arm : n->arms) {
+        const Edge* c = arm->edge;
+        if (!c || c == e || !isCarriageway(*c)) continue;
+        const bool fwd = c->lanesF > 0;
+        // (ahead: one that is driven away from the junction; back: one driven towards it)
+        const bool fits = ahead ? (fwd ? c->a == n : c->b == n) : (fwd ? c->b == n : c->a == n);
+        if (fits) next = c;
+      }
+    if (!next) return std::nullopt;
+    e = next;
+    const int kn = (e->lanesF > 0 ? 1 : -1) * (ahead ? 1 : -1);
+    s = kn > 0 ? 0 : e->len;
+  }
+  return std::nullopt;
+}
+
 /** a cubic curve from p0 to p3, a point every `step` m or so (p0 first, p3 last) */
 std::vector<double> curve(std::array<double, 2> p0, std::array<double, 2> p1, std::array<double, 2> p2, std::array<double, 2> p3, double step) {
   const double len = std::hypot(p1[0] - p0[0], p1[1] - p0[1]) + std::hypot(p2[0] - p1[0], p2[1] - p1[1]) + std::hypot(p3[0] - p2[0], p3[1] - p2[1]);
@@ -142,19 +188,17 @@ InterchangePlan planInterchange(const World& w, double x, double z, double reach
     std::optional<std::array<double, 2>> e;
     for (const double d : INTERCHANGE_BESIDE) {
       if (d < side->m->width / 2 + 25) continue;
-      e = roadPoint(w, side->x + ux * d, side->z + uz * d, 4, groundRoad);
+      e = roadPoint(w, side->x + ux * d, side->z + uz * d, 8, groundRoad);
       if (e) break;
     }
-    // where the slip roads leave and join the carriageway: on a stretch of it on the ground, driven the same way
-    const auto groundWay = [tx, tz](const Edge& c) {
-      if (!isCarriageway(c) || (c.flags & (EF_BRIDGE | EF_TUNNEL))) return false;
-      const std::array<double, 2> ct = travel(c, c.len / 2);
-      return ct[0] * tx + ct[1] * tz > 0.7;
-    };
-    std::optional<std::array<double, 2>> off, on;
+    // where the slip roads leave and join the carriageway: along it (it may curve) before and after the crossing, on a
+    // stretch of it on the ground – and the way it is driven there
+    PolyProjection pm;
+    projectOnPolyline(side->m->pl, side->x, side->z, pm);
+    std::optional<Along> off, on;
     for (const double l : INTERCHANGE_ALONG) {
-      off = roadPoint(w, side->x - tx * l, side->z - tz * l, 3, groundWay);
-      on = roadPoint(w, side->x + tx * l, side->z + tz * l, 3, groundWay);
+      off = alongWay(*side->m, pm.s, false, l);
+      on = alongWay(*side->m, pm.s, true, l);
       if (off && on) break;
     }
     if (!e || !off || !on) {
@@ -162,10 +206,21 @@ InterchangePlan planInterchange(const World& w, double x, double z, double reach
       return plan;
     }
     // off: from the carriageway, out to the side, onto the road crossed – then from there back onto the carriageway
-    const double lOff = std::hypot((*e)[0] - (*off)[0], (*e)[1] - (*off)[1]);
-    const double lOn = std::hypot((*on)[0] - (*e)[0], (*on)[1] - (*e)[1]);
-    const std::vector<double> a = curve(*off, {(*off)[0] + tx * lOff * 0.45 + vx * 4, (*off)[1] + tz * lOff * 0.45 + vz * 4}, {(*e)[0] - tx * lOff * 0.3, (*e)[1] - tz * lOff * 0.3}, *e, 10);
-    const std::vector<double> b = curve(*e, {(*e)[0] + tx * lOn * 0.3, (*e)[1] + tz * lOn * 0.3}, {(*on)[0] - tx * lOn * 0.45 + vx * 4, (*on)[1] - tz * lOn * 0.45 + vz * 4}, *on, 10);
+    const std::array<double, 2> pOff{off->x, off->z}, pOn{on->x, on->z};
+    const double lOff = std::hypot((*e)[0] - off->x, (*e)[1] - off->z);
+    const double lOn = std::hypot(on->x - (*e)[0], on->z - (*e)[1]);
+    // (outwards at each end: to the side of the carriageway away from the motorway's middle)
+    const auto outward = [&](const Along& a) {
+      double nx = a.tz, nz = -a.tx;
+      if (nx * vx + nz * vz < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      return std::array<double, 2>{nx, nz};
+    };
+    const std::array<double, 2> oOff = outward(*off), oOn = outward(*on);
+    const std::vector<double> a = curve(pOff, {off->x + off->tx * lOff * 0.45 + oOff[0] * 4, off->z + off->tz * lOff * 0.45 + oOff[1] * 4}, {(*e)[0] - tx * lOff * 0.3, (*e)[1] - tz * lOff * 0.3}, *e, 10);
+    const std::vector<double> b = curve(*e, {(*e)[0] + tx * lOn * 0.3, (*e)[1] + tz * lOn * 0.3}, {on->x - on->tx * lOn * 0.45 + oOn[0] * 4, on->z - on->tz * lOn * 0.45 + oOn[1] * 4}, pOn, 10);
     // (the point on the road crossed itself is left out: the line crosses it there, and is joined to it)
     std::vector<double> line(a.begin(), a.end() - 2);
     line.insert(line.end(), b.begin() + 2, b.end());
