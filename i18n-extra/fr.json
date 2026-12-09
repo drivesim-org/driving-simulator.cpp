@@ -361,5 +361,9 @@
   "open.garage": "Ouvrir la porte du garage",
   "open.garageShut": "Fermer la porte du garage",
   "open.thing": "Ouvrir",
-  "open.thingShut": "Fermer"
+  "open.thingShut": "Fermer",
+  "news.next_roads.intro": "Cette version apporte davantage pour les routes dans l'éditeur. Nouveautés :",
+  "news.next_roads.roundabout": "Giratoires à deux voies et à îlots séparateurs : chaque route se divise en entrée et sortie avant l'anneau, avec un îlot de gazon et le panneau 222 entre les deux. La circulation emprunte les deux voies, et « Supprimer le giratoire » enlève aussi les îlots.",
+  "news.next_roads.buses": "Les lignes de bus que vous tracez sont intégrées aux parties de carte : la ligne, son trajet sur les routes et les bus de son horaire sont dans la partie, même sans le correctif.",
+  "news.next_roads.rules": "Deux nouvelles règles du monde : le rayon des bordures aux carrefours (angles plus arrondis ou plus serrés, les extrémités des routes suivent) et les arbres en lisière (éclaircis ou densifiés de jeunes arbres). Dans une zone, les deux sont intégrées."
 }

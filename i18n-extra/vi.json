@@ -361,5 +361,9 @@
   "open.garage": "Mở cửa nhà để xe",
   "open.garageShut": "Đóng cửa nhà để xe",
   "open.thing": "Mở",
-  "open.thingShut": "Đóng"
+  "open.thingShut": "Đóng",
+  "news.next_roads.intro": "Bản phát hành này bổ sung thêm cho đường trong trình chỉnh sửa. Mới:",
+  "news.next_roads.roundabout": "Vòng xuyến hai làn và có đảo phân làn: mỗi đường tách thành lối vào và lối ra trước vòng xuyến, giữa chúng là đảo cỏ có biển 222. Xe chạy trên cả hai làn, và \"Bỏ vòng xuyến\" cũng bỏ luôn các đảo.",
+  "news.next_roads.buses": "Các tuyến xe buýt bạn vẽ được đưa vào các phần bản đồ: tuyến, đường đi trên các con đường và các chuyến xe theo lịch đều có trong phần đó, kể cả khi không có bản vá.",
+  "news.next_roads.rules": "Hai quy tắc thế giới mới: bán kính bó vỉa tại nút giao (góc tròn hơn hoặc gắt hơn, đầu đường điều chỉnh theo) và cây ở bìa rừng (tỉa thưa hoặc trồng thêm cây non). Trong một khu vực, cả hai đều được đưa vào phần bản đồ."
 }

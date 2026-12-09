@@ -2067,8 +2067,27 @@ edits all at once). The road tool has four views of the same data:
   and takes the posts with 215 round it away, one step; refused with a reason when the ring does not close in the
   loaded part or reaches into another piece; `editor_roundabout26_test`), ~~a central island of its own (the ground shows
   inside the ring)~~ (2.6.0, lane n: made with the ring – an area of grass half a metre inside its inner edge,
-  `area {cover: grass}` – and taken away with it), splitter islands, more than one lane on the
-  ring.
+  `area {cover: grass}` – and taken away with it), ~~splitter islands, more than one lane on the
+  ring~~ (2.6.x, roads – below).
+
+  **As built (2.6.x, roads – a ring of two lanes, splitter islands;** `Editor::makeRoundabout(lanes, splitters)` in
+  `src/editor/tools/turns_edit.cpp`, the choices in `src/ui/editor/junction.cpp`; test `editor_roads26x_test`**).**
+  Under the control's row of a junction that is no roundabout the sheet asks how the ring is made: **One lane / Two
+  lanes** and **Splitter islands** (44 px choices; the defaults are 2.4.0's ring).  *Two lanes:* the ring's roads are
+  8 m wide with two lanes of 4 m (`lf` 2), its radius at least 14 m (wider for wide roads); the lane graph, the traffic,
+  the autopilot and the rule monitor take the two lanes as on any one-way road of two lanes (the test sees cars on
+  both).  *Splitter islands:* each road coming in that is driven both ways and long enough ends at a **fork** 16 m
+  out from the ring's outer edge (`split`, the inner part `del`); from the fork two one-way halves of 3.5 m (the road's
+  class and name, a pavement on the outer side where the road had one) meet the ring at junctions of their own
+  3.25 m either side of the road's line – the way in on the right of who comes in, the way out on the left, the exit
+  before the entry going round; the ring's roads run between all those junctions (the ring makes the junctions it
+  needs: `add edge` with an end of its own).  Between the halves an island of grass (`area {cover: grass}`, clear of
+  both halves and the ring's outer edge – the test checks no corner lies on a carriageway) with **222** (keep right)
+  at its nose; the 205/215 post stands on the right of the way in.  A road too short for its fork gets no island (the
+  ring cuts it as before).  **Take the roundabout away** finds the forks too (a junction of three roads whose two
+  one-way roads both meet the ring) and welds them into the middle with the ring – the halves go as the ring's roads
+  do, the islands and the 222 posts with the ring's island and posts; undo / redo as one step.  The bake takes it as
+  roads, areas and signs (`bake.cpp:notBaked(netKind)`).
 
   As built (2.4.0, lane e – `src/editor/tools/{along_edit,roadline,roadline_edit}.cpp`, `roadline.h`, additions to
   `section.cpp`, `junction{,_edit}.cpp`, `src/ui/editor/{roadnet,junction,shell}.cpp`, `src/worldgen/roadmesh.cpp`,
@@ -2123,7 +2142,7 @@ edits all at once). The road tool has four views of the same data:
   limit changes (a stretch's limit is "Applies to: a stretch" of the section strip, or "Cut here" and the limit),
   parking bays (R4's parking fields); a crossing's island and a signalled crossing (the islands are R1's `islands`
   – below –, a crossing's lights are S4's controller); a roundabout taken back to one junction other than by undo,
-  its central and splitter islands, more lanes on the ring.  **Frontage** (`roadside.ts`'s hedge, fence, wall or
+  ~~its central and splitter islands, more lanes on the ring~~ (2.6.0 lane n; 2.6.x roads – above).  **Frontage** (`roadside.ts`'s hedge, fence, wall or
   lawn behind the pavement, the verge's young trees): its members (`ft`, `fh`, `fo`, `vt`) are the road's own, and
   its gaps could mostly be found without OpenStreetMap (buildings from the tiles' rings, other roads from the world;
   not the paved yards OpenStreetMap maps as areas) – but what the map's build made of it is not only triangles:
@@ -3187,10 +3206,26 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     not); people on foot and the junction's physics take a pavement's height as `KERB_H`; picture rules over a whole
     town remesh every road of them in loaded tiles in one picture (RoadRegen meshes all it holds each time; the
     rest waits for its tiles, but what RoadRegen holds only grows while the editor is open – the sheet warns, a bake is
-    the answer); the rest of the list above (~~lane widths~~, kerb radius, ~~sign heights~~, wood edges, ~~traffic by
-    class~~) is not built – kerb radius: the corners' radii are the junction's record (`fr`) and its cuts follow them,
-    worked out on the world, not on a chunk's records where the rules apply; wood edges: the map's trees are baked
-    into the tiles by the build, which has no wood edge the game could thin.
+    the answer); the rest of the list above (~~lane widths~~, ~~kerb radius~~, ~~sign heights~~, ~~wood edges~~,
+    ~~traffic by class~~) – kerb radius and wood edges: 2.6.x, roads (below).
+  - **As built (2.6.x, roads)** (tests `editor_rules26x_test`, `bake_roads26x_realmap_test`): **`gen.kerbR`** "Kerb
+    radius at junctions" (1 … 25 m by 0.5; usual: the build's radius by the lesser road – 8 m at main roads, 5.5 m at
+    secondary, 3.5 / 3 m in side streets): at a junction of three roads or more (not a ring) each corner whose lesser
+    road the rule's scope holds for is made as round as it says, as far as the roads leave room – worked out on the
+    chunk's records as `NetEdit::cutsOf` does (a small world of the junction and its roads, `cutsWithRadii` – the
+    build's corner solver with the wanted radii): the record's `fr` and the roads' cuts `ca` / `cb`; a corner of roads
+    the rule does not hold for, and both corners beside a mouth over a continuous pavement (`mk`), keep the record's.
+    The roads' records as read go into `netBase` (meshed anew, the junction with them), the cuts are told to the
+    copies of the roads in the chunks of their other ends (`TaperSeen`, as the taper).  The sheet counts the corners'
+    roads it changes.  **`gen.woodEdge`** "Trees at wood edges" (0 … 200 %, usual 100 %): the trees of a tile's list
+    that stand in the cover class forest with ground of another class within 15 m (`atWoodEdge`, the tile's own cover
+    raster as its file has it) – below 100 % a tree stays by a fixed draw of its place (thinned), above it some get a
+    younger neighbour 3 … 5 m away on forest or open ground (`relayWoodEdges`, id −1: not editable one by one); a wood
+    edge counts as out of town and of no road class (a scope of classes holds for no wood).  Live: a rule step reads
+    every loaded tile's lists anew; the sheet says it changes no road.  **Baked** inside an area (`notBaked`: the rule
+    of an area is applied by the bake – the junctions' records into the chunks, the roads meshed anew, the trees into
+    the tiles' lists – and not left over); a rule over the whole map stays an overlay, since a bake writes only the
+    pieces it loads.
   - **As built (2.6.0, lane x, second pass)** (test `editor_rules26b_test`): **`gen.laneW`** "Lane width" (2 … 5 m by
     5 cm; usual: the class's `CLASS_LANE_WIDTH`) – a road whose lanes have the usual width gets the rule's, its
     carriageway as much wider or narrower (`lw`, `w`), meshed anew like a road changed by hand; **`traffic`** "Traffic

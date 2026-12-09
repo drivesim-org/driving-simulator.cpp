@@ -2808,5 +2808,9 @@
 "open.garage":"Deschide ușa garajului",
 "open.garageShut":"Închide ușa garajului",
 "open.thing":"Deschide",
-"open.thingShut":"Închide"
+"open.thingShut":"Închide",
+"news.next_roads.intro":"Această versiune aduce mai mult pentru drumuri în editor. Nou:",
+"news.next_roads.roundabout":"Sensuri giratorii cu două benzi și cu insule separatoare: fiecare drum se desparte înaintea inelului în intrare și ieșire, cu o insulă de iarbă și indicatorul 222 între ele. Traficul circulă pe ambele benzi, iar „Elimină sensul giratoriu” ia și insulele.",
+"news.next_roads.buses":"Liniile de autobuz pe care le desenați sunt integrate în părțile hărții: linia, traseul ei pe drumuri și autobuzele din orarul ei sunt în parte, chiar și fără patch.",
+"news.next_roads.rules":"Două reguli noi ale lumii: raza bordurii la intersecții (colțuri mai rotunde sau mai strânse, capetele drumurilor urmează) și copacii de la marginea pădurii (rărite sau îndesite cu copaci tineri). Într-o zonă, ambele sunt integrate."
 }
