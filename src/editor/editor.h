@@ -154,6 +154,36 @@ class Editor {
   void maskBakedTiles();
   // --- end lane B ---
 
+  // --- 2.6 lane p: placing in 3D (docs/EDITOR.md 5.9; editor/tools/{attach,assist,group}.h, asset_place.cpp) ---
+  /**
+   * Assisted placing (editor/tools/assist.h sets it; null: a thing stands where it is put): asked by `add`, `moveTo`
+   * and `duplicate` with the record the thing will have (its place in it: x, z, and dy if any) and, for a thing that
+   * is there already, its ref (so that it is not in its own way).  It may change x, z and dy of the record – the
+   * nearest place that keeps the clearances.  False: no place near – the thing is not put (the step is not made).
+   */
+  std::function<bool(const std::string& kind, Json& record, const patch::Ref& self)> placeAssist;
+  /**
+   * What follows the things a step changes (editor/tools/attach.h sets it: the things fixed to a building that is
+   * moved, turned or resized go with it; null: nothing): called by `commit` after the step is in force, with the
+   * step's operations – it returns the operations to add to that very step (empty: none), put in force at once.
+   */
+  std::function<std::vector<patch::Op>(const std::vector<patch::Op>& ops)> followers;
+  /**
+   * State a tool keeps with the editor, by the tool's name ("assist", "position.clip", "group", lanes g / t / b:
+   * "<lane>.<name>") – so that a new tool needs no member here (this header is included nearly everywhere).
+   */
+  std::unordered_map<std::string, Json> toolState;
+  /**
+   * A place in 3D for the selected thing: the members of `v` – x, z, yaw (a sign, an object, a parked car; a tree x, z)
+   * and, an object's only, dy, pitch, roll, s, sx, sy, sz, on, g (null: the member goes) – set in one step; `y` (the
+   * ground there) follows a move, and a move into another tile is written as del + add.  `assist` false: where it
+   * says, whatever stands there.  False: nothing changes.  (Several things together: editor/tools/group.h.)
+   */
+  bool place(const Json& v, const std::string& label = "ed.step.place", bool assist = false);
+  /** A new thing as `add`, at a height above the ground and with any of the members above. */
+  bool addAt(const std::string& kind, double x, double z, Json v, bool assist);
+  // --- 2.6 lane p: end ---
+
   bool undo();
   bool redo();
 
