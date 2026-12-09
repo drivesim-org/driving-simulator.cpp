@@ -812,6 +812,13 @@ void Shell::pointerMove(dom::Event& e) {
       const double after = std::hypot(e.clientX - other->x, e.clientY - other->y);
       if (before > 1 && after > 1) view.zoom(before / after);
       view.pan(dx / 2, dy / 2);
+      // (2.5, lane d – G5: and twisted, the picture turns with them – the place looked at stays)
+      if (before > 20 && after > 20) {
+        double turn = std::atan2(e.clientY - other->y, e.clientX - other->x) - std::atan2(d.y - other->y, d.x - other->x);
+        while (turn > PI) turn -= 2 * PI;
+        while (turn < -PI) turn += 2 * PI;
+        if (std::abs(turn) < 0.5) view.turn(turn);
+      }
     }
   }
   d.x = e.clientX;

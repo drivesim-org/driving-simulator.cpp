@@ -53,6 +53,8 @@ const Drawing DRAWINGS[] = {
     {"duplicate", "<rect x='9' y='9' width='11' height='11' rx='2'/><path d='M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1'/>"},
     {"delete", "<path d='M4 7h16'/><path d='M9 7V4h6v3'/><path d='M6 7l1 13h10l1-13'/><path d='M10 11v6M14 11v6'/>"},
     {"download", "<path d='M12 4v11'/><path d='M7 11l5 5 5-5'/><path d='M5 20h14'/>"},
+    // (2.5, G5: three dots joined – the usual sign of "share")
+    {"share", "<circle cx='18' cy='5' r='2.5'/><circle cx='6' cy='12' r='2.5'/><circle cx='18' cy='19' r='2.5'/><path d='M8.2 10.8l7.6-4.4'/><path d='M8.2 13.2l7.6 4.4'/>"},
     {"upload", "<path d='M12 16V5'/><path d='M7 9l5-5 5 5'/><path d='M5 20h14'/>"},
     {"import", "<path d='M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5'/><path d='M12 3v12'/><path d='M8 11l4 4 4-4'/>"},
     {"edit", "<path d='M4 20h4L19 9l-4-4L4 16v4z'/><path d='M13 7l4 4'/>"},

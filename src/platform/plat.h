@@ -130,6 +130,16 @@ void copyText(const std::string& text);
  * (plat::native::savedFiles).  False: it could not be done.
  */
 bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes);
+/**
+ * 2.5 (G5): may a file be handed to another app of the device (the system's share sheet: a phone's browser with
+ * `navigator.canShare({files})`, the Android app)?  False: shareFile saves it instead (the desktop).
+ */
+bool canShareFiles();
+/**
+ * 2.5 (G5): hand a file to another app (`navigator.share({files})`; the Android app: the share sheet, ACTION_SEND) –
+ * where that is not possible, it is saved as saveFile does.  Only from a tap or a click.  False: neither could be done.
+ */
+bool shareFile(const std::string& name, const std::string& mime, const Bytes& bytes);
 /** A file the user chose. */
 struct PickedFile {
   std::string name;

@@ -146,7 +146,7 @@ std::string Editor::mergePatches(const std::vector<std::string>& ids, const std:
   return all->id;
 }
 
-std::string Editor::exportPatch(const std::string& id) {
+std::string Editor::exportPatch(const std::string& id, bool share) {
   if (!host_.store) return "";
   const patch::StoredPatch* kept = host_.store->byId(id);
   const std::shared_ptr<patch::PatchDoc> doc = host_.store->get(id);
@@ -157,7 +157,10 @@ std::string Editor::exportPatch(const std::string& id) {
     if (c >= '0' && c <= '9') day += c;
   const std::string name = "fahrsim-" + (kept->region.empty() ? std::string("map") : kept->region) + "-" + (day.empty() ? std::string("patch") : day) + "-" +
                            (doc->id.size() > 8 ? doc->id.substr(2, 6) : doc->id) + patch::patchFileEnding(*doc);
-  return plat::saveFile(name, patch::patchFileEnding(*doc) == ".fspatch.json" ? "application/json" : "application/octet-stream", patch::patchFile(*doc)) ? name : std::string();
+  const std::string mime = patch::patchFileEnding(*doc) == ".fspatch.json" ? "application/json" : "application/octet-stream";
+  // (2.5, G5: or handed to another app – the share sheet of a phone)
+  if (share) return plat::shareFile(name, mime, patch::patchFile(*doc)) ? name : std::string();
+  return plat::saveFile(name, mime, patch::patchFile(*doc)) ? name : std::string();
 }
 
 }  // namespace fs::ed

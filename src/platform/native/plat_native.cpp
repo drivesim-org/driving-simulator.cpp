@@ -434,6 +434,8 @@ void copyText(const std::string&) {}
 bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes) {
   native::savedFiles.push_back(native::SavedFile{name, mime, bytes});
   const char* dir = std::getenv("FS_SAVE_DIR");
+  // (2.5, G5: the app's own way – the system's dialog, the device's Downloads)
+  if ((!dir || !*dir) && native::saveHook) return native::saveHook(native::savedFiles.back());
   if (!dir || !*dir) return true;
   // (only the file's own name: nothing a name could say leads out of the folder)
   std::string plain;
@@ -443,6 +445,14 @@ bool saveFile(const std::string& name, const std::string& mime, const Bytes& byt
   const bool ok = bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
   std::fclose(f);
   return ok;
+}
+
+bool canShareFiles() { return native::shareHook != nullptr; }
+
+bool shareFile(const std::string& name, const std::string& mime, const Bytes& bytes) {
+  if (!native::shareHook) return saveFile(name, mime, bytes);
+  native::sharedFiles.push_back(native::SavedFile{name, mime, bytes});
+  return native::shareHook(native::sharedFiles.back());
 }
 
 Task<std::optional<PickedFile>> pickFile(std::string accept) {

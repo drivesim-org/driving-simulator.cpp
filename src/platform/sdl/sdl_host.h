@@ -69,6 +69,12 @@ std::string rendererName();
 std::string videoDriver();
 /** close the window, the context, the sound */
 void close();
+/**
+ * (2.5, G5) Files between the app and the user (sdl_files.cpp): plat::pickFile through the system's dialog (Android:
+ * the documents' picker), plat::saveFile through the save dialog (Android: into Downloads), plat::shareFile through
+ * Android's share sheet.
+ */
+void installFiles();
 
 /**
  * Android: a request over the network, through Java's HttpURLConnection (android_net.cpp – for

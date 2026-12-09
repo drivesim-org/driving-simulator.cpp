@@ -121,6 +121,15 @@ struct SavedFile {
   Bytes bytes;
 };
 inline std::vector<SavedFile> savedFiles;
+/**
+ * 2.5 (G5): how a file is handed to the user when FS_SAVE_DIR names no folder (the SDL app: the system's save dialog on
+ * the desktop, the Downloads of an Android device; null: only remembered in savedFiles)
+ */
+inline std::function<bool(const SavedFile&)> saveHook;
+/** 2.5 (G5): how a file is handed to another app (the Android app: the share sheet; null: plat::canShareFiles is false) */
+inline std::function<bool(const SavedFile&)> shareHook;
+/** 2.5: what plat::shareFile handed on so far */
+inline std::vector<SavedFile> sharedFiles;
 /** 2.2: what plat::pickFile "chooses" next (name, bytes) – none left: nothing is chosen */
 inline std::vector<std::pair<std::string, Bytes>> filesToPick;
 /** 2.3: how a file is chosen when none is queued (the SDL app sets the system's dialog; null: FS_PICK_FILE) */

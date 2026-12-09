@@ -186,8 +186,8 @@ class Editor {
    * on, or the result could not be kept – then nothing is changed).
    */
   std::string mergePatches(const std::vector<std::string>& ids, const std::string& title = "", std::string* why = nullptr);
-  /** A stored patch handed to the player as a file again; its name ('' it could not be done). */
-  std::string exportPatch(const std::string& id);
+  /** A stored patch handed to the player as a file again – or, `share`, to another app (plat::shareFile, 2.5); its name ('' it could not be done). */
+  std::string exportPatch(const std::string& id, bool share = false);
   const EditorHost& host() const { return host_; }
 
   // --- lane C (S4): traffic lights (editor/tools/signal_edit.cpp) ---

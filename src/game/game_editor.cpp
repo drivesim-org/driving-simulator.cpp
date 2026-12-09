@@ -321,7 +321,8 @@ void makeEditor(Game& g) {
 
 /** May the editor be opened now?  In a drive of one's own, as teleporting – and only where the page is shown (not in the SDL window, which paints no menus yet). */
 bool Game::canEdit() {
-  if (!settings.editor || sdlOverlayHook) return false;
+  // (2.5, lane d – G5: the desktop and Android apps paint the page themselves, the editor with it: offered there too)
+  if (!settings.editor) return false;
   if (state != "drive" || lesson || task || (demo && demo->active) || watcher || showOn) return false;
   return doorT < 0 && !opens.busy();
 }

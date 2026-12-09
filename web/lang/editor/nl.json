@@ -270,6 +270,7 @@
   "ed.pm.openBusy": "Rond eerst je huidige wijzigingen af of maak ze ongedaan",
   "ed.pm.rename": "Naam wijzigen",
   "ed.pm.export": "Downloaden",
+  "ed.pm.share": "Delen",
   "ed.pm.send": "Naar de server sturen",
   "ed.pm.sending": "Bezig met versturen …",
   "ed.pm.sent": "Verstuurd",

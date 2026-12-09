@@ -270,6 +270,7 @@
   "ed.pm.openBusy": "请先完成或撤销当前的更改",
   "ed.pm.rename": "重命名",
   "ed.pm.export": "下载",
+  "ed.pm.share": "分享",
   "ed.pm.send": "发送到服务器",
   "ed.pm.sending": "正在发送 …",
   "ed.pm.sent": "已发送",
