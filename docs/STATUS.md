@@ -354,3 +354,12 @@ process – something of the App is not given back; run it in batches with `--fr
   worktrees (ccache, paths relative to the copy's root – `CMakeLists.txt`).
 - New texts of 2.0 (not in 1.7.7's dictionaries) live in `i18n-extra/<code>.json`, all 28 languages.
 - The native picture loop is much quicker: `tools/t.sh render_probe out.png`, later `tools/t.sh view out.png`.
+
+## 2.6.0, lane b – buildings (as built)
+- Requests 7, 10, 11 and the B1/B2 leftovers: docs/EDITOR.md 4.8 "As built (2.6.0, lane b)". Buildings of the map
+  are kept as the tile has them (`keep`), details and materials go onto their own walls; pictures are drawn once;
+  party walls are blank only where the neighbour stands; a row of houses.
+- Left: the roof's line of a kept house in the wall view; a kept house whose corner is pulled keeps no measured roof;
+  `patchtool to-observed` writes a kept house's added details as `observed-facades` of the *changed* building as
+  before (its `keep` and wall materials are not exported: `observed-buildings.json` has one wall colour and material
+  per building); a garage door that opens is lane g's.
