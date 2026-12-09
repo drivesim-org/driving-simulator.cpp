@@ -33,6 +33,7 @@
 #include "sim/vehicle/vehicle.h"
 #include "ui/editor/scene.h"
 #include "ui/editor/shell.h"
+#include "ui/editor/views.h"
 #include "ui/hud.h"
 #include "ui/transitmap.h"
 
@@ -215,6 +216,8 @@ void Game::laneCStep(double dt) {
   C26& lc = *c26;
   // a path's preview in the editor
   if (state == "edit" && lc.scenes) lc.scenes->frame(dt);
+  // (the editor was left while a view's last picture lay over the live one: it goes)
+  if (state != "edit" && lc.views && !lc.views->comparing.empty()) lc.views->compare("");
   if (lc.ride) rideStep(*this, dt);
   if (!lc.scene) return;
   SceneRun& run = *lc.scene;
