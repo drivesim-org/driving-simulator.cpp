@@ -360,6 +360,7 @@ process – something of the App is not given back; run it in batches with `--fr
   are kept as the tile has them (`keep`), details and materials go onto their own walls; pictures are drawn once;
   party walls are blank only where the neighbour stands; a row of houses.
 - Left: the roof's line of a kept house in the wall view; a kept house whose corner is pulled keeps no measured roof;
-  `patchtool to-observed` writes a kept house's added details as `observed-facades` of the *changed* building as
-  before (its `keep` and wall materials are not exported: `observed-buildings.json` has one wall colour and material
-  per building); a garage door that opens is lane g's.
+  `patchtool to-observed` leaves a kept house's operations in the rest patch (the lists would replace the measured
+  model by an extrusion; `observed-buildings.json` has one wall colour and material per building and no walls of a
+  model by their corners yet) – a house made anew is exported as before, without its walls' own materials; a garage
+  door that opens is lane g's.
