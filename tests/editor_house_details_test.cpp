@@ -240,6 +240,24 @@ void blank() {
     std::string why;
     CHECK(made.size() == 10 && b26::own(t).size() == 10 && mapsRoof(made, 56, 240, 250, 150, 160, why), "drawn again as the map has it, the roof untouched: %s", why.c_str());
     CHECK(s && wallLayout(*s, N, 10, 6).w.windows.size() == 7, "seven of the eight windows are left (%zu)", s ? wallLayout(*s, N, 10, 6).w.windows.size() : 0);
+    // (2.6 fix – the look check: a crate fixed to a wall hid the whole window, four times its size) a model over a
+    // corner of another window only: that window stays, the model stands in front of it; one over its middle: gone
+    if (s) {
+      std::array<double, 4> q = first.kept->windows[N][0];
+      for (const auto& c : first.kept->windows[N])
+        if (c[1] < 2.9) q = c;
+      BuildingSpec corner = *s, middle = *s;
+      corner.fw[N].blank.push_back({q[0] - 0.5, q[3] - 0.3, q[0] + 0.3, q[3] + 0.5});
+      const double cu = (q[0] + q[2]) / 2, cv = (q[1] + q[3]) / 2;
+      middle.fw[N].blank.push_back({cu - 0.2, cv - 0.2, cu + 0.2, cv + 0.2});
+      const auto has = [&](const BuildingSpec& b) {
+        for (const auto& c : wallLayout(b, N, 10, 6).w.windows)
+          if (std::abs(c[0] - q[0]) < 1e-6 && std::abs(c[1] - q[1]) < 1e-6) return true;
+        return false;
+      };
+      CHECK(has(*s) && has(corner) && wallLayout(corner, N, 10, 6).w.windows.size() == 7, "a model over a corner of a window: the window stays (%zu windows)", wallLayout(corner, N, 10, 6).w.windows.size());
+      CHECK(!has(middle) && wallLayout(middle, N, 10, 6).w.windows.size() == 6, "a model over its middle, even a small one: that window is not drawn");
+    }
     // (no detail is drawn in the rectangle: along the wall from its first corner, up from 50 m)
     const double x0 = s->p[N * 2], dir = s->p[((N + 1) % 4) * 2] > x0 ? 1 : -1;
     const double xa = std::min(x0 + dir * w[0], x0 + dir * w[2]), xb = std::max(x0 + dir * w[0], x0 + dir * w[2]);
@@ -411,10 +429,25 @@ void screens() {
       if (!b.dataset("add").empty()) offered++;
     CHECK(offered == 6, "door, window, balcony, steps, garage door, shop front (%zu)", offered);
   }
+  // (2.6 fix: the sheet showed every house as "Turn 15°, Length 0.5 m, Width 0.5 m" – the steps, not the house)
+  const auto shown = [&](const char* act) {
+    for (const El& row : shell.inspector.querySelectorAll(".ed-line"))
+      if (row.dataset("act") == act)
+        if (const El out = row.querySelector("output")) return out.textContent();
+    return std::string();
+  };
+  CHECK(shown("length") == "10 m" && shown("width") == "10 m" && (shown("turn") == "0°" || shown("turn") == "90°"), "the house's own measures: %s, %s, %s", shown("turn").c_str(), shown("length").c_str(), shown("width").c_str());
+  {
+    // (2.6 fix – the look check: right to left the wall view's length read "m 15.7") the measure kept left to right on its own
+    const El which = shell.inspector.querySelector(".ed-wall-which");
+    CHECK(which && which.textContent().find("\xE2\x81\xA6" "10 m" "\xE2\x81\xA9") != std::string::npos, "the wall's length as one left-to-right piece (%s)", which ? which.textContent().c_str() : "-");
+  }
   CHECK(press("add", "door") && things.tool == "b26:door" && shell.hint.textContent() == "Tap the wall of the house where it goes", "Door: the tool is armed (%s)", shell.hint.textContent().c_str());
   tapAt(245, 149.6);
   CHECK(now(ed).keep && now(ed).fw.count(N) && now(ed).fw.at(N).doors.size() == 1 && things.tool.empty() && things.wall == static_cast<long>(N), "a tap on the wall: the door is there, the house kept");
   CHECK(now(ed).fw.count(N) && std::abs(now(ed).fw.at(N).doors[0][0] - 5) < 0.6, "where it was tapped (%.2f m along the wall)", now(ed).fw.count(N) ? now(ed).fw.at(N).doors[0][0] : -1.0);
+  shell.refresh();
+  CHECK(shown("length") == "10 m" && shown("width") == "10 m", "a kept house: its measures too (%s, %s)", shown("length").c_str(), shown("width").c_str());
   CHECK(press("add", "window"), "Window");
   tapAt(242, 149.6);
   CHECK(now(ed).fw.at(N).one.size() == 1, "a window of its own beside the door");

@@ -39,6 +39,43 @@ dom::El stepRow(Shell& shell, const std::string& label, const std::string& value
   return row;
 }
 
+// --- 2.6 fix (the look check: every house's sheet said Turn 15°, Length 0.5 m, Width 0.5 m – the steps, not the house) ---
+/** a house's own measures: the direction of its longest side (0 … 179°, from east, anticlockwise seen from above), its length along that side and its width across */
+struct HouseMeasures {
+  double turn = 0, length = 0, width = 0;
+};
+HouseMeasures measuresOf(const std::vector<double>& p) {
+  HouseMeasures m;
+  const size_t n = p.size() / 2;
+  if (n < 3) return m;
+  double ux = 1, uz = 0, best = -1;
+  for (size_t i = 0; i < n; i++) {
+    const size_t j = (i + 1) % n;
+    const double dx = p[j * 2] - p[i * 2], dz = p[j * 2 + 1] - p[i * 2 + 1], l = std::hypot(dx, dz);
+    if (l > best + 1e-6) {
+      best = l;
+      ux = dx / l;
+      uz = dz / l;
+    }
+  }
+  double lo = 1e300, hi = -1e300, lo2 = 1e300, hi2 = -1e300;
+  for (size_t i = 0; i < n; i++) {
+    const double t = p[i * 2] * ux + p[i * 2 + 1] * uz, u = -p[i * 2] * uz + p[i * 2 + 1] * ux;
+    lo = std::min(lo, t);
+    hi = std::max(hi, t);
+    lo2 = std::min(lo2, u);
+    hi2 = std::max(hi2, u);
+  }
+  m.length = hi - lo;
+  m.width = hi2 - lo2;
+  // (z runs south: anticlockwise seen from above is towards -z)
+  double deg = std::atan2(-uz, ux) * 180 / 3.141592653589793;
+  deg = std::fmod(std::fmod(deg, 180.0) + 180.0, 180.0);
+  m.turn = std::round(deg) >= 180 ? 0 : std::round(deg);
+  return m;
+}
+// --- 2.6 fix: end ---
+
 /** (2.6.0) how many houses "A row of houses" adds (kept while the editor is open) */
 int rowCount = 3;
 
@@ -181,10 +218,12 @@ void drawBuildingInspector(Shell& shell, const dom::El& inspector) {
   corner.dataset("act", "corner");
   acts.append(move, corner);
   box.append(acts);
-  box.append(stepRow(shell, shell.phrase("ed.bldg.turn"), "15°", "turn", [&ed](int by) { turnBuilding(ed, 15.0 * by); }));
+  // (2.6 fix: the house's own direction and size; a step turns it by 15°, makes it half a metre longer or wider)
+  const HouseMeasures hm = measuresOf(now->p);
+  box.append(stepRow(shell, shell.phrase("ed.bldg.turn"), toFixed(hm.turn, 0) + "°", "turn", [&ed](int by) { turnBuilding(ed, 15.0 * by); }));
   // its size: along its long side and across it, half a metre a step
-  box.append(stepRow(shell, shell.phrase("ed.bldg.length"), "0.5 m", "length", [&ed](int by) { resizeBuilding(ed, false, 0.5 * by); }));
-  box.append(stepRow(shell, shell.phrase("ed.bldg.width"), "0.5 m", "width", [&ed](int by) { resizeBuilding(ed, true, 0.5 * by); }));
+  box.append(stepRow(shell, shell.phrase("ed.bldg.length"), metres(std::round(hm.length * 10) / 10), "length", [&ed](int by) { resizeBuilding(ed, false, 0.5 * by); }));
+  box.append(stepRow(shell, shell.phrase("ed.bldg.width"), metres(std::round(hm.width * 10) / 10), "width", [&ed](int by) { resizeBuilding(ed, true, 0.5 * by); }));
   // its height: storeys (as the map's build counts them), or half a metre
   const int storeys = storeysOf(now->h);
   box.append(stepRow(shell, shell.phrase("ed.bldg.storeys"), std::to_string(storeys), "storeys", [&ed, &shell, storeys](int by) {

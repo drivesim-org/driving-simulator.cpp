@@ -244,8 +244,53 @@ std::vector<char> baysTaken(const std::string& p, const std::vector<ParkBay>& ba
   return taken;
 }
 
+// --- 2.6 fix: cars not in each other, nor in a tree, a bush or a thing ---
+namespace {
+
+/** a car's box on the ground, a little room round it: half its width, half its length */
+constexpr double CAR_HALF_W = 0.95, CAR_HALF_L = 2.35;
+
+/** do two cars' boxes (middles, yaws) overlap?  (separating axes: each box's two) */
+bool carsOverlap(double ax, double az, double ayaw, double bx, double bz, double byaw) {
+  const double dx = bx - ax, dz = bz - az;
+  if (dx * dx + dz * dz > 4 * (CAR_HALF_W * CAR_HALF_W + CAR_HALF_L * CAR_HALF_L)) return false;
+  const double axes[4][2] = {{std::sin(ayaw), std::cos(ayaw)}, {std::cos(ayaw), -std::sin(ayaw)}, {std::sin(byaw), std::cos(byaw)}, {std::cos(byaw), -std::sin(byaw)}};
+  const auto reach = [](double yaw, double nx, double nz) {
+    const double lx = std::sin(yaw), lz = std::cos(yaw), wx = std::cos(yaw), wz = -std::sin(yaw);
+    return CAR_HALF_L * std::abs(lx * nx + lz * nz) + CAR_HALF_W * std::abs(wx * nx + wz * nz);
+  };
+  for (const auto& n : axes)
+    if (std::abs(dx * n[0] + dz * n[1]) > reach(ayaw, n[0], n[1]) + reach(byaw, n[0], n[1])) return false;
+  return true;
+}
+
+/** is a point within a car's box, with `room` round it? */
+bool inCar(double x, double z, double yaw, double px, double pz, double room) {
+  const double dx = px - x, dz = pz - z;
+  const double along = dx * std::sin(yaw) + dz * std::cos(yaw), across = dx * std::cos(yaw) - dz * std::sin(yaw);
+  return std::abs(along) < CAR_HALF_L + room && std::abs(across) < CAR_HALF_W + room;
+}
+
+}  // namespace
+
+bool carBlocked(double x, double z, double yaw, const std::vector<ParkedCar>& cars, const std::vector<float>* trees, const std::vector<TileObject>* objects) {
+  for (const ParkedCar& c : cars)
+    if (carsOverlap(x, z, yaw, c.x, c.z, c.yaw)) return true;
+  // (a tree's trunk with its crown's lowest branches, a bush: half a metre round its middle)
+  if (trees)
+    for (size_t i = 0; i + 4 < trees->size(); i += 5)
+      if (inCar(x, z, yaw, (*trees)[i], (*trees)[i + 2], 0.5)) return true;
+  // (a lamp, a bench, a bin …, a model put there – not one fixed to a wall up high)
+  if (objects)
+    for (const TileObject& o : *objects)
+      if ((!o.on || o.on->k != "wall") && inCar(x, z, yaw, o.x, o.z, 0.3)) return true;
+  return false;
+}
+// --- 2.6 fix: end ---
+
 bool parkingIntoTile(const std::string& p, const std::vector<double>& ring, const Json& pk, double cx, double cz, double size, std::vector<ParkedCar>& cars,
-                     std::vector<int32_t>& carIds, std::vector<SignPost>& signs, const std::function<double(double x, double z)>& ground) {
+                     std::vector<int32_t>& carIds, std::vector<SignPost>& signs, const std::function<double(double x, double z)>& ground,
+                     const std::vector<float>* trees, const std::vector<TileObject>* objects) {
   if (ring.size() < 6) return false;
   const double half = size / 2;
   double x0 = ring[0], x1 = ring[0], z0 = ring[1], z1 = ring[1];
@@ -263,7 +308,8 @@ bool parkingIntoTile(const std::string& p, const std::vector<double>& ring, cons
   for (size_t i = carIds.size(); i < cars.size(); i++) carIds.push_back(static_cast<int32_t>(i));
   for (size_t i = 0; i < bays.size(); i++) {
     const ParkBay& b = bays[i];
-    if (here(b.x, b.z) && taken[i]) {
+    // (2.6 fix: not where it would stand in another car – of this field or of the map –, a tree, a bush or a thing)
+    if (here(b.x, b.z) && taken[i] && !carBlocked(b.x, b.z, b.yaw, cars, trees, objects)) {
       ParkedCar c;
       c.x = std::round(b.x * 100) / 100;
       c.z = std::round(b.z * 100) / 100;

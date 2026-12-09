@@ -567,6 +567,9 @@ void Shell::drawInspector() {
   head.append(el("strong", "", t(kindLabel(thing.kind == "object" ? "object:" + thing.label : thing.kind))));
   const bool many = !ed.others.empty();
   if (many) head.append(el("span", "ed-muted ed-many", t("ed.many", {{"n", static_cast<double>(ed.selectedCount())}})));
+  // --- 2.6 fix (the look check: a collision shape's sheet said a raw "box" beside its kind): its shape's name ---
+  else if (thing.kind == "collider") head.append(el("span", "ed-muted", t(thing.label == "cyl" ? "ed.coll.post" : "ed.coll.box")));
+  // --- 2.6 fix: end ---
   else if (!thing.label.empty() && thing.kind != "object") head.append(el("span", "ed-muted", thing.label));
   head.append(barButton("ed-small", "close", "ed.cancel", [this] { host.editor->select(std::nullopt); }));
   // (2.4, lane e: the grip at the top of the sheet – dragged, the sheet is higher or lower)

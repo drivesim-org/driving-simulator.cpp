@@ -94,7 +94,8 @@ void drawWallView(Shell& shell, const dom::El& box) {
       shell.refresh();
     });
     next.dataset("act", "wallNext");
-    const dom::El which = el("output", "ed-wall-which", shell.phrase("ed.wall.which", {{"n", std::to_string(wall + 1)}, {"count", std::to_string(n)}}) + " · " + wallMetres(v.length));
+    // (2.6 fix – the look check: right to left the length read "m 15.7": the measure is kept left to right on its own, an isolate U+2066 … U+2069)
+    const dom::El which = el("output", "ed-wall-which", shell.phrase("ed.wall.which", {{"n", std::to_string(wall + 1)}, {"count", std::to_string(n)}}) + " · \xE2\x81\xA6" + wallMetres(v.length) + "\xE2\x81\xA9");
     const bool picking = things.tool == "wall";
     const dom::El pick = iconButton(std::string("ed-wide") + (picking ? " on" : ""), "goto", shell.phrase("ed.wall.pick"), "", [&shell, picking] {
       shell.moving = false;

@@ -742,7 +742,8 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
   // (lane C, S7) "no trees here": the trees of the tile that stand in such an area go (those a patch plants afterwards stay)
   for (const At& at : areas_) {
     const Op& o = patches[static_cast<size_t>(at.patch)].doc->ops[static_cast<size_t>(at.op)];
-    if (o.p.size() < 6 || !o.rule.isObject() || !o.rule.at("trees").isNumber() || o.rule.at("trees").number != 0) continue;
+    // --- 2.6 fix: a parking area is free of the map's trees and bushes too, as a road is (the look check saw a bush in a field) ---
+    if (o.p.size() < 6 || !o.rule.isObject() || !((o.rule.at("trees").isNumber() && o.rule.at("trees").number == 0) || isParking(o.rule))) continue;
     double x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
     for (size_t i = 0; i + 1 < o.p.size(); i += 2) {
       x0 = std::min(x0, o.p[i]);
@@ -1028,7 +1029,9 @@ void PatchSet::applyTile(UnpackedTile& tile) {
     const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
     const Op& o = d.ops[static_cast<size_t>(at.op)];
     if (o.p.size() < 6 || !isParking(o.rule)) continue;
-    if (parkingIntoTile(o.id.empty() ? d.id : d.id + ":" + o.id, o.p, o.rule.at("parking"), h.cx, h.cz, h.size, tile.parkedCars(), tile.carIds, tile.header.signs, ground))
+    // (2.6 fix: its cars not in the map's cars, trees, bushes or things – nor in each other)
+    if (parkingIntoTile(o.id.empty() ? d.id : d.id + ":" + o.id, o.p, o.rule.at("parking"), h.cx, h.cz, h.size, tile.parkedCars(), tile.carIds, tile.header.signs, ground, trees ? &trees->f32 : nullptr,
+                        &tile.header.objects))
       mark(at, OpState::Applied);
   }
   // --- lane B (R4): end ---

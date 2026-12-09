@@ -31,6 +31,17 @@
 
 namespace fs::ed {
 
+// --- 2.6 fix ---
+/**
+ * Is a picture of the library for this kind of surface?  `words` as Quick look asks Poly Haven for a part ("asphalt"
+ * a carriageway, "pavement", "concrete" kerbs, "grass" / "ground", "wall", "roof"): one of the Poly Haven look's
+ * textures by what its table uses it for, another by the words of its name and source (asphalt, paving … for a road,
+ * plaster, brick, wood … for walls, roof, slate … for roofs, grass, soil … for the ground); one whose name says
+ * nothing of the kind is offered for anything.
+ */
+bool textureFits(const patch::AssetMeta& m, const std::string& words);
+// --- 2.6 fix: end ---
+
 class AssetsUi;
 
 struct SurfaceHost {
@@ -120,6 +131,12 @@ class SurfaceUi {
   void done(bool ok, const std::string& part);
   void dressBar(const dom::El& into);
   void remember(const std::string& asset);
+  // --- 2.6 fix: the status line said of the thing it is of; the small pictures made where missing ---
+  static std::string dressKey(const std::optional<Thing>& thing);
+  std::string dressFor_;
+  std::vector<std::string> thumbing_;
+  Task<void> thumbThen(std::string id);
+  // --- 2.6 fix: end ---
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 

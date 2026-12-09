@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "editor/editor.h"
+#include "editor/tools/collision.h"
 #include "editor_things.h"
 #include "engine/engine.h"
 #include "i18n/index.h"
@@ -158,6 +159,22 @@ void screen() {
   shell.refresh();
   CHECK(shell.cards.hidden(), "the next thing: no card");
   ed.select(std::nullopt);
+  // (2.6 fix – the look check: a collision shape's sheet said a raw "box" beside its kind)
+  {
+    patch::CollShape shape;
+    shape.x = 160;
+    shape.z = 120;
+    shape.l = 4;
+    shape.w = 0.4;
+    CHECK(addShape(ed, shape) && ed.selected && ed.selected->kind == "collider", "an invisible barrier, selected");
+    shell.refresh();
+    const El head = shell.inspector.querySelector(".ed-head");
+    const std::string words = head ? head.textContent() : std::string();
+    CHECK(words.find("Collision shape") != std::string::npos && words.find("Box") != std::string::npos && words.find("box") == std::string::npos, "its sheet's heading: its kind and its shape's name (%s)", words.c_str());
+    ed.undo();
+    ed.select(std::nullopt);
+    shell.refresh();
+  }
   shell.refresh();
 
   // --- the search of "More" ---

@@ -76,6 +76,8 @@ Task<Imported> reduceImport(Imported im, bool phone, int side);
 
 /** A small picture of an asset for the library (a PNG as a data: address, 96 × 96): a picture scaled, a model drawn from the side and above. */
 Task<std::string> thumbnail(patch::AssetMeta meta, Bytes bytes);
+/** (2.6 fix: the Poly Haven look's textures and Quick look's downloads had none – shown as broken pictures) an asset of the library without its small picture gets it; true: it has one now */
+Task<bool> ensureThumb(std::string id);
 
 // --- the editor's steps (false: nothing to do, or it cannot be) ---
 

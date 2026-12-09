@@ -76,6 +76,13 @@ std::vector<char> baysTaken(const std::string& p, const std::vector<ParkBay>& ba
  * Returns whether anything of the area lies in the tile.
  */
 bool parkingIntoTile(const std::string& p, const std::vector<double>& ring, const Json& parking, double cx, double cz, double size, std::vector<ParkedCar>& cars,
-                     std::vector<int32_t>& carIds, std::vector<SignPost>& signs, const std::function<double(double x, double z)>& ground);
+                     std::vector<int32_t>& carIds, std::vector<SignPost>& signs, const std::function<double(double x, double z)>& ground,
+                     const std::vector<float>* trees = nullptr, const std::vector<TileObject>* objects = nullptr);
+/**
+ * (2.6 fix – the look check saw two cars of a field in each other and one in a tree) Would a car standing at (x, z)
+ * facing `yaw` overlap another car of `cars` (each as a car's box), a tree or bush of `trees` (x, y, z, … five
+ * numbers a tree) or a thing of `objects`?  The cars a parking area puts down are left out where it would.
+ */
+bool carBlocked(double x, double z, double yaw, const std::vector<ParkedCar>& cars, const std::vector<float>* trees, const std::vector<TileObject>* objects);
 
 }  // namespace fs::patch

@@ -414,16 +414,33 @@ void dress() {
   // (the offers came: the bar drawn again has them)
   for (int i = 0; i < 100 && !ui.dressHits.count("textures/asphalt"); i++) plat::native::wait(plat::sleep(1));
   CHECK(ui.dressHits.count("textures/asphalt") == 1 && ui.dressHits["textures/asphalt"].size() == 2, "Poly Haven's offers for asphalt");
+  const std::string asphalt = lookAsset("clean_asphalt");
+  // (2.6 fix – the look check: the strip offered a road and a house the same pictures, the look's textures as broken
+  //  pictures, and kept its line of words after another tap)
+  for (int i = 0; i < 100; i++) plat::native::wait(plat::sleep(1));
   {
     El into = dom::el("div");
     ui.toolBar(into);
-    size_t own = 0, theirs = 0;
-    for (const El& b : into.querySelectorAll(".ed-t26-pick")) (b.dataset("act") == "dress-use" ? own : theirs)++;
+    size_t own = 0, theirs = 0, noPicture = 0;
+    std::vector<std::string> offered;
+    for (const El& b : into.querySelectorAll(".ed-t26-pick")) {
+      (b.dataset("act") == "dress-use" ? own : theirs)++;
+      if (b.dataset("act") == "dress-use") {
+        offered.push_back(b.dataset("asset"));
+        const El img = b.querySelector("img");
+        noPicture += img && img.get("src").rfind("data:image/", 0) == 0 ? 0 : 1;
+      }
+    }
+    const auto has = [&](const std::string& slug) { return std::find(offered.begin(), offered.end(), lookAsset(slug)) != offered.end(); };
     // (asphalt_04 is in the library already – the look brought it: it is among the library's, not offered again; asphalt_02 is not: offered)
     CHECK(own >= 2 && theirs == 1, "the strip: the library's pictures (%zu), nothing offered that is here already (%zu)", own, theirs);
-    CHECK(press(into, "act", "dress-use", "asset", brick), "one tap on the brick");
+    CHECK(has("clean_asphalt") && has("asphalt_04") && has("brick_pavement_02") && !has("clay_roof_tiles_02") && !has("corrugated_iron") && !has("beige_wall_001") && !has("sparse_grass") &&
+              std::find(offered.begin(), offered.end(), brick) == offered.end(),
+          "for a carriageway: asphalt and paving – no roof tiles, corrugated iron, plaster, grass or brick (%zu)", offered.size());
+    CHECK(noPicture == 0, "each with its small picture (%zu without)", noPicture);
+    CHECK(press(into, "act", "dress-use", "asset", asphalt), "one tap on the asphalt");
   }
-  CHECK(surfaceNow(ed, street, "road") && surfaceNow(ed, street, "road")->asset == brick && ui.dressSteps == 1 && ui.dressRecent() == std::vector<std::string>{brick}, "the carriageway wears it; it is the last used");
+  CHECK(surfaceNow(ed, street, "road") && surfaceNow(ed, street, "road")->asset == asphalt && ui.dressSteps == 1 && ui.dressRecent() == std::vector<std::string>{asphalt} && !ui.dressStatus.empty(), "the carriageway wears it; it is the last used; said so");
   {
     El into = dom::el("div");
     ui.toolBar(into);
@@ -433,7 +450,7 @@ void dress() {
   {
     El into = dom::el("div");
     ui.toolBar(into);
-    CHECK(press(into, "act", "dress-all") && surfaceNow(ed, street, "walk") && surfaceNow(ed, street, "walk")->asset == brick, "\"the same for the whole street\": its pavement too (%s)", ui.dressStatus.c_str());
+    CHECK(press(into, "act", "dress-all") && surfaceNow(ed, street, "walk") && surfaceNow(ed, street, "walk")->asset == asphalt, "\"the same for the whole street\": its pavement too (%s)", ui.dressStatus.c_str());
   }
   {
     El into = dom::el("div");
@@ -458,9 +475,30 @@ void dress() {
       (*served)[url] = pictureNo(n++);
     }
   }
+  {
+    // (words said of the road stay while the road is what was tapped last)
+    El into = dom::el("div");
+    ui.toolBar(into);
+    ui.dressStatus = "Done: 1.";
+    El again = dom::el("div");
+    ui.toolBar(again);
+    CHECK(again.textContent().find("Done: 1.") != std::string::npos, "the line of words, of the road");
+  }
   CHECK(ed.tap(above(255, 155), DOWN) && ed.selected && ed.selected->kind == "building", "a house");
   if (!ed.selected || ed.selected->kind != "building") return;
   const Thing house = *ed.selected;
+  {
+    // (another tap, another thing: the road's line of words goes; the walls are offered walls' pictures)
+    El into = dom::el("div");
+    ui.toolBar(into);
+    std::vector<std::string> offered;
+    for (const El& b : into.querySelectorAll(".ed-t26-pick"))
+      if (b.dataset("act") == "dress-use") offered.push_back(b.dataset("asset"));
+    const auto has = [&](const std::string& id) { return std::find(offered.begin(), offered.end(), id) != offered.end(); };
+    CHECK(ui.dressStatus.empty() && into.textContent().find("Done: 1.") == std::string::npos, "a new tap: the old words are gone (%s)", ui.dressStatus.c_str());
+    CHECK(has(lookAsset("beige_wall_001")) && has(lookAsset("red_brick_03")) && has(brick) && !has(asphalt) && !has(lookAsset("clay_roof_tiles_02")) && !has(lookAsset("sparse_grass")),
+          "for the walls: plaster, brick – no asphalt, roof tiles or grass (%zu)", offered.size());
+  }
   CHECK(ui.dressParts(house) == (std::vector<std::string>{"walls", "wall", "roof"}), "a house: its walls, the wall that was tapped, its roof");
   ui.dressPart["building"] = "roof";
   {

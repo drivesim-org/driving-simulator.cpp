@@ -470,15 +470,29 @@ WallLayout wallLayout(const BuildingSpec& spec, size_t wall, double L, double H)
       out.winFrom.push_back("one:" + std::to_string(i));
       fixed.push_back({a, v0, a + ww, v0 + wh});
     }
-  // --- (2.6.0) where the wall is to be plain (a model stands there – `blank`): none of the windows that follow ---
+  // --- (2.6.0) where the wall is to be plain (a model stands there – `blank`) ---
+  // --- 2.6 fix (the look check: a crate fixed to a wall hid the whole window behind it, four times its size): the
+  // facade draws a window whole or not at all – so only the window the model's middle is in, or one it covers more
+  // than half of, is left out; a window the model only touches stays (the model stands in front of it) ---
+  std::vector<std::array<double, 4>> blanks;
   if (f)
-    for (const auto& b : f->blank) fixed.push_back({std::min(b[0], b[2]) + CLEAR, std::min(b[1], b[3]), std::max(b[0], b[2]) - CLEAR, std::max(b[1], b[3])});
+    for (const auto& b : f->blank) blanks.push_back({std::min(b[0], b[2]), std::min(b[1], b[3]), std::max(b[0], b[2]), std::max(b[1], b[3])});
+  const auto blanked = [&](double a, double v0, double b, double v1) {
+    for (const auto& r : blanks) {
+      const double cu = (r[0] + r[2]) / 2, cv = (r[1] + r[3]) / 2;
+      if (cu >= a && cu <= b && cv >= v0 && cv <= v1) return true;
+      const double ou = std::max(0.0, std::min(b, r[2]) - std::max(a, r[0])), ov = std::max(0.0, std::min(v1, r[3]) - std::max(v0, r[1]));
+      if (ou * ov > 0.5 * (b - a) * (v1 - v0)) return true;
+    }
+    return false;
+  };
+  // --- 2.6 fix: end ---
   // --- (2.6.0) a kept building's wall that has no rule of its own: the windows the map draws on it stay where they
   // are – but for those something was put on; a wall with measured details has those ---
   if (spec.kept && !spec.win && !(f && (f->win || f->cols >= 0 || f->from != 0 || f->to >= 0))) {
     if (wall < spec.kept->windows.size() && !(wall < spec.kept->measured.size() && spec.kept->measured[wall]))
       for (const auto& r : spec.kept->windows[wall]) {
-        if (r[0] < 0 || r[2] > L || r[1] < 0 || r[3] > H || clash(r[0], r[1], r[2], r[3], CLEAR)) continue;
+        if (r[0] < 0 || r[2] > L || r[1] < 0 || r[3] > H || clash(r[0], r[1], r[2], r[3], CLEAR) || blanked(r[0], r[1], r[2], r[3])) continue;
         w.windows.push_back(r);
         out.winFrom.push_back("");
       }
@@ -505,7 +519,7 @@ WallLayout wallLayout(const BuildingSpec& spec, size_t wall, double L, double H)
       for (int c = 0; c < cols; c++) {
         const double a = u0 + c * step, b = a + ww;
         // (none where a door, a shop front, a balcony's door or a window of the wall's own is, with room for its frame)
-        if (clash(a, v0, b, v1, CLEAR)) continue;
+        if (clash(a, v0, b, v1, CLEAR) || blanked(a, v0, b, v1)) continue;
         w.windows.push_back({a, v0, b, v1});
         out.winFrom.push_back("");
       }

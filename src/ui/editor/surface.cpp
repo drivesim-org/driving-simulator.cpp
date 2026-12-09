@@ -2,6 +2,7 @@
 #include "ui/editor/surface.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 #include "core/js.h"
@@ -9,6 +10,7 @@
 #include "editor/tools/baked.h"
 #include "editor/tools/building.h"
 #include "editor/tools/facade.h"
+#include "editor/tools/look.h"
 #include "editor/tools/object.h"
 #include "patch/arearules.h"
 #include "render/skinmat.h"
@@ -208,7 +210,70 @@ namespace {
 
 inline constexpr const char* RECENT_KEY = "fahrsim2.editor.dress.recent";
 
+// --- 2.6 fix (the look check: a house and a road were offered the same pictures – corrugated iron and roof tiles
+// for a road): the library's pictures by what they are for ---
+
+/** what a target of Quick look takes ('road', 'walk', 'kerb', 'ground', 'wall', 'roof'), by the words its offers are asked with */
+std::string targetOf(const std::string& words) {
+  if (words == "asphalt") return "road";
+  if (words == "pavement") return "walk";
+  if (words == "concrete") return "kerb";
+  if (words == "wall") return "wall";
+  if (words == "roof") return "roof";
+  return "ground";
+}
+
+/** the uses of the Poly Haven look's table that suit a target */
+bool useFits(const std::string& use, const std::string& target) {
+  static const std::unordered_map<std::string, std::vector<std::string>> USES{
+      {"road", {"asphalt", "asphaltOld", "concrete", "paving", "bay", "sett"}},
+      {"walk", {"sidewalk", "cycle", "paving", "bay", "sett", "concrete"}},
+      {"kerb", {"kerb", "concrete"}},
+      {"ground", {"verge", "grass", "dirt", "path", "gravel", "soil"}},
+      {"wall", {"brick", "plaster", "concrete"}},
+      {"roof", {"roofTiles", "roofFlat", "roofMetal"}},
+  };
+  const auto it = USES.find(target);
+  return it != USES.end() && std::find(it->second.begin(), it->second.end(), use) != it->second.end();
+}
+
+/** the words in a picture's name or source that say what it is for */
+const std::vector<std::pair<std::string, std::vector<std::string>>>& keywords() {
+  static const auto* words = new std::vector<std::pair<std::string, std::vector<std::string>>>{
+      {"road", {"asphalt", "tarmac", "road", "cobble", "sett", "paving", "pavers", "brick_pavement", "brick pavement"}},
+      {"walk", {"pavement", "paving", "pavers", "sidewalk", "slab", "floor", "tiles", "cobble"}},
+      {"kerb", {"kerb", "curb", "granite", "concrete"}},
+      {"ground", {"grass", "lawn", "meadow", "soil", "dirt", "mud", "ground", "gravel", "sand", "leaves", "leafy", "moss", "forest", "forrest", "terrain", "trail"}},
+      {"wall", {"plaster", "stucco", "render", "brick", "wall", "wood", "plank", "timber", "siding", "cladding", "concrete", "stone"}},
+      {"roof", {"roof", "slate", "shingle", "corrugated", "thatch", "reed", "bitumen"}},
+  };
+  return *words;
+}
+
 }  // namespace
+
+bool textureFits(const patch::AssetMeta& m, const std::string& words) {
+  const std::string target = targetOf(words);
+  // (one of the look's textures: what its table uses it for)
+  if (m.from.rfind("polyhaven:", 0) == 0) {
+    const std::vector<std::string> uses = lookTable().uses(m.from.substr(10));
+    if (!uses.empty()) return std::any_of(uses.begin(), uses.end(), [&](const std::string& u) { return useFits(u, target); });
+  }
+  std::string text = m.name + " " + m.from;
+  std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  // (a brick is a wall's, not a road's – a brick pavement is a road's: the longer words first)
+  if (text.find("pavement") != std::string::npos || text.find("paving") != std::string::npos || text.find("pavers") != std::string::npos) return target == "road" || target == "walk";
+  bool any = false;
+  for (const auto& [t, list] : keywords())
+    for (const std::string& k : list)
+      if (text.find(k) != std::string::npos) {
+        if (t == target) return true;
+        any = true;
+      }
+  // (a picture of the player's own whose name says nothing: offered for anything)
+  return !any;
+}
+// --- 2.6 fix: end ---
 
 void SurfaceUi::setDressLock(bool locked) {
   dressLock = locked;
@@ -417,17 +482,42 @@ Task<void> SurfaceUi::dressImport(Thing thing, std::string part, std::string typ
       co_return;
     }
     asset = kept->id;
+    // (2.6 fix: its small picture, for the strip)
+    co_await ensureThumb(asset);
+    if (alive.expired()) co_return;
   }
   const int n = all ? dressAll(thing, part, asset) : (dressApply(thing, part, asset) ? 1 : 0);
   dressStatus = n > 0 ? t("ed.t26.dress.done", {{"n", static_cast<double>(n)}}) : t("ed.t26.surf.not");
+  dressFor_ = dressKey(host.editor->selected);
   again();
 }
+
+// --- 2.6 fix ---
+std::string SurfaceUi::dressKey(const std::optional<Thing>& thing) {
+  if (!thing) return "";
+  return thing->kind + "|" + thing->ref.k + "|" + std::to_string(thing->ref.n) + "|" + thing->tile + "|" + std::to_string(thing->ed) + "|" + std::to_string(std::lround(thing->x)) + "|" + std::to_string(std::lround(thing->z));
+}
+
+Task<void> SurfaceUi::thumbThen(std::string id) {
+  const std::weak_ptr<bool> alive = alive_;
+  if (std::find(thumbing_.begin(), thumbing_.end(), id) != thumbing_.end()) co_return;
+  thumbing_.push_back(id);
+  const bool made = co_await ensureThumb(id);
+  if (alive.expired() || !made) co_return;
+  again();
+}
+// --- 2.6 fix: end ---
 
 void SurfaceUi::dressBar(const dom::El& into) {
   Editor& ed = *host.editor;
   const dom::El bar = el("div", "ed-toolbar ed-t26-dress");
   const dom::El head = el("div", "ed-row ed-t26-dress-head");
   const std::optional<Thing> thing = ed.selected;
+  // (2.6 fix: what the line said is of the thing it was said of – another tap, another thing: it goes)
+  if (const std::string now = dressKey(thing); now != dressFor_) {
+    dressFor_ = now;
+    dressStatus.clear();
+  }
   const std::vector<std::string> parts = thing ? dressParts(*thing) : std::vector<std::string>();
   head.append(el("span", "ed-t26-dress-what", parts.empty() ? t("ed.t26.dress.tap") : thing->label.empty() ? t("ed.t26.dress.this") : thing->label));
   const dom::El undo = iconButton("ed-step", "undo", "", t("ed.t26.dress.undo"), [this] {
@@ -476,7 +566,11 @@ void SurfaceUi::dressBar(const dom::El& into) {
   const auto own = [&](const std::string& id) {
     const patch::AssetMeta* m = patch::Assets::get().meta(id);
     if (!m || m->kind != want || !m->role.empty() || std::find(shown.begin(), shown.end(), id) != shown.end() || shown.size() >= 16) return;
+    // (2.6 fix: only the pictures for this kind of surface – a road no roof tiles, a house no asphalt)
+    if (want == "texture" && !textureFits(*m, words)) return;
     shown.push_back(id);
+    // (2.6 fix: one without its small picture gets it – the look's textures showed as broken pictures)
+    if (m->thumb.empty()) thumbThen(id).detach();
     const dom::El b = el("button", "ed-btn ed-t26-pick");
     b.type("button");
     b.dataset("act", "dress-use");
@@ -484,12 +578,14 @@ void SurfaceUi::dressBar(const dom::El& into) {
     b.setAttribute("title", m->name);
     const dom::El img = el("img", "");
     if (!m->thumb.empty()) img.src(m->thumb);
-    img.setAttribute("alt", m->name);
+    else img.setAttribute("hidden", "");
+    img.setAttribute("alt", "");
     b.append(img, el("span", "", m->name));
     b.disabled(!dressBusy.empty());
     b.onclick([this, target, part, id] {
       const bool ok = dressApply(target, part, id);
       dressStatus = ok ? t("ed.t26.dress.done", {{"n", 1.0}}) : t("ed.t26.surf.not");
+      dressFor_ = dressKey(host.editor->selected);
       again();
     });
     strip.append(b);

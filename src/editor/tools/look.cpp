@@ -281,7 +281,10 @@ Task<size_t> lookFetch(bool phone, bool maps, std::function<void(size_t, size_t,
         if (map) (m.meta.role == "nor" ? set.main.meta.nor : set.main.meta.arm) = map->id;
       }
       set.main.meta.tile = e.metres;
-      kept = patch::Assets::get().keep(set.main.meta, set.main.bytes, phone).has_value();
+      const std::optional<patch::AssetMeta> keptMeta = patch::Assets::get().keep(set.main.meta, set.main.bytes, phone);
+      kept = keptMeta.has_value();
+      // (2.6 fix: its small picture for the library and Quick look – the look's textures showed as broken pictures)
+      if (kept) co_await ensureThumb(keptMeta->id);
       if (kept) break;
     }
     failed += kept ? 0 : 1;

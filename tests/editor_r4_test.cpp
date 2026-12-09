@@ -240,6 +240,38 @@ void bays() {
   CHECK(!cars.empty() && cars.size() == ids.size() && ids[0] == patch::ED_PARKING && std::abs(cars[0].y - 50) < 1e-9, "cars in its bays: %zu", cars.size());
   CHECK(!signs.empty() && signs[0].s.size() == 2 && signs[0].s[0] == "314" && signs[0].s[1] == "1044-10", "the signs of the disabled bays: %zu", signs.size());
   CHECK(!patch::parkingIntoTile("p-x:2", FIELD, dis, 2250, 250, 500, cars, ids, signs, nullptr), "not in another tile");
+  // (2.6 fix – the look check saw two cars of a field in each other, one in a tree): no car in another, in a tree or in a thing
+  {
+    Json full = parkingRule("car", 90, false);
+    full.set("q", Json(1));
+    const std::vector<patch::ParkBay> bays = patch::parkingBays(FIELD, full);
+    std::vector<ParkedCar> all;
+    std::vector<int32_t> allIds;
+    std::vector<SignPost> none;
+    CHECK(bays.size() >= 4 && patch::parkingIntoTile("p-x:3", FIELD, full, 250, 250, 500, all, allIds, none, nullptr), "every bay taken");
+    bool apart = true;
+    for (size_t i = 0; i < all.size(); i++) {
+      std::vector<ParkedCar> others = all;
+      others.erase(others.begin() + static_cast<long>(i));
+      apart = apart && !patch::carBlocked(all[i].x, all[i].z, all[i].yaw, others, nullptr, nullptr);
+    }
+    CHECK(all.size() == bays.size() && apart, "a car in each bay, none in another (%zu of %zu)", all.size(), bays.size());
+    if (bays.size() >= 4) {
+      ParkedCar mapCar;
+      mapCar.x = bays[1].x + std::sin(bays[1].yaw) * 0.5;
+      mapCar.z = bays[1].z + std::cos(bays[1].yaw) * 0.5;
+      mapCar.yaw = bays[1].yaw;
+      std::vector<ParkedCar> some{mapCar};
+      std::vector<int32_t> someIds;
+      const std::vector<float> trees{static_cast<float>(bays[0].x), 50, static_cast<float>(bays[0].z), 0, 1};
+      std::vector<TileObject> things(1);
+      things[0].k = "bench";
+      things[0].x = bays[2].x + 1;
+      things[0].z = bays[2].z;
+      CHECK(patch::parkingIntoTile("p-x:3", FIELD, full, 250, 250, 500, some, someIds, none, nullptr, &trees, &things) && some.size() == bays.size() - 2,
+            "none in the map's car, its tree or its bench: %zu cars (bays %zu)", some.size(), bays.size());
+    }
+  }
 }
 
 void stroke() {

@@ -174,6 +174,20 @@ Task<Imported> readImport(std::string name, Bytes bytes, bool phone) {
   co_return im;
 }
 
+Task<bool> ensureThumb(std::string id) {
+  const patch::AssetMeta* m = patch::Assets::get().meta(id);
+  if (!m) co_return false;
+  if (!m->thumb.empty()) co_return true;
+  const std::shared_ptr<const Bytes> b = patch::Assets::get().bytes(id);
+  if (!b) co_return false;
+  const patch::AssetMeta meta = *m;
+  const std::string thumb = co_await thumbnail(meta, *b);
+  // (it may have gone meanwhile)
+  if (!patch::Assets::get().meta(id) || thumb.empty()) co_return false;
+  patch::Assets::get().change(id, [&](patch::AssetMeta& a) { a.thumb = thumb; });
+  co_return true;
+}
+
 Task<std::string> thumbnail(patch::AssetMeta meta, Bytes bytes) {
   const int S = 96;
   Canvas c(S, S);
