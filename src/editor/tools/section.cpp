@@ -309,6 +309,9 @@ int busBit(const std::string& key, int side) {
 
 int bandOption(const Section& s, const std::string& kind, int side, const std::string& key) {
   if (kind == "median") return s.md;
+  // --- 2.6 lane n --- (a bus lane's times: 0 always, BL_PEAK, BL_DAY)
+  if (kind == "lane" && key == "bw") return s.bl & (BL_PEAK | BL_DAY);
+  // --- lane n: end ---
   if (kind == "lane") return (s.bl & busBit(key, side)) != 0 ? 1 : 0;
   // --- 2.6 lane n --- (a parking strip's share of cars in per cent, −1: as usual; its tree bulbs every so many metres, 0: none)
   if (kind == "park" && key == "pq") {
@@ -329,6 +332,15 @@ bool setBandOption(Section& s, const std::string& kind, int side, const std::str
     s.md = to;
     return true;
   }
+  // --- 2.6 lane n --- (when a road's bus lanes hold: always, the rush hours, by day)
+  if (kind == "lane" && key == "bw") {
+    if (!(s.bl & (BL_FORWARD | BL_BACKWARD)) || (value != 0 && value != BL_PEAK && value != BL_DAY)) return false;
+    const int to = (s.bl & ~(BL_PEAK | BL_DAY)) | value;
+    if (to == s.bl) return false;
+    s.bl = to;
+    return true;
+  }
+  // --- lane n: end ---
   if (kind == "lane") {
     // --- 2.4 (lane u): bus lanes ---
     const int bit = busBit(key, side);

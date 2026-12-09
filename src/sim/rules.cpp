@@ -521,7 +521,8 @@ void RuleMonitor::trackLane(Lane& lane_, double s, double dt, const PlayerSnapsh
   // broken, the last BUS_LANE_OPEN metres before the junction (taxis may where a plate says so: the player drives none)
   // --- 2.6 lane n --- (… a taxi of the traffic, taken over, does: "Taxi frei", BL_TAXI)
   const bool taxiMay = taxi && (lane_.edge->busLanes & BL_TAXI) != 0;
-  if (lane_.bus && (noUse & NO_BUS) == 0 && !taxiMay && std::abs(p.speed) > 1 && front - laneFrom > 20 && lane_.stopAt - front > BUS_LANE_OPEN) report("busLane", "minor", p, {}, 30);
+  // (… and outside its times – a bus lane with a panel of days and hours – it is a lane for everybody)
+  if (lane_.bus && (noUse & NO_BUS) == 0 && !taxiMay && std::abs(p.speed) > 1 && front - laneFrom > 20 && lane_.stopAt - front > BUS_LANE_OPEN && traffic.busLaneNow(*lane_.edge)) report("busLane", "minor", p, {}, 30);
   // --- lane n: end ---
   Node& node = *lane_.to;
   Arm& arm = *lane_.armTo;

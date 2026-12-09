@@ -382,6 +382,9 @@ void SectionStrip::drawBand(const dom::El& into, const Section& s, const Thing& 
   if (kind == "lane" && lane == (sd < 0 ? s.lb : s.lf) - 1 && (sd < 0 ? s.lb : s.lf) >= 2) {
     choices("ed.sec.bus.title", {{"bus", 1, "ed.sec.bus.lane"}}, true);
     if (s.bl & (BL_FORWARD | BL_BACKWARD)) choices("ed.sec.bus.also", {{"bt", 1, "ed.sec.bus.taxi"}, {"bc", 1, "ed.sec.bus.cycle"}, {"br", 1, "ed.sec.bus.red"}}, true);
+    // --- 2.6 lane n --- (when it holds: else everybody drives in it)
+    if (s.bl & (BL_FORWARD | BL_BACKWARD)) choices("ed.n26.bus.when", {{"bw", 0, "ed.n26.bus.always"}, {"bw", BL_PEAK, "ed.n26.bus.peak"}, {"bw", BL_DAY, "ed.n26.bus.byDay"}}, false);
+    // --- lane n: end ---
   }
   // (2.3) a lane: its arrows and the lines beside it
   if (kind == "lane") drawLane(box, s, thing);

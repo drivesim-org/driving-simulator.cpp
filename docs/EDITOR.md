@@ -2053,7 +2053,12 @@ edits all at once). The road tool has four views of the same data:
   - *Not built:* a bus lane on the left (beside the median) or one that runs over a stretch only (use "Applies to: a
     stretch" – the road is cut there); a lane count that changes along a road other than by cutting
     the road ("Applies to: a stretch" of the section strip cuts the road: two roads with their own
-    lanes, which meet at the cut as at any junction of two roads – 2+1 roads do it so, below); times on the sign (a bus lane from 7 to 9 only); taxis in the traffic (it has none).
+    lanes, which meet at the cut as at any junction of two roads – 2+1 roads do it so, below); ~~times on the sign (a bus lane from 7 to 9 only)~~
+    (2.6.0, lane n: the lane's sheet has **Bus lane holds** – always / Mon–Fri 7–9, 16–19 h / Mon–Sat 6–20 h, the
+    record's `bl` bits 32 `BL_PEAK` and 64 `BL_DAY` (`busLaneTimes`); the sign gets the panel 1042-33 with the times;
+    by the game's clock (`Traffic::clockMs`, `Traffic::busLaneNow`) the traffic keeps out of it and the rule monitor
+    reports `busLane` only while it holds – outside its times it is a lane for everybody; the navigation's routes keep
+    out of it at all times; `buslane_times26_test`); taxis in the traffic (it has none).
 
   As built (2.5.0, lane z – **2+1 roads**: `src/editor/tools/passing_edit.cpp`, the preset in `section.cpp`,
   `src/ui/editor/section.cpp`, `Traffic::passing` in `src/sim/traffic.cpp`, `RoadMesher::mergeArrow`; flag
@@ -3266,7 +3271,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
   `zigzag_rule26_test`.
 
 <!-- audit:begin -->
-489 rows, 2 open.
+490 rows, 2 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3463,6 +3468,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | section.cpp | bus lane also: taxis | set edge.bl (bit 4 BL_TAXI) | editor/tools/buslane.cpp:busLanePlates (:31) – the plate 1026-30; traffic.cpp:Traffic::taxiShare / nextFor / spawn (the traffic's taxis – ivory, a roof sign: render/actors.cpp:taxiSign – drive along such a lane); rules.cpp:RuleMonitor::trackLane (a taxi taken over – game_trips.cpp:takeOverCar – has no bus-lane fault there; taxi_buslane26_test.cpp) | apply.cpp:PatchSet::applyLists (the sign); world.cpp:World::addEdge (busLanes) | bake.cpp:notBaked(netKind, listKind) | – |
 | section.cpp | bus lane also: cyclists | set edge.bl (bit 8) | sim/cyclists.cpp:67; buslane.cpp:32 (plate 1022-10) | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind) | – |
 | section.cpp | bus lane: red | set edge.bl (bit 16) | worldgen/streetpaint.cpp:busLanePaint (:404) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
+| section.cpp | bus lane holds: always / Mon–Fri 7–9, 16–19 h / Mon–Sat 6–20 h | set edge.bl (bit 32 BL_PEAK / 64 BL_DAY); set sign {s:[245, …, 1042-33:&lt;times&gt;]} | world/types.h:busLaneTimes -&gt; sim/traffic.cpp:Traffic::busLaneNow (by the game's clock, game.cpp:clockMs: outside its times cars drive and come into being in it – chooseNext, spawn) ; sim/rules.cpp (no busLane fault outside its times); buslane.cpp:busLanePlates (the panel 1042-33) – editor_buslane26_test | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind)&gt;chunks | – |
 | section.cpp | ed-sec-arrow1/2/4 (a lane's arrows) | set edge.tf / tb | world.cpp:545-546 &gt; world/lanes.cpp:440 parseTurns (which lane goes where); roadmesh.cpp:RoadMesher::arrows | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;chunks + bakedTile | – |
 | section.cpp | ed-sec-centre0/1/2 (centre line none / dashed / solid) | set edge.f&64, f&32 | roadmesh.cpp:RoadMesher::markings (:671,:729); sim/pastblock.cpp:306 (solid), sim/rules.cpp:271 | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;chunks + bakedTile | – |
 | section.cpp | ed-sec-edgeline0/1/2 (edge line yes / no / as usual) | set edge.xl.el / xr.el | roadmesh.cpp:RoadMesher::markings (:781-782 edgeLineOn) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |

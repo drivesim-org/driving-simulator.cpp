@@ -34,6 +34,7 @@
 #include "sim/pastblock.h"
 #include "sim/playerstate.h"
 #include "sim/signals.h"
+#include "sim/signtime.h"  // (2.6 lane n)
 #include "sim/smoothpose.h"
 #include "world/lanes.h"
 #include "world/types.h"
@@ -291,6 +292,12 @@ class Traffic {
   std::function<double(double x, double z)> density = nullptr;
   double densityMax = 1;
   // --- 2.6 lane x: end ---
+  // --- 2.6 lane n: a bus lane at times only (BL_PEAK, BL_DAY – world/types.h busLaneTimes) ---
+  /** the game's clock, ms since 1970 (null: a bus lane with times holds at all times) */
+  std::function<double()> clockMs = nullptr;
+  /** Does the bus lane of road `e` hold now (by `clockMs`)?  Outside its times it is a lane for everybody. */
+  bool busLaneNow(const Edge& e);
+  // --- lane n: end ---
   std::vector<TrafficEvent> events;
   /** emergency vehicles on their calls, and how the others make way for them (src/sim/emergency – null: none come) */
   Emergencies* emergency = nullptr;
@@ -461,6 +468,9 @@ class Traffic {
   const std::vector<Lane*>* lanesAt(double x, double z) const;
 
  private:
+  // (2.6 lane n: busLaneNow's moment, made anew once a second of the clock)
+  double busClockAt_ = -1e18;
+  SignTime busClock_{};
   /** cars currently on each lane / connector, unsorted */
   std::unordered_map<int, std::vector<TrafficCar*>> onLane;
   std::unordered_map<int, std::vector<TrafficCar*>> onConn;

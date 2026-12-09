@@ -154,7 +154,17 @@ enum BusLaneBits : int {
   BL_BICYCLE = 8,
   /** its surface red */
   BL_RED = 16,
+  // --- 2.6 lane n: a bus lane only at times (Zusatzzeichen 1042-33 under the 245) – else a lane for everybody ---
+  /** "Mo–Fr 7–9 h, 16–19 h" (the rush hours) */
+  BL_PEAK = 32,
+  /** "Mo–Sa 6–20 h" (by day, on working days) */
+  BL_DAY = 64,
+  // --- lane n: end ---
 };
+// --- 2.6 lane n ---
+/** When the bus lanes of `bl` hold, as signs' times are written (sim/signtime.h parseTimeWindow) – '': at all times. */
+inline const char* busLaneTimes(int bl) { return (bl & BL_PEAK) ? "Mo-Fr 07:00-09:00, 16:00-19:00" : (bl & BL_DAY) ? "Mo-Sa 06:00-20:00" : ""; }
+// --- lane n: end ---
 /** how far before the line at its end the boundary of a bus lane is broken: who turns right crosses it there (m) */
 constexpr double BUS_LANE_OPEN = 30;
 // --- lane u: end ---

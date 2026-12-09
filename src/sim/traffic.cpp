@@ -210,7 +210,7 @@ Connector* Traffic::chooseNext(const Lane& lane, bool bus, bool taxi) {
       if (c->to->edge->cls <= MOTORWAY_LINK && lane.edge->cls > MOTORWAY_LINK) weight *= 0.35;
       // 2.4 (lane u): a car does not go into a bus lane from another lane; a bus likes to
       // --- 2.6 lane n --- (… and a taxi may where the lane's plate says "Taxi frei"; a bus of no line keeps off a road shut to buses)
-      if (c->to->bus && !lane.bus) weight *= bus ? 3 : taxi && (c->to->edge->busLanes & BL_TAXI) != 0 ? 1 : 0;
+      if (c->to->bus && !lane.bus && busLaneNow(*c->to->edge)) weight *= bus ? 3 : taxi && (c->to->edge->busLanes & BL_TAXI) != 0 ? 1 : 0;
       if (bus && (c->to->edge->no & NO_BUS) != 0) weight = 0;
       // --- lane n: end ---
     }
@@ -229,6 +229,23 @@ Connector* Traffic::chooseNext(const Lane& lane, bool bus, bool taxi) {
 int64_t Traffic::cellKey(double x, double z) {
   return static_cast<int64_t>((std::floor(x / 120) + 512) * 1024 + std::floor(z / 120) + 512);
 }
+
+// --- 2.6 lane n: a bus lane at times only ---
+bool Traffic::busLaneNow(const Edge& e) {
+  const char* spec = busLaneTimes(e.busLanes);
+  if (!*spec || !clockMs) return true;
+  static const std::optional<TimeWindow> peak = parseTimeWindow(busLaneTimes(BL_PEAK));
+  static const std::optional<TimeWindow> day = parseTimeWindow(busLaneTimes(BL_DAY));
+  const std::optional<TimeWindow>& w = (e.busLanes & BL_PEAK) ? peak : day;
+  if (!w) return true;
+  const double ms = clockMs();
+  if (!(std::abs(ms - busClockAt_) < 1000)) {
+    busClock_ = signTimeOf(ms);
+    busClockAt_ = ms;
+  }
+  return holds(*w, busClock_);
+}
+// --- lane n: end ---
 
 Lane* Traffic::busLaneBeside(const Lane& lane) const {
   if (lane.bus) return nullptr;
@@ -291,7 +308,7 @@ void Traffic::spawn(const PlayerState& player) {
     if (bus && !lineHere && (lane->edge->no & NO_BUS) != 0) bus = false;
     // 2.4 (lane u): nobody but a bus comes into being on a bus lane – or a taxi, where the lane's plate lets taxis on
     const bool taxiHere = !bus && (lane->edge->flags & EF_URBAN) != 0 && taxiNumber(nextId);
-    if (lane->bus && !bus && !(taxiHere && (lane->edge->busLanes & BL_TAXI) != 0)) continue;
+    if (lane->bus && !bus && !(taxiHere && (lane->edge->busLanes & BL_TAXI) != 0) && busLaneNow(*lane->edge)) continue;
     // --- lane n: end ---
     Lane* at = lane;
     std::optional<BusOnLine> line;
