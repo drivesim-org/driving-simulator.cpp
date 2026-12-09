@@ -245,6 +245,15 @@ int main(int argc, char** argv) {
         std::printf("  a finger at %.0f, %.0f: %s%s%s\n", x, y, page ? "the page's (" : "the 3D view's", page ? dom::El::of(under).className().c_str() : "",
                     offered ? (page ? ") – offered" : " – offered") : (page ? ") – nothing" : " – nothing"));
         if (offered) break;
+        {
+          const dom::El bar = dom::body().querySelector(".world-tap");
+          const dom::Rect cr = canvas.getBoundingClientRect();
+          const dom::Rect br = bar ? bar.getBoundingClientRect() : dom::Rect{};
+          const int at = bar ? pageview::elementAt(br.left + br.width / 2, br.top + br.height / 2) : 0;
+          std::printf("    (the canvas %.0f × %.0f; the bar: %s, %.0f %.0f %.0f × %.0f, under its middle: <%s class=%s>)\n", cr.width, cr.height,
+                      bar ? bar.style("display").c_str() : "none", br.left, br.top, br.width, br.height, at ? std::to_string(at).c_str() : "-",
+                      at ? dom::El::of(at).className().c_str() : "-");
+        }
       }
     }
     CHECK(shown(".world-tap button[data-key=editHere]", "Edit"), "a finger on the ground: \"Edit\" is offered");

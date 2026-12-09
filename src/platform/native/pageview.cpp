@@ -398,6 +398,9 @@ void rebuild(int W, int H) {
     if (b.kind == Box::Element && b.node && b.node->h) v.boxOf[b.node->h] = &b;
   });
   std::function<void(const RNode&)> place = [&](const RNode& n) {
+    // (2.5, lane d: the 3D view is not laid out here – its box is the window's, as the host set it; written over with
+    //  nothing, a tap on the world measured against an empty canvas and was dropped: no "Teleport here", no "Edit")
+    if (n.h && n.h == v.viewHandle) return;
     if (n.h && !n.isText()) {
       auto it = v.boxOf.find(n.h);
       if (it == v.boxOf.end()) dom::tree::placed(n.h, 0, 0, 0, 0, 0, 0);
