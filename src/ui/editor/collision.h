@@ -61,6 +61,19 @@ class CollisionUi {
   /** The tiles of "Add": a barrier, a post (`close`: the panel is shut first). */
   void addTiles(const dom::El& grid, const std::function<void()>& close);
   void cancel();
+  // --- 2.6 lane x (lane s's leftovers): a corner of the selected box, or a post's rim, pulled with a finger ---
+  /**
+   * A drag on the ground (ShellHost::placeDrag: 0 a finger went down and moves, 1 on, 2 lifted, 3 broken off).  Taken
+   * when it begins on a corner of the selected box – the corner across stays where it is, the box keeps its turn –
+   * or on the rim of the selected post (it grows round its middle).  Lifted: one step.
+   */
+  bool dragged(int phase, double x, double y, double z);
+  /** the corner in hand (0 … 3; 4: a post's rim; -1: none) and the shape as it would be now */
+  int corner = -1;
+  patch::CollShape pulled;
+  /** The shape with corner `c` (4: the rim) pulled to (x, z). */
+  static patch::CollShape pullCorner(const patch::CollShape& s, int c, double x, double z);
+  // --- 2.6 lane x: end ---
 
  private:
   CollisionHost host;
@@ -72,6 +85,8 @@ class CollisionUi {
     if (host.redraw) host.redraw();
   }
   dom::El stepper(const std::string& label, const std::string& value, const std::string& key, std::function<void(int)> by) const;
+  /** (2.6 lane x) … with the number in a field one can type into (the phone's number keys), between −/+ */
+  dom::El typedStepper(const std::string& label, double value, const std::string& key, double lo, double hi, std::function<void(int)> by, std::function<void(double)> typed) const;
 };
 
 }  // namespace fs::ed

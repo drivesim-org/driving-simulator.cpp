@@ -458,7 +458,7 @@ Task<void> PatchesPanel::sendNow(std::string id) {
   const patch::PatchSent sent = co_await host.send(id);
   if (!*live) co_return;
   sending.clear();
-  message = sent.ok ? t("ed.pm.sent") : sent.unsupported ? t("ed.pm.noServer") : t("ed.pm.sendFailed");
+  message = sent.ok ? t("ed.pm.sent") : sent.unsupported ? t("ed.pm.noServer") : sent.error == "not_derivable" ? t("ed.x26.derive.noSend", {{"name", sent.detail}}) /* 2.6 lane x */ : t("ed.pm.sendFailed");
   draw();
 }
 

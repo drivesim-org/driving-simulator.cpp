@@ -220,6 +220,28 @@ class Editor {
   std::string exportPatch(const std::string& id, bool share = false);
   const EditorHost& host() const { return host_; }
 
+  // --- 2.6 lane x: one change of the list "Changes" taken back by itself (docs/EDITOR.md 5.4; editor/revert.cpp) ---
+  /**
+   * The changes in force after `step` that build on it – about the same thing, a thing it made, or (a change of the
+   * roads' network) any later change of roads: they cannot stay without it and go with it.  In their order.
+   */
+  std::vector<size_t> stepFollowers(size_t step) const;
+  /**
+   * That change taken back, with those that build on it: the world as without them, the other changes untouched.
+   * They become the next ones "Redo" does again (in their order).  False: no such change in force.
+   */
+  bool revertStep(size_t step);
+  /**
+   * (notes of 2.6: a kind, the thing it is about, "to myself only" – editor/tools/note_edit.cpp) A note put down as
+   * given (`patch` and `id` are made here), and a note replaced by another state
+   * of itself – its place and what it is about stay.  False: no words, no such note, or nothing changed.
+   */
+  bool addNote(const patch::Note& note);
+  bool putNote(const std::string& p, const patch::Note& now);
+  /** the kinds a note can be of, the plain one ('') first */
+  static const std::vector<std::string>& noteCats();
+  // --- 2.6 lane x: end ---
+
   // --- lane C (S4): traffic lights (editor/tools/signal_edit.cpp) ---
   /** The controller of that number becomes the selection (kind 'signal'); false: it is not loaded. */
   bool selectSignal(int controller);

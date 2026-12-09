@@ -4,7 +4,8 @@
  *
  *  - "Areas and rules" of the panel More; an area drawn round the car by taps on the tool's corners;
  *  - zone 30 chosen in its inspector: the roads of the world inside it are a zone 30 with that limit;
- *  - "no traffic": the traffic's target where the car stands is nought; undone: as set again;
+ *  - "no traffic": no car comes into being inside the area (2.6: the density inside it, not the whole world's by
+ *    where the car stands), the count round the car is smaller; undone: as set again;
  *  - the zone's signs put up where roads cross its edge: they stand in the tiles;
  *  - (S6) a note put where the view looks, through the panel "Notes"; its pin;
  *  - Done, and the game started again: the roads are a zone 30 as the map loads, the signs stand, the note is there.
@@ -153,7 +154,11 @@ int main() {
       const double t0 = plat::nowMs();
       while (plat::nowMs() - t0 < 1300) picture();
     }
-    CHECK(game.traffic && game.traffic->targetCount == 0 && game.areaTraffic == 0, "no traffic in the area: target %d", game.traffic ? game.traffic->targetCount : -1);
+    // (2.6 lane x: the density inside the area – no car comes into being in it; round it, beyond its edge 250 m away,
+    // the traffic is as set, so the count round the car is smaller, not nought)
+    CHECK(game.traffic && game.traffic->density && game.traffic->density(carX, carZ) == 0 && game.traffic->density(carX + 320, carZ) == 1, "no traffic in the area, as set outside it");
+    CHECK(game.traffic && game.traffic->targetCount < usual && game.areaTraffic < 1 && game.areaTraffic > 0, "fewer round the car: target %d of %d (mean %g)",
+          game.traffic ? game.traffic->targetCount : -1, usual, game.areaTraffic);
     CHECK(ed.undo(), "undone");
     {
       const double t0 = plat::nowMs();

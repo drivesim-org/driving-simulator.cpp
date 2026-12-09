@@ -38,7 +38,18 @@ const base = `http://127.0.0.1:${port}`;
 console.log(`net-server: ${base} (data in ${dataDir})`);
 
 const child = spawn(cmd, cmdArgs, { stdio: 'inherit', env: { ...process.env, FS_TEST_SERVER: base, FS_TEST_ADMIN: token } });
-const code = await new Promise((r) => child.on('exit', (c, sig) => r(c ?? (sig ? 1 : 0))));
+// (2.6: a command that could not be started, or was ended by a signal – a crash – is said; it was a bare "exit 1")
+const code = await new Promise((r) => {
+  child.on('error', (e) => {
+    console.error(`net-server: ${cmd} could not be started: ${e.message}`);
+    r(127);
+  });
+  child.on('exit', (c, sig) => {
+    if (sig) console.error(`net-server: ${cmd} was ended by ${sig} (a crash, or an assert) – what it printed last is above`);
+    else if (c) console.error(`net-server: ${cmd} failed with exit code ${c}`);
+    r(c ?? 1);
+  });
+});
 await app.close();
 rmSync(dataDir, { recursive: true, force: true });
 process.exit(code);

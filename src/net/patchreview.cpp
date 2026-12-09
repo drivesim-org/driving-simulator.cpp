@@ -110,4 +110,40 @@ std::string reviewFileName(const patch::PatchDoc& doc, const std::string& region
   return "fahrsim-" + (region.empty() ? std::string("map") : region) + "-" + doc.id + patch::patchFileEnding(doc);
 }
 
+// --- 2.6 lane x ---
+
+std::string reportOf(const patch::Loaded& l) {
+  std::string out;
+  if (!l.doc) return out;
+  int n[6] = {0, 0, 0, 0, 0, 0};
+  for (size_t i = 0; i < l.report.size() && i < l.doc->ops.size(); i++) {
+    const patch::OpReport& r = l.report[i];
+    n[static_cast<int>(r.state)]++;
+    if (r.state == patch::OpState::Applied || r.state == patch::OpState::Pending) continue;
+    const patch::Op& o = l.doc->ops[i];
+    const std::string& kind = !o.t.empty() ? o.t.k : o.k;
+    out += l.doc->id + " #" + std::to_string(i) + " " + o.op + " " + kind + ": " + patch::opStateName(r.state) + (r.why.empty() ? "" : " – " + r.why) + "\n";
+  }
+  out += l.doc->id + " \"" + l.doc->title + "\": " + std::to_string(l.report.size()) + " operations";
+  for (const patch::OpState s : {patch::OpState::Applied, patch::OpState::Obsolete, patch::OpState::Conflict, patch::OpState::Orphaned, patch::OpState::Unsupported, patch::OpState::Pending})
+    if (n[static_cast<int>(s)]) out += std::string(", ") + std::to_string(n[static_cast<int>(s)]) + " " + patch::opStateName(s);
+  out += "\n";
+  return out;
+}
+
+Task<void> reviewStoreReport(ServerClient& c, std::string id, std::string map, std::string text) {
+  RequestOptions o;
+  o.raw = Bytes(text.begin(), text.end());
+  o.rawType = "text/plain; charset=utf-8";
+  co_await c.request("PUT", "/patches/" + encodeURIComponent(id) + "/report?map=" + encodeURIComponent(map), Json(), o);
+}
+
+bool patchNear(const ServerPatch& p, double x, double z, double r) {
+  if (!p.box) return false;
+  const std::array<double, 4>& b = *p.box;
+  return x >= b[0] - r && x <= b[2] + r && z >= b[1] - r && z <= b[3] + r;
+}
+
+// --- 2.6 lane x: end ---
+
 }  // namespace fs::net

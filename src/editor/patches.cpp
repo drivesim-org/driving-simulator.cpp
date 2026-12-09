@@ -6,6 +6,7 @@
  * the map's set is changed and the things the patch touches are made anew, exactly as after
  * a step of the editor.
  */
+#include "patch/store_upload.h"  // (2.6 lane x: withoutOwnNotes)
 #include "editor/editor.h"
 
 #include <algorithm>
@@ -158,9 +159,11 @@ std::string Editor::exportPatch(const std::string& id, bool share) {
   const std::string name = "fahrsim-" + (kept->region.empty() ? std::string("map") : kept->region) + "-" + (day.empty() ? std::string("patch") : day) + "-" +
                            (doc->id.size() > 8 ? doc->id.substr(2, 6) : doc->id) + patch::patchFileEnding(*doc);
   const std::string mime = patch::patchFileEnding(*doc) == ".fspatch.json" ? "application/json" : "application/octet-stream";
+  // (2.6 lane x: a file for somebody else – without the notes that are to the player alone)
+  const Bytes file = patch::patchFile(patch::withoutOwnNotes(*doc));
   // (2.5, G5: or handed to another app – the share sheet of a phone)
-  if (share) return plat::shareFile(name, mime, patch::patchFile(*doc)) ? name : std::string();
-  return plat::saveFile(name, mime, patch::patchFile(*doc)) ? name : std::string();
+  if (share) return plat::shareFile(name, mime, file) ? name : std::string();
+  return plat::saveFile(name, mime, file) ? name : std::string();
 }
 
 }  // namespace fs::ed

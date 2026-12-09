@@ -1,0 +1,50 @@
+{
+ "Diffuse": {
+  "1k": {
+   "jpg": {
+    "md5": "43c45fa3ac4c68ffb28aa813cec32608",
+    "size": 903929,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_roof_tiles_02/clay_roof_tiles_02_diff_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "0a1350644116c58a19908b22f569bf8e",
+    "size": 3459427,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clay_roof_tiles_02/clay_roof_tiles_02_diff_2k.jpg"
+   }
+  }
+ },
+ "arm": {
+  "1k": {
+   "jpg": {
+    "md5": "b3ecf39f9c8eb803131f84fbfe20e865",
+    "size": 564611,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_roof_tiles_02/clay_roof_tiles_02_arm_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "0b690f55feebb1a697fc0fbe5a73a36b",
+    "size": 2014906,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clay_roof_tiles_02/clay_roof_tiles_02_arm_2k.jpg"
+   }
+  }
+ },
+ "nor_gl": {
+  "1k": {
+   "jpg": {
+    "md5": "9e24ddc6fbf048291f8e24bfb1f16e6d",
+    "size": 990101,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_roof_tiles_02/clay_roof_tiles_02_nor_gl_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "1ccc234195df3d48107490a7f7f03e59",
+    "size": 3526539,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clay_roof_tiles_02/clay_roof_tiles_02_nor_gl_2k.jpg"
+   }
+  }
+ }
+}

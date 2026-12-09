@@ -135,6 +135,8 @@ class AssetsUi {
    * file – fetched and read into the sheet.  Not a link: said (`status`).
    */
   Task<void> openLink(std::string text);
+  /** "Paste": the clipboard's text put into the link field and opened (plat::pasteText; nothing there, or not allowed: said) */
+  Task<void> pasteLink();
   /** The library opened to choose a picture for somebody: `then` is told the one taken (a card's "Use here", or the next picture kept). */
   void pick(std::function<void(const std::string& asset)> then);
   /** Poly Haven: the page shown asked anew (category, order, page); everything the search shows imported and kept (up to the device's memory); the categories of the kind */

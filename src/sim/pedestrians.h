@@ -174,6 +174,10 @@ class Crowd {
 
   /** how many people there are around the player at most – by day, in the dry, in the middle of a town */
   int target = 0;
+  // --- 2.6 lane x: more or fewer people in a part of the world (an area's rule "people"; as Traffic::density) ---
+  std::function<double(double x, double z)> density = nullptr;
+  double densityMax = 1;
+  // --- 2.6 lane x: end ---
   /** the weather (src/game/weather): in the rain they hurry, under umbrellas – and fewer are out (null: the weather shown – clear until it is translated) */
   std::function<std::optional<RainWeather>()> weather = nullptr;
   /** the hour of the day (0 … 24): the game sets the game's clock as the clocks in Kassel show it, like the timetables and the sun (null: noon) */

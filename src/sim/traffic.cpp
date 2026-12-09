@@ -259,6 +259,12 @@ void Traffic::spawn(const PlayerState& player) {
     const double d = jsHypot(tmp.x - player.x, tmp.z - player.z);
     if (d < 150 || d > spawnRadius) continue;
     if (std::abs(tmp.y - player.y) > 60) continue;
+    // --- 2.6 lane x: fewer (or none) where an area says so – by the place, not by where the player is ---
+    if (density) {
+      const double f = density(tmp.x, tmp.z);
+      if (!(f > 0) || (f < densityMax && rand() * densityMax >= f)) continue;
+    }
+    // --- 2.6 lane x: end ---
     // (not on a road closed today, nor in or just before a work zone)
     if (roadEvents && roadEvents->blocked(*lane, s)) continue;
     // not right in front of the player's nose
@@ -1347,6 +1353,13 @@ void Traffic::update(double dt, const PlayerState& player) {
   if (busSchedule) busSchedule->step(dt, player);
   // emergency vehicles: their calls, and how the others make way for them (src/sim/emergency)
   if (emergency) emergency->update(dt, player);
+  // --- 2.6 lane x: a car that drove into a place where there is to be no traffic goes, where the player does not see
+  // it from near by – 180 m and more – (one car looked at per step; not a bus on its line, not a car that is somebody's obstacle) ---
+  if (density && !cars.empty()) {
+    TrafficCar* car = cars[static_cast<size_t>(densityTurn_++) % cars.size()];
+    if (!car->bus && jsHypot(car->x - player.x, car->z - player.z) > 180 && !(density(car->x, car->z) > 0)) remove(car);
+  }
+  // --- 2.6 lane x: end ---
   for (int i = static_cast<int>(cars.size()) - 1; i >= 0; i--) {
     TrafficCar* car = cars[static_cast<size_t>(i)];
     const double d = jsHypot(car->x - player.x, car->z - player.z);

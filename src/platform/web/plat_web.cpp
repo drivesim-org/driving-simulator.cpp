@@ -26,6 +26,7 @@ void fsp_back_guard(int on);
 void fsp_reload();
 void fsp_open_tab(const char* url);
 void fsp_copy_text(const char* text);
+void fsp_paste_text(int id);
 int fsp_save_file(const char* name, const char* mime, const uint8_t* bytes, int length);
 int fsp_can_share_files();
 int fsp_share_file(const char* name, const char* mime, const uint8_t* bytes, int length);
@@ -151,6 +152,15 @@ void reload() { fsp_reload(); }
 void openTab(const std::string& url) { fsp_open_tab(url.c_str()); }
 void assign(const std::string& url) { fsp_assign(url.c_str()); }
 void copyText(const std::string& text) { fsp_copy_text(text.c_str()); }
+Task<std::optional<std::string>> pasteText() {
+  // (2.6, lane t: the text comes the way an answer of fetch does – library_fahrsim.js fsp_paste_text)
+  const int id = nextId++;
+  Task<Response> answer = fetches()[id].resolver.task();
+  fsp_paste_text(id);
+  Response res = co_await answer;
+  if (res.status != 200) co_return std::nullopt;
+  co_return res.text();
+}
 bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes) { return fsp_save_file(name.c_str(), mime.c_str(), bytes.data(), static_cast<int>(bytes.size())) != 0; }
 bool canShareFiles() { return fsp_can_share_files() != 0; }
 bool shareFile(const std::string& name, const std::string& mime, const Bytes& bytes) {

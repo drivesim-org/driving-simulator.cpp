@@ -56,6 +56,7 @@
 #include "sim/signals.h"
 #include "patch/arearules.h"
 #include "sim/pedestrians.h"
+#include "sim/rail.h"  // (2.6 lane x: stepEditWorld)
 #include "sim/traffic.h"
 #include "game/lessonextra.h"
 #include "game/testplace.h"
@@ -80,7 +81,10 @@
 #include "ui/editor/ground.h"  // (lane B, R4)
 #include "ui/editor/assets.h"  // (lane G, B4)
 #include "ui/editor/surface.h"  // (2.6, lane t)
+#include "core/js.h"  // (2.6, lane t)
 #include "editor/tools/look.h"  // (2.6, lane t)
+#include "render/assetmodels.h"  // (2.6, lane t)
+#include "ui/editor/texts.h"  // (2.6, lane t)
 #include "render/skinmat.h"  // (2.6, lane t)
 #include "engine/geometries.h"  // (2.6, lane t: the sky of an HDRI)
 #include "ui/editor/collision.h"
@@ -505,7 +509,8 @@ void Game::enterEditor(double x, double y, double z) {
         const patch::PatchSent sent = co_await patch::sendPatch(store, which, server, mapReportToken(server));
         // (said where the player is by now: in the drive as a tip)
         if (self->state != "drive") co_return;
-        self->tipText = ed::text(sent.ok ? "ed.pm.sent" : sent.unsupported ? "ed.pm.noServer" : "ed.pm.sendFailed", self->settings.lang);
+        self->tipText = sent.error == "not_derivable" ? ed::text("ed.x26.derive.noSend", self->settings.lang, {{"name", sent.detail}}) /* 2.6 lane x */
+                                                      : ed::text(sent.ok ? "ed.pm.sent" : sent.unsupported ? "ed.pm.noServer" : "ed.pm.sendFailed", self->settings.lang);
         self->tipUntil = self->time + 6;
       }(this, patchStore, id, mapReportServer(settings.server))
           .detach();
@@ -749,6 +754,9 @@ void Game::enterEditor(double x, double y, double z) {
         };
         sh.assets = more->assets.get();
         sh.phone = [] { return plat::matchMedia("(pointer: coarse)"); };
+        sh.lockView = [this](bool locked) {
+          if (editorShell) editorShell->lockView = locked;
+        };
         more->surface = std::make_shared<ed::SurfaceUi>(std::move(sh));
       }
       // --- lane t: end ---
@@ -994,6 +1002,14 @@ void Game::enterEditor(double x, double y, double z) {
       gh.reshape = [this] { return editorAreas->beginReshape(); };
       more->ground = std::make_shared<ed::GroundUi>(std::move(gh));
     }
+    // --- 2.6 lane x: the world runs or stands still while one edits ---
+    shell.worldRuns = [this] { return editorWorldRuns; };
+    shell.setWorldRuns = [this](bool on) { editorWorldRuns = on; };
+    shell.commands.push_back(ed::ShellCommand{"ed.x26.world.runs", "ed.x26.world.hint", "world runs traffic people lights time pause stand still move simulate", "tickOn", [this] {
+                                                editorWorldRuns = !editorWorldRuns;
+                                                if (editorShell) editorShell->say(ed::text(editorWorldRuns ? "ed.x26.world.on" : "ed.x26.world.off", settings.lang));
+                                              }});
+    // --- 2.6 lane x: end ---
     // --- 2.6 lane s: what the search of "More" finds that is no entry of a panel (ui/editor/commands.h) – the things
     //     the user asked for and did not find: a thing's collision, a door in a house, several things moved together ---
     shell.commands.push_back(ed::ShellCommand{"ed.s26.cmd.collision", "ed.s26.cmd.collisionHint", "collision collide hitbox box collider obstacle barrier", "collision", [this] {
@@ -1148,6 +1164,7 @@ void Game::enterEditor(double x, double y, double z) {
     shell.panels["prices"] = [more](const dom::El& into) { more->data->pricesPanel(into); };
     shell.panels["routes"] = [more](const dom::El& into) { more->data->routesPanel(into); };
     shell.placeDrag = [this, more](int phase, double px, double py, double pz) {
+      if (more->coll->dragged(phase, px, py, pz)) return true;  // (2.6 lane x: a corner of the selected collision box pulled)
       return more->terrain->dragged(phase, px, py, pz) || more->ground->dragged(phase, px, py, pz) || more->roads->dragged(phase, px, py, pz) || editorAreas->dragged(phase, px, py, pz);  // (lane B, R4: painting the ground)
     };
     shell.more.push_back(ed::ShellMore{"note", "ed.note.title", [this] { editorShell->openPanel("notes"); }});
@@ -1414,6 +1431,7 @@ void Game::leaveEditor(const std::string& saved) {
     if (more->assets) more->assets->cancel();  // (lane G, B4)
     if (more->surface) more->surface->cancel();  // (2.6, lane t)
     if (more->surface) more->surface->dress = false;
+    if (editorShell) editorShell->lockView = false;
     // (2.6, lane t: an HDRI was the sky of the editing session only – the game's own sky again)
     if (more->skyDome) {
       if (app.sky.dome) app.sky.dome->remove(more->skyDome);
@@ -1424,6 +1442,7 @@ void Game::leaveEditor(const std::string& saved) {
   }
   if (editorNotes && editorNotes->measuring) editorNotes->endMeasure();
   editorRun = false;
+  editorWorldRuns = false;  // (2.6 lane x)
   if (editorShell) editorShell->close();
   if (editor) {
     editor->select(std::nullopt);
@@ -1511,9 +1530,26 @@ void Game::editorFrame() {
     editorAreaAt = nowMs;
     if (!areaRules) areaRules = std::make_shared<patch::AreaRules>();
     areaRules->sync(*app.patches);
-    const std::array<double, 2> at = state == "edit" && vehicle ? std::array<double, 2>{mpos[0], mpos[2]} : focus();
-    const double cars = areaRules->list.empty() ? 1 : std::max(0.0, std::min(3.0, areaRules->factor("traffic", at[0], at[1])));
-    const double people = areaRules->list.empty() ? 1 : std::max(0.0, std::min(3.0, areaRules->factor("people", at[0], at[1])));
+    // (2.6 lane x: with the world running in the editor the traffic lives round the place looked at)
+    const std::array<double, 2> at = state == "edit" && vehicle && !editorWorldRuns ? std::array<double, 2>{mpos[0], mpos[2]} : focus();
+    // --- 2.6 lane x: the density inside the areas – the count round the player is the setting times the mean of what
+    // the places round them say (the ring the traffic comes into being in; the people nearer by), and a car or a
+    // person comes into being at a place by what that place says (Traffic::density, Crowd::density).  It was one
+    // number for the whole world, by where the player stood. ---
+    const patch::AreaDensity carsBy = patch::areaDensity(*areaRules, "traffic", at[0], at[1], traffic->spawnRadius);
+    const patch::AreaDensity peopleBy = patch::areaDensity(*areaRules, "people", at[0], at[1], 140);
+    const double cars = carsBy.mean, people = peopleBy.mean;
+    if (areaRules->list.empty()) {
+      traffic->density = nullptr;
+      traffic->crowd->density = nullptr;
+    } else {
+      const std::shared_ptr<patch::AreaRules> rules = areaRules;
+      if (!traffic->density) traffic->density = [rules](double x, double z) { return patch::areaFactor(*rules, "traffic", x, z); };
+      if (!traffic->crowd->density) traffic->crowd->density = [rules](double x, double z) { return patch::areaFactor(*rules, "people", x, z); };
+    }
+    traffic->densityMax = std::max(0.05, carsBy.most);
+    traffic->crowd->densityMax = std::max(0.05, peopleBy.most);
+    // --- 2.6 lane x: end ---
     if (cars != areaTraffic || people != areaPeople) {
       areaTraffic = cars;
       areaPeople = people;
@@ -1525,20 +1561,103 @@ void Game::editorFrame() {
   }
   // --- 2.6 lane t --- (the pictures the patches' areas put on the ground's surfaces, whenever the patches changed:
   // in the editor and in a game played with them – render/tiles.h setSurfaces)
-  // (… and under them the Poly Haven look: the ground's stock materials drawn with its textures, where they are here)
-  if (app.tiles && app.patches) {
-    const uint64_t now = app.patches->version * 1000003ull + patch::Assets::get().version;
-    if (app.tiles->surfacesOf != now) {
-      app.tiles->surfacesOf = now;
-      std::vector<patch::SurfacePicture> pictures = ed::lookPictures();
-      for (patch::SurfacePicture& s : patch::surfacePictures(*app.patches)) pictures.push_back(std::move(s));
-      // (the assets' version goes up for many reasons – a small picture made, a licence changed: only another list is news)
-      const auto same = [](const patch::SurfacePicture& a, const patch::SurfacePicture& b) { return a.id == b.id && a.asset == b.asset && a.m == b.m && a.r == b.r && a.mats == b.mats && a.terrain == b.terrain && a.everywhere == b.everywhere && a.ring == b.ring && a.along == b.along; };
-      const std::vector<patch::SurfacePicture>& had = app.tiles->surfaces();
-      if (pictures.size() != had.size() || !std::equal(pictures.begin(), pictures.end(), had.begin(), same)) app.tiles->setSurfaces(std::move(pictures));
+  if (app.tiles && app.patches && app.tiles->surfacesOf != app.patches->version) {
+    app.tiles->surfacesOf = app.patches->version;
+    app.tiles->setSurfaces(patch::surfacePictures(*app.patches));
+  }
+  // (the Poly Haven look – request 17: the tiles' stock materials given the textures that are on the device; its
+  //  table is the site's data/polyhaven-look.json, asked for once; its switch among the graphics settings, its credits in "About")
+  if (app.tiles) {
+    static bool asked = false;
+    if (!asked) {
+      asked = true;
+      ed::lookLoad().detach();
     }
+    const uint64_t now = ed::lookVersion() * 1000003ull + patch::Assets::get().version * 2 + (skinmat::detailed() ? 1 : 0);
+    if (app.tiles->lookOf != now) {
+      app.tiles->lookOf = now;
+      const ed::LookSpec spec = ed::lookSpec(skinmat::detailed());
+      const std::string had = app.tiles->look() ? app.tiles->look()->key : std::string();
+      if (spec.key != had) {
+        if (spec.empty()) app.tiles->setLook(nullptr);
+        else {
+          auto look = std::make_shared<TileLook>();
+          look->key = spec.key;
+          const auto slot = [](const ed::LookSpec::Use& u, TileLook::Slot& into) {
+            into.colour = AssetModels::get().texture(u.asset);
+            into.metres = u.metres;
+          };
+          for (const ed::LookSpec::Use& u : spec.ground) {
+            TileLook::Ground g;
+            slot(u, g);
+            g.mats = u.mats;
+            if (!u.normal.empty()) g.normal = AssetModels::get().map(u.normal);
+            look->ground.push_back(std::move(g));
+          }
+          const auto named = [&](const std::map<std::string, ed::LookSpec::Use>& from, const char* name, TileLook::Slot& into) {
+            const auto it = from.find(name);
+            if (it != from.end()) slot(it->second, into);
+          };
+          named(spec.terrain, "grass", look->grass);
+          named(spec.terrain, "soil", look->soil);
+          named(spec.buildings, "brick", look->brick);
+          named(spec.buildings, "plaster", look->plaster);
+          named(spec.buildings, "concrete", look->concrete);
+          named(spec.buildings, "roofTiles", look->roofTiles);
+          named(spec.buildings, "roofFlat", look->roofFlat);
+          named(spec.buildings, "roofMetal", look->roofMetal);
+          app.tiles->setLook(std::move(look));
+        }
+      }
+    }
+    app.tiles->lookFollow();
+  }
+  if (hud && !hud->settingsLook) {
+    hud->settingsLook = [this](dom::El into) {
+      const std::string lang = settings.lang;
+      ed::loadTexts(lang).detach();
+      const bool phone = plat::matchMedia("(pointer: coarse)");
+      const dom::El row = dom::el("div", "row");
+      const dom::El box = dom::el("input");
+      box.type("checkbox");
+      box.checked(ed::lookOn());
+      const dom::El label = dom::el("label", "", ed::text("ed.t26.look.toggle", lang));
+      label.style("minWidth", "0");
+      label.style("flex", "1");
+      const dom::El note = dom::el("p", "hint");
+      const auto say = [note, lang, phone] {
+        const size_t have = ed::lookHave(), total = ed::lookTable().textures.size();
+        note.textContent(have >= total ? ed::text("ed.t26.look.here", lang, {{"total", static_cast<double>(total)}})
+                                       : ed::text(ed::lookOn() ? "ed.t26.look.missing" : "ed.t26.look.size", lang,
+                                                  {{"size", jsNumberText(std::round(ed::lookMissingBytes(ed::lookRes(phone), skinmat::detailed()) / (1 << 20) * 10) / 10) + " MB"}, {"have", static_cast<double>(have)}, {"total", static_cast<double>(total)}}));
+      };
+      say();
+      box.onchange([box, say, phone] {
+        ed::setLookOn(box.checked());
+        say();
+        if (!box.checked() || ed::lookHave() >= ed::lookTable().textures.size()) return;
+        // (what is missing is fetched now; the line under the switch counts along)
+        [](std::function<void()> told, bool onPhone) -> Task<void> {
+          co_await ed::lookFetch(onPhone, skinmat::detailed(), [told](size_t, size_t, const std::string&) { told(); });
+          told();
+        }(say, phone).detach();
+      });
+      row.append(box, label);
+      into.append(row, note);
+    };
+    hud->aboutLook = [this](dom::El into) {
+      const std::string lang = settings.lang;
+      into.append(dom::el("h2", "", "Poly Haven"), dom::el("p", "", ed::text("ed.t26.look.credit", lang)));
+      const dom::El ul = dom::el("ul", "about-edits-list");
+      for (const std::string& line : ed::lookCredits()) ul.append(dom::el("li", "", line));
+      into.append(ul);
+    };
   }
   // --- lane t: end ---
+  // --- 2.6 lane x: the whole world runs (its lights with it) ---
+  if (state == "edit" && editorWorldRuns && dt > 0) stepEditWorld(dt);
+  else
+  // --- 2.6 lane x: end ---
   if (state == "edit" && editorRun && signals) {
     signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
     signals->update(dt);
@@ -1552,6 +1671,71 @@ void Game::editorFrame() {
     if (editor->layerShown(l.id)) continue;
     for (auto& entry : app.tiles->tiles) tileLayer(*entry.second, l.id, false);
   }
+}
+
+// --- 2.6 lane x: the world runs while one edits --------------------------------------------------------------------
+
+/**
+ * A step of the world without a driver (as Game::stepWatch steps it round what is watched): the lights, the trams
+ * and trains, the traffic and the people – round the place the editor looks at, 40 m above it (nobody brakes for the
+ * camera).  The player's own vehicle stands where it was left, and the traffic keeps clear of it.
+ */
+void Game::stepEditWorld(double dt) {
+  if (!traffic || !rail || !signals || !editorShell || !app.tiles) return;
+  const std::array<double, 2> f = editorShell->focus();
+  double y = app.tiles->heightAt(f[0], f[1]);
+  if (!(y == y)) y = mpos[1];
+  PlayerState g;
+  g.x = f[0];
+  g.y = y + 40;
+  g.z = f[1];
+  g.length = 0.2;
+  g.width = 0.2;
+  gameClock.tick(dt);
+  signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
+  signals->update(dt);
+  std::vector<RailObstacle>& others = railOthers;
+  others.clear();
+  for (const TrafficCar* car : traffic->cars) others.push_back(RailObstacle{car->x, car->z, 1.3});
+  if (roadEvents) roadEvents->railBlocks(others);
+  rail->people.clear();
+  if (traffic->crowd)
+    for (const Walker* p : traffic->crowd->people()) rail->people.push_back(RailObstacle{p->x, p->z, 0.35});
+  rail->update(dt, RailPlayer{g.x, g.y, g.z, g.yaw, g.length, g.width}, others);
+  rail->waitsFor(traffic->railWaits);
+  if (traffic->crowd) rail->waitsFor(traffic->crowd->railWaits, 3);
+  std::vector<PlayerState>& boxes = railBoxes;
+  boxes.clear();
+  for (const auto& rv : rail->vehicles) {
+    const std::vector<CarRole>& roles = carLayout(*rv->consist);
+    for (size_t i = 0; i < rv->cars.size() && i < roles.size(); i++) {
+      const RailCar& rc = rv->cars[i];
+      PlayerState b;
+      b.x = rc.x;
+      b.y = rc.y;
+      b.z = rc.z;
+      b.yaw = rc.yaw;
+      b.speed = rv->speed;
+      b.length = roles[i].len;
+      b.width = rv->consist->width;
+      boxes.push_back(b);
+    }
+  }
+  // (the player's own vehicle, standing: parked in the traffic's way or beside it)
+  if (vehicle && def && !tram) {
+    PlayerState b;
+    b.x = mpos[0];
+    b.y = mpos[1];
+    b.z = mpos[2];
+    b.yaw = vehicle->yaw;
+    b.length = vehicle->spec.length.value_or(4.4);
+    b.width = vehicle->spec.width.value_or(1.8);
+    b.parked = true;
+    boxes.push_back(b);
+  }
+  traffic->obstacles.clear();
+  for (PlayerState& b : boxes) traffic->obstacles.push_back(&b);
+  traffic->update(dt, g);
 }
 
 // --- S2: roads a patch changed, for the route planner and the rules ------------------------------------

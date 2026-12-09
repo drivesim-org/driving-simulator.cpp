@@ -292,6 +292,16 @@ void installFiles() {
     co_return f;
   };
 
+  // (2.6, lane t: plat::pasteText – the system's clipboard)
+  plat::native::pasteHook = []() -> std::optional<std::string> {
+    if (!SDL_HasClipboardText()) return std::nullopt;
+    char* text = SDL_GetClipboardText();
+    if (!text) return std::nullopt;
+    std::string out(text);
+    SDL_free(text);
+    if (out.empty()) return std::nullopt;
+    return out;
+  };
   plat::native::saveHook = [](const plat::native::SavedFile& f) {
 #if defined(SDL_PLATFORM_ANDROID)
     const std::string at = intoDownloads(f);

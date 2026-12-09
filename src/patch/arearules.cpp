@@ -57,6 +57,37 @@ double AreaRules::factor(const char* name, double x, double z, double otherwise)
   return f;
 }
 
+// --- 2.6 lane x ---
+double areaFactor(const AreaRules& rules, const char* name, double x, double z) {
+  if (rules.list.empty()) return 1;
+  const double f = rules.factor(name, x, z);
+  return f == f ? std::max(0.0, std::min(3.0, f)) : 1;
+}
+
+AreaDensity areaDensity(const AreaRules& rules, const char* name, double x, double z, double radius) {
+  AreaDensity d;
+  if (rules.list.empty()) return d;
+  double sum = areaFactor(rules, name, x, z);
+  // (the middle counts as one place of the innermost ring would: the traffic comes into being away from the player)
+  double most = sum;
+  int n = 1;
+  for (int ring = 1; ring <= 3; ring++) {
+    const double r = radius * ring / 3;
+    for (int k = 0; k < 12; k++) {
+      const double a = (k + (ring % 2) * 0.5) * 6.283185307179586 / 12;
+      const double f = areaFactor(rules, name, x + std::cos(a) * r, z + std::sin(a) * r);
+      // (a ring stands for the band it lies in: the outer ones for more ground)
+      sum += f * ring;
+      n += ring;
+      most = std::max(most, f);
+    }
+  }
+  d.mean = sum / n;
+  d.most = most;
+  return d;
+}
+// --- 2.6 lane x: end ---
+
 void ringMiddle(const std::vector<double>& ring, double& x, double& z) {
   x = z = 0;
   const size_t n = ring.size() / 2;

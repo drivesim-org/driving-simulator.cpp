@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "about": "The Poly Haven look of DriveSim (docs/EDITOR.md 5.4): which texture of polyhaven.com (all CC0) each stock material of the game is drawn with when the look is switched on. Change an entry to another texture's name there (polyhaven.com/a/<name>) and add it under \"textures\" with the metres one picture covers; nothing else needs to change. The textures themselves are never part of the game: each player's device fetches them once.",
+  "textures": {
+    "asphalt_02": {"name": "Asphalt 02", "authors": "Rob Tuytel", "metres": 3.0, "bytes": {"1k": 731707, "2k": 3075676}, "maps": {"1k": 1536892, "2k": 6243136}},
+    "asphalt_04": {"name": "Asphalt 04", "authors": "Jenelle van Heerden, Sergej Majboroda", "metres": 4.04, "bytes": {"1k": 880083, "2k": 3999385}, "maps": {"1k": 1540821, "2k": 7129260}},
+    "concrete_floor_02": {"name": "Concrete Floor 02", "authors": "Rob Tuytel", "metres": 2.0, "bytes": {"1k": 776097, "2k": 3310792}, "maps": {"1k": 339240, "2k": 1638617}},
+    "pavement_02": {"name": "Pavement 02", "authors": "Dario Barresi, Charlotte Baglioni", "metres": 2.12, "bytes": {"1k": 1178347, "2k": 5016531}, "maps": {"1k": 1613226, "2k": 7213201}},
+    "cobblestone_floor_08": {"name": "Cobblestone Floor 08", "authors": "Rob Tuytel", "metres": 2.0, "bytes": {"1k": 585727, "2k": 2289909}, "maps": {"1k": 1200680, "2k": 4753745}},
+    "concrete_pavement": {"name": "Concrete Pavement", "authors": "Charlotte Baglioni", "metres": 1.8, "bytes": {"1k": 926197, "2k": 3817566}, "maps": {"1k": 1986729, "2k": 8645260}},
+    "rocky_trail": {"name": "Rocky Trail", "authors": "Amal Kumar", "metres": 2.0, "bytes": {"1k": 1076180, "2k": 4208713}, "maps": {"1k": 2484275, "2k": 9512852}},
+    "forrest_ground_01": {"name": "Forest Ground 01", "authors": "Rob Tuytel", "metres": 2.0, "bytes": {"1k": 833711, "2k": 3077552}, "maps": {"1k": 1725732, "2k": 6711920}},
+    "leafy_grass": {"name": "Leafy Grass", "authors": "Charlotte Baglioni", "metres": 2.0, "bytes": {"1k": 1195394, "2k": 4766204}, "maps": {"1k": 2476130, "2k": 10163862}},
+    "red_brick_03": {"name": "Red Brick 03", "authors": "Rob Tuytel", "metres": 1.0, "bytes": {"1k": 694500, "2k": 2969950}, "maps": {"1k": 1500000, "2k": 6000000}},
+    "white_plaster_02": {"name": "White Plaster 02", "authors": "Rob Tuytel", "metres": 1.0, "bytes": {"1k": 527219, "2k": 2568315}, "maps": {"1k": 1100000, "2k": 5500000}},
+    "clay_roof_tiles_02": {"name": "Clay Roof Tiles 02", "authors": "Amal Kumar", "metres": 2.5, "bytes": {"1k": 903929, "2k": 3459427}, "maps": {"1k": 1800000, "2k": 7000000}},
+    "corrugated_iron": {"name": "Corrugated Iron", "authors": "Jenelle van Heerden, Dimitrios Savva", "metres": 1.12, "bytes": {"1k": 719557, "2k": 2605861}, "maps": {"1k": 1400000, "2k": 5500000}}
+  },
+  "ground": {
+    "asphalt": "asphalt_02",
+    "asphaltOld": "asphalt_04",
+    "concrete": "concrete_floor_02",
+    "kerb": "concrete_floor_02",
+    "paving": "pavement_02",
+    "bay": "pavement_02",
+    "sett": "cobblestone_floor_08",
+    "sidewalk": "concrete_pavement",
+    "cycle": "concrete_pavement",
+    "gravel": "rocky_trail",
+    "dirt": "forrest_ground_01",
+    "path": "forrest_ground_01",
+    "verge": "leafy_grass",
+    "grass": "leafy_grass"
+  },
+  "groundNormals": ["asphalt", "sidewalk", "paving"],
+  "terrain": {
+    "grass": "leafy_grass",
+    "soil": "forrest_ground_01"
+  },
+  "buildings": {
+    "brick": "red_brick_03",
+    "plaster": "white_plaster_02",
+    "concrete": "concrete_floor_02",
+    "roofTiles": "clay_roof_tiles_02",
+    "roofFlat": "concrete_floor_02",
+    "roofMetal": "corrugated_iron"
+  }
+}
