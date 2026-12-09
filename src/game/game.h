@@ -1084,6 +1084,8 @@ class Game {
   // --- weather, seasons, the windscreen ---
   /** vertical grass on the ground ("No mercy"): render/grass.h (game.ts:290) */
   std::unique_ptr<GrassRenderer> grass;
+  /** 2.6 lane perf (part C): the mirrors drawn with less detail (game_frame.cpp; false: as up to 2.6.0 – for comparisons) */
+  bool mirrorDetailCut = true;
   /** the weather and the season (game/outdoors.h): made once the map is read (game.ts:443) */
   std::unique_ptr<Outdoors> outdoors;
   /** what the rain is kept out of now: the vehicle's model, a crane's cab (the camera), nothing (game.ts:445) */

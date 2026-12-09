@@ -26,6 +26,8 @@ inline constexpr double TILE_LOD_NEAR = 400;
 
 /** how thin (m) a triangle may be and still be left out at this distance: a quarter of a pixel of 720 rows at 60° */
 inline double thinFor(double distance) { return distance <= TILE_LOD_NEAR ? 0 : distance * 0.0004; }
+/** (part C) the same for a mirror: its picture is small on the screen – a fifth of a pixel there is a step of about two metres a kilometre, from the glass on */
+inline double thinForMirror(double distance) { return distance * 0.002; }
 
 /** the triangles of the indexed geometry put in the order thickest first; `sx`, `sy`, `sz`: the mesh's scale (its positions are whole numbers) */
 void sortThickestFirst(BufferGeometry& g, double sx, double sy, double sz);

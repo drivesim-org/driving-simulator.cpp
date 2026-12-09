@@ -710,12 +710,31 @@ void Game::frameStep(double now) {
         Object3D* parent = m.mesh->parent;
         m.render(app.renderer, *app.scene, (parent ? parent : model.root.get())->matrixWorld, eyeWorld, farMirror);
       };
+      // --- 2.6 lane perf (part C, docs/PERF-RESEARCH.md §C): the mirrors with less detail – a mirror's picture is small
+      //     on the screen: no grass, no facade details, the tile layers' thin triangles left out sooner, and what is
+      //     smaller than a quarter of a degree left out (the sun's shadow map is the screen's: renderer.h) ---
+      const bool lessDetail = mirrorDetailCut;
+      const bool grassWas = grass && grass->enabled();
+      if (lessDetail) {
+        app.tiles->detailFor(eyeWorld.x, eyeWorld.z, true);
+        app.tiles->showFacadeDetail(false);
+        if (grassWas) grass->setEnabled(false);
+        app.renderer.smallCull = 0.004;
+      }
+      // --- lane perf: end ---
       if (mode == "full" || frames < 4)
         for (const std::unique_ptr<Mirror>& m : mirrors) render(*m);
       else if (!mirrors.empty()) {
         // (one mirror a picture – a cab without mirrors, the tram's, has none to turn)
         render(*mirrors[static_cast<size_t>(mirrorTurn++) % mirrors.size()]);
       }
+      // --- 2.6 lane perf: the screen's detail again (its tile layers: App::render) ---
+      if (lessDetail) {
+        app.tiles->showFacadeDetail(true);
+        if (grassWas) grass->setEnabled(true);
+        app.renderer.smallCull = 0;
+      }
+      // --- lane perf: end ---
     }
     lap(frameTimes.mirrors);
     scenePlate(*this);  // (2.6 lane c: a scene's words over the picture)

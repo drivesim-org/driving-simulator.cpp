@@ -11,6 +11,7 @@
 #include "platform/plat.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -379,6 +380,8 @@ struct Renderer::Impl {
   // (2.6 lane perf: the pass the draws are counted for, and what went into targets since the last screen picture)
   Renderer::Info::Pass* pass = nullptr;
   Renderer::Info::Pass offscreen;
+  // (2.6 lane perf: the sun's shadow camera when its map was last drawn for the screen, and the pictures since)
+  std::unordered_map<const Light*, std::pair<Matrix4, int>> shadowDrawnOnce;
   LightState lights;
   Frustum frustum;
   Matrix4 projScreen, viewMatrix, projectionMatrix;
@@ -1201,7 +1204,7 @@ struct Renderer::Impl {
   }
 
   // --- what is in the picture ---------------------------------------------------------
-  bool inFrustum(Object3D& o, BufferGeometry& g, const Frustum& f) {
+  bool inFrustum(Object3D& o, BufferGeometry& g, const Frustum& f, bool small = false) {
     if (!o.frustumCulled) return true;
     Sphere s;
     if (o.type == ObjectType::InstancedMesh) {
@@ -1216,6 +1219,8 @@ struct Renderer::Impl {
       s = *g.boundingSphere;
     }
     s.applyMatrix4(o.matrixWorld);
+    // (2.6 lane perf: too small to be seen from here – its sphere under `smallCull` of its distance – counts as outside)
+    if (small && r.smallCull > 0 && o.type != ObjectType::InstancedMesh && s.radius < r.smallCull * s.center.distanceTo(cameraPosition)) return false;
     return f.intersectsSphere(s);
   }
 
@@ -1264,7 +1269,7 @@ struct Renderer::Impl {
             Material* cm = m.material ? m.material.get() : (!m.materials.empty() ? m.materials[0].get() : nullptr);
             if (cm && cm->visible) casters.push_back(Item{&o, &g, cm, 0, 0, 0, 0, nullptr});
           }
-          if (!inFrustum(o, g, frustum)) {
+          if (!inFrustum(o, g, frustum, true)) {
             r.info.culled++;
             break;
           }
@@ -1403,6 +1408,23 @@ struct Renderer::Impl {
     bias.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
     sh.matrix.multiplyMatrices(bias, ps);
     if (!sh.autoUpdate && !sh.needsUpdate) return;
+    // --- 2.6 lane perf: into a target (a mirror) the screen's map; on the screen, the map again only every `every`th
+    //     picture while the shadow camera stands still ---
+    if (!sh.needsUpdate && sh.map->texture && shadowDrawnOnce.count(&light)) {
+      if (r.getRenderTarget() && r.shadowMap.targetsReuse) return;
+      std::pair<Matrix4, int>& last = shadowDrawnOnce[&light];
+      bool same = true;
+      for (int k = 0; k < 16 && same; k++) same = last.first.e[k] == sh.matrix.e[k];
+      if (!r.getRenderTarget() && same && r.shadowMap.every > 1 && last.second + 1 < r.shadowMap.every) {
+        last.second++;
+        return;
+      }
+    }
+    if (!r.getRenderTarget()) {
+      shadowDrawnOnce[&light] = {sh.matrix, 0};
+      r.info.shadowDrawn = true;
+    }
+    // --- lane perf: end ---
     sh.needsUpdate = false;
 
     Frustum sf;
@@ -1561,8 +1583,11 @@ void Renderer::render(Scene& scene, Camera& camera) {
   d.scene = &scene;
   d.frameStamp++;
 
+  const auto clock = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+  const double tWalk = clock();
   if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
   if (!camera.parent && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld();
+  if (!target_) info.matricesMs = clock() - tWalk;   // (2.6 lane perf)
   d.viewMatrix = camera.matrixWorldInverse;
   d.projectionMatrix = camera.projectionMatrix;
   d.cameraPosition.setFromMatrixPosition(camera.matrixWorld);
@@ -1575,7 +1600,9 @@ void Renderer::render(Scene& scene, Camera& camera) {
   d.transparent.clear();
   d.casters.clear();
   d.lights.clear();
+  const double tProject = clock();
   d.project(scene, camera, shadowMap.enabled);
+  if (!target_) info.projectMs = clock() - tProject;   // (2.6 lane perf)
   // (the lights that cast a shadow come first, as three.js sorts them)
   std::stable_sort(d.lights.dir.begin(), d.lights.dir.end(), [](const Light* a, const Light* b) { return a->castShadow && !b->castShadow; });
   d.lights.dirShadows = 0;
