@@ -381,6 +381,21 @@ int main() {
         CHECK(made.drawn.skin >= 2 && made.drawn.roofStock == 0, "the roof drawn once, with the picture: %zu triangles of it, %zu of the stock roof facing up left", made.drawn.skin, made.drawn.roofStock);
         CHECK(sameRoof(measured, made.drawn.roof, why), "the roof's shape as measured, picture and edges together: %s", why.c_str());
       }
+      // --- a picture of it for whoever reads the run (the artifact realmap-logs-*: out/buildings26-roof.png): the roof
+      // with its picture seen from the side – ridge, eaves and corners without the stock look under them ---
+      {
+        ed::EditCamera& view = game.editorShell->view;
+        view.top = false;
+        view.x = hx;
+        view.y = gy + was->h;
+        view.z = hz;
+        view.dist = 30;
+        view.pitch = 0.55;
+        view.yaw = 0.6;
+        for (int i = 0; i < 20; i++) picture();
+        const std::string file = std::string(std::filesystem::is_directory("out") ? "out/" : "") + "buildings26-roof.png";
+        std::printf("%s: %s\n", file.c_str(), plat::gl::savePng(file, 800, 450) ? "written" : "NOT written");
+      }
       CHECK(game.app.patches->count(patch::OpState::Orphaned) == 0 && game.app.patches->count(patch::OpState::Unsupported) == 0, "%s", game.app.patches->reportText().c_str());
       // --- baked: the tile as a file has the house as it is drawn, the picture's triangles apart ---
       {
