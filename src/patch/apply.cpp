@@ -654,7 +654,10 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
   if (gameSigns) gameSigns(key, signs);
   // (lane H, N7: the street lamps where a world rule says another spacing – before the operations, which may change them)
   if (rulesWorld && !rules_.empty())
-    if (const World* w = rulesWorld()) relayLamps(rules_, *w, netBase, cx, cz, size, objects);
+    if (const World* w = rulesWorld()) {
+      relayLamps(rules_, *w, netBase, cx, cz, size, objects);
+      relaySigns(rules_, *w, signs);  // (2.6 lane x: the posts' height where a world rule says one)
+    }
   // --- 2.6 lane s --- (the cars of the roads' parking strips patches changed: the map's own of such a strip go, the strip's come)
   if (stripCars && (!netBase.empty() || !netGone.empty())) stripCars(cx, cz, size, signs, objects, *cars, *carIds);
   // --- 2.6 lane s: end ---

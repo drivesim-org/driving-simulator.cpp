@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "Nápad",
   "ed.x26.note.own": "Jen pro mě (neodesílá se)",
   "ed.x26.note.ofSel": "K vybranému objektu: {what}",
-  "ed.x26.note.of": "K objektu: {what}"
+  "ed.x26.note.of": "K objektu: {what}",
+  "ed.rules.k.gen.signH": "Výška sloupků značek",
+  "ed.rules.hint.gen.signH": "Značky mapy do 20 m od silnice: jak vysoko visí jejich tabule. Obvykle: 2,2 m"
 }

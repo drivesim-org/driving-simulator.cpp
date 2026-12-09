@@ -2998,8 +2998,15 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     not); people on foot and the junction's physics take a pavement's height as `KERB_H`; picture rules over a whole
     town remesh every road of them in loaded tiles in one picture (RoadRegen meshes all it holds each time; the
     rest waits for its tiles, but what RoadRegen holds only grows while the editor is open – the sheet warns, a bake is
-    the answer); the rest of the list above (lane widths, kerb radius, sign heights, wood edges, traffic by
+    the answer); the rest of the list above (lane widths, kerb radius, ~~sign heights~~, wood edges, traffic by
     class) is not built.
+  - **As built (2.6.0, lane x) – the rule `gen.signH`** (tests `editor_rules26_test`, `patch_rules_test`): "Height
+    of sign posts", 1.2 … 4.5 m in steps of 10 cm, usually 2.2 m, scoped like every rule (class, in or out of town,
+    an area). The map's own posts (`ed` 0 and above) within 20 m of a driven road the rule holds for get its height
+    when a tile's lists are read (`patch::relaySigns`, called by `applyLists` after the lamps' rule and before the
+    patches' own operations – a height set by hand on one post wins); posts a patch put up and the game's own keep
+    theirs. The editor retiles the tiles along the roads the rule reaches, as for the lamps. Not baked (a world
+    rule lives in patches only).
 
 ### 5.8.1 Placing in 3D – as built (2.6.0, lane p)
 
@@ -3178,7 +3185,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-482 rows, 19 open.
+483 rows, 19 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3205,6 +3212,7 @@ stay when 2.6.0 is released.
 | rules.cpp | data-rule=gen.walk: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule gen.walk v, in:{cls,urban,area} / del rule | rules_edit.cpp:regenRules -&gt; worldrules.cpp:applyRulesNet 282-295 (e.sl/e.sr) -&gt; RoadRegen (worldgen/roadmesh.cpp) | apply.cpp:556-577 (rules_.list) + apply.cpp:1022 applyRulesNet | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
 | rules.cpp | data-rule=gen.lamps: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule gen.lamps v, in:{cls,urban,area} / del rule | rules_edit.cpp:ruleCameOrWent (tiles retiled) -&gt; apply.cpp:657 relayLamps (worldrules.cpp:353-392) -&gt; tile objects (lamps drawn, collide) | apply.cpp:556-577 (rules_.list) + apply.cpp:1022 applyRulesNet + apply.cpp:657 relayLamps | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
 | rules.cpp | data-rule=limit: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule limit v, in:{cls,urban,area} / del rule | rules_edit.cpp:regenRules -&gt; worldrules.cpp:applyRulesNet 263-269 (e.mf/e.mb) -&gt; sim/rules.cpp speed | apply.cpp:556-577 (rules_.list) + apply.cpp:1022 applyRulesNet | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
+| rules.cpp | data-rule=gen.signH: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule gen.signH v, in:{cls,urban,area} / del rule | rules_edit.cpp:ruleCameOrWent (tiles retiled) -&gt; apply.cpp:applyLists relaySigns (worldrules.cpp) -&gt; the tile's sign posts (SignPost::h: drawn by render/signs.cpp) – editor_rules26_test | apply.cpp (rules_.list) + apply.cpp:applyLists relaySigns | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
 | rules.cpp | ed-rule-goto | view | n/a | n/a | n/a | – |
 | rules.cpp | ed-rule-cancel | view | n/a | n/a | n/a | – |
 | gamedata.cpp | data-station=&lt;key&gt; (list), ed-price-here, ed-price-back | view | n/a | n/a | n/a | – |

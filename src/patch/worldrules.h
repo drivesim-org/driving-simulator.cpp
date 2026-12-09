@@ -26,6 +26,7 @@
  *   gen.verge      the strip of verge between a road without a pavement and the grass (the picture only)
  *   gen.vergeWalk  … behind a pavement
  *   gen.lamps      the spacing of the street lamps on lit streets in town (the tiles' lists)
+ *   gen.signH      (2.6) the height of the map's sign posts beside the roads (the tiles' lists)
  *
  * The records are changed by the applier when a chunk of the network is read (`applyRulesNet`, before the patches'
  * own operations on single roads – which therefore win); a road whose picture a rule changes is kept in
@@ -153,6 +154,19 @@ bool lampsAlong(const Edge& e);
  * build placed the lamps by those.  Returns how many lamps came.
  */
 int relayLamps(const WorldRules& rules, const World& w, const std::unordered_map<int, EdgeJson>& base, double cx, double cz, double size, std::vector<TileObject>& objects);
+
+// --- 2.6 lane x: the world rule "gen.signH" – how high the map's sign posts stand (docs/EDITOR.md 4.13) ---
+/** the height a post has where the map says none in particular (ts:tools/mapgen/objects.ts), and how far from a road a post is still that road's (m) */
+inline constexpr double USUAL_SIGN_HEIGHT = 2.2;
+inline constexpr double SIGN_ROAD_REACH = 20;
+/**
+ * The sign posts of a tile's list as the rule "gen.signH" has them: every post of the map's own (`ed` 0 and above)
+ * that stands within 20 m of a driven road the rule holds for gets the rule's height (1.2 … 4.5 m) – its plates,
+ * the lower edge of the lowest, stand that high above the ground.  Called when a tile's lists are read, before the
+ * patches' own operations (a height set by hand wins).  Returns how many posts changed.
+ */
+int relaySigns(const WorldRules& rules, const World& w, std::vector<SignPost>& signs);
+// --- 2.6 lane x: end ---
 
 /** A place where a rule changes something: the road (or one of the two roads at a joint), where to mark it, the value now and with the rule. */
 struct RulePlace {

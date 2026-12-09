@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "Ý tưởng",
   "ed.x26.note.own": "Chỉ cho tôi (không gửi đi)",
   "ed.x26.note.ofSel": "Về vật đang chọn: {what}",
-  "ed.x26.note.of": "Về: {what}"
+  "ed.x26.note.of": "Về: {what}",
+  "ed.rules.k.gen.signH": "Chiều cao cột biển báo",
+  "ed.rules.hint.gen.signH": "Biển báo của bản đồ trong vòng 20 m quanh đường: biển treo cao bao nhiêu. Thông thường: 2,2 m"
 }

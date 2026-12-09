@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "Ide",
   "ed.x26.note.own": "Hanya untuk saya (tidak dikirim)",
   "ed.x26.note.ofSel": "Tentang yang dipilih: {what}",
-  "ed.x26.note.of": "Tentang: {what}"
+  "ed.x26.note.of": "Tentang: {what}",
+  "ed.rules.k.gen.signH": "Tinggi tiang rambu",
+  "ed.rules.hint.gen.signH": "Rambu peta dalam 20 m dari jalan: setinggi apa papannya. Biasanya: 2,2 m"
 }

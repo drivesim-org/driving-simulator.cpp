@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "Ötlet",
   "ed.x26.note.own": "Csak nekem (nem kerül elküldésre)",
   "ed.x26.note.ofSel": "A kijelöltről: {what}",
-  "ed.x26.note.of": "Erről: {what}"
+  "ed.x26.note.of": "Erről: {what}",
+  "ed.rules.k.gen.signH": "A táblaoszlopok magassága",
+  "ed.rules.hint.gen.signH": "A térkép táblái az úttól 20 m-en belül: milyen magasan vannak a lapjaik. Szokásos: 2,2 m"
 }

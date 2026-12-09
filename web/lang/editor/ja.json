@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "アイデア",
   "ed.x26.note.own": "自分用（送信されません）",
   "ed.x26.note.ofSel": "選択中のものについて: {what}",
-  "ed.x26.note.of": "対象: {what}"
+  "ed.x26.note.of": "対象: {what}",
+  "ed.rules.k.gen.signH": "標識柱の高さ",
+  "ed.rules.hint.gen.signH": "道路から20 m以内にある地図の標識: 標識板の高さ。通常: 2.2 m"
 }

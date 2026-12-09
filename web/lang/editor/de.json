@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "Idee",
   "ed.x26.note.own": "Nur für mich (wird nicht gesendet)",
   "ed.x26.note.ofSel": "Zum ausgewählten Objekt: {what}",
-  "ed.x26.note.of": "Zu: {what}"
+  "ed.x26.note.of": "Zu: {what}",
+  "ed.rules.k.gen.signH": "Höhe der Schilderpfosten",
+  "ed.rules.hint.gen.signH": "Schilder der Karte bis 20 m neben einer Straße: wie hoch ihre Tafeln hängen. Üblich: 2,2 m"
 }

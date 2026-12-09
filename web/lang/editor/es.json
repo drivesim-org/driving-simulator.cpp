@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "Idea",
   "ed.x26.note.own": "Solo para mí (no se envía)",
   "ed.x26.note.ofSel": "Sobre lo seleccionado: {what}",
-  "ed.x26.note.of": "Sobre: {what}"
+  "ed.x26.note.of": "Sobre: {what}",
+  "ed.rules.k.gen.signH": "Altura de los postes de señales",
+  "ed.rules.hint.gen.signH": "Señales del mapa a menos de 20 m de una vía: a qué altura cuelgan sus placas. Habitual: 2,2 m"
 }

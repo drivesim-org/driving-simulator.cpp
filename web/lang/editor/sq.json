@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "Ide",
   "ed.x26.note.own": "Vetëm për mua (nuk dërgohet)",
   "ed.x26.note.ofSel": "Për atë që është zgjedhur: {what}",
-  "ed.x26.note.of": "Për: {what}"
+  "ed.x26.note.of": "Për: {what}",
+  "ed.rules.k.gen.signH": "Lartësia e shtyllave të tabelave",
+  "ed.rules.hint.gen.signH": "Tabelat e hartës deri 20 m nga rruga: sa lart varen pllakat. Zakonisht: 2,2 m"
 }

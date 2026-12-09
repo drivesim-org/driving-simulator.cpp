@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "Idee",
   "ed.x26.note.own": "Alleen voor mij (niet verzonden)",
   "ed.x26.note.ofSel": "Over het geselecteerde: {what}",
-  "ed.x26.note.of": "Over: {what}"
+  "ed.x26.note.of": "Over: {what}",
+  "ed.rules.k.gen.signH": "Hoogte van bordpalen",
+  "ed.rules.hint.gen.signH": "Borden van de kaart binnen 20 m van een weg: hoe hoog hun platen hangen. Gebruikelijk: 2,2 m"
 }

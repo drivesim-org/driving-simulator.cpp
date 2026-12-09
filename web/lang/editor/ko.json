@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "아이디어",
   "ed.x26.note.own": "나만 보기(전송되지 않음)",
   "ed.x26.note.ofSel": "선택한 대상에 대해: {what}",
-  "ed.x26.note.of": "대상: {what}"
+  "ed.x26.note.of": "대상: {what}",
+  "ed.rules.k.gen.signH": "표지판 기둥 높이",
+  "ed.rules.hint.gen.signH": "도로에서 20 m 이내의 지도 표지판: 표지판 판의 높이. 보통: 2.2 m"
 }

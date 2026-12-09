@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "Idea",
   "ed.x26.note.own": "Solo per me (non inviata)",
   "ed.x26.note.ofSel": "Riguarda la selezione: {what}",
-  "ed.x26.note.of": "Riguarda: {what}"
+  "ed.x26.note.of": "Riguarda: {what}",
+  "ed.rules.k.gen.signH": "Altezza dei pali dei segnali",
+  "ed.rules.hint.gen.signH": "Segnali della mappa entro 20 m da una strada: a che altezza sono i cartelli. Solito: 2,2 m"
 }

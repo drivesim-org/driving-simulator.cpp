@@ -1655,5 +1655,7 @@
   "ed.x26.note.cat.idea": "Fikir",
   "ed.x26.note.own": "Yalnızca bana (gönderilmez)",
   "ed.x26.note.ofSel": "Seçili olan hakkında: {what}",
-  "ed.x26.note.of": "Hakkında: {what}"
+  "ed.x26.note.of": "Hakkında: {what}",
+  "ed.rules.k.gen.signH": "Levha direklerinin yüksekliği",
+  "ed.rules.hint.gen.signH": "Haritanın yola 20 m’den yakın levhaları: plakalar ne kadar yüksekte durur. Olağan: 2,2 m"
 }
