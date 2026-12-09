@@ -57,6 +57,115 @@ void eraseAt(std::vector<T>& v, long i) {
 
 }  // namespace
 
+// --- 2.6.x lane editor: windows after a house is resized ---
+namespace {
+
+/** a wall's length and height to its eaves, its storeys */
+struct WallSize {
+  double length = 0, height = 0;
+  int storeys = 1;
+};
+WallSize wallSize(const BuildingSpec& s, size_t wall) {
+  WallSize out;
+  const size_t n = s.p.size() / 2;
+  if (n < 3 || wall >= n) return out;
+  const size_t j = (wall + 1) % n;
+  out.length = std::hypot(s.p[j * 2] - s.p[wall * 2], s.p[j * 2 + 1] - s.p[wall * 2 + 1]);
+  out.height = wallHeight(s, wall);
+  out.storeys = std::max(1, wallLayout(s, wall, out.length, out.height).storeys);
+  return out;
+}
+
+/** how far the thing of `what` at `k` sticks out of the wall (0: it fits), and whether it would fit somewhere along it */
+std::pair<bool, bool> misfit(const WallFacade& f, const std::string& what, size_t k, const WallSize& z) {
+  constexpr double E = 0.05;
+  const auto along = [&](double u, double w) { return u - w / 2 < -E || u + w / 2 > z.length + E; };
+  if (what == "one") {
+    const auto& [u, v, w, h] = f.one[k];
+    return {along(u, w) || v < -E || v + h > z.height + E, w <= z.length && h <= z.height};
+  }
+  if (what == "doors") {
+    const auto& [u, w, h, st] = f.doors[k];
+    (void)st;
+    return {along(u, w) || h > z.height + E, w <= z.length && h <= z.height};
+  }
+  if (what == "balc") {
+    const auto& [u, storey, w, d] = f.balc[k];
+    (void)d;
+    return {along(u, w) || storey >= z.storeys || storey < 1, w <= z.length && z.storeys > 1};
+  }
+  const auto& [u, w, h] = f.shops[k];
+  return {along(u, w) || h > z.height + E, w <= z.length && h <= z.height};
+}
+
+}  // namespace
+
+std::vector<WallMisfit> wallMisfits(const BuildingSpec& s) {
+  std::vector<WallMisfit> out;
+  const size_t n = s.p.size() / 2;
+  for (const auto& [wall, f] : s.fw) {
+    if (wall >= n) continue;
+    const WallSize z = wallSize(s, wall);
+    const auto each = [&](const char* what, size_t count) {
+      for (size_t k = 0; k < count; k++) {
+        const auto [off, movable] = misfit(f, what, k, z);
+        if (off) out.push_back(WallMisfit{wall, what, k, movable});
+      }
+    };
+    each("one", f.one.size());
+    each("doors", f.doors.size());
+    each("balc", f.balc.size());
+    each("shops", f.shops.size());
+  }
+  return out;
+}
+
+bool fitWalls(Editor& ed, bool dropAll) {
+  const std::optional<BuildingSpec> s = buildingNow(ed);
+  if (!s) return false;
+  const std::vector<WallMisfit> bad = wallMisfits(*s);
+  if (bad.empty()) return false;
+  std::map<size_t, WallFacade> fw = s->fw;
+  // (taken away from the back of each list, so the places of the others stay)
+  std::map<std::pair<size_t, std::string>, std::vector<size_t>> drop;
+  for (const WallMisfit& m : bad) {
+    WallFacade& f = fw[m.wall];
+    const WallSize z = wallSize(*s, m.wall);
+    if (dropAll || !m.movable) {
+      drop[{m.wall, m.what}].push_back(m.k);
+      continue;
+    }
+    const auto onto = [&](double& u, double w) { u = std::clamp(u, w / 2, std::max(w / 2, z.length - w / 2)); };
+    if (m.what == "one") {
+      auto& [u, v, w, h] = f.one[m.k];
+      onto(u, w);
+      v = std::clamp(v, 0.0, std::max(0.0, z.height - h));
+    } else if (m.what == "doors") {
+      onto(f.doors[m.k][0], f.doors[m.k][1]);
+    } else if (m.what == "balc") {
+      onto(f.balc[m.k][0], f.balc[m.k][2]);
+      f.balc[m.k][1] = std::clamp(f.balc[m.k][1], 1.0, static_cast<double>(std::max(1, z.storeys - 1)));
+    } else {
+      onto(f.shops[m.k][0], f.shops[m.k][1]);
+    }
+  }
+  for (auto& [key, list] : drop) {
+    std::sort(list.rbegin(), list.rend());
+    WallFacade& f = fw[key.first];
+    for (const size_t k : list) {
+      if (key.second == "one") eraseAt(f.one, static_cast<long>(k));
+      else if (key.second == "doors") eraseAt(f.doors, static_cast<long>(k));
+      else if (key.second == "balc") eraseAt(f.balc, static_cast<long>(k));
+      else eraseAt(f.shops, static_cast<long>(k));
+    }
+  }
+  for (auto it = fw.begin(); it != fw.end();) it = it->second.empty() ? fw.erase(it) : std::next(it);
+  Json members = Json::makeObject();
+  members.set("fw", fwMember(fw));
+  return changeBuilding(ed, members, "ed.step.facade");
+}
+// --- 2.6.x lane editor: end ---
+
 std::optional<WallView> wallView(const Editor& ed, size_t wall) {
   const std::optional<BuildingSpec> s = buildingNow(ed);
   if (!s) return std::nullopt;

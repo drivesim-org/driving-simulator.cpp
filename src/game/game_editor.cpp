@@ -748,6 +748,7 @@ void Game::enterEditor(double x, double y, double z) {
       sc.openPanel = [this](const std::string& name) {
         if (editorShell) editorShell->openPanel(name);
       };
+      sc.phone = [] { return plat::matchMedia("(pointer: coarse)"); };  // (2.6.x lane editor: a Poly Haven category's models at the device's size)
       more->scatter = std::make_shared<ed::ScatterUi>(std::move(sc));
     }
     shell.more.push_back(ed::ShellMore{"fill", "ed.g26.fill.title", [this] { editorShell->openPanel("scatter"); }});
