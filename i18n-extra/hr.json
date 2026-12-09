@@ -327,5 +327,9 @@
   "about.edits": "Promjene karte od igrača",
   "about.editsText": "Igrači su promijenili kartu uređivačem svijeta. Te su promjene sada njezin dio:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "Igrači bez imena"
+  "about.editsNoName": "Igrači bez imena",
+  "open.garage": "Otvori garažna vrata",
+  "open.garageShut": "Zatvori garažna vrata",
+  "open.thing": "Otvori",
+  "open.thingShut": "Zatvori"
 }

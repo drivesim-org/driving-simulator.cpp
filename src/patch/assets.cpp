@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+#include "patch/garage.h"  // (2.6 lane g)
 #include "patch/assets.h"
 
 #include <algorithm>
@@ -59,6 +60,14 @@ std::vector<std::string> assetsNamed(const PatchDoc& doc) {
     // --- 2.6 lane b: end ---
     deep(o.v.at("tex"), 0);
     deep(o.rule.at("tex"), 0);
+    // --- 2.6 lane g --- (the models of a filling's set – patch/fillset.h; the pictures on a garage's walls and doors – patch/garage.h)
+    if (o.op == "fill") deep(o.v.at("set"), 0);
+    if (const Json& p = o.v.at("p"); p.isString() && p.str.find("t=a-") != std::string::npos) {
+      const GarageSpec g = garageFrom(p.str);
+      for (const std::string* id : {&g.wt, &g.dt})
+        if (namedAsset(*id) && std::find(out.begin(), out.end(), *id) == out.end()) out.push_back(*id);
+    }
+    // --- 2.6 lane g: end ---
   }
   for (size_t i = 0; i < out.size(); i++)
     if (const AssetMeta* m = Assets::get().meta(out[i]))

@@ -61,6 +61,9 @@ std::string notBaked(const Op& o) {
   if (o.op == "split" || o.op == "join" || o.op == "weld") return "";
   if (o.op == "raster") return "";
   if (o.op == "area") return "";
+  // --- 2.6 lane g --- (a filling is baked as its things: the objects of its tiles, as the game has them – patch/fillset.h)
+  if (o.op == "fill" || (o.op == "del" && o.t.k == "fill")) return "";
+  // --- 2.6 lane g: end ---
   const std::string& k = o.op == "add" ? o.k : o.t.k;
   if (k == "collider") return "collision shapes: the tile format has no record of them (stage 1)";
   // (lane B, 2.4.0: buildings changed, moved, new – baked as the overlay makes them; N6: with their facade details (the

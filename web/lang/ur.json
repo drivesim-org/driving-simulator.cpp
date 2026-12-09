@@ -2774,5 +2774,9 @@
 "about.edits":"کھلاڑیوں کی نقشے میں تبدیلیاں",
 "about.editsText":"کھلاڑیوں نے ورلڈ ایڈیٹر سے نقشہ بدلا۔ یہ تبدیلیاں اب اس کا حصہ ہیں:",
 "about.editsBy":"{name}: {what}",
-"about.editsNoName":"بے نام کھلاڑی"
+"about.editsNoName":"بے نام کھلاڑی",
+"open.garage":"گیراج کا دروازہ کھولیں",
+"open.garageShut":"گیراج کا دروازہ بند کریں",
+"open.thing":"کھولیں",
+"open.thingShut":"بند کریں"
 }

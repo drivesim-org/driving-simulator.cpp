@@ -327,5 +327,9 @@
   "about.edits": "खिलाड़ियों के नक्शा बदलाव",
   "about.editsText": "खिलाड़ियों ने वर्ल्ड एडिटर से नक्शा बदला। ये बदलाव अब इसका हिस्सा हैं:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "बिना नाम के खिलाड़ी"
+  "about.editsNoName": "बिना नाम के खिलाड़ी",
+  "open.garage": "गैराज का दरवाज़ा खोलें",
+  "open.garageShut": "गैराज का दरवाज़ा बंद करें",
+  "open.thing": "खोलें",
+  "open.thingShut": "बंद करें"
 }

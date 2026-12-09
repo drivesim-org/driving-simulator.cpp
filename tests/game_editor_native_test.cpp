@@ -22,6 +22,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <sstream>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -354,6 +355,32 @@ int main(int argc, char** argv) {
     {
       shell.view.setTop(false);
       picture();
+      // (2.6: what lies under the fingers – a first-use card of the editor (lane s) must not take the view's gestures)
+      {
+        const dom::Rect cr = shell.cards.getBoundingClientRect();
+        std::printf("native-editor: card %s, its box %.0f,%.0f %.0fx%.0f\n", shell.cards.hidden() ? "hidden" : "shown", cr.left, cr.top, cr.width, cr.height);
+        for (const auto& [x, y] : std::vector<std::pair<double, double>>{{300, 200}, {544, 200}, {422, 200}, {549, 290}})
+          {
+            const dom::El e = dom::El::of(pageview::elementAt(x, y));
+            std::printf("native-editor: at %.0f,%.0f: %s%s\n", x, y, e ? ("<" + e.className() + ">").c_str() : "(the 3D view)", e && shell.cards.contains(e) ? " – inside the card" : "");
+          }
+      }
+      // the card no wider than its text allows (420 px), and closed by its OK as a user does
+      if (!shell.cards.hidden()) {
+        const dom::Rect cr = shell.cards.querySelector(".ed-card").getBoundingClientRect();
+        {
+          std::istringstream lines(pageview::describe(4000));
+          for (std::string line; std::getline(lines, line);)
+            if (line.find("ed-card") != std::string::npos) std::printf("native-editor: %s\n", line.c_str());
+        }
+        CHECK(cr.width <= 421, "the first-use card is at most 420 px wide (%.0f): the view stays free beside it", cr.width);
+        const dom::El ok = shell.cards.querySelector(".ed-card-ok");
+        const dom::Rect okr = ok.getBoundingClientRect();
+        finger("down", 3, okr.left + okr.width / 2, okr.top + okr.height / 2);
+        finger("up", 3, okr.left + okr.width / 2, okr.top + okr.height / 2);
+        picture();
+        CHECK(shell.cards.hidden(), "the first-use card closed by its OK");
+      }
       const double yaw0 = shell.view.yaw, dist0 = shell.view.dist;
       // two fingers: the second turns round the first and moves away from it
       finger("down", 11, 300, 200);

@@ -2774,5 +2774,9 @@
 "about.edits":"Зміни карти від гравців",
 "about.editsText":"Гравці змінили карту в редакторі світу. Ці зміни тепер її частина:",
 "about.editsBy":"{name}: {what}",
-"about.editsNoName":"Гравці без імені"
+"about.editsNoName":"Гравці без імені",
+"open.garage":"Відчинити ворота гаража",
+"open.garageShut":"Зачинити ворота гаража",
+"open.thing":"Відчинити",
+"open.thingShut":"Зачинити"
 }

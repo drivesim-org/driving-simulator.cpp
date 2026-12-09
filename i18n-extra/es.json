@@ -327,5 +327,9 @@
   "about.edits": "Cambios del mapa hechos por jugadores",
   "about.editsText": "Hubo jugadores que cambiaron el mapa con el editor del mundo. Estos cambios ya forman parte de él:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "Jugadores sin nombre"
+  "about.editsNoName": "Jugadores sin nombre",
+  "open.garage": "Abrir la puerta del garaje",
+  "open.garageShut": "Cerrar la puerta del garaje",
+  "open.thing": "Abrir",
+  "open.thingShut": "Cerrar"
 }

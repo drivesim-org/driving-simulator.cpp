@@ -2774,5 +2774,9 @@
 "about.edits":"玩家的地图修改",
 "about.editsText":"玩家用世界编辑器修改了地图。这些修改现在已是地图的一部分：",
 "about.editsBy":"{name}：{what}",
-"about.editsNoName":"未署名的玩家"
+"about.editsNoName":"未署名的玩家",
+"open.garage":"打开车库门",
+"open.garageShut":"关上车库门",
+"open.thing":"打开",
+"open.thingShut":"关上"
 }

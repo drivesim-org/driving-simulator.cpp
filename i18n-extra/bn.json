@@ -327,5 +327,9 @@
   "about.edits": "খেলোয়াড়দের মানচিত্র পরিবর্তন",
   "about.editsText": "খেলোয়াড়রা ওয়ার্ল্ড এডিটর দিয়ে মানচিত্র বদলেছেন। এই পরিবর্তনগুলো এখন এর অংশ:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "নামহীন খেলোয়াড়"
+  "about.editsNoName": "নামহীন খেলোয়াড়",
+  "open.garage": "গ্যারেজের দরজা খুলুন",
+  "open.garageShut": "গ্যারেজের দরজা বন্ধ করুন",
+  "open.thing": "খুলুন",
+  "open.thingShut": "বন্ধ করুন"
 }

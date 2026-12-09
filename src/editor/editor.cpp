@@ -383,6 +383,22 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
       if (o.t.at.size() >= 2) tiles.insert(tileOf(o.t.at[0], o.t.at[1]));
       if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) tiles.insert(tileOf(o.v.at("x").number, o.v.at("z").number));
     }
+    // --- 2.6 lane g --- (a filling, or one taken away: every tile its outline reaches into – patch/fillset.h; a `del` names the outline's corners in its ref)
+    if (o.op == "fill" || kind == "fill") {
+      const std::vector<double>& ring = o.op == "fill" ? o.p : o.t.at;
+      double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;
+      for (size_t i = 0; i + 1 < ring.size(); i += 2) {
+        x0 = std::min(x0, ring[i]);
+        x1 = std::max(x1, ring[i]);
+        z0 = std::min(z0, ring[i + 1]);
+        z1 = std::max(z1, ring[i + 1]);
+      }
+      if (x1 >= x0 && (x1 - x0) * (z1 - z0) < 64.0 * TILE * TILE)
+        for (int ix = gridIndex(x0, TILE); ix <= gridIndex(x1, TILE); ix++)
+          for (int iz = gridIndex(z0, TILE); iz <= gridIndex(z1, TILE); iz++) tiles.insert(tileKey(ix, iz));
+      continue;
+    }
+    // --- 2.6 lane g: end ---
     if (listKind(kind)) {
       if (o.t.at.size() >= 2) tiles.insert(tileOf(o.t.at[0], o.t.at[1]));
       if (o.v.isObject() && o.v.at("x").isNumber() && o.v.at("z").isNumber()) tiles.insert(tileOf(o.v.at("x").number, o.v.at("z").number));

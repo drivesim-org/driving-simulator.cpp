@@ -11,6 +11,7 @@
 #include "game/faultlog.h"
 #include "game/mapreports.h"  // G4
 #include "game/game.h"
+#include "game/game_openables.h"  // (2.6 lane g)
 #include "game/onfoot.h"
 #include "game/settings.h"
 #include "i18n/index.h"
@@ -129,6 +130,9 @@ void Game::makeOnline() {
   // --- end G4 ---
   online = std::make_unique<net::Online>(std::move(h));
   net::Online* on = online.get();
+  // --- 2.6 lane g: a door another player opened or shut (game_openables.h) ---
+  on->onEvent = [this](const std::string&, const std::string& kind, const Json& data) { openablesHeard(*this, kind, data); };
+  // --- 2.6 lane g: end ---
   hud->onAccount = [on](std::function<void()> back) { on->account(std::move(back)); };
   hud->onTogether = [this, on] { on->together([this] { hud->showPause(); }); };
 }

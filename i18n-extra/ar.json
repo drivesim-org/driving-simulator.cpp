@@ -327,5 +327,9 @@
   "about.edits": "تغييرات اللاعبين على الخريطة",
   "about.editsText": "غيّر لاعبون الخريطة بمحرر العالم. هذه التغييرات أصبحت الآن جزءًا منها:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "لاعبون بلا اسم"
+  "about.editsNoName": "لاعبون بلا اسم",
+  "open.garage": "افتح باب المرأب",
+  "open.garageShut": "أغلق باب المرأب",
+  "open.thing": "افتح",
+  "open.thingShut": "أغلق"
 }

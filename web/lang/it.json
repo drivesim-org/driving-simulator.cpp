@@ -2774,5 +2774,9 @@
 "about.edits":"Modifiche alla mappa dei giocatori",
 "about.editsText":"Alcuni giocatori hanno modificato la mappa con l'editor del mondo. Queste modifiche ora ne fanno parte:",
 "about.editsBy":"{name}: {what}",
-"about.editsNoName":"Giocatori senza nome"
+"about.editsNoName":"Giocatori senza nome",
+"open.garage":"Apri la porta del garage",
+"open.garageShut":"Chiudi la porta del garage",
+"open.thing":"Apri",
+"open.thingShut":"Chiudi"
 }

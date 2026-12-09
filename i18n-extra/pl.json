@@ -327,5 +327,9 @@
   "about.edits": "Zmiany mapy od graczy",
   "about.editsText": "Gracze zmienili mapę edytorem świata. Te zmiany są teraz jej częścią:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "Gracze bez nazwy"
+  "about.editsNoName": "Gracze bez nazwy",
+  "open.garage": "Otwórz bramę garażu",
+  "open.garageShut": "Zamknij bramę garażu",
+  "open.thing": "Otwórz",
+  "open.thingShut": "Zamknij"
 }

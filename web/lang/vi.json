@@ -2774,5 +2774,9 @@
 "about.edits":"Thay đổi bản đồ của người chơi",
 "about.editsText":"Người chơi đã thay đổi bản đồ bằng trình chỉnh sửa thế giới. Những thay đổi này giờ là một phần của bản đồ:",
 "about.editsBy":"{name}: {what}",
-"about.editsNoName":"Người chơi không có tên"
+"about.editsNoName":"Người chơi không có tên",
+"open.garage":"Mở cửa nhà để xe",
+"open.garageShut":"Đóng cửa nhà để xe",
+"open.thing":"Mở",
+"open.thingShut":"Đóng"
 }

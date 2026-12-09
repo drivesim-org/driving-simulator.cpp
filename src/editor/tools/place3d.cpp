@@ -45,7 +45,7 @@ TileObject objectOf(const Thing& t) {
 }
 
 std::array<double, 6> shapeBounds(const TileObject& o) {
-  if (patch::hasModel(o)) return patch::objectBounds(o);
+  if (patch::hasModel(o) || o.k == "garage") return patch::objectBounds(o);  // (2.6 lane g: a garage's box – patch/garage.h)
   // (the game's own small things: a post as thick as what a car would hit – a quarter metre at least –, as high as it is drawn)
   const double r = std::max(0.25, propPost(o.k) + 0.1), h = std::max(0.3, propHeight(o.k));
   return {-r, 0, -r, r, h, r};

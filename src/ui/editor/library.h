@@ -93,6 +93,12 @@ class ThingsUi {
   /** more of what can be done with one placed thing */
   std::function<void(const dom::El& inspector)> oneMore;
   // --- lane F: end ---
+  // --- 2.6 lane g: "Fill an area" with random things of a set (`fillWhat` 'set' – ui/editor/scatter.h) ---
+  /** what the tool's panel shows of the set (null: "Random from a set" is not offered) */
+  std::function<void(const dom::El& panel)> setPanel;
+  /** an outline was drawn: filled (false: nothing came of it – said in the hint line) */
+  std::function<bool(const std::vector<double>& outline)> setFill;
+  // --- 2.6 lane g: end ---
 
   void arm(const std::string& which);
   /** does a finger on the picture draw (a box, a lasso, an outline) / does a tap say a place? */

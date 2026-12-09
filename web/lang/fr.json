@@ -2774,5 +2774,9 @@
 "about.edits":"Modifications de la carte par des joueurs",
 "about.editsText":"Des joueurs ont modifié la carte avec l'éditeur de monde. Ces modifications en font maintenant partie :",
 "about.editsBy":"{name} : {what}",
-"about.editsNoName":"Joueurs sans nom"
+"about.editsNoName":"Joueurs sans nom",
+"open.garage":"Ouvrir la porte du garage",
+"open.garageShut":"Fermer la porte du garage",
+"open.thing":"Ouvrir",
+"open.thingShut":"Fermer"
 }

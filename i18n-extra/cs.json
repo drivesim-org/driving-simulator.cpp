@@ -327,5 +327,9 @@
   "about.edits": "Změny mapy od hráčů",
   "about.editsText": "Hráči změnili mapu editorem světa. Tyto změny jsou teď její součástí:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "Hráči bez jména"
+  "about.editsNoName": "Hráči bez jména",
+  "open.garage": "Otevřít garážová vrata",
+  "open.garageShut": "Zavřít garážová vrata",
+  "open.thing": "Otevřít",
+  "open.thingShut": "Zavřít"
 }

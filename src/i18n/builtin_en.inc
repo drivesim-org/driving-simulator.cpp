@@ -2775,5 +2775,9 @@ R"FSLANG({
 "about.edits":"Map changes by players",
 "about.editsText":"Players changed the map with the world editor. These changes are part of it now:",
 "about.editsBy":"{name}: {what}",
-"about.editsNoName":"Players without a name"
+"about.editsNoName":"Players without a name",
+"open.garage":"Open the garage door",
+"open.garageShut":"Shut the garage door",
+"open.thing":"Open",
+"open.thingShut":"Shut"
 })FSLANG"

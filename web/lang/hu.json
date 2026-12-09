@@ -2774,5 +2774,9 @@
 "about.edits":"Játékosok térképmódosításai",
 "about.editsText":"Játékosok módosították a térképet a világszerkesztővel. Ezek a módosítások most a részei:",
 "about.editsBy":"{name}: {what}",
-"about.editsNoName":"Név nélküli játékosok"
+"about.editsNoName":"Név nélküli játékosok",
+"open.garage":"Garázskapu nyitása",
+"open.garageShut":"Garázskapu zárása",
+"open.thing":"Nyitás",
+"open.thingShut":"Zárás"
 }

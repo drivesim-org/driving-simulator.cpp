@@ -327,5 +327,9 @@
   "about.edits": "Modificări ale hărții de la jucători",
   "about.editsText": "Jucătorii au modificat harta cu editorul lumii. Aceste modificări fac acum parte din ea:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "Jucători fără nume"
+  "about.editsNoName": "Jucători fără nume",
+  "open.garage": "Deschide ușa garajului",
+  "open.garageShut": "Închide ușa garajului",
+  "open.thing": "Deschide",
+  "open.thingShut": "Închide"
 }
