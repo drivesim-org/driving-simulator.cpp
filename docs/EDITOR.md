@@ -2648,7 +2648,9 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     as calls), delete.  The selected line's stops are drawn joined over the picture.
   - *Not built:* ~~the line drawn along its roads (the outline joins its stops straight)~~ (built in 2.6.0, lane n:
     5.11); a stop of a line by a road
-    where no bus stop is (the stop is made first); separate headways per day type; the bake of `busline` (fs_bake
+    where no bus stop is (the stop is made first); ~~separate headways per day type~~ (2.6.0, lane n: the line's
+    sheet has "Days" – every day / Monday to Friday / Saturday / Sundays and holidays –, the timetable rows show and
+    change that day type's entry of `tt`, `BusLineEditor::setHeadway(line, every, day)`; `editor_lines26_test`); the bake of `busline` (fs_bake
     still leaves it in the rest: it would need the map build's road numbers of the patched network).
 - **Parking.** Draw a field (polygon) → bays filled by size and angle, or draw single bays; kind **car / bus /
   disabled** (marking, pictogram, sign proposed), marked or not, share occupied. Along a road the cross-section's

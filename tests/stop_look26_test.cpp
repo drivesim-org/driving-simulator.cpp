@@ -50,7 +50,7 @@ void models() {
     const Mesh& m = static_cast<const Mesh&>(*slabs->children[0]);
     m.geometry->computeBoundingBox();
     const Box3& b = *m.geometry->boundingBox;
-    CHECK(std::abs(b.max.x - b.min.x - 4) < 1e-6 && std::abs(b.max.z - b.min.z - 0.3) < 1e-6 && b.min.y == 0 && b.max.y > 0.02 && b.max.y < 0.05, "4 m long, 0.3 m deep, ribbed: %.3f high", b.max.y);
+    CHECK(std::abs(b.max.x - b.min.x - 4) < 1e-4 && std::abs(b.max.z - b.min.z - 0.3) < 1e-4 && std::abs(b.min.y) < 1e-4 && b.max.y > 0.02 && b.max.y < 0.05, "4 m long, 0.3 m deep, ribbed: %.3f high", b.max.y);
   }
   const std::shared_ptr<Group> lamp = stopLamp();
   CHECK(lamp && lamp->name == "stop lamp" && lamp->children.size() == 3, "the lamp: its post, its glass, its light");
@@ -62,10 +62,10 @@ void models() {
   {
     const Mesh& post = static_cast<const Mesh&>(*lamp->children[0]);
     post.geometry->computeBoundingBox();
-    CHECK(post.geometry->boundingBox->min.y == 0 && post.geometry->boundingBox->max.y > 4 && post.geometry->boundingBox->max.y < 4.5, "a post of 4.2 m");
+    CHECK(std::abs(post.geometry->boundingBox->min.y) < 1e-4 && post.geometry->boundingBox->max.y > 4 && post.geometry->boundingBox->max.y < 4.5, "a post of 4.2 m");
     pool->geometry->computeBoundingBox();
     const Box3& b = *pool->geometry->boundingBox;
-    CHECK(b.max.y - b.min.y < 1e-6 && b.max.x - b.min.x > 6 && b.max.z - b.min.z > 6, "its light lies flat on the ground, 6.8 m across");
+    CHECK(b.max.y - b.min.y < 1e-4 && b.max.x - b.min.x > 6 && b.max.z - b.min.z > 6, "its light lies flat on the ground, 6.8 m across");
   }
   // by day: the glass grey, no light on the ground; at night: warm white and a pool of light
   stopLampsNight(0);

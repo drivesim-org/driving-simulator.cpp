@@ -262,11 +262,13 @@ int main() {
     CHECK(planted.size() >= 5 * 3 && vergeNow >= vergeThen + planted.size() / 5, "its trees are in the tiles' lists: %zu there (%zu before), %zu planted", vergeNow, vergeThen, planted.size() / 5);
     CHECK(b->narrow && b->narrow->size() == 1, "the build-out is in the record");
     RoadRegen* rr = w->editor->roadRegen();
-    CHECK(rr && rr->made(), "the roads are made anew");
+    // (a road is made anew when one of its tiles comes: the tiles first)
+    structNow = trianglesOf(*w, *b, "struct");
+    rr = w->editor->roadRegen();
     size_t furniture = 0;
     if (rr)
       for (const std::string& key : rr->tilesTouched()) furniture += rr->furnitureTriangles(key);
-    structNow = trianglesOf(*w, *b, "struct");
+    CHECK(rr && rr->made(), "the roads are made anew");
     CHECK(furniture >= 40, "the build-out's shrub and beacon are made: %zu triangles", furniture);
     CHECK(structNow >= structThen + 40, "… and drawn with the tile's structures: %zu triangles (%zu before)", structNow, structThen);
     bedTreesNow = treesBeside(*w, *b, 1, 0, b->width / 2);

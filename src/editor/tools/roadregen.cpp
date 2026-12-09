@@ -428,7 +428,8 @@ void RoadRegen::apply(const std::string& key) {
 bool RoadRegen::furnitureMasked(double x, double y, double z) const {
   if (!indexed_) index();
   const auto it = roadCells_.find(cellKey(static_cast<int>(std::floor(x / CELL)), static_cast<int>(std::floor(z / CELL))));
-  if (it == roadCells_.end()) return false;
+  // (no road's footprint in the cell: the median of a wide dual road may still lie there)
+  if (it == roadCells_.end()) return hedgeMasked(x, y, z);
   PolyProjection at;
   PolySample on;
   for (const RoadFoot* p : it->second) {
