@@ -20,6 +20,11 @@ on:
     branches: [main]
     paths-ignore: ["web/parts/**", "docs/**", "**/*.md"]
   workflow_dispatch:
+    inputs:
+      provoke_anr:
+        description: "Before the start, make another app (Settings) freeze on a key – an ANR, as the runner's key 82 can cause"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -189,7 +194,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
           # (2.4: NETCHECK – HTTPS and wss:// to drivesim.org checked by the app first)
-          script: NETCHECK=1 tools/ci/android-render-check.sh "$(ls apk/*.apk | head -1)" emulator-out 25
+          # (ANDROID_CHECK_PROVOKE_ANR: the input provoke_anr – a foreign app's ANR before the start)
+          script: NETCHECK=1 ANDROID_CHECK_PROVOKE_ANR=${{ inputs.provoke_anr && '1' || '0' }} tools/ci/android-render-check.sh "$(ls apk/*.apk | head -1)" emulator-out 25
 
       - name: What it showed
         if: always()

@@ -15,6 +15,8 @@
 # check*.json.
 # (2.4) NETCHECK=1: the app first checks the network (HTTPS and wss:// to drivesim.org – the property
 # debug.drivesim.netcheck, main_sdl.cpp), and the check fails unless logcat says "net-check: passed".
+# (2.5) ANDROID_CHECK_PROVOKE_ANR=1: before the start another app (Settings) is made to freeze on a key – an "ANR" of
+# a foreign app since the boot, as the runner's key 82 can cause in the launcher – to show the check copes with it.
 set -u
 apk="$1" out="$2" minutes="${3:-20}"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -105,12 +107,71 @@ stop_frozen_apps() {
     sleep 5
   done
 }
+# Who has the focus – read from the live state only.  (2.5) `dumpsys window` begins, once any app had an ANR since
+# the boot, with "WINDOW MANAGER LAST ANR": the whole window state saved at that ANR, its mCurrentFocus too, kept
+# unchanged for two hours.  `dumpsys window | grep -m1 mCurrentFocus` read that snapshot – the launcher's window of
+# the ANR after the runner's key 82 (runs 48180979239, 48199472923, 48220355435: the same window id throughout,
+# though the launcher was stopped five times and the game held the focus).  Likewise `dumpsys input` ends with
+# "Input Dispatcher State at time of last ANR".
+wm_focus() {   # the window manager's focus: mCurrentFocus of the live part of `dumpsys window`
+  adb shell dumpsys window 2>/dev/null | tr -d '\r' | awk '
+    /^WINDOW MANAGER LAST ANR/ { skip = 1; next }
+    /^WINDOW MANAGER / { skip = 0 }
+    !skip && /mCurrentFocus=/ { print; exit }'
+}
+input_focus() {   # the input dispatcher's focused window on its focused display – where a key goes
+  adb shell dumpsys input 2>/dev/null | tr -d '\r' | awk '
+    /at time of last ANR/ { exit }
+    /^ *FocusedDisplayId:/ && d == "" { d = $2 }
+    /^ *FocusedWindows:/ { inw = 1; next }
+    inw && /displayId=-?[0-9]+/ { match($0, /displayId=-?[0-9]+/); w[substr($0, RSTART + 10, RLENGTH - 10)] = $0; next }
+    { inw = 0 }
+    END { if (d != "" && (d in w)) print w[d]; else for (k in w) { print w[k]; break } }'
+}
+focus_dumps() {   # $1: a name – the whole state kept in OUT_DIR (window manager, input dispatcher, activities)
+  adb shell dumpsys window > "$out/dumpsys-window-$1.txt" 2>&1
+  adb shell dumpsys input > "$out/dumpsys-input-$1.txt" 2>&1
+  adb shell dumpsys activity activities > "$out/dumpsys-activities-$1.txt" 2>&1
+}
+# (2.5) ANDROID_CHECK_PROVOKE_ANR=1: Settings opened and frozen (SIGSTOP, adb as root), a key sent to it: the input
+# dispatcher reports it unresponsive after 5 s – an ANR of a foreign app, with its window state saved as the
+# runner's key 82 can leave it.  Then thawed, stopped, home; the check must still find the game's focus.
+provoke_anr() {
+  local pid i
+  echo "android-render-check: provoking an ANR of another app (Settings frozen on a key)"
+  adb root > /dev/null 2>&1; sleep 3; adb wait-for-device
+  adb shell am start -W -a android.settings.SETTINGS > /dev/null 2>&1
+  sleep 5
+  pid="$(adb shell pidof com.android.settings 2>/dev/null | tr -d '\r')"
+  if [ -z "$pid" ] || ! adb shell kill -STOP "$pid"; then
+    echo "android-render-check: could not freeze Settings (pid '$pid') – no ANR provoked"
+  else
+    local keys=""
+    timeout 20 adb shell input keyevent 82 > /dev/null 2>&1 & keys="$!"
+    sleep 1
+    timeout 20 adb shell input keyevent 82 > /dev/null 2>&1 & keys="$keys $!"
+    for i in $(seq 1 30); do
+      adb shell dumpsys window lastanr 2>/dev/null | grep -q "com.android.settings" && break
+      sleep 2
+    done
+    adb shell dumpsys window lastanr 2>/dev/null | grep -m3 -E "ANR time|Window \{|mCurrentFocus" || true
+    adb shell kill -CONT "$pid"
+    wait $keys 2>/dev/null
+  fi
+  adb shell am force-stop com.android.settings
+  adb shell input keyevent KEYCODE_HOME
+  adb unroot > /dev/null 2>&1; sleep 3; adb wait-for-device
+  sleep 5
+  echo "android-render-check: after it – the snapshot's focus: $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r')"
+  echo "android-render-check: after it – the live focus: $(wm_focus)"
+}
+[ "${ANDROID_CHECK_PROVOKE_ANR:-}" = 1 ] && provoke_anr
 stop_frozen_apps
 # Before the game starts: the screen settled – a window has the focus (the launcher's, so the key it waited
 # for is delivered) and no such dialog, twice in a row (at most 90 s).
 calm=0
 for i in $(seq 1 30); do
-  focus="$(adb shell dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus' || true)"
+  focus="$(wm_focus)"
   if clear_foreign_dialogs && case "$focus" in *"mCurrentFocus=Window{"*) true ;; *) false ;; esac; then
     calm=$((calm + 1)); [ "$calm" -ge 2 ] && break
   else
@@ -119,6 +180,7 @@ for i in $(seq 1 30); do
   sleep 3
 done
 echo "android-render-check: before the start:$focus"
+echo "android-render-check: before the start, input: $(input_focus)"
 script="tapif:.news .x-close;until:.st-go;shot:menu;tap:.st-go;state:drive;wait:30000;shot:shot;tap:.hud .nav;state:pause;until:.pause-resume;shot:pause"
 script="$script;tap:.pause-small|Settings;until:.settings-tabs;shot:settings;tap:.x-close;until:.pause-resume;tap:.pause-resume;state:drive;wait:4000;shot:back"
 # (2.5, G5: the world editor – a finger on the road ahead offers "Edit"; the road's limit one step up; Done saves the
@@ -192,16 +254,25 @@ take_shots() {   # until "script: done" (or a failure) after start number $1; at
   return 1
 }
 if [ -n "$ready" ]; then
-  # (the game's window must have the focus – nothing of the system's over it)
+  # (the game's window must have the focus – nothing of the system's over it: the window manager's focus and the
+  #  input dispatcher's, where a key or a finger's key-like input really goes, both the game's)
+  focused=""
   for i in 1 2 3 4 5 6; do
-    focus="$(adb shell dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus' || true)"
+    focus="$(wm_focus)" infocus="$(input_focus)"
     echo "android-render-check: focus: $focus"
-    case "$focus" in *"$app"*) break ;; esac
-    # (a dialog of another app over the game: that app stopped; else – a panel of the system's – the back key)
-    if clear_foreign_dialogs && ! stop_foreign_focus "$focus"; then adb shell input keyevent KEYCODE_BACK; fi
+    echo "android-render-check: input focus: $infocus"
+    case "$focus|$infocus" in *"$app"*"|"*"$app"*) focused=yes; break ;; esac
+    [ "$i" = 1 ] && focus_dumps not-focused
+    # (a dialog of another app over the game: that app stopped; else – a panel of the system's – the back key.
+    #  The game's own window focused by the window manager, not yet by the input dispatcher: only waited for)
+    case "$focus" in
+      *"$app"*) ;;
+      *) if clear_foreign_dialogs && ! stop_foreign_focus "$focus"; then adb shell input keyevent KEYCODE_BACK; fi ;;
+    esac
     sleep 10
   done
-  case "$focus" in *"$app"*) ;; *) echo "android-render-check: FAILED – the game's window does not have the focus"; status=1 ;; esac
+  focus_dumps focus-check
+  [ -n "$focused" ] || { echo "android-render-check: FAILED – the game's window does not have the focus"; status=1; }
   if take_shots 1 $((minutes * 60)); then
     echo "android-render-check: the scripted run went through"
   else
