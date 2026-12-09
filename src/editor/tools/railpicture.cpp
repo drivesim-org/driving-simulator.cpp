@@ -17,6 +17,11 @@ namespace {
 constexpr std::array<int, 3> RAIL{92, 86, 82};
 constexpr std::array<int, 3> BALLAST{118, 110, 98};
 constexpr std::array<int, 3> CONCRETE{152, 150, 144};
+// (2.5.0, lane z: the sleepers – concrete, 2.6 m long, 26 cm wide, every 65 cm, their tops at the rails' foot; the bed
+//  of ballast and a bridge's slab up to just under their tops)
+constexpr std::array<int, 3> SLEEPER{128, 124, 116};
+constexpr double SLEEPER_EVERY = 0.65;
+constexpr double BED = -0.19;
 constexpr double GAUGE_HALF = 0.7175;
 constexpr double CELL = 10;
 
@@ -111,17 +116,28 @@ void RailPicture::piece(const RailJson& r, const std::vector<patch::RailDeck>& d
     }
     const double sm = (cum[i] + cum[i - 1]) / 2;
     const double mx = (p[i * 3] + p[i * 3 - 3]) / 2, mz = (p[i * 3 + 2] + p[i * 3 - 1]) / 2, my = (p[i * 3 + 1] + p[i * 3 - 2]) / 2;
-    if (onDeck(sm)) {
+    const bool deck = onDeck(sm);
+    const bool bed = deck || !onRoad_ || !onRoad_(mx, mz, my - 0.125);
+    // (2.5.0, lane z: the sleepers under the rails, on the bed and on a bridge – none where the rails lie in a road)
+    if (bed)
+      for (double s = std::ceil(cum[i - 1] / SLEEPER_EVERY) * SLEEPER_EVERY; s < cum[i]; s += SLEEPER_EVERY) {
+        const double f = (s - cum[i - 1]) / std::max(1e-9, cum[i] - cum[i - 1]);
+        const double sx = p[i * 3 - 3] + (p[i * 3] - p[i * 3 - 3]) * f, sz = p[i * 3 - 1] + (p[i * 3 + 2] - p[i * 3 - 1]) * f;
+        const double sy = p[i * 3 - 2] + (p[i * 3 + 1] - p[i * 3 - 2]) * f;
+        box(sx, sz, sy + BED - 0.02, sy - 0.125, 1.3, 0.13, tx[i], tz[i], SLEEPER);
+        sleepers_++;
+      }
+    if (deck) {
       // the bridge: a slab under the rails, a parapet each side
       const std::array<double, 3> down{0, -1, 0};
-      quad(side(i - 1, -2.2, -0.13), side(i, -2.2, -0.13), side(i, 2.2, -0.13), side(i - 1, 2.2, -0.13), up, CONCRETE);
+      quad(side(i - 1, -2.2, BED), side(i, -2.2, BED), side(i, 2.2, BED), side(i - 1, 2.2, BED), up, CONCRETE);
       quad(side(i - 1, -2.2, -0.95), side(i, -2.2, -0.95), side(i, 2.2, -0.95), side(i - 1, 2.2, -0.95), down, CONCRETE);
       for (const double c : {-2.2, 2.2}) {
         const std::array<double, 3> out{tz[i] * (c > 0 ? 1 : -1), 0, -tx[i] * (c > 0 ? 1 : -1)};
         const std::array<double, 3> in{-out[0], 0, -out[2]};
         quad(side(i - 1, c, -0.95), side(i, c, -0.95), side(i, c, 0.9), side(i - 1, c, 0.9), out, CONCRETE);
         const double ci = c - (c > 0 ? 0.2 : -0.2);
-        quad(side(i - 1, ci, -0.13), side(i, ci, -0.13), side(i, ci, 0.9), side(i - 1, ci, 0.9), in, CONCRETE);
+        quad(side(i - 1, ci, BED), side(i, ci, BED), side(i, ci, 0.9), side(i - 1, ci, 0.9), in, CONCRETE);
         quad(side(i - 1, ci, 0.9), side(i, ci, 0.9), side(i, c, 0.9), side(i - 1, c, 0.9), up, CONCRETE);
       }
       // (a pier every 20 m, down to the ground)
@@ -129,13 +145,13 @@ void RailPicture::piece(const RailJson& r, const std::vector<patch::RailDeck>& d
         const double g = heightAt_ ? heightAt_(mx, mz) : my - 6;
         if (g == g && g < my - 1.2) box(mx, mz, g - 0.5, my - 0.95, 0.6, 0.6, tx[i], tz[i], CONCRETE);
       }
-    } else if (!onRoad_ || !onRoad_(mx, mz, my - 0.125)) {
+    } else if (bed) {
       // the bed of ballast where it does not run in a road
-      quad(side(i - 1, -1.5, -0.1), side(i, -1.5, -0.1), side(i, 1.5, -0.1), side(i - 1, 1.5, -0.1), up, BALLAST);
+      quad(side(i - 1, -1.5, BED), side(i, -1.5, BED), side(i, 1.5, BED), side(i - 1, 1.5, BED), up, BALLAST);
       for (const double c : {-1.5, 1.5}) {
         const double e = c + (c > 0 ? 0.35 : -0.35);
         const std::array<double, 3> out{tz[i] * (c > 0 ? 1 : -1), 0.6, -tx[i] * (c > 0 ? 1 : -1)};
-        quad(side(i - 1, c, -0.1), side(i, c, -0.1), side(i, e, -0.45), side(i - 1, e, -0.45), out, BALLAST);
+        quad(side(i - 1, c, BED), side(i, c, BED), side(i, e, BED - 0.35), side(i - 1, e, BED - 0.35), out, BALLAST);
       }
     }
   }
@@ -143,6 +159,7 @@ void RailPicture::piece(const RailJson& r, const std::vector<patch::RailDeck>& d
 
 void RailPicture::set(const patch::TransitResult& r) {
   parts_.clear();
+  sleepers_ = 0;
   if (r.rails)
     for (size_t k = 0; k < r.drawn.size(); k++) {
       const int i = r.drawn[k];

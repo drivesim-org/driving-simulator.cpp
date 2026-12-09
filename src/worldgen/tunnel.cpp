@@ -119,6 +119,26 @@ void tunnelOf(const Edge& e, TileSet& ts, const std::function<double(double x, d
       const std::vector<double> roof = {a.x + a.lx * w, ya, a.z + a.lz * w, b.x + b.lx * w, yb, b.z + b.lz * w, b.x - b.lx * w, yb, b.z - b.lz * w, a.x - a.lx * w, ya, a.z - a.lz * w};
       put(ts, roof, TUBE, 0, -1, 0);
       put(ts, roof, WALL, 0, 1, 0);
+      // (2.5.0, lane z: its lamps – a strip of light 1.5 m long every 12 m on both sides under the ceiling, always on:
+      //  the TileData's `glow`, drawn unlit)
+      for (double s = std::ceil(a.s / TUNNEL_LAMP_EVERY) * TUNNEL_LAMP_EVERY; s < b.s; s += TUNNEL_LAMP_EVERY) {
+        if (s < 2 || s > e.len - 2) continue;
+        PolySample ps;
+        samplePolyline(e.pl, s, ps);
+        const double lx = ps.tz, lz = -ps.tx, y = ps.y + TUNNEL_CLEAR - 0.06;
+        for (const int side : {1, -1}) {
+          const double o = (w - 0.9) * side;
+          const double cx = ps.x + lx * o, cz = ps.z + lz * o;
+          MeshAcc& g = ts.at(cx, cz).glow;
+          const std::vector<double> light = {255, 238, 200};
+          const uint32_t p0 = g.vert(cx - ps.tx * 0.75 + lx * 0.14, y, cz - ps.tz * 0.75 + lz * 0.14, light);
+          const uint32_t p1 = g.vert(cx + ps.tx * 0.75 + lx * 0.14, y, cz + ps.tz * 0.75 + lz * 0.14, light);
+          const uint32_t p2 = g.vert(cx + ps.tx * 0.75 - lx * 0.14, y, cz + ps.tz * 0.75 - lz * 0.14, light);
+          const uint32_t p3 = g.vert(cx - ps.tx * 0.75 - lx * 0.14, y, cz - ps.tz * 0.75 - lz * 0.14, light);
+          g.quad(p0, p1, p2, p3, 0, -1, 0);
+          stats.lamps++;
+        }
+      }
     }
   }
   if (tunnel) {

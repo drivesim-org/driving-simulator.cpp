@@ -51,6 +51,8 @@ TileManager::TileManager(const TileGrid& grid, const std::string& baseUrl, const
   bldgMat_ = makeBuildingMaterial();
   plainMat_ = makeBuildingMaterial(true);
   detailMat_ = makeDetailMaterial();
+  glowMat_ = basic({.vertexColors = true});
+  glowMat_->name = "glow";
   group->name = "tiles";
 }
 

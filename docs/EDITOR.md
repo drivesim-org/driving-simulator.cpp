@@ -1868,7 +1868,7 @@ tests `newroad_test`, `game_newroads_test` – real map).**
   The collision walls of what is made anew – a new bridge's parapets, the walls of cuttings and tubes – stop a car
   as the map's own do (`RoadRegen::walls` → `EditorHost::roadWalls`: the game's collider has them under a key of their
   own beside each tile's).
-- **Not built (2.5.0):** tunnels' lights; the terrain's own heights changed under a cutting (it is masked, not
+- **Not built (2.5.0):** tunnels' lights (built in 2.5.0: below, "a tunnel's lamps"); the terrain's own heights changed under a cutting (it is masked, not
   dug: the ground beside a cutting stays where it was – R5's brushes do that by hand); interchanges as one tool
   (a slip road is drawn by itself – built in 2.5.0, below); a bridge's deck dragged in the 3D view (the handles are steppers in the sheet).
 
@@ -1890,6 +1890,14 @@ in the sheet: "No room for an interchange here" (the carriageways or the road cr
 roads would meet them), "No motorway crosses a road here".  *Not built:* other shapes (a half or full cloverleaf, a
 trumpet), traffic lights at the slip roads' junctions (the junction view's "Traffic lights" does it), lanes added on
 the road crossed for turning.
+
+**As built (2.5.0, lane z – a tunnel's lamps: `worldgen/tunnel.cpp`, the tiles' `glow` – `MeshAcc glow` of
+`TileData`, the overlay "glow" of `TileManager` in an unlit material of its vertex colours; test
+`editor_rail_tunnel_test`).**  Under the ceiling of every tube the editor makes or changes (made anew by `RoadRegen`),
+on both sides, a strip of light 1.5 m by 28 cm every 12 m (`TUNNEL_LAMP_EVERY`), warm white and always on – drawn
+unlit, so it shines by day and by night; a cutting has none.  *Not built:* light thrown by them (the tube's walls are
+lit as the scene is); the lamps in a baked map (the bake writes the tiles' own meshes, which have no such layer – a
+baked tunnel has its tube without lamps).
 
 ### 5.6 Signs, signals
 
@@ -2326,12 +2334,25 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     `del`), **"Put a stop into the line"** (a tap at the stop: put where it lies along the line's way), its timetable
     (the map's, or every n minutes), delete.  The selected line's way and stops, a track, and what is being drawn are
     outlines over the picture.
-  - *Not built (2.5.0):* points of a track pulled about (a track is drawn anew instead), sleepers and the ballast's
-    colour in the ground's cover (the bed is a strip of its own; a deleted track's ballast stays in the cover until
-    the map's next build – a bake leaves it too), a shelter model from the library (the look is the furniture of `STOP_FLAG_*`), new bus lines over the
+  - *Not built (2.5.0):* (built in 2.5.0, lane z, below: points of a track moved, sleepers, a deleted track's
+    ballast painted over) a shelter model from the library (the look is the furniture of `STOP_FLAG_*`), new bus lines over the
     roads and bus lines' stops (`busline` – bus stops are served by the buses that pass), separate timetables per
     day type in the sheet (one headway for all three), platforms drawn as areas.  (The bake of rails, stops and lines: 3.5 "As built (N6)".)
     (Bus lines: built in 2.5.0 – below.)
+  *As built (2.5.0, lane z – tracks: `editor/tools/rail.cpp` `movePoint`, `ballastCover`; `railpicture.cpp`; the
+  track's sheet in `ui/editor/transit.cpp`; test `editor_rail_tunnel_test`):*
+  - **A point of a track moved** – the track's sheet: "Move a point of the track", then a tap on the track (the point
+    nearest within a finger's reach, not an end) and a tap where it is to go (the point marked meanwhile): the point
+    goes there, the points within 40 m along it follow the less the further (a cosine; `PULL_REACH`), the ends stay
+    where they are joined; the rails' tops laid on the ground or the road there anew.  One step of `geom`.  (Two
+    taps, not a drag: a phone's finger on the picture turns the view.)
+  - **Sleepers**: a track drawn anew (`RailPicture`) has concrete sleepers every 65 cm, 2.6 m long, their tops at the
+    rails' foot, on its bed of ballast and on a bridge of its own – none where the rails lie in a road; the bed and the
+    slab lie 19 cm under the rails' tops now (under the sleepers' tops).
+  - **A deleted track's ballast**: deleting a track of the map's (`n:`) whose line lies on the ground's cover
+    COVER_RAILWAY (the half of it at least) puts into the same step an area with the rule `cover` along its line,
+    4 m wide, of the cover most common 7 m beside it (not ballast, not asphalt; meadow where there is none) – the
+    ground's colour of a railway goes with it, in every game and in a bake (areas with `cover` are baked).
   *As built (2.5.0, lane z – **bus lines**: `src/patch/busedit.{h,cpp}`, `src/editor/tools/busline.{h,cpp}`,
   `src/ui/editor/buslines.{h,cpp}`, `src/game/game_busedit.cpp` with `game/railedit.h`; tests `editor_buslines_test`,
   `game_buslines_test` – real map):*

@@ -38,6 +38,9 @@
 
 namespace fs::ed {
 
+/** 2.5.0 (lane z): how far along a track the points beside one moved follow it (m) */
+inline constexpr double PULL_REACH = 40;
+
 /** What a stop has (STOP_FLAG_*), in the order the screen offers them. */
 const std::vector<std::pair<int, std::string>>& stopLooks();
 
@@ -77,6 +80,13 @@ class RailEditor {
   /** The line of a new track as `addTrack` would lay it (x, y, z, …) – for the drawing while it is tapped. */
   std::vector<double> trackLine(const std::vector<double>& taps);
   bool deleteTrack(int piece);
+  /**
+   * 2.5.0 (lane z): point `k` of a piece's line moved to (x, z) – the points within `PULL_REACH` m along it follow,
+   * the less the further (its ends stay where they are joined).  One step.  False: no such point, an end, nothing moves.
+   */
+  bool movePoint(int piece, int k, double x, double z);
+  /** The point of a piece's line nearest a place within `reach` m – not its ends (-1: none). */
+  int pointNear(int piece, double x, double z, double reach);
   /** 'k' (RAIL kind) | 'e' (the wire: 0 / 1) */
   bool setTrack(int piece, const std::string& key, int value);
   /** single → double: a second track beside it; false (`why`): 'twin' it has one, 'short' under 80 m. */
@@ -120,12 +130,16 @@ class RailEditor {
 
   /** what the last step said when it could not be made */
   std::string why;
+  /** 2.5.0 (lane z): the ground's cover at a place (COVER_*; -1 not known) – none given: the tiles' (TileManager::coverAt) */
+  std::function<int(double x, double z)> coverAt;
 
  private:
   Editor& ed_;
   patch::TransitEdits& te_;
   /** a step of these operations, selecting what `select` names afterwards */
   bool step(const std::string& label, const std::string& what, std::vector<patch::Op> ops, const patch::Ref& select);
+  /** 2.5.0 (lane z): the ballast of a track of the map's in the ground's cover, painted over with the cover beside it (none: no ballast there) */
+  std::optional<patch::Op> ballastCover(const std::vector<double>& p);
   /** the level crossings (and their signs) where a line of track crosses roads on the level; `remove`: the crossings of it taken away */
   void crossings(const std::vector<double>& line, int kind, bool remove, std::vector<patch::Op>& ops);
 };

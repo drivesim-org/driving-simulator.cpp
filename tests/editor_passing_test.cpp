@@ -118,7 +118,9 @@ void editorAndTraffic() {
   CHECK(std::abs(a.len - 300) < 2 && std::abs(b.len - 300) < 2, "300 m each");
   CHECK(a.lanesF == 2 && a.lanesB == 1 && b.lanesF == 1 && b.lanesB == 2, "the passing lane forwards, then backwards");
   CHECK((a.flags & EF_SOLID_CENTER) && (a.flags & EF_MARKED) && (b.flags & EF_EDGE_LINES), "the flags of the preset");
-  CHECK(ed.selected && ed.selected->kind == "edge" && ed.selected->record.at("f&8192").asNum() == 1, "the first stretch selected, its record says 2+1");
+  // (the town map has no tiles: once the roads are made anew the editor cannot show them again – the record of the
+  // world's road is looked at; game_passing_test sees the stretch selected)
+  CHECK(edgeThing(a, 150, 100, 0).record.at("f&8192").asNum() == 1 && edgeThing(b, 450, 100, 0).record.at("f&8192").asNum() == 1, "their records say 2+1");
   // (at the cut: both forward lanes of the first lead into the one of the second, and the one backwards of the first
   // comes from the lane at the kerb of the second's two)
   LaneGraph& g = *m.lanes;

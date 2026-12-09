@@ -178,6 +178,8 @@ class TileManager {
   MaterialPtr groundMat_, paintMat_, structMat_, bldgMat_, plainMat_;
   /** 2.4 (N6): the measured details of walls (render/facadedetail) – the tile's own and those of buildings made anew */
   MaterialPtr detailMat_;
+  /** 2.5.0 (lane z): what shines by itself (a tunnel's lamps): unlit, in its vertex colours */
+  MaterialPtr glowMat_;
   std::function<void(Material&, TileMaterialKind)> materialHook_;
   /** buildings with windows, doors and roof tiles (false: plain walls and roofs) */
   bool facades_ = true;

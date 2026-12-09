@@ -47,6 +47,8 @@ class RailPicture {
   size_t triangles(const std::string& key) const;
   /** (tests) is a place of a rail of the tiles' own taken out? */
   bool masked(double x, double y, double z) const;
+  /** (tests, 2.5.0 lane z) how many sleepers the picture has */
+  int sleepers() const { return sleepers_; }
 
  private:
   struct Part {
@@ -67,6 +69,7 @@ class RailPicture {
   std::vector<Seg> gone_, kept_;
   std::unordered_map<int64_t, std::vector<int>> goneCells_, keptCells_;
   std::set<std::string> maskTiles_;
+  int sleepers_ = 0;
 
   void quad(const std::array<double, 3>& a, const std::array<double, 3>& b, const std::array<double, 3>& c, const std::array<double, 3>& d, const std::array<double, 3>& face, const std::array<int, 3>& rgb);
   void box(double x, double z, double y0, double y1, double hw, double hl, double tx, double tz, const std::array<int, 3>& rgb);

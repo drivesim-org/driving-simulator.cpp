@@ -138,6 +138,23 @@ bool TransitUi::tapped(double x, double y, double z) {
     again();
     return true;
   }
+  // (2.5.0, lane z: a point of a track moved – picked by a first tap, put where the second one is)
+  if (tool == "point") {
+    if (pointK < 0) {
+      pointK = re->pointNear(pointPiece, x, z, std::max(12.0, host.reach ? host.reach() * 3 : 12));
+      message = pointK < 0 ? t("ed.tr.noPoint") : "";
+    } else {
+      const int k = pointK;
+      pointK = -1;
+      if (!re->movePoint(pointPiece, k, x, z)) message = t("ed.tr.nothing");
+      else {
+        tool.clear();
+        message.clear();
+      }
+    }
+    again();
+    return true;
+  }
   if (tool == "line" || tool == "call") {
     const int place = re->stopNear(x, z, std::max(25.0, host.reach ? host.reach() * 3 : 25));
     if (place < 0) {
@@ -177,7 +194,7 @@ bool TransitUi::tapped(double x, double y, double z) {
 
 void TransitUi::toolBar(const dom::El& into) {
   if (tool.empty()) return;
-  std::string hint = tool == "track" ? t("ed.tr.trackHint") : tool == "stop" ? t("ed.tr.stopHint") : tool == "call" ? t("ed.tr.callHint") : t("ed.tr.lineHint", {{"n", static_cast<double>(picked.size())}});
+  std::string hint = tool == "point" ? t(pointK < 0 ? "ed.tr.pointHint" : "ed.tr.pointWhere") : tool == "track" ? t("ed.tr.trackHint") : tool == "stop" ? t("ed.tr.stopHint") : tool == "call" ? t("ed.tr.callHint") : t("ed.tr.lineHint", {{"n", static_cast<double>(picked.size())}});
   into.append(el("span", "ed-tool-words ed-tr-words", message.empty() ? hint : message));
   if (tool == "track" || tool == "line") {
     const dom::El undo = iconButton("ed-tool-back", "undo", "", t("ed.area.undoCorner"), [this] {
@@ -324,6 +341,12 @@ void TransitUi::railInspector(const dom::El& into, const Thing& thing) {
   acts.append(iconButton("ed-wide ed-tr-heights", "ramp", t("ed.tr.heights"), "", [this, piece] {
     message = rails()->layHeights(piece) ? "" : t("ed.tr.nothing");
     again();
+  }));
+  // (2.5.0, lane z: a point of its line moved – the track bends there)
+  acts.append(iconButton("ed-wide ed-tr-point", "move", t("ed.tr.movePoint"), "", [this, piece] {
+    pointPiece = piece;
+    pointK = -1;
+    begin("point");
   }));
   into.append(acts);
   // a bridge of its own: here (around where it was tapped), its ends moved, none
@@ -514,6 +537,20 @@ void TransitUi::roadExtra(const dom::El& into, const Thing& thing) {
 std::vector<ShellOutline> TransitUi::outlines() const {
   std::vector<ShellOutline> out;
   RailEditor* re = rails();
+  // (2.5.0, lane z: the point picked to be moved)
+  if (tool == "point" && pointK >= 0 && re) {
+    const patch::TransitResult& r = re->now();
+    if (r.rails && pointPiece >= 0 && pointPiece < static_cast<int>(r.rails->size())) {
+      const std::vector<double>& p = (*r.rails)[static_cast<size_t>(pointPiece)].p;
+      if (static_cast<size_t>(pointK) * 3 + 2 < p.size()) {
+        ShellOutline o;
+        o.pin = true;
+        o.active = true;
+        o.xz = {p[static_cast<size_t>(pointK) * 3], p[static_cast<size_t>(pointK) * 3 + 2]};
+        out.push_back(std::move(o));
+      }
+    }
+  }
   if (tool == "track" && !points.empty()) {
     ShellOutline o;
     o.active = true;

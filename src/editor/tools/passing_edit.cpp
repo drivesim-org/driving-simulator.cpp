@@ -96,14 +96,16 @@ bool Editor::makeTwoPlusOne(bool firstForward) {
     st.ops.push_back(std::move(o));
   }
   others.clear();
-  const patch::Ref first = parts[0];
+  // (the first stretch keeps the road's number: selected by it – the world may have it only once the step is regenerated)
+  patch::Ref first;
+  first.k = "edge";
+  first.n = road.ref.n;
+  selected = std::nullopt;
   pendingSelect_ = first;
   if (!apply(std::move(st), first)) {
     pendingSelect_ = patch::Ref();
     return false;
   }
-  // (the first stretch as the world has it now – its number is the road's)
-  if (const Edge* now = host_.map->world.edges[first.n]; now && std::abs(now->len - each) < 1) reselect(first);
   pendingSelect_ = selected ? patch::Ref() : first;
   return true;
 }
