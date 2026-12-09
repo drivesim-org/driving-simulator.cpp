@@ -258,6 +258,19 @@ int main() {
         if (!alone) continue;
         const ed::BuildingSpec m = ed::measureBuilding(tile, i);
         if (m.h < (pass == 0 ? 4.5 : 3.4) || m.r < (pass == 0 ? 1.5 : pass == 1 ? 0.4 : 0.0)) continue;
+        // (really alone: nothing stands against any of its walls – the map has outlines within outlines)
+        {
+          const std::optional<ed::Thing> it = ed::pickThing(Vector3(cx, game.app.tiles->heightAt(cx, cz) + 200, cz), Vector3(0, -1, 0), w);
+          if (!it || it->kind != "building" || it->ref.n != static_cast<int>(i)) continue;
+          ed.select(it);
+          bool free = true;
+          for (size_t k = 0; k < ring.size() / 2 && free; k++) {
+            const std::optional<ed::WallView> v = ed::wallView(ed, k);
+            free = v && v->against.empty() && v->length > 3;
+          }
+          ed.select(std::nullopt);
+          if (!free) continue;
+        }
         made.ring = static_cast<int>(i);
         hx = cx;
         hz = cz;
@@ -406,7 +419,8 @@ int main() {
       CHECK(game.app.patches->count(patch::OpState::Orphaned) == 0 && game.app.patches->count(patch::OpState::Unsupported) == 0, "%s", game.app.patches->reportText().c_str());
       // --- baked: the tile as a file has the house as it is drawn, the picture's triangles apart ---
       {
-        const Bytes file = read(mapDir + "tiles/" + made.tile + ".fsb");
+        Bytes file = read(mapDir + "tiles/" + made.tile + ".fsb");
+        if (!file.empty() && plat::isGzip(file)) file = plat::gunzip(file);
         CHECK(!file.empty(), "the tile's file");
         std::string why;
         const std::optional<Bytes> baked = file.empty() ? std::nullopt : ed::bakedTile(tile, file, *game.app.patches, &why);
