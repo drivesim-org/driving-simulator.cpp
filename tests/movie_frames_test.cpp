@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 2.6.0, lane c (requests 4 and 14), in the game on the real map:
+ *
+ *  - a movie: a scene – a flight round the player's vehicle that looks at it, then the camera behind it, a title
+ *    over the first second – rendered at 640 × 360 and 30 pictures a second: 30 PNG files of that size, each
+ *    exactly one step of the scene's clock on; the pictures differ along the flight; the canvas, the camera and
+ *    the world's clock are as before afterwards; rendered a second time, the pictures are the same;
+ *  - a scene only played ends by itself and gives the camera back;
+ *  - saved views: in the editor a view is saved, its picture taken (the world's picture, without the editor's
+ *    screen, as a PNG file named after it); the camera moved elsewhere – the view's picture taken again is the
+ *    same picture, a picture from elsewhere is another one.
+ *
+ * It needs the real map and an OpenGL ES context off screen (as tests/game_test.cpp).  The pictures go into the
+ * system's temporary folder and are deleted again.
+ */
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "game/c26.h"
+#include "game/clock.h"
+#include "game/game.h"
+#include "game/movie.h"
+#include "game/scenerun.h"
+#include "platform/dom.h"
+#include "platform/glhost.h"
+#include "platform/native/native.h"
+#include "platform/plat.h"
+#include "platform/pngwrite.h"
+#include "ui/editor/shell.h"
+#include "ui/editor/views.h"
+
+using namespace fs;
+
+static int failures = 0;
+#define CHECK(cond, ...)               \
+  do {                                 \
+    if (!(cond)) {                     \
+      std::printf("FAIL %s: ", #cond); \
+      std::printf(__VA_ARGS__);        \
+      std::printf("\n");               \
+      failures++;                      \
+    }                                  \
+  } while (0)
+
+namespace {
+
+const int GRID_W = 16, GRID_H = 9;
+
+/** a picture as 16 × 9 mean brightnesses */
+std::vector<double> signature(const uint8_t* px, int w, int h, int channels) {
+  std::vector<double> sum(GRID_W * GRID_H, 0), n(GRID_W * GRID_H, 0);
+  for (int y = 0; y < h; y++)
+    for (int x = 0; x < w; x++) {
+      const size_t i = (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * static_cast<size_t>(channels);
+      const size_t cell = static_cast<size_t>((y * GRID_H / h) * GRID_W + x * GRID_W / w);
+      sum[cell] += (px[i] + px[i + 1] + px[i + 2]) / 3.0;
+      n[cell] += 1;
+    }
+  for (size_t i = 0; i < sum.size(); i++) sum[i] /= std::max(1.0, n[i]);
+  return sum;
+}
+
+double meanDiff(const std::vector<double>& a, const std::vector<double>& b) {
+  if (a.size() != b.size() || a.empty()) return 999;
+  double d = 0;
+  for (size_t i = 0; i < a.size(); i++) d += std::abs(a[i] - b[i]);
+  return d / static_cast<double>(a.size());
+}
+
+double worstDiff(const std::vector<double>& a, const std::vector<double>& b) {
+  if (a.size() != b.size() || a.empty()) return 999;
+  double d = 0;
+  for (size_t i = 0; i < a.size(); i++) d = std::max(d, std::abs(a[i] - b[i]));
+  return d;
+}
+
+}  // namespace
+
+int main() {
+  const std::string mapDir = "/home/user/driving-simulator/public/map/";
+  if (!std::filesystem::exists(mapDir + "map.json")) {
+    std::printf("SKIP: no map at %s\n", mapDir.c_str());
+    return 0;
+  }
+  plat::native::mount(plat::locationBase() + "map/", mapDir);
+  plat::native::setViewport(800, 450, 1);
+  plat::native::setLanguages({"en"});
+  if (!plat::gl::createContext("movie_frames_test", 800, 450)) {
+    std::printf("SKIP: no OpenGL ES here\n");
+    return 0;
+  }
+  // (the clock is the test's: every picture a step)
+  plat::native::manualClock(true, 1796810400000.0);
+  Game game(dom::el("canvas"), dom::el("div"));
+  plat::native::wait(game.boot(URLSearchParams("?start=free&vehicle=car&traffic=0&quality=medium")));
+  game.settings.weather = "off";
+  game.settings.editor = true;
+  game.looping = false;
+  double now = plat::nowMs();
+  const auto picture = [&](double ms = 1000.0 / 30) {
+    plat::native::pump();
+    plat::native::advance(ms);
+    now += ms;
+    game.frame(now);
+  };
+  for (int i = 0; i < 20000 && game.state != "drive"; i++) picture();
+  CHECK(game.state == "drive", "state %s after placing", game.state.c_str());
+  if (game.state != "drive") return 1;
+  for (int i = 0; i < 150; i++) picture();
+
+  const std::filesystem::path tmp = std::filesystem::temp_directory_path() / ("fs-movie-frames-" + std::to_string(static_cast<long long>(plat::dateMs())));
+  const int wasW = game.app.renderer.bufferWidth(), wasH = game.app.renderer.bufferHeight();
+  const std::string wasView = game.cameraMode;
+  const bool wasReal = gameClock.real();
+
+  // ---- the movie, twice
+  std::vector<std::vector<std::vector<double>>> runs;
+  for (int round = 0; round < 2; round++) {
+    const std::string out = (tmp / (round ? "b" : "a")).string();
+    MovieJob job;
+    job.scene = movieDemoScene(game, 1.0, 640, 360, 30);
+    job.out = out;
+    bool over = false, ok = false;
+    std::string what;
+    int sizesWrong = 0;
+    std::vector<std::vector<double>> pictures;
+    std::vector<double> clocks;
+    job.progress = [&](int done, int total) {
+      // (the picture just kept is still the drawing buffer's)
+      const int w = game.app.renderer.bufferWidth(), h = game.app.renderer.bufferHeight();
+      if (w != 640 || h != 360 || total != 30 || done != static_cast<int>(pictures.size()) + 1) sizesWrong++;
+      std::vector<uint8_t> px(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
+      game.app.renderer.readPixels(0, 0, w, h, px.data());
+      pictures.push_back(signature(px.data(), w, h, 4));
+      clocks.push_back(game.c26 && game.c26->scene ? game.c26->scene->t : -1);
+    };
+    job.finished = [&](bool good, const std::string& w) {
+      over = true;
+      ok = good;
+      what = w;
+    };
+    std::string why;
+    const bool begun = game.renderMovie(job, &why);
+    CHECK(begun, "the movie does not begin: %s", why.c_str());
+    if (!begun) break;
+    CHECK(game.c26->movie.on && game.c26->movie.total == 30 && game.c26->scene && !gameClock.real(), "a movie of %d pictures renders", game.c26->movie.total);
+    // (a slow machine, a fast one: the step of the wall clock does not matter – here 70 ms a picture)
+    for (int i = 0; i < 400 && !over; i++) picture(70);
+    CHECK(over && ok && what == out, "the movie ended: %s", what.c_str());
+    CHECK(pictures.size() == 30 && sizesWrong == 0, "%zu pictures of 640 × 360 (%d not)", pictures.size(), sizesWrong);
+    // every picture one thirtieth of a second of the scene on
+    double worstClock = 0;
+    for (size_t i = 0; i < clocks.size(); i++) worstClock = std::max(worstClock, std::abs(clocks[i] - static_cast<double>(i) / 30));
+    CHECK(worstClock < 1e-6, "the scene's clock is %.4f s off its fixed step", worstClock);
+    // the files
+    int files = 0, wrongSize = 0;
+    for (int i = 0; i < 30; i++) {
+      std::ifstream f(out + "/" + movieFrameName(i), std::ios::binary);
+      std::vector<uint8_t> head(33);
+      if (!f.read(reinterpret_cast<char*>(head.data()), 33)) continue;
+      files++;
+      int w = 0, h = 0;
+      if (!pngSize(head, w, h) || w != 640 || h != 360) wrongSize++;
+    }
+    CHECK(files == 30 && wrongSize == 0 && !std::filesystem::exists(out + "/" + movieFrameName(30)), "%d PNG files (%d of another size)", files, wrongSize);
+    // afterwards: the canvas, the camera, the clock as before; no scene
+    for (int i = 0; i < 5; i++) picture();
+    CHECK(game.app.renderer.bufferWidth() == wasW && game.app.renderer.bufferHeight() == wasH, "the canvas is %d × %d afterwards (was %d × %d)", game.app.renderer.bufferWidth(), game.app.renderer.bufferHeight(), wasW, wasH);
+    CHECK(game.state == "drive" && !game.c26->scene && !game.c26->movie.on && game.cameraMode == wasView && gameClock.real() == wasReal, "the game is as before (%s, camera %s)", game.state.c_str(), game.cameraMode.c_str());
+    // the flight shows: the pictures differ along it, and are pictures of the world (not one colour)
+    if (pictures.size() == 30) {
+      const double along = meanDiff(pictures[0], pictures[17]);
+      double low = 255, high = 0;
+      for (const double v : pictures[10]) low = std::min(low, v), high = std::max(high, v);
+      std::printf("round %d: the first and the eighteenth picture differ by %.1f; picture 11 spans %.0f … %.0f\n", round, along, low, high);
+      CHECK(along > 1.5, "the camera does not fly: the pictures differ by %.2f only", along);
+      CHECK(high - low > 20, "the pictures show nothing (%.0f … %.0f)", low, high);
+    }
+    runs.push_back(std::move(pictures));
+  }
+  if (runs.size() == 2 && runs[0].size() == 30 && runs[1].size() == 30) {
+    double mean = 0, worst = 0;
+    for (size_t i = 0; i < 30; i++) {
+      mean = std::max(mean, meanDiff(runs[0][i], runs[1][i]));
+      worst = std::max(worst, worstDiff(runs[0][i], runs[1][i]));
+    }
+    std::printf("rendered twice: the pictures differ by at most %.2f on average, %.2f in a field\n", mean, worst);
+    CHECK(mean < 1.5 && worst < 10, "the same scene rendered twice gives other pictures (%.2f, %.2f)", mean, worst);
+  }
+  std::error_code ec;
+  std::filesystem::remove_all(tmp, ec);
+
+  // ---- a scene only played: it ends by itself
+  {
+    std::string why;
+    CHECK(game.playScene(movieDemoScene(game, 1.0), &why), "the scene does not play: %s", why.c_str());
+    bool dev = false;
+    int frames = 0;
+    for (; frames < 200 && game.c26->scene; frames++) {
+      picture();
+      dev = dev || game.cameraMode == "dev";
+    }
+    CHECK(!game.c26->scene && frames >= 28 && frames <= 40 && dev && game.cameraMode == wasView && game.state == "drive", "played for %d pictures; the camera afterwards: %s", frames, game.cameraMode.c_str());
+  }
+
+  // ---- a saved view's picture, twice
+  {
+    plat::native::savedFiles.clear();
+    game.enterEditor(game.mpos[0], game.mpos[1], game.mpos[2]);
+    CHECK(game.state == "edit" && game.editorShell && game.c26->views, "the editor does not open (%s)", game.state.c_str());
+    if (game.state == "edit" && game.c26->views) {
+      for (int i = 0; i < 30; i++) picture();
+      ed::ViewsUi& views = *game.c26->views;
+      const std::string id = views.saveNew("Progress");
+      CHECK(!id.empty(), "the view is not saved");
+      const auto shoot = [&](const std::string& which) {
+        CHECK(views.picture(which), "a picture is being made already");
+        for (int i = 0; i < 3000 && views.busy; i++) picture();
+        CHECK(!views.busy, "the picture was never made");
+      };
+      shoot(id);
+      // elsewhere: turned away and moved
+      game.editorShell->view.drag(0.3, -0.05, 1.7);
+      game.editorShell->view.pan(0.3, 0.3);
+      for (int i = 0; i < 20; i++) picture();
+      shoot("");
+      shoot(id);
+      CHECK(plat::native::savedFiles.size() == 3 && plat::native::savedFiles[0].name == "view-Progress.png" && plat::native::savedFiles[2].name == "view-Progress.png" && plat::native::savedFiles[0].mime == "image/png",
+            "%zu files (%s)", plat::native::savedFiles.size(), plat::native::savedFiles.empty() ? "" : plat::native::savedFiles[0].name.c_str());
+      if (plat::native::savedFiles.size() == 3) {
+        std::vector<std::vector<double>> sig;
+        for (const plat::native::SavedFile& f : plat::native::savedFiles) {
+          int w = 0, h = 0;
+          std::vector<uint8_t> rgb;
+          const bool read = decodeOwnPng(f.bytes, w, h, rgb);
+          CHECK(read && w == wasW && h == wasH, "%s: a picture of %d × %d (the canvas: %d × %d)", f.name.c_str(), w, h, wasW, wasH);
+          sig.push_back(read ? signature(rgb.data(), w, h, 3) : std::vector<double>());
+        }
+        const double same = meanDiff(sig[0], sig[2]), other = meanDiff(sig[0], sig[1]);
+        std::printf("the view's picture twice: %.2f apart; from elsewhere: %.2f apart\n", same, other);
+        CHECK(same < 1.0, "the same view gives another picture (%.2f apart)", same);
+        CHECK(other > same + 1.5, "a picture from elsewhere is the same picture (%.2f apart)", other);
+      }
+      game.leaveEditor("");
+      CHECK(game.state == "drive", "back in %s", game.state.c_str());
+    }
+  }
+
+  if (failures) {
+    std::printf("%d failed\n", failures);
+    return 1;
+  }
+  std::printf("movie_frames: ok\n");
+  return 0;
+}

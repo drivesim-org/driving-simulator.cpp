@@ -32,6 +32,7 @@
 #include "render/tiles.h"
 #include "sim/vehicle/vehicle.h"
 #include "ui/editor/scene.h"
+#include "ui/editor/shell.h"
 #include "ui/hud.h"
 #include "ui/transitmap.h"
 

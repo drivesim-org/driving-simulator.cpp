@@ -17,6 +17,7 @@
 #include "game/game.h"
 #include "game/routeextra.h"
 #include "game/routepresets.h"
+#include "i18n/index.h"
 #include "platform/movie.h"
 #include "platform/plat.h"
 #include "platform/pngwrite.h"

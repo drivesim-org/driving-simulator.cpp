@@ -2786,7 +2786,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-434 rows, 43 open.
+455 rows, 43 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3224,6 +3224,27 @@ stay when 2.6.0 is released.
 | (data) | object.tex (pictures on a model's materials) – record of 2.6, no control yet | set object.tex | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane t**: in the record; not drawn, no control (lane t) |
 | (data) | object.op (it opens: how) – record of 2.6, no control yet | set object.op {k,at,ax,by,t,open} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record (tilefmt.h ObjectOpens); nothing opens yet, no control (lane g) |
 | (data) | object.f (one of a filling) – record of 2.6, no control yet | nothing yet (made by the applier from one fill) | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record; no fill operation yet (lane g) |
+| views.cpp | data-cam=top\|orbit\|fly\|walk (the camera) | view | editor/camera.cpp:EditCamera::setMode (shell.cpp:Shell::frame puts the picture's camera there) | the editor's screen | n/a | – |
+| views.cpp | ed-c26-view-name + data-flag=device\|hour + ed-c26-view-save | content view {id,name,n,mode,x,y,z,yaw,pitch,fov,dist,hour} – or, on the device, plat::localStorage fs.ed.views | views.cpp:ViewsUi::panel (the list) via editor/tools/views.cpp:allViews | same (editor only: a view has no effect in the drive; the movie renderer reads it – game_scene.cpp) | overlay by design: bake.cpp:notBaked (views live in patches only) | – |
+| views.cpp | data-view=&lt;id&gt;: ed-c26-view-go | view | editor/tools/views.cpp:cameraToView | the editor's screen | n/a | – |
+| views.cpp | data-view=&lt;id&gt;: ed-c26-view-over (save here again) | content view (del old + content anew) | editor/tools/views.cpp:saveView | same | overlay by design | – |
+| views.cpp | data-view=&lt;id&gt;: ed-c26-view-up / ed-c26-view-down | content view.n of two views (del + content anew each) | editor/tools/views.cpp:moveView | same | overlay by design | – |
+| views.cpp | data-view=&lt;id&gt;: ed-c26-view-delete | del view | editor/tools/views.cpp:removeView | apply.cpp:PatchSet::index (2.6 lane c block) | overlay by design | – |
+| views.cpp | ed-c26-shot, data-view=&lt;id&gt;: ed-c26-view-shot, ed-c26-shot-all (pictures) | a PNG file (plat::saveFile) – nothing in the patch | game_views.cpp:Game::afterPicture (the drawing buffer read back) -&gt; pngwrite.cpp:encodePng | n/a | n/a | – |
+| views.cpp | data-view=&lt;id&gt;: ed-c26-view-compare (the last picture blinks over the live one) | device (plat::blobs ed/views/&lt;id&gt;.png) | views.cpp:ViewsUi::compare | n/a | n/a | – |
+| scene.cpp | ed-c26-path-new (a path through the saved views) | content campath {id,name,ease,look,keys:[{t,x,y,z,yaw,pitch,fov,view}]} | scene.cpp:SceneUi::frame (preview) -&gt; editor/tools/campath.cpp:samplePath | game_scene.cpp:Game::laneCamera via scenerun.cpp:SceneRun::at (a scene's flight) | overlay by design: bake.cpp:notBaked (camera paths live in patches only) | – |
+| scene.cpp | data-path=&lt;id&gt;: ed-c26-path-name, data-key=&lt;n&gt;: ed-c26-key-set / ed-c26-key-time −/+ / ed-c26-key-delete, ed-c26-key-add, ed-c26-ease, ed-c26-look | content campath (del old + content anew) | editor/tools/campath.cpp:savePath -&gt; samplePath | game_scene.cpp:Game::laneCamera | overlay by design | – |
+| scene.cpp | data-path=&lt;id&gt;: ed-c26-path-preview, ed-c26-path-edit, ed-c26-key-go, ed-c26-back | view | scene.cpp:SceneUi::frame | the editor's screen | n/a | – |
+| scene.cpp | data-path=&lt;id&gt;: ed-c26-path-delete | del campath | editor/tools/campath.cpp:removePath | apply.cpp:PatchSet::index (2.6 lane c block) | overlay by design | – |
+| scene.cpp | ed-c26-scene-name + ed-c26-scene-new, ed-c26-scene-rename | content scene {id,name,start,hour,w,h,fps,steps:[]} | scene.cpp:SceneUi::panel | game_scene.cpp:Game::playScene (played from the panel, the tool fs_movie, the app's --scene) | overlay by design: bake.cpp:notBaked (scenes live in patches only) | – |
+| scene.cpp | ed-c26-add-view / -path / -car / -ride / -replay / -titleStep / -drive (+ ed-c26-add-one, ed-c26-title-text, ed-c26-title-sub) | content scene.steps[] {k,t,d,ref,mode,text,sub,x,z,n} | editor/tools/scene.cpp:tidyScene | game_scene.cpp:Game::laneCStep (actions), laneCamera (the camera), scenePlate (titles) via scenerun.cpp | overlay by design | – |
+| scene.cpp | data-step=&lt;n&gt;: ed-c26-step-length −/+, ed-c26-step-time −/+, ed-c26-step-up / -down, ed-c26-step-delete | content scene.steps[] | editor/tools/scene.cpp:tidyScene | scenerun.cpp:SceneRun::at / due | overlay by design | – |
+| scene.cpp | data-flag=placed, data-flag=hour (the scene's start) | content scene.start {x,z,yaw}, scene.hour | scene.cpp:SceneUi::sceneEditor | game_scene.cpp:Game::playScene (the vehicle put there, the world's clock) | overlay by design | – |
+| scene.cpp | ed-c26-size (720p … 4K), ed-c26-fps (24/30/60) | content scene.w, scene.h, scene.fps | scene.cpp:SceneUi::sceneEditor | game_movie.cpp:Game::renderMovie (the canvas's size, the fixed step) | overlay by design | – |
+| scene.cpp | ed-c26-scene-play, ed-c26-scene-movie | nothing (the scene is played / rendered in the world) | game_views.cpp:Game::editorLaneC (play) -&gt; game_scene.cpp:Game::playScene, game_movie.cpp:Game::renderMovie | n/a | n/a | – |
+| scene.cpp | ed-c26-scene-export | a file &lt;name&gt;.fsscene.json (plat::saveFile) – nothing in the patch | editor/tools/scene.cpp:sceneDocument | n/a (read by the tool fs_movie and the app (main_sdl.cpp --scene)) | n/a | – |
+| scene.cpp | data-scene=&lt;id&gt;: ed-c26-scene-edit | view | the editor's screen | the editor's screen | n/a | – |
+| scene.cpp | data-scene=&lt;id&gt;: ed-c26-scene-delete | del scene | editor/tools/scene.cpp:removeScene | apply.cpp:PatchSet::index (2.6 lane c block) | overlay by design | – |
 <!-- audit:end -->
 
 ---------------------------------------------------------------------------------------------------------------------
