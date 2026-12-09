@@ -11,6 +11,7 @@
 #include "engine/geometries.h"
 #include "render/carBody.h"
 #include "render/cyclist.h"
+#include "render/vehicleparts.h"
 #include "sim/hooks.h"
 #include "world/lanes.h"
 #include "world/types.h"
@@ -103,6 +104,15 @@ TrafficRenderer::TrafficRenderer()
   if (people) group->add(people->group);
 }
 
+// --- 2.6 lane perf ---
+void TrafficRenderer::forgetCars() {
+  for (auto& [id, m] : cars_.list) group->remove(m->group);
+  cars_.list.clear();
+  cars_.at.clear();
+  for (auto& pool : pool_) pool.clear();
+}
+// --- lane perf: end ---
+
 void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::vector<Pedestrian*>& peds, double time, const std::vector<Cyclist*>& cyclists) {
   std::unordered_set<int64_t> seen;
   const bool blinkOn = std::fmod(std::floor(time * 3), 2) == 0;
@@ -153,7 +163,7 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
       if (!pool.empty()) {
         made = std::move(pool.back());
         pool.pop_back();
-      } else made = std::make_unique<CarExterior>(c->color, CarExteriorOptions{.dims = STYLES[c->style], .lettering = LETTERING});
+      } else made = std::make_unique<CarExterior>(c->color, CarExteriorOptions{.dims = STYLES[c->style], .lettering = LETTERING, .merged = mergeTrafficCars});   // (2.6 lane perf)
       // (2.1.3: the cars of the traffic carry the game's site too – 1.7.7's carried none; the ink follows the paint)
       made->setPaint(c->color);
       m = cars_.set(c->id, std::move(made));

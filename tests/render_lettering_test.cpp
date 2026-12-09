@@ -67,12 +67,21 @@ std::set<std::string> sidesWithSite(Object3D& top) {
     // which way the plate faces (a plane faces +z), in the vehicle's frame
     Matrix4 local;
     local.multiplyMatrices(inv, o.matrixWorld);
-    Vector3 n(0, 0, 1);
-    n.transformDirection(local);
-    if (n.z < -0.9) sides.insert("front");
-    else if (n.z > 0.9) sides.insert("back");
-    else if (n.x < -0.9) sides.insert("left");
-    else if (n.x > 0.9) sides.insert("right");
+    std::vector<Vector3> facing{Vector3(0, 0, 1)};
+    // (2.6 lane perf: the strips of a car of the traffic merged into one mesh – render/vehicleparts.h: each strip's
+    //  way is in its vertices' normals)
+    if (o.userData.count("merged") && m.geometry && m.geometry->normal()) {
+      facing.clear();
+      const BufferAttribute& nor = *m.geometry->normal();
+      for (size_t i = 0; i < nor.count(); i++) facing.push_back(Vector3(nor.getX(i), nor.getY(i), nor.getZ(i)));
+    }
+    for (Vector3 n : facing) {
+      n.transformDirection(local);
+      if (n.z < -0.9) sides.insert("front");
+      else if (n.z > 0.9) sides.insert("back");
+      else if (n.x < -0.9) sides.insert("left");
+      else if (n.x > 0.9) sides.insert("right");
+    }
   });
   return sides;
 }
@@ -160,7 +169,8 @@ int main() {
     int light = 0;
     for (const ObjectPtr& g : traffic.group->children)
       g->traverse([&](Object3D& o) {
-        if (o.name.rfind("lettering", 0) == 0 && o.type == ObjectType::Mesh && static_cast<Mesh&>(o).material->color.getHex() == 0xf2f3f0) light++;
+        if (o.name.rfind("lettering", 0) == 0 && o.type == ObjectType::Mesh && static_cast<Mesh&>(o).material->color.getHex() == 0xf2f3f0)
+          light += o.userData.count("merged") ? static_cast<int>(o.userData.at("merged")) : 1;   // (2.6 lane perf: merged strips)
       });
     // (the dark car's four strips, and the two blue cars' eight)
     CHECK(light == 12, "%d strips with light ink", light);

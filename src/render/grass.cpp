@@ -79,7 +79,8 @@ GrassRenderer::GrassRenderer() : geo_(grassGeometry()) {
 void GrassRenderer::setEnabled(bool on) {
   if (enabled_ == on) return;
   enabled_ = on;
-  for (auto& [key, g] : perTile_) g.mesh->visible = on;
+  for (auto& [key, t] : perTile_)
+    for (Patch& g : t.patches) g.mesh->visible = on;
 }
 
 void GrassRenderer::add(LoadedTile& tile) {
@@ -114,49 +115,84 @@ void GrassRenderer::add(LoadedTile& tile) {
       spots.push_back({h.cx + lx, hi < heights.size() ? static_cast<double>(heights[hi]) : JS_NAN, h.cz + lz, hash01(i * 7 + j * 13 + h.ix)});
     }
   }
-  const int total = static_cast<int>(spots.size());
-  auto mesh = std::make_shared<InstancedMesh>(geo_, mat_, std::max(1, total));
+  // 2.6 lane perf: in cells of CELL metres, each its own mesh, its blades in an even mix so that drawing the first n of
+  // them thins the cell evenly (2.6.0: one mesh for the whole tile, its blades row by row)
+  TileGrass tg;
+  tg.reach = reach;
+  std::vector<std::vector<Spot>> cells(1);
+  std::vector<std::pair<double, double>> mids{{h.cx, h.cz}};
+  if (reach > 0) {
+    const int nc = std::max(1, static_cast<int>(std::ceil(h.size / CELL - 1e-9)));
+    const double cs = h.size / nc;
+    cells.assign(static_cast<size_t>(nc * nc), {});
+    mids.clear();
+    for (int cj = 0; cj < nc; cj++)
+      for (int ci = 0; ci < nc; ci++) mids.push_back({h.cx - half + (ci + 0.5) * cs, h.cz - half + (cj + 0.5) * cs});
+    for (const Spot& s : spots) {
+      const int ci = std::clamp(static_cast<int>((s.x - (h.cx - half)) / cs), 0, nc - 1);
+      const int cj = std::clamp(static_cast<int>((s.z - (h.cz - half)) / cs), 0, nc - 1);
+      cells[static_cast<size_t>(cj * nc + ci)].push_back(s);
+    }
+    for (std::vector<Spot>& c : cells)
+      std::stable_sort(c.begin(), c.end(), [](const Spot& a, const Spot& b) { return hash01(a.x * 0.37 + a.z * 1.31) < hash01(b.x * 0.37 + b.z * 1.31); });
+  } else cells[0] = std::move(spots);
   Matrix4 m4;
   Quaternion q;
   const Vector3 up(0, 1, 0);
   Color col;
   Vector3 sc;
-  for (int k = 0; k < total; k++) {
-    const Spot& s = spots[static_cast<size_t>(k)];
-    q.setFromAxisAngle(up, s.r * 6.283);
-    const double hh = 0.22 + s.r * 0.16;
-    sc.set(0.05 + s.r * 0.03, hh, 1);
-    m4.compose(Vector3(s.x, s.y, s.z), q, sc);
-    mesh->setMatrixAt(k, m4);
-    // (a little colour apart: darker at the root, lighter at the tip, a touch of yellow)
-    const double v = 0.7 + s.r * 0.5;
-    col.setRGB(v * 0.82, v, v * 0.55);
-    mesh->setColorAt(k, col);
+  for (size_t ci = 0; ci < cells.size(); ci++) {
+    const std::vector<Spot>& cell = cells[ci];
+    if (cell.empty() && reach > 0) continue;
+    const int total = static_cast<int>(cell.size());
+    auto mesh = std::make_shared<InstancedMesh>(geo_, mat_, std::max(1, total));
+    for (int k = 0; k < total; k++) {
+      const Spot& s = cell[static_cast<size_t>(k)];
+      q.setFromAxisAngle(up, s.r * 6.283);
+      const double hh = 0.22 + s.r * 0.16;
+      sc.set(0.05 + s.r * 0.03, hh, 1);
+      m4.compose(Vector3(s.x, s.y, s.z), q, sc);
+      mesh->setMatrixAt(k, m4);
+      // (a little colour apart: darker at the root, lighter at the tip, a touch of yellow)
+      const double v = 0.7 + s.r * 0.5;
+      col.setRGB(v * 0.82, v, v * 0.55);
+      mesh->setColorAt(k, col);
+    }
+    mesh->instanceMatrix->needsUpdate();
+    if (mesh->instanceColor) mesh->instanceColor->needsUpdate();
+    mesh->computeBoundingSphere();
+    mesh->name = "grass";
+    mesh->visible = enabled_;
+    // (no blades drawn before the first update says how many)
+    if (reach > 0) mesh->count = 0;
+    tile.group->add(mesh);
+    tg.patches.push_back({mesh, mids[ci].first, mids[ci].second, total});
   }
-  mesh->instanceMatrix->needsUpdate();
-  if (mesh->instanceColor) mesh->instanceColor->needsUpdate();
-  mesh->computeBoundingSphere();
-  mesh->name = "grass";
-  mesh->visible = enabled_;
-  tile.group->add(mesh);
-  perTile_[tile.key] = {mesh, h.cx, h.cz, total};
+  perTile_[tile.key] = std::move(tg);
 }
 
 void GrassRenderer::remove(const std::string& key) {
   auto it = perTile_.find(key);
   if (it == perTile_.end()) return;
-  it->second.mesh->removeFromParent();
+  for (Patch& p : it->second.patches) p.mesh->removeFromParent();
   perTile_.erase(it);
 }
 
 void GrassRenderer::update(double x, double z, double dt) {
   time_ += dt;
   uTime_->value = time_;
-  for (auto& [key, g] : perTile_) {
-    const double d = std::hypot(g.cx - x, g.cz - z);
-    const double frac = (d < 260 ? 1 : d < 500 ? 0.5 : d < 900 ? 0.2 : 0) * density;
-    g.mesh->count = static_cast<int>(std::max(0.0, std::min(static_cast<double>(g.total), jsRound(g.total * frac))));
-  }
+  for (auto& [key, t] : perTile_)
+    for (Patch& g : t.patches) {
+      const double d = std::hypot(g.cx - x, g.cz - z);
+      double frac;
+      if (t.reach <= 0) frac = (d < 260 ? 1 : d < 500 ? 0.5 : d < 900 ? 0.2 : 0) * density;
+      else {
+        // (2.6 lane perf: by the cell's nearest corner – all of it near, fewer towards the reach, none beyond)
+        const double nearest = std::max(0.0, d - CELL * 0.7072);
+        frac = (nearest < t.reach * 0.5 ? 1 : nearest < t.reach ? 1 - (nearest - t.reach * 0.5) / t.reach : 0) * density;
+      }
+      g.mesh->count = static_cast<int>(std::max(0.0, std::min(static_cast<double>(g.total), jsRound(g.total * frac))));
+    }
 }
 
 void GrassRenderer::dispose() {
@@ -169,7 +205,12 @@ void GrassRenderer::dispose() {
 
 const InstancedMesh* GrassRenderer::meshOf(const std::string& key) const {
   auto it = perTile_.find(key);
-  return it == perTile_.end() ? nullptr : it->second.mesh.get();
+  if (it == perTile_.end() || it->second.patches.empty()) return nullptr;
+  // (2.6 lane perf: of a tile in cells, the one with the most blades drawn)
+  const Patch* best = &it->second.patches[0];
+  for (const Patch& p : it->second.patches)
+    if (p.mesh->count > best->mesh->count) best = &p;
+  return best->mesh.get();
 }
 
 }  // namespace fs

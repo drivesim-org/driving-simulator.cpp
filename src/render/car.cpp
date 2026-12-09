@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/render/car.ts @ v1.7.7
 #include "render/car.h"
+#include "render/vehicleparts.h"
 
 #include <algorithm>
 #include <array>
@@ -249,11 +250,16 @@ TexturePtr screenTexture() {
 }
 
 /** the shells that were built, by their measures (they live as long as the program: cars come and go, their shape stays) */
-const CarShell& shellFor(const CarDims& d) {
-  static std::map<std::string, std::unique_ptr<CarShell>>* SHELL_CACHE = new std::map<std::string, std::unique_ptr<CarShell>>();
-  // (as JSON.stringify(d) names them: every measure, in their order)
+/** (as JSON.stringify(d) names them: every measure, in their order) */
+std::string dimsKey(const CarDims& d) {
   std::string key;
   for (const double v : {d.length, d.width, d.height, d.wheelbase, d.track, d.wheelRadius, d.tyreWidth, d.frontOverhang, static_cast<double>(d.tail)}) key += jsStr(v) + ",";
+  return key;
+}
+
+const CarShell& shellFor(const CarDims& d) {
+  static std::map<std::string, std::unique_ptr<CarShell>>* SHELL_CACHE = new std::map<std::string, std::unique_ptr<CarShell>>();
+  const std::string key = dimsKey(d);
   std::unique_ptr<CarShell>& s = (*SHELL_CACHE)[key];
   if (!s) s = std::make_unique<CarShell>(buildCarShell(d));
   return *s;
@@ -372,6 +378,11 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
     const std::shared_ptr<Mesh> r = solid(planeGeometry(0.84, 0.15), sm);
     r->position.set(0, sh.roofY + 0.085, 0.25 + 0.101);
   }
+  // --- 2.6 lane perf: the parts that draw alike as one mesh each (the same parts for every car of these measures and options) ---
+  if (opts.merged)
+    mergeParts(g, "car:" + dimsKey(d) + (opts.plate.empty() ? "" : "p") + (opts.lettering.empty() ? "" : "l") + (opts.roofSign ? "r" : "") +
+                      (opts.noMirrorHousings ? "n" : "") + (opts.seeThroughGlass ? "s" : ""));
+  // --- lane perf: end ---
 }
 
 void CarExterior::addLettering(const std::string& text, int paint_) {
