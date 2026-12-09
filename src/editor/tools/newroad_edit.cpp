@@ -128,6 +128,16 @@ double Editor::clearanceOf(const Edge& e) const {
   return least;
 }
 
+// --- 2.6.x maps lane ---
+double rampHeight(double want, double own, double natural, double d, double ramp) {
+  const double L = std::max(ramp, 1.0);
+  if (d >= L) return own;
+  const double half = L / 2;
+  const double target = natural + (own - natural) * smooth((d - half) / half);
+  return want + (target - want) * smooth(d / L);
+}
+// --- maps lane: end ---
+
 void Editor::structureOps(const Edge& e, const std::vector<double>& heights, double ramp, Step& step) {
   const World& w = host_.map->world;
   std::vector<double> line = denseLine3(e.pl.pts, 5);
@@ -184,8 +194,9 @@ void Editor::structureOps(const Edge& e, const std::vector<double>& heights, dou
       // (from the junction's new height to what the road beyond would have of itself – the ground, where the
       // structure was one already: its own heights)
       const double natural = (beyond->flags & (EF_BRIDGE | EF_TUNNEL)) ? other[i * 3 + 1] : terrain(other[i * 3], other[i * 3 + 2], other[i * 3 + 1]);
-      const double far = d >= ramp ? other[i * 3 + 1] : natural;
-      other[i * 3 + 1] = rnd2(want + (far - want) * smooth(d / std::max(ramp, 1.0)));
+      // (2.6.x maps lane: was the ground up to the ramp's end and its own heights from there – a step where the road
+      // already ramped to another structure, which threw a car off the road at speed: game_newroads_test)
+      other[i * 3 + 1] = rnd2(rampHeight(want, other[i * 3 + 1], natural, d, ramp));
     }
     patch::Op g;
     g.op = "geom";

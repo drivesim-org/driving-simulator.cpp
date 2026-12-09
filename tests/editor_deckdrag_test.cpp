@@ -4,13 +4,20 @@
  * pulled down – the ray through the finger near the deck takes it, far from it the drag is the view's; the finger's
  * way up the screen is the lift, in steps of 0.5 m; lifted, the deck is higher by it (one step of the editor, undone
  * by one undo); broken off, nothing changes; with a street selected nothing is taken.
+ *
+ * And the ramp between a bridge and a tunnel close together (the cause of the flaky game_newroads_test: the road between
+ * them ramped down from the tunnel to the ground and then stepped up onto the bridge's ramp where the tunnel's ended –
+ * a kink that threw a car at 50–60 km/h off the road): the heights of the road between are smooth.
  */
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "editor/editor.h"
 #include "editor/tools/deckdrag.h"
+#include "editor/tools/newroad.h"
 #include "town.h"
 #include "townplace.h"
 
@@ -151,6 +158,22 @@ int main() {
       p.settle();
       CHECK(w.edges[tid] && std::abs(midY(*w.edges[tid]) - (t0 - 2.5)) < 0.1, "2.5 m deeper (%.2f → %.2f)", t0, w.edges[tid] ? midY(*w.edges[tid]) : 0.0);
     }
+  }
+
+  // ---- a bridge's ramp and a tunnel's on one road 45 m long: the tunnel's (30 m, 3 m down) meets the bridge's
+  // (30 m from 3 m up), the ground at 0 – every 5 m the change of the grade at most 0.7 m (the old ramp: 1.16 m)
+  {
+    const double L = 45, ramp = 30;
+    const auto bridgeRamp = [&](double fromBridge) { return fromBridge >= ramp ? 0.0 : 3 * (1 - [](double t) { return t * t * (3 - 2 * t); }(fromBridge / ramp)); };
+    std::vector<double> h;
+    for (double d = 0; d <= L + 1e-9; d += 5) h.push_back(ed::rampHeight(-3, bridgeRamp(L - d), 0, d, ramp));
+    double worst = 0;
+    for (size_t i = 1; i + 1 < h.size(); i++) worst = std::max(worst, std::abs(h[i + 1] - 2 * h[i] + h[i - 1]));
+    CHECK(std::abs(h.front() + 3) < 1e-9 && std::abs(h.back() - 3) < 1e-9, "from the tunnel's 3 m down to the bridge's 3 m up");
+    CHECK(worst < 0.7, "no kink between them (the grade changes by at most %.2f m in 5 m)", worst);
+    CHECK(std::abs(ed::rampHeight(-3, 1.25, 0, ramp - 1e-6, ramp) - 1.25) < 1e-3 && ed::rampHeight(-3, 1.25, 0, ramp, ramp) == 1.25, "the ramp ends on the road's own height");
+    CHECK(std::abs(ed::rampHeight(2, 0, 0, 0, ramp) - 2) < 1e-9 && std::abs(ed::rampHeight(2, 0, 0, 10, ramp) - 2 * (1 - 10.0 / 30 * 10.0 / 30 * (3 - 2 * 10.0 / 30))) < 1e-9,
+          "an ordinary road (its own height the ground): the ramp as before");
   }
 
   if (failures) {

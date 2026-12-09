@@ -2357,6 +2357,15 @@ tests `newroad_test`, `game_newroads_test` – real map).**
   the finger); a deck's height is not a place on the ground, it needs the finger's way up or down the screen (or a
   vertical plane through the deck to cast it on), which the shell did not pass.
 
+**Fixed (2.6.x, maps) – the ramp between two structures close together.**  A road beyond a structure ramps from the
+junction's new height to the ground and, from the ramp's end, keeps its own heights (`Editor::structureOps`).  Where the
+road already ramped to another structure – a bridge and a tunnel 100 m apart, as `game_newroads_test` builds them – its
+own heights at the ramp's end were not the ground: the profile stepped there (0.8 m in 5 m), a kink that threw the car at
+50–60 km/h; it spun, drove on backwards and now and then over the median onto the other carriageway – the test's flaky
+"through the tunnel" / "arrived".  Now the ramp aims at the ground near the junction and blends into the road's own
+heights over the second half of the ramp (`rampHeight`, newroad.h): smooth where it ends.  Tests: `editor_deckdrag_test`
+(the profile between a bridge's and a tunnel's ramps), `game_newroads_test` (the car never spins: forwards all the way).
+
 **As built (2.6.x, maps) – a bridge's deck dragged in the 3D view** (`src/editor/tools/deckdrag.{h,cpp}`; the shell's
 `ShellHost::rayDrag` in a marked block of `src/ui/editor/shell.{h,cpp}`; wired in `game_editor.cpp`; test
 `editor_deckdrag_test`).  The shell now hands a tool a drag by **the ray through the finger** (`rayDrag`, asked once when
