@@ -107,7 +107,7 @@ void SignUi::drawRoad(const dom::El& into) {
       const dom::El pick = iconButton("ed-wide ed-road-signs-select", "kindSign", shell_.phrase("ed.x26.signs.along", {{"n", static_cast<double>(n)}}), "", [this] {
         Editor& e = *shell_.editor();
         std::vector<Thing> posts = signsAlongRoads(e);
-        if (!posts.empty()) choose(e, std::move(posts));
+        if (!posts.empty()) ::fs::ed::choose(e, std::move(posts));  // (the free function of editor/tools/object.h, not SignUi::choose)
       });
       pick.dataset("act", "signsAlong");
       into.append(pick);
