@@ -188,6 +188,8 @@ class BufferGeometry : public std::enable_shared_from_this<BufferGeometry> {
   AttrPtr index;
   std::vector<Group> groups;
   DrawRange drawRange;
+  /** 2.6 lane perf: the renderer draws at most this many of the index's entries from drawRange.start (raycasts see them all) */
+  int renderCount = INT_MAX;
   std::optional<Sphere> boundingSphere;
   std::optional<Box3> boundingBox;
   /** InstancedBufferGeometry.instanceCount (-1: not an instanced geometry) */
