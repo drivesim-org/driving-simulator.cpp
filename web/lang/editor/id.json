@@ -1955,5 +1955,19 @@
   "ed.n26.rb.no.none": "Persimpangan ini tidak berada di lingkaran bundaran.",
   "ed.n26.rb.no.open": "Lingkaran tidak tertutup di sini – sebagian belum dimuat.",
   "ed.n26.rb.no.chunk": "Lingkaran menjangkau bagian lain dari peta.",
-  "ed.n26.step.unroundabout": "Bundaran dihapus"
+  "ed.n26.step.unroundabout": "Bundaran dihapus",
+  "ed.roads.rb.ring": "Lingkaran",
+  "ed.roads.rb.oneLane": "Satu lajur",
+  "ed.roads.rb.twoLanes": "Dua lajur",
+  "ed.roads.rb.splitters": "Pulau pemisah",
+  "ed.roads.rb.splittersHint": "Setiap jalan dua arah terbelah sebelum lingkaran: jalan masuk di kanan, jalan keluar di kiri, pulau rumput dengan rambu 222 di antaranya.",
+  "ed.rules.k.gen.kerbR": "Jari-jari trotoar di persimpangan",
+  "ed.rules.hint.gen.kerbR": "Seberapa bulat trotoar di sudut persimpangan; ujung jalan mengikuti. Biasa: 8 m di jalan utama, 5,5 m di jalan permukiman, 3 hingga 3,5 m di jalan servis dan jalan tanah",
+  "ed.rules.k.gen.woodEdge": "Pohon di tepi hutan",
+  "ed.rules.hint.gen.woodEdge": "Pohon dalam 15 m dari tepi hutan, sebagai bagian dari pohon peta: lebih sedikit menjarangkannya, lebih banyak menambah pohon muda. Biasa: 100 %",
+  "ed.roads.rules.woodNote": "Tidak mengubah jalan: pohon pada petak tempat aturan berlaku, saat petak dibaca.",
+  "ed.roads.ic.half": "Simpang susun di sini (setengah semanggi)",
+  "ed.roads.ic.clover": "Simpang susun di sini (semanggi)",
+  "ed.roads.ic.hint": "Seperti belah ketupat, ditambah putaran: setengah semanggi punya satu putaran masuk tol di tiap sisi, semanggi juga satu putaran keluar.",
+  "ed.roads.ic.room": "Tidak ada ruang untuk putaran di sini: diperlukan lahan terbuka di samping jalan tol dan jalan yang dilintasi berada di permukaan hingga sekitar 120 m di sampingnya, tanpa saling bersilangan."
 }

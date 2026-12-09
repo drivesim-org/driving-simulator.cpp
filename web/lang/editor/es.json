@@ -1955,5 +1955,19 @@
   "ed.n26.rb.no.none": "Este cruce no está en el anillo de una rotonda.",
   "ed.n26.rb.no.open": "El anillo no se cierra aquí: una parte no está cargada.",
   "ed.n26.rb.no.chunk": "El anillo llega a otra parte del mapa.",
-  "ed.n26.step.unroundabout": "Rotonda quitada"
+  "ed.n26.step.unroundabout": "Rotonda quitada",
+  "ed.roads.rb.ring": "Anillo",
+  "ed.roads.rb.oneLane": "Un carril",
+  "ed.roads.rb.twoLanes": "Dos carriles",
+  "ed.roads.rb.splitters": "Isletas separadoras",
+  "ed.roads.rb.splittersHint": "Cada vía de doble sentido se divide antes del anillo: la entrada a la derecha, la salida a la izquierda y entre ellas una isleta de césped con la señal 222.",
+  "ed.rules.k.gen.kerbR": "Radio del bordillo en los cruces",
+  "ed.rules.hint.gen.kerbR": "Lo redondeados que son los bordillos en las esquinas de los cruces; los extremos de las vías se ajustan. Habitual: 8 m en vías principales, 5,5 m en calles residenciales, de 3 a 3,5 m en vías de servicio y caminos",
+  "ed.rules.k.gen.woodEdge": "Árboles en los lindes del bosque",
+  "ed.rules.hint.gen.woodEdge": "Los árboles a menos de 15 m del linde del bosque, como parte de los del mapa: menos los aclara, más añade árboles jóvenes. Habitual: 100 %",
+  "ed.roads.rules.woodNote": "No cambia ninguna vía: los árboles de las teselas donde rige, al leerlas.",
+  "ed.roads.ic.half": "Enlace aquí (medio trébol)",
+  "ed.roads.ic.clover": "Enlace aquí (trébol)",
+  "ed.roads.ic.hint": "Como el diamante, con lazos: el medio trébol tiene a cada lado un lazo de entrada a la autopista, el trébol también uno de salida.",
+  "ed.roads.ic.room": "No hay sitio para los lazos aquí: necesitan terreno libre junto a la autopista y la vía cruzada a ras de suelo hasta unos 120 m al lado, sin cruzarse entre sí."
 }

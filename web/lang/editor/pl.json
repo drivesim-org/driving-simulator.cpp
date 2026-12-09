@@ -1955,5 +1955,19 @@
   "ed.n26.rb.no.none": "To skrzyżowanie nie leży na pierścieniu ronda.",
   "ed.n26.rb.no.open": "Pierścień się tu nie zamyka – jego część nie jest wczytana.",
   "ed.n26.rb.no.chunk": "Pierścień sięga do innego kawałka mapy.",
-  "ed.n26.step.unroundabout": "Rondo usunięte"
+  "ed.n26.step.unroundabout": "Rondo usunięte",
+  "ed.roads.rb.ring": "Pierścień",
+  "ed.roads.rb.oneLane": "Jeden pas",
+  "ed.roads.rb.twoLanes": "Dwa pasy",
+  "ed.roads.rb.splitters": "Wyspy dzielące",
+  "ed.roads.rb.splittersHint": "Każda droga dwukierunkowa rozdziela się przed pierścieniem: wjazd po prawej, wyjazd po lewej, między nimi trawiasta wyspa ze znakiem 222.",
+  "ed.rules.k.gen.kerbR": "Promień krawężnika na skrzyżowaniach",
+  "ed.rules.hint.gen.kerbR": "Jak zaokrąglone są krawężniki na narożnikach skrzyżowań; końce dróg się dostosowują. Zwykle: 8 m przy drogach głównych, 5,5 m na ulicach osiedlowych, 3–3,5 m na drogach dojazdowych i polnych",
+  "ed.rules.k.gen.woodEdge": "Drzewa na skraju lasu",
+  "ed.rules.hint.gen.woodEdge": "Drzewa do 15 m od skraju lasu jako udział drzew mapy: mniej je przerzedza, więcej dodaje młode drzewa. Zwykle: 100 %",
+  "ed.roads.rules.woodNote": "Nie zmienia żadnej drogi: drzewa kafelków, w których obowiązuje, gdy są wczytywane.",
+  "ed.roads.ic.half": "Węzeł tutaj (pół koniczyny)",
+  "ed.roads.ic.clover": "Węzeł tutaj (koniczyna)",
+  "ed.roads.ic.hint": "Jak romb, z pętlami: pół koniczyny ma po każdej stronie pętlę wjazdową na autostradę, koniczyna także pętlę zjazdową.",
+  "ed.roads.ic.room": "Brak miejsca na pętle: potrzebują wolnego terenu obok autostrady i przecinanej drogi na poziomie gruntu do ok. 120 m obok, bez wzajemnego przecinania się."
 }

@@ -1955,5 +1955,19 @@
   "ed.n26.rb.no.none": "Ez a kereszteződés nincs körforgalom gyűrűjén.",
   "ed.n26.rb.no.open": "A gyűrű itt nem záródik – egy része nincs betöltve.",
   "ed.n26.rb.no.chunk": "A gyűrű átnyúlik a térkép egy másik darabjába.",
-  "ed.n26.step.unroundabout": "Körforgalom eltávolítva"
+  "ed.n26.step.unroundabout": "Körforgalom eltávolítva",
+  "ed.roads.rb.ring": "Körgyűrű",
+  "ed.roads.rb.oneLane": "Egy sáv",
+  "ed.roads.rb.twoLanes": "Két sáv",
+  "ed.roads.rb.splitters": "Terelőszigetek",
+  "ed.roads.rb.splittersHint": "Minden kétirányú út szétválik a gyűrű előtt: jobbra a behajtó, balra a kihajtó ág, köztük füves sziget 222-es táblával.",
+  "ed.rules.k.gen.kerbR": "Szegélysugár a kereszteződésekben",
+  "ed.rules.hint.gen.kerbR": "Mennyire legyenek lekerekítve a szegélyek a kereszteződések sarkainál; az utak végei követik. Szokásos: főutaknál 8 m, lakóutcákban 5,5 m, szervizutakon és dűlőutakon 3–3,5 m",
+  "ed.rules.k.gen.woodEdge": "Fák az erdőszélen",
+  "ed.rules.hint.gen.woodEdge": "Az erdőszéltől 15 m-en belüli fák a térkép fáinak arányában: kevesebb ritkítja, több fiatal fákat ültet. Szokásos: 100 %",
+  "ed.roads.rules.woodNote": "Utat nem változtat: azoknak a csempéknek a fáit, ahol érvényes, amikor beolvassa őket.",
+  "ed.roads.ic.half": "Csomópont ide (fél lóhere)",
+  "ed.roads.ic.clover": "Csomópont ide (lóhere)",
+  "ed.roads.ic.hint": "Mint a gyémánt, hurkokkal: a fél lóherének mindkét oldalon van egy felhajtó hurka az autópályára, a lóherének lehajtó hurka is.",
+  "ed.roads.ic.room": "Itt nincs hely a hurkoknak: szabad terep kell az autópálya mellett, és a keresztezett út kb. 120 m-ig a talajon, egymás keresztezése nélkül."
 }

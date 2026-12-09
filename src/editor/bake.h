@@ -24,7 +24,7 @@
  * `patch::applyTransit` makes them ("rails.json.gz", "stops.json.gz", "lines.json.gz", "timetable.json.gz" in the
  * part), the tracks drawn anew into the tiles' "struct" and the map's that went masked out of it.  What it cannot bake stays an overlay patch beside the part (`BakeResult::rest`):
  * a house with a picture whose asset cannot go into the part, collision shapes and the switches of things other than
- * buildings (the tile format has no record of them), the city buses' lines (`busline`), services, game content (notes, prices, routes, works sites), world rules, `hide`, the areas'
+ * buildings (the tile format has no record of them), services, game content (notes, prices, routes, works sites), world rules, `hide`, the areas'
  * rules that are asked by place (traffic, people) – and every operation the applier did not apply (orphaned,
  * unsupported): the game would not either.
  */
@@ -40,6 +40,7 @@
 
 #include "core/task.h"
 #include "patch/apply.h"
+#include "patch/busedit.h"
 #include "patch/format.h"
 #include "patch/transit.h"
 #include "world/far.h"
@@ -49,6 +50,9 @@
 namespace fs {
 class TileManager;
 struct LoadedTile;
+class NetIndex;
+class RouteOverlay;
+class LaneGraph;
 }  // namespace fs
 
 namespace fs::ed {
@@ -104,6 +108,27 @@ class BakeWorld {
   Task<void> drawTransit();
   /** (N6, rails) the box (minX, minZ, maxX, maxZ) of the tracks drawn anew and of those taken away (empty: none) */
   std::vector<double> transitBox() const;
+  // --- 2.6.x roads: the city buses' lines baked (docs/BAKE.md "The city buses' lines") ---
+  /**
+   * The map's bus lines (buslines.json.gz, with its part) and what the patches' operations of kind `busline` make of
+   * them, routed as the game routes them (game/game_busedit.cpp): over the loaded world's roads where it is loaded,
+   * else over the whole map's network (net.bin.gz) with the roads patches changed followed (`RouteOverlay`).  After
+   * `readTransit` (the stop places as the patches have them) and `loadAround`.
+   */
+  Task<void> readBuses();
+  patch::BusBase busBase;
+  patch::BusResult buses;
+  /** how many stop places the map's own stops file has (what the lines' file counts on) */
+  int busPlaces = 0;
+  /** the lines as the game runs them: what the patches made (the map's build and places written in), else the map's */
+  std::shared_ptr<const BusLinesJson> busLinesNow() const;
+  /** the timetable as the game reads it: the trams' (timetableNow) with the buses of the lines' headways in it */
+  std::shared_ptr<const TimetableJson> timetableWithBuses() const;
+  std::shared_ptr<NetIndex> busNet;
+  std::unique_ptr<RouteOverlay> busOverlay;
+  std::unique_ptr<LaneGraph> busLanes;
+  std::unique_ptr<RouteGraph> busGraph;
+  // --- roads: end ---
 };
 
 /**
