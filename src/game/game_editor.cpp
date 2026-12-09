@@ -1191,6 +1191,8 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : more->coll->outlines()) all.push_back(std::move(o));  // (lane F)
       for (ed::ShellOutline& o : more->findings->outlines()) all.push_back(std::move(o));  // (lane D, R6)
       for (ed::ShellOutline& o : more->dims->outlines()) all.push_back(std::move(o));  // (2.6 lane x)
+      if (more->aerial)
+        for (ed::ShellOutline& o : more->aerial->outlines()) all.push_back(std::move(o));  // (2.6 lane x: the world's outlines over the picture)
       for (ed::ShellOutline& o : more->rules->outlines()) all.push_back(std::move(o));  // (lane H, N7)
       for (ed::ShellOutline& o : more->transit->outlines()) all.push_back(std::move(o));  // (2.4, lane t)
       for (ed::ShellOutline& o : more->buses->outlines()) all.push_back(std::move(o));  // (2.5.0, lane z)

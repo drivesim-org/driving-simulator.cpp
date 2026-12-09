@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Show the distances on the picture",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Keep as a dimension line",
-  "ed.x26.dim.clear": "Clear the dimension lines ({n})"
+  "ed.x26.dim.clear": "Clear the dimension lines ({n})",
+  "ed.x26.aerial.wmts": "Read the service’s layers (WMTS)",
+  "ed.x26.aerial.reading": "Reading the service’s layers …",
+  "ed.x26.aerial.noLayers": "The service offers no layer in Web Mercator that can be shown.",
+  "ed.x26.aerial.crs": "The service’s frame",
+  "ed.x26.aerial.crsMap": "The map’s (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Latitude and longitude (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Open aerial photos of the neighbouring countries",
+  "ed.x26.aerial.kept": "The picture and where it lies are kept on this device for your next visit.",
+  "ed.x26.aerial.forget": "Forget the picture",
+  "ed.x26.aerial.notKept": "The picture could not be kept on this device (its store is full): it is here for this visit only.",
+  "ed.x26.aerial.outlines": "The world’s buildings and kerbs as lines over the picture"
 }

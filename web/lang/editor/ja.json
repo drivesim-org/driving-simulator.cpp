@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "画面に距離を表示",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "寸法線として残す",
-  "ed.x26.dim.clear": "寸法線を消す ({n})"
+  "ed.x26.dim.clear": "寸法線を消す ({n})",
+  "ed.x26.aerial.wmts": "サービスのレイヤーを読む (WMTS)",
+  "ed.x26.aerial.reading": "サービスのレイヤーを読んでいます…",
+  "ed.x26.aerial.noLayers": "このサービスには表示できる Web Mercator のレイヤーがありません。",
+  "ed.x26.aerial.crs": "サービスの座標系",
+  "ed.x26.aerial.crsMap": "地図と同じ (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web メルカトル (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "緯度と経度 (EPSG:4326)",
+  "ed.x26.aerial.abroad": "近隣諸国のオープンな航空写真",
+  "ed.x26.aerial.kept": "画像とその位置は次回のためにこの端末に保存されます。",
+  "ed.x26.aerial.forget": "画像を忘れる",
+  "ed.x26.aerial.notKept": "画像をこの端末に保存できませんでした（容量不足）: 今回だけ使えます。",
+  "ed.x26.aerial.outlines": "世界の建物と縁石を画像の上に線で表示"
 }

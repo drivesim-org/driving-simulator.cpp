@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Afstanden in het beeld tonen",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Bewaren als maatlijn",
-  "ed.x26.dim.clear": "Maatlijnen wissen ({n})"
+  "ed.x26.dim.clear": "Maatlijnen wissen ({n})",
+  "ed.x26.aerial.wmts": "Lagen van de dienst lezen (WMTS)",
+  "ed.x26.aerial.reading": "Lagen van de dienst worden gelezen …",
+  "ed.x26.aerial.noLayers": "De dienst biedt geen laag in Web Mercator die getoond kan worden.",
+  "ed.x26.aerial.crs": "Coördinatenstelsel van de dienst",
+  "ed.x26.aerial.crsMap": "Dat van de kaart (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Breedte en lengte (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Open luchtfoto’s van de buurlanden",
+  "ed.x26.aerial.kept": "De afbeelding en waar die ligt blijven op dit apparaat voor uw volgende bezoek.",
+  "ed.x26.aerial.forget": "Afbeelding vergeten",
+  "ed.x26.aerial.notKept": "De afbeelding kon niet op dit apparaat blijven (opslag vol): ze is er alleen voor dit bezoek.",
+  "ed.x26.aerial.outlines": "Gebouwen en stoepranden van de wereld als lijnen over het beeld"
 }

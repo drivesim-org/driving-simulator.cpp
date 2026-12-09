@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Mesafeleri görüntüde göster",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Ölçü çizgisi olarak tut",
-  "ed.x26.dim.clear": "Ölçü çizgilerini temizle ({n})"
+  "ed.x26.dim.clear": "Ölçü çizgilerini temizle ({n})",
+  "ed.x26.aerial.wmts": "Hizmetin katmanlarını oku (WMTS)",
+  "ed.x26.aerial.reading": "Hizmetin katmanları okunuyor …",
+  "ed.x26.aerial.noLayers": "Hizmet, gösterilebilecek bir Web Mercator katmanı sunmuyor.",
+  "ed.x26.aerial.crs": "Hizmetin koordinat sistemi",
+  "ed.x26.aerial.crsMap": "Haritanınki (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Enlem ve boylam (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Komşu ülkelerin açık hava fotoğrafları",
+  "ed.x26.aerial.kept": "Resim ve konumu bir sonraki ziyaretiniz için bu cihazda saklanır.",
+  "ed.x26.aerial.forget": "Resmi unut",
+  "ed.x26.aerial.notKept": "Resim bu cihazda saklanamadı (depolama dolu): yalnızca bu ziyaret için burada.",
+  "ed.x26.aerial.outlines": "Dünyanın binaları ve kaldırım kenarları resmin üzerinde çizgi olarak"
 }

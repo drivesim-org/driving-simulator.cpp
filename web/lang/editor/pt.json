@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Mostrar as distâncias na imagem",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Manter como linha de cota",
-  "ed.x26.dim.clear": "Apagar as linhas de cota ({n})"
+  "ed.x26.dim.clear": "Apagar as linhas de cota ({n})",
+  "ed.x26.aerial.wmts": "Ler as camadas do serviço (WMTS)",
+  "ed.x26.aerial.reading": "A ler as camadas do serviço …",
+  "ed.x26.aerial.noLayers": "O serviço não oferece nenhuma camada em Web Mercator que possa ser mostrada.",
+  "ed.x26.aerial.crs": "Sistema de coordenadas do serviço",
+  "ed.x26.aerial.crsMap": "O do mapa (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Latitude e longitude (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Fotografias aéreas abertas dos países vizinhos",
+  "ed.x26.aerial.kept": "A imagem e a sua posição ficam neste dispositivo para a próxima visita.",
+  "ed.x26.aerial.forget": "Esquecer a imagem",
+  "ed.x26.aerial.notKept": "Não foi possível guardar a imagem neste dispositivo (armazenamento cheio): está aqui só nesta visita.",
+  "ed.x26.aerial.outlines": "Edifícios e lancis do mundo como linhas sobre a imagem"
 }

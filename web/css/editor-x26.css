@@ -42,3 +42,8 @@
 /* the sheet's distances: a row per line, the field between − and + */
 .ed-dims .ed-dim .ed-step { min-width: 44px; min-height: 44px; }
 .ed-dims .ed-dims-show { margin-top: 6px; }
+
+/* the picture from the air: the world's buildings and kerbs as thin lines over it; the neighbours' services */
+.ed-outlines polygon.aerial-ol { fill: none; stroke: #ffe066; stroke-width: 1.2; stroke-dasharray: none; }
+.ed-outlines polyline.aerial-ol.kerb { fill: none; stroke: #7fe3ff; stroke-width: 1.2; stroke-dasharray: none; }
+.ed-aerial-abroad.on { outline: 2px solid #ffd23c; }

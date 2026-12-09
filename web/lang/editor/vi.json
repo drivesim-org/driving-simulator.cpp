@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Hiện khoảng cách trên hình",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Giữ làm đường kích thước",
-  "ed.x26.dim.clear": "Xóa các đường kích thước ({n})"
+  "ed.x26.dim.clear": "Xóa các đường kích thước ({n})",
+  "ed.x26.aerial.wmts": "Đọc các lớp của dịch vụ (WMTS)",
+  "ed.x26.aerial.reading": "Đang đọc các lớp của dịch vụ …",
+  "ed.x26.aerial.noLayers": "Dịch vụ không có lớp Web Mercator nào hiển thị được.",
+  "ed.x26.aerial.crs": "Hệ tọa độ của dịch vụ",
+  "ed.x26.aerial.crsMap": "Của bản đồ (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Vĩ độ và kinh độ (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Ảnh hàng không mở của các nước láng giềng",
+  "ed.x26.aerial.kept": "Hình và vị trí của nó được giữ trên thiết bị này cho lần sau.",
+  "ed.x26.aerial.forget": "Quên hình này",
+  "ed.x26.aerial.notKept": "Không giữ được hình trên thiết bị này (bộ nhớ đầy): nó chỉ có trong lần này.",
+  "ed.x26.aerial.outlines": "Nhà và mép vỉa hè của thế giới thành đường kẻ trên hình"
 }

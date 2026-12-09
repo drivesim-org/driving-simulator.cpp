@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Tampilkan jarak di gambar",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Simpan sebagai garis ukur",
-  "ed.x26.dim.clear": "Hapus garis ukur ({n})"
+  "ed.x26.dim.clear": "Hapus garis ukur ({n})",
+  "ed.x26.aerial.wmts": "Baca lapisan layanan (WMTS)",
+  "ed.x26.aerial.reading": "Membaca lapisan layanan …",
+  "ed.x26.aerial.noLayers": "Layanan tidak menawarkan lapisan Web Mercator yang bisa ditampilkan.",
+  "ed.x26.aerial.crs": "Sistem koordinat layanan",
+  "ed.x26.aerial.crsMap": "Milik peta (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Lintang dan bujur (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Foto udara terbuka negara tetangga",
+  "ed.x26.aerial.kept": "Gambar dan letaknya disimpan di perangkat ini untuk kunjungan berikutnya.",
+  "ed.x26.aerial.forget": "Lupakan gambar",
+  "ed.x26.aerial.notKept": "Gambar tidak dapat disimpan di perangkat ini (penyimpanan penuh): hanya ada untuk kunjungan ini.",
+  "ed.x26.aerial.outlines": "Bangunan dan tepi trotoar dunia sebagai garis di atas gambar"
 }

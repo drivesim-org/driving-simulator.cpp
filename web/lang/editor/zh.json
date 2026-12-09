@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "在画面上显示距离",
   "ed.x26.dim.m": "{n} 米",
   "ed.x26.dim.keep": "保留为尺寸线",
-  "ed.x26.dim.clear": "清除尺寸线（{n}）"
+  "ed.x26.dim.clear": "清除尺寸线（{n}）",
+  "ed.x26.aerial.wmts": "读取服务的图层（WMTS）",
+  "ed.x26.aerial.reading": "正在读取服务的图层…",
+  "ed.x26.aerial.noLayers": "该服务没有可显示的 Web Mercator 图层。",
+  "ed.x26.aerial.crs": "服务的坐标系",
+  "ed.x26.aerial.crsMap": "地图的（UTM 32N）",
+  "ed.x26.aerial.crsMerc": "Web 墨卡托（EPSG:3857）",
+  "ed.x26.aerial.crsLatLon": "纬度和经度（EPSG:4326）",
+  "ed.x26.aerial.abroad": "邻国的开放航拍照片",
+  "ed.x26.aerial.kept": "图片及其位置会保存在此设备上，供下次使用。",
+  "ed.x26.aerial.forget": "忘记这张图片",
+  "ed.x26.aerial.notKept": "无法在此设备上保存图片（存储已满）：仅本次可用。",
+  "ed.x26.aerial.outlines": "以线条在图片上显示世界的建筑和路缘"
 }

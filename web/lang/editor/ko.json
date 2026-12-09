@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "화면에 거리 표시",
   "ed.x26.dim.m": "{n}m",
   "ed.x26.dim.keep": "치수선으로 남기기",
-  "ed.x26.dim.clear": "치수선 지우기 ({n})"
+  "ed.x26.dim.clear": "치수선 지우기 ({n})",
+  "ed.x26.aerial.wmts": "서비스의 레이어 읽기 (WMTS)",
+  "ed.x26.aerial.reading": "서비스의 레이어를 읽는 중…",
+  "ed.x26.aerial.noLayers": "이 서비스에는 표시할 수 있는 Web Mercator 레이어가 없습니다.",
+  "ed.x26.aerial.crs": "서비스의 좌표계",
+  "ed.x26.aerial.crsMap": "지도와 같음 (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "웹 메르카토르 (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "위도와 경도 (EPSG:4326)",
+  "ed.x26.aerial.abroad": "이웃 나라의 공개 항공사진",
+  "ed.x26.aerial.kept": "그림과 위치가 다음 방문을 위해 이 기기에 보관됩니다.",
+  "ed.x26.aerial.forget": "그림 잊기",
+  "ed.x26.aerial.notKept": "그림을 이 기기에 보관할 수 없었습니다(저장 공간 부족): 이번에만 쓸 수 있습니다.",
+  "ed.x26.aerial.outlines": "세계의 건물과 연석을 그림 위에 선으로 표시"
 }

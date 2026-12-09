@@ -7,6 +7,8 @@
 #include <cstdlib>
 
 #include "core/js.h"
+#include "editor/tools/baked.h"  // (2.6 lane x: the buildings' outlines)
+#include "world/grid.h"
 #include "geo/utm.h"
 #include "platform/json.h"
 #include "ui/editor/icons.h"
@@ -56,6 +58,16 @@ std::string AerialPrefs::toText() const {
   j.set("mode", Json(mode));
   j.set("opacity", Json(opacity));
   j.set("swipe", Json(swipe));
+  // (2.6 lane x)
+  if (crs != "EPSG:25832") j.set("crs", Json(crs));
+  if (!outlines) j.set("outlines", Json(false));
+  if (!file.empty() && fileFit) {
+    j.set("file", Json(file));
+    Json m = Json::makeArray();
+    for (double v : *fileFit) m.push(Json(v));
+    j.set("fit", std::move(m));
+    if (fileDerive >= 0) j.set("fileDerive", Json(fileDerive));
+  }
   return j.stringify();
 }
 
@@ -76,10 +88,28 @@ AerialPrefs AerialPrefs::fromText(const std::string& text) {
   const double opacity = j.at("opacity").asNum(), swipe = j.at("swipe").asNum();
   if (opacity == opacity) p.opacity = std::max(0.1, std::min(1.0, opacity));
   if (swipe == swipe) p.swipe = std::max(0.0, std::min(1.0, swipe));
+  // (2.6 lane x)
+  const std::string crs = j.at("crs").asStr();
+  if (crs == "EPSG:3857" || crs == "EPSG:4326") p.crs = crs;
+  p.outlines = !(j.at("outlines").isBool() && !j.at("outlines").boolean);
+  if (j.at("fit").isArray() && j.at("fit").array.size() == 6 && !j.at("file").asStr().empty()) {
+    std::array<double, 6> m{};
+    bool good = true;
+    for (size_t i = 0; i < 6; i++) {
+      m[i] = j.at("fit").array[i].asNum();
+      good = good && std::isfinite(m[i]);
+    }
+    if (good) {
+      p.file = trimmed(j.at("file").asStr(), 120);
+      p.fileFit = m;
+      const double d = j.at("fileDerive").asNum();
+      p.fileDerive = d == 1 ? 1 : d == 0 ? 0 : -1;
+    }
+  }
   return p;
 }
 
-bool aerialAddressTiles(const std::string& address) { return address.find("{z}") != std::string::npos; }
+bool aerialAddressTiles(const std::string& address) { return address.find("{z}") != std::string::npos || address.find("{bbox") != std::string::npos; }
 
 bool aerialAddressOk(const std::string& address) {
   if (address.rfind("https://", 0) != 0 && address.rfind("http://", 0) != 0) return false;
@@ -138,8 +168,8 @@ std::optional<PictureFit> refit(const PictureFit& fit, const std::array<double, 
 
 AerialPanel::AerialPanel(AerialHost host_) : host(std::move(host_)) {
   if (const std::optional<std::string> kept = plat::localStorage().getItem(AERIAL_KEY)) prefs = AerialPrefs::fromText(*kept);
-  // (a picture file is not kept from one visit to the next: without one the source is the open pictures)
-  if (prefs.source == "file") prefs.source = "open";
+  // (2.6 lane x: a picture file kept from the last visit is read back from the device; without one the source is the open pictures)
+  if (prefs.source == "file" && (prefs.file.empty() || !prefs.fileFit)) prefs.source = "open";
   layer = el("div", "ed-aerial");
   layer.hidden(true);
   picture = el("canvas", "ed-aerial-picture");
@@ -197,6 +227,8 @@ AerialPanel::AerialPanel(AerialHost host_) : host(std::move(host_)) {
   dom::window().on("pointerup", up);
   dom::window().on("pointercancel", up);
   newCache();
+  // (2.6 lane x: the picture file of the last visit)
+  if (prefs.source == "file") restorePicture().detach();
 }
 
 AerialPanel::~AerialPanel() {
@@ -214,7 +246,16 @@ void AerialPanel::again() {
   if (host.redraw) host.redraw();
 }
 
-void AerialPanel::save() const { plat::localStorage().setItem(AERIAL_KEY, prefs.toText()); }
+void AerialPanel::save() const {
+  // (2.6 lane x: the picture file, where there is one, with how it lies – its bytes are kept apart, AERIAL_PICTURE_BLOB)
+  AerialPrefs p = prefs;
+  if (fit && image_ && !fileName.empty()) {
+    p.file = fileName;
+    p.fileFit = *fit;
+    p.fileDerive = fileDerive;
+  }
+  plat::localStorage().setItem(AERIAL_KEY, p.toText());
+}
 
 void AerialPanel::newCache() {
   const std::shared_ptr<bool> live = alive_;
@@ -229,6 +270,8 @@ void AerialPanel::newCache() {
   own_.attribution = own_.name + (prefs.licence.empty() ? "" : " (" + prefs.licence + ")");
   own_.wms = prefs.address;
   own_.layer = prefs.layer;
+  // (2.6 lane x: a WMS in another frame than the map's is asked as tiles of Web Mercator, each by its box in that frame)
+  if (!aerialAddressTiles(prefs.address) && prefs.crs != "EPSG:25832" && aerialAddressOk(prefs.address)) own_.wms = wmsTiles(prefs.address, prefs.layer, prefs.crs);
   own_.licence = prefs.licence;
   dirty_ = true;
 }
@@ -486,6 +529,7 @@ void AerialPanel::frame(Camera& cam) {
 
 Task<bool> AerialPanel::takePicture(plat::PickedFile file) {
   const std::shared_ptr<bool> live = alive_;
+  const Bytes kept = file.bytes;  // (2.6 lane x: kept on the device for the next visit)
   std::string lower = file.name;
   for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   const bool png = lower.size() > 4 && lower.compare(lower.size() - 4, 4, ".png") == 0;
@@ -514,6 +558,12 @@ Task<bool> AerialPanel::takePicture(plat::PickedFile file) {
   prefs.source = "file";
   message.clear();
   dirty_ = true;
+  // (2.6 lane x: its bytes kept on the device – the picture and how it lies are there at the next visit; a store that
+  //  is full keeps it for this visit only, and says so)
+  const bool stored = co_await plat::blobs().put(AERIAL_PICTURE_BLOB, kept);
+  if (!*live) co_return true;
+  if (!stored) message = t("ed.x26.aerial.notKept");
+  save();
   again();
   co_return true;
 }
@@ -529,6 +579,7 @@ bool AerialPanel::takeWorldFile(const std::string& text) {
   fit = fitFromWorldFile(*w, origin[0], origin[1]);
   message.clear();
   dirty_ = true;
+  save();  // (2.6 lane x: kept for the next visit)
   again();
   return true;
 }
@@ -571,6 +622,7 @@ bool AerialPanel::tapped(double x, double, double z) {
     fitting = false;
     fitTaps.clear();
     dirty_ = true;
+    save();  // (2.6 lane x: kept for the next visit)
   }
   again();
   return true;
@@ -671,7 +723,45 @@ void AerialPanel::panel(const dom::El& into) {
     typed("ed-aerial-name", t("ed.aerial.name"), prefs.name, [this](const std::string& v) { prefs.name = trimmed(v, 120); });
     typed("ed-aerial-licence", t("ed.aerial.licence"), prefs.licence, [this](const std::string& v) { prefs.licence = trimmed(v, 200); });
     deriveRow(prefs.derive, [this](int v) { prefs.derive = v; });
+    // --- 2.6 lane x: a WMTS's layers read from its capabilities; a WMS in another frame; the neighbours' open services ---
+    if (wmtsAddress(prefs.address) && !aerialAddressTiles(prefs.address)) {
+      into.append(iconButton("ed-wide ed-check ed-aerial-wmts", "import", t("ed.x26.aerial.wmts"), "", [this] { readWmts().detach(); }));
+      for (const WmtsLayer& l : wmtsLayers) {
+        const WmtsLayer layer = l;
+        const dom::El b = iconButton("ed-wide ed-aerial-wmts-layer", "", l.title, "", [this, layer] { takeWmts(layer); });
+        b.dataset("layer", l.id);
+        into.append(b);
+      }
+    } else if (aerialAddressOk(prefs.address) && !aerialAddressTiles(prefs.address)) {
+      const dom::El r = el("div", "ed-row ed-aerial-crs");
+      r.append(el("label", "", t("ed.x26.aerial.crs")));
+      const dom::El row = el("div", "ed-choices");
+      for (const auto& [id, key] : {std::pair<const char*, const char*>{"EPSG:25832", "ed.x26.aerial.crsMap"}, {"EPSG:3857", "ed.x26.aerial.crsMerc"}, {"EPSG:4326", "ed.x26.aerial.crsLatLon"}}) {
+        const std::string crs = id;
+        const bool is = prefs.crs == crs;
+        const dom::El b = iconButton(std::string("ed-choice") + (is ? " on" : ""), "", t(key), "", [this, crs] {
+          prefs.crs = crs;
+          save();
+          newCache();
+          again();
+        });
+        b.dataset("crs", crs);
+        b.setAttribute("aria-pressed", is ? "true" : "false");
+        row.append(b);
+      }
+      r.append(row);
+      into.append(r);
+    }
     into.append(el("p", "ed-muted", t("ed.aerial.keyNote")));
+    into.append(el("h4", "", t("ed.x26.aerial.abroad")));
+    for (const AerialAbroad& a : AERIAL_ABROAD()) {
+      const AerialAbroad one = a;
+      const bool is = prefs.address == a.address;
+      const dom::El b = iconButton(std::string("ed-wide ed-aerial-abroad") + (is ? " on" : ""), "", a.country + " · " + a.name, a.licence, [this, one] { takeAbroad(one); });
+      b.dataset("country", a.country);
+      into.append(b);
+    }
+    // --- 2.6 lane x: end ---
   } else {
     into.append(iconButton("ed-wide ed-check ed-aerial-pick", "import", fileName.empty() ? t("ed.aerial.pick") : fileName, "", [this] { pickPicture().detach(); }));
     if (fit && image_) {
@@ -681,6 +771,9 @@ void AerialPanel::panel(const dom::El& into) {
         beginFit();
       }));
       deriveRow(fileDerive, [this](int v) { fileDerive = v; });
+      // (2.6 lane x: kept on this device until forgotten)
+      into.append(el("p", "ed-muted ed-aerial-kept", t("ed.x26.aerial.kept")));
+      into.append(iconButton("ed-wide ed-aerial-forget", "close", t("ed.x26.aerial.forget"), "", [this] { forgetPicture(); }));
     }
     into.append(el("p", "ed-muted", t("ed.aerial.worldNote")));
   }
@@ -723,6 +816,17 @@ void AerialPanel::panel(const dom::El& into) {
     r.append(row);
     into.append(r);
   }
+  // (2.6 lane x: the world's buildings and kerbs as lines over the picture)
+  {
+    const dom::El b = iconButton(std::string("ed-wide ed-check ed-aerial-outlines") + (prefs.outlines ? " on" : ""), prefs.outlines ? "check" : "", t("ed.x26.aerial.outlines"), "", [this] {
+      prefs.outlines = !prefs.outlines;
+      save();
+      again();
+    });
+    b.setAttribute("role", "switch");
+    b.setAttribute("aria-checked", prefs.outlines ? "true" : "false");
+    into.append(b);
+  }
   if (prefs.mode == "blink") {
     // held: the world alone; let go: the picture again
     const dom::El hold = iconButton("ed-wide ed-aerial-hold", "aerial", t("ed.aerial.hold"), "", [] {});
@@ -760,5 +864,346 @@ void AerialPanel::panel(const dom::El& into) {
     into.append(r);
   }
 }
+
+// --- 2.6 lane x: other services, the picture kept, the world's outlines over the picture ---------------------------
+
+namespace {
+
+/** the text between <tag …> and </tag> (a tag with or without its prefix, "ows:Identifier" or "Identifier") from `from`; `at` where it ends */
+std::string between(const std::string& xml, const std::string& tag, size_t from, size_t until, size_t* at = nullptr) {
+  for (const std::string& name : {tag, "ows:" + tag}) {
+    size_t open = from;
+    while (true) {
+      open = xml.find("<" + name, open);
+      if (open == std::string::npos || open >= until) break;
+      const char next = open + 1 + name.size() < xml.size() ? xml[open + 1 + name.size()] : '>';
+      if (next != '>' && next != ' ' && next != '/') {
+        open++;
+        continue;
+      }
+      const size_t gt = xml.find('>', open);
+      if (gt == std::string::npos || gt >= until) break;
+      if (xml[gt - 1] == '/') return "";
+      const size_t close = xml.find("</" + name, gt);
+      if (close == std::string::npos || close > until) break;
+      if (at) *at = close;
+      return xml.substr(gt + 1, close - gt - 1);
+    }
+  }
+  return "";
+}
+
+/** an attribute of the first <tag …> from `from` */
+std::string attribute(const std::string& xml, const std::string& tag, const std::string& name, size_t from, size_t until) {
+  const size_t open = xml.find("<" + tag, from);
+  if (open == std::string::npos || open >= until) return "";
+  const size_t gt = xml.find('>', open);
+  const std::string head = xml.substr(open, gt == std::string::npos ? std::string::npos : gt - open);
+  const size_t a = head.find(" " + name + "=\"");
+  if (a == std::string::npos) return "";
+  const size_t v = a + name.size() + 3, end = head.find('"', v);
+  return end == std::string::npos ? "" : head.substr(v, end - v);
+}
+
+std::string unescaped(std::string s) {
+  const std::pair<const char*, const char*> ents[] = {{"&amp;", "&"}, {"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""}, {"&apos;", "'"}};
+  for (const auto& [from, to] : ents)
+    for (size_t at = s.find(from); at != std::string::npos; at = s.find(from, at + 1)) s.replace(at, std::string(from).size(), to);
+  return trimmed(s, 2000);
+}
+
+void replaceAll(std::string& s, const std::string& from, const std::string& to) {
+  for (size_t at = s.find(from); at != std::string::npos; at = s.find(from, at + to.size())) s.replace(at, from.size(), to);
+}
+
+/** the blocks <tag>…</tag> of a part of the text (not nested in each other) */
+std::vector<std::pair<size_t, size_t>> blocks(const std::string& xml, const std::string& tag, size_t from, size_t until) {
+  std::vector<std::pair<size_t, size_t>> out;
+  size_t at = from;
+  while (true) {
+    size_t open = xml.find("<" + tag, at);
+    if (open == std::string::npos || open >= until) break;
+    const char next = open + 1 + tag.size() < xml.size() ? xml[open + 1 + tag.size()] : '>';
+    if (next != '>' && next != ' ') {
+      at = open + 1;
+      continue;
+    }
+    const size_t close = xml.find("</" + tag + ">", open);
+    if (close == std::string::npos || close > until) break;
+    out.emplace_back(open, close);
+    at = close + tag.size() + 3;
+  }
+  return out;
+}
+
+}  // namespace
+
+bool wmtsAddress(const std::string& address) {
+  std::string lower = address;
+  for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return lower.find("wmtscapabilities") != std::string::npos || lower.find("service=wmts") != std::string::npos;
+}
+
+std::vector<WmtsLayer> parseWmtsCapabilities(const std::string& xml) {
+  std::vector<WmtsLayer> out;
+  const size_t contents = xml.find("<Contents");
+  if (contents == std::string::npos) return out;
+  const size_t contentsEnd = std::min(xml.find("</Contents>", contents), xml.size());
+  // the tile matrix sets in Web Mercator: their ids, and the id of their zoom 0 (a number, or "<prefix>0")
+  struct Set {
+    std::string id, prefix;
+    int first = 0;
+  };
+  std::vector<Set> mercator;
+  for (const auto& [a, b] : blocks(xml, "TileMatrixSet", contents, contentsEnd)) {
+    // (a set's definition has TileMatrix children; a layer's link only names one)
+    if (xml.find("<TileMatrix>", a) > b && xml.find("<TileMatrix ", a) > b) continue;
+    const std::string crs = between(xml, "SupportedCRS", a, b), wkss = between(xml, "WellKnownScaleSet", a, b);
+    const bool merc = crs.find("3857") != std::string::npos || crs.find("900913") != std::string::npos || wkss.find("GoogleMapsCompatible") != std::string::npos;
+    if (!merc) continue;
+    size_t idEnd = 0;
+    const std::string id = unescaped(between(xml, "Identifier", a, b, &idEnd));
+    const size_t firstMatrix = xml.find("<TileMatrix", idEnd);
+    if (id.empty() || firstMatrix == std::string::npos || firstMatrix > b) continue;
+    std::string zoom0 = unescaped(between(xml, "Identifier", firstMatrix, b));
+    // (the scale of the first matrix says its zoom: 559 082 264 at zoom 0, halved at each step)
+    const double scale = jsNumber(between(xml, "ScaleDenominator", firstMatrix, b));
+    const int first = scale > 0 ? static_cast<int>(std::lround(std::log2(559082264.0287178 / scale))) : 0;
+    Set s;
+    s.id = id;
+    s.first = first;
+    size_t digits = zoom0.size();
+    while (digits > 0 && std::isdigit(static_cast<unsigned char>(zoom0[digits - 1]))) digits--;
+    s.prefix = zoom0.substr(0, digits);
+    if (digits == zoom0.size()) continue;  // (no number: not a zoom)
+    mercator.push_back(s);
+  }
+  if (mercator.empty()) return out;
+  // GetTile by key and value: where the service says it answers
+  std::string kvp;
+  {
+    const size_t op = xml.find("\"GetTile\"");
+    if (op != std::string::npos) {
+      const size_t get = xml.find("Get", op + 9);
+      const bool ows = get != std::string::npos && get >= 5 && xml.compare(get - 4, 4, "ows:") == 0;
+      const std::string href = get == std::string::npos || get < 5 ? "" : attribute(xml, ows ? "ows:Get" : "Get", "xlink:href", get - 5, xml.size());
+      kvp = unescaped(href);
+    }
+  }
+  for (const auto& [a, b] : blocks(xml, "Layer", contents, contentsEnd)) {
+    WmtsLayer l;
+    l.id = unescaped(between(xml, "Identifier", a, b));
+    l.title = unescaped(between(xml, "Title", a, b));
+    if (l.id.empty()) continue;
+    if (l.title.empty()) l.title = l.id;
+    // its style (the default one, else the first) and format
+    std::string style;
+    for (const auto& [sa, sb] : blocks(xml, "Style", a, b)) {
+      const std::string id = unescaped(between(xml, "Identifier", sa, sb));
+      if (style.empty() || attribute(xml, "Style", "isDefault", sa, sb) == "true") style = id;
+    }
+    const std::string format = unescaped(between(xml, "Format", a, b));
+    // the first of its matrix sets that is one of Web Mercator
+    const Set* set = nullptr;
+    for (const auto& [la, lb] : blocks(xml, "TileMatrixSetLink", a, b)) {
+      const std::string id = unescaped(between(xml, "TileMatrixSet", la, lb));
+      for (const Set& s : mercator)
+        if (!set && s.id == id) set = &s;
+    }
+    if (!set) continue;
+    const std::string z = set->prefix + "{z}";
+    std::string tiles;
+    // a template of its own (REST), else by key and value
+    for (size_t at = xml.find("<ResourceURL", a); at != std::string::npos && at < b; at = xml.find("<ResourceURL", at + 1)) {
+      if (attribute(xml, "ResourceURL", "resourceType", at, b) != "tile") continue;
+      tiles = unescaped(attribute(xml, "ResourceURL", "template", at, b));
+      if (!tiles.empty()) break;
+    }
+    if (!tiles.empty()) {
+      replaceAll(tiles, "{TileMatrixSet}", set->id);
+      replaceAll(tiles, "{Style}", style.empty() ? std::string("default") : style);
+      replaceAll(tiles, "{TileMatrix}", z);
+      replaceAll(tiles, "{TileRow}", "{y}");
+      replaceAll(tiles, "{TileCol}", "{x}");
+    } else if (!kvp.empty()) {
+      tiles = kvp + (kvp.find('?') == std::string::npos ? "?" : (kvp.back() == '?' || kvp.back() == '&') ? "" : "&");
+      tiles += "SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=" + l.id + "&STYLE=" + (style.empty() ? std::string("default") : style) + "&FORMAT=" + (format.empty() ? std::string("image/jpeg") : format) +
+               "&TILEMATRIXSET=" + set->id + "&TILEMATRIX=" + z + "&TILEROW={y}&TILECOL={x}";
+    }
+    // (a set whose zoom 0 is not the first matrix: its numbers are the zooms anyway – the prefix carries them)
+    if (tiles.empty() || !aerialAddressOk(tiles)) continue;
+    l.tiles = tiles;
+    out.push_back(std::move(l));
+  }
+  return out;
+}
+
+std::string wmsTiles(const std::string& base, const std::string& layer, const std::string& crs) {
+  const bool latLon = crs == "EPSG:4326";
+  return base + (base.find('?') == std::string::npos ? "?" : (base.back() == '?' || base.back() == '&') ? "" : "&") + "SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=" + layer +
+         "&STYLES=&CRS=" + (latLon ? "EPSG:4326" : "EPSG:3857") + "&BBOX=" + (latLon ? "{bbox4326}" : "{bbox}") + "&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg";
+}
+
+const std::vector<AerialAbroad>& AERIAL_ABROAD() {
+  // (open orthophotos of the neighbouring countries, as their providers publish them: tiles of Web Mercator, each
+  //  licence as the provider states it – docs/EDITOR.md "Picture from the air", as built 2.6.0)
+  static const auto* list = new std::vector<AerialAbroad>{
+      {"AT", "basemap.at Orthofoto", "https://maps.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg", "CC BY 4.0, basemap.at"},
+      {"CH", "swisstopo SWISSIMAGE", "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg", "© swisstopo (OGD, source to be named)"},
+      {"NL", "PDOK Luchtfoto (Beeldmateriaal Nederland)", "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg", "CC BY 4.0, Beeldmateriaal.nl"},
+      {"FR", "IGN BD ORTHO (Géoplateforme)", "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}", "Licence Ouverte 2.0, © IGN"},
+      {"LU", "Geoportail Luxembourg Orthophoto", "https://wmts1.geoportail.lu/opendata/wmts/ortho_latest/GLOBAL_WEBMERCATOR_4_V3/{z}/{x}/{y}.jpeg", "CC0, © ACT"},
+      {"CZ", "ČÚZK Ortofoto", "https://ags.cuzk.cz/arcgis1/rest/services/ORTOFOTO_WM/MapServer/tile/{z}/{y}/{x}", "CC BY 4.0, © ČÚZK"},
+  };
+  return *list;
+}
+
+Task<bool> AerialPanel::readWmts() {
+  const std::shared_ptr<bool> live = alive_;
+  wmtsLayers.clear();
+  message = t("ed.x26.aerial.reading");
+  again();
+  const plat::Response r = co_await plat::fetch(prefs.address);
+  if (!*live) co_return false;
+  wmtsLayers = r.ok() ? parseWmtsCapabilities(r.text()) : std::vector<WmtsLayer>();
+  message = wmtsLayers.empty() ? t("ed.x26.aerial.noLayers") : std::string();
+  again();
+  co_return !wmtsLayers.empty();
+}
+
+void AerialPanel::takeWmts(const WmtsLayer& l) {
+  prefs.address = l.tiles;
+  prefs.layer.clear();
+  if (prefs.name.empty()) prefs.name = trimmed(l.title, 120);
+  wmtsLayers.clear();
+  message.clear();
+  save();
+  newCache();
+  again();
+}
+
+void AerialPanel::takeAbroad(const AerialAbroad& a) {
+  prefs.source = "own";
+  prefs.address = a.address;
+  prefs.layer.clear();
+  prefs.name = a.name;
+  prefs.licence = a.licence;
+  // (each of them allows it, with its credit)
+  prefs.derive = 1;
+  message.clear();
+  save();
+  newCache();
+  again();
+}
+
+Task<bool> AerialPanel::restorePicture() {
+  const std::shared_ptr<bool> live = alive_;
+  const AerialPrefs was = prefs;
+  std::optional<Bytes> bytes = co_await plat::blobs().get(AERIAL_PICTURE_BLOB);
+  if (!*live) co_return false;
+  if (!bytes || bytes->empty() || !was.fileFit) {
+    if (prefs.source == "file" && !image_) prefs.source = "open";
+    again();
+    co_return false;
+  }
+  std::string lower = was.file;
+  for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  const bool png = lower.size() > 4 && lower.compare(lower.size() - 4, 4, ".png") == 0;
+  Image img = co_await decodeImage(std::move(*bytes), png ? "image/png" : "image/jpeg");
+  if (!*live) {
+    if (img) freeImage(img);
+    co_return false;
+  }
+  if (!img || img.width <= 0 || img.height <= 0) {
+    if (img) freeImage(img);
+    co_return false;
+  }
+  if (image_) freeImage(image_);
+  image_ = img;
+  fileName = was.file;
+  fit = *was.fileFit;
+  fileDerive = was.fileDerive;
+  dirty_ = true;
+  again();
+  co_return true;
+}
+
+void AerialPanel::forgetPicture() {
+  plat::blobs().remove(AERIAL_PICTURE_BLOB).detach();
+  if (image_) freeImage(image_);
+  image_ = Image();
+  fit.reset();
+  fileName.clear();
+  fileDerive = -1;
+  prefs.file.clear();
+  prefs.fileFit.reset();
+  prefs.fileDerive = -1;
+  save();
+  dirty_ = true;
+  again();
+}
+
+std::vector<ShellOutline> AerialPanel::outlines() const {
+  std::vector<ShellOutline> out;
+  const EditCamera* view = host.view ? host.view() : nullptr;
+  if (!on || !prefs.outlines || !view || !view->top || !host.editor) return out;
+  const PickWorld pw = host.editor->world();
+  // (round the place looked at, as far as the screen reaches – at most 400 m)
+  const dom::Rect r = host.canvas ? host.canvas.getBoundingClientRect() : dom::Rect();
+  const double mpp = host.metresPerPixel ? host.metresPerPixel() : 0;
+  const double reach = std::clamp(mpp > 0 && r.width > 0 ? std::hypot(r.width, r.height) * mpp / 2 : 200, 30.0, 400.0);
+  const double x0 = view->x - reach, x1 = view->x + reach, z0 = view->z - reach, z1 = view->z + reach;
+  // the buildings: their outlines (not those the patches took away)
+  if (pw.tiles) {
+    size_t n = 0;
+    for (int ix = gridIndex(x0, TILE); ix <= gridIndex(x1, TILE); ix++)
+      for (int iz = gridIndex(z0, TILE); iz <= gridIndex(z1, TILE); iz++) {
+        const auto it = pw.tiles->tiles.find(tileKey(ix, iz));
+        if (it == pw.tiles->tiles.end() || !it->second) continue;
+        const LoadedTile& tile = *it->second;
+        const std::vector<size_t> gone = pw.patches ? bakedGone(*pw.patches, tile).rings : std::vector<size_t>();
+        for (size_t k = 0, count = buildingCount(tile); k < count && n < 600; k++) {
+          if (std::find(gone.begin(), gone.end(), k) != gone.end()) continue;
+          std::vector<double> ring = buildingRing(tile, k);
+          if (ring.size() < 6 || ring[0] < x0 || ring[0] > x1 || ring[1] < z0 || ring[1] > z1) continue;
+          ShellOutline o;
+          o.xz = std::move(ring);
+          o.cls = "aerial-ol";
+          out.push_back(std::move(o));
+          n++;
+        }
+      }
+  }
+  // the kerbs: both edges of every carriageway
+  if (pw.world) {
+    size_t n = 0;
+    pw.world->edgesInBox(x0, z0, x1, z1, [&](const Edge& e) {
+      if (n >= 300 || e.width < 0.5 || e.pl.size() < 6) return;
+      n++;
+      for (const double side : {1.0, -1.0}) {
+        ShellOutline o;
+        const size_t m = e.pl.size() / 3;
+        for (size_t i = 0; i < m; i++) {
+          // (the direction of the line there: from the point before to the point after)
+          const size_t a = i == 0 ? 0 : i - 1, b = i + 1 < m ? i + 1 : m - 1;
+          double tx = e.pl[b * 3] - e.pl[a * 3], tz = e.pl[b * 3 + 2] - e.pl[a * 3 + 2];
+          const double l = std::hypot(tx, tz);
+          if (l < 1e-6) continue;
+          tx /= l;
+          tz /= l;
+          o.xz.push_back(e.pl[i * 3] + tz * side * e.width / 2);
+          o.xz.push_back(e.pl[i * 3 + 2] - tx * side * e.width / 2);
+        }
+        if (o.xz.size() < 4) continue;
+        o.closed = false;
+        o.cls = "aerial-ol kerb";
+        out.push_back(std::move(o));
+      }
+    });
+  }
+  return out;
+}
+
+// --- 2.6 lane x: end ---
 
 }  // namespace fs::ed

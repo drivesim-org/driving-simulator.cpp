@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Mostra le distanze sull’immagine",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Tieni come linea di quota",
-  "ed.x26.dim.clear": "Cancella le linee di quota ({n})"
+  "ed.x26.dim.clear": "Cancella le linee di quota ({n})",
+  "ed.x26.aerial.wmts": "Leggi i livelli del servizio (WMTS)",
+  "ed.x26.aerial.reading": "Lettura dei livelli del servizio …",
+  "ed.x26.aerial.noLayers": "Il servizio non offre alcun livello in Web Mercator da mostrare.",
+  "ed.x26.aerial.crs": "Sistema di riferimento del servizio",
+  "ed.x26.aerial.crsMap": "Quello della mappa (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Latitudine e longitudine (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Foto aeree aperte dei paesi vicini",
+  "ed.x26.aerial.kept": "L’immagine e la sua posizione restano su questo dispositivo per la prossima visita.",
+  "ed.x26.aerial.forget": "Dimentica l’immagine",
+  "ed.x26.aerial.notKept": "L’immagine non è stata salvata su questo dispositivo (memoria piena): c’è solo per questa visita.",
+  "ed.x26.aerial.outlines": "Edifici e cordoli del mondo come linee sull’immagine"
 }

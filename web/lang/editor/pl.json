@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Pokaż odległości na obrazie",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Zachowaj jako linię wymiarową",
-  "ed.x26.dim.clear": "Usuń linie wymiarowe ({n})"
+  "ed.x26.dim.clear": "Usuń linie wymiarowe ({n})",
+  "ed.x26.aerial.wmts": "Odczytaj warstwy usługi (WMTS)",
+  "ed.x26.aerial.reading": "Odczytywanie warstw usługi …",
+  "ed.x26.aerial.noLayers": "Usługa nie oferuje warstwy w Web Mercator, którą można pokazać.",
+  "ed.x26.aerial.crs": "Układ współrzędnych usługi",
+  "ed.x26.aerial.crsMap": "Mapy (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Szerokość i długość (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Otwarte zdjęcia lotnicze krajów sąsiednich",
+  "ed.x26.aerial.kept": "Obraz i jego położenie zostają na tym urządzeniu na następną wizytę.",
+  "ed.x26.aerial.forget": "Zapomnij obraz",
+  "ed.x26.aerial.notKept": "Nie udało się zachować obrazu na tym urządzeniu (pamięć pełna): jest tylko na tę wizytę.",
+  "ed.x26.aerial.outlines": "Budynki i krawężniki świata jako linie na obrazie"
 }

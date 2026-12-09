@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Afficher les distances sur l’image",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Garder comme ligne de cote",
-  "ed.x26.dim.clear": "Effacer les lignes de cote ({n})"
+  "ed.x26.dim.clear": "Effacer les lignes de cote ({n})",
+  "ed.x26.aerial.wmts": "Lire les couches du service (WMTS)",
+  "ed.x26.aerial.reading": "Lecture des couches du service …",
+  "ed.x26.aerial.noLayers": "Le service ne propose aucune couche en Web Mercator affichable.",
+  "ed.x26.aerial.crs": "Système de coordonnées du service",
+  "ed.x26.aerial.crsMap": "Celui de la carte (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Latitude et longitude (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Photos aériennes ouvertes des pays voisins",
+  "ed.x26.aerial.kept": "L’image et sa position sont gardées sur cet appareil pour votre prochaine visite.",
+  "ed.x26.aerial.forget": "Oublier l’image",
+  "ed.x26.aerial.notKept": "L’image n’a pas pu être gardée sur cet appareil (stockage plein) : elle n’est là que pour cette visite.",
+  "ed.x26.aerial.outlines": "Bâtiments et bordures du monde en lignes sur l’image"
 }

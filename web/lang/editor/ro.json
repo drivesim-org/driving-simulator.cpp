@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Arată distanțele pe imagine",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Păstrează ca linie de cotă",
-  "ed.x26.dim.clear": "Șterge liniile de cotă ({n})"
+  "ed.x26.dim.clear": "Șterge liniile de cotă ({n})",
+  "ed.x26.aerial.wmts": "Citește straturile serviciului (WMTS)",
+  "ed.x26.aerial.reading": "Se citesc straturile serviciului …",
+  "ed.x26.aerial.noLayers": "Serviciul nu oferă niciun strat în Web Mercator care să poată fi afișat.",
+  "ed.x26.aerial.crs": "Sistemul de coordonate al serviciului",
+  "ed.x26.aerial.crsMap": "Al hărții (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Latitudine și longitudine (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Fotografii aeriene deschise ale țărilor vecine",
+  "ed.x26.aerial.kept": "Imaginea și poziția ei rămân pe acest dispozitiv pentru următoarea vizită.",
+  "ed.x26.aerial.forget": "Uită imaginea",
+  "ed.x26.aerial.notKept": "Imaginea nu a putut fi păstrată pe acest dispozitiv (spațiul e plin): e aici doar pentru această vizită.",
+  "ed.x26.aerial.outlines": "Clădirile și bordurile lumii ca linii peste imagine"
 }

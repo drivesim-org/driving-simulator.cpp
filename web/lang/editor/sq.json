@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Shfaq largësitë në pamje",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Mbaje si vijë përmasash",
-  "ed.x26.dim.clear": "Fshij vijat e përmasave ({n})"
+  "ed.x26.dim.clear": "Fshij vijat e përmasave ({n})",
+  "ed.x26.aerial.wmts": "Lexo shtresat e shërbimit (WMTS)",
+  "ed.x26.aerial.reading": "Po lexohen shtresat e shërbimit …",
+  "ed.x26.aerial.noLayers": "Shërbimi nuk ofron asnjë shtresë në Web Mercator që mund të shfaqet.",
+  "ed.x26.aerial.crs": "Sistemi i koordinatave të shërbimit",
+  "ed.x26.aerial.crsMap": "I hartës (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Gjerësi dhe gjatësi (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Foto ajrore të hapura të vendeve fqinje",
+  "ed.x26.aerial.kept": "Fotografia dhe vendi i saj ruhen në këtë pajisje për vizitën e ardhshme.",
+  "ed.x26.aerial.forget": "Harroje fotografinë",
+  "ed.x26.aerial.notKept": "Fotografia nuk u ruajt dot në këtë pajisje (hapësira është plot): është vetëm për këtë vizitë.",
+  "ed.x26.aerial.outlines": "Ndërtesat dhe bordurat e botës si vija mbi foto"
 }

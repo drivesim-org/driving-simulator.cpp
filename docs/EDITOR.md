@@ -3206,7 +3206,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-493 rows, 19 open.
+498 rows, 19 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3572,6 +3572,11 @@ stay when 2.6.0 is released.
 | aerial.cpp | ed-aerial-pick, ed-aerial-world, ed-aerial-fit (+4 taps, undo, cancel) | view | the editor's screen | the editor's screen | n/a | – |
 | aerial.cpp | data-mode=over\|swipe\|blink, ed-aerial-hold, ed-range (opacity / swipe) | device (localStorage) | ui/aerial.cpp:452-476 (layer opacity, clip) | the device | n/a | – |
 | aerial.cpp | links OpenStreetMap / OpenAerialMap | view | the editor's screen | the editor's screen | n/a | – |
+| aerial.cpp | ed-aerial-wmts, ed-aerial-wmts-layer (2.6: a WMTS's capabilities read, a layer chosen) | device (localStorage: the layer's tiles as the own address) | aerial.cpp:parseWmtsCapabilities -&gt; drawOwn (tiles of Web Mercator) – editor_aerial26_test | the device | n/a | – |
+| aerial.cpp | data-crs=EPSG:25832\|EPSG:3857\|EPSG:4326 (2.6: a WMS's frame) | device (localStorage) | aerial.cpp:newCache wmsTiles -&gt; reality/aerial.cpp:s2Url {bbox}/{bbox4326} – editor_aerial26_test | the device | n/a | – |
+| aerial.cpp | ed-aerial-abroad (2.6: a neighbouring country's open service) | device + patch sources[] {id,name,licence,derive} | aerial.cpp:takeAbroad -&gt; drawOwn; tracing() – editor_aerial26_test | the device | n/a | – |
+| aerial.cpp | ed-aerial-forget (2.6: the picture file kept between visits) | device (plat::blobs ed/aerial/picture + localStorage fit) | aerial.cpp:restorePicture / forgetPicture – editor_aerial26_test | aerial.cpp:AerialPanel (read back at the next visit) | n/a | – |
+| aerial.cpp | ed-aerial-outlines (2.6: the world's buildings and kerbs over the picture) | device (localStorage) | aerial.cpp:outlines -&gt; shell.cpp:drawOutlines – editor_aerial26_test | the device | n/a | – |
 | transit.cpp | ed-tr-kind (new track: tram/light/train) | add rail {k} (held in the panel until the track is finished) | sim/rail.cpp:165 (p.kind) via game/game_railedit.cpp:railEditFrame -&gt; game_transit.cpp:Game::railsRead | game/game_railedit.cpp:railEditRails (patch/transit.cpp:Work::railOp :588) | bake.cpp:BakeWorld::readTransit + rails.json.gz (bake.cpp:1047; docs/BAKE.md:84) | – |
 | transit.cpp | ed-tr-wire (new track: overhead wire) | add rail {e} | sim/rail.cpp:194 + RailTraffic::wired :1085 (pantograph); render/transit.cpp:470 (wire, masts) | game_railedit.cpp:railEditRails (transit.cpp:589) | bake.cpp:1047 rails.json.gz | – |
 | transit.cpp | ed-tr-track (New track: taps, undo corner, finish, cancel) | add rail {k,e,p}; split rail {s} where an end meets a track; set edge / add sign at level crossings | editor/tools/railpicture.cpp:RailPicture::set (rails, sleepers, bed); game_transit.cpp:Game::railsRead (trams) | game_railedit.cpp:railEditRails + railEditFrame (picture) | bake.cpp:1047 rails.json.gz; tracks drawn into the tiles' struct (bake.cpp:1054; docs/BAKE.md:101) | – |

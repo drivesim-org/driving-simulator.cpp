@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Távolságok mutatása a képen",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Megtartás méretvonalként",
-  "ed.x26.dim.clear": "Méretvonalak törlése ({n})"
+  "ed.x26.dim.clear": "Méretvonalak törlése ({n})",
+  "ed.x26.aerial.wmts": "A szolgáltatás rétegeinek beolvasása (WMTS)",
+  "ed.x26.aerial.reading": "A szolgáltatás rétegeinek beolvasása …",
+  "ed.x26.aerial.noLayers": "A szolgáltatás nem kínál megjeleníthető Web Mercator réteget.",
+  "ed.x26.aerial.crs": "A szolgáltatás koordináta-rendszere",
+  "ed.x26.aerial.crsMap": "A térképé (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Szélesség és hosszúság (EPSG:4326)",
+  "ed.x26.aerial.abroad": "A szomszédos országok nyílt légifotói",
+  "ed.x26.aerial.kept": "A kép és a helye ezen az eszközön marad a következő látogatásra.",
+  "ed.x26.aerial.forget": "A kép elfelejtése",
+  "ed.x26.aerial.notKept": "A képet nem sikerült ezen az eszközön tartani (megtelt a tár): csak erre a látogatásra van itt.",
+  "ed.x26.aerial.outlines": "A világ épületei és szegélyei vonalakként a képen"
 }

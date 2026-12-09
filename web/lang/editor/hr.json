@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Prikaži udaljenosti na slici",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Zadrži kao kotu",
-  "ed.x26.dim.clear": "Ukloni kote ({n})"
+  "ed.x26.dim.clear": "Ukloni kote ({n})",
+  "ed.x26.aerial.wmts": "Učitaj slojeve usluge (WMTS)",
+  "ed.x26.aerial.reading": "Učitavanje slojeva usluge …",
+  "ed.x26.aerial.noLayers": "Usluga ne nudi sloj u Web Mercatoru koji se može prikazati.",
+  "ed.x26.aerial.crs": "Koordinatni sustav usluge",
+  "ed.x26.aerial.crsMap": "Karte (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Širina i dužina (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Otvorene zračne snimke susjednih zemalja",
+  "ed.x26.aerial.kept": "Slika i njezin položaj ostaju na ovom uređaju za sljedeći posjet.",
+  "ed.x26.aerial.forget": "Zaboravi sliku",
+  "ed.x26.aerial.notKept": "Sliku nije bilo moguće zadržati na uređaju (spremište je puno): tu je samo za ovaj posjet.",
+  "ed.x26.aerial.outlines": "Zgrade i rubnjaci svijeta kao crte preko slike"
 }

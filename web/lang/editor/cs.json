@@ -1685,5 +1685,17 @@
   "ed.x26.dim.show": "Ukázat vzdálenosti v obraze",
   "ed.x26.dim.m": "{n} m",
   "ed.x26.dim.keep": "Ponechat jako kótu",
-  "ed.x26.dim.clear": "Smazat kóty ({n})"
+  "ed.x26.dim.clear": "Smazat kóty ({n})",
+  "ed.x26.aerial.wmts": "Načíst vrstvy služby (WMTS)",
+  "ed.x26.aerial.reading": "Načítají se vrstvy služby …",
+  "ed.x26.aerial.noLayers": "Služba nenabízí žádnou vrstvu ve Web Mercator, kterou lze zobrazit.",
+  "ed.x26.aerial.crs": "Souřadnicový systém služby",
+  "ed.x26.aerial.crsMap": "Mapy (UTM 32N)",
+  "ed.x26.aerial.crsMerc": "Web Mercator (EPSG:3857)",
+  "ed.x26.aerial.crsLatLon": "Šířka a délka (EPSG:4326)",
+  "ed.x26.aerial.abroad": "Otevřené letecké snímky sousedních zemí",
+  "ed.x26.aerial.kept": "Obrázek a jeho poloha zůstanou v tomto zařízení pro příští návštěvu.",
+  "ed.x26.aerial.forget": "Zapomenout obrázek",
+  "ed.x26.aerial.notKept": "Obrázek nešlo v zařízení ponechat (úložiště je plné): je tu jen pro tuto návštěvu.",
+  "ed.x26.aerial.outlines": "Budovy a obrubníky světa jako čáry přes obraz"
 }
