@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/game.ts @ v1.7.7 (the constructor, boot, the settings, the menu – game.ts:1 … 1952)
 #include "game/game.h"
+#include "world/newmap.h"  // (2.5, lane nm)
 #include "net/online.h"
 #include "game/roadsgone.h"
 
@@ -951,7 +952,16 @@ Task<void> Game::boot(URLSearchParams q) {
     }(this, *start, *addr, spawnIdx).detach();
   } else if (startHit) begin("free", settings.lastStart.spawn, true, &*startHit);   // 2.0
   else if (start && !start->empty()) begin(*start, spawnIdx, true);
-  else {
+  else if (!newMapOfRegion(app.regionId).empty() && takeEditAfterLoad()) {
+    // 2.5 (lane nm – G2): a map just made ("New map" of the menu): a free drive at its start, and the editor opened there
+    afterPlace = [this] {
+      // (where the editor can be: not on SDL yet – G5)
+      if (!canEdit()) return;
+      vehicle->getModelPosition(mpos.data());
+      enterEditor(mpos[0], mpos[1], mpos[2]);
+    };
+    begin("free", 0, true);
+  } else {
     toMenu();
     startWhereIAm();
   }

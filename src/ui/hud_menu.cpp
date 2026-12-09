@@ -13,6 +13,7 @@
 #include "i18n/violations.h"
 #include "platform/intl.h"
 #include "platform/plat.h"
+#include "ui/newmap.h"  // 2.5 (lane nm)
 #include "ui/addresspicker.h"
 #include "ui/closex.h"
 #include "ui/hud.h"
@@ -413,6 +414,8 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
     }
     p.append(learn);
   }
+  // 2.5 (lane nm – G2): the maps made in the editor – a new one, those kept, one from a file (ui/newmap.h)
+  if (settings.editor) p.append(newMapSection(NewMapMenu{.t = tFn(), .show = [this](const El& page) { setOverlay(page); }, .back = again, .reload = nullptr, .game = VERSION}));
 
   El b = el("div", "buttons");
   El bs = el("button", "btn ghost", t("settings"));

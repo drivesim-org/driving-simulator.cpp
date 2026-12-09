@@ -18,6 +18,9 @@
 #include <memory>
 #include <string>
 
+#include "world/newmap.h"  // (2.5, lane nm)
+#include "editor/mapshare.h"  // (2.5, lane nm)
+#include "ui/editor/newmap.h"  // (2.5, lane nm)
 #include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
@@ -140,6 +143,8 @@ struct EditorMore {
   std::shared_ptr<ed::TransitUi> transit;
   /** (2.5, G1) lessons and test places */
   std::shared_ptr<ed::LessonsUi> lessons;
+  /** (2.5, lane nm – G2) "This map" on a map made in the editor */
+  std::shared_ptr<ed::NewMapUi> newmap;
 };
 std::unordered_map<const Game*, std::weak_ptr<EditorMore>>& editorMores() {
   static auto* all = new std::unordered_map<const Game*, std::weak_ptr<EditorMore>>();
@@ -306,7 +311,8 @@ void Game::editorOwnPatches(MapLoader& map, patch::PatchSet& set) {
   // (lane G, B4: the player's imported assets – known at once, their bytes read from the device's store meanwhile)
   patch::Assets::get().loadDevice().detach();
   // (lane C: "Use my patches while playing" off – the stored ones stay out; the work in progress is seen in any case)
-  if (settings.editorUseMine) patchStore->addTo(set, app.regionId);
+  // (2.5, lane nm: on a map made in the editor its patches are the map – they are applied whatever the setting says)
+  if (settings.editorUseMine || !newMapOfRegion(app.regionId).empty()) patchStore->addTo(set, app.regionId);
   // (the session in progress: what was changed and not yet finished with "Done" is in force as well)
   ed::Session session(app.regionId, map.world.json.meta.generated, map.world.json.meta.patched);
   if (session.restore() && !session.empty()) set.add(session.doc(false, VERSION), true);
@@ -786,6 +792,45 @@ void Game::enterEditor(double x, double y, double z) {
     shell.more.push_back(ed::ShellMore{"route", "ed.route.title", [this] { editorShell->openPanel("routes"); }});
     shell.more.push_back(ed::ShellMore{"lesson", "ed.les.title", [this] { editorShell->openPanel("lessons"); }});  // (2.5, G1)
     shell.panels["lessons"] = [more](const dom::El& into) { more->lessons->panel(into); };  // (2.5, G1)
+    // --- 2.5 (lane nm – G2): "This map" on a map made in the editor (world/newmap.h, ui/editor/newmap.h) ---
+    if (const std::string mapId = newMapOfRegion(app.regionId); !mapId.empty()) {
+      ed::NewMapUiHost nh;
+      nh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      nh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      nh.id = mapId;
+      nh.center = [this] { return editorShell ? editorShell->focus() : std::array<double, 2>{0, 0}; };
+      nh.viewYaw = [this] { return editorShell ? editorShell->view.yaw : 0.0; };
+      nh.changed = [this](const NewMapSpec& m) {
+        // (the next drive starts there – the map's index is made of the map when it is next loaded)
+        if (!app.world) return;
+        app.world->json.meta.name = m.name;
+        std::vector<SpawnJson>& spawns = app.world->json.spawns;
+        if (spawns.empty()) spawns.emplace_back();
+        spawns[0].name = m.name;
+        spawns[0].x = m.startX;
+        spawns[0].z = m.startZ;
+        spawns[0].yaw = m.startYaw;
+        spawns[0].kind = "street";
+      };
+      nh.share = [this](const NewMapSpec& m) {
+        if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
+        std::shared_ptr<const patch::PatchDoc> work = editor && !editor->session.empty() ? editor->session.doc(true, VERSION) : nullptr;
+        return ed::newMapShare(m, *patchStore, std::move(work), VERSION);
+      };
+      nh.canSend = [this] { return !mapReportServer(settings.server).empty(); };
+      nh.send = [this, mapId](std::shared_ptr<const patch::PatchDoc> doc) {
+        const std::string server = mapReportServer(settings.server);
+        return ed::sendNewMap(std::move(doc), newMapRegion(mapId), server, mapReportToken(server));
+      };
+      more->newmap = std::make_shared<ed::NewMapUi>(std::move(nh));
+      shell.more.push_back(ed::ShellMore{"map", "ed.nm.title", [this] { editorShell->openPanel("newmap"); }});
+      shell.panels["newmap"] = [more](const dom::El& into) {
+        if (more->newmap) more->newmap->panel(into);
+      };
+    }
+    // --- lane nm: end ---
     shell.panels["prices"] = [more](const dom::El& into) { more->data->pricesPanel(into); };
     shell.panels["routes"] = [more](const dom::El& into) { more->data->routesPanel(into); };
     shell.placeDrag = [this, more](int phase, double px, double py, double pz) {

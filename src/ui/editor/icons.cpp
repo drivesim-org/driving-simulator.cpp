@@ -150,6 +150,8 @@ const Drawing DRAWINGS[] = {
     {"shift", "<path d='M12 3v18' stroke-dasharray='2 2'/><path d='M3 12h6M6 9l-3 3 3 3M21 12h-6M18 9l3 3-3 3'/>"},
     {"widen", "<path d='M3 3v18M21 3v18'/><path d='M6 12h12M9 9l-3 3 3 3M15 9l3 3-3 3'/>"},
     // --- lane e: end ---
+    // 2.5 (lane nm): a map made in the editor – a folded map
+    {"map", "<path d='M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z'/><path d='M9 4v14M15 6v14'/>"},
 };
 
 }  // namespace
