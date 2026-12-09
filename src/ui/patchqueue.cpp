@@ -97,37 +97,41 @@ Task<void> loadQueue(QueueP st) {
   if (st->shown) drawQueue(st);
 }
 
-/** a request of the panel: `job` says what was done ('' nothing to say); the list comes anew afterwards */
-void queueAct(const QueueP& st, Task<std::string> job) {
-  st->busy = true;
-  drawQueue(st);
-  [](QueueP st, Task<std::string> job) -> Task<void> {
-    std::exception_ptr failed;
-    std::string said;
-    try {
-      said = co_await job;
-    } catch (...) {
-      failed = std::current_exception();
-    }
-    st->busy = false;
-    st->note = failed ? errText(*st->on, failed) : said;
-    st->warn = static_cast<bool>(failed);
-    co_await loadQueue(st);
-  }(st, std::move(job))
-      .detach();
+/** a request of the panel – it puts what it did into `note`; on a failure the error goes there – the list comes anew afterwards */
+Task<void> queueRun(QueueP st, Task<void> job) {
+  std::exception_ptr failed;
+  try {
+    co_await job;
+  } catch (...) {
+    failed = std::current_exception();
+  }
+  st->busy = false;
+  if (failed) {
+    st->note = errText(*st->on, failed);
+    st->warn = true;
+  }
+  co_await loadQueue(st);
 }
 
-Task<std::string> decideJob(QueueP st, std::string id, std::string state, std::string note) {
+void queueAct(const QueueP& st, Task<void> job) {
+  st->busy = true;
+  st->note.clear();
+  st->warn = false;
+  drawQueue(st);
+  queueRun(st, std::move(job)).detach();
+}
+
+Task<void> decideJob(QueueP st, std::string id, std::string state, std::string note) {
   const ServerPatch p = co_await reviewDecide(st->on->client, id, state, note);
   // (decided: the copy taken to look at it is not needed any more)
   if (st->on->host.reviewDone) st->on->host.reviewDone(id);
-  co_return st->on->t("net.pq.decided", {{"title", titleOf(p)}, {"state", st->on->t("net.pq.state." + p.state)}});
+  st->note = st->on->t("net.pq.decided", {{"title", titleOf(p)}, {"state", st->on->t("net.pq.state." + p.state)}});
 }
 
-Task<std::string> deleteJob(QueueP st, std::string id, std::string title) {
+Task<void> deleteJob(QueueP st, std::string id, std::string title) {
   co_await reviewDelete(st->on->client, id);
   if (st->on->host.reviewDone) st->on->host.reviewDone(id);
-  co_return st->on->t("net.pq.deleted", {{"title", title}});
+  st->note = st->on->t("net.pq.deleted", {{"title", title}});
 }
 
 bool save(const patch::PatchDoc& doc, const std::string& region, std::string& name) {
@@ -136,16 +140,16 @@ bool save(const patch::PatchDoc& doc, const std::string& region, std::string& na
   return plat::saveFile(name, mime, patch::patchFile(doc));
 }
 
-Task<std::string> downloadJob(QueueP st, std::string id, std::string region) {
+Task<void> downloadJob(QueueP st, std::string id, std::string region) {
   const Bytes file = co_await reviewFile(st->on->client, id);
   patch::PatchDoc doc;
   std::string why, name;
   if (!patch::readPatch(file, doc, &why)) throw PlainError(st->on->t("net.pq.notPatch"));
   if (!save(doc, region, name)) throw PlainError(st->on->t("net.pq.saveFailed"));
-  co_return st->on->t("net.pq.saved", {{"file", name}});
+  st->note = st->on->t("net.pq.saved", {{"file", name}});
 }
 
-Task<std::string> mergeJob(QueueP st, std::vector<std::string> ids) {
+Task<void> mergeJob(QueueP st, std::vector<std::string> ids) {
   std::vector<Bytes> files;
   std::string region;
   for (const std::string& id : ids) {
@@ -157,7 +161,7 @@ Task<std::string> mergeJob(QueueP st, std::vector<std::string> ids) {
   if (!merged) throw PlainError(st->on->t("net.pq.notPatch"));
   if (!save(*merged, region, name)) throw PlainError(st->on->t("net.pq.saveFailed"));
   st->chosen.clear();
-  co_return st->on->t("net.pq.merged", {{"n", jsStr(static_cast<double>(ids.size()))}, {"file", name}});
+  st->note = st->on->t("net.pq.merged", {{"n", jsStr(static_cast<double>(ids.size()))}, {"file", name}});
 }
 
 Task<void> lookJob(QueueP st, std::string id) {
