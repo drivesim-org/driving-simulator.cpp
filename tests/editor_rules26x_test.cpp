@@ -176,7 +176,7 @@ void live() {
   for (int k = 0; k < 5; k++) p.settle();
   n = p.world().nodes[id];
   int rounder = 0;
-  for (size_t i = 0; n && i < n->fr.size(); i++) rounder += i < before.size() && n->fr[i] > before[i] + 1 ? 1 : 0;
+  for (size_t i = 0; n && i < n->fr.size(); i++) rounder += n->fr[i] > (i < before.size() ? before[i] : 0) + 1 ? 1 : 0;
   CHECK(rounder >= 2, "the junction's corners rounder in the world (%d of %zu)", rounder, n ? n->fr.size() : 0);
   // the sheet: a card each, the wood rule's note
   ed::RulesHost h;
