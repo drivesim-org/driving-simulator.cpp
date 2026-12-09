@@ -270,6 +270,7 @@
   "ed.pm.openBusy": "Schließe zuerst deine aktuellen Änderungen ab oder mache sie rückgängig",
   "ed.pm.rename": "Umbenennen",
   "ed.pm.export": "Herunterladen",
+  "ed.pm.share": "Teilen",
   "ed.pm.send": "An den Server senden",
   "ed.pm.sending": "Wird gesendet …",
   "ed.pm.sent": "Gesendet",

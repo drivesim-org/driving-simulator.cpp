@@ -25,7 +25,9 @@
  *                    until:SELECTOR[|TEXT] (shown), tap:SELECTOR[|TEXT] (a finger on its middle), state:NAME
  *                    (the game's: menu, drive, pause …), tapif:SELECTOR[|TEXT] (a tap if it is shown within
  *                    8 s, else nothing), shot:NAME (a picture NAME.png beside --shot; on
- *                    Android a line in the log and a pause for adb's screencap), key:CODE, log:TEXT.  When it
+ *                    Android a line in the log and a pause for adb's screencap), key:CODE, log:TEXT,
+ *                    (2.5) tapat:X,Y (a finger at X %, Y % of the window), tapground:M (a finger on the ground M
+ *                    metres ahead of the vehicle, as the camera shows it – the 3D view: the world editor's offer).  When it
  *                    is done the program ends (on Android it goes on); a step that times out ends it with 1.
  *   --net-check[=URL] (2.4) only check the network: HTTPS and wss:// to the server (drivesim.org),
  *                    printed, the answer 0 when both worked (plat::native::networkCheck); on
@@ -41,6 +43,7 @@
 #if defined(__ANDROID__)
 #include <sys/system_properties.h>
 #endif
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
@@ -245,6 +248,47 @@ class UiScript {
       return next();
 #endif
     }
+    if (what == "tapat" || what == "tapground") {
+      // (2.5, lane d – G5: a finger on the 3D view: at X,Y per cent of the window, or on the ground M metres ahead of
+      //  the vehicle – away from the camera – where the camera of the moment shows it)
+      if (phase_ == 0) {
+        double x = -1, y = -1;
+        if (what == "tapat") {
+          double px = 50, py = 50;
+          std::sscanf(arg.c_str(), "%lf,%lf", &px, &py);
+          x = plat::innerWidth() * px / 100;
+          y = plat::innerHeight() * py / 100;
+        } else if (game.vehicle && game.app.camera) {
+          double at[3];
+          game.vehicle->getModelPosition(at);
+          const Vector3& eye = game.app.camera->position;
+          const double dx = at[0] - eye.x, dz = at[2] - eye.z, d = std::hypot(dx, dz);
+          if (d > 0.1) {
+            const double ahead = std::atof(arg.c_str());
+            Vector3 p(at[0] + dx / d * ahead, at[1], at[2] + dz / d * ahead);
+            game.app.camera->updateMatrixWorld(true);
+            p.project(*game.app.camera);
+            if (p.z < 1 && std::abs(p.x) < 1 && std::abs(p.y) < 1) {
+              x = (p.x + 1) / 2 * plat::innerWidth();
+              y = (1 - p.y) / 2 * plat::innerHeight();
+            }
+          }
+        }
+        if (x < 0) return waited > 60000 ? fail("no place to tap") : -1;
+        x_ = x;
+        y_ = y;
+        std::printf("fahrsim-sdl: script: a finger at %.0f, %.0f\n", x, y);
+        sdl::touch("down", x, y);
+        phase_ = 1;
+        return -1;
+      }
+      if (phase_ == 1) {
+        sdl::touch("up", x_, y_);
+        phase_ = 2;
+        return -1;
+      }
+      return waited > 400 ? next() : -1;
+    }
     if (what == "tap") {
       if (phase_ == 0) {
         double x, y;
@@ -281,7 +325,7 @@ int usage() {
   std::printf(
       "fahrsim-sdl [--start=free] [--vehicle=car] [--region=ID] [--lang=de] [--NAME=VALUE …]\n"
       "            [--map=DIR] [--site=DIR] [--offline] [--size=WxH] [--frames=N] [--shot=PATH] [--mute] [--novsync] [--touch]\n"
-      "            [--script=STEP;STEP…]   (wait:MS until:SEL[|TEXT] tap:SEL[|TEXT] state:NAME shot:NAME key:CODE log:TEXT)\n"
+      "            [--script=STEP;STEP…]   (wait:MS until:SEL[|TEXT] tap:SEL[|TEXT] tapat:X%,Y% tapground:M state:NAME shot:NAME key:CODE log:TEXT)\n"
       "            [--net-check[=URL]]\n"
       "Every --NAME=VALUE the program does not take itself is handed to the game as ?NAME=VALUE.\n");
   return 0;
@@ -385,50 +429,8 @@ int main(int argc, char** argv) {
     plat::native::keepBlobs(std::string(pref) + "blobs");
     SDL_free(pref);
   }
-  // (2.3, editor B4: a file is chosen in the system's dialog – SDL answers on a thread of its own, the game asks again each 50 ms)
-  plat::native::pickHook = [](std::string accept) -> Task<std::optional<plat::PickedFile>> {
-    struct Answer {
-      SDL_Mutex* lock = SDL_CreateMutex();
-      bool done = false;
-      std::string path;
-    };
-    auto* answer = new Answer();
-    // ".glb,.png" → "glb;png"
-    std::string pattern;
-    for (size_t i = 0; i <= accept.size(); i++) {
-      const char c = i < accept.size() ? accept[i] : ',';
-      if (c == ',') {
-        if (!pattern.empty() && pattern.back() != ';') pattern += ';';
-      } else if (c != '.' && c != ' ' && c != '*') pattern += c;
-    }
-    while (!pattern.empty() && pattern.back() == ';') pattern.pop_back();
-    const std::string filter = pattern.empty() ? std::string("*") : pattern;
-    const SDL_DialogFileFilter filters[] = {{"", filter.c_str()}};
-    SDL_ShowOpenFileDialog(
-        [](void* user, const char* const* list, int) {
-          auto* a = static_cast<Answer*>(user);
-          SDL_LockMutex(a->lock);
-          if (list && list[0]) a->path = list[0];
-          a->done = true;
-          SDL_UnlockMutex(a->lock);
-        },
-        answer, nullptr, filters, 1, nullptr, false);
-    for (;;) {
-      SDL_LockMutex(answer->lock);
-      const bool done = answer->done;
-      SDL_UnlockMutex(answer->lock);
-      if (done) break;
-      co_await plat::sleep(50);
-    }
-    const std::string path = answer->path;
-    SDL_DestroyMutex(answer->lock);
-    delete answer;
-    if (path.empty()) co_return std::nullopt;
-    plat::PickedFile f;
-    f.name = std::filesystem::path(path).filename().string();
-    if (!plat::native::readFile(path, f.bytes)) co_return std::nullopt;
-    co_return f;
-  };
+  // (2.3, editor B4; 2.5, G5: files chosen, saved and shared through the system's dialogs and share sheet – sdl_files.cpp)
+  sdl::installFiles();
   plat::native::setLanguages(deviceLanguages());
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
   touch = true;

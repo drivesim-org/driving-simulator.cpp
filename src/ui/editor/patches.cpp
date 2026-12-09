@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include "editor/schema.h"
+#include "platform/plat.h"
 #include "ui/editor/icons.h"
 
 namespace fs::ed {
@@ -299,6 +300,13 @@ dom::El PatchesPanel::card(const patch::StoredPatch& p) {
     message = file.empty() ? t("ed.done.failed") : t("ed.done.saved", {{"file", file}});
     draw();
   }));
+  // (2.5, G5: where the device can hand a file to another app – a phone's browser, the Android app)
+  if (plat::canShareFiles())
+    acts.append(iconButton("ed-share", "share", t("ed.pm.share"), "", [this, id] {
+      const std::string file = host.editor->exportPatch(id, true);
+      if (file.empty()) message = t("ed.done.failed");
+      draw();
+    }));
   if (host.hasServer && host.hasServer() && host.send) {
     const dom::El send = iconButton("ed-send", "upload", sending == id ? t("ed.pm.sending") : t("ed.pm.send"), "", [this, id] {
       if (host.prefs && !host.prefs().licenceOk) {

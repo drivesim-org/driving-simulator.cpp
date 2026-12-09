@@ -34,6 +34,8 @@ struct OverlayPointer {
   /** which finger (the mouse: -1) */
   int64_t id = 0;
   double x = 0, y = 0;
+  /** (2.5, lane d) the mouse's button that came down: 0 left, 1 middle, 2 right (a finger: 0) */
+  int button = 0;
 };
 
 /**

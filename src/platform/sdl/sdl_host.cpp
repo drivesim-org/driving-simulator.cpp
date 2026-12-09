@@ -59,6 +59,7 @@ struct Host {
   /** the fingers the overlay took (platform/overlay.h), and whether it has the mouse */
   std::map<SDL_FingerID, bool> overlayFingers;
   bool overlayMouse = false;
+  int overlayButton = 0;   // (2.5, lane d) which button the overlay holds
   /** the app is in the background (Android): no pictures until it comes back */
   bool background = false;
 };
@@ -259,13 +260,14 @@ std::vector<dom::TouchPoint> touchesNow() {
 }
 
 /** offer a pointer to the overlay (platform/overlay.h): true – it took it */
-bool toOverlay(const char* type, int64_t id, double x, double y) {
+bool toOverlay(const char* type, int64_t id, double x, double y, int button = 0) {
   if (!sdlOverlayPointerHook) return false;
   OverlayPointer p;
   p.type = type;
   p.id = id;
   p.x = x;
   p.y = y;
+  p.button = button;
   return sdlOverlayPointerHook(p);
 }
 
@@ -416,16 +418,19 @@ void event(const SDL_Event& ev) {
       const bool down = ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
       const int button = buttonOf(ev.button.button);
       const double x = ev.button.x / h.cssScale, y = ev.button.y / h.cssScale;
-      // (the left button on the overlay's controls is theirs until it is let go)
-      if (button == 0 && down && !h.overlayMouse && toOverlay("down", -1, x, y)) {
+      // (a button on the overlay's controls is theirs until it is let go – 2.5, lane d: the right and the middle one
+      //  too, the world editor's layer moves the view with them)
+      if (button <= 2 && down && !h.overlayMouse && toOverlay("down", -1, x, y, button)) {
         h.overlayMouse = true;
+        h.overlayButton = button;
         break;
       }
-      if (button == 0 && !down && h.overlayMouse) {
+      if (!down && h.overlayMouse && button == h.overlayButton) {
         h.overlayMouse = false;
-        toOverlay("up", -1, x, y);
+        toOverlay("up", -1, x, y, button);
         break;
       }
+      if (h.overlayMouse) break;
       pointer(down ? "pointerdown" : "pointerup", x, y, 1, "mouse", true, button, buttonsOf(SDL_GetMouseState(nullptr, nullptr)), 0, 0, SDL_GetModState());
       if (!down && button == 2) pointer("contextmenu", x, y, 1, "mouse", true, button, 0);
       if (!down && button == 0) pointer("click", x, y, 1, "mouse", true, button, 0);

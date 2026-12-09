@@ -270,6 +270,7 @@
   "ed.pm.openBusy": "先に現在の変更を完了するか、元に戻してください",
   "ed.pm.rename": "名前を変更",
   "ed.pm.export": "ダウンロード",
+  "ed.pm.share": "共有",
   "ed.pm.send": "サーバーに送信",
   "ed.pm.sending": "送信中 …",
   "ed.pm.sent": "送信済み",
