@@ -282,6 +282,24 @@ revisions), `net_server_test` (two players and a guest against the real server o
   above it, the photo viewer's ✕, the reality view's buttons and links, the bridge / tunnel sheet's steppers one per
   line, the rows of "New road", a line's colours shown as coloured dots, long preset names broken into lines.
 
+## 2.5.0, lane y: text shaping and right to left in the native page (branch `v25-y`)
+
+The SDL desktop and Android apps (the page painted natively since 2.4) now write Arabic, Persian and Urdu with joined
+letters, right to left, and Hindi and Bengali with their conjuncts and vowel signs – as the browser does:
+
+* shaping: HarfBuzz 14.6.0 (MIT; fetched by CMake and built as one source, or the machine's on Linux), in
+  `src/platform/native/canvas_fonts.cpp` – used by the page and by every native canvas's `fillText`/`measureText`;
+* bidi: SheenBidi 2.9.0 (Apache-2.0, `third_party/sheenbidi`), `src/platform/native/bidi.*`; the page's lines are
+  ordered by rule L2 (`pagelayout.cpp`: `bidiLevels`, `reorderLine`), each word painted in its own direction;
+* fonts: Noto Sans Arabic, Devanagari, Bengali 400/700, subset (≈ 800 KB, OFL), preferred over the machine's;
+* tests: `pageview_test` (the game's "Settings" in ar, fa, ur, hi, bn = HarfBuzz's glyphs; bidi order of runs and
+  words; flex in rtl); CI "Shaping against Chromium" (`tools/ci/compare-shaping.py`); the desktop and Android runs
+  take `menu-ar.png` and `menu-hi.png`.
+
+Left: a canvas's `direction: inherit` is taken as ltr (a browser takes the canvas element's direction – matters only
+for `textAlign` start/end on canvases inside `#ui` in ar/fa/ur); Chinese, Japanese and Korean still come from the
+machine's fonts (none on Android's assets – the system's `/system/fonts` are used there).
+
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 
 307 of 308 regions open and draw.  Köln's entry in 1.7.7's `regions.json` names the wrong part (62, its tiles are in
