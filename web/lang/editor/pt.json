@@ -1549,6 +1549,7 @@
   "ed.n26.bus.sat": "Sábado",
   "ed.n26.bus.sun": "Domingos e feriados",
   "ed.n26.bus.differ": "Os dias têm horários próprios – escolhe um dia para o ver e alterar.",
+  "ed.n26.bus.stopMade": "Não havia paragem de autocarro – foi criada uma aqui e é uma paragem da linha.",
   "ed.n26.rb.remove": "Remover a rotunda",
   "ed.n26.rb.removeHint": "Volta a ser um único cruzamento no centro do anel; as estradas que chegam terminam aí.",
   "ed.n26.rb.no.none": "Este cruzamento não está no anel de uma rotunda.",

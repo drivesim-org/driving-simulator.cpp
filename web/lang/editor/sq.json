@@ -1549,6 +1549,7 @@
   "ed.n26.bus.sat": "E shtunë",
   "ed.n26.bus.sun": "Të dielat dhe festat",
   "ed.n26.bus.differ": "Ditët kanë oraret e tyre – zgjidh një ditë për ta parë dhe ndryshuar.",
+  "ed.n26.bus.stopMade": "Këtu nuk kishte stacion autobusi – u krijua një dhe është stacion i linjës.",
   "ed.n26.rb.remove": "Hiq rrethrrotullimin",
   "ed.n26.rb.removeHint": "Përsëri një kryqëzim në mes të unazës; rrugët që vijnë mbarojnë aty.",
   "ed.n26.rb.no.none": "Ky kryqëzim nuk është në unazën e një rrethrrotullimi.",

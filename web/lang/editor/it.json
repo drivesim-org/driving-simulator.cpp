@@ -1549,6 +1549,7 @@
   "ed.n26.bus.sat": "Sabato",
   "ed.n26.bus.sun": "Domeniche e festivi",
   "ed.n26.bus.differ": "I giorni hanno orari propri: scegli un giorno per vederlo e modificarlo.",
+  "ed.n26.bus.stopMade": "Qui non c'era una fermata dell'autobus: ne è stata creata una, ed è una fermata della linea.",
   "ed.n26.rb.remove": "Rimuovi la rotatoria",
   "ed.n26.rb.removeHint": "Torna un unico incrocio al centro dell'anello; le strade che arrivano finiscono lì.",
   "ed.n26.rb.no.none": "Questo incrocio non è sull'anello di una rotatoria.",

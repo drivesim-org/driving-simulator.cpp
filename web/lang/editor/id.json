@@ -1549,6 +1549,7 @@
   "ed.n26.bus.sat": "Sabtu",
   "ed.n26.bus.sun": "Minggu dan hari libur",
   "ed.n26.bus.differ": "Hari-hari memiliki jadwal sendiri – pilih satu hari untuk melihat dan mengubahnya.",
+  "ed.n26.bus.stopMade": "Tidak ada halte bus di sini – satu dibuat dan menjadi halte jalur ini.",
   "ed.n26.rb.remove": "Hapus bundaran",
   "ed.n26.rb.removeHint": "Kembali menjadi satu persimpangan di tengah lingkaran; jalan yang masuk berakhir di sana.",
   "ed.n26.rb.no.none": "Persimpangan ini tidak berada di lingkaran bundaran.",

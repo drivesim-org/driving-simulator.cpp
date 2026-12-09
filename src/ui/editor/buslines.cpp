@@ -85,13 +85,22 @@ bool BusLinesUi::tapped(double x, double, double z) {
   if (tool.empty()) return false;
   BusLineEditor* be = buses();
   if (!be) return false;
-  const int place = be->stopNear(x, z, std::max(25.0, host.reach ? host.reach() * 3 : 25));
+  int place = be->stopNear(x, z, std::max(25.0, host.reach ? host.reach() * 3 : 25));
+  // --- 2.6 lane n --- (no stop there: one is made with the line – then found where it was made)
+  bool made = false;
+  if (place < 0 && host.newStop && host.newStop(x, z)) {
+    be = buses();
+    place = be ? be->stopNear(x, z, 5) : -1;
+    made = place >= 0;
+  }
+  if (!be) return true;
+  // --- lane n: end ---
   if (place < 0) {
     message = t("ed.bus.noStop");
     again();
     return true;
   }
-  message.clear();
+  message = made ? t("ed.n26.bus.stopMade") : "";
   if (tool == "buscall") {
     if (!be->addCall(lineFor, place)) message = be->why == "way" ? t("ed.bus.noWay") : t("ed.tr.nothing");
     else {

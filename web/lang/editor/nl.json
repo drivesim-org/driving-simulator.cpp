@@ -1549,6 +1549,7 @@
   "ed.n26.bus.sat": "Zaterdag",
   "ed.n26.bus.sun": "Zon- en feestdagen",
   "ed.n26.bus.differ": "De dagen hebben een eigen dienstregeling – kies een dag om die te zien en te wijzigen.",
+  "ed.n26.bus.stopMade": "Er was hier geen bushalte – er is er een gemaakt en die hoort bij de lijn.",
   "ed.n26.rb.remove": "Rotonde weghalen",
   "ed.n26.rb.removeHint": "Weer één kruispunt in het midden van de ring; de aankomende wegen eindigen daar.",
   "ed.n26.rb.no.none": "Dit kruispunt ligt niet op de ring van een rotonde.",

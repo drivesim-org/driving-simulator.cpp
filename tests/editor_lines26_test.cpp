@@ -7,12 +7,15 @@
  *    line, round the corner the buses take – not straight from stop to stop; a line with no way has none;
  *  - a timetable per day type (`BusLineEditor::setHeadway` with a day): Saturday every 30 minutes while Monday to
  *    Friday stays at 10 – the patch's `tt` has three entries, the buses' timetable three sets of departures; "every
- *    day" makes them alike again; the panel's row of days through the in-memory DOM.
+ *    day" makes them alike again; the panel's row of days through the in-memory DOM;
+ *  - a stop of a new line tapped where no bus stop is: one is made with the line (`BusLinesUiHost::newStop`) and is
+ *    the line's – the line routed over it.
  */
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -157,8 +160,70 @@ int main() {
   CHECK(r->headways[0][0].every == 20 && r->headways[0][1].every == 20 && r->headways[0][2].every == 20, "alike again");
   CHECK(ed.undo() && be.now().headways[0][1].every == 30, "undone: Saturday's own again");
 
+  // --- the line's sheet: the row of days, pressed through the in-memory DOM ---
+  const auto tr = [](const std::string& key, const TrParams& params) { return text(key, "en", params); };
+  int made = 0;
+  BusLinesUiHost bh;
+  bh.editor = &ed;
+  bh.buses = [&be] { return &be; };
+  bh.t = tr;
+  bh.reach = [] { return 3.0; };
+  bh.newStop = [&edits, &made](double x, double z) {
+    auto s = std::make_shared<StopsJson>(*edits.base.stops);
+    const int i = static_cast<int>(s->places.size());
+    s->places.emplace_back("Middle", 0, STOP_FLAG_BUS, x, z);
+    s->poles.emplace_back(i, x, z, STOP_FLAG_BUS);
+    edits.base.stops = s;
+    made++;
+    return true;
+  };
+  BusLinesUi ui(bh);
+  {
+    const dom::El into = dom::el("div");
+    dom::body().append(into);
+    const auto sheet = [&] {
+      into.replaceChildren();
+      if (const std::optional<Thing> line = be.lineThing(0)) ui.lineInspector(into, *line);
+    };
+    sheet();
+    const std::vector<dom::El> days = into.querySelectorAll(".ed-bus-day .ed-choice");
+    CHECK(days.size() == 4 && days[0].className().find(" on") != std::string::npos, "four day types, every day chosen (%zu)", days.size());
+    CHECK(into.querySelector(".ed-bus-differ"), "the days differ: said so");
+    if (days.size() == 4) days[3].click();
+    sheet();
+    CHECK(ui.day == 2 && into.querySelector(".ed-bus-day .ed-choice.on") && into.querySelectorAll(".ed-bus-day .ed-choice")[3].className().find(" on") != std::string::npos, "Sundays chosen");
+    const std::vector<dom::El> every = into.querySelectorAll(".ed-bus-every .ed-choice");
+    // (5, 10, 15, 20, 30, 60 minutes: Sunday's 10 is on)
+    CHECK(every.size() == 6 && every[1].className().find(" on") != std::string::npos, "Sunday's timetable shown: every 10 minutes");
+    if (every.size() == 6) every[3].click();
+    r = &be.now();
+    CHECK(r->headways[0][2].every == 20 && r->headways[0][0].every == 10 && r->headways[0][1].every == 30, "pressed: Sundays every 20, the others as they were (%.0f, %.0f, %.0f)", r->headways[0][0].every, r->headways[0][1].every,
+          r->headways[0][2].every);
+    into.remove();
+  }
+
+  // --- a stop of a new line where no bus stop is: made with the line ---
+  {
+    const size_t lines = be.now().lines ? be.now().lines->lines.size() : 0;
+    ui.begin("busline");
+    CHECK(ui.tapped(50, 0, 5) && ui.picked.size() == 1 && ui.picked[0] == 0 && made == 0, "the stop West tapped");
+    CHECK(ui.tapped(100, 0, 5) && made == 1 && ui.picked.size() == 2 && ui.picked[1] == 3, "no stop there: one made, and it is the line's (%zu, %d)", ui.picked.size(), made);
+    CHECK(ui.message == text("ed.n26.bus.stopMade", "en"), "said so: %s", ui.message.c_str());
+    CHECK(ui.tapped(150, 0, 5) && ui.picked.size() == 3 && made == 1, "the stop East tapped – none made");
+    CHECK(ui.finish(), "finished");
+    r = &be.now();
+    const size_t now = r->lines ? r->lines->lines.size() : 0;
+    CHECK(now == lines + 1 && r->calls.size() == now && r->calls[now - 1].size() == 3 && std::abs(r->calls[now - 1][1].x - 100) < 1, "a line over West, the new stop and East (%zu lines)", now);
+    CHECK(r->broken.empty(), "it has its way over the roads");
+    BusLinesUiHost none = bh;
+    none.newStop = nullptr;
+    BusLinesUi old(none);
+    old.begin("busline");
+    CHECK(old.tapped(100, 0, 100) && old.picked.empty() && old.message == text("ed.bus.noStop", "en"), "without a way to make one: no bus stop there, as before");
+  }
+
   // --- the texts ---
-  for (const char* key : {"ed.n26.bus.days", "ed.n26.bus.all", "ed.n26.bus.week", "ed.n26.bus.sat", "ed.n26.bus.sun", "ed.n26.bus.differ"})
+  for (const char* key : {"ed.n26.bus.days", "ed.n26.bus.all", "ed.n26.bus.week", "ed.n26.bus.sat", "ed.n26.bus.sun", "ed.n26.bus.differ", "ed.n26.bus.stopMade"})
     CHECK(text(key, "en") != key && !text(key, "en").empty(), "%s has its text", key);
 
   if (failures) {

@@ -1549,6 +1549,7 @@
   "ed.n26.bus.sat": "Sábado",
   "ed.n26.bus.sun": "Domingos y festivos",
   "ed.n26.bus.differ": "Los días tienen horarios propios: elige un día para verlo y cambiarlo.",
+  "ed.n26.bus.stopMade": "No había parada de autobús: se ha creado una aquí y es una parada de la línea.",
   "ed.n26.rb.remove": "Quitar la rotonda",
   "ed.n26.rb.removeHint": "Vuelve a ser un solo cruce en el centro del anillo; las calles que llegan terminan allí.",
   "ed.n26.rb.no.none": "Este cruce no está en el anillo de una rotonda.",

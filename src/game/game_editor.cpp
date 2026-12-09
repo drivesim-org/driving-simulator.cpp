@@ -1101,6 +1101,19 @@ void Game::enterEditor(double x, double y, double z) {
         return {editorShell->view.x, editorShell->view.z};
       };
       bh.reach = [this] { return editorShell ? std::max(0.6, editorShell->metresPerPixel() * 22) : 3.0; };
+      // --- 2.6 lane n --- (a stop of a line where no bus stop is: made with the line, a bus stop with what stops have)
+      bh.newStop = [this](double px, double pz) {
+        ed::RailEditor* re = railEditor(*this);
+        if (!re) return false;
+        std::string name;
+        SurfaceHit near;
+        if (app.world && app.world->nearestRoad(px, pz, 60, 0, near) && near.edge) name = near.edge->name;
+        if (name.empty()) name = ed::text("ed.kind.stop", settings.lang);
+        if (!re->addStop(px, pz, name, STOP_FLAG_BUS, STOP_FLAG_SHELTER | STOP_FLAG_BENCH | STOP_FLAG_BIN | STOP_FLAG_BOARD | STOP_FLAG_LIT)) return false;
+        re->now();
+        return true;
+      };
+      // --- lane n: end ---
       more->buses = std::make_shared<ed::BusLinesUi>(std::move(bh));
     }
     shell.panels["transit"] = [more](const dom::El& into) {

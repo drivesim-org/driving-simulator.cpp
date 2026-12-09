@@ -33,6 +33,11 @@ struct BusLinesUiHost {
   std::function<std::array<double, 2>()> view;
   /** how many metres a finger's width is on the ground where the view looks */
   std::function<double()> reach;
+  // --- 2.6 lane n ---
+  /** a bus stop made where a line's stop is tapped and none is (its pole there, named after the street); false: none
+   *  could be made.  Unset: "No bus stop there" as before. */
+  std::function<bool(double x, double z)> newStop;
+  // --- lane n: end ---
 };
 
 class BusLinesUi {

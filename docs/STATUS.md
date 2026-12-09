@@ -446,7 +446,7 @@ process – something of the App is not given back; run it in batches with `--fr
   `editor_roundabout26_test`), its islands, two lanes on the ring; R1's islands
   and frontage; the lane-end taper drawn; bus lanes on a stretch / with times / on the left; interchange shapes; a
   light per lane and for cyclists; a bridge's deck dragged in 3D; the minor ways of the ground (`paths.ts`) changed,
-  steps, a pavement crossing a road; a stop made with the line; a map's own track changed, a track on its own bridge;
+  steps, a pavement crossing a road; ~~a stop made with the line~~ (built: `BusLinesUiHost::newStop`, `editor_lines26_test`); a map's own track changed, a track on its own bridge;
   roads conformed on a ramp, a brush preview; the bake of `busline` (needs the planner's whole net routed in the
   bake), a region's entry in map-assets' index, terrain conformed to a widened road.
 

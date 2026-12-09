@@ -1549,6 +1549,7 @@
   "ed.n26.bus.sat": "Subota",
   "ed.n26.bus.sun": "Nedjelje i blagdani",
   "ed.n26.bus.differ": "Dani imaju vlastite vozne redove – odaberi dan da ga vidiš i promijeniš.",
+  "ed.n26.bus.stopMade": "Ovdje nije bilo autobusnog stajališta – napravljeno je i stajalište je linije.",
   "ed.n26.rb.remove": "Ukloni kružni tok",
   "ed.n26.rb.removeHint": "Ponovno jedno raskrižje u sredini prstena; ceste koje dolaze završavaju ondje.",
   "ed.n26.rb.no.none": "Ovo raskrižje nije na prstenu kružnog toka.",

@@ -1549,6 +1549,7 @@
   "ed.n26.bus.sat": "Sâmbătă",
   "ed.n26.bus.sun": "Duminici și sărbători",
   "ed.n26.bus.differ": "Zilele au orare proprii – alege o zi pentru a-l vedea și a-l schimba.",
+  "ed.n26.bus.stopMade": "Aici nu era nicio stație de autobuz – a fost creată una și este o stație a liniei.",
   "ed.n26.rb.remove": "Elimină sensul giratoriu",
   "ed.n26.rb.removeHint": "Din nou o singură intersecție în mijlocul inelului; drumurile care sosesc se termină acolo.",
   "ed.n26.rb.no.none": "Această intersecție nu se află pe inelul unui sens giratoriu.",

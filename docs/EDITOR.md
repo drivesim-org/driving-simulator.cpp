@@ -2754,8 +2754,10 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     where the whole way is shortest), its timetable (the map's, or every n minutes – a map line then gets its stops
     as calls), delete.  The selected line's stops are drawn joined over the picture.
   - *Not built:* ~~the line drawn along its roads (the outline joins its stops straight)~~ (built in 2.6.0, lane n:
-    5.11); a stop of a line by a road
-    where no bus stop is (the stop is made first); ~~separate headways per day type~~ (2.6.0, lane n: the line's
+    5.11); ~~a stop of a line by a road
+    where no bus stop is (the stop is made first)~~ (2.6.0, lane n: a stop of a new line – or one put into a line –
+    tapped where no bus stop is is made there with it: a bus stop named after the street, with what stops have
+    (`BusLinesUiHost::newStop` → `RailEditor::addStop`), a step of its own before the line's; `editor_lines26_test`); ~~separate headways per day type~~ (2.6.0, lane n: the line's
     sheet has "Days" – every day / Monday to Friday / Saturday / Sundays and holidays –, the timetable rows show and
     change that day type's entry of `tt`, `BusLineEditor::setHeadway(line, every, day)`; `editor_lines26_test`); the bake of `busline` (fs_bake
     still leaves it in the rest: it would need the map build's road numbers of the patched network).
@@ -3264,7 +3266,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
   `zigzag_rule26_test`.
 
 <!-- audit:begin -->
-488 rows, 2 open.
+489 rows, 2 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3657,6 +3659,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | buslines.cpp | ed-bus-every / ed-bus-first / ed-bus-last (new line) | add busline {tt} | patch/busedit.cpp:371-390 (bus timetable) via game_busedit.cpp:busEditFrame / busEditTimetable | game_busedit.cpp:busEditTimetable | by design: overlay by design, bake.cpp:73 | – |
 | buslines.cpp | ed-bus-back (new line: and back) | a second add busline, calls reversed | as the line | as the line | by design: overlay by design | – |
 | buslines.cpp | ed-bus-new (stops tapped, undo, ed-bus-finish, ed-bus-cancel) | add busline {ref,colour,calls,tt} | game_busedit.cpp:busEditFrame (the lines built anew; world/buslines.cpp) | game_busedit.cpp:busEditRead (patch/busedit.cpp) | by design: overlay by design, bake.cpp:73 | – |
+| buslines.cpp | ed-bus-new / ed-bus-addCall: a stop tapped where no bus stop is (made with the line) | add stop {name,kind: bus,poles} (a step of its own), then the line's add / set busline.calls | game_editor.cpp:BusLinesUiHost::newStop -&gt; rail.cpp:RailEditor::addStop -&gt; patch/transit.cpp (stops) -&gt; game_busedit.cpp:prepare (the buses' stops) – editor_lines26_test | game_railedit.cpp / game_busedit.cpp (read at start) | bake.cpp: stops as transit (BAKE.md); busline by design: overlay | – |
 | buslines.cpp | ed-bus-line (data-line: a line near here) | view | the editor's screen | the editor's screen | n/a | – |
 | buslines.cpp | busline selected: its outline (the line along the roads it drives, its stops as pins) | view | buslines.cpp:busLineOutline (the ways' centre lines) &gt; shell.cpp (drawn over the picture); editor_lines26_test.cpp | the editor's screen | n/a | – |
 | buslines.cpp | busline: ed-bus-refIn | set busline.ref | patch/busedit.cpp:92 -&gt; world/buslines.cpp, boards | game_busedit.cpp:busEditRead | by design: overlay by design | – |

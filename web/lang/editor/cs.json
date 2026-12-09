@@ -1549,6 +1549,7 @@
   "ed.n26.bus.sat": "Sobota",
   "ed.n26.bus.sun": "Neděle a svátky",
   "ed.n26.bus.differ": "Dny mají vlastní jízdní řády – vyber den, abys ho viděl a mohl změnit.",
+  "ed.n26.bus.stopMade": "Nebyla tu zastávka – byla vytvořena a je zastávkou linky.",
   "ed.n26.rb.remove": "Odstranit kruhový objezd",
   "ed.n26.rb.removeHint": "Opět jedna křižovatka uprostřed okruhu; přicházející silnice končí tam.",
   "ed.n26.rb.no.none": "Tato křižovatka neleží na okruhu kruhového objezdu.",

@@ -1549,6 +1549,7 @@
   "ed.n26.bus.sat": "Szombat",
   "ed.n26.bus.sun": "Vasárnap és ünnepnap",
   "ed.n26.bus.differ": "A napoknak saját menetrendjük van – válassz egy napot a megtekintéséhez és módosításához.",
+  "ed.n26.bus.stopMade": "Itt nem volt buszmegálló – létrejött egy, és a vonal megállója.",
   "ed.n26.rb.remove": "Körforgalom eltávolítása",
   "ed.n26.rb.removeHint": "Újra egy kereszteződés a gyűrű közepén; a beérkező utak ott végződnek.",
   "ed.n26.rb.no.none": "Ez a kereszteződés nincs körforgalom gyűrűjén.",
