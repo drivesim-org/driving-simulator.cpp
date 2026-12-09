@@ -1513,6 +1513,9 @@ bool keepBuilding(Editor& ed) {
   m.set("roof", Json(meas.roof));
   m.set("dir", Json());
   m.set("ov", Json());
+  // (and what covers its roof: another form may have given it tiles)
+  m.set("rs", meas.rs < 0 ? Json() : Json(meas.rs));
+  m.set("rc", meas.rc.empty() ? Json() : Json(meas.rc));
   m.set("keep", Json(1));
   // (changeBuilding asks whether it can be kept: the selected one must be known as the map's)
   if (!keptWallsOf(*s->tile, static_cast<size_t>(s->ring), meas, [&](double x, double z) { return tileGroundAt(*s->tile, x, z); })) return false;
