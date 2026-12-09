@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Rreshti i dytë",
   "ed.c26.add.titleAdd": "Shto titullin",
   "ed.c26.add.driveHere": "Atje ku shikon kamera",
+  "ed.c26.ride.needTimes": "Ende pa udhëtime: jepini linjës një orar më lart për ta udhëtuar.",
   "ed.p26.step.place": "Pozicioni u ndryshua",
   "ed.p26.step.together": "U ndryshuan së bashku: {what}",
   "ed.p26.step.group": "Grupi u krijua: {what}",

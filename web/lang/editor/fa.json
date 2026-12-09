@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "سطر دوم",
   "ed.c26.add.titleAdd": "افزودن عنوان",
   "ed.c26.add.driveHere": "به جایی که دوربین نگاه می‌کند",
+  "ed.c26.ride.needTimes": "هنوز سفری نیست: برای سوار شدن، بالا به خط یک جدول زمانی بدهید.",
   "ed.p26.step.place": "جایگاه تغییر کرد",
   "ed.p26.step.together": "با هم تغییر کردند: {what}",
   "ed.p26.step.group": "گروه ساخته شد: {what}",

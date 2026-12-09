@@ -3179,8 +3179,12 @@ the last stop, "Way back" (the course that begins where this one ends), "Ride ag
 camera stays at the end of the line instead of falling back to wherever the timetable has something.  Ending the
 ride puts the world's clock back.  A scene's camera can ride a line too.  The corner map follows the vehicle ridden
 and draws the line's course in its colour with the trip's stops, the next one larger and yellow
-(`HudState::rideCourse`, `patternStopSpots`).  Not built: the ride of a line just drawn in the panel "Rails, stops and lines" – a ride follows
-a trip of the timetable, which a line drawn a minute ago does not have.
+(`HudState::rideCourse`, `patternStopSpots`).  **From the editor:** the sheet of a line in "Rails, stops and
+lines" (a tram's or a bus's, the map's or one just drawn) has **Ride this line** – the editor is left, the line's
+longest course with trips is ridden from its first stop (a line drawn or changed gets its trips from its headway
+timetable, `patch::addBusHeadways` / the rails' timetable, read again after each step), and when the ride ends the
+editor opens again where it was (`C26::rideFromEditor`).  A line without trips says why the button cannot be pressed
+(`ed.c26.ride.needTimes`: give it a timetable).
 
 ### 5.9 The UI toolkit
 

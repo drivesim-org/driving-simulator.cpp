@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "2行目",
   "ed.c26.add.titleAdd": "タイトルを追加",
   "ed.c26.add.driveHere": "カメラが見ている場所へ",
+  "ed.c26.ride.needTimes": "まだ便がありません：乗るには上で路線に時刻表を設定してください。",
   "ed.p26.step.place": "位置を変更しました",
   "ed.p26.step.together": "まとめて変更: {what}",
   "ed.p26.step.group": "グループを作成: {what}",

@@ -19,6 +19,7 @@
 #include "input/input.h"
 #include "platform/dom.h"
 #include "ui/hud.h"
+#include "render/tiles.h"
 #include "ui/transitmap.h"
 
 namespace fs {
@@ -60,6 +61,15 @@ void finishRide(Game& game) {
   if (r->clockWasReal && !gameClock.real()) {
     gameClock.reset();
     game.clockJumped();
+  }
+  // (ridden from a line's sheet in the editor: back into the editor where it was)
+  if (game.c26->rideFromEditor) {
+    game.c26->rideFromEditor = false;
+    if (game.state == "drive" && game.canEdit()) {
+      const std::array<double, 2> at = game.c26->rideEditorAt;
+      const double gy = game.app.tiles->heightAt(at[0], at[1]);
+      game.enterEditor(at[0], std::isnan(gy) ? game.mpos[1] : gy, at[1]);
+    }
   }
 }
 

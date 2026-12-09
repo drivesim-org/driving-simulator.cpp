@@ -8,16 +8,23 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 
 #include "editor/editor.h"
+#include "editor/tools/busline.h"
+#include "editor/tools/rail.h"
 #include "editor/tools/scene.h"
 #include "editor/tools/views.h"
 #include "game/c26.h"
 #include "game/clock.h"
 #include "game/game.h"
+#include "game/lineride.h"
+#include "game/railedit.h"
 #include "game/routeextra.h"
 #include "game/routepresets.h"
 #include "i18n/index.h"
+#include "patch/busedit.h"
+#include "patch/transit.h"
 #include "platform/movie.h"
 #include "platform/plat.h"
 #include "platform/pngwrite.h"
@@ -37,6 +44,35 @@ namespace {
 double hourOfWorld() {
   const DateFields f = plat::localFields(gameNow());
   return f.hours + f.minutes / 60.0 + f.seconds / 3600.0;
+}
+
+}  // namespace
+
+namespace {
+
+/** The ride of a line just drawn or changed in the editor (its sheet's "Ride this line"): its longest course with trips, from the first stop (none: the line has no trips). */
+std::optional<LineRideRequest> editedLineRide(Game& game, const TransitKind& kind, const std::string& ref) {
+  TransitSource* src = game.transitData();
+  const Timetable* tt = src ? src->timetable() : nullptr;
+  if (!src || !tt || ref.empty()) return std::nullopt;
+  // (the line as the list of lines has it – both directions; its longest course with trips, from its first stop)
+  for (const LineListEntry& e : lineList(*src, [](const TransitKind& k, int, const std::string& r, const std::string& own) { return lineColour(k, r, own.empty() ? std::vector<std::string>{} : std::vector<std::string>{own}); })) {
+    if (e.kind != kind || e.ref != ref) continue;
+    const std::vector<const TimetablePattern*> ps = ridePatterns(*tt, e.kind, e.variants);
+    if (ps.empty()) continue;
+    const int line = rideLineOf(*tt, e.kind, e.variants, ps[0]);
+    if (line < 0) continue;
+    LineRideRequest r;
+    r.kind = e.kind;
+    r.line = line;
+    r.ref = e.ref;
+    r.colour = e.colour;
+    r.pattern = ps[0];
+    r.from = 0;
+    r.view = "passenger";
+    return r;
+  }
+  return std::nullopt;
 }
 
 }  // namespace
@@ -134,6 +170,56 @@ void Game::editorLaneC(ed::ShellHost& shell) {
       if (!ok) hud->message(why);
     };
     lc.scenes = std::make_shared<ed::SceneUi>(std::move(sh));
+  }
+  // a line's sheet in "Rails, stops and lines" (a tram's, a bus's): "Ride this line" – the edited line checked end to end
+  {
+    const auto rideButton = [this](const dom::El& into, const TransitKind& kind, const std::string& ref) {
+      std::optional<LineRideRequest> req = editedLineRide(*this, kind, ref);
+      const dom::El box = dom::el("div", "ed-c26-ride");
+      const dom::El b = ed::iconButton("ed-wide ed-c26-ride-go", "play", tr("cam.ride.go", settings.lang), "", [this, kind, ref] {
+        const std::optional<LineRideRequest> r = editedLineRide(*this, kind, ref);
+        if (!r || !editorShell) return;
+        const std::array<double, 2> at = editorShell->focus();
+        leaveEditor("");
+        C26& c = laneC();
+        if (rideLine(*r)) {
+          c.rideFromEditor = true;
+          c.rideEditorAt = at;
+          return;
+        }
+        // (it could not begin: back where it was asked)
+        const double gy = app.tiles->heightAt(at[0], at[1]);
+        if (state == "drive" && canEdit()) enterEditor(at[0], std::isnan(gy) ? mpos[1] : gy, at[1]);
+        if (editorShell) editorShell->say(tr("cam.ride.none", settings.lang));
+      });
+      b.disabled(!req);
+      box.append(b);
+      box.append(dom::el("small", "ed-muted", req ? tr("cam.ride.hint", settings.lang) : ed::text("ed.c26.ride.needTimes", settings.lang, {})));
+      into.append(box);
+    };
+    auto& insp = shell.inspectors;
+    if (const auto tram = insp.find("line"); tram != insp.end()) {
+      const auto before = tram->second;
+      tram->second = [this, before, rideButton](const dom::El& into, const ed::Thing& thing) {
+        before(into, thing);
+        ed::RailEditor* re = railEditor(*this);
+        if (!re) return;
+        const patch::TransitResult& r = re->now();
+        const int line = patch::findLine(r, thing.ref);
+        if (line >= 0 && r.lines && line < static_cast<int>(r.lines->lines.size())) rideButton(into, "tram", r.lines->lines[static_cast<size_t>(line)].ref);
+      };
+    }
+    if (const auto bus = insp.find("busline"); bus != insp.end()) {
+      const auto before = bus->second;
+      bus->second = [this, before, rideButton](const dom::El& into, const ed::Thing& thing) {
+        before(into, thing);
+        ed::BusLineEditor* be = busEditor(*this);
+        if (!be) return;
+        const patch::BusResult& r = be->now();
+        const int line = patch::findBusLine(r, thing.ref);
+        if (line >= 0 && r.lines && line < static_cast<int>(r.lines->lines.size())) rideButton(into, "bus", r.lines->lines[static_cast<size_t>(line)].ref);
+      };
+    }
   }
   shell.more.push_back(ed::ShellMore{"camera", "ed.c26.views.title", [this] { editorShell->openPanel("views"); }});
   shell.more.push_back(ed::ShellMore{"movie", "ed.c26.scene.title", [this] { editorShell->openPanel("scenes"); }});

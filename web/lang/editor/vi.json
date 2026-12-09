@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Dòng thứ hai",
   "ed.c26.add.titleAdd": "Thêm tiêu đề",
   "ed.c26.add.driveHere": "Đến nơi máy quay đang nhìn",
+  "ed.c26.ride.needTimes": "Chưa có chuyến nào: hãy đặt lịch chạy cho tuyến ở trên để đi theo tuyến.",
   "ed.p26.step.place": "Đã đổi vị trí",
   "ed.p26.step.together": "Đã đổi cùng nhau: {what}",
   "ed.p26.step.group": "Đã tạo nhóm: {what}",

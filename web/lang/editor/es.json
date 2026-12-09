@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Segunda línea",
   "ed.c26.add.titleAdd": "Añadir el título",
   "ed.c26.add.driveHere": "Adonde mira la cámara",
+  "ed.c26.ride.needTimes": "Aún no hay viajes: dale a la línea un horario arriba para viajar en ella.",
   "ed.p26.step.place": "Posición cambiada",
   "ed.p26.step.together": "Cambiados juntos: {what}",
   "ed.p26.step.group": "Grupo creado: {what}",

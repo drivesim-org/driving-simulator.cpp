@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "دوسری سطر",
   "ed.c26.add.titleAdd": "عنوان شامل کریں",
   "ed.c26.add.driveHere": "جہاں کیمرا دیکھ رہا ہے وہاں تک",
+  "ed.c26.ride.needTimes": "ابھی کوئی سفر نہیں: اس لائن پر سواری کے لیے اوپر اسے ایک ٹائم ٹیبل دیں۔",
   "ed.p26.step.place": "جگہ بدل دی گئی",
   "ed.p26.step.together": "ایک ساتھ بدلا گیا: {what}",
   "ed.p26.step.group": "گروپ بنایا گیا: {what}",

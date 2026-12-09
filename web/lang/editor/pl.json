@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Drugi wiersz",
   "ed.c26.add.titleAdd": "Dodaj tytuł",
   "ed.c26.add.driveHere": "Tam, gdzie patrzy kamera",
+  "ed.c26.ride.needTimes": "Brak jeszcze kursów: nadaj linii rozkład jazdy powyżej, aby nią pojechać.",
   "ed.p26.step.place": "Zmieniono położenie",
   "ed.p26.step.together": "Zmieniono razem: {what}",
   "ed.p26.step.group": "Utworzono grupę: {what}",

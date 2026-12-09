@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Tweede regel",
   "ed.c26.add.titleAdd": "Titel toevoegen",
   "ed.c26.add.driveHere": "Naar waar de camera kijkt",
+  "ed.c26.ride.needTimes": "Nog geen ritten: geef de lijn hierboven een dienstregeling om ermee mee te rijden.",
   "ed.p26.step.place": "Positie gewijzigd",
   "ed.p26.step.together": "Samen gewijzigd: {what}",
   "ed.p26.step.group": "Groep gemaakt: {what}",

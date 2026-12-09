@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Második sor",
   "ed.c26.add.titleAdd": "A cím hozzáadása",
   "ed.c26.add.driveHere": "Oda, ahová a kamera néz",
+  "ed.c26.ride.needTimes": "Még nincsenek járatok: adj fent menetrendet a vonalnak, hogy utazhass rajta.",
   "ed.p26.step.place": "Helyzet módosítva",
   "ed.p26.step.together": "Együtt módosítva: {what}",
   "ed.p26.step.group": "Csoport létrehozva: {what}",

@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Al doilea rând",
   "ed.c26.add.titleAdd": "Adaugă titlul",
   "ed.c26.add.driveHere": "Acolo unde privește camera",
+  "ed.c26.ride.needTimes": "Încă nu sunt curse: dați liniei un orar mai sus ca să mergeți cu ea.",
   "ed.p26.step.place": "Poziție schimbată",
   "ed.p26.step.together": "Schimbate împreună: {what}",
   "ed.p26.step.group": "Grup creat: {what}",

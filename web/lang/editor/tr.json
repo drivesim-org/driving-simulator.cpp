@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "İkinci satır",
   "ed.c26.add.titleAdd": "Başlığı ekle",
   "ed.c26.add.driveHere": "Kameranın baktığı yere",
+  "ed.c26.ride.needTimes": "Henüz sefer yok: hatta binmek için yukarıdan ona bir sefer tarifesi verin.",
   "ed.p26.step.place": "Konum değişti",
   "ed.p26.step.together": "Birlikte değiştirildi: {what}",
   "ed.p26.step.group": "Grup oluşturuldu: {what}",

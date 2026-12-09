@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Zweite Zeile",
   "ed.c26.add.titleAdd": "Titel hinzufügen",
   "ed.c26.add.driveHere": "Dorthin, wohin die Kamera blickt",
+  "ed.c26.ride.needTimes": "Noch keine Fahrten: Gib der Linie oben einen Fahrplan, um mit ihr zu fahren.",
   "ed.p26.step.place": "Position geändert",
   "ed.p26.step.together": "Gemeinsam geändert: {what}",
   "ed.p26.step.group": "Gruppe gebildet: {what}",

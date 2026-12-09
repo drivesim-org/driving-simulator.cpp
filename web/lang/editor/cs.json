@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Druhý řádek",
   "ed.c26.add.titleAdd": "Přidat titulek",
   "ed.c26.add.driveHere": "Tam, kam se dívá kamera",
+  "ed.c26.ride.needTimes": "Zatím žádné spoje: dejte lince nahoře jízdní řád, abyste se jí mohli svézt.",
   "ed.p26.step.place": "Poloha změněna",
   "ed.p26.step.together": "Změněno společně: {what}",
   "ed.p26.step.group": "Skupina vytvořena: {what}",

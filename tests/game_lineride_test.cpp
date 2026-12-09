@@ -21,12 +21,16 @@
 #include <string>
 #include <vector>
 
+#include "editor/editor.h"
+#include "editor/tools/rail.h"
 #include "game/c26.h"
 #include "game/clock.h"
 #include "game/game.h"
 #include "game/lineride.h"
+#include "game/railedit.h"
 #include "game/spectate.h"
 #include "game/transitsource.h"
+#include "patch/transit.h"
 #include "platform/dom.h"
 #include "platform/glhost.h"
 #include "platform/native/native.h"
@@ -34,6 +38,7 @@
 #include "sim/rail.h"
 #include "sim/timetable.h"
 #include "ui/bigmap.h"
+#include "ui/editor/shell.h"
 #include "ui/transitmap.h"
 
 using namespace fs;
@@ -260,6 +265,45 @@ int main() {
   for (int i = 0; i < 5; i++) picture();
   CHECK(!game.c26->ride && !game.watcher && !game.ui.querySelector(".c26-ride") && gameClock.real() && gameClock.rate() == 1, "the ride is not over");
   CHECK(game.state == "drive" && game.cameraMode == wasView && std::hypot(game.mpos[0] - carX, game.mpos[2] - carZ) < 3, "the player's vehicle is not where it was (%.1f m off)", std::hypot(game.mpos[0] - carX, game.mpos[2] - carZ));
+
+  // ---- from the editor: the line's sheet in "Rails, stops and lines" – its timetable changed, then "Ride this line"
+  {
+    std::printf("- the editor: a line's sheet, its timetable changed, ridden\n");
+    game.enterEditor(game.mpos[0], game.mpos[1], game.mpos[2]);
+    for (int i = 0; i < 20; i++) picture();
+    CHECK(game.state == "edit" && game.editor && game.editorShell, "the editor is open (%s)", game.state.c_str());
+    ed::RailEditor* re = game.state == "edit" ? railEditor(game) : nullptr;
+    CHECK(re != nullptr, "the editor's rails, stops and lines");
+    if (!re || !game.editorShell) return 1;
+    ed::Shell& shell = *game.editorShell;
+    CHECK(re->setHeadway(chosen->index, patch::Headway{5 * 3600, 23 * 3600, 7}), "the line's timetable: every 7 minutes");
+    game.editor->selected = re->lineThing(chosen->index);
+    // (the timetables are read again with the change)
+    dom::El go;
+    for (int i = 0; i < 15 * 60; i++) {
+      picture();
+      shell.refresh();
+      go = shell.inspector.querySelector(".ed-c26-ride-go");
+      if (go && !go.disabled()) break;
+    }
+    CHECK(go && !go.disabled(), "the line's sheet offers \"Ride this line\" (%s)", go ? "disabled" : "missing");
+    if (!go || go.disabled()) return 1;
+    go.click();
+    for (int i = 0; i < 5; i++) picture();
+    CHECK(game.state == "drive" && game.c26->ride && game.watcher && game.c26->rideFromEditor && game.c26->ride->leg.from == 0,
+          "the ride from the editor does not begin (%s)", game.state.c_str());
+    if (game.c26->ride) {
+      const TimetablePattern* p = game.c26->ride->leg.pattern;
+      CHECK(p && p->stops.size() >= 2 && game.c26->ride->req.kind == "tram" && game.c26->ride->req.ref == chosen->ref, "the line ridden: %s", game.c26->ride->req.ref.c_str());
+      // (every 7 minutes now: the next trip leaves the first stop within them)
+      const std::optional<RideLeg> next = planRide(*game.transitData()->timetable(), game.c26->ride->req, gameNow());
+      CHECK(next.has_value(), "the edited line has trips to ride");
+    }
+    // the ride ended: back in the editor where it was asked
+    game.endLineRide();
+    for (int i = 0; i < 10; i++) picture();
+    CHECK(!game.c26->ride && !game.c26->rideFromEditor && game.state == "edit", "back in the editor after the ride (%s)", game.state.c_str());
+  }
 
   if (failures) {
     std::printf("%d failed\n", failures);

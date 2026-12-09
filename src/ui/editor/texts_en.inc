@@ -1637,6 +1637,7 @@
 {"ed.c26.add.titleSub", "Second line"},
 {"ed.c26.add.titleAdd", "Add the title"},
 {"ed.c26.add.driveHere", "To where the camera looks"},
+{"ed.c26.ride.needTimes", "No trips yet: give the line a timetable above to ride it."},
 {"ed.p26.step.place", "Position changed"},
 {"ed.p26.step.together", "Changed together: {what}"},
 {"ed.p26.step.group", "Group made: {what}"},

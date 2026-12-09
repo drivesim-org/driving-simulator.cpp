@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Drugi redak",
   "ed.c26.add.titleAdd": "Dodaj naslov",
   "ed.c26.add.driveHere": "Onamo kamo gleda kamera",
+  "ed.c26.ride.needTimes": "Još nema vožnji: dajte liniji vozni red gore da biste se njome vozili.",
   "ed.p26.step.place": "Položaj promijenjen",
   "ed.p26.step.together": "Promijenjeno zajedno: {what}",
   "ed.p26.step.group": "Grupa stvorena: {what}",

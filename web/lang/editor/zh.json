@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "第二行",
   "ed.c26.add.titleAdd": "添加标题",
   "ed.c26.add.driveHere": "前往摄像机所看的地方",
+  "ed.c26.ride.needTimes": "还没有班次：请先在上方为线路设定时刻表，再乘坐它。",
   "ed.p26.step.place": "位置已更改",
   "ed.p26.step.together": "已一起更改：{what}",
   "ed.p26.step.group": "已建立组：{what}",

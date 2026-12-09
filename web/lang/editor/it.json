@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Seconda riga",
   "ed.c26.add.titleAdd": "Aggiungi il titolo",
   "ed.c26.add.driveHere": "Dove guarda la telecamera",
+  "ed.c26.ride.needTimes": "Ancora nessuna corsa: dai alla linea un orario qui sopra per percorrerla.",
   "ed.p26.step.place": "Posizione cambiata",
   "ed.p26.step.together": "Cambiati insieme: {what}",
   "ed.p26.step.group": "Gruppo creato: {what}",

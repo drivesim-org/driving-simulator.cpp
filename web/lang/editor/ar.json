@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "السطر الثاني",
   "ed.c26.add.titleAdd": "إضافة العنوان",
   "ed.c26.add.driveHere": "إلى حيث تنظر الكاميرا",
+  "ed.c26.ride.needTimes": "لا رحلات بعد: أعطِ الخط جدولًا زمنيًا في الأعلى لتركبه.",
   "ed.p26.step.place": "تم تغيير الموضع",
   "ed.p26.step.together": "تم تغييرها معًا: {what}",
   "ed.p26.step.group": "تم إنشاء مجموعة: {what}",

@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -73,6 +74,9 @@ struct Game::C26 {
   dom::El sceneBar;
   /** asked by the editor: back into it when the scene is over */
   bool sceneFromEditor = false;
+  /** a line ridden from its sheet in the editor ("Rails, stops and lines"): back into the editor, at that line, when the ride is over */
+  bool rideFromEditor = false;
+  std::array<double, 2> rideEditorAt{0, 0};
   /** startPreset has the autopilot drive (a scene's "drive") */
   bool presetByItself = false;
   /** what the scene's end is told to (the tool, the tests) */

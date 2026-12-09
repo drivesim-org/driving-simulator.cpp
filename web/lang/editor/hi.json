@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "दूसरी पंक्ति",
   "ed.c26.add.titleAdd": "शीर्षक जोड़ें",
   "ed.c26.add.driveHere": "जहाँ कैमरा देख रहा है वहाँ तक",
+  "ed.c26.ride.needTimes": "अभी कोई यात्रा नहीं: इस लाइन पर सवारी के लिए ऊपर इसे एक समय-सारणी दें।",
   "ed.p26.step.place": "स्थिति बदली गई",
   "ed.p26.step.together": "एक साथ बदला गया: {what}",
   "ed.p26.step.group": "समूह बनाया गया: {what}",

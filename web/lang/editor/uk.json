@@ -1637,6 +1637,7 @@
   "ed.c26.add.titleSub": "Другий рядок",
   "ed.c26.add.titleAdd": "Додати титр",
   "ed.c26.add.driveHere": "Туди, куди дивиться камера",
+  "ed.c26.ride.needTimes": "Рейсів ще немає: задайте лінії розклад вище, щоб проїхати нею.",
   "ed.p26.step.place": "Положення змінено",
   "ed.p26.step.together": "Змінено разом: {what}",
   "ed.p26.step.group": "Групу створено: {what}",
