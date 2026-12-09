@@ -161,6 +161,16 @@ game reads the part over the empty tiles.
 tools/t.sh fs_bake --new-map fahrsim-map-Testland.fspatch.json --map /srv/site/map
 ```
 
+## 2.6.0, lane n: what follows a road's record is baked
+
+The bake's world sets the hooks the game sets (`BakeWorld::open`): the cars of a parking strip patches changed (lane
+s's `stripCars`) and the lamps and trees along the roads they changed (`streetThings`) are in the tiles' lists as the
+game makes them, and so in the tiles written. The structures made anew that stand on a road – a median's hedge, a
+build-out's shrub and beacon – are in the `struct` mesh written (the overlay, as the bridges'); the hedge's line goes
+into `collSeg`, the line of a hedge that is gone or made anew out of it (`bakedTile`'s `roads`). Left: the walls of
+bridges' parapets and tunnels made anew are still not written into `collSeg` (the game collides with them from the
+overlay only while the patch is applied – a baked bridge made by a patch has its picture, not its parapets' walls).
+
 ## Not yet
 
 Parts for a region's entry in map-assets' `index.json` (the port reads regions' tiles by byte range out

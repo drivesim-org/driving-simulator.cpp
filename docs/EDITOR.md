@@ -357,7 +357,7 @@ optional `"id"` (unique in the patch, needed to be referred to), `"note"`, `"src
 | `del` | the thing is gone (and what hangs on it: a road's crossings, a stop's poles unless `keep`) | `{"op":"del","t":{sign}}` |
 | `hide` | editor state only ("delete for now"): not applied by games, kept so that a session can be resumed | `{"op":"hide","t":{building}}` |
 | `split`, `join` | cut an edge at a station into two (a new node), or make two edges at a plain joint one | `{"op":"split","t":{edge},"s":64.2,"id":"18"}` |
-| `weld`, `unweld` | make two nodes one junction / detach an arm into a node of its own | |
+| `weld`, `unweld` | make two nodes one junction / detach an arm into a node of its own (`unweld`: named, not applied by 2.x – reported as such, 5.11) | |
 | `area` | a polygon (or a list of tile cells) with a rule, applied to whatever lies in it – now and after a rebuild | `{"op":"area","id":"20","p":[[x,z],…],"rule":{"zone":30}}` |
 | `raster` | cells of a tile's height raster: the change of a rectangle of its grid in centimetres, `CODING_GRID`, base64 in `d` – in the container the section `hgt:<tile>:<n>` named by `in` (as built R5: 5.8; the cover is changed by `area` rules, S7) | `{"op":"raster","t":{"k":"tile","tile":"343_400"},"k":"hgt","v":{"i":12,"j":40,"w":9,"h":7,"d":"…"}}` |
 | `rule` | a world-wide or map-wide parameter (built in N7: 5.8 "World-wide rules") | `{"op":"rule","id":"4","k":"gen.verge","v":0.6,"in":{"urban":1}}` |
@@ -2521,8 +2521,9 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     terrain of a loaded tile more than 10 cm above a road's carriageway or pavement (sampled every 2.5 m at five
     places across; not bridges, tunnels) – with the sure fix `sinkGround` (all the roads of a "fix all" in one step).
     A tile's fingerprint includes its heights.  On the real map: Altenritter Straße at (951, −651).
-  - *Not yet:* the far view (`far.bin`) keeps the map's terrain until a bake; buildings (baked meshes) do not follow
-    a change of the ground under them; roads' own baked meshes are not conformed when a road is kept on a slope that
+  - *Not yet:* ~~the far view (`far.bin`) keeps the map's terrain until a bake~~ (2.6.0, lane n: it follows – 5.11);
+    buildings (baked meshes) do not follow a change of the ground under them (2.6.0, lane n: a new change leaves the
+    ground under a house alone – houses keep their ground, 5.11; following needs tile format v3); roads' own baked meshes are not conformed when a road is kept on a slope that
     a ramp crosses (they keep their surface, the terrain blends to them); a brush preview of the forms (a mountain is
     made at the tap, undo takes it back); `observed-terrain.json` (N6).
 - **Rails, stops, lines.** Track tool = the line tool on `rail` (kind tram/light/train, overhead wire); "one track ↔
@@ -2644,7 +2645,8 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     (each taken out – the line re-routed; not below two), **"Put a stop into the line"** (a tap at the stop: put
     where the whole way is shortest), its timetable (the map's, or every n minutes – a map line then gets its stops
     as calls), delete.  The selected line's stops are drawn joined over the picture.
-  - *Not built:* the line drawn along its roads (the outline joins its stops straight); a stop of a line by a road
+  - *Not built:* ~~the line drawn along its roads (the outline joins its stops straight)~~ (built in 2.6.0, lane n:
+    5.11); a stop of a line by a road
     where no bus stop is (the stop is made first); separate headways per day type; the bake of `busline` (fs_bake
     still leaves it in the rest: it would need the map build's road numbers of the patched network).
 - **Parking.** Draw a field (polygon) → bays filled by size and angle, or draw single bays; kind **car / bus /
@@ -2684,8 +2686,8 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   **drawn**: `editor_parking_drawn_test` (the instances of the meshes "parkedCars" and the corners of the overlay
   "pmark" on sloping ground), `game_parking_drawn_test` (real map: the same, and the picture's pixels with and
   without lines and cars, PNGs in the job's artifact).
-  Not built: a strip's painted bays (`pm` has no control – the audit's row, lane n); the share of cars of a strip
-  (`pq`) as a control; the player told off for parking in a disabled bay; a car of the area moved by itself; bays along a road
+  Not built: ~~a strip's painted bays (`pm` has no control – the audit's row, lane n); the share of cars of a strip
+  (`pq`) as a control~~ (built in 2.6.0, lane n: 5.11 – "Marked with lines", "Cars parked", "A tree every"); the player told off for parking in a disabled bay; a car of the area moved by itself; bays along a road
   as things (the cross-section's strip is that). **Placed cars**: `＋ Car` → model, colour, plate, place, yaw; "for good" – a `car` thing
   that every game draws there (collidable; optionally enterable where the game allows getting into parked cars).
 - **Petrol prices.** Select a station: per fuel "live (Tankerkönig)" / "typical" / a fixed price, or an offset
@@ -3035,8 +3037,57 @@ stay when 2.6.0 is released.
 - How the first list was made (2026-12-09): every panel file read, each control followed to the operation it writes
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
+*As built (2.6.0, lane n) – the rows of roads, stops and terrain closed.* What a road's record says stands along it
+is made from the record wherever the game makes a tile's lists or a road's picture – live, at the next start and in
+the bake (the bake draws the world with the same code: `BakeWorld::open` sets the same hooks):
+
+- **Things of the tiles' lists follow the road** (`editor/tools/streetthings.h`, asked by `PatchSet::applyLists`
+  through `PatchSet::streetThings`; the tiles along a road whose lamps or trees changed are listed anew –
+  `StreetWatch`, as lane s's `StripWatch`):
+  - *"Street lighting"* (an edge's `f&16`, an area's rule `lit`): the road's record of the map is kept
+    (`PatchSet::streetBase`); a street lit no more loses the map's lamps along it, a road lit now gets lamps where
+    the map's build would put them (`lampPlaces`, at the world rule's spacing where there is one) – also out of town:
+    whoever says "lit" means lamps. Not on bridges and in tunnels (a tunnel has its own lamps).
+  - *Trees in a verge* (`xl.vt`): a young tree every 10 m in the verge's middle (`gen::vergeTreesOf`,
+    tools/mapgen/roadside.ts); *trees in the median* (`md` bit 8, `gen::medianOf`); a *build-out's tree*; the trees of
+    the *tree bulbs* of a parking strip (`xl.pt`, `gen::treeBulbsOf`). The map's own trees that stood there for the
+    road as its files have it go (by where they stand: on a build-out's bed, in the strip, the verge, the median), the
+    generators' for the road as it is now come (`ed` −1: not changed one by one – change the road).
+- **Structures made anew stand on the road** (`RoadRegen`): the medians' hedges and the build-outs' shrubs and beacons
+  were made by the generators into structures nobody drew – they are the tile's `struct` overlay now, beside the
+  bridges', and the hedge's line is in the walls (`roadWalls`). The tile's own of them are masked
+  (`furnitureMasked`: on the carriageway of a road made anew up to 2.5 m above it; in the median beside a carriageway
+  that has or had a hedge), and the tile's own wall of a hedge goes out of the collisions (`hedgeMasked`, game.cpp;
+  in the bake: out of `collSeg`, the new line in).
+- **A parking strip's sheet** has "Marked with lines" (`pm`: the bays' lines painted – request 1's "no parking lines"),
+  "Cars parked" (`pq`: as usual, or 0 … 100 % in steps of ten) and "A tree every" (`pt`: none, or every 10 … 80 m: a
+  kerbed bed with a tree in place of a bay – the bed is ground made anew, no car stands there).
+- **A stop's "Tactile paving" and "Lit"** are drawn (`render/stopmodels`: `tactilePaving`, `stopLamp`): white ribbed
+  slabs along the kerb, a post with a lamp behind those waiting – its glass grey by day, lit with a pool of light on
+  the ground from dusk (`stopLampsNight`, with the street lamps).
+- **Terrain.** The far view follows without a bake: the far points inside a tile whose heights patches change are
+  lifted by the change there (`game/farfollow.h`, `FarTerrain::setLift`; looked at twice a second, also while a patch
+  is being made) – as the bake works out far.bin.gz. **Houses keep their ground** (`RoadKeep::keepHouses`): a
+  building's walls are meshes of the tile that no change of heights moves, so a brush, a mountain, a ramp leave the
+  ground under a house and a metre round it alone and run out 6 m further – said in the panel. (Buildings *following*
+  the ground needs the triangles of a building known by its id: tile format v3, below.)
+- **Rules that only painted** (sub-lane of n; `src/sim`): `noBus` keeps the traffic's buses without a line off a road
+  (a line's buses keep their route); `noHgv` binds the lorries there are – the player's (the traffic has none); a bus
+  lane "also: taxis" is driven by the traffic's taxis (4 % of the town's cars: ivory, a roof sign) and by the player in
+  a taxi taken over, without a fault; cyclists ride a road's cycle lane or track; on a zigzag line no parked car
+  stands, and standing at that kerb for more than 6 s is the fault "Stopped on a zigzag line".
+- **A bus line's outline** runs along the roads it drives (`busLineOutline`: its ways' centre lines), its stops as
+  pins; a line with no way joins its stops as before.
+- **`unweld`** stays a verb the format names and this game does not apply: no control writes it, a patch that carries
+  it has the operation reported as unsupported ("this game cannot apply 'unweld' to 'node'") in the patch's report, and the bake
+  leaves it in the rest. (Detaching an arm into a junction of its own needs a new node's number minted by the
+  operation, as `split` has – not built in 2.6.0.)
+- Tests: `editor_street_things_test` (lamps, verge, median, build-out, strip; the strip's sheet through the DOM),
+  `stop_look26_test`, `terrain_far26_test`, `traffic_nouse26_test`, `taxi_buslane26_test`, `cyclists_lane26_test`,
+  `zigzag_rule26_test`.
+
 <!-- audit:begin -->
-462 rows, 13 open.
+462 rows, 12 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3467,7 +3518,7 @@ stay when 2.6.0 is released.
 | programme.cpp | ed-sig-night / ed-sig-from / ed-sig-to | set signal.nf / signal.nt | sim/signals.cpp:90-92 | apply.cpp:applyNetOps | bake.cpp:50 netKind | – |
 | programme.cpp | ed-sig-restore | set signal {phases,off,ped,out,nf,nt,ga,groups} back to the map's file | sim/signals.cpp | apply.cpp:applyNetOps | bake.cpp:50 netKind | – |
 | (data) | sign.b (plates on the back) | set sign.b | render/signs.cpp:625-633 | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (562-567) | – |
-| (data) | op unweld (no control writes it) | unweld node | open | open | by design: bake.cpp:58 leaves it in the rest patch | **lane n**: the format names the verb, no editor action writes it and the applier marks it unsupported (apply.cpp: "this game cannot apply") |
+| (data) | op unweld (no control writes it) | unweld node | by design: not applied – no control writes it; apply.cpp:PatchSet::index marks the operation unsupported with its reason (the report of the patch: patches.cpp) | by design: the same report | by design: bake.cpp:58 leaves it in the rest patch | – |
 | (data) | object.p (a free word of the map's own things: a bus stop's name) – no control | nothing (no editor action writes it; a copy carries it along) | by design: of the map's build only – tilefmt.h TileObject::p; the stops of the editor have their names in their own records (patch/transit.cpp) | by design: as live | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
 | (data) | object.dy (height above the ground) – record of 2.6, no control yet | set object.dy | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: the record has the member (tilefmt.h objectY); the renderer and the collider do not read it yet, no control writes it – lane p's next commit |
 | (data) | object.pitch / object.roll (tipped) – record of 2.6, no control yet | set object.pitch / roll | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record (tilefmt.h objectTipped); not drawn, not collided with, no control yet |

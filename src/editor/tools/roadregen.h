@@ -11,7 +11,8 @@
  * small: an editing session's roads), and kept, so that a tile that comes (again) gets its part.
  *
  * With them the street detail (worldgen/streetpaint.h: teeth of tables, build-outs, zigzags, road
- * texts, mouths over a pavement, cycle crossings) and the medians' ground (worldgen/median.h).  Not
+ * texts, mouths over a pavement, cycle crossings) and the medians' ground (worldgen/median.h); since 2.6 (lane n) what
+ * stands on them – a median's hedge, a build-out's shrub and beacon – is drawn and collided with too.  Not
  * made anew yet: traffic islands – what of them lies in a masked footprint is gone until that stage
  * of the mesher is in the game.  Of a bridge, the structures (deck sides, parapets, piers) are made
  * anew from the road as it is now, and the tiles' own masked within its footprint; the parapets'

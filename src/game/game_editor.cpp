@@ -29,6 +29,7 @@
 #include "editor/tools/parking.h"  // (2.6 lane s)
 #include "editor/tools/streetthings.h"  // (2.6 lane n)
 #include "game/farfollow.h"  // (2.6 lane n)
+#include "render/far.h"  // (2.6 lane n)
 #include "patch/assets.h"  // (lane G, B4)
 #include "game/clock.h"
 #include "game/editor_baked.h"

@@ -415,3 +415,13 @@ process – something of the App is not given back; run it in batches with `--fr
   model by an extrusion; `observed-buildings.json` has one wall colour and material per building and no walls of a
   model by their corners yet) – a house made anew is exported as before, without its walls' own materials; a garage
   door that opens is lane g's.
+
+## 2.6.0, lane n – roads, stops, terrain: the audit's rows (as built)
+- docs/EDITOR.md 5.11 "As built (2.6.0, lane n)": the lamps of a road made lit or dark, the trees of verges, medians,
+  build-outs and tree bulbs (the tiles' lists follow the roads' records – `editor/tools/streetthings`), a median's
+  hedge and a build-out's shrub and beacon drawn and collided with (`RoadRegen`), a parking strip's painted bays,
+  share of cars and tree bulbs as controls, a stop's tactile paving and lamp, the far view following terrain edits,
+  houses keeping their ground, a bus line drawn along its roads; in the rules: buses and `noBus`, taxis on a bus lane,
+  cyclists on cycle lanes and tracks, no stopping on zigzags.
+- Left: `unweld` (named by the format, reported as not applied); buildings following changed ground (needs tile
+  format v3's building ids); the traffic has no lorries, so `noHgv` binds the player's only.
