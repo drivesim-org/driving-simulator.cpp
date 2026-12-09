@@ -264,7 +264,7 @@
   "net.pq.merged": "Об'єднано ({n}): {file}",
   "net.pq.deleteAsk": "Видалити «{title}» із сервера?",
   "net.pq.deleted": "«{title}» видалено.",
-  "net.pq.decided": "«{title}»: {state}",
+  "net.pq.decided": "Рішення – «{title}»: {state}",
   "net.pq.noteLabel": "Примітка для гравця (необов'язково)",
   "net.pq.notePlaceholder": "Чому, або що змінити",
   "net.pq.appliedHint": "Лише коли офіційна карта вже містить цей патч: гравець тоді побачить, що свою копію можна видалити, а патч з'явиться в подяках.",

@@ -264,7 +264,7 @@
   "net.pq.merged": "已合并（{n}）：{file}",
   "net.pq.deleteAsk": "要从服务器删除“{title}”吗？",
   "net.pq.deleted": "“{title}”已删除。",
-  "net.pq.decided": "“{title}”：{state}",
+  "net.pq.decided": "决定：“{title}”：{state}",
   "net.pq.noteLabel": "给玩家的备注（可选）",
   "net.pq.notePlaceholder": "原因，或需要修改的地方",
   "net.pq.appliedHint": "仅当官方地图已包含此补丁时：玩家随后会看到可以删除自己的副本，补丁也会列入致谢名单。",

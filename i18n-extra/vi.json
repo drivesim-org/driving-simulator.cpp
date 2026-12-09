@@ -264,7 +264,7 @@
   "net.pq.merged": "Đã gộp ({n}): {file}",
   "net.pq.deleteAsk": "Xóa „{title}” khỏi máy chủ?",
   "net.pq.deleted": "Đã xóa „{title}”.",
-  "net.pq.decided": "„{title}”: {state}",
+  "net.pq.decided": "Quyết định – „{title}”: {state}",
   "net.pq.noteLabel": "Ghi chú cho người chơi (tùy chọn)",
   "net.pq.notePlaceholder": "Lý do, hoặc cần thay đổi gì",
   "net.pq.appliedHint": "Chỉ khi bản đồ chính thức đã có bản vá này: khi đó người chơi thấy có thể xóa bản sao của mình, và bản vá được nêu trong phần ghi công.",

@@ -264,7 +264,7 @@
   "net.pq.merged": "Обединени ({n}): {file}",
   "net.pq.deleteAsk": "Да се изтрие ли „{title}“ от сървъра?",
   "net.pq.deleted": "„{title}“ е изтрит.",
-  "net.pq.decided": "„{title}“: {state}",
+  "net.pq.decided": "Решение – „{title}“: {state}",
   "net.pq.noteLabel": "Бележка за играча (по желание)",
   "net.pq.notePlaceholder": "Защо, или какво да се промени",
   "net.pq.appliedHint": "Само когато официалната карта вече съдържа този пач: тогава играчът вижда, че копието му може да се махне, а пачът се споменава в благодарностите.",

@@ -2711,7 +2711,7 @@
 "net.pq.merged":"Unite ({n}): {file}",
 "net.pq.deleteAsk":"Eliminare «{title}» dal server?",
 "net.pq.deleted":"«{title}» è stata eliminata.",
-"net.pq.decided":"«{title}»: {state}",
+"net.pq.decided":"Decisione – «{title}»: {state}",
 "net.pq.noteLabel":"Una nota per il giocatore (facoltativa)",
 "net.pq.notePlaceholder":"Perché, o cosa cambiare",
 "net.pq.appliedHint":"Solo quando la mappa ufficiale contiene questa patch: il giocatore vede allora che può eliminare la sua copia, e la patch compare nei ringraziamenti.",

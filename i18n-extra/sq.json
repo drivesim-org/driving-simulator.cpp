@@ -264,7 +264,7 @@
   "net.pq.merged": "U bashkuan ({n}): {file}",
   "net.pq.deleteAsk": "Të fshihet „{title}” nga serveri?",
   "net.pq.deleted": "„{title}” u fshi.",
-  "net.pq.decided": "„{title}”: {state}",
+  "net.pq.decided": "Vendim – „{title}”: {state}",
   "net.pq.noteLabel": "Një shënim për lojtarin (sipas dëshirës)",
   "net.pq.notePlaceholder": "Pse, ose çfarë duhet ndryshuar",
   "net.pq.appliedHint": "Vetëm kur harta zyrtare e përmban këtë arnë: lojtari sheh atëherë se kopja e tij mund të hiqet, dhe arna përmendet te mirënjohjet.",

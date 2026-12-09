@@ -2711,7 +2711,7 @@
 "net.pq.merged":"Birleştirildi ({n}): {file}",
 "net.pq.deleteAsk":"„{title}” sunucudan silinsin mi?",
 "net.pq.deleted":"„{title}” silindi.",
-"net.pq.decided":"„{title}”: {state}",
+"net.pq.decided":"Karar – „{title}”: {state}",
 "net.pq.noteLabel":"Oyuncu için bir not (isteğe bağlı)",
 "net.pq.notePlaceholder":"Neden, ya da neyin değişmesi gerektiği",
 "net.pq.appliedHint":"Yalnızca resmî harita bu yamayı içerdiğinde: oyuncu o zaman kendi kopyasını silebileceğini görür ve yama teşekkürlerde anılır.",

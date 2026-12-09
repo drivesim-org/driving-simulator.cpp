@@ -264,7 +264,7 @@
   "net.pq.merged": "Sloučeno ({n}): {file}",
   "net.pq.deleteAsk": "Smazat „{title}“ ze serveru?",
   "net.pq.deleted": "„{title}“ bylo smazáno.",
-  "net.pq.decided": "„{title}“: {state}",
+  "net.pq.decided": "Rozhodnuto – „{title}“: {state}",
   "net.pq.noteLabel": "Poznámka pro hráče (nepovinná)",
   "net.pq.notePlaceholder": "Proč, nebo co změnit",
   "net.pq.appliedHint": "Až když oficiální mapa tuto záplatu obsahuje: hráč pak uvidí, že svou kopii může smazat, a záplata se objeví v poděkování.",

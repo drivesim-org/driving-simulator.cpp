@@ -2711,7 +2711,7 @@
 "net.pq.merged":"Zusammengeführt ({n}): {file}",
 "net.pq.deleteAsk":"„{title}“ vom Server löschen?",
 "net.pq.deleted":"„{title}“ wurde gelöscht.",
-"net.pq.decided":"„{title}“: {state}",
+"net.pq.decided":"Entschieden – „{title}“: {state}",
 "net.pq.noteLabel":"Eine Notiz für den Spieler (freiwillig)",
 "net.pq.notePlaceholder":"Warum, oder was zu ändern ist",
 "net.pq.appliedHint":"Erst wenn die offizielle Karte diesen Patch enthält: Der Spieler sieht dann, dass seine Kopie weg kann, und der Patch wird in den Danksagungen genannt.",

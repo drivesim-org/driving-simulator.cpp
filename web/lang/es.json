@@ -2711,7 +2711,7 @@
 "net.pq.merged":"Unidos ({n}): {file}",
 "net.pq.deleteAsk":"¿Borrar «{title}» del servidor?",
 "net.pq.deleted":"«{title}» se ha borrado.",
-"net.pq.decided":"«{title}»: {state}",
+"net.pq.decided":"Decisión – «{title}»: {state}",
 "net.pq.noteLabel":"Una nota para el jugador (opcional)",
 "net.pq.notePlaceholder":"Por qué, o qué hay que cambiar",
 "net.pq.appliedHint":"Solo cuando el mapa oficial contenga este parche: el jugador verá entonces que puede borrar su copia, y el parche aparecerá en los créditos.",

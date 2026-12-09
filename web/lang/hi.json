@@ -2711,7 +2711,7 @@
 "net.pq.merged":"मिलाए गए ({n}): {file}",
 "net.pq.deleteAsk":"„{title}” को सर्वर से हटाएँ?",
 "net.pq.deleted":"„{title}” हटा दिया गया।",
-"net.pq.decided":"„{title}”: {state}",
+"net.pq.decided":"निर्णय – „{title}”: {state}",
 "net.pq.noteLabel":"खिलाड़ी के लिए टिप्पणी (वैकल्पिक)",
 "net.pq.notePlaceholder":"क्यों, या क्या बदलना है",
 "net.pq.appliedHint":"केवल तब जब आधिकारिक नक्शे में यह पैच हो: तब खिलाड़ी देखता है कि वह अपनी प्रति हटा सकता है, और पैच का नाम आभार सूची में आता है।",

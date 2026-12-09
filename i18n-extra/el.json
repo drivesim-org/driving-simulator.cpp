@@ -264,7 +264,7 @@
   "net.pq.merged": "Συγχωνεύτηκαν ({n}): {file}",
   "net.pq.deleteAsk": "Διαγραφή του «{title}» από τον διακομιστή;",
   "net.pq.deleted": "Το «{title}» διαγράφηκε.",
-  "net.pq.decided": "«{title}»: {state}",
+  "net.pq.decided": "Απόφαση – «{title}»: {state}",
   "net.pq.noteLabel": "Σημείωση για τον παίκτη (προαιρετικά)",
   "net.pq.notePlaceholder": "Γιατί, ή τι να αλλάξει",
   "net.pq.appliedHint": "Μόνο όταν ο επίσημος χάρτης περιέχει αυτό το patch: ο παίκτης βλέπει τότε ότι μπορεί να σβήσει το αντίγραφό του, και το patch αναφέρεται στις ευχαριστίες.",

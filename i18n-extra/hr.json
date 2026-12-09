@@ -264,7 +264,7 @@
   "net.pq.merged": "Spojeno ({n}): {file}",
   "net.pq.deleteAsk": "Izbrisati „{title}” s poslužitelja?",
   "net.pq.deleted": "„{title}” je izbrisano.",
-  "net.pq.decided": "„{title}”: {state}",
+  "net.pq.decided": "Odluka – „{title}”: {state}",
   "net.pq.noteLabel": "Napomena za igrača (neobavezno)",
   "net.pq.notePlaceholder": "Zašto, ili što promijeniti",
   "net.pq.appliedHint": "Tek kad službena karta sadrži ovu zakrpu: igrač tada vidi da svoju kopiju može ukloniti, a zakrpa se navodi u zahvalama.",

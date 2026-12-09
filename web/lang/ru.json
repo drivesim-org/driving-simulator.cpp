@@ -2711,7 +2711,7 @@
 "net.pq.merged":"Объединено ({n}): {file}",
 "net.pq.deleteAsk":"Удалить «{title}» с сервера?",
 "net.pq.deleted":"«{title}» удалён.",
-"net.pq.decided":"«{title}»: {state}",
+"net.pq.decided":"Решение – «{title}»: {state}",
 "net.pq.noteLabel":"Заметка для игрока (необязательно)",
 "net.pq.notePlaceholder":"Почему, или что изменить",
 "net.pq.appliedHint":"Только когда официальная карта уже содержит этот патч: игрок тогда увидит, что свою копию можно удалить, а патч попадёт в благодарности.",

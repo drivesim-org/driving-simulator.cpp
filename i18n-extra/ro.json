@@ -264,7 +264,7 @@
   "net.pq.merged": "Unite ({n}): {file}",
   "net.pq.deleteAsk": "Ștergeți „{title}” de pe server?",
   "net.pq.deleted": "„{title}” a fost șters.",
-  "net.pq.decided": "„{title}”: {state}",
+  "net.pq.decided": "Decizie – „{title}”: {state}",
   "net.pq.noteLabel": "O notă pentru jucător (opțional)",
   "net.pq.notePlaceholder": "De ce, sau ce trebuie schimbat",
   "net.pq.appliedHint": "Doar când harta oficială conține acest patch: jucătorul vede atunci că își poate șterge copia, iar patch-ul apare la mulțumiri.",

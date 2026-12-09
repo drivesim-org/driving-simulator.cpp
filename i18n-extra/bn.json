@@ -264,7 +264,7 @@
   "net.pq.merged": "একত্র করা হয়েছে ({n}): {file}",
   "net.pq.deleteAsk": "„{title}” সার্ভার থেকে মুছবেন?",
   "net.pq.deleted": "„{title}” মোছা হয়েছে।",
-  "net.pq.decided": "„{title}”: {state}",
+  "net.pq.decided": "সিদ্ধান্ত – „{title}”: {state}",
   "net.pq.noteLabel": "খেলোয়াড়ের জন্য একটি নোট (ঐচ্ছিক)",
   "net.pq.notePlaceholder": "কেন, বা কী বদলাতে হবে",
   "net.pq.appliedHint": "কেবল যখন অফিসিয়াল মানচিত্রে এই প্যাচ আছে: তখন খেলোয়াড় দেখেন যে নিজের কপি মুছে ফেলা যায়, আর প্যাচটি কৃতজ্ঞতা তালিকায় নাম পায়।",

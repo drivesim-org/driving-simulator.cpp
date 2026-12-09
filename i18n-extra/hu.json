@@ -264,7 +264,7 @@
   "net.pq.merged": "Összevonva ({n}): {file}",
   "net.pq.deleteAsk": "Törlöd a szerverről: „{title}”?",
   "net.pq.deleted": "Törölve: „{title}”.",
-  "net.pq.decided": "„{title}”: {state}",
+  "net.pq.decided": "Döntés – „{title}”: {state}",
   "net.pq.noteLabel": "Megjegyzés a játékosnak (nem kötelező)",
   "net.pq.notePlaceholder": "Miért, vagy mit kell változtatni",
   "net.pq.appliedHint": "Csak ha a hivatalos térkép már tartalmazza ezt a javítást: a játékos ekkor látja, hogy a saját példánya törölhető, és a javítás bekerül a köszönetnyilvánításba.",

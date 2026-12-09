@@ -264,7 +264,7 @@
   "net.pq.merged": "Digabung ({n}): {file}",
   "net.pq.deleteAsk": "Hapus „{title}” dari server?",
   "net.pq.deleted": "„{title}” telah dihapus.",
-  "net.pq.decided": "„{title}”: {state}",
+  "net.pq.decided": "Keputusan – „{title}”: {state}",
   "net.pq.noteLabel": "Catatan untuk pemain (opsional)",
   "net.pq.notePlaceholder": "Alasannya, atau apa yang perlu diubah",
   "net.pq.appliedHint": "Hanya jika peta resmi sudah memuat patch ini: pemain lalu melihat bahwa salinannya boleh dihapus, dan patch disebut dalam ucapan terima kasih.",

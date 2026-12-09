@@ -2711,7 +2711,7 @@
 "net.pq.merged":"Fusionnés ({n}) : {file}",
 "net.pq.deleteAsk":"Supprimer « {title} » du serveur ?",
 "net.pq.deleted":"« {title} » a été supprimé.",
-"net.pq.decided":"« {title} » : {state}",
+"net.pq.decided":"Décision – « {title} » : {state}",
 "net.pq.noteLabel":"Une note pour le joueur (facultatif)",
 "net.pq.notePlaceholder":"Pourquoi, ou ce qu'il faut changer",
 "net.pq.appliedHint":"Seulement quand la carte officielle contient ce patch : le joueur voit alors qu'il peut supprimer sa copie, et le patch est cité dans les remerciements.",

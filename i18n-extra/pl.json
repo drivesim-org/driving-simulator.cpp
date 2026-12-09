@@ -264,7 +264,7 @@
   "net.pq.merged": "Scalono ({n}): {file}",
   "net.pq.deleteAsk": "Usunąć „{title}” z serwera?",
   "net.pq.deleted": "Usunięto „{title}”.",
-  "net.pq.decided": "„{title}”: {state}",
+  "net.pq.decided": "Decyzja – „{title}”: {state}",
   "net.pq.noteLabel": "Notatka dla gracza (opcjonalnie)",
   "net.pq.notePlaceholder": "Dlaczego albo co zmienić",
   "net.pq.appliedHint": "Dopiero gdy oficjalna mapa zawiera tę łatkę: gracz widzi wtedy, że może usunąć swoją kopię, a łatka trafia do podziękowań.",

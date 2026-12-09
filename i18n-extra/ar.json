@@ -264,7 +264,7 @@
   "net.pq.merged": "دُمجت ({n}): {file}",
   "net.pq.deleteAsk": "هل تحذف «{title}» من الخادم؟",
   "net.pq.deleted": "حُذف «{title}».",
-  "net.pq.decided": "«{title}»: {state}",
+  "net.pq.decided": "القرار – «{title}»: {state}",
   "net.pq.noteLabel": "ملاحظة للاعب (اختيارية)",
   "net.pq.notePlaceholder": "السبب، أو ما يجب تغييره",
   "net.pq.appliedHint": "فقط عندما تحتوي الخريطة الرسمية على هذه الرقعة: يرى اللاعب حينها أنه يمكنه حذف نسخته، وتُذكر الرقعة في الشكر والتقدير.",

@@ -2711,7 +2711,7 @@
 "net.pq.merged":"統合しました ({n}): {file}",
 "net.pq.deleteAsk":"「{title}」をサーバーから削除しますか?",
 "net.pq.deleted":"「{title}」を削除しました。",
-"net.pq.decided":"「{title}」: {state}",
+"net.pq.decided":"決定 – 「{title}」: {state}",
 "net.pq.noteLabel":"プレイヤーへのメモ (任意)",
 "net.pq.notePlaceholder":"理由、または変えるべき点",
 "net.pq.appliedHint":"公式のマップがこのパッチを含むようになってからだけ: プレイヤーは自分のコピーを消してよいと分かり、パッチはクレジットに載ります。",

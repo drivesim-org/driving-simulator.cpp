@@ -2711,7 +2711,7 @@
 "net.pq.merged":"ادغام شد ({n}): {file}",
 "net.pq.deleteAsk":"«{title}» از سرور حذف شود؟",
 "net.pq.deleted":"«{title}» حذف شد.",
-"net.pq.decided":"«{title}»: {state}",
+"net.pq.decided":"تصمیم – «{title}»: {state}",
 "net.pq.noteLabel":"یادداشتی برای بازیکن (اختیاری)",
 "net.pq.notePlaceholder":"چرا، یا چه چیزی باید تغییر کند",
 "net.pq.appliedHint":"فقط وقتی نقشهٔ رسمی این وصله را دارد: آن‌گاه بازیکن می‌بیند که می‌تواند نسخهٔ خود را پاک کند، و وصله در سپاسگزاری‌ها نام برده می‌شود.",

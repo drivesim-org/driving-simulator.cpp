@@ -2711,7 +2711,7 @@
 "net.pq.merged":"Juntos ({n}): {file}",
 "net.pq.deleteAsk":"Apagar «{title}» do servidor?",
 "net.pq.deleted":"«{title}» foi apagado.",
-"net.pq.decided":"«{title}»: {state}",
+"net.pq.decided":"Decisão – «{title}»: {state}",
 "net.pq.noteLabel":"Uma nota para o jogador (opcional)",
 "net.pq.notePlaceholder":"Porquê, ou o que mudar",
 "net.pq.appliedHint":"Só quando o mapa oficial contiver este patch: o jogador vê então que pode apagar a sua cópia, e o patch aparece nos créditos.",

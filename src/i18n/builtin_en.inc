@@ -2712,7 +2712,7 @@ R"FSLANG({
 "net.pq.merged":"Merged ({n}): {file}",
 "net.pq.deleteAsk":"Delete “{title}” from the server?",
 "net.pq.deleted":"“{title}” was deleted.",
-"net.pq.decided":"“{title}”: {state}",
+"net.pq.decided":"Decided – “{title}”: {state}",
 "net.pq.noteLabel":"A note for the player (optional)",
 "net.pq.notePlaceholder":"Why, or what to change",
 "net.pq.appliedHint":"Only once the official map contains this patch: the player then sees that their copy may go, and the patch is named in the credits.",

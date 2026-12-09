@@ -303,7 +303,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
     CHECK(until([&] { return static_cast<int>(done.size()) > before && static_cast<bool>(q(shown, ".pq-said")); }), "decided");
   };
   decide(mine.id, "accepted", "Danke, kommt mit dem nächsten Kartenstand.");
-  CHECK(q(shown, ".pq-said") && q(shown, ".pq-said").textContent() == "“Schulstraße Tempo 30”: Accepted", "the panel says so: %s",
+  CHECK(q(shown, ".pq-said") && q(shown, ".pq-said").textContent() == "Decided – “Schulstraße Tempo 30”: Accepted", "the panel says so: %s",
         q(shown, ".pq-said") ? q(shown, ".pq-said").textContent().c_str() : "-");
   CHECK(!cardOf(shown, mine.id) && cardOf(shown, guests.id), "it left the waiting list");
   decide(guests.id, "rejected", "Der Kreisel ist dort zu klein.");

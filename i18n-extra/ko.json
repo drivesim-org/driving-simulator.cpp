@@ -264,7 +264,7 @@
   "net.pq.merged": "병합됨 ({n}): {file}",
   "net.pq.deleteAsk": "서버에서 „{title}”을(를) 삭제할까요?",
   "net.pq.deleted": "„{title}”을(를) 삭제했습니다.",
-  "net.pq.decided": "„{title}”: {state}",
+  "net.pq.decided": "결정 – „{title}”: {state}",
   "net.pq.noteLabel": "플레이어에게 남길 메모 (선택)",
   "net.pq.notePlaceholder": "이유, 또는 바꿀 점",
   "net.pq.appliedHint": "공식 지도에 이 패치가 들어간 뒤에만: 그러면 플레이어는 자기 사본을 지워도 된다는 것을 알게 되고, 패치는 크레디트에 실립니다.",

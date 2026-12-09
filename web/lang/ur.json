@@ -2711,7 +2711,7 @@
 "net.pq.merged":"ضم ہو گئے ({n}): {file}",
 "net.pq.deleteAsk":"کیا «{title}» سرور سے حذف کریں؟",
 "net.pq.deleted":"«{title}» حذف ہو گیا۔",
-"net.pq.decided":"«{title}»: {state}",
+"net.pq.decided":"فیصلہ – «{title}»: {state}",
 "net.pq.noteLabel":"کھلاڑی کے لیے نوٹ (اختیاری)",
 "net.pq.notePlaceholder":"کیوں، یا کیا بدلنا ہے",
 "net.pq.appliedHint":"صرف تب جب سرکاری نقشے میں یہ پیچ شامل ہو: تب کھلاڑی دیکھتا ہے کہ وہ اپنی نقل ہٹا سکتا ہے، اور پیچ کا ذکر اعترافات میں ہوتا ہے۔",

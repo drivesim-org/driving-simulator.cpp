@@ -264,7 +264,7 @@
   "net.pq.merged": "Samengevoegd ({n}): {file}",
   "net.pq.deleteAsk": "„{title}” van de server verwijderen?",
   "net.pq.deleted": "„{title}” is verwijderd.",
-  "net.pq.decided": "„{title}”: {state}",
+  "net.pq.decided": "Besluit – „{title}”: {state}",
   "net.pq.noteLabel": "Een notitie voor de speler (optioneel)",
   "net.pq.notePlaceholder": "Waarom, of wat er moet veranderen",
   "net.pq.appliedHint": "Pas als de officiële kaart deze patch bevat: de speler ziet dan dat zijn kopie weg mag, en de patch wordt bij de dankbetuigingen genoemd.",
