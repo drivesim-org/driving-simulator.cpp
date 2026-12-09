@@ -10,6 +10,9 @@ namespace {
 
 struct Tables {
   std::vector<Property> sign, object, tree, edge, none;
+  // --- 2.6 lane p: an imported model placed as a thing – its place, turn and size are the "Position" box's (ui/editor/position.h) ---
+  std::vector<Property> model;
+  // --- 2.6 lane p: end ---
   /** (lane B) */
   std::vector<Property> parked;
   std::vector<LayerInfo> layers;
@@ -102,6 +105,7 @@ const std::vector<Property>& propertiesOf(const std::string& kind) {
   const Tables& t = tables();
   if (kind == "sign") return t.sign;
   if (kind == "object") return t.object;
+  if (kind == "model") return t.model;  // (2.6 lane p)
   if (kind == "tree") return t.tree;
   if (kind == "parked") return t.parked;
   if (kind == "edge") return t.edge;

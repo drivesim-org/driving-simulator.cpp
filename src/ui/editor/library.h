@@ -82,6 +82,9 @@ class ThingsUi {
   int fillJitter = 0;
   bool fillRows = true;
   double fillTurn = 0;
+  // --- 2.6 lane p: a box or lasso takes the buildings and the patches' collision shapes too (editor/tools/group.h) ---
+  bool boxSolids = false;
+  // --- 2.6 lane p: end ---
   // --- lane F (B3, B5): what others add to these screens ---
   /** more tiles of "Add" (collision shapes, stamps) */
   std::function<void(const dom::El& grid)> addMore;

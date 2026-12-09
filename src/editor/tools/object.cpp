@@ -225,6 +225,9 @@ std::vector<Thing> thingsNear(const PickWorld& w, const PickFilter& filter, doub
 }
 
 std::string likeness(const Thing& t) {
+  // --- 2.6 lane p: two things drawn with different models are not alike, whatever kind they are ("model" for both) ---
+  if (t.kind == "object" && t.record.at("a").isString() && !t.record.at("a").str.empty()) return t.label + ":" + t.record.at("a").str;
+  // --- 2.6 lane p: end ---
   if (t.kind == "sign" || t.kind == "object") return t.label;
   if (t.kind == "tree") return "kind " + std::to_string(static_cast<int>(t.record.at("kind").asNum()));
   if (t.kind == "parked") return t.label;
@@ -249,7 +252,8 @@ std::vector<Thing> thingsLike(const PickWorld& w, const Thing& like, double radi
       const SignPost& s = tile.header.signs[i];
       if ((s.s.empty() ? std::string() : s.s[0]) != what) return;
     } else if (kind == 1) {
-      if (tile.header.objects[i].k != what) return;
+      // (2.6 lane p: by its kind here, by its model too in `likeness` below)
+      if (tile.header.objects[i].k != like.label) return;
     }
     Thing t = thingOf(tile, kind, i, w.patches);
     if (t.editable() && likeness(t) == what) out.push_back(std::move(t));

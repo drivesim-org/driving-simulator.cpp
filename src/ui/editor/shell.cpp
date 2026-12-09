@@ -565,7 +565,9 @@ void Shell::drawInspector() {
   }
   // (lane B: a post's plates as pictures, with the catalogue behind them)
   if (thing.kind == "sign") signs->drawPost(inspector);
-  for (const Property& p : propertiesOf(thing.kind)) {
+  // --- 2.6 lane p: a model has a schema of its own (editor/schema.h "model"), not a lamp's ---
+  for (const Property& p : propertiesOf(thing.kind == "object" && thing.label == "model" ? std::string("model") : thing.kind)) {
+    // --- 2.6 lane p: end ---
     // (several selected: the value they share – where they differ the row says so, and the first one's is what a step starts from)
     const Json shared = many ? ed.common(p.key) : Json();
     const bool mixed = many && shared.isNull();
@@ -825,6 +827,9 @@ void Shell::tap(double cx, double cy) {
     return;
   }
   if (!rayAt(cx, cy)) return;
+  // --- 2.6 lane p: a tool that wants the ray itself (attach to the wall tapped) ---
+  if (host.rayTap && host.rayTap(ray.ray.origin, ray.ray.direction)) return;
+  // --- 2.6 lane p: end ---
   // (lane C, S7: a tool that is armed takes the place tapped)
   if (host.placeTap) {
     const Vector3& o = ray.ray.origin;
@@ -884,6 +889,9 @@ void Shell::pointerMove(dom::Event& e) {
         const Vector3& dir = ray.ray.direction;
         const std::optional<GroundPoint> g = rayGround(o.x, o.y, o.z, dir.x, dir.y, dir.z, host.heightAt, 2500);
         if (g) moveAt = snapped({g->x, g->y, g->z});
+        // --- 2.6 lane p: the ghost of the thing follows (ShellHost::moveDrag) ---
+        if (host.moveDrag && host.editor->others.empty()) host.moveDrag(o, dir, moveAt ? &*moveAt : nullptr);
+        // --- 2.6 lane p: end ---
       }
     } else if (dragged && things->draws() && !d.mouseOther) {
       // (lane B: the finger draws a box, a lasso, a wood's outline)
@@ -927,6 +935,14 @@ void Shell::pointerUp(dom::Event& e, bool cancelled) {
     if (host.placeDrag) host.placeDrag(cancelled ? 3 : 2, toolAt[0], toolAt[1], toolAt[2]);
     return;
   }
+  // --- 2.6 lane p: the ghost goes; a thing dropped on a wall is fixed to it by whoever drew the ghost (ShellHost::moveDrop) ---
+  if (moving && dragged && downs.empty() && host.moveDrop && host.editor->selected && host.editor->others.empty() && host.moveDrop(cancelled)) {
+    moveAt = std::nullopt;
+    moving = false;
+    refresh();
+    return;
+  }
+  // --- 2.6 lane p: end ---
   if (moveAt) {
     const std::array<double, 3> at = *moveAt;
     moveAt = std::nullopt;
@@ -977,6 +993,9 @@ void Shell::frame(Camera& cam) {
     return;
   }
   Vector3 p(ed.selected->x, ed.selected->y, ed.selected->z);
+  // --- 2.6 lane p: the mark of a thing that hangs above the ground is where the thing is ---
+  if (ed.selected->kind == "object" && ed.selected->record.at("dy").isNumber()) p.y += ed.selected->record.at("dy").number;
+  // --- 2.6 lane p: end ---
   if (moveAt) p.set((*moveAt)[0], (*moveAt)[1], (*moveAt)[2]);
   p.project(cam);
   const bool off = p.z > 1 || std::abs(p.x) > 1.05 || std::abs(p.y) > 1.05;
@@ -987,6 +1006,9 @@ void Shell::frame(Camera& cam) {
   mark.style("left", jsStr(r.left - u.left + ((p.x + 1) / 2) * r.width) + "px");
   mark.style("top", jsStr(r.top - u.top + ((1 - p.y) / 2) * r.height) + "px");
   mark.toggleClass("moving", moveAt.has_value());
+  // --- 2.6 lane p: the ghost is red where the thing may not stand (ShellHost::moveBlocked) ---
+  mark.toggleClass("ed-bad", moveAt.has_value() && host.moveBlocked && host.moveBlocked((*moveAt)[0], (*moveAt)[2]));
+  // --- 2.6 lane p: end ---
   // S2: a road's mark is an arrow the way the road runs ("forwards")
   const Json& dx = ed.selected->record.at("_dx");
   const bool road = ed.selected->kind == "edge" && dx.isNumber();
