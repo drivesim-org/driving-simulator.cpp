@@ -74,6 +74,34 @@ struct LoadedTile {
  */
 AttrPtr maskedIndex(const BufferAttribute& position, const BufferAttribute& index, const std::function<bool(double x, double y, double z)>& gone, size_t* taken = nullptr);
 
+// --- 2.6 lane t: the Poly Haven look of the tiles' own materials ---
+/**
+ * Textures for the tiles' stock materials (editor/tools/look.h says which; render/tiles_patch.cpp draws them): the
+ * shaders of the ground, the terrain and the buildings are the game's own – with their season, their wetness and
+ * snow – and only what they take as the surface's colour is the texture's (the ground) or is given the texture's
+ * detail (the terrain's cover colours, the walls' and roofs' colours).  A member that is null is drawn as the game
+ * draws it.
+ */
+struct TileLook {
+  /** changes with what it holds: two looks with the same key are the same */
+  std::string key;
+  struct Slot {
+    TexturePtr colour;
+    /** metres one picture covers */
+    double metres = 2;
+    bool on() const { return colour != nullptr; }
+  };
+  /** the ground: per row the materials it is for (a bit per GroundMat), its texture and – for a few – its normal map */
+  struct Ground : Slot {
+    uint32_t mats = 0;
+    TexturePtr normal;
+  };
+  std::vector<Ground> ground;
+  Slot grass, soil;
+  Slot brick, plaster, concrete, roofTiles, roofFlat, roofMetal;
+};
+// --- lane t: end ---
+
 /** which of the tiles' materials (for what teaches them the season and the wet) */
 enum class TileMaterialKind { Terrain, Ground, Paint, Struct, Building };
 
@@ -156,6 +184,20 @@ class TileManager {
   uint64_t surfacesOf = ~0ull;
   /** How many triangles of a loaded tile's ground are drawn with a picture instead of their own material. */
   size_t surfaced(const std::string& key) const;
+  /**
+   * The Poly Haven look (null: off – the materials as the game makes them): put on the ground's, the buildings' and
+   * every loaded tile's terrain material, and on those of tiles that come.  `lookFollow` (every picture; cheap)
+   * puts it on again where somebody gave a material another shader meanwhile (the season, the water) and on the
+   * terrain of tiles that came.  How many materials wear it: `looked`.
+   */
+  void setLook(std::shared_ptr<const TileLook> look);
+  void lookFollow();
+  size_t looked() const;
+  /** what the look was last made of (whoever feeds it keeps its stamp here) */
+  uint64_t lookOf = ~0ull;
+  const std::shared_ptr<const TileLook>& look() const { return look_; }
+  /** The shader text the look adds to a kind of material (tests; '' nothing): 'ground' | 'terrain' | 'building'. */
+  static std::string lookShader(const TileLook& look, const std::string& kind);
   // --- lane t: end ---
   // (the port's, 2.1.3 – what the loading screen tells when the surroundings do not come: game/game_drive.cpp loadWatch)
   /** Is there a tile of the map at this place at all?  False: the place lies outside the map's area – nothing will come there. */
@@ -182,6 +224,16 @@ class TileManager {
     size_t triangles = 0;
   };
   std::unordered_map<std::string, Surfaced> surfaced_;
+  std::shared_ptr<const TileLook> look_;
+  /** the materials the look was put on: what they had before, what they have now */
+  struct Looked {
+    std::weak_ptr<Material> material;
+    ShaderPatchPtr base, mine;
+    int kind = 0;
+    std::string key;
+  };
+  std::vector<Looked> looked_;
+  void lookOn(const MaterialPtr& material, int kind);
   /** the ground's meshes as they were before `surface`, its pictures' meshes away */
   void unsurface(LoadedTile& tile);
   void surface(LoadedTile& tile);

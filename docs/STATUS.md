@@ -387,13 +387,16 @@ Requests 5 and 6 of 2026-12-09 (docs/EDITOR.md 5.4 "As built (2.6.0, lane t)", 4
   files as presets and value by value, "no limit", "Reduce"; Poly Haven's categories, order, pages, resolution,
   favourites, "in this map", "import all shown"; an HDRI as the sky while editing; traffic and people go round a
   thing drawn with a model.
-- **Added the same day (requests 16, 17):** "Quick look" – tap one thing after another, a strip of choices at the
-  screen's edge, one tap puts it on, "the same for the street / the houses nearby / all like this"; the "Poly Haven
-  look" – one switch, the ground's materials everywhere drawn with nine Poly Haven textures fetched once and kept
-  on the device, stock per material until its texture is here.  The look covers the ground's mesh only: terrain,
-  buildings, trees, furniture stay stock; no switch in the game's own Settings screen.
-- **Not in:** the clipboard read by the game; a road's parking strip by itself; a road's picture following a changed
-  centre line; the HDRI as light; KTX; played animations; measured (not estimated) memory.
+- **Added the same day (requests 16, 17):** "Quick look" – the camera held, tap one thing after another, a strip of
+  choices at the screen's edge, one tap puts it on, "the same for the street / all houses like this / all like
+  this"; the "Poly Haven look" – one switch (Settings → graphics, and Assets → Limits): the ground's materials,
+  the terrain and the buildings' walls and roofs drawn with textures of Poly Haven named in
+  `web/data/polyhaven-look.json`, fetched once (1k / 2k / 4k) and kept on the device, by the game's own shaders
+  (season, wet, snow stay), stock per material until its texture is here; credits in About; a Paste button for
+  links.
+- **Not in:** trees, street furniture, vehicles and the far view in the look (stock); a road's picture following a
+  changed centre line; a road's parking strip by itself; the HDRI as light; KTX; played animations; measured (not
+  estimated) memory.
 
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 

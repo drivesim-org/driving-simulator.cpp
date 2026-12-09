@@ -126,6 +126,9 @@ inline std::vector<SavedFile> savedFiles;
  * the desktop, the Downloads of an Android device; null: only remembered in savedFiles)
  */
 inline std::function<bool(const SavedFile&)> saveHook;
+/** 2.6 (lane t): the clipboard's text for plat::pasteText – the apps' own way (the system's clipboard); null: what tests put into `clipboard` */
+inline std::function<std::optional<std::string>()> pasteHook;
+inline std::optional<std::string> clipboard;
 /** 2.5 (G5): how a file is handed to another app (the Android app: the share sheet; null: plat::canShareFiles is false) */
 inline std::function<bool(const SavedFile&)> shareHook;
 /** 2.5: what plat::shareFile handed on so far */

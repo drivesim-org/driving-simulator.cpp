@@ -1,0 +1,50 @@
+{
+ "Diffuse": {
+  "1k": {
+   "jpg": {
+    "md5": "d157c6d6dd774762b4269927a87fe9b5",
+    "size": 694500,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_diff_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "df521ebe6c4eb72c3329832acfecd95d",
+    "size": 2969950,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick_03/red_brick_03_diff_2k.jpg"
+   }
+  }
+ },
+ "arm": {
+  "1k": {
+   "jpg": {
+    "md5": "1b5472dd06888c7cf7db63e692e03978",
+    "size": 162734,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_arm_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "9a627cb7b5f7e174f6a687b35ac10f0d",
+    "size": 697262,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick_03/red_brick_03_arm_2k.jpg"
+   }
+  }
+ },
+ "nor_gl": {
+  "1k": {
+   "jpg": {
+    "md5": "e89ce432d9160edb7c902f901756865f",
+    "size": 955430,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_nor_gl_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "fd2d01b5e0f4de51ca4d7c2b4bcbc22c",
+    "size": 3684630,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick_03/red_brick_03_nor_gl_2k.jpg"
+   }
+  }
+ }
+}

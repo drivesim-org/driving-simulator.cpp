@@ -1,0 +1,50 @@
+{
+ "Diffuse": {
+  "1k": {
+   "jpg": {
+    "md5": "7b10c2686bcfd76d1f309a20fd06b57e",
+    "size": 527219,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_02/white_plaster_02_diff_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "35f9c96c16aa0d934da7884b232f6d07",
+    "size": 2568315,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_plaster_02/white_plaster_02_diff_2k.jpg"
+   }
+  }
+ },
+ "arm": {
+  "1k": {
+   "jpg": {
+    "md5": "4a5a080e2421fac4fa602680bef4c8b1",
+    "size": 191017,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_02/white_plaster_02_arm_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "8037fca09e797a6664834a00adbe05aa",
+    "size": 894383,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_plaster_02/white_plaster_02_arm_2k.jpg"
+   }
+  }
+ },
+ "nor_gl": {
+  "1k": {
+   "jpg": {
+    "md5": "55fc03203ebf1dc703a380fde93ff502",
+    "size": 652310,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_02/white_plaster_02_nor_gl_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "a9fa643c4a200686ad89598b545b2adc",
+    "size": 3379814,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_plaster_02/white_plaster_02_nor_gl_2k.jpg"
+   }
+  }
+ }
+}

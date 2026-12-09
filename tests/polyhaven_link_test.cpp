@@ -307,9 +307,19 @@ void screen() {
   plat::native::wait(ui.openLink("https://polyhaven.com/a/no_such_asset"));
   CHECK(!ui.pending && !ui.busy && !ui.status.empty(), "an asset they do not have: %s", ui.status.c_str());
 
-  // --- a model's link: pasted (1), "Keep" (2) – then the tap that puts it down ---
-  ui.link = "https://polyhaven.com/a/ArmChair_01";
-  plat::native::wait(ui.openLink(ui.link));
+  // --- a model's link: pasted (1) – here with the button that reads the clipboard –, "Keep" (2), then the tap that puts it down ---
+  plat::native::clipboard.reset();
+  plat::native::wait(ui.pasteLink());
+  CHECK(!ui.pending && ui.status.find("clipboard") != std::string::npos, "an empty clipboard is said: %s", ui.status.c_str());
+  {
+    El into = dom::el("div");
+    ui.panel(into);
+    bool button = false;
+    for (const El& b : into.querySelectorAll(".ed-btn")) button = button || b.dataset("act") == "link-paste";
+    CHECK(button, "the field has its Paste button");
+  }
+  plat::native::clipboard = " https://polyhaven.com/a/ArmChair_01 ";
+  plat::native::wait(ui.pasteLink());
   CHECK(ui.pending && ui.pending->ok() && ui.pending->meta.kind == "model" && ui.pending->meta.name == "Arm Chair 01" && ui.pending->meta.licence.spdx == "CC0-1.0" && ui.link.empty(), "the sheet with its licence filled in: %s", ui.pending ? ui.pending->why.c_str() : ui.status.c_str());
   {
     El into = dom::el("div");

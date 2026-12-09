@@ -273,6 +273,13 @@ void Hud::showSettings(std::function<void()> back) {
       sp->graphics.weatherFx = v;
       sp->quality = "custom";
     });
+    // --- 2.6 lane t --- (the Poly Haven look: one switch, with what it downloads)
+    if (settingsLook) {
+      El look = el("div", "settings-look");
+      target.append(look);
+      settingsLook(look);
+    }
+    // --- lane t: end ---
     // (the rows were added to the panel: into the folded box with them)
     while (target.childElementCount() > at) box.append(target.child(at));
     target.append(box);

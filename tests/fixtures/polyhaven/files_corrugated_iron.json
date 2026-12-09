@@ -1,0 +1,50 @@
+{
+ "Diffuse": {
+  "1k": {
+   "jpg": {
+    "md5": "fabb629c5ad6f427e6862bb4043564bd",
+    "size": 719557,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_diff_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "fb7cfe9f978589b8e3d1155a859fed46",
+    "size": 2605861,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/corrugated_iron/corrugated_iron_diff_2k.jpg"
+   }
+  }
+ },
+ "arm": {
+  "1k": {
+   "jpg": {
+    "md5": "1aa3a922ef522a8b98e6d38a810d8a3e",
+    "size": 513485,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_arm_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "7349638f91a593c358b158e8bd713c31",
+    "size": 1862024,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/corrugated_iron/corrugated_iron_arm_2k.jpg"
+   }
+  }
+ },
+ "nor_gl": {
+  "1k": {
+   "jpg": {
+    "md5": "02249d61a2b1839552938f35a20d075a",
+    "size": 755185,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_nor_gl_1k.jpg"
+   }
+  },
+  "2k": {
+   "jpg": {
+    "md5": "ba7b8088897242f5df20ab6fb1fe4124",
+    "size": 3453777,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/corrugated_iron/corrugated_iron_nor_gl_2k.jpg"
+   }
+  }
+ }
+}
