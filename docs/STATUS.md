@@ -411,6 +411,9 @@ Requests 4, 13, 14, 15 of 2026-12-09 (docs/EDITOR.md 4.2, 3.3, 5.8 "as built (2.
   (`render/wheelfx.*`): tyre smoke from a locked or spinning wheel on a dry hard road, dust on dry loose ground,
   spray on a wet road – not on the low presets.
 - **Saved views and pictures** (4), **camera paths, scenes and movies** (14), **riding a line** (15): docs/EDITOR.md.
+- Second pass (after the merge of v26 at 13:20): the corner map draws the course and stops of the line ridden; "Ride
+  this line" in a line's sheet of the editor (an edited line ridden end to end, back into the editor after); a
+  scene's action "Traffic light: next phase"; the drive-check camera "Drive along the road here" (EDITOR.md 4.2).
 - Tests: `replay_format_test`, `editor_views_test`, `campath_test`, `scene_script_test` (native job);
   `game_replay_fx_test`, `movie_frames_test`, `game_lineride_test` (real map); `node tools/dev/webm-check.mjs`.
 - `movie_frames_test` also renders the brief's movie: 10 s at 1920 × 1080, 24 pictures a second – a flight, then a
