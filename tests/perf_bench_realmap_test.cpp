@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -42,6 +43,7 @@
 #include "platform/plat.h"
 #include "render/actors.h"
 #include "render/grass.h"
+#include "render/tilelod.h"
 #include "render/tiles.h"
 #include "render/vehicleparts.h"
 #include "sim/traffic.h"
@@ -71,9 +73,16 @@ struct Config {
   bool merge = false;
   bool frontToBack = false;
   double grassReach = 0;
+  // (part B, perf-2)
+  bool tileLod = false;
+  double carFar = 0;
 };
+/** the 2.6.0 way, and what each part of this lane adds (each part's numbers: against the one before it and 2.6.0) */
 const Config BEFORE{};
-const Config AFTER{.merge = true, .frontToBack = true, .grassReach = 150};
+const Config PERF1{.merge = true, .frontToBack = true, .grassReach = 150};
+const Config PERF2{.merge = true, .frontToBack = true, .grassReach = 150, .tileLod = true, .carFar = 40};
+const Config AFTER = PERF2;
+const std::vector<std::pair<const char*, Config>> STEPS = {{"2.6.0", BEFORE}, {"perf-1", PERF1}, {"perf-2", PERF2}};
 
 struct Bench {
   Game& game;
@@ -87,8 +96,10 @@ struct Bench {
   }
   void apply(const Config& c) {
     game.app.renderer.opaqueFrontToBack = c.frontToBack;
-    if (c.merge != cur.merge) {
+    tileLayerLod = c.tileLod;
+    if (c.merge != cur.merge || c.carFar != cur.carFar) {
       mergeTrafficCars = c.merge;
+      trafficCarsFar = c.carFar;
       game.actors->forgetCars();
     }
     if (c.grassReach != cur.grassReach && game.grass) {
@@ -123,14 +134,31 @@ struct Bench {
     if (std::filesystem::is_directory("out")) plat::gl::savePng("out/perf_bench_realmap_test-" + name + ".png", W, H);
   }
   /** the meshes of the traffic's cars, and how many cars */
+  /** the tile layers' triangles in the order of the map's file, turned round (twice: as they were) – the order must not change the picture */
+  void turnLayers() {
+    for (auto& [key, tile] : game.app.tiles->tiles)
+      for (const ObjectPtr& c : tile->group->children) {
+        if (c->type != ObjectType::Mesh || !c->userData.count("thickFirst")) continue;
+        BufferGeometry& g = *static_cast<Mesh&>(*c).geometry;
+        const size_t n = g.index->count() / 3;
+        std::vector<uint32_t> ix(n * 3);
+        for (size_t t = 0; t < n; t++)
+          for (size_t k = 0; k < 3; k++) ix[(n - 1 - t) * 3 + k] = static_cast<uint32_t>(g.index->getX(t * 3 + k));
+        g.setIndex(attr(std::move(ix), 1));
+      }
+  }
   std::pair<int, int> trafficMeshes() {
     int meshes = 0, cars = 0;
     for (const ObjectPtr& c : game.actors->group->children) {
       if (c->type != ObjectType::Group) continue;
       cars++;
-      c->traverse([&](Object3D& o) {
-        if (o.visible && (o.type == ObjectType::Mesh || o.type == ObjectType::InstancedMesh)) meshes++;
-      });
+      // (those shown: a level of detail not shown is not counted)
+      const std::function<void(Object3D&)> walk = [&](Object3D& o) {
+        if (!o.visible) return;
+        if (o.type == ObjectType::Mesh || o.type == ObjectType::InstancedMesh) meshes++;
+        for (const ObjectPtr& k : o.children) walk(*k);
+      };
+      walk(*c);
     }
     return {meshes, cars};
   }
@@ -252,6 +280,22 @@ int main() {
     CHECK(f2b <= W * H / 10000 && f2bMost <= 3, "%s: front to back draws the same picture (%ld pixels differ, most by %d)", name.c_str(), f2b, f2bMost);
     if (f2b) b.save(name + "-front-to-back");
 
+    // --- part B (perf-2) ---
+    b.turnLayers();
+    b.still();
+    const auto [order, orderMost] = b.compare(before, b.picture());
+    b.turnLayers();
+    std::printf("tile layers' triangles in another order: %ld pixels differ (most %d)\n", order, orderMost);
+    CHECK(order <= W * H / 10000 && orderMost <= 3, "%s: the order of a layer's triangles does not change the picture (%ld pixels, most by %d)", name.c_str(), order, orderMost);
+    b.apply({.tileLod = true});
+    const auto [tlod, tlodMost] = b.compare(before, b.picture());
+    std::printf("tile layers' level of detail: %ld pixels differ (%.3f %% of the picture, most %d)\n", tlod, 100.0 * static_cast<double>(tlod) / (W * H), tlodMost);
+    b.save(name + "-tilelod");
+    b.apply({.merge = true, .carFar = 40});
+    const auto [cfar, cfarMost] = b.compare(before, b.picture());
+    const auto [carsFar, nCars3] = b.trafficMeshes();
+    std::printf("traffic cars without details beyond 40 m: their meshes %d; %ld pixels differ (%.3f %%, most %d)\n", carsFar, cfar, 100.0 * static_cast<double>(cfar) / (W * H), cfarMost);
+    b.save(name + "-carfar");
     b.apply({.grassReach = 150});
     const auto [grass, grassMost] = b.compare(before, b.picture());
     std::printf("grass to 150 m: %ld pixels differ (%.2f %% of the picture, most %d)\n", grass, 100.0 * static_cast<double>(grass) / (W * H), grassMost);
@@ -259,11 +303,24 @@ int main() {
     b.apply(AFTER);
     b.save(name + "-after");
 
-    // --- the numbers: before and after, taking turns ---
-    std::vector<Round> got[2];
+    // --- what the picture is made of (the last part's way): the largest by triangles, per pass ---
+    {
+      std::map<std::string, std::pair<int, int>> by;
+      b.apply(AFTER);
+      game.app.renderer.info.byName = &by;
+      b.still();
+      game.app.renderer.info.byName = nullptr;
+      std::vector<std::pair<std::string, std::pair<int, int>>> list(by.begin(), by.end());
+      std::sort(list.begin(), list.end(), [](const auto& x, const auto& y) { return x.second.second > y.second.second; });
+      for (size_t k = 0; k < list.size() && k < 18; k++) std::printf("  %-40s %5d calls %9d triangles\n", list[k].first.c_str(), list[k].second.first, list[k].second.second);
+    }
+
+    // --- the numbers: 2.6.0 and each part, taking turns ---
+    const size_t ns = STEPS.size();
+    std::vector<std::vector<Round>> got(ns);
     for (int r = 0; r < rounds; r++)
-      for (int k = 0; k < 2; k++) {
-        b.apply(k == 0 ? BEFORE : AFTER);
+      for (size_t k = 0; k < ns; k++) {
+        b.apply(STEPS[k].second);
         Round rd;
         for (int i = 0; i < perRound; i++) {
           const double a = ms();
@@ -275,8 +332,8 @@ int main() {
         rd.info = game.app.renderer.info;
         got[k].push_back(rd);
       }
-    double med[2] = {0, 0};
-    for (int k = 0; k < 2; k++) {
+    std::vector<double> med(ns, 0);
+    for (size_t k = 0; k < ns; k++) {
       std::vector<double> all, meds;
       for (const Round& rd : got[k]) {
         all.insert(all.end(), rd.times.begin(), rd.times.end());
@@ -284,14 +341,14 @@ int main() {
       }
       med[k] = median(all);
       const Renderer::Info& i = got[k].back().info;
-      std::printf("BENCH view=%s %s frame_ms=%.1f p90=%.1f rounds=%.1f..%.1f calls=%d tris=%d main=%d/%d shadow=%d/%d offscreen=%d/%d\n", name.c_str(), k == 0 ? "before" : "after",
+      std::printf("BENCH view=%s %s frame_ms=%.1f p90=%.1f rounds=%.1f..%.1f calls=%d tris=%d main=%d/%d shadow=%d/%d offscreen=%d/%d vs2.6.0=%+.1f%%\n", name.c_str(), STEPS[k].first,
                   med[k], pct(all, 0.9), *std::min_element(meds.begin(), meds.end()), *std::max_element(meds.begin(), meds.end()), i.frameCalls(), i.frameTriangles(), i.main.calls,
-                  i.main.triangles, i.shadow.calls, i.shadow.triangles, i.offscreen.calls, i.offscreen.triangles);
+                  i.main.triangles, i.shadow.calls, i.shadow.triangles, i.offscreen.calls, i.offscreen.triangles, med[0] > 0 ? 100 * (med[k] - med[0]) / med[0] : 0.0);
     }
-    std::printf("BENCH view=%s change=%+.1f%%\n", name.c_str(), med[0] > 0 ? 100 * (med[1] - med[0]) / med[0] : 0.0);
-    CHECK(got[1].back().info.frameCalls() <= got[0].back().info.frameCalls(), "%s: no more draw calls after than before", name.c_str());
+    CHECK(got[ns - 1].back().info.frameCalls() <= got[0].back().info.frameCalls(), "%s: no more draw calls after than before", name.c_str());
+    CHECK(got[ns - 1].back().info.frameTriangles() <= got[0].back().info.frameTriangles(), "%s: no more triangles after than before", name.c_str());
     // (the counters: the passes add up to the whole)
-    const Renderer::Info& i = got[1].back().info;
+    const Renderer::Info& i = got[ns - 1].back().info;
     CHECK(i.main.calls + i.shadow.calls == i.calls && i.main.triangles + i.shadow.triangles == i.triangles, "%s: the screen's passes add up (%d + %d = %d)", name.c_str(), i.main.calls, i.shadow.calls,
           i.calls);
     if (name == "cockpit") CHECK(i.offscreen.calls > 0, "cockpit: the mirrors' draws are counted (%d)", i.offscreen.calls);

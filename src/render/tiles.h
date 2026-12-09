@@ -133,6 +133,8 @@ class TileManager {
   /** True when every tile wanted for the current position has arrived. */
   bool settled() const { return loading_.empty() && wantCount_ == 0; }
   void update(double x, double z);
+  /** 2.6 lane perf: the layers' level of detail for a camera there (render/tilelod.h) */
+  void detailFor(double x, double z);
   /** Ground-cover class at a world position (COVER.MEADOW if the tile is not loaded). */
   int coverAt(double x, double z);
   /** Terrain height at a world position, or NaN if that tile is not loaded. */

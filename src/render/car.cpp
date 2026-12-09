@@ -332,6 +332,7 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
     spin->add(make<Mesh>(wheelGeo.tyre, MAT().tyre), make<Mesh>(wheelGeo.rim, MAT().rim));
     steer->add(spin);
     steer->position.set(xs[i], d.wheelRadius, zs[i]);
+    steer->userData["freeze"] = 1;   // (2.6 lane perf: far off held still – render/vehicleparts.h)
     g.add(steer);
     wheels.push_back(steer);
     wheelSpinners.push_back(spin);
@@ -352,11 +353,15 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
     lamps.push_back({box(0.1, 0.09, 0.05, side * hw * 0.88, 0.9, sh.zRear - 0.19, 0, side * 0.7), side < 0 ? blinkL : blinkR});
     lamps.push_back({box(0.12, 0.05, 0.04, side * hw * 0.45, 0.86, sh.zRear - 0.06), reverse});
     // mirror housings (the player's car builds its own, aligned with the working glass)
-    if (!opts.noMirrorHousings) g.add(make<Mesh>(box(0.2, 0.13, 0.09, side * (hw + 0.1), sh.beltY + 0.06, sh.zCowl + 0.4), paint));
+    if (!opts.noMirrorHousings) {
+      const std::shared_ptr<Mesh> housing = make<Mesh>(box(0.2, 0.13, 0.09, side * (hw + 0.1), sh.beltY + 0.06, sh.zCowl + 0.4), paint);
+      housing->userData["detail"] = 1;   // (2.6 lane perf: not drawn far off)
+      g.add(housing);
+    }
   }
   for (const auto& [geo, mat] : lamps) lampMeshes.push_back(solid(geo, mat));
   // grille and number plates
-  solid(box(0.86, 0.14, 0.04, 0, 0.5, sh.zFront + 0.05), trim);
+  solid(box(0.86, 0.14, 0.04, 0, 0.5, sh.zFront + 0.05), trim)->userData["detail"] = 1;   // (2.6 lane perf: the grille – not drawn far off)
   if (!opts.plate.empty()) {
     const TexturePtr tex = plateTexture(opts.plate);
     const MaterialPtr pm = basic({.map = tex});
@@ -365,6 +370,7 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
     front->rotation.y = PI;
     const std::shared_ptr<Mesh> rear = make<Mesh>(planeGeometry(0.52, 0.11), pm);
     rear->position.set(0, 0.66, sh.zRear + 0.012);
+    front->userData["detail"] = rear->userData["detail"] = 1;   // (2.6 lane perf)
     g.add(front, rear);
   }
   if (!opts.lettering.empty()) addLettering(opts.lettering, color);
@@ -379,9 +385,13 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
     r->position.set(0, sh.roofY + 0.085, 0.25 + 0.101);
   }
   // --- 2.6 lane perf: the parts that draw alike as one mesh each (the same parts for every car of these measures and options) ---
-  if (opts.merged)
-    mergeParts(g, "car:" + dimsKey(d) + (opts.plate.empty() ? "" : "p") + (opts.lettering.empty() ? "" : "l") + (opts.roofSign ? "r" : "") +
-                      (opts.noMirrorHousings ? "n" : "") + (opts.seeThroughGlass ? "s" : ""));
+  if (opts.merged) {
+    const std::string key = "car:" + dimsKey(d) + (opts.plate.empty() ? "" : "p") + (opts.lettering.empty() ? "" : "l") + (opts.roofSign ? "r" : "") +
+                            (opts.noMirrorHousings ? "n" : "") + (opts.seeThroughGlass ? "s" : "");
+    mergeParts(g, key);
+    // (part B: beyond `far` metres without its details, the wheels held still)
+    if (opts.far > 0) addFarLevel(g, key, opts.far);
+  }
   // --- lane perf: end ---
 }
 
@@ -406,6 +416,7 @@ void CarExterior::addLettering(const std::string& text, int paint_) {
     m->position.set(0, (yLow + yHigh) / 2, z + facing * 0.006);
     if (facing < 0) m->rotation.y = PI;
     m->name = facing < 0 ? "lettering front" : "lettering rear";
+    m->userData["detail"] = 1;   // (2.6 lane perf: not drawn far off)
     // after the body (which is drawn late while the cabin is see-through), before the glass
     m->renderOrder = 4;
     group->add(m);
@@ -424,6 +435,7 @@ void CarExterior::addLettering(const std::string& text, int paint_) {
     //  on the right and from the tail to the nose on the left, left to right either way)
     m->rotation.y = side * PI / 2;
     m->name = side < 0 ? "lettering left" : "lettering right";
+    m->userData["detail"] = 1;   // (2.6 lane perf)
     m->renderOrder = 4;
     group->add(m);
   }
