@@ -361,5 +361,11 @@
   "open.garage": "Hap derën e garazhit",
   "open.garageShut": "Mbyll derën e garazhit",
   "open.thing": "Hap",
-  "open.thingShut": "Mbyll"
+  "open.thingShut": "Mbyll",
+  "news.next_look1.intro": "Çelësi «Vizato botën me teksturat e Poly Haven» te cilësimet grafike tani e ndriçon botën edhe si një lojë moderne. Të reja:",
+  "news.next_look1.shine": "Sipërfaqet shkëlqejnë si në realitet: asfalti, kalldrëmi dhe pllakat kanë secili ashpërsinë e vet, dritaret pasqyrojnë qiellin dhe çatitë prej llamarine shndritin; një rrugë e lagur pasqyron qiellin, diellin dhe dritat e rrugës.",
+  "news.next_look1.shade": "Hije në qoshe: toka pranë shtëpive, fundi i çdo muri dhe muri nën strehë janë më të errët – shtëpitë qëndrojnë mbi tokë në vend që të notojnë mbi të.",
+  "news.next_look1.relief": "Muret dhe çatitë marrin reliev: suvaja, tulla, tjegullat, çatitë prej llamarine dhe kalldrëmi e kapin dritën me hartat e normaleve të Poly Haven (në kompjuterë; nëse teksturat janë tashmë në pajisje, hartat e tyre të normaleve shkarkohen një herë).",
+  "news.next_look1.sky": "Një qiell i ri me re të motit të mirë dhe një mjegullnajë më të çelët drejt diellit; në largësi, toka shkrihet në ngjyrën e qiellit pas saj.",
+  "news.next_look1.phone": "Në telefona përdoret një version më i lehtë i këtij ndriçimi, që pamja të mbetet e rrjedhshme."
 }

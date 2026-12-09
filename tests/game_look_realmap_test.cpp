@@ -218,6 +218,22 @@ int main() {
   CHECK(fs.find("if ( abs( m - 0.0 ) < 0.5 ) return fsPhTex( fsPhC0") != std::string::npos, "the asphalt is drawn with its texture (as shifted copies: no repeat seen)");
   CHECK(fs.find("return stock * fsPhDetail(") != std::string::npos, "the verges and cycle paths keep the map's colour and take the texture's detail");
   CHECK(fs.find("abs( m - 7.0 ) < 0.5") == std::string::npos && fs.find("return stock;") != std::string::npos, "the pavements, whose texture is missing, are drawn as before");
+  // --- 2.6.x look-1: the look's light, its sky, the map of what shades the ground ---
+  CHECK(fs.find("#define RE_Direct RE_Direct_FsPh") != std::string::npos && fs.find("fsPhIndirectSpecular") != std::string::npos && ground->patch->uniforms.count("fsPhSunDir") &&
+            std::get<Vector3>(ground->patch->uniforms.at("fsPhSunDir")->value).y > 0.1,
+        "look-1: the ground lit as a modern game lights it (specular, the sky reflected), with the game's own sun");
+  CHECK(game.app.sky.look() && game.app.sky.dome->material && game.app.sky.dome->material->name == "sky (look)", "look-1: the look's sky");
+  {
+    const auto at = ground->patch->uniforms.find("fsPhAoAt");
+    const Vector4 where = at != ground->patch->uniforms.end() ? std::get<Vector4>(at->second->value) : Vector4(0, 0, 0, 0);
+    const TexturePtr ao = ground->patch->uniforms.count("fsPhAoMap") ? std::get<TexturePtr>(ground->patch->uniforms.at("fsPhAoMap")->value) : nullptr;
+    size_t shaded = 0;
+    if (ao && ao->data)
+      for (const uint8_t v : *ao->data) shaded += v > 100 ? 1 : 0;
+    const Vector3& cam = game.app.camera->position;
+    std::printf("look-1: the shade map at %.0f %.0f (camera %.0f %.0f): %zu cells by houses\n", where.x, where.y, cam.x, cam.z, shaded);
+    CHECK(where.w == 1 && cam.x > where.x && cam.x < where.x + 1 / where.z && cam.z > where.y && cam.z < where.y + 1 / where.z && shaded > 100, "look-1: the houses round the camera shade the ground (%zu cells)", shaded);
+  }
   const std::array<double, 3> roadLook = meanColour(game.app.renderer, 0.3, 0.7, 0.8, 0.98);
   std::printf("on: the road before the camera is %.0f %.0f %.0f\n", roadLook[0], roadLook[1], roadLook[2]);
   CHECK(roadLook[2] > roadLook[0] + 25 && roadLook[2] - roadLook[0] > (roadStock[2] - roadStock[0]) + 25, "on the screen: the road has the colour of the asphalt's texture (%.0f %.0f %.0f, stock %.0f %.0f %.0f)", roadLook[0], roadLook[1], roadLook[2], roadStock[0], roadStock[1], roadStock[2]);
@@ -253,6 +269,7 @@ int main() {
   for (int i = 0; i < 90; i++) picture();
   const std::array<double, 3> roadBack = meanColour(game.app.renderer, 0.3, 0.7, 0.8, 0.98);
   CHECK(game.app.tiles->looked() == 0 && ground->patch && ground->patch->key == stockKey, "switched off: the ground's own shader again");
+  CHECK(!game.app.sky.look() && game.app.sky.dome->material && game.app.sky.dome->material->name == "sky", "look-1: and the game's own sky");
   CHECK(std::abs(roadBack[0] - roadStock[0]) < 12 && std::abs(roadBack[2] - roadStock[2]) < 12, "and the picture as before (%.0f %.0f %.0f)", roadBack[0], roadBack[1], roadBack[2]);
   if (failures) {
     std::printf("game_look_realmap_test: %d failure(s)\n", failures);

@@ -2808,5 +2808,11 @@
 "open.garage":"Ouvrir la porte du garage",
 "open.garageShut":"Fermer la porte du garage",
 "open.thing":"Ouvrir",
-"open.thingShut":"Fermer"
+"open.thingShut":"Fermer",
+"news.next_look1.intro":"Le bouton « Dessiner le monde avec les textures de Poly Haven » des réglages graphiques éclaire désormais aussi le monde comme un jeu moderne. Nouveautés :",
+"news.next_look1.shine":"Les surfaces brillent comme en vrai : l'asphalte, les pavés et les dalles ont chacun leur propre rugosité, les fenêtres reflètent le ciel et les toits en tôle scintillent ; une route mouillée reflète le ciel, le soleil et les réverbères.",
+"news.next_look1.shade":"De l'ombre dans les recoins : le sol au pied des maisons, le bas de chaque mur et le mur sous l'avant-toit sont plus sombres – les maisons reposent sur le sol au lieu de flotter au-dessus.",
+"news.next_look1.relief":"Murs et toits prennent du relief : enduit, brique, tuiles, toits en tôle et pavés accrochent la lumière grâce aux normal maps de Poly Haven (sur ordinateur ; si les textures sont déjà sur l'appareil, leurs normal maps sont téléchargées une fois).",
+"news.next_look1.sky":"Un nouveau ciel avec des nuages de beau temps et une brume plus claire du côté du soleil ; au loin, le paysage se fond dans la couleur du ciel derrière lui.",
+"news.next_look1.phone":"Sur les téléphones, une version allégée de cet éclairage est utilisée, pour que l'image reste fluide."
 }

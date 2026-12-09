@@ -2809,5 +2809,11 @@ R"FSLANG({
 "open.garage":"Garagentor öffnen",
 "open.garageShut":"Garagentor schließen",
 "open.thing":"Öffnen",
-"open.thingShut":"Schließen"
+"open.thingShut":"Schließen",
+"news.next_look1.intro":"Der Schalter „Welt mit Texturen von Poly Haven zeichnen“ in den Grafikeinstellungen beleuchtet die Welt jetzt auch wie ein modernes Spiel. Neu:",
+"news.next_look1.shine":"Oberflächen glänzen wie in Wirklichkeit: Asphalt, Pflaster und Platten haben jeweils ihre eigene Rauheit, Fenster spiegeln den Himmel und Blechdächer blitzen; eine nasse Straße spiegelt Himmel, Sonne und Straßenlaternen.",
+"news.next_look1.shade":"Schatten in den Ecken: Der Boden neben Häusern, der Fuß jeder Wand und die Wand unter dem Dachvorsprung sind dunkler – Häuser stehen auf dem Boden, statt darüber zu schweben.",
+"news.next_look1.relief":"Wände und Dächer bekommen Relief: Putz, Backstein, Dachziegel, Blechdächer und Pflaster fangen das Licht mit den Normal-Maps von Poly Haven ein (auf Computern; sind die Texturen schon auf dem Gerät, werden ihre Normal-Maps einmal heruntergeladen).",
+"news.next_look1.sky":"Ein neuer Himmel mit Schönwetterwolken und einem Dunst, der zur Sonne hin heller wird; in der Ferne geht das Land in die Farbe des Himmels dahinter über.",
+"news.next_look1.phone":"Auf Handys nutzt die Optik eine leichtere Fassung dieses Lichts, damit das Bild flüssig bleibt."
 })FSLANG"

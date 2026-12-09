@@ -361,5 +361,11 @@
   "open.garage": "Otevřít garážová vrata",
   "open.garageShut": "Zavřít garážová vrata",
   "open.thing": "Otevřít",
-  "open.thingShut": "Zavřít"
+  "open.thingShut": "Zavřít",
+  "news.next_look1.intro": "Přepínač „Kreslit svět texturami z Poly Haven“ v nastavení grafiky nyní svět také osvětluje jako moderní hra. Novinky:",
+  "news.next_look1.shine": "Povrchy se lesknou jako ve skutečnosti: asfalt, dlažební kostky i dlaždice mají každý svou vlastní drsnost, okna odrážejí oblohu a plechové střechy se třpytí; mokrá silnice odráží oblohu, slunce i pouliční lampy.",
+  "news.next_look1.shade": "Stín v koutech: zem vedle domů, pata každé zdi a zeď pod okapem jsou tmavší – domy stojí na zemi, místo aby nad ní plavaly.",
+  "news.next_look1.relief": "Zdi a střechy dostávají reliéf: omítka, cihly, střešní tašky, plechové střechy a dlažební kostky zachycují světlo díky normálovým mapám z Poly Haven (na počítačích; pokud už jsou textury v zařízení, jejich normálové mapy se stáhnou jednou).",
+  "news.next_look1.sky": "Nová obloha s oblaky pěkného počasí a oparem, který je směrem ke slunci světlejší; v dálce krajina splývá s barvou oblohy za ní.",
+  "news.next_look1.phone": "Na telefonech se používá lehčí verze tohoto osvětlení, aby obraz zůstal plynulý."
 }

@@ -361,5 +361,11 @@
   "open.garage": "Deschide ușa garajului",
   "open.garageShut": "Închide ușa garajului",
   "open.thing": "Deschide",
-  "open.thingShut": "Închide"
+  "open.thingShut": "Închide",
+  "news.next_look1.intro": "Comutatorul „Desenează lumea cu texturile Poly Haven” din setările grafice luminează acum lumea și ca un joc modern. Nou:",
+  "news.next_look1.shine": "Suprafețele strălucesc ca în realitate: asfaltul, pavajul din piatră și dalele au fiecare propria rugozitate, ferestrele reflectă cerul, iar acoperișurile de tablă sclipesc; un drum ud reflectă cerul, soarele și felinarele.",
+  "news.next_look1.shade": "Umbră în colțuri: solul de lângă case, baza fiecărui zid și zidul de sub streașină sunt mai întunecate – casele stau pe pământ în loc să plutească deasupra lui.",
+  "news.next_look1.relief": "Zidurile și acoperișurile au relief: tencuiala, cărămida, țiglele, acoperișurile de tablă și pavajul prind lumina cu hărțile de normale de la Poly Haven (pe calculatoare; dacă texturile sunt deja pe dispozitiv, hărțile lor de normale se descarcă o dată).",
+  "news.next_look1.sky": "Un cer nou cu nori de vreme frumoasă și o pâclă mai luminoasă spre soare; în depărtare, peisajul se topește în culoarea cerului din spatele lui.",
+  "news.next_look1.phone": "Pe telefoane se folosește o variantă mai ușoară a acestei iluminări, ca imaginea să rămână fluentă."
 }

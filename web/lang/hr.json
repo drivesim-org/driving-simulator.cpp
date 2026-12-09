@@ -2808,5 +2808,11 @@
 "open.garage":"Otvori garažna vrata",
 "open.garageShut":"Zatvori garažna vrata",
 "open.thing":"Otvori",
-"open.thingShut":"Zatvori"
+"open.thingShut":"Zatvori",
+"news.next_look1.intro":"Prekidač „Crtaj svijet teksturama s Poly Havena” u postavkama grafike sada svijet i osvjetljava kao moderna igra. Novo:",
+"news.next_look1.shine":"Površine se sjaje kao u stvarnosti: asfalt, kocke i ploče imaju svaka svoju hrapavost, prozori odražavaju nebo, a limeni krovovi svjetlucaju; mokra cesta odražava nebo, sunce i ulične svjetiljke.",
+"news.next_look1.shade":"Sjena u kutovima: tlo uz kuće, podnožje svakog zida i zid ispod strehe tamniji su – kuće stoje na tlu umjesto da lebde iznad njega.",
+"news.next_look1.relief":"Zidovi i krovovi dobivaju reljef: žbuka, opeka, crijep, limeni krovovi i kocke hvataju svjetlo s pomoću normal mapa s Poly Havena (na računalima; ako su teksture već na uređaju, njihove normal mape preuzimaju se jednom).",
+"news.next_look1.sky":"Novo nebo s oblacima lijepog vremena i izmaglicom koja je svjetlija prema suncu; u daljini se krajolik stapa s bojom neba iza njega.",
+"news.next_look1.phone":"Na mobitelima se koristi lakša inačica ove rasvjete kako bi slika ostala glatka."
 }

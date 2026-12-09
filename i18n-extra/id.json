@@ -361,5 +361,11 @@
   "open.garage": "Buka pintu garasi",
   "open.garageShut": "Tutup pintu garasi",
   "open.thing": "Buka",
-  "open.thingShut": "Tutup"
+  "open.thingShut": "Tutup",
+  "news.next_look1.intro": "Sakelar “Gambar dunia dengan tekstur Poly Haven” di pengaturan grafis kini juga menerangi dunia seperti game modern. Yang baru:",
+  "news.next_look1.shine": "Permukaan berkilau seperti aslinya: aspal, batu paving, dan ubin masing-masing punya kekasaran sendiri, jendela memantulkan langit, dan atap logam berkilat; jalan basah memantulkan langit, matahari, dan lampu jalan.",
+  "news.next_look1.shade": "Bayangan di sudut-sudut: tanah di samping rumah, kaki setiap dinding, dan dinding di bawah lisplang lebih gelap – rumah berdiri di atas tanah, bukan melayang di atasnya.",
+  "news.next_look1.relief": "Dinding dan atap kini bertekstur timbul: plester, bata, genteng, atap logam, dan batu paving menangkap cahaya dengan normal map dari Poly Haven (di komputer; jika teksturnya sudah ada di perangkat, normal map-nya diunduh sekali).",
+  "news.next_look1.sky": "Langit baru dengan awan cuaca cerah dan kabut tipis yang lebih terang ke arah matahari; di kejauhan, daratan memudar ke warna langit di belakangnya.",
+  "news.next_look1.phone": "Di ponsel dipakai versi pencahayaan yang lebih ringan agar gambar tetap mulus."
 }

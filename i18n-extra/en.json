@@ -361,5 +361,11 @@
   "open.garage": "Open the garage door",
   "open.garageShut": "Shut the garage door",
   "open.thing": "Open",
-  "open.thingShut": "Shut"
+  "open.thingShut": "Shut",
+  "news.next_look1.intro": "The switch “Draw the world with Poly Haven's textures” in the graphics settings now also lights the world as a modern game does. New:",
+  "news.next_look1.shine": "Surfaces shine as they really do: asphalt, cobbles and paving each have a roughness of their own, windows mirror the sky and metal roofs glint; a wet road reflects the sky, the sun and the street lamps.",
+  "news.next_look1.shade": "Shade in corners: the ground beside houses, the foot of every wall and the wall under the eaves are darker – houses stand on the ground instead of floating on it.",
+  "news.next_look1.relief": "Walls and roofs have relief: plaster, brick, roof tiles, metal roofs and cobbles catch the light with Poly Haven's normal maps (on computers; if the look's textures are already on the device, their normal maps are downloaded once).",
+  "news.next_look1.sky": "A new sky with fair-weather clouds and a haze that is lighter towards the sun; far away, the land fades into the colour of the sky behind it.",
+  "news.next_look1.phone": "On phones the look uses a lighter version of this light, so the picture stays smooth."
 }

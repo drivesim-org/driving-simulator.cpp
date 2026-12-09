@@ -361,5 +361,11 @@
   "open.garage": "Mở cửa nhà để xe",
   "open.garageShut": "Đóng cửa nhà để xe",
   "open.thing": "Mở",
-  "open.thingShut": "Đóng"
+  "open.thingShut": "Đóng",
+  "news.next_look1.intro": "Công tắc “Vẽ thế giới bằng vân bề mặt của Poly Haven” trong cài đặt đồ họa giờ còn chiếu sáng thế giới như một trò chơi hiện đại. Điểm mới:",
+  "news.next_look1.shine": "Bề mặt bóng như ngoài đời thật: nhựa đường, đá lát và gạch lát mỗi loại có độ nhám riêng, cửa sổ phản chiếu bầu trời và mái tôn lấp lánh; mặt đường ướt phản chiếu bầu trời, mặt trời và đèn đường.",
+  "news.next_look1.shade": "Bóng râm ở các góc: mặt đất cạnh nhà, chân mỗi bức tường và phần tường dưới mái hiên tối hơn – nhà đứng trên mặt đất thay vì lơ lửng phía trên.",
+  "news.next_look1.relief": "Tường và mái nhà có độ nổi: vữa trát, gạch, ngói, mái tôn và đá lát bắt sáng nhờ normal map của Poly Haven (trên máy tính; nếu vân bề mặt đã có trên thiết bị, normal map của chúng được tải về một lần).",
+  "news.next_look1.sky": "Bầu trời mới với mây ngày đẹp trời và lớp sương mờ sáng hơn về phía mặt trời; ở xa, mặt đất hòa dần vào màu bầu trời phía sau.",
+  "news.next_look1.phone": "Trên điện thoại dùng phiên bản ánh sáng nhẹ hơn để hình ảnh vẫn mượt."
 }
