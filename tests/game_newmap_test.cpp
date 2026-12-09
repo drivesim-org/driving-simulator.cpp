@@ -28,6 +28,7 @@
 #include "editor/editor.h"
 #include "editor/mapshare.h"
 #include "game/game.h"
+#include "render/far.h"
 #include "game/lessonextra.h"
 #include "game/nav.h"
 #include "patch/content.h"
@@ -131,6 +132,9 @@ int main() {
     if (game.state != "edit" || !game.editor || !game.editorShell) return 1;
     World& w = *game.app.world;
     CHECK(w.allEdges.empty(), "no roads on it (%zu)", w.allEdges.size());
+    // (2.5.0, lane z: its far view – the land round the square up to the horizon)
+    for (int i = 0; i < 400 && !game.far->ready(); i++) picture();
+    CHECK(game.far->ready(), "the far view is there");
     {
       const double g = game.app.tiles->heightAt(10, 10);
       CHECK(std::abs(g - NEW_MAP_GROUND) < 0.1, "its ground is there (%.2f m)", g);

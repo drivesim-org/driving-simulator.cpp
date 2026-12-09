@@ -113,6 +113,8 @@ int main(int argc, char** argv) {
     }
     const std::string index = newMapIndex(*m).stringify();
     bool ok = writeFile(map + "/map.json", Bytes(index.begin(), index.end())) && writeFile(map + "/net.bin.gz", newMapEmptyNet());
+    // (2.5.0, lane z: its far view – the land round the square)
+    ok = ok && writeFile(map + "/far.bin.gz", gzipBytes(packFar(newMapFar(*m))));
     for (const auto& [cx, cz] : newMapChunks(*m)) ok = ok && writeFile(map + "/w/" + std::to_string(cx) + "_" + std::to_string(cz) + ".json.gz", newMapEmptyChunk());
     for (const auto& [ix, iz] : newMapTiles(*m)) ok = ok && writeFile(map + "/tiles/" + tileKey(ix, iz) + ".fsb", newMapTile(*m, ix, iz));
     if (!ok) {

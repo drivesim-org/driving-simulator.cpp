@@ -313,6 +313,27 @@ and plans" – the world map, regions chosen by a tap, their tiles and overlaps 
 page's plans carried out), `mapcut_realmap_test` (Kassel cut at x = 0 into two pieces and combined, CI's real map).
 Left: lines over a seam are left out; tiles of map-assets' regions in shared parts are listed, not copied.
 
+## 2.5.0, lane z: the editor's leftovers (branch `v25-z`)
+
+What 2.4.0's lanes left "not built" in docs/EDITOR.md, built (each "as built (2.5.0, lane z)" there):
+
+* "Things here" folds away while the sheet of a thing picked from it is open (`Shell::foldForSheet`) – `editor_things_test`;
+* **2+1 roads**: a preset of the section strip cuts the road into stretches of about 1 km, the passing lane changing
+  sides (`EF_PASSING`, double centre line, Zeichen 297.1 arrows); the traffic overtakes on it (`Traffic::passing`) –
+  `editor_passing_test`, `game_passing_test` (real map);
+* **bus lines**: `busline` operations applied by every game (`patch/busedit`), routed over the roads the game has;
+  new line (and back), stops out and in, number, colour, headway (the timed buses run it), delete – the panel "Rails,
+  stops and lines" – `editor_buslines_test`, `game_buslines_test` (real map);
+* **an interchange from one tap**: a diamond where a motorway crosses a road (`planInterchange`, `Editor::makeInterchange`)
+  – `editor_interchange_test`, `game_interchange_test` (real map);
+* a tunnel's **lamps**, **sleepers** on tracks drawn anew, a deleted track's **ballast** painted over, a track's
+  **point moved** – `editor_rail_tunnel_test`;
+* the **far view of a new map** (`newMapFar`, far.bin of its files and of `fs_bake --new-map`) – `newmap_far_test`,
+  `game_newmap_test`.
+
+Left: the bake of `busline` (fs_bake leaves it in the rest), the lamps in a baked tunnel, other interchange shapes,
+the Rechtsfahrgebot on a 2+1 road's passing lane in the rule monitor.
+
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 
 307 of 308 regions open and draw.  Köln's entry in 1.7.7's `regions.json` names the wrong part (62, its tiles are in

@@ -35,6 +35,7 @@
 #include "core/task.h"
 #include "platform/json.h"
 #include "platform/plat.h"
+#include "world/far.h"
 #include "world/loader.h"
 
 namespace fs {
@@ -95,6 +96,17 @@ int newMapCover(const NewMapSpec& m);
 Json newMapIndex(const NewMapSpec& m);
 /** A tile of the map (FSB1, not gzipped): its heights and cover – nothing stands on it. */
 Bytes newMapTile(const NewMapSpec& m, int ix, int iz);
+/**
+ * 2.5.0 (lane z): the far view of the map (far.bin – world/far.h): the square's own ground, and round it, out to
+ * `NEW_MAP_FAR` m, land that rises gently into hills on the horizon, under the map's cover near it and woods, fields
+ * and meadows further out – the same in every game (the seed).  The land beyond the square is only seen: nothing can
+ * be driven or built there.
+ */
+FarGround newMapFar(const NewMapSpec& m);
+/** how far round the square the far view reaches (m), and how high its hills rise over the map's ground at most */
+inline constexpr double NEW_MAP_FAR = 8000;
+inline constexpr double NEW_MAP_FAR_HILLS = 90;
+
 /** A chunk of the road network without roads, and the network of the whole map without any. */
 Bytes newMapEmptyChunk();
 Bytes newMapEmptyNet();

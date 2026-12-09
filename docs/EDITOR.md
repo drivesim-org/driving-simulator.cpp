@@ -2565,9 +2565,15 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     with the editor open; two roads drawn across each other – a junction; a test place and a lesson; the start put;
     Done; the car drives itself from one road through the junction onto the other, the traffic on the new roads; the
     file baked and proven; the game started again: roads, junction, lesson, start).
-  - *Not built:* a size other than the three; a map that is not square or not at (0, 0); the far view of a new map
-    (there is none: the land ends at the edge of the square – a bake writes no `far.bin` for it either); several
+  - *Not built:* a size other than the three; a map that is not square or not at (0, 0); several
     players' maps merged into one (merge the files' patches with `patchtool merge`, the map is the first one's).
+  - *The far view (2.5.0, lane z – `newMapFar` in `world/newmap.cpp`; tests `newmap_far_test`, `game_newmap_test`):*
+    the map's files have a `far.bin` (made when asked, as its tiles are): the square's own ground, and round it out to
+    8 km (`NEW_MAP_FAR`) land that rises gently into hills on the horizon (up to 90 m over the map's ground,
+    `NEW_MAP_FAR_HILLS`, higher and lower along it by the seed, small hills nearer), under the map's cover up to 300 m
+    from the square and further out woods, fields and meadows – the game's far terrain draws it beyond the tiles, as a
+    real map's.  The same in every game (the seed); `fs_bake --new-map` writes it into the map's folder.  The land
+    round the square is only seen: nothing is driven or built there.
 - **Maps' segmenter / combiner.** A page on the world map (`WorldLayer`): the regions as boxes with their real tile
   sets, **overlaps highlighted** (the same tile keys held by two regions – harmless in play, wasteful and confusing).
   Per overlap: which region keeps the tiles (newer build / larger region / by hand, per tile or by a drawn line);
