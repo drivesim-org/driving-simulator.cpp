@@ -45,6 +45,7 @@
 #include "render/grass.h"
 #include "render/tilelod.h"
 #include "render/tiles.h"
+#include "render/trams.h"
 #include "render/vehicleparts.h"
 #include "sim/traffic.h"
 #include "sim/vehicle/vehicle.h"
@@ -76,6 +77,7 @@ struct Config {
   // (part B, perf-2)
   bool tileLod = false;
   double carFar = 0;
+  double tramFar = 0;
   // (part C, perf-3)
   int shadowEvery = 1;
   bool mirrorReuse = false;
@@ -84,8 +86,8 @@ struct Config {
 /** the 2.6.0 way, and what each part of this lane adds (each part's numbers: against the one before it and 2.6.0) */
 const Config BEFORE{};
 const Config PERF1{.merge = true, .frontToBack = true, .grassReach = 150};
-const Config PERF2{.merge = true, .frontToBack = true, .grassReach = 150, .tileLod = true, .carFar = 40};
-const Config PERF3{.merge = true, .frontToBack = true, .grassReach = 150, .tileLod = true, .carFar = 40, .shadowEvery = 2, .mirrorReuse = true, .mirrorCut = true};
+const Config PERF2{.merge = true, .frontToBack = true, .grassReach = 150, .tileLod = true, .carFar = 40, .tramFar = 200};
+const Config PERF3{.merge = true, .frontToBack = true, .grassReach = 150, .tileLod = true, .carFar = 40, .tramFar = 200, .shadowEvery = 2, .mirrorReuse = true, .mirrorCut = true};
 const Config AFTER = PERF3;
 const std::vector<std::pair<const char*, Config>> STEPS = {{"2.6.0", BEFORE}, {"perf-1", PERF1}, {"perf-2", PERF2}, {"perf-3", PERF3}};
 
@@ -102,6 +104,7 @@ struct Bench {
   void apply(const Config& c) {
     game.app.renderer.opaqueFrontToBack = c.frontToBack;
     tileLayerLod = c.tileLod;
+    game.railActors->farFrom = c.tramFar;
     game.app.renderer.shadowMap.every = c.shadowEvery;
     game.app.renderer.shadowMap.targetsReuse = c.mirrorReuse;
     game.mirrorDetailCut = c.mirrorCut;
