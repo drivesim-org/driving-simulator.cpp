@@ -50,7 +50,11 @@ struct Property {
   std::vector<PropOption> options;
 };
 
-/** The properties of a kind ('sign' | 'object' | 'tree' | 'parked' | 'edge'), in the order the inspector shows them; none for a kind that cannot be changed. */
+/**
+ * The properties of a kind ('sign' | 'object' | 'tree' | 'parked' | 'edge'), in the order the inspector shows them; none for a kind that cannot be changed.
+ * (2.6 lane p) 'model': an object that is an imported model – it has no kind to choose (a lamp cannot become a crate
+ * by a tap) and its facing is one of the three angles of the "Position" box: the table has no rows of its own.
+ */
 const std::vector<Property>& propertiesOf(const std::string& kind);
 
 /** The editor text that names a kind ("ed.kind.sign"). */

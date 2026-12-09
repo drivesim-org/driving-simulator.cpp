@@ -348,6 +348,16 @@ What 2.4.0's lanes left "not built" in docs/EDITOR.md, built (each "as built (2.
 Left: the bake of `busline` (fs_bake leaves it in the rest), the lamps in a baked tunnel, other interchange shapes,
 the Rechtsfahrgebot on a 2+1 road's passing lane in the rule monitor.
 
+## 2.6.0, lane p: placing in 3D (branch `v26-p`)
+
+Built (docs/EDITOR.md 5.8.1): an object's height above the ground, pitch, roll and size per axis – drawn, picked,
+colliding and baked; the inspector's "Position" box (typed values and − / +, relative to the ground, the map, the
+wall, the thing before; copy / paste); "Attach to" a wall, on top of a thing, a roof, back to the ground – things
+fixed to a house follow it; the placing aid (a distance per axis, next free place, red footprints, line up / equal
+gaps); several things by a typed offset, turned and sized round their middle, named groups; "Select several" under
+every placed thing; a dragged model's ghost where it would land, and attaching by dropping it on a wall. The house's
+own window behind a model fixed to its wall is hidden (lane b's blank). Left: snapping to walls' right angles / kerbs / lane edges and welding (EDITOR.md 4.8).
+
 ## 2.6.0, lane s: stubs, collision, finding things (branch `v26-s`)
 
 The user's requests 1 and 12 of 2026-12-09 (each "as built (2.6.0, lane s)" in docs/EDITOR.md):

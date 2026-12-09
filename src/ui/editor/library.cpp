@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui/editor/library.h"
 
+#include "editor/tools/group.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -370,6 +372,17 @@ void ThingsUi::drawSelect(const dom::El& panel) {
   };
   armed("box", "select", "ed.select.box");
   armed("lasso", "lasso", "ed.select.lasso");
+  // --- 2.6 lane p: what a box or a lasso takes beside the things; what can be done with several ---
+  {
+    const dom::El solids = iconButton(std::string("ed-wide ed-check") + (boxSolids ? " on" : ""), boxSolids ? "tickOn" : "tickOff", shell_.phrase("ed.p26.select.solids"), "", [this] {
+      boxSolids = !boxSolids;
+      shell_.refresh();
+    });
+    solids.dataset("tool", "solids");
+    panel.append(solids);
+    panel.append(el("small", "ed-muted ed-select-what", shell_.phrase("ed.p26.select.what")));
+  }
+  // --- 2.6 lane p: end ---
   if (ed.selected && placedKind(ed.selected->kind)) {
     const auto like = [this](double radius) {
       return [this, radius] {
@@ -828,6 +841,16 @@ void ThingsUi::finishDrag() {
     // (a thing is taken by its foot, or by a point a little above it: a tree's foot may be hidden)
     return (project(x, y, z, cx, cy) && inPolygon(poly, cx, cy)) || (project(x, y + 1.5, z, cx, cy) && inPolygon(poly, cx, cy));
   });
+  // --- 2.6 lane p: the buildings and collision shapes whose middle the box holds ---
+  if (boxSolids) {
+    const std::array<double, 2> at = shell_.focus();
+    for (Thing& t : solidsInside(ed.world(), at[0], at[1], 600, [&](double x, double y, double z) {
+           double cx = 0, cy = 0;
+           return project(x, y, z, cx, cy) && inPolygon(poly, cx, cy);
+         }))
+      found.push_back(std::move(t));
+  }
+  // --- 2.6 lane p: end ---
   tool.clear();
   choose(ed, std::move(found), ed.adding);
 }

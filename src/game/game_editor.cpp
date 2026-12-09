@@ -83,6 +83,12 @@
 #include "render/skinmat.h"  // (2.6, lane t)
 #include "engine/geometries.h"  // (2.6, lane t: the sky of an HDRI)
 #include "ui/editor/collision.h"
+// --- 2.6 lane p ---
+#include "editor/tools/assist.h"
+#include "editor/tools/attach.h"
+#include "ui/editor/assist.h"
+#include "ui/editor/position.h"
+// --- 2.6 lane p: end ---
 #include "ui/editor/library.h"
 #include "ui/editor/pattern.h"
 #include "ui/editor/gamedata.h"
@@ -159,6 +165,10 @@ struct EditorMore {
   /** (lane F, B3, B5) collision; patterns and stamps */
   std::shared_ptr<ed::CollisionUi> coll;
   std::shared_ptr<ed::PatternsUi> patterns;
+  // --- 2.6 lane p: placing in 3D (the "Position" box, attach to, several together) and assisted placing ---
+  std::shared_ptr<ed::PlaceUi> place;
+  std::shared_ptr<ed::AssistUi> assist;
+  // --- 2.6 lane p: end ---
   /** (lane D, R6) the findings of the validation */
   std::shared_ptr<ed::FindingsUi> findings;
   /** (lane H, N7) the world rules */
@@ -559,6 +569,54 @@ void Game::enterEditor(double x, double y, double z) {
       };
       more->patterns = std::make_shared<ed::PatternsUi>(std::move(ph));
     }
+    // --- 2.6 lane p: placing in 3D – things fixed to a wall follow their house, a thing put down keeps its distance; the screens ---
+    {
+      ed::installAttach(*editor);
+      ed::installAssist(*editor);
+      ed::PlaceHost ph;
+      ph.editor = editor.get();
+      ph.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      ph.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      ph.say = [this](const std::string& words) {
+        if (editorShell) editorShell->say(words);
+      };
+      ph.placing = [this] {
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        return m && m->assets && m->assets->tool == "place" ? m->assets->placing : std::string();
+      };
+      ph.placingSize = [this] {
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        return m && m->assets ? m->assets->placeSize : 1.0;
+      };
+      ph.placed = [this] {
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        if (m && m->assets) m->assets->tool.clear();
+      };
+      ph.selectSeveral = [this] {
+        if (editorShell) editorShell->openPanel("select");
+      };
+      ph.scene = [this]() -> Object3D* { return app.scene.get(); };
+      more->place = std::make_shared<ed::PlaceUi>(std::move(ph));
+      ed::AssistHost sh;
+      sh.editor = editor.get();
+      sh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      sh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      sh.say = [this](const std::string& words) {
+        if (editorShell) editorShell->say(words);
+      };
+      more->assist = std::make_shared<ed::AssistUi>(std::move(sh));
+    }
+    shell.more.push_back(ed::ShellMore{"snap", "ed.p26.assist.title", [this] { editorShell->openPanel("assist"); }});
+    shell.panels["assist"] = [more](const dom::El& into) { more->assist->panel(into); };
+    shell.rayTap = [more](const Vector3& origin, const Vector3& dir) { return more->place->rayTapped(origin, dir); };
+    shell.moveBlocked = [more](double px, double pz) { return more->assist->blockedAt(px, pz); };
+    shell.moveDrag = [more](const Vector3& origin, const Vector3& dir, const std::array<double, 3>* at) { more->place->dragging(origin, dir, at); };
+    shell.moveDrop = [more](bool cancelled) { return more->place->dropped(cancelled); };
+    // --- 2.6 lane p: end ---
     shell.inspectors["collider"] = [more](const dom::El& into, const ed::Thing& thing) { more->coll->inspector(into, thing); };
     shell.inspectors["wall"] = [more](const dom::El& into, const ed::Thing& thing) { more->coll->inspector(into, thing); };
     shell.more.push_back(ed::ShellMore{"stamp", "ed.stamp.title", [this] { editorShell->openPanel("stamps"); }});
@@ -1088,6 +1146,7 @@ void Game::enterEditor(double x, double y, double z) {
       more->transit->toolBar(into);  // (2.4, lane t)
       more->buses->toolBar(into);  // (2.5.0, lane z)
       more->lessons->toolBar(into);  // (2.5, G1)
+      more->place->toolBar(into);  // (2.6 lane p: "tap the wall")
     };
     shell.outlines = [this, more] {
       std::vector<ed::ShellOutline> all = editorAreas->outlines();
@@ -1103,6 +1162,7 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : more->transit->outlines()) all.push_back(std::move(o));  // (2.4, lane t)
       for (ed::ShellOutline& o : more->buses->outlines()) all.push_back(std::move(o));  // (2.5.0, lane z)
       for (ed::ShellOutline& o : more->lessons->outlines()) all.push_back(std::move(o));  // (2.5, G1)
+      for (ed::ShellOutline& o : more->assist->outlines()) all.push_back(std::move(o));  // (2.6 lane p: what the selected thing stands too near to)
       return all;
     };
     shell.inspectorExtra = [this, more](const dom::El& into, const ed::Thing& thing) {
@@ -1121,6 +1181,10 @@ void Game::enterEditor(double x, double y, double z) {
       // (lane F: its collision; the cross-section of this road onto the others selected)
       more->coll->extra(into, thing);
       more->assets->extra(into, thing);  // (lane G, B4: its model, its size; a building's pictures)
+      // --- 2.6 lane p: what it stands too near to; its exact place, attach to, select several ---
+      more->assist->extra(into, thing);
+      more->place->extra(into, thing);
+      // --- 2.6 lane p: end ---
       more->surface->extra(into, thing);  // (2.6, lane t: a picture on its surfaces)
       more->patterns->roadExtra(into, thing);
       more->findings->inspector(into, thing);  // (lane D, R6: its findings and their fixes)
@@ -1148,6 +1212,7 @@ void Game::enterEditor(double x, double y, double z) {
           m->coll->many(into, things);
           m->patterns->many(into, things);
           m->assets->many(into, things);  // (lane G, B4)
+          m->place->many(into, things);  // (2.6 lane p: offset, turn, size, line, group)
         }
       };
       editorShell->things->oneMore = [weak](const dom::El& into) {

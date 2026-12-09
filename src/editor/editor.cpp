@@ -11,6 +11,7 @@
 #include "editor/tools/buslane.h"
 #include "core/geom.h"
 #include "editor/tools/area.h"
+#include "editor/tools/attach.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/building.h"
 #include "editor/tools/signal.h"
@@ -899,6 +900,7 @@ bool Editor::remove() {
   s.label = "ed.step.delete";
   s.what = selected->label;
   s.ops = {o};
+  leavingWall(*this, *selected);  // (2.6 lane p: the house's own window behind a thing fixed to its wall is drawn again)
   commit(std::move(s));
   selected = std::nullopt;
   others.clear();
@@ -1036,6 +1038,8 @@ bool Editor::place(const Json& v, const std::string& label, bool assist) {
       }
     }
   }
+  // (2.6 lane p: a thing fixed to a wall that leaves its place there – moved on it, taken off it: the window it hid is drawn again)
+  if (set.has("on")) leavingWall(*this, t);
   if (!moved || tileOf(x, z) == tileOf(t.x, t.z)) {
     patch::Op o;
     o.op = "set";
