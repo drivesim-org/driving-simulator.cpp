@@ -84,7 +84,7 @@ void structureRows(const dom::El& into, const RoadNetHost& host, const Thing& th
   const bool bridge = (e->flags & EF_BRIDGE) != 0, tunnel = (e->flags & EF_TUNNEL) != 0;
   std::string* said = &message;
   // (2.5.0, lane z: where a motorway crosses a road near the place tapped – an interchange there, from one tap)
-  if (e->cls == MOTORWAY || (e->cls > MOTORWAY_LINK && e->cls <= UNCLASSIFIED)) {
+  if (e->cls == MOTORWAY || (e->cls > MOTORWAY_LINK && e->cls <= RESIDENTIAL)) {
     const InterchangePlan plan = planInterchange(ed.host().map->world, thing.x, thing.z);
     if (plan.ok || plan.why == "room") {
       const double ix = thing.x, iz = thing.z;

@@ -1905,7 +1905,7 @@ tests `newroad_test`, `game_newroads_test` – real map).**
 `emitCuts` in `roadnet_edit.cpp`, the button in `src/ui/editor/structure.cpp`; tests `editor_interchange_test`,
 `game_interchange_test` – real map).**  A motorway's carriageway or a road it crosses, tapped within 120 m of the
 crossing, has **"Interchange here (diamond)"** in its sheet (`planInterchange`): the crossing nearest the tap of a
-carriageway (one-way, class motorway) with a road (primary … unclassified), and the other carriageway's crossing of
+carriageway (one-way, class motorway) with a road (trunk … residential), and the other carriageway's crossing of
 the same road beside it (opposite way, within 90 m).  On each side a line is drawn as a slip road (`slipRoadRecord`,
 `roadLine` "join"): from the carriageway 260 m before the crossing (320, 400 where that lies on a bridge or beyond its
 end), a curve out to the road crossed 45 m beside the carriageway (60 … 150 m where the road is a bridge there), and on

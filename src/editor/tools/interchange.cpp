@@ -19,7 +19,7 @@ namespace {
 bool isCarriageway(const Edge& e) { return e.cls == MOTORWAY && (e.lanesF == 0) != (e.lanesB == 0); }
 
 /** may an interchange's slip road meet it (a road of the network one drives on, not a motorway's) */
-bool isCrossRoad(const Edge& e) { return e.cls > MOTORWAY_LINK && e.cls <= UNCLASSIFIED && e.a != e.b && (e.lanesF > 0 || e.lanesB > 0); }
+bool isCrossRoad(const Edge& e) { return e.cls > MOTORWAY_LINK && e.cls <= RESIDENTIAL && e.a != e.b && (e.lanesF > 0 || e.lanesB > 0); }
 
 /** the way a carriageway is driven at station s (unit x, z) */
 std::array<double, 2> travel(const Edge& e, double s) {
