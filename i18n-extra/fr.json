@@ -361,5 +361,16 @@
   "open.garage": "Ouvrir la porte du garage",
   "open.garageShut": "Fermer la porte du garage",
   "open.thing": "Ouvrir",
-  "open.thingShut": "Fermer"
+  "open.thingShut": "Fermer",
+  "v.disabledBay.title": "Stationné sur une place handicapé",
+  "v.disabledBay.why": "Une place au pictogramme du fauteuil roulant (Zeichen 314 avec 1044-10) est réservée aux titulaires d’une carte de stationnement handicapé. Déposer quelqu’un, oui – stationnez ailleurs.",
+  "v.drillCone.title": "Cône renversé",
+  "v.drillCone.why": "Les cônes marquent jusqu’où la voiture peut aller. Surveillez les angles de la voiture et roulez lentement – un cône renversé est une faute.",
+  "drill.r.cone": "Un cône est tombé – attention aux angles de la voiture.",
+  "news.next_editor.intro": "L’éditeur de monde complète ce que la 2.6.0 avait laissé ouvert :",
+  "news.next_editor.aerial": "La photo aérienne peut se poser sur le sol même (« Sur le sol ») : sur les collines et vue sous n’importe quel angle, pas seulement d’en haut.",
+  "news.next_editor.routes": "Les parcours se tracent d’un doigt le long des routes ; une leçon peut avoir son propre parcours.",
+  "news.next_editor.rules": "Nouvelles fautes : stationner sur une place handicapé, et rester sur la voie de dépassement d’une route 2+1 sans personne à dépasser. Les cônes de l’aire d’exercice et des terrains d’essai peuvent être renversés.",
+  "news.next_editor.garages": "Un garage que la carte ne fait que peindre devient un vrai d’un toucher ; qui rejoint une partie plus tard voit les portes comme les autres les ont laissées ; une catégorie de Poly Haven remplit un garage ou une zone d’un coup.",
+  "news.next_editor.houses": "Le panneau des prix d’une station se déplace et se tourne ; les fenêtres et portes qui ne tiennent plus sur une maison redimensionnée sont remises sur ses murs ou retirées d’un toucher."
 }

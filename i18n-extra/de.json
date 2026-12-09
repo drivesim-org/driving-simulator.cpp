@@ -361,5 +361,16 @@
   "open.garage": "Garagentor öffnen",
   "open.garageShut": "Garagentor schließen",
   "open.thing": "Öffnen",
-  "open.thingShut": "Schließen"
+  "open.thingShut": "Schließen",
+  "v.disabledBay.title": "Auf einem Behindertenparkplatz geparkt",
+  "v.disabledBay.why": "Ein Platz mit dem Rollstuhlzeichen (Zeichen 314 mit 1044-10) ist Menschen mit Parkausweis für Schwerbehinderte vorbehalten. Jemanden aussteigen lassen geht – parke woanders.",
+  "v.drillCone.title": "Pylone umgefahren",
+  "v.drillCone.why": "Die Pylonen zeigen, wie weit das Auto darf. Achte auf die Ecken des Autos und fahre langsam – eine umgefahrene Pylone ist ein Fehler der Aufgabe.",
+  "drill.r.cone": "Eine Pylone ist umgefallen – achte auf die Ecken des Autos.",
+  "news.next_editor.intro": "Der Welt-Editor ergänzt, was 2.6.0 offen ließ:",
+  "news.next_editor.aerial": "Das Luftbild kann direkt auf dem Boden liegen („Auf dem Boden“): über Hügel hinweg und aus jedem Winkel zu sehen, nicht nur senkrecht von oben.",
+  "news.next_editor.routes": "Feste Strecken werden mit einem Finger entlang der Straßen gezeichnet; eine Lektion kann eine eigene Strecke haben.",
+  "news.next_editor.rules": "Neue Fehler: Parken auf einem Behindertenparkplatz und Weiterfahren auf dem Überholstreifen einer 2+1-Straße, obwohl niemand zu überholen ist. Pylonen auf dem Übungsplatz und auf Testplätzen können umgefahren werden.",
+  "news.next_editor.garages": "Eine Garage, die die Karte nur aufmalt, wird mit einem Tipp zu einer echten; wer später einer Sitzung beitritt, sieht die Tore so, wie die anderen sie gelassen haben; eine Kategorie von Poly Haven füllt eine Garage oder eine Fläche auf einmal.",
+  "news.next_editor.houses": "Das Preisschild einer Tankstelle lässt sich versetzen und drehen; Fenster und Türen, die nach dem Verkleinern eines Hauses nicht mehr passen, werden mit einem Tipp auf die Wände gerückt oder entfernt."
 }

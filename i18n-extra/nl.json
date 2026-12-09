@@ -361,5 +361,16 @@
   "open.garage": "Garagedeur openen",
   "open.garageShut": "Garagedeur sluiten",
   "open.thing": "Openen",
-  "open.thingShut": "Sluiten"
+  "open.thingShut": "Sluiten",
+  "v.disabledBay.title": "Geparkeerd op een invalidenparkeerplaats",
+  "v.disabledBay.why": "Een plaats met het rolstoelteken (Zeichen 314 met 1044-10) is voor mensen met een gehandicaptenparkeerkaart. Iemand laten uitstappen mag – parkeer ergens anders.",
+  "v.drillCone.title": "Pion omvergereden",
+  "v.drillCone.why": "De pionnen geven aan hoe ver de auto mag. Let op de hoeken van de auto en rijd langzaam – een omvergereden pion is een fout.",
+  "drill.r.cone": "Er is een pion omgevallen – let op de hoeken van de auto.",
+  "news.next_editor.intro": "De wereldeditor vult aan wat 2.6.0 openliet:",
+  "news.next_editor.aerial": "De luchtfoto kan op de grond zelf liggen (‘Op de grond’): over heuvels heen en vanuit elke hoek te zien, niet alleen recht van boven.",
+  "news.next_editor.routes": "Vaste routes teken je met één vinger langs de wegen; een les kan een eigen route hebben.",
+  "news.next_editor.rules": "Nieuwe fouten: parkeren op een invalidenplaats en op de inhaalstrook van een 2+1-weg blijven rijden terwijl er niemand in te halen is. Pionnen op het oefenterrein en op testplaatsen kunnen omver.",
+  "news.next_editor.garages": "Een garage die de kaart alleen schildert, wordt met één tik een echte; wie later aan een sessie meedoet, ziet de deuren zoals de anderen ze lieten; een categorie van Poly Haven vult een garage of een vlak in één keer.",
+  "news.next_editor.houses": "Het prijsbord van een tankstation kan verplaatst en gedraaid worden; ramen en deuren die niet meer op een verkleind huis passen, gaan met één tik op de muren of weg."
 }

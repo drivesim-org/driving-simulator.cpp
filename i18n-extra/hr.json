@@ -361,5 +361,16 @@
   "open.garage": "Otvori garažna vrata",
   "open.garageShut": "Zatvori garažna vrata",
   "open.thing": "Otvori",
-  "open.thingShut": "Zatvori"
+  "open.thingShut": "Zatvori",
+  "v.disabledBay.title": "Parkirano na mjestu za invalide",
+  "v.disabledBay.why": "Mjesto sa znakom invalidskih kolica (Zeichen 314 s 1044-10) pripada onima s iskaznicom za invalide. Iskrcati nekoga smiješ – parkiraj drugdje.",
+  "v.drillCone.title": "Srušen čunj",
+  "v.drillCone.why": "Čunjevi označuju dokle auto smije. Pazi na kutove auta i vozi polako – srušen čunj je pogreška.",
+  "drill.r.cone": "Pao je čunj – pazi na kutove auta.",
+  "news.next_editor.intro": "Uređivač svijeta dopunjuje ono što je 2.6.0 ostavila otvorenim:",
+  "news.next_editor.aerial": "Zračna snimka može ležati na samom tlu („Na tlu”): preko brežuljaka i vidljiva iz svakog kuta, ne samo odozgo.",
+  "news.next_editor.routes": "Zadane rute crtaju se jednim prstom duž cesta; lekcija može imati vlastitu rutu.",
+  "news.next_editor.rules": "Nove pogreške: parkiranje na mjestu za invalide i vožnja trakom za pretjecanje ceste 2+1 kad nema koga pretjecati. Čunjevi na vježbalištu i ispitnim mjestima mogu se srušiti.",
+  "news.next_editor.garages": "Garaža koju karta samo slika jednim dodirom postaje prava; tko se kasnije pridruži sesiji vidi vrata kako su ih drugi ostavili; kategorija Poly Havena odjednom puni garažu ili površinu.",
+  "news.next_editor.houses": "Ploča s cijenama postaje može se premjestiti i okrenuti; prozori i vrata koji više ne stanu na smanjenu kuću jednim se dodirom pomiču na zidove ili uklanjaju."
 }

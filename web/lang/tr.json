@@ -2808,5 +2808,16 @@
 "open.garage":"Garaj kapısını aç",
 "open.garageShut":"Garaj kapısını kapat",
 "open.thing":"Aç",
-"open.thingShut":"Kapat"
+"open.thingShut":"Kapat",
+"v.disabledBay.title":"Engelli park yerine park edildi",
+"v.disabledBay.why":"Tekerlekli sandalye işaretli yer (Zeichen 314 ve 1044-10) engelli park kartı olanlara ayrılmıştır. Birini indirmek olur – başka yere park et.",
+"v.drillCone.title":"Koni devrildi",
+"v.drillCone.why":"Koniler aracın nereye kadar gidebileceğini gösterir. Aracın köşelerine dikkat et ve yavaş git – devrilen koni bir hatadır.",
+"drill.r.cone":"Bir koni devrildi – aracın köşelerine dikkat et.",
+"news.next_editor.intro":"Dünya düzenleyicisi 2.6.0’ın açık bıraktıklarını tamamlıyor:",
+"news.next_editor.aerial":"Hava fotoğrafı doğrudan zeminin üzerine serilebilir (“Zeminde”): tepelerin üzerinden, yalnızca yukarıdan değil her açıdan görünür.",
+"news.next_editor.routes":"Sabit güzergâhlar yollar boyunca tek parmakla çizilir; bir dersin kendi güzergâhı olabilir.",
+"news.next_editor.rules":"Yeni hatalar: engelli park yerine park etmek ve geçilecek kimse yokken 2+1 yolun sollama şeridinde gitmeye devam etmek. Alıştırma alanındaki ve test yerlerindeki koniler devrilebilir.",
+"news.next_editor.garages":"Haritanın yalnızca boyadığı bir garaj tek dokunuşla gerçeğe dönüşür; bir oturuma sonradan katılan, kapıları diğerlerinin bıraktığı gibi görür; bir Poly Haven kategorisi bir garajı ya da alanı bir seferde doldurur.",
+"news.next_editor.houses":"Bir istasyonun fiyat panosu taşınıp çevrilebilir; küçültülen bir eve artık sığmayan pencere ve kapılar tek dokunuşla duvarlara kaydırılır ya da kaldırılır."
 }

@@ -361,5 +361,16 @@
   "open.garage": "Mở cửa nhà để xe",
   "open.garageShut": "Đóng cửa nhà để xe",
   "open.thing": "Mở",
-  "open.thingShut": "Đóng"
+  "open.thingShut": "Đóng",
+  "v.disabledBay.title": "Đỗ xe vào chỗ dành cho người khuyết tật",
+  "v.disabledBay.why": "Chỗ có biển xe lăn (Zeichen 314 kèm 1044-10) dành cho người có thẻ đỗ xe khuyết tật. Cho người xuống thì được – hãy đỗ chỗ khác.",
+  "v.drillCone.title": "Làm đổ cọc nón",
+  "v.drillCone.why": "Cọc nón đánh dấu xe được đi tới đâu. Để ý các góc xe và đi chậm – làm đổ cọc là một lỗi.",
+  "drill.r.cone": "Một cọc nón đã đổ – để ý các góc xe.",
+  "news.next_editor.intro": "Trình chỉnh sửa thế giới bổ sung những gì 2.6.0 còn bỏ ngỏ:",
+  "news.next_editor.aerial": "Ảnh hàng không có thể trải ngay trên mặt đất («Trên mặt đất»): phủ qua đồi và nhìn được từ mọi góc, không chỉ từ trên xuống.",
+  "news.next_editor.routes": "Lộ trình cố định được vẽ bằng một ngón tay dọc các con đường; một bài học có thể có lộ trình riêng.",
+  "news.next_editor.rules": "Lỗi mới: đỗ xe vào chỗ dành cho người khuyết tật, và cứ đi ở làn vượt của đường 2+1 khi không có ai để vượt. Cọc nón ở bãi tập và nơi sát hạch có thể bị làm đổ.",
+  "news.next_editor.garages": "Nhà xe mà bản đồ chỉ vẽ sẽ thành nhà xe thật chỉ với một chạm; ai vào phiên chơi sau sẽ thấy cửa đúng như người khác để lại; một danh mục Poly Haven lấp đầy nhà xe hay một khu vực ngay lập tức.",
+  "news.next_editor.houses": "Bảng giá của trạm xăng có thể dời và xoay; cửa sổ và cửa ra vào không còn vừa với ngôi nhà đã đổi kích thước được dời vào tường hoặc bỏ đi chỉ với một chạm."
 }

@@ -2808,5 +2808,16 @@
 "open.garage":"打开车库门",
 "open.garageShut":"关上车库门",
 "open.thing":"打开",
-"open.thingShut":"关上"
+"open.thingShut":"关上",
+"v.disabledBay.title":"占用残疾人车位",
+"v.disabledBay.why":"带轮椅标志的车位（Zeichen 314加1044-10）留给持残疾人停车证的人。让人下车可以——请停在别处。",
+"v.drillCone.title":"撞倒锥桶",
+"v.drillCone.why":"锥桶标出车可以开到哪里。注意车的四角，慢慢开——撞倒锥桶算作失误。",
+"drill.r.cone":"一个锥桶倒了——注意车的四角。",
+"news.next_editor.intro":"世界编辑器补齐了2.6.0留下的部分：",
+"news.next_editor.aerial":"航拍图可以直接铺在地面上（“贴在地面”）：贴合山丘，从任何角度都能看，而不只是从正上方。",
+"news.next_editor.routes":"固定路线可以用一根手指沿道路画出；课程可以有自己的专属路线。",
+"news.next_editor.rules":"新的违规：占用残疾人车位，以及在2+1道路的超车道上无车可超却继续行驶。练习场和测试场上的锥桶可以被撞倒。",
+"news.next_editor.garages":"地图上只是画出来的车库一点就变成真的；后加入游戏的人看到的门和其他人留下的一样；一个Poly Haven类别可以一次填满车库或一片区域。",
+"news.next_editor.houses":"加油站的价格牌可以移动和旋转；改了尺寸的房子上放不下的门窗，一点就能移回墙上或去掉。"
 }
