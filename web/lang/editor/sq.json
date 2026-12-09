@@ -1965,5 +1965,9 @@
   "ed.rules.hint.gen.kerbR": "Sa të rrumbullakëta janë bordurat në qoshet e kryqëzimeve; skajet e rrugëve ndjekin. Zakonisht: 8 m në rrugët kryesore, 5,5 m në ato dytësore, 3 deri 3,5 m në rrugicat anësore",
   "ed.rules.k.gen.woodEdge": "Pemë në skaj të pyllit",
   "ed.rules.hint.gen.woodEdge": "Pemët brenda 15 m nga skaji i pyllit, si pjesë e atyre të hartës: më pak i rrallon, më shumë shton pemë të reja. Zakonisht: 100 %",
-  "ed.roads.rules.woodNote": "Nuk ndryshon asnjë rrugë: pemët e pllakave ku vlen, kur lexohen."
+  "ed.roads.rules.woodNote": "Nuk ndryshon asnjë rrugë: pemët e pllakave ku vlen, kur lexohen.",
+  "ed.roads.ic.half": "Nyje këtu (gjysmë tërfili)",
+  "ed.roads.ic.clover": "Nyje këtu (tërfil)",
+  "ed.roads.ic.hint": "Si diamanti, me laqe: gjysmë tërfili ka në çdo anë një lak hyrjeje në autostradë, tërfili edhe një dalje.",
+  "ed.roads.ic.room": "Nuk ka vend për laqet këtu: duan tokë të lirë pranë autostradës dhe rrugën e kryqëzuar në tokë deri rreth 120 m pranë saj, pa u kryqëzuar me njëra-tjetrën."
 }

@@ -1965,5 +1965,9 @@
   "ed.rules.hint.gen.kerbR": "Koliko su zaobljeni rubnjaci na uglovima raskrižja; krajevi cesta slijede. Uobičajeno: 8 m na glavnim cestama, 5,5 m na sporednim, 3 do 3,5 m u sporednim ulicama",
   "ed.rules.k.gen.woodEdge": "Stabla na rubu šume",
   "ed.rules.hint.gen.woodEdge": "Stabla do 15 m od ruba šume kao udio stabala karte: manje ih prorjeđuje, više dodaje mlada stabla. Uobičajeno: 100 %",
-  "ed.roads.rules.woodNote": "Ne mijenja nijednu cestu: stabla pločica u kojima vrijedi, kad se učitaju."
+  "ed.roads.rules.woodNote": "Ne mijenja nijednu cestu: stabla pločica u kojima vrijedi, kad se učitaju.",
+  "ed.roads.ic.half": "Čvor ovdje (polovična djetelina)",
+  "ed.roads.ic.clover": "Čvor ovdje (djetelina)",
+  "ed.roads.ic.hint": "Kao romb, uz petlje: polovična djetelina ima sa svake strane petlju na autocestu, djetelina i petlju s nje.",
+  "ed.roads.ic.room": "Ovdje nema mjesta za petlje: trebaju slobodno tlo uz autocestu i presječenu cestu na tlu do oko 120 m pokraj nje, bez međusobnog križanja."
 }

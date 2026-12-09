@@ -1966,3 +1966,7 @@
 {"ed.rules.k.gen.woodEdge", "Trees at wood edges"},
 {"ed.rules.hint.gen.woodEdge", "The trees within 15 m of a wood's edge, as a share of the map's: less thins them, more adds young trees. Usual: 100 %"},
 {"ed.roads.rules.woodNote", "Changes no road: the trees of the tiles where it holds, as they are read."},
+{"ed.roads.ic.half", "Interchange here (half cloverleaf)"},
+{"ed.roads.ic.clover", "Interchange here (cloverleaf)"},
+{"ed.roads.ic.hint", "As the diamond, with loops: the half cloverleaf has a loop onto the motorway on each side, the cloverleaf a loop off it too."},
+{"ed.roads.ic.room", "No room for the loops here: they need open ground beside the motorway and the road crossed on the ground up to some 120 m beside it, without crossing each other."},

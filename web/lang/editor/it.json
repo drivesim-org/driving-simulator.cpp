@@ -1965,5 +1965,9 @@
   "ed.rules.hint.gen.kerbR": "Quanto sono arrotondati i cordoli agli angoli degli incroci; le estremità delle strade si adeguano. Di solito: 8 m sulle strade principali, 5,5 m sulle secondarie, da 3 a 3,5 m nelle vie laterali",
   "ed.rules.k.gen.woodEdge": "Alberi al margine del bosco",
   "ed.rules.hint.gen.woodEdge": "Gli alberi entro 15 m dal margine del bosco, come quota di quelli della mappa: meno li dirada, più aggiunge alberi giovani. Di solito: 100 %",
-  "ed.roads.rules.woodNote": "Non cambia alcuna strada: gli alberi delle tessere in cui vale, quando vengono lette."
+  "ed.roads.rules.woodNote": "Non cambia alcuna strada: gli alberi delle tessere in cui vale, quando vengono lette.",
+  "ed.roads.ic.half": "Svincolo qui (mezzo quadrifoglio)",
+  "ed.roads.ic.clover": "Svincolo qui (quadrifoglio)",
+  "ed.roads.ic.hint": "Come il diamante, con anelli: il mezzo quadrifoglio ha su ogni lato un anello di entrata in autostrada, il quadrifoglio anche uno di uscita.",
+  "ed.roads.ic.room": "Non c'è spazio per gli anelli qui: servono terreno libero accanto all'autostrada e la strada incrociata a raso fino a circa 120 m, senza che si incrocino."
 }

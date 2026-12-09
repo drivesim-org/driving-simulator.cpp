@@ -3627,7 +3627,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
   `zigzag_rule26_test`.
 
 <!-- audit:begin -->
-545 rows, 0 open.
+546 rows, 0 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3894,6 +3894,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | structure.cpp | ed-road-lanes-2/3/4 (a new motorway's lanes each way) | view (a choice of the road being drawn – then add edge lf/lb/w) | the editor's screen | the editor's screen | n/a | – |
 | structure.cpp | ed-road-crossing-join / -over / -under | view (a choice of the road being drawn – then split/add edge, f&1 / f&2, ly, heights) | the editor's screen | the editor's screen | n/a | – |
 | structure.cpp | ed-structure-interchange | add edge (ramps), split edge, set node | roadnet_edit.cpp:Editor::regenWide | apply.cpp:PatchSet::applyNetOps&gt;applyStructure | bake.cpp:notBaked(netKind) | – |
+| structure.cpp | ed-structure-interchange-half / ed-structure-interchange-clover (2.6.x roads: a half cloverleaf, a cloverleaf) | add edge (the diamond's slip roads and the loops, 40 km/h), split edge (carriageways, the road crossed), add sign (330.1) | interchange.cpp:planInterchange(shape) loopLine / linesCross -&gt; Editor::makeInterchange(x, z, shape) -&gt; roadnet_edit.cpp:roadLine, emitCuts -&gt; Editor::regenWide (lanes.cpp: the loops in the lane graph) – editor_interchange_shapes_test | apply.cpp:PatchSet::applyNetOps&gt;applyStructure | bake.cpp:notBaked(netKind) | – |
 | structure.cpp | ed-structure-make-bridge / ed-structure-make-tunnel | split edge; set edge.f&1 / f&2, ly; geom edge (heights); set node.y | Editor::regenWide; roadregen.cpp:RoadRegen::after (:286-310 bridges_, worldgen/tunnel.h tunnelOf, walls :359) | apply.cpp:PatchSet::applyNetOps&gt;applyStructure; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile (struct) | – |
 | structure.cpp | ed-structure-deck stepper | geom edge (heights); set node.y; geom of the roads beyond | Editor::regenWide; RoadRegen::after | apply.cpp:PatchSet::applyNetOps&gt;applyStructure | bake.cpp:notBaked(netKind) | – |
 | structure.cpp | ed-structure-ramps stepper | geom edge (the roads beyond); Editor::rampMetres (kept in the editor only) | Editor::regenWide | apply.cpp:PatchSet::applyNetOps&gt;applyStructure | bake.cpp:notBaked(netKind) | – |

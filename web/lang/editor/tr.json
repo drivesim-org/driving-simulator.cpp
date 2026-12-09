@@ -1965,5 +1965,9 @@
   "ed.rules.hint.gen.kerbR": "Kavşak köşelerindeki bordürlerin ne kadar yuvarlak olduğu; yol uçları buna uyar. Olağan: ana yollarda 8 m, ikincil yollarda 5,5 m, ara sokaklarda 3–3,5 m",
   "ed.rules.k.gen.woodEdge": "Orman kenarındaki ağaçlar",
   "ed.rules.hint.gen.woodEdge": "Orman kenarına 15 m'den yakın ağaçlar, haritadakilerin oranı olarak: daha az seyreltir, daha çok genç ağaç ekler. Olağan: %100",
-  "ed.roads.rules.woodNote": "Hiçbir yolu değiştirmez: geçerli olduğu karolardaki ağaçları, karolar okunurken."
+  "ed.roads.rules.woodNote": "Hiçbir yolu değiştirmez: geçerli olduğu karolardaki ağaçları, karolar okunurken.",
+  "ed.roads.ic.half": "Buraya kavşak (yarım yonca)",
+  "ed.roads.ic.clover": "Buraya kavşak (yonca yaprağı)",
+  "ed.roads.ic.hint": "Elmas gibi, döngülerle: yarım yoncada her yanda otoyola çıkan bir döngü, yoncada ayrıca otoyoldan inen bir döngü vardır.",
+  "ed.roads.ic.room": "Burada döngülere yer yok: otoyolun yanında boş zemin ve kesişen yolun yaklaşık 120 m'ye kadar zeminde olması gerekir, birbirlerini kesmeden."
 }

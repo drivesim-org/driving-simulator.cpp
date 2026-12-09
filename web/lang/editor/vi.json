@@ -1965,5 +1965,9 @@
   "ed.rules.hint.gen.kerbR": "Độ bo tròn của bó vỉa ở các góc nút giao; đầu đường điều chỉnh theo. Thông thường: 8 m ở đường chính, 5,5 m ở đường phụ, 3 đến 3,5 m ở ngõ phố",
   "ed.rules.k.gen.woodEdge": "Cây ở bìa rừng",
   "ed.rules.hint.gen.woodEdge": "Cây trong phạm vi 15 m tính từ bìa rừng, theo tỉ lệ so với bản đồ: ít hơn sẽ tỉa thưa, nhiều hơn sẽ trồng thêm cây non. Thông thường: 100 %",
-  "ed.roads.rules.woodNote": "Không thay đổi con đường nào: cây của các ô nơi quy tắc áp dụng, khi ô được đọc."
+  "ed.roads.rules.woodNote": "Không thay đổi con đường nào: cây của các ô nơi quy tắc áp dụng, khi ô được đọc.",
+  "ed.roads.ic.half": "Nút giao khác mức tại đây (nửa hoa thị)",
+  "ed.roads.ic.clover": "Nút giao khác mức tại đây (hoa thị)",
+  "ed.roads.ic.hint": "Như nút kim cương, thêm các vòng xoay: nửa hoa thị có mỗi bên một vòng vào cao tốc, hoa thị có thêm một vòng ra.",
+  "ed.roads.ic.room": "Không đủ chỗ cho các vòng xoay ở đây: cần đất trống bên cạnh cao tốc và đường bị cắt nằm trên mặt đất đến khoảng 120 m bên cạnh, không cắt nhau."
 }

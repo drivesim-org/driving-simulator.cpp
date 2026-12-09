@@ -1965,5 +1965,9 @@
   "ed.rules.hint.gen.kerbR": "Jak zaokrąglone są krawężniki na narożnikach skrzyżowań; końce dróg się dostosowują. Zwykle: 8 m przy drogach głównych, 5,5 m przy drugorzędnych, 3–3,5 m w bocznych ulicach",
   "ed.rules.k.gen.woodEdge": "Drzewa na skraju lasu",
   "ed.rules.hint.gen.woodEdge": "Drzewa do 15 m od skraju lasu jako udział drzew mapy: mniej je przerzedza, więcej dodaje młode drzewa. Zwykle: 100 %",
-  "ed.roads.rules.woodNote": "Nie zmienia żadnej drogi: drzewa kafelków, w których obowiązuje, gdy są wczytywane."
+  "ed.roads.rules.woodNote": "Nie zmienia żadnej drogi: drzewa kafelków, w których obowiązuje, gdy są wczytywane.",
+  "ed.roads.ic.half": "Węzeł tutaj (pół koniczyny)",
+  "ed.roads.ic.clover": "Węzeł tutaj (koniczyna)",
+  "ed.roads.ic.hint": "Jak romb, z pętlami: pół koniczyny ma po każdej stronie pętlę wjazdową na autostradę, koniczyna także pętlę zjazdową.",
+  "ed.roads.ic.room": "Brak miejsca na pętle: potrzebują wolnego terenu obok autostrady i przecinanej drogi na poziomie gruntu do ok. 120 m obok, bez wzajemnego przecinania się."
 }

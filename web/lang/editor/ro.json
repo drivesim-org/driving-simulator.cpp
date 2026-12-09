@@ -1965,5 +1965,9 @@
   "ed.rules.hint.gen.kerbR": "Cât de rotunjite sunt bordurile la colțurile intersecțiilor; capetele drumurilor urmează. De obicei: 8 m la drumurile principale, 5,5 m la cele secundare, 3–3,5 m pe străzile laterale",
   "ed.rules.k.gen.woodEdge": "Copaci la marginea pădurii",
   "ed.rules.hint.gen.woodEdge": "Copacii aflați la cel mult 15 m de marginea pădurii, ca parte din cei ai hărții: mai puțin îi rărește, mai mult adaugă copaci tineri. De obicei: 100 %",
-  "ed.roads.rules.woodNote": "Nu schimbă niciun drum: copacii plăcilor în care se aplică, pe măsură ce sunt citite."
+  "ed.roads.rules.woodNote": "Nu schimbă niciun drum: copacii plăcilor în care se aplică, pe măsură ce sunt citite.",
+  "ed.roads.ic.half": "Nod rutier aici (jumătate de trifoi)",
+  "ed.roads.ic.clover": "Nod rutier aici (trifoi)",
+  "ed.roads.ic.hint": "Ca rombul, cu bucle: jumătatea de trifoi are pe fiecare parte o buclă de intrare pe autostradă, trifoiul și una de ieșire.",
+  "ed.roads.ic.room": "Nu e loc pentru bucle aici: au nevoie de teren liber lângă autostradă și de drumul traversat la sol până la circa 120 m alături, fără să se intersecteze."
 }

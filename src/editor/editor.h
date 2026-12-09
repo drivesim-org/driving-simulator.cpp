@@ -565,6 +565,9 @@ class Editor {
    * crossed do not reach far enough, or only on bridges).
    */
   bool makeInterchange(double x, double z, std::string* why = nullptr);
+  // --- 2.6.x roads --- (of a shape: 0 the diamond, 1 a half cloverleaf, 2 a cloverleaf – editor/tools/interchange.h InterchangeShape)
+  bool makeInterchange(double x, double z, int shape, std::string* why = nullptr);
+  // --- roads: end ---
   // --- 2.4 (lane e): the leftovers of R2 / R3 / R4 (editor/tools/along_edit.cpp, roadline_edit.cpp, junction_edit.cpp) ---
   /** Along the selected road: zigzags or a driveway (`kind`) of `index` made `len` metres long.  One step. */
   bool resizeRoadFeature(const std::string& kind, int index, double len);
