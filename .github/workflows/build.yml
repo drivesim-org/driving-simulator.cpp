@@ -31,6 +31,24 @@ jobs:
           CC: gcc-14
           CXX: g++-14
         run: FS_JOBS=4 tools/check.sh
+      # 2.5 (lane y): the native page's text – shaped, right to left – against Chromium's picture of the same page with the
+      # same fonts (tests/pageview_test.cpp writes both; tools/ci/compare-shaping.py, docs/SDL.md)
+      - name: Shaping against Chromium
+        run: |
+          mkdir -p shaping
+          build/pageview_test "$PWD/shaping" > shaping/pageview_test.txt
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          "$chrome" --version
+          "$chrome" --headless=new --no-sandbox --disable-gpu --hide-scrollbars --allow-file-access-from-files \
+            --force-device-scale-factor=1 --window-size=640,440 --screenshot="$PWD/shaping/chromium.png" "file://$PWD/shaping/shaping.html"
+          python3 tools/ci/compare-shaping.py shaping/shaping.png shaping/chromium.png --json shaping/compare.json
+      - name: The shaping pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shaping-${{ github.sha }}
+          path: shaping
+          if-no-files-found: ignore
       # 2.4 (playing together): the game's side against the real server of driving-simulator.ts – two players
       # and a guest in one session over this machine's own WebSocket, and the progress (tests/net_server_test.cpp)
       - name: Node for the server

@@ -17,6 +17,10 @@
  *
  * --dry: the report (and the proof) only; -o: the tar there as well (or only, with --dry).
  *
+ * 2.5 (lane nm – G2): `--new-map FILE --map DIR` – a map made in the editor, shared as a file (editor/mapshare.h): DIR
+ * (new, or empty) is made the map's folder first – map.json ("base": "empty"), its tiles of bare ground, empty chunks
+ * and network (world/newmap.h) – and the file's patch is then baked into it as above: an ordinary map folder with a part.
+ *
  *   tools/t.sh fs_bake --map /srv/site/map bea.fspatch.json
  */
 #include <algorithm>
@@ -25,14 +29,17 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "editor/bake.h"
+#include "editor/mapshare.h"  // (2.5, lane nm)
 #include "patch/format.h"
 #include "platform/native/native.h"
 #include "world/mapfiles.h"
 #include "world/mappart.h"
+#include "world/tilefmt.h"
 
 using namespace fs;
 
@@ -57,6 +64,7 @@ bool writeFile(const std::string& path, const Bytes& bytes) {
 int usage() {
   std::fprintf(stderr,
                "usage: fs_bake --map DIR [--part N] [--title TEXT] [--type modified|unstable] [--dry] [--no-verify] [-o OUT.tar] patch.fspatch[.json] …\n"
+               "       fs_bake --new-map MAP.fspatch[.json] --map DIR …   (a map made in the editor: DIR made its folder first)\n"
                "  bakes the patches into DIR/parts/N.tar, lists it in DIR/map.json \"parts\"; what cannot be baked stays a patch\n"
                "  DIR/patches/<id>-rest.fspatch.json, listed in \"patches\" (docs/BAKE.md)\n");
   return 2;
@@ -65,7 +73,7 @@ int usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string map, title, type = "modified", out;
+  std::string map, title, type = "modified", out, newMap;
   int n = 0;
   bool dry = false, verify = true;
   std::vector<std::string> files;
@@ -77,11 +85,49 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "-o") && i + 1 < argc) out = argv[++i];
     else if (!std::strcmp(argv[i], "--dry")) dry = true;
     else if (!std::strcmp(argv[i], "--no-verify")) verify = false;
+    else if (!std::strcmp(argv[i], "--new-map") && i + 1 < argc) newMap = argv[++i];
     else if (argv[i][0] == '-') return usage();
     else files.emplace_back(argv[i]);
   }
+  if (!newMap.empty()) files.insert(files.begin(), newMap);
   if (map.empty() || files.empty()) return usage();
   while (map.size() > 1 && map.back() == '/') map.pop_back();
+  // --- 2.5 (lane nm – G2): the folder of a map made in the editor, from the map its file carries ---
+  if (!newMap.empty()) {
+    Bytes bytes;
+    patch::PatchDoc doc;
+    std::string why;
+    if (!readFile(newMap, bytes) || !patch::readPatch(bytes, doc, &why)) {
+      std::fprintf(stderr, "fs_bake: %s: %s\n", newMap.c_str(), why.empty() ? "cannot be read" : why.c_str());
+      return 2;
+    }
+    const std::optional<NewMapSpec> m = ed::newMapOf(doc);
+    if (!m) {
+      std::fprintf(stderr, "fs_bake: %s carries no map made in the editor (no \"map\" in it)\n", newMap.c_str());
+      return 2;
+    }
+    std::error_code ec;
+    if (std::filesystem::exists(map) && !std::filesystem::is_empty(map, ec)) {
+      std::fprintf(stderr, "fs_bake: %s is not empty – a new map's folder is made in an empty one\n", map.c_str());
+      return 2;
+    }
+    const std::string index = newMapIndex(*m).stringify();
+    bool ok = writeFile(map + "/map.json", Bytes(index.begin(), index.end())) && writeFile(map + "/net.bin.gz", newMapEmptyNet());
+    for (const auto& [cx, cz] : newMapChunks(*m)) ok = ok && writeFile(map + "/w/" + std::to_string(cx) + "_" + std::to_string(cz) + ".json.gz", newMapEmptyChunk());
+    for (const auto& [ix, iz] : newMapTiles(*m)) ok = ok && writeFile(map + "/tiles/" + tileKey(ix, iz) + ".fsb", newMapTile(*m, ix, iz));
+    if (!ok) {
+      std::fprintf(stderr, "fs_bake: cannot write the map's folder %s\n", map.c_str());
+      return 2;
+    }
+    std::printf("fs_bake: %s – \"%s\", %d km, %s, %s: its folder made in %s (%zu tiles)\n", m->id.c_str(), m->name.c_str(), m->size, m->ground.c_str(), m->cover.c_str(), map.c_str(),
+                newMapTiles(*m).size());
+    // (nothing built on it yet: the folder is the map)
+    if (doc.ops.empty()) {
+      files.erase(files.begin());
+      if (files.empty()) return 0;
+    }
+  }
+  // --- lane nm: end ---
   Bytes indexBytes;
   Json index;
   if (!readFile(map + "/map.json", indexBytes) || !Json::parse(jsonTextOf(indexBytes), index) || !index.isObject()) {

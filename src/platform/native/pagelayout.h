@@ -39,6 +39,10 @@ struct Frag {
   double y = 0;
   /** the inline boxes it is in (innermost last) */
   std::vector<struct Box*> inlines;
+  /** (2.5, lane y) its bidi embedding level (the lowest of its letters') and that of the space before it; odd: its text
+   *  is laid right to left (the canvas's direction "rtl" when it is painted) */
+  uint8_t level = 0, spaceLevel = 0;
+  bool rtl() const { return (level & 1) != 0; }
 };
 
 struct Line {

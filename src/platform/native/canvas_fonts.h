@@ -2,15 +2,16 @@
 /**
  * The fonts of the native 2D canvas (canvas_native.cpp): a CSS font ("600 13px
  * system-ui, sans-serif") is matched to a font file, a text is laid out glyph by
- * glyph (with the font's kerning, letter spacing, a fallback font for characters
- * the first one lacks), and each glyph's outline is handed over to be filled.
+ * – shaped with HarfBuzz (kerning, ligatures, Arabic letters joined, the conjuncts and
+ * vowel signs of Devanagari and Bengali), its right-to-left runs put in the order the
+ * Unicode Bidirectional Algorithm says (bidi.h), letter spacing, a fallback font for
+ * characters the first one lacks – and each glyph's outline is handed over to be filled.
  *
  * The fonts: third_party/fonts (Noto Sans for the system and Arial-like families,
- * Roboto Condensed for the DIN-like families of the signs and instruments – both
- * SIL OFL 1.1).  Characters they lack (Chinese, Arabic, Hindi …) are looked for in
- * the machine's fonts (Noto, DejaVu – /usr/share/fonts), when there are any.
- * There is no text shaping: Arabic letters are not joined and right-to-left text
- * is laid out left to right.
+ * Roboto Condensed for the DIN-like families of the signs and instruments; Noto Sans
+ * Arabic, Devanagari and Bengali for the scripts of the game's languages Noto Sans
+ * lacks – all SIL OFL 1.1).  Other characters (Chinese, Japanese, Korean …) are looked
+ * for in the machine's fonts (Noto, DejaVu – /usr/share/fonts), when there are any.
  */
 #pragma once
 
@@ -37,11 +38,13 @@ void useFontDir(const std::string& dir);
 /** read the CSS `font` shorthand; false: it is not one (the font stays as it was, as in a browser) */
 bool parseFont(const std::string& css, FontSpec& out);
 
-/** one glyph laid out: its face, its index there, where its origin is (pixels from the text's start, along the baseline) */
+/** one glyph laid out: its face, its index there, where its origin is (pixels from the text's start along the baseline, and below it) */
 struct Glyph {
   Face* face = nullptr;
   int index = 0;
   double x = 0;
+  /** (a mark set above or below its letter: down positive) */
+  double y = 0;
 };
 
 struct Layout {
@@ -58,8 +61,12 @@ struct Layout {
   double px = 10;
 };
 
-/** lay out a UTF-8 text (`letterSpacing`: pixels added after each character); false: no font at all on this machine */
-bool layout(const FontSpec& font, const std::string& text, double letterSpacing, Layout& out);
+/**
+ * lay out a UTF-8 text (`letterSpacing`: pixels added after each character – each cluster); the glyphs come in the
+ * order they are seen, left to right.  `rtl`: the text's base direction is right to left (the canvas's `direction`,
+ * the page's `direction: rtl`).  False: no font at all on this machine.
+ */
+bool layout(const FontSpec& font, const std::string& text, double letterSpacing, Layout& out, bool rtl = false);
 
 /** where an outline goes (coordinates in pixels, y downwards, the glyph's origin at 0, 0) */
 struct OutlineSink {

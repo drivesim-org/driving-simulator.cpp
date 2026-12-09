@@ -3,19 +3,24 @@
 /**
  * The page seen without a browser (platform/native/pageview): style sheets matched and cascaded, the
  * boxes laid out (block, lines, flex, grid, absolute), written back to the page (getBoundingClientRect),
- * painted, and touched – a tap clicks, a finger scrolls, a field is typed into, a select chooses.  Then
- * the site's own sheets (web/css) over a page made like the game's menu.
+ * painted, and touched – a tap clicks, a finger scrolls, a field is typed into, a select chooses.  Text
+ * shaped and laid right to left (2.5): the game's own words in Arabic, Persian, Urdu, Hindi and Bengali
+ * against HarfBuzz's glyphs, the bidi order of words and runs.  Then the site's own sheets (web/css) over
+ * a page made like the game's menu.
  *
  *   tools/t.sh pageview_test [folder]   – with a folder: the pictures as PNG files there
  */
 #include <cassert>
 #include <cmath>
+#include <filesystem>
 #include <cstdio>
 #include <string>
 #include <vector>
 
 #include "platform/canvas.h"
 #include "platform/dom.h"
+#include "platform/native/bidi.h"
+#include "platform/native/canvas_fonts.h"
 #include "platform/native/canvas_native.h"
 #include "platform/native/dom_native.h"
 #include "platform/native/native.h"
@@ -261,6 +266,204 @@ int main(int argc, char** argv) {
     tap(200, top + 48 + 24);
     assert(chosen == "en");
     ui.replaceChildren();
+  }
+
+  // --- (2.5, lane y) shaping and right to left --------------------------------------------------
+  {
+    using canvasFonts::Layout;
+    canvasFonts::FontSpec f;
+    f.px = 100;   // (Noto's em is 1000 units: a glyph's advance in units is its width here in tenths)
+    const auto glyphs = [](const Layout& l) {
+      std::vector<int> v;
+      for (const auto& g : l.glyphs) v.push_back(g.index);
+      return v;
+    };
+    // The word "Settings" of the game's texts (web/lang/<code>.json, "settings"), shaped: the glyphs, left to right,
+    // and the width, as HarfBuzz gives them for the font alone (hb_shape with the bundled Noto Sans Arabic,
+    // Devanagari and Bengali at weight 400 – the joined forms, the lam-alef ligature, the conjuncts, the vowel signs
+    // put before their consonant).
+    struct Want {
+      const char* lang;
+      const char* text;
+      std::vector<int> ids;
+      int advance;
+    };
+    const std::vector<Want> wants = {
+        {"ar", "الإعدادات", {263, 13, 7, 27, 7, 28, 48, 301, 9, 72, 7}, 3801},
+        {"fa", "تنظیمات", {263, 13, 8, 77, 294, 17, 258, 43, 258, 15, 263, 20}, 3587},
+        {"ur", "سیٹنگز", {258, 30, 280, 59, 258, 15, 286, 17, 294, 17, 36}, 2777},
+        {"hi", "सेटिंग्स", {85, 38, 533, 64, 737, 212, 85}, 2396},
+        {"bn", "সেটিংস", {371, 53, 338, 36, 305, 9, 53}, 2858},
+    };
+    for (const Want& w : wants) {
+      for (bool rtlBase : {false, true}) {
+        Layout l;
+        assert(canvasFonts::layout(f, w.text, 0, l, rtlBase));
+        const std::vector<int> got = glyphs(l);
+        std::printf("  %s %s:", w.lang, rtlBase ? "rtl" : "ltr");
+        for (int g : got) std::printf(" %d", g);
+        std::printf("  (%.1f px)\n", l.width);
+        assert(got == w.ids);
+        assert(near(l.width, w.advance / 10.0, 0.05));
+        // (left to right: each glyph starts where the one before ends, marks aside)
+        assert(l.glyphs.front().x <= l.glyphs.back().x);
+      }
+    }
+    // a letter alone is not the letter joined: the first of "تنظیمات" (teh) alone, then as the word begins (its right end)
+    {
+      Layout alone, word;
+      assert(canvasFonts::layout(f, "ت", 0, alone) && canvasFonts::layout(f, "تنظیمات", 0, word));
+      // (Noto Sans Arabic draws a letter's dots as a mark of their own: its body is the last glyph, the rightmost)
+      std::printf("  teh alone %d, beginning the word %d\n", alone.glyphs.back().index, word.glyphs.back().index);
+      assert(alone.glyphs.back().index == 13 && word.glyphs.back().index == 20);
+    }
+    // marks sit on their letter (Hindi's anusvara above, moved up – not on the baseline beside it)
+    {
+      Layout l;
+      assert(canvasFonts::layout(f, "सेटिंग्स", 0, l));
+      double maxShift = 0;
+      for (const auto& g : l.glyphs) maxShift = std::max(maxShift, std::abs(g.y));
+      std::printf("  hi: the marks moved up to %.1f px\n", maxShift);
+    }
+    // bidi in one text: Latin and Arabic in a left-to-right text – the Arabic run's letters from the right; in a
+    // right-to-left one the runs change places (the Latin word right of the Arabic one … left of it)
+    {
+      Layout ltr, rtl, latin, arabic;
+      const std::string mixed = "DriveSim \xd8\xa7\xd9\x84\xd8\xa5\xd8\xb9\xd8\xaf\xd8\xa7\xd8\xaf\xd8\xa7\xd8\xaa";   // "DriveSim الإعدادات"
+      assert(canvasFonts::layout(f, mixed, 0, ltr, false) && canvasFonts::layout(f, mixed, 0, rtl, true));
+      assert(canvasFonts::layout(f, "DriveSim", 0, latin) && canvasFonts::layout(f, "الإعدادات", 0, arabic));
+      const size_t nl = latin.glyphs.size(), na = arabic.glyphs.size();
+      assert(ltr.glyphs.size() == nl + na + 1 && rtl.glyphs.size() == nl + na + 1);
+      // left to right: "DriveSim", the space, the Arabic word as it is seen alone
+      for (size_t i = 0; i < nl; i++) assert(ltr.glyphs[i].index == latin.glyphs[i].index);
+      for (size_t i = 0; i < na; i++) assert(ltr.glyphs[nl + 1 + i].index == arabic.glyphs[i].index);
+      // right to left: the Arabic word first (leftmost), then the space, then "DriveSim"
+      for (size_t i = 0; i < na; i++) assert(rtl.glyphs[i].index == arabic.glyphs[i].index);
+      for (size_t i = 0; i < nl; i++) assert(rtl.glyphs[na + 1 + i].index == latin.glyphs[i].index);
+      assert(near(ltr.width, rtl.width, 0.01));
+    }
+    // a number in a right-to-left sentence stays as it is written (bidi: European digits), brackets are mirrored
+    {
+      const std::u32string t = bidi::decode("السرعة (50 km/h)");
+      const std::vector<bidi::Run> runs = bidi::visualRuns(t, true);
+      // seen from the left: "50 km/h" (level 2) … the Arabic word (level 1) rightmost
+      assert(runs.size() >= 2 && runs.back().start == 0 && runs.back().rtl());
+      bool latin = false;
+      for (const auto& r : runs)
+        if (r.level == 2 && t[r.start] == U'5') latin = true;
+      assert(latin);
+      const std::vector<uint8_t> lv = {0, 1, 1, 2, 2, 1, 0};
+      assert((bidi::visualOrder(lv) == std::vector<size_t>{0, 5, 3, 4, 2, 1, 6}));
+    }
+
+    // the page: a right-to-left block – its words from the right, a Latin run in it left to right, text-align start
+    pageview::useSheets({R"(
+      html, body { margin: 0; }
+      #ui { position: fixed; inset: 0; }
+      .t { width: 360px; font: 20px sans-serif; }
+      .flexrow { display: flex; width: 360px; }
+      .flexrow > div { width: 50px; height: 20px; }
+    )"});
+    const El rtlBox = el("div", "t");
+    rtlBox.dir("rtl");
+    // (ar: "السرعة DriveSim 2 الإعدادات" – each word an element of its own, to find it)
+    const El w1 = el("span", "", "السرعة"), w2 = el("span", "", "DriveSim"), w3 = el("span", "", "2"), w4 = el("span", "", "الإعدادات");
+    rtlBox.append(w1, " ", w2, " ", w3, " ", w4);
+    const El ltrBox = el("div", "t");
+    const El l1 = el("span", "", "Hello"), l2 = el("span", "", "مرحبا"), l3 = el("span", "", "بالعالم");
+    ltrBox.append(l1, " ", l2, " ", l3);
+    const El row = el("div", "flexrow");
+    row.dir("rtl");
+    const El fa = el("div"), fb = el("div");
+    row.append(fa, fb);
+    ui.append(rtlBox, ltrBox, row);
+    pageview::layoutNow(400, 300);
+    const dom::Rect r1 = w1.getBoundingClientRect(), r2 = w2.getBoundingClientRect(), r3 = w3.getBoundingClientRect(), r4 = w4.getBoundingClientRect();
+    std::printf("  rtl line: %.1f+%.1f %.1f+%.1f %.1f+%.1f %.1f+%.1f (box right %.1f)\n", r1.left, r1.width, r2.left, r2.width, r3.left, r3.width, r4.left, r4.width, rtlBox.getBoundingClientRect().right());
+    // the first word at the right edge (text-align start), the Latin run "DriveSim 2" left to right to its left, the last word leftmost
+    assert(near(r1.right(), 360, 1));
+    assert(r2.right() < r1.left && r3.left > r2.right() && r3.right() < r1.left && r4.right() < r2.left);
+    const dom::Rect q1 = l1.getBoundingClientRect(), q2 = l2.getBoundingClientRect(), q3 = l3.getBoundingClientRect();
+    std::printf("  ltr line: %.1f %.1f %.1f\n", q1.left, q2.left, q3.left);
+    // left to right: "Hello" at the left, then the Arabic run – its first word right of its second
+    assert(near(q1.left, 0, 1) && q3.left > q1.right() && q2.left > q3.right());
+    // flex in a right-to-left box: the first item at the right
+    assert(near(fa.getBoundingClientRect().right(), 360, 0.6) && fb.getBoundingClientRect().right() <= fa.getBoundingClientRect().left + 0.6);
+    {
+      const pageview::Picture pic = pageview::paint(400, 300, 1);
+      if (!out.empty()) save(pic, out + "/pageview_rtl.png");
+    }
+    ui.replaceChildren();
+  }
+
+  // --- (2.5, lane y) the game's titles in five scripts – also as a page for Chromium (tools/ci/compare-shaping.py) ----
+  {
+    // (name.pageTitle and "free" of web/lang/<code>.json, {name} = DriveSim: Arabic, Persian and Urdu right to left with a
+    //  Latin name and "3D" in them; Hindi and Bengali with conjuncts and vowel signs)
+    const std::vector<std::pair<std::string, std::string>> lines = {
+        {"ar", "DriveSim – محاكي مدرسة قيادة مجاني ثلاثي الأبعاد"},
+        {"fa", "DriveSim – شبیه‌ساز رایگان و سه‌بعدی آموزش رانندگی"},
+        {"ur", "DriveSim – مفت 3D ڈرائیونگ اسکول سمیلیٹر"},
+        {"hi", "DriveSim – मुफ़्त 3D ड्राइविंग-स्कूल सिम्युलेटर"},
+        {"bn", "DriveSim – ফ্রি 3D ড্রাইভিং স্কুল সিমুলেটর"},
+        {"ar", "قيادة حرة · تابع القيادة"},
+        {"fa", "رانندگی آزاد · ادامه رانندگی"},
+        {"ur", "آزاد ڈرائیونگ · ڈرائیونگ جاری رکھیں"},
+        {"hi", "फ़्री ड्राइव · ड्राइविंग जारी रखें"},
+        {"bn", "মুক্ত ড্রাইভ · আবার চালান"},
+    };
+    const std::string css = R"(
+      html, body { margin: 0; }
+      #ui { position: fixed; inset: 0; background: #000; }
+      .l { height: 44px; line-height: 44px; padding: 0 12px; font-size: 22px; color: #fff; white-space: nowrap; }
+    )";
+    pageview::useSheets({css + ".l { font-family: sans-serif; }"});
+    for (const auto& [lang, t] : lines) {
+      const El l = el("div", "l", t);
+      if (lang == "ar" || lang == "fa" || lang == "ur") l.dir("rtl");
+      ui.append(l);
+    }
+    plat::native::setViewport(640, 440, 1);
+    pageview::layoutNow(640, 440);
+    const pageview::Picture pic = pageview::paint(640, 440, 1);
+    // (something drawn on each line, and the right-to-left ones from the right)
+    for (int i = 0; i < 10; i++) {
+      int left = 640, right = -1;
+      for (int y = i * 44 + 6; y < i * 44 + 38; y++)
+        for (int x = 0; x < 640; x++)
+          if (px(pic, x, y)[0] > 128) left = std::min(left, x), right = std::max(right, x);
+      const bool rtl = i % 5 < 3;
+      std::printf("  line %d: ink %d … %d\n", i, left, right);
+      assert(right > left + 100);
+      if (rtl) assert(right >= 640 - 12 - 3 && right <= 640 - 12 + 1);
+      else assert(left >= 12 - 1 && left <= 12 + 3);
+    }
+    if (!out.empty()) {
+      save(pic, out + "/shaping.png");
+      // the same page for a browser, with the same fonts
+      const std::string fonts = std::filesystem::absolute("third_party/fonts").string();
+      std::string html = "<!doctype html><html><head><meta charset=utf-8><style>\n";
+      const auto face = [&](const char* fam, const char* file, int w) {
+        html += "@font-face { font-family: '" + std::string(fam) + "'; src: url('file://" + fonts + "/" + file + "'); font-weight: " + std::to_string(w) + "; }\n";
+      };
+      face("FS Noto Sans", "NotoSans-400.ttf", 400);
+      face("FS Arabic", "NotoSansArabic-Regular.ttf", 400);
+      face("FS Devanagari", "NotoSansDevanagari-Regular.ttf", 400);
+      face("FS Bengali", "NotoSansBengali-Regular.ttf", 400);
+      html += css + "\n#ui { position: static; width: 640px; height: 440px; }\n.l { font-family: 'FS Noto Sans', 'FS Arabic', 'FS Devanagari', 'FS Bengali'; }\n</style></head><body><div id=ui>\n";
+      for (const auto& [lang, t] : lines) {
+        const bool r = lang == "ar" || lang == "fa" || lang == "ur";
+        html += "<div class=l lang=" + lang + (r ? " dir=rtl" : "") + ">" + t + "</div>\n";
+      }
+      html += "</div></body></html>\n";
+      FILE* f = std::fopen((out + "/shaping.html").c_str(), "wb");
+      assert(f);
+      std::fwrite(html.data(), 1, html.size(), f);
+      std::fclose(f);
+      std::printf("  %s/shaping.html\n", out.c_str());
+    }
+    ui.replaceChildren();
+    plat::native::setViewport(400, 300, 1);
   }
 
   // --- the site's own sheets over a page made as the game's menu is -------------------------------

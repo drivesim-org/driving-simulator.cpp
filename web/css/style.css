@@ -1277,3 +1277,7 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
 .pq-merge { min-height: 44px; margin: 0 0 8px; }
 .about-edits-list { margin: 4px 0 8px; padding-left: 20px; }
 .about-edits-list li { overflow-wrap: anywhere; }
+/* 2.5 (lane nm – G2): the menu's "New map" – choices and the name with room for a finger */
+.newmap-choice .btn.chip { min-height: 44px; min-width: 44px; font-size: 14px; }
+.row input.newmap-name { flex: 1 1 220px; min-width: 0; min-height: 44px; box-sizing: border-box; background: #0f171f; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.newmap-page .buttons .btn { min-height: 44px; }

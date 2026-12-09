@@ -19,9 +19,11 @@
  *    options, a slider follows the finger, a label clicks its control.  What lands on nothing of the
  *    interface (the 3D view) is not taken: the window hands it to the canvas as before.
  *
- * Not here (yet): text shaping (Arabic letters are not joined, right-to-left lines are laid from the
- * right but not reordered by bidi), :hover, animations and transitions (their end state), blurs and
- * shadows of boxes, scrollbars (a thin bar shows that a box scrolls).
+ *  - text: shaped (HarfBuzz – canvas_fonts.h), right-to-left lines ordered by the Unicode Bidirectional
+ *    Algorithm (bidi.h, pagelayout.cpp) – 2.5.
+ *
+ * Not here (yet): :hover, animations and transitions (their end state), blurs and shadows of boxes,
+ * scrollbars (a thin bar shows that a box scrolls).
  */
 #pragma once
 

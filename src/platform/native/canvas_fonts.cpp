@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-/** canvas_fonts.h: the fonts of the native 2D canvas, read with stb_truetype (third_party/plutovg). */
+/**
+ * canvas_fonts.h: the fonts of the native 2D canvas, read with stb_truetype (third_party/plutovg); since 2.5 (lane y)
+ * a text is shaped with HarfBuzz and its right-to-left runs ordered as the Unicode Bidirectional Algorithm says (bidi.h).
+ */
 #include "platform/native/canvas_fonts.h"
 
 #include <algorithm>
@@ -13,7 +16,11 @@
 #include <memory>
 #include <unordered_map>
 
+#include "platform/native/bidi.h"
 #include "platform/native/native.h"
+
+#include <SheenBidi/SheenBidi.h>
+#include <hb.h>
 
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
@@ -45,8 +52,12 @@ struct Face {
   bool italic = false;
   std::unordered_map<uint32_t, int> glyphOf;
   std::unordered_map<int, std::vector<stbtt_vertex>> shapes;
+  /** HarfBuzz's view of the same file (font units: its scale is the em) */
+  hb_font_t* hbFont = nullptr;
+  int fileIndex = 0;
 
   bool load(const std::string& path, int index) {
+    fileIndex = index;
     // (read as the host reads its files: on Android the fonts are the APK's assets)
     if (!plat::native::readFile(path, data) || data.empty()) return false;
     const int offset = stbtt_GetFontOffsetForIndex(data.data(), index);
@@ -61,6 +72,16 @@ struct Face {
     const int g = stbtt_FindGlyphIndex(&info, static_cast<int>(cp));
     glyphOf[cp] = g;
     return g;
+  }
+  hb_font_t* hb() {
+    if (!hbFont) {
+      hb_blob_t* blob = hb_blob_create(reinterpret_cast<const char*>(data.data()), static_cast<unsigned>(data.size()), HB_MEMORY_MODE_READONLY, nullptr, nullptr);
+      hb_face_t* f = hb_face_create(blob, static_cast<unsigned>(fileIndex));
+      hb_blob_destroy(blob);
+      hbFont = hb_font_create(f);
+      hb_face_destroy(f);
+    }
+    return hbFont;
   }
   const std::vector<stbtt_vertex>& shape(int g) {
     auto it = shapes.find(g);
@@ -230,18 +251,26 @@ Face* systemFace(const std::string& name) {
   const auto have = faces.find(name);
   if (have != faces.end()) return have->second.get();
   std::unique_ptr<Face> face;
-  const auto file = systemFiles().find(name);
-  if (file != systemFiles().end()) {
+  // ours first, beside the other fonts (also where the system's folders cannot be listed: an APK's assets) – the same
+  // letters on every machine (2.5: the scripts of the game's languages that Noto Sans lacks)
+  static const std::map<std::string, std::string> bundled = {{"notoemoji-regular.ttf", "NotoEmoji-Regular.ttf"},
+                                                             {"notosanssymbols2-regular.ttf", "NotoSansSymbols2-Regular.ttf"},
+                                                             {"notosansarabic-regular.ttf", "NotoSansArabic-Regular.ttf"},
+                                                             {"notosansarabic-bold.ttf", "NotoSansArabic-Bold.ttf"},
+                                                             {"notosansdevanagari-regular.ttf", "NotoSansDevanagari-Regular.ttf"},
+                                                             {"notosansdevanagari-bold.ttf", "NotoSansDevanagari-Bold.ttf"},
+                                                             {"notosansbengali-regular.ttf", "NotoSansBengali-Regular.ttf"},
+                                                             {"notosansbengali-bold.ttf", "NotoSansBengali-Bold.ttf"}};
+  const auto own = bundled.find(name);
+  if (own != bundled.end() && !fontDir().empty()) {
     face = std::make_unique<Face>();
-    if (!face->load(file->second, 0)) face.reset();
-  } else if (!fontDir().empty()) {
-    // (ours, beside the other fonts – also where the system's folders cannot be listed: an APK's assets)
-    static const std::map<std::string, std::string> bundled = {{"notoemoji-regular.ttf", "NotoEmoji-Regular.ttf"},
-                                                               {"notosanssymbols2-regular.ttf", "NotoSansSymbols2-Regular.ttf"}};
-    const auto own = bundled.find(name);
-    if (own != bundled.end()) {
+    if (!face->load(fontDir() + "/" + own->second, 0)) face.reset();
+  }
+  if (!face) {
+    const auto file = systemFiles().find(name);
+    if (file != systemFiles().end()) {
       face = std::make_unique<Face>();
-      if (!face->load(fontDir() + "/" + own->second, 0)) face.reset();
+      if (!face->load(file->second, 0)) face.reset();
     }
   }
   Face* out = face.get();
@@ -295,21 +324,6 @@ Face* fallbackFor(uint32_t cp, bool bold) {
   }
   (*known)[key] = found;
   return found;
-}
-
-/** the next character of a UTF-8 text (U+FFFD for a broken one) */
-uint32_t nextChar(const std::string& s, size_t& i) {
-  const auto b = [&s](size_t k) { return static_cast<unsigned char>(s[k]); };
-  const unsigned char c = b(i++);
-  if (c < 0x80) return c;
-  int more = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : c >= 0xc0 ? 1 : -1;
-  if (more < 0) return 0xfffd;
-  uint32_t cp = c & (0x3f >> more);
-  for (; more > 0; more--) {
-    if (i >= s.size() || (b(i) & 0xc0) != 0x80) return 0xfffd;
-    cp = (cp << 6) | (b(i++) & 0x3f);
-  }
-  return cp;
 }
 
 std::string lower(std::string s) {
@@ -386,7 +400,36 @@ bool parseFont(const std::string& css, FontSpec& out) {
   return true;
 }
 
-bool layout(const FontSpec& font, const std::string& text, double letterSpacing, Layout& out) {
+namespace {
+
+/** a mark or a joiner: it stays in the face of the letter it belongs to */
+bool clings(char32_t cp) {
+  if (cp == 0x200c || cp == 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f)) return true;
+  return SBGeneralCategoryIsMark(SBCodepointGetGeneralCategory(cp));
+}
+
+/** the script of each code point, the common ones (spaces, digits, punctuation) and marks taking their neighbours' */
+std::vector<hb_script_t> scriptsOf(const std::u32string& t) {
+  hb_unicode_funcs_t* uf = hb_unicode_funcs_get_default();
+  std::vector<hb_script_t> s(t.size(), HB_SCRIPT_COMMON);
+  hb_script_t last = HB_SCRIPT_INVALID;
+  for (size_t i = 0; i < t.size(); i++) {
+    const hb_script_t sc = hb_unicode_script(uf, t[i]);
+    if (sc != HB_SCRIPT_COMMON && sc != HB_SCRIPT_INHERITED && sc != HB_SCRIPT_UNKNOWN) last = sc;
+    s[i] = (sc == HB_SCRIPT_COMMON || sc == HB_SCRIPT_INHERITED || sc == HB_SCRIPT_UNKNOWN) ? last : sc;
+  }
+  // (the common ones before the first script: that script)
+  hb_script_t next = HB_SCRIPT_INVALID;
+  for (size_t i = t.size(); i-- > 0;) {
+    if (s[i] != HB_SCRIPT_INVALID) next = s[i];
+    else s[i] = next == HB_SCRIPT_INVALID ? HB_SCRIPT_COMMON : next;
+  }
+  return s;
+}
+
+}  // namespace
+
+bool layout(const FontSpec& font, const std::string& text, double letterSpacing, Layout& out, bool rtl) {
   out = Layout();
   out.px = font.px;
   // the first family we have, else Noto Sans
@@ -404,42 +447,82 @@ bool layout(const FontSpec& font, const std::string& text, double letterSpacing,
   out.ascent = primary->ascent * primary->unit * px;
   out.descent = -primary->descent * primary->unit * px;
   const bool bold = font.weight >= 600;
-  double x = 0;
-  Face* prevFace = nullptr;
-  int prevGlyph = 0;
-  bool inked = false;
-  double l = 0, r = 0, up = 0, down = 0;
-  for (size_t i = 0; i < text.size();) {
-    uint32_t cp = nextChar(text, i);
-    // (the canvas writes white space as a blank, and nothing for the other controls)
+  // the characters (the canvas writes white space as a blank, and nothing for the other controls)
+  std::u32string t;
+  t.reserve(text.size());
+  for (char32_t cp : bidi::decode(text)) {
     if (cp == '\t' || cp == '\n' || cp == '\r' || cp == '\f') cp = ' ';
     else if (cp < 0x20 || cp == 0x7f || cp == 0x200b || cp == 0xfeff) continue;
-    Face* face = primary;
-    int g = primary->glyph(cp);
-    if (!g) {
-      if (Face* other = fallbackFor(cp, bold)) {
-        face = other;
-        g = other->glyph(cp);
+    t.push_back(cp);
+  }
+  // each one's face: ours, else one that has it – a mark (or a joiner) stays with its letter's, and a letter ours lacks
+  // stays in the face of the one before when that face has it (a run of Bengali keeps its own danda)
+  std::vector<Face*> faceAt(t.size(), primary);
+  Face* prev = nullptr;
+  for (size_t i = 0; i < t.size(); i++) {
+    const char32_t cp = t[i];
+    Face* f = nullptr;
+    if (bidi::isControl(cp)) f = prev ? prev : primary;
+    else if (prev && clings(cp) && prev->glyph(cp)) f = prev;
+    else if (primary->glyph(cp)) f = primary;
+    else if (prev && prev != primary && prev->glyph(cp)) f = prev;
+    else if (Face* other = fallbackFor(cp, bold)) f = other;
+    else f = primary;
+    faceAt[i] = f;
+    prev = f;
+  }
+  const std::vector<hb_script_t> scripts = scriptsOf(t);
+  // (letter spacing: no ligatures, as browsers do)
+  std::vector<hb_feature_t> features;
+  if (letterSpacing != 0)
+    for (const char* tag : {"liga", "clig", "dlig", "hlig", "calt"}) features.push_back(hb_feature_t{hb_tag_from_string(tag, 4), 0, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END});
+  thread_local hb_buffer_t* buf = hb_buffer_create();
+  double x = 0;
+  bool inked = false;
+  double l = 0, r = 0, up = 0, down = 0;
+  // the runs of one direction, as they are seen from the left; in each the pieces of one face and script, shaped
+  for (const bidi::Run& run : bidi::visualRuns(t, rtl)) {
+    std::vector<std::pair<size_t, size_t>> pieces;
+    for (size_t i = run.start; i < run.start + run.length;) {
+      size_t j = i + 1;
+      while (j < run.start + run.length && faceAt[j] == faceAt[i] && scripts[j] == scripts[i]) j++;
+      pieces.emplace_back(i, j);
+      i = j;
+    }
+    if (run.rtl()) std::reverse(pieces.begin(), pieces.end());
+    for (const auto& [a, b] : pieces) {
+      Face* face = faceAt[a];
+      hb_buffer_clear_contents(buf);
+      // (the whole text as context: letters join across a change of face)
+      hb_buffer_add_utf32(buf, reinterpret_cast<const uint32_t*>(t.data()), static_cast<int>(t.size()), static_cast<unsigned>(a), static_cast<int>(b - a));
+      hb_buffer_set_direction(buf, run.rtl() ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
+      hb_buffer_set_script(buf, scripts[a]);
+      hb_buffer_set_flags(buf, static_cast<hb_buffer_flags_t>(HB_BUFFER_FLAG_REMOVE_DEFAULT_IGNORABLES | (a == 0 ? HB_BUFFER_FLAG_BOT : 0) |
+                                                              (b == t.size() ? HB_BUFFER_FLAG_EOT : 0)));
+      hb_shape(face->hb(), buf, features.data(), static_cast<unsigned>(features.size()));
+      unsigned n = 0;
+      const hb_glyph_info_t* info = hb_buffer_get_glyph_infos(buf, &n);
+      const hb_glyph_position_t* pos = hb_buffer_get_glyph_positions(buf, nullptr);
+      const double s = face->unit * px;
+      for (unsigned k = 0; k < n; k++) {
+        const int g = static_cast<int>(info[k].codepoint);
+        const double gx = x + pos[k].x_offset * s, gy = -pos[k].y_offset * s;
+        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        if (stbtt_GetGlyphBox(&face->info, g, &x0, &y0, &x1, &y1) && x1 > x0 && y1 > y0) {
+          const double gl = gx + x0 * s, gr = gx + x1 * s, gu = y1 * s - gy, gd = -y0 * s + gy;
+          if (!inked) {
+            l = gl, r = gr, up = gu, down = gd;
+            inked = true;
+          } else {
+            l = std::min(l, gl), r = std::max(r, gr), up = std::max(up, gu), down = std::max(down, gd);
+          }
+        }
+        out.glyphs.push_back({face, g, gx, gy});
+        x += pos[k].x_advance * s;
+        // (letter spacing after each cluster – a letter with its marks)
+        if (letterSpacing != 0 && (k + 1 == n || info[k + 1].cluster != info[k].cluster)) x += letterSpacing;
       }
     }
-    const double s = face->unit * px;
-    if (face == prevFace && prevGlyph && g) x += stbtt_GetGlyphKernAdvance(&face->info, prevGlyph, g) * s;
-    int advance = 0, lsb = 0;
-    stbtt_GetGlyphHMetrics(&face->info, g, &advance, &lsb);
-    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-    if (stbtt_GetGlyphBox(&face->info, g, &x0, &y0, &x1, &y1) && x1 > x0 && y1 > y0) {
-      const double gl = x + x0 * s, gr = x + x1 * s, gu = y1 * s, gd = -y0 * s;
-      if (!inked) {
-        l = gl, r = gr, up = gu, down = gd;
-        inked = true;
-      } else {
-        l = std::min(l, gl), r = std::max(r, gr), up = std::max(up, gu), down = std::max(down, gd);
-      }
-    }
-    out.glyphs.push_back({face, g, x});
-    x += advance * s + letterSpacing;
-    prevFace = face;
-    prevGlyph = g;
   }
   out.width = x;
   if (inked) {
@@ -457,7 +540,7 @@ void outline(const Glyph& g, double px, OutlineSink& sink) {
   const double s = g.face->unit * px;
   bool open = false;
   for (const stbtt_vertex& p : v) {
-    const double x = p.x * s, y = -p.y * s;
+    const double x = p.x * s, y = -p.y * s + g.y;
     switch (p.type) {
       case STBTT_vmove:
         if (open) sink.close();
@@ -468,10 +551,10 @@ void outline(const Glyph& g, double px, OutlineSink& sink) {
         sink.lineTo(x, y);
         break;
       case STBTT_vcurve:
-        sink.quadTo(p.cx * s, -p.cy * s, x, y);
+        sink.quadTo(p.cx * s, -p.cy * s + g.y, x, y);
         break;
       case STBTT_vcubic:
-        sink.cubicTo(p.cx * s, -p.cy * s, p.cx1 * s, -p.cy1 * s, x, y);
+        sink.cubicTo(p.cx * s, -p.cy * s + g.y, p.cx1 * s, -p.cy1 * s + g.y, x, y);
         break;
       default:
         break;

@@ -2,6 +2,8 @@
 /** The page view's layout (pagelayout.h), and the markup of an innerHTML (pagetree.h). */
 #include "platform/native/pagelayout.h"
 
+#include "platform/native/bidi.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -826,6 +828,8 @@ struct Item {
   bool nowrap = false;
   double w = 0;
   std::vector<Box*> inlines;
+  /** (2.5, lane y) the bidi embedding level: of its letters (the lowest), of the space before it */
+  uint8_t level = 0, spaceLevel = 0;
 };
 
 void flatten(Box& b, std::vector<Item>& out, std::vector<Box*>& inlines, bool& pendingSpace) {
@@ -1074,6 +1078,110 @@ double outerMax(Box& b) {
 
 // -- lines --
 
+/**
+ * (2.5, lane y) The bidi levels of a block's inline content: each paragraph of it (up to a forced break) as one text –
+ * the words with the spaces between them, an atom as U+FFFC – through the Unicode Bidirectional Algorithm (bidi.h).
+ * The start and end of an inline box take the level of what they hold next to them.
+ */
+void bidiLevels(std::vector<Item>& items, bool rtl) {
+  const uint8_t base = rtl ? 1 : 0;
+  for (size_t start = 0; start < items.size();) {
+    size_t end = start;
+    while (end < items.size() && items[end].k != Item::Break) end++;
+    std::u32string txt;
+    std::vector<std::pair<size_t, size_t>> span(end - start, {0, 0});
+    std::vector<size_t> space(end - start, std::u32string::npos);
+    bool mixed = rtl;
+    for (size_t i = start; i < end; i++) {
+      Item& it = items[i];
+      const bool word = it.k == Item::WordK, atom = it.k == Item::Atom && it.w >= 0;
+      if (!word && !atom) continue;
+      if (it.spaceBefore) {
+        space[i - start] = txt.size();
+        txt.push_back(' ');
+      }
+      const size_t at = txt.size();
+      if (word) {
+        for (char32_t c : bidi::decode(it.text)) {
+          if (c >= 0x0590) mixed = true;
+          txt.push_back(c);
+        }
+      } else txt.push_back(0xfffc);
+      span[i - start] = {at, txt.size() - at};
+    }
+    std::vector<uint8_t> lv;
+    if (mixed && !txt.empty()) lv = bidi::levels(txt, rtl);
+    for (size_t i = start; i < end; i++) {
+      Item& it = items[i];
+      it.level = it.spaceLevel = base;
+      if (lv.empty()) continue;
+      const auto [at, n] = span[i - start];
+      if (n > 0) {
+        uint8_t m = 255;
+        for (size_t k = at; k < at + n; k++) m = std::min(m, lv[k]);
+        it.level = m;
+      }
+      if (space[i - start] != std::u32string::npos) it.spaceLevel = lv[space[i - start]];
+    }
+    // (an inline box's start: the level of what follows it; its end: of what came before)
+    for (size_t i = start; i < end; i++) {
+      if (items[i].k != Item::Open) continue;
+      for (size_t j = i + 1; j < end; j++)
+        if (items[j].k == Item::WordK || (items[j].k == Item::Atom && items[j].w >= 0)) {
+          items[i].level = items[j].level;
+          break;
+        }
+    }
+    for (size_t i = end; i-- > start;) {
+      if (items[i].k != Item::Close) continue;
+      for (size_t j = i; j-- > start;)
+        if (items[j].k == Item::WordK || (items[j].k == Item::Atom && items[j].w >= 0)) {
+          items[i].level = items[j].level;
+          break;
+        }
+    }
+    if (end < items.size()) items[end].level = items[end].spaceLevel = base;
+    start = end + 1;
+  }
+}
+
+/**
+ * (2.5, lane y) A line's pieces put where they are seen: in the order rule L2 gives for their levels (the spaces
+ * between them with their own), from where the line starts.
+ */
+void reorderLine(std::vector<std::pair<Frag, char>>& frags) {
+  bool any = false;
+  for (auto& [f, k] : frags)
+    if (f.level || f.spaceLevel) any = true;
+  if (!any) return;
+  struct Unit {
+    double w;
+    int frag;   // -1: a space
+  };
+  std::vector<Unit> units;
+  std::vector<uint8_t> levels;
+  double end = 0;
+  for (size_t i = 0; i < frags.size(); i++) {
+    Frag& f = frags[i].first;
+    const double gap = f.x - end;
+    if (gap > 0.001) {
+      // (the space before a word goes before the starts of the inline boxes the word begins: "a <b>word</b>")
+      size_t at = units.size();
+      while (at > 0 && units[at - 1].frag >= 0 && frags[static_cast<size_t>(units[at - 1].frag)].second == 'o') at--;
+      units.insert(units.begin() + static_cast<long>(at), Unit{gap, -1});
+      levels.insert(levels.begin() + static_cast<long>(at), f.spaceLevel);
+    }
+    units.push_back({f.w, static_cast<int>(i)});
+    levels.push_back(f.level);
+    end = std::max(end, f.x + f.w);
+  }
+  double x = frags.empty() ? 0 : frags.front().first.x;
+  for (size_t u : bidi::visualOrder(levels)) {
+    if (units[u].frag >= 0) frags[static_cast<size_t>(units[u].frag)].first.x = x;
+    x += units[u].w;
+  }
+}
+
 double layoutInline(Box& b, double width) {
   b.lines.clear();
   std::vector<Item> items;
@@ -1081,6 +1189,7 @@ double layoutInline(Box& b, double width) {
   bool pending = false;
   flatten(b, items, inl, pending);
   const Style& bs = *b.st;
+  bidiLevels(items, bs.rtl);
   // measure
   for (Item& it : items) {
     if (it.k == Item::WordK) it.w = measure(*it.st, it.text);
@@ -1195,6 +1304,8 @@ double layoutInline(Box& b, double width) {
       f.box = it.box;
       f.st = it.st;
       f.inlines = it.inlines;
+      f.level = it.level;
+      f.spaceLevel = it.spaceLevel;
       if (it.spaceBefore && cx > 0) cx += spaceW(it);
       f.x = cx;
       f.w = it.w;
@@ -1272,11 +1383,12 @@ double layoutInline(Box& b, double width) {
         lineW = std::min(width, f.x + f.w);
         break;
       }
-      off = 0;
+      off = bs.rtl ? width - lineW : 0;
     }
+    // (2.5, lane y: right to left – the pieces in the order they are seen, by the Unicode Bidirectional Algorithm)
+    reorderLine(frags);
     for (auto& [f, k] : frags) {
       f.x += off;
-      if (bs.rtl) f.x = width - f.x - f.w;   // (right to left: the words from the right)
       if (k == 'a') {
         Box& a = *f.box;
         const double oh = a.h + a.margin[0] + a.margin[2];
