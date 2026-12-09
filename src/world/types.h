@@ -99,6 +99,12 @@ enum EdgeFlags : uint32_t {
   EF_BICYCLE_ROAD = 2048,
   /** 2.4 (the world editor): solid lines between the lanes of one direction (Fahrstreifenbegrenzung, Zeichen 295) – nobody changes lanes over them */
   EF_SOLID_LANES = 4096,
+  /**
+   * 2.5.0 (the world editor, lane z): a stretch of a 2+1 road – three lanes, the middle one an overtaking lane that
+   * changes sides from stretch to stretch (each stretch its own road, cut where it changes).  The centre line between
+   * the directions is double; the traffic overtakes on the passing lane and goes back right before it ends.
+   */
+  EF_PASSING = 8192,
 };
 
 /** Who may drive here (ACCESS). */

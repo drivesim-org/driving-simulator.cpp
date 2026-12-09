@@ -44,6 +44,8 @@ class SectionStrip {
   /** the list of what can be added on a side is open (-1 left, 1 right, 0 none); the presets' list */
   int adding = 0;
   bool presets = false;
+  /** 2.5.0 (lane z): why the road could not be made 2+1 ('' none) */
+  std::string passingNote;
   /** a section copied (and the way its road ran there) */
   std::optional<Section> copied;
   double copiedDx = 1, copiedDz = 0;

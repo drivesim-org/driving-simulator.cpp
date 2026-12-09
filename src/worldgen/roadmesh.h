@@ -107,6 +107,8 @@ class RoadMesher {
   void arrows(const Edge& e, const std::string& turn, bool fwd, double edgeOff, double lw, int lanes, double stopS);
   /** One arrow, 5 m long (× `stretch`), tip pointing in driving direction. */
   void arrow(const Edge& e, double s, double off, int dir, bool through, bool left, bool right, double stretch = 1);
+  /** 2.5.0 (lane z): the arrow before the end of a 2+1 road's passing lane (Zeichen 297.1), at station `s`, offset `off` */
+  void mergeArrow(const Edge& e, double s, double off, int dir, double stretch = 1);
 };
 
 /** Stations along an edge between s0 and s1 with mitred normals at polyline vertices. */

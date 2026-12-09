@@ -91,6 +91,7 @@ void SectionStrip::draw(const dom::El& into, const Thing& thing) {
   if (thing.kind != "edge" || !thing.editable()) return;
   if (road != thing.ref.n) {
     road = thing.ref.n;
+    passingNote.clear();
     band.clear();
     adding = 0;
     presets = false;
@@ -190,6 +191,22 @@ void SectionStrip::draw(const dom::El& into, const Thing& thing) {
       list.append(iconButton("ed-choice ed-sec-preset-" + name, "", t("ed.sec.preset." + name), "", [this, name] {
         presets = false;
         band.clear();
+        passingNote.clear();
+        // (2.5.0, lane z: 2+1 – the road cut into stretches, the passing lane changing sides; on a stretch of one
+        //  already, the passing lane goes over to the other side)
+        if (name == "twoPlusOne") {
+          Editor& ed = *host.editor;
+          if (ed.selected && patch::memberAt(ed.selected->record, "f&8192").asNum() == 1 && ed.others.empty()) {
+            change([](Section& x) {
+              std::swap(x.lf, x.lb);
+              return true;
+            });
+          } else if (!ed.makeTwoPlusOne(true)) {
+            passingNote = t("ed.sec.passingNo", {{"m", jsNumberText(2 * PASSING_MIN)}});
+          }
+          again();
+          return;
+        }
         // (what is so already makes no operation: the step is empty)
         change(
             [&](Section& x) {
@@ -201,6 +218,7 @@ void SectionStrip::draw(const dom::El& into, const Thing& thing) {
       }));
     box.append(list);
   }
+  if (!passingNote.empty()) box.append(el("p", "ed-muted ed-sec-passingNo", passingNote));
   // quick fixes
   {
     const dom::El row = el("div", "ed-row ed-sec-nowalk");

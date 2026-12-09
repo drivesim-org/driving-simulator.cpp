@@ -580,6 +580,60 @@ void Traffic::moveOver(TrafficCar* car, bool listed) {
   car->next = nextFor(car->bus && car->bus->line ? &*car->bus->line : nullptr, *to, car);
 }
 
+// --- 2.5.0 (lane z): a 2+1 road's passing lane ---
+
+void Traffic::passing(TrafficCar* carp, const PlayerState& player) {
+  TrafficCar& car = *carp;
+  Lane* lane = car.lane;
+  const LaneGraph::EdgeLanes* el = graph.edgeLanes[lane->edge->id];
+  if (!el) return;
+  const std::vector<Lane*>& list = lane->dir > 0 ? el->fwd : el->back;
+  if (list.size() != 2) return;
+  Lane* right = list[0]->idx == 0 ? list[0] : list[1];
+  Lane* left = right == list[0] ? list[1] : list[0];
+  // (how far the passing lane still goes, and how fast this one would like to go)
+  const double rest = lane->len - car.s;
+  double limit = lane->limit;
+  if (!std::isfinite(limit)) limit = 36;
+  const double v0 = limit * car.temper;
+  // (the player's car seen from this one: how far ahead along its way, how far to the side)
+  const double px = player.x - car.x, pz = player.z - car.z;
+  const double fx = -jsSin(car.yaw), fz = -jsCos(car.yaw);
+  const double pAhead = px * fx + pz * fz, pSide = std::abs(px * fz - pz * fx);
+  const auto over = [&](Lane* to) {
+    if (!roomOn(*to, car.s, car.v, car.length)) return;
+    // (nobody on the lane beside – the player's car neither)
+    if (std::abs(pAhead) < car.length + 8 && pSide < 5) return;
+    car.merge = to;
+    moveOver(carp);
+    // (not there: not at all – a lane change that waits would stop it at the passing lane's end)
+    if (car.merge) car.merge = nullptr;
+  };
+  if (lane == right) {
+    if (rest < 160) return;
+    // someone slower ahead – a car of the traffic or the player – that it is catching up with
+    const Leader lead = leader(car, 70);
+    double gap = lead.gap, vLead = lead.v;
+    const double pGap = playerAhead(car, player, 70);
+    if (pGap < gap) {
+      gap = pGap;
+      const double along = -jsSin(player.yaw) * -jsSin(car.yaw) + -jsCos(player.yaw) * -jsCos(car.yaw);
+      vLead = jsMax(0, player.speed * along);
+    }
+    if (gap < 60 && vLead < v0 - 2.5 && vLead < car.v + 1) over(left);
+    return;
+  }
+  // on the passing lane: back to the right once that lane is free beside and ahead – or before the passing lane ends
+  bool free = true;
+  if (const std::vector<TrafficCar*>* others = listOf(onLane, right->id))
+    for (const TrafficCar* o : *others) {
+      const double d = o->s - car.s;
+      if (d > -(car.length + 6) && d < 35) free = false;
+    }
+  if (pAhead > -(car.length + 6) && pAhead < 35 && pSide < 6) free = false;
+  if (free || rest < 120) over(right);
+}
+
 void Traffic::busOnLane(TrafficCar* car, Lane& lane) {
   if (!car->bus || !lines) return;
   TrafficCar::Bus& bus = *car->bus;
@@ -1295,6 +1349,8 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   TrafficCar& car = *carp;
   // over to another lane of its road, where there is room (a bus whose line turns where its lane does not lead)
   if (car.merge && !(car.bus && car.bus->dwell > 0)) moveOver(carp);
+  // (2.5.0, lane z: overtaking on a 2+1 road's passing lane)
+  if (!car.merge && car.lane && (car.lane->edge->flags & EF_PASSING) && !car.bus && !car.em && !car.past) passing(carp, player);
   Lane* lane = car.lane;
   Connector* conn = car.conn;
   // a bus at its stop: the doors open, people get off and on – then the indicator, and off it goes

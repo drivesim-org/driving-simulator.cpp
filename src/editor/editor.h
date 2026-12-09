@@ -407,6 +407,14 @@ class Editor {
    */
   bool changeStretch(double s0, double s1, const std::function<Json(const Thing& road)>& change);
   /**
+   * 2.5.0 (lane z, editor/tools/passing_edit.cpp): the selected road becomes a 2+1 road – cut into stretches of about
+   * `PASSING_STRETCH` m (two at least, each `PASSING_MIN` m at least), each of three lanes (`presetSection("twoPlusOne")`),
+   * the overtaking lane alternately forwards and backwards (the first one as `firstForward` says), the centre line
+   * double, EF_PASSING.  One step; the first stretch is selected afterwards.  False: the road is too short, not one
+   * road, or one of its stretches would be no road (a bridge's).
+   */
+  bool makeTwoPlusOne(bool firstForward = true);
+  /**
    * "Pavement only up to the junction": the pavements of the selected road end where the roads it meets at its end
    * `atB` (false: its start) begin – the last metres of it, inside the other roads' pavements, are cut off as a
    * stretch without pavement.  One step.  False: nothing of it lies in the other roads' pavements.

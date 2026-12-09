@@ -29,8 +29,10 @@ struct TownMap {
   std::string chunkKey;
   int lights = 0;
 
-  explicit TownMap(const patch::PatchStore* store = nullptr) {
+  /** (2.5.0, lane z: `block` – the junctions further apart, for roads long enough for a 2+1 road) */
+  explicit TownMap(const patch::PatchStore* store = nullptr, double block = 100) {
     TownOptions o;
+    o.block = block;
     o.cols = 3;
     o.rows = 3;
     o.lights = {{1, 1}};

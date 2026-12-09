@@ -512,6 +512,12 @@ class Traffic {
    */
   void moveOver(TrafficCar* car, bool listed = true);
   /**
+   * 2.5.0 (lane z): on a 2+1 road's stretch with two lanes its way (EF_PASSING) – over onto the passing lane behind
+   * someone slower while there is road enough left, back to the lane at the kerb once past (or before the passing
+   * lane ends).  Done at once where there is room (`moveOver`), else not at all.
+   */
+  void passing(TrafficCar* car, const PlayerState& player);
+  /**
    * A bus has come onto `lane`: where is that on its line?  Further along
    * its way – or, at the end of its route, at the beginning of the line
    * back, which it then runs; a bus whose line has ended, and one that never

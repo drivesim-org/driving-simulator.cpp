@@ -352,7 +352,9 @@ const std::vector<std::string>& sectionPresets() {
   // (2.4: the motorway's carriageway, a living street, a pedestrian zone, a track)
   static const std::vector<std::string> list = {"town", "parking", "cycle", "rural", "twoEach", "oneWay", "motorway", "living", "pedestrian", "track",
                                                 // (2.4, lane u: two lanes each way, the outer ones bus lanes; a street for buses only)
-                                                "busLanes", "busStreet"};
+                                                "busLanes", "busStreet",
+                                                // (2.5.0, lane z: a 2+1 road – Editor::makeTwoPlusOne)
+                                                "twoPlusOne"};
   return list;
 }
 
@@ -422,6 +424,10 @@ Section presetSection(const std::string& name, const Section& now) {
     lanes(1, 1, 3.25);
     p.l.walk = p.r.walk = 2.5;
     // --- lane u: end ---
+  } else if (name == "twoPlusOne") {
+    // --- 2.5.0 (lane z): a stretch of a 2+1 road – three lanes of 3.5 m, the overtaking lane forwards, hard strips of 0.5 m ---
+    lanes(2, 1, 3.5);
+    p.mg = 0.5;
   } else {
     return now;
   }
@@ -430,9 +436,15 @@ Section presetSection(const std::string& name, const Section& now) {
 
 Json presetFlags(const std::string& name) {
   Json f = Json::makeObject();
-  const bool marked = name == "cycle" || name == "rural" || name == "twoEach" || name == "motorway" || name == "busLanes" || name == "busStreet";
+  const bool marked = name == "cycle" || name == "rural" || name == "twoEach" || name == "motorway" || name == "busLanes" || name == "busStreet" || name == "twoPlusOne";
   f.set("f&64", Json(marked ? 1 : 0));
-  f.set("f&128", Json(name == "rural" || name == "motorway" ? 1 : 0));
+  f.set("f&128", Json(name == "rural" || name == "motorway" || name == "twoPlusOne" ? 1 : 0));
+  // (2.5.0, lane z: a stretch of a 2+1 road – no overtaking over the double line; another preset: no longer one)
+  f.set("f&8192", Json(name == "twoPlusOne" ? 1 : 0));
+  if (name == "twoPlusOne") {
+    f.set("f&32", Json(1));
+    f.set("s", Json(static_cast<int>(SURF_ASPHALT)));
+  }
   // (2.4, lane e: what makes a living street, a pedestrian zone, a track, a motorway – the zone and its limit, who may not drive there, the surface)
   if (name == "living") {
     f.set("z", Json(7));
