@@ -204,7 +204,7 @@ the property `debug.drivesim.netcheck`) and fails unless logcat says "net-check:
   settings → back → resume → the drive again → (2.5) the world editor: a finger on the road ahead (`tapground:12`),
   "Edit", the road's speed limit a step up ("+" in its inspector), Done → the drive → the menu.  Pictures `menu`,
   `screen`/`shot` (the drive), `pause`, `settings`, `back`, `offer`, `editor`, `editor-changed`, `editor-done`,
-  `after-editor`, `menu-again`; the drives are checked as before, the menus with `check-shot.py --menu --differs`
+  `after-editor` (`offer` on the desktop only: Android's 6 s pause for a picture outlasts the offer), `menu-again`; the drives are checked as before, the menus with `check-shot.py --menu --differs`
   (light writing on dark panels, not the drive's picture), the editor's with `--editor` (the same, and the 3D world
   beside the panels).  The patch Done saved must be there: on the desktop in `OUT_DIR/saved` (`FS_SAVE_DIR`, holding
   the limit `mf`), on Android in the device's Downloads (logcat: `fahrsim-sdl: saved …`).

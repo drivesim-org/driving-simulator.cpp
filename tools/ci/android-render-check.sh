@@ -121,8 +121,8 @@ echo "android-render-check: before the start:$focus"
 script="tapif:.news .x-close;until:.st-go;shot:menu;tap:.st-go;state:drive;wait:30000;shot:shot;tap:.hud .nav;state:pause;until:.pause-resume;shot:pause"
 script="$script;tap:.pause-small|Settings;until:.settings-tabs;shot:settings;tap:.x-close;until:.pause-resume;tap:.pause-resume;state:drive;wait:4000;shot:back"
 # (2.5, G5: the world editor – a finger on the road ahead offers "Edit"; the road's limit one step up; Done saves the
-#  patch into the device's Downloads)
-script="$script;tapground:12;until:.world-tap button[data-key=editHere];shot:offer;tap:.world-tap button[data-key=editHere];state:edit"
+#  patch into the device's Downloads.  No picture of the offer: a shot's 6 s pause outlasts the offer)
+script="$script;tapground:12;until:.world-tap button[data-key=editHere];tap:.world-tap button[data-key=editHere];state:edit"
 script="$script;until:.ed-row[data-key=mf] .ed-step|+;shot:editor;tap:.ed-row[data-key=mf] .ed-step|+;wait:8000;shot:editor-changed"
 # (the bar is drawn anew when the road has been made again: a finger on Done just then is lost – a second one if needed)
 script="$script;tap:.ed-bar .ed-done;wait:3000;tapif:.ed-bar .ed-done:not(:disabled);until:.ed-dialog .ed-done;shot:editor-done;tap:.ed-dialog .ed-done;state:drive;wait:4000;shot:after-editor"
