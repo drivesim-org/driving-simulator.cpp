@@ -13,7 +13,8 @@
  *
  * Playing together: what one player does to a door is sent to the others as the session's world event "door" (its
  * name – the tile, its place, the bay – and open or shut); one whose tile they have not got yet stands so when it
- * comes.  A player who joins later sees the doors as they are by the map until somebody moves them again.
+ * comes.  A player who joins later is told by the session's host what was moved before (the world event "doors",
+ * 2.6.x lane editor).
  */
 #pragma once
 
@@ -71,5 +72,13 @@ inline constexpr const char* DOOR_EVENT = "door";
 Json doorEvent(const std::string& id, bool open);
 /** Another player's world event: a door is moved as they moved it (other kinds: nothing).  True: it was a door's. */
 bool openablesHeard(Game& g, const std::string& kind, const Json& data);
+// --- 2.6.x lane editor: a player who joins later is told the doors' state ---
+/** The world event of what was moved before ("doors", {"list": [[id, open], …]}) – each event within the server's 8 KB. */
+inline constexpr const char* DOORS_EVENT = "doors";
+/** The events that tell a newcomer what the doors are now (`Openables::chosen`; at most `most` events, none if nothing was moved). */
+std::vector<Json> doorsEvents(const Openables& all, size_t most = 4);
+/** A player joined the session: the host sends them the doors' state (true: something was sent). */
+bool openablesJoined(Game& g, const std::string& who);
+// --- 2.6.x lane editor: end ---
 
 }  // namespace fs

@@ -52,6 +52,9 @@ struct FuelPriceRule {
   /** what it sells, by the game's fuels (none: what the map says) */
   std::vector<std::string> sells;
   // --- 2.6 lane x: end ---
+  // --- 2.6.x lane editor: the price sign moved: x, z and the way it faces (yaw: 0 north, + to the left); none: where the map has it ---
+  std::optional<std::array<double, 3>> sign;
+  // --- 2.6.x lane editor: end ---
 
   /** Is it that station (the same object, or – where one of them has none – within 40 m)? */
   bool of(const std::string& osmId, double sx, double sz) const;

@@ -150,6 +150,35 @@ void GameDataPanel::stationSheet(const dom::El& into, const StationInfo& s) {
       }));
   }
   // --- 2.6 lane x: end ---
+  // --- 2.6.x lane editor: the price sign moved – tapped where it is to stand, turned by 15°, back where the map has it ---
+  {
+    const std::optional<std::array<double, 3>> now = set && set->sign ? set->sign : s.sign;
+    into.append(el("label", "ed-label", t("ed.e26.sign.title")));
+    const dom::El row = el("div", "ed-actions ed-wrap ed-price-sign");
+    row.append(iconButton("ed-price-sign-move", "move", t("ed.e26.sign.move"), "", [this, info] {
+      signFor = info;
+      message.clear();
+      again();
+    }));
+    if (now) {
+      const auto turn = [this, info, now](double by) {
+        std::array<double, 3> next = *now;
+        next[2] += by;
+        setStationSign(*host.editor, info.osm, info.x, info.z, next);
+        again();
+      };
+      row.append(iconButton("ed-step ed-price-sign-left", "rotate", "", t("ed.e26.sign.turnLeft"), [turn] { turn(0.2617993877991494 /* 15° */); }),
+                 iconButton("ed-step ed-price-sign-right", "rotate", "", t("ed.e26.sign.turnRight"), [turn] { turn(-0.2617993877991494); }));
+    }
+    if (set && set->sign)
+      row.append(iconButton("ed-price-sign-map", "undo", t("ed.e26.sign.asMap"), "", [this, info] {
+        setStationSign(*host.editor, info.osm, info.x, info.z, std::nullopt);
+        again();
+      }));
+    into.append(row);
+    if (!now) into.append(el("p", "ed-muted", t("ed.e26.sign.none")));
+  }
+  // --- 2.6.x lane editor: end ---
 }
 
 void GameDataPanel::pricesPanel(const dom::El& into) {
@@ -222,6 +251,23 @@ void GameDataPanel::undoPlace() {
 }
 
 bool GameDataPanel::tapped(double x, double, double z) {
+  // --- 2.6.x lane editor: the price sign put where one taps (facing as before; a new one faces north) ---
+  if (signFor) {
+    const StationInfo s = *signFor;
+    const patch::FuelPriceRule* set = host.editor->content().station(s.osm, s.x, s.z);
+    const std::optional<std::array<double, 3>> now = set && set->sign ? set->sign : s.sign;
+    if (std::hypot(x - s.x, z - s.z) >= 150) {
+      message = t("ed.e26.sign.far");
+      again();
+      return true;
+    }
+    signFor.reset();
+    message.clear();
+    setStationSign(*host.editor, s.osm, s.x, s.z, std::array<double, 3>{x, z, now ? (*now)[2] : 0.0});
+    again();
+    return true;
+  }
+  // --- 2.6.x lane editor: end ---
   if (!drawing) return false;
   if (!places.empty() && std::hypot(places.back().x - x, places.back().z - z) < 2) return true;
   if (places.size() >= 40) return true;
@@ -265,6 +311,17 @@ bool GameDataPanel::finishRoute() {
 }
 
 void GameDataPanel::toolBar(const dom::El& into) {
+  // --- 2.6.x lane editor: the price sign being moved ---
+  if (signFor) {
+    into.append(el("span", "ed-tool-words", !message.empty() ? message : t("ed.e26.sign.hint")));
+    into.append(iconButton("ed-tool-cancel ed-price-sign-cancel", "close", "", t("ed.cancel"), [this] {
+      signFor.reset();
+      message.clear();
+      again();
+    }));
+    return;
+  }
+  // --- 2.6.x lane editor: end ---
   if (!drawing) return;
   into.append(el("span", "ed-tool-words", !message.empty() ? message : places.empty() ? t("ed.route.hint") : t("ed.route.places", {{"n", static_cast<double>(places.size())}})));
   const dom::El back = iconButton("ed-tool-back", "undo", "", t("ed.route.undoPlace"), [this] { undoPlace(); });

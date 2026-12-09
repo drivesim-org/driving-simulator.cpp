@@ -191,6 +191,24 @@ void doors() {
   CHECK(!all.told(first, true, 42), "the first's tile is not here: noted");
   all.tile("t", {garage("n=2", false)});
   CHECK(all.list.size() == 2 && all.list[0].open && near(all.list[0].v, 1) && all.list[1].open, "its tile came: open, as the other player left it");
+
+  // --- 2.6.x lane editor: what a newcomer is told (the doors that differ from their record) ---
+  {
+    const auto of = [](const std::vector<std::pair<std::string, bool>>& c, const std::string& id) {
+      int n = 0;
+      for (const auto& [i, open] : c) n += i == id ? (open ? 1 : 10) : 0;
+      return n;
+    };
+    const auto c = all.chosen();
+    CHECK(of(c, first) == 1 && of(c, second) == 1, "both open, both told to a newcomer (%zu)", c.size());
+    all.set(0, false, 50);
+    const auto d = all.chosen();
+    CHECK(of(d, first) == 0 && of(d, second) == 1, "the first shut again as its record says: only the second (%zu)", d.size());
+    Openables late;
+    CHECK(!late.told(second, true, 0), "a newcomer told before its tile came");
+    late.tile("t", {garage("n=2", false)});
+    CHECK(late.list.size() == 2 && !late.list[0].open && late.list[1].open && late.chosen().size() == 1, "… sees it as the host has it");
+  }
   all.remove("t");
 }
 

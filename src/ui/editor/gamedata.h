@@ -15,6 +15,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,8 @@ struct StationInfo {
   double x = 0, z = 0;
   /** the fuels it sells, by the game's names ("e5", "diesel" …) */
   std::vector<std::string> fuels;
+  /** (2.6.x lane editor) its price sign as the map has it: x, z, yaw (none: it has none) */
+  std::optional<std::array<double, 3>> sign;
 };
 
 struct GameDataHost {
@@ -80,6 +83,9 @@ class GameDataPanel {
   std::string message;
   /** (2.6 lane x) the language a route's name is given in (its place in `languages`) */
   size_t routeLang = 0;
+  // --- 2.6.x lane editor: the price sign being moved (the next tap is its place) ---
+  std::optional<StationInfo> signFor;
+  // --- 2.6.x lane editor: end ---
 
   void beginRoute(const std::string& what = "");
   void cancelRoute();

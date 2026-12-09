@@ -52,6 +52,14 @@ Op priceOp(const std::string& id, const FuelPriceRule& r) {
     for (const std::string& f : r.sells) sells.push(Json(f));
     o.v.set("sells", std::move(sells));
   }
+  // (2.6.x lane editor: the price sign moved)
+  if (r.sign) {
+    Json sign = Json::makeArray();
+    sign.push(Json(round2((*r.sign)[0])));
+    sign.push(Json(round2((*r.sign)[1])));
+    sign.push(Json(round3((*r.sign)[2])));
+    o.v.set("sign", std::move(sign));
+  }
   return o;
 }
 
@@ -142,7 +150,13 @@ void readContent(const PatchSet& set, std::vector<FuelPriceRule>& prices, std::v
         if (v.at("sells").isArray())
           for (const Json& f : v.at("sells").array)
             if (!f.asStr().empty() && f.asStr().size() < 20) r.sells.push_back(f.asStr());
-        if (!(r.x == r.x) || !(r.z == r.z) || (r.prices.empty() && r.off.empty() && r.sells.empty())) continue;
+        // (2.6.x lane editor: the price sign moved – within 150 m of the station's middle)
+        if (v.at("sign").isArray() && v.at("sign").array.size() == 3) {
+          const auto& a = v.at("sign").array;
+          const double sx = a[0].asNum(), sz = a[1].asNum(), syaw = a[2].asNum();
+          if (sx == sx && sz == sz && syaw == syaw && std::hypot(sx - r.x, sz - r.z) < 150) r.sign = std::array<double, 3>{sx, sz, syaw};
+        }
+        if (!(r.x == r.x) || !(r.z == r.z) || (r.prices.empty() && r.off.empty() && r.sells.empty() && !r.sign)) continue;
         // (the later one of a station holds)
         std::erase_if(prices, [&](const FuelPriceRule& before) { return before.of(r.osm, r.x, r.z); });
         prices.push_back(std::move(r));

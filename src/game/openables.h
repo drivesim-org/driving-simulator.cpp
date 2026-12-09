@@ -15,6 +15,7 @@
 #include <array>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "patch/garage.h"
@@ -73,6 +74,13 @@ class Openables {
    * one whose tile is not here yet is noted and stands so when its tile comes.  False: not here (noted).
    */
   bool told(const std::string& id, bool open, double time);
+  // --- 2.6.x lane editor: a player who joins later is told the doors' state ---
+  /**
+   * What was done to the doors this session that a newcomer would not see (here or told by others, the tiles here
+   * or not): each by its id, open or shut – only those that differ from what their record says.
+   */
+  std::vector<std::pair<std::string, bool>> chosen() const;
+  // --- 2.6.x lane editor: end ---
   /** One step: those that move go on.  Returns the ones that moved, and in `arrived` those that came to rest. */
   std::vector<int> step(double dt, std::vector<int>* arrived = nullptr);
 

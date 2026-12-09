@@ -303,7 +303,10 @@ SiteView::SiteView(const ServiceSite& siteIn, const std::function<double(double,
   group->position.set(site.x, 0, site.z);
   Parts parts;
   for (const CanopyPlan& c : site.canopies) canopy(parts, c, ground);
-  if (site.k == "fuel" && site.sign) pylon(*site.sign, ground);
+  // --- 2.6.x lane editor: the price sign where a patch moved it (world/fixedprices.h signAt) ---
+  if (site.k == "fuel")
+    if (const std::optional<std::array<double, 3>> sign = svc::signAt(site.osm, site.x, site.z, site.sign)) pylon(*sign, ground);
+  // --- 2.6.x lane editor: end ---
   if (site.wash) wash(parts, *site.wash, ground);
   parts.into(*group, shadows);
   group->updateMatrixWorld(true);

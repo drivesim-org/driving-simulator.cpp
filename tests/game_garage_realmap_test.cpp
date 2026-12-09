@@ -8,6 +8,8 @@
  * inside the garage – driven into.  A tap on the garage: the door is seen moving, then shut; the car pushed forward
  * again is stopped by the door.  The key opens it again.  Then the game started again: the garage is there from the
  * patch kept on the device, open as placed, and is driven into.
+ * Playing together (2.6.x lane editor): the host of a session, the door opened, a player joins – the host sends the
+ * world event "doors" naming it open; heard by a newcomer the door moves as the host has it.
  *
  * The map is not part of the repository: without it (the original's public/map) the test is skipped.
  */
@@ -18,6 +20,8 @@
 #include <string>
 
 #include "editor/bake.h"
+#include "net/multiplayer.h"
+#include "net/online.h"
 #include "editor/editor.h"
 #include "editor/tools/garage.h"
 #include "game/game.h"
@@ -280,6 +284,57 @@ int main() {
       CHECK(openablesToggleAt(game, dx, dz, false) && !game.openables->all.list.empty() && !openablesToggleAt(game, dx + 500, dz, false), "a script shuts the door at a place");
       for (int i = 0; i < 240; i++) picture();
       CHECK(model->shown(0) == 0, "shut by the script");
+
+      // --- 2.6.x lane editor: a player who joins later is told the doors' state ---
+      {
+        CHECK(openablesToggleAt(game, dx, dz, true), "opened again for the session");
+        for (int i = 0; i < 240; i++) picture();
+        const std::string id = game.openables->all.list[0].id;
+        struct Sock : net::SocketLike {
+          int state = 0;
+          std::vector<std::string> sent;
+          int readyState() const override { return state; }
+          void send(const std::string& d) override { sent.push_back(d); }
+          void close(int, const std::string&) override { state = 3; }
+        };
+        std::shared_ptr<Sock> sock;
+        net::SessionOptions o;
+        o.url = "ws://test";
+        o.code = "ABCDEF";
+        o.socket = [&](const std::string&) {
+          sock = std::make_shared<Sock>();
+          return sock;
+        };
+        o.now = [] { return 0.0; };
+        o.later = [](std::function<void()>, double) {};
+        net::Online* on = game.online.get();
+        CHECK(on && on->onJoin, "the game listens for players who join");
+        o.events.line = [on](const net::ChatLine& l) {
+          if (l.system && l.text == "join" && on->onJoin) on->onJoin(l.id);
+        };
+        on->session = std::make_unique<net::MultiplayerSession>(o);
+        sock->state = 1;
+        if (sock->onopen) sock->onopen();
+        sock->onmessage(R"({"t":"hello","you":"p1","host":"p1","map":"","players":[{"id":"p1","name":"Host"}]})");
+        sock->sent.clear();
+        sock->onmessage(R"({"t":"join","player":{"id":"p2","name":"Late"}})");
+        bool told = false;
+        for (const std::string& m : sock->sent) told = told || (m.find("\"doors\"") != std::string::npos && m.find(id) != std::string::npos && m.find("true") != std::string::npos);
+        CHECK(told, "a player joined: the host sends the doors' state, this door open (%zu messages)", sock->sent.size());
+        // the newcomer's side: the host's list heard – the door moves as the host has it
+        Json pair = Json::makeArray();
+        pair.push(Json(id));
+        pair.push(Json(false));
+        Json list = Json::makeArray();
+        list.push(std::move(pair));
+        Json data = Json::makeObject();
+        data.set("list", std::move(list));
+        CHECK(openablesHeard(game, DOORS_EVENT, data) && !game.openables->all.list[0].open, "the doors' state heard: shut as the host has it");
+        for (int i = 0; i < 240; i++) picture();
+        CHECK(model->shown(0) == 0, "… and seen shut");
+        on->session.reset();
+      }
+      // --- 2.6.x lane editor: end ---
     }
   }
   if (failures) {

@@ -315,6 +315,13 @@ void contentHooks(const std::shared_ptr<patch::PatchSet>& patches) {
     return c && !c->prices.empty() ? c->sells(osm, x, z) : std::nullopt;
   };
   // --- 2.6 lane x: end ---
+  // --- 2.6.x lane editor: the price sign moved ---
+  svc::stationSignHook() = [read](const std::string& osm, double x, double z) -> std::optional<std::array<double, 3>> {
+    const patch::Content* c = read();
+    const patch::FuelPriceRule* r = c && !c->prices.empty() ? c->station(osm, x, z) : nullptr;
+    return r ? r->sign : std::nullopt;
+  };
+  // --- 2.6.x lane editor: end ---
   const auto routes = std::make_shared<CustomRoutes>();
   const auto seen = std::make_shared<uint64_t>(~0ull);
   customRoutesHook() = [read, routes, seen]() -> const CustomRoutes* {
@@ -917,6 +924,7 @@ void Game::enterEditor(double x, double y, double z) {
           info.name = !s.brand.empty() ? s.brand : s.name;
           info.x = s.x;
           info.z = s.z;
+          info.sign = s.sign;  // (2.6.x lane editor: the map's price sign)
           for (const std::string& f : svc::sellsAt(s.osm, s.x, s.z, s.sells))  // (2.6 lane x: what a patch says it sells)
             if (svc::FUELS->count(f)) info.fuels.push_back(f);
           out.push_back(std::move(info));

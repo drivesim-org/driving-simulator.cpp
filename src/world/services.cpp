@@ -129,6 +129,12 @@ std::function<std::optional<std::vector<std::string>>(const std::string& osm, do
   return *hook;
 }
 // --- 2.6 lane x: end ---
+// --- 2.6.x lane editor: world/fixedprices.h ---
+std::function<std::optional<std::array<double, 3>>(const std::string& osm, double x, double z)>& stationSignHook() {
+  static auto* hook = new std::function<std::optional<std::array<double, 3>>(const std::string& osm, double x, double z)>();
+  return *hook;
+}
+// --- 2.6.x lane editor: end ---
 
 double priceAt(const std::string& osm, std::optional<double> x, std::optional<double> z, const std::string& fuel) {
   // (2.2: a price a patch of the world editor set for this station holds before any other)
