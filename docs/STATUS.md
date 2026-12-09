@@ -534,3 +534,26 @@ Each "as built (2.6.0, lane x)" in docs/EDITOR.md; compiled and tested in CI onl
   Rechtsfahrgebot on a 2+1 (rules of the drive that need the parked state / the traffic in the next lane); world
   rules for kerb radius and wood edges (see EDITOR.md); maps' cut / combine: lines over a seam and shared parts copied
   (the offline `maptool`, not started).
+
+## 2.6.x, lane editor – part I of the 2.6.x plan (branch `p-editor`)
+What 2.6.0 left "not built" in the editor's lanes x, g and b; each "as built (2.6.x, editor)" in docs/EDITOR.md.
+Compiled and tested in CI only (no local builds on the machine).
+- **Aerial picture on the ground:** the mode "On the ground" lays the picture as a grid on the terrain
+  (`render/aerialdrape.*` – a mesh of its own in the scene; the tiles' materials are not touched), from any view.
+- **Routes drawn as a stroke** (one finger along the roads, laid on them by `matchStroke`); **a lesson's own route**
+  (`way` in the lesson's record, driven first as `lesson:<id>`).
+- **Cones that can be hit:** a cone met by the car falls over (fault `drillCone`), drawn lying.
+- **Rule monitor:** parked in a disabled bay (`disabledBay`, the patches' parking areas); keep right on a 2+1 road
+  (`keepRight` in the passing lane with nobody to pass).
+- **The price sign moved** (`price.sign`, `svc::signAt`); **windows after a resize** (the inspector's misfits: fitted
+  onto the walls or taken away); **a Poly Haven category as the fill set**; **a painted garage of the map made real**;
+  **who joins a session later is told the doors' state** (world event `doors` from the host).
+- **Not built, and why:** traffic driving into garages – the traffic's cars live on the lane graph only (no driveway
+  lane to a door, no parked state); see docs/EDITOR.md 5.8.2.
+- Tests: `editor_lane26x_test`, `editor_buildings_test`, `editor_scatter_test`, `openable_test` (native job);
+  `game_editor26x_test`, `game_garage_realmap_test` (real map).
+- Shared files touched (marked blocks `2.6.x lane editor`): `src/game/game_editor.cpp`, `src/game/game_online.cpp`,
+  `src/net/online.{h,cpp}`, `src/sim/rules.{h,cpp}`, `src/render/services.cpp`, `src/render/yard.cpp`, `src/game/ce.h`,
+  `src/game/drillplay.*`, `src/game/routeextra.h`, `src/game/lessonextra.h`, `src/game/testplace.cpp`,
+  `src/patch/content.*`, `src/world/fixedprices.h`, `src/world/services.cpp`, `src/editor/editor.cpp` (the price's
+  retile), `src/i18n/violations.cpp`; new `src/render/aerialdrape.*`.

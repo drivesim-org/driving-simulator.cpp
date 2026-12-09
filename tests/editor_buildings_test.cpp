@@ -16,12 +16,15 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <map>
 #include <string>
 
 #include "editor/pick.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/building.h"
+#include "editor/tools/facade.h"  // (2.6.x lane editor)
+#include "editor/tools/garage.h"  // (2.6.x lane editor)
 #include "editor/tools/object.h"
 #include "editor_things.h"
 #include "world/tilefmt.h"
@@ -607,7 +610,85 @@ void newHouse() {
 
 }  // namespace
 
+// --- 2.6.x lane editor: windows after a resize; a painted garage made a real one ---
+void lane26x() {
+  forgetDevice();
+  tmap::built = true;
+  patch::PatchStore store;
+  {
+    Place p;
+    Editor ed(p.host(&store));
+    CHECK(addBuilding(ed, {200, 140, 212, 140, 212, 150}, 2, "flat"), "a house of 12 × 10 m");
+    std::optional<BuildingSpec> s = buildingNow(ed);
+    CHECK(s && wallMisfits(*s).empty(), "nothing put on it: nothing misfits");
+    // a window of its own near the end of the long wall, a door near its start
+    size_t lw = 0;
+    double longest = 0;
+    for (size_t i = 0; s && i < s->p.size() / 2; i++) {
+      const size_t j = (i + 1) % (s->p.size() / 2);
+      const double l = std::hypot(s->p[j * 2] - s->p[i * 2], s->p[j * 2 + 1] - s->p[i * 2 + 1]);
+      if (l > longest) {
+        longest = l;
+        lw = i;
+      }
+    }
+    CHECK(std::abs(longest - 12) < 0.05, "its long wall is 12 m (%.2f)", longest);
+    CHECK(changeWall(ed, lw, [](WallFacade& f, const BuildingSpec&) {
+            f.one.push_back({10.5, 1.0, 1.2, 1.3});
+            f.doors.push_back({1.0, 1.0, 2.1, 0});
+            return true;
+          }),
+          "a window and a door on the long wall");
+    s = buildingNow(ed);
+    CHECK(s && wallMisfits(*s).empty(), "they fit the 12 m wall");
+    // the house made shorter by 4 m: wall 0 is 8 m now – the window at 10.5 m sticks out (the door at 1 m may have moved with it)
+    CHECK(resizeBuilding(ed, false, -4), "made 4 m shorter");
+    s = buildingNow(ed);
+    const std::vector<WallMisfit> bad = s ? wallMisfits(*s) : std::vector<WallMisfit>();
+    bool window = false;
+    for (const WallMisfit& m : bad) window = window || (m.what == "one" && m.movable);
+    CHECK(window, "after the resize the window no longer fits its wall (%zu misfits)", bad.size());
+    const size_t steps = ed.session.cursor;
+    CHECK(fitWalls(ed, false) && ed.session.cursor == steps + 1, "fitted: one step");
+    s = buildingNow(ed);
+    CHECK(s && wallMisfits(*s).empty() && s->fw.count(lw) && s->fw.at(lw).one.size() == 1, "the window is on the wall again, kept (%zu misfits)", s ? wallMisfits(*s).size() : 99);
+    ed.undo();
+    s = buildingNow(ed);
+    CHECK(s && !wallMisfits(*s).empty(), "undone: it sticks out again");
+    CHECK(fitWalls(ed, true), "what does not fit taken away");
+    s = buildingNow(ed);
+    CHECK(s && wallMisfits(*s).empty() && (s->fw.count(lw) == 0 || s->fw.at(lw).one.empty()), "the window is gone");
+    CHECK(!fitWalls(ed, false), "nothing more to fit");
+  }
+  {
+    Place p;
+    Editor ed(p.host(&store));
+    // a garage of the map: a small building whose walls are painted as a garage's (BS_WALL_GARAGE) – 6.2 × 5.6 m
+    CHECK(addBuilding(ed, {230, 140, 236.2, 140, 236.2, 145.6}, 1, "flat"), "a small building");
+    CHECK(!paintedGarage(ed), "a house's walls: no garage");
+    Json st = Json::makeObject();
+    st.set("st", Json(static_cast<double>(BS_WALL_GARAGE)));
+    CHECK(changeBuilding(ed, st, "ed.step.look") && paintedGarage(ed), "its walls a garage's: a painted garage");
+    const size_t steps = ed.session.cursor;
+    CHECK(makeGarageReal(ed) && ed.session.cursor == steps + 1, "made a real one: one step");
+    CHECK(ed.selected && garageThing(*ed.selected), "the garage is selected");
+    if (ed.selected && garageThing(*ed.selected)) {
+      const patch::GarageSpec g = garageOf(*ed.selected);
+      CHECK(g.n == 2 && g.body && std::abs(ed.selected->x - 233.1) < 0.3 && std::abs(ed.selected->z - 142.8) < 0.3, "two bays on its footprint (%d bays at %.2f, %.2f)", g.n, ed.selected->x, ed.selected->z);
+      CHECK(std::abs(patch::garageWidth(g) - 6.2) < 0.6, "as long as the building (%.2f m)", patch::garageWidth(g));
+    }
+    bool house = false;
+    for (const patch::Op& o : ed.session.steps.back().ops) house = house || (o.op == "del" && o.t.k == "building");
+    CHECK(house, "the painted building goes in the same step");
+    ed.undo();
+    CHECK(paintedGarage(ed) || !ed.selected, "undone: the building is back");
+  }
+  tmap::built = false;
+}
+// --- 2.6.x lane editor: end ---
+
 int main() {
+  lane26x();  // (2.6.x lane editor)
   plain();
   maskLeavesOverlays();
   layout();

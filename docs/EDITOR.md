@@ -1004,7 +1004,11 @@ session's changes as a second tab ("Changes": every op, tap to fly there, swipe 
     from its patch (`Editor::dropOps`; no step – there is nothing to undo); "fix all" takes all of them.
   ~~*Still not built:* junctions' corners that cross, buildings in roads, a signal programme's findings, lessons' and
   routes' places, a garage door that cannot open, a ground area's picture that is missing~~ – **built in 2.6.0's
-  second pass, below**; still not built: windows after a resize (lane b's facade record is the place for it).
+  second pass, below**; ~~still not built: windows after a resize~~ (**2.6.x, editor:** a building's inspector says when windows, doors,
+  balconies or shop fronts put on its walls by hand no longer fit them – after a resize, a corner pulled, a lower house
+  (`wallMisfits`: out of the wall's length, over its eaves, a balcony above the last storey) – and offers "Move them
+  onto the walls" (each moved along its wall, and down, until it fits) and "Take away what does not fit"
+  (`fitWalls`, one step each); test `editor_buildings_test`).
   **As built (2.6.0, lane x, second pass)** (`validate.cpp` `checkNode26`, `checkBuildings26`, `checkDoors26`,
   `contentFindings26`; tests `editor_checks26_test` – the test town's lights and a junction –, `editor_validate26_test`;
   on the real map round the start `game_editor_validate_test` finds 5 `cornersCross`, 2 `buildingInRoad`, no finding
@@ -1521,11 +1525,21 @@ the file only when it is made (`patchFile`), so a patch with a model of 2 MB is 
   a picture file by its file name. Sources no operation in force names are not listed (`Session::doc`); a patch
   opened again keeps its list. `patchtool check` / `apply` print them, so the admin sees what was traced from what.
   Sentinel-2 alone (10 m a pixel) is no source to trace from and is not noted.
-- *Not built (left of S6):* the drape onto the terrain meshes (a pass of the renderer's tile materials – lane t's and the
-  native renderer's files; not started in 2.6.0); ~~outlines over the picture; WMTS capabilities and services in other
+- *Not built (left of S6):* ~~the drape onto the terrain meshes~~ (**built in 2.6.x, editor lane – below**); ~~outlines over the picture; WMTS capabilities and services in other
   frames than EPSG:25832; the national open services abroad; keeping a picture file between visits~~ (**2.6.0, lane x,
   below**); a setting `editorAerial` (the choice lives in its own entry on the device instead – the settings' header
   is read by nearly every file).
+- **As built (2.6.x, editor) – the picture on the ground:** a fourth way of showing it, **"On the ground"**
+  (`AerialPrefs::mode` "ground"): the panel draws its picture north up into its canvas as before, for a square round
+  the place looked at (twice what the screen shows there, 160 … 3000 m, in steps of √2; its middle in steps of a
+  quarter of it, so it is not drawn anew every picture), and that canvas is the texture of a grid of 97 × 97 points laid
+  onto `TileManager::heightAt` 12 cm over the ground (`src/render/aerialdrape.{h,cpp}` `AerialDrape`, hung into the
+  game's scene; unlit, the slider's strength, no fog, no shadow, pushed towards the camera by the depth offset so the
+  terrain's own triangles do not show through). Points whose ground is not loaded take their neighbours' height and
+  the grid is laid again a second later. It is a mesh of its own, not a pass of the tiles' materials (those stay the
+  renderer's and the look's), so it works from every view, the side view too, and on slopes the picture is where the
+  ground is. Tests `editor_lane26x_test` (the grid on a hill, ground missing, the strength), `game_editor26x_test` (real
+  map: from the side view, its points on the terrain round the car).
 - **As built (2.6.0, lane x;** `src/ui/editor/aerial.{h,cpp}`, `src/reality/aerial.cpp` `s2Url`, test
   `editor_aerial26_test`**):**
   - *The world's outlines over the picture* (a switch, on as it comes, kept on the device): the buildings' outlines (not
@@ -2211,8 +2225,11 @@ edits all at once). The road tool has four views of the same data:
     120 m whatever – if there is no room, the lanes' merge at the cut takes it.
   - *Not built:* the lane-end taper drawn in the road's surface (the stretch's three lanes run to the cut, where the
     junction's area joins them); a 2+1 over several roads selected at once (one road at a time; a road's junctions
-    end its stretches); the player told off for driving on in the passing lane (Rechtsfahrgebot) – the rule monitor
-    has no such rule.
+    end its stretches); ~~the player told off for driving on in the passing lane (Rechtsfahrgebot)~~ (**2.6.x,
+    editor:** on a stretch with `EF_PASSING` and two lanes the player's way, driving on in the left one at more than 8 m/s
+    with no car of the traffic on the lane at the kerb from a car length behind to 80 m ahead, for longer than
+    `RuleMonitor::PASSING_FREE` (8 s), is the fault `keepRight` (minor); the stretch's last 150 m do not count – test
+    `editor_lane26x_test`).
 
 **Quick fixes** (the request's "overlapping, wrongly modelled pavement, quick and great to fix") – one-tap actions
 on a selection, each a short list of ordinary ops:
@@ -2934,7 +2951,12 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   "pmark" on sloping ground), `game_parking_drawn_test` (real map: the same, and the picture's pixels with and
   without lines and cars, PNGs in the job's artifact).
   Not built: ~~a strip's painted bays (`pm` has no control – the audit's row, lane n); the share of cars of a strip
-  (`pq`) as a control~~ (built in 2.6.0, lane n: 5.11 – "Marked with lines", "Cars parked", "A tree every"); the player told off for parking in a disabled bay; a car of the area moved by itself; bays along a road
+  (`pq`) as a control~~ (built in 2.6.0, lane n: 5.11 – "Marked with lines", "Cars parked", "A tree every"); ~~the player told off for parking in a disabled bay~~
+  (**2.6.x, editor:** standing in a bay for the disabled of a parking area in use for longer than
+  `RuleMonitor::DISABLED_STAND` (20 s; with the handbrake on four times as fast) is the fault `disabledBay` (major,
+  Zeichen 314 with 1044-10) – letting someone out is not; the bays come from the patches' parking areas
+  (`game_editor.cpp` editorFrame → `RuleMonitor::disabledBayAt`); it is also a kind a lesson can be failed by. Tests
+  `editor_lane26x_test`, `game_editor26x_test`); a car of the area moved by itself; bays along a road
   as things (the cross-section's strip is that). **Placed cars**: `＋ Car` → model, colour, plate, place, yaw; "for good" – a `car` thing
   that every game draws there (collidable; optionally enterable where the game allows getting into parked cars).
 - **Petrol prices.** Select a station: per fuel "live (Tankerkönig)" / "typical" / a fixed price, or an offset
@@ -2951,8 +2973,13 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   the station's sheet has per fuel "Above or below the usual price" in cents – the record's `off` –, added by
   `svc::priceAt` to today's or the typical price (a set price still holds before it), and "What it sells" as switches
   of the game's fuels – the record's `sells`, read by `svc::sellsAt` for the pump's fuel, the pump's display and the
-  price sign, "What it sells as the map says" again; test `editor_gamedata26_test`), moving the sign (it is part of
-  the station's model, laid out by the map's build).
+  price sign, "What it sells as the map says" again; test `editor_gamedata26_test`), ~~moving the sign (it is part of
+  the station's model, laid out by the map's build)~~ (**2.6.x, editor:** the station's sheet has "Price sign": "Move
+  it" – the next tap is its place (within 150 m of the station; the bar says so and can cancel) –, turned by 15° either
+  way, "Where the map has it"; the record's `sign: [x, z, yaw]`, read by `svc::signAt` (`world/fixedprices.h`, the hook
+  set by `contentHooks`), which the station's model asks when it is built (`render/services.cpp` `SiteView`); the
+  station's tile and the sign's are made anew. A station the map has no sign for gets one. Tests
+  `editor_lane26x_test`, `game_editor26x_test`).
 - **Routes, lessons, test places.** *Route*: draw on the roads (`matchStroke`), name, kind (tour / exam route / set
   route), start; saved as a `route` (way points laid onto roads at load, as `routepresets.h` does – so it survives a
   rebuild).
@@ -2965,8 +2992,12 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   **The game's own routes** are listed below: each "Offered" or not (`{replaces: "<id>", off: true}`), laid through
   other places (`{replaces, points}` – it keeps its id and its translated name) or "As in the game" again.
   `routePresets()` / `routePreset(id)` (`game/routeextra.h`) is what the menu's page, the big map's section, the
-  start by `?start=route:<id>` and `Game::startPreset` read now in place of `ROUTE_PRESETS`. Not built: drawing
-  along the roads with a stroke (the taps of the places are the way – a stroke would need the shell's drag of a tool),
+  start by `?start=route:<id>` and `Game::startPreset` read now in place of `ROUTE_PRESETS`. ~~Not built: drawing
+  along the roads with a stroke~~ (**2.6.x, editor:** while a route is laid one finger draws – the bar's pen switch
+  gives the finger back to the view; let go, the line is laid onto the roads by the big map's own matching
+  (`matchStroke`, the game's route graph) and its places are put where it begins, every 300 m along it (more apart on
+  a long one, 40 at most) and where it ends, after those tapped or drawn before – `GameDataPanel::dragged`,
+  `GameDataHost::strokePlaces`; tests `editor_lane26x_test`, `game_editor26x_test` on a real road),
   ~~kinds (tour / exam), a description typed in the editor, translations of a route's name~~ (**2.6.0, lane x**: a
   route's card has its description, "Exam route (judged as strictly as the test)" – `kind: "exam"`, read by
   `routeKindOf`: `startPreset` makes the rule monitor strict –, and its name and description in another language
@@ -3023,9 +3054,15 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     "Failed at once by" – the rule monitor's fault kinds as switches (`patch::LESSON_FAULTS`, named by the game's texts
     "v.<kind>.title") – and "Most faults allowed" (− / +; "as the game judges"): the record's `fails` and `most`; in the
     game (`lessonPassOf`, `Game` onViolation) such a fault, or one fault more, is made a fail and the lesson ends as
-    failed; test `editor_gamedata26_test`); a route drawn for the lesson alone (it names a set route – S7's – instead);
-    the class CE tasks on a test place (their layouts need the map's yard); cones that can be hit (the test place's
-    kit is drawn, not collided with – the yard's collider is the map's).
+    failed; test `editor_gamedata26_test`); ~~a route drawn for the lesson alone~~
+    (**2.6.x, editor:** "A route of its own" in a lesson's sheet takes the route tool of Set routes – drawn or tapped –
+    and keeps its places in the lesson's record, `way`; the game's lesson drives it first as it does a set route:
+    `gameLessonOf` names it `lesson:<id>`, found by `routePreset` through `lessonRouteHook`, not offered among the set
+    routes); the class CE tasks on a test place (their layouts need the map's yard); ~~cones that can be hit~~ (**2.6.x,
+    editor:** a cone of a task's layout – the map's yard's basic tasks and a test place's kit – that the car's outline
+    meets falls over: `DrillRun::cones`, the fault `drillCone` (major, Anlage 7 FeV), the instructor says so, and it
+    is drawn lying where it was pushed (`TaskLayout::down`, render/yard.cpp); it stands again for the next try. A cone
+    stops nothing – it is knocked over, as a real one. Test `editor_lane26x_test`).
 - **New map.** "New empty map": a name, a size, flat or gently rolling ground (seed), ground cover – a map with no
   files at all: `map.json` with `"base": "empty"` and a patch that holds everything. Built with the same tools from
   nothing; shareable as map.json + patch; bakeable into a normal map folder. A new map of a *real* place still comes
@@ -3407,19 +3444,36 @@ garage with models from Poly Haven").
 - **Playing together.**  What a player does to a door is sent to the others of the session as its world event
   `door` (`{"id": <tile:place:bay>, "open": …}` – `net::Online::onEvent`, `openablesHeard`): there the door moves too,
   heard and noted for a replay; one whose tile a player has not got yet stands so when it comes (`Openables::told`).
-  A player who joins later sees the doors as the map has them until somebody moves one again.
+  (2.6.x, editor) A player who joins later is told by the session's host what was moved before: on "join" the host
+  sends the world event `doors` (`{"list": [[id, open], …]}`, within the server's 8 KB an event, at most four events –
+  some 1200 doors) with every door chosen this session that differs from its record, its tile here or not
+  (`Openables::chosen`, `doorsEvents`, `openablesJoined`); heard, each door is `told` as one moved by a player. Tests
+  `openable_test`, `game_garage_realmap_test`.
 
 Tests: `patch_fillset_test`, `openable_test`, `editor_garage_test`, `editor_scatter_test`,
 `game_garage_realmap_test` (placed open and driven into; tapped: seen moving, shut, the car stopped by the door; the
 key; the bake; the game started again), `game_scatter_realmap_test` (forty crates "from Poly Haven" into a double
 garage, none through a wall; the bake; started again: the same things).
 
-Not built (2.6.0): a wall-style garage of the map turned into a real one by a tap ("make it open" – its house would
-have to be cut open: the door on a wall is what there is); a garage as a member of lane b's facade record (the door
-on a wall is a thing fixed before the wall, not a `fw` member); a stamp or a Poly Haven search *as* a set (the set
-is models of the library – a search or category is imported whole by lane t's "Import all" first); ~~doors over the
-network~~ (built, "Playing together" above – the doors' states are not handed to who joins later); the autopilot of the traffic (only the demonstration drive's car opens a door); a filling's things are
-dropped by their boxes – round things do not roll into the gaps.
+Not built (2.6.0): ~~a wall-style garage of the map turned into a real one by a tap~~ (**2.6.x, editor:** a building of
+the map whose walls are a garage's – the map's build paints small low buildings so – has "Make it a real garage" in
+its inspector: one step deletes it and puts a garage on its footprint – as long and deep as it, as many bays as fit
+along its long side (3 m each, six at most), as high as its walls, its colour, the doors shut on the long side whose
+middle a road comes nearer to (`makeGarageReal`); tests `editor_buildings_test`, `game_editor26x_test` – a painted
+garage of the real map made real, opened in the game); a garage as a member of lane b's facade record (the door on
+a wall is a thing fixed before the wall, not a `fw` member); ~~a stamp or a Poly Haven search *as* a set~~ (**2.6.x,
+editor:** "A Poly Haven category as the set" in the panel Random from a set – a tap on one of Poly Haven's model
+categories fetches its most popular twelve (those in the library already are taken as they are; CC0, kept as
+"Import all" keeps them, what a limit refuses left out) and makes them the set at once – `polyCategoryModels`,
+`ScatterUi::useCategory`; test `editor_scatter_test`; a stamp as a set stays not built); ~~doors over the network~~
+(built, "Playing together" above – ~~the doors' states are not handed to who joins later~~: they are, 2.6.x); **the
+autopilot of the traffic** (only the demonstration drive's car opens a door) – **not built in 2.6.x either, and
+why:** the traffic's cars live on the lane graph only (`Traffic`, `TrafficCar::lane`/`s`): there is no manoeuvre off a
+lane, no driveway in the graph from a road to a garage's door, and no state "parked" a car of the traffic could stay
+in and leave again – the same missing piece as "a car of a parking area moved by itself". It needs a driveway lane
+(a connector from the road's lane to the door, as a car park's aisle would be one) and a parked state in `Traffic`,
+which is the traffic's own design, not an editor control; a filling's things are dropped by their boxes – round things
+do not roll into the gaps.
 
 ### 5.9 The UI toolkit
 
@@ -3589,7 +3643,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
   `zigzag_rule26_test`.
 
 <!-- audit:begin -->
-542 rows, 0 open.
+549 rows, 0 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -4135,6 +4189,13 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | assets.cpp | act=look (the Poly Haven look), act=look-fetch, act=look-res-1k\|2k\|4k; the same switch among the game's graphics settings (ui/hud_settings.cpp settingsLook) | device (the switch, the resolution; the look's textures kept in the asset library) | tools/look.cpp lookSpec -&gt; game_editor.cpp:Game::editorFrame -&gt; render/tiles_patch.cpp TileManager::setLook / lookFollow (the ground's, terrain's and buildings' own shaders take the textures' colours; a material whose texture is not here: as the game draws it) | same (the switch and the library are the device's; editorFrame runs in the drive) | n/a (the look is the device's, never the map's) | – |
 | assets.cpp | act=link-paste | device (the clipboard's text into the link field) | platform plat::pasteText -&gt; ui/assets.cpp pasteLink -&gt; openLink | the device | n/a | – |
 | surface.cpp | Quick look (More): act=dress-part, dress-use, dress-get, dress-all, dress-undo, dress-off; act=dress-lock (the view held: ui/shell.cpp lockView) | as the Surface rows: area rule.tex (a road, a junction, an area) / set building.wt, rt / set object.a / a tree: del tree + add object {k:model,a} | tools/surface.cpp setSurface ; tools/asset_place.cpp setBuildingPicture, setModel, placeModel -&gt; their rows | as their rows | as their rows | – |
+| gamedata.cpp | ed-price-sign-move + a tap on the ground (toolbar: ed-price-sign-cancel), ed-price-sign-left / ed-price-sign-right (15°), ed-price-sign-map (2.6.x: the price sign moved) | content price.sign [x, z, yaw] (del old + content anew) | editor.cpp:Editor::regen (the station's tile and the sign's retiled) + game_editor.cpp:contentHooks stationSignHook -&gt; world/fixedprices.h:signAt -&gt; render/services.cpp:SiteView (the price sign drawn there) – editor_lane26x_test, game_editor26x_test | game_editor.cpp:contentHooks -&gt; world/fixedprices.h:signAt | overlay by design: bake.cpp:56,69 (BAKE.md:85-86) | – |
+| gamedata.cpp | ed-tool-stroke (one finger draws, on by itself) + a drag while a route is laid (ShellHost::placeDrag; 2.6.x: a route drawn as a stroke) | content route.points (as ed-route-new) | game_editor.cpp:strokePlaces (ui/pathdraw.cpp:matchStroke on the game's route graph -&gt; places every 300 m) -&gt; GameDataPanel::dragged -&gt; Editor::putRoute -&gt; game/routeextra.h (menu routes, ?start=route:&lt;id&gt;) – editor_lane26x_test, game_editor26x_test | same | overlay by design: bake.cpp:56,71 | – |
+| lessons.cpp | ed-les-ownroute, ed-les-ownroute-again (2.6.x: a route drawn for the lesson alone – the route tool of Set routes) | content lesson.way [{x,z,road}] | game/testplace.cpp:gameLessonOf (def.route = lesson:&lt;id&gt;, targets route:lesson:&lt;id&gt;) + lessonHooks lessonRouteHook -&gt; game/routeextra.h:routePreset -&gt; game_frame.cpp (the step route:), game_drive.cpp (the lesson begins at its first place) – editor_lane26x_test, game_editor26x_test | same (game_editor.cpp:contentHooks; patch/content.cpp:lessonOf) | by design: bake.cpp:77 "game content lives in patches only"; docs/BAKE.md:86 | – |
+| aerial.cpp | data-mode=ground (2.6.x: the picture on the ground – any view) | device (localStorage) | ui/editor/aerial.cpp:frameGround -&gt; render/aerialdrape.cpp:AerialDrape::lay (a grid on TileManager::heightAt in the game's scene) – editor_lane26x_test, game_editor26x_test | the device | n/a | – |
+| building.cpp | act=fitWalls, act=dropMisfits (2.6.x: windows after a resize – shown while something put on a wall no longer fits it) | set building.fw (+ keep, the whole record on the first change) | editor/tools/facade.cpp:wallMisfits, fitWalls -&gt; building.cpp:changeBuilding -&gt; retile (worldgen facadedetail: the windows drawn where they now are) – editor_buildings_test | tools/baked.cpp:maskBaked -&gt; building.cpp:overlayRemade | bake.cpp:bakedTile (bldg, fdet as drawn) | – |
+| building.cpp | act=garageReal (2.6.x: a painted garage of the map made a real one) | del building + add object {k:garage, p, yaw, op} (one step) | editor/tools/garage.cpp:makeGarageReal -&gt; game_openables.cpp:openablesTile (render/garages.cpp:GarageModel; game/openables.cpp: doors that open, their collisions) – editor_buildings_test, game_editor26x_test | patch/apply.cpp:PatchSet::applyLists -&gt; the same readers | bake.cpp:bakedTile (the building gone, the garage among the tile's objects) | – |
+| scatter.cpp | act=scatterCategories, data-category=&lt;Poly Haven category&gt; (2.6.x: a category as the set) | device (the library: the category's models imported, CC0) + the set chosen (session) | editor/tools/polyhaven.cpp:polyCategoryModels (polyBrowse, polyImportSet, Assets::keep) -&gt; ScatterUi::useCategory (the set) -&gt; the fill as act=fillGarage – editor_scatter_test | the device | n/a (the fill it makes: as act=fillGarage) | – |
 <!-- audit:end -->
 
 ---------------------------------------------------------------------------------------------------------------------
