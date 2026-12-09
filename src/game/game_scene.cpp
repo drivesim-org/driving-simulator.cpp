@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -25,6 +26,7 @@
 #include "game/c26.h"
 #include "game/clock.h"
 #include "game/game.h"
+#include "game/game_openables.h"
 #include "game/lineride.h"
 #include "game/scenerun.h"
 #include "i18n/index.h"
@@ -114,6 +116,9 @@ void act(Game& game, const ed::SceneStep& st) {
     }
   } else if (st.k == "ride") {
     if (const std::optional<LineRideRequest> r = rideOf(game, st)) game.rideLine(*r);
+  } else if (st.k == "door") {
+    // (lane g's call: the thing that opens nearest the place, 12 m at most)
+    openablesToggleAt(game, st.x, st.z, st.mode == "open" ? std::optional<bool>(true) : st.mode == "shut" ? std::optional<bool>(false) : std::nullopt);
   } else if (st.k == "signal") {
     // the light nearest the place (60 m at most) goes on to the end of the phase that runs (as a tap on its timer)
     const int controller = game.app.world ? ed::signalNear(*game.app.world, st.x, st.z, 60) : -1;

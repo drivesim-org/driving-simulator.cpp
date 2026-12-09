@@ -278,6 +278,7 @@ std::string SceneUi::stepLabel(const SceneStep& st) const {
   if (st.k == "replay") return t("ed.c26.step.replay");
   if (st.k == "title") return t("ed.c26.step.title", {{"text", st.text}});
   if (st.k == "signal") return t("ed.c26.step.signal");
+  if (st.k == "door") return t("ed.c26.step.door." + st.mode);
   if (st.k == "drive") {
     if (st.mode == "route") {
       std::string name = st.ref;
@@ -654,6 +655,7 @@ void SceneUi::addPart(const dom::El& into, const Scene& s) {
     pick("ed-c26-add-replay", "repeat", t("ed.c26.step.replay"), [this, step] { addStep(step("replay")); });
     pick("ed-c26-add-title", "roadText", t("ed.c26.add.titleStep"), [this] { adding = "title"; });
     pick("ed-c26-add-drive", "play", t("ed.c26.add.drive"), [this] { adding = "drive"; });
+    pick("ed-c26-add-door", "kindBuilding", t("ed.c26.add.door"), [this] { adding = "door"; });
     // (the traffic light where the camera looks goes on to its next phase – at a time of its own)
     pick("ed-c26-add-signal", "signal", t("ed.c26.add.signal"), [this, step] {
       EditCamera* cam = host.camera ? host.camera() : nullptr;
@@ -721,6 +723,17 @@ void SceneUi::addPart(const dom::El& into, const Scene& s) {
       typedSub.clear();
       addStep(std::move(st));
     });
+  } else if (adding == "door") {
+    // (the garage door nearest where the camera looks, 12 m at most, opens, shuts or goes the other way)
+    for (const char* m : {"open", "shut", "toggle"})
+      pick("ed-c26-add-one", "kindBuilding", t(std::string("ed.c26.step.door.") + m), [this, step, mode = std::string(m)] {
+        EditCamera* cam = host.camera ? host.camera() : nullptr;
+        if (!cam) return;
+        SceneStep st = step("door", "", mode);
+        st.x = cam->x;
+        st.z = cam->z;
+        addStep(std::move(st));
+      }).dataset("ref", m);
   } else if (adding == "drive") {
     pick("ed-c26-add-one", "repeat", t("ed.c26.step.drive.tour", {{"n", 3.0}}), [this, step] {
       SceneStep st = step("drive", "", "tour");

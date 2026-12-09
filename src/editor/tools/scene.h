@@ -40,7 +40,7 @@
 namespace fs::ed {
 
 struct SceneStep {
-  /** 'view' | 'path' | 'car' | 'ride' | 'replay' | 'title' | 'drive' | 'signal' (the traffic light nearest x, z goes on to its next phase) */
+  /** 'view' | 'path' | 'car' | 'ride' | 'replay' | 'title' | 'drive' | 'signal' (the traffic light nearest x, z goes on to its next phase) | 'door' (the garage door or thing that opens nearest x, z: mode 'open' | 'shut' | 'toggle') */
   std::string k;
   /** when it begins (s; a camera step's is worked out: tidyScene) and how long it lasts */
   double t = 0;

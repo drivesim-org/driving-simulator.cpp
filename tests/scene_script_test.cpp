@@ -172,6 +172,27 @@ void script() {
     CHECK(placed, "its place read back");
     CHECK(sceneDuration(sig) == sceneDuration(s), "an action does not make the scene longer");
   }
+  // a garage door: opens, shuts or goes the other way (anything else is "toggle"), at a place
+  {
+    ed::Scene d = s;
+    SceneStep open = step("door", 9, "", "open");
+    open.t = 2;
+    open.x = 10.004;
+    open.z = 20;
+    SceneStep odd = step("door", 9, "", "explode");
+    odd.t = 5;
+    d.steps.push_back(open);
+    d.steps.push_back(odd);
+    tidyScene(d);
+    ed::Scene back;
+    int opens = 0, toggles = 0;
+    CHECK(sceneOf(sceneJson(d), back), "a scene with doors read back");
+    for (const SceneStep& st : back.steps) {
+      if (st.k == "door" && st.mode == "open" && st.x == 10 && st.z == 20 && st.t == 2) opens++;
+      if (st.k == "door" && st.mode == "toggle" && st.t == 5) toggles++;
+    }
+    CHECK(opens == 1 && toggles == 1 && sceneDuration(d) == sceneDuration(s), "the doors' steps: %d opening, %d toggling", opens, toggles);
+  }
 }
 
 void run() {

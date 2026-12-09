@@ -3149,7 +3149,8 @@ steps that are plain models, assisted placing with a distance per axis, several 
   front of the camera, drawn into the picture, fading in and out), the autopilot driving (a round tour, to a place,
   a set route), a traffic light's next phase ("Traffic light: next phase" – the light within 60 m of where the
   camera looks goes on to the end of the phase that runs, as a tap on its timer does; an amber or a phase just begun
-  is waited for).  Its head: where the vehicle is put at the start, the hour, a movie's size (720p … 4K, with a
+  is waited for), a garage door that opens, shuts or goes the other way ("Garage door": the one within 12 m of
+  where the camera looks – lane g's `openablesToggleAt`).  Its head: where the vehicle is put at the start, the hour, a movie's size (720p … 4K, with a
   warning of the memory from 1440p on) and rate (24 / 30 / 60).  **Play** leaves the editor (the world must run),
   plays the scene with a small bar (name, seconds, Stop) and returns to the editor's panel.  While it plays, the
   camera at a view, on a path or round the vehicle is the game's developer camera put there every picture, so the
@@ -3168,8 +3169,7 @@ steps that are plain models, assisted placing with a distance per axis, several 
   two it is and what that means).  The file is handed out as a download.  "Export" hands the scene out as
   `scene-<name>.fsscene.json` for the tool.
 - **Left for a later release:** sound in the movie; depth of field and motion blur; a timeline with tracks (2.6.0
-  has the list of steps); people acting to a script; lane g's garage doors as an action (the doors' call is not
-  in this branch); a light put to a phase of choice (the step below puts it forward by one); a camera path's
+  has the list of steps); people acting to a script; a light put to a phase of choice (the step below puts it forward by one); a camera path's
   keys dragged in the 3D picture; the MP4 container in the browser (WebM is written; MediaRecorder gives MP4 where
   the browser records nothing else).  The movie of the browser was checked in Node for its container only – a
   browser's own encoder was not run in CI.
@@ -3905,7 +3905,7 @@ stay when 2.6.0 is released.
 | scene.cpp | data-path=&lt;id&gt;: ed-c26-path-preview, ed-c26-path-edit, ed-c26-key-go, ed-c26-back | view | scene.cpp:SceneUi::frame | the editor's screen | n/a | – |
 | scene.cpp | data-path=&lt;id&gt;: ed-c26-path-delete | del campath | editor/tools/campath.cpp:removePath | apply.cpp:PatchSet::index (2.6 lane c block) | overlay by design | – |
 | scene.cpp | ed-c26-scene-name + ed-c26-scene-new, ed-c26-scene-rename | content scene {id,name,start,hour,w,h,fps,steps:[]} | scene.cpp:SceneUi::panel | game_scene.cpp:Game::playScene (played from the panel, the tool fs_movie, the app's --scene) | overlay by design: bake.cpp:notBaked (scenes live in patches only) | – |
-| scene.cpp | ed-c26-add-view / -path / -car / -ride / -replay / -titleStep / -drive / -signal (+ ed-c26-add-one, ed-c26-title-text, ed-c26-title-sub) | content scene.steps[] {k,t,d,ref,mode,text,sub,x,z,n} | editor/tools/scene.cpp:tidyScene | game_scene.cpp:Game::laneCStep (actions), laneCamera (the camera), scenePlate (titles) via scenerun.cpp | overlay by design | – |
+| scene.cpp | ed-c26-add-view / -path / -car / -ride / -replay / -titleStep / -drive / -signal / -door (+ ed-c26-add-one, ed-c26-title-text, ed-c26-title-sub) | content scene.steps[] {k,t,d,ref,mode,text,sub,x,z,n} | editor/tools/scene.cpp:tidyScene | game_scene.cpp:Game::laneCStep (actions), laneCamera (the camera), scenePlate (titles) via scenerun.cpp | overlay by design | – |
 | scene.cpp | data-step=&lt;n&gt;: ed-c26-step-length −/+, ed-c26-step-time −/+, ed-c26-step-up / -down, ed-c26-step-delete | content scene.steps[] | editor/tools/scene.cpp:tidyScene | scenerun.cpp:SceneRun::at / due | overlay by design | – |
 | scene.cpp | data-flag=placed, data-flag=hour (the scene's start) | content scene.start {x,z,yaw}, scene.hour | scene.cpp:SceneUi::sceneEditor | game_scene.cpp:Game::playScene (the vehicle put there, the world's clock) | overlay by design | – |
 | scene.cpp | ed-c26-size (720p … 4K), ed-c26-fps (24/30/60) | content scene.w, scene.h, scene.fps | scene.cpp:SceneUi::sceneEditor | game_movie.cpp:Game::renderMovie (the canvas's size, the fixed step) | overlay by design | – |

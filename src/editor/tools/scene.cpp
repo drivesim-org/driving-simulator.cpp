@@ -42,7 +42,7 @@ std::string words(const std::string& text, size_t most) {
 }  // namespace
 
 bool cameraStep(const std::string& k) { return k == "view" || k == "path" || k == "car" || k == "ride" || k == "replay"; }
-bool sceneStepKind(const std::string& k) { return cameraStep(k) || k == "title" || k == "drive" || k == "signal"; }
+bool sceneStepKind(const std::string& k) { return cameraStep(k) || k == "title" || k == "drive" || k == "signal" || k == "door"; }
 
 void tidyScene(Scene& s) {
   s.width = std::clamp(s.width, 160, 3840);
@@ -58,6 +58,7 @@ void tidyScene(Scene& s) {
     st.t = std::clamp(std::round(st.t * 10) / 10, 0.0, 3600.0);
     if (st.k == "car" && st.mode != "side" && st.mode != "front" && st.mode != "cockpit") st.mode = "chase";
     if (st.k == "ride" && st.mode != "chase") st.mode = "passenger";
+    if (st.k == "door" && st.mode != "open" && st.mode != "shut") st.mode = "toggle";
     if (st.k == "drive") {
       if (st.mode != "route" && st.mode != "to") st.mode = "tour";
       st.n = std::clamp(st.n, 1, 50);
@@ -129,7 +130,7 @@ Json sceneJson(const Scene& s) {
       e.set("z", Json(round2(st.z)));
     }
     if (st.k == "drive" && st.mode == "tour") e.set("n", Json(st.n));
-    if (st.k == "signal") {
+    if (st.k == "signal" || st.k == "door") {
       e.set("x", Json(round2(st.x)));
       e.set("z", Json(round2(st.z)));
     }
