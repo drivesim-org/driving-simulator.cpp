@@ -318,6 +318,17 @@ void GroundUi::areaInspector(const dom::El& into, const Thing& area) {
   into.append(el("p", "ed-muted ed-park-facts", facts));
   if (!message.empty()) into.append(el("p", "ed-message", message));
   const std::string kind = pk.at("kind").isString() ? pk.at("kind").str : "car";
+  // (2.6, lane s: a field no bay fits in says so – it used to stay empty without a word – and offers what does fit)
+  if (!one && n[0] + n[1] + n[2] == 0) {
+    const dom::El note = el("p", "ed-message ed-park-small", t("ed.s26.park.small"));
+    note.setAttribute("role", "status");
+    into.append(note);
+    const dom::El offers = el("div", "ed-actions ed-park-offers");
+    if (!(pk.at("angle").isNumber() && pk.at("angle").number < 1))
+      offers.append(iconButton("ed-wide ed-park-try-along", "parking", t("ed.park.along"), "", [this] { host.editor->setParking("angle", Json(0)); }));
+    offers.append(iconButton("ed-wide ed-park-make-one", "parking", t("ed.s26.park.one"), "", [this] { host.editor->setParking("one", Json(true)); }));
+    into.append(offers);
+  }
   choices<std::string>(into, "ed-park-kind", t("ed.park.kind"), {{"car", t("ed.park.car")}, {"bus", t("ed.park.bus")}, {"disabled", t("ed.park.disabled")}}, kind,
                        [this](const std::string& v) { host.editor->setParking("kind", Json(v)); });
   if (!one) {

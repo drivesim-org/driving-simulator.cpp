@@ -165,6 +165,8 @@ void CollisionUi::inspector(const dom::El& into, const Thing& thing) {
   size("w", s.cyl ? "ed.coll.across" : "ed.coll.width", s.w, 0.1, 100);
   if (!s.cyl) size("l", "ed.coll.length", s.l, 0.1, 100);
   size("h", "ed.coll.height", s.h, 0.25, 50);
+  // (2.6, lane s: its foot above the ground – what is lower than that passes under it; the collider honours both)
+  size("up", "ed.s26.coll.up", s.up, 0, 60);
   if (!s.cyl) {
     const double deg = std::fmod(std::round(s.yaw * 180 / COLL_PI) + 720, 360);
     const dom::El row = el("div", "ed-row");
@@ -191,7 +193,17 @@ void CollisionUi::inspector(const dom::El& into, const Thing& thing) {
     removeShape(*host.editor, thing);
   });
   del.dataset("act", "collDelete");
-  acts.append(move, del);
+  acts.append(move);
+  // (2.6, lane s: a thing may have several shapes – another one beside this, to be sized and moved)
+  if (thing.record.at("of").isObject()) {
+    const dom::El another = iconButton("ed-wide", "collision", t("ed.s26.coll.more"), "", [this, thing] {
+      tool.clear();
+      addShapeBeside(*host.editor, thing);
+    });
+    another.dataset("act", "collMore");
+    acts.append(another);
+  }
+  acts.append(del);
   into.append(acts);
   (void)ed;
 }
@@ -208,15 +220,21 @@ void CollisionUi::extra(const dom::El& into, const Thing& thing) {
   sw.dataset("act", "collSwitch");
   row.append(sw);
   box.append(row);
-  const dom::El round = iconButton("ed-wide", "collision", t("ed.coll.round"), "", [this, thing] {
-    Editor& e = *host.editor;
-    const patch::CollShape s = shapeRound(thing, e.world());
-    // (the layer shows it: it cannot be seen otherwise)
-    if (!e.layerShown("collision")) e.showLayer("collision", true);
-    addShape(e, s);
-  });
-  round.dataset("act", "collRound");
-  box.append(round);
+  // (2.6, lane s – the user's request 12, "do not see how to change collision box": what it collides with is said
+  //  here, in every thing's sheet, with a picture of the shape – whether the Collision layer is on or not – and
+  //  "Edit collision" puts that shape in hand: the layer on, the shape selected, its sizes below)
+  const ThingCollision is = collisionOf(ed.world(), thing);
+  for (const patch::CollShape& s : is.shapes) {
+    const dom::El shape = el("p", "ed-muted ed-coll-is");
+    shape.dataset("shape", s.cyl ? "cyl" : "box");
+    shape.append(icon(s.cyl ? "cylinder" : "collision"));
+    const std::string size = s.cyl ? "⌀ " + jsNumberText(std::round(s.w * 100) / 100) + " × " + metres(s.h) : jsNumberText(std::round(s.l * 100) / 100) + " × " + jsNumberText(std::round(s.w * 100) / 100) + " × " + metres(s.h);
+    shape.append(el("span", "", t(s.cyl ? "ed.coll.post" : "ed.coll.box") + " · " + size + (s.up >= 0.005 ? " · ↑ " + metres(s.up) : "")));
+    box.append(shape);
+  }
+  const dom::El edit = iconButton("ed-wide ed-coll-edit", "collision", t("ed.s26.coll.edit"), "", [this, thing] { editCollision(*host.editor, thing); });
+  edit.dataset("act", "collEdit");
+  box.append(edit);
   into.append(box);
 }
 

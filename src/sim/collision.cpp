@@ -78,6 +78,15 @@ void SceneryCollider::add(const CollisionSource& src) {
   for (size_t i = 0; i + 3 < src.discs.size(); i += 4) {
     insert(tile, Prim{1, src.discs[i], src.discs[i + 2], 0, 0, src.discs[i + 3], src.discs[i + 1]});
   }
+  // (2.6: the editor's shapes, with their heights)
+  for (size_t i = 0; i + 5 < src.tallWalls.size(); i += 6) {
+    const std::vector<double>& w = src.tallWalls;
+    insert(tile, Prim{0, w[i], w[i + 1], w[i + 2], w[i + 3], 0, w[i + 4], w[i + 5]});
+  }
+  for (size_t i = 0; i + 4 < src.tallPosts.size(); i += 5) {
+    const std::vector<double>& d = src.tallPosts;
+    insert(tile, Prim{1, d[i], d[i + 1], 0, 0, d[i + 2], d[i + 3], d[i + 4]});
+  }
 }
 
 void SceneryCollider::remove(const std::string& key_) {
@@ -115,7 +124,7 @@ bool SceneryCollider::blocked(double x, double y, double z, double yaw, double m
         if (!list) continue;
         for (size_t i = 0; i < list->size(); i++) {
           const Prim& p = *(*list)[i];
-          if (!std::isnan(p.y) && std::abs(y - p.y) > 2.6) continue;
+          if (clearOf(p, y, bodyHeight)) continue;
           double px = p.x1;
           double pz = p.z1;
           if (p.kind == 0) {
@@ -147,7 +156,7 @@ bool SceneryCollider::circleBlocked(double x, double y, double z, double r) cons
       if (!list) continue;
       for (const Prim* pp : *list) {
         const Prim& p = *pp;
-        if (!std::isnan(p.y) && std::abs(y - p.y) > 2.6) continue;
+        if (clearOf(p, y, PERSON_HEIGHT)) continue;
         double px = p.x1;
         double pz = p.z1;
         if (p.kind == 0) {
@@ -188,7 +197,7 @@ double SceneryCollider::resolve(Vehicle& v) {
         if (!list) continue;
         for (size_t i = 0; i < list->size(); i++) {
           const Prim& p = *(*list)[i];
-          if (!std::isnan(p.y) && std::abs(cy - 0.5 - p.y) > 2.6) continue;
+          if (clearOf(p, cy - 0.5, bodyHeight)) continue;
           double px;
           double pz;
           double rad = R;

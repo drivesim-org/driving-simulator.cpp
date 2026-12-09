@@ -282,6 +282,20 @@ revisions), `net_server_test` (two players and a guest against the real server o
   above it, the photo viewer's ✕, the reality view's buttons and links, the bridge / tunnel sheet's steppers one per
   line, the rows of "New road", a line's colours shown as coloured dots, long preset names broken into lines.
 
+- **The look on a phone (2.5, branch `v25-phone`)**: 2.5.0's new screens seen at 390×844 and 844×390 in English,
+  German and Arabic (CI's site of v25 26328be in headless Chromium; the review queue and the credits against the real
+  server of `server/patches` on this machine, with patches sent to it by hand): the lesson editor (list, a lesson's
+  sheet, steps, a test place and its kit), "My maps" / "New map" / "This map", the review queue (tabs, deciding with
+  a note, the report, merging) and "Map changes by players" in About, "My patches", "Things here" folding away, the
+  2+1 preset and its refusal, the bus lines (list, a line's sheet, the new line's bar), the interchange (built at the
+  A 49 over Altenbaunaer Straße).  Mended in `web/css/editor.css` ("2.5 look"): the bar's count was cut on an upright
+  phone in 19 of 28 languages ("Änderun…", "World edi…") – two lines now; buttons and fields straight in a panel
+  stood on each other (lesson, test place, bus lines), the lesson sheet's labels right under the row before; the same in "This map"; "Add"'s
+  long words ran into the next tile (German); right to left: a stepper's "+5" read "5+", the "All lessons" arrow
+  pointed the wrong way, a bus line's "take out" buttons stood in a ragged column.  Seen and left: "My maps" is only
+  in the menu's simple list (not in the default stage menu or the tile rows); a lesson's sheet is some 2000 px of
+  full-width switches; the track's "Move a point" was not reached in the browser (no tap found the track).
+
 ## 2.5.0, lane y: text shaping and right to left in the native page (branch `v25-y`)
 
 The SDL desktop and Android apps (the page painted natively since 2.4) now write Arabic, Persian and Urdu with joined
@@ -334,6 +348,24 @@ What 2.4.0's lanes left "not built" in docs/EDITOR.md, built (each "as built (2.
 Left: the bake of `busline` (fs_bake leaves it in the rest), the lamps in a baked tunnel, other interchange shapes,
 the Rechtsfahrgebot on a 2+1 road's passing lane in the rule monitor.
 
+## 2.6.0, lane s: stubs, collision, finding things (branch `v26-s`)
+
+The user's requests 1 and 12 of 2026-12-09 (each "as built (2.6.0, lane s)" in docs/EDITOR.md):
+
+- **The audit** (EDITOR.md 5.11): every control of every panel and every thing the patch format can say, with who
+  makes its effect live / at the next start / in the bake – `src/editor/audit_rows.inc`, `node tools/editor-audit.mjs`
+  (`--check`, `--open`), `editor_audit_test`. The open rows name the lane that closes them; `FS_AUDIT_STRICT=1`
+  fails for any that is left.
+- **Parking** (EDITOR.md 5.8): a hand-tapped field gets its bays (the cause of "no cars, no lines"), says so when
+  none fits, a road's parking strip has cars. `editor_parking_drawn_test`, `game_parking_drawn_test` (real map,
+  pixels and PNGs).
+- **Collision** (EDITOR.md 5.8): "Edit collision" in every thing's sheet, a shape's height and its foot above the
+  ground honoured by the collider, a model's box drawn and of its height, several shapes per thing, a shape follows
+  its thing when that is moved or turned.
+  `editor_collision_edit_test`, `game_collision_height_test`.
+- **Finding things** (EDITOR.md 5.2): first-use cards, the search of "More". `editor_shell26_test`.
+- Not built: shapes as rings / segments / a model's outline, a shape following its thing into another tile or its
+  scale, dragged corners and typed sizes; a 3D outline of the selection, per-change revert, the "world runs" toggle; a strip's painted bays.
 ## 2.6.0, lane t: Poly Haven and pictures everywhere (branch `v26-t`)
 
 Requests 5 and 6 of 2026-12-09 (docs/EDITOR.md 5.4 "As built (2.6.0, lane t)", 4.10 "the limits … are the player's").

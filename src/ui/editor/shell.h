@@ -25,6 +25,8 @@
 #include "engine/engine.h"
 #include "i18n/index.h"
 #include "platform/dom.h"
+#include "ui/editor/cards.h"
+#include "ui/editor/commands.h"
 
 namespace fs::ed {
 
@@ -103,6 +105,10 @@ struct ShellHost {
   /** (S7) outlines on the ground to draw over the picture, asked every picture */
   std::function<std::vector<ShellOutline>()> outlines;
   // --- end lane C ---
+  // --- 2.6 lane s: what the search of the panel "More" finds beside its own entries (ui/editor/commands.h): things
+  //     that are no entry of a panel – "Collision" of a thing's sheet, "Door" of a house's, "Select several" of the bar ---
+  std::vector<ShellCommand> commands;
+  // --- 2.6 lane s: end ---
   // --- lane D (R6): a button of the bar of somebody else's (the findings), before "More" (null: none) ---
   std::function<dom::El()> barExtra;
   // --- lane D: end ---
@@ -161,6 +167,19 @@ class Shell {
   const std::string& openedPanel() const { return open_; }
   // --- end lane B ---
 
+  // --- 2.6 lane s: the search of "More" and the first-use cards ---
+  /** what is typed into the search of the panel "More" ('' the panel's own entries) */
+  std::string cmdQuery;
+  /** … set, and the list under the field drawn anew (the field keeps the fingers) */
+  void search(const std::string& query);
+  /** the commands the search knows: the entries of "More" and ShellHost::commands */
+  std::vector<ShellCommand> allCommands() const;
+  /** the card shown now ('' none), its element, and which were seen */
+  std::string card;
+  dom::El cards, cmdList;
+  Cards tips;
+  // --- 2.6 lane s: end ---
+
   EditCamera view;
   /** a drag moves the selected thing (the "Move" button) */
   bool moving = false;
@@ -182,6 +201,8 @@ class Shell {
    *  selected when the panel was opened (that one's sheet does not fold it) */
   std::string folded_, openedWith_;
   std::string selectionKey() const;
+  void drawCards();     // (2.6 lane s)
+  void drawCommands();  // (2.6 lane s)
   void foldForSheet();
   struct Down {
     double x = 0, y = 0, x0 = 0, y0 = 0, t = 0;

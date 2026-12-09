@@ -11,6 +11,7 @@
 #include "platform/plat.h"
 #include "ui/editor/icons.h"
 #include "ui/editor/building.h"
+#include "ui/editor/commands.h"
 #include "ui/editor/library.h"
 #include "ui/editor/signs.h"
 #include "ui/editor/texts.h"
@@ -149,7 +150,11 @@ Shell::Shell(ShellHost host_) : host(std::move(host_)) {
   tool.hidden(true);
   tool.onpointerdown([](dom::Event& e) { e.stopPropagation(); });
   outlineLayer = el("div", "ed-outlines");
-  root.append(touch, outlineLayer, mark, bar, tool, hint, panel, inspector, dialog);
+  // (2.6 lane s: the first-use card – under the bar, out of the picture's middle)
+  cards = el("div", "ed-cards");
+  cards.hidden(true);
+  cards.onpointerdown([](dom::Event& e) { e.stopPropagation(); });
+  root.append(touch, outlineLayer, mark, bar, tool, hint, cards, panel, inspector, dialog);
   host.ui.append(root);
 
   const std::shared_ptr<bool> live = alive;
@@ -235,6 +240,90 @@ void Shell::refresh() {
   tool.hidden(!armed);
   hint.textContent(!things->tool.empty() ? things->hint() : armed ? std::string() : moving ? t("ed.hint.move") : ed.adding ? t("ed.hint.more") : ed.selected ? std::string() : t("ed.hint.select"));
   hint.hidden(hint.textContent().empty());
+  drawCards();  // (2.6 lane s)
+}
+
+// --- 2.6 lane s: first-use cards (ui/editor/cards.h) and the search of "More" (ui/editor/commands.h) -------------------
+
+void Shell::drawCards() {
+  const Editor& ed = *host.editor;
+  // (not over a tool that is armed, a question or a panel: the card waits)
+  const bool busy = !tool.hidden() || !dialog.hidden() || !open_.empty() || !things->tool.empty() || moving;
+  const std::string due = busy ? std::string() : tips.due(ed.selected ? ed.selected->kind : std::string());
+  if (due == card && (due.empty() || !cards.children().empty())) return;
+  card = due;
+  cards.replaceChildren();
+  cards.hidden(due.empty());
+  if (due.empty()) return;
+  const dom::El box = el("div", "ed-card");
+  box.dataset("card", due);
+  box.setAttribute("role", "note");
+  box.append(el("p", "", t("ed.s26.card." + due)));
+  const dom::El ok = iconButton("ed-card-ok", "check", t("ed.s26.card.ok"), "", [this, due] {
+    tips.seen(due);
+    drawCards();
+  });
+  box.append(ok);
+  cards.append(box);
+}
+
+std::vector<ShellCommand> Shell::allCommands() const {
+  std::vector<ShellCommand> all;
+  for (const ShellMore& m : host.more) all.push_back(ShellCommand{m.key, "", "", m.icon, m.run});
+  for (const ShellCommand& c : host.commands) all.push_back(c);
+  return all;
+}
+
+void Shell::search(const std::string& query) {
+  cmdQuery = query;
+  drawCommands();
+}
+
+void Shell::drawCommands() {
+  if (!cmdList) return;
+  cmdList.replaceChildren();
+  const bool searching = !searchFold(cmdQuery).empty();
+  if (!searching && host.patches) {
+    const dom::El b = iconButton("ed-wide ed-check ed-more-patches", "patches", t("ed.pm.title"), "", [this] {
+      open_.clear();
+      refresh();
+      host.patches();
+    });
+    cmdList.append(b);
+  }
+  size_t found = 0;
+  const auto words = [this](const std::string& key) { return t(key); };
+  for (const ShellCommand& c : searching ? allCommands() : std::vector<ShellCommand>()) {
+    if (!commandMatches(c, cmdQuery, words)) continue;
+    found++;
+    const std::function<void()> run = c.run;
+    const std::string hintKey = c.hint;
+    const dom::El b = iconButton("ed-wide ed-check ed-cmd", c.icon, t(c.key), "", [this, run, hintKey] {
+      // (the panel is drawn anew under this button: what it needs is taken out first)
+      const std::function<void()> doIt = run;
+      const std::string says = hintKey;
+      open_.clear();
+      cmdQuery.clear();
+      refresh();
+      if (doIt) doIt();
+      if (!says.empty()) say(t(says));
+    });
+    b.dataset("cmd", c.key);
+    cmdList.append(b);
+    if (!c.hint.empty()) cmdList.append(el("p", "ed-muted ed-cmd-hint", t(c.hint)));
+  }
+  if (searching && !found) cmdList.append(el("p", "ed-muted ed-cmd-none", t("ed.s26.cmd.none")));
+  if (searching) return;
+  for (const ShellMore& m : host.more) {
+    const std::function<void()> run = m.run;
+    const dom::El b = iconButton("ed-wide ed-check ed-more-entry", m.icon, t(m.key), "", [this, run] {
+      open_.clear();
+      refresh();
+      if (run) run();
+    });
+    b.dataset("more", m.key);
+    cmdList.append(b);
+  }
 }
 
 void Shell::drawBar() {
@@ -301,23 +390,23 @@ void Shell::drawPanel() {
   } else if (open_ == "more") {
     // (lane C: what is not a tool of the bar – the patch manager; the notes, the measuring and the picture from the air join it)
     panel.append(el("h3", "", t("ed.more")));
-    if (host.patches) {
-      const dom::El b = iconButton("ed-wide ed-check ed-more-patches", "patches", t("ed.pm.title"), "", [this] {
-        open_.clear();
-        refresh();
-        host.patches();
-      });
-      panel.append(b);
-    }
-    for (const ShellMore& m : host.more) {
-      const std::function<void()> run = m.run;
-      const dom::El b = iconButton("ed-wide ed-check ed-more-entry", m.icon, t(m.key), "", [this, run] {
-        open_.clear();
-        refresh();
-        if (run) run();
-      });
-      b.dataset("more", m.key);
-      panel.append(b);
+    // (2.6 lane s: a search over everything the editor can do – ui/editor/commands.h; under it the entries as ever)
+    {
+      const dom::El field = el("input", "ed-text ed-cmd-search");
+      field.type("search");
+      field.value(cmdQuery);
+      field.placeholder(t("ed.s26.cmd.search"));
+      field.setAttribute("aria-label", t("ed.s26.cmd.search"));
+      field.setAttribute("autocapitalize", "off");
+      field.setAttribute("spellcheck", "false");
+      field.setAttribute("enterkeyhint", "search");
+      field.on("keydown", [](dom::Event& e) { e.stopPropagation(); });
+      field.onpointerdown([](dom::Event& e) { e.stopPropagation(); });
+      field.oninput([this, field] { search(field.value()); });
+      panel.append(field);
+      cmdList = el("div", "ed-cmd-list");
+      panel.append(cmdList);
+      drawCommands();
     }
   } else if (host.panels.count(open_)) {
     // (lane C, S7: a panel of somebody else's)

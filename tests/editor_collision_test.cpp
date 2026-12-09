@@ -275,7 +275,7 @@ void screen() {
   CHECK(press(into, "act", "collSwitch") && !hasCollision(ed.world(), *findThing(ed.selected->ref, ed.world())), "the lamp's switch");
   into = dom::el("div");
   c.extra(into, *ed.selected);
-  CHECK(press(into, "act", "collRound") && ed.selected && ed.selected->kind == "collider" && !ed.selected->record.at("shape").asStr().empty(), "a box round it, selected");
+  CHECK(press(into, "act", "collEdit") && ed.selected && ed.selected->kind == "collider" && !ed.selected->record.at("shape").asStr().empty(), "a box round it, selected");
   // the inspector of a shape: box, sizes, turned, moved, deleted
   into = dom::el("div");
   c.inspector(into, *ed.selected);
