@@ -2812,5 +2812,6 @@
 "news.next_roads.intro":"Ez a kiadás többet hoz az utakhoz a szerkesztőben. Újdonságok:",
 "news.next_roads.roundabout":"Kétsávos körforgalmak terelőszigetekkel: minden út a gyűrű előtt be- és kihajtó ágra válik, köztük füves sziget 222-es táblával. A forgalom mindkét sávot használja, és a „Körforgalom eltávolítása” a szigeteket is eltávolítja.",
 "news.next_roads.buses":"A megrajzolt buszvonalak beépülnek a térképrészekbe: a vonal, az útvonala és a menetrend szerinti buszai a részben vannak, folt nélkül is.",
-"news.next_roads.rules":"Két új világszabály: a szegélysugár a kereszteződésekben (a sarkok kerekebbek vagy élesebbek, az utak végei követik) és a fák az erdőszélen (ritkítva vagy fiatal fákkal sűrítve). Egy területen belül mindkettő beépül."
+"news.next_roads.rules":"Két új világszabály: a szegélysugár a kereszteződésekben (a sarkok kerekebbek vagy élesebbek, az utak végei követik) és a fák az erdőszélen (ritkítva vagy fiatal fákkal sűrítve). Egy területen belül mindkettő beépül.",
+"news.next_roads.interchange":"A gyémánt mellett a szerkesztő most fél lóhere és lóhere csomópontot is épít, fel- és lehajtó hurkokkal."
 }

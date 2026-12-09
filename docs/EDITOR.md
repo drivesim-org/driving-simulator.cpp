@@ -2352,7 +2352,11 @@ tests `newroad_test`, `game_newroads_test` – real map).**
   own beside each tile's).
 - **Not built (2.5.0):** tunnels' lights (built in 2.5.0: below, "a tunnel's lamps"); the terrain's own heights changed under a cutting (it is masked, not
   dug: the ground beside a cutting stays where it was – R5's brushes do that by hand); interchanges as one tool
-  (a slip road is drawn by itself – built in 2.5.0, below); a bridge's deck dragged in the 3D view (the handles are steppers in the sheet).
+  (a slip road is drawn by itself – built in 2.5.0, below); a bridge's deck dragged in the 3D view (the handles are steppers in the sheet).  *Not built in 2.6.x either (roads
+  lane), and why:* the editor's drags reach a tool as places on the ground (`ShellHost::placeDrag` – the ground under
+  the finger); a deck's height is not a place on the ground, it needs the finger's way up or down the screen (or a
+  vertical plane through the deck to cast it on), which the shell does not pass – `src/ui/editor/shell.cpp` is the
+  editor lane's file in this round.  The deck stays on the sheet's − / + (0.5 m a step, `Editor::liftStructure`).
 
 **As built (2.5.0, lane z – the interchange: `src/editor/tools/interchange.{h,cpp}`, `Editor::roadLine`'s shared cuts and
 `emitCuts` in `roadnet_edit.cpp`, the button in `src/ui/editor/structure.cpp`; tests `editor_interchange_test`,
@@ -2369,9 +2373,27 @@ cut the road crossed: the lines of one step collect their cuts (`SharedCut`) and
 each road before the new roads – two lines drawn one by one would each cut the same road as it was.  One step, the
 signs of the junctions in it (`signNewRoads`: 330.1 at the start of each on-ramp, the give-way signs).  Refused, said
 in the sheet: "No room for an interchange here" (the carriageways or the road crossed not on the ground where the slip
-roads would meet them), "No motorway crosses a road here".  *Not built:* other shapes (a half or full cloverleaf, a
-trumpet), traffic lights at the slip roads' junctions (the junction view's "Traffic lights" does it), lanes added on
+roads would meet them), "No motorway crosses a road here".  *Not built:* other shapes (~~a half or full cloverleaf~~ –
+2.6.x, roads, below –, a trumpet), traffic lights at the slip roads' junctions (the junction view's "Traffic lights" does it), lanes added on
 the road crossed for turning.
+
+**As built (2.6.x, roads – interchange shapes: `planInterchange(…, InterchangeShape)`, `loopLine`, `linesCross` in
+`src/editor/tools/interchange.cpp`, `Editor::makeInterchange(x, z, shape)`, the buttons in `src/ui/editor/structure.cpp`;
+test `editor_interchange_shapes_test`).**  Where the diamond is offered, the sheet also has **"Interchange here (half
+cloverleaf)"** and **"(cloverleaf)"**.  Both keep the diamond's two sides (their slip roads and the junction on the
+road crossed) and add loops – slip roads of their own at 40 km/h, one lane, one way, each turning right through three
+quarters of a circle: the **half cloverleaf** on each side the loop from the road crossed onto the carriageway (in
+the quarter before the crossing: it leaves the road crossed going outwards, turns round and merges onto the
+carriageway close before the crossing), the **cloverleaf** also the loop from the carriageway onto the road crossed
+(in the quarter after it: it leaves the carriageway close after the crossing and joins the road crossed heading
+towards the motorway) – between the two loops the carriageway's weave under or over the road crossed.  A loop's circle
+is 32, 40 or 50 m round (the first that fits), 8 m clear of the carriageway's edge and 6 m of the road crossed's;
+where it meets the carriageway (30 … 80 m from the crossing) and the road crossed (14 m apart for the two loops of a
+side) must be on the ground; the diamond's junction on the road crossed then lies beyond the loops (`beyond`).  No
+line of the plan may cross another where neither is joined (`linesCross` – the lines of one step are not yet roads, so
+`roadLine` could not join them): else, or where nothing fits, "No room for the loops here".  One step with the
+diamond's cuts (`emitCuts` – a side of a cloverleaf cuts the road crossed three times) and its signs.  *Not built:* a
+trumpet (a road that ends at the motorway – the plan looks for crossings), a full cloverleaf's collector lanes.
 
 **As built (2.5.0, lane z – a tunnel's lamps: `worldgen/tunnel.cpp`, the tiles' `glow` – `MeshAcc glow` of
 `TileData`, the overlay "glow" of `TileManager` in an unlit material of its vertex colours; test
@@ -2548,6 +2570,16 @@ controller – and "restore the generated programme".
 - *Not built:* an arrow that runs on beside the main green (a "leading" or "trailing" arrow) is made by changing
   the letters on the strip – the editor proposes only the protected phase; a light per *lane* (a lane that turns
   and goes straight on is ruled by the turn the car takes); a separate light for cyclists.
+  *Not built in 2.6.x either (roads lane), and why:* the record has a group per arm (`g`) and per turn (`tg`); a light
+  per lane is a group per lane of an approach, and everything that reads a light would have to ask it by lane – the
+  lane graph's yields (`greenTogether` compares the groups of two *turns*; with lanes it would compare lanes, and a
+  shared lane would yield by its own group), the traffic, the autopilot, the emergency vehicles, the queue meter, the
+  rule monitor (a red-light offence judged by the lane's light), the heads drawn over each lane, the programme's sheet.
+  A cyclists' light needs the cyclists (`sim/cyclists.cpp`) to stop at a junction's line by a group of their own –
+  today they ride with the vehicles' light of their arm and have no stop line – and a head with a bicycle lens.  Both
+  are one change across `sim/`, `render/` (the heads, while two other lanes change the renderer) and the editor, that
+  could not be compiled and proven through CI alone (no local builds on this machine) in the lane's hours: left whole
+  for a lane of its own rather than half-landed.
 - *A solid line between the lanes of one direction* (lane e's leftover, 5.5 "as built (2.4.0)"): a flag of the road,
   `EF_SOLID_LANES` (`f&4096` in a patch – the bit keys of S2; no map file has it), switched in the road's inspector
   ("Solid lines between the lanes"; the road is meshed anew).  The mesher paints the lines between the lanes of
