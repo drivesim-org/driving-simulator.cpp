@@ -94,6 +94,8 @@ struct Game::C26 {
     int wasW = 0, wasH = 0;
     double wasRatio = 1;
     int written = 0;
+    /** the world's clock was the real one and the scene names no hour: the sun stays where the drive has it */
+    bool keepsSun = false;
   };
   Movie movie;
 

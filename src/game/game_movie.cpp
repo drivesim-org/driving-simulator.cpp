@@ -109,6 +109,7 @@ bool Game::renderMovie(const MovieJob& job, std::string* why) {
     return no(tr("movie.noEncoder", settings.lang));
   }
   // the world's clock is its own from here: it goes on by what is simulated, not by how long the pictures take
+  m.keepsSun = gameClock.real() && settings.daylight != "clock";
   if (gameClock.real()) gameClock.set(gameNow());
   m.clock = last;
   m.worldMs = gameNow();
