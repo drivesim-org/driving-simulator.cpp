@@ -60,6 +60,9 @@ class RailActors {
   bool detail() const { return detailOn_; }
   void detail(bool on);
 
+  /** 2.6 lane perf (part B): the camera – beyond `farFrom` metres of it a tram's doors are drawn shut and its displays left out (null or 0: never) */
+  const Camera* view = nullptr;
+  double farFrom = 200;
   /** the vehicle the player rides in (its outside is not drawn: they sit inside it) */
   const RailVehicle* hidden = nullptr;
 
@@ -88,6 +91,8 @@ class RailActors {
     std::shared_ptr<Group> g;
     std::vector<CarParts> cars;
     double doorsAt = -1;
+    /** (2.6 lane perf) drawn as far off: doors shut, no displays */
+    bool far = false;
   };
 
   MaterialPtr material_;

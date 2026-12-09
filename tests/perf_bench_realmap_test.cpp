@@ -45,6 +45,7 @@
 #include "render/grass.h"
 #include "render/tilelod.h"
 #include "render/tiles.h"
+#include "render/trams.h"
 #include "render/vehicleparts.h"
 #include "sim/traffic.h"
 #include "sim/vehicle/vehicle.h"
@@ -76,11 +77,12 @@ struct Config {
   // (part B, perf-2)
   bool tileLod = false;
   double carFar = 0;
+  double tramFar = 0;
 };
 /** the 2.6.0 way, and what each part of this lane adds (each part's numbers: against the one before it and 2.6.0) */
 const Config BEFORE{};
 const Config PERF1{.merge = true, .frontToBack = true, .grassReach = 150};
-const Config PERF2{.merge = true, .frontToBack = true, .grassReach = 150, .tileLod = true, .carFar = 40};
+const Config PERF2{.merge = true, .frontToBack = true, .grassReach = 150, .tileLod = true, .carFar = 40, .tramFar = 200};
 const Config AFTER = PERF2;
 const std::vector<std::pair<const char*, Config>> STEPS = {{"2.6.0", BEFORE}, {"perf-1", PERF1}, {"perf-2", PERF2}};
 
@@ -97,6 +99,7 @@ struct Bench {
   void apply(const Config& c) {
     game.app.renderer.opaqueFrontToBack = c.frontToBack;
     tileLayerLod = c.tileLod;
+    game.railActors->farFrom = c.tramFar;
     if (c.merge != cur.merge || c.carFar != cur.carFar) {
       mergeTrafficCars = c.merge;
       trafficCarsFar = c.carFar;
