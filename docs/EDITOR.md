@@ -1077,7 +1077,10 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
   - *Not yet:* stamps in `plat::blobs()` and in the asset library (B4), a patterned row of houses, fill along a
     road's side only ("repeat along the road" does it for one row).
 - **Things here** (the magnifying glass in the bar): what stands within 150 m of the place looked at, the nearest first, by kind with counts; a
-  row pressed selects the thing and moves the view to it; "select all of these".
+  row pressed selects the thing and moves the view to it; "select all of these".  (2.5.0, lane z) While the sheet of
+  what was picked from it is open, the list folds away (`Shell::foldForSheet`, as "Rails, stops and lines" does) and is
+  back, of the same kind, when the sheet is closed; not while things are being added to the selection (the list is
+  what they are picked from there).  (`editor_things_test`.)
 - **Parked cars**: the tile's cars are a list (`UnpackedTile::parkedCars()`, from the sections `parked`/`parkedK`)
   that patches change as kind `parked` (x, y, z, yaw, model, colour): one of the map build's cars taken away or
   recoloured, one put there for good in any of the four models the game has as parked cars and its twelve colours.
