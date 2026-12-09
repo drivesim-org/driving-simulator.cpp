@@ -226,6 +226,21 @@ void Shell::close() {
 }
 
 void Shell::refresh() {
+  if (refreshing_) {
+    refreshAgain_ = true;
+    return;
+  }
+  refreshing_ = true;
+  // (a few rounds at most: something that asks again every time it is drawn must not hold the page)
+  for (int round = 0; round < 4; round++) {
+    refreshAgain_ = false;
+    refreshOnce();
+    if (!refreshAgain_) break;
+  }
+  refreshing_ = false;
+}
+
+void Shell::refreshOnce() {
   // (lane B: the other selected things as they are now)
   refreshChosen(*host.editor);
   foldForSheet();  // (v24-fix3)
