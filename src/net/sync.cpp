@@ -291,7 +291,7 @@ std::vector<Json> mergeLists(const Json* base, const std::vector<Json>& local, c
   return out;
 }
 
-const std::vector<std::string> DEVICE_SETTINGS = {"quality", "graphics", "uiScale", "pixelCap", "render3d", "mirrors", "wheel", "touchControls", "touchOpacity", "mapPack", "insideMirror", "wasm", "server", "lastStart", "version", "drawDistance", "speech"};
+const std::vector<std::string> DEVICE_SETTINGS = {"quality", "graphics", "uiScale", "pixelCap", "render3d", "antialias", "mirrors", "wheel", "touchControls", "touchOpacity", "mapPack", "insideMirror", "wasm", "server", "lastStart", "version", "drawDistance", "speech"};
 
 void stampLocal(plat::Storage& s, const std::string& kind, double t) {
   Json all = stamps(s);

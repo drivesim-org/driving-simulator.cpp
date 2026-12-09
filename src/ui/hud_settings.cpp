@@ -224,6 +224,12 @@ void Hud::showSettings(std::function<void()> back) {
     sp->render3d = jsNumber(v);
     sp->quality = "custom";
   });
+#ifdef __EMSCRIPTEN__
+  // --- 2.6 lane perf (part C, docs/PERF-RESEARCH.md §I): smooth edges – the browser's multisampling, which costs with
+  //     every pixel; it is the page's from its start, so it counts from the next start (natively the picture has none) ---
+  select(t("antialias"), s.antialias ? "on" : "off", {{"on", t("antialiasOn")}, {"off", t("antialiasOff")}}, [sp](const std::string& v) { sp->antialias = v == "on"; });
+  // --- lane perf: end ---
+#endif
   {
     // the advanced graphics settings, folded away; changing one makes the preset "custom"
     El box = el("details", "advanced");

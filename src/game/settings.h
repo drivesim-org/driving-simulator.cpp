@@ -257,6 +257,8 @@ struct Settings {
   double render3d = 1;
   /** off | one mirror per frame | all mirrors every frame ('off' | 'alternate' | 'full') */
   std::string mirrors = "alternate";
+  /** 2.6 lane perf (part C): smooth edges – the browser's multisampling of the picture (from the next start of the page on; natively: none yet) */
+  bool antialias = true;
   /** show the current speed limit and the next priority sign in the HUD */
   bool hudRules = true;
   /** small timers over the traffic lights near by (a tap switches the light on; not in lessons and tests) */
