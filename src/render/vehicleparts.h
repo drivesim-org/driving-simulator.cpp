@@ -4,8 +4,8 @@
  *
  * A vehicle is built as it always was – a Group with one Mesh per part (body, glass, lamps, plates …), the parts
  * that move (wheels, doors, wipers) in Groups of their own.  `mergeParts` then folds the group's own meshes that
- * draw alike – the same material, render order, shadow flags – into one mesh each: a traffic car's ~29 draws become
- * ~19 (the wheels stay as they are: they turn).  The picture is the same (tests/perf_bench_realmap_test.cpp
+ * draw alike – the same material, render order, shadow flags – into one mesh each: a traffic car's 28 draws become
+ * 19 (the wheels stay as they are: they turn).  The picture is the same (tests/perf_bench_realmap_test.cpp
  * compares it).  How a new vehicle declares its parts: docs/VEHICLE-PARTS.md.
  *
  * What is merged: the direct children of the group that are plain meshes (not instanced, no children of their

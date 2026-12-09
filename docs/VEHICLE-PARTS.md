@@ -48,9 +48,10 @@ After merging, the meshes that were folded are no longer in the group: code that
 player's car: `solids`, `lampMeshes`, the finer model of `cardetail.cpp`) must not merge – the player's car,
 the emergency vehicles, the theory and show scenes do not; the traffic does (`mergeTrafficCars`, on).
 
-What it gives, a traffic car (lettering on, no plates): **29 meshes → 19** – paint + pillars, glass, trim, mirror
-housings, grille, 5 lamp materials, lettering, and the 8 wheel meshes, which turn (measured numbers:
-docs/PERF-RESEARCH.md §7).
+What it gives, a traffic car (lettering on, no plates): **28 meshes → 19** – paint + pillars, glass, trim, mirror
+housings, grille, 5 lamp materials (10 lamp boxes), lettering (4 strips), and the 8 wheel meshes, which turn.
+Measured on the benchmark scene: 36 cars, 300 meshes fewer, the picture the same to the pixel in all three views
+(docs/PERF-RESEARCH.md §7).
 
 ## 2. A new car (issue #9)
 
