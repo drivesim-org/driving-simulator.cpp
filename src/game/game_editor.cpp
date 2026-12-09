@@ -1507,6 +1507,10 @@ void Game::enterEditor(double x, double y, double z) {
       };
       ah.metresPerPixel = [this] { return editorShell ? editorShell->metresPerPixel() : 0.0; };
       ah.origin = [this] { return app.world ? std::array<double, 2>{app.world->json.meta.originE, app.world->json.meta.originN} : std::array<double, 2>{0, 0}; };
+      // --- 2.6.x lane editor: the picture laid onto the ground ---
+      ah.scene = app.scene;
+      ah.heightAt = [this](double hx, double hz) { return app.tiles ? app.tiles->heightAt(hx, hz) : JS_NAN; };
+      // --- 2.6.x lane editor: end ---
       more->aerial = std::make_shared<ed::AerialPanel>(std::move(ah));
       const std::weak_ptr<EditorMore> weak = more;
       editorShell->onFrame = [weak](Camera& cam) {
