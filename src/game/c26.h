@@ -77,6 +77,9 @@ struct Game::C26 {
   bool sceneFromEditor = false;
   /** a line ridden from its sheet in the editor ("Rails, stops and lines"): back into the editor, at that line, when the ride is over */
   bool rideFromEditor = false;
+  /** the editor's drive-check camera along a road (editor/tools/views.h laneCourse) and how far it is (m; < 0: not driving) */
+  std::vector<ed::LaneRidePoint> roadCourse;
+  double roadAt = -1;
   /** a scene's "next phase" of a light: the controllers still to be put forward (an amber or a phase just begun waits), and how many pictures each was tried */
   std::vector<std::pair<int, int>> signalAsks;
   std::array<double, 2> rideEditorAt{0, 0};

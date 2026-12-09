@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/geom.h"
 #include "platform/plat.h"
+#include "world/world.h"
 
 namespace fs::ed {
 
@@ -272,6 +274,117 @@ bool moveView(Editor& ed, const std::string& id, int by) {
     return writeBack(ed, before, now, "ed.step.set", before[i].name);
   }
   return false;
+}
+
+namespace {
+
+/** the ground-plane heading of an edge at station s, as a unit vector along a→b */
+void tangentAt(const Edge& e, double s, double& tx, double& tz) {
+  PolySample p;
+  samplePolyline(e.pl, std::clamp(s, 0.0, e.pl.len), p);
+  tx = p.tx;
+  tz = p.tz;
+}
+
+bool drivable(const Edge& e, int dir) {
+  // (a road whose lanes are not known is taken both ways)
+  if (e.lanesF == 0 && e.lanesB == 0) return true;
+  return dir > 0 ? e.lanesF > 0 : e.lanesB > 0;
+}
+
+}  // namespace
+
+std::vector<LaneRidePoint> laneCourse(World& world, double x, double z, double yaw, double maxLen) {
+  std::vector<LaneRidePoint> out;
+  SurfaceHit hit;
+  if (!world.nearestRoad(x, z, 40, 0, hit) || !hit.edge || hit.edge->pl.len <= 0) return out;
+  const Edge* e = hit.edge;
+  double tx = 0, tz = 0;
+  tangentAt(*e, hit.s, tx, tz);
+  // the way the camera looks: forward is (−sin yaw, −cos yaw)
+  int dir = tx * -std::sin(yaw) + tz * -std::cos(yaw) >= 0 ? 1 : -1;
+  if (!drivable(*e, dir)) dir = -dir;
+  double s = hit.s;
+  std::vector<const Edge*> seen;
+  double m = 0;
+  while (e && m < maxLen) {
+    seen.push_back(e);
+    const int lanes = dir > 0 ? e->lanesF : e->lanesB;
+    const int other = dir > 0 ? e->lanesB : e->lanesF;
+    const double lw = e->laneW > 0 ? e->laneW : 3.0;
+    // (the right-hand lane: half a lane right of the middle on a two-way road; on a one-way road its rightmost lane)
+    const double right = other > 0 || (lanes == 0 && other == 0) ? lw * 0.5 : std::max(0, lanes - 1) * lw * 0.5;
+    const double limit = dir > 0 ? e->maxF : e->maxB;
+    const double speed = std::clamp(limit > 0 ? limit : 50.0, 10.0, 130.0) / 3.6;
+    const double end = dir > 0 ? e->pl.len : 0;
+    for (;;) {
+      PolySample p;
+      samplePolyline(e->pl, s, p);
+      const double dx = p.tx * dir, dz = p.tz * dir;
+      LaneRidePoint q;
+      // (right of the way driven: (−dz, dx))
+      q.x = p.x - dz * right;
+      q.z = p.z + dx * right;
+      q.y = p.y;
+      q.speed = speed;
+      if (!out.empty()) m += std::hypot(q.x - out.back().x, q.z - out.back().z);
+      q.m = m;
+      out.push_back(q);
+      if (s == end || m >= maxLen) break;
+      s = dir > 0 ? std::min(end, s + 2) : std::max(end, s - 2);
+    }
+    if (m >= maxLen) break;
+    // on through the junction: the road that turns least
+    const Node* n = dir > 0 ? e->b : e->a;
+    if (!n) break;
+    tangentAt(*e, end, tx, tz);
+    const double hx = tx * dir, hz = tz * dir;
+    const Edge* next = nullptr;
+    int nextDir = 1;
+    double best = 2.1;  // (about 120°)
+    for (const Arm* a : n->arms) {
+      if (!a || !a->edge || a->edge == e || a->edge->pl.len <= 0) continue;
+      if (std::find(seen.begin(), seen.end(), a->edge) != seen.end()) continue;
+      const int d = a->out ? 1 : -1;
+      if (!drivable(*a->edge, d)) continue;
+      double ax = 0, az = 0;
+      tangentAt(*a->edge, a->out ? 0 : a->edge->pl.len, ax, az);
+      const double turn = std::abs(std::atan2(hx * az * d - hz * ax * d, hx * ax * d + hz * az * d));
+      if (turn < best) {
+        best = turn;
+        next = a->edge;
+        nextDir = d;
+      }
+    }
+    e = next;
+    dir = nextDir;
+    if (e) s = dir > 0 ? 0 : e->pl.len;
+  }
+  if (out.size() < 2) out.clear();
+  return out;
+}
+
+bool laneCourseAt(const std::vector<LaneRidePoint>& c, double m, double& x, double& y, double& z, double& yaw, double& speed) {
+  if (c.size() < 2 || m > c.back().m || m < 0) return false;
+  const auto at = [&c](double mm, double& px, double& py, double& pz, double& sp) {
+    mm = std::clamp(mm, 0.0, c.back().m);
+    size_t i = static_cast<size_t>(std::upper_bound(c.begin(), c.end(), mm, [](double v, const LaneRidePoint& p) { return v < p.m; }) - c.begin());
+    i = std::clamp<size_t>(i, 1, c.size() - 1);
+    const LaneRidePoint& a = c[i - 1];
+    const LaneRidePoint& b = c[i];
+    const double u = b.m > a.m ? (mm - a.m) / (b.m - a.m) : 0;
+    px = a.x + (b.x - a.x) * u;
+    py = a.y + (b.y - a.y) * u;
+    pz = a.z + (b.z - a.z) * u;
+    sp = a.speed;
+  };
+  at(m, x, y, z, speed);
+  // (the heading from a little behind to a little ahead: smooth through the junctions)
+  double ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0, s2 = 0;
+  at(m - 4, ax, ay, az, s2);
+  at(m + 6, bx, by, bz, s2);
+  if (std::hypot(bx - ax, bz - az) > 1e-6) yaw = std::atan2(-(bx - ax), -(bz - az));
+  return true;
 }
 
 }  // namespace fs::ed

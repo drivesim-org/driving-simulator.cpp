@@ -49,6 +49,10 @@ struct ViewsHost {
   std::function<dom::El()> overlay;
   /** words for the hint line */
   std::function<void(const std::string& words)> say;
+  /** the drive-check camera: "Drive along the road here" begun (false: no road where the camera looks), stopped, running? */
+  std::function<bool()> driveRoad;
+  std::function<void()> stopRoad;
+  std::function<bool()> drivingRoad;
 };
 
 class ViewsUi {

@@ -115,6 +115,21 @@ void Game::editorLaneC(ed::ShellHost& shell) {
     vh.hourNow = [] { return hourOfWorld(); };
     vh.setHour = setHour;
     vh.overlay = [this] { return ui; };
+    vh.driveRoad = [this] {
+      ed::EditCamera* cam = editorShell ? &editorShell->view : nullptr;
+      if (!cam || !app.world) return false;
+      C26& c = laneC();
+      c.roadCourse = ed::laneCourse(*app.world, cam->x, cam->z, cam->yaw);
+      c.roadAt = c.roadCourse.empty() ? -1 : 0;
+      if (c.roadAt < 0) return false;
+      cam->setMode("walk");
+      return true;
+    };
+    vh.stopRoad = [this] {
+      laneC().roadAt = -1;
+      laneC().roadCourse.clear();
+    };
+    vh.drivingRoad = [this] { return c26 && c26->roadAt >= 0; };
     vh.say = say;
     lc.views = std::make_shared<ed::ViewsUi>(std::move(vh));
   }

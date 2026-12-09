@@ -203,6 +203,21 @@ void ViewsUi::panel(const dom::El& into) {
     into.append(r);
   }
 
+  // ---- the drive-check camera: along the road where the camera looks, at its limit
+  if (host.driveRoad && host.drivingRoad) {
+    if (host.drivingRoad()) {
+      into.append(iconButton("ed-wide ed-c26-road-stop", "close", t("ed.c26.views.roadStop"), "", [this] {
+        if (host.stopRoad) host.stopRoad();
+        again();
+      }));
+    } else {
+      into.append(iconButton("ed-wide ed-check ed-c26-road-drive", "play", t("ed.c26.views.roadDrive"), "", [this] {
+        if (!host.driveRoad() && host.say) host.say(t("ed.c26.views.noRoad"));
+        again();
+      }));
+    }
+  }
+
   // ---- a picture of what is seen now
   const dom::El shot = iconButton("ed-wide ed-check ed-c26-shot", "picture", t("ed.c26.views.shotNow"), "", [this] { picture(""); });
   shot.disabled(busy);

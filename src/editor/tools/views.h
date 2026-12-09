@@ -25,6 +25,7 @@
 #include "patch/apply.h"
 #include "patch/format.h"
 #include "platform/json.h"
+#include "world/world.h"
 
 namespace fs::ed {
 
@@ -84,5 +85,20 @@ std::string saveView(Editor& ed, SavedView v);
 bool removeView(Editor& ed, const std::string& id);
 /** One place up (−1) or down (+1) in the list.  False: it is at the end already. */
 bool moveView(Editor& ed, const std::string& id, int by);
+
+/**
+ * The drive-check camera (§4.2 "Walk / drive check"): "Drive along the road here".  The course from the road nearest
+ * (x, z) the way the camera looks (yaw as EditCamera's), in the right-hand lane, on through each junction to the road
+ * that turns least (none beyond 120°, no road twice), `maxLen` metres at most; each point with the road's limit
+ * (m/s; 50 km/h where it has none) and its metres from the start.  Empty: no road within 40 m.
+ */
+struct LaneRidePoint {
+  double x = 0, y = 0, z = 0;
+  double speed = 0;
+  double m = 0;
+};
+std::vector<LaneRidePoint> laneCourse(World& world, double x, double z, double yaw, double maxLen = 1500);
+/** Where the course is after `m` metres – the place, the heading as EditCamera's yaw, the limit there.  False: beyond its end. */
+bool laneCourseAt(const std::vector<LaneRidePoint>& course, double m, double& x, double& y, double& z, double& yaw, double& speed);
 
 }  // namespace fs::ed

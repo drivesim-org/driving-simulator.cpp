@@ -753,9 +753,13 @@ everything that asks where the view looks – the world's loading, "put it here"
 round from the eye (also upwards: the pitch reaches 75° up), two fingers (shift-drag, the right button) move the eye
 sideways and up, a pinch or the wheel flies forwards and back the way it looks; it keeps 0.6 m above the ground.
 Walk: the same with the eye 1.7 m above the ground and moving over it.  Changing the camera keeps the eye where it
-is where that can be.  Not built: `FlyCam`'s keys and stick in the editor (the editor's hands are the shell's: drag,
-two fingers, pinch), and "ride this lane" (the camera played along a lane) – a line can be ridden instead (5.8,
-"Riding a line").
+is where that can be.  **Drive check:** the panel's "Drive along the road here (at its limit)" plays the camera –
+Walk, the eye 1.2 m above the road – along the road nearest where it looks, the way it looks, in the right-hand
+lane at the road's limit (50 km/h where none is known), on through each junction to the road that turns least (not
+beyond 120°, no road twice, 1.5 km at most); "Stop driving", or the end, gives the camera back
+(`ed::laneCourse` / `laneCourseAt`, `editor_views_test`).  Not built: `FlyCam`'s keys and stick in the editor (the
+editor's hands are the shell's: drag, two fingers, pinch); a way chosen at the junctions (the drive check goes the
+straightest way – a set route is driven by a scene's "drive" step).
 
 One rule keeps hands unambiguous: **a finger that goes down on a handle or on the selected thing manipulates; a
 finger that goes down anywhere else moves the camera; a tap selects; a long press opens the context ring** (edit /
@@ -3306,7 +3310,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-507 rows, 19 open.
+508 rows, 19 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3794,6 +3798,7 @@ stay when 2.6.0 is released.
 | facade.cpp | act=paintPart (data-part), act=paintStyle, act=paintColour, act=paintPicture, act=plinthHeight, act=splitAt, act=partClear, act=splitRemove, act=paintAll | set building.fw.&lt;wall&gt;{st,wc,wt,bands,split} | tools/facade.cpp:paintWall, paintAllWalls -&gt; building_paint.cpp:paintBuilding (the wall cut, styles per corner; pictures out of bldg into skin:&lt;asset&gt;) | tools/baked.cpp:maskBaked -&gt; overlayRemade | bake.cpp:bakedTile (bldg, skin_*) | – |
 | views.cpp | data-cam=top\|orbit\|fly\|walk (the camera) | view | editor/camera.cpp:EditCamera::setMode (shell.cpp:Shell::frame puts the picture's camera there) | the editor's screen | n/a | – |
 | views.cpp | ed-c26-view-name + data-flag=device\|hour + ed-c26-view-save | content view {id,name,n,mode,x,y,z,yaw,pitch,fov,dist,hour} – or, on the device, plat::localStorage fs.ed.views | views.cpp:ViewsUi::panel (the list) via editor/tools/views.cpp:allViews | same (editor only: a view has no effect in the drive; the movie renderer reads it – game_scene.cpp) | overlay by design: bake.cpp:notBaked (views live in patches only) | – |
+| views.cpp | ed-c26-road-drive / ed-c26-road-stop (the drive-check camera along the road looked at) | view | editor/tools/views.cpp:laneCourse, laneCourseAt -&gt; game_scene.cpp:Game::laneCStep (the editor's camera moved) | the editor's screen | n/a | – |
 | views.cpp | data-view=&lt;id&gt;: ed-c26-view-go | view | editor/tools/views.cpp:cameraToView | the editor's screen | n/a | – |
 | views.cpp | data-view=&lt;id&gt;: ed-c26-view-over (save here again) | content view (del old + content anew) | editor/tools/views.cpp:saveView | same | overlay by design | – |
 | views.cpp | data-view=&lt;id&gt;: ed-c26-view-up / ed-c26-view-down | content view.n of two views (del + content anew each) | editor/tools/views.cpp:moveView | same | overlay by design | – |

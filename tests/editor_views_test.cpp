@@ -378,7 +378,46 @@ void screen() {
 
 }  // namespace
 
+/** the drive-check camera's course: along the road the camera looks down, in the right-hand lane, on through the junctions */
+void roads() {
+  TownOptions o;
+  o.cols = 3;
+  o.rows = 3;
+  o.block = 100;
+  Town town = makeTown(o);
+  World& w = *town.world;
+  // on the street from (0, 0) to (100, 0), looking east (forward is (−sin yaw, −cos yaw))
+  const double east = -M_PI / 2;
+  const std::vector<ed::LaneRidePoint> c = ed::laneCourse(w, 50, 1, east);
+  CHECK(c.size() > 50, "a course of %zu points", c.size());
+  if (c.size() < 2) return;
+  // (right of the way east is south, +z: half a lane of 2.75 m)
+  CHECK(std::abs(c[0].x - 50) < 2.5 && std::abs(c[0].z - 1.375) < 0.3, "it begins in the right-hand lane: %.2f, %.2f", c[0].x, c[0].z);
+  bool monotone = true, steps = true, limits = true;
+  for (size_t i = 1; i < c.size(); i++) {
+    monotone = monotone && c[i].m >= c[i - 1].m;
+    steps = steps && std::hypot(c[i].x - c[i - 1].x, c[i].z - c[i - 1].z) < 12;
+    limits = limits && std::abs(c[i].speed - 50 / 3.6) < 1e-6;
+  }
+  CHECK(monotone && steps && limits, "its metres grow, its points close, its speed the limit (50 km/h)");
+  // straight on through (100, 0) to the corner (200, 0), round it to the south – and never the same street twice
+  double eastMost = 0, southMost = 0;
+  for (const ed::LaneRidePoint& p : c) {
+    eastMost = std::max(eastMost, p.x);
+    southMost = std::max(southMost, p.z);
+  }
+  CHECK(eastMost > 195 && southMost > 195 && c.back().m > 500 && c.back().m < 1500, "on through the junctions: east to %.0f, south to %.0f, %.0f m", eastMost, southMost, c.back().m);
+  double x = 0, y = 0, z = 0, yaw = 0, speed = 0;
+  CHECK(ed::laneCourseAt(c, 10, x, y, z, yaw, speed) && std::abs(x - 60) < 2.6 && std::abs(yaw - east) < 0.05 && std::abs(y - 100) < 0.5 && speed > 13, "after 10 m: %.1f, %.1f looking %.2f", x, z, yaw);
+  CHECK(!ed::laneCourseAt(c, c.back().m + 1, x, y, z, yaw, speed), "beyond its end: nothing");
+  // looking west: the other way, in the other lane
+  const std::vector<ed::LaneRidePoint> back = ed::laneCourse(w, 50, 1, -east);
+  CHECK(back.size() > 10 && back[5].x < back[0].x && std::abs(back[0].z + 1.375) < 0.3, "looking west: westwards, north of the middle (%.2f)", back.empty() ? 0.0 : back[0].z);
+  CHECK(ed::laneCourse(w, 50, 60, east).empty(), "no road within 40 m: no course");
+}
+
 int main() {
+  roads();
   cameras();
   views();
   png();

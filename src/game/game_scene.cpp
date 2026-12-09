@@ -222,6 +222,18 @@ void Game::laneCStep(double dt) {
   C26& lc = *c26;
   // a path's preview in the editor
   if (state == "edit" && lc.scenes) lc.scenes->frame(dt);
+  // the drive-check camera along a road, at its limit: the eye at a driver's height in the right-hand lane
+  if (lc.roadAt >= 0) {
+    double x = 0, y = 0, z = 0, yaw = 0, speed = 0;
+    if (state == "edit" && editorShell && ed::laneCourseAt(lc.roadCourse, lc.roadAt, x, y, z, yaw, speed)) {
+      editorShell->view.setEye(x, y + 1.2, z, yaw, 0.04);
+      lc.roadAt += speed * std::clamp(dt, 0.0, 0.25);
+    } else {
+      lc.roadAt = -1;
+      lc.roadCourse.clear();
+      if (editorShell) editorShell->refresh();
+    }
+  }
   // (the editor was left while a view's last picture lay over the live one: it goes)
   if (state != "edit" && lc.views && !lc.views->comparing.empty()) lc.views->compare("");
   if (lc.ride) rideStep(*this, dt);
