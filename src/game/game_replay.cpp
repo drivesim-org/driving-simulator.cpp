@@ -20,6 +20,7 @@
 #include "input/input.h"
 #include "render/plane.h"
 #include "render/props.h"
+#include "render/skidmarks.h"
 #include "render/trams.h"
 #include "render/truck.h"
 #include "render/walker.h"
