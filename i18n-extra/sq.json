@@ -233,5 +233,8 @@
   "v.busLane.why": "Një korsi e shënuar me tabelën 245 dhe „BUS” është vetëm për autobusë (dhe për taksi ose biçikletarë kur një tabelë shtesë e lejon). Mjetet e tjera mund ta përdorin vetëm për t'u kthyer djathtas, aty ku vija e saj e gjerë para kryqëzimit është e ndërprerë.",
   "version.original": "Versionet para 2.0.0 janë loja origjinale (TypeScript) dhe luhen në faqen e saj të internetit.",
   "net.pickFile": "Zgjidh një foto …",
-  "devMap.part": "Po shkarkohet një pjesë e hartës"
+  "devMap.part": "Po shkarkohet një pjesë e hartës",
+  "drill.place.name": "Shesh prove",
+  "drill.step.placeGo": "Ngit deri te kutia e shënuar – kujdes me skajin, bordurat dhe makinat e parkuara.",
+  "drill.step.placeStop": "Ndalo me gjithë makinën brenda kutisë dhe tërhiq frenën e dorës."
 }

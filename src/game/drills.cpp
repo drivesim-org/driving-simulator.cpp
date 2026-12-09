@@ -245,6 +245,13 @@ DrillJudge::DrillJudge(const DrillId& id_, const CarShape& shape_, std::function
   delay_ = 1 + 2 * rand_();
 }
 
+// (2.5, G1)
+DrillJudge::DrillJudge(const DrillLayout& lay, const CarShape& shape_, std::function<double()> rand)
+    : id(lay.id), shape(shape_), layout(lay), rand_(rand ? std::move(rand) : std::function<double()>([] { return rnd(); })) {
+  for (const Box& b : layout.parked) parkedCorners_.push_back(corners(b, b.hl, b.hl, b.hw));
+  delay_ = 1 + 2 * rand_();
+}
+
 void DrillJudge::fault(const std::string& fid, const DrillSeverity& severity, const ViolationData& data) {
   status.faults.push_back({fid, severity, data});
   if (severityPoints(severity) == "minor") minor++;
@@ -386,6 +393,9 @@ void DrillJudge::manoeuvre(const DrillInput& s, double dt, const std::array<doub
     if (st.step == 0 && ((stopped && p.x - sh.rear > C.u1 + 2 && dev(EAST) < 0.3) || moves_ >= 2)) advance(1);
     else if (st.step == 1 && p.x + std::sin(p.yaw) * -sh.axles[1] < C.u1 + C.r + 0.5) advance(2);
     else if (st.step == 2 && dev(NORTH) < 0.35) advance(3);
+  } else if (id == "place") {
+    // (2.5, G1: a test place – in the box, then stop there)
+    if (st.step == 0 && !whyNot(p, tc)) advance(1);
   } else if (id == "turn") {
     st.step = std::max(0, std::min(2, moves_ - 1));
     // turned round, in the lane on the right for the other way, not reversing: done
@@ -440,6 +450,11 @@ std::optional<DrillJudge::Why> DrillJudge::whyNot(const Pose& p, const std::arra
   if (id == "backStraight") {
     if (!inGoal(0.05, 0.05)) return no("drill.r.notInBox");
     if (dev(EAST) > 0.1) return no("drill.r.crooked");
+    return std::nullopt;
+  }
+  if (id == "place") {
+    // (2.5, G1: a test place's box – any way round)
+    if (!inGoal(0.05, 0.05)) return no("drill.r.notInBox");
     return std::nullopt;
   }
   if (id == "backCorner") {

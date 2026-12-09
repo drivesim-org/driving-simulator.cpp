@@ -2680,5 +2680,8 @@
 "v.busLane.why":"Pruh označený značkou 245 a nápisem „BUS“ je jen pro autobusy (a pro taxi nebo cyklisty, pokud to dodatková tabulka dovoluje). Ostatní vozidla ho smějí použít jen k odbočení vpravo tam, kde je jeho široká čára před křižovatkou přerušovaná.",
 "version.original":"Verze před 2.0.0 jsou původní hra (TypeScript) a hrají se na jejím vlastním webu.",
 "net.pickFile":"Vybrat obrázek …",
-"devMap.part":"Stahuje se část mapy"
+"devMap.part":"Stahuje se část mapy",
+"drill.place.name":"Zkušební plocha",
+"drill.step.placeGo":"Jeď k vyznačenému poli – dávej pozor na okraj, obrubníky a zaparkovaná auta.",
+"drill.step.placeStop":"Postav celé auto do pole, zastav a zatáhni ruční brzdu."
 }

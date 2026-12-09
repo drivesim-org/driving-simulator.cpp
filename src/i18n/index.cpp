@@ -9,6 +9,7 @@
 #include "i18n/builtin.h"
 #include "i18n/json.h"
 #include "i18n/keys.h"
+#include "i18n/lessonwords.h"
 #include "i18n/unicode.h"
 #include "i18n/violations.h"
 #include "platform/intl.h"
@@ -311,8 +312,17 @@ std::string violationRef(std::string_view id, std::string_view lang) {
   return isRtl(lang) ? ltrPiece(r) : r;
 }
 
-std::string lessonTitle(std::string_view id, std::string_view lang) { return tr("lesson." + std::string(id) + ".title", lang); }
-std::string lessonIntro(std::string_view id, std::string_view lang) { return tr("lesson." + std::string(id) + ".intro", lang); }
+// (2.5, G1: a lesson of a patch says its words itself – i18n/lessonwords.h)
+std::string lessonTitle(std::string_view id, std::string_view lang) {
+  if (lessonWordsHook())
+    if (const std::string* w = lessonWordsHook()(std::string(id), std::string(lang), false)) return *w;
+  return tr("lesson." + std::string(id) + ".title", lang);
+}
+std::string lessonIntro(std::string_view id, std::string_view lang) {
+  if (lessonWordsHook())
+    if (const std::string* w = lessonWordsHook()(std::string(id), std::string(lang), true)) return *w;
+  return tr("lesson." + std::string(id) + ".intro", lang);
+}
 
 const Dict* dictOf(std::string_view code) {
   State& st = state();

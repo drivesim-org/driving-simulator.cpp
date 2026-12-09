@@ -80,6 +80,9 @@ const Drawing DRAWINGS[] = {
     {"brush", "<path d='M3 21c2 0 4-1 4-3a2 2 0 0 0-4 0c0 1-.5 2-1 3z'/><path d='M7 15l10-10a2 2 0 0 1 3 3L10 18'/>"},
     {"fuel", "<path d='M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16'/><path d='M3 21h14'/><path d='M7 7h6v4H7z'/><path d='M15 10l3 3v5a1.5 1.5 0 0 0 3 0V8l-3-3'/>"},
     {"play", "<path d='M7 4l12 8-12 8V4z'/>"},
+    // (2.5, G1: a lesson – the learner's plate "L"; a test place – a yard with a cone on it)
+    {"lesson", "<rect x='4' y='4' width='16' height='16' rx='2'/><path d='M10 8v8h5'/>"},
+    {"yard", "<rect x='3' y='6' width='18' height='14' rx='1' stroke-dasharray='3 2'/><path d='M12 9l-3 8h6l-3-8z'/>"},
     {"pause", "<path d='M8 5v14M16 5v14' stroke-width='3'/>"},
     {"works", "<path d='M12 4l9 16H3L12 4z'/><path d='M12 10v5M12 17.5h.01'/>"},
     // --- lane A (R2): a road's structure ---

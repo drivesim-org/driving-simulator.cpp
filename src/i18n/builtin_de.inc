@@ -2681,5 +2681,8 @@ R"FSLANG({
 "v.busLane.why":"Ein mit Zeichen 245 und „BUS“ markierter Fahrstreifen ist nur für Linienbusse (und für Taxis oder Radfahrer, wo ein Zusatzzeichen es erlaubt). Andere Fahrzeuge dürfen ihn nur zum Rechtsabbiegen benutzen, dort wo die Breitstrichlinie vor der Kreuzung unterbrochen ist.",
 "version.original":"Versionen vor 2.0.0 sind das ursprüngliche Spiel (TypeScript) und werden auf dessen eigener Website gespielt.",
 "net.pickFile":"Bild wählen …",
-"devMap.part":"Kartenteil wird heruntergeladen"
+"devMap.part":"Kartenteil wird heruntergeladen",
+"drill.place.name":"Testplatz",
+"drill.step.placeGo":"Fahre zum markierten Feld – achte auf den Rand, die Bordsteine und die geparkten Autos.",
+"drill.step.placeStop":"Stell das ganze Auto ins Feld, halte an und zieh die Handbremse an."
 })FSLANG"

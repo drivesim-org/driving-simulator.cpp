@@ -2680,5 +2680,8 @@
 "v.busLane.why":"O bandă marcată cu indicatorul 245 și „BUS” este doar pentru autobuze (și pentru taxiuri sau bicicliști, dacă un panou permite). Celelalte vehicule o pot folosi doar pentru a vira la dreapta, acolo unde linia ei lată este întreruptă înaintea intersecției.",
 "version.original":"Versiunile dinaintea lui 2.0.0 sunt jocul original (TypeScript) și se joacă pe propriul său site.",
 "net.pickFile":"Alege o imagine …",
-"devMap.part":"Se descarcă o bucată a hărții"
+"devMap.part":"Se descarcă o bucată a hărții",
+"drill.place.name":"Teren de probă",
+"drill.step.placeGo":"Condu până la careul marcat – ai grijă la margine, borduri și mașinile parcate.",
+"drill.step.placeStop":"Oprește cu toată mașina în careu și trage frâna de mână."
 }

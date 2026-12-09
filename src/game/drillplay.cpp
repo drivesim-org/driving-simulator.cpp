@@ -103,7 +103,21 @@ const DrillEvents& DrillRun::update(double dt, const DrillDrive& d, const std::f
   return ev;
 }
 
+void DrillRun::placeLayout(const DrillLayout& layout) {
+  place_ = layout;
+  idx_ = 0;
+  second = false;
+  next(ids[0]);
+}
+
 void DrillRun::next(const DrillId& id) {
+  // (2.5, G1: a test place's task has its layout)
+  if (id == "place" && place_) {
+    judge = std::make_unique<DrillJudge>(*place_, shape_, rand_);
+    laid_ = false;
+    laidTry_ = -10;
+    return;
+  }
   judge = std::make_unique<DrillJudge>(id, shape_, rand_);
   laid_ = false;
   laidTry_ = -10;

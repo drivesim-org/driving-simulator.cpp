@@ -431,7 +431,8 @@ void PatchSet::index() {
         continue;
       }
       // (lane C, S7: game content the game asks for by itself – a station's prices, a set route, a road-works site: patch/content.h)
-      if (o.op == "content" && (o.k == "price" || o.k == "route" || o.k == "works")) {
+      // (2.5, G1: and a lesson, a test place)
+      if (o.op == "content" && (o.k == "price" || o.k == "route" || o.k == "works" || o.k == "lesson" || o.k == "yard")) {
         if (o.v.isObject()) mark(at, OpState::Applied);
         else mark(at, OpState::Unsupported, "content without its values");
         continue;
@@ -447,7 +448,7 @@ void PatchSet::index() {
       }
       // (lane C, S6: a note taken away again – it is none for `notes()`; said to be applied if there is such a note.
       //  S7: the same for a price, a route, a road-works site)
-      if (o.op == "del" && (kind == "note" || kind == "price" || kind == "route" || kind == "works")) {
+      if (o.op == "del" && (kind == "note" || kind == "price" || kind == "route" || kind == "works" || kind == "lesson" || kind == "yard")) {
         bool found = false;
         const size_t colon = o.t.p.rfind(':');
         if (colon != std::string::npos)
