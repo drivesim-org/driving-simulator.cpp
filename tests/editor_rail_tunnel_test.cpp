@@ -15,12 +15,16 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "editor/editor.h"
 #include "editor/tools/rail.h"
 #include "editor/tools/railpicture.h"
+#include "platform/dom.h"
+#include "ui/editor/texts.h"
+#include "ui/editor/transit.h"
 #include "town.h"
 #include "townplace.h"
 #include "world/cover.h"
@@ -149,9 +153,71 @@ void sleepersAndPoints() {
 
 }  // namespace
 
+// --- 2.6 lane n: a tram line's timetable per day type (RailEditor::setHeadway with a day; the line's sheet) ---
+void tramDays() {
+  Place p;
+  patch::TransitEdits te;
+  te.base.rails = std::make_shared<const std::vector<RailJson>>(std::vector<RailJson>{straightTrack(1000, 900, 200)});
+  ed::RailEditor re(*p.ed, te);
+  std::string why;
+  CHECK(re.addStop(1020, 903, "A", STOP_FLAG_TRAM, 0, &why) && re.addStop(1170, 903, "B", STOP_FLAG_TRAM, 0, &why), "two stops by the track (%s)", why.c_str());
+  const patch::TransitResult* r = &re.now();
+  const int places = r->stops ? static_cast<int>(r->stops->places.size()) : 0;
+  CHECK(places >= 2, "the stops are places (%d)", places);
+  if (places < 2) return;
+  CHECK(re.addLine({places - 2, places - 1}, "E9", "#0069b4", patch::Headway{6 * 3600, 22 * 3600, 15}, false, &why), "a line A – B (%s)", why.c_str());
+  r = &re.now();
+  const int line = r->lines ? static_cast<int>(r->lines->lines.size()) - 1 : -1;
+  CHECK(line >= 0 && r->headways[static_cast<size_t>(line)].size() == 3, "the line with its three day types");
+  if (line < 0) return;
+  CHECK(re.setHeadway(line, patch::Headway{8 * 3600, 20 * 3600, 30}, 1), "Saturday: every 30 minutes from 8 to 20");
+  r = &re.now();
+  const std::vector<patch::Headway>& h = r->headways[static_cast<size_t>(line)];
+  CHECK(h.size() == 3 && h[0].every == 15 && h[1].every == 30 && h[1].from == 8 * 3600 && h[2].every == 15, "Monday to Friday and Sunday stay at 15, Saturday has 30");
+  // the trams' timetable has the days' own departures
+  if (r->timetable) {
+    bool sat = false, week = false;
+    for (const TimetableLineJson& tl : r->timetable->lines)
+      if (tl.ref == "E9")
+        for (const TimetablePatternJson& pat : tl.patterns) {
+          week = week || pat.t[0].size() == 65;
+          sat = sat || (pat.t[1].size() == 25 && pat.t[1][0] == 8 * 3600);
+        }
+    CHECK(week && sat, "the timetable: every 15 minutes on working days, every 30 on Saturday");
+  }
+  // the sheet: the row of days through the in-memory DOM
+  ed::TransitUiHost h2;
+  h2.editor = p.ed.get();
+  h2.rails = [&re] { return &re; };
+  h2.t = [](const std::string& key, const TrParams& params) { return ed::text(key, "en", params); };
+  ed::TransitUi ui(h2);
+  const dom::El into = dom::el("div");
+  dom::body().append(into);
+  const auto sheet = [&] {
+    into.replaceChildren();
+    if (const std::optional<ed::Thing> t = re.lineThing(line)) ui.lineInspector(into, *t);
+  };
+  sheet();
+  CHECK(into.querySelectorAll(".ed-tr-day .ed-choice").size() == 4 && into.querySelector(".ed-tr-differ"), "four day types; the days differ, said so");
+  const std::vector<dom::El> days = into.querySelectorAll(".ed-tr-day .ed-choice");
+  if (days.size() == 4) days[3].click();
+  sheet();
+  const std::vector<dom::El> every = into.querySelectorAll(".ed-tr-every .ed-choice");
+  CHECK(ui.day == 2 && every.size() >= 4, "Sundays chosen, their timetable shown (%zu)", every.size());
+  // (5, 10, 15, 20, 30, 60 minutes)
+  if (every.size() == 6) every[0].click();
+  r = &re.now();
+  const std::vector<patch::Headway>& h3 = r->headways[static_cast<size_t>(line)];
+  CHECK(h3.size() == 3 && h3[2].every == 5 && h3[0].every == 15 && h3[1].every == 30, "pressed: Sundays every 5, the others as they were");
+  CHECK(p.ed->undo() && re.now().headways[static_cast<size_t>(line)][2].every == 15, "undone: Sunday's 15 again");
+  into.remove();
+}
+// --- lane n: end ---
+
 int main() {
   tunnelLamps();
   sleepersAndPoints();
+  tramDays();
   if (failures) {
     std::printf("editor_rail_tunnel_test: %d failure(s)\n", failures);
     return 1;

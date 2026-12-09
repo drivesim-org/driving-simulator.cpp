@@ -2713,8 +2713,9 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     outlines over the picture.
   - *Not built (2.5.0):* (built in 2.5.0, lane z, below: points of a track moved, sleepers, a deleted track's
     ballast painted over) a shelter model from the library (the look is the furniture of `STOP_FLAG_*`), new bus lines over the
-    roads and bus lines' stops (`busline` – bus stops are served by the buses that pass), separate timetables per
-    day type in the sheet (one headway for all three), platforms drawn as areas.  (The bake of rails, stops and lines: 3.5 "As built (N6)".)
+    roads and bus lines' stops (`busline` – bus stops are served by the buses that pass), ~~separate timetables per
+    day type in the sheet (one headway for all three)~~ (2.6.0, lane n: a tram line's sheet has "Days" as a bus line's
+    has – `RailEditor::setHeadway(line, every, day)`; `editor_rail_tunnel_test`), platforms drawn as areas.  (The bake of rails, stops and lines: 3.5 "As built (N6)".)
     (Bus lines: built in 2.5.0 – below.)
   *As built (2.5.0, lane z – tracks: `editor/tools/rail.cpp` `movePoint`, `ballastCover`; `railpicture.cpp`; the
   track's sheet in `ui/editor/transit.cpp`; test `editor_rail_tunnel_test`):*
@@ -3271,7 +3272,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
   `zigzag_rule26_test`.
 
 <!-- audit:begin -->
-490 rows, 2 open.
+491 rows, 2 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3658,6 +3659,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | transit.cpp | line: ed-tr-colour | set line.colour | sim/timetable.cpp:237 -&gt; sim/stopboards.cpp:29 | game_railedit.cpp:railEditLines (transit.cpp:728) | bake.cpp:1399 lines.json.gz | – |
 | transit.cpp | line: ed-tr-remove / ed-tr-withStop / ed-tr-removeOk / ed-tr-removeNo | set line.calls (+ del stop with "and the stop") | patch/transit.cpp:730 (routed anew) -&gt; Game::linesRead | game_railedit.cpp:railEditLines | bake.cpp:1399 lines.json.gz | – |
 | transit.cpp | line: ed-tr-addCall (then a stop tapped) | set line.calls | patch/transit.cpp:730 -&gt; Game::linesRead | game_railedit.cpp:railEditLines | bake.cpp:1399 lines.json.gz | – |
+| transit.cpp | line: ed-tr-day (every day / Monday to Friday / Saturday / Sundays and holidays), then ed-tr-every / -first / -last | set line.tt (that day type's entry; every day: all three) | rail.cpp:RailEditor::setHeadway(line, every, day) -&gt; patch/transit.cpp (pat.t[day] = headwayDepartures) -&gt; game_railedit.cpp:railEditTimetable -&gt; sim/timetable.cpp – editor_rail_tunnel_test (tramDays) | same | bake.cpp:1400 timetable.json.gz | – |
 | transit.cpp | line: ed-tr-every / ed-tr-first / ed-tr-last | set line.tt | patch/transit.cpp:731, 1267-1269 -&gt; game_railedit.cpp:railEditTimetable -&gt; sim/timetable.cpp | same | bake.cpp:1400 timetable.json.gz | – |
 | transit.cpp | line: ed-tr-deleteLine | del line | patch/transit.cpp:751 -&gt; Game::linesRead | game_railedit.cpp:railEditLines | bake.cpp:1399 lines.json.gz | – |
 | transit.cpp | edge: ed-tr-here | view | the editor's screen | the editor's screen | n/a | – |

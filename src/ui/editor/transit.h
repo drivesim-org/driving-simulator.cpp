@@ -67,6 +67,8 @@ class TransitUi {
   int pointPiece = -1, pointK = -1;
   /** the line a stop is put into ('call') */
   int lineFor = -1;
+  /** (2.6 lane n) the day type the selected line's timetable is shown and changed for: −1 every day alike, 0 Monday to Friday, 1 Saturday, 2 Sundays and holidays */
+  int day = -1;
   /** the stop of a line asked about (taken out?), and whether the stop goes with it */
   int askLine = -1, askCall = -1;
   bool askWithStop = false;

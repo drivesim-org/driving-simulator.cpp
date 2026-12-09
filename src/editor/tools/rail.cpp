@@ -1055,15 +1055,21 @@ bool RailEditor::addCall(int line, int place) {
   return setCalls(line, calls);
 }
 
-bool RailEditor::setHeadway(int line, const patch::Headway& every) {
+bool RailEditor::setHeadway(int line, const patch::Headway& every, int day) {
   const patch::TransitResult& r = now();
   if (!r.lines || line < 0 || line >= static_cast<int>(r.lines->lines.size())) return false;
-  const std::vector<patch::Headway> tt{every, every, every};
+  std::vector<patch::Headway> tt{every, every, every};
+  const std::vector<patch::Headway>& had = r.headways[static_cast<size_t>(line)];
+  // --- 2.6 lane n --- (one day type's timetable: the other two stay)
+  if (day >= 0 && day < 3 && had.size() == 3) {
+    tt = had;
+    tt[static_cast<size_t>(day)] = every;
+  }
+  // --- lane n: end ---
   patch::Op o;
   o.op = "set";
   o.t = patch::lineRef(r, line);
   o.v = obj({{"tt", patch::headwayJson(tt)}});
-  const std::vector<patch::Headway>& had = r.headways[static_cast<size_t>(line)];
   o.was = obj({{"tt", had.empty() ? Json() : patch::headwayJson(had)}});
   return step("ed.step.line", r.lines->lines[static_cast<size_t>(line)].ref, {std::move(o)}, patch::lineRef(r, line));
 }
