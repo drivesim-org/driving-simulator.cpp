@@ -3156,7 +3156,10 @@ garage with models from Poly Haven").
 - A door stays as it was left for the session (its tile may go and come); the editor's "open at the start" changed
   meanwhile wins.  What was done when is noted: **a replay** puts every door as it was at its clock's time.
   `openablesToggleAt(game, x, z, open)` is there for a scene's script (lane c's `toggle` action).
-- **Playing together: local.**  A door's state is each player's own – the session's world events carry none yet.
+- **Playing together.**  What a player does to a door is sent to the others of the session as its world event
+  `door` (`{"id": <tile:place:bay>, "open": …}` – `net::Online::onEvent`, `openablesHeard`): there the door moves too,
+  heard and noted for a replay; one whose tile a player has not got yet stands so when it comes (`Openables::told`).
+  A player who joins later sees the doors as the map has them until somebody moves one again.
 
 Tests: `patch_fillset_test`, `openable_test`, `editor_garage_test`, `editor_scatter_test`,
 `game_garage_realmap_test` (placed open and driven into; tapped: seen moving, shut, the car stopped by the door; the
@@ -3166,8 +3169,8 @@ garage, none through a wall; the bake; started again: the same things).
 Not built (2.6.0): a wall-style garage of the map turned into a real one by a tap ("make it open" – its house would
 have to be cut open: the door on a wall is what there is); a garage as a member of lane b's facade record (the door
 on a wall is a thing fixed before the wall, not a `fw` member); a stamp or a Poly Haven search *as* a set (the set
-is models of the library – a search or category is imported whole by lane t's "Import all" first); doors over the
-network; the autopilot of the traffic (only the demonstration drive's car opens a door); a filling's things are
+is models of the library – a search or category is imported whole by lane t's "Import all" first); ~~doors over the
+network~~ (built, "Playing together" above – the doors' states are not handed to who joins later); the autopilot of the traffic (only the demonstration drive's car opens a door); a filling's things are
 dropped by their boxes – round things do not roll into the gaps.
 
 ### 5.9 The UI toolkit

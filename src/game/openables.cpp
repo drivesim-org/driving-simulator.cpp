@@ -63,6 +63,11 @@ void Openables::tile(const std::string& key, const std::vector<TileObject>& obje
         if (was->second.usual == d.usual()) d.open = was->second.open;
         else kept_.erase(was);
       }
+      if (const auto heard = told_.find(d.id); heard != told_.end()) {
+        d.open = heard->second;
+        kept_[d.id] = Kept{d.open, d.usual()};
+        told_.erase(heard);
+      }
       d.v = d.open ? 1 : 0;
       d.t = garage ? patch::garageOpens(spec, false).t : std::clamp(o.op->t, 0.1, 60.0);
       if (garage) d.at = patch::objectPoint(o, {patch::garageDoorX(spec, b), 0, patch::garageFrontZ(spec)});
@@ -144,6 +149,16 @@ bool Openables::set(int i, bool open, double time) {
   log.push_back(Event{time, d.id, open});
   if (log.size() > 4000) log.erase(log.begin(), log.begin() + 1000);
   return true;
+}
+
+bool Openables::told(const std::string& id, bool open, double time) {
+  const int i = find(id);
+  if (i < 0) {
+    if (told_.size() < 4000) told_[id] = open;
+    return false;
+  }
+  if (list[static_cast<size_t>(i)].open == open) return true;
+  return set(i, open, time);
 }
 
 bool Openables::toggle(int i, double time) {

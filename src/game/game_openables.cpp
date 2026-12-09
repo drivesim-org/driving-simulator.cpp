@@ -10,6 +10,7 @@
 #include "game/openplay.h"
 #include "game/replay.h"
 #include "i18n/index.h"
+#include "net/online.h"
 #include "render/tiles.h"
 #include "sim/collision.h"
 #include "ui/hud.h"
@@ -79,6 +80,8 @@ void toggled(Game& g, OpenablesState& st, int i) {
   const Openable& d = st.all.list[static_cast<size_t>(i)];
   // (a garage's door runs on its motor or is heaved up: the latch, then the thud when it is home – openablesFrame)
   if (g.audio) g.audio->click(d.open ? "door" : "airShort");
+  // (playing together: the others are told)
+  if (g.online && g.online->session) g.online->session->event(DOOR_EVENT, doorEvent(d.id, d.open));
 }
 
 }  // namespace
@@ -219,6 +222,25 @@ bool openablesToggleAt(Game& g, double x, double z, std::optional<bool> open, do
   if (st.all.list[static_cast<size_t>(best)].open == to) return true;
   st.all.set(best, to, g.time);
   toggled(g, st, best);
+  return true;
+}
+
+Json doorEvent(const std::string& id, bool open) {
+  Json j = Json::makeObject();
+  j.set("id", Json(id));
+  j.set("open", Json(open));
+  return j;
+}
+
+bool openablesHeard(Game& g, const std::string& kind, const Json& data) {
+  if (kind != DOOR_EVENT || !data.isObject() || !data.at("id").isString() || data.at("id").str.size() > 160) return false;
+  const bool open = data.at("open").isBool() && data.at("open").boolean;
+  OpenablesState& st = openables(g);
+  const int i = st.all.find(data.at("id").str);
+  const bool was = i >= 0 && st.all.list[static_cast<size_t>(i)].open;
+  st.all.told(data.at("id").str, open, g.time);
+  // (heard as a door of one's own: the latch – the thud follows when it is home)
+  if (i >= 0 && was != open && g.audio && g.state != "replay") g.audio->click(open ? "door" : "airShort");
   return true;
 }
 

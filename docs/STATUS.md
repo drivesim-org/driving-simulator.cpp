@@ -356,8 +356,9 @@ the Rechtsfahrgebot on a 2+1 road's passing lane in the rule monitor.
   "Random from a set" fills a garage or an outline with models of the library – one operation `fill`, expanded by
   the applier, the same things everywhere.
 - Left: a wall-style garage of the map made into a real one; a garage as a member of the facade record; a Poly
-  Haven search as a set without importing it first; doors' states over the network (each player's own for now);
-  traffic that uses garages.
+  Haven search as a set without importing it first; ~~doors' states over the network~~ (built: a door moved is sent
+  to the others as the session's world event `door`; who joins later is not told what was moved before); traffic
+  that uses garages.
 
 ## 2.6.0, lane p: placing in 3D (branch `v26-p`)
 

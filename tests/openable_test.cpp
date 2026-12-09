@@ -10,6 +10,7 @@
  *  - the collisions follow: shut, a car in the doorway is stopped; partly open, still (its roof is higher than the
  *    door's edge), a low thing is not; open, the car is free – and stays stopped by the walls beside the door;
  *  - what was done is kept: the tile comes again – the door is as it was left; a replay's clock puts it as it was then;
+ *  - playing together: a door another player moved moves here (`told`), one whose tile is not here stands so when it comes;
  *  - a model that opens: it turns round its hinge (the hinge stays where it is) or slides; its box for the collisions
  *    is where the picture is.
  */
@@ -177,6 +178,20 @@ void doors() {
   CHECK(all.list.size() == 2 && all.list[0].open && all.list[1].open && near(all.list[1].v, 1), "placed open: open");
   all.remove("t");
   CHECK(all.list.empty(), "the tile went");
+
+  // --- playing together: another player's door (the world event "door") ---
+  all.tile("t", {garage("n=2", false)});
+  CHECK(all.list.size() == 2 && !all.list[0].open && !all.list[1].open, "placed shut again: shut");
+  const std::string first = all.list[0].id, second = all.list[1].id;
+  const size_t logged = all.log.size();
+  CHECK(all.told(second, true, 40) && all.list[1].open && near(all.list[1].v, 0) && !all.list[0].open, "heard: the second begins to open, seen moving");
+  CHECK(all.log.size() == logged + 1 && all.log.back().id == second && all.log.back().open, "… noted for a replay");
+  CHECK(all.told(second, true, 41) && all.log.size() == logged + 1, "heard again as it is: nothing new");
+  all.remove("t");
+  CHECK(!all.told(first, true, 42), "the first's tile is not here: noted");
+  all.tile("t", {garage("n=2", false)});
+  CHECK(all.list.size() == 2 && all.list[0].open && near(all.list[0].v, 1) && all.list[1].open, "its tile came: open, as the other player left it");
+  all.remove("t");
 }
 
 void pictures() {

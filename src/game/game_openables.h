@@ -11,7 +11,9 @@
  *    garage door before it opened; the door is seen moving and heard;
  *  - what was done when is kept: a replay shows every door as it was at its clock's time.
  *
- * Playing together: a door's state is each player's own (the session's world events carry none yet).
+ * Playing together: what one player does to a door is sent to the others as the session's world event "door" (its
+ * name – the tile, its place, the bay – and open or shut); one whose tile they have not got yet stands so when it
+ * comes.  A player who joins later sees the doors as they are by the map until somebody moves them again.
  */
 #pragma once
 
@@ -21,6 +23,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "platform/json.h"
 #include "game/openables.h"
 #include "render/garages.h"
 
@@ -63,5 +66,10 @@ void openablesHud(Game& g, HudState& hs, bool touch);
  * to a place within `reach` metres is opened, shut (`open`) or toggled (none).  False: none there.
  */
 bool openablesToggleAt(Game& g, double x, double z, std::optional<bool> open = std::nullopt, double reach = 12);
+/** The world event of a door ("door", {"id": …, "open": true|false}) – what one player does is sent to the others of the session. */
+inline constexpr const char* DOOR_EVENT = "door";
+Json doorEvent(const std::string& id, bool open);
+/** Another player's world event: a door is moved as they moved it (other kinds: nothing).  True: it was a door's. */
+bool openablesHeard(Game& g, const std::string& kind, const Json& data);
 
 }  // namespace fs

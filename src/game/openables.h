@@ -68,6 +68,11 @@ class Openables {
   /** Open ↔ shut: it begins to move (noted with the time, for a replay).  False: no such thing. */
   bool toggle(int i, double time);
   bool set(int i, bool open, double time);
+  /**
+   * Another player opened or shut one (playing together: the session's world event "door"): moved as if done here;
+   * one whose tile is not here yet is noted and stands so when its tile comes.  False: not here (noted).
+   */
+  bool told(const std::string& id, bool open, double time);
   /** One step: those that move go on.  Returns the ones that moved, and in `arrived` those that came to rest. */
   std::vector<int> step(double dt, std::vector<int>* arrived = nullptr);
 
@@ -96,6 +101,8 @@ class Openables {
     bool usual = false;
   };
   std::unordered_map<std::string, Kept> kept_;
+  /** what other players did to things whose tiles are not here */
+  std::unordered_map<std::string, bool> told_;
 };
 
 }  // namespace fs

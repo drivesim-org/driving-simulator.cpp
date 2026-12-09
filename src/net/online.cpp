@@ -392,6 +392,11 @@ void Online::join(const std::string& code, const std::string& guest) {
     }
     if (redraw) redraw();
   };
+  // --- 2.6 lane g: other players' world events go to the game (its doors) ---
+  o.events.event = [this](const std::string& id, const std::string& kind, const Json& data) {
+    if (onEvent) onEvent(id, kind, data);
+  };
+  // --- 2.6 lane g: end ---
   o.events.error = [this](const std::string& c) {
     if (c == "rate_limited") host.message(t("net.slowDown"), "");
   };

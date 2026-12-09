@@ -143,6 +143,10 @@ class Online {
   std::function<void()> redraw;
   /** the player's session panel wants the chat as it comes */
   std::function<void(const ChatLine&)> onChat;
+  // --- 2.6 lane g ---
+  /** another player's world event (the player's id, its kind, its data) – the game's doors listen ("door") */
+  std::function<void(const std::string& id, const std::string& kind, const Json& data)> onEvent;
+  // --- 2.6 lane g: end ---
   /** the guest name typed in the session panel (kept over redraws) */
   std::string guestName;
 
