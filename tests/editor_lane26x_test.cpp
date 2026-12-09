@@ -178,7 +178,13 @@ void routes() {
   };
   GameDataPanel ui(h);
   ui.beginRoute("");
-  CHECK(ui.drawing && ui.stroke, "a new route: one finger draws");
+  CHECK(ui.drawing && !ui.stroke && !ui.dragged(0, 0, 0, 0), "a new route: places are tapped, a drag moves the view");
+  El bar = dom::el("div");
+  ui.toolBar(bar);
+  const El pen = bar.querySelector(".ed-tool-stroke");
+  CHECK(pen, "the bar has the pen");
+  if (pen) pen.click();
+  CHECK(ui.stroke, "the pen: one finger draws");
   CHECK(ui.dragged(0, 0, 0, 0), "the finger down: the route's");
   for (int i = 1; i <= 50; i++) ui.dragged(1, i * 4.0, 0, 0);
   CHECK(ui.outlines().size() >= 1, "the line is drawn while the finger moves");
@@ -196,6 +202,7 @@ void routes() {
   l.title = "Own way";
   l.targets = {"home"};
   std::vector<patch::RoutePlace> got;
+  ui.stroke = true;
   ui.beginRouteFor([&got](std::vector<patch::RoutePlace> places) { got = std::move(places); });
   ui.dragged(0, 0, 0, 100);
   for (int i = 1; i <= 30; i++) ui.dragged(1, i * 5.0, 0, 100);

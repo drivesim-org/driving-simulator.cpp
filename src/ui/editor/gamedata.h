@@ -89,8 +89,8 @@ class GameDataPanel {
   size_t routeLang = 0;
   // --- 2.6.x lane editor: the price sign being moved (the next tap is its place) ---
   std::optional<StationInfo> signFor;
-  /** a route drawn with the finger (one finger draws; on by itself, the bar's switch lets the finger move the view instead) */
-  bool stroke = true;
+  /** a route drawn with the finger (the bar's pen switch: one finger draws; off – as it comes – the places are tapped and the finger moves the view) */
+  bool stroke = false;
   std::vector<double> line;
   /** a route drawn for something else (a lesson's own): what is done with its places instead of a set route ('' target "lesson") */
   std::function<void(std::vector<patch::RoutePlace>)> onPlaces;

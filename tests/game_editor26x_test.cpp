@@ -176,11 +176,15 @@ int main() {
     // the longest driven road near the car: its course is the finger's line (2 m beside its middle)
     const Edge* road = nullptr;
     world.edgesInBox(carX - 400, carZ - 400, carX + 400, carZ + 400, [&](const Edge& e) {
-      if (e.lanesF > 0 && e.lanesB > 0 && e.len > 250 && (!road || e.len > road->len)) road = &e;
+      if (e.lanesF + e.lanesB > 0 && e.cls != MOTORWAY && e.len > 80 && (!road || e.len > road->len)) road = &e;
     });
     CHECK(road, "a road near the car");
     CHECK(more("ed.route.title") && q(".ed-route-new"), "More → Set routes");
     q(".ed-route-new").click();
+    // (the pen of the route's bar: one finger draws)
+    const dom::El pen = shell.tool.querySelector(".ed-tool-stroke");
+    CHECK(pen, "the route's bar has the pen");
+    if (pen) pen.click();
     CHECK(sh.placeDrag, "the shell's drag reaches the tools");
     if (road && sh.placeDrag) {
       const std::vector<double>& p = road->pl.pts;
