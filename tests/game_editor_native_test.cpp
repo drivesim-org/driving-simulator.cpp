@@ -364,6 +364,17 @@ int main(int argc, char** argv) {
             std::printf("native-editor: at %.0f,%.0f: %s%s\n", x, y, e ? ("<" + e.className() + ">").c_str() : "(the 3D view)", e && shell.cards.contains(e) ? " – inside the card" : "");
           }
       }
+      // the card no wider than its text allows (420 px), and closed by its OK as a user does
+      if (!shell.cards.hidden()) {
+        const dom::Rect cr = shell.cards.querySelector(".ed-card").getBoundingClientRect();
+        CHECK(cr.width <= 421, "the first-use card is at most 420 px wide (%.0f): the view stays free beside it", cr.width);
+        const dom::El ok = shell.cards.querySelector(".ed-card-ok");
+        const dom::Rect okr = ok.getBoundingClientRect();
+        finger("down", 3, okr.left + okr.width / 2, okr.top + okr.height / 2);
+        finger("up", 3, okr.left + okr.width / 2, okr.top + okr.height / 2);
+        picture();
+        CHECK(shell.cards.hidden(), "the first-use card closed by its OK");
+      }
       const double yaw0 = shell.view.yaw, dist0 = shell.view.dist;
       // two fingers: the second turns round the first and moves away from it
       finger("down", 11, 300, 200);
