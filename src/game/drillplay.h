@@ -69,6 +69,8 @@ class DrillRun {
   bool failed = false;
 
   DrillRun(std::vector<DrillId> ids, const YardFrame& frame, const CarShape& shape, YardScene& yardScene, DrillScene& scene, std::function<std::string()> lang, std::function<double()> rand = nullptr);
+  /** 2.5 (G1): the task "place" is the one of this layout (a test place's – game/testplace.h) */
+  void placeLayout(const DrillLayout& layout);
 
   const DrillLayout& layout() const { return judge->layout; }
   /** Where the car stands at the start of the task now (world). */
@@ -106,6 +108,8 @@ class DrillRun {
   /** Lay the task out on the yard (again, now and then, until the ground under it is loaded). */
   void lay(const std::function<double(double, double)>& heightAt);
   void next(const DrillId& id);
+  /** 2.5 (G1): the layout of the task "place" */
+  std::optional<DrillLayout> place_;
 };
 
 }  // namespace fs

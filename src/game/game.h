@@ -86,6 +86,7 @@ class CraneModel;
 class CraneWork;
 class ForkliftWork;
 class DrillRun;
+struct LessonYard;  // (2.5, G1)
 class BeamPlay;
 class DrillScene;
 class ForkliftModel;
@@ -1029,6 +1030,9 @@ class Game {
   std::unique_ptr<DrillRun> drill;
   const std::unique_ptr<DrillScene> drillScene;
   std::array<double, 3> drillPos = {0, 0, 0};
+  // --- 2.5, G1: the test place of a lesson of a patch (game/testplace.h): its frame and the layout of its kit, while the lesson runs ---
+  std::shared_ptr<LessonYard> lessonYard;
+  // --- 2.5, G1: end ---
   /** Lay out the first task, stand the car at its start (`ids`: 'exam' – three tasks as in the test: one of group a, two of group b, Anlage 7 FeV Nr. 2.1.4.2). */
   void drillBegin(const std::vector<std::string>& ids);
   /** The car to the start of the task now (placed there by placeAgain or at the start of the drive). */

@@ -4,6 +4,7 @@
 #include "game/drillplay.h"
 #include "game/drills.h"
 #include "game/game.h"
+#include "game/testplace.h"
 #include "i18n/index.h"
 #include "input/input.h"
 #include "render/drillyard.h"
@@ -24,8 +25,11 @@ void Game::drillBegin(const std::vector<std::string>& ids) {
     else
       list.push_back(id);
   }
-  drill = std::make_unique<DrillRun>(list, *yardFrame, CarShape{.front = o.front, .rear = o.rear, .hw = o.hw, .axles = def->axles, .track = def->track}, *yardScene, *drillScene,
+  // (2.5, G1: on a test place of a patch – its frame, and its own task "place")
+  const YardFrame& frame = lessonYard ? lessonYard->frame : *yardFrame;
+  drill = std::make_unique<DrillRun>(list, frame, CarShape{.front = o.front, .rear = o.rear, .hw = o.hw, .axles = def->axles, .track = def->track}, *yardScene, *drillScene,
                                      [this] { return settings.lang; });
+  if (lessonYard) drill->placeLayout(lessonYard->layout);
   drillPlace();
   rules->yard = true;
   // the yard is asphalt while the lesson runs, the ramp of the hill start raises the ground

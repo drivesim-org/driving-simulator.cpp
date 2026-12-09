@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "core/js.h"
+#include "game/lessonextra.h"
 #include "game/nav.h"
 #include "platform/frame.h"
 #include "platform/plat.h"
@@ -360,12 +361,12 @@ El carouselMenu(const CarouselContext& c) {
   if (kind != "tram" && kind != "plane" && c.hasYard) mode(t("showTitle"), t("showDesc"), "show");
   const auto rank = [](const std::string& k) { return k == "yard" ? 0 : k == "exam" ? 2 : 1; };
   std::vector<const LessonDef*> lessons;
-  for (const LessonDef& l : LESSONS) {
+  for (const LessonDef& l : lessonList()) {  // (2.5, G1: with those of the patches)
     const bool forKind = l.vehicles ? std::find(l.vehicles->begin(), l.vehicles->end(), kind) != l.vehicles->end()
                          : l.vehicle ? *l.vehicle == kind
                                      : kind != "tram" && kind != "pedestrian" && kind != "plane" && kind != "forklift" &&
                                            !(l.notFor && std::find(l.notFor->begin(), l.notFor->end(), kind) != l.notFor->end());
-    if (forKind && (l.kind != "yard" || c.hasYard)) lessons.push_back(&l);
+    if (forKind && (l.kind != "yard" || c.hasYard || testPlaceById(l.yard))) lessons.push_back(&l);
   }
   std::stable_sort(lessons.begin(), lessons.end(), [&rank](const LessonDef* a, const LessonDef* b) { return rank(a->kind) < rank(b->kind); });
   for (const LessonDef* l : lessons) mode(lessonTitle(l->id, c.lang), l->id == "exam" ? t("examDesc") : lessonIntro(l->id, c.lang), l->id);

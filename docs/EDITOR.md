@@ -2361,6 +2361,51 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   **edit an existing lesson** = an override record on its id. *Test place*: a yard (`YardJson`) put anywhere – a
   rectangle with surface, lines, cones, ramps from the drill yard's kit (`render/drillyard`), saved as `yard`
   things; lessons can name it.
+  **Lessons and test places as built (G1, 2.5.0;** `src/patch/content.{h,cpp}` – kinds `lesson` and `yard` –,
+  `src/editor/tools/lesson.{h,cpp}`, `src/ui/editor/lessons.{h,cpp}`, `src/game/lessonextra.h`, `src/game/testplace.{h,cpp}`,
+  `src/i18n/lessonwords.h`, `tests/editor_lessons_test.cpp`, `tests/game_editor_lessons_test.cpp`**):**
+  - *The data.* A lesson is `content` of kind `lesson`: `{id, title, intro, words: {<lang>: {title, intro}}, kind, targets,
+    route, drills, tasks, yard, vehicles, replaces, off}` – `kind` 'route' (on the road), 'exam' (on the road, the rule
+    monitor as strict as in the test), 'yard' (the basic tasks of class B – or the tasks of class CE on the map's own
+    yard – on a practice yard), 'place' (a test place: from its start into its goal box). A new lesson's id is "u-" and
+    ten letters; one of the game's own is changed by a record with `replaces` = its id (its id and – unless the patch
+    says other words – its translated title stay), not offered with `off`. Steps the game does not know, drills and
+    tasks of no kind are dropped when read; a lesson with nothing to do is none. A test place is `content` of kind
+    `yard`: `{id, name, x, z, rot, len, wid, edge, start: {u, w, yaw}, goal: [u0, u1, w0, w1], pieces: [{k, u, w, u1,
+    w1, yaw, h}]}` – in the frame of the map's own yard (`YardFrame`: u along it, quarter turns), 20–300 × 10–200 m,
+    the edge painted or kerbs, the pieces cones, painted lines, kerbs, parked cars and one ramp (the hill start's,
+    10 %), at most 200. Of one id the later holds, a `del` takes one away – as for routes; both are applied, a `del`
+    of nothing is orphaned; the bake leaves them in patches.
+  - *The game.* `lessonList()` (game/lessonextra.h) is what every reader of `LESSONS` asks now – the menus (stage,
+    carousel, the HUD's), the lesson log, `Game::begin`: the game's own (changed or not, without those switched off),
+    then the patches' new ones. A list made anew keeps the one before (a running lesson points into it).
+    `lessonTitle` / `lessonIntro` ask `lessonWordsHook` first: the player's language, else the author's. A lesson with
+    a set route has "route:<id>" as its first step: it begins at the route's first place (no place to choose), and
+    the step plans the way through the route's places from where the car is (`planPreset`) and leads it as a tour –
+    an **exam route** is a lesson of kind 'exam' with a route. A lesson on a test place (`yard`) has `Game::lessonYard`
+    (`LessonYard`: the place, its `YardFrame`, its `DrillLayout`): the basic tasks are laid on that frame in place of
+    the map's yard; a lesson of kind 'place' is the drill "place" with the test place's own layout
+    (`testPlaceLayout`, `DrillJudge(layout, …)`): the surface paved, the edge watched as a drill's lines or kerbs, the
+    parked cars not to be touched, the ramp raising the ground; done when the car stands wholly in the goal box with
+    the handbrake on; the cones mark the way (not hit, as on the CE yard). Its result is the drills' (stars, score,
+    "drill.place.name"); the lesson log keeps it under the lesson's id. Lessons of a yard kind are offered on a map
+    without a yard of its own when they name a test place that is there.
+  - *The editor.* "More" → "Lessons": New lesson (its sheet opens), the patches' lessons (Open, Try it, delete), the
+    test places (a tap opens one and looks at it) with "New test place here" (where the view looks, 60 × 24 m, a box
+    at its far end, a gate of two cones), the game's own lessons (Offered, Change – the sheet starts from the game's
+    lesson –, As in the game). A lesson's sheet: title, introduction, the kind (four switches), by kind the steps in
+    order (each taken out by a tap; "Add a step": the seven kinds) and the set route driven first (none or one of
+    those offered), the basic tasks / the CE tasks and where (the map's yard or a test place), the test place; the
+    vehicles it is for (none: as the game has it); translations (a language stepped through the game's 28, its
+    title and introduction); Try it – the editor is left and the lesson begins with the work in progress in force.
+    A test place's sheet: its name, length and width (±5 m), a quarter turn, to the middle of the view, kerbs at the
+    edge, the kit as switches – Cone, Parked car, Line, Kerb, Ramp (two taps: its ends), Start (faces the goal box),
+    Goal box, Take away (the nearest piece within 3 m) – armed, each tap on the picture is one step; "New lesson on
+    this test place"; delete. The outlines of the test places are drawn over the picture, the open one's goal box,
+    start and pieces too.
+  - *Not built:* pass conditions chosen from the rule monitor's fault kinds (the game's own rules judge every lesson);
+    a route drawn for the lesson alone (it names a set route – S7's – instead); the class CE tasks on a test place
+    (their layouts need the map's yard); cones that can be hit.
 - **New map.** "New empty map": a name, a size, flat or gently rolling ground (seed), ground cover – a map with no
   files at all: `map.json` with `"base": "empty"` and a patch that holds everything. Built with the same tools from
   nothing; shareable as map.json + patch; bakeable into a normal map folder. A new map of a *real* place still comes
@@ -2659,7 +2704,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **N5 Signals II** ✔ (5.6 "as built (2.4.0, N5)", with solid lines between the lanes; left: bus lanes – see there) | signal groups per turn: separate arrows, the heads to match | L | S4 | 2.5.0 → 2.4.0 |
 | **N6 Bake, stage 2 + export** ✔ (3.5 "As built (N6, 2.4.0)", with rails, stops and lines; docs/BAKE.md "Rails, stops and lines" – left: a region's entry in map-assets' `index.json`; the pipeline drawing `observed-facades` of added houses; a deleted track's ballast in the cover) | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 → 2.4.0 |
 | **N7 World-wide rules** ✔ (2.3.0, lane H) | the rules sheet, scopes, generators reading rules, preview – as built: 5.8 "World-wide rules". Tests: `patch_rules_test`, `editor_rules_test`, `game_editor_rules_test` (real map) | M | R1 | 2.3.0 |
-| **G1 Lessons** | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 |
+| **G1 Lessons** ✔ as built (2.5.0) – 5.8 "Lessons and test places as built (G1, 2.5.0)" | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 → 2.5.0 |
 | **G2 New map** | `"base": "empty"` maps, the new-map flow, sharing | M–L | N1, R5 | 3.0.0 |
 | **G3 Segmenter / combiner** | the overlap page, plans, `maptool segment/combine` | L | T1 | 3.0.0 |
 | **G4 Server workflow** ✔ (as built (2.5.0): 3.7 "As built (G4)") | review queue in the game's admin panel (look on the map, report, download, accept/reject with a note, part of the map, delete, merge the chosen into one file), the player's game reading the state and the note, the applied list naming the account, credits in "About"; `net/patchreview`, `ui/patchqueue`, tests `net_patches_test` (CI "Real server (patches)"), `game_review_test` (CI "Real map") | M | S5 | 2.5.0 |
@@ -2800,8 +2845,8 @@ everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** 
 | 63 | New line (public transport route) | 5.8 | N4 ✔ | 2.4.0 |
 | 64 | Remove stops from a line, with or without the stop's objects | 5.8 | N4 ✔ | 2.4.0 |
 | 65 | Preset routes / paths | 5.8 routes | S7 | 2.2.0 |
-| 66 | A lesson: new or edit (test map or a route in town) | 5.8 lessons | G1 | 3.0.0 |
-| 67 | A test place | 5.8 | G1 | 3.0.0 |
+| 66 | A lesson: new or edit (test map or a route in town) | 5.8 lessons | G1 ✔ | 2.5.0 |
+| 67 | A test place | 5.8 | G1 ✔ | 2.5.0 |
 | 68 | A new map | 5.8, 8.2 | G2 | 3.0.0 |
 | 69 | Maps' segmenter / combiner (overlapping regional maps) | 5.8, 8.2 | G3 | 3.0.0 |
 | 70 | Measuring, snapping, validation with one-tap fixes (asked of the design) | 4.8 | S6, R6 | 2.2.0 / 2.3.0 |

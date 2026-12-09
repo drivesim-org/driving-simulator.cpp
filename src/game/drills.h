@@ -206,6 +206,8 @@ class DrillJudge {
   int major = 0;
 
   explicit DrillJudge(const DrillId& id, const CarShape& shape = CAR_SHAPE, std::function<double()> rand = nullptr);
+  /** 2.5 (G1): a task of a layout of its own – a test place's (game/testplace.h, id "place": into its goal box) */
+  DrillJudge(const DrillLayout& layout, const CarShape& shape, std::function<double()> rand = nullptr);
 
   /** The car's corners now (front left, front right, rear right, rear left: x, z pairs). */
   std::array<double, 8> carCorners(const Pose& p) const;
