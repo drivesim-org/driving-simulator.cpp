@@ -74,6 +74,9 @@
 #include "ui/editor/rules.h"  // (lane H, N7)
 #include "ui/editor/ground.h"  // (lane B, R4)
 #include "ui/editor/assets.h"  // (lane G, B4)
+#include "ui/editor/surface.h"  // (2.6, lane t)
+#include "render/skinmat.h"  // (2.6, lane t)
+#include "engine/geometries.h"  // (2.6, lane t: the sky of an HDRI)
 #include "ui/editor/collision.h"
 #include "ui/editor/library.h"
 #include "ui/editor/pattern.h"
@@ -146,6 +149,9 @@ struct EditorMore {
   std::shared_ptr<ed::TerrainUi> terrain;
   /** (lane G, B4) the asset library: imported models and pictures, Poly Haven */
   std::shared_ptr<ed::AssetsUi> assets;
+  /** (2.6, lane t) a picture on any surface: the inspector's rows, the tool; the dome of an HDRI's sky */
+  std::shared_ptr<ed::SurfaceUi> surface;
+  std::shared_ptr<Mesh> skyDome;
   /** (2.4, lane t) rails, stops and lines */
   std::shared_ptr<ed::TransitUi> transit;
   std::shared_ptr<ed::BusLinesUi> buses;  // (2.5.0, lane z)
@@ -544,7 +550,55 @@ void Game::enterEditor(double x, double y, double z) {
       };
       ah.phone = [] { return plat::matchMedia("(pointer: coarse)"); };
       ah.openLink = [](const std::string& url) { plat::openTab(url); };
+      // --- 2.6 lane t --- (a picture onto a surface; an HDRI as the sky while editing; the detailed materials' default)
+      const std::weak_ptr<EditorMore> weakMore = more;
+      ah.putPicture = [weakMore](const std::string& asset) {
+        if (const std::shared_ptr<EditorMore> m = weakMore.lock(); m && m->surface) m->surface->put(asset);
+      };
+      ah.setSky = [this, weakMore](const ed::PolySky* sky) {
+        const std::shared_ptr<EditorMore> m = weakMore.lock();
+        if (!m || !app.sky.dome) return false;
+        if (m->skyDome) app.sky.dome->remove(m->skyDome);
+        m->skyDome = nullptr;
+        if (!sky) return true;
+        if (!sky->ok()) return false;
+        auto picture = std::make_shared<Texture>();
+        picture->data = sky->rgba;
+        picture->width = sky->w;
+        picture->height = sky->h;
+        picture->srgb = true;
+        picture->flipY = true;
+        picture->wrapS = Wrapping::Repeat;
+        picture->generateMipmaps = false;
+        picture->minFilter = Filter::Linear;
+        picture->needsUpdate();
+        // (a ball round the eye, inside the game's own dome and drawn right after it: seen from inside, never in anything's way)
+        auto dome = make<Mesh>(sphereGeometry(50, 48, 24), basic({.map = picture, .side = Side::Back, .depthWrite = false, .depthTest = false, .fog = false, .toneMapped = false}));
+        dome->frustumCulled = false;
+        dome->renderOrder = -999;
+        dome->name = "sky:hdri";
+        app.sky.dome->add(dome);
+        m->skyDome = dome;
+        return true;
+      };
+      skinmat::setPhone(plat::matchMedia("(pointer: coarse)"));
+      // --- lane t: end ---
       more->assets = std::make_shared<ed::AssetsUi>(std::move(ah));
+      // --- 2.6 lane t ---
+      {
+        ed::SurfaceHost sh;
+        sh.editor = editor.get();
+        sh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+        sh.redraw = [this] {
+          if (editorShell) editorShell->refresh();
+        };
+        sh.say = [this](const std::string& words) {
+          if (editorShell) editorShell->say(words);
+        };
+        sh.assets = more->assets.get();
+        more->surface = std::make_shared<ed::SurfaceUi>(std::move(sh));
+      }
+      // --- lane t: end ---
     }
     shell.more.push_back(ed::ShellMore{"asset", "ed.asset.title", [this] { editorShell->openPanel("assets"); }});
     shell.panels["assets"] = [more](const dom::El& into) { more->assets->panel(into); };
@@ -955,6 +1009,7 @@ void Game::enterEditor(double x, double y, double z) {
     // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
     shell.placeTap = [this, more](double px, double py, double pz) {
       if (more->assets->tapped(px, py, pz)) return true;  // (lane G, B4: a model put down where one taps)
+      if (more->surface->tapped(px, py, pz)) return true;  // (2.6, lane t: a picture onto what is tapped)
       // (lane F: a box or post being put down or moved takes the tap first; the Collision layer's lines before an area's.
       //  2.3.0: one chain – the merges of lanes B and C had put a return of their own above this, so it never ran)
       if (!more->coll->tool.empty()) return more->coll->tapped(px, py, pz);
@@ -973,6 +1028,7 @@ void Game::enterEditor(double x, double y, double z) {
       if (more->aerial) more->aerial->toolBar(into);
       more->coll->toolBar(into);  // (lane F)
       more->assets->toolBar(into);  // (lane G, B4)
+      more->surface->toolBar(into);  // (2.6, lane t)
       more->transit->toolBar(into);  // (2.4, lane t)
       more->buses->toolBar(into);  // (2.5.0, lane z)
       more->lessons->toolBar(into);  // (2.5, G1)
@@ -1009,6 +1065,7 @@ void Game::enterEditor(double x, double y, double z) {
       // (lane F: its collision; the cross-section of this road onto the others selected)
       more->coll->extra(into, thing);
       more->assets->extra(into, thing);  // (lane G, B4: its model, its size; a building's pictures)
+      more->surface->extra(into, thing);  // (2.6, lane t: a picture on its surfaces)
       more->patterns->roadExtra(into, thing);
       more->findings->inspector(into, thing);  // (lane D, R6: its findings and their fixes)
       more->transit->roadExtra(into, thing);  // (2.4, lane t: the track that runs in it)
@@ -1171,6 +1228,13 @@ void Game::leaveEditor(const std::string& saved) {
     if (more->data->drawing) more->data->cancelRoute();
     if (more->aerial) more->aerial->close();
     if (more->assets) more->assets->cancel();  // (lane G, B4)
+    if (more->surface) more->surface->cancel();  // (2.6, lane t)
+    // (2.6, lane t: an HDRI was the sky of the editing session only – the game's own sky again)
+    if (more->skyDome) {
+      if (app.sky.dome) app.sky.dome->remove(more->skyDome);
+      more->skyDome = nullptr;
+      if (more->assets) more->assets->skyName.clear();
+    }
     if (more->lessons && !more->lessons->tool.empty()) more->lessons->cancel();  // (2.5, G1)
   }
   if (editorNotes && editorNotes->measuring) editorNotes->endMeasure();

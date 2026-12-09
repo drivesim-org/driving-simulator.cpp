@@ -8,6 +8,7 @@
 #include "editor/tools/building.h"
 #include "editor/tools/object.h"
 #include "patch/assets.h"
+#include "render/skinmat.h"
 #include "ui/editor/icons.h"
 
 namespace fs::ed {
@@ -32,6 +33,13 @@ dom::El textInput(const std::string& value, const std::string& placeholder, std:
   input.onpointerdown([](dom::Event& e) { e.stopPropagation(); });
   input.on("input", [input, changed] { changed(input.value()); });
   return input;
+}
+
+/** a limit's value as the sheet says it: megabytes, pixels, a count */
+std::string limitText(const std::string& name, double v) {
+  if (name == "triangles") return jsNumberText(v);
+  if (name == "textureSide") return jsNumberText(v) + " px";
+  return sizeText(v);
 }
 
 /** the objects among things */
@@ -63,9 +71,9 @@ std::string AssetsUi::licenceLabel(const patch::Licence& l) const {
 
 void AssetsUi::tabs(const dom::El& into) {
   const dom::El row = el("div", "ed-choices ed-asset-tabs");
-  for (const char* k : {"mine", "patch", "polyhaven"}) {
+  for (const char* k : {"mine", "polyhaven", "patch", "limits"}) {
     const std::string key = k;
-    const dom::El b = iconButton(std::string("ed-choice") + (tab == key ? " on" : ""), key == "mine" ? "import" : key == "patch" ? "patches" : "asset", t("ed.asset.tab." + key), "", [this, key] {
+    const dom::El b = iconButton(std::string("ed-choice") + (tab == key ? " on" : ""), key == "mine" ? "import" : key == "patch" ? "patches" : key == "limits" ? "rules" : "asset", t(key == "limits" ? std::string("ed.t26.tab.limits") : "ed.asset.tab." + key), "", [this, key] {
       tab = key;
       again();
     });
@@ -80,8 +88,9 @@ void AssetsUi::panel(const dom::El& into) {
   // (what a card's button does now)
   if (!mode.empty()) {
     const dom::El row = el("div", "ed-row ed-asset-mode");
-    row.append(el("p", "ed-muted", t("ed.asset.mode." + mode)));
+    row.append(el("p", "ed-muted", t(mode == "pick" ? std::string("ed.t26.mode.pick") : "ed.asset.mode." + mode)));
     const dom::El off = iconButton("ed-step", "close", "", t("ed.cancel"), [this] {
+      picked = nullptr;
       mode.clear();
       again();
     });
@@ -89,11 +98,106 @@ void AssetsUi::panel(const dom::El& into) {
     row.append(off);
     into.append(row);
   }
+  // (2.6, lane t: a link pasted from polyhaven.com – above everything, whatever the tab)
+  linkRow(into);
   tabs(into);
   if (tab == "patch") patchPanel(into);
   else if (tab == "polyhaven") polyPanel(into);
+  else if (tab == "limits") limitsPanel(into);
   else minePanel(into);
 }
+
+// --- 2.6 lane t: the link field, the limits ---
+
+void AssetsUi::linkRow(const dom::El& into) {
+  const dom::El row = el("div", "ed-row ed-t26-link");
+  row.dataset("key", "link");
+  const dom::El input = textInput(link, t("ed.t26.link.hint"), [this](const std::string& v) {
+    link = v;
+    // (pasted: a link is opened at once – no second tap, no keyboard)
+    if (!busy && parseLink(v).ok()) openLink(v).detach();
+  });
+  input.setAttribute("maxlength", "2000");
+  input.setAttribute("inputmode", "url");
+  const dom::El go = iconButton("ed-step", "goto", "", t("ed.t26.link.open"), [this] { openLink(link).detach(); });
+  go.dataset("act", "link-go");
+  go.disabled(busy);
+  row.append(input, go);
+  into.append(row);
+  if (tab != "polyhaven" && !status.empty()) into.append(el("p", "ed-muted ed-t26-status", status));
+}
+
+void AssetsUi::limitsPanel(const dom::El& into) {
+  const patch::ImportLimits lim = patch::importLimits(phone());
+  into.append(el("h4", "", t("ed.t26.lim.title")));
+  into.append(el("p", "ed-muted", t("ed.t26.lim.about")));
+  const dom::El presets = el("div", "ed-choices ed-t26-presets");
+  for (const std::string& name : patch::limitPresets()) {
+    const dom::El b = iconButton(std::string("ed-choice") + (lim.preset == name ? " on" : ""), "", t("ed.t26.lim.preset." + name), "", [this, name] {
+      patch::setImportLimits(patch::limitsPreset(name));
+      again();
+    });
+    b.dataset("act", "lim-" + name);
+    presets.append(b);
+  }
+  into.append(presets);
+  for (const std::string& name : patch::limitNames()) {
+    const double v = patch::limitValue(lim, name);
+    const dom::El row = el("div", "ed-row");
+    row.dataset("key", name);
+    const dom::El ctl = el("div", "ed-ctl");
+    const auto by = [this, name](bool up) {
+      patch::ImportLimits l = patch::importLimits(phone());
+      patch::setLimitValue(l, name, patch::limitStep(name, patch::limitValue(l, name), up));
+      patch::setImportLimits(l);
+      again();
+    };
+    const dom::El less = iconButton("ed-step", "", "−", t("ed.t26.lim.less"), [by] { by(false); });
+    less.dataset("act", "lim-less");
+    less.dataset("key", name);
+    const dom::El more = iconButton("ed-step", "", "+", t("ed.t26.lim.more"), [by] { by(true); });
+    more.dataset("act", "lim-more");
+    more.dataset("key", name);
+    ctl.append(less, el("output", "", v > 0 ? limitText(name, v) : t("ed.t26.lim.none")), more);
+    row.append(el("label", "", t("ed.t26.lim." + name)), ctl);
+    into.append(row);
+  }
+  // (the server's limit for a patch that is uploaded is not the player's: said, with the way round it)
+  into.append(el("p", "ed-muted", t("ed.t26.lim.server", {{"size", sizeText(static_cast<double>(patch::PATCH_BYTES_MAX))}})));
+  if (lim.preset == "none" || lim.preset == "large" || lim.preset == "custom") into.append(el("p", "ed-warn", t("ed.t26.lim.memory", {{"size", sizeText(patch::memoryBudget(phone()))}})));
+  if (patch::ownImportLimits()) {
+    const dom::El reset = iconButton("ed-wide", "back", t("ed.t26.lim.reset"), "", [this] {
+      patch::resetImportLimits();
+      again();
+    });
+    reset.dataset("act", "lim-reset");
+    into.append(reset);
+  }
+  // the detailed materials
+  into.append(el("h4", "", t("ed.t26.detail.title")));
+  const bool on = skinmat::detailed();
+  const dom::El detail = iconButton(std::string("ed-wide") + (on ? " on" : ""), on ? "tickOn" : "tickOff", t("ed.t26.detail.toggle"), "", [this, on] {
+    skinmat::setDetailed(!on);
+    again();
+  });
+  detail.dataset("act", "detail");
+  into.append(detail);
+  into.append(el("p", "ed-muted", t(phone() ? "ed.t26.detail.aboutPhone" : "ed.t26.detail.about")));
+  // the session's sky
+  if (!skyName.empty()) {
+    into.append(el("h4", "", t("ed.t26.sky.title")));
+    into.append(el("p", "ed-muted", t("ed.t26.sky.now", {{"name", skyName}})));
+    const dom::El off = iconButton("ed-wide", "back", t("ed.t26.sky.off"), "", [this] {
+      if (host.setSky) host.setSky(nullptr);
+      skyName.clear();
+      again();
+    });
+    off.dataset("act", "skyOff");
+    into.append(off);
+  }
+}
+
+// --- lane t: end ---
 
 void AssetsUi::licenceRows(const dom::El& into, patch::Licence& l, const std::function<void()>& changed) {
   // the kinds, as big buttons; "own work" is CC0 by its author
@@ -175,6 +279,34 @@ void AssetsUi::sheet(const dom::El& into) {
   for (const std::string& n : im.notes)
     if (n == "smaller" || n == "large" || n == "small" || n == "animations" || n == "skins") box.append(el("p", "ed-muted", t("ed.asset.note." + n)));
   if (!im.ok()) box.append(el("p", "ed-warn", t(im.why)));
+  // --- 2.6 lane t: what it costs in the picture's memory; over a limit or over the device's memory: made smaller, or the limit raised – not just refused ---
+  {
+    double memory = importMemory(im);
+    for (const Imported& m : pendingMaps) memory += importMemory(m);
+    const bool heavy = memory > patch::memoryBudget(phone()) / 4;
+    box.append(el("p", heavy ? "ed-warn ed-t26-memory" : "ed-muted ed-t26-memory", t(heavy ? "ed.t26.memory.heavy" : "ed.t26.memory", {{"size", sizeText(memory)}})));
+    if (!pendingMaps.empty()) box.append(el("p", "ed-muted", t("ed.t26.maps.with")));
+    const bool over = im.why == "ed.asset.why.big" || im.why == "ed.asset.why.triangles";
+    if (over || heavy) {
+      const dom::El acts = el("div", "ed-choices");
+      if (importSide(im) > 256 && im.why != "ed.asset.why.triangles") {
+        const dom::El reduce = iconButton("ed-choice", "sink", t("ed.t26.reduce", {{"side", static_cast<double>(std::max(256, importSide(im) / 2))}}), "", [this] { reducePending().detach(); });
+        reduce.dataset("act", "reduce");
+        reduce.disabled(busy);
+        acts.append(reduce);
+      }
+      if (over) {
+        const dom::El limits = iconButton("ed-choice", "rules", t("ed.t26.lim.change"), "", [this] {
+          tab = "limits";
+          again();
+        });
+        limits.dataset("act", "limits");
+        acts.append(limits);
+      }
+      box.append(acts);
+    }
+  }
+  // --- lane t: end ---
   box.append(el("h4", "", t("ed.asset.licence")));
   licenceRows(box, im.meta.licence, [this] { again(); });
   const dom::El row = el("div", "ed-row");
@@ -186,6 +318,8 @@ void AssetsUi::sheet(const dom::El& into) {
   keep.disabled(!im.ok() || im.meta.licence.spdx.empty());
   const dom::El no = iconButton("ed-step", "close", "", t("ed.cancel"), [this] {
     pending.reset();
+    pendingMaps.clear();
+    afterKeep.clear();
     again();
   });
   no.dataset("act", "importCancel");
@@ -225,6 +359,21 @@ dom::El AssetsUi::card(const patch::AssetMeta& m) {
       acts.append(rep);
     }
   } else {
+    // --- 2.6 lane t: a picture for whoever asked; a picture onto any surface ---
+    if (mode == "pick") {
+      const dom::El take = iconButton("ed-choice on", "tickOn", t("ed.t26.pick.this"), "", [this, id] { use(id); });
+      take.dataset("act", "pickThis");
+      acts.append(take);
+    } else {
+      const dom::El onto = iconButton("ed-choice", "brush", t("ed.t26.surf.put"), "", [this, id] {
+        if (host.openPanel) host.openPanel("");
+        if (host.putPicture) host.putPicture(id);
+        again();
+      });
+      onto.dataset("act", "surface");
+      acts.append(onto);
+    }
+    // --- lane t: end ---
     const bool building = ed.selected && ed.selected->kind == "building";
     for (const char* where : {"walls", "roof"}) {
       const std::string w = where;
@@ -279,7 +428,18 @@ void AssetsUi::minePanel(const dom::El& into) {
   imp.dataset("act", "import");
   imp.disabled(busy);
   into.append(imp);
-  into.append(el("p", "ed-muted", t(phone() ? "ed.asset.limitsPhone" : "ed.asset.limitsDesktop")));
+  // (2.6, lane t: the limits are the player's – said as they are now, with the way to them)
+  {
+    const patch::ImportLimits lim = patch::importLimits(phone());
+    const auto text = [&](const char* name) { return patch::limitValue(lim, name) > 0 ? limitText(name, patch::limitValue(lim, name)) : t("ed.t26.lim.none"); };
+    into.append(el("p", "ed-muted ed-t26-limits", t("ed.t26.lim.now", {{"bytes", text("modelBytes")}, {"tris", text("triangles")}, {"side", text("textureSide")}})));
+    const dom::El change = iconButton("ed-choice ed-small", "rules", t("ed.t26.lim.change"), "", [this] {
+      tab = "limits";
+      again();
+    });
+    change.dataset("act", "limits");
+    into.append(change);
+  }
   const std::vector<patch::AssetMeta> mine = patch::Assets::get().mine();
   if (mine.empty()) into.append(el("p", "ed-muted", t("ed.asset.none")));
   const dom::El list = el("div", "ed-cards");
@@ -319,8 +479,11 @@ void AssetsUi::patchPanel(const dom::El& into) {
     list.append(row);
   }
   into.append(list);
-  const char* key = bytes >= patch::PATCH_BYTES_MAX ? "ed.asset.patch.tooBig" : bytes >= patch::PATCH_BYTES_WARN ? "ed.asset.patch.big" : "ed.asset.patch.size";
-  into.append(el("p", bytes >= patch::PATCH_BYTES_WARN ? "ed-warn" : "ed-muted", t(key, {{"size", sizeText(static_cast<double>(bytes))}})));
+  // (2.6, lane t: the word of warning begins where the player's limits say; the server's limit is the server's)
+  const bool warn = patch::ImportLimits::over(static_cast<double>(bytes), patch::importLimits(phone()).patchBytes - 1);
+  const char* key = bytes >= patch::PATCH_BYTES_MAX ? "ed.asset.patch.tooBig" : warn ? "ed.asset.patch.big" : "ed.asset.patch.size";
+  into.append(el("p", warn || bytes >= patch::PATCH_BYTES_MAX ? "ed-warn" : "ed-muted", t(key, {{"size", sizeText(static_cast<double>(bytes))}})));
+  if (bytes >= patch::PATCH_BYTES_MAX) into.append(el("p", "ed-muted", t("ed.t26.lim.server", {{"size", sizeText(static_cast<double>(patch::PATCH_BYTES_MAX))}})));
 }
 
 void AssetsUi::polyPanel(const dom::El& into) {
@@ -330,9 +493,25 @@ void AssetsUi::polyPanel(const dom::El& into) {
   const dom::El kinds = el("div", "ed-choices");
   for (const char* k : {"models", "textures"}) {
     const std::string key = k;
-    const dom::El b = iconButton(std::string("ed-choice") + (polyType == key ? " on" : ""), key == "models" ? "kindModel" : "kindBuilding", t("ed.ph." + key), "", [this, key] {
+    const dom::El b = iconButton(std::string("ed-choice") + (polyType == key && polyView == "browse" ? " on" : ""), key == "models" ? "kindModel" : "kindBuilding", t("ed.ph." + key), "", [this, key] {
       polyType = key;
+      polyView = "browse";
+      polyCategory.clear();
+      polyPageNo = 0;
+      polyTotal = 0;
       hits.clear();
+      status.clear();
+      again();
+      loadCategories().detach();
+    });
+    b.dataset("act", "ph-" + key);
+    kinds.append(b);
+  }
+  // --- 2.6 lane t: favourites, what this map uses ---
+  for (const char* k : {"favs", "used"}) {
+    const std::string key = k;
+    const dom::El b = iconButton(std::string("ed-choice") + (polyView == key ? " on" : ""), key == "favs" ? "tickOn" : "map", t("ed.t26.ph." + key), "", [this, key] {
+      polyView = key;
       status.clear();
       again();
     });
@@ -340,43 +519,173 @@ void AssetsUi::polyPanel(const dom::El& into) {
     kinds.append(b);
   }
   into.append(kinds);
-  const dom::El row = el("div", "ed-row ed-ph-search");
-  row.append(textInput(query, t("ed.ph.search"), [this](const std::string& v) { query = v; }));
-  const dom::El go = iconButton("ed-step", "goto", "", t("ed.ph.find"), [this] { search().detach(); });
-  go.dataset("act", "ph-find");
-  row.append(go);
-  into.append(row);
-  // words to tap (no keyboard needed)
-  const dom::El words = el("div", "ed-choices ed-ph-words");
-  for (const char* w : polyType == "models" ? std::vector<const char*>{"bench", "bin", "barrel", "fence", "planter", "bollard", "crate", "street"} : std::vector<const char*>{"brick", "plaster", "concrete", "wood", "stone", "roof", "tiles", "metal"}) {
-    const std::string word = w;
-    const dom::El b = iconButton("ed-choice ed-small", "", word, "", [this, word] {
-      query = word;
-      search().detach();
-    });
-    b.dataset("act", "ph-word");
-    words.append(b);
-  }
-  into.append(words);
   if (!status.empty()) into.append(el("p", "ed-muted", status));
   if (pending) sheet(into);
   const dom::El grid = el("div", "ed-asset-grid");
-  for (const PolyHit& h : hits) {
-    const std::string slug = h.slug;
+  /** a card of one of their assets: a tap imports it; its star keeps it among the favourites */
+  const auto hitCard = [&](const std::string& type, const std::string& slug, const std::string& name, const std::string& thumb) {
+    const dom::El cell = el("div", "ed-t26-hit");
     const dom::El b = el("button", "ed-btn ed-asset-hit");
     b.type("button");
     b.dataset("act", "ph-import");
     b.dataset("slug", slug);
     const dom::El img = el("img", "ed-asset-thumb");
-    img.src(h.thumb);
+    img.src(thumb);
     img.setAttribute("alt", "");
     img.setAttribute("loading", "lazy");
-    b.append(img, el("span", "", h.name));
+    b.append(img, el("span", "", name));
     b.disabled(busy);
-    b.onclick([this, slug] { importPoly(slug).detach(); });
-    grid.append(b);
+    b.onclick([this, slug, type] {
+      polyType = type;
+      importPoly(slug).detach();
+    });
+    const bool fav = polyFavourite(type, slug);
+    const dom::El star = iconButton(std::string("ed-step ed-t26-fav") + (fav ? " on" : ""), fav ? "tickOn" : "tickOff", "", t(fav ? "ed.t26.ph.unfav" : "ed.t26.ph.fav"), [this, type, slug, fav] {
+      setPolyFavourite(type, slug, !fav);
+      again();
+    });
+    star.dataset("act", "ph-fav");
+    star.dataset("slug", slug);
+    cell.append(b, star);
+    grid.append(cell);
+  };
+  if (polyView == "favs") {
+    const std::vector<std::string> favs = polyFavourites();
+    if (favs.empty()) into.append(el("p", "ed-muted", t("ed.t26.ph.noFavs")));
+    for (const std::string& f : favs) {
+      const size_t bar = f.find('/');
+      const std::string slug = f.substr(bar + 1);
+      hitCard(f.substr(0, bar), slug, polyName(slug), "https://cdn.polyhaven.com/asset_img/thumbs/" + slug + ".png?width=128&height=128");
+    }
+    into.append(grid);
+  } else if (polyView == "used") {
+    // what the work in progress uses of theirs: the library's cards (with what can be done with each)
+    const std::vector<std::string> used = sessionAssets(*host.editor);
+    const dom::El list = el("div", "ed-cards");
+    size_t n = 0;
+    for (const std::string& id : used) {
+      const patch::AssetMeta* m = patch::Assets::get().meta(id);
+      if (!m || m->from.rfind("polyhaven:", 0) != 0 || !m->role.empty()) continue;
+      list.append(card(*m));
+      n++;
+    }
+    if (n == 0) into.append(el("p", "ed-muted", t("ed.t26.ph.noneUsed")));
+    into.append(list);
+  } else {
+    const dom::El row = el("div", "ed-row ed-ph-search");
+    row.append(textInput(query, t("ed.ph.search"), [this](const std::string& v) { query = v; }));
+    const dom::El go = iconButton("ed-step", "goto", "", t("ed.ph.find"), [this] {
+      polyPageNo = 0;
+      search().detach();
+    });
+    go.dataset("act", "ph-find");
+    row.append(go);
+    into.append(row);
+    // words to tap (no keyboard needed)
+    const dom::El words = el("div", "ed-choices ed-ph-words");
+    for (const char* w : polyType == "models" ? std::vector<const char*>{"bench", "bin", "barrel", "fence", "planter", "bollard", "crate", "street", "window", "door"} : std::vector<const char*>{"asphalt", "brick", "plaster", "concrete", "wood", "stone", "roof", "tiles", "metal", "paving"}) {
+      const std::string word = w;
+      const dom::El b = iconButton("ed-choice ed-small", "", word, "", [this, word] {
+        query = word;
+        polyPageNo = 0;
+        search().detach();
+      });
+      b.dataset("act", "ph-word");
+      words.append(b);
+    }
+    into.append(words);
+    // --- 2.6 lane t: categories, order, resolution, pages, everything at once ---
+    if (polyCatsOf == polyType && !polyCats.empty()) {
+      const dom::El cats = el("div", "ed-choices ed-t26-cats");
+      const dom::El all = iconButton(std::string("ed-choice ed-small") + (polyCategory.empty() ? " on" : ""), "", t("ed.t26.ph.allCats"), "", [this] {
+        polyCategory.clear();
+        polyPageNo = 0;
+        browse().detach();
+      });
+      all.dataset("act", "ph-cat");
+      all.dataset("cat", "");
+      cats.append(all);
+      for (size_t i = 0; i < polyCats.size() && i < 14; i++) {
+        const std::string cat = polyCats[i].first;
+        const dom::El b = iconButton(std::string("ed-choice ed-small") + (polyCategory == cat ? " on" : ""), "", cat + " · " + std::to_string(polyCats[i].second), "", [this, cat] {
+          polyCategory = cat;
+          polyPageNo = 0;
+          browse().detach();
+        });
+        b.dataset("act", "ph-cat");
+        b.dataset("cat", cat);
+        cats.append(b);
+      }
+      into.append(cats);
+    } else {
+      const dom::El cats = iconButton("ed-choice ed-small", "list", t("ed.t26.ph.cats"), "", [this] { loadCategories().detach(); });
+      cats.dataset("act", "ph-cats");
+      cats.disabled(busy);
+      into.append(cats);
+    }
+    const dom::El sorts = el("div", "ed-row ed-t26-sorts");
+    sorts.dataset("key", "sort");
+    const dom::El sortSet = el("div", "ed-choices");
+    for (const char* k : {"popular", "new", "name"}) {
+      const std::string key = k;
+      const dom::El b = iconButton(std::string("ed-choice ed-small") + (polySort == key ? " on" : ""), "", t("ed.t26.ph.sort." + key), "", [this, key] {
+        polySort = key;
+        polyPageNo = 0;
+        browse().detach();
+      });
+      b.dataset("act", "ph-sort-" + key);
+      sortSet.append(b);
+    }
+    sorts.append(el("label", "", t("ed.t26.ph.sort")), sortSet);
+    into.append(sorts);
+    const dom::El res = el("div", "ed-row ed-t26-res");
+    res.dataset("key", "res");
+    const dom::El resSet = el("div", "ed-choices");
+    const std::string resNow = polyRes.empty() ? (phone() ? "1k" : "2k") : polyRes;
+    for (const char* k : {"1k", "2k", "4k"}) {
+      const std::string key = k;
+      const dom::El b = iconButton(std::string("ed-choice ed-small") + (resNow == key ? " on" : ""), "", key, "", [this, key] {
+        polyRes = key;
+        again();
+      });
+      b.dataset("act", "ph-res-" + key);
+      resSet.append(b);
+    }
+    res.append(el("label", "", t("ed.t26.ph.res")), resSet);
+    into.append(res);
+    {
+      // (a resolution the limits would make smaller again: said, with the way to the limits)
+      const double side = patch::importLimits(phone()).textureSide;
+      const double want = resNow == "4k" ? 4096 : resNow == "2k" ? 2048 : 1024;
+      if (polyType == "textures" && side > 0 && want > side) into.append(el("p", "ed-muted ed-t26-resnote", t("ed.t26.ph.resLimit", {{"side", side}})));
+    }
+    for (const PolyHit& h : hits) hitCard(polyType, h.slug, h.name, h.thumb);
+    into.append(grid);
+    if (!hits.empty()) {
+      const size_t per = phone() ? 12 : 24;
+      const dom::El pages = el("div", "ed-row ed-t26-pages");
+      const dom::El prev = iconButton("ed-step", "left", "", t("ed.t26.ph.prev"), [this] {
+        if (polyPageNo > 0) polyPageNo--;
+        browse().detach();
+      });
+      prev.dataset("act", "ph-prev");
+      prev.disabled(busy || polyPageNo == 0);
+      const dom::El next = iconButton("ed-step", "right", "", t("ed.t26.ph.next"), [this] {
+        polyPageNo++;
+        browse().detach();
+      });
+      next.dataset("act", "ph-next");
+      next.disabled(busy || (polyPageNo + 1) * per >= polyTotal);
+      const size_t pagesN = std::max<size_t>(1, (polyTotal + per - 1) / per);
+      pages.append(prev, el("output", "", t("ed.t26.ph.page", {{"page", static_cast<double>(polyPageNo + 1)}, {"pages", static_cast<double>(pagesN)}})), next);
+      into.append(pages);
+      const dom::El allOf = iconButton("ed-wide", "download", t("ed.t26.ph.importAll", {{"n", static_cast<double>(hits.size())}}), "", [this] { importAll().detach(); });
+      allOf.dataset("act", "ph-all");
+      allOf.disabled(busy);
+      into.append(allOf);
+    }
+    // --- lane t: end ---
   }
-  into.append(grid);
   // always: their site, and a file downloaded there imported as any file
   const dom::El link = iconButton("ed-wide", "goto", t("ed.ph.open"), "", [this] {
     if (host.openLink) host.openLink(polyLibrary(polyType));
@@ -417,6 +726,13 @@ Task<void> AssetsUi::readFile(std::string name, Bytes bytes) {
 std::string AssetsUi::keepPending() {
   if (!pending || !pending->ok() || pending->meta.licence.spdx.empty()) return "";
   std::string why;
+  // (2.6, lane t: the maps that belong to a picture are kept first – assets of their own, named by the picture)
+  for (Imported& m : pendingMaps) {
+    if (!m.ok() || m.bytes.empty() || pending->meta.kind != "texture") continue;
+    m.meta.licence = pending->meta.licence;
+    const std::optional<patch::AssetMeta> map = patch::Assets::get().keep(m.meta, m.bytes, phone());
+    if (map) (m.meta.role == "nor" ? pending->meta.nor : pending->meta.arm) = map->id;
+  }
   const std::optional<patch::AssetMeta> kept = patch::Assets::get().keep(pending->meta, pending->bytes, phone(), &why);
   if (!kept) {
     pending->why = why;
@@ -424,10 +740,197 @@ std::string AssetsUi::keepPending() {
   }
   lastKept = kept->id;
   pending.reset();
+  pendingMaps.clear();
   if (host.say) host.say(t("ed.asset.kept", {{"name", kept->name}}));
   makeThumb(kept->id).detach();
+  afterKept(kept->id);
   return kept->id;
 }
+
+// --- 2.6 lane t ---
+
+void AssetsUi::afterKept(const std::string& id) {
+  const patch::AssetMeta* m = patch::Assets::get().meta(id);
+  if (!m) return;
+  // a picture somebody waits for (the Surface row): theirs
+  if (mode == "pick" && m->kind == "texture") {
+    afterKeep.clear();
+    use(id);
+    return;
+  }
+  if (afterKeep != "use") return;
+  afterKeep.clear();
+  if (m->kind == "model") {
+    // (a link's model: armed for placing at once – the next tap on the ground puts it down)
+    mode.clear();
+    use(id);
+  } else if (host.putPicture) {
+    if (host.openPanel) host.openPanel("");
+    host.putPicture(id);
+  }
+}
+
+void AssetsUi::pick(std::function<void(const std::string& asset)> then) {
+  picked = std::move(then);
+  mode = "pick";
+  if (tab != "polyhaven") tab = "mine";
+  if (tab == "polyhaven") polyType = "textures";
+  if (host.openPanel) host.openPanel("assets");
+  again();
+}
+
+Task<void> AssetsUi::openLink(std::string text) {
+  const std::weak_ptr<bool> alive = alive_;
+  const PolyLink l = parseLink(text);
+  if (!l.ok()) {
+    status = t(text.find("polyhaven.com") != std::string::npos ? "ed.t26.link.notAsset" : "ed.t26.link.unknown");
+    again();
+    co_return;
+  }
+  busy = true;
+  status = t("ed.t26.link.opening");
+  again();
+  if (l.kind == "file") {
+    Imported im = co_await linkImport(l.url, phone());
+    if (alive.expired()) co_return;
+    busy = false;
+    status.clear();
+    link.clear();
+    pendingMaps.clear();
+    pending = std::move(im);
+    afterKeep = "use";
+    tab = "mine";
+    again();
+    co_return;
+  }
+  const PolyInfo info = co_await polyInfo(l.slug);
+  if (alive.expired()) co_return;
+  if (!info.ok()) {
+    busy = false;
+    status = t(info.why);
+    again();
+    co_return;
+  }
+  if (info.type == "hdris") {
+    // an HDRI: the sky of this editing session (nothing of the map)
+    status = t("ed.ph.downloading", {{"name", info.name}});
+    again();
+    const PolySky sky = co_await polySky(l.slug);
+    if (alive.expired()) co_return;
+    busy = false;
+    link.clear();
+    if (!sky.ok()) status = t(sky.why);
+    else if (host.setSky && host.setSky(&sky)) {
+      skyName = sky.name;
+      status = t("ed.t26.sky.set", {{"name", sky.name}});
+    } else status = t("ed.t26.sky.cannot");
+    again();
+    co_return;
+  }
+  polyType = info.type;
+  polyView = "browse";
+  tab = "polyhaven";
+  link.clear();
+  afterKeep = "use";
+  co_await importPoly(l.slug);
+}
+
+Task<void> AssetsUi::loadCategories() {
+  const std::weak_ptr<bool> alive = alive_;
+  const std::string type = polyType;
+  std::vector<std::pair<std::string, int>> cats = co_await polyCategories(type);
+  if (alive.expired()) co_return;
+  polyCats = std::move(cats);
+  polyCatsOf = type;
+  again();
+}
+
+Task<void> AssetsUi::browse() {
+  const std::weak_ptr<bool> alive = alive_;
+  busy = true;
+  status = t("ed.ph.searching");
+  again();
+  PolyQuery q;
+  q.type = polyType;
+  q.category = polyCategory;
+  q.words = query;
+  q.sort = polySort;
+  q.page = polyPageNo;
+  q.per = phone() ? 12 : 24;
+  PolyPage page = co_await polyBrowse(q);
+  if (alive.expired()) co_return;
+  busy = false;
+  hits = std::move(page.hits);
+  polyTotal = page.total;
+  status = hits.empty() ? t(page.why.empty() ? "ed.ph.none" : page.why) : "";
+  again();
+}
+
+Task<void> AssetsUi::importAll() {
+  const std::weak_ptr<bool> alive = alive_;
+  const std::vector<PolyHit> all = hits;
+  const std::string type = polyType;
+  busy = true;
+  size_t kept = 0, left = 0;
+  // (everything the search shows, each kept with Poly Haven's licence – CC0 –; no more than a quarter of what the
+  // device can spend on imported assets in one go, and nothing a limit refuses)
+  double spent = 0;
+  const double budget = patch::memoryBudget(phone()) / 4;
+  for (size_t i = 0; i < all.size(); i++) {
+    status = t("ed.t26.ph.bulk", {{"i", static_cast<double>(i + 1)}, {"n", static_cast<double>(all.size())}, {"name", all[i].name}});
+    again();
+    PolyOptions how;
+    how.phone = phone();
+    how.res = polyRes;
+    how.maps = skinmat::detailedChosen() ? skinmat::detailed() : !phone();
+    PolySet set = co_await polyImportSet(all[i].slug, type, how);
+    if (alive.expired()) co_return;
+    double memory = importMemory(set.main);
+    for (const Imported& m : set.maps) memory += importMemory(m);
+    if (!set.main.ok() || spent + memory > budget) {
+      left++;
+      continue;
+    }
+    for (Imported& m : set.maps) {
+      if (!m.ok() || m.bytes.empty()) continue;
+      const std::optional<patch::AssetMeta> map = patch::Assets::get().keep(m.meta, m.bytes, phone());
+      if (map) (m.meta.role == "nor" ? set.main.meta.nor : set.main.meta.arm) = map->id;
+    }
+    const std::optional<patch::AssetMeta> done = patch::Assets::get().keep(set.main.meta, set.main.bytes, phone());
+    if (!done) {
+      left++;
+      continue;
+    }
+    spent += memory;
+    kept++;
+    lastKept = done->id;
+    makeThumb(done->id).detach();
+  }
+  busy = false;
+  status = t(left > 0 ? "ed.t26.ph.bulkLeft" : "ed.t26.ph.bulkDone", {{"n", static_cast<double>(kept)}, {"left", static_cast<double>(left)}});
+  again();
+}
+
+Task<void> AssetsUi::reducePending() {
+  const std::weak_ptr<bool> alive = alive_;
+  if (!pending) co_return;
+  busy = true;
+  again();
+  Imported im = *pending;
+  const int side = std::max(256, importSide(im) / 2);
+  Imported smaller = co_await reduceImport(std::move(im), phone(), side);
+  std::vector<Imported> maps;
+  for (const Imported& m : pendingMaps) maps.push_back(co_await reduceImport(m, phone(), side));
+  if (alive.expired()) co_return;
+  busy = false;
+  if (pending) {
+    pending = std::move(smaller);
+    pendingMaps = std::move(maps);
+  }
+  again();
+}
+
+// --- lane t: end ---
 
 Task<void> AssetsUi::makeThumb(std::string id) {
   const std::weak_ptr<bool> alive = alive_;
@@ -445,11 +948,19 @@ Task<void> AssetsUi::search() {
   busy = true;
   status = t("ed.ph.searching");
   again();
+  // (2.6, lane t: in a category, or in another order than their own: the library's list, looked through here)
+  if (!polyCategory.empty() || polySort != "popular") {
+    busy = false;
+    co_await browse();
+    co_return;
+  }
   std::string why;
   std::vector<PolyHit> found = co_await polySearch(query, polyType, phone() ? 12 : 24, &why);
   if (alive.expired()) co_return;
   busy = false;
   hits = std::move(found);
+  polyTotal = hits.size();
+  polyPageNo = 0;
   status = hits.empty() ? t(why.empty() ? "ed.ph.none" : why) : "";
   again();
 }
@@ -459,14 +970,20 @@ Task<void> AssetsUi::importPoly(std::string slug) {
   busy = true;
   status = t("ed.ph.downloading", {{"name", polyName(slug)}});
   again();
-  Imported im = co_await polyImport(slug, polyType, phone(), [this, alive, slug](double got, double total) {
+  // (2.6, lane t: at the resolution chosen; with the normal and ARM maps where the detailed materials are drawn)
+  PolyOptions how;
+  how.phone = phone();
+  how.res = polyRes;
+  how.maps = skinmat::detailedChosen() ? skinmat::detailed() : !phone();
+  PolySet set = co_await polyImportSet(slug, polyType, how, [this, alive, slug](double got, double total) {
     if (alive.expired()) return;
     status = t("ed.ph.downloading", {{"name", polyName(slug)}}) + (total > 0 ? " " + jsNumberText(std::round(std::min(1.0, got / total) * 100)) + " %" : "");
   });
   if (alive.expired()) co_return;
   busy = false;
   status.clear();
-  pending = std::move(im);
+  pending = std::move(set.main);
+  pendingMaps = std::move(set.maps);
   again();
 }
 
@@ -475,6 +992,16 @@ bool AssetsUi::use(const std::string& id) {
   const patch::AssetMeta* m = patch::Assets::get().meta(id);
   if (!m) return false;
   bool done = false;
+  if (m->kind == "texture" && mode == "pick") {
+    // (2.6, lane t: the picture somebody asked for – theirs to put where they asked)
+    const std::function<void(const std::string&)> then = std::move(picked);
+    picked = nullptr;
+    mode.clear();
+    if (host.openPanel) host.openPanel("");
+    if (then) then(id);
+    again();
+    return true;
+  }
   if (m->kind == "texture") {
     if (mode != "walls" && mode != "roof") return false;
     done = setBuildingPicture(ed, mode == "roof", id);

@@ -136,6 +136,57 @@ ObjectPtr AssetModels::instance(const std::string& id) {
   return g;
 }
 
+// --- 2.6 lane t: pictures in place of a model's materials ---
+ObjectPtr AssetModels::instance(const std::string& id, const Json* tex) {
+  ObjectPtr g = instance(id);
+  if (!tex || !tex->isObject() || tex->object.empty()) return g;
+  if (ready(id)) retex(*g, *tex);
+  else {
+    // (its model comes later: the pictures are put on then – `came`)
+    if (waitingTex_.size() > 256)
+      for (auto it = waitingTex_.begin(); it != waitingTex_.end();) {
+        bool alive = false;
+        for (const auto& [wid, list] : waiting_)
+          for (const auto& w : list) alive = alive || w.lock().get() == it->first;
+        it = alive ? std::next(it) : waitingTex_.erase(it);
+      }
+    waitingTex_[g.get()] = *tex;
+  }
+  return g;
+}
+
+void AssetModels::retex(Object3D& into, const Json& tex) {
+  for (const ObjectPtr& c : into.children) {
+    if (c->type != ObjectType::Mesh) continue;
+    Mesh& mesh = static_cast<Mesh&>(*c);
+    if (!mesh.material) continue;
+    const Json* t = tex.object.find(mesh.material->name);
+    if (!t || !t->isObject()) t = tex.object.find("*");
+    if (!t || !t->isObject()) continue;
+    const std::string asset = t->at("a").asStr();
+    const patch::AssetMeta* meta = patch::Assets::get().meta(asset);
+    if (!meta || meta->kind != "texture") continue;
+    const std::string key = asset + (mesh.material->side == Side::Double ? "|d" : "|s");
+    auto it = onModel_.find(key);
+    if (it == onModel_.end()) {
+      TexturePtr picture = texture(asset);
+      if (!picture) continue;
+      const std::string nor = meta->nor, arm = meta->arm;
+      const MaterialParams params{.map = picture, .side = mesh.material->side, .name = "on:" + asset};
+      MaterialPtr made = nor.empty() && arm.empty() ? lambert(params) : skinmat::make(params, [this, nor, arm] {
+        skinmat::Maps maps;
+        maps.normal = nor.empty() ? nullptr : map(nor);
+        maps.arm = arm.empty() ? nullptr : map(arm);
+        maps.occlusion = true;
+        return maps;
+      });
+      it = onModel_.emplace(key, std::move(made)).first;
+    }
+    mesh.material = it->second;
+  }
+}
+// --- lane t: end ---
+
 bool AssetModels::ready(const std::string& id) const {
   const auto it = made_.find(id);
   return it != made_.end() && it->second.meshes;
@@ -168,7 +219,14 @@ void AssetModels::came(const std::string& id) {
   const auto it = waiting_.find(id);
   if (it == waiting_.end()) return;
   for (const auto& w : it->second)
-    if (ObjectPtr o = w.lock()) fill(*o, id);
+    if (ObjectPtr o = w.lock()) {
+      fill(*o, id);
+      // (2.6, lane t: the pictures a thing put on its model's materials)
+      if (const auto tex = waitingTex_.find(o.get()); tex != waitingTex_.end()) {
+        retex(*o, tex->second);
+        waitingTex_.erase(tex);
+      }
+    }
   waiting_.erase(it);
 }
 

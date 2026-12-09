@@ -6,6 +6,7 @@
  */
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <map>
 
 #include "core/geom.h"
@@ -481,7 +482,7 @@ void TileManager::setSurfaces(std::vector<patch::SurfacePicture> list) {
     const TileHeader& h = tile->header;
     const double x0 = h.cx - h.size / 2, z0 = h.cz - h.size / 2, x1 = h.cx + h.size / 2, z1 = h.cz + h.size / 2;
     bool touched = surfaced_.count(key) > 0;
-    for (const std::vector<patch::SurfacePicture>* l : {&old, &surfaces_})
+    for (const std::vector<patch::SurfacePicture>* l : std::initializer_list<const std::vector<patch::SurfacePicture>*>{&old, &surfaces_})
       for (const patch::SurfacePicture& s : *l) touched = touched || !(s.x1 < x0 || s.x0 > x1 || s.z1 < z0 || s.z0 > z1);
     if (!touched) continue;
     unsurface(*tile);

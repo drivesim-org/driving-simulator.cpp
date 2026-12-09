@@ -21,6 +21,7 @@
 
 #include "engine/engine.h"
 #include "engine/gltf.h"
+#include "platform/json.h"
 
 namespace fs {
 
@@ -34,6 +35,12 @@ class AssetModels {
    * are here.  Its own Object3D – placed, turned and sized by the caller; the meshes inside share geometry and materials.
    */
   ObjectPtr instance(const std::string& id);
+  /**
+   * 2.6 (lane t): … with pictures in place of its materials' own – a thing's `tex` (TileObject::tex:
+   * `{"<material's name>" | "*": {"a": a texture asset}}`; null or nothing in it: as `instance(id)`).  The picture
+   * lies on the model's own uv; the geometry stays shared.
+   */
+  ObjectPtr instance(const std::string& id, const Json* tex);
   /** Is the model of `id` here and made (false: a stand-in is drawn)? */
   bool ready(const std::string& id) const;
   /** The picture of a texture asset (filled in when decoded; null: no such picture is known). */
@@ -61,6 +68,10 @@ class AssetModels {
   /** the model made from the bytes now here (false: none) */
   bool build(const std::string& id);
   void fill(Object3D& into, const std::string& id);
+  /** (2.6, lane t) the pictures of the things that wait for their model (by their group), and the materials made for a picture on a model */
+  std::unordered_map<const Object3D*, Json> waitingTex_;
+  std::unordered_map<std::string, MaterialPtr> onModel_;
+  void retex(Object3D& into, const Json& tex);
   void standIn(Object3D& into, const std::string& id);
   void came(const std::string& id);
 };
