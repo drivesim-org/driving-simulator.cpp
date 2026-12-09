@@ -433,5 +433,15 @@ process – something of the App is not given back; run it in batches with `--fr
   share of cars and tree bulbs as controls, a stop's tactile paving and lamp, the far view following terrain edits,
   houses keeping their ground, a bus line drawn along its roads; in the rules: buses and `noBus`, taxis on a bus lane,
   cyclists on cycle lanes and tracks, no stopping on zigzags.
+- Of the 3.0.0 list: a bus line's timetable per day type (the line's sheet: "Days"); a tunnel's lamps baked (as
+  structures); what follows a road's record baked (`bake_leftovers_realmap_test`: live, baked, proved on the real map).
 - Left: `unweld` (named by the format, reported as not applied); buildings following changed ground (needs tile
   format v3's building ids); the traffic has no lorries, so `noHgv` binds the player's only.
+- **Not built of lane n's list, and why** (each needs more than could be compiled and proven through CI alone in the
+  lane's hours): tile format v3 (G6 – the plan is docs/EDITOR.md 7.3 "G6 – tile format v3": a format change proven on
+  baked tiles only would be half a format); a roundabout taken away, its islands, two lanes on the ring; R1's islands
+  and frontage; the lane-end taper drawn; bus lanes on a stretch / with times / on the left; interchange shapes; a
+  light per lane and for cyclists; a bridge's deck dragged in 3D; the minor ways of the ground (`paths.ts`) changed,
+  steps, a pavement crossing a road; a stop made with the line; a map's own track changed, a track on its own bridge;
+  roads conformed on a ramp, a brush preview; the bake of `busline` (needs the planner's whole net routed in the
+  bake), a region's entry in map-assets' index, terrain conformed to a widened road.
