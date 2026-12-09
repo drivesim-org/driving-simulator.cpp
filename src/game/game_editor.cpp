@@ -52,6 +52,7 @@
 #include "sim/signals.h"
 #include "patch/arearules.h"
 #include "sim/pedestrians.h"
+#include "sim/rail.h"  // (2.6 lane x: stepEditWorld)
 #include "sim/traffic.h"
 #include "game/lessonextra.h"
 #include "game/testplace.h"
@@ -445,7 +446,8 @@ void Game::enterEditor(double x, double y, double z) {
         const patch::PatchSent sent = co_await patch::sendPatch(store, which, server, mapReportToken(server));
         // (said where the player is by now: in the drive as a tip)
         if (self->state != "drive") co_return;
-        self->tipText = ed::text(sent.ok ? "ed.pm.sent" : sent.unsupported ? "ed.pm.noServer" : "ed.pm.sendFailed", self->settings.lang);
+        self->tipText = sent.error == "not_derivable" ? ed::text("ed.x26.derive.noSend", self->settings.lang, {{"name", sent.detail}}) /* 2.6 lane x */
+                                                      : ed::text(sent.ok ? "ed.pm.sent" : sent.unsupported ? "ed.pm.noServer" : "ed.pm.sendFailed", self->settings.lang);
         self->tipUntil = self->time + 6;
       }(this, patchStore, id, mapReportServer(settings.server))
           .detach();
@@ -975,6 +977,14 @@ void Game::enterEditor(double x, double y, double z) {
       gh.reshape = [this] { return editorAreas->beginReshape(); };
       more->ground = std::make_shared<ed::GroundUi>(std::move(gh));
     }
+    // --- 2.6 lane x: the world runs or stands still while one edits ---
+    shell.worldRuns = [this] { return editorWorldRuns; };
+    shell.setWorldRuns = [this](bool on) { editorWorldRuns = on; };
+    shell.commands.push_back(ed::ShellCommand{"ed.x26.world.runs", "ed.x26.world.hint", "world runs traffic people lights time pause stand still move simulate", "tickOn", [this] {
+                                                editorWorldRuns = !editorWorldRuns;
+                                                if (editorShell) editorShell->say(ed::text(editorWorldRuns ? "ed.x26.world.on" : "ed.x26.world.off", settings.lang));
+                                              }});
+    // --- 2.6 lane x: end ---
     // --- 2.6 lane s: what the search of "More" finds that is no entry of a panel (ui/editor/commands.h) – the things
     //     the user asked for and did not find: a thing's collision, a door in a house, several things moved together ---
     shell.commands.push_back(ed::ShellCommand{"ed.s26.cmd.collision", "ed.s26.cmd.collisionHint", "collision collide hitbox box collider obstacle barrier", "collision", [this] {
@@ -1129,6 +1139,7 @@ void Game::enterEditor(double x, double y, double z) {
     shell.panels["prices"] = [more](const dom::El& into) { more->data->pricesPanel(into); };
     shell.panels["routes"] = [more](const dom::El& into) { more->data->routesPanel(into); };
     shell.placeDrag = [this, more](int phase, double px, double py, double pz) {
+      if (more->coll->dragged(phase, px, py, pz)) return true;  // (2.6 lane x: a corner of the selected collision box pulled)
       return more->terrain->dragged(phase, px, py, pz) || more->ground->dragged(phase, px, py, pz) || more->roads->dragged(phase, px, py, pz) || editorAreas->dragged(phase, px, py, pz);  // (lane B, R4: painting the ground)
     };
     shell.more.push_back(ed::ShellMore{"note", "ed.note.title", [this] { editorShell->openPanel("notes"); }});
@@ -1422,6 +1433,7 @@ void Game::leaveEditor(const std::string& saved) {
   }
   if (editorNotes && editorNotes->measuring) editorNotes->endMeasure();
   editorRun = false;
+  editorWorldRuns = false;  // (2.6 lane x)
   if (editorShell) editorShell->close();
   if (editor) {
     editor->select(std::nullopt);
@@ -1508,9 +1520,26 @@ void Game::editorFrame() {
     editorAreaAt = nowMs;
     if (!areaRules) areaRules = std::make_shared<patch::AreaRules>();
     areaRules->sync(*app.patches);
-    const std::array<double, 2> at = state == "edit" && vehicle ? std::array<double, 2>{mpos[0], mpos[2]} : focus();
-    const double cars = areaRules->list.empty() ? 1 : std::max(0.0, std::min(3.0, areaRules->factor("traffic", at[0], at[1])));
-    const double people = areaRules->list.empty() ? 1 : std::max(0.0, std::min(3.0, areaRules->factor("people", at[0], at[1])));
+    // (2.6 lane x: with the world running in the editor the traffic lives round the place looked at)
+    const std::array<double, 2> at = state == "edit" && vehicle && !editorWorldRuns ? std::array<double, 2>{mpos[0], mpos[2]} : focus();
+    // --- 2.6 lane x: the density inside the areas – the count round the player is the setting times the mean of what
+    // the places round them say (the ring the traffic comes into being in; the people nearer by), and a car or a
+    // person comes into being at a place by what that place says (Traffic::density, Crowd::density).  It was one
+    // number for the whole world, by where the player stood. ---
+    const patch::AreaDensity carsBy = patch::areaDensity(*areaRules, "traffic", at[0], at[1], traffic->spawnRadius);
+    const patch::AreaDensity peopleBy = patch::areaDensity(*areaRules, "people", at[0], at[1], 140);
+    const double cars = carsBy.mean, people = peopleBy.mean;
+    if (areaRules->list.empty()) {
+      traffic->density = nullptr;
+      traffic->crowd->density = nullptr;
+    } else {
+      const std::shared_ptr<patch::AreaRules> rules = areaRules;
+      if (!traffic->density) traffic->density = [rules](double x, double z) { return patch::areaFactor(*rules, "traffic", x, z); };
+      if (!traffic->crowd->density) traffic->crowd->density = [rules](double x, double z) { return patch::areaFactor(*rules, "people", x, z); };
+    }
+    traffic->densityMax = std::max(0.05, carsBy.most);
+    traffic->crowd->densityMax = std::max(0.05, peopleBy.most);
+    // --- 2.6 lane x: end ---
     if (cars != areaTraffic || people != areaPeople) {
       areaTraffic = cars;
       areaPeople = people;
@@ -1615,6 +1644,10 @@ void Game::editorFrame() {
     };
   }
   // --- lane t: end ---
+  // --- 2.6 lane x: the whole world runs (its lights with it) ---
+  if (state == "edit" && editorWorldRuns && dt > 0) stepEditWorld(dt);
+  else
+  // --- 2.6 lane x: end ---
   if (state == "edit" && editorRun && signals) {
     signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
     signals->update(dt);
@@ -1628,6 +1661,71 @@ void Game::editorFrame() {
     if (editor->layerShown(l.id)) continue;
     for (auto& entry : app.tiles->tiles) tileLayer(*entry.second, l.id, false);
   }
+}
+
+// --- 2.6 lane x: the world runs while one edits --------------------------------------------------------------------
+
+/**
+ * A step of the world without a driver (as Game::stepWatch steps it round what is watched): the lights, the trams
+ * and trains, the traffic and the people – round the place the editor looks at, 40 m above it (nobody brakes for the
+ * camera).  The player's own vehicle stands where it was left, and the traffic keeps clear of it.
+ */
+void Game::stepEditWorld(double dt) {
+  if (!traffic || !rail || !signals || !editorShell || !app.tiles) return;
+  const std::array<double, 2> f = editorShell->focus();
+  double y = app.tiles->heightAt(f[0], f[1]);
+  if (!(y == y)) y = mpos[1];
+  PlayerState g;
+  g.x = f[0];
+  g.y = y + 40;
+  g.z = f[1];
+  g.length = 0.2;
+  g.width = 0.2;
+  gameClock.tick(dt);
+  signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
+  signals->update(dt);
+  std::vector<RailObstacle>& others = railOthers;
+  others.clear();
+  for (const TrafficCar* car : traffic->cars) others.push_back(RailObstacle{car->x, car->z, 1.3});
+  if (roadEvents) roadEvents->railBlocks(others);
+  rail->people.clear();
+  if (traffic->crowd)
+    for (const Walker* p : traffic->crowd->people()) rail->people.push_back(RailObstacle{p->x, p->z, 0.35});
+  rail->update(dt, RailPlayer{g.x, g.y, g.z, g.yaw, g.length, g.width}, others);
+  rail->waitsFor(traffic->railWaits);
+  if (traffic->crowd) rail->waitsFor(traffic->crowd->railWaits, 3);
+  std::vector<PlayerState>& boxes = railBoxes;
+  boxes.clear();
+  for (const auto& rv : rail->vehicles) {
+    const std::vector<CarRole>& roles = carLayout(*rv->consist);
+    for (size_t i = 0; i < rv->cars.size() && i < roles.size(); i++) {
+      const RailCar& rc = rv->cars[i];
+      PlayerState b;
+      b.x = rc.x;
+      b.y = rc.y;
+      b.z = rc.z;
+      b.yaw = rc.yaw;
+      b.speed = rv->speed;
+      b.length = roles[i].len;
+      b.width = rv->consist->width;
+      boxes.push_back(b);
+    }
+  }
+  // (the player's own vehicle, standing: parked in the traffic's way or beside it)
+  if (vehicle && def && !tram) {
+    PlayerState b;
+    b.x = mpos[0];
+    b.y = mpos[1];
+    b.z = mpos[2];
+    b.yaw = vehicle->yaw;
+    b.length = vehicle->spec.length.value_or(4.4);
+    b.width = vehicle->spec.width.value_or(1.8);
+    b.parked = true;
+    boxes.push_back(b);
+  }
+  traffic->obstacles.clear();
+  for (PlayerState& b : boxes) traffic->obstacles.push_back(&b);
+  traffic->update(dt, g);
 }
 
 // --- S2: roads a patch changed, for the route planner and the rules ------------------------------------

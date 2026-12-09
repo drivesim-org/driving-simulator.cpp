@@ -34,7 +34,9 @@ struct Finding {
   /**
    * 'walkOverRoad' | 'walkOverWalk' | 'roadsOnTop' | 'kerbJump' | 'walkGap' | 'roadNarrow' | 'lanesWide' |
    * 'limitSign' | 'zoneSign' | 'noEntrySign' | 'arrowSign' | 'priorityMissing' | 'priorityWrong' | 'dangling' |
-   * 'noWayOut' | 'noTurn' | 'stopOff' | 'inLane' | 'groundOverRoad' (lane C, R5) (findingKinds(); its text: "ed.find.<kind>")
+   * 'noWayOut' | 'noTurn' | 'stopOff' | 'inLane' | 'groundOverRoad' (lane C, R5) | (2.6 lane x) 'anchorGone' |
+   * 'stacked' | 'thingsOverlap' | 'modelMissing' | 'pictureMissing' | 'orphanOp' (an operation the applier could not
+   * place: `tile` is its patch's id, `index` its place in the patch) (findingKinds(); its text: "ed.find.<kind>")
    */
   std::string kind;
   /** what it is about, the same for as long as it is there (to keep a row when the list is made anew) */
@@ -117,6 +119,8 @@ class Validator {
   std::unordered_set<int> dirtyEdgeSet_, dirtyNodeSet_;
   std::unordered_set<std::string> dirtyTileSet_;
   std::vector<Finding> list_;
+  /** (2.6 lane x) the operations of the player's patches the applier could not place */
+  std::vector<Finding> orphans_;
   /** the junctions with a finding, where they are (a change near one checks it anew) */
   struct At {
     int id;

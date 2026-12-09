@@ -717,7 +717,10 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
   if (gameSigns) gameSigns(key, signs);
   // (lane H, N7: the street lamps where a world rule says another spacing – before the operations, which may change them)
   if (rulesWorld && !rules_.empty())
-    if (const World* w = rulesWorld()) relayLamps(rules_, *w, netBase, cx, cz, size, objects);
+    if (const World* w = rulesWorld()) {
+      relayLamps(rules_, *w, netBase, cx, cz, size, objects);
+      relaySigns(rules_, *w, signs);  // (2.6 lane x: the posts' height where a world rule says one)
+    }
   // --- 2.6 lane s --- (the cars of the roads' parking strips patches changed: the map's own of such a strip go, the strip's come)
   if (stripCars && (!netBase.empty() || !netGone.empty())) stripCars(cx, cz, size, signs, objects, *cars, *carIds);
   // --- 2.6 lane s: end ---
@@ -1563,6 +1566,11 @@ std::vector<Note> PatchSet::notes() const {
       n.z = o.v.at("z").asNum();
       n.text = o.v.at("text").asStr();
       n.done = o.v.at("done").isBool() && o.v.at("done").boolean;
+      // --- 2.6 lane x ---
+      n.cat = o.v.at("cat").asStr();
+      if (o.v.at("of").isObject()) n.of = o.v.at("of");
+      n.own = o.v.at("own").isBool() && o.v.at("own").boolean;
+      // --- 2.6 lane x: end ---
       out.push_back(std::move(n));
     }
   }

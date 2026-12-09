@@ -20,12 +20,14 @@
  * Without FS_TEST_SERVER the second part says so and passes; a server without the capability `patches`
  * (the .ts repository's main) is skipped as well – unless FS_TEST_PATCHES=1 says it must have it.
  */
+#include <array>
 #include <cassert>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -35,6 +37,7 @@
 #include "net/client.h"
 #include "net/online.h"
 #include "net/patchreview.h"
+#include "patch/apply.h"
 #include "patch/store.h"
 #include "patch/store_upload.h"
 #include "platform/dom.h"
@@ -55,6 +58,18 @@ static int failures = 0;
       std::printf("\n");               \
       failures++;                      \
     }                                  \
+  } while (0)
+
+/** what the rest of a part cannot go on without: said, and the part ends there (2.6 lane x: it went on, clicked a
+ *  button that was not there and the test died of it – with all it had printed still in stdout's buffer) */
+#define NEED(cond, ...)                                                    \
+  do {                                                                     \
+    const bool needed = static_cast<bool>(cond);                           \
+    CHECK(needed, __VA_ARGS__);                                            \
+    if (!needed) {                                                         \
+      std::printf("  (%s is needed by what follows: stopped here)\n", #cond); \
+      return;                                                              \
+    }                                                                      \
   } while (0)
 
 namespace {
@@ -137,6 +152,32 @@ void reading() {
         "the credits in their order");
 }
 
+/** 2.6 lane x: the report of one patch as a game holds it; a patch by where it acts */
+void leftovers() {
+  std::printf("  the report of a patch as this game applied it; the queue by place\n");
+  patch::Loaded l;
+  auto doc = std::make_shared<patch::PatchDoc>(docOf("p-rep0000000000001", "Schulstraße", 30, 100));
+  patch::Op gone;
+  gone.op = "set";
+  gone.t.k = "sign";
+  gone.t.at = {5, 5};
+  doc->ops.push_back(gone);
+  l.doc = doc;
+  l.report.resize(2);
+  l.report[0].state = patch::OpState::Applied;
+  l.report[1].state = patch::OpState::Orphaned;
+  l.report[1].why = "no such sign";
+  const std::string text = reportOf(l);
+  CHECK(text == "p-rep0000000000001 #1 set sign: " + std::string(patch::opStateName(patch::OpState::Orphaned)) + " – no such sign\np-rep0000000000001 \"Schulstraße\": 2 operations, 1 " +
+                    patch::opStateName(patch::OpState::Applied) + ", 1 " + patch::opStateName(patch::OpState::Orphaned) + "\n",
+        "what is not applied, then the sums: %s", text.c_str());
+  ServerPatch p;
+  p.box = std::array<double, 4>{100, -300, 160, -300};
+  CHECK(patchNear(p, 100, -300, 0) && patchNear(p, 1500, -300, 1500) && !patchNear(p, 1700, -300, 1500) && patchNear(p, 130, 1100, 1500) && !patchNear(p, 130, 1300, 1500), "near: its box reaches there");
+  ServerPatch nowhere;
+  CHECK(!patchNear(nowhere, 0, 0, 1e9), "a patch that says no box is near nothing");
+}
+
 /** the server as far as refreshPatchStates asks it */
 void notes() {
   std::printf("  the player's game takes the state and the admin's note\n");
@@ -173,6 +214,11 @@ struct Shown {
 
 dom::El q(const Shown& s, const std::string& sel) { return s.node ? s.node.querySelector(sel) : dom::El(); }
 dom::El cardOf(const Shown& s, const std::string& id) { return q(s, ".pq-item[data-patch=\"" + id + "\"]"); }
+/** which panel is shown (for a failure's message): its heading */
+std::string shownAs(const Shown& s) {
+  const dom::El h = q(s, "h1");
+  return !s.node ? "nothing" : h ? "\"" + h.textContent() + "\"" : "a panel without a heading";
+}
 /** the panel waits for no request (its buttons are not disabled), and the list is there */
 bool idle(const Shown& s) {
   return until([&] {
@@ -212,12 +258,21 @@ void roundTrip(const std::string& server, const std::string& admin) {
     return region == "kassel" ? std::string() : std::string("net.pq.lookOtherMap");
   };
   host.reviewDone = [&](const std::string& id) { done.push_back(id); };
+  // 2.6 lane x: what this game's applier says of the patch it looks at (the player's first one), and where the player is
+  std::string reportsOf;
+  const std::string gameMap = "2026-11-30T08:00:00Z", gameReport = "p-g4mine0000000001 \"Schulstraße Tempo 30\": 1 operations, 1 applied (said by the game)\n";
+  host.reviewReportOf = [&](const std::string& id) -> std::optional<OnlineHost::ReviewReport> {
+    if (id != reportsOf) return std::nullopt;
+    return OnlineHost::ReviewReport{gameMap, gameReport};
+  };
+  std::optional<OnlineHost::ReviewPlace> place;
+  host.reviewPlace = [&] { return place; };
   Online* self = nullptr;
   host.patchQueue = [&](std::function<void()> back) { showPatchQueue(*self, std::move(back)); };
   Online on(host);
   self = &on;
   on.client.setToken(admin);
-  CHECK(run(on.client.connect()) && on.client.signedIn() && on.client.me->admin, "the admin is signed in");
+  NEED(run(on.client.connect()) && on.client.signedIn() && on.client.me && on.client.me->admin, "the admin is signed in");
   if (!on.client.has("patches")) {
     const char* must = std::getenv("FS_TEST_PATCHES");
     if (must && std::string(must) == "1") {
@@ -248,9 +303,14 @@ void roundTrip(const std::string& server, const std::string& admin) {
   std::printf("  the admin's panel: the queue lists them\n");
   CHECK(run(reviewList(on.client, "new")).patches.size() == 3, "three waiting");
   showAdmin(on, [] {});
-  CHECK(until([&] { return static_cast<bool>(q(shown, ".pq-open")); }), "the admin panel offers the queue");
+  NEED(until([&] { return static_cast<bool>(q(shown, ".pq-open")); }), "the admin panel offers the queue");
   q(shown, ".pq-open").click();
-  CHECK(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }), "the queue shows the player's patch");
+  NEED(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }), "the queue shows the player's patch (shown now: %s)", shownAs(shown).c_str());
+  // 2.6 lane x: the queue was opened while the admin panel's own lists were still on their way (the button is there
+  // at once) – when they arrive they must not draw the admin panel over the queue.  (That was the step's silent
+  // failure in CI: about one run in ten the accounts came after the queue's list.)
+  until([] { return false; }, 400);
+  NEED(cardOf(shown, mine.id) && !q(shown, ".pq-open"), "the queue stays when the admin panel's lists arrive (shown now: %s)", shownAs(shown).c_str());
   {
     const dom::El c = cardOf(shown, mine.id);
     const std::string words = c ? c.textContent() : "";
@@ -269,7 +329,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
   CHECK(!lookedFiles.empty() && lookedFiles[0] == patch::patchFile(*store->get(mine.id)), "the bytes the player's device keeps");
   // (the game showed it: the panel is gone – the admin comes back to it)
   showPatchQueue(on, [] {});
-  CHECK(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }) && idle(shown), "the queue again");
+  NEED(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }) && idle(shown), "the queue again (shown now: %s)", shownAs(shown).c_str());
   CHECK(!run(reviewReport(on.client, mine.id)), "no report stored yet");
   cardOf(shown, mine.id).querySelectorAll(".btn")[1].click();
   CHECK(until([&] { return q(shown, "p.pq-report") && q(shown, "p.pq-report").textContent().find("No report stored") != std::string::npos; }), "the panel says so");
@@ -287,6 +347,46 @@ void roundTrip(const std::string& server, const std::string& admin) {
     cardOf(shown, mine.id).querySelectorAll(".btn")[1].click();
     CHECK(until([&] { return static_cast<bool>(q(shown, "pre.pq-report")); }) && q(shown, "pre.pq-report").textContent() == text, "shown in the panel");
   }
+  // --- 2.6 lane x: the report of this game stored beside the patch from the panel (it was the CLI's alone) ---
+  std::printf("  … this game's report stored from the panel\n");
+  CHECK(!cardOf(shown, mine.id).querySelector(".pq-store"), "no such button for a patch this game has not applied");
+  reportsOf = mine.id;
+  showPatchQueue(on, [] {});
+  NEED(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }) && idle(shown), "the queue again (shown now: %s)", shownAs(shown).c_str());
+  NEED(cardOf(shown, mine.id).querySelector(".pq-store") && !cardOf(shown, guests.id).querySelector(".pq-store"), "the patch looked at here offers \"Store this game's report\", the others do not");
+  CHECK(cardOf(shown, mine.id).querySelector(".pq-store").textContent() == "Store this game’s report", "its words: %s", cardOf(shown, mine.id).querySelector(".pq-store").textContent().c_str());
+  cardOf(shown, mine.id).querySelector(".pq-store").click();
+  CHECK(until([&] { return q(shown, ".pq-said") && q(shown, ".pq-said").textContent().find("Report stored") == 0; }) && idle(shown), "stored, and said: %s", q(shown, ".pq-said") ? q(shown, ".pq-said").textContent().c_str() : "-");
+  {
+    const std::optional<ServerReport> r = run(reviewReport(on.client, mine.id, gameMap));
+    CHECK(r && r->map == gameMap && r->text == gameReport, "the server keeps the game's report for the game's build of the map (%s)", r ? r->map.c_str() : "-");
+    CHECK(q(shown, "pre.pq-report") && q(shown, "pre.pq-report").textContent() == gameReport, "and the panel shows it");
+    CHECK(q(shown, ".pq-said") && q(shown, ".pq-said").textContent().find("2026-11-30") != std::string::npos, "the day of the map is said");
+  }
+  // --- 2.6 lane x: only the patches near the player ---
+  std::printf("  … only the patches that act near the player\n");
+  CHECK(!q(shown, ".pq-near"), "on no map: no such choice");
+  place = OnlineHost::ReviewPlace{"kassel", 2100, -300};
+  showPatchQueue(on, [] {});
+  NEED(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }) && idle(shown), "the queue again (shown now: %s)", shownAs(shown).c_str());
+  NEED(q(shown, ".pq-near") && q(shown, ".pq-near").getAttribute("aria-pressed") == "false" && q(shown, ".pq-near").textContent() == "Only near me", "\"Only near me\" is offered, off");
+  q(shown, ".pq-near").click();
+  CHECK(!cardOf(shown, mine.id) && !cardOf(shown, guests.id) && cardOf(shown, more.id) && q(shown, ".pq-near").getAttribute("aria-pressed") == "true", "2.1 km east: only the patch that acts within 1.5 km of there");
+  CHECK(q(shown, ".pq-tab[data-state=\"new\"]") && q(shown, ".pq-tab[data-state=\"new\"]").textContent() == "Waiting (1)", "the tab counts what is listed");
+  place = OnlineHost::ReviewPlace{"kassel", 9000, 9000};
+  q(shown, ".pq-near").click();
+  q(shown, ".pq-near").click();
+  CHECK(q(shown, ".pq-none-near") && q(shown, ".pq-none-near").textContent() == "None of the 3 acts near you." && !cardOf(shown, more.id), "far from all of them: said so");
+  place = OnlineHost::ReviewPlace{"bremen", 100, -300};
+  q(shown, ".pq-near").click();
+  q(shown, ".pq-near").click();
+  CHECK(q(shown, ".pq-none-near"), "on another map: none of them is near");
+  q(shown, ".pq-near").click();
+  CHECK(cardOf(shown, mine.id) && cardOf(shown, guests.id) && cardOf(shown, more.id), "switched off: all three again");
+  place.reset();
+  reportsOf.clear();
+  showPatchQueue(on, [] {});
+  NEED(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }) && idle(shown), "the queue again (shown now: %s)", shownAs(shown).c_str());
   plat::native::savedFiles.clear();
   cardOf(shown, guests.id).querySelectorAll(".btn")[2].click();
   CHECK(until([&] { return !plat::native::savedFiles.empty(); }) && idle(shown), "downloaded");
@@ -326,7 +426,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
   std::printf("  two accepted patches merged into one file, then the player's marked part of the map\n");
   run(reviewDecide(on.client, more.id, std::string("accepted"), std::nullopt));
   q(shown, ".pq-tab[data-state=\"accepted\"]").click();
-  CHECK(until([&] { return cardOf(shown, mine.id) && cardOf(shown, more.id); }) && idle(shown), "the accepted tab lists both");
+  NEED(until([&] { return cardOf(shown, mine.id) && cardOf(shown, more.id); }) && idle(shown), "the accepted tab lists both (shown now: %s)", shownAs(shown).c_str());
   cardOf(shown, mine.id).querySelector(".pq-take").click();
   cardOf(shown, more.id).querySelector(".pq-take").click();
   CHECK(q(shown, ".pq-merge") && q(shown, ".pq-merge").textContent() == "Merge the chosen into one file (2)", "the merge offered");
@@ -354,7 +454,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
 
   std::printf("  the guest's rejected patch deleted\n");
   q(shown, ".pq-tab[data-state=\"rejected\"]").click();
-  CHECK(until([&] { return static_cast<bool>(cardOf(shown, guests.id)); }) && idle(shown), "the rejected tab");
+  NEED(until([&] { return static_cast<bool>(cardOf(shown, guests.id)); }) && idle(shown), "the rejected tab (shown now: %s)", shownAs(shown).c_str());
   {
     const dom::El c = cardOf(shown, guests.id);
     CHECK(c && c.textContent().find("Note: Der Kreisel ist dort zu klein.") != std::string::npos, "with its note");
@@ -369,7 +469,10 @@ void roundTrip(const std::string& server, const std::string& admin) {
 }  // namespace
 
 int main() {
+  // (2.6 lane x) every line at once: in CI stdout is a pipe, and a test that dies keeps nothing it had only buffered
+  std::setvbuf(stdout, nullptr, _IOLBF, 0);
   reading();
+  leftovers();
   notes();
   const char* server = std::getenv("FS_TEST_SERVER");
   const char* admin = std::getenv("FS_TEST_ADMIN");

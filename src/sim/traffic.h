@@ -268,6 +268,15 @@ class Traffic {
   BusSchedule* busSchedule = nullptr;
   int targetCount = 24;
   double spawnRadius = 330;
+  // --- 2.6 lane x: more or less traffic in a part of the world (an area's rule "traffic", patch/arearules.h) ---
+  /**
+   * How much traffic a place has, times what `targetCount` asks for (null: 1 everywhere).  A car comes into being at
+   * a place with the chance density / densityMax – so `targetCount` is to be the count for the mix of places round
+   * the player (patch::areaDensity) – and one that drives into a place of density 0 goes, out of the player's sight.
+   */
+  std::function<double(double x, double z)> density = nullptr;
+  double densityMax = 1;
+  // --- 2.6 lane x: end ---
   std::vector<TrafficEvent> events;
   /** emergency vehicles on their calls, and how the others make way for them (src/sim/emergency – null: none come) */
   Emergencies* emergency = nullptr;
@@ -550,6 +559,7 @@ class Traffic {
   std::vector<BusStopOnLane> stopsFor(const Lane& lane, const BusOnLine* on, int k);
 
   void remove(TrafficCar* car);
+  unsigned densityTurn_ = 0;  // (2.6 lane x: whose turn it is to be looked at – Traffic::density)
 
   TrafficCar& aim(SelfDriving& me);
 

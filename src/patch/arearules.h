@@ -55,6 +55,19 @@ class AreaRules {
   uint64_t version_ = ~0ull;
 };
 
+// --- 2.6 lane x: how much of "traffic" / "people" there is round a place – the density inside the areas, not one
+//     number for the whole world by where the player stands (the audit's rows of areas.cpp) ---
+struct AreaDensity {
+  /** the mean of the rule's factor over the disc (what the count round the player is to be times), and the most */
+  double mean = 1;
+  double most = 1;
+};
+/** The factor of rule `name` at a place, as the traffic takes it (0 … 3; 1 where no area says it). */
+double areaFactor(const AreaRules& rules, const char* name, double x, double z);
+/** … over a disc of `radius` metres round a place: its middle and three rings of twelve places. */
+AreaDensity areaDensity(const AreaRules& rules, const char* name, double x, double z, double radius);
+// --- 2.6 lane x: end ---
+
 /** The middle of an outline (the mean of its corners) and the area it encloses (m²). */
 void ringMiddle(const std::vector<double>& ring, double& x, double& z);
 double ringArea(const std::vector<double>& ring);

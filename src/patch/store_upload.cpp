@@ -64,11 +64,51 @@ plat::Request patchUploadRequest(const PatchDoc& doc, const std::string& region,
   return req;
 }
 
+PatchDoc withoutOwnNotes(const PatchDoc& doc) {
+  std::vector<std::string> own;
+  for (const Op& o : doc.ops)
+    if (o.op == "content" && o.k == "note" && o.v.at("own").isBool() && o.v.at("own").boolean) own.push_back(doc.id + ":" + o.id);
+  if (own.empty()) return doc;
+  PatchDoc out = doc;
+  out.ops.clear();
+  for (const Op& o : doc.ops) {
+    if (o.op == "content" && o.k == "note" && o.v.at("own").isBool() && o.v.at("own").boolean) continue;
+    if (o.op == "del" && o.t.k == "note" && std::find(own.begin(), own.end(), o.t.p) != own.end()) continue;
+    out.ops.push_back(o);
+  }
+  describe(out);
+  return out;
+}
+
+std::vector<std::string> notDerivable(const PatchDoc& doc) {
+  std::vector<std::string> out;
+  if (!doc.sources.isArray()) return out;
+  for (const Json& s : doc.sources.array) {
+    if (!s.isObject() || !s.at("derive").isBool() || s.at("derive").boolean) continue;
+    const std::string id = s.at("id").asStr();
+    bool used = false;
+    for (const Op& o : doc.ops) used = used || (!id.empty() && o.src == id);
+    if (!used) continue;
+    const std::string name = s.at("name").asStr();
+    out.push_back(name.empty() ? id : name);
+  }
+  return out;
+}
+
 Task<PatchSent> sendPatch(std::shared_ptr<PatchStore> store, std::string id, std::string server, std::string token, PatchFetch fetch) {
   PatchSent out;
   if (!store || server.empty()) {
     out.unsupported = true;
     co_return out;
+  }
+  // (2.6 lane x: traced from a source that does not allow deriving map data – it does not leave the device)
+  if (const std::shared_ptr<PatchDoc> mine = store->get(id)) {
+    const std::vector<std::string> from = notDerivable(*mine);
+    if (!from.empty()) {
+      out.error = "not_derivable";
+      out.detail = from[0];
+      co_return out;
+    }
   }
   const PatchServer info = co_await askPatchServer(server, fetch);
   if (!info.takes) {
@@ -82,12 +122,13 @@ Task<PatchSent> sendPatch(std::shared_ptr<PatchStore> store, std::string id, std
     co_return out;
   }
   const std::string region = have->region;
-  if (info.maxBytes > 0 && static_cast<double>(patchFile(*doc).size()) > info.maxBytes) {
+  if (info.maxBytes > 0 && static_cast<double>(patchFile(withoutOwnNotes(*doc)).size()) > info.maxBytes) {
     out.status = 413;
     out.error = "too_large";
     co_return out;
   }
-  const plat::Response res = co_await ask(fetch, patchUploadRequest(*doc, region, server, token));
+  // (2.6 lane x: the notes that are to the player alone stay here)
+  const plat::Response res = co_await ask(fetch, patchUploadRequest(withoutOwnNotes(*doc), region, server, token));
   out.status = res.status;
   Json j;
   const bool parsed = Json::parse(res.text(), j) && j.isObject();

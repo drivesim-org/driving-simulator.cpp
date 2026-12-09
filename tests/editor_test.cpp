@@ -653,7 +653,8 @@ void screen() {
   }
   shell.changesBtn.click();
   {
-    const std::vector<El> steps = shell.panel.querySelectorAll(".ed-steps li");
+    // (2.6 lane x: a row is what the change was and its "Take back" – the words are the first)
+    const std::vector<El> steps = shell.panel.querySelectorAll(".ed-steps li .ed-step-what");
     CHECK(steps.size() == ed.session.cursor && steps.size() >= 5 && wordsOf(steps[0]) == "Changed: 274-50" && wordsOf(steps.back()).find("Changed") == 0, "the changes listed: %zu", steps.size());
     bool added = false;
     for (const El& s : steps) added = added || wordsOf(s) == "Added: Tree";

@@ -439,3 +439,30 @@ process – something of the App is not given back; run it in batches with `--fr
   model by an extrusion; `observed-buildings.json` has one wall colour and material per building and no walls of a
   model by their corners yet) – a house made anew is exported as before, without its walls' own materials; ~~a garage
   door that opens is lane g's~~ (built: "2.6.0, lane g" below).
+
+## 2.6.0, lane x – the rest of the 3.0.0 list in lane C's files, the shell's and the collision's leftovers (branch `v26-x`)
+Each "as built (2.6.0, lane x)" in docs/EDITOR.md; compiled and tested in CI only (no local builds on the machine).
+- **Shell (F3's leftovers):** one change of "Changes" taken back by itself (`Editor::revertStep`; what builds on it
+  goes with it, Redo brings it back); "The world runs" in More (`Game::stepEditWorld`); the selected thing's box in
+  three dimensions (`ui/editor/selbox.h`). Tests `editor_changes26_test`, `editor_selbox26_test`.
+- **Collision (lane s's leftovers):** typed sizes, a box's corners and a post's rim pulled. `editor_collision_shape26_test`.
+- **Audit rows closed:** an area's traffic / people as a density inside it (`Traffic::density`, `Crowd::density`,
+  `patch::areaDensity`; `editor_density26_test`, `game_area_test`); "may map data be derived" is read (a patch traced
+  from such a source is not sent); the content kind "event" was a name in the bake only – taken out.
+- **Validation:** checks of 2.6.0's things with one-tap fixes – `anchorGone`, `stacked`, `thingsOverlap`,
+  `modelMissing`, `pictureMissing`, `orphanOp`. `editor_validate26_test`.
+- **Notes:** a kind (the pin's colour), about a thing, to myself only (left out of what is sent). `editor_notes26_test`.
+- **Server:** this game's report stored beside a patch of the queue, "Only near me". `net_patches_test`.
+- **World rules:** `gen.signH`, the height of the map's sign posts. `editor_rules26_test`.
+- **Real map:** `game_editor_leftovers26_test` (the world runs; a pulled corner in the game's own collider; a change
+  taken back; the 3D box).
+- **CI:** "Real server (patches)" failed silently now and then – the admin panel drew itself over the queue when its
+  lists arrived late (fixed: `AdminPanel::away`); the test prints line by line and says where it stops.
+- **Left of the brief's list (not started):** notes' dimension lines that stay; the aerial picture draped on the
+  terrain, outlines over it, WMTS capabilities, other frames than EPSG:25832, a picture kept between visits;
+  validation of junction corners that cross, buildings in roads, a signal programme, lessons' and routes' places, a
+  garage door that cannot open, a ground area's missing picture; game data (road works by side, petrol offset and
+  what a station sells, routes drawn by a stroke, lessons' pass conditions, CE tasks, cones that can be hit; the rule
+  monitor's disabled bay and Rechtsfahrgebot on a 2+1); a new map of any size / shape / place and maps merged;
+  world rules for lane widths, kerb radius, wood edges, traffic by class; the queue's earlier revisions (needs the
+  server); "the signs along the selected roads" as a selection.

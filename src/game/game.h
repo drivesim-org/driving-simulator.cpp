@@ -1263,6 +1263,11 @@ class Game {
   /** (lane C, S4) the lights' programme in the inspector; the lights run while the editor is open; when the frame and the hours were last looked at (ms) */
   std::shared_ptr<ed::ProgrammePanel> editorProgramme;
   bool editorRun = false;
+  // --- 2.6 lane x: "The world runs" of the editor's panel More – the traffic, the people, the trams and the lights
+  //     are stepped round the place the editor looks at while it is open (game_editor.cpp stepEditWorld) ---
+  bool editorWorldRuns = false;
+  void stepEditWorld(double dt);
+  // --- 2.6 lane x: end ---
   double editorFrameAt = 0;
   double editorDarkAt = 0;
   /** (lane C, S7) areas with rules: their screen; the rules asked by place, and what they said of traffic and people where the player is */

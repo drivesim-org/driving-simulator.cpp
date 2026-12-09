@@ -5,6 +5,7 @@
  * travel in the patch, so whoever reviews it reads them.  A note changed is written anew (the
  * old one deleted), like an area; in one patch the pair folds away when the patch is saved.
  */
+#include <algorithm>
 #include "editor/editor.h"
 
 #include <cmath>
@@ -23,6 +24,16 @@ patch::Op noteOp(const std::string& id, double x, double z, const std::string& t
   o.v.set("z", Json(std::round(z * 100) / 100));
   o.v.set("text", Json(text));
   if (done) o.v.set("done", Json(true));
+  return o;
+}
+
+/** (2.6 lane x) … with its kind, the thing it is about and "to myself only" – members a game of 2.5 passes over */
+patch::Op noteOp(const std::string& id, const patch::Note& n, const std::string& words) {
+  patch::Op o = noteOp(id, n.x, n.z, words, n.done);
+  const std::vector<std::string>& cats = Editor::noteCats();
+  if (!n.cat.empty() && std::find(cats.begin(), cats.end(), n.cat) != cats.end()) o.v.set("cat", Json(n.cat));
+  if (n.of.isObject()) o.v.set("of", n.of);
+  if (n.own) o.v.set("own", Json(true));
   return o;
 }
 
@@ -68,21 +79,61 @@ bool Editor::addNote(double x, double z, const std::string& text) {
 }
 
 bool Editor::setNote(const std::string& p, const std::string& text, bool done) {
-  const std::string words = cleanNote(text);
-  if (words.empty()) return false;
+  // (2.6 lane x: what else the note says – its kind, its thing, "to myself only" – stays)
   for (const patch::Note& n : notes()) {
     if (n.patch + ":" + n.id != p) continue;
-    if (n.text == words && n.done == done) return false;
+    patch::Note now = n;
+    now.text = text;
+    now.done = done;
+    return putNote(p, now);
+  }
+  return false;
+}
+
+// --- 2.6 lane x ---
+
+const std::vector<std::string>& Editor::noteCats() {
+  static const auto* cats = new std::vector<std::string>{"", "todo", "ask", "fix", "idea"};
+  return *cats;
+}
+
+bool Editor::addNote(const patch::Note& note) {
+  const std::string words = cleanNote(note.text);
+  const patch::Note& n = note;
+  if (words.empty() || !(n.x == n.x) || !(n.z == n.z)) return false;
+  Step s;
+  s.label = "ed.step.add";
+  s.what = "note";
+  s.ops = {noteOp(session.newThingId(), n, words)};
+  commit(std::move(s));
+  changed();
+  return true;
+}
+
+bool Editor::putNote(const std::string& p, const patch::Note& now) {
+  const std::string words = cleanNote(now.text);
+  if (words.empty()) return false;
+  const std::vector<std::string>& cats = noteCats();
+  for (const patch::Note& n : notes()) {
+    if (n.patch + ":" + n.id != p) continue;
+    patch::Note to = now;
+    to.x = n.x;
+    to.z = n.z;
+    to.of = n.of;
+    if (std::find(cats.begin(), cats.end(), to.cat) == cats.end()) to.cat.clear();
+    if (n.text == words && n.done == to.done && n.cat == to.cat && n.own == to.own) return false;
     Step s;
     s.label = "ed.step.set";
     s.what = words;
-    s.ops = {noteGone(p), noteOp(session.newThingId(), n.x, n.z, words, done)};
+    s.ops = {noteGone(p), noteOp(session.newThingId(), to, words)};
     commit(std::move(s));
     changed();
     return true;
   }
   return false;
 }
+
+// --- 2.6 lane x: end ---
 
 bool Editor::removeNote(const std::string& p) {
   for (const patch::Note& n : notes()) {

@@ -61,6 +61,12 @@ class NotesPanel {
   /** the tape is out: its points so far (x, y, z, …) */
   bool measuring = false;
   std::vector<double> tape;
+  // --- 2.6 lane x: the next note's kind ('' plain | 'todo' | 'ask' | 'fix' | 'idea'), "to myself only", and whether
+  //     it is about the thing that is selected (asked only while something that can be changed is selected) ---
+  std::string newCat;
+  bool newOwn = false;
+  bool newOfSelected = true;
+  // --- 2.6 lane x: end ---
 
   void beginMeasure();
   void endMeasure();
