@@ -5,11 +5,25 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <unordered_map>
 #include <vector>
 
 namespace fs {
 
 bool tileLayerLod = true;
+bool tileLodKeepOriginal = false;
+
+namespace {
+std::unordered_map<const BufferGeometry*, AttrPtr>& originals() {
+  static auto* m = new std::unordered_map<const BufferGeometry*, AttrPtr>();
+  return *m;
+}
+}  // namespace
+
+AttrPtr originalIndex(const BufferGeometry& g) {
+  const auto it = originals().find(&g);
+  return it == originals().end() ? nullptr : it->second;
+}
 
 namespace {
 
@@ -31,6 +45,7 @@ void sortThickestFirst(BufferGeometry& g, double sx, double sy, double sz) {
   const AttrPtr index = g.index;
   const AttrPtr pos = g.position();
   if (!index || !pos) return;
+  if (tileLodKeepOriginal) originals()[&g] = index;
   const size_t n = index->count() / 3;
   std::vector<float> thick(n);
   for (size_t t = 0; t < n; t++)
