@@ -77,7 +77,7 @@ std::string aerialUrl(const AerialTile& t) {
   // 2.0: a Sentinel-2 tile is a WMTS tile; a state's tile asks that state's service
   if (t.src == &S2_SOURCE) return s2Url(t);
   // 2.2 (the world editor's picture from the air, ui/editor/aerial.h): a source of the player's own whose address is one of tiles
-  if (t.src && t.src->wms.find("{z}") != std::string::npos) return s2Url(t);
+  if (t.src && (t.src->wms.find("{z}") != std::string::npos || t.src->wms.find("{bbox") != std::string::npos /* 2.6 lane x: a WMS in another frame */)) return s2Url(t);
   const AerialSource& src = t.src ? *t.src : AERIAL_SOURCE;
   std::string bbox;
   for (double v : {t.minE, t.minN, t.minE + t.size, t.minN + t.size}) bbox += (bbox.empty() ? "" : ",") + jsStr(jsRound(v * 100) / 100);
@@ -397,6 +397,21 @@ std::string s2Url(const AerialTile& t) {
   put("{z}", t.level);
   put("{y}", t.row);
   put("{x}", t.col);
+  // --- 2.6 lane x: a WMS asked in another frame than the map's – the tile's box in Web Mercator ({bbox}: west, south,
+  //     east, north in metres) or in latitude and longitude ({bbox4326}: south, west, north, east – WMS 1.3.0's order) ---
+  const size_t b3857 = url.find("{bbox}"), b4326 = url.find("{bbox4326}");
+  if (b3857 != std::string::npos || b4326 != std::string::npos) {
+    const std::array<double, 2> nw = s2TileLatLon(t.level, t.col, t.row), se = s2TileLatLon(t.level, t.col + 1, t.row + 1);
+    const double r = 6378137, d = 3.14159265358979323846 / 180;
+    const auto mx = [&](double lon) { return r * lon * d; };
+    const auto my = [&](double lat) { return r * std::log(std::tan(3.14159265358979323846 / 4 + lat * d / 2)); };
+    const auto num = [](double v) { return jsStr(jsRound(v * 100) / 100); };
+    const auto deg = [](double v) { return jsStr(jsRound(v * 1e7) / 1e7); };
+    if (b3857 != std::string::npos) url.replace(b3857, 6, num(mx(nw[1])) + "," + num(my(se[0])) + "," + num(mx(se[1])) + "," + num(my(nw[0])));
+    const size_t at = url.find("{bbox4326}");
+    if (at != std::string::npos) url.replace(at, 10, deg(se[0]) + "," + deg(nw[1]) + "," + deg(nw[0]) + "," + deg(se[1]));
+  }
+  // --- 2.6 lane x: end ---
   return url;
 }
 

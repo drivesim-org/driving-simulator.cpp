@@ -22,6 +22,7 @@
 #include "editor/tools/signal.h"
 #include "patch/arearules.h"
 #include "patch/content.h"
+#include "patch/garage.h"  // (2.6 lane x: lane g's garages)
 #include "world/cutsanew.h"
 #include "patch/netops.h"
 #include "platform/plat.h"
@@ -814,6 +815,11 @@ uint64_t tileFp26(const PickWorld& pw, const LoadedTile& t) {
   for (const TileObject& o : t.header.objects) {
     if (o.yaw) f.num(*o.yaw);
     if (o.s) f.num(*o.s);
+    if (o.op) {  // (second pass: a door that opens – how, and a garage's own words)
+      f.str(o.op->k);
+      f.num(o.op->by);
+      f.str(o.p);
+    }
     if (o.dy) f.num(*o.dy);
     if (o.a) {
       f.str(*o.a);
@@ -1239,17 +1245,43 @@ std::vector<Finding> checkBuildings26(const PickWorld& pw, const LoadedTile& t) 
 std::vector<Finding> checkDoors26(const LoadedTile& t) {
   std::vector<Finding> out;
   const auto& list = t.header.objects;
+  // the room each door needs in front of it: its middle, the way it swings out, how far, how wide, how high
+  struct Zone {
+    size_t k;
+    double mx, mz, fx, fz, reach, half, top;
+  };
+  std::vector<Zone> zones;
   for (size_t k = 0; k < list.size(); k++) {
     const TileObject& o = list[k];
-    if (!o.op || (o.op->k != "swing" && o.op->k != "up")) continue;
+    if (!o.op) continue;
+    const double yaw = o.yaw.value_or(0);
+    const double fx = -std::sin(yaw), fz = -std::cos(yaw);
+    // (lane g's garage: a door per bay in its front wall at −z of its own metres – up-and-over doors and two leaves
+    //  swing out; sectional and roller doors go up inside it)
+    if (patch::isGarage(o)) {
+      const patch::GarageSpec g = patch::garageFrom(o.p);
+      if (g.door != "up" && g.door != "leaves") continue;
+      const double reach = g.door == "up" ? std::clamp(g.dh * 0.5, 0.6, 2.5) : std::clamp(g.dw / 2, 0.6, 3.0);
+      const double s = o.s.value_or(1);
+      for (int b = 0; b < g.n; b++) {
+        // (its own metres to the world's: local −z is the way it looks)
+        const double lx = patch::garageDoorX(g, b) * s, lz = (patch::garageFrontZ(g) - reach / 2) * s;
+        zones.push_back(Zone{k, o.x + lx * std::cos(yaw) + lz * std::sin(yaw), o.z - lx * std::sin(yaw) + lz * std::cos(yaw), fx, fz, reach * s, g.dw / 2 * s, g.dh * s});
+      }
+      continue;
+    }
+    if (o.op->k != "swing" && o.op->k != "up") continue;
     patch::CollShape door;
     if (!patch::modelShape(o, door)) continue;
-    const double fx = -std::sin(door.yaw), fz = -std::cos(door.yaw);
+    const double dfx = -std::sin(door.yaw), dfz = -std::cos(door.yaw);
     const double reach = o.op->k == "up" ? std::clamp(door.w * 0.5, 0.6, 2.5) : std::clamp(door.w, 0.6, 3.0);
-    const double mx = door.x + fx * (door.l / 2 + reach / 2), mz = door.z + fz * (door.l / 2 + reach / 2);
+    zones.push_back(Zone{k, door.x + dfx * (door.l / 2 + reach / 2), door.z + dfz * (door.l / 2 + reach / 2), dfx, dfz, reach, door.w / 2, door.h});
+  }
+  for (const Zone& z : zones) {
+    const TileObject& o = list[z.k];
     for (size_t j = 0; j < list.size(); j++) {
       const TileObject& p = list[j];
-      if (j == k || p.on) continue;
+      if (j == z.k || p.on) continue;
       double px = p.x, pz = p.z, pad = 0.2;
       patch::CollShape pb;
       if (p.a && patch::modelShape(p, pb)) {
@@ -1257,10 +1289,10 @@ std::vector<Finding> checkDoors26(const LoadedTile& t) {
         pz = pb.z;
         pad += std::min(pb.w, pb.l) / 2;
       }
-      const double a = (px - mx) * fx + (pz - mz) * fz, c = (px - mx) * -fz + (pz - mz) * fx;
-      if (std::abs(a) > reach / 2 + pad || std::abs(c) > door.w / 2 + pad) continue;
+      const double a = (px - z.mx) * z.fx + (pz - z.mz) * z.fz, c = (px - z.mx) * -z.fz + (pz - z.mz) * z.fx;
+      if (std::abs(a) > z.reach / 2 + pad || std::abs(c) > z.half + pad) continue;
       // (hanging above where the door swings: no obstacle)
-      if (objectY(p) > objectY(o) + door.h + 0.1) continue;
+      if (objectY(p) > objectY(o) + z.top + 0.1) continue;
       Finding f;
       f.kind = "doorBlocked";
       f.thing = "object";
@@ -1271,13 +1303,16 @@ std::vector<Finding> checkDoors26(const LoadedTile& t) {
       f.z = p.z;
       f.code = p.k;
       // out of the way: beyond its reach, along the way the door swings
-      const double by = reach / 2 + pad + 0.1 - a;
-      f.toX = vcm(p.x + fx * by);
-      f.toZ = vcm(p.z + fz * by);
-      f.n = vcm(reach);
+      const double by = z.reach / 2 + pad + 0.1 - a;
+      f.toX = vcm(p.x + z.fx * by);
+      f.toZ = vcm(p.z + z.fz * by);
+      f.n = vcm(z.reach);
       f.fixes = {"moveApart", "delThing"};
-      f.id = "doorBlocked:" + t.key + ":o" + std::to_string(p.ed) + ":" + std::to_string(j) + ":" + std::to_string(k);
-      out.push_back(std::move(f));
+      f.id = "doorBlocked:" + t.key + ":o" + std::to_string(p.ed) + ":" + std::to_string(j) + ":" + std::to_string(z.k);
+      // (one finding per thing and door: a thing before two bays of one garage is found once)
+      bool had = false;
+      for (const Finding& e : out) had = had || e.id == f.id;
+      if (!had) out.push_back(std::move(f));
     }
   }
   return out;

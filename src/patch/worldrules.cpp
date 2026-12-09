@@ -86,6 +86,10 @@ const std::vector<RuleDef>& ruleDefs() {
       {"limit", 0, 130, 10, "kmh", false, false},
       // (2.6 lane x: the height of the map's sign posts along the roads – the tiles' lists, as the lamps)
       {"gen.signH", 1.2, 4.5, 0.1, "m", false, true},
+      // (2.6 lane x, second pass: the lanes' width – the carriageway as much wider or narrower; the traffic on roads of a
+      //  class, as a share of the setting – the game's, read where a car comes into being)
+      {"gen.laneW", 2, 5, 0.05, "m", true, false},
+      {"traffic", 0, 3, 0.1, "share", false, false},
   };
   return *defs;
 }
@@ -113,6 +117,8 @@ double ruleUsual(std::string_view key, int cls, bool urban) {
   if (key == "gen.taper") return USUAL_TAPER;
   if (key == "gen.lamps") return tier >= 3 ? 34 : 40;
   if (key == "gen.signH") return USUAL_SIGN_HEIGHT;  // (2.6 lane x)
+  if (key == "gen.laneW") return cls >= 0 && cls < 15 ? CLASS_LANE_WIDTH[cls] : JS_NAN;  // (2.6 lane x, second pass)
+  if (key == "traffic") return 1;
   return JS_NAN;
 }
 
@@ -171,8 +177,8 @@ int applyRulesNet(const WorldRules& rules, WorldChunkJson& chunk, std::unordered
                   std::vector<int>* late) {
   if (rules.empty()) return 0;
   const bool limit = rules.has("limit"), kerb = rules.has("gen.kerb"), walk = rules.has("gen.walk"), verge = rules.has("gen.verge"),
-             vergeWalk = rules.has("gen.vergeWalk"), taper = rules.has("gen.taper");
-  if (!(limit || kerb || walk || verge || vergeWalk || taper)) return 0;
+             vergeWalk = rules.has("gen.vergeWalk"), taper = rules.has("gen.taper"), laneW = rules.has("gen.laneW") /* 2.6 lane x */;
+  if (!(limit || kerb || walk || verge || vergeWalk || taper || laneW)) return 0;
   // (the records as read: what the tiles' pictures show of a road whose picture a rule changes)
   std::unordered_map<int, EdgeJson> before;
   std::unordered_set<int> changed;
@@ -271,6 +277,19 @@ int applyRulesNet(const WorldRules& rules, WorldChunkJson& chunk, std::unordered
         changed.insert(id);
       }
     }
+    // --- 2.6 lane x: the lanes as wide as the rule says, the carriageway as much wider (only where the lanes have the
+    //     usual width of the road's class) ---
+    if (laneW && e.lf + e.lb > 0 && e.c >= 0 && e.c < 15 && std::fabs(e.lw - CLASS_LANE_WIDTH[e.c]) < 0.01) {
+      const std::optional<double> v = rule("gen.laneW");
+      if (v && std::fabs(*v - e.lw) >= 0.01) {
+        keep(id, e);
+        e.w = cm(e.w + (e.lf + e.lb) * (*v - e.lw));
+        e.lw = cm(*v);
+        changed.insert(id);
+        shows.insert(id);
+      }
+    }
+    // --- 2.6 lane x: end ---
     for (int side : {1, -1}) {
       double& sw = side > 0 ? e.sl : e.sr;
       std::shared_ptr<const RoadSideJson>& xs = side > 0 ? e.xl : e.xr;
@@ -490,6 +509,13 @@ std::vector<RulePlace> ruleEffect(const World& w, const WorldRules& rules, const
       if (e->zone != 0 || e->maxF != e->maxB) continue;
       if (!reach && std::fabs(e->maxF - rule) >= 0.5) continue;
       put(e->id, mx, mz, e->maxF, r.v, 0.5);
+    } else if (key == "gen.laneW") {  // (2.6 lane x)
+      if (e->lanesF + e->lanesB <= 0) continue;
+      if (!reach && std::fabs(e->laneW - rule) >= 0.01) continue;
+      put(e->id, mx, mz, e->laneW, r.v, 0.01);
+    } else if (key == "traffic") {  // (2.6 lane x: no road changes – the roads it holds for)
+      if (e->lanesF + e->lanesB <= 0) continue;
+      put(e->id, mx, mz, rule, r.v, 0.01);
     } else if (key == "gen.kerb" || key == "gen.walk") {
       bool any = false;
       double was = 0;

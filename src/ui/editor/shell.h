@@ -56,6 +56,9 @@ struct ShellOutline {
   bool dashed = false;
   /** a class of its own for the drawing ('warn': a finding of the validation – lane D, R6; 'coll', 'coll own': the Collision layer – lane F, B3) */
   std::string cls;
+  // --- 2.6 lane x: a dimension line's length, written at its middle ('' none) ---
+  std::string label;
+  // --- 2.6 lane x: end ---
 };
 
 struct ShellHost {

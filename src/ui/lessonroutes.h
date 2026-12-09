@@ -29,10 +29,10 @@ namespace fs {
 using TrFn = std::function<std::string(const std::string& key, const TrParams& vars)>;
 
 /** The page of set routes (from the main menu): a tap starts one – the drive begins at its first place. */
-dom::El routePresetPage(const TrFn& t, std::function<void(const std::string& id)> start, std::function<void()> back);
+dom::El routePresetPage(const TrFn& t, std::function<void(const std::string& id)> start, std::function<void()> back, const std::string& lang = "" /* 2.6 lane x: a route's name in it, where a patch says one */);
 
 /** The section of the big map's planner: the set routes, each driven from where the vehicle stands. */
-dom::El routePresetSection(const TrFn& t, std::function<void(const std::string& id)> start);
+dom::El routePresetSection(const TrFn& t, std::function<void(const std::string& id)> start, const std::string& lang = "" /* 2.6 lane x */);
 
 /** The rows of the settings page: where the lessons take place, and the district for "in an area". */
 std::vector<dom::El> lessonPlaceRows(const TrFn& t, Settings& s, const std::vector<SpawnJson>& spawns, std::function<void()> changed);

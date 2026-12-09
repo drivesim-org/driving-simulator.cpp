@@ -54,6 +54,9 @@ double tapeRise(const std::vector<double>& xyz);
 double tapeSlope(const std::vector<double>& xyz);
 double tapeAngle(const std::vector<double>& xyz);
 
+/** (2.6 lane x) the device's key of the dimension lines that stay: {"region": …, "lines": [{"p": [x, z, …], "w": "12.3 m"}]} */
+inline constexpr const char* DIMLINES_KEY = "fahrsim2.editor.dimlines";
+
 class NotesPanel {
  public:
   explicit NotesPanel(NotesHost host);
@@ -74,6 +77,18 @@ class NotesPanel {
   bool tapped(double x, double y, double z);
   /** The tape's numbers as a note at its middle (and the tape put away). */
   bool keepAsNote();
+  // --- 2.6 lane x: dimension lines that stay – a tape kept as a line with its length, drawn dimmed over the picture
+  //     until cleared; kept on the device for the map they were measured on (DIMLINES_KEY) ---
+  struct KeptLine {
+    std::vector<double> xz;
+    std::string words;
+  };
+  std::vector<KeptLine> keptLines;
+  /** The tape kept as a dimension line (and put away).  False: it has fewer than two points. */
+  bool keepAsLine();
+  /** Every dimension line taken away. */
+  void clearLines();
+  // --- 2.6 lane x: end ---
 
   /** The tool's bar while measuring (nothing otherwise). */
   void toolBar(const dom::El& into);
@@ -95,6 +110,7 @@ class NotesPanel {
   std::string t(const std::string& key, const TrParams& params = {}) const;
   std::string measured() const;
   void again();
+  void storeLines() const;
 };
 
 }  // namespace fs::ed

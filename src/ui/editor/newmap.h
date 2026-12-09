@@ -16,6 +16,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "core/task.h"
@@ -23,6 +24,7 @@
 #include "patch/format.h"
 #include "patch/store_upload.h"
 #include "platform/dom.h"
+#include "platform/plat.h"
 #include "world/newmap.h"
 
 namespace fs::ed {
@@ -42,6 +44,10 @@ struct NewMapUiHost {
   /** a server is set; the map sent there */
   std::function<bool()> canSend;
   std::function<Task<patch::PatchSent>(std::shared_ptr<const patch::PatchDoc> doc)> send;
+  // --- 2.6 lane x: another player's map file merged into this one (editor/mapshare.h mergeNewMapFile); a file chosen (null: plat::pickFile) ---
+  std::function<std::optional<NewMapSpec>(const Bytes& file, std::string* why)> merge;
+  std::function<Task<std::optional<plat::PickedFile>>(std::string accept)> pick;
+  // --- 2.6 lane x: end ---
 };
 
 class NewMapUi {
@@ -51,6 +57,11 @@ class NewMapUi {
   void panel(const dom::El& into);
   /** "Start here" (and the map kept) – false: the view looks outside the map */
   bool startHere();
+  // --- 2.6 lane x: its width and depth (km, by half a kilometre), its middle where the view looks, a map merged ---
+  bool resize(double wKm, double dKm);
+  bool middleHere();
+  Task<bool> mergeFile();
+  // --- 2.6 lane x: end ---
   /** "Save the map as a file": the patch saved (null: the map is not there) */
   std::shared_ptr<patch::PatchDoc> saveFile();
 

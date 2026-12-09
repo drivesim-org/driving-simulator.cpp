@@ -694,7 +694,19 @@ that player only, switched by the setting "Use my edits when I play" (on).
   that sent it; most first; patches without a name last), filled when the server answers (`Hud::aboutCredits`).
   Not built: ~~the game storing the applier's report on the server (`PUT …/report` stays the CLI's), a bbox filter
   of the queue~~ (2.6.0, lane x: below), the queue listing a revision's earlier files (the server keeps only the
-  newest – it would have to keep them first; the server branch was not changed in 2.6.0).
+  newest – it would have to keep them first; the server branch was not changed in 2.6.0 – what it would have to offer:
+  the PROTOCOL wish below).
+  **PROTOCOL wish (2.6.0, lane x) – earlier revisions in the queue.** For the review queue to list and open a patch's
+  earlier revisions the server (branch `server/patches`, PROTOCOL.md) would have to: (1) on `PUT /api/v1/patches/{id}`
+  of a patch it has, keep the file it had as a revision instead of overwriting it – numbered from 1, with when it came,
+  its sha256, its size, its number of operations and the state and note it had; (2) list them:
+  `GET /api/v1/patches/{id}/revisions` → `{"revisions": [{"rev": 1, "received": "…", "sha256": "…", "bytes": n,
+  "ops": n, "state": "rejected", "note": "…"}, …]}` (newest last; the queue's own entry stays the newest);
+  (3) hand one out: `GET /api/v1/patches/{id}/revisions/{rev}` → the file as it was sent (`application/json` or
+  gzip, as stored); (4) let an admin take one away: `DELETE /api/v1/patches/{id}/revisions/{rev}`; (5) say in
+  `GET /api/v1/capabilities` (`"revisions": true`) that it can. The game would then show in a queue card "Earlier:
+  n" with each revision's date and state, "Look at it on the map" (applied instead of the newest, as a review patch)
+  and "Differences" (`patchtool diff` of the two files). Nothing of it is built on either side.
   **As built (2.6.0, lane x; `net_patches_test`, CI "Real server (patches)"):** a patch of the queue that is applied
   in this game – the admin looked at it on the map – has **"Store this game's report"** in its card: what this
   game's applier says of it (`net::reportOf`, the words of `patchtool check`) goes to the server for the game's
@@ -884,7 +896,18 @@ session's changes as a second tab ("Changes": every op, tap to fly there, swipe 
   difference** between them and the **slope** in per cent, the **angle** at the last bend, the area, and – for a
   point tapped on a carriageway – **how wide the road is there** (`tapeStraight`, `tapeRise`, `tapeSlope`,
   `tapeAngle`, `NotesHost::roadWidth`). ~~Colour / category of a note, a ref to a thing, "note to self only"~~ and
-  dimension lines that stay are still to come.
+  ~~dimension lines that stay are still to come~~ – **built in 2.6.0, lane x** (below).
+  **Dimension lines (2.6.0, lane x;** `src/editor/tools/dimension.{h,cpp}`, `src/ui/editor/dimensions.{h,cpp}`,
+  test `editor_dims26_test`**):** while a sign or a thing is selected, a line from its middle to the kerb of the nearest
+  road (its carriageway's edge, same level), to the nearest wall of a building (not of one the patches took away; not
+  for a thing fixed to a wall) and to the nearest other sign or thing – each within 15 m – is drawn over the picture,
+  thin and dashed, with its length at its middle (`ShellOutline::label`, drawn by the shell as a text of the outline
+  layer). The thing's sheet has "Distances": a row per line, the distance typed (the phone's number keyboard, a comma
+  as good as a point) or stepped by − / + (10 cm) – the thing moves along the line until it stands that far away, one
+  step (`setDimension` → `Editor::moveTo`); a switch hides the lines (kept on the device). **Lines that stay:** the
+  tape's bar has "Keep as a dimension line": the tape is kept (on the device, for the map it was measured on –
+  `fahrsim2.editor.dimlines`) and drawn dimmed with its length until "Clear the dimension lines (n)" of the panel; the
+  tape while it is out shows its length at its middle too. Nothing of it reaches a patch.
   **As built (2.6.0, lane x; test `editor_notes26_test`):** a note has a **kind** – plain, to do, question, fault,
   idea (member `cat`; `Editor::noteCats`) – chosen for the next note in the panel and changed on a note's card by a
   tap; the pin has the kind's colour. A note **about a thing** (member `of`: the thing's ref): while something that
@@ -979,10 +1002,39 @@ session's changes as a second tab ("Changes": every op, tap to fly there, swipe 
   - `orphanOp` – an operation of the player's own patches in force (the work in progress above all) that the
     applier reports as orphaned – its thing is gone: found where the thing was, **"Take the change out"** drops it
     from its patch (`Editor::dropOps`; no step – there is nothing to undo); "fix all" takes all of them.
-  *Still not built:* junctions' corners that cross, buildings in roads, windows after a resize, a signal
-  programme's findings, lessons' and routes' places; of 2.6.0's things a garage door that cannot open (lane g's
-  openables were not merged when this was written) and a ground area's picture that is missing (the area draws
-  its stock material – no finding).
+  ~~*Still not built:* junctions' corners that cross, buildings in roads, a signal programme's findings, lessons' and
+  routes' places, a garage door that cannot open, a ground area's picture that is missing~~ – **built in 2.6.0's
+  second pass, below**; still not built: windows after a resize (lane b's facade record is the place for it).
+  **As built (2.6.0, lane x, second pass)** (`validate.cpp` `checkNode26`, `checkBuildings26`, `checkDoors26`,
+  `contentFindings26`; tests `editor_checks26_test` – the test town's lights and a junction –, `editor_validate26_test`;
+  on the real map round the start `game_editor_validate_test` finds 5 `cornersCross`, 2 `buildingInRoad`, no finding
+  of the lights' programmes):
+  - `cornersCross` – two kerb lines of one junction's corners cross (corners too round for the angle their roads meet
+    at): **"Both corners half as round"** (the junction's `fr` for the two corners, the roads' cuts following, as the
+    corner's radius in the junction's sheet does – `cutsWithRadii`);
+  - `buildingInRoad` – a building of the map whose middle, or two of whose corners, stand 1.5 m and more inside a
+    driven road's carriageway on the ground's level (not one the patches took away): "Delete the building" (`del` of
+    the building – out of the tile's picture and its collisions; not in "fix all");
+  - `signalConflict` – the lights give green at once to two approaches whose ways cross (not the opposite approach;
+    junctions with arrow signals per turn are left to their programme's sheet): **"Red for one of them while the other
+    has green"** – the one that keeps a green of its own; a controller of several junctions is found once;
+  - `signalNeverGreen` – an approach's group is never green: **"Green together with a way that does not cross it"**
+    (its letters as those of a group none of whose approaches crosses it) where there is such a group, else by hand
+    in the programme's sheet;
+  - `doorBlocked` – a thing standing where a door that opens (a model with `op`: "swing", "up" – lane p's record;
+    and each bay's door of lane g's garage – up-and-over doors and two leaves; sectional and roller doors go up inside it) swings out in front of it: **"Move it out beside the
+    other"** (beyond the door's reach, along the way it swings) or "Delete it"; what stands behind the door (in the
+    garage) is no finding;
+  - `routePlaceGone` – a place of a set route of the patches with no driven road within 25 m (where its tile is loaded):
+    **"Onto the nearest road (n m)"** or "Leave this place out" (more than two places);
+  - `lessonRouteGone`, `lessonYardGone` – a lesson naming a set route there is not (neither the patches' nor the
+    game's own: `Validator::gameRoute`) or a test place there is not: **"Drive without a set route"**, **"On the
+    map's practice yard"** (a lesson of kind "place" is put right in its sheet); they have no place and are listed near
+    every place;
+  - `areaPictureMissing` – an area's picture on the ground (`rule.tex`) is not on this device: **"Take the picture off
+    the area"** (an area that was only the picture goes with it).
+  The fixes of the routes, lessons and areas are the editor's own steps (`putRoute`, `putLesson`, `setAreaRule` /
+  `removeArea`); "fix all" makes each sure one.
 
 **As built in S3** (`src/editor/tools/object.{h,cpp}`, `src/ui/editor/library.{h,cpp}`; `tests/editor_things_test.cpp`,
 `tests/game_editor_things_test.cpp`) – for the things with a place of their own in a tile's list: signs, the small
@@ -1469,10 +1521,37 @@ the file only when it is made (`patchFile`), so a patch with a model of 2 MB is 
   a picture file by its file name. Sources no operation in force names are not listed (`Session::doc`); a patch
   opened again keeps its list. `patchtool check` / `apply` print them, so the admin sees what was traced from what.
   Sentinel-2 alone (10 m a pixel) is no source to trace from and is not noted.
-- *Not built (left of S6):* the drape onto the terrain meshes; outlines over the picture; WMTS capabilities and
-  services in other frames than EPSG:25832; the national open services abroad; keeping a picture file between
-  visits; a setting `editorAerial` (the choice lives in its own entry on the device instead – the settings' header
+- *Not built (left of S6):* the drape onto the terrain meshes (a pass of the renderer's tile materials – lane t's and the
+  native renderer's files; not started in 2.6.0); ~~outlines over the picture; WMTS capabilities and services in other
+  frames than EPSG:25832; the national open services abroad; keeping a picture file between visits~~ (**2.6.0, lane x,
+  below**); a setting `editorAerial` (the choice lives in its own entry on the device instead – the settings' header
   is read by nearly every file).
+- **As built (2.6.0, lane x;** `src/ui/editor/aerial.{h,cpp}`, `src/reality/aerial.cpp` `s2Url`, test
+  `editor_aerial26_test`**):**
+  - *The world's outlines over the picture* (a switch, on as it comes, kept on the device): the buildings' outlines (not
+    those the patches took away) and both kerbs of every carriageway round the place looked at (as far as the screen
+    reaches, at most 400 m) as thin lines over the picture – yellow and cyan –, in every mode, for tracing footprints
+    and checking pavements.
+  - *WMTS:* an address of a service's capabilities ("…WMTSCapabilities.xml", "SERVICE=WMTS") has "Read the service's
+    layers": its layers that have a tile matrix set in Web Mercator (EPSG:3857 / 900913 / GoogleMapsCompatible) are
+    listed by title; one tapped becomes the own service's tiles – by the layer's own template (REST: `{TileMatrixSet}`,
+    `{Style}`, `{TileMatrix}`, `{TileRow}`, `{TileCol}`) or by key and value at the service's GetTile address (a matrix
+    named "<prefix>:0" keeps its prefix). A layer only in other frames is left out.
+  - *A WMS in another frame:* the own WMS's frame is chosen – the map's (UTM 32N, as before), Web Mercator (EPSG:3857)
+    or latitude / longitude (EPSG:4326, WMS 1.3.0's order) – and asked as tiles of Web Mercator, each by its box in that
+    frame (`{bbox}`, `{bbox4326}` in the address – `s2Url`), laid onto the map's frame by their corners as Sentinel's
+    are. Other frames (UTM 33N, Gauß-Krüger) are not offered: their pictures are turned against Web Mercator's and
+    would have to be warped.
+  - *Open services of the neighbouring countries* ("Open aerial photos of the neighbouring countries", each a tap that
+    makes it the own service with its name and licence and "may be derived": yes): Austria (basemap.at Orthofoto, CC BY
+    4.0), Switzerland (swisstopo SWISSIMAGE, free with the source named), the Netherlands (PDOK Luchtfoto, CC BY 4.0),
+    France (IGN BD ORTHO via the Géoplateforme, Licence Ouverte 2.0), Luxembourg (Geoportail, CC0), Czechia (ČÚZK
+    Ortofoto, CC BY 4.0) – tiles of Web Mercator, each address answered with a picture when this was written; the
+    licences as their providers state them.
+  - *The picture file kept between visits:* its bytes in the device's store of large files (`plat::blobs`,
+    `ed/aerial/picture`), its name, how it lies and "may be derived" with the panel's choices; the next visit has it
+    back where it lay; "Forget the picture" takes it off the device. A store that is full keeps it for the visit only
+    and says so.
 
 ---------------------------------------------------------------------------------------------------------------------
 
@@ -2511,7 +2590,8 @@ other (select, reshape, copy, delete) and are drawn translucent on the Areas lay
   on a day – 0 never, 1 as everywhere, 1000 and more every day. The road's inspector has the row "Road works"
   (as everywhere / never / more often / always here – the last is "place a road-works site": the zone the game
   makes there by its own rules, `sim/roadevents` `worksOn`); an area's rule `roadworks` gives its roads a rate
-  unless a road says so itself. (A site at an exact station, with a chosen side and length, is still to come.)
+  unless a road says so itself. ~~(A site at an exact station, with a chosen side and length, is still to come.)~~ (It came
+  with S7: below – a side and 10 … 400 m.)
 - *A site at an exact place* (`content` of kind `works`: `{x, z, len}`; `src/sim/workssites.h`): the road's
   inspector has "Road works exactly here" – a site of 30 m where the road was tapped, **on the side that was
   tapped** (the place is kept 1.5 m beside the road's middle: the side is read from the place, so it survives a
@@ -2846,7 +2926,12 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   price sign and the big map ask – answers the set price **before** today's real one (Tankerkönig) and the
   typical one. The price sign is part of the station's model, painted when the model is built: the editor makes
   the station's tile anew (`retile` → `ServiceWorld::tile` drops and queues the site), so the sign shows the new
-  price within a frame or two. Not built: an offset from the typical price, what a station sells, moving the sign.
+  price within a frame or two. Not built: ~~an offset from the typical price, what a station sells~~ (**2.6.0, lane x**:
+  the station's sheet has per fuel "Above or below the usual price" in cents – the record's `off` –, added by
+  `svc::priceAt` to today's or the typical price (a set price still holds before it), and "What it sells" as switches
+  of the game's fuels – the record's `sells`, read by `svc::sellsAt` for the pump's fuel, the pump's display and the
+  price sign, "What it sells as the map says" again; test `editor_gamedata26_test`), moving the sign (it is part of
+  the station's model, laid out by the map's build).
 - **Routes, lessons, test places.** *Route*: draw on the roads (`matchStroke`), name, kind (tour / exam route / set
   route), start; saved as a `route` (way points laid onto roads at load, as `routepresets.h` does – so it survives a
   rebuild).
@@ -2860,8 +2945,12 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   other places (`{replaces, points}` – it keeps its id and its translated name) or "As in the game" again.
   `routePresets()` / `routePreset(id)` (`game/routeextra.h`) is what the menu's page, the big map's section, the
   start by `?start=route:<id>` and `Game::startPreset` read now in place of `ROUTE_PRESETS`. Not built: drawing
-  along the roads with a stroke, kinds (tour / exam), a description typed in the editor (the patch may carry
-  `desc`), translations of a route's name. *Lesson*: a form – title and introduction (texts; the author's language plus optional translations),
+  along the roads with a stroke (the taps of the places are the way – a stroke would need the shell's drag of a tool),
+  ~~kinds (tour / exam), a description typed in the editor, translations of a route's name~~ (**2.6.0, lane x**: a
+  route's card has its description, "Exam route (judged as strictly as the test)" – `kind: "exam"`, read by
+  `routeKindOf`: `startPreset` makes the rule monitor strict –, and its name and description in another language
+  stepped through the game's 28 (`words`) – `routeNameOf(id, lang)` / `routeDescOf` in the menu's routes, the big map and
+  the drive's message; test `editor_gamedata26_test`; "tour" is no kind of its own). *Lesson*: a form – title and introduction (texts; the author's language plus optional translations),
   vehicle kinds, where (a place, a route, the test place), targets/tasks from the existing building blocks
   (`LessonDef` `nav.h:129-143`: targets, yard tasks, drills), pass conditions from the rule monitor's fault kinds;
   **edit an existing lesson** = an override record on its id. *Test place*: a yard (`YardJson`) put anywhere – a
@@ -2909,9 +2998,13 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     Goal box, Take away (the nearest piece within 3 m) – armed, each tap on the picture is one step; "New lesson on
     this test place"; delete. The outlines of the test places are drawn over the picture, the open one's goal box,
     start and pieces too.
-  - *Not built:* pass conditions chosen from the rule monitor's fault kinds (the game's own rules judge every lesson);
-    a route drawn for the lesson alone (it names a set route – S7's – instead); the class CE tasks on a test place
-    (their layouts need the map's yard); cones that can be hit.
+  - *Not built:* ~~pass conditions chosen from the rule monitor's fault kinds~~ (**2.6.0, lane x**: a lesson's sheet has
+    "Failed at once by" – the rule monitor's fault kinds as switches (`patch::LESSON_FAULTS`, named by the game's texts
+    "v.<kind>.title") – and "Most faults allowed" (− / +; "as the game judges"): the record's `fails` and `most`; in the
+    game (`lessonPassOf`, `Game` onViolation) such a fault, or one fault more, is made a fail and the lesson ends as
+    failed; test `editor_gamedata26_test`); a route drawn for the lesson alone (it names a set route – S7's – instead);
+    the class CE tasks on a test place (their layouts need the map's yard); cones that can be hit (the test place's
+    kit is drawn, not collided with – the yard's collider is the map's).
 - **New map.** "New empty map": a name, a size, flat or gently rolling ground (seed), ground cover – a map with no
   files at all: `map.json` with `"base": "empty"` and a patch that holds everything. Built with the same tools from
   nothing; shareable as map.json + patch; bakeable into a normal map folder. A new map of a *real* place still comes
@@ -2965,8 +3058,15 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     with the editor open; two roads drawn across each other – a junction; a test place and a lesson; the start put;
     Done; the car drives itself from one road through the junction onto the other, the traffic on the new roads; the
     file baked and proven; the game started again: roads, junction, lesson, start).
-  - *Not built:* a size other than the three; a map that is not square or not at (0, 0); several
-    players' maps merged into one (merge the files' patches with `patchtool merge`, the map is the first one's).
+  - *Not built:* ~~a size other than the three; a map that is not square or not at (0, 0); several players' maps merged
+    into one~~ – **built in 2.6.0, lane x**: a map's record has its width and depth (`w`, `d`: 0.5 … 16 km by half a
+    kilometre) and its middle (`cx`, `cz`); its tiles, chunks, `map.json` and far view are those of that box
+    (`newMapHalfX/Z`, `onNewMap`); a square of an offered size at (0, 0) is written as 2.5 wrote it. "This map" has its
+    width and depth (− / +), "Its middle where the view looks" and "Merge another player's map file into it"
+    (`mergeNewMapFile`: this map grows to the box round both, keeps its name and start; the other's patch is kept under
+    this map's region with this map's base – "merged-<id>", replaced when merged again). The map takes a new box when it
+    is next opened (as its start). Test `editor_newmap26_test`. The menu's "New empty map" still offers the three
+    squares (a new size is made in "This map").
   - *The far view (2.5.0, lane z – `newMapFar` in `world/newmap.cpp`; tests `newmap_far_test`, `game_newmap_test`):*
     the map's files have a `far.bin` (made when asked, as its tiles are): the square's own ground, and round it out to
     8 km (`NEW_MAP_FAR`) land that rises gently into hills on the horizon (up to 90 m over the map's ground,
@@ -3063,8 +3163,15 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     not); people on foot and the junction's physics take a pavement's height as `KERB_H`; picture rules over a whole
     town remesh every road of them in loaded tiles in one picture (RoadRegen meshes all it holds each time; the
     rest waits for its tiles, but what RoadRegen holds only grows while the editor is open – the sheet warns, a bake is
-    the answer); the rest of the list above (lane widths, kerb radius, ~~sign heights~~, wood edges, traffic by
-    class) is not built.
+    the answer); the rest of the list above (~~lane widths~~, kerb radius, ~~sign heights~~, wood edges, ~~traffic by
+    class~~) is not built – kerb radius: the corners' radii are the junction's record (`fr`) and its cuts follow them,
+    worked out on the world, not on a chunk's records where the rules apply; wood edges: the map's trees are baked
+    into the tiles by the build, which has no wood edge the game could thin.
+  - **As built (2.6.0, lane x, second pass)** (test `editor_rules26b_test`): **`gen.laneW`** "Lane width" (2 … 5 m by
+    5 cm; usual: the class's `CLASS_LANE_WIDTH`) – a road whose lanes have the usual width gets the rule's, its
+    carriageway as much wider or narrower (`lw`, `w`), meshed anew like a road changed by hand; **`traffic`** "Traffic
+    on these roads" (0 … 300 %, usual 100 %) – where a car comes into being the game asks the rule of the nearest
+    road's class (in town or not, an area) times what an area says (`Traffic::density`, `densityMax`).
   - **As built (2.6.0, lane x) – the rule `gen.signH`** (tests `editor_rules26_test`, `patch_rules_test`): "Height
     of sign posts", 1.2 … 4.5 m in steps of 10 cm, usually 2.2 m, scoped like every rule (class, in or out of town,
     an area). The map's own posts (`ed` 0 and above) within 20 m of a driven road the rule holds for get its height
@@ -3411,7 +3518,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-518 rows, 17 open.
+535 rows, 17 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3439,12 +3546,18 @@ stay when 2.6.0 is released.
 | rules.cpp | data-rule=gen.lamps: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule gen.lamps v, in:{cls,urban,area} / del rule | rules_edit.cpp:ruleCameOrWent (tiles retiled) -&gt; apply.cpp:657 relayLamps (worldrules.cpp:353-392) -&gt; tile objects (lamps drawn, collide) | apply.cpp:556-577 (rules_.list) + apply.cpp:1022 applyRulesNet + apply.cpp:657 relayLamps | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
 | rules.cpp | data-rule=limit: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule limit v, in:{cls,urban,area} / del rule | rules_edit.cpp:regenRules -&gt; worldrules.cpp:applyRulesNet 263-269 (e.mf/e.mb) -&gt; sim/rules.cpp speed | apply.cpp:556-577 (rules_.list) + apply.cpp:1022 applyRulesNet | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
 | rules.cpp | data-rule=gen.signH: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule gen.signH v, in:{cls,urban,area} / del rule | rules_edit.cpp:ruleCameOrWent (tiles retiled) -&gt; apply.cpp:applyLists relaySigns (worldrules.cpp) -&gt; the tile's sign posts (SignPost::h: drawn by render/signs.cpp) – editor_rules26_test | apply.cpp (rules_.list) + apply.cpp:applyLists relaySigns | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
+| rules.cpp | data-rule=gen.laneW: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule gen.laneW v, in:{cls,urban,area} / del rule | rules_edit.cpp:regenRules -&gt; worldrules.cpp:applyRulesNet (e.lw, e.w – the carriageway as much wider) -&gt; RoadRegen (worldgen/roadmesh.cpp), lanes.cpp (the lanes' places) – editor_rules26b_test | apply.cpp (rules_.list) + apply.cpp applyRulesNet | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
+| rules.cpp | data-rule=traffic: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule traffic v, in:{cls,urban,area} / del rule | game_editor.cpp:Game::editorFrame (Traffic::density: the rule of the nearest road's class times the area's, densityMax) -&gt; sim/traffic.cpp:Traffic::spawn – editor_rules26b_test | same (editorFrame runs in the drive) | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
 | rules.cpp | ed-rule-goto | view | n/a | n/a | n/a | – |
 | rules.cpp | ed-rule-cancel | view | n/a | n/a | n/a | – |
 | gamedata.cpp | data-station=&lt;key&gt; (list), ed-price-here, ed-price-back | view | n/a | n/a | n/a | – |
 | gamedata.cpp | data-fuel=&lt;fuel&gt;: ed-price-less10/less/more/more10, ed-price-usual | content price {osm,x,z,prices:{fuel}} (del old + content anew) | editor.cpp:regen 386-398 (tile of the price sign retiled) + game_editor.cpp:contentHooks 197-200 fixedPriceHook -&gt; world/services.cpp:124 priceAt, game.cpp:745 | game_editor.cpp:contentHooks -&gt; world/services.cpp:124 | overlay by design: bake.cpp:56,69 (BAKE.md:85-86) | – |
+| gamedata.cpp | data-fuel=&lt;fuel&gt;: ed-price-off-less / ed-price-off-more (2.6: an offset from the usual price) | content price.off {fuel: euros} | game_editor.cpp:contentHooks priceOffsetHook -&gt; world/services.cpp:priceAt (the pump, the price sign, the big map) – editor_gamedata26_test | same | overlay by design: bake.cpp:56,69 | – |
+| gamedata.cpp | data-fuel=&lt;fuel&gt;: ed-price-sell, ed-price-sells-usual (2.6: what a station sells) | content price.sells [fuels] | game_editor.cpp:contentHooks stationSellsHook -&gt; svc::sellsAt: game/serviceworld.cpp (the pump's fuel), render/services.cpp (the pump's display, the price sign) – editor_gamedata26_test | same | overlay by design: bake.cpp:56,69 | – |
 | gamedata.cpp | ed-route-new (+ toolbar undoPlace, finish, cancel; taps = places) | content route {id,name,points:[{x,z,road}]} | game_editor.cpp:contentHooks 203-221 customRoutesHook -&gt; game/routeextra.h:66 (menu routes, ?start=route:&lt;id&gt;) | same | overlay by design: bake.cpp:56,71 | – |
 | gamedata.cpp | data-route=&lt;p&gt;: ed-route-name (input) | content route.name | game_editor.cpp:215 -&gt; routeextra.h:75,103 words | same | overlay by design | – |
+| gamedata.cpp | data-route=&lt;p&gt;: ed-route-desc, ed-route-lang-prev/next, ed-route-word-name, ed-route-word-desc (2.6: description, other languages) | content route.desc / route.words {lang: {name, desc}} | game_editor.cpp:contentHooks -&gt; routeextra.h:routeNameOf(id, lang) / routeDescOf (the menu's routes, the big map, the drive's message) – editor_gamedata26_test | same | overlay by design | – |
+| gamedata.cpp | data-route=&lt;p&gt;: ed-route-exam (2.6: an exam route) | content route.kind = exam | routeextra.h:routeKindOf -&gt; game_trips.cpp:startPreset (rules-&gt;strict) – editor_gamedata26_test | same | overlay by design | – |
 | gamedata.cpp | data-route=&lt;p&gt;: ed-route-goto | view | n/a | n/a | n/a | – |
 | gamedata.cpp | data-route=&lt;p&gt;: ed-route-relay / data-own=&lt;id&gt;: ed-route-relay | content route.points (own: + replaces=id) | game_editor.cpp:211-219 (replaces -&gt; routeextra.h) | same | overlay by design | – |
 | gamedata.cpp | data-route=&lt;p&gt;: ed-route-delete / data-own: ed-route-asGame | del route | game_editor.cpp:contentHooks (Content::sync) | apply.cpp:455-463 | overlay by design | – |
@@ -3464,6 +3577,9 @@ stay when 2.6.0 is released.
 | notes.cpp | data-note=&lt;p&gt;: ed-note-delete | del note | notes.cpp:outlines | apply.cpp:455-463 | overlay by design | – |
 | notes.cpp | ed-measure-begin (+ toolbar back, ed-tool-cancel; taps = tape) | view | n/a | n/a | n/a | – |
 | notes.cpp | ed-tool-keep | content note {x,z,text=measurement} | notes.cpp:outlines | same | overlay by design | – |
+| notes.cpp | ed-tool-keepline / ed-dimlines-clear (2.6: dimension lines that stay) | device (fahrsim2.editor.dimlines, per map) | notes.cpp:outlines (dimmed lines with their lengths, shell.cpp:drawOutlines label) – editor_dims26_test | notes.cpp:NotesPanel (read back for the same map) | n/a | – |
+| dimensions.cpp | data-dim=kerb\|wall\|thing: ed-dim-less / input / ed-dim-more (2.6: a distance typed or stepped) | set object\|sign.x,z (Editor::moveTo) | editor.cpp:Editor::moveTo -&gt; regen retile -&gt; apply.cpp:applyLists (the thing drawn and collides at its new place) – editor_dims26_test | apply.cpp:applyLists | bake.cpp listKind (tiles' lists) | – |
+| dimensions.cpp | ed-dims-show (switch) | device (fahrsim2.editor.dims.show) | dimensions.cpp:outlines | n/a | n/a | – |
 | (data) | area rule.limit | area rule.limit | apply.cpp:applyNet 1366 e.mf=e.mb | apply.cpp:1366 | bake.cpp:809-815 | – |
 | (data) | area rule.access | area rule.access | apply.cpp:applyNet 1375 e.ac -&gt; world.cpp:537 e.access -&gt; routeoverlay.cpp:203 | apply.cpp:1375 | bake.cpp:809-815 | – |
 | (data) | content route.desc | content route.desc | game_editor.cpp:216 -&gt; routeextra.h:75 | same | overlay by design | – |
@@ -3586,6 +3702,8 @@ stay when 2.6.0 is released.
 | newmap.cpp | ed-nm-name input | device | host.changed | world/newmap.cpp:124-130 | n/a | – |
 | newmap.cpp | ed-nm-start | device (startX, startZ, startYaw) | host.changed | world/newmap.cpp:124-130, 206 | n/a | – |
 | newmap.cpp | ed-nm-save / ed-nm-send | session | the session | the session | n/a | – |
+| newmap.cpp | data-dim=w\|d: ed-nm-less / ed-nm-more, ed-nm-middle (2.6: any size and shape, anywhere) | device (the map's record: w, d, cx, cz) + the shared map's member map | world/newmap.cpp:newMapTiles / newMapChunks / newMapIndex / newMapFar (the map's box when it is next loaded) – editor_newmap26_test | world/newmap.cpp (loader: map.json, tiles, far view) | fs_bake --new-map (the map's folder of that box) | – |
+| newmap.cpp | ed-nm-merge (2.6: another player's map merged) | device (the map's box) + store: the other's patch under this map's region | editor/mapshare.cpp:mergeNewMapFile -&gt; patch store (the other's roads and things applied with this map's) – editor_newmap26_test | the device | fs_bake --new-map with the merged patches | – |
 | (data) | imported model placed as a thing: object {k:"model", a, s, yaw} | add object {k:"model",a,s,yaw} | render/props.cpp:333-341 (picture) ; game.cpp:1071-1078 + patch/assets.cpp:modelShape (box collision) | apply.cpp:PatchSet::applyTile ; same readers | bake.cpp:bakedTile (569-573 objects with a, s) ; assets beside the tiles 1163-1202 | – |
 | (data) | stamps / clipboard copies (clips of list kinds) | add sign\|object\|tree\|parked {clip record} | apply.cpp:applyLists (same as a single add) | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (560-590) | – |
 | section.cpp | ed-sec-band (a band of the strip tapped) | view | the editor's screen | the editor's screen | n/a | – |
@@ -3774,6 +3892,11 @@ stay when 2.6.0 is released.
 | aerial.cpp | ed-aerial-pick, ed-aerial-world, ed-aerial-fit (+4 taps, undo, cancel) | view | the editor's screen | the editor's screen | n/a | – |
 | aerial.cpp | data-mode=over\|swipe\|blink, ed-aerial-hold, ed-range (opacity / swipe) | device (localStorage) | ui/aerial.cpp:452-476 (layer opacity, clip) | the device | n/a | – |
 | aerial.cpp | links OpenStreetMap / OpenAerialMap | view | the editor's screen | the editor's screen | n/a | – |
+| aerial.cpp | ed-aerial-wmts, ed-aerial-wmts-layer (2.6: a WMTS's capabilities read, a layer chosen) | device (localStorage: the layer's tiles as the own address) | aerial.cpp:parseWmtsCapabilities -&gt; drawOwn (tiles of Web Mercator) – editor_aerial26_test | the device | n/a | – |
+| aerial.cpp | data-crs=EPSG:25832\|EPSG:3857\|EPSG:4326 (2.6: a WMS's frame) | device (localStorage) | aerial.cpp:newCache wmsTiles -&gt; reality/aerial.cpp:s2Url {bbox}/{bbox4326} – editor_aerial26_test | the device | n/a | – |
+| aerial.cpp | ed-aerial-abroad (2.6: a neighbouring country's open service) | device + patch sources[] {id,name,licence,derive} | aerial.cpp:takeAbroad -&gt; drawOwn; tracing() – editor_aerial26_test | the device | n/a | – |
+| aerial.cpp | ed-aerial-forget (2.6: the picture file kept between visits) | device (plat::blobs ed/aerial/picture + localStorage fit) | aerial.cpp:restorePicture / forgetPicture – editor_aerial26_test | aerial.cpp:AerialPanel (read back at the next visit) | n/a | – |
+| aerial.cpp | ed-aerial-outlines (2.6: the world's buildings and kerbs over the picture) | device (localStorage) | aerial.cpp:outlines -&gt; shell.cpp:drawOutlines – editor_aerial26_test | the device | n/a | – |
 | transit.cpp | ed-tr-kind (new track: tram/light/train) | add rail {k} (held in the panel until the track is finished) | sim/rail.cpp:165 (p.kind) via game/game_railedit.cpp:railEditFrame -&gt; game_transit.cpp:Game::railsRead | game/game_railedit.cpp:railEditRails (patch/transit.cpp:Work::railOp :588) | bake.cpp:BakeWorld::readTransit + rails.json.gz (bake.cpp:1047; docs/BAKE.md:84) | – |
 | transit.cpp | ed-tr-wire (new track: overhead wire) | add rail {e} | sim/rail.cpp:194 + RailTraffic::wired :1085 (pantograph); render/transit.cpp:470 (wire, masts) | game_railedit.cpp:railEditRails (transit.cpp:589) | bake.cpp:1047 rails.json.gz | – |
 | transit.cpp | ed-tr-track (New track: taps, undo corner, finish, cancel) | add rail {k,e,p}; split rail {s} where an end meets a track; set edge / add sign at level crossings | editor/tools/railpicture.cpp:RailPicture::set (rails, sleepers, bed); game_transit.cpp:Game::railsRead (trams) | game_railedit.cpp:railEditRails + railEditFrame (picture) | bake.cpp:1047 rails.json.gz; tracks drawn into the tiles' struct (bake.cpp:1054; docs/BAKE.md:101) | – |
@@ -3845,6 +3968,7 @@ stay when 2.6.0 is released.
 | lessons.cpp | ed-les-placelesson | content lesson {kind:place, yard} | testplace.cpp:22,28 -&gt; game_drive.cpp:228,328 | same | by design:  | – |
 | lessons.cpp | ed-les-placedelete | del of the content yard | lessonextra.h:testPlaceById (ui/stage.cpp:201: a yard lesson on it is no longer offered) | same | by design:  | – |
 | lessons.cpp | tool bar: ed-tool-finish | view | the editor's screen | the editor's screen | n/a | – |
+| lessons.cpp | data-fault=&lt;kind&gt;: ed-les-fail; ed-les-most-less / ed-les-most-more (2.6: pass conditions) | content lesson.fails [kinds], lesson.most | testplace.cpp:gameLessonOf -&gt; lessonextra.h:lessonPassOf -&gt; game.cpp:onViolation (the fault made a fail, the lesson ends failed) – editor_gamedata26_test | same | overlay by design: bake.cpp:56 | – |
 | programme.cpp | ed-sig-tojunction | view | the editor's screen | the editor's screen | n/a | – |
 | programme.cpp | ed-sig-run-btn | view | the editor's screen | the editor's screen | n/a | – |
 | programme.cpp | ed-sig-offset (- / +) | set signal.off | sim/signals.cpp:180,189,394 (after patch/apply.cpp:PatchSet::applyNetOps :1295-1320) | same | bake.cpp:50 netKind (signal baked with the net chunk) | – |

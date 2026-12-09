@@ -71,6 +71,7 @@
 #include "world/worldjson.h"  // (2.5, G3)
 #include "ui/editor/aerial.h"
 #include "ui/editor/findings.h"  // (lane D, R6)
+#include "ui/editor/dimensions.h"  // (2.6 lane x)
 #include "platform/plat.h"
 #include "ui/editor/areas.h"
 #include "ui/editor/rules.h"  // (lane H, N7)
@@ -96,6 +97,8 @@
 #include "ui/editor/pattern.h"
 #include "ui/editor/gamedata.h"
 #include "world/fixedprices.h"
+#include "core/geom.h"  // (2.6 lane x)
+#include "patch/worldrules.h"
 #include "world/mappart.h"
 #include "world/services.h"
 #include "ui/editor/icons.h"
@@ -178,6 +181,8 @@ struct EditorMore {
   // --- 2.6 lane g: end ---
   /** (lane D, R6) the findings of the validation */
   std::shared_ptr<ed::FindingsUi> findings;
+  /** (2.6 lane x) the dimension lines of what is selected */
+  std::shared_ptr<ed::DimensionsUi> dims;
   /** (lane H, N7) the world rules */
   std::shared_ptr<ed::RulesUi> rules;
   /** (lane C, R5) the terrain */
@@ -240,6 +245,16 @@ void contentHooks(const std::shared_ptr<patch::PatchSet>& patches) {
     const patch::Content* c = read();
     return c && !c->prices.empty() ? c->price(osm, x, z, fuel) : std::nullopt;
   };
+  // --- 2.6 lane x: an offset from the price it would have; what a station sells ---
+  svc::priceOffsetHook() = [read](const std::string& osm, double x, double z, const std::string& fuel) -> double {
+    const patch::Content* c = read();
+    return c && !c->prices.empty() ? c->offset(osm, x, z, fuel) : 0;
+  };
+  svc::stationSellsHook() = [read](const std::string& osm, double x, double z) -> std::optional<std::vector<std::string>> {
+    const patch::Content* c = read();
+    return c && !c->prices.empty() ? c->sells(osm, x, z) : std::nullopt;
+  };
+  // --- 2.6 lane x: end ---
   const auto routes = std::make_shared<CustomRoutes>();
   const auto seen = std::make_shared<uint64_t>(~0ull);
   customRoutesHook() = [read, routes, seen]() -> const CustomRoutes* {
@@ -257,6 +272,9 @@ void contentHooks(const std::shared_ptr<patch::PatchSet>& patches) {
         out.desc = r.desc;
         out.replaces = r.replaces;
         out.off = r.off;
+        // (2.6 lane x: its kind, its words in other languages)
+        out.kind = r.kind;
+        for (const auto& [lang, w] : r.words) out.words[lang] = w;
         routes->list.push_back(std::move(out));
       }
     }
@@ -771,6 +789,17 @@ void Game::enterEditor(double x, double y, double z) {
       };
       // --- 2.6 lane x: end ---
     }
+    // --- 2.6 lane x: the dimension lines of what is selected ---
+    {
+      ed::DimensionsHost dh;
+      dh.editor = editor.get();
+      dh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      dh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      more->dims = std::make_shared<ed::DimensionsUi>(std::move(dh));
+    }
+    // --- 2.6 lane x: end ---
     shell.panels["findings"] = [more](const dom::El& into) { more->findings->panel(into); };
     // --- lane H (N7): world rules – the sheet of the panel More, its marks on the picture ---
     {
@@ -819,7 +848,7 @@ void Game::enterEditor(double x, double y, double z) {
           info.name = !s.brand.empty() ? s.brand : s.name;
           info.x = s.x;
           info.z = s.z;
-          for (const std::string& f : s.sells)
+          for (const std::string& f : svc::sellsAt(s.osm, s.x, s.z, s.sells))  // (2.6 lane x: what a patch says it sells)
             if (svc::FUELS->count(f)) info.fuels.push_back(f);
           out.push_back(std::move(info));
         }
@@ -854,6 +883,14 @@ void Game::enterEditor(double x, double y, double z) {
       };
       // (can the game set a work zone up for a site there?  Asked of the road itself: the zones of the day are made
       //  when the drive goes on, the answer is wanted now)
+      // --- 2.6 lane x: every fuel a station may sell; the languages a route's name is given in ---
+      dh.allFuels = [] { return svc::FUEL_ORDER(); };
+      dh.languages = [] {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const LangInfo& l : LANGS) out.emplace_back(l.code, l.name);
+        return out;
+      };
+      // --- 2.6 lane x: end ---
       dh.worksShown = [this](double px, double pz) {
         if (!app.world || !lanes) return true;
         bool can = false, road = false;
@@ -910,7 +947,7 @@ void Game::enterEditor(double x, double y, double z) {
       };
       lh.routes = [this] {
         std::vector<std::pair<std::string, std::string>> out;
-        for (const RoutePreset& r : routePresets()) out.emplace_back(r.id, routeNameOf(r.id) ? *routeNameOf(r.id) : tr("routes." + r.id + ".name", settings.lang));
+        for (const RoutePreset& r : routePresets()) out.emplace_back(r.id, routeNameOf(r.id, settings.lang) ? *routeNameOf(r.id, settings.lang) : tr("routes." + r.id + ".name", settings.lang));
         return out;
       };
       lh.drillName = [this](const std::string& id) { return tr("drill." + id + ".name", settings.lang); };
@@ -918,6 +955,7 @@ void Game::enterEditor(double x, double y, double z) {
         const VehicleDef* d = VEHICLES.find(kind);
         return d ? tr(d->name, settings.lang) : kind;
       };
+      lh.faultName = [this](const std::string& id) { return tr("v." + id + ".title", settings.lang); };  // (2.6 lane x: a lesson's pass conditions)
       lh.taskName = [this](const std::string& id) {
         const std::string lesson = id == "couple" ? "ceCouple" : id == "corner" ? "ceCorner" : "ceRamp";
         return tr("lesson." + lesson + ".title", settings.lang);
@@ -1136,6 +1174,14 @@ void Game::enterEditor(double x, double y, double z) {
         const std::string server = mapReportServer(settings.server);
         return ed::sendNewMap(std::move(doc), newMapRegion(mapId), server, mapReportToken(server));
       };
+      // --- 2.6 lane x: another player's map file merged into this one ---
+      nh.merge = [this, mapId](const Bytes& file, std::string* why) -> std::optional<NewMapSpec> {
+        if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
+        const std::optional<NewMapSpec> now = newMapById(mapId);
+        if (!now) return std::nullopt;
+        return ed::mergeNewMapFile(*now, file, *patchStore, why);
+      };
+      // --- 2.6 lane x: end ---
       more->newmap = std::make_shared<ed::NewMapUi>(std::move(nh));
       shell.more.push_back(ed::ShellMore{"map", "ed.nm.title", [this] { editorShell->openPanel("newmap"); }});
       shell.panels["newmap"] = [more](const dom::El& into) {
@@ -1222,6 +1268,9 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : more->terrain->outlines()) all.push_back(std::move(o));  // (lane C, R5)
       for (ed::ShellOutline& o : more->coll->outlines()) all.push_back(std::move(o));  // (lane F)
       for (ed::ShellOutline& o : more->findings->outlines()) all.push_back(std::move(o));  // (lane D, R6)
+      for (ed::ShellOutline& o : more->dims->outlines()) all.push_back(std::move(o));  // (2.6 lane x)
+      if (more->aerial)
+        for (ed::ShellOutline& o : more->aerial->outlines()) all.push_back(std::move(o));  // (2.6 lane x: the world's outlines over the picture)
       for (ed::ShellOutline& o : more->rules->outlines()) all.push_back(std::move(o));  // (lane H, N7)
       for (ed::ShellOutline& o : more->transit->outlines()) all.push_back(std::move(o));  // (2.4, lane t)
       for (ed::ShellOutline& o : more->buses->outlines()) all.push_back(std::move(o));  // (2.5.0, lane z)
@@ -1256,6 +1305,7 @@ void Game::enterEditor(double x, double y, double z) {
       // --- 2.6 lane g: end ---
       more->patterns->roadExtra(into, thing);
       more->findings->inspector(into, thing);  // (lane D, R6: its findings and their fixes)
+      more->dims->extra(into, thing);  // (2.6 lane x: its distances to the kerb, the wall, the nearest thing)
       more->transit->roadExtra(into, thing);  // (2.4, lane t: the track that runs in it)
       if (thing.kind != "edge" || !app.world || ed::signalNear(*app.world, thing.x, thing.z, 45) < 0) return;
       const double x = thing.x, z = thing.z;
@@ -1539,15 +1589,39 @@ void Game::editorFrame() {
     const patch::AreaDensity carsBy = patch::areaDensity(*areaRules, "traffic", at[0], at[1], traffic->spawnRadius);
     const patch::AreaDensity peopleBy = patch::areaDensity(*areaRules, "people", at[0], at[1], 140);
     const double cars = carsBy.mean, people = peopleBy.mean;
-    if (areaRules->list.empty()) {
+    // (second pass: the world rule "traffic" – a share of the setting on the roads of a class, in or out of town, in an
+    //  area: a car comes into being on such a road by what the rule says, times what the area says)
+    const patch::WorldRules& worldRules = app.patches->rules();
+    const bool classRule = worldRules.has("traffic");
+    double classMost = 1;
+    for (const patch::WorldRule& r : worldRules.list)
+      if (r.key == "traffic") classMost = std::max(classMost, r.v);
+    if (areaRules->list.empty() && !classRule) {
       traffic->density = nullptr;
       traffic->crowd->density = nullptr;
     } else {
       const std::shared_ptr<patch::AreaRules> rules = areaRules;
-      if (!traffic->density) traffic->density = [rules](double x, double z) { return patch::areaFactor(*rules, "traffic", x, z); };
+      traffic->density = [this, rules, classRule](double x, double z) {
+        double f = rules->list.empty() ? 1 : patch::areaFactor(*rules, "traffic", x, z);
+        if (classRule && app.world && app.patches) {
+          const Edge* best = nullptr;
+          double bestD2 = 30 * 30;
+          app.world->edgesInBox(x - 30, z - 30, x + 30, z + 30, [&](const Edge& e) {
+            if (e.lanesF + e.lanesB <= 0) return;
+            PolyProjection pr;
+            projectOnPolyline(e.pl, x, z, pr);
+            if (pr.d2 < bestD2) {
+              bestD2 = pr.d2;
+              best = &e;
+            }
+          });
+          if (best) f *= app.patches->rules().value("traffic", best->cls, (best->flags & EF_URBAN) != 0, x, z);
+        }
+        return f;
+      };
       if (!traffic->crowd->density) traffic->crowd->density = [rules](double x, double z) { return patch::areaFactor(*rules, "people", x, z); };
     }
-    traffic->densityMax = std::max(0.05, carsBy.most);
+    traffic->densityMax = std::max(0.05, carsBy.most * (classRule ? classMost : 1));
     traffic->crowd->densityMax = std::max(0.05, peopleBy.most);
     // --- 2.6 lane x: end ---
     if (cars != areaTraffic || people != areaPeople) {

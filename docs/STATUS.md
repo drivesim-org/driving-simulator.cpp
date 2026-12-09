@@ -483,11 +483,22 @@ Each "as built (2.6.0, lane x)" in docs/EDITOR.md; compiled and tested in CI onl
   taken back; the 3D box).
 - **CI:** "Real server (patches)" failed silently now and then – the admin panel drew itself over the queue when its
   lists arrived late (fixed: `AdminPanel::away`); the test prints line by line and says where it stops.
-- **Left of the brief's list (not started):** notes' dimension lines that stay; the aerial picture draped on the
-  terrain, outlines over it, WMTS capabilities, other frames than EPSG:25832, a picture kept between visits;
-  validation of junction corners that cross, buildings in roads, a signal programme, lessons' and routes' places, a
-  garage door that cannot open, a ground area's missing picture; game data (road works by side, petrol offset and
-  what a station sells, routes drawn by a stroke, lessons' pass conditions, CE tasks, cones that can be hit; the rule
-  monitor's disabled bay and Rechtsfahrgebot on a 2+1); a new map of any size / shape / place and maps merged;
-  world rules for lane widths, kerb radius, wood edges, traffic by class; the queue's earlier revisions (needs the
-  server); "the signs along the selected roads" as a selection.
+- **Second pass (each "as built (2.6.0, lane x)" in docs/EDITOR.md):**
+  - *Validation:* junction corners that cross, buildings in roads, the lights' programme (crossing ways green at once,
+    a group never green), a door that cannot open (`op` of lane p's record, the doors of lane g's garages), routes' and lessons' places, an area's
+    missing picture – each with its one-tap fix. `editor_checks26_test`, `editor_validate26_test`.
+  - *Dimension lines:* the selected thing's distances to the kerb, the wall and the nearest thing, drawn and typed;
+    the tape kept as a line that stays. `editor_dims26_test`.
+  - *Aerial:* the world's outlines over the picture, WMTS capabilities, a WMS in Web Mercator or latitude/longitude,
+    six neighbouring countries' open services, the picture file kept between visits. `editor_aerial26_test`.
+  - *Game data:* a station's offset and what it sells, a route's description / exam kind / other languages, a
+    lesson's pass conditions from the rule monitor's fault kinds. `editor_gamedata26_test`.
+  - *World rules:* lane widths, traffic by class. `editor_rules26b_test`. *New map:* any size and shape, anywhere;
+    another player's map merged. `editor_newmap26_test`.
+  - *Server:* the queue's earlier revisions – a PROTOCOL wish in docs/EDITOR.md (nothing changed on the server).
+- **Left (not built, and why):** the aerial picture draped onto the terrain (the renderer's tile materials – native
+  code of lane t's files); windows after a resize (lane b's facade record); routes drawn by a stroke, a lesson's own
+  route, CE tasks on a test place, cones that can be hit, moving a price sign; the rule monitor's disabled bay and
+  Rechtsfahrgebot on a 2+1 (rules of the drive that need the parked state / the traffic in the next lane); world
+  rules for kerb radius and wood edges (see EDITOR.md); maps' cut / combine: lines over a seam and shared parts copied
+  (the offline `maptool`, not started).

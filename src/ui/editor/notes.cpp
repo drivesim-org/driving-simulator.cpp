@@ -73,7 +73,65 @@ double tapeAngle(const std::vector<double>& p) {
 
 NotesPanel::NotesPanel(NotesHost host_) : host(std::move(host_)) {
   if (const std::optional<std::string> kept = plat::localStorage().getItem(SNAP_KEY)) snap = SnapSettings::fromText(*kept);
+  // (2.6 lane x: the dimension lines kept for this map)
+  if (const std::optional<std::string> kept = plat::localStorage().getItem(DIMLINES_KEY)) {
+    Json all;
+    if (host.editor && Json::parse(*kept, all) && all.at("region").asStr() == host.editor->session.region && all.at("lines").isArray())
+      for (const Json& l : all.at("lines").array) {
+        KeptLine k;
+        if (l.at("p").isArray())
+          for (const Json& v : l.at("p").array) k.xz.push_back(v.asNum());
+        k.words = l.at("w").asStr();
+        if (k.xz.size() >= 4 && k.xz.size() % 2 == 0) keptLines.push_back(std::move(k));
+      }
+  }
 }
+
+// --- 2.6 lane x: dimension lines that stay ---
+
+void NotesPanel::storeLines() const {
+  if (keptLines.empty()) {
+    plat::localStorage().removeItem(DIMLINES_KEY);
+    return;
+  }
+  Json all = Json::makeObject();
+  all.set("region", Json(host.editor->session.region));
+  Json lines = Json::makeArray();
+  for (const KeptLine& k : keptLines) {
+    Json l = Json::makeObject();
+    Json p = Json::makeArray();
+    for (double v : k.xz) p.push(Json(std::round(v * 100) / 100));
+    l.set("p", std::move(p));
+    l.set("w", Json(k.words));
+    lines.push(std::move(l));
+  }
+  all.set("lines", std::move(lines));
+  plat::localStorage().setItem(DIMLINES_KEY, all.stringify());
+}
+
+bool NotesPanel::keepAsLine() {
+  if (tape.size() < 6) return false;
+  KeptLine k;
+  for (size_t i = 0; i + 2 < tape.size(); i += 3) {
+    k.xz.push_back(tape[i]);
+    k.xz.push_back(tape[i + 2]);
+  }
+  k.words = t("ed.x26.dim.m", {{"n", std::round(tapeLength(tape) * 100) / 100}});
+  keptLines.push_back(std::move(k));
+  storeLines();
+  measuring = false;
+  tape.clear();
+  again();
+  return true;
+}
+
+void NotesPanel::clearLines() {
+  keptLines.clear();
+  storeLines();
+  again();
+}
+
+// --- 2.6 lane x: end ---
 
 void NotesPanel::snapPanel(const dom::El& into) {
   into.append(el("h3", "", t("ed.snap.title")), el("p", "ed-muted", t("ed.snap.hint")));
@@ -195,7 +253,10 @@ void NotesPanel::toolBar(const dom::El& into) {
   back.disabled(tape.empty());
   const dom::El keep = iconButton("ed-tool-keep", "note", t("ed.measure.asNote"), "", [this] { keepAsNote(); });
   keep.disabled(tape.size() < 6);
-  into.append(back, keep, iconButton("ed-tool-cancel", "close", "", t("ed.closePanel"), [this] { endMeasure(); }));
+  // (2.6 lane x: kept as a dimension line that stays on the picture)
+  const dom::El line = iconButton("ed-tool-keepline", "measure", t("ed.x26.dim.keep"), "", [this] { keepAsLine(); });
+  line.disabled(tape.size() < 6);
+  into.append(back, keep, line, iconButton("ed-tool-cancel", "close", "", t("ed.closePanel"), [this] { endMeasure(); }));
 }
 
 void NotesPanel::panel(const dom::El& into) {
@@ -259,6 +320,8 @@ void NotesPanel::panel(const dom::El& into) {
   }));
   // --- 2.6 lane x: end ---
   into.append(iconButton("ed-wide ed-check ed-measure-begin", "measure", t("ed.measure.title"), "", [this] { beginMeasure(); }));
+  // (2.6 lane x: the dimension lines that stay, taken away)
+  if (!keptLines.empty()) into.append(iconButton("ed-wide ed-dimlines-clear", "close", t("ed.x26.dim.clear", {{"n", static_cast<double>(keptLines.size())}}), "", [this] { clearLines(); }));
   const std::vector<patch::Note> notes = ed.notes();
   if (notes.empty()) into.append(el("p", "ed-muted", t("ed.note.none")));
   for (size_t i = notes.size(); i-- > 0;) {
@@ -341,6 +404,16 @@ std::vector<ShellOutline> NotesPanel::outlines() const {
     if (n.own) o.cls += std::string(o.cls.empty() ? "" : " ") + "note-own";
     out.push_back(std::move(o));
   }
+  // (2.6 lane x: the dimension lines that stay, dimmed, each with its length)
+  for (const KeptLine& k : keptLines) {
+    ShellOutline o;
+    o.xz = k.xz;
+    o.closed = false;
+    o.dashed = true;
+    o.cls = "dim kept";
+    o.label = k.words;
+    out.push_back(std::move(o));
+  }
   if (measuring && !tape.empty()) {
     ShellOutline o;
     for (size_t i = 0; i + 2 < tape.size(); i += 3) {
@@ -350,6 +423,7 @@ std::vector<ShellOutline> NotesPanel::outlines() const {
     o.closed = false;
     o.active = true;
     o.corners = true;
+    if (tape.size() >= 6) o.label = t("ed.x26.dim.m", {{"n", std::round(tapeLength(tape) * 100) / 100}});  // (2.6 lane x)
     out.push_back(std::move(o));
   }
   return out;
