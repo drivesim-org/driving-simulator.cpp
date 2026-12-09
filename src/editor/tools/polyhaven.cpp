@@ -396,9 +396,10 @@ Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how,
       im.meta.licence = licence;
       im.meta.from = "polyhaven:" + slug;
       im.meta.role = w.role;
-      // (how much of a surface one picture covers: the asset's own size, in millimetres)
+      // (how much of a surface one picture covers: the asset's own size, in millimetres – to the centimetre: Poly Haven
+      //  says 3000.000238418579, which the sheet showed as "3.000000238418579 m")
       if (info.at("dimensions").isArray() && !info.at("dimensions").array.empty() && info.at("dimensions").array[0].asNum() > 0)
-        im.meta.tile = std::clamp(info.at("dimensions").array[0].asNum() / 1000, 0.25, 50.0);
+        im.meta.tile = std::clamp(std::round(info.at("dimensions").array[0].asNum() / 10) / 100, 0.25, 50.0);
       if (colour) {
         im.meta.name = name;
         set.main = std::move(im);
