@@ -215,6 +215,14 @@ the property `debug.drivesim.netcheck`) and fails unless logcat says "net-check:
   `hide_error_dialogs` only counts after a configuration change).  The check waits for a settled screen before
   it starts the app and, before the start, while it loads and in the focus test, stops any other app whose
   "isn't responding"/"keeps stopping" dialog is shown (its "Wait" tapped if it cannot be stopped).
+  The focus is read from the live state (2.5): the window manager's `mCurrentFocus` and the input dispatcher's
+  focused window (`dumpsys input`, "FocusedWindows" on the focused display), both must be the game's.  Not
+  `dumpsys window | grep -m1 mCurrentFocus`: once any app had an ANR since the boot, `dumpsys window` begins with
+  "WINDOW MANAGER LAST ANR" – the window state saved at that ANR, kept for two hours – and that grep read the
+  launcher's focus of the ANR, unchanged however often the launcher was stopped (runs 48180979239, 48199472923,
+  48220355435); `dumpsys input` likewise ends with its state "at time of last ANR".  The dumps of the focus test
+  are kept (`dumpsys-{window,input,activities}-*.txt`).  `android.yml`'s input `provoke_anr` (workflow_dispatch)
+  freezes Settings on a key before the start – a foreign app's ANR on purpose, to show the check copes.
 * **The menus, used** (2.4): both checks start the app with a scripted run (`--script`, above): the
   start menu ("What's new" first, closed, where it shows) → a tap on its start button → the drive → a tap on the street block (the pause menu) → its
   settings → back → resume → the drive again → (2.5) the world editor: a finger on the road ahead (`tapground:12`),
