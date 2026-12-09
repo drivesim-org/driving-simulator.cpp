@@ -1398,6 +1398,9 @@ void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
     const Json& r = o.rule;
     bool known = false;
     for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people", "cover", "parking"}) known = known || !r.at(name).isNull();
+    // --- 2.6 lane t --- (a picture on the ground's surfaces: drawn by the tiles – render/tiles.h setSurfaces; nothing of the roads' records)
+    known = known || r.at("tex").isObject();
+    // --- lane t: end ---
     if (!known) {
       mark(at, OpState::Unsupported, "this game knows none of the area's rules");
       continue;
@@ -1444,6 +1447,9 @@ void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
       }
     }
     if (any) mark(at, OpState::Applied);
+    // --- 2.6 lane t --- (a picture on the ground needs nothing of the roads: it is in force wherever its tiles are)
+    if (!any && r.at("tex").isObject()) mark(at, OpState::Applied);
+    // --- lane t: end ---
   }
   // (lane A, R2) the junctions whose roads changed made whole again, what is not of this chunk out; what changed told
   ne.finish();

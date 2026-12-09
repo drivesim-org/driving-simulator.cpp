@@ -1,0 +1,91 @@
+{
+ "gltf": {
+  "1k": {
+   "gltf": {
+    "include": {
+     "ArmChair_01.bin": {
+      "md5": "fbd842795fdec75d94f1335c28acfc0e",
+      "size": 154012,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/ArmChair_01/ArmChair_01.bin"
+     },
+     "textures/Armchair_01_arm_1k.jpg": {
+      "md5": "2ea528244dd6fc0deb2af1a555c0a312",
+      "size": 138327,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ArmChair_01/Armchair_01_arm_1k.jpg"
+     },
+     "textures/Armchair_01_diff_1k.jpg": {
+      "md5": "9166f2c24f2114a5fa5513950ed9b9ae",
+      "size": 184246,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ArmChair_01/Armchair_01_diff_1k.jpg"
+     },
+     "textures/Armchair_01_nor_gl_1k.jpg": {
+      "md5": "8541821edd6dcb319b7f9841d849fbbe",
+      "size": 289916,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ArmChair_01/Armchair_01_nor_gl_1k.jpg"
+     }
+    },
+    "md5": "39d1e4b0ffdde688c98335c9621e3aae",
+    "size": 2643,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ArmChair_01/ArmChair_01_1k.gltf"
+   }
+  },
+  "2k": {
+   "gltf": {
+    "include": {
+     "ArmChair_01.bin": {
+      "md5": "fbd842795fdec75d94f1335c28acfc0e",
+      "size": 154012,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/ArmChair_01/ArmChair_01.bin"
+     },
+     "textures/Armchair_01_arm_2k.jpg": {
+      "md5": "166992b1f88b26db365a0aa2a2a7c566",
+      "size": 442886,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/ArmChair_01/Armchair_01_arm_2k.jpg"
+     },
+     "textures/Armchair_01_diff_2k.jpg": {
+      "md5": "7b296bc92e165460d73b69a03dabb897",
+      "size": 723200,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/ArmChair_01/Armchair_01_diff_2k.jpg"
+     },
+     "textures/Armchair_01_nor_gl_2k.jpg": {
+      "md5": "e725b5c76126045c9f6dde3c2499936f",
+      "size": 1482566,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/ArmChair_01/Armchair_01_nor_gl_2k.jpg"
+     }
+    },
+    "md5": "4826b376b63a2d3b27cd432470c14c9b",
+    "size": 2643,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/ArmChair_01/ArmChair_01_2k.gltf"
+   }
+  },
+  "4k": {
+   "gltf": {
+    "include": {
+     "ArmChair_01.bin": {
+      "md5": "fbd842795fdec75d94f1335c28acfc0e",
+      "size": 154012,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/ArmChair_01/ArmChair_01.bin"
+     },
+     "textures/Armchair_01_arm_4k.jpg": {
+      "md5": "d5570e27bb0cf5c5ac41a991fad53d78",
+      "size": 1453978,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/4k/ArmChair_01/Armchair_01_arm_4k.jpg"
+     },
+     "textures/Armchair_01_diff_4k.jpg": {
+      "md5": "7d36e6e9825a24de3ecfbf0cd17ffa6b",
+      "size": 2865644,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/4k/ArmChair_01/Armchair_01_diff_4k.jpg"
+     },
+     "textures/Armchair_01_nor_gl_4k.jpg": {
+      "md5": "f508b3390b7310c00a43db2405ce475c",
+      "size": 6369078,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/4k/ArmChair_01/Armchair_01_nor_gl_4k.jpg"
+     }
+    },
+    "md5": "335ce3d56e6c8ba414f249ad651d6cb7",
+    "size": 2643,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/ArmChair_01/ArmChair_01_4k.gltf"
+   }
+  }
+ }
+}

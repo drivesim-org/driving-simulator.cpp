@@ -1,0 +1,47 @@
+{
+ "attributes": {
+  "contrast": "high",
+  "environment": "outdoor",
+  "light_type": "natural",
+  "sky_view": "open",
+  "time_of_day": "midday",
+  "weather": "partly_cloudy"
+ },
+ "authors": {
+  "Greg Zaal": "Original",
+  "Jarod Guest": "Sky edits"
+ },
+ "categories": [
+  "outdoor",
+  "skies",
+  "nature",
+  "midday",
+  "partly cloudy",
+  "high contrast",
+  "natural light",
+  "pure skies"
+ ],
+ "category": "Pure Skies",
+ "coords": [
+  -26.14066228,
+  27.89984354
+ ],
+ "date_published": 1668816000,
+ "date_taken": 1553262240,
+ "description": "Free 16K unclipped HDRI - midday partly-cloudy pure sky with bright sun, high-contrast natural light and crisp clouds for realistic outdoor lighting.",
+ "download_count": 905386,
+ "evs_cap": 21,
+ "img_version": "691edf4f",
+ "info": "Edited sky-only version of [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy).",
+ "max_resolution": [
+  16384,
+  8192
+ ],
+ "name": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+ "tags": [
+  "pure skies"
+ ],
+ "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/kloofendal_48d_partly_cloudy_puresky.png?width=256&height=256&format=webp&v=691edf4f",
+ "type": 0,
+ "whitebalance": 5400
+}

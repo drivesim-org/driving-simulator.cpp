@@ -94,8 +94,10 @@ Imported importModel(const std::string& name, Bytes glb, bool phone) {
   im.meta.triangles = m.triangles;
   im.meta.box = m.box;
   im.notes = m.ignored;
-  if (m.triangles > (phone ? patch::MODEL_TRIANGLES_PHONE : patch::MODEL_TRIANGLES_DESKTOP)) im.why = "ed.asset.why.triangles";
-  else if (glb.size() > (phone ? patch::MODEL_BYTES_PHONE : patch::MODEL_BYTES_DESKTOP)) im.why = "ed.asset.why.big";
+  // (2.6, lane t: the limits are the player's – world/assets.h ImportLimits; 0: none)
+  const patch::ImportLimits lim = patch::importLimits(phone);
+  if (patch::ImportLimits::over(static_cast<double>(m.triangles), lim.triangles)) im.why = "ed.asset.why.triangles";
+  else if (patch::ImportLimits::over(static_cast<double>(glb.size()), lim.modelBytes)) im.why = "ed.asset.why.big";
   // (a model of a few kilometres, or of millimetres: made in other units – said, the size can be set when placing)
   const double extent = std::max({m.box[3] - m.box[0], m.box[4] - m.box[1], m.box[5] - m.box[2]});
   if (extent > 500) im.notes.push_back("large");
@@ -143,7 +145,9 @@ Task<Imported> readImport(std::string name, Bytes bytes, bool phone) {
     im.why = "ed.asset.why.picture";
     co_return im;
   }
-  const int side = phone ? patch::TEXTURE_SIDE_PHONE : patch::TEXTURE_SIDE_DESKTOP;
+  // (2.6, lane t: the limits are the player's; no limit on the side: as it is)
+  const patch::ImportLimits lim = patch::importLimits(phone);
+  const int side = lim.textureSide > 0 ? static_cast<int>(lim.textureSide) : 1 << 30;
   im.meta.w = img.width;
   im.meta.h = img.height;
   if (std::max(img.width, img.height) > side) {
@@ -163,7 +167,7 @@ Task<Imported> readImport(std::string name, Bytes bytes, bool phone) {
     }
   }
   freeImage(img);
-  if (bytes.size() > patch::TEXTURE_BYTES_MAX) im.why = "ed.asset.why.big";
+  if (patch::ImportLimits::over(static_cast<double>(bytes.size()), lim.textureBytes)) im.why = "ed.asset.why.big";
   // (a picture of a wall: 3 m by default; Poly Haven's textures are of 2 m mostly – their page says the real size)
   im.meta.tile = 3;
   im.bytes = std::move(bytes);
@@ -247,5 +251,88 @@ Task<std::string> thumbnail(patch::AssetMeta meta, Bytes bytes) {
   }
   co_return c.toDataURL("image/png");
 }
+
+// --- 2.6 lane t: what an import costs, and an import made smaller ---
+
+double importMemory(const Imported& im) {
+  if (im.meta.kind == "texture") return patch::pictureMemory(im.meta.w, im.meta.h);
+  gltf::Model m;
+  if (im.bytes.empty() || !gltf::parseGlb(im.bytes, m)) return patch::modelMemory(static_cast<double>(im.meta.triangles), 0);
+  return patch::modelMemory(static_cast<double>(m.triangles), gltf::picturePixels(m));
+}
+
+int importSide(const Imported& im) {
+  if (im.meta.kind == "texture") return std::max(im.meta.w, im.meta.h);
+  gltf::Model m;
+  int side = 0;
+  if (im.bytes.empty() || !gltf::parseGlb(im.bytes, m)) return 0;
+  for (const gltf::Image& i : m.images) {
+    int w = 0, h = 0;
+    if (!i.bytes.empty() && gltf::imageSize(i.bytes, w, h)) side = std::max(side, std::max(w, h));
+  }
+  return side;
+}
+
+namespace {
+
+/** a picture's bytes drawn smaller (its longer side `side`): a JPEG stays one, anything else becomes a PNG (it may be see-through); empty: it could not be done, or it is small enough */
+Task<Bytes> smallerPicture(Bytes bytes, std::string mime, int side, int* w = nullptr, int* h = nullptr) {
+  Image img = co_await decodeImage(bytes, mime);
+  if (!img) co_return Bytes();
+  if (std::max(img.width, img.height) <= side) {
+    freeImage(img);
+    co_return Bytes();
+  }
+  const double f = static_cast<double>(side) / std::max(img.width, img.height);
+  const int nw = std::max(1, static_cast<int>(std::lround(img.width * f))), nh = std::max(1, static_cast<int>(std::lround(img.height * f)));
+  Canvas c(nw, nh);
+  Ctx2D g = c.getContext2D();
+  g.drawImage(img, 0, 0, nw, nh);
+  freeImage(img);
+  if (w) *w = nw;
+  if (h) *h = nh;
+  co_return dataBytes(mime == "image/jpeg" ? c.toDataURL("image/jpeg", 0.88) : c.toDataURL("image/png"));
+}
+
+}  // namespace
+
+Task<Imported> reduceImport(Imported im, bool phone, int side) {
+  side = std::max(64, side);
+  if (im.bytes.empty()) co_return im;
+  if (im.meta.kind == "texture") {
+    int w = 0, h = 0;
+    Bytes smaller = co_await smallerPicture(im.bytes, im.meta.mime, side, &w, &h);
+    if (smaller.empty()) co_return im;
+    if (gltf::imageMime(smaller) == "image/jpeg") im.meta.mime = "image/jpeg";
+    else im.meta.mime = "image/png";
+    im.meta.w = w;
+    im.meta.h = h;
+    im.bytes = std::move(smaller);
+    im.why = patch::ImportLimits::over(static_cast<double>(im.bytes.size()), patch::importLimits(phone).textureBytes) ? "ed.asset.why.big" : "";
+    if (std::find(im.notes.begin(), im.notes.end(), "smaller") == im.notes.end()) im.notes.push_back("smaller");
+    co_return im;
+  }
+  gltf::Model m;
+  if (!gltf::parseGlb(im.bytes, m)) co_return im;
+  std::vector<Bytes> made(m.images.size());
+  bool any = false;
+  for (size_t i = 0; i < m.images.size(); i++) {
+    if (m.images[i].bytes.empty()) continue;
+    made[i] = co_await smallerPicture(m.images[i].bytes, m.images[i].mime, side);
+    any = any || !made[i].empty();
+  }
+  if (!any) co_return im;
+  std::string why;
+  Bytes glb = gltf::rebuildGlb(im.bytes, [&](size_t i) -> const Bytes* { return i < made.size() && !made[i].empty() ? &made[i] : nullptr; }, &why);
+  if (glb.empty()) co_return im;
+  Imported out = importModel(im.meta.name + ".glb", std::move(glb), phone);
+  out.meta.name = im.meta.name;
+  out.meta.licence = im.meta.licence;
+  out.meta.from = im.meta.from;
+  if (std::find(out.notes.begin(), out.notes.end(), "smaller") == out.notes.end()) out.notes.push_back("smaller");
+  co_return out;
+}
+
+// --- lane t: end ---
 
 }  // namespace fs::ed
