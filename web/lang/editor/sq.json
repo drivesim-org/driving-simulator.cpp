@@ -1962,7 +1962,7 @@
   "ed.roads.rb.splitters": "Ishuj ndarës",
   "ed.roads.rb.splittersHint": "Çdo rrugë me dy kahe ndahet para unazës: hyrja djathtas, dalja majtas, mes tyre një ishull me bar me shenjën 222.",
   "ed.rules.k.gen.kerbR": "Rrezja e bordurës në kryqëzime",
-  "ed.rules.hint.gen.kerbR": "Sa të rrumbullakëta janë bordurat në qoshet e kryqëzimeve; skajet e rrugëve ndjekin. Zakonisht: 8 m në rrugët kryesore, 5,5 m në ato dytësore, 3 deri 3,5 m në rrugicat anësore",
+  "ed.rules.hint.gen.kerbR": "Sa të rrumbullakëta janë bordurat në qoshet e kryqëzimeve; skajet e rrugëve ndjekin. Zakonisht: 8 m në rrugët kryesore, 5,5 m në rrugët e banimit, 3 deri 3,5 m në rrugët e shërbimit dhe rrugicat fushore",
   "ed.rules.k.gen.woodEdge": "Pemë në skaj të pyllit",
   "ed.rules.hint.gen.woodEdge": "Pemët brenda 15 m nga skaji i pyllit, si pjesë e atyre të hartës: më pak i rrallon, më shumë shton pemë të reja. Zakonisht: 100 %",
   "ed.roads.rules.woodNote": "Nuk ndryshon asnjë rrugë: pemët e pllakave ku vlen, kur lexohen.",

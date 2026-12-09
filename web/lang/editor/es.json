@@ -1962,7 +1962,7 @@
   "ed.roads.rb.splitters": "Isletas separadoras",
   "ed.roads.rb.splittersHint": "Cada vía de doble sentido se divide antes del anillo: la entrada a la derecha, la salida a la izquierda y entre ellas una isleta de césped con la señal 222.",
   "ed.rules.k.gen.kerbR": "Radio del bordillo en los cruces",
-  "ed.rules.hint.gen.kerbR": "Lo redondeados que son los bordillos en las esquinas de los cruces; los extremos de las vías se ajustan. Habitual: 8 m en vías principales, 5,5 m en secundarias, de 3 a 3,5 m en calles laterales",
+  "ed.rules.hint.gen.kerbR": "Lo redondeados que son los bordillos en las esquinas de los cruces; los extremos de las vías se ajustan. Habitual: 8 m en vías principales, 5,5 m en calles residenciales, de 3 a 3,5 m en vías de servicio y caminos",
   "ed.rules.k.gen.woodEdge": "Árboles en los lindes del bosque",
   "ed.rules.hint.gen.woodEdge": "Los árboles a menos de 15 m del linde del bosque, como parte de los del mapa: menos los aclara, más añade árboles jóvenes. Habitual: 100 %",
   "ed.roads.rules.woodNote": "No cambia ninguna vía: los árboles de las teselas donde rige, al leerlas.",

@@ -3241,8 +3241,8 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     the answer); the rest of the list above (~~lane widths~~, ~~kerb radius~~, ~~sign heights~~, ~~wood edges~~,
     ~~traffic by class~~) – kerb radius and wood edges: 2.6.x, roads (below).
   - **As built (2.6.x, roads)** (tests `editor_rules26x_test`, `bake_roads26x_realmap_test`): **`gen.kerbR`** "Kerb
-    radius at junctions" (1 … 25 m by 0.5; usual: the build's radius by the lesser road – 8 m at main roads, 5.5 m at
-    secondary, 3.5 / 3 m in side streets): at a junction of three roads or more (not a ring) each corner whose lesser
+    radius at junctions" (1 … 25 m by 0.5; usual: the build's radius by the lesser road's tier – 8 m at main roads down to
+    tertiary, 5.5 m in residential streets, 3.5 / 3 m on living streets, service roads and tracks): at a junction of three roads or more (not a ring) each corner whose lesser
     road the rule's scope holds for is made as round as it says, as far as the roads leave room – worked out on the
     chunk's records as `NetEdit::cutsOf` does (a small world of the junction and its roads, `cutsWithRadii` – the
     build's corner solver with the wanted radii): the record's `fr` and the roads' cuts `ca` / `cb`; a corner of roads

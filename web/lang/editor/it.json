@@ -1962,7 +1962,7 @@
   "ed.roads.rb.splitters": "Isole spartitraffico",
   "ed.roads.rb.splittersHint": "Ogni strada a doppio senso si divide prima dell'anello: l'ingresso a destra, l'uscita a sinistra, in mezzo un'isola d'erba con il segnale 222.",
   "ed.rules.k.gen.kerbR": "Raggio del cordolo agli incroci",
-  "ed.rules.hint.gen.kerbR": "Quanto sono arrotondati i cordoli agli angoli degli incroci; le estremità delle strade si adeguano. Di solito: 8 m sulle strade principali, 5,5 m sulle secondarie, da 3 a 3,5 m nelle vie laterali",
+  "ed.rules.hint.gen.kerbR": "Quanto sono arrotondati i cordoli agli angoli degli incroci; le estremità delle strade si adeguano. Di solito: 8 m sulle strade principali, 5,5 m nelle vie residenziali, da 3 a 3,5 m su strade di servizio e sterrate",
   "ed.rules.k.gen.woodEdge": "Alberi al margine del bosco",
   "ed.rules.hint.gen.woodEdge": "Gli alberi entro 15 m dal margine del bosco, come quota di quelli della mappa: meno li dirada, più aggiunge alberi giovani. Di solito: 100 %",
   "ed.roads.rules.woodNote": "Non cambia alcuna strada: gli alberi delle tessere in cui vale, quando vengono lette.",

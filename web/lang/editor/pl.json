@@ -1962,7 +1962,7 @@
   "ed.roads.rb.splitters": "Wyspy dzielące",
   "ed.roads.rb.splittersHint": "Każda droga dwukierunkowa rozdziela się przed pierścieniem: wjazd po prawej, wyjazd po lewej, między nimi trawiasta wyspa ze znakiem 222.",
   "ed.rules.k.gen.kerbR": "Promień krawężnika na skrzyżowaniach",
-  "ed.rules.hint.gen.kerbR": "Jak zaokrąglone są krawężniki na narożnikach skrzyżowań; końce dróg się dostosowują. Zwykle: 8 m przy drogach głównych, 5,5 m przy drugorzędnych, 3–3,5 m w bocznych ulicach",
+  "ed.rules.hint.gen.kerbR": "Jak zaokrąglone są krawężniki na narożnikach skrzyżowań; końce dróg się dostosowują. Zwykle: 8 m przy drogach głównych, 5,5 m na ulicach osiedlowych, 3–3,5 m na drogach dojazdowych i polnych",
   "ed.rules.k.gen.woodEdge": "Drzewa na skraju lasu",
   "ed.rules.hint.gen.woodEdge": "Drzewa do 15 m od skraju lasu jako udział drzew mapy: mniej je przerzedza, więcej dodaje młode drzewa. Zwykle: 100 %",
   "ed.roads.rules.woodNote": "Nie zmienia żadnej drogi: drzewa kafelków, w których obowiązuje, gdy są wczytywane.",

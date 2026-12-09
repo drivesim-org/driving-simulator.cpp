@@ -76,7 +76,7 @@ EdgeJson arm(int cls, double dx, double dz, int far) {
 
 void kerbRadius() {
   std::printf("  kerb radius\n");
-  CHECK(ruleDef("gen.kerbR") && ruleUsual("gen.kerbR", PRIMARY, true) == 8 && ruleUsual("gen.kerbR", RESIDENTIAL, true) == 3.5, "known, with the build's radii (%g, %g)",
+  CHECK(ruleDef("gen.kerbR") && ruleUsual("gen.kerbR", PRIMARY, true) == 8 && ruleUsual("gen.kerbR", RESIDENTIAL, true) == 5.5, "known, with the build's radii (%g, %g)",
         ruleUsual("gen.kerbR", PRIMARY, true), ruleUsual("gen.kerbR", RESIDENTIAL, true));
   WorldChunkJson chunk;
   // (counter-clockwise seen from above, north up: east, north, west, south – two main roads east and north)
