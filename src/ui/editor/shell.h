@@ -153,6 +153,9 @@ class Shell {
   std::function<void(Camera& cam)> onFrame;
   /** (lane C) Words shown in the hint line until the screen is next drawn anew. */
   void say(const std::string& words);
+  // --- 2.6 lane t --- (Quick look: the camera stays – no drag, pinch or wheel moves the view while this is set)
+  bool lockView = false;
+  // --- lane t: end ---
   /** where the view looks: the world loads round it */
   std::array<double, 2> focus() const { return {view.x, view.z}; }
 
