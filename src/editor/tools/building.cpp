@@ -1197,7 +1197,7 @@ std::optional<Selected> selectedBuilding(const Editor& ed) {
       return g == g ? g : tileGroundAt(*tile, x, z);
     });
     // (the tile has nothing of it, or its outline is another: it is made anew whatever its record says)
-    if (!s.spec.kept && !s.remade) s.spec.keep = false;
+    if (!s.spec.kept) s.spec.keep = false;
   }
   return s;
 }
