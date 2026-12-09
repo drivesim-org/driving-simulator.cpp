@@ -578,6 +578,7 @@ void Game::enterEditor(double x, double y, double z) {
     shell.more.push_back(ed::ShellMore{"snap", "ed.p26.assist.title", [this] { editorShell->openPanel("assist"); }});
     shell.panels["assist"] = [more](const dom::El& into) { more->assist->panel(into); };
     shell.rayTap = [more](const Vector3& origin, const Vector3& dir) { return more->place->rayTapped(origin, dir); };
+    shell.moveBlocked = [more](double px, double pz) { return more->assist->blockedAt(px, pz); };
     // --- 2.6 lane p: end ---
     shell.inspectors["collider"] = [more](const dom::El& into, const ed::Thing& thing) { more->coll->inspector(into, thing); };
     shell.inspectors["wall"] = [more](const dom::El& into, const ed::Thing& thing) { more->coll->inspector(into, thing); };

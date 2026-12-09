@@ -77,6 +77,23 @@ std::vector<ShellOutline> AssistUi::outlines() const {
   return drawn_;
 }
 
+bool AssistUi::blockedAt(double x, double z) const {
+  if (!host.editor) return false;
+  const Editor& ed = *host.editor;
+  if (!ed.selected || !ed.others.empty() || ed.selected->kind != "object" || !ed.selected->editable() || ed.selected->record.at("on").isObject()) return false;
+  // (asked every picture while the finger moves: worked out anew when it went a decimetre)
+  const std::string key = ed.selected->ref.p + "|" + ed.selected->tile + "|" + std::to_string(ed.selected->ed) + "|" + std::to_string(std::lround(x * 10)) + "|" + std::to_string(std::lround(z * 10)) + "|" +
+                          std::to_string(ed.session.cursor);
+  if (key == askedFor_) return asked_;
+  askedFor_ = key;
+  Json rec = ed.selected->record;
+  rec.set("x", Json(x));
+  rec.set("z", Json(z));
+  rec.object.erase("y");
+  asked_ = tooNear(ed, ed.selected->kind, rec, ed.selected->ref, assistOf(ed)).any();
+  return asked_;
+}
+
 void AssistUi::extra(const dom::El& into, const Thing& thing) {
   if (!host.editor || thing.kind != "object" || !thing.editable()) return;
   const InTheWay& way = inTheWay();

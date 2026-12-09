@@ -341,8 +341,8 @@ colliding and baked; the inspector's "Position" box (typed values and − / +, r
 wall, the thing before; copy / paste); "Attach to" a wall, on top of a thing, a roof, back to the ground – things
 fixed to a house follow it; the placing aid (a distance per axis, next free place, red footprints, line up / equal
 gaps); several things by a typed offset, turned and sized round their middle, named groups; "Select several" under
-every placed thing. Left: blanking the wall's own window under an attached model (lane b's facade record), a red
-ghost while dragging, snapping to walls' right angles / kerbs / lane edges and welding (EDITOR.md 4.8).
+every placed thing. Left: blanking the wall's own window under an attached model (lane b's facade record), a
+ghost of the model itself while dragging (its mark turns red), snapping to walls' right angles / kerbs / lane edges and welding (EDITOR.md 4.8).
 
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 

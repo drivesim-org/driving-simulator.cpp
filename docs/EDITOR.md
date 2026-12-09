@@ -2706,8 +2706,9 @@ steps that are plain models, assisted placing with a distance per axis, several 
   object that is put down or moved goes to the nearest place where its box keeps the distance set along X, Y and Z
   (half a metre along X and Z as it comes) from the boxes of the other things and from buildings' outlines; "free"
   switches it off; what a thing stands too near to is said under its inspector and drawn red, with "Next free
-  place". Several things: onto one line, with equal gaps, onto one x / z, to one height. *Not built:* a ghost that
-  follows the finger and turns red while dragging (the red footprints show after the thing is put); the collision
+  place". While a thing is dragged its mark is red where it may not stand (`ShellHost::moveBlocked`). Several things:
+  onto one line, with equal gaps, onto one x / z, to one height. *Not built:* a ghost of the model itself under the
+  finger (the mark turns red; the red footprints show once the thing is put); the collision
   shapes of patches and the tile's own walls are not asked, only boxes and building outlines; signs, trees and
   parked cars are put where they are put.
 - **Several together** (`editor/tools/group.h`; selecting several is S3's "Select several" in the bar – now also a

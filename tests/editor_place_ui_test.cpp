@@ -244,8 +244,8 @@ void screens() {
     const std::array<double, 3> mid = middleOf(chosen(ed));
     CHECK(press(many(), "act", "manyTurnLeft"), "turned left");
     const std::array<double, 3> after = middleOf(chosen(ed));
-    // (they stood 50 m apart north to south, half a metre east to west: now the other way round)
-    CHECK(near(after[0], mid[0], 0.02) && near(after[2], mid[2], 0.02) && near(std::abs(findThing(window, world)->z - findThing(crate, world)->z), 0.5, 0.03) &&
+    // (they stood 50 m apart north to south, two metres east to west: now the other way round)
+    CHECK(near(after[0], mid[0], 0.02) && near(after[2], mid[2], 0.02) && near(std::abs(findThing(window, world)->z - findThing(crate, world)->z), 2, 0.03) &&
               std::abs(findThing(window, world)->x - findThing(crate, world)->x) > 49,
           "round the middle: now one east of the other");
     // onto one x; a group
@@ -301,6 +301,8 @@ void screens() {
     CHECK(under.textContent().find("Too near to other things: 1") != std::string::npos, "said: %s", under.textContent().c_str());
     const std::vector<ShellOutline> red = aid.outlines();
     CHECK(red.size() == 2 && red[0].cls == "warn" && red[0].active && red[0].xz.size() == 8 && !red[1].active, "its footprint and the other's, red (%zu)", red.size());
+    // (the ghost of the drag: red on the other crate, not three metres beside it)
+    CHECK(aid.blockedAt(300.2, 100) && !aid.blockedAt(303, 100) && aid.blockedAt(300.2, 100.04), "the ghost is red where it may not stand");
     CHECK(press(under, "act", "nextFree") && std::abs(selectedObject(ed).x - 300) >= 1.49, "next free place: beside it (%.2f)", selectedObject(ed).x);
     under = dom::el("div");
     aid.extra(under, *ed.selected);

@@ -15,3 +15,5 @@
 @media (max-width: 420px) {
   .ed-text.ed-num { width: 88px; }
 }
+/* the ghost of a thing that is dragged to where it may not stand (too near to another thing or a wall) */
+.ed-mark.moving.ed-bad { border-color: #ff5a4a; background: rgba(255, 90, 74, 0.25); }

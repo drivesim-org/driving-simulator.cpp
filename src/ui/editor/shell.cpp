@@ -906,6 +906,9 @@ void Shell::frame(Camera& cam) {
   mark.style("left", jsStr(r.left - u.left + ((p.x + 1) / 2) * r.width) + "px");
   mark.style("top", jsStr(r.top - u.top + ((1 - p.y) / 2) * r.height) + "px");
   mark.toggleClass("moving", moveAt.has_value());
+  // --- 2.6 lane p: the ghost is red where the thing may not stand (ShellHost::moveBlocked) ---
+  mark.toggleClass("ed-bad", moveAt.has_value() && host.moveBlocked && host.moveBlocked((*moveAt)[0], (*moveAt)[2]));
+  // --- 2.6 lane p: end ---
   // S2: a road's mark is an arrow the way the road runs ("forwards")
   const Json& dx = ed.selected->record.at("_dx");
   const bool road = ed.selected->kind == "edge" && dx.isNumber();

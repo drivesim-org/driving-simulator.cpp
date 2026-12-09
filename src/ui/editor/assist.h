@@ -40,6 +40,8 @@ class AssistUi {
   void extra(const dom::El& into, const Thing& thing);
   /** the footprints of the selected thing and of what is in its way, red (none: it stands free) */
   std::vector<ShellOutline> outlines() const;
+  /** While the selected thing is dragged: would it stand too near to something at (x, z)?  (The shell draws its ghost red there.) */
+  bool blockedAt(double x, double z) const;
 
  private:
   AssistHost host;
@@ -47,6 +49,9 @@ class AssistUi {
   mutable std::string foundFor_;
   mutable InTheWay found_;
   mutable std::vector<ShellOutline> drawn_;
+  /** the place last asked for by `blockedAt` (to a decimetre), and the answer */
+  mutable std::string askedFor_;
+  mutable bool asked_ = false;
   const InTheWay& inTheWay() const;
   std::string t(const std::string& key, const TrParams& params = {}) const { return host.t ? host.t(key, params) : key; }
   void again() const {
