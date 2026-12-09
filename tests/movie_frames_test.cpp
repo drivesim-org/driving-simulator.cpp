@@ -355,7 +355,7 @@ int main() {
       job.scene = ed::sceneDocument(scene, {}, {path}).stringify();
       job.out = out;
       bool over = false, ok = false;
-      int done = 0, sizesWrong = 0, riding = 0, rideFrames = 0, near = 0;
+      int done = 0, sizesWrong = 0, riding = 0, rideFrames = 0, nearIt = 0;
       std::vector<double> clocks;
       std::vector<std::vector<double>> sig;
       double lightWas = NAN, lightJump = 0, lightCycle = 0;
@@ -379,7 +379,7 @@ int main() {
           if (game.c26->ride && game.watcher) {
             riding++;
             const Vector3& cam = game.app.camera->position;
-            if (std::hypot(cam.x - game.watcher->at.x, cam.z - game.watcher->at.z) < 40) near++;
+            if (std::hypot(cam.x - game.watcher->at.x, cam.z - game.watcher->at.z) < 40) nearIt++;
           }
         }
         if (n == 60 || n == 120 || n == 200 || n == 239) {
@@ -400,12 +400,12 @@ int main() {
       double worstClock = 0;
       for (size_t i = 0; i < clocks.size(); i++) worstClock = std::max(worstClock, std::abs(clocks[i] - static_cast<double>(i) / 24));
       CHECK(worstClock < 1e-6, "the HD movie's clock is %.4f s off its fixed step", worstClock);
-      std::printf("the ride: in %d of %d pictures of its half, the camera near its vehicle in %d\n", riding, rideFrames, near);
+      std::printf("the ride: in %d of %d pictures of its half, the camera near its vehicle in %d\n", riding, rideFrames, nearIt);
       if (light >= 0) {
         std::printf("the light's programme jumped by %.1f s at most in one picture\n", lightJump);
         CHECK(lightJump > 1.0, "the scene's step \"next phase\" did not put the light forward (%.2f s)", lightJump);
       } else std::printf("no traffic light within 2.5 km: the step \"next phase\" not checked\n");
-      CHECK(rideFrames > 100 && riding * 10 >= rideFrames * 9 && near * 10 >= riding * 8, "the ride in the movie: %d of %d pictures, near its vehicle in %d", riding, rideFrames, near);
+      CHECK(rideFrames > 100 && riding * 10 >= rideFrames * 9 && nearIt * 10 >= riding * 8, "the ride in the movie: %d of %d pictures, near its vehicle in %d", riding, rideFrames, nearIt);
       for (const std::vector<double>& g : sig) {
         double low = 255, high = 0;
         for (const double v : g) low = std::min(low, v), high = std::max(high, v);
