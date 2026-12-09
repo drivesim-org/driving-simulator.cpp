@@ -282,6 +282,20 @@ revisions), `net_server_test` (two players and a guest against the real server o
   above it, the photo viewer's ✕, the reality view's buttons and links, the bridge / tunnel sheet's steppers one per
   line, the rows of "New road", a line's colours shown as coloured dots, long preset names broken into lines.
 
+- **The look on a phone (2.5, branch `v25-phone`)**: 2.5.0's new screens seen at 390×844 and 844×390 in English,
+  German and Arabic (CI's site of v25 26328be in headless Chromium; the review queue and the credits against the real
+  server of `server/patches` on this machine, with patches sent to it by hand): the lesson editor (list, a lesson's
+  sheet, steps, a test place and its kit), "My maps" / "New map" / "This map", the review queue (tabs, deciding with
+  a note, the report, merging) and "Map changes by players" in About, "My patches", "Things here" folding away, the
+  2+1 preset and its refusal, the bus lines (list, a line's sheet, the new line's bar), the interchange (built at the
+  A 49 over Altenbaunaer Straße).  Mended in `web/css/editor.css` ("2.5 look"): the bar's count was cut on an upright
+  phone in 19 of 28 languages ("Änderun…", "World edi…") – two lines now; buttons and fields straight in a panel
+  stood on each other (lesson, test place, bus lines), the lesson sheet's labels right under the row before; the same in "This map"; "Add"'s
+  long words ran into the next tile (German); right to left: a stepper's "+5" read "5+", the "All lessons" arrow
+  pointed the wrong way, a bus line's "take out" buttons stood in a ragged column.  Seen and left: "My maps" is only
+  in the menu's simple list (not in the default stage menu or the tile rows); a lesson's sheet is some 2000 px of
+  full-width switches; the track's "Move a point" was not reached in the browser (no tap found the track).
+
 ## 2.5.0, lane y: text shaping and right to left in the native page (branch `v25-y`)
 
 The SDL desktop and Android apps (the page painted natively since 2.4) now write Arabic, Persian and Urdu with joined
