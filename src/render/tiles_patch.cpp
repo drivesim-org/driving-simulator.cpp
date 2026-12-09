@@ -810,12 +810,13 @@ const char* const LOOK_FOG =
     "#endif\n";
 /** the ground's roughness per material (GroundMat), its wetness, its shade near houses */
 const char* const LOOK_GROUND_LIGHT =
+    "bool fsPhIs( float m, float k ) { return abs( m - k ) < 0.5; }\n"
     "void fsPhGroundLight( float m, vec3 wp, float wet, float puddle ) {\n"
     "\tfloat hard = 1.0;\n"
     "\tfloat r = 0.95;\n"
-    "\tif ( m < 0.5 || abs( m - 10.0 ) < 0.5 || abs( m - 13.0 ) < 0.5 ) r = 0.74;\n"
-    "\telse if ( abs( m - 3.0 ) < 0.5 ) r = 0.6;\n"
-    "\telse if ( m < 2.5 || abs( m - 7.0 ) < 0.5 || abs( m - 8.0 ) < 0.5 || abs( m - 12.0 ) < 0.5 || abs( m - 14.0 ) < 0.5 ) r = 0.8;\n"
+    "\tif ( m < 0.5 || fsPhIs( m, 10.0 ) || fsPhIs( m, 13.0 ) ) r = 0.74;\n"
+    "\telse if ( fsPhIs( m, 3.0 ) ) r = 0.6;\n"
+    "\telse if ( m < 2.5 || fsPhIs( m, 7.0 ) || fsPhIs( m, 8.0 ) || fsPhIs( m, 12.0 ) || fsPhIs( m, 14.0 ) ) r = 0.8;\n"
     "\telse hard = 0.0;\n"
     "\tr = clamp( r + ( 1.0 - clamp( fsPhGrain, 0.0, 2.0 ) ) * 0.3, 0.3, 1.0 );\n"
     "\tr = mix( r, mix( 0.3, 0.07, puddle ), wet * hard );\n"

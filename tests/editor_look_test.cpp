@@ -311,7 +311,7 @@ void look() {
           "look-1: the sun and the lamps shine on the ground (GGX), not only spread (Lambert)");
     CHECK(fs.find("reflectedLight.indirectSpecular += fsPhIndirectSpecular( geometryNormal, geometryViewDir );") != std::string::npos && fs.find("reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;") != std::string::npos && fs.find("vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;") == std::string::npos,
           "look-1: the sky reflected, and both shines in what leaves the surface");
-    CHECK(fs.find("fsPhGroundLight( vFsMat, vFsWorld, 0.0, 0.0 );") != std::string::npos && fs.find("if ( m < 0.5 || abs( m - 10.0 ) < 0.5 || abs( m - 13.0 ) < 0.5 ) r = 0.74;") != std::string::npos && fs.find("fsPhAo = fsPhAoGround( wp );") != std::string::npos,
+    CHECK(fs.find("fsPhGroundLight( vFsMat, vFsWorld, 0.0, 0.0 );") != std::string::npos && fs.find("if ( m < 0.5 || fsPhIs( m, 10.0 ) || fsPhIs( m, 13.0 ) ) r = 0.74;") != std::string::npos && fs.find("fsPhAo = fsPhAoGround( wp );") != std::string::npos,
           "look-1: a roughness per material (dry: the stock shader here has no wetness), shaded near houses");
     CHECK(fs.find("float fsPhS = max( dot( normalize( vFsWorld - cameraPosition ), fsPhSunDir ), 0.0 );") != std::string::npos && groundMat->patch->uniforms.count("fsPhSunDir") && groundMat->patch->uniforms.count("fsPhAoMap"), "look-1: a fog that is lighter towards the sun, as the sky is");
     CHECK(fs.find("if ( abs( m - 0.0 ) < 0.5 ) return fsPhTex( fsPhC0") != std::string::npos && fs.find("if ( abs( m - 1.0 ) < 0.5 ) return fsPhTex(") != std::string::npos, "asphalt and concrete their textures' colours, as shifted copies");
