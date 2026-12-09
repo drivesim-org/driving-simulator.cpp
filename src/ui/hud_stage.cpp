@@ -51,6 +51,8 @@ void Hud::showCarousel(const std::vector<SpawnJson>& spawnList) {
       {t("settings"), [this, redraw] { showSettings(redraw); }}, {t("controls"), [this, redraw] { showControls(redraw); }}, {t("logTitle"), [this, redraw] { showLog(redraw); }},
       {t("news"), [this, redraw] { showNews(redraw); }},         {t("about"), [this, redraw] { showAbout(redraw); }},
   };
+  // (2.5: the maps made in the editor – as in the simple list, hud_menu.cpp)
+  if (settings.editor) c.tools.push_back({t("newMap.title"), [this, redraw] { showMyMaps(redraw); }});
   for (const LearnMode& m : learnModes(redraw)) c.learn.push_back({.title = m.title, .desc = m.desc, .run = m.run});
   c.version = t("newsVersion", {{"v", VERSION}});
   c.start = [this](const StartRequest& req) { onStart(req); };
@@ -121,6 +123,12 @@ void Hud::showStage(const std::vector<SpawnJson>& spawnList) {
                                         .label = t("forkWork"),
                                         .icon = R"(<rect x="7" y="6" width="11" height="8" rx="1"/><path d="M3 18h18M6 14v4M12.5 14v4M19 14v4M2 11h4"/>)",
                                         .kinds = std::vector<VehicleKind>{"forklift"}});
+  // (2.5: the maps made in the editor – a new one, those kept, one from a file; the simple list has them as a section)
+  if (settings.editor)
+    c.extraModes.push_back(StageExtraMode{.id = "newmap",
+                                          .label = t("newMap.title"),
+                                          .icon = R"(<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M12 9v6M9 12h6"/>)",
+                                          .run = [this, redraw] { showMyMaps(redraw); }});
   // the learning modes (ui/learn.ts): the "Learn" group – the exam, the signs, spotting dangers, the lesson log
   for (const LearnMode& m : learnModes(redraw)) c.extraModes.push_back(StageExtraMode{.id = m.id, .label = m.title, .icon = m.icon, .run = m.run, .learn = true});
   c.version = t("newsVersion", {{"v", VERSION}});

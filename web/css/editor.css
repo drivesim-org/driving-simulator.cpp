@@ -535,3 +535,26 @@
 .ed-t26-pick.ed-t26-theirs img { outline: 2px solid #3fb6ff; }
 .ed-t26-credits p { margin: 2px 0; font-size: 13px; }
 /* --- lane t: end --- */
+
+
+/* --- 2.5 look: the new screens seen at 390×844 and 844×390 (English, German, Arabic) --- */
+/* the bar's count on a phone held upright: 86 px for "Änderungen: 3" – it read "Änderun…" (cut in 19 of the 28
+   languages, "World edi…" in English): two lines of smaller letters, and "Done" with a little less room round it */
+@media (max-width: 619px) {
+  .ed-bar > .ed-count { white-space: normal; overflow-wrap: anywhere; font-size: 13px; line-height: 1.15; padding: 0 3px; max-height: 45px; }
+  .ed-bar > .ed-done { padding: 0 12px; }
+}
+/* buttons and fields straight in a panel stood on each other (a lesson's and a test place's sheet: "All lessons" on
+   the name, the translation's two fields on "Try it", "New lesson on this test place" on "Delete"; the bus lines) */
+.ed-panel > .ed-btn:not(.ed-check) + .ed-btn:not(.ed-check), .ed-panel > .ed-btn + .ed-text, .ed-panel > .ed-text + .ed-btn, .ed-panel > .ed-text + .ed-text { margin-top: 6px; }
+/* (a lesson's sheet: the words over a field or a row of switches stood right under the row before) */
+.ed-panel > .ed-label { margin-top: 8px; }
+/* "Add": a long word ran out of its tile into the next ("Verkehrszeichen", "Verkehrsspiegel") – it breaks */
+.ed-btn.ed-kind > span:last-child { max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
+/* right to left (Arabic, Persian, Urdu): a stepper's "+5" read "5+" (the sign is the number's, left of it); the arrow of
+   "All lessons" pointed away from where one goes back to; a row's button at its end (a bus line's stops: "take out"
+   stood right behind each name, a ragged column) is pushed to the row's left end */
+#ui[dir='rtl'] .ed-btn.ed-step { direction: ltr; }
+#ui[dir='rtl'] .ed-icon[data-icon='back'] svg { transform: scaleX(-1); }
+#ui[dir='rtl'] .ed-btn.ed-small { margin-left: 0; margin-right: auto; }
+/* --- 2.5 look: end --- */

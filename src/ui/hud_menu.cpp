@@ -549,6 +549,16 @@ void Hud::showNews(std::function<void()> back) {
   setOverlay(o);
 }
 
+// 2.5: "My maps" as a page of its own – for the menus that have no room for the section (stage, carousel)
+void Hud::showMyMaps(std::function<void()> back) {
+  El o = el("div", "overlay");
+  El p = el("div", "panel");
+  p.append(closeX(t("back"), back));
+  p.append(newMapSection(NewMapMenu{.t = tFn(), .show = [this](const El& page) { setOverlay(page); }, .back = back, .reload = nullptr, .game = VERSION}));
+  o.append(p);
+  setOverlay(o);
+}
+
 void Hud::showAbout(std::function<void()> back) {
   El o = el("div", "overlay");
   El p = el("div", "panel");
