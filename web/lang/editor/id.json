@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Tawaran dari Poly Haven (CC0): satu ketukan mengunduh satu dan memasangnya.",
   "ed.t26.dress.allStreet": "Sama untuk seluruh jalan",
   "ed.t26.dress.allHouses": "Sama untuk rumah-rumah di dekatnya",
-  "ed.t26.dress.allLike": "Sama untuk semua yang seperti ini"
+  "ed.t26.dress.allLike": "Sama untuk semua yang seperti ini",
+  "ed.x26.revert": "Batalkan perubahan ini",
+  "ed.x26.revert.withMore": "Batalkan bersama {n} lainnya",
+  "ed.x26.revert.ask": "Perubahan berikutnya bergantung pada yang ini: {n}. Semuanya ikut dibatalkan – tekan sekali lagi.",
+  "ed.x26.revert.done": "Dibatalkan. “Ulangi” mengembalikannya.",
+  "ed.x26.world.runs": "Dunia berjalan (lalu lintas, orang, lampu)",
+  "ed.x26.world.on": "Lalu lintas, orang, dan lampu tetap bergerak selama Anda menyunting.",
+  "ed.x26.world.off": "Dunia berhenti.",
+  "ed.x26.world.hint": "Di “Lainnya”: lalu lintas, orang, dan lampu bergerak selama menyunting, atau berhenti.",
+  "ed.x26.derive.noSend": "Tidak dikirim: dijiplak dari “{name}”, yang tidak mengizinkan data peta diturunkan darinya. Tambalan tetap di perangkat ini."
 }

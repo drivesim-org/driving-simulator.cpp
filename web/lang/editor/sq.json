@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Oferta nga Poly Haven (CC0): një prekje shkarkon njërën dhe e vendos.",
   "ed.t26.dress.allStreet": "E njëjta për gjithë rrugën",
   "ed.t26.dress.allHouses": "E njëjta për shtëpitë përreth",
-  "ed.t26.dress.allLike": "E njëjta për të gjitha si kjo"
+  "ed.t26.dress.allLike": "E njëjta për të gjitha si kjo",
+  "ed.x26.revert": "Zhbëje këtë ndryshim",
+  "ed.x26.revert.withMore": "Zhbëje bashkë me {n} të tjera",
+  "ed.x26.revert.ask": "Ndryshime të mëvonshme mbështeten te ky: {n}. Do të zhbëhen bashkë me të – shtypni përsëri.",
+  "ed.x26.revert.done": "U zhbë. «Ribëj» e kthen.",
+  "ed.x26.world.runs": "Bota lëviz (trafiku, njerëzit, semaforët)",
+  "ed.x26.world.on": "Trafiku, njerëzit dhe semaforët lëvizin ndërsa redaktoni.",
+  "ed.x26.world.off": "Bota qëndron në vend.",
+  "ed.x26.world.hint": "Te «Më shumë»: trafiku, njerëzit dhe semaforët lëvizin gjatë redaktimit, ose qëndrojnë në vend.",
+  "ed.x26.derive.noSend": "Nuk u dërgua: u vizatua sipas «{name}», që nuk lejon nxjerrjen e të dhënave të hartës prej tij. Arna mbetet në këtë pajisje."
 }

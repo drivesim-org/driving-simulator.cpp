@@ -64,11 +64,35 @@ plat::Request patchUploadRequest(const PatchDoc& doc, const std::string& region,
   return req;
 }
 
+std::vector<std::string> notDerivable(const PatchDoc& doc) {
+  std::vector<std::string> out;
+  if (!doc.sources.isArray()) return out;
+  for (const Json& s : doc.sources.array) {
+    if (!s.isObject() || !s.at("derive").isBool() || s.at("derive").boolean) continue;
+    const std::string id = s.at("id").asStr();
+    bool used = false;
+    for (const Op& o : doc.ops) used = used || (!id.empty() && o.src == id);
+    if (!used) continue;
+    const std::string name = s.at("name").asStr();
+    out.push_back(name.empty() ? id : name);
+  }
+  return out;
+}
+
 Task<PatchSent> sendPatch(std::shared_ptr<PatchStore> store, std::string id, std::string server, std::string token, PatchFetch fetch) {
   PatchSent out;
   if (!store || server.empty()) {
     out.unsupported = true;
     co_return out;
+  }
+  // (2.6 lane x: traced from a source that does not allow deriving map data – it does not leave the device)
+  if (const std::shared_ptr<PatchDoc> mine = store->get(id)) {
+    const std::vector<std::string> from = notDerivable(*mine);
+    if (!from.empty()) {
+      out.error = "not_derivable";
+      out.detail = from[0];
+      co_return out;
+    }
   }
   const PatchServer info = co_await askPatchServer(server, fetch);
   if (!info.takes) {

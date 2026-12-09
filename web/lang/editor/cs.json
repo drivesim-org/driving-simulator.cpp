@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Nabídky z Poly Haven (CC0): klepnutí jednu stáhne a nasadí.",
   "ed.t26.dress.allStreet": "Totéž pro celou ulici",
   "ed.t26.dress.allHouses": "Totéž pro domy poblíž",
-  "ed.t26.dress.allLike": "Totéž pro všechny takové"
+  "ed.t26.dress.allLike": "Totéž pro všechny takové",
+  "ed.x26.revert": "Vzít zpět",
+  "ed.x26.revert.withMore": "Vzít zpět s {n} dalšími",
+  "ed.x26.revert.ask": "Pozdější změny na této stavějí: {n}. Vezmou se zpět s ní – stiskněte znovu.",
+  "ed.x26.revert.done": "Vzato zpět. „Znovu“ změnu vrátí.",
+  "ed.x26.world.runs": "Svět běží (provoz, lidé, semafory)",
+  "ed.x26.world.on": "Provoz, lidé a semafory běží, zatímco upravujete.",
+  "ed.x26.world.off": "Svět stojí.",
+  "ed.x26.world.hint": "V nabídce „Více“: provoz, lidé a semafory při úpravách běží, nebo stojí.",
+  "ed.x26.derive.noSend": "Neodesláno: obkresleno podle „{name}“, a z toho se mapová data odvozovat nesmějí. Záplata zůstává v tomto zařízení."
 }

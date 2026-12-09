@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Proposte da Poly Haven (CC0): un tocco ne scarica una e la applica.",
   "ed.t26.dress.allStreet": "Lo stesso per tutta la via",
   "ed.t26.dress.allHouses": "Lo stesso per le case vicine",
-  "ed.t26.dress.allLike": "Lo stesso per tutti quelli simili"
+  "ed.t26.dress.allLike": "Lo stesso per tutti quelli simili",
+  "ed.x26.revert": "Annulla questa modifica",
+  "ed.x26.revert.withMore": "Annulla con altre {n}",
+  "ed.x26.revert.ask": "Modifiche successive dipendono da questa: {n}. Verranno annullate insieme – premi di nuovo.",
+  "ed.x26.revert.done": "Annullata. «Ripeti» la ripristina.",
+  "ed.x26.world.runs": "Il mondo è in movimento (traffico, persone, semafori)",
+  "ed.x26.world.on": "Traffico, persone e semafori si muovono mentre modifichi.",
+  "ed.x26.world.off": "Il mondo è fermo.",
+  "ed.x26.world.hint": "In «Altro»: traffico, persone e semafori si muovono durante la modifica, oppure restano fermi.",
+  "ed.x26.derive.noSend": "Non inviata: ricalcata da «{name}», che non consente di derivarne dati cartografici. La patch resta su questo dispositivo."
 }

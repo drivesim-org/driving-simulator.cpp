@@ -47,7 +47,17 @@ struct PatchSent {
   std::string error;
   /** what the server says of the patch now ('new' …) */
   std::string state;
+  /** (2.6 lane x) `error` "not_derivable": the source that does not allow it (nothing was sent) */
+  std::string detail;
 };
+// --- 2.6 lane x: "May map data be derived from it?" of a picture from the air is read (it was only written) ---
+/**
+ * The sources of a patch (its `sources`) that say map data may NOT be derived from them and that an operation in
+ * force was traced from (its `src`): their names.  Such a patch stays the player's own – it is not sent to a server,
+ * whose map goes out under an open licence.
+ */
+std::vector<std::string> notDerivable(const PatchDoc& doc);
+// --- 2.6 lane x: end ---
 
 /** The request that sends a patch (`token` '': sent without an account). */
 plat::Request patchUploadRequest(const PatchDoc& doc, const std::string& region, const std::string& server, const std::string& token);

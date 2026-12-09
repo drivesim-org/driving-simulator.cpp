@@ -220,6 +220,19 @@ class Editor {
   std::string exportPatch(const std::string& id, bool share = false);
   const EditorHost& host() const { return host_; }
 
+  // --- 2.6 lane x: one change of the list "Changes" taken back by itself (docs/EDITOR.md 5.4; editor/revert.cpp) ---
+  /**
+   * The changes in force after `step` that build on it – about the same thing, a thing it made, or (a change of the
+   * roads' network) any later change of roads: they cannot stay without it and go with it.  In their order.
+   */
+  std::vector<size_t> stepFollowers(size_t step) const;
+  /**
+   * That change taken back, with those that build on it: the world as without them, the other changes untouched.
+   * They become the next ones "Redo" does again (in their order).  False: no such change in force.
+   */
+  bool revertStep(size_t step);
+  // --- 2.6 lane x: end ---
+
   // --- lane C (S4): traffic lights (editor/tools/signal_edit.cpp) ---
   /** The controller of that number becomes the selection (kind 'signal'); false: it is not loaded. */
   bool selectSignal(int controller);

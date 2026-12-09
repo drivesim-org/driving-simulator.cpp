@@ -57,6 +57,18 @@ static int failures = 0;
     }                                  \
   } while (0)
 
+/** what the rest of a part cannot go on without: said, and the part ends there (2.6 lane x: it went on, clicked a
+ *  button that was not there and the test died of it – with all it had printed still in stdout's buffer) */
+#define NEED(cond, ...)                                                    \
+  do {                                                                     \
+    const bool needed = static_cast<bool>(cond);                           \
+    CHECK(needed, __VA_ARGS__);                                            \
+    if (!needed) {                                                         \
+      std::printf("  (%s is needed by what follows: stopped here)\n", #cond); \
+      return;                                                              \
+    }                                                                      \
+  } while (0)
+
 namespace {
 
 /** run the host until `done` or `ms` passed (real time: the server answers in its own) */
@@ -173,6 +185,11 @@ struct Shown {
 
 dom::El q(const Shown& s, const std::string& sel) { return s.node ? s.node.querySelector(sel) : dom::El(); }
 dom::El cardOf(const Shown& s, const std::string& id) { return q(s, ".pq-item[data-patch=\"" + id + "\"]"); }
+/** which panel is shown (for a failure's message): its heading */
+std::string shownAs(const Shown& s) {
+  const dom::El h = q(s, "h1");
+  return !s.node ? "nothing" : h ? "\"" + h.textContent() + "\"" : "a panel without a heading";
+}
 /** the panel waits for no request (its buttons are not disabled), and the list is there */
 bool idle(const Shown& s) {
   return until([&] {
@@ -217,7 +234,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
   Online on(host);
   self = &on;
   on.client.setToken(admin);
-  CHECK(run(on.client.connect()) && on.client.signedIn() && on.client.me->admin, "the admin is signed in");
+  NEED(run(on.client.connect()) && on.client.signedIn() && on.client.me && on.client.me->admin, "the admin is signed in");
   if (!on.client.has("patches")) {
     const char* must = std::getenv("FS_TEST_PATCHES");
     if (must && std::string(must) == "1") {
@@ -248,9 +265,14 @@ void roundTrip(const std::string& server, const std::string& admin) {
   std::printf("  the admin's panel: the queue lists them\n");
   CHECK(run(reviewList(on.client, "new")).patches.size() == 3, "three waiting");
   showAdmin(on, [] {});
-  CHECK(until([&] { return static_cast<bool>(q(shown, ".pq-open")); }), "the admin panel offers the queue");
+  NEED(until([&] { return static_cast<bool>(q(shown, ".pq-open")); }), "the admin panel offers the queue");
   q(shown, ".pq-open").click();
-  CHECK(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }), "the queue shows the player's patch");
+  NEED(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }), "the queue shows the player's patch (shown now: %s)", shownAs(shown).c_str());
+  // 2.6 lane x: the queue was opened while the admin panel's own lists were still on their way (the button is there
+  // at once) – when they arrive they must not draw the admin panel over the queue.  (That was the step's silent
+  // failure in CI: about one run in ten the accounts came after the queue's list.)
+  until([] { return false; }, 400);
+  NEED(cardOf(shown, mine.id) && !q(shown, ".pq-open"), "the queue stays when the admin panel's lists arrive (shown now: %s)", shownAs(shown).c_str());
   {
     const dom::El c = cardOf(shown, mine.id);
     const std::string words = c ? c.textContent() : "";
@@ -269,7 +291,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
   CHECK(!lookedFiles.empty() && lookedFiles[0] == patch::patchFile(*store->get(mine.id)), "the bytes the player's device keeps");
   // (the game showed it: the panel is gone – the admin comes back to it)
   showPatchQueue(on, [] {});
-  CHECK(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }) && idle(shown), "the queue again");
+  NEED(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }) && idle(shown), "the queue again (shown now: %s)", shownAs(shown).c_str());
   CHECK(!run(reviewReport(on.client, mine.id)), "no report stored yet");
   cardOf(shown, mine.id).querySelectorAll(".btn")[1].click();
   CHECK(until([&] { return q(shown, "p.pq-report") && q(shown, "p.pq-report").textContent().find("No report stored") != std::string::npos; }), "the panel says so");
@@ -326,7 +348,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
   std::printf("  two accepted patches merged into one file, then the player's marked part of the map\n");
   run(reviewDecide(on.client, more.id, std::string("accepted"), std::nullopt));
   q(shown, ".pq-tab[data-state=\"accepted\"]").click();
-  CHECK(until([&] { return cardOf(shown, mine.id) && cardOf(shown, more.id); }) && idle(shown), "the accepted tab lists both");
+  NEED(until([&] { return cardOf(shown, mine.id) && cardOf(shown, more.id); }) && idle(shown), "the accepted tab lists both (shown now: %s)", shownAs(shown).c_str());
   cardOf(shown, mine.id).querySelector(".pq-take").click();
   cardOf(shown, more.id).querySelector(".pq-take").click();
   CHECK(q(shown, ".pq-merge") && q(shown, ".pq-merge").textContent() == "Merge the chosen into one file (2)", "the merge offered");
@@ -354,7 +376,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
 
   std::printf("  the guest's rejected patch deleted\n");
   q(shown, ".pq-tab[data-state=\"rejected\"]").click();
-  CHECK(until([&] { return static_cast<bool>(cardOf(shown, guests.id)); }) && idle(shown), "the rejected tab");
+  NEED(until([&] { return static_cast<bool>(cardOf(shown, guests.id)); }) && idle(shown), "the rejected tab (shown now: %s)", shownAs(shown).c_str());
   {
     const dom::El c = cardOf(shown, guests.id);
     CHECK(c && c.textContent().find("Note: Der Kreisel ist dort zu klein.") != std::string::npos, "with its note");
@@ -369,6 +391,8 @@ void roundTrip(const std::string& server, const std::string& admin) {
 }  // namespace
 
 int main() {
+  // (2.6 lane x) every line at once: in CI stdout is a pipe, and a test that dies keeps nothing it had only buffered
+  std::setvbuf(stdout, nullptr, _IOLBF, 0);
   reading();
   notes();
   const char* server = std::getenv("FS_TEST_SERVER");

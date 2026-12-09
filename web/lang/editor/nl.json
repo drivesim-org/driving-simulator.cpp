@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Aanbod van Poly Haven (CC0): een tik downloadt er een en brengt die aan.",
   "ed.t26.dress.allStreet": "Hetzelfde voor de hele straat",
   "ed.t26.dress.allHouses": "Hetzelfde voor de huizen in de buurt",
-  "ed.t26.dress.allLike": "Hetzelfde voor alles van deze soort"
+  "ed.t26.dress.allLike": "Hetzelfde voor alles van deze soort",
+  "ed.x26.revert": "Terugdraaien",
+  "ed.x26.revert.withMore": "Terugdraaien met {n} andere",
+  "ed.x26.revert.ask": "Latere wijzigingen bouwen hierop voort: {n}. Ze worden mee teruggedraaid – druk nogmaals.",
+  "ed.x26.revert.done": "Teruggedraaid. ‘Opnieuw’ brengt het terug.",
+  "ed.x26.world.runs": "De wereld loopt (verkeer, mensen, verkeerslichten)",
+  "ed.x26.world.on": "Verkeer, mensen en verkeerslichten lopen door terwijl je bewerkt.",
+  "ed.x26.world.off": "De wereld staat stil.",
+  "ed.x26.world.hint": "Onder ‘Meer’: verkeer, mensen en verkeerslichten lopen door tijdens het bewerken, of staan stil.",
+  "ed.x26.derive.noSend": "Niet verzonden: overgetrokken van ‘{name}’, en daaruit mogen geen kaartgegevens worden afgeleid. De patch blijft op dit apparaat."
 }

@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Ponude s Poly Havena (CC0): dodir preuzima jednu i postavlja je.",
   "ed.t26.dress.allStreet": "Isto za cijelu ulicu",
   "ed.t26.dress.allHouses": "Isto za kuće u blizini",
-  "ed.t26.dress.allLike": "Isto za sve takve"
+  "ed.t26.dress.allLike": "Isto za sve takve",
+  "ed.x26.revert": "Poništi ovu promjenu",
+  "ed.x26.revert.withMore": "Poništi s još {n}",
+  "ed.x26.revert.ask": "Kasnije promjene ovise o ovoj: {n}. Poništit će se zajedno s njom – pritisnite ponovno.",
+  "ed.x26.revert.done": "Poništeno. „Ponovi” je vraća.",
+  "ed.x26.world.runs": "Svijet teče (promet, ljudi, semafori)",
+  "ed.x26.world.on": "Promet, ljudi i semafori rade dok uređujete.",
+  "ed.x26.world.off": "Svijet stoji.",
+  "ed.x26.world.hint": "U „Više”: promet, ljudi i semafori rade tijekom uređivanja ili stoje.",
+  "ed.x26.derive.noSend": "Nije poslano: precrtano s „{name}”, a iz toga se ne smiju izvoditi kartografski podaci. Zakrpa ostaje na ovom uređaju."
 }

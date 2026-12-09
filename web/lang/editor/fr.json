@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Propositions de Poly Haven (CC0) : un toucher en télécharge une et la pose.",
   "ed.t26.dress.allStreet": "Pareil pour toute la rue",
   "ed.t26.dress.allHouses": "Pareil pour les maisons voisines",
-  "ed.t26.dress.allLike": "Pareil pour tous les semblables"
+  "ed.t26.dress.allLike": "Pareil pour tous les semblables",
+  "ed.x26.revert": "Annuler ce changement",
+  "ed.x26.revert.withMore": "Annuler avec {n} autres",
+  "ed.x26.revert.ask": "Des changements ultérieurs en dépendent : {n}. Ils seront annulés avec lui – appuyez de nouveau.",
+  "ed.x26.revert.done": "Annulé. « Rétablir » le rétablit.",
+  "ed.x26.world.runs": "Le monde est animé (trafic, piétons, feux)",
+  "ed.x26.world.on": "Le trafic, les piétons et les feux fonctionnent pendant que vous éditez.",
+  "ed.x26.world.off": "Le monde est figé.",
+  "ed.x26.world.hint": "Dans « Plus » : le trafic, les piétons et les feux fonctionnent pendant l’édition, ou restent figés.",
+  "ed.x26.derive.noSend": "Non envoyé : tracé d’après « {name} », qui n’autorise pas à en dériver des données cartographiques. Le patch reste sur cet appareil."
 }

@@ -392,6 +392,9 @@ struct AdminPanel {
   /** (the port's: what prompt() asked in the original) the account being renamed or given a token of the admin's choice */
   std::string editId;
   std::string editKind;
+  // --- 2.6 lane x: the panel was left (for the patch queue, or back) – a list still on its way must not draw it over
+  //  what is shown now (it did: the queue opened before the accounts were here was replaced by this panel again) ---
+  bool away = false;
 };
 using AdminP = std::shared_ptr<AdminPanel>;
 
@@ -455,9 +458,14 @@ std::string tokenLine(const Online& on, const TokenInfo& k) {
 }
 
 void drawAdmin(const AdminP& st) {
+  if (st->away) return;  // (2.6 lane x: see AdminPanel::away)
   Online& on = *st->on;
   ServerClient& c = on.client;
-  Frame f = frame(on, on.t("net.admin"), st->back);
+  const std::function<void()> leave = [st] {
+    st->away = true;
+    if (st->back) st->back();
+  };
+  Frame f = frame(on, on.t("net.admin"), leave);
   const El& p = f.p;
   if (!st->note.empty()) p.append(el("p", "note warn", st->note));
   if (!st->made.empty()) {
@@ -621,7 +629,14 @@ void drawAdmin(const AdminP& st) {
   if (on.host.patchQueue && c.info && std::find(c.info->capabilities.begin(), c.info->capabilities.end(), "patches") != c.info->capabilities.end()) {
     p.append(el("h2", "", on.t("net.pq.title")));
     p.append(el("p", "note", on.t("net.pq.intro")));
-    p.append(button(on.t("net.pq.open"), [st] { st->on->host.patchQueue([st] { loadAdmin(st).detach(); }); }, "btn pq-open"));
+    p.append(button(on.t("net.pq.open"), [st] {
+      st->away = true;
+      st->on->host.patchQueue([st] {
+        st->away = false;
+        drawAdmin(st);
+        loadAdmin(st).detach();
+      });
+    }, "btn pq-open"));
   }
   // --- end G4 ---
   // the sessions running
@@ -640,7 +655,7 @@ void drawAdmin(const AdminP& st) {
     p.append(sl);
   }
   El b = el("div", "buttons");
-  b.append(button(on.t("net.refresh"), [st] { loadAdmin(st).detach(); }, "btn ghost"), button(on.t("back"), st->back));
+  b.append(button(on.t("net.refresh"), [st] { loadAdmin(st).detach(); }, "btn ghost"), button(on.t("back"), leave));
   p.append(b);
   on.host.show(f.o);
 }

@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Ajánlatok a Poly Havenről (CC0): egy koppintás letölt egyet, és felteszi.",
   "ed.t26.dress.allStreet": "Ugyanez az egész utcára",
   "ed.t26.dress.allHouses": "Ugyanez a közeli házakra",
-  "ed.t26.dress.allLike": "Ugyanez minden ilyenre"
+  "ed.t26.dress.allLike": "Ugyanez minden ilyenre",
+  "ed.x26.revert": "Visszavonás",
+  "ed.x26.revert.withMore": "Visszavonás további {n} változtatással",
+  "ed.x26.revert.ask": "Későbbi változtatások erre épülnek: {n}. Ezek is visszavonódnak – nyomja meg újra.",
+  "ed.x26.revert.done": "Visszavonva. A(z) „Újra” visszahozza.",
+  "ed.x26.world.runs": "A világ mozog (forgalom, emberek, lámpák)",
+  "ed.x26.world.on": "A forgalom, az emberek és a lámpák szerkesztés közben is mozognak.",
+  "ed.x26.world.off": "A világ áll.",
+  "ed.x26.world.hint": "A(z) „Továbbiak” alatt: a forgalom, az emberek és a lámpák szerkesztés közben mozognak vagy állnak.",
+  "ed.x26.derive.noSend": "Nincs elküldve: a(z) „{name}” alapján készült, amelyből nem szabad térképadatot származtatni. A folt ezen az eszközön marad."
 }

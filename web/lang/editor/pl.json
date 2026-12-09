@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Propozycje z Poly Haven (CC0): dotknięcie pobiera jedną i ją nakłada.",
   "ed.t26.dress.allStreet": "To samo dla całej ulicy",
   "ed.t26.dress.allHouses": "To samo dla pobliskich domów",
-  "ed.t26.dress.allLike": "To samo dla wszystkich takich"
+  "ed.t26.dress.allLike": "To samo dla wszystkich takich",
+  "ed.x26.revert": "Cofnij tę zmianę",
+  "ed.x26.revert.withMore": "Cofnij razem z {n} kolejnymi",
+  "ed.x26.revert.ask": "Późniejsze zmiany opierają się na tej: {n}. Zostaną cofnięte razem z nią – naciśnij ponownie.",
+  "ed.x26.revert.done": "Cofnięto. „Ponów” przywraca zmianę.",
+  "ed.x26.world.runs": "Świat działa (ruch, ludzie, sygnalizacja)",
+  "ed.x26.world.on": "Ruch, ludzie i sygnalizacja działają podczas edycji.",
+  "ed.x26.world.off": "Świat stoi w miejscu.",
+  "ed.x26.world.hint": "W „Więcej”: ruch, ludzie i sygnalizacja działają podczas edycji albo stoją.",
+  "ed.x26.derive.noSend": "Nie wysłano: odrysowano z „{name}”, a to źródło nie pozwala wyprowadzać z niego danych mapy. Łatka zostaje na tym urządzeniu."
 }

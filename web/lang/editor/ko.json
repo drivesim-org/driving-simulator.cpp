@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Poly Haven(CC0)의 제안: 누르면 하나를 내려받아 입힙니다.",
   "ed.t26.dress.allStreet": "거리 전체에 같은 것",
   "ed.t26.dress.allHouses": "근처 집들에 같은 것",
-  "ed.t26.dress.allLike": "이와 같은 것 모두에 같은 것"
+  "ed.t26.dress.allLike": "이와 같은 것 모두에 같은 것",
+  "ed.x26.revert": "이 변경 되돌리기",
+  "ed.x26.revert.withMore": "다른 {n}개와 함께 되돌리기",
+  "ed.x26.revert.ask": "이후 변경이 이 변경에 의존합니다: {n}개. 함께 되돌려집니다. 다시 누르세요.",
+  "ed.x26.revert.done": "되돌렸습니다. ‘다시 실행’로 다시 적용할 수 있습니다.",
+  "ed.x26.world.runs": "세상이 움직임 (교통, 사람, 신호등)",
+  "ed.x26.world.on": "편집하는 동안 교통, 사람, 신호등이 움직입니다.",
+  "ed.x26.world.off": "세상이 멈춰 있습니다.",
+  "ed.x26.world.hint": "‘더 보기’에서: 편집 중 교통, 사람, 신호등을 움직이거나 멈춥니다.",
+  "ed.x26.derive.noSend": "전송되지 않음: ‘{name}’을(를) 따라 그렸으며, 이 출처는 지도 데이터 파생을 허용하지 않습니다. 패치는 이 기기에 남습니다."
 }

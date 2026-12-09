@@ -708,7 +708,7 @@ editor's and the world loads round the place it looks at (`Game::focus`). The Es
 roads were changed, the vehicle is put into its lane anew on leaving (what it kept of the road is of the road
 before). The toggle "world runs" (traffic and lights moving while one edits) comes with S4, where it is first
 needed to watch a programme (S4 built it for the lights alone: "Let the lights run" in the programme's inspector;
-traffic stays still). Leaving:
+traffic stays still). (2.6.0, lane x: "The world runs" of the panel More steps the whole world – see 5.1's "as built (2.6.0, lane x)".) Leaving:
 "Done" (save flow 3.7), "Keep editing later" (session stays on the device), "Drive here" (leave and teleport to the
 camera's place to try the edit – the patch stays applied through `editorUseMine`).
 
@@ -1401,8 +1401,26 @@ of the panel; every word typed must be in a command's name, its explanation or i
 ignored, also Greek and Cyrillic) – "collision", "door", "several" find the three things the user of 2.5 asked for
 and did not find, with a line that says where the control is; a tap does it or says so in the hint line. The
 commands are the entries of "More" and `ShellHost::commands`. Test: `editor_shell26_test`. *Not built of F3's
-list:* a 3D outline of the selection (the ring at its foot stays), per-change revert in the Changes list, the
-"world runs" toggle.
+list:* ~~a 3D outline of the selection (the ring at its foot stays), per-change revert in the Changes list, the
+"world runs" toggle~~ – built in 2.6.0 by lane x, below.
+
+**As built (2.6.0, lane x) – the shell's leftovers of F3.**
+- **One change taken back by itself** (`editor/revert.cpp`, `Editor::revertStep`; test `editor_changes26_test`): every
+  row of the list "Changes" has a "Take back" button. The step leaves the changes in force and is kept where the
+  undone ones are, so "Redo" brings it back; the world is made anew from the map's records as an undo does. What
+  builds on it goes with it (`Editor::stepFollowers`): a later change of the same thing (its `was` is what it saw), a
+  change of a thing the step made, any later change of roads after one that changed how the roads hang together
+  (cut, joined, drawn, deleted, reshaped), later changes of a tile's list after a deletion in it. Then the button asks
+  once more ("Take back with n more"; the hint line says how many) before it does it.
+- **"The world runs"** (panel More, found by the search too; `Game::stepEditWorld`, test
+  `game_editor_leftovers26_test`): while it is on, the lights, the trams, the traffic and the people are stepped
+  round the place the editor looks at (as the watcher's view steps them, 40 m above the ground – nobody brakes for
+  the camera); the player's own vehicle stands as an obstacle. Off again when the editor is left. "Let the lights
+  run" of a programme's sheet stays (lights alone).
+- **"May map data be derived from it?" is read** (`patch::notDerivable`, test `editor_changes26_test`): a patch with
+  a change traced from a source that says no is kept and handed out as a file, but not sent to a server – "Done"
+  says so before it is pressed, `patch::sendPatch` refuses before any request (`not_derivable`), the patch manager
+  and the drive's tip say why.
 
 Tap in the drive → the bar now reads `⤓ Teleport here · 🚗 Drive there · ✎ Edit`. First use shows three cards (what a
 patch is; nothing changes for others until an admin applies it; where the file goes). The offer can be switched off
@@ -2293,6 +2311,13 @@ other (select, reshape, copy, delete) and are drawn translucent on the Areas lay
   Traffic and people: asked by place (`patch::AreaRules::factor`) – the game multiplies its setting by what the area
   the *player* is in says, once a second (the traffic lives round the player, so "how much traffic a place has" is
   how much there is while one is there).
+  **As built (2.6.0, lane x – the audit's rows "area traffic / people only global"):** the density *inside* the
+  area. A car or a person comes into being at a place with the chance that place's factor has
+  (`Traffic::density`, `Crowd::density` – asked in `Traffic::spawn` / `Crowd::spawn`); the count round the player is
+  the setting times the mean of the factor over the ground the traffic comes into being on (`patch::areaDensity`:
+  the place and three rings out to 330 m for cars, 140 m for people), so standing at the edge of a "none" gives
+  about half the cars – all of them outside it; a car that drives into a "none" goes once it is 180 m and more
+  from the player. Tests: `editor_density26_test` (the test town), `game_area_test` (real map).
 - *The zone's signs.* "Put up the zone's signs": where a loaded road crosses the outline, the zone's sign for those
   who drive in – on their right, 3 m before the edge – and its end for those who drive out (`zoneSigns`): 30 →
   274.1 / 274.2, walking pace → 325.1 / 325.2, 20 / 10 / 5 → 274-n / 278-n; ordinary `add`s of signs, one step.
@@ -2968,7 +2993,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-456 rows, 29 open.
+457 rows, 25 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -2978,8 +3003,8 @@ stay when 2.6.0 is released.
 | areas.cpp | rule=zone (none/30/20/10/7/5) | area rule.zone (del old area + area anew) | editor.cpp:Editor::regen(area-&gt;roadsIn-&gt;regenNet) -&gt; apply.cpp:PatchSet::applyNet(1328-1390) e.z,e.mf,e.mb -&gt; world.cpp:532 e.zone -&gt; sim/rules.cpp:286 (speed/speedWalk) | apply.cpp:applyNet 1362-1365 | bake.cpp:809-815 (chunks; BAKE.md:77) | – |
 | areas.cpp | rule=urban (as map/yes/no) | area rule.urban | editor.cpp:Editor::regen(area-&gt;roadsIn-&gt;regenNet) -&gt; apply.cpp:PatchSet::applyNet(1328-1390) EF_URBAN -&gt; sim/rules.cpp:229,246; pedestrians.cpp:114; autodriver.cpp:237 | apply.cpp:applyNet 1373 | bake.cpp:809-815 (chunks) | – |
 | areas.cpp | rule=lit (as map/yes/no) | area rule.lit | editor.cpp:Editor::regen(area-&gt;roadsIn-&gt;regenNet) -&gt; apply.cpp:PatchSet::applyNet(1328-1390) EF_LIT -&gt; game_beams.cpp:54 (high-beam rule only) | apply.cpp:applyNet 1374 | bake.cpp:809-815 (chunks) | **lane n**: flag only; no street lamps come or go |
-| areas.cpp | rule=traffic (as set/none/less/more) | area rule.traffic | game_editor.cpp:Game::editorFrame 1260-1272 (AreaRules::factor at the player's place -&gt; traffic-&gt;targetCount) | same (game_editor.cpp:1260; apply.cpp:580-585 marks applied) | overlay by design: bake.cpp:47 byPlace, 819-822 (stays in the rest patch; BAKE.md:77) | **lane x**: scales the whole traffic count by the area the player/camera is in, not the density inside the area |
-| areas.cpp | rule=people (as set/none/less/more) | area rule.people | game_editor.cpp:Game::editorFrame 1266,1272 (crowd-&gt;target) | same | overlay by design: bake.cpp:47,819-822 | **lane x**: as traffic – global crowd target by the player's place |
+| areas.cpp | rule=traffic (as set/none/less/more) | area rule.traffic | game_editor.cpp:Game::editorFrame (patch/arearules.cpp:areaDensity – the count round the player is the setting times the mean over the ring; sim/traffic.cpp:Traffic::spawn takes a place by Traffic::density, a car that drove into "none" goes out of sight) – editor_density26_test | same (game_editor.cpp:editorFrame runs in the drive; apply.cpp marks applied) | overlay by design: bake.cpp:47 byPlace, 819-822 (stays in the rest patch; BAKE.md:77) | – |
+| areas.cpp | rule=people (as set/none/less/more) | area rule.people | game_editor.cpp:Game::editorFrame (arearules.cpp:areaDensity over 140 m; sim/pedestrians.cpp:Crowd::spawn takes a place by Crowd::density) – editor_density26_test | same | overlay by design: bake.cpp:47,819-822 | – |
 | areas.cpp | rule=cover (as map/bare/paved/asphalt/meadow/grass) | area rule.cover | editor.cpp:Editor::regen 434-444 retile -&gt; apply.cpp:applyTile 886-935 (cov raster) -&gt; tiles_patch.cpp:retile 44-70 (terrain picture) | apply.cpp:applyTile 886-935 | bake.cpp:809-815 (tiles cov/cedge; BAKE.md:77-78) | – |
 | areas.cpp | rule=roadworks (usual/never/more) | area rule.roadworks | editor.cpp:Editor::regen(area-&gt;roadsIn-&gt;regenNet) -&gt; apply.cpp:PatchSet::applyNet(1328-1390) e.rw -&gt; world.cpp:540 e.works -&gt; sim/roadevents.cpp:111-112 | apply.cpp:applyNet 1379 | bake.cpp:809-815 (chunks) | – |
 | areas.cpp | rule=out (usual/never/more/often) | area rule.out | editor.cpp:Editor::regen 420-431 applySignal -&gt; apply.cpp:1382-1388 c.out -&gt; sim/signals.cpp:96 | apply.cpp:applyNet 1382-1388 | bake.cpp:809-815 (chunks, signals) | – |
@@ -3020,7 +3045,6 @@ stay when 2.6.0 is released.
 | (data) | area rule.limit | area rule.limit | apply.cpp:applyNet 1366 e.mf=e.mb | apply.cpp:1366 | bake.cpp:809-815 | – |
 | (data) | area rule.access | area rule.access | apply.cpp:applyNet 1375 e.ac -&gt; world.cpp:537 e.access -&gt; routeoverlay.cpp:203 | apply.cpp:1375 | bake.cpp:809-815 | – |
 | (data) | content route.desc | content route.desc | game_editor.cpp:216 -&gt; routeextra.h:75 | same | overlay by design | – |
-| (data) | content kind "event" | nothing (no control writes it) | open | open | bake.cpp:71 lists it as content | **lane x**: named only in bake.cpp:71 notBaked; apply.cpp:436 knows price/route/works/lesson/yard (+note); grep "event" in src/patch/content.cpp: no reader |
 | shell.cpp | ed-leave (bar) | session | the session | the session | n/a | – |
 | shell.cpp | undo / redo (bar) | session | editor.cpp:Editor::regen | the session | n/a | – |
 | shell.cpp | view button (bar) | view | shell.cpp:Shell::frame | the editor's screen | n/a | – |
@@ -3065,6 +3089,8 @@ stay when 2.6.0 is released.
 | shell.cpp | key=no&2 (edge) | set edge.no&2 | world/lanes.cpp:789 (traffic) ; sim/rules.cpp:302 (player) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | shell.cpp | key=no&4 (edge) | set edge.no&4 | sim/rules.cpp:302 and world/lanes.cpp:819 via game_editor.cpp:1345 (player's vehicle only; sim/traffic.cpp has no lorries) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | shell.cpp | key=no&8 (edge) | set edge.no&8 | sim/rules.cpp:302 and world/lanes.cpp:819 via game_editor.cpp:1346 (player's bus) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | **lane n**: only the player's bus is kept off |
+| shell.cpp | ed-step-revert (list Changes: Take back, per change) | session (the step leaves the changes in force, kept for Redo) | editor/revert.cpp:Editor::revertStep (sync + regen of the step's operations, as undo) – editor_changes26_test | session.cpp (the patch is the steps in force) | n/a | – |
+| shell.cpp | ed-world-runs (panel More) | nothing (while the editor is open) | game_editor.cpp:Game::stepEditWorld (signals, rail, traffic, crowd stepped round the editor's focus) – game_editor_leftovers26_test | n/a | n/a | – |
 | shell.cpp | key=no&16 (edge) | set edge.no&16 | sim/cyclists.cpp:65 | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | shell.cpp | key=no&32 (edge) | set edge.no&32 | sim/pedestrians.cpp:90 | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | shell.cpp | key=no&64 (edge) | set edge.no&64 | world/lanes.cpp:791 ; sim/rules.cpp:302 (game_editor.cpp:1348) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
@@ -3310,7 +3336,7 @@ stay when 2.6.0 is released.
 | aerial.cpp | ed-aerial-on | view | the editor's screen | the editor's screen | n/a | – |
 | aerial.cpp | data-source=open\|own\|file, ed-aerial-address, ed-aerial-layer | device (localStorage) | ui/aerial.cpp:228-232, 297-307 (picture requests) | the device | n/a | – |
 | aerial.cpp | ed-aerial-name, ed-aerial-licence | device + patch sources[] {id,name,licence} and op.src | ui/aerial.cpp:228-229 (credit shown) | the device | n/a | – |
-| aerial.cpp | ed-aerial-derive (yes \| no; own service and own picture) | device + patch sources[].derive | the device | the device | n/a | **lane x**: no reader found: grepped "derive" / `sources` in src -&gt; written only at editor/session.cpp:52; patch/format.cpp:227,265 just carries `sources`; nothing (save, upload, validate) checks derive=false |
+| aerial.cpp | ed-aerial-derive (yes \| no; own service and own picture) | device + patch sources[].derive | shell.cpp:Shell::askDone ("Done" says the patch is not sent) + patch/store_upload.cpp:notDerivable, sendPatch (refused before any request) – editor_changes26_test | the device (a patch is the player's own until sent) | n/a | – |
 | aerial.cpp | ed-aerial-pick, ed-aerial-world, ed-aerial-fit (+4 taps, undo, cancel) | view | the editor's screen | the editor's screen | n/a | – |
 | aerial.cpp | data-mode=over\|swipe\|blink, ed-aerial-hold, ed-range (opacity / swipe) | device (localStorage) | ui/aerial.cpp:452-476 (layer opacity, clip) | the device | n/a | – |
 | aerial.cpp | links OpenStreetMap / OpenAerialMap | view | the editor's screen | the editor's screen | n/a | – |

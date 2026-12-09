@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Angebote von Poly Haven (CC0): Ein Tippen lädt eines und legt es auf.",
   "ed.t26.dress.allStreet": "Dasselbe für die ganze Straße",
   "ed.t26.dress.allHouses": "Dasselbe für die Häuser in der Nähe",
-  "ed.t26.dress.allLike": "Dasselbe für alle dieser Art"
+  "ed.t26.dress.allLike": "Dasselbe für alle dieser Art",
+  "ed.x26.revert": "Zurücknehmen",
+  "ed.x26.revert.withMore": "Mit {n} weiteren zurücknehmen",
+  "ed.x26.revert.ask": "Spätere Änderungen bauen darauf auf: {n}. Sie werden mit zurückgenommen – noch einmal drücken.",
+  "ed.x26.revert.done": "Zurückgenommen. „Wiederholen“ bringt es zurück.",
+  "ed.x26.world.runs": "Die Welt läuft (Verkehr, Menschen, Ampeln)",
+  "ed.x26.world.on": "Verkehr, Menschen und Ampeln laufen, während du bearbeitest.",
+  "ed.x26.world.off": "Die Welt steht still.",
+  "ed.x26.world.hint": "Unter „Mehr“: Verkehr, Menschen und Ampeln laufen beim Bearbeiten oder stehen still.",
+  "ed.x26.derive.noSend": "Nicht gesendet: abgezeichnet von „{name}“, und daraus dürfen keine Kartendaten abgeleitet werden. Der Patch bleibt auf diesem Gerät."
 }

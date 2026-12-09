@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Propostas do Poly Haven (CC0): um toque transfere uma e aplica-a.",
   "ed.t26.dress.allStreet": "O mesmo para a rua inteira",
   "ed.t26.dress.allHouses": "O mesmo para as casas próximas",
-  "ed.t26.dress.allLike": "O mesmo para todos os semelhantes"
+  "ed.t26.dress.allLike": "O mesmo para todos os semelhantes",
+  "ed.x26.revert": "Desfazer esta alteração",
+  "ed.x26.revert.withMore": "Desfazer com mais {n}",
+  "ed.x26.revert.ask": "Há alterações posteriores que dependem desta: {n}. Serão desfeitas com ela – prima outra vez.",
+  "ed.x26.revert.done": "Desfeito. «Refazer» repõe a alteração.",
+  "ed.x26.world.runs": "O mundo está em movimento (trânsito, pessoas, semáforos)",
+  "ed.x26.world.on": "O trânsito, as pessoas e os semáforos movem-se enquanto edita.",
+  "ed.x26.world.off": "O mundo está parado.",
+  "ed.x26.world.hint": "Em «Mais»: o trânsito, as pessoas e os semáforos movem-se durante a edição, ou ficam parados.",
+  "ed.x26.derive.noSend": "Não enviado: traçado a partir de «{name}», que não permite derivar dados de mapa. O patch fica neste dispositivo."
 }

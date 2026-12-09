@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui/editor/shell.h"
+#include "patch/store_upload.h"  // (2.6 lane x: notDerivable)
 
 #include <algorithm>
 #include <cmath>
@@ -313,6 +314,18 @@ void Shell::drawCommands() {
   }
   if (searching && !found) cmdList.append(el("p", "ed-muted ed-cmd-none", t("ed.s26.cmd.none")));
   if (searching) return;
+  // --- 2.6 lane x: the world runs or stands still while one edits (stays open: the switch shows what it is now) ---
+  if (host.worldRuns && host.setWorldRuns) {
+    const bool runs = host.worldRuns();
+    const dom::El b = iconButton(std::string("ed-wide ed-check ed-world-runs") + (runs ? " on" : ""), runs ? "tickOn" : "tickOff", t("ed.x26.world.runs"), "", [this, runs] {
+      host.setWorldRuns(!runs);
+      refresh();
+      say(t(runs ? "ed.x26.world.off" : "ed.x26.world.on"));
+    });
+    b.setAttribute("aria-pressed", runs ? "true" : "false");
+    cmdList.append(b);
+  }
+  // --- 2.6 lane x: end ---
   for (const ShellMore& m : host.more) {
     const std::function<void()> run = m.run;
     const dom::El b = iconButton("ed-wide ed-check ed-more-entry", m.icon, t(m.key), "", [this, run] {
@@ -426,7 +439,27 @@ void Shell::drawPanel() {
         const std::string named = t(key);
         if (named != key) what = named;
       }
-      list.append(el("li", "", t(s.label, {{"what", what}})));
+      // --- 2.6 lane x: every change can be taken back by itself (with what builds on it – said before it is done) ---
+      const dom::El li = el("li", "ed-step");
+      li.dataset("step", std::to_string(i));
+      li.append(el("span", "ed-step-what", t(s.label, {{"what", what}})));
+      const int at = static_cast<int>(i);
+      const size_t more = ed.stepFollowers(i).size();
+      const bool asked = revertAsk == at && more > 0;
+      li.append(button(std::string("ed-step-revert") + (asked ? " on" : ""), asked ? t("ed.x26.revert.withMore", {{"n", std::to_string(more)}}) : t("ed.x26.revert"), "", [this, at, more] {
+        Editor& e = *host.editor;
+        if (more > 0 && revertAsk != at) {
+          // (later changes are about the same thing: they would go too – asked for once more)
+          revertAsk = at;
+          refresh();
+          say(t("ed.x26.revert.ask", {{"n", std::to_string(more)}}));
+          return;
+        }
+        revertAsk = -1;
+        if (e.revertStep(static_cast<size_t>(at))) say(t("ed.x26.revert.done"));
+      }));
+      list.append(li);
+      // --- 2.6 lane x: end ---
     }
     panel.append(list);
   }
@@ -715,7 +748,18 @@ void Shell::askDone() {
   const bool server = host.canSend && host.canSend() && host.send;
   const bool ask = mode == "ask";
   const bool download = ask ? askDownload : mode == "download" || mode == "download+server";
-  const bool send = server && (ask ? askSend : mode == "server" || mode == "download+server");
+  bool send = server && (ask ? askSend : mode == "server" || mode == "download+server");
+  // --- 2.6 lane x: traced from a picture whose owner does not allow map data to be derived from it – such a patch is
+  //     kept (and handed out as a file) but not sent; said here, before "Done" ---
+  std::string noSend;
+  if (send) {
+    const std::vector<std::string> from = patch::notDerivable(*ed.session.doc(true, ed.host().game));
+    if (!from.empty()) {
+      noSend = from[0];
+      send = false;
+    }
+  }
+  // --- 2.6 lane x: end ---
   box.append(el("h3", "", t("ed.done.title")), el("p", "", t(download ? "ed.done.text" : "ed.done.textKeep", {{"n", static_cast<double>(ed.session.cursor)}})));
   const dom::El name = el("input", "ed-text");
   name.type("text");
@@ -745,6 +789,7 @@ void Shell::askDone() {
     ways.append(set);
   }
   if (send) ways.append(el("p", "ed-muted", t(host.licenceOk && host.licenceOk() ? "ed.done.willSend" : "ed.save.licence")));
+  if (!noSend.empty()) ways.append(el("p", "ed-muted ed-no-send", t("ed.x26.derive.noSend", {{"name", noSend}})));  // (2.6 lane x)
   const dom::El buttons = el("div", "ed-actions");
   buttons.append(button("ed-wide", t("ed.cancel"), "", [this] { closeDialog(); }),
                  button("ed-wide ed-done", t(download ? "ed.done.save" : send ? "ed.done.send" : "ed.done.keep"), "", [this, name, download, send] {

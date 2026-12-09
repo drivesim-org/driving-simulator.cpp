@@ -1499,5 +1499,14 @@
   "ed.t26.dress.credit": "Poly Haven'dan öneriler (CC0): bir dokunuş birini indirir ve uygular.",
   "ed.t26.dress.allStreet": "Tüm sokak için aynısı",
   "ed.t26.dress.allHouses": "Yakındaki evler için aynısı",
-  "ed.t26.dress.allLike": "Bunun gibi hepsi için aynısı"
+  "ed.t26.dress.allLike": "Bunun gibi hepsi için aynısı",
+  "ed.x26.revert": "Geri al",
+  "ed.x26.revert.withMore": "{n} değişiklikle birlikte geri al",
+  "ed.x26.revert.ask": "Sonraki değişiklikler buna dayanıyor: {n}. Onlar da geri alınacak – yeniden basın.",
+  "ed.x26.revert.done": "Geri alındı. “Yinele” onu geri getirir.",
+  "ed.x26.world.runs": "Dünya işliyor (trafik, insanlar, ışıklar)",
+  "ed.x26.world.on": "Siz düzenlerken trafik, insanlar ve ışıklar işlemeye devam eder.",
+  "ed.x26.world.off": "Dünya duruyor.",
+  "ed.x26.world.hint": "“Diğer” altında: düzenlerken trafik, insanlar ve ışıklar işler ya da durur.",
+  "ed.x26.derive.noSend": "Gönderilmedi: “{name}” kaynağından çizildi ve bu kaynak harita verisi türetilmesine izin vermiyor. Yama bu cihazda kalır."
 }

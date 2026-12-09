@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The world editor, 2.6.0 lane x: the list "Changes" with a "Take back" per change, notes with colours, the box of
+   what is selected, the checks' rows. */
+
+/* a change of the list: what it was, and its "Take back" (44 px, at the row's end) */
+.ed-steps li.ed-step { display: flex; align-items: center; gap: 8px; }
+.ed-step .ed-step-what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ed-step .ed-step-revert { flex: 0 0 auto; min-width: 44px; min-height: 44px; font-size: 13px; }
+.ed-step .ed-step-revert.on { outline: 2px solid #ffd23c; }
