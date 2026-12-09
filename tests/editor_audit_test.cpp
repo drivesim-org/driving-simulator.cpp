@@ -149,8 +149,9 @@ int main() {
 
   // --- no empty cell; the files said to make the effect are there ---
   std::set<std::string> sources;
-  for (const auto& entry : std::filesystem::recursive_directory_iterator("src"))
-    if (entry.is_regular_file()) sources.insert(entry.path().filename().string());
+  for (const char* dir : {"src", "tests"})
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(dir))
+      if (entry.is_regular_file()) sources.insert(entry.path().filename().string());
   for (const char* doc : {"BAKE.md", "EDITOR.md"}) sources.insert(doc);
   const std::regex named("([A-Za-z0-9_]+\\.(?:cpp|h|md|inc))");
   const std::set<std::string> lanes = {"s", "p", "t", "b", "c", "g", "n", "x"};
@@ -164,7 +165,7 @@ int main() {
     // (the cells that say who makes the effect – "set tree.h" of the others names a member, not a file)
     for (const char* cell : {r.live, r.start, r.bake}) {
       const std::string c = cell;
-      for (std::sregex_iterator it(c.begin(), c.end(), named), end; it != end; ++it) CHECK(sources.count((*it)[1].str()), "%s / %s: %s is no file of src", r.panel, r.control, (*it)[1].str().c_str());
+      for (std::sregex_iterator it(c.begin(), c.end(), named), end; it != end; ++it) CHECK(sources.count((*it)[1].str()), "%s / %s: %s is no file of src or tests", r.panel, r.control, (*it)[1].str().c_str());
     }
     if (!isOpen) {
       for (const char* cell : {r.live, r.start, r.bake}) CHECK(std::strcmp(cell, "open") != 0, "%s / %s: a cell says \"open\", the row does not say which lane closes it", r.panel, r.control);

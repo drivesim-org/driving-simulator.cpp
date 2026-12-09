@@ -13,6 +13,8 @@
 #include "editor/editor.h"
 #include "editor/tools/building.h"
 #include "editor/tools/building_roof.h"
+#include "editor/tools/facade.h"
+#include "game/spawnplace.h"
 #include "ui/editor/facade.h"
 #include "ui/editor/icons.h"
 #include "ui/editor/library.h"
@@ -37,13 +39,132 @@ dom::El stepRow(Shell& shell, const std::string& label, const std::string& value
   return row;
 }
 
+/** (2.6.0) how many houses "A row of houses" adds (kept while the editor is open) */
+int rowCount = 3;
+
+/** (2.6.0) what "Add to this house" offers: the tool's name, its text */
+const std::array<std::pair<const char*, const char*>, 6> ADDITIONS{{{"door", "ed.b26.addDoor"}, {"window", "ed.b26.addWindow"}, {"balcony", "ed.b26.addBalcony"}, {"steps", "ed.b26.addSteps"},
+                                                                   {"garage", "ed.b26.addGarage"}, {"shop", "ed.b26.addShop"}}};
+
 }  // namespace
+
+std::string houseTapHint(const Shell& shell, const std::string& what) {
+  if (what == "pick") return shell.phrase("ed.hint.wall");
+  if (what == "split") return shell.phrase("ed.b26.hintSplit");
+  if (what == "steps") return shell.phrase("ed.b26.hintSteps");
+  return shell.phrase("ed.b26.hintAdd");
+}
+
+void houseTap(Shell& shell, const std::string& what, double cx, double cy) {
+  Editor& ed = *shell.editor();
+  const std::optional<BuildingSpec> spec = buildingNow(ed);
+  const ShellHost& host = shell.hostOf();
+  if (!spec || spec->p.size() < 6 || !host.camera) {
+    shell.refresh();
+    return;
+  }
+  const dom::Rect r = host.canvas.getBoundingClientRect();
+  if (r.width == 0 || r.height == 0) return;
+  Raycaster ray;
+  ray.setFromCamera(Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), *host.camera);
+  const Vector3& o = ray.ray.origin;
+  const Vector3& d = ray.ray.direction;
+  // the building's foot: the lowest ground at its corners
+  const size_t n = spec->p.size() / 2;
+  double base = 1e300;
+  for (size_t i = 0; i < n; i++)
+    if (const double g = host.heightAt ? host.heightAt(spec->p[i * 2], spec->p[i * 2 + 1]) : JS_NAN; g == g) base = std::min(base, g);
+  // the wall the tap's ray meets first, from outside: where along it, how high above its foot
+  long wall = -1;
+  double u = 0, v = 0, nearest = 1e300;
+  if (base < 1e299)
+    for (size_t i = 0; i < n; i++) {
+      const size_t j = (i + 1) % n;
+      const double ax = spec->p[i * 2], az = spec->p[i * 2 + 1], bx = spec->p[j * 2], bz = spec->p[j * 2 + 1], L = std::hypot(bx - ax, bz - az);
+      if (L < 0.3) continue;
+      const double nx = -(bz - az) / L, nz = (bx - ax) / L, facing = d.x * nx + d.z * nz;
+      if (facing > -1e-6) continue;
+      const double t = ((ax - o.x) * nx + (az - o.z) * nz) / facing;
+      if (t <= 0 || t >= nearest) continue;
+      const double hx = o.x + d.x * t, hy = o.y + d.y * t, hz = o.z + d.z * t;
+      const double along = ((hx - ax) * (bx - ax) + (hz - az) * (bz - az)) / L;
+      const double foot = base + (spec->kept && i < spec->kept->foot.size() ? spec->kept->foot[i] : 0);
+      if (along < 0 || along > L || hy < foot - 0.5 || hy > foot + wallHeight(*spec, i) + spec->r + 0.5) continue;
+      nearest = t;
+      wall = static_cast<long>(i);
+      u = along;
+      v = hy - foot;
+    }
+  if (wall < 0) {
+    // (seen from above, or beside the house: the wall nearest to where the tap meets the ground, at a window's height)
+    const std::optional<GroundPoint> g = host.heightAt ? rayGround(o.x, o.y, o.z, d.x, d.y, d.z, host.heightAt, 2500) : std::nullopt;
+    size_t w = 0;
+    if (!g || !nearestWall(*spec, g->x, g->z, w, u)) {
+      shell.refresh();
+      return;
+    }
+    wall = static_cast<long>(w);
+    v = 1.6;
+  }
+  if (shell.things) shell.things->wall = wall;
+  const size_t w = static_cast<size_t>(wall);
+  if (what == "pick") {
+    shell.refresh();
+    return;
+  }
+  const bool done = what == "split" ? splitWall(ed, w, u) : tapWall(ed, w, what, u, v);
+  if (!done) {
+    shell.refresh();
+    shell.say(shell.phrase(what == "steps" ? "ed.b26.noDoor" : what == "split" ? "ed.b26.noSplit" : "ed.wall.noFit"));
+  }
+}
 
 void drawBuildingInspector(Shell& shell, const dom::El& inspector) {
   Editor& ed = *shell.editor();
   const std::optional<BuildingSpec> now = buildingNow(ed);
   if (!now) return;
   const dom::El box = el("div", "ed-building");
+  // --- (2.6.0) first of all: what can be added to this house, one tap away – and the wall view ---
+  {
+    box.append(el("h4", "", shell.phrase("ed.b26.addTitle")));
+    const dom::El adds = el("div", "ed-choices");
+    adds.dataset("act", "addToHouse");
+    for (const auto& [what, key] : ADDITIONS) {
+      const std::string tool = std::string("b26:") + what;
+      const bool on = shell.things && shell.things->tool == tool;
+      const dom::El b = iconButton(std::string("ed-choice") + (on ? " on" : ""), "", shell.phrase(key), "", [&shell, tool, on] {
+        shell.moving = false;
+        shell.things->arm(on ? "" : tool);
+        shell.refresh();
+      });
+      b.dataset("add", what);
+      adds.append(b);
+    }
+    box.append(adds);
+    box.append(el("small", "ed-muted", shell.phrase(now->keep ? "ed.b26.addHintKept" : "ed.b26.addHint")));
+    const dom::El more = el("div", "ed-actions");
+    const dom::El toWall = iconButton("ed-wide", "goto", shell.phrase("ed.b26.toWallView"), "", [box] {
+      if (const dom::El at = box.querySelector("[data-act=wallPick]")) at.scrollIntoView();
+    });
+    toWall.dataset("act", "toWallView");
+    const bool painting = shell.things && shell.things->tool == "b26:pick";
+    const dom::El paint = iconButton(std::string("ed-wide") + (painting ? " on" : ""), "", shell.phrase("ed.b26.toPaint"), "", [&shell, painting] {
+      shell.moving = false;
+      shell.things->arm(painting ? "" : "b26:pick");
+      shell.refresh();
+    });
+    paint.dataset("act", "toPaint");
+    more.append(toWall, paint);
+    box.append(more);
+    // (a building of the map that was made anew: its measured walls and roof can come back)
+    if (!now->keep && mapBuilding(ed)) {
+      const dom::El keep = iconButton("ed-wide", "undo", shell.phrase("ed.b26.keepAgain"), "", [&ed, &shell] {
+        if (!keepBuilding(ed)) shell.say(shell.phrase("ed.b26.keepNot"));
+      });
+      keep.dataset("act", "keepAgain");
+      box.append(keep);
+    }
+  }
   // where it stands: moved by a drag, turned, a corner pulled
   const dom::El acts = el("div", "ed-actions");
   const dom::El move = iconButton(std::string("ed-wide") + (shell.moving ? " on" : ""), "move", shell.phrase("ed.move"), "", [&shell] {
@@ -79,8 +200,24 @@ void drawBuildingInspector(Shell& shell, const dom::El& inspector) {
     changeBuilding(ed, m, "ed.step.height");
   }));
   box.append(el("small", "ed-muted", shell.phrase("ed.bldg.windows")));
+  // --- (2.6.0) a row of houses: this house again and again, wall to wall, out of the wall shown in the wall view ---
+  {
+    box.append(stepRow(shell, shell.phrase("ed.b26.rowCount"), std::to_string(rowCount), "rowCount", [&shell](int by) {
+      rowCount = std::clamp(rowCount + by, 1, 24);
+      shell.refresh();
+    }));
+    const long side = shell.things ? shell.things->wall : 0;
+    const size_t walls = now->p.size() / 2;
+    const size_t wall = side >= 0 && static_cast<size_t>(side) < walls ? static_cast<size_t>(side) : 0;
+    const dom::El row = iconButton("ed-wide", "", shell.phrase("ed.b26.rowAdd", {{"n", std::to_string(rowCount)}, {"wall", std::to_string(wall + 1)}}), "", [&ed, &shell, wall] {
+      if (!rowOfHouses(ed, wall, rowCount)) shell.say(shell.phrase("ed.b26.rowNot"));
+    });
+    row.dataset("act", "rowAdd");
+    box.append(row);
+  }
   // --- the roof: its form, the ridge's height and way, what covers it and its colour ---
   box.append(el("h4", "", shell.phrase("ed.bldg.roof")));
+  if (now->keep) box.append(el("small", "ed-muted", shell.phrase("ed.b26.roofKept")));
   {
     const dom::El forms = el("div", "ed-choices");
     forms.dataset("act", "roofForm");

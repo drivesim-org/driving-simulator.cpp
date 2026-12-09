@@ -13,6 +13,8 @@
 #include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/building_keep.h"
+#include "editor/tools/building_paint.h"
 #include "editor/tools/building_roof.h"
 #include "world/grid.h"
 #include "world/tilefmt.h"
@@ -91,9 +93,43 @@ bool simple(const std::vector<double>& ring) {
 
 }  // namespace
 
+const char* wallBandName(size_t band) { return band == BAND_PLINTH ? "plinth" : band == BAND_GROUND ? "ground" : band == BAND_UPPER ? "upper" : "gable"; }
+
+namespace {
+
+/** (2.6.0) what a wall or a part of one is made of, from its record and back */
+WallMaterial materialOf(const Json& r) {
+  WallMaterial m;
+  if (!r.isObject()) return m;
+  if (r.at("st").isNumber()) m.st = std::clamp(static_cast<int>(r.at("st").number), 0, 7);
+  if (r.at("wc").isString() && gen::rgbOf(r.at("wc").str)) m.wc = r.at("wc").str;
+  if (r.at("wt").isString()) m.wt = r.at("wt").str;
+  return m;
+}
+
+void materialInto(Json& j, const WallMaterial& m) {
+  if (m.st >= 0) j.set("st", Json(m.st));
+  if (!m.wc.empty()) j.set("wc", Json(m.wc));
+  if (!m.wt.empty()) j.set("wt", Json(m.wt));
+}
+
+}  // namespace
+
 WallFacade wallFacadeOf(const Json& r) {
   WallFacade f;
   if (!r.isObject()) return f;
+  // (2.6.0: what it is made of – its own, per storey band, beyond a line up the wall)
+  f.mat = materialOf(r);
+  if (const Json& bands = r.at("bands"); bands.isObject())
+    for (size_t b = 0; b < BAND_COUNT; b++) {
+      const Json& one = bands.at(wallBandName(b));
+      f.band[b] = materialOf(one);
+      if (b == BAND_PLINTH && one.isObject() && one.at("h").isNumber()) f.plinth = std::clamp(one.at("h").number, 0.1, 2.0);
+    }
+  if (const Json& split = r.at("split"); split.isArray() && split.array.size() == 2 && split.array[0].isNumber() && std::isfinite(split.array[0].number) && split.array[0].number >= 0) {
+    f.split = split.array[0].number;
+    f.beyond = materialOf(split.array[1]);
+  }
   // (a list of items of `n` numbers each – at most 64)
   const auto items = [&](const char* key, size_t n, auto& out) {
     const Json& a = r.at(key);
@@ -122,6 +158,7 @@ WallFacade wallFacadeOf(const Json& r) {
   items("doors", 4, f.doors);
   items("balc", 4, f.balc);
   items("shops", 3, f.shops);
+  items("blank", 4, f.blank);
   return f;
 }
 
@@ -153,6 +190,28 @@ Json wallFacadeRecord(const WallFacade& f) {
   list("doors", f.doors);
   list("balc", f.balc);
   list("shops", f.shops);
+  list("blank", f.blank);
+  // (2.6.0: only where it says any)
+  materialInto(j, f.mat);
+  {
+    Json bands = Json::makeObject();
+    for (size_t b = 0; b < BAND_COUNT; b++) {
+      if (f.band[b].empty()) continue;
+      Json one = Json::makeObject();
+      materialInto(one, f.band[b]);
+      if (b == BAND_PLINTH) one.set("h", Json(r2(f.plinth)));
+      bands.set(wallBandName(b), std::move(one));
+    }
+    if (!bands.object.empty()) j.set("bands", std::move(bands));
+  }
+  if (f.split >= 0 && !f.beyond.empty()) {
+    Json split = Json::makeArray();
+    split.push(Json(r2(f.split)));
+    Json beyond = Json::makeObject();
+    materialInto(beyond, f.beyond);
+    split.push(std::move(beyond));
+    j.set("split", std::move(split));
+  }
   return j;
 }
 
@@ -214,6 +273,8 @@ void specMembers(BuildingSpec& s, const Json& v) {
   if (v.has("wt")) s.wt = v.at("wt").asStr();
   if (v.has("rt")) s.rt = v.at("rt").asStr();
   if (v.at("tm").isNumber()) s.tm = std::clamp(v.at("tm").number, 0.25, 50.0);
+  // (2.6.0: the map's own building kept – building_keep.h)
+  if (v.has("keep")) s.keep = v.at("keep").isNumber() && v.at("keep").number != 0;
 }
 
 Json specRecord(const BuildingSpec& s) {
@@ -255,7 +316,53 @@ Json specRecord(const BuildingSpec& s) {
       if (!f.empty()) fw.set(std::to_string(wall), wallFacadeRecord(f));
     if (!fw.object.empty()) j.set("fw", std::move(fw));
   }
+  // (2.6.0: only where it is kept)
+  if (s.keep) j.set("keep", Json(1));
   return j;
+}
+
+double wallHeight(const BuildingSpec& spec, size_t wall) {
+  const double foot = spec.kept && wall < spec.kept->foot.size() ? spec.kept->foot[wall] : 0;
+  return std::max(2.2, spec.h - foot);
+}
+
+WallMaterial wallMaterialAt(const BuildingSpec& spec, size_t wall, double u, size_t band) {
+  WallMaterial r{spec.st, spec.wc, spec.wt};
+  const auto over = [&](const WallMaterial& o) {
+    if (o.st >= 0) r.st = o.st;
+    if (!o.wc.empty()) r.wc = o.wc;
+    if (!o.wt.empty()) r.wt = o.wt;
+  };
+  if (const auto it = spec.fw.find(wall); it != spec.fw.end()) {
+    const WallFacade& f = it->second;
+    over(f.mat);
+    if (f.split >= 0 && u > f.split) over(f.beyond);
+    if (band < BAND_COUNT) over(f.band[band]);
+  }
+  if (r.wt == "-") r.wt.clear();
+  return r;
+}
+
+size_t wallBandAt(const WallFacade* f, double v, double H) {
+  if (v >= H - 1e-6) return BAND_GABLE;
+  if (f && !f->band[BAND_PLINTH].empty() && v < std::clamp(f->plinth, 0.1, 2.0)) return BAND_PLINTH;
+  return H <= 2.9 + 0.3 || v < 2.9 ? BAND_GROUND : BAND_UPPER;
+}
+
+std::vector<std::array<double, 4>> shaderWindows(int style, double L, double H) {
+  // (render/materials: fsFacade – "a regular window grid that always fits the wall")
+  std::vector<std::array<double, 4>> out;
+  const bool house = style == BS_WALL_HOUSE || style == BS_WALL_BRICK;
+  if (!house && style != BS_WALL_COMMERCIAL && style != BS_WALL_PUBLIC && style != BS_WALL_CHURCH) return out;
+  if (!(L > 1.7 && H > 2.1)) return out;
+  const double floorH = house ? 2.75 : 3.3, bay = house ? 2.6 : style == BS_WALL_COMMERCIAL ? 3.4 : 3.0;
+  const double rows = std::max(1.0, std::floor(H / floorH + 0.35)), cols = std::max(1.0, std::floor(L / bay + 0.3));
+  const double cw = L / cols, ch = H / rows;
+  const double ww = std::min(house ? 1.15 : style == BS_WALL_COMMERCIAL ? cw * 0.8 : 1.3, cw * 0.75), wh = std::min(house ? 1.30 : style == BS_WALL_COMMERCIAL ? 1.6 : 1.7, ch * 0.62);
+  const double lx = (cw - ww) * 0.5, ly = (ch - wh) * 0.42;
+  for (int r = 0; r < static_cast<int>(rows); r++)
+    for (int c = 0; c < static_cast<int>(cols); c++) out.push_back({c * cw + lx, r * ch + ly, c * cw + lx + ww, r * ch + ly + wh});
+  return out;
 }
 
 std::array<double, 4> defaultWindows() { return {1.1, 1.3, 0.9, 1.4}; }
@@ -299,6 +406,9 @@ WallLayout wallLayout(const BuildingSpec& spec, size_t wall, double L, double H)
     out.doorFrom.push_back(from);
     fixed.push_back(r);
   };
+  // (2.6.0: where another building stands against the wall nothing is put – and no window comes nearer than its frame)
+  if (const auto it = spec.against.find(wall); it != spec.against.end())
+    for (const auto& a : it->second) fixed.push_back({a[0], -1e9, a[1], 1e9});
   if (here(spec.door)) door(spec.door->at(1), spec.door->at(2), spec.door->at(3), spec.steps, "door");
   if (f)
     for (size_t i = 0; i < f->doors.size(); i++) door(f->doors[i][0], f->doors[i][1], f->doors[i][2], static_cast<int>(f->doors[i][3]), "doors:" + std::to_string(i));
@@ -360,6 +470,20 @@ WallLayout wallLayout(const BuildingSpec& spec, size_t wall, double L, double H)
       out.winFrom.push_back("one:" + std::to_string(i));
       fixed.push_back({a, v0, a + ww, v0 + wh});
     }
+  // --- (2.6.0) where the wall is to be plain (a model stands there – `blank`): none of the windows that follow ---
+  if (f)
+    for (const auto& b : f->blank) fixed.push_back({std::min(b[0], b[2]) + CLEAR, std::min(b[1], b[3]), std::max(b[0], b[2]) - CLEAR, std::max(b[1], b[3])});
+  // --- (2.6.0) a kept building's wall that has no rule of its own: the windows the map draws on it stay where they
+  // are – but for those something was put on; a wall with measured details has those ---
+  if (spec.kept && !spec.win && !(f && (f->win || f->cols >= 0 || f->from != 0 || f->to >= 0))) {
+    if (wall < spec.kept->windows.size() && !(wall < spec.kept->measured.size() && spec.kept->measured[wall]))
+      for (const auto& r : spec.kept->windows[wall]) {
+        if (r[0] < 0 || r[2] > L || r[1] < 0 || r[3] > H || clash(r[0], r[1], r[2], r[3], CLEAR)) continue;
+        w.windows.push_back(r);
+        out.winFrom.push_back("");
+      }
+    return out;
+  }
   // --- the windows by rule: whole columns, centred; on each storey whose window fits under the next floor and the eaves ---
   const std::array<double, 4> win = f && f->win ? *f->win : spec.win ? *spec.win : defaultWindows();
   const double ww = std::clamp(win[0], 0.4, 4.0), wh = std::clamp(win[1], 0.4, 2.4), sill = std::clamp(win[2], 0.2, 2.0), gap = std::clamp(win[3], 0.3, 6.0);
@@ -465,14 +589,15 @@ BuildingSpec measureBuilding(const LoadedTile& tile, size_t ring) {
         const double y = h.yBase + b.pos->at(c * 3 + 1) * POS_Y_SCALE;
         const int st = static_cast<int>(b.style->at(c * 4));
         const uint32_t col = (static_cast<uint32_t>(b.style->at(c * 4 + 1)) << 16) | (static_cast<uint32_t>(b.style->at(c * 4 + 2)) << 8) | static_cast<uint32_t>(b.style->at(c * 4 + 3));
-        if (st >= BS_ROOF_TILES) {
+        // (2.6.0: a wall with measured details has its style + 16 – it is no roof)
+        if (st % 16 >= BS_ROOF_TILES) {
           roofLo = std::min(roofLo, y);
           roofHi = std::max(roofHi, y);
           roofStyles[st]++;
           roofCols[col]++;
         } else {
           wallHi = std::max(wallHi, y);
-          wallStyles[st]++;
+          wallStyles[st % 16]++;
           wallCols[col]++;
         }
       }
@@ -531,6 +656,80 @@ std::vector<bool> partyWalls(const std::vector<double>& p, const std::vector<std
     out[i] = on >= 4;
   }
   return out;
+}
+
+void dropOwnOutline(std::vector<std::vector<double>>& others, const std::vector<double>& p) {
+  if (p.size() < 6) return;
+  double cx = 0, cz = 0;
+  const size_t n = p.size() / 2;
+  for (size_t i = 0; i < n; i++) {
+    cx += p[i * 2] / static_cast<double>(n);
+    cz += p[i * 2 + 1] / static_cast<double>(n);
+  }
+  const double area = std::abs(ringArea(p));
+  std::erase_if(others, [&](const std::vector<double>& o) {
+    if (o == p) return true;
+    // (the building's own outline as another tile lists it, or as the map has it before it was made plain: about
+    // as large, round the same middle – no neighbour stands in a house)
+    const double a = o.size() >= 6 ? std::abs(ringArea(o)) : 0;
+    return a > 0.7 * area && a < 1.4 * area && pointInRing(cx, cz, o) && distToRing(p[0], p[1], o) < 0.5;
+  });
+}
+
+std::map<size_t, std::vector<std::array<double, 2>>> wallsAgainst(const std::vector<double>& p, const std::vector<std::vector<double>>& others) {
+  std::map<size_t, std::vector<std::array<double, 2>>> out;
+  const size_t n = p.size() / 2;
+  for (size_t i = 0; i < n && !others.empty(); i++) {
+    const size_t j = (i + 1) % n;
+    const double ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1], L = std::hypot(bx - ax, bz - az);
+    if (L < 0.3) continue;
+    // (a place every 25 cm along it: on another building's outline or not)
+    const int steps = std::max(2, static_cast<int>(std::ceil(L / 0.25)));
+    std::vector<std::array<double, 2>> runs;
+    double from = -1;
+    for (int k = 0; k <= steps; k++) {
+      const double t = static_cast<double>(k) / steps, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+      bool hit = false;
+      for (const std::vector<double>& o : others) hit = hit || (o.size() >= 6 && distToRing(x, z, o) < 0.25);
+      if (hit && from < 0) from = t * L;
+      if (from >= 0 && (!hit || k == steps)) {
+        const double to = hit ? L : (static_cast<double>(k) - 0.5) / steps * L;
+        if (to - from >= 0.5) runs.push_back({std::max(0.0, from - (from > 0 ? 0.125 : 0)), std::min(L, to)});
+        from = -1;
+      }
+    }
+    if (!runs.empty()) out[i] = std::move(runs);
+  }
+  return out;
+}
+
+void emitWallSteps(gen::MeshAcc& fdet, const WallLayout& lay, const gen::XZ& A, const gen::XZ& B, double base) {
+  const double L = std::hypot(B[0] - A[0], B[1] - A[1]);
+  if (L < 1e-6) return;
+  const double tx = (B[0] - A[0]) / L, tz = (B[1] - A[1]) / L, nx = -tz, nz = tx;
+  const gen::ObservedWall& w = lay.w;
+  // the steps up to each door that has them: slabs out from the wall, the highest at the door
+  for (size_t di = 0; di < w.doors.size() && di < lay.steps.size(); di++) {
+    const int steps = lay.steps[di];
+    if (steps <= 0) continue;
+    const auto& d = w.doors[di];
+    const std::vector<double> stone{172, 170, 164};
+    for (int k = 0; k < steps; k++) {
+      const double top = base + (steps - k) * 0.17, out0 = k * 0.3, out1 = (k + 1) * 0.3 + (k + 1 == steps ? 0.1 : 0);
+      const double u0 = d[0] - 0.25, u1 = d[2] + 0.25;
+      const auto at = [&](double u, double y, double out) { return std::array<double, 3>{A[0] + tx * u + nx * out, y, A[1] + tz * u + nz * out}; };
+      const auto quad = [&](const std::array<double, 3>& p0, const std::array<double, 3>& p1, const std::array<double, 3>& p2, const std::array<double, 3>& p3, double qx, double qy, double qz) {
+        const uint32_t a = fdet.vert(p0[0], p0[1], p0[2], stone), b = fdet.vert(p1[0], p1[1], p1[2], stone), c = fdet.vert(p2[0], p2[1], p2[2], stone), e = fdet.vert(p3[0], p3[1], p3[2], stone);
+        fdet.quad(a, b, c, e, qx, qy, qz);
+      };
+      const double low = base - 0.3;
+      // its top, its front, its two ends
+      quad(at(u0, top, out0), at(u1, top, out0), at(u1, top, out1), at(u0, top, out1), 0, 1, 0);
+      quad(at(u0, low, out1), at(u1, low, out1), at(u1, top, out1), at(u0, top, out1), nx, 0, nz);
+      quad(at(u0, low, out0), at(u0, low, out1), at(u0, top, out1), at(u0, top, out0), -tx, 0, -tz);
+      quad(at(u1, low, out0), at(u1, low, out1), at(u1, top, out1), at(u1, top, out0), tx, 0, tz);
+    }
+  }
 }
 
 namespace {
@@ -640,8 +839,17 @@ bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x,
   // (the map's mesher for the map's roofs; the others, and eaves out over the walls: building_roof.h)
   raiseBuilding(ts, ring, o, spec.roof, spec.ov, stats);
   const size_t n = ring.size() / 2;
-  // the walls that stand against a neighbour: blank – no window grid of the shader's (style + 16), no details
-  const std::vector<bool> party = partyWalls(ring, others);
+  // the walls that stand against a neighbour: blank – no window grid of the shader's (style + 16), no details.
+  // (2.6.0: only where the neighbour stands – a wall against one from end to end is blank whole, here; one against
+  // one for a stretch is cut there when it is painted: building_paint.h)
+  BuildingSpec laid = spec;
+  laid.p = ring;
+  laid.against = wallsAgainst(ring, others);
+  std::vector<bool> party(n, false);
+  for (const auto& [wall, stretches] : laid.against) {
+    const size_t j = (wall + 1) % n;
+    party[wall] = whollyAgainst(stretches, std::hypot(ring[j * 2] - ring[wall * 2], ring[j * 2 + 1] - ring[wall * 2 + 1]));
+  }
   if (std::find(party.begin(), party.end(), true) != party.end())
     for (size_t v = first; v < tile.bldg.count(); v++) {
       if (tile.bldg.a8[v * 4] >= 8) continue;
@@ -668,33 +876,11 @@ bool makeBuilding(const BuildingSpec& spec, const std::function<double(double x,
     const double L = std::hypot(B[0] - A[0], B[1] - A[1]);
     if (L < 0.3 || party[i]) continue;
     const double nx = -(B[1] - A[1]) / L, nz = (B[0] - A[0]) / L;
-    const WallLayout lay = wallLayout(spec, i, L, spec.h);
-    const gen::ObservedWall& w = lay.w;
-    gen::emitWallDetail(tile.fdet, w, A, B, nx, nz, base, base + spec.h, o.wallCol);
-    // the steps up to each door that has them: slabs out from the wall, the highest at the door
-    for (size_t di = 0; di < w.doors.size() && di < lay.steps.size(); di++) {
-      const int steps = lay.steps[di];
-      if (steps <= 0) continue;
-      const auto& d = w.doors[di];
-      const double tx = (B[0] - A[0]) / L, tz = (B[1] - A[1]) / L;
-      const std::vector<double> stone{172, 170, 164};
-      for (int k = 0; k < steps; k++) {
-        const double top = base + (steps - k) * 0.17, out0 = k * 0.3, out1 = (k + 1) * 0.3 + (k + 1 == steps ? 0.1 : 0);
-        const double u0 = d[0] - 0.25, u1 = d[2] + 0.25;
-        const auto at = [&](double u, double y, double out) { return std::array<double, 3>{A[0] + tx * u + nx * out, y, A[1] + tz * u + nz * out}; };
-        const auto quad = [&](const std::array<double, 3>& p0, const std::array<double, 3>& p1, const std::array<double, 3>& p2, const std::array<double, 3>& p3, double qx, double qy, double qz) {
-          const uint32_t a = tile.fdet.vert(p0[0], p0[1], p0[2], stone), b = tile.fdet.vert(p1[0], p1[1], p1[2], stone), c = tile.fdet.vert(p2[0], p2[1], p2[2], stone),
-                         e = tile.fdet.vert(p3[0], p3[1], p3[2], stone);
-          tile.fdet.quad(a, b, c, e, qx, qy, qz);
-        };
-        const double low = base - 0.3;
-        // its top, its front, its two ends
-        quad(at(u0, top, out0), at(u1, top, out0), at(u1, top, out1), at(u0, top, out1), 0, 1, 0);
-        quad(at(u0, low, out1), at(u1, low, out1), at(u1, top, out1), at(u0, top, out1), nx, 0, nz);
-        quad(at(u0, low, out0), at(u0, low, out1), at(u0, top, out1), at(u0, top, out0), -tx, 0, -tz);
-        quad(at(u1, low, out0), at(u1, low, out1), at(u1, top, out1), at(u1, top, out0), tx, 0, tz);
-      }
-    }
+    const WallLayout lay = wallLayout(laid, i, L, spec.h);
+    // (2.6.0: the details' frames and plinth in the colour the wall has there)
+    const gen::RGB wallCol = gen::rgbOf(wallMaterialAt(spec, i, L / 2, BAND_UPPER).wc).value_or(o.wallCol);
+    gen::emitWallDetail(tile.fdet, lay.w, A, B, nx, nz, base, base + spec.h, wallCol);
+    emitWallSteps(tile.fdet, lay, A, B, base);
   }
   return true;
 }
@@ -875,58 +1061,16 @@ Thing remadeThing(const LoadedTile& tile, const Remade& m, double y) {
 
 namespace {
 
-/** (B4) the triangles of buildings made anew that carry an imported picture: by the picture's asset, x, y, z per corner, u, v per corner */
-struct Skin {
-  std::vector<double> pos;
-  std::vector<uint32_t> idx;
-  std::vector<double> uv;
-};
-/** (B4) a building's run of corners and triangles in a tile's `bldg` and the pictures on it */
-struct SkinRun {
-  size_t i0 = 0, i1 = 0;
-  std::string wt, rt;
-  double tm = 3;
-};
-
 /** (B4) the pictures' meshes of a tile: each a layer "skin:<asset>" of the tile's overlays – those no building carries any more go */
 void skinOverlays(TileManager& tiles, LoadedTile& tile, const std::map<std::string, Skin>& skins) {
   static const std::vector<double> none;
   static const std::vector<uint32_t> noIdx;
   std::vector<std::string> gone;
   for (const auto& [layer, mesh] : tile.overlays)
-    if (layer.rfind("skin:", 0) == 0 && !skins.count(layer.substr(5))) gone.push_back(layer);
+    // (2.6: not the ground's pictures – lane t's "skin:<asset>#s", render/tiles_patch.cpp)
+    if (layer.rfind("skin:", 0) == 0 && !(layer.size() > 7 && layer.compare(layer.size() - 2, 2, "#s") == 0) && !skins.count(layer.substr(5))) gone.push_back(layer);
   for (const std::string& layer : gone) tiles.overlay(tile.key, layer, none, noIdx, none);
   for (const auto& [id, sk] : skins) tiles.overlay(tile.key, "skin:" + id, sk.pos, sk.idx, sk.uv);
-}
-
-/** (B4) the triangles of a run laid out with their pictures: a wall's in metres along it and up (its u, v), a roof's in metres east and south; pushed 2 cm out */
-void addSkins(const gen::BldgTile& t, const SkinRun& run, std::map<std::string, Skin>& skins) {
-  const gen::MeshAcc& b = t.bldg;
-  for (size_t i = run.i0; i + 2 < run.i1; i += 3) {
-    const uint32_t v[3] = {b.idx[i], b.idx[i + 1], b.idx[i + 2]};
-    const int st = static_cast<int>(b.a8[v[0] * 4]);
-    const bool roof = st >= 8 && st < 16;
-    const std::string& id = roof ? run.rt : run.wt;
-    if (id.empty()) continue;
-    double p[3][3];
-    for (int k = 0; k < 3; k++)
-      for (int c = 0; c < 3; c++) p[k][c] = b.pos[v[k] * 3 + static_cast<size_t>(c)];
-    const double ax = p[1][0] - p[0][0], ay = p[1][1] - p[0][1], az = p[1][2] - p[0][2], bx = p[2][0] - p[0][0], by = p[2][1] - p[0][1], bz = p[2][2] - p[0][2];
-    double nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-    const double len = std::hypot(nx, ny, nz);
-    if (len < 1e-9) continue;
-    nx /= len;
-    ny /= len;
-    nz /= len;
-    Skin& sk = skins[id];
-    const uint32_t base = static_cast<uint32_t>(sk.pos.size() / 3);
-    for (int k = 0; k < 3; k++) {
-      sk.pos.insert(sk.pos.end(), {p[k][0] + nx * 0.02, p[k][1] + ny * 0.02, p[k][2] + nz * 0.02});
-      if (roof) sk.uv.insert(sk.uv.end(), {p[k][0] / run.tm, p[k][2] / run.tm});
-      else sk.uv.insert(sk.uv.end(), {b.a16[v[k] * 4] / run.tm, b.a16[v[k] * 4 + 1] / run.tm});
-      sk.idx.push_back(base + static_cast<uint32_t>(k));
-    }
-  }
 }
 
 }  // namespace
@@ -940,7 +1084,6 @@ void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remad
     skinOverlays(tiles, tile, {});
     return;
   }
-  std::vector<SkinRun> runs;
   const size_t bar = tile.key.find('_');
   const int ix = std::atoi(tile.key.substr(0, bar).c_str()), iz = std::atoi(tile.key.substr(bar + 1).c_str());
   // (all of them into this one tile, wherever their middles are now: the tile is where their names are)
@@ -950,6 +1093,12 @@ void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remad
     const double g = ground ? ground(x, z) : JS_NAN;
     return g == g ? g : tileGroundAt(*self, x, z);
   };
+  // (2.6.0: the map's own buildings that are kept – what the tile has of them, read in one go)
+  std::vector<size_t> keptRings;
+  for (const Remade& m : remade)
+    if (m.spec.keep && !m.fresh()) keptRings.push_back(m.ring);
+  const std::vector<BakedHouse> houses = keptRings.empty() ? std::vector<BakedHouse>() : bakedHouses(tile, keptRings);
+  std::map<std::string, Skin> skins;
   for (const Remade& m : remade) {
     // (the buildings it stands against: its walls there are blank)
     std::vector<std::vector<double>> others;
@@ -962,22 +1111,32 @@ void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remad
         z1 = std::max(z1, m.spec.p[i + 1]);
       }
       others = standingOutlines(tiles, *set, x0, z0, x1, z1, patch::Ref());
-      std::erase_if(others, [&](const std::vector<double>& o) { return o == m.spec.p; });
+      dropOwnOutline(others, m.spec.p);
     }
     const gen::BldgTile* before = ts.find(0, 0);
     const size_t i0 = before ? before->bldg.idx.size() : 0;
-    makeBuilding(m.spec, at, ts, others);
-    // (B4: the pictures on its walls and roof)
-    if (const gen::BldgTile* after = ts.find(0, 0); after && (!m.spec.wt.empty() || !m.spec.rt.empty()))
-      runs.push_back(SkinRun{i0, after->bldg.idx.size(), m.spec.wt, m.spec.rt, std::max(0.25, m.spec.tm)});
+    BuildingSpec spec = m.spec;
+    double base = 1e300;
+    // (2.6.0) a kept building: the tile's own triangles of it, where it stands now; else – a new one, one whose
+    // outline or roof is another now, one the tile has nothing of – made anew by the map's mesher
+    bool kept = false;
+    spec.against = wallsAgainst(spec.p, others);
+    if (spec.keep && !m.fresh()) {
+      const size_t k = static_cast<size_t>(std::find(keptRings.begin(), keptRings.end(), m.ring) - keptRings.begin());
+      kept = k < houses.size() && raiseKept(tile, m.ring, houses[k], spec, at, ts, &base);
+    }
+    if (!kept) {
+      spec.keep = false;
+      spec.kept.reset();
+      for (size_t i = 0; i + 1 < spec.p.size(); i += 2)
+        if (const double g = at(spec.p[i], spec.p[i + 1]); g == g) base = std::min(base, g);
+      makeBuilding(spec, at, ts, others);
+    }
+    // (the walls' materials and the pictures: what carries a picture leaves the building's mesh – building_paint.h)
+    if (gen::BldgTile* after = ts.find(0, 0); after && base < 1e299) paintBuilding(*after, i0, spec, base, ts.minX, ts.minZ, skins);
   }
   gen::BldgTile* t = ts.find(0, 0);
-  {
-    std::map<std::string, Skin> skins;
-    if (t)
-      for (const SkinRun& r : runs) addSkins(*t, r, skins);
-    skinOverlays(tiles, tile, skins);
-  }
+  skinOverlays(tiles, tile, skins);
   // the facades' details (windows, doors, steps, balconies drawn as geometry): a mesh of their own
   if (t && !t->fdet.idx.empty()) tiles.overlay(tile.key, "fdet", t->fdet.pos, t->fdet.idx, t->fdet.a8);
   else tiles.overlay(tile.key, "fdet", none, noIdx, none);
@@ -1023,9 +1182,16 @@ struct Selected {
   bool remade = false;
 };
 
+std::optional<Selected> buildingByRef(const Editor& ed, const patch::Ref& ref);
+
 std::optional<Selected> selectedBuilding(const Editor& ed) {
-  if (!ed.selected || ed.selected->kind != "building" || !ed.selected->editable() || !ed.host().tiles || !ed.host().patches) return std::nullopt;
-  const patch::Ref& ref = ed.selected->ref;
+  if (!ed.selected || ed.selected->kind != "building" || !ed.selected->editable()) return std::nullopt;
+  return buildingByRef(ed, ed.selected->ref);
+}
+
+/** (2.6.0) a building by its ref – the selected one, or one something is attached to */
+std::optional<Selected> buildingByRef(const Editor& ed, const patch::Ref& ref) {
+  if (ref.k != "building" || !ed.host().tiles || !ed.host().patches) return std::nullopt;
   const std::vector<std::string> keys = bakedTiles(ref);
   if (keys.empty()) return std::nullopt;
   const auto it = ed.host().tiles->tiles.find(keys[0]);
@@ -1049,7 +1215,22 @@ std::optional<Selected> selectedBuilding(const Editor& ed) {
       s.spec = m.spec;
       s.remade = true;
     }
-  if (!s.remade) s.spec = measureBuilding(*s.tile, static_cast<size_t>(s.ring));
+  if (!s.remade) {
+    s.spec = measureBuilding(*s.tile, static_cast<size_t>(s.ring));
+    // (2.6.0: a building of the map nothing was changed of is the map's own – its first change keeps it so)
+    s.spec.keep = true;
+  }
+  // (2.6.0: a kept building's walls as the map has them – what the wall view shows and what is laid out among)
+  if (s.spec.keep) {
+    TileManager* tiles = ed.host().tiles;
+    const LoadedTile* tile = s.tile;
+    s.spec.kept = keptWallsOf(*s.tile, static_cast<size_t>(s.ring), s.spec, [tiles, tile](double x, double z) {
+      const double g = tiles->heightAt(x, z);
+      return g == g ? g : tileGroundAt(*tile, x, z);
+    });
+    // (the tile has nothing of it, or its outline is another: it is made anew whatever its record says)
+    if (!s.spec.kept) s.spec.keep = false;
+  }
   return s;
 }
 
@@ -1099,16 +1280,34 @@ std::optional<BuildingSpec> buildingNow(const Editor& ed) {
   return s->spec;
 }
 
-bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
-  const std::optional<Selected> s = selectedBuilding(ed);
-  if (!s || !members.isObject()) return false;
-  const Json now = specRecord(s->spec);
+namespace {
+
+/** the `set` that gives a building those members (none: nothing of it changes) */
+std::optional<patch::Op> changeOp(const std::optional<Selected>& s, const patch::Ref& ref, const Json& members) {
+  if (!s || !members.isObject()) return std::nullopt;
+  // (2.6.0: a building of the map nothing has changed yet is the map's own – but no record says `keep` of it yet: the
+  // first change writes it, with "was: none")
+  BuildingSpec before = s->spec;
+  if (!s->remade) before.keep = false;
+  const Json now = specRecord(before);
   BuildingSpec next = s->spec;
   specMembers(next, members);
+  // (2.6.0: a kept building stays kept while its outline is the measured one moved, turned or resized and its roof
+  // the map's – another roof, eaves, a corner pulled make it anew; a new one is never the map's)
+  if (next.keep) {
+    bool keep = s->ring >= 0 && s->spec.kept != nullptr;
+    if (members.has("roof") && next.roof != s->spec.roof) keep = false;
+    if (members.has("dir") && next.dir != s->spec.dir) keep = false;
+    if (next.ov > 0) keep = false;
+    if (keep && members.has("p") && !keepFits(measureBuilding(*s->tile, static_cast<size_t>(s->ring)).p, next.p)) keep = false;
+    // (a flat roof has no ridge to raise)
+    if (keep && members.has("r") && std::abs(next.r - s->spec.r) > 1e-9 && s->spec.r < 0.4) keep = false;
+    next.keep = keep;
+  }
   const Json after = specRecord(next);
   patch::Op o;
   o.op = "set";
-  o.t = ed.selected->ref;
+  o.t = ref;
   o.v = Json::makeObject();
   o.was = Json::makeObject();
   // (the first change says the whole building; later ones what they change)
@@ -1116,7 +1315,8 @@ bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
   for (const auto& entry : after.object) {
     const std::string key(entry.first);
     const bool differs = entry.second.stringify() != now.at(key).stringify();
-    any = any || differs;
+    // (that the building is kept is no change of it by itself)
+    any = any || (differs && !(key == "keep" && !s->remade));
     if (!s->remade || differs) {
       o.v.set(key, entry.second);
       o.was.set(key, now.at(key));
@@ -1130,11 +1330,29 @@ bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
     o.v.set(key, Json());
     o.was.set(key, entry.second);
   }
-  if (!any) return false;
+  if (!any) return std::nullopt;
+  return o;
+}
+
+}  // namespace
+
+std::optional<BuildingSpec> buildingOf(const Editor& ed, const patch::Ref& building) {
+  const std::optional<Selected> s = buildingByRef(ed, building);
+  if (!s) return std::nullopt;
+  return s->spec;
+}
+
+std::optional<patch::Op> buildingChangeOp(const Editor& ed, const patch::Ref& building, const Json& members) { return changeOp(buildingByRef(ed, building), building, members); }
+
+bool changeBuilding(Editor& ed, const Json& members, const std::string& label) {
+  const std::optional<Selected> s = selectedBuilding(ed);
+  if (!s) return false;
+  const std::optional<patch::Op> o = changeOp(s, ed.selected->ref, members);
+  if (!o) return false;
   Step step;
   step.label = label;
   step.what = ed.selected->label;
-  step.ops = {o};
+  step.ops = {*o};
   // (a copy: `apply` lets go of the selection before it selects the thing named here again)
   const patch::Ref ref = ed.selected->ref;
   return ed.apply(std::move(step), ref);
@@ -1235,6 +1453,8 @@ bool setRoofForm(Editor& ed, const std::string& form) {
   if (!s || !knownRoof(form) || !roofFits(s->p, form)) return false;
   Json m = Json::makeObject();
   m.set("roof", Json(form));
+  // (2.6.0: a form chosen is that form – the map's own roof goes, also where it was measured as this form)
+  if (s->keep) m.set("keep", Json());
   if (form != "flat") {
     // (as high as the map's build makes a ridge of a footprint: 3.5 m, on a narrow house less – no higher than the form allows)
     const int axis = s->dir >= 0 ? s->dir % 2 : -1;
@@ -1261,6 +1481,7 @@ bool turnRidge(Editor& ed) {
   if (now < 0) return false;
   Json m = Json::makeObject();
   m.set("dir", Json(s->roof == "pent" ? (now + 1) % 4 : 1 - now));
+  if (s->keep) m.set("keep", Json());
   return changeBuilding(ed, m, "ed.step.roof");
 }
 
@@ -1326,6 +1547,113 @@ bool placeShop(Editor& ed, double x, double z) {
   for (const double v : {static_cast<double>(wall), r2(u), s->shop ? s->shop->at(2) : 4.0, s->shop ? s->shop->at(3) : 2.6}) b.push(Json(v));
   m.set("shop", std::move(b));
   return changeBuilding(ed, m, "ed.step.facade");
+}
+
+// --- 2.6.0: the map's own building kept; a row of houses ---
+
+bool mapBuilding(const Editor& ed) {
+  const std::optional<Selected> s = selectedBuilding(ed);
+  return s && s->ring >= 0;
+}
+
+bool keepBuilding(Editor& ed) {
+  const std::optional<Selected> s = selectedBuilding(ed);
+  if (!s || s->ring < 0 || s->spec.keep) return false;
+  const BuildingSpec meas = measureBuilding(*s->tile, static_cast<size_t>(s->ring));
+  if (meas.p.size() < 6) return false;
+  Json m = Json::makeObject();
+  Json p = Json::makeArray();
+  for (const double v : meas.p) p.push(Json(r2(v)));
+  m.set("p", std::move(p));
+  m.set("h", Json(r2(meas.h)));
+  m.set("r", Json(r2(meas.r)));
+  m.set("roof", Json(meas.roof));
+  m.set("dir", Json());
+  m.set("ov", Json());
+  // (and what covers its roof: another form may have given it tiles)
+  m.set("rs", meas.rs < 0 ? Json() : Json(meas.rs));
+  m.set("rc", meas.rc.empty() ? Json() : Json(meas.rc));
+  m.set("keep", Json(1));
+  // (changeBuilding asks whether it can be kept: the selected one must be known as the map's)
+  if (!keptWallsOf(*s->tile, static_cast<size_t>(s->ring), meas, [&](double x, double z) { return tileGroundAt(*s->tile, x, z); })) return false;
+  patch::Op o;
+  o.op = "set";
+  o.t = ed.selected->ref;
+  o.v = Json::makeObject();
+  o.was = Json::makeObject();
+  const Json now = specRecord(s->spec);
+  for (const auto& entry : m.object) {
+    const std::string key(entry.first);
+    if (entry.second.stringify() == now.at(key).stringify()) continue;
+    o.v.set(key, entry.second);
+    o.was.set(key, now.at(key));
+  }
+  if (o.v.object.empty()) return false;
+  Step step;
+  step.label = "ed.b26.stepKeep";
+  step.what = ed.selected->label;
+  step.ops = {o};
+  const patch::Ref ref = ed.selected->ref;
+  return ed.apply(std::move(step), ref);
+}
+
+bool rowOfHouses(Editor& ed, size_t wall, int count) {
+  const std::optional<Selected> s = selectedBuilding(ed);
+  if (!s || !ed.host().tiles || count < 1) return false;
+  const std::vector<double>& p = s->spec.p;
+  const size_t n = p.size() / 2;
+  if (n < 3 || wall >= n) return false;
+  // the way the row runs: out of that wall; a house's width along it: the outline's reach that way
+  const size_t j = (wall + 1) % n;
+  const double L = std::hypot(p[j * 2] - p[wall * 2], p[j * 2 + 1] - p[wall * 2 + 1]);
+  if (L < 0.5) return false;
+  const double nx = -(p[j * 2 + 1] - p[wall * 2 + 1]) / L, nz = (p[j * 2] - p[wall * 2]) / L;
+  double lo = 1e300, hi = -1e300;
+  for (size_t i = 0; i < n; i++) {
+    const double t = p[i * 2] * nx + p[i * 2 + 1] * nz;
+    lo = std::min(lo, t);
+    hi = std::max(hi, t);
+  }
+  const double width = hi - lo;
+  if (width < 2) return false;
+  Step step;
+  step.label = "ed.b26.stepRow";
+  // (each house the selected one's whole record – its walls' own facades and materials with it – as a new building;
+  // not kept: a new one is made by the map's mesher)
+  BuildingSpec copy = s->spec;
+  copy.keep = false;
+  copy.kept.reset();
+  copy.against.clear();
+  const int most = std::min(count, 24);
+  for (int k = 1; k <= most; k++) {
+    BuildingSpec one = copy;
+    for (size_t i = 0; i < n; i++) {
+      one.p[i * 2] = r2(p[i * 2] + nx * width * k);
+      one.p[i * 2 + 1] = r2(p[i * 2 + 1] + nz * width * k);
+    }
+    // (not into a building that stands there: the row ends before it)
+    std::vector<std::vector<double>> others = neighbours(ed, one.p, ed.selected->ref);
+    double mx = 0, mz = 0;
+    middleOf(one.p, mx, mz);
+    if (std::any_of(others.begin(), others.end(), [&](const std::vector<double>& o) { return pointInRing(mx, mz, o); })) break;
+    const std::vector<double> clipped = clipToNeighbours(one.p, others);
+    if (clipped.size() != one.p.size() || std::abs(ringArea(clipped)) < 0.9 * std::abs(ringArea(one.p))) break;
+    double cx = 0, cz = 0;
+    middleOf(one.p, cx, cz);
+    const std::string key = tileKey(gridIndex(cx, TILE), gridIndex(cz, TILE));
+    if (!ed.host().tiles->tiles.count(key)) break;
+    patch::Op o;
+    o.op = "add";
+    o.id = ed.session.newThingId();
+    o.k = "building";
+    o.v = specRecord(one);
+    o.v.set("tile", Json(key));
+    step.ops.push_back(std::move(o));
+  }
+  if (step.ops.empty()) return false;
+  step.what = std::to_string(step.ops.size());
+  const patch::Ref ref = ed.selected->ref;
+  return ed.apply(std::move(step), ref);
 }
 
 // --- a new house ---

@@ -10,7 +10,9 @@
 
 #include <array>
 #include <cstdint>
+#include <cmath>
 #include <deque>
+#include <limits>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -31,6 +33,13 @@ struct CollisionSource {
   const std::vector<float>* segments = nullptr;
   /** x,y,z,radius per post / trunk */
   std::vector<double> discs;
+  /**
+   * 2.6 (the world editor's own shapes, lane s): walls and posts that have a height – x1, z1, x2, z2, y0, y1 per wall and
+   * x, z, r, y0, y1 per post.  They stand from y0 up to y1 and stop only what reaches into that: a car goes under a
+   * beam that begins above its roof and over nothing; somebody on foot goes under what begins above their head.
+   */
+  std::vector<double> tallWalls = {};
+  std::vector<double> tallPosts = {};
 };
 
 class SceneryCollider {
@@ -52,6 +61,10 @@ class SceneryCollider {
   /** Does a circle of radius `r` at (x, z), on the ground at height y, touch anything?  (Somebody on foot.) */
   bool circleBlocked(double x, double y, double z, double r) const;
 
+  /** 2.6: how high the vehicle is (m) and somebody on foot – what a shape with a height must reach into to stop them */
+  double bodyHeight = 1.6;
+  static constexpr double PERSON_HEIGHT = 1.8;
+
   /** the largest impact speed (m/s) into the wall of a building in the last `resolve` */
   double lastBuilding = 0;
 
@@ -72,7 +85,15 @@ class SceneryCollider {
     double r;
     /** base height; NaN = applies at any height */
     double y;
+    /** 2.6: its top (a shape with a height); NaN: within 2.6 m of its base, as ever */
+    double top = std::numeric_limits<double>::quiet_NaN();
   };
+  /** Is a primitive out of reach in height of a body standing at `y`, `height` tall? */
+  static bool clearOf(const Prim& p, double y, double height) {
+    if (p.y != p.y) return false;
+    if (p.top != p.top) return std::abs(y - p.y) > 2.6;
+    return y + height <= p.y + 0.02 || y >= p.top - 0.02;
+  }
   /** what one tile brought: its primitives, and the cells each lies in */
   struct Tile {
     std::deque<Prim> prims;

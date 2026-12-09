@@ -1094,10 +1094,78 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
     built when facades are switched on for tiles that came without); a building changed, moved or deleted takes its
     details with it (`maskBaked`: a detail belongs to the building whose outline is the nearest, up to 2.5 m out of it –
     a balcony –, `TileManager::maskFaces(…, "fdet", …)`, kept with the tile for details built later).
-  Not yet: a model's real roof shape (a building made anew is the map's extrusion of
-  its outline – a complicated LoD2 roof becomes a gable, hip or flat roof), the cut of an outline against buildings
-  of tiles that are not loaded, a patterned row of houses ("several at once": B5), a party wall's blank part only
-  where the neighbour stands (the whole wall is blank).
+  *As built (2.6.0, lane b – the user's requests 7, 10, 11; `src/editor/tools/building_keep.{h,cpp}`,
+  `building_paint.{h,cpp}`; tests `editor_skin_edges_test`, `editor_house_details_test`, `editor_wall_materials_test`,
+  `game_editor_buildings26_test` (real map)):*
+  - **Buildings kept as they are** (member `keep`): until 2.6.0 every change of a building of the map made it anew by
+    the map's extrusion – a door added to a house turned its measured roof into a gable and lost its measured
+    details.  Now a building of the map is *kept* from its first change on: the record still says the whole building
+    (measured, as before) and `keep: 1`; what is drawn are **the tile's own triangles of it** (`bakedHouses`: styles,
+    colours and facade numbers per corner, its measured `fdet` details), masked in the tile's mesh and put into the
+    tile's overlays – so a bake writes them as they are.  Whose a triangle is, is asked once per tile
+    (`bakedOwners`, which `maskBaked` uses too): in the outline or on it; of a wall on a line two buildings share
+    the one facing out of this one; and the roof's triangles that hang on those further out (eaves, their boards,
+    their edge – before, those more than 0.3 m out of the outline stayed in the air when a house was changed).
+    The kept house follows its record: an outline that is the measured one **moved, turned, made longer or wider**
+    (`keepFits`: one map of the plane puts every measured corner within 6 cm) carries every corner of the mesh
+    along, `h` stretches the walls to the new eaves, `r` the roof above them; the walls' facade numbers go with
+    them, so the shader lays its windows out to the new sizes; another wall or roof style or colour than was
+    measured changes each corner's by as much.  **Made anew** (the map's extrusion, `keep` taken out of the record)
+    only by what cannot be carried: a roof form chosen, the ridge turned, eaves, a corner pulled, an outline cut at
+    a neighbour.  "Its measured shape again" (`keepBuilding`) brings the map's walls and roof back and keeps what was
+    added.  A record of 2.4/2.5 (no `keep`) is made anew as it always was.
+  - **Details on a kept house** (`raiseKept`, `BuildingSpec::detailedWall`): only the wall something is put on is
+    drawn with geometry – its triangles get style + 16 (no shader grid) and `wallLayout` lays out the door, window,
+    balcony, shop front *among the windows the map's shader draws there* (`shaderWindows`: the shader's own rule –
+    cell sizes by style, length and height – worked out per face of the map from its facade numbers,
+    `KeptWalls::windows`), so the wall looks as before but for what the new thing stands in.  A wall with measured
+    details of the map keeps them; those something new lies on give way; a rule of the wall's own (columns, storeys,
+    sizes) lays the wall out anew.  On a slope each wall counts from its own foot (`KeptWalls::foot`).
+  - **Found in the UI**: the building's inspector opens with **"Add to this house"** – Door · Window · Balcony ·
+    Steps · Garage door · Shop front.  One pressed arms the tool `b26:<what>`; the tap that follows meets the
+    house's wall (the tap's ray against the walls of its outline: which wall, how far along, how high – from above
+    the wall nearest the tapped ground) and puts it there (`houseTap` → `tapWall`); "Wall view" scrolls to the
+    drawing, "Paint a wall: tap it" shows the tapped wall there.  The wall view's brushes have the garage's door
+    (2.5 × 2.1 m), one more step to the nearest door, and the line between two materials.
+  - **Several materials on one house** (request 11; `WallMaterial`, `WallFacade::mat` / `band` / `split` / `beyond`;
+    record `fw.<wall>.st|wc|wt`, `.bands.{plinth|ground|upper|gable}`, `.split: [u, {…}]`): a wall of its own style,
+    colour or picture; its storey bands (the plinth to a height of its own, the ground storey to 2.9 m, the storeys
+    above, the gable above the eaves); the part beyond a line up the wall.  `paintBuilding` cuts the wall's
+    triangles at the bands' heights and at the line (the facade numbers interpolated, so the shader's windows stay
+    whole across the cut) and gives each piece its style and colour per corner – on kept houses and on those made
+    anew alike.  The wall view: the part (a part with a material of its own is marked), the seven styles, the
+    style's colours, the library's pictures or "No picture here", the plinth's height, the line's place,
+    "As the rest of the wall", "All walls like this one" (`paintAllWalls`; the line at the same share of each
+    wall).  "This facade onto the others" (B5) takes the materials along.  `patch::assetsNamed` finds a band's
+    picture, so it goes with the patch.
+  - **Pictures are drawn once** (request 10): a triangle with an imported picture is *taken out of* the building's
+    mesh and drawn with the picture's material at its own corners (before: the whole house in its stock look and a
+    copy of each triangle 2 cm out along its own normal over it – at every ridge, eave and corner the copies parted
+    and the stock showed).  The roof's picture lies on what faces up, in metres level along each face and up its
+    slope (before: laid flat from above – streaks on steep faces); the boards under eaves and the eaves' edge keep
+    their plain colour; a gable is wall (the walls' picture, or the gable band's own).
+  - **A party wall blank only where the neighbour stands** (`wallsAgainst`): the stretches along a wall where
+    another outline lies within 25 cm; a wall against its neighbour from end to end is blank whole as before, one
+    against it for a stretch is cut at the stretch's ends, has its windows beside it, and takes no door there.
+  - **A wall plain where a model is attached** (asked by lane p; `WallFacade::blank`, record `fw.<wall>.blank:
+    [[u0, v0, u1, v1] …]`; `blankFacadeOp` / `unblankFacadeOp` / `blankFacadeAt` in editor/tools/facade.h): the window
+    by rule, the map's own window (`KeptWalls::windows`) or measured detail that overlaps a rectangle is not drawn.
+    The functions give the `set` on the building – by its ref, selected or not (`buildingOf`, `buildingChangeOp`) –
+    for the caller's own step beside the object's `add` / `set` / `del` (`TileObject::on` {k: "wall"}); a house of
+    the map stays kept, only that wall's windows become geometry.  A house made anew gets its windows as geometry on
+    every wall then (the rule's, or the usual ones) – the shader's grid cannot leave one window out.
+  - **A row of houses** (`rowOfHouses`; the inspector's "Houses in a row" and "Add n more beside wall w"): the
+    selected house again and again out of the wall shown in the wall view, each a new building with the house's
+    whole record (its facades and materials with it), wall to wall – the walls between them party walls; the row
+    ends before a building that stands.  One step.
+  - *Windows after a resize* (validation's finding): the windows by rule are laid out anew by `wallLayout` whenever
+    the building is drawn; a kept house's shader windows follow the scaled facade numbers; what was put on a wall
+    by hand is kept on the wall (clamped) or, where it no longer fits, not drawn – the record keeps it.
+  ~~Not yet: a model's real roof shape~~ (2.6.0: kept, see above – a *chosen* roof form is still one of the seven),
+  ~~a patterned row of houses~~, ~~a party wall's blank part only where the neighbour stands~~.
+  Not built (2.6.0): the cut of an outline against buildings of tiles that are not loaded; a kept house whose
+  corner is pulled or whose outline is cut keeps its roof (it is made anew then); the roof's line of a kept house
+  in the wall view (the drawing ends at the eaves); a garage's door that opens (lane g); a picture per roof face.
 - **A copy turned** (the paste tool's "Turn the copy", 15° a step; `pasteThings(…, turn)`), and **copies along the
   road** (`repeatAlongRoad`; in the line tool: "This side / Other side / Both sides in turn" – a side chosen arms the
   tool, and the tap that follows says where the copies end: every *d* metres from the things towards that place, as far
@@ -1128,8 +1196,8 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
     placed things and the collision shapes round their middle in `fahrsim2.editor.stamps` on the device; "Add" lists
     them, a stamp pressed is the copy's tool (put down at every tap, turned in its bar); "More" → "Stamps": put down,
     delete. Stamps are the player's, not part of a patch (what is put down is).
-  - *Not yet:* stamps in `plat::blobs()` and in the asset library (B4), a patterned row of houses, fill along a
-    road's side only ("repeat along the road" does it for one row).
+  - *Not yet:* stamps in `plat::blobs()` and in the asset library (B4), ~~a patterned row of houses~~ (2.6.0, lane
+    b: `rowOfHouses`), fill along a road's side only ("repeat along the road" does it for one row).
 - **Things here** (the magnifying glass in the bar): what stands within 150 m of the place looked at, the nearest first, by kind with counts; a
   row pressed selects the thing and moves the view to it; "select all of these".  (2.5.0, lane z) While the sheet of
   what was picked from it is open, the list folds away (`Shell::foldForSheet`, as "Rails, stops and lines" does) and is
@@ -1242,10 +1310,28 @@ the baseline. Editor budgets, enforced with a visible meter ("edit memory") and 
 | Pick proxies | built only for tiles within 500 m | all loaded |
 | Aerial drape | one 2048² texture, 16 source tiles cached | 4096², 64 |
 | Session ops in memory | 5 000 (older steps are compacted into the saved patch and drop out of undo) | 50 000 |
-| Imported texture | ≤ 1024² (downscaled on import) | ≤ 2048² |
-| Imported model | ≤ 20 000 triangles, ≤ 2 MB | ≤ 100 000, ≤ 8 MB |
-| Patch file | warn at 8 MB, refuse at 32 MB (the server's limit) | same |
+| Imported texture | ≤ 1024² (downscaled on import) – *the preset "phone"; since 2.6.0 the player's to set, below* | ≤ 2048² – *the preset "desktop"* |
+| Imported model | ≤ 20 000 triangles, ≤ 2 MB – *preset "phone"* | ≤ 100 000, ≤ 8 MB – *preset "desktop"* |
+| Patch file | warn at 8 MB (*the player's to set*), refuse at 32 MB (the server's limit) | same |
 | Overlay regeneration at load, per tile (playing with patches) | ≤ 25 ms per frame slice, at most one tile per frame; a tile with more than ~300 m of regenerated road is flagged "better baked" in the report | same |
+
+**As built (2.6.0, lane t) – the limits for imported files are the player's** (request 6: "currently hard fixed at
+8 MB, want sometimes more / or disable limit"; `world/assets.h` `ImportLimits`, test `asset_limits_test`).  The three
+rows above are presets now: **phone**, **desktop** (what a device gets until its player says otherwise), **large**
+(64 MB models, 500 000 triangles, pictures of 4096 and 16 MB, the patch's word of warning from 32 MB) and **none**
+(nothing is refused, nothing made smaller).  Each value by itself – a model's file, its triangles, a picture's file, a
+picture's longest side, where the patch's warning begins – with − / + in steps of two (… 512 MB, 1 GB, no limit);
+0 means no limit.  Kept on the device (`fahrsim2.editor.limits`); "This device's own limits again" forgets them.
+Where: More → Assets → the tab **Limits**, reached from the library's line "Limits now · …" and from the sheet of an
+import that is over one ("Change the limits").  An import over a limit is **not just refused**: its sheet says what
+it weighs when drawn (`importMemory`: each picture's pixels × 4 and a third for the smaller copies, the triangles'
+corners), and offers **Reduce** – its pictures drawn again at half their longest side, a model's inside its `.glb`,
+which is packed anew (`reduceImport`, `gltf::rebuildGlb`) – as often as one likes; triangles are not reduced (their
+number is shown; the limit can be raised).  A word of warning stands in the sheet from a quarter of what the device
+can spend on imported assets (96 MB on a phone, 768 MB else – an estimate, not a measurement of the browser), and in
+the limits' sheet whenever they are above the device's preset.  **The server's limit is not the player's**: a patch
+that is uploaded may be 32 MB (`PATCH_BYTES_MAX`, `store_upload.cpp`) whatever the device allows – said in the
+limits' sheet and beside a patch that is larger, with "download it as a file instead".
 
 ### 4.11 Storage on the device
 
@@ -1395,6 +1481,19 @@ Outlines are drawn on the ground itself, so that a corner is taken in hand where
 
 ### 5.2 The "Edit" offer and first use
 
+*As built (2.6.0, lane s):* **first-use cards** (`ui/editor/cards.h`, drawn by the shell under the bar, out of the
+picture's middle): the editor's own card the first time it opens ("Select several" moves many things together;
+"More" has a search), a placed thing's ("Collision … Edit collision" further down its sheet), a house's ("Put a
+door", then the wall – an existing house too), a road's (its lanes, parking and pavements are in "Cross-section") –
+each once per device ("Got it"; kept under `fahrsim2.editor.cards`), none while a panel, a tool or a question is open;
+"Show the tips again" is found by the search. **The search of "More"** (`ui/editor/commands.h`): a field at the top
+of the panel; every word typed must be in a command's name, its explanation or its English key words (case
+ignored, also Greek and Cyrillic) – "collision", "door", "several" find the three things the user of 2.5 asked for
+and did not find, with a line that says where the control is; a tap does it or says so in the hint line. The
+commands are the entries of "More" and `ShellHost::commands`. Test: `editor_shell26_test`. *Not built of F3's
+list:* a 3D outline of the selection (the ring at its foot stays), per-change revert in the Changes list, the
+"world runs" toggle.
+
 Tap in the drive → the bar now reads `⤓ Teleport here · 🚗 Drive there · ✎ Edit`. First use shows three cards (what a
 patch is; nothing changes for others until an admin applies it; where the file goes). The offer can be switched off
 in the settings ("World editor: offer on a tap").
@@ -1413,7 +1512,7 @@ shelters, cars by model, roof and wall styles, ground materials, tree kinds) · 
 stamps) · **In this patch** · **Poly Haven**.
 
 - **Import**: pick a file (`plat::pickFile`): textures JPEG/PNG/WebP (one colour map; optional normal/roughness maps
-  are accepted and ignored until the renderer has them), models **glTF binary (`.glb`)** – static meshes, node
+  are accepted and ignored until the renderer has them – 2.6.0: drawn, "Detailed materials" below), models **glTF binary (`.glb`)** – static meshes, node
   transforms, base colour factor and texture; no skins, no animation. The import sheet shows size, triangles, the
   model on the ground with a 1.75 m figure for scale, lets one set scale, up axis, ground offset and a simple
   **collision shape** (none / box / footprint ring / disc), and asks for the **licence** (CC0 · CC BY 4.0 with
@@ -1446,7 +1545,8 @@ polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_t
 - **The glTF reader** (`src/engine/gltf.h`): meshes of mode 4 (triangles) with positions, normals, uv; indices of
   8/16/32 bits; normalised integer attributes; nodes with matrix or TRS, nested, baked into the vertices (a mirrored
   node's triangles turned round); materials: base colour factor and texture (also `EXT_texture_webp`), normal and
-  metallic-roughness textures (kept, not drawn: the engine's materials have a colour map only – lambert with the
+  metallic-roughness textures (2.3: kept, not drawn; **2.6.0: drawn** where the detailed materials are on, with the
+  occlusion texture – `render/skinmat`, "As built (2.6.0, lane t)" below; else lambert with the
   base colour, transparent for BLEND, alpha test for MASK, double-sided); pictures in buffer views, data:
   addresses or files beside a .gltf.  Refused: Draco / meshopt (`extensionsRequired`), sparse accessors, an index
   past the vertices, a chunk past the end.  `packGlb` makes a .gltf and its files one .glb (what Poly Haven's import
@@ -1459,8 +1559,8 @@ polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_t
   it (`patch::modelShape`, `Game::onTile`) – switched off with B3's "col" like any thing.  A **picture on a
   building** is drawn over the building as the map's mesher makes it anew (B1): its walls with u, v in pictures
   along and up each wall, its roof in pictures east and south, a mesh per picture and tile (`skin:<asset>`, an
-  overlay of the tile).  Textures on the ground and on a placed model's material (the design's last line) are not
-  built.
+  overlay of the tile).  ~~Textures on the ground and on a placed model's material (the design's last line) are not
+  built.~~ Built in 2.6.0: "As built (2.6.0, lane t)" below.
 - **Poly Haven** – decided by their API's terms (`github.com/Poly-Haven/Public-API` ToS.md, read 2026-12-07: free
   for any use including commercial; every call names the software by Referer or User-Agent; content shown from the
   live API says where it comes from, without implying endorsement; scraping the web site is forbidden): **the
@@ -1472,6 +1572,118 @@ polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_t
   called "Poly Haven" and says "Powered by Poly Haven – free models and textures (CC0) from polyhaven.com".  The link
   to polyhaven.com and the import of a file downloaded there are there as well, with or without the API.  The game
   ships none of their assets.
+
+**As built (2.6.0, lane t – requests 5 and 6; "the main idea of the editor is to model with polyhaven.com";
+`src/editor/tools/{polyhaven,asset_import,surface}`, `src/ui/editor/{assets,surface}`, `src/render/{skinmat,
+assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/assets`; tests `polyhaven_link_test`,
+`asset_limits_test`, `gltf_pbr_test`, `editor_surface_test`, `game_surface_realmap_test`).**
+
+- **Paste a link.**  At the top of More → Assets, whatever the tab, is a field "Paste a link from polyhaven.com".  A
+  pasted text that is a link is opened at once (no second tap, no keyboard): `polyhaven.com/a/<slug>` – with or
+  without `https://`, `www.`, a language before `/a/`, a query or a fragment (`parseLink`; a page of theirs that is no
+  asset, another site, or words are said to be none) – asks their API what it is (`/info/<slug>`) and imports it
+  (`/files/<slug>`): the sheet with its licence (CC0, the authors, the page) filled in; **"Keep" arms it** – a model
+  for placing (the panel shuts, the next tap on the ground puts it down: two taps after the paste), a texture for the
+  surface tool (below); an **HDRI** becomes the sky of the editing session.  Any other http(s) address that ends in
+  `.glb`, `.gltf`, `.png`, `.jpg`, `.jpeg` or `.webp` is fetched as a file (a `.gltf` with the buffers and pictures
+  beside it at the same address, packed into one `.glb`); its licence is asked, the address is its source.  A server
+  that does not let the page read it (no CORS) is said so, with "download it and use Import a file".  *Not built:*
+  the clipboard offered by itself when it holds a link – the game has no way to read the clipboard (only to write
+  it); pasting into the field is the way.
+- **A picture on any surface** (request 5).  *Deviation from the plan:* the picture is **not a member `tex` of each
+  kind of record** but **an area with the rule `tex`** – `{"a": asset, "m": metres one picture covers, "r": its turn
+  in degrees, "on": which surfaces, "of": what it was made for, "l": the line it runs along}` – so one mechanism
+  serves roads, junctions, parking areas, paths and bare ground, a game that has the patch draws it without the
+  editor, and no record of the road network changed.  Inside the area's outline the triangles of the ground's mesh
+  (the tile's own baked one and the one made anew by `RoadRegen`) whose material the part names are **taken out of
+  that mesh and drawn in a mesh of the picture instead** (`TileManager::setSurfaces`, `render/tiles_patch.cpp`
+  `surface`): the same triangles, so the stock surface shows neither under nor beside the picture (request 10's
+  fault cannot happen here); whenever the ground's mask or its overlay changes – a road made wider, a tile that
+  comes – it is done again over it.  Parts: `road` (the carriageway's materials: asphalt, concrete, paving, setts,
+  gravel, dirt, bays), `walk` (pavements, paths, cycle tracks), `kerb`, `verge`, `all`, and `ground` – the terrain,
+  on which a mesh of the picture is laid 4 cm up, cut to the outline in cells of 2 m and at the tiles' rims –, `both`.
+  u, v are in pictures: along a road (v its station, u across – the line is kept in `l`), else as the map's axes
+  from the outline's first corner, turned by `r`.  **Where:** select a road, a junction or an area → the box
+  **Surface** of the inspector, one row per part ("Carriageway", "Pavements and paths", "Kerbs", "Verges",
+  "Everything paved"; an area: "The ground", "Everything paved", "Ground and everything paved") – "Choose a picture"
+  opens the library in a choosing mode (Mine, Poly Haven, or a pasted link: the picture taken or kept there comes
+  back to the row), then − / + (metres a picture covers), turn by 45°, remove.  Or from a picture's card: **"Put on a
+  surface"** – a bar offers the selected thing's parts, or one taps: a road gets it on its carriageway, a building on
+  its walls (lane B's `wt`), an area the player drew on its ground and everything paved in it, the bare ground a
+  square of it (12 m; − / + in the bar) that is an area like any other and is reshaped as one.  A road's picture is
+  an area made for it (`of: "edge:<number>:<part>"`, its footprint between its junctions as the outline): it is
+  listed among the areas, and it **does not follow** a road whose line is changed afterwards – take it away and put
+  it on again.  *Not built of the list:* a parking strip of a road by itself (it is part of `road`: bays are drawn
+  with the carriageway's paving), a decal polygon without an area (an area with `on: "ground"` is that).
+- **A picture on a model's material.**  A thing drawn with an imported model has, in the same Surface box, "The whole
+  model" and one row per material of its model: the picture is drawn in place of that material's own, on the
+  model's own uv (`TileObject::tex`: `{"<material>" | "*": {"a": asset}}`; `AssetModels::instance(id, tex)`; a named
+  material wins over `*`).  The picture is not scaled or turned there (the model's uv say how it lies).
+- **Detailed materials** (the design's "optional normal/roughness maps … until the renderer has them").  The
+  renderer has them: `render/skinmat` makes the engine's standard material – Phong, as the engine draws
+  MeshStandardMaterial – with a patch of its shader: the **normal map** in the frame of the picture's u, v worked out
+  from the screen's derivatives (no tangents needed), the **roughness and metalness** (the ARM map's green and blue ×
+  the material's factors) as a Blinn-Phong lobe of the standard material's width and Fresnel colour, the
+  **occlusion** (red) on the sky's light.  For a glTF model's normal, metallic-roughness and occlusion textures
+  (`gltf::buildObject` with a maker), and for a picture's own maps: a Poly Haven texture is imported with its
+  `nor_gl` and `arm` maps as assets of their own that the picture names (`AssetMeta::nor`, `::arm`, role `nor` /
+  `arm`; they go into a patch with it and are not listed in the library by themselves).  **On or off:** More →
+  Assets → Limits → "Draw normal and roughness maps" – on on a desktop, off on a phone until its player switches it
+  on (three more pictures per asset); switching re-makes every such material in place, so what stands in the world
+  follows at once, and while off the maps are neither downloaded with new imports nor decoded.  *Not built:* KTX or
+  another compressed format (a phone's import is made smaller by the limits' side instead); displacement maps.
+- **Poly Haven's panel.**  Beside the search: the **categories** of a kind with their counts (`/categories/<type>`),
+  the **order** (most used, newest, by name), **pages**, the **resolution** of the next imports (1k / 2k / 4k – a
+  texture is still made no larger than the limits' side, which the panel says), **favourites** (a mark on every
+  card, kept on the device), **"In this map"** (what the work in progress uses of theirs), and **"Import all shown"**
+  – every asset of the page kept with their licence, up to a quarter of what the device can spend on imported assets
+  in one go; what a limit refuses or the memory does not take is counted and said.  The list of a kind and category
+  is asked once (`/assets?t=&c=`) and looked through here.  **HDRIs:** a pasted HDRI link fetches its 1k `.hdr`
+  (Radiance RGBE, read by `skyOfHdr`, tone-mapped) and shows it as a dome inside the game's own sky while editing –
+  "The game's own sky again" in the Limits tab, and leaving the editor, take it away; it is never part of the map.
+  *Not built:* the HDRI as the light (the sun and the sky's colours stay the game's – only the picture changes),
+  browsing HDRIs in the panel (a link is the way), a `.glb`'s animations played (they are passed over and the
+  import sheet says so, as before).
+- **Quick look** (request 16, added 2026-12-09: "camera stays on its place, and I just quickly change textures of
+  background objects"; `SurfaceUi::dressBar`, test `editor_look_test`).  More → **Quick look** switches a mode on in
+  which nothing but the look is edited: the camera is left alone (a tap never moves it), the player taps one thing
+  after another, and a bar at the screen's edge shows for what was tapped (a) what of it can be dressed – a house:
+  walls, roof; a road: carriageway, pavements, kerbs, verges; a junction; an area: its ground; a tree or a thing:
+  its model – and (b) a strip of choices, thumbnails of 64 px: the last used, the library's own, the player's
+  Poly Haven favourites, and what Poly Haven has for that kind of surface (asked once per kind: "asphalt",
+  "pavement", "concrete", "grass", "wall", "roof", "ground"; "tree", "bench", "lamp" … for models).  **One tap on a
+  choice puts it on** – one of Poly Haven's is fetched at 1k, kept with its licence and put on –, "Undo" takes the
+  last one back, the next tap on the picture goes on.  **"The same for …"** spreads the last choice: the whole
+  street of a road, the houses within 80 m, every thing of that kind in the loaded tiles.  It writes what the
+  Surface box writes (an area's `tex`, a building's `wt` / `rt` through lane B's functions, an object's `a`); a tree
+  that gets a model is a tree deleted and a thing of kind `model` put where it stood (two steps, undone together
+  by the bar's Undo).  *Not built:* a lock that keeps the camera from being dragged while the mode is on (taps do
+  not move it; a drag still does); "all houses of this kind in view" by their style – it is "the houses nearby";
+  a wall of a house by itself (lane B's record has one picture for all walls until request 11 is merged).
+- **The Poly Haven look** (request 17, added 2026-12-09: "all textures come from polyhaven, where possible";
+  `editor/tools/look`, tests `editor_look_test`, `game_look_realmap_test`).  One switch – More → Assets → Limits →
+  "Draw the ground with Poly Haven's textures" – kept on the device and in force **in the whole game, while driving
+  too**.  A table in the code (`lookTable`) names, per material of the ground's mesh, a texture of Poly Haven: asphalt
+  → Asphalt 02, old asphalt → Asphalt 04, concrete and kerbs → Concrete Floor 02, paving and bays → Pavement 02,
+  setts → Cobblestone Floor 08, pavements and cycle tracks → Concrete Pavement, gravel → Rocky Trail, dirt and paths
+  → Forest Ground 01, verges → Leafy Grass (their authors are listed under the switch; all CC0).  The textures are
+  **not in the repository and not in any map**: switching the look on fetches those that are missing (1k JPEGs: about
+  8 MB of colour maps, about 23 MB with the normal and ARM maps – said beside the switch before anything is
+  fetched), with the progress shown; they are kept in the device's asset library like any import, under the limits
+  for imported files, so afterwards the look works **without the network**.  Drawn by the mechanism of pictures on
+  surfaces, without an outline (`SurfacePicture::everywhere`): in every tile the triangles of a material go out of
+  the ground's mesh into the mesh of its texture, laid in the texture's real size from the map's origin (the same
+  picture across the tiles' rims); a picture a patch puts on a surface lies over the look's.  **Fallback:** a
+  material whose texture is not here – not fetched yet, a download that failed, over a limit – is drawn as the game
+  draws it; "Download the missing textures" tries again.  **What stays stock** (said in the panel): the terrain
+  (grass, fields, forest floor), buildings' walls and roofs, trees and street furniture, vehicles, paint – and on
+  the look's surfaces the game's own wetness, snow and tyre marks of the stock ground material are not drawn.
+  *Not built of the request's brief:* a switch in the game's own Settings screen and the credits in its About (the
+  switch and the credits are in the editor's panel), brick / plaster / roof / bark for stock buildings and trees
+  (their shaders draw windows and leaves themselves – Quick look puts a Poly Haven picture on single houses),
+  Poly Haven models in place of stock trees and furniture, 2k on desktops.
+- **Tests do not reach polyhaven.com**: `tests/fixtures/polyhaven` holds answers of their API recorded once (their
+  data, CC0) and cut down; the bytes served under the recorded download addresses are the tests' own fixtures.
 
 - **Using** (the design): drag a card into the world (place), onto a selected thing (replace its model / texture), or tap "apply
   to selection" (bulk). Textures apply to: a building's walls or roof (tiling in metres), a ground area (a new
@@ -2260,9 +2472,29 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     all"; "Add": "Invisible barrier" (a box 3 m × 0.4 m) and "Invisible post", put where one taps next; the inspector
     of a shape: box / cylinder, width (diameter), length, height (± ¼ m, ½ m from a metre), turned 15°, "Move" (where
     one taps next), delete; of a wall: its switch and its length. `patch::describe` names the need `collision`.
-  - *Not yet:* rings and segments drawn as new shapes (only boxes and cylinders), a shape that follows the thing it
-    was put round when that thing moves (it stands where it was put), a shape's height in the collider (the
-    collider knows a foot and ±2.6 m, not a top), dragging a shape's corners.
+  - *As built (2.6.0, lane s – the user's request 12, "do not see how to change collision box"):*
+    **found**: every placed thing's and every building's sheet has the Collision block whether the layer is on or
+    not – the switch, how it collides now (a picture of the shape and its size: the game's own post, trunk, car box,
+    a model's bounds – `collisionOf`), and **"Edit collision"** (`editCollision`): the Collision layer comes on and
+    the thing's shape is in hand – made as the thing collides now if it had none, the thing's own collision switched
+    off in the same step (one obstacle, not two; "Put a box round it" left both, and gave a model a post of 0.3 m).
+    The first thing ever selected shows a card that says so (5.2), and the search of "More" finds "collision" (5.1).
+    **Height honoured**: a shape stands from its foot to its foot + `h`, its foot `up` metres above the ground
+    (a new member, the sheet's row "Foot above the ground"); the collider (`sim/collision.h` `tallWalls`,
+    `tallPosts`, `clearOf`) stops only what reaches into that – a car (1.6 m) and somebody on foot (1.8 m) pass
+    under a beam at 3 m, a lorry (3.6 m) does not, the traffic no longer goes round what begins 2.5 m up; the map's
+    own walls and posts are as ever (a foot and ±2.6 m). An imported model's box has its model's height, and is
+    drawn on the Collision layer (it collided unseen). **Several shapes per thing**: "Another shape for it" in a
+    shape's sheet; the thing's sheet lists them all. Tests: `editor_collision_edit_test`,
+    `game_collision_height_test` (real map: the game's own collider).
+    **A shape follows its thing**: a shape made by "Edit collision" (or added beside one) says where its thing stood
+    (`ofAt`: x, z, yaw); when a tile's lists are made the applier moves and turns it as the thing was moved and
+    turned since (`applyLists`, after the operations) – live, at the next start and in the bake alike; a change of
+    the shape afterwards says its place anew for the thing as it stands (`changeShape`).
+  - *Not built (2.6.0), said in lane s's report:* rings and segments drawn as new shapes and "as the model's shape"
+    (the convex outline of its footprint) – only boxes and cylinders; a shape does not follow a thing that is moved
+    into another tile (that is a `del` + `add`: a new thing) nor its scale; shapes made before 2.6 have no `ofAt` and
+    stand where they were put; dragging a shape's corners and typed sizes (the rows' −/+ of ¼ and ½ m).
 - **Terrain.** Brushes in the Top/Orbit camera: raise/lower, smooth, flatten to a height, ramp between two points,
   and "**mountain**": pick a centre, a radius and a height (a cone/dome/ridge profile with noise and a seed) – a
   preview mesh first, applied on release as `raster` deltas over the tiles it covers. Options: roads keep their
@@ -2457,7 +2689,25 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   `bayOutline` lays it along the nearest road beyond its kerb, else square to the view; the rule's `one` – the
   outline is the bay), and the list.  A parking area's sheet: its bays counted, kind, how they stand, "Rows the other
   way", bays for the disabled −/+, cars parked none / few / half / most / all, lines painted, its outline, delete.
-  Not built: the player told off for parking in a disabled bay; a car of the area moved by itself; bays along a road
+  *As built (2.6.0, lane s – the user's request 1: "I made a parking area, selected that there should be parked
+  cars, but they did not appear. Also no parking lines are drawn"):* the cause was the layout, not the drawing –
+  `parkingBays` began its rows at the box round the outline and wanted every corner of a bay strictly inside, so a
+  field tapped by hand (askew by a metre, or 11 m deep) got **no bay at all**: no cars, no lines, and the sheet said
+  nothing. Now: a bay's corner may lie 0.35 m beyond a side; the first row lies along the outline's longest side
+  (the field's middle says which way is in); where the rows were turned ("Rows the other way") the start that fits
+  the most bays is taken (tried every half metre of one period – still the same bays in every game); at least one
+  car stands wherever cars were asked for (the share's part of the bays, rounded – it was a coin per bay); a field
+  no bay fits in **says so** and offers "One behind the other" and "Make it one bay"; paint over ground of a tile
+  that is not loaded no longer spikes down to sea level. **A road's parking strip** (the cross-section's band
+  "Parking") gets its **cars**: `PatchSet::stripCars` → `stripCarsIntoTile` (editor/tools/parking.h) puts the cars
+  of the strip into the tiles' lists as the map's build does (`gen::carsOf`, a port of ts:`tools/mapgen/parking.ts`
+  – 60–80 % of the bays), takes the map's own cars of a strip a patch changed, moved or took away, and
+  `StripWatch` makes the tiles anew when the road arrives after its tiles or is edited. Tests that look at what is
+  **drawn**: `editor_parking_drawn_test` (the instances of the meshes "parkedCars" and the corners of the overlay
+  "pmark" on sloping ground), `game_parking_drawn_test` (real map: the same, and the picture's pixels with and
+  without lines and cars, PNGs in the job's artifact).
+  Not built: a strip's painted bays (`pm` has no control – the audit's row, lane n); the share of cars of a strip
+  (`pq`) as a control; the player told off for parking in a disabled bay; a car of the area moved by itself; bays along a road
   as things (the cross-section's strip is that). **Placed cars**: `＋ Car` → model, colour, plate, place, yaw; "for good" – a `car` thing
   that every game draws there (collidable; optionally enterable where the game allows getting into parked cars).
 - **Petrol prices.** Select a station: per fuel "live (Tankerkönig)" / "typical" / a fixed price, or an offset
@@ -2879,7 +3129,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-455 rows, 43 open.
+483 rows, 29 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3047,9 +3297,9 @@ stay when 2.6.0 is released.
 | section.cpp | ed-sec-add-verge; width of verge (stepper + grip) | set edge.xl.v / xr.v (+sl/sr) | roadregen.cpp:RoadRegen::after&gt;roadmesh.cpp:RoadMesher::edge (lay.verge, :312) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | ed-sec-add-cycle; width of cycle lane | set edge.xl.c=1, xl.cw (+w) | roadmesh.cpp:RoadMesher::sideMarkings (:872-882); world.cpp:World::addEdge marginL/R (:523) keeps the lanes clear | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane n**: picture and lane offsets only – cyclists do not ride it |
 | section.cpp | ed-sec-add-track; width of cycle track | set edge.xl.c=2, xl.cw (+sl/sr) | roadmesh.cpp:RoadMesher::edge (lay.track, :313) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane n**: surface only – no cyclist uses it |
-| section.cpp | ed-sec-add-park (band "Parking"); width of park (stepper + grip) | set edge.xl.p=1 (PARK_LANE), xl.pw (+w) | world.cpp:World::addEdge marginL/R via xsection.cpp:sideInner (:523) – carriageway wider, lanes keep clear; roadmesh.cpp:RoadMesher::edge (asphalt) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane s**: only a wider strip of asphalt – no parked cars, no bay lines, no rule |
-| section.cpp | park "where": lane / half on kerb / on kerb | set edge.xl.p = 1\|3\|4 | xsection.cpp:sideLayout/sideInner/sideOuter (:27-37,:72-88) &gt; world.cpp:523 margins; roadmesh.cpp:311 (paving where the strip lies beyond the kerb) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane s**: moves the strip across the kerb only – still no cars / bays |
-| section.cpp | park "how": parallel / diagonal / perpendicular | set edge.xl.po = 0\|1\|2 (pw erased) | xsection.cpp:parkDepth/parkWidth (:18-22) – the strip's depth only | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane s**: only the strip's depth (2 / 5.3 / 5 m) changes – the slanted or square bays are never painted, no cars |
+| section.cpp | ed-sec-add-park (band "Parking"); width of park (stepper + grip) | set edge.xl.p=1 (PARK_LANE), xl.pw (+w) | world.cpp:World::addEdge marginL/R via xsection.cpp:sideInner (:523) – carriageway wider, lanes keep clear; roadmesh.cpp:RoadMesher::edge (asphalt) ; its cars (2.6): editor/tools/parking.cpp:stripCarsIntoTile &lt;- apply.cpp:applyLists (PatchSet::stripCars), the tiles made anew by game_editor.cpp:editorStripCars | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame ; cars: apply.cpp:applyLists (PatchSet::stripCars), game_editor.cpp:editorStripCars when the roads arrive | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
+| section.cpp | park "where": lane / half on kerb / on kerb | set edge.xl.p = 1\|3\|4 | xsection.cpp:sideLayout/sideInner/sideOuter (:27-37,:72-88) &gt; world.cpp:523 margins; roadmesh.cpp:311 (paving where the strip lies beyond the kerb) ; its cars (2.6): editor/tools/parking.cpp:stripCarsIntoTile &lt;- apply.cpp:applyLists (PatchSet::stripCars), the tiles made anew by game_editor.cpp:editorStripCars | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame ; cars: apply.cpp:applyLists (PatchSet::stripCars), game_editor.cpp:editorStripCars when the roads arrive | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
+| section.cpp | park "how": parallel / diagonal / perpendicular | set edge.xl.po = 0\|1\|2 (pw erased) | xsection.cpp:parkDepth/parkWidth (:18-22) – the strip's depth only ; its cars (2.6): editor/tools/parking.cpp:stripCarsIntoTile &lt;- apply.cpp:applyLists (PatchSet::stripCars), the tiles made anew by game_editor.cpp:editorStripCars | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame ; cars: apply.cpp:applyLists (PatchSet::stripCars), game_editor.cpp:editorStripCars when the roads arrive | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | ed-sec-add-strip; width of hard strip | set edge.mg (+w) | world.cpp:World::addEdge marginL/R (:523); roadmesh.cpp:RoadMesher::markings (edge lines) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | ed-sec-add-lane / ed-sec-morelane; ed-sec-remove of a lane | set edge.lf / lb, w, tf/tb="" (mf/mb for a new direction) | world.cpp:World::addEdge &gt; world/lanes.cpp (lanes for traffic); roadmesh.cpp:RoadMesher::edge,markings | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;chunks + bakedTile | – |
 | section.cpp | ed-sec-width of a lane (stepper + grip) | set edge.lw, w | world.cpp:World::addEdge (laneW) &gt; world/lanes.cpp:234-263; roadmesh.cpp:RoadMesher::edge | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;chunks + bakedTile | – |
@@ -3073,7 +3323,7 @@ stay when 2.6.0 is released.
 | section.cpp | ed-sec-merge (median: merge the carriageways) | del edge, geom edge, set edge {lf,lb,w,md…}, weld/join node | roadnet_edit.cpp:Editor::regenWide &gt; netops.cpp:PatchSet::applyStructure | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) (BAKE.md "structure") | – |
 | section.cpp | ed-sec-presets (open the list) | view | the editor's screen | the editor's screen | n/a | – |
 | section.cpp | ed-sec-preset-town/cycle/rural/twoEach/motorway/living/pedestrian/track/busLanes/busStreet | set edge.lf,lb,w,lw,mg,sl,sr,bl,xl.*,xr.*,f&64,f&128,f&32,f&8192,s,z,mf,mb,no&2,no&64 | world.cpp:World::addEdge (:523-546); world/lanes.cpp:789-791 (no&); roadmesh.cpp:RoadMesher::edge,markings | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;chunks + bakedTile | – |
-| section.cpp | ed-sec-preset-parking; ed-sec-preset-oneWay | set edge.lf,lb,w,lw,sl,sr, xl.p=1 / xr.p=1 | as the band "Parking": world.cpp:523 margins, asphalt | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane s**: "parking on both sides" gives strips without cars or bay lines |
+| section.cpp | ed-sec-preset-parking; ed-sec-preset-oneWay | set edge.lf,lb,w,lw,sl,sr, xl.p=1 / xr.p=1 | as the band "Parking": world.cpp:523 margins, asphalt ; its cars (2.6): editor/tools/parking.cpp:stripCarsIntoTile &lt;- apply.cpp:applyLists (PatchSet::stripCars), the tiles made anew by game_editor.cpp:editorStripCars | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame ; cars: apply.cpp:applyLists (PatchSet::stripCars), game_editor.cpp:editorStripCars when the roads arrive | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | ed-sec-preset-twoPlusOne | split edge; set edge.lf,lb,w,lw,mg,f&32,f&64,f&128,f&8192,s | sim/traffic.cpp:1062,1354 (EF_PASSING); roadmesh.cpp:728,812 | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) | – |
 | section.cpp | ed-sec-nowalk (left / right / both) | set edge.sl/sr=…, xl.v/vp/vt, track c/cw…, p on kerb = none | roadmesh.cpp:RoadMesher::edge; world.cpp:World::addEdge | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | ed-sec-trimA / ed-sec-trimB (pavement only up to the junction) | split edge; set edge.sl=0, sr=0 on the part | roadnet_edit.cpp:Editor::regenWide; roadmesh.cpp:RoadMesher::edge | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) | – |
@@ -3131,18 +3381,21 @@ stay when 2.6.0 is released.
 | pattern.cpp | key=mirror act=mirror / act=mirrorCopy | set &lt;thing&gt;.x, z, y, yaw (move) or add &lt;kind&gt; {…} (copy); buildings: their own change | editor.cpp:Editor::regen &gt; apply.cpp:PatchSet::applyLists | apply.cpp:PatchSet::applyLists | bake.cpp:notBaked(listKind)&gt;bakedTile | – |
 | pattern.cpp | act=facadeCopy | set building {facade members: shop, details …} | (buildings' slice: editor/tools/building.cpp remake) | (buildings' slice) | bake.cpp:notBaked "building" (:68) | – |
 | pattern.cpp | act=sectionCopy | set edge.lf,lb,w,lw,mg,md,bl,sl,sr,xl.*,xr.* (the selected road's section onto the others) | as section.cpp's rows | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
-| (data) | xl.pm / xr.pm (marked bays), xl.pq (share of cars), xl.pt (tree bulbs) of a road's parking strip – no control | (written by no editor action; erased by editor/tools/section.cpp:242,281,475) | roadmesh.cpp:RoadMesher::sideMarkings (:885-918) would paint the bays if pm were set; pq, pt: worldgen/parking.cpp:83 (pt), pq no reader in src | apply.cpp:PatchSet::applyNetOps (setMembers generic) | bake.cpp:notBaked(netKind) | **lane s**: designed (EDITOR.md:1478 "marked bays, tree bulbs every n m") but the strip has no control for them, so a parking strip made in the editor can never get its bay lines; cars from a strip: none in the game (EDITOR.md:2438) |
-| collision.cpp | kind=collider:box\|collider:cyl (Add grid) + tap | add collider {x,y,z,yaw,shape,w,l,h} | game/game.cpp:1069 shapePrims -&gt; sim/collision.cpp SceneryCollider::add; traffic+people game.cpp:1082 shapeBlocks -&gt; sim/roadevents.cpp:1086 (tile retiled by editor.cpp:373-377 regen) | patch/apply.cpp:772-776 applyLists -&gt; game/game.cpp:1069 onTile | rest patch only: bake.cpp:63 notBaked "tile format has no record" | **lane s**: h not honoured (see key=h) |
+| (data) | xl.pm / xr.pm (marked bays), xl.pq (share of cars), xl.pt (tree bulbs) of a road's parking strip – no control | (written by no editor action; erased by editor/tools/section.cpp:242,281,475) | roadmesh.cpp:RoadMesher::sideMarkings (:885-918) would paint the bays if pm were set; pq, pt: worldgen/parking.cpp:83 (pt), pq no reader in src | apply.cpp:PatchSet::applyNetOps (setMembers generic) | bake.cpp:notBaked(netKind) | **lane n**: no control for a strip's marked bays (pm – worldgen/roadmesh.cpp paints them only then), its share of cars (pq) and tree bulbs (pt): a strip made in the editor has its cars (2.6, lane s: 60–80 % of the bays, worldgen/parking.cpp:carsOf) but no painted bays |
+| collision.cpp | kind=collider:box\|collider:cyl (Add grid) + tap | add collider {x,y,z,yaw,shape,w,l,h} | game/game.cpp:1069 shapePrims -&gt; sim/collision.cpp SceneryCollider::add; traffic+people game.cpp:1082 shapeBlocks -&gt; sim/roadevents.cpp:1086 (tile retiled by editor.cpp:373-377 regen) ; height: game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | patch/apply.cpp:772-776 applyLists -&gt; game/game.cpp:1069 onTile | rest patch only: bake.cpp:63 notBaked "tile format has no record" | – |
 | collision.cpp | data-shape=box\|cyl (key=shape) | set collider.shape | tools/collision.cpp:152 shapePrims (cyl -&gt; disc, box -&gt; 4 walls) via game.cpp:1069 | patch/apply.cpp:785-799 -&gt; game.cpp:1069 | rest patch (bake.cpp:63) | – |
 | collision.cpp | key=w, key=l | set collider.w, collider.l | tools/collision.cpp:153,157 shapePrims; :173-174 shapeBlocks | patch/apply.cpp:785-799 -&gt; game.cpp:1069 | rest patch (bake.cpp:63) | – |
-| collision.cpp | key=h | set collider.h | open | open | rest patch (bake.cpp:63) | **lane s**: no reader found: tools/collision.cpp:150-161 shapePrims writes walls {x1,z1,x2,z2,y} / posts {x,y,z,r}, :164-178 shapeBlocks has no height; sim/collision.cpp:118,150,191 uses a fixed +-2.6 m band round base y; grepped CollShape .h -&gt; only apply.cpp:825-852 (record), shapeRound, patch/assets.cpp:129 |
+| collision.cpp | key=h | set collider.h | game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) – the shape stands from its foot to its foot + h: tests/editor_collision_edit_test.cpp, game_collision_height_test.cpp | apply.cpp:shapeFrom -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | rest patch (bake.cpp:63) | – |
+| collision.cpp | key=up ("Foot above the ground") | set collider.up | game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) – the shape stands from its foot to its foot + h: tests/editor_collision_edit_test.cpp, game_collision_height_test.cpp | apply.cpp:shapeFrom -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | rest patch (bake.cpp:63) | – |
+| collision.cpp | act=collMore ("Another shape for it") | add collider {… of} beside the one in hand | editor/tools/collision.cpp:addShapeBeside -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | apply.cpp:shapeFrom -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | rest patch (bake.cpp:63) | – |
+| collision.cpp | (a thing's sheet) ed-coll-is: how it collides – the shape's picture and size | view | editor/tools/collision.cpp:collisionOf -&gt; ui/editor/collision.cpp:CollisionUi::extra | n/a | n/a | – |
 | collision.cpp | key=yaw (turn left/right 15 deg) | set collider.yaw | tools/collision.cpp:157 boxCorners in shapePrims; :170 shapeBlocks | patch/apply.cpp:785-799 -&gt; game.cpp:1069 | rest patch (bake.cpp:63) | – |
 | collision.cpp | act=collMove + tap | set collider.x,z (other tile: del + add collider) | game.cpp:1069 shapePrims | patch/apply.cpp:785-799 | rest patch (bake.cpp:63) | – |
 | collision.cpp | act=collDelete | del collider | game.cpp:1069 (shape gone after retile) | patch/apply.cpp:785 | rest patch (bake.cpp:63) | – |
 | collision.cpp | act=collCancel | view | the editor's screen | the editor's screen | n/a | – |
 | collision.cpp | act=collSwitch, key=col (wall tick), act=collAllOn\|collAllOff | set sign\|object\|tree\|parked\|building\|wall .col | game/game.cpp:1015 (sign),1018+1075 (object, model box),1038 (tree),1048-1058 (parked),1066 wallsWithCollision (wall); tools/baked.cpp:446-480 bakedRings (building) | patch/apply.cpp:728-741, 811-815 -&gt; same readers | building: baked (bake.cpp:64-67); others rest patch (bake.cpp:68-69, 826-838) | – |
-| collision.cpp | act=collRound | add collider {x,y,z,yaw,shape,w,l,h,of} | game.cpp:1069 shapePrims | patch/apply.cpp:772-776 | rest patch (bake.cpp:63) | **lane s**: the thing's own collision stays on; a model gets a 0.3 m post, not its box; h unused |
-| collision.cpp | (layer "collision" outlines, tap picks shape/wall) | view | the editor's screen | the editor's screen | n/a | **lane s**: an imported model's own collision box is not drawn |
+| collision.cpp | act=collEdit ("Edit collision"; was "Put a box round it") | set &lt;thing&gt;.col 0 + add collider {x,z,yaw,shape,w,l,h,of} – one step | editor/tools/collision.cpp:editCollision (shapeRound: a model's bounds by patch/assets.cpp:modelShape) -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | patch/apply.cpp:772-776 | rest patch (bake.cpp:63) | – |
+| collision.cpp | (layer "collision" outlines, tap picks shape/wall) | view | editor/tools/collision.cpp:collisionNear (2.6: the boxes of imported models too) -&gt; ui/editor/collision.cpp:CollisionUi::outlines | the editor's screen | n/a | – |
 | assets.cpp | act=tab-mine\|tab-patch\|tab-polyhaven, act=modeOff, act=stamps, act=addModel, act=sourcePage, act=ph-open | view | the editor's screen | the editor's screen | n/a | – |
 | assets.cpp | act=import | device (pending import) | the device | the device | n/a | – |
 | assets.cpp | key=name | device (asset meta.name; listed in patch assets[] by patch/assets.cpp:37 listAssets) | ui/assets.cpp:card title | the device | n/a | – |
@@ -3151,7 +3404,7 @@ stay when 2.6.0 is released.
 | assets.cpp | act=keep, act=importCancel, act=dismiss | device (asset library) | the device | the device | n/a | – |
 | assets.cpp | act=delete | device | the device | the device | n/a | – |
 | assets.cpp | act=ph-models\|ph-textures, act=ph-find, act=ph-word, act=ph-import | device (pending import) | the device | the device | n/a | – |
-| assets.cpp | act=place + tap | add object {k:model,a,yaw,(s),x,y,z} | render/props.cpp:334-343 (AssetModels::instance assetmodels.cpp:94); collision game/game.cpp:1072-1077 modelShape | patch/apply.cpp:638 applyLists -&gt; same | bake.cpp:531 bakedTile (list kind, :51,78) + assets :1163-1202 | **lane t**: traffic/people do not go round a model (only patch colliders); only the colour map is drawn |
+| assets.cpp | act=place + tap | add object {k:model,a,yaw,(s),x,y,z} | render/props.cpp:334-343 (AssetModels::instance assetmodels.cpp; its normal / roughness / occlusion maps: render/skinmat.cpp via assetmodels.cpp build); collision game/game.cpp:1072-1077 modelShape; traffic and people go round it: game.cpp roadEvents-&gt;placed (shapeBlocks of the models' boxes) | patch/apply.cpp:638 applyLists -&gt; same | bake.cpp:531 bakedTile (list kind, :51,78) + assets :1163-1202 | – |
 | assets.cpp | act=placeTurn | add object.yaw | render/props.cpp:339; patch/assets.cpp:118 modelShape | patch/apply.cpp:638 | bake.cpp:531 | – |
 | assets.cpp | act=placeCancel | view | the editor's screen | the editor's screen | n/a | – |
 | assets.cpp | act=useModel, act=otherModel, act=replaceModels (then card) | set object.a | render/props.cpp:271,315 (own shape skipped),334 (model drawn); game.cpp:1075 | patch/apply.cpp:638 applyLists | bake.cpp:531 + :1163-1202 | – |
@@ -3160,7 +3413,7 @@ stay when 2.6.0 is released.
 | assets.cpp | act=on-walls\|on-roof, act=pick-walls\|pick-roof (key=wt, key=rt) | set building.wt / building.rt (+tm) | tools/building.cpp:903-926 addSkins, :971 overlayRemade -&gt; render/tiles_patch.cpp:316 skin (assetmodels.cpp:161) | tools/baked.cpp maskBaked via game/game.cpp:1089 | bake.cpp:688 (skin_*), :777-806 | – |
 | assets.cpp | act=off-walls\|off-roof | set building.wt / rt = null | tools/building.cpp:971 | game.cpp:1089 maskBaked | bake.cpp:688 | – |
 | assets.cpp | key=tm | set building.tm | tools/building.cpp:925-926 (uv / tm) | game.cpp:1089 maskBaked | bake.cpp:688 | – |
-| (data) | imported model's normal / metallic-roughness / AO maps | device + patch section asset:&lt;id&gt; (maps kept in the .glb) | the device | the device | bake.cpp:1163-1202 (bytes copied) | **lane t**: carried, never drawn |
+| (data) | imported model's normal / metallic-roughness / AO maps; a picture's normal and ARM maps (asset meta nor, arm) | device + patch section asset:&lt;id&gt; (a model's maps in its .glb; a picture's as assets of their own, named by assetsNamed) | render/skinmat.cpp (Phong with a shader patch: normal map, roughness / metalness, occlusion) via render/assetmodels.cpp build / skin / retex – where the detailed materials are on | same (assets from the device or the patch) | bake.cpp:1163-1202 (bytes copied; the skins' material is assetmodels.cpp skin) | – |
 | building.cpp | act=moveBuilding (drag) | set building.p (map's building: whole record) | tools/building.cpp:934 overlayRemade &lt;- tools/baked.cpp:330 maskBaked; collision tools/baked.cpp:446 bakedRings | game/game.cpp:1089 editorBakedTile, :1096 editorBakedRings | bake.cpp:67 + :531 bakedTile | – |
 | building.cpp | act=corner (+drag) | set building.p | tools/building.cpp:608 makeBuilding | game.cpp:1089 | bake.cpp:531 | – |
 | building.cpp | act=turn | set building.p | tools/building.cpp:608 makeBuilding | game.cpp:1089 | bake.cpp:531 | – |
@@ -3187,13 +3440,13 @@ stay when 2.6.0 is released.
 | facade.cpp | act=wallSteps | set building.fw.&lt;wall&gt;.doors[][3] / building.steps | tools/building.cpp:285-302 wallLayout, :675 | game.cpp:1089 | bake.cpp:531 | – |
 | facade.cpp | act=wallClear | set building.fw.&lt;wall&gt; = null | tools/building.cpp:270 wallLayout | game.cpp:1089 | bake.cpp:531 | – |
 | ground.cpp | ed-park-kind, ed-park-angle (panel "Parking": presets for the next area) | view | the editor's screen | the editor's screen | n/a | – |
-| ground.cpp | ed-park-new (+corners, finish) | area rule.parking{kind,angle} | cars: editor.cpp:401-448 regen -&gt; render/tiles_patch.cpp:18 retile -&gt; patch/apply.cpp:877-884 applyTile -&gt; patch/parking.cpp parkingIntoTile -&gt; render/parked.cpp:106; lines: tools/parking.cpp paintParking &lt;- tools/baked.cpp:443 maskBaked; asphalt: apply.cpp:913 | render/tiles.cpp:175 patchTile -&gt; apply.cpp:877-884; game/game.cpp:1089 -&gt; paintParking | bake.cpp:809-810 (parking baked), :583 cars, :145 pmark -&gt; mark | **lane s**: at HEAD a small or skewed hand-tapped field gets 0 bays -&gt; no cars, no lines, no message; bus bays never get cars; cars at y=0 if ground unknown |
+| ground.cpp | ed-park-new (+corners, finish) | area rule.parking{kind,angle} | cars: editor.cpp:401-448 regen -&gt; render/tiles_patch.cpp:18 retile -&gt; patch/apply.cpp:877-884 applyTile -&gt; patch/parking.cpp parkingIntoTile -&gt; render/parked.cpp:106; lines: tools/parking.cpp paintParking &lt;- tools/baked.cpp:443 maskBaked; asphalt: apply.cpp:913 ; 2.6: rows fitted to the outline (patch/parking.cpp:parkingBays), a field no bay fits in says so (ground.cpp:areaInspector); drawn: tests/editor_parking_drawn_test.cpp, game_parking_drawn_test.cpp | render/tiles.cpp:175 patchTile -&gt; apply.cpp:877-884; game/game.cpp:1089 -&gt; paintParking | bake.cpp:809-810 (parking baked), :583 cars, :145 pmark -&gt; mark | – |
 | ground.cpp | ed-park-bay (+tap) | area rule.parking{kind,angle:0,one:true} | patch/parking.cpp parkingBays (one-bay branch @HEAD:98-110) -&gt; as above | as above | bake.cpp:809-810 | – |
 | ground.cpp | ed-park-kind (area inspector) | area rule.parking.kind | patch/parking.cpp parkingBays (kind, sizes), parkingIntoTile signs 314+1044-10/1010-57; tools/parking.cpp bayPaint wheelchair/BUS | as ed-park-new | bake.cpp:809-810 | – |
 | ground.cpp | ed-park-angle (area inspector), ed-park-try-along (uncommitted) | area rule.parking.angle | patch/parking.cpp parkingBays (@HEAD:57-58,137-152) | as ed-park-new | bake.cpp:809-810 | – |
 | ground.cpp | ed-park-dis | area rule.parking.dis | patch/parking.cpp parkingBays (@HEAD:109,129,159) | as ed-park-new | bake.cpp:809-810 | – |
-| ground.cpp | ed-park-cars (none/few/half/most/full) | area rule.parking.q | patch/parking.cpp parkingIntoTile (@HEAD:184 share, :190 bayTaken) -&gt; render/parked.cpp:106; collision walls game/game.cpp:1060 patchCarWalls | patch/apply.cpp:877-884 | bake.cpp:583 | **lane s**: nothing when the field has 0 bays (see ed-park-new) or kind=bus |
-| ground.cpp | ed-park-lines | area rule.parking.lines | tools/parking.cpp bayPaint (`const bool lines`, worktree :127) -&gt; render/tiles_patch.cpp:316 "pmark" | game/game.cpp:1089 maskBaked -&gt; paintParking | bake.cpp:145 | **lane s**: nothing when the field has 0 bays (see ed-park-new) |
+| ground.cpp | ed-park-cars (none/few/half/most/full) | area rule.parking.q | patch/parking.cpp parkingIntoTile (@HEAD:184 share, :190 bayTaken) -&gt; render/parked.cpp:106; collision walls game/game.cpp:1060 patchCarWalls ; 2.6: rows fitted to the outline (patch/parking.cpp:parkingBays), a field no bay fits in says so (ground.cpp:areaInspector); drawn: tests/editor_parking_drawn_test.cpp, game_parking_drawn_test.cpp | patch/apply.cpp:877-884 | bake.cpp:583 | – |
+| ground.cpp | ed-park-lines | area rule.parking.lines | tools/parking.cpp bayPaint (`const bool lines`, worktree :127) -&gt; render/tiles_patch.cpp:316 "pmark" ; 2.6: rows fitted to the outline (patch/parking.cpp:parkingBays), a field no bay fits in says so (ground.cpp:areaInspector); drawn: tests/editor_parking_drawn_test.cpp, game_parking_drawn_test.cpp | game/game.cpp:1089 maskBaked -&gt; paintParking | bake.cpp:145 | – |
 | ground.cpp | ed-park-turn | area rule.parking.dir | patch/parking.cpp parkingBays (@HEAD:61-62) | as ed-park-new | bake.cpp:809-810 | – |
 | ground.cpp | ed-park-make-one (uncommitted, shown when 0 bays) | area rule.parking.one | patch/parking.cpp parkingBays one-bay branch | as ed-park-new | bake.cpp:809-810 | – |
 | ground.cpp | ed-park-reshape | area p (del + new area) | editor.cpp:401-448 regen (old and new ring's tiles) | patch/apply.cpp:877-884 | bake.cpp:809-810 | – |
@@ -3314,9 +3567,34 @@ stay when 2.6.0 is released.
 | (data) | object.sx / sy / sz (size along its own axes) – record of 2.6, no control yet | set object.sx / sy / sz | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record (tilefmt.h objectScale); not drawn, not collided with, no control yet |
 | (data) | object.on (fixed to a wall, a roof, another thing) – record of 2.6, no control yet | set object.on {k,b,w,u,v,d} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record (tilefmt.h ObjectAnchor); nothing follows what it is fixed to yet, no control |
 | (data) | object.g (a named group) – record of 2.6, no control yet | set object.g | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record; selecting one selects none of the others yet, no control |
-| (data) | object.tex (pictures on a model's materials) – record of 2.6, no control yet | set object.tex | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane t**: in the record; not drawn, no control (lane t) |
+| surface.cpp | act=surf-pick / surf-off / surf-on (part m:&lt;material&gt; \| m:*) of a thing with an imported model | set object.tex {&lt;material&gt;\|*: {a}} | render/props.cpp (AssetModels::instance(id, tex) – assetmodels.cpp retex: the picture's material in place of the model's own) | patch/apply.cpp applyLists -&gt; same | bake.cpp:bakedTile (the objects of the tile as the game has them) + assets | – |
 | (data) | object.op (it opens: how) – record of 2.6, no control yet | set object.op {k,at,ax,by,t,open} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record (tilefmt.h ObjectOpens); nothing opens yet, no control (lane g) |
 | (data) | object.f (one of a filling) – record of 2.6, no control yet | nothing yet (made by the applier from one fill) | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record; no fill operation yet (lane g) |
+| cards.cpp | first-use card (ed-card): "Got it" (ed-card-ok) | device (fahrsim2.editor.cards: which cards were seen) | shell.cpp:Shell::drawCards &lt;- cards.cpp:Cards::due | cards.cpp:Cards::Cards (read from the device's store) | n/a | – |
+| commands.cpp | the search of "More" (ed-cmd-search), a found command (ed-cmd, data-cmd) | view | shell.cpp:Shell::drawCommands &lt;- commands.cpp:commandMatches ; a tap runs the command and says its hint (Shell::say) | n/a | n/a | – |
+| commands.cpp | cmd=ed.s26.cmd.tips ("Show the tips again") | device (fahrsim2.editor.cards forgotten) | game_editor.cpp (ShellHost::commands) -&gt; cards.cpp:Cards::forget | cards.cpp:Cards::Cards | n/a | – |
+| surface.cpp | act=surf-pick (part road\|walk\|kerb\|verge\|all of a road or junction), then a picture of the library (assets.cpp act=pickThis); toolbar act=surf-on; tool: tap on a road | area {p: the footprint, rule.tex {a, m, r, on, of, l}} (changed: del old area + area anew) | game_editor.cpp:Game::editorFrame (patch/assets.cpp surfacePictures -&gt; render/tiles_patch.cpp TileManager::setSurfaces / surface: the triangles out of the ground's mesh, drawn in skin:&lt;asset&gt;) | same (editorFrame runs in the drive; a tile that comes: tiles_patch.cpp setSurfaces' listener) | bake.cpp:BakeWorld::open setSurfaces -&gt; bakedTile (ground index as drawn; skin_* :688) | – |
+| surface.cpp | act=surf-pick (part ground\|all\|both of an area); tool: tap on an area or on the bare ground (a square: act=surf-square-less\|more) | area rule.tex {a, m, r, on} (a tap on bare ground: a new area) | as the row above; part ground / both: a mesh laid on the terrain (tiles_patch.cpp surface) | same | bake.cpp:bakedTile skin_* | – |
+| surface.cpp | act=surf-less \| surf-more \| surf-turn | area rule.tex.m / .r | render/tiles_patch.cpp SurfaceUv (u, v of the picture's mesh) | same | bake.cpp:bakedTile skin_uv | – |
+| surface.cpp | act=surf-off | area rule.tex = null (an area that was only the picture: del area) | render/tiles_patch.cpp unsurface (the ground's own triangles back) | same | bake.cpp:bakedTile | – |
+| surface.cpp | act=surf-on-walls \| surf-on-roof; tool: tap on a building | set building.wt / building.rt (+tm) | tools/asset_place.cpp:setBuildingPicture -&gt; tools/building.cpp addSkins | game.cpp maskBaked | bake.cpp:688 (skin_*) | – |
+| surface.cpp | act=surf-cancel | view | the editor's screen | the editor's screen | n/a | – |
+| assets.cpp | key=link (the link field), act=link-go | device (pending import; a model: armed for placing once kept, a picture: the surface tool; an HDRI: the sky of the session) | tools/polyhaven.cpp parseLink, polyInfo, polyImportSet, linkImport, polySky -&gt; ui/assets.cpp afterKept ; game_editor.cpp setSky (a dome inside the game's sky) | the device (the sky: the session only) | n/a | – |
+| assets.cpp | act=tab-limits, act=limits, act=lim-phone\|lim-desktop\|lim-large\|lim-none, act=lim-less\|lim-more (key=modelBytes\|triangles\|textureBytes\|textureSide\|patchBytes), act=lim-reset | device (the limits for imported files) | world/assets.cpp importLimits -&gt; tools/asset_import.cpp importModel, readImport ; world/assets.cpp Assets::keep ; ui/assets.cpp patchPanel | the device | n/a | – |
+| assets.cpp | act=reduce (import sheet) | device (pending import made smaller) | tools/asset_import.cpp reduceImport (engine/gltf.cpp rebuildGlb) | the device | n/a | – |
+| assets.cpp | act=detail (detailed materials) | device | render/skinmat.cpp setDetailed (every material made there re-made in place) | render/skinmat.cpp state (read from the device) | n/a | – |
+| assets.cpp | act=skyOff | view (the session's sky) | game_editor.cpp setSky | n/a (the game's own sky) | n/a | – |
+| assets.cpp | act=ph-favs, act=ph-used, act=ph-fav, act=ph-cats, act=ph-cat, act=ph-sort-popular\|new\|name, act=ph-res-1k\|2k\|4k, act=ph-prev, act=ph-next | device / view (favourites, the page shown, the resolution of the next import) | the editor's screen ; tools/polyhaven.cpp polyBrowse, polyCategories, polyImportSet (res) | the device (favourites) | n/a | – |
+| assets.cpp | act=ph-all (import all shown) | device (asset library) | ui/assets.cpp importAll | the device | n/a | – |
+| assets.cpp | act=pickThis, act=surface (a picture's card) | as surface.cpp's rows (the picture goes to who asked / to the surface tool) | ui/surface.cpp put, tools/surface.cpp setSurface | as surface.cpp's rows | as surface.cpp's rows | – |
+| assets.cpp | act=look (the Poly Haven look), act=look-fetch | device (the switch; the look's textures kept in the asset library) | tools/look.cpp lookPictures -&gt; game_editor.cpp:Game::editorFrame -&gt; render/tiles_patch.cpp setSurfaces (a material's triangles out of the ground's mesh, drawn with its texture; a material whose texture is not here: the stock one) | same (the switch and the library are the device's; editorFrame runs in the drive) | n/a (the look is the device's, never the map's) | – |
+| surface.cpp | Quick look (More): act=dress-part, dress-use, dress-get, dress-all, dress-undo, dress-off | as the Surface rows: area rule.tex (a road, a junction, an area) / set building.wt, rt / set object.a / a tree: del tree + add object {k:model,a} | tools/surface.cpp setSurface ; tools/asset_place.cpp setBuildingPicture, setModel, placeModel -&gt; their rows | as their rows | as their rows | – |
+| building.cpp | act=addToHouse (data-add door\|window\|balcony\|steps\|garage\|shop) + the tap on the wall (tool b26:&lt;what&gt;) | set building.fw.&lt;wall&gt;{one,doors,balc,shops} (+ keep, the whole record on the first change) | ui/editor/building.cpp:houseTap -&gt; tools/facade.cpp:tapWall -&gt; tools/building_keep.cpp:raiseKept (emitWallDetail on the kept wall) | tools/baked.cpp:maskBaked -&gt; building.cpp:overlayRemade | bake.cpp:bakedTile (bldg, fdet as drawn) | – |
+| building.cpp | act=toWallView, act=toPaint (tool b26:pick) | view | the editor's screen | the editor's screen | n/a | – |
+| building.cpp | act=keepAgain | set building {p,h,r,roof,rs,rc,keep:1} | tools/building.cpp:keepBuilding -&gt; building_keep.cpp:raiseKept | tools/baked.cpp:maskBaked | bake.cpp:bakedTile | – |
+| building.cpp | act=rowCount, act=rowAdd | add building x n (the house's record, moved) | tools/building.cpp:rowOfHouses -&gt; remadeBuildings -&gt; overlayRemade (party walls: wallsAgainst) | tools/baked.cpp:maskBaked | bake.cpp:bakedTile | – |
+| facade.cpp | act=wallBrush data-brush=garage\|steps\|split (tap on the wall drawing) | set building.fw.&lt;wall&gt;{doors, split} | tools/facade.cpp:tapWall, splitWall -&gt; building_paint.cpp:paintBuilding | tools/baked.cpp:maskBaked | bake.cpp:bakedTile | – |
+| facade.cpp | act=paintPart (data-part), act=paintStyle, act=paintColour, act=paintPicture, act=plinthHeight, act=splitAt, act=partClear, act=splitRemove, act=paintAll | set building.fw.&lt;wall&gt;{st,wc,wt,bands,split} | tools/facade.cpp:paintWall, paintAllWalls -&gt; building_paint.cpp:paintBuilding (the wall cut, styles per corner; pictures out of bldg into skin:&lt;asset&gt;) | tools/baked.cpp:maskBaked -&gt; overlayRemade | bake.cpp:bakedTile (bldg, skin_*) | – |
 | views.cpp | data-cam=top\|orbit\|fly\|walk (the camera) | view | editor/camera.cpp:EditCamera::setMode (shell.cpp:Shell::frame puts the picture's camera there) | the editor's screen | n/a | – |
 | views.cpp | ed-c26-view-name + data-flag=device\|hour + ed-c26-view-save | content view {id,name,n,mode,x,y,z,yaw,pitch,fov,dist,hour} – or, on the device, plat::localStorage fs.ed.views | views.cpp:ViewsUi::panel (the list) via editor/tools/views.cpp:allViews | same (editor only: a view has no effect in the drive; the movie renderer reads it – game_scene.cpp) | overlay by design: bake.cpp:notBaked (views live in patches only) | – |
 | views.cpp | data-view=&lt;id&gt;: ed-c26-view-go | view | editor/tools/views.cpp:cameraToView | the editor's screen | n/a | – |

@@ -667,6 +667,9 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
   // (lane H, N7: the street lamps where a world rule says another spacing – before the operations, which may change them)
   if (rulesWorld && !rules_.empty())
     if (const World* w = rulesWorld()) relayLamps(rules_, *w, netBase, cx, cz, size, objects);
+  // --- 2.6 lane s --- (the cars of the roads' parking strips patches changed: the map's own of such a strip go, the strip's come)
+  if (stripCars && (!netBase.empty() || !netGone.empty())) stripCars(cx, cz, size, signs, objects, *cars, *carIds);
+  // --- 2.6 lane s: end ---
   // (lane F, B3: what the patches say of the tile's collisions is made anew with its lists)
   TileCollision& coll = coll_[key];
   coll = TileCollision();
@@ -830,6 +833,47 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     // --- lane F (B3): end ---
     else one(treeList, at, d, o, &coll.trees);
   }
+  // --- 2.6 lane s: a shape put round a thing of this tile's lists follows it – moved and turned as the thing was
+  //     since the shape's place was said (CollShape::ofAt); a thing that is not found leaves its shape where it is ---
+  for (CollShape& sh : coll.shapes) {
+    if (sh.ofAt.size() < 3 || !sh.of.isObject()) continue;
+    const Ref r = refFromJson(sh.of);
+    const size_t colon = sh.p.rfind(':');
+    const Loaded* made = colon == std::string::npos ? nullptr : byId(sh.p.substr(0, colon));
+    if (!made) continue;
+    const bool byNumber = onBase(*made->doc);
+    const int32_t ed = r.p.empty() ? ED_UNKNOWN : edOf(r.p);
+    double x = 0, z = 0, yaw = 0;
+    bool have = false;
+    const auto pose = [&](const auto& list) {
+      const long i = findThing(list, r, byNumber, ed, key);
+      if (i < 0) return;
+      const Json rec = list.json(static_cast<size_t>(i));
+      x = rec.at("x").asNum();
+      z = rec.at("z").asNum();
+      yaw = rec.at("yaw").isNumber() ? rec.at("yaw").number : 0;
+      have = true;
+    };
+    if (r.k == "sign") pose(signList);
+    else if (r.k == "object") pose(objectList);
+    else if (r.k == "parked") pose(carList);
+    else if (r.k == "tree") pose(treeList);
+    if (!have) continue;
+    const double a = yaw - sh.ofAt[2];
+    const double dx = sh.x - sh.ofAt[0], dz = sh.z - sh.ofAt[1];
+    // (yaw: 0 north, + to the left – what stood ahead of the thing stands ahead of it still)
+    const double nx = x + dx * std::cos(a) + dz * std::sin(a), nz = z - dx * std::sin(a) + dz * std::cos(a);
+    if (std::abs(nx - sh.x) < 0.02 && std::abs(nz - sh.z) < 0.02 && std::abs(a) < 1e-3) continue;
+    if (!inside(nx, nz)) continue;
+    sh.x = round2(nx);
+    sh.z = round2(nz);
+    sh.yaw += a;
+    if (ground) {
+      const double y = ground(sh.x, sh.z);
+      if (y == y) sh.y = round2(y);
+    }
+  }
+  // --- 2.6 lane s: end ---
 }
 
 // --- lane F (B3): collision ---------------------------------------------------------------------------------
@@ -844,7 +888,14 @@ Json shapeRecord(const CollShape& s) {
   j.set("w", Json(round2(s.w)));
   j.set("l", Json(round2(s.l)));
   j.set("h", Json(round2(s.h)));
+  if (std::abs(s.up) >= 0.005) j.set("up", Json(round2(s.up)));  // (2.6 lane s)
   if (!s.of.isNull()) j.set("of", s.of);
+  // (2.6 lane s)
+  if (s.ofAt.size() >= 3) {
+    Json at = Json::makeArray();
+    for (size_t i = 0; i < 3; i++) at.push(Json(s.ofAt[i]));
+    j.set("ofAt", at);
+  }
   return j;
 }
 
@@ -861,6 +912,11 @@ void shapeFrom(const Json& v, CollShape& into) {
   num("w", into.w, 0.05, 100);
   num("l", into.l, 0.05, 100);
   num("h", into.h, 0.1, 50);
+  num("up", into.up, 0, 60);  // (2.6 lane s)
+  // (2.6 lane s)
+  if (const Json& at = v.at("ofAt"); at.isArray() && at.array.size() >= 3 && at.array[0].isNumber() && at.array[1].isNumber() && at.array[2].isNumber())
+    into.ofAt = {at.array[0].number, at.array[1].number, at.array[2].number};
+  else if (v.object.count("ofAt")) into.ofAt.clear();
   if (v.at("shape").isString()) into.cyl = v.at("shape").str == "cyl";
   if (v.object.count("of")) into.of = v.at("of");
 }
@@ -1354,6 +1410,9 @@ void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
     const Json& r = o.rule;
     bool known = false;
     for (const char* name : {"zone", "limit", "urban", "lit", "access", "no", "roadworks", "out", "trees", "traffic", "people", "cover", "parking"}) known = known || !r.at(name).isNull();
+    // --- 2.6 lane t --- (a picture on the ground's surfaces: drawn by the tiles – render/tiles.h setSurfaces; nothing of the roads' records)
+    known = known || r.at("tex").isObject();
+    // --- lane t: end ---
     if (!known) {
       mark(at, OpState::Unsupported, "this game knows none of the area's rules");
       continue;
@@ -1400,6 +1459,9 @@ void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
       }
     }
     if (any) mark(at, OpState::Applied);
+    // --- 2.6 lane t --- (a picture on the ground needs nothing of the roads: it is in force wherever its tiles are)
+    if (!any && r.at("tex").isObject()) mark(at, OpState::Applied);
+    // --- lane t: end ---
   }
   // (lane A, R2) the junctions whose roads changed made whole again, what is not of this chunk out; what changed told
   ne.finish();

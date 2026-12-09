@@ -7,8 +7,9 @@
  *
  * Not read (and said so): skins, morph targets and animations are passed over (the first pose of the meshes is
  * taken); Draco / meshopt compressed meshes and sparse accessors are refused – a model made for the web with those
- * is exported again without them.  Normal and roughness pictures are kept in the model (and in the patch) and not
- * drawn yet: the game's materials have a colour map only.
+ * is exported again without them.  2.6 (lane t): the normal, roughness / metalness and occlusion pictures are drawn
+ * where the game's detailed materials are on – `buildObject` hands each material to a maker (render/skinmat.h) –,
+ * and a model's pictures can be made smaller (`rebuildGlb`: the import's "Reduce").
  *
  * (New in 2.3: there is no file of the original.  The format: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
  */
@@ -42,6 +43,8 @@ struct Material {
   int baseTex = -1;
   int normalTex = -1;
   int roughTex = -1;
+  /** 2.6: the occlusion picture (its red channel; mostly the same picture as `roughTex` – "ORM" / "ARM") */
+  int occlusionTex = -1;
   double metallic = 1;
   double roughness = 1;
   /** 'OPAQUE' | 'MASK' | 'BLEND' */
@@ -105,5 +108,28 @@ std::string imageMime(const Bytes& bytes);
  * group is there at once, a picture appears on its material when it is decoded.
  */
 ObjectPtr buildObject(const Model& model);
+
+// --- 2.6 lane t ---
+/**
+ * A maker of materials: handed the parameters `buildObject` would give the plain material (colour, colour picture,
+ * transparency, sides) and the model's material – its other pictures (`normalTex`, `roughTex`, `occlusionTex`) it
+ * makes textures of itself when it draws them (`mapTexture`).
+ */
+using MaterialMaker = std::function<MaterialPtr(const MaterialParams& plain, const Material& of)>;
+/** A picture of a model as a texture of plain numbers (not sRGB; glTF's uv: the first row is v = 0), decoded by the host in the background. */
+TexturePtr mapTexture(const Image& image);
+/** As buildObject, each material made by `maker` (null, or a maker that answers null: the plain one). */
+ObjectPtr buildObject(const Model& model, const MaterialMaker& maker);
+/** The pixels all pictures of a model have together (each picture's width × height, read from its head; a picture it cannot measure counts 1024²). */
+double picturePixels(const Model& model);
+/** A picture's width and height from its first bytes (PNG, JPEG, WebP); false: not measured. */
+bool imageSize(const Bytes& bytes, int& w, int& h);
+/**
+ * A `.glb` written again with other bytes for some of its pictures (`with(i)`: the new bytes of picture i of
+ * `images`, null: as it is) – the binary chunk packed anew, so that a smaller picture makes a smaller file.  Empty:
+ * it cannot be done (`why`): not a .glb, or one whose pictures are not in its own chunk.
+ */
+Bytes rebuildGlb(const Bytes& glb, const std::function<const Bytes*(size_t image)>& with, std::string* why = nullptr);
+// --- lane t: end ---
 
 }  // namespace fs::gltf

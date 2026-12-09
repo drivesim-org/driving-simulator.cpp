@@ -18,11 +18,22 @@
  * And always, without the API: a link to polyhaven.com, and the import of a file downloaded there
  * (editor/tools/asset.h licenceOfName recognises it).
  *
+ * 2.6 (lane t – "the main idea of the editor is to model with polyhaven.com"): a **link** pasted from their site
+ * (`https://polyhaven.com/a/<slug>`, with a language before it or a query behind it) names an asset – `parseLink`,
+ * `polyInfo` (what it is: a model, a texture, an HDRI) –, any other address of a `.glb` / `.gltf` / picture is fetched
+ * as a file (`linkImport`); the library is browsed by category and sorted (`polyBrowse`, `/assets?t=&c=`); an import
+ * chooses its resolution (1k / 2k / 4k) and, where the detailed materials are drawn, brings a texture's normal and
+ * ARM maps with it (`polyImportSet`); an HDRI becomes the sky of the editing session (`polySky`, its 1k `.hdr`).
+ *
  * (New in 2.3: there is no file of the original.)
  */
 #pragma once
 
+#include <cstdint>
+#include <functional>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/task.h"
@@ -60,5 +71,111 @@ Task<std::vector<PolyHit>> polySearch(std::string words, std::string type, size_
  * kept yet – the caller keeps it (patch::Assets::keep) as an import of a file is kept.
  */
 Task<Imported> polyImport(std::string slug, std::string type, bool phone, std::function<void(double got, double total)> progress = nullptr);
+
+// --- 2.6 lane t ---
+
+/** What a pasted text names. */
+struct PolyLink {
+  /** 'polyhaven' (an asset's page: `slug`) | 'file' (an address of a model or picture: `url`) | '' (neither) */
+  std::string kind;
+  std::string slug;
+  std::string url;
+  bool ok() const { return !kind.empty(); }
+};
+/**
+ * A text read as a link: `polyhaven.com/a/<slug>` – with or without https://, www., a language before `/a/`
+ * (`/de/a/…`), a query or fragment behind it –; else an http(s) address whose path ends in .glb, .gltf, .png, .jpg,
+ * .jpeg or .webp.  Anything else (words to search for, a page of the site that is no asset) is no link.
+ */
+PolyLink parseLink(const std::string& text);
+
+/** What /info says of an asset. */
+struct PolyInfo {
+  std::string slug;
+  std::string name;
+  /** 'models' | 'textures' | 'hdris' */
+  std::string type;
+  std::string authors;
+  std::vector<std::string> categories;
+  /** a model's triangles as their page says (0: not said) */
+  double polycount = 0;
+  /** '' it is there; else a text key ("ed.ph.offline", "ed.t26.link.unknown") */
+  std::string why;
+  bool ok() const { return why.empty(); }
+};
+Task<PolyInfo> polyInfo(std::string slug);
+
+/** What is asked of their library. */
+struct PolyQuery {
+  /** 'models' | 'textures' | 'hdris' */
+  std::string type = "models";
+  /** '' all */
+  std::string category;
+  /** words in the name, the tags or the categories ('' none) */
+  std::string words;
+  /** 'popular' (most downloaded first) | 'new' | 'name' */
+  std::string sort = "popular";
+  size_t page = 0;
+  size_t per = 24;
+};
+struct PolyPage {
+  std::vector<PolyHit> hits;
+  /** how many the whole answer has (all its pages) */
+  size_t total = 0;
+  /** '' fine; "ed.ph.none", "ed.ph.offline" */
+  std::string why;
+};
+/** A page of the library (`/assets?t=&c=`, kept while the game runs: another page or order asks nothing again). */
+Task<PolyPage> polyBrowse(PolyQuery q);
+/** The pages of an answer already there (the sorting and paging of polyBrowse, on a parsed `/assets` answer; tests). */
+PolyPage polyPageOf(const Json& assets, const PolyQuery& q);
+/** The categories of a kind with how many assets each has, the largest first, without "all" and the collections (`/categories/<type>`). */
+Task<std::vector<std::pair<std::string, int>>> polyCategories(std::string type);
+
+/** How an asset is imported. */
+struct PolyOptions {
+  bool phone = false;
+  /** '1k' | '2k' | '4k'; '': the device's (1k on a phone, 2k else) */
+  std::string res;
+  /** the normal and ARM maps too (a texture: as assets of their own; a model: inside its .glb) */
+  bool maps = false;
+};
+/** An asset and the maps that belong to it (a texture's normal and ARM maps: `maps[i].meta.role` 'nor' | 'arm'). */
+struct PolySet {
+  Imported main;
+  std::vector<Imported> maps;
+};
+Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how, std::function<void(double got, double total)> progress = nullptr);
+
+/**
+ * A file at an address (a link that is no Poly Haven page): fetched and read as a picked file is; a `.gltf` with its
+ * files beside it at the same address.  Its licence is not known: the sheet asks, the address is its source.
+ */
+Task<Imported> linkImport(std::string url, bool phone);
+
+/** A sky from an HDRI: an equirectangular picture, tone-mapped to 8 bits. */
+struct PolySky {
+  int w = 0;
+  int h = 0;
+  /** RGBA, the top row first */
+  std::shared_ptr<std::vector<uint8_t>> rgba;
+  std::string name;
+  /** the brightest direction (the sun): its turn round the up axis in radians from +x towards +z, and its height above the horizon */
+  double sunTurn = 0;
+  double sunUp = 0.6;
+  std::string why;
+  bool ok() const { return why.empty() && rgba && w > 0; }
+};
+/** An HDRI's 1k `.hdr` fetched and made a sky. */
+Task<PolySky> polySky(std::string slug);
+/** A Radiance `.hdr` (RGBE, run-length coded or flat) read and tone-mapped (tests; `polySky`). */
+PolySky skyOfHdr(const Bytes& hdr);
+
+/** The player's favourites of Poly Haven on this device ("<type>/<slug>"), the newest first. */
+inline constexpr const char* POLY_FAVS_KEY = "fahrsim2.editor.ph.favs";
+std::vector<std::string> polyFavourites();
+bool polyFavourite(const std::string& type, const std::string& slug);
+void setPolyFavourite(const std::string& type, const std::string& slug, bool on);
+// --- lane t: end ---
 
 }  // namespace fs::ed

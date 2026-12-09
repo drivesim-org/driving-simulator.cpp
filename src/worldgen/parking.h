@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Origin: tools/mapgen/parking.ts @ v1.7.7 (+17) – the bays of a road's parking strips (the cars in them: later)
+// Origin: tools/mapgen/parking.ts @ v1.7.7 (+17) – the bays of a road's parking strips, and the cars in them (2.6: `carsOf`)
 /**
  * Parking along the streets: where the bays of a side's strip lie (between the junctions'
  * clearances, not at crossings and bus stops), for their painted lines and – in the map's
@@ -7,10 +7,12 @@
  */
 #pragma once
 
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "world/parked.h"
 #include "world/world.h"
 #include "world/xsection.h"
 
@@ -69,5 +71,15 @@ std::vector<std::array<double, 2>> parkingRuns(const Edge& e, const std::vector<
 
 /** The bays of one side (null: no parking there). `side` +1: left of a→b, −1: right.  `trees`: the mapped trees in the road's strips. */
 std::optional<SideParking> sideParking(const Edge& e, int side, const std::vector<EdgeFeature>& features = {}, const std::vector<StripTree>& trees = {});
+
+/** A number in [0, 1) from a few whole numbers, the same on every build (tools/mapgen/parking.ts mix01). */
+double parkMix01(std::initializer_list<double> v);
+
+/**
+ * The cars standing in the bays of one side (tools/mapgen/parking.ts carsOf): each bay is taken or not by the
+ * street's share (`pq`; absent: 60–80 %), the car in the middle of it, on the road's surface (on the kerb where the
+ * strip is).  2.6, lane s: the game makes them for a strip a patch laid or changed (editor/tools/parking.h).
+ */
+std::vector<ParkedCar> carsOf(const World& world, const Edge& e, const SideParking& p);
 
 }  // namespace fs::gen

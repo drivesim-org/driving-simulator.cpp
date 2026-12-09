@@ -61,6 +61,19 @@ Imported importModel(const std::string& name, Bytes glb, bool phone);
  */
 std::optional<patch::Licence> licenceOfName(const std::string& name, std::string* slug = nullptr);
 
+// --- 2.6 lane t ---
+/** What an import costs in the picture's memory once drawn, in bytes (patch::pictureMemory / modelMemory; a model: its triangles and all its pictures). */
+double importMemory(const Imported& im);
+/** The longest side among its pictures (a texture: its own; a model: of the pictures inside it; 0: none). */
+int importSide(const Imported& im);
+/**
+ * An import made smaller: its pictures drawn again with their longer side `side` at most (a model's inside its .glb,
+ * which is packed anew) – what "Reduce" of the import sheet does where a file is over a limit or over the device's
+ * memory.  The triangles stay as they are.  Nothing to make smaller: as it came.
+ */
+Task<Imported> reduceImport(Imported im, bool phone, int side);
+// --- lane t: end ---
+
 /** A small picture of an asset for the library (a PNG as a data: address, 96 × 96): a picture scaled, a model drawn from the side and above. */
 Task<std::string> thumbnail(patch::AssetMeta meta, Bytes bytes);
 

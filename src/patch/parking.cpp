@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "core/geom.h"
+#include "core/js.h"
 
 namespace fs::patch {
 
@@ -26,11 +27,28 @@ double hashShare(const std::string& p, size_t i, uint32_t salt) {
 /** the yaw of a car facing (fx, fz) */
 double yawOf(double fx, double fz) { return std::atan2(-fx, -fz); }
 
+/** how far a corner of a bay may lie beyond the outline: a field tapped by hand is no surveyor's (2.6, lane s) */
+constexpr double SLACK = 0.35;
+
+/** how far a place is from the outline's nearest side */
+double toOutline(const std::vector<double>& ring, double x, double z) {
+  double best = 1e18;
+  const size_t n = ring.size() / 2;
+  for (size_t i = 0; i < n; i++) {
+    const size_t j = (i + 1) % n;
+    const double ax = ring[i * 2], az = ring[i * 2 + 1], bx = ring[j * 2], bz = ring[j * 2 + 1];
+    const double t = projectOnSegment(x, z, ax, az, bx, bz);
+    best = std::min(best, std::hypot(x - (ax + (bx - ax) * t), z - (az + (bz - az) * t)));
+  }
+  return best;
+}
+
+/** Does a bay lie in the outline – its middle inside, its corners inside or no more than a hand's breadth beyond a side? */
 bool inside(const std::vector<double>& ring, const ParkBay& b) {
   if (!pointInRing(b.x, b.z, ring)) return false;
   const std::vector<double> c = b.corners();
   for (size_t i = 0; i + 1 < c.size(); i += 2)
-    if (!pointInRing(c[i], c[i + 1], ring)) return false;
+    if (!pointInRing(c[i], c[i + 1], ring) && toOutline(ring, c[i], c[i + 1]) > SLACK) return false;
   return true;
 }
 
@@ -59,6 +77,9 @@ std::vector<ParkBay> parkingBays(const std::vector<double>& ring, const Json& pk
   const bool parallel = angle < 1;
   // the way the rows run: as said, or along the longest side of the outline
   double dir = 0;
+  // (2.6, lane s) the side the rows run along: a place on it (none where the rows were turned by hand)
+  double edgeX = 0, edgeZ = 0;
+  bool edge = false;
   if (pk.at("dir").isNumber()) {
     dir = pk.at("dir").number;
   } else {
@@ -69,10 +90,29 @@ std::vector<ParkBay> parkingBays(const std::vector<double>& ring, const Json& pk
       if (std::hypot(dx, dz) > best + 1e-9) {
         best = std::hypot(dx, dz);
         dir = std::atan2(dz, dx);
+        edgeX = ring[i * 2];
+        edgeZ = ring[i * 2 + 1];
+        edge = true;
       }
     }
   }
-  const double ux = std::cos(dir), uz = std::sin(dir), vx = -uz, vz = ux;
+  const double ux = std::cos(dir), uz = std::sin(dir);
+  double vx = -uz, vz = ux;
+  if (edge) {
+    // (across the rows is into the field from that side: the field's middle lies on the side of larger v)
+    double mx = 0, mz = 0;
+    for (size_t i = 0; i < n; i++) {
+      mx += ring[i * 2] / static_cast<double>(n);
+      mz += ring[i * 2 + 1] / static_cast<double>(n);
+    }
+    if ((mx - edgeX) * vx + (mz - edgeZ) * vz < 0) {
+      vx = -vx;
+      vz = -vz;
+    }
+  }
+  // (+1: larger v lies to the right of the way the rows run, seen from above with z towards the viewer)
+  const double hand = ux * vz - uz * vx;
+  const double edgeV = edge ? edgeX * vx + edgeZ * vz : JS_NAN;
   double u0 = 1e18, u1 = -1e18, v0 = 1e18, v1 = -1e18;
   for (size_t i = 0; i < n; i++) {
     const double u = ring[i * 2] * ux + ring[i * 2 + 1] * uz, v = ring[i * 2] * vx + ring[i * 2 + 1] * vz;
@@ -106,67 +146,102 @@ std::vector<ParkBay> parkingBays(const std::vector<double>& ring, const Json& pk
   const double rad = angle * PI_ / 180;
   const double depthOf = parallel ? widthOf(kind) : angle > 89 ? lenOf : lenOf * std::sin(rad) + widthOf(kind) * std::cos(rad);
   const double aisle = (parallel ? 3.5 : angle > 89 ? 6.0 : 4.5) + (kind == BAY_BUS ? 1.5 : 0);
-  int disabledLeft = kind == BAY_CAR && pk.at("dis").isNumber() ? std::max(0, static_cast<int>(pk.at("dis").number)) : 0;
+  const int disabledAll = kind == BAY_CAR && pk.at("dis").isNumber() ? std::max(0, static_cast<int>(pk.at("dis").number)) : 0;
   struct Row {
     double v = 0;
     /** +1: its aisle lies towards larger v */
     int open = 1;
   };
-  std::vector<Row> rows;
-  double v = v0;
-  if (v + depthOf <= v1) rows.push_back({v, 1});
-  v += depthOf + aisle;
-  while (v + depthOf <= v1 + 1e-9 && rows.size() < 400) {
-    rows.push_back({v, -1});
-    if (v + 2 * depthOf <= v1 + 1e-9) rows.push_back({v + depthOf, 1});
-    v += 2 * depthOf + aisle;
-  }
-  for (const Row& r : rows) {
-    double u = u0 + 0.3;
-    while (u < u1 && out.size() < 4000) {
-      ParkBay b;
-      b.kind = disabledLeft > 0 ? BAY_DISABLED : kind;
-      b.w = widthOf(b.kind);
-      b.len = lenOf;
-      double pitch, fu, fv;
-      if (parallel) {
-        // (one behind the other along the row; the car faces along it, it is driven into from the aisle's side)
-        pitch = lenOf + 0.25;
-        fu = 1;
-        fv = 0;
-        b.open = 0;
-      } else if (angle > 89) {
-        pitch = b.w;
-        fu = 0;
-        fv = -r.open;
-      } else {
-        pitch = b.w / std::sin(rad);
-        fu = std::cos(rad);
-        fv = -r.open * std::sin(rad);
+  const double period = 2 * depthOf + aisle;
+  // the bays of the rows that begin at `start` (across the rows), a row along the edge first
+  const auto fill = [&](double start, int left) {
+    std::vector<ParkBay> made;
+    std::vector<Row> rows;
+    double v = start;
+    if (v + depthOf <= v1 + SLACK) rows.push_back({v, 1});
+    v += depthOf + aisle;
+    while (v + depthOf <= v1 + SLACK && rows.size() < 400) {
+      rows.push_back({v, -1});
+      if (v + 2 * depthOf <= v1 + SLACK) rows.push_back({v + depthOf, 1});
+      v += period;
+    }
+    for (const Row& r : rows) {
+      double u = u0;
+      while (u < u1 && made.size() < 4000) {
+        ParkBay b;
+        b.kind = left > 0 ? BAY_DISABLED : kind;
+        b.w = widthOf(b.kind);
+        b.len = lenOf;
+        double pitch, fu, fv;
+        if (parallel) {
+          // (one behind the other along the row; the car faces along it, it is driven into from the aisle's side)
+          pitch = lenOf + 0.25;
+          // (the kerb – the side away from the aisle – is on the car's right)
+          fu = -r.open * hand;
+          fv = 0;
+          b.open = 0;
+        } else if (angle > 89) {
+          pitch = b.w;
+          fu = 0;
+          fv = -r.open;
+        } else {
+          pitch = b.w / std::sin(rad);
+          fu = std::cos(rad);
+          fv = -r.open * std::sin(rad);
+        }
+        const double depth = parallel ? b.w : angle > 89 ? lenOf : lenOf * std::sin(rad) + b.w * std::cos(rad);
+        // (the band's side away from the aisle is where the bay ends: a narrower one stands against it as well)
+        const double vb = r.open > 0 ? r.v : r.v + depthOf;
+        at(u + pitch / 2, vb + r.open * depth / 2, b.x, b.z);
+        b.yaw = yawOf(fu * ux + fv * vx, fu * uz + fv * vz);
+        if (inside(ring, b)) {
+          made.push_back(b);
+          if (b.kind == BAY_DISABLED) left--;
+          u += pitch;
+        } else {
+          // (it does not fit here: a little further on)
+          u += 0.25;
+        }
       }
-      const double depth = parallel ? b.w : angle > 89 ? lenOf : lenOf * std::sin(rad) + b.w * std::cos(rad);
-      // (the band's side away from the aisle is where the bay ends: a narrower one stands against it as well)
-      const double vb = r.open > 0 ? r.v : r.v + depthOf;
-      at(u + pitch / 2, vb + r.open * depth / 2, b.x, b.z);
-      b.yaw = yawOf(fu * ux + fv * vx, fu * uz + fv * vz);
-      if (inside(ring, b)) {
-        out.push_back(b);
-        if (b.kind == BAY_DISABLED) disabledLeft--;
-        u += pitch;
-      } else {
-        // (it does not fit here: a little further on)
-        u += 0.5;
-      }
+    }
+    return made;
+  };
+  // (2.6, lane s: the rows are fitted to the outline – the first row lies along the side the rows run by (`edgeV`), not
+  //  along the box round the outline: a field whose far side is askew lost its whole first row, a small one every bay.
+  //  Where the rows were turned, or that side is not the field's rim, the start that gives the most bays is taken –
+  //  tried every half metre of one period, the first of equals: the same rule still gives the same bays everywhere.)
+  if (edgeV == edgeV && edgeV - v0 < depthOf) out = fill(edgeV, disabledAll);
+  if (out.empty() || !(edgeV == edgeV && edgeV - v0 < depthOf)) {
+    const double span = std::min(period, std::max(0.0, v1 - v0));
+    // (a large car park is laid from its rim as ever: the search is for fields a start decides)
+    const int tries = v1 - v0 > 90 || u1 - u0 > 400 ? 1 : std::max(1, static_cast<int>(std::floor(span / 0.5)) + 1);
+    for (int k = 0; k < tries; k++) {
+      std::vector<ParkBay> made = fill(v0 + k * 0.5, disabledAll);
+      if (made.size() > out.size()) out = std::move(made);
     }
   }
   return out;
 }
 
-bool bayTaken(const std::string& p, size_t i, const ParkBay& bay, double share) {
+std::vector<char> baysTaken(const std::string& p, const std::vector<ParkBay>& bays, double share) {
+  std::vector<char> taken(bays.size(), 0);
+  share = std::clamp(share, 0.0, 1.0);
   // (no parked car of the game is a bus; fewer stand in the bays for the disabled)
-  if (bay.kind == BAY_BUS) return false;
-  if (bay.kind == BAY_DISABLED) share /= 3;
-  return hashShare(p, i, 0x5eedu) < share;
+  for (const int kind : {BAY_CAR, BAY_DISABLED}) {
+    std::vector<std::pair<double, size_t>> order;
+    for (size_t i = 0; i < bays.size(); i++)
+      if (bays[i].kind == kind) order.push_back({hashShare(p, i, 0x5eedu), i});
+    if (order.empty()) continue;
+    const double part = kind == BAY_DISABLED ? share / 3 : share;
+    size_t n = static_cast<size_t>(std::lround(part * static_cast<double>(order.size())));
+    // (cars were asked for: at least one stands there, however few the bays)
+    if (kind == BAY_CAR && share > 0 && n == 0) n = 1;
+    // (a single bay is taken or free as its share says: it may well be the one the player is to park in)
+    if (order.size() == 1) n = order[0].first < part ? 1 : 0;
+    std::sort(order.begin(), order.end());
+    for (size_t k = 0; k < n && k < order.size(); k++) taken[order[k].second] = 1;
+  }
+  return taken;
 }
 
 bool parkingIntoTile(const std::string& p, const std::vector<double>& ring, const Json& pk, double cx, double cz, double size, std::vector<ParkedCar>& cars,
@@ -183,11 +258,12 @@ bool parkingIntoTile(const std::string& p, const std::vector<double>& ring, cons
   if (x1 < cx - half - 2 || x0 > cx + half + 2 || z1 < cz - half - 2 || z0 > cz + half + 2) return false;
   const double share = pk.at("q").isNumber() ? std::clamp(pk.at("q").number, 0.0, 1.0) : 0.6;
   const std::vector<ParkBay> bays = parkingBays(ring, pk);
+  const std::vector<char> taken = baysTaken(p, bays, share);
   const auto here = [&](double x, double z) { return x >= cx - half && x < cx + half && z >= cz - half && z < cz + half; };
   for (size_t i = carIds.size(); i < cars.size(); i++) carIds.push_back(static_cast<int32_t>(i));
   for (size_t i = 0; i < bays.size(); i++) {
     const ParkBay& b = bays[i];
-    if (here(b.x, b.z) && bayTaken(p, i, b, share)) {
+    if (here(b.x, b.z) && taken[i]) {
       ParkedCar c;
       c.x = std::round(b.x * 100) / 100;
       c.z = std::round(b.z * 100) / 100;

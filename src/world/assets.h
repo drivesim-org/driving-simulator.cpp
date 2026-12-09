@@ -25,6 +25,7 @@ namespace fs::patch {
 
 
 // --- limits (docs/EDITOR.md 4.10) ---------------------------------------------------------------------------------
+// (2.6: these are the presets "phone" and "desktop" of `ImportLimits` below – what is in force is `importLimits`)
 
 /** a picture's longest side after import (it is made smaller on import) */
 inline constexpr int TEXTURE_SIDE_PHONE = 1024;
@@ -39,6 +40,55 @@ inline constexpr size_t TEXTURE_BYTES_MAX = 4u << 20;
 /** a patch file: a word of warning from, refused from (the server's limit) */
 inline constexpr size_t PATCH_BYTES_WARN = 8u << 20;
 inline constexpr size_t PATCH_BYTES_MAX = 32u << 20;
+
+// --- 2.6 lane t: the limits for imported files, set by the player (request 6) ---
+/**
+ * The limits an import is held to.  Each value by itself; **0: no limit**.  The presets: "phone" and "desktop" (the
+ * constants above – what the device gets until the player says otherwise), "large" (64 MB models, 500 000 triangles,
+ * pictures of 4096) and "none" (nothing is refused or made smaller).  Kept on the device (`LIMITS_KEY`).  The
+ * server's limit for an uploaded patch (PATCH_BYTES_MAX) is not the player's to set: `patchBytes` is only where the
+ * word of warning begins.
+ */
+struct ImportLimits {
+  /** 'phone' | 'desktop' | 'large' | 'none' | 'custom' (values set one by one) */
+  std::string preset = "desktop";
+  double modelBytes = static_cast<double>(MODEL_BYTES_DESKTOP);
+  double triangles = static_cast<double>(MODEL_TRIANGLES_DESKTOP);
+  double textureBytes = static_cast<double>(TEXTURE_BYTES_MAX);
+  /** a picture's longest side: a larger one is made smaller on import */
+  double textureSide = TEXTURE_SIDE_DESKTOP;
+  double patchBytes = static_cast<double>(PATCH_BYTES_WARN);
+  /** is `value` more than a limit allows (a limit of 0 allows everything)? */
+  static bool over(double value, double limit) { return limit > 0 && value > limit; }
+};
+inline constexpr const char* LIMITS_KEY = "fahrsim2.editor.limits";
+/** 'phone', 'desktop', 'large', 'none' */
+const std::vector<std::string>& limitPresets();
+/** A preset's values (a name that is none: the desktop's). */
+ImportLimits limitsPreset(const std::string& name);
+/** The limits in force: the player's where they set any, else the device's preset (`phone`). */
+ImportLimits importLimits(bool phone);
+/** Has the player set limits of their own on this device? */
+bool ownImportLimits();
+/** The player's limits from now on (kept on the device). */
+void setImportLimits(const ImportLimits& l);
+/** The device's preset again. */
+void resetImportLimits();
+/** The values of a limits record by their names ('modelBytes', 'triangles', 'textureBytes', 'textureSide', 'patchBytes'), in the order the sheet shows them. */
+const std::vector<std::string>& limitNames();
+double limitValue(const ImportLimits& l, const std::string& name);
+/** One value changed: the preset becomes 'custom' (or the preset whose values these now are). */
+void setLimitValue(ImportLimits& l, const std::string& name, double value);
+/** The next value of a limit a tap on − / + gives (the steps 1, 2, 4, 8 … of its unit; below the smallest: 0 – no limit; from 0 up: the smallest). */
+double limitStep(const std::string& name, double value, bool up);
+/**
+ * What an asset costs in the picture's memory, in bytes (estimated: each picture's pixels × 4 with its smaller
+ * copies, each triangle's corners), and what a device can spend on imported assets without the tab dying.
+ */
+double pictureMemory(double w, double h);
+double modelMemory(double triangles, double picturePixels);
+double memoryBudget(bool phone);
+// --- lane t: end ---
 
 /** Where the player's assets are listed (localStorage) and the key of an asset's bytes in plat::blobs(). */
 inline constexpr const char* ASSETS_KEY = "fahrsim2.editor.assets";
@@ -93,6 +143,15 @@ struct AssetMeta {
   int w = 0;
   int h = 0;
   double tile = 3;
+  /**
+   * 2.6 (lane t), a picture: the assets of its normal map (OpenGL's way, as glTF has them) and of its occlusion /
+   * roughness / metalness map ("ARM": red, green, blue) – '' none.  Pictures like any other (kind 'texture'); the
+   * renderer draws them where the detailed materials are on (render/skinmat.h).  `role`: '' a colour picture |
+   * 'nor' | 'arm' – a map that belongs to another picture (the library does not list it by itself).
+   */
+  std::string nor;
+  std::string arm;
+  std::string role;
   /** where it was imported from ("polyhaven:<slug>", a file's name) – the device's only */
   std::string from;
   /** a small picture of it (a data: address) for the library – the device's only, never in a patch */
@@ -164,6 +223,38 @@ class Assets {
   bool loaded_ = false;
   void saveList() const;
 };
+
+// --- 2.6 lane t: a picture on the ground's surfaces -------------------------------------------------------------------
+/**
+ * A picture (a texture asset) drawn in place of the ground's own material inside an outline – what an area's rule
+ * `tex` says (`{"a": asset, "m": metres one picture covers, "r": its turn in degrees, "on": which surfaces,
+ * "of": what it was made for, "l": a line the picture runs along}`; patch/assets.h `surfacePictures`), as the
+ * renderer takes it (render/tiles.h `TileManager::setSurfaces`).
+ */
+struct SurfacePicture {
+  /** the area's name ("<patch>:<id>") */
+  std::string id;
+  std::string asset;
+  double m = 3;
+  /** radians */
+  double r = 0;
+  /** x, z, … (world metres) and the box round it */
+  std::vector<double> ring;
+  double x0 = 0, z0 = 0, x1 = 0, z1 = 0;
+  /** which of the ground mesh's materials it takes inside the outline: a bit per GroundMat (tilefmt.h); 0: none of them */
+  uint32_t mats = 0;
+  /** the terrain inside the outline too: a mesh of its own laid on it */
+  bool terrain = false;
+  /** (the Poly Haven look) no outline: wherever the ground has these materials – a picture with an outline lies over it */
+  bool everywhere = false;
+  /** x, z, …: the picture runs along this line (v along it, u across); empty: it lies as the map's axes, turned by `r` */
+  std::vector<double> along;
+};
+/** The surfaces a `tex` may name with `on`: 'road' (the carriageway's materials), 'walk' (pavements, paths, cycle tracks), 'kerb', 'verge', 'all' (every material of the ground's mesh), 'ground' (the terrain), 'both' ('all' and 'ground'). */
+const std::vector<std::string>& surfaceParts();
+/** The materials of the ground's mesh a part takes (bits by GroundMat) and whether it takes the terrain; false: no such part. */
+bool surfacePart(const std::string& on, uint32_t& mats, bool& terrain);
+// --- lane t: end ---
 
 // --- things drawn with a model ------------------------------------------------------------------------------------
 

@@ -332,7 +332,9 @@ void PropRenderer::add(LoadedTile& tile) {
   // model was replaced (render/assetmodels.h: the model's meshes shared, a stand-in until its bytes are here)
   for (const TileObject& o : tile.header.objects) {
     if (!patch::hasModel(o)) continue;
-    ObjectPtr m = AssetModels::get().instance(o.a.value_or(""));
+    // --- 2.6 lane t --- (the pictures a thing put on its model's materials: TileObject::tex, render/assetmodels.h)
+    ObjectPtr m = AssetModels::get().instance(o.a.value_or(""), o.tex ? &*o.tex : nullptr);
+    // --- lane t: end ---
     const double size = o.s && *o.s > 0 ? *o.s : 1;
     m->position.set(o.x, o.y, o.z);
     m->rotation.set(0, o.yaw.value_or(0), 0);

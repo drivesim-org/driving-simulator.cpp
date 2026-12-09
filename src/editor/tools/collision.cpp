@@ -2,11 +2,14 @@
 #include "editor/tools/collision.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
 
 #include "core/geom.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/building.h"
+#include "patch/assets.h"
 #include "render/props.h"
 #include "world/grid.h"
 #include "world/parked.h"
@@ -161,9 +164,26 @@ void shapePrims(const patch::TileCollision& c, std::vector<float>& walls, std::v
   }
 }
 
+void shapeTall(const patch::TileCollision& c, std::vector<double>& walls, std::vector<double>& posts) {
+  for (const patch::CollShape& s : c.shapes) {
+    const double y0 = s.y + std::max(0.0, s.up), y1 = y0 + std::max(0.05, s.h);
+    if (s.cyl) {
+      posts.insert(posts.end(), {s.x, s.z, s.w / 2, y0, y1});
+      continue;
+    }
+    const std::vector<double> p = boxCorners(s.x, s.z, s.yaw, s.l, s.w);
+    for (size_t i = 0; i < 4; i++) {
+      const size_t j = (i + 1) % 4;
+      walls.insert(walls.end(), {p[i * 2], p[i * 2 + 1], p[j * 2], p[j * 2 + 1], y0, y1});
+    }
+  }
+}
+
 std::vector<PlayerState> shapeBlocks(const patch::TileCollision& c) {
   std::vector<PlayerState> out;
   for (const patch::CollShape& s : c.shapes) {
+    // (2.6: the traffic goes under what begins above it)
+    if (s.up >= 2.5) continue;
     PlayerState b;
     b.x = s.x;
     b.y = s.y;
@@ -380,7 +400,25 @@ patch::CollShape shapeRound(const Thing& t, const PickWorld& w) {
     s.h = 4;
   } else if (t.kind == "object") {
     const std::string k = t.record.at("k").asStr();
-    if (k == "bench") {
+    // (2.6, lane s: a thing drawn with an imported model stands in its model's bounds – it was given a post of 0.3 m)
+    patch::CollShape box;
+    TileObject o;
+    o.k = k;
+    o.x = t.x;
+    o.y = t.y;
+    o.z = t.z;
+    if (t.record.at("yaw").isNumber()) o.yaw = t.record.at("yaw").number;
+    if (t.record.at("a").isString()) o.a = t.record.at("a").str;
+    if (t.record.at("s").isNumber()) o.s = t.record.at("s").number;
+    if (patch::modelShape(o, box)) {
+      s.cyl = false;
+      s.x = round2(box.x);
+      s.z = round2(box.z);
+      s.l = round2(box.l);
+      s.w = round2(box.w);
+      s.h = round2(box.h);
+      s.yaw = std::round(box.yaw * 10000) / 10000;
+    } else if (k == "bench") {
       s.cyl = false;
       s.l = 0.7;
       s.w = 1.9;
@@ -452,6 +490,115 @@ patch::CollShape shapeRound(const Thing& t, const PickWorld& w) {
   return s;
 }
 
+// --- 2.6, lane s: a thing's own collision as a shape one can change ---
+
+namespace {
+
+/** Where the thing a shape was put round stands now – x, z, yaw –, for a thing of a tile's list (the others do not move). */
+std::optional<std::array<double, 3>> poseOf(const PickWorld& w, const Json& of) {
+  if (!of.isObject()) return std::nullopt;
+  const patch::Ref r = patch::refFromJson(of);
+  if (r.k != "sign" && r.k != "object" && r.k != "tree" && r.k != "parked") return std::nullopt;
+  const std::optional<Thing> t = findThing(r, w);
+  if (!t) return std::nullopt;
+  return std::array<double, 3>{t->x, t->z, t->record.at("yaw").isNumber() ? t->record.at("yaw").number : 0.0};
+}
+
+/** Is a shape's `of` the thing (by what both refs say)? */
+bool putRound(const patch::CollShape& s, const Thing& t) {
+  if (!s.of.isObject() || !t.editable()) return false;
+  return patch::sameThing(patch::refFromJson(s.of), t.ref);
+}
+
+}  // namespace
+
+std::vector<Thing> shapesOf(const PickWorld& w, const Thing& t) {
+  std::vector<Thing> out;
+  if (!w.tiles || !w.patches || !t.editable()) return out;
+  for (auto& entry : w.tiles->tiles) {
+    const TileHeader& h = entry.second->header;
+    // (a shape stands near its thing: its own tile and those beside it)
+    if (std::abs(h.cx - t.x) > h.size / 2 + 120 || std::abs(h.cz - t.z) > h.size / 2 + 120) continue;
+    if (const patch::TileCollision* c = w.patches->collision(entry.first))
+      for (const patch::CollShape& s : c->shapes)
+        if (putRound(s, t)) out.push_back(shapeThing(s, entry.first));
+  }
+  std::stable_sort(out.begin(), out.end(), [&](const Thing& a, const Thing& b) { return std::hypot(a.x - t.x, a.z - t.z) < std::hypot(b.x - t.x, b.z - t.z); });
+  return out;
+}
+
+ThingCollision collisionOf(const PickWorld& w, const Thing& t) {
+  ThingCollision c;
+  for (const Thing& shape : shapesOf(w, t)) {
+    patch::CollShape s;
+    patch::shapeFrom(shape.record, s);
+    c.shapes.push_back(s);
+  }
+  if (!c.shapes.empty()) {
+    c.own = false;
+    return c;
+  }
+  if (!switchable(t) || !hasCollision(w, t)) {
+    c.none = true;
+    return c;
+  }
+  c.shapes.push_back(shapeRound(t, w));
+  return c;
+}
+
+bool editCollision(Editor& ed, const Thing& t) {
+  const PickWorld w = ed.world();
+  if (!ed.layerShown("collision")) ed.showLayer("collision", true);
+  const std::vector<Thing> have = shapesOf(w, t);
+  if (!have.empty()) {
+    ed.others.clear();
+    ed.select(have[0]);
+    return true;
+  }
+  patch::CollShape s = shapeRound(t, w);
+  if (!(s.x == s.x) || !(s.z == s.z)) return false;
+  // (it follows the thing from now on: where the thing stands as the shape's place is said)
+  if (const std::optional<std::array<double, 3>> pose = poseOf(w, s.of)) s.ofAt = {(*pose)[0], (*pose)[1], (*pose)[2]};
+  patch::Op o;
+  o.op = "add";
+  o.k = "collider";
+  o.id = ed.session.newThingId();
+  s.p.clear();
+  Json v = patch::shapeRecord(s);
+  const double y = ed.standAt(s.x, s.z, s.y == s.y ? s.y : JS_NAN);
+  if (y == y) v.set("y", Json(round2(y)));
+  else v.object.erase("y");
+  o.v = std::move(v);
+  patch::Ref ref;
+  ref.k = "collider";
+  ref.p = ed.session.id + ":" + o.id;
+  ref.at = {round2(s.x), round2(s.z)};
+  ref.tile = tileAt(s.x, s.z);
+  Step step;
+  step.label = "ed.step.shapeAdd";
+  // (the thing's own collision goes in the same step: one obstacle, the one in hand)
+  if (switchable(t) && hasCollision(w, t)) step.ops.push_back(switchOp(t.ref, false));
+  step.ops.push_back(std::move(o));
+  return ed.apply(std::move(step), ref);
+}
+
+bool addShapeBeside(Editor& ed, const Thing& shape) {
+  if (shape.kind != "collider") return false;
+  patch::CollShape s;
+  patch::shapeFrom(shape.record, s);
+  // (beside it, across its width)
+  const double rx = std::cos(s.yaw), rz = -std::sin(s.yaw);
+  s.x = round2(s.x + rx * (s.w + 0.2));
+  s.z = round2(s.z + rz * (s.w + 0.2));
+  s.y = JS_NAN;
+  // (its place is said for the thing as it stands now)
+  s.ofAt.clear();
+  if (const std::optional<std::array<double, 3>> pose = poseOf(ed.world(), s.of)) s.ofAt = {(*pose)[0], (*pose)[1], (*pose)[2]};
+  return addShape(ed, s);
+}
+
+// --- 2.6, lane s: end ---
+
 bool addShape(Editor& ed, patch::CollShape s) {
   if (!(s.x == s.x) || !(s.z == s.z)) return false;
   patch::Op o;
@@ -482,6 +629,15 @@ bool changeShape(Editor& ed, const Thing& shape, const Json& members, const std:
   patch::shapeFrom(shape.record, now);
   patch::CollShape next = now;
   patch::shapeFrom(members, next);
+  // (2.6, lane s: a shape that followed its thing is where the record says – for the thing as it stands now: said so
+  //  with the change, or the applier would move it once more)
+  bool anchored = false;
+  if (now.ofAt.size() >= 3)
+    if (const std::optional<std::array<double, 3>> pose = poseOf(ed.world(), now.of);
+        pose && (std::abs((*pose)[0] - now.ofAt[0]) > 0.005 || std::abs((*pose)[1] - now.ofAt[1]) > 0.005 || std::abs((*pose)[2] - now.ofAt[2]) > 1e-4)) {
+      next.ofAt = {(*pose)[0], (*pose)[1], (*pose)[2]};
+      anchored = true;
+    }
   const Json was = patch::shapeRecord(now), after = patch::shapeRecord(next);
   Step step;
   step.label = label;
@@ -510,7 +666,9 @@ bool changeShape(Editor& ed, const Thing& shape, const Json& members, const std:
     o.v = Json::makeObject();
     o.was = Json::makeObject();
     for (const auto& m : after.object) {
-      if (m.first == "y" || patch::sameValue(m.second, was.at(m.first))) continue;
+      if (m.first == "y") continue;
+      const bool place = m.first == "x" || m.first == "z" || m.first == "yaw" || m.first == "ofAt";
+      if (!(anchored && place) && (m.first == "ofAt" || patch::sameValue(m.second, was.at(m.first)))) continue;
       o.v.set(m.first, m.second);
       o.was.set(m.first, was.at(m.first));
     }
@@ -627,6 +785,16 @@ std::vector<CollDraw> collisionNear(const PickWorld& w, double x, double z, doub
       }
       for (const Remade& m : remade)
         ring(m.spec.p, m.fresh() ? std::find(noColl.made.begin(), noColl.made.end(), m.made) != noColl.made.end() : std::find(noColl.rings.begin(), noColl.rings.end(), m.ring) != noColl.rings.end());
+    }
+    // (2.6, lane s: a thing drawn with an imported model collides with its model's box – it was not drawn)
+    for (const TileObject& o : h.objects) {
+      patch::CollShape box;
+      if (!patch::modelShape(o, box)) continue;
+      CollDraw d;
+      d.kind = "shape";
+      d.off = off("object", o.ed);
+      d.xz = shapeOutline(box);
+      put(std::hypot(box.x - x, box.z - z), std::move(d));
     }
     if (c)
       for (const patch::CollShape& s : c->shapes) {

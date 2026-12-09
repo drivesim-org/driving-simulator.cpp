@@ -404,6 +404,10 @@ Task<std::shared_ptr<BakeWorld>> BakeWorld::open(std::shared_ptr<MapFiles> files
     co_return res;
   };
   w->tiles->patchTile = [s](UnpackedTile& t) { s->applyTile(t); };
+  // --- 2.6 lane t --- (the pictures the patches' areas put on the ground: drawn as the game draws them, and so
+  // written – the triangles out of the tile's `ground`, into its `skin_*` with the buildings' pictures)
+  w->tiles->setSurfaces(patch::surfacePictures(*s));
+  // --- lane t: end ---
   // (one tile at a time)
   w->tiles->viewRadius = 1;
   EditorHost host;

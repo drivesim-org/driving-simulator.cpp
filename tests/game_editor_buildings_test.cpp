@@ -298,7 +298,10 @@ int main() {
         const size_t blankBefore = blankCorners(tile);
         Json m = Json::makeObject();
         m.set("wc", Json("#b07050"));
-        CHECK(ed::changeBuilding(ed, m, "ed.step.look") && blankCorners(tile) > blankBefore, "recoloured: made anew, its wall against the neighbour blank (%zu)", blankCorners(tile));
+        // (2.6.0: a house of the map recoloured stays the map's own – its walls and roof as measured, none blanked)
+        const bool done = ed::changeBuilding(ed, m, "ed.step.look");
+        const std::optional<ed::BuildingSpec> kept = ed::buildingNow(ed);
+        CHECK(done && kept && kept->keep && blankCorners(tile) == blankBefore, "recoloured: still the map's own house (%zu blank corners, %zu before)", blankCorners(tile), blankBefore);
       }
       // --- (B1) a new house where none stands: a rectangle of three taps ---
       {
@@ -361,7 +364,12 @@ int main() {
       CHECK(madeIndex(tile) == made.made && bakedIndex(tile) == made.baked, "the same house again: %zu / %zu indices (%zu / %zu)", madeIndex(tile), bakedIndex(tile), made.made, made.baked);
       CHECK(wallsInTheWay(game, made.newP) == 4 && wallsInTheWay(game, made.oldP) == 0, "in the collisions where it stands now, not where it stood (%zu, %zu)", wallsInTheWay(game, made.newP), wallsInTheWay(game, made.oldP));
       CHECK(made.houseP.size() == 8 && wallsInTheWay(game, made.houseP) == 4, "the new house stands (%zu of 4)", made.houseP.size() == 8 ? wallsInTheWay(game, made.houseP) : 0);
-      CHECK(made.terraced < 0 || blankCorners(tile) > 0, "the terraced house's blank wall");
+      {
+        // (2.6.0: the terraced house recoloured is still the map's own, in play too)
+        bool kept = made.terraced < 0;
+        for (const ed::Remade& m : ed::remadeBuildings(*game.app.patches, tile)) kept = kept || (!m.fresh() && m.ring == static_cast<size_t>(made.terraced) && m.spec.keep);
+        CHECK(kept, "the terraced house is kept as the map has it");
+      }
       CHECK(game.app.patches->count(patch::OpState::Orphaned) == 0 && game.app.patches->count(patch::OpState::Unsupported) == 0 && game.app.patches->count(patch::OpState::Applied) >= 1, "%s", game.app.patches->reportText().c_str());
     }
     game.leaveEditor("");

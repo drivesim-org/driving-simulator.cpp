@@ -187,7 +187,7 @@ void readSheets() {
       }
     }
   }
-  if (names.empty()) names = {"css/style.css", "css/maps.css", "css/learn.css", "css/theory.css", "css/world.css", "css/mapview.css", "css/forklift.css", "css/mapreport.css", "css/editor.css"};
+  if (names.empty()) names = {"css/style.css", "css/maps.css", "css/learn.css", "css/theory.css", "css/world.css", "css/mapview.css", "css/forklift.css", "css/mapreport.css", "css/editor.css", "css/editor-s26.css" /* 2.6 lane s */};
   for (const std::string& n : names) {
     const std::string css = siteText(n);
     if (!css.empty()) v.sheets.add(css);
