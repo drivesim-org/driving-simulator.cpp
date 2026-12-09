@@ -27,6 +27,8 @@ void fsp_reload();
 void fsp_open_tab(const char* url);
 void fsp_copy_text(const char* text);
 int fsp_save_file(const char* name, const char* mime, const uint8_t* bytes, int length);
+int fsp_can_share_files();
+int fsp_share_file(const char* name, const char* mime, const uint8_t* bytes, int length);
 void fsp_pick_file(int id, const char* accept);
 void fsp_pick_files(int id, const char* accept, int folder, int head, const char* whole);
 void fsp_assign(const char* url);
@@ -150,6 +152,11 @@ void openTab(const std::string& url) { fsp_open_tab(url.c_str()); }
 void assign(const std::string& url) { fsp_assign(url.c_str()); }
 void copyText(const std::string& text) { fsp_copy_text(text.c_str()); }
 bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes) { return fsp_save_file(name.c_str(), mime.c_str(), bytes.data(), static_cast<int>(bytes.size())) != 0; }
+bool canShareFiles() { return fsp_can_share_files() != 0; }
+bool shareFile(const std::string& name, const std::string& mime, const Bytes& bytes) {
+  if (fsp_share_file(name.c_str(), mime.c_str(), bytes.data(), static_cast<int>(bytes.size()))) return true;
+  return saveFile(name, mime, bytes);
+}
 
 Task<std::optional<PickedFile>> pickFile(std::string accept) {
   // (the file comes the way an answer of fetch does: its bytes, and its name where the content type would be)

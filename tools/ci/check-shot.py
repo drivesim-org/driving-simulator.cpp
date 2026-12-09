@@ -13,11 +13,12 @@ screencap – docs/SDL.md.)  Fails (exit 1) unless the picture
 With --menu (2.4, the native menus) it asks instead whether a menu is painted: the picture is not
 empty, and it holds the interface – light writing on dark panels (> 3 % dark, > 0.1 % light pixels);
 --differs OTHER.png: and it is not the other picture (the menu is over the drive, not the drive alone).
+With --editor (2.5, the world editor in the apps): as --menu, and the 3D world is seen beside the panels (many colours).
 
 Only the standard library (zlib): PNGs of 8 bits a channel, grey/RGB/RGBA, not interlaced – what
 libpng (fahrsim-sdl --shot) and Android's screencap write.
 
-    tools/ci/check-shot.py shot.png [--menu] [--differs other.png] [--json out.json]
+    tools/ci/check-shot.py shot.png [--menu | --editor] [--differs other.png] [--json out.json]
 """
 import json
 import struct
@@ -116,13 +117,16 @@ def main():
     figures = sum(1 for p in strip if min(p) > 200) / len(strip)
     street_block = (dark > 0.03 and light > 0.002) or (notice > 0.03 and dark > 0.003)
 
-    if "--menu" in sys.argv:
+    if "--menu" in sys.argv or "--editor" in sys.argv:
         dark_all = sum(1 for p in every if max(p) < 90) / len(every)
         light_all = sum(1 for p in every if min(p) > 200) / len(every)
         checks = {
             "not empty (> 40 distinct colours, the commonest < 90 %)": distinct > 40 and commonest < 0.90,
             "the interface: light writing on dark panels": dark_all > 0.03 and light_all > 0.001,
         }
+        if "--editor" in sys.argv:
+            # (2.5, G5: the world editor's panels over the 3D world – the world still seen)
+            checks["the 3D world beside the panels (> 150 distinct colours)"] = distinct > 150
         facts = {"picture": path, "size": [w, h], "distinct colours": distinct, "commonest colour share": round(commonest, 3),
                  "dark share": round(dark_all, 4), "light share": round(light_all, 4)}
         if "--differs" in sys.argv:

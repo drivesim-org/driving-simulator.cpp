@@ -923,6 +923,26 @@ addToLibrary({
       return 0;
     }
   },
+  /** 2.5 (G5): may files be handed to another app (the share sheet of a phone's browser)? */
+  fsp_can_share_files: function () {
+    try {
+      return navigator.canShare && navigator.share && navigator.canShare({ files: [new File([''], 'a.json', { type: 'application/json' })] }) ? 1 : 0;
+    } catch (e) {
+      return 0;
+    }
+  },
+  /** 2.5 (G5): a file to the share sheet (navigator.share); 0: not possible here (the caller saves it instead) */
+  fsp_share_file__deps: ['$FSD'],
+  fsp_share_file: function (name, mime, ptr, n) {
+    try {
+      const file = new File([HEAPU8.slice(ptr, ptr + n)], FSD.str(name), { type: FSD.str(mime) });
+      if (!navigator.share || !navigator.canShare || !navigator.canShare({ files: [file] })) return 0;
+      navigator.share({ files: [file], title: FSD.str(name) }).catch(() => {});
+      return 1;
+    } catch (e) {
+      return 0;
+    }
+  },
   /** 2.2: the user chooses a file; it is delivered like an answer of fetch (status 200, its name as the type), or status 0 */
   fsp_pick_file__deps: ['$FSD', 'free'],
   fsp_pick_file: function (id, acceptPtr) {

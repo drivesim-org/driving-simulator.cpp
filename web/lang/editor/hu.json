@@ -270,6 +270,7 @@
   "ed.pm.openBusy": "Előbb fejezd be vagy vond vissza a mostani módosításaidat",
   "ed.pm.rename": "Átnevezés",
   "ed.pm.export": "Letöltés",
+  "ed.pm.share": "Megosztás",
   "ed.pm.send": "Küldés a szerverre",
   "ed.pm.sending": "Küldés …",
   "ed.pm.sent": "Elküldve",

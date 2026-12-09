@@ -225,10 +225,12 @@ assets do not fit), a model loader (there is none: every model in the game is co
 (`loadImage`/decode exist, `src/platform/canvas.h:61-73`). **In the SDL/Android build the HTML menus are not painted
 at all** (`docs/SDL.md` "Not yet") – only the small HUD of `src/ui/sdlhud.cpp`; an editor UI there needs the native
 DOM painter first (section 5.9, slice G5).  (2.4, lane n: that painter is built – `src/platform/native/pageview`
-paints the whole page with the site's sheets, `docs/SDL.md` "The page without a browser"; `sdlhud` is gone.)
+paints the whole page with the site's sheets, `docs/SDL.md` "The page without a browser"; `sdlhud` is gone.  2.5, G5:
+the editor is offered and used there – 5.9 "As built (G5, 2.5.0)".)
 
-(As built: saving – F2, `plat::saveFile`; picking – S5, `plat::pickFile`, natively also `FS_PICK_FILE` and the SDL
-app's system dialog (`plat::native::pickHook`, SDL3 `SDL_ShowOpenFileDialog`); the store for large blobs, the model
+(As built: saving – F2, `plat::saveFile` (2.5, G5: the apps' save dialog, Android's Downloads – `plat::native::saveHook`;
+sharing – `plat::shareFile`); picking – S5, `plat::pickFile`, natively also `FS_PICK_FILE` and the SDL
+app's system dialog (`plat::native::pickHook`, SDL3 `SDL_ShowOpenFileDialog`; 2.5: Android's documents' picker); the store for large blobs, the model
 loader and image textures – B4, 4.11 and 5.4 "As built (B4)".)
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -2677,6 +2679,54 @@ drive it natively through the in-memory DOM, (2) a native painter of exactly tha
 SDL/Android build later (slice G5; until then the editor is a browser feature and the SDL build hides the "Edit"
 offer).
 
+**As built (G5, 2.5.0): the editor in the desktop and Android apps.**  No painter of the kit's subset was needed: since
+2.4 (lane n) the apps lay out and paint the whole page with the site's own sheets (`src/platform/native/pageview`,
+docs/SDL.md "The page without a browser"), the editor's screens with it – the bar, the panels, the inspectors, the
+wall view, the cross-section's strip, the programme's timeline (all of them DOM boxes, not 2D canvases) and the
+picture from the air (a canvas: painted as the corner map is).  What 2.5 added:
+- **The offer.** `Game::canEdit` no longer says no where the page is painted natively (`sdlOverlayHook`): a tap on
+  the 3D view offers "Edit" in the apps as in the browser.
+- **The view's hands.** The editor's layer (`.ed-touch`) is part of the page, so a finger on it is the page's
+  (pageview hands it pointer events with their own ids – two fingers are two pointers).  New for all hosts: two
+  fingers **twisted turn** the view (`EditCamera::turn`, the angle between them – `Shell::pointerMove`).  New in the
+  apps: the right and the middle mouse button reach the page too (`OverlayPointer::button`, sdl_host: a button that
+  lands on the interface is the page's until it is let go; pageview: `button`/`buttons` of the events, no click, a
+  `contextmenu` for the right one), so the right button drags the place looked at as in a browser.  The wheel was
+  the page's already (`sdlOverlayWheelHook`).
+- **Files** (`src/platform/sdl/sdl_files.cpp`, `sdl::installFiles`): choosing – SDL's open dialog (on Android the
+  documents' picker, ACTION_OPEN_DOCUMENT, which the SDL fork's NativeActivity carries; the answer is a
+  `content://` address that SDL reads; its name is asked of the ContentResolver, `_display_name`) – for patches,
+  assets, photos and pictures from the air alike (they all call `plat::pickFile`).  Saving (`plat::saveFile`, new
+  hook `plat::native::saveHook`): on the desktop the system's save dialog, beginning in Downloads (where no dialog
+  can be shown – no portal, no zenity – the file goes into Downloads, as a browser's download); on Android 10 and
+  newer straight into the device's Downloads (`Download/DriveSim`, MediaStore – as a phone's browser downloads),
+  before Android 10 through ACTION_CREATE_DOCUMENT.  `FS_SAVE_DIR` still wins (tests, CI).
+- **Sharing** (new `plat::canShareFiles`, `plat::shareFile`): the patch manager has "Share" beside "Download" where
+  the device can hand a file to another app – a phone's browser (`navigator.share({files})`), the Android app (the
+  file saved into Downloads, then the share sheet: ACTION_SEND with its content:// address and the read grant).
+  The desktop has no share sheet: no button there – "Download" (the save dialog) is the way.
+- **The asset store** (`plat::blobs`) was native since B4: files under the app's own folder (`SDL_GetPrefPath` +
+  `blobs/`), on Android the app's internal storage.
+- **Lane n's leftovers**: the editor's sheet (`editor.css`) has no affordance that shows only on `:hover` (its one
+  `:hover` colours a border); every icon of the editor is painted natively (the test paints all of them).  Two faults
+  of the native page found on the way and mended: the 3D view's canvas was laid out as nothing and its box written
+  back empty – every tap on the world was dropped in the apps (no "Teleport here" either); and a flex or grid box that
+  only its `min-height` made taller kept its items at its top (the editor's 44 px buttons had their icons and words
+  at the top edge, the world tap's offers too) – `pagelayout.cpp` lays them out in that height now, as browsers do.
+- **CI and the server**: `fahrsim-sdl --editor-save=MODE` sets what Done does; the apps' scripted runs say
+  `download`, so their test patches never go to the official server (the default is "download+server").
+- Tests: `game_editor_native_test` (real map, CI): the page painted as the app paints it, every touch handed on as
+  the SDL window does – the offer, the bar's icons and panels painted (tap targets ≥ 44 px), every icon, the
+  gestures (pinch, twist, wheel, the right button, one finger's orbit), the road's inspector and cross-section
+  strip, the limit a step up by a finger on "+", a traffic light's timeline, Done, the patch manager's Share and
+  Download.  The apps' CI runs (`desktop-render-check.sh`, `android-render-check.sh`) go through the editor: a
+  finger on the road ahead (`--script` step `tapground:M`), "Edit", the road's limit "+", Done – pictures `offer`,
+  `editor`, `editor-changed`, `editor-done`, `after-editor` checked (`check-shot.py --editor`: the panels over the
+  3D world), and the patch saved (desktop: `FS_SAVE_DIR`, the file holds the limit; Android: in Downloads, said in
+  logcat).
+- Not tried on a real phone or desktop by hand (the CI runs only); text shaping for Arabic/Persian/Urdu in the
+  native page is another lane's.
+
 ### 5.10 Texts in 28 languages
 
 Estimate: **≈ 850 keys** (frame and tools 60 · kinds and layers 70 · properties 230 · enum values 170 · sign
@@ -2895,7 +2945,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **G2 New map** ✔ as built (2.5.0) – 5.8 "New map as built (G2, 2.5.0)" | `"base": "empty"` maps, the new-map flow, sharing | M–L | N1, R5 | 3.0.0 → 2.5.0 |
 | **G3 Segmenter / combiner** ✔ as built (2.5.0) – 5.8 "Maps' segmenter / combiner" as built (G3, 2.5.0), docs/MAPCUT.md | the overlap page, plans, `maptool segment/combine` | L | T1 | 3.0.0 → 2.5.0 |
 | **G4 Server workflow** ✔ (as built (2.5.0): 3.7 "As built (G4)") | review queue in the game's admin panel (look on the map, report, download, accept/reject with a note, part of the map, delete, merge the chosen into one file), the player's game reading the state and the note, the applied list naming the account, credits in "About"; `net/patchreview`, `ui/patchqueue`, tests `net_patches_test` (CI "Real server (patches)"), `game_review_test` (CI "Real map") | M | S5 | 2.5.0 |
-| **G5 Editor on SDL / Android** | the native painter for the kit's subset, file dialogs, share | L | the SDL track | 3.0.0 |
+| **G5 Editor on SDL / Android** ✔ (5.9 "As built (G5, 2.5.0)") | the native painter for the kit's subset (2.4's page painter), file dialogs, share, the view's gestures; the apps' CI runs through the editor. Test: `game_editor_native_test` | L | the SDL track | 3.0.0 → 2.5.0 |
 | **G6 Tile format v3** | owner runs and building ids from the map build; exact masks and building refs | M | original repo | with the next full map build |
 
 **2.2.0** = F1–F3 + S1–S7: a complete loop (tap → edit → file/server → admin lists it → everybody has it) over
@@ -2941,6 +2991,7 @@ everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** 
    without asking again; embedded assets keep their own recorded licences.
 6. **Editor on SDL/Android in the first releases?** Recommended: **no – browser first** (phone browsers included);
    the native builds get it when the native UI painter exists (G5). The "Edit" offer is hidden there until then.
+   (2.5.0: done – the apps paint the page natively since 2.4, the editor with it; G5, 5.9 "As built (G5, 2.5.0)".)
 7. **Tile format v3 (owner runs, building ids) at the next full map build?** Recommended: **yes**; the editor works
    without it, but masks and building references become exact, and the cost in the pipeline is small.
 8. **"Zone 5".** The map knows 30, 20 and 7 (walking pace). Recommended: **let a zone be any of 30/20/10/7/5**, where

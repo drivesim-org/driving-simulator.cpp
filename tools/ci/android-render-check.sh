@@ -121,9 +121,14 @@ done
 echo "android-render-check: before the start:$focus"
 script="tapif:.news .x-close;until:.st-go;shot:menu;tap:.st-go;state:drive;wait:30000;shot:shot;tap:.hud .nav;state:pause;until:.pause-resume;shot:pause"
 script="$script;tap:.pause-small|Settings;until:.settings-tabs;shot:settings;tap:.x-close;until:.pause-resume;tap:.pause-resume;state:drive;wait:4000;shot:back"
+# (2.5, G5: the world editor – a finger on the road ahead offers "Edit"; the road's limit one step up; Done saves the
+#  patch into the device's Downloads.  No picture of the offer: a shot's 6 s pause outlasts the offer)
+script="$script;tapground:12;until:.world-tap button[data-key=editHere];tap:.world-tap button[data-key=editHere];state:edit"
+script="$script;until:.ed-row[data-key=mf] .ed-step|+;shot:editor;tap:.ed-row[data-key=mf] .ed-step|+;until:.ed-count|Changes;wait:4000;shot:editor-changed"
+script="$script;tap:.ed-bar .ed-done;until:.ed-dialog .ed-done;shot:editor-done;tap:.ed-dialog .ed-done;state:drive;wait:4000;shot:after-editor"
 script="$script;tap:.hud .nav;state:pause;until:.pause-quit;tap:.pause-quit;state:menu;until:.st-go;shot:menu-again;tap:.st-go;state:drive"
 # (the extra goes through the shell on the device: quoted for it)
-adb shell "am start -W -n $app/org.libsdl.nativeapp.NativeActivity --es args '--lang=en --script=$script'"
+adb shell "am start -W -n $app/org.libsdl.nativeapp.NativeActivity --es args '--lang=en --editor-save=download --script=$script'"
 
 # Only our app's crashes count – not those of the emulator's other processes (a search box that fell with SIGILL
 # once failed a run): the lines our process wrote itself (its pid, the third column of `-v threadtime`) and the
@@ -203,7 +208,7 @@ if [ -n "$ready" ]; then
     echo "android-render-check: FAILED – the scripted run did not go through"; status=1
   fi
   grep -E " fahrsim *: fahrsim-sdl: script" "$out/logcat.txt" | head -60
-  for p in screen back; do
+  for p in screen back after-editor; do
     [ -f "$out/$p.png" ] || { echo "android-render-check: FAILED – no picture $p.png"; status=1; continue; }
     python3 "$here/check-shot.py" "$out/$p.png" --json "$out/check-$p.json" || status=1
   done
@@ -212,6 +217,16 @@ if [ -n "$ready" ]; then
     [ -f "$out/$p.png" ] || { echo "android-render-check: FAILED – no picture $p.png"; status=1; continue; }
     python3 "$here/check-shot.py" "$out/$p.png" --menu --differs "$out/screen.png" --json "$out/check-$p.json" || status=1
   done
+  # (2.5, G5: the editor over the 3D world, Done's question, and the patch in the device's Downloads)
+  for p in editor editor-changed editor-done; do
+    [ -f "$out/$p.png" ] || { echo "android-render-check: FAILED – no picture $p.png"; status=1; continue; }
+    python3 "$here/check-shot.py" "$out/$p.png" --editor --differs "$out/back.png" --json "$out/check-$p.json" || status=1
+  done
+  if grep -E " fahrsim *: fahrsim-sdl: saved .*\.fspatch" "$out/logcat.txt"; then
+    adb shell "ls -l /sdcard/Download/DriveSim/" || true
+  else
+    echo "android-render-check: FAILED – Done saved no patch into Downloads"; status=1
+  fi
 else
   adb exec-out screencap -p > "$out/screen.png" 2>/dev/null
   status=1

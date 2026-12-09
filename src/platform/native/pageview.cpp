@@ -90,6 +90,7 @@ struct Held {
   int target = 0;          // the element it came down on
   int pointerId = 1;
   bool mouse = false;
+  int button = 0;          // (2.5, lane d) the mouse's button: 0 left, 1 middle, 2 right
   double x0 = 0, y0 = 0, x = 0, y = 0;
   int scroller = 0;        // the box it may scroll
   bool scrolling = false;
@@ -397,6 +398,9 @@ void rebuild(int W, int H) {
     if (b.kind == Box::Element && b.node && b.node->h) v.boxOf[b.node->h] = &b;
   });
   std::function<void(const RNode&)> place = [&](const RNode& n) {
+    // (2.5, lane d: the 3D view is not laid out here – its box is the window's, as the host set it; written over with
+    //  nothing, a tap on the world measured against an empty canvas and was dropped: no "Teleport here", no "Edit")
+    if (n.h && n.h == v.viewHandle) return;
     if (n.h && !n.isText()) {
       auto it = v.boxOf.find(n.h);
       if (it == v.boxOf.end()) dom::tree::placed(n.h, 0, 0, 0, 0, 0, 0);
@@ -1110,8 +1114,8 @@ dom::Event pointerEvent(const char* type, const Held& hd, double x, double y) {
   e.pointerId = hd.pointerId;
   e.pointerType = hd.mouse ? "mouse" : "touch";
   e.isPrimary = true;
-  e.button = std::string(type) == "pointermove" ? -1 : 0;
-  e.buttons = std::string(type) == "pointerup" || std::string(type) == "pointercancel" ? 0 : 1;
+  e.button = std::string(type) == "pointermove" ? -1 : hd.button;
+  e.buttons = std::string(type) == "pointerup" || std::string(type) == "pointercancel" ? 0 : hd.button == 2 ? 2 : hd.button == 1 ? 4 : 1;
   return e;
 }
 
@@ -1440,6 +1444,7 @@ bool pointer(const OverlayPointer& p, bool mouse) {
     Held hd;
     hd.target = target;
     hd.mouse = mouse;
+    hd.button = mouse ? p.button : 0;
     hd.pointerId = mouse ? 1 : v.nextPointer++;
     hd.x0 = hd.x = p.x;
     hd.y0 = hd.y = p.y;
@@ -1559,6 +1564,14 @@ bool pointer(const OverlayPointer& p, bool mouse) {
   }
   // the click: where it came down and where it went up, if that is still the page's (and the finger did not wander off)
   if (done.cancelled) return true;
+  // (2.5, lane d: another button of the mouse – no click; the right one asks for the context menu)
+  if (done.button != 0) {
+    if (done.button == 2) {
+      dom::Event c = pointerEvent("contextmenu", done, p.x, p.y);
+      dom::native::dispatch(dom::El::of(done.target), c);
+    }
+    return true;
+  }
   ensure();
   if (v.hits.empty()) paint(v.builtW, v.builtH, 1);
   const int upAt = hitElement(p.x, p.y);
