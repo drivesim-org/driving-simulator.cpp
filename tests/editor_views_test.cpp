@@ -282,7 +282,7 @@ void screen() {
 
   // the bar's camera opens the panel
   const El barBtn = shell->bar.querySelector(".ed-c26-views-btn");
-  CHECK(barBtn && barBtn.title() == "Views" && barBtn.querySelector("[data-icon=camera]"), "the bar has the camera button (%s)", barBtn ? barBtn.title().c_str() : "none");
+  CHECK(barBtn && barBtn.getAttribute("aria-label") == "Views" && barBtn.querySelector("[data-icon=camera]"), "the bar has the camera button (%s)", barBtn ? barBtn.getAttribute("aria-label").c_str() : "none");
   if (barBtn) barBtn.click();
   CHECK(shell->openedPanel() == "views" && shell->panel.querySelector(".ed-c26-view-save"), "it opens the panel Views");
   CHECK(shell->panel.querySelectorAll(".ed-c26-cams [data-cam]").size() == 4 && shell->panel.querySelector(".ed-c26-cams [data-cam=orbit].on"), "the four cameras, the one in use marked");
