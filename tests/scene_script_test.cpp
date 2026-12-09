@@ -161,7 +161,8 @@ void script() {
     sig.steps.push_back(light);
     tidyScene(sig);
     ed::Scene back;
-    CHECK(sig.steps.size() == 7 && sig.steps.back().k == "signal" && sig.steps.back().t == 3, "the light's step is an action (%zu steps, the last %s)", sig.steps.size(), sig.steps.back().k.c_str());
+    const auto light_ = std::find_if(sig.steps.begin(), sig.steps.end(), [](const SceneStep& st) { return st.k == "signal"; });
+    CHECK(sig.steps.size() == 7 && light_ != sig.steps.end() && light_->t == 3 && !cameraStep(light_->k), "the light's step is an action (%zu steps)", sig.steps.size());
     // (sorted among the actions by time: before the drive at 4.3)
     bool before = false;
     for (size_t i = 0; i + 1 < sig.steps.size(); i++) before = before || (sig.steps[i].k == "signal" && sig.steps[i + 1].k == "drive");
