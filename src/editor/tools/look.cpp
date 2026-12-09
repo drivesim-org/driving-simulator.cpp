@@ -78,6 +78,10 @@ const char* lookBuiltin() {
     "verge": "sparse_grass",
     "grass": "sparse_grass"
   },
+  "models": {
+    "lamp": {"slug": "street_lamp_01", "name": "Street Lamp 01", "authors": "Josh Dean", "metres": 7.3, "bytes": {"1k": 2166163, "2k": 5909238}, "why": "street lamps: a lantern on a post with an arm, drawn at the stock lamp's 7.3 m (its own is 3.9 m) – the arm then reaches 1.3 m as the stock one; the nearest lamps only (30 600 triangles each), the others stay stock"},
+    "bench": {"slug": "painted_wooden_bench", "name": "Painted Wooden Bench", "authors": "Kirill Sannikov", "metres": 0, "bytes": {"1k": 1989639, "2k": 7994757}, "why": "benches: a plain painted wooden bench at its own size (630 triangles)"}
+  },
   "groundNormals": ["asphalt", "sidewalk", "paving", "sett"],
   "buildingNormals": ["plaster", "concrete", "brick", "roofTiles", "roofMetal"],
   "detail": ["kerb", "cycle", "gravel", "dirt", "path", "verge", "grass"],
@@ -173,6 +177,21 @@ bool lookParse(const std::string& json, LookData& out, std::string* why) {
   // --- 2.6.x lane look (look-1) ---
   for (const Json& n : j.at("buildingNormals").array)
     if (n.isString() && d.buildings.count(n.str) && std::find(d.buildingNormals.begin(), d.buildingNormals.end(), n.str) == d.buildingNormals.end()) d.buildingNormals.push_back(n.str);
+  // --- lane look: end ---
+  // --- 2.6.x lane look (look-2): the street furniture's models ---
+  for (const auto& [use, m] : j.at("models").object) {
+    if (!m.isObject() || !m.at("slug").isString() || !slugOk(m.at("slug").str) || (use != "lamp" && use != "bench")) continue;
+    LookModel x;
+    x.use = use;
+    x.slug = m.at("slug").str;
+    x.name = m.at("name").isString() ? m.at("name").str.substr(0, 80) : polyName(x.slug);
+    x.authors = m.at("authors").isString() ? m.at("authors").str.substr(0, 120) : std::string("Poly Haven");
+    x.metres = m.at("metres").isNumber() ? std::clamp(m.at("metres").number, 0.0, 40.0) : 0;
+    for (const auto& [res, v] : m.at("bytes").object)
+      if (v.isNumber() && v.number > 0) x.bytes[res] = v.number;
+    if (m.at("why").isString()) x.why = m.at("why").str.substr(0, 400);
+    d.models.push_back(std::move(x));
+  }
   // --- lane look: end ---
   for (const Json& n : j.at("detail").array)
     if (n.isString() && d.ground.count(n.str) && std::find(d.detail.begin(), d.detail.end(), n.str) == d.detail.end()) d.detail.push_back(n.str);
@@ -389,6 +408,62 @@ LookSpec lookSpec(bool normals) {
   }
   return spec;
 }
+
+// --- 2.6.x lane look (look-2) ---
+std::string lookModelAsset(const std::string& slug) {
+  const std::string from = "polyhaven:" + slug;
+  for (const patch::AssetMeta& m : patch::Assets::get().mine())
+    if (m.kind == "model" && m.from == from && patch::Assets::get().bytes(m.id)) return m.id;
+  return "";
+}
+
+size_t lookModelsHave() {
+  size_t n = 0;
+  for (const LookModel& m : lookTable().models) n += lookModelAsset(m.slug).empty() ? 0 : 1;
+  return n;
+}
+
+double lookModelsMissingBytes(const std::string& res, bool phone) {
+  double bytes = 0;
+  for (const LookModel& m : lookTable().models)
+    if (lookModelAsset(m.slug).empty()) bytes += bytesAt(m.bytes, phone ? std::string("1k") : res == "4k" ? std::string("2k") : res, 2500000);
+  return bytes;
+}
+
+Task<size_t> lookFetchModels(bool phone) {
+  const LookData table = lookTable();
+  const std::string res = lookRes(phone) == "4k" ? std::string("2k") : lookRes(phone);
+  size_t failed = 0;
+  for (const LookModel& m : table.models) {
+    if (!lookModelAsset(m.slug).empty()) continue;
+    PolyOptions how;
+    how.phone = phone;
+    how.res = phone ? "1k" : res;
+    how.maps = !phone;
+    PolySet set = co_await polyImportSet(m.slug, "models", how);
+    const bool kept = set.main.ok() && !set.main.bytes.empty() && patch::Assets::get().keep(set.main.meta, set.main.bytes, phone).has_value();
+    failed += kept ? 0 : 1;
+  }
+  state().version++;
+  co_return failed;
+}
+
+std::vector<LookFurniture> lookFurniture() {
+  std::vector<LookFurniture> out;
+  if (!lookOn()) return out;
+  for (const LookModel& m : lookTable().models) {
+    const std::string asset = lookModelAsset(m.slug);
+    if (!asset.empty()) out.push_back({m.use, asset, m.metres});
+  }
+  return out;
+}
+
+std::vector<std::string> lookModelCredits() {
+  std::vector<std::string> out;
+  for (const LookModel& m : lookTable().models) out.push_back(m.name + " – " + m.authors + " (Poly Haven, CC0)");
+  return out;
+}
+// --- lane look: end ---
 
 std::vector<std::string> lookCredits() {
   std::vector<std::string> out;

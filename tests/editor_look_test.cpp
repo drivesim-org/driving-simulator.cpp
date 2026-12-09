@@ -216,6 +216,11 @@ void look() {
     CHECK(polyFitRes(sizes(table.texture("dirt")), "2k", true) == "1k" && polyFitRes(nullptr, "4k", false) == "2k", "a phone's longest side (1024) takes 1k; a desktop's (2048) 2k at most");
   }
   CHECK(lookCredits().size() == 13 && lookCredits()[0] == "Clean Asphalt – Dimitrios Savva (Poly Haven, CC0)", "the credits: %s", lookCredits()[0].c_str());
+  // --- 2.6.x look-2: the street furniture's models in the table ---
+  CHECK(table.models.size() == 2 && table.models[0].use == "lamp" && table.models[0].slug == "street_lamp_01" && std::abs(table.models[0].metres - 7.3) < 1e-9 && table.models[1].use == "bench" && table.models[1].metres == 0 &&
+            lookModelCredits().size() == 2 && lookModelCredits()[0] == "Street Lamp 01 – Josh Dean (Poly Haven, CC0)" && lookModelsHave() == 0 && lookFurniture().empty() &&
+            lookModelsMissingBytes("1k") > 4e6 && lookModelsMissingBytes("2k") > 13e6,
+        "look-2: the lamps' and the benches' model, their credits and size; none here, nothing drawn with them (%.1f MB at 2k)", lookModelsMissingBytes("2k") / (1 << 20));
 
   // --- a road with a pavement, made anew ---
   patch::PatchStore store;
