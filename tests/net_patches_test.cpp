@@ -358,7 +358,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
   cardOf(shown, mine.id).querySelector(".pq-store").click();
   CHECK(until([&] { return q(shown, ".pq-said") && q(shown, ".pq-said").textContent().find("Report stored") == 0; }) && idle(shown), "stored, and said: %s", q(shown, ".pq-said") ? q(shown, ".pq-said").textContent().c_str() : "-");
   {
-    const std::optional<ServerReport> r = run(reviewReport(on.client, mine.id));
+    const std::optional<ServerReport> r = run(reviewReport(on.client, mine.id, gameMap));
     CHECK(r && r->map == gameMap && r->text == gameReport, "the server keeps the game's report for the game's build of the map (%s)", r ? r->map.c_str() : "-");
     CHECK(q(shown, "pre.pq-report") && q(shown, "pre.pq-report").textContent() == gameReport, "and the panel shows it");
     CHECK(q(shown, ".pq-said") && q(shown, ".pq-said").textContent().find("2026-11-30") != std::string::npos, "the day of the map is said");

@@ -170,7 +170,8 @@ Task<void> storeReportJob(QueueP st, std::string id) {
   st->reportOf = id;
   st->report.reset();
   st->reportLoaded = false;
-  std::optional<ServerReport> now = co_await reviewReport(st->on->client, id);
+  // (the one for this build of the map – the newest is the same but for two stored in one millisecond)
+  std::optional<ServerReport> now = co_await reviewReport(st->on->client, id, r->map);
   st->report = std::move(now);
   st->reportLoaded = true;
 }
