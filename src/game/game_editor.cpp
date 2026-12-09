@@ -26,6 +26,7 @@
 #include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/parking.h"  // (2.6 lane s)
 #include "patch/assets.h"  // (lane G, B4)
 #include "game/clock.h"
 #include "game/editor_baked.h"
@@ -110,6 +111,19 @@
 namespace fs {
 
 namespace {
+
+// --- 2.6 lane s --- the cars of the roads' parking strips patches changed (editor/tools/parking.h)
+std::unordered_map<const Game*, ed::StripWatch>& stripWatches() {
+  static auto* all = new std::unordered_map<const Game*, ed::StripWatch>();
+  return *all;
+}
+/** The tiles whose parked cars were listed before a road's strip was as it is now: their lists made anew. */
+void editorStripCars(Game& g) {
+  if (!g.app.patches || !g.app.tiles || !g.app.world || !g.app.patches->stripCars) return;
+  if (g.app.patches->netBase.empty() && g.app.patches->netGone.empty() && !stripWatches().count(&g)) return;
+  for (const std::string& key : stripWatches()[&g].stale(*g.app.world, *g.app.patches)) g.app.tiles->retile(key);
+}
+// --- 2.6 lane s: end ---
 
 /** One layer of a tile's picture shown or hidden: its meshes by the names the renderers give them. */
 void tileLayer(LoadedTile& tile, const std::string& id, bool on) {
@@ -306,6 +320,7 @@ void makeEditor(Game& g) {
     };
     host.netChanged = [&g] {
       g.editorNetChanged = true;
+      editorStripCars(g);  // (2.6 lane s)
       // (lane A, R2: the roads that are gone are shut in the planner's network)
       editorCloseGone(g);
       // (the way being followed was made of lanes that may be gone: found anew when the drive goes on)
@@ -352,6 +367,15 @@ void Game::editorOwnPatches(MapLoader& map, patch::PatchSet& set) {
   if (app.patches && app.patches.get() == &set) contentHooks(app.patches);
   // (lane H, N7: the street lamps of the tiles are laid along this world's roads where a world rule says another spacing)
   if (app.patches && app.patches.get() == &set) app.patches->rulesWorld = [this]() -> const World* { return app.world; };
+  // --- 2.6 lane s --- (a road's parking strip laid or changed by a patch: its cars into the tiles' lists)
+  if (app.patches && app.patches.get() == &set) {
+    stripWatches().erase(this);
+    app.patches->stripCars = [this](double cx, double cz, double size, const std::vector<SignPost>& signs, const std::vector<TileObject>& objects, std::vector<ParkedCar>& cars,
+                                    std::vector<int32_t>& carIds) {
+      if (app.world && app.patches) ed::stripCarsIntoTile(*app.world, *app.patches, cx, cz, size, signs, objects, cars, carIds);
+    };
+  }
+  // --- 2.6 lane s: end ---
   if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
   // (lane G, B4: the player's imported assets – known at once, their bytes read from the device's store meanwhile)
   patch::Assets::get().loadDevice().detach();
@@ -901,6 +925,24 @@ void Game::enterEditor(double x, double y, double z) {
       gh.reshape = [this] { return editorAreas->beginReshape(); };
       more->ground = std::make_shared<ed::GroundUi>(std::move(gh));
     }
+    // --- 2.6 lane s: what the search of "More" finds that is no entry of a panel (ui/editor/commands.h) – the things
+    //     the user asked for and did not find: a thing's collision, a door in a house, several things moved together ---
+    shell.commands.push_back(ed::ShellCommand{"ed.s26.cmd.collision", "ed.s26.cmd.collisionHint", "collision collide hitbox box collider obstacle barrier", "collision", [this] {
+                                                if (editor && !editor->layerShown("collision")) editor->showLayer("collision", true);
+                                              }});
+    shell.commands.push_back(ed::ShellCommand{"ed.s26.cmd.door", "ed.s26.cmd.doorHint", "door entrance window balcony house building wall", "edit", nullptr});
+    shell.commands.push_back(ed::ShellCommand{"ed.s26.cmd.several", "ed.s26.cmd.severalHint", "select several multiple many multi group move together", "move", [this] {
+                                                if (editorShell && editorShell->selectBtn) editorShell->selectBtn.click();
+                                              }});
+    shell.commands.push_back(ed::ShellCommand{"ed.layers", "", "layers show hide visible collision", "tickOn", [this] {
+                                                if (editorShell && editorShell->layersBtn) editorShell->layersBtn.click();
+                                              }});
+    shell.commands.push_back(ed::ShellCommand{"ed.s26.cmd.tips", "", "help tips hints cards first use", "check", [this] {
+                                                if (!editorShell) return;
+                                                editorShell->tips.forget();
+                                                editorShell->refresh();
+                                              }});
+    // --- 2.6 lane s: end ---
     shell.more.push_back(ed::ShellMore{"parking", "ed.park.title", [this] { editorShell->openPanel("parking"); }});
     shell.more.push_back(ed::ShellMore{"path", "ed.path.title", [this] { editorShell->openPanel("paths"); }});
     shell.more.push_back(ed::ShellMore{"brush", "ed.ground.title", [this] { editorShell->openPanel("ground"); }});
@@ -1479,6 +1521,7 @@ void Game::editorRoadsCame(const WorldChange& c) {
     makeEditor(*this);
     if (editor) editor->roadsCame(c);
   }
+  editorStripCars(*this);  // (2.6 lane s: the tiles came before their roads – the strips' cars are listed now)
   if (!routeOverlay || !lanes) return;
   const auto patched = [&](int id) { return routeOverlay->has(id) || (app.patches && app.patches->netTouched.count(id) > 0); };
   for (const Edge* e : c.edges)
@@ -1495,6 +1538,8 @@ void Game::editorRoadsCame(const WorldChange& c) {
 void Game::editorVehicle(const VehicleDef& d) {
   int no = NO_ALL;
   const bool bus = d.kind == "bus" || d.kind == "busTrailer" || d.kind == "minibus" || d.kind == "minibusTrailer";
+  // (2.6 lane s: how high it is – what a collision shape with a height must reach into to stop it)
+  if (collider) collider->bodyHeight = d.kind == "pedestrian" ? SceneryCollider::PERSON_HEIGHT : d.heavy ? 3.6 : bus ? 3.1 : 1.6;
   if (d.kind != "pedestrian") no |= NO_MOTOR;
   if (d.heavy && !bus) no |= NO_HGV;
   if (bus) no |= NO_BUS;

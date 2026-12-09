@@ -1066,7 +1066,10 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     }
     // (put in after the walls that reach into a lane are cut back: a barrier across a lane is meant to be there)
     std::vector<float> shapeWalls;
-    if (coll) ed::shapePrims(*coll, shapeWalls, discs);
+    // --- 2.6 lane s --- (the shapes have their heights: what does not reach into one goes past – sim/collision.h tallWalls)
+    std::vector<double> tallWalls, tallPosts;
+    if (coll) ed::shapeTall(*coll, tallWalls, tallPosts);
+    // --- 2.6 lane s: end ---
     // --- 2.3, editor B4: a thing drawn with an imported model stands in its model's box (patch/assets.h) ---
     // (2.6, lane t: kept beyond this block – the traffic and the people go round a model as round a patch's box, below)
     patch::TileCollision models;
@@ -1075,7 +1078,7 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
         patch::CollShape box;
         if (!(coll && coll->objects.count(o.ed)) && patch::modelShape(o, box)) models.shapes.push_back(box);
       }
-      if (!models.shapes.empty()) ed::shapePrims(models, shapeWalls, discs);
+      if (!models.shapes.empty()) ed::shapeTall(models, tallWalls, tallPosts);  // (2.6 lane s: with the model's height)
     }
     // --- end B4 ---
     if (roadEvents) {
@@ -1105,7 +1108,7 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     if (clear) {
       std::vector<float> walls = clearWalls(*lanes, rings, ringCounts, segments);
       walls.insert(walls.end(), shapeWalls.begin(), shapeWalls.end());  // (lane F, B3)
-      collider->add({.key = tile.key, .rings = nullptr, .ringCounts = nullptr, .ringSkip = nullptr, .segments = &walls, .discs = discs});
+      collider->add({.key = tile.key, .rings = nullptr, .ringCounts = nullptr, .ringSkip = nullptr, .segments = &walls, .discs = discs, .tallWalls = tallWalls, .tallPosts = tallPosts});
     } else {
       // (lane F, B3)
       if (!shapeWalls.empty()) {
@@ -1113,7 +1116,7 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
         keptWalls.insert(keptWalls.end(), shapeWalls.begin(), shapeWalls.end());
         segments = &keptWalls;
       }
-      collider->add({.key = tile.key, .rings = rings, .ringCounts = ringCounts, .ringSkip = ringSkip, .segments = segments, .discs = discs});
+      collider->add({.key = tile.key, .rings = rings, .ringCounts = ringCounts, .ringSkip = ringSkip, .segments = segments, .discs = discs, .tallWalls = tallWalls, .tallPosts = tallPosts});
     }
   } else {
     props->remove(tile);
