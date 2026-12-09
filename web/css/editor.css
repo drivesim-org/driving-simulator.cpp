@@ -567,4 +567,7 @@
 @media (min-width: 900px) {
   .ed-root:has(> .ed-inspector:not([hidden])) > .ed-tool { right: 356px; }
 }
+/* a row of small choices (Poly Haven's words, Quick look's parts "Carriageway · Verges", "Walls · Wall · Roof"):
+   each small button's own margin-left: auto spread a wrapped row raggedly over the panel ("window … door") */
+.ed-choices > .ed-btn.ed-small, #ui .ed-choices > .ed-btn.ed-small, #ui[dir='rtl'] .ed-choices > .ed-btn.ed-small { margin-left: 0; margin-right: 0; }
 /* --- 2.6 look: end --- */
