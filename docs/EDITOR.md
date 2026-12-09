@@ -1870,7 +1870,26 @@ tests `newroad_test`, `game_newroads_test` – real map).**
   own beside each tile's).
 - **Not built (2.5.0):** tunnels' lights; the terrain's own heights changed under a cutting (it is masked, not
   dug: the ground beside a cutting stays where it was – R5's brushes do that by hand); interchanges as one tool
-  (a slip road is drawn by itself); a bridge's deck dragged in the 3D view (the handles are steppers in the sheet).
+  (a slip road is drawn by itself – built in 2.5.0, below); a bridge's deck dragged in the 3D view (the handles are steppers in the sheet).
+
+**As built (2.5.0, lane z – the interchange: `src/editor/tools/interchange.{h,cpp}`, `Editor::roadLine`'s shared cuts and
+`emitCuts` in `roadnet_edit.cpp`, the button in `src/ui/editor/structure.cpp`; tests `editor_interchange_test`,
+`game_interchange_test` – real map).**  A motorway's carriageway or a road it crosses, tapped within 120 m of the
+crossing, has **"Interchange here (diamond)"** in its sheet (`planInterchange`): the crossing nearest the tap of a
+carriageway (one-way, class motorway) with a road (primary … unclassified), and the other carriageway's crossing of
+the same road beside it (opposite way, within 90 m).  On each side a line is drawn as a slip road (`slipRoadRecord`,
+`roadLine` "join"): from the carriageway 260 m before the crossing (320, 400 where that lies on a bridge or beyond its
+end), a curve out to the road crossed 45 m beside the carriageway (60 … 150 m where the road is a bridge there), and on
+from that point back onto the carriageway as far after the crossing – cut at both ends (the applier's roles: a diverge
+and a merge where who comes on the slip road gives way) and in the middle, where the two slip roads meet the road
+crossed at a junction of four roads (its control the applier's: who comes off the slip roads gives way).  Both sides
+cut the road crossed: the lines of one step collect their cuts (`SharedCut`) and `emitCuts` makes them in order along
+each road before the new roads – two lines drawn one by one would each cut the same road as it was.  One step, the
+signs of the junctions in it (`signNewRoads`: 330.1 at the start of each on-ramp, the give-way signs).  Refused, said
+in the sheet: "No room for an interchange here" (the carriageways or the road crossed not on the ground where the slip
+roads would meet them), "No motorway crosses a road here".  *Not built:* other shapes (a half or full cloverleaf, a
+trumpet), traffic lights at the slip roads' junctions (the junction view's "Traffic lights" does it), lanes added on
+the road crossed for turning.
 
 ### 5.6 Signs, signals
 

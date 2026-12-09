@@ -486,6 +486,14 @@ class Editor {
   /** How much room there is under a bridge (over a tunnel's road) where another road crosses – the least; NaN: none crosses. */
   double clearanceOf(const Edge& e) const;
   // --- lane x: end ---
+  /**
+   * 2.5.0 (lane z, editor/tools/interchange.{h,cpp}): an interchange where a motorway crosses a road near (x, z) – a
+   * diamond: on each side a slip road off the carriageway before the crossing to the road crossed, and one from there
+   * back onto it after the crossing (`planInterchange`).  One step, with the signs of its junctions.  False (`why`):
+   * 'crossing' – no motorway crossing a road there; 'room' – no room for the slip roads (the carriageways or the road
+   * crossed do not reach far enough, or only on bridges).
+   */
+  bool makeInterchange(double x, double z, std::string* why = nullptr);
   // --- 2.4 (lane e): the leftovers of R2 / R3 / R4 (editor/tools/along_edit.cpp, roadline_edit.cpp, junction_edit.cpp) ---
   /** Along the selected road: zigzags or a driveway (`kind`) of `index` made `len` metres long.  One step. */
   bool resizeRoadFeature(const std::string& kind, int index, double len);
@@ -579,7 +587,15 @@ class Editor {
   void footwayStep(const Json& members, const patch::Ref& replaces);
   // --- 2.4, lane x (N1, N2) ---
   /** a new road's operations along a line (x, z, …) into a step; `made`: the refs of the roads it makes */
-  bool roadLine(Step& step, std::vector<double> xz, const Json& record, const std::string& mode, std::string* why, std::vector<patch::Ref>* made);
+  /** (2.5.0, lane z) a cut of a road several lines of one step make: made by `emitCuts` once they all have theirs */
+  struct SharedCut {
+    int edge = -1;
+    double s = 0;
+    std::string id;
+  };
+  bool roadLine(Step& step, std::vector<double> xz, const Json& record, const std::string& mode, std::string* why, std::vector<patch::Ref>* made, std::vector<SharedCut>* shared = nullptr);
+  /** (2.5.0, lane z) the cuts the lines of a step collected, as `split` operations put in at `at` – each road's in the order along it */
+  void emitCuts(Step& step, size_t at, std::vector<SharedCut> cuts);
   /** the signs of the junctions of the roads a step made, once they are in the world – into that step */
   Task<void> signNewRoads(size_t step, std::vector<patch::Ref> made);
   int signsPending_ = 0;
