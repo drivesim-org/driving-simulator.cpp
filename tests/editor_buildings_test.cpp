@@ -652,9 +652,11 @@ void lane26x() {
     CHECK(fitWalls(ed, false) && ed.session.cursor == steps + 1, "fitted: one step");
     s = buildingNow(ed);
     CHECK(s && wallMisfits(*s).empty() && s->fw.count(lw) && s->fw.at(lw).one.size() == 1, "the window is on the wall again, kept (%zu misfits)", s ? wallMisfits(*s).size() : 99);
-    ed.undo();
+    // smaller still: 2.5 m – the window (1.2 m) would fit somewhere, but here it is taken away
+    // (its long side is the other one now: the wall shortened again is "across" it)
+    CHECK(resizeBuilding(ed, true, -5.5), "made 5.5 m shorter again");
     s = buildingNow(ed);
-    CHECK(s && !wallMisfits(*s).empty(), "undone: it sticks out again");
+    CHECK(s && !wallMisfits(*s).empty(), "it sticks out again");
     CHECK(fitWalls(ed, true), "what does not fit taken away");
     s = buildingNow(ed);
     CHECK(s && wallMisfits(*s).empty() && (s->fw.count(lw) == 0 || s->fw.at(lw).one.empty()), "the window is gone");

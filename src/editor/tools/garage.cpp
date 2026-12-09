@@ -190,9 +190,7 @@ bool makeGarageReal(Editor& ed) {
   step.label = "ed.e26.step.garageReal";
   step.what = "garage";
   step.ops = {gone, add};
-  patch::Ref made;
-  made.k = "object";
-  made.p = ed.session.id + ":" + add.id;
+  const patch::Ref made = ed.session.madeRef("object", add.id);
   return ed.apply(std::move(step), made);
 }
 // --- 2.6.x lane editor: end ---
