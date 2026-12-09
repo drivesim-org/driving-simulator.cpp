@@ -341,8 +341,8 @@ colliding and baked; the inspector's "Position" box (typed values and − / +, r
 wall, the thing before; copy / paste); "Attach to" a wall, on top of a thing, a roof, back to the ground – things
 fixed to a house follow it; the placing aid (a distance per axis, next free place, red footprints, line up / equal
 gaps); several things by a typed offset, turned and sized round their middle, named groups; "Select several" under
-every placed thing. Left: blanking the wall's own window under an attached model (lane b's facade record), a
-ghost of the model itself while dragging (its mark turns red), snapping to walls' right angles / kerbs / lane edges and welding (EDITOR.md 4.8).
+every placed thing; a dragged model's ghost where it would land, and attaching by dropping it on a wall. Left:
+blanking the wall's own window under an attached model (lane b's facade record), snapping to walls' right angles / kerbs / lane edges and welding (EDITOR.md 4.8).
 ## 2.6.0, lane t: Poly Haven and pictures everywhere (branch `v26-t`)
 
 Requests 5 and 6 of 2026-12-09 (docs/EDITOR.md 5.4 "As built (2.6.0, lane t)", 4.10 "the limits … are the player's").

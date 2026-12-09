@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "editor/editor.h"
+#include "editor/pick.h"
 #include "editor/tools/place3d.h"
 #include "engine/engine.h"
 #include "i18n/index.h"
@@ -44,11 +45,16 @@ struct PlaceHost {
   std::function<void()> placed;
   /** "Select several" was pressed: the bar's panel opens */
   std::function<void()> selectSeveral;
+  /** where the ghost of a thing that is dragged is drawn (the game's scene; null: no ghost) */
+  std::function<Object3D*()> scene;
 };
 
 class PlaceUi {
  public:
   explicit PlaceUi(PlaceHost host);
+  ~PlaceUi();
+  PlaceUi(const PlaceUi&) = delete;
+  PlaceUi& operator=(const PlaceUi&) = delete;
 
   /** what the box's values are relative to */
   PlaceFrame frame = PlaceFrame::Ground;
@@ -71,6 +77,19 @@ class PlaceUi {
   /** The armed tool's bar. */
   void toolBar(const dom::El& into);
   void cancel();
+  /**
+   * The selected thing is dragged (the shell's "Move"): the ray through the finger and the ground under it (null:
+   * none).  Where the ray meets a wall first, the thing would be fixed to it there (as "Attach to" does – with the
+   * placing aid's "fixed to the wall" on); else it would stand where the placing aid puts it.  A model is drawn
+   * there meanwhile – the ghost (`ghost()`).
+   */
+  void dragging(const Vector3& origin, const Vector3& dir, const std::array<double, 3>* at);
+  /** The finger was lifted.  True: the drop was done here – fixed to the wall, or taken off what it was fixed to. */
+  bool dropped(bool cancelled);
+  /** the ghost as it is drawn now (null: none) – its place, turn and size are the thing's where it would land */
+  ObjectPtr ghost() const { return ghost_; }
+  /** … and the object it stands for */
+  const std::optional<TileObject>& ghostObject() const { return ghostAs_; }
 
  private:
   PlaceHost host;
@@ -78,6 +97,13 @@ class PlaceUi {
   std::string shown_;
   std::array<double, 3> shownAt_{0, 0, 0};
   std::optional<std::array<double, 3>> previous_;
+  /** the ghost: the model drawn where the dragged thing would land; the wall it would be fixed to (none: the ground) and the place on the ground */
+  ObjectPtr ghost_;
+  std::string ghostOf_;
+  std::optional<TileObject> ghostAs_;
+  std::optional<WallHit> ghostWall_;
+  std::optional<std::array<double, 2>> ghostAt_;
+  void endGhost();
   std::string t(const std::string& key, const TrParams& params = {}) const { return host.t ? host.t(key, params) : key; }
   void again() const {
     if (host.redraw) host.redraw();

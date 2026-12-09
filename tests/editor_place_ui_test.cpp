@@ -92,6 +92,8 @@ void screens() {
   ph.placingSize = [] { return 1.0; };
   ph.placed = [&] { placing.clear(); };
   ph.selectSeveral = [&] { several++; };
+  const std::shared_ptr<Group> scene = make<Group>();
+  ph.scene = [&]() -> Object3D* { return scene.get(); };
   PlaceUi ui(ph);
   const auto box = [&] {
     El into = dom::el("div");
@@ -217,6 +219,43 @@ void screens() {
   // --- select several ---
   CHECK(press(box(), "act", "several") && ed.adding && several == 1, "Select several: taps add to the selection");
   ed.adding = false;
+
+  // --- dragged: the ghost of the model where it would land; dropped on a wall it is fixed to it ---
+  {
+    CHECK(placeModel(ed, WINDOW, 245, 130), "another window, on the ground");
+    const std::array<double, 3> ground{245, 50, 135};
+    ui.dragging(Vector3(245, 80, 135), DOWN, &ground);
+    CHECK(ui.ghost() && scene->children.size() == 1 && near(ui.ghost()->position.x, 245) && near(ui.ghost()->position.z, 135) && near(ui.ghost()->position.y, 50), "the ghost under the finger, on the ground");
+    CHECK(near(selectedObject(ed).z, 130), "the thing itself stays until it is dropped");
+    // the finger over the house's wall: the ghost on the wall, at the upper storey's sill, turned to it
+    ui.dragging(Vector3(245, 54.5, 140), Vector3(0, 0, 1), &ground);
+    CHECK(ui.ghost() && scene->children.size() == 1 && near(ui.ghost()->position.z, 149.95) && near(ui.ghost()->position.y, 53.8) && ui.ghostObject() && ui.ghostObject()->on, "over a wall: the ghost on the wall (%.2f, %.2f)",
+          ui.ghost() ? ui.ghost()->position.z : 0, ui.ghost() ? ui.ghost()->position.y : 0);
+    {
+      Vector3 front(0, 0, 1);
+      if (ui.ghost()) front.applyQuaternion(ui.ghost()->quaternion);
+      CHECK(near(front.z, -1, 1e-3), "looking out of it");
+    }
+    const size_t cursor = ed.session.cursor;
+    CHECK(ui.dropped(false) && !ui.ghost() && scene->children.empty() && ed.session.cursor == cursor + 1, "dropped: the ghost gone, one step");
+    o = selectedObject(ed);
+    CHECK(o.on && o.on->k == "wall" && near(o.z, 149.95) && near(o.dy.value_or(0), 3.8) && ui.frame == PlaceFrame::Wall, "fixed to the wall where the ghost was");
+    // a drag broken off changes nothing
+    ui.dragging(Vector3(245, 80, 135), DOWN, &ground);
+    CHECK(ui.ghost() && !ui.ghostObject()->on && !ui.dropped(true) && !ui.ghost() && selectedObject(ed).on.has_value(), "broken off: still on the wall");
+    // dragged off the wall onto the ground: it stands free there
+    ui.dragging(Vector3(245, 80, 135), DOWN, &ground);
+    CHECK(ui.dropped(false) && !selectedObject(ed).on && !selectedObject(ed).dy && near(selectedObject(ed).x, 245) && near(selectedObject(ed).z, 135), "dropped on the ground: free of the wall");
+    // with "fixed to the wall" off the wall does not take it
+    AssistSettings s = assistOf(ed);
+    s.stick = false;
+    setAssist(ed, s);
+    ui.dragging(Vector3(245, 54.5, 140), Vector3(0, 0, 1), &ground);
+    CHECK(ui.ghostObject() && !ui.ghostObject()->on && !ui.dropped(false), "switched off: the drop is the shell's own");
+    s.stick = true;
+    setAssist(ed, s);
+    CHECK(ed.remove(), "that window away again");
+  }
 
   // --- several together ---
   {

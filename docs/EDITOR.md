@@ -2830,16 +2830,20 @@ steps that are plain models, assisted placing with a distance per axis, several 
   (`snapOnWall`). "On top of" another thing or a roof; "Back to the ground". The library's "Put down" with a tap on
   a wall does it at once – library card, tap: the model is on the wall (`placeOnWall`, one step; a switch of the
   placing aid). The things fixed to a building or thing go with it when it is moved, turned, resized, made higher –
-  in the same step (`followOps` through `Editor::followers`). *Not built:* the wall's own (shader-drawn or
+  in the same step (`followOps` through `Editor::followers`). Dragged ("Move"), a model is drawn where it would land
+  – its ghost (`PlaceUi::dragging`, `ShellHost::moveDrag` / `moveDrop`): on the ground where the placing aid would
+  put it, and, with the finger over a wall, on that wall as "Attach to" would fix it; dropped there it is fixed to
+  it, dropped on the ground it stands free. *Not built:* the wall's own (shader-drawn or
   geometry) window under an attached window model is not blanked – it needs a member of lane b's facade record; a
-  roof's pitch (a thing on a roof stands at the eaves' height); attaching by dragging (it is: tool, tap).
+  roof's pitch (a thing on a roof stands at the eaves' height); a ghost for a model that is being put down from the
+  library before the tap (a phone has no pointer to follow), and for the game's own small things.
 - **Assisted placing** (`editor/tools/assist.h`, `ui/editor/assist.h` – "Placing aid" in More, beside Snapping): an
   object that is put down or moved goes to the nearest place where its box keeps the distance set along X, Y and Z
   (half a metre along X and Z as it comes) from the boxes of the other things and from buildings' outlines; "free"
   switches it off; what a thing stands too near to is said under its inspector and drawn red, with "Next free
   place". While a thing is dragged its mark is red where it may not stand (`ShellHost::moveBlocked`). Several things:
-  onto one line, with equal gaps, onto one x / z, to one height. *Not built:* a ghost of the model itself under the
-  finger (the mark turns red; the red footprints show once the thing is put); the collision
+  onto one line, with equal gaps, onto one x / z, to one height. *Not built:* the ghost itself is not tinted red
+  (its mark is; the red footprints show once the thing is put); the collision
   shapes of patches and the tile's own walls are not asked, only boxes and building outlines; signs, trees and
   parked cars are put where they are put.
 - **Several together** (`editor/tools/group.h`; selecting several is S3's "Select several" in the bar – now also a
@@ -2971,7 +2975,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-460 rows, 34 open.
+461 rows, 34 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3435,6 +3439,7 @@ stay when 2.6.0 is released.
 | assets.cpp | act=pickThis, act=surface (a picture's card) | as surface.cpp's rows (the picture goes to who asked / to the surface tool) | ui/surface.cpp put, tools/surface.cpp setSurface | as surface.cpp's rows | as surface.cpp's rows | – |
 | assets.cpp | act=look (the Poly Haven look), act=look-fetch | device (the switch; the look's textures kept in the asset library) | tools/look.cpp lookPictures -&gt; game_editor.cpp:Game::editorFrame -&gt; render/tiles_patch.cpp setSurfaces (a material's triangles out of the ground's mesh, drawn with its texture; a material whose texture is not here: the stock one) | same (the switch and the library are the device's; editorFrame runs in the drive) | n/a (the look is the device's, never the map's) | – |
 | surface.cpp | Quick look (More): act=dress-part, dress-use, dress-get, dress-all, dress-undo, dress-off | as the Surface rows: area rule.tex (a road, a junction, an area) / set building.wt, rt / set object.a / a tree: del tree + add object {k:model,a} | tools/surface.cpp setSurface ; tools/asset_place.cpp setBuildingPicture, setModel, placeModel -&gt; their rows | as their rows | as their rows | – |
+| position.cpp | a model dragged (Move): the ghost where it would land; dropped on a wall | set object {x,z,y,dy,yaw,on} (on the ground: the shell's move; off a wall: on = null) | ui/editor/position.cpp:PlaceUi::dragging / dropped (ShellHost::moveDrag, moveDrop) -&gt; editor/tools/attach.cpp:attachToWallSnapped | apply.cpp:PatchSet::applyLists | bake.cpp:bakedTile | – |
 <!-- audit:end -->
 
 ---------------------------------------------------------------------------------------------------------------------

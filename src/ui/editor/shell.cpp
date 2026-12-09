@@ -800,6 +800,9 @@ void Shell::pointerMove(dom::Event& e) {
         const Vector3& dir = ray.ray.direction;
         const std::optional<GroundPoint> g = rayGround(o.x, o.y, o.z, dir.x, dir.y, dir.z, host.heightAt, 2500);
         if (g) moveAt = snapped({g->x, g->y, g->z});
+        // --- 2.6 lane p: the ghost of the thing follows (ShellHost::moveDrag) ---
+        if (host.moveDrag && host.editor->others.empty()) host.moveDrag(o, dir, moveAt ? &*moveAt : nullptr);
+        // --- 2.6 lane p: end ---
       }
     } else if (dragged && things->draws() && !d.mouseOther) {
       // (lane B: the finger draws a box, a lasso, a wood's outline)
@@ -843,6 +846,14 @@ void Shell::pointerUp(dom::Event& e, bool cancelled) {
     if (host.placeDrag) host.placeDrag(cancelled ? 3 : 2, toolAt[0], toolAt[1], toolAt[2]);
     return;
   }
+  // --- 2.6 lane p: the ghost goes; a thing dropped on a wall is fixed to it by whoever drew the ghost (ShellHost::moveDrop) ---
+  if (moving && dragged && downs.empty() && host.moveDrop && host.editor->selected && host.editor->others.empty() && host.moveDrop(cancelled)) {
+    moveAt = std::nullopt;
+    moving = false;
+    refresh();
+    return;
+  }
+  // --- 2.6 lane p: end ---
   if (moveAt) {
     const std::array<double, 3> at = *moveAt;
     moveAt = std::nullopt;

@@ -53,6 +53,13 @@ bool attachToWallSnapped(Editor& ed, const WallHit& at, double depth = 0, const 
  * the wall and fixed to it as `attachToWallSnapped` does – one step of the session; selected afterwards.
  */
 bool placeOnWall(Editor& ed, const std::string& asset, const WallHit& at, double size = 1, double depth = 0, const WallSnap& snap = {});
+/**
+ * Where an object would be if it were fixed to a wall there (`attachToWallSnapped` without the step): the object as
+ * its record would be – for the ghost that is drawn while it is dragged.  None: it cannot be.
+ */
+std::optional<TileObject> previewOnWall(Editor& ed, const Thing& t, const WallHit& at, double depth = 0, const WallSnap& snap = {});
+/** … and if it were put at (x, z), free of what it was fixed to: its record with that place and the ground there. */
+TileObject previewAt(Editor& ed, const Thing& t, double x, double z);
 /** A thing fixed to a wall moved on it: `du` metres along, `dv` up. */
 bool slideOnWall(Editor& ed, double du, double dv);
 /** … its back `depth` metres off the wall (negative: let into it). */

@@ -107,6 +107,13 @@ struct ShellHost {
   std::function<bool(const Vector3& origin, const Vector3& dir)> rayTap;
   /** while the selected thing is dragged: may it not stand at (x, z)?  (true: its mark there is drawn red – the placing aid; null: never) */
   std::function<bool(double x, double z)> moveBlocked;
+  /**
+   * while the selected thing is dragged ("Move"): the ray through the finger and the place on the ground under it
+   * (null: none) – for a ghost of the thing where it would land (a wall the ray meets: on the wall)
+   */
+  std::function<void(const Vector3& origin, const Vector3& dir, const std::array<double, 3>* at)> moveDrag;
+  /** … the finger was lifted (`cancelled`: the drag was broken off).  True: the drop was done by whoever was asked (the thing fixed to the wall) – the shell moves nothing. */
+  std::function<bool(bool cancelled)> moveDrop;
   // --- 2.6 lane p: end ---
   // --- lane D (R6): a button of the bar of somebody else's (the findings), before "More" (null: none) ---
   std::function<dom::El()> barExtra;

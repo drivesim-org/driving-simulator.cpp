@@ -314,6 +314,41 @@ bool attachToWallSnapped(Editor& ed, const WallHit& at, double depth, const Wall
   return attachToWall(ed, snapOnWall(ed.world(), want, m.width, m.height, snap, ed.selected->ref), depth);
 }
 
+namespace {
+
+/** a thing's record with other members of its place, as the object it would be (`y`: the ground at its place then) */
+TileObject withMembers(Editor& ed, const Thing& t, const Json& members) {
+  Json rec = t.record;
+  for (const auto& m : members.object) {
+    if (m.second.isNull()) rec.object.erase(m.first);
+    else rec.set(m.first, m.second);
+  }
+  const double y = ed.standAt(rec.at("x").asNum(), rec.at("z").asNum(), t.y);
+  if (y == y) rec.set("y", Json(round2(y)));
+  Thing as = t;
+  as.record = std::move(rec);
+  return objectOf(as);
+}
+
+}  // namespace
+
+std::optional<TileObject> previewOnWall(Editor& ed, const Thing& t, const WallHit& at, double depth, const WallSnap& snap) {
+  if (t.kind != "object" || at.wall < 0 || at.building.ref.empty()) return std::nullopt;
+  const TileObject o = objectOf(t);
+  const Measures m = measuresOf(o);
+  WallHit want = at;
+  want.v = std::max(0.0, at.v - m.height / 2);
+  return withMembers(ed, t, wallPose(ed, t, o, snapOnWall(ed.world(), want, m.width, m.height, snap, t.ref), depth));
+}
+
+TileObject previewAt(Editor& ed, const Thing& t, double x, double z) {
+  Json v = Json::makeObject();
+  v.set("x", Json(round2(x)));
+  v.set("z", Json(round2(z)));
+  v.set("on", Json());
+  return withMembers(ed, t, v);
+}
+
 bool placeOnWall(Editor& ed, const std::string& asset, const WallHit& at, double size, double depth, const WallSnap& snap) {
   if (at.wall < 0 || at.building.ref.empty()) return false;
   const size_t before = ed.session.cursor;

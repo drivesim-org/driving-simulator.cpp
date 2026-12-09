@@ -10,6 +10,7 @@
 #include "editor/tools/attach.h"
 #include "editor/tools/group.h"
 #include "editor/tools/object.h"
+#include "render/assetmodels.h"
 #include "ui/editor/icons.h"
 
 namespace fs::ed {
@@ -46,6 +47,8 @@ double typedNumber(const std::string& text) {
 }
 
 PlaceUi::PlaceUi(PlaceHost h) : host(std::move(h)) {}
+
+PlaceUi::~PlaceUi() { endGhost(); }
 
 void PlaceUi::cancel() {
   tool.clear();
@@ -445,6 +448,94 @@ bool PlaceUi::rayTapped(const Vector3& origin, const Vector3& dir) {
     frame = PlaceFrame::Wall;
     again();
     return true;
+  }
+  return false;
+}
+
+void PlaceUi::endGhost() {
+  if (ghost_ && ghost_->parent) ghost_->parent->remove(ghost_);
+  ghost_ = nullptr;
+  ghostOf_.clear();
+  ghostAs_.reset();
+  ghostWall_.reset();
+  ghostAt_.reset();
+}
+
+void PlaceUi::dragging(const Vector3& origin, const Vector3& dir, const std::array<double, 3>* at) {
+  if (!host.editor) return;
+  Editor& ed = *host.editor;
+  if (!ed.selected || !ed.others.empty() || ed.selected->kind != "object" || !ed.selected->editable()) {
+    endGhost();
+    return;
+  }
+  const Thing t = *ed.selected;
+  const AssistSettings aid = assistOf(ed);
+  ghostWall_.reset();
+  ghostAt_.reset();
+  ghostAs_.reset();
+  // a wall under the finger: on the wall (a model only – the game's own small things stand on the ground)
+  const bool model = t.record.at("a").isString() || t.record.at("k").asStr() == "model";
+  if (model && aid.stick) {
+    if (std::optional<WallHit> hit = pickWall(origin, dir, ed.world())) {
+      ghostAs_ = previewOnWall(ed, t, *hit);
+      if (ghostAs_) ghostWall_ = std::move(hit);
+    }
+  }
+  if (!ghostAs_ && at) {
+    // on the ground: where the placing aid would put it
+    Json rec = t.record;
+    rec.set("x", Json(std::round((*at)[0] * 100) / 100));
+    rec.set("z", Json(std::round((*at)[2] * 100) / 100));
+    rec.object.erase("on");
+    rec.object.erase("y");
+    if (aid.on) nextFreePlace(ed, t.kind, rec, t.ref, aid);
+    ghostAt_ = std::array<double, 2>{rec.at("x").asNum(), rec.at("z").asNum()};
+    ghostAs_ = previewAt(ed, t, (*ghostAt_)[0], (*ghostAt_)[1]);
+  }
+  if (!ghostAs_ || !model) {
+    if (ghost_ && ghost_->parent) ghost_->parent->remove(ghost_);
+    ghost_ = nullptr;
+    ghostOf_.clear();
+    return;
+  }
+  const TileObject& o = *ghostAs_;
+  const std::string asset = o.a.value_or("");
+  if (!ghost_ || ghostOf_ != asset) {
+    if (ghost_ && ghost_->parent) ghost_->parent->remove(ghost_);
+    ghost_ = AssetModels::get().instance(asset, o.tex ? &*o.tex : nullptr);
+    ghost_->name = "editor:ghost";
+    ghostOf_ = asset;
+    if (Object3D* scene = host.scene ? host.scene() : nullptr) scene->add(ghost_);
+  }
+  const std::array<double, 3> size = objectScale(o);
+  ghost_->position.set(o.x, objectY(o), o.z);
+  ghost_->rotation.set(o.pitch.value_or(0), o.yaw.value_or(0), o.roll.value_or(0), Euler::YXZ);
+  ghost_->scale.set(size[0], size[1], size[2]);
+}
+
+bool PlaceUi::dropped(bool cancelled) {
+  const std::optional<WallHit> wall = ghostWall_;
+  const std::optional<std::array<double, 2>> at = ghostAt_;
+  endGhost();
+  if (cancelled || !host.editor) return false;
+  Editor& ed = *host.editor;
+  if (!ed.selected || ed.selected->kind != "object" || !ed.selected->editable()) return false;
+  if (wall) {
+    if (!attachToWallSnapped(ed, *wall)) {
+      if (host.say) host.say(t("ed.p26.att.noWall"));
+      return false;
+    }
+    frame = PlaceFrame::Wall;
+    return true;
+  }
+  // dragged off what it was fixed to: it stands free where it was dropped (the placing aid asked, as the ghost showed)
+  if (at && ed.selected->record.at("on").isObject()) {
+    Json v = Json::makeObject();
+    v.set("x", Json((*at)[0]));
+    v.set("z", Json((*at)[1]));
+    v.set("on", Json());
+    v.set("dy", Json());
+    return ed.place(v, "ed.step.move");
   }
   return false;
 }
