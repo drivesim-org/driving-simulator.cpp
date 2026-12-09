@@ -558,3 +558,8 @@
 #ui[dir='rtl'] .ed-icon[data-icon='back'] svg { transform: scaleX(-1); }
 #ui[dir='rtl'] .ed-btn.ed-small { margin-left: 0; margin-right: auto; }
 /* --- 2.5 look: end --- */
+/* --- 2.6 look (v26-look, the new screens seen in a browser) --- */
+/* a dialog's box inside the inspector ("Surface", a model's extras): the inspector is a flex column, so the box
+   shrank to its heading (34 px of 346) and its "Choose a picture" could not be reached at all */
+.ed-inspector .ed-box { flex: 0 0 auto; width: auto; max-height: none; overflow: visible; }
+/* --- 2.6 look: end --- */
