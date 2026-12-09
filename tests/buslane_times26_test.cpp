@@ -67,7 +67,7 @@ Lane* laneOf(Town& town, int edge, int dir, int idx) {
   return idx < static_cast<int>(list.size()) ? list[static_cast<size_t>(idx)] : nullptr;
 }
 
-/** eight cars put on the kerb lane west of the middle, driving east: how many of them went into the bus lane east of it */
+/** twelve cars put on the kerb lane west of the middle, driving east: how many of them went into the bus lane east of it */
 int intoBusLane(int bl, std::optional<double> clock) {
   Town town = busTown(bl);
   const int west = town.street(0, 1, 1, 1), east = town.street(1, 1, 2, 1);
@@ -90,7 +90,7 @@ int intoBusLane(int bl, std::optional<double> clock) {
   }
   const PlayerState player{.x = 50, .y = 100, .z = 150, .yaw = 0, .speed = 0, .length = 4.3, .width = 1.8};
   int went = 0;
-  for (int k = 0; k < 8; k++) {
+  for (int k = 0; k < 12; k++) {
     TrafficCar* car = traffic.addCar(*kerb, kerb->len - 20);
     const auto alive = [&] { return std::find(traffic.cars.begin(), traffic.cars.end(), car) != traffic.cars.end(); };
     bool in = false;
@@ -140,15 +140,15 @@ void record() {
 void traffic() {
   const int lanes = BL_FORWARD | BL_BACKWARD;
   const int none = intoBusLane(0, SUNDAY_12);
-  CHECK(none >= 1, "no bus lane: the kerb lane's cars drive on straight in it (%d of 8)", none);
+  CHECK(none >= 1, "no bus lane: the kerb lane's cars drive on straight in it (%d of 12)", none);
   const int peak = intoBusLane(lanes | BL_PEAK, TUESDAY_8);
-  CHECK(peak == 0, "the rush hours, Tuesday at 8: they keep out of the bus lane (%d of 8)", peak);
+  CHECK(peak == 0, "the rush hours, Tuesday at 8: they keep out of the bus lane (%d of 12)", peak);
   const int sunday = intoBusLane(lanes | BL_PEAK, SUNDAY_12);
-  CHECK(sunday >= 1, "Sunday at noon: a lane for everybody (%d of 8)", sunday);
+  CHECK(sunday >= 1, "Sunday at noon: a lane for everybody (%d of 12)", sunday);
   const int always = intoBusLane(lanes, SUNDAY_12);
-  CHECK(always == 0, "a bus lane at all times: out of it on Sunday too (%d of 8)", always);
+  CHECK(always == 0, "a bus lane at all times: out of it on Sunday too (%d of 12)", always);
   const int noClock = intoBusLane(lanes | BL_DAY, std::nullopt);
-  CHECK(noClock == 0, "no clock: a bus lane with times holds (%d of 8)", noClock);
+  CHECK(noClock == 0, "no clock: a bus lane with times holds (%d of 12)", noClock);
 }
 
 std::vector<std::string> drive(int bl, double clock) {

@@ -204,8 +204,9 @@ void tramDays() {
   sheet();
   const std::vector<dom::El> every = into.querySelectorAll(".ed-tr-every .ed-choice");
   CHECK(ui.day == 2 && every.size() >= 4, "Sundays chosen, their timetable shown (%zu)", every.size());
-  // (5, 10, 15, 20, 30, 60 minutes)
-  if (every.size() == 6) every[0].click();
+  // (5, 7, 10, 15, 20, 30, 60 minutes: Sunday's 15 is on)
+  CHECK(every.size() == 7 && every[3].className().find(" on") != std::string::npos, "Sunday's timetable shown: every 15 minutes");
+  if (every.size() == 7) every[0].click();
   r = &re.now();
   const std::vector<patch::Headway>& h3 = r->headways[static_cast<size_t>(line)];
   CHECK(h3.size() == 3 && h3[2].every == 5 && h3[0].every == 15 && h3[1].every == 30, "pressed: Sundays every 5, the others as they were");
