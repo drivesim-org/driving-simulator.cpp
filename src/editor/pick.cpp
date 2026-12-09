@@ -13,6 +13,7 @@
 #include "editor/tools/collision.h"
 #include "editor/tools/road.h"
 #include "patch/assets.h"
+#include "patch/object3d.h"
 #include "render/props.h"
 #include "ui/mapreport.h"
 #include "world/grid.h"
@@ -210,7 +211,26 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
     if (filter.signs)
       for (size_t i = 0; i < h.signs.size(); i++) offer(tile, 0, i, h.signs[i].x, h.signs[i].y, h.signs[i].z, h.signs[i].h + 0.9 * static_cast<double>(std::max<size_t>(1, h.signs[i].s.size())), 0.4);
     if (filter.objects)
-      for (size_t i = 0; i < h.objects.size(); i++) offer(tile, 1, i, h.objects[i].x, h.objects[i].y, h.objects[i].z, patch::hasModel(h.objects[i]) ? patch::modelHeight(h.objects[i]) : propHeight(h.objects[i].k), patch::hasModel(h.objects[i]) ? 0.6 : 0.35);
+      for (size_t i = 0; i < h.objects.size(); i++) {
+        // --- 2.6 lane p: a model is met where its box is – lifted, tipped, sized (patch/object3d.h); a small thing as a post from where it stands ---
+        const TileObject& o = h.objects[i];
+        if (patch::hasModel(o)) {
+          patch::ObjectBox box = patch::objectBox(o);
+          // (a finger is not a needle: a thin model – a window flat on a wall – is met a hand's width round it)
+          const double far = std::hypot(box.c[0] - origin.x, box.c[1] - origin.y, box.c[2] - origin.z);
+          for (double& half : box.h) half = std::max(half, 0.12) + far * 0.006;
+          const double t = patch::rayBox({origin.x, origin.y, origin.z}, {dir.x, dir.y, dir.z}, box);
+          if (t >= 0 && t <= wall + 1.5 && t < bestScore) {
+            bestScore = t;
+            bestTile = &tile;
+            bestKind = 1;
+            bestAt = i;
+          }
+          continue;
+        }
+        offer(tile, 1, i, o.x, objectY(o), o.z, propHeight(o.k) * objectScale(o)[1], 0.35);
+        // --- 2.6 lane p: end ---
+      }
     if (filter.cars) {
       // (lane B: a car is met like a thick, low post)
       const std::vector<ParkedCar>& cars = tile.data.parkedCars();

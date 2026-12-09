@@ -205,7 +205,11 @@ struct ObjectAnchor {
   Json b;
   /** the wall: its first corner's place in the building's outline */
   int w = -1;
-  /** on a wall: metres along it from that corner to the object's middle, and up from the wall's foot to its origin; d: how far its back stands off the wall (m; negative: let into it) */
+  /**
+   * on a wall: metres along it from that corner to the object's middle, and up from the wall's foot to the object's
+   * lowest point; d: how far its back stands off the wall (m; negative: let into it).  On a roof / on top of a thing:
+   * u, v are its place (x, z) from the middle of the building's outline / of the thing's box.
+   */
   double u = 0;
   double v = 0;
   double d = 0;
