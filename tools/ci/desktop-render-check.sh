@@ -30,9 +30,8 @@ script="$script;tap:.pause-small|Settings;until:.settings-tabs;shot:settings;tap
 # (2.5, G5: the world editor – a finger on the road ahead offers "Edit"; the road's limit one step up; Done saves the
 #  patch – into $out/saved, FS_SAVE_DIR: no dialog on the runner)
 script="$script;tapground:12;until:.world-tap button[data-key=editHere];shot:offer;tap:.world-tap button[data-key=editHere];state:edit"
-script="$script;until:.ed-row[data-key=mf] .ed-step|+;shot:editor;tap:.ed-row[data-key=mf] .ed-step|+;wait:8000;shot:editor-changed"
-# (the bar is drawn anew when the road has been made again: a finger on Done just then is lost – a second one if needed)
-script="$script;tap:.ed-bar .ed-done;wait:3000;tapif:.ed-bar .ed-done:not(:disabled);until:.ed-dialog .ed-done;shot:editor-done;tap:.ed-dialog .ed-done;state:drive;wait:4000;shot:after-editor"
+script="$script;until:.ed-row[data-key=mf] .ed-step|+;shot:editor;tap:.ed-row[data-key=mf] .ed-step|+;until:.ed-count|Changes;wait:4000;shot:editor-changed"
+script="$script;tap:.ed-bar .ed-done;until:.ed-dialog .ed-done;shot:editor-done;tap:.ed-dialog .ed-done;state:drive;wait:4000;shot:after-editor"
 script="$script;tap:.hud .nav;state:pause;until:.pause-quit;tap:.pause-quit;state:menu;until:.st-go;shot:menu-again"
 # (twenty minutes at most: software rendering is slow, the map comes over the network)
 rm -rf "$out/saved"

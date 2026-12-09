@@ -297,12 +297,10 @@ class UiScript {
         x_ = x;
         y_ = y;
         std::printf("fahrsim-sdl: script: tap %s at %.0f, %.0f\n", sel.c_str(), x, y);
+        // (2.5: down and up at once – on a slow machine a picture between them can take seconds, and a screen drawn
+        //  anew meanwhile (the world editor's after each change) takes the element away from under the finger)
         sdl::touch("down", x, y);
-        phase_ = 1;
-        return -1;
-      }
-      if (phase_ == 1) {
-        sdl::touch("up", x_, y_);
+        sdl::touch("up", x, y);
         phase_ = 2;
         return -1;
       }
