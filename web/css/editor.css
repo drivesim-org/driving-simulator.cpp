@@ -587,4 +587,6 @@
   .ed-t26-dress .ed-t26-pick img { width: 48px; height: 48px; }
   .ed-t26-dress .ed-t26-pick span { max-width: 52px; }
 }
+/* Quick look's first words ("Tippe auf ein Haus, eine Straße, einen Baum oder ein Ding.") were cut to one line */
+.ed-t26-dress-what { white-space: normal; overflow-wrap: anywhere; }
 /* --- 2.6 look: end --- */
