@@ -2352,11 +2352,22 @@ tests `newroad_test`, `game_newroads_test` – real map).**
   own beside each tile's).
 - **Not built (2.5.0):** tunnels' lights (built in 2.5.0: below, "a tunnel's lamps"); the terrain's own heights changed under a cutting (it is masked, not
   dug: the ground beside a cutting stays where it was – R5's brushes do that by hand); interchanges as one tool
-  (a slip road is drawn by itself – built in 2.5.0, below); a bridge's deck dragged in the 3D view (the handles are steppers in the sheet).  *Not built in 2.6.x either (roads
-  lane), and why:* the editor's drags reach a tool as places on the ground (`ShellHost::placeDrag` – the ground under
+  (a slip road is drawn by itself – built in 2.5.0, below); ~~a bridge's deck dragged in the 3D view (the handles are steppers in the sheet)~~ – built in 2.6.x (maps lane), below.  *Not built in 2.6.x by the roads
+  lane, and why:* the editor's drags reach a tool as places on the ground (`ShellHost::placeDrag` – the ground under
   the finger); a deck's height is not a place on the ground, it needs the finger's way up or down the screen (or a
-  vertical plane through the deck to cast it on), which the shell does not pass – `src/ui/editor/shell.cpp` is the
-  editor lane's file in this round.  The deck stays on the sheet's − / + (0.5 m a step, `Editor::liftStructure`).
+  vertical plane through the deck to cast it on), which the shell did not pass.
+
+**As built (2.6.x, maps) – a bridge's deck dragged in the 3D view** (`src/editor/tools/deckdrag.{h,cpp}`; the shell's
+`ShellHost::rayDrag` in a marked block of `src/ui/editor/shell.{h,cpp}`; wired in `game_editor.cpp`; test
+`editor_deckdrag_test`).  The shell now hands a tool a drag by **the ray through the finger** (`rayDrag`, asked once when
+a drag begins, before `placeDrag`; then on, lifted, broken off – a second finger breaks it off).  With a bridge or a
+tunnel selected, a drag that begins within 4 m of its road's middle line (the ray's nearest approach) takes the deck; the
+finger's ray then meets the upright plane through the place taken, facing the camera, and how far above or below that
+place it meets it is the lift, in the sheet's steps of 0.5 m (at most 30 m).  While the finger moves the shell says the
+lift ("Up or down by +1.5 m"); lifted, `Editor::liftStructure` lifts the deck by it – one step, the junctions at its ends
+and the ramps beyond with it, undone by one undo; broken off, nothing.  A drag elsewhere moves the view as ever.  The
+sheet says it under the deck's stepper ("Or take the deck in the picture and pull it up or down"; for a tunnel "the
+road").  Texts `ed.mp.*` in 28 languages; audit row "ed-structure-deckdrag".
 
 **As built (2.5.0, lane z – the interchange: `src/editor/tools/interchange.{h,cpp}`, `Editor::roadLine`'s shared cuts and
 `emitCuts` in `roadnet_edit.cpp`, the button in `src/ui/editor/structure.cpp`; tests `editor_interchange_test`,
@@ -4399,7 +4410,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **G3 Segmenter / combiner** ✔ as built (2.5.0) – 5.8 "Maps' segmenter / combiner" as built (G3, 2.5.0), docs/MAPCUT.md | the overlap page, plans, `maptool segment/combine` | L | T1 | 3.0.0 → 2.5.0 |
 | **G4 Server workflow** ✔ (as built (2.5.0): 3.7 "As built (G4)") | review queue in the game's admin panel (look on the map, report, download, accept/reject with a note, part of the map, delete, merge the chosen into one file), the player's game reading the state and the note, the applied list naming the account, credits in "About"; `net/patchreview`, `ui/patchqueue`, tests `net_patches_test` (CI "Real server (patches)"), `game_review_test` (CI "Real map") | M | S5 | 2.5.0 |
 | **G5 Editor on SDL / Android** ✔ (5.9 "As built (G5, 2.5.0)") | the native painter for the kit's subset (2.4's page painter), file dialogs, share, the view's gestures; the apps' CI runs through the editor. Test: `game_editor_native_test` | L | the SDL track | 3.0.0 → 2.5.0 |
-| **G6 Tile format v3** | owner runs and building ids from the map build; exact masks and building refs | M | original repo | with the next full map build – not landed in 2.6.0: the plan is below ("G6 – tile format v3") |
+| **G6 Tile format v3** (steps 1–3 of the plan as built, 2.6.x maps) | owner runs and building ids from the map build; exact masks and building refs | M | original repo | the record, its reader and the generators' owners in 2.6.x (no tile is written with them yet); the bake writing them, the exact masks and the map build: below ("G6 – tile format v3") |
 
 **2.2.0** = F1–F3 + S1–S7: a complete loop (tap → edit → file/server → admin lists it → everybody has it) over
 everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** = buildings and assets.
@@ -4440,6 +4451,33 @@ be compiled or run outside CI. What is needed, in the order it can be built and 
 
 Proof on this machine is possible for 2, 3, 5 and for 4 on baked tiles; 1's other half and "every tile of the map
 has runs" need a map build (docs/STATUS.md: not possible here).
+
+**As built (2.6.x, maps) – steps 1–3** (`src/world/tileown.{h,cpp}`, `src/worldgen/meshacc.{h,cpp}`, `RoadMesher::build`;
+test `tile_v3_test`):
+
+- *The record* (1) as above: `<layer>_own` u32 pairs (owner, triangles) for `ground`, `mark`, `struct`; `bldg_own` /
+  `fdet_own` triples (id high, id low, triangles) – an OSM way's id and a patch's house (`1e12 + n`) beyond 32 bits;
+  `roadOwner(e)` = 1 + 2e, `junctionOwner(n)` = 2 + 2n; header `v` 3 (`TILE_V3`).  *Safe for every reader:* 1.7.7's
+  `unpackTile` (ts:src/world/tilefmt.ts) and the port's read a section only when asked for it by name and nobody reads
+  `v`; `tile_v3_test` reads every v2 section of a v3 tile the same as of the v2 tile.
+- *The reader* (3): `ownerRuns(tile, layer)` – empty for v2, and empty where the runs do not add up to the layer's
+  triangles (the layer is then read as v2: a v3 file baked by a tool that does not know the runs cannot mislead);
+  `keptRuns` – the runs of what a mask keeps (a mask keeps the triangles' order); `runsOf` / `perTriangle`.
+- *The generators* (2): `gen::currentOwner()` / `gen::OwnerScope` (one per thread); `MeshAcc::tri` notes the owner of
+  each triangle in `MeshAcc::own` beside `idx`; `RoadMesher::build` opens a scope round each road (its surface,
+  pavements, kerbs, bridges; its markings) and junction, and round each crossing's bars.  What other generators make
+  (street detail, medians, the tiles' walls) is owner 0 – "nobody", which a mask asks by footprint as today.
+- *Kept safe meanwhile:* `bakedTile` drops a layer's `<layer>_own` when it writes the layer anew (until step 5 writes
+  them, stale runs could name triangles that moved).
+
+**Left for the next round (steps 4, 5, 6 – in this order):** `RoadRegen::apply` hands its overlay meshes' owners on
+(a geometry attribute of the overlay, or a list beside it); `bakedTile` writes `<layer>_own` for the layers it writes –
+the tile's own triangles by `keptRuns` over the masked index (`LoadedTile::fullIndex` holds the whole one), those made
+anew by their generators' owners – and sets `v` 3; `LoadedTile` keeps the runs it was read with; `TileManager::mask` /
+`RoadRegen::apply` / `tools/baked.cpp` take a road's or junction's triangles by owner where a layer has runs (owner 0
+still by footprint); `mask_exact_test`, `bake_v3_realmap_test` (CI) as above.  Each needs a CI round of its own; none
+needs a map build.  The pipeline's half (1, `tools/mapgen/meshacc.ts` – `TileData.own`) waits for the next full map
+build.
 
 ### 7.4 Risks
 
