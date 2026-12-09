@@ -19,6 +19,7 @@
 #include "game/movie.h"
 #include "game/replay.h"
 #include "game/scenerun.h"
+#include "platform/canvas.h"
 #include "platform/dom.h"
 #include "platform/plat.h"
 #include "render/wheelfx.h"
@@ -64,6 +65,9 @@ struct Game::C26 {
   const ed::SceneStep* sceneStep = nullptr;
   /** the words over the picture: a plate in front of the camera, drawn into the picture itself (a movie has them) */
   std::shared_ptr<Mesh> titlePlate;
+  /** its one canvas and texture, drawn anew for other words (a texture made anew each time was not always sent to the GPU) */
+  std::unique_ptr<Canvas> titleCanvas;
+  TexturePtr titleTexture;
   std::string titleShown;
   /** the bar while a scene plays or a movie renders (progress, cancel) */
   dom::El sceneBar;

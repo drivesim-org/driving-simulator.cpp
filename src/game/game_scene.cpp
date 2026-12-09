@@ -44,8 +44,7 @@ namespace {
 using dom::el;
 
 /** the plate's picture: the words in white with a dark edge, a second line smaller under them */
-TexturePtr titleTexture(const std::string& title, const std::string& sub) {
-  const Canvas c(1536, 384);
+void drawTitle(const Canvas& c, const std::string& title, const std::string& sub) {
   const Ctx2D x = c.getContext2D();
   x.clearRect(0, 0, 1536, 384);
   x.textAlign("center");
@@ -62,9 +61,6 @@ TexturePtr titleTexture(const std::string& title, const std::string& sub) {
   };
   line(title, "700 112px \"Segoe UI\", \"Helvetica Neue\", Arial, sans-serif", sub.empty() ? 192 : 140, 14);
   line(sub, "500 60px \"Segoe UI\", \"Helvetica Neue\", Arial, sans-serif", 280, 9);
-  const TexturePtr t = canvasTexture(c);
-  t->srgb = true;
-  return t;
 }
 
 /** the line a "ride" step names ("tram:4", towards `to`): what to ride (none: the map has no such line with a timetable) */
@@ -310,8 +306,15 @@ void scenePlate(Game& game) {
   Mesh& plate = *lc.titlePlate;
   if (key != lc.titleShown) {
     lc.titleShown = key;
-    plate.material->map = titleTexture(shot.title, shot.sub);
-    plate.material->needsUpdate();
+    if (!lc.titleCanvas) {
+      lc.titleCanvas = std::make_unique<Canvas>(1536, 384);
+      lc.titleTexture = canvasTexture(*lc.titleCanvas);
+      lc.titleTexture->srgb = true;
+      plate.material->map = lc.titleTexture;
+      plate.material->needsUpdate();
+    }
+    drawTitle(*lc.titleCanvas, shot.title, shot.sub);
+    lc.titleTexture->needsUpdate();
   }
   plate.material->opacity = shot.titleAlpha;
   // in front of the camera, in the lower third, three quarters of the picture wide
