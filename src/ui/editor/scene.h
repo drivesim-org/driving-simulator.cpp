@@ -54,6 +54,8 @@ struct SceneUiHost {
   std::function<std::string()> encoder;
   /** the scene (a scene document as text) played in the world – or rendered as a movie of that size and rate */
   std::function<void(const std::string& doc, bool movie, int width, int height, double fps)> play;
+  /** is there a traffic light within 60 m of a place (a scene's step "next phase" is put there)? */
+  std::function<bool(double x, double z)> signalNear;
 };
 
 class SceneUi {

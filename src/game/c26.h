@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "editor/tools/views.h"
@@ -76,6 +77,8 @@ struct Game::C26 {
   bool sceneFromEditor = false;
   /** a line ridden from its sheet in the editor ("Rails, stops and lines"): back into the editor, at that line, when the ride is over */
   bool rideFromEditor = false;
+  /** a scene's "next phase" of a light: the controllers still to be put forward (an amber or a phase just begun waits), and how many pictures each was tried */
+  std::vector<std::pair<int, int>> signalAsks;
   std::array<double, 2> rideEditorAt{0, 0};
   /** startPreset has the autopilot drive (a scene's "drive") */
   bool presetByItself = false;

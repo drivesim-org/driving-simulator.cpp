@@ -14,6 +14,7 @@
 #include "editor/tools/busline.h"
 #include "editor/tools/rail.h"
 #include "editor/tools/scene.h"
+#include "editor/tools/signal.h"
 #include "editor/tools/views.h"
 #include "game/c26.h"
 #include "game/clock.h"
@@ -152,6 +153,7 @@ void Game::editorLaneC(ed::ShellHost& shell) {
       return out;
     };
     sh.encoder = [] { return plat::movie::encoder(); };
+    sh.signalNear = [this](double x, double z) { return app.world && ed::signalNear(*app.world, x, z, 60) >= 0; };
     sh.play = [this](const std::string& doc, bool movie, int width, int height, double fps) {
       // out of the editor (the world must run), then the scene – and back into the editor when it is over
       leaveEditor("");

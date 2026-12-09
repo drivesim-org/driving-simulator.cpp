@@ -277,6 +277,7 @@ std::string SceneUi::stepLabel(const SceneStep& st) const {
   }
   if (st.k == "replay") return t("ed.c26.step.replay");
   if (st.k == "title") return t("ed.c26.step.title", {{"text", st.text}});
+  if (st.k == "signal") return t("ed.c26.step.signal");
   if (st.k == "drive") {
     if (st.mode == "route") {
       std::string name = st.ref;
@@ -653,6 +654,19 @@ void SceneUi::addPart(const dom::El& into, const Scene& s) {
     pick("ed-c26-add-replay", "repeat", t("ed.c26.step.replay"), [this, step] { addStep(step("replay")); });
     pick("ed-c26-add-title", "roadText", t("ed.c26.add.titleStep"), [this] { adding = "title"; });
     pick("ed-c26-add-drive", "play", t("ed.c26.add.drive"), [this] { adding = "drive"; });
+    // (the traffic light where the camera looks goes on to its next phase – at a time of its own)
+    pick("ed-c26-add-signal", "signal", t("ed.c26.add.signal"), [this, step] {
+      EditCamera* cam = host.camera ? host.camera() : nullptr;
+      if (!cam) return;
+      if (host.signalNear && !host.signalNear(cam->x, cam->z)) {
+        if (host.say) host.say(t("ed.c26.add.noSignal"));
+        return;
+      }
+      SceneStep st = step("signal");
+      st.x = cam->x;
+      st.z = cam->z;
+      addStep(std::move(st));
+    });
     return;
   }
   pick("ed-c26-add-cancel", "back", t("ed.cancel"), [this] { adding.clear(); });

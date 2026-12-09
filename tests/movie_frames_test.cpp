@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "editor/tools/scene.h"
+#include "editor/tools/signal.h"
 #include "game/c26.h"
 #include "game/clock.h"
 #include "game/game.h"
@@ -35,9 +36,11 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "platform/pngwrite.h"
+#include "sim/signals.h"
 #include "ui/editor/shell.h"
 #include "ui/editor/views.h"
 #include "ui/transitmap.h"
+#include "world/world.h"
 
 using namespace fs;
 
@@ -329,6 +332,23 @@ int main() {
       title.t = 0;
       title.d = 3;
       scene.steps = {fly, ride, title};
+      // … and the traffic light nearest the vehicle goes on to its next phase after a second
+      int light = -1;
+      double lightD = 2500;
+      if (game.app.world)
+        for (const Node* n : game.app.world->nodes)
+          if (n && n->sc >= 0 && game.app.world->signals[n->sc] && std::hypot(n->x - x, n->z - z) < lightD && game.signals && std::isfinite(game.signals->cycleTime(n->sc))) {
+            lightD = std::hypot(n->x - x, n->z - z);
+            light = n->sc;
+            ed::SceneStep st;
+            st.k = "signal";
+            st.t = 1;
+            st.x = n->x;
+            st.z = n->z;
+            if (scene.steps.size() == 4) scene.steps.back() = st;
+            else scene.steps.push_back(st);
+          }
+      std::printf("the light put forward: controller %d, %.0f m from the vehicle\n", light, lightD);
       ed::tidyScene(scene);
       const std::string out = (tmp / "hd").string();
       MovieJob job;
@@ -338,12 +358,22 @@ int main() {
       int done = 0, sizesWrong = 0, riding = 0, rideFrames = 0, near = 0;
       std::vector<double> clocks;
       std::vector<std::vector<double>> sig;
+      double lightWas = NAN, lightJump = 0, lightCycle = 0;
+      if (light >= 0 && game.app.world)
+        if (const SignalControllerJson* c = game.app.world->signals[light])
+          for (const SignalPhaseJson& p : c->phases) lightCycle += p.d;
       job.progress = [&](int n, int total) {
         const int w = game.app.renderer.bufferWidth(), h = game.app.renderer.bufferHeight();
         if (w != 1920 || h != 1080 || total != 240 || n != done + 1) sizesWrong++;
         done = n;
         const double t = game.c26 && game.c26->scene ? game.c26->scene->t : -1;
         clocks.push_back(t);
+        if (light >= 0 && game.signals) {
+          // (how far the light's programme went in this picture beyond the picture's own time: a phase put forward)
+          const double c = game.signals->cycleTime(light);
+          if (std::isfinite(c) && std::isfinite(lightWas) && lightCycle > 0) lightJump = std::max(lightJump, std::fmod(c - lightWas + 2 * lightCycle, lightCycle) - 1.0 / 24);
+          lightWas = c;
+        }
         if (t >= 5.2) {
           rideFrames++;
           if (game.c26->ride && game.watcher) {
@@ -371,6 +401,10 @@ int main() {
       for (size_t i = 0; i < clocks.size(); i++) worstClock = std::max(worstClock, std::abs(clocks[i] - static_cast<double>(i) / 24));
       CHECK(worstClock < 1e-6, "the HD movie's clock is %.4f s off its fixed step", worstClock);
       std::printf("the ride: in %d of %d pictures of its half, the camera near its vehicle in %d\n", riding, rideFrames, near);
+      if (light >= 0) {
+        std::printf("the light's programme jumped by %.1f s at most in one picture\n", lightJump);
+        CHECK(lightJump > 1.0, "the scene's step \"next phase\" did not put the light forward (%.2f s)", lightJump);
+      } else std::printf("no traffic light within 2.5 km: the step \"next phase\" not checked\n");
       CHECK(rideFrames > 100 && riding * 10 >= rideFrames * 9 && near * 10 >= riding * 8, "the ride in the movie: %d of %d pictures, near its vehicle in %d", riding, rideFrames, near);
       for (const std::vector<double>& g : sig) {
         double low = 255, high = 0;

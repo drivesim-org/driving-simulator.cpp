@@ -151,6 +151,26 @@ void script() {
   Json lacking = sceneDocument(s, {}, paths);
   CHECK(!readSceneDocument(lacking, s2, v2, p2, &why) && why.find("noView") != std::string::npos, "a document without a view it names: %s", why.c_str());
   CHECK(!readSceneDocument(Json::makeObject(), s2, v2, p2, &why), "what is no document");
+  // a traffic light's next phase: an action at a time of its own, at a place
+  {
+    ed::Scene sig = s;
+    SceneStep light = step("signal", 9);
+    light.t = 3.04;
+    light.x = 812.345;
+    light.z = -77.5;
+    sig.steps.push_back(light);
+    tidyScene(sig);
+    ed::Scene back;
+    CHECK(sig.steps.size() == 7 && sig.steps.back().k == "signal" && sig.steps.back().t == 3, "the light's step is an action (%zu steps, the last %s)", sig.steps.size(), sig.steps.back().k.c_str());
+    // (sorted among the actions by time: before the drive at 4.3)
+    bool before = false;
+    for (size_t i = 0; i + 1 < sig.steps.size(); i++) before = before || (sig.steps[i].k == "signal" && sig.steps[i + 1].k == "drive");
+    CHECK(sceneOf(sceneJson(sig), back) && back.steps.size() == 7 && before, "written and read with its place");
+    bool placed = false;
+    for (const SceneStep& st : back.steps) placed = placed || (st.k == "signal" && st.x == 812.35 && st.z == -77.5 && st.t == 3);
+    CHECK(placed, "its place read back");
+    CHECK(sceneDuration(sig) == sceneDuration(s), "an action does not make the scene longer");
+  }
 }
 
 void run() {

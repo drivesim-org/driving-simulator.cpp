@@ -42,7 +42,7 @@ std::string words(const std::string& text, size_t most) {
 }  // namespace
 
 bool cameraStep(const std::string& k) { return k == "view" || k == "path" || k == "car" || k == "ride" || k == "replay"; }
-bool sceneStepKind(const std::string& k) { return cameraStep(k) || k == "title" || k == "drive"; }
+bool sceneStepKind(const std::string& k) { return cameraStep(k) || k == "title" || k == "drive" || k == "signal"; }
 
 void tidyScene(Scene& s) {
   s.width = std::clamp(s.width, 160, 3840);
@@ -129,6 +129,10 @@ Json sceneJson(const Scene& s) {
       e.set("z", Json(round2(st.z)));
     }
     if (st.k == "drive" && st.mode == "tour") e.set("n", Json(st.n));
+    if (st.k == "signal") {
+      e.set("x", Json(round2(st.x)));
+      e.set("z", Json(round2(st.z)));
+    }
     steps.push(std::move(e));
   }
   j.set("steps", std::move(steps));

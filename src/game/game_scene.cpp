@@ -16,8 +16,11 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <utility>
+#include <vector>
 
 #include "editor/tools/scene.h"
+#include "editor/tools/signal.h"
 #include "engine/geometries.h"
 #include "game/c26.h"
 #include "game/clock.h"
@@ -30,6 +33,7 @@
 #include "platform/json.h"
 #include "platform/plat.h"
 #include "render/tiles.h"
+#include "sim/signals.h"
 #include "sim/vehicle/vehicle.h"
 #include "ui/editor/scene.h"
 #include "ui/editor/shell.h"
@@ -110,6 +114,11 @@ void act(Game& game, const ed::SceneStep& st) {
     }
   } else if (st.k == "ride") {
     if (const std::optional<LineRideRequest> r = rideOf(game, st)) game.rideLine(*r);
+  } else if (st.k == "signal") {
+    // the light nearest the place (60 m at most) goes on to the end of the phase that runs (as a tap on its timer)
+    const int controller = game.app.world ? ed::signalNear(*game.app.world, st.x, st.z, 60) : -1;
+    // (an amber, a clearance or a phase that has only just begun cannot be cut short: it is tried again until it can)
+    if (controller >= 0 && game.signals && !game.signals->skip(controller)) lc.signalAsks.emplace_back(controller, 0);
   } else if (st.k == "replay") {
     if (game.state == "drive") game.pause();
     if (game.state == "pause") game.startReplay();
@@ -185,6 +194,7 @@ void Game::stopScene() {
   lc.sceneStep = nullptr;
   lc.scene = nullptr;
   lc.sceneAt = -1;
+  lc.signalAsks.clear();
   if (lc.titlePlate) lc.titlePlate->visible = false;
   lc.titleShown.clear();
   if (lc.sceneBar) lc.sceneBar.remove();
@@ -230,6 +240,8 @@ void Game::laneCStep(double dt) {
     lc.sceneStep = shot.step;
   }
   if (running) {
+    // (the lights asked to go on that could not yet: again, for 20 s of pictures at most)
+    std::erase_if(lc.signalAsks, [this](std::pair<int, int>& a) { return !signals || signals->skip(a.first) || ++a.second > 1200; });
     for (const ed::SceneStep* st : run.due(from, run.t)) act(*this, *st);
     lc.sceneAt = run.t;
   }
