@@ -42,6 +42,12 @@ chunks (4 km squares counted from `GRID_OFFSET`, `src/world/grid.h`), because th
 along their edges. Tiles that lie in no part with an index are left out and named: a map should
 never ask for ground that is not there.
 
+The port's own tool does the same for a map folder, and more (2.5, docs/MAPCUT.md): `tools/dev/maptool segment`
+cuts a piece by any box, a side of a line or a list of tiles (not only whole chunks – the roads are cut where they
+leave the piece and end at an end of the map), `split` cuts a map in two, and `combine` puts maps or pieces together,
+stitching their roads where they meet and deciding who keeps the tiles where regions overlap. The game's editor makes
+its plan on the world map ("More" → "Maps: overlaps and plans").
+
 ## 3. Keep the parts' index up to date: so that new maps are playable here
 
 This port does not download a whole part to open a region, it asks for the bytes of the tiles it
