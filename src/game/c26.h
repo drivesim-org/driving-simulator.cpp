@@ -48,7 +48,7 @@ struct Game::C26 {
   struct Shot {
     bool on = false;
     std::optional<ed::SavedView> view;
-    std::function<void(plat::Bytes png)> done;
+    std::function<void(Bytes png)> done;
     int waited = 0;
   };
   Shot shot;

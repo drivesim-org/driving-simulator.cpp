@@ -62,7 +62,7 @@ void Game::editorLaneC(ed::ShellHost& shell) {
     vh.t = words;
     vh.redraw = redraw;
     vh.camera = [this]() -> ed::EditCamera* { return editorShell ? &editorShell->view : nullptr; };
-    vh.shoot = [this](const ed::SavedView* view, std::function<void(plat::Bytes png)> done) {
+    vh.shoot = [this](const ed::SavedView* view, std::function<void(Bytes png)> done) {
       C26::Shot& s = laneC().shot;
       // (one at a time: a picture asked for while one is being made is not made)
       if (s.on) {
@@ -164,21 +164,21 @@ void Game::afterPicture(double dt) {
     const int least = s.view ? 6 : 2;
     if ((s.waited >= least && app.tiles->settled()) || s.waited > 60 * 30) {
       const int w = app.renderer.bufferWidth(), h = app.renderer.bufferHeight();
-      plat::Bytes png;
+      Bytes png;
       if (w > 0 && h > 0) {
         std::vector<uint8_t> px(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
         app.renderer.readPixels(0, 0, w, h, px.data());
         png = encodePng(px.data(), w, h, true);
       }
       s.on = false;
-      const std::function<void(plat::Bytes)> done = std::move(s.done);
+      const std::function<void(Bytes)> done = std::move(s.done);
       s.done = nullptr;
       if (done) done(std::move(png));
     }
   } else if (lc.shot.on && state != "edit") {
     // (the editor was left meanwhile: no picture)
     lc.shot.on = false;
-    const std::function<void(plat::Bytes)> done = std::move(lc.shot.done);
+    const std::function<void(Bytes)> done = std::move(lc.shot.done);
     lc.shot.done = nullptr;
     if (done) done({});
   }

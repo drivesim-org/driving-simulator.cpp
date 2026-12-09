@@ -242,7 +242,7 @@ bool SceneUi::exportScene() {
   std::string file = viewFileName(named);
   // ("view-<name>.png" → "scene-<name>.fsscene.json")
   file = "scene-" + file.substr(5, file.size() - 9) + ".fsscene.json";
-  if (!plat::saveFile(file, "application/json", plat::Bytes(doc.begin(), doc.end()))) return false;
+  if (!plat::saveFile(file, "application/json", Bytes(doc.begin(), doc.end()))) return false;
   files.push_back(file);
   if (host.say) host.say(t("ed.c26.scene.exported", {{"file", file}}));
   return true;

@@ -68,7 +68,7 @@ std::string ViewsUi::saveNew(const std::string& name) {
   return saveView(*host.editor, std::move(v));
 }
 
-void ViewsUi::took(const std::string& id, const SavedView* v, plat::Bytes png) {
+void ViewsUi::took(const std::string& id, const SavedView* v, Bytes png) {
   if (!png.empty()) {
     SavedView unnamed;
     unnamed.name = t("ed.c26.views.fileNow");
@@ -104,7 +104,7 @@ void ViewsUi::next() {
   }
   if (view && view->hour >= 0 && host.setHour) host.setHour(view->hour);
   const std::shared_ptr<bool> alive = alive_;
-  host.shoot(view ? &*view : nullptr, [this, alive, id, view](plat::Bytes png) {
+  host.shoot(view ? &*view : nullptr, [this, alive, id, view](Bytes png) {
     if (!*alive) return;
     took(id, view ? &*view : nullptr, std::move(png));
     next();
@@ -133,7 +133,7 @@ int ViewsUi::pictureAll() {
   return n;
 }
 
-void ViewsUi::showBlink(const plat::Bytes& png) {
+void ViewsUi::showBlink(const Bytes& png) {
   if (blink_) blink_.remove();
   blink_ = dom::El();
   if (png.empty() || !host.overlay) return;
@@ -160,7 +160,7 @@ void ViewsUi::compare(const std::string& id) {
   else {
     // (from the device: a picture of an earlier visit)
     [](ViewsUi* self, std::shared_ptr<bool> alive, std::string id) -> Task<void> {
-      std::optional<plat::Bytes> png = co_await plat::blobs().get(BLOB_PREFIX + id + ".png");
+      std::optional<Bytes> png = co_await plat::blobs().get(BLOB_PREFIX + id + ".png");
       if (!*alive || self->comparing != id) co_return;
       if (!png || png->empty()) {
         self->comparing.clear();

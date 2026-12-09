@@ -41,7 +41,7 @@ struct ViewsHost {
    * A picture of what the camera shows, without the screen: `view` – go there first and wait until the world round
    * it is there (null: as it stands now).  `done`: the PNG file's bytes (empty: it could not be made).
    */
-  std::function<void(const SavedView* view, std::function<void(plat::Bytes png)> done)> shoot;
+  std::function<void(const SavedView* view, std::function<void(Bytes png)> done)> shoot;
   /** the hour of the day the world shows now (0 … 24), and the world put to an hour */
   std::function<double()> hourNow;
   std::function<void(double hour)> setHour;
@@ -83,7 +83,7 @@ class ViewsUi {
   /** the view whose last picture is laid over the live one ('' none) */
   std::string comparing;
   /** the last picture of a view (its id; "" what was seen): the file's bytes, kept while the game runs */
-  std::unordered_map<std::string, plat::Bytes> last;
+  std::unordered_map<std::string, Bytes> last;
   /** the files handed out so far (their names) */
   std::vector<std::string> files;
 
@@ -96,9 +96,9 @@ class ViewsUi {
   std::string t(const std::string& key, const TrParams& params = {}) const;
   void again();
   void next();
-  void took(const std::string& id, const SavedView* v, plat::Bytes png);
+  void took(const std::string& id, const SavedView* v, Bytes png);
   bool hasLast(const std::string& id) const;
-  void showBlink(const plat::Bytes& png);
+  void showBlink(const Bytes& png);
 };
 
 }  // namespace fs::ed
