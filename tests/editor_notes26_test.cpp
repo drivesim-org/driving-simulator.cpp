@@ -20,6 +20,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,10 +42,11 @@ using dom::El;
 
 namespace {
 
-const patch::Note* noteOf(const std::vector<patch::Note>& all, const std::string& words) {
+/** the note of those words (a copy: the list it is found in is often made for the asking) */
+std::optional<patch::Note> noteOf(const std::vector<patch::Note>& all, const std::string& words) {
   for (const patch::Note& n : all)
-    if (n.text == words) return &n;
-  return nullptr;
+    if (n.text == words) return n;
+  return std::nullopt;
 }
 
 void model() {
@@ -74,9 +76,9 @@ void model() {
   CHECK(!ed.addNote(bad), "no words: no note");
   CHECK(ed.addNote(125, 95, "A plain one"), "a plain note as ever");
   std::vector<patch::Note> all = ed.notes();
-  const patch::Note* fault = noteOf(all, "Kerb too high here");
-  const patch::Note* ask = noteOf(all, "Ask the neighbour about the hedge");
-  const patch::Note* plain = noteOf(all, "A plain one");
+  const std::optional<patch::Note> fault = noteOf(all, "Kerb too high here");
+  const std::optional<patch::Note> ask = noteOf(all, "Ask the neighbour about the hedge");
+  const std::optional<patch::Note> plain = noteOf(all, "A plain one");
   CHECK(all.size() == 3 && fault && fault->cat == "fix" && !fault->own && ask && ask->cat == "ask" && ask->own && plain && plain->cat.empty() && !plain->own && plain->of.isNull(), "read back as they were put");
   // an unknown kind is none
   patch::Note odd = a;
@@ -89,7 +91,7 @@ void model() {
   if (ask) {
     const std::string name = ask->patch + ":" + ask->id;
     CHECK(ed.setNote(name, ask->text, true), "the question dealt with");
-    const patch::Note* now = noteOf(ed.notes(), "Ask the neighbour about the hedge");
+    const std::optional<patch::Note> now = noteOf(ed.notes(), "Ask the neighbour about the hedge");
     CHECK(now && now->done && now->cat == "ask" && now->own && std::abs(now->x - 130) < 0.01, "done: its kind and \"to myself only\" stay");
     if (now) {
       patch::Note next = *now;
@@ -208,7 +210,7 @@ void screen() {
   CHECK(of && of.getAttribute("aria-pressed") == "true" && of.textContent().find("About what is selected") != std::string::npos, "a thing is selected: \"about what is selected\" is offered, on");
   into.querySelector(".ed-note-text").value("Lamp leans");
   into.querySelector(".ed-note-add").click();
-  const patch::Note* lamp = noteOf(ed.notes(), "Lamp leans");
+  const std::optional<patch::Note> lamp = noteOf(ed.notes(), "Lamp leans");
   CHECK(lamp && lamp->of.isObject() && lamp->of.at("k").asStr() == "object" && std::abs(lamp->x - 140) < 0.01 && std::abs(lamp->z - 100) < 0.01, "the note is about the lamp and stands at it");
   ed.select(std::nullopt);
   into = draw();
@@ -225,7 +227,7 @@ void screen() {
   into = draw();
   into.querySelector(".ed-note-text").value("Just here");
   into.querySelector(".ed-note-add").click();
-  const patch::Note* here = noteOf(ed.notes(), "Just here");
+  const std::optional<patch::Note> here = noteOf(ed.notes(), "Just here");
   CHECK(here && here->of.isNull() && std::abs(here->x - 150) < 0.01, "\"about\" off: a note of the place");
   forgetDevice();
 }
