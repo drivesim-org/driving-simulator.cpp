@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <functional>
 #include <string>
 #include <utility>
@@ -12,10 +13,13 @@
 #include "core/js.h"
 #include "editor/editor.h"
 #include "editor/tools/facade.h"
+#include "patch/assets.h"
 #include "platform/plat.h"
 #include "ui/editor/icons.h"
 #include "ui/editor/library.h"
 #include "ui/editor/shell.h"
+#include "world/tilefmt.h"
+#include "worldgen/buildings.h"
 
 namespace fs::ed {
 
@@ -50,6 +54,16 @@ dom::El piece(const char* cls, double u0, double v0, double u1, double v1, doubl
   d.style("bottom", pct(v0 / top * 100));
   d.style("height", pct((v1 - v0) / top * 100));
   return d;
+}
+
+/** (2.6.0) the part of the wall the materials' buttons paint: 'wall' | 'plinth' | 'ground' | 'upper' | 'gable' | 'beyond' (kept while the editor is open) */
+std::string paintPart = "wall";
+
+/** (2.6.0) how a material looks in the drawing: its colour, facing brick with its courses */
+void lookOf(const dom::El& d, const WallMaterial& m) {
+  d.style("background-color", m.wc.empty() ? "#e9e1cf" : m.wc);
+  if (m.st == BS_WALL_BRICK) d.style("background-image", "repeating-linear-gradient(0deg, rgba(255,255,255,0.28) 0 1px, transparent 1px 5px)");
+  if (!m.wt.empty()) d.style("background-image", "repeating-linear-gradient(45deg, rgba(0,0,0,0.22) 0 2px, transparent 2px 7px)");
 }
 
 }  // namespace
@@ -113,13 +127,30 @@ void drawWallView(Shell& shell, const dom::El& box) {
   draw.style("width", "max(" + toFixed(least, 0) + "px, min(100%, " + toFixed(std::max(120.0, 220 * L / top), 0) + "px))");
   draw.style("min-width", toFixed(least, 0) + "px");
   {
-    const dom::El body = piece("ed-wv-wall", 0, 0, L, H, L, top);
-    body.style("background", v.colour);
-    draw.append(body);
+    // (2.6.0: the wall in what it is made of – per storey band, and beyond its line)
+    const WallFacade& fm = v.facade;
+    const bool plinth = !fm.band[BAND_PLINTH].empty();
+    const double ph = plinth ? std::min(fm.plinth, H) : 0, gt = H > 3.2 ? 2.9 : H;
+    const double cutAt = fm.split >= 0 && !fm.beyond.empty() ? std::clamp(fm.split, 0.0, L) : L;
+    for (int side = 0; side < 2; side++) {
+      const double u0 = side == 0 ? 0 : cutAt, u1 = side == 0 ? cutAt : L;
+      if (u1 - u0 < 0.01) continue;
+      const std::array<WallMaterial, 4>& look = side == 0 ? v.look : v.lookBeyond;
+      const auto band = [&](size_t b, double v0, double v1) {
+        if (v1 - v0 < 0.01) return;
+        const dom::El body = piece("ed-wv-wall", u0, v0, u1, v1, L, top);
+        lookOf(body, look[b]);
+        body.dataset("band", wallBandName(b));
+        draw.append(body);
+      };
+      band(BAND_PLINTH, 0, ph);
+      band(BAND_GROUND, ph, gt);
+      band(BAND_UPPER, gt, H);
+    }
     if (roofTop > 0.05) {
       // (the gable: the part above the eaves, cut to the roof's line)
       const dom::El gable = piece("ed-wv-wall ed-wv-gable", 0, H, L, H + roofTop, L, top);
-      gable.style("background", v.colour);
+      lookOf(gable, v.look[BAND_GABLE]);
       std::string poly = "polygon(0% 100%";
       for (const auto& t : v.top) poly += ", " + pct(t[0] / L * 100) + " " + pct(100 - t[1] / roofTop * 100);
       poly += ", 100% 100%)";
@@ -154,9 +185,17 @@ void drawWallView(Shell& shell, const dom::El& box) {
     const double u = (e.clientX - r.left) / r.width * L, vv = (r.bottom() - e.clientY) / r.height * top;
     Editor& editor = *shell.editor();
     const std::string brush = shell.things->wallBrush;
+    // (2.6.0: the wall's line – beyond it the wall is of another material)
+    if (brush == "split") {
+      if (!splitWall(editor, wall, u)) {
+        shell.refresh();
+        shell.say(shell.phrase("ed.b26.noSplit"));
+      }
+      return;
+    }
     if (!tapWall(editor, wall, brush, u, vv)) {
       shell.refresh();
-      shell.say(shell.phrase(brush == "erase" ? "ed.wall.byRule" : "ed.wall.noFit"));
+      shell.say(shell.phrase(brush == "erase" ? "ed.wall.byRule" : brush == "steps" ? "ed.b26.noDoor" : "ed.wall.noFit"));
     }
   });
   frameBox.append(draw);
@@ -200,7 +239,8 @@ void drawWallView(Shell& shell, const dom::El& box) {
   {
     const dom::El brushes = el("div", "ed-choices");
     brushes.dataset("act", "wallBrush");
-    for (const auto& [b, key] : {std::pair<const char*, const char*>{"window", "ed.wall.window"}, {"door", "ed.bldg.door"}, {"balcony", "ed.bldg.balcony"}, {"shop", "ed.bldg.shop"}, {"erase", "ed.wall.erase"}}) {
+    for (const auto& [b, key] : {std::pair<const char*, const char*>{"window", "ed.wall.window"}, {"door", "ed.bldg.door"}, {"balcony", "ed.bldg.balcony"}, {"shop", "ed.bldg.shop"},
+                                 {"garage", "ed.b26.addGarage"}, {"steps", "ed.b26.addSteps"}, {"split", "ed.b26.brushSplit"}, {"erase", "ed.wall.erase"}}) {
       const std::string which = b;
       const dom::El btn = iconButton(std::string("ed-choice") + (things.wallBrush == which ? " on" : ""), which == "erase" ? "delete" : "", shell.phrase(key), "", [&shell, which] {
         shell.things->wallBrush = which;
@@ -211,6 +251,129 @@ void drawWallView(Shell& shell, const dom::El& box) {
     }
     box.append(brushes);
     box.append(el("small", "ed-muted", shell.phrase("ed.wall.tapHint")));
+    if (v.kept) box.append(el("small", "ed-muted", shell.phrase(v.measured ? "ed.b26.wallMeasured" : "ed.b26.wallKept")));
+  }
+  // --- (2.6.0) what the wall is made of: the wall, a storey band of it, the part beyond its line ---
+  {
+    box.append(el("h4", "", shell.phrase("ed.b26.paintTitle")));
+    const WallFacade& fm = v.facade;
+    const bool line = fm.split >= 0 && !fm.beyond.empty();
+    if (paintPart == "beyond" && !line) paintPart = "wall";
+    const dom::El parts = el("div", "ed-choices");
+    parts.dataset("act", "paintPart");
+    for (const auto& [part, key] : {std::pair<const char*, const char*>{"wall", "ed.b26.partWall"}, {"plinth", "ed.b26.partPlinth"}, {"ground", "ed.b26.partGround"}, {"upper", "ed.b26.partUpper"},
+                                    {"gable", "ed.b26.partGable"}, {"beyond", "ed.b26.partBeyond"}}) {
+      const std::string which = part;
+      if (which == "beyond" && !line) continue;
+      const bool own = !wallPart(fm, which).empty();
+      const dom::El b = iconButton(std::string("ed-choice") + (paintPart == which ? " on" : ""), "", shell.phrase(key) + (own ? " •" : ""), "", [&shell, which] {
+        paintPart = which;
+        shell.refresh();
+      });
+      b.dataset("part", which);
+      parts.append(b);
+    }
+    box.append(parts);
+    const std::string part = paintPart;
+    const WallMaterial own = wallPart(fm, part);
+    // (what the part is now: its own, else what it lies on)
+    const size_t bandOf = part == "plinth" ? BAND_PLINTH : part == "ground" ? BAND_GROUND : part == "upper" ? BAND_UPPER : part == "gable" ? BAND_GABLE : BAND_COUNT;
+    const WallMaterial is = bandOf < BAND_COUNT ? v.look[bandOf] : part == "beyond" ? v.lookBeyond[BAND_UPPER] : v.look[BAND_UPPER];
+    const dom::El kinds = el("div", "ed-choices");
+    kinds.dataset("act", "paintStyle");
+    for (const auto& [style, key] : {std::pair{BS_WALL_HOUSE, "ed.wallStyle.house"}, std::pair{BS_WALL_BRICK, "ed.wallStyle.brick"}, std::pair{BS_WALL_COMMERCIAL, "ed.wallStyle.commercial"},
+                                     std::pair{BS_WALL_PUBLIC, "ed.wallStyle.public"}, std::pair{BS_WALL_CHURCH, "ed.wallStyle.church"}, std::pair{BS_WALL_GARAGE, "ed.wallStyle.garage"},
+                                     std::pair{BS_WALL_PLAIN, "ed.wallStyle.plain"}}) {
+      const int st = style;
+      const dom::El b = iconButton(std::string("ed-choice") + (own.st == st ? " on" : ""), "", shell.phrase(key), "", [&ed, wall, part, st] {
+        WallMaterial m;
+        m.st = st;
+        // (facing brick in a brick's colour, where the part has no colour of its own yet)
+        if (st == BS_WALL_BRICK) m.wc = "#b4583e";
+        paintWall(ed, wall, part, m);
+      });
+      b.dataset("style", std::to_string(st));
+      kinds.append(b);
+    }
+    box.append(kinds);
+    {
+      const int st = is.st;
+      const char* pal = st == BS_WALL_HOUSE ? "house" : st == BS_WALL_COMMERCIAL ? "commercial" : st == BS_WALL_PUBLIC || st == BS_WALL_CHURCH ? "public" : "garage";
+      std::vector<gen::RGB> colours = gen::palette(pal);
+      if (st == BS_WALL_BRICK) colours = {{180, 88, 62}, {160, 82, 58}, {142, 74, 56}, {196, 112, 78}, {120, 70, 56}, {170, 120, 90}};
+      const dom::El set = el("div", "ed-choices");
+      set.dataset("act", "paintColour");
+      for (const gen::RGB& c : colours) {
+        char css[16];
+        std::snprintf(css, sizeof css, "#%02x%02x%02x", c[0], c[1], c[2]);
+        const std::string hex = css;
+        const dom::El b = iconButton(std::string("ed-choice ed-swatch") + (hex == own.wc ? " on" : ""), "", "", hex, [&ed, wall, part, hex] {
+          WallMaterial m;
+          m.wc = hex;
+          paintWall(ed, wall, part, m);
+        });
+        b.style("background", hex);
+        b.dataset("colour", hex);
+        set.append(b);
+      }
+      box.append(set);
+    }
+    {
+      // the pictures of the library: one of them on this part, or none here
+      const dom::El pics = el("div", "ed-choices");
+      pics.dataset("act", "paintPicture");
+      int shown = 0;
+      for (const patch::AssetMeta& a : patch::Assets::get().mine()) {
+        if (a.kind != "texture" || shown >= 12) continue;
+        shown++;
+        const std::string id = a.id;
+        const dom::El b = iconButton(std::string("ed-choice") + (own.wt == id ? " on" : ""), "", a.name.empty() ? id : a.name, "", [&ed, wall, part, id] {
+          WallMaterial m;
+          m.wt = id;
+          paintWall(ed, wall, part, m);
+        });
+        b.dataset("picture", id);
+        pics.append(b);
+      }
+      if (shown > 0 || !is.wt.empty()) {
+        const dom::El none = iconButton(std::string("ed-choice") + (own.wt == "-" ? " on" : ""), "", shell.phrase("ed.b26.noPicture"), "", [&ed, wall, part] {
+          WallMaterial m;
+          m.wt = "-";
+          paintWall(ed, wall, part, m);
+        });
+        none.dataset("picture", "-");
+        pics.append(none);
+        box.append(el("label", "", shell.phrase("ed.b26.pictures")), pics);
+      } else {
+        box.append(el("small", "ed-muted", shell.phrase("ed.b26.picturesNone")));
+      }
+    }
+    if (part == "plinth" && !fm.band[BAND_PLINTH].empty()) {
+      const double ph = fm.plinth;
+      box.append(wallStep(shell, shell.phrase("ed.b26.plinthHeight"), toFixed(ph, 1) + " m", "plinthHeight", [&ed, wall, ph](int by) { setPlinth(ed, wall, ph + 0.1 * by); }));
+    }
+    if (fm.split >= 0) {
+      const double at = fm.split;
+      box.append(wallStep(shell, shell.phrase("ed.b26.splitAt"), toFixed(at, 2) + " m", "splitAt", [&ed, wall, at](int by) { splitWall(ed, wall, at + 0.25 * by); }));
+    }
+    const dom::El acts = el("div", "ed-actions");
+    if (!own.empty()) {
+      const dom::El plain = iconButton("ed-wide", "undo", shell.phrase("ed.b26.partClear"), "", [&ed, wall, part] { clearWallPaint(ed, wall, part); });
+      plain.dataset("act", "partClear");
+      acts.append(plain);
+    }
+    if (fm.split >= 0) {
+      const dom::El noLine = iconButton("ed-wide", "delete", shell.phrase("ed.b26.splitRemove"), "", [&ed, wall] { splitWall(ed, wall, -1); });
+      noLine.dataset("act", "splitRemove");
+      acts.append(noLine);
+    }
+    const dom::El all = iconButton("ed-wide", "", shell.phrase("ed.b26.paintAll"), "", [&ed, &shell, wall] {
+      if (!paintAllWalls(ed, wall)) shell.say(shell.phrase("ed.b26.paintAllSame"));
+    });
+    all.dataset("act", "paintAll");
+    acts.append(all);
+    box.append(acts);
+    box.append(el("small", "ed-muted", shell.phrase("ed.b26.paintHint")));
   }
   // the windows by rule on this wall: columns, storeys, size
   const WallFacade& f = v.facade;

@@ -1072,10 +1072,78 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
     built when facades are switched on for tiles that came without); a building changed, moved or deleted takes its
     details with it (`maskBaked`: a detail belongs to the building whose outline is the nearest, up to 2.5 m out of it –
     a balcony –, `TileManager::maskFaces(…, "fdet", …)`, kept with the tile for details built later).
-  Not yet: a model's real roof shape (a building made anew is the map's extrusion of
-  its outline – a complicated LoD2 roof becomes a gable, hip or flat roof), the cut of an outline against buildings
-  of tiles that are not loaded, a patterned row of houses ("several at once": B5), a party wall's blank part only
-  where the neighbour stands (the whole wall is blank).
+  *As built (2.6.0, lane b – the user's requests 7, 10, 11; `src/editor/tools/building_keep.{h,cpp}`,
+  `building_paint.{h,cpp}`; tests `editor_skin_edges_test`, `editor_house_details_test`, `editor_wall_materials_test`,
+  `game_editor_buildings26_test` (real map)):*
+  - **Buildings kept as they are** (member `keep`): until 2.6.0 every change of a building of the map made it anew by
+    the map's extrusion – a door added to a house turned its measured roof into a gable and lost its measured
+    details.  Now a building of the map is *kept* from its first change on: the record still says the whole building
+    (measured, as before) and `keep: 1`; what is drawn are **the tile's own triangles of it** (`bakedHouses`: styles,
+    colours and facade numbers per corner, its measured `fdet` details), masked in the tile's mesh and put into the
+    tile's overlays – so a bake writes them as they are.  Whose a triangle is, is asked once per tile
+    (`bakedOwners`, which `maskBaked` uses too): in the outline or on it; of a wall on a line two buildings share
+    the one facing out of this one; and the roof's triangles that hang on those further out (eaves, their boards,
+    their edge – before, those more than 0.3 m out of the outline stayed in the air when a house was changed).
+    The kept house follows its record: an outline that is the measured one **moved, turned, made longer or wider**
+    (`keepFits`: one map of the plane puts every measured corner within 6 cm) carries every corner of the mesh
+    along, `h` stretches the walls to the new eaves, `r` the roof above them; the walls' facade numbers go with
+    them, so the shader lays its windows out to the new sizes; another wall or roof style or colour than was
+    measured changes each corner's by as much.  **Made anew** (the map's extrusion, `keep` taken out of the record)
+    only by what cannot be carried: a roof form chosen, the ridge turned, eaves, a corner pulled, an outline cut at
+    a neighbour.  "Its measured shape again" (`keepBuilding`) brings the map's walls and roof back and keeps what was
+    added.  A record of 2.4/2.5 (no `keep`) is made anew as it always was.
+  - **Details on a kept house** (`raiseKept`, `BuildingSpec::detailedWall`): only the wall something is put on is
+    drawn with geometry – its triangles get style + 16 (no shader grid) and `wallLayout` lays out the door, window,
+    balcony, shop front *among the windows the map's shader draws there* (`shaderWindows`: the shader's own rule –
+    cell sizes by style, length and height – worked out per face of the map from its facade numbers,
+    `KeptWalls::windows`), so the wall looks as before but for what the new thing stands in.  A wall with measured
+    details of the map keeps them; those something new lies on give way; a rule of the wall's own (columns, storeys,
+    sizes) lays the wall out anew.  On a slope each wall counts from its own foot (`KeptWalls::foot`).
+  - **Found in the UI**: the building's inspector opens with **"Add to this house"** – Door · Window · Balcony ·
+    Steps · Garage door · Shop front.  One pressed arms the tool `b26:<what>`; the tap that follows meets the
+    house's wall (the tap's ray against the walls of its outline: which wall, how far along, how high – from above
+    the wall nearest the tapped ground) and puts it there (`houseTap` → `tapWall`); "Wall view" scrolls to the
+    drawing, "Paint a wall: tap it" shows the tapped wall there.  The wall view's brushes have the garage's door
+    (2.5 × 2.1 m), one more step to the nearest door, and the line between two materials.
+  - **Several materials on one house** (request 11; `WallMaterial`, `WallFacade::mat` / `band` / `split` / `beyond`;
+    record `fw.<wall>.st|wc|wt`, `.bands.{plinth|ground|upper|gable}`, `.split: [u, {…}]`): a wall of its own style,
+    colour or picture; its storey bands (the plinth to a height of its own, the ground storey to 2.9 m, the storeys
+    above, the gable above the eaves); the part beyond a line up the wall.  `paintBuilding` cuts the wall's
+    triangles at the bands' heights and at the line (the facade numbers interpolated, so the shader's windows stay
+    whole across the cut) and gives each piece its style and colour per corner – on kept houses and on those made
+    anew alike.  The wall view: the part (a part with a material of its own is marked), the seven styles, the
+    style's colours, the library's pictures or "No picture here", the plinth's height, the line's place,
+    "As the rest of the wall", "All walls like this one" (`paintAllWalls`; the line at the same share of each
+    wall).  "This facade onto the others" (B5) takes the materials along.  `patch::assetsNamed` finds a band's
+    picture, so it goes with the patch.
+  - **Pictures are drawn once** (request 10): a triangle with an imported picture is *taken out of* the building's
+    mesh and drawn with the picture's material at its own corners (before: the whole house in its stock look and a
+    copy of each triangle 2 cm out along its own normal over it – at every ridge, eave and corner the copies parted
+    and the stock showed).  The roof's picture lies on what faces up, in metres level along each face and up its
+    slope (before: laid flat from above – streaks on steep faces); the boards under eaves and the eaves' edge keep
+    their plain colour; a gable is wall (the walls' picture, or the gable band's own).
+  - **A party wall blank only where the neighbour stands** (`wallsAgainst`): the stretches along a wall where
+    another outline lies within 25 cm; a wall against its neighbour from end to end is blank whole as before, one
+    against it for a stretch is cut at the stretch's ends, has its windows beside it, and takes no door there.
+  - **A wall plain where a model is attached** (asked by lane p; `WallFacade::blank`, record `fw.<wall>.blank:
+    [[u0, v0, u1, v1] …]`; `blankFacadeOp` / `unblankFacadeOp` / `blankFacadeAt` in editor/tools/facade.h): the window
+    by rule, the map's own window (`KeptWalls::windows`) or measured detail that overlaps a rectangle is not drawn.
+    The functions give the `set` on the building – by its ref, selected or not (`buildingOf`, `buildingChangeOp`) –
+    for the caller's own step beside the object's `add` / `set` / `del` (`TileObject::on` {k: "wall"}); a house of
+    the map stays kept, only that wall's windows become geometry.  A house made anew gets its windows as geometry on
+    every wall then (the rule's, or the usual ones) – the shader's grid cannot leave one window out.
+  - **A row of houses** (`rowOfHouses`; the inspector's "Houses in a row" and "Add n more beside wall w"): the
+    selected house again and again out of the wall shown in the wall view, each a new building with the house's
+    whole record (its facades and materials with it), wall to wall – the walls between them party walls; the row
+    ends before a building that stands.  One step.
+  - *Windows after a resize* (validation's finding): the windows by rule are laid out anew by `wallLayout` whenever
+    the building is drawn; a kept house's shader windows follow the scaled facade numbers; what was put on a wall
+    by hand is kept on the wall (clamped) or, where it no longer fits, not drawn – the record keeps it.
+  ~~Not yet: a model's real roof shape~~ (2.6.0: kept, see above – a *chosen* roof form is still one of the seven),
+  ~~a patterned row of houses~~, ~~a party wall's blank part only where the neighbour stands~~.
+  Not built (2.6.0): the cut of an outline against buildings of tiles that are not loaded; a kept house whose
+  corner is pulled or whose outline is cut keeps its roof (it is made anew then); the roof's line of a kept house
+  in the wall view (the drawing ends at the eaves); a garage's door that opens (lane g); a picture per roof face.
 - **A copy turned** (the paste tool's "Turn the copy", 15° a step; `pasteThings(…, turn)`), and **copies along the
   road** (`repeatAlongRoad`; in the line tool: "This side / Other side / Both sides in turn" – a side chosen arms the
   tool, and the tap that follows says where the copies end: every *d* metres from the things towards that place, as far
@@ -1106,8 +1174,8 @@ things (`object`: lamp, mirror, bollard, bench, bin), trees, parked cars (`parke
     placed things and the collision shapes round their middle in `fahrsim2.editor.stamps` on the device; "Add" lists
     them, a stamp pressed is the copy's tool (put down at every tap, turned in its bar); "More" → "Stamps": put down,
     delete. Stamps are the player's, not part of a patch (what is put down is).
-  - *Not yet:* stamps in `plat::blobs()` and in the asset library (B4), a patterned row of houses, fill along a
-    road's side only ("repeat along the road" does it for one row).
+  - *Not yet:* stamps in `plat::blobs()` and in the asset library (B4), ~~a patterned row of houses~~ (2.6.0, lane
+    b: `rowOfHouses`), fill along a road's side only ("repeat along the road" does it for one row).
 - **Things here** (the magnifying glass in the bar): what stands within 150 m of the place looked at, the nearest first, by kind with counts; a
   row pressed selects the thing and moves the view to it; "select all of these".  (2.5.0, lane z) While the sheet of
   what was picked from it is open, the list folds away (`Shell::foldForSheet`, as "Rails, stops and lines" does) and is
@@ -1560,7 +1628,7 @@ assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/ass
   which nothing but the look is edited.  **The camera is held**: while the mode is on no drag, pinch or wheel moves
   the view (`Shell::lockView`) – the bar says so and has "Unlock camera" / "Hold the camera"; leaving the mode
   frees it.  The player taps one thing after another, and a bar at the screen's edge shows for what was tapped (a)
-  what of it can be dressed – a house: walls, roof; a road: carriageway, pavements, kerbs, verges; a junction; an
+  what of it can be dressed – a house: its walls, the wall tapped, its roof; a road: carriageway, pavements, kerbs, verges; a junction; an
   area: its ground; a tree or a thing: its model – and (b) a strip of choices, thumbnails of 64 px: the last used,
   the library's own, the player's Poly Haven favourites, and what Poly Haven has for that kind of surface (asked
   once per kind: "asphalt", "pavement", "concrete", "grass", "wall", "roof", "ground"; "tree", "bench", "lamp" … for
@@ -1572,8 +1640,10 @@ assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/ass
   the loaded tiles.  It writes what the Surface box writes (an area's `tex`, a building's `wt` / `rt` through lane
   B's functions, an object's `a`); a tree that gets a model is a tree deleted and a thing of kind `model` put where
   it stood (two steps, undone together by the bar's Undo).  What Quick look puts on a house or a road lies over the
-  Poly Haven look.  *Not built:* a wall of a house by itself (lane B's record has one picture for all walls until
-  its per-wall materials are merged – the bar's parts are then to grow by them).
+  Poly Haven look.  A house has three targets: **Walls** (all of them: its `wt`), **Wall** – the one wall that
+  was tapped, through lane B's per-wall materials (`paintWall`; "The same for all like this" then makes the
+  house's other walls like it, `paintAllWalls`) – and **Roof**.  The storey bands of a wall (plinth, ground, upper,
+  gable) are the wall view's, not this mode's.
 - **The Poly Haven look** (request 17, added 2026-12-09: "all textures come from polyhaven, where possible, so that
   the game will already look like modern graphics game"; `editor/tools/look`, `render/tiles_patch.cpp` `setLook`,
   tests `editor_look_test`, `game_look_realmap_test`).  One switch – in the game's **Settings → graphics** and in
@@ -2984,7 +3054,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-457 rows, 29 open.
+463 rows, 29 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3442,6 +3512,12 @@ stay when 2.6.0 is released.
 | assets.cpp | act=ph-favs, act=ph-used, act=ph-fav, act=ph-cats, act=ph-cat, act=ph-sort-popular\|new\|name, act=ph-res-1k\|2k\|4k, act=ph-prev, act=ph-next | device / view (favourites, the page shown, the resolution of the next import) | the editor's screen ; tools/polyhaven.cpp polyBrowse, polyCategories, polyImportSet (res) | the device (favourites) | n/a | – |
 | assets.cpp | act=ph-all (import all shown) | device (asset library) | ui/assets.cpp importAll | the device | n/a | – |
 | assets.cpp | act=pickThis, act=surface (a picture's card) | as surface.cpp's rows (the picture goes to who asked / to the surface tool) | ui/surface.cpp put, tools/surface.cpp setSurface | as surface.cpp's rows | as surface.cpp's rows | – |
+| building.cpp | act=addToHouse (data-add door\|window\|balcony\|steps\|garage\|shop) + the tap on the wall (tool b26:&lt;what&gt;) | set building.fw.&lt;wall&gt;{one,doors,balc,shops} (+ keep, the whole record on the first change) | ui/editor/building.cpp:houseTap -&gt; tools/facade.cpp:tapWall -&gt; tools/building_keep.cpp:raiseKept (emitWallDetail on the kept wall) | tools/baked.cpp:maskBaked -&gt; building.cpp:overlayRemade | bake.cpp:bakedTile (bldg, fdet as drawn) | – |
+| building.cpp | act=toWallView, act=toPaint (tool b26:pick) | view | the editor's screen | the editor's screen | n/a | – |
+| building.cpp | act=keepAgain | set building {p,h,r,roof,rs,rc,keep:1} | tools/building.cpp:keepBuilding -&gt; building_keep.cpp:raiseKept | tools/baked.cpp:maskBaked | bake.cpp:bakedTile | – |
+| building.cpp | act=rowCount, act=rowAdd | add building x n (the house's record, moved) | tools/building.cpp:rowOfHouses -&gt; remadeBuildings -&gt; overlayRemade (party walls: wallsAgainst) | tools/baked.cpp:maskBaked | bake.cpp:bakedTile | – |
+| facade.cpp | act=wallBrush data-brush=garage\|steps\|split (tap on the wall drawing) | set building.fw.&lt;wall&gt;{doors, split} | tools/facade.cpp:tapWall, splitWall -&gt; building_paint.cpp:paintBuilding | tools/baked.cpp:maskBaked | bake.cpp:bakedTile | – |
+| facade.cpp | act=paintPart (data-part), act=paintStyle, act=paintColour, act=paintPicture, act=plinthHeight, act=splitAt, act=partClear, act=splitRemove, act=paintAll | set building.fw.&lt;wall&gt;{st,wc,wt,bands,split} | tools/facade.cpp:paintWall, paintAllWalls -&gt; building_paint.cpp:paintBuilding (the wall cut, styles per corner; pictures out of bldg into skin:&lt;asset&gt;) | tools/baked.cpp:maskBaked -&gt; overlayRemade | bake.cpp:bakedTile (bldg, skin_*) | – |
 | assets.cpp | act=look (the Poly Haven look), act=look-fetch, act=look-res-1k\|2k\|4k; the same switch among the game's graphics settings (ui/hud_settings.cpp settingsLook) | device (the switch, the resolution; the look's textures kept in the asset library) | tools/look.cpp lookSpec -&gt; game_editor.cpp:Game::editorFrame -&gt; render/tiles_patch.cpp TileManager::setLook / lookFollow (the ground's, terrain's and buildings' own shaders take the textures' colours; a material whose texture is not here: as the game draws it) | same (the switch and the library are the device's; editorFrame runs in the drive) | n/a (the look is the device's, never the map's) | – |
 | assets.cpp | act=link-paste | device (the clipboard's text into the link field) | platform plat::pasteText -&gt; ui/assets.cpp pasteLink -&gt; openLink | the device | n/a | – |
 | surface.cpp | Quick look (More): act=dress-part, dress-use, dress-get, dress-all, dress-undo, dress-off; act=dress-lock (the view held: ui/shell.cpp lockView) | as the Surface rows: area rule.tex (a road, a junction, an area) / set building.wt, rt / set object.a / a tree: del tree + add object {k:model,a} | tools/surface.cpp setSurface ; tools/asset_place.cpp setBuildingPicture, setModel, placeModel -&gt; their rows | as their rows | as their rows | – |

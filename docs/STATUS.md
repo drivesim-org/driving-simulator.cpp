@@ -386,7 +386,7 @@ Requests 5 and 6 of 2026-12-09 (docs/EDITOR.md 5.4 "As built (2.6.0, lane t)", 4
   links.
 - **Not in:** trees, street furniture, vehicles and the far view in the look (stock); a road's picture following a
   changed centre line; a road's parking strip by itself; the HDRI as light; KTX; played animations; measured (not
-  estimated) memory; one wall of a house by itself (lane b's per-wall materials).
+  estimated) memory.
 
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 
@@ -408,3 +408,13 @@ process – something of the App is not given back; run it in batches with `--fr
   worktrees (ccache, paths relative to the copy's root – `CMakeLists.txt`).
 - New texts of 2.0 (not in 1.7.7's dictionaries) live in `i18n-extra/<code>.json`, all 28 languages.
 - The native picture loop is much quicker: `tools/t.sh render_probe out.png`, later `tools/t.sh view out.png`.
+
+## 2.6.0, lane b – buildings (as built)
+- Requests 7, 10, 11 and the B1/B2 leftovers: docs/EDITOR.md 4.8 "As built (2.6.0, lane b)". Buildings of the map
+  are kept as the tile has them (`keep`), details and materials go onto their own walls; pictures are drawn once;
+  party walls are blank only where the neighbour stands; a row of houses.
+- Left: the roof's line of a kept house in the wall view; a kept house whose corner is pulled keeps no measured roof;
+  `patchtool to-observed` leaves a kept house's operations in the rest patch (the lists would replace the measured
+  model by an extrusion; `observed-buildings.json` has one wall colour and material per building and no walls of a
+  model by their corners yet) – a house made anew is exported as before, without its walls' own materials; a garage
+  door that opens is lane g's.

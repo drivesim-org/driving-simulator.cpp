@@ -8,6 +8,7 @@
 #include "editor/tools/asset.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/building.h"
+#include "editor/tools/facade.h"
 #include "editor/tools/object.h"
 #include "patch/arearules.h"
 #include "render/skinmat.h"
@@ -27,6 +28,7 @@ void SurfaceUi::cancel() {
 
 std::string SurfaceUi::partName(const std::string& part) const {
   if (part == "m:*") return t("ed.t26.part.model");
+  if (part == "wall") return t("ed.kind.wall");
   if (part.rfind("m:", 0) == 0) return part.substr(2);
   return t("ed.t26.part." + part);
 }
@@ -246,7 +248,8 @@ void SurfaceUi::remember(const std::string& asset) {
 
 std::vector<std::string> SurfaceUi::dressParts(const Thing& thing) const {
   if (!thing.editable()) return {};
-  if (thing.kind == "building") return {"walls", "roof"};
+  // (a house: all its walls, the one wall that was tapped – lane B's per-wall materials –, its roof)
+  if (thing.kind == "building") return {"walls", "wall", "roof"};
   if (thing.kind == "tree") return {"model"};
   if (thing.kind == "object") return {"model"};
   std::vector<std::string> parts = surfaceParts(*host.editor, thing);
@@ -261,7 +264,7 @@ std::pair<std::string, std::string> SurfaceUi::dressQuery(const Thing& thing, co
     const std::string k = thing.record.at("k").asStr();
     return {"models", k == "lamp" ? "lamp" : k == "bench" ? "bench" : k == "bin" ? "bin" : k == "bollard" ? "bollard" : k == "bus_stop" ? "bench" : "street"};
   }
-  if (part == "walls") return {"textures", "wall"};
+  if (part == "walls" || part == "wall") return {"textures", "wall"};
   if (part == "roof") return {"textures", "roof"};
   if (part == "road") return {"textures", "asphalt"};
   if (part == "walk") return {"textures", "pavement"};
@@ -288,6 +291,13 @@ bool SurfaceUi::dressApply(const Thing& thing, const std::string& part, const st
     } else ok = setModel(ed, {thing}, asset);
   } else if (m->kind != "texture") {
     return false;
+  } else if (part == "wall") {
+    // the wall that was tapped (the thing is where the tap met the house): its own material, the others as they are
+    ed.select(thing);
+    const long wall = wallAt(ed, thing.x, thing.z);
+    WallMaterial with;
+    with.wt = asset;
+    ok = wall >= 0 && paintWall(ed, static_cast<size_t>(wall), "wall", with);
   } else if (part == "walls" || part == "roof") {
     ed.select(thing);
     ok = setBuildingPicture(ed, part == "roof", asset);
@@ -309,6 +319,16 @@ int SurfaceUi::dressAll(const Thing& thing, const std::string& part, const std::
     ed.select(thing);
     ed.selectConnected(true);
     like = ed.all();
+  } else if (thing.kind == "building" && part == "wall") {
+    // every other wall of this house as the wall that was tapped (lane B's "All walls like this one")
+    ed.select(thing);
+    const long wall = wallAt(ed, thing.x, thing.z);
+    if (wall < 0) return 0;
+    dressApply(thing, part, asset);
+    ed.select(thing);
+    const bool all = paintAllWalls(ed, static_cast<size_t>(wall));
+    if (all) dressSteps += 1;
+    return all ? 1 : 0;
   } else if (thing.kind == "building") {
     // the houses like it: the same kind of wall (for the walls) or of roof (for the roof), within 300 m
     ed.select(thing);
@@ -507,7 +527,7 @@ void SurfaceUi::dressBar(const dom::El& into) {
   // the same for all like this
   if (!dressLast.empty() && patch::Assets::get().meta(dressLast) && patch::Assets::get().meta(dressLast)->kind == want) {
     const std::string last = dressLast;
-    const dom::El all = iconButton("ed-wide", "alike", t(target.kind == "edge" ? "ed.t26.dress.allStreet" : target.kind == "building" ? "ed.t26.dress.allHouses" : "ed.t26.dress.allLike"), "", [this, target, part, last] {
+    const dom::El all = iconButton("ed-wide", "alike", t(target.kind == "edge" ? "ed.t26.dress.allStreet" : target.kind == "building" && part != "wall" ? "ed.t26.dress.allHouses" : "ed.t26.dress.allLike"), "", [this, target, part, last] {
       const int n = dressAll(target, part, last);
       dressStatus = n > 0 ? t("ed.t26.dress.done", {{"n", static_cast<double>(n)}}) : t("ed.t26.surf.not");
       again();

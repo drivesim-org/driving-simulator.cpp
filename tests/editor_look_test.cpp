@@ -26,6 +26,7 @@
 #include "core/geom.h"
 #include "editor/tools/asset.h"
 #include "editor/tools/building.h"
+#include "editor/tools/facade.h"
 #include "editor/tools/look.h"
 #include "editor/tools/surface.h"
 #include "editor_things.h"
@@ -445,7 +446,7 @@ void dress() {
   CHECK(ed.tap(above(255, 155), DOWN) && ed.selected && ed.selected->kind == "building", "a house");
   if (!ed.selected || ed.selected->kind != "building") return;
   const Thing house = *ed.selected;
-  CHECK(ui.dressParts(house) == (std::vector<std::string>{"walls", "roof"}), "a house: walls and roof");
+  CHECK(ui.dressParts(house) == (std::vector<std::string>{"walls", "wall", "roof"}), "a house: its walls, the wall that was tapped, its roof");
   ui.dressPart["building"] = "roof";
   {
     El into = dom::el("div");
@@ -468,6 +469,18 @@ void dress() {
   CHECK(skinned, "drawn: the roof's mesh of the picture");
   // the walls: the brick, one tap
   if (ed.selected) CHECK(ui.dressApply(*ed.selected, "walls", brick) && buildingNow(ed) && buildingNow(ed)->wt == brick, "the brick on its walls");
+  // one wall by itself (lane B's per-wall materials): the wall that was tapped gets the wood, the others keep the brick
+  {
+    std::string wood;
+    for (const patch::AssetMeta& m : patch::Assets::get().mine())
+      if (m.from == "polyhaven:leafy_grass") wood = m.id;
+    ed.select(house);
+    const long wall = wallAt(ed, house.x, house.z);
+    CHECK(wall >= 0 && !wood.empty() && ui.dressApply(house, "wall", wood), "another picture on the wall that was tapped");
+    const std::optional<BuildingSpec> one = buildingOf(ed, house.ref);
+    CHECK(one && one->wt == brick && one->fw.count(static_cast<size_t>(wall)) && wallPart(one->fw.at(static_cast<size_t>(wall)), "wall").wt == wood, "that wall alone wears it; the house's walls keep the brick");
+    CHECK(ed.undo(), "undone");
+  }
   // "the same for the houses like this": the other house of the map has the same kind of wall
   CHECK(ui.dressAll(house, "walls", brick) == 1, "the houses with the same kind of wall get it too (the one that has it already is no step)");
   CHECK(ed.tap(above(245, 155), DOWN) && ed.selected && ed.selected->kind == "building" && buildingNow(ed) && buildingNow(ed)->wt == brick, "the house beside it wears the brick");

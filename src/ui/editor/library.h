@@ -94,7 +94,7 @@ class ThingsUi {
   void arm(const std::string& which);
   /** does a finger on the picture draw (a box, a lasso, an outline) / does a tap say a place? */
   bool draws() const { return tool == "box" || tool == "lasso" || tool == "forest"; }
-  bool places() const { return tool == "line" || tool == "paste" || tool == "corner" || tool == "door" || tool == "balcony" || tool == "shop" || tool == "house" || tool == "wall"; }
+  bool places() const { return tool == "line" || tool == "paste" || tool == "corner" || tool == "door" || tool == "balcony" || tool == "shop" || tool == "house" || tool == "wall" || tool.rfind("b26:", 0) == 0 /* --- 2.6 lane b: the building inspector's tools (ui/editor/building.h) --- */; }
   /** the words under the bar while a tool is armed ('' none) */
   std::string hint() const;
 

@@ -343,6 +343,13 @@ ObservedFiles toObserved(const patch::PatchDoc& doc, const ObservedMap& map) {
       }
       continue;
     }
+    // --- 2.6 lane b --- (a building of the map kept as it is – editor/tools/building_keep.h: the lists would take the
+    // measured model away and add the map's extrusion of its outline in its place; what was added to it stays in the patch)
+    if (h.spec.keep && !h.fresh) {
+      for (const size_t i : h.ops) left(i, doc.ops[i], "a building of the map kept as measured: what was added to it (details, materials, pictures) has no record in the lists (keep the patch, or bake it)");
+      continue;
+    }
+    // --- 2.6 lane b: end ---
     if (!h.whole || h.spec.p.size() < 6) {
       for (const size_t i : h.ops) left(i, doc.ops[i], "the building is not said whole (its outline is missing)");
       continue;

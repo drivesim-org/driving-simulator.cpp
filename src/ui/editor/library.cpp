@@ -14,6 +14,7 @@
 #include "editor/tools/pattern.h"
 #include "game/spawnplace.h"
 #include "render/props.h"
+#include "ui/editor/building.h"  // --- 2.6 lane b ---
 #include "ui/editor/icons.h"
 #include "ui/editor/shell.h"
 #include "ui/editor/signs.h"
@@ -86,6 +87,7 @@ void ThingsUi::arm(const std::string& which) {
 }
 
 std::string ThingsUi::hint() const {
+  if (tool.rfind("b26:", 0) == 0) return houseTapHint(shell_, tool.substr(4));  // --- 2.6 lane b ---
   if (tool == "box") return shell_.phrase("ed.hint.box");
   if (tool == "lasso") return shell_.phrase("ed.hint.lasso");
   if (tool == "forest") return shell_.phrase(fillWhat == "tree" ? "ed.hint.forest" : "ed.hint.fill");
@@ -832,6 +834,14 @@ void ThingsUi::finishDrag() {
 
 void ThingsUi::tapAt(double cx, double cy) {
   Editor& ed = *shell_.editor();
+  // --- 2.6 lane b --- (a tool of the building's inspector – "Add to this house", a wall picked, its line: ui/editor/building.h)
+  if (tool.rfind("b26:", 0) == 0) {
+    const std::string what = tool.substr(4);
+    tool.clear();
+    houseTap(shell_, what, cx, cy);
+    return;
+  }
+  // --- 2.6 lane b: end ---
   std::array<double, 3> g{};
   if (!ground(cx, cy, g)) return;
   const std::string which = tool;
