@@ -665,6 +665,8 @@ std::string num(double v) {
 double perMetre(double metres) { return std::max(1.0, std::round(TILE / std::max(0.05, metres))) / TILE; }
 
 const char* const LOOK_VARYING = "varying vec2 vFsPhLocal;\n";
+/** (look-1) the textures the ground's shader may take: 16 units (WebGL 2's least) less the stock picture, the shadow map and the shade map */
+constexpr size_t LOOK_GROUND_SAMPLERS = 13;
 const char* const LOOK_VERTEX = "vFsPhLocal = ( modelMatrix * vec4( position, 0.0 ) ).xz;\n";
 /**
  * (2.6 fix of the look, after the look check: grass repeated in stripes, one crack of the asphalt every 3 m, a white
@@ -855,23 +857,38 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
   std::string code;
   if (kind == "ground") {
     std::string colours, normals;
+    // (look-1: one sampler per texture – two rows of the same picture (its colour, its detail) share it – and at most
+    //  LOOK_GROUND_SAMPLERS of them: WebGL 2 promises 16 units a shader, the stock ones and the shade map take three;
+    //  more crashed the browser's build ("memory access out of bounds") – normal maps beyond that are left out)
+    std::vector<std::pair<const Texture*, std::string>> samplers;
+    const auto samplerOf = [&](const TexturePtr& t, const std::string& want) -> std::string {
+      for (const auto& [tex, name] : samplers)
+        if (tex == t.get()) return name;
+      if (samplers.size() >= LOOK_GROUND_SAMPLERS) return "";
+      samplers.emplace_back(t.get(), want);
+      code += "uniform sampler2D " + want + ";\n";
+      return want;
+    };
     for (size_t i = 0; i < look.ground.size(); i++) {
       const TileLook::Ground& g = look.ground[i];
       if (!g.on() || g.mats == 0) continue;
-      const std::string n = std::to_string(i);
-      code += "uniform sampler2D fsPhC" + n + ";\n";
-      const std::string sample = sampleOf("fsPhC" + n, g, "p", "wp.xz", true);
+      const std::string c = samplerOf(g.colour, "fsPhC" + std::to_string(i));
+      if (c.empty()) continue;
+      const std::string sample = sampleOf(c, g, "p", "wp.xz", true);
       // its colour at the stock colour's brightness (asphalt, paving: the picture's hue and grain, as light as the game's
       // own and as it varies over tens of metres – Clean Asphalt by its own colour was near black), or its detail over the
       // stock colour (a verge stays green)
       colours += "\tif ( " + matIs(g.mats) + " ) return " +
-                 (g.detail ? "stock * fsPhDetail( fsPhC" + n + ", " + sample + ", 0.85 );\n"
-                           : sample + ".rgb * ( fsPhLum( stock ) / max( fsPhLum( textureLod( fsPhC" + n + ", vec2( 0.5 ), 12.0 ).rgb ), 0.02 ) );\n");
-      if (g.normal && !g.detail) {
-        code += "uniform sampler2D fsPhN" + n + ";\n";
-        normals += "\tif ( " + matIs(g.mats) + " ) { vec3 t = " + sampleOf("fsPhN" + n, g, "p", "wp.xz", true) +
-                   ".xyz * 2.0 - 1.0; return normalize( n + ( viewMatrix * vec4( t.x, 0.0, t.y, 0.0 ) ).xyz * 0.7 * ( 1.0 - far ) ); }\n";
-      }
+                 (g.detail ? "stock * fsPhDetail( " + c + ", " + sample + ", 0.85 );\n"
+                           : sample + ".rgb * ( fsPhLum( stock ) / max( fsPhLum( textureLod( " + c + ", vec2( 0.5 ), 12.0 ).rgb ), 0.02 ) );\n");
+    }
+    for (size_t i = 0; i < look.ground.size(); i++) {
+      const TileLook::Ground& g = look.ground[i];
+      if (!g.on() || g.mats == 0 || !g.normal || g.detail) continue;
+      const std::string nm = samplerOf(g.normal, "fsPhN" + std::to_string(i));
+      if (nm.empty()) continue;
+      normals += "\tif ( " + matIs(g.mats) + " ) { vec3 t = " + sampleOf(nm, g, "p", "wp.xz", true) +
+                 ".xyz * 2.0 - 1.0; return normalize( n + ( viewMatrix * vec4( t.x, 0.0, t.y, 0.0 ) ).xyz * 0.7 * ( 1.0 - far ) ); }\n";
     }
     if (colours.empty()) return "";
     code = std::string(LOOK_VARYING) + LOOK_COMMON + code;
@@ -896,9 +913,18 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
   }
   if (kind == "building") {
     // (the facade's colours are the eye's – fsFacade's result is made linear after it: the detail as the eye sees it, strength / 2.2)
-    const auto slot = [&](const TileLook::Slot& s, const char* name, const std::string& when, double strength) {
+    // (look-1: one sampler per texture – plaster and concrete walls share White Stucco 02)
+    std::vector<std::pair<const Texture*, std::string>> samplers;
+    const auto samplerOf = [&](const TexturePtr& t, const std::string& want) -> std::string {
+      for (const auto& [tex, nm] : samplers)
+        if (tex == t.get()) return nm;
+      samplers.emplace_back(t.get(), want);
+      code += "uniform sampler2D " + want + ";\n";
+      return want;
+    };
+    const auto slot = [&](const TileLook::Slot& s, const char* name0, const std::string& when, double strength) {
       if (!s.on()) return std::string();
-      code += std::string("uniform sampler2D ") + name + ";\n";
+      const std::string name = samplerOf(s.colour, name0);
       return "\tif ( " + when + " ) return c * fsPhDetail( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 2.2) + " );\n";
     };
     std::string body;
@@ -914,8 +940,8 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
     std::string normals;
     const auto normalOf = [&](const TileLook::Slot& s, const char* name, const std::string& when) {
       if (!s.on() || !s.normal) return;
-      code += std::string("uniform sampler2D ") + name + "N;\n";
-      normals += "\tif ( " + when + " ) t = " + sampleOf(std::string(name) + "N", s, "uvd.xy", "uvd.xy", false) + ".xyz * 2.0 - 1.0;\n\telse";
+      const std::string nm = samplerOf(s.normal, std::string(name) + "N");
+      normals += "\tif ( " + when + " ) t = " + sampleOf(nm, s, "uvd.xy", "uvd.xy", false) + ".xyz * 2.0 - 1.0;\n\telse";
     };
     normalOf(look.roofMetal, "fsPhRoofMetal", "style > 9.5");
     normalOf(look.roofFlat, "fsPhRoofFlat", "style > 8.5 && style <= 9.5");

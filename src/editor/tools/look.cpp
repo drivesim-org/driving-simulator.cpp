@@ -261,7 +261,8 @@ bool lookNeedsNormal(const LookData& d, const std::string& slug) {
   const std::string id = lookAsset(slug);
   if (id.empty()) return false;
   const patch::AssetMeta* m = patch::Assets::get().meta(id);
-  return m && (m->nor.empty() || !patch::Assets::get().bytes(m->nor));
+  // (one never fetched – not one whose bytes are still being read from the device after a start)
+  return m && m->nor.empty();
 }
 // --- lane look: end ---
 

@@ -222,6 +222,11 @@ int main() {
   CHECK(fs.find("#define RE_Direct RE_Direct_FsPh") != std::string::npos && fs.find("fsPhIndirectSpecular") != std::string::npos && ground->patch->uniforms.count("fsPhSunDir") &&
             std::get<Vector3>(ground->patch->uniforms.at("fsPhSunDir")->value).y > 0.1,
         "look-1: the ground lit as a modern game lights it (specular, the sky reflected), with the game's own sun");
+  {
+    size_t n = 0;
+    for (size_t at = fs.find("uniform sampler2D fsPh"); at != std::string::npos; at = fs.find("uniform sampler2D fsPh", at + 1)) n++;
+    CHECK(n <= 14, "look-1: the ground's shader takes at most 14 of the look's textures (WebGL 2's 16 units with the stock picture and the shadow map): %zu", n);
+  }
   CHECK(game.app.sky.look() && game.app.sky.dome->material && game.app.sky.dome->material->name == "sky (look)", "look-1: the look's sky");
   {
     const auto at = ground->patch->uniforms.find("fsPhAoAt");

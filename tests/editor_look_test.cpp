@@ -305,6 +305,14 @@ void look() {
     std::string vs, fs;
     buildShader(sp, vs, fs);
     CHECK(vs.find("vFsPhLocal = ( modelMatrix * vec4( position, 0.0 ) ).xz;") != std::string::npos, "the tile's own corners are the picture's place");
+    // (look-1: WebGL 2 promises 16 texture units a shader – the browser's build crashed with 17)
+    const auto samplers = [](const std::string& text) {
+      size_t n = 0;
+      for (size_t at = text.find("uniform sampler2D fsPh"); at != std::string::npos; at = text.find("uniform sampler2D fsPh", at + 1)) n++;
+      return n;
+    };
+    std::printf("look-1: samplers in the ground's shader: %zu\n", samplers(fs));
+    CHECK(samplers(fs) <= 14, "look-1: the ground's shader takes at most 14 textures of the look – 16 with the stock picture and the shadow map (%zu)", samplers(fs));
     CHECK(fs.find("diffuseColor.rgb = fsPhGround( fsPhStock, vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );") != std::string::npos && fs.find("vec3 fsPhStock = fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition));") != std::string::npos, "the ground's colour is the texture's, the stock one where there is none");
     // --- 2.6.x look-1: the look's light – not Lambert's alone ---
     CHECK(fs.find("void RE_Direct_FsPh(") != std::string::npos && fs.find("#define RE_Direct RE_Direct_FsPh") != std::string::npos && fs.find("directSpecular += irradiance * min( f * a2 / ( PI * dd * dd ) * vis, 40.0 )") != std::string::npos,
@@ -330,10 +338,11 @@ void look() {
     sp.patch = bldgMat->patch.get();
     sp.map = false;
     buildShader(sp, vs, fs);
-    CHECK(fs.find("normal = fsPhWallNormal( normal, - vViewPosition, vFsStyle.x, vFsUvd, distance( vFsWorld, cameraPosition ) );") != std::string::npos && fs.find("uniform sampler2D fsPhPlasterN;") != std::string::npos && fs.find("uniform sampler2D fsPhRoofFlatN;") == std::string::npos && bldgMat->patch->uniforms.count("fsPhBrickN"),
-          "look-1: walls and roofs with their normal maps (but the flat roofs, the table draws none there)");
+    CHECK(fs.find("normal = fsPhWallNormal( normal, - vViewPosition, vFsStyle.x, vFsUvd, distance( vFsWorld, cameraPosition ) );") != std::string::npos && fs.find("uniform sampler2D fsPhConcreteN;") != std::string::npos && fs.find("uniform sampler2D fsPhPlaster;") == std::string::npos && fs.find("uniform sampler2D fsPhRoofFlatN;") == std::string::npos && bldgMat->patch->uniforms.count("fsPhBrickN"),
+          "look-1: walls and roofs with their normal maps (but the flat roofs, the table draws none there); plaster and concrete walls share one sampler (one texture)");
     CHECK(fs.find("fsPhWallLight( vFsStyle.x, vFsUvd, fsGlass, diffuseColor.rgb );") != std::string::npos && fs.find("r = mix( r, 0.05, glass )") == std::string::npos && fs.find("fsPhRough = clamp( mix( r, 0.05, glass )") != std::string::npos && fs.find("ao = mix( 0.45, 1.0, smoothstep( 0.0, 1.8, above ) );") != std::string::npos,
           "look-1: glass smooth, the wall's foot and its eaves shaded");
+    CHECK(samplers(fs) <= 14, "look-1: the buildings' shader takes at most 14 textures of the look (%zu)", samplers(fs));
     CHECK(fs.find("vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );") != std::string::npos && fs.find("fsPhDetail( fsPhBrick") != std::string::npos && fs.find("fsPhDetail( fsPhRoofTiles") != std::string::npos && fs.find("style > 9.5") != std::string::npos, "walls and roofs take their kind's detail: brick, plaster, concrete; tiles, flat, metal");
   }
   // the season gives the ground another shader: the look is put on that one
