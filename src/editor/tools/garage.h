@@ -46,4 +46,15 @@ bool setGarage(Editor& ed, const patch::GarageSpec& g, bool open);
 /** The outline of a garage's inside on the ground (x, z, …: four corners), its floor's height and the room's height – what "fill this garage" fills. */
 std::vector<double> garageRoom(const Thing& t, double& floor, double& height);
 
+// --- 2.6.x lane editor: a garage of the map (a building with the garage's painted walls) made a real one ---
+/** Is the selected thing a building of the map painted as a garage (its walls' style)? */
+bool paintedGarage(const Editor& ed);
+/**
+ * The selected painted garage made real – one step: the building goes, a garage (as "Add" → Garage puts one) stands
+ * on its footprint – as long and deep as it, its bays as many as fit along its long side (3 m each, at most six), as
+ * high as its walls, its colour – the doors on the long side that faces the nearest road, shut.  False: not one.
+ */
+bool makeGarageReal(Editor& ed);
+// --- 2.6.x lane editor: end ---
+
 }  // namespace fs::ed

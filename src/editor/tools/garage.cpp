@@ -6,7 +6,9 @@
 #include <cmath>
 #include <vector>
 
+#include "editor/tools/building.h"  // (2.6.x lane editor)
 #include "editor/tools/place3d.h"
+#include "world/world.h"
 #include "patch/object3d.h"
 
 namespace fs::ed {
@@ -104,5 +106,95 @@ std::vector<double> garageRoom(const Thing& t, double& floor, double& height) {
   height = (in[4] - in[1]) * sy;
   return out;
 }
+
+// --- 2.6.x lane editor: a garage of the map made a real one ---
+bool paintedGarage(const Editor& ed) {
+  if (!ed.selected || ed.selected->kind != "building" || !ed.selected->editable()) return false;
+  const std::optional<BuildingSpec> s = buildingNow(ed);
+  return s && s->st == BS_WALL_GARAGE && s->p.size() >= 6;
+}
+
+bool makeGarageReal(Editor& ed) {
+  if (!paintedGarage(ed)) return false;
+  const BuildingSpec s = *buildingNow(ed);
+  const size_t n = s.p.size() / 2;
+  // its long way: the longest wall's direction; its box along and across that
+  size_t longest = 0;
+  double best = -1;
+  for (size_t i = 0; i < n; i++) {
+    const size_t j = (i + 1) % n;
+    const double l = std::hypot(s.p[j * 2] - s.p[i * 2], s.p[j * 2 + 1] - s.p[i * 2 + 1]);
+    if (l > best) {
+      best = l;
+      longest = i;
+    }
+  }
+  const size_t lj = (longest + 1) % n;
+  const double ux = (s.p[lj * 2] - s.p[longest * 2]) / best, uz = (s.p[lj * 2 + 1] - s.p[longest * 2 + 1]) / best;
+  const double vx = -uz, vz = ux;
+  double a0 = 1e18, a1 = -1e18, b0 = 1e18, b1 = -1e18;
+  for (size_t i = 0; i < n; i++) {
+    const double a = s.p[i * 2] * ux + s.p[i * 2 + 1] * uz, b = s.p[i * 2] * vx + s.p[i * 2 + 1] * vz;
+    a0 = std::min(a0, a);
+    a1 = std::max(a1, a);
+    b0 = std::min(b0, b);
+    b1 = std::max(b1, b);
+  }
+  const double len = a1 - a0, deep = b1 - b0;
+  if (len < 2.2 || deep < 2.2) return false;
+  const double am = (a0 + a1) / 2, bm = (b0 + b1) / 2;
+  const double cx = am * ux + bm * vx, cz = am * uz + bm * vz;
+  // the doors face the nearest road: of the two long sides, the one whose middle a road comes nearer to
+  double toPlus = 1e18, toMinus = 1e18;
+  const std::array<double, 2> plus{cx + vx * deep / 2, cz + vz * deep / 2}, minus{cx - vx * deep / 2, cz - vz * deep / 2};
+  if (ed.host().map) {
+    const World& w = ed.host().map->world;
+    w.edgesInBox(cx - 60, cz - 60, cx + 60, cz + 60, [&](const Edge& e) {
+      const std::vector<double>& p = e.pl.pts;
+      for (size_t i = 0; i + 2 < p.size(); i += 3) {
+        toPlus = std::min(toPlus, std::hypot(p[i] - plus[0], p[i + 2] - plus[1]));
+        toMinus = std::min(toMinus, std::hypot(p[i] - minus[0], p[i + 2] - minus[1]));
+      }
+    });
+  }
+  const double side = toMinus < toPlus ? -1 : 1;
+  const double nx = vx * side, nz = vz * side;
+  // (a garage looks out with its own −z: yaw 0 looks north, −z)
+  const double yaw = std::atan2(-nx, -nz);
+  patch::GarageSpec g = garageChoice(ed).spec;
+  g.body = true;
+  g.n = std::clamp(static_cast<int>(std::lround(len / 3.0)), 1, 6);
+  // (the bays inside: the walls take a hand's width each)
+  g.w = std::max(2.2, (len - 0.24) / g.n - 0.12);
+  g.d = std::max(2.0, deep - 0.24);
+  g.h = std::clamp(s.h, 2.1, 4.0);
+  g.dw = std::min(g.dw, g.w - 0.3);
+  g.dh = std::min(g.dh, g.h - 0.2);
+  if (!s.wc.empty()) g.wc = s.wc;
+  g = patch::garageFrom(patch::garageText(g));
+  Json v = garageRecord(g, false, yaw);
+  const double x = std::round(cx * 100) / 100, z = std::round(cz * 100) / 100;
+  v.set("x", Json(x));
+  v.set("z", Json(z));
+  const double y = ed.standAt(x, z);
+  if (y == y) v.set("y", Json(std::round(y * 100) / 100));
+  patch::Op gone;
+  gone.op = "del";
+  gone.t = ed.selected->ref;
+  patch::Op add;
+  add.op = "add";
+  add.id = ed.session.newThingId();
+  add.k = "object";
+  add.v = std::move(v);
+  Step step;
+  step.label = "ed.e26.step.garageReal";
+  step.what = "garage";
+  step.ops = {gone, add};
+  patch::Ref made;
+  made.k = "object";
+  made.p = ed.session.id + ":" + add.id;
+  return ed.apply(std::move(step), made);
+}
+// --- 2.6.x lane editor: end ---
 
 }  // namespace fs::ed
