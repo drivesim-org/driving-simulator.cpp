@@ -3304,7 +3304,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-506 rows, 19 open.
+507 rows, 19 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3811,6 +3811,7 @@ stay when 2.6.0 is released.
 | scene.cpp | ed-c26-scene-export | a file &lt;name&gt;.fsscene.json (plat::saveFile) – nothing in the patch | editor/tools/scene.cpp:sceneDocument | n/a (read by the tool fs_movie and the app (main_sdl.cpp --scene)) | n/a | – |
 | scene.cpp | data-scene=&lt;id&gt;: ed-c26-scene-edit | view | the editor's screen | the editor's screen | n/a | – |
 | scene.cpp | data-scene=&lt;id&gt;: ed-c26-scene-delete | del scene | editor/tools/scene.cpp:removeScene | apply.cpp:PatchSet::index (2.6 lane c block) | overlay by design | – |
+| transit.cpp | a line's sheet (a tram's; buslines.cpp: a bus's): ed-c26-ride-go (Ride this line) | nothing (the line is ridden in the world; the editor opens again after the ride) | game/game_views.cpp:editedLineRide -&gt; game/game_lineride.cpp:Game::rideLine | the line's trips: the patch's headway timetable (game_railedit.cpp / game_busedit.cpp) | n/a | – |
 | assets.cpp | act=look (the Poly Haven look), act=look-fetch, act=look-res-1k\|2k\|4k; the same switch among the game's graphics settings (ui/hud_settings.cpp settingsLook) | device (the switch, the resolution; the look's textures kept in the asset library) | tools/look.cpp lookSpec -&gt; game_editor.cpp:Game::editorFrame -&gt; render/tiles_patch.cpp TileManager::setLook / lookFollow (the ground's, terrain's and buildings' own shaders take the textures' colours; a material whose texture is not here: as the game draws it) | same (the switch and the library are the device's; editorFrame runs in the drive) | n/a (the look is the device's, never the map's) | – |
 | assets.cpp | act=link-paste | device (the clipboard's text into the link field) | platform plat::pasteText -&gt; ui/assets.cpp pasteLink -&gt; openLink | the device | n/a | – |
 | surface.cpp | Quick look (More): act=dress-part, dress-use, dress-get, dress-all, dress-undo, dress-off; act=dress-lock (the view held: ui/shell.cpp lockView) | as the Surface rows: area rule.tex (a road, a junction, an area) / set building.wt, rt / set object.a / a tree: del tree + add object {k:model,a} | tools/surface.cpp setSurface ; tools/asset_place.cpp setBuildingPicture, setModel, placeModel -&gt; their rows | as their rows | as their rows | – |
