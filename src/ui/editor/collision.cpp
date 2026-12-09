@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "core/js.h"
 #include "editor/schema.h"
@@ -42,7 +43,9 @@ std::vector<ShellOutline> CollisionUi::outlines() const {
   const PickWorld w = ed.world();
   const std::string key = std::to_string(std::lround(c[0] / 4)) + "," + std::to_string(std::lround(c[1] / 4)) + "," + std::to_string(w.patches ? w.patches->version : 0) + "," +
                           std::to_string(ed.session.cursor) + "," + std::to_string(ed.session.steps.size()) + "," + std::to_string(w.tiles ? w.tiles->tiles.size() : 0) + "," +
-                          (ed.selected ? ed.selected->ref.p + ":" + std::to_string(ed.selected->x) : std::string());
+                          (ed.selected ? ed.selected->ref.p + ":" + std::to_string(ed.selected->x) : std::string()) +
+                          // (2.6 lane x: a corner in hand – the shape as it would be, every picture)
+                          (corner >= 0 ? ":pull" + std::to_string(corner) + ":" + std::to_string(pulled.x) + ":" + std::to_string(pulled.z) + ":" + std::to_string(pulled.w) + ":" + std::to_string(pulled.l) : std::string());
   if (key == drawnFor_) return drawn_;
   // (what is selected is drawn as the one in hand)
   std::vector<double> selected;
@@ -57,6 +60,21 @@ std::vector<ShellOutline> CollisionUi::outlines() const {
     o.cls = std::string("coll") + (d.off ? " off" : "") + (d.own ? " own" : "");
     o.active = d.own && !selected.empty() && d.xz.size() == selected.size() && std::equal(d.xz.begin(), d.xz.end(), selected.begin(), [](double a, double b) { return std::abs(a - b) < 0.01; });
     o.xz = std::move(d.xz);
+    // (2.6 lane x: the box in hand shows its corners – they can be pulled)
+    if (o.active && o.xz.size() == 8) o.corners = true;
+    out.push_back(std::move(o));
+  }
+  // (2.6 lane x: while a corner is pulled, the shape as it would be – the corner in hand drawn larger)
+  if (corner >= 0) {
+    ShellOutline o;
+    o.cls = "coll own pull";
+    o.active = true;
+    o.dashed = true;
+    o.xz = shapeOutline(pulled);
+    if (!pulled.cyl) {
+      o.corners = true;
+      o.mark = corner;
+    }
     out.push_back(std::move(o));
   }
   drawnFor_ = key;
@@ -116,6 +134,116 @@ dom::El CollisionUi::stepper(const std::string& label, const std::string& value,
   return row;
 }
 
+// --- 2.6 lane x (lane s's leftovers): typed sizes, pulled corners ---
+
+dom::El CollisionUi::typedStepper(const std::string& label, double value, const std::string& key, double lo, double hi, std::function<void(int)> by, std::function<void(double)> typed) const {
+  const dom::El row = el("div", "ed-row");
+  row.dataset("key", key);
+  const dom::El ctl = el("div", "ed-ctl");
+  const dom::El field = el("input", "ed-text ed-num");
+  field.type("number");
+  field.setAttribute("inputmode", "decimal");
+  field.setAttribute("step", "0.01");
+  field.setAttribute("min", jsNumberText(lo));
+  field.setAttribute("max", jsNumberText(hi));
+  field.setAttribute("aria-label", label);
+  field.value(jsNumberText(std::round(value * 100) / 100));
+  field.on("keydown", [](dom::Event& e) { e.stopPropagation(); });
+  field.onpointerdown([](dom::Event& e) { e.stopPropagation(); });
+  field.on("change", [field, lo, hi, value, typed](dom::Event&) {
+    // (a comma as the decimal sign is as good as a point; what is no number leaves the size as it is)
+    std::string text = field.value();
+    std::replace(text.begin(), text.end(), ',', '.');
+    char* end = nullptr;
+    const double v = std::strtod(text.c_str(), &end);
+    if (end == text.c_str() || !(v == v)) {
+      field.value(jsNumberText(std::round(value * 100) / 100));
+      return;
+    }
+    const double to = std::round(std::clamp(v, lo, hi) * 100) / 100;
+    if (std::abs(to - value) < 0.005) field.value(jsNumberText(to));
+    else typed(to);
+  });
+  ctl.append(iconButton("ed-step", "", "−", t("ed.coll.smaller"), [by] { by(-1); }), field, el("span", "ed-unit", "m"), iconButton("ed-step", "", "+", t("ed.coll.larger"), [by] { by(1); }));
+  row.append(el("label", "", label), ctl);
+  return row;
+}
+
+patch::CollShape CollisionUi::pullCorner(const patch::CollShape& s, int c, double x, double z) {
+  patch::CollShape out = s;
+  if (s.cyl || c == 4) {
+    out.w = std::round(std::clamp(2 * std::hypot(x - s.x, z - s.z), 0.1, 100.0) * 100) / 100;
+    return out;
+  }
+  // (the box's own axes – editor/tools/collision.cpp boxCorners: forwards along its length, right along its width;
+  //  its corners in the order +f+r, +f−r, −f−r, −f+r)
+  const double fx = -std::sin(s.yaw), fz = -std::cos(s.yaw);
+  const double rx = -fz, rz = fx;
+  const double sf = c == 0 || c == 1 ? 1 : -1, sr = c == 0 || c == 3 ? 1 : -1;
+  // the corner across stays
+  const double ox = s.x - sf * fx * s.l / 2 - sr * rx * s.w / 2, oz = s.z - sf * fz * s.l / 2 - sr * rz * s.w / 2;
+  const double a = (x - ox) * fx + (z - oz) * fz, b = (x - ox) * rx + (z - oz) * rz;
+  out.l = std::round(std::clamp(std::abs(a), 0.1, 100.0) * 100) / 100;
+  out.w = std::round(std::clamp(std::abs(b), 0.1, 100.0) * 100) / 100;
+  const double da = (a < 0 ? -1 : 1) * out.l / 2, db = (b < 0 ? -1 : 1) * out.w / 2;
+  out.x = std::round((ox + fx * da + rx * db) * 100) / 100;
+  out.z = std::round((oz + fz * da + rz * db) * 100) / 100;
+  return out;
+}
+
+bool CollisionUi::dragged(int phase, double x, double, double z) {
+  Editor& ed = *host.editor;
+  if (phase == 0) {
+    corner = -1;
+    if (!shown() || !tool.empty() || !ed.selected || ed.selected->kind != "collider") return false;
+    patch::CollShape s;
+    patch::shapeFrom(ed.selected->record, s);
+    const double reach = std::max(0.5, host.reach ? host.reach() * 1.3 : 1.0);
+    if (s.cyl) {
+      if (std::abs(std::hypot(x - s.x, z - s.z) - s.w / 2) > reach) return false;
+      corner = 4;
+    } else {
+      const std::vector<double> c = shapeOutline(s);
+      double best = reach;
+      for (int i = 0; i < 4; i++) {
+        const double d = std::hypot(x - c[static_cast<size_t>(i) * 2], z - c[static_cast<size_t>(i) * 2 + 1]);
+        if (d <= best) {
+          best = d;
+          corner = i;
+        }
+      }
+      if (corner < 0) return false;
+    }
+    pulled = s;
+    return true;
+  }
+  if (corner < 0) return false;
+  if (phase == 3 || !ed.selected || ed.selected->kind != "collider") {
+    corner = -1;
+    again();
+    return true;
+  }
+  patch::CollShape s;
+  patch::shapeFrom(ed.selected->record, s);
+  pulled = pullCorner(s, corner, x, z);
+  if (phase == 1) return true;
+  // lifted: one step (nothing, if it is as it was)
+  corner = -1;
+  Json v = Json::makeObject();
+  if (std::abs(pulled.w - s.w) >= 0.005) v.set("w", Json(pulled.w));
+  if (!s.cyl) {
+    if (std::abs(pulled.l - s.l) >= 0.005) v.set("l", Json(pulled.l));
+    if (std::abs(pulled.x - s.x) >= 0.005 || std::abs(pulled.z - s.z) >= 0.005) {
+      v.set("x", Json(pulled.x));
+      v.set("z", Json(pulled.z));
+    }
+  }
+  if (v.object.empty() || !changeShape(ed, *ed.selected, v)) again();
+  return true;
+}
+
+// --- 2.6 lane x: end ---
+
 void CollisionUi::inspector(const dom::El& into, const Thing& thing) {
   Editor& ed = *host.editor;
   if (thing.kind == "wall") {
@@ -156,11 +284,18 @@ void CollisionUi::inspector(const dom::El& into, const Thing& thing) {
     into.append(row);
   }
   const auto size = [&](const char* key, const char* label, double now, double lo, double hi) {
-    into.append(stepper(t(label), metres(now), key, [this, thing, key, now, lo, hi](int by) {
-      Json v = Json::makeObject();
-      v.set(key, Json(std::clamp(now + by * sizeStep(by < 0 ? now - 0.01 : now), lo, hi)));
-      changeShape(*host.editor, thing, v);
-    }));
+    // (2.6 lane x: the number can be typed – to the centimetre – as well as stepped)
+    into.append(typedStepper(t(label), now, key, lo, hi,
+                             [this, thing, key, now, lo, hi](int by) {
+                               Json v = Json::makeObject();
+                               v.set(key, Json(std::clamp(now + by * sizeStep(by < 0 ? now - 0.01 : now), lo, hi)));
+                               changeShape(*host.editor, thing, v);
+                             },
+                             [this, thing, key](double to) {
+                               Json v = Json::makeObject();
+                               v.set(key, Json(to));
+                               changeShape(*host.editor, thing, v);
+                             }));
   };
   size("w", s.cyl ? "ed.coll.across" : "ed.coll.width", s.w, 0.1, 100);
   if (!s.cyl) size("l", "ed.coll.length", s.l, 0.1, 100);

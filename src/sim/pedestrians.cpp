@@ -608,6 +608,12 @@ int Crowd::spawn(const PlayerState& player_, bool anywhere) {
   const At pl = pointOn(*at->edge, at->side, at->s, at->edge->width / 2 + 0.5 * at->sw);
   const double d = len(pl.x - player_.x, pl.z - player_.z);
   if (d < r0 * 0.8 || d > FAR + 10) return 0;
+  // --- 2.6 lane x: fewer (or none) where an area says so ---
+  if (density) {
+    const double f = density(pl.x, pl.z);
+    if (!(f > 0) || (f < densityMax && rnd() * densityMax >= f)) return 0;
+  }
+  // --- 2.6 lane x: end ---
   // in a group: a couple, a parent with a child, friends
   const bool night = hour < 6 || hour >= 22;
   const int size = rnd() < (night ? 0.08 : 0.2) ? (rnd() < 0.25 ? 3 : 2) : 1;

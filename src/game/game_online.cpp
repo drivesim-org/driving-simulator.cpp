@@ -16,6 +16,9 @@
 #include "i18n/index.h"
 #include "input/input.h"
 #include "net/online.h"
+#include "net/patchreview.h"  // (2.6 lane x)
+#include "patch/apply.h"  // (2.6 lane x)
+#include "world/loader.h"  // (2.6 lane x)
 #include "patch/store_upload.h"  // G4
 #include "ui/patchqueue.h"  // G4
 #include "render/plane.h"
@@ -92,6 +95,18 @@ void Game::makeOnline() {
   // --- G4 (2.5): the review queue's "Look on the map", and the copy gone once decided ---
   h.reviewPatch = [this](const std::string& region, const Bytes& file, bool hasBox, double x, double z) { return reviewPatch(region, file, hasBox, x, z); };
   h.reviewDone = [this](const std::string& id) { reviewDone(id); };
+  // --- 2.6 lane x: the report of this game's applier on a patch looked at here; where the player is ---
+  h.reviewReportOf = [this](const std::string& id) -> std::optional<net::OnlineHost::ReviewReport> {
+    const patch::Loaded* l = app.patches ? app.patches->byId(id) : nullptr;
+    if (!l || !app.map || state == "menu" || state == "loading") return std::nullopt;
+    return net::OnlineHost::ReviewReport{app.map->world.json.meta.generated, net::reportOf(*l)};
+  };
+  h.reviewPlace = [this]() -> std::optional<net::OnlineHost::ReviewPlace> {
+    if (!app.map || !vehicle || state == "menu" || state == "loading") return std::nullopt;
+    const std::array<double, 2> at = focus();
+    return net::OnlineHost::ReviewPlace{app.regionId, at[0], at[1]};
+  };
+  // --- 2.6 lane x: end ---
   h.patchQueue = [this](std::function<void()> back) {
     if (online) net::showPatchQueue(*online, std::move(back));
   };

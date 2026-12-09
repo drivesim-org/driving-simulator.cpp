@@ -64,6 +64,14 @@ struct Note {
   double z = 0;
   std::string text;
   bool done = false;
+  // --- 2.6 lane x: a note's kind, the thing it is about, "to myself only" (members "cat", "of", "own" of the record) ---
+  /** '' a plain note | 'todo' | 'ask' | 'fix' | 'idea' (noteCats()) – the colour of its pin */
+  std::string cat;
+  /** the ref of the thing it is about, as a patch names it (null: a place only) */
+  Json of;
+  /** to myself only: kept on the device, left out of what is sent to a server or handed to somebody (patch::withoutOwnNotes) */
+  bool own = false;
+  // --- 2.6 lane x: end ---
 };
 
 /**

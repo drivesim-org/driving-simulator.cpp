@@ -84,6 +84,8 @@ const std::vector<RuleDef>& ruleDefs() {
       {"gen.verge", 0, 6, 0.1, "m", true, false},     {"gen.vergeWalk", 0, 4, 0.1, "m", true, false}, {"gen.taper", 1, 80, 1, "m", true, false},
       {"gen.kerb", 0, 0.3, 0.01, "m", true, false},   {"gen.walk", 0.5, 8, 0.1, "m", true, false},    {"gen.lamps", 10, 150, 1, "m", false, true},
       {"limit", 0, 130, 10, "kmh", false, false},
+      // (2.6 lane x: the height of the map's sign posts along the roads – the tiles' lists, as the lamps)
+      {"gen.signH", 1.2, 4.5, 0.1, "m", false, true},
   };
   return *defs;
 }
@@ -110,6 +112,7 @@ double ruleUsual(std::string_view key, int cls, bool urban) {
   if (key == "gen.vergeWalk") return USUAL_VERGE_WALK;
   if (key == "gen.taper") return USUAL_TAPER;
   if (key == "gen.lamps") return tier >= 3 ? 34 : 40;
+  if (key == "gen.signH") return USUAL_SIGN_HEIGHT;  // (2.6 lane x)
   return JS_NAN;
 }
 
@@ -396,6 +399,38 @@ int relayLamps(const WorldRules& rules, const World& w, const std::unordered_map
   return came;
 }
 
+// --- 2.6 lane x: the height of the sign posts ---------------------------------------------------------------------
+
+int relaySigns(const WorldRules& rules, const World& w, std::vector<SignPost>& signs) {
+  if (!rules.has("gen.signH")) return 0;
+  int changed = 0;
+  for (SignPost& s : signs) {
+    // (the map's own posts: one a patch put up, or the game itself, has the height it was given)
+    if (s.ed < 0) continue;
+    const Edge* road = nullptr;
+    double best = SIGN_ROAD_REACH * SIGN_ROAD_REACH;
+    w.edgesInBox(s.x - SIGN_ROAD_REACH, s.z - SIGN_ROAD_REACH, s.x + SIGN_ROAD_REACH, s.z + SIGN_ROAD_REACH, [&](const Edge& e) {
+      if (e.lanesF + e.lanesB <= 0) return;
+      PolyProjection pr;
+      projectOnPolyline(e.pl, s.x, s.z, pr);
+      if (pr.d2 < best - 1e-9 || (road && std::fabs(pr.d2 - best) <= 1e-9 && e.id < road->id)) {
+        best = pr.d2;
+        road = &e;
+      }
+    });
+    if (!road) continue;
+    double mx = 0, mz = 0;
+    middleOf(*road, mx, mz);
+    const std::optional<double> v = rules.at("gen.signH", road->cls, (road->flags & EF_URBAN) != 0, mx, mz);
+    if (!v) continue;
+    const double h = std::round(std::clamp(*v, 1.2, 4.5) * 100) / 100;
+    if (std::fabs(s.h - h) < 0.005) continue;
+    s.h = h;
+    changed++;
+  }
+  return changed;
+}
+
 // --- what a rule changes in the loaded world --------------------------------------------------------------------
 
 std::vector<RulePlace> ruleEffect(const World& w, const WorldRules& rules, const WorldRule& r, bool reach) {
@@ -484,6 +519,10 @@ std::vector<RulePlace> ruleEffect(const World& w, const WorldRules& rules, const
     } else if (key == "gen.lamps") {
       if (!lampsAlong(*e) || e->len - e->cutA - e->cutB - 12 < 10) continue;
       put(e->id, mx, mz, rule, r.v, 0.01);
+    } else if (key == "gen.signH") {
+      // (2.6 lane x: every driven road may have posts beside it – its tiles are looked at)
+      if (e->lanesF + e->lanesB <= 0) continue;
+      put(e->id, mx, mz, rule, r.v, 0.005);
     }
   }
   return out;

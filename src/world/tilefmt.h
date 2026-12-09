@@ -192,7 +192,7 @@ FS_JSON_DECLARE(SignPost)
 /** SignPost::ed of the first post signs.json.gz adds to a tile (no tile has a million posts of its own) */
 inline constexpr int32_t ED_EXTRA_SIGN = 1000000;
 
-// --- 2.6 lane p: placing in 3D (docs/EDITOR.md 5.9) – the parts of a TileObject's record that are records themselves ---
+// --- 2.6 lane p: placing in 3D (docs/EDITOR.md 5.8.1) – the parts of a TileObject's record that are records themselves ---
 /**
  * What an object is fixed to (TileObject::on).  The object's own place (x, z, dy, yaw) is always written too – a game
  * that cannot find `b` draws it where it was put; the editor moves it when what it is fixed to moves
@@ -205,7 +205,11 @@ struct ObjectAnchor {
   Json b;
   /** the wall: its first corner's place in the building's outline */
   int w = -1;
-  /** on a wall: metres along it from that corner to the object's middle, and up from the wall's foot to its origin; d: how far its back stands off the wall (m; negative: let into it) */
+  /**
+   * on a wall: metres along it from that corner to the object's middle, and up from the wall's foot to the object's
+   * lowest point; d: how far its back stands off the wall (m; negative: let into it).  On a roof / on top of a thing:
+   * u, v are its place (x, z) from the middle of the building's outline / of the thing's box.
+   */
   double u = 0;
   double v = 0;
   double d = 0;
@@ -246,7 +250,7 @@ struct TileObject {
   /** 2.3 (world editor B4, not in the map's files): an imported model drawn in its place ("a-…", patch/assets.h), and its size (1 as imported) */
   std::optional<std::string> a;
   std::optional<double> s;
-  // --- 2.6 lane p: placing in 3D (docs/EDITOR.md 5.9; not in the map's files; every member optional – a patch of 2.5 reads unchanged) ---
+  // --- 2.6 lane p: placing in 3D (docs/EDITOR.md 5.8.1; not in the map's files; every member optional – a patch of 2.5 reads unchanged) ---
   // `y` stays what it was: the ground the thing stands on (a pavement, the roadside, the terrain) – written by the
   // editor, found by the applier where a patch does not say it.  Where the thing is drawn and collides: objectY().
   /** its origin above (below: negative) the ground at its place (m) */

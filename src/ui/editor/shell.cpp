@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui/editor/shell.h"
+#include "patch/store_upload.h"  // (2.6 lane x: notDerivable)
 
 #include <algorithm>
 #include <cmath>
@@ -175,6 +176,7 @@ Shell::Shell(ShellHost host_) : host(std::move(host_)) {
   c.on("wheel", [this, live](dom::Event& e) {
     if (!*live || !on) return;
     e.preventDefault();
+    if (lockView) return;  // (2.6, lane t)
     view.zoom(std::exp(e.deltaY * 0.0012));
   });
   signs = std::make_unique<SignUi>(*this);
@@ -313,6 +315,18 @@ void Shell::drawCommands() {
   }
   if (searching && !found) cmdList.append(el("p", "ed-muted ed-cmd-none", t("ed.s26.cmd.none")));
   if (searching) return;
+  // --- 2.6 lane x: the world runs or stands still while one edits (stays open: the switch shows what it is now) ---
+  if (host.worldRuns && host.setWorldRuns) {
+    const bool runs = host.worldRuns();
+    const dom::El b = iconButton(std::string("ed-wide ed-check ed-world-runs") + (runs ? " on" : ""), runs ? "tickOn" : "tickOff", t("ed.x26.world.runs"), "", [this, runs] {
+      host.setWorldRuns(!runs);
+      refresh();
+      say(t(runs ? "ed.x26.world.off" : "ed.x26.world.on"));
+    });
+    b.setAttribute("aria-pressed", runs ? "true" : "false");
+    cmdList.append(b);
+  }
+  // --- 2.6 lane x: end ---
   for (const ShellMore& m : host.more) {
     const std::function<void()> run = m.run;
     const dom::El b = iconButton("ed-wide ed-check ed-more-entry", m.icon, t(m.key), "", [this, run] {
@@ -426,7 +440,27 @@ void Shell::drawPanel() {
         const std::string named = t(key);
         if (named != key) what = named;
       }
-      list.append(el("li", "", t(s.label, {{"what", what}})));
+      // --- 2.6 lane x: every change can be taken back by itself (with what builds on it – said before it is done) ---
+      const dom::El li = el("li", "ed-step");
+      li.dataset("step", std::to_string(i));
+      li.append(el("span", "ed-step-what", t(s.label, {{"what", what}})));
+      const int at = static_cast<int>(i);
+      const size_t more = ed.stepFollowers(i).size();
+      const bool asked = revertAsk == at && more > 0;
+      li.append(button(std::string("ed-step-revert") + (asked ? " on" : ""), asked ? t("ed.x26.revert.withMore", {{"n", std::to_string(more)}}) : t("ed.x26.revert"), "", [this, at, more] {
+        Editor& e = *host.editor;
+        if (more > 0 && revertAsk != at) {
+          // (later changes are about the same thing: they would go too – asked for once more)
+          revertAsk = at;
+          refresh();
+          say(t("ed.x26.revert.ask", {{"n", std::to_string(more)}}));
+          return;
+        }
+        revertAsk = -1;
+        if (e.revertStep(static_cast<size_t>(at))) say(t("ed.x26.revert.done"));
+      }));
+      list.append(li);
+      // --- 2.6 lane x: end ---
     }
     panel.append(list);
   }
@@ -565,7 +599,9 @@ void Shell::drawInspector() {
   }
   // (lane B: a post's plates as pictures, with the catalogue behind them)
   if (thing.kind == "sign") signs->drawPost(inspector);
-  for (const Property& p : propertiesOf(thing.kind)) {
+  // --- 2.6 lane p: a model has a schema of its own (editor/schema.h "model"), not a lamp's ---
+  for (const Property& p : propertiesOf(thing.kind == "object" && thing.label == "model" ? std::string("model") : thing.kind)) {
+    // --- 2.6 lane p: end ---
     // (several selected: the value they share – where they differ the row says so, and the first one's is what a step starts from)
     const Json shared = many ? ed.common(p.key) : Json();
     const bool mixed = many && shared.isNull();
@@ -692,6 +728,33 @@ void Shell::drawOutlines(Camera& cam) {
       svg += std::string(o.closed ? "<polygon" : "<polyline") + " class='" + (o.active ? "on" : "") + (o.dashed ? " dashed" : "") + (o.cls.empty() ? "" : " " + o.cls) + "' points='" + points + "'/>" + dots;
     }
   }
+  // --- 2.6 lane x: what is selected in three dimensions – the edges of the box it stands in (ui/editor/selbox.h; the
+  //     box is found anew when another thing is selected or something changed, and goes along while the thing is moved) ---
+  {
+    const Editor& ed = *host.editor;
+    const std::string key = !ed.selected ? std::string()
+                                         : selectionKey() + "|" + std::to_string(ed.session.cursor) + "|" + std::to_string(ed.session.steps.size()) + "|" + jsNumberText(ed.selected->x) + "," +
+                                               jsNumberText(ed.selected->y) + "," + jsNumberText(ed.selected->z) + "|" + jsNumberText(ed.selected->record.at("yaw").asNum());
+    if (key != selBoxFor) {
+      selBoxFor = key;
+      selBox = ed.selected ? selectionBox(ed, *ed.selected) : std::nullopt;
+    }
+    if (selBox) {
+      SelBox box = *selBox;
+      if (moveAt && ed.selected) {
+        const double dx = (*moveAt)[0] - ed.selected->x, dy = (*moveAt)[1] - ed.selected->y, dz = (*moveAt)[2] - ed.selected->z;
+        for (size_t i = 0; i + 1 < box.xz.size(); i += 2) {
+          box.xz[i] += dx;
+          box.xz[i + 1] += dz;
+        }
+        box.y0 += dy;
+        box.y1 += dy;
+      }
+      const std::string d = selectionPath(box, cam, host.canvas.getBoundingClientRect(), host.ui.getBoundingClientRect());
+      if (!d.empty()) svg += "<path class='sel3d" + std::string(moveAt ? " moving" : "") + "' d='" + d + "'/>";
+    }
+  }
+  // --- 2.6 lane x: end ---
   if (svg == outlinesDrawn) return;
   outlinesDrawn = svg;
   outlineLayer.innerHTML(svg.empty() ? std::string() : "<svg width='100%' height='100%'>" + svg + "</svg>");
@@ -715,7 +778,18 @@ void Shell::askDone() {
   const bool server = host.canSend && host.canSend() && host.send;
   const bool ask = mode == "ask";
   const bool download = ask ? askDownload : mode == "download" || mode == "download+server";
-  const bool send = server && (ask ? askSend : mode == "server" || mode == "download+server");
+  bool send = server && (ask ? askSend : mode == "server" || mode == "download+server");
+  // --- 2.6 lane x: traced from a picture whose owner does not allow map data to be derived from it – such a patch is
+  //     kept (and handed out as a file) but not sent; said here, before "Done" ---
+  std::string noSend;
+  if (send) {
+    const std::vector<std::string> from = patch::notDerivable(*ed.session.doc(true, ed.host().game));
+    if (!from.empty()) {
+      noSend = from[0];
+      send = false;
+    }
+  }
+  // --- 2.6 lane x: end ---
   box.append(el("h3", "", t("ed.done.title")), el("p", "", t(download ? "ed.done.text" : "ed.done.textKeep", {{"n", static_cast<double>(ed.session.cursor)}})));
   const dom::El name = el("input", "ed-text");
   name.type("text");
@@ -745,6 +819,7 @@ void Shell::askDone() {
     ways.append(set);
   }
   if (send) ways.append(el("p", "ed-muted", t(host.licenceOk && host.licenceOk() ? "ed.done.willSend" : "ed.save.licence")));
+  if (!noSend.empty()) ways.append(el("p", "ed-muted ed-no-send", t("ed.x26.derive.noSend", {{"name", noSend}})));  // (2.6 lane x)
   const dom::El buttons = el("div", "ed-actions");
   buttons.append(button("ed-wide", t("ed.cancel"), "", [this] { closeDialog(); }),
                  button("ed-wide ed-done", t(download ? "ed.done.save" : send ? "ed.done.send" : "ed.done.keep"), "", [this, name, download, send] {
@@ -825,6 +900,9 @@ void Shell::tap(double cx, double cy) {
     return;
   }
   if (!rayAt(cx, cy)) return;
+  // --- 2.6 lane p: a tool that wants the ray itself (attach to the wall tapped) ---
+  if (host.rayTap && host.rayTap(ray.ray.origin, ray.ray.direction)) return;
+  // --- 2.6 lane p: end ---
   // (lane C, S7: a tool that is armed takes the place tapped)
   if (host.placeTap) {
     const Vector3& o = ray.ray.origin;
@@ -884,16 +962,19 @@ void Shell::pointerMove(dom::Event& e) {
         const Vector3& dir = ray.ray.direction;
         const std::optional<GroundPoint> g = rayGround(o.x, o.y, o.z, dir.x, dir.y, dir.z, host.heightAt, 2500);
         if (g) moveAt = snapped({g->x, g->y, g->z});
+        // --- 2.6 lane p: the ghost of the thing follows (ShellHost::moveDrag) ---
+        if (host.moveDrag && host.editor->others.empty()) host.moveDrag(o, dir, moveAt ? &*moveAt : nullptr);
+        // --- 2.6 lane p: end ---
       }
     } else if (dragged && things->draws() && !d.mouseOther) {
       // (lane B: the finger draws a box, a lasso, a wood's outline)
       things->dragTo(d.x0, d.y0, e.clientX, e.clientY);
-    } else if (dragged) {
+    } else if (dragged && !lockView) {  // (2.6, lane t: the view is locked in Quick look)
       // (the other mouse button moves the place looked at, as two fingers do)
       if (d.mouseOther) view.pan(dx, dy);
       else view.drag(dx, dy, r.width / r.height);
     }
-  } else if (downs.size() == 2) {
+  } else if (downs.size() == 2 && !lockView) {
     // two fingers: the picture goes with their middle, and their distance zooms
     const Down* other = nullptr;
     for (const auto& entry : downs)
@@ -927,6 +1008,14 @@ void Shell::pointerUp(dom::Event& e, bool cancelled) {
     if (host.placeDrag) host.placeDrag(cancelled ? 3 : 2, toolAt[0], toolAt[1], toolAt[2]);
     return;
   }
+  // --- 2.6 lane p: the ghost goes; a thing dropped on a wall is fixed to it by whoever drew the ghost (ShellHost::moveDrop) ---
+  if (moving && dragged && downs.empty() && host.moveDrop && host.editor->selected && host.editor->others.empty() && host.moveDrop(cancelled)) {
+    moveAt = std::nullopt;
+    moving = false;
+    refresh();
+    return;
+  }
+  // --- 2.6 lane p: end ---
   if (moveAt) {
     const std::array<double, 3> at = *moveAt;
     moveAt = std::nullopt;
@@ -977,6 +1066,9 @@ void Shell::frame(Camera& cam) {
     return;
   }
   Vector3 p(ed.selected->x, ed.selected->y, ed.selected->z);
+  // --- 2.6 lane p: the mark of a thing that hangs above the ground is where the thing is ---
+  if (ed.selected->kind == "object" && ed.selected->record.at("dy").isNumber()) p.y += ed.selected->record.at("dy").number;
+  // --- 2.6 lane p: end ---
   if (moveAt) p.set((*moveAt)[0], (*moveAt)[1], (*moveAt)[2]);
   p.project(cam);
   const bool off = p.z > 1 || std::abs(p.x) > 1.05 || std::abs(p.y) > 1.05;
@@ -987,6 +1079,9 @@ void Shell::frame(Camera& cam) {
   mark.style("left", jsStr(r.left - u.left + ((p.x + 1) / 2) * r.width) + "px");
   mark.style("top", jsStr(r.top - u.top + ((1 - p.y) / 2) * r.height) + "px");
   mark.toggleClass("moving", moveAt.has_value());
+  // --- 2.6 lane p: the ghost is red where the thing may not stand (ShellHost::moveBlocked) ---
+  mark.toggleClass("ed-bad", moveAt.has_value() && host.moveBlocked && host.moveBlocked((*moveAt)[0], (*moveAt)[2]));
+  // --- 2.6 lane p: end ---
   // S2: a road's mark is an arrow the way the road runs ("forwards")
   const Json& dx = ed.selected->record.at("_dx");
   const bool road = ed.selected->kind == "edge" && dx.isNumber();

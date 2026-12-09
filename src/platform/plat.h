@@ -125,6 +125,11 @@ void openTab(const std::string& url);
 /** navigator.clipboard.writeText */
 void copyText(const std::string& text);
 /**
+ * 2.6 (lane t): navigator.clipboard.readText – the text the clipboard holds (the browser may ask the player first;
+ * the apps: the system's clipboard).  None: there is no text, the player said no, or this host cannot read it.
+ */
+Task<std::optional<std::string>> pasteText();
+/**
  * 2.2: hand a file to the user, as a web site does for a download (a Blob behind a link with `download`).
  * Natively the file is written into the folder FS_SAVE_DIR names (if it is set) and remembered
  * (plat::native::savedFiles).  False: it could not be done.

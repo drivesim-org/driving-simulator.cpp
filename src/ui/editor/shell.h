@@ -27,6 +27,7 @@
 #include "platform/dom.h"
 #include "ui/editor/cards.h"
 #include "ui/editor/commands.h"
+#include "ui/editor/selbox.h"  // (2.6 lane x)
 
 namespace fs::ed {
 
@@ -105,10 +106,27 @@ struct ShellHost {
   /** (S7) outlines on the ground to draw over the picture, asked every picture */
   std::function<std::vector<ShellOutline>()> outlines;
   // --- end lane C ---
+  // --- 2.6 lane p: a tool that takes a tap by its ray – a wall is met where the ray meets it, not on the ground behind it; asked before `placeTap` (true: it took the tap) ---
+  std::function<bool(const Vector3& origin, const Vector3& dir)> rayTap;
+  /** while the selected thing is dragged: may it not stand at (x, z)?  (true: its mark there is drawn red – the placing aid; null: never) */
+  std::function<bool(double x, double z)> moveBlocked;
+  /**
+   * while the selected thing is dragged ("Move"): the ray through the finger and the place on the ground under it
+   * (null: none) – for a ghost of the thing where it would land (a wall the ray meets: on the wall)
+   */
+  std::function<void(const Vector3& origin, const Vector3& dir, const std::array<double, 3>* at)> moveDrag;
+  /** … the finger was lifted (`cancelled`: the drag was broken off).  True: the drop was done by whoever was asked (the thing fixed to the wall) – the shell moves nothing. */
+  std::function<bool(bool cancelled)> moveDrop;
+  // --- 2.6 lane p: end ---
   // --- 2.6 lane s: what the search of the panel "More" finds beside its own entries (ui/editor/commands.h): things
   //     that are no entry of a panel – "Collision" of a thing's sheet, "Door" of a house's, "Select several" of the bar ---
   std::vector<ShellCommand> commands;
   // --- 2.6 lane s: end ---
+  // --- 2.6 lane x: "The world runs" of the panel "More" – the traffic, the people and the lights move while one
+  //     edits, or stand still (null: no such switch) ---
+  std::function<bool()> worldRuns;
+  std::function<void(bool on)> setWorldRuns;
+  // --- 2.6 lane x: end ---
   // --- lane D (R6): a button of the bar of somebody else's (the findings), before "More" (null: none) ---
   std::function<dom::El()> barExtra;
   // --- lane D: end ---
@@ -141,6 +159,9 @@ class Shell {
   std::function<void(Camera& cam)> onFrame;
   /** (lane C) Words shown in the hint line until the screen is next drawn anew. */
   void say(const std::string& words);
+  // --- 2.6 lane t --- (Quick look: the camera stays – no drag, pinch or wheel moves the view while this is set)
+  bool lockView = false;
+  // --- lane t: end ---
   /** where the view looks: the world loads round it */
   std::array<double, 2> focus() const { return {view.x, view.z}; }
 
@@ -176,6 +197,13 @@ class Shell {
   dom::El cards, cmdList;
   Cards tips;
   // --- 2.6 lane s: end ---
+  // --- 2.6 lane x: the list "Changes" – one change taken back by itself (Editor::revertStep).  The change whose
+  //     "Take back" was pressed and waits for a second press, because later changes go with it (-1: none) ---
+  int revertAsk = -1;
+  /** the box of what is selected, drawn in three dimensions over the picture (ui/editor/selbox.h): what it was made for, and it */
+  std::string selBoxFor;
+  std::optional<SelBox> selBox;
+  // --- 2.6 lane x: end ---
 
   EditCamera view;
   /** a drag moves the selected thing (the "Move" button) */

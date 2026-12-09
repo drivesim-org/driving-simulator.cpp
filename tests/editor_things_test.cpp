@@ -263,7 +263,7 @@ void screen() {
   ed.undo();
   // --- a box drawn round the lamp and the first tree ---
   shell.selectBtn.click();
-  CHECK(!shell.panel.hidden() && shell.panel.querySelectorAll(".ed-check").size() == 3, "select: adding, a box, a lasso (nothing is selected yet)");
+  CHECK(!shell.panel.hidden() && shell.panel.querySelectorAll(".ed-check").size() == 4, "select: adding, a box, a lasso, and (2.6) houses and collision shapes too (nothing is selected yet)");
   CHECK(pressIn(shell.panel, "tool", "box") && things.tool == "box" && shell.panel.hidden() && wordsOf(shell.hint) == "Drag a box round the things", "the box is armed");
   const double yawBefore = shell.view.x;
   {

@@ -586,6 +586,13 @@ void Hud::showAbout(std::function<void()> back) {
     p.append(edits);
     aboutCredits(edits);
   }
+  // --- 2.6 lane t --- (the textures of the Poly Haven look and their authors)
+  if (aboutLook) {
+    El look = el("div", "about-look");
+    p.append(look);
+    aboutLook(look);
+  }
+  // --- lane t: end ---
   p.append(el("h2", "", t("source")));
   p.append(html("p", "", "<a href=\"https://drivesim.org\" target=\"_blank\" rel=\"noopener\">drivesim.org</a> · <a href=\"https://github.com/drivesim-org/driving-simulator.cpp\" target=\"_blank\" rel=\"noopener\">github.com/drivesim-org/driving-simulator.cpp</a>"));
   El b = el("div", "buttons");

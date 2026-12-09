@@ -7,6 +7,8 @@
 
 #include "patch/arearules.h"
 
+#include "patch/object3d.h"
+
 namespace fs::patch {
 
 namespace {
@@ -188,21 +190,26 @@ bool modelShape(const TileObject& o, CollShape& out) {
   if (!hasModel(o)) return false;
   const AssetMeta* m = o.a ? Assets::get().meta(*o.a) : nullptr;
   if (!m || m->kind != "model") return false;
-  const double s = o.s && *o.s > 0 ? *o.s : 1;
-  const double w = (m->box[3] - m->box[0]) * s, l = (m->box[5] - m->box[2]) * s, h = m->box[4] * s;
-  if (std::max(w, l) < 0.15 || h < 0.15) return false;
+  // --- 2.6 lane p: the model as it stands in 3D (patch/object3d.h) – sized per axis, lifted, tipped ---
+  // (as before 2.6 a model stands in its box from its origin up – or from where its shape reaches below its origin)
+  std::array<double, 6> bounds = m->box;
+  bounds[1] = std::min(bounds[1], 0.0);
+  const ObjectBox b = objectBox(o, nullptr, &bounds);
   const double yaw = o.yaw.value_or(0);
-  // (the footprint's middle, turned as the model is: a model's origin need not be its middle)
-  const double mx = (m->box[0] + m->box[3]) / 2 * s, mz = (m->box[2] + m->box[5]) / 2 * s;
+  // the footprint: what the box covers along the thing's own level axes (turned by its yaw only)
+  const Vec3 ex{std::cos(yaw), 0, -std::sin(yaw)}, ez{std::sin(yaw), 0, std::cos(yaw)};
+  const double w = 2 * b.reach(ex), l = 2 * b.reach(ez), h = b.hi() - b.lo();
+  if (std::max(w, l) < 0.15 || h < 0.15) return false;
   out = CollShape();
-  out.x = o.x + mx * std::cos(yaw) + mz * std::sin(yaw);
-  out.z = o.z - mx * std::sin(yaw) + mz * std::cos(yaw);
-  out.y = o.y;
+  out.x = b.c[0];
+  out.z = b.c[2];
+  out.y = b.lo();
   out.yaw = yaw;
   out.cyl = false;
   out.w = w;
   out.l = l;
   out.h = h;
+  // --- 2.6 lane p: end ---
   return true;
 }
 

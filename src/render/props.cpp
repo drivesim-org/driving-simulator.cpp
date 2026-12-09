@@ -277,7 +277,7 @@ void PropRenderer::add(LoadedTile& tile) {
     for (size_t i = 0; i < lamps.size(); i++) {
       const TileObject& l = *lamps[i];
       q.setFromAxisAngle(up, l.yaw.value_or(0));
-      m4.compose(Vector3(l.x, l.y, l.z), q, Vector3(1, 1, 1));
+      m4.compose(Vector3(l.x, objectY(l), l.z), q, Vector3(1, 1, 1));  // (2.6 lane p: its height above the ground)
       mesh->setMatrixAt(static_cast<int>(i), m4);
     }
     mesh->instanceMatrix->needsUpdate();
@@ -319,8 +319,11 @@ void PropRenderer::add(LoadedTile& tile) {
     Quaternion q;
     const Vector3 up(0, 1, 0);
     for (size_t i = 0; i < mine.size(); i++) {
-      q.setFromAxisAngle(up, mine[i]->yaw.value_or(0));
-      m4.compose(Vector3(mine[i]->x, mine[i]->y, mine[i]->z), q, Vector3(1, 1, 1));
+      // --- 2.6 lane p: a thing of the game's own shapes in 3D too – lifted, tipped, sized ---
+      const std::array<double, 3> size = objectScale(*mine[i]);
+      q.setFromEuler(Euler(mine[i]->pitch.value_or(0), mine[i]->yaw.value_or(0), mine[i]->roll.value_or(0), Euler::YXZ));
+      m4.compose(Vector3(mine[i]->x, objectY(*mine[i]), mine[i]->z), q, Vector3(size[0], size[1], size[2]));
+      // --- 2.6 lane p: end ---
       mesh->setMatrixAt(static_cast<int>(i), m4);
     }
     mesh->instanceMatrix->needsUpdate();
@@ -335,10 +338,12 @@ void PropRenderer::add(LoadedTile& tile) {
     // --- 2.6 lane t --- (the pictures a thing put on its model's materials: TileObject::tex, render/assetmodels.h)
     ObjectPtr m = AssetModels::get().instance(o.a.value_or(""), o.tex ? &*o.tex : nullptr);
     // --- lane t: end ---
-    const double size = o.s && *o.s > 0 ? *o.s : 1;
-    m->position.set(o.x, o.y, o.z);
-    m->rotation.set(0, o.yaw.value_or(0), 0);
-    m->scale.set(size, size, size);
+    // --- 2.6 lane p: where it is in 3D – above the ground, tipped, sized along each of its axes (world/tilefmt.h) ---
+    const std::array<double, 3> size = objectScale(o);
+    m->position.set(o.x, objectY(o), o.z);
+    m->rotation.set(o.pitch.value_or(0), o.yaw.value_or(0), o.roll.value_or(0), Euler::YXZ);
+    m->scale.set(size[0], size[1], size[2]);
+    // --- 2.6 lane p: end ---
     m->name = "objects:model";
     group->add(m);
   }

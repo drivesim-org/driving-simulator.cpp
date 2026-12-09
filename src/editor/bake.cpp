@@ -74,7 +74,7 @@ std::string notBaked(const Op& o) {
   if (k == "service" || k == "price") return "services and prices live in patches only";
   if (k == "far") return "the far view: stage 2 (N6)";
   if (k == "area") return o.op == "del" ? "" : "an area is changed by its own operation";
-  if (k == "note" || k == "route" || k == "works" || k == "lesson" || k == "yard" || k == "event") return "game content (" + k + ") lives in patches only";
+  if (k == "note" || k == "route" || k == "works" || k == "lesson" || k == "yard") return "game content (" + k + ") lives in patches only";
   // --- 2.6 lane c ---
   if (k == "view" || k == "campath" || k == "scene") return "views, camera paths and scenes (" + k + ") live in patches only";
   // --- end 2.6 lane c ---

@@ -430,7 +430,13 @@ void backGuard(bool on) { native::backGuarded = on; }
 void reload() {}
 void openTab(const std::string&) {}
 void assign(const std::string& url) { native::assigned.push_back(url); }
-void copyText(const std::string&) {}
+void copyText(const std::string& text) { native::clipboard = text; }
+Task<std::optional<std::string>> pasteText() {
+  // (2.6, lane t)
+  std::optional<std::string> text = native::pasteHook ? native::pasteHook() : native::clipboard;
+  co_await sleep(0);
+  co_return text;
+}
 bool saveFile(const std::string& name, const std::string& mime, const Bytes& bytes) {
   native::savedFiles.push_back(native::SavedFile{name, mime, bytes});
   const char* dir = std::getenv("FS_SAVE_DIR");

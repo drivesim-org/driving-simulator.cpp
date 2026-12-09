@@ -348,6 +348,16 @@ What 2.4.0's lanes left "not built" in docs/EDITOR.md, built (each "as built (2.
 Left: the bake of `busline` (fs_bake leaves it in the rest), the lamps in a baked tunnel, other interchange shapes,
 the Rechtsfahrgebot on a 2+1 road's passing lane in the rule monitor.
 
+## 2.6.0, lane p: placing in 3D (branch `v26-p`)
+
+Built (docs/EDITOR.md 5.8.1): an object's height above the ground, pitch, roll and size per axis – drawn, picked,
+colliding and baked; the inspector's "Position" box (typed values and − / +, relative to the ground, the map, the
+wall, the thing before; copy / paste); "Attach to" a wall, on top of a thing, a roof, back to the ground – things
+fixed to a house follow it; the placing aid (a distance per axis, next free place, red footprints, line up / equal
+gaps); several things by a typed offset, turned and sized round their middle, named groups; "Select several" under
+every placed thing; a dragged model's ghost where it would land, and attaching by dropping it on a wall. The house's
+own window behind a model fixed to its wall is hidden (lane b's blank). Left: snapping to walls' right angles / kerbs / lane edges and welding (EDITOR.md 4.8).
+
 ## 2.6.0, lane s: stubs, collision, finding things (branch `v26-s`)
 
 The user's requests 1 and 12 of 2026-12-09 (each "as built (2.6.0, lane s)" in docs/EDITOR.md):
@@ -377,13 +387,17 @@ Requests 5 and 6 of 2026-12-09 (docs/EDITOR.md 5.4 "As built (2.6.0, lane t)", 4
   files as presets and value by value, "no limit", "Reduce"; Poly Haven's categories, order, pages, resolution,
   favourites, "in this map", "import all shown"; an HDRI as the sky while editing; traffic and people go round a
   thing drawn with a model.
-- **Added the same day (requests 16, 17):** "Quick look" – tap one thing after another, a strip of choices at the
-  screen's edge, one tap puts it on, "the same for the street / the houses nearby / all like this"; the "Poly Haven
-  look" – one switch, the ground's materials everywhere drawn with nine Poly Haven textures fetched once and kept
-  on the device, stock per material until its texture is here.  The look covers the ground's mesh only: terrain,
-  buildings, trees, furniture stay stock; no switch in the game's own Settings screen.
-- **Not in:** the clipboard read by the game; a road's parking strip by itself; a road's picture following a changed
-  centre line; the HDRI as light; KTX; played animations; measured (not estimated) memory.
+- **Added the same day (requests 16, 17):** "Quick look" – the camera held, tap one thing after another, a strip of
+  choices at the screen's edge, one tap puts it on, "the same for the street / all houses like this / all like
+  this"; the "Poly Haven look" – one switch (Settings → graphics, and Assets → Limits): the ground's materials,
+  the terrain and the buildings' walls and roofs drawn with textures of Poly Haven named in
+  `web/data/polyhaven-look.json`, fetched once (1k / 2k / 4k) and kept on the device, by the game's own shaders
+  (season, wet, snow stay), stock per material until its texture is here; credits in About; a Paste button for
+  links.
+- **Not in:** trees, street furniture, vehicles and the far view in the look (stock); a road's picture following a
+  changed centre line; a road's parking strip by itself; the HDRI as light; KTX; played animations; measured (not
+  estimated) memory.
+
 ## 2.6.0, lane c: cameras, movies, replays, riding a line (branch `v26-c`)
 
 Requests 4, 13, 14, 15 of 2026-12-09 (docs/EDITOR.md 4.2, 3.3, 5.8 "as built (2.6.0, lane c)").
@@ -433,3 +447,30 @@ process – something of the App is not given back; run it in batches with `--fr
   model by an extrusion; `observed-buildings.json` has one wall colour and material per building and no walls of a
   model by their corners yet) – a house made anew is exported as before, without its walls' own materials; a garage
   door that opens is lane g's.
+
+## 2.6.0, lane x – the rest of the 3.0.0 list in lane C's files, the shell's and the collision's leftovers (branch `v26-x`)
+Each "as built (2.6.0, lane x)" in docs/EDITOR.md; compiled and tested in CI only (no local builds on the machine).
+- **Shell (F3's leftovers):** one change of "Changes" taken back by itself (`Editor::revertStep`; what builds on it
+  goes with it, Redo brings it back); "The world runs" in More (`Game::stepEditWorld`); the selected thing's box in
+  three dimensions (`ui/editor/selbox.h`). Tests `editor_changes26_test`, `editor_selbox26_test`.
+- **Collision (lane s's leftovers):** typed sizes, a box's corners and a post's rim pulled. `editor_collision_shape26_test`.
+- **Audit rows closed:** an area's traffic / people as a density inside it (`Traffic::density`, `Crowd::density`,
+  `patch::areaDensity`; `editor_density26_test`, `game_area_test`); "may map data be derived" is read (a patch traced
+  from such a source is not sent); the content kind "event" was a name in the bake only – taken out.
+- **Validation:** checks of 2.6.0's things with one-tap fixes – `anchorGone`, `stacked`, `thingsOverlap`,
+  `modelMissing`, `pictureMissing`, `orphanOp`. `editor_validate26_test`.
+- **Notes:** a kind (the pin's colour), about a thing, to myself only (left out of what is sent). `editor_notes26_test`.
+- **Server:** this game's report stored beside a patch of the queue, "Only near me". `net_patches_test`.
+- **World rules:** `gen.signH`, the height of the map's sign posts. `editor_rules26_test`.
+- **Real map:** `game_editor_leftovers26_test` (the world runs; a pulled corner in the game's own collider; a change
+  taken back; the 3D box).
+- **CI:** "Real server (patches)" failed silently now and then – the admin panel drew itself over the queue when its
+  lists arrived late (fixed: `AdminPanel::away`); the test prints line by line and says where it stops.
+- **Left of the brief's list (not started):** notes' dimension lines that stay; the aerial picture draped on the
+  terrain, outlines over it, WMTS capabilities, other frames than EPSG:25832, a picture kept between visits;
+  validation of junction corners that cross, buildings in roads, a signal programme, lessons' and routes' places, a
+  garage door that cannot open, a ground area's missing picture; game data (road works by side, petrol offset and
+  what a station sells, routes drawn by a stroke, lessons' pass conditions, CE tasks, cones that can be hit; the rule
+  monitor's disabled bay and Rechtsfahrgebot on a 2+1); a new map of any size / shape / place and maps merged;
+  world rules for lane widths, kerb radius, wood edges, traffic by class; the queue's earlier revisions (needs the
+  server); "the signs along the selected roads" as a selection.
