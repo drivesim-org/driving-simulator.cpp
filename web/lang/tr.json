@@ -2772,5 +2772,9 @@
 "about.edits":"Oyunculardan harita değişiklikleri",
 "about.editsText":"Oyuncular haritayı dünya düzenleyicisiyle değiştirdi. Bu değişiklikler artık haritanın parçası:",
 "about.editsBy":"{name}: {what}",
-"about.editsNoName":"Adı olmayan oyuncular"
+"about.editsNoName":"Adı olmayan oyuncular",
+"open.garage":"Garaj kapısını aç",
+"open.garageShut":"Garaj kapısını kapat",
+"open.thing":"Aç",
+"open.thingShut":"Kapat"
 }

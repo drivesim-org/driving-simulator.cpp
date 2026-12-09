@@ -2772,5 +2772,9 @@
 "about.edits":"Kartenänderungen von Spielern",
 "about.editsText":"Spieler haben die Karte mit dem Welteditor geändert. Diese Änderungen sind jetzt Teil von ihr:",
 "about.editsBy":"{name}: {what}",
-"about.editsNoName":"Spieler ohne Namen"
+"about.editsNoName":"Spieler ohne Namen",
+"open.garage":"Garagentor öffnen",
+"open.garageShut":"Garagentor schließen",
+"open.thing":"Öffnen",
+"open.thingShut":"Schließen"
 }

@@ -189,13 +189,19 @@ std::vector<TileObject> expandFill(const FillSet& f, const std::string& p, const
   struct There {
     ObjectBox box, plan;
     bool obstacle = false;
+    /** the ball round it, and the circle round it seen from above: what is farther away than both reach is not looked at closer */
+    double ball = 0, disc = 0;
+  };
+  const auto thereOf = [](const ObjectBox& b, const ObjectBox& plan, bool obstacle) {
+    return There{b, plan, obstacle, std::sqrt(b.h[0] * b.h[0] + b.h[1] * b.h[1] + b.h[2] * b.h[2]), std::hypot(plan.h[0], plan.h[2])};
   };
   std::vector<There> there;
-  for (const ObjectBox& b : f.obstacles) there.push_back({b, planBox(b), true});
+  for (const ObjectBox& b : f.obstacles) there.push_back(thereOf(b, planBox(b), true));
   const Vec3 clear{f.gap, 0, f.gap};
   Rng rng(f.seed ? f.seed : 1);
   const bool stack = f.on == "stack", tops = f.on == "tops";
-  for (int tries = count * 40; tries > 0 && static_cast<int>(out.size()) < count; tries--) {
+  const double reach = f.gap * 1.5 + 1e-6;
+  for (int tries = std::min(200000, count * 400); tries > 0 && static_cast<int>(out.size()) < count; tries--) {
     // (always the same draws a try, whatever becomes of it: the next try does not depend on why this one failed)
     const double pick = rng() * weights, rx = rng(), rz = rng(), ryaw = rng(), rs = rng(), rp = rng(), rr = rng();
     const FillItem* item = &f.items.back();
@@ -227,9 +233,11 @@ std::vector<TileObject> expandFill(const FillSet& f, const std::string& p, const
     if (!insideOutline(box, f.outline, f.gap)) continue;
     // where it comes to rest: on the floor, or on the highest thing it stands over
     const ObjectBox plan = planBox(box);
+    const double disc = std::hypot(plan.h[0], plan.h[2]);
     double base = o.y;
     bool carried = !tops, free = true;
     for (const There& t : there) {
+      if (std::hypot(plan.c[0] - t.plan.c[0], plan.c[2] - t.plan.c[2]) > disc + t.disc + reach) continue;
       if (!boxesTooNear(plan, t.plan, clear)) continue;
       if (!stack && !(tops && t.obstacle)) {
         free = false;
@@ -248,14 +256,17 @@ std::vector<TileObject> expandFill(const FillSet& f, const std::string& p, const
     box = objectBox(o, nullptr, &item->box);
     if (f.h > 0 && box.hi() > f.y + f.h - f.gap && f.y == f.y) continue;
     bool near = false;
-    for (const There& t : there)
+    const There now = thereOf(box, planBox(box), false);
+    for (const There& t : there) {
+      if (std::hypot(box.c[0] - t.box.c[0], box.c[1] - t.box.c[1], box.c[2] - t.box.c[2]) > now.ball + t.ball + reach) continue;
       if (boxesTooNear(box, t.box, clear)) {
         near = true;
         break;
       }
+    }
     if (near) continue;
     o.f = p;
-    there.push_back({box, plan, false});
+    there.push_back(now);
     out.push_back(std::move(o));
   }
   return out;

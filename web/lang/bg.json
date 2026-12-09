@@ -2772,5 +2772,9 @@
 "about.edits":"Промени по картата от играчи",
 "about.editsText":"Играчи са променили картата с редактора на света. Тези промени вече са част от нея:",
 "about.editsBy":"{name}: {what}",
-"about.editsNoName":"Играчи без име"
+"about.editsNoName":"Играчи без име",
+"open.garage":"Отвори гаражната врата",
+"open.garageShut":"Затвори гаражната врата",
+"open.thing":"Отвори",
+"open.thingShut":"Затвори"
 }

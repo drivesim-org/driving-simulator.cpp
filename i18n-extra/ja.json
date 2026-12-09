@@ -325,5 +325,9 @@
   "about.edits": "プレイヤーによるマップの変更",
   "about.editsText": "プレイヤーがワールドエディターでマップを変更しました。これらの変更は今ではマップの一部です:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "名前のないプレイヤー"
+  "about.editsNoName": "名前のないプレイヤー",
+  "open.garage": "ガレージのドアを開ける",
+  "open.garageShut": "ガレージのドアを閉める",
+  "open.thing": "開ける",
+  "open.thingShut": "閉める"
 }

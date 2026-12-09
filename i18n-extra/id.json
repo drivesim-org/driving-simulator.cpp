@@ -325,5 +325,9 @@
   "about.edits": "Perubahan peta dari pemain",
   "about.editsText": "Para pemain mengubah peta dengan editor dunia. Perubahan ini kini menjadi bagian darinya:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "Pemain tanpa nama"
+  "about.editsNoName": "Pemain tanpa nama",
+  "open.garage": "Buka pintu garasi",
+  "open.garageShut": "Tutup pintu garasi",
+  "open.thing": "Buka",
+  "open.thingShut": "Tutup"
 }

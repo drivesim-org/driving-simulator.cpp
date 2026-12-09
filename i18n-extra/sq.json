@@ -325,5 +325,9 @@
   "about.edits": "Ndryshime të hartës nga lojtarët",
   "about.editsText": "Lojtarët e ndryshuan hartën me redaktorin e botës. Këto ndryshime tani janë pjesë e saj:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "Lojtarë pa emër"
+  "about.editsNoName": "Lojtarë pa emër",
+  "open.garage": "Hap derën e garazhit",
+  "open.garageShut": "Mbyll derën e garazhit",
+  "open.thing": "Hap",
+  "open.thingShut": "Mbyll"
 }

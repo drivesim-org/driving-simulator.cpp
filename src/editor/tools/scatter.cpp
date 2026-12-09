@@ -54,7 +54,7 @@ ScatterChoice scatterChoice(const Editor& ed) {
   c.seed = static_cast<uint32_t>(seed);
   c.sizeTo = std::max(c.sizeTo, c.sizeFrom);
   const std::string on = j.at("on").asStr();
-  if (on == "stack" || on == "tops") c.on = on;
+  if (on == "stack" || on == "tops" || on == "floor") c.on = on;
   return c;
 }
 

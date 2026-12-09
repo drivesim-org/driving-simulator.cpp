@@ -34,8 +34,8 @@ struct ScatterChoice {
   /** sized at random between … and … */
   double sizeFrom = 1;
   double sizeTo = 1;
-  /** 'floor' | 'stack' | 'tops' */
-  std::string on = "floor";
+  /** 'floor' | 'stack' | 'tops' (as it comes: stacked – a garage is to be full) */
+  std::string on = "stack";
   /** the air between two things, and to the walls (m) */
   double gap = 0.05;
   uint32_t seed = 1;
