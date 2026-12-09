@@ -1373,6 +1373,19 @@ Outlines are drawn on the ground itself, so that a corner is taken in hand where
 
 ### 5.2 The "Edit" offer and first use
 
+*As built (2.6.0, lane s):* **first-use cards** (`ui/editor/cards.h`, drawn by the shell under the bar, out of the
+picture's middle): the editor's own card the first time it opens ("Select several" moves many things together;
+"More" has a search), a placed thing's ("Collision … Edit collision" further down its sheet), a house's ("Put a
+door", then the wall – an existing house too), a road's (its lanes, parking and pavements are in "Cross-section") –
+each once per device ("Got it"; kept under `fs.ed.cards`), none while a panel, a tool or a question is open;
+"Show the tips again" is found by the search. **The search of "More"** (`ui/editor/commands.h`): a field at the top
+of the panel; every word typed must be in a command's name, its explanation or its English key words (case
+ignored, also Greek and Cyrillic) – "collision", "door", "several" find the three things the user of 2.5 asked for
+and did not find, with a line that says where the control is; a tap does it or says so in the hint line. The
+commands are the entries of "More" and `ShellHost::commands`. Test: `editor_shell26_test`. *Not built of F3's
+list:* a 3D outline of the selection (the ring at its foot stays), per-change revert in the Changes list, the
+"world runs" toggle.
+
 Tap in the drive → the bar now reads `⤓ Teleport here · 🚗 Drive there · ✎ Edit`. First use shows three cards (what a
 patch is; nothing changes for others until an admin applies it; where the file goes). The offer can be switched off
 in the settings ("World editor: offer on a tap").
@@ -2238,9 +2251,25 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     all"; "Add": "Invisible barrier" (a box 3 m × 0.4 m) and "Invisible post", put where one taps next; the inspector
     of a shape: box / cylinder, width (diameter), length, height (± ¼ m, ½ m from a metre), turned 15°, "Move" (where
     one taps next), delete; of a wall: its switch and its length. `patch::describe` names the need `collision`.
-  - *Not yet:* rings and segments drawn as new shapes (only boxes and cylinders), a shape that follows the thing it
-    was put round when that thing moves (it stands where it was put), a shape's height in the collider (the
-    collider knows a foot and ±2.6 m, not a top), dragging a shape's corners.
+  - *As built (2.6.0, lane s – the user's request 12, "do not see how to change collision box"):*
+    **found**: every placed thing's and every building's sheet has the Collision block whether the layer is on or
+    not – the switch, how it collides now (a picture of the shape and its size: the game's own post, trunk, car box,
+    a model's bounds – `collisionOf`), and **"Edit collision"** (`editCollision`): the Collision layer comes on and
+    the thing's shape is in hand – made as the thing collides now if it had none, the thing's own collision switched
+    off in the same step (one obstacle, not two; "Put a box round it" left both, and gave a model a post of 0.3 m).
+    The first thing ever selected shows a card that says so (5.2), and the search of "More" finds "collision" (5.1).
+    **Height honoured**: a shape stands from its foot to its foot + `h`, its foot `up` metres above the ground
+    (a new member, the sheet's row "Foot above the ground"); the collider (`sim/collision.h` `tallWalls`,
+    `tallPosts`, `clearOf`) stops only what reaches into that – a car (1.6 m) and somebody on foot (1.8 m) pass
+    under a beam at 3 m, a lorry (3.6 m) does not, the traffic no longer goes round what begins 2.5 m up; the map's
+    own walls and posts are as ever (a foot and ±2.6 m). An imported model's box has its model's height, and is
+    drawn on the Collision layer (it collided unseen). **Several shapes per thing**: "Another shape for it" in a
+    shape's sheet; the thing's sheet lists them all. Tests: `editor_collision_edit_test`,
+    `game_collision_height_test` (real map: the game's own collider).
+  - *Not built (2.6.0), said in lane s's report:* rings and segments drawn as new shapes and "as the model's shape"
+    (the convex outline of its footprint) – only boxes and cylinders; a shape that follows its thing when the thing
+    moves, turns or is scaled (it stands where it was put – "Edit collision" finds it again by `of`); dragging a
+    shape's corners and typed sizes (the rows' −/+ of ¼ and ½ m).
 - **Terrain.** Brushes in the Top/Orbit camera: raise/lower, smooth, flatten to a height, ramp between two points,
   and "**mountain**": pick a centre, a radius and a height (a cone/dome/ridge profile with noise and a seed) – a
   preview mesh first, applied on release as `raster` deltas over the tiles it covers. Options: roads keep their
@@ -2435,7 +2464,25 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   `bayOutline` lays it along the nearest road beyond its kerb, else square to the view; the rule's `one` – the
   outline is the bay), and the list.  A parking area's sheet: its bays counted, kind, how they stand, "Rows the other
   way", bays for the disabled −/+, cars parked none / few / half / most / all, lines painted, its outline, delete.
-  Not built: the player told off for parking in a disabled bay; a car of the area moved by itself; bays along a road
+  *As built (2.6.0, lane s – the user's request 1: "I made a parking area, selected that there should be parked
+  cars, but they did not appear. Also no parking lines are drawn"):* the cause was the layout, not the drawing –
+  `parkingBays` began its rows at the box round the outline and wanted every corner of a bay strictly inside, so a
+  field tapped by hand (askew by a metre, or 11 m deep) got **no bay at all**: no cars, no lines, and the sheet said
+  nothing. Now: a bay's corner may lie 0.35 m beyond a side; the first row lies along the outline's longest side
+  (the field's middle says which way is in); where the rows were turned ("Rows the other way") the start that fits
+  the most bays is taken (tried every half metre of one period – still the same bays in every game); at least one
+  car stands wherever cars were asked for (the share's part of the bays, rounded – it was a coin per bay); a field
+  no bay fits in **says so** and offers "One behind the other" and "Make it one bay"; paint over ground of a tile
+  that is not loaded no longer spikes down to sea level. **A road's parking strip** (the cross-section's band
+  "Parking") gets its **cars**: `PatchSet::stripCars` → `stripCarsIntoTile` (editor/tools/parking.h) puts the cars
+  of the strip into the tiles' lists as the map's build does (`gen::carsOf`, a port of ts:`tools/mapgen/parking.ts`
+  – 60–80 % of the bays), takes the map's own cars of a strip a patch changed, moved or took away, and
+  `StripWatch` makes the tiles anew when the road arrives after its tiles or is edited. Tests that look at what is
+  **drawn**: `editor_parking_drawn_test` (the instances of the meshes "parkedCars" and the corners of the overlay
+  "pmark" on sloping ground), `game_parking_drawn_test` (real map: the same, and the picture's pixels with and
+  without lines and cars, PNGs in the job's artifact).
+  Not built: a strip's painted bays (`pm` has no control – the audit's row, lane n); the share of cars of a strip
+  (`pq`) as a control; the player told off for parking in a disabled bay; a car of the area moved by itself; bays along a road
   as things (the cross-section's strip is that). **Placed cars**: `＋ Car` → model, colour, plate, place, yaw; "for good" – a `car` thing
   that every game draws there (collidable; optionally enterable where the game allows getting into parked cars).
 - **Petrol prices.** Select a station: per fuel "live (Tankerkönig)" / "typical" / a fixed price, or an offset
@@ -2786,7 +2833,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-434 rows, 43 open.
+440 rows, 32 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -2954,9 +3001,9 @@ stay when 2.6.0 is released.
 | section.cpp | ed-sec-add-verge; width of verge (stepper + grip) | set edge.xl.v / xr.v (+sl/sr) | roadregen.cpp:RoadRegen::after&gt;roadmesh.cpp:RoadMesher::edge (lay.verge, :312) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | ed-sec-add-cycle; width of cycle lane | set edge.xl.c=1, xl.cw (+w) | roadmesh.cpp:RoadMesher::sideMarkings (:872-882); world.cpp:World::addEdge marginL/R (:523) keeps the lanes clear | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane n**: picture and lane offsets only – cyclists do not ride it |
 | section.cpp | ed-sec-add-track; width of cycle track | set edge.xl.c=2, xl.cw (+sl/sr) | roadmesh.cpp:RoadMesher::edge (lay.track, :313) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane n**: surface only – no cyclist uses it |
-| section.cpp | ed-sec-add-park (band "Parking"); width of park (stepper + grip) | set edge.xl.p=1 (PARK_LANE), xl.pw (+w) | world.cpp:World::addEdge marginL/R via xsection.cpp:sideInner (:523) – carriageway wider, lanes keep clear; roadmesh.cpp:RoadMesher::edge (asphalt) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane s**: only a wider strip of asphalt – no parked cars, no bay lines, no rule |
-| section.cpp | park "where": lane / half on kerb / on kerb | set edge.xl.p = 1\|3\|4 | xsection.cpp:sideLayout/sideInner/sideOuter (:27-37,:72-88) &gt; world.cpp:523 margins; roadmesh.cpp:311 (paving where the strip lies beyond the kerb) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane s**: moves the strip across the kerb only – still no cars / bays |
-| section.cpp | park "how": parallel / diagonal / perpendicular | set edge.xl.po = 0\|1\|2 (pw erased) | xsection.cpp:parkDepth/parkWidth (:18-22) – the strip's depth only | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane s**: only the strip's depth (2 / 5.3 / 5 m) changes – the slanted or square bays are never painted, no cars |
+| section.cpp | ed-sec-add-park (band "Parking"); width of park (stepper + grip) | set edge.xl.p=1 (PARK_LANE), xl.pw (+w) | world.cpp:World::addEdge marginL/R via xsection.cpp:sideInner (:523) – carriageway wider, lanes keep clear; roadmesh.cpp:RoadMesher::edge (asphalt) ; its cars (2.6): editor/tools/parking.cpp:stripCarsIntoTile &lt;- apply.cpp:applyLists (PatchSet::stripCars), the tiles made anew by game_editor.cpp:editorStripCars | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame ; cars: apply.cpp:applyLists (PatchSet::stripCars), game_editor.cpp:editorStripCars when the roads arrive | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
+| section.cpp | park "where": lane / half on kerb / on kerb | set edge.xl.p = 1\|3\|4 | xsection.cpp:sideLayout/sideInner/sideOuter (:27-37,:72-88) &gt; world.cpp:523 margins; roadmesh.cpp:311 (paving where the strip lies beyond the kerb) ; its cars (2.6): editor/tools/parking.cpp:stripCarsIntoTile &lt;- apply.cpp:applyLists (PatchSet::stripCars), the tiles made anew by game_editor.cpp:editorStripCars | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame ; cars: apply.cpp:applyLists (PatchSet::stripCars), game_editor.cpp:editorStripCars when the roads arrive | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
+| section.cpp | park "how": parallel / diagonal / perpendicular | set edge.xl.po = 0\|1\|2 (pw erased) | xsection.cpp:parkDepth/parkWidth (:18-22) – the strip's depth only ; its cars (2.6): editor/tools/parking.cpp:stripCarsIntoTile &lt;- apply.cpp:applyLists (PatchSet::stripCars), the tiles made anew by game_editor.cpp:editorStripCars | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame ; cars: apply.cpp:applyLists (PatchSet::stripCars), game_editor.cpp:editorStripCars when the roads arrive | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | ed-sec-add-strip; width of hard strip | set edge.mg (+w) | world.cpp:World::addEdge marginL/R (:523); roadmesh.cpp:RoadMesher::markings (edge lines) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | ed-sec-add-lane / ed-sec-morelane; ed-sec-remove of a lane | set edge.lf / lb, w, tf/tb="" (mf/mb for a new direction) | world.cpp:World::addEdge &gt; world/lanes.cpp (lanes for traffic); roadmesh.cpp:RoadMesher::edge,markings | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;chunks + bakedTile | – |
 | section.cpp | ed-sec-width of a lane (stepper + grip) | set edge.lw, w | world.cpp:World::addEdge (laneW) &gt; world/lanes.cpp:234-263; roadmesh.cpp:RoadMesher::edge | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;chunks + bakedTile | – |
@@ -2980,7 +3027,7 @@ stay when 2.6.0 is released.
 | section.cpp | ed-sec-merge (median: merge the carriageways) | del edge, geom edge, set edge {lf,lb,w,md…}, weld/join node | roadnet_edit.cpp:Editor::regenWide &gt; netops.cpp:PatchSet::applyStructure | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) (BAKE.md "structure") | – |
 | section.cpp | ed-sec-presets (open the list) | view | the editor's screen | the editor's screen | n/a | – |
 | section.cpp | ed-sec-preset-town/cycle/rural/twoEach/motorway/living/pedestrian/track/busLanes/busStreet | set edge.lf,lb,w,lw,mg,sl,sr,bl,xl.*,xr.*,f&64,f&128,f&32,f&8192,s,z,mf,mb,no&2,no&64 | world.cpp:World::addEdge (:523-546); world/lanes.cpp:789-791 (no&); roadmesh.cpp:RoadMesher::edge,markings | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;chunks + bakedTile | – |
-| section.cpp | ed-sec-preset-parking; ed-sec-preset-oneWay | set edge.lf,lb,w,lw,sl,sr, xl.p=1 / xr.p=1 | as the band "Parking": world.cpp:523 margins, asphalt | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane s**: "parking on both sides" gives strips without cars or bay lines |
+| section.cpp | ed-sec-preset-parking; ed-sec-preset-oneWay | set edge.lf,lb,w,lw,sl,sr, xl.p=1 / xr.p=1 | as the band "Parking": world.cpp:523 margins, asphalt ; its cars (2.6): editor/tools/parking.cpp:stripCarsIntoTile &lt;- apply.cpp:applyLists (PatchSet::stripCars), the tiles made anew by game_editor.cpp:editorStripCars | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame ; cars: apply.cpp:applyLists (PatchSet::stripCars), game_editor.cpp:editorStripCars when the roads arrive | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | ed-sec-preset-twoPlusOne | split edge; set edge.lf,lb,w,lw,mg,f&32,f&64,f&128,f&8192,s | sim/traffic.cpp:1062,1354 (EF_PASSING); roadmesh.cpp:728,812 | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) | – |
 | section.cpp | ed-sec-nowalk (left / right / both) | set edge.sl/sr=…, xl.v/vp/vt, track c/cw…, p on kerb = none | roadmesh.cpp:RoadMesher::edge; world.cpp:World::addEdge | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | ed-sec-trimA / ed-sec-trimB (pavement only up to the junction) | split edge; set edge.sl=0, sr=0 on the part | roadnet_edit.cpp:Editor::regenWide; roadmesh.cpp:RoadMesher::edge | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) | – |
@@ -3038,18 +3085,21 @@ stay when 2.6.0 is released.
 | pattern.cpp | key=mirror act=mirror / act=mirrorCopy | set &lt;thing&gt;.x, z, y, yaw (move) or add &lt;kind&gt; {…} (copy); buildings: their own change | editor.cpp:Editor::regen &gt; apply.cpp:PatchSet::applyLists | apply.cpp:PatchSet::applyLists | bake.cpp:notBaked(listKind)&gt;bakedTile | – |
 | pattern.cpp | act=facadeCopy | set building {facade members: shop, details …} | (buildings' slice: editor/tools/building.cpp remake) | (buildings' slice) | bake.cpp:notBaked "building" (:68) | – |
 | pattern.cpp | act=sectionCopy | set edge.lf,lb,w,lw,mg,md,bl,sl,sr,xl.*,xr.* (the selected road's section onto the others) | as section.cpp's rows | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
-| (data) | xl.pm / xr.pm (marked bays), xl.pq (share of cars), xl.pt (tree bulbs) of a road's parking strip – no control | (written by no editor action; erased by editor/tools/section.cpp:242,281,475) | roadmesh.cpp:RoadMesher::sideMarkings (:885-918) would paint the bays if pm were set; pq, pt: worldgen/parking.cpp:83 (pt), pq no reader in src | apply.cpp:PatchSet::applyNetOps (setMembers generic) | bake.cpp:notBaked(netKind) | **lane s**: designed (EDITOR.md:1478 "marked bays, tree bulbs every n m") but the strip has no control for them, so a parking strip made in the editor can never get its bay lines; cars from a strip: none in the game (EDITOR.md:2438) |
-| collision.cpp | kind=collider:box\|collider:cyl (Add grid) + tap | add collider {x,y,z,yaw,shape,w,l,h} | game/game.cpp:1069 shapePrims -&gt; sim/collision.cpp SceneryCollider::add; traffic+people game.cpp:1082 shapeBlocks -&gt; sim/roadevents.cpp:1086 (tile retiled by editor.cpp:373-377 regen) | patch/apply.cpp:772-776 applyLists -&gt; game/game.cpp:1069 onTile | rest patch only: bake.cpp:63 notBaked "tile format has no record" | **lane s**: h not honoured (see key=h) |
+| (data) | xl.pm / xr.pm (marked bays), xl.pq (share of cars), xl.pt (tree bulbs) of a road's parking strip – no control | (written by no editor action; erased by editor/tools/section.cpp:242,281,475) | roadmesh.cpp:RoadMesher::sideMarkings (:885-918) would paint the bays if pm were set; pq, pt: worldgen/parking.cpp:83 (pt), pq no reader in src | apply.cpp:PatchSet::applyNetOps (setMembers generic) | bake.cpp:notBaked(netKind) | **lane n**: no control for a strip's marked bays (pm – worldgen/roadmesh.cpp paints them only then), its share of cars (pq) and tree bulbs (pt): a strip made in the editor has its cars (2.6, lane s: 60–80 % of the bays, worldgen/parking.cpp:carsOf) but no painted bays |
+| collision.cpp | kind=collider:box\|collider:cyl (Add grid) + tap | add collider {x,y,z,yaw,shape,w,l,h} | game/game.cpp:1069 shapePrims -&gt; sim/collision.cpp SceneryCollider::add; traffic+people game.cpp:1082 shapeBlocks -&gt; sim/roadevents.cpp:1086 (tile retiled by editor.cpp:373-377 regen) ; height: game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | patch/apply.cpp:772-776 applyLists -&gt; game/game.cpp:1069 onTile | rest patch only: bake.cpp:63 notBaked "tile format has no record" | – |
 | collision.cpp | data-shape=box\|cyl (key=shape) | set collider.shape | tools/collision.cpp:152 shapePrims (cyl -&gt; disc, box -&gt; 4 walls) via game.cpp:1069 | patch/apply.cpp:785-799 -&gt; game.cpp:1069 | rest patch (bake.cpp:63) | – |
 | collision.cpp | key=w, key=l | set collider.w, collider.l | tools/collision.cpp:153,157 shapePrims; :173-174 shapeBlocks | patch/apply.cpp:785-799 -&gt; game.cpp:1069 | rest patch (bake.cpp:63) | – |
-| collision.cpp | key=h | set collider.h | open | open | rest patch (bake.cpp:63) | **lane s**: no reader found: tools/collision.cpp:150-161 shapePrims writes walls {x1,z1,x2,z2,y} / posts {x,y,z,r}, :164-178 shapeBlocks has no height; sim/collision.cpp:118,150,191 uses a fixed +-2.6 m band round base y; grepped CollShape .h -&gt; only apply.cpp:825-852 (record), shapeRound, patch/assets.cpp:129 |
+| collision.cpp | key=h | set collider.h | game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) – the shape stands from its foot to its foot + h: tests/editor_collision_edit_test.cpp, game_collision_height_test.cpp | apply.cpp:shapeFrom -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | rest patch (bake.cpp:63) | – |
+| collision.cpp | key=up ("Foot above the ground") | set collider.up | game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) – the shape stands from its foot to its foot + h: tests/editor_collision_edit_test.cpp, game_collision_height_test.cpp | apply.cpp:shapeFrom -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | rest patch (bake.cpp:63) | – |
+| collision.cpp | act=collMore ("Another shape for it") | add collider {… of} beside the one in hand | editor/tools/collision.cpp:addShapeBeside -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | apply.cpp:shapeFrom -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | rest patch (bake.cpp:63) | – |
+| collision.cpp | (a thing's sheet) ed-coll-is: how it collides – the shape's picture and size | view | editor/tools/collision.cpp:collisionOf -&gt; ui/editor/collision.cpp:CollisionUi::extra | n/a | n/a | – |
 | collision.cpp | key=yaw (turn left/right 15 deg) | set collider.yaw | tools/collision.cpp:157 boxCorners in shapePrims; :170 shapeBlocks | patch/apply.cpp:785-799 -&gt; game.cpp:1069 | rest patch (bake.cpp:63) | – |
 | collision.cpp | act=collMove + tap | set collider.x,z (other tile: del + add collider) | game.cpp:1069 shapePrims | patch/apply.cpp:785-799 | rest patch (bake.cpp:63) | – |
 | collision.cpp | act=collDelete | del collider | game.cpp:1069 (shape gone after retile) | patch/apply.cpp:785 | rest patch (bake.cpp:63) | – |
 | collision.cpp | act=collCancel | view | the editor's screen | the editor's screen | n/a | – |
 | collision.cpp | act=collSwitch, key=col (wall tick), act=collAllOn\|collAllOff | set sign\|object\|tree\|parked\|building\|wall .col | game/game.cpp:1015 (sign),1018+1075 (object, model box),1038 (tree),1048-1058 (parked),1066 wallsWithCollision (wall); tools/baked.cpp:446-480 bakedRings (building) | patch/apply.cpp:728-741, 811-815 -&gt; same readers | building: baked (bake.cpp:64-67); others rest patch (bake.cpp:68-69, 826-838) | – |
-| collision.cpp | act=collRound | add collider {x,y,z,yaw,shape,w,l,h,of} | game.cpp:1069 shapePrims | patch/apply.cpp:772-776 | rest patch (bake.cpp:63) | **lane s**: the thing's own collision stays on; a model gets a 0.3 m post, not its box; h unused |
-| collision.cpp | (layer "collision" outlines, tap picks shape/wall) | view | the editor's screen | the editor's screen | n/a | **lane s**: an imported model's own collision box is not drawn |
+| collision.cpp | act=collEdit ("Edit collision"; was "Put a box round it") | set &lt;thing&gt;.col 0 + add collider {x,z,yaw,shape,w,l,h,of} – one step | editor/tools/collision.cpp:editCollision (shapeRound: a model's bounds by patch/assets.cpp:modelShape) -&gt; game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | patch/apply.cpp:772-776 | rest patch (bake.cpp:63) | – |
+| collision.cpp | (layer "collision" outlines, tap picks shape/wall) | view | editor/tools/collision.cpp:collisionNear (2.6: the boxes of imported models too) -&gt; ui/editor/collision.cpp:CollisionUi::outlines | the editor's screen | n/a | – |
 | assets.cpp | act=tab-mine\|tab-patch\|tab-polyhaven, act=modeOff, act=stamps, act=addModel, act=sourcePage, act=ph-open | view | the editor's screen | the editor's screen | n/a | – |
 | assets.cpp | act=import | device (pending import) | the device | the device | n/a | – |
 | assets.cpp | key=name | device (asset meta.name; listed in patch assets[] by patch/assets.cpp:37 listAssets) | ui/assets.cpp:card title | the device | n/a | – |
@@ -3094,13 +3144,13 @@ stay when 2.6.0 is released.
 | facade.cpp | act=wallSteps | set building.fw.&lt;wall&gt;.doors[][3] / building.steps | tools/building.cpp:285-302 wallLayout, :675 | game.cpp:1089 | bake.cpp:531 | – |
 | facade.cpp | act=wallClear | set building.fw.&lt;wall&gt; = null | tools/building.cpp:270 wallLayout | game.cpp:1089 | bake.cpp:531 | – |
 | ground.cpp | ed-park-kind, ed-park-angle (panel "Parking": presets for the next area) | view | the editor's screen | the editor's screen | n/a | – |
-| ground.cpp | ed-park-new (+corners, finish) | area rule.parking{kind,angle} | cars: editor.cpp:401-448 regen -&gt; render/tiles_patch.cpp:18 retile -&gt; patch/apply.cpp:877-884 applyTile -&gt; patch/parking.cpp parkingIntoTile -&gt; render/parked.cpp:106; lines: tools/parking.cpp paintParking &lt;- tools/baked.cpp:443 maskBaked; asphalt: apply.cpp:913 | render/tiles.cpp:175 patchTile -&gt; apply.cpp:877-884; game/game.cpp:1089 -&gt; paintParking | bake.cpp:809-810 (parking baked), :583 cars, :145 pmark -&gt; mark | **lane s**: at HEAD a small or skewed hand-tapped field gets 0 bays -&gt; no cars, no lines, no message; bus bays never get cars; cars at y=0 if ground unknown |
+| ground.cpp | ed-park-new (+corners, finish) | area rule.parking{kind,angle} | cars: editor.cpp:401-448 regen -&gt; render/tiles_patch.cpp:18 retile -&gt; patch/apply.cpp:877-884 applyTile -&gt; patch/parking.cpp parkingIntoTile -&gt; render/parked.cpp:106; lines: tools/parking.cpp paintParking &lt;- tools/baked.cpp:443 maskBaked; asphalt: apply.cpp:913 ; 2.6: rows fitted to the outline (patch/parking.cpp:parkingBays), a field no bay fits in says so (ground.cpp:areaInspector); drawn: tests/editor_parking_drawn_test.cpp, game_parking_drawn_test.cpp | render/tiles.cpp:175 patchTile -&gt; apply.cpp:877-884; game/game.cpp:1089 -&gt; paintParking | bake.cpp:809-810 (parking baked), :583 cars, :145 pmark -&gt; mark | – |
 | ground.cpp | ed-park-bay (+tap) | area rule.parking{kind,angle:0,one:true} | patch/parking.cpp parkingBays (one-bay branch @HEAD:98-110) -&gt; as above | as above | bake.cpp:809-810 | – |
 | ground.cpp | ed-park-kind (area inspector) | area rule.parking.kind | patch/parking.cpp parkingBays (kind, sizes), parkingIntoTile signs 314+1044-10/1010-57; tools/parking.cpp bayPaint wheelchair/BUS | as ed-park-new | bake.cpp:809-810 | – |
 | ground.cpp | ed-park-angle (area inspector), ed-park-try-along (uncommitted) | area rule.parking.angle | patch/parking.cpp parkingBays (@HEAD:57-58,137-152) | as ed-park-new | bake.cpp:809-810 | – |
 | ground.cpp | ed-park-dis | area rule.parking.dis | patch/parking.cpp parkingBays (@HEAD:109,129,159) | as ed-park-new | bake.cpp:809-810 | – |
-| ground.cpp | ed-park-cars (none/few/half/most/full) | area rule.parking.q | patch/parking.cpp parkingIntoTile (@HEAD:184 share, :190 bayTaken) -&gt; render/parked.cpp:106; collision walls game/game.cpp:1060 patchCarWalls | patch/apply.cpp:877-884 | bake.cpp:583 | **lane s**: nothing when the field has 0 bays (see ed-park-new) or kind=bus |
-| ground.cpp | ed-park-lines | area rule.parking.lines | tools/parking.cpp bayPaint (`const bool lines`, worktree :127) -&gt; render/tiles_patch.cpp:316 "pmark" | game/game.cpp:1089 maskBaked -&gt; paintParking | bake.cpp:145 | **lane s**: nothing when the field has 0 bays (see ed-park-new) |
+| ground.cpp | ed-park-cars (none/few/half/most/full) | area rule.parking.q | patch/parking.cpp parkingIntoTile (@HEAD:184 share, :190 bayTaken) -&gt; render/parked.cpp:106; collision walls game/game.cpp:1060 patchCarWalls ; 2.6: rows fitted to the outline (patch/parking.cpp:parkingBays), a field no bay fits in says so (ground.cpp:areaInspector); drawn: tests/editor_parking_drawn_test.cpp, game_parking_drawn_test.cpp | patch/apply.cpp:877-884 | bake.cpp:583 | – |
+| ground.cpp | ed-park-lines | area rule.parking.lines | tools/parking.cpp bayPaint (`const bool lines`, worktree :127) -&gt; render/tiles_patch.cpp:316 "pmark" ; 2.6: rows fitted to the outline (patch/parking.cpp:parkingBays), a field no bay fits in says so (ground.cpp:areaInspector); drawn: tests/editor_parking_drawn_test.cpp, game_parking_drawn_test.cpp | game/game.cpp:1089 maskBaked -&gt; paintParking | bake.cpp:145 | – |
 | ground.cpp | ed-park-turn | area rule.parking.dir | patch/parking.cpp parkingBays (@HEAD:61-62) | as ed-park-new | bake.cpp:809-810 | – |
 | ground.cpp | ed-park-make-one (uncommitted, shown when 0 bays) | area rule.parking.one | patch/parking.cpp parkingBays one-bay branch | as ed-park-new | bake.cpp:809-810 | – |
 | ground.cpp | ed-park-reshape | area p (del + new area) | editor.cpp:401-448 regen (old and new ring's tiles) | patch/apply.cpp:877-884 | bake.cpp:809-810 | – |
@@ -3224,6 +3274,9 @@ stay when 2.6.0 is released.
 | (data) | object.tex (pictures on a model's materials) – record of 2.6, no control yet | set object.tex | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane t**: in the record; not drawn, no control (lane t) |
 | (data) | object.op (it opens: how) – record of 2.6, no control yet | set object.op {k,at,ax,by,t,open} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record (tilefmt.h ObjectOpens); nothing opens yet, no control (lane g) |
 | (data) | object.f (one of a filling) – record of 2.6, no control yet | nothing yet (made by the applier from one fill) | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record; no fill operation yet (lane g) |
+| cards.cpp | first-use card (ed-card): "Got it" (ed-card-ok) | device (fs.ed.cards: which cards were seen) | shell.cpp:Shell::drawCards &lt;- cards.cpp:Cards::due | cards.cpp:Cards::Cards (read from the device's store) | n/a | – |
+| commands.cpp | the search of "More" (ed-cmd-search), a found command (ed-cmd, data-cmd) | view | shell.cpp:Shell::drawCommands &lt;- commands.cpp:commandMatches ; a tap runs the command and says its hint (Shell::say) | n/a | n/a | – |
+| commands.cpp | cmd=ed.s26.cmd.tips ("Show the tips again") | device (fs.ed.cards forgotten) | game_editor.cpp (ShellHost::commands) -&gt; cards.cpp:Cards::forget | cards.cpp:Cards::Cards | n/a | – |
 <!-- audit:end -->
 
 ---------------------------------------------------------------------------------------------------------------------

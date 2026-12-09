@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <cstdint>
+
 #include "core/js.h"
 
 namespace fs::gen {
@@ -122,6 +124,75 @@ std::optional<SideParking> sideParking(const Edge& e, int side, const std::vecto
   p.along = along;
   p.bays = std::move(bays);
   return p;
+}
+
+double parkMix01(std::initializer_list<double> v) {
+  uint32_t h = 0x811c9dc5u;
+  for (const double x : v) {
+    // (as the original's `Math.floor(x) | 0`: the whole number's lowest 32 bits)
+    const uint32_t n = static_cast<uint32_t>(static_cast<uint64_t>(static_cast<int64_t>(std::floor(x))));
+    h = (h ^ n) * 0x01000193u;
+    h = (h ^ (h >> 15)) * 0x2c1b3c6du;
+  }
+  h ^= h >> 13;
+  h *= 0x297a2d39u;
+  return static_cast<double>(h ^ (h >> 16)) / 4294967296.0;
+}
+
+std::vector<ParkedCar> carsOf(const World& world, const Edge& e, const SideParking& p) {
+  std::vector<ParkedCar> cars;
+  if (!p.xs) return cars;
+  const double osm = static_cast<double>(e.osm);
+  const double share = p.xs->pq ? *p.xs->pq : 0.6 + 0.2 * parkMix01({osm, static_cast<double>(p.side), 17});
+  const int along = p.along;
+  const double mid = (p.inner + p.outer) / 2;
+  const double kerbH = p.lay.kerbH;
+  const int how = p.xs->p ? *p.xs->p : PARK_NONE;
+  const double lift = how == PARK_ON_KERB ? kerbH : how == PARK_HALF_ON_KERB ? kerbH / 2 : 0;
+  const double depth = p.outer - p.inner;
+  PolySample tmp;
+  for (size_t i = 0; i < p.bays.size(); i++) {
+    const Bay& bay = p.bays[i];
+    if (bay.tree) continue;
+    const double n = static_cast<double>(i), side = static_cast<double>(p.side);
+    if (parkMix01({osm, side, n, 3}) >= share) continue;
+    const double r = parkMix01({osm, side, n, 5}), q = parkMix01({osm, side, n, 7});
+    // (which kind and colour of car: white, black, grey and silver the most)
+    const int model = r < 0.3 ? 0 : r < 0.62 ? 1 : r < 0.88 ? 2 : 3;
+    const int colour = std::min(PARKED_COLOUR_COUNT - 1, static_cast<int>(std::floor(q * 12)));
+    const ParkedModel& m = PARKED_MODELS[model];
+    double s = (bay.s0 + bay.s1) / 2;
+    double off = mid;
+    samplePolyline(e.pl, s, tmp);
+    double dx = tmp.tx * along;
+    double dz = tmp.tz * along;
+    if (p.orient != ORIENT_PARALLEL) {
+      // nose towards the kerb (most), turned by the bay's angle in the direction of travel
+      const double ang = p.orient == ORIENT_DIAGONAL ? DIAGONAL_ANGLE : 3.141592653589793 / 2;
+      // outward normal of this side
+      const double ox = tmp.tz * p.side;
+      const double oz = -tmp.tx * p.side;
+      const double nose = p.orient == ORIENT_PERPENDICULAR && parkMix01({osm, side, n, 11}) < 0.2 ? -1 : 1;
+      dx = (std::cos(ang) * tmp.tx * along + std::sin(ang) * ox) * nose;
+      dz = (std::cos(ang) * tmp.tz * along + std::sin(ang) * oz) * nose;
+      // the middle of a slanted bay lies half its slant further along
+      if (p.orient == ORIENT_DIAGONAL) s += (depth / std::tan(DIAGONAL_ANGLE) / 2) * along;
+      // the car's length across the strip: keep it in, from the outer edge
+      const double across = m.len * std::sin(ang) + m.wid * std::cos(ang);
+      if (across > depth + 0.02) continue;
+      off = jsMax(p.inner + across / 2, p.outer - across / 2 - 0.15);
+    }
+    samplePolyline(e.pl, s, tmp);
+    ParkedCar c;
+    c.x = tmp.x + tmp.tz * off * p.side;
+    c.z = tmp.z - tmp.tx * off * p.side;
+    c.y = world.edgeY(e, s, c.x, c.z) + lift;
+    c.yaw = std::atan2(-dx, -dz);
+    c.model = model;
+    c.colour = colour;
+    cars.push_back(c);
+  }
+  return cars;
 }
 
 }  // namespace fs::gen

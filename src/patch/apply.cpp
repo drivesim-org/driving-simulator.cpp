@@ -655,6 +655,9 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
   // (lane H, N7: the street lamps where a world rule says another spacing – before the operations, which may change them)
   if (rulesWorld && !rules_.empty())
     if (const World* w = rulesWorld()) relayLamps(rules_, *w, netBase, cx, cz, size, objects);
+  // --- 2.6 lane s --- (the cars of the roads' parking strips patches changed: the map's own of such a strip go, the strip's come)
+  if (stripCars && (!netBase.empty() || !netGone.empty())) stripCars(cx, cz, size, signs, objects, *cars, *carIds);
+  // --- 2.6 lane s: end ---
   // (lane F, B3: what the patches say of the tile's collisions is made anew with its lists)
   TileCollision& coll = coll_[key];
   coll = TileCollision();
@@ -832,6 +835,7 @@ Json shapeRecord(const CollShape& s) {
   j.set("w", Json(round2(s.w)));
   j.set("l", Json(round2(s.l)));
   j.set("h", Json(round2(s.h)));
+  if (std::abs(s.up) >= 0.005) j.set("up", Json(round2(s.up)));  // (2.6 lane s)
   if (!s.of.isNull()) j.set("of", s.of);
   return j;
 }
@@ -849,6 +853,7 @@ void shapeFrom(const Json& v, CollShape& into) {
   num("w", into.w, 0.05, 100);
   num("l", into.l, 0.05, 100);
   num("h", into.h, 0.1, 50);
+  num("up", into.up, 0, 60);  // (2.6 lane s)
   if (v.at("shape").isString()) into.cyl = v.at("shape").str == "cyl";
   if (v.object.count("of")) into.of = v.at("of");
 }

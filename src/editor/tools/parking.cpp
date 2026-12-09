@@ -3,11 +3,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "core/geom.h"
 #include "patch/arearules.h"
 #include "world/grid.h"
+#include "world/parked.h"
 #include "world/tilefmt.h"
+#include "world/xsection.h"
+#include "worldgen/parking.h"
 
 namespace fs::ed {
 
@@ -22,16 +26,24 @@ struct Painter {
   double x0, z0, x1, z1;
   const std::function<double(double x, double z)>& ground;
 
-  double y(double x, double z) const {
-    const double h = ground ? ground(x, z) : 0;
-    return (h == h ? h : 0) + LIFT;
-  }
   void quad(const double (&p)[8], int mat) {
     const double mx = (p[0] + p[2] + p[4] + p[6]) / 4, mz = (p[1] + p[3] + p[5] + p[7]) / 4;
     if (mx < x0 || mx >= x1 || mz < z0 || mz >= z1) return;
+    // (2.6, lane s: a corner over ground that is not loaded – the next tile's – lies as high as the others, not at
+    //  the height 0: such a piece was a spike down to sea level; a piece over no ground at all is left out)
+    double ys[4], sum = 0;
+    int known = 0;
+    for (int k = 0; k < 4; k++) {
+      ys[k] = ground ? ground(p[k * 2], p[k * 2 + 1]) : 0;
+      if (ys[k] == ys[k]) {
+        sum += ys[k];
+        known++;
+      }
+    }
+    if (known == 0) return;
     const uint32_t base = static_cast<uint32_t>(out.pos.size() / 3);
     for (int k = 0; k < 4; k++) {
-      out.pos.insert(out.pos.end(), {p[k * 2], y(p[k * 2], p[k * 2 + 1]), p[k * 2 + 1]});
+      out.pos.insert(out.pos.end(), {p[k * 2], (ys[k] == ys[k] ? ys[k] : sum / known) + LIFT, p[k * 2 + 1]});
       out.a8.push_back(mat);
     }
     // (both windings: the paint is seen from above whichever way the corners were given)
@@ -218,6 +230,184 @@ std::array<int, 3> bayCounts(const std::vector<double>& ring, const Json& parkin
   std::array<int, 3> n{0, 0, 0};
   for (const patch::ParkBay& b : patch::parkingBays(ring, parking)) n[static_cast<size_t>(std::clamp(b.kind, 0, 2))]++;
   return n;
+}
+
+// --- 2.6, lane s: the cars of the roads' parking strips ---
+
+namespace {
+
+bool hasStrip(const RoadSideJson* xs) { return xs && xs->p && *xs->p != PARK_NONE; }
+
+/** a line's length on the ground, its ends and the box round it (x, y, z per point) */
+struct LineFacts {
+  double len = 0, ax = 0, az = 0, bx = 0, bz = 0;
+  double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18;
+};
+LineFacts lineFacts(const std::vector<double>& p) {
+  LineFacts f;
+  const size_t n = p.size() / 3;
+  if (n == 0) return f;
+  f.ax = p[0];
+  f.az = p[2];
+  f.bx = p[(n - 1) * 3];
+  f.bz = p[(n - 1) * 3 + 2];
+  for (size_t i = 0; i < n; i++) {
+    f.x0 = std::min(f.x0, p[i * 3]);
+    f.x1 = std::max(f.x1, p[i * 3]);
+    f.z0 = std::min(f.z0, p[i * 3 + 2]);
+    f.z1 = std::max(f.z1, p[i * 3 + 2]);
+    if (i > 0) f.len += std::hypot(p[i * 3] - p[(i - 1) * 3], p[i * 3 + 2] - p[(i - 1) * 3 + 2]);
+  }
+  return f;
+}
+
+std::string signatureOf(const RoadSideJson* xs, double width, double walk, int lanesF, int lanesB, const std::vector<double>& line) {
+  const LineFacts f = lineFacts(line);
+  char buf[256];
+  if (!hasStrip(xs)) {
+    std::snprintf(buf, sizeof buf, "-|%.0f|%.0f,%.0f|%.0f,%.0f", f.len * 5, f.ax * 5, f.az * 5, f.bx * 5, f.bz * 5);
+    return buf;
+  }
+  std::snprintf(buf, sizeof buf, "%d,%d,%.2f,%.2f,%.1f|%.2f,%.2f,%d,%d|%.0f|%.0f,%.0f|%.0f,%.0f", *xs->p, xs->po ? *xs->po : 0, xs->pw ? *xs->pw : -1.0, xs->pq ? *xs->pq : -1.0,
+                xs->pt ? *xs->pt : 0.0, width, walk, lanesF, lanesB, f.len * 5, f.ax * 5, f.az * 5, f.bx * 5, f.bz * 5);
+  return buf;
+}
+
+std::vector<double> recordLine(const EdgeJson& j) { return !j.p.empty() ? j.p : j.q ? edgePoints(*j.q) : std::vector<double>(); }
+
+/** Does a car stand in a junction or in another road's lanes (tools/mapgen/parking.ts carMisplaced)? */
+bool carMisplaced(const World& w, const Edge& e, const ParkedCar& c) {
+  std::vector<double> pts = parkedOutline(c, 0.15);
+  pts.push_back(c.x);
+  pts.push_back(c.z);
+  SurfaceHit hit;
+  for (size_t i = 0; i + 1 < pts.size(); i += 2) {
+    // (the world's question changes nothing of it but its own notes of where it last looked)
+    if (!const_cast<World&>(w).surfaceAt(pts[i], pts[i + 1], c.y + 2, hit)) continue;
+    if (hit.node) return true;
+    if (hit.edge && hit.edge != &e && hit.zone == 0) return true;
+  }
+  return false;
+}
+
+/** Does a car stand on a sign's post or a thing of the tile (tools/mapgen/parking.ts carOnPost, without the trees)? */
+bool carOnPost(const ParkedCar& c, const std::vector<SignPost>& signs, const std::vector<TileObject>& objects) {
+  const std::vector<double> ring = parkedOutline(c, -0.3);
+  for (const SignPost& s : signs)
+    if (std::abs(s.x - c.x) < 4 && std::abs(s.z - c.z) < 4 && pointInRing(s.x, s.z, ring)) return true;
+  for (const TileObject& o : objects)
+    if (std::abs(o.x - c.x) < 4 && std::abs(o.z - c.z) < 4 && pointInRing(o.x, o.z, ring)) return true;
+  return false;
+}
+
+/** The map's own cars of one side of a road as its files have it: out of the tile's list. */
+void takeStripCars(const EdgeJson& was, int side, double cx, double cz, double size, std::vector<ParkedCar>& cars, std::vector<int32_t>& carIds) {
+  const RoadSideJson* xs = side > 0 ? was.xl.get() : was.xr.get();
+  if (!hasStrip(xs)) return;
+  const std::vector<double> line = recordLine(was);
+  const LineFacts f = lineFacts(line);
+  const double reach = was.w / 2 + std::max(was.sl, was.sr) + 8;
+  if (line.size() < 6 || f.x1 < cx - size / 2 - reach || f.x0 > cx + size / 2 + reach || f.z1 < cz - size / 2 - reach || f.z0 > cz + size / 2 + reach) return;
+  const SideLayout lay = sideLayout(was.w / 2, side > 0 ? was.sl : was.sr, xs);
+  if (!lay.park) return;
+  const Polyline3 pl = makePolyline(line);
+  PolyProjection pr;
+  PolySample at;
+  for (size_t i = cars.size(); i-- > 0;) {
+    if (i >= carIds.size() || carIds[i] < 0) continue;
+    const ParkedCar& c = cars[i];
+    if (c.x < f.x0 - reach || c.x > f.x1 + reach || c.z < f.z0 - reach || c.z > f.z1 + reach) continue;
+    projectOnPolyline(pl, c.x, c.z, pr);
+    const double off = pr.off * side;
+    if (pr.s < 0.2 || pr.s > pl.len - 0.2 || off < (*lay.park)[0] - 0.7 || off > (*lay.park)[1] + 0.7) continue;
+    samplePolyline(pl, pr.s, at);
+    if (std::abs(at.y - c.y) > 4) continue;
+    cars.erase(cars.begin() + static_cast<long>(i));
+    carIds.erase(carIds.begin() + static_cast<long>(i));
+  }
+}
+
+}  // namespace
+
+std::string stripSignature(const Edge& e, int side) { return signatureOf(side > 0 ? e.xl.get() : e.xr.get(), e.width, side > 0 ? e.swL : e.swR, e.lanesF, e.lanesB, e.pl.pts); }
+
+std::string stripSignature(const EdgeJson& j, int side) { return signatureOf(side > 0 ? j.xl.get() : j.xr.get(), j.w, side > 0 ? j.sl : j.sr, j.lf, j.lb, recordLine(j)); }
+
+void stripCarsIntoTile(const World& w, const patch::PatchSet& set, double cx, double cz, double size, const std::vector<SignPost>& signs, const std::vector<TileObject>& objects,
+                       std::vector<ParkedCar>& cars, std::vector<int32_t>& carIds) {
+  const double half = size / 2;
+  for (const auto& [id, was] : set.netGone)
+    if (!w.edges[id])
+      for (const int side : {1, -1}) takeStripCars(was, side, cx, cz, size, cars, carIds);
+  for (const auto& [id, was] : set.netBase) {
+    const Edge* e = w.edges[id];
+    if (!e) continue;
+    for (const int side : {1, -1}) {
+      const RoadSideJson* now = side > 0 ? e->xl.get() : e->xr.get();
+      const RoadSideJson* then = side > 0 ? was.xl.get() : was.xr.get();
+      if ((!hasStrip(now) && !hasStrip(then)) || stripSignature(*e, side) == stripSignature(was, side)) continue;
+      takeStripCars(was, side, cx, cz, size, cars, carIds);
+      if (!hasStrip(now)) continue;
+      const std::optional<gen::SideParking> strip = gen::sideParking(*e, side);
+      if (!strip) continue;
+      for (const ParkedCar& c : gen::carsOf(w, *e, *strip)) {
+        if (c.x < cx - half || c.x >= cx + half || c.z < cz - half || c.z >= cz + half) continue;
+        if (!(c.y == c.y) || carMisplaced(w, *e, c) || carOnPost(c, signs, objects)) continue;
+        ParkedCar put = c;
+        put.x = std::round(c.x * 100) / 100;
+        put.y = std::round(c.y * 100) / 100;
+        put.z = std::round(c.z * 100) / 100;
+        cars.push_back(put);
+        carIds.push_back(patch::ED_PARKING);
+      }
+    }
+  }
+}
+
+std::vector<std::string> StripWatch::stale(const World& w, const patch::PatchSet& set) {
+  std::vector<std::string> keys;
+  const auto tilesOf = [&](double x0, double z0, double x1, double z1) {
+    if (!(x1 >= x0) || !(z1 >= z0) || (x1 - x0) > 20 * TILE || (z1 - z0) > 20 * TILE) return;
+    for (int ix = gridIndex(x0 - 12, TILE); ix <= gridIndex(x1 + 12, TILE); ix++)
+      for (int iz = gridIndex(z0 - 12, TILE); iz <= gridIndex(z1 + 12, TILE); iz++) {
+        const std::string key = tileKey(ix, iz);
+        if (std::find(keys.begin(), keys.end(), key) == keys.end()) keys.push_back(key);
+      }
+  };
+  // what each road of the patches is now: its sides' strips, or "gone"
+  std::unordered_map<int, Seen> now;
+  for (const auto& [id, was] : set.netBase) {
+    const Edge* e = w.edges[id];
+    // (a road that has not arrived yet is as the tiles' lists had to take it: as the map's files have it)
+    const LineFacts f = lineFacts(e ? e->pl.pts : recordLine(was));
+    const std::string base = stripSignature(was, 1) + " " + stripSignature(was, -1);
+    Seen s{e ? stripSignature(*e, 1) + " " + stripSignature(*e, -1) : base, f.x0, f.z0, f.x1, f.z1};
+    // (first heard of: the tiles had it as the files have it – unless they are made by now, which costs one making anew)
+    if (!seen_.count(id)) seen_[id] = Seen{base, f.x0, f.z0, f.x1, f.z1};
+    now[id] = std::move(s);
+  }
+  for (const auto& [id, was] : set.netGone) {
+    if (w.edges[id]) continue;
+    const LineFacts f = lineFacts(recordLine(was));
+    if (!seen_.count(id)) seen_[id] = Seen{stripSignature(was, 1) + " " + stripSignature(was, -1), f.x0, f.z0, f.x1, f.z1};
+    now[id] = Seen{"gone", f.x0, f.z0, f.x1, f.z1};
+  }
+  for (auto it = seen_.begin(); it != seen_.end();) {
+    const auto n = now.find(it->first);
+    if (n == now.end()) {
+      // (no patch changes it any more – an edit undone: its tiles are as the files have them again)
+      tilesOf(it->second.x0, it->second.z0, it->second.x1, it->second.z1);
+      it = seen_.erase(it);
+      continue;
+    }
+    if (n->second.sig != it->second.sig) {
+      tilesOf(it->second.x0, it->second.z0, it->second.x1, it->second.z1);
+      tilesOf(n->second.x0, n->second.z0, n->second.x1, n->second.z1);
+      it->second = n->second;
+    }
+    ++it;
+  }
+  return keys;
 }
 
 }  // namespace fs::ed
