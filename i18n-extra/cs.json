@@ -367,5 +367,10 @@
   "news.next_look1.shade": "Stín v koutech: zem vedle domů, pata každé zdi a zeď pod okapem jsou tmavší – domy stojí na zemi, místo aby nad ní plavaly.",
   "news.next_look1.relief": "Zdi a střechy dostávají reliéf: omítka, cihly, střešní tašky, plechové střechy a dlažební kostky zachycují světlo díky normálovým mapám z Poly Haven (na počítačích; pokud už jsou textury v zařízení, jejich normálové mapy se stáhnou jednou).",
   "news.next_look1.sky": "Nová obloha s oblaky pěkného počasí a oparem, který je směrem ke slunci světlejší; v dálce krajina splývá s barvou oblohy za ní.",
-  "news.next_look1.phone": "Na telefonech se používá lehčí verze tohoto osvětlení, aby obraz zůstal plynulý."
+  "news.next_look1.phone": "Na telefonech se používá lehčí verze tohoto osvětlení, aby obraz zůstal plynulý.",
+  "news.next_look2.intro": "Vzhled Poly Haven nyní přináší i městský mobiliář z Poly Haven. Novinky:",
+  "news.next_look2.lamps": "Pouliční lampy ve vaší blízkosti se kreslí modelem „Street Lamp 01“ z Poly Haven – lucernou na sloupu s ramenem; dál zůstávají lampami ze hry.",
+  "news.next_look2.benches": "Lavičky postavené v editoru se kreslí modelem „Painted Wooden Bench“ z Poly Haven.",
+  "news.next_look2.near": "Jen nejbližší lampy a lavičky používají podrobné modely (24 na počítačích, 8 na telefonech), aby obraz zůstal plynulý; dokud se model nestáhne, kreslí se ten ze hry.",
+  "news.next_look2.credits": "Modely se stáhnou jednou spolu s texturami (asi 14 MB ve 2k) a jejich autoři jsou uvedeni v části „O hře“."
 }

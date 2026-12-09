@@ -367,5 +367,10 @@
   "news.next_look1.shade": "Sombra nos cantos: o chão junto às casas, a base de cada parede e a parede sob o beiral são mais escuros – as casas assentam no chão em vez de flutuarem sobre ele.",
   "news.next_look1.relief": "Paredes e telhados ganham relevo: o reboco, o tijolo, as telhas, os telhados de chapa e a calçada captam a luz com os mapas de normais do Poly Haven (em computadores; se as texturas já estiverem no dispositivo, os seus mapas de normais são transferidos uma vez).",
   "news.next_look1.sky": "Um novo céu com nuvens de bom tempo e uma névoa mais clara do lado do sol; ao longe, a paisagem funde-se com a cor do céu por trás dela.",
-  "news.next_look1.phone": "Nos telemóveis é usada uma versão mais leve desta iluminação, para que a imagem continue fluida."
+  "news.next_look1.phone": "Nos telemóveis é usada uma versão mais leve desta iluminação, para que a imagem continue fluida.",
+  "news.next_look2.intro": "O aspeto Poly Haven agora também traz mobiliário urbano do Poly Haven. Novidades:",
+  "news.next_look2.lamps": "Os candeeiros de rua próximos são desenhados com «Street Lamp 01» do Poly Haven, uma lanterna num poste com braço; mais longe continuam a ser os do jogo.",
+  "news.next_look2.benches": "Os bancos colocados no editor são desenhados com «Painted Wooden Bench» do Poly Haven.",
+  "news.next_look2.near": "Só os candeeiros e bancos mais próximos usam os modelos detalhados (24 em computadores, 8 em telemóveis), para que a imagem continue fluida; até um modelo ser transferido, é desenhado o do jogo.",
+  "news.next_look2.credits": "Os modelos são transferidos uma vez juntamente com as texturas (cerca de 14 MB em 2k) e os seus autores são referidos em «Acerca»."
 }

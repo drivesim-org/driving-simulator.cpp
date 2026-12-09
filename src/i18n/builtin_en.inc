@@ -2815,5 +2815,10 @@ R"FSLANG({
 "news.next_look1.shade":"Shade in corners: the ground beside houses, the foot of every wall and the wall under the eaves are darker – houses stand on the ground instead of floating on it.",
 "news.next_look1.relief":"Walls and roofs have relief: plaster, brick, roof tiles, metal roofs and cobbles catch the light with Poly Haven's normal maps (on computers; if the look's textures are already on the device, their normal maps are downloaded once).",
 "news.next_look1.sky":"A new sky with fair-weather clouds and a haze that is lighter towards the sun; far away, the land fades into the colour of the sky behind it.",
-"news.next_look1.phone":"On phones the look uses a lighter version of this light, so the picture stays smooth."
+"news.next_look1.phone":"On phones the look uses a lighter version of this light, so the picture stays smooth.",
+"news.next_look2.intro":"The Poly Haven look now also brings Poly Haven's street furniture. New:",
+"news.next_look2.lamps":"Street lamps near you are drawn with Poly Haven's “Street Lamp 01”, a lantern on a post with an arm; farther away they stay the game's own.",
+"news.next_look2.benches":"Benches placed in the editor are drawn with Poly Haven's “Painted Wooden Bench”.",
+"news.next_look2.near":"Only the nearest lamps and benches use the detailed models (24 on computers, 8 on phones), so the picture stays smooth; until a model has been downloaded, the game's own is drawn.",
+"news.next_look2.credits":"The models are downloaded once together with the look's textures (about 14 MB at 2k) and are credited with their authors under “About”."
 })FSLANG"
