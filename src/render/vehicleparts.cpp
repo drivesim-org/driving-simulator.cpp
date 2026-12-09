@@ -23,7 +23,8 @@ bool mergeable(const Object3D& o) {
   const Mesh& m = static_cast<const Mesh&>(o);
   if (!m.geometry || !m.material || !m.materials.empty() || m.material->onBeforeRender) return false;
   const BufferGeometry& g = *m.geometry;
-  if (!g.position() || g.instanceCount >= 0 || !g.groups.empty()) return false;
+  // (a geometry's groups count only for a mesh with several materials: one material draws it whole – a box's six are passed over)
+  if (!g.position() || g.instanceCount >= 0) return false;
   return g.drawRange.start == 0 && g.drawRange.count == INT_MAX;
 }
 
