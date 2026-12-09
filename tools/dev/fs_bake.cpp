@@ -22,6 +22,17 @@
  * and network (world/newmap.h) – and the file's patch is then baked into it as above: an ordinary map folder with a part.
  *
  *   tools/t.sh fs_bake --map /srv/site/map bea.fspatch.json
+ *
+ * 2.6.x (maps lane – docs/BAKE.md "A region of map-assets"): `--assets DIR` – a checkout of map-assets (index.json, the
+ * parts N.tar, regions.json, regions/<id>/): the region's tiles, which its folder has not got, are read out of the parts
+ * (world/sharedparts.h), and after the part is written into the region's folder (regions/<id>/parts/N.tar, listed in its
+ * map.json as for any map) it is entered in map-assets: index.json gets its entry (the next number; `tiles` only where
+ * the part changes no road – 1.7.7 takes a region's tiles from the newest part that holds them, but its roads from the
+ * region's own files, and would show roads that are not driven), regions.json gives the region the part among its
+ * `tiles`, and `--parts-out WEB/parts` writes the byte-range index the port reads the part's tiles with
+ * (WEB/parts/regions/<id>/parts/N.json).  The region is the folder --map names under DIR/regions/, or --region ID.
+ *
+ *   tools/t.sh fs_bake --assets map-assets --map map-assets/regions/he --parts-out web/parts bea.fspatch.json
  */
 #include <algorithm>
 #include <cstdio>
@@ -39,6 +50,7 @@
 #include "platform/native/native.h"
 #include "world/mapfiles.h"
 #include "world/mappart.h"
+#include "world/sharedparts.h"  // (2.6.x, maps lane)
 #include "world/tilefmt.h"
 
 using namespace fs;
@@ -65,6 +77,7 @@ int usage() {
   std::fprintf(stderr,
                "usage: fs_bake --map DIR [--part N] [--title TEXT] [--type modified|unstable] [--dry] [--no-verify] [-o OUT.tar] patch.fspatch[.json] …\n"
                "       fs_bake --new-map MAP.fspatch[.json] --map DIR …   (a map made in the editor: DIR made its folder first)\n"
+               "       fs_bake --assets MAP-ASSETS --map MAP-ASSETS/regions/ID [--region ID] [--parts-out WEB/parts] …   (a region: entered in map-assets)\n"
                "  bakes the patches into DIR/parts/N.tar, lists it in DIR/map.json \"parts\"; what cannot be baked stays a patch\n"
                "  DIR/patches/<id>-rest.fspatch.json, listed in \"patches\" (docs/BAKE.md)\n");
   return 2;
@@ -73,7 +86,7 @@ int usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string map, title, type = "modified", out, newMap;
+  std::string map, title, type = "modified", out, newMap, assetsDir, regionId, partsOut;
   int n = 0;
   bool dry = false, verify = true;
   std::vector<std::string> files;
@@ -86,6 +99,9 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--dry")) dry = true;
     else if (!std::strcmp(argv[i], "--no-verify")) verify = false;
     else if (!std::strcmp(argv[i], "--new-map") && i + 1 < argc) newMap = argv[++i];
+    else if (!std::strcmp(argv[i], "--assets") && i + 1 < argc) assetsDir = argv[++i];
+    else if (!std::strcmp(argv[i], "--region") && i + 1 < argc) regionId = argv[++i];
+    else if (!std::strcmp(argv[i], "--parts-out") && i + 1 < argc) partsOut = argv[++i];
     else if (argv[i][0] == '-') return usage();
     else files.emplace_back(argv[i]);
   }
@@ -161,6 +177,28 @@ int main(int argc, char** argv) {
     for (const auto& p : patches) title += (title.empty() ? "" : "; ") + p->title;
   options.title = title;
   std::shared_ptr<MapFiles> disk = diskFiles(map);
+  // --- 2.6.x (maps lane): a region of map-assets – its tiles out of the shared parts ---
+  std::shared_ptr<SharedParts> assets;
+  if (!assetsDir.empty()) {
+    while (assetsDir.size() > 1 && assetsDir.back() == '/') assetsDir.pop_back();
+    std::string why;
+    assets = sharedPartsOnDisk(assetsDir, &why);
+    if (!assets) {
+      std::fprintf(stderr, "fs_bake: %s\n", why.c_str());
+      return 2;
+    }
+    if (regionId.empty()) {
+      const std::string marker = "/regions/";
+      const size_t at = map.rfind(marker);
+      if (at != std::string::npos) regionId = map.substr(at + marker.size());
+    }
+    if (regionId.empty() || regionId.find('/') != std::string::npos) {
+      std::fprintf(stderr, "fs_bake: which region of %s is %s? (--region ID)\n", assetsDir.c_str(), map.c_str());
+      return 2;
+    }
+    disk = std::make_shared<SharedPartsFiles>(disk, assets);
+  }
+  // --- maps lane: end ---
   std::printf("fs_bake: %zu patch(es) into %s/%s (%s)\n", patches.size(), map.c_str(), options.file.c_str(), parsePartType(type).c_str());
   const ed::BakeResult r = plat::native::wait(ed::bake(disk, patches, options));
   if (!r.ok) {
@@ -247,5 +285,42 @@ int main(int argc, char** argv) {
     return 2;
   }
   std::printf("  wrote %s/%s (%zu bytes) and listed it in %s/map.json\n", map.c_str(), options.file.c_str(), tar.size(), map.c_str());
+  // --- 2.6.x (maps lane): the part entered in map-assets ---
+  if (assets) {
+    Bytes ib, rb;
+    Json aIndex, regions;
+    if (!readFile(assetsDir + "/index.json", ib) || !Json::parse(jsonTextOf(ib), aIndex) || !readFile(assetsDir + "/regions.json", rb) || !Json::parse(jsonTextOf(rb), regions)) {
+      std::fprintf(stderr, "fs_bake: %s/index.json or regions.json cannot be read – the part is not entered\n", assetsDir.c_str());
+      return 2;
+    }
+    const int an = assets->latest() + 1;
+    const std::string file = "regions/" + regionId + "/" + options.file;
+    // (a part that changes roads holds chunks or a net diff: 1.7.7 would draw its tiles over the region's old roads)
+    const bool roads = !r.entry.maps.empty();
+    const Json entry = assetsIndexEntry(an, file, type, roads ? std::vector<std::string>{} : r.entry.tiles, regionId);
+    std::string why;
+    if (!enterRegionPart(aIndex, regions, entry, regionId, &why)) {
+      std::fprintf(stderr, "fs_bake: %s – the part is not entered\n", why.c_str());
+      return 2;
+    }
+    const std::string it = aIndex.stringify(), rt = regions.stringify();
+    if (!writeFile(assetsDir + "/index.json", Bytes(it.begin(), it.end())) || !writeFile(assetsDir + "/regions.json", Bytes(rt.begin(), rt.end()))) {
+      std::fprintf(stderr, "fs_bake: cannot write %s/index.json or regions.json\n", assetsDir.c_str());
+      return 2;
+    }
+    std::printf("  entered as part %d of %s (%s): index.json%s, regions.json (region %s)\n", an, assetsDir.c_str(), file.c_str(),
+                roads ? " without its tiles – it changes roads, which 1.7.7 reads from the region's own files" : (" with its " + std::to_string(r.entry.tiles.size()) + " tiles").c_str(),
+                regionId.c_str());
+    if (!partsOut.empty()) {
+      const std::string idx = partRangeIndex(tar, file, type).stringify();
+      const std::string path = partsOut + "/" + file.substr(0, file.rfind('.')) + ".json";
+      if (!writeFile(path, Bytes(idx.begin(), idx.end()))) {
+        std::fprintf(stderr, "fs_bake: cannot write %s\n", path.c_str());
+        return 2;
+      }
+      std::printf("  wrote %s (where its tiles lie in it)\n", path.c_str());
+    }
+  }
+  // --- maps lane: end ---
   return 0;
 }
