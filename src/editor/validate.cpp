@@ -1049,8 +1049,12 @@ uint64_t nodeFp26(const World& w, const Node& n) {
   for (double r : n.fr) f.num(r);
   if (n.shape)
     for (const JunctionCorner& c : n.shape->corners) {
+      // (its size, ends and middle: a corner made anew moves them – cheap enough to be looked at every scan)
       f.add(c.kerb.size());
-      for (double v : c.kerb) f.num(v);
+      if (c.kerb.size() >= 2) {
+        const size_t mid = (c.kerb.size() / 4) * 2;
+        for (size_t i : {size_t{0}, size_t{1}, mid, mid + 1, c.kerb.size() - 2, c.kerb.size() - 1}) f.num(c.kerb[i]);
+      }
     }
   for (const Arm* a : n.arms) f.add(static_cast<uint64_t>(armGroup(*a) + 3));
   if (const SignalControllerJson* c = n.sc >= 0 ? w.signals[n.sc] : nullptr) {
@@ -1343,8 +1347,9 @@ std::vector<Finding> contentFindings26(const Editor& ed, const std::function<boo
       f.tile = l.p;
       f.code = l.yard;
       f.road = name;
-      f.fixes = {"lessonMapYard"};
-      f.sure = true;
+      // (a lesson on a test place has none without one: it is put right by hand, in its sheet)
+      if (l.kind == "yard") f.fixes = {"lessonMapYard"};
+      f.sure = l.kind == "yard";
       f.id = "lessonYard:" + l.p;
       out.push_back(std::move(f));
     }
