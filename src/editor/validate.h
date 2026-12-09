@@ -20,6 +20,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -36,7 +37,9 @@ struct Finding {
    * 'limitSign' | 'zoneSign' | 'noEntrySign' | 'arrowSign' | 'priorityMissing' | 'priorityWrong' | 'dangling' |
    * 'noWayOut' | 'noTurn' | 'stopOff' | 'inLane' | 'groundOverRoad' (lane C, R5) | (2.6 lane x) 'anchorGone' |
    * 'stacked' | 'thingsOverlap' | 'modelMissing' | 'pictureMissing' | 'orphanOp' (an operation the applier could not
-   * place: `tile` is its patch's id, `index` its place in the patch) (findingKinds(); its text: "ed.find.<kind>")
+   * place: `tile` is its patch's id, `index` its place in the patch) | (2.6 lane x, second pass) 'cornersCross' |
+   * 'buildingInRoad' | 'signalConflict' | 'signalNeverGreen' | 'routePlaceGone' | 'lessonRouteGone' |
+   * 'lessonYardGone' | 'areaPictureMissing' | 'doorBlocked' (findingKinds(); its text: "ed.find.<kind>")
    */
   std::string kind;
   /** what it is about, the same for as long as it is there (to keep a row when the list is made anew) */
@@ -73,6 +76,12 @@ struct Finding {
   std::vector<std::string> fixes;
   /** the first fix is the one wanted without doubt: "fix all" makes it */
   bool sure = false;
+  // --- 2.6 lane x (second pass) ---
+  /** the signal controller it is about (-1: none) */
+  int sc = -1;
+  /** it has no place in the world (a lesson's route that is gone): listed near every place */
+  bool anywhere = false;
+  // --- 2.6 lane x: end ---
 };
 
 /** Every kind of finding, in the order the list groups them. */
@@ -81,6 +90,9 @@ const std::vector<std::string>& findingKinds();
 class Validator {
  public:
   explicit Validator(const Editor& ed);
+
+  /** (2.6 lane x) Is it the id of one of the game's own set routes?  (null: the game's are not known – a lesson's route is not checked) */
+  std::function<bool(const std::string& id)> gameRoute;
 
   /**
    * The findings brought up to date with the loaded world: what changed is found (`rescan`: the fingerprints are
@@ -121,6 +133,10 @@ class Validator {
   std::vector<Finding> list_;
   /** (2.6 lane x) the operations of the player's patches the applier could not place */
   std::vector<Finding> orphans_;
+  /** (2.6 lane x, second pass) the findings of the game's content and of the areas (routes, lessons, pictures); per tile, a hash of the patches' operations that take its buildings away */
+  std::vector<Finding> content_;
+  std::unordered_map<std::string, uint64_t> buildingsGone_;
+  uint64_t goneOf_ = ~0ull;
   /** the junctions with a finding, where they are (a change near one checks it anew) */
   struct At {
     int id;

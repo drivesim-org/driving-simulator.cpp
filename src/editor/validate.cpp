@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 
@@ -17,6 +18,11 @@
 #include "editor/tools/sign.h"
 #include "editor/tools/terrain.h"  // (lane C, R5)
 #include "patch/assets.h"  // (2.6 lane x)
+#include "editor/tools/baked.h"  // (2.6 lane x, second pass)
+#include "editor/tools/signal.h"
+#include "patch/arearules.h"
+#include "patch/content.h"
+#include "world/cutsanew.h"
 #include "patch/netops.h"
 #include "platform/plat.h"
 #include "world/grid.h"
@@ -988,12 +994,426 @@ int dropOrphans(Editor& ed, std::vector<Finding> which) {
   return n;
 }
 
+// --- 2.6 lane x (second pass): junctions' corners, buildings in roads, the lights' programmes, a door that cannot
+//     open, the game's content and the areas' pictures (docs/EDITOR.md 4.8 "validation", as built 2.6.0) -----------
+//
+//  cornersCross        two kerb lines of one junction's corners cross (corners too round for the angle the roads
+//                      meet at): both corners half as round
+//  buildingInRoad      a building of the map standing 1.5 m and more inside a carriageway (a road moved or made
+//                      wider under it): delete the building
+//  signalConflict      the lights give green at once to two approaches whose ways cross: red for one of them where
+//                      both have green (the one that keeps a green of its own)
+//  signalNeverGreen    an approach's light is never green: green with a group whose ways cross none of its own
+//  doorBlocked         a thing stands where a door that opens (TileObject::op – "swing", "up") swings out: move the
+//                      thing out of the way, or delete it
+//  routePlaceGone      a place of a set route with no road within 25 m any more: onto the nearest road, or left out
+//  lessonRouteGone     a lesson drives first a set route there is not (any more): drive none
+//  lessonYardGone      a lesson on a test place that is not there (any more): the map's practice yard
+//  areaPictureMissing  an area's picture on the ground is not on this device: take the picture off
+
+/** Do the stretches a–b and c–d cross (not only touch)?  Where: x, z. */
+bool crossAt(double ax, double az, double bx, double bz, double cx, double cz, double dx, double dz, double& x, double& z) {
+  const double ux = bx - ax, uz = bz - az, vx = dx - cx, vz = dz - cz;
+  const double den = ux * vz - uz * vx;
+  if (std::abs(den) < 1e-12) return false;
+  const double t = ((cx - ax) * vz - (cz - az) * vx) / den, u = ((cx - ax) * uz - (cz - az) * ux) / den;
+  if (t <= 1e-6 || t >= 1 - 1e-6 || u <= 1e-6 || u >= 1 - 1e-6) return false;
+  x = ax + ux * t;
+  z = az + uz * t;
+  return true;
+}
+
+/** Do two lines (x, z, …) cross?  Where: the first crossing found. */
+bool linesCross(const std::vector<double>& p, const std::vector<double>& q, double& x, double& z) {
+  for (size_t i = 0; i + 3 < p.size(); i += 2)
+    for (size_t j = 0; j + 3 < q.size(); j += 2)
+      if (crossAt(p[i], p[i + 1], p[i + 2], p[i + 3], q[j], q[j + 1], q[j + 2], q[j + 3], x, z)) return true;
+  return false;
+}
+
+/** the letter a group shows in a phase (a phase with fewer letters: its last one, as the lights read it) */
+char letterOf(const SignalPhaseJson& p, int g) {
+  if (p.s.empty()) return 'R';
+  return static_cast<size_t>(g) < p.s.size() ? p.s[static_cast<size_t>(g)] : p.s.back();
+}
+
+/** the group of an approach's light (it stands there while the lights are out, too) */
+int armGroup(const Arm& a) { return a.lamp >= 0 ? a.lamp : a.sg; }
+
+/** do the ways of two approaches cross (the opposite approach's do not: its left turn gives way)? */
+bool waysCross(const Arm& a, const Arm& b) { return a.dx * b.dx + a.dz * b.dz > -0.7; }
+
+/** what the checks of checkNode26 read of a junction beyond nodeFp: its corners, its lights' programme */
+uint64_t nodeFp26(const World& w, const Node& n) {
+  Fp f;
+  for (double r : n.fr) f.num(r);
+  if (n.shape)
+    for (const JunctionCorner& c : n.shape->corners) {
+      f.add(c.kerb.size());
+      for (double v : c.kerb) f.num(v);
+    }
+  for (const Arm* a : n.arms) f.add(static_cast<uint64_t>(armGroup(*a) + 3));
+  if (const SignalControllerJson* c = n.sc >= 0 ? w.signals[n.sc] : nullptr) {
+    f.add(c->ped ? 1 : 2);
+    for (const SignalPhaseJson& p : c->phases) {
+      f.num(p.d);
+      f.str(p.s);
+    }
+  }
+  return f.h;
+}
+
+std::vector<Finding> checkNode26(const World& w, const Node& n) {
+  std::vector<Finding> out;
+  if (n.stub || n.arms.empty()) return out;
+  const std::string tag = std::to_string(n.id);
+  // --- corners whose kerbs cross ---
+  if (n.shape && n.arms.size() >= 3) {
+    const auto& cs = n.shape->corners;
+    for (size_t i = 0; i < cs.size() && i < n.arms.size(); i++)
+      for (size_t j = i + 1; j < cs.size() && j < n.arms.size(); j++) {
+        double x = 0, z = 0;
+        if (!linesCross(cs[i].kerb, cs[j].kerb, x, z)) continue;
+        Finding f;
+        f.kind = "cornersCross";
+        f.node = n.id;
+        f.x = vcm(x);
+        f.z = vcm(z);
+        f.arm = static_cast<int>(i);
+        f.plate = static_cast<int>(j);
+        if (n.arms[i]->edge) f.road = nameOf(*n.arms[i]->edge);
+        if (n.arms[(i + 1) % n.arms.size()]->edge) f.otherRoad = nameOf(*n.arms[(i + 1) % n.arms.size()]->edge);
+        const double ri = i < n.fr.size() ? n.fr[i] : 0, rj = j < n.fr.size() ? n.fr[j] : 0;
+        f.n = vcm(std::max(ri, rj));
+        if (std::max(ri, rj) > 0.1) f.fixes = {"smallerCorners"};
+        f.id = "corners:" + tag + ":" + std::to_string(i) + ":" + std::to_string(j);
+        out.push_back(std::move(f));
+      }
+  }
+  // --- the lights' programme ---
+  const SignalControllerJson* c = n.sc >= 0 ? w.signals[n.sc] : nullptr;
+  if (!c || c->ped || c->phases.empty()) return out;
+  std::vector<const Arm*> app;
+  bool arrows = false;
+  for (const Arm* a : n.arms) {
+    arrows = arrows || a->turnLamps();
+    if (a->edge && a->isApproach && armGroup(*a) >= 0) app.push_back(a);
+  }
+  // seconds of green of group g in a cycle (where `except` is not green too; -1: all)
+  const auto greenOf = [&](int g, int except) {
+    double s = 0;
+    for (const SignalPhaseJson& p : c->phases)
+      if (letterOf(p, g) == 'G' && (except < 0 || letterOf(p, except) != 'G')) s += p.d;
+    return s;
+  };
+  const auto make = [&](const char* kind, const Arm& a) {
+    Finding f;
+    f.kind = kind;
+    f.node = n.id;
+    f.sc = n.sc;
+    f.edge = a.edge->id;
+    f.road = nameOf(*a.edge);
+    f.arm = a.idx;
+    PolySample s;
+    const double into = std::min(std::max(a.stopS, a.cut) + 2, a.edge->len / 2);
+    samplePolyline(a.edge->pl, a.out ? into : a.edge->len - into, s);
+    f.x = vcm(s.x);
+    f.z = vcm(s.z);
+    return f;
+  };
+  std::vector<int> seen;
+  for (const Arm* a : app) {
+    const int g = armGroup(*a);
+    if (std::find(seen.begin(), seen.end(), g) != seen.end()) continue;
+    seen.push_back(g);
+    if (greenOf(g, -1) > 0) continue;
+    Finding f = make("signalNeverGreen", *a);
+    f.n = g + 1;
+    // a group that has green and whose ways cross none of this group's: its green can be this one's too
+    for (const Arm* b : app) {
+      const int h = armGroup(*b);
+      if (h == g || greenOf(h, -1) <= 0) continue;
+      bool clear = true;
+      for (const Arm* x : app)
+        for (const Arm* y : app)
+          if (armGroup(*x) == g && armGroup(*y) == h && waysCross(*x, *y)) clear = false;
+      if (!clear) continue;
+      f.m = h + 1;
+      f.otherRoad = nameOf(*b->edge);
+      f.fixes = {"signalGreenWith"};
+      f.sure = true;
+      break;
+    }
+    f.id = "sigNever:" + std::to_string(n.sc) + ":" + std::to_string(g);
+    out.push_back(std::move(f));
+  }
+  if (arrows) return out;
+  for (size_t i = 0; i < app.size(); i++)
+    for (size_t j = i + 1; j < app.size(); j++) {
+      const Arm& A = *app[i];
+      const Arm& B = *app[j];
+      const int ga = armGroup(A), gb = armGroup(B);
+      if (ga == gb || !waysCross(A, B)) continue;
+      bool together = false;
+      for (const SignalPhaseJson& p : c->phases) together = together || (letterOf(p, ga) == 'G' && letterOf(p, gb) == 'G' && p.d > 0);
+      if (!together) continue;
+      Finding f = make("signalConflict", A);
+      f.other = B.edge->id;
+      f.otherRoad = nameOf(*B.edge);
+      f.n = ga + 1;
+      f.m = gb + 1;
+      // red for the one that keeps a green of its own
+      if (greenOf(gb, ga) > 0) f.index = static_cast<size_t>(gb);
+      else if (greenOf(ga, gb) > 0) f.index = static_cast<size_t>(ga);
+      else f.index = ~size_t(0);
+      if (f.index != ~size_t(0)) f.fixes = {"signalSplit"};
+      f.id = "sigConflict:" + std::to_string(n.sc) + ":" + std::to_string(std::min(ga, gb)) + ":" + std::to_string(std::max(ga, gb));
+      out.push_back(std::move(f));
+    }
+  return out;
+}
+
+/** a building of a tile standing in a carriageway (those the patches took away: not) */
+std::vector<Finding> checkBuildings26(const PickWorld& pw, const LoadedTile& t) {
+  std::vector<Finding> out;
+  if (!pw.world) return out;
+  const World& w = *pw.world;
+  const size_t count = buildingCount(t);
+  if (!count) return out;
+  std::vector<size_t> gone;
+  if (pw.patches) gone = bakedGone(*pw.patches, t).rings;
+  const auto may = [](const Edge& e) { return driven(e) && e.layer == 0; };
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  for (size_t r = 0; r < count; r++) {
+    if (std::find(gone.begin(), gone.end(), r) != gone.end()) continue;
+    const std::vector<double> ring = buildingRing(t, r);
+    if (ring.size() < 6) continue;
+    double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18, cx = 0, cz = 0;
+    for (size_t i = 0; i + 1 < ring.size(); i += 2) {
+      x0 = std::min(x0, ring[i]);
+      x1 = std::max(x1, ring[i]);
+      z0 = std::min(z0, ring[i + 1]);
+      z1 = std::max(z1, ring[i + 1]);
+      cx += ring[i];
+      cz += ring[i + 1];
+    }
+    cx /= static_cast<double>(ring.size() / 2);
+    cz /= static_cast<double>(ring.size() / 2);
+    bool roads = false;
+    w.edgesInBox(x0 - 15, z0 - 15, x1 + 15, z1 + 15, [&](const Edge& e) { roads = roads || may(e); });
+    if (!roads) continue;
+    const Edge* hit = nullptr;
+    const auto in = [&](double x, double z) {
+      PolyProjection pr;
+      PolySample at;
+      const Edge* e = roadAt(w, x, nan, z, 20, may, pr, at);
+      if (!e || std::abs(pr.off) >= e->width / 2 - 1.5 || pr.s < e->cutA + 2 || pr.s > e->len - e->cutB - 2) return false;
+      hit = e;
+      return true;
+    };
+    int corners = 0;
+    for (size_t i = 0; i + 1 < ring.size(); i += 2) corners += in(ring[i], ring[i + 1]) ? 1 : 0;
+    const bool middle = in(cx, cz);
+    if ((!middle && corners < 2) || !hit) continue;
+    Finding f;
+    f.kind = "buildingInRoad";
+    f.thing = "building";
+    f.tile = t.key;
+    f.index = r;
+    f.x = vcm(cx);
+    f.z = vcm(cz);
+    f.edge = hit->id;
+    f.road = nameOf(*hit);
+    f.fixes = {"delBuilding"};
+    f.id = "bldgRoad:" + t.key + ":" + std::to_string(r) + ":" + std::to_string(std::lround(cx)) + ":" + std::to_string(std::lround(cz));
+    out.push_back(std::move(f));
+  }
+  return out;
+}
+
+/** things standing where a door that opens swings out (in front of it, as far as it reaches) */
+std::vector<Finding> checkDoors26(const LoadedTile& t) {
+  std::vector<Finding> out;
+  const auto& list = t.header.objects;
+  for (size_t k = 0; k < list.size(); k++) {
+    const TileObject& o = list[k];
+    if (!o.op || (o.op->k != "swing" && o.op->k != "up")) continue;
+    patch::CollShape door;
+    if (!patch::modelShape(o, door)) continue;
+    const double fx = -std::sin(door.yaw), fz = -std::cos(door.yaw);
+    const double reach = o.op->k == "up" ? std::clamp(door.w * 0.5, 0.6, 2.5) : std::clamp(door.w, 0.6, 3.0);
+    const double mx = door.x + fx * (door.l / 2 + reach / 2), mz = door.z + fz * (door.l / 2 + reach / 2);
+    for (size_t j = 0; j < list.size(); j++) {
+      const TileObject& p = list[j];
+      if (j == k || p.on) continue;
+      double px = p.x, pz = p.z, pad = 0.2;
+      patch::CollShape pb;
+      if (p.a && patch::modelShape(p, pb)) {
+        px = pb.x;
+        pz = pb.z;
+        pad += std::min(pb.w, pb.l) / 2;
+      }
+      const double a = (px - mx) * fx + (pz - mz) * fz, c = (px - mx) * -fz + (pz - mz) * fx;
+      if (std::abs(a) > reach / 2 + pad || std::abs(c) > door.w / 2 + pad) continue;
+      // (hanging above where the door swings: no obstacle)
+      if (objectY(p) > objectY(o) + door.h + 0.1) continue;
+      Finding f;
+      f.kind = "doorBlocked";
+      f.thing = "object";
+      f.tile = t.key;
+      f.index = j;
+      f.ed = p.ed;
+      f.x = p.x;
+      f.z = p.z;
+      f.code = p.k;
+      // out of the way: beyond its reach, along the way the door swings
+      const double by = reach / 2 + pad + 0.1 - a;
+      f.toX = vcm(p.x + fx * by);
+      f.toZ = vcm(p.z + fz * by);
+      f.n = vcm(reach);
+      f.fixes = {"moveApart", "delThing"};
+      f.id = "doorBlocked:" + t.key + ":o" + std::to_string(p.ed) + ":" + std::to_string(j) + ":" + std::to_string(k);
+      out.push_back(std::move(f));
+    }
+  }
+  return out;
+}
+
+/** the kinds whose findings are of the game's content or the areas (their fixes are the editor's own steps) */
+bool contentFinding(const std::string& kind) { return kind == "routePlaceGone" || kind == "lessonRouteGone" || kind == "lessonYardGone" || kind == "areaPictureMissing"; }
+
+std::vector<Finding> contentFindings26(const Editor& ed, const std::function<bool(const std::string&)>& gameRoute) {
+  std::vector<Finding> out;
+  const PickWorld pw = ed.world();
+  const patch::Content& c = ed.content();
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const auto may = [](const Edge& e) { return driven(e); };
+  // a set route's places: a road there (only where the map is loaded)
+  if (pw.world && pw.tiles)
+    for (const patch::RouteRule& r : c.routes) {
+      if (r.points.size() < 2) continue;
+      for (size_t i = 0; i < r.points.size(); i++) {
+        const patch::RoutePlace& q = r.points[i];
+        if (!pw.tiles->tiles.count(tileKey(gridIndex(q.x, TILE), gridIndex(q.z, TILE)))) continue;
+        PolyProjection pr;
+        PolySample at;
+        if (roadAt(*pw.world, q.x, nan, q.z, 25, may, pr, at)) continue;
+        Finding f;
+        f.kind = "routePlaceGone";
+        f.x = q.x;
+        f.z = q.z;
+        f.tile = r.p;
+        f.code = r.id;
+        f.road = !r.name.empty() ? r.name : r.id;
+        f.index = i;
+        f.n = static_cast<double>(i + 1);
+        if (const Edge* e = roadAt(*pw.world, q.x, nan, q.z, 200, may, pr, at)) {
+          f.toX = vcm(at.x);
+          f.toZ = vcm(at.z);
+          f.otherRoad = nameOf(*e);
+          f.m = std::round(std::sqrt(pr.d2));
+          f.fixes.push_back("routeToRoad");
+          f.sure = true;
+        }
+        if (r.points.size() > 2) f.fixes.push_back("routeDropPlace");
+        f.id = "routePlace:" + r.p + ":" + std::to_string(i);
+        out.push_back(std::move(f));
+      }
+    }
+  // a lesson's route and test place
+  for (const patch::LessonRule& l : c.lessons) {
+    if (l.off) continue;
+    const std::string name = !l.title.empty() ? l.title : l.id;
+    if ((l.kind == "route" || l.kind == "exam") && !l.route.empty() && gameRoute && !c.route(l.route) && !gameRoute(l.route)) {
+      Finding f;
+      f.kind = "lessonRouteGone";
+      f.anywhere = true;
+      f.tile = l.p;
+      f.code = l.route;
+      f.road = name;
+      f.fixes = {"lessonNoRoute"};
+      f.sure = true;
+      f.id = "lessonRoute:" + l.p;
+      out.push_back(std::move(f));
+    }
+    if ((l.kind == "yard" || l.kind == "place") && !l.yard.empty() && !c.place(l.yard)) {
+      Finding f;
+      f.kind = "lessonYardGone";
+      f.anywhere = true;
+      f.tile = l.p;
+      f.code = l.yard;
+      f.road = name;
+      f.fixes = {"lessonMapYard"};
+      f.sure = true;
+      f.id = "lessonYard:" + l.p;
+      out.push_back(std::move(f));
+    }
+  }
+  // an area's picture on the ground
+  for (const patch::AreaRule& a : ed.areas()) {
+    const Json& t = a.rule.at("tex");
+    if (!t.isObject()) continue;
+    const std::string asset = t.at("a").asStr();
+    if (asset.empty() || assetHere(asset)) continue;
+    Finding f;
+    f.kind = "areaPictureMissing";
+    f.x = vcm((a.x0 + a.x1) / 2);
+    f.z = vcm((a.z0 + a.z1) / 2);
+    f.tile = a.p;
+    f.code = asset;
+    f.fixes = {"dropAreaPicture"};
+    f.sure = true;
+    f.id = "areaPic:" + a.p;
+    out.push_back(std::move(f));
+  }
+  return out;
+}
+
+/** a fix of the game's content or an area: the editor's own step for it */
+bool contentFix(Editor& ed, const Finding& f, const std::string& fix) {
+  if (fix == "routeToRoad" || fix == "routeDropPlace") {
+    std::optional<patch::RouteRule> now;
+    for (const patch::RouteRule& r : ed.content().routes)
+      if (r.p == f.tile) now = r;
+    if (!now || f.index >= now->points.size()) return false;
+    if (fix == "routeToRoad") {
+      now->points[f.index].x = f.toX;
+      now->points[f.index].z = f.toZ;
+    } else {
+      if (now->points.size() <= 2) return false;
+      now->points.erase(now->points.begin() + static_cast<std::ptrdiff_t>(f.index));
+    }
+    return ed.putRoute(*now);
+  }
+  if (fix == "lessonNoRoute" || fix == "lessonMapYard") {
+    std::optional<patch::LessonRule> now;
+    for (const patch::LessonRule& l : ed.content().lessons)
+      if (l.p == f.tile) now = l;
+    if (!now) return false;
+    if (fix == "lessonNoRoute") {
+      now->route.clear();
+      if (now->targets.empty()) now->targets = {"rbl", "home"};
+    } else {
+      now->yard.clear();
+    }
+    return ed.putLesson(*now);
+  }
+  if (fix == "dropAreaPicture") {
+    if (!ed.selectArea(f.tile) || !ed.selected) return false;
+    const Json rule = ed.selected->record.at("rule");
+    // (an area that was only the picture goes with it)
+    const bool only = rule.isObject() && rule.object.size() == 1 && rule.has("tex");
+    return only ? ed.removeArea() : ed.setAreaRule("tex", Json());
+  }
+  return false;
+}
+
 // --- 2.6 lane x: end ---
 
 }  // namespace
 
 const std::vector<std::string>& findingKinds() {
-  static const auto* kinds = new std::vector<std::string>{"walkOverRoad", "walkOverWalk", "walkGap", "kerbJump", "roadNarrow", "lanesWide", "roadsOnTop", "dangling", "noWayOut", "noTurn", "priorityMissing", "priorityWrong", "limitSign", "zoneSign", "noEntrySign", "arrowSign", "stopOff", "inLane", "groundOverRoad", "anchorGone", "stacked", "thingsOverlap", "modelMissing", "pictureMissing", "orphanOp" /* 2.6 lane x */};
+  static const auto* kinds = new std::vector<std::string>{"walkOverRoad", "walkOverWalk", "walkGap", "kerbJump", "roadNarrow", "lanesWide", "roadsOnTop", "dangling", "noWayOut", "noTurn", "priorityMissing", "priorityWrong", "limitSign", "zoneSign", "noEntrySign", "arrowSign", "stopOff", "inLane", "groundOverRoad", "anchorGone", "stacked", "thingsOverlap", "modelMissing", "pictureMissing", "orphanOp" /* 2.6 lane x */, "cornersCross", "buildingInRoad", "signalConflict", "signalNeverGreen", "doorBlocked", "routePlaceGone", "lessonRouteGone", "lessonYardGone", "areaPictureMissing" /* 2.6 lane x, second pass */};
   return *kinds;
 }
 
@@ -1092,7 +1512,7 @@ void Validator::scan() {
     std::unordered_set<int> seen;
     for (const Node* n : w.allNodes) {
       seen.insert(n->id);
-      const uint64_t fp = nodeFp(w, *n);
+      const uint64_t fp = nodeFp(w, *n) ^ (nodeFp26(w, *n) * 1099511628211ull);  // (2.6 lane x, second pass)
       auto it = nodes_.find(n->id);
       if (it != nodes_.end() && it->second.fp == fp) continue;
       Memo& m = nodes_[n->id];
@@ -1109,13 +1529,34 @@ void Validator::scan() {
       nodes_.erase(id);
     }
   }
+  // (2.6 lane x, second pass: per tile, what the patches' operations take away of its buildings – a building in a
+  //  road deleted is a change of its tile)
+  if (pw.patches && pw.patches->version != goneOf_) {
+    goneOf_ = pw.patches->version;
+    buildingsGone_.clear();
+    for (const patch::Loaded& l : pw.patches->patches) {
+      if (!l.doc) continue;
+      for (const patch::Op& o : l.doc->ops) {
+        if ((o.op != "del" && o.op != "hide") || o.t.k != "building") continue;
+        for (const std::string& key : bakedTiles(o.t)) {
+          Fp g;
+          g.add(buildingsGone_[key]);
+          g.add(static_cast<uint64_t>(o.t.n + 11));
+          g.str(o.op);
+          g.str(l.doc->id);
+          buildingsGone_[key] = g.h;
+        }
+      }
+    }
+  }
   // tiles
   if (pw.tiles) {
     std::unordered_set<std::string> seen;
     for (const auto& [key, tp] : pw.tiles->tiles) {
       if (!tp) continue;
       seen.insert(key);
-      const uint64_t fp = tileFp(*tp) ^ (tileFp26(pw, *tp) * 1099511628211ull);  // (2.6 lane x)
+      uint64_t fp = tileFp(*tp) ^ (tileFp26(pw, *tp) * 1099511628211ull);  // (2.6 lane x)
+      if (const auto gone = buildingsGone_.find(key); gone != buildingsGone_.end()) fp ^= gone->second * 6364136223846793005ull;
       auto it = tiles_.find(key);
       if (it != tiles_.end() && it->second.fp == fp) continue;
       Memo& m = tiles_[key];
@@ -1150,6 +1591,10 @@ bool Validator::update(double budgetMs, bool rescan) {
     std::vector<Finding> now = orphanFindings(ed_);
     if (signature(now) != signature(orphans_)) stale_ = true;
     orphans_ = std::move(now);
+    // (second pass: the game's content and the areas' pictures)
+    std::vector<Finding> content = contentFindings26(ed_, gameRoute);
+    if (signature(content) != signature(content_)) stale_ = true;
+    content_ = std::move(content);
   }
   const PickWorld pw = ed_.world();
   const double start = plat::nowMs();
@@ -1175,7 +1620,9 @@ bool Validator::update(double budgetMs, bool rescan) {
       const Node* n = pw.world->nodes[id];
       auto it = nodes_.find(id);
       if (!n || it == nodes_.end()) continue;
-      put(it->second, checkNode(*pw.world, pw.tiles, *n));
+      std::vector<Finding> found = checkNode(*pw.world, pw.tiles, *n);
+      for (Finding& f : checkNode26(*pw.world, *n)) found.push_back(std::move(f));  // (2.6 lane x, second pass)
+      put(it->second, std::move(found));
     } else {
       const std::string key = dirtyTiles_.front();
       dirtyTiles_.pop_front();
@@ -1187,6 +1634,8 @@ bool Validator::update(double budgetMs, bool rescan) {
       std::vector<Finding> found = checkTile(*pw.world, *tile->second);
       // (2.6 lane x: the checks of 2.6.0's things)
       for (Finding& f : checkTile26(pw, *tile->second)) found.push_back(std::move(f));
+      for (Finding& f : checkDoors26(*tile->second)) found.push_back(std::move(f));  // (second pass)
+      for (Finding& f : checkBuildings26(pw, *tile->second)) found.push_back(std::move(f));
       put(it->second, std::move(found));
     }
   }
@@ -1200,6 +1649,7 @@ void Validator::rebuild() {
     for (const auto& [id, m] : *memos) list_.insert(list_.end(), m.found.begin(), m.found.end());
   for (const auto& [key, m] : tiles_) list_.insert(list_.end(), m.found.begin(), m.found.end());
   list_.insert(list_.end(), orphans_.begin(), orphans_.end());  // (2.6 lane x)
+  list_.insert(list_.end(), content_.begin(), content_.end());
   nodeFound_.clear();
   for (const auto& [id, m] : nodes_)
     if (!m.found.empty()) nodeFound_.push_back({id, m.minX, m.minZ});
@@ -1208,6 +1658,8 @@ void Validator::rebuild() {
     if (ka != kb) return ka < kb;
     return a.id < b.id;
   });
+  // (2.6 lane x, second pass: a controller of several junctions finds the same at each – kept once)
+  list_.erase(std::unique(list_.begin(), list_.end(), [](const Finding& a, const Finding& b) { return a.id == b.id; }), list_.end());
   stale_ = false;
   version_++;
 }
@@ -1215,7 +1667,7 @@ void Validator::rebuild() {
 std::vector<const Finding*> Validator::near(double x, double z, double r) const {
   std::vector<std::pair<double, const Finding*>> by;
   for (const Finding& f : list_) {
-    const double d = std::hypot(f.x - x, f.z - z);
+    const double d = f.anywhere ? 0 : std::hypot(f.x - x, f.z - z);  // (2.6 lane x: what has no place is near everywhere)
     if (d <= r) by.emplace_back(d, &f);
   }
   std::stable_sort(by.begin(), by.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -1237,6 +1689,9 @@ std::vector<const Finding*> Validator::ofThing(const Thing& t) const {
   for (const Finding& f : list_) {
     if (t.kind == "node" && f.node >= 0 && f.node == t.ref.n) out.push_back(&f);
     else if ((t.kind == "sign" || t.kind == "object") && f.thing == t.kind && f.tile == t.tile && f.ed == t.ed && t.ed != patch::ED_UNKNOWN) out.push_back(&f);
+    // (2.6 lane x, second pass: the lights, a building)
+    else if (t.kind == "signal" && f.sc >= 0 && f.sc == t.ref.n) out.push_back(&f);
+    else if (t.kind == "building" && f.thing == "building" && f.tile == t.ref.tile && static_cast<int>(f.index) == t.ref.n) out.push_back(&f);
   }
   return out;
 }
@@ -1674,6 +2129,87 @@ bool addFix(Editor& ed, Batch& b, const Finding& f, const std::string& fix) {
     b.change(*e, change);
     return true;
   }
+  // --- 2.6 lane x, second pass: a junction's corners half as round; the lights' programme; a building deleted ---
+  if (fix == "smallerCorners") {
+    if (!n || n->stub || n->arms.size() < 3 || b.touch("corners:" + std::to_string(n->id))) return false;
+    Node& nn = *w->nodes[n->id];
+    std::vector<double> want = nn.fr;
+    want.resize(nn.arms.size(), 0);
+    bool any = false;
+    for (const int c : {f.arm, f.plate})
+      if (c >= 0 && static_cast<size_t>(c) < want.size() && want[static_cast<size_t>(c)] > 0.1) {
+        want[static_cast<size_t>(c)] = std::floor(want[static_cast<size_t>(c)] * 50) / 100;
+        any = true;
+      }
+    if (!any) return false;
+    const CutsAnew anew = cutsWithRadii(nn, want);
+    const auto numbers = [](const std::vector<double>& v) {
+      Json a = Json::makeArray();
+      for (double x : v) a.push(Json(vcm(x)));
+      return a;
+    };
+    patch::Op o;
+    o.op = "set";
+    o.t = ed.junctionRef(nn);
+    o.v = Json::makeObject();
+    o.was = Json::makeObject();
+    o.v.set("fr", numbers(anew.fr));
+    o.was.set("fr", numbers(nn.fr));
+    b.things.push_back(std::move(o));
+    // (where its roads end follows the corners)
+    for (size_t i = 0; i < nn.arms.size() && i < anew.cut.size(); i++) {
+      const Arm& a = *nn.arms[i];
+      const double was = a.out ? a.edge->cutA : a.edge->cutB;
+      if (std::abs(anew.cut[i] - was) < 0.005) continue;
+      patch::Op c;
+      c.op = "set";
+      c.t = ed.roadRef(*a.edge);
+      c.v = Json::makeObject();
+      c.was = Json::makeObject();
+      c.v.set(a.out ? "ca" : "cb", Json(anew.cut[i]));
+      c.was.set(a.out ? "ca" : "cb", Json(vcm(was)));
+      b.things.push_back(std::move(c));
+    }
+    return true;
+  }
+  if (fix == "signalSplit" || fix == "signalGreenWith") {
+    if (f.sc < 0 || b.touch("signal:" + std::to_string(f.sc))) return false;
+    const std::optional<Thing> lights = signalThing(*w, f.sc);
+    if (!lights) return false;
+    std::vector<Phase> phases = phasesOf(lights->record);
+    const int groups = groupsOf(lights->record);
+    const int g = static_cast<int>(f.n) - 1, h = static_cast<int>(f.m) - 1;
+    if (g < 0 || h < 0) return false;
+    bool changed = false;
+    for (size_t k = 0; k < phases.size(); k++) {
+      if (fix == "signalSplit") {
+        const int red = static_cast<int>(f.index), other = red == g ? h : g;
+        if (letterAt(phases[k], red) == 'G' && letterAt(phases[k], other) == 'G') changed = setPhaseLetter(phases, k, red, 'R', groups) || changed;
+      } else {
+        changed = setPhaseLetter(phases, k, g, letterAt(phases[k], h), groups) || changed;
+      }
+    }
+    if (!changed) return false;
+    patch::Op o;
+    o.op = "set";
+    o.t = lights->ref;
+    o.v = Json::makeObject();
+    o.was = Json::makeObject();
+    o.v.set("phases", phasesJson(phases));
+    o.was.set("phases", lights->record.at("phases"));
+    b.things.push_back(std::move(o));
+    return true;
+  }
+  if (fix == "delBuilding") {
+    const std::optional<Thing> house = findingThing(ed, f);
+    if (!house || house->kind != "building" || b.touch("building:" + f.tile + ":" + std::to_string(f.index))) return false;
+    patch::Op o;
+    o.op = "del";
+    o.t = house->ref;
+    b.things.push_back(std::move(o));
+    return true;
+  }
+  // --- 2.6 lane x: end ---
   // --- the things of the tiles' lists ---
   const std::optional<Thing> t = thingOf(ed, f);
   if (!t || b.touch("thing:" + f.thing + ":" + f.tile + ":" + std::to_string(f.ed))) return false;
@@ -1733,6 +2269,22 @@ bool addFix(Editor& ed, Batch& b, const Finding& f, const std::string& fix) {
 std::optional<Thing> findingThing(const Editor& ed, const Finding& f) {
   const PickWorld pw = ed.world();
   if (!pw.world) return std::nullopt;
+  // --- 2.6 lane x, second pass: the lights; a building; a junction's corners ---
+  if (f.sc >= 0) return signalThing(*pw.world, f.sc);
+  if (f.thing == "building") {
+    if (!pw.tiles) return std::nullopt;
+    const auto it = pw.tiles->tiles.find(f.tile);
+    if (it == pw.tiles->tiles.end() || !it->second || buildingRing(*it->second, f.index).size() < 6) return std::nullopt;
+    if (pw.patches && bakedIsGone(*pw.patches, *it->second, buildingThing(*it->second, f.index, f.x, 0, f.z).ref)) return std::nullopt;
+    return buildingThing(*it->second, f.index, f.x, pw.tiles->heightAt(f.x, f.z), f.z);
+  }
+  if (f.kind == "cornersCross" && f.node >= 0) {
+    const Node* n = pw.world->nodes[f.node];
+    if (n && !n->stub) return junctionThing(*n, pw.patches);
+    return std::nullopt;
+  }
+  if (contentFinding(f.kind)) return std::nullopt;
+  // --- 2.6 lane x: end ---
   if (!f.thing.empty()) return thingOf(ed, f);
   const bool junction = f.kind == "noWayOut" || f.kind == "noTurn" || f.kind == "priorityMissing" || f.kind == "priorityWrong";
   if (junction && f.node >= 0) {
@@ -1758,6 +2310,11 @@ Step fixStep(Editor& ed, const Finding& f, const std::string& fix) {
 bool fixFinding(Editor& ed, const Finding& f, const std::string& fix) {
   // (2.6 lane x: an operation nothing is left of to apply to is taken out of its patch – no step: there is nothing to undo)
   if (f.kind == "orphanOp") return (fix.empty() || fix == "dropOp") && dropOrphans(ed, {f}) > 0;
+  // (second pass: a route, a lesson, an area – the editor's own step for each)
+  if (contentFinding(f.kind)) {
+    const std::string which = !fix.empty() ? fix : f.fixes.empty() ? std::string() : f.fixes[0];
+    return std::find(f.fixes.begin(), f.fixes.end(), which) != f.fixes.end() && contentFix(ed, f, which);
+  }
   Step s = fixStep(ed, f, fix);
   if (s.ops.empty()) return false;
   // (what is selected afterwards: the road or the junction it was about, where it is still there)
@@ -1779,9 +2336,14 @@ int fixAll(Editor& ed, const std::vector<const Finding*>& findings) {
   for (const Finding* f : findings)
     if (f && f->kind == "orphanOp") orphans.push_back(*f);
   std::vector<Finding> rest;
-  for (const Finding* f : findings)
-    if (f && f->kind != "orphanOp") rest.push_back(*f);
-  const int dropped = orphans.empty() ? 0 : dropOrphans(ed, orphans);
+  std::vector<Finding> content;  // (second pass: each its own step)
+  for (const Finding* f : findings) {
+    if (!f || f->kind == "orphanOp") continue;
+    if (!contentFinding(f->kind)) rest.push_back(*f);
+    else if (f->sure && !f->fixes.empty()) content.push_back(*f);
+  }
+  int dropped = orphans.empty() ? 0 : dropOrphans(ed, orphans);
+  for (const Finding& f : content) dropped += contentFix(ed, f, f.fixes[0]) ? 1 : 0;
   Batch b(ed);
   int n = 0;
   for (const Finding& f : rest)

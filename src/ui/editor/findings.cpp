@@ -16,7 +16,7 @@ namespace {
 using dom::el;
 
 /** the kinds whose finding is about a junction (the rest: a road, a sign, a thing) */
-bool atJunction(const Finding& f) { return f.thing.empty() && f.node >= 0 && (f.kind == "noWayOut" || f.kind == "noTurn" || f.kind == "priorityMissing" || f.kind == "priorityWrong"); }
+bool atJunction(const Finding& f) { return f.thing.empty() && f.node >= 0 && (f.kind == "noWayOut" || f.kind == "noTurn" || f.kind == "priorityMissing" || f.kind == "priorityWrong" || f.kind == "cornersCross" /* 2.6 lane x */); }
 
 /** the most rows the panel lists */
 constexpr size_t ROWS = 40;
@@ -76,7 +76,7 @@ std::string FindingsUi::describe(const Finding& f) const {
   }
   if (f.kind == "stopOff" && what.empty()) what = t("ed.find.aStop");
   // --- 2.6 lane x: the checks of 2.6.0's things name the thing by its kind; an orphaned operation says what it was about ---
-  if (f.kind == "anchorGone" || f.kind == "stacked" || f.kind == "thingsOverlap" || f.kind == "modelMissing" || f.kind == "pictureMissing") {
+  if (f.kind == "anchorGone" || f.kind == "stacked" || f.kind == "thingsOverlap" || f.kind == "modelMissing" || f.kind == "pictureMissing" || f.kind == "doorBlocked" /* second pass */) {
     const std::vector<std::string>& keys = textKeys();
     const std::string k = "ed.object." + f.code;
     what = std::find(keys.begin(), keys.end(), k) != keys.end() ? t(k) : t("ed.find.thing");
@@ -95,12 +95,13 @@ std::string FindingsUi::fixName(const Finding& f, const std::string& fix) const 
   if (fix == "narrowWalk" || fix == "signToRoad" || fix == "matchWidth") n = f.m;
   else n = f.n;
   if (fix == "shareWalks") m = f.m;
+  if (fix == "routeToRoad") n = f.m;  // (2.6 lane x: how far the nearest road is)
   return t("ed.fix." + fix, {{"n", n}, {"m", m}, {"road", f.road.empty() ? t("ed.find.aRoad") : f.road}});
 }
 
 void FindingsUi::go(const Finding& f) {
   Editor& ed = *host.editor;
-  if (host.goTo) host.goTo(f.x, f.z);
+  if (host.goTo && !f.anywhere) host.goTo(f.x, f.z);  // (2.6 lane x: a lesson's route has no place)
   ed.others.clear();
   if (atJunction(f) && ed.selectJunction(f.node)) return;
   const std::optional<Thing> thing = findingThing(ed, f);
@@ -207,6 +208,7 @@ std::vector<ShellOutline> FindingsUi::outlines() const {
   const std::array<double, 2> at = host.center ? host.center() : std::array<double, 2>{0, 0};
   const std::vector<const Finding*> list = validator.near(at[0], at[1], FINDINGS_NEAR * 2);
   for (size_t i = 0; i < list.size() && i < 200; i++) {
+    if (list[i]->anywhere) continue;  // (2.6 lane x: a lesson's route has no place to be marked at)
     ShellOutline o;
     o.xz = {list[i]->x, list[i]->z};
     o.pin = true;
