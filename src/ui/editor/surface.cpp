@@ -226,12 +226,12 @@ std::string targetOf(const std::string& words) {
 /** the uses of the Poly Haven look's table that suit a target */
 bool useFits(const std::string& use, const std::string& target) {
   static const std::unordered_map<std::string, std::vector<std::string>> USES{
-      {"road", {"asphalt", "asphaltOld", "concrete", "paving", "bay", "sett"}},
-      {"walk", {"sidewalk", "cycle", "paving", "bay", "sett", "concrete"}},
-      {"kerb", {"kerb", "concrete"}},
-      {"ground", {"verge", "grass", "dirt", "path", "gravel", "soil"}},
-      {"wall", {"brick", "plaster", "concrete"}},
-      {"roof", {"roofTiles", "roofFlat", "roofMetal"}},
+      {"road", {"ground.asphalt", "ground.asphaltOld", "ground.concrete", "ground.paving", "ground.bay", "ground.sett"}},
+      {"walk", {"ground.sidewalk", "ground.cycle", "ground.paving", "ground.bay", "ground.sett", "ground.concrete"}},
+      {"kerb", {"ground.kerb", "ground.concrete"}},
+      {"ground", {"ground.verge", "ground.grass", "ground.dirt", "ground.path", "ground.gravel", "terrain.grass", "terrain.soil"}},
+      {"wall", {"buildings.brick", "buildings.plaster", "buildings.concrete"}},
+      {"roof", {"buildings.roofTiles", "buildings.roofFlat", "buildings.roofMetal"}},
   };
   const auto it = USES.find(target);
   return it != USES.end() && std::find(it->second.begin(), it->second.end(), use) != it->second.end();
@@ -256,7 +256,13 @@ bool textureFits(const patch::AssetMeta& m, const std::string& words) {
   const std::string target = targetOf(words);
   // (one of the look's textures: what its table uses it for)
   if (m.from.rfind("polyhaven:", 0) == 0) {
-    const std::vector<std::string> uses = lookTable().uses(m.from.substr(10));
+    // (by the part of the table: "concrete" is a ground's and a wall's)
+    const std::string slug = m.from.substr(10);
+    const LookData& table = lookTable();
+    std::vector<std::string> uses;
+    for (const auto& [part, map] : {std::pair<const char*, const std::map<std::string, std::string>*>{"ground.", &table.ground}, {"terrain.", &table.terrain}, {"buildings.", &table.buildings}})
+      for (const auto& [use, s] : *map)
+        if (s == slug) uses.push_back(part + use);
     if (!uses.empty()) return std::any_of(uses.begin(), uses.end(), [&](const std::string& u) { return useFits(u, target); });
   }
   std::string text = m.name + " " + m.from;

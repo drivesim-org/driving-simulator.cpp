@@ -737,9 +737,12 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
       const std::string n = std::to_string(i);
       code += "uniform sampler2D fsPhC" + n + ";\n";
       const std::string sample = sampleOf("fsPhC" + n, g, "p", "wp.xz", true);
-      // its colour (asphalt, paving: a little lighter and darker over tens of metres, as the stock one is), or its detail over the stock colour (a verge stays green)
+      // its colour at the stock colour's brightness (asphalt, paving: the picture's hue and grain, as light as the game's
+      // own and as it varies over tens of metres – Clean Asphalt by its own colour was near black), or its detail over the
+      // stock colour (a verge stays green)
       colours += "\tif ( " + matIs(g.mats) + " ) return " +
-                 (g.detail ? "stock * fsPhDetail( fsPhC" + n + ", " + sample + ", 0.85 );\n" : sample + ".rgb * ( 0.9 + 0.2 * fsPhNoise( wp.xz * 0.09 ) );\n");
+                 (g.detail ? "stock * fsPhDetail( fsPhC" + n + ", " + sample + ", 0.85 );\n"
+                           : sample + ".rgb * ( fsPhLum( stock ) / max( fsPhLum( textureLod( fsPhC" + n + ", vec2( 0.5 ), 12.0 ).rgb ), 0.02 ) );\n");
       if (g.normal && !g.detail) {
         code += "uniform sampler2D fsPhN" + n + ";\n";
         normals += "\tif ( " + matIs(g.mats) + " ) { vec3 t = " + sampleOf("fsPhN" + n, g, "p", "wp.xz", true) +
