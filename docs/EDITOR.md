@@ -2786,7 +2786,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-434 rows, 43 open.
+448 rows, 40 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3058,7 +3058,7 @@ stay when 2.6.0 is released.
 | assets.cpp | act=keep, act=importCancel, act=dismiss | device (asset library) | the device | the device | n/a | – |
 | assets.cpp | act=delete | device | the device | the device | n/a | – |
 | assets.cpp | act=ph-models\|ph-textures, act=ph-find, act=ph-word, act=ph-import | device (pending import) | the device | the device | n/a | – |
-| assets.cpp | act=place + tap | add object {k:model,a,yaw,(s),x,y,z} | render/props.cpp:334-343 (AssetModels::instance assetmodels.cpp:94); collision game/game.cpp:1072-1077 modelShape | patch/apply.cpp:638 applyLists -&gt; same | bake.cpp:531 bakedTile (list kind, :51,78) + assets :1163-1202 | **lane t**: traffic/people do not go round a model (only patch colliders); only the colour map is drawn |
+| assets.cpp | act=place + tap | add object {k:model,a,yaw,(s),x,y,z} | render/props.cpp:334-343 (AssetModels::instance assetmodels.cpp; its normal / roughness / occlusion maps: render/skinmat.cpp via assetmodels.cpp build); collision game/game.cpp:1072-1077 modelShape; traffic and people go round it: game.cpp roadEvents-&gt;placed (shapeBlocks of the models' boxes) | patch/apply.cpp:638 applyLists -&gt; same | bake.cpp:531 bakedTile (list kind, :51,78) + assets :1163-1202 | – |
 | assets.cpp | act=placeTurn | add object.yaw | render/props.cpp:339; patch/assets.cpp:118 modelShape | patch/apply.cpp:638 | bake.cpp:531 | – |
 | assets.cpp | act=placeCancel | view | the editor's screen | the editor's screen | n/a | – |
 | assets.cpp | act=useModel, act=otherModel, act=replaceModels (then card) | set object.a | render/props.cpp:271,315 (own shape skipped),334 (model drawn); game.cpp:1075 | patch/apply.cpp:638 applyLists | bake.cpp:531 + :1163-1202 | – |
@@ -3067,7 +3067,7 @@ stay when 2.6.0 is released.
 | assets.cpp | act=on-walls\|on-roof, act=pick-walls\|pick-roof (key=wt, key=rt) | set building.wt / building.rt (+tm) | tools/building.cpp:903-926 addSkins, :971 overlayRemade -&gt; render/tiles_patch.cpp:316 skin (assetmodels.cpp:161) | tools/baked.cpp maskBaked via game/game.cpp:1089 | bake.cpp:688 (skin_*), :777-806 | – |
 | assets.cpp | act=off-walls\|off-roof | set building.wt / rt = null | tools/building.cpp:971 | game.cpp:1089 maskBaked | bake.cpp:688 | – |
 | assets.cpp | key=tm | set building.tm | tools/building.cpp:925-926 (uv / tm) | game.cpp:1089 maskBaked | bake.cpp:688 | – |
-| (data) | imported model's normal / metallic-roughness / AO maps | device + patch section asset:&lt;id&gt; (maps kept in the .glb) | the device | the device | bake.cpp:1163-1202 (bytes copied) | **lane t**: carried, never drawn |
+| (data) | imported model's normal / metallic-roughness / AO maps; a picture's normal and ARM maps (asset meta nor, arm) | device + patch section asset:&lt;id&gt; (a model's maps in its .glb; a picture's as assets of their own, named by assetsNamed) | render/skinmat.cpp (Phong with a shader patch: normal map, roughness / metalness, occlusion) via render/assetmodels.cpp build / skin / retex – where the detailed materials are on | same (assets from the device or the patch) | bake.cpp:1163-1202 (bytes copied; the skins' material is assetmodels.cpp skin) | – |
 | building.cpp | act=moveBuilding (drag) | set building.p (map's building: whole record) | tools/building.cpp:934 overlayRemade &lt;- tools/baked.cpp:330 maskBaked; collision tools/baked.cpp:446 bakedRings | game/game.cpp:1089 editorBakedTile, :1096 editorBakedRings | bake.cpp:67 + :531 bakedTile | – |
 | building.cpp | act=corner (+drag) | set building.p | tools/building.cpp:608 makeBuilding | game.cpp:1089 | bake.cpp:531 | – |
 | building.cpp | act=turn | set building.p | tools/building.cpp:608 makeBuilding | game.cpp:1089 | bake.cpp:531 | – |
@@ -3221,9 +3221,23 @@ stay when 2.6.0 is released.
 | (data) | object.sx / sy / sz (size along its own axes) – record of 2.6, no control yet | set object.sx / sy / sz | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record (tilefmt.h objectScale); not drawn, not collided with, no control yet |
 | (data) | object.on (fixed to a wall, a roof, another thing) – record of 2.6, no control yet | set object.on {k,b,w,u,v,d} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record (tilefmt.h ObjectAnchor); nothing follows what it is fixed to yet, no control |
 | (data) | object.g (a named group) – record of 2.6, no control yet | set object.g | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane p**: in the record; selecting one selects none of the others yet, no control |
-| (data) | object.tex (pictures on a model's materials) – record of 2.6, no control yet | set object.tex | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane t**: in the record; not drawn, no control (lane t) |
+| surface.cpp | act=surf-pick / surf-off / surf-on (part m:&lt;material&gt; \| m:*) of a thing with an imported model | set object.tex {&lt;material&gt;\|*: {a}} | render/props.cpp (AssetModels::instance(id, tex) – assetmodels.cpp retex: the picture's material in place of the model's own) | patch/apply.cpp applyLists -&gt; same | bake.cpp:bakedTile (the objects of the tile as the game has them) + assets | – |
 | (data) | object.op (it opens: how) – record of 2.6, no control yet | set object.op {k,at,ax,by,t,open} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record (tilefmt.h ObjectOpens); nothing opens yet, no control (lane g) |
 | (data) | object.f (one of a filling) – record of 2.6, no control yet | nothing yet (made by the applier from one fill) | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record; no fill operation yet (lane g) |
+| surface.cpp | act=surf-pick (part road\|walk\|kerb\|verge\|all of a road or junction), then a picture of the library (assets.cpp act=pickThis); toolbar act=surf-on; tool: tap on a road | area {p: the footprint, rule.tex {a, m, r, on, of, l}} (changed: del old area + area anew) | game_editor.cpp:Game::editorFrame (patch/assets.cpp surfacePictures -&gt; render/tiles_patch.cpp TileManager::setSurfaces / surface: the triangles out of the ground's mesh, drawn in skin:&lt;asset&gt;) | same (editorFrame runs in the drive; a tile that comes: tiles_patch.cpp setSurfaces' listener) | bake.cpp:BakeWorld::open setSurfaces -&gt; bakedTile (ground index as drawn; skin_* :688) | – |
+| surface.cpp | act=surf-pick (part ground\|all\|both of an area); tool: tap on an area or on the bare ground (a square: act=surf-square-less\|more) | area rule.tex {a, m, r, on} (a tap on bare ground: a new area) | as the row above; part ground / both: a mesh laid on the terrain (tiles_patch.cpp surface) | same | bake.cpp:bakedTile skin_* | – |
+| surface.cpp | act=surf-less \| surf-more \| surf-turn | area rule.tex.m / .r | render/tiles_patch.cpp SurfaceUv (u, v of the picture's mesh) | same | bake.cpp:bakedTile skin_uv | – |
+| surface.cpp | act=surf-off | area rule.tex = null (an area that was only the picture: del area) | render/tiles_patch.cpp unsurface (the ground's own triangles back) | same | bake.cpp:bakedTile | – |
+| surface.cpp | act=surf-on-walls \| surf-on-roof; tool: tap on a building | set building.wt / building.rt (+tm) | tools/asset_place.cpp:setBuildingPicture -&gt; tools/building.cpp addSkins | game.cpp maskBaked | bake.cpp:688 (skin_*) | – |
+| surface.cpp | act=surf-cancel | view | the editor's screen | the editor's screen | n/a | – |
+| assets.cpp | key=link (the link field), act=link-go | device (pending import; a model: armed for placing once kept, a picture: the surface tool; an HDRI: the sky of the session) | tools/polyhaven.cpp parseLink, polyInfo, polyImportSet, linkImport, polySky -&gt; ui/assets.cpp afterKept ; game_editor.cpp setSky (a dome inside the game's sky) | the device (the sky: the session only) | n/a | – |
+| assets.cpp | act=tab-limits, act=limits, act=lim-phone\|lim-desktop\|lim-large\|lim-none, act=lim-less\|lim-more (key=modelBytes\|triangles\|textureBytes\|textureSide\|patchBytes), act=lim-reset | device (the limits for imported files) | world/assets.cpp importLimits -&gt; tools/asset_import.cpp importModel, readImport ; world/assets.cpp Assets::keep ; ui/assets.cpp patchPanel | the device | n/a | – |
+| assets.cpp | act=reduce (import sheet) | device (pending import made smaller) | tools/asset_import.cpp reduceImport (engine/gltf.cpp rebuildGlb) | the device | n/a | – |
+| assets.cpp | act=detail (detailed materials) | device | render/skinmat.cpp setDetailed (every material made there re-made in place) | render/skinmat.cpp state (read from the device) | n/a | – |
+| assets.cpp | act=skyOff | view (the session's sky) | game_editor.cpp setSky | n/a (the game's own sky) | n/a | – |
+| assets.cpp | act=ph-favs, act=ph-used, act=ph-fav, act=ph-cats, act=ph-cat, act=ph-sort-popular\|new\|name, act=ph-res-1k\|2k\|4k, act=ph-prev, act=ph-next | device / view (favourites, the page shown, the resolution of the next import) | the editor's screen ; tools/polyhaven.cpp polyBrowse, polyCategories, polyImportSet (res) | the device (favourites) | n/a | – |
+| assets.cpp | act=ph-all (import all shown) | device (asset library) | ui/assets.cpp importAll | the device | n/a | – |
+| assets.cpp | act=pickThis, act=surface (a picture's card) | as surface.cpp's rows (the picture goes to who asked / to the surface tool) | ui/surface.cpp put, tools/surface.cpp setSurface | as surface.cpp's rows | as surface.cpp's rows | – |
 <!-- audit:end -->
 
 ---------------------------------------------------------------------------------------------------------------------
