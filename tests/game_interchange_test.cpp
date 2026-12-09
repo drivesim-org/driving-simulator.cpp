@@ -19,6 +19,7 @@
 #include "editor/editor.h"
 #include "editor/tools/interchange.h"
 #include "editor/tools/newroad.h"
+#include "world/netindex.h"
 #include "game/game.h"
 #include "i18n/index.h"
 #include "patch/store.h"
@@ -100,21 +101,29 @@ int main() {
     World& world = *game.app.world;
     LaneGraph& lanes = *game.lanes;
 
-    // --- a motorway crossing a road near by, with room for a diamond ---
+    // --- a motorway crossing a road with room for a diamond: near the start, else where the whole map's network has
+    // motorways (the car put there, so that the roads there are loaded) ---
+    for (int i = 0; i < 40000 && !game.routeGraphNow(); i++) picture();
     std::optional<ed::InterchangePlan> plan;
     const Edge* carriageway = nullptr;
-    for (const double r : {1500.0, 3000.0, 5000.0}) {
+    const auto search = [&](double cx, double cz, double r) {
       std::vector<const Edge*> ways;
-      world.edgesInBox(px - r, pz - r, px + r, pz + r, [&](Edge& e) {
+      world.edgesInBox(cx - r, cz - r, cx + r, cz + r, [&](Edge& e) {
         if (e.cls == MOTORWAY && (e.lanesF == 0) != (e.lanesB == 0)) ways.push_back(&e);
       });
-      std::sort(ways.begin(), ways.end(), [&](const Edge* a, const Edge* b) { return std::hypot(a->pl.pts[0] - px, a->pl.pts[2] - pz) < std::hypot(b->pl.pts[0] - px, b->pl.pts[2] - pz); });
+      std::sort(ways.begin(), ways.end(), [&](const Edge* a, const Edge* b) { return std::hypot(a->pl.pts[0] - cx, a->pl.pts[2] - cz) < std::hypot(b->pl.pts[0] - cx, b->pl.pts[2] - cz); });
+      int tried = 0;
       for (const Edge* e : ways) {
         for (const ed::Crossed& c : ed::crossingsAlong(world, *e)) {
           PolySample at;
           samplePolyline(e->pl, c.along, at);
           ed::InterchangePlan p = ed::planInterchange(world, at.x, at.z, 40);
-          if (p.ok) {
+          tried++;
+          // (a crossing without an interchange of its own: no slip roads within 450 m)
+          bool links = false;
+          if (p.ok)
+            world.edgesInBox(p.x - 450, p.z - 450, p.x + 450, p.z + 450, [&](Edge& l) { links = links || l.cls == MOTORWAY_LINK; });
+          if (p.ok && !links) {
             plan = p;
             carriageway = e;
             break;
@@ -122,7 +131,34 @@ int main() {
         }
         if (plan) break;
       }
-      if (plan) break;
+      std::printf("near (%.0f, %.0f): %zu carriageways, %d crossings tried%s\n", cx, cz, ways.size(), tried, plan ? " – one found" : "");
+    };
+    search(px, pz, 2500);
+    if (!plan && game.netIndex) {
+      const NetIndex& index = *game.netIndex;
+      const NetData& net = *index.net;
+      std::vector<std::array<double, 3>> places;
+      index.edgesInBox(px - 20000, pz - 20000, px + 20000, pz + 20000, [&](int e) {
+        if (net.edgeCls[static_cast<size_t>(e)] != MOTORWAY) return;
+        const double x = (net.nodeX[net.edgeA[static_cast<size_t>(e)]] + net.nodeX[net.edgeB[static_cast<size_t>(e)]]) / 2;
+        const double z = (net.nodeZ[net.edgeA[static_cast<size_t>(e)]] + net.nodeZ[net.edgeB[static_cast<size_t>(e)]]) / 2;
+        places.push_back({std::hypot(x - px, z - pz), x, z});
+      }, true);
+      std::sort(places.begin(), places.end());
+      std::vector<std::array<double, 2>> tried;
+      for (const auto& [d, x, z] : places) {
+        if (plan || tried.size() >= 8) break;
+        bool close = false;
+        for (const auto& t : tried) close = close || std::hypot(t[0] - x, t[1] - z) < 2500;
+        if (close) continue;
+        tried.push_back({x, z});
+        game.pause();
+        game.teleportSpot(SpawnJson{.name = "", .x = x, .z = z, .yaw = 0, .kind = "street", .rough = false, .g = ""});
+        for (int k = 0; k < 6000 && game.state != "drive"; k++) picture();
+        for (int k = 0; k < 600 && !game.app.tiles->settled(); k++) picture();
+        for (int k = 0; k < 60; k++) picture();
+        search(x, z, 2000);
+      }
     }
     CHECK(plan.has_value(), "a motorway crossing with room for a diamond near the start");
     if (!plan || !carriageway) return 1;
@@ -130,7 +166,8 @@ int main() {
     const int way = carriageway->id;
 
     std::printf("- entering the editor\n");
-    game.enterEditor(plan->x, game.mpos[1], plan->z);
+    const double gy = game.app.tiles->heightAt(plan->x, plan->z);
+    game.enterEditor(plan->x, std::isnan(gy) ? game.mpos[1] : gy, plan->z);
     CHECK(game.state == "edit" && game.editor, "the editor is open");
     if (game.state != "edit") return 1;
     for (int i = 0; i < 60; i++) picture();
@@ -168,8 +205,9 @@ int main() {
     int merges = 0;
     for (const Edge* l : links) merges += l->b && l->b->ctrl == CTRL_MERGE && l->id >= static_cast<int>(game.app.map->mapEdges) ? 1 : 0;
     std::printf("slip roads near: %zu before, %zu now; %d new ones end in merges\n", linksBefore, links.size(), merges);
-    CHECK(links.size() == linksBefore + 4, "four slip roads more");
-    CHECK(merges == 2, "two of them end in merges (%d)", merges);
+    // (four more – or more pieces where the new ones cross slip roads of an interchange that is there already: joined)
+    CHECK(links.size() >= linksBefore + 4, "four slip roads more");
+    CHECK(merges >= 2, "two of them end in merges (%d)", merges);
     {
       const ed::Step& last = ed.session.steps[ed.session.cursor - 1];
       int signs = 0;
