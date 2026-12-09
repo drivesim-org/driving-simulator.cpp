@@ -40,6 +40,12 @@
 #include "world/routegraph.h"
 #include "world/tilefmt.h"
 #include "world/worldjson.h"
+#include "editor/mapplan.h"
+#include "platform/dom.h"
+#include "ui/editor/mapsui.h"
+#include "ui/editor/texts.h"
+#include "ui/worldlayer.h"
+#include "world/regions.h"
 
 using namespace fs;
 
@@ -492,6 +498,113 @@ int main() {
     over.keep = "larger";
     const patch::MapCutResult larger = cut({filesOf(west), base}, over);
     CHECK(larger.ok && larger.tilesOf == (std::vector<int>{0, 2}), "the larger map keeps the tile");
+  }
+
+  // ---- the overlap page: the regions on the world map, chosen by a tap, the plan it hands out carried out
+  {
+    RegionIndex idx;
+    idx.latest = "whole";
+    Region rw;
+    rw.id = "west";
+    rw.name = "Westhälfte";
+    rw.box = {-500, 0, 0, 500};
+    rw.map = "regions/west/map.json";
+    Region rh = rw;
+    rh.id = "whole";
+    rh.name = "Grenzstadt";
+    rh.box = {-500, 0, 500, 500};
+    rh.map = "regions/whole/map.json";
+    Region ra = rw;
+    ra.id = "far";
+    ra.name = "Anderswo";
+    ra.box = {100000, 100000, 104000, 104000};
+    ra.map = "regions/far/map.json";
+    idx.regions = {rw, rh, ra};
+    auto layer = std::make_shared<WorldLayer>();
+    layer->set(WorldOutline{}, &idx, {0, 0, 0, 0}, "");
+    std::map<std::string, std::shared_ptr<Mem>> filesById = {{"west", filesOf(west)}, {"whole", base}};
+    std::map<std::string, MapIndexJson> indexById = {{"west", west.index}, {"whole", whole.index}};
+    std::string savedName;
+    Bytes saved;
+    const dom::El into = dom::el("div");
+    dom::body().append(into);
+    std::unique_ptr<ed::MapsUi> ui;
+    ed::MapsHost mh;
+    mh.t = [](const std::string& key, const TrParams& params) { return ed::text(key, "en", params); };
+    mh.redraw = [&] {
+      into.innerHTML("");
+      ui->panel(into);
+    };
+    mh.world = [&] { return layer; };
+    mh.lang = [] { return std::string("en"); };
+    mh.index = [&](const ed::PlanRegion& r) -> Task<std::optional<MapIndexJson>> {
+      const auto it = indexById.find(r.id);
+      return [](std::optional<MapIndexJson> i) -> Task<std::optional<MapIndexJson>> { co_return i; }(it == indexById.end() ? std::nullopt : std::optional<MapIndexJson>(it->second));
+    };
+    mh.save = [&](const std::string& name, const Bytes& b) {
+      savedName = name;
+      saved = b;
+      return true;
+    };
+    ui = std::make_unique<ed::MapsUi>(mh);
+    ui->panel(into);
+    ed::MapPlanner& pl = ui->planner;
+    CHECK(pl.regions.size() >= 3, "the page has the regions of the world (%zu)", pl.regions.size());
+    CHECK(pl.boxOverlaps().size() == 1, "one overlap of boxes on the whole map (%zu)", pl.boxOverlaps().size());
+    const auto tapWorld = [&](double x, double z) {
+      const ed::MapsUi::View v = ui->view(ui->pictureWidth(), ui->pictureHeight());
+      ui->tapAt(v.width / 2 + (x - v.cx) * v.scale, v.height / 2 + (z - v.cz) * v.scale);
+    };
+    tapWorld(-250, 250);
+    CHECK(pl.chosen.size() == 1 && pl.regions[static_cast<size_t>(pl.chosen[0])].id == "west", "a tap chooses the smallest region there: the west half");
+    tapWorld(250, 250);
+    CHECK(pl.chosen.size() == 2 && pl.regions[static_cast<size_t>(pl.chosen[1])].id == "whole", "and then the whole map");
+    CHECK(pl.regions[static_cast<size_t>(pl.chosen[0])].loaded && pl.regions[static_cast<size_t>(pl.chosen[1])].tileCount == 2, "their tiles read");
+    const std::vector<ed::PlanOverlap> ov = pl.overlaps();
+    CHECK(ov.size() == 1 && ov[0].exact && ov[0].tiles == 1, "they overlap in one tile");
+    CHECK(into.querySelectorAll(".ed-maps-overlap").size() == 1 && into.querySelectorAll(".ed-maps-region").size() == 2, "the page says so, with both maps");
+    const int westTileX = gridIndex(-1, TILE), tileZ = gridIndex(150, TILE);
+    CHECK(pl.ownerOf(westTileX, tileZ) == 1, "by the newer build (the whole map was put through later) the whole map keeps it");
+    into.querySelector(".ed-maps-keep-first").click();
+    CHECK(pl.keep == "first" && pl.ownerOf(westTileX, tileZ) == 0, "the first chosen keeps it");
+    const auto runSaved = [&](int side) {
+      patch::MapPlan p;
+      Json j;
+      std::string why;
+      if (!Json::parse(std::string(saved.begin(), saved.end()), j) || !patch::parsePlan(j, p, &why)) {
+        std::printf("  (the plan cannot be read: %s)\n", why.c_str());
+        return patch::MapCutResult{};
+      }
+      std::vector<std::shared_ptr<Mem>> maps;
+      for (const std::string& id : p.inputs) maps.push_back(filesById[id]);
+      return cut(maps, side < 0 ? p : patch::splitSide(p, side));
+    };
+    into.querySelector(".ed-maps-combine").click();
+    CHECK(savedName == "west-whole.combine.fsmapplan.json" && into.querySelector(".ed-maps-message"), "the plan handed out (%s), the command said", savedName.c_str());
+    const patch::MapCutResult planned = runSaved(-1);
+    CHECK(planned.ok && planned.stitched == 3 && planned.nodes == 21 && planned.tilesOf == (std::vector<int>{1, 1}), "the plan carried out: stitched, the west tile from the west half");
+    into.querySelector(".ed-maps-hand").click();
+    CHECK(pl.tool == "hand", "by hand");
+    tapWorld(-250, 250);
+    CHECK(pl.ownerOf(westTileX, tileZ) == 1 && pl.byHand.size() == 1, "a tap gives the west tile to the whole map");
+    into.querySelector(".ed-maps-combine").click();
+    const patch::MapCutResult byHand = runSaved(-1);
+    CHECK(byHand.ok && byHand.tilesOf == (std::vector<int>{0, 2}) && byHand.stitched == 0, "carried out: everything from the whole map");
+    // split the whole map along a line drawn over it
+    into.querySelector(".ed-maps-hand").click();
+    ui->planner.toggle(pl.chosen[0]);
+    ui->panel(into);
+    CHECK(pl.chosen.size() == 1 && into.querySelector(".ed-maps-split") && !into.querySelector(".ed-maps-combine"), "one map: it can be split");
+    into.innerHTML("");
+    ui->panel(into);
+    into.querySelector(".ed-maps-line").click();
+    tapWorld(0, 0);
+    tapWorld(0, 500);
+    CHECK(pl.line.size() == 4, "a line of two points drawn");
+    into.querySelector(".ed-maps-split").click();
+    CHECK(savedName == "whole.split.fsmapplan.json", "the split's plan handed out (%s)", savedName.c_str());
+    const patch::MapCutResult a = runSaved(0), b = runSaved(1);
+    CHECK(a.ok && b.ok && a.cut == 3 && b.cut == 3 && a.index.places.size() == 1 && b.index.places.size() == 1 && a.index.places[0].name != b.index.places[0].name, "carried out: two maps, one of each side");
   }
 
   std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

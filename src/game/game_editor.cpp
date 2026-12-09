@@ -58,6 +58,10 @@
 #include "sim/workssites.h"
 #include "editor/snap.h"
 #include "ui/editor/lessons.h"
+#include "ui/editor/mapsui.h"  // (2.5, G3)
+#include "ui/worldlayer.h"  // (2.5, G3)
+#include "world/regions.h"  // (2.5, G3)
+#include "world/worldjson.h"  // (2.5, G3)
 #include "ui/editor/aerial.h"
 #include "ui/editor/findings.h"  // (lane D, R6)
 #include "platform/plat.h"
@@ -140,6 +144,9 @@ struct EditorMore {
   std::shared_ptr<ed::TransitUi> transit;
   /** (2.5, G1) lessons and test places */
   std::shared_ptr<ed::LessonsUi> lessons;
+  /** (2.5, G3) the overlap page: maps combined and split – the plans; the world's regions it is drawn on */
+  std::shared_ptr<ed::MapsUi> maps;
+  std::shared_ptr<WorldLayer> mapsWorld;
 };
 std::unordered_map<const Game*, std::weak_ptr<EditorMore>>& editorMores() {
   static auto* all = new std::unordered_map<const Game*, std::weak_ptr<EditorMore>>();
@@ -698,6 +705,43 @@ void Game::enterEditor(double x, double y, double z) {
       more->lessons = std::make_shared<ed::LessonsUi>(std::move(lh));
     }
     // --- 2.5, G1: end ---
+    // --- 2.5, G3: the overlap page – maps combined and split, the plan handed out for maptool ---
+    {
+      ed::MapsHost mh;
+      mh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      mh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      mh.lang = [this] { return settings.lang; };
+      mh.world = [this]() -> std::shared_ptr<WorldLayer> {
+        const std::shared_ptr<EditorMore> m = editorMore(*this);
+        if (!m) return nullptr;
+        if (!m->mapsWorld) {
+          // (a layer of its own: the big map's is made and handed to it when the map is first opened)
+          m->mapsWorld = std::make_shared<WorldLayer>();
+          const bool site = app.regionId.empty() && app.world;
+          const WorldMetaJson meta = site ? app.world->json.meta : WorldMetaJson{};
+          const std::weak_ptr<EditorMore> weak = m;
+          [](std::shared_ptr<WorldLayer> layer, std::array<double, 4> box, std::string name, std::weak_ptr<EditorMore> w, Game* g) -> Task<void> {
+            co_await layer->load(plat::locationBase(), box, name);
+            if (w.lock() && g->editorShell) g->editorShell->refresh();
+          }(m->mapsWorld, site ? std::array<double, 4>{meta.minX, meta.minZ, meta.maxX, meta.maxZ} : std::array<double, 4>{0, 0, 0, 0}, site ? meta.name : std::string(), weak, this)
+              .detach();
+        }
+        return m->mapsWorld;
+      };
+      mh.index = [this](const ed::PlanRegion& r) -> Task<std::optional<MapIndexJson>> {
+        const std::string url = r.id.empty() ? app.baseUrl + "map.json" : std::string(MAP_ASSETS_URL) + r.map;
+        return [](std::string u) -> Task<std::optional<MapIndexJson>> {
+          const plat::Response res = co_await plat::fetch(u);
+          MapIndexJson index;
+          if (!res.ok() || !parseMapIndexJson(res.text(), index)) co_return std::nullopt;
+          co_return index;
+        }(url);
+      };
+      more->maps = std::make_shared<ed::MapsUi>(std::move(mh));
+    }
+    // --- 2.5, G3: end ---
     // --- lane B (R4): parking, paths and pavements, the ground's cover ---
     {
       ed::GroundUiHost gh;
@@ -786,6 +830,8 @@ void Game::enterEditor(double x, double y, double z) {
     shell.more.push_back(ed::ShellMore{"route", "ed.route.title", [this] { editorShell->openPanel("routes"); }});
     shell.more.push_back(ed::ShellMore{"lesson", "ed.les.title", [this] { editorShell->openPanel("lessons"); }});  // (2.5, G1)
     shell.panels["lessons"] = [more](const dom::El& into) { more->lessons->panel(into); };  // (2.5, G1)
+    shell.more.push_back(ed::ShellMore{"join", "ed.maps.title", [this] { editorShell->openPanel("maps"); }});  // (2.5, G3)
+    shell.panels["maps"] = [more](const dom::El& into) { more->maps->panel(into); };  // (2.5, G3)
     shell.panels["prices"] = [more](const dom::El& into) { more->data->pricesPanel(into); };
     shell.panels["routes"] = [more](const dom::El& into) { more->data->routesPanel(into); };
     shell.placeDrag = [this, more](int phase, double px, double py, double pz) {
