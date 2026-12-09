@@ -838,7 +838,9 @@ const char* const LOOK_WALL_LIGHT =
     "\telse {\n"
     "\t\tif ( style > 5.5 && style < 6.5 ) r = 0.82;\n"
     "\t\tfloat H = max( uvd.w, 0.1 );\n"
-    "\t\tao = mix( 0.5, 1.0, smoothstep( 0.0, 1.6, uvd.y ) );\n"
+    // (the map's walls reach 1.6 m below their foot, v running 0 … H from there to the eaves: the height above the foot)
+    "\t\tfloat above = ( uvd.y - 1.6 * H / ( H + 1.6 ) ) * ( H + 1.6 ) / H;\n"
+    "\t\tao = mix( 0.45, 1.0, smoothstep( 0.0, 1.8, above ) );\n"
     "\t\tif ( uvd.y < H ) ao *= mix( 0.7, 1.0, smoothstep( 0.0, 0.8, H - uvd.y ) );\n"
     "\t}\n"
     "\tfsPhRough = clamp( mix( r, 0.05, glass ) + ( 1.0 - clamp( fsPhGrain, 0.0, 2.0 ) ) * 0.2 * ( 1.0 - glass ), 0.04, 1.0 );\n"

@@ -332,7 +332,7 @@ void look() {
     buildShader(sp, vs, fs);
     CHECK(fs.find("normal = fsPhWallNormal( normal, - vViewPosition, vFsStyle.x, vFsUvd, distance( vFsWorld, cameraPosition ) );") != std::string::npos && fs.find("uniform sampler2D fsPhPlasterN;") != std::string::npos && fs.find("uniform sampler2D fsPhRoofFlatN;") == std::string::npos && bldgMat->patch->uniforms.count("fsPhBrickN"),
           "look-1: walls and roofs with their normal maps (but the flat roofs, the table draws none there)");
-    CHECK(fs.find("fsPhWallLight( vFsStyle.x, vFsUvd, fsGlass, diffuseColor.rgb );") != std::string::npos && fs.find("r = mix( r, 0.05, glass )") == std::string::npos && fs.find("fsPhRough = clamp( mix( r, 0.05, glass )") != std::string::npos && fs.find("ao = mix( 0.5, 1.0, smoothstep( 0.0, 1.6, uvd.y ) );") != std::string::npos,
+    CHECK(fs.find("fsPhWallLight( vFsStyle.x, vFsUvd, fsGlass, diffuseColor.rgb );") != std::string::npos && fs.find("r = mix( r, 0.05, glass )") == std::string::npos && fs.find("fsPhRough = clamp( mix( r, 0.05, glass )") != std::string::npos && fs.find("ao = mix( 0.45, 1.0, smoothstep( 0.0, 1.8, above ) );") != std::string::npos,
           "look-1: glass smooth, the wall's foot and its eaves shaded");
     CHECK(fs.find("vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );") != std::string::npos && fs.find("fsPhDetail( fsPhBrick") != std::string::npos && fs.find("fsPhDetail( fsPhRoofTiles") != std::string::npos && fs.find("style > 9.5") != std::string::npos, "walls and roofs take their kind's detail: brick, plaster, concrete; tiles, flat, metal");
   }
