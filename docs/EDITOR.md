@@ -3277,7 +3277,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
   `zigzag_rule26_test`.
 
 <!-- audit:begin -->
-492 rows, 2 open.
+497 rows, 2 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3423,6 +3423,11 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | findings.cpp | fix=standFree / dropPicture (2.6: a thing fixed to what is gone; a picture that is not here) | set object.on = null / object.tex = null | editor.cpp:Editor::regen -&gt; retile -&gt; apply.cpp:applyLists (the object's record without the member) – editor_validate26_test | apply.cpp:applyLists | bake.cpp listKind (tiles' lists) | – |
 | findings.cpp | fix=moveApart / delThing (2.6: things in each other, a copy on its original, a model that is not here) | set object.x,z / del object | editor.cpp:Editor::regen -&gt; retile -&gt; apply.cpp:applyLists – editor_validate26_test | apply.cpp:applyLists | bake.cpp listKind (tiles' lists) | – |
 | findings.cpp | fix=dropOp (2.6: an operation the applier could not place) | the operation leaves its patch (session or stored patch; no step) | editor.cpp:Editor::dropOps (the patch applied anew without it) – editor_validate26_test | patch/store.cpp (the stored patch without it) | n/a | – |
+| findings.cpp | fix=smallerCorners (2.6: a junction's corners that cross) | set node.fr (both corners half) + edge.ca\|cb | editor.cpp:Editor::regen -&gt; regenNet (cutsanew.cpp:cutsWithRadii, the junction's shape anew) – editor_validate26_test | apply.cpp:PatchSet::applyNet | bake.cpp:1026 (chunks) | – |
+| findings.cpp | fix=signalSplit / signalGreenWith (2.6: the lights' programme) | set signal.phases | editor.cpp:Editor::regen -&gt; applySignal -&gt; EditorHost::signalChanged (sim/signals.cpp reread) – editor_validate26_test | apply.cpp:applyNet (signals) | bake.cpp:1026 (chunks, signals) | – |
+| findings.cpp | fix=delBuilding (2.6: a building in a carriageway) | del building | editor.cpp:Editor::maskBakedTiles (baked.cpp:maskBaked – triangles and outline gone) – editor_validate26_test | baked.cpp:bakedGone (tile masks) | bake.cpp (baked buildings deleted) | – |
+| findings.cpp | fix=routeToRoad / routeDropPlace / lessonNoRoute / lessonMapYard (2.6: routes' and lessons' places) | content route.points / content lesson.route\|yard (del old + content anew) | content_edit.cpp:Editor::putRoute, lesson.cpp:Editor::putLesson -&gt; game_editor.cpp:contentHooks (routeextra.h, the lessons' menu) – editor_validate26_test | game_editor.cpp:contentHooks | overlay by design: bake.cpp:56,71 | – |
+| findings.cpp | fix=dropAreaPicture (2.6: an area's picture that is not on the device) | area rule.tex = null (or del area: it was only the picture) | editor.cpp:Editor::regen retile -&gt; apply.cpp:applyTile (the area's picture gone) – editor_validate26_test | apply.cpp:applyTile | bake.cpp:809-815 | – |
 | findings.cpp | fix=roadToSign / signToRoad / swapArrow / delPlate / turnSign / moveOut / moveStop / delThing | set edge.mf\|mb\|… / set sign.s\|yaw / set {x,z} / del thing | apply.cpp:applyLists ; applyNetOps | apply.cpp:PatchSet::applyTile / applyNet | bake.cpp:bakedTile ; 1026 | – |
 | findings.cpp | fix=sinkGround | raster (heights) | editor.cpp:Editor::regen (341 retile) -&gt; apply.cpp:PatchSet::applyHeights | apply.cpp:PatchSet::applyTile (881) | bake.cpp (BAKE.md "Height and cover rasters") | – |
 | findings.cpp | ed-find-fixall / ed-find-fixroad | as the single fixes | as the single fixes | as the single fixes | as the single fixes | – |

@@ -788,6 +788,13 @@ void Game::enterEditor(double x, double y, double z) {
         if (editorShell) editorShell->openPanel(editorShell->openedPanel() == "findings" ? "" : "findings");
       };
       more->findings = std::make_shared<ed::FindingsUi>(std::move(fh));
+      // --- 2.6 lane x: the game's own set routes, for the check of a lesson's route ---
+      more->findings->validator.gameRoute = [](const std::string& id) {
+        for (const RoutePreset& r : routePresets())
+          if (r.id == id) return true;
+        return false;
+      };
+      // --- 2.6 lane x: end ---
     }
     shell.panels["findings"] = [more](const dom::El& into) { more->findings->panel(into); };
     // --- lane H (N7): world rules – the sheet of the panel More, its marks on the picture ---

@@ -12,6 +12,10 @@
  *    picture is taken off; the finding goes when the asset arrives;
  *  - **orphanOp**: a change of the work in progress whose thing another patch took away – "Take the change out"
  *    drops the operation from the session; with "fix all" the sure ones go in one go;
+ *  - (second pass) **buildingInRoad**: a street drawn through two houses – "Delete the building" takes one out of the
+ *    tile's picture and collisions; **doorBlocked**: a crate in front of a door that opens upwards (not one behind
+ *    it) – moved clear; **routePlaceGone** – onto the nearest road; **lessonRouteGone** / **lessonYardGone** – put
+ *    right with "fix all"; **areaPictureMissing** – the picture taken off (the area, only a picture, goes);
  *  - the findings' words and the fixes' names in every language.
  */
 #include <cmath>
@@ -25,10 +29,12 @@
 
 #include "core/sha256.h"
 #include "editor/editor.h"
+#include "editor/tools/baked.h"
 #include "editor/validate.h"
 #include "editor_things.h"
 #include "i18n/index.h"
 #include "patch/assets.h"
+#include "patch/content.h"
 #include "patch/store.h"
 #include "platform/dom.h"
 #include "ui/editor/findings.h"
@@ -245,6 +251,194 @@ void orphans() {
   forgetDevice();
 }
 
+// --- 2.6 lane x, second pass ------------------------------------------------------------------------------------
+
+/** the test map's street, but along z 155 – through the two houses of the western tile (240…260 east, 150…160 south) */
+std::shared_ptr<MemoryFiles> streetThroughHouses() {
+  WorldChunkJson c;
+  NodeJson a, b;
+  a.x = 100;
+  a.z = 155;
+  a.y = 50;
+  a.o = 9100;
+  b = a;
+  b.x = 300;
+  b.o = 9101;
+  a.arms = {ArmJson{0, ROLE_NONE, -1, 0}};
+  b.arms = {ArmJson{0, ROLE_NONE, -1, 0}};
+  a.fr = {0};
+  b.fr = {0};
+  c.nodes = {{0, a}, {1, b}};
+  EdgeJson e;
+  e.a = 0;
+  e.b = 1;
+  e.c = RESIDENTIAL;
+  e.n = "Hausweg";
+  e.q = packEdgePoints({100, 50, 155, 200, 50, 155, 300, 50, 155});
+  e.lf = e.lb = 1;
+  e.lw = 3;
+  e.w = 6;
+  e.mf = e.mb = 50;
+  e.o = 701;
+  c.edges = {{0, e}};
+  const int cx = gridIndex(100, CHUNK), cz = gridIndex(155, CHUNK);
+  MapIndexJson index;
+  index.version = 2;
+  index.meta.name = "test";
+  index.meta.generated = BUILD;
+  index.tiles = GridSet::of({}).toJSON();
+  index.chunks = GridSet::of({{cx, cz}}).toJSON();
+  index.nodes = 2;
+  index.edges = 1;
+  auto files = std::make_shared<MemoryFiles>();
+  files->files["map.json"] = jsonText(index);
+  files->files["w/" + std::to_string(cx) + "_" + std::to_string(cz) + ".json.gz"] = jsonText(c);
+  return files;
+}
+
+void buildings() {
+  std::printf("  a building standing in a road\n");
+  forgetDevice();
+  {
+    patch::PatchStore store;
+    built = true;
+    Place p;
+    Editor ed(p.host(&store));
+    Validator v(ed);
+    v.update();
+    CHECK(ofKind(v, "buildingInRoad").empty(), "the houses beside the street of the test map are no finding");
+  }
+  patch::PatchStore store;
+  Place p(nullptr, streetThroughHouses());
+  built = false;
+  Editor ed(p.host(&store));
+  Validator v(ed);
+  v.update();
+  std::vector<const Finding*> found = ofKind(v, "buildingInRoad");
+  CHECK(found.size() == 2 && found[0]->thing == "building" && found[0]->road == "Hausweg" && found[0]->fixes == std::vector<std::string>{"delBuilding"} && !found[0]->sure,
+        "both houses stand in the street (%zu)", found.size());
+  if (!found.empty()) {
+    const std::optional<Thing> t = findingThing(ed, *found[0]);
+    CHECK(t && t->kind == "building" && v.ofThing(*t).size() == 1, "it leads to the house, whose sheet has it");
+    CHECK(fixFinding(ed, *found[0]), "\"Delete the building\"");
+    const BakedGone gone = p.set ? bakedGone(*p.set, p.west()) : BakedGone();
+    CHECK(gone.rings.size() == 1 && gone.ringsForGood.size() == 1 && gone.ringsForGood[0], "the house is taken out of the tile's picture and its collisions (%zu)", gone.rings.size());
+    v.update();
+    CHECK(ofKind(v, "buildingInRoad").size() == 1, "one house is left in the street");
+    CHECK(ed.undo(), "undone");
+    v.update();
+    CHECK(ofKind(v, "buildingInRoad").size() == 2, "both again");
+  }
+  forgetDevice();
+}
+
+void doors() {
+  std::printf("  a door that cannot open\n");
+  forgetDevice();
+  patch::PatchStore store;
+  Place p;
+  Editor ed(p.host(&store));
+  Validator v(ed);
+  const std::string crate = model("a crate of two metres");
+  Json door = Json::makeObject();
+  door.set("k", Json("model"));
+  door.set("a", Json(crate));
+  door.set("yaw", Json(0));
+  Json opens = Json::makeObject();
+  opens.set("k", Json("up"));
+  opens.set("by", Json(1.5));
+  door.set("op", opens);
+  CHECK(ed.add("object", 120, 60, door) && objectAt(p, 120, 60) && objectAt(p, 120, 60)->op.has_value(), "a door that opens upwards and out, facing north");
+  Json box = Json::makeObject();
+  box.set("k", Json("model"));
+  box.set("a", Json(crate));
+  CHECK(ed.add("object", 120, 62.5, box), "a crate behind it (in the garage)");
+  v.update();
+  CHECK(ofKind(v, "doorBlocked").empty(), "what stands behind a door is no finding");
+  CHECK(ed.add("object", 120, 58.5, box), "a crate in front of it");
+  v.update();
+  std::vector<const Finding*> found = ofKind(v, "doorBlocked");
+  CHECK(found.size() == 1 && std::abs(found[0]->z - 58.5) < 0.01 && found[0]->fixes.size() == 2 && found[0]->fixes[0] == "moveApart", "the crate in front is found (%zu)", found.size());
+  if (!found.empty()) {
+    CHECK(fixFinding(ed, *found[0]), "\"Move it out\"");
+    double z = 0;
+    for (const TileObject& o : p.west().header.objects)
+      if (o.a && *o.a == crate && std::abs(o.x - 120) < 0.01 && o.z < 60) z = o.z;
+    CHECK(z < 57 && z > 55, "it stands clear of the door now (at %g)", z);
+    v.update();
+    CHECK(ofKind(v, "doorBlocked").empty(), "the door can open");
+  }
+  forgetDevice();
+}
+
+void content() {
+  std::printf("  routes' and lessons' places, an area's picture\n");
+  forgetDevice();
+  patch::PatchStore store;
+  Place p;
+  Editor ed(p.host(&store));
+  Validator v(ed);
+  v.gameRoute = [](const std::string& id) { return id == "city"; };
+  // a route with a place far off the street
+  patch::RouteRule r;
+  r.name = "Runde";
+  r.points = {{100, 300, "street"}, {200, 300, "street"}, {150, 250, "street"}};
+  CHECK(ed.putRoute(r), "a route");
+  v.update();
+  std::vector<const Finding*> found = ofKind(v, "routePlaceGone");
+  CHECK(found.size() == 1 && found[0]->index == 2 && found[0]->fixes.size() == 2 && found[0]->fixes[0] == "routeToRoad" && std::abs(found[0]->m - 50) < 1, "its third place has no road (%zu)", found.size());
+  if (!found.empty()) {
+    CHECK(fixFinding(ed, *found[0]), "\"Onto the nearest road\"");
+    const patch::RouteRule* now = ed.content().routes.empty() ? nullptr : &ed.content().routes.back();
+    CHECK(now && now->points.size() == 3 && std::abs(now->points[2].z - 300) < 0.5 && std::abs(now->points[2].x - 150) < 0.5, "the place is on the street");
+    v.update();
+    CHECK(ofKind(v, "routePlaceGone").empty(), "the finding is gone");
+  }
+  // lessons: a route there is not, a test place there is not; one with a route of the game's own
+  patch::LessonRule a;
+  a.title = "Ohne Strecke";
+  a.kind = "route";
+  a.route = "gone-route";
+  patch::LessonRule b;
+  b.title = "Ohne Platz";
+  b.kind = "yard";
+  b.yard = "gone-place";
+  b.drills = {"parallel"};
+  patch::LessonRule c;
+  c.title = "Stadt";
+  c.kind = "route";
+  c.route = "city";
+  CHECK(ed.putLesson(a) && ed.putLesson(b) && ed.putLesson(c), "three lessons");
+  v.update();
+  CHECK(ofKind(v, "lessonRouteGone").size() == 1 && ofKind(v, "lessonYardGone").size() == 1, "the route and the test place that are not there are found, the game's route is not");
+  found = ofKind(v, "lessonRouteGone");
+  CHECK(!found.empty() && found[0]->anywhere && v.near(-5000, -5000, 10).size() >= 2, "they have no place: listed near every place");
+  std::vector<const Finding*> both = ofKind(v, "lessonRouteGone");
+  for (const Finding* f : ofKind(v, "lessonYardGone")) both.push_back(f);
+  CHECK(fixAll(ed, both) == 2, "\"fix all\" puts both right");
+  bool routeLeft = false, yardLeft = false;
+  for (const patch::LessonRule& l : ed.content().lessons) {
+    routeLeft = routeLeft || l.route == "gone-route";
+    yardLeft = yardLeft || l.yard == "gone-place";
+  }
+  CHECK(!routeLeft && !yardLeft, "no lesson names them any more");
+  v.update();
+  CHECK(ofKind(v, "lessonRouteGone").empty() && ofKind(v, "lessonYardGone").empty(), "the findings are gone");
+  // an area whose picture is not on this device
+  Json rule = Json::makeObject();
+  rule.set("tex", patch::texRecord("a-0000000000000000000000bad", 3, 0, "ground"));
+  CHECK(ed.addArea({60, 120, 80, 120, 80, 140, 60, 140}, rule) && ed.areas().size() == 1, "an area with a picture");
+  v.update();
+  found = ofKind(v, "areaPictureMissing");
+  CHECK(found.size() == 1 && std::abs(found[0]->x - 70) < 0.01 && found[0]->sure, "its picture is not here (%zu)", found.size());
+  if (!found.empty()) {
+    CHECK(fixFinding(ed, *found[0]) && ed.areas().empty(), "\"Take the picture off\": the area, only a picture, goes with it");
+    v.update();
+    CHECK(ofKind(v, "areaPictureMissing").empty(), "the finding is gone");
+  }
+  forgetDevice();
+}
+
 void words() {
   const std::string dir = "web/lang/editor/";
   if (!std::filesystem::exists(dir + "en.json")) {
@@ -257,7 +451,9 @@ void words() {
     const std::string json((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     CHECK(putTexts(l.code, json), "the texts of %s", l.code.c_str());
     for (const char* key : {"ed.find.anchorGone", "ed.find.stacked", "ed.find.thingsOverlap", "ed.find.modelMissing", "ed.find.pictureMissing", "ed.find.orphanOp", "ed.fix.standFree", "ed.fix.dropPicture",
-                            "ed.fix.moveApart", "ed.fix.dropOp"}) {
+                            "ed.fix.moveApart", "ed.fix.dropOp", "ed.find.cornersCross", "ed.find.buildingInRoad", "ed.find.signalConflict", "ed.find.signalNeverGreen", "ed.find.doorBlocked",
+                            "ed.find.routePlaceGone", "ed.find.lessonRouteGone", "ed.find.lessonYardGone", "ed.find.areaPictureMissing", "ed.fix.smallerCorners", "ed.fix.delBuilding", "ed.fix.signalSplit",
+                            "ed.fix.signalGreenWith", "ed.fix.routeToRoad", "ed.fix.routeDropPlace", "ed.fix.lessonNoRoute", "ed.fix.lessonMapYard", "ed.fix.dropAreaPicture"}) {
       const std::string own = text(key, l.code);
       CHECK(own != key && (l.code == "en" || own != text(key, "en")), "%s: %s is not translated", l.code.c_str(), key);
     }
@@ -299,6 +495,9 @@ int main() {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
   things();
   orphans();
+  buildings();
+  doors();
+  content();
   words();
   if (failures) {
     std::printf("editor_validate26_test: %d failure(s)\n", failures);
