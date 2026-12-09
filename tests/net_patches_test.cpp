@@ -173,6 +173,15 @@ struct Shown {
 
 dom::El q(const Shown& s, const std::string& sel) { return s.node ? s.node.querySelector(sel) : dom::El(); }
 dom::El cardOf(const Shown& s, const std::string& id) { return q(s, ".pq-item[data-patch=\"" + id + "\"]"); }
+/** the panel waits for no request (its buttons are not disabled), and the list is there */
+bool idle(const Shown& s) {
+  return until([&] {
+    if (!s.node || s.node.querySelector(".pq-list > p.note:not(.pq-empty)")) return false;
+    for (const dom::El& b : s.node.querySelectorAll(".btn"))
+      if (b.disabled()) return false;
+    return true;
+  });
+}
 
 void roundTrip(const std::string& server, const std::string& admin) {
   plat::native::useNetwork(true);
@@ -260,10 +269,10 @@ void roundTrip(const std::string& server, const std::string& admin) {
   CHECK(!lookedFiles.empty() && lookedFiles[0] == patch::patchFile(*store->get(mine.id)), "the bytes the player's device keeps");
   // (the game showed it: the panel is gone – the admin comes back to it)
   showPatchQueue(on, [] {});
-  CHECK(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }), "the queue again");
+  CHECK(until([&] { return static_cast<bool>(cardOf(shown, mine.id)); }) && idle(shown), "the queue again");
   CHECK(!run(reviewReport(on.client, mine.id)), "no report stored yet");
   cardOf(shown, mine.id).querySelectorAll(".btn")[1].click();
-  CHECK(until([&] { return static_cast<bool>(q(shown, "p.pq-report")); }) && q(shown, "p.pq-report").textContent().find("No report stored") != std::string::npos, "the panel says so");
+  CHECK(until([&] { return q(shown, "p.pq-report") && q(shown, "p.pq-report").textContent().find("No report stored") != std::string::npos; }), "the panel says so");
   {
     const std::string map = "2026-11-12T10:00:00Z";
     RequestOptions o;
@@ -280,7 +289,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
   }
   plat::native::savedFiles.clear();
   cardOf(shown, guests.id).querySelectorAll(".btn")[2].click();
-  CHECK(until([&] { return !plat::native::savedFiles.empty(); }), "downloaded");
+  CHECK(until([&] { return !plat::native::savedFiles.empty(); }) && idle(shown), "downloaded");
   if (!plat::native::savedFiles.empty()) {
     patch::PatchDoc got;
     CHECK(patch::readPatch(plat::native::savedFiles[0].bytes, got) && got.id == guests.id && plat::native::savedFiles[0].name == "fahrsim-kassel-" + guests.id + ".fspatch.json",
@@ -300,7 +309,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
     field.value(note);
     const int before = static_cast<int>(done.size());
     q(shown, ".pq-confirm").click();
-    CHECK(until([&] { return static_cast<int>(done.size()) > before && static_cast<bool>(q(shown, ".pq-said")); }), "decided");
+    CHECK(until([&] { return static_cast<int>(done.size()) > before && static_cast<bool>(q(shown, ".pq-said")); }) && idle(shown), "decided");
   };
   decide(mine.id, "accepted", "Danke, kommt mit dem nächsten Kartenstand.");
   CHECK(q(shown, ".pq-said") && q(shown, ".pq-said").textContent() == "Decided – “Schulstraße Tempo 30”: Accepted", "the panel says so: %s",
@@ -317,13 +326,13 @@ void roundTrip(const std::string& server, const std::string& admin) {
   std::printf("  two accepted patches merged into one file, then the player's marked part of the map\n");
   run(reviewDecide(on.client, more.id, std::string("accepted"), std::nullopt));
   q(shown, ".pq-tab[data-state=\"accepted\"]").click();
-  CHECK(until([&] { return cardOf(shown, mine.id) && cardOf(shown, more.id); }), "the accepted tab lists both");
+  CHECK(until([&] { return cardOf(shown, mine.id) && cardOf(shown, more.id); }) && idle(shown), "the accepted tab lists both");
   cardOf(shown, mine.id).querySelector(".pq-take").click();
   cardOf(shown, more.id).querySelector(".pq-take").click();
   CHECK(q(shown, ".pq-merge") && q(shown, ".pq-merge").textContent() == "Merge the chosen into one file (2)", "the merge offered");
   plat::native::savedFiles.clear();
   if (q(shown, ".pq-merge")) q(shown, ".pq-merge").click();
-  CHECK(until([&] { return !plat::native::savedFiles.empty(); }), "merged and saved");
+  CHECK(until([&] { return !plat::native::savedFiles.empty(); }) && idle(shown), "merged and saved");
   if (!plat::native::savedFiles.empty()) {
     patch::PatchDoc m;
     CHECK(patch::readPatch(plat::native::savedFiles[0].bytes, m) && m.ops.size() == 2 && m.more.at("merged").array.size() == 2, "one patch of both: %zu ops", m.ops.size());
@@ -345,7 +354,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
 
   std::printf("  the guest's rejected patch deleted\n");
   q(shown, ".pq-tab[data-state=\"rejected\"]").click();
-  CHECK(until([&] { return static_cast<bool>(cardOf(shown, guests.id)); }), "the rejected tab");
+  CHECK(until([&] { return static_cast<bool>(cardOf(shown, guests.id)); }) && idle(shown), "the rejected tab");
   {
     const dom::El c = cardOf(shown, guests.id);
     CHECK(c && c.textContent().find("Note: Der Kreisel ist dort zu klein.") != std::string::npos, "with its note");
