@@ -1937,8 +1937,12 @@ edits all at once). The road tool has four views of the same data:
   the autopilot and the rule monitor (the indicator rules of a roundabout) follow; each road coming in gets a post
   with 205 over 215 on its right, 4 m before the ring.  Refused (said under the row): fewer than three roads, a road
   too short for the ring or a bridge, two roads meeting the ring within 6 m of each other, a ring reaching into
-  another chunk.  Undo takes it all back.  Not built: a roundabout *taken away* (back to one junction) other than by
-  undo, a central island of its own (the ground shows inside the ring), splitter islands, more than one lane on the
+  another chunk.  Undo takes it all back.  Not built: ~~a roundabout *taken away* (back to one junction) other than by
+  undo~~ (2.6.0, lane n: **Take the roundabout away** in the sheet of any junction of a ring – the map's or a made
+  one: `Editor::removeRoundabout` welds the ring's junctions into one (`weld`; the ring's roads go with it), moves it
+  to the ring's middle (`set` x, z – the roads coming in end there; the applier's roles make it an ordinary junction)
+  and takes the posts with 215 round it away, one step; refused with a reason when the ring does not close in the
+  loaded part or reaches into another piece; `editor_roundabout26_test`), a central island of its own (the ground shows inside the ring), splitter islands, more than one lane on the
   ring.
 
   As built (2.4.0, lane e – `src/editor/tools/{along_edit,roadline,roadline_edit}.cpp`, `roadline.h`, additions to
@@ -3260,7 +3264,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
   `zigzag_rule26_test`.
 
 <!-- audit:begin -->
-487 rows, 2 open.
+488 rows, 2 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3474,6 +3478,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | junction.cpp | ed-jn-move | set node.x, z | roadnet_edit.cpp:Editor::regenWide (netops.cpp:NetEdit::move) | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) (BAKE.md "moved junctions") | – |
 | junction.cpp | ed-jn-ctl-signs / -rbl / -lights | set node.arms[].r/group, node.t, node.sc; add signal {…}; add/set/del sign | world.cpp:World::completeNode (:584-631) &gt; world/lanes.cpp priorities; game signalChanged (editor.cpp:640) | apply.cpp:PatchSet::applyNetOps (netops.cpp:922 add signal) | bake.cpp:notBaked(netKind)&gt;chunks | – |
 | junction.cpp | ed-jn-ctl-roundabout | split/add/del edge, set node (a ring of roads) | roadnet_edit.cpp:Editor::regenWide | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) | – |
+| junction.cpp | ed-jn-unroundabout (a roundabout taken away) | weld node (the ring's junctions into one; the ring's roads go), set node.x, z (to the ring's middle), del/set sign (215) | turns_edit.cpp:Editor::removeRoundabout -&gt; roadnet_edit.cpp:Editor::regenWide (netops.cpp:NetEdit::weld, NetEdit::move, rolesOf) – editor_roundabout26_test | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind)&gt;chunks | – |
 | junction.cpp | ed-jn-programme | view (selects the lights) | the editor's screen | the editor's screen | n/a | – |
 | junction.cpp | ed-jn-tab-roles/turns/lanes/corners/crossings | view | the editor's screen | the editor's screen | n/a | – |
 | junction.cpp | arm=&lt;i&gt; ed-jn-role&lt;r&gt; (priority / give way / stop / right before left) | set node.arms[].r (+ node.t); add/set/del sign | world.cpp:World::completeNode (arm role) &gt; world/lanes.cpp, sim/rules.cpp:536 (stopSign) | apply.cpp:PatchSet::applyNetOps + applyLists | bake.cpp:notBaked(netKind, listKind) | – |
