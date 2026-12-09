@@ -209,6 +209,10 @@ int main() {
     const double by = ed.selected ? ed.selected->y : carY;
     // (its length runs along z, its width along x: the side at +x is 1 m from its middle)
     CHECK(game.collider->circleBlocked(bx + 1, by + 0.5, bz, 0.15) && !game.collider->circleBlocked(bx + 3, by + 0.5, bz, 0.15), "it stands in the way at its side, not 3 m from its middle");
+    // (seen from above, looking at it: every corner lies in front of the camera)
+    shell.lookAt(bx, bz);
+    shell.view.setTop(true);
+    for (int i = 0; i < 4; i++) picture();
     CHECK(shell.hostOf().placeDrag && shell.hostOf().placeDrag(0, bx + 1, by, bz - 1.5), "a drag from its corner is taken");
     shell.hostOf().placeDrag(1, bx + 2.5, by, bz - 2);
     picture();
