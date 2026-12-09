@@ -356,16 +356,19 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
       lamps.push_back({onFace(faces->tail, side, sh.zRear - 0.004), tail});
       lamps.push_back({onFace(faces->tailBlink, side, sh.zRear - 0.004), side < 0 ? blinkL : blinkR});
       lamps.push_back({onFace(faces->reverse, side, sh.zRear - 0.003), reverse});
-      if (!opts.noMirrorHousings) g.add(make<Mesh>(box(0.2, 0.13, 0.09, side * (hw + 0.1), sh.beltY + 0.06, sh.zCowl + 0.4), paint));
     }
   }
   // --- lane cars: end ---
   for (const double side : {-1.0, 1.0}) {
-    if (faces) break;   // (2.6 lane cars)
+    if (!faces)   // (2.6 lane cars: the generic lamps)
     lamps.push_back({box(0.34, 0.1, 0.05, side * hw * 0.62, 0.635, sh.zFront + 0.115, 0, side * -0.35), head});
+    if (!faces)
     lamps.push_back({box(0.1, 0.07, 0.05, side * hw * 0.86, 0.6, sh.zFront + 0.2, 0, side * -0.8), side < 0 ? blinkL : blinkR});
+    if (!faces)
     lamps.push_back({box(0.3, 0.13, 0.05, side * hw * 0.7, 0.9, sh.zRear - 0.115, 0, side * 0.3), tail});
+    if (!faces)
     lamps.push_back({box(0.1, 0.09, 0.05, side * hw * 0.88, 0.9, sh.zRear - 0.19, 0, side * 0.7), side < 0 ? blinkL : blinkR});
+    if (!faces)
     lamps.push_back({box(0.12, 0.05, 0.04, side * hw * 0.45, 0.86, sh.zRear - 0.06), reverse});
     // mirror housings (the player's car builds its own, aligned with the working glass)
     if (!opts.noMirrorHousings) g.add(make<Mesh>(box(0.2, 0.13, 0.09, side * (hw + 0.1), sh.beltY + 0.06, sh.zCowl + 0.4), paint));

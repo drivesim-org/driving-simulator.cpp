@@ -53,6 +53,8 @@ struct Build {
   double frontShare = 0.61;
   double steeringRatio = 15.5;
   double travel = 0.24;
+  /** the rear wheels are driven (BMW, Mercedes, the Omega) */
+  bool rearDrive = false;
 };
 
 /**
@@ -103,6 +105,7 @@ VehicleSpec specOf(const std::string& name, const CarModel& m, const Build& b) {
   // the turning circle between kerbs: the outer front wheel's path, its radius about wheelbase / sin(angle)
   s.maxWheelAngle = std::round(std::asin(std::min(0.95, m.wheelbase / (b.turning / 2 - 0.1))) * 1000) / 1000;
   s.dragArea = b.dragArea;
+  s.rearDrive = b.rearDrive;
   s.length = m.length;
   s.width = m.width;
   const double front = -(m.wheelbase / 2 + m.frontOverhang);
