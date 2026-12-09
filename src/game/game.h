@@ -106,6 +106,7 @@ class Outdoors;
 class NetIndex;
 class RouteOverlay;
 struct RailEditState;  // (2.4, lane t)
+struct OpenablesState;  // (2.6 lane g)
 class ParkedCarRenderer;
 class PedLightRenderer;
 struct PedPole;
@@ -1369,6 +1370,9 @@ class Game {
   // --- 2.4, lane t: rails, stops and lines changed by patches (game/railedit.h) ---
   std::shared_ptr<RailEditState> railEdit;
   // --- end lane t ---
+  // --- 2.6 lane g: the things that open – garages' doors, gates, doors on walls (game/game_openables.h) ---
+  std::shared_ptr<OpenablesState> openables;
+  // --- 2.6 lane g: end ---
 };
 
 }  // namespace fs

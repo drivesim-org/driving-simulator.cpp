@@ -61,7 +61,7 @@ struct Ref {
 
 /** One operation.  `v`/`was` are objects of the map's own member names ("mf", "sl", "xl.p" – a dot goes into a member). */
 struct Op {
-  /** 'set' | 'geom' | 'add' | 'del' | 'hide' | 'split' | 'join' | 'weld' | 'unweld' | 'area' | 'raster' | 'rule' | 'content' */
+  /** 'set' | 'geom' | 'add' | 'del' | 'hide' | 'split' | 'join' | 'weld' | 'unweld' | 'area' | 'raster' | 'rule' | 'content' | 'fill' (2.6, lane g: patch/fillset.h) */
   std::string op;
   /** unique in its patch (needed where something refers to what it made) */
   std::string id;

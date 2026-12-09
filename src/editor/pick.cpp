@@ -214,7 +214,7 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
       for (size_t i = 0; i < h.objects.size(); i++) {
         // --- 2.6 lane p: a model is met where its box is – lifted, tipped, sized (patch/object3d.h); a small thing as a post from where it stands ---
         const TileObject& o = h.objects[i];
-        if (patch::hasModel(o)) {
+        if (patch::hasModel(o) || o.k == "garage") {  // (2.6 lane g: a garage is met where its box is)
           patch::ObjectBox box = patch::objectBox(o);
           // (a finger is not a needle: a thin model – a window flat on a wall – is met a hand's width round it)
           const double far = std::hypot(box.c[0] - origin.x, box.c[1] - origin.y, box.c[2] - origin.z);

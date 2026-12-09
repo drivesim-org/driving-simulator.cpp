@@ -32,6 +32,7 @@ Around around(const Editor& ed, double x, double z, double radius, const patch::
   f.buildings = false;
   for (Thing& t : thingsNear(w, f, x, z, radius, 400)) {
     if (!self.empty() && patch::sameThing(t.ref, self)) continue;
+    if (t.kind == "object" && t.record.at("k").asStr() == "garage") continue;  // (2.6 lane g: a garage is hollow – things stand in it)
     const std::optional<patch::ObjectBox> box = boxOf(t);
     if (!box) continue;
     a.boxes.push_back(*box);

@@ -325,5 +325,9 @@
   "about.edits": "تغییرات بازیکنان در نقشه",
   "about.editsText": "بازیکنان نقشه را با ویرایشگر جهان تغییر داده‌اند. این تغییرات اکنون بخشی از آن است:",
   "about.editsBy": "{name}: {what}",
-  "about.editsNoName": "بازیکنان بی‌نام"
+  "about.editsNoName": "بازیکنان بی‌نام",
+  "open.garage": "باز کردن درِ گاراژ",
+  "open.garageShut": "بستن درِ گاراژ",
+  "open.thing": "باز کردن",
+  "open.thingShut": "بستن"
 }

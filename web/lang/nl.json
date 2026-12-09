@@ -2772,5 +2772,9 @@
 "about.edits":"Kaartwijzigingen door spelers",
 "about.editsText":"Spelers hebben de kaart met de wereldeditor gewijzigd. Deze wijzigingen horen er nu bij:",
 "about.editsBy":"{name}: {what}",
-"about.editsNoName":"Spelers zonder naam"
+"about.editsNoName":"Spelers zonder naam",
+"open.garage":"Garagedeur openen",
+"open.garageShut":"Garagedeur sluiten",
+"open.thing":"Openen",
+"open.thingShut":"Sluiten"
 }
