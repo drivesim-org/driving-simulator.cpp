@@ -2688,6 +2688,8 @@
 "v.solidLane.why":"Een doorgetrokken streep tussen twee rijstroken van dezelfde richting mag u niet overschrijden: blijf op uw rijstrook tot de streep weer onderbroken is.",
 "v.busLane.title":"Over een busbaan gereden",
 "v.busLane.why":"Een rijstrook met bord 245 en „BUS” is alleen voor bussen (en voor taxi's of fietsers als een onderbord dat zegt). Andere voertuigen mogen hem alleen gebruiken om rechtsaf te slaan, waar de brede streep vóór het kruispunt onderbroken is.",
+"v.zigzag.title":"Gestopt op een zigzaglijn",
+"v.zigzag.why":"Een zigzaglijn langs de stoeprand (bord 299) geeft aan waar niemand mag stoppen of parkeren – bij een bushalte, voor een oversteekplaats. Stop ervoor of erachter.",
 "version.original":"Versies vóór 2.0.0 zijn het oorspronkelijke spel (TypeScript) en worden op de eigen website daarvan gespeeld.",
 "net.pickFile":"Foto kiezen…",
 "devMap.part":"Kaartdeel wordt gedownload",

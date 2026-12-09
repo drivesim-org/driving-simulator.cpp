@@ -36,6 +36,16 @@ const CarDims* const STYLES[] = {
     &SALOON_DIMS,
 };
 
+// --- 2.6 lane n ---
+/** The sign on the roof of a taxi of the traffic (sim/traffic.h TrafficCar::taxi): a yellow box across the roof, `roof` metres up. */
+ObjectPtr taxiSign(double roof) {
+  const std::shared_ptr<Mesh> sign = make<Mesh>(boxGeometry(0.46, 0.14, 0.18), basic({.color = Color(0xffd400), .fog = true}));
+  sign->name = "taxiSign";
+  sign->position.set(0, roof + 0.07, 0.1);
+  return sign;
+}
+// --- lane n: end ---
+
 /** `c.drawn ?? c`: where a car is drawn – eased through the corners of its way (sim/smoothpose.ts), or where its way puts it */
 struct DrawnAt {
   double x;
@@ -148,6 +158,13 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
       made->setPaint(c->color);
       m = cars_.set(c->id, std::move(made));
       group->add(m->group);
+      // --- 2.6 lane n --- (a taxi carries its sign; a model that carried one for another car loses it)
+      ObjectPtr sign;
+      for (const ObjectPtr& part : m->group->children)
+        if (part && part->name == "taxiSign") sign = part;
+      if (c->taxi && !sign) m->group->add(taxiSign(m->dims.height));
+      else if (!c->taxi && sign) m->group->remove(sign);
+      // --- lane n: end ---
     }
     const DrawnAt d = drawnOf(*c);
     m->group->position.set(d.x, c->y, d.z);

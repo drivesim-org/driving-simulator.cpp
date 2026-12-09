@@ -700,6 +700,7 @@ void Game::takeOverCar(int id) {
     way = lineWay(*src, at);
   }
   const int paint = !car->em && !car->bus ? car->color : -1;
+  const bool taxi = car->taxi;  // (2.6 lane n)
   endWatch(false);
   if (demo) endDemo("ended");
   const VehicleKind was = settings.vehicle;
@@ -715,6 +716,9 @@ void Game::takeOverCar(int id) {
     throw;
   }
   settings.vehicle = was;
+  // --- 2.6 lane n --- (a taxi stays one: the bus lanes whose plate lets taxis on are its to drive along)
+  if (rules) rules->taxi = taxi;
+  // --- lane n: end ---
   // (a car of the traffic: in its paint)
   if (paint >= 0 && def->model == "car") this->car.exterior.setPaint(paint);
   if (way) afterPlace = [this, way] { startTrip({}, true, &*way); };

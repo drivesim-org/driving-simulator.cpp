@@ -481,6 +481,16 @@ class Editor {
    * another piece of the network; 'already' – it is one.
    */
   bool makeRoundabout(std::string* why = nullptr);
+  // --- 2.6 lane n: a roundabout taken away (editor/tools/turns_edit.cpp) ---
+  /**
+   * The ring the selected junction is on (its roads EF_ROUNDABOUT, the map's or one made by makeRoundabout) goes: its
+   * junctions are made one (`weld` – the ring's roads between them go with it), that one is moved to the ring's middle
+   * (`set` x, z – the roads coming in end there) and is an ordinary junction again (the applier's roles); the posts
+   * with 215 round it go.  One step.  False (`why`): 'none' – the junction is not on a ring; 'open' – the ring does
+   * not close (it leaves the loaded part or the network's piece); 'chunk' – the ring reaches into another piece.
+   */
+  bool removeRoundabout(std::string* why = nullptr);
+  // --- 2.6 lane n: end ---
   // --- 2.3, lane A: end ---
   // --- lane B (R4): pavements, paths, parking areas, the ground's cover (editor/tools/ground_edit.cpp) ---
   /** made into the next step `commit` makes, then forgotten: a tool's own operations in the step of another (a footway's members, the path it replaces) */

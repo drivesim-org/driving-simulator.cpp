@@ -47,6 +47,7 @@ void TerrainUi::again() {
 void TerrainUi::begin(const std::string& what) {
   if (stroke_) stroke_->revert();
   stroke_.reset();
+  previewAt.clear();  // (2.6 lane n)
   tool = what;
   points.clear();
   message.clear();
@@ -56,6 +57,7 @@ void TerrainUi::begin(const std::string& what) {
 void TerrainUi::cancel() {
   if (stroke_) stroke_->revert();
   stroke_.reset();
+  previewAt.clear();  // (2.6 lane n)
   tool.clear();
   points.clear();
   message.clear();
@@ -78,10 +80,15 @@ std::vector<const Edge*> TerrainUi::followers(const std::vector<double>& box) co
 
 RoadKeep TerrainUi::keepFor(double minX, double minZ, double maxX, double maxZ) const {
   const World* w = host.editor->world().world;
-  if (!follow) return RoadKeep(w, minX, minZ, maxX, maxZ);
+  // (2.6 lane n: the houses keep their ground – their walls are not moved by a change of heights)
+  const auto withHouses = [&](RoadKeep keep) {
+    keep.keepHouses(host.editor->world().tiles, minX, minZ, maxX, maxZ);
+    return keep;
+  };
+  if (!follow) return withHouses(RoadKeep(w, minX, minZ, maxX, maxZ));
   std::unordered_set<int> ids;
   for (const Edge* e : selectedRoads(*host.editor)) ids.insert(e->id);
-  return RoadKeep(w, minX, minZ, maxX, maxZ, ids, ids.empty());
+  return withHouses(RoadKeep(w, minX, minZ, maxX, maxZ, ids, ids.empty()));
 }
 
 void TerrainUi::dab(double x, double z) {
@@ -157,6 +164,20 @@ bool TerrainUi::finish() {
     again();
     return ok;
   }
+  // --- 2.6 lane n --- (a mountain shown: made a step)
+  if (tool == "mountain" && stroke_ && !previewAt.empty()) {
+    const bool ok = commit(*stroke_);
+    stroke_.reset();
+    previewAt.clear();
+    if (ok) {
+      // (the next one another mountain)
+      seed++;
+      tool.clear();
+    }
+    again();
+    return ok;
+  }
+  // --- lane n: end ---
   // (the brush, the mountain: put down)
   if (stroke_) stroke_->revert();
   stroke_.reset();
@@ -194,18 +215,12 @@ bool TerrainUi::tapped(double x, double, double z) {
     return true;
   }
   if (tool == "mountain") {
-    const double r = mountainRadius;
-    const RoadKeep keep = keepFor(x - r, z - r, x + r, z + r);
-    TerrainChange change(tiles);
-    const int s = seed;
-    change.change(x - r, z - r, x + r, z + r, [&](double px, double pz, double) { return mountainAt(form, px - x, pz - z, r, peak, s) * keep.weight(px, pz); });
-    if (commit(change)) {
-      // (the next one another mountain)
-      seed++;
-      tool.clear();
-    }
+    // --- 2.6 lane n --- (shown first: in the ground, not yet a step – the tool's bar makes it, or a tap moves it)
+    previewAt = {std::round(x * 100) / 100, std::round(z * 100) / 100};
+    previewAgain();
     again();
     return true;
+    // --- lane n: end ---
   }
   if (tool == "ramp") {
     if (points.size() < 2) {
@@ -248,6 +263,21 @@ bool TerrainUi::tapped(double x, double, double z) {
   return false;
 }
 
+// --- 2.6 lane n: a mountain's preview ---
+void TerrainUi::previewAgain() {
+  if (stroke_) stroke_->revert();
+  stroke_.reset();
+  TileManager* tiles = host.editor ? host.editor->world().tiles : nullptr;
+  if (!tiles || previewAt.size() < 2) return;
+  const double x = previewAt[0], z = previewAt[1], r = mountainRadius;
+  const RoadKeep keep = keepFor(x - r, z - r, x + r, z + r);
+  stroke_ = std::make_unique<TerrainChange>(tiles);
+  const int s = seed;
+  stroke_->change(x - r, z - r, x + r, z + r, [&](double px, double pz, double) { return mountainAt(form, px - x, pz - z, r, peak, s) * keep.weight(px, pz); });
+  message.clear();
+}
+// --- lane n: end ---
+
 bool TerrainUi::dragged(int phase, double x, double, double z) {
   if (tool != "brush") return false;
   TileManager* tiles = host.editor->world().tiles;
@@ -289,7 +319,7 @@ bool TerrainUi::dragged(int phase, double x, double, double z) {
 
 void TerrainUi::toolBar(const dom::El& into) {
   if (tool.empty()) return;
-  const std::string hint = tool == "brush" ? "ed.ter.shapeHint" : tool == "pick" ? "ed.ter.pickHint" : tool == "mountain" ? "ed.ter.mountainHint" : tool == "ramp" ? "ed.ter.rampHint" : "ed.ter.outlineHint";
+  const std::string hint = tool == "brush" ? "ed.ter.shapeHint" : tool == "pick" ? "ed.ter.pickHint" : tool == "mountain" ? (previewAt.empty() ? "ed.ter.mountainHint" : "ed.n26.ter.preview") : tool == "ramp" ? "ed.ter.rampHint" : "ed.ter.outlineHint";
   into.append(el("span", "ed-tool-words ed-ter-words", message.empty() ? t(hint) : message));
   if (tool == "outline") {
     const dom::El back = iconButton("ed-tool-back", "undo", "", t("ed.area.undoCorner"), [this] {
@@ -306,6 +336,28 @@ void TerrainUi::toolBar(const dom::El& into) {
     into.append(iconButton("ed-done ed-tool-finish", "check", t("ed.finish"), "", [this] { finish(); }));
     return;
   }
+  // --- 2.6 lane n --- (a mountain shown: its size and height with −/+, made, or taken away again)
+  if (tool == "mountain" && !previewAt.empty()) {
+    const auto step = [this](const char* cls, const std::string& label, const std::string& shown, double& value, double less, double more) {
+      const dom::El ctl = el("div", std::string("ed-ctl ") + cls);
+      ctl.append(iconButton("ed-step ed-less", "", "−", label, [this, &value, less] {
+                   value = less;
+                   previewAgain();
+                   again();
+                 }),
+                 el("output", "", shown), iconButton("ed-step ed-more", "", "+", label, [this, &value, more] {
+                   value = more;
+                   previewAgain();
+                   again();
+                 }));
+      return ctl;
+    };
+    const double r = mountainRadius, h = peak;
+    into.append(step("ed-n26-ter-wide", t("ed.ter.radius"), num(r * 2) + " m", mountainRadius, std::max(15.0, r - (r > 60 ? 20 : 10)), std::min(500.0, r + (r >= 60 ? 20 : 10))),
+                step("ed-n26-ter-peak", t("ed.ter.peak"), num(h) + " m", peak, std::max(1.0, h - (h > 20 ? 5 : 1)), std::min(100.0, h + (h >= 20 ? 5 : 1))));
+    into.append(iconButton("ed-done ed-tool-finish ed-n26-ter-make", "check", t("ed.n26.ter.make"), "", [this] { finish(); }));
+  }
+  // --- lane n: end ---
   into.append(iconButton("ed-tool-cancel", "close", "", t("ed.cancel"), [this] { cancel(); }));
 }
 
@@ -368,6 +420,7 @@ void TerrainUi::panel(const dom::El& into) {
               iconButton("ed-wide ed-check ed-ter-outline", "area", t("ed.ter.outline"), "", [this] { begin("outline"); }),
               iconButton("ed-wide ed-check ed-ter-ramp", "ramp", t("ed.ter.ramp"), "", [this] { begin("ramp"); }));
   // the roads
+  into.append(el("p", "ed-muted ed-n26-ter-houses", t("ed.n26.ter.houses")));  // (2.6 lane n)
   choices<int>(into, "ed-ter-roads", t("ed.ter.roads"), {{0, t("ed.ter.keep")}, {1, t("ed.ter.follow")}}, follow ? 1 : 0, [this](const int& v) {
     follow = v == 1;
     again();
@@ -391,6 +444,20 @@ void TerrainUi::roadExtra(const dom::El& into, const Thing& road) {
 
 std::vector<ShellOutline> TerrainUi::outlines() const {
   std::vector<ShellOutline> out;
+  // --- 2.6 lane n --- (a mountain shown: the ring of its foot, dashed – it is not made yet)
+  if (tool == "mountain" && previewAt.size() >= 2) {
+    ShellOutline o;
+    o.active = true;
+    o.dashed = true;
+    for (int k = 0; k < 48; k++) {
+      const double a = k * 6.283185307179586 / 48;
+      o.xz.push_back(previewAt[0] + mountainRadius * std::cos(a));
+      o.xz.push_back(previewAt[1] + mountainRadius * std::sin(a));
+    }
+    out.push_back(std::move(o));
+    return out;
+  }
+  // --- lane n: end ---
   if (points.empty() || (tool != "outline" && tool != "ramp")) return out;
   ShellOutline o;
   o.active = true;

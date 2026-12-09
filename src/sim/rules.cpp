@@ -28,7 +28,20 @@ void RuleMonitor::setVehicle(const std::optional<Caps>& caps_, const std::string
   capFault = capFault_;
   heavy = heavy_;
   noMotorway = noMotorway_;
+  taxi = false;  // (2.6 lane n: another vehicle – whoever knows it for a taxi says so afterwards)
 }
+
+// --- 2.6 lane n ---
+bool RuleMonitor::zigzagAt(const Edge& e, double s, int side) {
+  const int bit = side > 0 ? 1 : 2;
+  // (as the paint lies: worldgen/streetpaint.cpp zigzags)
+  if ((e.zigzag & bit) != 0 && s >= e.cutA + 0.5 && s <= e.len - e.cutB - 0.5) return true;
+  const std::vector<double>& zs = e.zigzagRuns;
+  for (size_t i = 0; i + 3 <= zs.size(); i += 3)
+    if ((static_cast<int>(zs[i + 2]) & bit) != 0 && s >= zs[i] && s <= zs[i + 1]) return true;
+  return false;
+}
+// --- lane n: end ---
 
 void RuleMonitor::truck(bool on) { setVehicle(on ? std::optional<Caps>(Caps{60, 80}) : std::nullopt, "truckSpeed", on, false); }
 
@@ -205,6 +218,23 @@ void RuleMonitor::update(double dt, const PlayerSnapshot& p, const std::vector<T
     headingCos = (fx * tx + fz * tz) / tl;
     dir = headingCos >= 0 ? 1 : -1;
   }
+
+  // --- 2.6 lane n --- standing on a zigzag line (Zeichen 299: no stopping there – a bus stop's kerb, a crossing's approach):
+  // at the kerb of that side (within 0.3 m of it – who waits in the lane beside it stands further in), for longer than
+  // ZIGZAG_STAND seconds; a bus at its stop is where it belongs
+  {
+    bool standing = false;
+    if (solid && edge && std::abs(p.speed) < 0.25 && (noUse & NO_BUS) == 0) {
+      const int side = hit.off > 0 ? 1 : -1;
+      standing = std::abs(hit.off) + 0.9 > edge->width / 2 - 0.3 && zigzagAt(*edge, hit.s, side);
+    }
+    onZigzag = standing ? onZigzag + dt : 0;
+    if (onZigzag > ZIGZAG_STAND) {
+      report("zigzag", "minor", p, {}, 60);
+      onZigzag = 0;
+    }
+  }
+  // --- lane n: end ---
 
   RoadEvents* works = traffic.roadEvents;
   if (edge && (hit.zone == 0 || near)) {
@@ -489,7 +519,11 @@ void RuleMonitor::trackLane(Lane& lane_, double s, double dt, const PlayerSnapsh
   laneS = front;
   // 2.4 (lane u): along a bus lane (Zeichen 245) without being a bus – who turns right uses it where its line is
   // broken, the last BUS_LANE_OPEN metres before the junction (taxis may where a plate says so: the player drives none)
-  if (lane_.bus && (noUse & NO_BUS) == 0 && std::abs(p.speed) > 1 && front - laneFrom > 20 && lane_.stopAt - front > BUS_LANE_OPEN) report("busLane", "minor", p, {}, 30);
+  // --- 2.6 lane n --- (… a taxi of the traffic, taken over, does: "Taxi frei", BL_TAXI)
+  const bool taxiMay = taxi && (lane_.edge->busLanes & BL_TAXI) != 0;
+  // (… and outside its times – a bus lane with a panel of days and hours – it is a lane for everybody)
+  if (lane_.bus && (noUse & NO_BUS) == 0 && !taxiMay && std::abs(p.speed) > 1 && front - laneFrom > 20 && lane_.stopAt - front > BUS_LANE_OPEN && traffic.busLaneNow(*lane_.edge)) report("busLane", "minor", p, {}, 30);
+  // --- lane n: end ---
   Node& node = *lane_.to;
   Arm& arm = *lane_.armTo;
   const double dist = lane_.stopAt - front;

@@ -70,6 +70,9 @@ const Record<std::string>& violationRefs() {
       {"solidLane", "Anlage 2 StVO, Zeichen 295"},
       // 2.4 (the world editor, lane u): along a bus lane – Sonderfahrstreifen für Omnibusse des Linienverkehrs
       {"busLane", "Anlage 2 StVO, Zeichen 245"},
+      // --- 2.6 lane n --- standing on a zigzag line – Grenzmarkierung für Halt- oder Parkverbote
+      {"zigzag", "Anlage 2 StVO, Zeichen 299"},
+      // --- lane n: end ---
       {"wrongWay", "Anlage 2 StVO, Zeichen 220, 267"},
       {"keepRight", "§ 2 Abs. 2 StVO"},
       {"sidewalk", "§ 2 Abs. 1 StVO"},

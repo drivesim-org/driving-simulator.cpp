@@ -223,6 +223,10 @@ int main() {
       CHECK(!shell.tool.hidden(), "a tap is awaited");
       const size_t steps = ed.session.cursor;
       host.placeTap(mx, ground, mz);
+      for (int i = 0; i < 4; i++) picture();
+      // (2.6 lane n: shown first – made from the tool's bar)
+      CHECK(ed.session.cursor == steps && tiles.heightAt(mx, mz) > ground + 10 && shell.tool.querySelector(".ed-n26-ter-make"), "a mountain shown, not yet a step");
+      if (dom::El make = shell.tool.querySelector(".ed-n26-ter-make")) make.click();
       for (int i = 0; i < 10; i++) picture();
       mountainTop = tiles.heightAt(mx, mz);
       CHECK(ed.session.cursor == steps + 1 && mountainTop > ground + 10, "a mountain: %.1f → %.1f", ground, mountainTop);

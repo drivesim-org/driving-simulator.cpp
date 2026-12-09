@@ -465,7 +465,13 @@ void LaneGraph::completeNode(Node& node) {
                                ? outs[0]
                                : m.turn == TURN_LEFT || m.turn == TURN_UTURN ? outs[outs.size() - 1] : outs[std::min(static_cast<size_t>(lane->idx), outs.size() - 1)];
             // (2.4, lane u: who does not come from a bus lane does not go into one – the lane beside it)
-            if (target->bus && !lane->bus && outs.size() > 1) target = outs[1];
+            if (target->bus && !lane->bus && outs.size() > 1) {
+              // --- 2.6 lane n --- (a bus lane at times only: the path straight into it is there too – the traffic
+              // takes it outside its times only, sim/traffic.cpp Traffic::busLaneNow; the planner's routes never)
+              if (*busLaneTimes(target->edge->busLanes) && m.turn == TURN_STRAIGHT) addConnector(node, *lane, *target, m.turn);
+              // --- lane n: end ---
+              target = outs[1];
+            }
             addConnector(node, *lane, *target, m.turn);
             made++;
           }

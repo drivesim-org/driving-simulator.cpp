@@ -139,6 +139,15 @@ class RuleMonitor {
   bool heavy = false;
   /** 2.2 (editor): what the vehicle is, as the NoUse bits (world/types.h) that shut a road to it */
   int noUse = NO_ALL | NO_MOTOR;
+  // --- 2.6 lane n ---
+  /** the vehicle is a taxi (one of the traffic's, taken over): a bus lane whose plate lets taxis on (BL_TAXI) is its to drive along; `setVehicle` takes it back */
+  bool taxi = false;
+  /** for how long the vehicle has been standing on a zigzag line (Zeichen 299: no stopping) – s; and the longest that is no fault yet */
+  double onZigzag = 0;
+  static constexpr double ZIGZAG_STAND = 6;
+  /** Does the zigzag line of `e` (all along: Edge::zigzag; over stretches: zigzagRuns) lie at station `s`, on the side `side` (+1 left of a→b, −1 right)? */
+  static bool zigzagAt(const Edge& e, double s, int side);
+  // --- lane n: end ---
   /** On the practice yard there are no roads and no traffic: nothing here is judged. */
   bool yard = false;
   /**

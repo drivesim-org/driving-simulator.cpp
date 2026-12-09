@@ -212,13 +212,20 @@ bool BusLineEditor::addCall(int line, int place) {
   return setCalls(line, cs);
 }
 
-bool BusLineEditor::setHeadway(int line, const patch::Headway& every) {
+bool BusLineEditor::setHeadway(int line, const patch::Headway& every, int day) {
   const patch::BusResult& r = now();
   if (!r.lines || line < 0 || line >= static_cast<int>(r.lines->lines.size())) return false;
   patch::Op o;
   o.op = "set";
   o.t = patch::busLineRef(r, line);
-  const std::vector<patch::Headway> tt{every, every, every};
+  std::vector<patch::Headway> tt{every, every, every};
+  // --- 2.6 lane n --- (one day type's timetable: the other two stay)
+  const std::vector<patch::Headway>& had = r.headways[static_cast<size_t>(line)];
+  if (day >= 0 && day < 3 && had.size() == 3) {
+    tt = had;
+    tt[static_cast<size_t>(day)] = every;
+  }
+  // --- lane n: end ---
   o.v = members({{"tt", patch::headwayJson(tt)}});
   o.was = members({{"tt", patch::headwayJson(r.headways[static_cast<size_t>(line)])}});
   // (a line of the map gets its calls with it: a timetable of its own counts on its stops as they are)

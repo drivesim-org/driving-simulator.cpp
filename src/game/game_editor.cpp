@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -27,6 +28,9 @@
 #include "editor/editor.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/parking.h"  // (2.6 lane s)
+#include "editor/tools/streetthings.h"  // (2.6 lane n)
+#include "game/farfollow.h"  // (2.6 lane n)
+#include "render/far.h"  // (2.6 lane n)
 #include "patch/assets.h"  // (lane G, B4)
 #include "game/clock.h"
 #include "game/editor_baked.h"
@@ -133,6 +137,62 @@ void editorStripCars(Game& g) {
   for (const std::string& key : stripWatches()[&g].stale(*g.app.world, *g.app.patches)) g.app.tiles->retile(key);
 }
 // --- 2.6 lane s: end ---
+
+// --- 2.6 lane n --- the lamps and trees along the roads patches changed (editor/tools/streetthings.h)
+std::unordered_map<const Game*, ed::StreetWatch>& streetWatches() {
+  static auto* all = new std::unordered_map<const Game*, ed::StreetWatch>();
+  return *all;
+}
+/** The tiles whose lamps and trees were listed before a road was as it is now: their lists made anew. */
+void editorStreetThings(Game& g) {
+  if (!g.app.patches || !g.app.tiles || !g.app.world || !g.app.patches->streetThings) return;
+  if (g.app.patches->netBase.empty() && g.app.patches->streetBase.empty()) return;
+  for (const std::string& key : streetWatches()[&g].stale(*g.app.world, *g.app.patches)) g.app.tiles->retile(key);
+}
+
+// the far view follows the ground the patches changed (game/farfollow.h): looked at twice a second
+struct FarFollow {
+  uint64_t version = ~static_cast<uint64_t>(0);
+  uint64_t ops = 0;
+  const void* data = nullptr;
+  int n = 0;
+  double at = 0;
+};
+std::unordered_map<const Game*, FarFollow>& farFollows() {
+  static auto* all = new std::unordered_map<const Game*, FarFollow>();
+  return *all;
+}
+void editorFarFollow(Game& g, double nowMs) {
+  if (!g.far || !g.far->data || !g.app.patches || !g.app.tiles || !g.app.map) return;
+  FarFollow& s = farFollows()[&g];
+  if (nowMs - s.at < 500 && s.at > 0) return;
+  s.at = nowMs;
+  // (the points across a tile's heights: every tile of a map has as many)
+  int n = 0;
+  for (const auto& entry : g.app.tiles->tiles)
+    if (entry.second && entry.second->header.terrainN > 1) {
+      n = entry.second->header.terrainN;
+      break;
+    }
+  if (n < 2) return;
+  // (what the changes of heights are now: their number and their codes – a patch in the making changes in place)
+  uint64_t ops = 0;
+  for (const patch::Loaded& l : g.app.patches->patches) {
+    if (!l.doc) continue;
+    for (const patch::Op& o : l.doc->ops)
+      if (o.op == "raster") ops = ops * 1099511628211ull + static_cast<uint64_t>(std::hash<std::string>()(o.t.tile + (o.v.at("d").isString() ? o.v.at("d").str : std::string()))) + 1;
+  }
+  const void* data = g.far->data->heights.data();
+  if (s.version == g.app.patches->version && s.ops == ops && s.data == data && s.n == n) return;
+  const bool had = g.far->lifted() > 0;
+  s.version = g.app.patches->version;
+  s.ops = ops;
+  s.data = data;
+  s.n = n;
+  if (ops == 0 && !had) return;
+  g.far->setLift(farLiftOf(*g.far->data, g.app.map->tiles, n, *g.app.patches));
+}
+// --- lane n: end ---
 
 /** One layer of a tile's picture shown or hidden: its meshes by the names the renderers give them. */
 void tileLayer(LoadedTile& tile, const std::string& id, bool on) {
@@ -349,6 +409,7 @@ void makeEditor(Game& g) {
     host.netChanged = [&g] {
       g.editorNetChanged = true;
       editorStripCars(g);  // (2.6 lane s)
+      editorStreetThings(g);  // (2.6 lane n)
       // (lane A, R2: the roads that are gone are shut in the planner's network)
       editorCloseGone(g);
       // (the way being followed was made of lanes that may be gone: found anew when the drive goes on)
@@ -404,6 +465,14 @@ void Game::editorOwnPatches(MapLoader& map, patch::PatchSet& set) {
     };
   }
   // --- 2.6 lane s: end ---
+  // --- 2.6 lane n --- (a road's lighting, its verges', median's, build-outs' and bulbs' trees changed by a patch: the lamps and trees of the tiles' lists follow)
+  if (app.patches && app.patches.get() == &set) {
+    streetWatches().erase(this);
+    app.patches->streetThings = [this](double cx, double cz, double size, std::vector<TileObject>& objects, std::vector<float>& trees, std::vector<int32_t>& treeIds) {
+      if (app.world && app.patches) ed::streetThingsIntoTile(*app.world, *app.patches, cx, cz, size, objects, trees, treeIds);
+    };
+  }
+  // --- lane n: end ---
   if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
   // (lane G, B4: the player's imported assets – known at once, their bytes read from the device's store meanwhile)
   patch::Assets::get().loadDevice().detach();
@@ -1121,6 +1190,19 @@ void Game::enterEditor(double x, double y, double z) {
         return {editorShell->view.x, editorShell->view.z};
       };
       bh.reach = [this] { return editorShell ? std::max(0.6, editorShell->metresPerPixel() * 22) : 3.0; };
+      // --- 2.6 lane n --- (a stop of a line where no bus stop is: made with the line, a bus stop with what stops have)
+      bh.newStop = [this](double px, double pz) {
+        ed::RailEditor* re = railEditor(*this);
+        if (!re) return false;
+        std::string name;
+        SurfaceHit near;
+        if (app.world && app.world->nearestRoad(px, pz, 60, 0, near) && near.edge) name = near.edge->name;
+        if (name.empty()) name = ed::text("ed.kind.stop", settings.lang);
+        if (!re->addStop(px, pz, name, STOP_FLAG_BUS, STOP_FLAG_SHELTER | STOP_FLAG_BENCH | STOP_FLAG_BIN | STOP_FLAG_BOARD | STOP_FLAG_LIT)) return false;
+        re->now();
+        return true;
+      };
+      // --- lane n: end ---
       more->buses = std::make_shared<ed::BusLinesUi>(std::move(bh));
     }
     shell.panels["transit"] = [more](const dom::El& into) {
@@ -1570,6 +1652,7 @@ void Game::editorFrame() {
   const double nowMs = plat::nowMs();
   const double dt = editorFrameAt > 0 ? std::min(0.1, std::max(0.0, (nowMs - editorFrameAt) / 1000)) : 0;
   editorFrameAt = nowMs;
+  editorFarFollow(*this, nowMs);  // (2.6 lane n: the far view follows the ground patches changed)
   if (signals && app.map && lanes && nowMs - editorDarkAt > 5000) {
     editorDarkAt = nowMs;
     for (const int controller : signals->refreshDark()) signalFollowsDark(controller);
@@ -1852,6 +1935,7 @@ void Game::editorRoadsCame(const WorldChange& c) {
     if (editor) editor->roadsCame(c);
   }
   editorStripCars(*this);  // (2.6 lane s: the tiles came before their roads – the strips' cars are listed now)
+  editorStreetThings(*this);  // (2.6 lane n: … and the lamps and trees along the roads patches changed)
   if (!routeOverlay || !lanes) return;
   const auto patched = [&](int id) { return routeOverlay->has(id) || (app.patches && app.patches->netTouched.count(id) > 0); };
   for (const Edge* e : c.edges)

@@ -19,7 +19,9 @@
 #include "editor/tools/baked.h"
 #include "editor/tools/collision.h"
 #include "editor/tools/railpicture.h"
+#include "editor/tools/parking.h"
 #include "editor/tools/roadregen.h"
+#include "editor/tools/streetthings.h"
 #include "patch/assets.h"  // (lane G, B4)
 #include "engine/engine.h"
 #include "render/tiles.h"
@@ -151,6 +153,11 @@ std::string fileLayer(const std::string& overlay) {
   if (overlay == "pmark") return "mark";
   // (N6, rails: the tracks drawn anew are structures, as the map's build draws rails – objects.ts)
   if (overlay == "rails") return "struct";
+  // --- 2.6 lane n --- (a tunnel's lamps – 2.5.0's overlay "glow" – are written as structures: their boxes hang under the
+  // roof in their light colour; a tile's file has no layer that shines by itself, so in a baked tunnel they are lit as
+  // the walls are)
+  if (overlay == "glow") return "struct";
+  // --- lane n: end ---
   return "";
 }
 
@@ -407,6 +414,19 @@ Task<std::shared_ptr<BakeWorld>> BakeWorld::open(std::shared_ptr<MapFiles> files
     co_return res;
   };
   w->tiles->patchTile = [s](UnpackedTile& t) { s->applyTile(t); };
+  // --- 2.6 lane n --- (what the game puts into the tiles' lists from the roads' records is baked as the game makes it:
+  // the cars of the parking strips patches changed – lane s –, the lamps and trees along the roads they changed; the
+  // net is read before the tiles here, so the lists are made once, with the roads as they are)
+  {
+    MapLoader* m = w->map.get();
+    PatchSet* raw = w->set.get();
+    raw->stripCars = [m, raw](double cx, double cz, double size, const std::vector<SignPost>& signs, const std::vector<TileObject>& objects, std::vector<ParkedCar>& cars,
+                              std::vector<int32_t>& carIds) { stripCarsIntoTile(m->world, *raw, cx, cz, size, signs, objects, cars, carIds); };
+    raw->streetThings = [m, raw](double cx, double cz, double size, std::vector<TileObject>& objects, std::vector<float>& trees, std::vector<int32_t>& treeIds) {
+      streetThingsIntoTile(m->world, *raw, cx, cz, size, objects, trees, treeIds);
+    };
+  }
+  // --- lane n: end ---
   // --- 2.6 lane t --- (the pictures the patches' areas put on the ground: drawn as the game draws them, and so
   // written – the triangles out of the tile's `ground`, into its `skin_*` with the buildings' pictures)
   w->tiles->setSurfaces(patch::surfacePictures(*s));
@@ -538,7 +558,7 @@ std::vector<std::string> tilesInBox(const TileGrid& g, const std::vector<double>
 
 // --- a tile written down --------------------------------------------------------------------------------
 
-std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const PatchSet& set, std::string* why) {
+std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const PatchSet& set, std::string* why, const RoadRegen* roads) {
   // (the tile's lookups are not const: they make what follows from its sections when first asked)
   LoadedTile& tile = const_cast<LoadedTile&>(tile0);
   UnpackedSections u = unpackSections(file);
@@ -566,6 +586,9 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
   };
   bool changed = false;
   const LoadedTile::Base* base = tile.base.get();
+  // (2.6 lane n: the tile's walls as they are written, where the cars' outlines changed them)
+  std::vector<float> wallsNow;
+  bool wallsSet = false;
 
   // the lists: signs and objects in the header, trees, parked cars (and the walls of their outlines)
   if (base) {
@@ -597,10 +620,35 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
       replace("parkedK", coded("parkedK", SectionArray(a.parkedK)));
       const SectionArray* seg = tile.data.get("collSeg");
       std::vector<float> walls;
-      if (patchCarWalls(seg && seg->type == SectionType::F32 ? &seg->f32 : nullptr, base->cars, cars, tile.data.carIds, walls)) replace("collSeg", SectionData(SectionArray(walls)));
+      if (patchCarWalls(seg && seg->type == SectionType::F32 ? &seg->f32 : nullptr, base->cars, cars, tile.data.carIds, walls)) {
+        replace("collSeg", SectionData(SectionArray(walls)));
+        wallsNow = walls;
+        wallsSet = true;
+      }
       changed = true;
     }
   }
+  // --- 2.6 lane n --- (the hedges of the medians made anew: the tile's own line of a hedge that is gone or made anew
+  // out of its walls, the lines of those that stand there now in – as the game collides with them, game.cpp)
+  const SectionArray* segNow = tile.data.get("collSeg");
+  if (roads && (wallsSet || !segNow || segNow->type == SectionType::F32)) {
+    if (!wallsSet && segNow) wallsNow = segNow->f32;
+    std::vector<float> kept;
+    for (size_t i = 0; i + 4 < wallsNow.size(); i += 5) {
+      const float* q = wallsNow.data() + i;
+      if (roads->hedgeMasked((q[0] + q[2]) / 2.0, q[4] + 0.4, (q[1] + q[3]) / 2.0)) continue;
+      kept.insert(kept.end(), q, q + 5);
+    }
+    const bool went = kept.size() != wallsNow.size();
+    const std::vector<double>* more = roads->furnitureWallsOf(tile.key);
+    if (more)
+      for (const double v : *more) kept.push_back(static_cast<float>(v));
+    if (went || more) {
+      replace("collSeg", SectionData(SectionArray(kept)));
+      changed = true;
+    }
+  }
+  // --- lane n: end ---
   // the collision rings without the buildings deleted for good
   {
     std::vector<float> pts;
@@ -948,7 +996,7 @@ Task<BakeResult> bake(std::shared_ptr<MapFiles> files, std::vector<std::shared_p
     std::optional<Bytes> file = co_await w->tileFile(key);
     if (!file) continue;
     std::string why;
-    std::optional<Bytes> baked = bakedTile(*tile, *file, *w->set, &why);
+    std::optional<Bytes> baked = bakedTile(*tile, *file, *w->set, &why, w->editor->roadRegen());  // (2.6 lane n: with the hedges' walls)
     if (!why.empty()) r.notes.push_back("tile " + key + ": " + why);
     if (baked) tilesOut[key] = gzipBytes(*baked);
   }

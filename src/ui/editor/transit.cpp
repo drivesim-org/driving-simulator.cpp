@@ -511,10 +511,19 @@ void TransitUi::lineInspector(const dom::El& into, const Thing& thing) {
   const std::vector<patch::Headway>& h = r.headways[static_cast<size_t>(line)];
   into.append(el("p", "ed-park-head", t("ed.tr.timetable")));
   if (h.empty()) into.append(el("small", "ed-muted", t("ed.tr.mapTimes")));
-  headwayRows(into, h.empty() ? every : h[0], [this, line](const patch::Headway& n) {
-    message = rails()->setHeadway(line, n) ? "" : t("ed.tr.nothing");
+  // --- 2.6 lane n --- (a timetable per day type: every day alike, or Monday to Friday, Saturday, Sundays by themselves)
+  choices<int>(into, "ed-tr-day", t("ed.n26.bus.days"), {{-1, t("ed.n26.bus.all")}, {0, t("ed.n26.bus.week")}, {1, t("ed.n26.bus.sat")}, {2, t("ed.n26.bus.sun")}}, day, [this](const int& v) {
+    day = v;
     again();
   });
+  const bool differ = h.size() == 3 && (h[0].every != h[1].every || h[0].from != h[1].from || h[0].to != h[1].to || h[0].every != h[2].every || h[0].from != h[2].from || h[0].to != h[2].to);
+  if (day < 0 && differ) into.append(el("small", "ed-muted ed-tr-differ", t("ed.n26.bus.differ")));
+  const int shown = day >= 0 && h.size() == 3 ? day : 0;
+  headwayRows(into, h.empty() ? every : h[static_cast<size_t>(shown)], [this, line](const patch::Headway& n) {
+    message = rails()->setHeadway(line, n, day) ? "" : t("ed.tr.nothing");
+    again();
+  });
+  // --- lane n: end ---
   into.append(iconButton("ed-wide ed-danger ed-tr-deleteLine", "delete", t("ed.tr.deleteLine"), "", [this, line] {
     message.clear();
     rails()->deleteLine(line);
