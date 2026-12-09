@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "此路口不在环岛的环路上。",
   "ed.n26.rb.no.open": "环路在此未闭合——其中一部分尚未加载。",
   "ed.n26.rb.no.chunk": "环路延伸到了地图的另一块。",
-  "ed.n26.step.unroundabout": "已拆除环岛"
+  "ed.n26.step.unroundabout": "已拆除环岛",
+  "ed.roads.rb.ring": "环道",
+  "ed.roads.rb.oneLane": "单车道",
+  "ed.roads.rb.twoLanes": "双车道",
+  "ed.roads.rb.splitters": "分隔岛",
+  "ed.roads.rb.splittersHint": "每条双向道路在环道前分开：右侧驶入，左侧驶出，中间是带 222 号标志的草地岛。"
 }

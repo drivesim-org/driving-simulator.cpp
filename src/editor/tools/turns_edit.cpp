@@ -5,9 +5,11 @@
  * turns.h says what they write), made anew in the world as any change of a road or a junction is.
  */
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/geom.h"
@@ -23,6 +25,11 @@ namespace fs::ed {
 namespace {
 
 double cm(double v) { return std::round(v * 100) / 100; }
+
+// --- 2.6.x roads --- (a ring of two lanes; a splitter island's length from the ring's outer edge to the fork, how far
+// each half's middle lies from the road's line at the ring, a half's width)
+constexpr double RB_TWO_LANES_W = 8.0, RB_SPLITTER_LEN = 16, RB_SPLITTER_OFF = 3.25, RB_SPLITTER_LANE = 3.5;
+// --- roads: end ---
 
 Json one(const std::string& key, Json value) {
   Json o = Json::makeObject();
@@ -326,7 +333,10 @@ double stationAt(const Arm& a, double r) {
 
 }  // namespace
 
-bool Editor::makeRoundabout(std::string* why) {
+bool Editor::makeRoundabout(std::string* why) { return makeRoundabout(1, false, why); }
+
+// --- 2.6.x roads: two lanes on the ring, splitter islands (docs/EDITOR.md 5.5 "As built (2.6.x, roads)") ---
+bool Editor::makeRoundabout(int lanes, bool splitters, std::string* why) {
   const auto no = [&](const char* w) {
     if (why) *why = w;
     return false;
@@ -335,11 +345,15 @@ bool Editor::makeRoundabout(std::string* why) {
   if (!n) return false;
   if (n->ctrl == CTRL_ROUNDABOUT) return no("already");
   if (n->arms.size() < 3) return no("arms");
+  lanes = std::clamp(lanes, 1, 2);
   World& w = host_.map->world;
-  // the ring's middle line: round the junction's middle, wide enough for its widest road
+  // the ring: its width by its lanes; its middle line round the junction's middle, wide enough for its widest road
+  const double ringW = lanes == 2 ? RB_TWO_LANES_W : 4.5;
   double widest = 0;
   for (const Arm* a : n->arms) widest = std::max(widest, a->edge->width);
-  const double r = cm(std::max(11.0, widest * 0.6 + 8));
+  const double r = cm(std::max(lanes == 2 ? 14.0 : 11.0, widest * 0.6 + 8 + (ringW - 4.5) / 2));
+  // where an arm with a splitter island is cut (the fork), how far its two halves lie from its line at the ring
+  const double forkAt = r + ringW / 2 + RB_SPLITTER_LEN;
   struct Cut {
     const Arm* arm;
     double s = 0;
@@ -347,16 +361,45 @@ bool Editor::makeRoundabout(std::string* why) {
     /** its angle round the middle, anticlockwise seen from above with north up */
     double psi = 0;
     patch::Ref node;
+    /** a splitter island: the road is cut at the fork, its halves meet the ring either side of psi */
+    bool split = false;
+  };
+  /** a place on an arm's line `d` metres from the junction: where, which way is out, the side the way in keeps to */
+  struct Frame {
+    double x = 0, y = 0, z = 0, ux = 0, uz = 0;
+    /** the way in's right (the entry's side): (uz, −ux) */
+    double rx = 0, rz = 0;
+  };
+  const auto frameAt = [&](const Arm& a, double d) {
+    Frame f;
+    const double s = stationAt(a, d);
+    const Edge& e = *a.edge;
+    PolySample p;
+    samplePolyline(e.pl, s == s ? s : (a.out ? e.len : 0), p);
+    f.x = p.x;
+    f.y = p.y;
+    f.z = p.z;
+    f.ux = a.out ? p.tx : -p.tx;
+    f.uz = a.out ? p.tz : -p.tz;
+    f.rx = f.uz;
+    f.rz = -f.ux;
+    return f;
   };
   std::vector<Cut> cuts;
   const std::string chunk = patch::netChunkOf(n->x, n->z);
   for (const Arm* a : n->arms) {
     const Edge& e = *a->edge;
     if (e.a == e.b || (e.flags & (EF_BRIDGE | EF_TUNNEL))) return no("short");
-    const double s = stationAt(*a, r);
-    if (!(s == s) || std::min(s, e.len - s) < 1 || (a->out ? e.len - s : s) < 8) return no("short");
     Cut c;
     c.arm = a;
+    // (a splitter island on a road driven both ways that is long enough for it; else the ring cuts it as before)
+    c.split = splitters && e.lanesF > 0 && e.lanesB > 0;
+    double s = stationAt(*a, c.split ? forkAt : r);
+    if (c.split && (!(s == s) || std::min(s, e.len - s) < 1 || (a->out ? e.len - s : s) < 8)) {
+      c.split = false;
+      s = stationAt(*a, r);
+    }
+    if (!(s == s) || std::min(s, e.len - s) < 1 || (a->out ? e.len - s : s) < 8) return no("short");
     c.s = cm(s);
     PolySample p;
     samplePolyline(e.pl, c.s, p);
@@ -364,19 +407,52 @@ bool Editor::makeRoundabout(std::string* why) {
     c.y = p.y;
     c.z = p.z;
     if (patch::netChunkOf(c.x, c.z) != chunk) return no("chunk");
-    c.psi = std::atan2(-(c.z - n->z), c.x - n->x);
+    const Frame at = frameAt(*a, r);
+    c.psi = std::atan2(-(at.z - n->z), at.x - n->x);
     cuts.push_back(c);
   }
   std::sort(cuts.begin(), cuts.end(), [](const Cut& p, const Cut& q) { return p.psi < q.psi; });
+  // the places where roads meet the ring, anticlockwise: a road's cut, or a splitter's exit (before) and entry (after)
+  struct RingPlace {
+    double psi = 0;
+    double x = 0, y = 0, z = 0;
+    patch::Ref node;
+    /** the cut it belongs to, and 0 its cut / 1 the exit / 2 the entry of a splitter island */
+    size_t cut = 0;
+    int kind = 0;
+  };
+  const double half = RB_SPLITTER_OFF / r;
+  std::vector<RingPlace> places;
   for (size_t i = 0; i < cuts.size(); i++) {
-    const Cut& p = cuts[i];
-    const Cut& q = cuts[(i + 1) % cuts.size()];
+    const Cut& c = cuts[i];
+    if (!c.split) {
+      places.push_back(RingPlace{c.psi, c.x, c.y, c.z, c.node, i, 0});
+      continue;
+    }
+    for (int k : {1, 2}) {
+      RingPlace p;
+      p.psi = c.psi + (k == 1 ? -half : half);
+      p.x = n->x + r * std::cos(p.psi);
+      p.z = n->z - r * std::sin(p.psi);
+      const double y = groundAt(p.x, p.z, n->y);
+      p.y = y == y ? y : n->y;
+      p.cut = i;
+      p.kind = k;
+      places.push_back(p);
+    }
+  }
+  std::stable_sort(places.begin(), places.end(), [](const RingPlace& p, const RingPlace& q) { return p.psi < q.psi; });
+  for (size_t i = 0; i < places.size(); i++) {
+    const RingPlace& p = places[i];
+    const RingPlace& q = places[(i + 1) % places.size()];
     if (std::hypot(p.x - q.x, p.z - q.z) < 6) return no("close");
+    // (a splitter's two halves meet the ring next to each other, the exit first)
+    if (p.kind == 1 && (q.kind != 2 || q.cut != p.cut)) return no("close");
   }
   Step s;
   s.label = "ed.step.roundabout";
   s.what = selected->label;
-  // each road cut at the ring; its part inside goes
+  // each road cut at the ring (or at its fork); its part inside goes
   for (Cut& c : cuts) {
     const Edge& e = *c.arm->edge;
     patch::Op cut;
@@ -399,39 +475,41 @@ bool Editor::makeRoundabout(std::string* why) {
     s.ops.push_back(std::move(cut));
     s.ops.push_back(std::move(del));
   }
-  // the ring: one-way, anticlockwise, from each cut to the next
+  for (RingPlace& p : places)
+    if (p.kind == 0) p.node = cuts[p.cut].node;
+  // the ring: one-way, anticlockwise, from each place to the next (a splitter's places are junctions the ring makes)
   const Edge* main = cuts[0].arm->edge;
   for (const Cut& c : cuts)
     if (c.arm->edge->tier > main->tier) main = c.arm->edge;
   const bool urban = (main->flags & EF_URBAN) != 0;
-  for (size_t i = 0; i < cuts.size(); i++) {
-    const Cut& p = cuts[i];
-    const Cut& q = cuts[(i + 1) % cuts.size()];
+  const double limit = urban ? 30 : 40;
+  const auto line3 = [](Json& line, double x, double y, double z) {
+    line.push(Json(cm(x)));
+    line.push(Json(cm(y)));
+    line.push(Json(cm(z)));
+  };
+  for (size_t i = 0; i < places.size(); i++) {
+    RingPlace& p = places[i];
+    RingPlace& q = places[(i + 1) % places.size()];
     double to = q.psi;
     while (to <= p.psi) to += 2 * PI;
     Json line = Json::makeArray();
-    const auto place = [&](double x, double y, double z) {
-      line.push(Json(cm(x)));
-      line.push(Json(cm(y)));
-      line.push(Json(cm(z)));
-    };
-    place(p.x, p.y, p.z);
+    line3(line, p.x, p.y, p.z);
     const int steps = std::max(2, static_cast<int>(std::ceil((to - p.psi) / (PI / 18))));
     for (int k = 1; k < steps; k++) {
       const double a = p.psi + (to - p.psi) * k / steps;
       const double x = n->x + r * std::cos(a), z = n->z - r * std::sin(a);
       const double y = groundAt(x, z, n->y);
-      place(x, y == y ? y : n->y, z);
+      line3(line, x, y == y ? y : n->y, z);
     }
-    place(q.x, q.y, q.z);
+    line3(line, q.x, q.y, q.z);
     Json v = Json::makeObject();
     v.set("c", Json(main->cls));
     v.set("n", Json(std::string()));
-    v.set("lf", Json(1));
+    v.set("lf", Json(lanes));
     v.set("lb", Json(0));
-    v.set("lw", Json(4.5));
-    v.set("w", Json(4.5));
-    const double limit = urban ? 30 : 40;
+    v.set("lw", Json(ringW / lanes));
+    v.set("w", Json(ringW));
     v.set("mf", Json(limit));
     v.set("mb", Json(limit));
     v.set("s", Json(static_cast<int>(SURF_ASPHALT)));
@@ -440,12 +518,24 @@ bool Editor::makeRoundabout(std::string* why) {
     v.set("sr", Json(urban ? 2.0 : 0.0));
     v.set("f", Json(EF_ROUNDABOUT | (main->flags & (EF_URBAN | EF_LIT))));
     v.set("p", std::move(line));
-    v.set("a", patch::refToJson(p.node));
-    v.set("b", patch::refToJson(q.node));
     patch::Op o;
     o.op = "add";
     o.k = "edge";
     o.id = session.newThingId();
+    // (a place the ring makes: the junction at this road's end, named after it)
+    const bool newA = p.node.empty(), newB = q.node.empty() && &q != &p;
+    v.set("a", newA ? Json() : patch::refToJson(p.node));
+    if (newA) {
+      p.node.k = "node";
+      p.node.p = session.id + ":" + o.id + ".a";
+      p.node.at = {cm(p.x), cm(p.z)};
+    }
+    v.set("b", newB ? Json() : patch::refToJson(q.node));
+    if (newB) {
+      q.node.k = "node";
+      q.node.p = session.id + ":" + o.id + ".b";
+      q.node.at = {cm(q.x), cm(q.z)};
+    }
     o.v = std::move(v);
     s.ops.push_back(std::move(o));
   }
@@ -454,7 +544,7 @@ bool Editor::makeRoundabout(std::string* why) {
     patch::Op o;
     o.op = "area";
     o.id = session.newThingId();
-    const double inner = r - 2.25 - 0.5;
+    const double inner = r - ringW / 2 - 0.5;
     for (int k = 0; k < 24; k++) {
       const double a = k * 2 * PI / 24;
       o.p.push_back(cm(n->x + inner * std::cos(a)));
@@ -464,39 +554,116 @@ bool Editor::makeRoundabout(std::string* why) {
     s.ops.push_back(std::move(o));
   }
   // --- lane n: end ---
-  // who comes in: give way (the applier's roles) – the signs say so, 205 over 215, on the right a few metres out
-  for (const Cut& c : cuts) {
-    const Arm& a = *c.arm;
-    if (!a.isApproach) continue;
-    const Edge& e = *a.edge;
-    const bool forward = !a.out;
-    const double into = r + 4;
-    if (into > e.len - 2) continue;
-    PolySample at;
-    samplePolyline(e.pl, a.out ? into : e.len - into, at);
-    const double dir = forward ? 1 : -1;
-    const double nx = at.tz, nz = -at.tx;
-    const double side = e.width / 2 + (a.out ? e.swR : e.swL) * 0.5 + 0.6;
-    const double x = cm(at.x - dir * nx * side), z = cm(at.z - dir * nz * side);
+  // a post: plates, where, facing who comes in along u
+  const auto post = [&](double x, double z, double yRef, double ux, double uz, double h, std::initializer_list<const char*> codes) {
     patch::Op o;
     o.op = "add";
     o.k = "sign";
     o.id = session.newThingId();
     o.v = Json::makeObject();
-    o.v.set("x", Json(x));
-    o.v.set("z", Json(z));
-    const double y = standAt(x, z, at.y);
+    o.v.set("x", Json(cm(x)));
+    o.v.set("z", Json(cm(z)));
+    const double y = standAt(cm(x), cm(z), yRef);
     if (y == y) o.v.set("y", Json(cm(y)));
-    o.v.set("yaw", Json(std::round(std::atan2(dir * at.tx, dir * at.tz) * 10000) / 10000));
-    o.v.set("h", Json(2.2));
+    o.v.set("yaw", Json(std::round(std::atan2(-ux, -uz) * 10000) / 10000));
+    o.v.set("h", Json(h));
     Json plates = Json::makeArray();
-    plates.push(Json(std::string("205")));
-    plates.push(Json(std::string("215")));
+    for (const char* c : codes) plates.push(Json(std::string(c)));
     o.v.set("s", std::move(plates));
     s.ops.push_back(std::move(o));
+  };
+  // (2.6.x roads) the splitter islands: each arm's two halves – one-way, the way in on the right of who comes in –
+  // from its fork to the ring, the island between them (grass, kerbed by the roads' edges) with 222 at its nose
+  for (size_t i = 0; i < cuts.size(); i++) {
+    const Cut& c = cuts[i];
+    if (!c.split) continue;
+    const Arm& a = *c.arm;
+    const Edge& e = *a.edge;
+    const RingPlace* exit = nullptr;
+    const RingPlace* entry = nullptr;
+    for (const RingPlace& p : places)
+      if (p.cut == i) (p.kind == 1 ? exit : entry) = &p;
+    if (!exit || !entry) continue;
+    const double laneW = RB_SPLITTER_LANE;
+    const bool walk = (e.swL > 0 || e.swR > 0);
+    for (int side : {1, -1}) {
+      // the way in (side 1: its right of who comes in) from the fork to the ring, the way out back
+      Json line = Json::makeArray();
+      std::vector<std::array<double, 3>> pts;
+      pts.push_back({c.x, c.y, c.z});
+      for (const auto& [d, share] : {std::pair{forkAt - 6, 0.7}, std::pair{r + ringW / 2 + 4, 0.92}, std::pair{r + ringW / 2 + 0.5, 1.0}}) {
+        const Frame f = frameAt(a, d);
+        const double off = RB_SPLITTER_OFF * share * side;
+        const double x = f.x + f.rx * off, z = f.z + f.rz * off;
+        const double y = groundAt(x, z, f.y);
+        pts.push_back({x, y == y ? y : f.y, z});
+      }
+      const RingPlace& end = side == 1 ? *entry : *exit;
+      pts.push_back({end.x, end.y, end.z});
+      if (side == -1) std::reverse(pts.begin(), pts.end());
+      for (const auto& q : pts) line3(line, q[0], q[1], q[2]);
+      Json v = Json::makeObject();
+      v.set("c", Json(e.cls));
+      v.set("n", Json(e.name));
+      v.set("lf", Json(1));
+      v.set("lb", Json(0));
+      v.set("lw", Json(laneW));
+      v.set("w", Json(laneW));
+      v.set("mf", Json(limit));
+      v.set("mb", Json(limit));
+      v.set("s", Json(static_cast<int>(SURF_ASPHALT)));
+      // (the island's side has no pavement; the outer side has one where the road had)
+      v.set("sl", Json(0));
+      v.set("sr", Json(walk ? 2.0 : 0.0));
+      v.set("f", Json(e.flags & (EF_URBAN | EF_LIT)));
+      v.set("p", std::move(line));
+      v.set("a", patch::refToJson(side == 1 ? c.node : exit->node));
+      v.set("b", patch::refToJson(side == 1 ? entry->node : c.node));
+      patch::Op o;
+      o.op = "add";
+      o.k = "edge";
+      o.id = session.newThingId();
+      o.v = std::move(v);
+      s.ops.push_back(std::move(o));
+    }
+    // the island: from its nose (a few metres inside the fork) to the ring's outer edge, clear of both halves
+    {
+      patch::Op o;
+      o.op = "area";
+      o.id = session.newThingId();
+      const double base = r + ringW / 2 + 0.9;
+      const double wide = RB_SPLITTER_OFF - laneW / 2 - 0.45;
+      const std::vector<std::pair<double, double>> shape{{forkAt - 5.5, 0},       {forkAt - 6.5, 0.4},  {base + 3, wide},
+                                                         {base, wide},          {base, -wide},       {base + 3, -wide},
+                                                         {forkAt - 6.5, -0.4}};
+      for (const auto& [d, off] : shape) {
+        const Frame f = frameAt(a, d);
+        o.p.push_back(cm(f.x + f.rx * off));
+        o.p.push_back(cm(f.z + f.rz * off));
+      }
+      o.rule = one("cover", Json(std::string("grass")));
+      s.ops.push_back(std::move(o));
+    }
+    // 222 (keep right) at its nose
+    {
+      const Frame f = frameAt(a, forkAt - 5.6);
+      post(f.x, f.z, f.y, f.ux, f.uz, 1.45, {"222"});
+    }
+  }
+  // who comes in: give way (the applier's roles) – the signs say so, 205 over 215, on the right a few metres out
+  for (const Cut& c : cuts) {
+    const Arm& a = *c.arm;
+    if (!a.isApproach) continue;
+    const Edge& e = *a.edge;
+    const double into = r + ringW / 2 + 1.75;
+    if (into > e.len - 2) continue;
+    const Frame f = frameAt(a, into);
+    const double side = c.split ? RB_SPLITTER_OFF + RB_SPLITTER_LANE / 2 + ((e.swL > 0 || e.swR > 0) ? 1.0 : 0.6)
+                                : e.width / 2 + (a.out ? e.swR : e.swL) * 0.5 + 0.6;
+    post(f.x + f.rx * side, f.z + f.rz * side, f.y, f.ux, f.uz, 2.2, {"205", "215"});
   }
   // (afterwards: the junction where the first road meets the ring – once the world has it)
-  const patch::Ref first = cuts[0].node;
+  const patch::Ref first = places[0].node;
   others.clear();
   pendingSelect_ = first;
   if (!apply(std::move(s), first)) {
@@ -565,13 +732,37 @@ bool Editor::removeRoundabout(std::string* why) {
     if (patch::netChunkOf(r->x, r->z) != chunk) return no("chunk");
     reach = std::max(reach, std::hypot(r->x - cx, r->z - cz));
   }
+  // --- 2.6.x roads --- (splitter islands: a road's fork whose two one-way halves both meet the ring goes with it –
+  // welded into the middle, the halves between it and the ring go as the ring's roads do)
+  std::vector<const Node*> forks;
+  {
+    const std::set<const Node*> onRing(ring.begin(), ring.end());
+    const auto oneWay = [](const Edge* e) { return e && (e->lanesF == 0 || e->lanesB == 0) && !(e->flags & EF_ROUNDABOUT); };
+    for (const Node* r : ring)
+      for (const Arm* a : r->arms) {
+        if (!oneWay(a->edge)) continue;
+        const Node* x = a->edge->a == r ? a->edge->b : a->edge->a;
+        if (!x || onRing.count(x) || x->stub || x->arms.size() != 3 || std::find(forks.begin(), forks.end(), x) != forks.end()) continue;
+        int halves = 0;
+        for (const Arm* b : x->arms) {
+          const Node* y = b->edge && b->edge->a == x ? b->edge->b : b->edge ? b->edge->a : nullptr;
+          halves += oneWay(b->edge) && onRing.count(y) ? 1 : 0;
+        }
+        if (halves != 2 || patch::netChunkOf(x->x, x->z) != chunk) continue;
+        forks.push_back(x);
+        reach = std::max(reach, std::hypot(x->x - cx, x->z - cz));
+      }
+  }
+  // --- roads: end ---
   // the junction that stays: the selected one, if it is on the ring (it is), else the first
   const Node* keep = n;
   const patch::Ref into = junctionRef(*keep);
   Step s;
   s.label = "ed.n26.step.unroundabout";
   s.what = selected->label;
-  for (const Node* r : ring) {
+  std::vector<const Node*> welded = ring;
+  welded.insert(welded.end(), forks.begin(), forks.end());  // (2.6.x roads)
+  for (const Node* r : welded) {
     if (r == keep) continue;
     patch::Op o;
     o.op = "weld";
@@ -601,13 +792,17 @@ bool Editor::removeRoundabout(std::string* why) {
         if (std::hypot(p.x - cx, p.z - cz) > reach + 15) continue;
         bool round = false;
         for (const std::string& plate : p.s) round = round || plate.substr(0, plate.find(':')) == "215";
+        // (2.6.x roads: 222 on a splitter island's nose, near its fork)
+        bool nose = false;
+        for (const Node* x : forks) nose = nose || std::hypot(p.x - x->x, p.z - x->z) < 9;
+        for (const std::string& plate : p.s) round = round || (nose && plate.substr(0, plate.find(':')) == "222");
         if (!round) continue;
         const Thing post = signThing(tile, k, w.patches);
         if (!post.editable()) continue;
         Json rest = Json::makeArray();
         for (const std::string& plate : p.s) {
           const std::string base = plate.substr(0, plate.find(':'));
-          if (base != "215" && base != "205") rest.push(Json(plate));
+          if (base != "215" && base != "205" && base != "222") rest.push(Json(plate));
         }
         patch::Op o;
         o.t = post.ref;

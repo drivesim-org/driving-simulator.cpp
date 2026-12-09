@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Această intersecție nu se află pe inelul unui sens giratoriu.",
   "ed.n26.rb.no.open": "Inelul nu se închide aici – o parte din el nu este încărcată.",
   "ed.n26.rb.no.chunk": "Inelul ajunge într-o altă bucată a hărții.",
-  "ed.n26.step.unroundabout": "Sens giratoriu eliminat"
+  "ed.n26.step.unroundabout": "Sens giratoriu eliminat",
+  "ed.roads.rb.ring": "Inel",
+  "ed.roads.rb.oneLane": "O bandă",
+  "ed.roads.rb.twoLanes": "Două benzi",
+  "ed.roads.rb.splitters": "Insule separatoare",
+  "ed.roads.rb.splittersHint": "Fiecare drum cu dublu sens se desparte înaintea inelului: intrarea la dreapta, ieșirea la stânga, între ele o insulă de iarbă cu indicatorul 222."
 }

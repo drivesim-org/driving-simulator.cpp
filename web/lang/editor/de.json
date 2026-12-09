@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Diese Kreuzung liegt nicht am Ring eines Kreisverkehrs.",
   "ed.n26.rb.no.open": "Der Ring schließt sich hier nicht – ein Teil davon ist nicht geladen.",
   "ed.n26.rb.no.chunk": "Der Ring reicht in ein anderes Stück der Karte.",
-  "ed.n26.step.unroundabout": "Kreisverkehr entfernt"
+  "ed.n26.step.unroundabout": "Kreisverkehr entfernt",
+  "ed.roads.rb.ring": "Ring",
+  "ed.roads.rb.oneLane": "Ein Fahrstreifen",
+  "ed.roads.rb.twoLanes": "Zwei Fahrstreifen",
+  "ed.roads.rb.splitters": "Fahrbahnteiler",
+  "ed.roads.rb.splittersHint": "Jede in beiden Richtungen befahrene Straße teilt sich vor dem Ring: Einfahrt rechts, Ausfahrt links, eine Grasinsel mit Zeichen 222 dazwischen."
 }

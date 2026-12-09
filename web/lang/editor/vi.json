@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Nút giao này không nằm trên vòng của vòng xuyến.",
   "ed.n26.rb.no.open": "Vòng không khép kín ở đây – một phần chưa được tải.",
   "ed.n26.rb.no.chunk": "Vòng chạm sang một mảnh khác của bản đồ.",
-  "ed.n26.step.unroundabout": "Đã bỏ vòng xuyến"
+  "ed.n26.step.unroundabout": "Đã bỏ vòng xuyến",
+  "ed.roads.rb.ring": "Vòng xuyến",
+  "ed.roads.rb.oneLane": "Một làn",
+  "ed.roads.rb.twoLanes": "Hai làn",
+  "ed.roads.rb.splitters": "Đảo phân làn",
+  "ed.roads.rb.splittersHint": "Mỗi đường hai chiều tách ra trước vòng xuyến: lối vào bên phải, lối ra bên trái, giữa chúng là đảo cỏ có biển 222."
 }

@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "이 교차로는 회전교차로의 고리 위에 있지 않습니다.",
   "ed.n26.rb.no.open": "여기서는 고리가 닫히지 않습니다. 일부가 불러와지지 않았습니다.",
   "ed.n26.rb.no.chunk": "고리가 지도의 다른 조각까지 이어집니다.",
-  "ed.n26.step.unroundabout": "회전교차로 없앰"
+  "ed.n26.step.unroundabout": "회전교차로 없앰",
+  "ed.roads.rb.ring": "회전 차로",
+  "ed.roads.rb.oneLane": "1차로",
+  "ed.roads.rb.twoLanes": "2차로",
+  "ed.roads.rb.splitters": "분리섬",
+  "ed.roads.rb.splittersHint": "양방향 도로마다 회전 차로 앞에서 갈라집니다. 오른쪽은 진입, 왼쪽은 진출, 그 사이에 222 표지가 있는 잔디 섬."
 }

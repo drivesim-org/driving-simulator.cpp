@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "این تقاطع روی حلقهٔ میدان نیست.",
   "ed.n26.rb.no.open": "حلقه اینجا بسته نمی‌شود – بخشی از آن بارگذاری نشده است.",
   "ed.n26.rb.no.chunk": "حلقه به تکهٔ دیگری از نقشه می‌رسد.",
-  "ed.n26.step.unroundabout": "میدان حذف شد"
+  "ed.n26.step.unroundabout": "میدان حذف شد",
+  "ed.roads.rb.ring": "حلقه",
+  "ed.roads.rb.oneLane": "یک خط",
+  "ed.roads.rb.twoLanes": "دو خط",
+  "ed.roads.rb.splitters": "جزیره‌های جداکننده",
+  "ed.roads.rb.splittersHint": "هر راه دوطرفه پیش از حلقه دو شاخه می‌شود: ورودی در راست، خروجی در چپ و میان آن‌ها جزیره‌ای چمنی با تابلوی 222."
 }

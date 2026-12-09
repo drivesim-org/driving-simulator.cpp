@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Dit kruispunt ligt niet op de ring van een rotonde.",
   "ed.n26.rb.no.open": "De ring sluit hier niet – een deel ervan is niet geladen.",
   "ed.n26.rb.no.chunk": "De ring reikt tot in een ander stuk van de kaart.",
-  "ed.n26.step.unroundabout": "Rotonde weggehaald"
+  "ed.n26.step.unroundabout": "Rotonde weggehaald",
+  "ed.roads.rb.ring": "Ring",
+  "ed.roads.rb.oneLane": "Eén rijstrook",
+  "ed.roads.rb.twoLanes": "Twee rijstroken",
+  "ed.roads.rb.splitters": "Splitsingseilanden",
+  "ed.roads.rb.splittersHint": "Elke weg in twee richtingen splitst zich voor de ring: de inrit rechts, de uitrit links, ertussen een grasheuvel met bord 222."
 }

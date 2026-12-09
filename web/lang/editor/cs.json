@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Tato křižovatka neleží na okruhu kruhového objezdu.",
   "ed.n26.rb.no.open": "Okruh se tu neuzavírá – jeho část není načtená.",
   "ed.n26.rb.no.chunk": "Okruh zasahuje do jiného kusu mapy.",
-  "ed.n26.step.unroundabout": "Kruhový objezd odstraněn"
+  "ed.n26.step.unroundabout": "Kruhový objezd odstraněn",
+  "ed.roads.rb.ring": "Okruh",
+  "ed.roads.rb.oneLane": "Jeden pruh",
+  "ed.roads.rb.twoLanes": "Dva pruhy",
+  "ed.roads.rb.splitters": "Dělicí ostrůvky",
+  "ed.roads.rb.splittersHint": "Každá obousměrná silnice se před okruhem rozdělí: vjezd vpravo, výjezd vlevo, mezi nimi travnatý ostrůvek se značkou 222."
 }

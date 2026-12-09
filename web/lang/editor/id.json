@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Persimpangan ini tidak berada di lingkaran bundaran.",
   "ed.n26.rb.no.open": "Lingkaran tidak tertutup di sini – sebagian belum dimuat.",
   "ed.n26.rb.no.chunk": "Lingkaran menjangkau bagian lain dari peta.",
-  "ed.n26.step.unroundabout": "Bundaran dihapus"
+  "ed.n26.step.unroundabout": "Bundaran dihapus",
+  "ed.roads.rb.ring": "Lingkaran",
+  "ed.roads.rb.oneLane": "Satu lajur",
+  "ed.roads.rb.twoLanes": "Dua lajur",
+  "ed.roads.rb.splitters": "Pulau pemisah",
+  "ed.roads.rb.splittersHint": "Setiap jalan dua arah terbelah sebelum lingkaran: jalan masuk di kanan, jalan keluar di kiri, pulau rumput dengan rambu 222 di antaranya."
 }

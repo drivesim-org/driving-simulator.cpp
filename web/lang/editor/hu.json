@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Ez a kereszteződés nincs körforgalom gyűrűjén.",
   "ed.n26.rb.no.open": "A gyűrű itt nem záródik – egy része nincs betöltve.",
   "ed.n26.rb.no.chunk": "A gyűrű átnyúlik a térkép egy másik darabjába.",
-  "ed.n26.step.unroundabout": "Körforgalom eltávolítva"
+  "ed.n26.step.unroundabout": "Körforgalom eltávolítva",
+  "ed.roads.rb.ring": "Körgyűrű",
+  "ed.roads.rb.oneLane": "Egy sáv",
+  "ed.roads.rb.twoLanes": "Két sáv",
+  "ed.roads.rb.splitters": "Terelőszigetek",
+  "ed.roads.rb.splittersHint": "Minden kétirányú út szétválik a gyűrű előtt: jobbra a behajtó, balra a kihajtó ág, köztük füves sziget 222-es táblával."
 }

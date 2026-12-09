@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "この交差点はラウンドアバウトの環の上にありません。",
   "ed.n26.rb.no.open": "ここでは環が閉じていません。一部が読み込まれていません。",
   "ed.n26.rb.no.chunk": "環が地図の別の区画にまたがっています。",
-  "ed.n26.step.unroundabout": "ラウンドアバウトを撤去"
+  "ed.n26.step.unroundabout": "ラウンドアバウトを撤去",
+  "ed.roads.rb.ring": "環道",
+  "ed.roads.rb.oneLane": "1車線",
+  "ed.roads.rb.twoLanes": "2車線",
+  "ed.roads.rb.splitters": "分離島",
+  "ed.roads.rb.splittersHint": "双方向の道路は環道の手前で分かれます。右が流入、左が流出、その間に標識222のある芝生の島。"
 }

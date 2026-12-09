@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Este cruzamento não está no anel de uma rotunda.",
   "ed.n26.rb.no.open": "O anel não fecha aqui – uma parte não está carregada.",
   "ed.n26.rb.no.chunk": "O anel entra noutra parte do mapa.",
-  "ed.n26.step.unroundabout": "Rotunda removida"
+  "ed.n26.step.unroundabout": "Rotunda removida",
+  "ed.roads.rb.ring": "Anel",
+  "ed.roads.rb.oneLane": "Uma faixa",
+  "ed.roads.rb.twoLanes": "Duas faixas",
+  "ed.roads.rb.splitters": "Ilhas separadoras",
+  "ed.roads.rb.splittersHint": "Cada via de dois sentidos divide-se antes do anel: a entrada à direita, a saída à esquerda e entre elas uma ilha de relva com o sinal 222."
 }

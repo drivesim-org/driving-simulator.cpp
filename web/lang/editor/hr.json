@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Ovo raskrižje nije na prstenu kružnog toka.",
   "ed.n26.rb.no.open": "Prsten se ovdje ne zatvara – dio nije učitan.",
   "ed.n26.rb.no.chunk": "Prsten seže u drugi dio karte.",
-  "ed.n26.step.unroundabout": "Kružni tok uklonjen"
+  "ed.n26.step.unroundabout": "Kružni tok uklonjen",
+  "ed.roads.rb.ring": "Prsten",
+  "ed.roads.rb.oneLane": "Jedan trak",
+  "ed.roads.rb.twoLanes": "Dva traka",
+  "ed.roads.rb.splitters": "Razdjelni otoci",
+  "ed.roads.rb.splittersHint": "Svaka dvosmjerna cesta dijeli se prije prstena: ulaz desno, izlaz lijevo, između njih travnati otok sa znakom 222."
 }

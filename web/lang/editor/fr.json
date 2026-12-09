@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Ce carrefour n'est pas sur l'anneau d'un giratoire.",
   "ed.n26.rb.no.open": "L'anneau ne se referme pas ici – une partie n'est pas chargée.",
   "ed.n26.rb.no.chunk": "L'anneau s'étend sur un autre morceau de la carte.",
-  "ed.n26.step.unroundabout": "Giratoire supprimé"
+  "ed.n26.step.unroundabout": "Giratoire supprimé",
+  "ed.roads.rb.ring": "Anneau",
+  "ed.roads.rb.oneLane": "Une voie",
+  "ed.roads.rb.twoLanes": "Deux voies",
+  "ed.roads.rb.splitters": "Îlots séparateurs",
+  "ed.roads.rb.splittersHint": "Chaque route à double sens se divise avant l'anneau : l'entrée à droite, la sortie à gauche, un îlot de gazon avec le panneau 222 entre les deux."
 }

@@ -1956,3 +1956,8 @@
 {"ed.n26.rb.no.open", "The ring does not close here – part of it is not loaded."},
 {"ed.n26.rb.no.chunk", "The ring reaches into another piece of the map."},
 {"ed.n26.step.unroundabout", "Roundabout taken away"},
+{"ed.roads.rb.ring", "Ring"},
+{"ed.roads.rb.oneLane", "One lane"},
+{"ed.roads.rb.twoLanes", "Two lanes"},
+{"ed.roads.rb.splitters", "Splitter islands"},
+{"ed.roads.rb.splittersHint", "Each road driven both ways splits before the ring: the way in on the right, the way out on the left, an island of grass with sign 222 between them."},

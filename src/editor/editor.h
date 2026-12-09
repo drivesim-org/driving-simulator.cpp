@@ -481,6 +481,15 @@ class Editor {
    * another piece of the network; 'already' – it is one.
    */
   bool makeRoundabout(std::string* why = nullptr);
+  // --- 2.6.x roads --- (docs/EDITOR.md 5.5 "As built (2.6.x, roads)")
+  /**
+   * The same with `lanes` (1 or 2) on the ring (two: 8 m wide, a larger ring) and, with `splitters`, a splitter island
+   * on each road driven both ways that is long enough: the road ends at a fork 16 m out from the ring, its two halves
+   * (one-way, the way in on the right) meet the ring at junctions of their own either side of it, grass between them
+   * with 222 at its nose.  removeRoundabout takes the islands with the ring.
+   */
+  bool makeRoundabout(int lanes, bool splitters, std::string* why = nullptr);
+  // --- roads: end ---
   // --- 2.6 lane n: a roundabout taken away (editor/tools/turns_edit.cpp) ---
   /**
    * The ring the selected junction is on (its roads EF_ROUNDABOUT, the map's or one made by makeRoundabout) goes: its

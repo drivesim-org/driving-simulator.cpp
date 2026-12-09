@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Questo incrocio non è sull'anello di una rotatoria.",
   "ed.n26.rb.no.open": "L'anello qui non si chiude: una parte non è caricata.",
   "ed.n26.rb.no.chunk": "L'anello arriva in un altro pezzo della mappa.",
-  "ed.n26.step.unroundabout": "Rotatoria rimossa"
+  "ed.n26.step.unroundabout": "Rotatoria rimossa",
+  "ed.roads.rb.ring": "Anello",
+  "ed.roads.rb.oneLane": "Una corsia",
+  "ed.roads.rb.twoLanes": "Due corsie",
+  "ed.roads.rb.splitters": "Isole spartitraffico",
+  "ed.roads.rb.splittersHint": "Ogni strada a doppio senso si divide prima dell'anello: l'ingresso a destra, l'uscita a sinistra, in mezzo un'isola d'erba con il segnale 222."
 }

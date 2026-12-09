@@ -3589,7 +3589,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
   `zigzag_rule26_test`.
 
 <!-- audit:begin -->
-542 rows, 0 open.
+543 rows, 0 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3821,6 +3821,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | junction.cpp | ed-jn-ctl-signs / -rbl / -lights | set node.arms[].r/group, node.t, node.sc; add signal {…}; add/set/del sign | world.cpp:World::completeNode (:584-631) &gt; world/lanes.cpp priorities; game signalChanged (editor.cpp:640) | apply.cpp:PatchSet::applyNetOps (netops.cpp:922 add signal) | bake.cpp:notBaked(netKind)&gt;chunks | – |
 | junction.cpp | ed-jn-ctl-roundabout | split/add/del edge, set node (a ring of roads); area {cover: grass} (its central island – 2.6 lane n, editor_roundabout26_test) | roadnet_edit.cpp:Editor::regenWide | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) | – |
 | junction.cpp | ed-jn-unroundabout (a roundabout taken away) | weld node (the ring's junctions into one; the ring's roads go), set node.x, z (to the ring's middle), del/set sign (215), del area (the island) | turns_edit.cpp:Editor::removeRoundabout -&gt; roadnet_edit.cpp:Editor::regenWide (netops.cpp:NetEdit::weld, NetEdit::move, rolesOf) – editor_roundabout26_test | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind)&gt;chunks | – |
+| junction.cpp | ed-jn-ring1 / ed-jn-ring2 / ed-jn-splitters (the ring a roundabout is made with: lanes, splitter islands – 2.6.x roads) | with ed-jn-ctl-roundabout: add edge {lf: 2, w: 8} (the ring); split + add edge ×2 (one-way halves from the fork), area {cover: grass} (the island), add sign 222 – removeRoundabout welds the forks with the ring | turns_edit.cpp:Editor::makeRoundabout(lanes, splitters) -&gt; roadnet_edit.cpp:Editor::regenWide (lanes.cpp: the ring's two lanes, the halves) – editor_roads26x_test | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind)&gt;chunks | – |
 | junction.cpp | ed-jn-programme | view (selects the lights) | the editor's screen | the editor's screen | n/a | – |
 | junction.cpp | ed-jn-tab-roles/turns/lanes/corners/crossings | view | the editor's screen | the editor's screen | n/a | – |
 | junction.cpp | arm=&lt;i&gt; ed-jn-role&lt;r&gt; (priority / give way / stop / right before left) | set node.arms[].r (+ node.t); add/set/del sign | world.cpp:World::completeNode (arm role) &gt; world/lanes.cpp, sim/rules.cpp:536 (stopSign) | apply.cpp:PatchSet::applyNetOps + applyLists | bake.cpp:notBaked(netKind, listKind) | – |

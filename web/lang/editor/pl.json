@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "To skrzyżowanie nie leży na pierścieniu ronda.",
   "ed.n26.rb.no.open": "Pierścień się tu nie zamyka – jego część nie jest wczytana.",
   "ed.n26.rb.no.chunk": "Pierścień sięga do innego kawałka mapy.",
-  "ed.n26.step.unroundabout": "Rondo usunięte"
+  "ed.n26.step.unroundabout": "Rondo usunięte",
+  "ed.roads.rb.ring": "Pierścień",
+  "ed.roads.rb.oneLane": "Jeden pas",
+  "ed.roads.rb.twoLanes": "Dwa pasy",
+  "ed.roads.rb.splitters": "Wyspy dzielące",
+  "ed.roads.rb.splittersHint": "Każda droga dwukierunkowa rozdziela się przed pierścieniem: wjazd po prawej, wyjazd po lewej, między nimi trawiasta wyspa ze znakiem 222."
 }

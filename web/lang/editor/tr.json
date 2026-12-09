@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Bu kavşak bir göbeğin halkası üzerinde değil.",
   "ed.n26.rb.no.open": "Halka burada kapanmıyor – bir kısmı yüklenmedi.",
   "ed.n26.rb.no.chunk": "Halka haritanın başka bir parçasına uzanıyor.",
-  "ed.n26.step.unroundabout": "Göbek kaldırıldı"
+  "ed.n26.step.unroundabout": "Göbek kaldırıldı",
+  "ed.roads.rb.ring": "Halka",
+  "ed.roads.rb.oneLane": "Tek şerit",
+  "ed.roads.rb.twoLanes": "İki şerit",
+  "ed.roads.rb.splitters": "Ayırıcı adalar",
+  "ed.roads.rb.splittersHint": "Çift yönlü her yol halkadan önce ayrılır: giriş sağda, çıkış solda, aralarında 222 levhalı çimen bir ada."
 }

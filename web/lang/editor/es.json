@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Este cruce no está en el anillo de una rotonda.",
   "ed.n26.rb.no.open": "El anillo no se cierra aquí: una parte no está cargada.",
   "ed.n26.rb.no.chunk": "El anillo llega a otra parte del mapa.",
-  "ed.n26.step.unroundabout": "Rotonda quitada"
+  "ed.n26.step.unroundabout": "Rotonda quitada",
+  "ed.roads.rb.ring": "Anillo",
+  "ed.roads.rb.oneLane": "Un carril",
+  "ed.roads.rb.twoLanes": "Dos carriles",
+  "ed.roads.rb.splitters": "Isletas separadoras",
+  "ed.roads.rb.splittersHint": "Cada vía de doble sentido se divide antes del anillo: la entrada a la derecha, la salida a la izquierda y entre ellas una isleta de césped con la señal 222."
 }

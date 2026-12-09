@@ -1955,5 +1955,10 @@
   "ed.n26.rb.no.none": "Ky kryqëzim nuk është në unazën e një rrethrrotullimi.",
   "ed.n26.rb.no.open": "Unaza nuk mbyllet këtu – një pjesë e saj nuk është ngarkuar.",
   "ed.n26.rb.no.chunk": "Unaza shtrihet në një pjesë tjetër të hartës.",
-  "ed.n26.step.unroundabout": "Rrethrrotullimi u hoq"
+  "ed.n26.step.unroundabout": "Rrethrrotullimi u hoq",
+  "ed.roads.rb.ring": "Unaza",
+  "ed.roads.rb.oneLane": "Një korsi",
+  "ed.roads.rb.twoLanes": "Dy korsi",
+  "ed.roads.rb.splitters": "Ishuj ndarës",
+  "ed.roads.rb.splittersHint": "Çdo rrugë me dy kahe ndahet para unazës: hyrja djathtas, dalja majtas, mes tyre një ishull me bar me shenjën 222."
 }
