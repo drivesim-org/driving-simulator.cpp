@@ -35,6 +35,7 @@
 #include "i18n/index.h"
 #include "patch/assets.h"
 #include "patch/content.h"
+#include "patch/garage.h"
 #include "patch/store.h"
 #include "platform/dom.h"
 #include "ui/editor/findings.h"
@@ -367,6 +368,30 @@ void doors() {
     CHECK(z < 57 && z > 55, "it stands clear of the door now (at %g)", z);
     v.update();
     CHECK(ofKind(v, "doorBlocked").empty(), "the door can open");
+  }
+  // lane g's garage: a crate before its up-and-over door, one inside it
+  {
+    Json garage = Json::makeObject();
+    garage.set("k", Json("garage"));
+    garage.set("yaw", Json(0));
+    Json op = Json::makeObject();
+    op.set("k", Json("up"));
+    op.set("by", Json(1.5));
+    garage.set("op", op);
+    CHECK(ed.add("object", 160, 80, garage) && objectAt(p, 160, 80) && objectAt(p, 160, 80)->op.has_value(), "a garage with an up-and-over door");
+    const double front = 80 + patch::garageFrontZ(patch::garageFrom(""));
+    CHECK(ed.add("object", 160, 80 + 1, box), "a crate inside it");
+    v.update();
+    CHECK(ofKind(v, "doorBlocked").empty(), "what stands in the garage is no finding");
+    CHECK(ed.add("object", 160, front - 0.5, box), "a crate before its door");
+    v.update();
+    found = ofKind(v, "doorBlocked");
+    CHECK(found.size() == 1 && std::abs(found[0]->z - (front - 0.5)) < 0.01, "found: the garage's door cannot open (%zu)", found.size());
+    if (!found.empty()) {
+      CHECK(fixFinding(ed, *found[0]), "moved out");
+      v.update();
+      CHECK(ofKind(v, "doorBlocked").empty(), "the garage's door can open");
+    }
   }
   forgetDevice();
 }
