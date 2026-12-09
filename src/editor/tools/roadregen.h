@@ -117,9 +117,10 @@ class RoadRegen {
   // --- 2.6 lane n --- (what stands on the roads made anew: a median's hedge, a build-out's shrub and beacon – made by
   // the street detail and the medians into `made()`'s structures and walls, drawn and collided with as the bridges')
   /**
-   * Is the middle of a triangle of a tile's own structures something that stood on a road made anew – in its
-   * carriageway, up to 2.5 m above it (a build-out's shrub, its beacon), or in the median beside a carriageway that
-   * has or had a hedge?  Those are masked out: what stands there now is made anew.
+   * Is the middle of a triangle of a tile's own structures something that stood on a road made anew – on one of the
+   * build-outs' beds the tiles show on it, up to 2.5 m above the road (the bed's shrub, its beacon), or where the
+   * hedge stands in the median beside a carriageway that has or had one?  Those are masked out: what stands there
+   * now is made anew.  (Nothing else on a carriageway or in a median: a tram's rails are structures of the tile, too.)
    */
   bool furnitureMasked(double x, double y, double z) const;
   /** … of it the medians only: also asked for a tile's own walls (the hedge's line) */
@@ -146,10 +147,12 @@ class RoadRegen {
     double s0 = 0, s1 = 0, left = 0, right = 0;
     double minX = 0, minZ = 0, maxX = 0, maxZ = 0;
     // --- 2.6 lane n --- (what stands on the road: the build-outs' shrubs and beacons, the median's hedge)
-    /** half its carriageway (the wider of then and now), the MEDIAN bits it had, whether it was a bridge or a tunnel */
+    /** half its carriageway as the tiles show it, the MEDIAN bits it had, whether it was a bridge or a tunnel */
     double half = 0;
     int median = 0;
     bool deck = false;
+    /** the build-outs' beds the tiles show on it: from, to (stations of `pl`), side (+1 left), depth – a little more than the bed */
+    std::vector<std::array<double, 4>> beds;
     // --- lane n: end ---
   };
   /** where a junction lay: its outline and how far beyond it its corners reach */
@@ -175,8 +178,17 @@ class RoadRegen {
   std::set<int> openRoads_;
   gen::TunnelStats tunnels_;
   // --- 2.6 lane n ---
-  /** per one-way road made anew whose median has or had a hedge: the side the median lies on and how far it reaches from the centre line */
-  std::unordered_map<int, std::pair<int, double>> hedgeReach_;
+  /**
+   * per one-way road made anew whose median has or had a hedge: the side the median lies on, the stretch looked at
+   * (stations) and, at even steps along it, how far from the centre line the middle of the median lies (NaN: no other
+   * carriageway in sight there) – the hedge stands along that middle
+   */
+  struct HedgeBand {
+    int side = 1;
+    double s0 = 0, s1 = 0;
+    std::vector<double> mid;
+  };
+  std::unordered_map<int, HedgeBand> hedgeReach_;
   const gen::TileData* furnitureOf(const std::string& key) const;
   // --- lane n: end ---
   int gx0_ = 0, gz0_ = 0;

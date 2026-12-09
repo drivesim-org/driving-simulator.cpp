@@ -3118,9 +3118,10 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 - **Structures made anew stand on the road** (`RoadRegen`): the medians' hedges and the build-outs' shrubs and beacons
   were made by the generators into structures nobody drew – they are the tile's `struct` overlay now, beside the
   bridges', and the hedge's line is in the walls (`roadWalls`). The tile's own of them are masked
-  (`furnitureMasked`: on the carriageway of a road made anew up to 2.5 m above it; in the median beside a carriageway
-  that has or had a hedge), and the tile's own wall of a hedge goes out of the collisions (`hedgeMasked`, game.cpp;
-  in the bake: out of `collSeg`, the new line in).
+  (`furnitureMasked`: on the beds of the build-outs the tiles show on a road made anew, up to 2.5 m above it; where
+  the hedge stands – the middle of the median ± 0.8 m – beside a carriageway that has or had one; nothing else on a
+  carriageway or in a median: a tram's rails are structures of the tile, too), and the tile's own wall of a hedge
+  goes out of the collisions (`hedgeMasked`, game.cpp; in the bake: out of `collSeg`, the new line in).
 - **A parking strip's sheet** has "Marked with lines" (`pm`: the bays' lines painted – request 1's "no parking lines"),
   "Cars parked" (`pq`: as usual, or 0 … 100 % in steps of ten) and "A tree every" (`pt`: none, or every 10 … 80 m: a
   kerbed bed with a tree in place of a bay – the bed is ground made anew, no car stands there).

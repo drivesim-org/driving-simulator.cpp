@@ -18,9 +18,11 @@
  * (No "LINK" line: the editor needs every layer.)
  */
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -351,6 +353,9 @@ void median() {
     const double m = (cut->g0 + cut->g1) / 2 * side;
     CHECK(rr->hedgeMasked(s.x + s.tz * m, s.y + 0.5, s.z - s.tx * m) && rr->furnitureMasked(s.x + s.tz * m, s.y + 0.5, s.z - s.tx * m), "the tile's own hedge is masked in the median");
     CHECK(!rr->hedgeMasked(s.x, s.y + 0.5, s.z) && !rr->hedgeMasked(s.x + s.tz * m, s.y + 8, s.z - s.tx * m), "not on the carriageway, not a bridge above");
+    // (3 m beside the hedge, still in the median: a tram's rails there are the tile's structures too – they stay)
+    const double beside = m + 3 * side;
+    CHECK(std::abs(beside) > cut->g0 && std::abs(beside) < cut->g1 && !rr->furnitureMasked(s.x + s.tz * beside, s.y + 0.1, s.z - s.tx * beside), "only where the hedge stands: not the rest of the median");
     size_t tri = 0, walls = 0;
     for (const std::string& key : rr->tilesTouched()) {
       tri += rr->furnitureTriangles(key);
@@ -419,14 +424,11 @@ void buildOut() {
   Lists l;
   listsOf(p, at[0], at[1], l);
   CHECK(l.trees.size() == trees.size(), "in the tile's list");
-  // what a tile shows on the carriageway there is masked (the bed as the map had it – here none – is made anew)
+  // (the map had no bed there: nothing of the tile's structures is masked on the carriageway – a tram's rails stay)
   PolySample on;
   samplePolyline(e.pl, s, on);
   const double off = (e.width / 2 - nb.depth / 2) * nb.side;
-  CHECK(rr->furnitureMasked(on.x + on.tz * off, on.y + 0.4, on.z - on.tx * off), "the tile's own shrub on the carriageway is masked");
-  CHECK(!rr->furnitureMasked(on.x + on.tz * off, on.y + 6, on.z - on.tx * off), "a bridge over the road is not");
-  const double beside = (e.width / 2 + e.swL + 4) * nb.side;
-  CHECK(!rr->furnitureMasked(on.x + on.tz * beside, on.y + 0.4, on.z - on.tx * beside), "a garden wall beside the road is not");
+  CHECK(!rr->furnitureMasked(on.x + on.tz * off, on.y + 0.4, on.z - on.tx * off), "nothing of the map stood there: nothing masked");
   // taken away
   CHECK(p.ed->removeRoadFeature("buildout", 0), "taken away");
   p.settle();
@@ -435,6 +437,35 @@ void buildOut() {
   Lists none;
   listsOf(p, at[0], at[1], none);
   CHECK(none.trees.empty(), "none in the list");
+
+  // a build-out of the map taken away: what the tile shows on its bed is masked – there only
+  Place q([](Town& t) {
+    EdgeJson& street = t.json.edges[static_cast<size_t>(t.street(1, 1, 2, 1))];
+    street.bo = std::vector<double>{50, 1, 5, 0, static_cast<double>(BO_BEACON)};
+  });
+  const int qmid = q.street(1, 1, 2, 1);
+  CHECK(q.edge(qmid).narrow && q.edge(qmid).narrow->size() == 1, "the map's street has a build-out");
+  if (!q.edge(qmid).narrow || q.edge(qmid).narrow->empty()) return;
+  const Narrowing was = (*q.edge(qmid).narrow)[0];
+  q.select(qmid);
+  CHECK(q.ed->removeRoadFeature("buildout", 0), "the map's build-out taken away");
+  q.settle();
+  RoadRegen* qr = q.ed->roadRegen();
+  CHECK(qr && qr->made() && structOf(*qr->made()) == 0 && !(q.edge(qmid).narrow && !q.edge(qmid).narrow->empty()), "gone from the road, nothing made for it");
+  if (!qr) return;
+  const Edge& qe = q.edge(qmid);
+  const auto place = [&](double along, double across, double up) {
+    PolySample o;
+    samplePolyline(qe.pl, along, o);
+    return std::array<double, 3>{o.x + o.tz * across, o.y + up, o.z - o.tx * across};
+  };
+  const double mid0 = (was.s0 + was.s1) / 2, in = (qe.width / 2 - was.depth / 2) * was.side;
+  const std::array<double, 3> bed = place(mid0, in, 0.4), above = place(mid0, in, 6), across = place(mid0, -in, 0.4), along = place(mid0 + 20, in, 0.4),
+                              garden = place(mid0, (qe.width / 2 + qe.swL + 4) * was.side, 0.4);
+  CHECK(qr->furnitureMasked(bed[0], bed[1], bed[2]), "the tile's own shrub and beacon on the bed are masked");
+  CHECK(!qr->furnitureMasked(above[0], above[1], above[2]), "a bridge over the road is not");
+  CHECK(!qr->furnitureMasked(across[0], across[1], across[2]) && !qr->furnitureMasked(along[0], along[1], along[2]), "nor the carriageway's other side, nor 20 m further along (a tram's rails stay)");
+  CHECK(!qr->furnitureMasked(garden[0], garden[1], garden[2]), "nor a garden wall beside the road");
 }
 
 // --- a parking strip -------------------------------------------------------------------------------------------------

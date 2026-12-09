@@ -2,13 +2,16 @@
 #include "editor/tools/roadregen.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <optional>
 
+#include "core/js.h"
 #include "patch/format.h"
 #include "patch/netops.h"
 #include "world/grid.h"
+#include "world/narrowing.h"
 #include "worldgen/median.h"
 #include "worldgen/roadmesh.h"
 #include "worldgen/roadside.h"
@@ -34,6 +37,16 @@ double ringDistance(const std::vector<double>& ring, double x, double z) {
     best = std::min(best, std::hypot(ax + dx * t - x, az + dz * t - z));
   }
   return best;
+}
+
+/** (2.6 lane n) the beds of a record's build-outs (`bo`: station, side, length, depth wanted, flags), a little more than each */
+std::vector<std::array<double, 4>> bedsOf(const EdgeJson& was) {
+  std::vector<std::array<double, 4>> beds;
+  if (!was.bo) return beds;
+  const std::vector<double>& bo = *was.bo;
+  for (size_t i = 0; i + BO_STRIDE <= bo.size(); i += BO_STRIDE)
+    beds.push_back({bo[i] - bo[i + 2] / 2 - 0.3, bo[i] + bo[i + 2] / 2 + 0.3, bo[i + 1] > 0 ? 1.0 : -1.0, (bo[i + 3] > 0 ? bo[i + 3] : BUILD_OUT_DEPTH) + 0.3});
+  return beds;
 }
 
 }  // namespace
@@ -63,6 +76,7 @@ void RoadRegen::gone(int id, const EdgeJson& was) {
   f.half = was.w / 2;
   f.median = was.md;
   f.deck = (was.f & (EF_BRIDGE | EF_TUNNEL)) != 0;
+  f.beds = bedsOf(was);
   const double pad = std::max(f.left, f.right);
   f.minX = f.minZ = 1e300;
   f.maxX = f.maxZ = -1e300;
@@ -134,10 +148,15 @@ void RoadRegen::mark(const std::vector<int>& edges, const std::unordered_map<int
     }
     f.left = half + swL + (swL > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
     f.right = half + swR + (swR > 0 ? SKIRT_WALK : SKIRT_PLAIN) + SLACK;
-    // (2.6 lane n)
-    f.half = half;
+    // (2.6 lane n: what the tiles show standing on it – by the record the map's files have, else by the road as it still is)
+    f.half = (was ? was->w : e.width) / 2;
     f.median = e.median | (was ? was->md : 0);
     f.deck = ((e.flags | (was ? was->f : 0)) & (EF_BRIDGE | EF_TUNNEL)) != 0;
+    if (was) {
+      f.beds = bedsOf(*was);
+    } else if (e.narrow) {
+      for (const Narrowing& n : *e.narrow) f.beds.push_back({n.s0 - 0.3, n.s1 + 0.3, static_cast<double>(n.side), n.depth + 0.3});
+    }
     const double pad = std::max(f.left, f.right);
     f.minX = f.minZ = 1e300;
     f.maxX = f.maxZ = -1e300;
@@ -315,10 +334,20 @@ void RoadRegen::after() {
     const auto foot = roadFeet_.find(id);
     if (!e || !whole(*e) || foot == roadFeet_.end() || (e->lanesF > 0 && e->lanesB > 0)) continue;
     if (!((foot->second.median | e->median) & MEDIAN_HEDGE)) continue;
-    double reach = 0;
-    for (double s = e->cutA + 1; s < e->len - e->cutB - 1; s += 8)
-      if (const std::optional<gen::MedianCut> c = gen::lookAcross(world_, *e, s)) reach = std::max(reach, c->g1);
-    if (reach > 0) hedgeReach_[id] = {gen::medianSide(*e), reach};
+    // (as the median's generator looks across: every 4 m between the cuts)
+    HedgeBand band;
+    band.side = gen::medianSide(*e);
+    band.s0 = e->cutA + 1;
+    band.s1 = e->len - e->cutB - 1;
+    if (band.s1 - band.s0 < 4) continue;
+    const int n = static_cast<int>(std::max(1.0, std::ceil((band.s1 - band.s0) / 4)));
+    bool any = false;
+    for (int i = 0; i <= n; i++) {
+      const std::optional<gen::MedianCut> c = gen::lookAcross(world_, *e, band.s0 + ((band.s1 - band.s0) * i) / n);
+      band.mid.push_back(c ? (c->g0 + c->g1) / 2 : JS_NAN);
+      any = any || c.has_value();
+    }
+    if (any) hedgeReach_[id] = std::move(band);
   }
   // --- lane n: end ---
   // the bridges' structures by themselves (the mesher puts the road's surface beside them: not used)
@@ -436,13 +465,16 @@ bool RoadRegen::furnitureMasked(double x, double y, double z) const {
   PolySample on;
   for (const RoadFoot* p : it->second) {
     const RoadFoot& f = *p;
-    if (f.deck || x < f.minX || x > f.maxX || z < f.minZ || z > f.maxZ) continue;
+    if (f.deck || f.beds.empty() || x < f.minX || x > f.maxX || z < f.minZ || z > f.maxZ) continue;
     projectOnPolyline(f.pl, x, z, at);
-    if (at.s < f.s0 || at.s > f.s1) continue;
-    samplePolyline(f.pl, std::clamp(at.s, 0.0, f.pl.len), on);
-    if (y < on.y - 0.4 || y > on.y + 2.5) continue;
-    // on the carriageway: a build-out's shrub, its beacon
-    if (std::abs(at.off) <= f.half - 0.02) return true;
+    // on a build-out's bed: its shrub, its beacon
+    for (const std::array<double, 4>& bed : f.beds) {
+      if (at.s < bed[0] || at.s > bed[1]) continue;
+      const double off = at.off * bed[2];
+      if (off < f.half - bed[3] || off > f.half + 0.15) continue;
+      samplePolyline(f.pl, std::clamp(at.s, 0.0, f.pl.len), on);
+      if (y >= on.y - 0.4 && y <= on.y + 2.5) return true;
+    }
   }
   return hedgeMasked(x, y, z);
 }
@@ -450,17 +482,19 @@ bool RoadRegen::furnitureMasked(double x, double y, double z) const {
 bool RoadRegen::hedgeMasked(double x, double y, double z) const {
   PolyProjection at;
   PolySample on;
-  // in the median of a carriageway with a hedge (the footprints of `cover` have none: negative keys)
-  for (const auto& [id, reach] : hedgeReach_) {
+  // where the hedge stands in the median of a carriageway (the footprints of `cover` have none: negative keys)
+  for (const auto& [id, band] : hedgeReach_) {
     const auto foot = roadFeet_.find(id);
-    if (foot == roadFeet_.end()) continue;
+    if (foot == roadFeet_.end() || band.mid.empty()) continue;
     const RoadFoot& f = foot->second;
-    const double pad = reach.second + 1;
+    const double pad = 62;
     if (x < f.minX - pad || x > f.maxX + pad || z < f.minZ - pad || z > f.maxZ + pad) continue;
     projectOnPolyline(f.pl, x, z, at);
-    if (at.s < f.s0 || at.s > f.s1) continue;
-    const double off = at.off * reach.first;
-    if (off < f.half || off > reach.second) continue;
+    if (at.s < band.s0 - 0.5 || at.s > band.s1 + 0.5) continue;
+    const double share = std::clamp((at.s - band.s0) / (band.s1 - band.s0), 0.0, 1.0);
+    const double mid = band.mid[std::min(band.mid.size() - 1, static_cast<size_t>(std::lround(share * static_cast<double>(band.mid.size() - 1))))];
+    // (the hedge is 0.9 m wide: that and a little more, either side of the median's middle)
+    if (!(mid == mid) || std::abs(at.off * band.side - mid) > 0.8) continue;
     samplePolyline(f.pl, std::clamp(at.s, 0.0, f.pl.len), on);
     if (y >= on.y - 0.6 && y <= on.y + 2.0) return true;
   }
