@@ -29,6 +29,8 @@
  *                    (2.5) tapat:X,Y (a finger at X %, Y % of the window), tapground:M (a finger on the ground M
  *                    metres ahead of the vehicle, as the camera shows it – the 3D view: the world editor's offer).  When it
  *                    is done the program ends (on Android it goes on); a step that times out ends it with 1.
+ *   --editor-save=MODE (2.5) what the world editor's Done does (the setting "editorSave": download, device, server,
+ *                    download+server, ask) – kept; CI's scripted runs say "download" (no test patch to the server)
  *   --net-check[=URL] (2.4) only check the network: HTTPS and wss:// to the server (drivesim.org),
  *                    printed, the answer 0 when both worked (plat::native::networkCheck); on
  *                    Android the property debug.drivesim.netcheck=1 has it checked (and logged)
@@ -324,7 +326,7 @@ int usage() {
       "fahrsim-sdl [--start=free] [--vehicle=car] [--region=ID] [--lang=de] [--NAME=VALUE …]\n"
       "            [--map=DIR] [--site=DIR] [--offline] [--size=WxH] [--frames=N] [--shot=PATH] [--mute] [--novsync] [--touch]\n"
       "            [--script=STEP;STEP…]   (wait:MS until:SEL[|TEXT] tap:SEL[|TEXT] tapat:X%,Y% tapground:M state:NAME shot:NAME key:CODE log:TEXT)\n"
-      "            [--net-check[=URL]]\n"
+      "            [--net-check[=URL]] [--editor-save=download|device|server|download+server|ask]\n"
       "Every --NAME=VALUE the program does not take itself is handed to the game as ?NAME=VALUE.\n");
   return 0;
 }
@@ -356,6 +358,7 @@ int main(int argc, char** argv) {
   if (const std::string fonts = besideProgram("fonts", "NotoSans-400.ttf"); !fonts.empty()) canvasFonts::useFontDir(fonts);
 #endif
   std::string search, mapAsked, region, shot, script;
+  std::string editorSave;   // (2.5, G5: what the world editor's Done does – CI's runs keep their patches off the server)
   bool offline = false, touch = false;
   std::string netCheck;   // (2.4, lane w: the server to check the network with – --net-check)
   int frames = -1;
@@ -381,6 +384,7 @@ int main(int argc, char** argv) {
     else if (name == "frames") frames = std::atoi(value.c_str());
     else if (name == "shot") shot = value;
     else if (name == "script") script = value;
+    else if (name == "editor-save") editorSave = value;
     else if (name == "size") std::sscanf(value.c_str(), "%dx%d", &options.width, &options.height);
     else search += (search.empty() ? "?" : "&") + encodeURIComponent(name) + (eq == std::string::npos ? "" : "=" + encodeURIComponent(value));
   }
@@ -439,6 +443,7 @@ int main(int argc, char** argv) {
     Settings s = loadSettings();
     s.regionAsked = true;
     if (!region.empty()) s.region = region;
+    if (!editorSave.empty()) s.editorSave = editorSave;
     saveSettings(s);
   }
 

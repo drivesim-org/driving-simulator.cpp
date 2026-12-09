@@ -128,7 +128,7 @@ script="$script;until:.ed-row[data-key=mf] .ed-step|+;shot:editor;tap:.ed-row[da
 script="$script;tap:.ed-bar .ed-done;wait:3000;tapif:.ed-bar .ed-done:not(:disabled);until:.ed-dialog .ed-done;shot:editor-done;tap:.ed-dialog .ed-done;state:drive;wait:4000;shot:after-editor"
 script="$script;tap:.hud .nav;state:pause;until:.pause-quit;tap:.pause-quit;state:menu;until:.st-go;shot:menu-again;tap:.st-go;state:drive"
 # (the extra goes through the shell on the device: quoted for it)
-adb shell "am start -W -n $app/org.libsdl.nativeapp.NativeActivity --es args '--lang=en --script=$script'"
+adb shell "am start -W -n $app/org.libsdl.nativeapp.NativeActivity --es args '--lang=en --editor-save=download --script=$script'"
 
 # Only our app's crashes count – not those of the emulator's other processes (a search box that fell with SIGILL
 # once failed a run): the lines our process wrote itself (its pid, the third column of `-v threadtime`) and the

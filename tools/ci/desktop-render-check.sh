@@ -36,7 +36,7 @@ script="$script;tap:.hud .nav;state:pause;until:.pause-quit;tap:.pause-quit;stat
 # (twenty minutes at most: software rendering is slow, the map comes over the network)
 rm -rf "$out/saved"
 mkdir -p "$out/saved"
-FS_SAVE_DIR="$out/saved" timeout 1200 "$program" --lang=en --script="$script" --shot="$out/shot.png" --mute --novsync --size=1280x720 "$@" > "$out/log.txt" 2>&1
+FS_SAVE_DIR="$out/saved" timeout 1200 "$program" --lang=en --editor-save=download --script="$script" --shot="$out/shot.png" --mute --novsync --size=1280x720 "$@" > "$out/log.txt" 2>&1
 status=$?
 echo "desktop-render-check: the program answered $status after $((SECONDS - start)) s"
 cat "$out/log.txt" | head -300

@@ -33,6 +33,7 @@ the page is painted natively, see "The page without a browser").  The program's 
 | `--frames=N`, `--shot=PATH` | stop N pictures after the game is ready (writing the last frame as a PNG) |
 | `--mute`, `--novsync` | no sound; do not wait for the screen's refresh |
 | `--touch` | the pointer counts as coarse (a touch screen): the touch controls are shown from the start, and work with the mouse too |
+| `--editor-save=MODE` | (2.5) what the world editor's Done does – the setting `editorSave` (`download`, `device`, `server`, `download+server`, `ask`), kept; CI's scripted runs say `download`: no test patch goes to the server |
 | `--script=STEP;STEP…` | a run through the interface (CI): `wait:MS`, `until:SELECTOR[\|TEXT]` (shown), `tap:SELECTOR[\|TEXT]` (a finger on its middle, through SDL's event path), `state:NAME` (the game's state: menu, drive, pause …), `tapif:SELECTOR[\|TEXT]` (a tap if it is shown within 8 s), `shot:NAME` (NAME.png beside `--shot`; on Android a log line `script: shot NAME` and a 6 s pause for adb's screencap), `key:CODE`, `log:TEXT`, (2.5) `tapat:X,Y` (a finger at X %, Y % of the window), `tapground:M` (a finger on the ground M metres ahead of the vehicle, where the camera of the moment shows it – the 3D view, e.g. the world editor's offer).  Done: the program ends (Android: goes on); a step that times out ends it with 1 |
 
 On Android the same words come from the intent's string extra `args`
