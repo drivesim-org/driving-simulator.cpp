@@ -137,6 +137,8 @@
 .ed-cards { display: flex; flex-direction: column; gap: 8px; }
 .ed-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
 .ed-card-title { font-size: 16px; overflow-wrap: anywhere; }
+/* (G4) what the server's admin wrote about a patch that was sent */
+.ed-card-note { margin: 0; font-size: 14px; overflow-wrap: anywhere; border-left: 3px solid var(--line); padding-left: 8px; }
 .ed-actions.ed-wrap { flex-wrap: wrap; }
 .ed-actions.ed-wrap > .ed-btn { font-size: 14px; min-height: 44px; }
 .ed-btn.ed-switch { min-width: 120px; }

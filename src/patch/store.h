@@ -37,6 +37,10 @@ struct StoredPatch {
   /** sent to the server as it is now (a change makes it unsent again), and what the server last said of it ('new' | 'accepted' | 'rejected' | 'applied'; '' not known) */
   bool sent = false;
   std::string state;
+  /** (G4) what the server's admin wrote about it (with the state: "rejected – the lane is one-way") */
+  std::string note;
+  /** (G4) not the player's own: a patch of the server's review queue an admin took to look at on the map */
+  bool review = false;
 };
 
 class PatchStore {
@@ -54,8 +58,10 @@ class PatchStore {
   bool setOn(const std::string& id, bool on);
   /** Another title – in the list and in the patch itself (which is unsent again). */
   bool rename(const std::string& id, const std::string& title);
-  /** It was sent as it is now (`state`: what the server said of it). */
-  bool markSent(const std::string& id, const std::string& state);
+  /** It was sent as it is now (`state`: what the server said of it; `note`, where given: the admin's word on it). */
+  bool markSent(const std::string& id, const std::string& state, const std::string* note = nullptr);
+  /** (G4) It is a copy of the review queue (an admin looks at it), not the player's own. */
+  bool markReview(const std::string& id);
   /**
    * A patch from a file the player chose: kept, switched on – one of the same id is replaced.  The id it was kept by
    * ('' and `why`: it is no patch, or could not be kept).

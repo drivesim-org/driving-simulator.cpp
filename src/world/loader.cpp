@@ -59,11 +59,14 @@ Task<std::shared_ptr<MapLoader>> MapLoader::open(std::shared_ptr<MapFiles> files
   // --- 2.3 (T1): the index read once – as a record, and as JSON where it lists parts (world/mappart.h) ---
   std::optional<MapIndexJson> index;
   std::shared_ptr<MapPart> part;
+  bool emptyBase = false;
   if (std::optional<Bytes> raw = co_await files->bytes("map.json")) {
     const std::string_view text = jsonTextOf(*raw);
     index.emplace();
     if (!jsonParse(text, *index)) throw std::runtime_error("map.json is not JSON");
     Json whole;
+    // (2.5, lane nm – G2: a map made from nothing in the editor, world/newmap.h)
+    if (text.find("\"base\"") != std::string_view::npos && Json::parse(text, whole)) emptyBase = whole.at("base").isString() && whole.at("base").str == "empty";
     if (text.find("\"parts\"") != std::string_view::npos && Json::parse(text, whole) && whole.at("parts").isArray()) {
       part = co_await openMapPart(files, std::move(whole), partChoice());
       // (every file the part holds comes from it from now on: chunks, tiles, the net as a diff over the map's own)
@@ -88,6 +91,7 @@ Task<std::shared_ptr<MapLoader>> MapLoader::open(std::shared_ptr<MapFiles> files
     auto loader = std::make_shared<MapLoader>(files, std::make_unique<World>(std::move(json), std::move(opts)), std::move(grid), GridSet::from(index->chunks));
     loader->mapNodes = index->nodes;
     loader->mapEdges = index->edges;
+    loader->emptyBase = emptyBase;  // (2.5, lane nm)
     // (2.4, lane x: a map patched after it was built – 1.7.7's map patch, meta.patched – has roads and junctions its
     // map.json does not count: Nordhessen's chunks w/50_49, w/50_50 and its net.bin go to road 285 497 and junction
     // 237 620, map.json says 285 494 and 237 615.  What patches make is numbered after a margin then – else a new road

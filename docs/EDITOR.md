@@ -635,7 +635,7 @@ that player only, switched by the setting "Use my edits when I play" (on).
   | `GET /api/v1/patches?region=&state=new\|accepted\|rejected\|applied&bbox=&limit=` | admin | list, newest first, with `total` |
   | `GET /api/v1/patches/<id>` · `/file` · `/report?map=<generated>` | admin (owner: own) | meta · bytes · the applier's report stored by the CLI |
   | `PATCH /api/v1/patches/<id>` `{"state", "note"}` · `DELETE` | admin | review |
-  | `GET /api/v1/patches/applied?region=` | anyone | ids, titles, authors of accepted patches (for credits and for the game to mark "applied – you may delete your copy") |
+  | `GET /api/v1/patches/applied?region=` | anyone | ids, titles, authors (and, since G4, `accountName`) of applied patches (for credits and for the game to mark "applied – you may delete your copy") |
 
   Limits (in `info.limits`): `patchBytes` 33 554 432 (32 MB), `patchOps` 50 000, per hour and account or IP
   `FAHRSIM_PATCHES_PER_HOUR` (default 20), total store `FAHRSIM_PATCH_STORE_BYTES` (default 5 GB → 503
@@ -655,8 +655,37 @@ that player only, switched by the setting "Use my edits when I play" (on).
   `/patches/applied` lists the patches in state `applied`. The game reads the states of its sent patches – with an
   account `?mine=1`, and `/patches/applied` without one – whenever the editor or the patch manager is opened
   (`patch::refreshPatchStates`; nothing is asked while no patch was sent): a card says "waiting for review" /
-  "accepted" / "rejected" / "part of the map now", and under the last "You may delete your copy". `/report` (the
-  admin's report of a patch on the server's map) is not read by the game (G4).
+  "accepted" / "rejected" / "part of the map now", and under the last "You may delete your copy".
+
+  **As built (G4, 2.5.0): the server workflow in the game.** *The review queue* – the admin panel ("Account /
+  server" → "Admin", for a server whose `info` lists `patches`) has **Review the patches** (`ui/patchqueue.{h,cpp}`;
+  the requests in `net/patchreview.{h,cpp}` through the game's one `ServerClient`): tabs by state (waiting, accepted,
+  rejected, part of the map – the open one with how many it lists), a card per patch (title; who sent it – the patch's
+  author, else the account, else "guest"; region; changes; day; version when revised; the admin's note) with
+  **Look on the map** (the file is fetched and `OnlineHost::reviewPatch` – `Game::reviewPatch`, `game_editor.cpp` –
+  goes on with the drive from the pause menu, opens the editor where the patch's `box` is, imports the patch as a
+  *review copy* – `StoredPatch::review`, shown in "My patches" as "from the review queue", never sent from there –
+  and opens the patch manager with the applier's report of it on this map; another map, no map or no editor now:
+  a line says why), **Report** (`GET …/report` – the text `patchtool` stored, with the map's build and day; or "none
+  stored yet"), **Download** (`fahrsim-<region>-<id>.fspatch[.json]`), **Accept** / **Reject** / **Part of the map
+  now** with a note to the player (≤ 1000 characters; a decided patch's review copy is deleted – `reviewDone`),
+  **Delete** (asked first). **Merge**: in the accepted tab every card has "Choose for merging"; "Merge the chosen
+  into one file (n)" fetches them and saves one patch (`patch::mergePatches`, as `patchtool merge` does) for
+  `patchtool apply` – the hint says the path: apply, publish the map, then mark them "part of the map". *The
+  player's side* – `refreshPatchStates` also takes the admin's note from `?mine=1` (`StoredPatch::note`, kept on
+  the device); a card of "My patches" shows "The server's note: …". *Credits* – `GET /patches/applied?region=` now
+  carries `accountName` (branch `server/patches`, PROTOCOL.md); "About" lists under "Map changes by players" who
+  changed what of the open map (`patch::appliedPatches`, `patch::credits`: the patch's author, else the account
+  that sent it; most first; patches without a name last), filled when the server answers (`Hud::aboutCredits`).
+  Not built: the game storing the applier's report on the server (`PUT …/report` stays the CLI's), a bbox filter
+  of the queue, the queue listing a revision's earlier files (the server keeps only the newest). Tests:
+  `net_patches_test` – the answers read without a server, then against the real server of `server/patches` (CI
+  "Real server (patches)"): a player and a guest send patches, the admin's panel lists them, the admin looks at
+  one, reads its stored report, downloads one, accepts with a note, rejects with one, merges two accepted ones,
+  marks one part of the map, deletes one; the player's game reads "accepted" with the note, then "applied", and
+  the credits name the account; `game_review_test` (real map, CI "Real map") – "Look on the map" in the game: from
+  the pause menu, another map's patch refused, this map's applied as the queue's copy where the editor opens, "My
+  patches" with it (no "Send"), the copy gone once decided, the player's own patch of the same id left alone.
 
 ---------------------------------------------------------------------------------------------------------------------
 
@@ -2381,6 +2410,58 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   files at all: `map.json` with `"base": "empty"` and a patch that holds everything. Built with the same tools from
   nothing; shareable as map.json + patch; bakeable into a normal map folder. A new map of a *real* place still comes
   from the pipeline (OSM, terrain models) – the editor then corrects it.
+  **New map as built (G2, 2.5.0, lane nm;** `src/world/newmap.{h,cpp}`, `src/editor/mapshare.{h,cpp}`,
+  `src/ui/newmap.{h,cpp}` (the menu), `src/ui/editor/newmap.{h,cpp}` ("This map"), `tools/dev/fs_bake.cpp`
+  `--new-map`, `tests/editor_newmap_test.cpp`, `tests/game_newmap_test.cpp`**):**
+  - *The map* is a few numbers (`NewMapSpec`: id `m-…`, name, size 1 / 2 / 4 km, ground flat or hills, cover meadow /
+    fields / lawn, the hills' seed, the start x, z, yaw, when it was made) – the square ±size/2 round (0, 0) of the
+    world's grid.  Its files are made when they are asked for (`newMapFiles`, a `MapFiles`): `map.json` with
+    `"base": "empty"`, its meta (`generated` = when it was made), the start as its one spawn, the tiles and chunks of
+    the square and `"nodes": 0, "edges": 0`; every chunk `w/…` empty; `net.bin.gz` a network of no roads (its header
+    says 0 and 0 – `unpackNet` reads such a file, which has no sections); a tile (`newMapTile`) the map build's kind
+    without anything on it: 101 × 101 heights in 4 cm steps from sea level (flat: 120 m; hills: three octaves of value
+    noise of the seed, ±18 m – the same in every game, the same height on both sides of a border) and 250 × 250 cells
+    of the cover.  The game's tiles are fetched through `newMapTileFetch` (`TileManager::fetch`).
+  - *The loader* reads `"base": "empty"` (`MapLoader::emptyBase`): its counts are exact even at 0, so the patches'
+    roads and junctions are numbered from 0 (`patch::attach`, `BakeWorld::open`; elsewhere a count of 0 still means
+    "not said – nothing is made").
+  - *Where it is kept*: the device's list in localStorage (`fahrsim2.newmaps`), the map played
+    (`fahrsim2.newmap.active`, read by `App::loadWorld` before regions and stored maps – the map is opened from
+    `newMapFiles` then, `App::regionId` is `new:<id>`), "open the editor after the load" (`fahrsim2.newmap.edit`).
+    What is built on it is the editor's patches, kept and restored under the region `new:<id>` as any player's
+    patches are (`PatchStore`, `Session`) – and applied always on this map, whatever "Use my edits" says.  On a new
+    map the game offers no jump into a neighbouring region (`edgeCheck`) and the big map draws no regions' layer.
+  - *The menu* (with the setting "World editor" on): a section **My maps** after the learning modes – **New map**
+    (a page: name, size, ground, what grows, where a drive starts – in the middle, or near the south edge facing
+    north; "Make the map": kept, chosen, the page reloaded, a free drive begun at the start and the editor opened
+    there), a card per map (its page: Play, Open in the editor, Save as a file, Delete – asked first, with its
+    patches and work in progress), **Open a map file**, and while one is played **Back to this site's map**.
+  - *The editor:* everything is drawn with the tools there are – roads and junctions (N1), the ground (R5), trees,
+    houses, rails, stops, lines, test places and lessons (G1).  "More" → **This map** (only on a new map): its name,
+    size, ground and cover; **Start here** (where the view looks, the way it looks – kept with the map and in force
+    for the next drive at once); **Save the map as a file**; **Send the map to the server** (where one is set); how
+    it is baked.
+  - *Sharing:* the map as **one patch file** (`newMapShare`): the stored patches of its region that are on, in their
+    order, and the work in progress, merged; its id `map-<the map's 16 letters>` (sent again: a new revision of the
+    same patch on the server, 3.7), its title the map's name, its base `[{"region": "new:<id>", "generated": …}]`, and
+    the map itself in the member `"map": {"id", "name", "size", "ground", "cover", "seed", "start": [x, z, yaw],
+    "created"}` – a game that does not know new maps keeps it as an unknown member and sees a patch of a map it has
+    not got.  Opened ("Open a map file", `importNewMap`): the map into the list (one of the same id replaced), the
+    patch into the store under its region as the patch manager's import keeps one (its assets into the library), the
+    map played.  Sent: `POST /api/v1/patches` as any patch (`sendNewMap`; the server keeps it, its admin reads the
+    region `new:<id>` and the `map` member).
+  - *Baked:* `fs_bake --new-map FILE --map DIR` makes the empty folder `DIR` the map's (its `map.json` with
+    `"base": "empty"`, the tiles, the empty chunks and network – written as the game makes them) and bakes the file's
+    patch into it as any patch (3.5, docs/BAKE.md "A new map"): an ordinary map folder with a part, which a site can
+    serve as its map.
+  - *Tests:* `editor_newmap_test` (the numbers, tiles and ground; the loader on it; the device's list; sharing and
+    opening on another device; the menu's sheet tapped through; "This map"), `game_newmap_test` (a new map loaded
+    with the editor open; two roads drawn across each other – a junction; a test place and a lesson; the start put;
+    Done; the car drives itself from one road through the junction onto the other, the traffic on the new roads; the
+    file baked and proven; the game started again: roads, junction, lesson, start).
+  - *Not built:* a size other than the three; a map that is not square or not at (0, 0); the far view of a new map
+    (there is none: the land ends at the edge of the square – a bake writes no `far.bin` for it either); several
+    players' maps merged into one (merge the files' patches with `patchtool merge`, the map is the first one's).
 - **Maps' segmenter / combiner.** A page on the world map (`WorldLayer`): the regions as boxes with their real tile
   sets, **overlaps highlighted** (the same tile keys held by two regions – harmless in play, wasteful and confusing).
   Per overlap: which region keeps the tiles (newer build / larger region / by hand, per tile or by a drawn line);
@@ -2676,9 +2757,9 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **N6 Bake, stage 2 + export** ✔ (3.5 "As built (N6, 2.4.0)", with rails, stops and lines; docs/BAKE.md "Rails, stops and lines" – left: a region's entry in map-assets' `index.json`; the pipeline drawing `observed-facades` of added houses; a deleted track's ballast in the cover) | buildings, rails, far view in `fs_bake`; `patchtool to-observed`; `observed-terrain.json` in the pipeline | L | T1, B1 | 2.5.0 → 2.4.0 |
 | **N7 World-wide rules** ✔ (2.3.0, lane H) | the rules sheet, scopes, generators reading rules, preview – as built: 5.8 "World-wide rules". Tests: `patch_rules_test`, `editor_rules_test`, `game_editor_rules_test` (real map) | M | R1 | 2.3.0 |
 | **G1 Lessons** ✔ as built (2.5.0) – 5.8 "Lessons and test places as built (G1, 2.5.0)" | lesson editor (new, override existing), test places / yards from the kit, exam routes | L | S7 | 3.0.0 → 2.5.0 |
-| **G2 New map** | `"base": "empty"` maps, the new-map flow, sharing | M–L | N1, R5 | 3.0.0 |
+| **G2 New map** ✔ as built (2.5.0) – 5.8 "New map as built (G2, 2.5.0)" | `"base": "empty"` maps, the new-map flow, sharing | M–L | N1, R5 | 3.0.0 → 2.5.0 |
 | **G3 Segmenter / combiner** | the overlap page, plans, `maptool segment/combine` | L | T1 | 3.0.0 |
-| **G4 Server workflow** | review queue in the game's admin panel, applied list, credits | M | S5 | 3.0.0 |
+| **G4 Server workflow** ✔ (as built (2.5.0): 3.7 "As built (G4)") | review queue in the game's admin panel (look on the map, report, download, accept/reject with a note, part of the map, delete, merge the chosen into one file), the player's game reading the state and the note, the applied list naming the account, credits in "About"; `net/patchreview`, `ui/patchqueue`, tests `net_patches_test` (CI "Real server (patches)"), `game_review_test` (CI "Real map") | M | S5 | 2.5.0 |
 | **G5 Editor on SDL / Android** | the native painter for the kit's subset, file dialogs, share | L | the SDL track | 3.0.0 |
 | **G6 Tile format v3** | owner runs and building ids from the map build; exact masks and building refs | M | original repo | with the next full map build |
 
@@ -2818,7 +2899,7 @@ everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** 
 | 65 | Preset routes / paths | 5.8 routes | S7 | 2.2.0 |
 | 66 | A lesson: new or edit (test map or a route in town) | 5.8 lessons | G1 ✔ | 2.5.0 |
 | 67 | A test place | 5.8 | G1 ✔ | 2.5.0 |
-| 68 | A new map | 5.8, 8.2 | G2 | 3.0.0 |
+| 68 | A new map | 5.8, 8.2 | G2 ✔ | 2.5.0 |
 | 69 | Maps' segmenter / combiner (overlapping regional maps) | 5.8, 8.2 | G3 | 3.0.0 |
 | 70 | Measuring, snapping, validation with one-tap fixes (asked of the design) | 4.8 | S6, R6 | 2.2.0 / 2.3.0 |
 | 71 | Undo/redo as the operation log that is the patch | 3.3, 4.8 | F1, F3 | 2.2.0 |

@@ -145,6 +145,20 @@ operation the lists cannot say
 exported operations are in the map itself; the patch is then refreshed (`patchtool refresh`) and what is left of it
 applied or baked again.
 
+## A new map (G2, 2.5.0)
+
+A map made in the editor (docs/EDITOR.md 5.8 "New map as built") is shared as one patch file that carries the map
+(`"map": {…}`).  `fs_bake --new-map FILE --map DIR` makes the empty folder `DIR` the map's – `map.json` with
+`"base": "empty"` (its counts of roads and junctions are 0, and exact: the patch's roads are numbered from 0), its tiles
+of bare ground (heights and cover, made of the map's seed as the game makes them), its chunks and its network, empty –
+and then bakes the file's patch into it as above: `DIR/parts/1.tar`, listed in `DIR/map.json`, with what stage 1 cannot
+bake as an overlay patch beside it.  The folder is then an ordinary map: a site serves it as its map (`map/`), the
+game reads the part over the empty tiles.
+
+```
+tools/t.sh fs_bake --new-map fahrsim-map-Testland.fspatch.json --map /srv/site/map
+```
+
 ## Not yet
 
 Parts for a region's entry in map-assets' `index.json` (the port reads regions' tiles by byte range out

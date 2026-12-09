@@ -62,6 +62,8 @@ class PatchesPanel {
   PatchesPanel& operator=(const PatchesPanel&) = delete;
 
   void open();
+  /** (G4) open with the report of that patch shown (an admin looks at a patch of the review queue) */
+  void openOn(const std::string& id);
   void close();
   bool shown() const { return on; }
   /** drawn anew from what the store and the map's set hold */

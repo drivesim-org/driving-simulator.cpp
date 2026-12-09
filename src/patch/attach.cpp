@@ -12,9 +12,10 @@ namespace fs::patch {
 Task<void> attach(std::shared_ptr<MapLoader> map, std::shared_ptr<PatchSet> set) {
   set->generated = map->world.json.meta.generated;
   // (lane A, R2: the roads and junctions patches make are numbered after the map's own)
-  // (0: a map whose index does not say – nothing is made then, rather than numbers that may be taken)
-  set->firstEdge = map->mapEdges > 0 ? map->mapEdges : -1;
-  set->firstNode = map->mapNodes > 0 ? map->mapNodes : -1;
+  // (0: a map whose index does not say – nothing is made then, rather than numbers that may be taken; a map made from
+  //  nothing – 2.5, lane nm – has none of its own: the first is 0)
+  set->firstEdge = map->mapEdges > 0 || map->emptyBase ? map->mapEdges : -1;
+  set->firstNode = map->mapNodes > 0 || map->emptyBase ? map->mapNodes : -1;
   // (the player's own, put in before: they apply after the map's)
   std::vector<Loaded> own = std::move(set->patches);
   set->patches.clear();

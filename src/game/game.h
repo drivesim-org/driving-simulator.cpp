@@ -1290,6 +1290,10 @@ class Game {
   /** "Edit" on the tap bar: the editor opens at that place with what was tapped at (cx, cy) selected. */
   void editAt(double cx, double cy, double x, double y, double z);
   void enterEditor(double x, double y, double z);
+  // --- G4 (2.5): a patch of the server's review queue looked at in the editor (net/online.h OnlineHost::reviewPatch) ---
+  std::string reviewPatch(const std::string& region, const Bytes& file, bool hasBox, double x, double z);
+  void reviewDone(const std::string& id);
+  // --- end G4 ---
   /** Back to the drive (`saved`: said as a tip – the file "Done" handed out). */
   void leaveEditor(const std::string& saved);
   /** The player's own patches into the map's set (App::ownPatches). */
