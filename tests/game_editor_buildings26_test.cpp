@@ -289,13 +289,16 @@ int main() {
       if (door) door.click();
       CHECK(game.editorShell->things->tool == "b26:door", "the door's tool is armed (%s)", game.editorShell->things->tool.c_str());
       {
-        // (the middle of the longest wall, 40 cm out of it, on the ground)
+        // (the middle of its longest wall that nothing stands against, 40 cm out of it, on the ground)
         size_t wall = 0;
         double longest = 0;
         const size_t n = was->p.size() / 2;
         for (size_t k = 0; k < n; k++) {
           const size_t j = (k + 1) % n;
           const double l = std::hypot(was->p[j * 2] - was->p[k * 2], was->p[j * 2 + 1] - was->p[k * 2 + 1]);
+          const std::optional<ed::WallView> v = ed::wallView(ed, k);
+          std::printf("wall %zu: %.2f m, %.2f m high, %zu stretches against a neighbour%s, %zu windows of the map\n", k, l, v ? v->height : 0.0, v ? v->against.size() : 0, v && v->party ? " (a party wall)" : "", v ? v->layout.w.windows.size() : 0);
+          if (v && !v->against.empty()) continue;
           if (l > longest) {
             longest = l;
             wall = k;
@@ -308,7 +311,9 @@ int main() {
         double cx = 0, cy = 0;
         const bool seen = game.editorShell->things->project(px, game.app.tiles->heightAt(px, pz), pz, cx, cy);
         CHECK(seen, "the wall's foot is in the picture");
+        std::printf("the tap at %.0f, %.0f of the picture (wall %zu, %.2f m long)\n", cx, cy, wall, longest);
         ed::houseTap(*game.editorShell, "door", cx, cy);
+        std::printf("the wall met: %ld; the hint: %s\n", game.editorShell->things->wall, game.editorShell->hint.textContent().c_str());
         game.editorShell->things->tool.clear();
       }
       std::optional<ed::BuildingSpec> s = ed::buildingNow(ed);
