@@ -505,3 +505,20 @@
 .ed-maps-overlap { color: #fca5a5; margin: 4px 0; }
 .ed-maps-message { word-break: break-word; }
 /* --- G3: end --- */
+/* --- 2.6 lane t: the link field, Poly Haven's pages, the limits, the Surface box --- */
+.ed-t26-link { gap: 6px; margin: 4px 0 8px; }
+.ed-t26-link .ed-text { flex: 1 1 auto; min-width: 0; min-height: 44px; }
+.ed-t26-status { margin: 0 0 8px; }
+.ed-t26-hit { position: relative; display: flex; flex-direction: column; }
+.ed-t26-hit .ed-asset-hit { width: 100%; }
+.ed-btn.ed-t26-fav { position: absolute; top: 2px; inset-inline-end: 2px; min-width: 44px; min-height: 44px; padding: 0; background: rgba(20, 24, 30, 0.55); border-radius: 22px; }
+.ed-btn.ed-t26-fav.on { background: rgba(63, 182, 255, 0.8); }
+.ed-t26-cats, .ed-t26-presets { flex-wrap: wrap; }
+.ed-t26-sorts .ed-choices, .ed-t26-res .ed-choices { flex-wrap: wrap; justify-content: flex-end; }
+.ed-t26-pages { justify-content: center; gap: 12px; margin: 8px 0; }
+.ed-t26-surface .ed-choices { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+.ed-t26-surface .ed-choice { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ed-t26-surftool { flex-wrap: wrap; gap: 6px; }
+.ed-t26-surftool .ed-choices { flex-wrap: wrap; }
+.ed-t26-memory, .ed-t26-limits, .ed-t26-resnote { font-size: 13px; }
+/* --- lane t: end --- */

@@ -36,6 +36,8 @@
 #include "platform/plat.h"
 #include "render/assetmodels.h"
 #include "render/skinmat.h"
+#include "sim/vehicle/index.h"
+#include "ui/editor/shell.h"
 #include "render/tiles.h"
 #include "world/grid.h"
 #include "world/mapfiles.h"

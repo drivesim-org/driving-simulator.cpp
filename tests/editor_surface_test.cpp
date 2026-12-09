@@ -27,6 +27,7 @@
 
 #include "core/geom.h"
 #include "editor/bake.h"
+#include "editor/tools/area.h"
 #include "editor/tools/asset.h"
 #include "editor/tools/surface.h"
 #include "editor_things.h"

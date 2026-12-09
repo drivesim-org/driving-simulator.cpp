@@ -1220,10 +1220,28 @@ the baseline. Editor budgets, enforced with a visible meter ("edit memory") and 
 | Pick proxies | built only for tiles within 500 m | all loaded |
 | Aerial drape | one 2048² texture, 16 source tiles cached | 4096², 64 |
 | Session ops in memory | 5 000 (older steps are compacted into the saved patch and drop out of undo) | 50 000 |
-| Imported texture | ≤ 1024² (downscaled on import) | ≤ 2048² |
-| Imported model | ≤ 20 000 triangles, ≤ 2 MB | ≤ 100 000, ≤ 8 MB |
-| Patch file | warn at 8 MB, refuse at 32 MB (the server's limit) | same |
+| Imported texture | ≤ 1024² (downscaled on import) – *the preset "phone"; since 2.6.0 the player's to set, below* | ≤ 2048² – *the preset "desktop"* |
+| Imported model | ≤ 20 000 triangles, ≤ 2 MB – *preset "phone"* | ≤ 100 000, ≤ 8 MB – *preset "desktop"* |
+| Patch file | warn at 8 MB (*the player's to set*), refuse at 32 MB (the server's limit) | same |
 | Overlay regeneration at load, per tile (playing with patches) | ≤ 25 ms per frame slice, at most one tile per frame; a tile with more than ~300 m of regenerated road is flagged "better baked" in the report | same |
+
+**As built (2.6.0, lane t) – the limits for imported files are the player's** (request 6: "currently hard fixed at
+8 MB, want sometimes more / or disable limit"; `world/assets.h` `ImportLimits`, test `asset_limits_test`).  The three
+rows above are presets now: **phone**, **desktop** (what a device gets until its player says otherwise), **large**
+(64 MB models, 500 000 triangles, pictures of 4096 and 16 MB, the patch's word of warning from 32 MB) and **none**
+(nothing is refused, nothing made smaller).  Each value by itself – a model's file, its triangles, a picture's file, a
+picture's longest side, where the patch's warning begins – with − / + in steps of two (… 512 MB, 1 GB, no limit);
+0 means no limit.  Kept on the device (`fahrsim2.editor.limits`); "This device's own limits again" forgets them.
+Where: More → Assets → the tab **Limits**, reached from the library's line "Limits now · …" and from the sheet of an
+import that is over one ("Change the limits").  An import over a limit is **not just refused**: its sheet says what
+it weighs when drawn (`importMemory`: each picture's pixels × 4 and a third for the smaller copies, the triangles'
+corners), and offers **Reduce** – its pictures drawn again at half their longest side, a model's inside its `.glb`,
+which is packed anew (`reduceImport`, `gltf::rebuildGlb`) – as often as one likes; triangles are not reduced (their
+number is shown; the limit can be raised).  A word of warning stands in the sheet from a quarter of what the device
+can spend on imported assets (96 MB on a phone, 768 MB else – an estimate, not a measurement of the browser), and in
+the limits' sheet whenever they are above the device's preset.  **The server's limit is not the player's**: a patch
+that is uploaded may be 32 MB (`PATCH_BYTES_MAX`, `store_upload.cpp`) whatever the device allows – said in the
+limits' sheet and beside a patch that is larger, with "download it as a file instead".
 
 ### 4.11 Storage on the device
 
@@ -1391,7 +1409,7 @@ shelters, cars by model, roof and wall styles, ground materials, tree kinds) · 
 stamps) · **In this patch** · **Poly Haven**.
 
 - **Import**: pick a file (`plat::pickFile`): textures JPEG/PNG/WebP (one colour map; optional normal/roughness maps
-  are accepted and ignored until the renderer has them), models **glTF binary (`.glb`)** – static meshes, node
+  are accepted and ignored until the renderer has them – 2.6.0: drawn, "Detailed materials" below), models **glTF binary (`.glb`)** – static meshes, node
   transforms, base colour factor and texture; no skins, no animation. The import sheet shows size, triangles, the
   model on the ground with a 1.75 m figure for scale, lets one set scale, up axis, ground offset and a simple
   **collision shape** (none / box / footprint ring / disc), and asks for the **licence** (CC0 · CC BY 4.0 with
@@ -1424,7 +1442,8 @@ polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_t
 - **The glTF reader** (`src/engine/gltf.h`): meshes of mode 4 (triangles) with positions, normals, uv; indices of
   8/16/32 bits; normalised integer attributes; nodes with matrix or TRS, nested, baked into the vertices (a mirrored
   node's triangles turned round); materials: base colour factor and texture (also `EXT_texture_webp`), normal and
-  metallic-roughness textures (kept, not drawn: the engine's materials have a colour map only – lambert with the
+  metallic-roughness textures (2.3: kept, not drawn; **2.6.0: drawn** where the detailed materials are on, with the
+  occlusion texture – `render/skinmat`, "As built (2.6.0, lane t)" below; else lambert with the
   base colour, transparent for BLEND, alpha test for MASK, double-sided); pictures in buffer views, data:
   addresses or files beside a .gltf.  Refused: Draco / meshopt (`extensionsRequired`), sparse accessors, an index
   past the vertices, a chunk past the end.  `packGlb` makes a .gltf and its files one .glb (what Poly Haven's import
@@ -1437,8 +1456,8 @@ polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_t
   it (`patch::modelShape`, `Game::onTile`) – switched off with B3's "col" like any thing.  A **picture on a
   building** is drawn over the building as the map's mesher makes it anew (B1): its walls with u, v in pictures
   along and up each wall, its roof in pictures east and south, a mesh per picture and tile (`skin:<asset>`, an
-  overlay of the tile).  Textures on the ground and on a placed model's material (the design's last line) are not
-  built.
+  overlay of the tile).  ~~Textures on the ground and on a placed model's material (the design's last line) are not
+  built.~~ Built in 2.6.0: "As built (2.6.0, lane t)" below.
 - **Poly Haven** – decided by their API's terms (`github.com/Poly-Haven/Public-API` ToS.md, read 2026-12-07: free
   for any use including commercial; every call names the software by Referer or User-Agent; content shown from the
   live API says where it comes from, without implying endorsement; scraping the web site is forbidden): **the
@@ -1450,6 +1469,80 @@ polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_t
   called "Poly Haven" and says "Powered by Poly Haven – free models and textures (CC0) from polyhaven.com".  The link
   to polyhaven.com and the import of a file downloaded there are there as well, with or without the API.  The game
   ships none of their assets.
+
+**As built (2.6.0, lane t – requests 5 and 6; "the main idea of the editor is to model with polyhaven.com";
+`src/editor/tools/{polyhaven,asset_import,surface}`, `src/ui/editor/{assets,surface}`, `src/render/{skinmat,
+assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/assets`; tests `polyhaven_link_test`,
+`asset_limits_test`, `gltf_pbr_test`, `editor_surface_test`, `game_surface_realmap_test`).**
+
+- **Paste a link.**  At the top of More → Assets, whatever the tab, is a field "Paste a link from polyhaven.com".  A
+  pasted text that is a link is opened at once (no second tap, no keyboard): `polyhaven.com/a/<slug>` – with or
+  without `https://`, `www.`, a language before `/a/`, a query or a fragment (`parseLink`; a page of theirs that is no
+  asset, another site, or words are said to be none) – asks their API what it is (`/info/<slug>`) and imports it
+  (`/files/<slug>`): the sheet with its licence (CC0, the authors, the page) filled in; **"Keep" arms it** – a model
+  for placing (the panel shuts, the next tap on the ground puts it down: two taps after the paste), a texture for the
+  surface tool (below); an **HDRI** becomes the sky of the editing session.  Any other http(s) address that ends in
+  `.glb`, `.gltf`, `.png`, `.jpg`, `.jpeg` or `.webp` is fetched as a file (a `.gltf` with the buffers and pictures
+  beside it at the same address, packed into one `.glb`); its licence is asked, the address is its source.  A server
+  that does not let the page read it (no CORS) is said so, with "download it and use Import a file".  *Not built:*
+  the clipboard offered by itself when it holds a link – the game has no way to read the clipboard (only to write
+  it); pasting into the field is the way.
+- **A picture on any surface** (request 5).  *Deviation from the plan:* the picture is **not a member `tex` of each
+  kind of record** but **an area with the rule `tex`** – `{"a": asset, "m": metres one picture covers, "r": its turn
+  in degrees, "on": which surfaces, "of": what it was made for, "l": the line it runs along}` – so one mechanism
+  serves roads, junctions, parking areas, paths and bare ground, a game that has the patch draws it without the
+  editor, and no record of the road network changed.  Inside the area's outline the triangles of the ground's mesh
+  (the tile's own baked one and the one made anew by `RoadRegen`) whose material the part names are **taken out of
+  that mesh and drawn in a mesh of the picture instead** (`TileManager::setSurfaces`, `render/tiles_patch.cpp`
+  `surface`): the same triangles, so the stock surface shows neither under nor beside the picture (request 10's
+  fault cannot happen here); whenever the ground's mask or its overlay changes – a road made wider, a tile that
+  comes – it is done again over it.  Parts: `road` (the carriageway's materials: asphalt, concrete, paving, setts,
+  gravel, dirt, bays), `walk` (pavements, paths, cycle tracks), `kerb`, `verge`, `all`, and `ground` – the terrain,
+  on which a mesh of the picture is laid 4 cm up, cut to the outline in cells of 2 m and at the tiles' rims –, `both`.
+  u, v are in pictures: along a road (v its station, u across – the line is kept in `l`), else as the map's axes
+  from the outline's first corner, turned by `r`.  **Where:** select a road, a junction or an area → the box
+  **Surface** of the inspector, one row per part ("Carriageway", "Pavements and paths", "Kerbs", "Verges",
+  "Everything paved"; an area: "The ground", "Everything paved", "Ground and everything paved") – "Choose a picture"
+  opens the library in a choosing mode (Mine, Poly Haven, or a pasted link: the picture taken or kept there comes
+  back to the row), then − / + (metres a picture covers), turn by 45°, remove.  Or from a picture's card: **"Put on a
+  surface"** – a bar offers the selected thing's parts, or one taps: a road gets it on its carriageway, a building on
+  its walls (lane B's `wt`), an area the player drew on its ground and everything paved in it, the bare ground a
+  square of it (12 m; − / + in the bar) that is an area like any other and is reshaped as one.  A road's picture is
+  an area made for it (`of: "edge:<number>:<part>"`, its footprint between its junctions as the outline): it is
+  listed among the areas, and it **does not follow** a road whose line is changed afterwards – take it away and put
+  it on again.  *Not built of the list:* a parking strip of a road by itself (it is part of `road`: bays are drawn
+  with the carriageway's paving), a decal polygon without an area (an area with `on: "ground"` is that).
+- **A picture on a model's material.**  A thing drawn with an imported model has, in the same Surface box, "The whole
+  model" and one row per material of its model: the picture is drawn in place of that material's own, on the
+  model's own uv (`TileObject::tex`: `{"<material>" | "*": {"a": asset}}`; `AssetModels::instance(id, tex)`; a named
+  material wins over `*`).  The picture is not scaled or turned there (the model's uv say how it lies).
+- **Detailed materials** (the design's "optional normal/roughness maps … until the renderer has them").  The
+  renderer has them: `render/skinmat` makes the engine's standard material – Phong, as the engine draws
+  MeshStandardMaterial – with a patch of its shader: the **normal map** in the frame of the picture's u, v worked out
+  from the screen's derivatives (no tangents needed), the **roughness and metalness** (the ARM map's green and blue ×
+  the material's factors) as a Blinn-Phong lobe of the standard material's width and Fresnel colour, the
+  **occlusion** (red) on the sky's light.  For a glTF model's normal, metallic-roughness and occlusion textures
+  (`gltf::buildObject` with a maker), and for a picture's own maps: a Poly Haven texture is imported with its
+  `nor_gl` and `arm` maps as assets of their own that the picture names (`AssetMeta::nor`, `::arm`, role `nor` /
+  `arm`; they go into a patch with it and are not listed in the library by themselves).  **On or off:** More →
+  Assets → Limits → "Draw normal and roughness maps" – on on a desktop, off on a phone until its player switches it
+  on (three more pictures per asset); switching re-makes every such material in place, so what stands in the world
+  follows at once, and while off the maps are neither downloaded with new imports nor decoded.  *Not built:* KTX or
+  another compressed format (a phone's import is made smaller by the limits' side instead); displacement maps.
+- **Poly Haven's panel.**  Beside the search: the **categories** of a kind with their counts (`/categories/<type>`),
+  the **order** (most used, newest, by name), **pages**, the **resolution** of the next imports (1k / 2k / 4k – a
+  texture is still made no larger than the limits' side, which the panel says), **favourites** (a mark on every
+  card, kept on the device), **"In this map"** (what the work in progress uses of theirs), and **"Import all shown"**
+  – every asset of the page kept with their licence, up to a quarter of what the device can spend on imported assets
+  in one go; what a limit refuses or the memory does not take is counted and said.  The list of a kind and category
+  is asked once (`/assets?t=&c=`) and looked through here.  **HDRIs:** a pasted HDRI link fetches its 1k `.hdr`
+  (Radiance RGBE, read by `skyOfHdr`, tone-mapped) and shows it as a dome inside the game's own sky while editing –
+  "The game's own sky again" in the Limits tab, and leaving the editor, take it away; it is never part of the map.
+  *Not built:* the HDRI as the light (the sun and the sky's colours stay the game's – only the picture changes),
+  browsing HDRIs in the panel (a link is the way), a `.glb`'s animations played (they are passed over and the
+  import sheet says so, as before).
+- **Tests do not reach polyhaven.com**: `tests/fixtures/polyhaven` holds answers of their API recorded once (their
+  data, CC0) and cut down; the bytes served under the recorded download addresses are the tests' own fixtures.
 
 - **Using** (the design): drag a card into the world (place), onto a selected thing (replace its model / texture), or tap "apply
   to selection" (bulk). Textures apply to: a building's walls or roof (tiling in metres), a ground area (a new
