@@ -589,4 +589,6 @@
 }
 /* Quick look's first words ("Tippe auf ein Haus, eine Straße, einen Baum oder ein Ding.") were cut to one line */
 .ed-t26-dress-what { white-space: normal; overflow-wrap: anywhere; }
+/* right to left: the Position box's steps read "cm 10", "m 1" – each by its own direction ("10 cm") */
+.ed-pos .ed-choices > .ed-btn .ed-words { unicode-bidi: plaintext; }
 /* --- 2.6 look: end --- */
