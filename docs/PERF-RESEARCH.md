@@ -425,3 +425,73 @@ For 2.7.0 the highest return per unit of risk is: measure properly with per-pass
 traffic cars by material, cut grass distance, give the four baked layers the treatment terrain
 already has, and stop the shadow pass from walking and redrawing more than its 120 m box needs.
 Everything else is refinement.
+
+---
+
+## 7. As built (2.6.x, lane perf)
+
+### 7.0 How it is measured: the benchmark scene
+
+`tests/perf_bench_realmap_test.cpp` (a real-map test: CI's job "Real map", `-f realmap=perf_bench`; locally
+`tools/t.sh perf_bench_realmap_test`).  The real map, the game's first start place, **"No mercy"** graphics, traffic
+`1`, `mirrors=full`, the fair afternoon (weather off, summer), **1280×720**, `rndSeed(26)`.  The world runs until the
+tiles are loaded (142 tiles) and the traffic has come (≈ 33 cars), then it is **held still** (each frame has the same
+moment, dt 0) and drawn from three views: `street` (behind the car), `cockpit` (driver's seat, both outside mirrors
+drawn every frame), `above` (60 m over the car, 18° down – the town and its tiles out to 3 km).
+
+- **Pictures:** each change on its own against the 2.6.0 way, the whole picture read back and compared pixel by pixel;
+  a control (the same moment drawn twice) must give 0 differing pixels.  Pictures in `out/` (artifact `realmap-logs-N`).
+- **Numbers:** the 2.6.0 way ("before") and each part's way, in rounds that take turns (before, after, before …;
+  4 rounds × 10 frames by default, `FS_BENCH_ROUNDS` / `FS_BENCH_FRAMES`), each frame timed up to the picture being
+  finished (one pixel read back).  `BENCH …` lines: median frame time, p90, the spread of the rounds' medians, draw
+  calls and triangles per pass.
+- **Which machine:** CI's x86-64 runners with Mesa llvmpipe (the GPU is the CPU).  Absolute frame times differ from
+  one runner to the next by up to 40 % (the same code: 137 ms in one run, 194 ms in another), so **only numbers of
+  the same run are compared**; within a run the rounds' medians stay within ±1–3 %.  llvmpipe pays little per draw
+  call and much per pixel and triangle: a draw-call saving shows on it far less than on a phone's GPU in a browser,
+  a triangle saving more.  The counters (calls, triangles) are exact on every machine.
+
+### 7.1 Per-pass counters
+
+`Renderer::Info` has `main`, `shadow` and `offscreen` (calls, triangles each): the screen's own draws, the sun's
+shadow map drawn for it, and everything drawn into targets since the screen's picture before – the mirrors, which
+2.6.0's `calls` / `triangles` did not show (they are reset with each screen picture and the mirrors come first).
+`frameCalls()` / `frameTriangles()` are the whole frame; the HUD's triangle count beside the fps shows that now, and
+`window.__fs.info()` has `passes: {main, shadow, offscreen: [calls, triangles]}`.
+
+Before any change (2.6.0's way, run 48402996636):
+
+| View | Frame (llvmpipe) | Calls (main / shadow / mirrors) | Triangles (main / shadow / mirrors) |
+| --- | --- | --- | --- |
+| street | 123.6 ms | 1127 (1067 / 60 / 0) | 1.61 M (1.45 M / 158 k / 0) |
+| cockpit | 219.2 ms | 1775 (1102 / 60 / 613) | 3.40 M (1.49 M / 158 k / 1.75 M) |
+| above | 141.8 ms | 1490 (1441 / 49 / 0) | 1.89 M (1.75 M / 140 k / 0) |
+
+So in the cockpit the two mirrors cost more triangles than the screen's own picture, and 2.6.0's counter hid them.
+
+### 7.2 Part A (perf-1): traffic cars merged by material, opaque front to back, grass reach
+
+- **Traffic cars merged by material** (§0, issue #8 item 11): `src/render/vehicleparts.{h,cpp}` `mergeParts`, option
+  `merged` of `CarExterior`, on for the traffic (`mergeTrafficCars`).  How a vehicle declares its parts:
+  **docs/VEHICLE-PARTS.md**.  28 meshes a car → 19; on the scene 36 cars, 1401 → 1101 meshes in the traffic's group.
+  **0 pixels differ** in all three views.
+- **Opaque front to back** (§F): `Renderer::opaqueFrontToBack` (on) – within a program the opaque draws go nearest
+  first (2.6.0: by material, then depth).  0, 0 and 2 pixels differ (by 1 of 255, in `above`: surfaces lying exactly in
+  one another swap which is drawn last) – "no visual change", which the test holds it to (≤ 0.01 % of the pixels, ≤ 3
+  steps).  On llvmpipe no measurable gain (it shades after the depth test either way); it is for GPUs whose early
+  depth test it feeds.
+- **Grass reach** (§E.1): `GrassRenderer::reach` 150 m (2.6.0: a tile's blades by its middle's distance out to 900 m,
+  the first rows of the tile).  Now in cells of 100 m, each its own instanced mesh, its blades in an even mix so that a
+  cell thins evenly, full within 75 m of its nearest corner, thinner to 150 m, none beyond.  1 / 0 / 15 pixels differ:
+  beyond 150 m a blade (5–8 cm wide, 22–38 cm tall) is smaller than a pixel at 720 rows.  (Only "No mercy" draws grass.)
+
+Measured (run 48402996636, the same run's rounds):
+
+| View | Frame before → after | Calls before → after | Triangles before → after |
+| --- | --- | --- | --- |
+| street | 123.6 → 123.4 ms (−0.2 %) | 1127 → 1053 (−6.6 %) | 1.606 M → 1.599 M |
+| cockpit | 219.2 → 218.2 ms (−0.5 %) | 1775 → 1669 (−6.0 %) | 3.402 M → 3.380 M |
+| above | 141.8 → 141.0 ms (−0.5 %) | 1490 → 1335 (−10.4 %) | 1.892 M → 1.886 M |
+
+The frame time does not move beyond the rounds' spread on llvmpipe – as §H expected for batching ("frame time will
+not move much"); the triangle work is parts B and C.
