@@ -449,6 +449,21 @@ bool Editor::makeRoundabout(std::string* why) {
     o.v = std::move(v);
     s.ops.push_back(std::move(o));
   }
+  // --- 2.6 lane n --- (its central island: grass inside the ring, half a metre off the ring's inner edge)
+  {
+    patch::Op o;
+    o.op = "area";
+    o.id = session.newThingId();
+    const double inner = r - 2.25 - 0.5;
+    for (int k = 0; k < 24; k++) {
+      const double a = k * 2 * PI / 24;
+      o.p.push_back(cm(n->x + inner * std::cos(a)));
+      o.p.push_back(cm(n->z + inner * std::sin(a)));
+    }
+    o.rule = one("cover", Json(std::string("grass")));
+    s.ops.push_back(std::move(o));
+  }
+  // --- lane n: end ---
   // who comes in: give way (the applier's roles) – the signs say so, 205 over 215, on the right a few metres out
   for (const Cut& c : cuts) {
     const Arm& a = *c.arm;
@@ -606,6 +621,18 @@ bool Editor::removeRoundabout(std::string* why) {
         s.ops.push_back(std::move(o));
       }
     }
+  // the central island (an area of grass – makeRoundabout's) inside the ring goes too
+  for (const patch::AreaRule& a : areas()) {
+    if (!a.rule.isObject() || a.rule.object.size() != 1 || !a.rule.at("cover").isString() || a.rule.at("cover").str != "grass") continue;
+    bool inside = a.ring.size() >= 6;
+    for (size_t i = 0; i + 1 < a.ring.size() && inside; i += 2) inside = std::hypot(a.ring[i] - cx, a.ring[i + 1] - cz) < reach;
+    if (!inside) continue;
+    patch::Op o;
+    o.op = "del";
+    o.t.k = "area";
+    o.t.p = a.p;
+    s.ops.push_back(std::move(o));
+  }
   patch::Ref after = into;
   after.at = {cx, cz};
   others.clear();

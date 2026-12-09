@@ -443,7 +443,7 @@ process – something of the App is not given back; run it in batches with `--fr
 - **Not built of lane n's list, and why** (each needs more than could be compiled and proven through CI alone in the
   lane's hours): tile format v3 (G6 – the plan is docs/EDITOR.md 7.3 "G6 – tile format v3": a format change proven on
   baked tiles only would be half a format); ~~a roundabout taken away~~ (built: `Editor::removeRoundabout`,
-  `editor_roundabout26_test`), its islands, two lanes on the ring; R1's islands
+  `editor_roundabout26_test`), its islands (~~the central island~~ built: grass inside the ring; splitter islands not), two lanes on the ring; R1's islands
   and frontage; the lane-end taper drawn; bus lanes on a stretch / ~~with times~~ (built: `BL_PEAK` / `BL_DAY`, `buslane_times26_test`) / on the left; interchange shapes; a
   light per lane and for cyclists; a bridge's deck dragged in 3D; the minor ways of the ground (`paths.ts`) changed,
   steps, a pavement crossing a road; ~~a stop made with the line~~ (built: `BusLinesUiHost::newStop`, `editor_lines26_test`); a map's own track changed, a track on its own bridge;
