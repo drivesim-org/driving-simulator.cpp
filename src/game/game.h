@@ -1047,6 +1047,17 @@ class Game {
   // laid in Game::headlights) ---
   std::unique_ptr<SkidMarks> skidMarks;
   // --- end 2.2.3 ---
+  // --- 2.6 lane c (cameras, movies, replays, riding a line): the lane's state is game/c26.h's ---
+  struct C26;
+  std::shared_ptr<C26> c26;
+  C26& laneC();
+  /** The wheels' marks, smoke, dust and spray, once a frame: of the vehicle driven (`driven`), or of the replay's. */
+  void wheelEffects(double dt, bool driven);
+  /** A replay's frame: the wheels as they were – the lean, the dirt, the splash, the sound; what was laid goes on a seek. */
+  void replayEffects(double dt);
+  /** the wheels of the vehicle driven now, as a replay keeps them */
+  ReplayFx wheelsNow();
+  // --- end 2.6 lane c ---
   // --- weather, seasons, the windscreen ---
   /** vertical grass on the ground ("No mercy"): render/grass.h (game.ts:290) */
   std::unique_ptr<GrassRenderer> grass;

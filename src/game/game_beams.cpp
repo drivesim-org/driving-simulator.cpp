@@ -70,19 +70,8 @@ void Game::headlights(double dt, VehicleModel* model) {
   // --- 2.2.3, issue #6 item 6: the street lights come on at night (their light on the road: not on "very low") ---
   props->setNight(beams->dark(), settings.quality != "verylow");
   // skid marks (issue #6 item 10): the wheels of the vehicle driven – not the tram's, on its rails
-  if (!skidMarks) {
-    skidMarks = std::make_unique<SkidMarks>();
-    app.scene->add(skidMarks->mesh);
-  }
-  SkidMarks::Wheels w;
-  if (driving && drive && !tram) {
-    w.wheels = &v->wheels;
-    w.wheelRadius = v->spec.wheelRadius;
-    w.width = def->model == "motorcycle" ? 0.12 : def->model == "car" ? 0.2 : 0.28;
-    w.slipRatioPeak = v->spec.slipRatioPeak;
-    w.speed = v->speed;
-  }
-  skidMarks->update(time, w, [this](double x, double y, double z) { return ground && ground->hard(x, z, y + 0.5); });
+  // --- 2.6 lane c: … and of a replay, with the smoke, the dust and the spray (game_wheelfx.cpp) ---
+  wheelEffects(dt, driving && drive && !tram);
   // the lights in the wet road ("No mercy", issue #6 item 12): the player's headlights, the traffic's lamps and the
   // street lights nearest the camera shine in it (render/weather.h setGlints)
   if (outdoors && outdoors->view.roadWater) {

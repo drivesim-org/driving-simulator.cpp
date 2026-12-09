@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "audio/audio.h"
+#include "game/c26.h"
 #include "game/game.h"
 #include "game/replay.h"
 #include "input/input.h"
@@ -61,6 +62,9 @@ ReplayFrame Game::captureFrame(bool others, bool lights) {
     f.look = std::make_shared<const std::vector<float>>(recorder.planeLook.pack(planeFields(pv)));
   } else if (!(def->kind == "pedestrian" || tram))
     f.look = std::make_shared<const std::vector<float>>(recorder.look.pack(visualFields(visual)));
+  // --- 2.6 lane c: the wheels (request 13) ---
+  if (vehicle && !aircraft && !tram && def->kind != "pedestrian") f.fx = std::make_shared<const std::vector<float>>(packFx(wheelsNow()));
+  // --- end 2.6 lane c ---
   if (const Trailer* t = trailer.get())
     f.trailer = std::make_shared<const std::vector<float>>(std::vector<float>{static_cast<float>(t->x), static_cast<float>(t->y), static_cast<float>(t->z), static_cast<float>(t->yaw),
                                                                               static_cast<float>(t->pitch), static_cast<float>(t->wheelSpin), t->coupled ? 1.0F : 0.0F});
@@ -134,6 +138,10 @@ void Game::startReplay() {
   c.dist = def->long_ ? 24 : def->kind == "plane" ? 18 : def->kind == "pedestrian" ? 4.5 : 9;
   replayHidden = railActors->hidden;
   railActors->hidden = nullptr;
+  // --- 2.6 lane c: the marks are laid again as the replay plays ---
+  if (skidMarks) skidMarks->clear();
+  laneC().seeks = replay->seeks;
+  // --- end 2.6 lane c ---
   state = "replay";
   hud->hideOverlay();
   hud->setHudVisible(false);
@@ -177,6 +185,17 @@ void Game::endReplay() {
   // (the bar's buttons hold the view: it goes once the bar has)
   hud->hideReplay();
   replay = nullptr;
+  // --- 2.6 lane c ---
+  {
+    C26& lc = laneC();
+    lc.fx.reset();
+    if (lc.sound) audio->suspend();
+    lc.sound = false;
+    if (lc.wheelFx) lc.wheelFx->clear();
+    wading->spray.clear();
+    if (services && vehicle) services->showDirt(services->dirt, model());
+  }
+  // --- end 2.6 lane c ---
   railActors->hidden = replayHidden;
   figure->hide();
   input->enabled = false;
@@ -215,9 +234,15 @@ void Game::placeReplay(double dt) {
     recorder.planeLook.unpack(*a.look, planeFields(vis));
     planeModel->update(vis, dt, time);
   } else if (a.look) {
-    recorder.look.unpack(*a.look, visualFields(visual));
+    // --- 2.6 lane c: the wheels, the steering and the needles between the two frames (they stepped ten times a second) ---
+    static const std::vector<std::string> smooth = {"speedKmh", "rpm", "steerWheel", "wheelSteer", "wheelSpin", "wheelY", "clutch", "brake", "throttle", "handbrakeLever"};
+    const ReplayPart& lb = fr->b->look;
+    if (lb && fr->b != fr->a && lb->size() == a.look->size()) recorder.look.unpack(recorder.look.mix(*a.look, *lb, fr->u, smooth), visualFields(visual));
+    else recorder.look.unpack(*a.look, visualFields(visual));
+    // --- end 2.6 lane c ---
     model.update(visual, dt, time);
   }
+  replayEffects(dt);
   if (const auto& t = a.trailer) {
     const std::vector<float>& tr = *t;
     if (truck && def->kind == "truck") truck->setTrailer(tr[0], tr[1], tr[2], tr[3], tr[4], tr[5], tr[6] == 1);

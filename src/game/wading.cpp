@@ -129,6 +129,15 @@ WadingTip Wading::step(double dt, Vehicle* v, const std::string& model, double& 
   bool wetting = false;
   if (v) {
     const double speed = v->speed;
+    // (2.6, lane c: the spray is thrown from what a replay keeps too – Body)
+    Body body;
+    body.count = std::min<size_t>(4, v->wheels.size());
+    for (size_t i = 0; i < body.count; i++) body.wheels[i] = {v->wheels[i].hx, v->wheels[i].hy, v->wheels[i].hz, v->wheels[i].contact};
+    body.speed = v->speed;
+    body.yaw = v->yaw;
+    body.x = v->pos[0];
+    body.z = v->pos[2];
+    body.wheelRadius = v->spec.wheelRadius;
     for (size_t i = 0; i < v->wheels.size() && i < 4; i++) {
       const WheelState& w = v->wheels[i];
       // The cover map says how deep the water is at that place, whatever stands
@@ -137,7 +146,7 @@ WadingTip Wading::step(double dt, Vehicle* v, const std::string& model, double& 
       const double d = wheelDepth(depth.at(w.hx, w.hz), src_.heightAt ? src_.heightAt(w.hx, w.hz) : JS_NAN, w.hy - v->spec.wheelRadius);
       if (d > deepest) deepest = d;
       if (d > 0 && wetsBrakes(d, speed)) wetting = true;
-      if (effects && d > 0 && w.contact) splash(i, *v, d, h);
+      if (effects && d > 0 && w.contact) splash(i, body, d, h);
       else carry_[i] = 0;
     }
     // washed – the more of the car in the water and the faster, the cleaner
@@ -159,7 +168,7 @@ WadingTip Wading::step(double dt, Vehicle* v, const std::string& model, double& 
       tip = "waterStalled";
     }
     // the wake: foam spreading behind and beside the vehicle
-    if (effects && deepest > 0.08 && std::abs(speed) > 1) wake(*v, deepest, h);
+    if (effects && deepest > 0.08 && std::abs(speed) > 1) wake(body, deepest, h);
   }
   depthNow = deepest;
   spray.light = light;
@@ -167,16 +176,35 @@ WadingTip Wading::step(double dt, Vehicle* v, const std::string& model, double& 
   return tip;
 }
 
-void Wading::splash(size_t i, const Vehicle& v, double d, double h) {
-  const WheelState& w = v.wheels[i];
+// --- 2.6 lane c ---
+void Wading::show(double dt, const Body* body, const std::array<double, 4>& depths, bool effects, double light) {
+  const double h = std::isfinite(dt) && dt > 0 ? std::min(dt, 0.25) : 0;
+  double deepest = 0;
+  if (body) {
+    for (size_t i = 0; i < body->count && i < 4; i++) {
+      const double d = depths[i];
+      deepest = std::max(deepest, d);
+      if (effects && d > 0 && body->wheels[i].contact && h > 0) splash(i, *body, d, h);
+      else carry_[i] = 0;
+    }
+    if (effects && deepest > 0.08 && std::abs(body->speed) > 1 && h > 0) wake(*body, deepest, h);
+  }
+  depthNow = deepest;
+  spray.light = light;
+  spray.update(h);
+}
+// --- end 2.6 lane c ---
+
+void Wading::splash(size_t i, const Body& v, double d, double h) {
+  const Body::Wheel& w = v.wheels[i];
   const double speed = v.speed;
   carry_[i] += sprayRate(speed, d) * h;
   if (carry_[i] < 1) return;
   const double sy = std::sin(v.yaw);
   const double cy = std::cos(v.yaw);
   // forward (−sin yaw, −cos yaw); right (cos yaw, −sin yaw)
-  const double side = (w.hx - v.pos[0]) * cy - (w.hz - v.pos[2]) * sy >= 0 ? 1 : -1;
-  const double surface = w.hy - v.spec.wheelRadius + d;
+  const double side = (w.hx - v.x) * cy - (w.hz - v.z) * sy >= 0 ? 1 : -1;
+  const double surface = w.hy - v.wheelRadius + d;
   const double sp = std::min(std::abs(speed), 25.0);
   SprayParticle& p = p_;
   while (carry_[i] >= 1) {
@@ -200,7 +228,7 @@ void Wading::splash(size_t i, const Vehicle& v, double d, double h) {
   }
 }
 
-void Wading::wake(const Vehicle& v, double d, double h) {
+void Wading::wake(const Body& v, double d, double h) {
   const double sp = std::min(std::abs(v.speed), 20.0);
   wakeT_ += h * (2 + 1.2 * sp);
   if (wakeT_ < 1) return;
@@ -208,13 +236,13 @@ void Wading::wake(const Vehicle& v, double d, double h) {
   const double cy = std::cos(v.yaw);
   // the water's surface: the lowest wheel's ground plus the depth
   double bed = JS_INF;
-  for (size_t i = 0; i < v.wheels.size() && i < 4; i++) bed = std::min(bed, v.wheels[i].hy - v.spec.wheelRadius);
+  for (size_t i = 0; i < v.count && i < 4; i++) bed = std::min(bed, v.wheels[i].hy - v.wheelRadius);
   if (!std::isfinite(bed)) return;
   // (from behind the rear wheels – the front ones when reversing – at one side or the other)
   const auto& ws = v.wheels;
-  const size_t a = ws.size() >= 4 ? (v.speed >= 0 ? 2 : 0) : 0;
-  const double bx = ws.size() >= 2 ? (ws[a].hx + ws[a + 1].hx) / 2 : v.pos[0];
-  const double bz = ws.size() >= 2 ? (ws[a].hz + ws[a + 1].hz) / 2 : v.pos[2];
+  const size_t a = v.count >= 4 ? (v.speed >= 0 ? 2 : 0) : 0;
+  const double bx = v.count >= 2 ? (ws[a].hx + ws[a + 1].hx) / 2 : v.x;
+  const double bz = v.count >= 2 ? (ws[a].hz + ws[a + 1].hz) / 2 : v.z;
   SprayParticle& p = p_;
   while (wakeT_ >= 1) {
     wakeT_ -= 1;
