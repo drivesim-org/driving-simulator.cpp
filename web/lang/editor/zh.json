@@ -1960,5 +1960,10 @@
   "ed.roads.rb.oneLane": "单车道",
   "ed.roads.rb.twoLanes": "双车道",
   "ed.roads.rb.splitters": "分隔岛",
-  "ed.roads.rb.splittersHint": "每条双向道路在环道前分开：右侧驶入，左侧驶出，中间是带 222 号标志的草地岛。"
+  "ed.roads.rb.splittersHint": "每条双向道路在环道前分开：右侧驶入，左侧驶出，中间是带 222 号标志的草地岛。",
+  "ed.rules.k.gen.kerbR": "路口路缘半径",
+  "ed.rules.hint.gen.kerbR": "路口转角处路缘的圆滑程度；道路端点随之调整。通常：主干道 8 m，次干道 5.5 m，支路 3 至 3.5 m",
+  "ed.rules.k.gen.woodEdge": "林缘树木",
+  "ed.rules.hint.gen.woodEdge": "距林缘 15 m 以内的树木，按地图原有数量的比例：较少则疏伐，较多则补种幼树。通常：100 %",
+  "ed.roads.rules.woodNote": "不改变道路：在其适用的瓦片读取时调整其中的树木。"
 }

@@ -1960,5 +1960,10 @@
   "ed.roads.rb.oneLane": "Jeden pruh",
   "ed.roads.rb.twoLanes": "Dva pruhy",
   "ed.roads.rb.splitters": "Dělicí ostrůvky",
-  "ed.roads.rb.splittersHint": "Každá obousměrná silnice se před okruhem rozdělí: vjezd vpravo, výjezd vlevo, mezi nimi travnatý ostrůvek se značkou 222."
+  "ed.roads.rb.splittersHint": "Každá obousměrná silnice se před okruhem rozdělí: vjezd vpravo, výjezd vlevo, mezi nimi travnatý ostrůvek se značkou 222.",
+  "ed.rules.k.gen.kerbR": "Poloměr obrubníku na křižovatkách",
+  "ed.rules.hint.gen.kerbR": "Jak oblé jsou obrubníky v rozích křižovatek; konce silnic se přizpůsobí. Obvykle: 8 m u hlavních silnic, 5,5 m u vedlejších, 3 až 3,5 m v bočních ulicích",
+  "ed.rules.k.gen.woodEdge": "Stromy na okraji lesa",
+  "ed.rules.hint.gen.woodEdge": "Stromy do 15 m od okraje lesa jako podíl stromů mapy: méně je prořídí, více přidá mladé stromy. Obvykle: 100 %",
+  "ed.roads.rules.woodNote": "Nemění žádnou silnici: stromy dlaždic, kde platí, jakmile se načtou."
 }

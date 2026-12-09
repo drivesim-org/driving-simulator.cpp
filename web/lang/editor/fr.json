@@ -1960,5 +1960,10 @@
   "ed.roads.rb.oneLane": "Une voie",
   "ed.roads.rb.twoLanes": "Deux voies",
   "ed.roads.rb.splitters": "Îlots séparateurs",
-  "ed.roads.rb.splittersHint": "Chaque route à double sens se divise avant l'anneau : l'entrée à droite, la sortie à gauche, un îlot de gazon avec le panneau 222 entre les deux."
+  "ed.roads.rb.splittersHint": "Chaque route à double sens se divise avant l'anneau : l'entrée à droite, la sortie à gauche, un îlot de gazon avec le panneau 222 entre les deux.",
+  "ed.rules.k.gen.kerbR": "Rayon des bordures aux carrefours",
+  "ed.rules.hint.gen.kerbR": "L'arrondi des bordures aux angles des carrefours ; les extrémités des routes suivent. Habituel : 8 m sur les axes principaux, 5,5 m sur les routes secondaires, 3 à 3,5 m dans les rues de desserte",
+  "ed.rules.k.gen.woodEdge": "Arbres en lisière de forêt",
+  "ed.rules.hint.gen.woodEdge": "Les arbres à moins de 15 m de la lisière, en part de ceux de la carte : moins les éclaircit, plus ajoute de jeunes arbres. Habituel : 100 %",
+  "ed.roads.rules.woodNote": "Ne change aucune route : les arbres des tuiles où elle s'applique, à leur lecture."
 }

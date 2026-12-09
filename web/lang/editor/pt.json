@@ -1960,5 +1960,10 @@
   "ed.roads.rb.oneLane": "Uma faixa",
   "ed.roads.rb.twoLanes": "Duas faixas",
   "ed.roads.rb.splitters": "Ilhas separadoras",
-  "ed.roads.rb.splittersHint": "Cada via de dois sentidos divide-se antes do anel: a entrada à direita, a saída à esquerda e entre elas uma ilha de relva com o sinal 222."
+  "ed.roads.rb.splittersHint": "Cada via de dois sentidos divide-se antes do anel: a entrada à direita, a saída à esquerda e entre elas uma ilha de relva com o sinal 222.",
+  "ed.rules.k.gen.kerbR": "Raio do lancil nos cruzamentos",
+  "ed.rules.hint.gen.kerbR": "Quão arredondados são os lancis nas esquinas dos cruzamentos; as extremidades das vias acompanham. Habitual: 8 m nas vias principais, 5,5 m nas secundárias, 3 a 3,5 m nas ruas laterais",
+  "ed.rules.k.gen.woodEdge": "Árvores na orla do bosque",
+  "ed.rules.hint.gen.woodEdge": "As árvores a menos de 15 m da orla, como parte das do mapa: menos rareia-as, mais acrescenta árvores jovens. Habitual: 100 %",
+  "ed.roads.rules.woodNote": "Não muda nenhuma via: as árvores dos mosaicos onde vale, ao serem lidos."
 }

@@ -1960,5 +1960,10 @@
   "ed.roads.rb.oneLane": "Egy sáv",
   "ed.roads.rb.twoLanes": "Két sáv",
   "ed.roads.rb.splitters": "Terelőszigetek",
-  "ed.roads.rb.splittersHint": "Minden kétirányú út szétválik a gyűrű előtt: jobbra a behajtó, balra a kihajtó ág, köztük füves sziget 222-es táblával."
+  "ed.roads.rb.splittersHint": "Minden kétirányú út szétválik a gyűrű előtt: jobbra a behajtó, balra a kihajtó ág, köztük füves sziget 222-es táblával.",
+  "ed.rules.k.gen.kerbR": "Szegélysugár a kereszteződésekben",
+  "ed.rules.hint.gen.kerbR": "Mennyire legyenek lekerekítve a szegélyek a kereszteződések sarkainál; az utak végei követik. Szokásos: főutaknál 8 m, mellékutaknál 5,5 m, kis utcákban 3–3,5 m",
+  "ed.rules.k.gen.woodEdge": "Fák az erdőszélen",
+  "ed.rules.hint.gen.woodEdge": "Az erdőszéltől 15 m-en belüli fák a térkép fáinak arányában: kevesebb ritkítja, több fiatal fákat ültet. Szokásos: 100 %",
+  "ed.roads.rules.woodNote": "Utat nem változtat: azoknak a csempéknek a fáit, ahol érvényes, amikor beolvassa őket."
 }

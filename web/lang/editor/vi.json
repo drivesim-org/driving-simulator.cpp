@@ -1960,5 +1960,10 @@
   "ed.roads.rb.oneLane": "Một làn",
   "ed.roads.rb.twoLanes": "Hai làn",
   "ed.roads.rb.splitters": "Đảo phân làn",
-  "ed.roads.rb.splittersHint": "Mỗi đường hai chiều tách ra trước vòng xuyến: lối vào bên phải, lối ra bên trái, giữa chúng là đảo cỏ có biển 222."
+  "ed.roads.rb.splittersHint": "Mỗi đường hai chiều tách ra trước vòng xuyến: lối vào bên phải, lối ra bên trái, giữa chúng là đảo cỏ có biển 222.",
+  "ed.rules.k.gen.kerbR": "Bán kính bó vỉa tại nút giao",
+  "ed.rules.hint.gen.kerbR": "Độ bo tròn của bó vỉa ở các góc nút giao; đầu đường điều chỉnh theo. Thông thường: 8 m ở đường chính, 5,5 m ở đường phụ, 3 đến 3,5 m ở ngõ phố",
+  "ed.rules.k.gen.woodEdge": "Cây ở bìa rừng",
+  "ed.rules.hint.gen.woodEdge": "Cây trong phạm vi 15 m tính từ bìa rừng, theo tỉ lệ so với bản đồ: ít hơn sẽ tỉa thưa, nhiều hơn sẽ trồng thêm cây non. Thông thường: 100 %",
+  "ed.roads.rules.woodNote": "Không thay đổi con đường nào: cây của các ô nơi quy tắc áp dụng, khi ô được đọc."
 }

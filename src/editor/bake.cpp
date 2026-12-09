@@ -60,7 +60,10 @@ bool listKind(const std::string& k) { return k == "sign" || k == "object" || k =
 std::string notBaked(const Op& o) {
   if (o.op == "hide") return "hide is the editor's own (a game does not apply it)";
   if (o.op == "content") return "game content (" + o.k + ") lives in patches only";
-  if (o.op == "rule") return "a world rule lives in patches only";
+  // (2.6.x roads: the kerb radius and the wood edges' rule inside an area are baked – the junctions' corners into the
+  //  chunks, the trees into the tiles' lists; a rule over the whole map stays: a bake writes the pieces it loads)
+  if (o.op == "rule" && (o.k == "gen.kerbR" || o.k == "gen.woodEdge") && o.more.at("in").at("area").isString() && !o.more.at("in").at("area").str.empty()) return "";
+  if (o.op == "rule") return "a world rule lives in patches only (one in an area: gen.kerbR and gen.woodEdge are baked)";
   if (o.op == "unweld") return "unweld: not done by this game's applier";
   if (o.op == "split" || o.op == "join" || o.op == "weld") return "";
   if (o.op == "raster") return "";

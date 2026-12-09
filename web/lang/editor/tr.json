@@ -1960,5 +1960,10 @@
   "ed.roads.rb.oneLane": "Tek şerit",
   "ed.roads.rb.twoLanes": "İki şerit",
   "ed.roads.rb.splitters": "Ayırıcı adalar",
-  "ed.roads.rb.splittersHint": "Çift yönlü her yol halkadan önce ayrılır: giriş sağda, çıkış solda, aralarında 222 levhalı çimen bir ada."
+  "ed.roads.rb.splittersHint": "Çift yönlü her yol halkadan önce ayrılır: giriş sağda, çıkış solda, aralarında 222 levhalı çimen bir ada.",
+  "ed.rules.k.gen.kerbR": "Kavşaklarda bordür yarıçapı",
+  "ed.rules.hint.gen.kerbR": "Kavşak köşelerindeki bordürlerin ne kadar yuvarlak olduğu; yol uçları buna uyar. Olağan: ana yollarda 8 m, ikincil yollarda 5,5 m, ara sokaklarda 3–3,5 m",
+  "ed.rules.k.gen.woodEdge": "Orman kenarındaki ağaçlar",
+  "ed.rules.hint.gen.woodEdge": "Orman kenarına 15 m'den yakın ağaçlar, haritadakilerin oranı olarak: daha az seyreltir, daha çok genç ağaç ekler. Olağan: %100",
+  "ed.roads.rules.woodNote": "Hiçbir yolu değiştirmez: geçerli olduğu karolardaki ağaçları, karolar okunurken."
 }

@@ -1960,5 +1960,10 @@
   "ed.roads.rb.oneLane": "1車線",
   "ed.roads.rb.twoLanes": "2車線",
   "ed.roads.rb.splitters": "分離島",
-  "ed.roads.rb.splittersHint": "双方向の道路は環道の手前で分かれます。右が流入、左が流出、その間に標識222のある芝生の島。"
+  "ed.roads.rb.splittersHint": "双方向の道路は環道の手前で分かれます。右が流入、左が流出、その間に標識222のある芝生の島。",
+  "ed.rules.k.gen.kerbR": "交差点の縁石半径",
+  "ed.rules.hint.gen.kerbR": "交差点の角の縁石の丸み。道路の端もそれに合わせます。通常：幹線道路 8 m、補助幹線 5.5 m、生活道路 3〜3.5 m",
+  "ed.rules.k.gen.woodEdge": "林縁の木",
+  "ed.rules.hint.gen.woodEdge": "林縁から 15 m 以内の木を地図の本数に対する割合で。少なくすると間引き、多くすると若木を加えます。通常：100 %",
+  "ed.roads.rules.woodNote": "道路は変えません。適用されるタイルの木を、読み込むときに変えます。"
 }

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The city buses' lines baked (2.6.x roads; docs/BAKE.md "The city buses' lines", editor/bake.h `BakeWorld::readBuses`)
- * – on the real map:
+ * The roads lane's bake (2.6.x roads) on the real map: the city buses' lines (docs/BAKE.md "The city buses' lines",
+ * editor/bake.h `BakeWorld::readBuses`) and the world rules `gen.kerbR` / `gen.woodEdge` inside an area:
  *
  *  - a new line between two bus stops of the map (`add busline` with its calls and a headway every 20 minutes) is
  *    routed over the roads in the world with the patch as the game routes it: it has ways, and calls at both stops;
  *  - the bake: the operation is baked (not left), the part holds `buslines.json.gz` and `timetable.json.gz`, the
  *    proof holds (the lines and the timetable's buses are compared too);
  *  - the map with the part and without the patch: its lines' file fits the map (its build, its stop places – what
- *    the game checks before it runs them), the new line is in it with the same ways, and the timetable has its buses.
+ *    the game checks before it runs them), the new line is in it with the same ways, and the timetable has its buses;
+ *  - the same patch has an area round the line with the rules "kerb radius 12 m" and "no trees at wood edges": both are
+ *    baked (not left), a junction in the area has rounder corners in the part's chunks – without the patch.
  *
  * (Reads the real map – MAP_DIR, `realMapDir` –: CI's job "Real map".  No "LINK" line: the bake needs every layer.)
  */
@@ -17,6 +19,7 @@
 #include <cstdio>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "editor/bake.h"
@@ -62,7 +65,7 @@ int busTimes(const TimetableJson* tt) {
 int main() {
   const std::string dir = realMapDir();
   if (dir.empty()) {
-    std::puts("bake_buslines_realmap_test: SKIP (no map)");
+    std::puts("bake_roads26x_realmap_test: SKIP (no map)");
     return 0;
   }
   std::shared_ptr<MapFiles> files = diskFiles(dir);
@@ -72,6 +75,8 @@ int main() {
   double ax = 0, az = 0, bx = 0, bz = 0;
   std::string an, bn;
   int timesBefore = 0;
+  int junction = -1;
+  std::vector<double> frBefore;
   {
     std::shared_ptr<BakeWorld> w = plat::native::wait(BakeWorld::open(files, {}));
     World& world = w->map->world;
@@ -110,10 +115,26 @@ int main() {
       }
     CHECK(found, "two bus stops 300 … 900 m apart (%zu bus stops near the start)", bus.size());
     if (!found) {
-      std::printf("bake_buslines_realmap_test: %d failure(s)\n", failures);
+      std::printf("bake_roads26x_realmap_test: %d failure(s)\n", failures);
       return 1;
     }
     std::printf("  a line from %s (%.0f, %.0f) to %s (%.0f, %.0f)\n", an.c_str(), ax, az, bn.c_str(), bx, bz);
+    // a junction of three roads or more in the area round it whose corners are rounded less than 12 m
+    plat::native::wait(w->loadAround((ax + bx) / 2, (az + bz) / 2, 900));
+    double best = 1e9;
+    for (const Node* n : world.allNodes) {
+      if (!n || n->stub || n->arms.size() < 3 || n->ctrl == CTRL_ROUNDABOUT) continue;
+      const double d = std::hypot(n->x - (ax + bx) / 2, n->z - (az + bz) / 2);
+      if (d > 200 || d >= best) continue;
+      bool fits = true, round = false;
+      for (const Arm* a : n->arms) fits = fits && !a->edge->mouth && !(a->edge->flags & (EF_BRIDGE | EF_TUNNEL));
+      for (const double r : n->fr) round = round || (r > 2 && r < 9);
+      if (!fits || !round) continue;
+      best = d;
+      junction = n->id;
+      frBefore = n->fr;
+    }
+    CHECK(junction >= 0, "a junction near the line's middle");
   }
   {
     patch::Op o;
@@ -143,6 +164,31 @@ int main() {
     o.v.set("tt", std::move(tt));
     doc->ops.push_back(std::move(o));
   }
+  // the area round the line's middle and the two rules in it
+  {
+    const double mx = (ax + bx) / 2, mz = (az + bz) / 2, h = 250;
+    patch::Op area;
+    area.op = "area";
+    area.id = "a1";
+    area.p = {mx - h, mz - h, mx + h, mz - h, mx + h, mz + h, mx - h, mz + h};
+    // (an area of "Areas and rules" says something itself: road works as often as anywhere – no road changes by it)
+    area.rule = Json::makeObject();
+    area.rule.set("roadworks", Json(1));
+    doc->ops.push_back(std::move(area));
+    for (const auto& [id, key, v] : {std::tuple{"r1", "gen.kerbR", 12.0}, std::tuple{"r2", "gen.woodEdge", 0.0}}) {
+      patch::Op o;
+      o.op = "rule";
+      o.id = id;
+      o.k = key;
+      o.v = Json(v);
+      Json in = Json::makeObject();
+      in.set("area", Json(doc->id + ":a1"));
+      o.more = Json::makeObject();
+      o.more.set("in", std::move(in));
+      doc->ops.push_back(std::move(o));
+    }
+  }
+  patch::describe(*doc);
   const std::vector<std::shared_ptr<const patch::PatchDoc>> patches{doc};
   // the world with the patch: the line routed as the game routes it
   std::vector<int> ways;
@@ -166,7 +212,7 @@ int main() {
   const BakeResult r = plat::native::wait(bake(files, patches, options));
   CHECK(r.ok, "baked (%s)", r.error.c_str());
   for (const BakeOp& o : r.left) std::printf("  LEFT %s %s: %s\n", o.patch.c_str(), o.what.c_str(), o.why.c_str());
-  CHECK(r.left.empty() && r.rest.empty(), "the line baked, nothing left (%zu)", r.left.size());
+  CHECK(r.left.empty() && r.rest.empty(), "the line, the area and its two rules baked, nothing left (%zu)", r.left.size());
   std::string written;
   for (const std::string& p : r.transitWritten) written += p + " ";
   CHECK(written.find("buslines.json.gz") != std::string::npos && written.find("timetable.json.gz") != std::string::npos, "the part holds the lines and the timetable (%s)", written.c_str());
@@ -185,11 +231,17 @@ int main() {
     CHECK(l && l->w == ways, "the line in it, with the same ways (%zu)", l ? l->w.size() : 0);
     CHECK(!w->buses.edited, "nothing to apply");
     CHECK(busTimes(w->timetableWithBuses().get()) > timesBefore, "the timetable has its buses (%d)", busTimes(w->timetableWithBuses().get()));
+    // the junction's corners as the rule made them, from the part's chunks
+    plat::native::wait(w->loadAround((ax + bx) / 2, (az + bz) / 2, 900));
+    const Node* n = junction >= 0 ? w->map->world.nodes[junction] : nullptr;
+    int rounder = 0;
+    for (size_t i = 0; n && i < n->fr.size() && i < frBefore.size(); i++) rounder += n->fr[i] > frBefore[i] + 1 ? 1 : 0;
+    CHECK(rounder >= 1, "the junction's corners rounder in the part (%d)", rounder);
   }
   if (failures) {
-    std::printf("bake_buslines_realmap_test: %d failure(s)\n", failures);
+    std::printf("bake_roads26x_realmap_test: %d failure(s)\n", failures);
     return 1;
   }
-  std::printf("bake_buslines_realmap_test: all passed\n");
+  std::printf("bake_roads26x_realmap_test: all passed\n");
   return 0;
 }

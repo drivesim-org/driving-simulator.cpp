@@ -1961,3 +1961,8 @@
 {"ed.roads.rb.twoLanes", "Two lanes"},
 {"ed.roads.rb.splitters", "Splitter islands"},
 {"ed.roads.rb.splittersHint", "Each road driven both ways splits before the ring: the way in on the right, the way out on the left, an island of grass with sign 222 between them."},
+{"ed.rules.k.gen.kerbR", "Kerb radius at junctions"},
+{"ed.rules.hint.gen.kerbR", "How round the kerbs are at the corners of junctions; the roads' ends follow. Usual: 8 m at main roads, 5.5 m at secondary roads, 3 to 3.5 m in side streets"},
+{"ed.rules.k.gen.woodEdge", "Trees at wood edges"},
+{"ed.rules.hint.gen.woodEdge", "The trees within 15 m of a wood's edge, as a share of the map's: less thins them, more adds young trees. Usual: 100 %"},
+{"ed.roads.rules.woodNote", "Changes no road: the trees of the tiles where it holds, as they are read."},
