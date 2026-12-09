@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "Erről: {what}",
   "ed.rules.k.gen.signH": "A táblaoszlopok magassága",
   "ed.rules.hint.gen.signH": "A térkép táblái az úttól 20 m-en belül: milyen magasan vannak a lapjaik. Szokásos: 2,2 m",
-  "ed.x26.signs.along": "Az út menti táblák kijelölése: {n}"
+  "ed.x26.signs.along": "Az út menti táblák kijelölése: {n}",
+  "ed.x26.dim.title": "Távolságok",
+  "ed.x26.dim.kerb": "A szegélykőig",
+  "ed.x26.dim.kerbOf": "A szegélykőig: {road}",
+  "ed.x26.dim.wall": "A falig",
+  "ed.x26.dim.thing": "A legközelebbi tárgyig ({what})",
+  "ed.x26.dim.none": "{n} m-en belül nincs mihez mérni.",
+  "ed.x26.dim.hint": "Írjon be egy távolságot, vagy használja a − és + gombot: a tárgy a vonal mentén mozdul.",
+  "ed.x26.dim.nearer": "Közelebb",
+  "ed.x26.dim.further": "Távolabb",
+  "ed.x26.dim.show": "Távolságok mutatása a képen",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Megtartás méretvonalként",
+  "ed.x26.dim.clear": "Méretvonalak törlése ({n})"
 }

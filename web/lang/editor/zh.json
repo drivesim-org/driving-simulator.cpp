@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "关于：{what}",
   "ed.rules.k.gen.signH": "标志杆高度",
   "ed.rules.hint.gen.signH": "距道路 20 米以内的地图标志：标志牌的悬挂高度。通常：2.2 米",
-  "ed.x26.signs.along": "选择沿路的标志：{n}"
+  "ed.x26.signs.along": "选择沿路的标志：{n}",
+  "ed.x26.dim.title": "距离",
+  "ed.x26.dim.kerb": "到路缘",
+  "ed.x26.dim.kerbOf": "到 {road} 的路缘",
+  "ed.x26.dim.wall": "到墙",
+  "ed.x26.dim.thing": "到最近的物体（{what}）",
+  "ed.x26.dim.none": "{n} 米内没有可测量的对象。",
+  "ed.x26.dim.hint": "输入距离，或使用 − 和 +：物体沿这条线移动。",
+  "ed.x26.dim.nearer": "更近",
+  "ed.x26.dim.further": "更远",
+  "ed.x26.dim.show": "在画面上显示距离",
+  "ed.x26.dim.m": "{n} 米",
+  "ed.x26.dim.keep": "保留为尺寸线",
+  "ed.x26.dim.clear": "清除尺寸线（{n}）"
 }

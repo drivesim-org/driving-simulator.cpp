@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "O: {what}",
   "ed.rules.k.gen.signH": "Visina stupova znakova",
   "ed.rules.hint.gen.signH": "Znakovi karte do 20 m od ceste: na kojoj su visini ploče. Uobičajeno: 2,2 m",
-  "ed.x26.signs.along": "Odaberi znakove uz cestu: {n}"
+  "ed.x26.signs.along": "Odaberi znakove uz cestu: {n}",
+  "ed.x26.dim.title": "Udaljenosti",
+  "ed.x26.dim.kerb": "Do rubnjaka",
+  "ed.x26.dim.kerbOf": "Do rubnjaka: {road}",
+  "ed.x26.dim.wall": "Do zida",
+  "ed.x26.dim.thing": "Do najbližeg predmeta ({what})",
+  "ed.x26.dim.none": "Ništa u krugu od {n} m za mjerenje.",
+  "ed.x26.dim.hint": "Upišite udaljenost ili koristite − i +: predmet se pomiče duž crte.",
+  "ed.x26.dim.nearer": "Bliže",
+  "ed.x26.dim.further": "Dalje",
+  "ed.x26.dim.show": "Prikaži udaljenosti na slici",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Zadrži kao kotu",
+  "ed.x26.dim.clear": "Ukloni kote ({n})"
 }

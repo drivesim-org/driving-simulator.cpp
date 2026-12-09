@@ -32,3 +32,13 @@
 .ed-outlines circle.pin.on.note-fix { fill: #ff4f6d; }
 .ed-outlines circle.pin.on.note-idea { fill: #6fdc6f; }
 .ed-outlines circle.pin.note-own { stroke-dasharray: 3 2; }
+
+/* dimension lines: what is selected to the kerb, the wall, the nearest thing (thin, dashed – the picture stays free);
+   those kept from the tape dimmed; each with its length at its middle */
+.ed-outlines polyline.dim { fill: none; stroke: #7fe3ff; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.ed-outlines polyline.dim.kept { stroke: rgba(255, 255, 255, 0.55); }
+.ed-outlines text.dimtext { fill: #fff; font-size: 13px; text-anchor: middle; paint-order: stroke; stroke: rgba(0, 0, 0, 0.75); stroke-width: 3px; pointer-events: none; }
+.ed-outlines text.dimtext.kept { fill: rgba(255, 255, 255, 0.75); }
+/* the sheet's distances: a row per line, the field between − and + */
+.ed-dims .ed-dim .ed-step { min-width: 44px; min-height: 44px; }
+.ed-dims .ed-dims-show { margin-top: 6px; }

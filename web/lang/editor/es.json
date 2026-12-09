@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "Sobre: {what}",
   "ed.rules.k.gen.signH": "Altura de los postes de señales",
   "ed.rules.hint.gen.signH": "Señales del mapa a menos de 20 m de una vía: a qué altura cuelgan sus placas. Habitual: 2,2 m",
-  "ed.x26.signs.along": "Seleccionar las señales a lo largo de la vía: {n}"
+  "ed.x26.signs.along": "Seleccionar las señales a lo largo de la vía: {n}",
+  "ed.x26.dim.title": "Distancias",
+  "ed.x26.dim.kerb": "Hasta el bordillo",
+  "ed.x26.dim.kerbOf": "Hasta el bordillo de {road}",
+  "ed.x26.dim.wall": "Hasta la pared",
+  "ed.x26.dim.thing": "Hasta el objeto más cercano ({what})",
+  "ed.x26.dim.none": "Nada que medir en {n} m a la redonda.",
+  "ed.x26.dim.hint": "Escribe una distancia o usa − y +: el objeto se mueve a lo largo de la línea.",
+  "ed.x26.dim.nearer": "Más cerca",
+  "ed.x26.dim.further": "Más lejos",
+  "ed.x26.dim.show": "Mostrar las distancias en la imagen",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Guardar como línea de cota",
+  "ed.x26.dim.clear": "Borrar las líneas de cota ({n})"
 }

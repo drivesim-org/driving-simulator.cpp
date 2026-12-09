@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "Sobre: {what}",
   "ed.rules.k.gen.signH": "Altura dos postes de sinais",
   "ed.rules.hint.gen.signH": "Sinais do mapa a menos de 20 m de uma estrada: a que altura ficam as placas. Habitual: 2,2 m",
-  "ed.x26.signs.along": "Selecionar os sinais ao longo da estrada: {n}"
+  "ed.x26.signs.along": "Selecionar os sinais ao longo da estrada: {n}",
+  "ed.x26.dim.title": "Distâncias",
+  "ed.x26.dim.kerb": "Até ao lancil",
+  "ed.x26.dim.kerbOf": "Até ao lancil de {road}",
+  "ed.x26.dim.wall": "Até à parede",
+  "ed.x26.dim.thing": "Até ao objeto mais próximo ({what})",
+  "ed.x26.dim.none": "Nada para medir num raio de {n} m.",
+  "ed.x26.dim.hint": "Escreva uma distância ou use − e +: o objeto desloca-se ao longo da linha.",
+  "ed.x26.dim.nearer": "Mais perto",
+  "ed.x26.dim.further": "Mais longe",
+  "ed.x26.dim.show": "Mostrar as distâncias na imagem",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Manter como linha de cota",
+  "ed.x26.dim.clear": "Apagar as linhas de cota ({n})"
 }

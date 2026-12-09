@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "Zu: {what}",
   "ed.rules.k.gen.signH": "Höhe der Schilderpfosten",
   "ed.rules.hint.gen.signH": "Schilder der Karte bis 20 m neben einer Straße: wie hoch ihre Tafeln hängen. Üblich: 2,2 m",
-  "ed.x26.signs.along": "Schilder entlang der Straße auswählen: {n}"
+  "ed.x26.signs.along": "Schilder entlang der Straße auswählen: {n}",
+  "ed.x26.dim.title": "Abstände",
+  "ed.x26.dim.kerb": "Zum Bordstein",
+  "ed.x26.dim.kerbOf": "Zum Bordstein von {road}",
+  "ed.x26.dim.wall": "Zur Wand",
+  "ed.x26.dim.thing": "Zum nächsten Ding ({what})",
+  "ed.x26.dim.none": "Nichts im Umkreis von {n} m zum Messen.",
+  "ed.x26.dim.hint": "Abstand eingeben oder − und + nutzen: das Ding rückt entlang der Linie.",
+  "ed.x26.dim.nearer": "Näher",
+  "ed.x26.dim.further": "Weiter weg",
+  "ed.x26.dim.show": "Abstände im Bild zeigen",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Als Maßlinie behalten",
+  "ed.x26.dim.clear": "Maßlinien entfernen ({n})"
 }

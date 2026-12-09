@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "Për: {what}",
   "ed.rules.k.gen.signH": "Lartësia e shtyllave të tabelave",
   "ed.rules.hint.gen.signH": "Tabelat e hartës deri 20 m nga rruga: sa lart varen pllakat. Zakonisht: 2,2 m",
-  "ed.x26.signs.along": "Zgjidh tabelat përgjatë rrugës: {n}"
+  "ed.x26.signs.along": "Zgjidh tabelat përgjatë rrugës: {n}",
+  "ed.x26.dim.title": "Largësitë",
+  "ed.x26.dim.kerb": "Deri te bordura",
+  "ed.x26.dim.kerbOf": "Deri te bordura e {road}",
+  "ed.x26.dim.wall": "Deri te muri",
+  "ed.x26.dim.thing": "Deri te sendi më i afërt ({what})",
+  "ed.x26.dim.none": "Asgjë për të matur brenda {n} m.",
+  "ed.x26.dim.hint": "Shkruani një largësi ose përdorni − dhe +: sendi lëviz përgjatë vijës.",
+  "ed.x26.dim.nearer": "Më afër",
+  "ed.x26.dim.further": "Më larg",
+  "ed.x26.dim.show": "Shfaq largësitë në pamje",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Mbaje si vijë përmasash",
+  "ed.x26.dim.clear": "Fshij vijat e përmasave ({n})"
 }

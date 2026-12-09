@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "Hakkında: {what}",
   "ed.rules.k.gen.signH": "Levha direklerinin yüksekliği",
   "ed.rules.hint.gen.signH": "Haritanın yola 20 m’den yakın levhaları: plakalar ne kadar yüksekte durur. Olağan: 2,2 m",
-  "ed.x26.signs.along": "Yol boyunca levhaları seç: {n}"
+  "ed.x26.signs.along": "Yol boyunca levhaları seç: {n}",
+  "ed.x26.dim.title": "Mesafeler",
+  "ed.x26.dim.kerb": "Kaldırım kenarına",
+  "ed.x26.dim.kerbOf": "{road} kaldırım kenarına",
+  "ed.x26.dim.wall": "Duvara",
+  "ed.x26.dim.thing": "En yakın nesneye ({what})",
+  "ed.x26.dim.none": "{n} m içinde ölçülecek bir şey yok.",
+  "ed.x26.dim.hint": "Bir mesafe yazın ya da − ve + kullanın: nesne çizgi boyunca kayar.",
+  "ed.x26.dim.nearer": "Daha yakın",
+  "ed.x26.dim.further": "Daha uzak",
+  "ed.x26.dim.show": "Mesafeleri görüntüde göster",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Ölçü çizgisi olarak tut",
+  "ed.x26.dim.clear": "Ölçü çizgilerini temizle ({n})"
 }

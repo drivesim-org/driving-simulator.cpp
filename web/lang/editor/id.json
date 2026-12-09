@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "Tentang: {what}",
   "ed.rules.k.gen.signH": "Tinggi tiang rambu",
   "ed.rules.hint.gen.signH": "Rambu peta dalam 20 m dari jalan: setinggi apa papannya. Biasanya: 2,2 m",
-  "ed.x26.signs.along": "Pilih rambu di sepanjang jalan: {n}"
+  "ed.x26.signs.along": "Pilih rambu di sepanjang jalan: {n}",
+  "ed.x26.dim.title": "Jarak",
+  "ed.x26.dim.kerb": "Ke tepi trotoar",
+  "ed.x26.dim.kerbOf": "Ke tepi trotoar {road}",
+  "ed.x26.dim.wall": "Ke dinding",
+  "ed.x26.dim.thing": "Ke benda terdekat ({what})",
+  "ed.x26.dim.none": "Tidak ada yang bisa diukur dalam {n} m.",
+  "ed.x26.dim.hint": "Ketik jarak atau gunakan − dan +: benda bergeser di sepanjang garis.",
+  "ed.x26.dim.nearer": "Lebih dekat",
+  "ed.x26.dim.further": "Lebih jauh",
+  "ed.x26.dim.show": "Tampilkan jarak di gambar",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Simpan sebagai garis ukur",
+  "ed.x26.dim.clear": "Hapus garis ukur ({n})"
 }

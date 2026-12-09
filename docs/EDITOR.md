@@ -3206,7 +3206,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-490 rows, 19 open.
+493 rows, 19 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3259,6 +3259,9 @@ stay when 2.6.0 is released.
 | notes.cpp | data-note=&lt;p&gt;: ed-note-delete | del note | notes.cpp:outlines | apply.cpp:455-463 | overlay by design | – |
 | notes.cpp | ed-measure-begin (+ toolbar back, ed-tool-cancel; taps = tape) | view | n/a | n/a | n/a | – |
 | notes.cpp | ed-tool-keep | content note {x,z,text=measurement} | notes.cpp:outlines | same | overlay by design | – |
+| notes.cpp | ed-tool-keepline / ed-dimlines-clear (2.6: dimension lines that stay) | device (fahrsim2.editor.dimlines, per map) | notes.cpp:outlines (dimmed lines with their lengths, shell.cpp:drawOutlines label) – editor_dims26_test | notes.cpp:NotesPanel (read back for the same map) | n/a | – |
+| dimensions.cpp | data-dim=kerb\|wall\|thing: ed-dim-less / input / ed-dim-more (2.6: a distance typed or stepped) | set object\|sign.x,z (Editor::moveTo) | editor.cpp:Editor::moveTo -&gt; regen retile -&gt; apply.cpp:applyLists (the thing drawn and collides at its new place) – editor_dims26_test | apply.cpp:applyLists | bake.cpp listKind (tiles' lists) | – |
+| dimensions.cpp | ed-dims-show (switch) | device (fahrsim2.editor.dims.show) | dimensions.cpp:outlines | n/a | n/a | – |
 | (data) | area rule.limit | area rule.limit | apply.cpp:applyNet 1366 e.mf=e.mb | apply.cpp:1366 | bake.cpp:809-815 | – |
 | (data) | area rule.access | area rule.access | apply.cpp:applyNet 1375 e.ac -&gt; world.cpp:537 e.access -&gt; routeoverlay.cpp:203 | apply.cpp:1375 | bake.cpp:809-815 | – |
 | (data) | content route.desc | content route.desc | game_editor.cpp:216 -&gt; routeextra.h:75 | same | overlay by design | – |

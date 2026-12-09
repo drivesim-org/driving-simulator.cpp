@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "대상: {what}",
   "ed.rules.k.gen.signH": "표지판 기둥 높이",
   "ed.rules.hint.gen.signH": "도로에서 20 m 이내의 지도 표지판: 표지판 판의 높이. 보통: 2.2 m",
-  "ed.x26.signs.along": "도로를 따라 있는 표지판 선택: {n}"
+  "ed.x26.signs.along": "도로를 따라 있는 표지판 선택: {n}",
+  "ed.x26.dim.title": "거리",
+  "ed.x26.dim.kerb": "연석까지",
+  "ed.x26.dim.kerbOf": "{road} 연석까지",
+  "ed.x26.dim.wall": "벽까지",
+  "ed.x26.dim.thing": "가장 가까운 물체까지 ({what})",
+  "ed.x26.dim.none": "{n}m 안에 잴 대상이 없습니다.",
+  "ed.x26.dim.hint": "거리를 입력하거나 −와 +를 쓰세요: 물체가 선을 따라 움직입니다.",
+  "ed.x26.dim.nearer": "더 가깝게",
+  "ed.x26.dim.further": "더 멀리",
+  "ed.x26.dim.show": "화면에 거리 표시",
+  "ed.x26.dim.m": "{n}m",
+  "ed.x26.dim.keep": "치수선으로 남기기",
+  "ed.x26.dim.clear": "치수선 지우기 ({n})"
 }

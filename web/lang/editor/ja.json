@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "対象: {what}",
   "ed.rules.k.gen.signH": "標識柱の高さ",
   "ed.rules.hint.gen.signH": "道路から20 m以内にある地図の標識: 標識板の高さ。通常: 2.2 m",
-  "ed.x26.signs.along": "道路沿いの標識を選択: {n}"
+  "ed.x26.signs.along": "道路沿いの標識を選択: {n}",
+  "ed.x26.dim.title": "距離",
+  "ed.x26.dim.kerb": "縁石まで",
+  "ed.x26.dim.kerbOf": "{road} の縁石まで",
+  "ed.x26.dim.wall": "壁まで",
+  "ed.x26.dim.thing": "最も近い物まで ({what})",
+  "ed.x26.dim.none": "{n} m 以内に測る対象がありません。",
+  "ed.x26.dim.hint": "距離を入力するか − と + を使います: 物が線に沿って動きます。",
+  "ed.x26.dim.nearer": "近づける",
+  "ed.x26.dim.further": "遠ざける",
+  "ed.x26.dim.show": "画面に距離を表示",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "寸法線として残す",
+  "ed.x26.dim.clear": "寸法線を消す ({n})"
 }

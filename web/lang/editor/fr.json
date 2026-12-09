@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "À propos de : {what}",
   "ed.rules.k.gen.signH": "Hauteur des poteaux de signalisation",
   "ed.rules.hint.gen.signH": "Panneaux de la carte à moins de 20 m d’une route : hauteur de leurs plaques. Habituel : 2,2 m",
-  "ed.x26.signs.along": "Sélectionner les panneaux le long de la route : {n}"
+  "ed.x26.signs.along": "Sélectionner les panneaux le long de la route : {n}",
+  "ed.x26.dim.title": "Distances",
+  "ed.x26.dim.kerb": "Jusqu’à la bordure",
+  "ed.x26.dim.kerbOf": "Jusqu’à la bordure de {road}",
+  "ed.x26.dim.wall": "Jusqu’au mur",
+  "ed.x26.dim.thing": "Jusqu’à l’objet le plus proche ({what})",
+  "ed.x26.dim.none": "Rien à mesurer dans un rayon de {n} m.",
+  "ed.x26.dim.hint": "Saisissez une distance ou utilisez − et + : l’objet se déplace le long de la ligne.",
+  "ed.x26.dim.nearer": "Plus près",
+  "ed.x26.dim.further": "Plus loin",
+  "ed.x26.dim.show": "Afficher les distances sur l’image",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Garder comme ligne de cote",
+  "ed.x26.dim.clear": "Effacer les lignes de cote ({n})"
 }

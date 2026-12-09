@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "K objektu: {what}",
   "ed.rules.k.gen.signH": "Výška sloupků značek",
   "ed.rules.hint.gen.signH": "Značky mapy do 20 m od silnice: jak vysoko visí jejich tabule. Obvykle: 2,2 m",
-  "ed.x26.signs.along": "Vybrat značky podél silnice: {n}"
+  "ed.x26.signs.along": "Vybrat značky podél silnice: {n}",
+  "ed.x26.dim.title": "Vzdálenosti",
+  "ed.x26.dim.kerb": "K obrubníku",
+  "ed.x26.dim.kerbOf": "K obrubníku: {road}",
+  "ed.x26.dim.wall": "Ke zdi",
+  "ed.x26.dim.thing": "K nejbližší věci ({what})",
+  "ed.x26.dim.none": "V okruhu {n} m není k čemu měřit.",
+  "ed.x26.dim.hint": "Zadejte vzdálenost nebo použijte − a +: věc se posune podél čáry.",
+  "ed.x26.dim.nearer": "Blíž",
+  "ed.x26.dim.further": "Dál",
+  "ed.x26.dim.show": "Ukázat vzdálenosti v obraze",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Ponechat jako kótu",
+  "ed.x26.dim.clear": "Smazat kóty ({n})"
 }

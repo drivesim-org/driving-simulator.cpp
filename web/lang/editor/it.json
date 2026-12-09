@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "Riguarda: {what}",
   "ed.rules.k.gen.signH": "Altezza dei pali dei segnali",
   "ed.rules.hint.gen.signH": "Segnali della mappa entro 20 m da una strada: a che altezza sono i cartelli. Solito: 2,2 m",
-  "ed.x26.signs.along": "Seleziona i segnali lungo la strada: {n}"
+  "ed.x26.signs.along": "Seleziona i segnali lungo la strada: {n}",
+  "ed.x26.dim.title": "Distanze",
+  "ed.x26.dim.kerb": "Fino al cordolo",
+  "ed.x26.dim.kerbOf": "Fino al cordolo di {road}",
+  "ed.x26.dim.wall": "Fino al muro",
+  "ed.x26.dim.thing": "Fino all’oggetto più vicino ({what})",
+  "ed.x26.dim.none": "Niente da misurare entro {n} m.",
+  "ed.x26.dim.hint": "Digita una distanza o usa − e +: l’oggetto si sposta lungo la linea.",
+  "ed.x26.dim.nearer": "Più vicino",
+  "ed.x26.dim.further": "Più lontano",
+  "ed.x26.dim.show": "Mostra le distanze sull’immagine",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Tieni come linea di quota",
+  "ed.x26.dim.clear": "Cancella le linee di quota ({n})"
 }

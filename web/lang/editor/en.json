@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "About: {what}",
   "ed.rules.k.gen.signH": "Height of sign posts",
   "ed.rules.hint.gen.signH": "The map’s signs within 20 m of a road: how high their plates hang. Usual: 2.2 m",
-  "ed.x26.signs.along": "Select the signs along it: {n}"
+  "ed.x26.signs.along": "Select the signs along it: {n}",
+  "ed.x26.dim.title": "Distances",
+  "ed.x26.dim.kerb": "To the kerb",
+  "ed.x26.dim.kerbOf": "To the kerb of {road}",
+  "ed.x26.dim.wall": "To the wall",
+  "ed.x26.dim.thing": "To the nearest thing ({what})",
+  "ed.x26.dim.none": "Nothing within {n} m to measure to.",
+  "ed.x26.dim.hint": "Type a distance or use − and +: the thing moves along the line.",
+  "ed.x26.dim.nearer": "Nearer",
+  "ed.x26.dim.further": "Further away",
+  "ed.x26.dim.show": "Show the distances on the picture",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Keep as a dimension line",
+  "ed.x26.dim.clear": "Clear the dimension lines ({n})"
 }

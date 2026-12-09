@@ -71,6 +71,7 @@
 #include "world/worldjson.h"  // (2.5, G3)
 #include "ui/editor/aerial.h"
 #include "ui/editor/findings.h"  // (lane D, R6)
+#include "ui/editor/dimensions.h"  // (2.6 lane x)
 #include "platform/plat.h"
 #include "ui/editor/areas.h"
 #include "ui/editor/rules.h"  // (lane H, N7)
@@ -172,6 +173,8 @@ struct EditorMore {
   // --- 2.6 lane p: end ---
   /** (lane D, R6) the findings of the validation */
   std::shared_ptr<ed::FindingsUi> findings;
+  /** (2.6 lane x) the dimension lines of what is selected */
+  std::shared_ptr<ed::DimensionsUi> dims;
   /** (lane H, N7) the world rules */
   std::shared_ptr<ed::RulesUi> rules;
   /** (lane C, R5) the terrain */
@@ -727,6 +730,17 @@ void Game::enterEditor(double x, double y, double z) {
       };
       // --- 2.6 lane x: end ---
     }
+    // --- 2.6 lane x: the dimension lines of what is selected ---
+    {
+      ed::DimensionsHost dh;
+      dh.editor = editor.get();
+      dh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      dh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      more->dims = std::make_shared<ed::DimensionsUi>(std::move(dh));
+    }
+    // --- 2.6 lane x: end ---
     shell.panels["findings"] = [more](const dom::El& into) { more->findings->panel(into); };
     // --- lane H (N7): world rules – the sheet of the panel More, its marks on the picture ---
     {
@@ -1176,6 +1190,7 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : more->terrain->outlines()) all.push_back(std::move(o));  // (lane C, R5)
       for (ed::ShellOutline& o : more->coll->outlines()) all.push_back(std::move(o));  // (lane F)
       for (ed::ShellOutline& o : more->findings->outlines()) all.push_back(std::move(o));  // (lane D, R6)
+      for (ed::ShellOutline& o : more->dims->outlines()) all.push_back(std::move(o));  // (2.6 lane x)
       for (ed::ShellOutline& o : more->rules->outlines()) all.push_back(std::move(o));  // (lane H, N7)
       for (ed::ShellOutline& o : more->transit->outlines()) all.push_back(std::move(o));  // (2.4, lane t)
       for (ed::ShellOutline& o : more->buses->outlines()) all.push_back(std::move(o));  // (2.5.0, lane z)
@@ -1206,6 +1221,7 @@ void Game::enterEditor(double x, double y, double z) {
       more->surface->extra(into, thing);  // (2.6, lane t: a picture on its surfaces)
       more->patterns->roadExtra(into, thing);
       more->findings->inspector(into, thing);  // (lane D, R6: its findings and their fixes)
+      more->dims->extra(into, thing);  // (2.6 lane x: its distances to the kerb, the wall, the nearest thing)
       more->transit->roadExtra(into, thing);  // (2.4, lane t: the track that runs in it)
       if (thing.kind != "edge" || !app.world || ed::signalNear(*app.world, thing.x, thing.z, 45) < 0) return;
       const double x = thing.x, z = thing.z;

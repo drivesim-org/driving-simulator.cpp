@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "Over: {what}",
   "ed.rules.k.gen.signH": "Hoogte van bordpalen",
   "ed.rules.hint.gen.signH": "Borden van de kaart binnen 20 m van een weg: hoe hoog hun platen hangen. Gebruikelijk: 2,2 m",
-  "ed.x26.signs.along": "Borden langs de weg selecteren: {n}"
+  "ed.x26.signs.along": "Borden langs de weg selecteren: {n}",
+  "ed.x26.dim.title": "Afstanden",
+  "ed.x26.dim.kerb": "Tot de stoeprand",
+  "ed.x26.dim.kerbOf": "Tot de stoeprand van {road}",
+  "ed.x26.dim.wall": "Tot de muur",
+  "ed.x26.dim.thing": "Tot het dichtstbijzijnde ding ({what})",
+  "ed.x26.dim.none": "Niets binnen {n} m om tot te meten.",
+  "ed.x26.dim.hint": "Typ een afstand of gebruik − en +: het ding schuift langs de lijn.",
+  "ed.x26.dim.nearer": "Dichterbij",
+  "ed.x26.dim.further": "Verder weg",
+  "ed.x26.dim.show": "Afstanden in het beeld tonen",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Bewaren als maatlijn",
+  "ed.x26.dim.clear": "Maatlijnen wissen ({n})"
 }

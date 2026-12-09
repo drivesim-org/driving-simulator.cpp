@@ -1672,5 +1672,18 @@
   "ed.x26.note.of": "Despre: {what}",
   "ed.rules.k.gen.signH": "Înălțimea stâlpilor de indicatoare",
   "ed.rules.hint.gen.signH": "Indicatoarele hărții la cel mult 20 m de un drum: la ce înălțime sunt plăcile. De obicei: 2,2 m",
-  "ed.x26.signs.along": "Selectează indicatoarele de-a lungul drumului: {n}"
+  "ed.x26.signs.along": "Selectează indicatoarele de-a lungul drumului: {n}",
+  "ed.x26.dim.title": "Distanțe",
+  "ed.x26.dim.kerb": "Până la bordură",
+  "ed.x26.dim.kerbOf": "Până la bordura de pe {road}",
+  "ed.x26.dim.wall": "Până la perete",
+  "ed.x26.dim.thing": "Până la cel mai apropiat obiect ({what})",
+  "ed.x26.dim.none": "Nimic de măsurat pe o rază de {n} m.",
+  "ed.x26.dim.hint": "Scrieți o distanță sau folosiți − și +: obiectul se mută de-a lungul liniei.",
+  "ed.x26.dim.nearer": "Mai aproape",
+  "ed.x26.dim.further": "Mai departe",
+  "ed.x26.dim.show": "Arată distanțele pe imagine",
+  "ed.x26.dim.m": "{n} m",
+  "ed.x26.dim.keep": "Păstrează ca linie de cotă",
+  "ed.x26.dim.clear": "Șterge liniile de cotă ({n})"
 }
