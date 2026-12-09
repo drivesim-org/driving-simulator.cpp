@@ -494,11 +494,13 @@ void Game::startPreset(const std::string& id) {
   way.line = routeLine(*g, from, plan->ways, net ? std::function<std::vector<double>(int)>([net](int e) { return netPolyline(*net, e); }) : nullptr);
   way.from = from;
   const RoutePoint& p0 = preset->points[0];
-  const std::string name = routeNameOf(preset->id) ? *routeNameOf(preset->id) : tr("routes." + preset->id + ".name", lang);
+  const std::string name = routeNameOf(preset->id, lang) ? *routeNameOf(preset->id, lang) /* 2.6 lane x */ : tr("routes." + preset->id + ".name", lang);
   way.end = streetSpot(name, p0.x, p0.z, 0);
   // --- 2.6 lane c: a scene's "drive" has the autopilot drive the set route (game_scene.cpp) ---
   const bool byItself = c26 && c26->presetByItself;
   startTrip({}, !byItself, &way);
+  // (2.6 lane x: an exam route of a patch is judged as strictly as the test)
+  if (routeKindOf(preset->id) == "exam") rules->strict = true;
   if (!demo || byItself) return;
   // --- end 2.6 lane c ---
   routeWatch = std::make_unique<RouteWatch>(from, plan->ways);

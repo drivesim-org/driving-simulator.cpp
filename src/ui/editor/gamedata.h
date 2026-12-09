@@ -56,6 +56,12 @@ struct GameDataHost {
   std::function<std::string(double x, double z)> roadKind;
   /** is a work zone set up on the road at that place now?  (null: not known) */
   std::function<bool(double x, double z)> worksShown;
+  // --- 2.6 lane x ---
+  /** every fuel of the game, by its name ("e5", "diesel" …): what a station may be said to sell */
+  std::function<std::vector<std::string>()> allFuels;
+  /** the game's languages: code and name (a route's name in another language) */
+  std::function<std::vector<std::pair<std::string, std::string>>()> languages;
+  // --- 2.6 lane x: end ---
 };
 
 /** A place beside a road's middle for a road-works site: 1.5 m from the line, on the side of (x, z) – or, `flip`, on the other.  False: no road within 12 m. */
@@ -72,6 +78,8 @@ class GameDataPanel {
   std::vector<patch::RoutePlace> places;
   std::string target;
   std::string message;
+  /** (2.6 lane x) the language a route's name is given in (its place in `languages`) */
+  size_t routeLang = 0;
 
   void beginRoute(const std::string& what = "");
   void cancelRoute();

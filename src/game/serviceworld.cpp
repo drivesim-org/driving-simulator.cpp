@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/serviceworld.ts @ v1.7.7
 #include "game/serviceworld.h"
+#include "world/fixedprices.h"  // (2.6 lane x)
 
 #include <algorithm>
 #include <cmath>
@@ -493,7 +494,9 @@ ServiceWorld::Here ServiceWorld::whereIs(double x, double z, Vehicle& v, const V
         if (!at) continue;
         // which fuel: the vehicle's kind – petrol: E10 first, diesel: the lorry pump's for a heavy one
         const bool diesel = tk->spec.fuel == "diesel";
-        const auto sells = [&s](const std::string& f) { return std::find(s.sells.begin(), s.sells.end(), f) != s.sells.end(); };
+        // (2.6 lane x: what a patch says the station sells – world/fixedprices.h)
+        const std::vector<std::string> sold = svc::sellsAt(s.osm, s.x, s.z, s.sells);
+        const auto sells = [&sold](const std::string& f) { return std::find(sold.begin(), sold.end(), f) != sold.end(); };
         const std::vector<std::string> want =
             diesel ? (def.heavy && sells("hgv") ? std::vector<std::string>{"hgv", "diesel"} : std::vector<std::string>{"diesel", "hgv"}) : std::vector<std::string>{"e10", "e5", "plus"};
         std::string fuel;

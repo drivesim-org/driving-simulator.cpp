@@ -34,6 +34,10 @@ struct CustomRoute {
   std::string replaces;
   /** with `replaces`: that route is not offered */
   bool off = false;
+  // --- 2.6 lane x: 'exam' (judged as strictly as the test) | '' ; its name and description in other languages (lang → {name, desc}) ---
+  std::string kind;
+  std::unordered_map<std::string, std::pair<std::string, std::string>> words;
+  // --- 2.6 lane x: end ---
 };
 
 struct CustomRoutes {
@@ -59,6 +63,9 @@ struct State {
   std::unordered_map<std::string, std::pair<std::string, std::string>> words;
   /** the game's own routes that are offered as the game has them: `all` holds them, and they are themselves */
   std::vector<const RoutePreset*> plain;
+  /** (2.6 lane x) the kind of each route a patch says one of, and its words in other languages */
+  std::unordered_map<std::string, std::string> kinds;
+  std::unordered_map<std::string, std::unordered_map<std::string, std::pair<std::string, std::string>>> langWords;
 };
 
 inline State& state() {
@@ -71,8 +78,13 @@ inline State& state() {
   s->all.clear();
   s->words.clear();
   s->plain.clear();
+  s->kinds.clear();
+  s->langWords.clear();
   const auto say = [&](const std::string& id, const CustomRoute& c) {
     if (!c.name.empty() || !c.desc.empty()) s->words[id] = {c.name, c.desc};
+    // (2.6 lane x)
+    if (!c.kind.empty()) s->kinds[id] = c.kind;
+    if (!c.words.empty()) s->langWords[id] = c.words;
   };
   for (const RoutePreset& own : ROUTE_PRESETS) {
     const CustomRoute* instead = nullptr;
@@ -101,6 +113,7 @@ inline State& state() {
       if (own) continue;
       s->all.push_back(c.preset);
       s->words[c.preset.id] = {c.name, c.desc};
+      say(c.preset.id, c);  // (2.6 lane x: its kind and other languages)
     }
   }
   return *s;
@@ -122,20 +135,33 @@ inline const RoutePreset* routePreset(const std::string& id) {
   return nullptr;
 }
 
-/** A route's name / description where a patch says it (null: the game's text "routes.<id>.name" / ".desc"). */
-inline const std::string* routeNameOf(const std::string& id) {
+/** A route's name / description where a patch says it (null: the game's text "routes.<id>.name" / ".desc"); (2.6 lane x) in `lang` where the patch has it in that language. */
+inline const std::string* routeNameOf(const std::string& id, const std::string& lang = "") {
   const routeextra::State& s = routeextra::state();
+  if (!lang.empty())
+    if (const auto in = s.langWords.find(id); in != s.langWords.end())
+      if (const auto w = in->second.find(lang); w != in->second.end() && !w->second.first.empty()) return &w->second.first;
   const auto it = s.words.find(id);
   return it == s.words.end() || it->second.first.empty() ? nullptr : &it->second.first;
 }
-inline const std::string* routeDescOf(const std::string& id) {
+inline const std::string* routeDescOf(const std::string& id, const std::string& lang = "") {
   const routeextra::State& s = routeextra::state();
+  if (!lang.empty())
+    if (const auto in = s.langWords.find(id); in != s.langWords.end())
+      if (const auto w = in->second.find(lang); w != in->second.end() && !w->second.second.empty()) return &w->second.second;
   const auto it = s.words.find(id);
   // (a route of a patch without a description has none – there is no text of the game for it)
   if (it == s.words.end()) return nullptr;
   bool own = false;
   for (const RoutePreset& r : ROUTE_PRESETS) own = own || r.id == id;
   return it->second.second.empty() && own ? nullptr : &it->second.second;
+}
+
+/** (2.6 lane x) A route's kind where a patch says it: 'exam' – the drive along it is judged as strictly as the test; '' none. */
+inline std::string routeKindOf(const std::string& id) {
+  const routeextra::State& s = routeextra::state();
+  const auto it = s.kinds.find(id);
+  return it == s.kinds.end() ? std::string() : it->second;
 }
 
 }  // namespace fs

@@ -24,12 +24,12 @@ static El button(const std::string& cls, const std::string& text, std::function<
 }
 
 /** One button for a set route: its name, and what it leads through below it. */
-static El routeButton(const TrFn& t, const std::string& id, const std::function<void(const std::string& id)>& start) {
+static El routeButton(const TrFn& t, const std::string& id, const std::function<void(const std::string& id)>& start, const std::string& lang = "") {
   El b = button("btn ghost", "", [start, id] { start(id); });
   b.setAttribute("style", "display:block;width:100%;text-align:start;min-height:48px;margin:6px 0");
   // (2.2: a route of a patch of the world editor says its name itself – game/routeextra.h)
-  const std::string* ownName = routeNameOf(id);
-  const std::string* ownDesc = routeDescOf(id);
+  const std::string* ownName = routeNameOf(id, lang);  // (2.6 lane x: in the player's language, where the patch has it)
+  const std::string* ownDesc = routeDescOf(id, lang);
   El name = el("b", "", ownName ? *ownName : t("routes." + id + ".name", {}));
   El desc = el("small", "", ownDesc ? *ownDesc : t("routes." + id + ".desc", {}));
   desc.setAttribute("style", "display:block;opacity:0.75;font-weight:400;margin-top:2px");
@@ -37,11 +37,11 @@ static El routeButton(const TrFn& t, const std::string& id, const std::function<
   return b;
 }
 
-El routePresetPage(const TrFn& t, std::function<void(const std::string& id)> start, std::function<void()> back) {
+El routePresetPage(const TrFn& t, std::function<void(const std::string& id)> start, std::function<void()> back, const std::string& lang) {
   El o = el("div", "overlay");
   El p = el("div", "panel narrow");
   p.append(el("h1", "", t("routes.title", {})), el("p", "", t("routes.hint", {})));
-  for (const RoutePreset& r : routePresets()) p.append(routeButton(t, r.id, start));
+  for (const RoutePreset& r : routePresets()) p.append(routeButton(t, r.id, start, lang));
   El b = el("div", "buttons");
   b.append(button("btn", t("back", {}), std::move(back)));
   p.append(b);
@@ -49,10 +49,10 @@ El routePresetPage(const TrFn& t, std::function<void(const std::string& id)> sta
   return o;
 }
 
-El routePresetSection(const TrFn& t, std::function<void(const std::string& id)> start) {
+El routePresetSection(const TrFn& t, std::function<void(const std::string& id)> start, const std::string& lang) {
   El box = el("details", "bm-tour");
   box.append(el("summary", "", t("routes.title", {})), el("small", "bm-result", t("routes.mapHint", {})));
-  for (const RoutePreset& r : routePresets()) box.append(routeButton(t, r.id, start));
+  for (const RoutePreset& r : routePresets()) box.append(routeButton(t, r.id, start, lang));
   return box;
 }
 

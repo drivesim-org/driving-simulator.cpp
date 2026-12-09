@@ -39,6 +39,7 @@
 #include "platform/dom.h"
 #include "platform/plat.h"
 #include "reality/aerial.h"
+#include "ui/editor/shell.h"  // (2.6 lane x: ShellOutline)
 
 namespace fs::ed {
 
@@ -59,6 +60,16 @@ struct AerialPrefs {
   std::string mode = "over";
   double opacity = 0.6;
   double swipe = 0.5;
+  // --- 2.6 lane x ---
+  /** the frame the player's WMS is asked in: 'EPSG:25832' (the map's) | 'EPSG:3857' (Web Mercator) | 'EPSG:4326' (latitude, longitude) */
+  std::string crs = "EPSG:25832";
+  /** the world's outlines (buildings, kerbs) drawn over the picture */
+  bool outlines = true;
+  /** the player's picture file kept on the device (its bytes: AERIAL_PICTURE_BLOB): its name, how it lies, may map data be derived from it */
+  std::string file;
+  std::optional<std::array<double, 6>> fileFit;
+  int fileDerive = -1;
+  // --- 2.6 lane x: end ---
 
   std::string toText() const;
   static AerialPrefs fromText(const std::string& text);
@@ -68,6 +79,32 @@ struct AerialPrefs {
 bool aerialAddressOk(const std::string& address);
 /** Is the address one of tiles ({z}/{x}/{y}), not a WMS? */
 bool aerialAddressTiles(const std::string& address);
+
+// --- 2.6 lane x: other services – WMTS capabilities, a WMS in another frame, the open services of the neighbouring countries ---
+/** where the player's picture file is kept between visits (plat::blobs) */
+inline constexpr const char* AERIAL_PICTURE_BLOB = "ed/aerial/picture";
+/** a layer a WMTS offers in Web Mercator: its id, its title, its tiles as an address with {z}, {x} and {y} */
+struct WmtsLayer {
+  std::string id;
+  std::string title;
+  std::string tiles;
+};
+/** The layers of a WMTS's capabilities (GetCapabilities, XML) that can be shown: those with a tile matrix set in Web Mercator (EPSG:3857 / GoogleMapsCompatible). */
+std::vector<WmtsLayer> parseWmtsCapabilities(const std::string& xml);
+/** Is it the address of a WMTS's capabilities ("…WMTSCapabilities.xml", "SERVICE=WMTS")? */
+bool wmtsAddress(const std::string& address);
+/** A WMS asked in another frame than the map's, as an address of tiles ({bbox} – EPSG:3857, {bbox4326} – EPSG:4326, WMS 1.3.0's axis order). */
+std::string wmsTiles(const std::string& base, const std::string& layer, const std::string& crs);
+/** an open service of orthophotos of a neighbouring country (tiles in Web Mercator) */
+struct AerialAbroad {
+  /** ISO 3166-1 */
+  std::string country;
+  std::string name;
+  std::string address;
+  std::string licence;
+};
+const std::vector<AerialAbroad>& AERIAL_ABROAD();
+// --- 2.6 lane x: end ---
 
 /** The numbers of a world file (six lines: A, D, B, E, C, F); none: it is not one. */
 std::optional<std::array<double, 6>> parseWorldFile(const std::string& text);
@@ -137,6 +174,20 @@ class AerialPanel {
   void cancelFit();
   bool tapped(double x, double y, double z);
   void toolBar(const dom::El& into);
+
+  // --- 2.6 lane x ---
+  /** The world's outlines over the picture: buildings and the kerbs of the roads round the place looked at (none while it is off). */
+  std::vector<ShellOutline> outlines() const;
+  /** The layers of a WMTS asked for (its capabilities): read, and the one chosen taken as the own service's tiles. */
+  std::vector<WmtsLayer> wmtsLayers;
+  Task<bool> readWmts();
+  void takeWmts(const WmtsLayer& layer);
+  /** One of the neighbouring countries' open services taken as the own service. */
+  void takeAbroad(const AerialAbroad& a);
+  /** The kept picture file read back (at the start of a visit); forgotten. */
+  Task<bool> restorePicture();
+  void forgetPicture();
+  // --- 2.6 lane x: end ---
 
   /** What changes made now are traced from (empty: no picture is shown). */
   std::vector<TraceSource> tracing() const;

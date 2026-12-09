@@ -100,7 +100,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   const RoutePreset* preset = presetOfMode(mode);
   if (preset) {
     mode = "free";
-    address = AddressHit{.label = routeNameOf(preset->id) ? *routeNameOf(preset->id) : tr("routes." + preset->id + ".name", settings.lang), .street = "", .x = preset->points[0].x, .z = preset->points[0].z, .exact = false};
+    address = AddressHit{.label = routeNameOf(preset->id, settings.lang) ? *routeNameOf(preset->id, settings.lang) /* 2.6 lane x: in the player's language */ : tr("routes." + preset->id + ".name", settings.lang), .street = "", .x = preset->points[0].x, .z = preset->points[0].z, .exact = false};
     wantNet();
   }
   presetPending = preset ? preset->id : "";

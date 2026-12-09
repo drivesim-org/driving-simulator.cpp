@@ -41,6 +41,17 @@ Op priceOp(const std::string& id, const FuelPriceRule& r) {
   Json prices = Json::makeObject();
   for (const auto& [fuel, price] : r.prices) prices.set(fuel, Json(round3(price)));
   o.v.set("prices", std::move(prices));
+  // (2.6 lane x: an offset from the price it would have; what it sells)
+  if (!r.off.empty()) {
+    Json off = Json::makeObject();
+    for (const auto& [fuel, by] : r.off) off.set(fuel, Json(round3(by)));
+    o.v.set("off", std::move(off));
+  }
+  if (!r.sells.empty()) {
+    Json sells = Json::makeArray();
+    for (const std::string& f : r.sells) sells.push(Json(f));
+    o.v.set("sells", std::move(sells));
+  }
   return o;
 }
 
@@ -55,6 +66,18 @@ Op routeOp(const std::string& id, const RouteRule& r) {
   if (!r.desc.empty()) o.v.set("desc", Json(r.desc));
   if (!r.replaces.empty()) o.v.set("replaces", Json(r.replaces));
   if (r.off) o.v.set("off", Json(true));
+  // (2.6 lane x: its kind, its name and description in other languages)
+  if (!r.kind.empty()) o.v.set("kind", Json(r.kind));
+  if (!r.words.empty()) {
+    Json words = Json::makeObject();
+    for (const auto& [lang, w] : r.words) {
+      Json one = Json::makeObject();
+      if (!w.first.empty()) one.set("name", Json(w.first));
+      if (!w.second.empty()) one.set("desc", Json(w.second));
+      words.set(lang, std::move(one));
+    }
+    o.v.set("words", std::move(words));
+  }
   Json points = Json::makeArray();
   for (const RoutePlace& p : r.points) {
     Json j = Json::makeObject();
@@ -112,7 +135,14 @@ void readContent(const PatchSet& set, std::vector<FuelPriceRule>& prices, std::v
         if (v.at("prices").isObject())
           for (const auto& m : v.at("prices").object)
             if (m.second.isNumber() && m.second.number > 0 && m.second.number < 100) r.prices[std::string(m.first)] = m.second.number;
-        if (!(r.x == r.x) || !(r.z == r.z) || r.prices.empty()) continue;
+        // (2.6 lane x)
+        if (v.at("off").isObject())
+          for (const auto& m : v.at("off").object)
+            if (m.second.isNumber() && std::abs(m.second.number) > 1e-9 && std::abs(m.second.number) < 5) r.off[std::string(m.first)] = m.second.number;
+        if (v.at("sells").isArray())
+          for (const Json& f : v.at("sells").array)
+            if (!f.asStr().empty() && f.asStr().size() < 20) r.sells.push_back(f.asStr());
+        if (!(r.x == r.x) || !(r.z == r.z) || (r.prices.empty() && r.off.empty() && r.sells.empty())) continue;
         // (the later one of a station holds)
         std::erase_if(prices, [&](const FuelPriceRule& before) { return before.of(r.osm, r.x, r.z); });
         prices.push_back(std::move(r));
@@ -125,6 +155,11 @@ void readContent(const PatchSet& set, std::vector<FuelPriceRule>& prices, std::v
         r.replaces = v.at("replaces").asStr();
         r.off = v.at("off").isBool() && v.at("off").boolean;
         r.mine = l.mine;
+        // (2.6 lane x)
+        if (v.at("kind").asStr() == "tour" || v.at("kind").asStr() == "exam") r.kind = v.at("kind").asStr();
+        if (v.at("words").isObject())
+          for (const auto& m : v.at("words").object)
+            if (m.second.isObject() && (!m.second.at("name").asStr().empty() || !m.second.at("desc").asStr().empty())) r.words[std::string(m.first)] = {m.second.at("name").asStr(), m.second.at("desc").asStr()};
         if (v.at("points").isArray())
           for (const Json& j : v.at("points").array) {
             RoutePlace place;
@@ -175,6 +210,21 @@ std::optional<double> Content::price(const std::string& osm, double x, double z,
   const auto it = r->prices.find(fuel);
   return it == r->prices.end() ? std::nullopt : std::optional<double>(it->second);
 }
+
+// --- 2.6 lane x ---
+double Content::offset(const std::string& osm, double x, double z, const std::string& fuel) const {
+  const FuelPriceRule* r = station(osm, x, z);
+  if (!r) return 0;
+  const auto it = r->off.find(fuel);
+  return it == r->off.end() ? 0 : it->second;
+}
+
+std::optional<std::vector<std::string>> Content::sells(const std::string& osm, double x, double z) const {
+  const FuelPriceRule* r = station(osm, x, z);
+  if (!r || r->sells.empty()) return std::nullopt;
+  return r->sells;
+}
+// --- 2.6 lane x: end ---
 
 const RouteRule* Content::route(const std::string& id) const {
   for (const RouteRule& r : routes)
@@ -281,6 +331,9 @@ Op lessonOp(const std::string& id, const LessonRule& r) {
   if (!r.vehicles.empty()) o.v.set("vehicles", words(r.vehicles));
   if (!r.replaces.empty()) o.v.set("replaces", Json(r.replaces));
   if (r.off) o.v.set("off", Json(true));
+  // (2.6 lane x: when it is failed)
+  if (!r.fails.empty()) o.v.set("fails", words(r.fails));
+  if (r.most >= 0) o.v.set("most", Json(r.most));
   return o;
 }
 
@@ -305,6 +358,9 @@ bool lessonOf(const Json& v, LessonRule& r) {
   r.vehicles = wordsOf(v.at("vehicles"), nullptr, 16);
   r.replaces = v.at("replaces").asStr();
   r.off = v.at("off").isBool() && v.at("off").boolean;
+  // (2.6 lane x: when it is failed)
+  r.fails = wordsOf(v.at("fails"), &LESSON_FAULTS, 40);
+  r.most = v.at("most").isNumber() && v.at("most").number >= 0 ? static_cast<int>(std::min(99.0, std::floor(v.at("most").number))) : -1;
   if (!validContentId(r.id)) return false;
   if (r.off) return !r.replaces.empty();
   // (a lesson must have something to do)

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>  // (2.6 lane x: atof)
 #include <memory>
 
 #include "core/js.h"
@@ -743,6 +744,20 @@ void Shell::drawOutlines(Camera& cam) {
         continue;
       }
       svg += std::string(o.closed ? "<polygon" : "<polyline") + " class='" + (o.active ? "on" : "") + (o.dashed ? " dashed" : "") + (o.cls.empty() ? "" : " " + o.cls) + "' points='" + points + "'/>" + dots;
+      // --- 2.6 lane x: a dimension line's length at the middle of its first and last corner ---
+      if (!o.label.empty()) {
+        const size_t lastSpace = points.rfind(' ');
+        const std::string first = points.substr(0, points.find(' ')), last = lastSpace == std::string::npos ? points : points.substr(lastSpace + 1);
+        const size_t c1 = first.find(','), c2 = last.find(',');
+        if (c1 != std::string::npos && c2 != std::string::npos) {
+          const double mx = (std::atof(first.substr(0, c1).c_str()) + std::atof(last.substr(0, c2).c_str())) / 2;
+          const double my = (std::atof(first.substr(c1 + 1).c_str()) + std::atof(last.substr(c2 + 1).c_str())) / 2;
+          std::string words;
+          for (const char ch : o.label) words += ch == '<' ? std::string("&lt;") : ch == '>' ? std::string("&gt;") : ch == '&' ? std::string("&amp;") : ch == '\'' ? std::string("&#39;") : std::string(1, ch);
+          svg += "<text class='dimtext" + (o.cls.empty() ? std::string() : " " + o.cls) + "' x='" + jsNumberText(std::round(mx * 10) / 10) + "' y='" + jsNumberText(std::round(my * 10) / 10 - 6) + "'>" + words + "</text>";
+        }
+      }
+      // --- 2.6 lane x: end ---
     }
   }
   // --- 2.6 lane x: what is selected in three dimensions – the edges of the box it stands in (ui/editor/selbox.h; the

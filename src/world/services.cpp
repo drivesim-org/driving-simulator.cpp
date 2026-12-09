@@ -119,16 +119,29 @@ std::function<std::optional<double>(const std::string& osm, double x, double z, 
   return *hook;
 }
 
+// --- 2.6 lane x: world/fixedprices.h ---
+std::function<double(const std::string& osm, double x, double z, const std::string& fuel)>& priceOffsetHook() {
+  static auto* hook = new std::function<double(const std::string& osm, double x, double z, const std::string& fuel)>();
+  return *hook;
+}
+std::function<std::optional<std::vector<std::string>>(const std::string& osm, double x, double z)>& stationSellsHook() {
+  static auto* hook = new std::function<std::optional<std::vector<std::string>>(const std::string& osm, double x, double z)>();
+  return *hook;
+}
+// --- 2.6 lane x: end ---
+
 double priceAt(const std::string& osm, std::optional<double> x, std::optional<double> z, const std::string& fuel) {
   // (2.2: a price a patch of the world editor set for this station holds before any other)
   if (const auto& fixed = fixedPriceHook()) {
     const std::optional<double> set = fixed(osm, x ? *x : JS_NAN, z ? *z : JS_NAN, fuel);
     if (set) return *set;
   }
+  // (2.6 lane x: what a patch adds to the price it would have otherwise – "always 3 ct above")
+  const double off = priceOffsetHook() ? priceOffsetHook()(osm, x ? *x : JS_NAN, z ? *z : JS_NAN, fuel) : 0;
   // (today's real price, where the player has a key of Tankerkönig: world/fuelprices.h)
   if (x && z) {
     const std::optional<double> live = fuelPrices().priceAt(*x, *z, fuel);
-    if (live) return *live;
+    if (live) return jsRound((*live + off) * 1000) / 1000;
   }
   auto it = FUELS->find(fuel);
   const double base = it != FUELS->end() ? it->second.price : 1.8;
@@ -136,7 +149,7 @@ double priceAt(const std::string& osm, std::optional<double> x, std::optional<do
   // (the ids are ASCII: a char is a UTF-16 unit)
   for (unsigned char c : osm) h = (h ^ c) * 16777619u;
   const double k = static_cast<double>(h % 1000) / 1000;
-  return jsRound((base - 0.04 + k * 0.08) * 1000) / 1000;
+  return jsRound((base - 0.04 + k * 0.08 + off) * 1000) / 1000;
 }
 
 // ------------------------------------------------------------------ geometry

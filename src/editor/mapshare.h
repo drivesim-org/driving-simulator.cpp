@@ -47,6 +47,14 @@ Bytes newMapFile(const NewMapSpec& m, const patch::PatchDoc& doc);
  * id; '' and `why` ('not-map': a patch, but of no new map; 'not-patch': no patch at all; 'full': it could not be kept).
  */
 std::string importNewMap(const Bytes& file, patch::PatchStore& store, std::string* why = nullptr);
+/**
+ * (2.6 lane x) Another player's shared map merged into this one: this map grows to the box round both (`mergeNewMaps`)
+ * and keeps its id, name and start; the other's patch is kept under this map's region (its base made this map's, its
+ * id "merged-<the other's>": opened again, it replaces itself).  The map as it is now; none and `why` ('not-map',
+ * 'not-patch', 'same': it is this map, 'full').
+ */
+std::optional<NewMapSpec> mergeNewMapFile(const NewMapSpec& into, const Bytes& file, patch::PatchStore& store, std::string* why = nullptr);
+
 /** A map taken away: from the list, with its patches and its work in progress. */
 void removeNewMapAll(const std::string& id, patch::PatchStore& store);
 /** The shared map sent to a server as a patch (3.7: the server is asked first whether it takes patches). */

@@ -26,6 +26,8 @@
  */
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <string>
@@ -59,6 +61,12 @@ struct NewMapSpec {
   double startYaw = 0;
   /** when it was made (ISO): the map's build, `meta.generated` */
   std::string created;
+  // --- 2.6 lane x: any size, not square, not at (0, 0) – how wide (east–west) and deep (north–south) in km (0: `size`), and its middle (world metres) ---
+  double w = 0;
+  double d = 0;
+  double cx = 0;
+  double cz = 0;
+  // --- 2.6 lane x: end ---
 };
 
 /** the localStorage keys: the list of maps, the one played, "open the editor once it is loaded" */
@@ -82,8 +90,20 @@ NewMapSpec makeNewMap(const std::string& name, int sizeKm, const std::string& gr
 std::string newMapRegion(const std::string& id);
 std::string newMapOfRegion(const std::string& region);
 
-/** half its side (m): the map is the square ±half round (0, 0) */
-inline double newMapHalf(const NewMapSpec& m) { return m.size * 500.0; }
+/** half its side (m): the map is the square ±half round (0, 0) – (2.6 lane x) the larger half of a map that is not square */
+inline double newMapHalf(const NewMapSpec& m) { return std::max(m.w > 0 ? m.w : m.size, m.d > 0 ? m.d : m.size) * 500.0; }
+// --- 2.6 lane x: a map of any size and shape, anywhere: half its width and depth (m); the smallest and largest it may be (km) ---
+inline double newMapHalfX(const NewMapSpec& m) { return (m.w > 0 ? m.w : m.size) * 500.0; }
+inline double newMapHalfZ(const NewMapSpec& m) { return (m.d > 0 ? m.d : m.size) * 500.0; }
+inline constexpr double NEW_MAP_MIN_KM = 0.5;
+inline constexpr double NEW_MAP_MAX_KM = 16;
+/** Is (x, z) on the map? */
+inline bool onNewMap(const NewMapSpec& m, double x, double z) { return std::abs(x - m.cx) < newMapHalfX(m) && std::abs(z - m.cz) < newMapHalfZ(m); }
+/** A new map of any width and depth (km, NEW_MAP_MIN_KM … NEW_MAP_MAX_KM, to the half kilometre) with its middle at (cx, cz). */
+NewMapSpec makeNewMapOf(const std::string& name, double wKm, double dKm, double cx, double cz, const std::string& ground, const std::string& cover, const std::string& start);
+/** Two maps made one (several players' maps merged): the first's name, ground and start, the box round both. */
+NewMapSpec mergeNewMaps(const NewMapSpec& a, const NewMapSpec& b);
+// --- 2.6 lane x: end ---
 /** the tiles (500 m) and chunks (4 km) of the square, as grid indices */
 std::vector<std::pair<int, int>> newMapTiles(const NewMapSpec& m);
 std::vector<std::pair<int, int>> newMapChunks(const NewMapSpec& m);

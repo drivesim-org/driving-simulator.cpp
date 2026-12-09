@@ -46,6 +46,12 @@ struct FuelPriceRule {
   /** euros a litre (CNG: a kilogram), by the game's fuels ("e5", "diesel" …) */
   std::map<std::string, double> prices;
   bool mine = false;
+  // --- 2.6 lane x ---
+  /** euros added to the price it would have without the patch (today's real one, else the typical one), by fuel: "always 3 ct above" */
+  std::map<std::string, double> off;
+  /** what it sells, by the game's fuels (none: what the map says) */
+  std::vector<std::string> sells;
+  // --- 2.6 lane x: end ---
 
   /** Is it that station (the same object, or – where one of them has none – within 40 m)? */
   bool of(const std::string& osmId, double sx, double sz) const;
@@ -69,6 +75,12 @@ struct RouteRule {
   /** with `replaces`: that route is not offered at all */
   bool off = false;
   bool mine = false;
+  // --- 2.6 lane x ---
+  /** 'tour' (a drive to look round) | 'exam' (an exam route) | '' (a set route) */
+  std::string kind;
+  /** its name and description in other languages: lang → {name, desc} */
+  std::map<std::string, std::pair<std::string, std::string>> words;
+  // --- 2.6 lane x: end ---
 };
 
 struct WorksSite {
@@ -85,6 +97,10 @@ struct WorksSite {
 inline const std::vector<std::string> LESSON_TARGETS = {"rbl", "priority", "signals", "roundabout", "rural", "motorway", "home"};
 /** the basic tasks of class B (game/drills.h DRILL_IDS, and "exam": three as in the test) */
 inline const std::vector<std::string> LESSON_DRILLS = {"parallel", "bayFwd", "bayBack", "backStraight", "backCorner", "turn", "hill", "brake", "exam"};
+/** (2.6 lane x) the rule monitor's fault kinds a lesson can be failed by (sim/rules.cpp – the texts "v.<kind>.title") */
+inline const std::vector<std::string> LESSON_FAULTS = {"speed", "redLight", "amberLight", "stopSign", "stopLine", "rightBeforeLeft", "prioritySign", "leftTurnOncoming", "pedestrian", "zebra",
+                                                       "cyclistHit", "crash", "crashObject", "wrongWay", "solidLane", "laneArrow", "turnBan", "offRoad", "sidewalk", "seatbelt",
+                                                       "noShoulderCheck", "noIndicator", "wrongIndicator", "distance", "keepRight", "busLane", "stall"};
 /** the tasks of class CE on the map's practice yard (game/ce.h TaskId) */
 inline const std::vector<std::string> LESSON_TASKS = {"couple", "corner", "ramp"};
 
@@ -113,6 +129,12 @@ struct LessonRule {
   std::string replaces;
   bool off = false;
   bool mine = false;
+  // --- 2.6 lane x: pass conditions from the rule monitor's fault kinds (sim/rules.h – "speeding", "redLight" …) ---
+  /** a fault of one of these kinds fails the lesson at once */
+  std::vector<std::string> fails;
+  /** at most this many faults of any kind (-1: as the game judges) */
+  int most = -1;
+  // --- 2.6 lane x: end ---
 };
 
 /** A thing of the kit on a test place, in the place's own frame (u along it, w across; game/ce.h YardFrame). */
@@ -186,6 +208,9 @@ class Content {
   const FuelPriceRule* station(const std::string& osm, double x, double z) const;
   /** … the price of one fuel there (none: as the game has it). */
   std::optional<double> price(const std::string& osm, double x, double z, const std::string& fuel) const;
+  /** (2.6 lane x) … what is added to the price it would have otherwise (0: nothing); what it sells (none: as the map says) */
+  double offset(const std::string& osm, double x, double z, const std::string& fuel) const;
+  std::optional<std::vector<std::string>> sells(const std::string& osm, double x, double z) const;
   const RouteRule* route(const std::string& id) const;
   /** The site within `within` metres of a place (the nearest; null: none). */
   const WorksSite* worksNear(double x, double z, double within) const;

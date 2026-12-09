@@ -95,6 +95,41 @@ std::string importNewMap(const Bytes& file, patch::PatchStore& store, std::strin
   return m->id;
 }
 
+// --- 2.6 lane x: several players' maps made one ---
+std::optional<NewMapSpec> mergeNewMapFile(const NewMapSpec& into, const Bytes& file, patch::PatchStore& store, std::string* why) {
+  patch::PatchDoc doc;
+  if (!patch::readPatch(file, doc)) {
+    if (why) *why = "not-patch";
+    return std::nullopt;
+  }
+  const std::optional<NewMapSpec> other = newMapOf(doc);
+  if (!other) {
+    if (why) *why = "not-map";
+    return std::nullopt;
+  }
+  if (other->id == into.id) {
+    if (why) *why = "same";
+    return std::nullopt;
+  }
+  const NewMapSpec merged = mergeNewMaps(into, *other);
+  if (!doc.ops.empty()) {
+    doc.id = "merged-" + (other->id.rfind("m-", 0) == 0 ? other->id.substr(2) : other->id);
+    doc.base.clear();
+    doc.base.push_back(patch::Base{newMapRegion(into.id), into.created, ""});
+    doc.more.object.erase("map");
+    if (store.import(patch::patchFile(doc), newMapRegion(into.id)).empty()) {
+      if (why) *why = "full";
+      return std::nullopt;
+    }
+  }
+  if (!saveNewMap(merged)) {
+    if (why) *why = "full";
+    return std::nullopt;
+  }
+  return merged;
+}
+// --- 2.6 lane x: end ---
+
 void removeNewMapAll(const std::string& id, patch::PatchStore& store) {
   const std::string region = newMapRegion(id);
   std::vector<std::string> gone;
