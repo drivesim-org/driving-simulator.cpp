@@ -683,7 +683,9 @@ that player only, switched by the setting "Use my edits when I play" (on).
   "Real server (patches)"): a player and a guest send patches, the admin's panel lists them, the admin looks at
   one, reads its stored report, downloads one, accepts with a note, rejects with one, merges two accepted ones,
   marks one part of the map, deletes one; the player's game reads "accepted" with the note, then "applied", and
-  the credits name the account.
+  the credits name the account; `game_review_test` (real map, CI "Real map") – "Look on the map" in the game: from
+  the pause menu, another map's patch refused, this map's applied as the queue's copy where the editor opens, "My
+  patches" with it (no "Send"), the copy gone once decided, the player's own patch of the same id left alone.
 
 ---------------------------------------------------------------------------------------------------------------------
 
