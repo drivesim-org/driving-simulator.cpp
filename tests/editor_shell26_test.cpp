@@ -16,6 +16,9 @@
  *  - the texts in every language, and the hints name the controls by the words the controls have.
  */
 #include <cmath>
+#include <iterator>
+#include <fstream>
+#include <filesystem>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -41,6 +44,18 @@ using dom::El;
 
 namespace {
 
+/** every language's texts read from web/lang/editor (the program has only English until one is fetched); false: the files are not here */
+bool allLanguages() {
+  const std::string dir = "web/lang/editor/";
+  if (!std::filesystem::exists(dir + "en.json")) return false;
+  for (const LangInfo& l : LANGS) {
+    std::ifstream in(dir + l.code + ".json");
+    const std::string json((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(putTexts(l.code, json), "the texts of %s", l.code.c_str());
+  }
+  return true;
+}
+
 void matching() {
   const auto en = [](const std::string& key) { return text(key, "en"); };
   const ShellCommand coll{"ed.s26.cmd.collision", "ed.s26.cmd.collisionHint", "collision collide hitbox box collider", "collision", nullptr};
@@ -50,6 +65,7 @@ void matching() {
   CHECK(!commandMatches(coll, "door", en) && !commandMatches(coll, "collision door", en), "not what it does not have");
   CHECK(searchFold("  Tür  UND Tor ") == "tür und tor" && searchFold("ДВЕРЬ Ёж") == "дверь ёж" && searchFold("ΠΌΡΤΑ Πόρτα").find("πόρτα") != std::string::npos, "folded: %s | %s",
         searchFold("  Tür  UND Tor ").c_str(), searchFold("ДВЕРЬ Ёж").c_str());
+  if (!allLanguages()) return;
   const auto de = [](const std::string& key) { return text(key, "de"); };
   const ShellCommand door{"ed.s26.cmd.door", "ed.s26.cmd.doorHint", "door entrance", "edit", nullptr};
   CHECK(commandMatches(door, "tür", de) && commandMatches(door, "TÜR haus", de) && commandMatches(door, "door", de), "in German, and by the English key word");
@@ -213,13 +229,14 @@ void screen() {
 }
 
 void words() {
+  if (!allLanguages()) return;
   const std::vector<std::string> keys = {"ed.s26.cmd.search", "ed.s26.cmd.none",       "ed.s26.cmd.collision", "ed.s26.cmd.collisionHint", "ed.s26.cmd.door",     "ed.s26.cmd.doorHint",
                                          "ed.s26.cmd.several", "ed.s26.cmd.severalHint", "ed.s26.cmd.tips",      "ed.s26.card.ok",           "ed.s26.card.bar",     "ed.s26.card.thing",
                                          "ed.s26.card.building", "ed.s26.card.road"};
   for (const LangInfo& l : LANGS) {
     for (const std::string& key : keys) {
       const std::string v = text(key, l.code);
-      CHECK(!v.empty() && v != key, "%s in %s", key.c_str(), l.code.c_str());
+      CHECK(!v.empty() && v != key && (l.code == "en" || v != text(key, "en")), "%s in %s", key.c_str(), l.code.c_str());
     }
     // the hints name the controls by the words the controls have in that language
     CHECK(text("ed.s26.cmd.collisionHint", l.code).find(text("ed.s26.coll.edit", l.code)) != std::string::npos && text("ed.s26.cmd.collisionHint", l.code).find(text("ed.coll.title", l.code)) != std::string::npos,

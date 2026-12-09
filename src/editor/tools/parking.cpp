@@ -347,7 +347,7 @@ void stripCarsIntoTile(const World& w, const patch::PatchSet& set, double cx, do
       const RoadSideJson* then = side > 0 ? was.xl.get() : was.xr.get();
       if ((!hasStrip(now) && !hasStrip(then)) || stripSignature(*e, side) == stripSignature(was, side)) continue;
       takeStripCars(was, side, cx, cz, size, cars, carIds);
-      if (!hasStrip(now)) continue;
+      if (!hasStrip(now) || !e->armA || !e->armB) continue;
       const std::optional<gen::SideParking> strip = gen::sideParking(*e, side);
       if (!strip) continue;
       for (const ParkedCar& c : gen::carsOf(w, *e, *strip)) {
@@ -363,6 +363,28 @@ void stripCarsIntoTile(const World& w, const patch::PatchSet& set, double cx, do
     }
   }
 }
+
+namespace {
+
+/**
+ * A road's strips as the tiles' cars are made from them: the sides' signatures and where the bays of each side lie –
+ * they move when a junction at the road's end becomes whole (the clearance there), which says nothing of the road itself.
+ */
+std::string watchedSignature(const Edge& e) {
+  std::string sig = stripSignature(e, 1) + " " + stripSignature(e, -1);
+  for (const int side : {1, -1}) {
+    const RoadSideJson* xs = side > 0 ? e.xl.get() : e.xr.get();
+    if (!hasStrip(xs) || !e.armA || !e.armB) continue;
+    const std::optional<gen::SideParking> strip = gen::sideParking(e, side);
+    char buf[96];
+    if (strip && !strip->bays.empty()) std::snprintf(buf, sizeof buf, " %zu:%.1f-%.1f", strip->bays.size(), strip->bays.front().s0, strip->bays.back().s1);
+    else std::snprintf(buf, sizeof buf, " 0");
+    sig += buf;
+  }
+  return sig;
+}
+
+}  // namespace
 
 std::vector<std::string> StripWatch::stale(const World& w, const patch::PatchSet& set) {
   std::vector<std::string> keys;
@@ -381,7 +403,7 @@ std::vector<std::string> StripWatch::stale(const World& w, const patch::PatchSet
     // (a road that has not arrived yet is as the tiles' lists had to take it: as the map's files have it)
     const LineFacts f = lineFacts(e ? e->pl.pts : recordLine(was));
     const std::string base = stripSignature(was, 1) + " " + stripSignature(was, -1);
-    Seen s{e ? stripSignature(*e, 1) + " " + stripSignature(*e, -1) : base, f.x0, f.z0, f.x1, f.z1};
+    Seen s{e ? watchedSignature(*e) : base, f.x0, f.z0, f.x1, f.z1};
     // (first heard of: the tiles had it as the files have it – unless they are made by now, which costs one making anew)
     if (!seen_.count(id)) seen_[id] = Seen{base, f.x0, f.z0, f.x1, f.z1};
     now[id] = std::move(s);

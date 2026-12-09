@@ -16,6 +16,9 @@
  *  - the texts in every language.
  */
 #include <cmath>
+#include <iterator>
+#include <fstream>
+#include <filesystem>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -314,11 +317,24 @@ void screen() {
   CHECK(!another, "a barrier of its own: no \"another shape\"");
 }
 
+/** every language's texts read from web/lang/editor (the program has only English until one is fetched); false: the files are not here */
+bool allLanguages() {
+  const std::string dir = "web/lang/editor/";
+  if (!std::filesystem::exists(dir + "en.json")) return false;
+  for (const LangInfo& l : LANGS) {
+    std::ifstream in(dir + l.code + ".json");
+    const std::string json((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(putTexts(l.code, json), "the texts of %s", l.code.c_str());
+  }
+  return true;
+}
+
 void words() {
+  if (!allLanguages()) return;
   for (const char* key : {"ed.s26.coll.edit", "ed.s26.coll.up", "ed.s26.coll.more"}) {
     for (const LangInfo& l : LANGS) {
       const std::string v = text(key, l.code);
-      CHECK(!v.empty() && v != key, "%s in %s", key, l.code.c_str());
+      CHECK(!v.empty() && v != key && (l.code == "en" || v != text(key, "en")), "%s in %s", key, l.code.c_str());
     }
   }
 }
