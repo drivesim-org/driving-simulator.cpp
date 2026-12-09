@@ -658,6 +658,24 @@ std::vector<bool> partyWalls(const std::vector<double>& p, const std::vector<std
   return out;
 }
 
+void dropOwnOutline(std::vector<std::vector<double>>& others, const std::vector<double>& p) {
+  if (p.size() < 6) return;
+  double cx = 0, cz = 0;
+  const size_t n = p.size() / 2;
+  for (size_t i = 0; i < n; i++) {
+    cx += p[i * 2] / static_cast<double>(n);
+    cz += p[i * 2 + 1] / static_cast<double>(n);
+  }
+  const double area = std::abs(ringArea(p));
+  std::erase_if(others, [&](const std::vector<double>& o) {
+    if (o == p) return true;
+    // (the building's own outline as another tile lists it, or as the map has it before it was made plain: about
+    // as large, round the same middle – no neighbour stands in a house)
+    const double a = o.size() >= 6 ? std::abs(ringArea(o)) : 0;
+    return a > 0.7 * area && a < 1.4 * area && pointInRing(cx, cz, o) && distToRing(p[0], p[1], o) < 0.5;
+  });
+}
+
 std::map<size_t, std::vector<std::array<double, 2>>> wallsAgainst(const std::vector<double>& p, const std::vector<std::vector<double>>& others) {
   std::map<size_t, std::vector<std::array<double, 2>>> out;
   const size_t n = p.size() / 2;
@@ -1092,7 +1110,7 @@ void overlayRemade(TileManager& tiles, LoadedTile& tile, const std::vector<Remad
         z1 = std::max(z1, m.spec.p[i + 1]);
       }
       others = standingOutlines(tiles, *set, x0, z0, x1, z1, patch::Ref());
-      std::erase_if(others, [&](const std::vector<double>& o) { return o == m.spec.p; });
+      dropOwnOutline(others, m.spec.p);
     }
     const gen::BldgTile* before = ts.find(0, 0);
     const size_t i0 = before ? before->bldg.idx.size() : 0;

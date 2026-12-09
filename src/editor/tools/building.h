@@ -246,6 +246,8 @@ WallLayout wallLayout(const BuildingSpec& spec, size_t wall, double length, doub
  * no balcony – what stands against it would hide them, and above a lower neighbour a party wall is blank.
  */
 std::vector<bool> partyWalls(const std::vector<double>& p, const std::vector<std::vector<double>>& others);
+/** (2.6.0) `others` without the building's own outline (as it is, as the map lists it unsimplified, or as a neighbouring tile lists it again) */
+void dropOwnOutline(std::vector<std::vector<double>>& others, const std::vector<double>& p);
 /**
  * (2.6.0) … and where along each wall the other buildings stand against it: per wall the stretches (u0, u1 in metres
  * from its first corner), joined where they touch.  A wall is blank only there; beside its neighbour – a longer wall, a

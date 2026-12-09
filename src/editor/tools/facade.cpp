@@ -93,7 +93,7 @@ std::optional<WallView> wallView(const Editor& ed, size_t wall) {
       z1 = std::max(z1, s->p[i + 1]);
     }
     std::vector<std::vector<double>> others = standingOutlines(*ed.host().tiles, *ed.host().patches, x0, z0, x1, z1, ed.selected->ref);
-    std::erase_if(others, [&](const std::vector<double>& o) { return o == s->p; });
+    dropOwnOutline(others, s->p);
     // (2.6.0: blank only where the neighbour stands; nothing is put there – on a kept building's wall neither)
     const std::map<size_t, std::vector<std::array<double, 2>>> against = wallsAgainst(s->p, others);
     if (const auto it = against.find(wall); it != against.end()) {
