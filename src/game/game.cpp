@@ -1068,8 +1068,9 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     std::vector<float> shapeWalls;
     if (coll) ed::shapePrims(*coll, shapeWalls, discs);
     // --- 2.3, editor B4: a thing drawn with an imported model stands in its model's box (patch/assets.h) ---
+    // (2.6, lane t: kept beyond this block – the traffic and the people go round a model as round a patch's box, below)
+    patch::TileCollision models;
     {
-      patch::TileCollision models;
       for (const TileObject& o : tile.header.objects) {
         patch::CollShape box;
         if (!(coll && coll->objects.count(o.ed)) && patch::modelShape(o, box)) models.shapes.push_back(box);
@@ -1080,6 +1081,9 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     if (roadEvents) {
       // (all of them: a tile may come before the roads under it – the cars and people only mind what is in their way)
       std::vector<PlayerState> blocks = coll ? ed::shapeBlocks(*coll) : std::vector<PlayerState>();
+      // --- 2.6 lane t --- (a thing drawn with an imported model is in their way as its box is in the player's)
+      for (PlayerState& b : ed::shapeBlocks(models)) blocks.push_back(std::move(b));
+      // --- lane t: end ---
       if (blocks.empty()) roadEvents->placed.erase(tile.key);
       else roadEvents->placed[tile.key] = std::move(blocks);
     }

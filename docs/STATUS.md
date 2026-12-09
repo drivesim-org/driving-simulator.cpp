@@ -343,6 +343,24 @@ fixed to a house follow it; the placing aid (a distance per axis, next free plac
 gaps); several things by a typed offset, turned and sized round their middle, named groups; "Select several" under
 every placed thing. Left: blanking the wall's own window under an attached model (lane b's facade record), a
 ghost of the model itself while dragging (its mark turns red), snapping to walls' right angles / kerbs / lane edges and welding (EDITOR.md 4.8).
+## 2.6.0, lane t: Poly Haven and pictures everywhere (branch `v26-t`)
+
+Requests 5 and 6 of 2026-12-09 (docs/EDITOR.md 5.4 "As built (2.6.0, lane t)", 4.10 "the limits … are the player's").
+
+- **In:** a pasted `polyhaven.com/a/…` link (or an address of a `.glb` / `.gltf` / picture) imports and arms the
+  asset; a picture on a road's carriageway / pavements / kerbs / verges, a junction, an area's ground and paving, the
+  bare ground, a model's materials – drawn in place of the stock surface, at once, in a game played with the patch,
+  and in a bake; normal / roughness / occlusion maps drawn (models and Poly Haven textures); the limits for imported
+  files as presets and value by value, "no limit", "Reduce"; Poly Haven's categories, order, pages, resolution,
+  favourites, "in this map", "import all shown"; an HDRI as the sky while editing; traffic and people go round a
+  thing drawn with a model.
+- **Added the same day (requests 16, 17):** "Quick look" – tap one thing after another, a strip of choices at the
+  screen's edge, one tap puts it on, "the same for the street / the houses nearby / all like this"; the "Poly Haven
+  look" – one switch, the ground's materials everywhere drawn with nine Poly Haven textures fetched once and kept
+  on the device, stock per material until its texture is here.  The look covers the ground's mesh only: terrain,
+  buildings, trees, furniture stay stock; no switch in the game's own Settings screen.
+- **Not in:** the clipboard read by the game; a road's parking strip by itself; a road's picture following a changed
+  centre line; the HDRI as light; KTX; played animations; measured (not estimated) memory.
 
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 #include "core/sha256.h"
 
@@ -86,6 +87,10 @@ Json assetJson(const AssetMeta& a, bool device) {
     j.set("w", Json(a.w));
     j.set("h", Json(a.h));
     j.set("tile", Json(r3(a.tile)));
+    // (2.6, lane t: the maps that belong to it)
+    if (!a.nor.empty()) j.set("nor", Json(a.nor));
+    if (!a.arm.empty()) j.set("arm", Json(a.arm));
+    if (!a.role.empty()) j.set("role", Json(a.role));
   }
   if (device) {
     if (!a.from.empty()) j.set("from", Json(a.from));
@@ -98,7 +103,7 @@ bool assetFrom(const Json& j, AssetMeta& a) {
   if (!j.isObject()) return false;
   a = AssetMeta();
   a.more = Json::makeObject();
-  static const char* const KNOWN[] = {"id", "kind", "name", "mime", "bytes", "sha256", "in", "licence", "box", "tris", "w", "h", "tile", "from", "thumb"};
+  static const char* const KNOWN[] = {"id", "kind", "name", "mime", "bytes", "sha256", "in", "licence", "box", "tris", "w", "h", "tile", "from", "thumb", "nor", "arm", "role"};
   for (const auto& [k, v] : j.object)
     if (std::find(std::begin(KNOWN), std::end(KNOWN), k) == std::end(KNOWN)) a.more.set(k, v);
   a.id = j.at("id").asStr();
@@ -115,6 +120,9 @@ bool assetFrom(const Json& j, AssetMeta& a) {
   a.w = j.at("w").isNumber() ? static_cast<int>(j.at("w").number) : 0;
   a.h = j.at("h").isNumber() ? static_cast<int>(j.at("h").number) : 0;
   if (j.at("tile").isNumber() && j.at("tile").number > 0) a.tile = j.at("tile").number;
+  a.nor = validAssetId(j.at("nor").asStr()) ? j.at("nor").asStr() : std::string();
+  a.arm = validAssetId(j.at("arm").asStr()) ? j.at("arm").asStr() : std::string();
+  a.role = j.at("role").asStr();
   a.from = j.at("from").asStr();
   a.thumb = j.at("thumb").asStr();
   if (a.kind != "model" && a.kind != "texture") return false;
@@ -182,7 +190,7 @@ bool Assets::put(const AssetMeta& meta, std::shared_ptr<const Bytes> bytes, bool
 std::vector<AssetMeta> Assets::mine() const {
   std::vector<std::pair<std::string, AssetMeta>> list;
   for (const auto& [id, e] : all_)
-    if (e.mine) list.emplace_back(id, e.meta);
+    if (e.mine && e.meta.role.empty()) list.emplace_back(id, e.meta);  // (2.6: a picture's normal / ARM maps go with it)
   // (newest first: by when it was added – a number of milliseconds –, then by id)
   const auto when = [](const AssetMeta& m) { return m.more.at("added").isNumber() ? m.more.at("added").number : 0.0; };
   std::sort(list.begin(), list.end(), [&](const auto& a, const auto& b) { return when(a.second) != when(b.second) ? when(a.second) > when(b.second) : a.first > b.first; });
@@ -222,12 +230,13 @@ Task<void> Assets::loadDevice() {
 }
 
 std::optional<AssetMeta> Assets::keep(AssetMeta meta, Bytes bytes, bool phone, std::string* why) {
-  const size_t max = meta.kind == "model" ? (phone ? MODEL_BYTES_PHONE : MODEL_BYTES_DESKTOP) : TEXTURE_BYTES_MAX;
-  if (bytes.empty() || bytes.size() > max) {
+  // (2.6, lane t: the limits are the player's – world/assets.h ImportLimits; 0: none)
+  const ImportLimits lim = importLimits(phone);
+  if (bytes.empty() || ImportLimits::over(static_cast<double>(bytes.size()), meta.kind == "model" ? lim.modelBytes : lim.textureBytes)) {
     if (why) *why = bytes.empty() ? "ed.asset.why.empty" : "ed.asset.why.big";
     return std::nullopt;
   }
-  if (meta.kind == "model" && meta.triangles > (phone ? MODEL_TRIANGLES_PHONE : MODEL_TRIANGLES_DESKTOP)) {
+  if (meta.kind == "model" && ImportLimits::over(static_cast<double>(meta.triangles), lim.triangles)) {
     if (why) *why = "ed.asset.why.triangles";
     return std::nullopt;
   }
@@ -303,6 +312,183 @@ void Assets::clear() {
   loaded_ = false;
   version++;
 }
+
+// --- 2.6 lane t: the limits ---
+
+namespace {
+
+struct LimitKind {
+  const char* name;
+  /** the smallest value a tap gives, and the largest */
+  double least, most;
+};
+const LimitKind LIMIT_KINDS[] = {
+    {"modelBytes", 1 << 20, 1024.0 * (1 << 20)}, {"triangles", 5000, 5120000}, {"textureBytes", 1 << 20, 256.0 * (1 << 20)}, {"textureSide", 256, 16384}, {"patchBytes", 1 << 20, 1024.0 * (1 << 20)},
+};
+const LimitKind* limitKind(const std::string& name) {
+  for (const LimitKind& k : LIMIT_KINDS)
+    if (name == k.name) return &k;
+  return nullptr;
+}
+double* limitMember(ImportLimits& l, const std::string& name) {
+  return name == "modelBytes" ? &l.modelBytes : name == "triangles" ? &l.triangles : name == "textureBytes" ? &l.textureBytes : name == "textureSide" ? &l.textureSide : name == "patchBytes" ? &l.patchBytes : nullptr;
+}
+bool sameValues(const ImportLimits& a, const ImportLimits& b) {
+  return a.modelBytes == b.modelBytes && a.triangles == b.triangles && a.textureBytes == b.textureBytes && a.textureSide == b.textureSide && a.patchBytes == b.patchBytes;
+}
+/** the player's limits as read from the device (made once; `setImportLimits` changes them) */
+struct OwnLimits {
+  bool read = false;
+  bool set = false;
+  ImportLimits l;
+};
+OwnLimits& ownLimits() {
+  static auto* o = new OwnLimits();
+  if (!o->read) {
+    o->read = true;
+    const std::optional<std::string> text = plat::localStorage().getItem(LIMITS_KEY);
+    Json j;
+    if (text && Json::parse(*text, j) && j.isObject()) {
+      ImportLimits l = limitsPreset(j.at("preset").asStr());
+      for (const LimitKind& k : LIMIT_KINDS)
+        if (j.at(k.name).isNumber() && j.at(k.name).number >= 0) *limitMember(l, k.name) = j.at(k.name).number;
+      l.preset = "custom";
+      for (const std::string& p : limitPresets())
+        if (sameValues(l, limitsPreset(p))) l.preset = p;
+      o->l = l;
+      o->set = true;
+    }
+  }
+  return *o;
+}
+
+}  // namespace
+
+const std::vector<std::string>& limitPresets() {
+  static const auto* names = new std::vector<std::string>{"phone", "desktop", "large", "none"};
+  return *names;
+}
+
+const std::vector<std::string>& limitNames() {
+  static const auto* names = new std::vector<std::string>{"modelBytes", "triangles", "textureBytes", "textureSide", "patchBytes"};
+  return *names;
+}
+
+ImportLimits limitsPreset(const std::string& name) {
+  ImportLimits l;
+  l.preset = "desktop";
+  if (name == "phone") {
+    l.preset = name;
+    l.modelBytes = static_cast<double>(MODEL_BYTES_PHONE);
+    l.triangles = static_cast<double>(MODEL_TRIANGLES_PHONE);
+    l.textureSide = TEXTURE_SIDE_PHONE;
+  } else if (name == "large") {
+    l.preset = name;
+    l.modelBytes = 64.0 * (1 << 20);
+    l.triangles = 500000;
+    l.textureBytes = 16.0 * (1 << 20);
+    l.textureSide = 4096;
+    l.patchBytes = 32.0 * (1 << 20);
+  } else if (name == "none") {
+    l.preset = name;
+    l.modelBytes = l.triangles = l.textureBytes = l.textureSide = l.patchBytes = 0;
+  }
+  return l;
+}
+
+ImportLimits importLimits(bool phone) {
+  const OwnLimits& o = ownLimits();
+  return o.set ? o.l : limitsPreset(phone ? "phone" : "desktop");
+}
+
+bool ownImportLimits() { return ownLimits().set; }
+
+void setImportLimits(const ImportLimits& l) {
+  OwnLimits& o = ownLimits();
+  o.l = l;
+  o.l.preset = "custom";
+  for (const std::string& p : limitPresets())
+    if (sameValues(l, limitsPreset(p))) o.l.preset = p;
+  o.set = true;
+  Json j = Json::makeObject();
+  j.set("preset", Json(o.l.preset));
+  for (const LimitKind& k : LIMIT_KINDS) j.set(k.name, Json(*limitMember(o.l, k.name)));
+  if (!plat::localStorage().setItem(LIMITS_KEY, j.stringify())) plat::warn("[assets] the limits for imported files could not be kept");
+}
+
+void resetImportLimits() {
+  OwnLimits& o = ownLimits();
+  o.set = false;
+  o.l = ImportLimits();
+  plat::localStorage().removeItem(LIMITS_KEY);
+}
+
+double limitValue(const ImportLimits& l, const std::string& name) {
+  ImportLimits copy = l;
+  const double* v = limitMember(copy, name);
+  return v ? *v : 0;
+}
+
+void setLimitValue(ImportLimits& l, const std::string& name, double value) {
+  double* v = limitMember(l, name);
+  if (!v) return;
+  *v = value > 0 && value == value ? value : 0;
+  l.preset = "custom";
+  for (const std::string& p : limitPresets())
+    if (sameValues(l, limitsPreset(p))) l.preset = p;
+}
+
+double limitStep(const std::string& name, double value, bool up) {
+  const LimitKind* k = limitKind(name);
+  if (!k) return value;
+  // (no limit lies beyond the largest step: … 512 MB, 1 GB, none – and below the smallest there is none to go to)
+  if (!(value > 0)) return up ? 0 : k->most;
+  if (up) {
+    if (value >= k->most) return 0;
+    double next = k->least;
+    while (next <= value * (1 + 1e-9)) next *= 2;
+    return std::min(next, k->most);
+  }
+  if (value <= k->least) return k->least;
+  double prev = k->least;
+  while (prev * 2 < value * (1 - 1e-9)) prev *= 2;
+  return prev;
+}
+
+double pictureMemory(double w, double h) { return std::max(0.0, w) * std::max(0.0, h) * 4 * 4 / 3; }
+double modelMemory(double triangles, double picturePixels) {
+  // (three corners a triangle at worst, each with its place, normal and uv: 32 bytes, and the index)
+  return std::max(0.0, triangles) * (3 * 32 + 12) + std::max(0.0, picturePixels) * 4 * 4 / 3;
+}
+double memoryBudget(bool phone) { return (phone ? 96.0 : 768.0) * (1 << 20); }
+
+const std::vector<std::string>& surfaceParts() {
+  static const auto* parts = new std::vector<std::string>{"road", "walk", "kerb", "verge", "all", "ground", "both"};
+  return *parts;
+}
+
+bool surfacePart(const std::string& on, uint32_t& mats, bool& terrain) {
+  const auto bits = [](std::initializer_list<int> ids) {
+    uint32_t b = 0;
+    for (int id : ids) b |= 1u << id;
+    return b;
+  };
+  mats = 0;
+  terrain = false;
+  if (on == "road") mats = bits({GM_ASPHALT, GM_CONCRETE, GM_PAVING, GM_SETT, GM_GRAVEL, GM_DIRT, GM_ASPHALT_OLD, GM_BAY});
+  else if (on == "walk") mats = bits({GM_SIDEWALK, GM_PATH, GM_CYCLE});
+  else if (on == "kerb") mats = bits({GM_KERB});
+  else if (on == "verge") mats = bits({GM_VERGE, GM_GRASS});
+  else if (on == "all" || on.empty()) mats = 0xffffffffu;
+  else if (on == "ground") terrain = true;
+  else if (on == "both") {
+    mats = 0xffffffffu;
+    terrain = true;
+  } else return false;
+  return true;
+}
+
+// --- lane t: end ---
 
 // --- things drawn with a model ---
 

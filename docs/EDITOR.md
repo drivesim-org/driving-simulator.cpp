@@ -1221,10 +1221,28 @@ the baseline. Editor budgets, enforced with a visible meter ("edit memory") and 
 | Pick proxies | built only for tiles within 500 m | all loaded |
 | Aerial drape | one 2048² texture, 16 source tiles cached | 4096², 64 |
 | Session ops in memory | 5 000 (older steps are compacted into the saved patch and drop out of undo) | 50 000 |
-| Imported texture | ≤ 1024² (downscaled on import) | ≤ 2048² |
-| Imported model | ≤ 20 000 triangles, ≤ 2 MB | ≤ 100 000, ≤ 8 MB |
-| Patch file | warn at 8 MB, refuse at 32 MB (the server's limit) | same |
+| Imported texture | ≤ 1024² (downscaled on import) – *the preset "phone"; since 2.6.0 the player's to set, below* | ≤ 2048² – *the preset "desktop"* |
+| Imported model | ≤ 20 000 triangles, ≤ 2 MB – *preset "phone"* | ≤ 100 000, ≤ 8 MB – *preset "desktop"* |
+| Patch file | warn at 8 MB (*the player's to set*), refuse at 32 MB (the server's limit) | same |
 | Overlay regeneration at load, per tile (playing with patches) | ≤ 25 ms per frame slice, at most one tile per frame; a tile with more than ~300 m of regenerated road is flagged "better baked" in the report | same |
+
+**As built (2.6.0, lane t) – the limits for imported files are the player's** (request 6: "currently hard fixed at
+8 MB, want sometimes more / or disable limit"; `world/assets.h` `ImportLimits`, test `asset_limits_test`).  The three
+rows above are presets now: **phone**, **desktop** (what a device gets until its player says otherwise), **large**
+(64 MB models, 500 000 triangles, pictures of 4096 and 16 MB, the patch's word of warning from 32 MB) and **none**
+(nothing is refused, nothing made smaller).  Each value by itself – a model's file, its triangles, a picture's file, a
+picture's longest side, where the patch's warning begins – with − / + in steps of two (… 512 MB, 1 GB, no limit);
+0 means no limit.  Kept on the device (`fahrsim2.editor.limits`); "This device's own limits again" forgets them.
+Where: More → Assets → the tab **Limits**, reached from the library's line "Limits now · …" and from the sheet of an
+import that is over one ("Change the limits").  An import over a limit is **not just refused**: its sheet says what
+it weighs when drawn (`importMemory`: each picture's pixels × 4 and a third for the smaller copies, the triangles'
+corners), and offers **Reduce** – its pictures drawn again at half their longest side, a model's inside its `.glb`,
+which is packed anew (`reduceImport`, `gltf::rebuildGlb`) – as often as one likes; triangles are not reduced (their
+number is shown; the limit can be raised).  A word of warning stands in the sheet from a quarter of what the device
+can spend on imported assets (96 MB on a phone, 768 MB else – an estimate, not a measurement of the browser), and in
+the limits' sheet whenever they are above the device's preset.  **The server's limit is not the player's**: a patch
+that is uploaded may be 32 MB (`PATCH_BYTES_MAX`, `store_upload.cpp`) whatever the device allows – said in the
+limits' sheet and beside a patch that is larger, with "download it as a file instead".
 
 ### 4.11 Storage on the device
 
@@ -1392,7 +1410,7 @@ shelters, cars by model, roof and wall styles, ground materials, tree kinds) · 
 stamps) · **In this patch** · **Poly Haven**.
 
 - **Import**: pick a file (`plat::pickFile`): textures JPEG/PNG/WebP (one colour map; optional normal/roughness maps
-  are accepted and ignored until the renderer has them), models **glTF binary (`.glb`)** – static meshes, node
+  are accepted and ignored until the renderer has them – 2.6.0: drawn, "Detailed materials" below), models **glTF binary (`.glb`)** – static meshes, node
   transforms, base colour factor and texture; no skins, no animation. The import sheet shows size, triangles, the
   model on the ground with a 1.75 m figure for scale, lets one set scale, up axis, ground offset and a simple
   **collision shape** (none / box / footprint ring / disc), and asks for the **licence** (CC0 · CC BY 4.0 with
@@ -1425,7 +1443,8 @@ polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_t
 - **The glTF reader** (`src/engine/gltf.h`): meshes of mode 4 (triangles) with positions, normals, uv; indices of
   8/16/32 bits; normalised integer attributes; nodes with matrix or TRS, nested, baked into the vertices (a mirrored
   node's triangles turned round); materials: base colour factor and texture (also `EXT_texture_webp`), normal and
-  metallic-roughness textures (kept, not drawn: the engine's materials have a colour map only – lambert with the
+  metallic-roughness textures (2.3: kept, not drawn; **2.6.0: drawn** where the detailed materials are on, with the
+  occlusion texture – `render/skinmat`, "As built (2.6.0, lane t)" below; else lambert with the
   base colour, transparent for BLEND, alpha test for MASK, double-sided); pictures in buffer views, data:
   addresses or files beside a .gltf.  Refused: Draco / meshopt (`extensionsRequired`), sparse accessors, an index
   past the vertices, a chunk past the end.  `packGlb` makes a .gltf and its files one .glb (what Poly Haven's import
@@ -1438,8 +1457,8 @@ polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_t
   it (`patch::modelShape`, `Game::onTile`) – switched off with B3's "col" like any thing.  A **picture on a
   building** is drawn over the building as the map's mesher makes it anew (B1): its walls with u, v in pictures
   along and up each wall, its roof in pictures east and south, a mesh per picture and tile (`skin:<asset>`, an
-  overlay of the tile).  Textures on the ground and on a placed model's material (the design's last line) are not
-  built.
+  overlay of the tile).  ~~Textures on the ground and on a placed model's material (the design's last line) are not
+  built.~~ Built in 2.6.0: "As built (2.6.0, lane t)" below.
 - **Poly Haven** – decided by their API's terms (`github.com/Poly-Haven/Public-API` ToS.md, read 2026-12-07: free
   for any use including commercial; every call names the software by Referer or User-Agent; content shown from the
   live API says where it comes from, without implying endorsement; scraping the web site is forbidden): **the
@@ -1451,6 +1470,118 @@ polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_t
   called "Poly Haven" and says "Powered by Poly Haven – free models and textures (CC0) from polyhaven.com".  The link
   to polyhaven.com and the import of a file downloaded there are there as well, with or without the API.  The game
   ships none of their assets.
+
+**As built (2.6.0, lane t – requests 5 and 6; "the main idea of the editor is to model with polyhaven.com";
+`src/editor/tools/{polyhaven,asset_import,surface}`, `src/ui/editor/{assets,surface}`, `src/render/{skinmat,
+assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/assets`; tests `polyhaven_link_test`,
+`asset_limits_test`, `gltf_pbr_test`, `editor_surface_test`, `game_surface_realmap_test`).**
+
+- **Paste a link.**  At the top of More → Assets, whatever the tab, is a field "Paste a link from polyhaven.com".  A
+  pasted text that is a link is opened at once (no second tap, no keyboard): `polyhaven.com/a/<slug>` – with or
+  without `https://`, `www.`, a language before `/a/`, a query or a fragment (`parseLink`; a page of theirs that is no
+  asset, another site, or words are said to be none) – asks their API what it is (`/info/<slug>`) and imports it
+  (`/files/<slug>`): the sheet with its licence (CC0, the authors, the page) filled in; **"Keep" arms it** – a model
+  for placing (the panel shuts, the next tap on the ground puts it down: two taps after the paste), a texture for the
+  surface tool (below); an **HDRI** becomes the sky of the editing session.  Any other http(s) address that ends in
+  `.glb`, `.gltf`, `.png`, `.jpg`, `.jpeg` or `.webp` is fetched as a file (a `.gltf` with the buffers and pictures
+  beside it at the same address, packed into one `.glb`); its licence is asked, the address is its source.  A server
+  that does not let the page read it (no CORS) is said so, with "download it and use Import a file".  *Not built:*
+  the clipboard offered by itself when it holds a link – the game has no way to read the clipboard (only to write
+  it); pasting into the field is the way.
+- **A picture on any surface** (request 5).  *Deviation from the plan:* the picture is **not a member `tex` of each
+  kind of record** but **an area with the rule `tex`** – `{"a": asset, "m": metres one picture covers, "r": its turn
+  in degrees, "on": which surfaces, "of": what it was made for, "l": the line it runs along}` – so one mechanism
+  serves roads, junctions, parking areas, paths and bare ground, a game that has the patch draws it without the
+  editor, and no record of the road network changed.  Inside the area's outline the triangles of the ground's mesh
+  (the tile's own baked one and the one made anew by `RoadRegen`) whose material the part names are **taken out of
+  that mesh and drawn in a mesh of the picture instead** (`TileManager::setSurfaces`, `render/tiles_patch.cpp`
+  `surface`): the same triangles, so the stock surface shows neither under nor beside the picture (request 10's
+  fault cannot happen here); whenever the ground's mask or its overlay changes – a road made wider, a tile that
+  comes – it is done again over it.  Parts: `road` (the carriageway's materials: asphalt, concrete, paving, setts,
+  gravel, dirt, bays), `walk` (pavements, paths, cycle tracks), `kerb`, `verge`, `all`, and `ground` – the terrain,
+  on which a mesh of the picture is laid 4 cm up, cut to the outline in cells of 2 m and at the tiles' rims –, `both`.
+  u, v are in pictures: along a road (v its station, u across – the line is kept in `l`), else as the map's axes
+  from the outline's first corner, turned by `r`.  **Where:** select a road, a junction or an area → the box
+  **Surface** of the inspector, one row per part ("Carriageway", "Pavements and paths", "Kerbs", "Verges",
+  "Everything paved"; an area: "The ground", "Everything paved", "Ground and everything paved") – "Choose a picture"
+  opens the library in a choosing mode (Mine, Poly Haven, or a pasted link: the picture taken or kept there comes
+  back to the row), then − / + (metres a picture covers), turn by 45°, remove.  Or from a picture's card: **"Put on a
+  surface"** – a bar offers the selected thing's parts, or one taps: a road gets it on its carriageway, a building on
+  its walls (lane B's `wt`), an area the player drew on its ground and everything paved in it, the bare ground a
+  square of it (12 m; − / + in the bar) that is an area like any other and is reshaped as one.  A road's picture is
+  an area made for it (`of: "edge:<number>:<part>"`, its footprint between its junctions as the outline): it is
+  listed among the areas, and it **does not follow** a road whose line is changed afterwards – take it away and put
+  it on again.  *Not built of the list:* a parking strip of a road by itself (it is part of `road`: bays are drawn
+  with the carriageway's paving), a decal polygon without an area (an area with `on: "ground"` is that).
+- **A picture on a model's material.**  A thing drawn with an imported model has, in the same Surface box, "The whole
+  model" and one row per material of its model: the picture is drawn in place of that material's own, on the
+  model's own uv (`TileObject::tex`: `{"<material>" | "*": {"a": asset}}`; `AssetModels::instance(id, tex)`; a named
+  material wins over `*`).  The picture is not scaled or turned there (the model's uv say how it lies).
+- **Detailed materials** (the design's "optional normal/roughness maps … until the renderer has them").  The
+  renderer has them: `render/skinmat` makes the engine's standard material – Phong, as the engine draws
+  MeshStandardMaterial – with a patch of its shader: the **normal map** in the frame of the picture's u, v worked out
+  from the screen's derivatives (no tangents needed), the **roughness and metalness** (the ARM map's green and blue ×
+  the material's factors) as a Blinn-Phong lobe of the standard material's width and Fresnel colour, the
+  **occlusion** (red) on the sky's light.  For a glTF model's normal, metallic-roughness and occlusion textures
+  (`gltf::buildObject` with a maker), and for a picture's own maps: a Poly Haven texture is imported with its
+  `nor_gl` and `arm` maps as assets of their own that the picture names (`AssetMeta::nor`, `::arm`, role `nor` /
+  `arm`; they go into a patch with it and are not listed in the library by themselves).  **On or off:** More →
+  Assets → Limits → "Draw normal and roughness maps" – on on a desktop, off on a phone until its player switches it
+  on (three more pictures per asset); switching re-makes every such material in place, so what stands in the world
+  follows at once, and while off the maps are neither downloaded with new imports nor decoded.  *Not built:* KTX or
+  another compressed format (a phone's import is made smaller by the limits' side instead); displacement maps.
+- **Poly Haven's panel.**  Beside the search: the **categories** of a kind with their counts (`/categories/<type>`),
+  the **order** (most used, newest, by name), **pages**, the **resolution** of the next imports (1k / 2k / 4k – a
+  texture is still made no larger than the limits' side, which the panel says), **favourites** (a mark on every
+  card, kept on the device), **"In this map"** (what the work in progress uses of theirs), and **"Import all shown"**
+  – every asset of the page kept with their licence, up to a quarter of what the device can spend on imported assets
+  in one go; what a limit refuses or the memory does not take is counted and said.  The list of a kind and category
+  is asked once (`/assets?t=&c=`) and looked through here.  **HDRIs:** a pasted HDRI link fetches its 1k `.hdr`
+  (Radiance RGBE, read by `skyOfHdr`, tone-mapped) and shows it as a dome inside the game's own sky while editing –
+  "The game's own sky again" in the Limits tab, and leaving the editor, take it away; it is never part of the map.
+  *Not built:* the HDRI as the light (the sun and the sky's colours stay the game's – only the picture changes),
+  browsing HDRIs in the panel (a link is the way), a `.glb`'s animations played (they are passed over and the
+  import sheet says so, as before).
+- **Quick look** (request 16, added 2026-12-09: "camera stays on its place, and I just quickly change textures of
+  background objects"; `SurfaceUi::dressBar`, test `editor_look_test`).  More → **Quick look** switches a mode on in
+  which nothing but the look is edited: the camera is left alone (a tap never moves it), the player taps one thing
+  after another, and a bar at the screen's edge shows for what was tapped (a) what of it can be dressed – a house:
+  walls, roof; a road: carriageway, pavements, kerbs, verges; a junction; an area: its ground; a tree or a thing:
+  its model – and (b) a strip of choices, thumbnails of 64 px: the last used, the library's own, the player's
+  Poly Haven favourites, and what Poly Haven has for that kind of surface (asked once per kind: "asphalt",
+  "pavement", "concrete", "grass", "wall", "roof", "ground"; "tree", "bench", "lamp" … for models).  **One tap on a
+  choice puts it on** – one of Poly Haven's is fetched at 1k, kept with its licence and put on –, "Undo" takes the
+  last one back, the next tap on the picture goes on.  **"The same for …"** spreads the last choice: the whole
+  street of a road, the houses within 80 m, every thing of that kind in the loaded tiles.  It writes what the
+  Surface box writes (an area's `tex`, a building's `wt` / `rt` through lane B's functions, an object's `a`); a tree
+  that gets a model is a tree deleted and a thing of kind `model` put where it stood (two steps, undone together
+  by the bar's Undo).  *Not built:* a lock that keeps the camera from being dragged while the mode is on (taps do
+  not move it; a drag still does); "all houses of this kind in view" by their style – it is "the houses nearby";
+  a wall of a house by itself (lane B's record has one picture for all walls until request 11 is merged).
+- **The Poly Haven look** (request 17, added 2026-12-09: "all textures come from polyhaven, where possible";
+  `editor/tools/look`, tests `editor_look_test`, `game_look_realmap_test`).  One switch – More → Assets → Limits →
+  "Draw the ground with Poly Haven's textures" – kept on the device and in force **in the whole game, while driving
+  too**.  A table in the code (`lookTable`) names, per material of the ground's mesh, a texture of Poly Haven: asphalt
+  → Asphalt 02, old asphalt → Asphalt 04, concrete and kerbs → Concrete Floor 02, paving and bays → Pavement 02,
+  setts → Cobblestone Floor 08, pavements and cycle tracks → Concrete Pavement, gravel → Rocky Trail, dirt and paths
+  → Forest Ground 01, verges → Leafy Grass (their authors are listed under the switch; all CC0).  The textures are
+  **not in the repository and not in any map**: switching the look on fetches those that are missing (1k JPEGs: about
+  8 MB of colour maps, about 23 MB with the normal and ARM maps – said beside the switch before anything is
+  fetched), with the progress shown; they are kept in the device's asset library like any import, under the limits
+  for imported files, so afterwards the look works **without the network**.  Drawn by the mechanism of pictures on
+  surfaces, without an outline (`SurfacePicture::everywhere`): in every tile the triangles of a material go out of
+  the ground's mesh into the mesh of its texture, laid in the texture's real size from the map's origin (the same
+  picture across the tiles' rims); a picture a patch puts on a surface lies over the look's.  **Fallback:** a
+  material whose texture is not here – not fetched yet, a download that failed, over a limit – is drawn as the game
+  draws it; "Download the missing textures" tries again.  **What stays stock** (said in the panel): the terrain
+  (grass, fields, forest floor), buildings' walls and roofs, trees and street furniture, vehicles, paint – and on
+  the look's surfaces the game's own wetness, snow and tyre marks of the stock ground material are not drawn.
+  *Not built of the request's brief:* a switch in the game's own Settings screen and the credits in its About (the
+  switch and the credits are in the editor's panel), brick / plaster / roof / bark for stock buildings and trees
+  (their shaders draw windows and leaves themselves – Quick look puts a Poly Haven picture on single houses),
+  Poly Haven models in place of stock trees and furniture, 2k on desktops.
+- **Tests do not reach polyhaven.com**: `tests/fixtures/polyhaven` holds answers of their API recorded once (their
+  data, CC0) and cut down; the bytes served under the recorded download addresses are the tests' own fixtures.
 
 - **Using** (the design): drag a card into the world (place), onto a selected thing (replace its model / texture), or tap "apply
   to selection" (bulk). Textures apply to: a building's walls or roof (tiling in metres), a ground area (a new
@@ -2840,7 +2971,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-444 rows, 37 open.
+460 rows, 34 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3113,7 +3244,7 @@ stay when 2.6.0 is released.
 | assets.cpp | act=keep, act=importCancel, act=dismiss | device (asset library) | the device | the device | n/a | – |
 | assets.cpp | act=delete | device | the device | the device | n/a | – |
 | assets.cpp | act=ph-models\|ph-textures, act=ph-find, act=ph-word, act=ph-import | device (pending import) | the device | the device | n/a | – |
-| assets.cpp | act=place + tap | add object {k:model,a,yaw,(s),x,y,z} | render/props.cpp:334-343 (AssetModels::instance assetmodels.cpp:94); collision game/game.cpp:1072-1077 modelShape | patch/apply.cpp:638 applyLists -&gt; same | bake.cpp:531 bakedTile (list kind, :51,78) + assets :1163-1202 | **lane t**: traffic/people do not go round a model (only patch colliders); only the colour map is drawn |
+| assets.cpp | act=place + tap | add object {k:model,a,yaw,(s),x,y,z} | render/props.cpp:334-343 (AssetModels::instance assetmodels.cpp; its normal / roughness / occlusion maps: render/skinmat.cpp via assetmodels.cpp build); collision game/game.cpp:1072-1077 modelShape; traffic and people go round it: game.cpp roadEvents-&gt;placed (shapeBlocks of the models' boxes) | patch/apply.cpp:638 applyLists -&gt; same | bake.cpp:531 bakedTile (list kind, :51,78) + assets :1163-1202 | – |
 | assets.cpp | act=placeTurn | add object.yaw | render/props.cpp:339; patch/assets.cpp:118 modelShape | patch/apply.cpp:638 | bake.cpp:531 | – |
 | assets.cpp | act=placeCancel | view | the editor's screen | the editor's screen | n/a | – |
 | assets.cpp | act=useModel, act=otherModel, act=replaceModels (then card) | set object.a | render/props.cpp:271,315 (own shape skipped),334 (model drawn); game.cpp:1075 | patch/apply.cpp:638 applyLists | bake.cpp:531 + :1163-1202 | – |
@@ -3122,7 +3253,7 @@ stay when 2.6.0 is released.
 | assets.cpp | act=on-walls\|on-roof, act=pick-walls\|pick-roof (key=wt, key=rt) | set building.wt / building.rt (+tm) | tools/building.cpp:903-926 addSkins, :971 overlayRemade -&gt; render/tiles_patch.cpp:316 skin (assetmodels.cpp:161) | tools/baked.cpp maskBaked via game/game.cpp:1089 | bake.cpp:688 (skin_*), :777-806 | – |
 | assets.cpp | act=off-walls\|off-roof | set building.wt / rt = null | tools/building.cpp:971 | game.cpp:1089 maskBaked | bake.cpp:688 | – |
 | assets.cpp | key=tm | set building.tm | tools/building.cpp:925-926 (uv / tm) | game.cpp:1089 maskBaked | bake.cpp:688 | – |
-| (data) | imported model's normal / metallic-roughness / AO maps | device + patch section asset:&lt;id&gt; (maps kept in the .glb) | the device | the device | bake.cpp:1163-1202 (bytes copied) | **lane t**: carried, never drawn |
+| (data) | imported model's normal / metallic-roughness / AO maps; a picture's normal and ARM maps (asset meta nor, arm) | device + patch section asset:&lt;id&gt; (a model's maps in its .glb; a picture's as assets of their own, named by assetsNamed) | render/skinmat.cpp (Phong with a shader patch: normal map, roughness / metalness, occlusion) via render/assetmodels.cpp build / skin / retex – where the detailed materials are on | same (assets from the device or the patch) | bake.cpp:1163-1202 (bytes copied; the skins' material is assetmodels.cpp skin) | – |
 | building.cpp | act=moveBuilding (drag) | set building.p (map's building: whole record) | tools/building.cpp:934 overlayRemade &lt;- tools/baked.cpp:330 maskBaked; collision tools/baked.cpp:446 bakedRings | game/game.cpp:1089 editorBakedTile, :1096 editorBakedRings | bake.cpp:67 + :531 bakedTile | – |
 | building.cpp | act=corner (+drag) | set building.p | tools/building.cpp:608 makeBuilding | game.cpp:1089 | bake.cpp:531 | – |
 | building.cpp | act=turn | set building.p | tools/building.cpp:608 makeBuilding | game.cpp:1089 | bake.cpp:531 | – |
@@ -3276,7 +3407,7 @@ stay when 2.6.0 is released.
 | position.cpp | key=pos:sx / pos:sy / pos:sz (typed, − / +) | set object.sx / sy / sz | render/props.cpp:PropRenderer::add (model block: objectY, Euler YXZ, objectScale) ; patch/assets.cpp:modelShape via patch/object3d.cpp:objectBox (game.cpp:1071-1078) ; editor/pick.cpp (rayBox) | apply.cpp:PatchSet::applyLists (recordFrom) ; same readers | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
 | position.cpp | act=attWall (+ tap on a wall), act=attTop (+ tap on a thing or roof), act=attGround; the library's Put down tapped onto a wall | set object {x,z,y,dy,yaw,on:{k,b,w,u,v,d}} (attGround: on, dy, pitch, roll = null) | editor/tools/attach.cpp:attachToWall / attachOnTop / attachToRoof -&gt; Editor::place -&gt; retile ; followOps (Editor::followers, editor.cpp:commit): the things fixed to a building or thing that a step moves go with it | apply.cpp:PatchSet::applyLists (the object's own x, z, dy, yaw are written: drawn where it was put without resolving `on`) | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
 | position.cpp | act=group / act=ungroup / group name (input) ; act=groupSelect | set object.g | editor/tools/group.cpp:nameGroup, selectGroup (the editor's selection; the game does not read it – by design) | apply.cpp:PatchSet::applyLists (kept in the record) | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
-| (data) | object.tex (pictures on a model's materials) – record of 2.6, no control yet | set object.tex | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane t**: in the record; not drawn, no control (lane t) |
+| surface.cpp | act=surf-pick / surf-off / surf-on (part m:&lt;material&gt; \| m:*) of a thing with an imported model | set object.tex {&lt;material&gt;\|*: {a}} | render/props.cpp (AssetModels::instance(id, tex) – assetmodels.cpp retex: the picture's material in place of the model's own) | patch/apply.cpp applyLists -&gt; same | bake.cpp:bakedTile (the objects of the tile as the game has them) + assets | – |
 | (data) | object.op (it opens: how) – record of 2.6, no control yet | set object.op {k,at,ax,by,t,open} | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record (tilefmt.h ObjectOpens); nothing opens yet, no control (lane g) |
 | (data) | object.f (one of a filling) – record of 2.6, no control yet | nothing yet (made by the applier from one fill) | open | open | bake.cpp:bakedTile (the objects of the tile as the game has them) | **lane g**: in the record; no fill operation yet (lane g) |
 | position.cpp | key=pos:x / pos:z (typed, − / +), key=step (1 cm \| 10 cm \| 1 m), key=frame, key=angle | set sign\|object\|tree\|parked {x,z,y} (other tile: del + add) ; step / frame / angle: view | editor/tools/place3d.cpp:setPlaceValue -&gt; Editor::place -&gt; retile | apply.cpp:PatchSet::applyLists | bake.cpp:bakedTile | – |
@@ -3288,6 +3419,22 @@ stay when 2.6.0 is released.
 | assist.cpp | data-assist=on \| walls \| stick ; key=clear:x / clear:y / clear:z (typed, − / +) | device | editor/tools/assist.cpp:installAssist (Editor::placeAssist asked by add / moveTo / place) ; stick: ui/editor/position.cpp:rayTapped -&gt; attach.cpp:placeOnWall | n/a (a setting of the device: fahrsim2.editor.assist) | n/a | – |
 | assist.cpp | act=nextFree (under a thing that stands too near) ; the red footprints | set object {x,z,y} | editor/tools/assist.cpp:moveToFree -&gt; Editor::place ; outlines: AssistUi::outlines -&gt; shell | apply.cpp:PatchSet::applyLists | bake.cpp:bakedTile | – |
 | library.cpp | data-tool=solids (Select: houses and collision shapes too) | view | library.cpp:finishDrag -&gt; editor/tools/group.cpp:solidsInside | n/a | n/a | – |
+| surface.cpp | act=surf-pick (part road\|walk\|kerb\|verge\|all of a road or junction), then a picture of the library (assets.cpp act=pickThis); toolbar act=surf-on; tool: tap on a road | area {p: the footprint, rule.tex {a, m, r, on, of, l}} (changed: del old area + area anew) | game_editor.cpp:Game::editorFrame (patch/assets.cpp surfacePictures -&gt; render/tiles_patch.cpp TileManager::setSurfaces / surface: the triangles out of the ground's mesh, drawn in skin:&lt;asset&gt;) | same (editorFrame runs in the drive; a tile that comes: tiles_patch.cpp setSurfaces' listener) | bake.cpp:BakeWorld::open setSurfaces -&gt; bakedTile (ground index as drawn; skin_* :688) | – |
+| surface.cpp | act=surf-pick (part ground\|all\|both of an area); tool: tap on an area or on the bare ground (a square: act=surf-square-less\|more) | area rule.tex {a, m, r, on} (a tap on bare ground: a new area) | as the row above; part ground / both: a mesh laid on the terrain (tiles_patch.cpp surface) | same | bake.cpp:bakedTile skin_* | – |
+| surface.cpp | act=surf-less \| surf-more \| surf-turn | area rule.tex.m / .r | render/tiles_patch.cpp SurfaceUv (u, v of the picture's mesh) | same | bake.cpp:bakedTile skin_uv | – |
+| surface.cpp | act=surf-off | area rule.tex = null (an area that was only the picture: del area) | render/tiles_patch.cpp unsurface (the ground's own triangles back) | same | bake.cpp:bakedTile | – |
+| surface.cpp | act=surf-on-walls \| surf-on-roof; tool: tap on a building | set building.wt / building.rt (+tm) | tools/asset_place.cpp:setBuildingPicture -&gt; tools/building.cpp addSkins | game.cpp maskBaked | bake.cpp:688 (skin_*) | – |
+| surface.cpp | act=surf-cancel | view | the editor's screen | the editor's screen | n/a | – |
+| assets.cpp | key=link (the link field), act=link-go | device (pending import; a model: armed for placing once kept, a picture: the surface tool; an HDRI: the sky of the session) | tools/polyhaven.cpp parseLink, polyInfo, polyImportSet, linkImport, polySky -&gt; ui/assets.cpp afterKept ; game_editor.cpp setSky (a dome inside the game's sky) | the device (the sky: the session only) | n/a | – |
+| assets.cpp | act=tab-limits, act=limits, act=lim-phone\|lim-desktop\|lim-large\|lim-none, act=lim-less\|lim-more (key=modelBytes\|triangles\|textureBytes\|textureSide\|patchBytes), act=lim-reset | device (the limits for imported files) | world/assets.cpp importLimits -&gt; tools/asset_import.cpp importModel, readImport ; world/assets.cpp Assets::keep ; ui/assets.cpp patchPanel | the device | n/a | – |
+| assets.cpp | act=reduce (import sheet) | device (pending import made smaller) | tools/asset_import.cpp reduceImport (engine/gltf.cpp rebuildGlb) | the device | n/a | – |
+| assets.cpp | act=detail (detailed materials) | device | render/skinmat.cpp setDetailed (every material made there re-made in place) | render/skinmat.cpp state (read from the device) | n/a | – |
+| assets.cpp | act=skyOff | view (the session's sky) | game_editor.cpp setSky | n/a (the game's own sky) | n/a | – |
+| assets.cpp | act=ph-favs, act=ph-used, act=ph-fav, act=ph-cats, act=ph-cat, act=ph-sort-popular\|new\|name, act=ph-res-1k\|2k\|4k, act=ph-prev, act=ph-next | device / view (favourites, the page shown, the resolution of the next import) | the editor's screen ; tools/polyhaven.cpp polyBrowse, polyCategories, polyImportSet (res) | the device (favourites) | n/a | – |
+| assets.cpp | act=ph-all (import all shown) | device (asset library) | ui/assets.cpp importAll | the device | n/a | – |
+| assets.cpp | act=pickThis, act=surface (a picture's card) | as surface.cpp's rows (the picture goes to who asked / to the surface tool) | ui/surface.cpp put, tools/surface.cpp setSurface | as surface.cpp's rows | as surface.cpp's rows | – |
+| assets.cpp | act=look (the Poly Haven look), act=look-fetch | device (the switch; the look's textures kept in the asset library) | tools/look.cpp lookPictures -&gt; game_editor.cpp:Game::editorFrame -&gt; render/tiles_patch.cpp setSurfaces (a material's triangles out of the ground's mesh, drawn with its texture; a material whose texture is not here: the stock one) | same (the switch and the library are the device's; editorFrame runs in the drive) | n/a (the look is the device's, never the map's) | – |
+| surface.cpp | Quick look (More): act=dress-part, dress-use, dress-get, dress-all, dress-undo, dress-off | as the Surface rows: area rule.tex (a road, a junction, an area) / set building.wt, rt / set object.a / a tree: del tree + add object {k:model,a} | tools/surface.cpp setSurface ; tools/asset_place.cpp setBuildingPicture, setModel, placeModel -&gt; their rows | as their rows | as their rows | – |
 <!-- audit:end -->
 
 ---------------------------------------------------------------------------------------------------------------------

@@ -55,6 +55,17 @@ size_t assetBytes(const PatchDoc& doc);
  */
 int takeAssets(PatchDoc& doc, bool keep, std::string* why = nullptr);
 
+// --- 2.6 lane t: pictures on the ground's surfaces ---
+/**
+ * The pictures the areas of a set's patches put on the ground (their rule `tex`), in the order they apply – a later
+ * one lies over an earlier one where both reach.  An area whose `tex` names no asset, or a part this game does not
+ * know, gives none.
+ */
+std::vector<SurfacePicture> surfacePictures(const PatchSet& set);
+/** A `tex` record: `{"a", "m", "r", "on"}` and, where given, `of` (what it was made for) and `l` (the line it runs along). */
+Json texRecord(const std::string& asset, double metres, double turnDeg, const std::string& on, const std::string& of = "", const std::vector<double>& along = {});
+// --- lane t: end ---
+
 // --- things drawn with a model ---
 
 /**
