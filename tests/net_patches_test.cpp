@@ -89,7 +89,7 @@ patch::PatchDoc docOf(const std::string& id, const std::string& title, double li
   patch::Op o;
   o.op = "set";
   o.t.k = "edge";
-  o.t.n = 12;
+  o.t.n = static_cast<int>(x);  // (another road each: two patches merged keep both changes)
   o.t.at = {x, -300, x + 30, -300, x + 60, -300};
   o.v = Json::makeObject();
   o.v.set("mf", Json(limit));
@@ -246,7 +246,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
   CHECK(sent.ok, "a second one by the player: %d %s", sent.status, sent.error.c_str());
 
   std::printf("  the admin's panel: the queue lists them\n");
-  CHECK(run(reviewList(on.client, "new")).total == 3, "three waiting");
+  CHECK(run(reviewList(on.client, "new")).patches.size() == 3, "three waiting");
   showAdmin(on, [] {});
   CHECK(until([&] { return static_cast<bool>(q(shown, ".pq-open")); }), "the admin panel offers the queue");
   q(shown, ".pq-open").click();
@@ -338,7 +338,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
     CHECK(patch::readPatch(plat::native::savedFiles[0].bytes, m) && m.ops.size() == 2 && m.more.at("merged").array.size() == 2, "one patch of both: %zu ops", m.ops.size());
   }
   decide(mine.id, "applied", "");
-  CHECK(run(reviewList(on.client, "applied")).total == 1, "one part of the map");
+  CHECK(run(reviewList(on.client, "applied")).patches.size() == 1, "one part of the map");
 
   std::printf("  the player's game: part of the map, and credited\n");
   run(patch::refreshPatchStates(store, server, bea.token));
@@ -362,7 +362,7 @@ void roundTrip(const std::string& server, const std::string& admin) {
   plat::native::confirmAnswer = true;
   cardOf(shown, guests.id).querySelector(".pq-delete").click();
   CHECK(until([&] { return static_cast<bool>(q(shown, ".pq-empty")); }), "gone");
-  CHECK(run(reviewList(on.client, "")).total == 2, "two left on the server");
+  CHECK(run(reviewList(on.client, "")).patches.size() == 2, "two left on the server");
   forget();
 }
 

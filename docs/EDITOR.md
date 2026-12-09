@@ -660,7 +660,7 @@ that player only, switched by the setting "Use my edits when I play" (on).
   **As built (G4, 2.5.0): the server workflow in the game.** *The review queue* – the admin panel ("Account /
   server" → "Admin", for a server whose `info` lists `patches`) has **Review the patches** (`ui/patchqueue.{h,cpp}`;
   the requests in `net/patchreview.{h,cpp}` through the game's one `ServerClient`): tabs by state (waiting, accepted,
-  rejected, part of the map – the open one with its `total`), a card per patch (title; who sent it – the patch's
+  rejected, part of the map – the open one with how many it lists), a card per patch (title; who sent it – the patch's
   author, else the account, else "guest"; region; changes; day; version when revised; the admin's note) with
   **Look on the map** (the file is fetched and `OnlineHost::reviewPatch` – `Game::reviewPatch`, `game_editor.cpp` –
   goes on with the drive from the pause menu, opens the editor where the patch's `box` is, imports the patch as a

@@ -57,7 +57,7 @@ inline constexpr size_t PATCH_NOTE_MAX = 1000;
 
 struct PatchQueue {
   std::vector<ServerPatch> patches;
-  /** how many there are in all (the list may be cut at `limit`) */
+  /** the server's `total`: how many patches it keeps in all, whatever the filter (server/patches counts them all) */
   int total = 0;
 };
 

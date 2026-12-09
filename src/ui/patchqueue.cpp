@@ -335,7 +335,7 @@ void drawQueue(const QueueP& st) {
     const std::string state = s;
     const bool here = st->tab == state;
     std::string label = on.t("net.pq.state." + state);
-    if (here && st->loaded) label += " (" + jsStr(static_cast<double>(st->list.total)) + ")";
+    if (here && st->loaded) label += " (" + jsStr(static_cast<double>(st->list.patches.size())) + ")";
     El b = qButton(label, [st, state] {
       if (st->tab == state) return;
       st->tab = state;
