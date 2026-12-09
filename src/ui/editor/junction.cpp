@@ -263,8 +263,20 @@ void JunctionUi::control(const dom::El& into, const Node& n) {
   }
   row.append(set);
   into.append(row);
-  if (!roundaboutWhy.empty()) into.append(el("p", "ed-muted ed-jn-rbwhy", t("ed.jn.rbNo." + roundaboutWhy)));
+  if (!roundaboutWhy.empty()) into.append(el("p", "ed-muted ed-jn-rbwhy", t(roundaboutWhy.rfind("n26:", 0) == 0 ? "ed.n26.rb.no." + roundaboutWhy.substr(4) : "ed.jn.rbNo." + roundaboutWhy)));  // (2.6 lane n: its own reasons)
   if (fixed) into.append(el("small", "ed-muted ed-jn-fixed", t(n.ctrl == CTRL_ROUNDABOUT ? "ed.jn.roundaboutFixed" : "ed.jn.ctlFixed")));
+  // --- 2.6 lane n --- (a roundabout taken away again: back to one junction in the ring's middle)
+  if (n.ctrl == CTRL_ROUNDABOUT) {
+    const dom::El acts = el("div", "ed-actions ed-jn-unround");
+    acts.append(iconButton("ed-wide ed-jn-unroundabout", "junction", t("ed.n26.rb.remove"), t("ed.n26.rb.removeHint"), [this] {
+      std::string why;
+      roundaboutWhy.clear();
+      if (!host.editor->removeRoundabout(&why) && !why.empty()) roundaboutWhy = "n26:" + why;
+      again();
+    }));
+    into.append(acts);
+  }
+  // --- lane n: end ---
   // lights: their programme is changed in their own sheet
   if (now == "lights" && n.sc >= 0) {
     const int sc = n.sc;

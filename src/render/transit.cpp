@@ -239,6 +239,10 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
       }
     }
     if (pole.flags & STOP_FLAG_BIN) put(bin(), 0.9, 0.5);
+    // --- 2.6 lane n --- (tactile paving along the kerb where the doors open; the stop's own lamp behind those waiting)
+    if (pole.flags & STOP_FLAG_TACTILE) put(tactilePaving(), 1.2, 0.3);
+    if (pole.flags & STOP_FLAG_LIT) put(stopLamp(), -2.7, 1.9);
+    // --- lane n: end ---
     // the departure display: a board where the map has one, at a shelter and at the trams' stops, a small one at a simple pole (stopboards.ts) – asleep until the camera comes near
     const DisplaySize display = displayAt(pole.flags, place.kind, served);
     if (!display.empty()) {

@@ -16,6 +16,7 @@
 #include "render/fleet.h"
 #include "render/props.h"
 #include "render/skidmarks.h"
+#include "render/stopmodels.h"  // (2.6 lane n)
 #include "render/weather.h"
 #include "sim/ground.h"
 #include "sim/hooks.h"
@@ -69,6 +70,7 @@ void Game::headlights(double dt, VehicleModel* model) {
   const BeamFrameResult r = beams->frame(f);
   // --- 2.2.3, issue #6 item 6: the street lights come on at night (their light on the road: not on "very low") ---
   props->setNight(beams->dark(), settings.quality != "verylow");
+  stopLampsNight(beams->dark());  // (2.6 lane n: … and the lamps of the stops that have one)
   // skid marks (issue #6 item 10): the wheels of the vehicle driven – not the tram's, on its rails
   // --- 2.6 lane c: … and of a replay, with the smoke, the dust and the spray (game_wheelfx.cpp) ---
   wheelEffects(dt, driving && drive && !tram);

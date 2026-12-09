@@ -241,6 +241,8 @@
   "v.solidLane.why": "Plnou čáru mezi dvěma pruhy téhož směru nelze přejet: zůstaňte ve svém pruhu, dokud čára opět nebude přerušovaná.",
   "v.busLane.title": "Jízda ve vyhrazeném pruhu pro autobusy",
   "v.busLane.why": "Pruh označený značkou 245 a nápisem „BUS“ je jen pro autobusy (a pro taxi nebo cyklisty, pokud to dodatková tabulka dovoluje). Ostatní vozidla ho smějí použít jen k odbočení vpravo tam, kde je jeho široká čára před křižovatkou přerušovaná.",
+  "v.zigzag.title": "Zastavení na klikaté čáře",
+  "v.zigzag.why": "Klikatá čára podél obrubníku (značka 299) vyznačuje, kde nikdo nesmí zastavit ani stát – na autobusové zastávce, před přechodem. Zastav před ní nebo za ní.",
   "version.original": "Verze před 2.0.0 jsou původní hra (TypeScript) a hrají se na jejím vlastním webu.",
   "net.pickFile": "Vybrat obrázek …",
   "devMap.part": "Stahuje se část mapy",

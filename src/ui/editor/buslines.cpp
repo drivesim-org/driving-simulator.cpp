@@ -85,13 +85,22 @@ bool BusLinesUi::tapped(double x, double, double z) {
   if (tool.empty()) return false;
   BusLineEditor* be = buses();
   if (!be) return false;
-  const int place = be->stopNear(x, z, std::max(25.0, host.reach ? host.reach() * 3 : 25));
+  int place = be->stopNear(x, z, std::max(25.0, host.reach ? host.reach() * 3 : 25));
+  // --- 2.6 lane n --- (no stop there: one is made with the line – then found where it was made)
+  bool made = false;
+  if (place < 0 && host.newStop && host.newStop(x, z)) {
+    be = buses();
+    place = be ? be->stopNear(x, z, 5) : -1;
+    made = place >= 0;
+  }
+  if (!be) return true;
+  // --- lane n: end ---
   if (place < 0) {
     message = t("ed.bus.noStop");
     again();
     return true;
   }
-  message.clear();
+  message = made ? t("ed.n26.bus.stopMade") : "";
   if (tool == "buscall") {
     if (!be->addCall(lineFor, place)) message = be->why == "way" ? t("ed.bus.noWay") : t("ed.tr.nothing");
     else {
@@ -253,17 +262,55 @@ void BusLinesUi::lineInspector(const dom::El& into, const Thing& thing) {
   const std::vector<patch::Headway>& h = r.headways[static_cast<size_t>(line)];
   into.append(el("p", "ed-park-head", t("ed.tr.timetable")));
   if (h.empty()) into.append(el("small", "ed-muted", t("ed.tr.mapTimes")));
-  headwayRows(into, h.empty() ? every : h[0], [this, line](const patch::Headway& n) {
-    BusLineEditor* e = buses();
-    message = e && e->setHeadway(line, n) ? "" : t("ed.tr.nothing");
+  // --- 2.6 lane n --- (a timetable per day type: every day alike, or Monday to Friday, Saturday, Sundays by themselves)
+  busChoices<int>(into, "ed-bus-day", t("ed.n26.bus.days"), {{-1, t("ed.n26.bus.all")}, {0, t("ed.n26.bus.week")}, {1, t("ed.n26.bus.sat")}, {2, t("ed.n26.bus.sun")}}, day, [this](const int& v) {
+    day = v;
     again();
   });
+  const bool differ = h.size() == 3 && (h[0].every != h[1].every || h[0].from != h[1].from || h[0].to != h[1].to || h[0].every != h[2].every || h[0].from != h[2].from || h[0].to != h[2].to);
+  if (day < 0 && differ) into.append(el("small", "ed-muted ed-bus-differ", t("ed.n26.bus.differ")));
+  const int shown = day >= 0 && h.size() == 3 ? day : 0;
+  headwayRows(into, h.empty() ? every : h[static_cast<size_t>(shown)], [this, line](const patch::Headway& n) {
+    BusLineEditor* e = buses();
+    message = e && e->setHeadway(line, n, day) ? "" : t("ed.tr.nothing");
+    again();
+  });
+  // --- lane n: end ---
   into.append(iconButton("ed-wide ed-danger ed-bus-delete", "delete", t("ed.tr.deleteLine"), "", [this, line] {
     message.clear();
     if (BusLineEditor* e = buses()) e->deleteLine(line);
     again();
   }));
 }
+
+// --- 2.6 lane n ---
+std::vector<double> busLineOutline(const World* w, const patch::BusResult& r, int line) {
+  std::vector<double> xz;
+  if (!w || !r.lines || line < 0 || static_cast<size_t>(line) >= r.lines->lines.size()) return xz;
+  const BusLineJson& l = r.lines->lines[static_cast<size_t>(line)];
+  // (the route itself: without the way round to where the line back begins)
+  const size_t count = l.end && *l.end >= 0 ? std::min(l.w.size(), static_cast<size_t>(*l.end)) : l.w.size();
+  int way = 0;
+  for (size_t i = 0; i < count; i++) {
+    way += l.w[i];
+    if (way < 0) continue;
+    const int id = way / 2;
+    if (static_cast<size_t>(id) >= w->edges.size()) continue;
+    const Edge* e = w->edges[id];
+    if (!e || e->pl.pts.size() < 6) continue;
+    const std::vector<double>& p = e->pl.pts;
+    const size_t n = p.size() / 3;
+    for (size_t k = 0; k < n; k++) {
+      // (way = road × 2 + 1: from its junction b to a)
+      const size_t at = (way % 2 == 0 ? k : n - 1 - k) * 3;
+      if (xz.size() >= 2 && std::hypot(xz[xz.size() - 2] - p[at], xz.back() - p[at + 2]) < 0.05) continue;
+      xz.push_back(p[at]);
+      xz.push_back(p[at + 2]);
+    }
+  }
+  return xz;
+}
+// --- lane n: end ---
 
 std::vector<ShellOutline> BusLinesUi::outlines() const {
   std::vector<ShellOutline> out;
@@ -288,6 +335,28 @@ std::vector<ShellOutline> BusLinesUi::outlines() const {
     const patch::BusResult& r = be->now();
     const int line = patch::findBusLine(r, ed->selected->ref);
     if (line >= 0) {
+      // --- 2.6 lane n --- (the line along the roads it drives – its ways, as the buses take them; its stops marked on
+      // it.  Where a road of it is not loaded the drawing jumps to the next that is; a line with no way over the
+      // roads – or none of whose roads is loaded – joins its stops, as before)
+      const World* w = ed->world().world;
+      const std::vector<double> way = busLineOutline(w, r, line);
+      if (way.size() >= 4) {
+        ShellOutline along;
+        along.closed = false;
+        along.active = true;
+        along.xz = way;
+        out.push_back(std::move(along));
+        for (const patch::LineCall& c : r.calls[static_cast<size_t>(line)]) {
+          ShellOutline stop;
+          stop.pin = true;
+          stop.active = true;
+          stop.closed = false;
+          stop.xz = {c.x, c.z};
+          out.push_back(std::move(stop));
+        }
+        return out;
+      }
+      // --- lane n: end ---
       ShellOutline o;
       o.closed = false;
       o.active = true;

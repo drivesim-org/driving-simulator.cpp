@@ -2688,6 +2688,8 @@
 "v.solidLane.why":"Uma linha contínua entre duas faixas do mesmo sentido não pode ser pisada: mantenha-se na sua faixa até a linha voltar a ser tracejada.",
 "v.busLane.title":"Circulou numa faixa BUS",
 "v.busLane.why":"Uma faixa marcada com o sinal 245 e «BUS» é só para autocarros (e para táxis ou ciclistas quando um painel o indica). Os outros veículos só a podem usar para virar à direita, onde a sua linha larga é descontínua antes do cruzamento.",
+"v.zigzag.title":"Paragem sobre uma linha em ziguezague",
+"v.zigzag.why":"Uma linha em ziguezague junto ao lancil (sinal 299) marca onde ninguém pode parar nem estacionar – numa paragem de autocarro, antes de uma passagem. Para antes ou depois dela.",
 "version.original":"As versões anteriores à 2.0.0 são o jogo original (TypeScript) e jogam-se no seu próprio site.",
 "net.pickFile":"Escolher imagem …",
 "devMap.part":"A descarregar uma peça do mapa",

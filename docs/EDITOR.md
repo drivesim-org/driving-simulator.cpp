@@ -357,7 +357,7 @@ optional `"id"` (unique in the patch, needed to be referred to), `"note"`, `"src
 | `del` | the thing is gone (and what hangs on it: a road's crossings, a stop's poles unless `keep`) | `{"op":"del","t":{sign}}` |
 | `hide` | editor state only ("delete for now"): not applied by games, kept so that a session can be resumed | `{"op":"hide","t":{building}}` |
 | `split`, `join` | cut an edge at a station into two (a new node), or make two edges at a plain joint one | `{"op":"split","t":{edge},"s":64.2,"id":"18"}` |
-| `weld`, `unweld` | make two nodes one junction / detach an arm into a node of its own | |
+| `weld`, `unweld` | make two nodes one junction / detach an arm into a node of its own (`unweld`: named, not applied by 2.x – reported as such, 5.11) | |
 | `area` | a polygon (or a list of tile cells) with a rule, applied to whatever lies in it – now and after a rebuild | `{"op":"area","id":"20","p":[[x,z],…],"rule":{"zone":30}}` |
 | `raster` | cells of a tile's height raster: the change of a rectangle of its grid in centimetres, `CODING_GRID`, base64 in `d` – in the container the section `hgt:<tile>:<n>` named by `in` (as built R5: 5.8; the cover is changed by `area` rules, S7) | `{"op":"raster","t":{"k":"tile","tile":"343_400"},"k":"hgt","v":{"i":12,"j":40,"w":9,"h":7,"d":"…"}}` |
 | `rule` | a world-wide or map-wide parameter (built in N7: 5.8 "World-wide rules") | `{"op":"rule","id":"4","k":"gen.verge","v":0.6,"in":{"urban":1}}` |
@@ -2044,8 +2044,14 @@ edits all at once). The road tool has four views of the same data:
   the autopilot and the rule monitor (the indicator rules of a roundabout) follow; each road coming in gets a post
   with 205 over 215 on its right, 4 m before the ring.  Refused (said under the row): fewer than three roads, a road
   too short for the ring or a bridge, two roads meeting the ring within 6 m of each other, a ring reaching into
-  another chunk.  Undo takes it all back.  Not built: a roundabout *taken away* (back to one junction) other than by
-  undo, a central island of its own (the ground shows inside the ring), splitter islands, more than one lane on the
+  another chunk.  Undo takes it all back.  Not built: ~~a roundabout *taken away* (back to one junction) other than by
+  undo~~ (2.6.0, lane n: **Take the roundabout away** in the sheet of any junction of a ring – the map's or a made
+  one: `Editor::removeRoundabout` welds the ring's junctions into one (`weld`; the ring's roads go with it), moves it
+  to the ring's middle (`set` x, z – the roads coming in end there; the applier's roles make it an ordinary junction)
+  and takes the posts with 215 round it away, one step; refused with a reason when the ring does not close in the
+  loaded part or reaches into another piece; `editor_roundabout26_test`), ~~a central island of its own (the ground shows
+  inside the ring)~~ (2.6.0, lane n: made with the ring – an area of grass half a metre inside its inner edge,
+  `area {cover: grass}` – and taken away with it), splitter islands, more than one lane on the
   ring.
 
   As built (2.4.0, lane e – `src/editor/tools/{along_edit,roadline,roadline_edit}.cpp`, `roadline.h`, additions to
@@ -2156,7 +2162,12 @@ edits all at once). The road tool has four views of the same data:
   - *Not built:* a bus lane on the left (beside the median) or one that runs over a stretch only (use "Applies to: a
     stretch" – the road is cut there); a lane count that changes along a road other than by cutting
     the road ("Applies to: a stretch" of the section strip cuts the road: two roads with their own
-    lanes, which meet at the cut as at any junction of two roads – 2+1 roads do it so, below); times on the sign (a bus lane from 7 to 9 only); taxis in the traffic (it has none).
+    lanes, which meet at the cut as at any junction of two roads – 2+1 roads do it so, below); ~~times on the sign (a bus lane from 7 to 9 only)~~
+    (2.6.0, lane n: the lane's sheet has **Bus lane holds** – always / Mon–Fri 7–9, 16–19 h / Mon–Sat 6–20 h, the
+    record's `bl` bits 32 `BL_PEAK` and 64 `BL_DAY` (`busLaneTimes`); the sign gets the panel 1042-33 with the times;
+    by the game's clock (`Traffic::clockMs`, `Traffic::busLaneNow`) the traffic keeps out of it and the rule monitor
+    reports `busLane` only while it holds – outside its times it is a lane for everybody; the navigation's routes keep
+    out of it at all times; `buslane_times26_test`); taxis in the traffic (it has none).
 
   As built (2.5.0, lane z – **2+1 roads**: `src/editor/tools/passing_edit.cpp`, the preset in `section.cpp`,
   `src/ui/editor/section.cpp`, `Traffic::passing` in `src/sim/traffic.cpp`, `RoadMesher::mergeArrow`; flag
@@ -2733,10 +2744,14 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     terrain of a loaded tile more than 10 cm above a road's carriageway or pavement (sampled every 2.5 m at five
     places across; not bridges, tunnels) – with the sure fix `sinkGround` (all the roads of a "fix all" in one step).
     A tile's fingerprint includes its heights.  On the real map: Altenritter Straße at (951, −651).
-  - *Not yet:* the far view (`far.bin`) keeps the map's terrain until a bake; buildings (baked meshes) do not follow
-    a change of the ground under them; roads' own baked meshes are not conformed when a road is kept on a slope that
-    a ramp crosses (they keep their surface, the terrain blends to them); a brush preview of the forms (a mountain is
-    made at the tap, undo takes it back); `observed-terrain.json` (N6).
+  - *Not yet:* ~~the far view (`far.bin`) keeps the map's terrain until a bake~~ (2.6.0, lane n: it follows – 5.11);
+    buildings (baked meshes) do not follow a change of the ground under them (2.6.0, lane n: a new change leaves the
+    ground under a house alone – houses keep their ground, 5.11; following needs tile format v3); roads' own baked meshes are not conformed when a road is kept on a slope that
+    a ramp crosses (they keep their surface, the terrain blends to them); ~~a brush preview of the forms (a mountain is
+    made at the tap, undo takes it back)~~ (2.6.0, lane n: a mountain tapped is shown in the ground first – its
+    change in the tiles, not a step, the ring of its foot dashed –; its size and height with −/+ in the tool's bar, a
+    tap elsewhere moves it, **Make it** makes it one step, Cancel takes it out again: `TerrainUi::previewAgain`;
+    `editor_terrain_test`, `game_terrain_test`); `observed-terrain.json` (N6).
 - **Rails, stops, lines.** Track tool = the line tool on `rail` (kind tram/light/train, overhead wire); "one track ↔
   two" duplicates the path at the track distance and joins the ends with switches (or removes one and closes the
   joints); switches where paths meet. **New stop**: place on a track or a road; choose what it has – shelter, bench,
@@ -2811,8 +2826,9 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     outlines over the picture.
   - *Not built (2.5.0):* (built in 2.5.0, lane z, below: points of a track moved, sleepers, a deleted track's
     ballast painted over) a shelter model from the library (the look is the furniture of `STOP_FLAG_*`), new bus lines over the
-    roads and bus lines' stops (`busline` – bus stops are served by the buses that pass), separate timetables per
-    day type in the sheet (one headway for all three), platforms drawn as areas.  (The bake of rails, stops and lines: 3.5 "As built (N6)".)
+    roads and bus lines' stops (`busline` – bus stops are served by the buses that pass), ~~separate timetables per
+    day type in the sheet (one headway for all three)~~ (2.6.0, lane n: a tram line's sheet has "Days" as a bus line's
+    has – `RailEditor::setHeadway(line, every, day)`; `editor_rail_tunnel_test`), platforms drawn as areas.  (The bake of rails, stops and lines: 3.5 "As built (N6)".)
     (Bus lines: built in 2.5.0 – below.)
   *As built (2.5.0, lane z – tracks: `editor/tools/rail.cpp` `movePoint`, `ballastCover`; `railpicture.cpp`; the
   track's sheet in `ui/editor/transit.cpp`; test `editor_rail_tunnel_test`):*
@@ -2856,8 +2872,13 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
     (each taken out – the line re-routed; not below two), **"Put a stop into the line"** (a tap at the stop: put
     where the whole way is shortest), its timetable (the map's, or every n minutes – a map line then gets its stops
     as calls), delete.  The selected line's stops are drawn joined over the picture.
-  - *Not built:* the line drawn along its roads (the outline joins its stops straight); a stop of a line by a road
-    where no bus stop is (the stop is made first); separate headways per day type; the bake of `busline` (fs_bake
+  - *Not built:* ~~the line drawn along its roads (the outline joins its stops straight)~~ (built in 2.6.0, lane n:
+    5.11); ~~a stop of a line by a road
+    where no bus stop is (the stop is made first)~~ (2.6.0, lane n: a stop of a new line – or one put into a line –
+    tapped where no bus stop is is made there with it: a bus stop named after the street, with what stops have
+    (`BusLinesUiHost::newStop` → `RailEditor::addStop`), a step of its own before the line's; `editor_lines26_test`); ~~separate headways per day type~~ (2.6.0, lane n: the line's
+    sheet has "Days" – every day / Monday to Friday / Saturday / Sundays and holidays –, the timetable rows show and
+    change that day type's entry of `tt`, `BusLineEditor::setHeadway(line, every, day)`; `editor_lines26_test`); the bake of `busline` (fs_bake
     still leaves it in the rest: it would need the map build's road numbers of the patched network).
 - **Parking.** Draw a field (polygon) → bays filled by size and angle, or draw single bays; kind **car / bus /
   disabled** (marking, pictogram, sign proposed), marked or not, share occupied. Along a road the cross-section's
@@ -2896,8 +2917,8 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   **drawn**: `editor_parking_drawn_test` (the instances of the meshes "parkedCars" and the corners of the overlay
   "pmark" on sloping ground), `game_parking_drawn_test` (real map: the same, and the picture's pixels with and
   without lines and cars, PNGs in the job's artifact).
-  Not built: a strip's painted bays (`pm` has no control – the audit's row, lane n); the share of cars of a strip
-  (`pq`) as a control; the player told off for parking in a disabled bay; a car of the area moved by itself; bays along a road
+  Not built: ~~a strip's painted bays (`pm` has no control – the audit's row, lane n); the share of cars of a strip
+  (`pq`) as a control~~ (built in 2.6.0, lane n: 5.11 – "Marked with lines", "Cars parked", "A tree every"); the player told off for parking in a disabled bay; a car of the area moved by itself; bays along a road
   as things (the cross-section's strip is that). **Placed cars**: `＋ Car` → model, colour, plate, place, yaw; "for good" – a `car` thing
   that every game draws there (collidable; optionally enterable where the game allows getting into parked cars).
 - **Petrol prices.** Select a station: per fuel "live (Tankerkönig)" / "typical" / a fixed price, or an offset
@@ -3501,8 +3522,58 @@ stay when 2.6.0 is released.
 - How the first list was made (2026-12-09): every panel file read, each control followed to the operation it writes
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
+*As built (2.6.0, lane n) – the rows of roads, stops and terrain closed.* What a road's record says stands along it
+is made from the record wherever the game makes a tile's lists or a road's picture – live, at the next start and in
+the bake (the bake draws the world with the same code: `BakeWorld::open` sets the same hooks):
+
+- **Things of the tiles' lists follow the road** (`editor/tools/streetthings.h`, asked by `PatchSet::applyLists`
+  through `PatchSet::streetThings`; the tiles along a road whose lamps or trees changed are listed anew –
+  `StreetWatch`, as lane s's `StripWatch`):
+  - *"Street lighting"* (an edge's `f&16`, an area's rule `lit`): the road's record of the map is kept
+    (`PatchSet::streetBase`); a street lit no more loses the map's lamps along it, a road lit now gets lamps where
+    the map's build would put them (`lampPlaces`, at the world rule's spacing where there is one) – also out of town:
+    whoever says "lit" means lamps. Not on bridges and in tunnels (a tunnel has its own lamps).
+  - *Trees in a verge* (`xl.vt`): a young tree every 10 m in the verge's middle (`gen::vergeTreesOf`,
+    tools/mapgen/roadside.ts); *trees in the median* (`md` bit 8, `gen::medianOf`); a *build-out's tree*; the trees of
+    the *tree bulbs* of a parking strip (`xl.pt`, `gen::treeBulbsOf`). The map's own trees that stood there for the
+    road as its files have it go (by where they stand: on a build-out's bed, in the strip, the verge, the median), the
+    generators' for the road as it is now come (`ed` −1: not changed one by one – change the road).
+- **Structures made anew stand on the road** (`RoadRegen`): the medians' hedges and the build-outs' shrubs and beacons
+  were made by the generators into structures nobody drew – they are the tile's `struct` overlay now, beside the
+  bridges', and the hedge's line is in the walls (`roadWalls`). The tile's own of them are masked
+  (`furnitureMasked`: on the beds of the build-outs the tiles show on a road made anew, up to 2.5 m above it; where
+  the hedge stands – the middle of the median ± 0.8 m – beside a carriageway that has or had one; nothing else on a
+  carriageway or in a median: a tram's rails are structures of the tile, too), and the tile's own wall of a hedge
+  goes out of the collisions (`hedgeMasked`, game.cpp; in the bake: out of `collSeg`, the new line in).
+- **A parking strip's sheet** has "Marked with lines" (`pm`: the bays' lines painted – request 1's "no parking lines"),
+  "Cars parked" (`pq`: as usual, or 0 … 100 % in steps of ten) and "A tree every" (`pt`: none, or every 10 … 80 m: a
+  kerbed bed with a tree in place of a bay – the bed is ground made anew, no car stands there).
+- **A stop's "Tactile paving" and "Lit"** are drawn (`render/stopmodels`: `tactilePaving`, `stopLamp`): white ribbed
+  slabs along the kerb, a post with a lamp behind those waiting – its glass grey by day, lit with a pool of light on
+  the ground from dusk (`stopLampsNight`, with the street lamps).
+- **Terrain.** The far view follows without a bake: the far points inside a tile whose heights patches change are
+  lifted by the change there (`game/farfollow.h`, `FarTerrain::setLift`; looked at twice a second, also while a patch
+  is being made) – as the bake works out far.bin.gz. **Houses keep their ground** (`RoadKeep::keepHouses`): a
+  building's walls are meshes of the tile that no change of heights moves, so a brush, a mountain, a ramp leave the
+  ground under a house and a metre round it alone and run out 6 m further – said in the panel. (Buildings *following*
+  the ground needs the triangles of a building known by its id: tile format v3, below.)
+- **Rules that only painted** (sub-lane of n; `src/sim`): `noBus` keeps the traffic's buses without a line off a road
+  (a line's buses keep their route); `noHgv` binds the lorries there are – the player's (the traffic has none); a bus
+  lane "also: taxis" is driven by the traffic's taxis (4 % of the town's cars: ivory, a roof sign) and by the player in
+  a taxi taken over, without a fault; cyclists ride a road's cycle lane or track; on a zigzag line no parked car
+  stands, and standing at that kerb for more than 6 s is the fault "Stopped on a zigzag line".
+- **A bus line's outline** runs along the roads it drives (`busLineOutline`: its ways' centre lines), its stops as
+  pins; a line with no way joins its stops as before.
+- **`unweld`** stays a verb the format names and this game does not apply: no control writes it, a patch that carries
+  it has the operation reported as unsupported ("this game cannot apply 'unweld' to 'node'") in the patch's report, and the bake
+  leaves it in the rest. (Detaching an arm into a junction of its own needs a new node's number minted by the
+  operation, as `split` has – not built in 2.6.0.)
+- Tests: `editor_street_things_test` (lamps, verge, median, build-out, strip; the strip's sheet through the DOM),
+  `stop_look26_test`, `terrain_far26_test`, `traffic_nouse26_test`, `taxi_buslane26_test`, `cyclists_lane26_test`,
+  `zigzag_rule26_test`.
+
 <!-- audit:begin -->
-535 rows, 17 open.
+542 rows, 0 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3511,13 +3582,13 @@ stay when 2.6.0 is released.
 | areas.cpp | ed-area-here (extra on any thing inside an area) | view | n/a | n/a | n/a | – |
 | areas.cpp | rule=zone (none/30/20/10/7/5) | area rule.zone (del old area + area anew) | editor.cpp:Editor::regen(area-&gt;roadsIn-&gt;regenNet) -&gt; apply.cpp:PatchSet::applyNet(1328-1390) e.z,e.mf,e.mb -&gt; world.cpp:532 e.zone -&gt; sim/rules.cpp:286 (speed/speedWalk) | apply.cpp:applyNet 1362-1365 | bake.cpp:809-815 (chunks; BAKE.md:77) | – |
 | areas.cpp | rule=urban (as map/yes/no) | area rule.urban | editor.cpp:Editor::regen(area-&gt;roadsIn-&gt;regenNet) -&gt; apply.cpp:PatchSet::applyNet(1328-1390) EF_URBAN -&gt; sim/rules.cpp:229,246; pedestrians.cpp:114; autodriver.cpp:237 | apply.cpp:applyNet 1373 | bake.cpp:809-815 (chunks) | – |
-| areas.cpp | rule=lit (as map/yes/no) | area rule.lit | editor.cpp:Editor::regen(area-&gt;roadsIn-&gt;regenNet) -&gt; apply.cpp:PatchSet::applyNet(1328-1390) EF_LIT -&gt; game_beams.cpp:54 (high-beam rule only) | apply.cpp:applyNet 1374 | bake.cpp:809-815 (chunks) | **lane n**: flag only; no street lamps come or go |
+| areas.cpp | rule=lit (as map/yes/no) | area rule.lit | editor.cpp:Editor::regen(area-&gt;roadsIn-&gt;regenNet) -&gt; apply.cpp:PatchSet::applyNet (EF_LIT; the road's record of the map kept in streetBase) -&gt; game_editor.cpp:editorStreetThings (StreetWatch: the tiles along it listed anew) -&gt; apply.cpp:PatchSet::applyLists -&gt; streetthings.cpp:streetThingsIntoTile (the lamps of a street lit no more go, a road lit now gets them: worldrules.cpp:lampPlaces) -&gt; render/props.cpp (drawn, glowing at night), game.cpp (collide); game_beams.cpp:54 (full beam) | apply.cpp:applyNet + applyLists (streetThings, set by game_editor.cpp:Game::editorOwnPatches) | bake.cpp:809-815 (chunks) + bake.cpp:BakeWorld::open (streetThings) &gt; bakedTile (the tile's objects); editor_street_things_test.cpp | – |
 | areas.cpp | rule=traffic (as set/none/less/more) | area rule.traffic | game_editor.cpp:Game::editorFrame (patch/arearules.cpp:areaDensity – the count round the player is the setting times the mean over the ring; sim/traffic.cpp:Traffic::spawn takes a place by Traffic::density, a car that drove into "none" goes out of sight) – editor_density26_test | same (game_editor.cpp:editorFrame runs in the drive; apply.cpp marks applied) | overlay by design: bake.cpp:47 byPlace, 819-822 (stays in the rest patch; BAKE.md:77) | – |
 | areas.cpp | rule=people (as set/none/less/more) | area rule.people | game_editor.cpp:Game::editorFrame (arearules.cpp:areaDensity over 140 m; sim/pedestrians.cpp:Crowd::spawn takes a place by Crowd::density) – editor_density26_test | same | overlay by design: bake.cpp:47,819-822 | – |
 | areas.cpp | rule=cover (as map/bare/paved/asphalt/meadow/grass) | area rule.cover | editor.cpp:Editor::regen 434-444 retile -&gt; apply.cpp:applyTile 886-935 (cov raster) -&gt; tiles_patch.cpp:retile 44-70 (terrain picture) | apply.cpp:applyTile 886-935 | bake.cpp:809-815 (tiles cov/cedge; BAKE.md:77-78) | – |
 | areas.cpp | rule=roadworks (usual/never/more) | area rule.roadworks | editor.cpp:Editor::regen(area-&gt;roadsIn-&gt;regenNet) -&gt; apply.cpp:PatchSet::applyNet(1328-1390) e.rw -&gt; world.cpp:540 e.works -&gt; sim/roadevents.cpp:111-112 | apply.cpp:applyNet 1379 | bake.cpp:809-815 (chunks) | – |
 | areas.cpp | rule=out (usual/never/more/often) | area rule.out | editor.cpp:Editor::regen 420-431 applySignal -&gt; apply.cpp:1382-1388 c.out -&gt; sim/signals.cpp:96 | apply.cpp:applyNet 1382-1388 | bake.cpp:809-815 (chunks, signals) | – |
-| areas.cpp | data-no=&lt;bit&gt; x7 (noPedestrian, closed, noMotor, noHgv, noBus, noBicycle, busOnly) | area rule.no (NoUse bits) | editor.cpp:Editor::regen(area-&gt;roadsIn-&gt;regenNet) -&gt; apply.cpp:PatchSet::applyNet(1328-1390) e.no \|= -&gt; lanes.cpp:789-791 (routes, traffic), sim/rules.cpp:302 (player fault, noUse from game_editor.cpp:1344-1349), pedestrians.cpp:90, cyclists.cpp:65 | apply.cpp:applyNet 1377 | bake.cpp:809-815 (chunks) | **lane n**: noHgv/noBus bind the player and his routes only – AI traffic honours only closed/noMotor/busOnly |
+| areas.cpp | data-no=&lt;bit&gt; x7 (noPedestrian, closed, noMotor, noHgv, noBus, noBicycle, busOnly) | area rule.no (NoUse bits) | editor.cpp:Editor::regen(area-&gt;roadsIn-&gt;regenNet) -&gt; apply.cpp:PatchSet::applyNet(1328-1390) e.no \|= -&gt; lanes.cpp:789-791 (routes, traffic), sim/rules.cpp:302 (player fault, noUse from game_editor.cpp:1344-1349), pedestrians.cpp:90, cyclists.cpp:65; noBus: traffic.cpp:Traffic::chooseNext / Traffic::spawn (buses without a line keep off; a line's buses keep their route); noHgv: the traffic has no lorries – it binds the lorries there are: the player's (traffic_nouse26_test.cpp) | apply.cpp:applyNet 1377 | bake.cpp:809-815 (chunks) | – |
 | areas.cpp | ed-area-trees (switch "no trees") | area rule.trees=0 | editor.cpp:regen retile -&gt; apply.cpp:applyLists 661-678 (trees erased) -&gt; tree renderer on tile | apply.cpp:applyLists 661-678 | bake.cpp:809-815, 575-579 (tiles' trees) | – |
 | areas.cpp | ed-area-reshape (+ toolbar: ed-area-corner-remove, finish, cancel; corner drag/tap) | area p (del old + area anew) | editor.cpp:Editor::regen 401-446 (old and new ring: roads, signals, tiles) | apply.cpp (as each rule) | bake.cpp:809-815 | – |
 | areas.cpp | ed-area-signs | add sign {x,z,y,yaw,h:2.2,s:[plates]} per road entering the zone | editor.cpp:regen listKind -&gt; retile -&gt; apply.cpp:applyLists -&gt; render/signs.cpp | apply.cpp:applyLists | bake.cpp listKind (tiles' lists; BAKE.md:76) | – |
@@ -3611,7 +3682,7 @@ stay when 2.6.0 is released.
 | shell.cpp | key=closed (edge) | set edge.no&1 | world/lanes.cpp:789 ; world/routeoverlay.cpp:203 ; sim/rules.cpp:302 | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | shell.cpp | key=no&2 (edge) | set edge.no&2 | world/lanes.cpp:789 (traffic) ; sim/rules.cpp:302 (player) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | shell.cpp | key=no&4 (edge) | set edge.no&4 | sim/rules.cpp:302 and world/lanes.cpp:819 via game_editor.cpp:1345 (player's vehicle only; sim/traffic.cpp has no lorries) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
-| shell.cpp | key=no&8 (edge) | set edge.no&8 | sim/rules.cpp:302 and world/lanes.cpp:819 via game_editor.cpp:1346 (player's bus) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | **lane n**: only the player's bus is kept off |
+| shell.cpp | key=no&8 (edge) | set edge.no&8 | sim/rules.cpp:302 and world/lanes.cpp:819 via game_editor.cpp:1346 (player's bus); traffic.cpp:Traffic::chooseNext / Traffic::spawn (the traffic's buses without a line; traffic_nouse26_test.cpp) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | shell.cpp | ed-step-revert (list Changes: Take back, per change) | session (the step leaves the changes in force, kept for Redo) | editor/revert.cpp:Editor::revertStep (sync + regen of the step's operations, as undo) – editor_changes26_test | session.cpp (the patch is the steps in force) | n/a | – |
 | shell.cpp | ed-world-runs (panel More) | nothing (while the editor is open) | game_editor.cpp:Game::stepEditWorld (signals, rail, traffic, crowd stepped round the editor's focus) – game_editor_leftovers26_test | n/a | n/a | – |
 | selbox.cpp | path.sel3d (the box of what is selected, in three dimensions over the picture) | view | n/a | n/a | n/a | – |
@@ -3619,7 +3690,7 @@ stay when 2.6.0 is released.
 | shell.cpp | key=no&32 (edge) | set edge.no&32 | sim/pedestrians.cpp:90 | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | shell.cpp | key=no&64 (edge) | set edge.no&64 | world/lanes.cpp:791 ; sim/rules.cpp:302 (game_editor.cpp:1348) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | shell.cpp | key=f&256 (edge) | set edge.f&256 | sim/rules.cpp:229 ; sim/roadevents.cpp:104 ; world/routeoverlay.cpp:208 ; roadregen (format.cpp:roadMemberShows) | apply.cpp:PatchSet::applyNet ; editor.cpp:Editor::roadsCame | bake.cpp:1026, 1109 | – |
-| shell.cpp | key=f&16 (edge) | set edge.f&16 | game/game_beams.cpp:54 ; game/beamplay.cpp:51 (full-beam rule only) | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | **lane n**: "Street lighting" changes the full-beam rule but no lamps come or go |
+| shell.cpp | key=f&16 (edge) | set edge.f&16 | apply.cpp:PatchSet::applyNetOps (streetBase) -&gt; game_editor.cpp:editorStreetThings -&gt; apply.cpp:PatchSet::applyLists -&gt; streetthings.cpp:streetThingsIntoTile (lamps come along the road / the map's own go) -&gt; render/props.cpp, game.cpp; game/game_beams.cpp:54 ; game/beamplay.cpp:51 (full-beam rule) | apply.cpp:PatchSet::applyNet + applyLists (streetThings) | bake.cpp:1026 + bake.cpp:BakeWorld::open (streetThings) &gt; bakedTile (objects); editor_street_things_test.cpp | – |
 | shell.cpp | key=f&4096 (edge) | set edge.f&4096 | worldgen/roadmesh.cpp:745 ; sim/rules.cpp:482 ; sim/traffic.cpp:438, 463 | apply.cpp:PatchSet::applyNet ; editor.cpp:Editor::roadsCame | bake.cpp:1026 + tiles (BAKE.md) | – |
 | shell.cpp | key=rw (edge) | set edge.rw (1\|0\|5\|1000) | world.cpp:540 ; sim/roadevents.cpp:111-112 | apply.cpp:PatchSet::applyNet | bake.cpp:1026 | – |
 | library.cpp | kind=sign / object:lamp / object:mirror / object:bollard / object:bench / object:bin / tree / parked (Add panel) | add sign {s,h,yaw} / object {k} / tree {h,kind} / parked {model,colour,yaw} + x,y,z | apply.cpp:applyLists -&gt; render/signs.cpp, props.cpp:315, 242, parked.cpp:124 ; collisions game.cpp:1014-1058 | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (560-590) | – |
@@ -3694,8 +3765,8 @@ stay when 2.6.0 is released.
 | section.cpp | ed-sec-addL / ed-sec-addR (open the add list) | view | the editor's screen | the editor's screen | n/a | – |
 | section.cpp | ed-sec-add-walk; ed-sec-width of walk (stepper + grip); ed-sec-walks (both sides) | set edge.sl / edge.sr | editor.cpp:Editor::regenNet&gt;world.cpp:World::addEdge (swL/swR); roadregen.cpp:RoadRegen::after&gt;roadmesh.cpp:RoadMesher::edge | attach.cpp:patchChunk&gt;apply.cpp:PatchSet::applyNetOps; picture editor.cpp:Editor::roadsCame&gt;RoadRegen::adopt | bake.cpp:notBaked(netKind)&gt;chunks + bakedTile (BAKE.md "Cross-sections") | – |
 | section.cpp | ed-sec-add-verge; width of verge (stepper + grip) | set edge.xl.v / xr.v (+sl/sr) | roadregen.cpp:RoadRegen::after&gt;roadmesh.cpp:RoadMesher::edge (lay.verge, :312) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
-| section.cpp | ed-sec-add-cycle; width of cycle lane | set edge.xl.c=1, xl.cw (+w) | roadmesh.cpp:RoadMesher::sideMarkings (:872-882); world.cpp:World::addEdge marginL/R (:523) keeps the lanes clear | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane n**: picture and lane offsets only – cyclists do not ride it |
-| section.cpp | ed-sec-add-track; width of cycle track | set edge.xl.c=2, xl.cw (+sl/sr) | roadmesh.cpp:RoadMesher::edge (lay.track, :313) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane n**: surface only – no cyclist uses it |
+| section.cpp | ed-sec-add-cycle; width of cycle lane | set edge.xl.c=1, xl.cw (+w) | roadmesh.cpp:RoadMesher::sideMarkings (:872-882); world.cpp:World::addEdge marginL/R (:523) keeps the lanes clear; cyclists.cpp:cycleWayOf / cycleStrip (the cyclists ride its middle; cyclists_lane26_test.cpp) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
+| section.cpp | ed-sec-add-track; width of cycle track | set edge.xl.c=2, xl.cw (+sl/sr) | roadmesh.cpp:RoadMesher::edge (lay.track, :313); cyclists.cpp:cycleWayOf / cycleStrip (the cyclists ride it – also along a road without a pavement; cyclists_lane26_test.cpp) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | ed-sec-add-park (band "Parking"); width of park (stepper + grip) | set edge.xl.p=1 (PARK_LANE), xl.pw (+w) | world.cpp:World::addEdge marginL/R via xsection.cpp:sideInner (:523) – carriageway wider, lanes keep clear; roadmesh.cpp:RoadMesher::edge (asphalt) ; its cars (2.6): editor/tools/parking.cpp:stripCarsIntoTile &lt;- apply.cpp:applyLists (PatchSet::stripCars), the tiles made anew by game_editor.cpp:editorStripCars | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame ; cars: apply.cpp:applyLists (PatchSet::stripCars), game_editor.cpp:editorStripCars when the roads arrive | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | park "where": lane / half on kerb / on kerb | set edge.xl.p = 1\|3\|4 | xsection.cpp:sideLayout/sideInner/sideOuter (:27-37,:72-88) &gt; world.cpp:523 margins; roadmesh.cpp:311 (paving where the strip lies beyond the kerb) ; its cars (2.6): editor/tools/parking.cpp:stripCarsIntoTile &lt;- apply.cpp:applyLists (PatchSet::stripCars), the tiles made anew by game_editor.cpp:editorStripCars | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame ; cars: apply.cpp:applyLists (PatchSet::stripCars), game_editor.cpp:editorStripCars when the roads arrive | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | park "how": parallel / diagonal / perpendicular | set edge.xl.po = 0\|1\|2 (pw erased) | xsection.cpp:parkDepth/parkWidth (:18-22) – the strip's depth only ; its cars (2.6): editor/tools/parking.cpp:stripCarsIntoTile &lt;- apply.cpp:applyLists (PatchSet::stripCars), the tiles made anew by game_editor.cpp:editorStripCars | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame ; cars: apply.cpp:applyLists (PatchSet::stripCars), game_editor.cpp:editorStripCars when the roads arrive | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
@@ -3707,14 +3778,15 @@ stay when 2.6.0 is released.
 | section.cpp | cycle lane marking: red | set edge.xl.cr | roadmesh.cpp:RoadMesher::sideMarkings (:875) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | cycle track surface: paving stones | set edge.xl.cs | roadmesh.cpp:RoadMesher::edge (:313) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | section.cpp | verge: paved | set edge.xl.vp | roadmesh.cpp:RoadMesher::edge (:312) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
-| section.cpp | verge: trees | set edge.xl.vt | open | open | open | **lane n**: no reader found: grepped vt in src/worldgen, src/world, src/render, roadregen.cpp – only worldjson.cpp:13 (serialiser) and xsection.cpp:68 (sideIsPlain); EDITOR.md:1166 "frontage and verge trees of roadside.ts" not made anew |
+| section.cpp | verge: trees | set edge.xl.vt | apply.cpp:PatchSet::applyNetOps (netBase) -&gt; game_editor.cpp:editorStreetThings -&gt; apply.cpp:PatchSet::applyLists -&gt; streetthings.cpp:streetThingsIntoTile &gt; roadside.cpp:vergeTreesOf (a young tree every 10 m; the map's own of a verge that has none any more go) -&gt; render/props.cpp (drawn), game.cpp (trunks collide) | apply.cpp:PatchSet::applyNet + applyLists (streetThings) | bake.cpp:BakeWorld::open (streetThings) &gt; bakedTile (the tile's trees); editor_street_things_test.cpp | – |
 | section.cpp | median holds: grass / paved | set edge.md (bits 1, 16) | roadregen.cpp:RoadRegen::after (:283-285) &gt; worldgen/median.cpp:medianOf (:63-64 ground material) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
-| section.cpp | median holds: hedge | set edge.md (bit 4) | open | open | open | **lane n**: worldgen/median.cpp:78-104 puts the hedge into Layer::struct_ and collSeg of the TileSet made_, but roadregen.cpp:RoadRegen::apply (:345-359) overlays only made_'s ground and mark – struct and walls are taken from bridges_ only; so no hedge is drawn and none collides |
-| section.cpp | median holds: trees | set edge.md (bit 8) | open | open | open | **lane n**: worldgen/median.cpp:109-123 writes into ts.trees, which RoadRegen never reads (roadregen.cpp:282 "their trees and cars are the tiles' lists'"; EDITOR.md:1168) |
+| section.cpp | median holds: hedge | set edge.md (bit 4) | roadregen.cpp:RoadRegen::after &gt; worldgen/median.cpp:medianOf (the hedge into the structures and walls made anew) &gt; RoadRegen::apply (overlay "struct", the tile's own masked: furnitureMasked / hedgeMasked; walls -&gt; game_editor.cpp roadWalls -&gt; the collider; the tile's own line out: game.cpp) | editor.cpp:Editor::roadsCame &gt; roadregen.cpp:RoadRegen::after (the same) | bake.cpp:bakedTile (the struct overlay as drawn; collSeg without the old line, with the new: RoadRegen::furnitureWallsOf); editor_street_things_test.cpp | – |
+| section.cpp | median holds: trees | set edge.md (bit 8) | game_editor.cpp:editorStreetThings -&gt; apply.cpp:PatchSet::applyLists -&gt; streetthings.cpp:streetThingsIntoTile &gt; worldgen/median.cpp:medianOf (trees every 12 m; the map's own in a median that has none any more go) -&gt; render/props.cpp, game.cpp | apply.cpp:PatchSet::applyNet + applyLists (streetThings) | bake.cpp:BakeWorld::open (streetThings) &gt; bakedTile (trees); editor_street_things_test.cpp | – |
 | section.cpp | lane: bus lane | set edge.bl (bit 1 / 2); add/set sign {s:[245…]} | world/lanes.cpp:257,281 lane-&gt;bus &gt; sim/traffic.cpp:207,226 (cars keep off), sim/rules.cpp:492 (player fault "busLane"); streetpaint.cpp:busLanePaint | apply.cpp:PatchSet::applyNetOps + applyLists; Editor::roadsCame | bake.cpp:notBaked(netKind, listKind)&gt;chunks + bakedTile | – |
-| section.cpp | bus lane also: taxis | set edge.bl (bit 4 BL_TAXI) | editor/tools/buslane.cpp:busLanePlates (:31) – the plate 1026-30 on the sign only | apply.cpp:PatchSet::applyLists (the sign) | bake.cpp:notBaked(netKind, listKind) | **lane n**: only the extra plate – no rule or traffic reads the bit |
+| section.cpp | bus lane also: taxis | set edge.bl (bit 4 BL_TAXI) | editor/tools/buslane.cpp:busLanePlates (:31) – the plate 1026-30; traffic.cpp:Traffic::taxiShare / nextFor / spawn (the traffic's taxis – ivory, a roof sign: render/actors.cpp:taxiSign – drive along such a lane); rules.cpp:RuleMonitor::trackLane (a taxi taken over – game_trips.cpp:takeOverCar – has no bus-lane fault there; taxi_buslane26_test.cpp) | apply.cpp:PatchSet::applyLists (the sign); world.cpp:World::addEdge (busLanes) | bake.cpp:notBaked(netKind, listKind) | – |
 | section.cpp | bus lane also: cyclists | set edge.bl (bit 8) | sim/cyclists.cpp:67; buslane.cpp:32 (plate 1022-10) | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind) | – |
 | section.cpp | bus lane: red | set edge.bl (bit 16) | worldgen/streetpaint.cpp:busLanePaint (:404) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
+| section.cpp | bus lane holds: always / Mon–Fri 7–9, 16–19 h / Mon–Sat 6–20 h | set edge.bl (bit 32 BL_PEAK / 64 BL_DAY); set sign {s:[245, …, 1042-33:&lt;times&gt;]} | world/types.h:busLaneTimes -&gt; sim/traffic.cpp:Traffic::busLaneNow (by the game's clock, game.cpp:clockMs: outside its times cars drive and come into being in it – chooseNext, spawn) ; sim/rules.cpp (no busLane fault outside its times); buslane.cpp:busLanePlates (the panel 1042-33) – editor_buslane26_test | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind)&gt;chunks | – |
 | section.cpp | ed-sec-arrow1/2/4 (a lane's arrows) | set edge.tf / tb | world.cpp:545-546 &gt; world/lanes.cpp:440 parseTurns (which lane goes where); roadmesh.cpp:RoadMesher::arrows | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;chunks + bakedTile | – |
 | section.cpp | ed-sec-centre0/1/2 (centre line none / dashed / solid) | set edge.f&64, f&32 | roadmesh.cpp:RoadMesher::markings (:671,:729); sim/pastblock.cpp:306 (solid), sim/rules.cpp:271 | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;chunks + bakedTile | – |
 | section.cpp | ed-sec-edgeline0/1/2 (edge line yes / no / as usual) | set edge.xl.el / xr.el | roadmesh.cpp:RoadMesher::markings (:781-782 edgeLineOn) | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
@@ -3731,7 +3803,8 @@ stay when 2.6.0 is released.
 | section.cpp | ed-sec-whole / ed-sec-stretch; ed-sec-from / ed-sec-to steppers | view (the next change then: split edge + set on the part) | the editor's screen | the editor's screen | n/a | – |
 | junction.cpp | ed-jn-move | set node.x, z | roadnet_edit.cpp:Editor::regenWide (netops.cpp:NetEdit::move) | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) (BAKE.md "moved junctions") | – |
 | junction.cpp | ed-jn-ctl-signs / -rbl / -lights | set node.arms[].r/group, node.t, node.sc; add signal {…}; add/set/del sign | world.cpp:World::completeNode (:584-631) &gt; world/lanes.cpp priorities; game signalChanged (editor.cpp:640) | apply.cpp:PatchSet::applyNetOps (netops.cpp:922 add signal) | bake.cpp:notBaked(netKind)&gt;chunks | – |
-| junction.cpp | ed-jn-ctl-roundabout | split/add/del edge, set node (a ring of roads) | roadnet_edit.cpp:Editor::regenWide | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) | – |
+| junction.cpp | ed-jn-ctl-roundabout | split/add/del edge, set node (a ring of roads); area {cover: grass} (its central island – 2.6 lane n, editor_roundabout26_test) | roadnet_edit.cpp:Editor::regenWide | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) | – |
+| junction.cpp | ed-jn-unroundabout (a roundabout taken away) | weld node (the ring's junctions into one; the ring's roads go), set node.x, z (to the ring's middle), del/set sign (215), del area (the island) | turns_edit.cpp:Editor::removeRoundabout -&gt; roadnet_edit.cpp:Editor::regenWide (netops.cpp:NetEdit::weld, NetEdit::move, rolesOf) – editor_roundabout26_test | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind)&gt;chunks | – |
 | junction.cpp | ed-jn-programme | view (selects the lights) | the editor's screen | the editor's screen | n/a | – |
 | junction.cpp | ed-jn-tab-roles/turns/lanes/corners/crossings | view | the editor's screen | the editor's screen | n/a | – |
 | junction.cpp | arm=&lt;i&gt; ed-jn-role&lt;r&gt; (priority / give way / stop / right before left) | set node.arms[].r (+ node.t); add/set/del sign | world.cpp:World::completeNode (arm role) &gt; world/lanes.cpp, sim/rules.cpp:536 (stopSign) | apply.cpp:PatchSet::applyNetOps + applyLists | bake.cpp:notBaked(netKind, listKind) | – |
@@ -3747,9 +3820,9 @@ stay when 2.6.0 is released.
 | junction.cpp | ed-road-junctionA / ed-road-junctionB | view | the editor's screen | the editor's screen | n/a | – |
 | junction.cpp | ed-along-add-zebra / -crossing; kind=zebra\|crossing move ±2 m, drag, delete | set edge.x | world.cpp:556; roadmesh.cpp:RoadMesher::crossingsOf | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | junction.cpp | ed-along-add-hump / -table / -cushion; move, drag, delete | set edge.cm | world.cpp:548 calm &gt; world.cpp:1038 calmLift (the surface driven on); roadmesh.cpp:239,634; streetpaint.cpp:tableTeeth | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
-| junction.cpp | ed-along-add-buildout; move, drag, delete | set edge.bo | world.cpp:564 narrowingsOf &gt; sim/narrowings.cpp (kerb segments, the beacon's disc :210); streetpaint.cpp:buildOuts ground (:313-315) | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane n**: the bed's kerb and ground are drawn and collide; its beacon, shrub and tree are not drawn (the beacon still collides) |
+| junction.cpp | ed-along-add-buildout; move, drag, delete | set edge.bo | world.cpp:564 narrowingsOf &gt; sim/narrowings.cpp (kerb segments, the beacon's disc :210); streetpaint.cpp:buildOuts (ground; shrub and beacon: the structures made anew – roadregen.cpp:RoadRegen::apply overlay "struct", the tile's own on the carriageway masked: furnitureMasked; the tree: streetthings.cpp:streetThingsIntoTile) | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind)&gt;bakedTile (ground, struct, trees as drawn); editor_street_things_test.cpp | – |
 | junction.cpp | ed-along-add-text; move, drag, delete; ed-along-words input, usual words, ed-along-turn | set edge.rt | world.cpp:567 roadTexts &gt; streetpaint.cpp:texts (:361) | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
-| junction.cpp | ed-along-add-zigzag; move, delete; ed-along-len stepper | set edge.zs | world.cpp:566 zigzagRuns &gt; streetpaint.cpp:zigzags (:341) | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind)&gt;bakedTile | **lane n**: paint only – no rule (no stopping) reads it |
+| junction.cpp | ed-along-add-zigzag; move, delete; ed-along-len stepper | set edge.zs | world.cpp:566 zigzagRuns &gt; streetpaint.cpp:zigzags (:341); rules.cpp:RuleMonitor::zigzagAt (standing at that kerb for more than 6 s: the fault "zigzag", violations.cpp); worldgen/parking.cpp:carsOf (no parked car on it; zigzag_rule26_test.cpp) | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | junction.cpp | ed-along-add-driveway; move, delete; ed-along-len stepper | set edge.xl.dw / xr.dw | world.cpp:1043 drivewayFactor (the kerb driven over); roadmesh.cpp:254-257,297 | apply.cpp:PatchSet::applyNetOps | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
 | roadnet.cpp | ed-road-line (begin), points tapped / dragged, ed-road-point-remove, ed-road-shiftL / ed-road-shiftR, ed-tool-cancel | view (the line in hand until "Finish") | the editor's screen | the editor's screen | n/a | – |
 | roadnet.cpp | ed-tool-finish (reshape) | geom edge | roadnet_edit.cpp:Editor::regenWide (netops.cpp:NetEdit::geom) | apply.cpp:PatchSet::applyNetOps&gt;netops.cpp:applyStructure | bake.cpp:notBaked(netKind) (BAKE.md "centre lines") | – |
@@ -3781,7 +3854,7 @@ stay when 2.6.0 is released.
 | pattern.cpp | key=mirror act=mirror / act=mirrorCopy | set &lt;thing&gt;.x, z, y, yaw (move) or add &lt;kind&gt; {…} (copy); buildings: their own change | editor.cpp:Editor::regen &gt; apply.cpp:PatchSet::applyLists | apply.cpp:PatchSet::applyLists | bake.cpp:notBaked(listKind)&gt;bakedTile | – |
 | pattern.cpp | act=facadeCopy | set building {facade members: shop, details …} | (buildings' slice: editor/tools/building.cpp remake) | (buildings' slice) | bake.cpp:notBaked "building" (:68) | – |
 | pattern.cpp | act=sectionCopy | set edge.lf,lb,w,lw,mg,md,bl,sl,sr,xl.*,xr.* (the selected road's section onto the others) | as section.cpp's rows | apply.cpp:PatchSet::applyNetOps; Editor::roadsCame | bake.cpp:notBaked(netKind)&gt;bakedTile | – |
-| (data) | xl.pm / xr.pm (marked bays), xl.pq (share of cars), xl.pt (tree bulbs) of a road's parking strip – no control | (written by no editor action; erased by editor/tools/section.cpp:242,281,475) | roadmesh.cpp:RoadMesher::sideMarkings (:885-918) would paint the bays if pm were set; pq, pt: worldgen/parking.cpp:83 (pt), pq no reader in src | apply.cpp:PatchSet::applyNetOps (setMembers generic) | bake.cpp:notBaked(netKind) | **lane n**: no control for a strip's marked bays (pm – worldgen/roadmesh.cpp paints them only then), its share of cars (pq) and tree bulbs (pt): a strip made in the editor has its cars (2.6, lane s: 60–80 % of the bays, worldgen/parking.cpp:carsOf) but no painted bays |
+| (data) | park: ed-choice "Marked with lines" (pm); ed-n26-park-share stepper (pq: share of cars, as usual / 0–100 %); ed-n26-park-trees stepper (pt: a tree bulb every n m) | set edge.xl.pm / xr.pm, xl.pq, xl.pt | tools/section.cpp:setBandOption &gt; roadmesh.cpp:RoadMesher::sideMarkings (:885-918, the bays' lines); worldgen/parking.cpp:carsOf (pq) via tools/parking.cpp:stripCarsIntoTile; roadside.cpp:treeBulbsOf (pt: the beds – roadregen.cpp:RoadRegen::after; the trees – streetthings.cpp:streetThingsIntoTile) | apply.cpp:PatchSet::applyNetOps (setMembers generic); Editor::roadsCame; applyLists (stripCars, streetThings) | bake.cpp:notBaked(netKind)&gt;bakedTile (mark, ground; cars and trees: bake.cpp:BakeWorld::open stripCars / streetThings); editor_street_things_test.cpp | – |
 | collision.cpp | kind=collider:box\|collider:cyl (Add grid) + tap | add collider {x,y,z,yaw,shape,w,l,h} | game/game.cpp:1069 shapePrims -&gt; sim/collision.cpp SceneryCollider::add; traffic+people game.cpp:1082 shapeBlocks -&gt; sim/roadevents.cpp:1086 (tile retiled by editor.cpp:373-377 regen) ; height: game.cpp:Game::onTile -&gt; editor/tools/collision.cpp:shapeTall -&gt; sim/collision.cpp:SceneryCollider (tallWalls, tallPosts: clearOf) | patch/apply.cpp:772-776 applyLists -&gt; game/game.cpp:1069 onTile | rest patch only: bake.cpp:63 notBaked "tile format has no record" | – |
 | collision.cpp | data-shape=box\|cyl (key=shape) | set collider.shape | tools/collision.cpp:152 shapePrims (cyl -&gt; disc, box -&gt; 4 walls) via game.cpp:1069 | patch/apply.cpp:785-799 -&gt; game.cpp:1069 | rest patch (bake.cpp:63) | – |
 | collision.cpp | key=w, key=l | set collider.w, collider.l | tools/collision.cpp:153,157 shapePrims; :173-174 shapeBlocks | patch/apply.cpp:785-799 -&gt; game.cpp:1069 | rest patch (bake.cpp:63) | – |
@@ -3864,7 +3937,8 @@ stay when 2.6.0 is released.
 | ground.cpp | ed-path-w, ed-path-surf (road inspector of a footway) | set edge.sl, sr, xl.wm, xr.wm, s | tools/roadregen.cpp (regen netQueue_, editor.cpp:379-382); worldgen/roadmesh.cpp:303 | patch/apply.cpp:1018 applyNet | bake.cpp:78 | – |
 | ground.cpp | ed-tool-finish, ed-tool-back, ed-tool-cancel | view | the editor's screen | the editor's screen | n/a | – |
 | terrain.cpp | ed-ter-brush, ed-ter-size, ed-ter-strength, ed-ter-pick, ed-ter-form, ed-ter-wide, ed-ter-peak (tool settings) | view | tools/terrain.cpp:97 brushDelta, :108 mountainAt, :161 outlineHillAt (when the tool is used) | the editor's screen | n/a | – |
-| terrain.cpp | ed-ter-shape (dab / stroke), ed-ter-mountain, ed-ter-outline, ed-ter-ramp | raster hgt (per tile) | tools/terrain.cpp:226 TerrainChange::change -&gt; render/terrainedit.cpp:38 reheightTile | patch/apply.cpp:954 applyHeights | bake.cpp:60 + :531 bakedTile | **lane n**: far view and baked buildings do not follow until a bake |
+| terrain.cpp | ed-ter-shape (dab / stroke), ed-ter-mountain, ed-ter-outline, ed-ter-ramp | raster hgt (per tile) | tools/terrain.cpp:226 TerrainChange::change -&gt; render/terrainedit.cpp:38 reheightTile; the far view: game_editor.cpp:editorFarFollow &gt; farfollow.cpp:farLiftOf &gt; render/far.cpp:FarTerrain::setLift (its points in the changed tiles, its chunks made anew); houses keep their ground (tools/terrain.cpp:RoadKeep::keepHouses – no change under a building, so none is buried or left in the air) | patch/apply.cpp:954 applyHeights; game_editor.cpp:editorFarFollow (the far view from the patches, where no tile is loaded) | bake.cpp:60 + :531 bakedTile; far.bin.gz: bake.cpp:FarWork (the same points); terrain_far26_test.cpp | – |
+| terrain.cpp | a mountain shown (the tool's bar: ed-n26-ter-wide / ed-n26-ter-peak −/+, a tap moves it, ed-n26-ter-make, cancel) | nothing until made; then raster hgt (per tile) | terrain.cpp:TerrainUi::previewAgain (TerrainChange in the tiles, not a step: drawn and walked on, the ring of its foot dashed – TerrainUi::outlines) – editor_terrain_test, game_terrain_test | as ed-ter-mountain once made | as ed-ter-mountain once made | – |
 | terrain.cpp | ed-ter-roads (keep \| follow) | set node.{x,y,z} + geom edge (when follow) | editor.cpp:292-331 regen (netWide_) | patch/apply.cpp:1030 applyNetOps | bake.cpp:78 | – |
 | terrain.cpp | ed-ter-sink | raster hgt | render/terrainedit.cpp:38 reheightTile | patch/apply.cpp:954 | bake.cpp:60 | – |
 | terrain.cpp | ed-ter-layon | set node.y + geom edge | editor.cpp:292-331 regen | patch/apply.cpp:1030 | bake.cpp:78 | – |
@@ -3886,7 +3960,7 @@ stay when 2.6.0 is released.
 | transit.cpp | ed-tr-track (New track: taps, undo corner, finish, cancel) | add rail {k,e,p}; split rail {s} where an end meets a track; set edge / add sign at level crossings | editor/tools/railpicture.cpp:RailPicture::set (rails, sleepers, bed); game_transit.cpp:Game::railsRead (trams) | game_railedit.cpp:railEditRails + railEditFrame (picture) | bake.cpp:1047 rails.json.gz; tracks drawn into the tiles' struct (bake.cpp:1054; docs/BAKE.md:101) | – |
 | transit.cpp | ed-tr-calls (new stop: tram/bus/both) | add stop {kind} + pole flags | render/transit.cpp:216 (StopKind), sim/stopboards.cpp:110; game_transit.cpp:149 | game_railedit.cpp:railEditStops (transit.cpp:Work::stopOp :674) | bake.cpp:1398 stops.json.gz (BakeWorld::stopsNow) | – |
 | transit.cpp | ed-tr-look (new stop: shelter, bench, bin, board) | add stop {poles[[x,z,flags]]} | render/transit.cpp:227-243 (shelter, bench, bin), sim/stopboards.cpp:108 (board) | game_railedit.cpp:railEditStops -&gt; game_transit.cpp:Game::stopsRead | bake.cpp:1398 stops.json.gz | – |
-| transit.cpp | ed-tr-look (new stop: tactile, lit) | add stop {poles flags 16, 32} | open | open | bake.cpp:1398 stops.json.gz (the flags only) | **lane n**: no reader found: grepped STOP_FLAG_TACTILE, STOP_FLAG_LIT in src – only world/types.h:237-238 and rail.cpp:160; render/transit.cpp:227-243 reads only shelter, bench, bin, board |
+| transit.cpp | ed-tr-look (new stop: tactile, lit) | add stop {poles flags 16, 32} | render/transit.cpp:TransitScene::buildPlace &gt; stopmodels.cpp:tactilePaving (white ribbed slabs along the kerb), stopLamp (a post with a lamp; lit from dusk: game_beams.cpp &gt; stopmodels.cpp:stopLampsNight) | the same (the stops' flags: patch/transit.cpp) | bake.cpp:1398 stops.json.gz (the flags; drawn by every game from them); stop_look26_test.cpp | – |
 | transit.cpp | ed-tr-stop (New stop: tap) | add stop {name,kind,x,z,poles} | render/transit.cpp:184-243 (furniture) via game_railedit.cpp:railEditFrame -&gt; Game::stopsRead | game_railedit.cpp:railEditStops (transit.cpp:657-677) | bake.cpp:1398 stops.json.gz | – |
 | transit.cpp | ed-tr-every / ed-tr-first / ed-tr-last (new line) | add line {tt[[from,to,every] x3]} | patch/transit.cpp:1267-1269 (timetable) -&gt; sim/timetable.cpp via game_railedit.cpp:railEditTimetable | same | bake.cpp:1400 timetable.json.gz | – |
 | transit.cpp | ed-tr-colour (new line) | add line {colour} | sim/timetable.cpp:237,286 -&gt; sim/stopboards.cpp:29,61 | game_railedit.cpp:railEditLines (transit.cpp:728) | bake.cpp:1399 lines.json.gz | – |
@@ -3902,12 +3976,13 @@ stay when 2.6.0 is released.
 | transit.cpp | rail: ed-tr-delete | del rail; level crossings taken away; area rule.cover over the map's ballast | transit.cpp:607; railpicture.cpp (the tile's rails hidden); lines routed anew | game_railedit.cpp:railEditRails | bake.cpp:1047, 1054 (taken out of the tiles) | – |
 | transit.cpp | stop: ed-tr-nameIn | set stop.name | patch/transit.cpp:694-696 (the tracks' stops and timetable names follow) -&gt; Game::stopsRead, departure boards | game_railedit.cpp:railEditStops | bake.cpp:1398 stops.json.gz | – |
 | transit.cpp | stop: ed-tr-look-shelter / -bench / -bin / -board | set stop.look (+poles where it has none) | render/transit.cpp:227-243; sim/stopboards.cpp:108 | game_railedit.cpp:railEditStops (transit.cpp:712) | bake.cpp:1398 stops.json.gz | – |
-| transit.cpp | stop: ed-tr-look-tactile / ed-tr-look-lit | set stop.look bits 16, 32 | open | open | bake.cpp:1398 stops.json.gz (the flags only) | **lane n**: no reader found: grepped STOP_FLAG_TACTILE, STOP_FLAG_LIT, `flags & 16/32` in src/render, game, sim, world, worldgen – only the definitions world/types.h:237-238 |
+| transit.cpp | stop: ed-tr-look-tactile / ed-tr-look-lit | set stop.look bits 16, 32 | render/transit.cpp:TransitScene::buildPlace &gt; stopmodels.cpp:tactilePaving, stopLamp (glass and pool of light from dusk: stopLampsNight) | the same (the stops' flags: patch/transit.cpp) | bake.cpp:1398 stops.json.gz (the flags; drawn by every game from them); stop_look26_test.cpp | – |
 | transit.cpp | stop: ed-tr-deleteStop | del stop | patch/transit.cpp:685 (lines no longer call) -&gt; Game::stopsRead, linesRead | game_railedit.cpp:railEditStops | bake.cpp:1398 stops.json.gz | – |
 | transit.cpp | line: ed-tr-refIn | set line.ref | patch/transit.cpp:726 -&gt; sim/timetable.cpp, boards | game_railedit.cpp:railEditLines | bake.cpp:1399 lines.json.gz | – |
 | transit.cpp | line: ed-tr-colour | set line.colour | sim/timetable.cpp:237 -&gt; sim/stopboards.cpp:29 | game_railedit.cpp:railEditLines (transit.cpp:728) | bake.cpp:1399 lines.json.gz | – |
 | transit.cpp | line: ed-tr-remove / ed-tr-withStop / ed-tr-removeOk / ed-tr-removeNo | set line.calls (+ del stop with "and the stop") | patch/transit.cpp:730 (routed anew) -&gt; Game::linesRead | game_railedit.cpp:railEditLines | bake.cpp:1399 lines.json.gz | – |
 | transit.cpp | line: ed-tr-addCall (then a stop tapped) | set line.calls | patch/transit.cpp:730 -&gt; Game::linesRead | game_railedit.cpp:railEditLines | bake.cpp:1399 lines.json.gz | – |
+| transit.cpp | line: ed-tr-day (every day / Monday to Friday / Saturday / Sundays and holidays), then ed-tr-every / -first / -last | set line.tt (that day type's entry; every day: all three) | rail.cpp:RailEditor::setHeadway(line, every, day) -&gt; patch/transit.cpp (pat.t[day] = headwayDepartures) -&gt; game_railedit.cpp:railEditTimetable -&gt; sim/timetable.cpp – editor_rail_tunnel_test (tramDays) | same | bake.cpp:1400 timetable.json.gz | – |
 | transit.cpp | line: ed-tr-every / ed-tr-first / ed-tr-last | set line.tt | patch/transit.cpp:731, 1267-1269 -&gt; game_railedit.cpp:railEditTimetable -&gt; sim/timetable.cpp | same | bake.cpp:1400 timetable.json.gz | – |
 | transit.cpp | line: ed-tr-deleteLine | del line | patch/transit.cpp:751 -&gt; Game::linesRead | game_railedit.cpp:railEditLines | bake.cpp:1399 lines.json.gz | – |
 | transit.cpp | edge: ed-tr-here | view | the editor's screen | the editor's screen | n/a | – |
@@ -3915,10 +3990,13 @@ stay when 2.6.0 is released.
 | buslines.cpp | ed-bus-every / ed-bus-first / ed-bus-last (new line) | add busline {tt} | patch/busedit.cpp:371-390 (bus timetable) via game_busedit.cpp:busEditFrame / busEditTimetable | game_busedit.cpp:busEditTimetable | by design: overlay by design, bake.cpp:73 | – |
 | buslines.cpp | ed-bus-back (new line: and back) | a second add busline, calls reversed | as the line | as the line | by design: overlay by design | – |
 | buslines.cpp | ed-bus-new (stops tapped, undo, ed-bus-finish, ed-bus-cancel) | add busline {ref,colour,calls,tt} | game_busedit.cpp:busEditFrame (the lines built anew; world/buslines.cpp) | game_busedit.cpp:busEditRead (patch/busedit.cpp) | by design: overlay by design, bake.cpp:73 | – |
+| buslines.cpp | ed-bus-new / ed-bus-addCall: a stop tapped where no bus stop is (made with the line) | add stop {name,kind: bus,poles} (a step of its own), then the line's add / set busline.calls | game_editor.cpp:BusLinesUiHost::newStop -&gt; rail.cpp:RailEditor::addStop -&gt; patch/transit.cpp (stops) -&gt; game_busedit.cpp:prepare (the buses' stops) – editor_lines26_test | game_railedit.cpp / game_busedit.cpp (read at start) | bake.cpp: stops as transit (BAKE.md); busline by design: overlay | – |
 | buslines.cpp | ed-bus-line (data-line: a line near here) | view | the editor's screen | the editor's screen | n/a | – |
+| buslines.cpp | busline selected: its outline (the line along the roads it drives, its stops as pins) | view | buslines.cpp:busLineOutline (the ways' centre lines) &gt; shell.cpp (drawn over the picture); editor_lines26_test.cpp | the editor's screen | n/a | – |
 | buslines.cpp | busline: ed-bus-refIn | set busline.ref | patch/busedit.cpp:92 -&gt; world/buslines.cpp, boards | game_busedit.cpp:busEditRead | by design: overlay by design | – |
 | buslines.cpp | busline: ed-bus-colour | set busline.colour | patch/busedit.cpp:94, 360; world/buslines.cpp:43; sim/stopboards.cpp:61 | game_busedit.cpp:busEditRead | by design: overlay by design | – |
 | buslines.cpp | busline: ed-bus-remove | set busline.calls | patch/busedit.cpp:95 (routed anew) -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | by design: overlay by design | – |
+| buslines.cpp | busline: ed-bus-day (every day / Monday to Friday / Saturday / Sundays and holidays), then ed-bus-every / -first / -last | set busline.tt (that day type's entry; every day: all three) | tools/busline.cpp:BusLineEditor::setHeadway &gt; patch/busedit.cpp:addBusHeadways (the pattern's departures of each day type) via game_busedit.cpp:busEditTimetable &gt; sim/timetable.cpp (the timed buses of the day); editor_lines26_test.cpp | game_busedit.cpp:busEditTimetable | by design: overlay by design, bake.cpp:73 | – |
 | buslines.cpp | busline: ed-bus-addCall (then a stop tapped) | set busline.calls | patch/busedit.cpp:95 -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | by design: overlay by design | – |
 | buslines.cpp | busline: ed-bus-every / ed-bus-first / ed-bus-last | set busline.tt | patch/busedit.cpp:96, 371-390; game_busedit.cpp:130 (timetables read again) | game_busedit.cpp:busEditTimetable | by design: overlay by design | – |
 | buslines.cpp | busline: ed-bus-delete | del busline | patch/busedit.cpp -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | by design: overlay by design | – |
@@ -3967,7 +4045,7 @@ stay when 2.6.0 is released.
 | programme.cpp | ed-sig-night / ed-sig-from / ed-sig-to | set signal.nf / signal.nt | sim/signals.cpp:90-92 | apply.cpp:applyNetOps | bake.cpp:50 netKind | – |
 | programme.cpp | ed-sig-restore | set signal {phases,off,ped,out,nf,nt,ga,groups} back to the map's file | sim/signals.cpp | apply.cpp:applyNetOps | bake.cpp:50 netKind | – |
 | (data) | sign.b (plates on the back) | set sign.b | render/signs.cpp:625-633 | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (562-567) | – |
-| (data) | op unweld (no control writes it) | unweld node | open | open | by design: bake.cpp:58 leaves it in the rest patch | **lane n**: the format names the verb, no editor action writes it and the applier marks it unsupported (apply.cpp: "this game cannot apply") |
+| (data) | op unweld (no control writes it) | unweld node | by design: not applied – no control writes it; apply.cpp:PatchSet::index marks the operation unsupported with its reason (the report of the patch: patches.cpp) | by design: the same report | by design: bake.cpp:58 leaves it in the rest patch | – |
 | (data) | object.p (a free word of the map's own things: a bus stop's name) – no control | nothing (no editor action writes it; a copy carries it along) | by design: of the map's build only – tilefmt.h TileObject::p; the stops of the editor have their names in their own records (patch/transit.cpp) | by design: as live | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
 | position.cpp | key=pos:h (typed, − / +; frames ground \| map \| wall \| previous) | set object.dy (wall: object.on.v + x, z, dy) | render/props.cpp:PropRenderer::add (model block: objectY, Euler YXZ, objectScale) ; patch/assets.cpp:modelShape via patch/object3d.cpp:objectBox (game.cpp:1071-1078) ; editor/pick.cpp (rayBox) | apply.cpp:PatchSet::applyLists (recordFrom) ; same readers | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
 | position.cpp | key=pos:yaw / pos:pitch / pos:roll (typed, − / + by 1° \| 15° \| 90°) | set object.yaw / pitch / roll | render/props.cpp:PropRenderer::add (model block: objectY, Euler YXZ, objectScale) ; patch/assets.cpp:modelShape via patch/object3d.cpp:objectBox (game.cpp:1071-1078) ; editor/pick.cpp (rayBox) | apply.cpp:PatchSet::applyLists (recordFrom) ; same readers | bake.cpp:bakedTile (the objects of the tile as the game has them) | – |
@@ -4230,11 +4308,47 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **G3 Segmenter / combiner** ✔ as built (2.5.0) – 5.8 "Maps' segmenter / combiner" as built (G3, 2.5.0), docs/MAPCUT.md | the overlap page, plans, `maptool segment/combine` | L | T1 | 3.0.0 → 2.5.0 |
 | **G4 Server workflow** ✔ (as built (2.5.0): 3.7 "As built (G4)") | review queue in the game's admin panel (look on the map, report, download, accept/reject with a note, part of the map, delete, merge the chosen into one file), the player's game reading the state and the note, the applied list naming the account, credits in "About"; `net/patchreview`, `ui/patchqueue`, tests `net_patches_test` (CI "Real server (patches)"), `game_review_test` (CI "Real map") | M | S5 | 2.5.0 |
 | **G5 Editor on SDL / Android** ✔ (5.9 "As built (G5, 2.5.0)") | the native painter for the kit's subset (2.4's page painter), file dialogs, share, the view's gestures; the apps' CI runs through the editor. Test: `game_editor_native_test` | L | the SDL track | 3.0.0 → 2.5.0 |
-| **G6 Tile format v3** | owner runs and building ids from the map build; exact masks and building refs | M | original repo | with the next full map build |
+| **G6 Tile format v3** | owner runs and building ids from the map build; exact masks and building refs | M | original repo | with the next full map build – not landed in 2.6.0: the plan is below ("G6 – tile format v3") |
 
 **2.2.0** = F1–F3 + S1–S7: a complete loop (tap → edit → file/server → admin lists it → everybody has it) over
 everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** = buildings and assets.
 **2.5.0** = building networks, transit, the full bake. **3.0.0** = the game builder.
+
+#### G6 – tile format v3: not landed in 2.6.0; the plan (lane n, 2026-12-09)
+
+Looked at for 2.6.0 and left: a format change proven only on the few tiles a bake writes, with no map build to make
+the other half (the tiles of the map itself), would be a half-landed format – and on this machine nothing of it could
+be compiled or run outside CI. What is needed, in the order it can be built and proven:
+
+1. **The record.** A tile of v3 has, beside what v2 has (the header's `v` is 3; a v2 reader ignores sections it does
+   not know, so a v3 tile opens in 2.5): per mesh layer `ground`, `mark`, `struct` a section `<layer>_own` – runs
+   `(owner, triangles)` over the layer's triangles in the order of its index, `owner` = 0 (nobody: terrain skirts,
+   what the build cannot say), `1 + 2·edge` (a road), `2 + 2·node` (a junction), numbers of the map's net;
+   `bldg_own` – runs `(building id, triangles)` over `bldg` (and `fdet_own` over the details), the id the pipeline's
+   (`observed-buildings.json`'s key: the OSM way or relation); `collId` – the building id of every ring of
+   `collPts` / `collCnt`. Runs, not a number per triangle: a tile has ~10⁵ triangles and ~10³ owners.
+2. **The generators say who owns a triangle** (`worldgen/meshacc`): `MeshAcc::tri` appends the owner that is current
+   (`gen::OwnerScope owner(ts, 1 + 2·e.id)` round `mesher.edge`, `markings`, `crossingsOf`, `streetDetailOf`,
+   `medianOf`, `treeBulbsOf`; `2 + 2·n.id` round `junction`, `streetDetailAt`) – the same change in
+   `tools/mapgen/meshacc.ts` of the original (`TileData.own`), which is the pipeline's half: a branch of
+   `driving-simulator.ts`, merged with the next full map build.
+3. **The reader** (`world/tilefmt`): `UnpackedTile::owners(layer)` → the runs (empty for v2); `tileKey`-independent,
+   tested by `tile_v3_test` (a made-up tile written with runs and read again; a v2 tile reads as before).
+4. **Exact masks** (`TileManager::mask`, `RoadRegen::apply`, `tools/baked.cpp`): where a layer has runs, the triangles
+   whose owner is a road or junction marked go – by their number, not by their middle – and only triangles of owner 0
+   are still asked by footprint (`masked(x, z)`); a building's ref is its id (`{"k":"building","id":…}`), found by
+   `bldg_own`, where a tile has it – else the footprint match of 4.8. `mask_exact_test`: two roads side by side, one
+   made anew – no triangle of the other goes, none of its own stays.
+5. **fs_bake writes v3** for the tiles it writes: the triangles of what was made anew have their owner from the
+   generators (2), the tile's own keep theirs (a v3 tile) or get 0 (a v2 tile: the bake cannot know); buildings made
+   anew get ids above the pipeline's (`1e12 + n`, as roads made by patches are numbered after the map's). So an
+   edited region is exact where it was edited before. `bake_v3_realmap_test`: a street widened, baked, the part
+   opened, the street narrowed again – every triangle of the first bake's road is masked, a CI picture shows no sliver.
+6. **Buildings follow the ground** (5.11's left-over) and frontage per road (R1's `islands` and frontage) become
+   possible with 1–5: a building's triangles are known by its id, a hedge's by its road.
+
+Proof on this machine is possible for 2, 3, 5 and for 4 on baked tiles; 1's other half and "every tile of the map
+has runs" need a map build (docs/STATUS.md: not possible here).
 
 ### 7.4 Risks
 

@@ -71,6 +71,14 @@ class TerrainUi {
 
   /** a stroke is being made (its change so far is in the tiles) */
   bool stroking() const { return stroke_ != nullptr; }
+  // --- 2.6 lane n: a mountain's preview ---
+  /** A mountain tapped is shown in the ground first (its change in the tiles, not yet a step): where it stands (x, z;
+   *  empty: none yet).  Its size and height are changed in the tool's bar, another tap moves it, "Make it" (finish)
+   *  makes it a step, Cancel takes it out of the ground. */
+  std::vector<double> previewAt;
+  /** the preview made anew where it is, with the size, height and form now */
+  void previewAgain();
+  // --- lane n: end ---
 
  private:
   const TerrainUiHost host;

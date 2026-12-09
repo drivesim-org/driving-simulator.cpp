@@ -82,4 +82,9 @@ double parkMix01(std::initializer_list<double> v);
  */
 std::vector<ParkedCar> carsOf(const World& world, const Edge& e, const SideParking& p);
 
+// --- 2.6 lane n ---
+/** Does a zigzag line (Zeichen 299; Edge::zigzag, zigzagRuns) run along the stretch s0 … s1 of this side of the road?  No car of `carsOf` stands there. */
+bool bayOnZigzag(const Edge& e, int side, double s0, double s1);
+// --- lane n: end ---
+
 }  // namespace fs::gen

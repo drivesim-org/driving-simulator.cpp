@@ -6,6 +6,9 @@
  */
 #include <algorithm>
 #include <cmath>
+#include <set>
+#include <string>
+#include <vector>
 
 #include "core/geom.h"
 #include "core/js.h"
@@ -446,6 +449,21 @@ bool Editor::makeRoundabout(std::string* why) {
     o.v = std::move(v);
     s.ops.push_back(std::move(o));
   }
+  // --- 2.6 lane n --- (its central island: grass inside the ring, half a metre off the ring's inner edge)
+  {
+    patch::Op o;
+    o.op = "area";
+    o.id = session.newThingId();
+    const double inner = r - 2.25 - 0.5;
+    for (int k = 0; k < 24; k++) {
+      const double a = k * 2 * PI / 24;
+      o.p.push_back(cm(n->x + inner * std::cos(a)));
+      o.p.push_back(cm(n->z + inner * std::sin(a)));
+    }
+    o.rule = one("cover", Json(std::string("grass")));
+    s.ops.push_back(std::move(o));
+  }
+  // --- lane n: end ---
   // who comes in: give way (the applier's roles) – the signs say so, 205 over 215, on the right a few metres out
   for (const Cut& c : cuts) {
     const Arm& a = *c.arm;
@@ -491,6 +509,143 @@ bool Editor::makeRoundabout(std::string* why) {
     if (ref.n >= 0 && w.nodes[ref.n]) selected = junctionThing(*w.nodes[ref.n], host_.patches.get());
   }
   pendingSelect_ = selected ? patch::Ref() : first;
+  return true;
+}
+
+}  // namespace fs::ed
+
+// --- 2.6 lane n: a roundabout taken away ---------------------------------------------------------------------------
+
+namespace fs::ed {
+
+bool Editor::removeRoundabout(std::string* why) {
+  const auto no = [&](const char* w) {
+    if (why) *why = w;
+    return false;
+  };
+  const Node* n = selectedJunction(selected, host_.map.get());
+  if (!n) return false;
+  // the ring: the junctions and roads reached over roads of a roundabout
+  std::vector<const Node*> ring;
+  std::set<const Edge*> roads;
+  std::vector<const Node*> todo{n};
+  std::set<const Node*> seen{n};
+  while (!todo.empty()) {
+    const Node* at = todo.back();
+    todo.pop_back();
+    int on = 0;
+    for (const Arm* a : at->arms) {
+      if (!a->edge || !(a->edge->flags & EF_ROUNDABOUT)) continue;
+      on++;
+      roads.insert(a->edge);
+      for (const Node* far : {a->edge->a, a->edge->b})
+        if (far && seen.insert(far).second) todo.push_back(far);
+    }
+    if (on == 0) return no("none");
+    // (a ring closes: each of its junctions has two of its roads – one in, one on; a stub is the loaded part's edge)
+    if (on != 2 || at->stub) return no("open");
+    ring.push_back(at);
+  }
+  if (ring.size() < 2 || roads.size() < 2) return no("none");
+  // its middle: the centre of its line
+  double sx = 0, sz = 0, sl = 0, reach = 0;
+  for (const Edge* e : roads) {
+    PolySample p;
+    for (double d = 0.5; d < e->len; d += 1) {
+      samplePolyline(e->pl, d, p);
+      sx += p.x;
+      sz += p.z;
+      sl += 1;
+    }
+  }
+  if (sl < 3) return no("none");
+  const double cx = cm(sx / sl), cz = cm(sz / sl);
+  const std::string chunk = patch::netChunkOf(cx, cz);
+  for (const Node* r : ring) {
+    if (patch::netChunkOf(r->x, r->z) != chunk) return no("chunk");
+    reach = std::max(reach, std::hypot(r->x - cx, r->z - cz));
+  }
+  // the junction that stays: the selected one, if it is on the ring (it is), else the first
+  const Node* keep = n;
+  const patch::Ref into = junctionRef(*keep);
+  Step s;
+  s.label = "ed.n26.step.unroundabout";
+  s.what = selected->label;
+  for (const Node* r : ring) {
+    if (r == keep) continue;
+    patch::Op o;
+    o.op = "weld";
+    o.t = junctionRef(*r);
+    o.v = one("into", patch::refToJson(into));
+    s.ops.push_back(std::move(o));
+  }
+  {
+    patch::Op o;
+    o.op = "set";
+    o.t = into;
+    o.v = Json::makeObject();
+    o.v.set("x", Json(cx));
+    o.v.set("z", Json(cz));
+    o.was = Json::makeObject();
+    o.was.set("x", Json(cm(keep->x)));
+    o.was.set("z", Json(cm(keep->z)));
+    s.ops.push_back(std::move(o));
+  }
+  // the posts that tell of the roundabout (215, and the 205 over it) round the ring go; other plates on them stay
+  const PickWorld w = world();
+  if (w.tiles)
+    for (auto& entry : w.tiles->tiles) {
+      const LoadedTile& tile = *entry.second;
+      for (size_t k = 0; k < tile.header.signs.size(); k++) {
+        const SignPost& p = tile.header.signs[k];
+        if (std::hypot(p.x - cx, p.z - cz) > reach + 15) continue;
+        bool round = false;
+        for (const std::string& plate : p.s) round = round || plate.substr(0, plate.find(':')) == "215";
+        if (!round) continue;
+        const Thing post = signThing(tile, k, w.patches);
+        if (!post.editable()) continue;
+        Json rest = Json::makeArray();
+        for (const std::string& plate : p.s) {
+          const std::string base = plate.substr(0, plate.find(':'));
+          if (base != "215" && base != "205") rest.push(Json(plate));
+        }
+        patch::Op o;
+        o.t = post.ref;
+        if (rest.array.empty()) {
+          o.op = "del";
+        } else {
+          o.op = "set";
+          o.v = one("s", std::move(rest));
+          o.was = one("s", post.record.at("s"));
+        }
+        s.ops.push_back(std::move(o));
+      }
+    }
+  // the central island (an area of grass – makeRoundabout's) inside the ring goes too
+  for (const patch::AreaRule& a : areas()) {
+    if (!a.rule.isObject() || a.rule.object.size() != 1 || !a.rule.at("cover").isString() || a.rule.at("cover").str != "grass") continue;
+    bool inside = a.ring.size() >= 6;
+    for (size_t i = 0; i + 1 < a.ring.size() && inside; i += 2) inside = std::hypot(a.ring[i] - cx, a.ring[i + 1] - cz) < reach;
+    if (!inside) continue;
+    patch::Op o;
+    o.op = "del";
+    o.t.k = "area";
+    o.t.p = a.p;
+    s.ops.push_back(std::move(o));
+  }
+  patch::Ref after = into;
+  after.at = {cx, cz};
+  others.clear();
+  pendingSelect_ = after;
+  if (!apply(std::move(s), after)) {
+    pendingSelect_ = patch::Ref();
+    return false;
+  }
+  if (!selected && host_.patches && !after.p.empty()) {
+    after.n = host_.patches->madeNet("node", after.p);
+    if (after.n >= 0 && host_.map->world.nodes[after.n]) selected = junctionThing(*host_.map->world.nodes[after.n], host_.patches.get());
+  }
+  pendingSelect_ = selected ? patch::Ref() : after;
   return true;
 }
 

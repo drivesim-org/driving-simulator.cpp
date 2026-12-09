@@ -36,6 +36,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -105,6 +106,15 @@ inline constexpr double CYCLE_WIDTH = 0.64;
  * at the back –, or on the verge.
  */
 double cycleStrip(const Lane& lane);
+
+// --- 2.6 lane n ---
+/**
+ * The cycle lane (on the carriageway) or cycle track (beyond the kerb) on the right of who rides along `dir` (+1: a→b)
+ * of a road – the side's cross-section (world/xsection.h: `c`, `cw`): from … to, metres from the road's centreline;
+ * none: no value.  Cyclists ride along its middle (`cycleStrip`), and turn up there whether there is a pavement or not.
+ */
+std::optional<std::array<double, 2>> cycleWayOf(const Edge& e, int dir);
+// --- lane n: end ---
 
 /** May cyclists turn up beside this lane?  The rightmost lane of a street in town with a pavement – not of a fast road. */
 bool rideable(const Lane& lane);

@@ -34,6 +34,7 @@
 #include "sim/pastblock.h"
 #include "sim/playerstate.h"
 #include "sim/signals.h"
+#include "sim/signtime.h"  // (2.6 lane n)
 #include "sim/smoothpose.h"
 #include "world/lanes.h"
 #include "world/types.h"
@@ -123,6 +124,10 @@ struct TrafficCar {
     bool retired = false;
   };
   std::optional<Bus> bus = std::nullopt;
+  // --- 2.6 lane n ---
+  /** a taxi (in its ivory paint, the sign on its roof): it may drive along a bus lane whose plate lets taxis on (BL_TAXI) */
+  bool taxi = false;
+  // --- lane n: end ---
   /**
    * The lane of the same road it is moving over to (a bus whose line turns
    * where its own lane does not lead) – and, once it has, how far it is
@@ -202,6 +207,10 @@ struct SelfDriving {
 
 /** the style of a traffic car that is a city bus (12 m, it calls at the stops) */
 inline constexpr int BUS_STYLE = 3;
+// --- 2.6 lane n ---
+/** the paint of the taxis of the traffic (Hellelfenbein, RAL 1015) */
+inline constexpr int TAXI_COLOR = 0xe6d2b5;
+// --- lane n: end ---
 
 /**
  * A bus stop along a lane: where the front of a bus stands to serve it
@@ -264,6 +273,12 @@ class Traffic {
   std::function<std::vector<BusStopOnLane>(const Lane& lane)> busStops = nullptr;
   /** the share of the traffic that are buses (where there are stops, or where a line runs) */
   double busShare = 0.08;
+  // --- 2.6 lane n ---
+  /** how many of the cars that come into being in town are taxis (by the car's number: no draw of the dice) */
+  double taxiShare = 0.04;
+  /** Is the car with this number a taxi, where it comes into being in town? */
+  bool taxiNumber(int64_t id) const;
+  // --- lane n: end ---
   /** the timetables of the buses (src/game/timedtransit – null: none): the buses of their lines come where and when their trips are */
   BusSchedule* busSchedule = nullptr;
   int targetCount = 24;
@@ -277,6 +292,12 @@ class Traffic {
   std::function<double(double x, double z)> density = nullptr;
   double densityMax = 1;
   // --- 2.6 lane x: end ---
+  // --- 2.6 lane n: a bus lane at times only (BL_PEAK, BL_DAY – world/types.h busLaneTimes) ---
+  /** the game's clock, ms since 1970 (null: a bus lane with times holds at all times) */
+  std::function<double()> clockMs = nullptr;
+  /** Does the bus lane of road `e` hold now (by `clockMs`)?  Outside its times it is a lane for everybody. */
+  bool busLaneNow(const Edge& e);
+  // --- lane n: end ---
   std::vector<TrafficEvent> events;
   /** emergency vehicles on their calls, and how the others make way for them (src/sim/emergency – null: none come) */
   Emergencies* emergency = nullptr;
@@ -447,6 +468,9 @@ class Traffic {
   const std::vector<Lane*>* lanesAt(double x, double z) const;
 
  private:
+  // (2.6 lane n: busLaneNow's moment, made anew once a second of the clock)
+  double busClockAt_ = -1e18;
+  SignTime busClock_{};
   /** cars currently on each lane / connector, unsorted */
   std::unordered_map<int, std::vector<TrafficCar*>> onLane;
   std::unordered_map<int, std::vector<TrafficCar*>> onConn;
@@ -479,7 +503,7 @@ class Traffic {
   // --- bookkeeping -------------------------------------------------------------
   void attach(TrafficCar* car);
   void detach(TrafficCar* car);
-  Connector* chooseNext(const Lane& lane, bool bus = false);
+  Connector* chooseNext(const Lane& lane, bool bus = false, bool taxi = false);
   /** 2.4 (lane u): the bus lane beside a lane of the same road and direction (null: none) */
   Lane* busLaneBeside(const Lane& lane) const;
   static int64_t cellKey(double x, double z);

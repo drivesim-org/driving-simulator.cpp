@@ -121,7 +121,9 @@ class RailEditor {
   bool addCall(int line, int place);
   /** The line calls at these, in order (re-routed). */
   bool setCalls(int line, const std::vector<patch::LineCall>& calls);
-  bool setHeadway(int line, const patch::Headway& every);
+  // (2.6 lane n: `day` – 0 Monday to Friday, 1 Saturday, 2 Sundays and holidays: that day type's timetable alone, the
+  //  others as they are; −1: all three alike.  A line that had the map's times gets all three in any case.)
+  bool setHeadway(int line, const patch::Headway& every, int day = -1);
   /** 'ref' | 'colour' | 'name' */
   bool setLine(int line, const std::string& key, const std::string& value);
   bool deleteLine(int line);

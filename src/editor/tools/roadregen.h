@@ -11,7 +11,8 @@
  * small: an editing session's roads), and kept, so that a tile that comes (again) gets its part.
  *
  * With them the street detail (worldgen/streetpaint.h: teeth of tables, build-outs, zigzags, road
- * texts, mouths over a pavement, cycle crossings) and the medians' ground (worldgen/median.h).  Not
+ * texts, mouths over a pavement, cycle crossings) and the medians' ground (worldgen/median.h); since 2.6 (lane n) what
+ * stands on them – a median's hedge, a build-out's shrub and beacon – is drawn and collided with too.  Not
  * made anew yet: traffic islands – what of them lies in a masked footprint is gone until that stage
  * of the mesher is in the game.  Of a bridge, the structures (deck sides, parapets, piers) are made
  * anew from the road as it is now, and the tiles' own masked within its footprint; the parapets'
@@ -113,6 +114,23 @@ class RoadRegen {
   /** told the collision walls of what was made anew in a tile (bridges' parapets, cuttings', tubes' walls) – null: none there */
   std::function<void(const std::string& key, const std::vector<double>* walls)> walls;
   // --- lane x: end ---
+  // --- 2.6 lane n --- (what stands on the roads made anew: a median's hedge, a build-out's shrub and beacon – made by
+  // the street detail and the medians into `made()`'s structures and walls, drawn and collided with as the bridges')
+  /**
+   * Is the middle of a triangle of a tile's own structures something that stood on a road made anew – on one of the
+   * build-outs' beds the tiles show on it, up to 2.5 m above the road (the bed's shrub, its beacon), or where the
+   * hedge stands in the median beside a carriageway that has or had one?  Those are masked out: what stands there
+   * now is made anew.  (Nothing else on a carriageway or in a median: a tram's rails are structures of the tile, too.)
+   */
+  bool furnitureMasked(double x, double y, double z) const;
+  /** … of it the medians only: also asked for a tile's own walls (the hedge's line) */
+  bool hedgeMasked(double x, double y, double z) const;
+  /** the walls of what stands on the roads made anew in a tile (the hedges': x1, z1, x2, z2, base – five numbers each); null: none */
+  const std::vector<double>* furnitureWallsOf(const std::string& key) const;
+  /** the structures made anew of a tile that are not a bridge's (triangles), and their walls (x1, z1, x2, z2, base – five numbers each) */
+  size_t furnitureTriangles(const std::string& key) const;
+  size_t furnitureWalls(const std::string& key) const;
+  // --- lane n: end ---
   /** what the last `after` made: for tests and whoever counts triangles */
   const gen::TileSet* made() const { return made_.get(); }
   /** … and of it the street detail (worldgen/streetpaint.h) */
@@ -128,6 +146,14 @@ class RoadRegen {
     Polyline3 pl;
     double s0 = 0, s1 = 0, left = 0, right = 0;
     double minX = 0, minZ = 0, maxX = 0, maxZ = 0;
+    // --- 2.6 lane n --- (what stands on the road: the build-outs' shrubs and beacons, the median's hedge)
+    /** half its carriageway as the tiles show it, the MEDIAN bits it had, whether it was a bridge or a tunnel */
+    double half = 0;
+    int median = 0;
+    bool deck = false;
+    /** the build-outs' beds the tiles show on it: from, to (stations of `pl`), side (+1 left), depth – a little more than the bed */
+    std::vector<std::array<double, 4>> beds;
+    // --- lane n: end ---
   };
   /** where a junction lay: its outline and how far beyond it its corners reach */
   struct NodeFoot {
@@ -151,6 +177,20 @@ class RoadRegen {
   /** (2.4, lane x) the roads below the ground among those made anew, and what was made of them */
   std::set<int> openRoads_;
   gen::TunnelStats tunnels_;
+  // --- 2.6 lane n ---
+  /**
+   * per one-way road made anew whose median has or had a hedge: the side the median lies on, the stretch looked at
+   * (stations) and, at even steps along it, how far from the centre line the middle of the median lies (NaN: no other
+   * carriageway in sight there) – the hedge stands along that middle
+   */
+  struct HedgeBand {
+    int side = 1;
+    double s0 = 0, s1 = 0;
+    std::vector<double> mid;
+  };
+  std::unordered_map<int, HedgeBand> hedgeReach_;
+  const gen::TileData* furnitureOf(const std::string& key) const;
+  // --- lane n: end ---
   int gx0_ = 0, gz0_ = 0;
   std::set<std::string> touched_;
 

@@ -33,6 +33,11 @@ struct BusLinesUiHost {
   std::function<std::array<double, 2>()> view;
   /** how many metres a finger's width is on the ground where the view looks */
   std::function<double()> reach;
+  // --- 2.6 lane n ---
+  /** a bus stop made where a line's stop is tapped and none is (its pole there, named after the street); false: none
+   *  could be made.  Unset: "No bus stop there" as before. */
+  std::function<bool(double x, double z)> newStop;
+  // --- lane n: end ---
 };
 
 class BusLinesUi {
@@ -43,6 +48,8 @@ class BusLinesUi {
   std::string tool;
   std::vector<int> picked;
   patch::Headway every{6 * 3600, 22 * 3600, 15};
+  /** (2.6 lane n) the day type the selected line's timetable is shown and changed for: −1 every day alike, 0 Monday to Friday, 1 Saturday, 2 Sundays and holidays */
+  int day = -1;
   bool back = true;
   std::string colour = "#0069b4";
   int lineFor = -1;
@@ -66,5 +73,13 @@ class BusLinesUi {
   BusLineEditor* buses() const;
   void headwayRows(const dom::El& into, const patch::Headway& h, const std::function<void(const patch::Headway&)>& changed);
 };
+
+// --- 2.6 lane n ---
+/**
+ * A bus line drawn along the roads it drives (x, z, …): the centre lines of its ways in order, as far as their roads
+ * are in the world – empty where the line has no way over the roads or none of its roads is loaded.
+ */
+std::vector<double> busLineOutline(const World* w, const patch::BusResult& r, int line);
+// --- lane n: end ---
 
 }  // namespace fs::ed

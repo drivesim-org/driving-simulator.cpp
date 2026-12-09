@@ -41,7 +41,56 @@ void FarTerrain::set(std::optional<FarGround> data) {
   this->data = std::move(data);
   for (auto& entry : chunks_) drop(entry.second);
   chunks_.clear();
+  // (2.6 lane n: what patches put on the file's heights stays on the new grid's)
+  fileHeights_ = this->data ? this->data->heights : std::vector<uint16_t>();
+  lifted_.clear();
+  applyLift(nullptr);
 }
+
+// --- 2.6 lane n ---
+void FarTerrain::applyLift(std::unordered_set<size_t>* changed) {
+  if (!data || fileHeights_.size() != data->heights.size()) return;
+  FarGround& f = *data;
+  const auto put = [&](size_t k, uint16_t v) {
+    if (f.heights[k] == v) return;
+    f.heights[k] = v;
+    if (changed) changed->insert(k);
+  };
+  // (the points that are lifted no more: as the file has them)
+  for (const size_t k : lifted_)
+    if (k < f.heights.size() && !lift_.count(k)) put(k, fileHeights_[k]);
+  lifted_.clear();
+  for (const auto& [k, dy] : lift_) {
+    if (k >= fileHeights_.size() || fileHeights_[k] == FAR_NONE || !(f.step > 0)) continue;
+    const double v = std::round(fileHeights_[k] + dy / f.step);
+    put(k, static_cast<uint16_t>(std::clamp(v, 0.0, static_cast<double>(FAR_NONE - 1))));
+    lifted_.insert(k);
+  }
+}
+
+size_t FarTerrain::setLift(const std::unordered_map<size_t, double>& lift) {
+  lift_ = lift;
+  std::unordered_set<size_t> changed;
+  applyLift(&changed);
+  if (!data || changed.empty()) return changed.size();
+  // the chunks that show one of them (a point on a chunk's edge is the next one's too – and its skirt's): made anew by `update`
+  const FarGround& f = *data;
+  std::unordered_set<std::string> stale;
+  for (const size_t k : changed) {
+    const int i = static_cast<int>(k % static_cast<size_t>(f.w)), j = static_cast<int>(k / static_cast<size_t>(f.w));
+    for (int cj = (j - 1) / CHUNK - 1; cj <= (j + 1) / CHUNK; cj++)
+      for (int ci = (i - 1) / CHUNK - 1; ci <= (i + 1) / CHUNK; ci++)
+        if (ci >= 0 && cj >= 0) stale.insert(jsStr(static_cast<double>(ci)) + "_" + jsStr(static_cast<double>(cj)));
+  }
+  for (const std::string& key : stale) {
+    const auto it = chunks_.find(key);
+    if (it == chunks_.end()) continue;
+    drop(it->second);
+    chunks_.erase(it);
+  }
+  return changed.size();
+}
+// --- lane n: end ---
 
 void FarTerrain::update(double x, double z, int budget) {
   uInner_->value = inner;

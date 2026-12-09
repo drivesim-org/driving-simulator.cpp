@@ -11,6 +11,7 @@
 #include "world/goneroads.h"
 #include "sim/traffic.h"
 #include "world/types.h"
+#include "world/xsection.h"
 
 namespace fs {
 
@@ -50,9 +51,25 @@ bool inBox(const Box& o, double x, double z, double margin, double t) {
 
 }  // namespace
 
+// --- 2.6 lane n ---
+std::optional<std::array<double, 2>> cycleWayOf(const Edge& e, int dir) {
+  // (the side on the right of who rides along `dir`: the right of a→b, or its left)
+  const RoadSideJson* xs = dir > 0 ? e.xr.get() : e.xl.get();
+  if (!xs || !xs->c || *xs->c == CYCLE_NONE) return std::nullopt;
+  const SideLayout lay = sideLayout(e.width / 2, dir > 0 ? e.swR : e.swL, xs);
+  const std::optional<std::array<double, 2>> way = *xs->c == CYCLE_LANE ? lay.cycleLane : lay.track;
+  // (a track for which the side has no room – no pavement beyond the kerb – is none)
+  if (!way || (*way)[1] - (*way)[0] < 0.3) return std::nullopt;
+  return way;
+}
+// --- lane n: end ---
+
 double cycleStrip(const Lane& lane) {
   const Edge& e = *lane.edge;
   const double pavement = lane.dir > 0 ? e.swR : e.swL;
+  // --- 2.6 lane n --- (a cycle lane on the carriageway or a track beyond the kerb: along its middle)
+  if (const std::optional<std::array<double, 2>> way = cycleWayOf(e, lane.dir)) return ((*way)[0] + (*way)[1]) / 2 - std::abs(lane.off);
+  // --- lane n: end ---
   const double toEdge = e.width / 2 - std::abs(lane.off);
   return toEdge + (pavement >= 1 ? std::min(1.15, pavement * 0.58) : 0.45);
 }
@@ -65,6 +82,9 @@ bool rideable(const Lane& lane) {
   if ((e.no & NO_BICYCLE) != 0) return false;
   // 2.4 (lane u): a bus lane only where its plate lets cyclists on ("Radverkehr frei")
   if (lane.bus && (e.busLanes & BL_BICYCLE) == 0) return false;
+  // --- 2.6 lane n --- (a cycle lane or track is theirs, pavement or none)
+  if (cycleWayOf(e, lane.dir)) return true;
+  // --- lane n: end ---
   return (lane.dir > 0 ? e.swR : e.swL) >= 1;
 }
 

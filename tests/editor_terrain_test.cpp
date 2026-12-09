@@ -383,7 +383,26 @@ void screen() {
   CHECK(ui.tool == "mountain", "mountain armed");
   ui.peak = 40;
   ui.mountainRadius = 60;
+  // --- 2.6 lane n: shown first, in the ground – its size and height changed in the bar, moved by a tap, then made ---
   ui.tapped(120, 50, 150);
+  CHECK(m.tiles->heightAt(120, 150) > 49.88 + 35 && ui.tool == "mountain" && ed.session.cursor == steps + 1, "a mountain shown, not yet a step: %g", m.tiles->heightAt(120, 150));
+  CHECK(ui.outlines().size() == 1 && ui.outlines()[0].dashed && ui.outlines()[0].xz.size() == 96, "the ring of its foot, dashed");
+  {
+    El bar = dom::el("div");
+    ui.toolBar(bar);
+    CHECK(bar.querySelector(".ed-n26-ter-make") && bar.querySelector(".ed-n26-ter-peak .ed-more"), "the bar: make it, its height −/+");
+    const double was = m.tiles->heightAt(120, 150);
+    if (El up = bar.querySelector(".ed-n26-ter-peak .ed-more")) up.click();
+    CHECK(ui.peak == 45 && m.tiles->heightAt(120, 150) > was + 2 && ed.session.cursor == steps + 1, "higher: %g m (%g → %g)", ui.peak, was, m.tiles->heightAt(120, 150));
+  }
+  ui.tapped(125, 50, 150);
+  CHECK(ui.previewAt.size() == 2 && ui.previewAt[0] == 125 && ed.session.cursor == steps + 1 && m.tiles->heightAt(125, 150) > 49.88 + 35, "moved by a tap, still not a step");
+  {
+    El bar = dom::el("div");
+    ui.toolBar(bar);
+    if (El make = bar.querySelector(".ed-n26-ter-make")) make.click();
+  }
+  // --- lane n: end ---
   CHECK(m.tiles->heightAt(120, 150) > 49.88 + 35 && ui.tool.empty() && ed.session.cursor == steps + 2, "a mountain: %g", m.tiles->heightAt(120, 150));
   // a hill inside an outline, a ramp
   ui.begin("outline");

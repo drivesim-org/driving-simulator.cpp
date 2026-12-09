@@ -2688,6 +2688,8 @@
 "v.solidLane.why":"Una linea continua tra due corsie dello stesso senso non va oltrepassata: resti nella sua corsia finché la linea non torna tratteggiata.",
 "v.busLane.title":"Ha percorso una corsia riservata agli autobus",
 "v.busLane.why":"Una corsia segnalata con il cartello 245 e la scritta «BUS» è riservata agli autobus (e a taxi o ciclisti se un pannello lo consente). Gli altri veicoli possono usarla solo per svoltare a destra, dove la sua linea larga è tratteggiata prima dell'incrocio.",
+"v.zigzag.title":"Fermata su una linea a zigzag",
+"v.zigzag.why":"Una linea a zigzag lungo il cordolo (segnale 299) indica dove nessuno può fermarsi o parcheggiare: a una fermata dell'autobus, prima di un attraversamento. Fermati prima o dopo.",
 "version.original":"Le versioni precedenti alla 2.0.0 sono il gioco originale (TypeScript) e si giocano sul suo sito.",
 "net.pickFile":"Scegli un’immagine…",
 "devMap.part":"Download di una parte della mappa",

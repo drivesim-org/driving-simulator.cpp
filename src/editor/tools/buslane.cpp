@@ -21,7 +21,8 @@ std::string busPlateBase(const std::string& plate) { return plate.substr(0, plat
 /** a plate of a bus lane's sign */
 bool busFamily(const std::string& plate) {
   const std::string base = busPlateBase(plate);
-  return base == "245" || base == "1026-30" || base == "1022-10";
+  // (2.6 lane n: and the panel of its times – on a post with a 245 it is the bus lane's)
+  return base == "245" || base == "1026-30" || base == "1022-10" || base == "1042-33";
 }
 
 }  // namespace
@@ -30,6 +31,9 @@ std::vector<std::string> busLanePlates(int bl) {
   std::vector<std::string> out = {"245"};
   if (bl & BL_TAXI) out.push_back("1026-30");
   if (bl & BL_BICYCLE) out.push_back("1022-10");
+  // --- 2.6 lane n --- (a bus lane at times only: the panel with its days and hours)
+  if (*busLaneTimes(bl)) out.push_back(std::string("1042-33:") + busLaneTimes(bl));
+  // --- lane n: end ---
   return out;
 }
 

@@ -17,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "engine/engine.h"
@@ -40,6 +41,16 @@ class FarTerrain {
   /** The grid to draw from (none: nothing is drawn). */
   void set(std::optional<FarGround> data);
   bool ready() const { return data.has_value(); }
+  // --- 2.6 lane n --- (the far view follows the ground patches changed, without a bake)
+  /**
+   * How much the ground at points of the grid lies above (below: negative) what the file says – by the points'
+   * numbers (row × width + column), metres.  Replaces what was set before; the heights of `data` are the file's plus
+   * this from then on (also after another `set`), and the chunks that show a changed point are made anew.
+   * Returns how many points changed.
+   */
+  size_t setLift(const std::unordered_map<size_t, double>& lift);
+  size_t lifted() const { return lift_.size(); }
+  // --- lane n: end ---
   /** Make the chunks around the camera at (x, z) – a few per call – and drop those out of reach. */
   void update(double x, double z, int budget = 2);
 
@@ -50,6 +61,11 @@ class FarTerrain {
   };
 
   std::unordered_map<std::string, Chunk> chunks_;
+  // (2.6 lane n) the heights as the file has them, and what is put on them
+  std::vector<uint16_t> fileHeights_;
+  std::unordered_map<size_t, double> lift_;
+  std::unordered_set<size_t> lifted_;
+  void applyLift(std::unordered_set<size_t>* changed);
   MaterialPtr material_;
   const UniformPtr uInner_ = uniform(1200.0);
   const UniformPtr uCam_ = uniform(Vector2());
