@@ -1,4 +1,4 @@
-// LINK: render engine sim world game core platform geo
+// LINK: game sim render i18n audio input engine world core platform geo
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * 2.6 lane cars: the real cars of issue #9 (sim/vehicle/carmodels.h, render/carshapes.h).
