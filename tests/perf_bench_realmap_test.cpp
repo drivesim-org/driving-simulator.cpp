@@ -142,19 +142,25 @@ struct Bench {
     if (std::filesystem::is_directory("out")) plat::gl::savePng("out/perf_bench_realmap_test-" + name + ".png", W, H);
   }
   /** the meshes of the traffic's cars, and how many cars */
-  /** the tile layers' triangles in the order of the map's file, turned round (twice: as they were) – the order must not change the picture */
-  void turnLayers() {
+  /** the tile layers' triangles in the map's own order (true) or thickest first again (false) – the order must not change the picture */
+  int mapOrder(bool on) {
+    int n = 0;
     for (auto& [key, tile] : game.app.tiles->tiles)
       for (const ObjectPtr& c : tile->group->children) {
         if (c->type != ObjectType::Mesh || !c->userData.count("thickFirst")) continue;
         BufferGeometry& g = *static_cast<Mesh&>(*c).geometry;
-        const size_t n = g.index->count() / 3;
-        std::vector<uint32_t> ix(n * 3);
-        for (size_t t = 0; t < n; t++)
-          for (size_t k = 0; k < 3; k++) ix[(n - 1 - t) * 3 + k] = static_cast<uint32_t>(g.index->getX(t * 3 + k));
-        g.setIndex(attr(std::move(ix), 1));
+        if (on) {
+          const AttrPtr orig = originalIndex(g);
+          if (!orig || orig->count() != g.index->count()) continue;
+          sorted[&g] = g.index;
+          g.setIndex(orig);
+          n++;
+        } else if (sorted.count(&g)) g.setIndex(sorted[&g]);
       }
+    if (!on) sorted.clear();
+    return n;
   }
+  std::map<BufferGeometry*, AttrPtr> sorted;
   std::pair<int, int> trafficMeshes() {
     int meshes = 0, cars = 0;
     for (const ObjectPtr& c : game.actors->group->children) {
@@ -218,6 +224,7 @@ int main() {
     saveSettings(s);
   }
   rndSeed(26);
+  tileLodKeepOriginal = true;   // (the map's own order of the layers' triangles kept, to compare with)
 
   const dom::El canvas = dom::el("canvas");
   const dom::El ui = dom::el("div");
@@ -289,11 +296,11 @@ int main() {
     if (f2b) b.save(name + "-front-to-back");
 
     // --- part B (perf-2) ---
-    b.turnLayers();
+    const int unsorted = b.mapOrder(true);
     b.still();
     const auto [order, orderMost] = b.compare(before, b.picture());
-    b.turnLayers();
-    std::printf("tile layers' triangles in another order: %ld pixels differ (most %d)\n", order, orderMost);
+    b.mapOrder(false);
+    std::printf("tile layers' triangles thickest first against the map's order (%d meshes): %ld pixels differ (most %d)\n", unsorted, order, orderMost);
     CHECK(order <= W * H / 10000 && orderMost <= 3, "%s: the order of a layer's triangles does not change the picture (%ld pixels, most by %d)", name.c_str(), order, orderMost);
     b.apply({.tileLod = true});
     const auto [tlod, tlodMost] = b.compare(before, b.picture());

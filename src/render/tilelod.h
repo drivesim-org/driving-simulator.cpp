@@ -35,6 +35,13 @@ void sortThickestFirst(BufferGeometry& g, double sx, double sy, double sz);
 /** how many of the index's entries (3 a triangle) belong to triangles at least `thin` thick (the geometry sorted as above) */
 int indicesThicker(const BufferGeometry& g, double sx, double sy, double sz, double thin);
 
+/**
+ * (for tests: tests/perf_bench_realmap_test.cpp) keep each sorted geometry's index as the map had it, so that a test
+ * can draw the layers in their first order and compare – `originalIndex(g)` (null: none kept)
+ */
+extern bool tileLodKeepOriginal;
+AttrPtr originalIndex(const BufferGeometry& g);
+
 /** 2.6 lane perf: the tile layers' level of detail on (false: every triangle at every distance, as up to 2.6.0) */
 extern bool tileLayerLod;
 
