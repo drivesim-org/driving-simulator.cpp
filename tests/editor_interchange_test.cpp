@@ -117,7 +117,7 @@ int main() {
   {
     const Edge* townSide = nullptr;
     for (const Edge* e : w.allEdges)
-      if (e->name == "West road" && (e->a->id == p.town.node(0, 1) || e->b->id == p.town.node(0, 1))) townSide = e;
+      if ((e->a->id == p.town.node(0, 1) && e->b->x < 990) || (e->b->id == p.town.node(0, 1) && e->a->x < 990)) townSide = e;
     const Edge* north = nullptr;
     for (const Edge* e : w.allEdges)
       if (e->cls == MOTORWAY && e->b->z < e->a->z && e->a->z < 900 && !(e->flags & EF_BRIDGE)) north = e;
