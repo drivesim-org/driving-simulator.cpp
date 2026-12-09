@@ -90,8 +90,8 @@ std::vector<Thing> signsAlongRoads(const Editor& ed, double reach) {
     for (const Edge* e : roads) {
       PolyProjection pr;
       projectOnPolyline(e->pl, x, z, pr);
-      const double far = e->width / 2 + reach;
-      if (pr.d2 <= far * far) return true;
+      const double within = e->width / 2 + reach;
+      if (pr.d2 <= within * within) return true;
     }
     return false;
   });

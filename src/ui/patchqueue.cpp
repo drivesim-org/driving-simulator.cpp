@@ -54,7 +54,7 @@ struct Queue {
   bool busy = false;
   bool shown = true;
   /** (2.6 lane x) only the patches that act near where the player is */
-  bool near = false;
+  bool nearMe = false;
 };
 using QueueP = std::shared_ptr<Queue>;
 
@@ -154,7 +154,7 @@ std::string qt(const Online& on, const std::string& key, const TrParams& params 
 /** the patches of the list as the panel shows them: all, or those near the player on the map they are on */
 std::vector<const ServerPatch*> listed(const Queue& q) {
   std::vector<const ServerPatch*> out;
-  const std::optional<OnlineHost::ReviewPlace> at = q.near && q.on->host.reviewPlace ? q.on->host.reviewPlace() : std::nullopt;
+  const std::optional<OnlineHost::ReviewPlace> at = q.nearMe && q.on->host.reviewPlace ? q.on->host.reviewPlace() : std::nullopt;
   for (const ServerPatch& p : q.list.patches)
     if (!at || (p.region == at->region && patchNear(p, at->x, at->z, QUEUE_NEAR))) out.push_back(&p);
   return out;
@@ -404,10 +404,10 @@ void drawQueue(const QueueP& st) {
   // --- 2.6 lane x: "only near me" – the patches that act within 1.5 km of the player, on the map the player is on ---
   if (on.host.reviewPlace && on.host.reviewPlace()) {
     El nearBtn = qButton(qt(on, "ed.x26.pq.near"), [st] {
-      st->near = !st->near;
+      st->nearMe = !st->nearMe;
       drawQueue(st);
-    }, std::string("btn small pq-near") + (st->near ? " on" : " ghost"));
-    nearBtn.setAttribute("aria-pressed", st->near ? "true" : "false");
+    }, std::string("btn small pq-near") + (st->nearMe ? " on" : " ghost"));
+    nearBtn.setAttribute("aria-pressed", st->nearMe ? "true" : "false");
     p.append(nearBtn);
   }
   const std::vector<const ServerPatch*> shownNow = listed(*st);
