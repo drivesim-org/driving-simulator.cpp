@@ -3206,7 +3206,7 @@ stay when 2.6.0 is released.
   and each written member searched for its reader; where no reader was found the row says which search found none.
 
 <!-- audit:begin -->
-503 rows, 19 open.
+507 rows, 19 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3234,6 +3234,8 @@ stay when 2.6.0 is released.
 | rules.cpp | data-rule=gen.lamps: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule gen.lamps v, in:{cls,urban,area} / del rule | rules_edit.cpp:ruleCameOrWent (tiles retiled) -&gt; apply.cpp:657 relayLamps (worldrules.cpp:353-392) -&gt; tile objects (lamps drawn, collide) | apply.cpp:556-577 (rules_.list) + apply.cpp:1022 applyRulesNet + apply.cpp:657 relayLamps | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
 | rules.cpp | data-rule=limit: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule limit v, in:{cls,urban,area} / del rule | rules_edit.cpp:regenRules -&gt; worldrules.cpp:applyRulesNet 263-269 (e.mf/e.mb) -&gt; sim/rules.cpp speed | apply.cpp:556-577 (rules_.list) + apply.cpp:1022 applyRulesNet | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
 | rules.cpp | data-rule=gen.signH: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule gen.signH v, in:{cls,urban,area} / del rule | rules_edit.cpp:ruleCameOrWent (tiles retiled) -&gt; apply.cpp:applyLists relaySigns (worldrules.cpp) -&gt; the tile's sign posts (SignPost::h: drawn by render/signs.cpp) – editor_rules26_test | apply.cpp (rules_.list) + apply.cpp:applyLists relaySigns | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
+| rules.cpp | data-rule=gen.laneW: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule gen.laneW v, in:{cls,urban,area} / del rule | rules_edit.cpp:regenRules -&gt; worldrules.cpp:applyRulesNet (e.lw, e.w – the carriageway as much wider) -&gt; RoadRegen (worldgen/roadmesh.cpp), lanes.cpp (the lanes' places) – editor_rules26b_test | apply.cpp (rules_.list) + apply.cpp applyRulesNet | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
+| rules.cpp | data-rule=traffic: ed-rule-new, draft (value −/+, data-urban, data-cls, data-area), ed-rule-apply; per rule ed-rule-less/more/delete | rule traffic v, in:{cls,urban,area} / del rule | game_editor.cpp:Game::editorFrame (Traffic::density: the rule of the nearest road's class times the area's, densityMax) -&gt; sim/traffic.cpp:Traffic::spawn – editor_rules26b_test | same (editorFrame runs in the drive) | overlay by design: bake.cpp:57 notBaked "a world rule lives in patches only" (BAKE.md:86) | – |
 | rules.cpp | ed-rule-goto | view | n/a | n/a | n/a | – |
 | rules.cpp | ed-rule-cancel | view | n/a | n/a | n/a | – |
 | gamedata.cpp | data-station=&lt;key&gt; (list), ed-price-here, ed-price-back | view | n/a | n/a | n/a | – |
@@ -3388,6 +3390,8 @@ stay when 2.6.0 is released.
 | newmap.cpp | ed-nm-name input | device | host.changed | world/newmap.cpp:124-130 | n/a | – |
 | newmap.cpp | ed-nm-start | device (startX, startZ, startYaw) | host.changed | world/newmap.cpp:124-130, 206 | n/a | – |
 | newmap.cpp | ed-nm-save / ed-nm-send | session | the session | the session | n/a | – |
+| newmap.cpp | data-dim=w\|d: ed-nm-less / ed-nm-more, ed-nm-middle (2.6: any size and shape, anywhere) | device (the map's record: w, d, cx, cz) + the shared map's member map | world/newmap.cpp:newMapTiles / newMapChunks / newMapIndex / newMapFar (the map's box when it is next loaded) – editor_newmap26_test | world/newmap.cpp (loader: map.json, tiles, far view) | fs_bake --new-map (the map's folder of that box) | – |
+| newmap.cpp | ed-nm-merge (2.6: another player's map merged) | device (the map's box) + store: the other's patch under this map's region | editor/mapshare.cpp:mergeNewMapFile -&gt; patch store (the other's roads and things applied with this map's) – editor_newmap26_test | the device | fs_bake --new-map with the merged patches | – |
 | (data) | imported model placed as a thing: object {k:"model", a, s, yaw} | add object {k:"model",a,s,yaw} | render/props.cpp:333-341 (picture) ; game.cpp:1071-1078 + patch/assets.cpp:modelShape (box collision) | apply.cpp:PatchSet::applyTile ; same readers | bake.cpp:bakedTile (569-573 objects with a, s) ; assets beside the tiles 1163-1202 | – |
 | (data) | stamps / clipboard copies (clips of list kinds) | add sign\|object\|tree\|parked {clip record} | apply.cpp:applyLists (same as a single add) | apply.cpp:PatchSet::applyTile | bake.cpp:bakedTile (560-590) | – |
 | section.cpp | ed-sec-band (a band of the strip tapped) | view | the editor's screen | the editor's screen | n/a | – |

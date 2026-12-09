@@ -42,6 +42,7 @@ std::string ruleValueText(const std::string& key, double v, const std::function<
   const patch::RuleDef* def = patch::ruleDef(key);
   const double shown = toStep(v, def ? def->step : 1);
   if (key == "limit") return shown <= 0 ? t("ed.rules.noLimit", {}) : t("ed.rules.kmh", {{"n", shown}});
+  if (key == "traffic") return t("ed.x26.rules.percent", {{"n", std::round(shown * 100)}});  // (2.6 lane x: a share of the setting)
   return t("ed.rules.m", {{"n", shown}});
 }
 

@@ -95,6 +95,8 @@
 #include "ui/editor/pattern.h"
 #include "ui/editor/gamedata.h"
 #include "world/fixedprices.h"
+#include "core/geom.h"  // (2.6 lane x)
+#include "patch/worldrules.h"
 #include "world/mappart.h"
 #include "world/services.h"
 #include "ui/editor/icons.h"
@@ -1128,6 +1130,14 @@ void Game::enterEditor(double x, double y, double z) {
         const std::string server = mapReportServer(settings.server);
         return ed::sendNewMap(std::move(doc), newMapRegion(mapId), server, mapReportToken(server));
       };
+      // --- 2.6 lane x: another player's map file merged into this one ---
+      nh.merge = [this, mapId](const Bytes& file, std::string* why) -> std::optional<NewMapSpec> {
+        if (!patchStore) patchStore = std::make_shared<patch::PatchStore>();
+        const std::optional<NewMapSpec> now = newMapById(mapId);
+        if (!now) return std::nullopt;
+        return ed::mergeNewMapFile(*now, file, *patchStore, why);
+      };
+      // --- 2.6 lane x: end ---
       more->newmap = std::make_shared<ed::NewMapUi>(std::move(nh));
       shell.more.push_back(ed::ShellMore{"map", "ed.nm.title", [this] { editorShell->openPanel("newmap"); }});
       shell.panels["newmap"] = [more](const dom::El& into) {
@@ -1516,15 +1526,39 @@ void Game::editorFrame() {
     const patch::AreaDensity carsBy = patch::areaDensity(*areaRules, "traffic", at[0], at[1], traffic->spawnRadius);
     const patch::AreaDensity peopleBy = patch::areaDensity(*areaRules, "people", at[0], at[1], 140);
     const double cars = carsBy.mean, people = peopleBy.mean;
-    if (areaRules->list.empty()) {
+    // (second pass: the world rule "traffic" – a share of the setting on the roads of a class, in or out of town, in an
+    //  area: a car comes into being on such a road by what the rule says, times what the area says)
+    const patch::WorldRules& worldRules = app.patches->rules();
+    const bool classRule = worldRules.has("traffic");
+    double classMost = 1;
+    for (const patch::WorldRule& r : worldRules.list)
+      if (r.key == "traffic") classMost = std::max(classMost, r.v);
+    if (areaRules->list.empty() && !classRule) {
       traffic->density = nullptr;
       traffic->crowd->density = nullptr;
     } else {
       const std::shared_ptr<patch::AreaRules> rules = areaRules;
-      if (!traffic->density) traffic->density = [rules](double x, double z) { return patch::areaFactor(*rules, "traffic", x, z); };
+      traffic->density = [this, rules, classRule](double x, double z) {
+        double f = rules->list.empty() ? 1 : patch::areaFactor(*rules, "traffic", x, z);
+        if (classRule && app.world && app.patches) {
+          const Edge* best = nullptr;
+          double bestD2 = 30 * 30;
+          app.world->edgesInBox(x - 30, z - 30, x + 30, z + 30, [&](const Edge& e) {
+            if (e.lanesF + e.lanesB <= 0) return;
+            PolyProjection pr;
+            projectOnPolyline(e.pl, x, z, pr);
+            if (pr.d2 < bestD2) {
+              bestD2 = pr.d2;
+              best = &e;
+            }
+          });
+          if (best) f *= app.patches->rules().value("traffic", best->cls, (best->flags & EF_URBAN) != 0, x, z);
+        }
+        return f;
+      };
       if (!traffic->crowd->density) traffic->crowd->density = [rules](double x, double z) { return patch::areaFactor(*rules, "people", x, z); };
     }
-    traffic->densityMax = std::max(0.05, carsBy.most);
+    traffic->densityMax = std::max(0.05, carsBy.most * (classRule ? classMost : 1));
     traffic->crowd->densityMax = std::max(0.05, peopleBy.most);
     // --- 2.6 lane x: end ---
     if (cars != areaTraffic || people != areaPeople) {
