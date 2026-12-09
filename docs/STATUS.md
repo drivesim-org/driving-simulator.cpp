@@ -410,6 +410,30 @@ Requests 5 and 6 of 2026-12-09 (docs/EDITOR.md 5.4 "As built (2.6.0, lane t)", 4
   changed centre line; a road's parking strip by itself; the HDRI as light; KTX; played animations; measured (not
   estimated) memory.
 
+## 2.6.0, lane c: cameras, movies, replays, riding a line (branch `v26-c`)
+
+Requests 4, 13, 14, 15 of 2026-12-09 (docs/EDITOR.md 4.2, 3.3, 5.8 "as built (2.6.0, lane c)").
+
+- **Replays show what the wheels did** (13): a frame records each wheel's contact, slide, slip ratio, hub, grip, the
+  water it stood in and whether the ground was hard, and the lean, the dirt, the road's wetness, the engine
+  (`ReplayFx`, `game/replay.h`; a frame without it – a drive recorded before – plays as it did).  Playing lays the
+  skid marks again (gone on a jump of the timeline), throws the splash and the wake, leans the motorcycle, shows the
+  dirt of then, and sounds the engine, the squeal and the rough road while it plays.  The look is taken between the
+  two frames (the wheels stepped ten times a second).  New in the drive and the replay alike
+  (`render/wheelfx.*`): tyre smoke from a locked or spinning wheel on a dry hard road, dust on dry loose ground,
+  spray on a wet road – not on the low presets.
+- **Saved views and pictures** (4), **camera paths, scenes and movies** (14), **riding a line** (15): docs/EDITOR.md.
+- Second pass (after the merge of v26 at 13:20): the corner map draws the course and stops of the line ridden; "Ride
+  this line" in a line's sheet of the editor (an edited line ridden end to end, back into the editor after); a
+  scene's action "Traffic light: next phase"; the drive-check camera "Drive along the road here" (EDITOR.md 4.2).
+- Tests: `replay_format_test`, `editor_views_test`, `campath_test`, `scene_script_test` (native job);
+  `game_replay_fx_test`, `movie_frames_test`, `game_lineride_test` (real map); `node tools/dev/webm-check.mjs`.
+- `movie_frames_test` also renders the brief's movie: 10 s at 1920 × 1080, 24 pictures a second – a flight, then a
+  ride on a bus (a tram where no bus has a timetable) – as 240 PNG files, the camera at the ridden vehicle.
+- desktop.yml's check (`tools/ci/desktop-render-check.sh`) renders 20 pictures of the demo scene with the packaged app
+  (`--scene=demo --out=DIR --scene-frames=20`).
+- Not done: see the "Not built" / "Left for a later release" notes there.
+
 ## Regions (checked 24.11. with `tools/t.sh regions_check`, every region opened natively)
 
 307 of 308 regions open and draw.  Köln's entry in 1.7.7's `regions.json` names the wrong part (62, its tiles are in

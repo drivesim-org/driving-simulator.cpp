@@ -585,6 +585,10 @@ void ServiceWorld::act(const std::string& state) {
 
 // ---------------------------------------------------------------- every frame: what is drawn
 
+// --- 2.6 lane c ---
+void ServiceWorld::showDirt(double level, VehicleModel& model) { dirtLook_.update(tank && dirtShown ? level : 0, *model.root, height_); }
+// --- end 2.6 lane c ---
+
 void ServiceWorld::visual(CarVisualState& s, VehicleModel& model, double dt) {
   // (the road vehicles: those with a tank – not the tram, the aeroplane, nor somebody on foot)
   if (tank) {

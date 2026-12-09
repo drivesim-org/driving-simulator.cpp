@@ -98,6 +98,13 @@ struct HudState {
   std::optional<std::array<double, 2>> flyTarget;
   /** … and the radius it circles it at (m) */
   double flyRadius = 0;
+  // --- 2.6 lane c ---
+  /** riding a line (game/lineride.h): its course on the corner map (x, z, …; a NaN pair lifts the pen), its colour, where the trip's stops stand, the next one's place among them */
+  std::shared_ptr<const std::vector<float>> rideCourse;
+  std::string rideColour;
+  std::shared_ptr<const std::vector<std::array<double, 2>>> rideStops;
+  int rideNext = -1;
+  // --- end 2.6 lane c ---
   int indicator = 0;
   bool hazard = false;
   bool blinkOn = false;

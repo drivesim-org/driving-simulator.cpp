@@ -418,7 +418,7 @@ void Game::watchView() {
   fc.ready = false;
   const std::string& lang = settings.lang;
   if (v == "free") hud->message(tr("viewFree", lang), tr(inputMode == "touch" ? "freeCamTouch" : "freeCamKeys", lang));
-  else hud->message(tr(v == "cockpit" ? "viewCockpit" : "viewChase", lang));
+  else hud->message(tr(v == "cockpit" ? "viewCockpit" : v == "passenger" ? "cam.passenger" : "viewChase", lang));
 }
 
 void Game::watchCamera(Camera& cam, double dt) {

@@ -158,6 +158,27 @@ class Wading {
    */
   WadingTip step(double dt, Vehicle* v, const std::string& model, double& dirt, double brake, bool effects, double light = 1);
 
+  // --- 2.6 lane c: the splash and the wake of a drive played again (request 13) ---
+  /** what the spray needs of a vehicle: its wheels' hubs, whether they touch, the speed, the heading, its place */
+  struct Body {
+    struct Wheel {
+      double hx = 0, hy = 0, hz = 0;
+      bool contact = false;
+    };
+    std::array<Wheel, 4> wheels{};
+    size_t count = 4;
+    double speed = 0;
+    double yaw = 0;
+    double x = 0, z = 0;
+    double wheelRadius = 0.3;
+  };
+  /**
+   * One frame of a replay: the spray and the wake of `body` standing `depths` deep at its wheels (as recorded) –
+   * nothing is washed, wetted or stalled; `body` null: the spray only settles.
+   */
+  void show(double dt, const Body* body, const std::array<double, 4>& depths, bool effects, double light = 1);
+  // --- end 2.6 lane c ---
+
   void dispose() { spray.dispose(); }
 
  private:
@@ -169,9 +190,9 @@ class Wading {
   SprayParticle p_;
 
   /** drops thrown up by wheel i (sideways and up, more and higher with speed) */
-  void splash(size_t i, const Vehicle& v, double d, double h);
+  void splash(size_t i, const Body& v, double d, double h);
   /** foam lying on the water behind the vehicle, drifting outwards and spreading */
-  void wake(const Vehicle& v, double d, double h);
+  void wake(const Body& v, double d, double h);
 };
 
 }  // namespace fs

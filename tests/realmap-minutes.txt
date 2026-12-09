@@ -46,3 +46,6 @@ crowd_pavements_test           0.1
 worldgen_road_test             0.1
 game_newroads_test             15
 game_editor_buildings26_test     1
+game_lineride_test             15.0
+movie_frames_test              6.0
+game_replay_fx_test            3.0

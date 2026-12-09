@@ -451,6 +451,18 @@ void PatchSet::index() {
         else mark(at, OpState::Unsupported, "content without its values");
         continue;
       }
+      // --- 2.6 lane c: saved views, camera paths and scenes – the editor's and the movie renderer's (editor/tools/views.h,
+      //     campath.h, scene.h); a game applies nothing of them ---
+      if (o.op == "content" && (o.k == "view" || o.k == "campath" || o.k == "scene")) {
+        if (o.v.isObject()) mark(at, OpState::Applied);
+        else mark(at, OpState::Unsupported, "content without its values");
+        continue;
+      }
+      if (o.op == "del" && (kind == "view" || kind == "campath" || kind == "scene")) {
+        mark(at, o.t.p.empty() ? OpState::Orphaned : OpState::Applied, o.t.p.empty() ? "it is named by the patch that made it" : "");
+        continue;
+      }
+      // --- end 2.6 lane c ---
       if (o.op == "area") {
         areas_.push_back(at);
         continue;

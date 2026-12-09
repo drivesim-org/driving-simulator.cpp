@@ -177,7 +177,12 @@ class PatchesPanel;
 class ProgrammePanel;
 class AreasPanel;
 class NotesPanel;
+struct ShellHost;  // (2.6 lane c)
 }  // namespace ed
+// --- 2.6 lane c: game/movie.h, game/lineride.h ---
+struct MovieJob;
+struct LineRideRequest;
+// --- end 2.6 lane c ---
 struct ResultSummary;
 struct ArcadeHost;
 struct RoadSource;
@@ -1048,6 +1053,34 @@ class Game {
   // laid in Game::headlights) ---
   std::unique_ptr<SkidMarks> skidMarks;
   // --- end 2.2.3 ---
+  // --- 2.6 lane c (cameras, movies, replays, riding a line): the lane's state is game/c26.h's ---
+  struct C26;
+  std::shared_ptr<C26> c26;
+  C26& laneC();
+  /** The wheels' marks, smoke, dust and spray, once a frame: of the vehicle driven (`driven`), or of the replay's. */
+  void wheelEffects(double dt, bool driven);
+  /** A replay's frame: the wheels as they were – the lean, the dirt, the splash, the sound; what was laid goes on a seek. */
+  void replayEffects(double dt);
+  /** the wheels of the vehicle driven now, as a replay keeps them */
+  ReplayFx wheelsNow();
+  /** The editor's screen gets the lane's panels: Views (saved cameras, pictures), Scenes (camera paths, movies). */
+  void editorLaneC(ed::ShellHost& shell);
+  /** After the picture is drawn: a saved view's picture is taken, a movie's frame is kept. */
+  void afterPicture(double dt);
+  /** The camera of a scene being played (game/scenerun.h).  False: none – the game's own camera. */
+  bool laneCamera(Camera& cam, double dt);
+  /** Once a frame, before the picture: a scene's clock and actions, the ride along a line (game/lineride.h). */
+  void laneCStep(double dt);
+  /** A scene (editor/tools/scene.h's document, as text) is played from its start.  False and `why`: it cannot be. */
+  bool playScene(const std::string& json, std::string* why = nullptr);
+  void stopScene();
+  /** A scene rendered as a movie: fixed steps, each picture kept (game/movie.h).  False and `why`: it cannot be. */
+  bool renderMovie(const MovieJob& job, std::string* why = nullptr);
+  void cancelMovie();
+  /** "Ride this line": the camera on a vehicle of a line for its whole course (game/lineride.h). */
+  bool rideLine(const LineRideRequest& r);
+  void endLineRide();
+  // --- end 2.6 lane c ---
   // --- weather, seasons, the windscreen ---
   /** vertical grass on the ground ("No mercy"): render/grass.h (game.ts:290) */
   std::unique_ptr<GrassRenderer> grass;

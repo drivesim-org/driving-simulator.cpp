@@ -20,6 +20,7 @@
 #include "game/flycam.h"
 #include "game/forkliftplay.h"
 #include "game/beamplay.h"
+#include "game/c26.h"
 #include "game/game.h"
 #include "game/railedit.h"  // (2.4, lane t)
 #include "net/online.h"
@@ -345,6 +346,13 @@ void Game::frame(double now) {
 }
 
 void Game::frameStep(double now) {
+  // --- 2.6 lane c: while a movie renders, each picture is exactly one step of its frame rate on (game_movie.cpp) ---
+  if (c26 && c26->movie.on) {
+    bool wait = false;
+    now = movieFrameTime(*this, now, wait);
+    if (wait) return;
+  }
+  // --- end 2.6 lane c ---
   const double tFrame = plat::nowMs();
   // (never backwards: the time stamp of a frame that was held up by a long task can lie before
   // the moment the clock was last read, and a clock running backwards freezes everything timed)
@@ -661,6 +669,9 @@ void Game::frameStep(double now) {
   }
   // (later: explosion – game.ts:6708)
   headlights(dt, haveCar && !rp ? &model : nullptr);
+  // --- 2.6 lane c: a scene's clock and actions, a ride along a line, a camera path's preview ---
+  laneCStep(dt);
+  // --- end 2.6 lane c ---
   // the server: the progress kept in step, the own vehicle sent, the other players drawn (net/online.h; lane m)
   if (online) {
     net::Snapshot self;
@@ -679,6 +690,7 @@ void Game::frameStep(double now) {
     replayCamera();
     updateOutdoors(dt, model);
     far->update(app.camera->position.x, app.camera->position.z);
+    scenePlate(*this);  // (2.6 lane c)
     app.render(replayRoot().position);
   } else if (haveCar) {
     updateCamera(dt);
@@ -706,6 +718,7 @@ void Game::frameStep(double now) {
       }
     }
     lap(frameTimes.mirrors);
+    scenePlate(*this);  // (2.6 lane c: a scene's words over the picture)
     if (watcher) app.render(tmpV.set(watcher->at.x, watcher->at.y, watcher->at.z));
     else app.render(model.root->position);
     lap(frameTimes.render);
@@ -739,6 +752,9 @@ void Game::frameStep(double now) {
   } else {
     app.render(state == "theory" && theory ? theory->focus : menuFocus);
   }
+  // --- 2.6 lane c: a saved view's picture, a movie's frame – of the picture just drawn ---
+  afterPicture(dt);
+  // --- end 2.6 lane c ---
   {
     Vector2 viewSize;
     app.renderer.getSize(viewSize);
@@ -1202,6 +1218,14 @@ void Game::updateVisuals(double dt) {
     hs.x = watcher->at.x;
     hs.z = watcher->at.z;
     hs.yaw = watcher->at.yaw;
+    // --- 2.6 lane c: riding a line – its course and stops on the corner map ---
+    if (c26 && c26->ride) {
+      hs.rideCourse = c26->ride->course;
+      hs.rideColour = c26->ride->colour;
+      hs.rideStops = c26->ride->stops;
+      hs.rideNext = c26->ride->at.standing ? c26->ride->at.from : c26->ride->at.to;
+    }
+    // --- end 2.6 lane c ---
   }
   services->hud(hs, touch);
   // (on foot below the tower crane: the walker's place)
@@ -1292,6 +1316,9 @@ void Game::updateCamera(double dt) {
   const bool zoomable = !watcher && !crane && doorT < 0 && !opens.blending() && (walker || cameraMode == "cockpit");
   input->viewZoom = zoomable;
   input->zoom.update(dt, settings.zoomRelease, zoomable);
+  // --- 2.6 lane c: a scene played puts the camera (the developer's camera stands where the scene says) ---
+  laneCamera(cam, dt);
+  // --- end 2.6 lane c ---
   if (watcher) {
     watchCamera(cam, dt);  // (v223/b: the free camera too – game_watch.cpp)
     return;

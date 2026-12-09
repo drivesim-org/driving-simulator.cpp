@@ -23,6 +23,23 @@ class EditCamera {
   double pitch = 0.9;
   /** looking straight down */
   bool top = false;
+  // --- 2.6 lane c: the fly and the walk camera of 4.2 ---
+  /**
+   * "fly": the eye is what stays – a drag looks round from it, two fingers move it sideways and up, a pinch (the
+   * wheel) flies forwards and back the way it looks.  The place looked at is kept `dist` in front of the eye, so
+   * that everything that asks where the view looks (the world loads round it, a tool puts something "here") goes
+   * on working.  "walk": the same with the eye at a person's height above the ground, moving over it.
+   */
+  bool fly = false;
+  bool walk = false;
+  static constexpr double EYE_HEIGHT = 1.7;
+  /** 'top' | 'orbit' | 'fly' | 'walk' */
+  const char* mode() const { return top ? "top" : walk ? "walk" : fly ? "fly" : "orbit"; }
+  /** Another camera; the eye stays where it is where that can be (into fly and walk), else the place looked at. */
+  void setMode(const char* name);
+  /** The eye put at a place, looking a way (yaw as a vehicle's, pitch down positive) – in any mode. */
+  void setEye(double ex, double ey, double ez, double yawTo, double pitchDown);
+  // --- end 2.6 lane c ---
 
   static constexpr double MIN_DIST = 4;
   static constexpr double MAX_DIST = 1500;
@@ -43,7 +60,7 @@ class EditCamera {
 
   /** where the eye is, and the vertical field of view (degrees) */
   void eye(double& ex, double& ey, double& ez) const;
-  double fov() const { return top ? 30 : 50; }
+  double fov() const { return top ? 30 : fly || walk ? 60 : 50; }
 
  private:
   double pitchNow() const { return top ? 1.5533 : pitch; }

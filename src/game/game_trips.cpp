@@ -30,6 +30,7 @@
 #include "core/js.h"
 #include "core/task.h"
 #include "game/address.h"
+#include "game/c26.h"
 #include "game/game.h"
 #include "game/nav.h"
 #include "game/routeextra.h"
@@ -495,10 +496,13 @@ void Game::startPreset(const std::string& id) {
   const RoutePoint& p0 = preset->points[0];
   const std::string name = routeNameOf(preset->id, lang) ? *routeNameOf(preset->id, lang) /* 2.6 lane x */ : tr("routes." + preset->id + ".name", lang);
   way.end = streetSpot(name, p0.x, p0.z, 0);
-  startTrip({}, true, &way);
+  // --- 2.6 lane c: a scene's "drive" has the autopilot drive the set route (game_scene.cpp) ---
+  const bool byItself = c26 && c26->presetByItself;
+  startTrip({}, !byItself, &way);
   // (2.6 lane x: an exam route of a patch is judged as strictly as the test)
   if (routeKindOf(preset->id) == "exam") rules->strict = true;
-  if (!demo) return;
+  if (!demo || byItself) return;
+  // --- end 2.6 lane c ---
   routeWatch = std::make_unique<RouteWatch>(from, plan->ways);
   hud->message(name, tr("routes.started", lang, {{"km", formatUnit(plan->metres / 1000, Unit::Kilometer, lang, 1)}}));
 }

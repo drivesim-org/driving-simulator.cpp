@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 #include "core/js.h"
 #include "platform/plat.h"
@@ -579,7 +580,10 @@ void TransitLayer::drawVehicle(const Ctx2D& g, const MapVehicle& v, double x, do
   g.globalAlpha(1);
 }
 
-std::vector<TransitCourse> TransitLayer::lineCourses(TransitSource& src, const TransitKind& kind, int index) {
+std::vector<TransitCourse> TransitLayer::lineCourses(TransitSource& src, const TransitKind& kind, int index) { return transitLineCourses(src, kind, index); }
+
+// --- 2.6 lane c: the course of a line ridden, on the corner map ---
+std::vector<TransitCourse> transitLineCourses(TransitSource& src, const TransitKind& kind, int index) {
   std::vector<TransitCourse> out;
   if (kind == "tram") {
     TransitCourse c = src.tramCourse(index);
@@ -596,6 +600,31 @@ std::vector<TransitCourse> TransitLayer::lineCourses(TransitSource& src, const T
   }
   return out;
 }
+
+std::vector<std::array<double, 2>> patternStopSpots(TransitSource& src, const TimetablePattern& pattern) {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  std::vector<std::array<double, 2>> out(pattern.stops.size(), {nan, nan});
+  Stops* stops = src.stops();
+  const TimetableLine* line = pattern.line;
+  const LineJson* tram = line && line->kind == "tram" ? src.tramLine(line->index) : nullptr;
+  BusLines* bl = line && line->kind != "tram" ? src.busLines() : nullptr;
+  const BusLine* bus = bl && line->index >= 0 && line->index < static_cast<int>(bl->lines.size()) ? bl->lines[static_cast<size_t>(line->index)] : nullptr;
+  for (size_t k = 0; k < out.size(); k++) {
+    const int place = k < pattern.places.size() ? pattern.places[k] : -1;
+    const int ls = k < pattern.lineStops.size() ? pattern.lineStops[k] : -1;
+    if (place >= 0 && stops && place < static_cast<int>(stops->places.size())) {
+      out[k] = {stops->places[static_cast<size_t>(place)].x, stops->places[static_cast<size_t>(place)].z};
+    } else if (tram && ls >= 0 && ls < static_cast<int>(tram->stops.size())) {
+      const std::pair<int, double>& st = tram->stops[static_cast<size_t>(ls)];
+      if (const std::optional<Spot> p = src.tramSpot(line->index, st, st, 0)) out[k] = {p->x, p->z};
+    } else if (bus && stops && ls >= 0 && ls < static_cast<int>(bus->stops.size())) {
+      const int pl = bus->stops[static_cast<size_t>(ls)].place;
+      if (pl >= 0 && pl < static_cast<int>(stops->places.size())) out[k] = {stops->places[static_cast<size_t>(pl)].x, stops->places[static_cast<size_t>(pl)].z};
+    }
+  }
+  return out;
+}
+// --- end 2.6 lane c ---
 
 bool TransitLayer::tap(double px, double py) {
   if (!shown || !pop_) return false;
@@ -675,10 +704,17 @@ void TransitLayer::render() {
     host_.redraw();
   });
   pop.toggleClass("bm-ctx", sel.kind == "vehicle");
+  pop.toggleClass("bm-linecard", sel.kind == "line");  // (2.6 lane c)
   if (sel.kind != "vehicle") {
     pop.style("left", "");
     pop.style("top", "");
   }
+  // --- 2.6 lane c: the card of the line chosen from the list ---
+  if (sel.kind == "line") {
+    renderLineCard(pop, head, close);
+    return;
+  }
+  // --- end 2.6 lane c ---
   if (sel.kind == "vehicle") {
     const MapVehicle* found = nullptr;
     for (const MapVehicle& q : list_)
@@ -893,11 +929,141 @@ void TransitLayer::fillLines() {
   box.append(ul);
 }
 
+// --- 2.6 lane c (request 15): the line's card – its course is on the map; "Ride this line" puts the camera on it ---
+void TransitLayer::renderLineCard(const El& pop, const El& head, const El& close) {
+  if (!card_) {
+    closePopup();
+    return;
+  }
+  const LineListEntry e = *card_;
+  TransitSource* src = host_.source();
+  const Timetable* tt = src ? src->timetable() : nullptr;
+  const El title = el("div", "bm-pop-title");
+  title.append(badge(e.kind, e.ref, e.colour), el("b", "", e.from.empty() && e.to.empty() ? t(e.kind == "tram" ? "transitTram" : "transitBus") : e.from + " – " + e.to));
+  head.append(title, close);
+  pop.append(head);
+  // the courses that can be ridden: the patterns of its timetable, the longest first (four at most to choose from)
+  std::vector<const TimetablePattern*> courses;
+  if (tt)
+    for (const int index : e.variants)
+      if (const TimetableLine* l = e.kind == "tram" ? tt->tram(index) : tt->bus(index))
+        for (const TimetablePattern& p : l->patterns) {
+          bool runs = p.stops.size() >= 2 && p.dep.size() >= p.stops.size() && p.arr.size() >= p.stops.size();
+          bool any = false;
+          for (const std::vector<double>& day : p.starts) any = any || !day.empty();
+          if (runs && any) courses.push_back(&p);
+        }
+  std::stable_sort(courses.begin(), courses.end(), [](const TimetablePattern* a, const TimetablePattern* b) { return a->stops.size() > b->stops.size(); });
+  // (of each destination the longest course)
+  std::vector<const TimetablePattern*> offered;
+  for (const TimetablePattern* p : courses) {
+    const std::string to = !p->to.empty() ? p->to : p->stops.back();
+    bool have = false;
+    for (const TimetablePattern* q : offered) have = have || (!q->to.empty() ? q->to : q->stops.back()) == to;
+    if (!have && offered.size() < 4) offered.push_back(p);
+  }
+  if (offered.empty() || !host_.ride) {
+    pop.append(el("small", "", t("cam.ride.none")));
+    return;
+  }
+  cardCourse_ = std::max(0, std::min(cardCourse_, static_cast<int>(offered.size()) - 1));
+  const TimetablePattern* course = offered[static_cast<size_t>(cardCourse_)];
+  const int stops = static_cast<int>(course->stops.size());
+  cardFrom_ = std::max(0, std::min(cardFrom_, stops - 2));
+  const auto press = [](const El& b, std::function<void()> run) {
+    b.type("button");
+    b.onclick([run = std::move(run)](dom::Event& ev) {
+      ev.stopPropagation();
+      const std::function<void()> fn = run;
+      fn();
+    });
+  };
+  // towards
+  pop.append(el("small", "bm-card-label", t("cam.ride.towards")));
+  const El dirs = el("div", "bm-row bm-card-dirs");
+  for (size_t i = 0; i < offered.size(); i++) {
+    const TimetablePattern* p = offered[i];
+    const bool on = static_cast<int>(i) == cardCourse_;
+    const El b = el("button", on ? "btn" : "btn ghost", "→ " + (!p->to.empty() ? p->to : p->stops.back()));
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.dataset("course", std::to_string(i));
+    press(b, [this, i] {
+      cardCourse_ = static_cast<int>(i);
+      cardFrom_ = 0;
+      render();
+    });
+    dirs.append(b);
+  }
+  pop.append(dirs);
+  // from which stop
+  pop.append(el("small", "bm-card-label", t("cam.ride.from")));
+  const El from = el("div", "bm-row bm-card-from");
+  const El less = el("button", "btn ghost bm-card-less", "‹");
+  less.setAttribute("aria-label", t("cam.ride.prev"));
+  less.disabled(cardFrom_ <= 0);
+  press(less, [this] {
+    cardFrom_--;
+    render();
+  });
+  const El more = el("button", "btn ghost bm-card-more", "›");
+  more.setAttribute("aria-label", t("cam.ride.next"));
+  more.disabled(cardFrom_ >= stops - 2);
+  press(more, [this] {
+    cardFrom_++;
+    render();
+  });
+  const El name = el("span", "bm-card-stop", course->stops[static_cast<size_t>(cardFrom_)]);
+  name.append(el("small", "", " " + t("cam.ride.count", {{"n", static_cast<double>(cardFrom_ + 1)}, {"m", static_cast<double>(stops)}})));
+  from.append(less, name, more);
+  pop.append(from);
+  // seen from
+  const El views = el("div", "bm-row bm-card-views");
+  for (const char* v : {"passenger", "cockpit", "chase"}) {
+    const std::string view = v;
+    const bool on = cardView_ == view;
+    const El b = el("button", on ? "btn" : "btn ghost", t(view == "passenger" ? "cam.passenger" : view == "cockpit" ? "viewCockpit" : "viewChase"));
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.dataset("view", view);
+    press(b, [this, view] {
+      cardView_ = view;
+      render();
+    });
+    views.append(b);
+  }
+  pop.append(views);
+  // the ride
+  const El go = el("button", "btn bm-card-ride", t("cam.ride.go"));
+  int line = -1;
+  for (const int index : e.variants)
+    if (const TimetableLine* l = e.kind == "tram" ? tt->tram(index) : tt->bus(index))
+      for (const TimetablePattern& p : l->patterns)
+        if (&p == course) line = index;
+  const bool can = host_.canWatch() && line >= 0;
+  go.disabled(!can);
+  const LineRideRequest req{e.kind, line, e.ref, e.colour, course, cardFrom_, cardView_};
+  press(go, [this, req] {
+    if (!host_.canWatch() || !host_.ride) return;
+    // (a copy: the ride shuts the map, and this card with it)
+    const std::function<void(const LineRideRequest&)> ride = host_.ride;
+    ride(req);
+  });
+  pop.append(go);
+  pop.append(el("small", "", t(can ? "cam.ride.hint" : "transitAttachNot")));
+}
+// --- end 2.6 lane c ---
+
 void TransitLayer::chooseLine(const LineListEntry& l) {
   line_ = LineShown{l.kind, l.index, l.colour};
   shown = true;
   showLines(false);
   closePopup();
+  // --- 2.6 lane c: its card – "Ride this line" ---
+  card_ = l;
+  cardCourse_ = 0;
+  cardFrom_ = 0;
+  sel_ = Sel{"line", "", nullptr};
+  render();
+  // --- end 2.6 lane c ---
   TransitSource* src = host_.source();
   if (src && host_.fit) {
     std::vector<float> way;

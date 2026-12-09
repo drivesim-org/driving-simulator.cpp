@@ -38,6 +38,7 @@
 #include "sim/rules.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
+#include "sim/vehicle/types.h"
 
 namespace fs {
 
@@ -57,6 +58,45 @@ inline constexpr int CYCLIST_FIELDS = 9;
 inline constexpr int RAIL_HEAD = 6;
 inline constexpr int RAIL_CAR_FIELDS = 5;
 
+// --- 2.6 lane c: what the wheels did (request 13: "replays do not show effects from wheels") ---
+/**
+ * The wheels' part of a frame ("fx"): a head – the layout's version, the speed, the heading, a motorcycle's lean, the
+ * dirt on the body, how wet the road was, the engine's speed and load, whether it ran, the wheels' radius – and
+ * FX_WHEEL_FIELDS a wheel: on the ground, sliding (0 … 1), slip ratio, the hub's place, the surface's grip, how deep
+ * the water stood there, whether the ground was hard.  A frame without it (a drive recorded by 2.5.0 or before, or
+ * a vehicle without wheels) plays as it always did: no marks, no spray, no sound.
+ */
+inline constexpr int REPLAY_FX_VERSION = 1;
+inline constexpr int FX_HEAD = 10;
+inline constexpr int FX_WHEEL_FIELDS = 9;
+
+/** The wheels at a moment of a drive – what the marks, the spray, the smoke and the sound are made of. */
+struct ReplayFx {
+  std::array<WheelState, 4> wheels{};
+  /** the water each wheel stood in (m) */
+  std::array<double, 4> water{0, 0, 0, 0};
+  /** the ground under each wheel was a road or paved */
+  std::array<bool, 4> hard{false, false, false, false};
+  double speed = 0;
+  double yaw = 0;
+  /** a motorcycle's lean (rad) */
+  double lean = 0;
+  /** the dirt on the body (0 … 1) */
+  double dirt = 0;
+  /** how wet the road was (0 … 1) */
+  double wet = 0;
+  double rpm = 0;
+  double load = 0;
+  bool engine = false;
+  double radius = 0.3;
+};
+std::vector<float> packFx(const ReplayFx& fx);
+/** false: not a wheels' part this version reads (too short, a newer layout) */
+bool unpackFx(const std::vector<float>& p, ReplayFx& fx);
+/** The wheels a share u of the way from a to b: places, slides and numbers in between, contact and ground as in a. */
+ReplayFx mixFx(const ReplayFx& a, const ReplayFx& b, double u);
+// --- end 2.6 lane c ---
+
 /** a part of a frame (a Float32Array; null: none) */
 using ReplayPart = std::shared_ptr<const std::vector<float>>;
 
@@ -69,6 +109,8 @@ struct ReplayFrame {
   ReplayPart look;
   /** a trailer: x, y, z, yaw, pitch, wheel turn, coupled */
   ReplayPart trailer;
+  /** 2.6 (lane c): the wheels – packFx (null: not recorded) */
+  ReplayPart fx;
   /** somebody on foot: x, y, z, yaw, metres walked, moving, riding (1) */
   ReplayPart walker;
   /** the traffic (CAR_FIELDS a car: id, style, x, y, z, yaw, pitch, wheel turn, indicator, braking, speed, colour, the bus line it runs or −1) – null: as in the last frame that has it */
@@ -115,6 +157,11 @@ class VisualPacker {
   std::vector<float> pack(const PackedFields& o);
   /** Writes a packed state back into `o` (an object of the same kind). */
   void unpack(const std::vector<float>& p, const PackedFields& o) const;
+  /**
+   * 2.6 (lane c): a packed state a share u of the way from a to b – the numbers and arrays named in `smooth` in
+   * between, everything else (flags, texts, gears) as in a.  (The wheels turned ten times a second before.)
+   */
+  std::vector<float> mix(const std::vector<float>& a, const std::vector<float>& b, double u, const std::vector<std::string>& smooth) const;
 
  private:
   std::optional<std::vector<std::string>> keys_;
@@ -195,6 +242,10 @@ class ReplayView {
   /** On by dt seconds of the drive's time (at the speed chosen); stops at the end. */
   void advance(double dt);
   void seek(double t);
+  /** 2.6 (lane c): how often the clock was put elsewhere – what was laid on the road while playing goes then */
+  int seeks = 0;
+  /** 2.6 (lane c): the wheels at the clock, between the two frames round it (none: not recorded) */
+  std::optional<ReplayFx> fx() const;
 
   /** The frame before the clock and the one after it, and how far between them it stands. */
   struct Between {
