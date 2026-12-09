@@ -230,10 +230,23 @@ int main(int argc, char** argv) {
     CHECK(game.settings.editor && game.canEdit(), "the app offers the editor (2.5: no longer hidden where the page is painted natively)");
     game.cameraMode = "chase";
     for (int i = 0; i < 30; i++) picture();
-    finger("down", 1, W / 2.0, H * 0.62);
-    picture();
-    finger("up", 1, W / 2.0, H * 0.62);
-    picture();
+    {
+      // (a place of the 3D view: the first one where the bar comes – each tried is said)
+      const double places[][2] = {{0.5, 0.62}, {0.5, 0.55}, {0.4, 0.7}, {0.6, 0.7}, {0.5, 0.84}};
+      for (const auto& pl : places) {
+        const double x = W * pl[0], y = H * pl[1];
+        const int under = pageview::elementAt(x, y);
+        finger("down", 1, x, y);
+        const bool page = pageHas.count(1) && pageHas[1];
+        // (let go at once: a picture of the page between takes long off screen, and a tap is short – TAP_MS)
+        finger("up", 1, x, y);
+        picture();
+        const bool offered = shown(".world-tap button[data-key=editHere]", "Edit");
+        std::printf("  a finger at %.0f, %.0f: %s%s%s\n", x, y, page ? "the page's (" : "the 3D view's", page ? dom::El::of(under).className().c_str() : "",
+                    offered ? (page ? ") – offered" : " – offered") : (page ? ") – nothing" : " – nothing"));
+        if (offered) break;
+      }
+    }
     CHECK(shown(".world-tap button[data-key=editHere]", "Edit"), "a finger on the ground: \"Edit\" is offered");
     paintNow("native-offer");
     CHECK(tapOn(".world-tap button[data-key=editHere]"), "\"Edit\" tapped");

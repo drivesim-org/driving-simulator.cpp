@@ -58,6 +58,7 @@
 #include "core/task.h"
 #include "engine/gpu.h"
 #include "game/game.h"
+#include "sim/vehicle/vehicle.h"
 #include "platform/native/pageview.h"
 #include "platform/overlay.h"
 #include "game/settings.h"
@@ -278,12 +279,9 @@ class UiScript {
         x_ = x;
         y_ = y;
         std::printf("fahrsim-sdl: script: a finger at %.0f, %.0f\n", x, y);
+        // (down and up at once: a tap on the 3D view is short – a slow picture between would make it a hold)
         sdl::touch("down", x, y);
-        phase_ = 1;
-        return -1;
-      }
-      if (phase_ == 1) {
-        sdl::touch("up", x_, y_);
+        sdl::touch("up", x, y);
         phase_ = 2;
         return -1;
       }
