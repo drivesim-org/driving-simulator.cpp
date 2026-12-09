@@ -326,6 +326,7 @@ class Hud {
   void showNews(std::function<void()> back);
 
   void showAbout(std::function<void()> back);
+  void showMyMaps(std::function<void()> back);
 
   void showIntro(const std::string& title, const std::string& text, std::function<void()> go);
 
