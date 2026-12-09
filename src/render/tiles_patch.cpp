@@ -434,7 +434,17 @@ struct SurfaceUv {
   const patch::SurfacePicture& s;
   Polyline3 line;
   double c = 1, sn = 0;
-  explicit SurfaceUv(const patch::SurfacePicture& picture) : s(picture) {
+  /** where u, v are 0 (a picture without an outline: a whole number of pictures from the map's origin, near the tile – small numbers, and the same picture across the tiles' rims) */
+  double ox = 0, oz = 0;
+  SurfaceUv(const patch::SurfacePicture& picture, double nearX, double nearZ) : s(picture) {
+    const double m = s.m > 0 ? s.m : 3;
+    if (s.ring.size() >= 2) {
+      ox = s.ring[0];
+      oz = s.ring[1];
+    } else {
+      ox = std::floor(nearX / m) * m;
+      oz = std::floor(nearZ / m) * m;
+    }
     c = std::cos(s.r);
     sn = std::sin(s.r);
     if (s.along.size() >= 4) {
@@ -452,8 +462,8 @@ struct SurfaceUv {
       a = p.off;
       b = p.s;
     } else {
-      a = x - s.ring[0];
-      b = z - s.ring[1];
+      a = x - ox;
+      b = z - oz;
     }
     const double m = s.m > 0 ? s.m : 3;
     u = (a * c + b * sn) / m;
@@ -483,7 +493,7 @@ void TileManager::setSurfaces(std::vector<patch::SurfacePicture> list) {
     const double x0 = h.cx - h.size / 2, z0 = h.cz - h.size / 2, x1 = h.cx + h.size / 2, z1 = h.cz + h.size / 2;
     bool touched = surfaced_.count(key) > 0;
     for (const std::vector<patch::SurfacePicture>* l : std::initializer_list<const std::vector<patch::SurfacePicture>*>{&old, &surfaces_})
-      for (const patch::SurfacePicture& s : *l) touched = touched || !(s.x1 < x0 || s.x0 > x1 || s.z1 < z0 || s.z0 > z1);
+      for (const patch::SurfacePicture& s : *l) touched = touched || s.everywhere || !(s.x1 < x0 || s.x0 > x1 || s.z1 < z0 || s.z0 > z1);
     if (!touched) continue;
     unsurface(*tile);
     surface(*tile);
@@ -520,7 +530,7 @@ void TileManager::surface(LoadedTile& tile) {
   const double tx0 = h.cx - h.size / 2, tz0 = h.cz - h.size / 2, tx1 = h.cx + h.size / 2, tz1 = h.cz + h.size / 2;
   std::vector<SurfaceUv> here;
   for (const patch::SurfacePicture& s : surfaces_)
-    if (!s.asset.empty() && s.ring.size() >= 6 && !(s.x1 < tx0 || s.x0 > tx1 || s.z1 < tz0 || s.z0 > tz1)) here.emplace_back(s);
+    if (!s.asset.empty() && (s.everywhere || (s.ring.size() >= 6 && !(s.x1 < tx0 || s.x0 > tx1 || s.z1 < tz0 || s.z0 > tz1)))) here.emplace_back(s, tx0, tz0);
   if (here.empty()) return;
   std::map<std::string, SkinOut> out;
   Surfaced state;
@@ -551,9 +561,9 @@ void TileManager::surface(LoadedTile& tile) {
       size_t which = here.size();
       for (size_t k = here.size(); k-- > 0;) {
         const patch::SurfacePicture& s = here[k].s;
-        if (s.mats == 0 || mx < s.x0 || mx > s.x1 || mz < s.z0 || mz > s.z1) continue;
+        if (s.mats == 0 || (!s.everywhere && (mx < s.x0 || mx > s.x1 || mz < s.z0 || mz > s.z1))) continue;
         if (s.mats != 0xffffffffu && (mat < 0 || mat > 31 || !((s.mats >> mat) & 1u))) continue;
-        if (!pointInRing(mx, mz, s.ring)) continue;
+        if (!s.everywhere && !pointInRing(mx, mz, s.ring)) continue;
         which = k;
         break;
       }
@@ -592,7 +602,7 @@ void TileManager::surface(LoadedTile& tile) {
   // the terrain inside an outline: a mesh of the picture laid on it, cut to the outline cell by cell
   for (const SurfaceUv& p : here) {
     const patch::SurfacePicture& s = p.s;
-    if (!s.terrain) continue;
+    if (!s.terrain || s.everywhere) continue;
     const double x0 = std::max(tx0, s.x0), z0 = std::max(tz0, s.z0), x1 = std::min(tx1, s.x1), z1 = std::min(tz1, s.z1);
     if (!(x1 > x0) || !(z1 > z0)) continue;
     double step = 2;

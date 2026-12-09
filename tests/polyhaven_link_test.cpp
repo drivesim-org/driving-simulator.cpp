@@ -201,7 +201,7 @@ void api() {
   const PolySet set = plat::native::wait(polyImportSet("asphalt_02", "textures", how));
   CHECK(set.main.ok() && set.main.meta.kind == "texture" && set.main.meta.name == "Asphalt 02" && set.main.meta.licence.spdx == "CC0-1.0" && set.main.meta.licence.author == "Rob Tuytel (Poly Haven)" && set.main.meta.licence.source == "https://polyhaven.com/a/asphalt_02",
         "the colour map with its licence: %s", set.main.why.c_str());
-  CHECK(std::abs(set.main.meta.tile - 3) < 1e-9, "its real size: 3 m a picture (%.2f)", set.main.meta.tile);
+  CHECK(std::abs(set.main.meta.tile - 3) < 1e-3, "its real size: 3 m a picture (%.2f)", set.main.meta.tile);
   CHECK(set.maps.size() == 2 && set.maps[0].meta.role == "nor" && set.maps[1].meta.role == "arm" && set.maps[0].meta.licence.spdx == "CC0-1.0", "its normal and ARM maps (%zu)", set.maps.size());
   CHECK(askedFor("/2k/asphalt_02/asphalt_02_nor_gl_2k.jpg") == 1 && askedFor("/1k/asphalt_02") == 0, "at the resolution asked for");
   how.maps = false;

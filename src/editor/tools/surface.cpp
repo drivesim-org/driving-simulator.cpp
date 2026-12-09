@@ -91,8 +91,8 @@ std::optional<SurfaceNow> surfaceNow(const Editor& ed, const Thing& thing, const
   const auto read = [](const Json& t) {
     SurfaceNow now;
     now.asset = t.at("a").asStr();
-    now.m = t.at("m").asNum();
-    now.r = t.at("r").asNum();
+    now.m = t.at("m").isNumber() ? t.at("m").number : 0;
+    now.r = t.at("r").isNumber() ? t.at("r").number : 0;
     return now;
   };
   if (thing.kind == "area") {

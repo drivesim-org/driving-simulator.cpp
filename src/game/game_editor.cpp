@@ -75,6 +75,7 @@
 #include "ui/editor/ground.h"  // (lane B, R4)
 #include "ui/editor/assets.h"  // (lane G, B4)
 #include "ui/editor/surface.h"  // (2.6, lane t)
+#include "editor/tools/look.h"  // (2.6, lane t)
 #include "render/skinmat.h"  // (2.6, lane t)
 #include "engine/geometries.h"  // (2.6, lane t: the sky of an HDRI)
 #include "ui/editor/collision.h"
@@ -1339,9 +1340,18 @@ void Game::editorFrame() {
   }
   // --- 2.6 lane t --- (the pictures the patches' areas put on the ground's surfaces, whenever the patches changed:
   // in the editor and in a game played with them – render/tiles.h setSurfaces)
-  if (app.tiles && app.patches && app.tiles->surfacesOf != app.patches->version) {
-    app.tiles->surfacesOf = app.patches->version;
-    app.tiles->setSurfaces(patch::surfacePictures(*app.patches));
+  // (… and under them the Poly Haven look: the ground's stock materials drawn with its textures, where they are here)
+  if (app.tiles && app.patches) {
+    const uint64_t now = app.patches->version * 1000003ull + patch::Assets::get().version;
+    if (app.tiles->surfacesOf != now) {
+      app.tiles->surfacesOf = now;
+      std::vector<patch::SurfacePicture> pictures = ed::lookPictures();
+      for (patch::SurfacePicture& s : patch::surfacePictures(*app.patches)) pictures.push_back(std::move(s));
+      // (the assets' version goes up for many reasons – a small picture made, a licence changed: only another list is news)
+      const auto same = [](const patch::SurfacePicture& a, const patch::SurfacePicture& b) { return a.id == b.id && a.asset == b.asset && a.m == b.m && a.r == b.r && a.mats == b.mats && a.terrain == b.terrain && a.everywhere == b.everywhere && a.ring == b.ring && a.along == b.along; };
+      const std::vector<patch::SurfacePicture>& had = app.tiles->surfaces();
+      if (pictures.size() != had.size() || !std::equal(pictures.begin(), pictures.end(), had.begin(), same)) app.tiles->setSurfaces(std::move(pictures));
+    }
   }
   // --- lane t: end ---
   if (state == "edit" && editorRun && signals) {

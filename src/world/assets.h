@@ -245,6 +245,8 @@ struct SurfacePicture {
   uint32_t mats = 0;
   /** the terrain inside the outline too: a mesh of its own laid on it */
   bool terrain = false;
+  /** (the Poly Haven look) no outline: wherever the ground has these materials – a picture with an outline lies over it */
+  bool everywhere = false;
   /** x, z, …: the picture runs along this line (v along it, u across); empty: it lies as the map's axes, turned by `r` */
   std::vector<double> along;
 };

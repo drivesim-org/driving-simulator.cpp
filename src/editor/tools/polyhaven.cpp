@@ -241,7 +241,7 @@ Task<PolyInfo> polyInfo(std::string slug) {
   for (const auto& [name, what] : j.at("authors").object) out.authors += (out.authors.empty() ? "" : ", ") + name;
   for (const Json& c : j.at("categories").array)
     if (c.isString()) out.categories.push_back(c.str);
-  out.polycount = j.at("polycount").asNum();
+  out.polycount = j.at("polycount").isNumber() ? j.at("polycount").number : 0;
   co_return out;
 }
 
@@ -280,8 +280,8 @@ PolyPage polyPageOf(const Json& assets, const PolyQuery& q) {
     Row r;
     r.slug = slug;
     r.name = e.at("name").isString() ? e.at("name").str.substr(0, 80) : polyName(slug);
-    r.downloads = e.at("download_count").asNum();
-    r.published = e.at("date_published").asNum();
+    r.downloads = e.at("download_count").isNumber() ? e.at("download_count").number : 0;
+    r.published = e.at("date_published").isNumber() ? e.at("date_published").number : 0;
     rows.push_back(std::move(r));
   }
   if (q.sort == "new") std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.published != b.published ? a.published > b.published : a.slug < b.slug; });
@@ -374,7 +374,10 @@ Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how,
       wants.push_back({"arm", "arm", "_arm"});
     }
     double total = 0, got = 0;
-    for (const Want& w : wants) total += atResolution(files.at(w.map), res).at("jpg").at("size").asNum();
+    for (const Want& w : wants) {
+      const Json& size = atResolution(files.at(w.map), res).at("jpg").at("size");
+      total += size.isNumber() ? size.number : 0;
+    }
     for (const Want& w : wants) {
       const std::string url = atResolution(files.at(w.map), res).at("jpg").at("url").asStr();
       const bool colour = std::string(w.role).empty();

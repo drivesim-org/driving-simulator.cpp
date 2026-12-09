@@ -212,7 +212,7 @@ void assets() {
         CHECK(std::abs(std::get<Vector3>(mat->patch->uniforms.at("fsPbr")->value).x - 0.8) < 1e-9 && std::get<Vector3>(mat->patch->uniforms.at("fsPbr")->value).y == 0, "its roughness; no metal without a metalness picture");
       }
     }
-  CHECK(meshes == 1 && detailed == 1, "the model's material is a detailed one (%zu of %zu)", detailed, meshes);
+  CHECK(meshes == 2 && detailed == 2, "the model's material is a detailed one, on the crate and on its lid (%zu of %zu)", detailed, meshes);
   skinmat::setDetailed(false);
   for (const ObjectPtr& c : thing->children)
     if (c->type == ObjectType::Mesh) CHECK(!skinmat::isDetailed(*static_cast<const Mesh&>(*c).material), "switched off: the thing that stands there is drawn plain");

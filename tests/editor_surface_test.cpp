@@ -358,7 +358,6 @@ void model() {
   Json other = Json::makeObject();
   other.set("glass", o->tex->at("wood"));
   CHECK(materialOf(AssetModels::get().instance(crate->id, &other)) == plain, "a material it does not have: its own stays");
-  ed.select(thing);
   CHECK(ed.selected && surfaceNow(ed, *ed.selected, "m:wood") && surfaceNow(ed, *ed.selected, "m:wood")->asset == brick && !surfaceNow(ed, *ed.selected, "m:*"), "known to lie there");
   const Thing now = *ed.selected;
   CHECK(setSurface(ed, now, "m:*", wood), "and another on all of them");
@@ -528,6 +527,12 @@ void baked() {
   CHECK(!left && r.rest.empty() && std::find(r.tilesWritten.begin(), r.tilesWritten.end(), WEST) != r.tilesWritten.end(), "the pictures are in the part, nothing of them left as an overlay (%zu left)", r.left.size());
   const std::string diff = plat::native::wait(proveBake(files, {doc}, r));
   CHECK(diff.empty(), "proven against the overlay:\n%s", diff.c_str());
+  // (a game that opens the map with the part: the part's assets made known – patch::attach)
+  {
+    auto set = std::make_shared<patch::PatchSet>();
+    auto loader = plat::native::wait(MapLoader::open(filesWithPart(files, r)));
+    plat::native::wait(patch::attach(loader, set));
+  }
   std::shared_ptr<BakeWorld> w = plat::native::wait(BakeWorld::open(filesWithPart(files, r), {}));
   plat::native::wait(w->loadAround(200, 300, 500));
   LoadedTile* t = plat::native::wait(w->loadTile(WEST));

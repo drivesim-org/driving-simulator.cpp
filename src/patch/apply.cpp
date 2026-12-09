@@ -1391,6 +1391,9 @@ void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
       }
     }
     if (any) mark(at, OpState::Applied);
+    // --- 2.6 lane t --- (a picture on the ground needs nothing of the roads: it is in force wherever its tiles are)
+    if (!any && r.at("tex").isObject()) mark(at, OpState::Applied);
+    // --- lane t: end ---
   }
   // (lane A, R2) the junctions whose roads changed made whole again, what is not of this chunk out; what changed told
   ne.finish();

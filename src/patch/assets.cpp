@@ -144,7 +144,7 @@ std::vector<SurfacePicture> surfacePictures(const PatchSet& set) {
     const AssetMeta* meta = Assets::get().meta(s.asset);
     s.m = t.at("m").isNumber() && t.at("m").number > 0 ? t.at("m").number : meta && meta->tile > 0 ? meta->tile : 3.0;
     s.m = std::clamp(s.m, 0.05, 500.0);
-    s.r = t.at("r").asNum() * 3.14159265358979323846 / 180;
+    s.r = t.at("r").isNumber() ? t.at("r").number * 3.14159265358979323846 / 180 : 0;
     s.ring = a.ring;
     s.x0 = a.x0;
     s.z0 = a.z0;
