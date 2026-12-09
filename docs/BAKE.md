@@ -171,6 +171,10 @@ into `collSeg`, the line of a hedge that is gone or made anew out of it (`bakedT
 bridges' parapets and tunnels made anew are still not written into `collSeg` (the game collides with them from the
 overlay only while the patch is applied – a baked bridge made by a patch has its picture, not its parapets' walls).
 
+**A tunnel's lamps** (2.5.0's overlay "glow" of a tunnel made by a patch) are baked: written into the tile's `struct`
+mesh in their light colour (`fileLayer`). A tile's file has no layer that shines by itself – in a baked tunnel the
+lamps are lit as its walls are, not unlit-bright as while the patch is applied.
+
 ## Not yet
 
 Parts for a region's entry in map-assets' `index.json` (the port reads regions' tiles by byte range out

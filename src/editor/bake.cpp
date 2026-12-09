@@ -147,6 +147,11 @@ std::string fileLayer(const std::string& overlay) {
   if (overlay == "pmark") return "mark";
   // (N6, rails: the tracks drawn anew are structures, as the map's build draws rails – objects.ts)
   if (overlay == "rails") return "struct";
+  // --- 2.6 lane n --- (a tunnel's lamps – 2.5.0's overlay "glow" – are written as structures: their boxes hang under the
+  // roof in their light colour; a tile's file has no layer that shines by itself, so in a baked tunnel they are lit as
+  // the walls are)
+  if (overlay == "glow") return "struct";
+  // --- lane n: end ---
   return "";
 }
 

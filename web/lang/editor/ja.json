@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "通常どおり",
   "ed.n26.park.trees": "並木の間隔",
   "ed.n26.park.noTrees": "なし",
-  "ed.n26.ter.houses": "家は地面を保ちます。家の下とその周囲1メートルの地形は変わりません。"
+  "ed.n26.ter.houses": "家は地面を保ちます。家の下とその周囲1メートルの地形は変わりません。",
+  "ed.n26.bus.days": "曜日",
+  "ed.n26.bus.all": "毎日",
+  "ed.n26.bus.week": "月曜～金曜",
+  "ed.n26.bus.sat": "土曜",
+  "ed.n26.bus.sun": "日曜・祝日",
+  "ed.n26.bus.differ": "曜日ごとに時刻表が異なります。表示・変更するには曜日を選んでください。"
 }

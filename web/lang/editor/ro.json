@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "ca de obicei",
   "ed.n26.park.trees": "Un copac la fiecare",
   "ed.n26.park.noTrees": "niciunul",
-  "ed.n26.ter.houses": "Casele își păstrează solul: terenul de sub o casă și un metru în jurul ei nu se schimbă."
+  "ed.n26.ter.houses": "Casele își păstrează solul: terenul de sub o casă și un metru în jurul ei nu se schimbă.",
+  "ed.n26.bus.days": "Zile",
+  "ed.n26.bus.all": "În fiecare zi",
+  "ed.n26.bus.week": "De luni până vineri",
+  "ed.n26.bus.sat": "Sâmbătă",
+  "ed.n26.bus.sun": "Duminici și sărbători",
+  "ed.n26.bus.differ": "Zilele au orare proprii – alege o zi pentru a-l vedea și a-l schimba."
 }

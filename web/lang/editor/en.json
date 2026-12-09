@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "as usual",
   "ed.n26.park.trees": "A tree every",
   "ed.n26.park.noTrees": "none",
-  "ed.n26.ter.houses": "Houses keep their ground: the terrain under a house and a metre round it does not change."
+  "ed.n26.ter.houses": "Houses keep their ground: the terrain under a house and a metre round it does not change.",
+  "ed.n26.bus.days": "Days",
+  "ed.n26.bus.all": "Every day",
+  "ed.n26.bus.week": "Monday to Friday",
+  "ed.n26.bus.sat": "Saturday",
+  "ed.n26.bus.sun": "Sundays and holidays",
+  "ed.n26.bus.differ": "The days have timetables of their own – choose a day to see and change it."
 }

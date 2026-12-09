@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "jako obvykle",
   "ed.n26.park.trees": "Strom každých",
   "ed.n26.park.noTrees": "žádný",
-  "ed.n26.ter.houses": "Domy si drží svou půdu: terén pod domem a metr kolem něj se nemění."
+  "ed.n26.ter.houses": "Domy si drží svou půdu: terén pod domem a metr kolem něj se nemění.",
+  "ed.n26.bus.days": "Dny",
+  "ed.n26.bus.all": "Každý den",
+  "ed.n26.bus.week": "Pondělí až pátek",
+  "ed.n26.bus.sat": "Sobota",
+  "ed.n26.bus.sun": "Neděle a svátky",
+  "ed.n26.bus.differ": "Dny mají vlastní jízdní řády – vyber den, abys ho viděl a mohl změnit."
 }

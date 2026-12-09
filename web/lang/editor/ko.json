@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "평소대로",
   "ed.n26.park.trees": "나무 간격",
   "ed.n26.park.noTrees": "없음",
-  "ed.n26.ter.houses": "집은 제 땅을 유지합니다. 집 아래와 그 둘레 1미터의 지형은 바뀌지 않습니다."
+  "ed.n26.ter.houses": "집은 제 땅을 유지합니다. 집 아래와 그 둘레 1미터의 지형은 바뀌지 않습니다.",
+  "ed.n26.bus.days": "요일",
+  "ed.n26.bus.all": "매일",
+  "ed.n26.bus.week": "월요일~금요일",
+  "ed.n26.bus.sat": "토요일",
+  "ed.n26.bus.sun": "일요일과 공휴일",
+  "ed.n26.bus.differ": "요일마다 시간표가 다릅니다. 보고 바꾸려면 요일을 선택하세요."
 }

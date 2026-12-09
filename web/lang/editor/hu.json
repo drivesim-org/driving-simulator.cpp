@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "a szokásos",
   "ed.n26.park.trees": "Egy fa ennyinként",
   "ed.n26.park.noTrees": "nincs",
-  "ed.n26.ter.houses": "A házak megtartják a talajukat: a ház alatti terep és körülötte egy méter nem változik."
+  "ed.n26.ter.houses": "A házak megtartják a talajukat: a ház alatti terep és körülötte egy méter nem változik.",
+  "ed.n26.bus.days": "Napok",
+  "ed.n26.bus.all": "Minden nap",
+  "ed.n26.bus.week": "Hétfőtől péntekig",
+  "ed.n26.bus.sat": "Szombat",
+  "ed.n26.bus.sun": "Vasárnap és ünnepnap",
+  "ed.n26.bus.differ": "A napoknak saját menetrendjük van – válassz egy napot a megtekintéséhez és módosításához."
 }

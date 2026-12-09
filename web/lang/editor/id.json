@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "seperti biasa",
   "ed.n26.park.trees": "Satu pohon setiap",
   "ed.n26.park.noTrees": "tidak ada",
-  "ed.n26.ter.houses": "Rumah mempertahankan tanahnya: medan di bawah rumah dan satu meter di sekelilingnya tidak berubah."
+  "ed.n26.ter.houses": "Rumah mempertahankan tanahnya: medan di bawah rumah dan satu meter di sekelilingnya tidak berubah.",
+  "ed.n26.bus.days": "Hari",
+  "ed.n26.bus.all": "Setiap hari",
+  "ed.n26.bus.week": "Senin sampai Jumat",
+  "ed.n26.bus.sat": "Sabtu",
+  "ed.n26.bus.sun": "Minggu dan hari libur",
+  "ed.n26.bus.differ": "Hari-hari memiliki jadwal sendiri – pilih satu hari untuk melihat dan mengubahnya."
 }

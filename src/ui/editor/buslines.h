@@ -43,6 +43,8 @@ class BusLinesUi {
   std::string tool;
   std::vector<int> picked;
   patch::Headway every{6 * 3600, 22 * 3600, 15};
+  /** (2.6 lane n) the day type the selected line's timetable is shown and changed for: −1 every day alike, 0 Monday to Friday, 1 Saturday, 2 Sundays and holidays */
+  int day = -1;
   bool back = true;
   std::string colour = "#0069b4";
   int lineFor = -1;

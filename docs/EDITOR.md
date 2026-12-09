@@ -3087,7 +3087,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
   `zigzag_rule26_test`.
 
 <!-- audit:begin -->
-462 rows, 12 open.
+464 rows, 12 open.
 
 | Panel | Control | Writes | Live | Next start | Bake | Open |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3468,9 +3468,11 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
 | buslines.cpp | ed-bus-back (new line: and back) | a second add busline, calls reversed | as the line | as the line | by design: overlay by design | – |
 | buslines.cpp | ed-bus-new (stops tapped, undo, ed-bus-finish, ed-bus-cancel) | add busline {ref,colour,calls,tt} | game_busedit.cpp:busEditFrame (the lines built anew; world/buslines.cpp) | game_busedit.cpp:busEditRead (patch/busedit.cpp) | by design: overlay by design, bake.cpp:73 | – |
 | buslines.cpp | ed-bus-line (data-line: a line near here) | view | the editor's screen | the editor's screen | n/a | – |
+| buslines.cpp | busline selected: its outline (the line along the roads it drives, its stops as pins) | view | buslines.cpp:busLineOutline (the ways' centre lines) &gt; shell.cpp (drawn over the picture); editor_lines26_test.cpp | the editor's screen | n/a | – |
 | buslines.cpp | busline: ed-bus-refIn | set busline.ref | patch/busedit.cpp:92 -&gt; world/buslines.cpp, boards | game_busedit.cpp:busEditRead | by design: overlay by design | – |
 | buslines.cpp | busline: ed-bus-colour | set busline.colour | patch/busedit.cpp:94, 360; world/buslines.cpp:43; sim/stopboards.cpp:61 | game_busedit.cpp:busEditRead | by design: overlay by design | – |
 | buslines.cpp | busline: ed-bus-remove | set busline.calls | patch/busedit.cpp:95 (routed anew) -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | by design: overlay by design | – |
+| buslines.cpp | busline: ed-bus-day (every day / Monday to Friday / Saturday / Sundays and holidays), then ed-bus-every / -first / -last | set busline.tt (that day type's entry; every day: all three) | tools/busline.cpp:BusLineEditor::setHeadway &gt; patch/busedit.cpp:addBusHeadways (the pattern's departures of each day type) via game_busedit.cpp:busEditTimetable &gt; sim/timetable.cpp (the timed buses of the day); editor_lines26_test.cpp | game_busedit.cpp:busEditTimetable | by design: overlay by design, bake.cpp:73 | – |
 | buslines.cpp | busline: ed-bus-addCall (then a stop tapped) | set busline.calls | patch/busedit.cpp:95 -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | by design: overlay by design | – |
 | buslines.cpp | busline: ed-bus-every / ed-bus-first / ed-bus-last | set busline.tt | patch/busedit.cpp:96, 371-390; game_busedit.cpp:130 (timetables read again) | game_busedit.cpp:busEditTimetable | by design: overlay by design | – |
 | buslines.cpp | busline: ed-bus-delete | del busline | patch/busedit.cpp -&gt; game_busedit.cpp:busEditFrame | game_busedit.cpp:busEditRead | by design: overlay by design | – |
@@ -3742,11 +3744,47 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | **G3 Segmenter / combiner** ✔ as built (2.5.0) – 5.8 "Maps' segmenter / combiner" as built (G3, 2.5.0), docs/MAPCUT.md | the overlap page, plans, `maptool segment/combine` | L | T1 | 3.0.0 → 2.5.0 |
 | **G4 Server workflow** ✔ (as built (2.5.0): 3.7 "As built (G4)") | review queue in the game's admin panel (look on the map, report, download, accept/reject with a note, part of the map, delete, merge the chosen into one file), the player's game reading the state and the note, the applied list naming the account, credits in "About"; `net/patchreview`, `ui/patchqueue`, tests `net_patches_test` (CI "Real server (patches)"), `game_review_test` (CI "Real map") | M | S5 | 2.5.0 |
 | **G5 Editor on SDL / Android** ✔ (5.9 "As built (G5, 2.5.0)") | the native painter for the kit's subset (2.4's page painter), file dialogs, share, the view's gestures; the apps' CI runs through the editor. Test: `game_editor_native_test` | L | the SDL track | 3.0.0 → 2.5.0 |
-| **G6 Tile format v3** | owner runs and building ids from the map build; exact masks and building refs | M | original repo | with the next full map build |
+| **G6 Tile format v3** | owner runs and building ids from the map build; exact masks and building refs | M | original repo | with the next full map build – not landed in 2.6.0: the plan is below ("G6 – tile format v3") |
 
 **2.2.0** = F1–F3 + S1–S7: a complete loop (tap → edit → file/server → admin lists it → everybody has it) over
 everything that needs no new triangles. **2.3.0** = the road release. **2.4.0** = buildings and assets.
 **2.5.0** = building networks, transit, the full bake. **3.0.0** = the game builder.
+
+#### G6 – tile format v3: not landed in 2.6.0; the plan (lane n, 2026-12-09)
+
+Looked at for 2.6.0 and left: a format change proven only on the few tiles a bake writes, with no map build to make
+the other half (the tiles of the map itself), would be a half-landed format – and on this machine nothing of it could
+be compiled or run outside CI. What is needed, in the order it can be built and proven:
+
+1. **The record.** A tile of v3 has, beside what v2 has (the header's `v` is 3; a v2 reader ignores sections it does
+   not know, so a v3 tile opens in 2.5): per mesh layer `ground`, `mark`, `struct` a section `<layer>_own` – runs
+   `(owner, triangles)` over the layer's triangles in the order of its index, `owner` = 0 (nobody: terrain skirts,
+   what the build cannot say), `1 + 2·edge` (a road), `2 + 2·node` (a junction), numbers of the map's net;
+   `bldg_own` – runs `(building id, triangles)` over `bldg` (and `fdet_own` over the details), the id the pipeline's
+   (`observed-buildings.json`'s key: the OSM way or relation); `collId` – the building id of every ring of
+   `collPts` / `collCnt`. Runs, not a number per triangle: a tile has ~10⁵ triangles and ~10³ owners.
+2. **The generators say who owns a triangle** (`worldgen/meshacc`): `MeshAcc::tri` appends the owner that is current
+   (`gen::OwnerScope owner(ts, 1 + 2·e.id)` round `mesher.edge`, `markings`, `crossingsOf`, `streetDetailOf`,
+   `medianOf`, `treeBulbsOf`; `2 + 2·n.id` round `junction`, `streetDetailAt`) – the same change in
+   `tools/mapgen/meshacc.ts` of the original (`TileData.own`), which is the pipeline's half: a branch of
+   `driving-simulator.ts`, merged with the next full map build.
+3. **The reader** (`world/tilefmt`): `UnpackedTile::owners(layer)` → the runs (empty for v2); `tileKey`-independent,
+   tested by `tile_v3_test` (a made-up tile written with runs and read again; a v2 tile reads as before).
+4. **Exact masks** (`TileManager::mask`, `RoadRegen::apply`, `tools/baked.cpp`): where a layer has runs, the triangles
+   whose owner is a road or junction marked go – by their number, not by their middle – and only triangles of owner 0
+   are still asked by footprint (`masked(x, z)`); a building's ref is its id (`{"k":"building","id":…}`), found by
+   `bldg_own`, where a tile has it – else the footprint match of 4.8. `mask_exact_test`: two roads side by side, one
+   made anew – no triangle of the other goes, none of its own stays.
+5. **fs_bake writes v3** for the tiles it writes: the triangles of what was made anew have their owner from the
+   generators (2), the tile's own keep theirs (a v3 tile) or get 0 (a v2 tile: the bake cannot know); buildings made
+   anew get ids above the pipeline's (`1e12 + n`, as roads made by patches are numbered after the map's). So an
+   edited region is exact where it was edited before. `bake_v3_realmap_test`: a street widened, baked, the part
+   opened, the street narrowed again – every triangle of the first bake's road is masked, a CI picture shows no sliver.
+6. **Buildings follow the ground** (5.11's left-over) and frontage per road (R1's `islands` and frontage) become
+   possible with 1–5: a building's triangles are known by its id, a hedge's by its road.
+
+Proof on this machine is possible for 2, 3, 5 and for 4 on baked tiles; 1's other half and "every tile of the map
+has runs" need a map build (docs/STATUS.md: not possible here).
 
 ### 7.4 Risks
 

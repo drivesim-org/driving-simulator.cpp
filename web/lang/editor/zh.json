@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "照常",
   "ed.n26.park.trees": "树的间距",
   "ed.n26.park.noTrees": "无",
-  "ed.n26.ter.houses": "房屋保持其地面：房屋下方及周围一米内的地形不会改变。"
+  "ed.n26.ter.houses": "房屋保持其地面：房屋下方及周围一米内的地形不会改变。",
+  "ed.n26.bus.days": "日期",
+  "ed.n26.bus.all": "每天",
+  "ed.n26.bus.week": "周一至周五",
+  "ed.n26.bus.sat": "周六",
+  "ed.n26.bus.sun": "周日和节假日",
+  "ed.n26.bus.differ": "各日有各自的时刻表——选择一天以查看和更改。"
 }

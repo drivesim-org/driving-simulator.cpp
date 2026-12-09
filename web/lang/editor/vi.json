@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "như thường lệ",
   "ed.n26.park.trees": "Khoảng cách giữa các cây",
   "ed.n26.park.noTrees": "không có",
-  "ed.n26.ter.houses": "Nhà giữ nguyên nền đất: địa hình dưới ngôi nhà và trong một mét quanh nó không thay đổi."
+  "ed.n26.ter.houses": "Nhà giữ nguyên nền đất: địa hình dưới ngôi nhà và trong một mét quanh nó không thay đổi.",
+  "ed.n26.bus.days": "Ngày",
+  "ed.n26.bus.all": "Mỗi ngày",
+  "ed.n26.bus.week": "Thứ Hai đến thứ Sáu",
+  "ed.n26.bus.sat": "Thứ Bảy",
+  "ed.n26.bus.sun": "Chủ nhật và ngày lễ",
+  "ed.n26.bus.differ": "Các ngày có lịch chạy riêng – hãy chọn một ngày để xem và thay đổi."
 }

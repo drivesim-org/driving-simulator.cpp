@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "wie üblich",
   "ed.n26.park.trees": "Ein Baum alle",
   "ed.n26.park.noTrees": "keiner",
-  "ed.n26.ter.houses": "Häuser behalten ihren Boden: Das Gelände unter einem Haus und einen Meter darum herum ändert sich nicht."
+  "ed.n26.ter.houses": "Häuser behalten ihren Boden: Das Gelände unter einem Haus und einen Meter darum herum ändert sich nicht.",
+  "ed.n26.bus.days": "Tage",
+  "ed.n26.bus.all": "Jeden Tag",
+  "ed.n26.bus.week": "Montag bis Freitag",
+  "ed.n26.bus.sat": "Samstag",
+  "ed.n26.bus.sun": "Sonn- und Feiertage",
+  "ed.n26.bus.differ": "Die Tage haben eigene Fahrpläne – wähle einen Tag, um ihn zu sehen und zu ändern."
 }

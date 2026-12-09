@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "zoals gewoonlijk",
   "ed.n26.park.trees": "Een boom om de",
   "ed.n26.park.noTrees": "geen",
-  "ed.n26.ter.houses": "Huizen houden hun grond: het terrein onder een huis en een meter eromheen verandert niet."
+  "ed.n26.ter.houses": "Huizen houden hun grond: het terrein onder een huis en een meter eromheen verandert niet.",
+  "ed.n26.bus.days": "Dagen",
+  "ed.n26.bus.all": "Elke dag",
+  "ed.n26.bus.week": "Maandag t/m vrijdag",
+  "ed.n26.bus.sat": "Zaterdag",
+  "ed.n26.bus.sun": "Zon- en feestdagen",
+  "ed.n26.bus.differ": "De dagen hebben een eigen dienstregeling – kies een dag om die te zien en te wijzigen."
 }

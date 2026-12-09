@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "lo habitual",
   "ed.n26.park.trees": "Un árbol cada",
   "ed.n26.park.noTrees": "ninguno",
-  "ed.n26.ter.houses": "Las casas conservan su suelo: el terreno bajo una casa y un metro a su alrededor no cambia."
+  "ed.n26.ter.houses": "Las casas conservan su suelo: el terreno bajo una casa y un metro a su alrededor no cambia.",
+  "ed.n26.bus.days": "Días",
+  "ed.n26.bus.all": "Todos los días",
+  "ed.n26.bus.week": "De lunes a viernes",
+  "ed.n26.bus.sat": "Sábado",
+  "ed.n26.bus.sun": "Domingos y festivos",
+  "ed.n26.bus.differ": "Los días tienen horarios propios: elige un día para verlo y cambiarlo."
 }

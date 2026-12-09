@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "si zakonisht",
   "ed.n26.park.trees": "Një pemë çdo",
   "ed.n26.park.noTrees": "asnjë",
-  "ed.n26.ter.houses": "Shtëpitë e ruajnë truallin e tyre: terreni nën një shtëpi dhe një metër përreth saj nuk ndryshon."
+  "ed.n26.ter.houses": "Shtëpitë e ruajnë truallin e tyre: terreni nën një shtëpi dhe një metër përreth saj nuk ndryshon.",
+  "ed.n26.bus.days": "Ditët",
+  "ed.n26.bus.all": "Çdo ditë",
+  "ed.n26.bus.week": "Nga e hëna në të premte",
+  "ed.n26.bus.sat": "E shtunë",
+  "ed.n26.bus.sun": "Të dielat dhe festat",
+  "ed.n26.bus.differ": "Ditët kanë oraret e tyre – zgjidh një ditë për ta parë dhe ndryshuar."
 }

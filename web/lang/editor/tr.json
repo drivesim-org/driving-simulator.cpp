@@ -1551,5 +1551,11 @@
   "ed.n26.park.usual": "her zamanki gibi",
   "ed.n26.park.trees": "Ağaç aralığı",
   "ed.n26.park.noTrees": "yok",
-  "ed.n26.ter.houses": "Evler zeminlerini korur: bir evin altındaki ve çevresindeki bir metrelik arazi değişmez."
+  "ed.n26.ter.houses": "Evler zeminlerini korur: bir evin altındaki ve çevresindeki bir metrelik arazi değişmez.",
+  "ed.n26.bus.days": "Günler",
+  "ed.n26.bus.all": "Her gün",
+  "ed.n26.bus.week": "Pazartesi–Cuma",
+  "ed.n26.bus.sat": "Cumartesi",
+  "ed.n26.bus.sun": "Pazar ve tatil günleri",
+  "ed.n26.bus.differ": "Günlerin kendi tarifeleri var – görmek ve değiştirmek için bir gün seç."
 }
