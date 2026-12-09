@@ -126,7 +126,8 @@ int main() {
       const size_t all = ed.rulePreview(def.key, v, {}).size();
       const size_t here = ed.rulePreview(def.key, v, area).size();
       std::printf("  %-14s %-6g changes %5zu roads of the loaded map, %4zu in the area (%.0f ms)\n", def.key, v, all, here, plat::nowMs() - t0);
-      if (def.key != std::string("gen.taper")) CHECK(here > 0 && all >= here, "%s changes something", def.key);
+      // (2.6.x roads: gen.woodEdge changes no road – the tiles' trees; editor_rules26x_test)
+      if (def.key != std::string("gen.taper") && def.key != std::string("gen.woodEdge")) CHECK(here > 0 && all >= here, "%s changes something", def.key);
     }
 
     // --- the limit of the residential streets in town of the area ---

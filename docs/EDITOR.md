@@ -2388,7 +2388,7 @@ carriageway close before the crossing), the **cloverleaf** also the loop from th
 (in the quarter after it: it leaves the carriageway close after the crossing and joins the road crossed heading
 towards the motorway) – between the two loops the carriageway's weave under or over the road crossed.  A loop's circle
 is 32, 40 or 50 m round (the first that fits), 8 m clear of the carriageway's edge and 6 m of the road crossed's;
-where it meets the carriageway (30 … 80 m from the crossing) and the road crossed (14 m apart for the two loops of a
+where it meets the carriageway (20 … 80 m from the crossing) and the road crossed (14 m apart for the two loops of a
 side) must be on the ground; the diamond's junction on the road crossed then lies beyond the loops (`beyond`).  No
 line of the plan may cross another where neither is joined (`linesCross` – the lines of one step are not yet roads, so
 `roadLine` could not join them): else, or where nothing fits, "No room for the loops here".  One step with the

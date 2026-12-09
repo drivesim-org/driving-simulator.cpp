@@ -258,19 +258,19 @@ InterchangePlan planInterchange(const World& w, double x, double z, double reach
       const double gapA = side->m->width / 2 + 8, gap2 = side->r->width / 2 + 6;
       bool fits = false;
       for (const double r : INTERCHANGE_LOOP_R) {
-        for (const double d1 : {30.0, 45.0, 60.0, 80.0}) {
+        for (const double d1 : {20.0, 30.0, 45.0, 60.0, 80.0}) {
           // where the loops meet the carriageway (on the ground) and the road crossed (on the ground, 14 m apart: the loop off
           // the carriageway joins it 12 m nearer than the circle's side, the loop onto it leaves it 26 m nearer)
           const std::optional<Along> after = alongWay(*side->m, pc.s, true, d1), before = alongWay(*side->m, pc.s, false, d1);
           if (!after || !before) continue;
-          const double qx = std::max(r + gap2, d1 + 35);
           const std::optional<std::array<double, 2>> jOut = roadPoint(w, side->x + ux * (gapA + r - 12), side->z + uz * (gapA + r - 12), 4, groundRoad);
           const std::optional<std::array<double, 2>> jIn = roadPoint(w, side->x + ux * (gapA + r - 26), side->z + uz * (gapA + r - 26), 4, groundRoad);
           if (!jIn || (shape == InterchangeShape::Clover && !jOut)) continue;
           loops.clear();
           loops.push_back(loopLine({side->x, side->z}, {tx, tz}, {ux, uz}, {before->x, before->z}, gapA, gap2, r, *jIn, true));
           if (shape == InterchangeShape::Clover) loops.push_back(loopLine({side->x, side->z}, {tx, tz}, {ux, uz}, {after->x, after->z}, gapA, gap2, r, *jOut, false));
-          beyond = gapA + 2 * r + 30 + std::max(0.0, qx - r - gap2);
+          // (the slip roads' junction beyond the loops; whether their lines go round the loops is checked below – linesCross)
+          beyond = gapA + 2 * r + 25;
           fits = true;
           break;
         }

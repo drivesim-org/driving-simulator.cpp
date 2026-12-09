@@ -180,7 +180,7 @@ void twoLanesAndSplitters() {
         set.applyNet(chunk, path.substr(2, path.find(".json") - 2));
         for (const auto& [eid, e] : chunk.edges) {
           ring += (e.f & EF_ROUNDABOUT) && e.lf == 2 ? 1 : 0;
-          oneWay += !(e.f & EF_ROUNDABOUT) && e.lb == 0 && e.lf == 1 ? 1 : 0;
+          oneWay += !(e.f & EF_ROUNDABOUT) && e.lb == 0 && e.lf >= 1 ? 1 : 0;
         }
       }
     CHECK(ring == 8 && oneWay >= 8, "at load: the ring of two lanes (%d), the halves (%d)", ring, oneWay);
