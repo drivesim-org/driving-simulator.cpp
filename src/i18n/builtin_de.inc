@@ -2815,9 +2815,9 @@ R"FSLANG({
 "open.garageShut":"Garagentor schließen",
 "open.thing":"Öffnen",
 "open.thingShut":"Schließen",
-"news.next_roads.intro":"Diese Version bringt mehr für Straßen im Editor. Neu:",
-"news.next_roads.roundabout":"Kreisverkehre mit zwei Fahrstreifen und mit Fahrbahnteilern: Jede Zufahrt teilt sich vor dem Ring in Ein- und Ausfahrt, eine Grasinsel mit Zeichen 222 dazwischen. Der Verkehr fährt auf beiden Streifen, und „Kreisverkehr entfernen“ nimmt die Inseln mit.",
-"news.next_roads.buses":"Selbst gezeichnete Buslinien werden in Kartenteile eingebacken: Die Linie, ihr Weg über die Straßen und die Busse ihres Takts sind im Teil enthalten, auch ohne den Patch.",
-"news.next_roads.rules":"Zwei neue Weltregeln: der Bordsteinradius an Kreuzungen (die Ecken werden runder oder enger, die Straßenenden folgen) und die Bäume am Waldrand (lichten oder mit jungen Bäumen verdichten). In einem Gebiet werden beide eingebacken.",
-"news.next_roads.interchange":"Neben der Raute baut der Editor jetzt Anschlussstellen als halbes Kleeblatt und als Kleeblatt, mit Schleifen auf die und von der Autobahn."
+"news.2_6_2.intro":"Diese Version bringt mehr für Straßen im Editor. Neu:",
+"news.2_6_2.roundabout":"Kreisverkehre mit zwei Fahrstreifen und mit Fahrbahnteilern: Jede Zufahrt teilt sich vor dem Ring in Ein- und Ausfahrt, eine Grasinsel mit Zeichen 222 dazwischen. Der Verkehr fährt auf beiden Streifen, und „Kreisverkehr entfernen“ nimmt die Inseln mit.",
+"news.2_6_2.buses":"Selbst gezeichnete Buslinien werden in Kartenteile eingebacken: Die Linie, ihr Weg über die Straßen und die Busse ihres Takts sind im Teil enthalten, auch ohne den Patch.",
+"news.2_6_2.rules":"Zwei neue Weltregeln: der Bordsteinradius an Kreuzungen (die Ecken werden runder oder enger, die Straßenenden folgen) und die Bäume am Waldrand (lichten oder mit jungen Bäumen verdichten). In einem Gebiet werden beide eingebacken.",
+"news.2_6_2.interchange":"Neben der Raute baut der Editor jetzt Anschlussstellen als halbes Kleeblatt und als Kleeblatt, mit Schleifen auf die und von der Autobahn."
 })FSLANG"

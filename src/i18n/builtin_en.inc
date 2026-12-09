@@ -2815,9 +2815,9 @@ R"FSLANG({
 "open.garageShut":"Shut the garage door",
 "open.thing":"Open",
 "open.thingShut":"Shut",
-"news.next_roads.intro":"This release brings more for roads in the editor. New:",
-"news.next_roads.roundabout":"Roundabouts of two lanes and with splitter islands: each road splits into a way in and a way out before the ring, an island of grass with sign 222 between them. The traffic drives on both lanes, and \"Take the roundabout away\" takes the islands too.",
-"news.next_roads.buses":"Bus lines you draw are baked into map parts: the line, its way over the roads and the buses of its timetable are in the part, even without the patch.",
-"news.next_roads.rules":"Two new world rules: the kerb radius at junctions (the corners rounder or tighter, the roads' ends follow) and the trees at wood edges (thinned, or made denser with young trees). Inside an area both are baked.",
-"news.next_roads.interchange":"Besides the diamond, the editor now builds interchanges as a half cloverleaf and a cloverleaf, with loops onto and off the motorway."
+"news.2_6_2.intro":"This release brings more for roads in the editor. New:",
+"news.2_6_2.roundabout":"Roundabouts of two lanes and with splitter islands: each road splits into a way in and a way out before the ring, an island of grass with sign 222 between them. The traffic drives on both lanes, and \"Take the roundabout away\" takes the islands too.",
+"news.2_6_2.buses":"Bus lines you draw are baked into map parts: the line, its way over the roads and the buses of its timetable are in the part, even without the patch.",
+"news.2_6_2.rules":"Two new world rules: the kerb radius at junctions (the corners rounder or tighter, the roads' ends follow) and the trees at wood edges (thinned, or made denser with young trees). Inside an area both are baked.",
+"news.2_6_2.interchange":"Besides the diamond, the editor now builds interchanges as a half cloverleaf and a cloverleaf, with loops onto and off the motorway."
 })FSLANG"
