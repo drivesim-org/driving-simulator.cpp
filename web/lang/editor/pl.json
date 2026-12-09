@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Wybierz część, potem materiał, kolor lub obraz. Część oznaczona • ma własne.",
   "ed.b26.stepPaint": "Pomalowano ściany: {what}",
   "ed.b26.stepKeep": "Przywrócono zmierzony kształt: {what}",
-  "ed.b26.stepRow": "Szereg domów: {what}"
+  "ed.b26.stepRow": "Szereg domów: {what}",
+  "ed.n26.park.bays": "Miejsca",
+  "ed.n26.park.marked": "Wyznaczone liniami",
+  "ed.n26.park.cars": "Zaparkowane auta",
+  "ed.n26.park.usual": "jak zwykle",
+  "ed.n26.park.trees": "Drzewo co",
+  "ed.n26.park.noTrees": "brak",
+  "ed.n26.ter.houses": "Domy zachowują swój grunt: teren pod domem i metr wokół niego się nie zmienia."
 }

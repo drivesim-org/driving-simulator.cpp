@@ -241,6 +241,8 @@
   "v.solidLane.why": "Không được đè lên vạch liền giữa hai làn cùng chiều: hãy đi trong làn của mình cho đến khi vạch lại là vạch đứt.",
   "v.busLane.title": "Đi vào làn xe buýt",
   "v.busLane.why": "Làn đường có biển 245 và chữ \"BUS\" chỉ dành cho xe buýt (và cho taxi hoặc người đi xe đạp nếu có biển phụ cho phép). Các xe khác chỉ được đi vào để rẽ phải, ở chỗ vạch rộng của nó đứt quãng trước giao lộ.",
+  "v.zigzag.title": "Dừng xe trên vạch zíc zắc",
+  "v.zigzag.why": "Vạch zíc zắc dọc bó vỉa (biển 299) đánh dấu nơi không ai được dừng hay đỗ xe: ở trạm xe buýt, trước lối sang đường. Hãy dừng trước hoặc sau vạch đó.",
   "version.original": "Các phiên bản trước 2.0.0 là trò chơi gốc (TypeScript) và được chơi trên trang web riêng của nó.",
   "net.pickFile": "Chọn ảnh …",
   "devMap.part": "Đang tải một phần bản đồ",

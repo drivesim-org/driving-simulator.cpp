@@ -76,6 +76,7 @@
 #include "sim/clearlanes.h"
 #include "sim/collision.h"
 #include "editor/tools/collision.h"
+#include "editor/tools/roadregen.h"  // (2.6 lane n)
 #include "patch/assets.h"  // (2.3, editor B4)
 #include "sim/emergency.h"
 #include "sim/follow.h"
@@ -1064,6 +1065,19 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
       ed::reportCollision(*app.patches, tile);
       if (segments && ed::wallsWithCollision(*app.patches, tile, *segments, keptWalls)) segments = &keptWalls;
     }
+    // --- 2.6 lane n --- (a median's hedge of a road made anew: the tile's own wall of it goes with its picture – what
+    // stands there now has its walls from RoadRegen, editor/tools/roadregen.h)
+    std::vector<float> hedgeless;
+    if (segments && editor && editor->roadRegen()) {
+      const ed::RoadRegen& made = *editor->roadRegen();
+      for (size_t i = 0; i + 4 < segments->size(); i += 5) {
+        const float* w = segments->data() + i;
+        if (made.hedgeMasked((w[0] + w[2]) / 2.0, w[4] + 0.4, (w[1] + w[3]) / 2.0)) continue;
+        hedgeless.insert(hedgeless.end(), w, w + 5);
+      }
+      if (hedgeless.size() != segments->size()) segments = &hedgeless;
+    }
+    // --- lane n: end ---
     // (put in after the walls that reach into a lane are cut back: a barrier across a lane is meant to be there)
     std::vector<float> shapeWalls;
     // --- 2.6 lane s --- (the shapes have their heights: what does not reach into one goes past – sim/collision.h tallWalls)

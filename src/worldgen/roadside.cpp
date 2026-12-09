@@ -8,6 +8,8 @@
 #include "core/geom.h"
 #include "core/js.h"
 #include "world/tilefmt.h"
+#include "world/xsection.h"
+#include "worldgen/parking.h"
 
 namespace fs::gen {
 
@@ -52,5 +54,63 @@ void kerbedBox(World& world, TileSet& ts, const Edge& e, int side, double s0, do
     addQuad(ts, Layer::ground, q, {static_cast<double>(GM_KERB)}, tmp.tx * dir, 0, tmp.tz * dir);
   }
 }
+
+// --- 2.6 lane n ---
+int vergeTreesOf(World& world, TileSet& ts, const Edge& e) {
+  int count = 0;
+  const double s0 = e.cutA + 1;
+  const double s1 = e.len - e.cutB - 1;
+  if (s1 - s0 < 3) return 0;
+  SurfaceHit hit;
+  for (const int side : {1, -1}) {
+    const RoadSideJson* xs = side > 0 ? e.xl.get() : e.xr.get();
+    if (!xs || !xs->vt || *xs->vt == 0) continue;
+    const double sw = side > 0 ? e.swL : e.swR;
+    const double lift = sw > 0 ? (side > 0 ? e.kerbL : e.kerbR) : 0;
+    const SideLayout lay = sideLayout(e.width / 2, sw, xs);
+    if (!lay.verge || (*lay.verge)[1] - (*lay.verge)[0] < 0.8) continue;
+    const double mid = ((*lay.verge)[0] + (*lay.verge)[1]) / 2;
+    for (double s = s0 + 4; s < s1 - 3; s += 10) {
+      std::vector<double> p;
+      at(world, e, s, side * mid, lift, p);
+      // (free of other roads and junctions)
+      if (world.surfaceAt(p[0], p[2], p[1] + 0.5, hit) && (hit.node || (hit.edge && hit.edge != &e))) continue;
+      const double h = 5 + 2 * parkMix01({static_cast<double>(e.osm), static_cast<double>(side), jsRound(s), 41});
+      std::vector<double>& trees = ts.at(p[0], p[2]).trees;
+      trees.insert(trees.end(), {jsRound(p[0] * 10) / 10, jsRound(p[1] * 10) / 10, jsRound(p[2] * 10) / 10, jsRound(h * 10) / 10, 3.0});
+      count++;
+    }
+  }
+  return count;
+}
+
+int treeBulbsOf(World& world, TileSet& ts, const Edge& e) {
+  int count = 0;
+  for (const int side : {1, -1}) {
+    const RoadSideJson* xs = side > 0 ? e.xl.get() : e.xr.get();
+    if (!xs || !xs->p || *xs->p == PARK_NONE || !xs->pt || !(*xs->pt > 0)) continue;
+    const std::optional<SideParking> p = sideParking(e, side);
+    if (!p) continue;
+    const double half = e.width / 2;
+    const double kh = p->lay.kerbH > 0.05 ? p->lay.kerbH : KERB_H;
+    for (const Bay& b : p->bays) {
+      if (!b.tree) continue;
+      const double sm = (b.s0 + b.s1) / 2;
+      // (the bed reaches from just beside the lanes to the kerb; on the pavement only the tree)
+      const double o0 = p->inner + 0.15;
+      const double o1 = jsMin(p->outer, half);
+      const double len = jsMin(b.s1 - b.s0 - 0.3, 4.5);
+      if (o1 - o0 > 0.6 && *xs->p != PARK_ON_KERB) kerbedBox(world, ts, e, side, sm - len / 2, sm + len / 2, o0, o1, kh, GM_VERGE);
+      std::vector<double> q;
+      at(world, e, sm, side * ((p->inner + p->outer) / 2), kh, q);
+      const double h = 8 + 5 * parkMix01({static_cast<double>(e.osm), static_cast<double>(side), jsRound(sm), 31});
+      std::vector<double>& trees = ts.at(q[0], q[2]).trees;
+      trees.insert(trees.end(), {jsRound(q[0] * 10) / 10, jsRound(q[1] * 10) / 10, jsRound(q[2] * 10) / 10, jsRound(h * 10) / 10, 0.0});
+      count++;
+    }
+  }
+  return count;
+}
+// --- lane n: end ---
 
 }  // namespace fs::gen

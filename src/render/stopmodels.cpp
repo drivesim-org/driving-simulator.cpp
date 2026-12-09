@@ -1387,6 +1387,92 @@ std::shared_ptr<Group> bin() {
   return g;
 }
 
+// --- 2.6 lane n --- (a stop's tactile paving and its lamp: STOP_FLAG_TACTILE, STOP_FLAG_LIT – the editor's "Tactile paving" / "Lit")
+namespace {
+
+GeometryPtr tactileShape() {
+  // white ribbed slabs along the kerb: 4 m long, 0.3 m deep, the ribs across the way people walk to the door
+  Kit kit;
+  kit.box(-2.0, 2.0, 0.0, 0.015, -0.15, 0.15, 0xdedcd4);
+  for (int i = 0; i < 4; i++) {
+    const double z = -0.105 + i * 0.07;
+    kit.box(-2.0, 2.0, 0.015, 0.03, z - 0.012, z + 0.012, 0xf3f1ea);
+  }
+  return kit.geometry();
+}
+
+GeometryPtr stopLampPost() {
+  Kit kit;
+  kit.cyl(0, 0, 0, 0.14, 0.1, 0.1, 0x2a2e31, 12);
+  kit.cyl(0, 0, 0.14, 4.2, 0.06, 0.045, 0x50565c, 12);
+  // the arm with the lamp's housing, out over where people wait (towards the road: −z)
+  kit.box(-0.04, 0.04, 4.16, 4.22, -0.75, 0.05, 0x50565c);
+  kit.box(-0.16, 0.16, 4.1, 4.2, -0.95, -0.45, 0x2a2e31);
+  return kit.geometry();
+}
+
+GeometryPtr stopLampGlassShape() { return moved(boxGeometry(0.26, 0.03, 0.42), 0, 4.085, -0.7); }
+
+GeometryPtr stopLampPoolShape() {
+  const GeometryPtr g = circleGeometry(3.4, 28);
+  g->rotateX(-PI_ / 2);
+  g->translate(0, 0.04, -0.7);
+  return g;
+}
+
+/** the glass: grey by day, warm white at night (unlit: its colour is what is seen) – as the street lamps' (render/props.cpp) */
+MaterialPtr stopLampGlass() {
+  static const MaterialPtr m = basic({.color = Color(0x8c8c86), .toneMapped = false});
+  return m;
+}
+
+/** the light it throws on the ground: nothing by day */
+MaterialPtr stopLampPool() {
+  static const MaterialPtr m = basic({.color = Color(0x000000),
+                                      .transparent = true,
+                                      .depthWrite = false,
+                                      .toneMapped = false,
+                                      .blending = Blending::Additive,
+                                      .polygonOffset = true,
+                                      .polygonOffsetFactor = -2,
+                                      .polygonOffsetUnits = -4});
+  return m;
+}
+
+double stopLampsOn = 0;
+
+}  // namespace
+
+std::shared_ptr<Group> tactilePaving() {
+  const std::shared_ptr<Group> g = make<Group>();
+  g->name = "stop tactile paving";
+  g->add(meshOf(sharedGeometry("stop-tactile", tactileShape), PAINT(), false, true));
+  return g;
+}
+
+std::shared_ptr<Group> stopLamp() {
+  const std::shared_ptr<Group> g = make<Group>();
+  g->name = "stop lamp";
+  g->add(meshOf(sharedGeometry("stop-lamp-post", stopLampPost), PAINT()));
+  const std::shared_ptr<Mesh> glass = meshOf(sharedGeometry("stop-lamp-glass", stopLampGlassShape), stopLampGlass(), false, false);
+  glass->name = "stop lamp glass";
+  g->add(glass);
+  const std::shared_ptr<Mesh> pool = meshOf(sharedGeometry("stop-lamp-pool", stopLampPoolShape), stopLampPool(), false, false);
+  pool->name = "stop lamp light";
+  g->add(pool);
+  return g;
+}
+
+void stopLampsNight(double dark) {
+  const double on = std::clamp((dark - 0.05) / 0.45, 0.0, 1.0);
+  stopLampsOn = on;
+  stopLampGlass()->color.setRGB(0.26 + 0.74 * on, 0.26 + 0.6 * on, 0.25 + 0.39 * on);
+  stopLampPool()->color.setRGB(0.3 * on, 0.25 * on, 0.17 * on);
+}
+
+double stopLampsLit() { return stopLampsOn; }
+// --- lane n: end ---
+
 std::shared_ptr<Group> stopBoard() {
   const std::shared_ptr<Group> g = make<Group>();
   g->name = "stop board Sh 7";

@@ -241,6 +241,8 @@
   "v.solidLane.why": "Një vijë e plotë midis dy korsive të të njëjtit drejtim nuk duhet kaluar: qëndroni në korsinë tuaj derisa vija të bëhet sërish e ndërprerë.",
   "v.busLane.title": "Lëvizi në korsinë e autobusit",
   "v.busLane.why": "Një korsi e shënuar me tabelën 245 dhe „BUS” është vetëm për autobusë (dhe për taksi ose biçikletarë kur një tabelë shtesë e lejon). Mjetet e tjera mund ta përdorin vetëm për t'u kthyer djathtas, aty ku vija e saj e gjerë para kryqëzimit është e ndërprerë.",
+  "v.zigzag.title": "Ndalim mbi një vijë zigzag",
+  "v.zigzag.why": "Një vijë zigzag përgjatë bordurës (shenja 299) tregon ku askush nuk lejohet të ndalojë ose të parkojë – në një stacion autobusi, para një vendkalimi. Ndalo para ose pas saj.",
   "version.original": "Versionet para 2.0.0 janë loja origjinale (TypeScript) dhe luhen në faqen e saj të internetit.",
   "net.pickFile": "Zgjidh një foto …",
   "devMap.part": "Po shkarkohet një pjesë e hartës",

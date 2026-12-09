@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "先选一个部分，再选材料、颜色或图片。带 • 的部分有自己的设置。",
   "ed.b26.stepPaint": "已给墙上色:{what}",
   "ed.b26.stepKeep": "已恢复测量形状:{what}",
-  "ed.b26.stepRow": "一排房子:{what}"
+  "ed.b26.stepRow": "一排房子:{what}",
+  "ed.n26.park.bays": "车位",
+  "ed.n26.park.marked": "用线标出",
+  "ed.n26.park.cars": "停放的车",
+  "ed.n26.park.usual": "照常",
+  "ed.n26.park.trees": "树的间距",
+  "ed.n26.park.noTrees": "无",
+  "ed.n26.ter.houses": "房屋保持其地面：房屋下方及周围一米内的地形不会改变。"
 }

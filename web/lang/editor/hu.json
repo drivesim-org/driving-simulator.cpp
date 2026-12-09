@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Válassz egy részt, majd anyagot, színt vagy képet. A •-tal jelölt résznek sajátja van.",
   "ed.b26.stepPaint": "Falak festve: {what}",
   "ed.b26.stepKeep": "Ismét a felmért alak: {what}",
-  "ed.b26.stepRow": "Házsor: {what}"
+  "ed.b26.stepRow": "Házsor: {what}",
+  "ed.n26.park.bays": "Parkolóhelyek",
+  "ed.n26.park.marked": "Vonalakkal jelölve",
+  "ed.n26.park.cars": "Parkoló autók",
+  "ed.n26.park.usual": "a szokásos",
+  "ed.n26.park.trees": "Egy fa ennyinként",
+  "ed.n26.park.noTrees": "nincs",
+  "ed.n26.ter.houses": "A házak megtartják a talajukat: a ház alatti terep és körülötte egy méter nem változik."
 }

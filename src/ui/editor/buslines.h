@@ -67,4 +67,12 @@ class BusLinesUi {
   void headwayRows(const dom::El& into, const patch::Headway& h, const std::function<void(const patch::Headway&)>& changed);
 };
 
+// --- 2.6 lane n ---
+/**
+ * A bus line drawn along the roads it drives (x, z, …): the centre lines of its ways in order, as far as their roads
+ * are in the world – empty where the line has no way over the roads or none of its roads is loaded.
+ */
+std::vector<double> busLineOutline(const World* w, const patch::BusResult& r, int line);
+// --- lane n: end ---
+
 }  // namespace fs::ed

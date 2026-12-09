@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "patch/format.h"
+#include "patch/terrain.h"  // (2.6 lane n)
 #include "patch/worldrules.h"
 #include "world/tilefmt.h"
 #include "world/types.h"
@@ -215,6 +216,21 @@ class PatchSet {
    */
   std::function<void(double cx, double cz, double size, const std::vector<SignPost>& signs, const std::vector<TileObject>& objects, std::vector<ParkedCar>& cars, std::vector<int32_t>& carIds)> stripCars;
   // --- 2.6 lane s: end ---
+  // --- 2.6 lane n ---
+  /**
+   * The roads whose "lit" a patch changed (an edge's `f` / `f&16`, an area's rule `lit`), with the record each had
+   * in the map's own files: the map's build put street lamps along a lit street, none along the others.
+   */
+  std::unordered_map<int, EdgeJson> streetBase;
+  /**
+   * The lamps and trees of a tile along the roads patches changed (editor/tools/streetthings.h streetThingsIntoTile –
+   * whoever keeps the world sets this; null: they stay as the map has them).  Asked when a tile's lists are made,
+   * before the patches' own operations on single things; `treeIds` as `applyLists` numbers them.
+   */
+  std::function<void(double cx, double cz, double size, std::vector<TileObject>& objects, std::vector<float>& trees, std::vector<int32_t>& treeIds)> streetThings;
+  /** Every change of heights of the patches (their `raster` operations that can be read), in their order – for who shows the ground where no tile is loaded (the far view: game/farfollow.h). */
+  void eachHeights(const std::function<void(const HeightPatch& p)>& each);
+  // --- lane n: end ---
   // --- lane F (B3): collision ---
   /** What the patches say of the collisions of a tile (by its key) as its lists were last made; null: nothing. */
   const TileCollision* collision(const std::string& key) const;

@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Scegli una parte, poi un materiale, un colore o un’immagine. Una parte segnata con • ha i propri.",
   "ed.b26.stepPaint": "Pareti dipinte: {what}",
   "ed.b26.stepKeep": "Di nuovo la forma misurata: {what}",
-  "ed.b26.stepRow": "Schiera di case: {what}"
+  "ed.b26.stepRow": "Schiera di case: {what}",
+  "ed.n26.park.bays": "Stalli",
+  "ed.n26.park.marked": "Segnati con linee",
+  "ed.n26.park.cars": "Auto parcheggiate",
+  "ed.n26.park.usual": "come al solito",
+  "ed.n26.park.trees": "Un albero ogni",
+  "ed.n26.park.noTrees": "nessuno",
+  "ed.n26.ter.houses": "Le case mantengono il loro suolo: il terreno sotto una casa e per un metro intorno non cambia."
 }

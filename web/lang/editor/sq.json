@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Zgjidhni një pjesë, pastaj një material, një ngjyrë ose një figurë. Pjesa e shënuar me • ka të vetat.",
   "ed.b26.stepPaint": "U lyen muret: {what}",
   "ed.b26.stepKeep": "Sërish forma e matur: {what}",
-  "ed.b26.stepRow": "Rresht shtëpish: {what}"
+  "ed.b26.stepRow": "Rresht shtëpish: {what}",
+  "ed.n26.park.bays": "Vendet",
+  "ed.n26.park.marked": "Të shënuara me vija",
+  "ed.n26.park.cars": "Makina të parkuara",
+  "ed.n26.park.usual": "si zakonisht",
+  "ed.n26.park.trees": "Një pemë çdo",
+  "ed.n26.park.noTrees": "asnjë",
+  "ed.n26.ter.houses": "Shtëpitë e ruajnë truallin e tyre: terreni nën një shtëpi dhe një metër përreth saj nuk ndryshon."
 }

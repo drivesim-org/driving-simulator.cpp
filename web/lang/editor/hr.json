@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Odaberite dio, zatim materijal, boju ili sliku. Dio označen s • ima vlastite.",
   "ed.b26.stepPaint": "Obojeni zidovi: {what}",
   "ed.b26.stepKeep": "Vraćen izmjereni oblik: {what}",
-  "ed.b26.stepRow": "Niz kuća: {what}"
+  "ed.b26.stepRow": "Niz kuća: {what}",
+  "ed.n26.park.bays": "Mjesta",
+  "ed.n26.park.marked": "Označena crtama",
+  "ed.n26.park.cars": "Parkirani auti",
+  "ed.n26.park.usual": "kao obično",
+  "ed.n26.park.trees": "Stablo svakih",
+  "ed.n26.park.noTrees": "nema",
+  "ed.n26.ter.houses": "Kuće zadržavaju svoje tlo: teren ispod kuće i metar oko nje ne mijenja se."
 }

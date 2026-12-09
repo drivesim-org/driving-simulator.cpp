@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Kies een deel, dan een materiaal, een kleur of een afbeelding. Een deel met • heeft een eigen.",
   "ed.b26.stepPaint": "Muren geverfd: {what}",
   "ed.b26.stepKeep": "Weer de opgemeten vorm: {what}",
-  "ed.b26.stepRow": "Rij huizen: {what}"
+  "ed.b26.stepRow": "Rij huizen: {what}",
+  "ed.n26.park.bays": "Vakken",
+  "ed.n26.park.marked": "Met lijnen gemarkeerd",
+  "ed.n26.park.cars": "Geparkeerde auto's",
+  "ed.n26.park.usual": "zoals gewoonlijk",
+  "ed.n26.park.trees": "Een boom om de",
+  "ed.n26.park.noTrees": "geen",
+  "ed.n26.ter.houses": "Huizen houden hun grond: het terrein onder een huis en een meter eromheen verandert niet."
 }

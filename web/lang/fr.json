@@ -2688,6 +2688,8 @@
 "v.solidLane.why":"Une ligne continue entre deux voies du même sens ne doit pas être franchie : restez dans votre voie jusqu'à ce que la ligne redevienne discontinue.",
 "v.busLane.title":"A circulé dans une voie de bus",
 "v.busLane.why":"Une voie marquée du panneau 245 et de « BUS » est réservée aux bus (et aux taxis ou aux cyclistes si un panonceau l'indique). Les autres véhicules ne peuvent l'emprunter que pour tourner à droite, là où sa ligne large est discontinue avant le carrefour.",
+"v.zigzag.title":"Arrêt sur une ligne en zigzag",
+"v.zigzag.why":"Une ligne en zigzag le long de la bordure (panneau 299) marque l'endroit où personne ne doit s'arrêter ni stationner – à un arrêt de bus, avant un passage. Arrête-toi avant ou après.",
 "version.original":"Les versions antérieures à 2.0.0 sont le jeu d'origine (TypeScript), joué sur son propre site.",
 "net.pickFile":"Choisir une image…",
 "devMap.part":"Téléchargement d’une pièce de la carte",

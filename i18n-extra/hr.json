@@ -241,6 +241,8 @@
   "v.solidLane.why": "Punu crtu između dviju traka istog smjera ne smijete prijeći: ostanite u svojoj traci dok crta ponovno ne postane isprekidana.",
   "v.busLane.title": "Vožnja autobusnim trakom",
   "v.busLane.why": "Trak označen znakom 245 i natpisom „BUS” namijenjen je samo autobusima (te taksijima ili biciklistima ako dopunska ploča to dopušta). Ostala vozila smiju ga koristiti samo za skretanje udesno, ondje gdje je njegova široka crta prije raskrižja isprekidana.",
+  "v.zigzag.title": "Zaustavljanje na cik-cak crti",
+  "v.zigzag.why": "Cik-cak crta uz rubnjak (znak 299) označava mjesto gdje nitko ne smije stati ni parkirati – na autobusnom stajalištu, ispred prijelaza. Stani ispred ili iza nje.",
   "version.original": "Verzije prije 2.0.0 izvorna su igra (TypeScript) i igraju se na njezinoj vlastitoj web-stranici.",
   "net.pickFile": "Odaberi sliku…",
   "devMap.part": "Preuzimanje dijela karte",

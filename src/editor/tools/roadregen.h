@@ -113,6 +113,22 @@ class RoadRegen {
   /** told the collision walls of what was made anew in a tile (bridges' parapets, cuttings', tubes' walls) – null: none there */
   std::function<void(const std::string& key, const std::vector<double>* walls)> walls;
   // --- lane x: end ---
+  // --- 2.6 lane n --- (what stands on the roads made anew: a median's hedge, a build-out's shrub and beacon – made by
+  // the street detail and the medians into `made()`'s structures and walls, drawn and collided with as the bridges')
+  /**
+   * Is the middle of a triangle of a tile's own structures something that stood on a road made anew – in its
+   * carriageway, up to 2.5 m above it (a build-out's shrub, its beacon), or in the median beside a carriageway that
+   * has or had a hedge?  Those are masked out: what stands there now is made anew.
+   */
+  bool furnitureMasked(double x, double y, double z) const;
+  /** … of it the medians only: also asked for a tile's own walls (the hedge's line) */
+  bool hedgeMasked(double x, double y, double z) const;
+  /** the walls of what stands on the roads made anew in a tile (the hedges': x1, z1, x2, z2, base – five numbers each); null: none */
+  const std::vector<double>* furnitureWallsOf(const std::string& key) const;
+  /** the structures made anew of a tile that are not a bridge's (triangles), and their walls (x1, z1, x2, z2, base – five numbers each) */
+  size_t furnitureTriangles(const std::string& key) const;
+  size_t furnitureWalls(const std::string& key) const;
+  // --- lane n: end ---
   /** what the last `after` made: for tests and whoever counts triangles */
   const gen::TileSet* made() const { return made_.get(); }
   /** … and of it the street detail (worldgen/streetpaint.h) */
@@ -128,6 +144,12 @@ class RoadRegen {
     Polyline3 pl;
     double s0 = 0, s1 = 0, left = 0, right = 0;
     double minX = 0, minZ = 0, maxX = 0, maxZ = 0;
+    // --- 2.6 lane n --- (what stands on the road: the build-outs' shrubs and beacons, the median's hedge)
+    /** half its carriageway (the wider of then and now), the MEDIAN bits it had, whether it was a bridge or a tunnel */
+    double half = 0;
+    int median = 0;
+    bool deck = false;
+    // --- lane n: end ---
   };
   /** where a junction lay: its outline and how far beyond it its corners reach */
   struct NodeFoot {
@@ -151,6 +173,11 @@ class RoadRegen {
   /** (2.4, lane x) the roads below the ground among those made anew, and what was made of them */
   std::set<int> openRoads_;
   gen::TunnelStats tunnels_;
+  // --- 2.6 lane n ---
+  /** per one-way road made anew whose median has or had a hedge: the side the median lies on and how far it reaches from the centre line */
+  std::unordered_map<int, std::pair<int, double>> hedgeReach_;
+  const gen::TileData* furnitureOf(const std::string& key) const;
+  // --- lane n: end ---
   int gx0_ = 0, gz0_ = 0;
   std::set<std::string> touched_;
 

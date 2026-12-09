@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Vyberte část, pak materiál, barvu nebo obrázek. Část označená • má vlastní.",
   "ed.b26.stepPaint": "Natřeny stěny: {what}",
   "ed.b26.stepKeep": "Obnoven zaměřený tvar: {what}",
-  "ed.b26.stepRow": "Řada domů: {what}"
+  "ed.b26.stepRow": "Řada domů: {what}",
+  "ed.n26.park.bays": "Stání",
+  "ed.n26.park.marked": "Vyznačená čarami",
+  "ed.n26.park.cars": "Zaparkovaná auta",
+  "ed.n26.park.usual": "jako obvykle",
+  "ed.n26.park.trees": "Strom každých",
+  "ed.n26.park.noTrees": "žádný",
+  "ed.n26.ter.houses": "Domy si drží svou půdu: terén pod domem a metr kolem něj se nemění."
 }

@@ -86,10 +86,25 @@ class RoadKeep {
   double weight(double x, double z) const;
   /** the roads that lie there (those that follow among them) */
   std::vector<const Edge*> roads;
+  // --- 2.6 lane n --- (a house keeps its ground as a kept road does: its walls are meshes of the tile that no
+  // change of heights moves – live, in the game started again or in a bake –, so the ground under it stays, and a
+  // hill raised beside it runs out `KEEP_BLEND` metres before its walls)
+  /** The outlines of the buildings of the loaded tiles in the box (their collision rings) keep their ground from now on; how many. */
+  size_t keepHouses(const TileManager* tiles, double minX, double minZ, double maxX, double maxZ);
+  /** One outline (x, z, …) that keeps its ground. */
+  void keepRing(const std::vector<double>& ring);
+  size_t houses() const { return houses_.size(); }
+  // --- lane n: end ---
 
  private:
   std::vector<const Edge*> keep_;
   std::vector<const Node*> nodes_;
+  // (2.6 lane n)
+  struct House {
+    std::vector<double> ring;
+    double minX = 0, minZ = 0, maxX = 0, maxZ = 0;
+  };
+  std::vector<House> houses_;
 };
 
 /** A change of the ground over the loaded tiles, put into their heights as it is made. */

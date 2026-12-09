@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "部分を選び、素材・色・画像を選んでください。• の付いた部分は独自の設定です。",
   "ed.b26.stepPaint": "壁を塗装: {what}",
   "ed.b26.stepKeep": "測量された形に戻す: {what}",
-  "ed.b26.stepRow": "家の並び: {what}"
+  "ed.b26.stepRow": "家の並び: {what}",
+  "ed.n26.park.bays": "駐車枠",
+  "ed.n26.park.marked": "線で区画する",
+  "ed.n26.park.cars": "駐車中の車",
+  "ed.n26.park.usual": "通常どおり",
+  "ed.n26.park.trees": "並木の間隔",
+  "ed.n26.park.noTrees": "なし",
+  "ed.n26.ter.houses": "家は地面を保ちます。家の下とその周囲1メートルの地形は変わりません。"
 }

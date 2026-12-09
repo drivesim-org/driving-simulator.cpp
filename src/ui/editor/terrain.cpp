@@ -78,10 +78,15 @@ std::vector<const Edge*> TerrainUi::followers(const std::vector<double>& box) co
 
 RoadKeep TerrainUi::keepFor(double minX, double minZ, double maxX, double maxZ) const {
   const World* w = host.editor->world().world;
-  if (!follow) return RoadKeep(w, minX, minZ, maxX, maxZ);
+  // (2.6 lane n: the houses keep their ground – their walls are not moved by a change of heights)
+  const auto withHouses = [&](RoadKeep keep) {
+    keep.keepHouses(host.editor->world().tiles, minX, minZ, maxX, maxZ);
+    return keep;
+  };
+  if (!follow) return withHouses(RoadKeep(w, minX, minZ, maxX, maxZ));
   std::unordered_set<int> ids;
   for (const Edge* e : selectedRoads(*host.editor)) ids.insert(e->id);
-  return RoadKeep(w, minX, minZ, maxX, maxZ, ids, ids.empty());
+  return withHouses(RoadKeep(w, minX, minZ, maxX, maxZ, ids, ids.empty()));
 }
 
 void TerrainUi::dab(double x, double z) {
@@ -368,6 +373,7 @@ void TerrainUi::panel(const dom::El& into) {
               iconButton("ed-wide ed-check ed-ter-outline", "area", t("ed.ter.outline"), "", [this] { begin("outline"); }),
               iconButton("ed-wide ed-check ed-ter-ramp", "ramp", t("ed.ter.ramp"), "", [this] { begin("ramp"); }));
   // the roads
+  into.append(el("p", "ed-muted ed-n26-ter-houses", t("ed.n26.ter.houses")));  // (2.6 lane n)
   choices<int>(into, "ed-ter-roads", t("ed.ter.roads"), {{0, t("ed.ter.keep")}, {1, t("ed.ter.follow")}}, follow ? 1 : 0, [this](const int& v) {
     follow = v == 1;
     again();

@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Pilih bagian, lalu bahan, warna, atau gambar. Bagian bertanda • punya miliknya sendiri.",
   "ed.b26.stepPaint": "Dinding dicat: {what}",
   "ed.b26.stepKeep": "Kembali ke bentuk terukur: {what}",
-  "ed.b26.stepRow": "Deretan rumah: {what}"
+  "ed.b26.stepRow": "Deretan rumah: {what}",
+  "ed.n26.park.bays": "Petak",
+  "ed.n26.park.marked": "Ditandai dengan garis",
+  "ed.n26.park.cars": "Mobil terparkir",
+  "ed.n26.park.usual": "seperti biasa",
+  "ed.n26.park.trees": "Satu pohon setiap",
+  "ed.n26.park.noTrees": "tidak ada",
+  "ed.n26.ter.houses": "Rumah mempertahankan tanahnya: medan di bawah rumah dan satu meter di sekelilingnya tidak berubah."
 }

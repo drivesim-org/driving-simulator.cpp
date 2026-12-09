@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "부분을 고른 다음 재료, 색 또는 그림을 고르세요. • 표시가 있는 부분은 따로 정해져 있습니다.",
   "ed.b26.stepPaint": "벽 칠함: {what}",
   "ed.b26.stepKeep": "다시 측량된 모양: {what}",
-  "ed.b26.stepRow": "줄지은 집: {what}"
+  "ed.b26.stepRow": "줄지은 집: {what}",
+  "ed.n26.park.bays": "주차 칸",
+  "ed.n26.park.marked": "선으로 표시",
+  "ed.n26.park.cars": "주차된 차",
+  "ed.n26.park.usual": "평소대로",
+  "ed.n26.park.trees": "나무 간격",
+  "ed.n26.park.noTrees": "없음",
+  "ed.n26.ter.houses": "집은 제 땅을 유지합니다. 집 아래와 그 둘레 1미터의 지형은 바뀌지 않습니다."
 }

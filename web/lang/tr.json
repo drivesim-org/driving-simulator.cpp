@@ -2688,6 +2688,8 @@
 "v.solidLane.why":"Aynı yöndeki iki şerit arasındaki düz çizgi geçilmemelidir: çizgi yeniden kesikli olana kadar şeridinizde kalın.",
 "v.busLane.title":"Otobüs şeridinde gidildi",
 "v.busLane.why":"245 işaretli ve üzerinde \"BUS\" yazan şerit yalnızca otobüsler içindir (ek levha izin veriyorsa taksiler ve bisikletliler için de). Diğer araçlar onu yalnızca sağa dönmek için, kavşaktan önce kalın çizgisinin kesikli olduğu yerde kullanabilir.",
+"v.zigzag.title":"Zikzak çizgide duruldu",
+"v.zigzag.why":"Bordür boyunca uzanan zikzak çizgi (işaret 299), kimsenin duramayacağı ve park edemeyeceği yeri gösterir: otobüs durağında, geçitten önce. Ondan önce ya da sonra dur.",
 "version.original":"2.0.0 öncesindeki sürümler özgün oyundur (TypeScript) ve kendi web sitesinde oynanır.",
 "net.pickFile":"Fotoğraf seçin …",
 "devMap.part":"Harita parçası indiriliyor",

@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Escolha uma parte e depois um material, uma cor ou uma imagem. Uma parte marcada com • tem os seus próprios.",
   "ed.b26.stepPaint": "Paredes pintadas: {what}",
   "ed.b26.stepKeep": "De novo a forma medida: {what}",
-  "ed.b26.stepRow": "Banda de casas: {what}"
+  "ed.b26.stepRow": "Banda de casas: {what}",
+  "ed.n26.park.bays": "Lugares",
+  "ed.n26.park.marked": "Marcados com linhas",
+  "ed.n26.park.cars": "Carros estacionados",
+  "ed.n26.park.usual": "o habitual",
+  "ed.n26.park.trees": "Uma árvore a cada",
+  "ed.n26.park.noTrees": "nenhuma",
+  "ed.n26.ter.houses": "As casas mantêm o seu chão: o terreno debaixo de uma casa e um metro à volta não muda."
 }

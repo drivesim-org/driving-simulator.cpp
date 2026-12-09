@@ -6,6 +6,7 @@
 #include <cmath>
 #include <unordered_set>
 
+#include "core/geom.h"
 #include "sim/jsmath.h"
 #include "world/goneroads.h"
 #include "world/routegraph.h"
@@ -192,7 +193,11 @@ void Traffic::detach(TrafficCar* car) {
   if (it != list->end()) list->erase(it);
 }
 
-Connector* Traffic::chooseNext(const Lane& lane, bool bus) {
+// --- 2.6 lane n ---
+bool Traffic::taxiNumber(int64_t id) const { return taxiShare > 0 && hash01(static_cast<double>(id) * 7 + 5) < taxiShare; }
+// --- lane n: end ---
+
+Connector* Traffic::chooseNext(const Lane& lane, bool bus, bool taxi) {
   const std::vector<Connector*>& outs = lane.out;
   if (outs.empty()) return nullptr;
   double total = 0;
@@ -204,7 +209,10 @@ Connector* Traffic::chooseNext(const Lane& lane, bool bus) {
       weight *= 0.5 + c->to->edge->tier * 0.5;
       if (c->to->edge->cls <= MOTORWAY_LINK && lane.edge->cls > MOTORWAY_LINK) weight *= 0.35;
       // 2.4 (lane u): a car does not go into a bus lane from another lane; a bus likes to
-      if (c->to->bus && !lane.bus) weight *= bus ? 3 : 0;
+      // --- 2.6 lane n --- (… and a taxi may where the lane's plate says "Taxi frei"; a bus of no line keeps off a road shut to buses)
+      if (c->to->bus && !lane.bus) weight *= bus ? 3 : taxi && (c->to->edge->busLanes & BL_TAXI) != 0 ? 1 : 0;
+      if (bus && (c->to->edge->no & NO_BUS) != 0) weight = 0;
+      // --- lane n: end ---
     }
     w.push_back(weight);
     total += weight;
@@ -273,8 +281,12 @@ void Traffic::spawn(const PlayerState& player) {
       }
     }
     bus = bus && !someNear(others, s, 22);
-    // 2.4 (lane u): nobody but a bus comes into being on a bus lane
-    if (lane->bus && !bus) continue;
+    // --- 2.6 lane n --- (no bus by chance on a road shut to buses – where a line runs, its buses still do: the line says so)
+    if (bus && !lineHere && (lane->edge->no & NO_BUS) != 0) bus = false;
+    // 2.4 (lane u): nobody but a bus comes into being on a bus lane – or a taxi, where the lane's plate lets taxis on
+    const bool taxiHere = !bus && (lane->edge->flags & EF_URBAN) != 0 && taxiNumber(nextId);
+    if (lane->bus && !bus && !(taxiHere && (lane->edge->busLanes & BL_TAXI) != 0)) continue;
+    // --- lane n: end ---
     Lane* at = lane;
     std::optional<BusOnLine> line;
     if (bus && lineHere) {
@@ -306,10 +318,14 @@ TrafficCar* Traffic::addCar(Lane& lane, double s, bool bus, const std::optional<
   car->v = jsMin(lane.limit, 13) * 0.8;
   car->a = 0;
   // (a bus on a line chooses below, once it exists: it may have to move over to another lane first)
-  car->next = on ? nullptr : chooseNext(lane, bus);
+  // --- 2.6 lane n --- (a taxi: by its number, in town)
+  car->taxi = !bus && (lane.edge->flags & EF_URBAN) != 0 && taxiNumber(car->id);
+  // --- lane n: end ---
+  car->next = on ? nullptr : chooseNext(lane, bus, car->taxi);
   car->length = bus ? 12 : style == 1 ? 4.55 : 4.25;
   car->width = bus ? 2.55 : 1.8;
   car->color = COLORS[static_cast<size_t>(std::floor(rand() * COLORS_LENGTH))];
+  if (car->taxi) car->color = TAXI_COLOR;  // (2.6 lane n; the dice are thrown all the same)
   car->style = style;
   if (bus) {
     car->bus = TrafficCar::Bus{};
@@ -339,7 +355,8 @@ TrafficCar* Traffic::addCar(Lane& lane, double s, bool bus, const std::optional<
   car->wheelSpin = 0;
   if (on) car->next = nextFor(&*car->bus->line, lane, car);
   // (2.4, lane u: a bus without a line beside a bus lane – it moves over at once)
-  else if (bus && busLaneBeside(lane)) car->next = nextFor(nullptr, lane, car);
+  // (2.6 lane n: … and a taxi, where the lane's plate lets taxis on)
+  else if ((bus || (car->taxi && (lane.edge->busLanes & BL_TAXI) != 0)) && busLaneBeside(lane)) car->next = nextFor(nullptr, lane, car);
   cars.push_back(car);
   attach(car);
   return car;
@@ -435,7 +452,10 @@ Connector* Traffic::nextFor(BusOnLine* on, Lane& lane, TrafficCar* car) {
   }
   // 2.4 (lane u): a bus on the lane beside a bus lane moves over into it – where that leads on its way, and while
   // there is road enough left (a solid line between the lanes keeps it where it is)
-  if (car && car->bus && !car->em && car->stuck <= 20 && !(lane.edge->flags & EF_SOLID_LANES) && lane.len - car->s > 30) {
+  // --- 2.6 lane n --- (… and a taxi, where the bus lane's plate lets taxis on: "Taxi frei", BL_TAXI)
+  const bool taxiOver = car && car->taxi && (lane.edge->busLanes & BL_TAXI) != 0;
+  // --- lane n: end ---
+  if (car && (car->bus || taxiOver) && !car->em && car->stuck <= 20 && !(lane.edge->flags & EF_SOLID_LANES) && lane.len - car->s > 30) {
     Lane* bl = busLaneBeside(lane);
     if (bl && std::abs(bl->idx - lane.idx) == 1 && !bl->out.empty() && (!on || !lines || on->off != 0 || reaches(*bl, ahead(*on, 4), 0, 3))) {
       car->merge = bl;
@@ -443,11 +463,12 @@ Connector* Traffic::nextFor(BusOnLine* on, Lane& lane, TrafficCar* car) {
     }
   }
   const bool bus = car && car->bus;
-  if (!on || !lines || lane.out.empty()) return chooseNext(lane, bus);
+  const bool taxi = car && car->taxi;  // (2.6 lane n)
+  if (!on || !lines || lane.out.empty()) return chooseNext(lane, bus, taxi);
   if (on->off == 0) {
     const std::vector<int>& ahead_ = ahead(*on, 4);
     // (its line ends here, and none goes on from here)
-    if (ahead_.empty()) return chooseNext(lane, bus);
+    if (ahead_.empty()) return chooseNext(lane, bus, taxi);
     Connector* best = nullptr;
     double bestScore = -JS_INF;
     for (Connector* c : lane.out) {
@@ -480,7 +501,7 @@ Connector* Traffic::nextFor(BusOnLine* on, Lane& lane, TrafficCar* car) {
       if (c) return c;
     }
   }
-  return chooseNext(lane, bus);
+  return chooseNext(lane, bus, taxi);
 }
 
 std::optional<std::vector<Connector*>> Traffic::wayBack(Lane& lane, const BusOnLine& on) {
@@ -1372,7 +1393,7 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   // roadworks and closures (src/sim/roadevents): a site light, the oncoming traffic at a narrowing, a lane or a road closed ahead
   const Gate* works = roadEvents ? roadEvents->gateCar(car) : nullptr;
   if (works && works->move && !car.merge) car.merge = works->move;
-  if (works && works->reroute && lane) car.next = chooseNext(*lane, car.bus.has_value());
+  if (works && works->reroute && lane) car.next = chooseNext(*lane, car.bus.has_value(), car.taxi);
   // --- desired speed ---
   double limit = lane ? lane->limit : conn->to->limit;
   if (!std::isfinite(limit)) limit = 36;  // Richtgeschwindigkeit 130 km/h

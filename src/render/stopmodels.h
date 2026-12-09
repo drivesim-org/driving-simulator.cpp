@@ -57,6 +57,20 @@ std::shared_ptr<Group> bench();
 /** A litter bin with a rain cap, 0.95 m high, its opening towards −z. */
 std::shared_ptr<Group> bin();
 
+// --- 2.6 lane n ---
+/** Tactile paving at a stop's kerb: white ribbed slabs, 4 m long (x), 0.3 m deep; the origin its middle on the ground. */
+std::shared_ptr<Group> tactilePaving();
+/**
+ * A stop's own lamp: a 4.2 m post, its arm and housing towards −z (the road); its glass is grey by day and warm white
+ * at night, and it throws a pool of light on the ground then (`stopLampsNight`).
+ */
+std::shared_ptr<Group> stopLamp();
+/** How dark it is (0 day … 1 night, game/beams): the stops' lamps come on from dusk, as the street lamps (render/props.h setNight). */
+void stopLampsNight(double dark);
+/** how bright they are now (0 off … 1) */
+double stopLampsLit();
+// --- lane n: end ---
+
 /**
  * The stop sign: Zeichen 224 "Haltestelle" on a pole (its middle 2.3 m up),
  * below it a plate with the bus and/or tram and one with the name of the stop

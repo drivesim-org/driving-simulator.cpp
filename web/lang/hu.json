@@ -2688,6 +2688,8 @@
 "v.solidLane.why":"Két azonos irányú sáv közötti záróvonalat nem szabad átlépni: maradjon a sávjában, amíg a vonal újra szaggatott nem lesz.",
 "v.busLane.title":"Buszsávban haladt",
 "v.busLane.why":"A 245-ös táblával és „BUS” felirattal jelölt sáv csak buszoknak szól (és taxiknak vagy kerékpárosoknak, ha kiegészítő tábla engedi). Más jármű csak jobbra kanyarodáshoz használhatja, ott, ahol széles vonala a kereszteződés előtt szaggatott.",
+"v.zigzag.title":"Megállás cikcakkvonalon",
+"v.zigzag.why":"A szegély menti cikcakkvonal (299-es jel) azt jelöli, ahol senki sem állhat meg és nem parkolhat – buszmegállóban, átkelő előtt. Állj meg előtte vagy mögötte.",
 "version.original":"A 2.0.0 előtti verziók az eredeti játék (TypeScript) – ezek a saját weboldalán játszhatók.",
 "net.pickFile":"Kép kiválasztása …",
 "devMap.part":"Térképrész letöltése",

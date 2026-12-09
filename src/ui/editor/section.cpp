@@ -352,6 +352,27 @@ void SectionStrip::drawBand(const dom::El& into, const Section& s, const Thing& 
   if (kind == "park") {
     choices("ed.sec.park.where", {{"p", PARK_LANE, "ed.sec.park.lane"}, {"p", PARK_HALF_ON_KERB, "ed.sec.park.half"}, {"p", PARK_ON_KERB, "ed.sec.park.kerb"}}, false);
     choices("ed.sec.park.how", {{"po", ORIENT_PARALLEL, "ed.sec.park.parallel"}, {"po", ORIENT_DIAGONAL, "ed.sec.park.diagonal"}, {"po", ORIENT_PERPENDICULAR, "ed.sec.park.perpendicular"}}, false);
+    // --- 2.6 lane n --- (its bays painted, how many of them a car stands in, a tree in place of a bay every so many metres)
+    if (bandOption(s, kind, sd, "p") != PARK_ON_KERB) choices("ed.n26.park.bays", {{"pm", 1, "ed.n26.park.marked"}}, true);
+    const auto stepped = [&](const char* cls, const char* label, const std::string& key, const std::string& shown, int less, int more) {
+      const dom::El row = el("div", std::string("ed-row ") + cls);
+      row.append(el("label", "", t(label)));
+      const dom::El ctl = el("div", "ed-ctl");
+      const auto put = [this, kind, sd, key](int to) {
+        change([&](Section& x) { return setBandOption(x, kind, sd, key, to); });
+        again();
+      };
+      ctl.append(iconButton("ed-step", "", "−", "", [put, less] { put(less); }), el("output", "", shown), iconButton("ed-step", "", "+", "", [put, more] { put(more); }));
+      row.append(ctl);
+      box.append(row);
+    };
+    const int share = bandOption(s, kind, sd, "pq");
+    stepped("ed-n26-park-share", "ed.n26.park.cars", "pq", share < 0 ? t("ed.n26.park.usual") : std::to_string(share) + " %", share < 0 ? 50 : share <= 0 ? -1 : share - 10,
+            share < 0 ? 90 : std::min(100, share + 10));
+    const int every = bandOption(s, kind, sd, "pt");
+    stepped("ed-n26-park-trees", "ed.n26.park.trees", "pt", every <= 0 ? t("ed.n26.park.noTrees") : std::to_string(every) + " m", every <= 10 ? 0 : every - 5,
+            every <= 0 ? 20 : std::min(80, every + 5));
+    // --- lane n: end ---
   }
   if (kind == "cycle") choices("ed.sec.marking", {{"ca", 1, "ed.sec.cycle.advisory"}, {"cr", 1, "ed.sec.cycle.red"}}, true);
   if (kind == "track") choices("ed.sec.surface", {{"cs", 1, "ed.sec.track.stones"}}, true);

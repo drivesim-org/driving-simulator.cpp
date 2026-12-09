@@ -658,6 +658,9 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
   // --- 2.6 lane s --- (the cars of the roads' parking strips patches changed: the map's own of such a strip go, the strip's come)
   if (stripCars && (!netBase.empty() || !netGone.empty())) stripCars(cx, cz, size, signs, objects, *cars, *carIds);
   // --- 2.6 lane s: end ---
+  // --- 2.6 lane n --- (the lamps of the roads whose "lit" patches changed; the trees of the verges, medians, build-outs and bulbs of the roads they changed)
+  if (streetThings && (!netBase.empty() || !streetBase.empty())) streetThings(cx, cz, size, objects, trees, treeIds);
+  // --- lane n: end ---
   // (lane F, B3: what the patches say of the tile's collisions is made anew with its lists)
   TileCollision& coll = coll_[key];
   coll = TileCollision();
@@ -1265,6 +1268,10 @@ void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
         for (const auto& m : o.v.object) shows = shows || roadMemberShows(m.first);
         if (shows) netBase.emplace(chunk.edges[static_cast<size_t>(i)].first, e);
       }
+      // --- 2.6 lane n --- (its record as the map has it, before the first change of its lighting: the lamps follow – editor/tools/streetthings.h)
+      if (s != OpState::Obsolete && o.v.isObject() && !streetBase.count(chunk.edges[static_cast<size_t>(i)].first) && (!o.v.at("f").isNull() || !o.v.at("f&16").isNull()))
+        streetBase.emplace(chunk.edges[static_cast<size_t>(i)].first, e);
+      // --- lane n: end ---
       if (s != OpState::Obsolete) {
         recordFrom(rec, e);
         lines.erase(static_cast<size_t>(i));
@@ -1429,6 +1436,9 @@ void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
         const bool on = v.isBool() ? v.boolean : v.asNum() != 0;
         e.f = on ? (e.f | bit) : (e.f & ~bit);
       };
+      // --- 2.6 lane n --- (the road as the map has it, before an area says whether it is lit: its lamps follow)
+      if (!r.at("lit").isNull() && !streetBase.count(chunk.edges[i].first)) streetBase.emplace(chunk.edges[i].first, e);
+      // --- lane n: end ---
       flag("urban", EF_URBAN);
       flag("lit", EF_LIT);
       if (r.at("access").isNumber()) e.ac = static_cast<int>(r.at("access").number);
@@ -1459,6 +1469,20 @@ void PatchSet::applyNetOps(WorldChunkJson& chunk, const std::string& key) {
 }
 
 // --- lane H (N7): the world rules in force ---
+
+// --- 2.6 lane n ---
+void PatchSet::eachHeights(const std::function<void(const HeightPatch& p)>& each) {
+  index();
+  // (in the order of the patches and of their operations)
+  for (const Loaded& l : patches) {
+    if (!l.doc) continue;
+    for (const Op& o : l.doc->ops) {
+      HeightPatch p;
+      if (o.op == "raster" && isHeightOp(o) && heightOf(o, p) && !p.empty()) each(p);
+    }
+  }
+}
+// --- lane n: end ---
 
 const WorldRules& PatchSet::rules() {
   index();

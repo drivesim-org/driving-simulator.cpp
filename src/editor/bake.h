@@ -138,7 +138,8 @@ std::vector<std::string> tilesInBox(const TileGrid& grid, const std::vector<doub
  * A loaded tile as a file: its file (`file`) with what the game has of it now written in.  Null: nothing of it differs
  * from its file.  `why`: what could not be written (a layer made anew that a tile's file cannot hold).
  */
-std::optional<Bytes> bakedTile(const LoadedTile& tile, const Bytes& file, const patch::PatchSet& set, std::string* why = nullptr);
+// (2.6 lane n: `roads` – the roads made anew, for the walls of the hedges in their medians; null: the tile's walls as they are)
+std::optional<Bytes> bakedTile(const LoadedTile& tile, const Bytes& file, const patch::PatchSet& set, std::string* why = nullptr, const class RoadRegen* roads = nullptr);
 
 /** An operation's place in its patch, for the report. */
 struct BakeOp {

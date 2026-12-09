@@ -2688,6 +2688,8 @@
 "v.solidLane.why":"O linie continuă între două benzi de același sens nu are voie să fie călcată: rămâneți pe banda dumneavoastră până când linia devine din nou discontinuă.",
 "v.busLane.title":"A circulat pe banda de autobuz",
 "v.busLane.why":"O bandă marcată cu indicatorul 245 și „BUS” este doar pentru autobuze (și pentru taxiuri sau bicicliști, dacă un panou permite). Celelalte vehicule o pot folosi doar pentru a vira la dreapta, acolo unde linia ei lată este întreruptă înaintea intersecției.",
+"v.zigzag.title":"Oprire pe o linie în zigzag",
+"v.zigzag.why":"O linie în zigzag de-a lungul bordurii (indicatorul 299) arată unde nimeni nu are voie să oprească sau să parcheze – la o stație de autobuz, înaintea unei treceri. Oprește înainte sau după ea.",
 "version.original":"Versiunile dinaintea lui 2.0.0 sunt jocul original (TypeScript) și se joacă pe propriul său site.",
 "net.pickFile":"Alege o imagine …",
 "devMap.part":"Se descarcă o bucată a hărții",

@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Alege o parte, apoi un material, o culoare sau o imagine. O parte marcată cu • le are pe ale ei.",
   "ed.b26.stepPaint": "Pereți vopsiți: {what}",
   "ed.b26.stepKeep": "Din nou forma măsurată: {what}",
-  "ed.b26.stepRow": "Șir de case: {what}"
+  "ed.b26.stepRow": "Șir de case: {what}",
+  "ed.n26.park.bays": "Locuri",
+  "ed.n26.park.marked": "Marcate cu linii",
+  "ed.n26.park.cars": "Mașini parcate",
+  "ed.n26.park.usual": "ca de obicei",
+  "ed.n26.park.trees": "Un copac la fiecare",
+  "ed.n26.park.noTrees": "niciunul",
+  "ed.n26.ter.houses": "Casele își păstrează solul: terenul de sub o casă și un metru în jurul ei nu se schimbă."
 }

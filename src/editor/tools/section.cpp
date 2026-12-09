@@ -310,6 +310,13 @@ int busBit(const std::string& key, int side) {
 int bandOption(const Section& s, const std::string& kind, int side, const std::string& key) {
   if (kind == "median") return s.md;
   if (kind == "lane") return (s.bl & busBit(key, side)) != 0 ? 1 : 0;
+  // --- 2.6 lane n --- (a parking strip's share of cars in per cent, −1: as usual; its tree bulbs every so many metres, 0: none)
+  if (kind == "park" && key == "pq") {
+    const Json& q = s.side(side).x.at("pq");
+    return q.isNumber() ? static_cast<int>(std::lround(std::clamp(q.number, 0.0, 1.0) * 100)) : -1;
+  }
+  if (kind == "park" && key == "pt") return static_cast<int>(std::lround(std::max(0.0, numOr(s.side(side).x.at("pt"), 0))));
+  // --- lane n: end ---
   return intOf(s.side(side).x, key.c_str());
 }
 
@@ -335,6 +342,24 @@ bool setBandOption(Section& s, const std::string& kind, int side, const std::str
     return true;
   }
   Json& x = s.side(side).x;
+  // --- 2.6 lane n --- (a parking strip: its bays marked with lines, the share of bays a car stands in, a tree bulb every so many metres)
+  if (kind == "park" && intOf(x, "p") != PARK_NONE && (key == "pm" || key == "pq" || key == "pt")) {
+    if (bandOption(s, kind, side, key) == (key == "pt" ? std::max(0, value) : key == "pm" ? (value != 0 ? 1 : 0) : std::clamp(value, -1, 100))) return false;
+    if (key == "pm") {
+      // (lines are painted on the road: not where the cars stand on the pavement)
+      if (value != 0 && intOf(x, "p") == PARK_ON_KERB) return false;
+      if (value != 0) x.set("pm", Json(1));
+      else x.object.erase("pm");
+    } else if (key == "pq") {
+      if (value < 0) x.object.erase("pq");
+      else x.set("pq", Json(std::min(value, 100) / 100.0));
+    } else {
+      if (value <= 0) x.object.erase("pt");
+      else x.set("pt", Json(static_cast<double>(std::clamp(value, 8, 80))));
+    }
+    return true;
+  }
+  // --- lane n: end ---
   const bool ok = (kind == "kerb" && key == "k" && value >= 0 && value <= 2) ||
                   (kind == "park" && intOf(x, "p") != PARK_NONE && ((key == "p" && value >= 1 && value <= 5) || (key == "po" && value >= 0 && value <= 2))) ||
                   (kind == "cycle" && intOf(x, "c") == CYCLE_LANE && (key == "ca" || key == "cr")) || (kind == "track" && intOf(x, "c") == CYCLE_TRACK && key == "cs") ||

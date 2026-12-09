@@ -218,8 +218,67 @@ double RoadKeep::weight(double x, double z) const {
     w = std::min(w, clamp01((d - 3) / KEEP_BLEND));
     if (w <= 0) return 0;
   }
+  // --- 2.6 lane n --- (the houses: none of the change under them and a metre round their walls)
+  for (const House& h : houses_) {
+    if (x < h.minX - KEEP_BLEND - 1 || x > h.maxX + KEEP_BLEND + 1 || z < h.minZ - KEEP_BLEND - 1 || z > h.maxZ + KEEP_BLEND + 1) continue;
+    w = std::min(w, clamp01((ringDistance(h.ring, x, z) - 1) / KEEP_BLEND));
+    if (w <= 0) return 0;
+  }
+  // --- lane n: end ---
   return w;
 }
+
+// --- 2.6 lane n ---
+void RoadKeep::keepRing(const std::vector<double>& ring) {
+  if (ring.size() < 6) return;
+  House h;
+  h.ring = ring;
+  h.minX = h.minZ = 1e300;
+  h.maxX = h.maxZ = -1e300;
+  for (size_t i = 0; i + 1 < ring.size(); i += 2) {
+    h.minX = std::min(h.minX, ring[i]);
+    h.maxX = std::max(h.maxX, ring[i]);
+    h.minZ = std::min(h.minZ, ring[i + 1]);
+    h.maxZ = std::max(h.maxZ, ring[i + 1]);
+  }
+  houses_.push_back(std::move(h));
+}
+
+size_t RoadKeep::keepHouses(const TileManager* tiles, double minX, double minZ, double maxX, double maxZ) {
+  if (!tiles) return 0;
+  const double pad = KEEP_BLEND + 1;
+  size_t came = 0;
+  for (const auto& entry : tiles->tiles) {
+    if (!entry.second) continue;
+    LoadedTile& t = *entry.second;
+    const TileHeader& hd = t.header;
+    if (hd.cx + hd.size / 2 + 60 < minX || hd.cx - hd.size / 2 - 60 > maxX || hd.cz + hd.size / 2 + 60 < minZ || hd.cz - hd.size / 2 - 60 > maxZ) continue;
+    const SectionArray* pts = t.data.get("collPts");
+    const SectionArray* cnt = t.data.get("collCnt");
+    if (!pts || !cnt || pts->type != SectionType::F32 || cnt->type != SectionType::U16) continue;
+    size_t at = 0;
+    for (const uint16_t c : cnt->u16) {
+      if (at + static_cast<size_t>(c) * 2 > pts->f32.size()) break;
+      std::vector<double> ring;
+      double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;
+      for (size_t i = 0; i < c; i++) {
+        const double px = pts->f32[at + i * 2], pz = pts->f32[at + i * 2 + 1];
+        ring.push_back(px);
+        ring.push_back(pz);
+        x0 = std::min(x0, px);
+        x1 = std::max(x1, px);
+        z0 = std::min(z0, pz);
+        z1 = std::max(z1, pz);
+      }
+      at += static_cast<size_t>(c) * 2;
+      if (c < 3 || x1 + pad < minX || x0 - pad > maxX || z1 + pad < minZ || z0 - pad > maxZ) continue;
+      keepRing(ring);
+      came++;
+    }
+  }
+  return came;
+}
+// --- lane n: end ---
 
 // --- a change of the ground ------------------------------------------------------------------------------------------
 

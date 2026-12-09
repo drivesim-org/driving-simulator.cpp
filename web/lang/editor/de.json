@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Wähle einen Teil, dann ein Material, eine Farbe oder ein Bild. Ein mit • markierter Teil hat sein eigenes.",
   "ed.b26.stepPaint": "Wände angemalt: {what}",
   "ed.b26.stepKeep": "Wieder vermessene Form: {what}",
-  "ed.b26.stepRow": "Häuserreihe: {what}"
+  "ed.b26.stepRow": "Häuserreihe: {what}",
+  "ed.n26.park.bays": "Stellplätze",
+  "ed.n26.park.marked": "Mit Linien markiert",
+  "ed.n26.park.cars": "Geparkte Autos",
+  "ed.n26.park.usual": "wie üblich",
+  "ed.n26.park.trees": "Ein Baum alle",
+  "ed.n26.park.noTrees": "keiner",
+  "ed.n26.ter.houses": "Häuser behalten ihren Boden: Das Gelände unter einem Haus und einen Meter darum herum ändert sich nicht."
 }

@@ -139,6 +139,17 @@ double parkMix01(std::initializer_list<double> v) {
   return static_cast<double>(h ^ (h >> 16)) / 4294967296.0;
 }
 
+// --- 2.6 lane n --- (Zeichen 299: nobody stands on a zigzag line – the bays it runs along stay free)
+bool bayOnZigzag(const Edge& e, int side, double s0, double s1) {
+  const int bit = side > 0 ? 1 : 2;
+  if ((e.zigzag & bit) != 0) return true;
+  const std::vector<double>& zs = e.zigzagRuns;
+  for (size_t i = 0; i + 3 <= zs.size(); i += 3)
+    if ((static_cast<int>(zs[i + 2]) & bit) != 0 && s1 > zs[i] && s0 < zs[i + 1]) return true;
+  return false;
+}
+// --- lane n: end ---
+
 std::vector<ParkedCar> carsOf(const World& world, const Edge& e, const SideParking& p) {
   std::vector<ParkedCar> cars;
   if (!p.xs) return cars;
@@ -154,6 +165,7 @@ std::vector<ParkedCar> carsOf(const World& world, const Edge& e, const SideParki
   for (size_t i = 0; i < p.bays.size(); i++) {
     const Bay& bay = p.bays[i];
     if (bay.tree) continue;
+    if (bayOnZigzag(e, p.side, bay.s0, bay.s1)) continue;  // (2.6 lane n)
     const double n = static_cast<double>(i), side = static_cast<double>(p.side);
     if (parkMix01({osm, side, n, 3}) >= share) continue;
     const double r = parkMix01({osm, side, n, 5}), q = parkMix01({osm, side, n, 7});

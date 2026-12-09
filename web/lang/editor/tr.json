@@ -1544,5 +1544,12 @@
   "ed.b26.paintHint": "Bir bölüm, sonra bir malzeme, renk ya da resim seçin. • işaretli bölümün kendi seçimi vardır.",
   "ed.b26.stepPaint": "Duvarlar boyandı: {what}",
   "ed.b26.stepKeep": "Yine ölçülen şekil: {what}",
-  "ed.b26.stepRow": "Ev sırası: {what}"
+  "ed.b26.stepRow": "Ev sırası: {what}",
+  "ed.n26.park.bays": "Park yerleri",
+  "ed.n26.park.marked": "Çizgilerle işaretli",
+  "ed.n26.park.cars": "Park etmiş arabalar",
+  "ed.n26.park.usual": "her zamanki gibi",
+  "ed.n26.park.trees": "Ağaç aralığı",
+  "ed.n26.park.noTrees": "yok",
+  "ed.n26.ter.houses": "Evler zeminlerini korur: bir evin altındaki ve çevresindeki bir metrelik arazi değişmez."
 }
