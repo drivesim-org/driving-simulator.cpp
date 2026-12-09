@@ -23,8 +23,13 @@
  *   ov     (2.4.0) how far the eaves reach out over the walls (m; none: 0, as the map's)
  *   fw     (B2, 2.4.0) the facade wall by wall: {"<wall>": {"win": [w, h, sill, gap], "cols": n, "rows": [first, last],
  *          "one": [[u, v, w, h] …], "doors": [[u, w, h, steps] …], "balc": [[u, storey, w, depth] …],
- *          "shops": [[u, w, h] …]}} – a wall is named by its first corner's place in `p`, u is the middle along it
- *          from that corner, v up from its foot (WallFacade)
+ *          "shops": [[u, w, h] …], (2.6.0) "blank": [[u0, v0, u1, v1] …]}} – a wall is named by its first corner's place in `p`, u is the middle along it
+ *          from that corner, v up from its foot (WallFacade); (2.6.0) what the wall is made of: "st", "wc", "wt" of its
+ *          own, "bands": {"plinth" | "ground" | "upper" | "gable": {"st", "wc", "wt"}} (the plinth's also "h"), and
+ *          "split": [u, {"st", "wc", "wt"}] – what the wall is made of beyond a line u metres along it (WallMaterial)
+ *   keep   (2.6.0) 1: the building is the map's own – its measured walls and roof as the tile has them, moved, turned
+ *          and made larger or higher with its outline (editor/tools/building_keep.h); what is added to it – details,
+ *          materials, pictures – is put on those walls.  None: made anew from the members above (the map's extrusion)
  *
  * `roof` is one of editor/tools/building_roof.h `roofForms()`: the map's flat, gable and hip roofs, and half-hipped,
  * pent, mansard and pyramid roofs; `dir` 2 and 3 are a pent roof's two ways with its high side across.
@@ -36,9 +41,11 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -59,6 +66,26 @@ class Editor;
  * and which storeys have them, windows of their own, more doors (with steps), balconies storey by storey, shop
  * fronts.  Places are in wall metres: u the middle along the wall from its first corner, v up from its foot.
  */
+/**
+ * (2.6.0) What a wall – or a part of one – is made of, where that is not what lies under it (the building's `st`, `wc`,
+ * `wt`; then the wall's own; then, beyond a split, that part's; then the storey band's).
+ */
+struct WallMaterial {
+  /** the style (BS: 0 house … 6 brick; -1: as under it) */
+  int st = -1;
+  /** the colour ("#rrggbb"; '': as under it) */
+  std::string wc;
+  /** an imported picture (an asset's id; "-": none here, though there is one under it; '': as under it) */
+  std::string wt;
+  bool empty() const { return st < 0 && wc.empty() && wt.empty(); }
+  bool operator==(const WallMaterial& o) const { return st == o.st && wc == o.wc && wt == o.wt; }
+};
+
+/** (2.6.0) the storey bands of a wall, from its foot up */
+enum WallBand : size_t { BAND_PLINTH = 0, BAND_GROUND = 1, BAND_UPPER = 2, BAND_GABLE = 3, BAND_COUNT = 4 };
+/** their names in a record: "plinth", "ground", "upper", "gable" */
+const char* wallBandName(size_t band);
+
 struct WallFacade {
   /** windows by rule on this wall: width, height, sill, gap (none: the building's) */
   std::optional<std::array<double, 4>> win;
@@ -75,9 +102,42 @@ struct WallFacade {
   std::vector<std::array<double, 4>> balc;
   /** shop fronts on the ground storey: u, width, height */
   std::vector<std::array<double, 3>> shops;
-  bool empty() const { return !win && cols < 0 && from == 0 && to < 0 && one.empty() && doors.empty() && balc.empty() && shops.empty(); }
+  /**
+   * (2.6.0) rectangles of the wall that stay plain: u0, v0, u1, v1 – no window by rule and none of the map's own is
+   * drawn where one overlaps it (a model attached to the wall stands there: facade.h `blankFacadeOp`)
+   */
+  std::vector<std::array<double, 4>> blank;
+  // --- 2.6.0: what it is made of ---
+  /** the wall's own material */
+  WallMaterial mat;
+  /** per storey band (WallBand): the plinth (its foot, `plinth` metres high), the ground storey, the storeys above, the gable above the eaves */
+  std::array<WallMaterial, 4> band;
+  double plinth = 0.5;
+  /** a line up the wall, metres from its first corner (-1: none), and what the wall is made of beyond it */
+  double split = -1;
+  WallMaterial beyond;
+  /** does it say what it is made of? */
+  bool painted() const {
+    for (const WallMaterial& b : band)
+      if (!b.empty()) return true;
+    return !mat.empty() || (split >= 0 && !beyond.empty());
+  }
+  bool empty() const { return !win && cols < 0 && from == 0 && to < 0 && one.empty() && doors.empty() && balc.empty() && shops.empty() && blank.empty() && !painted(); }
   /** does it have anything drawn as geometry (then the shader's window grid is not drawn on the building) */
-  bool detailed() const { return win || cols >= 0 || from != 0 || to >= 0 || !one.empty() || !doors.empty() || !balc.empty() || !shops.empty(); }
+  bool detailed() const { return win || cols >= 0 || from != 0 || to >= 0 || !one.empty() || !doors.empty() || !balc.empty() || !shops.empty() || !blank.empty(); }
+};
+
+/**
+ * (2.6.0) What the walls of a kept building are in the map, wall by wall of its outline – read from the tile's own
+ * mesh when the building is looked at or drawn (never part of a record).
+ */
+struct KeptWalls {
+  /** the wall's foot above the building's (the lowest ground at its corners) – on a slope the walls stand at different heights */
+  std::vector<double> foot;
+  /** it has measured details of the map's (its real windows and doors as geometry) */
+  std::vector<char> measured;
+  /** the windows the map's shader draws on it (u0, v0, u1, v1 in wall metres): what is added to the wall lies among them */
+  std::vector<std::vector<std::array<double, 4>>> windows;
 };
 
 struct BuildingSpec {
@@ -114,13 +174,43 @@ struct BuildingSpec {
   double ov = 0;
   /** (B2) the facade wall by wall (by the wall's first corner's place in `p`) */
   std::map<size_t, WallFacade> fw;
+  // --- 2.6.0 ---
+  /** the map's own building kept: its walls and roof as the tile has them (building_keep.h) */
+  bool keep = false;
+  /** (kept; not recorded) what its walls are in the map */
+  std::shared_ptr<const KeptWalls> kept;
+  /** (not recorded) per wall the stretches along it where another building stands against it: u0, u1 in wall metres – blank there */
+  std::map<size_t, std::vector<std::array<double, 2>>> against;
   /** does the facade have geometry of its own (then the shader draws no window grid on its walls) */
   bool detailed() const {
     bool any = win || door || balc || shop;
     for (const auto& w : fw) any = any || w.second.detailed();
     return any;
   }
+  /** (2.6.0) does a wall have geometry of its own – a kept building's walls are each by themselves */
+  bool detailedWall(size_t wall) const {
+    const size_t n = p.size() / 2;
+    const auto here = [&](const std::optional<std::array<double, 4>>& q) { return q && n && static_cast<size_t>(std::max(0.0, q->at(0))) % n == wall; };
+    if (win || here(door) || here(balc) || here(shop)) return true;
+    const auto it = fw.find(wall);
+    return it != fw.end() && it->second.detailed();
+  }
+  /** (2.6.0) is anything of it painted wall by wall? */
+  bool painted() const {
+    for (const auto& w : fw)
+      if (w.second.painted()) return true;
+    return false;
+  }
 };
+
+/** (2.6.0) a wall's height to the eaves from its own foot (a kept building's walls on a slope; else the building's `h`) */
+double wallHeight(const BuildingSpec& spec, size_t wall);
+/** (2.6.0) what a place of a wall is made of: u along it, `band` the storey band there – style, colour, picture ('' none) */
+WallMaterial wallMaterialAt(const BuildingSpec& spec, size_t wall, double u, size_t band);
+/** (2.6.0) the storey band of a height above a wall's foot (`H` its height to the eaves) */
+size_t wallBandAt(const WallFacade* f, double v, double H);
+/** (2.6.0) the windows the map's shader draws on a wall of that style, length and height (u0, v0, u1, v1; none: the style has none) */
+std::vector<std::array<double, 4>> shaderWindows(int style, double L, double H);
 
 /** the windows a facade has by rule when it has none said but a door or a balcony: 1.1 × 1.3 m, sill 0.9 m, 1.4 m apart */
 std::array<double, 4> defaultWindows();
@@ -156,6 +246,14 @@ WallLayout wallLayout(const BuildingSpec& spec, size_t wall, double length, doub
  * no balcony – what stands against it would hide them, and above a lower neighbour a party wall is blank.
  */
 std::vector<bool> partyWalls(const std::vector<double>& p, const std::vector<std::vector<double>>& others);
+/** (2.6.0) `others` without the building's own outline (as it is, as the map lists it unsimplified, or as a neighbouring tile lists it again) */
+void dropOwnOutline(std::vector<std::vector<double>>& others, const std::vector<double>& p);
+/**
+ * (2.6.0) … and where along each wall the other buildings stand against it: per wall the stretches (u0, u1 in metres
+ * from its first corner), joined where they touch.  A wall is blank only there; beside its neighbour – a longer wall, a
+ * house set back – it has its windows.
+ */
+std::map<size_t, std::vector<std::array<double, 2>>> wallsAgainst(const std::vector<double>& p, const std::vector<std::vector<double>>& others);
 
 /**
  * An outline cut back where it reaches into other buildings (`others`): the part inside each of them is cut off along
@@ -163,6 +261,9 @@ std::vector<bool> partyWalls(const std::vector<double>& p, const std::vector<std
  * the neighbour's wall instead of standing in it.  Empty: less than half of it would be left.
  */
 std::vector<double> clipToNeighbours(const std::vector<double>& p, const std::vector<std::vector<double>>& others);
+
+/** (2.6.0) the steps up to the doors of a laid-out wall that have any, into a mesh of details (A → B the wall's foot, `base` its height) */
+void emitWallSteps(gen::MeshAcc& fdet, const WallLayout& lay, const gen::XZ& A, const gen::XZ& B, double base);
 
 /** (B2) one wall's facade from its record in `fw`, and back (only what is not the default) */
 WallFacade wallFacadeOf(const Json& record);
@@ -248,6 +349,13 @@ bool addBuilding(Editor& ed, const std::vector<double>& outline, int storeys, co
 
 // --- the editor's changes of a building (each one step; false: nothing to change, or it cannot be) ---
 
+/** (2.6.0) What a building is now, by its ref (none: no such building in a loaded tile). */
+std::optional<BuildingSpec> buildingOf(const Editor& ed, const patch::Ref& building);
+/**
+ * (2.6.0) The `set` that gives a building – selected or not – those members, for a step of the caller's own (the first
+ * change of a building of the map writes all of them and `keep`).  None: nothing of it would change.
+ */
+std::optional<patch::Op> buildingChangeOp(const Editor& ed, const patch::Ref& building, const Json& members);
 /** What the selected building is now (none: no building is selected, or its tile is not loaded). */
 std::optional<BuildingSpec> buildingNow(const Editor& ed);
 /** Members of the selected building set (the first change writes all of them). */
@@ -284,6 +392,21 @@ bool placeDoor(Editor& ed, double x, double z);
 bool placeBalcony(Editor& ed, double x, double z);
 /** (B2) a shop front on the ground storey of the wall nearest a place (as before, else 4 m wide, 2.6 m high) */
 bool placeShop(Editor& ed, double x, double z);
+
+// --- 2.6.0: the map's own building kept, and rows of houses ---
+/** is the selected building one of the map's (not one a patch added)? */
+bool mapBuilding(const Editor& ed);
+/**
+ * The selected building of the map as the map has it again in its shape: its measured outline, heights and roof
+ * (`keep`), what was added to it – details, materials, pictures – stays.  False: it is so already, or it is a new one.
+ */
+bool keepBuilding(Editor& ed);
+/**
+ * A row of houses: `count` more of the selected house, wall to wall along the side `wall` of its outline faces (each a
+ * new building with the house's whole record; the walls between them are party walls).  One step; false: no house, no
+ * such wall, or the first of them would stand in another building.  At most 24.
+ */
+bool rowOfHouses(Editor& ed, size_t wall, int count);
 
 /** storeys: the walls' height as the map's build gives it for so many (2.9 m each, 0.4 m more) */
 double storeysHeight(int storeys);

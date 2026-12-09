@@ -47,6 +47,16 @@ std::vector<std::string> assetsNamed(const PatchDoc& doc) {
   for (const Op& o : doc.ops) {
     if (o.op == "hide") continue;
     take(o.v);
+    // --- 2.6 lane b --- (a building's walls of their own material: `fw.<wall>.wt`, its storey bands', the part beyond its line – editor/tools/building.h)
+    if (const Json& fw = o.v.at("fw"); fw.isObject())
+      for (const auto& wall : fw.object) {
+        take(wall.second);
+        if (!wall.second.isObject()) continue;
+        if (const Json& bands = wall.second.at("bands"); bands.isObject())
+          for (const auto& band : bands.object) take(band.second);
+        if (const Json& split = wall.second.at("split"); split.isArray() && split.array.size() == 2) take(split.array[1]);
+      }
+    // --- 2.6 lane b: end ---
     deep(o.v.at("tex"), 0);
     deep(o.rule.at("tex"), 0);
   }

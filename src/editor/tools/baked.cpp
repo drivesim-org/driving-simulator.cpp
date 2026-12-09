@@ -9,6 +9,7 @@
 
 #include "core/geom.h"
 #include "editor/tools/building.h"
+#include "editor/tools/building_keep.h"
 #include "editor/tools/collision.h"
 #include "editor/tools/footpath.h"
 #include "editor/tools/parking.h"
@@ -364,24 +365,14 @@ void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const
       if (b.x1 < box.x0 || b.x0 > box.x1 || b.z1 < box.z0 || b.z0 > box.z1) continue;
       others.push_back(std::move(ring));
     }
-    const std::function<bool(double, double, double, double, double, double)> wall = [&](double x, double, double z, double nx, double ny, double nz) {
-      if (!box.has(x, z)) return false;
-      for (const std::vector<double>& ring : out) {
-        const double d = toOutline(x, z, ring);
-        if (d < SHARED) {
-          // a wall on the outline: its own, unless a building that stays has its outline there too – then the wall
-          // is the one that faces out of this outline (into the neighbour); the neighbour's faces into it and stays
-          // (B1: so a house made anew in its place has no old wall with old windows in the same place as its own)
-          bool shared = false;
-          for (const std::vector<double>& o : others) shared = shared || toOutline(x, z, o) < SHARED;
-          if (!shared) return true;
-          const double h = std::hypot(nx, nz);
-          if (std::abs(ny) < 0.5 && h > 1e-9 && !pointInRing(x + nx / h * 0.4, z + nz / h * 0.4, ring)) return true;
-          continue;
-        }
-        if (d < ON_OUTLINE || pointInRing(x, z, ring)) return true;
-      }
-      return false;
+    // (2.6.0: whose a triangle is, is asked of the mesh once – editor/tools/building_keep.h `bakedOwners`: what lies in
+    // an outline or on it, of a wall on a line two buildings share the one that faces out of this one (the neighbour's
+    // faces into it and stays – B1: so a house made anew in its place has no old wall with old windows in the same
+    // place as its own), and the roof's triangles that hang out over the outline – eaves, their boards, their edge:
+    // before, those further out than ON_OUTLINE stayed in the air when the house was changed)
+    const std::unordered_set<uint64_t> mine = bakedFaces(tile, "bldg", masked);
+    const std::function<bool(double, double, double, double, double, double)> wall = [&mine](double x, double y, double z, double nx, double ny, double nz) {
+      return mine.count(faceKey(x, y, z, nx, ny, nz)) > 0;
     };
     tiles.maskFaces(tile.key, "bldg", wall);
     // --- 2.4 (N6): the buildings' measured details (the tile's own `fdet`, which the game draws now) and the pictures a
@@ -411,7 +402,10 @@ void maskBaked(TileManager& tiles, patch::PatchSet& set, LoadedTile& tile, const
         if (distance(x, z, ring) < mine) return false;
       return true;
     });
-    for (const std::string& layer : ownSkins(tile)) tiles.maskFaces(tile.key, layer, wall);
+    for (const std::string& layer : ownSkins(tile)) {
+      const std::unordered_set<uint64_t> theirs = bakedFaces(tile, layer, masked);
+      tiles.maskFaces(tile.key, layer, [&theirs](double x, double y, double z, double nx, double ny, double nz) { return theirs.count(faceKey(x, y, z, nx, ny, nz)) > 0; });
+    }
   } else if (all) {
     tiles.mask(tile.key, "bldg", nullptr);
     tiles.mask(tile.key, "fdet", nullptr);

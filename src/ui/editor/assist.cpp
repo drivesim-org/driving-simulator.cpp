@@ -172,6 +172,7 @@ void AssistUi::panel(const dom::El& into) {
   length("z", "ed.p26.assist.z", s.z, [](AssistSettings& a, double v) { a.z = v; });
   tick("walls", "ed.p26.assist.walls", s.walls, [](AssistSettings& a) { a.walls = !a.walls; });
   tick("stick", "ed.p26.assist.stick", s.stick, [](AssistSettings& a) { a.stick = !a.stick; });
+  tick("blank", "ed.p26.assist.blank", s.blank, [](AssistSettings& a) { a.blank = !a.blank; });
   into.append(el("small", "ed-muted", t("ed.p26.assist.free")));
 }
 

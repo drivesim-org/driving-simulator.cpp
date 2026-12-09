@@ -11,6 +11,7 @@
  */
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -70,6 +71,18 @@ bool attachOnTop(Editor& ed, const Thing& under);
 bool attachToRoof(Editor& ed, const Thing& building, double x, double z);
 /** The selected object stands free again; `toGround`: and on the ground (its height above it 0, not tipped). */
 bool detach(Editor& ed, bool toGround = true);
+
+/**
+ * The part of its wall a thing fixed to a wall covers: u0, u1 metres along the wall from its first corner, v0, v1 up
+ * from its foot (its width and height by its bounds).  None: it is fixed to no wall.
+ */
+std::optional<std::array<double, 4>> wallRectOf(const TileObject& o);
+/**
+ * A thing fixed to a wall is about to leave its place there (it is moved on the wall, taken off it, deleted): the
+ * house's own window it hid is drawn again – lane b's `unblankFacadeOp`, put into the step that is made next
+ * (`Editor::nextStep`).  Called by `Editor::place` and `Editor::remove`; nothing where nothing was hidden.
+ */
+void leavingWall(Editor& ed, const Thing& t);
 
 /** The things fixed to a building or a thing (`on.b` names it). */
 std::vector<Thing> attachedTo(const PickWorld& w, const patch::Ref& ref);

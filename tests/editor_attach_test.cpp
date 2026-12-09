@@ -23,6 +23,7 @@
 #include "editor/tools/attach.h"
 #include "editor/tools/building.h"
 #include "editor/tools/collision.h"
+#include "editor/tools/facade.h"
 #include "editor/tools/object.h"
 #include "editor_place3d.h"
 #include "patch/assets.h"
@@ -112,6 +113,16 @@ void attach() {
     const patch::ObjectBox box = patch::objectBox(o);
     CHECK(near(box.c[2] + box.reach({0, 0, 1}), 150) && near(box.c[2] - box.reach({0, 0, 1}), 149.9) && near(box.lo(), 53.8) && near(box.hi(), 55.2), "its back on the wall (%.3f … %.3f)",
           box.c[2] - box.reach({0, 0, 1}), box.c[2] + box.reach({0, 0, 1}));
+  }
+  // the house's own window behind it is not drawn any more (lane b's blank, in the same step): the rectangle is there
+  {
+    const std::optional<std::array<double, 4>> r = wallRectOf(o);
+    CHECK(r && near((*r)[0], 4.4) && near((*r)[1], 5.6) && near((*r)[2], 3.8) && near((*r)[3], 5.2), "what it covers of the wall");
+    if (r) {
+      const size_t wall = static_cast<size_t>(hit->wall);
+      CHECK(!blankFacadeOp(ed, hit->building.ref, wall, (*r)[0], (*r)[1], (*r)[2], (*r)[3]).has_value(), "the wall is plain there already");
+      CHECK(unblankFacadeOp(ed, hit->building.ref, wall, (*r)[0], (*r)[1], (*r)[2], (*r)[3]).has_value(), "… and could be given back");
+    }
   }
   // drawn there
   {
@@ -207,7 +218,11 @@ void attach() {
   {
     CHECK(findThing(first, world).has_value(), "the first window");
     ed.select(findThing(first, world));
+    const std::optional<std::array<double, 4>> covered = wallRectOf(selectedObject(ed));
+    const size_t steps = ed.session.cursor;
     CHECK(detach(ed) && !selectedObject(ed).on && !selectedObject(ed).dy && near(selectedObject(ed).y, 50), "to the ground: free, at the wall's foot");
+    CHECK(ed.session.cursor == steps + 1 && covered && !unblankFacadeOp(ed, hit->building.ref, static_cast<size_t>(hit->wall), (*covered)[0], (*covered)[1], (*covered)[2], (*covered)[3]).has_value(),
+          "in the same step the house has its own window there again");
     CHECK(ed.undo(), "undone");
     ed.select(findThing(first, world));
     CHECK(selectedObject(ed).on.has_value(), "fixed again");

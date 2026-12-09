@@ -5,7 +5,9 @@
 #include <cmath>
 
 #include "core/geom.h"
+#include "editor/tools/assist.h"
 #include "editor/tools/baked.h"
+#include "editor/tools/facade.h"
 #include "editor/tools/place3d.h"
 #include "patch/format.h"
 #include "world/assets.h"
@@ -168,6 +170,28 @@ bool selectedObject(const Editor& ed) { return ed.selected && ed.selected->kind 
 
 }  // namespace
 
+std::optional<std::array<double, 4>> wallRectOf(const TileObject& o) {
+  if (!o.on || o.on->k != "wall" || o.on->w < 0) return std::nullopt;
+  const Measures m = measuresOf(o);
+  return std::array<double, 4>{o.on->u - m.width / 2, o.on->u + m.width / 2, o.on->v, o.on->v + m.height};
+}
+
+void leavingWall(Editor& ed, const Thing& t) {
+  if (t.kind != "object" || !t.record.at("on").isObject()) return;
+  const TileObject o = objectOf(t);
+  const std::optional<std::array<double, 4>> r = wallRectOf(o);
+  if (!r) return;
+  const std::optional<patch::Op> back = unblankFacadeOp(ed, patch::refFromJson(o.on->b), static_cast<size_t>(o.on->w), (*r)[0], (*r)[1], (*r)[2], (*r)[3]);
+  if (!back) return;
+  // (beside what another tool put there for the same step)
+  const std::function<void(Step&)> before = ed.nextStep;
+  const patch::Op op = *back;
+  ed.nextStep = [before, op](Step& step) {
+    if (before) before(step);
+    step.ops.push_back(op);
+  };
+}
+
 std::optional<BuildingSpec> buildingSpecOf(const PickWorld& w, const patch::Ref& ref) {
   if (ref.k != "building" || !w.tiles) return std::nullopt;
   const std::vector<std::string> keys = bakedTiles(ref);
@@ -302,7 +326,30 @@ WallHit snapOnWall(const PickWorld& w, WallHit hit, double width, double height,
 bool attachToWall(Editor& ed, const WallHit& at, double depth) {
   if (!selectedObject(ed) || at.wall < 0 || at.building.ref.empty()) return false;
   const Thing t = *ed.selected;
-  return ed.place(wallPose(ed, t, objectOf(t), at, depth), "ed.p26.step.place");
+  const size_t before = ed.session.cursor;
+  // (Editor::place brings back the window it hid where it was – `leavingWall`)
+  if (!ed.place(wallPose(ed, t, objectOf(t), at, depth), "ed.p26.step.place")) return false;
+  // the house's own window behind it is not drawn (the placing aid's switch): lane b's operation, worked out from the
+  // building as it is now – a step of its own, made one with the step above (undone together)
+  if (assistOf(ed).blank && ed.selected && ed.selected->kind == "object") {
+    const patch::Ref self = ed.selected->ref;
+    const TileObject now = objectOf(*ed.selected);
+    const std::optional<std::array<double, 4>> r = wallRectOf(now);
+    if (r && blankFacadeAt(ed, at.building.ref, static_cast<size_t>(at.wall), (*r)[0], (*r)[1], (*r)[2], (*r)[3])) {
+      Session& s = ed.session;
+      if (s.cursor == before + 2 && s.steps.size() == s.cursor) {
+        Step blank = std::move(s.steps.back());
+        s.steps.pop_back();
+        Step& made = s.steps.back();
+        made.ops.insert(made.ops.end(), blank.ops.begin(), blank.ops.end());
+        s.cursor = s.steps.size();
+        s.save();
+      }
+      ed.others.clear();
+      ed.select(findThing(self, ed.world()));
+    }
+  }
+  return true;
 }
 
 bool attachToWallSnapped(Editor& ed, const WallHit& at, double depth, const WallSnap& snap) {

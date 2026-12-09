@@ -147,8 +147,8 @@ void remade() {
     CHECK(madeCorners(t) == 30, "a house made anew: four walls and a roof of two triangles (%zu corners)", madeCorners(t));
     {
       const Box b = madeBox(t);
-      CHECK(std::abs(b.x0 - 240) < 0.03 && std::abs(b.x1 - 250) < 0.03 && std::abs(b.z0 - 130) < 0.03 && std::abs(b.z1 - 140) < 0.03 && std::abs(b.y1 - 56) < 0.03 && std::abs(b.y0 - (50 - 1.6)) < 0.03,
-            "where it was moved to, 6 m high, its foot in the ground (%.2f…%.2f, %.2f…%.2f, %.2f…%.2f)", b.x0, b.x1, b.z0, b.z1, b.y0, b.y1);
+      CHECK(std::abs(b.x0 - 240) < 0.03 && std::abs(b.x1 - 250) < 0.03 && std::abs(b.z0 - 130) < 0.03 && std::abs(b.z1 - 140) < 0.03 && std::abs(b.y1 - 56) < 0.03 && std::abs(b.y0 - 50) < 0.03,
+            "where it was moved to, 6 m high, its foot as the map has it (2.6.0: the map's own triangles carried along) (%.2f…%.2f, %.2f…%.2f, %.2f…%.2f)", b.x0, b.x1, b.z0, b.z1, b.y0, b.y1);
       double H = 0;
       bool inside = false;
       const std::vector<double> L = wallLengths(t, H, inside);
@@ -416,7 +416,7 @@ void facade() {
     Json a = Json::makeArray();
     for (const double v : defaultWindows()) a.push(Json(v));
     m.set("win", std::move(a));
-    CHECK(changeBuilding(ed, m, "ed.step.facade") && detail() > 0 && stylesOf(t)[16] == 16, "windows as geometry (%zu), the walls' style + 16 (%d)", detail(), stylesOf(t)[16]);
+    CHECK(changeBuilding(ed, m, "ed.step.facade") && detail() > 0 && stylesOf(t)[16] == 12, "windows as geometry (%zu), the three free walls' style + 16 – the one against the neighbour as the map has it (%d)", detail(), stylesOf(t)[16]);
   }
   const size_t windows = detail();
   // a door on the northern wall, where the tap is; three steps
@@ -517,14 +517,14 @@ void terraced() {
   {
     Json m = Json::makeObject();
     m.set("wc", Json("#c08060"));
-    CHECK(changeBuilding(ed, m, "ed.step.look") && bakedCorners(t) == 30 && blankCorners(t) == 4, "made anew in place: the wall against the neighbour blank (%d), the baked house out but the neighbour whole (%zu)", blankCorners(t), bakedCorners(t));
+    CHECK(changeBuilding(ed, m, "ed.step.look") && bakedCorners(t) == 30 && blankCorners(t) == 0, "drawn again in place (2.6.0: kept – its walls as the map has them, none blanked: %d), the baked house out but the neighbour whole (%zu)", blankCorners(t), bakedCorners(t));
   }
   // moved 3 m into the neighbour: cut back at its wall
   CHECK(moveBuilding(ed, 3, 0), "moved 3 m east");
   {
     const BuildingSpec s = now(ed);
     CHECK(std::abs(maxX(s.p) - 250) < 0.02 && std::abs(minX(s.p) - 243) < 0.02 && std::abs(std::abs(ringArea(s.p)) - 70) < 0.5, "it ends at the neighbour's wall (%.2f … %.2f)", minX(s.p), maxX(s.p));
-    CHECK(blankCorners(t) == 4, "and that wall is blank (%d)", blankCorners(t));
+    CHECK(blankCorners(t) == 0 && s.keep, "still the map's own house, made narrower (%d corners blank)", blankCorners(t));
   }
   // away from it: nothing blank; the neighbour keeps its wall (its own triangles stay)
   CHECK(moveBuilding(ed, -6, 0) && maxX(now(ed).p) < 245 && blankCorners(t) == 0 && bakedCorners(t) == 30, "moved away: no blank wall, the neighbour closed (%d, %zu)", blankCorners(t), bakedCorners(t));

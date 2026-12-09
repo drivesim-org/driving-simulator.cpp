@@ -35,6 +35,8 @@ struct AssistSettings {
   bool walls = true;
   /** a model that is being put down and tapped onto a wall is fixed to it (editor/tools/attach.h `placeOnWall`) */
   bool stick = true;
+  /** the house's own window behind a model that is fixed to its wall is not drawn (editor/tools/attach.h, lane b's `blankFacadeOp`) */
+  bool blank = true;
   std::string toText() const;
   static AssistSettings fromText(const std::string& text);
 };

@@ -355,8 +355,8 @@ colliding and baked; the inspector's "Position" box (typed values and − / +, r
 wall, the thing before; copy / paste); "Attach to" a wall, on top of a thing, a roof, back to the ground – things
 fixed to a house follow it; the placing aid (a distance per axis, next free place, red footprints, line up / equal
 gaps); several things by a typed offset, turned and sized round their middle, named groups; "Select several" under
-every placed thing; a dragged model's ghost where it would land, and attaching by dropping it on a wall. Left:
-blanking the wall's own window under an attached model (lane b's facade record), snapping to walls' right angles / kerbs / lane edges and welding (EDITOR.md 4.8).
+every placed thing; a dragged model's ghost where it would land, and attaching by dropping it on a wall. The house's
+own window behind a model fixed to its wall is hidden (lane b's blank). Left: snapping to walls' right angles / kerbs / lane edges and welding (EDITOR.md 4.8).
 
 ## 2.6.0, lane s: stubs, collision, finding things (branch `v26-s`)
 
@@ -415,3 +415,13 @@ process – something of the App is not given back; run it in batches with `--fr
   worktrees (ccache, paths relative to the copy's root – `CMakeLists.txt`).
 - New texts of 2.0 (not in 1.7.7's dictionaries) live in `i18n-extra/<code>.json`, all 28 languages.
 - The native picture loop is much quicker: `tools/t.sh render_probe out.png`, later `tools/t.sh view out.png`.
+
+## 2.6.0, lane b – buildings (as built)
+- Requests 7, 10, 11 and the B1/B2 leftovers: docs/EDITOR.md 4.8 "As built (2.6.0, lane b)". Buildings of the map
+  are kept as the tile has them (`keep`), details and materials go onto their own walls; pictures are drawn once;
+  party walls are blank only where the neighbour stands; a row of houses.
+- Left: the roof's line of a kept house in the wall view; a kept house whose corner is pulled keeps no measured roof;
+  `patchtool to-observed` leaves a kept house's operations in the rest patch (the lists would replace the measured
+  model by an extrusion; `observed-buildings.json` has one wall colour and material per building and no walls of a
+  model by their corners yet) – a house made anew is exported as before, without its walls' own materials; a garage
+  door that opens is lane g's.

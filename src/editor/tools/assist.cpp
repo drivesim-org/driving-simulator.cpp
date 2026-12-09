@@ -104,6 +104,7 @@ std::string AssistSettings::toText() const {
   j.set("z", Json(z));
   j.set("walls", Json(walls));
   j.set("stick", Json(stick));
+  j.set("blank", Json(blank));
   return j.stringify();
 }
 
@@ -114,6 +115,7 @@ AssistSettings AssistSettings::fromText(const std::string& text) {
   if (j.at("on").isBool()) s.on = j.at("on").boolean;
   if (j.at("walls").isBool()) s.walls = j.at("walls").boolean;
   if (j.at("stick").isBool()) s.stick = j.at("stick").boolean;
+  if (j.at("blank").isBool()) s.blank = j.at("blank").boolean;
   const auto len = [&](const char* key, double& into) {
     if (j.at(key).isNumber()) into = std::clamp(j.at(key).number, 0.0, 50.0);
   };
