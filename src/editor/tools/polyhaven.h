@@ -51,6 +51,8 @@ struct PolyHit {
   std::string name;
   /** a small picture of it on Poly Haven's CDN */
   std::string thumb;
+  /** (2.6.13 lane trees) a model's triangles as their list says (0: not said) */
+  double polycount = 0;
 };
 
 /** The page of an asset on polyhaven.com; the library's page of a kind ('models' | 'textures'). */
@@ -189,6 +191,16 @@ PolySky skyOfHdr(const Bytes& hdr);
  */
 Task<std::vector<std::string>> polyCategoryModels(std::string category, bool phone, std::function<void(size_t i, size_t n, const std::string& name)> progress = nullptr, size_t most = 12);
 // --- 2.6.x lane editor: end ---
+
+// --- 2.6.13 lane trees ---
+/**
+ * How many bytes importing a model would fetch (`/files/<slug>`: its glTF at `res` and the files it names – without the
+ * normal and roughness pictures unless `maps`); 0: not known (no answer).  Asked once per model while the game runs.
+ */
+Task<double> polyModelBytes(std::string slug, std::string res, bool maps);
+/** … what is known of it already (no call; -1: not asked yet) */
+double polyModelBytesKnown(const std::string& slug, const std::string& res, bool maps);
+// --- lane trees: end ---
 
 /** The player's favourites of Poly Haven on this device ("<type>/<slug>"), the newest first. */
 inline constexpr const char* POLY_FAVS_KEY = "fahrsim2.editor.ph.favs";

@@ -14,6 +14,7 @@
 
 #include "engine/engine.h"
 #include "render/parked.h"
+#include "render/treemodels.h"  // (2.6.13 lane trees)
 
 namespace fs {
 
@@ -43,6 +44,12 @@ class PropRenderer {
   double density = 1;
   /** the cars parked along the streets (render/parked): on every graphics level, in detail from medium on */
   ParkedCarRenderer parked;
+  /**
+   * 2.6.13 (lane trees): the trees drawn with an imported model (patch/treemodel.h) – instanced, in full near, a
+   * lighter copy, a picture far off (render/treemodels.h).  Its group is put into the scene by the game; its
+   * `renderer` set by the game draws the pictures.
+   */
+  TreeModelRenderer treeModels;
 
   PropRenderer();
 

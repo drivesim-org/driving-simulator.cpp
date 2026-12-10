@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "patch/garage.h"  // (2.6 lane g)
 #include "patch/assets.h"
+#include "patch/treemodel.h"  // (2.6.13 lane trees)
 
 #include <algorithm>
 #include <cmath>
@@ -60,6 +61,7 @@ std::vector<std::string> assetsNamed(const PatchDoc& doc) {
     // --- 2.6 lane b: end ---
     deep(o.v.at("tex"), 0);
     deep(o.rule.at("tex"), 0);
+    deep(o.rule.at("treeModel"), 0);  // (2.6.13 lane trees: the models of the trees an area makes models – patch/treemodel.h)
     // --- 2.6 lane g --- (the models of a filling's set – patch/fillset.h; the pictures on a garage's walls and doors – patch/garage.h)
     if (o.op == "fill") deep(o.v.at("set"), 0);
     if (const Json& p = o.v.at("p"); p.isString() && p.str.find("t=a-") != std::string::npos) {
@@ -205,6 +207,21 @@ bool modelShape(const TileObject& o, CollShape& out) {
   bounds[1] = std::min(bounds[1], 0.0);
   const ObjectBox b = objectBox(o, nullptr, &bounds);
   const double yaw = o.yaw.value_or(0);
+  // --- 2.6.13 lane trees: a tree drawn with a model stands in the way with its trunk, as the stock tree does
+  //     (game/game.cpp: a post of 0.22 m) – not with the box round its crown, which a car would hit in the air ---
+  if (isTreeModel(o)) {
+    if (b.hi() - b.lo() < 0.15) return false;
+    out = CollShape();
+    out.x = o.x;
+    out.z = o.z;
+    out.y = b.lo();
+    out.yaw = yaw;
+    out.cyl = true;
+    out.w = out.l = 0.44;
+    out.h = b.hi() - b.lo();
+    return true;
+  }
+  // --- lane trees: end ---
   // the footprint: what the box covers along the thing's own level axes (turned by its yaw only)
   const Vec3 ex{std::cos(yaw), 0, -std::sin(yaw)}, ez{std::sin(yaw), 0, std::cos(yaw)};
   const double w = 2 * b.reach(ex), l = 2 * b.reach(ez), h = b.hi() - b.lo();

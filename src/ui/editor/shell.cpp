@@ -589,6 +589,8 @@ void Shell::drawInspector() {
       return;
     }
   }
+  // (2.6.13 lane trees: what comes first in the sheet – a tree's "Replace with a model…")
+  if (host.inspectorLead) host.inspectorLead(inspector, thing);
   const bool placed = thing.kind == "sign" || thing.kind == "object" || thing.kind == "tree" || thing.kind == "parked";
   if (thing.kind == "edge") {
     // S2: the roads that belong to this one, into the selection

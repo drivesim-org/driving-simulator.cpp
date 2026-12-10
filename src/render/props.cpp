@@ -186,6 +186,8 @@ PropRenderer::PropRenderer()
                       .polygonOffsetUnits = -4})) {
   thingGeos_ = {{"mirror", mirrorGeometry()}, {"bollard", bollardGeometry()}, {"bench", benchGeometry()}, {"bin", binGeometry()}};
   for (int i = 0; i < 4; i++) treeMats_.push_back(lambert({.vertexColors = true}));
+  // (2.6.13 lane trees: a tree whose model is not here yet is drawn as the stock tree of its kind)
+  treeModels.stock = [this](int kind) { return std::pair<GeometryPtr, MaterialPtr>(geos_.hi[static_cast<size_t>(std::clamp(kind, 0, 3))], treeMats_[static_cast<size_t>(std::clamp(kind, 0, 3))]); };
 }
 
 void PropRenderer::setSeason(const std::function<void(Material&, TreeMaterialKind)>& patch) {
@@ -337,6 +339,7 @@ void PropRenderer::add(LoadedTile& tile) {
   // model was replaced (render/assetmodels.h: the model's meshes shared, a stand-in until its bytes are here)
   for (const TileObject& o : tile.header.objects) {
     if (!patch::hasModel(o)) continue;
+    if (patch::isTreeModel(o)) continue;  // (2.6.13 lane trees: drawn with the trees – treeModels, below)
     // --- 2.6 lane t --- (the pictures a thing put on its model's materials: TileObject::tex, render/assetmodels.h)
     ObjectPtr m = AssetModels::get().instance(o.a.value_or(""), o.tex ? &*o.tex : nullptr);
     // --- lane t: end ---
@@ -349,6 +352,7 @@ void PropRenderer::add(LoadedTile& tile) {
     m->name = "objects:model";
     group->add(m);
   }
+  treeModels.add(tile.key, tile.header.objects);  // (2.6.13 lane trees)
   parked.add(tile, group);
   tile.group->add(group);
   perTile_[tile.key] = std::move(props);
@@ -359,6 +363,7 @@ void PropRenderer::remove(const LoadedTile& tile) {
   auto p = perTile_.find(tile.key);
   if (p == perTile_.end()) return;
   parked.remove(tile);
+  treeModels.remove(tile.key);  // (2.6.13 lane trees)
   for (TreeMesh& t : p->second.trees) t.mesh->dispose();
   for (const ObjectPtr& c : p->second.group->children)
     if (c->type == ObjectType::InstancedMesh) static_cast<InstancedMesh&>(*c).dispose();
@@ -411,6 +416,7 @@ void PropRenderer::update(double x, double z) {
       t.mesh->count = static_cast<int>(jsMax(1, jsMin(t.total, jsRound(t.total * frac))));
     }
   }
+  treeModels.update(x, z);  // (2.6.13 lane trees)
   // --- 2.6.x lane look (look-2) ---
   if (!look_.empty() || !hidden_.empty()) lookChoose(x, z);
   // --- lane look: end ---

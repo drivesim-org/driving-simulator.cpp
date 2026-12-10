@@ -262,4 +262,20 @@ bool surfacePart(const std::string& on, uint32_t& mats, bool& terrain);
 bool hasModel(const TileObject& o);
 /** How high it stands (its model's top × its size; 0: no model known). */
 double modelHeight(const TileObject& o);
+
+// --- 2.6.13 lane trees: a thing drawn with a model that stands for a tree of the map (patch/treemodel.h) ---
+/** what `p` of a replaced tree begins with */
+inline constexpr const char* TREE_TAG = "tree:";
+/** the kinds of the map's trees (render/props.cpp): broadleaf, conifer, shrub, fruit tree */
+inline constexpr int TREE_KINDS = 4;
+/** "tree:<kind>:<height>" */
+std::string treeTag(int kind, double h);
+/** The stock tree a thing's `p` says it stands for (false: it says none). */
+bool treeOfTag(const std::string& p, int& kind, double& h);
+/** … of an object of kind 'model' */
+bool treeOf(const TileObject& o, int& kind, double& h);
+bool isTreeModel(const TileObject& o);
+/** The turn the game draws a stock tree with (render/props.cpp PropRenderer::add): from its place in the tile's list and its kind. */
+double stockTreeYaw(size_t index, int kind);
+// --- lane trees: end ---
 }  // namespace fs::patch

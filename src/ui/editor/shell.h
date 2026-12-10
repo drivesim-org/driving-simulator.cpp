@@ -87,6 +87,8 @@ struct ShellHost {
   std::unordered_map<std::string, std::function<void(const dom::El& into, const Thing& thing)>> inspectors;
   /** (S4) more for the inspector of any thing that can be changed, under its own rows ("Traffic lights here" …) */
   std::function<void(const dom::El& into, const Thing& thing)> inspectorExtra;
+  /** (2.6.13 lane trees) what a thing's sheet shows first, under its head (a tree's "Replace with a model…") */
+  std::function<void(const dom::El& into, const Thing& thing)> inspectorLead;
   /** (S7) more entries of the panel "More", under "My patches" */
   std::vector<ShellMore> more;
   /** (S7) panels of others under the bar, by name (Shell::openPanel) */

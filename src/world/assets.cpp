@@ -3,8 +3,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <initializer_list>
 
+#include "core/geom.h"
 #include "core/sha256.h"
 
 namespace fs::patch {
@@ -501,5 +504,37 @@ double modelHeight(const TileObject& o) {
   // (a model not known here: the stand-in, a metre)
   return (m && m->kind == "model" ? std::max(0.1, m->box[4]) : 1.0) * s;
 }
+
+// --- 2.6.13 lane trees ---
+std::string treeTag(int kind, double h) {
+  char buf[48];
+  std::snprintf(buf, sizeof buf, "%s%d:%g", TREE_TAG, std::clamp(kind, 0, TREE_KINDS - 1), std::round(std::clamp(h, 0.5, 80.0) * 100) / 100);
+  return buf;
+}
+
+bool treeOfTag(const std::string& p, int& kind, double& h) {
+  if (p.rfind(TREE_TAG, 0) != 0) return false;
+  const size_t colon = p.find(':', 5);
+  if (colon == std::string::npos) return false;
+  char* end = nullptr;
+  const long k = std::strtol(p.c_str() + 5, &end, 10);
+  if (end != p.c_str() + colon || k < 0 || k >= TREE_KINDS) return false;
+  const double height = std::strtod(p.c_str() + colon + 1, &end);
+  if (!(height > 0) || height > 200) return false;
+  kind = static_cast<int>(k);
+  h = height;
+  return true;
+}
+
+bool treeOf(const TileObject& o, int& kind, double& h) { return o.k == "model" && treeOfTag(o.p, kind, h); }
+
+bool isTreeModel(const TileObject& o) {
+  int k = 0;
+  double h = 0;
+  return treeOf(o, k, h);
+}
+
+double stockTreeYaw(size_t index, int kind) { return hash01(static_cast<double>(index) * 13 + kind) * 6.283; }
+// --- lane trees: end ---
 
 }  // namespace fs::patch

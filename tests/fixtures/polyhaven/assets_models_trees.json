@@ -1,0 +1,193 @@
+{
+ "jacaranda_tree": {
+  "date_published": 1665532800,
+  "name": "Jacaranda Tree",
+  "type": 2,
+  "tags": [
+   "tree",
+   "natural",
+   "nature",
+   "green",
+   "plant",
+   "outdoor",
+   "leaf",
+   "botany",
+   "leaves",
+   "forest",
+   "jungle",
+   "foliage",
+   "geometry nodes",
+   "bark",
+   "trunk",
+   "jacaranda"
+  ],
+  "authors": {
+   "Rob Tuytel": "guidance",
+   "Rico Cilliers": "All"
+  },
+  "categories": [
+   "nature",
+   "plants",
+   "trees",
+   "collection: verdant_trail"
+  ],
+  "polycount": 312356,
+  "dimensions": [
+   24169.849395751953,
+   18028.766632080078,
+   19829.095542430878
+  ],
+  "category": "Nature/Trees/Broadleaf Trees",
+  "download_count": 156288
+ },
+ "pine_sapling_small": {
+  "date_published": 1688083200,
+  "name": "Pine Sapling Small",
+  "type": 2,
+  "authors": {
+   "Rob Tuytel": "photography",
+   "Rico Cilliers": "modeling"
+  },
+  "categories": [
+   "nature",
+   "plants",
+   "trees",
+   "collection: pine_forest"
+  ],
+  "tags": [
+   "needles",
+   "tree",
+   "pine",
+   "woodland",
+   "branches",
+   "environment",
+   "coniferous",
+   "plants",
+   "sapling",
+   "trunk",
+   "bark",
+   "foliage",
+   "natural",
+   "forest",
+   "vegetation",
+   "evergreen",
+   "forest floor"
+  ],
+  "polycount": 398144,
+  "dimensions": [
+   2642.0599818229675,
+   770.349532365799,
+   1298.9574084058404
+  ],
+  "category": "Nature/Trees/Saplings",
+  "download_count": 17280
+ },
+ "quiver_tree_02": {
+  "name": "Quiver Tree 02",
+  "type": 2,
+  "polycount": 153887,
+  "dimensions": [
+   872.0614314079285,
+   880.8198273181915,
+   1468.88018399477
+  ],
+  "categories": [
+   "nature",
+   "trees",
+   "plants",
+   "collection: namaqualand"
+  ],
+  "tags": [
+   "south africa",
+   "karoo",
+   "succulent",
+   "aloe"
+  ],
+  "date_published": 1728345600,
+  "authors": {
+   "Dario Barresi": "photography",
+   "Rico Cilliers": "modeling"
+  },
+  "category": "Nature/Trees/Desert Trees",
+  "download_count": 12136
+ },
+ "fir_sapling": {
+  "date_published": 1686096000,
+  "name": "Fir Sapling",
+  "type": 2,
+  "authors": {
+   "Rob Tuytel": "photography",
+   "Rico Cilliers": "modeling"
+  },
+  "categories": [
+   "nature",
+   "plants",
+   "trees",
+   "collection: pine_forest"
+  ],
+  "tags": [
+   "fir",
+   "sapling",
+   "small",
+   "tree",
+   "needles",
+   "woodland",
+   "branches",
+   "natural",
+   "green",
+   "environment",
+   "coniferous"
+  ],
+  "polycount": 433021,
+  "dimensions": [
+   2742.7279949188232,
+   826.4130651950836,
+   1300.737977027893
+  ],
+  "category": "Nature/Trees/Saplings",
+  "download_count": 11757
+ },
+ "island_tree_01": {
+  "date_published": 1666310400,
+  "name": "Island Tree 01",
+  "type": 2,
+  "authors": {
+   "Rob Tuytel": "scanning, processing",
+   "Rico Cilliers": "cleanup, processing"
+  },
+  "tags": [
+   "tree",
+   "natural",
+   "nature",
+   "green",
+   "plant",
+   "outdoor",
+   "leaf",
+   "botany",
+   "leaves",
+   "forest",
+   "bush",
+   "jungle",
+   "foliage",
+   "island",
+   "coastal",
+   "geometry nodes",
+   "trunk",
+   "bark"
+  ],
+  "categories": [
+   "nature",
+   "plants",
+   "trees",
+   "collection: verdant_trail"
+  ],
+  "polycount": 3729692,
+  "dimensions": [
+   12464.419603347778,
+   4818.506717681885,
+   5027.44660153985
+  ],
+  "category": "Nature/Trees/Coastal Trees",
+  "download_count": 76432
+ }
+}

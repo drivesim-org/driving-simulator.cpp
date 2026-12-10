@@ -255,6 +255,7 @@ PolyPage polyPageOf(const Json& assets, const PolyQuery& q) {
   struct Row {
     std::string slug, name;
     double downloads = 0, published = 0;
+    double polycount = 0;  // (2.6.13 lane trees)
   };
   std::vector<Row> rows;
   // the words: each must be in the name, the slug, a tag or a category
@@ -283,6 +284,7 @@ PolyPage polyPageOf(const Json& assets, const PolyQuery& q) {
     r.name = e.at("name").isString() ? e.at("name").str.substr(0, 80) : polyName(slug);
     r.downloads = e.at("download_count").isNumber() ? e.at("download_count").number : 0;
     r.published = e.at("date_published").isNumber() ? e.at("date_published").number : 0;
+    r.polycount = e.at("polycount").isNumber() ? e.at("polycount").number : 0;
     rows.push_back(std::move(r));
   }
   if (q.sort == "new") std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.published != b.published ? a.published > b.published : a.slug < b.slug; });
@@ -295,6 +297,7 @@ PolyPage polyPageOf(const Json& assets, const PolyQuery& q) {
     h.slug = rows[i].slug;
     h.name = rows[i].name;
     h.thumb = thumbOf(h.slug);
+    h.polycount = rows[i].polycount;  // (2.6.13 lane trees)
     page.hits.push_back(std::move(h));
   }
   if (rows.empty()) page.why = "ed.ph.none";
@@ -655,6 +658,34 @@ Task<PolySky> polySky(std::string slug) {
 }
 
 // --- favourites ---
+
+// --- 2.6.13 lane trees ---
+namespace {
+std::map<std::string, double>& bytesKept() {
+  static auto* kept = new std::map<std::string, double>();
+  return *kept;
+}
+}  // namespace
+
+double polyModelBytesKnown(const std::string& slug, const std::string& res, bool maps) {
+  const auto it = bytesKept().find(slug + "|" + res + (maps ? "|m" : ""));
+  return it == bytesKept().end() ? -1 : it->second;
+}
+
+Task<double> polyModelBytes(std::string slug, std::string res, bool maps) {
+  const std::string key = slug + "|" + res + (maps ? "|m" : "");
+  if (const auto it = bytesKept().find(key); it != bytesKept().end()) co_return it->second;
+  if (!slugOk(slug)) co_return 0.0;
+  const Json files = co_await askJson(std::string(POLYHAVEN_API) + "/files/" + slug);
+  if (!files.isObject()) co_return 0.0;
+  const Json& g = atResolution(files.at("gltf"), res).at("gltf");
+  double total = g.at("size").isNumber() ? g.at("size").number : 0;
+  for (const auto& [uri, f] : g.at("include").object)
+    if ((maps || !unusedMap(uri)) && f.at("size").isNumber()) total += f.at("size").number;
+  bytesKept()[key] = total;
+  co_return total;
+}
+// --- lane trees: end ---
 
 std::vector<std::string> polyFavourites() {
   std::vector<std::string> out;

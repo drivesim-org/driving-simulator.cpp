@@ -467,6 +467,11 @@ Task<void> Game::boot(URLSearchParams q) {
   app.tiles->onTile([this](LoadedTile& tile, bool loaded) { onTile(tile, loaded); });
   app.scene->add(car.root, actors->group, railActors->group, signalHeads->group, pedHeads->group, far->group, airfieldView->group, yardScene->group);
   app.scene->add(markers->group, figure->group, drillScene->group);
+  // --- 2.6.13 lane trees: the trees drawn with an imported model (render/treemodels.h): their far level's pictures drawn once by the game's renderer ---
+  app.scene->add(props->treeModels.group);
+  props->treeModels.renderer = &app.renderer;
+  props->treeModels.phone = plat::matchMedia("(pointer: coarse)");
+  // --- lane trees: end ---
   // (later: passengerView – game.ts:671)
   app.scene->add(transit->group);   // [stops lane]
   app.scene->add(showGroup, showRail->group, showPeople->group);

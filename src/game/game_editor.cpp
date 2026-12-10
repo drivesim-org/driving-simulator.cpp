@@ -84,6 +84,7 @@
 #include "ui/editor/ground.h"  // (lane B, R4)
 #include "ui/editor/assets.h"  // (lane G, B4)
 #include "ui/editor/surface.h"  // (2.6, lane t)
+#include "ui/editor/trees.h"  // (2.6.13 lane trees)
 #include "core/js.h"  // (2.6, lane t)
 #include "editor/tools/look.h"  // (2.6, lane t)
 #include "render/assetmodels.h"  // (2.6, lane t)
@@ -255,6 +256,8 @@ struct EditorMore {
   std::shared_ptr<ed::AssetsUi> assets;
   /** (2.6, lane t) a picture on any surface: the inspector's rows, the tool; the dome of an HDRI's sky */
   std::shared_ptr<ed::SurfaceUi> surface;
+  /** (2.6.13 lane trees) a tree's "Replace with a model…", its picker, "All trees like this" */
+  std::shared_ptr<ed::TreesUi> trees;
   std::shared_ptr<Mesh> skyDome;
   /** (2.4, lane t) rails, stops and lines */
   std::shared_ptr<ed::TransitUi> transit;
@@ -834,6 +837,36 @@ void Game::enterEditor(double x, double y, double z) {
         more->surface = std::make_shared<ed::SurfaceUi>(std::move(sh));
       }
       // --- lane t: end ---
+      // --- 2.6.13 lane trees ---
+      {
+        ed::TreesHost th;
+        th.editor = editor.get();
+        th.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+        th.redraw = [this] {
+          if (editorShell) editorShell->refresh();
+        };
+        th.say = [this](const std::string& words) {
+          if (editorShell) editorShell->say(words);
+        };
+        th.openPanel = [this](const std::string& name) {
+          if (editorShell) editorShell->openPanel(name);
+        };
+        th.openLimits = [this, wm = std::weak_ptr<EditorMore>(more)] {
+          const std::shared_ptr<EditorMore> m = wm.lock();
+          if (!m || !editorShell) return;
+          m->assets->tab = "limits";
+          editorShell->openPanel("assets");
+        };
+        th.phone = [] { return plat::matchMedia("(pointer: coarse)"); };
+        th.view = [this]() -> std::vector<double> {
+          if (!app.camera) return {};
+          app.camera->updateMatrixWorld(true);
+          const double y = app.tiles->heightAt(app.camera->position.x, app.camera->position.z);
+          return ed::viewOutline(*app.camera, y == y ? y : 0, 400);
+        };
+        more->trees = std::make_shared<ed::TreesUi>(std::move(th));
+      }
+      // --- lane trees: end ---
     }
     shell.more.push_back(ed::ShellMore{"asset", "ed.asset.title", [this] { editorShell->openPanel("assets"); }});
     // --- 2.6 lane t (request 16): "Quick look" – tap one thing after another and give it its look; the camera stays ---
@@ -843,6 +876,8 @@ void Game::enterEditor(double x, double y, double z) {
                                        }});
     // --- lane t: end ---
     shell.panels["assets"] = [more](const dom::El& into) { more->assets->panel(into); };
+    shell.panels["trees"] = [more](const dom::El& into) { more->trees->panel(into); };  // (2.6.13 lane trees)
+    shell.inspectorLead = [more](const dom::El& into, const ed::Thing& thing) { more->trees->extra(into, thing); };
     // --- lane G: end ---
     shell.panels["stamps"] = [more](const dom::El& into) { more->patterns->panel(into); };
     // --- lane F: end ---

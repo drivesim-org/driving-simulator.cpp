@@ -51,6 +51,8 @@ using patch::PatchSet;
 
 /** the rules of an area that are asked by place while playing (patch/arearules.h) – nothing of the map's files holds them */
 bool byPlace(std::string_view key) { return key == "traffic" || key == "people"; }
+/** (2.6.13 lane trees) an area wider than this (m) whose rule makes trees models is over the whole map: not baked */
+constexpr double TREE_RULE_BAKE_SIDE = 20000;
 
 /** the kinds of things whose records a bake writes into tiles and chunks */
 bool netKind(const std::string& k) { return k == "edge" || k == "node" || k == "signal" || k == "crossing" || k == "calm" || k == "buildout" || k == "roadtext"; }
@@ -992,7 +994,17 @@ void splitForBake(const PatchDoc& doc, PatchDoc& baked, std::vector<size_t>& bak
       Op a = o, b = o;
       a.rule = Json::makeObject();
       b.rule = Json::makeObject();
-      for (const auto& [k, v] : o.rule.object) (byPlace(k) ? b.rule : a.rule).set(k, v);
+      // (2.6.13 lane trees: the trees an area makes models are baked into its tiles' lists – unless it is the whole map:
+      //  a bake writes the pieces it loads, so such a rule stays in the patch, as a world rule over the whole map does)
+      double ax0 = 1e300, az0 = 1e300, ax1 = -1e300, az1 = -1e300;
+      for (size_t k = 0; k + 1 < o.p.size(); k += 2) {
+        ax0 = std::min(ax0, o.p[k]);
+        ax1 = std::max(ax1, o.p[k]);
+        az0 = std::min(az0, o.p[k + 1]);
+        az1 = std::max(az1, o.p[k + 1]);
+      }
+      const bool wholeMap = ax1 - ax0 > TREE_RULE_BAKE_SIDE || az1 - az0 > TREE_RULE_BAKE_SIDE;
+      for (const auto& [k, v] : o.rule.object) (byPlace(k) || (k == "treeModel" && wholeMap) ? b.rule : a.rule).set(k, v);
       if (!a.rule.object.empty()) {
         baked.ops.push_back(std::move(a));
         bakedIndex.push_back(i);
@@ -1000,7 +1012,7 @@ void splitForBake(const PatchDoc& doc, PatchDoc& baked, std::vector<size_t>& bak
       if (!b.rule.object.empty()) {
         rest.ops.push_back(std::move(b));
         restIndex.push_back(i);
-        restWhy.push_back("an area's rules asked by place (traffic, people) live in patches only");
+        restWhy.push_back(b.rule.has("treeModel") ? "trees made models over the whole map: a bake writes the pieces it loads" : "an area's rules asked by place (traffic, people) live in patches only");
       }
       continue;
     }

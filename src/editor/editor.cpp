@@ -15,6 +15,7 @@
 #include "editor/tools/baked.h"
 #include "editor/tools/building.h"
 #include "editor/tools/signal.h"
+#include "patch/treemodel.h"  // (2.6.13 lane trees)
 #include "platform/plat.h"
 #include "world/grid.h"
 #include "world/worldjson.h"
@@ -435,18 +436,37 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
     // (lane C, S7) an area made, or taken away: the roads its rules reach, and the tiles it takes trees from
     if (o.op == "area" || (o.op == "del" && kind == "area")) {
       std::vector<double> ring = o.p;
+      Json rule = o.rule;  // (2.6.13 lane trees)
       if (o.op == "del" && host_.patches) {
         // (its outline: the operation that made it is still in its patch)
         const size_t colon = o.t.p.rfind(':');
         const patch::Loaded* l = colon == std::string::npos ? nullptr : host_.patches->byId(o.t.p.substr(0, colon));
         if (l)
           for (const patch::Op& made : l->doc->ops)
-            if (made.op == "area" && made.id == o.t.p.substr(colon + 1)) ring = made.p;
+            if (made.op == "area" && made.id == o.t.p.substr(colon + 1)) ring = made.p, rule = made.rule;
         if (ring.empty() && o.t.p.rfind(session.id + ":", 0) == 0)
           for (const Step& s : session.steps)
             for (const patch::Op& made : s.ops)
-              if (made.op == "area" && session.id + ":" + made.id == o.t.p) ring = made.p;
+              if (made.op == "area" && session.id + ":" + made.id == o.t.p) ring = made.p, rule = made.rule;
       }
+      // --- 2.6.13 lane trees: an area that only makes trees models (patch/treemodel.h) touches no road – its loaded
+      //     tiles are made anew, however large it is (the whole map: every tile as it loads) ---
+      if (ring.size() >= 6 && patch::onlyTreeRule(rule)) {
+        double x0 = ring[0], x1 = ring[0], z0 = ring[1], z1 = ring[1];
+        for (size_t i = 0; i + 1 < ring.size(); i += 2) {
+          x0 = std::min(x0, ring[i]);
+          x1 = std::max(x1, ring[i]);
+          z0 = std::min(z0, ring[i + 1]);
+          z1 = std::max(z1, ring[i + 1]);
+        }
+        if (host_.tiles)
+          for (const auto& [key, tile] : host_.tiles->tiles) {
+            const double half = tile->header.size / 2;
+            if (tile->header.cx + half >= x0 && tile->header.cx - half <= x1 && tile->header.cz + half >= z0 && tile->header.cz - half <= z1) tiles.insert(key);
+          }
+        continue;
+      }
+      // --- lane trees: end ---
       if (ring.size() >= 6 && host_.map) {
         for (const int id : roadsIn(host_.map->world, ring)) {
           patch::Ref r;

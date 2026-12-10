@@ -1,0 +1,117 @@
+{
+ "shrub_sorrel_01": {
+  "date_published": 1649376000,
+  "name": "Shrub Sorrel 01",
+  "type": 2,
+  "authors": {
+   "Rico Cilliers": "All"
+  },
+  "categories": [
+   "plants",
+   "flowers",
+   "nature",
+   "collection: smugglers_cove"
+  ],
+  "tags": [
+   "nature",
+   "sorrel",
+   "potplant",
+   "bush",
+   "shrub",
+   "leaf",
+   "leaves",
+   "green",
+   "small",
+   "forest",
+   "field",
+   "floral",
+   "flower"
+  ],
+  "polycount": 3319,
+  "dimensions": [
+   352.09934413433075,
+   146.4103851467371,
+   58.00368043128401
+  ],
+  "category": "Nature/Plants/Shrubs & Bushes",
+  "download_count": 48251
+ },
+ "fern_02": {
+  "date_published": 1653609600,
+  "name": "Fern 02",
+  "type": 2,
+  "authors": {
+   "Rob Tuytel": "scanning",
+   "Rico Cilliers": "modeling"
+  },
+  "categories": [
+   "plants",
+   "nature",
+   "collection: smugglers_cove",
+   "collection: pine_forest"
+  ],
+  "tags": [
+   "plant",
+   "fern",
+   "foliage",
+   "jungle",
+   "shrub",
+   "bush",
+   "leaf",
+   "leaves",
+   "green",
+   "nature",
+   "forest",
+   "outdoor"
+  ],
+  "polycount": 6232,
+  "dimensions": [
+   1972.5302457809448,
+   1724.0281701087952,
+   427.6947118341923
+  ],
+  "category": "Nature/Plants/Ferns",
+  "download_count": 87444
+ },
+ "jacaranda_tree": {
+  "date_published": 1665532800,
+  "name": "Jacaranda Tree",
+  "type": 2,
+  "tags": [
+   "tree",
+   "natural",
+   "nature",
+   "green",
+   "plant",
+   "outdoor",
+   "leaf",
+   "botany",
+   "leaves",
+   "forest",
+   "jungle",
+   "foliage",
+   "geometry nodes",
+   "bark",
+   "trunk",
+   "jacaranda"
+  ],
+  "authors": {
+   "Rob Tuytel": "guidance",
+   "Rico Cilliers": "All"
+  },
+  "categories": [
+   "nature",
+   "plants",
+   "trees",
+   "collection: verdant_trail"
+  ],
+  "polycount": 312356,
+  "dimensions": [
+   24169.849395751953,
+   18028.766632080078,
+   19829.095542430878
+  ],
+  "category": "Nature/Trees/Broadleaf Trees",
+  "download_count": 156312
+ }
+}
