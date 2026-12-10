@@ -2856,9 +2856,9 @@
 "news.next_look1.relief":"Zidovi i krovovi dobivaju reljef: žbuka, opeka, crijep, limeni krovovi i kocke hvataju svjetlo s pomoću normal mapa s Poly Havena (na računalima; ako su teksture već na uređaju, njihove normal mape preuzimaju se jednom).",
 "news.next_look1.sky":"Novo nebo s oblacima lijepog vremena i izmaglicom koja je svjetlija prema suncu; u daljini se krajolik stapa s bojom neba iza njega.",
 "news.next_look1.phone":"Na mobitelima se koristi lakša inačica ove rasvjete kako bi slika ostala glatka.",
-"news.next_look2.intro":"Izgled Poly Haven sada donosi i urbanu opremu s Poly Havena. Novo:",
-"news.next_look2.lamps":"Ulične svjetiljke u tvojoj blizini crtaju se modelom „Street Lamp 01” s Poly Havena – fenjerom na stupu s krakom; dalje ostaju one iz igre.",
-"news.next_look2.benches":"Klupe postavljene u uređivaču crtaju se modelom „Painted Wooden Bench” s Poly Havena.",
-"news.next_look2.near":"Samo najbliže svjetiljke i klupe koriste detaljne modele (24 na računalima, 8 na mobitelima) kako bi slika ostala glatka; dok se model ne preuzme, crta se onaj iz igre.",
-"news.next_look2.credits":"Modeli se preuzimaju jednom zajedno s teksturama (oko 14 MB u 2k), a njihovi su autori navedeni pod „O igri”."
+"news.2_6_8.intro":"Izgled Poly Haven sada donosi i urbanu opremu s Poly Havena. Novo:",
+"news.2_6_8.lamps":"Ulične svjetiljke u tvojoj blizini crtaju se modelom „Street Lamp 01” s Poly Havena – fenjerom na stupu s krakom; dalje ostaju one iz igre.",
+"news.2_6_8.benches":"Klupe postavljene u uređivaču crtaju se modelom „Painted Wooden Bench” s Poly Havena.",
+"news.2_6_8.near":"Samo najbliže svjetiljke i klupe koriste detaljne modele (24 na računalima, 8 na mobitelima) kako bi slika ostala glatka; dok se model ne preuzme, crta se onaj iz igre.",
+"news.2_6_8.credits":"Modeli se preuzimaju jednom zajedno s teksturama (oko 14 MB u 2k), a njihovi su autori navedeni pod „O igri”."
 }

@@ -2856,9 +2856,9 @@
 "news.next_look1.relief":"Ściany i dachy zyskują relief: tynk, cegła, dachówki, blaszane dachy i kostka chwytają światło dzięki mapom normalnych z Poly Haven (na komputerach; jeśli tekstury są już na urządzeniu, ich mapy normalnych zostaną pobrane jednorazowo).",
 "news.next_look1.sky":"Nowe niebo z chmurami pięknej pogody i mgiełką jaśniejszą od strony słońca; w oddali krajobraz rozpływa się w kolorze nieba za nim.",
 "news.next_look1.phone":"Na telefonach używana jest lżejsza wersja tego oświetlenia, aby obraz pozostał płynny.",
-"news.next_look2.intro":"Wygląd Poly Haven przynosi teraz także elementy małej architektury z Poly Haven. Nowości:",
-"news.next_look2.lamps":"Pobliskie latarnie są rysowane modelem „Street Lamp 01” z Poly Haven – latarnią na słupie z wysięgnikiem; dalej pozostają latarniami z gry.",
-"news.next_look2.benches":"Ławki ustawione w edytorze są rysowane modelem „Painted Wooden Bench” z Poly Haven.",
-"news.next_look2.near":"Tylko najbliższe latarnie i ławki korzystają ze szczegółowych modeli (24 na komputerach, 8 na telefonach), aby obraz pozostał płynny; dopóki model się nie pobierze, rysowany jest ten z gry.",
-"news.next_look2.credits":"Modele są pobierane jednorazowo razem z teksturami (około 14 MB w 2k), a ich autorzy są wymienieni w sekcji „O grze”."
+"news.2_6_8.intro":"Wygląd Poly Haven przynosi teraz także elementy małej architektury z Poly Haven. Nowości:",
+"news.2_6_8.lamps":"Pobliskie latarnie są rysowane modelem „Street Lamp 01” z Poly Haven – latarnią na słupie z wysięgnikiem; dalej pozostają latarniami z gry.",
+"news.2_6_8.benches":"Ławki ustawione w edytorze są rysowane modelem „Painted Wooden Bench” z Poly Haven.",
+"news.2_6_8.near":"Tylko najbliższe latarnie i ławki korzystają ze szczegółowych modeli (24 na komputerach, 8 na telefonach), aby obraz pozostał płynny; dopóki model się nie pobierze, rysowany jest ten z gry.",
+"news.2_6_8.credits":"Modele są pobierane jednorazowo razem z teksturami (około 14 MB w 2k), a ich autorzy są wymienieni w sekcji „O grze”."
 }

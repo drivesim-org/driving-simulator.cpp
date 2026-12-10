@@ -409,9 +409,9 @@
   "news.next_look1.relief": "Muri e tetti hanno rilievo: intonaco, mattoni, tegole, tetti in lamiera e pavé catturano la luce con le normal map di Poly Haven (sui computer; se le texture sono già sul dispositivo, le loro normal map vengono scaricate una volta).",
   "news.next_look1.sky": "Un nuovo cielo con nuvole di bel tempo e una foschia più chiara verso il sole; in lontananza il paesaggio sfuma nel colore del cielo alle sue spalle.",
   "news.next_look1.phone": "Sui telefoni si usa una versione più leggera di questa illuminazione, così l'immagine resta fluida.",
-  "news.next_look2.intro": "L'aspetto Poly Haven ora porta anche l'arredo urbano di Poly Haven. Novità:",
-  "news.next_look2.lamps": "I lampioni vicini sono disegnati con «Street Lamp 01» di Poly Haven, una lanterna su un palo con braccio; più lontano restano quelli del gioco.",
-  "news.next_look2.benches": "Le panchine messe nell'editor sono disegnate con «Painted Wooden Bench» di Poly Haven.",
-  "news.next_look2.near": "Solo i lampioni e le panchine più vicini usano i modelli dettagliati (24 sui computer, 8 sui telefoni), così l'immagine resta fluida; finché un modello non è scaricato si disegna quello del gioco.",
-  "news.next_look2.credits": "I modelli vengono scaricati una volta insieme alle texture (circa 14 MB a 2k) e i loro autori sono citati in «Informazioni»."
+  "news.2_6_8.intro": "L'aspetto Poly Haven ora porta anche l'arredo urbano di Poly Haven. Novità:",
+  "news.2_6_8.lamps": "I lampioni vicini sono disegnati con «Street Lamp 01» di Poly Haven, una lanterna su un palo con braccio; più lontano restano quelli del gioco.",
+  "news.2_6_8.benches": "Le panchine messe nell'editor sono disegnate con «Painted Wooden Bench» di Poly Haven.",
+  "news.2_6_8.near": "Solo i lampioni e le panchine più vicini usano i modelli dettagliati (24 sui computer, 8 sui telefoni), così l'immagine resta fluida; finché un modello non è scaricato si disegna quello del gioco.",
+  "news.2_6_8.credits": "I modelli vengono scaricati una volta insieme alle texture (circa 14 MB a 2k) e i loro autori sono citati in «Informazioni»."
 }

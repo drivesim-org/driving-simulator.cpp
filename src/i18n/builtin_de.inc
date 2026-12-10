@@ -2857,9 +2857,9 @@ R"FSLANG({
 "news.next_look1.relief":"Wände und Dächer bekommen Relief: Putz, Backstein, Dachziegel, Blechdächer und Pflaster fangen das Licht mit den Normal-Maps von Poly Haven ein (auf Computern; sind die Texturen schon auf dem Gerät, werden ihre Normal-Maps einmal heruntergeladen).",
 "news.next_look1.sky":"Ein neuer Himmel mit Schönwetterwolken und einem Dunst, der zur Sonne hin heller wird; in der Ferne geht das Land in die Farbe des Himmels dahinter über.",
 "news.next_look1.phone":"Auf Handys nutzt die Optik eine leichtere Fassung dieses Lichts, damit das Bild flüssig bleibt.",
-"news.next_look2.intro":"Die Poly-Haven-Optik bringt jetzt auch Stadtmöbel von Poly Haven mit. Neu:",
-"news.next_look2.lamps":"Straßenlaternen in deiner Nähe werden mit „Street Lamp 01“ von Poly Haven gezeichnet, einer Laterne an einem Mast mit Ausleger; weiter entfernt bleiben sie die des Spiels.",
-"news.next_look2.benches":"Im Editor aufgestellte Bänke werden mit „Painted Wooden Bench“ von Poly Haven gezeichnet.",
-"news.next_look2.near":"Nur die nächsten Laternen und Bänke nutzen die detaillierten Modelle (24 auf Computern, 8 auf Handys), damit das Bild flüssig bleibt; bis ein Modell heruntergeladen ist, wird das des Spiels gezeichnet.",
-"news.next_look2.credits":"Die Modelle werden einmal zusammen mit den Texturen der Optik heruntergeladen (etwa 14 MB bei 2k) und unter „Über“ mit ihren Urhebern genannt."
+"news.2_6_8.intro":"Die Poly-Haven-Optik bringt jetzt auch Stadtmöbel von Poly Haven mit. Neu:",
+"news.2_6_8.lamps":"Straßenlaternen in deiner Nähe werden mit „Street Lamp 01“ von Poly Haven gezeichnet, einer Laterne an einem Mast mit Ausleger; weiter entfernt bleiben sie die des Spiels.",
+"news.2_6_8.benches":"Im Editor aufgestellte Bänke werden mit „Painted Wooden Bench“ von Poly Haven gezeichnet.",
+"news.2_6_8.near":"Nur die nächsten Laternen und Bänke nutzen die detaillierten Modelle (24 auf Computern, 8 auf Handys), damit das Bild flüssig bleibt; bis ein Modell heruntergeladen ist, wird das des Spiels gezeichnet.",
+"news.2_6_8.credits":"Die Modelle werden einmal zusammen mit den Texturen der Optik heruntergeladen (etwa 14 MB bei 2k) und unter „Über“ mit ihren Urhebern genannt."
 })FSLANG"

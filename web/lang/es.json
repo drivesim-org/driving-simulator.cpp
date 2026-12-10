@@ -2856,9 +2856,9 @@
 "news.next_look1.relief":"Paredes y tejados tienen relieve: el revoque, el ladrillo, las tejas, los tejados de chapa y los adoquines captan la luz con los mapas de normales de Poly Haven (en ordenadores; si las texturas ya están en el dispositivo, sus mapas de normales se descargan una vez).",
 "news.next_look1.sky":"Un cielo nuevo con nubes de buen tiempo y una bruma más clara hacia el sol; a lo lejos, el paisaje se funde con el color del cielo que tiene detrás.",
 "news.next_look1.phone":"En los móviles se usa una versión más ligera de esta iluminación, para que la imagen siga siendo fluida.",
-"news.next_look2.intro":"El aspecto Poly Haven ahora también trae mobiliario urbano de Poly Haven. Novedades:",
-"news.next_look2.lamps":"Las farolas cercanas se dibujan con «Street Lamp 01» de Poly Haven, un farol en un poste con brazo; más lejos siguen siendo las del juego.",
-"news.next_look2.benches":"Los bancos colocados en el editor se dibujan con «Painted Wooden Bench» de Poly Haven.",
-"news.next_look2.near":"Solo las farolas y bancos más cercanos usan los modelos detallados (24 en ordenadores, 8 en móviles), para que la imagen siga fluida; hasta que se descarga un modelo, se dibuja el del juego.",
-"news.next_look2.credits":"Los modelos se descargan una vez junto con las texturas (unos 14 MB en 2k) y sus autores se citan en «Acerca de»."
+"news.2_6_8.intro":"El aspecto Poly Haven ahora también trae mobiliario urbano de Poly Haven. Novedades:",
+"news.2_6_8.lamps":"Las farolas cercanas se dibujan con «Street Lamp 01» de Poly Haven, un farol en un poste con brazo; más lejos siguen siendo las del juego.",
+"news.2_6_8.benches":"Los bancos colocados en el editor se dibujan con «Painted Wooden Bench» de Poly Haven.",
+"news.2_6_8.near":"Solo las farolas y bancos más cercanos usan los modelos detallados (24 en ordenadores, 8 en móviles), para que la imagen siga fluida; hasta que se descarga un modelo, se dibuja el del juego.",
+"news.2_6_8.credits":"Los modelos se descargan una vez junto con las texturas (unos 14 MB en 2k) y sus autores se citan en «Acerca de»."
 }
