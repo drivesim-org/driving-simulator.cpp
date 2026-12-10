@@ -49,3 +49,4 @@ game_editor_buildings26_test     1
 game_lineride_test             15.0
 movie_frames_test              6.0
 game_replay_fx_test            3.0
+game_trees_realmap_test        3.0
