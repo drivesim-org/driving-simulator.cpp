@@ -169,7 +169,8 @@ int main() {
     const RailVehicle* v = rail.byId(tid);
     if (q) {
       if (crowd.modeOf(*q) == "kerb") atKerb = true;
-      if (q->state == "cross") crossed = true;
+      // (over the road after the tram: one who stepped out before it came went back to the kerb – CI showed it)
+      if (q->state == "cross" && passed) crossed = true;
       nearest = std::min(nearest, std::hypot(q->x - PX, q->z - PZ));
     }
     if (v && !passed) passed = v->path != path || (v->s - sn) * v->dir > 5;
@@ -195,7 +196,7 @@ int main() {
   CHECK(stoodInAll > 0, "the tram never stood for them (the case of the run did not come about)");
   CHECK(longest < 30, "the tram stood %.0f s for them", longest);
   CHECK(passed, "the tram did not pass the place");
-  CHECK(crossed, "they did not cross");
+  CHECK(crossed, "they did not cross after the tram");
 
   if (failures) {
     std::printf("%d failed\n", failures);
