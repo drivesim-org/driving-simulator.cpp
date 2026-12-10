@@ -388,5 +388,7 @@
   "news.2_6_3.garages": "Un garage solo dipinto dalla mappa diventa vero con un tocco; chi entra più tardi in una sessione vede le porte come le hanno lasciate gli altri; una categoria di Poly Haven riempie un garage o un’area in un colpo.",
   "news.2_6_3.houses": "L’insegna dei prezzi di un distributore si può spostare e ruotare; finestre e porte che non stanno più su una casa ridimensionata si riportano sulle pareti o si tolgono con un tocco.",
   "news.2_6_4.intro": "Una correzione per i modelli di Poly Haven (issue #10). Corretto:",
-  "news.2_6_4.windows": "I modelli metallici di Poly Haven, come le serrande avvolgibili di finestre e porte, venivano disegnati neri con i materiali dettagliati attivi. Ora il metallo riflette la luce del cielo e appaiono come su polyhaven.com."
+  "news.2_6_4.windows": "I modelli metallici di Poly Haven, come le serrande avvolgibili di finestre e porte, venivano disegnati neri con i materiali dettagliati attivi. Ora il metallo riflette la luce del cielo e appaiono come su polyhaven.com.",
+  "news.next_tram.intro": "Una correzione per i tram e i pedoni. Corretto:",
+  "news.next_tram.fix": "Un tram non resta più fermo per minuti davanti a chi aspetta sul bordo del marciapiede per attraversare dove i binari passano sull’angolo, ognuno in attesa dell’altro: ora la persona si scosta dai binari, il tram passa e poi lei attraversa."
 }

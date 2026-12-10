@@ -388,5 +388,7 @@
   "news.2_6_3.garages": "Un garaj doar pictat de hartă devine unul adevărat cu o atingere; cine intră mai târziu într-o sesiune vede ușile cum le-au lăsat ceilalți; o categorie Poly Haven umple dintr-odată un garaj sau o zonă.",
   "news.2_6_3.houses": "Panoul cu prețuri al unei benzinării poate fi mutat și rotit; ferestrele și ușile care nu mai încap pe o casă redimensionată sunt mutate pe pereți sau eliminate cu o atingere.",
   "news.2_6_4.intro": "O corectură pentru modelele de pe Poly Haven (problema #10). Corectat:",
-  "news.2_6_4.windows": "Modelele metalice de pe Poly Haven, de exemplu rulourile de la ferestre și uși, erau desenate negre când materialele detaliate erau pornite. Metalul reflectă acum lumina cerului și arată ca pe polyhaven.com."
+  "news.2_6_4.windows": "Modelele metalice de pe Poly Haven, de exemplu rulourile de la ferestre și uși, erau desenate negre când materialele detaliate erau pornite. Metalul reflectă acum lumina cerului și arată ca pe polyhaven.com.",
+  "news.next_tram.intro": "O corectură pentru tramvaie și pietoni. Corectat:",
+  "news.next_tram.fix": "Un tramvai nu mai stă minute în șir în fața cuiva care așteaptă la bordură să traverseze acolo unde linia trece peste colț, fiecare așteptându-l pe celălalt: acum persoana se retrage de pe linie, tramvaiul trece, iar apoi ea traversează."
 }

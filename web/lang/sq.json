@@ -2835,5 +2835,7 @@
 "news.2_6_3.garages":"Një garazh që harta vetëm e pikturon bëhet i vërtetë me një prekje; kush hyn më vonë në një seancë i sheh dyert siç i lanë të tjerët; një kategori e Poly Haven mbush menjëherë një garazh ose një zonë.",
 "news.2_6_3.houses":"Tabela e çmimeve të karburantit mund të zhvendoset dhe rrotullohet; dritaret dhe dyert që nuk përshtaten më në një shtëpi të zvogëluar vendosen në mure ose hiqen me një prekje.",
 "news.2_6_4.intro":"Një rregullim për modelet nga Poly Haven (çështja #10). U rregullua:",
-"news.2_6_4.windows":"Modelet metalike nga Poly Haven, si grilat rrotulluese të dritareve dhe dyerve, vizatoheshin të zeza kur materialet e detajuara ishin të ndezura. Tani metali pasqyron dritën e qiellit dhe duken si në polyhaven.com."
+"news.2_6_4.windows":"Modelet metalike nga Poly Haven, si grilat rrotulluese të dritareve dhe dyerve, vizatoheshin të zeza kur materialet e detajuara ishin të ndezura. Tani metali pasqyron dritën e qiellit dhe duken si në polyhaven.com.",
+"news.next_tram.intro":"Një rregullim për tramvajet dhe këmbësorët. U rregullua:",
+"news.next_tram.fix":"Një tramvaj nuk qëndron më për minuta para dikujt që pret në buzë të trotuarit për të kaluar aty ku binarët kalojnë mbi qoshe, ndërsa secili pret tjetrin: tani personi largohet nga binarët, tramvaji kalon dhe pastaj ai kalon rrugën."
 }

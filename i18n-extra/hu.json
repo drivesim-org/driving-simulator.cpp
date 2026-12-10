@@ -388,5 +388,7 @@
   "news.2_6_3.garages": "A térképen csak festett garázs egy koppintással igazivá válik; aki később csatlakozik egy menethez, úgy látja a kapukat, ahogy a többiek hagyták; egy Poly Haven-kategória egyszerre tölt meg egy garázst vagy egy területet.",
   "news.2_6_3.houses": "A kút ártáblája áthelyezhető és elforgatható; a kisebbre vett ház falaira már nem férő ablakok és ajtók egy koppintással visszakerülnek a falra vagy eltűnnek.",
   "news.2_6_4.intro": "Javítás a Poly Haven modelljeihez (#10-es hibajegy). Javítva:",
-  "news.2_6_4.windows": "A Poly Haven fémmodelljei, például az ablakok és ajtók redőnyei, részletes anyagok mellett feketén jelentek meg. A fém most az égbolt fényét tükrözi, és úgy néznek ki, mint a polyhaven.com-on."
+  "news.2_6_4.windows": "A Poly Haven fémmodelljei, például az ablakok és ajtók redőnyei, részletes anyagok mellett feketén jelentek meg. A fém most az égbolt fényét tükrözi, és úgy néznek ki, mint a polyhaven.com-on.",
+  "news.next_tram.intro": "Javítás a villamosokhoz és a gyalogosokhoz. Javítva:",
+  "news.next_tram.fix": "A villamos már nem áll perceken át valaki előtt, aki a járdaszélen vár, hogy ott keljen át, ahol a sín a sarkon halad át, miközben mindketten a másikra várnak: az illető most lelép a sínről, a villamos elhalad, majd ő átkel."
 }

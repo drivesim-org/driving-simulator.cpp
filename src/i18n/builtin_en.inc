@@ -2836,5 +2836,7 @@ R"FSLANG({
 "news.2_6_3.garages":"A garage the map only paints becomes a real one with a tap; whoever joins a session later sees the doors as the others left them; a Poly Haven category fills a garage or an area at once.",
 "news.2_6_3.houses":"A station’s price sign can be moved and turned; windows and doors that no longer fit a resized house are moved onto its walls or taken away with one tap.",
 "news.2_6_4.intro":"A fix for models from Poly Haven (issue #10). Fixed:",
-"news.2_6_4.windows":"Metal models from Poly Haven, such as roller shutters on windows and doors, were drawn black when detailed materials were on. A metal now reflects the light of the sky, and they look as they do on polyhaven.com."
+"news.2_6_4.windows":"Metal models from Poly Haven, such as roller shutters on windows and doors, were drawn black when detailed materials were on. A metal now reflects the light of the sky, and they look as they do on polyhaven.com.",
+"news.next_tram.intro":"A fix for trams and people on foot. Fixed:",
+"news.next_tram.fix":"A tram no longer stands for minutes before somebody waiting at the kerb to cross where its track runs over the corner, each waiting for the other: they now step off the track, the tram passes, and then they cross."
 })FSLANG"

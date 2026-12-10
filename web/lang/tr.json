@@ -2835,5 +2835,7 @@
 "news.2_6_3.garages":"Haritanın yalnızca boyadığı bir garaj tek dokunuşla gerçeğe dönüşür; bir oturuma sonradan katılan, kapıları diğerlerinin bıraktığı gibi görür; bir Poly Haven kategorisi bir garajı ya da alanı bir seferde doldurur.",
 "news.2_6_3.houses":"Bir istasyonun fiyat panosu taşınıp çevrilebilir; küçültülen bir eve artık sığmayan pencere ve kapılar tek dokunuşla duvarlara kaydırılır ya da kaldırılır.",
 "news.2_6_4.intro":"Poly Haven modelleri için bir düzeltme (sorun #10). Düzeltildi:",
-"news.2_6_4.windows":"Pencere ve kapılardaki kepenkler gibi Poly Haven'ın metal modelleri, ayrıntılı malzemeler açıkken siyah çiziliyordu. Metal artık gökyüzünün ışığını yansıtıyor ve polyhaven.com'daki gibi görünüyorlar."
+"news.2_6_4.windows":"Pencere ve kapılardaki kepenkler gibi Poly Haven'ın metal modelleri, ayrıntılı malzemeler açıkken siyah çiziliyordu. Metal artık gökyüzünün ışığını yansıtıyor ve polyhaven.com'daki gibi görünüyorlar.",
+"news.next_tram.intro":"Tramvaylar ve yayalar için bir düzeltme. Düzeltildi:",
+"news.next_tram.fix":"Bir tramvay, rayının köşeden geçtiği yerde karşıya geçmek için kaldırım kenarında bekleyen birinin önünde artık dakikalarca durmuyor; ikisi de birbirini bekliyordu: o kişi artık raydan uzaklaşıyor, tramvay geçiyor, sonra o karşıya geçiyor."
 }

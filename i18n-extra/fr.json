@@ -388,5 +388,7 @@
   "news.2_6_3.garages": "Un garage que la carte ne fait que peindre devient un vrai d’un toucher ; qui rejoint une partie plus tard voit les portes comme les autres les ont laissées ; une catégorie de Poly Haven remplit un garage ou une zone d’un coup.",
   "news.2_6_3.houses": "Le panneau des prix d’une station se déplace et se tourne ; les fenêtres et portes qui ne tiennent plus sur une maison redimensionnée sont remises sur ses murs ou retirées d’un toucher.",
   "news.2_6_4.intro": "Une correction pour les modèles de Poly Haven (ticket #10). Corrigé :",
-  "news.2_6_4.windows": "Les modèles métalliques de Poly Haven, comme les volets roulants des fenêtres et des portes, étaient dessinés en noir avec les matériaux détaillés activés. Le métal reflète désormais la lumière du ciel, et ils ont le même aspect que sur polyhaven.com."
+  "news.2_6_4.windows": "Les modèles métalliques de Poly Haven, comme les volets roulants des fenêtres et des portes, étaient dessinés en noir avec les matériaux détaillés activés. Le métal reflète désormais la lumière du ciel, et ils ont le même aspect que sur polyhaven.com.",
+  "news.next_tram.intro": "Une correction pour les trams et les piétons. Corrigé :",
+  "news.next_tram.fix": "Un tram ne reste plus arrêté pendant des minutes devant une personne qui attend au bord du trottoir pour traverser là où sa voie passe à l’angle, chacun attendant l’autre : la personne s’écarte maintenant de la voie, le tram passe, puis elle traverse."
 }

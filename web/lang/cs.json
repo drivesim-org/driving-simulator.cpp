@@ -2835,5 +2835,7 @@
 "news.2_6_3.garages":"Garáž, kterou mapa jen maluje, se jedním klepnutím stane skutečnou; kdo se k sezení připojí později, vidí vrata tak, jak je ostatní nechali; kategorie Poly Haven naplní garáž nebo plochu najednou.",
 "news.2_6_3.houses":"Cenovou tabuli čerpací stanice lze přesunout a otočit; okna a dveře, které se už nevejdou na zmenšený dům, se jedním klepnutím posunou na zdi nebo odeberou.",
 "news.2_6_4.intro":"Oprava pro modely z Poly Haven (issue #10). Opraveno:",
-"news.2_6_4.windows":"Kovové modely z Poly Haven, například rolety na oknech a vratech, se při zapnutých podrobných materiálech kreslily černě. Kov nyní odráží světlo oblohy a vypadají jako na polyhaven.com."
+"news.2_6_4.windows":"Kovové modely z Poly Haven, například rolety na oknech a vratech, se při zapnutých podrobných materiálech kreslily černě. Kov nyní odráží světlo oblohy a vypadají jako na polyhaven.com.",
+"news.next_tram.intro":"Oprava pro tramvaje a chodce. Opraveno:",
+"news.next_tram.fix":"Tramvaj už nestojí celé minuty před někým, kdo čeká na obrubníku, aby přešel tam, kde koleje vedou přes roh, zatímco každý čeká na druhého: ten člověk teď ustoupí z kolejí, tramvaj projede a pak přejde."
 }

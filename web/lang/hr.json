@@ -2835,5 +2835,7 @@
 "news.2_6_3.garages":"Garaža koju karta samo slika jednim dodirom postaje prava; tko se kasnije pridruži sesiji vidi vrata kako su ih drugi ostavili; kategorija Poly Havena odjednom puni garažu ili površinu.",
 "news.2_6_3.houses":"Ploča s cijenama postaje može se premjestiti i okrenuti; prozori i vrata koji više ne stanu na smanjenu kuću jednim se dodirom pomiču na zidove ili uklanjaju.",
 "news.2_6_4.intro":"Ispravak za modele s Poly Havena (problem #10). Ispravljeno:",
-"news.2_6_4.windows":"Metalni modeli s Poly Havena, poput roleta na prozorima i vratima, crtali su se crno kad su detaljni materijali bili uključeni. Metal sada odražava svjetlo neba i izgledaju kao na polyhaven.com."
+"news.2_6_4.windows":"Metalni modeli s Poly Havena, poput roleta na prozorima i vratima, crtali su se crno kad su detaljni materijali bili uključeni. Metal sada odražava svjetlo neba i izgledaju kao na polyhaven.com.",
+"news.next_tram.intro":"Ispravak za tramvaje i pješake. Ispravljeno:",
+"news.next_tram.fix":"Tramvaj više ne stoji minutama pred nekim tko čeka na rubniku da prijeđe ondje gdje tračnice prelaze preko ugla, dok svatko čeka drugoga: ta osoba sada se makne s tračnica, tramvaj prođe, a zatim ona prijeđe."
 }

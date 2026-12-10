@@ -2835,5 +2835,7 @@
 "news.2_6_3.garages":"Un garaje que el mapa solo pinta se vuelve real con un toque; quien se une más tarde a una sesión ve las puertas como las dejaron los demás; una categoría de Poly Haven llena un garaje o una zona de una vez.",
 "news.2_6_3.houses":"El cartel de precios de una gasolinera se puede mover y girar; las ventanas y puertas que ya no caben en una casa redimensionada se colocan en sus paredes o se quitan con un toque.",
 "news.2_6_4.intro":"Una corrección para los modelos de Poly Haven (incidencia #10). Corregido:",
-"news.2_6_4.windows":"Los modelos metálicos de Poly Haven, como las persianas enrollables de ventanas y puertas, se dibujaban negros con los materiales detallados activados. Ahora el metal refleja la luz del cielo y se ven como en polyhaven.com."
+"news.2_6_4.windows":"Los modelos metálicos de Poly Haven, como las persianas enrollables de ventanas y puertas, se dibujaban negros con los materiales detallados activados. Ahora el metal refleja la luz del cielo y se ven como en polyhaven.com.",
+"news.next_tram.intro":"Una corrección para los tranvías y los peatones. Corregido:",
+"news.next_tram.fix":"Un tranvía ya no se queda parado durante minutos ante alguien que espera en el bordillo para cruzar donde su vía pasa por la esquina, esperando cada uno al otro: ahora la persona se aparta de la vía, el tranvía pasa y después cruza."
 }

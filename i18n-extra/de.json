@@ -388,5 +388,7 @@
   "news.2_6_3.garages": "Eine Garage, die die Karte nur aufmalt, wird mit einem Tipp zu einer echten; wer später einer Sitzung beitritt, sieht die Tore so, wie die anderen sie gelassen haben; eine Kategorie von Poly Haven füllt eine Garage oder eine Fläche auf einmal.",
   "news.2_6_3.houses": "Das Preisschild einer Tankstelle lässt sich versetzen und drehen; Fenster und Türen, die nach dem Verkleinern eines Hauses nicht mehr passen, werden mit einem Tipp auf die Wände gerückt oder entfernt.",
   "news.2_6_4.intro": "Eine Korrektur für Modelle von Poly Haven (Issue #10). Behoben:",
-  "news.2_6_4.windows": "Metallmodelle von Poly Haven, etwa Rollläden an Fenstern und Toren, wurden mit detaillierten Materialien schwarz gezeichnet. Metall spiegelt jetzt das Licht des Himmels, und sie sehen aus wie auf polyhaven.com."
+  "news.2_6_4.windows": "Metallmodelle von Poly Haven, etwa Rollläden an Fenstern und Toren, wurden mit detaillierten Materialien schwarz gezeichnet. Metall spiegelt jetzt das Licht des Himmels, und sie sehen aus wie auf polyhaven.com.",
+  "news.next_tram.intro": "Eine Korrektur für Straßenbahnen und Fußgänger. Behoben:",
+  "news.next_tram.fix": "Eine Straßenbahn steht nicht mehr minutenlang vor jemandem, der an der Bordsteinkante wartet, um dort über die Straße zu gehen, wo ihr Gleis über die Ecke führt – und jeder wartet auf den anderen: Die Person geht jetzt vom Gleis weg, die Bahn fährt vorbei, und danach geht sie hinüber."
 }

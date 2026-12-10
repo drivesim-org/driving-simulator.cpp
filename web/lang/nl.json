@@ -2835,5 +2835,7 @@
 "news.2_6_3.garages":"Een garage die de kaart alleen schildert, wordt met één tik een echte; wie later aan een sessie meedoet, ziet de deuren zoals de anderen ze lieten; een categorie van Poly Haven vult een garage of een vlak in één keer.",
 "news.2_6_3.houses":"Het prijsbord van een tankstation kan verplaatst en gedraaid worden; ramen en deuren die niet meer op een verkleind huis passen, gaan met één tik op de muren of weg.",
 "news.2_6_4.intro":"Een correctie voor modellen van Poly Haven (issue #10). Opgelost:",
-"news.2_6_4.windows":"Metalen modellen van Poly Haven, zoals rolluiken voor ramen en deuren, werden zwart getekend als gedetailleerde materialen aan stonden. Metaal weerkaatst nu het licht van de lucht, en ze zien eruit zoals op polyhaven.com."
+"news.2_6_4.windows":"Metalen modellen van Poly Haven, zoals rolluiken voor ramen en deuren, werden zwart getekend als gedetailleerde materialen aan stonden. Metaal weerkaatst nu het licht van de lucht, en ze zien eruit zoals op polyhaven.com.",
+"news.next_tram.intro":"Een correctie voor trams en voetgangers. Opgelost:",
+"news.next_tram.fix":"Een tram staat niet meer minutenlang stil voor iemand die aan de stoeprand wacht om over te steken waar het spoor over de hoek loopt, terwijl ieder op de ander wacht: de persoon stapt nu van het spoor, de tram rijdt door en daarna steekt die over."
 }
