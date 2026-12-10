@@ -91,8 +91,10 @@ int main() {
     std::vector<std::string> candidates;
     if (const char* env = std::getenv("FS_EXPERIMENTAL_ASSETS"); env && *env) candidates.push_back(env);
     candidates.push_back("game_assets");
+    candidates.push_back("../driving-simulator.blend/docs/game_assets");
     candidates.push_back("../driving-simulator.blend/game_assets");
     if (const char* home = std::getenv("HOME"); home && *home) {
+      candidates.push_back(std::string(home) + "/Documents/driving-simulator.blend/docs/game_assets");
       candidates.push_back(std::string(home) + "/Documents/driving-simulator.blend/game_assets");
     }
     for (const auto& c : candidates) {

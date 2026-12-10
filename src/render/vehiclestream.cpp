@@ -151,8 +151,10 @@ bool VehicleStream::tryLoadLocalSync(const std::string& id, ModelLod lod) {
   } else {
     if (const char* env = std::getenv("FS_EXPERIMENTAL_ASSETS"); env && *env) dirs.push_back(env);
     dirs.push_back("game_assets");
+    dirs.push_back("../driving-simulator.blend/docs/game_assets");
     dirs.push_back("../driving-simulator.blend/game_assets");
     if (const char* home = std::getenv("HOME"); home && *home) {
+      dirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/docs/game_assets");
       dirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/game_assets");
     }
   }
