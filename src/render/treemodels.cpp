@@ -326,6 +326,9 @@ void TreeModelRenderer::update(double x, double z) {
         const double share = (n.d < 420 ? 1 : n.d < 800 ? 0.55 : n.d < 1200 ? 0.3 : 0.16) * density;
         if (share < 1 && hash01(std::floor(n.t->x * 4) * 7919 + std::floor(n.t->z * 4)) >= share) continue;
         far.push_back(n.t);
+      } else if (m.mid.empty()) {
+        // (a heavy model without its lighter copy, its picture not made yet: the stock tree stands in meanwhile)
+        stockBy[static_cast<size_t>(std::clamp(n.t->kind, 0, patch::TREE_KINDS - 1))].push_back(n.t);
       }
     }
     if (!m.made) continue;
