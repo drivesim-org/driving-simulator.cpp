@@ -341,6 +341,7 @@ void App::setShadows(int mapSize, double reach) {
 
 void App::render(const Vector3& focus) {
   sky.follow(*camera, focus);
+  if (tiles) tiles->detailFor(camera->position.x, camera->position.z);   // (2.6 lane perf)
   renderer.render(*scene, *camera);
 }
 

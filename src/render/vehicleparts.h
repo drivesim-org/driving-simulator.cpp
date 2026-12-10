@@ -20,6 +20,7 @@
  */
 #pragma once
 
+#include <memory>
 #include <string>
 
 #include "engine/engine.h"
@@ -39,7 +40,18 @@ struct MergedParts {
  */
 MergedParts mergeParts(Group& group, const std::string& key);
 
+/**
+ * 2.6 lane perf (part B, issue #8 item 12): the vehicle's level of detail far off.  The group's parts move into a
+ * level "near" (drawn up to `from` metres, as they are) and a level "far" beyond it: the meshes without
+ * `userData["detail"]` (shared with the near level's: the same geometry and material), and the groups marked
+ * `userData["freeze"]` (the wheels) held still in the pose they have now, merged by material.  Groups not marked are
+ * near only.  Call it after `mergeParts`; `key` as there (the still parts' geometry is made once per key).
+ */
+std::shared_ptr<LOD> addFarLevel(Group& group, const std::string& key, double from);
+
 /** 2.6 lane perf: traffic cars are merged (false: drawn part by part, as before 2.6.x – for comparisons) */
 extern bool mergeTrafficCars;
+/** 2.6 lane perf (part B): from how far off a traffic car is drawn without its details (m; 0: never) */
+extern double trafficCarsFar;
 
 }  // namespace fs
