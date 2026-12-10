@@ -1927,9 +1927,74 @@ assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/ass
   **Not built – trees:** Poly Haven's trees are not usable for a street of trees: the deciduous ones are 0.3–4.8
   million triangles and 200 MB+ (jacaranda_tree 1k: 215 MB), the conifers 0.4–17 million (the small saplings 22–25 MB);
   none is a roadside tree of a size a phone or the asset limits take.  An impostor (the model rendered once into
-  billboards) would be the way – for 2.7.  Tests: `editor_look_test` (the table's models, credits, sizes),
+  billboards) would be the way – for 2.7.  (2.6.13: built for the trees the editor replaces – "Trees with a model" below:
+  in full near, a lighter copy, a picture far off; the look's switch itself still leaves the map's trees stock.)  Tests: `editor_look_test` (the table's models, credits, sizes),
   `game_look_realmap_test` (a model under the lamp's name in the library: the nearest lamps drawn with it, at most
   24, stock again when the look is off).
+- **Trees with a model – as built (2.6.13, lane trees; the user's request of 2026-12-10: "make sure editor can easily
+  select model of stock tree and replace it to selected model from polyhaven")** – `patch/treemodel`,
+  `editor/tools/treemodel`, `ui/editor/trees`, `render/treemodels`; tests `editor_treemodel_test`,
+  `game_trees_realmap_test`.  Quick look's way (a tree deleted and a thing of kind `model` put there, two steps) is
+  still there; this is the direct one.
+  **Where:** tap any tree in the normal editor – its sheet begins (`ShellHost::inspectorLead`, above its rows) with
+  **"Replace with a model…"** and **"All trees like this…"**.  A tree drawn with a model says its model, its triangles
+  and bytes (with a warning if heavy) and has "Another model…", "All trees like this…", **"Back to the stock tree"**,
+  **"All back to the stock tree"**.
+  **The picker** (a panel under the bar; cards of ≥ 96 px with 72 px pictures, every button ≥ 44 px, nothing over the
+  middle of the picture): the link field (a pasted `polyhaven.com/a/<slug>` of a model is fetched and used at once;
+  Paste beside it), **Your models** (the last used first, then the library's models), **Poly Haven's trees and
+  plants** (the categories Trees, Plants, Ground cover, Flowers; a search; the player's favourites first).  Every card
+  says its **triangles and bytes before anything is fetched** – the triangles from their list (`PolyHit::polycount`),
+  the bytes from `/files` (`polyModelBytes`: the 1k glTF and the files it names, without the normal / ARM maps where
+  they are not drawn) – and "Heavy" or **"Over your limits"**.  A model over the device's limits (More → Assets →
+  Limits: the player's own or the device's preset) is refused before its download with both numbers and the limits'
+  ("{name} is too large for your limits: 312 k triangles and 215 MB (allowed: 100 k triangles, 8 MB)"); "Limits…"
+  opens that tab – the limits are the player's to raise, never raised behind their back.  **One tap** on a model
+  replaces the tree; "Own size" takes the model as imported instead of the stock tree's height.
+  **One tree** (`replaceTree`): one step of two operations – the tree `del`, an object `add` where it stood:
+  `{k: "model", a, s: the stock tree's height / the model's height, yaw: the stock tree's turn (render/props.cpp's hash
+  of its place in the list and its kind), p: "tree:<kind>:<height>"}`.  `p` is how everything knows it is a tree: the
+  renderer draws it with the trees, the collision is a trunk (a post of 0.44 m as high as the model – not the box round
+  its crown, which a car would hit in the air: `patch::modelShape`), and "Back to the stock tree" knows what to put
+  back.  A tree with a model already gets another one by a `set` of `a` and `s`.
+  **All trees like this** (`replaceAllLike`): where – **In view** (the screen's corners on the ground, at most 400 m),
+  **In this area** (the smallest area the tree stands in, if any), **Loaded tiles**, **Whole map** (a square of 300 km)
+  – each chip with the count of the map's trees of that kind there (in the loaded tiles; the whole map's others as
+  their tiles load); one model or several (a tap adds or takes one away; drawn at random by weight), "Turned at random"
+  or as the stock trees, size ± 0 / 15 / 30 %; "Replace N trees" – **one step**: an `area` whose rule is
+  `treeModel {kind, set: [{a, w, b}], own, s: [from, to], turn, seed}`.  The applier (`PatchSet::applyLists`, block
+  "2.6.13 lane trees") makes the trees of that kind in the outline such objects when each tile is made, before the
+  operations of the tile: named `<patch>:<area>#<tile>.<the tree's number>`, so a later operation can change or delete
+  one like any thing (`PatchSet::madeBy` says they are objects); a tree an operation names (deleted, changed – one
+  replaced by itself before) is left to that operation; a tree a patch planted stays a tree, except one "Back to the
+  stock tree" put back (its `add` says `back`) – that is the map's again for every other area, not for the one whose
+  model it was.  The latest area wins.  The editor makes only the loaded tiles in the outline anew and touches no road
+  (`Editor::regen`, `onlyTreeRule`).
+  **Back:** one – a step of the model `del` and a tree `add` of the stock kind and height where it stood (with
+  `back`); all – the area of the rule that made it taken away (one step), or for trees replaced one by one every model
+  with that asset standing for a tree in the loaded tiles (one step).
+  **Drawn** (`render/treemodels.h`, `PropRenderer::treeModels`, its group in the game's scene): instanced – per model
+  one instanced mesh per mesh of it, the geometry and materials of AssetModels shared (as look-2's lamps) – in three
+  levels chosen anew when the viewer has gone 4 m or tiles came or went: **in full** the nearest within 35 m, as many
+  as a budget of triangles takes (`treeFullCount`: 1.5 million on a computer, 300 000 on a phone, 1 … 48); **a lighter
+  copy** up to 96 more within 90 m (`thinned`: the large meshes keep a share of their triangles taken in pairs – a
+  leaf is two –, the leaves (alpha-tested materials) grown by 1/√share, at most 2.5, so the crown stays as dense; the
+  small opaque ones – the trunk – whole; at most 12 000 triangles, a phone 3 000); **a picture** beyond (an impostor):
+  the model drawn once, unlit, from the front with an orthographic camera into a target of 256 × 256 (a phone 128) by
+  the game's renderer when the model is first here, shown on three crossed upright quads (each both ways round,
+  normals up) that turn with the tree, alpha-tested – 12 triangles a tree, no shadow.  Without a renderer (the headless
+  tests) the lighter copy is drawn to 400 m instead.  Until a model's bytes are here – a patch that names an asset not
+  on this device – the tree is drawn as the stock tree of its kind and height.
+  **Saved, after a restart, baked:** the operations are the patch's like any (the asset goes with it as every model
+  does); `fs_bake` writes the models into the tiles' lists and the asset into the part – an area wider than 20 km (the
+  whole map) stays in the patch, as a world rule over the whole map does (a bake writes the pieces it loads).
+  `game_trees_realmap_test` proves it on the real map: the tree replaced through its sheet and the picker (the
+  recorded Sorrel Shrub), all like it in the view, "Done", baked and `proveBake` (the map with the part is the map
+  with the patch), every tree of that kind in the loaded tiles in a second patch, the game started again – both from
+  the device, drawn, the trunk in the way – and the frame time with the stock trees and with them (`BENCH trees=…`).
+  *Not built:* a model made lighter at import (the bytes a tree model costs are the asset's own: Poly Haven's
+  deciduous trees stay over every default limit – the player raises the limits, or takes a plant or a sapling); the
+  picture lit by the sun's direction (its quads take the light from above); seasons on a model's leaves.
 - **Tests do not reach polyhaven.com**: `tests/fixtures/polyhaven` holds answers of their API recorded once (their
   data, CC0) and cut down; the bytes served under the recorded download addresses are the tests' own fixtures.
 

@@ -436,5 +436,9 @@
   "news.2_6_12.intro": "Mais carros do fim dos anos 1990 – a segunda de duas versões com carros reais dessa época. Novidades:",
   "news.2_6_12.traffic": "Mais 13 carrocerias de carros reais do fim dos anos 1990 circulam no trânsito: sedãs de tração traseira de pequenos a grandes, peruas, uma minivan, compactos e populares – cada um com suas próprias medidas, janelas e lanternas, desenhados pelo próprio jogo, sem emblemas nem logotipos.",
   "news.2_6_12.choose": "Todos os 23 carros reais podem ser escolhidos como seu carro na categoria B e ficam em uma fila própria no campo de testes; os de tração traseira são movidos pelas rodas traseiras.",
-  "news.2_6_12.mix": "Agora cerca de três em cada quatro carros do trânsito são carros reais dessa época."
+  "news.2_6_12.mix": "Agora cerca de três em cada quatro carros do trânsito são carros reais dessa época.",
+  "news.next_trees.intro": "As árvores do editor do mundo podem ser substituídas por verdadeiros modelos 3D. Novidades:",
+  "news.next_trees.replace": "Toque em qualquer árvore no editor do mundo: «Substituir por um modelo…» põe no seu lugar um modelo da sua biblioteca ou um dos modelos de árvores e plantas da Poly Haven – primeiro vê o tamanho e o download; o lugar, a rotação e a altura mantêm-se.",
+  "news.next_trees.all": "«Todas as árvores como esta…» dá a cada árvore desse tipo na vista, numa área, nos mosaicos carregados ou no mapa inteiro um modelo ou uma mistura ao acaso, num só passo; «Voltar à árvore do jogo» devolve uma ou todas.",
+  "news.next_trees.fast": "Muitas árvores de modelo continuam fluidas: as mais próximas são desenhadas por inteiro, as mais afastadas como cópia mais leve e as muito distantes como imagem; um modelo pesado é assinalado com os seus números."
 }

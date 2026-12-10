@@ -592,3 +592,24 @@
 /* right to left: the Position box's steps read "cm 10", "m 1" – each by its own direction ("10 cm") */
 .ed-pos .ed-choices > .ed-btn .ed-words { unicode-bidi: plaintext; }
 /* --- 2.6 look: end --- */
+
+/* --- 2.6.13 lane trees: a tree's model – the sheet's box, the picker's cards (phone-first: 44 px and more to tap) --- */
+.ed-tm-sheet .ed-tm-acts { flex-wrap: wrap; gap: 6px; }
+.ed-tm-sheet .ed-tm-acts > .ed-btn.ed-wide { flex: 1 1 40%; min-width: min-content; }
+.ed-tm-head { align-items: center; gap: 6px; }
+.ed-tm-head > strong { flex: 1 1 auto; min-width: 0; }
+.ed-tm-modes, .ed-tm-where, .ed-tm-opts, .ed-tm-cats { flex-wrap: wrap; }
+.ed-tm-status { margin: 2px 0; font-size: 13px; overflow-wrap: anywhere; }
+.ed-tm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 4px 0 8px; }
+.ed-btn.ed-tm-card { min-height: 120px; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; font-size: 12px; white-space: normal; text-align: center; }
+.ed-btn.ed-tm-card.on { outline: 3px solid #3fb6ff; outline-offset: -3px; }
+.ed-tm-card img { width: 72px; height: 72px; border-radius: 6px; object-fit: cover; background: #e8ebee; }
+.ed-tm-card.ed-tm-theirs img { outline: 2px solid #3fb6ff; }
+.ed-tm-card .ed-tm-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ed-tm-card small { font-size: 11px; line-height: 1.2; }
+@media (max-height: 480px) {
+  .ed-tm-grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); }
+  .ed-btn.ed-tm-card { min-height: 96px; }
+  .ed-tm-card img { width: 52px; height: 52px; }
+}
+/* --- lane trees: end --- */

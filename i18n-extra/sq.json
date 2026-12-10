@@ -436,5 +436,9 @@
   "news.2_6_12.intro": "Më shumë makina të fundit të viteve 1990 – i dyti nga dy versione me makina të vërteta të asaj kohe. Të reja:",
   "news.2_6_12.traffic": "Edhe 13 karroceri makinash të vërteta të fundit të viteve 1990 qarkullojnë në trafik: sedanë me tërheqje të pasme nga të vegjlit te të mëdhenjtë, karavane, një minivan dhe hatchback kompaktë e të vegjël – secila me përmasat, xhamat dhe dritat e veta, të vizatuara nga vetë loja, pa stema e logo.",
   "news.2_6_12.choose": "Të 23 makinat e vërteta mund të zgjidhen si makina jote në kategorinë B dhe qëndrojnë në fushën e provës në një rresht të tyrin; ato me tërheqje të pasme lëvizin me rrotat e pasme.",
-  "news.2_6_12.mix": "Tani rreth tre në katër makina të trafikut janë makina të vërteta të asaj kohe."
+  "news.2_6_12.mix": "Tani rreth tre në katër makina të trafikut janë makina të vërteta të asaj kohe.",
+  "news.next_trees.intro": "Pemët e redaktorit të botës mund të zëvendësohen me modele të vërteta 3D. E re:",
+  "news.next_trees.replace": "Prek cilëndo pemë në redaktorin e botës: „Zëvendëso me një model…” vendos në vend të saj një model nga biblioteka jote ose një nga modelet e pemëve dhe bimëve të Poly Haven – fillimisht shfaqen madhësia dhe shkarkimi; vendi, rrotullimi dhe lartësia mbeten.",
+  "news.next_trees.all": "„Të gjitha pemët si kjo…” i jep çdo peme të këtij lloji në pamje, në një zonë, në pllakat e ngarkuara ose në gjithë hartën një model ose një përzierje të rastësishme, me një hap; „Kthehu te pema e lojës” kthen një ose të gjitha.",
+  "news.next_trees.fast": "Shumë pemë-modele mbeten të rrjedhshme: më të afërtat vizatohen të plota, më të largëtat si kopje më e lehtë dhe shumë të largëtat si figurë; një model i rëndë shënohet me numrat e tij."
 }
