@@ -6,6 +6,7 @@
  *
  * Origin: src/game/game.ts @ v1.7.7
  */
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <iterator>
@@ -294,6 +295,8 @@ void Game::showCarModels(const YardFrame& frame, double row, double facing, cons
   static const int PAINTS[] = {0xc9cdd2, 0x1f3f6e, 0x8c1d1d, 0x2e5a3a, 0xd8d6cc, 0xe3dfcf, 0x6f7f8c, 0xb08a3e};
   double u = -frame.yard.len / 2 + 8;
   const std::vector<CarModel>& all = carModels();
+  // (side by side, as far apart as the yard's length allows: 4.4 m, closer for a short yard – never closer than 2.4 m)
+  const double step = std::max(2.4, std::min(4.4, (frame.yard.len - 16) / std::max<size_t>(1, all.size())));
   for (size_t i = 0; i < all.size(); i++) {
     const CarModel& cm = all[i];
     CarExteriorOptions o;
@@ -322,7 +325,7 @@ void Game::showCarModels(const YardFrame& frame, double row, double facing, cons
                            .carModel = cm.id});
     nameSign(cm.name, x, groundAt(x, z) + cm.height + (i % 2 == 0 ? 0.9 : 1.8), z);
     showExteriors.push_back(std::move(e));
-    u += 4.4;
+    u += step;
   }
 }
 

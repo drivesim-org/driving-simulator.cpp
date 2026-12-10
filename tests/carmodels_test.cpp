@@ -84,6 +84,10 @@ struct Sheet {
 const std::map<std::string, Sheet> SHEETS = {
     {"golf4", {188, 11.0}}, {"golf4v", {186, 11.4}}, {"bora", {192, 11.4}}, {"polo3", {160, 14.9}}, {"lupo", {152, 18.0}},
     {"t4", {158, 17.6}},    {"sharan", {180, 13.9}}, {"a3", {192, 10.9}},   {"a4", {205, 10.5}},    {"a4avant", {200, 10.9}},
+    // part G
+    {"e39", {220, 10.2}},   {"e39t", {218, 10.6}},   {"e38", {227, 9.6}},    {"w202", {200, 11.0}},   {"w210", {206, 11.4}},
+    {"w140", {230, 9.4}},   {"astrag", {188, 11.5}}, {"astragc", {185, 12.0}}, {"zafira", {180, 12.5}}, {"vectrab", {200, 11.0}},
+    {"corsab", {158, 14.0}}, {"omegab", {212, 10.9}}, {"omegabc", {208, 11.4}},
 };
 
 void bodies() {
@@ -154,6 +158,11 @@ void parts() {
     const int merged = count(d, true);
     std::printf("  %-20s %d meshes (%d before merging)\n", carModels()[i].name.c_str(), merged, plain);
     CHECK(merged == compact && plain == compactPlain, "%s: the compact's budget (%d / %d meshes, the compact %d / %d)", carModels()[i].id.c_str(), merged, plain, compact, compactPlain);
+    // (and with the far level of the traffic – docs/VEHICLE-PARTS.md §3: near and far, as the compact's)
+    CarExterior withFar(0x8c1d1d, CarExteriorOptions{.dims = d, .lettering = LETTERING, .merged = true, .far = 40});
+    CarExterior compactFar(0x8c1d1d, CarExteriorOptions{.lettering = LETTERING, .merged = true, .far = 40});
+    CHECK(meshes(*withFar.group) == meshes(*compactFar.group), "%s: near and far levels as the compact's (%d, the compact %d)", carModels()[i].id.c_str(), meshes(*withFar.group),
+          meshes(*compactFar.group));
   }
   // the same body twice: the same shell (built once), the same merged geometry
   const CarDims* d = carModelDims(0);
@@ -169,7 +178,7 @@ void physics() {
   std::printf("physics\n");
   for (const CarModel& m : carModels()) {
     const VehicleSpec& s = m.spec;
-    CHECK(s.mass > 800 && s.mass < 2200 && s.wheelbase == m.wheelbase && s.track == m.track && s.wheelRadius == m.wheelRadius, "%s: measures in its physics", m.id.c_str());
+    CHECK(s.mass > 800 && s.mass < 2100 && s.wheelbase == m.wheelbase && s.track == m.track && s.wheelRadius == m.wheelRadius, "%s: measures in its physics", m.id.c_str());
     CHECK(s.length && *s.length == m.length && s.width && *s.width == m.width, "%s: its outline", m.id.c_str());
     CHECK(std::fabs(peakPowerPs(s) - m.power) < 1.5, "%s: %.1f PS, the data sheet %g", m.id.c_str(), peakPowerPs(s), m.power);
     CHECK(std::find(m.powers.begin(), m.powers.end(), m.power) != m.powers.end(), "%s: comes with one of its engines", m.id.c_str());

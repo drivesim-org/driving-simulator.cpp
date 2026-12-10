@@ -291,6 +291,13 @@ class Traffic {
   double taxiShare = 0.04;
   /** Is the car with this number a taxi, where it comes into being in town? */
   bool taxiNumber(int64_t id) const;
+  // --- 2.6 lane cars ---
+  /**
+   * the real cars of sim/vehicle/carmodels.h among the traffic's (the game switches them on; a traffic made on its own –
+   * the tests of the traffic's rules – keeps the generic bodies, whose lengths its scenes are measured for)
+   */
+  bool realCars = false;
+  // --- lane cars: end ---
   // --- lane n: end ---
   /** the timetables of the buses (src/game/timedtransit – null: none): the buses of their lines come where and when their trips are */
   BusSchedule* busSchedule = nullptr;

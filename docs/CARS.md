@@ -20,7 +20,30 @@ the user models it.
 | `a4` | Audi A4 | 1994–2000 | saloon (B5) | 4479 × 1733 × 1415, 2617 | 1360 kg | 101, **125**, 150, 193 | 2 |
 | `a4avant` | Audi A4 Avant | 1996–2001 | estate (B5) | 4488 × 1733 × 1430, 2617 | 1415 kg | 101, **125**, 150, 193 | 1.5 |
 
-The generic bodies of the traffic (compact, estate, saloon) keep a share of 10: about 40 % of the traffic.
+## 1b. As built (2.6.x, lane cars, part G)
+
+| Id | Name in the game | Built | Body | L × W × H, wheelbase (mm) | Mass with driver | Engines (PS), comes with | Drive | Traffic share |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `e39` | BMW E39 | 1995–2000 | saloon (5 Series), original shape | 4775 × 1800 × 1435, 2830 | 1550 kg | 136, **150**, 170, 193, 286 | rear | 2 |
+| `e39t` | BMW E39 Touring | 1997–2000 | estate | 4805 × 1800 × 1440, 2830 | 1650 kg | 136, **150**, 170, 193 | rear | 1.5 |
+| `e38` | BMW E38 | 1994–2001 | saloon (7 Series) | 4984 × 1862 × 1435, 2930 | 1810 kg | **193**, 238, 286, 326 | rear | 0.6 |
+| `w202` | Mercedes-Benz W202 | 1993–2000 | saloon (C-Class) | 4487 × 1720 × 1427, 2690 | 1375 kg | 95, **122**, 136, 150, 193 | rear | 2 |
+| `w210` | Mercedes-Benz W210 | 1995–1999 | saloon (E-Class), original shape | 4795 × 1799 × 1433, 2833 | 1465 kg | 95, **136**, 150, 204, 224 | rear | 2 |
+| `w140` | Mercedes-Benz W140 | 1991–1998 | saloon (S-Class) | 5113 × 1886 × 1486, 3040 | 1965 kg | **231**, 279, 320, 408 | rear | 0.6 |
+| `astrag` | Opel Astra G | 1998–2004 | hatchback, 5 doors, original shape | 4110 × 1709 × 1425, 2606 | 1245 kg | 75, 90, **101**, 125, 136 | front | 2.5 |
+| `astragc` | Opel Astra G Caravan | 1998–2004 | estate | 4288 × 1709 × 1500, 2606 | 1295 kg | 75, 90, **101**, 125, 136 | front | 1.5 |
+| `zafira` | Opel Zafira | 1999–2005 | people carrier (A), original shape | 4317 × 1742 × 1634, 2694 | 1465 kg | 101, **116**, 141, 147 | front | 1.2 |
+| `vectrab` | Opel Vectra B | 1995–2002 | saloon | 4477 × 1707 × 1425, 2637 | 1340 kg | 75, 101, **116**, 136, 170 | front | 2 |
+| `corsab` | Opel Corsa B | 1993–2000 | hatchback, 5 doors | 3729 × 1608 × 1420, 2443 | 935 kg | 45, **60**, 90, 106 | front | 2 |
+| `omegab` | Opel Omega B | 1994–2003 | saloon | 4788 × 1786 × 1455, 2730 | 1530 kg | 116, **136**, 170, 211 | rear | 1 |
+| `omegabc` | Opel Omega B Caravan | 1994–2003 | estate | 4819 × 1786 × 1500, 2730 | 1605 kg | 116, **136**, 170, 211 | rear | 1 |
+
+Their names are the type designations (E39, W210 …) so that they read the same in every language.  The rear-driven
+ones have `VehicleSpec::rearDrive`.  No grille of a mark is drawn: BMW's twin kidney and the Mercedes star are
+marks of their own (figurative / 3D) – both are a plain dark grille box here, as every grille of the game.
+
+The generic bodies of the traffic (compact, estate, saloon) keep a share of 10: with parts F and G about 22 % of
+the traffic (F alone: about 40 %).
 
 **Where it is** – `src/sim/vehicle/carmodels.{h,cpp}`: the measures and the physics (mass, torque curve through
 the data sheet's power and torque, five-speed gearing, final drive, turning circle → wheel angle, drag area,
@@ -91,6 +114,17 @@ below is **to be checked by the user** before a release that names the cars.
 | VW Sharan I (7M), original shape | Volkswagen AG (Ford-VW joint venture AutoEuropa) | 12-08 | to be checked by the user (expected: filed ≤ 1995, expired) | to be checked by the user | – |
 | Audi A3 (8L) | Audi AG | 12-08 | to be checked by the user (expected: filed ≤ 1996, expired) | to be checked by the user | – |
 | Audi A4 (B5) and Avant | Audi AG | 12-08 | to be checked by the user (expected: filed ≤ 1996, expired) | to be checked by the user | – |
+
+| BMW E39 (5 Series) and Touring | Bayerische Motoren Werke AG | 12-08 | to be checked by the user (expected: filed ≤ 1996, expired) | to be checked by the user – the kidney grille is a mark of its own: not drawn | – |
+| BMW E38 (7 Series) | Bayerische Motoren Werke AG | 12-08 | to be checked by the user (expected: filed ≤ 1994, expired) | as the E39 | – |
+| Mercedes-Benz W202 (C-Class) | Daimler-Benz AG | 12-08 | to be checked by the user (expected: filed ≤ 1993, expired) | to be checked by the user – the star and the radiator grille: not drawn as such | – |
+| Mercedes-Benz W210 (E-Class), original shape | Daimler-Benz AG | 12-08 | to be checked by the user (expected: filed ≤ 1995, expired) | as the W202 | – |
+| Mercedes-Benz W140 (S-Class) | Daimler-Benz AG | 12-08 | to be checked by the user (expected: filed ≤ 1991, expired) | as the W202 | – |
+| Opel Astra G and Caravan, original shape | Adam Opel AG (UK: Vauxhall Motors Limited) | 12-08 | to be checked by the user (expected: filed ≤ 1998, expired) | to be checked by the user | – |
+| Opel Zafira A, original shape | Adam Opel AG | 12-08 | to be checked by the user (expected: filed ≤ 1999 – the last ones of Tier 1, closest to the 25 years) | to be checked by the user | – |
+| Opel Vectra B (and the 1999 facelift) | Adam Opel AG | 12-08 | to be checked by the user (expected: filed ≤ 1999, expired) | to be checked by the user | – |
+| Opel Corsa B | Adam Opel AG | 12-08 | to be checked by the user (expected: filed ≤ 1993, expired) | to be checked by the user | – |
+| Opel Omega B and Caravan | Adam Opel AG | 12-08 | to be checked by the user (expected: filed ≤ 1994, expired) | to be checked by the user | – |
 
 Sources: <https://register.dpma.de/DPMAregister/> (designs filed from 01.07.1988), <https://www.tmdn.org/tmdsview-web/>
 (DesignView / EUIPO; no EU design can have expired yet – EU designs exist since 2003, so none can cover these
