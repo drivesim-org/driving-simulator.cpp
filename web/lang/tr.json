@@ -2818,5 +2818,7 @@
 "news.2_6_2.roundabout":"İki şeritli ve ayırıcı adalı dönel kavşaklar: her yol halkadan önce giriş ve çıkışa ayrılır, aralarında 222 levhalı çimen bir ada bulunur. Trafik iki şeridi de kullanır ve \"Dönel kavşağı kaldır\" adaları da kaldırır.",
 "news.2_6_2.buses":"Çizdiğiniz otobüs hatları harita parçalarına işlenir: hat, yollardaki güzergâhı ve tarifesindeki otobüsler yama olmadan da parçada yer alır.",
 "news.2_6_2.rules":"İki yeni dünya kuralı: kavşaklarda bordür yarıçapı (köşeler daha yuvarlak ya da daha dar, yol uçları buna uyar) ve orman kenarındaki ağaçlar (seyreltilir ya da genç ağaçlarla sıklaştırılır). Bir alan içinde ikisi de işlenir.",
-"news.2_6_2.interchange":"Düzenleyici artık elmasın yanı sıra yarım yonca ve yonca yaprağı kavşaklar da kuruyor; otoyola giriş ve çıkış döngüleriyle."
+"news.2_6_2.interchange":"Düzenleyici artık elmasın yanı sıra yarım yonca ve yonca yaprağı kavşaklar da kuruyor; otoyola giriş ve çıkış döngüleriyle.",
+"news.next_fix10.intro":"Poly Haven modelleri için bir düzeltme (sorun #10). Düzeltildi:",
+"news.next_fix10.windows":"Pencere ve kapılardaki kepenkler gibi Poly Haven'ın metal modelleri, ayrıntılı malzemeler açıkken siyah çiziliyordu. Metal artık gökyüzünün ışığını yansıtıyor ve polyhaven.com'daki gibi görünüyorlar."
 }

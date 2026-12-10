@@ -12,7 +12,8 @@
  *    derivatives (three.js `getTangentFrame` – models and the game's meshes carry no tangents);
  *  - the roughness (the ARM map's green × the material's factor) sets how wide and how bright the highlight is – a
  *    Blinn-Phong lobe of the same width as the standard material's – and the metalness (blue) what colour it has and
- *    how much of the diffuse colour is left;
+ *    how much of the diffuse colour is left; a metal reflects the sky's light in place of the surroundings the game
+ *    has no picture of (no environment map: without it a metal was black – issue #10);
  *  - the occlusion (red) darkens the light of the sky.
  *
  * On or off is the player's setting (kept on the device; until they say: on on a desktop, off on a phone – the maps

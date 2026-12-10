@@ -2818,5 +2818,7 @@
 "news.2_6_2.roundabout":"Giratoires à deux voies et à îlots séparateurs : chaque route se divise en entrée et sortie avant l'anneau, avec un îlot de gazon et le panneau 222 entre les deux. La circulation emprunte les deux voies, et « Supprimer le giratoire » enlève aussi les îlots.",
 "news.2_6_2.buses":"Les lignes de bus que vous tracez sont intégrées aux parties de carte : la ligne, son trajet sur les routes et les bus de son horaire sont dans la partie, même sans le correctif.",
 "news.2_6_2.rules":"Deux nouvelles règles du monde : le rayon des bordures aux carrefours (angles plus arrondis ou plus serrés, les extrémités des routes suivent) et les arbres en lisière (éclaircis ou densifiés de jeunes arbres). Dans une zone, les deux sont intégrées.",
-"news.2_6_2.interchange":"En plus du losange, l'éditeur construit maintenant des échangeurs en demi-trèfle et en trèfle, avec des boucles pour entrer sur l'autoroute et en sortir."
+"news.2_6_2.interchange":"En plus du losange, l'éditeur construit maintenant des échangeurs en demi-trèfle et en trèfle, avec des boucles pour entrer sur l'autoroute et en sortir.",
+"news.next_fix10.intro":"Une correction pour les modèles de Poly Haven (ticket #10). Corrigé :",
+"news.next_fix10.windows":"Les modèles métalliques de Poly Haven, comme les volets roulants des fenêtres et des portes, étaient dessinés en noir avec les matériaux détaillés activés. Le métal reflète désormais la lumière du ciel, et ils ont le même aspect que sur polyhaven.com."
 }

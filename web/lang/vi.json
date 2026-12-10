@@ -2818,5 +2818,7 @@
 "news.2_6_2.roundabout":"Vòng xuyến hai làn và có đảo phân làn: mỗi đường tách thành lối vào và lối ra trước vòng xuyến, giữa chúng là đảo cỏ có biển 222. Xe chạy trên cả hai làn, và \"Bỏ vòng xuyến\" cũng bỏ luôn các đảo.",
 "news.2_6_2.buses":"Các tuyến xe buýt bạn vẽ được đưa vào các phần bản đồ: tuyến, đường đi trên các con đường và các chuyến xe theo lịch đều có trong phần đó, kể cả khi không có bản vá.",
 "news.2_6_2.rules":"Hai quy tắc thế giới mới: bán kính bó vỉa tại nút giao (góc tròn hơn hoặc gắt hơn, đầu đường điều chỉnh theo) và cây ở bìa rừng (tỉa thưa hoặc trồng thêm cây non). Trong một khu vực, cả hai đều được đưa vào phần bản đồ.",
-"news.2_6_2.interchange":"Ngoài nút kim cương, trình chỉnh sửa nay còn dựng nút giao nửa hoa thị và hoa thị, với các vòng vào và ra cao tốc."
+"news.2_6_2.interchange":"Ngoài nút kim cương, trình chỉnh sửa nay còn dựng nút giao nửa hoa thị và hoa thị, với các vòng vào và ra cao tốc.",
+"news.next_fix10.intro":"Bản sửa lỗi cho các mô hình từ Poly Haven (vấn đề #10). Đã sửa:",
+"news.next_fix10.windows":"Các mô hình kim loại từ Poly Haven, như cửa cuốn ở cửa sổ và cửa ra vào, bị vẽ màu đen khi bật vật liệu chi tiết. Giờ kim loại phản chiếu ánh sáng bầu trời, và chúng trông giống như trên polyhaven.com."
 }

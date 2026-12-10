@@ -371,5 +371,7 @@
   "news.2_6_2.roundabout": "Rrethrrotullime me dy korsi dhe me ishuj ndarës: çdo rrugë ndahet para unazës në hyrje dhe dalje, me një ishull me bar dhe shenjën 222 mes tyre. Trafiku ecën në të dyja korsitë dhe „Hiq rrethrrotullimin” heq edhe ishujt.",
   "news.2_6_2.buses": "Linjat e autobusit që vizatoni piqen në pjesët e hartës: linja, rruga e saj nëpër rrugë dhe autobusët e orarit të saj janë në pjesë, edhe pa arnimin.",
   "news.2_6_2.rules": "Dy rregulla të reja të botës: rrezja e bordurës në kryqëzime (qoshet më të rrumbullakëta ose më të ngushta, skajet e rrugëve ndjekin) dhe pemët në skaj të pyllit (të rralluara ose më të dendura me pemë të reja). Brenda një zone të dyja piqen.",
-  "news.2_6_2.interchange": "Përveç diamantit, redaktori tani ndërton nyje si gjysmë tërfili dhe tërfil, me laqe hyrjeje dhe daljeje nga autostrada."
+  "news.2_6_2.interchange": "Përveç diamantit, redaktori tani ndërton nyje si gjysmë tërfili dhe tërfil, me laqe hyrjeje dhe daljeje nga autostrada.",
+  "news.next_fix10.intro": "Një rregullim për modelet nga Poly Haven (çështja #10). U rregullua:",
+  "news.next_fix10.windows": "Modelet metalike nga Poly Haven, si grilat rrotulluese të dritareve dhe dyerve, vizatoheshin të zeza kur materialet e detajuara ishin të ndezura. Tani metali pasqyron dritën e qiellit dhe duken si në polyhaven.com."
 }

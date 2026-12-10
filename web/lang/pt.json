@@ -2818,5 +2818,7 @@
 "news.2_6_2.roundabout":"Rotundas de duas faixas e com ilhas separadoras: cada via divide-se em entrada e saída antes do anel, com uma ilha de relva e o sinal 222 entre elas. O trânsito circula nas duas faixas, e «Remover a rotunda» remove também as ilhas.",
 "news.2_6_2.buses":"As linhas de autocarro que desenha são integradas nas partes do mapa: a linha, o seu percurso pelas vias e os autocarros do seu horário estão na parte, mesmo sem o patch.",
 "news.2_6_2.rules":"Duas novas regras do mundo: o raio do lancil nos cruzamentos (esquinas mais abertas ou mais apertadas, as extremidades das vias acompanham) e as árvores na orla do bosque (rareadas ou adensadas com árvores jovens). Dentro de uma área, ambas são integradas.",
-"news.2_6_2.interchange":"Além do diamante, o editor constrói agora nós em meio trevo e em trevo, com laços de entrada e saída da autoestrada."
+"news.2_6_2.interchange":"Além do diamante, o editor constrói agora nós em meio trevo e em trevo, com laços de entrada e saída da autoestrada.",
+"news.next_fix10.intro":"Uma correção para modelos do Poly Haven (issue #10). Corrigido:",
+"news.next_fix10.windows":"Os modelos metálicos do Poly Haven, como as persianas de enrolar em janelas e portas, eram desenhados a preto com os materiais detalhados ativos. Agora o metal reflete a luz do céu e eles ficam como em polyhaven.com."
 }

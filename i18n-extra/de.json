@@ -371,5 +371,7 @@
   "news.2_6_2.roundabout": "Kreisverkehre mit zwei Fahrstreifen und mit Fahrbahnteilern: Jede Zufahrt teilt sich vor dem Ring in Ein- und Ausfahrt, eine Grasinsel mit Zeichen 222 dazwischen. Der Verkehr fährt auf beiden Streifen, und „Kreisverkehr entfernen“ nimmt die Inseln mit.",
   "news.2_6_2.buses": "Selbst gezeichnete Buslinien werden in Kartenteile eingebacken: Die Linie, ihr Weg über die Straßen und die Busse ihres Takts sind im Teil enthalten, auch ohne den Patch.",
   "news.2_6_2.rules": "Zwei neue Weltregeln: der Bordsteinradius an Kreuzungen (die Ecken werden runder oder enger, die Straßenenden folgen) und die Bäume am Waldrand (lichten oder mit jungen Bäumen verdichten). In einem Gebiet werden beide eingebacken.",
-  "news.2_6_2.interchange": "Neben der Raute baut der Editor jetzt Anschlussstellen als halbes Kleeblatt und als Kleeblatt, mit Schleifen auf die und von der Autobahn."
+  "news.2_6_2.interchange": "Neben der Raute baut der Editor jetzt Anschlussstellen als halbes Kleeblatt und als Kleeblatt, mit Schleifen auf die und von der Autobahn.",
+  "news.next_fix10.intro": "Eine Korrektur für Modelle von Poly Haven (Issue #10). Behoben:",
+  "news.next_fix10.windows": "Metallmodelle von Poly Haven, etwa Rollläden an Fenstern und Toren, wurden mit detaillierten Materialien schwarz gezeichnet. Metall spiegelt jetzt das Licht des Himmels, und sie sehen aus wie auf polyhaven.com."
 }

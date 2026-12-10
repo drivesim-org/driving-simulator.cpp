@@ -371,5 +371,7 @@
   "news.2_6_2.roundabout": "Roundabouts of two lanes and with splitter islands: each road splits into a way in and a way out before the ring, an island of grass with sign 222 between them. The traffic drives on both lanes, and \"Take the roundabout away\" takes the islands too.",
   "news.2_6_2.buses": "Bus lines you draw are baked into map parts: the line, its way over the roads and the buses of its timetable are in the part, even without the patch.",
   "news.2_6_2.rules": "Two new world rules: the kerb radius at junctions (the corners rounder or tighter, the roads' ends follow) and the trees at wood edges (thinned, or made denser with young trees). Inside an area both are baked.",
-  "news.2_6_2.interchange": "Besides the diamond, the editor now builds interchanges as a half cloverleaf and a cloverleaf, with loops onto and off the motorway."
+  "news.2_6_2.interchange": "Besides the diamond, the editor now builds interchanges as a half cloverleaf and a cloverleaf, with loops onto and off the motorway.",
+  "news.next_fix10.intro": "A fix for models from Poly Haven (issue #10). Fixed:",
+  "news.next_fix10.windows": "Metal models from Poly Haven, such as roller shutters on windows and doors, were drawn black when detailed materials were on. A metal now reflects the light of the sky, and they look as they do on polyhaven.com."
 }
