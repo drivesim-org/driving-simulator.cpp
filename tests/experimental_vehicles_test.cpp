@@ -10,10 +10,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
 #include "engine/engine.h"
+#include "engine/gltf.h"
 #include "engine/renderer.h"
 #include "game/vehicles.h"
 #include "platform/glhost.h"
@@ -147,6 +149,26 @@ int main() {
     PlayerBus bus;
     bus.setDoors(1.0);
     bus.update(vs, 0.016, 1.0);
+
+    // 4d-bis. Verify EVERY exported .glb in game_assets/ parses cleanly in the C++ GLTF loader
+    {
+      int parsed = 0;
+      for (const auto& entry : std::filesystem::directory_iterator(assetDir)) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".glb") continue;
+        std::ifstream in(entry.path(), std::ios::binary | std::ios::ate);
+        const auto sz = in.tellg();
+        in.seekg(0, std::ios::beg);
+        Bytes bytes(static_cast<size_t>(std::max<std::streamsize>(0, sz)));
+        in.read(reinterpret_cast<char*>(bytes.data()), sz);
+        gltf::HierarchyModel model;
+        std::string why;
+        const bool ok = gltf::parseGlbHierarchy(bytes, model, &why);
+        CHECK(ok && !model.meshes.empty(), "parseGlbHierarchy failed for %s (%s)", entry.path().filename().c_str(), why.c_str());
+        if (ok) parsed++;
+      }
+      CHECK(parsed >= 180, "expected >= 180 valid GLBs in game_assets/ (got %d)", parsed);
+      std::printf("experimental_vehicles_test: parsed %d/%d game_assets GLBs cleanly\n", parsed, parsed);
+    }
 
     // 4e. Render real OpenGL verification screenshot of Player Passat (open doors) + Police Passat + Blue Passat
     constexpr int W = 640, H = 360;
