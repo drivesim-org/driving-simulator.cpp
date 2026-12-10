@@ -92,8 +92,38 @@ class Renderer {
     /** objects that were left out because they are outside the picture */
     int culled = 0;
     bool autoReset = true;
-    void reset() { calls = triangles = points = lines = culled = 0; }
+    // --- 2.6 lane perf: what each pass of the picture took (docs/PERF-RESEARCH.md §5, "per-pass counters") ---
+    struct Pass {
+      int calls = 0;
+      int triangles = 0;
+    };
+    /** the screen's own draws (opaque and transparent) */
+    Pass main;
+    /** the sun's shadow map drawn for the screen's picture */
+    Pass shadow;
+    /**
+     * everything drawn into targets since the screen's picture before this one – the mirrors (their shadow maps
+     * included), the inside mirror on the HUD, a zoomed mirror: the work `calls` / `triangles` do not show, because
+     * they are counted anew with each screen picture and the mirrors are drawn before it
+     */
+    Pass offscreen;
+    /** the whole frame: the screen's picture, its shadow map and what was drawn into targets for it */
+    int frameCalls() const { return calls + offscreen.calls; }
+    int frameTriangles() const { return triangles + offscreen.triangles; }
+    // --- lane perf: end ---
+    void reset() {
+      calls = triangles = points = lines = culled = 0;
+      main = shadow = offscreen = Pass{};
+    }
   } info;
+  // --- 2.6 lane perf ---
+  /**
+   * opaque draws in the order front to back within each program (true), so that the depth test throws away what a
+   * nearer surface hides before it is shaded; false: three.js's order (program, material, depth).  The opaque
+   * picture is the same either way (tests/perf_bench_realmap_test.cpp compares them).
+   */
+  bool opaqueFrontToBack = true;
+  // --- lane perf: end ---
 
   /** `renderer.capabilities.getMaxAnisotropy()` */
   int getMaxAnisotropy();

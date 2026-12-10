@@ -376,6 +376,9 @@ struct Renderer::Impl {
   Program* depthPrograms[4] = {nullptr, nullptr, nullptr, nullptr};
   uint32_t frameStamp = 0;
   std::vector<Item> opaque, transparent, casters;
+  // (2.6 lane perf: the pass the draws are counted for, and what went into targets since the last screen picture)
+  Renderer::Info::Pass* pass = nullptr;
+  Renderer::Info::Pass offscreen;
   LightState lights;
   Frustum frustum;
   Matrix4 projScreen, viewMatrix, projectionMatrix;
@@ -1317,6 +1320,10 @@ struct Renderer::Impl {
       else glDrawArrays(mode, it.start, it.count);
     }
     r.info.calls++;
+    if (pass) {
+      pass->calls++;
+      if (mode == GL_TRIANGLES) pass->triangles += it.count / 3 * instances;
+    }
     if (mode == GL_TRIANGLES) r.info.triangles += it.count / 3 * instances;
     else if (mode == GL_POINTS) r.info.points += it.count * instances;
     else r.info.lines += (mode == GL_LINES ? it.count / 2 : std::max(0, it.count - 1)) * instances;
@@ -1533,7 +1540,12 @@ void Renderer::render(Scene& scene, Camera& camera) {
   if (!available_) return;
   Impl& d = *d_;
   d.freeReleased();
-  if (info.autoReset && !target_) info.reset();
+  if (info.autoReset && !target_) {
+    info.reset();
+    // (2.6 lane perf: what the mirrors and other targets took for this picture)
+    info.offscreen = d.offscreen;
+    d.offscreen = Info::Pass{};
+  }
   d.scene = &scene;
   d.frameStamp++;
 
@@ -1562,7 +1574,9 @@ void Renderer::render(Scene& scene, Camera& camera) {
   if (d.lights.dirShadows > 1) d.lights.dirShadows = 1;
 
   // (shadowMap.autoUpdate false: the map of the last picture is used again – a second view of the same frame)
+  d.pass = target_ ? &d.offscreen : &info.shadow;
   if (d.lights.dirShadows > 0 && (shadowMap.autoUpdate || !d.lights.dir[0]->shadow.map)) d.renderShadow(*d.lights.dir[0], camera);
+  d.pass = target_ ? &d.offscreen : &info.main;
 
   int w = 0, h = 0;
   d.bindTarget(w, h);
@@ -1578,13 +1592,23 @@ void Renderer::render(Scene& scene, Camera& camera) {
   // program first among equals so that it changes as rarely as possible
   for (Item& it : d.opaque) it.program = d.programFor(*it.material, *it.object, *it.geometry);
   for (Item& it : d.transparent) it.program = d.programFor(*it.material, *it.object, *it.geometry);
-  std::stable_sort(d.opaque.begin(), d.opaque.end(), [](const Item& a, const Item& b) {
-    if (a.renderOrder != b.renderOrder) return a.renderOrder < b.renderOrder;
-    if (a.program != b.program) return a.program < b.program;
-    if (a.material->id != b.material->id) return a.material->id < b.material->id;
-    if (a.z != b.z) return a.z < b.z;
-    return a.object->id < b.object->id;
-  });
+  if (opaqueFrontToBack)
+    // (2.6 lane perf: front to back within a program – the depth test then rejects hidden fragments before they are shaded)
+    std::stable_sort(d.opaque.begin(), d.opaque.end(), [](const Item& a, const Item& b) {
+      if (a.renderOrder != b.renderOrder) return a.renderOrder < b.renderOrder;
+      if (a.program != b.program) return a.program < b.program;
+      if (a.z != b.z) return a.z < b.z;
+      if (a.material->id != b.material->id) return a.material->id < b.material->id;
+      return a.object->id < b.object->id;
+    });
+  else
+    std::stable_sort(d.opaque.begin(), d.opaque.end(), [](const Item& a, const Item& b) {
+      if (a.renderOrder != b.renderOrder) return a.renderOrder < b.renderOrder;
+      if (a.program != b.program) return a.program < b.program;
+      if (a.material->id != b.material->id) return a.material->id < b.material->id;
+      if (a.z != b.z) return a.z < b.z;
+      return a.object->id < b.object->id;
+    });
   std::stable_sort(d.transparent.begin(), d.transparent.end(), [](const Item& a, const Item& b) {
     if (a.renderOrder != b.renderOrder) return a.renderOrder < b.renderOrder;
     if (a.z != b.z) return a.z > b.z;
@@ -1595,6 +1619,7 @@ void Renderer::render(Scene& scene, Camera& camera) {
   int th = target_ ? h : height_;
   d.drawItems(d.opaque, camera, th);
   d.drawItems(d.transparent, camera, th);
+  d.pass = nullptr;
 
   // (leave the state as the next clear expects it)
   d.setDepth(true, true);

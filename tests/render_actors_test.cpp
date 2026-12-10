@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "render/actors.h"
+#include "render/vehicleparts.h"
 #include "sim/hooks.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
@@ -526,6 +527,9 @@ void againstTheOriginal() {
 }  // namespace
 
 int main() {
+  // (2.6 lane perf: the cars part by part, as the original builds them – merged by material they draw the same
+  //  picture: tests/perf_bench_realmap_test.cpp)
+  mergeTrafficCars = false;
   againstTheOriginal();
   theCarsFollowTheTraffic();
   lampsAndWheels();

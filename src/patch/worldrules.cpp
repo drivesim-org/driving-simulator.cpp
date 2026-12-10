@@ -3,10 +3,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <unordered_map>
 
 #include "core/geom.h"
 #include "core/js.h"
+#include "world/cover.h"
+#include "world/cutsanew.h"
 #include "world/grid.h"
 #include "world/world.h"
 
@@ -77,6 +80,65 @@ struct Joint {
   }
 };
 
+// --- 2.6.x roads: the kerb radius at junctions (gen.kerbR) ---
+/** the corner's radius the map's build wants by the roads' classes (ts:src/world/world.ts desiredFilletRadius, before the pavements) */
+double usualKerbR(double tier) { return tier >= 3 ? 8 : tier >= 2 ? 5.5 : tier >= 1 ? 3.5 : 3; }
+/** which of a corner's two roads the rule's class is asked of: the lesser one (the build's radius goes by it) */
+const EdgeJson& lesser(const EdgeJson& p, const EdgeJson& q) { return tierOf(p.c) <= tierOf(q.c) ? p : q; }
+
+/**
+ * A junction of a chunk with its corners as round as `want` (per corner; NaN: as the record has it) – worked out as
+ * NetEdit::cutsOf does (a small world of the junction and its roads) with `cutsWithRadii`: its radii and its roads' cuts
+ * (per arm, in the record's order).  False: it cannot be worked out here.
+ */
+bool radiiAnew(const NodeJson& nd, int n, const std::vector<const EdgeJson*>& roads, const std::vector<double>& want, CutsAnew& out) {
+  WorldJson w;
+  NodeJson centre = nd;
+  centre.arms.clear();
+  w.nodes.push_back(centre);
+  for (size_t i = 0; i < nd.arms.size(); i++) {
+    const EdgeJson* e = roads[i];
+    if (!e || e->a == e->b) return false;
+    EdgeJson c = *e;
+    c.q.reset();
+    c.p = pointsOf(*e);
+    if (c.p.size() < 6) return false;
+    const bool out = e->a == n;
+    const int far = static_cast<int>(w.nodes.size());
+    NodeJson fn;
+    const size_t at = out ? c.p.size() - 3 : 0;
+    fn.x = c.p[at];
+    fn.y = c.p[at + 1];
+    fn.z = c.p[at + 2];
+    fn.arms = {ArmJson{static_cast<int>(i), ROLE_NONE, -1, 0}};
+    w.nodes.push_back(fn);
+    c.a = out ? 0 : far;
+    c.b = out ? far : 0;
+    c.ca = 0;
+    c.cb = 0;
+    c.x.clear();
+    c.bn.clear();
+    w.edges.push_back(std::move(c));
+    w.nodes[0].arms.push_back(ArmJson{static_cast<int>(i), nd.arms[i].r, -1, nd.arms[i].sl});
+  }
+  try {
+    World world(w);
+    Node* node = world.nodes[0];
+    if (!node || node->arms.size() != nd.arms.size()) return false;
+    std::vector<double> wants(want.size());
+    // (a corner no rule holds for: as round as the map has it – the build's radius, as far as there was room)
+    for (size_t i = 0; i < want.size(); i++) wants[i] = want[i] == want[i] ? want[i] : i < nd.fr.size() ? nd.fr[i] : 0;
+    out = cutsWithRadii(*node, wants);
+    // (the cuts per arm: World keeps the record's order – each arm's road is the mini world's road of that place)
+    for (size_t i = 0; i < node->arms.size(); i++)
+      if (node->arms[i]->edge->id != static_cast<int>(i)) return false;
+  } catch (...) {
+    return false;
+  }
+  return out.cut.size() == nd.arms.size() && out.fr.size() == nd.arms.size();
+}
+// --- roads: end ---
+
 }  // namespace
 
 const std::vector<RuleDef>& ruleDefs() {
@@ -90,6 +152,10 @@ const std::vector<RuleDef>& ruleDefs() {
       //  class, as a share of the setting – the game's, read where a car comes into being)
       {"gen.laneW", 2, 5, 0.05, "m", true, false},
       {"traffic", 0, 3, 0.1, "share", false, false},
+      // (2.6.x roads: the kerbs' radius at the corners of junctions – the corners and the roads' cuts worked out anew;
+      //  the trees at wood edges as a share of the map's – the tiles' lists)
+      {"gen.kerbR", 1, 25, 0.5, "m", true, false},
+      {"gen.woodEdge", 0, 2, 0.1, "share", false, true},
   };
   return *defs;
 }
@@ -119,6 +185,8 @@ double ruleUsual(std::string_view key, int cls, bool urban) {
   if (key == "gen.signH") return USUAL_SIGN_HEIGHT;  // (2.6 lane x)
   if (key == "gen.laneW") return cls >= 0 && cls < 15 ? CLASS_LANE_WIDTH[cls] : JS_NAN;  // (2.6 lane x, second pass)
   if (key == "traffic") return 1;
+  if (key == "gen.kerbR") return usualKerbR(tier);  // (2.6.x roads)
+  if (key == "gen.woodEdge") return 1;
   return JS_NAN;
 }
 
@@ -177,8 +245,9 @@ int applyRulesNet(const WorldRules& rules, WorldChunkJson& chunk, std::unordered
                   std::vector<int>* late) {
   if (rules.empty()) return 0;
   const bool limit = rules.has("limit"), kerb = rules.has("gen.kerb"), walk = rules.has("gen.walk"), verge = rules.has("gen.verge"),
-             vergeWalk = rules.has("gen.vergeWalk"), taper = rules.has("gen.taper"), laneW = rules.has("gen.laneW") /* 2.6 lane x */;
-  if (!(limit || kerb || walk || verge || vergeWalk || taper || laneW)) return 0;
+             vergeWalk = rules.has("gen.vergeWalk"), taper = rules.has("gen.taper"), laneW = rules.has("gen.laneW") /* 2.6 lane x */,
+             kerbR = rules.has("gen.kerbR") /* 2.6.x roads */;
+  if (!(limit || kerb || walk || verge || vergeWalk || taper || laneW || kerbR)) return 0;
   // (the records as read: what the tiles' pictures show of a road whose picture a rule changes)
   std::unordered_map<int, EdgeJson> before;
   std::unordered_set<int> changed;
@@ -246,8 +315,57 @@ int applyRulesNet(const WorldRules& rules, WorldChunkJson& chunk, std::unordered
       note(node.arms[1].e, Q, qOut, cutQ);
     }
   }
+  // --- 2.6.x roads --- (the corners of junctions of three roads and more as round as the rule says – each corner by
+  // the lesser of its two roads; the build's radius where no rule holds; a mouth over a continuous pavement keeps its
+  // flush corner – and the roads' cuts follow, as the build works them out)
+  if (kerbR) {
+    for (auto& [nodeId, node] : chunk.nodes) {
+      const size_t n = node.arms.size();
+      if (n < 3 || node.t == CTRL_ROUNDABOUT) continue;
+      std::vector<EdgeJson*> roads;
+      for (const ArmJson& a : node.arms) {
+        const auto it = edgeAt.find(a.e);
+        roads.push_back(it == edgeAt.end() ? nullptr : &chunk.edges[it->second].second);
+      }
+      if (std::find(roads.begin(), roads.end(), nullptr) != roads.end()) continue;
+      std::vector<double> want(n, JS_NAN);
+      bool any = false;
+      for (size_t i = 0; i < n; i++) {
+        const EdgeJson& p = *roads[i];
+        const EdgeJson& q = *roads[(i + 1) % n];
+        if (p.mk || q.mk) continue;
+        const EdgeJson& by = lesser(p, q);
+        const std::optional<double> v = rules.at("gen.kerbR", by.c, ((p.f | q.f) & EF_URBAN) != 0, node.x, node.z);
+        if (!v) continue;
+        want[i] = *v;
+        any = true;
+      }
+      if (!any) continue;
+      CutsAnew made;
+      if (!radiiAnew(node, nodeId, std::vector<const EdgeJson*>(roads.begin(), roads.end()), want, made)) continue;
+      bool differs = node.fr.size() != n;
+      for (size_t i = 0; i < n && !differs; i++) {
+        const EdgeJson& e = *roads[i];
+        differs = std::fabs(node.fr[i] - made.fr[i]) >= 0.01 || std::fabs((e.a == nodeId ? e.ca : e.cb) - made.cut[i]) >= 0.01;
+      }
+      if (!differs) continue;
+      node.fr = made.fr;
+      for (size_t i = 0; i < n; i++) {
+        EdgeJson& e = *roads[i];
+        const int id = node.arms[i].e;
+        keep(id, e);
+        const bool atA = e.a == nodeId;
+        (atA ? e.ca : e.cb) = made.cut[i];
+        changed.insert(id);
+        shows.insert(id);
+        if (seen) seen->cut[static_cast<long long>(id) * 2 + (atA ? 0 : 1)] = made.cut[i];
+        if (late && !nodeAt.count(atA ? e.b : e.a)) late->push_back(id);
+      }
+    }
+  }
+  // --- roads: end ---
   // the ends of roads whose joint lies in another chunk: as decided there (if that chunk was read before)
-  if (taper && seen && !seen->cut.empty())
+  if ((taper || kerbR) && seen && !seen->cut.empty())
     for (auto& [id, e] : chunk.edges)
       for (const bool atA : {true, false}) {
         if (nodeAt.count(atA ? e.a : e.b)) continue;
@@ -450,6 +568,73 @@ int relaySigns(const WorldRules& rules, const World& w, std::vector<SignPost>& s
   return changed;
 }
 
+// --- 2.6.x roads: trees at wood edges ------------------------------------------------------------------------------
+
+namespace {
+
+/** a fixed draw in [0, 1) of a place (to the centimetre) and a salt: the same tree is always drawn the same */
+double drawAt(double x, double z, uint64_t salt) {
+  uint64_t h = static_cast<uint64_t>(static_cast<int64_t>(std::llround(x * 100))) * 0x9E3779B97F4A7C15ull ^
+               static_cast<uint64_t>(static_cast<int64_t>(std::llround(z * 100))) * 0xC2B2AE3D27D4EB4Full ^ salt * 0x165667B19E3779F9ull;
+  h ^= h >> 31;
+  h *= 0xBF58476D1CE4E5B9ull;
+  h ^= h >> 29;
+  return static_cast<double>(h >> 11) / 9007199254740992.0;
+}
+
+}  // namespace
+
+bool atWoodEdge(const std::function<int(double x, double z)>& cover, double x, double z) {
+  if (cover(x, z) != COVER_FOREST) return false;
+  for (const double r : {WOOD_EDGE_DEPTH / 3, WOOD_EDGE_DEPTH * 2 / 3, WOOD_EDGE_DEPTH})
+    for (int k = 0; k < 8; k++) {
+      const int c = cover(x + r * std::cos(k * PI / 4), z + r * std::sin(k * PI / 4));
+      if (c >= 0 && c != COVER_FOREST) return true;
+    }
+  return false;
+}
+
+int relayWoodEdges(const WorldRules& rules, const std::function<int(double x, double z)>& cover, double cx, double cz, double size, std::vector<float>& trees,
+                   std::vector<int32_t>& treeIds, const std::function<double(double x, double z)>& ground) {
+  if (!rules.has("gen.woodEdge") || !cover) return 0;
+  const size_t n = std::min(trees.size() / 5, treeIds.size());
+  std::vector<float> out;
+  std::vector<int32_t> ids;
+  out.reserve(trees.size());
+  ids.reserve(n);
+  int changed = 0;
+  const double half = size / 2;
+  for (size_t i = 0; i < n; i++) {
+    const double x = trees[i * 5], z = trees[i * 5 + 2];
+    const std::optional<double> v = atWoodEdge(cover, x, z) ? rules.at("gen.woodEdge", -1, false, x, z) : std::nullopt;
+    if (v && *v < 1 && drawAt(x, z, 1) >= *v) {
+      changed++;
+      continue;
+    }
+    out.insert(out.end(), trees.begin() + static_cast<long>(i * 5), trees.begin() + static_cast<long>(i * 5 + 5));
+    ids.push_back(treeIds[i]);
+    if (!v || *v <= 1 || drawAt(x, z, 2) >= *v - 1) continue;
+    // (a younger neighbour, on the wood's ground or on open ground beside it – not on a road, a yard or water)
+    const double a = drawAt(x, z, 3) * 2 * PI, d = 3 + 2 * drawAt(x, z, 4);
+    const double nx = x + d * std::cos(a), nz = z + d * std::sin(a);
+    if (std::fabs(nx - cx) > half || std::fabs(nz - cz) > half) continue;
+    const int c = cover(nx, nz);
+    if (c != COVER_FOREST && c != COVER_MEADOW && c != COVER_GRASS && c != COVER_SCRUB) continue;
+    const double y = ground ? ground(nx, nz) : JS_NAN;
+    out.push_back(static_cast<float>(nx));
+    out.push_back(static_cast<float>(y == y ? y : trees[i * 5 + 1]));
+    out.push_back(static_cast<float>(nz));
+    out.push_back(static_cast<float>(trees[i * 5 + 3] * (0.7 + 0.2 * drawAt(x, z, 5))));
+    out.push_back(trees[i * 5 + 4]);
+    ids.push_back(-1);
+    changed++;
+  }
+  if (changed == 0) return 0;
+  trees = std::move(out);
+  treeIds = std::move(ids);
+  return changed;
+}
+
 // --- what a rule changes in the loaded world --------------------------------------------------------------------
 
 std::vector<RulePlace> ruleEffect(const World& w, const WorldRules& rules, const WorldRule& r, bool reach) {
@@ -498,6 +683,28 @@ std::vector<RulePlace> ruleEffect(const World& w, const WorldRules& rules, const
     }
     return out;
   }
+  // --- 2.6.x roads --- (the kerb radius: each road at a corner whose radius the rule changes – at the junction)
+  if (key == "gen.kerbR") {
+    for (const Node* n : w.allNodes) {
+      if (!n || n->stub || n->arms.size() < 3 || n->ctrl == CTRL_ROUNDABOUT) continue;
+      const size_t k = n->arms.size();
+      for (size_t i = 0; i < k; i++) {
+        const Arm& a = *n->arms[i];
+        const Arm& b = *n->arms[(i + 1) % k];
+        if (a.edge->mouth || b.edge->mouth) continue;
+        const Edge& by = a.edge->tier <= b.edge->tier ? *a.edge : *b.edge;
+        const bool urban = ((a.edge->flags | b.edge->flags) & EF_URBAN) != 0;
+        if (!r.in.holds(by.cls, urban, n->x, n->z)) continue;
+        const double was = i < n->fr.size() ? n->fr[i] : 0;
+        // (a corner without room for a round kerb stays as it is)
+        if (!reach && (was <= 0 || std::fabs(was - r.v) < 0.01)) continue;
+        put(a.edge->id, n->x, n->z, was, r.v, 0.01);
+        put(b.edge->id, n->x, n->z, was, r.v, 0.01);
+      }
+    }
+    return out;
+  }
+  // --- roads: end ---
   for (const Edge* e : w.allEdges) {
     if (!e || !e->a || !e->b) continue;
     const bool urban = (e->flags & EF_URBAN) != 0;

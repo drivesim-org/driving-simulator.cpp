@@ -154,7 +154,7 @@ WorldChunkJson applied(std::vector<Op> ops, PatchSet* keep = nullptr) {
 }
 
 void registry() {
-  CHECK(ruleDefs().size() == 10 /* 2.6 lane x: gen.signH; second pass: gen.laneW, traffic */ && ruleDef("gen.laneW") && ruleDef("traffic") && ruleDef("gen.kerb") && ruleDef("limit") && !ruleDef("gen.nothing"), "the rules this game knows");
+  CHECK(ruleDefs().size() == 12 /* 2.6 lane x: gen.signH; second pass: gen.laneW, traffic; 2.6.x roads: gen.kerbR, gen.woodEdge */ && ruleDef("gen.laneW") && ruleDef("traffic") && ruleDef("gen.kerb") && ruleDef("limit") && !ruleDef("gen.nothing"), "the rules this game knows");
   CHECK(ruleUsual("limit", RESIDENTIAL, true) == 50 && ruleUsual("limit", RESIDENTIAL, false) == 100 && ruleUsual("limit", MOTORWAY, false) == 0 && ruleUsual("limit", MOTORWAY_LINK, false) == 80 &&
             ruleUsual("limit", SERVICE, true) == 30,
         "the usual limits of roads.ts");

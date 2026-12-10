@@ -21,6 +21,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "engine/engine.h"
 #include "render/tiles.h"
@@ -32,6 +33,13 @@ class GrassRenderer {
  public:
   /** how much grass is drawn (the graphics' tree density) */
   double density = 1;
+  /**
+   * 2.6 lane perf (docs/PERF-RESEARCH.md §E.1): how far blades are drawn (m) – in cells of `CELL` metres, each
+   * thinned evenly as it nears the edge; 0: as up to 2.6.0, a tile's blades by its middle's distance out to 900 m.
+   * Tiles added before a change keep their way until they are added again.
+   */
+  double reach = 150;
+  static constexpr double CELL = 100;
 
   GrassRenderer();
   GrassRenderer(const GrassRenderer&) = delete;
@@ -50,12 +58,17 @@ class GrassRenderer {
   const InstancedMesh* meshOf(const std::string& key) const;
 
  private:
-  /** The grass of one tile: an InstancedMesh over its grass cells. */
-  struct TileGrass {
+  /** The grass of one tile: an InstancedMesh over its grass cells (2.6 lane perf: one for each cell of CELL metres). */
+  struct Patch {
     std::shared_ptr<InstancedMesh> mesh;
     double cx = 0;
     double cz = 0;
     int total = 0;
+  };
+  struct TileGrass {
+    std::vector<Patch> patches;
+    /** (the reach it was made for: 0 – one patch for the whole tile, by 2.6.0's rule) */
+    double reach = 0;
   };
   GeometryPtr geo_;
   MaterialPtr mat_;

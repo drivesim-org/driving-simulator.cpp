@@ -1955,5 +1955,19 @@
   "ed.n26.rb.no.none": "Dit kruispunt ligt niet op de ring van een rotonde.",
   "ed.n26.rb.no.open": "De ring sluit hier niet – een deel ervan is niet geladen.",
   "ed.n26.rb.no.chunk": "De ring reikt tot in een ander stuk van de kaart.",
-  "ed.n26.step.unroundabout": "Rotonde weggehaald"
+  "ed.n26.step.unroundabout": "Rotonde weggehaald",
+  "ed.roads.rb.ring": "Ring",
+  "ed.roads.rb.oneLane": "Eén rijstrook",
+  "ed.roads.rb.twoLanes": "Twee rijstroken",
+  "ed.roads.rb.splitters": "Splitsingseilanden",
+  "ed.roads.rb.splittersHint": "Elke weg in twee richtingen splitst zich voor de ring: de inrit rechts, de uitrit links, ertussen een grasheuvel met bord 222.",
+  "ed.rules.k.gen.kerbR": "Stoeprandstraal bij kruispunten",
+  "ed.rules.hint.gen.kerbR": "Hoe rond de stoepranden op de hoeken van kruispunten zijn; de wegeinden volgen. Gebruikelijk: 8 m bij hoofdwegen, 5,5 m in woonstraten, 3 tot 3,5 m bij dienstwegen en veldwegen",
+  "ed.rules.k.gen.woodEdge": "Bomen aan de bosrand",
+  "ed.rules.hint.gen.woodEdge": "De bomen binnen 15 m van de bosrand, als aandeel van die van de kaart: minder dunt ze uit, meer voegt jonge bomen toe. Gebruikelijk: 100 %",
+  "ed.roads.rules.woodNote": "Verandert geen weg: de bomen van de tegels waar hij geldt, zodra ze gelezen worden.",
+  "ed.roads.ic.half": "Aansluiting hier (half klaverblad)",
+  "ed.roads.ic.clover": "Aansluiting hier (klaverblad)",
+  "ed.roads.ic.hint": "Als de ruit, met lussen: het halve klaverblad heeft aan elke kant een lus de snelweg op, het klaverblad ook een lus eraf.",
+  "ed.roads.ic.room": "Hier is geen ruimte voor de lussen: ze hebben vrije grond naast de snelweg nodig en de gekruiste weg op maaiveld tot zo'n 120 m ernaast, zonder elkaar te kruisen."
 }

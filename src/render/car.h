@@ -62,6 +62,11 @@ struct CarExteriorOptions {
   std::string lettering{};
   /** own copies of the materials all cars share, for a car that changes them (see-through cabin) */
   bool ownMaterials = false;
+  /**
+   * 2.6 lane perf: the parts that draw alike merged into one mesh each (render/vehicleparts.h) – for the cars of the
+   * traffic, which nothing takes apart: `solids` and `lampMeshes` then hold meshes that are no longer in the group
+   */
+  bool merged = false;
 };
 
 /** Body, wheels and lamps – everything a car shows from outside. */

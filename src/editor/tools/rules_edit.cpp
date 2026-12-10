@@ -13,6 +13,7 @@
 
 #include "editor/editor.h"
 #include "platform/plat.h"
+#include "render/tiles.h"
 #include "world/grid.h"
 
 namespace fs::ed {
@@ -152,6 +153,13 @@ void Editor::ruleCameOrWent(const patch::Op& o, std::set<std::string>& tiles) {
   const std::vector<patch::RulePlace> reach = patch::ruleEffect(host_.map->world, worldRules(), r, true);
   std::set<int> roads;
   for (const patch::RulePlace& p : reach) roads.insert(p.edge);
+  // --- 2.6.x roads --- (the trees at wood edges: every loaded tile's list is read anew – where the rule holds)
+  if (r.key == "gen.woodEdge") {
+    if (host_.tiles)
+      for (const auto& entry : host_.tiles->tiles) tiles.insert(entry.first);
+    return;
+  }
+  // --- roads: end ---
   if (def->lists) {
     // (the lamps stand in the tiles along the roads: those loaded are told anew)
     const World& w = host_.map->world;

@@ -1955,5 +1955,19 @@
   "ed.n26.rb.no.none": "Diese Kreuzung liegt nicht am Ring eines Kreisverkehrs.",
   "ed.n26.rb.no.open": "Der Ring schließt sich hier nicht – ein Teil davon ist nicht geladen.",
   "ed.n26.rb.no.chunk": "Der Ring reicht in ein anderes Stück der Karte.",
-  "ed.n26.step.unroundabout": "Kreisverkehr entfernt"
+  "ed.n26.step.unroundabout": "Kreisverkehr entfernt",
+  "ed.roads.rb.ring": "Ring",
+  "ed.roads.rb.oneLane": "Ein Fahrstreifen",
+  "ed.roads.rb.twoLanes": "Zwei Fahrstreifen",
+  "ed.roads.rb.splitters": "Fahrbahnteiler",
+  "ed.roads.rb.splittersHint": "Jede in beiden Richtungen befahrene Straße teilt sich vor dem Ring: Einfahrt rechts, Ausfahrt links, eine Grasinsel mit Zeichen 222 dazwischen.",
+  "ed.rules.k.gen.kerbR": "Bordsteinradius an Kreuzungen",
+  "ed.rules.hint.gen.kerbR": "Wie rund die Bordsteine an den Ecken von Kreuzungen sind; die Straßenenden folgen. Üblich: 8 m an Hauptstraßen, 5,5 m in Wohnstraßen, 3 bis 3,5 m an Wirtschaftswegen und Zufahrten",
+  "ed.rules.k.gen.woodEdge": "Bäume am Waldrand",
+  "ed.rules.hint.gen.woodEdge": "Die Bäume bis 15 m vom Waldrand als Anteil der Karte: weniger lichtet sie, mehr setzt junge Bäume dazu. Üblich: 100 %",
+  "ed.roads.rules.woodNote": "Ändert keine Straße: die Bäume der Kacheln, in denen sie gilt, sobald sie gelesen werden.",
+  "ed.roads.ic.half": "Anschlussstelle hier (halbes Kleeblatt)",
+  "ed.roads.ic.clover": "Anschlussstelle hier (Kleeblatt)",
+  "ed.roads.ic.hint": "Wie die Raute, dazu Schleifen: das halbe Kleeblatt mit einer Schleife je Seite auf die Autobahn, das Kleeblatt auch mit einer Schleife herunter.",
+  "ed.roads.ic.room": "Kein Platz für die Schleifen hier: Sie brauchen neben der Autobahn freien Boden und die gekreuzte Straße bis etwa 120 m daneben auf dem Boden, ohne einander zu kreuzen."
 }

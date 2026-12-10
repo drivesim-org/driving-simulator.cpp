@@ -94,6 +94,16 @@ void structureRows(const dom::El& into, const RoadNetHost& host, const Thing& th
         else said->clear();
         redraw(host);
       }));
+      // --- 2.6.x roads --- (the other shapes: a half cloverleaf, a cloverleaf – offered where a diamond is)
+      for (const int shape : {1, 2})
+        box.append(iconButton(std::string("ed-wide ed-structure-interchange-") + (shape == 1 ? "half" : "clover"), "junction",
+                              tr(host, shape == 1 ? "ed.roads.ic.half" : "ed.roads.ic.clover"), tr(host, "ed.roads.ic.hint"), [&ed, ix, iz, said, host, shape] {
+                                std::string why;
+                                if (!ed.makeInterchange(ix, iz, shape, &why)) *said = tr(host, why == "room" ? "ed.roads.ic.room" : "ed.str.interchangeNone");
+                                else said->clear();
+                                redraw(host);
+                              }));
+      // --- roads: end ---
     }
   }
   if (!bridge && !tunnel) {

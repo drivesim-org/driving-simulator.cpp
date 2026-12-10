@@ -1955,5 +1955,19 @@
   "ed.n26.rb.no.none": "이 교차로는 회전교차로의 고리 위에 있지 않습니다.",
   "ed.n26.rb.no.open": "여기서는 고리가 닫히지 않습니다. 일부가 불러와지지 않았습니다.",
   "ed.n26.rb.no.chunk": "고리가 지도의 다른 조각까지 이어집니다.",
-  "ed.n26.step.unroundabout": "회전교차로 없앰"
+  "ed.n26.step.unroundabout": "회전교차로 없앰",
+  "ed.roads.rb.ring": "회전 차로",
+  "ed.roads.rb.oneLane": "1차로",
+  "ed.roads.rb.twoLanes": "2차로",
+  "ed.roads.rb.splitters": "분리섬",
+  "ed.roads.rb.splittersHint": "양방향 도로마다 회전 차로 앞에서 갈라집니다. 오른쪽은 진입, 왼쪽은 진출, 그 사이에 222 표지가 있는 잔디 섬.",
+  "ed.rules.k.gen.kerbR": "교차로 연석 반경",
+  "ed.rules.hint.gen.kerbR": "교차로 모서리 연석의 둥글기이며 도로 끝이 이에 맞춰집니다. 보통: 주요 도로 8 m, 주거지 도로 5.5 m, 서비스 도로와 농로 3~3.5 m",
+  "ed.rules.k.gen.woodEdge": "숲 가장자리의 나무",
+  "ed.rules.hint.gen.woodEdge": "숲 가장자리에서 15 m 이내의 나무를 지도의 나무에 대한 비율로: 적으면 솎아내고 많으면 어린 나무를 더합니다. 보통: 100 %",
+  "ed.roads.rules.woodNote": "도로는 바꾸지 않습니다. 규칙이 적용되는 타일의 나무를 읽어 들일 때 바꿉니다.",
+  "ed.roads.ic.half": "여기에 인터체인지 (불완전 클로버형)",
+  "ed.roads.ic.clover": "여기에 인터체인지 (클로버형)",
+  "ed.roads.ic.hint": "다이아몬드형에 루프를 더합니다. 불완전 클로버형은 양쪽에 고속도로 진입 루프, 클로버형은 진출 루프도 있습니다.",
+  "ed.roads.ic.room": "여기에는 루프를 둘 자리가 없습니다. 고속도로 옆의 빈 땅과 옆으로 약 120 m까지 지면에 있는 교차 도로가 필요하며, 루프끼리 교차하지 않아야 합니다."
 }
