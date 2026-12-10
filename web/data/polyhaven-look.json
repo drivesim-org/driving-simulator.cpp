@@ -32,7 +32,8 @@
     "verge": "sparse_grass",
     "grass": "sparse_grass"
   },
-  "groundNormals": ["asphalt", "sidewalk", "paving"],
+  "groundNormals": ["asphalt", "sidewalk", "paving", "sett"],
+  "buildingNormals": ["plaster", "concrete", "brick", "roofTiles", "roofMetal"],
   "detail": ["kerb", "cycle", "gravel", "dirt", "path", "verge", "grass"],
   "terrain": {
     "grass": "sparse_grass",

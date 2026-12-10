@@ -388,5 +388,11 @@
   "news.2_6_3.garages": "Haritanın yalnızca boyadığı bir garaj tek dokunuşla gerçeğe dönüşür; bir oturuma sonradan katılan, kapıları diğerlerinin bıraktığı gibi görür; bir Poly Haven kategorisi bir garajı ya da alanı bir seferde doldurur.",
   "news.2_6_3.houses": "Bir istasyonun fiyat panosu taşınıp çevrilebilir; küçültülen bir eve artık sığmayan pencere ve kapılar tek dokunuşla duvarlara kaydırılır ya da kaldırılır.",
   "news.2_6_4.intro": "Poly Haven modelleri için bir düzeltme (sorun #10). Düzeltildi:",
-  "news.2_6_4.windows": "Pencere ve kapılardaki kepenkler gibi Poly Haven'ın metal modelleri, ayrıntılı malzemeler açıkken siyah çiziliyordu. Metal artık gökyüzünün ışığını yansıtıyor ve polyhaven.com'daki gibi görünüyorlar."
+  "news.2_6_4.windows": "Pencere ve kapılardaki kepenkler gibi Poly Haven'ın metal modelleri, ayrıntılı malzemeler açıkken siyah çiziliyordu. Metal artık gökyüzünün ışığını yansıtıyor ve polyhaven.com'daki gibi görünüyorlar.",
+  "news.next_look1.intro": "Grafik ayarlarındaki “Dünyayı Poly Haven dokularıyla çiz” anahtarı artık dünyayı modern bir oyun gibi de aydınlatıyor. Yenilikler:",
+  "news.next_look1.shine": "Yüzeyler gerçekte olduğu gibi parlıyor: asfaltın, parke taşının ve döşeme taşlarının her birinin kendi pürüzlülüğü var, pencereler gökyüzünü yansıtıyor, metal çatılar parıldıyor; ıslak bir yol gökyüzünü, güneşi ve sokak lambalarını yansıtıyor.",
+  "news.next_look1.shade": "Köşelerde gölge: evlerin yanındaki zemin, her duvarın dibi ve saçak altındaki duvar daha koyu – evler zeminin üstünde süzülmek yerine zemine oturuyor.",
+  "news.next_look1.relief": "Duvarlar ve çatılar kabartı kazanıyor: sıva, tuğla, kiremit, metal çatılar ve parke taşları Poly Haven'ın normal haritalarıyla ışığı yakalıyor (bilgisayarlarda; dokular zaten cihazdaysa normal haritaları bir kez indirilir).",
+  "news.next_look1.sky": "Güzel hava bulutları ve güneşe doğru açılan bir pusla yeni bir gökyüzü; uzakta arazi, arkasındaki gökyüzünün rengine karışıyor.",
+  "news.next_look1.phone": "Telefonlarda görüntü akıcı kalsın diye bu aydınlatmanın daha hafif bir sürümü kullanılıyor."
 }

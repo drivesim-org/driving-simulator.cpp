@@ -388,5 +388,11 @@
   "news.2_6_3.garages": "A térképen csak festett garázs egy koppintással igazivá válik; aki később csatlakozik egy menethez, úgy látja a kapukat, ahogy a többiek hagyták; egy Poly Haven-kategória egyszerre tölt meg egy garázst vagy egy területet.",
   "news.2_6_3.houses": "A kút ártáblája áthelyezhető és elforgatható; a kisebbre vett ház falaira már nem férő ablakok és ajtók egy koppintással visszakerülnek a falra vagy eltűnnek.",
   "news.2_6_4.intro": "Javítás a Poly Haven modelljeihez (#10-es hibajegy). Javítva:",
-  "news.2_6_4.windows": "A Poly Haven fémmodelljei, például az ablakok és ajtók redőnyei, részletes anyagok mellett feketén jelentek meg. A fém most az égbolt fényét tükrözi, és úgy néznek ki, mint a polyhaven.com-on."
+  "news.2_6_4.windows": "A Poly Haven fémmodelljei, például az ablakok és ajtók redőnyei, részletes anyagok mellett feketén jelentek meg. A fém most az égbolt fényét tükrözi, és úgy néznek ki, mint a polyhaven.com-on.",
+  "news.next_look1.intro": "A grafikai beállítások „A világ rajzolása a Poly Haven textúráival” kapcsolója mostantól úgy is megvilágítja a világot, mint egy modern játék. Újdonságok:",
+  "news.next_look1.shine": "A felületek úgy csillognak, mint a valóságban: az aszfaltnak, a macskakőnek és a burkolólapoknak saját érdességük van, az ablakok tükrözik az eget, a fémtetők megcsillannak; a nedves út tükrözi az eget, a napot és az utcai lámpákat.",
+  "news.next_look1.shade": "Árnyék a zugokban: a házak melletti talaj, minden fal alja és az eresz alatti fal sötétebb – a házak a földön állnak, nem lebegnek fölötte.",
+  "news.next_look1.relief": "A falak és tetők domborúak lettek: a vakolat, a tégla, a cserép, a fémtetők és a macskakő a Poly Haven normal mapjeivel fogják meg a fényt (számítógépen; ha a textúrák már az eszközön vannak, a normal mapjeik egyszer letöltődnek).",
+  "news.next_look1.sky": "Új égbolt szép idő felhőivel és a nap felé világosabb párával; a távolban a táj beleolvad a mögötte lévő ég színébe.",
+  "news.next_look1.phone": "Telefonon ennek a megvilágításnak egy könnyebb változata fut, hogy a kép folyamatos maradjon."
 }

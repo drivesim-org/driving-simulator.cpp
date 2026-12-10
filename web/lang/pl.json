@@ -2835,5 +2835,11 @@
 "news.2_6_3.garages":"Garaż, który mapa tylko maluje, jednym dotknięciem staje się prawdziwy; kto dołączy później do sesji, widzi bramy tak, jak zostawili je inni; kategoria Poly Haven od razu wypełnia garaż lub obszar.",
 "news.2_6_3.houses":"Tablicę z cenami stacji można przenieść i obrócić; okna i drzwi, które nie mieszczą się już na zmniejszonym domu, jednym dotknięciem trafiają na ściany albo znikają.",
 "news.2_6_4.intro":"Poprawka dla modeli z Poly Haven (zgłoszenie #10). Naprawiono:",
-"news.2_6_4.windows":"Metalowe modele z Poly Haven, na przykład rolety w oknach i drzwiach, były rysowane na czarno przy włączonych szczegółowych materiałach. Metal odbija teraz światło nieba i wyglądają tak jak na polyhaven.com."
+"news.2_6_4.windows":"Metalowe modele z Poly Haven, na przykład rolety w oknach i drzwiach, były rysowane na czarno przy włączonych szczegółowych materiałach. Metal odbija teraz światło nieba i wyglądają tak jak na polyhaven.com.",
+"news.next_look1.intro":"Przełącznik „Rysuj świat teksturami z Poly Haven” w ustawieniach grafiki oświetla teraz świat także jak nowoczesna gra. Nowości:",
+"news.next_look1.shine":"Powierzchnie lśnią jak w rzeczywistości: asfalt, kostka i płyty mają każde własną chropowatość, okna odbijają niebo, a blaszane dachy połyskują; mokra droga odbija niebo, słońce i latarnie.",
+"news.next_look1.shade":"Cień w zakamarkach: ziemia przy domach, dół każdej ściany i ściana pod okapem są ciemniejsze – domy stoją na ziemi, zamiast unosić się nad nią.",
+"news.next_look1.relief":"Ściany i dachy zyskują relief: tynk, cegła, dachówki, blaszane dachy i kostka chwytają światło dzięki mapom normalnych z Poly Haven (na komputerach; jeśli tekstury są już na urządzeniu, ich mapy normalnych zostaną pobrane jednorazowo).",
+"news.next_look1.sky":"Nowe niebo z chmurami pięknej pogody i mgiełką jaśniejszą od strony słońca; w oddali krajobraz rozpływa się w kolorze nieba za nim.",
+"news.next_look1.phone":"Na telefonach używana jest lżejsza wersja tego oświetlenia, aby obraz pozostał płynny."
 }

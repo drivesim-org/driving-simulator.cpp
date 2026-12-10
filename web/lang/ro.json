@@ -2835,5 +2835,11 @@
 "news.2_6_3.garages":"Un garaj doar pictat de hartă devine unul adevărat cu o atingere; cine intră mai târziu într-o sesiune vede ușile cum le-au lăsat ceilalți; o categorie Poly Haven umple dintr-odată un garaj sau o zonă.",
 "news.2_6_3.houses":"Panoul cu prețuri al unei benzinării poate fi mutat și rotit; ferestrele și ușile care nu mai încap pe o casă redimensionată sunt mutate pe pereți sau eliminate cu o atingere.",
 "news.2_6_4.intro":"O corectură pentru modelele de pe Poly Haven (problema #10). Corectat:",
-"news.2_6_4.windows":"Modelele metalice de pe Poly Haven, de exemplu rulourile de la ferestre și uși, erau desenate negre când materialele detaliate erau pornite. Metalul reflectă acum lumina cerului și arată ca pe polyhaven.com."
+"news.2_6_4.windows":"Modelele metalice de pe Poly Haven, de exemplu rulourile de la ferestre și uși, erau desenate negre când materialele detaliate erau pornite. Metalul reflectă acum lumina cerului și arată ca pe polyhaven.com.",
+"news.next_look1.intro":"Comutatorul „Desenează lumea cu texturile Poly Haven” din setările grafice luminează acum lumea și ca un joc modern. Nou:",
+"news.next_look1.shine":"Suprafețele strălucesc ca în realitate: asfaltul, pavajul din piatră și dalele au fiecare propria rugozitate, ferestrele reflectă cerul, iar acoperișurile de tablă sclipesc; un drum ud reflectă cerul, soarele și felinarele.",
+"news.next_look1.shade":"Umbră în colțuri: solul de lângă case, baza fiecărui zid și zidul de sub streașină sunt mai întunecate – casele stau pe pământ în loc să plutească deasupra lui.",
+"news.next_look1.relief":"Zidurile și acoperișurile au relief: tencuiala, cărămida, țiglele, acoperișurile de tablă și pavajul prind lumina cu hărțile de normale de la Poly Haven (pe calculatoare; dacă texturile sunt deja pe dispozitiv, hărțile lor de normale se descarcă o dată).",
+"news.next_look1.sky":"Un cer nou cu nori de vreme frumoasă și o pâclă mai luminoasă spre soare; în depărtare, peisajul se topește în culoarea cerului din spatele lui.",
+"news.next_look1.phone":"Pe telefoane se folosește o variantă mai ușoară a acestei iluminări, ca imaginea să rămână fluentă."
 }

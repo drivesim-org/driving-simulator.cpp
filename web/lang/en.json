@@ -2835,5 +2835,11 @@
 "news.2_6_3.garages":"A garage the map only paints becomes a real one with a tap; whoever joins a session later sees the doors as the others left them; a Poly Haven category fills a garage or an area at once.",
 "news.2_6_3.houses":"A station’s price sign can be moved and turned; windows and doors that no longer fit a resized house are moved onto its walls or taken away with one tap.",
 "news.2_6_4.intro":"A fix for models from Poly Haven (issue #10). Fixed:",
-"news.2_6_4.windows":"Metal models from Poly Haven, such as roller shutters on windows and doors, were drawn black when detailed materials were on. A metal now reflects the light of the sky, and they look as they do on polyhaven.com."
+"news.2_6_4.windows":"Metal models from Poly Haven, such as roller shutters on windows and doors, were drawn black when detailed materials were on. A metal now reflects the light of the sky, and they look as they do on polyhaven.com.",
+"news.next_look1.intro":"The switch “Draw the world with Poly Haven's textures” in the graphics settings now also lights the world as a modern game does. New:",
+"news.next_look1.shine":"Surfaces shine as they really do: asphalt, cobbles and paving each have a roughness of their own, windows mirror the sky and metal roofs glint; a wet road reflects the sky, the sun and the street lamps.",
+"news.next_look1.shade":"Shade in corners: the ground beside houses, the foot of every wall and the wall under the eaves are darker – houses stand on the ground instead of floating on it.",
+"news.next_look1.relief":"Walls and roofs have relief: plaster, brick, roof tiles, metal roofs and cobbles catch the light with Poly Haven's normal maps (on computers; if the look's textures are already on the device, their normal maps are downloaded once).",
+"news.next_look1.sky":"A new sky with fair-weather clouds and a haze that is lighter towards the sun; far away, the land fades into the colour of the sky behind it.",
+"news.next_look1.phone":"On phones the look uses a lighter version of this light, so the picture stays smooth."
 }

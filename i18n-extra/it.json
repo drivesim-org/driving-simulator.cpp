@@ -388,5 +388,11 @@
   "news.2_6_3.garages": "Un garage solo dipinto dalla mappa diventa vero con un tocco; chi entra più tardi in una sessione vede le porte come le hanno lasciate gli altri; una categoria di Poly Haven riempie un garage o un’area in un colpo.",
   "news.2_6_3.houses": "L’insegna dei prezzi di un distributore si può spostare e ruotare; finestre e porte che non stanno più su una casa ridimensionata si riportano sulle pareti o si tolgono con un tocco.",
   "news.2_6_4.intro": "Una correzione per i modelli di Poly Haven (issue #10). Corretto:",
-  "news.2_6_4.windows": "I modelli metallici di Poly Haven, come le serrande avvolgibili di finestre e porte, venivano disegnati neri con i materiali dettagliati attivi. Ora il metallo riflette la luce del cielo e appaiono come su polyhaven.com."
+  "news.2_6_4.windows": "I modelli metallici di Poly Haven, come le serrande avvolgibili di finestre e porte, venivano disegnati neri con i materiali dettagliati attivi. Ora il metallo riflette la luce del cielo e appaiono come su polyhaven.com.",
+  "news.next_look1.intro": "L'interruttore «Disegna il mondo con le texture di Poly Haven» nelle impostazioni grafiche ora illumina anche il mondo come un gioco moderno. Novità:",
+  "news.next_look1.shine": "Le superfici brillano come nella realtà: asfalto, pavé e lastre hanno ciascuno la propria ruvidità, le finestre riflettono il cielo e i tetti in lamiera luccicano; una strada bagnata riflette il cielo, il sole e i lampioni.",
+  "news.next_look1.shade": "Ombra negli angoli: il terreno accanto alle case, la base di ogni muro e il muro sotto la gronda sono più scuri – le case poggiano sul terreno invece di fluttuarci sopra.",
+  "news.next_look1.relief": "Muri e tetti hanno rilievo: intonaco, mattoni, tegole, tetti in lamiera e pavé catturano la luce con le normal map di Poly Haven (sui computer; se le texture sono già sul dispositivo, le loro normal map vengono scaricate una volta).",
+  "news.next_look1.sky": "Un nuovo cielo con nuvole di bel tempo e una foschia più chiara verso il sole; in lontananza il paesaggio sfuma nel colore del cielo alle sue spalle.",
+  "news.next_look1.phone": "Sui telefoni si usa una versione più leggera di questa illuminazione, così l'immagine resta fluida."
 }

@@ -2835,5 +2835,11 @@
 "news.2_6_3.garages":"Een garage die de kaart alleen schildert, wordt met één tik een echte; wie later aan een sessie meedoet, ziet de deuren zoals de anderen ze lieten; een categorie van Poly Haven vult een garage of een vlak in één keer.",
 "news.2_6_3.houses":"Het prijsbord van een tankstation kan verplaatst en gedraaid worden; ramen en deuren die niet meer op een verkleind huis passen, gaan met één tik op de muren of weg.",
 "news.2_6_4.intro":"Een correctie voor modellen van Poly Haven (issue #10). Opgelost:",
-"news.2_6_4.windows":"Metalen modellen van Poly Haven, zoals rolluiken voor ramen en deuren, werden zwart getekend als gedetailleerde materialen aan stonden. Metaal weerkaatst nu het licht van de lucht, en ze zien eruit zoals op polyhaven.com."
+"news.2_6_4.windows":"Metalen modellen van Poly Haven, zoals rolluiken voor ramen en deuren, werden zwart getekend als gedetailleerde materialen aan stonden. Metaal weerkaatst nu het licht van de lucht, en ze zien eruit zoals op polyhaven.com.",
+"news.next_look1.intro":"De schakelaar ‘De wereld met texturen van Poly Haven tekenen’ in de grafische instellingen belicht de wereld nu ook zoals een modern spel. Nieuw:",
+"news.next_look1.shine":"Oppervlakken glanzen zoals in het echt: asfalt, kinderkopjes en tegels hebben elk hun eigen ruwheid, ramen weerspiegelen de lucht en metalen daken blinken; een natte weg weerspiegelt de lucht, de zon en de straatlantaarns.",
+"news.next_look1.shade":"Schaduw in hoeken: de grond naast huizen, de voet van elke muur en de muur onder de dakrand zijn donkerder – huizen staan op de grond in plaats van erboven te zweven.",
+"news.next_look1.relief":"Muren en daken krijgen reliëf: pleisterwerk, baksteen, dakpannen, metalen daken en kinderkopjes vangen het licht met de normal maps van Poly Haven (op computers; staan de texturen al op het apparaat, dan worden hun normal maps één keer gedownload).",
+"news.next_look1.sky":"Een nieuwe lucht met mooiweerwolken en een waas die lichter wordt naar de zon toe; in de verte gaat het land over in de kleur van de lucht erachter.",
+"news.next_look1.phone":"Op telefoons wordt een lichtere versie van deze belichting gebruikt, zodat het beeld vloeiend blijft."
 }

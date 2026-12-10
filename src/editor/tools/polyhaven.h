@@ -141,6 +141,8 @@ struct PolyOptions {
   bool maps = false;
   /** a texture with `maps`: its ARM map too (false: the normal map only – what the Poly Haven look draws) */
   bool arm = true;
+  /** (2.6.x look-1) a texture's colour map too (false: only its maps – a normal map the look draws now, of a picture already here) */
+  bool colour = true;
 };
 /**
  * The resolution a picture is fetched at (2.6 fix): at most `want`, not larger than the longest side the limits for
