@@ -1803,6 +1803,15 @@ void Game::editorFrame() {
       asked = true;
       ed::lookLoad().detach();
     }
+    // --- 2.6.x lane look (look-1): the look was on before this version – the normal maps it draws now (walls, roofs,
+    //     setts) of its pictures that are here are fetched once (a desktop: a phone draws none) ---
+    static bool normalsAsked = false;
+    if (!normalsAsked && ed::lookOn() && skinmat::detailed() && ed::lookHave() >= ed::lookTable().textures.size()) {
+      normalsAsked = true;
+      const bool phone = plat::matchMedia("(pointer: coarse)");
+      if (ed::lookMissingBytes(ed::lookRes(phone), true, phone) > 0) ed::lookFetch(phone, true).detach();
+    }
+    // --- lane look: end ---
     const uint64_t now = ed::lookVersion() * 1000003ull + patch::Assets::get().version * 2 + (skinmat::detailed() ? 1 : 0);
     if (app.tiles->lookOf != now) {
       app.tiles->lookOf = now;
@@ -1817,13 +1826,15 @@ void Game::editorFrame() {
             into.colour = AssetModels::get().texture(u.asset);
             into.metres = u.metres;
             into.pattern = u.pattern;
+            // --- 2.6.x lane look (look-1): the walls' and roofs' normal maps too ---
+            if (!u.normal.empty()) into.normal = AssetModels::get().map(u.normal);
+            // --- lane look: end ---
           };
           for (const ed::LookSpec::Use& u : spec.ground) {
             TileLook::Ground g;
             slot(u, g);
             g.mats = u.mats;
             g.detail = u.detail;
-            if (!u.normal.empty()) g.normal = AssetModels::get().map(u.normal);
             look->ground.push_back(std::move(g));
           }
           const auto named = [&](const std::map<std::string, ed::LookSpec::Use>& from, const char* name, TileLook::Slot& into) {
@@ -1838,11 +1849,21 @@ void Game::editorFrame() {
           named(spec.buildings, "roofTiles", look->roofTiles);
           named(spec.buildings, "roofFlat", look->roofFlat);
           named(spec.buildings, "roofMetal", look->roofMetal);
+          // --- 2.6.x lane look (look-1): the sky its light reflects and its fog fits; a phone's cheaper light ---
+          look->sunDir = app.sky.uSunDir;
+          look->zenith = app.sky.uZenith;
+          look->horizon = app.sky.uHorizon;
+          look->sunColor = app.sky.uSunColor;
+          look->cheap = !skinmat::detailed();
+          // --- lane look: end ---
           app.tiles->setLook(std::move(look));
         }
       }
+      // --- 2.6.x lane look (look-1): the look's sky with it ---
+      app.sky.setLook(!spec.empty(), !skinmat::detailed());
+      // --- lane look: end ---
     }
-    app.tiles->lookFollow();
+    app.tiles->lookFollow(app.camera->position.x, app.camera->position.z);
   }
   if (hud && !hud->settingsLook) {
     hud->settingsLook = [this](dom::El into) {
@@ -1867,7 +1888,8 @@ void Game::editorFrame() {
       box.onchange([box, say, phone] {
         ed::setLookOn(box.checked());
         say();
-        if (!box.checked() || ed::lookHave() >= ed::lookTable().textures.size()) return;
+        // (look-1: also when only normal maps the look draws now are missing)
+        if (!box.checked() || ed::lookMissingBytes(ed::lookRes(phone), skinmat::detailed(), phone) <= 0) return;
         // (what is missing is fetched now; the line under the switch counts along)
         [](std::function<void()> told, bool onPhone) -> Task<void> {
           co_await ed::lookFetch(onPhone, skinmat::detailed(), [told](size_t, size_t, const std::string&) { told(); });

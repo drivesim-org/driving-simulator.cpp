@@ -1865,8 +1865,8 @@ assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/ass
   thousands of triangles each; the game draws thousands of trees as instances of a few hundred triangles – a
   replacement needs simplified models nobody has made yet, so none is offered rather than one that stalls a
   phone), vehicles, people, paint and signs, the far view beyond the tiles, buildings when the graphics setting
-  "facades" is off, and roughness / shine on the look's surfaces (their shaders are the game's diffuse ones – the
-  detailed maps are drawn on pictures put on single surfaces and on models).
+  "facades" is off, ~~and roughness / shine on the look's surfaces (their shaders are the game's diffuse ones – the
+  detailed maps are drawn on pictures put on single surfaces and on models)~~ (built in 2.6.x, look-1: below).
 - **As built (2.6.0 fix, after the look check of 2026-12-09)** – the check's pictures showed the look worse than
   stock but for the asphalt: white plaster as speckled grey stone, verges autumn-brown strips (Leafy Grass drawn by
   its colour), grass repeating in stripes, one crack of the asphalt every 3 m, no difference in rain, 64 MB with
@@ -1883,6 +1883,35 @@ assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/ass
   fetched twice), the normal map only (no ARM map: the look draws none), the size said is what is fetched – about
   13 MB at 1k and 44 MB at 2k (measured in the browser: 41.9 MB said, 42.3 MB fetched, every file once); **rain:** `game_look_realmap_test` drives in the rain and compares the road's
   darkening with the look and without.
+- **As built (2.6.x, look-1: the look's light)** – the fix's verdict was that the textures were not the problem: the
+  ground, the terrain and the buildings are Lambert materials, light is spread evenly and nothing shines, so a photo
+  looks printed on.  With the look on, the three kinds' own shaders (season, wetness, snow, tyre marks kept) get
+  another **light** (`render/tiles_patch.cpp` `LOOK_LIGHT`, put in after `lights_lambert_pars_fragment`; everything
+  in blocks marked `2.6.x lane look`): `RE_Direct` is GGX/Smith/Schlick specular plus Lambert diffuse for the sun and
+  every lamp, with a **roughness per material** (`fsPhGroundLight`: asphalt 0.74, setts 0.6, paving / slabs / kerbs
+  0.8, gravel / dirt / grass 0.95; `fsPhWallLight`: plaster 0.88, brick 0.82, roof tiles 0.58, flat roofs 0.9, metal
+  roofs 0.42 with F0 0.25, window glass 0.05 with F0 0.08), rougher where the texture is darker than its mean (joints,
+  cracks); **wet** (the stock wet shader's `uFsWet`): hard surfaces 0.3, puddles 0.07 – sun and street lamps shine
+  in the road.  **The sky reflected** (`fsPhIndirectSpecular`): the game's Sky's own uniforms (`TileLook::sunDir`,
+  `zenith`, `horizon`, `sunColor` – night and weather reach it), blurred to their mean with the roughness, weighed by
+  Karis's approximation of the split-sum lookup (no cube map); windows show the sky, a wet road the horizon.
+  **Ambient occlusion:** `RE_IndirectDiffuse` and specular times `fsPhAo`, the sun's light times 0.6 … 1 of it;
+  the ground's from a map of the houses round the camera (`TileManager::lookAo`: the `bldg` meshes' roofs rasterised
+  into 512 × 512 cells of 0.5 m – a phone 256 –, blurred twice by a box of ±1 m, made anew when the camera has gone
+  64 m or the tiles changed; next to a wall about half the cell is house, in a corner three quarters), the walls'
+  at their foot (the map's walls reach 1.6 m below the ground: measured from the ground) and under the eaves.
+  **Normal maps** on walls and roofs (`fsPhWallNormal`: a tangent frame from the screen's derivatives of the wall's
+  metres – the meshes have no tangents; the table's new `buildingNormals`: plaster, concrete, brick, roof tiles,
+  metal roofs) and on setts (`groundNormals` + `sett`); a texture already on the device whose normal map the look
+  draws now gets it fetched once (`lookNeedsNormal`, `PolyOptions::colour = false`).  **One sampler per texture**
+  and at most 13 on the ground (`LOOK_GROUND_SAMPLERS`): WebGL 2 promises 16 units a shader – 17 crashed the
+  browser's build.  **Fog and sky that fit** (`LOOK_FOG`, `Sky::setLook`): the fog towards the sun as light as the
+  sky is there (the stock sky's own glow terms), a little haze from nearer on (0.02 at 100 m, 0.14 at 1 km, at most 0.3); the
+  look's sky a deeper blue overhead, the same colour at the horizon (so the fog fits), fair-weather clouds (5 layers
+  of noise, a phone 3).  **Phones** (`TileLook::cheap` = not the detailed materials): no normal maps on walls and
+  roofs, the smaller shade map, the cheaper clouds.  Tests: `editor_look_test` (the shaders' text, the shade map
+  round a house and when it is made anew, at most 14 of the look's samplers), `game_look_realmap_test` (the light,
+  the sky, the shade map round the camera in the drive, on and off).  Pictures: the look notes' `20-*.png`.
 - **Tests do not reach polyhaven.com**: `tests/fixtures/polyhaven` holds answers of their API recorded once (their
   data, CC0) and cut down; the bytes served under the recorded download addresses are the tests' own fixtures.
 

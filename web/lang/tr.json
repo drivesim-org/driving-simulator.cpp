@@ -2836,6 +2836,12 @@
 "news.2_6_3.houses":"Bir istasyonun fiyat panosu taşınıp çevrilebilir; küçültülen bir eve artık sığmayan pencere ve kapılar tek dokunuşla duvarlara kaydırılır ya da kaldırılır.",
 "news.2_6_4.intro":"Poly Haven modelleri için bir düzeltme (sorun #10). Düzeltildi:",
 "news.2_6_4.windows":"Pencere ve kapılardaki kepenkler gibi Poly Haven'ın metal modelleri, ayrıntılı malzemeler açıkken siyah çiziliyordu. Metal artık gökyüzünün ışığını yansıtıyor ve polyhaven.com'daki gibi görünüyorlar.",
+"news.2_6_6.intro":"Grafik ayarlarındaki “Dünyayı Poly Haven dokularıyla çiz” anahtarı artık dünyayı modern bir oyun gibi de aydınlatıyor. Yenilikler:",
+"news.2_6_6.shine":"Yüzeyler gerçekte olduğu gibi parlıyor: asfaltın, parke taşının ve döşeme taşlarının her birinin kendi pürüzlülüğü var, pencereler gökyüzünü yansıtıyor, metal çatılar parıldıyor; ıslak bir yol gökyüzünü, güneşi ve sokak lambalarını yansıtıyor.",
+"news.2_6_6.shade":"Köşelerde gölge: evlerin yanındaki zemin, her duvarın dibi ve saçak altındaki duvar daha koyu – evler zeminin üstünde süzülmek yerine zemine oturuyor.",
+"news.2_6_6.relief":"Duvarlar ve çatılar kabartı kazanıyor: sıva, tuğla, kiremit, metal çatılar ve parke taşları Poly Haven'ın normal haritalarıyla ışığı yakalıyor (bilgisayarlarda; dokular zaten cihazdaysa normal haritaları bir kez indirilir).",
+"news.2_6_6.sky":"Güzel hava bulutları ve güneşe doğru açılan bir pusla yeni bir gökyüzü; uzakta arazi, arkasındaki gökyüzünün rengine karışıyor.",
+"news.2_6_6.phone":"Telefonlarda görüntü akıcı kalsın diye bu aydınlatmanın daha hafif bir sürümü kullanılıyor.",
 "news.next_tram.intro":"Tramvaylar ve yayalar için bir düzeltme. Düzeltildi:",
 "news.next_tram.fix":"Bir tramvay, rayının köşeden geçtiği yerde karşıya geçmek için kaldırım kenarında bekleyen birinin önünde artık dakikalarca durmuyor; ikisi de birbirini bekliyordu: o kişi artık raydan uzaklaşıyor, tramvay geçiyor, sonra o karşıya geçiyor."
 }

@@ -46,6 +46,7 @@ Sky::Sky() {
         })GLSL",
       {{"uSunDir", uSunDir}, {"uZenith", uZenith}, {"uHorizon", uHorizon}, {"uSunColor", uSunColor}}, params);
   mat->name = "sky";
+  stockMat_ = mat;
   dome = make<Mesh>(geo, mat);
   dome->frustumCulled = false;
   dome->renderOrder = -1000;
@@ -100,3 +101,77 @@ void Sky::follow(const Camera& camera, const Vector3& focus) {
 }
 
 }  // namespace fs
+
+// --- 2.6.x lane look (look-1): the look's sky ---
+namespace fs {
+
+void Sky::setLook(bool on, bool cheap) {
+  if (on == lookOn_ && (!on || cheap == lookCheap_)) return;
+  lookOn_ = on;
+  if (!on) {
+    dome->material = stockMat_;
+    return;
+  }
+  if (!lookMat_ || cheap != lookCheap_) {
+    MaterialParams params;
+    params.side = Side::Back;
+    params.depthWrite = false;
+    params.depthTest = false;
+    params.fog = false;
+    const std::string octaves = cheap ? "3" : "5";
+    lookMat_ = shaderMaterial(
+        R"GLSL(
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          vec4 p = modelViewMatrix * vec4(position, 0.0);
+          gl_Position = projectionMatrix * vec4(p.xyz, 1.0);
+          gl_Position.z = gl_Position.w; // at the far plane
+        })GLSL",
+        R"GLSL(
+        uniform vec3 uSunDir;
+        uniform vec3 uZenith;
+        uniform vec3 uHorizon;
+        uniform vec3 uSunColor;
+        varying vec3 vDir;
+        float skyHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float skyNoise(vec2 p) {
+          vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), f.x), mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        float skyClouds(vec2 p) {
+          float s = 0.0, a = 0.5;
+          for (int i = 0; i < )GLSL" + octaves + R"GLSL(; i++) { s += a * skyNoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; }
+          return s;
+        }
+        void main() {
+          vec3 d = normalize(vDir);
+          float h = max(d.y, 0.0);
+          float s = max(dot(d, uSunDir), 0.0);
+          // the blue deepens fast above the horizon; the horizon itself is the game's own (the fog's colour)
+          vec3 col = mix(uHorizon, uZenith * 0.86, 1.0 - exp(-h * 4.2));
+          col = mix(col, uHorizon, smoothstep(0.0, -0.08, d.y));
+          // haze lit by the sun: towards it the sky is lighter (as the fog is – render/tiles_patch.cpp LOOK_FOG)
+          col += uSunColor * (pow(s, 4.0) * 0.06 + pow(s, 24.0) * 0.22);
+          col += uSunColor * pow(s, 8.0) * 0.12 * smoothstep(0.0, 0.1, h) * (1.0 - h);
+          // fair-weather clouds on a plane above: lit from the sun's side, greyer below, gone into the haze far off
+          vec2 cp = d.xz / max(d.y, 0.035) * 0.55;
+          float c = skyClouds(cp + vec2(3.1, 7.7));
+          float cover = smoothstep(0.5, 0.78, c) * smoothstep(0.03, 0.2, d.y);
+          vec3 cloud = mix(uZenith, uHorizon, 0.8) * (1.05 + 0.35 * smoothstep(0.5, 0.9, c));
+          cloud += uSunColor * (0.08 + 0.3 * pow(s, 3.0)) * dot(uHorizon, vec3(0.3333));
+          col = mix(col, cloud, cover * 0.85);
+          col += uSunColor * pow(s, 900.0) * 6.0 * (1.0 - cover);
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        })GLSL",
+        {{"uSunDir", uSunDir}, {"uZenith", uZenith}, {"uHorizon", uHorizon}, {"uSunColor", uSunColor}}, params);
+    lookMat_->name = "sky (look)";
+    lookCheap_ = cheap;
+  }
+  dome->material = lookMat_;
+}
+
+}  // namespace fs
+// --- lane look: end ---

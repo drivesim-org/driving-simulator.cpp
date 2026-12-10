@@ -40,6 +40,7 @@
 #include "ui/editor/assets.h"
 #include "ui/editor/surface.h"
 #include "ui/editor/texts.h"
+#include "world/tilefmt.h"
 
 using namespace fs;
 using namespace fs::ed;
@@ -143,13 +144,13 @@ std::shared_ptr<TileLook> tileLook(const LookSpec& spec) {
     into.colour = AssetModels::get().texture(u.asset);
     into.metres = u.metres;
     into.pattern = u.pattern;
+    if (!u.normal.empty()) into.normal = AssetModels::get().map(u.normal);  // (look-1: walls and roofs too)
   };
   for (const LookSpec::Use& u : spec.ground) {
     TileLook::Ground g;
     slot(u, g);
     g.mats = u.mats;
     g.detail = u.detail;
-    if (!u.normal.empty()) g.normal = AssetModels::get().map(u.normal);
     look->ground.push_back(std::move(g));
   }
   const auto named = [&](const std::map<std::string, LookSpec::Use>& from, const char* name, TileLook::Slot& into) {
@@ -192,7 +193,7 @@ void look() {
     CHECK(lookParse(lookBuiltin(), builtin, &why) && std::string(text.begin(), text.end()) == lookBuiltin(), "and the game has the same built in");
   }
   const LookData& table = lookTable();
-  CHECK(table.textures.size() == 13 && table.ground.size() == 14 && table.terrain.size() == 2 && table.buildings.size() == 6 && table.groundNormals.size() == 3, "13 textures for 14 materials of the ground, the terrain's grass and soil, six kinds of wall and roof (%zu, %zu)", table.textures.size(), table.ground.size());
+  CHECK(table.textures.size() == 13 && table.ground.size() == 14 && table.terrain.size() == 2 && table.buildings.size() == 6 && table.groundNormals.size() == 4 && table.buildingNormals.size() == 5, "13 textures for 14 materials of the ground, the terrain's grass and soil, six kinds of wall and roof (%zu, %zu)", table.textures.size(), table.ground.size());
   bool sound = true;
   for (const LookTexture& t : table.textures) sound = sound && t.metres > 0.2 && t.bytes.count("1k") && t.bytes.count("2k") && t.normal.count("1k") && t.normal.count("2k") && !t.authors.empty() && t.why.size() > 10 && !table.uses(t.slug).empty() && parseLink("https://polyhaven.com/a/" + t.slug).ok();
   CHECK(sound, "every texture has a size, the bytes of its colour and normal maps, its authors, why it was chosen and a use");
@@ -206,7 +207,7 @@ void look() {
   CHECK(!lookOn() && lookSpec(true).empty() && lookHave() == 0, "off, and nothing here");
   CHECK(lookRes(true) == "1k" && lookRes(false) == "2k", "1k on a phone, 2k on a desktop");
   const double c1 = lookMissingBytes("1k", false), c2 = lookMissingBytes("2k", false), n2 = lookMissingBytes("2k", true);
-  CHECK(c1 > 9e6 && c1 < 11e6 && c2 > 36e6 && c2 < 44e6 && n2 > c2 + 5e6 && n2 < 50e6, "what is to download is known before: %.1f MB at 1k, %.1f MB at 2k, %.1f MB with the three normal maps (no ARM maps, each file at the resolution the limits take)", c1 / (1 << 20), c2 / (1 << 20), n2 / (1 << 20));
+  CHECK(c1 > 9e6 && c1 < 11e6 && c2 > 36e6 && c2 < 44e6 && n2 > c2 + 15e6 && n2 < 75e6, "what is to download is known before: %.1f MB at 1k, %.1f MB at 2k, %.1f MB with the normal maps (look-1: of the ground's four and the walls' and roofs') (no ARM maps, each file at the resolution the limits take)", c1 / (1 << 20), c2 / (1 << 20), n2 / (1 << 20));
   // (2.6 fix: the look fetched three textures at 2k that the limit on a picture's bytes refused, and again at 1k – the limit is asked first)
   {
     const auto sizes = [](const LookTexture* t) { return [t](const std::string& r) { return t && t->bytes.count(r) ? t->bytes.at(r) : 0.0; }; };
@@ -263,6 +264,38 @@ void look() {
   p.tiles->setLook(look);
   CHECK(p.tiles->looked() == 2 + p.tiles->tiles.size() && groundMat->patch != groundStock && terrainMat->patch != terrainStock && bldgMat->patch != bldgStock, "the ground's, the terrain's and the buildings' material wear it (%zu)", p.tiles->looked());
   CHECK(trianglesOf(overlayOf(p.west(), "ground")) == all && p.tiles->surfaced(WEST) == 0, "no mesh is made anew for it: the same triangles, the same shader with another colour");
+  // --- 2.6.x look-1: the map of what shades the ground round the camera – the houses' footprints, blurred ---
+  {
+    double hx = 0, hz = 0;
+    bool house = false;
+    for (const ObjectPtr& c : p.west().group->children)
+      if (c->name == "bldg")
+        if (const auto m = std::dynamic_pointer_cast<Mesh>(c); m && m->geometry && m->geometry->position() && m->geometry->position()->count() > 0 && !house) {
+          hx = p.west().header.cx + m->geometry->position()->at(0) * POS_XZ_SCALE;
+          hz = p.west().header.cz + m->geometry->position()->at(2) * POS_XZ_SCALE;
+          house = true;
+        }
+    p.tiles->lookFollow(hx, hz);
+    const UniformPtr at = groundMat->patch->uniforms.count("fsPhAoAt") ? groundMat->patch->uniforms.at("fsPhAoAt") : nullptr;
+    const UniformPtr map = groundMat->patch->uniforms.count("fsPhAoMap") ? groundMat->patch->uniforms.at("fsPhAoMap") : nullptr;
+    const TexturePtr ao = map ? std::get<TexturePtr>(map->value) : nullptr;
+    size_t shaded = 0, half = 0, open = 0;
+    if (ao && ao->data)
+      for (const uint8_t v : *ao->data) {
+        shaded += v > 200 ? 1 : 0;
+        half += v > 60 && v < 190 ? 1 : 0;
+        open += v == 0 ? 1 : 0;
+      }
+    const Vector4 where = at ? std::get<Vector4>(at->value) : Vector4(0, 0, 0, 0);
+    std::printf("look-1: the shade map round %.0f %.0f: %d x %d, %zu cells under houses, %zu at their walls, %zu open\n", hx, hz, ao ? ao->width : 0, ao ? ao->height : 0, shaded, half, open);
+    CHECK(house && ao && ao->width == 512 && where.w == 1 && std::abs(where.x + 128 - hx) < 3 && std::abs(where.y + 128 - hz) < 3 && shaded > 50 && half > 50 && open > 1000,
+          "look-1: round the camera a map of the houses' footprints, blurred: under them shaded, at their walls half, open ground not");
+    const uint32_t version = ao ? ao->version : 0;
+    p.tiles->lookFollow(hx + 10, hz);
+    CHECK(ao && ao->version == version, "look-1: made anew only when the camera has gone far (10 m: not)");
+    p.tiles->lookFollow(hx + 100, hz);
+    CHECK(ao && ao->version != version && std::abs(std::get<Vector4>(at->value).x + 128 - hx - 100) < 3, "look-1: 100 m on: made anew round the camera");
+  }
   {
     // the ground's shader as the engine builds it
     ShaderParams sp;
@@ -272,7 +305,23 @@ void look() {
     std::string vs, fs;
     buildShader(sp, vs, fs);
     CHECK(vs.find("vFsPhLocal = ( modelMatrix * vec4( position, 0.0 ) ).xz;") != std::string::npos, "the tile's own corners are the picture's place");
-    CHECK(fs.find("diffuseColor.rgb = fsPhGround( fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition)), vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );") != std::string::npos, "the ground's colour is the texture's, the stock one where there is none");
+    // (look-1: WebGL 2 promises 16 texture units a shader – the browser's build crashed with 17)
+    const auto samplers = [](const std::string& text) {
+      size_t n = 0;
+      for (size_t at = text.find("uniform sampler2D fsPh"); at != std::string::npos; at = text.find("uniform sampler2D fsPh", at + 1)) n++;
+      return n;
+    };
+    std::printf("look-1: samplers in the ground's shader: %zu\n", samplers(fs));
+    CHECK(samplers(fs) <= 14, "look-1: the ground's shader takes at most 14 textures of the look – 16 with the stock picture and the shadow map (%zu)", samplers(fs));
+    CHECK(fs.find("diffuseColor.rgb = fsPhGround( fsPhStock, vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );") != std::string::npos && fs.find("vec3 fsPhStock = fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition));") != std::string::npos, "the ground's colour is the texture's, the stock one where there is none");
+    // --- 2.6.x look-1: the look's light – not Lambert's alone ---
+    CHECK(fs.find("void RE_Direct_FsPh(") != std::string::npos && fs.find("#define RE_Direct RE_Direct_FsPh") != std::string::npos && fs.find("directSpecular += irradiance * min( f * a2 / ( PI * dd * dd ) * vis, 40.0 )") != std::string::npos,
+          "look-1: the sun and the lamps shine on the ground (GGX), not only spread (Lambert)");
+    CHECK(fs.find("reflectedLight.indirectSpecular += fsPhIndirectSpecular( geometryNormal, geometryViewDir );") != std::string::npos && fs.find("reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;") != std::string::npos && fs.find("vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;") == std::string::npos,
+          "look-1: the sky reflected, and both shines in what leaves the surface");
+    CHECK(fs.find("fsPhGroundLight( vFsMat, vFsWorld, 0.0, 0.0 );") != std::string::npos && fs.find("if ( m < 0.5 || fsPhIs( m, 10.0 ) || fsPhIs( m, 13.0 ) ) r = 0.74;") != std::string::npos && fs.find("fsPhAo = fsPhAoGround( wp );") != std::string::npos,
+          "look-1: a roughness per material (dry: the stock shader here has no wetness), shaded near houses");
+    CHECK(fs.find("float fsPhS = max( dot( normalize( vFsWorld - cameraPosition ), fsPhSunDir ), 0.0 );") != std::string::npos && groundMat->patch->uniforms.count("fsPhSunDir") && groundMat->patch->uniforms.count("fsPhAoMap"), "look-1: a fog that is lighter towards the sun, as the sky is");
     CHECK(fs.find("if ( abs( m - 0.0 ) < 0.5 ) return fsPhTex( fsPhC0") != std::string::npos && fs.find("if ( abs( m - 1.0 ) < 0.5 ) return fsPhTex(") != std::string::npos, "asphalt and concrete their textures' colours, as shifted copies");
     CHECK(fs.find("if ( abs( m - 8.0 ) < 0.5 ) return stock * fsPhDetail(") != std::string::npos && fs.find("abs( m - 6.0 ) < 0.5 || abs( m - 9.0 ) < 0.5 ) return stock * fsPhDetail(") != std::string::npos, "kerbs, verges and grass keep their colour and take the texture's detail");
     CHECK(fs.find("fsPhFlat( fsPhC") != std::string::npos && fs.find("vec4 fsPhPair( sampler2D t") != std::string::npos && fs.find("textureGrad( t, uv + sin(") != std::string::npos && fs.find("smoothstep( 10.0, 60.0, dist )") != std::string::npos, "the setts' and pavers' pattern as it is; the rest without visible repeats (shifted copies, a larger copy farther off)");
@@ -289,6 +338,11 @@ void look() {
     sp.patch = bldgMat->patch.get();
     sp.map = false;
     buildShader(sp, vs, fs);
+    CHECK(fs.find("normal = normalize( mix( fsPhWallNormal( normal, - vViewPosition, vFsStyle.x, vFsUvd, distance( vFsWorld, cameraPosition ) ), normal, fsGlass ) );") != std::string::npos && fs.find("uniform sampler2D fsPhConcreteN;") != std::string::npos && fs.find("uniform sampler2D fsPhPlaster;") == std::string::npos && fs.find("uniform sampler2D fsPhRoofFlatN;") == std::string::npos && bldgMat->patch->uniforms.count("fsPhBrickN"),
+          "look-1: walls and roofs with their normal maps (but the flat roofs, the table draws none there); plaster and concrete walls share one sampler (one texture)");
+    CHECK(fs.find("fsPhWallLight( vFsStyle.x, vFsUvd, fsGlass, diffuseColor.rgb );") != std::string::npos && fs.find("r = mix( r, 0.05, glass )") == std::string::npos && fs.find("fsPhRough = clamp( mix( r, 0.05, glass )") != std::string::npos && fs.find("ao = mix( 0.45, 1.0, smoothstep( 0.0, 1.8, above ) );") != std::string::npos,
+          "look-1: glass smooth, the wall's foot and its eaves shaded");
+    CHECK(samplers(fs) <= 14, "look-1: the buildings' shader takes at most 14 textures of the look (%zu)", samplers(fs));
     CHECK(fs.find("vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );") != std::string::npos && fs.find("fsPhDetail( fsPhBrick") != std::string::npos && fs.find("fsPhDetail( fsPhRoofTiles") != std::string::npos && fs.find("style > 9.5") != std::string::npos, "walls and roofs take their kind's detail: brick, plaster, concrete; tiles, flat, metal");
   }
   // the season gives the ground another shader: the look is put on that one

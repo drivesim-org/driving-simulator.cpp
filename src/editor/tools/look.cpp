@@ -78,7 +78,8 @@ const char* lookBuiltin() {
     "verge": "sparse_grass",
     "grass": "sparse_grass"
   },
-  "groundNormals": ["asphalt", "sidewalk", "paving"],
+  "groundNormals": ["asphalt", "sidewalk", "paving", "sett"],
+  "buildingNormals": ["plaster", "concrete", "brick", "roofTiles", "roofMetal"],
   "detail": ["kerb", "cycle", "gravel", "dirt", "path", "verge", "grass"],
   "terrain": {
     "grass": "sparse_grass",
@@ -115,6 +116,12 @@ bool LookData::wantsNormal(const std::string& slug) const {
     const auto it = ground.find(use);
     if (it != ground.end() && it->second == slug) return true;
   }
+  // --- 2.6.x lane look (look-1) ---
+  for (const std::string& use : buildingNormals) {
+    const auto it = buildings.find(use);
+    if (it != buildings.end() && it->second == slug) return true;
+  }
+  // --- lane look: end ---
   return false;
 }
 
@@ -162,7 +169,11 @@ bool lookParse(const std::string& json, LookData& out, std::string* why) {
   for (const auto& n : lookGroundNames()) groundNames.push_back(n.first);
   if (!take("ground", groundNames, d.ground) || !take("terrain", {"grass", "soil"}, d.terrain) || !take("buildings", {"brick", "plaster", "concrete", "roofTiles", "roofFlat", "roofMetal"}, d.buildings)) return false;
   for (const Json& n : j.at("groundNormals").array)
-    if (n.isString() && d.ground.count(n.str) && d.groundNormals.size() < 3) d.groundNormals.push_back(n.str);
+    if (n.isString() && d.ground.count(n.str) && d.groundNormals.size() < 6) d.groundNormals.push_back(n.str);
+  // --- 2.6.x lane look (look-1) ---
+  for (const Json& n : j.at("buildingNormals").array)
+    if (n.isString() && d.buildings.count(n.str) && std::find(d.buildingNormals.begin(), d.buildingNormals.end(), n.str) == d.buildingNormals.end()) d.buildingNormals.push_back(n.str);
+  // --- lane look: end ---
   for (const Json& n : j.at("detail").array)
     if (n.isString() && d.ground.count(n.str) && std::find(d.detail.begin(), d.detail.end(), n.str) == d.detail.end()) d.detail.push_back(n.str);
   if (d.ground.empty() && d.terrain.empty() && d.buildings.empty()) return fail("nothing is drawn with anything");
@@ -224,7 +235,8 @@ void setLookRes(const std::string& res) {
 std::string lookAsset(const std::string& slug) {
   const std::string from = "polyhaven:" + slug;
   for (const patch::AssetMeta& m : patch::Assets::get().mine())
-    if (m.kind == "texture" && m.from == from && patch::Assets::get().bytes(m.id)) return m.id;
+    // (look-1: not one of its maps – a normal map fetched later is newer than its picture, and has the same source)
+    if (m.kind == "texture" && m.from == from && m.role.empty() && patch::Assets::get().bytes(m.id)) return m.id;
   return "";
 }
 
@@ -243,12 +255,25 @@ std::string fitted(const std::map<std::string, double>& by, const std::string& r
 
 }  // namespace
 
+// --- 2.6.x lane look (look-1) ---
+bool lookNeedsNormal(const LookData& d, const std::string& slug) {
+  if (!d.wantsNormal(slug)) return false;
+  const std::string id = lookAsset(slug);
+  if (id.empty()) return false;
+  const patch::AssetMeta* m = patch::Assets::get().meta(id);
+  // (one never fetched – not one whose bytes are still being read from the device after a start)
+  return m && m->nor.empty();
+}
+// --- lane look: end ---
+
 double lookMissingBytes(const std::string& res, bool maps, bool phone) {
   double bytes = 0;
   const LookData& d = lookTable();
   for (const LookTexture& t : d.textures)
     if (lookAsset(t.slug).empty())
       bytes += bytesAt(t.bytes, fitted(t.bytes, res, 900000, phone), 900000) + (maps && d.wantsNormal(t.slug) ? bytesAt(t.normal, fitted(t.normal, res, 1000000, phone), 1000000) : 0);
+    else if (maps && lookNeedsNormal(d, t.slug))  // (look-1: a picture here whose normal map the look draws now)
+      bytes += bytesAt(t.normal, fitted(t.normal, res, 1000000, phone), 1000000);
   return bytes;
 }
 
@@ -290,6 +315,28 @@ Task<size_t> lookFetch(bool phone, bool maps, std::function<void(size_t, size_t,
     failed += kept ? 0 : 1;
     if (progress) progress(i + 1, missing.size(), e.name);
   }
+  // --- 2.6.x lane look (look-1): the normal maps the look draws now of pictures that are here already (only those) ---
+  if (maps)
+    for (const LookTexture& e : table.textures) {
+      if (!lookNeedsNormal(table, e.slug)) continue;
+      PolyOptions how;
+      how.phone = phone;
+      how.res = fitted(e.normal, res, 1000000, phone);
+      how.maps = true;
+      how.arm = false;
+      how.colour = false;
+      PolySet set = co_await polyImportSet(e.slug, "textures", how);
+      bool kept = false;
+      for (Imported& m : set.maps) {
+        if (m.meta.role != "nor" || !m.ok() || m.bytes.empty()) continue;
+        const std::optional<patch::AssetMeta> map = patch::Assets::get().keep(m.meta, m.bytes, phone);
+        const std::string id = lookAsset(e.slug);
+        if (map && !id.empty()) kept = patch::Assets::get().change(id, [&](patch::AssetMeta& meta) { meta.nor = map->id; });
+      }
+      failed += kept ? 0 : 1;
+      if (progress) progress(missing.size(), missing.size(), e.name);
+    }
+  // --- lane look: end ---
   state().version++;
   co_return failed;
 }
@@ -334,9 +381,10 @@ LookSpec lookSpec(bool normals) {
     spec.terrain[name] = std::move(u);
   }
   for (const auto& [name, slug] : d.buildings) {
-    LookSpec::Use u = use(slug, false);
+    // (look-1: with its normal map where the table says so and the detailed materials are on)
+    LookSpec::Use u = use(slug, normals && std::find(d.buildingNormals.begin(), d.buildingNormals.end(), name) != d.buildingNormals.end());
     if (u.asset.empty()) continue;
-    spec.key += "b" + name + u.asset + ";";
+    spec.key += "b" + name + u.asset + (u.normal.empty() ? "" : "n") + ";";
     spec.buildings[name] = std::move(u);
   }
   return spec;

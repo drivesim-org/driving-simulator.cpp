@@ -2836,6 +2836,12 @@
 "news.2_6_3.houses":"Papan harga SPBU bisa dipindah dan diputar; jendela dan pintu yang tak lagi muat di rumah yang diubah ukurannya digeser ke dinding atau dihapus dengan satu ketukan.",
 "news.2_6_4.intro":"Perbaikan untuk model dari Poly Haven (isu #10). Diperbaiki:",
 "news.2_6_4.windows":"Model logam dari Poly Haven, seperti rolling door pada jendela dan pintu, digambar hitam saat material detail aktif. Kini logam memantulkan cahaya langit, dan tampilannya seperti di polyhaven.com.",
+"news.2_6_6.intro":"Sakelar “Gambar dunia dengan tekstur Poly Haven” di pengaturan grafis kini juga menerangi dunia seperti game modern. Yang baru:",
+"news.2_6_6.shine":"Permukaan berkilau seperti aslinya: aspal, batu paving, dan ubin masing-masing punya kekasaran sendiri, jendela memantulkan langit, dan atap logam berkilat; jalan basah memantulkan langit, matahari, dan lampu jalan.",
+"news.2_6_6.shade":"Bayangan di sudut-sudut: tanah di samping rumah, kaki setiap dinding, dan dinding di bawah lisplang lebih gelap – rumah berdiri di atas tanah, bukan melayang di atasnya.",
+"news.2_6_6.relief":"Dinding dan atap kini bertekstur timbul: plester, bata, genteng, atap logam, dan batu paving menangkap cahaya dengan normal map dari Poly Haven (di komputer; jika teksturnya sudah ada di perangkat, normal map-nya diunduh sekali).",
+"news.2_6_6.sky":"Langit baru dengan awan cuaca cerah dan kabut tipis yang lebih terang ke arah matahari; di kejauhan, daratan memudar ke warna langit di belakangnya.",
+"news.2_6_6.phone":"Di ponsel dipakai versi pencahayaan yang lebih ringan agar gambar tetap mulus.",
 "news.next_tram.intro":"Perbaikan untuk trem dan pejalan kaki. Diperbaiki:",
 "news.next_tram.fix":"Trem tidak lagi berhenti bermenit-menit di depan seseorang yang menunggu di tepi trotoar untuk menyeberang di tempat relnya melintasi sudut, sementara masing-masing menunggu yang lain: kini orang itu menjauh dari rel, trem lewat, lalu ia menyeberang."
 }
