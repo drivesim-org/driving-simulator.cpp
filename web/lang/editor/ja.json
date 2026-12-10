@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Poly Havenのカテゴリーを表示",
   "ed.e26.fill.fetching": "{name}：{n}件中{i}件目を取得中 …",
   "ed.e26.fill.none": "{name}：モデルを1つも取得できませんでした",
-  "ed.e26.fill.taken": "セットは「{name}」になりました――モデル：{n}"
+  "ed.e26.fill.taken": "セットは「{name}」になりました――モデル：{n}",
+  "ed.mp.deckBy": "上下に {m} m",
+  "ed.mp.deckDrag": "または、画面の中で橋の床版をつかんで上下にドラッグします。",
+  "ed.mp.roadDrag": "または、画面の中で道路をつかんで上下にドラッグします。"
 }

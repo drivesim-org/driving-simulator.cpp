@@ -416,5 +416,9 @@
   "news.2_6_8.credits": "Modely se stáhnou jednou spolu s texturami (asi 14 MB ve 2k) a jejich autoři jsou uvedeni v části „O hře“.",
   "news.2_6_9.intro": "Dvě opravy pro tramvaje zdržované chodci a auty kolem nich. Opraveno:",
   "news.2_6_9.fix": "Tramvaj už nestojí celé minuty před někým, kdo čeká na obrubníku, aby přešel tam, kde koleje vedou přes roh, zatímco každý čeká na druhého: ten člověk teď ustoupí z kolejí, tramvaj projede a pak přejde.",
-  "news.2_6_9.cars": "Auta už nevjíždějí na tramvajové koleje těsně před křižovatkou, když za nimi pro ně není místo: kdo by musel čekat za jiným autem se zádí na kolejích, teď čeká před kolejemi a tramvaj nestojí celou minutu."
+  "news.2_6_9.cars": "Auta už nevjíždějí na tramvajové koleje těsně před křižovatkou, když za nimi pro ně není místo: kdo by musel čekat za jiným autem se zádí na kolejích, teď čeká před kolejemi a tramvaj nestojí celou minutu.",
+  "news.next_maps.intro": "Tato verze přináší víc pro mapy a editor. Nové:",
+  "news.next_maps.lines": "Při dělení mapy na kusy nebo spojování map zůstávají jejich autobusové a tramvajové linky: linka přes švem se na každé straně zkrátí na tamní zastávky i s jízdním řádem a při spojení map se její dvě poloviny znovu stanou jednou linkou.",
+  "news.next_maps.tiles": "Mapy vyříznuté z regionu si berou i jeho terén: nástroj pro mapy zkopíruje dlaždice regionu ze sdílených částí map a část zapečeného regionu se zapíše do rejstříku map.",
+  "news.next_maps.deck": "Vozovku mostu nebo silnici tunelu teď lze táhnout nahoru či dolů přímo ve 3D pohledu editoru."
 }

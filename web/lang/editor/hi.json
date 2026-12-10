@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Poly Haven की श्रेणियाँ दिखाएँ",
   "ed.e26.fill.fetching": "{name}: {n} में से {i} लाया जा रहा है …",
   "ed.e26.fill.none": "{name}: कोई मॉडल नहीं लाया जा सका",
-  "ed.e26.fill.taken": "सेट अब «{name}» है – मॉडल: {n}"
+  "ed.e26.fill.taken": "सेट अब «{name}» है – मॉडल: {n}",
+  "ed.mp.deckBy": "{m} मीटर ऊपर या नीचे",
+  "ed.mp.deckDrag": "या तस्वीर में पुल की सतह पकड़कर उसे ऊपर या नीचे खींचें।",
+  "ed.mp.roadDrag": "या तस्वीर में सड़क पकड़कर उसे ऊपर या नीचे खींचें।"
 }

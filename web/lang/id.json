@@ -2863,5 +2863,9 @@
 "news.2_6_8.credits":"Model diunduh sekali bersama teksturnya (sekitar 14 MB pada 2k) dan pembuatnya disebut di “Tentang”.",
 "news.2_6_9.intro":"Dua perbaikan untuk trem yang tertahan oleh pejalan kaki dan mobil di sekitarnya. Diperbaiki:",
 "news.2_6_9.fix":"Trem tidak lagi berhenti bermenit-menit di depan seseorang yang menunggu di tepi trotoar untuk menyeberang di tempat relnya melintasi sudut, sementara masing-masing menunggu yang lain: kini orang itu menjauh dari rel, trem lewat, lalu ia menyeberang.",
-"news.2_6_9.cars":"Mobil tidak lagi masuk ke rel trem tepat sebelum persimpangan jika di baliknya tidak ada ruang untuknya: mobil yang harus menunggu di belakang mobil lain dengan bagian belakang di atas rel kini menunggu sebelum rel, dan trem tidak tertahan semenit."
+"news.2_6_9.cars":"Mobil tidak lagi masuk ke rel trem tepat sebelum persimpangan jika di baliknya tidak ada ruang untuknya: mobil yang harus menunggu di belakang mobil lain dengan bagian belakang di atas rel kini menunggu sebelum rel, dan trem tidak tertahan semenit.",
+"news.next_maps.intro":"Rilis ini membawa lebih banyak untuk peta dan editor. Baru:",
+"news.next_maps.lines":"Memotong peta menjadi beberapa bagian atau menggabungkan peta kini tetap menjaga jalur bus dan trem: jalur yang melintasi sambungan dipendekkan sampai halte-haltenya di tiap sisi, beserta jadwalnya, dan kedua bagiannya menjadi satu jalur lagi saat peta digabungkan.",
+"news.next_maps.tiles":"Peta yang dipotong dari sebuah wilayah ikut membawa tanahnya: alat peta menyalin petak-petak wilayah dari bagian peta bersama, dan bagian wilayah yang sudah dipanggang dicatat dalam indeks peta.",
+"news.next_maps.deck":"Lantai jembatan atau jalan terowongan kini bisa ditarik ke atas atau ke bawah langsung di tampilan 3D editor."
 }

@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "A Poly Haven kategóriái",
   "ed.e26.fill.fetching": "{name}: letöltés {i}/{n} …",
   "ed.e26.fill.none": "{name}: egyetlen modellt sem sikerült letölteni",
-  "ed.e26.fill.taken": "A készlet most: „{name}” – modellek: {n}"
+  "ed.e26.fill.taken": "A készlet most: „{name}” – modellek: {n}",
+  "ed.mp.deckBy": "Fel vagy le {m} m-rel",
+  "ed.mp.deckDrag": "Vagy fogja meg a hídpályát a képen, és húzza fel vagy le.",
+  "ed.mp.roadDrag": "Vagy fogja meg az utat a képen, és húzza fel vagy le."
 }

@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Pokaż kategorie Poly Haven",
   "ed.e26.fill.fetching": "{name}: pobieranie {i} z {n} …",
   "ed.e26.fill.none": "{name}: nie udało się pobrać żadnego modelu",
-  "ed.e26.fill.taken": "Zestaw to teraz „{name}” – modele: {n}"
+  "ed.e26.fill.taken": "Zestaw to teraz „{name}” – modele: {n}",
+  "ed.mp.deckBy": "W górę lub w dół o {m} m",
+  "ed.mp.deckDrag": "Albo chwyć pomost na obrazie i przeciągnij go w górę lub w dół.",
+  "ed.mp.roadDrag": "Albo chwyć drogę na obrazie i przeciągnij ją w górę lub w dół."
 }

@@ -1997,3 +1997,6 @@
 {"ed.e26.fill.fetching", "{name}: fetching {i} of {n} …"},
 {"ed.e26.fill.none", "{name}: no model could be fetched"},
 {"ed.e26.fill.taken", "The set is now “{name}” – models: {n}"},
+{"ed.mp.deckBy", "Up or down by {m} m"},
+{"ed.mp.deckDrag", "Or take the deck in the picture and pull it up or down."},
+{"ed.mp.roadDrag", "Or take the road in the picture and pull it up or down."},

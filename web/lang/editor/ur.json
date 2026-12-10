@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Poly Haven کی اقسام دکھائیں",
   "ed.e26.fill.fetching": "{name}: {n} میں سے {i} لایا جا رہا ہے …",
   "ed.e26.fill.none": "{name}: کوئی ماڈل نہیں لایا جا سکا",
-  "ed.e26.fill.taken": "سیٹ اب «{name}» ہے – ماڈل: {n}"
+  "ed.e26.fill.taken": "سیٹ اب «{name}» ہے – ماڈل: {n}",
+  "ed.mp.deckBy": "⁦{m}⁩ میٹر اوپر یا نیچے",
+  "ed.mp.deckDrag": "یا تصویر میں پل کا فرش پکڑ کر اوپر یا نیچے کھینچیں۔",
+  "ed.mp.roadDrag": "یا تصویر میں سڑک پکڑ کر اوپر یا نیچے کھینچیں۔"
 }

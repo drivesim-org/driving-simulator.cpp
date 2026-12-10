@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Poly Haven kategorilerini göster",
   "ed.e26.fill.fetching": "{name}: {n} öğeden {i}. indiriliyor …",
   "ed.e26.fill.none": "{name}: hiçbir model indirilemedi",
-  "ed.e26.fill.taken": "Küme artık “{name}” – model: {n}"
+  "ed.e26.fill.taken": "Küme artık “{name}” – model: {n}",
+  "ed.mp.deckBy": "{m} m yukarı ya da aşağı",
+  "ed.mp.deckDrag": "Ya da köprü tabliyesini resimde tutup yukarı veya aşağı sürükleyin.",
+  "ed.mp.roadDrag": "Ya da yolu resimde tutup yukarı veya aşağı sürükleyin."
 }

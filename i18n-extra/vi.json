@@ -416,5 +416,9 @@
   "news.2_6_8.credits": "Các mô hình được tải một lần cùng vân bề mặt (khoảng 14 MB ở 2k) và tác giả được ghi trong “Giới thiệu”.",
   "news.2_6_9.intro": "Hai bản sửa lỗi cho tàu điện bị người đi bộ và ô tô xung quanh cản lại. Đã sửa:",
   "news.2_6_9.fix": "Tàu điện không còn đứng hàng phút trước một người đang chờ ở mép vỉa hè để băng qua đường ở chỗ đường ray chạy qua góc phố, trong khi bên nào cũng chờ bên kia: giờ người đó bước ra khỏi đường ray, tàu điện chạy qua, rồi họ mới băng qua.",
-  "news.2_6_9.cars": "Ô tô không còn chạy lên đường ray tàu điện ngay trước giao lộ khi phía sau đó không còn chỗ cho chúng: xe nào lẽ ra phải chờ sau một xe khác với đuôi nằm trên ray giờ sẽ chờ trước đường ray, và tàu điện không bị giữ lại cả phút."
+  "news.2_6_9.cars": "Ô tô không còn chạy lên đường ray tàu điện ngay trước giao lộ khi phía sau đó không còn chỗ cho chúng: xe nào lẽ ra phải chờ sau một xe khác với đuôi nằm trên ray giờ sẽ chờ trước đường ray, và tàu điện không bị giữ lại cả phút.",
+  "news.next_maps.intro": "Phiên bản này mang đến nhiều hơn cho bản đồ và trình chỉnh sửa. Mới:",
+  "news.next_maps.lines": "Cắt bản đồ thành nhiều mảnh hay ghép các bản đồ lại vẫn giữ các tuyến xe buýt và xe điện: tuyến đi qua đường nối được rút ngắn đến các điểm dừng ở mỗi bên, kèm cả lịch chạy, và hai nửa của nó lại thành một tuyến khi ghép bản đồ.",
+  "news.next_maps.tiles": "Bản đồ cắt ra từ một vùng mang theo cả địa hình của vùng: công cụ bản đồ sao chép các ô của vùng từ những phần bản đồ dùng chung, và phần của một vùng đã nướng được ghi vào mục lục bản đồ.",
+  "news.next_maps.deck": "Giờ đây có thể kéo mặt cầu hoặc đường trong hầm lên hay xuống ngay trong khung nhìn 3D của trình chỉnh sửa."
 }

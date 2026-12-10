@@ -17,6 +17,15 @@ uint32_t MeshAcc::vert(double x, double y, double z, const std::vector<double>& 
   return i;
 }
 
+// --- 2.6.x maps lane: G6 ---
+namespace {
+thread_local uint64_t owner_ = 0;
+}
+uint64_t currentOwner() { return owner_; }
+OwnerScope::OwnerScope(uint64_t owner) : was_(owner_) { owner_ = owner; }
+OwnerScope::~OwnerScope() { owner_ = was_; }
+// --- maps lane: end ---
+
 void MeshAcc::tri(uint32_t a, uint32_t b, uint32_t c, double nx, double ny, double nz) {
   const std::vector<double>& p = pos;
   const double ax = p[a * 3];
@@ -41,6 +50,7 @@ void MeshAcc::tri(uint32_t a, uint32_t b, uint32_t c, double nx, double ny, doub
     idx.push_back(c);
     idx.push_back(b);
   }
+  own.push_back(currentOwner());  // (2.6.x maps lane, G6)
 }
 
 TileSet::TileSet(double minX_, double minZ_, double maxX, double maxZ, double size_)

@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Afficher les catégories de Poly Haven",
   "ed.e26.fill.fetching": "{name} : téléchargement {i} sur {n} …",
   "ed.e26.fill.none": "{name} : aucun modèle n’a pu être téléchargé",
-  "ed.e26.fill.taken": "L’ensemble est maintenant « {name} » – modèles : {n}"
+  "ed.e26.fill.taken": "L’ensemble est maintenant « {name} » – modèles : {n}",
+  "ed.mp.deckBy": "Plus haut ou plus bas de {m} m",
+  "ed.mp.deckDrag": "Ou saisissez le tablier dans l’image et tirez-le vers le haut ou vers le bas.",
+  "ed.mp.roadDrag": "Ou saisissez la route dans l’image et tirez-la vers le haut ou vers le bas."
 }

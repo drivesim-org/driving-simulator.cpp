@@ -212,16 +212,20 @@ void RoadMesher::build() {
   // (in the order of the roads' and junctions' numbers, as the original goes through its arrays)
   const int64_t ne = static_cast<int64_t>(world.edges.size());
   const int64_t nn = static_cast<int64_t>(world.nodes.size());
+  // (2.6.x maps lane, G6: each road's and junction's triangles carry it as their owner – world/tileown.h)
   for (int64_t i = 0; i < ne; i++) {
     const Edge* e = world.edges[i];
+    const OwnerScope owner(e ? 1 + 2 * static_cast<uint64_t>(e->id) : 0);
     if (e && (!opt.only || opt.only->edge(*e))) edge(*e);
   }
   for (int64_t i = 0; i < nn; i++) {
     const Node* n = world.nodes[i];
+    const OwnerScope owner(n ? 2 + 2 * static_cast<uint64_t>(n->id) : 0);
     if (n && (!opt.only || opt.only->node(*n))) junction(*n);
   }
   for (int64_t i = 0; i < ne; i++) {
     const Edge* e = world.edges[i];
+    const OwnerScope owner(e ? 1 + 2 * static_cast<uint64_t>(e->id) : 0);
     if (e && (!opt.only || opt.only->edge(*e))) markings(*e);
   }
   crossings();
@@ -1017,6 +1021,7 @@ void RoadMesher::crossings() {
   for (const CrossingJson* c : world.crossings) {
     const Edge* e = world.edges[c->e];
     if (!e || (opt.only && !opt.only->edge(*e))) continue;
+    const OwnerScope owner(1 + 2 * static_cast<uint64_t>(e->id));  // (2.6.x maps lane, G6)
     if (c->s < e->cutA + 0.3 || c->s > e->len - e->cutB - 0.3) continue;
     const double half = e->width / 2;
     if (c->k == XING_ZEBRA) {

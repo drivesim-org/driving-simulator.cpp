@@ -204,8 +204,33 @@ timetable's buses with the other transit files.  A line that finds no way is bak
 more – and the tool says so.  The roads' numbers in the file are those of the map with the part: a later full build
 of the map renumbers them – the part is then baked again from the refreshed patch, as every part is.
 
+## A region of map-assets – as built (2.6.x, maps)
+
+```bash
+tools/t.sh fs_bake --assets map-assets --map map-assets/regions/he --parts-out web/parts bea.fspatch.json
+```
+
+A region's tiles are not in its folder: they lie in the shared parts of map-assets.  `--assets DIR` (a checkout of
+map-assets: `index.json`, the parts `N.tar`, `regions.json`, `regions/<id>/`) reads them out of the parts
+(`world/sharedparts.h`, the newest part that holds a tile – as 1.7.7 takes it), so a region bakes as any map; the part
+goes into the region's folder (`regions/<id>/parts/N.tar`, listed in its `map.json` – the port opens a region's map.json
+with its parts as any map's: its chunks, its net diff, its tiles).  Then it is **entered in map-assets**:
+
+- `index.json` gets its entry – the next number (one more than the index's `latest`), `file` its path in map-assets,
+  `type`, `codec: gzip`, `region` (the port's; 1.7.7 reads n, file, type, codec, tiles, maps) and `tiles` – **only when
+  the part changes no road**: 1.7.7 takes a region's tiles from the newest part of the index that holds them, but its
+  roads (chunks, net) from the region's own files – the tiles of a part that changed roads would show roads 1.7.7 does
+  not drive, so such a part is entered without its tiles (1.7.7 then shows the region as it was; the tool says so).
+  Never `maps`: 1.7.7 serves a part's `maps` to the site's own map by their path, and a region's `w/…` is not the site's.
+- `regions.json` gives the region the part among its `tiles` (the parts the port reads its tiles from by byte range).
+- `--parts-out WEB/parts` writes that byte-range index (`WEB/parts/regions/<id>/parts/N.json`, as
+  `tools/build-part-index.mjs` writes the base parts' – `world/regiontiles.h` reads it).
+
+The region is the folder `--map` names under `DIR/regions/`, or `--region ID`.  Tested by `mapcut_lines_test` (the
+entry, the byte-range index – each tile's bytes where it says –, regions.json, entered twice still once, an unknown
+region refused); nothing of it touches the map's build.
+
 ## Not yet
 
-Parts for a region's entry in map-assets' `index.json` (the port reads regions' tiles by byte range out
-of the original's base parts – `web/parts/N.json`), the terrain conformed to a road made wider (the bake writes the heights
+~~Parts for a region's entry in map-assets' `index.json`~~ (above, 2.6.x); the terrain conformed to a road made wider (the bake writes the heights
 as the applier leaves them; slice R5 brings raster edits).

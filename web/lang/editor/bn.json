@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Poly Haven-এর বিভাগগুলো দেখান",
   "ed.e26.fill.fetching": "{name}: {n}-এর মধ্যে {i} আনা হচ্ছে …",
   "ed.e26.fill.none": "{name}: কোনো মডেল আনা যায়নি",
-  "ed.e26.fill.taken": "সেট এখন «{name}» – মডেল: {n}"
+  "ed.e26.fill.taken": "সেট এখন «{name}» – মডেল: {n}",
+  "ed.mp.deckBy": "{m} মিটার উপরে বা নিচে",
+  "ed.mp.deckDrag": "অথবা ছবিতে সেতুর পাটাতন ধরে উপরে বা নিচে টানুন।",
+  "ed.mp.roadDrag": "অথবা ছবিতে রাস্তাটি ধরে উপরে বা নিচে টানুন।"
 }

@@ -18,6 +18,25 @@
 
 namespace fs::gen {
 
+// --- 2.6.x maps lane: G6 – who owns a triangle (docs/EDITOR.md 7.3 "G6 – tile format v3", world/tileown.h) ---
+/**
+ * The owner of the triangles made now: 0 nobody (what the generators cannot say), 1 + 2·edge a road, 2 + 2·node a
+ * junction – as world/tileown.h numbers them.  Set for a while by an OwnerScope (RoadMesher::build round each road and
+ * junction); one per thread.
+ */
+uint64_t currentOwner();
+class OwnerScope {
+ public:
+  explicit OwnerScope(uint64_t owner);
+  ~OwnerScope();
+  OwnerScope(const OwnerScope&) = delete;
+  OwnerScope& operator=(const OwnerScope&) = delete;
+
+ private:
+  uint64_t was_;
+};
+// --- maps lane: end ---
+
 /** Growable indexed triangle mesh with `stride` extra bytes/shorts per vertex. */
 class MeshAcc {
  public:
@@ -27,6 +46,8 @@ class MeshAcc {
   /** per-vertex short attributes (uv, wall dimensions …) in metres */
   std::vector<double> a16;
   std::vector<uint32_t> idx;
+  /** (2.6.x maps lane, G6) the owner of each triangle of `idx` (currentOwner() when it was made) – whoever empties idx empties this */
+  std::vector<uint64_t> own;
   const int n8;
   const int n16;
 

@@ -2864,5 +2864,9 @@ R"FSLANG({
 "news.2_6_8.credits":"Die Modelle werden einmal zusammen mit den Texturen der Optik heruntergeladen (etwa 14 MB bei 2k) und unter „Über“ mit ihren Urhebern genannt.",
 "news.2_6_9.intro":"Zwei Korrekturen für Straßenbahnen, die von Fußgängern und Autos aufgehalten wurden. Behoben:",
 "news.2_6_9.fix":"Eine Straßenbahn steht nicht mehr minutenlang vor jemandem, der an der Bordsteinkante wartet, um dort über die Straße zu gehen, wo ihr Gleis über die Ecke führt – und jeder wartet auf den anderen: Die Person geht jetzt vom Gleis weg, die Bahn fährt vorbei, und danach geht sie hinüber.",
-"news.2_6_9.cars":"Autos fahren kurz vor einer Kreuzung nicht mehr auf Straßenbahngleise, wenn dahinter kein Platz für sie ist: Wer hinter einem anderen Auto mit dem Heck auf den Schienen warten müsste, wartet jetzt vor den Gleisen, und die Straßenbahn wird nicht eine Minute aufgehalten."
+"news.2_6_9.cars":"Autos fahren kurz vor einer Kreuzung nicht mehr auf Straßenbahngleise, wenn dahinter kein Platz für sie ist: Wer hinter einem anderen Auto mit dem Heck auf den Schienen warten müsste, wartet jetzt vor den Gleisen, und die Straßenbahn wird nicht eine Minute aufgehalten.",
+"news.next_maps.intro":"Diese Version bringt mehr für Karten und den Editor. Neu:",
+"news.next_maps.lines":"Wird eine Karte zerteilt oder werden Karten zusammengefügt, bleiben ihre Bus- und Straßenbahnlinien erhalten: Eine Linie über die Naht wird auf jeder Seite auf ihre Haltestellen dort gekürzt, samt Fahrplan, und beim Zusammenfügen werden ihre zwei Hälften wieder eine Linie.",
+"news.next_maps.tiles":"Aus einer Region geschnittene Karten nehmen ihr Gelände mit: Das Kartenwerkzeug kopiert die Kacheln der Region aus den gemeinsamen Kartenteilen, und der Teil einer eingebackenen Region wird im Kartenverzeichnis eingetragen.",
+"news.next_maps.deck":"Die Fahrbahn einer Brücke oder die Straße eines Tunnels lässt sich jetzt direkt in der 3D-Ansicht des Editors nach oben oder unten ziehen."
 })FSLANG"

@@ -416,5 +416,9 @@
   "news.2_6_8.credits": "Modeli se preuzimaju jednom zajedno s teksturama (oko 14 MB u 2k), a njihovi su autori navedeni pod „O igri”.",
   "news.2_6_9.intro": "Dva ispravka za tramvaje koje su zadržavali pješaci i automobili oko njih. Ispravljeno:",
   "news.2_6_9.fix": "Tramvaj više ne stoji minutama pred nekim tko čeka na rubniku da prijeđe ondje gdje tračnice prelaze preko ugla, dok svatko čeka drugoga: ta osoba sada se makne s tračnica, tramvaj prođe, a zatim ona prijeđe.",
-  "news.2_6_9.cars": "Automobili više ne ulaze na tramvajske tračnice neposredno prije raskrižja kad iza njih nema mjesta: onaj koji bi morao čekati iza drugog automobila sa stražnjim dijelom na tračnicama sada čeka ispred tračnica, a tramvaj ne stoji cijelu minutu."
+  "news.2_6_9.cars": "Automobili više ne ulaze na tramvajske tračnice neposredno prije raskrižja kad iza njih nema mjesta: onaj koji bi morao čekati iza drugog automobila sa stražnjim dijelom na tračnicama sada čeka ispred tračnica, a tramvaj ne stoji cijelu minutu.",
+  "news.next_maps.intro": "Ova verzija donosi više za karte i uređivač. Novo:",
+  "news.next_maps.lines": "Kad se karta reže na dijelove ili se karte spajaju, autobusne i tramvajske linije ostaju: linija preko šava skraćuje se na svoja stajališta sa svake strane, zajedno s voznim redom, a njezine dvije polovice ponovno postaju jedna linija kad se karte spoje.",
+  "news.next_maps.tiles": "Karte izrezane iz regije nose sa sobom i njezin teren: alat za karte kopira pločice regije iz zajedničkih dijelova karata, a dio zapečene regije upisuje se u kazalo karata.",
+  "news.next_maps.deck": "Kolnik mosta ili cestu tunela sada je moguće povući gore ili dolje izravno u 3D prikazu uređivača."
 }

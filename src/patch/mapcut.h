@@ -114,6 +114,9 @@ struct MapCutResult {
   int tiles = 0;
   /** tiles the plan gives a map that has no file for them (a region whose tiles lie in shared parts) */
   int tilesShared = 0;
+  /** (2.6.x, maps lane) lines shortened to the stretch of them that stays; bus lines put together from two maps' halves */
+  int linesShortened = 0;
+  int linesJoined = 0;
   int chunks = 0;
   int signals = 0;
   /** per input: the tiles it keeps */

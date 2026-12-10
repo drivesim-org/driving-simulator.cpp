@@ -120,6 +120,7 @@
 #include "ui/editor/shell.h"
 #include "ui/editor/terrain.h"  // (lane C, R5)
 #include "ui/editor/texts.h"
+#include "editor/tools/deckdrag.h"  // (2.6.x maps lane)
 #include "ui/hud.h"
 #include "ui/worldtap.h"
 #include "world/routeoverlay.h"
@@ -1331,6 +1332,16 @@ void Game::enterEditor(double x, double y, double z) {
       if (more->data->dragged(phase, px, py, pz)) return true;  // (2.6.x lane editor: a route drawn with the finger)
       return more->terrain->dragged(phase, px, py, pz) || more->ground->dragged(phase, px, py, pz) || more->roads->dragged(phase, px, py, pz) || editorAreas->dragged(phase, px, py, pz);  // (lane B, R4: painting the ground)
     };
+    // --- 2.6.x maps lane: the selected bridge's deck (tunnel's road) taken in the picture and pulled up or down ---
+    shell.rayDrag = [this, deck = std::make_shared<ed::DeckDrag>()](int phase, const Vector3& o, const Vector3& d) {
+      return editor && ed::deckDragged(*editor, *deck, phase, o, d, [this](double by) {
+               if (!editorShell) return;
+               char m[24];
+               std::snprintf(m, sizeof m, "%+.1f", by);
+               editorShell->say(ed::text("ed.mp.deckBy", settings.lang, {{"m", std::string(m)}}));
+             });
+    };
+    // --- maps lane: end ---
     shell.more.push_back(ed::ShellMore{"note", "ed.note.title", [this] { editorShell->openPanel("notes"); }});
     // --- lane C (S6, second part): the picture from the air, the snapping sheet ---
     shell.more.push_back(ed::ShellMore{"aerial", "ed.aerial.title", [this] { editorShell->openPanel("aerial"); }});

@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Kategorien von Poly Haven zeigen",
   "ed.e26.fill.fetching": "{name}: lade {i} von {n} …",
   "ed.e26.fill.none": "{name}: kein Modell konnte geladen werden",
-  "ed.e26.fill.taken": "Der Satz ist jetzt „{name}“ – Modelle: {n}"
+  "ed.e26.fill.taken": "Der Satz ist jetzt „{name}“ – Modelle: {n}",
+  "ed.mp.deckBy": "Höher oder tiefer um {m} m",
+  "ed.mp.deckDrag": "Oder die Fahrbahn im Bild greifen und nach oben oder unten ziehen.",
+  "ed.mp.roadDrag": "Oder die Straße im Bild greifen und nach oben oder unten ziehen."
 }

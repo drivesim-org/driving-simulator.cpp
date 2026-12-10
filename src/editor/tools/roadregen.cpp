@@ -309,6 +309,7 @@ void RoadRegen::after() {
     t->struct_.a8.clear();
     t->struct_.a16.clear();
     t->struct_.idx.clear();
+    t->struct_.own.clear();  // (2.6.x maps lane, G6)
     t->collSeg.clear();
     t->trees.clear();
   }

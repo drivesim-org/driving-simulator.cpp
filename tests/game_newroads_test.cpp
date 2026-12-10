@@ -440,7 +440,7 @@ int main() {
     CHECK(game.demo && game.demo->active && game.demo->driver, "the car drives there by itself");
     bool onRamp = false, onBridge = false, inTunnel = false, onMotorway = false, overGround = false, underGround = false, arrived = false;
     std::set<int> trafficOn;
-    bool watching = false, spun = false;
+    bool watching = false, watched = false, spun = false;
     for (int i = 0; i < 24000 && !arrived; i++) {
       picture();
       const Lane* l = game.rules->laneNow();
@@ -466,6 +466,20 @@ int main() {
       // (the cause of the flaky runs: a kink in the road between the bridge and the tunnel threw the car, which spun and
       // went on backwards – sometimes over the median onto the other carriageway.  It must stay on its wheels, forwards)
       if (watching && !arrived && game.vehicle->speed < -1) spun = true;
+      if (watching && !watched && i % 40 == 0) {
+        const double g = game.app.tiles->heightAt(game.mpos[0], game.mpos[2]);
+        SurfaceHit sh = newSurfaceHit();
+        const bool hitOk = w.surfaceAt(game.mpos[0], game.mpos[2], game.mpos[1] + 0.6, sh);
+        std::printf("  [drive %5d] on %d%s lane %d; surface %d road %d off %.2f zone %d y %.2f; at (%.1f, %.2f, %.1f) ground %.2f, %.0f km/h", i, on ? on->id : -1,
+                    on ? (on->flags & EF_TUNNEL ? " tunnel" : on->flags & EF_BRIDGE ? " bridge" : "") : "", l ? l->idx : -1, hitOk, sh.edge ? sh.edge->id : sh.node ? -2 : -1, sh.off,
+                    sh.zone, sh.y, game.mpos[0], game.mpos[1], game.mpos[2], g, game.vehicle->speed * 3.6);
+        for (const TrafficCar* car : game.traffic->cars) {
+          const double d = std::hypot(car->x - game.mpos[0], car->z - game.mpos[2]);
+          if (d < 35) std::printf("; car %.0f m on %d at %.0f km/h", d, car->lane ? car->lane->edge->id : -1, car->v * 3.6);
+        }
+        std::printf("\n");
+        if (inTunnel && on && on->id != tunnelId) watched = true;
+      }
       if (i % 20 == 0)
         for (const TrafficCar* car : game.traffic->cars)
           if (car->lane && car->lane->edge->id >= firstEdge) trafficOn.insert(car->lane->edge->id);

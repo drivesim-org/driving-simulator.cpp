@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Poly Haven 분류 보기",
   "ed.e26.fill.fetching": "{name}: {n}개 중 {i}번째 가져오는 중 …",
   "ed.e26.fill.none": "{name}: 모델을 하나도 가져오지 못했습니다",
-  "ed.e26.fill.taken": "세트가 이제 ‘{name}’입니다 – 모델: {n}"
+  "ed.e26.fill.taken": "세트가 이제 ‘{name}’입니다 – 모델: {n}",
+  "ed.mp.deckBy": "위아래로 {m} m",
+  "ed.mp.deckDrag": "또는 화면에서 다리 상판을 잡고 위아래로 끌어 보세요.",
+  "ed.mp.roadDrag": "또는 화면에서 도로를 잡고 위아래로 끌어 보세요."
 }

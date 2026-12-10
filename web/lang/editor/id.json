@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Tampilkan kategori Poly Haven",
   "ed.e26.fill.fetching": "{name}: mengambil {i} dari {n} …",
   "ed.e26.fill.none": "{name}: tidak ada model yang bisa diambil",
-  "ed.e26.fill.taken": "Set sekarang “{name}” – model: {n}"
+  "ed.e26.fill.taken": "Set sekarang “{name}” – model: {n}",
+  "ed.mp.deckBy": "Naik atau turun {m} m",
+  "ed.mp.deckDrag": "Atau pegang lantai jembatan di gambar lalu tarik ke atas atau ke bawah.",
+  "ed.mp.roadDrag": "Atau pegang jalan di gambar lalu tarik ke atas atau ke bawah."
 }

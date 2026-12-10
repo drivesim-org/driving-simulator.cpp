@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Arată categoriile Poly Haven",
   "ed.e26.fill.fetching": "{name}: se descarcă {i} din {n} …",
   "ed.e26.fill.none": "{name}: niciun model nu a putut fi descărcat",
-  "ed.e26.fill.taken": "Setul este acum „{name}” – modele: {n}"
+  "ed.e26.fill.taken": "Setul este acum „{name}” – modele: {n}",
+  "ed.mp.deckBy": "În sus sau în jos cu {m} m",
+  "ed.mp.deckDrag": "Sau prindeți tablierul în imagine și trageți-l în sus sau în jos.",
+  "ed.mp.roadDrag": "Sau prindeți drumul în imagine și trageți-l în sus sau în jos."
 }

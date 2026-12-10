@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Categorieën van Poly Haven tonen",
   "ed.e26.fill.fetching": "{name}: ophalen {i} van {n} …",
   "ed.e26.fill.none": "{name}: geen model kon worden opgehaald",
-  "ed.e26.fill.taken": "De set is nu ‘{name}’ – modellen: {n}"
+  "ed.e26.fill.taken": "De set is nu ‘{name}’ – modellen: {n}",
+  "ed.mp.deckBy": "Omhoog of omlaag met {m} m",
+  "ed.mp.deckDrag": "Of pak het brugdek in het beeld en trek het omhoog of omlaag.",
+  "ed.mp.roadDrag": "Of pak de weg in het beeld en trek hem omhoog of omlaag."
 }

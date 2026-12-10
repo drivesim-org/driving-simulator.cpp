@@ -2863,5 +2863,9 @@
 "news.2_6_8.credits":"Os modelos são transferidos uma vez juntamente com as texturas (cerca de 14 MB em 2k) e os seus autores são referidos em «Acerca».",
 "news.2_6_9.intro":"Duas correções para os elétricos retidos pelos peões e pelos carros à sua volta. Corrigido:",
 "news.2_6_9.fix":"Um elétrico já não fica parado durante minutos diante de alguém que espera no lancil para atravessar onde a sua linha passa pela esquina, cada um à espera do outro: agora a pessoa afasta-se da linha, o elétrico passa e depois ela atravessa.",
-"news.2_6_9.cars":"Os carros já não entram nos carris do elétrico mesmo antes de um cruzamento quando não há espaço para eles do outro lado: o que teria de esperar atrás de outro carro com a traseira sobre os carris espera agora antes da linha, e o elétrico não fica retido um minuto."
+"news.2_6_9.cars":"Os carros já não entram nos carris do elétrico mesmo antes de um cruzamento quando não há espaço para eles do outro lado: o que teria de esperar atrás de outro carro com a traseira sobre os carris espera agora antes da linha, e o elétrico não fica retido um minuto.",
+"news.next_maps.intro":"Esta versão traz mais para os mapas e o editor. Novidades:",
+"news.next_maps.lines":"Cortar um mapa em pedaços ou juntar mapas mantém as suas linhas de autocarro e elétrico: uma linha que atravessa a costura é encurtada às suas paragens de cada lado, com o horário, e as suas duas metades voltam a ser uma só linha quando os mapas são juntados.",
+"news.next_maps.tiles":"Os mapas recortados de uma região levam consigo o terreno: a ferramenta de mapas copia os mosaicos da região das partes de mapa partilhadas, e a parte de uma região cozida é inscrita no índice de mapas.",
+"news.next_maps.deck":"O tabuleiro de uma ponte ou a estrada de um túnel podem agora ser arrastados para cima ou para baixo diretamente na vista 3D do editor."
 }

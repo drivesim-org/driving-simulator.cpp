@@ -8,7 +8,7 @@
  *   maptool overlaps --map DIR --map DIR …                          (the tiles each two of them both have)
  *   maptool --plan PLAN.json [--root MAP-ASSETS] [--map DIR …] -o OUT   (a plan of the game's overlap page)
  *
- *   common: [--name NAME] [--id ID] [--shared-tiles] [--force]
+ *   common: [--name NAME] [--id ID] [--shared-tiles] [--assets MAP-ASSETS] [--force]
  *
  * A map is a folder in pieces (map.json, w/, tiles/, net.bin.gz …) – with its newest part over it, as the game opens
  * it.  OUT is a new map folder of the same kind (it must not hold a map.json yet: --force).  The tool prints what it
@@ -17,6 +17,10 @@
  *
  * --plan: the maps are named by the plan (`maps`: their id and map.json path – relative to --root, the map-assets
  * folder); `--map` given as often as the plan names maps takes their folders instead, in the plan's order.
+ *
+ * 2.6.x (maps lane): `--assets DIR` – a checkout of map-assets (index.json and the parts N.tar): the tiles a map's folder
+ * does not have (a region's, which lie in the shared parts) are copied out of the parts into the new map
+ * (world/sharedparts.h); only those whose part is not there are still listed as shared (with --shared-tiles).
  */
 #include <algorithm>
 #include <cstdio>
@@ -32,6 +36,7 @@
 #include "platform/native/native.h"
 #include "world/loader.h"
 #include "world/mapfiles.h"
+#include "world/sharedparts.h"  // (2.6.x, maps lane)
 #include "world/tilefmt.h"
 #include "world/worldjson.h"
 
@@ -89,7 +94,7 @@ int usage() {
                "       maptool combine  --map DIR --map DIR ... [--keep first|newer|larger] [--tol M] -o OUT\n"
                "       maptool overlaps --map DIR --map DIR ...\n"
                "       maptool --plan PLAN.json [--root MAP-ASSETS] [--map DIR ...] -o OUT\n"
-               "  common: [--name NAME] [--id ID] [--shared-tiles] [--force]   (docs/MAPCUT.md)\n");
+               "  common: [--name NAME] [--id ID] [--shared-tiles] [--assets MAP-ASSETS] [--force]   (docs/MAPCUT.md)\n");
   return 2;
 }
 
@@ -104,13 +109,15 @@ std::string folderOf(std::string path) {
 }
 
 /** the map in DIR, with its newest part over it (as the game opens it) */
-std::optional<patch::MapInput> open(const std::string& dir) {
+std::optional<patch::MapInput> open(const std::string& dir, const std::shared_ptr<SharedParts>& assets) {
   try {
     std::shared_ptr<MapLoader> loader = plat::native::wait(MapLoader::open(diskFiles(dir)));
     if (!loader || !loader->pieces) {
       std::fprintf(stderr, "maptool: %s is not a map in pieces (map.json, w/)\n", dir.c_str());
       return std::nullopt;
     }
+    // (2.6.x, maps lane: the tiles the folder has not got, out of map-assets' parts)
+    if (assets) return patch::MapInput{std::make_shared<SharedPartsFiles>(loader->files(), assets), dir};
     return patch::MapInput{loader->files(), dir};
   } catch (const std::exception& e) {
     std::fprintf(stderr, "maptool: %s: %s\n", dir.c_str(), e.what());
@@ -159,7 +166,7 @@ int main(int argc, char** argv) {
     i0 = 1;
   }
   std::vector<std::string> dirs;
-  std::string out, name, id, side, root = ".", planFile, keep = "first";
+  std::string out, name, id, side, root = ".", planFile, keep = "first", assetsDir;
   std::vector<double> box, line;
   std::vector<std::string> tiles;
   double tol = 1.0;
@@ -181,6 +188,7 @@ int main(int argc, char** argv) {
     else if (a == "--plan") planFile = next();
     else if (a == "--shared-tiles") shared = true;
     else if (a == "--force") force = true;
+    else if (a == "--assets") assetsDir = next();
     else return usage();
   }
   while (out.size() > 1 && out.back() == '/') out.pop_back();
@@ -258,9 +266,18 @@ int main(int argc, char** argv) {
   if (!id.empty()) plan.id = id;
   if (out.empty()) return usage();
 
+  std::shared_ptr<SharedParts> assets;
+  if (!assetsDir.empty()) {
+    std::string why;
+    assets = sharedPartsOnDisk(assetsDir, &why);
+    if (!assets) {
+      std::fprintf(stderr, "maptool: %s\n", why.c_str());
+      return 2;
+    }
+  }
   std::vector<patch::MapInput> maps;
   for (const std::string& d : dirs) {
-    std::optional<patch::MapInput> m = open(d);
+    std::optional<patch::MapInput> m = open(d, assets);
     if (!m) return 2;
     maps.push_back(std::move(*m));
   }
@@ -271,5 +288,9 @@ int main(int argc, char** argv) {
     }
     return 0;
   }
-  return run(maps, plan, out, shared, force);
+  const int rc = run(maps, plan, out, shared, force);
+  if (assets && !rc)
+    std::printf("  %d tiles copied out of the parts of %s%s\n", assets->found, assetsDir.c_str(),
+                assets->missing ? (" – " + std::to_string(assets->missing) + " whose part is not there").c_str() : "");
+  return rc;
 }

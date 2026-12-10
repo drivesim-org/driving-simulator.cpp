@@ -861,6 +861,10 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
     }
     replace(layer + "_idx", coded(layer + "_idx", typed(pos.size() / 3 <= 65536 ? SectionType::U16 : SectionType::U32, idx)));
     changed = true;
+    // --- 2.6.x maps lane (G6): a layer written anew has no owner runs of the file any more – they named its old triangles
+    // (world/tileown.h; a bake that writes them is the next step of 7.3's plan) ---
+    drop.insert(layer + "_own");
+    // --- maps lane: end ---
   }
   // (N6) the pictures on the buildings: the tile's own (masked) and those made anew, each asset's triangles a run of
   // `skin_idx` – the corners each one uses, with their u, v (render/tiles.cpp addSkins reads them)

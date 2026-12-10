@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "显示Poly Haven的类别",
   "ed.e26.fill.fetching": "{name}：正在获取第{i}个，共{n}个 …",
   "ed.e26.fill.none": "{name}：没能获取任何模型",
-  "ed.e26.fill.taken": "组合现在是“{name}”——模型：{n}"
+  "ed.e26.fill.taken": "组合现在是“{name}”——模型：{n}",
+  "ed.mp.deckBy": "上移或下移 {m} 米",
+  "ed.mp.deckDrag": "也可以在画面中按住桥面，向上或向下拖动。",
+  "ed.mp.roadDrag": "也可以在画面中按住道路，向上或向下拖动。"
 }

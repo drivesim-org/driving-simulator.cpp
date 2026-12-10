@@ -16,6 +16,7 @@
 #include <unordered_set>
 
 #include "core/geom.h"
+#include "patch/mapcutlines.h"  // (2.6.x, maps lane: lines over a seam)
 #include "patch/netops.h"
 #include "world/far.h"
 #include "world/lanes.h"
@@ -1154,6 +1155,11 @@ Task<MapCutResult> cutMaps(std::vector<MapInput> inputsIn, MapPlan plan, MapCutO
   {
     // stop places: each map's own, where it owns them – numbered anew
     std::vector<std::unordered_map<int, int>> placeOut(N), railOut(N), lineOut(N), busOut(N);
+    // --- 2.6.x (maps lane): lines over a seam – the lines shortened to what stays (their stops: old → new), the bus lines
+    // put together from two maps' halves (patch/mapcutlines.h) ---
+    std::vector<std::unordered_map<int, std::vector<int>>> tramStops(N), busStops(N);
+    int tramShort = 0, busShort = 0, busJoined = 0;
+    // --- maps lane: end ---
     Json stops;
     std::unordered_map<std::string, int> townAt;
     bool anyStops = false;
@@ -1248,6 +1254,7 @@ Task<MapCutResult> cutMaps(std::vector<MapInput> inputsIn, MapPlan plan, MapCutO
       std::vector<Json>& list = doc.object["lines"].array;
       for (size_t k = 0; k < list.size(); k++) {
         Json& l = list[k];
+        const Json whole = l;  // (2.6.x, maps lane: as it was – shortened below if it does not stay whole)
         bool ok = true;
         for (Json& p : l.object["paths"].array) {
           const auto it = p.array.empty() ? railOut[i].end() : railOut[i].find(static_cast<int>(p.array[0].asNum()));
@@ -1266,15 +1273,28 @@ Task<MapCutResult> cutMaps(std::vector<MapInput> inputsIn, MapPlan plan, MapCutO
           s.array[0] = Json(it->second);
         }
         if (!ok) {
-          dropped++;
-          continue;
+          // --- 2.6.x (maps lane): the stretch of it that stays, with two stops or more ---
+          l = whole;
+          const auto& rails = railOut[i];
+          std::optional<std::vector<int>> stopOut = shortenTramLine(l, [&rails](int r) {
+            const auto it = rails.find(r);
+            return it == rails.end() ? -1 : it->second;
+          });
+          if (!stopOut) {
+            dropped++;
+            continue;
+          }
+          tramStops[i][static_cast<int>(k)] = std::move(*stopOut);
+          tramShort++;
+          // --- maps lane: end ---
         }
         lineOut[i][static_cast<int>(k)] = static_cast<int>(lines.at("lines").array.size());
         lines.object["lines"].push(std::move(l));
       }
     }
     if (anyLines) r.files["lines.json.gz"] = gzipBytes(bytesOf(lines.stringify()));
-    if (dropped) r.notes.push_back(std::to_string(dropped) + " tram line(s) left out: they run on tracks of more than one map, or beyond the tiles kept");
+    if (dropped) r.notes.push_back(std::to_string(dropped) + " tram line(s) left out: fewer than two of their stops are on tracks kept from one map");
+    if (tramShort) r.notes.push_back(std::to_string(tramShort) + " tram line(s) shortened to the stretch of them that stays");
 
     // the buses' lines: those whose every road is kept from one map (the roads by their new numbers)
     Json buses;
@@ -1296,6 +1316,7 @@ Task<MapCutResult> cutMaps(std::vector<MapInput> inputsIn, MapPlan plan, MapCutO
       std::vector<int> backOf(list.size(), -1);
       for (size_t k = 0; k < list.size(); k++) {
         Json& l = list[k];
+        const Json whole = l;  // (2.6.x, maps lane: as it was)
         std::vector<int> ways;
         bool ok = true;
         long w = 0;
@@ -1319,13 +1340,51 @@ Task<MapCutResult> cutMaps(std::vector<MapInput> inputsIn, MapPlan plan, MapCutO
           if (it == placeOut[i].end()) ok = false;
           else st[s] = Json(it->second);
         }
-        if (!ok) {
-          busDropped++;
-          continue;
+        if (ok) {
+          Json wj = Json::makeArray();
+          for (const double v : neu) wj.push(v);
+          l.set("w", std::move(wj));
+        } else {
+          // --- 2.6.x (maps lane): the stretch of it that stays – whole roads, a road cut at the seam at its ends ---
+          l = whole;
+          In& m = in[i];
+          const auto fate = [&m](int w) {
+            WayFate f;
+            const int road = w / 2;
+            const auto it = m.edgeOut.find(road);
+            if (it == m.edgeOut.end()) return f;
+            f.out = it->second;
+            const auto c = m.cuts.find(road);
+            const auto orig = m.edges.find(road);
+            if (c == m.cuts.end() || orig == m.edges.end()) return f;
+            const double L = makePolyline(netLine(orig->second)).len, K = L * c->second.frac;
+            if (((w & 1) == 0) == c->second.fromA) {
+              f.cut = 1;
+              f.keep = K;
+            } else {
+              f.cut = -1;
+              f.drop = L - K;
+            }
+            return f;
+          };
+          const auto& places = placeOut[i];
+          const auto placeOf = [&places](int pl) {
+            const auto it = places.find(pl);
+            return it == places.end() ? -1 : it->second;
+          };
+          const auto nameOf = [&stops](int pl) -> std::string {
+            const std::vector<Json>& ps = stops.at("places").array;
+            return pl >= 0 && static_cast<size_t>(pl) < ps.size() && !ps[static_cast<size_t>(pl)].array.empty() ? ps[static_cast<size_t>(pl)].array[0].asStr() : std::string();
+          };
+          std::optional<std::vector<int>> stopOut = shortenBusLine(l, fate, placeOf, nameOf);
+          if (!stopOut) {
+            busDropped++;
+            continue;
+          }
+          busStops[i][static_cast<int>(k)] = std::move(*stopOut);
+          busShort++;
+          // --- maps lane: end ---
         }
-        Json wj = Json::makeArray();
-        for (const double v : neu) wj.push(v);
-        l.set("w", std::move(wj));
         if (l.has("back")) backOf[k] = static_cast<int>(l.at("back").asNum());
         busOut[i][static_cast<int>(k)] = static_cast<int>(buses.at("lines").array.size());
         buses.object["lines"].push(std::move(l));
@@ -1338,12 +1397,70 @@ Task<MapCutResult> cutMaps(std::vector<MapInput> inputsIn, MapPlan plan, MapCutO
         else l.set("back", it->second);
       }
     }
+    // --- 2.6.x (maps lane): two halves of one line (its route relation) from two maps, meeting where the maps were stitched ---
+    // (joinedPlaces: per line made of halves, the places of its first half's stops – its timetable's are put after them)
+    std::unordered_map<int, std::vector<int>> joinedPlaces;
+    std::unordered_map<int, int> joinedFirst;  // line → the input its first half came from
+    if (anyBuses && N > 1) {
+      std::vector<int> inputOf(buses.at("lines").array.size(), -1);
+      for (size_t i = 0; i < N; i++)
+        for (const auto& [old, now] : busOut[i]) inputOf[static_cast<size_t>(now)] = static_cast<int>(i);
+      bool again = true;
+      while (again) {
+        again = false;
+        std::vector<Json>& ls = buses.object["lines"].array;
+        for (size_t a = 0; a < ls.size() && !again; a++)
+          for (size_t b = 0; b < ls.size() && !again; b++) {
+            if (a == b || inputOf[a] == inputOf[b] || ls[a].at("osm").asNum() == 0 || ls[a].at("osm").asNum() != ls[b].at("osm").asNum()) continue;
+            std::vector<int> wa = busWays(ls[a]);
+            const std::vector<int> wb = busWays(ls[b]);
+            if (ls[a].has("end")) wa.resize(std::min(wa.size(), static_cast<size_t>(std::max(0.0, ls[a].at("end").asNum()))));
+            if (wa.empty() || wb.empty()) continue;
+            const EdgeJson& ea = edges[static_cast<size_t>(wa.back() / 2)].rec;
+            const EdgeJson& eb = edges[static_cast<size_t>(wb.front() / 2)].rec;
+            const int arrive = (wa.back() & 1) ? ea.a : ea.b, leave = (wb.front() & 1) ? eb.b : eb.a;
+            if (arrive < 0 || arrive != leave || !nodes[static_cast<size_t>(arrive)].stitched) continue;
+            // a's stops' places (for the timetable), then b put after a, b's number gone
+            std::vector<int> aPlaces;
+            const std::vector<Json>& sta = ls[a].at("st").array;
+            for (size_t q = 0; q + 2 < sta.size(); q += 3) aPlaces.push_back(static_cast<int>(sta[q].asNum()));
+            if (const auto jp = joinedPlaces.find(static_cast<int>(a)); jp != joinedPlaces.end()) aPlaces = jp->second;
+            joinBusLines(ls[a], ls[b]);
+            const int gone = static_cast<int>(b), into = static_cast<int>(a);
+            const auto moved = [&](int v) { return v == gone ? (into > gone ? into - 1 : into) : v > gone ? v - 1 : v; };
+            ls.erase(ls.begin() + gone);
+            inputOf.erase(inputOf.begin() + gone);
+            // (a line that went on as b goes on as the line b is part of now)
+            for (Json& l : ls)
+              if (l.has("back")) l.set("back", moved(static_cast<int>(l.at("back").asNum())));
+            for (size_t i = 0; i < N; i++)
+              for (auto& [old, now] : busOut[i]) now = moved(now);
+            std::unordered_map<int, std::vector<int>> jp2;
+            std::unordered_map<int, int> jf2;
+            for (auto& [line, pl] : joinedPlaces)
+              if (line != gone) jp2[moved(line)] = std::move(pl);
+            for (const auto& [line, inp] : joinedFirst)
+              if (line != gone) jf2[moved(line)] = inp;
+            jp2[moved(into)] = std::move(aPlaces);
+            if (!jf2.count(moved(into))) jf2[moved(into)] = inputOf[static_cast<size_t>(moved(into))];
+            joinedPlaces = std::move(jp2);
+            joinedFirst = std::move(jf2);
+            busJoined++;
+            again = true;
+          }
+      }
+    }
+    if (busShort) r.notes.push_back(std::to_string(busShort) + " bus line(s) shortened to the stretch of them that stays");
+    if (busJoined) r.notes.push_back(std::to_string(busJoined) + " bus line(s) put together from their halves over a seam");
+    r.linesShortened = busShort + tramShort;
+    r.linesJoined = busJoined;
+    // --- maps lane: end ---
     if (anyBuses) {
       buses.set("map", generated);
       buses.set("places", placeCount);
       r.files["buslines.json.gz"] = gzipBytes(bytesOf(buses.stringify()));
     }
-    if (busDropped) r.notes.push_back(std::to_string(busDropped) + " bus line(s) left out: they drive on roads of more than one map, on a road that was cut, or beyond the tiles kept");
+    if (busDropped) r.notes.push_back(std::to_string(busDropped) + " bus line(s) left out: fewer than two of their stops are on roads kept from one map");
 
     // the timetables: of the lines that went along
     Json tt;
@@ -1384,6 +1501,8 @@ Task<MapCutResult> cutMaps(std::vector<MapInput> inputsIn, MapPlan plan, MapCutO
       for (Json& l : doc.object["lines"].array) {
         const auto it = lineOut[i].find(static_cast<int>(l.at("line").asNum()));
         if (it == lineOut[i].end()) continue;
+        // (2.6.x, maps lane: a line shortened calls at the stops it kept)
+        if (const auto sh = tramStops[i].find(static_cast<int>(l.at("line").asNum())); sh != tramStops[i].end() && !shortenTramTimetable(l, sh->second)) continue;
         l.set("line", it->second);
         for (Json& p : l.object["patterns"].array)
           for (Json& s : p.object["s"].array) s = Json(s.asNum() + stopBase);
@@ -1409,6 +1528,8 @@ Task<MapCutResult> cutMaps(std::vector<MapInput> inputsIn, MapPlan plan, MapCutO
         for (Json& l : from.object["lines"].array) {
           const auto it = busOut[i].find(static_cast<int>(l.at("line").asNum()));
           if (it == busOut[i].end()) continue;
+          // (2.6.x, maps lane: a line shortened calls at the stops it kept)
+          if (const auto sh = busStops[i].find(static_cast<int>(l.at("line").asNum())); sh != busStops[i].end() && !shortenBusTimetable(l, sh->second)) continue;
           bool ok = true;
           for (Json& s : l.object["s"].array) {
             const auto p = placeOut[i].find(static_cast<int>(s.asNum()));
@@ -1421,6 +1542,34 @@ Task<MapCutResult> cutMaps(std::vector<MapInput> inputsIn, MapPlan plan, MapCutO
             std::vector<Json>& tos = p.object["to"].array;
             for (size_t k = 1; k < tos.size(); k += 2) tos[k] = Json(tos[k].asNum() + destBase);
           }
+          // --- 2.6.x (maps lane): a line made of two halves – one timetable, the first half's stops first ---
+          if (const auto jp = joinedPlaces.find(it->second); jp != joinedPlaces.end()) {
+            Json* have = nullptr;
+            for (Json& e : to.object["lines"].array)
+              if (static_cast<int>(e.at("line").asNum()) == it->second) have = &e;
+            const bool first = joinedFirst[it->second] == static_cast<int>(i);
+            if (first && have) {
+              // (the second half's came first: its stops are after these – this half's patterns go in as they are)
+              Json pats = have->at("patterns");
+              for (const Json& p : l.at("patterns").array) pats.push(p);
+              have->set("patterns", std::move(pats));
+            } else if (!first) {
+              if (!have) {
+                Json e = Json::makeObject();
+                e.set("line", it->second);
+                e.set("ref", l.at("ref"));
+                e.set("osm", l.at("osm"));
+                if (l.has("colour")) e.set("colour", l.at("colour"));
+                to.object["lines"].push(std::move(e));
+                have = &to.object["lines"].array.back();
+              }
+              joinBusTimetables(*have, l, jp->second);
+            } else {
+              to.object["lines"].push(std::move(l));
+            }
+            continue;
+          }
+          // --- maps lane: end ---
           to.object["lines"].push(std::move(l));
         }
       }

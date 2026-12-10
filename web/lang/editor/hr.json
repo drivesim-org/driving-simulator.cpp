@@ -1996,5 +1996,8 @@
   "ed.e26.fill.categories": "Prikaži kategorije Poly Havena",
   "ed.e26.fill.fetching": "{name}: preuzimam {i} od {n} …",
   "ed.e26.fill.none": "{name}: nijedan model nije preuzet",
-  "ed.e26.fill.taken": "Skup je sada „{name}” – modela: {n}"
+  "ed.e26.fill.taken": "Skup je sada „{name}” – modela: {n}",
+  "ed.mp.deckBy": "Gore ili dolje za {m} m",
+  "ed.mp.deckDrag": "Ili uhvatite kolnik mosta na slici i povucite ga gore ili dolje.",
+  "ed.mp.roadDrag": "Ili uhvatite cestu na slici i povucite je gore ili dolje."
 }
