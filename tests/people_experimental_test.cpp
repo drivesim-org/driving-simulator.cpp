@@ -7,6 +7,7 @@
  */
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -55,9 +56,24 @@ int main() {
   CHECK(pr.experimentalActiveCount() == 0, "no 3D humans active when experimentalModels is off");
 
   // 2. Enable experimental 3D European humans when game_assets/ is present
-  const std::string assetDir = "/home/user/Documents/driving-simulator.blend/game_assets";
-  if (std::filesystem::exists(assetDir + "/human_male_jacket_lod0.glb") &&
-      std::filesystem::exists(assetDir + "/umbrella_3d.glb")) {
+  std::string assetDir;
+  {
+    std::vector<std::string> candidates;
+    if (const char* env = std::getenv("FS_EXPERIMENTAL_ASSETS"); env && *env) candidates.push_back(env);
+    candidates.push_back("game_assets");
+    candidates.push_back("../driving-simulator.blend/game_assets");
+    if (const char* home = std::getenv("HOME"); home && *home) {
+      candidates.push_back(std::string(home) + "/Documents/driving-simulator.blend/game_assets");
+    }
+    for (const auto& c : candidates) {
+      if (std::filesystem::exists(c + "/human_male_jacket_lod0.glb") &&
+          std::filesystem::exists(c + "/umbrella_3d.glb")) {
+        assetDir = c;
+        break;
+      }
+    }
+  }
+  if (!assetDir.empty()) {
     VehicleStream::get().setLocalDir(assetDir);
     expvehicle::setEnabled(true);
     pr.update(crowd, 2.0);
@@ -89,10 +105,16 @@ int main() {
       }
       CHECK(nonBg > 8000, "rendered 3D European humans & umbrellas visibly (%d non-bg pixels)", nonBg);
 
-      const std::string outDir = "/home/user/.gemini/antigravity/brain/a335e82f-a63b-413f-8d08-755240a84020/scratch/exp_check";
-      std::filesystem::create_directories(outDir);
-      plat::gl::savePng(outDir + "/european_humans_rain.png", W, H);
-      std::printf("people_experimental_test: rendered %d human/umbrella pixels -> %s/european_humans_rain.png\n", nonBg, outDir.c_str());
+      if (const char* dumpEnv = std::getenv("FS_TEST_PNG"); dumpEnv && *dumpEnv) {
+        std::filesystem::create_directories(dumpEnv);
+        plat::gl::savePng(std::string(dumpEnv) + "/european_humans_rain.png", W, H);
+        // Also render front view facing the pedestrians (-Z facing -> camera at -Z looking toward +Z)
+        cam->position.set(0.0, 1.55, -7.2);
+        cam->lookAt(0.0, 0.95, 0.0);
+        renderer.render(*scene, *cam);
+        plat::gl::savePng(std::string(dumpEnv) + "/european_humans_front.png", W, H);
+        std::printf("people_experimental_test: rendered %d human/umbrella pixels -> %s/european_humans_rain.png\n", nonBg, dumpEnv);
+      }
     }
 
     // 3. Turning experimental mode off restores instanced mode cleanly

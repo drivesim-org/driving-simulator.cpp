@@ -5,6 +5,7 @@
  */
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 
@@ -40,8 +41,9 @@ int main() {
   renderer.setSize(W, H);
   renderer.toneMapping = true;
   renderer.toneMappingExposure = 1.0;
-  const std::string outDir = "/home/user/.gemini/antigravity/brain/a335e82f-a63b-413f-8d08-755240a84020/scratch/drivetrain_check";
-  std::filesystem::create_directories(outDir);
+  const char* dumpEnv = std::getenv("FS_TEST_PNG");
+  const std::string outDir = (dumpEnv && *dumpEnv) ? std::string(dumpEnv) : std::string();
+  if (!outDir.empty()) std::filesystem::create_directories(outDir);
 
   DrivetrainView view;
   DrivetrainState st;
@@ -75,7 +77,7 @@ int main() {
 
   // Render manual clutch-disengaged cutaway
   view.render(renderer, W, H, 0, 0, W, H);
-  plat::gl::savePng(outDir + "/manual_clutch_open.png", W, H);
+  if (!outDir.empty()) plat::gl::savePng(outDir + "/manual_clutch_open.png", W, H);
 
   // Shift into 3rd gear
   st.gear = 3;
@@ -86,7 +88,7 @@ int main() {
   for (int i = 0; i < 12; i++) view.update(st, 0.04, "always", true);
   CHECK(view.visible() && view.prevGear() == 1 && view.curGear() == 3, "tracked shift 1 -> 3");
   view.render(renderer, W, H, 0, 0, W, H);
-  plat::gl::savePng(outDir + "/manual_shifting_3rd.png", W, H);
+  if (!outDir.empty()) plat::gl::savePng(outDir + "/manual_shifting_3rd.png", W, H);
 
   // 4. Automatic gearbox mode (torque converter + planetary gearset)
   DrivetrainState ast;
@@ -100,7 +102,7 @@ int main() {
   for (int i = 0; i < 20; i++) view.update(ast, 0.05, "always", true);
   CHECK(view.visible() && view.alpha() > 0.9, "visible in 'always' mode for automatic gearbox");
   view.render(renderer, W, H, 0, 0, W, H);
-  plat::gl::savePng(outDir + "/auto_planetary_d2.png", W, H);
+  if (!outDir.empty()) plat::gl::savePng(outDir + "/auto_planetary_d2.png", W, H);
 
   // Verify non-empty rendered pixels
   std::vector<uint8_t> px(static_cast<size_t>(W) * H * 4);

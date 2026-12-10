@@ -8,6 +8,7 @@
  */
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -83,8 +84,23 @@ int main() {
   }
 
   // 4. Full local game_assets/ integration test & OpenGL visual check (runs when GLB pack is present)
-  const std::string assetDir = "/home/user/Documents/driving-simulator.blend/game_assets";
-  if (std::filesystem::exists(assetDir + "/passat3bg_lod0.glb")) {
+  std::string assetDir;
+  {
+    std::vector<std::string> candidates;
+    if (const char* env = std::getenv("FS_EXPERIMENTAL_ASSETS"); env && *env) candidates.push_back(env);
+    candidates.push_back("game_assets");
+    candidates.push_back("../driving-simulator.blend/game_assets");
+    if (const char* home = std::getenv("HOME"); home && *home) {
+      candidates.push_back(std::string(home) + "/Documents/driving-simulator.blend/game_assets");
+    }
+    for (const auto& c : candidates) {
+      if (std::filesystem::exists(c + "/passat3bg_lod0.glb")) {
+        assetDir = c;
+        break;
+      }
+    }
+  }
+  if (!assetDir.empty()) {
     VehicleStream::get().setLocalDir(assetDir);
     expvehicle::setEnabled(true);
 
@@ -166,10 +182,11 @@ int main() {
       }
       CHECK(nonBg > 12000, "rendered experimental 3D vehicles visibly (%d non-bg pixels)", nonBg);
 
-      const std::string outDir = "/home/user/.gemini/antigravity/brain/a335e82f-a63b-413f-8d08-755240a84020/scratch/exp_check";
-      std::filesystem::create_directories(outDir);
-      plat::gl::savePng(outDir + "/passat_and_police.png", W, H);
-      std::printf("experimental_vehicles_test: rendered %d vehicle pixels -> %s/passat_and_police.png\n", nonBg, outDir.c_str());
+      if (const char* dumpEnv = std::getenv("FS_TEST_PNG"); dumpEnv && *dumpEnv) {
+        std::filesystem::create_directories(dumpEnv);
+        plat::gl::savePng(std::string(dumpEnv) + "/passat_and_police.png", W, H);
+        std::printf("experimental_vehicles_test: rendered %d vehicle pixels -> %s/passat_and_police.png\n", nonBg, dumpEnv);
+      }
     }
 
     // 4f. Verify turning experimental mode OFF restores procedural exterior cleanly
