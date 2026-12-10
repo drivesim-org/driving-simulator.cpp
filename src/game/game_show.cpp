@@ -329,6 +329,11 @@ void Game::showCarModels(const YardFrame& frame, double row, double facing, cons
 bool Game::carLook(int i, int view) {
   if (!showBuilt || i < 0 || static_cast<size_t>(i) >= showModelSpots.size()) return false;
   const ShowSpot& s = showSpots.list[static_cast<size_t>(showModelSpots[static_cast<size_t>(i)])];
+  // (the car alone on the test place: the others, the trams and the people out of the picture – until the next drive)
+  Object3D* own = s.roots.empty() ? nullptr : s.roots[0];
+  for (const ObjectPtr& c : showGroup->children) c->visible = c.get() == own;
+  for (const ObjectPtr& c : showRail->group->children) c->visible = false;
+  for (const ObjectPtr& c : showPeople->group->children) c->visible = false;
   // the car's forward and right in the world (yaw 0: facing north, −z)
   const double fx = -std::sin(s.yaw);
   const double fz = -std::cos(s.yaw);
