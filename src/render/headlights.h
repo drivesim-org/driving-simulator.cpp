@@ -42,6 +42,12 @@ struct PlayerLightState {
   bool high = false;
   /** the pool of light on the road instead of the spotlights */
   bool cheap = false;
+  /** 2.7.0: half-spacing between left and right headlamps (m; 0 = single centered lamp e.g. motorcycle) */
+  double halfWidth = 0;
+  /** 2.7.0: atmospheric visibility (m) for volumetric beam scattering in fog/rain/snow */
+  double visibility = 1e9;
+  /** 2.7.0: true to enable full 3D dual asymmetric projectors, Fresnel volumetric beams, and glowing lens coronas */
+  bool volumetric = false;
 };
 
 class PlayerLights {
@@ -57,6 +63,10 @@ class PlayerLights {
   bool added_ = false;
   const LightPtr dipped_;
   const LightPtr main_;
+  /** 2.7.0: right-side asymmetric ECE R112 dipped projector (added only when volumetric && !cheap && halfWidth > 0) */
+  const LightPtr dippedRight_;
+  const std::shared_ptr<Group> rightGroup_ = make<Group>();
+  bool rightAdded_ = false;
   Vector3 lamp_;
   Vector3 aim_;
   /** the pool of light of the low graphics: dipped and main beam */
@@ -65,6 +75,18 @@ class PlayerLights {
   const MaterialPtr poolMat_;
   MaterialPtr poolHighMat_;
   const std::shared_ptr<Group> poolFrame_ = make<Group>();
+  /** 2.7.0: 3D volumetric headlight cones and glowing headlamp lens coronas (attached to scene only when volumetric is on) */
+  const std::shared_ptr<Group> volFrame_ = make<Group>();
+  bool volAdded_ = false;
+  std::shared_ptr<Mesh> volLowL_, volLowR_;
+  std::shared_ptr<Mesh> volHighL_, volHighR_;
+  std::shared_ptr<Sprite> lensL_, lensR_;
+  const UniformPtr uLowColor_ = uniform(Color(0xfff2dc));
+  const UniformPtr uLowIntensity_ = uniform(0.0);
+  const UniformPtr uHighColor_ = uniform(Color(0xeef5ff));
+  const UniformPtr uHighIntensity_ = uniform(0.0);
+  const UniformPtr uHaze_ = uniform(0.0);
+  MaterialPtr lensMat_;
   Matrix4 tmpM_;
 };
 

@@ -1318,6 +1318,8 @@ IncidentLight directLight;
 	vec4 spotColor;
 	vec3 spotLightCoord;
 	bool inSpotLightMap;
+	float spotNL;
+	float spotGrazing;
 
 	#if defined( USE_SHADOWMAP ) && NUM_SPOT_LIGHT_SHADOWS > 0
 	SpotLightShadow spotLightShadow;
@@ -1354,6 +1356,15 @@ IncidentLight directLight;
 		#endif
 
 		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+
+		// 2.7.0: micro-roughness grazing compensation for automotive spotlights so asphalt aggregates
+		// and road markings reflect real 3D headlights at shallow angles (dot(N, L) ~ 0.02 at 30 m)
+		// without leaking onto back-facing geometry.
+		spotNL = dot( geometryNormal, directLight.direction );
+		if ( directLight.visible && spotNL > -0.05 && spotNL < 0.35 ) {
+			spotGrazing = smoothstep( -0.05, 0.04, spotNL ) * ( 0.17 * ( 1.0 - spotNL / 0.35 ) );
+			reflectedLight.directDiffuse += ( spotGrazing * directLight.color ) * BRDF_Lambert( material.diffuseColor );
+		}
 
 	}
 	#pragma unroll_loop_end

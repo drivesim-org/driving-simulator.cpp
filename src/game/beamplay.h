@@ -35,6 +35,8 @@ struct BeamFrame {
   Object3D* root = nullptr;
   double front = 0;
   double height = 0;
+  /** 2.7.0: half-spacing between left and right headlamps (0 for motorcycle) */
+  double halfWidth = 0;
   double x = 0;
   double z = 0;
   double yaw = 0;

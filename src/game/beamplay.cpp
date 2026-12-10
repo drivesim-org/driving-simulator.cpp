@@ -31,7 +31,16 @@ BeamFrameResult BeamPlay::frame(const BeamFrame& f) {
   const bool night = sunElevation < DARK_SUN;
   const std::function<double(double, double)> heightAt = f.heightAt;
   const BeamSees seesFn = [heightAt](double x0, double z0, double x1, double z1) { return sees(heightAt, x0, z0, x1, z1); };
-  lights_->update({.dark = dk, .root = f.driving ? f.root : nullptr, .front = f.front, .height = f.height, .low = f.low, .high = f.high, .cheap = f.cheap});
+  lights_->update({.dark = dk,
+                   .root = f.driving ? f.root : nullptr,
+                   .front = f.front,
+                   .height = f.height,
+                   .low = f.low,
+                   .high = f.high,
+                   .cheap = f.cheap,
+                   .halfWidth = f.halfWidth,
+                   .visibility = f.visibility,
+                   .volumetric = true});
   // the traffic near by: its main beam, flashing back
   std::vector<TrafficBeamCar>& near = near_;
   near.clear();

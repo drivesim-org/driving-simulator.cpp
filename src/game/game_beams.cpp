@@ -33,8 +33,8 @@ namespace fs {
 void Game::headlights(double dt, VehicleModel* model) {
   Vehicle* v = vehicle.get();
   const bool drive = state == "drive";
-  // (later: not the tram – game.ts:3541)
-  const bool driving = model && v && !walker && !aircraft;
+  // Trams also run 3D headlights at night, while skipping car §17 beam rule judgements.
+  const bool driving = model && (v || tram) && !walker && !aircraft;
   const Controls& c = input->c;
   const bool night = beams->dark() > 0 && traffic;
   const Lane* lane = rules->laneNow();
@@ -42,16 +42,17 @@ void Game::headlights(double dt, VehicleModel* model) {
   BeamFrame f;
   f.dt = drive ? dt : 0;
   f.driving = driving;
-  f.judged = drive && !(demo && demo->active) && !opens.passenger() && !rules->yard && !rules->site;
+  f.judged = drive && !tram && !(demo && demo->active) && !opens.passenger() && !rules->yard && !rules->site;
   f.root = model ? model->root.get() : nullptr;
   f.front = def->outline.front;
-  f.height = def->model == "motorcycle" ? 1 : def->model == "car" ? 0.68 : 0.95;
+  f.height = def->model == "motorcycle" ? 1 : def->model == "car" ? 0.68 : def->model == "tram" ? 1.05 : 0.95;
+  f.halfWidth = def->model == "motorcycle" ? 0.0 : std::max(0.35, def->outline.hw - 0.25);
   f.x = mpos[0];
   f.z = mpos[2];
   f.yaw = v ? v->yaw : 0;
   f.speed = v ? v->speed : 0;
-  f.low = c.lowBeam;
-  f.high = lastVisual ? lastVisual->highBeam : false;
+  f.low = tram ? (beams->dark() > 0.02 || c.lowBeam) : c.lowBeam;
+  f.high = tram ? false : (lastVisual ? lastVisual->highBeam : false);
   f.lit = edge && (edge->flags & (EF_URBAN | EF_LIT)) != 0;
   f.visibility = weatherNow().visibility;
   f.cheap = settings.graphics.shadows == "off";
