@@ -482,7 +482,7 @@ bool CarExterior::syncExperimental(const std::string& assetId, ModelLod lod, int
     expRig_ = std::make_unique<ExpVehicleRig>();
     group->add(expRig_->holder);
   }
-  const int useColor = paintHex >= 0 ? paintHex : paintHex_;
+  const int useColor = paintHex;
   const std::array<double, 3> target{dims.length, dims.width, dims.height};
   const bool ok = expRig_->sync(assetId, lod, useColor, &target);
   if (ok != expHidden_) {

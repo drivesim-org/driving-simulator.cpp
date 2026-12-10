@@ -177,8 +177,12 @@ void ExpVehicleRig::bindPivots() {
     if (!m) continue;
     if (VehicleStream::isVehicleRecolorMaterial(m->name)) paintMats_.push_back(m);
     const std::string lo = lowerStr(m->name);
-    if (containsAny(lo, {"headlight", "headlamp", "lamp_front", "mat_headlight"})) headMats_.push_back(m);
-    if (containsAny(lo, {"taillight", "taillamp", "brakelight", "brake_light", "mat_tail", "mat_brake"})) tailMats_.push_back(m);
+    if (containsAny(lo, {"headlight", "headlamp", "lamp_front", "mat_headlight"}) &&
+        !containsAny(lo, {"dark_chrome", "housing", "bezel", "seal", "shroud", "dustcap"}))
+      headMats_.push_back(m);
+    if (containsAny(lo, {"taillight", "taillamp", "brakelight", "brake_light", "mat_tail", "mat_brake"}) &&
+        !containsAny(lo, {"rotor", "disc", "caliper", "pad", "housing", "bezel", "seal"}))
+      tailMats_.push_back(m);
     if (containsAny(lo, {"reverselight", "reverse_light", "backup_light"})) reverseMats_.push_back(m);
     if (containsAny(lo, {"blinker_l", "indicator_l", "turn_l"})) blinkLMats_.push_back(m);
     if (containsAny(lo, {"blinker_r", "indicator_r", "turn_r"})) blinkRMats_.push_back(m);
@@ -187,13 +191,13 @@ void ExpVehicleRig::bindPivots() {
     if (!navScreenMat_ && containsAny(lo, {"navscreen", "nav_screen", "mfd_screen", "gps_screen", "display_screen"})) navScreenMat_ = m;
   }
 
-  // Standard 6 car openings (support both bare and *_Pivot naming from Blender models)
+  // Standard 6 car openings (support bare, *_Pivot, and *_Lid_Pivot naming from Blender models)
   doorFL_ = grabAny({"Door_FL", "Door_FL_Pivot"});
   doorFR_ = grabAny({"Door_FR", "Door_FR_Pivot"});
   doorRL_ = grabAny({"Door_RL", "Door_RL_Pivot"});
   doorRR_ = grabAny({"Door_RR", "Door_RR_Pivot"});
   hood_ = grabAny({"Hood", "Hood_Pivot", "Bonnet", "Bonnet_Pivot"});
-  trunk_ = grabAny({"Trunk", "Trunk_Pivot", "Tailgate_Pivot", "Hatch", "Hatch_Pivot"});
+  trunk_ = grabAny({"Trunk", "Trunk_Pivot", "Trunk_Lid_Pivot", "TrunkLid_Pivot", "TrunkLid", "Tailgate_Pivot", "Boot_Pivot", "Boot", "Hatch", "Hatch_Pivot"});
 
   // Truck / trailer openings & landing legs
   rearDoorL_ = grabAny({"RearDoor_L", "RearDoor_L_Pivot", "BoxDoor_L"});
@@ -201,19 +205,33 @@ void ExpVehicleRig::bindPivots() {
   tailgate_ = grabAny({"Tailgate", "TrailerRamp", "RearRamp"});
   landingLegs_ = grabAny({"LandingLegs", "LandingGear", "SupportLegs"});
 
-  // Steering & wheels
-  steerFL_ = grabAny({"Wheel_Steer_FL", "Wheel_FL_Steer_Pivot", "FrontFork"});
-  steerFR_ = grabAny({"Wheel_Steer_FR", "Wheel_FR_Steer_Pivot"});
+  // Steering & wheels (support all naming schemes across cars, emergency, trucks, and trailers)
+  steerFL_ = grabAny({"Wheel_Steer_FL", "Wheel_SteerPivot_FL", "Wheel_FL_Steer", "Wheel_FL_Steer_Pivot", "FrontFork"});
+  steerFR_ = grabAny({"Wheel_Steer_FR", "Wheel_SteerPivot_FR", "Wheel_FR_Steer", "Wheel_FR_Steer_Pivot"});
   for (const auto& pair : std::vector<std::initializer_list<const char*>>{
-           {"Wheel_Spin_FL", "Wheel_FL_Spin_Pivot", "Wheel_FL"},
-           {"Wheel_Spin_FR", "Wheel_FR_Spin_Pivot", "Wheel_FR"},
-           {"Wheel_Spin_RL", "Wheel_RL_Spin_Pivot", "Wheel_RL"},
-           {"Wheel_Spin_RR", "Wheel_RR_Spin_Pivot", "Wheel_RR"},
-           {"Wheel_Spin_ML", "Wheel_ML_Spin_Pivot", "Wheel_ML"},
-           {"Wheel_Spin_MR", "Wheel_MR_Spin_Pivot", "Wheel_MR"},
+           {"Wheel_Spin_FL", "Wheel_SpinPivot_FL", "Wheel_FL_Spin", "Wheel_FL_Spin_Pivot", "Wheel_FL", "Wheel_L1"},
+           {"Wheel_Spin_FR", "Wheel_SpinPivot_FR", "Wheel_FR_Spin", "Wheel_FR_Spin_Pivot", "Wheel_FR", "Wheel_R1"},
+           {"Wheel_Spin_RL", "Wheel_SpinPivot_RL", "Wheel_RL_Spin", "Wheel_RL_Spin_Pivot", "Wheel_RL", "Wheel_RL1_Spin", "Wheel_L2"},
+           {"Wheel_Spin_RR", "Wheel_SpinPivot_RR", "Wheel_RR_Spin", "Wheel_RR_Spin_Pivot", "Wheel_RR", "Wheel_RR1_Spin", "Wheel_R2"},
+           {"Wheel_Spin_ML", "Wheel_SpinPivot_ML", "Wheel_ML_Spin", "Wheel_ML_Spin_Pivot", "Wheel_ML", "Wheel_RL2_Spin", "Wheel_L3"},
+           {"Wheel_Spin_MR", "Wheel_SpinPivot_MR", "Wheel_MR_Spin", "Wheel_MR_Spin_Pivot", "Wheel_MR", "Wheel_RR2_Spin", "Wheel_R3"},
        }) {
     Pivot p = grabAny(pair);
     if (p.ok()) spinWheels_.push_back(p);
+  }
+  // Hide driving-school roof sign & school decals on street traffic cars (paintHex_ >= 0)
+  if (paintHex_ >= 0 && inst_.root) {
+    inst_.root->traverse([](Object3D& o) {
+      const std::string lo = lowerStr(o.name);
+      if (containsAny(lo, {"roofsign", "roof_sign", "drivingschool", "driving_school", "decal_drivesim"})) {
+        o.visible = false;
+      } else if (o.type == ObjectType::Mesh) {
+        auto& mesh = static_cast<Mesh&>(o);
+        if (mesh.material && containsAny(lowerStr(mesh.material->name), {"roof_sign", "driving_school"})) {
+          o.visible = false;
+        }
+      }
+    });
   }
   steeringWheel_ = grabAny({"SteeringWheel", "SteeringWheel_Pivot", "Handlebar"});
   navScreen_ = grabAny({"NavScreen", "NavScreen_Pivot", "MFD_Screen", "GPS_Screen"});
