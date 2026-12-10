@@ -541,6 +541,13 @@ void RailTraffic::waitsFor(std::vector<std::array<double, 2>>& out, int kind) co
     if (!v->player && v->blocked && v->blockedKind == kind && v->speed < 0.3) out.push_back({v->blockedX, v->blockedZ});
 }
 
+void RailTraffic::waitsFor(std::vector<std::array<double, 6>>& out, int kind) const {
+  out.clear();
+  for (const auto& v : vehicles)
+    if (!v->player && v->blocked && v->blockedKind == kind && v->speed < 0.3)
+      out.push_back({v->blockedX, v->blockedZ, v->blockedTx, v->blockedTz, v->blockedHx, v->blockedHz});
+}
+
 bool RailTraffic::hasLine(int path, int dir) const {
   auto it = onLine_.find(key(path, dir));
   return it != onLine_.end() && !it->second.empty();
@@ -1153,6 +1160,12 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
         if (od < o.r + halfW + 0.25) {
           blockIn = std::min(blockIn, dist);
           blockedBy = oi;
+          // (where on the track, and its way there: RailVehicle::blockedTx …)
+          const double tl = std::hypot(tmp.tx, tmp.tz);
+          v.blockedTx = tmp.x;
+          v.blockedTz = tmp.z;
+          v.blockedHx = tl > 0 ? tmp.tx / tl : 0;
+          v.blockedHz = tl > 0 ? tmp.tz / tl : 0;
           break;
         }
       }

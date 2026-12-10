@@ -426,6 +426,29 @@ Walker* Crowd::add(Edge& edge, int side, double s, int dir, const WalkerOptions&
   return p;
 }
 
+Walker* Crowd::waitToCross(Edge& edge, int side, int end, const WalkerOptions& opts) {
+  Arm* A = end > 0 ? edge.armB : edge.armA;
+  Node* N = end > 0 ? edge.b : edge.a;
+  if (!A || !N || N->stub || A->idx >= static_cast<int>(N->arms.size()) || N->arms[A->idx] != A) return nullptr;
+  const double s = mouthS(*A);
+  Walker* w = add(edge, side, clamp(s - end * 2, startOf(edge), endOf(edge)), end, opts);
+  Person& p = static_cast<Person&>(*w);
+  // (as decide() at the junction: over this arm, then away along it on the other side)
+  const int i = A->idx;
+  const int sg = edgeSide(*A, side);
+  p.jnode = N;
+  p.jarms = static_cast<int>(N->arms.size());
+  p.moves = {CROSS, i, sg, LEAVE, i, -sg};
+  p.mi = 0;
+  p.mArm = i;
+  p.mSide = sg;
+  p.s = s;
+  p.np = 0;
+  p.pi = 0;
+  nextMove(p);
+  return w;
+}
+
 bool Crowd::adopt(double x, double y, double z, int look) {
   if (target <= 0 || static_cast<int>(all.size()) >= CROWD_MAX) return false;
   const std::optional<PavementAt> at = nearestPavement(x, z, 8);
@@ -480,11 +503,20 @@ void Crowd::update(double dt, const PlayerState& player_, const std::vector<Traf
   // walk on, on the houses' side of the pavement
   if (!railWaits.empty())
     for (Person* p : all) {
-      if (p->state == "gone" || p->mode != MODE::PAUSE || !p->edge) continue;
-      bool waitedFor = false;
-      for (const std::array<double, 2>& w : railWaits)
-        if (std::abs(w[0] - p->x) < 0.3 && std::abs(w[1] - p->z) < 0.3) waitedFor = true;
+      if (p->state == "gone") continue;
+      // (one of two or three together: their leader, at a kerb, takes them along)
+      Person* k = p->mode == MODE::FOLLOW && p->leader ? p->leader : p;
+      if ((k->mode != MODE::PAUSE && k->mode != MODE::KERB) || !k->edge) continue;
+      const std::array<double, 6>* waitedFor = nullptr;
+      for (const std::array<double, 6>& w : railWaits)
+        if (std::abs(w[0] - p->x) < 0.3 && std::abs(w[1] - p->z) < 0.3) waitedFor = &w;
       if (!waitedFor) continue;
+      // (2.6) somebody waiting at a kerb to cross: off the track, and on waiting there
+      if (k->mode == MODE::KERB) {
+        offTrack(*k, *p, *waitedFor);
+        continue;
+      }
+      if (k != p) continue;
       if (p->partner) {
         p->partner->until = time;
         p->partner->partner = nullptr;
@@ -1458,6 +1490,55 @@ void Crowd::atKerb(Person& p, bool back) {
   }
   // at a light or in a gap they are someone waiting to cross from the start; at a zebra crossing once it is fair to the vehicles
   if (back || p.xRule != RULE::ZEBRA) registerAt(p);
+}
+
+void Crowd::offTrack(Person& p, const Person& in, const std::array<double, 6>& w) {
+  // across the track's way, to their side of it, till they are clear of a tram passing (its half and a step: 2.5 m from
+  // the middle of the track) – a metre at least; where that is the carriageway or a wall: back from the kerb as well
+  // (`in`: the one the tram waits for – they or one with them)
+  double nx = -p.ax;
+  double nz = -p.az;
+  double off = 0;
+  const double hl = len(w[4], w[5]);
+  if (hl > 0.1) {
+    nx = -w[5] / hl;
+    nz = w[4] / hl;
+    off = (in.x - w[2]) * nx + (in.z - w[3]) * nz;
+    if (off < 0) {
+      nx = -nx;
+      nz = -nz;
+      off = -off;
+    }
+  }
+  const double d = std::max(1.0, 2.5 - off);
+  const auto clearAt = [&](double x, double z) {
+    if (world.surfaceAt(x, z, p.y + 1, hit) && hit.zone == 0) return false;
+    return !(blocked && blocked(x, p.y, z, 0.25));
+  };
+  double tx = p.x + nx * d;
+  double tz = p.z + nz * d;
+  for (const double back : {0.0, 0.8, 1.6}) {
+    const double x = p.x + nx * d - p.ax * back;
+    const double z = p.z + nz * d - p.az * back;
+    if (clearAt(x, z)) {
+      tx = x;
+      tz = z;
+      break;
+    }
+  }
+  // (walked there – from where they stand, stepped back perhaps – and at the kerb again there: still waiting to cross)
+  p.bx = p.x;
+  p.by = p.y;
+  p.bz = p.z;
+  p.kback = p.kcur = 0;
+  p.np = 0;
+  p.pi = 0;
+  putXYZ(p, tx, p.y, tz);
+  p.mode = MODE::WALK;
+  p.modeT = 0;
+  p.next = NEXT::BACK;
+  p.dodge = p.dodgeTo = 0;
+  p.dmin = p.dmax = 0;
 }
 
 void Crowd::registerAt(Person& p) {

@@ -369,6 +369,57 @@ void offTheTracks() {
   ok(-w->z > 4.3, "on the houses' side of the pavement (" + f(-w->z) + " m from the middle of the street, from " + f(-z0) + ")");
 }
 
+void kerbOnTheTrack() {
+  test("(2.6) waiting at a kerb on a tram's track, the tram's nose on their way over: they step off the track, the tram goes, then they cross");
+  auto st = street(400);
+  WalkerOptions o = opts(7, AGE::ADULT, 1.3, st->edge, SOUTH, 200);
+  o.margin = 1.8;
+  Walker* w = st->traffic->crowd->add(*st->edge, NORTH, 196, 1, o);
+  const PlayerState player = nobody();
+  for (double t = 0; t < 8 && st->traffic->crowd->modeOf(*w) != "kerb"; t += TDT) {
+    st->signals->update(TDT);
+    st->traffic->update(TDT, player);
+  }
+  ok(st->traffic->crowd->modeOf(*w) == "kerb", "waits at the kerb (" + st->traffic->crowd->modeOf(*w) + ")");
+  // a track over the street from north to south, 1.6 m east of them (a tram 2.65 m wide is 1.85 m from its middle and
+  // nearer: a tram stops for them) – a tram on it southwards, its nose just over the kerb, on their way over (as
+  // RailTraffic does: it stands while they are that near its track, and runs on when they are not)
+  const double trackX = w->x + 1.6;
+  const double z0 = w->z;
+  PlayerState tram = car(trackX, -2.25 - 6, M_PI_, 0);
+  tram.length = 12;
+  tram.width = 2.4;
+  st->traffic->obstacles = {&tram};
+  double stood = 0;
+  double off = 0;
+  bool onRoad = false;
+  bool over = false;
+  bool crossed = false;
+  for (double t = 0; t < 60 && !over; t += TDT) {
+    st->signals->update(TDT);
+    const bool near = std::abs(w->x - trackX) < 1.85 && w->z < 0 && tram.z < 0;
+    st->traffic->crowd->railWaits.clear();
+    if (near && tram.speed < 0.3) {
+      st->traffic->crowd->railWaits.push_back({w->x, w->z, trackX, w->z, 0, 1});
+      stood += TDT;
+    } else if (tram.z < 40) {
+      tram.speed = std::min(8.0, tram.speed + 1.2 * TDT);
+      tram.z += tram.speed * TDT;
+    } else st->traffic->obstacles.clear();
+    if (near && tram.speed >= 0.3) tram.speed = 0;
+    st->traffic->update(TDT, player);
+    off = std::max(off, std::abs(w->x - trackX));
+    if (w->state != "cross" && !crossed && w->z > -2.75) onRoad = true;
+    if (w->state == "cross") crossed = true;
+    if (crossed && w->z > 3.5 && w->state == "walk") over = true;
+  }
+  st->traffic->obstacles.clear();
+  ok(stood < 10, "the tram stood " + f(stood, 1) + " s for them");
+  ok(off > 2.3, "stepped off the track (" + f(off) + " m from its middle at most)");
+  ok(!onRoad, "not onto the carriageway meanwhile (from " + f(-z0) + " m north of the middle)");
+  ok(crossed && over, "crossed after the tram (" + std::string(crossed ? "crossed" : "never crossed") + ", now " + st->traffic->crowd->modeOf(*w) + ")");
+}
+
 void horn() {
   test("the horn: those in front of the vehicle start and stop short");
   auto st = street(400);
@@ -651,6 +702,7 @@ int main() {
   passing();
   stepBack();
   offTheTracks();
+  kerbOnTheTrack();
   horn();
   nightAndRain();
   paces();

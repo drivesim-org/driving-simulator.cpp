@@ -200,9 +200,13 @@ class Crowd {
   /**
    * (2.3.0) Where trams stand, waiting for somebody on their track (RailTraffic::waitsFor, set by the game each step):
    * whoever stands about there – a chat, a shop window, a rest on a pavement the tracks run over – stops and steps
-   * towards the houses.
+   * towards the houses.  (2.6) Whoever waits at a kerb there – to cross at a corner the tracks run over – steps off the
+   * track, across its way, and waits there: the tram's nose stood on their way over and they waited for it, the tram
+   * for them (the real map, Kassel: a tram stood minutes for somebody at a kerb).
+   * Each: x, z of the one waited for; x, z of the middle of the track beside them and the way it runs there (unit; 0, 0:
+   * not known – then back from the kerb).
    */
-  std::vector<std::array<double, 2>> railWaits;
+  std::vector<std::array<double, 6>> railWaits;
 
   /** Everybody (for the traffic, the picture, the replay). */
   const std::vector<Walker*>& people();
@@ -228,6 +232,11 @@ class Crowd {
   bool crossingLane(const Lane& lane);
   /** Put somebody on the pavement of `edge` on `side`, `s` metres along it, walking `dir` (+1 towards its end b). */
   Walker* add(Edge& edge, int side, double s, int dir, const WalkerOptions& opts = {});
+  /**
+   * (2.6, for a test) Somebody who walks to the mouth of `edge` at its end (`end` +1: b, −1: a) on `side` and waits
+   * there at the kerb to cross it (as at a junction without a crossing) – null where it has no junction there.
+   */
+  Walker* waitToCross(Edge& edge, int side, int end, const WalkerOptions& opts = {});
   /**
    * Somebody who has just got off a tram or a bus at (x, y, z): from here on
    * one of the people of the town – if there is a pavement within a few
@@ -307,6 +316,7 @@ class Crowd {
   double faceRoad(Person& p);
   void stand(Person& p, int why, double seconds, double face);
   void atKerb(Person& p, bool back = false);
+  void offTrack(Person& p, const Person& in, const std::array<double, 6>& w);
   void registerAt(Person& p);
   void go(Person& p);
   void crossed(Person& p);
