@@ -2861,7 +2861,7 @@
 "news.2_6_8.benches":"A szerkesztőben lerakott padokat a Poly Haven „Painted Wooden Bench” modellje rajzolja.",
 "news.2_6_8.near":"Csak a legközelebbi lámpák és padok használják a részletes modelleket (számítógépen 24, telefonon 8), hogy a kép folyamatos maradjon; amíg egy modell nem töltődött le, a játék sajátja látszik.",
 "news.2_6_8.credits":"A modellek egyszer töltődnek le a textúrákkal együtt (2k-ban kb. 14 MB), szerzőik a „Névjegy” alatt szerepelnek.",
-"news.next_tram.intro":"Két javítás a körülöttük lévő gyalogosok és autók miatt feltartott villamosokhoz. Javítva:",
-"news.next_tram.fix":"A villamos már nem áll perceken át valaki előtt, aki a járdaszélen vár, hogy ott keljen át, ahol a sín a sarkon halad át, miközben mindketten a másikra várnak: az illető most lelép a sínről, a villamos elhalad, majd ő átkel.",
-"news.next_tram.cars":"Az autók már nem hajtanak rá a villamossínekre közvetlenül egy kereszteződés előtt, ha mögöttük nincs számukra hely: aki egy másik autó mögött a farával a síneken várna, most a sínek előtt vár, és a villamos nem áll egy percig."
+"news.2_6_9.intro":"Két javítás a körülöttük lévő gyalogosok és autók miatt feltartott villamosokhoz. Javítva:",
+"news.2_6_9.fix":"A villamos már nem áll perceken át valaki előtt, aki a járdaszélen vár, hogy ott keljen át, ahol a sín a sarkon halad át, miközben mindketten a másikra várnak: az illető most lelép a sínről, a villamos elhalad, majd ő átkel.",
+"news.2_6_9.cars":"Az autók már nem hajtanak rá a villamossínekre közvetlenül egy kereszteződés előtt, ha mögöttük nincs számukra hely: aki egy másik autó mögött a farával a síneken várna, most a sínek előtt vár, és a villamos nem áll egy percig."
 }

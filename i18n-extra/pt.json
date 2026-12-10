@@ -414,7 +414,7 @@
   "news.2_6_8.benches": "Os bancos colocados no editor são desenhados com «Painted Wooden Bench» do Poly Haven.",
   "news.2_6_8.near": "Só os candeeiros e bancos mais próximos usam os modelos detalhados (24 em computadores, 8 em telemóveis), para que a imagem continue fluida; até um modelo ser transferido, é desenhado o do jogo.",
   "news.2_6_8.credits": "Os modelos são transferidos uma vez juntamente com as texturas (cerca de 14 MB em 2k) e os seus autores são referidos em «Acerca».",
-  "news.next_tram.intro": "Duas correções para os elétricos retidos pelos peões e pelos carros à sua volta. Corrigido:",
-  "news.next_tram.fix": "Um elétrico já não fica parado durante minutos diante de alguém que espera no lancil para atravessar onde a sua linha passa pela esquina, cada um à espera do outro: agora a pessoa afasta-se da linha, o elétrico passa e depois ela atravessa.",
-  "news.next_tram.cars": "Os carros já não entram nos carris do elétrico mesmo antes de um cruzamento quando não há espaço para eles do outro lado: o que teria de esperar atrás de outro carro com a traseira sobre os carris espera agora antes da linha, e o elétrico não fica retido um minuto."
+  "news.2_6_9.intro": "Duas correções para os elétricos retidos pelos peões e pelos carros à sua volta. Corrigido:",
+  "news.2_6_9.fix": "Um elétrico já não fica parado durante minutos diante de alguém que espera no lancil para atravessar onde a sua linha passa pela esquina, cada um à espera do outro: agora a pessoa afasta-se da linha, o elétrico passa e depois ela atravessa.",
+  "news.2_6_9.cars": "Os carros já não entram nos carris do elétrico mesmo antes de um cruzamento quando não há espaço para eles do outro lado: o que teria de esperar atrás de outro carro com a traseira sobre os carris espera agora antes da linha, e o elétrico não fica retido um minuto."
 }

@@ -2861,7 +2861,7 @@
 "news.2_6_8.benches":"Ławki ustawione w edytorze są rysowane modelem „Painted Wooden Bench” z Poly Haven.",
 "news.2_6_8.near":"Tylko najbliższe latarnie i ławki korzystają ze szczegółowych modeli (24 na komputerach, 8 na telefonach), aby obraz pozostał płynny; dopóki model się nie pobierze, rysowany jest ten z gry.",
 "news.2_6_8.credits":"Modele są pobierane jednorazowo razem z teksturami (około 14 MB w 2k), a ich autorzy są wymienieni w sekcji „O grze”.",
-"news.next_tram.intro":"Dwie poprawki dla tramwajów zatrzymywanych przez pieszych i samochody wokół nich. Naprawiono:",
-"news.next_tram.fix":"Tramwaj nie stoi już minutami przed kimś, kto czeka na krawężniku, by przejść tam, gdzie tory biegną przez narożnik, gdy każde czeka na drugie: ta osoba schodzi teraz z torów, tramwaj przejeżdża, a potem ona przechodzi.",
-"news.next_tram.cars":"Samochody nie wjeżdżają już na torowisko tramwajowe tuż przed skrzyżowaniem, gdy za nim nie ma dla nich miejsca: ten, który musiałby czekać za innym autem z tyłem na szynach, czeka teraz przed torami, a tramwaj nie stoi przez minutę."
+"news.2_6_9.intro":"Dwie poprawki dla tramwajów zatrzymywanych przez pieszych i samochody wokół nich. Naprawiono:",
+"news.2_6_9.fix":"Tramwaj nie stoi już minutami przed kimś, kto czeka na krawężniku, by przejść tam, gdzie tory biegną przez narożnik, gdy każde czeka na drugie: ta osoba schodzi teraz z torów, tramwaj przejeżdża, a potem ona przechodzi.",
+"news.2_6_9.cars":"Samochody nie wjeżdżają już na torowisko tramwajowe tuż przed skrzyżowaniem, gdy za nim nie ma dla nich miejsca: ten, który musiałby czekać za innym autem z tyłem na szynach, czeka teraz przed torami, a tramwaj nie stoi przez minutę."
 }
