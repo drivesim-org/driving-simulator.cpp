@@ -382,5 +382,7 @@
   "news.2_6_3.routes": "Os percursos desenham-se com um dedo pelas ruas; uma lição pode ter percurso próprio.",
   "news.2_6_3.rules": "Novas faltas: estacionar num lugar para deficientes e seguir na faixa de ultrapassagem de uma estrada 2+1 sem ninguém para ultrapassar. Os cones da pista de treino e dos locais de teste podem ser derrubados.",
   "news.2_6_3.garages": "Uma garagem que o mapa só pinta torna-se real com um toque; quem entra mais tarde numa sessão vê as portas como os outros as deixaram; uma categoria do Poly Haven enche uma garagem ou uma área de uma vez.",
-  "news.2_6_3.houses": "O painel de preços de um posto pode ser mudado e girado; janelas e portas que já não cabem numa casa redimensionada voltam às paredes ou saem com um toque."
+  "news.2_6_3.houses": "O painel de preços de um posto pode ser mudado e girado; janelas e portas que já não cabem numa casa redimensionada voltam às paredes ou saem com um toque.",
+  "news.next_fix10.intro": "Uma correção para modelos do Poly Haven (issue #10). Corrigido:",
+  "news.next_fix10.windows": "Os modelos metálicos do Poly Haven, como as persianas de enrolar em janelas e portas, eram desenhados a preto com os materiais detalhados ativos. Agora o metal reflete a luz do céu e eles ficam como em polyhaven.com."
 }

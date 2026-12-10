@@ -2829,5 +2829,7 @@
 "news.2_6_3.routes":"A rögzített útvonalakat egy ujjal lehet az utak mentén rajzolni; egy leckének saját útvonala is lehet.",
 "news.2_6_3.rules":"Új hibák: parkolás mozgáskorlátozott helyen, és a 2+1-es út előzősávjában maradás, amikor nincs kit megelőzni. A gyakorlópálya és a tesztterek bólyái feldönthetők.",
 "news.2_6_3.garages":"A térképen csak festett garázs egy koppintással igazivá válik; aki később csatlakozik egy menethez, úgy látja a kapukat, ahogy a többiek hagyták; egy Poly Haven-kategória egyszerre tölt meg egy garázst vagy egy területet.",
-"news.2_6_3.houses":"A kút ártáblája áthelyezhető és elforgatható; a kisebbre vett ház falaira már nem férő ablakok és ajtók egy koppintással visszakerülnek a falra vagy eltűnnek."
+"news.2_6_3.houses":"A kút ártáblája áthelyezhető és elforgatható; a kisebbre vett ház falaira már nem férő ablakok és ajtók egy koppintással visszakerülnek a falra vagy eltűnnek.",
+"news.next_fix10.intro":"Javítás a Poly Haven modelljeihez (#10-es hibajegy). Javítva:",
+"news.next_fix10.windows":"A Poly Haven fémmodelljei, például az ablakok és ajtók redőnyei, részletes anyagok mellett feketén jelentek meg. A fém most az égbolt fényét tükrözi, és úgy néznek ki, mint a polyhaven.com-on."
 }

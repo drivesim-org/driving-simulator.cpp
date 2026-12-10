@@ -382,5 +382,7 @@
   "news.2_6_3.routes": "Traseele se desenează cu un deget pe străzi; o lecție poate avea traseul ei.",
   "news.2_6_3.rules": "Greșeli noi: parcarea pe un loc pentru persoane cu dizabilități și mersul pe banda de depășire a unui drum 2+1 fără cineva de depășit. Conurile de pe poligon și de pe locurile de test pot fi dărâmate.",
   "news.2_6_3.garages": "Un garaj doar pictat de hartă devine unul adevărat cu o atingere; cine intră mai târziu într-o sesiune vede ușile cum le-au lăsat ceilalți; o categorie Poly Haven umple dintr-odată un garaj sau o zonă.",
-  "news.2_6_3.houses": "Panoul cu prețuri al unei benzinării poate fi mutat și rotit; ferestrele și ușile care nu mai încap pe o casă redimensionată sunt mutate pe pereți sau eliminate cu o atingere."
+  "news.2_6_3.houses": "Panoul cu prețuri al unei benzinării poate fi mutat și rotit; ferestrele și ușile care nu mai încap pe o casă redimensionată sunt mutate pe pereți sau eliminate cu o atingere.",
+  "news.next_fix10.intro": "O corectură pentru modelele de pe Poly Haven (problema #10). Corectat:",
+  "news.next_fix10.windows": "Modelele metalice de pe Poly Haven, de exemplu rulourile de la ferestre și uși, erau desenate negre când materialele detaliate erau pornite. Metalul reflectă acum lumina cerului și arată ca pe polyhaven.com."
 }

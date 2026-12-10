@@ -2829,5 +2829,7 @@
 "news.2_6_3.routes":"Rute tetap digambar dengan satu jari menyusuri jalan; sebuah pelajaran bisa punya rute sendiri.",
 "news.2_6_3.rules":"Kesalahan baru: parkir di tempat penyandang disabilitas, dan terus di lajur menyalip jalan 2+1 padahal tak ada yang disalip. Kerucut di lapangan latihan dan tempat uji bisa tertabrak jatuh.",
 "news.2_6_3.garages":"Garasi yang hanya dicat oleh peta menjadi sungguhan dengan satu ketukan; yang bergabung belakangan ke sesi melihat pintu seperti ditinggalkan yang lain; satu kategori Poly Haven mengisi garasi atau area sekaligus.",
-"news.2_6_3.houses":"Papan harga SPBU bisa dipindah dan diputar; jendela dan pintu yang tak lagi muat di rumah yang diubah ukurannya digeser ke dinding atau dihapus dengan satu ketukan."
+"news.2_6_3.houses":"Papan harga SPBU bisa dipindah dan diputar; jendela dan pintu yang tak lagi muat di rumah yang diubah ukurannya digeser ke dinding atau dihapus dengan satu ketukan.",
+"news.next_fix10.intro":"Perbaikan untuk model dari Poly Haven (isu #10). Diperbaiki:",
+"news.next_fix10.windows":"Model logam dari Poly Haven, seperti rolling door pada jendela dan pintu, digambar hitam saat material detail aktif. Kini logam memantulkan cahaya langit, dan tampilannya seperti di polyhaven.com."
 }

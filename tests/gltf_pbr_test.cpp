@@ -15,7 +15,8 @@
  *  - **the picture** (OpenGL ES; said and left out where there is none): a wall lit from the side is brighter where
  *    its normal map leans towards the light and darker where it leans away – and the same as the plain material with
  *    the detailed materials off; a smooth surface has a sharper, brighter highlight than a rough one; occlusion
- *    darkens what only the sky lights.
+ *    darkens what only the sky lights; a metal is not black (issue #10: no environment map – it reflects the sky's
+ *    light, about as bright as the plain material).
  */
 #include <algorithm>
 #include <cmath>
@@ -175,6 +176,7 @@ void materials() {
   CHECK(fs.find("normal = normalize( fsTbn * fsMapN )") != std::string::npos, "the normal map bends the normal");
   CHECK(fs.find("material.specularShininess = clamp( 2.0 / ( fsAlpha * fsAlpha ) - 2.0") != std::string::npos && fs.find("texture2D( fsArmMap, vMapUv )") != std::string::npos, "the roughness sets the highlight");
   CHECK(fs.find("reflectedLight.indirectDiffuse *= mix( 1.0, fsArm.r, fsPbr.z )") != std::string::npos, "the occlusion lies on the sky's light");
+  CHECK(fs.find("reflectedLight.indirectSpecular += irradiance * BRDF_Lambert( material.specularColor ) * fsMetal") != std::string::npos, "a metal reflects the sky's light (issue #10)");
   ShaderParams plain = p;
   plain.patch = nullptr;
   CHECK(shaderKey(p) != shaderKey(plain), "a program of its own");
@@ -340,6 +342,27 @@ void pictures() {
   const double open = shot(withOcclusion(255, true), none, 1.2), hidden = shot(withOcclusion(60, true), none, 1.2), ignored = shot(withOcclusion(60, false), none, 1.2);
   std::printf("the sky's light: open %.1f, occluded %.1f, a picture whose red is no occlusion %.1f\n", open, hidden, ignored);
   CHECK(open > 20 && hidden < open * 0.6 && std::abs(ignored - open) < 3, "the occlusion is drawn (%.1f, %.1f, %.1f)", open, hidden, ignored);
+  // (issue #10) a metal – the ARM map's blue 1, a glTF model's metalness factor 1 – lit by the sky alone: no
+  // environment map to reflect, it reflected nothing and was black; it reflects the sky's light – about as bright as a
+  // surface of its colour, the same picture drawn plain
+  const auto metal = [&](uint8_t blue, double metallic) {
+    const TexturePtr arm = flat(255, 170, blue);
+    return skinmat::make({.map = colour}, [arm, metallic] {
+      skinmat::Maps m;
+      m.arm = arm;
+      m.occlusion = true;
+      m.gltf = true;
+      m.metallic = metallic;
+      return m;
+    });
+  };
+  const double skyPlain = shot(lambert({.map = colour}), none, 1.2), skyMetal = shot(metal(255, 1), none, 1.2), skyNoMetal = shot(metal(0, 1), none, 1.2);
+  std::printf("the sky's light: plain %.1f, a metal %.1f, no metal %.1f\n", skyPlain, skyMetal, skyNoMetal);
+  CHECK(skyPlain > 20 && skyMetal > skyPlain * 0.85 && skyMetal < skyPlain * 1.15, "a metal is not black where only the sky lights it (%.1f, plain %.1f)", skyMetal, skyPlain);
+  CHECK(std::abs(skyNoMetal - skyPlain) < 3, "what is no metal as before (%.1f, %.1f)", skyNoMetal, skyPlain);
+  const double sunPlain = shot(lambert({.map = colour}), Vector3(2, 3, 6), 1.2), sunMetal = shot(metal(255, 1), Vector3(2, 3, 6), 1.2);
+  std::printf("in the sun as well: plain %.1f, a metal %.1f\n", sunPlain, sunMetal);
+  CHECK(sunMetal > sunPlain * 0.45, "a metal in the sun is not black (%.1f, plain %.1f)", sunMetal, sunPlain);
 }
 
 }  // namespace

@@ -2829,5 +2829,7 @@
 "news.2_6_3.routes":"Sabit güzergâhlar yollar boyunca tek parmakla çizilir; bir dersin kendi güzergâhı olabilir.",
 "news.2_6_3.rules":"Yeni hatalar: engelli park yerine park etmek ve geçilecek kimse yokken 2+1 yolun sollama şeridinde gitmeye devam etmek. Alıştırma alanındaki ve test yerlerindeki koniler devrilebilir.",
 "news.2_6_3.garages":"Haritanın yalnızca boyadığı bir garaj tek dokunuşla gerçeğe dönüşür; bir oturuma sonradan katılan, kapıları diğerlerinin bıraktığı gibi görür; bir Poly Haven kategorisi bir garajı ya da alanı bir seferde doldurur.",
-"news.2_6_3.houses":"Bir istasyonun fiyat panosu taşınıp çevrilebilir; küçültülen bir eve artık sığmayan pencere ve kapılar tek dokunuşla duvarlara kaydırılır ya da kaldırılır."
+"news.2_6_3.houses":"Bir istasyonun fiyat panosu taşınıp çevrilebilir; küçültülen bir eve artık sığmayan pencere ve kapılar tek dokunuşla duvarlara kaydırılır ya da kaldırılır.",
+"news.next_fix10.intro":"Poly Haven modelleri için bir düzeltme (sorun #10). Düzeltildi:",
+"news.next_fix10.windows":"Pencere ve kapılardaki kepenkler gibi Poly Haven'ın metal modelleri, ayrıntılı malzemeler açıkken siyah çiziliyordu. Metal artık gökyüzünün ışığını yansıtıyor ve polyhaven.com'daki gibi görünüyorlar."
 }

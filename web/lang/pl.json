@@ -2829,5 +2829,7 @@
 "news.2_6_3.routes":"Stałe trasy rysuje się jednym palcem wzdłuż dróg; lekcja może mieć własną trasę.",
 "news.2_6_3.rules":"Nowe błędy: parkowanie na miejscu dla niepełnosprawnych i jazda pasem do wyprzedzania drogi 2+1, gdy nie ma kogo wyprzedzać. Pachołki na placu manewrowym i placach testowych można przewrócić.",
 "news.2_6_3.garages":"Garaż, który mapa tylko maluje, jednym dotknięciem staje się prawdziwy; kto dołączy później do sesji, widzi bramy tak, jak zostawili je inni; kategoria Poly Haven od razu wypełnia garaż lub obszar.",
-"news.2_6_3.houses":"Tablicę z cenami stacji można przenieść i obrócić; okna i drzwi, które nie mieszczą się już na zmniejszonym domu, jednym dotknięciem trafiają na ściany albo znikają."
+"news.2_6_3.houses":"Tablicę z cenami stacji można przenieść i obrócić; okna i drzwi, które nie mieszczą się już na zmniejszonym domu, jednym dotknięciem trafiają na ściany albo znikają.",
+"news.next_fix10.intro":"Poprawka dla modeli z Poly Haven (zgłoszenie #10). Naprawiono:",
+"news.next_fix10.windows":"Metalowe modele z Poly Haven, na przykład rolety w oknach i drzwiach, były rysowane na czarno przy włączonych szczegółowych materiałach. Metal odbija teraz światło nieba i wyglądają tak jak na polyhaven.com."
 }
