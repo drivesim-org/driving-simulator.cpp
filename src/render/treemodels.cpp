@@ -9,6 +9,7 @@
 #include "patch/treemodel.h"
 #include "render/assetmodels.h"
 #include "render/props.h"
+#include "platform/plat.h"
 
 namespace fs {
 
@@ -246,6 +247,18 @@ bool TreeModelRenderer::makePicture(Model& m) {
   renderer->setClearColor(Color(0.16, 0.22, 0.12), 0);
   renderer->autoClear = true;
   renderer->render(*scene, *camera);
+  // (what came of it, said once: its pixels that are the model)
+  {
+    std::vector<uint8_t> px(static_cast<size_t>(side) * static_cast<size_t>(side) * 4);
+    renderer->readPixels(0, 0, side, side, px.data());
+    size_t solid = 0, coloured = 0;
+    for (size_t i = 0; i + 3 < px.size(); i += 4) {
+      solid += px[i + 3] > 127 ? 1 : 0;
+      coloured += std::abs(px[i] - 41) + std::abs(px[i + 1] - 56) + std::abs(px[i + 2] - 31) > 30 ? 1 : 0;
+    }
+    plat::log("[trees] the far picture of " + m.asset + ": " + std::to_string(solid) + " solid, " + std::to_string(coloured) + " coloured of " + std::to_string(side * side) + " pixels; " +
+              std::to_string(static_cast<long>(m.triangles)) + " triangles, " + std::to_string(m.full.size()) + " meshes");
+  }
   renderer->setRenderTarget(before);
   renderer->setClearColor(clear, alpha);
   renderer->autoClear = autoClear;
