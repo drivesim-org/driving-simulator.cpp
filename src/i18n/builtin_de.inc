@@ -2885,8 +2885,8 @@ R"FSLANG({
 "news.2_6_12.traffic":"13 weitere Karosserien echter Autos der späten 1990er fahren im Verkehr: Limousinen mit Hinterradantrieb von klein bis groß, Kombis, ein Van sowie Kompakt- und Kleinwagen – jede mit ihren eigenen Maßen, Fenstern und Leuchten, vom Spiel selbst gezeichnet, ohne Embleme oder Logos.",
 "news.2_6_12.choose":"Alle 23 echten Autos lassen sich in Klasse B als dein Auto wählen und stehen auf dem Testplatz in einer eigenen Reihe; die mit Hinterradantrieb werden über die Hinterräder angetrieben.",
 "news.2_6_12.mix":"Etwa drei von vier Autos im Verkehr sind jetzt echte Autos dieser Zeit.",
-"news.next_trees.intro":"Die Bäume des Welt-Editors lassen sich durch echte 3D-Modelle ersetzen. Neu:",
-"news.next_trees.replace":"Tippe im Welt-Editor auf einen Baum: „Durch ein Modell ersetzen …“ setzt ein Modell deiner Bibliothek oder eines der Baum- und Pflanzenmodelle von Poly Haven an seine Stelle – Größe und Download werden vorher angezeigt; Ort, Drehung und Höhe bleiben.",
-"news.next_trees.all":"„Alle Bäume dieser Art …“ gibt jedem Baum dieser Art im Bild, in einem Gebiet, in den geladenen Kacheln oder auf der ganzen Karte ein Modell oder eine zufällige Mischung, in einem Schritt; „Zurück zum Baum des Spiels“ nimmt einen oder alle zurück.",
-"news.next_trees.fast":"Viele Modellbäume bleiben flüssig: die nächsten werden vollständig gezeichnet, weiter entfernte als leichtere Kopie und ganz ferne als Bild; ein schweres Modell wird mit seinen Zahlen gekennzeichnet."
+"news.2_6_13.intro":"Die Bäume des Welt-Editors lassen sich durch echte 3D-Modelle ersetzen. Neu:",
+"news.2_6_13.replace":"Tippe im Welt-Editor auf einen Baum: „Durch ein Modell ersetzen …“ setzt ein Modell deiner Bibliothek oder eines der Baum- und Pflanzenmodelle von Poly Haven an seine Stelle – Größe und Download werden vorher angezeigt; Ort, Drehung und Höhe bleiben.",
+"news.2_6_13.all":"„Alle Bäume dieser Art …“ gibt jedem Baum dieser Art im Bild, in einem Gebiet, in den geladenen Kacheln oder auf der ganzen Karte ein Modell oder eine zufällige Mischung, in einem Schritt; „Zurück zum Baum des Spiels“ nimmt einen oder alle zurück.",
+"news.2_6_13.fast":"Viele Modellbäume bleiben flüssig: die nächsten werden vollständig gezeichnet, weiter entfernte als leichtere Kopie und ganz ferne als Bild; ein schweres Modell wird mit seinen Zahlen gekennzeichnet."
 })FSLANG"
