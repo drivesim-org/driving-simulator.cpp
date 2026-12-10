@@ -262,10 +262,21 @@ struct Reader {
       if (n.at("mesh").isNumber()) {
         const int mi = static_cast<int>(n.at("mesh").number);
         if (!meshes.isArray() || mi < 0 || static_cast<size_t>(mi) >= meshes.array.size()) return fail(why, "a mesh that is not there");
-        // the normals turn with the inverse transpose; for the plain transforms of models (rotation, scale) the
-        // matrix itself with the normals made unit length again is near enough – a mirrored node turns the triangles
-        const double det = world[0] * (world[5] * world[10] - world[9] * world[6]) - world[4] * (world[1] * world[10] - world[9] * world[2]) +
-                           world[8] * (world[1] * world[6] - world[5] * world[2]);
+        // True inverse-transpose 3x3 normal matrix so non-uniform scale and mirrored nodes (det < 0) preserve outward normals
+        const double m00 = world[0], m01 = world[4], m02 = world[8];
+        const double m10 = world[1], m11 = world[5], m12 = world[9];
+        const double m20 = world[2], m21 = world[6], m22 = world[10];
+        const double c00 = m11 * m22 - m12 * m21;
+        const double c01 = -(m10 * m22 - m12 * m20);
+        const double c02 = m10 * m21 - m11 * m20;
+        const double c10 = -(m01 * m22 - m02 * m21);
+        const double c11 = m00 * m22 - m02 * m20;
+        const double c12 = -(m00 * m21 - m01 * m20);
+        const double c20 = m01 * m12 - m02 * m11;
+        const double c21 = -(m00 * m12 - m02 * m10);
+        const double c22 = m00 * m11 - m01 * m10;
+        const double det = m00 * c00 + m01 * c01 + m02 * c02;
+        const double nSign = det < 0 ? -1.0 : 1.0;
         for (const Json& pj : meshes.array[mi].at("primitives").array) {
           const int mode = pj.at("mode").isNumber() ? static_cast<int>(pj.at("mode").number) : 4;
           if (mode != 4) {
@@ -316,10 +327,13 @@ struct Reader {
             first = false;
             if (!p.normal.empty()) {
               const double nx = p.normal[i * 3], ny = p.normal[i * 3 + 1], nz = p.normal[i * 3 + 2];
-              double o[3];
-              for (int k = 0; k < 3; k++) o[k] = world[k] * nx + world[4 + k] * ny + world[8 + k] * nz;
-              const double len = std::hypot(o[0], o[1], o[2]);
-              for (int k = 0; k < 3; k++) p.normal[i * 3 + static_cast<size_t>(k)] = static_cast<float>(len > 0 ? o[k] / len : 0);
+              const double ox = (c00 * nx + c01 * ny + c02 * nz) * nSign;
+              const double oy = (c10 * nx + c11 * ny + c12 * nz) * nSign;
+              const double oz = (c20 * nx + c21 * ny + c22 * nz) * nSign;
+              const double len = std::hypot(ox, oy, oz);
+              p.normal[i * 3] = static_cast<float>(len > 0 ? ox / len : 0);
+              p.normal[i * 3 + 1] = static_cast<float>(len > 0 ? oy / len : 0);
+              p.normal[i * 3 + 2] = static_cast<float>(len > 0 ? oz / len : 0);
             }
           }
           p.material = pj.at("material").isNumber() && static_cast<size_t>(pj.at("material").number) < m.materials.size() ? static_cast<int>(pj.at("material").number) : -1;
@@ -534,9 +548,8 @@ ObjectPtr buildObject(const Model& model, const MaterialMaker& maker) {
       p.color = Color(0.8, 0.8, 0.8);
     } else {
       const Material& m = model.materials[i];
-      // (the factor is linear; the engine's colours are sRGB, as three.js's Color.setRGB takes them with the colour management of the game)
-      const auto srgb = [](double v) { return v <= 0.0031308 ? v * 12.92 : 1.055 * std::pow(v, 1 / 2.4) - 0.055; };
-      p.color = Color(srgb(m.base[0]), srgb(m.base[1]), srgb(m.base[2]));
+      // glTF baseColorFactor is linear sRGB, which matches Color(r, g, b) working space directly
+      p.color = Color(m.base[0], m.base[1], m.base[2]);
       p.map = texture(m.baseTex);
       if (m.alphaMode == "BLEND") {
         p.transparent = true;

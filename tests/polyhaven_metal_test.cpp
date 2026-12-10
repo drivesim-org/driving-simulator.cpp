@@ -128,19 +128,33 @@ void rollerShutter() {
     std::printf("  %s, %s: %.1f on average, %.1f at the brightest\n", name, skinmat::detailed() ? "detailed" : "plain", mean, best);
     return mean;
   };
-  // both sides (the shutter is drawn from both): in the sun and in the shade
+  // both sides (the shutter is drawn from both): direct sun, oblique sun (real-game angle), and shade
   for (const double side : {1.0, -1.0}) {
-    const Vector3 sun(3, 5, 8), behind(3, 5, -8);
+    const Vector3 sun(3, 5, 8), oblique(8, 12, 4), behind(3, 5, -8);
     const char* const sunName = side > 0 ? "front, sun" : "back, sun";
+    const char* const obliqueName = side > 0 ? "front, oblique" : "back, oblique";
     const char* const shadeName = side > 0 ? "front, shade" : "back, shade";
     skinmat::setDetailed(true);
     plat::native::drain();
-    const double litOn = shot(side, sun, sunName), shadeOn = shot(side, behind, shadeName);
+    const double litOn = shot(side, sun, sunName), obOn = shot(side, oblique, obliqueName), shadeOn = shot(side, behind, shadeName);
     skinmat::setDetailed(false);
-    const double litOff = shot(side, sun, sunName), shadeOff = shot(side, behind, shadeName);
+    const double litOff = shot(side, sun, sunName), obOff = shot(side, oblique, obliqueName), shadeOff = shot(side, behind, shadeName);
     CHECK(shadeOff > 30 && litOff > shadeOff, "drawn plain: lit (%.1f in the sun, %.1f in the shade)", litOff, shadeOff);
     CHECK(shadeOn > shadeOff * 0.85, "in the shade, in detail: about as bright as plain, not black (%.1f, plain %.1f)", shadeOn, shadeOff);
-    CHECK(litOn > litOff * 0.6 && litOn > 60, "in the sun, in detail: not black (%.1f, plain %.1f)", litOn, litOff);
+    CHECK(litOn > litOff * 0.85 && litOn > 80, "in the sun, in detail: matches plain/Poly Haven brightness (%.1f, plain %.1f)", litOn, litOff);
+    CHECK(obOn > obOff * 0.82 && obOn > shadeOn * 1.15, "at oblique sunlight angle, metal stays bright (%.1f, plain %.1f, shade %.1f)", obOn, obOff, shadeOn);
+  }
+  // also verify under the real game's ACESFilmic tone mapping + 0.85 exposure
+  renderer.toneMapping = true;
+  renderer.toneMappingExposure = 0.85;
+  {
+    const Vector3 oblique(8, 12, 4);
+    skinmat::setDetailed(true);
+    plat::native::drain();
+    const double acesOn = shot(1.0, oblique, "front, aces_oblique");
+    skinmat::setDetailed(false);
+    const double acesOff = shot(1.0, oblique, "front, aces_oblique");
+    CHECK(acesOn > acesOff * 0.82 && acesOn > 55, "under ACES 0.85 + oblique sun: metal matches plain (%.1f, plain %.1f)", acesOn, acesOff);
   }
   skinmat::setDetailed(true);
   patch::Assets::get().clear();

@@ -178,6 +178,7 @@ void AssetModels::retex(Object3D& into, const Json& tex) {
         maps.normal = nor.empty() ? nullptr : map(nor);
         maps.arm = arm.empty() ? nullptr : map(arm);
         maps.occlusion = true;
+        maps.metallic = arm.empty() ? 0.0 : 1.0;
         return maps;
       });
       it = onModel_.emplace(key, std::move(made)).first;
@@ -276,6 +277,7 @@ MaterialPtr AssetModels::skin(const std::string& id) {
     maps.normal = nor.empty() ? nullptr : map(nor);
     maps.arm = arm.empty() ? nullptr : map(arm);
     maps.occlusion = true;
+    maps.metallic = arm.empty() ? 0.0 : 1.0;
     return maps;
   });
   // --- lane t: end ---

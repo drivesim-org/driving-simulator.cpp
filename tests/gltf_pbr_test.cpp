@@ -175,8 +175,8 @@ void materials() {
   CHECK(fs.find("mat3 fsTangentFrame") != std::string::npos && fs.find("uniform sampler2D fsNormalMap") != std::string::npos, "the tangent frame and the maps are in it");
   CHECK(fs.find("normal = normalize( fsTbn * fsMapN )") != std::string::npos, "the normal map bends the normal");
   CHECK(fs.find("material.specularShininess = clamp( 2.0 / ( fsAlpha * fsAlpha ) - 2.0") != std::string::npos && fs.find("texture2D( fsArmMap, vMapUv )") != std::string::npos, "the roughness sets the highlight");
-  CHECK(fs.find("reflectedLight.indirectDiffuse *= mix( 1.0, fsArm.r, fsPbr.z )") != std::string::npos, "the occlusion lies on the sky's light");
-  CHECK(fs.find("reflectedLight.indirectSpecular += irradiance * BRDF_Lambert( material.specularColor ) * fsMetal") != std::string::npos, "a metal reflects the sky's light (issue #10)");
+  CHECK(fs.find("reflectedLight.indirectDiffuse *= fsSkinAo") != std::string::npos, "the occlusion lies on the sky's light");
+  CHECK(fs.find("reflectedLight.indirectSpecular += ( fsEnv * RECIPROCAL_PI ) * fsBrdf") != std::string::npos && fs.find("RE_Direct_FsSkin") != std::string::npos, "GGX direct and analytical sky IBL for metals");
   ShaderParams plain = p;
   plain.patch = nullptr;
   CHECK(shaderKey(p) != shaderKey(plain), "a program of its own");

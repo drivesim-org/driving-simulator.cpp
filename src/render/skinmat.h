@@ -41,6 +41,8 @@ struct Maps {
   bool gltf = false;
   double roughness = 1;
   double metallic = 0;
+  /** allow PBR shading even when the material has no colour texture (e.g. painted/chrome vehicle parts) */
+  bool allowNoMap = false;
 };
 
 inline constexpr const char* DETAIL_KEY = "fahrsim2.editor.detail";

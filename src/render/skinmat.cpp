@@ -39,6 +39,12 @@ uniform sampler2D fsNormalMap;
 uniform sampler2D fsArmMap;
 uniform vec2 fsNormalScale;
 uniform vec3 fsPbr;
+float fsSkinRough = 1.0;
+float fsSkinMetal = 0.0;
+float fsSkinAo = 1.0;
+vec3 fsSkinF0 = vec3( 0.04 );
+vec3 fsSkinAlbedo = vec3( 1.0 );
+
 mat3 fsTangentFrame( vec3 eye_pos, vec3 surf_norm, vec2 uv ) {
 	vec3 q0 = dFdx( eye_pos.xyz );
 	vec3 q1 = dFdy( eye_pos.xyz );
@@ -53,6 +59,45 @@ mat3 fsTangentFrame( vec3 eye_pos, vec3 surf_norm, vec2 uv ) {
 	float scale = ( det == 0.0 ) ? 0.0 : inversesqrt( det );
 	return mat3( T * scale, B * scale, N );
 }
+
+// Karis polynomial approximation of split-sum GGX BRDF lookup (no LUT texture needed)
+vec2 fsSkinDfg( float rough, float nv ) {
+	vec4 q = rough * vec4( - 1.0, - 0.0275, - 0.572, 0.022 ) + vec4( 1.0, 0.0425, 1.04, - 0.04 );
+	float a004 = min( q.x * q.x, exp2( - 9.28 * nv ) ) * q.x + q.y;
+	return vec2( - 1.04, 1.04 ) * a004 + q.zw;
+}
+
+// Physically based GGX direct lighting + Kulla-Conty multi-scattering for rough metals
+void RE_Direct_FsSkin( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in BlinnPhongMaterial material, inout ReflectedLight reflectedLight ) {
+	float dotNL = saturate( dot( geometryNormal, directLight.direction ) );
+	vec3 irradiance = dotNL * directLight.color;
+	reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+
+	vec3 h = normalize( directLight.direction + geometryViewDir );
+	float dotNH = saturate( dot( geometryNormal, h ) );
+	float dotNV = saturate( dot( geometryNormal, geometryViewDir ) ) + 1e-4;
+	float dotVH = saturate( dot( geometryViewDir, h ) );
+
+	float a = max( fsSkinRough * fsSkinRough, 0.0025 );
+	float a2 = a * a;
+	float dDen = dotNH * dotNH * ( a2 - 1.0 ) + 1.0;
+	float D = a2 / ( PI * dDen * dDen );
+	float k = a * 0.5;
+	float vis = 0.25 / ( ( dotNL * ( 1.0 - k ) + k ) * ( dotNV * ( 1.0 - k ) + k ) );
+	vec3 F = fsSkinF0 + ( vec3( 1.0 ) - fsSkinF0 ) * pow( 1.0 - dotVH, 5.0 );
+	vec3 specSingle = min( D * vis, 64.0 ) * F;
+
+	// Multi-scattering energy recovery on rough metals (prevents brushed/galvanised metals like Poly Haven shutters from collapsing in direct sunlight off-angle)
+	vec2 dfg = fsSkinDfg( fsSkinRough, dotNV );
+	float ems = max( 1.0 - ( dfg.x + dfg.y ), 0.0 );
+	vec3 fAvg = fsSkinF0 + ( vec3( 1.0 ) - fsSkinF0 ) / 21.0;
+	vec3 fms = ems * fAvg * fAvg / max( vec3( 1.0 ) - fAvg * ems, vec3( 0.001 ) );
+	vec3 roughMetalBounce = fsSkinMetal * ( fms + fsSkinF0 * ( fsSkinRough * fsSkinRough * 0.58 ) );
+
+	reflectedLight.directSpecular += irradiance * ( specSingle + BRDF_Lambert( roughMetalBounce ) );
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_FsSkin
 )GLSL";
 
 const char* const NORMAL = R"GLSL(
@@ -82,26 +127,68 @@ const char* const LIGHTS_PLAIN = R"GLSL(
 	vec3 fsArm = vec3( 1.0 );
 )GLSL";
 const char* const LIGHTS = R"GLSL(
-	float fsRough = clamp( fsArm.g * fsPbr.x, 0.045, 1.0 );
-	float fsMetal = clamp( fsArm.b * fsPbr.y, 0.0, 1.0 );
-	float fsAlpha = fsRough * fsRough;
+	fsSkinRough = clamp( fsArm.g * fsPbr.x, 0.045, 1.0 );
+	fsSkinMetal = clamp( fsArm.b * fsPbr.y, 0.0, 1.0 );
+	fsSkinAo = mix( 1.0, fsArm.r, fsPbr.z );
+	fsSkinAlbedo = diffuseColor.rgb;
+	fsSkinF0 = mix( vec3( 0.04 ), fsSkinAlbedo, fsSkinMetal );
+	float fsAlpha = fsSkinRough * fsSkinRough;
 	material.specularShininess = clamp( 2.0 / ( fsAlpha * fsAlpha ) - 2.0, 1.0, 4096.0 );
-	material.specularColor = mix( vec3( 0.04 ), diffuseColor.rgb, fsMetal );
+	material.specularColor = fsSkinF0;
 	material.specularStrength = 1.0;
-	material.diffuseColor = diffuseColor.rgb * ( 1.0 - fsMetal );
+	material.diffuseColor = fsSkinAlbedo * ( 1.0 - fsSkinMetal );
 )GLSL";
+
 const char* const OCCLUSION = R"GLSL(
-	reflectedLight.indirectDiffuse *= mix( 1.0, fsArm.r, fsPbr.z );
+	reflectedLight.indirectDiffuse *= fsSkinAo;
 )GLSL";
+
 /**
- * (2.6.x, issue #10: a metal reflects its surroundings – the standard material's environment map –, and the game has
- *  none: a metal drew its highlight alone and was black – Poly Haven's roller shutters, white on polyhaven.com.  The
- *  sky's light it reflects instead, as if all around were as bright as the sky's light that reaches it: what a
- *  surface of its colour gets from the sky – the occlusion on it as on that.)
+ * Analytical environment / IBL reflection for metallic and glossy imported surfaces (fixes issue #10 and
+ * the 2.6.4 dark-metal regression on Poly Haven shutters & metallic assets without needing a cubemap):
+ * samples the scene's hemisphere sky/ground gradient along R = reflect(-V, N) with urban ground bounce,
+ * softens downward slat darkening, adds subtle sky-sun dome reflection, and applies Karis split-sum +
+ * Kulla-Conty multi-scattering energy conservation.
  */
 const char* const REFLECTION = R"GLSL(
 #if defined( RE_IndirectDiffuse )
-	reflectedLight.indirectSpecular += irradiance * BRDF_Lambert( material.specularColor ) * fsMetal * mix( 1.0, fsArm.r, fsPbr.z );
+{
+	float fsNV = saturate( dot( geometryNormal, geometryViewDir ) );
+	vec3 fsR = reflect( - geometryViewDir, geometryNormal );
+	vec2 fsDfg = fsSkinDfg( fsSkinRough, fsNV );
+	float fsEms = max( 1.0 - ( fsDfg.x + fsDfg.y ), 0.0 );
+	vec3 fsFAvg = fsSkinF0 + ( vec3( 1.0 ) - fsSkinF0 ) / 21.0;
+	vec3 fsFms = fsEms * fsFAvg * fsFAvg / max( vec3( 1.0 ) - fsFAvg * fsEms, vec3( 0.001 ) );
+
+	vec3 fsEnv = ambientLightColor;
+	#if NUM_HEMI_LIGHTS > 0
+	{
+		vec3 skyC = hemisphereLights[ 0 ].skyColor;
+		// Urban ground/facade bounce so downward-tilted metal slats do not collapse into dark mud
+		vec3 gndC = max( hemisphereLights[ 0 ].groundColor, skyC * 0.45 );
+		float rUp = dot( fsR, hemisphereLights[ 0 ].direction ) * 0.5 + 0.5;
+		vec3 sharpHemi = mix( gndC, skyC, smoothstep( 0.12, 0.85, rUp ) );
+		vec3 roughHemi = mix( gndC, skyC, 0.56 );
+		fsEnv += mix( sharpHemi, roughHemi, fsSkinRough * fsSkinRough );
+	}
+	#endif
+	#if NUM_DIR_LIGHTS > 0
+	{
+		// Soft sky-dome sun glow reflected along R (matches Poly Haven outdoor HDRI brightness)
+		float rSun = saturate( dot( fsR, directionalLights[ 0 ].direction ) );
+		float sunExp = mix( 18.0, 2.5, fsSkinRough );
+		float sunWeight = mix( 0.22, 0.12, fsSkinRough );
+		fsEnv += directionalLights[ 0 ].color * pow( rSun, sunExp ) * sunWeight * fsSkinMetal;
+	}
+	#endif
+
+	// Metals keep inter-reflected light inside grooves slightly better than matte diffuse cavities
+	float fsSpecAo = mix( 1.0, fsArm.r, fsPbr.z * ( 1.0 - 0.35 * fsSkinMetal ) );
+	// Matte dielectrics keep zero extra env specular so plain vs detailed matte matches closely
+	float fsEnvVis = mix( smoothstep( 0.85, 0.15, fsSkinRough ), 1.0, fsSkinMetal );
+	vec3 fsBrdf = fsSkinF0 * fsDfg.x + vec3( fsDfg.y ) + fsFms;
+	reflectedLight.indirectSpecular += ( fsEnv * RECIPROCAL_PI ) * fsBrdf * fsSpecAo * fsEnvVis;
+}
 #endif
 )GLSL";
 
@@ -114,19 +201,21 @@ void plain(Material& m) {
 }
 
 void detail(Material& m, const Maps& maps) {
-  if (!m.map) return;
+  if (!m.map && !maps.allowNoMap) return;
+  const bool useNormal = maps.normal && m.map;
+  const bool useArm = maps.arm && m.map;
   const bool factors = maps.roughness < 0.999 || maps.metallic > 0.001;
-  if (!maps.normal && !maps.arm && !factors) return;
+  if (!useNormal && !useArm && !factors) return;
   auto patch = std::make_shared<ShaderPatch>();
-  patch->key = std::string("fspbr") + (maps.normal ? "n" : "") + (maps.arm ? "a" : "");
-  patch->after(ShaderPatch::Fragment, "normalmap_pars_fragment", PARS);
-  if (maps.normal) patch->after(ShaderPatch::Fragment, "normal_fragment_maps", NORMAL);
-  patch->after(ShaderPatch::Fragment, "lights_phong_fragment", std::string(maps.arm ? LIGHTS_ARM : LIGHTS_PLAIN) + LIGHTS);
+  patch->key = std::string("fspbr") + (useNormal ? "n" : "") + (useArm ? "a" : "");
+  patch->after(ShaderPatch::Fragment, "lights_phong_pars_fragment", PARS);
+  if (useNormal) patch->after(ShaderPatch::Fragment, "normal_fragment_maps", NORMAL);
+  patch->after(ShaderPatch::Fragment, "lights_phong_fragment", std::string(useArm ? LIGHTS_ARM : LIGHTS_PLAIN) + LIGHTS);
   patch->after(ShaderPatch::Fragment, "lights_fragment_end", std::string(OCCLUSION) + REFLECTION);
-  if (maps.normal) patch->uniform("fsNormalMap", uniform(maps.normal));
-  if (maps.arm) patch->uniform("fsArmMap", uniform(maps.arm));
+  if (useNormal) patch->uniform("fsNormalMap", uniform(maps.normal));
+  if (useArm) patch->uniform("fsArmMap", uniform(maps.arm));
   patch->uniform("fsNormalScale", uniform(Vector2(1, maps.gltf ? -1 : 1)));
-  patch->uniform("fsPbr", uniform(Vector3(std::clamp(maps.roughness, 0.0, 1.0), std::clamp(maps.metallic, 0.0, 1.0), maps.arm && maps.occlusion ? 1.0 : 0.0)));
+  patch->uniform("fsPbr", uniform(Vector3(std::clamp(maps.roughness, 0.0, 1.0), std::clamp(maps.metallic, 0.0, 1.0), useArm && maps.occlusion ? 1.0 : 0.0)));
   m.type = MaterialType::Phong;
   m.specular = Color(0.04, 0.04, 0.04);
   m.shininess = 30;
