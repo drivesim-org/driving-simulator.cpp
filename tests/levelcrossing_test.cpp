@@ -359,7 +359,8 @@ void tracksInTheGap(bool inTheMouth, bool light = false, bool queue = false) {
     signals.update(DT);
     traffic.update(DT, WATCHER);
     for (const TrafficCar* o : traffic.cars)
-      if (o->id == id && o->lane == net.lanes->edgeLanes[2]->fwd[0]) past = true;
+      // (on along whichever road after the junction: straight on, or – the random way it takes there – turning off)
+      if (o->id == id && o->lane && (o->lane == net.lanes->edgeLanes[2]->fwd[0] || (queue && o->lane != &in && o->lane != &gap))) past = true;
   }
   ok(past, "then on over the tracks and the junction");
 }

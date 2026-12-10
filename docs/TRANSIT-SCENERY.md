@@ -219,8 +219,11 @@ the layout today.
   red; a car from the other side, 980, waited at the box it blocked).  `wayOnFree` asked whether the car could go on
   at the far junction, not whether there was room for it past the tracks.  Now `keepClear` (`Traffic::drive`) also
   wants room beyond them: nobody slower than 3 m/s on the gap within the tracks' end and a car length and a metre, nor
-  with the tail still in it on a way out of it – else it waits before the tracks.  Test: `levelcrossing_test`
-  (tracksInTheGap with a car standing at the far end of the gap) fails without it.
+  with the tail still in it on a way out of it (along every way on, as far as it would stand: lane 5997's tracks reach
+  past its end) – else it waits before the tracks.  And where a road hardly longer than a car lies between its line and
+  the gap (before lane 5996), it checks the gaps after that road already at its own line: once on that road its front
+  was past the line where it could still wait (CI run 48478777033).  Test: `levelcrossing_test` (tracksInTheGap with a
+  car standing at the far end of the gap) fails without it.
 
 ### Issue #6 of the 2.2.2 playtest (items 1, 9 and 11)
 
