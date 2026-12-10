@@ -440,6 +440,7 @@ int main() {
     CHECK(game.demo && game.demo->active && game.demo->driver, "the car drives there by itself");
     bool onRamp = false, onBridge = false, inTunnel = false, onMotorway = false, overGround = false, underGround = false, arrived = false;
     std::set<int> trafficOn;
+    bool watching = false, spun = false;
     for (int i = 0; i < 24000 && !arrived; i++) {
       picture();
       const Lane* l = game.rules->laneNow();
@@ -459,6 +460,12 @@ int main() {
           underGround = underGround || (g == g && game.mpos[1] < g - 4);
         }
       }
+      // (2.6.x, maps lane – the flaky drive, lead's note: from the slip road to the tunnel's end the car's every
+      // half second – where it is, on which road, how far off its middle, the ground, the cars near it)
+      if (on && on->id >= firstEdge) watching = true;
+      // (the cause of the flaky runs: a kink in the road between the bridge and the tunnel threw the car, which spun and
+      // went on backwards – sometimes over the median onto the other carriageway.  It must stay on its wheels, forwards)
+      if (watching && !arrived && game.vehicle->speed < -1) spun = true;
       if (i % 20 == 0)
         for (const TrafficCar* car : game.traffic->cars)
           if (car->lane && car->lane->edge->id >= firstEdge) trafficOn.insert(car->lane->edge->id);
@@ -488,6 +495,7 @@ int main() {
     CHECK(onRamp, "the car took the slip road");
     CHECK(onMotorway, "… onto the motorway");
     CHECK(onBridge && overGround, "… over the bridge, above the ground");
+    CHECK(!spun, "… forwards all the way from the slip road (the car never spun round)");
     CHECK(inTunnel && underGround, "… through the tunnel, under the ground");
     CHECK(arrived, "… to the place on the motorway after the tunnel");
     CHECK(!trafficOn.empty(), "the traffic drives the new roads too (%zu)", trafficOn.size());
