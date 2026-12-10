@@ -1980,12 +1980,20 @@ assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/ass
   as a budget of triangles takes (`treeFullCount`: 1.5 million on a computer, 300 000 on a phone, 1 … 48); **a lighter
   copy** up to 96 more within 90 m (`thinned`: the large meshes keep a share of their triangles taken in pairs – a
   leaf is two –, the leaves (alpha-tested materials) grown by 1/√share, at most 2.5, so the crown stays as dense; the
-  small opaque ones – the trunk – whole; at most 12 000 triangles, a phone 3 000); **a picture** beyond (an impostor):
+  small opaque ones – the trunk – whole; at most 12 000 triangles, a phone 3 000; a model so heavy that its copy would
+  keep less than a fifth of its leaves – Poly Haven's saplings of 400 000 triangles kept 3 %, a few twigs in the air –
+  has none: its picture is drawn from 35 m on); **a picture** beyond (an impostor):
   the model drawn once, unlit, from the front with an orthographic camera into a target of 256 × 256 (a phone 128) by
   the game's renderer when the model is first here, shown on three crossed upright quads (each both ways round,
   normals up) that turn with the tree, alpha-tested – 12 triangles a tree, no shadow.  Without a renderer (the headless
   tests) the lighter copy is drawn to 400 m instead.  Until a model's bytes are here – a patch that names an asset not
-  on this device – the tree is drawn as the stock tree of its kind and height.
+  on this device – the tree is drawn as the stock tree of its kind and height; so is a heavy model's tree beyond the
+  full ones until its picture is made.  Far off a share of the pictures is drawn as of the stock trees (beyond 420 m
+  0.55, 800 m 0.3, 1200 m 0.16 times the graphics setting's density – the same trees each time).
+  **Measured** (`game_trees_realmap_test`, CI's x86-64 runner, Mesa llvmpipe, 800 × 450, "high", from behind the car at
+  the first start place): every broadleaf tree of the loaded tiles made the recorded shrub – 21 165 trees, of them
+  drawn 2 in full, 31 lighter, 5 620 as pictures – 111.6 ms a frame with the stock trees, 120.0 ms with the models
+  (+8 %; earlier runs +2 … +11 %), 170 000 of the frame's 1.37 million triangles theirs.
   **Saved, after a restart, baked:** the operations are the patch's like any (the asset goes with it as every model
   does); `fs_bake` writes the models into the tiles' lists and the asset into the part – an area wider than 20 km (the
   whole map) stays in the patch, as a world rule over the whole map does (a bake writes the pieces it loads).
