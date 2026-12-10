@@ -72,6 +72,17 @@ double headroomFor(double tier);
 /** How steep the ramps of a road of this class may be (a share: 0.04 = 4 %). */
 double rampGrade(int cls);
 
+// --- 2.6.x maps lane (the flaky game_newroads_test): a road beyond a structure ramped to the structure's new height ---
+/**
+ * The height of the road beyond a structure `d` metres from the junction the structure moved to `want`: from `want`
+ * at the junction, over `ramp` metres, to what the road has of itself – the ground (`natural`) near the junction,
+ * blending into its own height (`own`) over the second half of the ramp, so that the ramp meets its own heights
+ * smoothly where it ends (they differ where the road already ramps to another structure: a bridge and a tunnel
+ * close together).  Beyond the ramp: `own`.
+ */
+double rampHeight(double want, double own, double natural, double d, double ramp);
+// --- maps lane: end ---
+
 /**
  * The heights along a line (stations `at`, heights `base`) that pass over (`over`) or under every road crossed:
  * held at the deck height over (under) its footprint, ramps of `grade` either side, never below (above) `base`.
