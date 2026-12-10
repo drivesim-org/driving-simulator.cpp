@@ -23,8 +23,11 @@ size_t trianglesOf(const BufferGeometry& g) {
 
 bool seeThrough(const Material& m) { return m.alphaTest > 0 || m.transparent; }
 
-/** three upright quads through the foot, 60° apart, each both ways round (normals up: lit as a crown from above) */
-GeometryPtr crossedQuads(double hw, double y0, double y1) {
+/**
+ * three upright quads 60° apart round the upright through (cx, cz) – the middle of the model's bounds – each `hw` to
+ * either side, from y0 to y1, both ways round (normals up: lit as a crown from above)
+ */
+GeometryPtr crossedQuads(double cx, double cz, double hw, double y0, double y1) {
   std::vector<float> pos, nor, uv;
   std::vector<uint32_t> idx;
   for (int q = 0; q < 3; q++) {
@@ -32,7 +35,7 @@ GeometryPtr crossedQuads(double hw, double y0, double y1) {
     const uint32_t base = static_cast<uint32_t>(pos.size() / 3);
     for (const auto& [u, v] : std::vector<std::pair<double, double>>{{0, 0}, {1, 0}, {1, 1}, {0, 1}}) {
       const double x = (u * 2 - 1) * hw, y = y0 + v * (y1 - y0);
-      pos.insert(pos.end(), {static_cast<float>(x * c), static_cast<float>(y), static_cast<float>(-x * s)});
+      pos.insert(pos.end(), {static_cast<float>(cx + x * c), static_cast<float>(y), static_cast<float>(cz - x * s)});
       nor.insert(nor.end(), {0, 1, 0});
       uv.insert(uv.end(), {static_cast<float>(u), static_cast<float>(v)});
     }
@@ -218,8 +221,9 @@ bool TreeModelRenderer::makePicture(Model& m) {
   // (the model from the front, unlit – its colours as its pictures have them; the quads are lit where they stand)
   const int side = phone ? 128 : 256;
   auto target = make<RenderTarget>(side, side, true);
-  target->texture->generateMipmaps = false;
-  target->texture->minFilter = Filter::Linear;
+  // (with its smaller copies: far off a thin crown is not lost between the pixels the quads take)
+  target->texture->generateMipmaps = true;
+  target->texture->minFilter = Filter::LinearMipmapLinear;
   target->texture->magFilter = Filter::Linear;
   auto scene = make<Scene>();
   for (const Part& p : m.full) {
@@ -231,10 +235,13 @@ bool TreeModelRenderer::makePicture(Model& m) {
     mesh->frustumCulled = false;
     scene->add(mesh);
   }
-  const double hw = std::max({std::abs(m.x0), std::abs(m.x1), std::abs(m.z0), std::abs(m.z1), 0.05});
-  const double depth = std::max(std::abs(m.z0), std::abs(m.z1)) + 1;
+  // (framed on the model itself: its width from the front – the deeper of its two widths, as the quads turn –, its
+  //  middle where it is; a model whose foot is not under its middle keeps it there)
+  const double cx = (m.x0 + m.x1) / 2, cz = (m.z0 + m.z1) / 2;
+  const double hw = std::max({(m.x1 - m.x0) / 2, (m.z1 - m.z0) / 2, 0.05});
+  const double depth = (m.z1 - m.z0) / 2 + 1;
   auto camera = orthographicCamera(-hw, hw, m.y1, m.y0, 0.01, depth * 2 + 1);
-  camera->position.set(0, 0, depth);
+  camera->position.set(cx, 0, cz + depth);
   camera->updateMatrixWorld(true);
   camera->updateProjectionMatrix();
   scene->updateMatrixWorld(true);
@@ -263,8 +270,9 @@ bool TreeModelRenderer::makePicture(Model& m) {
   renderer->setClearColor(clear, alpha);
   renderer->autoClear = autoClear;
   m.picture = target;
-  MaterialPtr mat = lambert({.map = target->texture, .alphaTest = 0.5});
-  m.far = instanced(crossedQuads(hw, m.y0, m.y1), mat, 16, "trees:model:far", false);
+  MaterialPtr mat = lambert({.map = target->texture, .alphaTest = 0.3});
+  m.far = instanced(crossedQuads(cx, cz, hw, m.y0, m.y1), mat, 16, "trees:model:far", false);
+  plat::log("[trees] its quads: " + std::to_string(2 * hw) + " wide, " + std::to_string(m.y1 - m.y0) + " high (the model's own metres), round " + std::to_string(cx) + ", " + std::to_string(cz));
   group->add(m.far);
   return true;
 }
@@ -372,6 +380,26 @@ void TreeModelRenderer::update(double x, double z) {
     m.full_ = full.size();
     m.mid_ = mid.size();
     m.far_ = far.size();
+  }
+  // (said when it changes: how many of each level – the console of the browser, the logs of the tests)
+  {
+    size_t f = 0, md = 0, fr = 0;
+    for (const auto& [a, m] : models_) f += m.full_, md += m.mid_, fr += m.far_;
+    std::string first;
+    for (const auto& [a, m] : models_)
+      if (m.far && m.far_ > 0 && first.empty()) {
+        Matrix4 at;
+        m.far->getMatrixAt(0, at);
+        first = " – a picture at " + std::to_string(static_cast<long>(at.elements[12])) + ", " + std::to_string(static_cast<long>(at.elements[13])) + ", " + std::to_string(static_cast<long>(at.elements[14])) +
+                ", scale " + std::to_string(std::hypot(at.elements[0], at.elements[1], at.elements[2]));
+      }
+    const std::string said = std::to_string(f) + " in full, " + std::to_string(md) + " lighter, " + std::to_string(fr) + " pictures";
+    // (the first few times only: not a line each time the viewer has gone 4 m)
+    if (said != said_ && saidTimes_ < 6) {
+      said_ = said;
+      saidTimes_++;
+      plat::log("[trees] drawn with a model: " + said + first);
+    }
   }
   // the trees whose model is not here (yet): as the stock tree of their kind and height
   stockShown_ = 0;

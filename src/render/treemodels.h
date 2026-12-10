@@ -120,6 +120,9 @@ class TreeModelRenderer {
   std::vector<std::shared_ptr<InstancedMesh>> stock_;
   size_t stockShown_ = 0;
   double lastX_ = 1e18, lastZ_ = 1e18;
+  /** what was said of the levels last (render/treemodels.cpp: said in the console when it changes) */
+  std::string said_;
+  int saidTimes_ = 0;
   bool dirty_ = true;
   bool build(Model& m);
   bool makePicture(Model& m);
