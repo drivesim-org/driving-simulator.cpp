@@ -395,6 +395,7 @@
   "news.2_6_6.relief": "Muren en daken krijgen reliëf: pleisterwerk, baksteen, dakpannen, metalen daken en kinderkopjes vangen het licht met de normal maps van Poly Haven (op computers; staan de texturen al op het apparaat, dan worden hun normal maps één keer gedownload).",
   "news.2_6_6.sky": "Een nieuwe lucht met mooiweerwolken en een waas die lichter wordt naar de zon toe; in de verte gaat het land over in de kleur van de lucht erachter.",
   "news.2_6_6.phone": "Op telefoons wordt een lichtere versie van deze belichting gebruikt, zodat het beeld vloeiend blijft.",
-  "news.next_tram.intro": "Een correctie voor trams en voetgangers. Opgelost:",
-  "news.next_tram.fix": "Een tram staat niet meer minutenlang stil voor iemand die aan de stoeprand wacht om over te steken waar het spoor over de hoek loopt, terwijl ieder op de ander wacht: de persoon stapt nu van het spoor, de tram rijdt door en daarna steekt die over."
+  "news.next_tram.intro": "Twee correcties voor trams die werden opgehouden door voetgangers en auto’s om hen heen. Opgelost:",
+  "news.next_tram.fix": "Een tram staat niet meer minutenlang stil voor iemand die aan de stoeprand wacht om over te steken waar het spoor over de hoek loopt, terwijl ieder op de ander wacht: de persoon stapt nu van het spoor, de tram rijdt door en daarna steekt die over.",
+  "news.next_tram.cars": "Auto’s rijden vlak voor een kruispunt niet meer de tramrails op als er daarachter geen plaats voor ze is: wie achter een andere auto met de achterkant op de rails zou moeten wachten, wacht nu voor het spoor, en de tram wordt geen minuut opgehouden."
 }

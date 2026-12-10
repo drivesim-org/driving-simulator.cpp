@@ -2842,6 +2842,7 @@
 "news.2_6_6.relief":"Dinding dan atap kini bertekstur timbul: plester, bata, genteng, atap logam, dan batu paving menangkap cahaya dengan normal map dari Poly Haven (di komputer; jika teksturnya sudah ada di perangkat, normal map-nya diunduh sekali).",
 "news.2_6_6.sky":"Langit baru dengan awan cuaca cerah dan kabut tipis yang lebih terang ke arah matahari; di kejauhan, daratan memudar ke warna langit di belakangnya.",
 "news.2_6_6.phone":"Di ponsel dipakai versi pencahayaan yang lebih ringan agar gambar tetap mulus.",
-"news.next_tram.intro":"Perbaikan untuk trem dan pejalan kaki. Diperbaiki:",
-"news.next_tram.fix":"Trem tidak lagi berhenti bermenit-menit di depan seseorang yang menunggu di tepi trotoar untuk menyeberang di tempat relnya melintasi sudut, sementara masing-masing menunggu yang lain: kini orang itu menjauh dari rel, trem lewat, lalu ia menyeberang."
+"news.next_tram.intro":"Dua perbaikan untuk trem yang tertahan oleh pejalan kaki dan mobil di sekitarnya. Diperbaiki:",
+"news.next_tram.fix":"Trem tidak lagi berhenti bermenit-menit di depan seseorang yang menunggu di tepi trotoar untuk menyeberang di tempat relnya melintasi sudut, sementara masing-masing menunggu yang lain: kini orang itu menjauh dari rel, trem lewat, lalu ia menyeberang.",
+"news.next_tram.cars":"Mobil tidak lagi masuk ke rel trem tepat sebelum persimpangan jika di baliknya tidak ada ruang untuknya: mobil yang harus menunggu di belakang mobil lain dengan bagian belakang di atas rel kini menunggu sebelum rel, dan trem tidak tertahan semenit."
 }

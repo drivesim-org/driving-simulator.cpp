@@ -2842,6 +2842,7 @@
 "news.2_6_6.relief":"Ściany i dachy zyskują relief: tynk, cegła, dachówki, blaszane dachy i kostka chwytają światło dzięki mapom normalnych z Poly Haven (na komputerach; jeśli tekstury są już na urządzeniu, ich mapy normalnych zostaną pobrane jednorazowo).",
 "news.2_6_6.sky":"Nowe niebo z chmurami pięknej pogody i mgiełką jaśniejszą od strony słońca; w oddali krajobraz rozpływa się w kolorze nieba za nim.",
 "news.2_6_6.phone":"Na telefonach używana jest lżejsza wersja tego oświetlenia, aby obraz pozostał płynny.",
-"news.next_tram.intro":"Poprawka dla tramwajów i pieszych. Naprawiono:",
-"news.next_tram.fix":"Tramwaj nie stoi już minutami przed kimś, kto czeka na krawężniku, by przejść tam, gdzie tory biegną przez narożnik, gdy każde czeka na drugie: ta osoba schodzi teraz z torów, tramwaj przejeżdża, a potem ona przechodzi."
+"news.next_tram.intro":"Dwie poprawki dla tramwajów zatrzymywanych przez pieszych i samochody wokół nich. Naprawiono:",
+"news.next_tram.fix":"Tramwaj nie stoi już minutami przed kimś, kto czeka na krawężniku, by przejść tam, gdzie tory biegną przez narożnik, gdy każde czeka na drugie: ta osoba schodzi teraz z torów, tramwaj przejeżdża, a potem ona przechodzi.",
+"news.next_tram.cars":"Samochody nie wjeżdżają już na torowisko tramwajowe tuż przed skrzyżowaniem, gdy za nim nie ma dla nich miejsca: ten, który musiałby czekać za innym autem z tyłem na szynach, czeka teraz przed torami, a tramwaj nie stoi przez minutę."
 }

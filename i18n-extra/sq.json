@@ -395,6 +395,7 @@
   "news.2_6_6.relief": "Muret dhe çatitë marrin reliev: suvaja, tulla, tjegullat, çatitë prej llamarine dhe kalldrëmi e kapin dritën me hartat e normaleve të Poly Haven (në kompjuterë; nëse teksturat janë tashmë në pajisje, hartat e tyre të normaleve shkarkohen një herë).",
   "news.2_6_6.sky": "Një qiell i ri me re të motit të mirë dhe një mjegullnajë më të çelët drejt diellit; në largësi, toka shkrihet në ngjyrën e qiellit pas saj.",
   "news.2_6_6.phone": "Në telefona përdoret një version më i lehtë i këtij ndriçimi, që pamja të mbetet e rrjedhshme.",
-  "news.next_tram.intro": "Një rregullim për tramvajet dhe këmbësorët. U rregullua:",
-  "news.next_tram.fix": "Një tramvaj nuk qëndron më për minuta para dikujt që pret në buzë të trotuarit për të kaluar aty ku binarët kalojnë mbi qoshe, ndërsa secili pret tjetrin: tani personi largohet nga binarët, tramvaji kalon dhe pastaj ai kalon rrugën."
+  "news.next_tram.intro": "Dy rregullime për tramvajet e mbajtura nga këmbësorët dhe makinat përreth tyre. U rregullua:",
+  "news.next_tram.fix": "Një tramvaj nuk qëndron më për minuta para dikujt që pret në buzë të trotuarit për të kaluar aty ku binarët kalojnë mbi qoshe, ndërsa secili pret tjetrin: tani personi largohet nga binarët, tramvaji kalon dhe pastaj ai kalon rrugën.",
+  "news.next_tram.cars": "Makinat nuk hyjnë më në binarët e tramvajit pak para një kryqëzimi kur përtej tyre nuk ka vend: ajo që do të duhej të priste pas një makine tjetër me pjesën e pasme mbi binarë tani pret para binarëve, dhe tramvaji nuk mbahet një minutë."
 }

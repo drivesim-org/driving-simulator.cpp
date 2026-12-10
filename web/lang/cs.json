@@ -2842,6 +2842,7 @@
 "news.2_6_6.relief":"Zdi a střechy dostávají reliéf: omítka, cihly, střešní tašky, plechové střechy a dlažební kostky zachycují světlo díky normálovým mapám z Poly Haven (na počítačích; pokud už jsou textury v zařízení, jejich normálové mapy se stáhnou jednou).",
 "news.2_6_6.sky":"Nová obloha s oblaky pěkného počasí a oparem, který je směrem ke slunci světlejší; v dálce krajina splývá s barvou oblohy za ní.",
 "news.2_6_6.phone":"Na telefonech se používá lehčí verze tohoto osvětlení, aby obraz zůstal plynulý.",
-"news.next_tram.intro":"Oprava pro tramvaje a chodce. Opraveno:",
-"news.next_tram.fix":"Tramvaj už nestojí celé minuty před někým, kdo čeká na obrubníku, aby přešel tam, kde koleje vedou přes roh, zatímco každý čeká na druhého: ten člověk teď ustoupí z kolejí, tramvaj projede a pak přejde."
+"news.next_tram.intro":"Dvě opravy pro tramvaje zdržované chodci a auty kolem nich. Opraveno:",
+"news.next_tram.fix":"Tramvaj už nestojí celé minuty před někým, kdo čeká na obrubníku, aby přešel tam, kde koleje vedou přes roh, zatímco každý čeká na druhého: ten člověk teď ustoupí z kolejí, tramvaj projede a pak přejde.",
+"news.next_tram.cars":"Auta už nevjíždějí na tramvajové koleje těsně před křižovatkou, když za nimi pro ně není místo: kdo by musel čekat za jiným autem se zádí na kolejích, teď čeká před kolejemi a tramvaj nestojí celou minutu."
 }

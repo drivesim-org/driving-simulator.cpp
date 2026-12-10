@@ -395,6 +395,7 @@
   "news.2_6_6.relief": "Duvarlar ve çatılar kabartı kazanıyor: sıva, tuğla, kiremit, metal çatılar ve parke taşları Poly Haven'ın normal haritalarıyla ışığı yakalıyor (bilgisayarlarda; dokular zaten cihazdaysa normal haritaları bir kez indirilir).",
   "news.2_6_6.sky": "Güzel hava bulutları ve güneşe doğru açılan bir pusla yeni bir gökyüzü; uzakta arazi, arkasındaki gökyüzünün rengine karışıyor.",
   "news.2_6_6.phone": "Telefonlarda görüntü akıcı kalsın diye bu aydınlatmanın daha hafif bir sürümü kullanılıyor.",
-  "news.next_tram.intro": "Tramvaylar ve yayalar için bir düzeltme. Düzeltildi:",
-  "news.next_tram.fix": "Bir tramvay, rayının köşeden geçtiği yerde karşıya geçmek için kaldırım kenarında bekleyen birinin önünde artık dakikalarca durmuyor; ikisi de birbirini bekliyordu: o kişi artık raydan uzaklaşıyor, tramvay geçiyor, sonra o karşıya geçiyor."
+  "news.next_tram.intro": "Çevrelerindeki yayalar ve arabalar yüzünden bekleyen tramvaylar için iki düzeltme. Düzeltildi:",
+  "news.next_tram.fix": "Bir tramvay, rayının köşeden geçtiği yerde karşıya geçmek için kaldırım kenarında bekleyen birinin önünde artık dakikalarca durmuyor; ikisi de birbirini bekliyordu: o kişi artık raydan uzaklaşıyor, tramvay geçiyor, sonra o karşıya geçiyor.",
+  "news.next_tram.cars": "Arabalar artık bir kavşağın hemen önündeki tramvay raylarına, ötesinde kendilerine yer yoksa girmiyor: başka bir arabanın arkasında arka tarafı rayların üzerinde beklemek zorunda kalacak olan araç artık rayların önünde bekliyor ve tramvay bir dakika boyunca tutulmuyor."
 }

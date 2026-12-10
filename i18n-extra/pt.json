@@ -395,6 +395,7 @@
   "news.2_6_6.relief": "Paredes e telhados ganham relevo: o reboco, o tijolo, as telhas, os telhados de chapa e a calçada captam a luz com os mapas de normais do Poly Haven (em computadores; se as texturas já estiverem no dispositivo, os seus mapas de normais são transferidos uma vez).",
   "news.2_6_6.sky": "Um novo céu com nuvens de bom tempo e uma névoa mais clara do lado do sol; ao longe, a paisagem funde-se com a cor do céu por trás dela.",
   "news.2_6_6.phone": "Nos telemóveis é usada uma versão mais leve desta iluminação, para que a imagem continue fluida.",
-  "news.next_tram.intro": "Uma correção para os elétricos e os peões. Corrigido:",
-  "news.next_tram.fix": "Um elétrico já não fica parado durante minutos diante de alguém que espera no lancil para atravessar onde a sua linha passa pela esquina, cada um à espera do outro: agora a pessoa afasta-se da linha, o elétrico passa e depois ela atravessa."
+  "news.next_tram.intro": "Duas correções para os elétricos retidos pelos peões e pelos carros à sua volta. Corrigido:",
+  "news.next_tram.fix": "Um elétrico já não fica parado durante minutos diante de alguém que espera no lancil para atravessar onde a sua linha passa pela esquina, cada um à espera do outro: agora a pessoa afasta-se da linha, o elétrico passa e depois ela atravessa.",
+  "news.next_tram.cars": "Os carros já não entram nos carris do elétrico mesmo antes de um cruzamento quando não há espaço para eles do outro lado: o que teria de esperar atrás de outro carro com a traseira sobre os carris espera agora antes da linha, e o elétrico não fica retido um minuto."
 }

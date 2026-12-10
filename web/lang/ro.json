@@ -2842,6 +2842,7 @@
 "news.2_6_6.relief":"Zidurile și acoperișurile au relief: tencuiala, cărămida, țiglele, acoperișurile de tablă și pavajul prind lumina cu hărțile de normale de la Poly Haven (pe calculatoare; dacă texturile sunt deja pe dispozitiv, hărțile lor de normale se descarcă o dată).",
 "news.2_6_6.sky":"Un cer nou cu nori de vreme frumoasă și o pâclă mai luminoasă spre soare; în depărtare, peisajul se topește în culoarea cerului din spatele lui.",
 "news.2_6_6.phone":"Pe telefoane se folosește o variantă mai ușoară a acestei iluminări, ca imaginea să rămână fluentă.",
-"news.next_tram.intro":"O corectură pentru tramvaie și pietoni. Corectat:",
-"news.next_tram.fix":"Un tramvai nu mai stă minute în șir în fața cuiva care așteaptă la bordură să traverseze acolo unde linia trece peste colț, fiecare așteptându-l pe celălalt: acum persoana se retrage de pe linie, tramvaiul trece, iar apoi ea traversează."
+"news.next_tram.intro":"Două corecturi pentru tramvaiele ținute în loc de pietonii și mașinile din jurul lor. Corectat:",
+"news.next_tram.fix":"Un tramvai nu mai stă minute în șir în fața cuiva care așteaptă la bordură să traverseze acolo unde linia trece peste colț, fiecare așteptându-l pe celălalt: acum persoana se retrage de pe linie, tramvaiul trece, iar apoi ea traversează.",
+"news.next_tram.cars":"Mașinile nu mai intră pe șinele de tramvai chiar înaintea unei intersecții când dincolo nu e loc pentru ele: cea care ar trebui să aștepte în spatele altei mașini cu spatele pe șine așteaptă acum înaintea liniei, iar tramvaiul nu mai e ținut în loc un minut."
 }

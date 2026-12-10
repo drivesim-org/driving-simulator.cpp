@@ -2842,6 +2842,7 @@
 "news.2_6_6.relief":"Muri e tetti hanno rilievo: intonaco, mattoni, tegole, tetti in lamiera e pavé catturano la luce con le normal map di Poly Haven (sui computer; se le texture sono già sul dispositivo, le loro normal map vengono scaricate una volta).",
 "news.2_6_6.sky":"Un nuovo cielo con nuvole di bel tempo e una foschia più chiara verso il sole; in lontananza il paesaggio sfuma nel colore del cielo alle sue spalle.",
 "news.2_6_6.phone":"Sui telefoni si usa una versione più leggera di questa illuminazione, così l'immagine resta fluida.",
-"news.next_tram.intro":"Una correzione per i tram e i pedoni. Corretto:",
-"news.next_tram.fix":"Un tram non resta più fermo per minuti davanti a chi aspetta sul bordo del marciapiede per attraversare dove i binari passano sull’angolo, ognuno in attesa dell’altro: ora la persona si scosta dai binari, il tram passa e poi lei attraversa."
+"news.next_tram.intro":"Due correzioni per i tram bloccati dai pedoni e dalle auto intorno a loro. Corretto:",
+"news.next_tram.fix":"Un tram non resta più fermo per minuti davanti a chi aspetta sul bordo del marciapiede per attraversare dove i binari passano sull’angolo, ognuno in attesa dell’altro: ora la persona si scosta dai binari, il tram passa e poi lei attraversa.",
+"news.next_tram.cars":"Le auto non entrano più sui binari del tram subito prima di un incrocio quando oltre non c’è posto per loro: chi dovrebbe aspettare dietro un’altra auto con la coda sulle rotaie ora aspetta prima dei binari, e il tram non resta fermo per un minuto."
 }

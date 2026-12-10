@@ -1720,7 +1720,19 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
       double at = base + t->stop;
       if (line) at = at < -0.6 ? *line : jsMin(at, *line);
       if (at < -0.6) return;
-      if (wayOnFree(car, l, base + l.len, player, impatient)) return;
+      // (2.6) room beyond them: nobody standing or creeping in the gap past the tracks, nor with the tail still in it on
+      // the way out – else it would wait behind them on the rails (the real map's lanes 5996/5997, CI run 48473111598:
+      // a second car took the gap behind one waiting at its far end, the tram stood a minute behind its tail)
+      const double need = t->end + car.length + 1;
+      bool room = true;
+      if (const std::vector<TrafficCar*>* on = listOf(onLane, l.id))
+        for (const TrafficCar* o : *on)
+          if (o != &car && (&l != car.lane || o->s > car.s) && o->v < 3 && o->s - o->length / 2 < need) room = false;
+      for (const Connector* c : l.out)
+        if (const std::vector<TrafficCar*>* on = listOf(onConn, c->id))
+          for (const TrafficCar* o : *on)
+            if (o != &car && o->v < 3 && l.len + o->s - o->length / 2 < need) room = false;
+      if (room && wayOnFree(car, l, base + l.len, player, impatient)) return;
       hold(jsMax(0, at), "tracks");
     };
     keepClear(*lane, -front, std::nullopt);

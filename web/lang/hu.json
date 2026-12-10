@@ -2842,6 +2842,7 @@
 "news.2_6_6.relief":"A falak és tetők domborúak lettek: a vakolat, a tégla, a cserép, a fémtetők és a macskakő a Poly Haven normal mapjeivel fogják meg a fényt (számítógépen; ha a textúrák már az eszközön vannak, a normal mapjeik egyszer letöltődnek).",
 "news.2_6_6.sky":"Új égbolt szép idő felhőivel és a nap felé világosabb párával; a távolban a táj beleolvad a mögötte lévő ég színébe.",
 "news.2_6_6.phone":"Telefonon ennek a megvilágításnak egy könnyebb változata fut, hogy a kép folyamatos maradjon.",
-"news.next_tram.intro":"Javítás a villamosokhoz és a gyalogosokhoz. Javítva:",
-"news.next_tram.fix":"A villamos már nem áll perceken át valaki előtt, aki a járdaszélen vár, hogy ott keljen át, ahol a sín a sarkon halad át, miközben mindketten a másikra várnak: az illető most lelép a sínről, a villamos elhalad, majd ő átkel."
+"news.next_tram.intro":"Két javítás a körülöttük lévő gyalogosok és autók miatt feltartott villamosokhoz. Javítva:",
+"news.next_tram.fix":"A villamos már nem áll perceken át valaki előtt, aki a járdaszélen vár, hogy ott keljen át, ahol a sín a sarkon halad át, miközben mindketten a másikra várnak: az illető most lelép a sínről, a villamos elhalad, majd ő átkel.",
+"news.next_tram.cars":"Az autók már nem hajtanak rá a villamossínekre közvetlenül egy kereszteződés előtt, ha mögöttük nincs számukra hely: aki egy másik autó mögött a farával a síneken várna, most a sínek előtt vár, és a villamos nem áll egy percig."
 }

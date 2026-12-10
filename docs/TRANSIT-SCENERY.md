@@ -214,6 +214,13 @@ the layout today.
   `levelcrossing_test` (tracksInTheGap with a red crossing's light at the far end of the gap) fails without it.
   `TrafficCar::held` says what a car's stop point was in its last step ("light", "box", "crossing light", "tracks" …);
   `game_watchtram_test` logs it, and the cars round the one the tram stands for.
+  (2.6, p-tram) Again (CI run 48473111598): the tram stood 65 s on lanes 5996/5997 – car 906 had taken the gap
+  behind car 842, still at the gap's far line, and stood behind it with its tail on the rails (then at the crossing's
+  red; a car from the other side, 980, waited at the box it blocked).  `wayOnFree` asked whether the car could go on
+  at the far junction, not whether there was room for it past the tracks.  Now `keepClear` (`Traffic::drive`) also
+  wants room beyond them: nobody slower than 3 m/s on the gap within the tracks' end and a car length and a metre, nor
+  with the tail still in it on a way out of it – else it waits before the tracks.  Test: `levelcrossing_test`
+  (tracksInTheGap with a car standing at the far end of the gap) fails without it.
 
 ### Issue #6 of the 2.2.2 playtest (items 1, 9 and 11)
 

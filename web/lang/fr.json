@@ -2842,6 +2842,7 @@
 "news.2_6_6.relief":"Murs et toits prennent du relief : enduit, brique, tuiles, toits en tôle et pavés accrochent la lumière grâce aux normal maps de Poly Haven (sur ordinateur ; si les textures sont déjà sur l'appareil, leurs normal maps sont téléchargées une fois).",
 "news.2_6_6.sky":"Un nouveau ciel avec des nuages de beau temps et une brume plus claire du côté du soleil ; au loin, le paysage se fond dans la couleur du ciel derrière lui.",
 "news.2_6_6.phone":"Sur les téléphones, une version allégée de cet éclairage est utilisée, pour que l'image reste fluide.",
-"news.next_tram.intro":"Une correction pour les trams et les piétons. Corrigé :",
-"news.next_tram.fix":"Un tram ne reste plus arrêté pendant des minutes devant une personne qui attend au bord du trottoir pour traverser là où sa voie passe à l’angle, chacun attendant l’autre : la personne s’écarte maintenant de la voie, le tram passe, puis elle traverse."
+"news.next_tram.intro":"Deux corrections pour les trams retenus par les piétons et les voitures autour d’eux. Corrigé :",
+"news.next_tram.fix":"Un tram ne reste plus arrêté pendant des minutes devant une personne qui attend au bord du trottoir pour traverser là où sa voie passe à l’angle, chacun attendant l’autre : la personne s’écarte maintenant de la voie, le tram passe, puis elle traverse.",
+"news.next_tram.cars":"Les voitures ne s’engagent plus sur les voies du tram juste avant un carrefour quand il n’y a pas de place pour elles au-delà : celle qui devrait attendre derrière une autre voiture, l’arrière sur les rails, attend désormais avant les voies, et le tram n’est plus retenu une minute."
 }

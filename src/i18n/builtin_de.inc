@@ -2843,6 +2843,7 @@ R"FSLANG({
 "news.2_6_6.relief":"Wände und Dächer bekommen Relief: Putz, Backstein, Dachziegel, Blechdächer und Pflaster fangen das Licht mit den Normal-Maps von Poly Haven ein (auf Computern; sind die Texturen schon auf dem Gerät, werden ihre Normal-Maps einmal heruntergeladen).",
 "news.2_6_6.sky":"Ein neuer Himmel mit Schönwetterwolken und einem Dunst, der zur Sonne hin heller wird; in der Ferne geht das Land in die Farbe des Himmels dahinter über.",
 "news.2_6_6.phone":"Auf Handys nutzt die Optik eine leichtere Fassung dieses Lichts, damit das Bild flüssig bleibt.",
-"news.next_tram.intro":"Eine Korrektur für Straßenbahnen und Fußgänger. Behoben:",
-"news.next_tram.fix":"Eine Straßenbahn steht nicht mehr minutenlang vor jemandem, der an der Bordsteinkante wartet, um dort über die Straße zu gehen, wo ihr Gleis über die Ecke führt – und jeder wartet auf den anderen: Die Person geht jetzt vom Gleis weg, die Bahn fährt vorbei, und danach geht sie hinüber."
+"news.next_tram.intro":"Zwei Korrekturen für Straßenbahnen, die von Fußgängern und Autos aufgehalten wurden. Behoben:",
+"news.next_tram.fix":"Eine Straßenbahn steht nicht mehr minutenlang vor jemandem, der an der Bordsteinkante wartet, um dort über die Straße zu gehen, wo ihr Gleis über die Ecke führt – und jeder wartet auf den anderen: Die Person geht jetzt vom Gleis weg, die Bahn fährt vorbei, und danach geht sie hinüber.",
+"news.next_tram.cars":"Autos fahren kurz vor einer Kreuzung nicht mehr auf Straßenbahngleise, wenn dahinter kein Platz für sie ist: Wer hinter einem anderen Auto mit dem Heck auf den Schienen warten müsste, wartet jetzt vor den Gleisen, und die Straßenbahn wird nicht eine Minute aufgehalten."
 })FSLANG"
