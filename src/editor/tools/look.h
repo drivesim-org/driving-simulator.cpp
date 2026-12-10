@@ -57,6 +57,24 @@ struct LookTexture {
   bool pattern = false;
 };
 
+// --- 2.6.x lane look (look-2): street furniture drawn with Poly Haven's models ---
+/**
+ * A model of the table for a kind of the game's own small things (`use`: 'lamp', 'bench' – render/props.h propKinds):
+ * the nearest of them are drawn with it (render/props.cpp PropRenderer::setLookModels), the others and all of them
+ * until it is here as the game draws them.  `metres`: how high it is drawn (0: its own size); `why` as for textures.
+ */
+struct LookModel {
+  std::string use;
+  std::string slug;
+  std::string name;
+  std::string authors;
+  double metres = 0;
+  /** the bytes of its .gltf with its files, by resolution */
+  std::map<std::string, double> bytes;
+  std::string why;
+};
+// --- lane look: end ---
+
 /** The table: what is drawn with what. */
 struct LookData {
   std::vector<LookTexture> textures;
@@ -65,6 +83,8 @@ struct LookData {
   std::vector<std::string> groundNormals;
   /** (2.6.x look-1) the walls' and roofs' kinds ('plaster', 'brick', 'roofTiles' …) whose texture's normal map is drawn too */
   std::vector<std::string> buildingNormals;
+  /** (2.6.x look-2) the street furniture's models */
+  std::vector<LookModel> models;
   /**
    * (2.6 fix) the ground's materials drawn with the texture's *detail* over the map's own colour (a verge stays green,
    * a cycle path red) – the others take the texture's colour (asphalt, paving)
@@ -137,5 +157,24 @@ struct LookSpec {
 LookSpec lookSpec(bool normals);
 /** The credits: "<name> – <authors> (Poly Haven, CC0)" per texture of the table. */
 std::vector<std::string> lookCredits();
+
+// --- 2.6.x lane look (look-2) ---
+/** The asset kept on the device for a model of the table ('' not here yet). */
+std::string lookModelAsset(const std::string& slug);
+/** How many of the table's models are here, and the bytes of those that are not (at a resolution, as fetched). */
+size_t lookModelsHave();
+double lookModelsMissingBytes(const std::string& res, bool phone = false);
+/** The table's models that are not here fetched and kept (with their maps – the detailed materials; returns how many failed). */
+Task<size_t> lookFetchModels(bool phone);
+/** The furniture as it can be drawn now: per use the model's asset and its height (empty: the look is off, or none is here). */
+struct LookFurniture {
+  std::string use;
+  std::string asset;
+  double metres = 0;
+};
+std::vector<LookFurniture> lookFurniture();
+/** The models' credits, as lookCredits. */
+std::vector<std::string> lookModelCredits();
+// --- lane look: end ---
 
 }  // namespace fs::ed

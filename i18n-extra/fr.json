@@ -402,5 +402,16 @@
   "news.2_6_7.edges": "Nouveau réglage « Bords lissés » sous la résolution 3D : désactivé, il dessine plus vite sur les appareils faibles (dans le navigateur, au prochain démarrage).",
   "perf.antialias": "Bords lissés (au prochain démarrage)",
   "perf.antialiasOn": "Activé",
-  "perf.antialiasOff": "Désactivé – plus rapide"
+  "perf.antialiasOff": "Désactivé – plus rapide",
+  "news.next_look1.intro": "Le bouton « Dessiner le monde avec les textures de Poly Haven » des réglages graphiques éclaire désormais aussi le monde comme un jeu moderne. Nouveautés :",
+  "news.next_look1.shine": "Les surfaces brillent comme en vrai : l'asphalte, les pavés et les dalles ont chacun leur propre rugosité, les fenêtres reflètent le ciel et les toits en tôle scintillent ; une route mouillée reflète le ciel, le soleil et les réverbères.",
+  "news.next_look1.shade": "De l'ombre dans les recoins : le sol au pied des maisons, le bas de chaque mur et le mur sous l'avant-toit sont plus sombres – les maisons reposent sur le sol au lieu de flotter au-dessus.",
+  "news.next_look1.relief": "Murs et toits prennent du relief : enduit, brique, tuiles, toits en tôle et pavés accrochent la lumière grâce aux normal maps de Poly Haven (sur ordinateur ; si les textures sont déjà sur l'appareil, leurs normal maps sont téléchargées une fois).",
+  "news.next_look1.sky": "Un nouveau ciel avec des nuages de beau temps et une brume plus claire du côté du soleil ; au loin, le paysage se fond dans la couleur du ciel derrière lui.",
+  "news.next_look1.phone": "Sur les téléphones, une version allégée de cet éclairage est utilisée, pour que l'image reste fluide.",
+  "news.next_look2.intro": "L'apparence Poly Haven apporte désormais aussi le mobilier urbain de Poly Haven. Nouveautés :",
+  "news.next_look2.lamps": "Les réverbères proches sont dessinés avec « Street Lamp 01 » de Poly Haven, une lanterne sur un mât avec un bras ; plus loin, ce sont ceux du jeu.",
+  "news.next_look2.benches": "Les bancs placés dans l'éditeur sont dessinés avec « Painted Wooden Bench » de Poly Haven.",
+  "news.next_look2.near": "Seuls les réverbères et bancs les plus proches utilisent les modèles détaillés (24 sur ordinateur, 8 sur téléphone), pour que l'image reste fluide ; tant qu'un modèle n'est pas téléchargé, celui du jeu est dessiné.",
+  "news.next_look2.credits": "Les modèles sont téléchargés une fois avec les textures (environ 14 Mo en 2k) et leurs auteurs sont cités dans « À propos »."
 }

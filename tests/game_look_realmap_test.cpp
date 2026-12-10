@@ -40,6 +40,8 @@
 #include "platform/plat.h"
 #include "render/skinmat.h"
 #include "render/tiles.h"
+#include "render/props.h"
+#include "editor/tools/asset.h"
 #include "sim/vehicle/index.h"
 #include "world/grid.h"
 
@@ -171,6 +173,23 @@ int main() {
     if (isAsphalt) asphalt = id;
   }
   CHECK(ed::lookHave() == 12 && !ed::lookOn(), "twelve of thirteen textures here, the look off");
+  // --- 2.6.x look-2: the street lamps' model as its download leaves it (the crate of the fixtures, under the lamp's name) ---
+  {
+    ed::Imported im = plat::native::wait(ed::readImport("street_lamp_01.glb", [] {
+      std::FILE* f = std::fopen("tests/fixtures/assets/crate.glb", "rb");
+      Bytes b;
+      if (f) {
+        int c;
+        while ((c = std::fgetc(f)) != EOF) b.push_back(static_cast<uint8_t>(c));
+        std::fclose(f);
+      }
+      return b;
+    }(), false));
+    im.meta.from = "polyhaven:street_lamp_01";
+    im.meta.licence.spdx = "CC0-1.0";
+    CHECK(im.ok() && patch::Assets::get().keep(im.meta, im.bytes, false).has_value() && !ed::lookModelAsset("street_lamp_01").empty() && ed::lookModelsHave() == 1,
+          "look-2: the lamps' model in the library (the bench's not)");
+  }
 
   const dom::El canvas = dom::el("canvas");
   const dom::El ui = dom::el("div");
@@ -227,6 +246,25 @@ int main() {
     for (size_t at = fs.find("uniform sampler2D fsPh"); at != std::string::npos; at = fs.find("uniform sampler2D fsPh", at + 1)) n++;
     CHECK(n <= 14, "look-1: the ground's shader takes at most 14 of the look's textures (WebGL 2's 16 units with the stock picture and the shadow map): %zu", n);
   }
+  // --- 2.6.x look-2: the nearest street lamps drawn with the model, their stock instances hidden ---
+  {
+    size_t parts = 0, drawn = 0;
+    for (const ObjectPtr& c : game.props->lookGroup->children)
+      if (const auto m = std::dynamic_pointer_cast<InstancedMesh>(c)) {
+        parts++;
+        drawn += static_cast<size_t>(m->count);
+      }
+    std::printf("look-2: %zu lamps drawn with the model (%zu parts, %zu instances)\n", game.props->lookShown(), parts, drawn);
+    for (const ObjectPtr& c : game.props->lookGroup->children)
+      if (const auto m = std::dynamic_pointer_cast<InstancedMesh>(c); m && m->count > 0) {
+        Matrix4 at;
+        m->getMatrixAt(0, at);
+        std::printf("look-2: the nearest at %.1f %.1f %.1f\n", at.elements[12], at.elements[13], at.elements[14]);
+        break;
+      }
+    CHECK(game.props->lookGroup->parent && parts >= 1 && game.props->lookShown() >= 1 && game.props->lookShown() <= 24 && drawn == parts * game.props->lookShown(),
+          "look-2: the nearest lamps (at most 24) drawn with the lamps' model (%zu)", game.props->lookShown());
+  }
   CHECK(game.app.sky.look() && game.app.sky.dome->material && game.app.sky.dome->material->name == "sky (look)", "look-1: the look's sky");
   {
     const auto at = ground->patch->uniforms.find("fsPhAoAt");
@@ -275,6 +313,7 @@ int main() {
   const std::array<double, 3> roadBack = meanColour(game.app.renderer, 0.3, 0.7, 0.8, 0.98);
   CHECK(game.app.tiles->looked() == 0 && ground->patch && ground->patch->key == stockKey, "switched off: the ground's own shader again");
   CHECK(!game.app.sky.look() && game.app.sky.dome->material && game.app.sky.dome->material->name == "sky", "look-1: and the game's own sky");
+  CHECK(game.props->lookShown() == 0, "look-2: and the stock lamps (%zu drawn with the model)", game.props->lookShown());
   CHECK(std::abs(roadBack[0] - roadStock[0]) < 12 && std::abs(roadBack[2] - roadStock[2]) < 12, "and the picture as before (%.0f %.0f %.0f)", roadBack[0], roadBack[1], roadBack[2]);
   if (failures) {
     std::printf("game_look_realmap_test: %d failure(s)\n", failures);

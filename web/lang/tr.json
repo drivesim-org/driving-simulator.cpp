@@ -2849,5 +2849,16 @@
 "news.2_6_7.edges":"3D çözünürlüğün altında yeni “Pürüzsüz kenarlar” ayarı: kapalıyken zayıf cihazlarda daha hızlı çizer (tarayıcıda, bir sonraki açılıştan itibaren).",
 "perf.antialias":"Pürüzsüz kenarlar (bir sonraki açılıştan itibaren)",
 "perf.antialiasOn":"Açık",
-"perf.antialiasOff":"Kapalı – daha hızlı"
+"perf.antialiasOff":"Kapalı – daha hızlı",
+"news.next_look1.intro":"Grafik ayarlarındaki “Dünyayı Poly Haven dokularıyla çiz” anahtarı artık dünyayı modern bir oyun gibi de aydınlatıyor. Yenilikler:",
+"news.next_look1.shine":"Yüzeyler gerçekte olduğu gibi parlıyor: asfaltın, parke taşının ve döşeme taşlarının her birinin kendi pürüzlülüğü var, pencereler gökyüzünü yansıtıyor, metal çatılar parıldıyor; ıslak bir yol gökyüzünü, güneşi ve sokak lambalarını yansıtıyor.",
+"news.next_look1.shade":"Köşelerde gölge: evlerin yanındaki zemin, her duvarın dibi ve saçak altındaki duvar daha koyu – evler zeminin üstünde süzülmek yerine zemine oturuyor.",
+"news.next_look1.relief":"Duvarlar ve çatılar kabartı kazanıyor: sıva, tuğla, kiremit, metal çatılar ve parke taşları Poly Haven'ın normal haritalarıyla ışığı yakalıyor (bilgisayarlarda; dokular zaten cihazdaysa normal haritaları bir kez indirilir).",
+"news.next_look1.sky":"Güzel hava bulutları ve güneşe doğru açılan bir pusla yeni bir gökyüzü; uzakta arazi, arkasındaki gökyüzünün rengine karışıyor.",
+"news.next_look1.phone":"Telefonlarda görüntü akıcı kalsın diye bu aydınlatmanın daha hafif bir sürümü kullanılıyor.",
+"news.next_look2.intro":"Poly Haven görünümü artık Poly Haven'dan sokak mobilyaları da getiriyor. Yenilikler:",
+"news.next_look2.lamps":"Yakınındaki sokak lambaları Poly Haven'ın “Street Lamp 01” modeliyle, kollu bir direk üzerindeki fenerle çiziliyor; daha uzakta oyunun kendi lambaları kalıyor.",
+"news.next_look2.benches":"Düzenleyicide konan banklar Poly Haven'ın “Painted Wooden Bench” modeliyle çiziliyor.",
+"news.next_look2.near":"Görüntü akıcı kalsın diye ayrıntılı modelleri yalnızca en yakın lambalar ve banklar kullanıyor (bilgisayarda 24, telefonda 8); bir model inene kadar oyunun kendi modeli çiziliyor.",
+"news.next_look2.credits":"Modeller dokularla birlikte bir kez indiriliyor (2k'de yaklaşık 14 MB) ve yazarları “Hakkında” bölümünde anılıyor."
 }

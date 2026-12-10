@@ -284,6 +284,7 @@ void PropRenderer::add(LoadedTile& tile) {
     mesh->computeBoundingSphere();
     mesh->name = "lamps";
     group->add(mesh);
+    props.stock.emplace_back("lamp", mesh);  // (2.6.x lane look, look-2)
     // 2.2.3: their glass, glowing at night, and the light they throw on the road (setNight)
     auto glass = make<InstancedMesh>(glassGeo_, glassMat_, static_cast<int>(lamps.size()));
     auto pools = make<InstancedMesh>(poolGeo_, poolMat_, static_cast<int>(lamps.size()));
@@ -330,6 +331,7 @@ void PropRenderer::add(LoadedTile& tile) {
     mesh->computeBoundingSphere();
     mesh->name = "objects:" + kind;
     group->add(mesh);
+    props.stock.emplace_back(kind, mesh);  // (2.6.x lane look, look-2)
   }
   // 2.3 (editor B4): the things drawn with an imported model – a model placed as a thing, or a lamp, a bench … whose
   // model was replaced (render/assetmodels.h: the model's meshes shared, a stand-in until its bytes are here)
@@ -350,6 +352,7 @@ void PropRenderer::add(LoadedTile& tile) {
   parked.add(tile, group);
   tile.group->add(group);
   perTile_[tile.key] = std::move(props);
+  lookDirty_ = true;  // (2.6.x lane look, look-2)
 }
 
 void PropRenderer::remove(const LoadedTile& tile) {
@@ -360,6 +363,7 @@ void PropRenderer::remove(const LoadedTile& tile) {
   for (const ObjectPtr& c : p->second.group->children)
     if (c->type == ObjectType::InstancedMesh) static_cast<InstancedMesh&>(*c).dispose();
   perTile_.erase(p);
+  lookDirty_ = true;  // (2.6.x lane look, look-2)
 }
 
 void PropRenderer::setNight(double dark, bool pools) {
@@ -407,6 +411,145 @@ void PropRenderer::update(double x, double z) {
       t.mesh->count = static_cast<int>(jsMax(1, jsMin(t.total, jsRound(t.total * frac))));
     }
   }
+  // --- 2.6.x lane look (look-2) ---
+  if (!look_.empty() || !hidden_.empty()) lookChoose(x, z);
+  // --- lane look: end ---
 }
+
+// --- 2.6.x lane look (look-2): street furniture drawn with Poly Haven's models ---
+void PropRenderer::setLookModels(std::vector<LookModel> models) {
+  bool same = models.size() == look_.size();
+  for (size_t i = 0; same && i < models.size(); i++)
+    same = models[i].kind == look_[i].model.kind && models[i].asset == look_[i].model.asset && models[i].metres == look_[i].model.metres;
+  if (same) return;
+  for (LookKind& k : look_)
+    for (auto& [mesh, at] : k.parts) {
+      lookGroup->remove(mesh);
+      mesh->dispose();
+    }
+  look_.clear();
+  for (LookModel& m : models) {
+    LookKind k;
+    k.model = std::move(m);
+    look_.push_back(std::move(k));
+  }
+  lookDirty_ = true;
+}
+
+size_t PropRenderer::lookShown() const {
+  size_t n = 0;
+  for (const LookKind& k : look_) n += k.shown;
+  return n;
+}
+
+/**
+ * The model's meshes as instanced meshes, each with its place in the model brought to the stock thing's frame: its
+ * foot (the middle of its lowest tenth) at the origin, scaled to `metres` high, and a lamp turned so that its arm
+ * (the middle of its highest sixth, seen from the foot) points along -z as the stock lamp's head does.
+ */
+bool PropRenderer::lookMake(LookKind& k) {
+  if (!k.parts.empty()) return true;
+  // (asking for an instance makes the model from its bytes – or has them fetched; until it is made: the stand-in, not used)
+  ObjectPtr model = AssetModels::get().instance(k.model.asset);
+  if (!AssetModels::get().ready(k.model.asset)) return false;
+  model = AssetModels::get().instance(k.model.asset);
+  model->updateMatrixWorld(true);
+  std::vector<std::shared_ptr<Mesh>> meshes;
+  model->traverse([&](Object3D& o) {
+    if (o.type == ObjectType::Mesh) meshes.push_back(std::static_pointer_cast<Mesh>(o.shared_from_this()));
+  });
+  double lo = 1e18, hi = -1e18;
+  const auto eachVertex = [&](const std::function<void(const Vector3&)>& fn) {
+    Vector3 v;
+    for (const auto& m : meshes) {
+      const BufferAttribute* pos = m->geometry ? m->geometry->position().get() : nullptr;
+      if (!pos) continue;
+      for (size_t i = 0; i < pos->count(); i++) fn(v.set(pos->getX(i), pos->getY(i), pos->getZ(i)).applyMatrix4(m->matrixWorld));
+    }
+  };
+  eachVertex([&](const Vector3& v) {
+    lo = std::min(lo, v.y);
+    hi = std::max(hi, v.y);
+  });
+  if (meshes.empty() || !(hi > lo)) return false;
+  const double H = hi - lo;
+  double fx = 0, fz = 0, tx = 0, tz = 0;
+  int nf = 0, nt = 0;
+  eachVertex([&](const Vector3& v) {
+    if (v.y < lo + 0.1 * H) fx += v.x, fz += v.z, nf++;
+    if (v.y > hi - H / 6) tx += v.x, tz += v.z, nt++;
+  });
+  fx /= std::max(1, nf), fz /= std::max(1, nf), tx /= std::max(1, nt), tz /= std::max(1, nt);
+  const double scale = k.model.metres > 0 ? k.model.metres / H : 1;
+  // (a lamp: its arm towards -z; the turn that brings (tx - fx, tz - fz) there)
+  const double turn = k.model.kind == "lamp" && std::hypot(tx - fx, tz - fz) > 0.05 * H ? std::atan2(tx - fx, tz - fz) - PI : 0;
+  Matrix4 fix, t;
+  fix.makeScale(scale, scale, scale).multiply(t.makeRotationY(-turn)).multiply(Matrix4().makeTranslation(-fx, -lo, -fz));
+  for (const auto& m : meshes) {
+    auto inst = make<InstancedMesh>(m->geometry, m->material, static_cast<int>(std::max<size_t>(1, lookNear)));
+    inst->count = 0;
+    inst->castShadow = true;
+    inst->receiveShadow = true;
+    inst->frustumCulled = false;
+    inst->name = "look:" + k.model.kind;
+    k.parts.emplace_back(inst, Matrix4().multiplyMatrices(fix, m->matrixWorld));
+    lookGroup->add(inst);
+  }
+  return true;
+}
+
+void PropRenderer::lookChoose(double x, double z) {
+  bool made = false;
+  for (LookKind& k : look_) made = (k.parts.empty() && lookMake(k)) || made;
+  if (!made && !lookDirty_ && std::hypot(x - lookX_, z - lookZ_) < 6) return;
+  lookDirty_ = false;
+  lookX_ = x;
+  lookZ_ = z;
+  // the stock ones hidden before as they were
+  for (const Hidden& h : hidden_)
+    if (const auto mesh = h.mesh.lock()) {
+      mesh->setMatrixAt(h.index, h.was);
+      mesh->instanceMatrix->needsUpdate();
+    }
+  hidden_.clear();
+  const Matrix4 none = Matrix4().makeScale(0, 0, 0);
+  Matrix4 m, out;
+  for (LookKind& k : look_) {
+    k.shown = 0;
+    if (k.parts.empty()) continue;
+    struct Near {
+      double d;
+      std::shared_ptr<InstancedMesh> mesh;
+      int index;
+    };
+    std::vector<Near> near;
+    for (auto& [key, p] : perTile_) {
+      if (std::hypot(p.cx - x, p.cz - z) > lookRadius + 400) continue;
+      for (const auto& [kind, mesh] : p.stock) {
+        if (kind != k.model.kind || !mesh) continue;
+        for (int i = 0; i < mesh->count; i++) {
+          mesh->getMatrixAt(i, m);
+          const double d = std::hypot(m.elements[12] - x, m.elements[14] - z);
+          if (d < lookRadius) near.push_back({d, mesh, i});
+        }
+      }
+    }
+    std::sort(near.begin(), near.end(), [](const Near& a, const Near& b) { return a.d < b.d; });
+    if (near.size() > lookNear) near.resize(lookNear);
+    for (const Near& n : near) {
+      n.mesh->getMatrixAt(n.index, m);
+      hidden_.push_back({n.mesh, n.index, m});
+      n.mesh->setMatrixAt(n.index, none);
+      n.mesh->instanceMatrix->needsUpdate();
+      for (auto& [inst, at] : k.parts) inst->setMatrixAt(static_cast<int>(k.shown), out.multiplyMatrices(m, at));
+      k.shown++;
+    }
+    for (auto& [inst, at] : k.parts) {
+      inst->count = static_cast<int>(k.shown);
+      inst->instanceMatrix->needsUpdate();
+    }
+  }
+}
+// --- lane look: end ---
 
 }  // namespace fs

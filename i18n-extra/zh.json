@@ -402,5 +402,16 @@
   "news.2_6_7.edges": "3D 分辨率下方新增设置“平滑边缘”：关闭后在性能较弱的设备上绘制更快（浏览器中下次启动起生效）。",
   "perf.antialias": "平滑边缘（下次启动起生效）",
   "perf.antialiasOn": "开",
-  "perf.antialiasOff": "关——更快"
+  "perf.antialiasOff": "关——更快",
+  "news.next_look1.intro": "图形设置中的“用 Poly Haven 的纹理绘制世界”开关现在也会像现代游戏那样照亮世界。新内容：",
+  "news.next_look1.shine": "表面会像现实中一样反光：沥青、石块路和铺路砖各有自己的粗糙度，窗户映出天空，金属屋顶闪闪发光；湿漉漉的路面会映出天空、太阳和路灯。",
+  "news.next_look1.shade": "角落里有阴影：房屋旁的地面、每面墙的墙脚和屋檐下的墙更暗——房子稳稳立在地面上，不再像是浮在上面。",
+  "news.next_look1.relief": "墙面和屋顶有了凹凸感：灰泥、砖、瓦、金属屋顶和石块路借助 Poly Haven 的法线贴图捕捉光线（仅限电脑；如果纹理已在设备上，会额外下载一次它们的法线贴图）。",
+  "news.next_look1.sky": "全新的天空，有晴天的云朵和朝太阳方向更亮的薄雾；远处的大地渐渐融入其后天空的颜色。",
+  "news.next_look1.phone": "在手机上会使用这种光照的精简版本，让画面保持流畅。",
+  "news.next_look2.intro": "Poly Haven 外观现在还带来了 Poly Haven 的街道设施。新内容：",
+  "news.next_look2.lamps": "你附近的路灯用 Poly Haven 的“Street Lamp 01”绘制——带挑臂的灯柱上挂着一盏灯笼；更远处仍是游戏自带的路灯。",
+  "news.next_look2.benches": "在编辑器中放置的长椅用 Poly Haven 的“Painted Wooden Bench”绘制。",
+  "news.next_look2.near": "只有最近的路灯和长椅使用精细模型（电脑上 24 个，手机上 8 个），让画面保持流畅；模型下载完成前，绘制游戏自带的。",
+  "news.next_look2.credits": "模型会与纹理一起下载一次（2k 时约 14 MB），其作者在“关于”中注明。"
 }

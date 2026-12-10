@@ -402,5 +402,16 @@
   "news.2_6_7.edges": "3D 해상도 아래에 새 설정 ‘가장자리 부드럽게’: 끄면 성능이 낮은 기기에서 더 빠르게 그립니다(브라우저에서는 다음 실행부터).",
   "perf.antialias": "가장자리 부드럽게 (다음 실행부터)",
   "perf.antialiasOn": "켬",
-  "perf.antialiasOff": "끔 – 더 빠름"
+  "perf.antialiasOff": "끔 – 더 빠름",
+  "news.next_look1.intro": "그래픽 설정의 ‘세계를 Poly Haven 텍스처로 그리기’ 스위치가 이제 세계를 현대 게임처럼 비추기도 합니다. 새로운 점:",
+  "news.next_look1.shine": "표면이 실제처럼 빛납니다. 아스팔트, 돌길, 포장석은 저마다 거칠기가 다르고, 창문은 하늘을 비추며 금속 지붕은 반짝입니다. 젖은 도로에는 하늘과 해, 가로등이 비칩니다.",
+  "news.next_look1.shade": "구석에 그늘이 집니다. 집 옆의 땅, 벽의 밑부분, 처마 아래 벽이 더 어두워져 집이 땅 위에 떠 있지 않고 서 있는 것처럼 보입니다.",
+  "news.next_look1.relief": "벽과 지붕에 입체감이 생겼습니다. 회반죽, 벽돌, 기와, 금속 지붕, 돌길이 Poly Haven의 노멀 맵으로 빛을 받습니다(컴퓨터에서만; 텍스처가 이미 기기에 있으면 노멀 맵을 한 번 내려받습니다).",
+  "news.next_look1.sky": "맑은 날의 구름과 해 쪽으로 갈수록 밝아지는 연무가 있는 새 하늘. 먼 곳의 땅은 뒤편 하늘의 색으로 스며듭니다.",
+  "news.next_look1.phone": "휴대폰에서는 화면이 부드럽게 유지되도록 이 조명의 가벼운 버전을 사용합니다.",
+  "news.next_look2.intro": "Poly Haven 룩이 이제 Poly Haven의 가로 시설물도 가져옵니다. 새로운 점:",
+  "news.next_look2.lamps": "가까운 가로등은 Poly Haven의 ‘Street Lamp 01’(팔이 달린 기둥의 랜턴)으로 그려지고, 멀리 있는 것은 게임 고유의 가로등으로 남습니다.",
+  "news.next_look2.benches": "에디터에서 놓은 벤치는 Poly Haven의 ‘Painted Wooden Bench’로 그려집니다.",
+  "news.next_look2.near": "화면이 부드럽도록 가장 가까운 가로등과 벤치만 상세 모델을 씁니다(컴퓨터 24개, 휴대폰 8개). 모델을 내려받기 전에는 게임 고유의 모델이 그려집니다.",
+  "news.next_look2.credits": "모델은 텍스처와 함께 한 번 내려받으며(2k 기준 약 14MB), 제작자는 ‘정보’에 표시됩니다."
 }

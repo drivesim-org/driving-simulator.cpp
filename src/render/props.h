@@ -68,6 +68,28 @@ class PropRenderer {
   double lampsOn() const { return lampsOn_; }
   // --- end 2.2.3 ---
 
+  // --- 2.6.x lane look (look-2): street furniture drawn with Poly Haven's models ---
+  /** a kind of small thing ('lamp', 'bench') drawn with an imported model: its asset, its height (0: the model's own) */
+  struct LookModel {
+    std::string kind;
+    std::string asset;
+    double metres = 0;
+  };
+  /**
+   * The Poly Haven look's furniture (editor/tools/look.h lookFurniture; empty: none).  The nearest `lookNear` things of
+   * each kind within `lookRadius` m of the viewer are drawn with the model – one instanced mesh per part of it, the
+   * stock instance hidden (scaled to nothing) – the others, and all of them until the model's bytes are here, as the
+   * game draws them.  Chosen anew in `update` when the viewer has gone 6 m or tiles came or went.
+   */
+  void setLookModels(std::vector<LookModel> models);
+  /** what the look's furniture hangs in (the game puts it into the scene) */
+  const std::shared_ptr<Group> lookGroup = make<Group>();
+  size_t lookNear = 24;
+  double lookRadius = 110;
+  /** how many things are drawn with a model now (tests) */
+  size_t lookShown() const;
+  // --- lane look: end ---
+
  private:
   struct TreeMesh {
     std::shared_ptr<InstancedMesh> mesh;
@@ -82,6 +104,9 @@ class PropRenderer {
     /** 2.2.3: the lamps' glass and the pools of light below them (null: the tile has no lamps); the glass's places */
     std::shared_ptr<InstancedMesh> glass, pools;
     std::vector<Vector3> heads;
+    // --- 2.6.x lane look (look-2): the stock instances by kind ('lamp', 'bench' …) ---
+    std::vector<std::pair<std::string, std::shared_ptr<InstancedMesh>>> stock;
+    // --- lane look: end ---
   };
   /** Unit-height tree shapes (1 = full tree height), detailed and reduced. */
   struct TreeGeometries {
@@ -103,6 +128,26 @@ class PropRenderer {
   std::vector<std::pair<std::string, GeometryPtr>> thingGeos_;
   std::unordered_map<std::string, TileProps> perTile_;
   bool shadows_ = false;
+  // --- 2.6.x lane look (look-2) ---
+  struct LookKind {
+    LookModel model;
+    /** one instanced mesh per mesh of the model, and each one's place in the model scaled to its height (null: not made yet) */
+    std::vector<std::pair<std::shared_ptr<InstancedMesh>, Matrix4>> parts;
+    size_t shown = 0;
+  };
+  std::vector<LookKind> look_;
+  /** the stock instances hidden for a model: the mesh, its index, its matrix before */
+  struct Hidden {
+    std::weak_ptr<InstancedMesh> mesh;
+    int index = 0;
+    Matrix4 was;
+  };
+  std::vector<Hidden> hidden_;
+  double lookX_ = 1e18, lookZ_ = 1e18;
+  bool lookDirty_ = true;
+  void lookChoose(double x, double z);
+  bool lookMake(LookKind& k);
+  // --- lane look: end ---
 };
 
 }  // namespace fs

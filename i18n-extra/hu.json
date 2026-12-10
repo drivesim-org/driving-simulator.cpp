@@ -402,5 +402,16 @@
   "news.2_6_7.edges": "Új beállítás „Simított élek” a 3D-felbontás alatt: kikapcsolva gyengébb eszközökön gyorsabb (a böngészőben a következő indítástól).",
   "perf.antialias": "Simított élek (a következő indítástól)",
   "perf.antialiasOn": "Be",
-  "perf.antialiasOff": "Ki – gyorsabb"
+  "perf.antialiasOff": "Ki – gyorsabb",
+  "news.next_look1.intro": "A grafikai beállítások „A világ rajzolása a Poly Haven textúráival” kapcsolója mostantól úgy is megvilágítja a világot, mint egy modern játék. Újdonságok:",
+  "news.next_look1.shine": "A felületek úgy csillognak, mint a valóságban: az aszfaltnak, a macskakőnek és a burkolólapoknak saját érdességük van, az ablakok tükrözik az eget, a fémtetők megcsillannak; a nedves út tükrözi az eget, a napot és az utcai lámpákat.",
+  "news.next_look1.shade": "Árnyék a zugokban: a házak melletti talaj, minden fal alja és az eresz alatti fal sötétebb – a házak a földön állnak, nem lebegnek fölötte.",
+  "news.next_look1.relief": "A falak és tetők domborúak lettek: a vakolat, a tégla, a cserép, a fémtetők és a macskakő a Poly Haven normal mapjeivel fogják meg a fényt (számítógépen; ha a textúrák már az eszközön vannak, a normal mapjeik egyszer letöltődnek).",
+  "news.next_look1.sky": "Új égbolt szép idő felhőivel és a nap felé világosabb párával; a távolban a táj beleolvad a mögötte lévő ég színébe.",
+  "news.next_look1.phone": "Telefonon ennek a megvilágításnak egy könnyebb változata fut, hogy a kép folyamatos maradjon.",
+  "news.next_look2.intro": "A Poly Haven megjelenés mostantól utcabútorokat is hoz a Poly Haventől. Újdonságok:",
+  "news.next_look2.lamps": "A közeli utcai lámpákat a Poly Haven „Street Lamp 01” modellje rajzolja – karos oszlopon álló lámpás; távolabb a játék sajátjai maradnak.",
+  "news.next_look2.benches": "A szerkesztőben lerakott padokat a Poly Haven „Painted Wooden Bench” modellje rajzolja.",
+  "news.next_look2.near": "Csak a legközelebbi lámpák és padok használják a részletes modelleket (számítógépen 24, telefonon 8), hogy a kép folyamatos maradjon; amíg egy modell nem töltődött le, a játék sajátja látszik.",
+  "news.next_look2.credits": "A modellek egyszer töltődnek le a textúrákkal együtt (2k-ban kb. 14 MB), szerzőik a „Névjegy” alatt szerepelnek."
 }

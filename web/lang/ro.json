@@ -2849,5 +2849,16 @@
 "news.2_6_7.edges":"Setare nouă „Margini netezite” sub rezoluția 3D: oprită desenează mai repede pe dispozitive slabe (în browser, de la următoarea pornire).",
 "perf.antialias":"Margini netezite (de la următoarea pornire)",
 "perf.antialiasOn":"Pornit",
-"perf.antialiasOff":"Oprit – mai rapid"
+"perf.antialiasOff":"Oprit – mai rapid",
+"news.next_look1.intro":"Comutatorul „Desenează lumea cu texturile Poly Haven” din setările grafice luminează acum lumea și ca un joc modern. Nou:",
+"news.next_look1.shine":"Suprafețele strălucesc ca în realitate: asfaltul, pavajul din piatră și dalele au fiecare propria rugozitate, ferestrele reflectă cerul, iar acoperișurile de tablă sclipesc; un drum ud reflectă cerul, soarele și felinarele.",
+"news.next_look1.shade":"Umbră în colțuri: solul de lângă case, baza fiecărui zid și zidul de sub streașină sunt mai întunecate – casele stau pe pământ în loc să plutească deasupra lui.",
+"news.next_look1.relief":"Zidurile și acoperișurile au relief: tencuiala, cărămida, țiglele, acoperișurile de tablă și pavajul prind lumina cu hărțile de normale de la Poly Haven (pe calculatoare; dacă texturile sunt deja pe dispozitiv, hărțile lor de normale se descarcă o dată).",
+"news.next_look1.sky":"Un cer nou cu nori de vreme frumoasă și o pâclă mai luminoasă spre soare; în depărtare, peisajul se topește în culoarea cerului din spatele lui.",
+"news.next_look1.phone":"Pe telefoane se folosește o variantă mai ușoară a acestei iluminări, ca imaginea să rămână fluentă.",
+"news.next_look2.intro":"Aspectul Poly Haven aduce acum și mobilier urban de la Poly Haven. Nou:",
+"news.next_look2.lamps":"Felinarele din apropiere sunt desenate cu „Street Lamp 01” de la Poly Haven, un felinar pe stâlp cu braț; mai departe rămân cele ale jocului.",
+"news.next_look2.benches":"Băncile puse în editor sunt desenate cu „Painted Wooden Bench” de la Poly Haven.",
+"news.next_look2.near":"Doar cele mai apropiate felinare și bănci folosesc modelele detaliate (24 pe calculatoare, 8 pe telefoane), ca imaginea să rămână fluentă; până se descarcă un model, se desenează cel al jocului.",
+"news.next_look2.credits":"Modelele se descarcă o dată împreună cu texturile (circa 14 MB la 2k), iar autorii lor sunt menționați la „Despre”."
 }

@@ -2849,5 +2849,16 @@
 "news.2_6_7.edges":"Cài đặt mới “Làm mượt cạnh” dưới độ phân giải 3D: tắt sẽ vẽ nhanh hơn trên thiết bị yếu (trong trình duyệt, từ lần mở sau).",
 "perf.antialias":"Làm mượt cạnh (từ lần mở sau)",
 "perf.antialiasOn":"Bật",
-"perf.antialiasOff":"Tắt – nhanh hơn"
+"perf.antialiasOff":"Tắt – nhanh hơn",
+"news.next_look1.intro":"Công tắc “Vẽ thế giới bằng vân bề mặt của Poly Haven” trong cài đặt đồ họa giờ còn chiếu sáng thế giới như một trò chơi hiện đại. Điểm mới:",
+"news.next_look1.shine":"Bề mặt bóng như ngoài đời thật: nhựa đường, đá lát và gạch lát mỗi loại có độ nhám riêng, cửa sổ phản chiếu bầu trời và mái tôn lấp lánh; mặt đường ướt phản chiếu bầu trời, mặt trời và đèn đường.",
+"news.next_look1.shade":"Bóng râm ở các góc: mặt đất cạnh nhà, chân mỗi bức tường và phần tường dưới mái hiên tối hơn – nhà đứng trên mặt đất thay vì lơ lửng phía trên.",
+"news.next_look1.relief":"Tường và mái nhà có độ nổi: vữa trát, gạch, ngói, mái tôn và đá lát bắt sáng nhờ normal map của Poly Haven (trên máy tính; nếu vân bề mặt đã có trên thiết bị, normal map của chúng được tải về một lần).",
+"news.next_look1.sky":"Bầu trời mới với mây ngày đẹp trời và lớp sương mờ sáng hơn về phía mặt trời; ở xa, mặt đất hòa dần vào màu bầu trời phía sau.",
+"news.next_look1.phone":"Trên điện thoại dùng phiên bản ánh sáng nhẹ hơn để hình ảnh vẫn mượt.",
+"news.next_look2.intro":"Giao diện Poly Haven giờ còn mang theo đồ nội thất đường phố của Poly Haven. Điểm mới:",
+"news.next_look2.lamps":"Đèn đường gần bạn được vẽ bằng “Street Lamp 01” của Poly Haven, một chiếc đèn lồng trên cột có cần; xa hơn vẫn là đèn của trò chơi.",
+"news.next_look2.benches":"Ghế băng đặt trong trình chỉnh sửa được vẽ bằng “Painted Wooden Bench” của Poly Haven.",
+"news.next_look2.near":"Chỉ những đèn và ghế gần nhất dùng mô hình chi tiết (24 trên máy tính, 8 trên điện thoại) để hình ảnh vẫn mượt; khi mô hình chưa tải xong thì vẽ mô hình của trò chơi.",
+"news.next_look2.credits":"Các mô hình được tải một lần cùng vân bề mặt (khoảng 14 MB ở 2k) và tác giả được ghi trong “Giới thiệu”."
 }

@@ -402,5 +402,16 @@
   "news.2_6_7.edges": "Cilësim i ri „Skaje të lëmuara” nën rezolucionin 3D: i fikur vizaton më shpejt në pajisje të dobëta (në shfletues, nga nisja e ardhshme).",
   "perf.antialias": "Skaje të lëmuara (nga nisja e ardhshme)",
   "perf.antialiasOn": "Aktiv",
-  "perf.antialiasOff": "Joaktiv – më shpejt"
+  "perf.antialiasOff": "Joaktiv – më shpejt",
+  "news.next_look1.intro": "Çelësi «Vizato botën me teksturat e Poly Haven» te cilësimet grafike tani e ndriçon botën edhe si një lojë moderne. Të reja:",
+  "news.next_look1.shine": "Sipërfaqet shkëlqejnë si në realitet: asfalti, kalldrëmi dhe pllakat kanë secili ashpërsinë e vet, dritaret pasqyrojnë qiellin dhe çatitë prej llamarine shndritin; një rrugë e lagur pasqyron qiellin, diellin dhe dritat e rrugës.",
+  "news.next_look1.shade": "Hije në qoshe: toka pranë shtëpive, fundi i çdo muri dhe muri nën strehë janë më të errët – shtëpitë qëndrojnë mbi tokë në vend që të notojnë mbi të.",
+  "news.next_look1.relief": "Muret dhe çatitë marrin reliev: suvaja, tulla, tjegullat, çatitë prej llamarine dhe kalldrëmi e kapin dritën me hartat e normaleve të Poly Haven (në kompjuterë; nëse teksturat janë tashmë në pajisje, hartat e tyre të normaleve shkarkohen një herë).",
+  "news.next_look1.sky": "Një qiell i ri me re të motit të mirë dhe një mjegullnajë më të çelët drejt diellit; në largësi, toka shkrihet në ngjyrën e qiellit pas saj.",
+  "news.next_look1.phone": "Në telefona përdoret një version më i lehtë i këtij ndriçimi, që pamja të mbetet e rrjedhshme.",
+  "news.next_look2.intro": "Pamja Poly Haven tani sjell edhe orendi rruge nga Poly Haven. Të reja:",
+  "news.next_look2.lamps": "Dritat e rrugës pranë teje vizatohen me «Street Lamp 01» të Poly Haven, një fanar mbi shtyllë me krah; më larg mbeten ato të lojës.",
+  "news.next_look2.benches": "Stolat e vendosura në redaktues vizatohen me «Painted Wooden Bench» të Poly Haven.",
+  "news.next_look2.near": "Vetëm dritat dhe stolat më të afërta përdorin modelet e hollësishme (24 në kompjuterë, 8 në telefona), që pamja të mbetet e rrjedhshme; derisa të shkarkohet një model, vizatohet ai i lojës.",
+  "news.next_look2.credits": "Modelet shkarkohen një herë bashkë me teksturat (rreth 14 MB në 2k) dhe autorët e tyre përmenden te «Rreth»."
 }

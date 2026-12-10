@@ -402,5 +402,16 @@
   "news.2_6_7.edges": "Nieuwe instelling ‘Gladde randen’ onder de 3D-resolutie: uit tekent sneller op zwakke apparaten (in de browser, vanaf de volgende start).",
   "perf.antialias": "Gladde randen (vanaf de volgende start)",
   "perf.antialiasOn": "Aan",
-  "perf.antialiasOff": "Uit – sneller"
+  "perf.antialiasOff": "Uit – sneller",
+  "news.next_look1.intro": "De schakelaar ‘De wereld met texturen van Poly Haven tekenen’ in de grafische instellingen belicht de wereld nu ook zoals een modern spel. Nieuw:",
+  "news.next_look1.shine": "Oppervlakken glanzen zoals in het echt: asfalt, kinderkopjes en tegels hebben elk hun eigen ruwheid, ramen weerspiegelen de lucht en metalen daken blinken; een natte weg weerspiegelt de lucht, de zon en de straatlantaarns.",
+  "news.next_look1.shade": "Schaduw in hoeken: de grond naast huizen, de voet van elke muur en de muur onder de dakrand zijn donkerder – huizen staan op de grond in plaats van erboven te zweven.",
+  "news.next_look1.relief": "Muren en daken krijgen reliëf: pleisterwerk, baksteen, dakpannen, metalen daken en kinderkopjes vangen het licht met de normal maps van Poly Haven (op computers; staan de texturen al op het apparaat, dan worden hun normal maps één keer gedownload).",
+  "news.next_look1.sky": "Een nieuwe lucht met mooiweerwolken en een waas die lichter wordt naar de zon toe; in de verte gaat het land over in de kleur van de lucht erachter.",
+  "news.next_look1.phone": "Op telefoons wordt een lichtere versie van deze belichting gebruikt, zodat het beeld vloeiend blijft.",
+  "news.next_look2.intro": "Het Poly Haven-uiterlijk brengt nu ook straatmeubilair van Poly Haven mee. Nieuw:",
+  "news.next_look2.lamps": "Straatlantaarns in je buurt worden getekend met ‘Street Lamp 01’ van Poly Haven, een lantaarn aan een paal met een arm; verder weg blijven het die van het spel.",
+  "news.next_look2.benches": "Banken die in de editor zijn geplaatst, worden getekend met ‘Painted Wooden Bench’ van Poly Haven.",
+  "news.next_look2.near": "Alleen de dichtstbijzijnde lantaarns en banken gebruiken de gedetailleerde modellen (24 op computers, 8 op telefoons), zodat het beeld vloeiend blijft; tot een model is gedownload, wordt dat van het spel getekend.",
+  "news.next_look2.credits": "De modellen worden één keer samen met de texturen gedownload (ongeveer 14 MB bij 2k) en hun makers worden vermeld onder ‘Over’."
 }

@@ -89,6 +89,7 @@
 #include "render/assetmodels.h"  // (2.6, lane t)
 #include "ui/editor/texts.h"  // (2.6, lane t)
 #include "render/skinmat.h"  // (2.6, lane t)
+#include "render/props.h"  // (2.6.x lane look, look-2)
 #include "engine/geometries.h"  // (2.6, lane t: the sky of an HDRI)
 #include "ui/editor/collision.h"
 // --- 2.6 lane p ---
@@ -1810,6 +1811,8 @@ void Game::editorFrame() {
       normalsAsked = true;
       const bool phone = plat::matchMedia("(pointer: coarse)");
       if (ed::lookMissingBytes(ed::lookRes(phone), true, phone) > 0) ed::lookFetch(phone, true).detach();
+      // (look-2: and the street furniture's models)
+      if (ed::lookModelsHave() < ed::lookTable().models.size()) ed::lookFetchModels(phone).detach();
     }
     // --- lane look: end ---
     const uint64_t now = ed::lookVersion() * 1000003ull + patch::Assets::get().version * 2 + (skinmat::detailed() ? 1 : 0);
@@ -1862,6 +1865,15 @@ void Game::editorFrame() {
       // --- 2.6.x lane look (look-1): the look's sky with it ---
       app.sky.setLook(!spec.empty(), !skinmat::detailed());
       // --- lane look: end ---
+      // --- 2.6.x lane look (look-2): the street furniture's models (the nearest lamps and benches; fewer on a phone) ---
+      if (props) {
+        std::vector<PropRenderer::LookModel> furniture;
+        for (const ed::LookFurniture& f : ed::lookFurniture()) furniture.push_back({f.use, f.asset, f.metres});
+        props->lookNear = skinmat::detailed() ? 24 : 8;
+        props->setLookModels(std::move(furniture));
+        if (!props->lookGroup->parent) app.scene->add(props->lookGroup);
+      }
+      // --- lane look: end ---
     }
     app.tiles->lookFollow(app.camera->position.x, app.camera->position.z);
   }
@@ -1882,17 +1894,19 @@ void Game::editorFrame() {
         const size_t have = ed::lookHave(), total = ed::lookTable().textures.size();
         note.textContent(have >= total ? ed::text("ed.t26.look.here", lang, {{"total", static_cast<double>(total)}})
                                        : ed::text(ed::lookOn() ? "ed.t26.look.missing" : "ed.t26.look.size", lang,
-                                                  {{"size", jsNumberText(std::round(ed::lookMissingBytes(ed::lookRes(phone), skinmat::detailed(), phone) / (1 << 20) * 10) / 10) + " MB"}, {"have", static_cast<double>(have)}, {"total", static_cast<double>(total)}}));
+                                                  {{"size", jsNumberText(std::round((ed::lookMissingBytes(ed::lookRes(phone), skinmat::detailed(), phone) + (skinmat::detailed() ? ed::lookModelsMissingBytes(ed::lookRes(phone), phone) : 0)) / (1 << 20) * 10) / 10) + " MB"}, {"have", static_cast<double>(have)}, {"total", static_cast<double>(total)}}));
       };
       say();
       box.onchange([box, say, phone] {
         ed::setLookOn(box.checked());
         say();
         // (look-1: also when only normal maps the look draws now are missing)
-        if (!box.checked() || ed::lookMissingBytes(ed::lookRes(phone), skinmat::detailed(), phone) <= 0) return;
-        // (what is missing is fetched now; the line under the switch counts along)
+        if (!box.checked() || ed::lookMissingBytes(ed::lookRes(phone), skinmat::detailed(), phone) + (skinmat::detailed() ? ed::lookModelsMissingBytes(ed::lookRes(phone), phone) : 0) <= 0) return;
+        // (what is missing is fetched now; the line under the switch counts along; look-2: then the furniture's models,
+        //  where the detailed materials are on)
         [](std::function<void()> told, bool onPhone) -> Task<void> {
           co_await ed::lookFetch(onPhone, skinmat::detailed(), [told](size_t, size_t, const std::string&) { told(); });
+          if (skinmat::detailed()) co_await ed::lookFetchModels(onPhone);
           told();
         }(say, phone).detach();
       });
@@ -1904,6 +1918,7 @@ void Game::editorFrame() {
       into.append(dom::el("h2", "", "Poly Haven"), dom::el("p", "", ed::text("ed.t26.look.credit", lang)));
       const dom::El ul = dom::el("ul", "about-edits-list");
       for (const std::string& line : ed::lookCredits()) ul.append(dom::el("li", "", line));
+      for (const std::string& line : ed::lookModelCredits()) ul.append(dom::el("li", "", line));  // (look-2)
       into.append(ul);
     };
   }

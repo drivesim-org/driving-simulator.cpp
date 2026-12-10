@@ -402,5 +402,16 @@
   "news.2_6_7.edges": "Pengaturan baru “Tepi halus” di bawah resolusi 3D: dimatikan menggambar lebih cepat di perangkat lemah (di peramban, mulai saat dibuka berikutnya).",
   "perf.antialias": "Tepi halus (mulai saat dibuka berikutnya)",
   "perf.antialiasOn": "Aktif",
-  "perf.antialiasOff": "Mati – lebih cepat"
+  "perf.antialiasOff": "Mati – lebih cepat",
+  "news.next_look1.intro": "Sakelar “Gambar dunia dengan tekstur Poly Haven” di pengaturan grafis kini juga menerangi dunia seperti game modern. Yang baru:",
+  "news.next_look1.shine": "Permukaan berkilau seperti aslinya: aspal, batu paving, dan ubin masing-masing punya kekasaran sendiri, jendela memantulkan langit, dan atap logam berkilat; jalan basah memantulkan langit, matahari, dan lampu jalan.",
+  "news.next_look1.shade": "Bayangan di sudut-sudut: tanah di samping rumah, kaki setiap dinding, dan dinding di bawah lisplang lebih gelap – rumah berdiri di atas tanah, bukan melayang di atasnya.",
+  "news.next_look1.relief": "Dinding dan atap kini bertekstur timbul: plester, bata, genteng, atap logam, dan batu paving menangkap cahaya dengan normal map dari Poly Haven (di komputer; jika teksturnya sudah ada di perangkat, normal map-nya diunduh sekali).",
+  "news.next_look1.sky": "Langit baru dengan awan cuaca cerah dan kabut tipis yang lebih terang ke arah matahari; di kejauhan, daratan memudar ke warna langit di belakangnya.",
+  "news.next_look1.phone": "Di ponsel dipakai versi pencahayaan yang lebih ringan agar gambar tetap mulus.",
+  "news.next_look2.intro": "Tampilan Poly Haven kini juga membawa perabot jalan dari Poly Haven. Yang baru:",
+  "news.next_look2.lamps": "Lampu jalan di dekatmu digambar dengan “Street Lamp 01” dari Poly Haven, lentera di tiang berlengan; lebih jauh tetap lampu milik game.",
+  "news.next_look2.benches": "Bangku yang dipasang di editor digambar dengan “Painted Wooden Bench” dari Poly Haven.",
+  "news.next_look2.near": "Hanya lampu dan bangku terdekat yang memakai model rinci (24 di komputer, 8 di ponsel) agar gambar tetap mulus; selama model belum terunduh, yang digambar milik game.",
+  "news.next_look2.credits": "Model diunduh sekali bersama teksturnya (sekitar 14 MB pada 2k) dan pembuatnya disebut di “Tentang”."
 }

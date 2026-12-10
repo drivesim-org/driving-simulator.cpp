@@ -1912,6 +1912,24 @@ assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/ass
   roofs, the smaller shade map, the cheaper clouds.  Tests: `editor_look_test` (the shaders' text, the shade map
   round a house and when it is made anew, at most 14 of the look's samplers), `game_look_realmap_test` (the light,
   the sky, the shade map round the camera in the drive, on and off).  Pictures: the look notes' `20-*.png`.
+- **As built (2.6.x, look-2: street furniture)** – the table's new `models` (`LookModel`: per use – `lamp`, `bench` – a
+  Poly Haven model, its height in metres (0: its own), bytes, authors, why): **Street Lamp 01** (Josh Dean; 30 600
+  triangles, its own 3.9 m drawn at the stock lamp's 7.3 m – the arm then reaches 1.3 m as the stock one) and
+  **Painted Wooden Bench** (Kirill Sannikov; 630 triangles, its own size).  Fetched with the look's textures where the
+  detailed materials are on (`lookFetchModels`, with their maps: about 4 MB at 1k, 14 MB at 2k – said beside the
+  switch), kept in the asset library, credited in About (`lookModelCredits`).  **Drawn** (`render/props.cpp`
+  `PropRenderer::setLookModels` / `lookChoose`, blocks `2.6.x lane look`): one instanced mesh per mesh of the model in
+  `lookGroup`; the nearest `lookNear` things of the kind within 110 m (24, a phone 8) get the model – their stock
+  instance is scaled to nothing, put back when they are no longer among the nearest – chosen anew when the viewer has
+  gone 6 m or tiles came or went; the model brought to the stock frame by itself (its foot – the middle of its lowest
+  tenth – at the origin, a lamp turned so that its arm points along −z as the stock head does).  Until the model's
+  bytes are here and after the look is off: all stock.  The lamps' glass and light pools at night stay the stock ones.
+  **Not built – trees:** Poly Haven's trees are not usable for a street of trees: the deciduous ones are 0.3–4.8
+  million triangles and 200 MB+ (jacaranda_tree 1k: 215 MB), the conifers 0.4–17 million (the small saplings 22–25 MB);
+  none is a roadside tree of a size a phone or the asset limits take.  An impostor (the model rendered once into
+  billboards) would be the way – for 2.7.  Tests: `editor_look_test` (the table's models, credits, sizes),
+  `game_look_realmap_test` (a model under the lamp's name in the library: the nearest lamps drawn with it, at most
+  24, stock again when the look is off).
 - **Tests do not reach polyhaven.com**: `tests/fixtures/polyhaven` holds answers of their API recorded once (their
   data, CC0) and cut down; the bytes served under the recorded download addresses are the tests' own fixtures.
 
