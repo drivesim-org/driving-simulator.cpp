@@ -273,7 +273,6 @@ void picker() {
   planted.set("h", Json(8));
   CHECK(ed.add("tree", gridStart(IX, TILE) + 40, gridStart(IZ, TILE) + 40, planted), "a conifer planted");
   std::optional<Thing> plantedTree = ed.selected;
-  const size_t modelsBefore = modelTrees(p.west()).size();
   ui.open(*plantedTree, true);
   CHECK(ui.all && opened == "trees", "the picker for all like this");
   ui.scope = "loaded";
@@ -303,8 +302,9 @@ void picker() {
   }
   const size_t s3 = ed.session.cursor;
   const size_t trees3 = p.trees(p.west());
+  const size_t models3 = modelTrees(p.west()).size();
   CHECK(ui.replaceAll() >= 1 && ed.session.cursor == s3 + 1, "replaced: ONE step");
-  CHECK(p.trees(p.west()) == trees3 - 1 && modelTrees(p.west()).size() == modelsBefore + 1, "the broadleaf a model, the planted conifer a tree (%zu trees, %zu models)", p.trees(p.west()), modelTrees(p.west()).size());
+  CHECK(p.trees(p.west()) == trees3 - 1 && modelTrees(p.west()).size() == models3 + 1, "the broadleaf (put back) a model, the planted conifer a tree (%zu trees, %zu models)", p.trees(p.west()), modelTrees(p.west()).size());
   CHECK(ed.areas().size() == 1 && ed.areas()[0].rule.at("treeModel").isObject(), "an area with the rule");
   // the conifer replaced by itself before and a rule for conifers: not twice
   {
