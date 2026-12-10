@@ -55,6 +55,7 @@
 #include "render/plane.h"
 #include "sim/airfield.h"
 #include "sim/autodriver.h"
+#include "sim/semiauto.h"
 #include "sim/autopilot.h"
 #include "sim/flight.h"
 #include "sim/collision.h"
@@ -890,6 +891,14 @@ void Game::onAction(const std::string& a) {
     saveSettings(settings);
     hud->message(tr(settings.speedGentle ? "speedGentleOn" : "speedGentleOff", settings.lang));
   }
+  else if (a == "semiAuto" && state == "drive" && !walker && !aircraft && !tram) {
+    // 2.7.0: toggle semi-autopilot driver assist (keeps full autopilot separate)
+    settings.semiAutopilot = !settings.semiAutopilot;
+    if (semiAuto) semiAuto->reset();
+    saveSettings(settings);
+    audio->click("tick");
+    hud->message(tr(settings.semiAutopilot ? "semiAutoOn" : "semiAutoOff", settings.lang));
+  }
   else if (a == "view" && state == "drive" && !walker && forklift) {
     // the forklift: from the side → the operator's seat → behind it → the free camera → …
     forklift->nextView();
@@ -1231,6 +1240,29 @@ void Game::stepDrive(double dt) {
     c.gear = d.gear;
     c.handbrake = d.handbrake;
     c.ignition = true;
+  }
+
+  // 2.7.0: Semi-autopilot assist (obeys user commands while keeping to the road and braking proportionally for curves/overspeed).
+  // Runs only when enabled, NOT walking/flying/tram/crane, and NOT under full autopilot control.
+  semiAutoBadgeText.clear();
+  semiAutoAssisting = false;
+  const bool semiRun = settings.semiAutopilot && semiAuto && !walker && !aircraft && !tram && !crane && !opens.passenger() &&
+                       !(demo && demo->active && !demo->held) && autoDrive <= 0 && !rules->yard && !rules->site;
+  if (semiRun) {
+    v.getModelPosition(mpos.data());
+    static const std::vector<Connector*> noneRoute;
+    SemiAutoOptions saOpts;
+    saOpts.front = def->outline.front;
+    saOpts.heavy = def->model == "truck" || def->model == "semi" || def->model == "bus" || def->model == "tractor";
+    saOpts.grip = ground ? ground->weatherGrip : 1.0;
+    saOpts.indicator = c.indicator;
+    const SemiAutoState& st = semiAuto->step(dt, v, mpos.data(), nav && nav->route ? *nav->route : noneRoute, d, saOpts);
+    semiAutoAssisting = st.brakeAssist > 0.02 || std::abs(st.steerAssist) > 0.03;
+    semiAutoBadgeText = tr("semiAutoBadge", settings.lang);
+    if (st.brakeAssist > 0.05 && std::isfinite(st.safeSpeed) && st.safeSpeed < 50.0)
+      semiAutoBadgeText += " · " + std::to_string(static_cast<int>(std::lround(st.safeSpeed * 3.6))) + " km/h";
+  } else if (semiAuto) {
+    semiAuto->reset();
   }
 
   services->fuelSim = settings.fuelSim;   // 2.1.3

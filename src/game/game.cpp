@@ -76,6 +76,7 @@
 #include "sim/autopilot.h"
 #include "sim/flight.h"
 #include "sim/autodriver.h"
+#include "sim/semiauto.h"
 #include "sim/clearlanes.h"
 #include "sim/collision.h"
 #include "editor/tools/collision.h"
@@ -435,6 +436,7 @@ Task<void> Game::boot(URLSearchParams q) {
   };
   traffic->crowd->clock = [] { return berlinSeconds(gameNow()) / 3600; };
   traffic->clockMs = [] { return gameNow(); };  // (2.6 lane n: a bus lane at times only)
+  semiAuto = std::make_unique<SemiAutopilot>(*rules, traffic.get());
   actors->view = app.camera.get();
   railActors->view = app.camera.get();   // (2.6 lane perf: trams far off without doors and displays)
   actors->highOf = [this](int64_t id) { return beams->traffic.high(id); };

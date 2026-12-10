@@ -92,6 +92,9 @@ struct HudState {
   bool onFoot = false;
   /** the autopilot is driving the vehicle by itself (a demo or a tour): a stop button is offered */
   bool autopilotDriving = false;
+  /** 2.7.0: semi-autopilot status pill (empty when off or full autopilot active) */
+  std::string semiAutoText;
+  bool semiAutoActive = false;
   /** no reminder of the driving keys (the tram, the aeroplane) */
   bool noKeyHints = false;
   /** (the port's, 2.1.3) where the aeroplane's autopilot flies to: marked on the map, with the course line to it (none: nothing) */
@@ -563,6 +566,9 @@ class Hud {
   dom::El wreckBtn;
   /** the autopilot's stop in the ⋯ sheet (shown while the autopilot drives) */
   dom::El autoStopItem;
+  /** 2.7.0: semi-autopilot live status pill (click toggles semi-autopilot) */
+  dom::El semiAutoBox;
+  std::string semiAutoShown;
   dom::El keysBox;
   std::string keysFor;
   Input* input = nullptr;

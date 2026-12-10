@@ -410,9 +410,21 @@ El Hud::buildHud() {
   wreckBtn.type("button");
   wreckBtn.hidden(true);
   wreckBtn.onclick([this] { onNewVehicle(); });
+  // 2.7.0: semi-autopilot live status badge (click toggles semi-autopilot via F7 handler)
+  semiAutoBox = el("button", "clock-badge semi-auto-badge");
+  semiAutoBox.type("button");
+  semiAutoBox.hidden(true);
+  semiAutoBox.style("top", "54px");
+  semiAutoBox.style("right", "14px");
+  semiAutoBox.onclick([this] {
+    settings.semiAutopilot = !settings.semiAutopilot;
+    saveSettings(settings);
+    hudParts::run(onSettingsChanged);
+    message(t(settings.semiAutopilot ? "semiAutoOn" : "semiAutoOff"));
+  });
   // (while the autopilot drives by itself: a stop to take over)
   fpsBox.hidden(true);
-  h.append(side, assist, dash, tip, map, score, keysBox, fpsBox, clockBox, wreckBtn);
+  h.append(side, assist, dash, tip, map, score, keysBox, fpsBox, clockBox, semiAutoBox, wreckBtn);
   // full screen and hiding the display, in the top middle (ui/viewbuttons.ts)
   if (!view) {
     view = viewButtons(root, [this](const std::string& k) { return t(k); });
@@ -664,6 +676,14 @@ void Hud::update(const HudState& s, double now) {
     tip.toggleClass("urgent", s.tipAction == "KeyT");
     // (while the autopilot drives by itself: a stop to take over – hidden again once it does not)
     if (autoStopItem) autoStopItem.hidden(!s.autopilotDriving);
+    if (semiAutoBox) {
+      semiAutoBox.hidden(s.semiAutoText.empty());
+      if (s.semiAutoText != semiAutoShown) {
+        semiAutoShown = s.semiAutoText;
+        semiAutoBox.textContent(s.semiAutoText);
+      }
+      semiAutoBox.style("background", s.semiAutoActive ? "rgba(25,130,85,0.88)" : "rgba(20,30,44,0.72)");
+    }
     const std::string scoreNow = t("faults") + ": <b>" + std::to_string(s.faults) + "</b> · " + t("points") + ": <b>" + std::to_string(s.points) + "</b>";
     if (scoreNow != scoreText) {
       scoreText = scoreNow;

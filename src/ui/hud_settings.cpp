@@ -163,6 +163,8 @@ void Hud::showSettings(std::function<void()> back) {
   }));
   check(t("limiter"), s.limiter, [sp](bool v) { sp->limiter = v; });
   check(t("autopilotAssist"), s.autopilotAssist, [sp](bool v) { sp->autopilotAssist = v; });
+  check(t("semiAutopilot"), s.semiAutopilot, [sp](bool v) { sp->semiAutopilot = v; });
+  target.append(el("p", "note", t("semiAutopilotNote")));
   // the simulator's chores left out (game/arcadedrive.ts) and the road physics off (sim/ground.ts) – also in the arcade panel
   check(t("arcadeDrive"), s.arcadeDrive, [sp](bool v) { sp->arcadeDrive = v; });
   target.append(el("p", "note", t("arcadeDriveNote")));
@@ -494,6 +496,7 @@ void Hud::showControls(std::function<void()> back) {
            {k({"F1"}), "ctl.help"},
            {k({"F2"}), "ctl.f2"},
            {k({"F3"}), "ctl.f3"},
+           {k({"F7"}), "ctl.semiAuto"},
        }},
       {"ctl.section.touch",
        {

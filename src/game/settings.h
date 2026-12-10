@@ -154,6 +154,8 @@ struct Settings {
   bool limiter = false;
   /** the autopilot lets the player take over for a moment and drives on to its places when let go (else taking over ends it) */
   bool autopilotAssist = true;
+  /** 2.7.0: semi-autopilot driver assist (lane/road keeping + proportional curve & overspeed braking; full autopilot remains separate) */
+  bool semiAutopilot = false;
   /** arcade driving (game/arcadedrive.h): the automatic gearbox, D and R by the pedals, no handbrake, the engine always running – none of it judged */
   bool arcadeDrive = false;
   /** the road physics off (sim/ground.h WorldGround.even): every road and land, in any weather, grips as dry asphalt */

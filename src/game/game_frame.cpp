@@ -1095,6 +1095,9 @@ void Game::updateVisuals(double dt) {
   hs.onFoot = walker != nullptr;
   // (the autopilot drives by itself: a stop button is offered to take over)
   hs.autopilotDriving = autopilotDriving();
+  // (2.7.0: semi-autopilot status pill, separate from full autopilot)
+  hs.semiAutoText = semiAutoBadgeText;
+  hs.semiAutoActive = semiAutoAssisting;
   // (the reminder of the keys is the car's: not for the tram – its lesson says how it is driven – nor for the
   // aeroplane, whose keys the tip line names)
   hs.noKeyHints = tram != nullptr || aircraft != nullptr;

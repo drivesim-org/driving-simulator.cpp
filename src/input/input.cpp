@@ -415,6 +415,11 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
       e.preventDefault();
       fire("turn");
     }
+    // 2.7.0: F7 toggles semi-autopilot (road/lane keeping + predictive curve braking)
+    if (code == "F7") {
+      e.preventDefault();
+      fire("semiAuto");
+    }
     // "Foto": what does this place really look like? (also from the pause menu)
     if (code == "KeyF" && !e.ctrlKey && !e.metaKey && !e.altKey) fire("reality");
     if (!enabled) return;

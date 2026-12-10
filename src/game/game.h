@@ -82,6 +82,7 @@ class AddressIndex;
 using AddressHit = StartAddress;
 class ArcadeDrive;
 class AutoDriver;
+class SemiAutopilot;
 class CraneModel;
 class CraneWork;
 class ForkliftWork;
@@ -334,6 +335,10 @@ class Game {
     Demo& operator=(Demo&&) noexcept;
   };
   std::unique_ptr<Demo> demo;
+  /** 2.7.0: semi-autopilot driver assist (road/lane keeping + predictive curve braking, separate from full autopilot) */
+  std::unique_ptr<SemiAutopilot> semiAuto;
+  std::string semiAutoBadgeText;
+  bool semiAutoAssisting = false;
   /** the road network as the route planner sees it, of a map in one piece (made when a way is first planned) */
   std::optional<RouteGraph> routeGraph;
   /**
