@@ -200,7 +200,95 @@ std::vector<CarModel> build() {
                       {.mass = 1415, .engine = {.kw = 92, .powerRpm = 5800, .nm = 173, .torqueRpm = 3950, .limiter = 6500},
                        .gears = {3.665, 2.105, 1.428, 1.093, 0.885}, .finalDrive = 3.7, .turning = 11.1, .dragArea = 0.64, .cgHeight = 0.54, .frontShare = 0.58,
                        .steeringRatio = 15.4}));
-  // --- part G: lane cars, part 2 (BMW, Mercedes, Opel) ---
+  // ---- part G: BMW, Mercedes-Benz, Opel (2.6.x lane cars, part 2) -----------------------------------------------
+  // BMW 5 Series E39 saloon, original shape: 4775 × 1800 × 1435 mm, wheelbase 2830, tracks 1512 / 1526, 225/60 R15;
+  // 520i 110 kW (150 PS) at 5900, 190 N·m at 3500; 1475 kg; 220 km/h, 0-100 10.2 s; turning circle 11.4 m; cw 0.27; rear drive
+  out.push_back(model({.id = "e39", .name = "BMW E39", .years = "1995–2000", .tail = 2, .length = 4.775, .width = 1.8, .height = 1.435, .wheelbase = 2.83,
+                       .track = 1.519, .wheelRadius = 0.326, .tyreWidth = 0.225, .frontOverhang = 0.86, .spec = {}, .powers = {136, 150, 170, 193, 286}, .power = 150, .traffic = 2},
+                      "BMW 520i, 5-Gang",
+                      {.mass = 1550, .engine = {.kw = 110, .powerRpm = 5900, .nm = 190, .torqueRpm = 3500, .limiter = 6500}, .gears = {4.23, 2.52, 1.66, 1.22, 1.0},
+                       .finalDrive = 3.15, .reverse = 4.04, .turning = 11.4, .dragArea = 0.6, .cgHeight = 0.53, .frontShare = 0.52, .steeringRatio = 15.2, .rearDrive = true}));
+  // BMW 5 Series E39 Touring (1997): 4805 × 1800 × 1440 mm; 1575 kg
+  out.push_back(model({.id = "e39t", .name = "BMW E39 Touring", .years = "1997–2000", .tail = 1, .length = 4.805, .width = 1.8, .height = 1.44, .wheelbase = 2.83,
+                       .track = 1.519, .wheelRadius = 0.326, .tyreWidth = 0.225, .frontOverhang = 0.86, .spec = {}, .powers = {136, 150, 170, 193}, .power = 150, .traffic = 1.5},
+                      "BMW 520i touring, 5-Gang",
+                      {.mass = 1650, .engine = {.kw = 110, .powerRpm = 5900, .nm = 190, .torqueRpm = 3500, .limiter = 6500}, .gears = {4.23, 2.52, 1.66, 1.22, 1.0},
+                       .finalDrive = 3.23, .reverse = 4.04, .turning = 11.4, .dragArea = 0.64, .cgHeight = 0.54, .frontShare = 0.5, .steeringRatio = 15.2, .rearDrive = true}));
+  // BMW 7 Series E38: 4984 × 1862 × 1435 mm, wheelbase 2930, tracks 1556 / 1571, 235/60 R16; 728i 142 kW (193 PS) at
+  // 5300, 280 N·m at 3950; 1735 kg; 227 km/h, 0-100 9.6 s; turning circle 11.9 m; cw 0.30; rear drive
+  out.push_back(model({.id = "e38", .name = "BMW E38", .years = "1994–2001", .tail = 2, .length = 4.984, .width = 1.862, .height = 1.435, .wheelbase = 2.93,
+                       .track = 1.564, .wheelRadius = 0.344, .tyreWidth = 0.235, .frontOverhang = 0.92, .spec = {}, .powers = {193, 238, 286, 326}, .power = 193, .traffic = 0.6},
+                      "BMW 728i, 5-Gang",
+                      {.mass = 1810, .engine = {.kw = 142, .powerRpm = 5300, .nm = 280, .torqueRpm = 3950, .limiter = 6300}, .gears = {4.21, 2.49, 1.66, 1.24, 1.0},
+                       .finalDrive = 2.93, .reverse = 3.85, .turning = 11.9, .dragArea = 0.67, .cgHeight = 0.55, .frontShare = 0.52, .steeringRatio = 15.5, .rearDrive = true}));
+  // Mercedes-Benz C-Class W202 saloon: 4487 × 1720 × 1427 mm, wheelbase 2690, tracks 1505 / 1476, 195/65 R15; C 180
+  // 90 kW (122 PS) at 5500, 170 N·m at 4200; 1300 kg; 200 km/h, 0-100 11.0 s; turning circle 10.8 m; cw 0.30; rear drive
+  out.push_back(model({.id = "w202", .name = "Mercedes-Benz W202", .years = "1993–2000", .tail = 2, .length = 4.487, .width = 1.72, .height = 1.427, .wheelbase = 2.69,
+                       .track = 1.49, .wheelRadius = 0.317, .tyreWidth = 0.195, .frontOverhang = 0.79, .spec = {}, .powers = {95, 122, 136, 150, 193}, .power = 122, .traffic = 2},
+                      "Mercedes-Benz C 180, 5-Gang",
+                      {.mass = 1375, .engine = {.kw = 90, .powerRpm = 5500, .nm = 170, .torqueRpm = 4200, .limiter = 6300}, .gears = {3.91, 2.17, 1.37, 1.0, 0.81},
+                       .finalDrive = 3.46, .reverse = 3.6, .turning = 10.8, .dragArea = 0.61, .cgHeight = 0.54, .frontShare = 0.53, .steeringRatio = 15.5, .rearDrive = true}));
+  // Mercedes-Benz E-Class W210 saloon, original shape: 4795 × 1799 × 1433 mm, wheelbase 2833, tracks 1525 / 1517,
+  // 195/65 R15; E 200 100 kW (136 PS) at 5500, 190 N·m at 3700; 1390 kg; 206 km/h, 0-100 11.4 s; turning circle 11.4 m; cw 0.27
+  out.push_back(model({.id = "w210", .name = "Mercedes-Benz W210", .years = "1995–1999", .tail = 2, .length = 4.795, .width = 1.799, .height = 1.433, .wheelbase = 2.833,
+                       .track = 1.521, .wheelRadius = 0.317, .tyreWidth = 0.195, .frontOverhang = 0.86, .spec = {}, .powers = {95, 136, 150, 204, 224}, .power = 136, .traffic = 2},
+                      "Mercedes-Benz E 200, 5-Gang",
+                      {.mass = 1465, .engine = {.kw = 100, .powerRpm = 5500, .nm = 190, .torqueRpm = 3700, .limiter = 6300}, .gears = {3.91, 2.17, 1.37, 1.0, 0.81},
+                       .finalDrive = 3.46, .reverse = 3.6, .turning = 11.4, .dragArea = 0.58, .cgHeight = 0.54, .frontShare = 0.53, .steeringRatio = 15.5, .rearDrive = true}));
+  // Mercedes-Benz S-Class W140 (to the 1998 end of the series): 5113 × 1886 × 1486 mm, wheelbase 3040, tracks 1602 / 1574,
+  // 235/60 R16; S 320 170 kW (231 PS) at 5600, 315 N·m at 3750; 1890 kg; 230 km/h, 0-100 9.4 s; turning circle 12.1 m; cw 0.31
+  out.push_back(model({.id = "w140", .name = "Mercedes-Benz W140", .years = "1991–1998", .tail = 2, .length = 5.113, .width = 1.886, .height = 1.486, .wheelbase = 3.04,
+                       .track = 1.588, .wheelRadius = 0.344, .tyreWidth = 0.235, .frontOverhang = 0.92, .spec = {}, .powers = {231, 279, 320, 408}, .power = 231, .traffic = 0.6},
+                      "Mercedes-Benz S 320, 5-Gang",
+                      {.mass = 1965, .engine = {.kw = 170, .powerRpm = 5600, .nm = 315, .torqueRpm = 3750, .limiter = 6300}, .gears = {3.95, 2.42, 1.49, 1.0, 0.83},
+                       .finalDrive = 2.65, .reverse = 3.15, .turning = 12.1, .dragArea = 0.72, .cgHeight = 0.57, .frontShare = 0.53, .steeringRatio = 15, .rearDrive = true}));
+  // Opel Astra G, five doors, original shape: 4110 × 1709 × 1425 mm, wheelbase 2606, tracks 1488 / 1471, 185/65 R15;
+  // 1.6 16V 74 kW (101 PS) at 6000, 150 N·m at 3600; 1170 kg; 188 km/h, 0-100 11.5 s; turning circle 10.6 m; cw 0.29
+  out.push_back(model({.id = "astrag", .name = "Opel Astra G", .years = "1998–2004", .tail = 0, .length = 4.11, .width = 1.709, .height = 1.425, .wheelbase = 2.606,
+                       .track = 1.48, .wheelRadius = 0.311, .tyreWidth = 0.185, .frontOverhang = 0.84, .spec = {}, .powers = {75, 90, 101, 125, 136}, .power = 101, .traffic = 2.5},
+                      "Opel Astra 1.6 16V, 5-Gang",
+                      {.mass = 1245, .engine = {.kw = 74, .powerRpm = 6000, .nm = 150, .torqueRpm = 3600, .limiter = 6500}, .gears = {3.73, 2.14, 1.41, 1.12, 0.89},
+                       .finalDrive = 3.94, .turning = 10.6, .dragArea = 0.61, .cgHeight = 0.53, .frontShare = 0.61, .steeringRatio = 16}));
+  // Opel Astra G Caravan (1998): 4288 × 1709 × 1510 mm (roof rails); 1220 kg
+  out.push_back(model({.id = "astragc", .name = "Opel Astra G Caravan", .years = "1998–2004", .tail = 1, .length = 4.288, .width = 1.709, .height = 1.5, .wheelbase = 2.606,
+                       .track = 1.48, .wheelRadius = 0.311, .tyreWidth = 0.185, .frontOverhang = 0.84, .spec = {}, .powers = {75, 90, 101, 125, 136}, .power = 101, .traffic = 1.5},
+                      "Opel Astra Caravan 1.6 16V, 5-Gang",
+                      {.mass = 1295, .engine = {.kw = 74, .powerRpm = 6000, .nm = 150, .torqueRpm = 3600, .limiter = 6500}, .gears = {3.73, 2.14, 1.41, 1.12, 0.89},
+                       .finalDrive = 3.94, .turning = 10.6, .dragArea = 0.64, .cgHeight = 0.54, .frontShare = 0.59, .steeringRatio = 16}));
+  // Opel Zafira A, original shape: 4317 × 1742 × 1634 mm, wheelbase 2694, tracks 1470 / 1487, 195/65 R15; 1.8 16V 85 kW
+  // (116 PS) at 5400, 170 N·m at 3600; 1390 kg; 180 km/h, 0-100 12.5 s; turning circle 11.0 m; cw 0.34
+  out.push_back(model({.id = "zafira", .name = "Opel Zafira", .years = "1999–2005", .tail = 1, .length = 4.317, .width = 1.742, .height = 1.634, .wheelbase = 2.694,
+                       .track = 1.478, .wheelRadius = 0.317, .tyreWidth = 0.195, .frontOverhang = 0.86, .spec = {}, .powers = {101, 116, 141, 147}, .power = 116, .traffic = 1.2},
+                      "Opel Zafira 1.8 16V, 5-Gang",
+                      {.mass = 1465, .engine = {.kw = 85, .powerRpm = 5400, .nm = 170, .torqueRpm = 3600, .limiter = 6300}, .gears = {3.58, 2.02, 1.35, 1.03, 0.81},
+                       .finalDrive = 4.19, .turning = 11.0, .dragArea = 0.83, .cgHeight = 0.62, .frontShare = 0.6, .steeringRatio = 16, .travel = 0.25}));
+  // Opel Vectra B saloon: 4477 × 1707 × 1425 mm, wheelbase 2637, tracks 1464 / 1450, 195/65 R15; 1.8 16V 85 kW (116 PS)
+  // at 5400, 170 N·m at 3600; 1265 kg; 200 km/h, 0-100 11.0 s; turning circle 10.9 m; cw 0.28
+  out.push_back(model({.id = "vectrab", .name = "Opel Vectra B", .years = "1995–2002", .tail = 2, .length = 4.477, .width = 1.707, .height = 1.425, .wheelbase = 2.637,
+                       .track = 1.457, .wheelRadius = 0.317, .tyreWidth = 0.195, .frontOverhang = 0.9, .spec = {}, .powers = {75, 101, 116, 136, 170}, .power = 116, .traffic = 2},
+                      "Opel Vectra 1.8 16V, 5-Gang",
+                      {.mass = 1340, .engine = {.kw = 85, .powerRpm = 5400, .nm = 170, .torqueRpm = 3600, .limiter = 6300}, .gears = {3.58, 2.02, 1.35, 1.03, 0.81},
+                       .finalDrive = 3.94, .turning = 10.9, .dragArea = 0.58, .cgHeight = 0.53, .frontShare = 0.61, .steeringRatio = 16}));
+  // Opel Corsa B, five doors: 3729 × 1608 × 1420 mm, wheelbase 2443, tracks 1385 / 1375, 155/80 R13 … 165/70 R13;
+  // 1.4 44 kW (60 PS) at 5200, 103 N·m at 2800; 860 kg; 158 km/h, 0-100 14.0 s; turning circle 9.8 m; cw 0.35
+  out.push_back(model({.id = "corsab", .name = "Opel Corsa B", .years = "1993–2000", .tail = 0, .length = 3.729, .width = 1.608, .height = 1.42, .wheelbase = 2.443,
+                       .track = 1.38, .wheelRadius = 0.281, .tyreWidth = 0.165, .frontOverhang = 0.72, .spec = {}, .powers = {45, 60, 90, 106}, .power = 60, .traffic = 2},
+                      "Opel Corsa 1.4, 5-Gang",
+                      {.mass = 935, .engine = {.kw = 44, .powerRpm = 5200, .nm = 103, .torqueRpm = 2800, .limiter = 6200}, .gears = {3.73, 2.14, 1.41, 1.12, 0.89},
+                       .finalDrive = 3.94, .turning = 9.8, .dragArea = 0.66, .cgHeight = 0.53, .frontShare = 0.62, .steeringRatio = 17.5}));
+  // Opel Omega B saloon: 4788 × 1786 × 1455 mm, wheelbase 2730, tracks 1517 / 1535, 205/65 R15; 2.0 16V 100 kW (136 PS)
+  // at 5600, 185 N·m at 4000; 1455 kg; 212 km/h, 0-100 10.9 s; turning circle 10.9 m; cw 0.28; rear drive
+  out.push_back(model({.id = "omegab", .name = "Opel Omega B", .years = "1994–2003", .tail = 2, .length = 4.788, .width = 1.786, .height = 1.455, .wheelbase = 2.73,
+                       .track = 1.526, .wheelRadius = 0.324, .tyreWidth = 0.205, .frontOverhang = 0.93, .spec = {}, .powers = {116, 136, 170, 211}, .power = 136, .traffic = 1},
+                      "Opel Omega 2.0 16V, 5-Gang",
+                      {.mass = 1530, .engine = {.kw = 100, .powerRpm = 5600, .nm = 185, .torqueRpm = 4000, .limiter = 6300}, .gears = {3.97, 2.34, 1.46, 1.0, 0.8},
+                       .finalDrive = 3.9, .turning = 10.9, .dragArea = 0.6, .cgHeight = 0.54, .frontShare = 0.52, .steeringRatio = 15.5, .rearDrive = true}));
+  // Opel Omega B Caravan: 4819 × 1786 × 1545 mm (roof rails); 1530 kg
+  out.push_back(model({.id = "omegabc", .name = "Opel Omega B Caravan", .years = "1994–2003", .tail = 1, .length = 4.819, .width = 1.786, .height = 1.5, .wheelbase = 2.73,
+                       .track = 1.526, .wheelRadius = 0.324, .tyreWidth = 0.205, .frontOverhang = 0.93, .spec = {}, .powers = {116, 136, 170, 211}, .power = 136, .traffic = 1},
+                      "Opel Omega Caravan 2.0 16V, 5-Gang",
+                      {.mass = 1605, .engine = {.kw = 100, .powerRpm = 5600, .nm = 185, .torqueRpm = 4000, .limiter = 6300}, .gears = {3.97, 2.34, 1.46, 1.0, 0.8},
+                       .finalDrive = 3.9, .turning = 10.9, .dragArea = 0.64, .cgHeight = 0.55, .frontShare = 0.5, .steeringRatio = 15.5, .rearDrive = true}));
   return out;
 }
 
