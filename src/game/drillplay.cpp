@@ -49,8 +49,18 @@ void DrillRun::lay(const std::function<double(double, double)>& heightAt) {
   if (laid_ || std::abs(now_ - laidTry_) < 0.7) return;
   laidTry_ = now_;
   const auto withRamp = [this, &heightAt](double x, double z) { return heightAt(x, z) + raise(x, z); };
-  const bool a = yardScene_.show(frame_, layout(), withRamp);
-  const bool b = scene_.show(frame_, layout(), withRamp);
+  // --- 2.6.x lane editor: the cones knocked over lie where they fell ---
+  shown_ = layout();
+  if (!knocked_.empty()) {
+    std::vector<std::array<double, 2>> standing;
+    for (size_t i = 0; i < shown_.cones.size(); i++)
+      if (i >= hit_.size() || !hit_[i]) standing.push_back(shown_.cones[i]);
+    shown_.cones = std::move(standing);
+    shown_.down = knocked_;
+  }
+  const bool a = yardScene_.show(frame_, shown_, withRamp);
+  const bool b = scene_.show(frame_, shown_, withRamp);
+  // --- 2.6.x lane editor: end ---
   laid_ = a && b;
 }
 
@@ -68,6 +78,7 @@ const DrillEvents& DrillRun::update(double dt, const DrillDrive& d, const std::f
     if (now_ >= overAt_) ev.next = "over";
     return ev;
   }
+  cones(d);  // (2.6.x lane editor)
   DrillJudge& j = *judge;
   const DrillStatus& st = j.update({.pose = frame_.poseToLocal({d.x, d.z, d.yaw}), .speed = d.speed, .handbrake = d.handbrake, .brake = d.brake, .engine = d.engine}, dt);
   // (the first try: a fault that ends the task is a serious one – the task is repeated)
@@ -103,6 +114,41 @@ const DrillEvents& DrillRun::update(double dt, const DrillDrive& d, const std::f
   return ev;
 }
 
+// --- 2.6.x lane editor: cones that can be hit ---
+void DrillRun::cones(const DrillDrive& d) {
+  const std::vector<std::array<double, 2>>& list = layout().cones;
+  if (hit_.size() != list.size()) {
+    hit_.assign(list.size(), 0);
+    knocked_.clear();
+  }
+  const double fx = -std::sin(d.yaw), fz = -std::cos(d.yaw);
+  // (a cone's foot is 0.4 m wide: met within 0.2 m of the car's outline)
+  const double r = 0.2;
+  bool fell = false;
+  for (size_t i = 0; i < list.size(); i++) {
+    if (hit_[i]) continue;
+    const auto [cx, cz] = frame_.toWorld(list[i][0], list[i][1]);
+    const double ax = cx - d.x, az = cz - d.z;
+    const double along = ax * fx + az * fz, across = ax * fz - az * fx;
+    if (along > shape_.front + r || along < -shape_.rear - r || std::abs(across) > shape_.hw + r) continue;
+    // it falls the way the car pushes it – along its way and out to its side – and lies along it
+    hit_[i] = 1;
+    const double way = d.speed < 0 ? -1 : 1;
+    const double out = across >= 0 ? 1 : -1;
+    const double nx = cx + fx * way * 0.6 + fz * out * 0.4, nz = cz + fz * way * 0.6 - fx * out * 0.4;
+    const auto [u, w] = frame_.toLocal(nx, nz);
+    knocked_.push_back({u, w, d.yaw + out * 0.5});
+    fell = true;
+  }
+  if (!fell) return;
+  ev_.faults.push_back(DrillFault{.id = "drillCone", .severity = "major", .data = {}});
+  ev_.remark = tr("drill.r.cone", lang_());
+  // (drawn again at once: the cone lies there)
+  laid_ = false;
+  laidTry_ = -10;
+}
+// --- 2.6.x lane editor: end ---
+
 void DrillRun::placeLayout(const DrillLayout& layout) {
   place_ = layout;
   idx_ = 0;
@@ -111,6 +157,9 @@ void DrillRun::placeLayout(const DrillLayout& layout) {
 }
 
 void DrillRun::next(const DrillId& id) {
+  // (2.6.x lane editor: the cones stand again for the next try)
+  hit_.clear();
+  knocked_.clear();
   // (2.5, G1: a test place's task has its layout)
   if (id == "place" && place_) {
     judge = std::make_unique<DrillJudge>(*place_, shape_, rand_);

@@ -190,6 +190,24 @@ bool YardScene::show(const YardFrame& frame, const TaskLayout& layout, const std
     base->position.set(x, h + 0.02, z);
     g.add(cone, band, base);
   }
+  // --- 2.6.x lane editor: cones knocked over – lying on their side, the tip the way they fell ---
+  for (const auto& [u, w, yaw] : layout.down) {
+    const auto [x, z] = frame.toWorld(u, w);
+    const double h = y(u, w) + 0.2;
+    auto cone = make<Mesh>(coneGeo, CONE());
+    cone->position.set(x, h, z);
+    cone->rotation.set(-1.5707963267948966, yaw, 0, Euler::YXZ);
+    cone->castShadow = true;
+    auto band = make<Mesh>(bandGeo, CONE_BAND());
+    band->position.set(x, h, z);
+    band->rotation.set(-1.5707963267948966, yaw, 0, Euler::YXZ);
+    auto base = make<Mesh>(baseGeo, CONE());
+    const double bx = x + std::sin(yaw) * 0.3, bz = z + std::cos(yaw) * 0.3;
+    base->position.set(bx, h, bz);
+    base->rotation.set(-1.5707963267948966, yaw, 0, Euler::YXZ);
+    g.add(cone, band, base);
+  }
+  // --- 2.6.x lane editor: end ---
 
   // the loading ramp: a concrete block with a rubber buffer along its edge
   if (layout.ramp) {

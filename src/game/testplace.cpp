@@ -5,6 +5,7 @@
 #include <cmath>
 #include <memory>
 
+#include "game/routeextra.h"
 #include "i18n/lessonwords.h"
 
 namespace fs {
@@ -24,7 +25,14 @@ CustomLesson gameLessonOf(const patch::LessonRule& r) {
   d.kind = r.kind == "place" ? "yard" : r.kind;
   d.route = r.route;
   d.yard = r.yard;
-  if (!r.route.empty()) d.targets.push_back("route:" + r.route);
+  // --- 2.6.x lane editor: its own route, driven first (before a set route it also names – it takes that one's place) ---
+  if (r.way.size() >= 2 && (r.kind == "route" || r.kind == "exam")) {
+    c.way.id = lessonRouteId(r.id);
+    for (const patch::RoutePlace& p : r.way) c.way.points.push_back(RoutePoint{.x = p.x, .z = p.z, .road = p.road.empty() ? std::string("street") : p.road});
+    d.route = c.way.id;
+  }
+  // --- 2.6.x lane editor: end ---
+  if (!d.route.empty()) d.targets.push_back("route:" + d.route);
   for (const std::string& t : r.targets) d.targets.push_back(t);
   if (r.kind == "place") d.drills = std::vector<std::string>{"place"};
   else if (r.kind == "yard") {
@@ -59,6 +67,7 @@ void lessonHooks(std::function<const patch::Content*()> read) {
   if (!read) {
     customLessonsHook() = nullptr;
     lessonWordsHook() = nullptr;
+    lessonRouteHook() = nullptr;  // (2.6.x lane editor)
     return;
   }
   const auto lessons = std::make_shared<CustomLessons>();
@@ -77,6 +86,15 @@ void lessonHooks(std::function<const patch::Content*()> read) {
     return lessons.get();
   };
   lessonWordsHook() = [](const std::string& id, const std::string& lang, bool intro) { return lessonWordOf(id, lang, intro); };
+  // --- 2.6.x lane editor: a lesson's own route, found by its id ---
+  lessonRouteHook() = [](const std::string& id) -> const RoutePreset* {
+    const CustomLessons* all = customLessonsHook() ? customLessonsHook()() : nullptr;
+    if (!all) return nullptr;
+    for (const CustomLesson& c : all->list)
+      if (c.way.id == id && c.way.points.size() >= 2) return &c.way;
+    return nullptr;
+  };
+  // --- 2.6.x lane editor: end ---
 }
 
 DrillLayout testPlaceLayout(const TestPlace& p) {

@@ -133,6 +133,9 @@ void Game::makeOnline() {
   // --- 2.6 lane g: a door another player opened or shut (game_openables.h) ---
   on->onEvent = [this](const std::string&, const std::string& kind, const Json& data) { openablesHeard(*this, kind, data); };
   // --- 2.6 lane g: end ---
+  // --- 2.6.x lane editor: who joins later is told the doors' state ---
+  on->onJoin = [this](const std::string& id) { openablesJoined(*this, id); };
+  // --- 2.6.x lane editor: end ---
   hud->onAccount = [on](std::function<void()> back) { on->account(std::move(back)); };
   hud->onTogether = [this, on] { on->together([this] { hud->showPause(); }); };
 }

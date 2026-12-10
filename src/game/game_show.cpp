@@ -292,7 +292,7 @@ void Game::buildShowroom() {
 void Game::showCarModels(const YardFrame& frame, double row, double facing, const std::function<double(double, double)>& groundAt) {
   showModelSpots.clear();
   // (each in a paint of its time; side by side, their names over them – every other one a little higher, to be read)
-  static const int PAINTS[] = {0xc9cdd2, 0x1f3f6e, 0x8c1d1d, 0x2e5a3a, 0xd8d6cc, 0x2a2c30, 0x6f7f8c, 0xb08a3e};
+  static const int PAINTS[] = {0xc9cdd2, 0x1f3f6e, 0x8c1d1d, 0x2e5a3a, 0xd8d6cc, 0xe3dfcf, 0x6f7f8c, 0xb08a3e};
   double u = -frame.yard.len / 2 + 8;
   const std::vector<CarModel>& all = carModels();
   // (side by side, as far apart as the yard's length allows: 4.4 m, closer for a short yard – never closer than 2.4 m)

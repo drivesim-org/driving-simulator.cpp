@@ -124,8 +124,20 @@ inline State& state() {
 /** The set routes offered now (valid until the patches' routes change). */
 inline const std::vector<RoutePreset>& routePresets() { return routeextra::state().all; }
 
+// --- 2.6.x lane editor: a lesson's own route ("lesson:<the lesson's id>" – game/testplace.cpp sets the hook) ---
+/** The route drawn for a lesson alone (null: none). */
+inline std::function<const RoutePreset*(const std::string& id)>& lessonRouteHook() {
+  static auto* hook = new std::function<const RoutePreset*(const std::string& id)>();
+  return *hook;
+}
+inline std::string lessonRouteId(const std::string& lessonId) { return "lesson:" + lessonId; }
+// --- 2.6.x lane editor: end ---
+
 /** The route of an id (null: none is offered under it). */
 inline const RoutePreset* routePreset(const std::string& id) {
+  // --- 2.6.x lane editor: a lesson's own route is not offered, it is found by its id ---
+  if (id.rfind("lesson:", 0) == 0) return lessonRouteHook() ? lessonRouteHook()(id) : nullptr;
+  // --- 2.6.x lane editor: end ---
   const routeextra::State& s = routeextra::state();
   // (one of the game's own that no patch changed is the game's own object, as ever)
   for (const RoutePreset* r : s.plain)

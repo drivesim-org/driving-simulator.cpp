@@ -110,6 +110,17 @@ class DrillRun {
   void next(const DrillId& id);
   /** 2.5 (G1): the layout of the task "place" */
   std::optional<DrillLayout> place_;
+  // --- 2.6.x lane editor: cones that can be hit – which of the task's cones were knocked over, and the layout as shown ---
+  std::vector<std::array<double, 3>> knocked_;
+  std::vector<char> hit_;
+  DrillLayout shown_;
+  /** The car's outline (world: x, z, yaw, at speed) against the task's cones: a cone it meets falls over (a fault). */
+  void cones(const DrillDrive& d);
+
+ public:
+  /** (for the tests) how many cones are lying now */
+  size_t conesDown() const { return knocked_.size(); }
+  // --- 2.6.x lane editor: end ---
 };
 
 }  // namespace fs

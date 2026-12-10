@@ -13,10 +13,13 @@
  */
 #pragma once
 
+#include <memory>
+
 #include <functional>
 #include <string>
 #include <vector>
 
+#include "core/task.h"
 #include "editor/editor.h"
 #include "editor/tools/scatter.h"
 #include "i18n/index.h"
@@ -30,6 +33,12 @@ struct ScatterHost {
   std::function<void()> redraw;
   std::function<void(const std::string& words)> say;
   std::function<void(const std::string& name)> openPanel;
+  // --- 2.6.x lane editor: a Poly Haven category as the set ---
+  /** a phone (smaller pictures, a smaller budget) */
+  std::function<bool()> phone;
+  /** a category's models fetched (null: Poly Haven – editor/tools/polyhaven.h; a test hands its own): the ids kept in the library */
+  std::function<Task<std::vector<std::string>>(std::string category, std::function<void(size_t i, size_t n, const std::string& name)> progress)> category;
+  // --- 2.6.x lane editor: end ---
 };
 
 class ScatterUi {
@@ -44,9 +53,19 @@ class ScatterUi {
   bool fillOutline(const std::vector<double>& outline);
   /** Under the inspector of one thing: "Fill this garage"; "one of a filling" and what can be done with it. */
   void extra(const dom::El& into, const Thing& thing);
+  // --- 2.6.x lane editor: a Poly Haven category used as the set at once – its models fetched (those in the library
+  //     already taken as they are) and made the set ---
+  std::vector<std::pair<std::string, int>> categories;
+  std::string categoriesWhy;
+  bool categoryBusy = false;
+  std::string categoryStatus;
+  Task<void> loadCategories();
+  Task<bool> useCategory(std::string category);
+  // --- 2.6.x lane editor: end ---
 
  private:
   ScatterHost host;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);  // (2.6.x lane editor)
   std::string t(const std::string& key, const TrParams& params = {}) const { return host.t ? host.t(key, params) : key; }
   void again() const {
     if (host.redraw) host.redraw();

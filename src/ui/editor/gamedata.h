@@ -15,6 +15,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,8 @@ struct StationInfo {
   double x = 0, z = 0;
   /** the fuels it sells, by the game's names ("e5", "diesel" …) */
   std::vector<std::string> fuels;
+  /** (2.6.x lane editor) its price sign as the map has it: x, z, yaw (none: it has none) */
+  std::optional<std::array<double, 3>> sign;
 };
 
 struct GameDataHost {
@@ -62,6 +65,10 @@ struct GameDataHost {
   /** the game's languages: code and name (a route's name in another language) */
   std::function<std::vector<std::pair<std::string, std::string>>()> languages;
   // --- 2.6 lane x: end ---
+  // --- 2.6.x lane editor ---
+  /** a line drawn with the finger (x, z, … in the order drawn) laid onto the roads: the places a route passes (none: no road near it) */
+  std::function<std::vector<patch::RoutePlace>(const std::vector<double>& line)> strokePlaces;
+  // --- 2.6.x lane editor: end ---
 };
 
 /** A place beside a road's middle for a road-works site: 1.5 m from the line, on the side of (x, z) – or, `flip`, on the other.  False: no road within 12 m. */
@@ -80,6 +87,18 @@ class GameDataPanel {
   std::string message;
   /** (2.6 lane x) the language a route's name is given in (its place in `languages`) */
   size_t routeLang = 0;
+  // --- 2.6.x lane editor: the price sign being moved (the next tap is its place) ---
+  std::optional<StationInfo> signFor;
+  /** a route drawn with the finger (the bar's pen switch: one finger draws; off – as it comes – the places are tapped and the finger moves the view) */
+  bool stroke = false;
+  std::vector<double> line;
+  /** a route drawn for something else (a lesson's own): what is done with its places instead of a set route ('' target "lesson") */
+  std::function<void(std::vector<patch::RoutePlace>)> onPlaces;
+  /** Begin a route whose places go to `done` (a lesson's own route). */
+  void beginRouteFor(std::function<void(std::vector<patch::RoutePlace>)> done);
+  /** A drag of one finger while a route is laid (ShellHost::placeDrag: 0 begins, 1 moves, 2 ends, 3 cancelled).  False: not the route's. */
+  bool dragged(int phase, double x, double y, double z);
+  // --- 2.6.x lane editor: end ---
 
   void beginRoute(const std::string& what = "");
   void cancelRoute();

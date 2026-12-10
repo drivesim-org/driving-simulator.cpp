@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "editor/tools/garage.h"
+#include "editor/tools/polyhaven.h"  // (2.6.x lane editor)
 #include "platform/json.h"
 #include "ui/editor/icons.h"
 #include "world/assets.h"
@@ -51,6 +52,53 @@ void ScatterUi::garageButton(const dom::El& into, const Thing& garage) {
   fill.dataset("act", "fillGarage");
   into.append(fill);
 }
+
+// --- 2.6.x lane editor: a Poly Haven category as the set ---
+Task<void> ScatterUi::loadCategories() {
+  const std::weak_ptr<bool> alive = alive_;
+  categoryBusy = true;
+  categoriesWhy.clear();
+  again();
+  std::vector<std::pair<std::string, int>> got = co_await polyCategories("models");
+  if (alive.expired()) co_return;
+  categoryBusy = false;
+  // (the largest first, at most 24 – each a tap)
+  if (got.size() > 24) got.resize(24);
+  categories = std::move(got);
+  if (categories.empty()) categoriesWhy = "ed.ph.offline";
+  again();
+}
+
+Task<bool> ScatterUi::useCategory(std::string category) {
+  const std::weak_ptr<bool> alive = alive_;
+  if (categoryBusy) co_return false;
+  categoryBusy = true;
+  categoryStatus = t("ed.e26.fill.fetching", {{"i", 0.0}, {"n", 0.0}, {"name", category}});
+  again();
+  const auto progress = [this, alive](size_t i, size_t n, const std::string& name) {
+    if (alive.expired()) return;
+    categoryStatus = t("ed.e26.fill.fetching", {{"i", static_cast<double>(i)}, {"n", static_cast<double>(n)}, {"name", name}});
+    again();
+  };
+  std::vector<std::string> ids;
+  if (host.category) ids = co_await host.category(category, progress);
+  else ids = co_await polyCategoryModels(category, host.phone && host.phone(), progress);
+  if (alive.expired()) co_return false;
+  categoryBusy = false;
+  if (ids.empty()) {
+    categoryStatus = t("ed.e26.fill.none", {{"name", category}});
+    again();
+    co_return false;
+  }
+  ScatterChoice now = choice();
+  now.models.clear();
+  for (const std::string& id : ids) now.models.emplace_back(id, 1);
+  put(now);
+  categoryStatus = t("ed.e26.fill.taken", {{"n", static_cast<double>(ids.size())}, {"name", category}});
+  again();
+  co_return true;
+}
+// --- 2.6.x lane editor: end ---
 
 void ScatterUi::panel(const dom::El& into) {
   if (!host.editor) return;
@@ -129,6 +177,28 @@ void ScatterUi::panel(const dom::El& into) {
     more.dataset("act", "scatterAssets");
     into.append(more);
   }
+  // --- 2.6.x lane editor: a Poly Haven category as the set – a tap fetches its models and makes them the set ---
+  {
+    into.append(el("h4", "", t("ed.e26.fill.category")));
+    if (!categoryStatus.empty()) into.append(el("p", "ed-muted ed-scatter-catstatus", categoryStatus));
+    if (categories.empty()) {
+      const dom::El load = iconButton("ed-wide", "download", t(categoriesWhy.empty() ? "ed.e26.fill.categories" : categoriesWhy), "", [this] { loadCategories().detach(); });
+      load.dataset("act", "scatterCategories");
+      load.disabled(categoryBusy);
+      into.append(load);
+    } else {
+      const dom::El row = el("div", "ed-actions ed-wrap ed-scatter-cats");
+      for (const auto& [name, count] : categories) {
+        const std::string cat = name;
+        const dom::El b = iconButton("ed-choice", "", name + " · " + std::to_string(count), "", [this, cat] { useCategory(cat).detach(); });
+        b.dataset("category", cat);
+        b.disabled(categoryBusy);
+        row.append(b);
+      }
+      into.append(row);
+    }
+  }
+  // --- 2.6.x lane editor: end ---
   // --- how ---
   const auto stepper = [&](const char* key, const std::string& label, const std::string& value, std::function<void(ScatterChoice&, int)> change) {
     const dom::El r = el("div", "ed-row");

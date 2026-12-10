@@ -179,6 +179,15 @@ Task<PolySky> polySky(std::string slug);
 /** A Radiance `.hdr` (RGBE, run-length coded or flat) read and tone-mapped (tests; `polySky`). */
 PolySky skyOfHdr(const Bytes& hdr);
 
+// --- 2.6.x lane editor: a category as a fill set ---
+/**
+ * The models of a Poly Haven category (the most popular `most` of them) in the library: each one there already (its
+ * `from` "polyhaven:<slug>") is taken as it is, the others are fetched and kept (CC0, as "Import all" keeps them; what
+ * a limit refuses is left out).  The ids, in the category's order.  `progress(i, n, name)` before each.
+ */
+Task<std::vector<std::string>> polyCategoryModels(std::string category, bool phone, std::function<void(size_t i, size_t n, const std::string& name)> progress = nullptr, size_t most = 12);
+// --- 2.6.x lane editor: end ---
+
 /** The player's favourites of Poly Haven on this device ("<type>/<slug>"), the newest first. */
 inline constexpr const char* POLY_FAVS_KEY = "fahrsim2.editor.ph.favs";
 std::vector<std::string> polyFavourites();
