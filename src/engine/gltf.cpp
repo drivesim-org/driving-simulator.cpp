@@ -6,6 +6,7 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 
 #include "platform/canvas.h"
 #include "platform/json.h"
@@ -707,6 +708,382 @@ Bytes rebuildGlb(const Bytes& glb, const std::function<const Bytes*(size_t)>& wi
   put32(file, static_cast<uint32_t>(out.size()));
   put32(file, 0x004E4942);
   file.insert(file.end(), out.begin(), out.end());
+  return file;
+}
+
+Bytes decimateGlb(const Bytes& glb, size_t maxTriangles, std::string* why) {
+  if (maxTriangles == 0) return {};
+  Model m;
+  if (!parseGlb(glb, m, why)) return {};
+  if (m.triangles <= maxTriangles || m.prims.empty()) return {};
+
+  const auto isFoliage = [&](const Primitive& p) {
+    if (p.material < 0 || static_cast<size_t>(p.material) >= m.materials.size()) return false;
+    const Material& mat = m.materials[static_cast<size_t>(p.material)];
+    return mat.alphaMode != "OPAQUE";
+  };
+
+  size_t opaqueSmall = 0, reducible = 0;
+  for (const Primitive& p : m.prims) {
+    const size_t t = p.index.size() / 3;
+    const bool keepWhole = !isFoliage(p) && (t <= maxTriangles * 35 / 100 || t < m.triangles * 12 / 100);
+    (keepWhole ? opaqueSmall : reducible) += t;
+  }
+  const double keep = std::clamp((static_cast<double>(maxTriangles) - static_cast<double>(std::min(opaqueSmall, maxTriangles / 2))) /
+                                     std::max(1.0, static_cast<double>(reducible)),
+                                 0.03, 0.98);
+
+  const auto hash01Local = [](uint32_t n) -> double {
+    n = (n ^ 61u) ^ (n >> 16);
+    n *= 9u;
+    n ^= (n >> 4);
+    n *= 0x27d4eb2du;
+    n ^= (n >> 15);
+    return static_cast<double>(n & 0x00ffffffu) / static_cast<double>(0x01000000u);
+  };
+
+  auto decimateFoliage = [&](const Primitive& src, double k) -> Primitive {
+    Primitive dst;
+    dst.material = src.material;
+    const size_t tris = src.index.size() / 3;
+    const size_t nVerts = src.pos.size() / 3;
+    const bool hasNor = src.normal.size() >= nVerts * 3;
+    const bool hasUv = src.uv.size() >= nVerts * 2;
+    const double f = std::min(2.2, 1.0 / std::sqrt(std::max(0.01, k)));
+
+    auto sharesEdge = [&](uint32_t a0, uint32_t a1, uint32_t a2, uint32_t b0, uint32_t b1, uint32_t b2) {
+      const uint32_t a[3] = {a0, a1, a2}, b[3] = {b0, b1, b2};
+      int shared = 0;
+      for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+          const float dx = src.pos[a[i] * 3] - src.pos[b[j] * 3];
+          const float dy = src.pos[a[i] * 3 + 1] - src.pos[b[j] * 3 + 1];
+          const float dz = src.pos[a[i] * 3 + 2] - src.pos[b[j] * 3 + 2];
+          if (dx * dx + dy * dy + dz * dz < 1e-6f) {
+            shared++;
+            break;
+          }
+        }
+      }
+      return shared >= 2;
+    };
+
+    auto emit = [&](size_t first, size_t last) {
+      double cx = 0, cy = 0, cz = 0;
+      int nc = 0;
+      for (size_t tr = first; tr < last; tr++)
+        for (size_t c = 0; c < 3; c++) {
+          const uint32_t v = src.index[tr * 3 + c];
+          cx += src.pos[v * 3], cy += src.pos[v * 3 + 1], cz += src.pos[v * 3 + 2];
+          nc++;
+        }
+      if (!nc) return;
+      cx /= nc, cy /= nc, cz /= nc;
+      for (size_t tr = first; tr < last; tr++) {
+        for (size_t c = 0; c < 3; c++) {
+          const uint32_t v = src.index[tr * 3 + c];
+          const uint32_t nv = static_cast<uint32_t>(dst.pos.size() / 3);
+          dst.pos.push_back(static_cast<float>(cx + (src.pos[v * 3] - cx) * f));
+          dst.pos.push_back(static_cast<float>(cy + (src.pos[v * 3 + 1] - cy) * f));
+          dst.pos.push_back(static_cast<float>(cz + (src.pos[v * 3 + 2] - cz) * f));
+          if (hasNor) {
+            dst.normal.push_back(src.normal[v * 3]);
+            dst.normal.push_back(src.normal[v * 3 + 1]);
+            dst.normal.push_back(src.normal[v * 3 + 2]);
+          }
+          if (hasUv) {
+            dst.uv.push_back(src.uv[v * 2]);
+            dst.uv.push_back(src.uv[v * 2 + 1]);
+          }
+          dst.index.push_back(nv);
+        }
+      }
+    };
+
+    for (size_t first = 0; first < tris;) {
+      bool quad = false;
+      if (first + 1 < tris)
+        quad = sharesEdge(src.index[first * 3], src.index[first * 3 + 1], src.index[first * 3 + 2], src.index[(first + 1) * 3],
+                          src.index[(first + 1) * 3 + 1], src.index[(first + 1) * 3 + 2]);
+      if (quad) {
+        if (hash01Local(static_cast<uint32_t>(first / 2) * 7u + 3u) < k) emit(first, first + 2);
+        first += 2;
+      } else {
+        if (hash01Local(static_cast<uint32_t>(first) * 7u + 3u) < k) emit(first, first + 1);
+        first += 1;
+      }
+    }
+    return dst.index.empty() ? src : dst;
+  };
+
+  auto decimateOpaque = [&](const Primitive& src, double k) -> Primitive {
+    const size_t tris = src.index.size() / 3;
+    const size_t nVerts = src.pos.size() / 3;
+    if (tris < 32 || k >= 0.99 || nVerts == 0) return src;
+    const bool hasNor = src.normal.size() >= nVerts * 3;
+    const bool hasUv = src.uv.size() >= nVerts * 2;
+    double x0 = 1e18, y0 = 1e18, z0 = 1e18, x1 = -1e18, y1 = -1e18, z1 = -1e18;
+    for (size_t i = 0; i < nVerts; i++) {
+      x0 = std::min<double>(x0, src.pos[i * 3]), x1 = std::max<double>(x1, src.pos[i * 3]);
+      y0 = std::min<double>(y0, src.pos[i * 3 + 1]), y1 = std::max<double>(y1, src.pos[i * 3 + 1]);
+      z0 = std::min<double>(z0, src.pos[i * 3 + 2]), z1 = std::max<double>(z1, src.pos[i * 3 + 2]);
+    }
+    const double span = std::max({x1 - x0, y1 - y0, z1 - z0, 1e-4});
+    const size_t want = std::max<size_t>(12, static_cast<size_t>(std::round(static_cast<double>(tris) * k)));
+    double res = std::clamp(std::sqrt(static_cast<double>(want)) * 0.85, 4.0, 256.0);
+    struct Cell {
+      double px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0, u = 0, v = 0;
+      uint32_t count = 0;
+    };
+    auto runAt = [&](double r, std::vector<uint32_t>& vc, std::vector<Cell>& cells) -> size_t {
+      const double inv = r / span;
+      std::unordered_map<uint64_t, uint32_t> table;
+      cells.clear();
+      vc.assign(nVerts, 0);
+      for (size_t i = 0; i < nVerts; i++) {
+        const uint64_t gx = static_cast<uint64_t>(std::clamp(static_cast<int64_t>(std::floor((src.pos[i * 3] - x0) * inv)), int64_t{0}, int64_t{1048575}));
+        const uint64_t gy = static_cast<uint64_t>(std::clamp(static_cast<int64_t>(std::floor((src.pos[i * 3 + 1] - y0) * inv)), int64_t{0}, int64_t{1048575}));
+        const uint64_t gz = static_cast<uint64_t>(std::clamp(static_cast<int64_t>(std::floor((src.pos[i * 3 + 2] - z0) * inv)), int64_t{0}, int64_t{1048575}));
+        const uint64_t key = (gx << 40) | (gy << 20) | gz;
+        auto [it, ins] = table.emplace(key, static_cast<uint32_t>(cells.size()));
+        if (ins) cells.emplace_back();
+        vc[i] = it->second;
+        Cell& c = cells[it->second];
+        c.px += src.pos[i * 3], c.py += src.pos[i * 3 + 1], c.pz += src.pos[i * 3 + 2];
+        if (hasNor) c.nx += src.normal[i * 3], c.ny += src.normal[i * 3 + 1], c.nz += src.normal[i * 3 + 2];
+        if (hasUv) c.u += src.uv[i * 2], c.v += src.uv[i * 2 + 1];
+        c.count++;
+      }
+      size_t kept = 0;
+      for (size_t tr = 0; tr < tris; tr++) {
+        const uint32_t c0 = vc[src.index[tr * 3]], c1 = vc[src.index[tr * 3 + 1]], c2 = vc[src.index[tr * 3 + 2]];
+        if (c0 != c1 && c1 != c2 && c2 != c0) kept++;
+      }
+      return kept;
+    };
+    std::vector<uint32_t> vc;
+    std::vector<Cell> cells;
+    size_t kept = runAt(res, vc, cells);
+    for (int iter = 0; iter < 3; iter++) {
+      if (kept >= want * 7 / 10 && kept <= want * 14 / 10) break;
+      const double ratio = std::sqrt(static_cast<double>(want) / std::max<double>(1.0, static_cast<double>(kept)));
+      const double next = std::clamp(res * std::clamp(ratio, 0.45, 2.2), 3.0, 512.0);
+      if (std::abs(next - res) < 0.25) break;
+      res = next;
+      kept = runAt(res, vc, cells);
+    }
+    if (kept == 0) return src;
+    Primitive dst;
+    dst.material = src.material;
+    std::vector<uint32_t> remap(cells.size(), UINT32_MAX);
+    auto emitCell = [&](uint32_t cid) -> uint32_t {
+      if (remap[cid] != UINT32_MAX) return remap[cid];
+      const uint32_t id = static_cast<uint32_t>(dst.pos.size() / 3);
+      remap[cid] = id;
+      const Cell& c = cells[cid];
+      const double inv = 1.0 / std::max<uint32_t>(1, c.count);
+      dst.pos.push_back(static_cast<float>(c.px * inv));
+      dst.pos.push_back(static_cast<float>(c.py * inv));
+      dst.pos.push_back(static_cast<float>(c.pz * inv));
+      if (hasNor) {
+        const double nl = std::hypot(c.nx, c.ny, c.nz);
+        if (nl > 1e-6) dst.normal.insert(dst.normal.end(), {static_cast<float>(c.nx / nl), static_cast<float>(c.ny / nl), static_cast<float>(c.nz / nl)});
+        else dst.normal.insert(dst.normal.end(), {0.f, 1.f, 0.f});
+      }
+      if (hasUv) {
+        dst.uv.push_back(static_cast<float>(c.u * inv));
+        dst.uv.push_back(static_cast<float>(c.v * inv));
+      }
+      return id;
+    };
+    for (size_t tr = 0; tr < tris; tr++) {
+      const uint32_t c0 = vc[src.index[tr * 3]], c1 = vc[src.index[tr * 3 + 1]], c2 = vc[src.index[tr * 3 + 2]];
+      if (c0 == c1 || c1 == c2 || c2 == c0) continue;
+      dst.index.push_back(emitCell(c0));
+      dst.index.push_back(emitCell(c1));
+      dst.index.push_back(emitCell(c2));
+    }
+    return dst.index.empty() ? src : dst;
+  };
+
+  std::vector<Primitive> reduced;
+  reduced.reserve(m.prims.size());
+  for (const Primitive& p : m.prims) {
+    const size_t t = p.index.size() / 3;
+    const bool foliage = isFoliage(p);
+    const bool keepWhole = !foliage && (t <= maxTriangles * 35 / 100 || t < m.triangles * 12 / 100);
+    if (keepWhole) reduced.push_back(p);
+    else reduced.push_back(foliage ? decimateFoliage(p, keep) : decimateOpaque(p, keep));
+  }
+
+  // Pack the reduced primitives, materials, and original images into a fresh GLB 2.0 binary container.
+  Bytes bin;
+  Json bufferViews = Json::makeArray();
+  Json accessors = Json::makeArray();
+  auto appendView = [&](const void* data, size_t byteLen, int target = 0) -> int {
+    while (bin.size() % 4) bin.push_back(0);
+    const size_t off = bin.size();
+    const auto* ptr = static_cast<const uint8_t*>(data);
+    bin.insert(bin.end(), ptr, ptr + byteLen);
+    Json bv = Json::makeObject();
+    bv.set("buffer", Json(0));
+    bv.set("byteOffset", Json(static_cast<double>(off)));
+    bv.set("byteLength", Json(static_cast<double>(byteLen)));
+    if (target) bv.set("target", Json(target));
+    const int idx = static_cast<int>(bufferViews.array.size());
+    bufferViews.push(std::move(bv));
+    return idx;
+  };
+  auto appendAccessor = [&](int bv, int componentType, size_t count, const char* type, const std::array<double, 3>* mn = nullptr,
+                            const std::array<double, 3>* mx = nullptr) -> int {
+    Json a = Json::makeObject();
+    a.set("bufferView", Json(bv));
+    a.set("componentType", Json(componentType));
+    a.set("count", Json(static_cast<double>(count)));
+    a.set("type", Json(type));
+    if (mn && mx) {
+      Json jmin = Json::makeArray(), jmax = Json::makeArray();
+      for (int i = 0; i < 3; i++) jmin.push(Json((*mn)[static_cast<size_t>(i)])), jmax.push(Json((*mx)[static_cast<size_t>(i)]));
+      a.set("min", std::move(jmin));
+      a.set("max", std::move(jmax));
+    }
+    const int idx = static_cast<int>(accessors.array.size());
+    accessors.push(std::move(a));
+    return idx;
+  };
+
+  Json jImages = Json::makeArray();
+  Json jTextures = Json::makeArray();
+  for (size_t i = 0; i < m.images.size(); i++) {
+    const Image& im = m.images[i];
+    const int bv = appendView(im.bytes.data(), im.bytes.size());
+    Json ji = Json::makeObject();
+    ji.set("bufferView", Json(bv));
+    ji.set("mimeType", Json(im.mime.empty() ? std::string("image/png") : im.mime));
+    if (!im.name.empty()) ji.set("name", Json(im.name));
+    jImages.push(std::move(ji));
+    Json jt = Json::makeObject();
+    jt.set("source", Json(static_cast<double>(i)));
+    jTextures.push(std::move(jt));
+  }
+
+  Json jMats = Json::makeArray();
+  for (const Material& mat : m.materials) {
+    Json jm = Json::makeObject();
+    if (!mat.name.empty()) jm.set("name", Json(mat.name));
+    Json pbr = Json::makeObject();
+    Json bc = Json::makeArray();
+    for (double v : mat.base) bc.push(Json(v));
+    pbr.set("baseColorFactor", std::move(bc));
+    pbr.set("metallicFactor", Json(mat.metallic));
+    pbr.set("roughnessFactor", Json(mat.roughness));
+    if (mat.baseTex >= 0) {
+      Json ti = Json::makeObject();
+      ti.set("index", Json(mat.baseTex));
+      pbr.set("baseColorTexture", std::move(ti));
+    }
+    if (mat.roughTex >= 0) {
+      Json ti = Json::makeObject();
+      ti.set("index", Json(mat.roughTex));
+      pbr.set("metallicRoughnessTexture", std::move(ti));
+    }
+    jm.set("pbrMetallicRoughness", std::move(pbr));
+    if (mat.normalTex >= 0) {
+      Json ti = Json::makeObject();
+      ti.set("index", Json(mat.normalTex));
+      jm.set("normalTexture", std::move(ti));
+    }
+    if (mat.occlusionTex >= 0) {
+      Json ti = Json::makeObject();
+      ti.set("index", Json(mat.occlusionTex));
+      jm.set("occlusionTexture", std::move(ti));
+    }
+    if (mat.alphaMode != "OPAQUE") jm.set("alphaMode", Json(mat.alphaMode));
+    if (mat.alphaMode == "MASK") jm.set("alphaCutoff", Json(mat.alphaCutoff));
+    if (mat.doubleSided) jm.set("doubleSided", Json(true));
+    jMats.push(std::move(jm));
+  }
+
+  Json jPrims = Json::makeArray();
+  for (const Primitive& p : reduced) {
+    if (p.pos.empty() || p.index.empty()) continue;
+    const size_t nVerts = p.pos.size() / 3;
+    std::array<double, 3> mn{1e30, 1e30, 1e30}, mx{-1e30, -1e30, -1e30};
+    for (size_t i = 0; i < nVerts; i++)
+      for (int c = 0; c < 3; c++) {
+        mn[static_cast<size_t>(c)] = std::min<double>(mn[static_cast<size_t>(c)], p.pos[i * 3 + static_cast<size_t>(c)]);
+        mx[static_cast<size_t>(c)] = std::max<double>(mx[static_cast<size_t>(c)], p.pos[i * 3 + static_cast<size_t>(c)]);
+      }
+    Json attrs = Json::makeObject();
+    const int posBv = appendView(p.pos.data(), p.pos.size() * sizeof(float), 34962);
+    attrs.set("POSITION", Json(appendAccessor(posBv, 5126, nVerts, "VEC3", &mn, &mx)));
+    if (p.normal.size() >= nVerts * 3) {
+      const int norBv = appendView(p.normal.data(), nVerts * 3 * sizeof(float), 34962);
+      attrs.set("NORMAL", Json(appendAccessor(norBv, 5126, nVerts, "VEC3")));
+    }
+    if (p.uv.size() >= nVerts * 2) {
+      const int uvBv = appendView(p.uv.data(), nVerts * 2 * sizeof(float), 34962);
+      attrs.set("TEXCOORD_0", Json(appendAccessor(uvBv, 5126, nVerts, "VEC2")));
+    }
+    int idxAcc = -1;
+    if (nVerts <= 65535) {
+      std::vector<uint16_t> idx16(p.index.size());
+      for (size_t i = 0; i < p.index.size(); i++) idx16[i] = static_cast<uint16_t>(p.index[i]);
+      const int idxBv = appendView(idx16.data(), idx16.size() * sizeof(uint16_t), 34963);
+      idxAcc = appendAccessor(idxBv, 5123, idx16.size(), "SCALAR");
+    } else {
+      const int idxBv = appendView(p.index.data(), p.index.size() * sizeof(uint32_t), 34963);
+      idxAcc = appendAccessor(idxBv, 5125, p.index.size(), "SCALAR");
+    }
+    Json jp = Json::makeObject();
+    jp.set("attributes", std::move(attrs));
+    jp.set("indices", Json(idxAcc));
+    if (p.material >= 0) jp.set("material", Json(p.material));
+    jPrims.push(std::move(jp));
+  }
+
+  while (bin.size() % 4) bin.push_back(0);
+  Json doc = Json::makeObject();
+  Json asset = Json::makeObject();
+  asset.set("version", Json("2.0"));
+  asset.set("generator", Json("DriveSim decimateGlb"));
+  doc.set("asset", std::move(asset));
+  doc.set("scene", Json(0));
+  Json scenes = Json::makeArray(), sc = Json::makeObject(), scNodes = Json::makeArray();
+  scNodes.push(Json(0));
+  sc.set("nodes", std::move(scNodes));
+  scenes.push(std::move(sc));
+  doc.set("scenes", std::move(scenes));
+  Json nodes = Json::makeArray(), nd = Json::makeObject();
+  nd.set("mesh", Json(0));
+  nodes.push(std::move(nd));
+  doc.set("nodes", std::move(nodes));
+  Json meshes = Json::makeArray(), jm0 = Json::makeObject();
+  jm0.set("primitives", std::move(jPrims));
+  meshes.push(std::move(jm0));
+  doc.set("meshes", std::move(meshes));
+  if (!jMats.array.empty()) doc.set("materials", std::move(jMats));
+  if (!jTextures.array.empty()) doc.set("textures", std::move(jTextures));
+  if (!jImages.array.empty()) doc.set("images", std::move(jImages));
+  doc.set("accessors", std::move(accessors));
+  doc.set("bufferViews", std::move(bufferViews));
+  Json bufs = Json::makeArray(), b0 = Json::makeObject();
+  b0.set("byteLength", Json(static_cast<double>(bin.size())));
+  bufs.push(std::move(b0));
+  doc.set("buffers", std::move(bufs));
+
+  std::string text = doc.stringify();
+  while (text.size() % 4) text += ' ';
+  Bytes file;
+  file.insert(file.end(), {'g', 'l', 'T', 'F'});
+  put32(file, 2);
+  put32(file, static_cast<uint32_t>(12 + 8 + text.size() + 8 + bin.size()));
+  put32(file, static_cast<uint32_t>(text.size()));
+  put32(file, 0x4E4F534A);
+  file.insert(file.end(), text.begin(), text.end());
+  put32(file, static_cast<uint32_t>(bin.size()));
+  put32(file, 0x004E4942);
+  file.insert(file.end(), bin.begin(), bin.end());
   return file;
 }
 // --- lane t: end ---

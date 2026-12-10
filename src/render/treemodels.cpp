@@ -3,13 +3,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <unordered_set>
 
 #include "core/geom.h"
+#include "engine/gpu.h"
 #include "engine/renderer.h"
 #include "patch/treemodel.h"
 #include "render/assetmodels.h"
 #include "render/props.h"
-#include "platform/plat.h"
 
 namespace fs {
 
@@ -21,25 +23,173 @@ size_t trianglesOf(const BufferGeometry& g) {
   return pos ? pos->count() / 3 : 0;
 }
 
-bool seeThrough(const Material& m) { return m.alphaTest > 0 || m.transparent; }
+bool seeThrough(const Material& m) { return m.alphaTest > 0 || m.transparent || m.alphaMap != nullptr; }
+
+/** Does a vertex-pair of two triangles share at least two positions (i.e. a genuine quad)? */
+bool sharesEdge(const BufferAttribute& pos, const size_t a[3], const size_t b[3]) {
+  int shared = 0;
+  for (int i = 0; i < 3; i++) {
+    const double ax = pos.getX(a[i]), ay = pos.getY(a[i]), az = pos.getZ(a[i]);
+    for (int j = 0; j < 3; j++) {
+      const double dx = ax - pos.getX(b[j]), dy = ay - pos.getY(b[j]), dz = az - pos.getZ(b[j]);
+      if (dx * dx + dy * dy + dz * dz < 1e-6) {
+        shared++;
+        break;
+      }
+    }
+  }
+  return shared >= 2;
+}
+
+/** Spatial vertex-grid clustering decimation for opaque meshes (trunks / branches): reduces triangles with zero holes. */
+GeometryPtr gridCluster(const BufferGeometry& g, double keep) {
+  const AttrPtr pos = g.getAttribute("position"), nor = g.getAttribute("normal"), uv = g.getAttribute("uv");
+  auto out = make<BufferGeometry>();
+  if (!pos || pos->count() == 0) return out;
+  const size_t tris = trianglesOf(g);
+  const auto corner = [&](size_t k) { return g.index ? static_cast<size_t>(g.index->getX(k)) : k; };
+  if (keep >= 0.99 || tris < 32) return g.clone();
+
+  double x0 = 1e18, y0 = 1e18, z0 = 1e18, x1 = -1e18, y1 = -1e18, z1 = -1e18;
+  for (size_t i = 0; i < pos->count(); i++) {
+    x0 = std::min(x0, pos->getX(i)), x1 = std::max(x1, pos->getX(i));
+    y0 = std::min(y0, pos->getY(i)), y1 = std::max(y1, pos->getY(i));
+    z0 = std::min(z0, pos->getZ(i)), z1 = std::max(z1, pos->getZ(i));
+  }
+  const double span = std::max({x1 - x0, y1 - y0, z1 - z0, 1e-4});
+  const size_t wantTris = std::max<size_t>(12, static_cast<size_t>(std::round(static_cast<double>(tris) * keep)));
+
+  // Pick a cell resolution targeting ~wantTris surviving triangles via up to 3 quick adjustments.
+  double res = std::clamp(std::sqrt(static_cast<double>(wantTris)) * 0.85, 4.0, 256.0);
+  struct Cell {
+    double px = 0, py = 0, pz = 0;
+    double nx = 0, ny = 0, nz = 0;
+    double u = 0, v = 0;
+    uint32_t count = 0;
+    uint32_t outIdx = 0;
+  };
+  auto runAt = [&](double r, std::vector<uint32_t>& vertCell, std::vector<Cell>& cells) -> size_t {
+    const double inv = r / span;
+    std::unordered_map<uint64_t, uint32_t> table;
+    table.reserve(std::min<size_t>(pos->count(), 65536));
+    cells.clear();
+    vertCell.assign(pos->count(), 0);
+    for (size_t i = 0; i < pos->count(); i++) {
+      const uint64_t gx = static_cast<uint64_t>(std::clamp(static_cast<int64_t>(std::floor((pos->getX(i) - x0) * inv)), int64_t{0}, int64_t{1048575}));
+      const uint64_t gy = static_cast<uint64_t>(std::clamp(static_cast<int64_t>(std::floor((pos->getY(i) - y0) * inv)), int64_t{0}, int64_t{1048575}));
+      const uint64_t gz = static_cast<uint64_t>(std::clamp(static_cast<int64_t>(std::floor((pos->getZ(i) - z0) * inv)), int64_t{0}, int64_t{1048575}));
+      const uint64_t key = (gx << 40) | (gy << 20) | gz;
+      auto [it, ins] = table.emplace(key, static_cast<uint32_t>(cells.size()));
+      if (ins) cells.emplace_back();
+      const uint32_t cid = it->second;
+      vertCell[i] = cid;
+      Cell& c = cells[cid];
+      c.px += pos->getX(i), c.py += pos->getY(i), c.pz += pos->getZ(i);
+      if (nor && i < nor->count()) c.nx += nor->getX(i), c.ny += nor->getY(i), c.nz += nor->getZ(i);
+      if (uv && i < uv->count()) c.u += uv->getX(i), c.v += uv->getY(i);
+      c.count++;
+    }
+    size_t kept = 0;
+    for (size_t t = 0; t < tris; t++) {
+      const size_t i0 = corner(t * 3), i1 = corner(t * 3 + 1), i2 = corner(t * 3 + 2);
+      if (i0 >= pos->count() || i1 >= pos->count() || i2 >= pos->count()) continue;
+      const uint32_t c0 = vertCell[i0], c1 = vertCell[i1], c2 = vertCell[i2];
+      if (c0 != c1 && c1 != c2 && c2 != c0) kept++;
+    }
+    return kept;
+  };
+
+  std::vector<uint32_t> vertCell;
+  std::vector<Cell> cells;
+  size_t kept = runAt(res, vertCell, cells);
+  for (int iter = 0; iter < 3; iter++) {
+    if (kept >= wantTris * 7 / 10 && kept <= wantTris * 14 / 10) break;
+    const double ratio = std::sqrt(static_cast<double>(wantTris) / std::max<double>(1.0, static_cast<double>(kept)));
+    const double next = std::clamp(res * std::clamp(ratio, 0.45, 2.2), 3.0, 512.0);
+    if (std::abs(next - res) < 0.25) break;
+    res = next;
+    kept = runAt(res, vertCell, cells);
+  }
+  if (kept == 0) return g.clone();
+
+  std::vector<float> p, n, t;
+  std::vector<uint32_t> idx;
+  p.reserve(cells.size() * 3);
+  if (nor) n.reserve(cells.size() * 3);
+  if (uv) t.reserve(cells.size() * 2);
+  idx.reserve(kept * 3);
+
+  std::vector<uint32_t> remap(cells.size(), UINT32_MAX);
+  const auto emitCell = [&](uint32_t cid) -> uint32_t {
+    if (remap[cid] != UINT32_MAX) return remap[cid];
+    const uint32_t outId = static_cast<uint32_t>(p.size() / 3);
+    remap[cid] = outId;
+    const Cell& c = cells[cid];
+    const double inv = 1.0 / std::max<uint32_t>(1, c.count);
+    p.insert(p.end(), {static_cast<float>(c.px * inv), static_cast<float>(c.py * inv), static_cast<float>(c.pz * inv)});
+    if (nor) {
+      const double nl = std::hypot(c.nx, c.ny, c.nz);
+      if (nl > 1e-6) n.insert(n.end(), {static_cast<float>(c.nx / nl), static_cast<float>(c.ny / nl), static_cast<float>(c.nz / nl)});
+      else n.insert(n.end(), {0.f, 1.f, 0.f});
+    }
+    if (uv) t.insert(t.end(), {static_cast<float>(c.u * inv), static_cast<float>(c.v * inv)});
+    return outId;
+  };
+
+  for (size_t tri = 0; tri < tris; tri++) {
+    const size_t i0 = corner(tri * 3), i1 = corner(tri * 3 + 1), i2 = corner(tri * 3 + 2);
+    if (i0 >= pos->count() || i1 >= pos->count() || i2 >= pos->count()) continue;
+    const uint32_t c0 = vertCell[i0], c1 = vertCell[i1], c2 = vertCell[i2];
+    if (c0 == c1 || c1 == c2 || c2 == c0) continue;
+    idx.push_back(emitCell(c0));
+    idx.push_back(emitCell(c1));
+    idx.push_back(emitCell(c2));
+  }
+
+  out->setAttribute("position", attr(std::move(p), 3));
+  if (nor && n.size() == out->getAttribute("position")->count() * 3) out->setAttribute("normal", attr(std::move(n), 3));
+  else out->computeVertexNormals();
+  if (uv && t.size() == out->getAttribute("position")->count() * 2) out->setAttribute("uv", attr(std::move(t), 2));
+  out->setIndex(idx);
+  out->computeBoundingSphere();
+  return out;
+}
 
 /**
- * three upright quads 60° apart round the upright through (cx, cz) – the middle of the model's bounds – each `hw` to
- * either side, from y0 to y1, both ways round (normals up: lit as a crown from above)
+ * Three upright quads 60° apart round the vertical axis through (cx, cz) – each `hw` wide to either side,
+ * from y0 to y1.  Each quad maps its own 1/3 slice of the 3-angle impostor atlas (0°, 60°, 120°) and uses
+ * outward-tilted radial + upward normals on both front and back faces so the sun's direction genuinely lights
+ * the sunlit side of the crown and shades the back side.
  */
-GeometryPtr crossedQuads(double cx, double cz, double hw, double y0, double y1) {
+GeometryPtr crossedQuads(double cx, double cz, double hw, double y0, double y1, int sliceSide) {
   std::vector<float> pos, nor, uv;
   std::vector<uint32_t> idx;
+  const double pad = 0.5 / std::max(16, sliceSide);
   for (int q = 0; q < 3; q++) {
-    const double a = q * M_PI / 3, c = std::cos(a), s = std::sin(a);
-    const uint32_t base = static_cast<uint32_t>(pos.size() / 3);
-    for (const auto& [u, v] : std::vector<std::pair<double, double>>{{0, 0}, {1, 0}, {1, 1}, {0, 1}}) {
-      const double x = (u * 2 - 1) * hw, y = y0 + v * (y1 - y0);
-      pos.insert(pos.end(), {static_cast<float>(cx + x * c), static_cast<float>(y), static_cast<float>(cz - x * s)});
-      nor.insert(nor.end(), {0, 1, 0});
-      uv.insert(uv.end(), {static_cast<float>(u), static_cast<float>(v)});
+    const double a = q * M_PI / 3.0;
+    const double c = std::cos(a), s = std::sin(a);
+    // Tangent along +u is (c, 0, -s); front face normal is (s, 0, c).
+    for (int side = 0; side < 2; side++) {
+      const double sign = side == 0 ? 1.0 : -1.0;
+      const uint32_t base = static_cast<uint32_t>(pos.size() / 3);
+      for (const auto& [u, v] : std::vector<std::pair<double, double>>{{0, 0}, {1, 0}, {1, 1}, {0, 1}}) {
+        const double x = (u * 2.0 - 1.0) * hw;
+        const double y = y0 + v * (y1 - y0);
+        pos.insert(pos.end(), {static_cast<float>(cx + x * c), static_cast<float>(y), static_cast<float>(cz - x * s)});
+        // Smooth spherical/radial crown normal: outward along the quad plane with gentle face bias
+        // so intersecting quads meet seamlessly at the center axis while the sun lights the crown directionally.
+        const double hSign = u * 2.0 - 1.0;
+        double nx = c * hSign * 0.62 + s * sign * 0.15;
+        double ny = 0.55 + 0.32 * v;
+        double nz = -s * hSign * 0.62 + c * sign * 0.15;
+        const double nl = std::hypot(nx, ny, nz);
+        nor.insert(nor.end(), {static_cast<float>(nx / nl), static_cast<float>(ny / nl), static_cast<float>(nz / nl)});
+        const double uSlice = (static_cast<double>(q) + pad + u * (1.0 - 2.0 * pad)) / 3.0;
+        uv.insert(uv.end(), {static_cast<float>(uSlice), static_cast<float>(v)});
+      }
+      if (side == 0) idx.insert(idx.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+      else idx.insert(idx.end(), {base, base + 2, base + 1, base, base + 3, base + 2});
     }
-    idx.insert(idx.end(), {base, base + 1, base + 2, base, base + 2, base + 3, base, base + 2, base + 1, base, base + 3, base + 2});
   }
   auto g = make<BufferGeometry>();
   g->setAttribute("position", attr(std::move(pos), 3));
@@ -48,6 +198,84 @@ GeometryPtr crossedQuads(double cx, double cz, double hw, double y0, double y1) 
   g->setIndex(idx);
   g->computeBoundingSphere();
   return g;
+}
+
+/**
+ * Dilate opaque pixel RGB into adjacent transparent pixels inside one `side × side` impostor slice.
+ * Prevents dark or green haloing during linear/mipmap filtering on any tree color (birch, autumn, blossoms, bark).
+ */
+void dilateSlice(std::vector<uint8_t>& px, int side) {
+  std::vector<uint8_t> filled(static_cast<size_t>(side) * static_cast<size_t>(side), 0);
+  for (int i = 0; i < side * side; i++)
+    if (px[static_cast<size_t>(i) * 4 + 3] > 20) filled[static_cast<size_t>(i)] = 1;
+  std::vector<uint8_t> nextPx = px;
+  std::vector<uint8_t> nextFilled = filled;
+  static constexpr int DX[4] = {-1, 1, 0, 0};
+  static constexpr int DY[4] = {0, 0, -1, 1};
+  for (int pass = 0; pass < 4; pass++) {
+    bool changed = false;
+    for (int y = 0; y < side; y++) {
+      for (int x = 0; x < side; x++) {
+        const size_t idx = static_cast<size_t>(y) * static_cast<size_t>(side) + static_cast<size_t>(x);
+        if (filled[idx]) continue;
+        int r = 0, g = 0, b = 0, n = 0;
+        for (int d = 0; d < 4; d++) {
+          const int nx = x + DX[d], ny = y + DY[d];
+          if (nx < 0 || nx >= side || ny < 0 || ny >= side) continue;
+          const size_t ni = static_cast<size_t>(ny) * static_cast<size_t>(side) + static_cast<size_t>(nx);
+          if (!filled[ni]) continue;
+          r += px[ni * 4];
+          g += px[ni * 4 + 1];
+          b += px[ni * 4 + 2];
+          n++;
+        }
+        if (n > 0) {
+          nextPx[idx * 4] = static_cast<uint8_t>(r / n);
+          nextPx[idx * 4 + 1] = static_cast<uint8_t>(g / n);
+          nextPx[idx * 4 + 2] = static_cast<uint8_t>(b / n);
+          nextFilled[idx] = 1;
+          changed = true;
+        }
+      }
+    }
+    px.swap(nextPx);
+    filled.swap(nextFilled);
+    if (!changed) break;
+    nextPx = px;
+    nextFilled = filled;
+  }
+  // Gently reinforce foliage edge alpha so thin branches resist mipmap alpha erosion at distance.
+  for (int i = 0; i < side * side; i++) {
+    uint8_t& a = px[static_cast<size_t>(i) * 4 + 3];
+    if (a > 16 && a < 255) a = static_cast<uint8_t>(std::min(255, static_cast<int>(a) * 115 / 100));
+  }
+}
+
+Color seasonalMultiplier(const TreeSeasonTint& s, bool evergreen) {
+  // Summer baseline: (1, 1, 1)
+  double r = 1.0, g = 1.0, b = 1.0;
+  const double sp = std::clamp(s.spring, 0.0, 1.0);
+  const double bl = std::clamp(s.blossom, 0.0, 1.0);
+  const double au = std::clamp(s.autumn, 0.0, 1.0);
+  const double sn = std::clamp(s.snow, 0.0, 1.0);
+  if (!evergreen) {
+    // Spring: fresher yellow-green; blossom: bright soft warmth
+    r *= 1.0 + 0.05 * sp + 0.14 * bl;
+    g *= 1.0 + 0.07 * sp + 0.06 * bl;
+    b *= 1.0 - 0.10 * sp + 0.08 * bl;
+    // Autumn: warm amber / gold-copper shift on deciduous leaves
+    r *= 1.0 + 0.22 * au;
+    g *= 1.0 - 0.14 * au;
+    b *= 1.0 - 0.44 * au;
+  }
+  // Winter snow / frost dusting cools and slightly brightens foliage
+  if (sn > 0.01) {
+    const double k = evergreen ? sn * 0.28 : sn * 0.35;
+    r = r * (1.0 - k) + 0.92 * k;
+    g = g * (1.0 - k) + 0.95 * k;
+    b = b * (1.0 - k) + 1.00 * k;
+  }
+  return Color(r, g, b);
 }
 
 std::shared_ptr<InstancedMesh> instanced(const GeometryPtr& g, const MaterialPtr& m, int capacity, const std::string& name, bool shadows) {
@@ -72,14 +300,13 @@ GeometryPtr thinned(const BufferGeometry& g, double keep, bool grow) {
   auto out = make<BufferGeometry>();
   if (!pos) return out;
   keep = std::clamp(keep, 0.0, 1.0);
-  const double f = grow && keep > 0 ? std::min(2.5, 1 / std::sqrt(keep)) : 1;
+  if (!grow) return gridCluster(g, keep);
+  const double f = keep > 0 ? std::min(2.5, 1.0 / std::sqrt(keep)) : 1.0;
   const size_t tris = trianglesOf(g);
   const auto corner = [&](size_t k) { return g.index ? static_cast<size_t>(g.index->getX(k)) : k; };
   std::vector<float> p, n, t;
   p.reserve(static_cast<size_t>(static_cast<double>(tris) * keep * 9 * 1.1) + 9);
-  for (size_t first = 0; first < tris; first += 2) {
-    if (hash01(static_cast<double>(first / 2) * 7 + 3) >= keep) continue;
-    const size_t last = std::min(tris, first + 2);
+  const auto emitGroup = [&](size_t first, size_t last) {
     double cx = 0, cy = 0, cz = 0;
     int nc = 0;
     for (size_t tri = first; tri < last; tri++)
@@ -89,7 +316,7 @@ GeometryPtr thinned(const BufferGeometry& g, double keep, bool grow) {
         cx += pos->getX(v), cy += pos->getY(v), cz += pos->getZ(v);
         nc++;
       }
-    if (nc == 0) continue;
+    if (nc == 0) return;
     cx /= nc, cy /= nc, cz /= nc;
     for (size_t tri = first; tri < last; tri++) {
       bool ok = true;
@@ -101,6 +328,22 @@ GeometryPtr thinned(const BufferGeometry& g, double keep, bool grow) {
         if (nor && v < nor->count()) n.insert(n.end(), {static_cast<float>(nor->getX(v)), static_cast<float>(nor->getY(v)), static_cast<float>(nor->getZ(v))});
         if (uv && v < uv->count()) t.insert(t.end(), {static_cast<float>(uv->getX(v)), static_cast<float>(uv->getY(v))});
       }
+    }
+  };
+  for (size_t first = 0; first < tris;) {
+    bool isQuad = false;
+    if (first + 1 < tris) {
+      size_t a[3] = {corner(first * 3), corner(first * 3 + 1), corner(first * 3 + 2)};
+      size_t b[3] = {corner((first + 1) * 3), corner((first + 1) * 3 + 1), corner((first + 1) * 3 + 2)};
+      if (a[0] < pos->count() && a[1] < pos->count() && a[2] < pos->count() && b[0] < pos->count() && b[1] < pos->count() && b[2] < pos->count())
+        isQuad = sharesEdge(*pos, a, b);
+    }
+    if (isQuad) {
+      if (hash01(static_cast<double>(first / 2) * 7 + 3) < keep) emitGroup(first, first + 2);
+      first += 2;
+    } else {
+      if (hash01(static_cast<double>(first) * 7 + 3) < keep) emitGroup(first, first + 1);
+      first += 1;
     }
   }
   const size_t verts = p.size() / 3;
@@ -115,13 +358,80 @@ GeometryPtr thinned(const BufferGeometry& g, double keep, bool grow) {
 TreeModelRenderer::TreeModelRenderer() { group->name = "tree models"; }
 
 TreeModelRenderer::~TreeModelRenderer() {
-  for (auto& [a, m] : models_) {
-    for (Part& p : m.full) p.mesh->dispose();
-    for (Part& p : m.mid) p.mesh->dispose();
-    if (m.far) m.far->dispose();
-  }
+  for (auto& [a, m] : models_) disposeModel(m);
   for (const auto& s : stock_)
     if (s) s->dispose();
+}
+
+void TreeModelRenderer::disposeModel(Model& m) {
+  for (Part& p : m.full) {
+    group->remove(p.mesh);
+    p.mesh->dispose();
+  }
+  for (Part& p : m.mid) {
+    group->remove(p.mesh);
+    p.mesh->dispose();
+  }
+  if (m.far) {
+    group->remove(m.far);
+    m.far->dispose();
+  }
+  m.full.clear();
+  m.mid.clear();
+  m.far.reset();
+  m.picture.reset();
+  m.atlas.reset();
+}
+
+void TreeModelRenderer::pruneUnused() {
+  std::unordered_set<std::string> used;
+  for (const auto& [tile, list] : perTile_)
+    for (const Tree& t : list) used.insert(t.asset);
+  for (auto it = models_.begin(); it != models_.end();) {
+    if (!used.count(it->first)) {
+      disposeModel(it->second);
+      it = models_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+void TreeModelRenderer::setShadows(bool on) {
+  if (shadows == on) return;
+  shadows = on;
+  dirty_ = true;
+  for (auto& [a, m] : models_) {
+    for (Part& p : m.full) p.mesh->castShadow = on;
+    for (Part& p : m.mid) p.mesh->castShadow = on;
+  }
+  for (const auto& s : stock_)
+    if (s) s->castShadow = on;
+}
+
+void TreeModelRenderer::applySeason(Model& m) const {
+  const Color mult = seasonalMultiplier(season_, m.evergreen);
+  auto tintParts = [&](std::vector<Part>& parts) {
+    for (Part& p : parts) {
+      if (!p.foliage || !p.mesh || !p.mesh->material) continue;
+      p.mesh->material->color.setRGB(p.baseColor.r * mult.r, p.baseColor.g * mult.g, p.baseColor.b * mult.b);
+    }
+  };
+  tintParts(m.full);
+  tintParts(m.mid);
+  if (m.far && m.far->material) {
+    // Impostor combines trunk + foliage: apply a balanced 75% share of the seasonal tint.
+    m.far->material->color.setRGB(0.25 + 0.75 * mult.r, 0.25 + 0.75 * mult.g, 0.25 + 0.75 * mult.b);
+  }
+}
+
+void TreeModelRenderer::setSeason(const TreeSeasonTint& tint) {
+  if (std::abs(season_.spring - tint.spring) < 1e-4 && std::abs(season_.blossom - tint.blossom) < 1e-4 && std::abs(season_.autumn - tint.autumn) < 1e-4 &&
+      std::abs(season_.snow - tint.snow) < 1e-4)
+    return;
+  season_ = tint;
+  for (auto& [a, m] : models_)
+    if (m.made) applySeason(m);
 }
 
 void TreeModelRenderer::add(const std::string& tile, const std::vector<TileObject>& objects) {
@@ -133,8 +443,13 @@ void TreeModelRenderer::add(const std::string& tile, const std::vector<TileObjec
     t.x = o.x;
     t.y = objectY(o);
     t.z = o.z;
+    t.pitch = o.pitch.value_or(0);
     t.yaw = o.yaw.value_or(0);
-    t.s = objectScale(o)[1];
+    t.roll = o.roll.value_or(0);
+    const std::array<double, 3> sc = objectScale(o);
+    t.sx = sc[0];
+    t.sy = sc[1];
+    t.sz = sc[2];
     list.push_back(std::move(t));
     if (!models_.count(list.back().asset)) {
       Model m;
@@ -145,7 +460,10 @@ void TreeModelRenderer::add(const std::string& tile, const std::vector<TileObjec
     }
   }
   if (list.empty()) {
-    if (perTile_.erase(tile)) dirty_ = true;
+    if (perTile_.erase(tile)) {
+      pruneUnused();
+      dirty_ = true;
+    }
     return;
   }
   perTile_[tile] = std::move(list);
@@ -153,7 +471,10 @@ void TreeModelRenderer::add(const std::string& tile, const std::vector<TileObjec
 }
 
 void TreeModelRenderer::remove(const std::string& tile) {
-  if (perTile_.erase(tile)) dirty_ = true;
+  if (perTile_.erase(tile)) {
+    pruneUnused();
+    dirty_ = true;
+  }
 }
 
 bool TreeModelRenderer::build(Model& m) {
@@ -165,6 +486,15 @@ bool TreeModelRenderer::build(Model& m) {
     if (o.type == ObjectType::Mesh && static_cast<Mesh&>(o).geometry && static_cast<Mesh&>(o).material) meshes.push_back(std::static_pointer_cast<Mesh>(o.shared_from_this()));
   });
   if (meshes.empty()) return false;
+  // Determine if this model is primarily used for evergreen conifers (kind == 1).
+  size_t conifer = 0, total = 0;
+  for (const auto& [tile, list] : perTile_)
+    for (const Tree& t : list)
+      if (t.asset == m.asset) {
+        total++;
+        if (t.kind == 1) conifer++;
+      }
+  m.evergreen = total > 0 && conifer * 2 > total;
   // the bounds in the model's frame, and its triangles
   m.x0 = m.y0 = m.z0 = 1e18;
   m.x1 = m.y1 = m.z1 = -1e18;
@@ -183,97 +513,160 @@ bool TreeModelRenderer::build(Model& m) {
     }
   }
   if (!(m.y1 > m.y0)) return false;
-  // the lighter copy: the large meshes thinned (the leaves grown), the small ones whole
+  // the lighter copy: opaque trunks kept whole when they fit budget (else spatially clustered cleanly), foliage thinned & grown
   const double target = phone ? TREE_MID_TRIANGLES_PHONE : TREE_MID_TRIANGLES_DESKTOP;
-  double small = 0, large = 0;
+  double opaqueSmall = 0, rest = 0;
   for (const auto& mesh : meshes) {
     const double t = static_cast<double>(trianglesOf(*mesh->geometry));
-    (t < 0.12 * m.triangles && !seeThrough(*mesh->material) ? small : large) += t;
+    const bool keepWhole = !seeThrough(*mesh->material) && (t <= target * 0.35 || t < 0.12 * m.triangles);
+    (keepWhole ? opaqueSmall : rest) += t;
   }
-  const double keep = m.triangles <= target ? 1.0 : std::clamp((target - std::min(small, target * 0.5)) / std::max(1.0, large), 0.01, 1.0);
-  // (a model so heavy that its copy would keep less than a fifth of its leaves – a sapling of 400 000 triangles kept 3 %,
-  //  a few twigs in the air – has no lighter copy: the picture is drawn from the full ones' reach on)
-  const bool lighter = keep >= 0.2;
+  const double keep = m.triangles <= target ? 1.0 : std::clamp((target - std::min(opaqueSmall, target * 0.5)) / std::max(1.0, rest), 0.01, 1.0);
+  // Keep mid LOD active down to 4% retention (leaf growth clamped at 2.5×) so heavy Poly Haven trees still transition smoothly.
+  const bool lighter = keep >= 0.04;
   m.midTriangles = 0;
   for (const auto& mesh : meshes) {
     const double t = static_cast<double>(trianglesOf(*mesh->geometry));
-    m.full.push_back({instanced(mesh->geometry, mesh->material, 4, "trees:model:full", true), mesh->matrixWorld});
+    const bool foliage = seeThrough(*mesh->material);
+    // Clone foliage materials so seasonal tinting never mutates shared AssetModels materials.
+    const MaterialPtr mat = foliage ? mesh->material->clone() : mesh->material;
+    const Color baseCol = mesh->material->color;
+    m.full.push_back({instanced(mesh->geometry, mat, 4, "trees:model:full", shadows), mesh->matrixWorld, baseCol, foliage});
     group->add(m.full.back().mesh);
     if (!lighter) continue;
-    const bool whole = keep >= 1 || (t < 0.12 * m.triangles && !seeThrough(*mesh->material));
-    const GeometryPtr light = whole ? mesh->geometry : thinned(*mesh->geometry, keep, seeThrough(*mesh->material));
+    const bool whole = keep >= 1.0 || (!foliage && (t <= target * 0.35 || t < 0.12 * m.triangles));
+    const GeometryPtr light = whole ? mesh->geometry : thinned(*mesh->geometry, keep, foliage);
     m.midTriangles += static_cast<double>(trianglesOf(*light));
-    m.mid.push_back({instanced(light, mesh->material, 8, "trees:model:mid", true), mesh->matrixWorld});
+    m.mid.push_back({instanced(light, mat, 8, "trees:model:mid", shadows), mesh->matrixWorld, baseCol, foliage});
     group->add(m.mid.back().mesh);
   }
   m.made = true;
+  applySeason(m);
   return true;
 }
 
 bool TreeModelRenderer::makePicture(Model& m) {
-  if (!renderer || !renderer->available() || !m.made || m.picture || m.pictureFailed) return false;
-  // (its pictures decoded first – drawn before, the picture would be of the bare colours; a picture that never comes:
-  //  drawn without it after a while)
+  if (!renderer || !renderer->available() || !m.made || m.pictureFailed) return false;
+  // Detect GPU context loss: discard stale handles so the impostor rebakes cleanly.
+  if (m.picture && m.pictureContext != gpu::contextGeneration()) {
+    if (m.far) {
+      group->remove(m.far);
+      m.far->dispose();
+      m.far.reset();
+    }
+    m.picture.reset();
+    m.atlas.reset();
+    m.pictureUntextured = false;
+    m.pictureWaits = 0;
+  }
   bool decoded = true;
   for (const Part& p : m.full)
     if (const TexturePtr& t = p.mesh->material->map; t && !t->image && !t->data) decoded = false;
-  if (!decoded && ++m.pictureWaits < 600) return false;
-  // (the model from the front, unlit – its colours as its pictures have them; the quads are lit where they stand)
+  // If already baked, only re-bake when textures finished decoding after an untextured fallback.
+  if (m.picture) {
+    if (!m.pictureUntextured || !decoded) return false;
+  } else {
+    if (!decoded && ++m.pictureWaits < 600) return false;
+  }
+
   const int side = phone ? 128 : 256;
   auto target = make<RenderTarget>(side, side, true);
-  // (with its smaller copies: far off a thin crown is not lost between the pixels the quads take)
-  target->texture->generateMipmaps = true;
-  target->texture->minFilter = Filter::LinearMipmapLinear;
+  target->texture->generateMipmaps = false;
+  target->texture->minFilter = Filter::Linear;
   target->texture->magFilter = Filter::Linear;
+
   auto scene = make<Scene>();
   for (const Part& p : m.full) {
     const Material& src = *p.mesh->material;
-    MaterialPtr flat = basic({.color = src.color, .map = src.map, .side = Side::Double, .fog = false, .toneMapped = false, .alphaTest = std::max(0.5, src.alphaTest)});
+    // Use un-tinted baseColor so seasonal tinting can be applied dynamically on the impostor quads.
+    MaterialParams mp;
+    mp.color = p.baseColor;
+    mp.map = src.map;
+    mp.alphaMap = src.alphaMap;
+    mp.vertexColors = src.vertexColors;
+    mp.side = Side::Double;
+    mp.fog = false;
+    mp.toneMapped = false;
+    if (src.alphaTest > 0) mp.alphaTest = src.alphaTest;
+    else if (src.transparent || src.alphaMap) mp.alphaTest = 0.25;
+    if (src.transparent && !src.alphaTest) {
+      mp.transparent = true;
+      mp.opacity = src.opacity;
+    }
+    MaterialPtr flat = basic(mp);
     auto mesh = make<Mesh>(p.mesh->geometry, flat);
     mesh->matrixAutoUpdate = false;
     mesh->matrix.copy(p.at);
     mesh->frustumCulled = false;
     scene->add(mesh);
   }
-  // (framed on the model itself: its width from the front – the deeper of its two widths, as the quads turn –, its
-  //  middle where it is; a model whose foot is not under its middle keeps it there)
-  const double cx = (m.x0 + m.x1) / 2, cz = (m.z0 + m.z1) / 2;
-  const double hw = std::max({(m.x1 - m.x0) / 2, (m.z1 - m.z0) / 2, 0.05});
-  const double depth = (m.z1 - m.z0) / 2 + 1;
-  auto camera = orthographicCamera(-hw, hw, m.y1, m.y0, 0.01, depth * 2 + 1);
-  camera->position.set(cx, 0, cz + depth);
-  camera->updateMatrixWorld(true);
-  camera->updateProjectionMatrix();
+
+  const double cx = (m.x0 + m.x1) / 2.0, cz = (m.z0 + m.z1) / 2.0;
+  const double hw = std::max({(m.x1 - m.x0) / 2.0, (m.z1 - m.z0) / 2.0, 0.05});
+  const double rad = std::hypot((m.x1 - m.x0) / 2.0, (m.z1 - m.z0) / 2.0);
+  const double depth = rad + 1.0;
+  auto camera = orthographicCamera(-hw, hw, m.y1, m.y0, 0.01, depth * 2.0 + 1.0);
   scene->updateMatrixWorld(true);
+
   const RenderTargetPtr before = renderer->getRenderTarget();
   const Color clear = renderer->getClearColor();
   const double alpha = renderer->getClearAlpha();
   const bool autoClear = renderer->autoClear;
+
   renderer->setRenderTarget(target);
-  // (what lies round the crown: transparent, of a leaf's dark green where the picture is blurred at its edge)
-  renderer->setClearColor(Color(0.16, 0.22, 0.12), 0);
+  renderer->setClearColor(Color(0, 0, 0), 0);
   renderer->autoClear = true;
-  renderer->render(*scene, *camera);
-  // (what came of it, said once: its pixels that are the model)
-  {
-    std::vector<uint8_t> px(static_cast<size_t>(side) * static_cast<size_t>(side) * 4);
-    renderer->readPixels(0, 0, side, side, px.data());
-    size_t solid = 0, coloured = 0;
-    for (size_t i = 0; i + 3 < px.size(); i += 4) {
-      solid += px[i + 3] > 127 ? 1 : 0;
-      coloured += std::abs(px[i] - 41) + std::abs(px[i + 1] - 56) + std::abs(px[i + 2] - 31) > 30 ? 1 : 0;
+
+  // Render 3 angles (60°, 120°, and 0° last so `target` keeps the front 0° view for pictureOf()).
+  const int atlasW = side * 3;
+  std::vector<uint8_t> atlasPx(static_cast<size_t>(atlasW) * static_cast<size_t>(side) * 4, 0);
+  std::vector<uint8_t> slicePx(static_cast<size_t>(side) * static_cast<size_t>(side) * 4, 0);
+  static constexpr int ORDER[3] = {1, 2, 0};
+  for (int q : ORDER) {
+    const double a = q * M_PI / 3.0;
+    camera->position.set(cx + depth * std::sin(a), 0, cz + depth * std::cos(a));
+    camera->up.set(0, 1, 0);
+    camera->lookAt(cx, 0, cz);
+    camera->updateMatrixWorld(true);
+    camera->updateProjectionMatrix();
+    renderer->render(*scene, *camera);
+    renderer->readPixels(0, 0, side, side, slicePx.data());
+    dilateSlice(slicePx, side);
+    for (int y = 0; y < side; y++) {
+      const uint8_t* srcRow = slicePx.data() + static_cast<size_t>(y) * static_cast<size_t>(side) * 4;
+      uint8_t* dstRow = atlasPx.data() + (static_cast<size_t>(y) * static_cast<size_t>(atlasW) + static_cast<size_t>(q * side)) * 4;
+      std::copy(srcRow, srcRow + static_cast<size_t>(side) * 4, dstRow);
     }
-    plat::log("[trees] the far picture of " + m.asset + ": " + std::to_string(solid) + " solid, " + std::to_string(coloured) + " coloured of " + std::to_string(side * side) + " pixels; " +
-              std::to_string(static_cast<long>(m.triangles)) + " triangles, " + std::to_string(m.full.size()) + " meshes");
   }
+
   renderer->setRenderTarget(before);
   renderer->setClearColor(clear, alpha);
   renderer->autoClear = autoClear;
+
+  // RenderTarget output is linear RGB (GL_RGBA8), so DataTexture stays linear (`srgb = false`) and bottom-up (`flipY = false`).
+  TexturePtr atlas = dataTexture(std::move(atlasPx), atlasW, side, PixelFormat::RGBA);
+  atlas->srgb = false;
+  atlas->flipY = false;
+  atlas->generateMipmaps = true;
+  atlas->minFilter = Filter::LinearMipmapLinear;
+  atlas->magFilter = Filter::Linear;
+  atlas->wrapS = Wrapping::ClampToEdge;
+  atlas->wrapT = Wrapping::ClampToEdge;
+  atlas->anisotropy = 4;
+
   m.picture = target;
-  MaterialPtr mat = lambert({.map = target->texture, .alphaTest = 0.3});
-  m.far = instanced(crossedQuads(cx, cz, hw, m.y0, m.y1), mat, 16, "trees:model:far", false);
-  plat::log("[trees] its quads: " + std::to_string(2 * hw) + " wide, " + std::to_string(m.y1 - m.y0) + " high (the model's own metres), round " + std::to_string(cx) + ", " + std::to_string(cz));
-  group->add(m.far);
+  m.atlas = atlas;
+  m.pictureContext = gpu::contextGeneration();
+  m.pictureUntextured = !decoded;
+  if (m.far) {
+    m.far->material->map = atlas;
+    m.far->material->needsUpdate();
+  } else {
+    MaterialPtr mat = lambert({.map = atlas, .alphaTest = 0.3});
+    m.far = instanced(crossedQuads(cx, cz, hw, m.y0, m.y1, side), mat, 16, "trees:model:far", false);
+    group->add(m.far);
+  }
+  applySeason(m);
   return true;
 }
 
@@ -297,21 +690,31 @@ void TreeModelRenderer::growFar(Model& m, size_t need) {
   group->add(m.far);
 }
 
-void TreeModelRenderer::update(double x, double z) {
+void TreeModelRenderer::update(double x, double z, double fx, double fz) {
+  const double flen = std::hypot(fx, fz);
+  const bool hasDir = flen > 1e-4;
+  if (hasDir) fx /= flen, fz /= flen;
   bool made = false;
   for (auto& [a, m] : models_) {
     if (!m.made && build(m)) made = true;
-    if (m.made && renderer && !m.picture && !m.pictureFailed) {
+    if (m.made && renderer && !m.pictureFailed) {
       if (makePicture(m)) made = true;
-      else m.pictureFailed = !renderer->available();
+      else if (!m.picture) m.pictureFailed = !renderer->available();
     }
   }
-  if (!made && !dirty_ && std::hypot(x - lastX_, z - lastZ_) < 4) return;
+  const bool turned = hasDir && (fx * lastFx_ + fz * lastFz_ < 0.85);
+  const bool optsChanged = nearReach != lastNear_ || midReach != lastMid_ || density != lastDensity_;
+  if (!made && !dirty_ && !turned && !optsChanged && std::hypot(x - lastX_, z - lastZ_) < 4) return;
   dirty_ = false;
   lastX_ = x;
   lastZ_ = z;
+  lastNear_ = nearReach;
+  lastMid_ = midReach;
+  lastDensity_ = density;
+  if (hasDir) lastFx_ = fx, lastFz_ = fz;
   struct Near {
     double d;
+    double score;
     const Tree* t;
   };
   std::unordered_map<std::string, std::vector<Near>> by;
@@ -320,19 +723,30 @@ void TreeModelRenderer::update(double x, double z) {
     for (const Tree& t : list) {
       const auto it = models_.find(t.asset);
       if (it == models_.end() || !it->second.made) stockBy[static_cast<size_t>(std::clamp(t.kind, 0, patch::TREE_KINDS - 1))].push_back(&t);
-      else by[t.asset].push_back({std::hypot(t.x - x, t.z - z), &t});
+      else {
+        const double dx = t.x - x, dz = t.z - z;
+        const double d = std::hypot(dx, dz);
+        // Trees behind the viewer are deprioritized so the limited 3D budget stays in front of the camera.
+        double score = d;
+        if (hasDir && d > 4.0) {
+          const double dot = (dx * fx + dz * fz) / d;
+          if (dot < -0.15) score = d * 2.5;
+        }
+        by[t.asset].push_back({d, score, &t});
+      }
     }
   Matrix4 inst, out;
   Quaternion q;
   const Vector3 up(0, 1, 0);
-  const auto place = [&](const Tree& t) {
-    q.setFromAxisAngle(up, t.yaw);
-    inst.compose(Vector3(t.x, t.y, t.z), q, Vector3(t.s, t.s, t.s));
+  const auto place = [&](const Tree& t, double yOffset) {
+    if (std::abs(t.pitch) > 1e-6 || std::abs(t.roll) > 1e-6) q.setFromEuler(Euler(t.pitch, t.yaw, t.roll, Euler::YXZ));
+    else q.setFromAxisAngle(up, t.yaw);
+    inst.compose(Vector3(t.x, t.y + yOffset * t.sy, t.z), q, Vector3(t.sx, t.sy, t.sz));
   };
   for (auto& [a, m] : models_) {
     m.full_ = m.mid_ = m.far_ = 0;
     std::vector<Near>& list = by[a];
-    std::sort(list.begin(), list.end(), [](const Near& p, const Near& r) { return p.d < r.d; });
+    std::sort(list.begin(), list.end(), [](const Near& p, const Near& r) { return p.score < r.score; });
     const size_t fullCap = static_cast<size_t>(treeFullCount(m.triangles, phone));
     // (without the picture the lighter copy is drawn far off too – within 400 m, at most 400 of them)
     const bool pictures = m.far != nullptr;
@@ -353,12 +767,14 @@ void TreeModelRenderer::update(double x, double z) {
       }
     }
     if (!m.made) continue;
+    // Ground models whose geometry floats above local y = 0.
+    const double yOff = m.y0 > 0.02 ? -m.y0 : 0.0;
     grow(m.full, full.size());
     grow(m.mid, mid.size());
     const auto lay = [&](std::vector<Part>& parts, const std::vector<const Tree*>& trees) {
       for (Part& p : parts) {
         for (size_t i = 0; i < trees.size(); i++) {
-          place(*trees[i]);
+          place(*trees[i], yOff);
           p.mesh->setMatrixAt(static_cast<int>(i), out.multiplyMatrices(inst, p.at));
         }
         p.mesh->count = static_cast<int>(trees.size());
@@ -371,7 +787,7 @@ void TreeModelRenderer::update(double x, double z) {
     if (m.far) {
       growFar(m, far.size());
       for (size_t i = 0; i < far.size(); i++) {
-        place(*far[i]);
+        place(*far[i], yOff);
         m.far->setMatrixAt(static_cast<int>(i), inst);
       }
       m.far->count = static_cast<int>(far.size());
@@ -381,32 +797,19 @@ void TreeModelRenderer::update(double x, double z) {
     m.mid_ = mid.size();
     m.far_ = far.size();
   }
-  // (said when it changes: how many of each level – the console of the browser, the logs of the tests)
-  {
-    size_t f = 0, md = 0, fr = 0;
-    for (const auto& [a, m] : models_) f += m.full_, md += m.mid_, fr += m.far_;
-    std::string first;
-    for (const auto& [a, m] : models_)
-      if (m.far && m.far_ > 0 && first.empty()) {
-        Matrix4 at;
-        m.far->getMatrixAt(0, at);
-        first = " – a picture at " + std::to_string(static_cast<long>(at.elements[12])) + ", " + std::to_string(static_cast<long>(at.elements[13])) + ", " + std::to_string(static_cast<long>(at.elements[14])) +
-                ", scale " + std::to_string(std::hypot(at.elements[0], at.elements[1], at.elements[2]));
-      }
-    const std::string said = std::to_string(f) + " in full, " + std::to_string(md) + " lighter, " + std::to_string(fr) + " pictures";
-    // (the first few times only: not a line each time the viewer has gone 4 m)
-    if (said != said_ && saidTimes_ < 6 && f + md + fr > 0) {
-      said_ = said;
-      saidTimes_++;
-      plat::log("[trees] drawn with a model: " + said + first);
-    }
-  }
-  // the trees whose model is not here (yet): as the stock tree of their kind and height
+  // the trees whose model is not here (yet): as the stock tree of their kind and height (respecting shadows and far thinning)
   stockShown_ = 0;
   if (stock) {
     if (stock_.size() < static_cast<size_t>(patch::TREE_KINDS)) stock_.resize(patch::TREE_KINDS);
     for (int k = 0; k < patch::TREE_KINDS; k++) {
-      const std::vector<const Tree*>& trees = stockBy[static_cast<size_t>(k)];
+      std::vector<const Tree*> trees;
+      trees.reserve(stockBy[static_cast<size_t>(k)].size());
+      for (const Tree* t : stockBy[static_cast<size_t>(k)]) {
+        const double d = std::hypot(t->x - x, t->z - z);
+        const double share = (d < 420 ? 1 : d < 800 ? 0.55 : d < 1200 ? 0.3 : 0.16) * density;
+        if (share < 1 && hash01(std::floor(t->x * 4) * 7919 + std::floor(t->z * 4)) >= share) continue;
+        trees.push_back(t);
+      }
       std::shared_ptr<InstancedMesh>& mesh = stock_[static_cast<size_t>(k)];
       if (trees.empty() && !mesh) continue;
       if (!mesh || static_cast<size_t>(mesh->capacity()) < trees.size()) {
@@ -416,7 +819,7 @@ void TreeModelRenderer::update(double x, double z) {
           group->remove(mesh);
           mesh->dispose();
         }
-        mesh = instanced(geo, mat, static_cast<int>(std::max<size_t>(16, trees.size() * 2)), "trees:model:stock", true);
+        mesh = instanced(geo, mat, static_cast<int>(std::max<size_t>(16, trees.size() * 2)), "trees:model:stock", shadows);
         group->add(mesh);
       }
       for (size_t i = 0; i < trees.size(); i++) {
@@ -427,6 +830,7 @@ void TreeModelRenderer::update(double x, double z) {
         mesh->setMatrixAt(static_cast<int>(i), inst);
       }
       mesh->count = static_cast<int>(trees.size());
+      mesh->castShadow = shadows;
       mesh->instanceMatrix->needsUpdate();
       stockShown_ += trees.size();
     }

@@ -214,6 +214,8 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
       for (size_t i = 0; i < h.objects.size(); i++) {
         // --- 2.6 lane p: a model is met where its box is – lifted, tipped, sized (patch/object3d.h); a small thing as a post from where it stands ---
         const TileObject& o = h.objects[i];
+        // (2.7.0 lane trees: replaced trees are picked under filter.trees by their trunk, not by their crown box)
+        if (patch::isTreeModel(o)) continue;
         if (patch::hasModel(o) || o.k == "garage") {  // (2.6 lane g: a garage is met where its box is)
           patch::ObjectBox box = patch::objectBox(o);
           // (a finger is not a needle: a thin model – a window flat on a wall – is met a hand's width round it)
@@ -243,6 +245,14 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
           const float* v = &trees->f32[i * 5];
           offer(tile, 2, i, v[0], v[1], v[2], v[3], std::max(0.5, v[3] * 0.18));
         }
+      // (2.7.0 lane trees: replaced tree models are picked under filter.trees by their trunk post, just like stock trees)
+      for (size_t i = 0; i < h.objects.size(); i++) {
+        const TileObject& o = h.objects[i];
+        int tk = 0;
+        double th = 0;
+        if (!patch::treeOf(o, tk, th)) continue;
+        offer(tile, 1, i, o.x, objectY(o), o.z, th, std::max(0.5, th * 0.18));
+      }
     }
   }
   if (bestTile) {

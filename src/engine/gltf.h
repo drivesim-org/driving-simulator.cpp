@@ -130,6 +130,13 @@ bool imageSize(const Bytes& bytes, int& w, int& h);
  * it cannot be done (`why`): not a .glb, or one whose pictures are not in its own chunk.
  */
 Bytes rebuildGlb(const Bytes& glb, const std::function<const Bytes*(size_t image)>& with, std::string* why = nullptr);
+/**
+ * 2.7.0: Reduce a `.glb` model's triangle count to at most `maxTriangles` while preserving materials and images.
+ * Alpha-tested / transparent foliage primitives use quad-preserving leaf thinning with centroid growth; opaque
+ * primitives use spatial vertex-grid clustering so solid trunks and surfaces keep their shape without holes.
+ * Returns empty if already within `maxTriangles` or if the file cannot be read.
+ */
+Bytes decimateGlb(const Bytes& glb, size_t maxTriangles, std::string* why = nullptr);
 // --- lane t: end ---
 
 }  // namespace fs::gltf

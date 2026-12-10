@@ -200,7 +200,7 @@ void PropRenderer::setSeason(const std::function<void(Material&, TreeMaterialKin
 void PropRenderer::setShadows(bool on) {
   if (shadows_ == on) return;
   shadows_ = on;
-  treeModels.shadows = on;  // (2.6.13 lane trees)
+  treeModels.setShadows(on);  // (2.6.13 / 2.7.0 lane trees)
   for (auto& p : perTile_)
     for (TreeMesh& t : p.second.trees) t.mesh->castShadow = on;
 }
@@ -402,7 +402,7 @@ std::vector<Vector3> PropRenderer::lampsNear(double x, double z, size_t max, dou
   return out;
 }
 
-void PropRenderer::update(double x, double z) {
+void PropRenderer::update(double x, double z, double fx, double fz) {
   // (the low preset draws a fifth of the trees: its parked cars are plain boxes)
   parked.detail = density >= 0.5;
   parked.update(x, z);
@@ -417,8 +417,8 @@ void PropRenderer::update(double x, double z) {
       t.mesh->count = static_cast<int>(jsMax(1, jsMin(t.total, jsRound(t.total * frac))));
     }
   }
-  treeModels.density = density;  // (2.6.13 lane trees)
-  treeModels.update(x, z);
+  treeModels.density = density;  // (2.6.13 / 2.7.0 lane trees)
+  treeModels.update(x, z, fx, fz);
   // --- 2.6.x lane look (look-2) ---
   if (!look_.empty() || !hidden_.empty()) lookChoose(x, z);
   // --- lane look: end ---

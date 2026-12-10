@@ -546,7 +546,8 @@ void Game::frameStep(double now) {
     }
     const std::array<double, 2> f = focus();
     tiles.update(f[0], f[1]);
-    props->update(f[0], f[1]);
+    const Vector3 camFwd = Vector3(0, 0, -1).applyQuaternion(app.camera->quaternion);
+    props->update(f[0], f[1], camFwd.x, camFwd.z);
     grass->update(f[0], f[1], dt);
     railTrace("frame: the editor's");
     editorFrame();
@@ -882,6 +883,8 @@ void Game::updateOutdoors(double dt, VehicleModel& model) {
   ground->evenTerrain = settings.evenTerrain;
   // (bare winter crowns throw no full shadows: the trees' shadows go while they are bare)
   props->setShadows(settings.graphics.propShadows && !od->look.thinCrowns());
+  // (2.7.0 lane trees: seasonal tinting on replaced tree models and impostors)
+  props->treeModels.setSeason({od->season.spring, od->season.blossom, od->season.autumn, od->season.snow});
 }
 
 void Game::updateVisuals(double dt) {

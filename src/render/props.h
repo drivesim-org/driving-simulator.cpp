@@ -59,8 +59,8 @@ class PropRenderer {
   void setShadows(bool on);
   void add(LoadedTile& tile);
   void remove(const LoadedTile& tile);
-  /** Choose tree detail and density per tile from the viewer distance. */
-  void update(double x, double z);
+  /** Choose tree detail and density per tile from the viewer position (and optional horizontal look direction). */
+  void update(double x, double z, double fx = 0, double fz = 0);
 
   // --- 2.2.3, issue #6 item 6 (not in 1.7.7): the street lights come on at night ---
   /**

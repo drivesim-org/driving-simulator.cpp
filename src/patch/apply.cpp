@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <unordered_set>
 
 #include "core/geom.h"
 #include "world/cover.h"
@@ -847,9 +848,18 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     if (s != OpState::Obsolete) list.put(static_cast<size_t>(i), rec);
     mark(at, s, why);
   };
-  // --- 2.6.13 lane trees: a thing an area's rule "treeModel" makes ("<patch>:<area>#…") – the rule makes its things
-  //     after the operations below (patch/treemodel.h), so what is done to one of them is done after the rule ---
-  const auto ruleMade = [&](const Ref& t) {
+  // --- 2.6.13 / 2.7.0 lane trees: a thing an area's rule "treeModel" makes ("<patch>:<area>#…") – the rule makes its
+  //     things after the operations below (patch/treemodel.h), so what is done to one of them is done after the rule.
+  //     If that area rule was deleted later ("All back to the stock tree"), any earlier per-tree `del <area>#…` or
+  //     `add tree (back: <area>)` becomes Obsolete so no duplicate stock tree or Orphaned op is left behind. ---
+  std::unordered_set<std::string> activeTreeAreas;
+  for (const At& at : areas_) {
+    const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
+    const Op& o = d.ops[static_cast<size_t>(at.op)];
+    if (o.p.size() >= 6 && o.rule.isObject() && o.rule.at("treeModel").isObject())
+      activeTreeAreas.insert(o.id.empty() ? d.id : d.id + ":" + o.id);
+  }
+  const auto ruleMade = [&](const Ref& t, std::string* areaOut = nullptr) {
     if (t.p.empty() || t.k != "object") return false;
     const size_t colon = t.p.rfind(':');
     const size_t hash = colon == std::string::npos ? std::string::npos : t.p.find('#', colon);
@@ -858,7 +868,10 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     if (!l) return false;
     const std::string id = t.p.substr(colon + 1, hash - colon - 1);
     for (const Op& a : l->doc->ops)
-      if (a.op == "area" && a.id == id) return a.rule.at("treeModel").isObject();
+      if (a.op == "area" && a.id == id && a.rule.at("treeModel").isObject()) {
+        if (areaOut) *areaOut = t.p.substr(0, hash);
+        return true;
+      }
     return false;
   };
   std::vector<At> afterRules;
@@ -869,7 +882,19 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
     const Op& o = d.ops[static_cast<size_t>(at.op)];
     const std::string& kind = !o.t.empty() ? o.t.k : o.k;
-    if (o.op != "add" && ruleMade(o.t)) {
+    if (o.op == "add" && kind == "tree" && o.v.at("back").isString()) {
+      const std::string& from = o.v.at("back").str;
+      if (from != "one" && !activeTreeAreas.count(from)) {
+        mark(at, OpState::Obsolete, "the tree rule it undid is gone");
+        continue;
+      }
+    }
+    std::string areaId;
+    if (o.op != "add" && ruleMade(o.t, &areaId)) {
+      if (!activeTreeAreas.count(areaId)) {
+        mark(at, OpState::Obsolete, "the tree rule is gone");
+        continue;
+      }
       afterRules.push_back(at);  // (2.6.13 lane trees)
       continue;
     }

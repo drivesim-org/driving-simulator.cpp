@@ -200,28 +200,42 @@ Json texRecord(const std::string& asset, double metres, double turnDeg, const st
 bool modelShape(const TileObject& o, CollShape& out) {
   if (!hasModel(o)) return false;
   const AssetMeta* m = o.a ? Assets::get().meta(*o.a) : nullptr;
+  const double yaw = o.yaw.value_or(0);
+  // --- 2.6.13 / 2.7.0 lane trees: a tree drawn with a model stands in the way with its trunk, as the stock tree does
+  //     (game/game.cpp: a post of 0.22 m) – even before AssetMeta finishes loading (uses tree tag height as fallback) ---
+  if (isTreeModel(o)) {
+    int tk = 0;
+    double th = 0;
+    treeOf(o, tk, th);
+    double lo = objectY(o);
+    double hi = lo + std::max(0.0, th);
+    if (m && m->kind == "model") {
+      std::array<double, 6> bounds = m->box;
+      bounds[1] = std::min(bounds[1], 0.0);
+      const ObjectBox b = objectBox(o, nullptr, &bounds);
+      if (b.hi() - b.lo() >= 0.15) {
+        lo = b.lo();
+        hi = b.hi();
+      }
+    }
+    if (hi - lo < 0.15) return false;
+    out = CollShape();
+    out.x = o.x;
+    out.z = o.z;
+    out.y = lo;
+    out.yaw = yaw;
+    out.cyl = true;
+    out.w = out.l = 0.44;
+    out.h = hi - lo;
+    return true;
+  }
+  // --- lane trees: end ---
   if (!m || m->kind != "model") return false;
   // --- 2.6 lane p: the model as it stands in 3D (patch/object3d.h) – sized per axis, lifted, tipped ---
   // (as before 2.6 a model stands in its box from its origin up – or from where its shape reaches below its origin)
   std::array<double, 6> bounds = m->box;
   bounds[1] = std::min(bounds[1], 0.0);
   const ObjectBox b = objectBox(o, nullptr, &bounds);
-  const double yaw = o.yaw.value_or(0);
-  // --- 2.6.13 lane trees: a tree drawn with a model stands in the way with its trunk, as the stock tree does
-  //     (game/game.cpp: a post of 0.22 m) – not with the box round its crown, which a car would hit in the air ---
-  if (isTreeModel(o)) {
-    if (b.hi() - b.lo() < 0.15) return false;
-    out = CollShape();
-    out.x = o.x;
-    out.z = o.z;
-    out.y = b.lo();
-    out.yaw = yaw;
-    out.cyl = true;
-    out.w = out.l = 0.44;
-    out.h = b.hi() - b.lo();
-    return true;
-  }
-  // --- lane trees: end ---
   // the footprint: what the box covers along the thing's own level axes (turned by its yaw only)
   const Vec3 ex{std::cos(yaw), 0, -std::sin(yaw)}, ez{std::sin(yaw), 0, std::cos(yaw)};
   const double w = 2 * b.reach(ex), l = 2 * b.reach(ez), h = b.hi() - b.lo();

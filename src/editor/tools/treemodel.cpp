@@ -288,14 +288,28 @@ size_t treesLike(const PickWorld& w, int kind, const std::vector<double>& outlin
   size_t n = 0;
   for (const auto& [key, tile] : w.tiles->tiles) {
     const SectionArray* trees = tile->data.get("trees");
-    if (!trees) continue;
-    const std::vector<int32_t>& ids = tile->data.treeIds;
-    for (size_t i = 0; i * 5 + 4 < trees->f32.size(); i++) {
-      const float* v = &trees->f32[i * 5];
-      if (i < ids.size() && ids[i] <= -2 && !putBack(w.patches, ids[i])) continue;
-      if (kind >= 0 && static_cast<int>(v[4]) != kind) continue;
-      if (v[0] < x0 || v[0] > x1 || v[2] < z0 || v[2] > z1 || !pointInRing(v[0], v[2], outline)) continue;
-      n++;
+    if (trees) {
+      const std::vector<int32_t>& ids = tile->data.treeIds;
+      for (size_t i = 0; i * 5 + 4 < trees->f32.size(); i++) {
+        const float* v = &trees->f32[i * 5];
+        if (i < ids.size() && ids[i] <= -2 && !putBack(w.patches, ids[i])) continue;
+        if (kind >= 0 && static_cast<int>(v[4]) != kind) continue;
+        if (v[0] < x0 || v[0] > x1 || v[2] < z0 || v[2] > z1 || !pointInRing(v[0], v[2], outline)) continue;
+        n++;
+      }
+    }
+    // Also count map trees currently replaced by an area's treeModel rule (not single-tree replacements),
+    // because a newer "All trees like this" rule cleanly overrides older area rules.
+    if (w.patches) {
+      for (const TileObject& o : tile->header.objects) {
+        int tk = 0;
+        double th = 0;
+        if (o.ed > -2 || !patch::treeOf(o, tk, th)) continue;
+        if (kind >= 0 && tk != kind) continue;
+        if (o.x < x0 || o.x > x1 || o.z < z0 || o.z > z1 || !pointInRing(o.x, o.z, outline)) continue;
+        const patch::Ref r = w.patches->madeBy(o.ed);
+        if (r.p.find('#') != std::string::npos) n++;
+      }
     }
   }
   return n;

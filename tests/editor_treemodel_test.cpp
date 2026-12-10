@@ -29,9 +29,12 @@
 #include "editor/tools/treemodel.h"
 #include "editor_things.h"
 #include "engine/geometries.h"
+#include "engine/gltf.h"
+#include "engine/renderer.h"
 #include "patch/assets.h"
 #include "patch/treemodel.h"
 #include "platform/dom.h"
+#include "platform/glhost.h"
 #include "polyhaven_trees.h"
 #include "editor/tools/asset.h"
 #include "render/assetmodels.h"
@@ -334,10 +337,44 @@ void picker() {
   }
   CHECK(byRule && byRule->editable() && byRule->ref.p.find('#') != std::string::npos, "the rule's model is a thing of its own (%s)", byRule ? byRule->ref.p.c_str() : "");
   if (byRule) {
+    // (2.7.0) re-replacing a rule-made tree: treesLike counts rule-made trees too (not single-tree replacements)
+    ui.open(*byRule, true);
+    CHECK(ui.count("loaded") == 1, "rule-made broadleaf counted for re-replacement (%zu)", ui.count("loaded"));
+    // (2.7.0) picking a replaced tree: picked under filter.trees by trunk, skipped under filter.objects
+    {
+      PickFilter treesOnly;
+      treesOnly.signs = treesOnly.objects = treesOnly.buildings = treesOnly.roads = treesOnly.cars = false;
+      treesOnly.trees = true;
+      const std::optional<Thing> hitTree = pickThing(Vector3(byRule->x, byRule->y + 3, byRule->z + 8), Vector3(0, 0, -1), ed.world(), treesOnly);
+      CHECK(hitTree && hitTree->kind == "object" && treeInfo(ed, *hitTree) && !treeInfo(ed, *hitTree)->stock, "replaced tree picked under filter.trees");
+      PickFilter objectsOnly;
+      objectsOnly.signs = objectsOnly.trees = objectsOnly.buildings = objectsOnly.roads = objectsOnly.cars = false;
+      objectsOnly.objects = true;
+      const std::optional<Thing> hitObj = pickThing(Vector3(byRule->x, byRule->y + 3, byRule->z + 8), Vector3(0, 0, -1), ed.world(), objectsOnly);
+      CHECK(!hitObj || !treeInfo(ed, *hitObj), "replaced tree NOT picked under filter.objects");
+    }
+    // (2.7.0) backToStock on a rule-made tree, then backAllToStock (removeArea): zero duplicates, zero Orphaned ops
+    {
+      const size_t treesBefore = p.trees(p.west());
+      CHECK(backToStock(ed, *byRule), "backToStock on rule-made tree");
+      CHECK(p.trees(p.west()) == treesBefore + 1, "one stock tree restored");
+      CHECK(ed.selectArea(treeInfo(ed, *byRule)->rule) && ed.removeArea(), "removeArea removes the rule cleanly");
+      CHECK(p.trees(p.west()) == treesBefore + 1, "NO duplicate stock tree after backToStock + removeArea (%zu vs %zu)", p.trees(p.west()), treesBefore + 1);
+      CHECK(p.set->count(patch::OpState::Orphaned) == 0, "ZERO Orphaned ops after backToStock + removeArea (%d)", p.set->count(patch::OpState::Orphaned));
+      ed.undo();  // restore area (keeps backToStock)
+      ed.undo();  // undo backToStock (back to rule-made tree)
+    }
     const size_t s4 = ed.session.cursor;
     CHECK(backAllToStock(ed, *byRule) >= 1 && ed.session.cursor == s4 + 1 && ed.areas().empty() && treeOfKind(p.west(), 0) >= 0, "all back: the area taken away – one step");
     ed.undo();
     CHECK(ed.areas().size() == 1 && treeOfKind(p.west(), 0) < 0, "undone");
+  }
+  // (2.7.0) trunk collision works even before AssetMeta is loaded
+  {
+    TileObject unloaded = patch::treeModelObject("a-000000000000000000999999", {-2, 0, -2, 2, 10, 2}, false, 1, 15, 0, 25, 11.0, 0, 0);
+    patch::CollShape cs;
+    CHECK(patch::modelShape(unloaded, cs) && cs.cyl && std::abs(cs.w - 0.44) < 1e-6 && std::abs(cs.h - 11.0) < 0.1,
+          "trunk collision before AssetMeta loads (cyl=%d w=%.2f h=%.1f)", cs.cyl, cs.w, cs.h);
   }
   // a model instead of another
   plat::localStorage().removeItem(patch::ASSETS_KEY);
@@ -392,6 +429,83 @@ void renderer() {
     span = std::hypot(lp->getX(1) - lp->getX(0), lp->getY(1) - lp->getY(0));
   }
   CHECK(std::abs(span - 0.2) < 0.01, "each kept leaf grown twice (%.3f)", span);
+  // (2.7.0) opaque spatial vertex-grid decimation reduces triangles without dropping to 0
+  {
+    GeometryPtr cyl = cylinderGeometry(0.4, 0.5, 6.0, 24, 12);
+    const size_t orig = cyl->index ? cyl->index->count() / 3 : 0;
+    const GeometryPtr dec = thinned(*cyl, 0.3, false);
+    const size_t kept = dec->index ? dec->index->count() / 3 : 0;
+    CHECK(orig > 400 && kept > 30 && kept < orig * 7 / 10, "opaque spatial decimation reduces triangles (%zu -> %zu)", orig, kept);
+  }
+  // (2.7.0) import-time gltf::decimateGlb reduces triangles on a multi-thousand-triangle Poly Haven plant GLB
+  {
+    phtrees::network();
+    PolyOptions how;
+    how.res = "1k";
+    how.maps = false;
+    const PolySet set = plat::native::wait(polyImportSet(phtrees::SHRUB, "models", how));
+    CHECK(set.main.ok() && set.main.meta.triangles > 3000, "shrub loaded for decimation (%zu tris)", set.main.meta.triangles);
+    if (set.main.ok()) {
+      const Bytes decGlb = gltf::decimateGlb(set.main.bytes, 1200);
+      gltf::Model dm;
+      CHECK(!decGlb.empty() && gltf::parseGlb(decGlb, dm) && dm.triangles > 200 && dm.triangles < set.main.meta.triangles * 6 / 10,
+            "decimateGlb reduces shrub cleanly (%zu -> %zu tris)", set.main.meta.triangles, dm.triangles);
+    }
+  }
+  // (2.7.0) frustum-aware priority + setShadows + GPU 3-angle sun-lit impostor & season tinting
+  if (plat::gl::createContext("", 512, 256)) {
+    Renderer gl;
+    if (gl.init()) {
+      gl.setSize(512, 256);
+      gl.toneMapping = true;
+      gl.toneMappingExposure = 0.85;
+      TreeModelRenderer tr;
+      tr.renderer = &gl;
+      tr.setShadows(false);
+      // Place 2 trees: one 15 m behind (-Z), one 22 m ahead (+Z); viewer at origin looking +Z.
+      std::vector<TileObject> two;
+      two.push_back(patch::treeModelObject(kept->id, kept->box, false, 1, 0, 0, -15, 8, 0, 0));
+      two.push_back(patch::treeModelObject(kept->id, kept->box, false, 1, 0, 0, 22, 8, 0, 0));
+      tr.add("t_dir", two);
+      tr.update(0, 0, 0, 1);
+      CHECK(tr.pictureOf(kept->id) != nullptr, "3-angle impostor picture baked on GPU");
+      // Force far impostors so we can verify directional sun lighting (lit side vs shaded side) + autumn season shift.
+      tr.nearReach = 0;
+      tr.midReach = 0;
+      tr.update(0, 0, 0, 1);
+      CHECK(tr.stats().far == 2 && tr.stats().pictures == 1, "far 3-angle impostors active (%zu far)", tr.stats().far);
+      auto scene = make<Scene>();
+      scene->background = Color(0.55, 0.72, 0.90);
+      auto sun = directionalLight(Color(1, 0.97, 0.92), 2.4);
+      sun->position.set(30, 20, 10);
+      auto hemi = hemisphereLight(Color(0.65, 0.78, 0.95), Color(0.32, 0.30, 0.25), 0.75);
+      scene->add(sun, hemi, tr.group);
+      auto cam = perspectiveCamera(45, 2.0, 0.5, 200);
+      cam->position.set(0, 5, 6);
+      cam->lookAt(0, 4, 22);
+      gl.render(*scene, *cam);
+      std::vector<uint8_t> summerPx(512u * 256u * 4u);
+      gl.readPixels(0, 0, 512, 256, summerPx.data());
+      if (const char* dir = std::getenv("FS_TEST_PNG")) {
+        std::filesystem::create_directories(dir);
+        plat::gl::savePng(std::string(dir) + "/tree_impostor_summer.png", 512, 256);
+      }
+      // Switch to autumn: verify rendered impostor shifts warmer (red/blue ratio increases).
+      tr.setSeason({.spring = 0, .blossom = 0, .autumn = 1.0, .snow = 0});
+      gl.render(*scene, *cam);
+      std::vector<uint8_t> autumnPx(512u * 256u * 4u);
+      gl.readPixels(0, 0, 512, 256, autumnPx.data());
+      if (const char* dir = std::getenv("FS_TEST_PNG")) plat::gl::savePng(std::string(dir) + "/tree_impostor_autumn.png", 512, 256);
+      double sumDiff = 0;
+      for (size_t i = 0; i + 3 < summerPx.size(); i += 4)
+        sumDiff += std::abs(int(summerPx[i]) - int(autumnPx[i])) + std::abs(int(summerPx[i + 1]) - int(autumnPx[i + 1])) + std::abs(int(summerPx[i + 2]) - int(autumnPx[i + 2]));
+      CHECK(sumDiff > 5000, "autumn seasonal tint changes impostor rendering (diff=%.0f)", sumDiff);
+      // Cleanup when tile removed prunes unused models from GPU.
+      tr.remove("t_dir");
+      tr.update(0, 0);
+      CHECK(tr.stats().models == 0 && tr.stats().pictures == 0, "unused models pruned on tile unload");
+    }
+  }
 }
 
 void texts() {

@@ -329,16 +329,33 @@ Task<Imported> reduceImport(Imported im, bool phone, int side) {
   gltf::Model m;
   if (!gltf::parseGlb(im.bytes, m)) co_return im;
   std::vector<Bytes> made(m.images.size());
-  bool any = false;
+  bool anyTex = false;
   for (size_t i = 0; i < m.images.size(); i++) {
     if (m.images[i].bytes.empty()) continue;
     made[i] = co_await smallerPicture(m.images[i].bytes, m.images[i].mime, side);
-    any = any || !made[i].empty();
+    anyTex = anyTex || !made[i].empty();
   }
-  if (!any) co_return im;
+  Bytes glb = im.bytes;
   std::string why;
-  Bytes glb = gltf::rebuildGlb(im.bytes, [&](size_t i) -> const Bytes* { return i < made.size() && !made[i].empty() ? &made[i] : nullptr; }, &why);
-  if (glb.empty()) co_return im;
+  bool changed = false;
+  if (anyTex) {
+    Bytes rebuilt = gltf::rebuildGlb(glb, [&](size_t i) -> const Bytes* { return i < made.size() && !made[i].empty() ? &made[i] : nullptr; }, &why);
+    if (!rebuilt.empty()) {
+      glb = std::move(rebuilt);
+      changed = true;
+    }
+  }
+  // 2.7.0: Also decimate heavy meshes (such as Poly Haven trees) when they exceed the active triangle limit.
+  const patch::ImportLimits lim = patch::importLimits(phone);
+  if (lim.triangles > 0 && static_cast<double>(m.triangles) > lim.triangles) {
+    const size_t target = std::max<size_t>(500, static_cast<size_t>(lim.triangles * 0.9));
+    Bytes dec = gltf::decimateGlb(glb, target, &why);
+    if (!dec.empty()) {
+      glb = std::move(dec);
+      changed = true;
+    }
+  }
+  if (!changed) co_return im;
   Imported out = importModel(im.meta.name + ".glb", std::move(glb), phone);
   out.meta.name = im.meta.name;
   out.meta.licence = im.meta.licence;
