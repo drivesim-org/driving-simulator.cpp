@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/render/car.ts @ v1.7.7
 #include "render/car.h"
+#include "render/expvehicle.h"
 #include "render/vehicleparts.h"
 
 #include <algorithm>
@@ -297,7 +298,7 @@ const SharedMaterials& MAT() {
 
 }  // namespace
 
-CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.dims ? *opts.dims : COMPACT_DIMS), shell(shellFor(dims)) {
+CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.dims ? *opts.dims : COMPACT_DIMS), shell(shellFor(dims)), paintHex_(color) {
   const CarDims& d = dims;
   const CarShell& sh = shell;
   const MaterialPtr trim = opts.ownMaterials ? MAT().trim->clone() : MAT().trim;
@@ -462,9 +463,43 @@ void CarExterior::addLettering(const std::string& text, int paint_) {
   }
 }
 
+CarExterior::~CarExterior() = default;
+
+bool CarExterior::experimentalActive() const { return expRig_ && expRig_->active(); }
+
+bool CarExterior::syncExperimental(const std::string& assetId, ModelLod lod, int paintHex) {
+  if (!expvehicle::enabled() || assetId.empty()) {
+    if (expRig_) expRig_->clear();
+    if (expHidden_) {
+      for (const ObjectPtr& ch : group->children) {
+        if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
+      }
+      expHidden_ = false;
+    }
+    return false;
+  }
+  if (!expRig_) {
+    expRig_ = std::make_unique<ExpVehicleRig>();
+    group->add(expRig_->holder);
+  }
+  const int useColor = paintHex >= 0 ? paintHex : paintHex_;
+  const std::array<double, 3> target{dims.length, dims.width, dims.height};
+  const bool ok = expRig_->sync(assetId, lod, useColor, &target);
+  if (ok != expHidden_) {
+    for (const ObjectPtr& ch : group->children) {
+      if (!ch || ch == expRig_->holder || ch->name == "taxiSign") continue;
+      ch->visible = !ok;
+    }
+    expHidden_ = ok;
+  }
+  return ok;
+}
+
 void CarExterior::setPaint(int color) {
+  paintHex_ = color;
   paint->color.setHex(color);
   if (ink) ink->color.setHex(inkFor(color));
+  if (expRig_ && expRig_->active()) expRig_->setPaint(color);
 }
 
 void CarExterior::setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y) {
@@ -475,6 +510,7 @@ void CarExterior::setWheels(const std::vector<double>& steer, const std::vector<
     // rolling forward (-Z) turns the top of the wheel forward: negative rotation about +X
     wheelSpinners[i]->rotation.x = -spin[i];
   }
+  if (expRig_ && expRig_->active()) expRig_->setWheels(steer, spin, y);
 }
 
 void CarExterior::setLamps(const Lamps& o) {
@@ -483,6 +519,7 @@ void CarExterior::setLamps(const Lamps& o) {
   reverse->color.set(o.reverse ? 0xffffff : 0x777777);
   blinkL->color.set(o.left ? 0xffa010 : 0x6a3a08);
   blinkR->color.set(o.right ? 0xffa010 : 0x6a3a08);
+  if (expRig_ && expRig_->active()) expRig_->setLamps(o.low, o.high, o.brake, o.reverse, o.left, o.right);
 }
 
 // ---------------------------------------------------------------- cockpit ----
@@ -1316,12 +1353,14 @@ PlayerCar::PlayerCar(const CarDims* dims)
 Object3D* PlayerCar::screenMesh() const { return screen_.get(); }
 
 void PlayerCar::setMapOnScreen(bool on) {
+  mapLive_ = on;
   Material& m = *screen_->material;
   const TexturePtr& want = on ? mapTexture : screenStill_;
   if (m.map != want) {
     m.map = want;
     m.needsUpdate();
   }
+  if (exterior.experimentalActive()) exterior.expRig()->bindNavScreen(want, on);
 }
 
 void PlayerCar::setCabinOpacity(double opacity) {
@@ -1329,6 +1368,7 @@ void PlayerCar::setCabinOpacity(double opacity) {
   const bool on = o < 0.995;
   const bool was = cabinOpacity_ < 1;
   cabinOpacity_ = on ? o : 1;
+  if (exterior.experimentalActive()) exterior.expRig()->setOpacity(cabinOpacity_);
   if (on == was) return;
   for (const Ghost& g : ghosts_) {
     g.twin->visible = on;
@@ -1366,6 +1406,28 @@ bool PlayerCar::seesFromInside(const Camera& camera) {
 }
 
 void PlayerCar::update(const CarVisualState& s, double dt, double now) {
+  // 2.7.0: sync experimental 3D Blender car model (Passat B5 GP default for class B, or chosen car)
+  const std::string assetId = VehicleStream::carAssetId(exterior.dims.shape ? exterior.dims.shape->id : "");
+  const bool expOn = exterior.syncExperimental(assetId, ModelLod::Full, -1);
+  if (expOn != expCockpitHidden_) {
+    // Keep mirrors and the live centre satellite screen active while hiding procedural interior blocks
+    for (const ObjectPtr& ch : cockpit->children) {
+      if (!ch || ch == screen_) continue;
+      ch->visible = !expOn;
+    }
+    expCockpitHidden_ = expOn;
+  }
+  if (expOn) {
+    ExpVehicleRig* rig = exterior.expRig();
+    rig->setSteeringWheel(s.steerWheel);
+    rig->setOpacity(cabinOpacity_);
+    rig->bindNavScreen(mapLive_ ? mapTexture : screenStill_, mapLive_);
+    // If the GLB has its own dashboard NavScreen, keep procedural screen_ invisible except as raycast target
+    if (screen_) screen_->visible = (rig->node("NavScreen") == nullptr);
+  } else if (screen_) {
+    screen_->visible = true;
+  }
+
   panel_.update(s, now);
   exterior.setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
   exterior.setLamps({
@@ -1450,6 +1512,10 @@ CarOpenings* PlayerCar::openings() {
 }
 
 void PlayerCar::setOpenings(const std::vector<double>& values) {
+  if (exterior.experimentalActive()) {
+    exterior.expRig()->setCarOpenings(values);
+    return;
+  }
   if (opener_) opener_->pose(values);
   else
     for (size_t i = 0; i < values.size(); i++)

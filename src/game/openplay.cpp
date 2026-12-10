@@ -4,7 +4,10 @@
 
 #include "i18n/index.h"
 #include "input/input.h"
+#include "render/boxbody.h"
 #include "render/car.h"
+#include "render/fleet.h"
+#include "render/truck.h"
 #include "sim/vehicle/types.h"
 
 namespace fs {
@@ -87,13 +90,17 @@ BoardStep OpenPlay::step(double dt, const std::function<void(const std::string& 
   return r;
 }
 
-void OpenPlay::pose(PlayerCar* car) {
+void OpenPlay::pose(PlayerCar* car, BoxBody* truckBody, PlayerTruck* truck, TowedModel* towed) {
   const Openings& o = openings;
   if (car) {
     for (size_t i = 0; i < CAR_OPENINGS.size(); i++) carValues_[i] = f32(o.get(CAR_OPENINGS[i]));
     car->setOpenings(carValues_);
   }
-  // (later: truck.body.setDoors, setTrailerOpen – render/truck.ts, render/rearopen.ts)
+  const double bodyOpen = f32(o.get("body"));
+  if (truckBody) truckBody->setDoors(bodyOpen);
+  const double trailerOpen = f32(o.get("trailer"));
+  if (truck) truck->setTrailerDoors(trailerOpen);
+  if (towed) towed->setRearOpen(trailerOpen);
 }
 
 void OpenPlay::idle(Controls& c, DriverInput& d, bool demo, double parkedSteer) {

@@ -9,6 +9,7 @@
 #include "core/js.h"
 #include "engine/geometries.h"
 #include "platform/canvas.h"
+#include "render/expvehicle.h"
 
 namespace fs {
 
@@ -382,6 +383,8 @@ LoadingScene::LoadingScene(const ScenePose& poseIn, BoxBody& body, std::vector<P
   update(0);
 }
 
+LoadingScene::~LoadingScene() = default;
+
 LoadingScene::Progress LoadingScene::progress() const {
   int loaded = 0;
   double mass = 0;
@@ -407,12 +410,42 @@ void LoadingScene::update(double dt) {
   fork_.group->position.set(f.x, base_, f.z);
   fork_.group->rotation.y = f.yaw;
   fork_.carriage->position.y = f.h;
+  if (expvehicle::enabled()) {
+    if (!forkExp_) {
+      forkExp_ = std::make_unique<ExpVehicleRig>();
+      forkExp_->holder->position.set(0, 0, 0.675);
+      fork_.group->add(forkExp_->holder);
+    }
+    const bool ready = forkExp_->sync("forklift_25", ModelLod::Full);
+    for (const ObjectPtr& ch : fork_.group->children)
+      if (ch != forkExp_->holder) ch->visible = !ready;
+    if (ready) forkExp_->setForkliftState(f.h, 0.0, 0.0, 0.0, 0.0);
+  } else if (forkExp_ && forkExp_->active()) {
+    forkExp_->clear();
+    for (const ObjectPtr& ch : fork_.group->children)
+      if (ch != forkExp_->holder) ch->visible = true;
+  }
   // the pallet truck
   const Key& j = at(S.jack, t, k2_);
   const double jackBase = groundUnder(j.z);
   jack_.group->position.set(j.x, jackBase, j.z);
   jack_.group->rotation.y = j.yaw;
-  jack_.forks->position.y = j.carry >= 0 || j.h > 0.09 ? 0.1 : 0.03;
+  const double jackH = j.carry >= 0 || j.h > 0.09 ? 0.1 : 0.03;
+  jack_.forks->position.y = jackH;
+  if (expvehicle::enabled()) {
+    if (!jackExp_) {
+      jackExp_ = std::make_unique<ExpVehicleRig>();
+      jack_.group->add(jackExp_->holder);
+    }
+    const bool ready = jackExp_->sync("pallet_jack", ModelLod::Full);
+    for (const ObjectPtr& ch : jack_.group->children)
+      if (ch != jackExp_->holder) ch->visible = !ready;
+    if (ready) jackExp_->setForkliftState(jackH, 0.0, 0.0, 0.0, 0.0);
+  } else if (jackExp_ && jackExp_->active()) {
+    jackExp_->clear();
+    for (const ObjectPtr& ch : jack_.group->children)
+      if (ch != jackExp_->holder) ch->visible = true;
+  }
   // the pallets: in the stack, on the forks, at the door, on the pallet truck, in their place
   for (size_t i = 0; i < S.pallets.size(); i++) {
     const Script::Pallet& p = S.pallets[i];

@@ -27,6 +27,8 @@
 
 namespace fs {
 
+class ExpVehicleRig;
+
 /** A passenger door of a body: the middle of its opening (metres from the middle of the body, negative towards its front), the side (-1 left, 1 right), the width of the opening. */
 struct DoorPlace {
   double z = 0;
@@ -86,6 +88,8 @@ class RailActors {
     std::shared_ptr<Mesh> head;
     std::optional<CarDoors> doors;
     std::shared_ptr<Mesh> display;
+    std::shared_ptr<ExpVehicleRig> expRig;
+    bool expHidden = false;
   };
   struct Shown {
     std::shared_ptr<Group> g;

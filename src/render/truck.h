@@ -29,6 +29,7 @@
 namespace fs {
 
 struct CarVisualState;
+class ExpVehicleRig;
 
 // (the original's module constants: made when first asked for, and kept for the life of the program)
 const MaterialPtr& WHITE();
@@ -95,6 +96,10 @@ class PlayerTruck : public VehicleModel {
 
   /** `spec`: the truck it is the picture of (the 12-tonner of class C/CE, or the 7.5-tonner of C1) */
   explicit PlayerTruck(const VehicleSpec& spec = TRUCK);
+  ~PlayerTruck() override;
+
+  /** 2.7.0: Open/close the drawbar trailer rear doors [0..1] (when experimental 3D trailer is active). */
+  void setTrailerDoors(double open);
 
   /**
    * How solid the inside of the cab looks from the driver's seat: 1 = solid,
@@ -137,6 +142,11 @@ class PlayerTruck : public VehicleModel {
   const MaterialPtr off_;
   /** the finer model of the "very high" graphics (render/fleetdetail.ts): made the first time it is asked for */
   std::unique_ptr<FleetDetail> detail_;
+  std::unique_ptr<ExpVehicleRig> expRig_;
+  std::unique_ptr<ExpVehicleRig> expTrailerRig_;
+  bool expHidden_ = false;
+  bool expTrailerHidden_ = false;
+  double trailerDoors_ = 0;
 };
 
 }  // namespace fs

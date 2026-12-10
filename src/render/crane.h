@@ -42,6 +42,7 @@
 namespace fs {
 
 struct CarVisualState;
+class ExpVehicleRig;
 
 /** what the cranes are drawn with: everything, or the plain parts only (the low graphics preset) – 'full' | 'low' */
 using CraneDetail = std::string;
@@ -91,6 +92,7 @@ class TowerCraneModel : public CraneModel {
   const std::shared_ptr<Group> rotor = make<Group>();
   std::vector<std::shared_ptr<Mesh>> lights;
   const Vector3 cabEye;
+  std::unique_ptr<ExpVehicleRig> expRig_;
 };
 
 class MobileCraneModel : public CraneModel {
@@ -128,6 +130,7 @@ class MobileCraneModel : public CraneModel {
   /** the wheels' heights as the physics has them (they hang lower once the jacks lift the carrier) */
   std::vector<double> wheelY;
   bool operating = false;
+  std::unique_ptr<ExpVehicleRig> expRig_;
 };
 
 class LoaderCraneModel : public CraneModel {
@@ -160,6 +163,7 @@ class LoaderCraneModel : public CraneModel {
   std::shared_ptr<Group> hook;
   std::unique_ptr<crane_render::Line> link;
   Lamps lamps;
+  std::unique_ptr<ExpVehicleRig> expRig_;
 };
 
 /** The model of a crane for its kind. */

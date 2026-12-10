@@ -7,6 +7,7 @@
 
 #include "engine/geometries.h"
 #include "render/car.h"
+#include "render/expvehicle.h"
 #include "render/truck.h"
 #include "sim/trailer.h"
 #include "sim/vehicle/fleet.h"
@@ -373,7 +374,39 @@ void PlayerBus::setLine(const std::string& ref, const std::string& to) {
   brand_->visible = false;
 }
 
+void PlayerBus::setDoors(double open, double ramp) {
+  doorsOpen_ = open;
+  rampOpen_ = ramp;
+  if (expRig_ && expRig_->active()) expRig_->setBusDoors(open, ramp);
+}
+
 void PlayerBus::update(const CarVisualState& s, double dt, double now) {
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      root->add(expRig_->holder);
+    }
+    const std::string assetId = body_.long_ ? "bus_citaro" : "minibus_sprinter";
+    const bool ok = expRig_->sync(assetId, ModelLod::Full, -1);
+    if (ok != expHidden_) {
+      for (const ObjectPtr& ch : root->children) {
+        if (!ch || ch == expRig_->holder || (screen_ && ch == screen_->group)) continue;
+        ch->visible = !ok;
+      }
+      expHidden_ = ok;
+    }
+    if (ok) {
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+      expRig_->setSteeringWheel(s.steerWheel);
+      expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+      expRig_->setBusDoors(doorsOpen_, rampOpen_);
+    }
+  } else if (expHidden_) {
+    if (expRig_) expRig_->clear();
+    for (const ObjectPtr& ch : root->children)
+      if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
+    expHidden_ = false;
+  }
   for (size_t i = 0; i < 4; i++) {
     Group& w = *wheels_[i];
     // (wheelY is the height of the wheel's centre above the ground under the bus)
@@ -499,9 +532,38 @@ PlayerTractor::PlayerTractor() : VehicleModel(Vector3(0, 2.42, 0.62)), shell_(TR
   }
 }
 
-void PlayerTractor::setCabinOpacity(double opacity) { shell_.setOpacity(opacity); }
+PlayerTractor::~PlayerTractor() = default;
+
+void PlayerTractor::setCabinOpacity(double opacity) {
+  shell_.setOpacity(opacity);
+  if (expRig_ && expRig_->active()) expRig_->setOpacity(opacity);
+}
 
 void PlayerTractor::update(const CarVisualState& s, double dt, double now) {
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      root->add(expRig_->holder);
+    }
+    const bool ok = expRig_->sync("tractor_fendt", ModelLod::Full, -1);
+    if (ok != expHidden_) {
+      for (const ObjectPtr& ch : root->children) {
+        if (!ch || ch == expRig_->holder || (screen_ && ch == screen_->group)) continue;
+        ch->visible = !ok;
+      }
+      expHidden_ = ok;
+    }
+    if (ok) {
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+      expRig_->setSteeringWheel(s.steerWheel);
+      expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+    }
+  } else if (expHidden_) {
+    if (expRig_) expRig_->clear();
+    for (const ObjectPtr& ch : root->children)
+      if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
+    expHidden_ = false;
+  }
   for (size_t i = 0; i < 4; i++) {
     Group& w = *wheels_[i];
     // (the physics' wheels are all of one size, and wheelY is where their centres are: the drawn ones,
@@ -565,11 +627,42 @@ CarTrailerModel::CarTrailerModel() {
   }
 }
 
+CarTrailerModel::~CarTrailerModel() = default;
+
+void CarTrailerModel::setRearOpen(double open) {
+  rearOpen_ = open;
+  if (expRig_ && expRig_->active()) expRig_->setRearDoors(open);
+}
+
 void CarTrailerModel::place(double x, double y, double z, double yaw, double pitch, double wheelSpin, const CarVisualState* s) {
   group->position.set(x, y, z);
   group->rotation.set(pitch, yaw, 0, Euler::YXZ);
   for (const std::shared_ptr<Group>& w : wheels_) w->rotation.x = -wheelSpin;
   if (s) lamps_.update(*s);
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      group->add(expRig_->holder);
+    }
+    const bool ok = expRig_->sync("car_trailer", ModelLod::Full, -1);
+    if (ok != expHidden_) {
+      for (const ObjectPtr& ch : group->children) {
+        if (!ch || ch == expRig_->holder) continue;
+        ch->visible = !ok;
+      }
+      expHidden_ = ok;
+    }
+    if (ok) {
+      expRig_->setWheels({}, {wheelSpin, wheelSpin, wheelSpin, wheelSpin});
+      expRig_->setRearDoors(rearOpen_);
+      if (s) expRig_->setLamps(s->lowBeam, s->highBeam, s->braking, s->reversing, s->blinkOn && (s->hazard || s->indicator < 0), s->blinkOn && (s->hazard || s->indicator > 0));
+    }
+  } else if (expHidden_) {
+    if (expRig_) expRig_->clear();
+    for (const ObjectPtr& ch : group->children)
+      if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
+    expHidden_ = false;
+  }
 }
 
 // --------------------------------------------------------------------------------- the tram's cab

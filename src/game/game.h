@@ -85,6 +85,7 @@ class AutoDriver;
 class SemiAutopilot;
 class CraneModel;
 class CraneWork;
+class DrivetrainView;
 class ForkliftWork;
 class DrillRun;
 struct LessonYard;  // (2.5, G1)
@@ -339,6 +340,11 @@ class Game {
   std::unique_ptr<SemiAutopilot> semiAuto;
   std::string semiAutoBadgeText;
   bool semiAutoAssisting = false;
+  /** 2.7.0: live 3D engine & gearbox cutaway PiP window (active when experimentalModels is on) */
+  std::unique_ptr<DrivetrainView> drivetrainView;
+  std::string drivetrainBadgeText;
+  int drivetrainW = 0;
+  int drivetrainH = 0;
   /** the road network as the route planner sees it, of a map in one piece (made when a way is first planned) */
   std::optional<RouteGraph> routeGraph;
   /**

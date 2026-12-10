@@ -35,6 +35,8 @@
 
 namespace fs {
 
+class ExpVehicleRig;
+
 /**
  * What the game hands the model every frame.  (The instruments' part – airspeed,
  * altitude … lights, stall warning, parking brake, engine – is the PanelReadings
@@ -81,6 +83,7 @@ class PlaneModel {
   std::vector<std::unique_ptr<Mirror>> mirrors;
 
   explicit PlaneModel(const PlaneModelOptions& options = PlaneModelOptions());
+  ~PlaneModel();
   PlaneModel(const PlaneModel&) = delete;
   PlaneModel& operator=(const PlaneModel&) = delete;
 
@@ -152,6 +155,7 @@ class PlaneModel {
   std::vector<MaterialPtr> seeThrough_;
   double cabinOpacity_ = 1;
   Vector3 tmp_;
+  std::unique_ptr<ExpVehicleRig> expRig_;
 
   /** The cockpit: panel, glare shield, yokes, pedals, throttle, seats, floor and headliner. */
   void buildCockpit(const MeshFn& mesh);

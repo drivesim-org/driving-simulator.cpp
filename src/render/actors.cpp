@@ -12,7 +12,9 @@
 #include "render/carBody.h"
 #include "render/carshapes.h"
 #include "render/cyclist.h"
+#include "render/expvehicle.h"
 #include "render/vehicleparts.h"
+#include "sim/vehicle/carmodels.h"
 #include "sim/hooks.h"
 #include "world/lanes.h"
 #include "world/types.h"
@@ -162,6 +164,7 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
       st.blinkOn = blinkOn;
       st.braking = c->braking;
       st.speedKmh = c->v * 3.6;
+      b->setDoors(c->bus && c->bus->doors ? 1.0 : 0.0);
       b->update(st, 0, time);
       continue;
     }
@@ -190,6 +193,18 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
     const DrawnAt d = drawnOf(*c);
     m->group->position.set(d.x, c->y, d.z);
     m->group->rotation.set(c->pitch, d.yaw, 0, Euler::YXZ);
+    // 2.7.0: experimental 3D street traffic with progressive distance LOD (LOD2 far / LOD1 mid / LOD0 near) in varied colors
+    if (expvehicle::enabled()) {
+      const auto& allModels = carModels();
+      const int modIdx = carModelOfStyle(c->style);
+      const std::string assetId = modIdx >= 0 && static_cast<size_t>(modIdx) < allModels.size()
+                                      ? VehicleStream::carAssetId(allModels[static_cast<size_t>(modIdx)].id)
+                                      : (!allModels.empty() ? VehicleStream::carAssetId(allModels[static_cast<size_t>(std::llabs(c->id)) % allModels.size()].id) : std::string("passat3bg"));
+      const double dist = view ? std::hypot(d.x - view->position.x, d.z - view->position.z) : 35.0;
+      m->syncExperimental(assetId, VehicleStream::pickLod(dist, false), c->color);
+    } else if (m->experimentalActive()) {
+      m->syncExperimental("", ModelLod::Far);
+    }
     const double r = m->dims.wheelRadius;
     const double steer = steerOf(*c);
     m->setWheels({steer, steer, 0, 0}, {c->wheelSpin, c->wheelSpin, c->wheelSpin, c->wheelSpin}, {r, r, r, r});

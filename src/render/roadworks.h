@@ -41,6 +41,7 @@ namespace fs {
 
 class AudioOut;
 class CrowdNoise;
+class ExpVehicleRig;
 class SignRenderer;
 
 class RoadworksRenderer {
@@ -107,6 +108,14 @@ class RoadworksRenderer {
     /** the patrol cars at a closure (taken from the pool, given back when the site goes) */
     std::vector<std::shared_ptr<EmergencyModel>> police;
     std::vector<SiteLight> lights;
+    /** 2.7.0: roadworks machines (excavator / roller / bauwagen) with procedural fallback + optional 3D GLB rig */
+    struct MachineSlot {
+      std::string assetId;
+      double x = 0, y = 0, z = 0, yaw = 0;
+      std::shared_ptr<Group> procGroup;
+      std::shared_ptr<ExpVehicleRig> expRig;
+    };
+    std::vector<MachineSlot> machines;
     double x = 0;
     double z = 0;
     /** the version of the events it was built for (a closure is rebuilt when its march changes) */

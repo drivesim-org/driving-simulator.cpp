@@ -29,6 +29,7 @@
 namespace fs {
 
 class CarExterior;
+class ExpVehicleRig;
 struct TrafficCar;
 
 /**
@@ -90,6 +91,11 @@ class EmergencyModel {
   std::vector<Blinker> blinkers;
   /** the police's "STOP POLIZEI" sign on the roof (raised while shown) */
   ObjectPtr sign;
+  std::unique_ptr<ExpVehicleRig> expRig_;
+  bool expHidden_ = false;
+  bool signOn_ = false;
+
+  void syncExp();
 
   void buildCar(bool doctor);
   void buildAmbulance();

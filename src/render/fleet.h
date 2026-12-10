@@ -31,6 +31,7 @@
 namespace fs {
 
 struct CarVisualState;
+class ExpVehicleRig;
 
 /** What the game asks of the model of the vehicle the player drives. */
 class VehicleModel {
@@ -113,6 +114,9 @@ class PlayerBus : public VehicleModel {
   /** The finer model (true) or the plain one. */
   void setDetail(bool on) override;
 
+  /** 2.7.0: Animate 3D bus folding/sliding doors [0..1] and wheelchair ramp [0..1]. */
+  void setDoors(double open, double ramp = 0.0);
+
  private:
   std::unique_ptr<NavScreen> screen_;
   std::vector<std::shared_ptr<Group>> wheels_;
@@ -133,16 +137,24 @@ class PlayerBus : public VehicleModel {
   std::vector<std::shared_ptr<Mesh>> plates_;
   /** the finer model of the "very high" graphics (render/fleetdetail.ts): made the first time it is asked for */
   std::unique_ptr<FleetDetail> detail_;
+  std::unique_ptr<ExpVehicleRig> expRig_;
+  bool expHidden_ = false;
+  double doorsOpen_ = 0;
+  double rampOpen_ = 0;
 };
 
 /** A tractor: big wheels at the back, small ones at the front, a glass cab with the seat in the middle. */
 class PlayerTractor : public VehicleModel {
  public:
   PlayerTractor();
+  ~PlayerTractor() override;
   void setCabinOpacity(double opacity) override;
   void update(const CarVisualState& s, double dt, double now) override;
   /** The finer model (true) or the plain one. */
   void setDetail(bool on) override;
+
+  /** 2.7.0: Animate 3D bus folding/sliding doors [0..1] and wheelchair ramp [0..1]. */
+  void setDoors(double open, double ramp = 0.0);
 
  private:
   std::unique_ptr<NavScreen> screen_;
@@ -154,6 +166,8 @@ class PlayerTractor : public VehicleModel {
   Shell shell_;
   InstrumentPanel panelTex_;
   std::unique_ptr<FleetDetail> detail_;
+  std::unique_ptr<ExpVehicleRig> expRig_;
+  bool expHidden_ = false;
 };
 
 /**
@@ -169,19 +183,26 @@ class TowedModel {
   virtual ~TowedModel() = default;
   /** Where it is (the middle of its axles on the ground), and its lamps as the towing vehicle's (`s` null: as they were). */
   virtual void place(double x, double y, double z, double yaw, double pitch, double wheelSpin, const CarVisualState* s) = 0;
+  /** 2.7.0: Open/close trailer rear doors or drop tailgate [0..1]. */
+  virtual void setRearOpen(double open) { (void)open; }
 };
 
 /** A tandem box trailer with a tarpaulin behind a car (class BE), around the middle of its axles. */
 class CarTrailerModel : public TowedModel {
  public:
   CarTrailerModel();
+  ~CarTrailerModel() override;
 
   /** Where it is (the middle of its axles on the ground), and its lamps as the car's. */
   void place(double x, double y, double z, double yaw, double pitch, double wheelSpin, const CarVisualState* s) override;
+  void setRearOpen(double open) override;
 
  private:
   std::vector<std::shared_ptr<Group>> wheels_;
   Lamps lamps_;
+  std::unique_ptr<ExpVehicleRig> expRig_;
+  bool expHidden_ = false;
+  double rearOpen_ = 0;
 };
 
 /**

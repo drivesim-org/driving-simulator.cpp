@@ -21,6 +21,7 @@
 #include "input/input.h"
 #include "platform/intl.h"
 #include "render/bike.h"
+#include "render/semitruck.h"
 #include "render/truck.h"
 #include "sim/collision.h"
 #include "sim/flight.h"
@@ -220,7 +221,8 @@ void Game::enterWalk() {
   const WalkVehicle wv = walkVehicle();
   auto w = std::make_unique<OnFoot>(wv);
   // (where its parts open; out of the car through another door: beside that one)
-  opens.walk(*w, wv, playerCar(), dynamic_cast<PlayerTruck*>(&model()) != nullptr);
+  const bool isBoxTruck = dynamic_cast<PlayerTruck*>(&model()) != nullptr || dynamic_cast<PlayerRigid*>(&model()) != nullptr;
+  opens.walk(*w, wv, playerCar(), isBoxTruck);
   w->y = footGround(w->x, w->z, mpos[1] + 1);
   walker = std::move(w);
   // (nobody sits on the motorcycle while its rider walks round it)

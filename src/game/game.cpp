@@ -53,6 +53,8 @@
 #include "render/actors.h"
 #include "render/carshapes.h"
 #include "render/crane.h"
+#include "render/drivetrainview.h"
+#include "render/expvehicle.h"
 #include "render/far.h"
 #include "render/grass.h"
 #include "render/pedlights.h"
@@ -435,8 +437,18 @@ Task<void> Game::boot(URLSearchParams q) {
     return out;
   };
   traffic->crowd->clock = [] { return berlinSeconds(gameNow()) / 3600; };
+  // 2.7.0: wire live weather into pedestrian crowd & transit stops so rain umbrellas open in gameplay
+  traffic->crowd->weather = []() -> std::optional<RainWeather> {
+    const WeatherState& w = weatherNow();
+    return RainWeather{.kind = w.kind, .intensity = w.intensity};
+  };
+  transit->rain = []() -> double {
+    const WeatherState& w = weatherNow();
+    return rainOf(RainWeather{.kind = w.kind, .intensity = w.intensity});
+  };
   traffic->clockMs = [] { return gameNow(); };  // (2.6 lane n: a bus lane at times only)
   semiAuto = std::make_unique<SemiAutopilot>(*rules, traffic.get());
+  drivetrainView = std::make_unique<DrivetrainView>();
   actors->view = app.camera.get();
   railActors->view = app.camera.get();   // (2.6 lane perf: trams far off without doors and displays)
   actors->highOf = [this](int64_t id) { return beams->traffic.high(id); };
@@ -1189,6 +1201,8 @@ void Game::applySettings() {
   Settings& s = settings;
   App& app = this->app;
   applyLanguage();
+  // 2.7.0: synchronize experimental 3D Blender vehicle/machinery models toggle
+  expvehicle::setEnabled(s.experimentalModels);
   // The graphics: what the preset (or the advanced settings) chose – and, apart from it, the
   // resolutions: how sharp on a sharp screen, which share of it the 3D picture takes, how big the interface is.
   const Graphics& gx = s.graphics;

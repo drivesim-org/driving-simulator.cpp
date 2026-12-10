@@ -42,6 +42,7 @@
 #include "platform/plat.h"
 #include "render/actors.h"
 #include "render/crane.h"
+#include "render/drivetrainview.h"
 #include "render/far.h"
 #include "render/grass.h"
 #include "render/mirrors.h"
@@ -641,6 +642,7 @@ void Game::frameStep(double now) {
     const Vector3& cam = app.camera->position;
     // [stops lane] (the player's bus on its line, its doors open at a stop: the people there get on it like on any other – game.ts:6697)
     if (transit) {
+      if (auto* pb = dynamic_cast<PlayerBus*>(&model)) pb->setDoors(busService && busService->doorsOpen ? 1.0 : 0.0);
       std::vector<const TrafficCar*> buses(traffic->cars.begin(), traffic->cars.end());
       TrafficCar own;
       if (busService && busService->doorsOpen && vehicle && !rp) {
@@ -699,8 +701,11 @@ void Game::frameStep(double now) {
     // the player's own figure: on foot, when the camera is not their eyes (not on the way in or out, not on a seat)
     // (later: riding, busRide – game.ts:6733)
     const OnFoot* fw = walker.get();
-    if (fw && settings.footView == "behind" && doorT < 0) figure->show(fw->x, fw->y, fw->z, fw->yaw, fw->distance, fw->speed > 0.25, time);
-    else figure->hide();
+    if (fw && settings.footView == "behind" && doorT < 0) {
+      const WeatherState& wn = weatherNow();
+      const bool umbrella = rainOf(RainWeather{.kind = wn.kind, .intensity = wn.intensity}) > 0.2;
+      figure->show(fw->x, fw->y, fw->z, fw->yaw, fw->distance, fw->speed > 0.25, time, umbrella);
+    } else figure->hide();
     far->update(app.camera->position.x, app.camera->position.z);
     const std::string& mode = settings.mirrors;
     if (cameraMode == "cockpit" && mode != "off" && !walker) {
@@ -768,6 +773,52 @@ void Game::frameStep(double now) {
                 .light = app.sky.hemi->intensity / 1.2});
       hud->setWipers(walker || aircraft ? std::nullopt : std::optional<std::string>(ws.mode));
       if (ws.blindFor > 4 && state == "drive") rules->note("noView", "minor", {}, 60);
+    }
+    // 2.7.0: live 3D engine & gearbox cutaway PiP window (only active when experimentalModels is on)
+    if (drivetrainView) {
+      const bool dtActive = settings.experimentalModels && state == "drive" && vehicle && !walker && !aircraft && !tram && (!crane || def->model != "towerCrane");
+      DrivetrainState dts;
+      if (dtActive) {
+        const Vehicle& v = *vehicle;
+        dts.rpm = v.rpm;
+        dts.idleRpm = v.spec.idleRpm;
+        dts.limiterRpm = v.spec.limiterRpm;
+        dts.throttle = input ? input->c.throttle : 0.0;
+        dts.clutch = std::max(input ? input->c.clutch : 0.0, v.clutchPedal);
+        dts.automatic = v.spec.transmission == "automatic";
+        dts.selector = input ? input->c.gear : 0;
+        dts.gear = dts.automatic ? (dts.selector == 1 ? std::max(1, v.gear) : dts.selector) : v.gear;
+        dts.engineRunning = v.engineRunning;
+        dts.speed = v.speed;
+        if (v.gear > 0 && static_cast<size_t>(v.gear - 1) < v.spec.gearRatios.size()) dts.gearRatio = v.spec.gearRatios[static_cast<size_t>(v.gear - 1)];
+        else if (v.gear == -1) dts.gearRatio = v.spec.reverseRatio;
+        dts.converterLocked = dts.automatic && v.spec.auto_ && v.speed > 9.0 && v.gear >= 3;
+      }
+      drivetrainView->update(dts, dt, settings.drivetrainView, dtActive);
+      if (drivetrainView->visible()) {
+        Vector2 vs;
+        app.renderer.getSize(vs);
+        const int vw = static_cast<int>(vs.x), vh = static_cast<int>(vs.y);
+        drivetrainW = std::clamp(static_cast<int>(vw * 0.24), 200, 340);
+        drivetrainH = static_cast<int>(drivetrainW * 0.62);
+        const int px = std::max(8, vw - drivetrainW - 14);
+        const int py = 148;
+        drivetrainView->render(app.renderer, vw, vh, px, py, drivetrainW, drivetrainH);
+        const auto gStr = [](int g, bool automatic) -> std::string {
+          if (automatic && g == -2) return "P";
+          if (g == -1) return "R";
+          if (g == 0) return "N";
+          return automatic ? ("D" + std::to_string(g)) : std::to_string(g);
+        };
+        const std::string kindTxt = tr(dts.automatic ? "drivetrainAuto" : "drivetrainManual", settings.lang);
+        std::string gTxt = gStr(dts.gear, dts.automatic);
+        if (drivetrainView->shifting() && drivetrainView->prevGear() != drivetrainView->curGear())
+          gTxt = gStr(drivetrainView->prevGear(), dts.automatic) + " → " + gTxt;
+        drivetrainBadgeText = kindTxt + " · " + gTxt + " · " + std::to_string(static_cast<int>(std::lround(dts.rpm))) + " RPM";
+        if (!dts.automatic && dts.clutch > 0.15) drivetrainBadgeText += " · " + tr("drivetrainClutchOpen", settings.lang);
+      } else {
+        drivetrainBadgeText.clear();
+      }
     }
   } else {
     app.render(state == "theory" && theory ? theory->focus : menuFocus);
@@ -1098,6 +1149,11 @@ void Game::updateVisuals(double dt) {
   // (2.7.0: semi-autopilot status pill, separate from full autopilot)
   hs.semiAutoText = semiAutoBadgeText;
   hs.semiAutoActive = semiAutoAssisting;
+  // (2.7.0: live 3D engine & gearbox cutaway PiP frame & telemetry header)
+  hs.drivetrainVisible = drivetrainView && drivetrainView->visible() && !drivetrainBadgeText.empty();
+  hs.drivetrainText = drivetrainBadgeText;
+  hs.drivetrainW = drivetrainW;
+  hs.drivetrainH = drivetrainH;
   // (the reminder of the keys is the car's: not for the tram – its lesson says how it is driven – nor for the
   // aeroplane, whose keys the tip line names)
   hs.noKeyHints = tram != nullptr || aircraft != nullptr;

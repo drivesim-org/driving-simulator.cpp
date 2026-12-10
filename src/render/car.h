@@ -31,6 +31,9 @@
 
 namespace fs {
 
+class ExpVehicleRig;
+enum class ModelLod : int;
+
 struct CarVisualState : DashState {
   /** steering wheel angle in rad, + = clockwise / right */
   double steerWheel = 0;
@@ -95,8 +98,14 @@ class CarExterior {
 
   /** `color`: the paint, 0xRRGGBB */
   explicit CarExterior(int color, const CarExteriorOptions& opts = CarExteriorOptions());
+  ~CarExterior();
   CarExterior(const CarExterior&) = delete;
   CarExterior& operator=(const CarExterior&) = delete;
+
+  /** 2.7.0: Sync optional experimental 3D Blender GLB overlay (`paintHex < 0` keeps model livery). */
+  bool syncExperimental(const std::string& assetId, ModelLod lod, int paintHex = -1);
+  bool experimentalActive() const;
+  ExpVehicleRig* expRig() const { return expRig_.get(); }
 
   void setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y);
 
@@ -123,6 +132,9 @@ class CarExterior {
    * from that side – the playtest of 2.1.2 asked for the name on every side.)
    */
   void addLettering(const std::string& text, int paint);
+  std::unique_ptr<ExpVehicleRig> expRig_;
+  bool expHidden_ = false;
+  int paintHex_ = -1;
 };
 
 // ---------------------------------------------------------------- cockpit ----
@@ -210,6 +222,8 @@ class PlayerCar : public VehicleModel {
   double leverX_ = 0;
   double leverZ_ = 0;
   double gate_ = 0;
+  bool mapLive_ = false;
+  bool expCockpitHidden_ = false;
   // ---- see-through cabin (setCabinOpacity) ----
   /** parts that turn see-through, each with a twin that only writes depth; layer 1 = the controls in front */
   struct Ghost {

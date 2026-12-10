@@ -8,6 +8,7 @@
 #include "core/js.h"
 #include "engine/geometries.h"
 #include "render/car.h"
+#include "render/expvehicle.h"
 #include "render/truck.h"
 
 namespace fs {
@@ -523,6 +524,33 @@ void TowerCraneModel::pose(const Crane& c, double now) {
     const Vector3& b = tmp.set(local.x + side * co, local.y - 0.05, local.z - side * s);
     falls[i]->set(tmp2, b);
   }
+  // 2.7.0: experimental 3D Blender tower crane overlay (keeps live hook, falls, jib/hoist ropes & cabEye)
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      inner->add(expRig_->holder);
+    }
+    const bool ready = expRig_->sync("tower_crane", ModelLod::Full);
+    slewing->visible = !ready;
+    for (const ObjectPtr& ch : inner->children) {
+      if (ch == expRig_->holder || ch == slewing || ch == hook) continue;
+      bool isFall = false;
+      for (const auto& f : falls)
+        if (ch == f->mesh) isFall = true;
+      if (!isFall) ch->visible = !ready;
+    }
+    if (ready) {
+      ExpCranePose ep;
+      ep.slew = q.slew;
+      ep.trolley = q.trolley;
+      ep.anemometer = -now * (0.4 + c.lmi.wind * 0.9);
+      expRig_->setCraneState("tower", ep);
+    }
+  } else if (expRig_ && expRig_->active()) {
+    expRig_->clear();
+    slewing->visible = true;
+    for (const ObjectPtr& ch : inner->children) ch->visible = true;
+  }
 }
 
 Vector3& TowerCraneModel::operatorEye(Vector3& out) {
@@ -744,6 +772,10 @@ void MobileCraneModel::update(const CarVisualState& s, double dt, double now) {
   // the beacons flash while the crane works
   const bool on = operating && jsMod(std::floor(now * 2.5), 2) == 0;
   for (const auto& b : beacons) b->material = on ? AMBER() : TAIL();
+  if (expRig_ && expRig_->active()) {
+    expRig_->setWheels(s.wheelSteer, s.wheelSpin, wheelY);
+    expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+  }
 }
 
 void MobileCraneModel::pose(const Crane& c, double now) {
@@ -826,6 +858,39 @@ void MobileCraneModel::pose(const Crane& c, double now) {
     const double hz = MOBILE_CRANE.slewZ - hd.a * co - side * sn;
     tmp2.set(hx, hd.y + lift - 0.2, hz);
     falls[i]->set(tmp2, tmp.set(local.x + side * co * 0.8, local.y - 0.15, local.z - side * sn * 0.8));
+  }
+  // 2.7.0: experimental 3D Blender mobile crane overlay (keeps live hook, falls, mats & operatorEye)
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      body->add(expRig_->holder);
+    }
+    const bool ready = expRig_->sync("mobile_crane", ModelLod::Full);
+    for (const ObjectPtr& ch : body->children) {
+      if (ch == expRig_->holder) continue;
+      bool isMat = false;
+      for (const auto& mt : mats)
+        if (ch == mt) isMat = true;
+      if (!isMat) ch->visible = !ready;
+    }
+    if (ready) {
+      ExpCranePose ep;
+      ep.slew = q.slew;
+      ep.luff = q.luff;
+      ep.tele = q.tele;
+      for (size_t i = 0; i < 4 && i < c.beams.size(); ++i) ep.beams[i] = c.beams[i];
+      for (size_t i = 0; i < 4 && i < c.jacks.size(); ++i) ep.jacks[i] = c.jacks[i];
+      expRig_->setCraneState("mobile", ep);
+    }
+  } else if (expRig_ && expRig_->active()) {
+    expRig_->clear();
+    for (const ObjectPtr& ch : body->children) {
+      if (ch == expRig_->holder) continue;
+      bool isMat = false;
+      for (const auto& mt : mats)
+        if (ch == mt) isMat = true;
+      if (!isMat) ch->visible = true;
+    }
   }
 }
 
@@ -1002,6 +1067,10 @@ void LoaderCraneModel::update(const CarVisualState& s, double dt, double now) {
     w.position.y = at(s.wheelY, i, 0.5);
     w.rotation.set(-at(s.wheelSpin, i, 0), i < 2 ? -at(s.wheelSteer, i, 0) : 0, 0, Euler::YXZ);
   }
+  if (expRig_ && expRig_->active()) {
+    expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+    expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+  }
 }
 
 void LoaderCraneModel::ram(const std::array<std::shared_ptr<Mesh>, 2>& parts, const Vector3& a, const Vector3& b, double housing) {
@@ -1059,6 +1128,30 @@ void LoaderCraneModel::pose(const Crane& c, double now) {
   const double co = std::cos(q.slew);
   tmp2.set(LOADER_CRANE.slewX - hd.a * sn, hd.y + c.lift - 0.2, LOADER_CRANE.slewZ - hd.a * co);
   link->set(tmp2, Vector3(local.x, local.y + 0.05, local.z));
+  // 2.7.0: experimental 3D Blender loader crane truck overlay (keeps live hook & link)
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      body->add(expRig_->holder);
+    }
+    const bool ready = expRig_->sync("loader_crane_truck", ModelLod::Full);
+    for (const ObjectPtr& ch : body->children)
+      if (ch != expRig_->holder) ch->visible = !ready;
+    if (ready) {
+      ExpCranePose ep;
+      ep.slew = q.slew;
+      ep.inner = q.inner;
+      ep.outer = q.outer;
+      ep.ext = q.ext;
+      for (size_t i = 0; i < 4 && i < c.beams.size(); ++i) ep.beams[i] = c.beams[i];
+      for (size_t i = 0; i < 4 && i < c.jacks.size(); ++i) ep.jacks[i] = c.jacks[i];
+      expRig_->setCraneState("loader", ep);
+    }
+  } else if (expRig_ && expRig_->active()) {
+    expRig_->clear();
+    for (const ObjectPtr& ch : body->children)
+      if (ch != expRig_->holder) ch->visible = true;
+  }
 }
 
 Vector3& LoaderCraneModel::operatorEye(Vector3& out) {

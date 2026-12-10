@@ -15,6 +15,7 @@
 #include "core/js.h"
 #include "engine/geometries.h"
 #include "render/carBody.h"
+#include "render/expvehicle.h"
 
 namespace fs {
 
@@ -1948,6 +1949,8 @@ PlaneModel::PlaneModel(const PlaneModelOptions& options) {
   }
 }
 
+PlaneModel::~PlaneModel() = default;
+
 void PlaneModel::buildCockpit(const MeshFn& mesh) {
   const Interior& g = interior(*exterior().fuselage);
   auto cockpit = make<Group>();
@@ -2043,6 +2046,7 @@ void PlaneModel::setCabinOpacity(double opacity) {
     m->opacity = 1;
     m->needsUpdate();
   }
+  if (expRig_ && expRig_->active()) expRig_->setOpacity(cabinOpacity_);
 }
 
 void PlaneModel::update(const PlaneVisualState& s, double /*dt*/, double now) {
@@ -2108,6 +2112,42 @@ void PlaneModel::update(const PlaneVisualState& s, double /*dt*/, double now) {
     for (size_t i = 0; i < pedals_.size(); i++) pedals_[i]->position.z = -1.3 + (i % 2 ? -p : p);
     throttle_->position.z = PANEL_Z + 0.02 + (1 - std::max(0.0, std::min(1.0, num(s.throttle)))) * 0.06;
     if (panelSeen_ && panel_->update(s, t)) panelSeen_ = false;
+  }
+  // 2.7.0: experimental 3D Blender Cessna 172 overlay (keeps live FlightPanel, moving map & cockpit)
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      // Align ground-referenced GLB (wheels at y=0) with PlaneModel center-of-mass origin (ground ~ y=-1.22)
+      expRig_->holder->position.set(0, -1.22, 0.75);
+      root->add(expRig_->holder);
+    }
+    const bool ready = expRig_->sync("plane_c172", ModelLod::Full);
+    for (const ObjectPtr& ch : root->children) {
+      if (ch == expRig_->holder || ch->name == "cockpit") continue;
+      if (ch == landingGlow_ || ch == taxiGlow_ || ch == beaconGlow_) continue;
+      bool isGlow = false;
+      for (const auto& g : navGlows_)
+        if (ch == g) isGlow = true;
+      for (const auto& g : strobeGlows_)
+        if (ch == g) isGlow = true;
+      if (!isGlow) ch->visible = !ready;
+    }
+    if (ready) {
+      expRig_->setPlaneState(num(s.propAngle), num(s.flapsDeg), num(s.aileron), num(s.elevator), num(s.rudder));
+      if (cabinOpacity_ < 0.995) expRig_->setOpacity(cabinOpacity_);
+    }
+  } else if (expRig_ && expRig_->active()) {
+    expRig_->clear();
+    for (const ObjectPtr& ch : root->children) {
+      if (ch == expRig_->holder || ch->name == "cockpit") continue;
+      if (ch == landingGlow_ || ch == taxiGlow_ || ch == beaconGlow_) continue;
+      bool isGlow = false;
+      for (const auto& g : navGlows_)
+        if (ch == g) isGlow = true;
+      for (const auto& g : strobeGlows_)
+        if (ch == g) isGlow = true;
+      if (!isGlow) ch->visible = true;
+    }
   }
 }
 

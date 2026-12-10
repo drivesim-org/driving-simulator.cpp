@@ -8,6 +8,7 @@
 #include "core/js.h"
 #include "engine/geometries.h"
 #include "render/car.h"
+#include "render/expvehicle.h"
 #include "sim/trailer.h"
 
 namespace fs {
@@ -326,8 +327,16 @@ PlayerTruck::PlayerTruck(const VehicleSpec& spec)
   letterBox(tg, BRAND, thw, 2.55, (tFront + tRear) / 2, tRear, tRear - tFront - 0.8)->name = "trailer rear plate";
 }
 
+PlayerTruck::~PlayerTruck() = default;
+
+void PlayerTruck::setTrailerDoors(double open) {
+  trailerDoors_ = open;
+  if (expTrailerRig_ && expTrailerRig_->active()) expTrailerRig_->setRearDoors(open);
+}
+
 void PlayerTruck::setCabinOpacity(double opacity) {
   const double o = std::isfinite(opacity) ? std::min(1.0, std::max(0.05, opacity)) : 1;
+  if (expRig_ && expRig_->active()) expRig_->setOpacity(o);
   const bool solid = o >= 0.995;
   for (const MaterialPtr& m : {lining_, fittings_}) {
     if (m->transparent == solid) m->needsUpdate();
@@ -338,6 +347,35 @@ void PlayerTruck::setCabinOpacity(double opacity) {
 }
 
 void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
+  // 2.7.0: experimental 3D box truck (7.5 t C1 or 12 t CE) with 270-degree opening rear box doors
+  const bool light = spec_.length.value_or(8.2) < 7.8;
+  const std::string assetId = light ? "box_truck_7t5" : "box_truck_12t";
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      root->add(expRig_->holder);
+    }
+    const bool ok = expRig_->sync(assetId, ModelLod::Full, -1);
+    if (ok != expHidden_) {
+      for (const ObjectPtr& ch : root->children) {
+        if (!ch || ch == expRig_->holder || ch == cabin_) continue;
+        ch->visible = !ok;
+      }
+      expHidden_ = ok;
+    }
+    if (ok) {
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+      expRig_->setSteeringWheel(s.steerWheel);
+      expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+      if (body) expRig_->setRearDoors(body->doorsOpen());
+    }
+  } else if (expHidden_) {
+    if (expRig_) expRig_->clear();
+    for (const ObjectPtr& ch : root->children)
+      if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
+    expHidden_ = false;
+  }
+
   for (size_t i = 0; i < 4; i++) {
     Group& w = *wheels_[i];
     // (wheelY is the height of the wheel's centre above the ground under the truck – not an offset from rest)
@@ -364,6 +402,30 @@ void PlayerTruck::setTrailer(double x, double y, double z, double yaw, double pi
   t.rotation.set(pitch, yaw, 0, Euler::YXZ);
   for (const std::shared_ptr<Group>& w : trailerWheels_) w->rotation.x = -wheelSpin;
   leg_->visible = !coupled;
+  if (expvehicle::enabled()) {
+    if (!expTrailerRig_) {
+      expTrailerRig_ = std::make_unique<ExpVehicleRig>();
+      t.add(expTrailerRig_->holder);
+    }
+    const bool ok = expTrailerRig_->sync("drawbar_trailer", ModelLod::Full, -1);
+    if (ok != expTrailerHidden_) {
+      for (const ObjectPtr& ch : t.children) {
+        if (!ch || ch == expTrailerRig_->holder) continue;
+        ch->visible = !ok;
+      }
+      expTrailerHidden_ = ok;
+    }
+    if (ok) {
+      expTrailerRig_->setWheels({}, {wheelSpin, wheelSpin, wheelSpin, wheelSpin});
+      expTrailerRig_->setLandingLegs(coupled ? 0.0 : 1.0);
+      expTrailerRig_->setRearDoors(trailerDoors_);
+    }
+  } else if (expTrailerHidden_) {
+    if (expTrailerRig_) expTrailerRig_->clear();
+    for (const ObjectPtr& ch : t.children)
+      if (ch && (!expTrailerRig_ || ch != expTrailerRig_->holder)) ch->visible = true;
+    expTrailerHidden_ = false;
+  }
 }
 
 void PlayerTruck::dispose() {

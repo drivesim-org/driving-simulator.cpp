@@ -8,6 +8,7 @@
 
 #include "engine/geometries.h"
 #include "render/car.h"
+#include "render/expvehicle.h"
 #include "render/mirrors.h"
 #include "render/truck.h"
 
@@ -290,9 +291,36 @@ PlayerSemi::PlayerSemi() {
 
 PlayerSemi::~PlayerSemi() = default;
 
-void PlayerSemi::setCabinOpacity(double opacity) { cab_->setOpacity(opacity); }
+void PlayerSemi::setCabinOpacity(double opacity) {
+  cab_->setOpacity(opacity);
+  if (expRig_ && expRig_->active()) expRig_->setOpacity(opacity);
+}
 
 void PlayerSemi::update(const CarVisualState& s, double dt, double now) {
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      root->add(expRig_->holder);
+    }
+    const bool ok = expRig_->sync("semi_tractor", ModelLod::Full, -1);
+    if (ok != expHidden_) {
+      for (const ObjectPtr& ch : root->children) {
+        if (!ch || ch == expRig_->holder || (cab_ && cab_->navScreen && ch == cab_->navScreen->group)) continue;
+        ch->visible = !ok;
+      }
+      expHidden_ = ok;
+    }
+    if (ok) {
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+      expRig_->setSteeringWheel(s.steerWheel);
+      expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+    }
+  } else if (expHidden_) {
+    if (expRig_) expRig_->clear();
+    for (const ObjectPtr& ch : root->children)
+      if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
+    expHidden_ = false;
+  }
   updateWheels(wheels_, s, spec_.wheelRadius);
   cab_->steering->rotation.z = -s.steerWheel;
   lamps_.update(s, root.get());
@@ -356,9 +384,37 @@ PlayerRigid::PlayerRigid() {
 
 PlayerRigid::~PlayerRigid() = default;
 
-void PlayerRigid::setCabinOpacity(double opacity) { cab_->setOpacity(opacity); }
+void PlayerRigid::setCabinOpacity(double opacity) {
+  cab_->setOpacity(opacity);
+  if (expRig_ && expRig_->active()) expRig_->setOpacity(opacity);
+}
 
 void PlayerRigid::update(const CarVisualState& s, double dt, double now) {
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      root->add(expRig_->holder);
+    }
+    const bool ok = expRig_->sync("box_truck_26t", ModelLod::Full, -1);
+    if (ok != expHidden_) {
+      for (const ObjectPtr& ch : root->children) {
+        if (!ch || ch == expRig_->holder || (cab_ && cab_->navScreen && ch == cab_->navScreen->group)) continue;
+        ch->visible = !ok;
+      }
+      expHidden_ = ok;
+    }
+    if (ok) {
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+      expRig_->setSteeringWheel(s.steerWheel);
+      expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+      if (body) expRig_->setRearDoors(body->doorsOpen());
+    }
+  } else if (expHidden_) {
+    if (expRig_) expRig_->clear();
+    for (const ObjectPtr& ch : root->children)
+      if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
+    expHidden_ = false;
+  }
   updateWheels(wheels_, s, spec_.wheelRadius);
   cab_->steering->rotation.z = -s.steerWheel;
   lamps_.update(s, root.get());
@@ -446,6 +502,13 @@ SemiTrailerModel::SemiTrailerModel() {
   }
 }
 
+SemiTrailerModel::~SemiTrailerModel() = default;
+
+void SemiTrailerModel::setRearOpen(double open) {
+  rearOpen_ = open;
+  if (expRig_ && expRig_->active()) expRig_->setRearDoors(open);
+}
+
 void SemiTrailerModel::place(double x, double y, double z, double yaw, double pitch, double wheelSpin, const CarVisualState* s) {
   group->position.set(x, y, z);
   group->rotation.set(pitch, yaw, 0, Euler::YXZ);
@@ -453,6 +516,31 @@ void SemiTrailerModel::place(double x, double y, double z, double yaw, double pi
   const double legs = sim ? (sim->coupled ? sim->legs : 1) : 0;
   feet_->position.y = (1 - legs) * LEG_LIFT;
   if (s) lamps_.update(*s);
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      group->add(expRig_->holder);
+    }
+    const bool ok = expRig_->sync("semi_trailer", ModelLod::Full, -1);
+    if (ok != expHidden_) {
+      for (const ObjectPtr& ch : group->children) {
+        if (!ch || ch == expRig_->holder) continue;
+        ch->visible = !ok;
+      }
+      expHidden_ = ok;
+    }
+    if (ok) {
+      expRig_->setWheels({}, {wheelSpin, wheelSpin, wheelSpin, wheelSpin, wheelSpin, wheelSpin});
+      expRig_->setLandingLegs(legs);
+      expRig_->setRearDoors(rearOpen_);
+      if (s) expRig_->setLamps(s->lowBeam, s->highBeam, s->braking, s->reversing, s->blinkOn && (s->hazard || s->indicator < 0), s->blinkOn && (s->hazard || s->indicator > 0));
+    }
+  } else if (expHidden_) {
+    if (expRig_) expRig_->clear();
+    for (const ObjectPtr& ch : group->children)
+      if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
+    expHidden_ = false;
+  }
 }
 
 // ------------------------------------------------------------------------- for the game

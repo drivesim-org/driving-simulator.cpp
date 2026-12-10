@@ -7,6 +7,7 @@
 
 #include "core/js.h"
 #include "engine/geometries.h"
+#include "render/expvehicle.h"
 #include "sim/forklift.h"
 
 namespace fs {
@@ -302,6 +303,8 @@ ForkliftModel::ForkliftModel(const std::string& detail) : VehicleModel(Vector3(0
   poseParts(S.liftMin, 0, 0, 0, 0, {0, 0});
 }
 
+ForkliftModel::~ForkliftModel() = default;
+
 void ForkliftModel::setCabinOpacity(double) {
   /* an open cab: nothing to see through */
 }
@@ -367,6 +370,23 @@ void ForkliftModel::pose(const Forklift& f, double now) {
   tipS->rotation.z = -side * f.roll;
   beacon->material = int(std::floor(now * 2.5)) % 2 == 0 ? M().beacon : M().beaconOff;
   if (operatorShown) people.update({operator_}, now);
+  // 2.7.0: experimental 3D Blender forklift overlay (keeps operator & tipping physics)
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      body->add(expRig_->holder);
+    }
+    const bool ready = expRig_->sync("forklift_25", ModelLod::Full);
+    for (const ObjectPtr& ch : body->children)
+      if (ch != expRig_->holder && ch != people.group) ch->visible = !ready;
+    if (ready) {
+      expRig_->setForkliftState(f.lift, f.tilt, f.side, f.steer, f.rolled[0] / 0.33);
+    }
+  } else if (expRig_ && expRig_->active()) {
+    expRig_->clear();
+    for (const ObjectPtr& ch : body->children)
+      if (ch != expRig_->holder && ch != people.group) ch->visible = true;
+  }
 }
 
 }  // namespace fs

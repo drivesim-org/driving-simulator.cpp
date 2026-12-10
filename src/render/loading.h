@@ -33,6 +33,8 @@
 
 namespace fs {
 
+class ExpVehicleRig;
+
 /** A pallet to be loaded: how tall its goods stand, and what they are (0 cartons, 1 sacks, 2 drums, 3 crates). */
 struct PalletLoad {
   double height = 0;
@@ -134,6 +136,7 @@ class LoadingScene {
   double wallZ = 0;
 
   LoadingScene(const ScenePose& pose, BoxBody& body, std::vector<PalletLoad> loads);
+  ~LoadingScene();
   LoadingScene(const LoadingScene&) = delete;
   LoadingScene& operator=(const LoadingScene&) = delete;
 
@@ -174,6 +177,8 @@ class LoadingScene {
   struct Jack {
     std::shared_ptr<Group> group, forks;
   } jack_;
+  std::unique_ptr<ExpVehicleRig> forkExp_;
+  std::unique_ptr<ExpVehicleRig> jackExp_;
   Key k_;
   Key k2_;
   double base_ = 0;

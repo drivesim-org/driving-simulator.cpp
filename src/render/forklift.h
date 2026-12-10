@@ -30,6 +30,7 @@
 
 namespace fs {
 
+class ExpVehicleRig;
 class Forklift;
 
 /** The forklift's model: posed each frame from its simulation. */
@@ -37,6 +38,7 @@ class ForkliftModel : public VehicleModel {
  public:
   /** `detail`: "full" or "low" */
   explicit ForkliftModel(const std::string& detail = "full");
+  ~ForkliftModel() override;
 
   void setCabinOpacity(double opacity) override;
   void update(const CarVisualState& s, double dt, double now) override;
@@ -67,6 +69,7 @@ class ForkliftModel : public VehicleModel {
   const bool low;
   Vector3 tmpA;
   Vector3 tmpB;
+  std::unique_ptr<ExpVehicleRig> expRig_;
 
   void poseParts(double lift, double tilt, double side, double steer, double wheel, const std::array<double, 2>& rolled);
 };

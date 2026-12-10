@@ -35,7 +35,10 @@
 
 namespace fs {
 
+class BoxBody;
 class PlayerCar;
+class PlayerTruck;
+class TowedModel;
 struct Controls;
 struct DriverInput;
 
@@ -95,10 +98,10 @@ class OpenPlay {
   BoardStep step(double dt, const std::function<void(const std::string& kind)>& click);
 
   /**
-   * Show the parts as far open as they are: the car's.
-   * (later: a truck's box and a trailer's back – render/rearopen.ts, render/truck.ts)
+   * Show the parts as far open as they are: the car's 6 openings, a truck's
+   * box rear doors, and a trailer's rear doors / tailgate.
    */
-  void pose(PlayerCar* car);
+  void pose(PlayerCar* car, BoxBody* truckBody = nullptr, PlayerTruck* truck = nullptr, TowedModel* towed = nullptr);
 
   /**
    * In a passenger's seat: the car does nothing the player's controls say –

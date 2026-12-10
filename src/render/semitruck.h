@@ -33,6 +33,7 @@
 namespace fs {
 
 struct CarVisualState;
+class ExpVehicleRig;
 class HeavyCab;
 
 /** The road wheels of a truck: the wheel groups and which of the physics' four (FL, FR, RL, RR) each follows. */
@@ -59,6 +60,8 @@ class PlayerSemi : public VehicleModel {
   Lamps lamps_;
   Wheels wheels_;
   const VehicleSpec& spec_ = TRACTOR_UNIT;
+  std::unique_ptr<ExpVehicleRig> expRig_;
+  bool expHidden_ = false;
 };
 
 /**
@@ -83,6 +86,8 @@ class PlayerRigid : public VehicleModel {
   Lamps lamps_;
   Wheels wheels_;
   const VehicleSpec& spec_ = HEAVY_RIGID;
+  std::unique_ptr<ExpVehicleRig> expRig_;
+  bool expHidden_ = false;
 };
 
 /**
@@ -99,14 +104,19 @@ class SemiTrailerModel : public TowedModel {
   const SemiTrailer* sim = nullptr;
 
   SemiTrailerModel();
+  ~SemiTrailerModel() override;
 
   /** Where it is (the middle of its axles on the ground), its lamps as the tractor's – and its legs as the semi-trailer has them. */
   void place(double x, double y, double z, double yaw, double pitch, double wheelSpin, const CarVisualState* s) override;
+  void setRearOpen(double open) override;
 
  private:
   std::vector<std::shared_ptr<Group>> wheels_;
   const std::shared_ptr<Group> feet_ = make<Group>();
   Lamps lamps_;
+  std::unique_ptr<ExpVehicleRig> expRig_;
+  bool expHidden_ = false;
+  double rearOpen_ = 0;
 };
 
 // ------------------------------------------------------------------------- for the game

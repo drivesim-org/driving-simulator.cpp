@@ -15,6 +15,7 @@
 #include "platform/canvas.h"
 #include "render/car.h"
 #include "render/carBody.h"
+#include "render/expvehicle.h"
 #include "sim/emergency.h"
 #include "sim/traffic.h"
 
@@ -436,13 +437,52 @@ EmergencyModel::EmergencyModel(int kind_) : kind(kind_) {
 
 EmergencyModel::~EmergencyModel() = default;
 
-void EmergencyModel::setLights(bool on, double time) { flash.update(on, time); }
+void EmergencyModel::syncExp() {
+  static const char* const ASSETS[4] = {"em_police_passat_3bg", "em_ambulance_rtw", "em_fire_hlf", "em_doctor_nef"};
+  if (!expvehicle::enabled() || kind < 0 || kind >= 4) {
+    if (expRig_) expRig_->clear();
+    if (expHidden_) {
+      for (const ObjectPtr& ch : group->children) {
+        if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
+      }
+      expHidden_ = false;
+    }
+    return;
+  }
+  if (!expRig_) {
+    expRig_ = std::make_unique<ExpVehicleRig>();
+    group->add(expRig_->holder);
+  }
+  const bool ok = expRig_->sync(ASSETS[kind], ModelLod::Full, -1);
+  if (ok != expHidden_) {
+    for (const ObjectPtr& ch : group->children) {
+      if (!ch || ch == expRig_->holder) continue;
+      ch->visible = !ok;
+    }
+    expHidden_ = ok;
+  }
+}
+
+void EmergencyModel::setLights(bool on, double time) {
+  syncExp();
+  flash.update(on, time);
+  if (expRig_ && expRig_->active()) expRig_->setEmergencyFlash(on, time, signOn_);
+}
 
 void EmergencyModel::setSign(bool on) {
+  signOn_ = on;
   if (sign) sign->visible = on;
+  if (expRig_ && expRig_->active()) expRig_->setEmergencyFlash(true, 0.0, signOn_);
 }
 
 void EmergencyModel::setMotion(double spin, bool braking, bool left, bool right, double steer) {
+  syncExp();
+  if (expRig_ && expRig_->active()) {
+    const double r = car ? car->dims.wheelRadius : wheelRadius;
+    const double a = (spin * 0.31) / std::max(0.2, r);
+    expRig_->setWheels({steer, steer, 0, 0}, {a, a, a, a});
+    expRig_->setLamps(true, false, braking, false, left, right);
+  }
   if (car) {
     const double r = car->dims.wheelRadius;
     const double a = (spin * 0.31) / r;

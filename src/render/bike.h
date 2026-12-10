@@ -39,6 +39,8 @@
 
 namespace fs {
 
+class ExpVehicleRig;
+
 /** The four builds: 'moped' (AM), 'light' (A1), 'mid' (A2), 'big' (A). */
 using BikeVariant = std::string;
 
@@ -257,6 +259,7 @@ class PlayerBike : public VehicleModel {
   /** the lean the game asks for, and the lean as drawn (following it smoothly) */
   double lean_ = 0;
   double leanDrawn_ = 0;
+  std::unique_ptr<ExpVehicleRig> expRig_;
 };
 
 }  // namespace fs

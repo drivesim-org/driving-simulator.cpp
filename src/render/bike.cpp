@@ -11,6 +11,7 @@
 #include "core/js.h"
 #include "engine/curves.h"
 #include "engine/geometries.h"
+#include "render/expvehicle.h"
 #include "render/truck.h"
 #include "sim/vehicle/fleet.h"
 
@@ -1615,6 +1616,37 @@ void PlayerBike::update(const CarVisualState& s, double dt, double now) {
   }
   lamps_.update(s);
   panel_.update(s, now);
+  // 2.7.0: experimental 3D Blender motorcycle overlay inside `body_` (keeps rider, lean, mirrors & panel)
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      body_->add(expRig_->holder);
+    }
+    const int paintHex = variant == "moped" ? 0xbf242b : variant == "light" ? 0xeceeef : variant == "mid" ? 0x1e60a8 : 0x22262c;
+    const bool ready = expRig_->sync("motorcycle_650", ModelLod::Full, paintHex);
+    const auto isRiderObj = [this](const ObjectPtr& o) {
+      return std::find(rider_.begin(), rider_.end(), o) != rider_.end();
+    };
+    for (const ObjectPtr& ch : body_->children) {
+      if (ch == expRig_->holder || ch == front_ || isRiderObj(ch)) continue;
+      ch->visible = !ready;
+    }
+    slider_->visible = !ready;
+    if (ready) {
+      expRig_->setWheels({steer, steer, 0, 0}, s.wheelSpin, s.wheelY);
+      expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, false, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+    }
+  } else if (expRig_ && expRig_->active()) {
+    expRig_->clear();
+    const auto isRiderObj = [this](const ObjectPtr& o) {
+      return std::find(rider_.begin(), rider_.end(), o) != rider_.end();
+    };
+    for (const ObjectPtr& ch : body_->children) {
+      if (ch == expRig_->holder || ch == front_ || isRiderObj(ch)) continue;
+      ch->visible = true;
+    }
+    slider_->visible = true;
+  }
   // (the mirrors are drawn in the frame of the front before the scene updates its matrices)
   if (body_->parent) body_->updateMatrixWorld(true);
 }

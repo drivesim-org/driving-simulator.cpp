@@ -10,6 +10,7 @@
 #include "core/js.h"
 #include "engine/geometries.h"
 #include "platform/canvas.h"
+#include "render/expvehicle.h"
 
 namespace fs {
 
@@ -543,6 +544,27 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
       if (p.arm && p.arm->scale.y != up) {
         p.arm->scale.y = up;
         p.head->position.y = v.consist->height + PANTO_FOOT + up;
+      }
+      // 2.7.0: experimental 3D tram model (DUEWAG NGT6C / N8C) with animated doors & pantograph
+      if (expvehicle::enabled() && v.kind != RAIL_TRAIN) {
+        if (!p.expRig) {
+          p.expRig = std::make_shared<ExpVehicleRig>();
+          p.mesh->add(p.expRig->holder);
+        }
+        const std::string assetId = (v.id % 2 == 0) ? "tram_ngt6c" : "tram_n8c";
+        const double dist = view ? std::hypot(car.x - view->position.x, car.z - view->position.z) : 30.0;
+        const bool ok = p.expRig->sync(assetId, VehicleStream::pickLod(dist, false), -1);
+        if (ok) {
+          p.expRig->setTramState(std::clamp(v.doors, 0.0, 1.0), std::clamp(v.panto, 0.0, 1.0));
+          if (p.arm) p.arm->visible = false;
+          if (p.head) p.head->visible = false;
+        }
+        p.expHidden = ok;
+      } else if (p.expHidden) {
+        if (p.expRig) p.expRig->clear();
+        if (p.arm) p.arm->visible = true;
+        if (p.head) p.head->visible = true;
+        p.expHidden = false;
       }
     }
     // --- 2.6 lane perf (part B, issue #8 item 12): far off (beyond `farFrom` of the camera) the doors are drawn shut, without

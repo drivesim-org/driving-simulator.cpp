@@ -11,6 +11,7 @@
 #include "engine/geometries.h"
 #include "game/clock.h"
 #include "platform/canvas.h"
+#include "render/expvehicle.h"
 #include "render/signs.h"
 #include "sim/signals.h"
 
@@ -231,9 +232,25 @@ void RoadworksRenderer::update(RoadEvents* ev, SignRenderer* signs, double camX,
   lampMat->emissive.setRGB(1, 0.72, 0.15).multiplyScalar(0.95 * night);
   const double flash = std::fmod(time, 1) < 0.45 ? 1 : 0;
   blinkMat->emissive.setRGB(1, 0.72, 0.15).multiplyScalar(1.1 * night * flash);
-  // --- the temporary lights, the blue lights of the patrol cars
+  // --- the temporary lights, the blue lights of the patrol cars, and 2.7.0 experimental 3D machinery
   for (auto& [key, site] : sites) {
     for (size_t i = 0; i < site.police.size(); i++) site.police[i]->setLights(true, time + i * 0.17);
+    const double siteDist = std::hypot(site.x - camX, site.z - camZ);
+    for (Site::MachineSlot& ms : site.machines) {
+      if (expvehicle::enabled()) {
+        if (!ms.expRig) {
+          ms.expRig = std::make_shared<ExpVehicleRig>();
+          ms.expRig->holder->position.set(ms.x, ms.y, ms.z);
+          ms.expRig->holder->rotation.y = ms.yaw;
+          site.local->add(ms.expRig->holder);
+        }
+        const bool ready = ms.expRig->sync(ms.assetId, VehicleStream::pickLod(siteDist, false));
+        if (ms.procGroup) ms.procGroup->visible = !ready;
+      } else if (ms.expRig && ms.expRig->active()) {
+        ms.expRig->clear();
+        if (ms.procGroup) ms.procGroup->visible = true;
+      }
+    }
     for (SiteLight& l : site.lights) {
       const int st = lightAt(*l.zone, l.group, ev->signals.time).state;
       l.red->material = st == SIG_RED || st == SIG_RED_AMBER ? onRed : offRed;
@@ -634,20 +651,41 @@ RoadworksRenderer::Site RoadworksRenderer::buildWorks(const WorkZone& z, const W
       }
     }
   }
-  // the machines
+  // the machines (each non-heap machine gets its own procedural subgroup so 2.7.0 experimental 3D machinery can swap cleanly)
+  int machIdx = 0;
   for (const WorksLayout::Machine& m : L.machines) {
     const double x = m.x - ox;
     const double y = m.y - oy;
     const double zz = m.z - oz;
-    if (m.kind == "excavator") excavator(parts, x, y, zz, m.yaw);
-    else if (m.kind == "heap") {
+    if (m.kind == "heap") {
       GeometryPtr h1 = sphereGeometry(1, 12, 6, 0, PI * 2, 0, PI / 2);
       h1->scale(1.25, 0.7, 1.05);
       parts.add(h1, 0x8a8172, x, y, zz, m.yaw);
       GeometryPtr h2 = sphereGeometry(1, 8, 4, 0, PI * 2, 0, PI / 2);
       h2->scale(0.6, 0.35, 0.5);
       parts.add(h2, 0x9b917f, x + 0.6 * std::cos(m.yaw), y + 0.35, zz - 0.6 * std::sin(m.yaw), m.yaw);
-    } else trailer(parts, x, y, zz, m.yaw);
+    } else {
+      Parts mp;
+      std::string assetId = "bauwagen";
+      if (m.kind == "excavator") {
+        excavator(mp, x, y, zz, m.yaw);
+        assetId = ((z.seed + machIdx) % 3 == 0) ? "road_roller" : "mini_excavator";
+      } else {
+        trailer(mp, x, y, zz, m.yaw);
+      }
+      auto pg = make<Group>();
+      for (const auto& mesh : mp.build(plainMat, stripeMat, lampMat, blinkMat)) pg->add(mesh);
+      site.local->add(pg);
+      Site::MachineSlot slot;
+      slot.assetId = assetId;
+      slot.x = x;
+      slot.y = y;
+      slot.z = zz;
+      slot.yaw = m.yaw;
+      slot.procGroup = pg;
+      site.machines.push_back(std::move(slot));
+      machIdx++;
+    }
   }
   // the temporary lights
   for (const WorksLayout::Light& l : L.lights) {
