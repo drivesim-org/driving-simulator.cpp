@@ -85,6 +85,8 @@ class TreeModelRenderer {
     double triangles = 0;
   };
   Stats stats() const;
+  /** the far level's picture of a model (null: none yet) – tests */
+  RenderTargetPtr pictureOf(const std::string& asset) const;
 
  private:
   struct Tree {

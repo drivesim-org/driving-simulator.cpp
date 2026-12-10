@@ -323,6 +323,47 @@ int main() {
       for (int i = 0; i < 120; i++) picture();
       CHECK(game.state == "drive", "driving again");
       const double modelMs = bench("models");
+      // --- what the eye sees of them: the replaced tree from near and from afar, the trees' renderer shown and hidden ---
+      {
+        const auto look = [&](double dist, const char* name) {
+          // (south of the tree, looking north at it, a little above its foot)
+          game.devView(tx, 3, tz + dist, 0, dist > 100 ? -1 : 8);
+          for (int i = 0; i < 8; i++) picture();
+          std::vector<uint8_t> with(static_cast<size_t>(W) * H * 4), without(with.size());
+          game.app.renderer.readPixels(0, 0, W, H, with.data());
+          if (std::filesystem::is_directory("out")) plat::gl::savePng(std::string("out/game_trees_realmap_test-") + name + ".png", W, H);
+          game.props->treeModels.group->visible = false;
+          picture();
+          game.app.renderer.readPixels(0, 0, W, H, without.data());
+          if (std::filesystem::is_directory("out")) plat::gl::savePng(std::string("out/game_trees_realmap_test-") + name + "-hidden.png", W, H);
+          game.props->treeModels.group->visible = true;
+          long differ = 0;
+          for (size_t i = 0; i + 3 < with.size(); i += 4)
+            if (std::abs(with[i] - without[i]) + std::abs(with[i + 1] - without[i + 1]) + std::abs(with[i + 2] - without[i + 2]) > 24) differ++;
+          const TreeModelRenderer::Stats st = game.props->treeModels.stats();
+          std::printf("%s (%.0f m): %ld pixels of the trees drawn with the model (%zu full, %zu lighter, %zu pictures)\n", name, dist, differ, st.full, st.mid, st.far);
+          return differ;
+        };
+        CHECK(look(18, "near") > 500, "near, the model is seen");
+        CHECK(look(260, "far") > 50, "far off, its picture is seen");
+        if (const RenderTargetPtr rt = game.props->treeModels.pictureOf(shrub)) {
+          std::vector<uint8_t> px(static_cast<size_t>(rt->width) * rt->height * 4);
+          game.app.renderer.setRenderTarget(rt);
+          game.app.renderer.readPixels(0, 0, rt->width, rt->height, px.data());
+          game.app.renderer.setRenderTarget(nullptr);
+          size_t solid = 0;
+          double r = 0, gr = 0, b = 0;
+          for (size_t i = 0; i + 3 < px.size(); i += 4)
+            if (px[i + 3] > 127) solid++, r += px[i], gr += px[i + 1], b += px[i + 2];
+          std::printf("the picture of the far level: %dx%d, %zu of its pixels solid, their mean colour %.0f %.0f %.0f\n", rt->width, rt->height, solid, solid ? r / static_cast<double>(solid) : 0.0,
+                      solid ? gr / static_cast<double>(solid) : 0.0, solid ? b / static_cast<double>(solid) : 0.0);
+          CHECK(solid > px.size() / 4 / 50, "the model is in its picture (%zu pixels)", solid);
+        } else {
+          CHECK(false, "the model has a picture for afar");
+        }
+        game.cameraMode = "chase";
+        for (int i = 0; i < 10; i++) picture();
+      }
       const TreeModelRenderer::Stats s = game.props->treeModels.stats();
       CHECK(s.pictures >= 1 && s.far >= 1 && s.full + s.mid >= 1 && s.full <= 48 && s.full + s.mid + s.far < s.trees, "near ones drawn with the model, pictures far off, the farthest thinned as the stock trees are (%zu full, %zu lighter, %zu pictures of %zu)", s.full, s.mid, s.far, s.trees);
       std::printf("frame time: %.1f ms with the stock trees, %.1f ms with %zu trees drawn with the model (%+.0f %%)\n", stockMs, modelMs, s.trees, stockMs > 0 ? 100 * (modelMs - stockMs) / stockMs : 0.0);

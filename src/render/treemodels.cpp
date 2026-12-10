@@ -187,15 +187,20 @@ bool TreeModelRenderer::build(Model& m) {
     (t < 0.12 * m.triangles && !seeThrough(*mesh->material) ? small : large) += t;
   }
   const double keep = m.triangles <= target ? 1.0 : std::clamp((target - std::min(small, target * 0.5)) / std::max(1.0, large), 0.01, 1.0);
+  // (a model so heavy that its copy would keep less than a fifth of its leaves – a sapling of 400 000 triangles kept 3 %,
+  //  a few twigs in the air – has no lighter copy: the picture is drawn from the full ones' reach on)
+  const bool lighter = keep >= 0.2;
   m.midTriangles = 0;
   for (const auto& mesh : meshes) {
     const double t = static_cast<double>(trianglesOf(*mesh->geometry));
+    m.full.push_back({instanced(mesh->geometry, mesh->material, 4, "trees:model:full", true), mesh->matrixWorld});
+    group->add(m.full.back().mesh);
+    if (!lighter) continue;
     const bool whole = keep >= 1 || (t < 0.12 * m.triangles && !seeThrough(*mesh->material));
     const GeometryPtr light = whole ? mesh->geometry : thinned(*mesh->geometry, keep, seeThrough(*mesh->material));
     m.midTriangles += static_cast<double>(trianglesOf(*light));
-    m.full.push_back({instanced(mesh->geometry, mesh->material, 4, "trees:model:full", true), mesh->matrixWorld});
     m.mid.push_back({instanced(light, mesh->material, 8, "trees:model:mid", true), mesh->matrixWorld});
-    group->add(m.full.back().mesh, m.mid.back().mesh);
+    group->add(m.mid.back().mesh);
   }
   m.made = true;
   return true;
@@ -315,7 +320,7 @@ void TreeModelRenderer::update(double x, double z) {
     std::vector<const Tree*> full, mid, far;
     for (const Near& n : list) {
       if (n.d < nearReach && full.size() < fullCap) full.push_back(n.t);
-      else if (n.d < midFar && mid.size() < midCap) mid.push_back(n.t);
+      else if (!m.mid.empty() && n.d < midFar && mid.size() < midCap) mid.push_back(n.t);
       else if (pictures) {
         // (far off, a share of them – as the stock trees: render/props.cpp PropRenderer::update – the same ones each time)
         const double share = (n.d < 420 ? 1 : n.d < 800 ? 0.55 : n.d < 1200 ? 0.3 : 0.16) * density;
@@ -382,6 +387,11 @@ void TreeModelRenderer::update(double x, double z) {
       stockShown_ += trees.size();
     }
   }
+}
+
+RenderTargetPtr TreeModelRenderer::pictureOf(const std::string& asset) const {
+  const auto it = models_.find(asset);
+  return it == models_.end() ? nullptr : it->second.picture;
 }
 
 TreeModelRenderer::Stats TreeModelRenderer::stats() const {
