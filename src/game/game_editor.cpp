@@ -85,6 +85,8 @@
 #include "ui/editor/assets.h"  // (lane G, B4)
 #include "ui/editor/surface.h"  // (2.6, lane t)
 #include "ui/editor/trees.h"  // (2.6.13 lane trees)
+#include "editor/tools/treemodel.h"
+#include "render/props.h"
 #include "core/js.h"  // (2.6, lane t)
 #include "editor/tools/look.h"  // (2.6, lane t)
 #include "render/assetmodels.h"  // (2.6, lane t)
@@ -2117,6 +2119,77 @@ void Game::editorVehicle(const VehicleDef& d) {
   else if (d.kind != "pedestrian") no |= NO_NOT_BUS;
   lanes->noUse = routeFor.noUse = rules->noUse = no;
 }
+
+// --- 2.6.13 lane trees: the pictures (window._fsx_trees – app/main_web.cpp) ---
+namespace {
+Task<void> treesShotRun(Game* g, std::string slug) {
+  const auto fail = [g](const std::string& why) {
+    plat::warn("[trees] " + why);
+    g->treesShotState = -1;
+  };
+  // the view of the drive: its ground, and the commonest kind of tree of the map in it
+  g->app.camera->updateMatrixWorld(true);
+  const double cx = g->app.camera->position.x, cz = g->app.camera->position.z;
+  const double gy = g->app.tiles->heightAt(cx, cz);
+  const std::vector<double> view = ed::viewOutline(*g->app.camera, gy == gy ? gy : 0, 300);
+  // the model: the limits "large" for it (Poly Haven's trees are over a computer's preset), fetched at 1k, kept
+  patch::setImportLimits(patch::limitsPreset("large"));
+  std::string asset;
+  for (const patch::AssetMeta& m : patch::Assets::get().mine())
+    if (m.from == "polyhaven:" + slug && patch::Assets::get().bytes(m.id)) asset = m.id;
+  if (asset.empty()) {
+    ed::PolyOptions how;
+    how.res = "1k";
+    how.maps = false;
+    plat::log("[trees] fetching " + slug);
+    ed::PolySet set = co_await ed::polyImportSet(slug, "models", how);
+    if (!set.main.ok() || set.main.bytes.empty()) co_return fail("not fetched: " + set.main.why);
+    std::string why;
+    const std::optional<patch::AssetMeta> kept = patch::Assets::get().keep(set.main.meta, set.main.bytes, false, &why);
+    if (!kept) co_return fail("not kept: " + why);
+    asset = kept->id;
+    plat::log("[trees] kept " + kept->name + ": " + std::to_string(kept->triangles) + " triangles, " + std::to_string(kept->bytes) + " bytes");
+  }
+  double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18;
+  for (size_t i = 0; i + 1 < view.size(); i += 2) x0 = std::min(x0, view[i]), x1 = std::max(x1, view[i]), z0 = std::min(z0, view[i + 1]), z1 = std::max(z1, view[i + 1]);
+  size_t count[4] = {0, 0, 0, 0};
+  for (const auto& [key, tile] : g->app.tiles->tiles)
+    if (const SectionArray* t = tile->data.get("trees"))
+      for (size_t i = 0; i * 5 + 4 < t->f32.size(); i++) {
+        const float* v = &t->f32[i * 5];
+        const int k = static_cast<int>(v[4]);
+        if (k >= 0 && k < 4 && v[0] >= x0 && v[0] <= x1 && v[2] >= z0 && v[2] <= z1 && pointInRing(v[0], v[2], view)) count[k]++;
+      }
+  int kind = 0;
+  for (int k = 1; k < 4; k++)
+    if (count[k] > count[kind]) kind = k;
+  plat::log("[trees] in the view: " + std::to_string(count[0]) + " broadleaf, " + std::to_string(count[1]) + " conifers, " + std::to_string(count[2]) + " shrubs, " + std::to_string(count[3]) + " fruit trees");
+  g->game_treesEdit(view, kind, asset);
+  g->treesShotState = 2;
+}
+}  // namespace
+
+bool Game::treesShot(int what) {
+  static const char* const SLUGS[] = {"pine_sapling_small", "fir_sapling", "quiver_tree_02", "jacaranda_tree"};
+  if (what < 0 || what > 3 || state != "drive" || treesShotState == 1) return false;
+  treesShotState = 1;
+  treesShotRun(this, SLUGS[what]).detach();
+  return true;
+}
+
+void Game::game_treesEdit(const std::vector<double>& view, int kind, const std::string& asset) {
+  // as the editor's "All trees like this" in the view does: one area with the rule, kept as a patch; back in the drive
+  const std::string camMode = cameraMode;
+  enterEditor(mpos[0], mpos[1], mpos[2]);
+  if (!editor) return;
+  const patch::TreeModelRule rule = ed::treeRule(kind, {asset}, false, 0.15, true, 26);
+  const bool ok = ed::replaceAllLike(*editor, view, rule);
+  editor->finish("trees for the pictures", false);
+  leaveEditor("");
+  cameraMode = camMode;
+  plat::log(std::string("[trees] ") + (ok ? "replaced" : "not replaced") + ": " + std::to_string(props->treeModels.stats().trees) + " trees drawn with the model");
+}
+// --- lane trees: end ---
 
 std::array<double, 2> Game::editorFocus() { return editorShell->focus(); }
 

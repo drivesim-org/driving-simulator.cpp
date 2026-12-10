@@ -1220,6 +1220,18 @@ class Game {
    */
   bool carLook(int i, int view);
   // --- lane cars: end ---
+  // --- 2.6.13 lane trees ---
+  /**
+   * Developer (the pictures of the lane's notes, tools/dev/shot.mjs through window._fsx_trees): the trees of the
+   * commonest kind in the view of the drive replaced with a Poly Haven model (`what`: 0 pine_sapling_small,
+   * 1 fir_sapling, 2 quiver_tree_02, 3 jacaranda_tree) as the editor's "All trees like this" does – the limits of
+   * imports set to "large" (that model needs them), fetched, the area made and kept as a patch; back in the drive.
+   * `treesShotState`: 0 not asked, 1 busy, 2 done, -1 failed (said in the console).
+   */
+  bool treesShot(int what);
+  int treesShotState = 0;
+  void game_treesEdit(const std::vector<double>& view, int kind, const std::string& asset);
+  // --- lane trees: end ---
   std::vector<std::shared_ptr<TowedModel>> showTowed;
   std::unique_ptr<CyclistModel> showCyclist;
   std::unique_ptr<PlaneModel> showPlane;

@@ -331,6 +331,10 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char* fs_info() {
 /** (2.6 lane cars) the camera at a real car on the test place, for the pictures of docs/CARS.md: window._fsx_car_look(i, view) */
 extern "C" EMSCRIPTEN_KEEPALIVE int fsx_car_look(int i, int view) { return game && game->carLook(i, view) ? 1 : 0; }
 
+/** (2.6.13 lane trees) the trees in the view replaced with a Poly Haven model, for the lane's pictures: window._fsx_trees(n), window._fsx_trees_state() */
+extern "C" EMSCRIPTEN_KEEPALIVE int fsx_trees(int what) { return game && game->treesShot(what) ? 1 : 0; }
+extern "C" EMSCRIPTEN_KEEPALIVE int fsx_trees_state() { return game ? game->treesShotState : 0; }
+
 /** window.__fs.ready: the first pictures are drawn (the game's own flag – game.ts sets window.__fs.ready there) */
 extern "C" EMSCRIPTEN_KEEPALIVE int fs_ready() { return viewerReady || (game && game->ready) ? 1 : 0; }
 
