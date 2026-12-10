@@ -326,8 +326,9 @@ int main() {
       // --- what the eye sees of them: the replaced tree from near and from afar, the trees' renderer shown and hidden ---
       {
         const auto look = [&](double dist, const char* name) {
-          // (south of the tree, looking north at it, a little above its foot)
-          game.devView(tx, 3, tz + dist, 0, dist > 100 ? -1 : 8);
+          // (south of the tree, looking north at it: near a little above its foot, far from 80 m up over the roofs)
+          if (dist > 100) game.devView(tx, 80, tz + dist, 0, -18);
+          else game.devView(tx, 3, tz + dist, 0, 8);
           for (int i = 0; i < 8; i++) picture();
           std::vector<uint8_t> with(static_cast<size_t>(W) * H * 4), without(with.size());
           game.app.renderer.readPixels(0, 0, W, H, with.data());
@@ -345,7 +346,13 @@ int main() {
           return differ;
         };
         CHECK(look(18, "near") > 500, "near, the model is seen");
-        CHECK(look(260, "far") > 50, "far off, its picture is seen");
+        CHECK(look(220, "far") > 50, "far off, the pictures are seen");
+        // (every one as its picture – the far level up close: it is drawn where the model stands)
+        game.props->treeModels.nearReach = 0;
+        game.props->treeModels.midReach = 0;
+        CHECK(look(19, "near-pictures") > 500, "the pictures, seen near");
+        game.props->treeModels.nearReach = 35;
+        game.props->treeModels.midReach = 90;
         if (const RenderTargetPtr rt = game.props->treeModels.pictureOf(shrub)) {
           std::vector<uint8_t> px(static_cast<size_t>(rt->width) * rt->height * 4);
           game.app.renderer.setRenderTarget(rt);
