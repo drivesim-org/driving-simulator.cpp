@@ -383,6 +383,6 @@
   "news.2_6_3.rules": "Nuevas faltas: aparcar en una plaza para discapacitados y seguir por el carril de adelantamiento de una carretera 2+1 sin nadie a quien adelantar. Los conos de la pista de prácticas y de los lugares de prueba se pueden derribar.",
   "news.2_6_3.garages": "Un garaje que el mapa solo pinta se vuelve real con un toque; quien se une más tarde a una sesión ve las puertas como las dejaron los demás; una categoría de Poly Haven llena un garaje o una zona de una vez.",
   "news.2_6_3.houses": "El cartel de precios de una gasolinera se puede mover y girar; las ventanas y puertas que ya no caben en una casa redimensionada se colocan en sus paredes o se quitan con un toque.",
-  "news.next_fix10.intro": "Una corrección para los modelos de Poly Haven (incidencia #10). Corregido:",
-  "news.next_fix10.windows": "Los modelos metálicos de Poly Haven, como las persianas enrollables de ventanas y puertas, se dibujaban negros con los materiales detallados activados. Ahora el metal refleja la luz del cielo y se ven como en polyhaven.com."
+  "news.2_6_4.intro": "Una corrección para los modelos de Poly Haven (incidencia #10). Corregido:",
+  "news.2_6_4.windows": "Los modelos metálicos de Poly Haven, como las persianas enrollables de ventanas y puertas, se dibujaban negros con los materiales detallados activados. Ahora el metal refleja la luz del cielo y se ven como en polyhaven.com."
 }

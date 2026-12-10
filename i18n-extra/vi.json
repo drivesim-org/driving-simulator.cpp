@@ -383,6 +383,6 @@
   "news.2_6_3.rules": "Lỗi mới: đỗ xe vào chỗ dành cho người khuyết tật, và cứ đi ở làn vượt của đường 2+1 khi không có ai để vượt. Cọc nón ở bãi tập và nơi sát hạch có thể bị làm đổ.",
   "news.2_6_3.garages": "Nhà xe mà bản đồ chỉ vẽ sẽ thành nhà xe thật chỉ với một chạm; ai vào phiên chơi sau sẽ thấy cửa đúng như người khác để lại; một danh mục Poly Haven lấp đầy nhà xe hay một khu vực ngay lập tức.",
   "news.2_6_3.houses": "Bảng giá của trạm xăng có thể dời và xoay; cửa sổ và cửa ra vào không còn vừa với ngôi nhà đã đổi kích thước được dời vào tường hoặc bỏ đi chỉ với một chạm.",
-  "news.next_fix10.intro": "Bản sửa lỗi cho các mô hình từ Poly Haven (vấn đề #10). Đã sửa:",
-  "news.next_fix10.windows": "Các mô hình kim loại từ Poly Haven, như cửa cuốn ở cửa sổ và cửa ra vào, bị vẽ màu đen khi bật vật liệu chi tiết. Giờ kim loại phản chiếu ánh sáng bầu trời, và chúng trông giống như trên polyhaven.com."
+  "news.2_6_4.intro": "Bản sửa lỗi cho các mô hình từ Poly Haven (vấn đề #10). Đã sửa:",
+  "news.2_6_4.windows": "Các mô hình kim loại từ Poly Haven, như cửa cuốn ở cửa sổ và cửa ra vào, bị vẽ màu đen khi bật vật liệu chi tiết. Giờ kim loại phản chiếu ánh sáng bầu trời, và chúng trông giống như trên polyhaven.com."
 }

@@ -383,6 +383,6 @@
   "news.2_6_3.rules": "New faults: parking in a disabled bay, and driving on in the passing lane of a 2+1 road with nobody to pass. Cones on the practice yard and on test places can be knocked over.",
   "news.2_6_3.garages": "A garage the map only paints becomes a real one with a tap; whoever joins a session later sees the doors as the others left them; a Poly Haven category fills a garage or an area at once.",
   "news.2_6_3.houses": "A station’s price sign can be moved and turned; windows and doors that no longer fit a resized house are moved onto its walls or taken away with one tap.",
-  "news.next_fix10.intro": "A fix for models from Poly Haven (issue #10). Fixed:",
-  "news.next_fix10.windows": "Metal models from Poly Haven, such as roller shutters on windows and doors, were drawn black when detailed materials were on. A metal now reflects the light of the sky, and they look as they do on polyhaven.com."
+  "news.2_6_4.intro": "A fix for models from Poly Haven (issue #10). Fixed:",
+  "news.2_6_4.windows": "Metal models from Poly Haven, such as roller shutters on windows and doors, were drawn black when detailed materials were on. A metal now reflects the light of the sky, and they look as they do on polyhaven.com."
 }

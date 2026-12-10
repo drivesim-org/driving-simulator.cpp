@@ -2830,6 +2830,6 @@
 "news.2_6_3.rules":"Nove pogreške: parkiranje na mjestu za invalide i vožnja trakom za pretjecanje ceste 2+1 kad nema koga pretjecati. Čunjevi na vježbalištu i ispitnim mjestima mogu se srušiti.",
 "news.2_6_3.garages":"Garaža koju karta samo slika jednim dodirom postaje prava; tko se kasnije pridruži sesiji vidi vrata kako su ih drugi ostavili; kategorija Poly Havena odjednom puni garažu ili površinu.",
 "news.2_6_3.houses":"Ploča s cijenama postaje može se premjestiti i okrenuti; prozori i vrata koji više ne stanu na smanjenu kuću jednim se dodirom pomiču na zidove ili uklanjaju.",
-"news.next_fix10.intro":"Ispravak za modele s Poly Havena (problem #10). Ispravljeno:",
-"news.next_fix10.windows":"Metalni modeli s Poly Havena, poput roleta na prozorima i vratima, crtali su se crno kad su detaljni materijali bili uključeni. Metal sada odražava svjetlo neba i izgledaju kao na polyhaven.com."
+"news.2_6_4.intro":"Ispravak za modele s Poly Havena (problem #10). Ispravljeno:",
+"news.2_6_4.windows":"Metalni modeli s Poly Havena, poput roleta na prozorima i vratima, crtali su se crno kad su detaljni materijali bili uključeni. Metal sada odražava svjetlo neba i izgledaju kao na polyhaven.com."
 }
