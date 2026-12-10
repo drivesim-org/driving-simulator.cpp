@@ -411,13 +411,18 @@ static void testPlayerLights() {
   assert(near(dipped.target->matrixWorld.elements[12], 80.372301, 2e-6) && near(main.target->matrixWorld.elements[14], -140.773479, 2e-6));
   state(0.8, true, true, false);
   assert(near(dipped.intensity, 256) && near(main.intensity, 1360) && scene->children.size() == 2);
-  // switched off, or nobody at the wheel: dark, and they stay in the scene
+  // switched off, or nobody at the wheel: dark – and (2.6 lane perf, issue #8 item 7) out of the scene, so that the lit
+  // materials go back to their program without the two spot lights; back in when they are on again
   state(0.8, false, false, false);
-  assert(dipped.intensity == 0 && main.intensity == 0 && inScene());
+  assert(dipped.intensity == 0 && main.intensity == 0 && !inScene());
   state(0.8, true, true, false);
-  assert(near(dipped.intensity, 256));
+  assert(near(dipped.intensity, 256) && inScene());
   state(0.8, true, true, false, false);
-  assert(dipped.intensity == 0 && main.intensity == 0 && inScene() && scene->children.size() == 2);
+  assert(dipped.intensity == 0 && main.intensity == 0 && !inScene() && scene->children.size() == 1);
+  // by day again: out
+  state(0.8, true, true, false);
+  state(0, true, false, false);
+  assert(!inScene() && scene->children.size() == 1);
 }
 
 static void testTrafficGlow() {

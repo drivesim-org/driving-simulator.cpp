@@ -76,6 +76,16 @@ class Renderer {
     bool enabled = false;
     /** false: the shadow map is not drawn anew (the one of the last picture is used) */
     bool autoUpdate = true;
+    // --- 2.6 lane perf (part C, docs/PERF-RESEARCH.md §B.2) ---
+    /**
+     * the screen's picture draws the map anew only every `every`th time while the sun's shadow camera stands where it
+     * stood (the car still, the sun as it was): what moves in it – the traffic – casts its shadow a picture late then.
+     * As soon as the camera moves the map is drawn each picture again.  1: every picture (as up to 2.6.0).
+     */
+    int every = 1;
+    /** a picture into a target (a mirror) uses the screen's map instead of drawing its own (the sun's map is the same for every view) */
+    bool targetsReuse = true;
+    // --- lane perf: end ---
   } shadowMap;
   /** `renderer.toneMapping = THREE.ACESFilmicToneMapping` (false: none) and its exposure */
   bool toneMapping = false;
@@ -113,6 +123,10 @@ class Renderer {
      * `main`, `shadow` or `offscreen`, the name the object's or its nearest named ancestor's
      */
     std::map<std::string, std::pair<int, int>>* byName = nullptr;
+    /** (2.6 lane perf) the shadow map of the screen's picture was drawn anew (false: the last one was used) */
+    bool shadowDrawn = false;
+    /** (2.6 lane perf) milliseconds of the screen's picture spent on the scene's matrices and on finding what to draw */
+    double matricesMs = 0, projectMs = 0;
     /** the whole frame: the screen's picture, its shadow map and what was drawn into targets for it */
     int frameCalls() const { return calls + offscreen.calls; }
     int frameTriangles() const { return triangles + offscreen.triangles; }
@@ -120,6 +134,7 @@ class Renderer {
     void reset() {
       calls = triangles = points = lines = culled = 0;
       main = shadow = offscreen = Pass{};
+      shadowDrawn = false;
     }
   } info;
   // --- 2.6 lane perf ---
@@ -129,6 +144,12 @@ class Renderer {
    * picture is the same either way (tests/perf_bench_realmap_test.cpp compares them).
    */
   bool opaqueFrontToBack = true;
+  /**
+   * (2.6 lane perf, part C) a mesh whose bounding sphere's radius is less than this share of its distance is left out
+   * (too small to be seen: 0.004 – a sphere a quarter of a degree across); 0: none (the screen's picture).  The game
+   * sets it for the mirrors.  Instanced meshes (a tile's trees, grass) are not left out by it.
+   */
+  double smallCull = 0;
   // --- lane perf: end ---
 
   /** `renderer.capabilities.getMaxAnisotropy()` */

@@ -135,6 +135,8 @@ App::App(const dom::El& canvasElement) : canvas(canvasElement) {
   renderer.toneMapping = true;   // THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 0.85;
   renderer.shadowMap.enabled = true;
+  // (2.6 lane perf, part C: while the sun's shadow camera stands still, its map is drawn every second picture – render/renderer.h)
+  renderer.shadowMap.every = 2;
   scene->fog = sky.fog;
   scene->add(sky.dome, sky.sun, sky.sun->target, sky.hemi);
   resize();
