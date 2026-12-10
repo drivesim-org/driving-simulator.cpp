@@ -148,6 +148,16 @@ class RuleMonitor {
   /** Does the zigzag line of `e` (all along: Edge::zigzag; over stretches: zigzagRuns) lie at station `s`, on the side `side` (+1 left of a→b, −1 right)? */
   static bool zigzagAt(const Edge& e, double s, int side);
   // --- lane n: end ---
+  // --- 2.6.x lane editor: a disabled bay (parked in one); keep right on a 2+1 road (on in the passing lane with nobody to pass) ---
+  /** Does a bay for the disabled lie under (x, z)?  (the parking areas of the patches in use – game/game_editor.cpp; null: none) */
+  std::function<bool(double x, double z)> disabledBayAt = nullptr;
+  /** how long the vehicle has stood in such a bay (s); how long it may (to let someone out – then it is parked) */
+  double inDisabledBay = 0;
+  static constexpr double DISABLED_STAND = 20;
+  /** how long it has driven on in a 2+1 road's passing lane with nobody on the lane beside to pass (s); how long that may be */
+  double onPassingLane = 0;
+  static constexpr double PASSING_FREE = 8;
+  // --- 2.6.x lane editor: end ---
   /** On the practice yard there are no roads and no traffic: nothing here is judged. */
   bool yard = false;
   /**

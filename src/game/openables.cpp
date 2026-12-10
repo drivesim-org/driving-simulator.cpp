@@ -161,6 +161,18 @@ bool Openables::told(const std::string& id, bool open, double time) {
   return set(i, open, time);
 }
 
+// --- 2.6.x lane editor: a player who joins later is told the doors' state ---
+std::vector<std::pair<std::string, bool>> Openables::chosen() const {
+  std::vector<std::pair<std::string, bool>> out;
+  for (const auto& [id, k] : kept_)
+    if (k.open != k.usual && !told_.count(id)) out.emplace_back(id, k.open);
+  // (told of, its tile not here: what the other player said – its usual state is not known here, so it is passed on as it is)
+  for (const auto& [id, open] : told_) out.emplace_back(id, open);
+  std::sort(out.begin(), out.end());
+  return out;
+}
+// --- 2.6.x lane editor: end ---
+
 bool Openables::toggle(int i, double time) {
   if (i < 0 || i >= static_cast<int>(list.size())) return false;
   return set(i, !list[static_cast<size_t>(i)].open, time);

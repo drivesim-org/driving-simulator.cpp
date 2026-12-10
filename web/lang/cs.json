@@ -2818,5 +2818,16 @@
 "news.2_6_2.roundabout":"Kruhové objezdy se dvěma pruhy a s dělicími ostrůvky: každá silnice se před okruhem rozdělí na vjezd a výjezd, mezi nimi travnatý ostrůvek se značkou 222. Provoz jezdí v obou pruzích a „Odstranit kruhový objezd“ odstraní i ostrůvky.",
 "news.2_6_2.buses":"Autobusové linky, které nakreslíte, se zapékají do dílů mapy: linka, její trasa po silnicích i autobusy jejího taktu jsou v dílu i bez záplaty.",
 "news.2_6_2.rules":"Dvě nová pravidla světa: poloměr obrubníku na křižovatkách (rohy oblejší nebo ostřejší, konce silnic se přizpůsobí) a stromy na okraji lesa (prořídit nebo zahustit mladými stromy). V oblasti se obě zapékají.",
-"news.2_6_2.interchange":"Vedle diamantu teď editor staví mimoúrovňové křižovatky jako poloviční čtyřlístek a čtyřlístek, se smyčkami na dálnici a z ní."
+"news.2_6_2.interchange":"Vedle diamantu teď editor staví mimoúrovňové křižovatky jako poloviční čtyřlístek a čtyřlístek, se smyčkami na dálnici a z ní.",
+"v.disabledBay.title":"Parkování na místě pro postižené",
+"v.disabledBay.why":"Místo se znakem vozíku (Zeichen 314 s 1044-10) je vyhrazeno držitelům průkazu pro postižené. Vysadit někoho lze – parkuj jinde.",
+"v.drillCone.title":"Shozený kužel",
+"v.drillCone.why":"Kužely ukazují, kam až auto smí. Hlídej rohy auta a jeď pomalu – shozený kužel je chyba.",
+"drill.r.cone":"Spadl kužel – dávej pozor na rohy auta.",
+"news.next_editor.intro":"Editor světa doplňuje, co 2.6.0 nechala otevřené:",
+"news.next_editor.aerial":"Letecký snímek může ležet přímo na terénu („Na zemi“): přes kopce a vidět z jakéhokoli úhlu, ne jen shora.",
+"news.next_editor.routes":"Pevné trasy se kreslí jedním prstem po silnicích; lekce může mít vlastní trasu.",
+"news.next_editor.rules":"Nové chyby: parkování na místě pro postižené a jízda v předjížděcím pruhu silnice 2+1, když není koho předjíždět. Kužely na cvičišti a zkušebních plochách lze shodit.",
+"news.next_editor.garages":"Garáž, kterou mapa jen maluje, se jedním klepnutím stane skutečnou; kdo se k sezení připojí později, vidí vrata tak, jak je ostatní nechali; kategorie Poly Haven naplní garáž nebo plochu najednou.",
+"news.next_editor.houses":"Cenovou tabuli čerpací stanice lze přesunout a otočit; okna a dveře, které se už nevejdou na zmenšený dům, se jedním klepnutím posunou na zdi nebo odeberou."
 }

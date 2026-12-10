@@ -73,6 +73,8 @@ const Record<std::string>& violationRefs() {
       // --- 2.6 lane n --- standing on a zigzag line – Grenzmarkierung für Halt- oder Parkverbote
       {"zigzag", "Anlage 2 StVO, Zeichen 299"},
       // --- lane n: end ---
+      // --- 2.6.x lane editor --- parked in a bay for the disabled – Parkplatz mit Zusatzzeichen Schwerbehinderte
+      {"disabledBay", "Anlage 3 StVO, Zeichen 314 mit Zusatzzeichen 1044-10"},
       {"wrongWay", "Anlage 2 StVO, Zeichen 220, 267"},
       {"keepRight", "§ 2 Abs. 2 StVO"},
       {"sidewalk", "§ 2 Abs. 1 StVO"},
@@ -105,6 +107,7 @@ const Record<std::string>& violationRefs() {
       {"drillKerbOver", "Anlage 7 FeV, Nr. 2.1.4.2"},
       {"drillKerbFar", "Anlage 7 FeV, Nr. 2.1.4.2"},
       {"drillTouch", "§ 1 Abs. 2 StVO"},
+      {"drillCone", "Anlage 7 FeV, Nr. 2.1.4.2"},  // (2.6.x lane editor: a cone knocked over)
       {"drillCorrections", "Anlage 7 FeV, Nr. 2.1.4.2"},
       {"drillLine", "Anlage 7 FeV, Nr. 2.1.4.2"},
       {"drillRollback", "§ 1 Abs. 2 StVO"},

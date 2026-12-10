@@ -371,5 +371,16 @@
   "news.2_6_2.roundabout": "Rotatorie a due corsie e con isole spartitraffico: ogni strada si divide in ingresso e uscita prima dell'anello, con un'isola d'erba e il segnale 222 in mezzo. Il traffico usa entrambe le corsie e «Elimina la rotatoria» toglie anche le isole.",
   "news.2_6_2.buses": "Le linee di autobus che disegni vengono integrate nelle parti della mappa: la linea, il suo percorso sulle strade e gli autobus del suo orario sono nella parte, anche senza la patch.",
   "news.2_6_2.rules": "Due nuove regole del mondo: il raggio del cordolo agli incroci (angoli più ampi o più stretti, le estremità delle strade si adeguano) e gli alberi al margine del bosco (diradati o infittiti con alberi giovani). Dentro un'area entrambe vengono integrate.",
-  "news.2_6_2.interchange": "Oltre al diamante, l'editor costruisce ora svincoli a mezzo quadrifoglio e a quadrifoglio, con anelli di entrata e uscita dall'autostrada."
+  "news.2_6_2.interchange": "Oltre al diamante, l'editor costruisce ora svincoli a mezzo quadrifoglio e a quadrifoglio, con anelli di entrata e uscita dall'autostrada.",
+  "v.disabledBay.title": "Parcheggiato su un posto per disabili",
+  "v.disabledBay.why": "Un posto con il simbolo della sedia a rotelle (Zeichen 314 con 1044-10) è riservato a chi ha il contrassegno disabili. Far scendere qualcuno va bene: parcheggia altrove.",
+  "v.drillCone.title": "Cono abbattuto",
+  "v.drillCone.why": "I coni segnano fin dove può andare l’auto. Guarda gli angoli dell’auto e vai piano: un cono abbattuto è un errore.",
+  "drill.r.cone": "È caduto un cono: attenzione agli angoli dell’auto.",
+  "news.next_editor.intro": "L’editor del mondo completa ciò che la 2.6.0 aveva lasciato aperto:",
+  "news.next_editor.aerial": "La foto aerea può stendersi sul terreno stesso («Sul terreno»): sulle colline e vista da ogni angolo, non solo dall’alto.",
+  "news.next_editor.routes": "I percorsi si disegnano con un dito lungo le strade; una lezione può avere un percorso suo.",
+  "news.next_editor.rules": "Nuovi errori: parcheggiare su un posto per disabili e restare sulla corsia di sorpasso di una strada 2+1 senza nessuno da sorpassare. I coni dell’area di esercitazione e dei campi prova si possono abbattere.",
+  "news.next_editor.garages": "Un garage solo dipinto dalla mappa diventa vero con un tocco; chi entra più tardi in una sessione vede le porte come le hanno lasciate gli altri; una categoria di Poly Haven riempie un garage o un’area in un colpo.",
+  "news.next_editor.houses": "L’insegna dei prezzi di un distributore si può spostare e ruotare; finestre e porte che non stanno più su una casa ridimensionata si riportano sulle pareti o si tolgono con un tocco."
 }

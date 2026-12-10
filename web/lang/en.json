@@ -2818,5 +2818,16 @@
 "news.2_6_2.roundabout":"Roundabouts of two lanes and with splitter islands: each road splits into a way in and a way out before the ring, an island of grass with sign 222 between them. The traffic drives on both lanes, and \"Take the roundabout away\" takes the islands too.",
 "news.2_6_2.buses":"Bus lines you draw are baked into map parts: the line, its way over the roads and the buses of its timetable are in the part, even without the patch.",
 "news.2_6_2.rules":"Two new world rules: the kerb radius at junctions (the corners rounder or tighter, the roads' ends follow) and the trees at wood edges (thinned, or made denser with young trees). Inside an area both are baked.",
-"news.2_6_2.interchange":"Besides the diamond, the editor now builds interchanges as a half cloverleaf and a cloverleaf, with loops onto and off the motorway."
+"news.2_6_2.interchange":"Besides the diamond, the editor now builds interchanges as a half cloverleaf and a cloverleaf, with loops onto and off the motorway.",
+"v.disabledBay.title":"Parked in a disabled bay",
+"v.disabledBay.why":"A bay with the wheelchair sign (Zeichen 314 with 1044-10) is kept for people with a disabled parking card. Letting someone out is fine – park elsewhere.",
+"v.drillCone.title":"Knocked over a cone",
+"v.drillCone.why":"The cones mark how far the car may go. Watch the corners of the car and go slowly – a cone knocked over is a fault of the task.",
+"drill.r.cone":"A cone went over – mind the corners of the car.",
+"news.next_editor.intro":"The world editor fills in what 2.6.0 left open:",
+"news.next_editor.aerial":"The aerial picture can lie on the ground itself (“On the ground”): over hills and seen from any angle, not only straight from above.",
+"news.next_editor.routes":"Set routes are drawn with one finger along the roads; a lesson can have a route of its own.",
+"news.next_editor.rules":"New faults: parking in a disabled bay, and driving on in the passing lane of a 2+1 road with nobody to pass. Cones on the practice yard and on test places can be knocked over.",
+"news.next_editor.garages":"A garage the map only paints becomes a real one with a tap; whoever joins a session later sees the doors as the others left them; a Poly Haven category fills a garage or an area at once.",
+"news.next_editor.houses":"A station’s price sign can be moved and turned; windows and doors that no longer fit a resized house are moved onto its walls or taken away with one tap."
 }

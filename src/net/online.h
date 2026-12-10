@@ -147,6 +147,10 @@ class Online {
   /** another player's world event (the player's id, its kind, its data) – the game's doors listen ("door") */
   std::function<void(const std::string& id, const std::string& kind, const Json& data)> onEvent;
   // --- 2.6 lane g: end ---
+  // --- 2.6.x lane editor ---
+  /** another player joined the session (their id) – the host tells them the doors' state */
+  std::function<void(const std::string& id)> onJoin;
+  // --- 2.6.x lane editor: end ---
   /** the guest name typed in the session panel (kept over redraws) */
   std::string guestName;
 

@@ -2818,5 +2818,16 @@
 "news.2_6_2.roundabout":"Rotundas de duas faixas e com ilhas separadoras: cada via divide-se em entrada e saída antes do anel, com uma ilha de relva e o sinal 222 entre elas. O trânsito circula nas duas faixas, e «Remover a rotunda» remove também as ilhas.",
 "news.2_6_2.buses":"As linhas de autocarro que desenha são integradas nas partes do mapa: a linha, o seu percurso pelas vias e os autocarros do seu horário estão na parte, mesmo sem o patch.",
 "news.2_6_2.rules":"Duas novas regras do mundo: o raio do lancil nos cruzamentos (esquinas mais abertas ou mais apertadas, as extremidades das vias acompanham) e as árvores na orla do bosque (rareadas ou adensadas com árvores jovens). Dentro de uma área, ambas são integradas.",
-"news.2_6_2.interchange":"Além do diamante, o editor constrói agora nós em meio trevo e em trevo, com laços de entrada e saída da autoestrada."
+"news.2_6_2.interchange":"Além do diamante, o editor constrói agora nós em meio trevo e em trevo, com laços de entrada e saída da autoestrada.",
+"v.disabledBay.title":"Estacionado num lugar para pessoas com deficiência",
+"v.disabledBay.why":"Um lugar com o símbolo da cadeira de rodas (Zeichen 314 com 1044-10) é reservado a quem tem cartão de estacionamento para deficientes. Deixar alguém sair pode – estacione noutro lado.",
+"v.drillCone.title":"Cone derrubado",
+"v.drillCone.why":"Os cones marcam até onde o carro pode ir. Atenção aos cantos do carro e devagar – um cone derrubado é uma falta.",
+"drill.r.cone":"Caiu um cone – atenção aos cantos do carro.",
+"news.next_editor.intro":"O editor do mundo completa o que a 2.6.0 deixou em aberto:",
+"news.next_editor.aerial":"A foto aérea pode ficar sobre o próprio chão («No chão»): por cima das colinas e vista de qualquer ângulo, não só de cima.",
+"news.next_editor.routes":"Os percursos desenham-se com um dedo pelas ruas; uma lição pode ter percurso próprio.",
+"news.next_editor.rules":"Novas faltas: estacionar num lugar para deficientes e seguir na faixa de ultrapassagem de uma estrada 2+1 sem ninguém para ultrapassar. Os cones da pista de treino e dos locais de teste podem ser derrubados.",
+"news.next_editor.garages":"Uma garagem que o mapa só pinta torna-se real com um toque; quem entra mais tarde numa sessão vê as portas como os outros as deixaram; uma categoria do Poly Haven enche uma garagem ou uma área de uma vez.",
+"news.next_editor.houses":"O painel de preços de um posto pode ser mudado e girado; janelas e portas que já não cabem numa casa redimensionada voltam às paredes ou saem com um toque."
 }

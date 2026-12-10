@@ -2818,5 +2818,16 @@
 "news.2_6_2.roundabout":"Rrethrrotullime me dy korsi dhe me ishuj ndarës: çdo rrugë ndahet para unazës në hyrje dhe dalje, me një ishull me bar dhe shenjën 222 mes tyre. Trafiku ecën në të dyja korsitë dhe „Hiq rrethrrotullimin” heq edhe ishujt.",
 "news.2_6_2.buses":"Linjat e autobusit që vizatoni piqen në pjesët e hartës: linja, rruga e saj nëpër rrugë dhe autobusët e orarit të saj janë në pjesë, edhe pa arnimin.",
 "news.2_6_2.rules":"Dy rregulla të reja të botës: rrezja e bordurës në kryqëzime (qoshet më të rrumbullakëta ose më të ngushta, skajet e rrugëve ndjekin) dhe pemët në skaj të pyllit (të rralluara ose më të dendura me pemë të reja). Brenda një zone të dyja piqen.",
-"news.2_6_2.interchange":"Përveç diamantit, redaktori tani ndërton nyje si gjysmë tërfili dhe tërfil, me laqe hyrjeje dhe daljeje nga autostrada."
+"news.2_6_2.interchange":"Përveç diamantit, redaktori tani ndërton nyje si gjysmë tërfili dhe tërfil, me laqe hyrjeje dhe daljeje nga autostrada.",
+"v.disabledBay.title":"Parkuar në vendin për personat me aftësi të kufizuara",
+"v.disabledBay.why":"Vendi me shenjën e karriges me rrota (Zeichen 314 me 1044-10) është për ata me kartë parkimi për persona me aftësi të kufizuara. Të zbresësh dikë lejohet – parko gjetiu.",
+"v.drillCone.title":"Kon i rrëzuar",
+"v.drillCone.why":"Konet tregojnë deri ku mund të shkojë makina. Kujdes qoshet e makinës dhe ec ngadalë – një kon i rrëzuar është gabim.",
+"drill.r.cone":"Ra një kon – kujdes qoshet e makinës.",
+"news.next_editor.intro":"Redaktori i botës plotëson atë që 2.6.0 la të hapur:",
+"news.next_editor.aerial":"Fotoja ajrore mund të shtrihet mbi vetë tokën («Mbi tokë»): mbi kodra dhe e dukshme nga çdo kënd, jo vetëm nga lart.",
+"news.next_editor.routes":"Rrugët e caktuara vizatohen me një gisht përgjatë rrugëve; një mësim mund të ketë rrugën e vet.",
+"news.next_editor.rules":"Gabime të reja: parkimi në vendin për persona me aftësi të kufizuara dhe ecja në korsinë e parakalimit të një rruge 2+1 pa pasur kë të parakalosh. Konet në shesh dhe në vendet e provës mund të rrëzohen.",
+"news.next_editor.garages":"Një garazh që harta vetëm e pikturon bëhet i vërtetë me një prekje; kush hyn më vonë në një seancë i sheh dyert siç i lanë të tjerët; një kategori e Poly Haven mbush menjëherë një garazh ose një zonë.",
+"news.next_editor.houses":"Tabela e çmimeve të karburantit mund të zhvendoset dhe rrotullohet; dritaret dhe dyert që nuk përshtaten më në një shtëpi të zvogëluar vendosen në mure ose hiqen me një prekje."
 }

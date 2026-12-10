@@ -53,6 +53,9 @@ struct LessonsHost {
   std::function<std::vector<std::pair<std::string, std::string>>()> languages;
   /** the editor is left and the lesson begins */
   std::function<void(const std::string& id)> play;
+  // --- 2.6.x lane editor: a route drawn for a lesson alone – its places go to `done` ---
+  std::function<void(std::function<void(std::vector<patch::RoutePlace>)> done)> drawRoute;
+  // --- 2.6.x lane editor: end ---
 };
 
 class LessonsUi {

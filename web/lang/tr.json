@@ -2818,5 +2818,16 @@
 "news.2_6_2.roundabout":"İki şeritli ve ayırıcı adalı dönel kavşaklar: her yol halkadan önce giriş ve çıkışa ayrılır, aralarında 222 levhalı çimen bir ada bulunur. Trafik iki şeridi de kullanır ve \"Dönel kavşağı kaldır\" adaları da kaldırır.",
 "news.2_6_2.buses":"Çizdiğiniz otobüs hatları harita parçalarına işlenir: hat, yollardaki güzergâhı ve tarifesindeki otobüsler yama olmadan da parçada yer alır.",
 "news.2_6_2.rules":"İki yeni dünya kuralı: kavşaklarda bordür yarıçapı (köşeler daha yuvarlak ya da daha dar, yol uçları buna uyar) ve orman kenarındaki ağaçlar (seyreltilir ya da genç ağaçlarla sıklaştırılır). Bir alan içinde ikisi de işlenir.",
-"news.2_6_2.interchange":"Düzenleyici artık elmasın yanı sıra yarım yonca ve yonca yaprağı kavşaklar da kuruyor; otoyola giriş ve çıkış döngüleriyle."
+"news.2_6_2.interchange":"Düzenleyici artık elmasın yanı sıra yarım yonca ve yonca yaprağı kavşaklar da kuruyor; otoyola giriş ve çıkış döngüleriyle.",
+"v.disabledBay.title":"Engelli park yerine park edildi",
+"v.disabledBay.why":"Tekerlekli sandalye işaretli yer (Zeichen 314 ve 1044-10) engelli park kartı olanlara ayrılmıştır. Birini indirmek olur – başka yere park et.",
+"v.drillCone.title":"Koni devrildi",
+"v.drillCone.why":"Koniler aracın nereye kadar gidebileceğini gösterir. Aracın köşelerine dikkat et ve yavaş git – devrilen koni bir hatadır.",
+"drill.r.cone":"Bir koni devrildi – aracın köşelerine dikkat et.",
+"news.next_editor.intro":"Dünya düzenleyicisi 2.6.0’ın açık bıraktıklarını tamamlıyor:",
+"news.next_editor.aerial":"Hava fotoğrafı doğrudan zeminin üzerine serilebilir (“Zeminde”): tepelerin üzerinden, yalnızca yukarıdan değil her açıdan görünür.",
+"news.next_editor.routes":"Sabit güzergâhlar yollar boyunca tek parmakla çizilir; bir dersin kendi güzergâhı olabilir.",
+"news.next_editor.rules":"Yeni hatalar: engelli park yerine park etmek ve geçilecek kimse yokken 2+1 yolun sollama şeridinde gitmeye devam etmek. Alıştırma alanındaki ve test yerlerindeki koniler devrilebilir.",
+"news.next_editor.garages":"Haritanın yalnızca boyadığı bir garaj tek dokunuşla gerçeğe dönüşür; bir oturuma sonradan katılan, kapıları diğerlerinin bıraktığı gibi görür; bir Poly Haven kategorisi bir garajı ya da alanı bir seferde doldurur.",
+"news.next_editor.houses":"Bir istasyonun fiyat panosu taşınıp çevrilebilir; küçültülen bir eve artık sığmayan pencere ve kapılar tek dokunuşla duvarlara kaydırılır ya da kaldırılır."
 }

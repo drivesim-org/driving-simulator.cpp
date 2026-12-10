@@ -58,6 +58,7 @@ void RuleMonitor::reset() {
   hold = std::nullopt;
   time = 0;
   speedOver = wrongSide = wrongWayT = sidewalkT = offRoadT = tailgateT = 0;
+  inDisabledBay = onPassingLane = 0;  // (2.6.x lane editor)
 }
 
 void RuleMonitor::placed() {
@@ -236,6 +237,18 @@ void RuleMonitor::update(double dt, const PlayerSnapshot& p, const std::vector<T
   }
   // --- lane n: end ---
 
+  // --- 2.6.x lane editor --- parked in a bay for the disabled (Zeichen 314 with 1044-10): standing in it for longer than
+  // DISABLED_STAND seconds, or with the handbrake on for longer than a quarter of that – one who lets someone out is quick
+  {
+    const bool standing = std::abs(p.speed) < 0.25 && disabledBayAt && disabledBayAt(p.x, p.z);
+    inDisabledBay = standing ? inDisabledBay + dt * (p.handbrake > 0.5 || p.stalled ? 4 : 1) : 0;
+    if (inDisabledBay > DISABLED_STAND) {
+      report("disabledBay", "major", p, {}, 120);
+      inDisabledBay = 0;
+    }
+  }
+  // --- 2.6.x lane editor: end ---
+
   RoadEvents* works = traffic.roadEvents;
   if (edge && (hit.zone == 0 || near)) {
     // A weak match (a gap, a junction area, the nearest-road fallback) does not
@@ -303,6 +316,32 @@ void RuleMonitor::update(double dt, const PlayerSnapshot& p, const std::vector<T
         wrongSide = jsMax(0, wrongSide - dt * 2);
       }
     }
+
+    // --- 2.6.x lane editor: keep right on a 2+1 road (§ 2 Abs. 2, § 7 Abs. 3c StVO): on a stretch with two lanes this way
+    // (EF_PASSING) the left one is for passing – driving on in it with nobody on the lane at the kerb from a car length
+    // behind to 80 m ahead (a car of the traffic) for longer than PASSING_FREE seconds is a fault; its last 150 m do not count ---
+    {
+      bool free = false;
+      const LaneGraph::EdgeLanes* el = edge && (edge->flags & EF_PASSING) != 0 && laneHere ? graph.edgeLanes[edge->id] : nullptr;
+      const std::vector<Lane*>* list = el ? (dir > 0 ? &el->fwd : &el->back) : nullptr;
+      if (list && list->size() == 2 && laneHere->idx != 0 && moving && p.speed > 8 && std::abs(headingCos) > 0.8 && !inJunctionZone) {
+        const double rest = dir > 0 ? edge->len - hit.s : hit.s;
+        free = rest > 150;
+        for (const TrafficCar* c : traffic.cars) {
+          if (!free) break;
+          if (!c || !c->lane || c->lane->edge != edge || c->lane->dir != laneHere->dir || c->lane == laneHere) continue;
+          const double ax = c->x - p.x, az = c->z - p.z;
+          const double ahead = ax * fx + az * fz, side = std::abs(ax * fz - az * fx);
+          if (ahead > -(p.length > 0 ? p.length : 4.5) - 2 && ahead < 80 && side < 6) free = false;
+        }
+      }
+      onPassingLane = free ? onPassingLane + dt : jsMax(0, onPassingLane - dt * 2);
+      if (onPassingLane > PASSING_FREE) {
+        report("keepRight", "minor", p, {}, 30);
+        onPassingLane = 0;
+      }
+    }
+    // --- 2.6.x lane editor: end ---
 
     // --- speed ---
     const double lim = unsigned_ ? 35 : ctx.limit;

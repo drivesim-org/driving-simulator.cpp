@@ -6,6 +6,8 @@
  */
 #pragma once
 
+#include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -17,5 +19,10 @@ namespace fs::ed {
 bool setFuelOffset(Editor& ed, const std::string& osm, double x, double z, const std::string& fuel, double euros);
 /** What a station sells (the game's fuels; empty: what the map says) – one step.  False: it is that already. */
 bool setStationSells(Editor& ed, const std::string& osm, double x, double z, const std::vector<std::string>& fuels);
+
+// --- 2.6.x lane editor ---
+/** Where a station's price sign stands (x, z, yaw – within 150 m of the station; none: where the map has it) – one step.  False: it is there already / too far. */
+bool setStationSign(Editor& ed, const std::string& osm, double x, double z, std::optional<std::array<double, 3>> sign);
+// --- 2.6.x lane editor: end ---
 
 }  // namespace fs::ed

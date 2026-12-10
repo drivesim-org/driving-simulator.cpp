@@ -2818,5 +2818,16 @@
 "news.2_6_2.roundabout":"Ronda dwupasowe i z wyspami dzielącymi: każda droga przed pierścieniem dzieli się na wjazd i wyjazd, a między nimi jest trawiasta wyspa ze znakiem 222. Ruch korzysta z obu pasów, a „Usuń rondo” usuwa też wyspy.",
 "news.2_6_2.buses":"Narysowane linie autobusowe są wypiekane w częściach mapy: linia, jej trasa po drogach i autobusy jej rozkładu są w części, nawet bez łatki.",
 "news.2_6_2.rules":"Dwie nowe reguły świata: promień krawężnika na skrzyżowaniach (narożniki bardziej zaokrąglone lub ciaśniejsze, końce dróg się dostosowują) i drzewa na skraju lasu (przerzedzone lub zagęszczone młodymi drzewami). W obrębie obszaru obie są wypiekane.",
-"news.2_6_2.interchange":"Oprócz rombu edytor buduje teraz węzły w kształcie pół koniczyny i koniczyny, z pętlami wjazdowymi i zjazdowymi."
+"news.2_6_2.interchange":"Oprócz rombu edytor buduje teraz węzły w kształcie pół koniczyny i koniczyny, z pętlami wjazdowymi i zjazdowymi.",
+"v.disabledBay.title":"Parkowanie na miejscu dla niepełnosprawnych",
+"v.disabledBay.why":"Miejsce ze znakiem wózka (Zeichen 314 z 1044-10) jest dla osób z kartą parkingową dla niepełnosprawnych. Wysadzić kogoś można – parkuj gdzie indziej.",
+"v.drillCone.title":"Przewrócony pachołek",
+"v.drillCone.why":"Pachołki wyznaczają, dokąd może wjechać auto. Pilnuj narożników auta i jedź wolno – przewrócony pachołek to błąd.",
+"drill.r.cone":"Przewrócił się pachołek – uważaj na narożniki auta.",
+"news.next_editor.intro":"Edytor świata uzupełnia to, co 2.6.0 zostawiła otwarte:",
+"news.next_editor.aerial":"Zdjęcie lotnicze może leżeć na samym terenie („Na ziemi”): na wzgórzach i widoczne pod każdym kątem, nie tylko z góry.",
+"news.next_editor.routes":"Stałe trasy rysuje się jednym palcem wzdłuż dróg; lekcja może mieć własną trasę.",
+"news.next_editor.rules":"Nowe błędy: parkowanie na miejscu dla niepełnosprawnych i jazda pasem do wyprzedzania drogi 2+1, gdy nie ma kogo wyprzedzać. Pachołki na placu manewrowym i placach testowych można przewrócić.",
+"news.next_editor.garages":"Garaż, który mapa tylko maluje, jednym dotknięciem staje się prawdziwy; kto dołączy później do sesji, widzi bramy tak, jak zostawili je inni; kategoria Poly Haven od razu wypełnia garaż lub obszar.",
+"news.next_editor.houses":"Tablicę z cenami stacji można przenieść i obrócić; okna i drzwi, które nie mieszczą się już na zmniejszonym domu, jednym dotknięciem trafiają na ściany albo znikają."
 }

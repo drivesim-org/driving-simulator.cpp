@@ -232,7 +232,58 @@ Json doorEvent(const std::string& id, bool open) {
   return j;
 }
 
+// --- 2.6.x lane editor: a player who joins later is told the doors' state ---
+std::vector<Json> doorsEvents(const Openables& all, size_t most) {
+  std::vector<Json> out;
+  Json list = Json::makeArray();
+  size_t bytes = 0;
+  for (const auto& [id, open] : all.chosen()) {
+    if (id.size() > 160) continue;
+    // (an entry: ["<id>",true], with its comma)
+    const size_t b = id.size() + 12;
+    if (bytes + b > 7600 && !list.array.empty()) {
+      if (out.size() + 1 >= most) break;
+      Json e = Json::makeObject();
+      e.set("list", std::move(list));
+      out.push_back(std::move(e));
+      list = Json::makeArray();
+      bytes = 0;
+    }
+    Json pair = Json::makeArray();
+    pair.push(Json(id));
+    pair.push(Json(open));
+    list.push(std::move(pair));
+    bytes += b;
+  }
+  if (!list.array.empty()) {
+    Json e = Json::makeObject();
+    e.set("list", std::move(list));
+    out.push_back(std::move(e));
+  }
+  return out;
+}
+
+bool openablesJoined(Game& g, const std::string& who) {
+  if (!g.online || !g.online->session || !g.online->session->amHost() || who == g.online->session->you) return false;
+  bool sent = false;
+  for (const Json& e : doorsEvents(openables(g).all)) sent = g.online->session->event(DOORS_EVENT, e) || sent;
+  return sent;
+}
+// --- 2.6.x lane editor: end ---
+
 bool openablesHeard(Game& g, const std::string& kind, const Json& data) {
+  // --- 2.6.x lane editor: the doors' state told to one who joined later (every door as the host has it) ---
+  if (kind == DOORS_EVENT && data.isObject() && data.at("list").isArray()) {
+    OpenablesState& st = openables(g);
+    size_t n = 0;
+    for (const Json& p : data.at("list").array) {
+      if (++n > 800) break;
+      if (!p.isArray() || p.array.size() != 2 || !p.array[0].isString() || p.array[0].str.size() > 160 || !p.array[1].isBool()) continue;
+      st.all.told(p.array[0].str, p.array[1].boolean, g.time);
+    }
+    return true;
+  }
+  // --- 2.6.x lane editor: end ---
   if (kind != DOOR_EVENT || !data.isObject() || !data.at("id").isString() || data.at("id").str.size() > 160) return false;
   const bool open = data.at("open").isBool() && data.at("open").boolean;
   OpenablesState& st = openables(g);

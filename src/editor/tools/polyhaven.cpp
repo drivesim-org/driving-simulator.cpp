@@ -340,6 +340,37 @@ Task<std::vector<std::pair<std::string, int>>> polyCategories(std::string type) 
   co_return out;
 }
 
+// --- 2.6.x lane editor: a category as a fill set ---
+Task<std::vector<std::string>> polyCategoryModels(std::string category, bool phone, std::function<void(size_t i, size_t n, const std::string& name)> progress, size_t most) {
+  std::vector<std::string> ids;
+  PolyQuery q;
+  q.type = "models";
+  q.category = category;
+  q.sort = "popular";
+  q.per = std::clamp<size_t>(most, 1, 48);
+  const PolyPage page = co_await polyBrowse(q);
+  const std::vector<PolyHit> hits = page.hits;
+  for (size_t i = 0; i < hits.size(); i++) {
+    if (progress) progress(i + 1, hits.size(), hits[i].name);
+    // (in the library already: as it is)
+    std::string have;
+    for (const patch::AssetMeta& m : patch::Assets::get().mine())
+      if (m.kind == "model" && m.from == "polyhaven:" + hits[i].slug) have = m.id;
+    if (!have.empty()) {
+      ids.push_back(have);
+      continue;
+    }
+    PolyOptions how;
+    how.phone = phone;
+    PolySet set = co_await polyImportSet(hits[i].slug, "models", how);
+    if (!set.main.ok()) continue;
+    const std::optional<patch::AssetMeta> kept = patch::Assets::get().keep(set.main.meta, set.main.bytes, phone);
+    if (kept && kept->kind == "model") ids.push_back(kept->id);
+  }
+  co_return ids;
+}
+// --- 2.6.x lane editor: end ---
+
 std::string polyFitRes(const std::function<double(const std::string&)>& bytesAt, const std::string& want, bool phone) {
   const patch::ImportLimits lim = patch::importLimits(phone);
   static const std::pair<const char*, double> SIDES[] = {{"4k", 4096}, {"2k", 2048}, {"1k", 1024}};

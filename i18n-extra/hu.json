@@ -371,5 +371,16 @@
   "news.2_6_2.roundabout": "Kétsávos körforgalmak terelőszigetekkel: minden út a gyűrű előtt be- és kihajtó ágra válik, köztük füves sziget 222-es táblával. A forgalom mindkét sávot használja, és a „Körforgalom eltávolítása” a szigeteket is eltávolítja.",
   "news.2_6_2.buses": "A megrajzolt buszvonalak beépülnek a térképrészekbe: a vonal, az útvonala és a menetrend szerinti buszai a részben vannak, folt nélkül is.",
   "news.2_6_2.rules": "Két új világszabály: a szegélysugár a kereszteződésekben (a sarkok kerekebbek vagy élesebbek, az utak végei követik) és a fák az erdőszélen (ritkítva vagy fiatal fákkal sűrítve). Egy területen belül mindkettő beépül.",
-  "news.2_6_2.interchange": "A gyémánt mellett a szerkesztő most fél lóhere és lóhere csomópontot is épít, fel- és lehajtó hurkokkal."
+  "news.2_6_2.interchange": "A gyémánt mellett a szerkesztő most fél lóhere és lóhere csomópontot is épít, fel- és lehajtó hurkokkal.",
+  "v.disabledBay.title": "Parkolás mozgáskorlátozott helyen",
+  "v.disabledBay.why": "A kerekesszékes jelzésű hely (Zeichen 314 és 1044-10) a mozgáskorlátozott parkolókártyával rendelkezőké. Kiszállni engedni valakit szabad – parkolj máshol.",
+  "v.drillCone.title": "Feldöntött bólya",
+  "v.drillCone.why": "A bóják jelzik, meddig mehet az autó. Figyeld az autó sarkait és menj lassan – a feldöntött bólya hiba.",
+  "drill.r.cone": "Feldőlt egy bólya – figyelj az autó sarkaira.",
+  "news.next_editor.intro": "A világszerkesztő pótolja, amit a 2.6.0 nyitva hagyott:",
+  "news.next_editor.aerial": "A légifotó magán a talajon is fekhet („A talajon”): dombokon át, bármilyen szögből nézve, nem csak felülről.",
+  "news.next_editor.routes": "A rögzített útvonalakat egy ujjal lehet az utak mentén rajzolni; egy leckének saját útvonala is lehet.",
+  "news.next_editor.rules": "Új hibák: parkolás mozgáskorlátozott helyen, és a 2+1-es út előzősávjában maradás, amikor nincs kit megelőzni. A gyakorlópálya és a tesztterek bólyái feldönthetők.",
+  "news.next_editor.garages": "A térképen csak festett garázs egy koppintással igazivá válik; aki később csatlakozik egy menethez, úgy látja a kapukat, ahogy a többiek hagyták; egy Poly Haven-kategória egyszerre tölt meg egy garázst vagy egy területet.",
+  "news.next_editor.houses": "A kút ártáblája áthelyezhető és elforgatható; a kisebbre vett ház falaira már nem férő ablakok és ajtók egy koppintással visszakerülnek a falra vagy eltűnnek."
 }

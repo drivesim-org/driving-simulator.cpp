@@ -32,6 +32,7 @@
 #include "platform/plat.h"
 #include "ui/editor/scatter.h"
 #include "ui/editor/texts.h"
+#include "platform/native/native.h"  // (2.6.x lane editor)
 
 using namespace fs;
 using namespace fs::ed;
@@ -415,10 +416,52 @@ void screens() {
 
 }  // namespace
 
+// --- 2.6.x lane editor: a Poly Haven category used as the set at once ---
+void category() {
+  forgetDevice();
+  library();
+  patch::PatchStore store;
+  Place p;
+  Editor ed(p.host(&store));
+  ScatterHost h;
+  h.editor = &ed;
+  h.t = [](const std::string& key, const TrParams& params) { return text(key, "en", params); };
+  std::string asked;
+  // (Poly Haven stands in: the category's models are the barrel – in the library already – and the chair, "fetched")
+  h.category = [&asked](std::string cat, std::function<void(size_t, size_t, const std::string&)> progress) -> Task<std::vector<std::string>> {
+    asked = cat;
+    if (progress) progress(1, 2, "Barrel");
+    co_return std::vector<std::string>{BARREL, CHAIR};
+  };
+  ScatterUi s(h);
+  s.categories = {{"furniture", 120}, {"props", 80}};
+  El into = dom::el("div");
+  s.panel(into);
+  bool pressed = false;
+  for (const El& b : into.querySelectorAll(".ed-scatter-cats button"))
+    if (b.dataset("category") == "furniture") {
+      b.click();
+      pressed = true;
+    }
+  plat::native::pump();
+  CHECK(pressed && asked == "furniture", "a category tapped: its models are asked for (%s)", asked.c_str());
+  const ScatterChoice c = scatterChoice(ed);
+  CHECK(c.models.size() == 2 && c.models[0].first == BARREL && c.models[1].first == CHAIR, "they are the set at once (%zu)", c.models.size());
+  into = dom::el("div");
+  s.panel(into);
+  CHECK(into.textContent().find("furniture") != std::string::npos && into.textContent().find("Models in the set: 2") != std::string::npos, "the panel says so");
+  // nothing fetched: said, the set stays
+  h.category = [](std::string, std::function<void(size_t, size_t, const std::string&)>) -> Task<std::vector<std::string>> { co_return std::vector<std::string>{}; };
+  ScatterUi empty(h);
+  CHECK(!plat::native::wait(empty.useCategory("nothing")) && scatterChoice(ed).models.size() == 2, "a category with nothing fetched: the set stays");
+}
+// --- 2.6.x lane editor: end ---
+
 int main() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   tools();
   screens();
+  category();  // (2.6.x lane editor)
   if (tmap::failures) {
     std::printf("editor_scatter_test: %d failed\n", tmap::failures);
     return 1;
