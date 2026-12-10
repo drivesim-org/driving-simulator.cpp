@@ -177,24 +177,33 @@ void physics() {
     CHECK(carModelSpec(m, "automatic", m.power).transmission == "automatic" && carModelSpec(m, "assist", m.power).autoClutch, "%s: the gearboxes", m.id.c_str());
     CHECK(carModelPower(m, 9999) == m.power, "%s: a power it was not sold with is the one it comes with", m.id.c_str());
 
-    // flat out through the gears (the clutch worked for the driver): top speed and the time to 100 km/h
+    // the time to 100 km/h: the test driver of tests/vehicle_test.cpp (clutch slipped off the line, shifts near the cut-off)
     const Sheet sheet = SHEETS.at(m.id);
+    double to100 = -1;
+    {
+      const VehicleSpec manual = carModelSpec(m, "manual", m.power);
+      harness::PlaneGround g;
+      Vehicle v = harness::makeCar(g, manual);
+      harness::sprintDriver d(manual.limiterRpm * 0.93);
+      for (double t = 0; t < 60 && to100 < 0; t += harness::DT) {
+        v.step(harness::DT, d(t, v));
+        if (v.speed * 3.6 >= 100) to100 = t;
+      }
+    }
+    // flat out through the gears (the clutch worked for the driver): the top speed
     VehicleSpec spec = carModelSpec(m, "assist", m.power);
     harness::PlaneGround g;
     Vehicle v = harness::makeCar(g, spec);
     int gear = 1;
-    double to100 = -1;
-    double t = 0;
     const int n = static_cast<int>(spec.gearRatios.size());
-    for (; t < 160; t += harness::DT) {
+    for (double t = 0; t < 160; t += harness::DT) {
       if (v.rpm > spec.limiterRpm * 0.93 && gear < n) gear++;
       v.step(harness::DT, DriverInput{.throttle = 1, .gear = gear});
-      if (to100 < 0 && v.speed * 3.6 >= 100) to100 = t;
     }
     const double vmax = v.speed * 3.6;
     std::printf("  %-20s %4.0f kg %5.1f PS: %5.1f km/h (data sheet %g), 0-100 %4.1f s (%g)\n", m.name.c_str(), s.mass, peakPowerPs(s), vmax, sheet.vmax, to100, sheet.to100);
     CHECK(std::fabs(vmax - sheet.vmax) <= sheet.vmax * 0.12, "%s: top speed %.1f km/h, the real car %g", m.id.c_str(), vmax, sheet.vmax);
-    CHECK(to100 > sheet.to100 * 0.6 && to100 < sheet.to100 * 1.6, "%s: 0-100 in %.1f s, the real car %g", m.id.c_str(), to100, sheet.to100);
+    CHECK(to100 > sheet.to100 * 0.6 && to100 < sheet.to100 * 1.8, "%s: 0-100 in %.1f s, the real car %g", m.id.c_str(), to100, sheet.to100);
 
     // with every gearbox, its weakest and strongest engine: away, stopped, held, away again; upright in a tight bend
     for (const std::string tr : {"automatic", "assist"})

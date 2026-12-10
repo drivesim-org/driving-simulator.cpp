@@ -24,8 +24,8 @@ std::vector<BodyShape> build() {
   // the slim grille between them, horizontal tail lamps on the corners
   out.push_back({.id = "golf4", .belt = 0.635, .cowl = 0.30, .screen = 0.80, .roofRear = 0.10, .tailTop = 0.52, .bootRise = 0.02, .nose0 = 0.68, .nose1 = 0.74,
                  .nose2 = 0.80, .bonnet = 0.86, .noseW = 0.88, .tailW = 0.86, .tailDrop = 0.1, .crease = 0.62, .roofW = 1.0, .faceLamps = true,
-                 .head = {0.34, 0.11, 0.56, 0.615}, .blink = {0.05, 0.09, 0.80, 0.615}, .tail = {0.30, 0.13, 0.66, 0.76}, .tailBlink = {0.08, 0.06, 0.38, 0.76},
-                 .reverse = {0.08, 0.05, 0.38, 0.68}, .grille = {0.56, 0.08, 0, 0.625}, .letterFront = {0.36, 0.5}, .letterRear = {0.40, 0.56}});
+                 .head = {0.34, 0.11, 0.56, 0.615}, .blink = {0.05, 0.09, 0.80, 0.615}, .tail = {0.30, 0.13, 0.64, 0.76}, .tailBlink = {0.08, 0.06, 0.36, 0.76},
+                 .reverse = {0.08, 0.05, 0.36, 0.68}, .grille = {0.56, 0.08, 0, 0.625}, .letterFront = {0.36, 0.5}, .letterRear = {0.40, 0.56}});
   // Golf IV Variant: the Golf's front, the roof running on to an almost upright tailgate
   out.push_back({.id = "golf4v", .belt = 0.635, .cowl = 0.30, .screen = 0.80, .roofRear = 0.68, .tailTop = 0.90, .bootRise = 0.02, .nose0 = 0.68, .nose1 = 0.74,
                  .nose2 = 0.80, .bonnet = 0.86, .noseW = 0.88, .tailW = 0.86, .tailDrop = 0.1, .crease = 0.62, .roofW = 1.0, .faceLamps = true,
@@ -61,8 +61,8 @@ std::vector<BodyShape> build() {
   // tall between angular headlamps (no rings: no badges), wide tail lamps
   out.push_back({.id = "a3", .belt = 0.64, .cowl = 0.30, .screen = 0.86, .roofRear = 0.04, .tailTop = 0.50, .bootRise = 0.02, .nose0 = 0.67, .nose1 = 0.73,
                  .nose2 = 0.79, .bonnet = 0.85, .noseW = 0.86, .tailW = 0.86, .tailDrop = 0.1, .crease = 0.61, .roofW = 0.98, .faceLamps = true,
-                 .head = {0.36, 0.09, 0.58, 0.61}, .blink = {0.05, 0.07, 0.80, 0.60}, .tail = {0.34, 0.12, 0.64, 0.76}, .tailBlink = {0.08, 0.05, 0.36, 0.78},
-                 .reverse = {0.08, 0.05, 0.36, 0.71}, .grille = {0.46, 0.15, 0, 0.545}, .letterFront = {0.33, 0.45}, .letterRear = {0.40, 0.56}});
+                 .head = {0.36, 0.09, 0.58, 0.61}, .blink = {0.05, 0.07, 0.80, 0.60}, .tail = {0.34, 0.12, 0.62, 0.76}, .tailBlink = {0.08, 0.05, 0.34, 0.78},
+                 .reverse = {0.08, 0.05, 0.34, 0.71}, .grille = {0.46, 0.15, 0, 0.545}, .letterFront = {0.33, 0.45}, .letterRear = {0.40, 0.56}});
   // A4 (B5) saloon: long front overhang, a low flat roof, a short high boot; narrow headlamps, the tall grille, wide
   // tail lamps across the boot's corners
   out.push_back({.id = "a4", .belt = 0.64, .cowl = 0.36, .screen = 0.88, .roofRear = -0.10, .tailTop = 0.42, .bootRise = 0.07, .nose0 = 0.66, .nose1 = 0.72,
