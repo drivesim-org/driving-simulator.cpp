@@ -2837,5 +2837,9 @@ R"FSLANG({
 "news.next_cars1.traffic":"Zehn Karosserien echter Autos der späten 1990er – Fließheck, Stufenheck, Kombis, ein Großraumwagen und ein Transporter – fahren im Verkehr, jede mit ihren eigenen Maßen, Fenstern und Leuchten. Das Spiel zeichnet sie selbst: keine Embleme, keine Logos.",
 "news.next_cars1.choose":"Klasse B im Menü: Wähle eines davon als dein Auto, mit eigenem Gewicht, eigenen Motoren und eigener Übersetzung. Der Fahrschulwagen bleibt die Voreinstellung.",
 "news.next_cars1.show":"Auf dem Testplatz stehen sie in einer eigenen Reihe mit ihren Namen: Geh zu einem hin und steig ein, um es zu fahren.",
-"news.next_cars1.take":"Ein Auto aus dem Verkehr, das du übernimmst, fährt jetzt als das Auto, das es ist."
+"news.next_cars1.take":"Ein Auto aus dem Verkehr, das du übernimmst, fährt jetzt als das Auto, das es ist.",
+"news.next_cars2.intro":"Mehr Autos der späten 1990er – die zweite von zwei Versionen mit echten Autos dieser Zeit. Neu:",
+"news.next_cars2.traffic":"13 weitere Karosserien echter Autos der späten 1990er fahren im Verkehr: Limousinen mit Hinterradantrieb von klein bis groß, Kombis, ein Van sowie Kompakt- und Kleinwagen – jede mit ihren eigenen Maßen, Fenstern und Leuchten, vom Spiel selbst gezeichnet, ohne Embleme oder Logos.",
+"news.next_cars2.choose":"Alle 23 echten Autos lassen sich in Klasse B als dein Auto wählen und stehen auf dem Testplatz in einer eigenen Reihe; die mit Hinterradantrieb werden über die Hinterräder angetrieben.",
+"news.next_cars2.mix":"Etwa drei von vier Autos im Verkehr sind jetzt echte Autos dieser Zeit."
 })FSLANG"

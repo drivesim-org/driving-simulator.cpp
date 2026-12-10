@@ -134,7 +134,7 @@ Fotos Dritter. Seit 2.6.x (Issue #9) fahren auch Nachbildungen echter Autos der 
 eigener, vereinfachter Geometrie nach den öffentlich bekannten Maßen und Daten, **ohne Embleme, Logos oder
 Schriftzüge der Hersteller**. Ihre Namen (z. B. „Vorbild: VW Golf IV“, „Audi A4 Avant“) dienen nur dazu, das
 Vorbild zu bezeichnen (§ 23 Nr. 2/3 MarkenG); sie stehen nur im Menü und auf dem Testplatz, wo das Spiel die
-Autos benennt. Es besteht keine Verbindung zu den Herstellern (Volkswagen AG, Audi AG u. a.), keine Lizenz und
+Autos benennt. Es besteht keine Verbindung zu den Herstellern (Volkswagen AG, Audi AG, Bayerische Motoren Werke AG, Mercedes-Benz Group AG, Opel Automobile GmbH u. a.), keine Lizenz und
 keine Billigung durch sie. Die AGPL-3.0 dieses Programms umfasst nur seinen Code und die selbst erzeugte
 Geometrie; sie gewährt **keine Rechte an Marken, Designs oder anderen Schutzrechten Dritter** (AGPLv3 § 7 e).
 Die Prüfung der Register (Designs, Marken) je Modell: `docs/CARS.md`, Abschnitt 4 – dort steht, was noch
