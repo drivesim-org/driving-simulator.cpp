@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui/editor/building.h"
+#include "editor/tools/garage.h"  // (2.6.x lane editor)
 
 #include <algorithm>
 #include <array>
@@ -218,12 +219,42 @@ void drawBuildingInspector(Shell& shell, const dom::El& inspector) {
   corner.dataset("act", "corner");
   acts.append(move, corner);
   box.append(acts);
+  // --- 2.6.x lane editor: a garage of the map (its walls painted as a garage's) made a real one – doors that open ---
+  if (paintedGarage(ed)) {
+    const dom::El real = iconButton("ed-wide ed-check", "kindModel", shell.phrase("ed.e26.garageReal"), "", [&ed, &shell] {
+      if (!makeGarageReal(ed)) shell.say(shell.phrase("ed.e26.garageRealNot"));
+      shell.refresh();
+    });
+    real.dataset("act", "garageReal");
+    box.append(real, el("p", "ed-muted", shell.phrase("ed.e26.garageRealHint")));
+  }
+  // --- 2.6.x lane editor: end ---
   // (2.6 fix: the house's own direction and size; a step turns it by 15°, makes it half a metre longer or wider)
   const HouseMeasures hm = measuresOf(now->p);
   box.append(stepRow(shell, shell.phrase("ed.bldg.turn"), toFixed(hm.turn, 0) + "°", "turn", [&ed](int by) { turnBuilding(ed, 15.0 * by); }));
   // its size: along its long side and across it, half a metre a step
   box.append(stepRow(shell, shell.phrase("ed.bldg.length"), metres(std::round(hm.length * 10) / 10), "length", [&ed](int by) { resizeBuilding(ed, false, 0.5 * by); }));
   box.append(stepRow(shell, shell.phrase("ed.bldg.width"), metres(std::round(hm.width * 10) / 10), "width", [&ed](int by) { resizeBuilding(ed, true, 0.5 * by); }));
+  // --- 2.6.x lane editor: windows and doors put on a wall by hand that no longer fit it (after a resize, a corner pulled) ---
+  if (const std::vector<WallMisfit> bad = wallMisfits(*now); !bad.empty()) {
+    const dom::El note = el("div", "ed-card ed-warn ed-bldg-misfit");
+    note.append(el("p", "", shell.phrase("ed.e26.misfit.text", {{"n", static_cast<double>(bad.size())}})));
+    const dom::El fix = el("div", "ed-actions ed-wrap");
+    const dom::El fit = iconButton("ed-wide", "fix", shell.phrase("ed.e26.misfit.fit"), "", [&ed, &shell] {
+      fitWalls(ed, false);
+      shell.refresh();
+    });
+    fit.dataset("act", "fitWalls");
+    const dom::El drop = iconButton("ed-wide", "delete", shell.phrase("ed.e26.misfit.drop"), "", [&ed, &shell] {
+      fitWalls(ed, true);
+      shell.refresh();
+    });
+    drop.dataset("act", "dropMisfits");
+    fix.append(fit, drop);
+    note.append(fix);
+    box.append(note);
+  }
+  // --- 2.6.x lane editor: end ---
   // its height: storeys (as the map's build counts them), or half a metre
   const int storeys = storeysOf(now->h);
   box.append(stepRow(shell, shell.phrase("ed.bldg.storeys"), std::to_string(storeys), "storeys", [&ed, &shell, storeys](int by) {

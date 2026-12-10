@@ -430,6 +430,9 @@ void Online::chatLine(const ChatLine& l) {
     }
     const std::string key = l.text == "join" ? "net.joined" : l.text == "leave" ? "net.left" : "net.newHost";
     host.message(t(key, {{"name", name}}), "");
+    // --- 2.6.x lane editor: a newcomer is told the doors' state ---
+    if (l.text == "join" && onJoin) onJoin(l.id);
+    // --- 2.6.x lane editor: end ---
   } else if (!ses || l.id != ses->you) host.message(l.name, l.text);
   if (onChat) onChat(l);
   if (redraw) redraw();

@@ -96,7 +96,7 @@ bool Editor::setFuelPrice(const std::string& osm, double x, double z, const std:
   s.what = "price";
   if (now && !now->p.empty()) s.ops.push_back(patch::contentGone("price", now->p, now->x, now->z));
   // (a station none of whose fuels has a set price any more has no entry – 2.6 lane x: unless an offset or what it sells is said)
-  if (!next.prices.empty() || !next.off.empty() || !next.sells.empty()) s.ops.push_back(patch::priceOp(session.newThingId(), next));
+  if (!next.prices.empty() || !next.off.empty() || !next.sells.empty() || next.sign /* 2.6.x lane editor */) s.ops.push_back(patch::priceOp(session.newThingId(), next));
   if (s.ops.empty()) return false;
   commit(std::move(s));
   changed();
@@ -206,7 +206,7 @@ bool putStation(Editor& ed, const patch::FuelPriceRule* now, const patch::FuelPr
   s.label = "ed.step.set";
   s.what = "price";
   if (now && !now->p.empty()) s.ops.push_back(patch::contentGone("price", now->p, now->x, now->z));
-  if (!next.prices.empty() || !next.off.empty() || !next.sells.empty()) s.ops.push_back(patch::priceOp(ed.session.newThingId(), next));
+  if (!next.prices.empty() || !next.off.empty() || !next.sells.empty() || next.sign /* 2.6.x lane editor */) s.ops.push_back(patch::priceOp(ed.session.newThingId(), next));
   if (s.ops.empty()) return false;
   return ed.apply(std::move(s));
 }
@@ -244,5 +244,28 @@ bool setStationSells(Editor& ed, const std::string& osm, double x, double z, con
 }
 
 // --- 2.6 lane x: end ---
+
+// --- 2.6.x lane editor: the price sign moved ---
+bool setStationSign(Editor& ed, const std::string& osm, double x, double z, std::optional<std::array<double, 3>> sign) {
+  if (!(x == x) || !(z == z)) return false;
+  if (sign) {
+    auto& [sx, sz, yaw] = *sign;
+    if (!(sx == sx) || !(sz == sz) || !(yaw == yaw) || std::hypot(sx - x, sz - z) >= 150) return false;
+    sx = std::round(sx * 100) / 100;
+    sz = std::round(sz * 100) / 100;
+    yaw = std::remainder(yaw, 2 * 3.14159265358979323846);
+    yaw = std::round(yaw * 1000) / 1000;
+  }
+  const patch::FuelPriceRule* now = ed.content().station(osm, x, z);
+  patch::FuelPriceRule next;
+  if (now) next = *now;
+  next.osm = osm;
+  next.x = x;
+  next.z = z;
+  if (next.sign == sign) return false;
+  next.sign = sign;
+  return putStation(ed, now, next);
+}
+// --- 2.6.x lane editor: end ---
 
 }  // namespace fs::ed

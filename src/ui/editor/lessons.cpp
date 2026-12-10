@@ -267,22 +267,44 @@ void LessonsUi::lessonSheet(const dom::El& into, const patch::LessonRule& l) {
     // a set route driven first (an exam route)
     into.append(el("label", "ed-label", t("ed.les.route")));
     const dom::El routes = el("div", "ed-actions ed-wrap ed-les-routes");
-    routes.append(toggle("ed-les-route", l.route.empty(), t("ed.les.noRoute"), [this, now] {
+    routes.append(toggle("ed-les-route", l.route.empty() && l.way.empty(), t("ed.les.noRoute"), [this, now] {
       patch::LessonRule next = now;
       next.route.clear();
+      next.way.clear();  // (2.6.x lane editor)
       change(next);
     }));
     for (const auto& [id, name] : host.routes ? host.routes() : std::vector<std::pair<std::string, std::string>>()) {
       const std::string rid = id;
-      const dom::El b = toggle("ed-les-route", l.route == id, name, [this, now, rid] {
+      const dom::El b = toggle("ed-les-route", l.route == id && l.way.empty(), name, [this, now, rid] {
         patch::LessonRule next = now;
         next.route = rid;
+        next.way.clear();  // (2.6.x lane editor)
         change(next);
       });
       b.dataset("route", id);
       routes.append(b);
     }
     into.append(routes);
+    // --- 2.6.x lane editor: a route of its own, drawn (or tapped) for this lesson alone ---
+    if (host.drawRoute) {
+      const dom::El own = el("div", "ed-actions ed-wrap ed-les-own");
+      const auto draw = [this, now] {
+        host.drawRoute([this, now](std::vector<patch::RoutePlace> places) {
+          if (places.size() < 2) return;
+          patch::LessonRule next = now;
+          next.way = std::move(places);
+          next.route.clear();
+          reopen = true;
+          change(next);
+        });
+      };
+      const dom::El b = toggle("ed-les-ownroute", !l.way.empty(),
+                               l.way.empty() ? t("ed.e26.les.ownRoute") : t("ed.e26.les.ownRouteN", {{"n", static_cast<double>(l.way.size())}}), draw);
+      own.append(b);
+      if (!l.way.empty()) own.append(iconButton("ed-les-ownroute-again", "route", t("ed.e26.les.drawAgain"), "", draw));
+      into.append(own);
+    }
+    // --- 2.6.x lane editor: end ---
   }
   if (l.kind == "yard") {
     into.append(el("label", "ed-label", t("ed.les.tasks")));

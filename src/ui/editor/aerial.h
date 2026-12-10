@@ -39,6 +39,7 @@
 #include "platform/dom.h"
 #include "platform/plat.h"
 #include "reality/aerial.h"
+#include "render/aerialdrape.h"  // (2.6.x lane editor)
 #include "ui/editor/shell.h"  // (2.6 lane x: ShellOutline)
 
 namespace fs::ed {
@@ -139,6 +140,10 @@ struct AerialHost {
   std::function<Task<Image>(std::string url)> load;
   /** a file of the player's (null: plat::pickFile) */
   std::function<Task<std::optional<plat::PickedFile>>(std::string accept)> pick;
+  // --- 2.6.x lane editor: the picture laid onto the ground – the scene it hangs in, the ground's height (NaN: not loaded) ---
+  std::shared_ptr<Object3D> scene;
+  std::function<double(double x, double z)> heightAt;
+  // --- 2.6.x lane editor: end ---
 };
 
 class AerialPanel {
@@ -189,6 +194,11 @@ class AerialPanel {
   void forgetPicture();
   // --- 2.6 lane x: end ---
 
+  // --- 2.6.x lane editor: the mode "ground" – the picture draped onto the terrain, seen from any view ---
+  /** the grid on the ground (null until the mode is first used) */
+  AerialDrape* drape() const { return drape_.get(); }
+  // --- 2.6.x lane editor: end ---
+
   /** What changes made now are traced from (empty: no picture is shown). */
   std::vector<TraceSource> tracing() const;
   /** The credits of what is on the screen. */
@@ -219,6 +229,14 @@ class AerialPanel {
   std::array<double, 4> m_{1, 0, 0, 1};
   bool dragging_ = false;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  // --- 2.6.x lane editor ---
+  std::unique_ptr<AerialDrape> drape_;
+  /** the square the drape covers (its middle, its side) and when it was laid with ground missing (-1: complete) */
+  double dropSide_ = 0;
+  double dropAgainAt_ = -1;
+  void frameGround(const EditCamera& view);
+  void hideGround();
+  // --- 2.6.x lane editor: end ---
 
   std::string t(const std::string& key, const TrParams& params = {}) const;
   void again();

@@ -52,6 +52,14 @@ Op priceOp(const std::string& id, const FuelPriceRule& r) {
     for (const std::string& f : r.sells) sells.push(Json(f));
     o.v.set("sells", std::move(sells));
   }
+  // (2.6.x lane editor: the price sign moved)
+  if (r.sign) {
+    Json sign = Json::makeArray();
+    sign.push(Json(round2((*r.sign)[0])));
+    sign.push(Json(round2((*r.sign)[1])));
+    sign.push(Json(round3((*r.sign)[2])));
+    o.v.set("sign", std::move(sign));
+  }
   return o;
 }
 
@@ -142,7 +150,13 @@ void readContent(const PatchSet& set, std::vector<FuelPriceRule>& prices, std::v
         if (v.at("sells").isArray())
           for (const Json& f : v.at("sells").array)
             if (!f.asStr().empty() && f.asStr().size() < 20) r.sells.push_back(f.asStr());
-        if (!(r.x == r.x) || !(r.z == r.z) || (r.prices.empty() && r.off.empty() && r.sells.empty())) continue;
+        // (2.6.x lane editor: the price sign moved – within 150 m of the station's middle)
+        if (v.at("sign").isArray() && v.at("sign").array.size() == 3) {
+          const auto& a = v.at("sign").array;
+          const double sx = a[0].asNum(), sz = a[1].asNum(), syaw = a[2].asNum();
+          if (sx == sx && sz == sz && syaw == syaw && std::hypot(sx - r.x, sz - r.z) < 150) r.sign = std::array<double, 3>{sx, sz, syaw};
+        }
+        if (!(r.x == r.x) || !(r.z == r.z) || (r.prices.empty() && r.off.empty() && r.sells.empty() && !r.sign)) continue;
         // (the later one of a station holds)
         std::erase_if(prices, [&](const FuelPriceRule& before) { return before.of(r.osm, r.x, r.z); });
         prices.push_back(std::move(r));
@@ -334,6 +348,18 @@ Op lessonOp(const std::string& id, const LessonRule& r) {
   // (2.6 lane x: when it is failed)
   if (!r.fails.empty()) o.v.set("fails", words(r.fails));
   if (r.most >= 0) o.v.set("most", Json(r.most));
+  // (2.6.x lane editor: its own route)
+  if (r.way.size() >= 2) {
+    Json way = Json::makeArray();
+    for (const RoutePlace& p : r.way) {
+      Json j = Json::makeObject();
+      j.set("x", Json(round2(p.x)));
+      j.set("z", Json(round2(p.z)));
+      if (!p.road.empty() && p.road != "street") j.set("road", Json(p.road));
+      way.push(std::move(j));
+    }
+    o.v.set("way", std::move(way));
+  }
   return o;
 }
 
@@ -361,10 +387,22 @@ bool lessonOf(const Json& v, LessonRule& r) {
   // (2.6 lane x: when it is failed)
   r.fails = wordsOf(v.at("fails"), &LESSON_FAULTS, 40);
   r.most = v.at("most").isNumber() && v.at("most").number >= 0 ? static_cast<int>(std::min(99.0, std::floor(v.at("most").number))) : -1;
+  // (2.6.x lane editor: its own route)
+  r.way.clear();
+  if (v.at("way").isArray())
+    for (const Json& j : v.at("way").array) {
+      RoutePlace place;
+      place.x = j.at("x").asNum();
+      place.z = j.at("z").asNum();
+      const std::string road = j.at("road").asStr();
+      if (road == "motorway" || road == "rural") place.road = road;
+      if (place.x == place.x && place.z == place.z && r.way.size() < 40) r.way.push_back(std::move(place));
+    }
+  if (r.way.size() < 2) r.way.clear();
   if (!validContentId(r.id)) return false;
   if (r.off) return !r.replaces.empty();
   // (a lesson must have something to do)
-  if (r.kind == "route" || r.kind == "exam") return !r.targets.empty() || !r.route.empty();
+  if (r.kind == "route" || r.kind == "exam") return !r.targets.empty() || !r.route.empty() || !r.way.empty();
   if (r.kind == "yard") return !r.drills.empty() || (!r.tasks.empty() && r.yard.empty());
   return !r.yard.empty();
 }

@@ -84,7 +84,7 @@ AerialPrefs AerialPrefs::fromText(const std::string& text) {
   const double derive = j.at("derive").asNum();
   p.derive = derive == 1 ? 1 : derive == 0 ? 0 : -1;
   const std::string mode = j.at("mode").asStr();
-  if (mode == "swipe" || mode == "blink") p.mode = mode;
+  if (mode == "swipe" || mode == "blink" || mode == "ground" /* 2.6.x lane editor */) p.mode = mode;
   const double opacity = j.at("opacity").asNum(), swipe = j.at("swipe").asNum();
   if (opacity == opacity) p.opacity = std::max(0.1, std::min(1.0, opacity));
   if (swipe == swipe) p.swipe = std::max(0.0, std::min(1.0, swipe));
@@ -233,6 +233,7 @@ AerialPanel::AerialPanel(AerialHost host_) : host(std::move(host_)) {
 
 AerialPanel::~AerialPanel() {
   *alive_ = false;
+  if (drape_ && host.scene) host.scene->remove(drape_->group);  // (2.6.x lane editor)
   layer.remove();
   creditEl.remove();
   divider.remove();
@@ -281,8 +282,8 @@ void AerialPanel::setOn(bool now) {
   on = now;
   message.clear();
   dirty_ = true;
-  // (a picture lies true to scale only under the view from above)
-  if (on && host.setTop && host.view && host.view() && !host.view()->top) {
+  // (a picture lies true to scale only under the view from above – 2.6.x lane editor: or laid onto the ground)
+  if (on && prefs.mode != "ground" && host.setTop && host.view && host.view() && !host.view()->top) {
     host.setTop(true);
     message = t("ed.aerial.top");
   }
@@ -304,6 +305,7 @@ void AerialPanel::close() {
   creditEl.hidden(true);
   divider.hidden(true);
   holdEl.hidden(true);
+  hideGround();  // (2.6.x lane editor)
   // (off until the player switches it on again: every picture asks a service)
   on = false;
 }
@@ -455,8 +457,64 @@ void AerialPanel::draw(double size, double dpr) {
   for (const std::string& c : credits) credit_ += (credit_.empty() ? "" : " · ") + c;
 }
 
+// --- 2.6.x lane editor: the picture draped onto the terrain ---
+void AerialPanel::hideGround() {
+  if (drape_) drape_->show(false);
+}
+
+void AerialPanel::frameGround(const EditCamera& view) {
+  layer.hidden(true);
+  divider.hidden(true);
+  holdEl.hidden(true);
+  if (!host.scene) return;
+  if (!drape_) {
+    drape_ = std::make_unique<AerialDrape>();
+    host.scene->add(drape_->group);
+  }
+  const dom::Rect r = host.canvas.getBoundingClientRect();
+  const double mpp = host.metresPerPixel ? host.metresPerPixel() : 0;
+  if (r.width <= 0 || r.height <= 0 || !(mpp > 0)) return;
+  // the square round the place looked at: about twice what the screen shows there, in steps of √2 (a zoom does not
+  // draw it anew at every picture), its middle in steps of a quarter of it
+  const double want = std::clamp(std::max(r.width, r.height) * mpp * 2, 160.0, 3000.0);
+  const double side = 160 * std::pow(std::sqrt(2.0), std::ceil(std::log(want / 160) / std::log(std::sqrt(2.0)) - 1e-9));
+  const double q = side / 4;
+  const double size = 1024;
+  cx_ = std::round(view.x / q) * q;
+  cz_ = std::round(view.z / q) * q;
+  scale_ = size / side;
+  const std::string key = jsNumberText(cx_) + " " + jsNumberText(cz_) + " " + jsNumberText(side) + " " + prefs.source + " g";
+  const double now = plat::nowMs();
+  if (key != drawn_ || (dropAgainAt_ >= 0 && now >= dropAgainAt_)) {
+    dirty_ = false;
+    drawn_ = key;
+    draw(size, 1);
+    const bool complete = drape_->lay(Canvas(picture), cx_, cz_, side, host.heightAt);
+    // (ground not loaded yet under part of it: laid again in a second)
+    dropAgainAt_ = complete ? -1 : now + 1000;
+    dropSide_ = side;
+  } else if (dirty_) {
+    // (more of the picture arrived: the same square, drawn again)
+    dirty_ = false;
+    draw(size, 1);
+    drape_->pictureChanged();
+  }
+  drape_->strength(held ? 0 : prefs.opacity);
+  drape_->show(true);
+  creditEl.hidden(credit_.empty());
+  if (creditEl.textContent() != credit_) creditEl.textContent(credit_);
+}
+// --- 2.6.x lane editor: end ---
+
 void AerialPanel::frame(Camera& cam) {
   const EditCamera* view = host.view ? host.view() : nullptr;
+  // --- 2.6.x lane editor: "on the ground" – from any view ---
+  if (on && view && prefs.mode == "ground") {
+    frameGround(*view);
+    return;
+  }
+  hideGround();
+  // --- 2.6.x lane editor: end ---
   const bool show = on && view && view->top;
   if (!show) {
     if (!layer.hidden()) {
@@ -800,7 +858,8 @@ void AerialPanel::panel(const dom::El& into) {
     const dom::El r = el("div", "ed-row ed-aerial-mode");
     r.append(el("label", "", t("ed.aerial.mode")));
     const dom::El row = el("div", "ed-choices");
-    for (const auto& [id, key] : {std::pair<const char*, const char*>{"over", "ed.aerial.over"}, {"swipe", "ed.aerial.swipe"}, {"blink", "ed.aerial.blink"}}) {
+    for (const auto& [id, key] : {std::pair<const char*, const char*>{"over", "ed.aerial.over"}, {"swipe", "ed.aerial.swipe"}, {"blink", "ed.aerial.blink"},
+                                  {"ground", "ed.e26.aerial.ground"} /* 2.6.x lane editor */}) {
       const std::string mode = id;
       const bool is = prefs.mode == mode;
       const dom::El b = iconButton(std::string("ed-choice") + (is ? " on" : ""), "", t(key), "", [this, mode] {
@@ -841,7 +900,7 @@ void AerialPanel::panel(const dom::El& into) {
       });
     into.append(hold);
   } else {
-    const bool over = prefs.mode == "over";
+    const bool over = prefs.mode == "over" || prefs.mode == "ground";  // (2.6.x lane editor: the strength of the picture on the ground too)
     const dom::El r = el("div", "ed-row ed-aerial-slide");
     r.append(el("label", "", t(over ? "ed.aerial.opacity" : "ed.aerial.swipe")));
     const dom::El range = el("input", "ed-range");

@@ -150,6 +150,8 @@ struct TaskLayout {
   std::vector<std::array<double, 4>> lines;
   /** cones: u, w */
   std::vector<std::array<double, 2>> cones;
+  /** (2.6.x lane editor) cones knocked over by the car: u, w where each lies, and the way it lies (world yaw) */
+  std::vector<std::array<double, 3>> down;
   /** the loading ramp, if the task has one */
   std::optional<RampRect> ramp;
   /** where the combination has to stand in the end */

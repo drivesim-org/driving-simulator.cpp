@@ -8,6 +8,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <string>
@@ -30,5 +31,16 @@ inline std::vector<std::string> sellsAt(const std::string& osm, double x, double
   return ownList;
 }
 // --- 2.6 lane x: end ---
+
+// --- 2.6.x lane editor: the price sign moved ---
+/** Where a patch puts the station's price sign (x, z, yaw; none: where the map has it).  Null: nobody says. */
+std::function<std::optional<std::array<double, 3>>(const std::string& osm, double x, double z)>& stationSignHook();
+/** Where the price sign stands: where a patch put it, else `own` (the map's). */
+inline std::optional<std::array<double, 3>> signAt(const std::string& osm, double x, double z, const std::optional<std::array<double, 3>>& own) {
+  if (const auto& hook = stationSignHook())
+    if (std::optional<std::array<double, 3>> moved = hook(osm, x, z)) return moved;
+  return own;
+}
+// --- 2.6.x lane editor: end ---
 
 }  // namespace fs::svc

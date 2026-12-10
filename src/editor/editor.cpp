@@ -423,6 +423,12 @@ void Editor::regen(const std::vector<patch::Op>& ops) {
       }
       if (px == px && pz == pz) {
         if (kind == "price") tiles.insert(tileOf(px, pz));
+        // --- 2.6.x lane editor: a price sign moved into another tile – that tile is made anew too ---
+        if (kind == "price" && o.op == "content" && o.v.at("sign").isArray() && o.v.at("sign").array.size() == 3) {
+          const double sx = o.v.at("sign").array[0].asNum(), sz = o.v.at("sign").array[1].asNum();
+          if (sx == sx && sz == sz) tiles.insert(tileOf(sx, sz));
+        }
+        // --- 2.6.x lane editor: end ---
         else queueRoadAt(px, pz);
       }
     }

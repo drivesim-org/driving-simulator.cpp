@@ -59,6 +59,26 @@ struct WallView {
   std::array<WallMaterial, 4> lookBeyond;
 };
 
+// --- 2.6.x lane editor: windows after a house is resized ---
+/** A window, door, balcony or shop front put on a wall by hand that no longer fits the wall (moved corners, a resize, a lower house). */
+struct WallMisfit {
+  size_t wall = 0;
+  /** 'one' | 'doors' | 'balc' | 'shops' and its place in that list of the wall's facade */
+  std::string what;
+  size_t k = 0;
+  /** it would fit when moved along the wall (else it is larger than the wall) */
+  bool movable = false;
+};
+/** What of the facade's own does not fit its wall now (each wall's length and height as the building is). */
+std::vector<WallMisfit> wallMisfits(const BuildingSpec& spec);
+/**
+ * The selected building's facade made to fit its walls again – one step: what is put on a wall by hand and sticks
+ * out is moved along the wall (and down) until it fits; what cannot fit (`dropAll`: everything that does not fit) is
+ * taken away.  False: everything fits.
+ */
+bool fitWalls(Editor& ed, bool dropAll = false);
+// --- 2.6.x lane editor: end ---
+
 /** The wall view of a wall of the selected building (none: no building is selected, or there is no such wall). */
 std::optional<WallView> wallView(const Editor& ed, size_t wall);
 

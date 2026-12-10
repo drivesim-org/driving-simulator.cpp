@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "game/nav.h"
+#include "game/routepresets.h"
 #include "world/types.h"
 
 namespace fs {
@@ -45,6 +46,9 @@ struct CustomLesson {
   std::vector<std::string> fails;
   int most = -1;
   // --- 2.6 lane x: end ---
+  // --- 2.6.x lane editor: a route drawn for it alone (id "lesson:<its id>", game/routeextra.h lessonRouteHook; no places: none) ---
+  RoutePreset way;
+  // --- 2.6.x lane editor: end ---
 };
 
 /** A thing of the kit on a test place (patch/content.h YardPiece): in the place's frame. */
