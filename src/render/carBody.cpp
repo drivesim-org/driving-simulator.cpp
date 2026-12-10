@@ -368,12 +368,17 @@ Layout layout(const CarDims& d) {
   const double zAF = L.zAF = -d.wheelbase / 2;
   const double zAR = L.zAR = d.wheelbase / 2;
   const double H = L.H = d.height;
-  const double belt = L.belt = H * 0.655;
-  const double zCowl = L.zCowl = zAF + 0.36;
-  const double zRoofF = L.zRoofF = zCowl + 0.74;
-  const double zRoofR = L.zRoofR = d.tail == 1 ? zR - 0.42 : d.tail == 2 ? zAR - 0.25 : zAR - 0.02;
-  const double zTailTop = L.zTailTop = d.tail == 1 ? zR - 0.12 : d.tail == 2 ? zAR + 0.38 : zR - 0.32;
-  const double bootY = d.tail == 2 ? belt + 0.04 : belt + 0.02;
+  // (2.6 lane cars: the body's own shape – the default one gives every number as before)
+  static const BodyShape DEFAULT_SHAPE{};
+  const BodyShape& S = d.shape ? *d.shape : DEFAULT_SHAPE;
+  const double belt = L.belt = H * S.belt;
+  const double zCowl = L.zCowl = zAF + S.cowl;
+  const double zRoofF = L.zRoofF = zCowl + S.screen;
+  const double zRoofR = L.zRoofR = !std::isnan(S.roofRear) ? zAR + S.roofRear : d.tail == 1 ? zR - 0.42 : d.tail == 2 ? zAR - 0.25 : zAR - 0.02;
+  const double zTailTop = L.zTailTop = !std::isnan(S.tailTop) ? zAR + S.tailTop : d.tail == 1 ? zR - 0.12 : d.tail == 2 ? zAR + 0.38 : zR - 0.32;
+  const double bootY = !std::isnan(S.bootRise) ? belt + S.bootRise : d.tail == 2 ? belt + 0.04 : belt + 0.02;
+  const double crease = S.crease;
+  const double roofW = S.roofW;
 
   const auto noCabin = [](double z, double w, double yb, double top, double crown = 0.03) {
     Section s;
@@ -387,12 +392,12 @@ Layout layout(const CarDims& d) {
     s.yc = top + crown;
     return s;
   };
-  const auto cabin = [hw](double z, double wr, double yr, double yc, double ybelt) {
+  const auto cabin = [hw, crease](double z, double wr, double yr, double yc, double ybelt) {
     Section s;
     s.z = z;
     s.w = hw;
     s.yb = 0.2;
-    s.ym = 0.63;
+    s.ym = crease;
     s.ybelt = ybelt;
     s.wr = wr;
     s.yr = yr;
@@ -409,17 +414,17 @@ Layout layout(const CarDims& d) {
   Section tailTop = noCabin(zTailTop, hw * 0.985, 0.22, bootY + 0.01, 0.02);
   tailTop.wr = hw * 0.82;
   L.keys = {
-      noCabin(zF, hw * 0.8, 0.3, 0.66, 0.01),
-      noCabin(zF + 0.09, hw * 0.93, 0.21, 0.72, 0.02),
-      noCabin(zF + 0.36, hw * 0.985, 0.19, 0.785),
-      noCabin(zAF, hw, 0.2, 0.88, 0.035),
+      noCabin(zF, hw * S.noseW, 0.3, S.nose0, 0.01),
+      noCabin(zF + 0.09, hw * 0.93, 0.21, S.nose1, 0.02),
+      noCabin(zF + 0.36, hw * 0.985, 0.19, S.nose2),
+      noCabin(zAF, hw, 0.2, S.bonnet, 0.035),
       cowl,
-      cabin(zRoofF, hw * 0.74, H - 0.055, H - 0.004, belt),
-      cabin((zRoofF + zRoofR) / 2, hw * 0.735, H - 0.045, H, belt),
-      cabin(zRoofR, hw * 0.72, H - 0.07, H - 0.022, belt + 0.02),
+      cabin(zRoofF, hw * (0.74 * roofW), H - 0.055, H - 0.004, belt),
+      cabin((zRoofF + zRoofR) / 2, hw * (0.735 * roofW), H - 0.045, H, belt),
+      cabin(zRoofR, hw * (0.72 * roofW), H - 0.07, H - 0.022, belt + 0.02),
       tailTop,
       noCabin(zR - 0.1, hw * 0.94, 0.25, bootY - 0.05, 0.015),
-      noCabin(zR, hw * 0.72, 0.33, bootY - 0.2, 0.005),
+      noCabin(zR, hw * S.tailW, 0.33, bootY - S.tailDrop, 0.005),
   };
 
   L.Ra = d.wheelRadius + 0.075;

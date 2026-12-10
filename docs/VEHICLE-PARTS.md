@@ -63,6 +63,11 @@ Measured on the benchmark scene: 36 cars, 300 meshes fewer, the picture the same
   not merged: no pixel different).
 
 ## 3. Levels of detail (as built, 2.6.x lane perf part B)
+As built (2.6.x lane cars, issue #9): the real cars of docs/CARS.md are `CarDims` with a `BodyShape` of their own –
+the same parts, the same materials, their lamps and grille placed on the flat end faces instead of the generic
+boxes – so each merges into the compact's 19 meshes (`tests/carmodels_test.cpp` checks every car against it).
+
+## 3. Levels of detail
 
 After `mergeParts`, `addFarLevel(group, key, from)` (render/vehicleparts.h) gives the vehicle two levels in an
 `LOD` (the engine's, chosen per camera – a mirror's camera chooses for its own picture):

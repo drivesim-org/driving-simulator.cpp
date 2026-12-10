@@ -2867,5 +2867,12 @@
 "news.2_6_10.intro":"Această versiune aduce mai mult pentru hărți și editor. Nou:",
 "news.2_6_10.lines":"Tăierea unei hărți în bucăți sau unirea hărților păstrează liniile de autobuz și tramvai: o linie care trece peste cusătură este scurtată la stațiile ei de pe fiecare parte, cu tot cu orarul, iar cele două jumătăți ale ei redevin o singură linie când hărțile sunt unite.",
 "news.2_6_10.tiles":"Hărțile decupate dintr-o regiune își iau cu ele și terenul: instrumentul de hărți copiază plăcile regiunii din părțile de hartă comune, iar partea unei regiuni coapte este înscrisă în indexul hărților.",
-"news.2_6_10.deck":"Tablierul unui pod sau drumul unui tunel pot fi acum trase în sus sau în jos direct în vederea 3D a editorului."
+"news.2_6_10.deck":"Tablierul unui pod sau drumul unui tunel pot fi acum trase în sus sau în jos direct în vederea 3D a editorului.",
+"carModel":"Model",
+"carModelSchool":"Mașină de școală",
+"news.next_cars1.intro":"Mașini de la sfârșitul anilor 1990 intră în trafic – prima din două versiuni cu mașini reale din acea vreme. Noutăți:",
+"news.next_cars1.traffic":"Zece caroserii de mașini reale de la sfârșitul anilor 1990 – hatchback-uri, un sedan, break-uri, un monovolum și o dubiță – circulă în trafic, fiecare cu propriile dimensiuni, geamuri și lămpi. Jocul le desenează singur: fără embleme, fără logouri.",
+"news.next_cars1.choose":"Categoria B în meniu: alege una dintre ele ca mașina ta, cu propria masă, propriile motoare și rapoarte. Mașina de școală rămâne implicită.",
+"news.next_cars1.show":"Pe terenul de probă stau într-un rând al lor, cu numele lor: apropie-te de una și urcă pentru a o conduce.",
+"news.next_cars1.take":"O mașină din trafic pe care o preiei se conduce acum ca mașina care este."
 }

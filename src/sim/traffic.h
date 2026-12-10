@@ -207,6 +207,19 @@ struct SelfDriving {
 
 /** the style of a traffic car that is a city bus (12 m, it calls at the stops) */
 inline constexpr int BUS_STYLE = 3;
+// --- 2.6 lane cars ---
+/** the style of a traffic car that is one of the real cars of sim/vehicle/carmodels.h: this + its index there */
+inline constexpr int CAR_MODEL_STYLE = 32;
+/** the index in carModels() of a traffic car of this style (−1: a generic body, a bus, an emergency vehicle) */
+int carModelOfStyle(int style);
+/**
+ * Which body a car of the traffic gets, by its number – so that no random number is drawn for it (the traffic's
+ * dice stay as they were): −1 one of the three generic bodies, else the index of a real car, each by its share
+ * (CarModel::traffic) against the generic ones' (TRAFFIC_GENERIC_SHARE).
+ */
+int trafficModelFor(int64_t id);
+inline constexpr double TRAFFIC_GENERIC_SHARE = 10;
+// --- lane cars: end ---
 // --- 2.6 lane n ---
 /** the paint of the taxis of the traffic (Hellelfenbein, RAL 1015) */
 inline constexpr int TAXI_COLOR = 0xe6d2b5;

@@ -608,6 +608,8 @@ class Game {
   VehicleModel* makeModel(const VehicleDef& def);
   /** the model of the vehicle driven now (the original's getter `model`) */
   VehicleModel& model();
+  /** (2.6 lane cars) the car driven now – the driving-school compact or a real car's body round its cabin (null: another vehicle) */
+  PlayerCar* playerCar();
   void showModel(bool on);
   // (later: truckSpot, nextTask, endTasks, placeAgain, taskDone, updateTask, drillBegin, drillPlace, updateDrill – game.ts:1946)
 
@@ -1206,6 +1208,18 @@ class Game {
   /** (what draws the models there: kept for as long as the game runs) */
   std::vector<std::unique_ptr<VehicleModel>> showModels;
   std::vector<std::unique_ptr<CarExterior>> showExteriors;
+  // --- 2.6 lane cars ---
+  /** the real cars on the test place: their places in showSpots, in the order of carModels() */
+  std::vector<int> showModelSpots;
+  /** the real cars' row on the test place (after the traffic's bodies) */
+  void showCarModels(const YardFrame& frame, double row, double facing, const std::function<double(double, double)>& groundAt);
+  /**
+   * Developer (the pictures of docs/CARS.md, tools/dev/shot.mjs through window._fsx_car_look): the camera at the
+   * real car `i` on the test place – 0 from the front left, 1 from the rear right, 2 from the side; false while the
+   * test place is not built.
+   */
+  bool carLook(int i, int view);
+  // --- lane cars: end ---
   std::vector<std::shared_ptr<TowedModel>> showTowed;
   std::unique_ptr<CyclistModel> showCyclist;
   std::unique_ptr<PlaneModel> showPlane;

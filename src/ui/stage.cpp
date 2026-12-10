@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/ui/stage.ts @ v1.7.7
 #include "ui/stage.h"
+#include "sim/vehicle/carmodels.h"
 
 #include <algorithm>
 #include <array>
@@ -939,11 +940,29 @@ void fillOptions(const std::shared_ptr<Menu>& m, const El& box) {
                            }});
     chips(line(box, icon("gearbox"), m->t("transmission")), items);
   }
-  if (def.powers.size() > 1) {
-    const double now = powerOf(def, sp->powers);
+  // --- 2.6 lane cars: the car of class B as one of the real cars of the late 1990s (sim/vehicle/carmodels.h) ---
+  if (kind == "car") {
     std::vector<Chip> items;
-    for (double ps : def.powers) {
-      const VehicleKind dk = def.kind;
+    items.push_back(Chip{.text = m->t("carModelSchool"), .on = sp->carModel.empty(), .key = "cm-", .act = [sp, m] {
+                           sp->carModel = "";
+                           m->chosenIn(true);
+                         }});
+    for (const CarModel& cm : carModels()) {
+      const std::string id = cm.id;
+      items.push_back(Chip{.text = cm.name, .on = sp->carModel == id, .key = "cm-" + id, .label = cm.name + " (" + cm.years + ")", .act = [sp, id, m] {
+                             sp->carModel = id;
+                             m->chosenIn(true);
+                           }});
+    }
+    chips(line(box, icon("wheel"), m->t("carModel")), items);
+  }
+  const VehicleDef& pdef = withCarModel(def, sp->carModel);   // (its engines: the real car's own)
+  // --- lane cars: end ---
+  if (pdef.powers.size() > 1) {
+    const double now = powerOf(pdef, sp->powers);
+    std::vector<Chip> items;
+    for (double ps : pdef.powers) {
+      const VehicleKind dk = powerKey(pdef);
       items.push_back(Chip{.text = jsStr(ps) + " PS", .on = ps == now, .key = "ps-" + jsStr(ps), .label = jsStr(ps) + " PS (" + jsStr(jsRound(ps * 0.7355)) + " kW)", .act = [sp, dk, ps, m] {
                              sp->powers[dk] = ps;
                              m->chosenIn(true);

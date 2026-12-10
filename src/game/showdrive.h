@@ -34,6 +34,8 @@ struct ShowSpot {
   double height = 0;
   /** what draws it (the vehicle, its trailer) */
   std::vector<Object3D*> roots;
+  /** (2.6 lane cars) the real car it is, driven as such (sim/vehicle/carmodels.h; empty: none) */
+  std::string carModel{};
 };
 
 class ShowSpots {

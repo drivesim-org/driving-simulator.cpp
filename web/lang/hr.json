@@ -2867,5 +2867,12 @@
 "news.2_6_10.intro":"Ova verzija donosi više za karte i uređivač. Novo:",
 "news.2_6_10.lines":"Kad se karta reže na dijelove ili se karte spajaju, autobusne i tramvajske linije ostaju: linija preko šava skraćuje se na svoja stajališta sa svake strane, zajedno s voznim redom, a njezine dvije polovice ponovno postaju jedna linija kad se karte spoje.",
 "news.2_6_10.tiles":"Karte izrezane iz regije nose sa sobom i njezin teren: alat za karte kopira pločice regije iz zajedničkih dijelova karata, a dio zapečene regije upisuje se u kazalo karata.",
-"news.2_6_10.deck":"Kolnik mosta ili cestu tunela sada je moguće povući gore ili dolje izravno u 3D prikazu uređivača."
+"news.2_6_10.deck":"Kolnik mosta ili cestu tunela sada je moguće povući gore ili dolje izravno u 3D prikazu uređivača.",
+"carModel":"Model",
+"carModelSchool":"Vozilo autoškole",
+"news.next_cars1.intro":"U promet stižu automobili s kraja 1990-ih – prvo od dva izdanja sa stvarnim automobilima tog doba. Novo:",
+"news.next_cars1.traffic":"Deset karoserija stvarnih automobila s kraja 1990-ih – hečbekovi, limuzina, karavani, jednovolumen i kombi – vozi u prometu, svaka sa svojim mjerama, prozorima i svjetlima. Igra ih sama crta: bez amblema, bez logotipa.",
+"news.next_cars1.choose":"Kategorija B u izborniku: odaberite jedan od njih kao svoj automobil, s vlastitom masom, motorima i prijenosnim omjerima. Vozilo autoškole ostaje zadano.",
+"news.next_cars1.show":"Na probnom poligonu stoje u vlastitom redu sa svojim imenima: priđite jednom i uđite da ga vozite.",
+"news.next_cars1.take":"Automobil iz prometa koji preuzmete sada se vozi kao automobil koji jest."
 }

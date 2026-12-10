@@ -2867,5 +2867,12 @@
 "news.2_6_10.intro":"Cette version apporte davantage pour les cartes et l'éditeur. Nouveautés :",
 "news.2_6_10.lines":"Découper une carte en morceaux ou assembler des cartes garde leurs lignes de bus et de tramway : une ligne qui passe la couture est raccourcie à ses arrêts de chaque côté, horaire compris, et ses deux moitiés redeviennent une seule ligne quand les cartes sont réunies.",
 "news.2_6_10.tiles":"Les cartes découpées dans une région emportent son terrain : l'outil de cartes copie les tuiles de la région depuis les parties de carte partagées, et la partie d'une région cuite est inscrite dans l'index des cartes.",
-"news.2_6_10.deck":"Le tablier d'un pont ou la route d'un tunnel se tire désormais vers le haut ou vers le bas directement dans la vue 3D de l'éditeur."
+"news.2_6_10.deck":"Le tablier d'un pont ou la route d'un tunnel se tire désormais vers le haut ou vers le bas directement dans la vue 3D de l'éditeur.",
+"carModel":"Modèle",
+"carModelSchool":"Voiture d'auto-école",
+"news.next_cars1.intro":"Des voitures de la fin des années 1990 rejoignent la circulation – la première de deux versions avec de vraies voitures de cette époque. Nouveautés :",
+"news.next_cars1.traffic":"Dix carrosseries de vraies voitures de la fin des années 1990 – compactes, une berline, des breaks, un monospace et une fourgonnette – roulent dans la circulation, chacune avec ses propres dimensions, vitres et feux. Le jeu les dessine lui-même : ni emblèmes, ni logos.",
+"news.next_cars1.choose":"Catégorie B dans le menu : choisissez l'une d'elles comme voiture, avec son propre poids, ses moteurs et ses rapports. La voiture d'auto-école reste le choix par défaut.",
+"news.next_cars1.show":"Sur le terrain d'essai, elles sont alignées dans leur propre rangée avec leurs noms : approchez-vous de l'une d'elles et montez pour la conduire.",
+"news.next_cars1.take":"Une voiture de la circulation que vous reprenez se conduit désormais comme la voiture qu'elle est."
 }

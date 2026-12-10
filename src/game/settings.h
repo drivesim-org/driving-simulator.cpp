@@ -144,6 +144,8 @@ struct Settings {
    * it); one of its VehicleDef.powers – a kind not listed has the power it comes with
    */
   std::map<VehicleKind, double> powers;
+  /** (2.6 lane cars) the real car driven as the car of class B (sim/vehicle/carmodels.h id); empty: the driving-school compact */
+  std::string carModel{};
   /**
    * with keys or pedals on the screen the throttle eases off at the current speed limit.
    * Off by default since 1.7.5: no speed is held back unless the player asks for it – one

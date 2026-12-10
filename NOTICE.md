@@ -126,6 +126,26 @@ Alle Klänge (Motoren, Straßenbahn, Flugzeug, Hupen, Türen, Explosion) und die
 erzeugt (Web Audio) – es gibt keine Aufnahmen. Die Musikstücke entstehen beim Abspielen aus Regeln des
 Programms (`src/audio/music.ts`) und stehen wie das Programm unter der AGPL-3.0.
 
+## Fahrzeugmodelle / Vehicle models
+
+Alle Fahrzeuge des Spiels werden zur Laufzeit aus dem Quelltext erzeugt (`src/render/carBody.cpp`,
+`src/render/carshapes.cpp`, `src/render/fleet.cpp` …): Das Spiel enthält keine 3D-Modelle, Texturen oder
+Fotos Dritter. Seit 2.6.x (Issue #9) fahren auch Nachbildungen echter Autos der späten 1990er-Jahre mit – in
+eigener, vereinfachter Geometrie nach den öffentlich bekannten Maßen und Daten, **ohne Embleme, Logos oder
+Schriftzüge der Hersteller**. Ihre Namen (z. B. „Vorbild: VW Golf IV“, „Audi A4 Avant“) dienen nur dazu, das
+Vorbild zu bezeichnen (§ 23 Nr. 2/3 MarkenG); sie stehen nur im Menü und auf dem Testplatz, wo das Spiel die
+Autos benennt. Es besteht keine Verbindung zu den Herstellern (Volkswagen AG, Audi AG u. a.), keine Lizenz und
+keine Billigung durch sie. Die AGPL-3.0 dieses Programms umfasst nur seinen Code und die selbst erzeugte
+Geometrie; sie gewährt **keine Rechte an Marken, Designs oder anderen Schutzrechten Dritter** (AGPLv3 § 7 e).
+Die Prüfung der Register (Designs, Marken) je Modell: `docs/CARS.md`, Abschnitt 4 – dort steht, was noch
+von Hand zu prüfen ist.
+
+All vehicles are generated at run time from the source code; the game contains no third-party 3D models,
+textures or photos. Replicas of real cars of the late 1990s (issue #9) are drawn in our own simplified geometry
+from public measures and data, without badges, logos or lettering of their makers; their names only designate
+the original (§ 23 MarkenG). No connection with, licence from or endorsement by the makers; the AGPL grants no
+rights in third-party trademarks or designs.
+
 ## Verweise auf Rechtsvorschriften
 
 Das Fehlerprotokoll verlinkt die zitierten Paragrafen der Straßenverkehrs-Ordnung auf

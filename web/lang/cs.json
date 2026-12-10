@@ -2867,5 +2867,12 @@
 "news.2_6_10.intro":"Tato verze přináší víc pro mapy a editor. Nové:",
 "news.2_6_10.lines":"Při dělení mapy na kusy nebo spojování map zůstávají jejich autobusové a tramvajové linky: linka přes švem se na každé straně zkrátí na tamní zastávky i s jízdním řádem a při spojení map se její dvě poloviny znovu stanou jednou linkou.",
 "news.2_6_10.tiles":"Mapy vyříznuté z regionu si berou i jeho terén: nástroj pro mapy zkopíruje dlaždice regionu ze sdílených částí map a část zapečeného regionu se zapíše do rejstříku map.",
-"news.2_6_10.deck":"Vozovku mostu nebo silnici tunelu teď lze táhnout nahoru či dolů přímo ve 3D pohledu editoru."
+"news.2_6_10.deck":"Vozovku mostu nebo silnici tunelu teď lze táhnout nahoru či dolů přímo ve 3D pohledu editoru.",
+"carModel":"Model",
+"carModelSchool":"Vůz autoškoly",
+"news.next_cars1.intro":"Do provozu přibývají auta z konce devadesátých let (1990–1999) – první ze dvou verzí se skutečnými auty té doby. Novinky:",
+"news.next_cars1.traffic":"Deset karoserií skutečných aut z konce let 1990–1999 – hatchbacky, sedan, kombi, MPV a dodávka – jezdí v provozu, každá s vlastními rozměry, okny a světly. Hra je kreslí sama: žádné znaky, žádná loga.",
+"news.next_cars1.choose":"Skupina B v nabídce: vyberte si jedno z nich jako své auto, s vlastní hmotností, motory a převody. Vůz autoškoly zůstává výchozí.",
+"news.next_cars1.show":"Na zkušební ploše stojí ve vlastní řadě se svými jmény: dojděte k jednomu a nastupte, abyste ho řídili.",
+"news.next_cars1.take":"Auto z provozu, které převezmete, se teď řídí jako auto, kterým je."
 }

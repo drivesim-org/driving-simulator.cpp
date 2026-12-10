@@ -322,6 +322,7 @@ void Game::enterShow(int i) {
   const ShowSpot& s = showSpots.list[static_cast<size_t>(i)];
   // (the vehicle chosen from now on, as when getting into a parked one)
   settings.vehicle = s.kind;
+  if (s.kind == "car") settings.carModel = s.carModel;   // (2.6 lane cars: a real car is driven as that car)
   saveSettings(settings);
   intoParked = true;
   begin("show", 0, true);

@@ -51,6 +51,7 @@
 #include "platform/frame.h"
 #include "platform/plat.h"
 #include "render/actors.h"
+#include "render/carshapes.h"
 #include "render/crane.h"
 #include "render/far.h"
 #include "render/grass.h"
@@ -123,6 +124,7 @@ BikeVariant bikeVariant(const std::string& kind) {
 
 /** Which model a vehicle is drawn with: its kind of model – for a motorcycle, the build of its class. */
 std::string modelKey(const VehicleDef& def) {
+  if (!def.body.empty()) return "car:" + def.body;   // (2.6 lane cars: each real car its own model)
   return def.model == "motorcycle" ? "motorcycle:" + bikeVariant(def.kind) : def.model;
 }
 
@@ -1432,6 +1434,16 @@ void Game::parkedVisual(Vehicle& v) {
 /** The model a kind of vehicle is drawn with – every kind named (a new one cannot end up as somebody else's). */
 VehicleModel* Game::makeModel(const VehicleDef& def) {
   const ModelKind& mk = def.model;
+  // --- 2.6 lane cars: a real car – its own body round the driving-school car's cabin ---
+  if (mk == "car" && !def.body.empty()) {
+    if (const CarDims* dims = carModelDims(def.body)) {
+      auto c = std::make_unique<PlayerCar>(dims);
+      c->root->visible = false;
+      vehicleModels.push_back(std::move(c));
+      return vehicleModels.back().get();
+    }
+  }
+  // --- lane cars: end ---
   if (mk == "car") return &car;
   std::unique_ptr<VehicleModel> made;
   if (mk == "truck") {
@@ -1469,8 +1481,10 @@ VehicleModel& Game::model() {
   return it != models.end() ? *it->second : car;
 }
 
+PlayerCar* Game::playerCar() { return dynamic_cast<PlayerCar*>(&model()); }   // (2.6 lane cars)
+
 void Game::showModel(bool on) {
-  car.root->visible = on && def->model == "car";
+  car.root->visible = on && def->model == "car" && def->body.empty();   // (2.6 lane cars: a real car is a model of its own)
   const std::string key = modelKey(*def);
   // (the vehicle left standing when the player got into another stays drawn – game/spawncar.ts)
   for (const auto& [k, model] : models)

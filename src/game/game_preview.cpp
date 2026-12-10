@@ -71,7 +71,7 @@ void Game::setMenuPreview(const MenuPreview* p) {
 }
 
 std::string Game::menuPreviewKey(const MenuPreview& p) {
-  return p.kind + "|" + fixed(p.x, 1) + "|" + fixed(p.z, 1) + "|" + fixed(p.yaw, 2) + "|" + (p.stop ? p.stop->name : "") + "|" + settings.tramSet;
+  return p.kind + "|" + fixed(p.x, 1) + "|" + fixed(p.z, 1) + "|" + fixed(p.yaw, 2) + "|" + (p.stop ? p.stop->name : "") + "|" + settings.tramSet + "|" + settings.carModel;   // (2.6 lane cars)
 }
 
 void Game::clearPreview() {
@@ -113,7 +113,7 @@ void Game::placePreview(const MenuPreview& p0) {
   p.x = fit.x;
   p.z = fit.z;
   p.yaw = fit.yaw;
-  const VehicleDef& d = VEHICLES.find(p.kind) ? *VEHICLES.find(p.kind) : VEHICLES.at("car");
+  const VehicleDef& d = withCarModel(VEHICLES.find(p.kind) ? *VEHICLES.find(p.kind) : VEHICLES.at("car"), settings.carModel);   // (2.6 lane cars)
   def = &d;
   TileManager& tiles = *app.tiles;
   const double ty = tiles.heightAt(p.x, p.z);

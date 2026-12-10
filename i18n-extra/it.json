@@ -420,5 +420,12 @@
   "news.2_6_10.intro": "Questa versione porta di più per le mappe e l'editor. Novità:",
   "news.2_6_10.lines": "Tagliare una mappa in pezzi o unire mappe conserva le loro linee di autobus e tram: una linea che passa la cucitura viene accorciata alle sue fermate su ciascun lato, orario compreso, e le sue due metà tornano una sola linea quando le mappe vengono unite.",
   "news.2_6_10.tiles": "Le mappe ritagliate da una regione si portano dietro il suo terreno: lo strumento mappe copia le tessere della regione dalle parti di mappa condivise, e la parte di una regione cotta viene iscritta nell'indice delle mappe.",
-  "news.2_6_10.deck": "L'impalcato di un ponte o la strada di una galleria ora si trascinano in su o in giù direttamente nella vista 3D dell'editor."
+  "news.2_6_10.deck": "L'impalcato di un ponte o la strada di una galleria ora si trascinano in su o in giù direttamente nella vista 3D dell'editor.",
+  "carModel": "Modello",
+  "carModelSchool": "Auto della scuola guida",
+  "news.next_cars1.intro": "Auto della fine degli anni 1990 entrano nel traffico – la prima di due versioni con auto reali di quel periodo. Novità:",
+  "news.next_cars1.traffic": "Dieci carrozzerie di auto reali della fine degli anni 1990 – berline a due volumi, una berlina, station wagon, una monovolume e un furgone – circolano nel traffico, ognuna con le proprie misure, finestrini e luci. Il gioco le disegna da sé: niente stemmi, niente loghi.",
+  "news.next_cars1.choose": "Patente B nel menu: scegli una di esse come tua auto, con peso, motori e rapporti propri. L’auto della scuola guida resta quella predefinita.",
+  "news.next_cars1.show": "Sul campo prove stanno in una fila tutta loro con i loro nomi: avvicinati a una e sali per guidarla.",
+  "news.next_cars1.take": "Un’auto del traffico che prendi in consegna ora si guida come l’auto che è."
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/ui/carousel.ts @ v1.7.7
 #include "ui/carousel.h"
+#include "sim/vehicle/carmodels.h"
 
 #include <algorithm>
 #include <cmath>
@@ -299,10 +300,31 @@ El carouselMenu(const CarouselContext& c) {
       }));
     }
   }
-  if (def.powers.size() > 1) {
-    const double now = powerOf(def, s.powers);
-    for (double ps : def.powers) {
-      const VehicleKind dk = def.kind;
+  // --- 2.6 lane cars: the car of class B as one of the real cars of the late 1990s (sim/vehicle/carmodels.h) ---
+  if (kind == "car") {
+    options.push_back(card("cm-chip", s.carModel.empty(), {text(t("carModelSchool"))}, [sp, save, redraw] {
+      sp->carModel = "";
+      save();
+      redraw();
+    }));
+    for (const CarModel& cm : carModels()) {
+      const std::string id = cm.id;
+      options.push_back(card(
+          "cm-chip", s.carModel == id, {text(cm.name)},
+          [sp, id, save, redraw] {
+            sp->carModel = id;
+            save();
+            redraw();
+          },
+          cm.name + " (" + cm.years + ")"));
+    }
+  }
+  const VehicleDef& pdef = withCarModel(def, s.carModel);   // (its engines: the real car's own)
+  // --- lane cars: end ---
+  if (pdef.powers.size() > 1) {
+    const double now = powerOf(pdef, s.powers);
+    for (double ps : pdef.powers) {
+      const VehicleKind dk = powerKey(pdef);
       options.push_back(card(
           "cm-chip", ps == now, {text(jsStr(ps) + " PS")},
           [sp, dk, ps, save, redraw] {

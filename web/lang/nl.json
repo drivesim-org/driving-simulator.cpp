@@ -2867,5 +2867,12 @@
 "news.2_6_10.intro":"Deze versie brengt meer voor kaarten en de editor. Nieuw:",
 "news.2_6_10.lines":"Een kaart in stukken snijden of kaarten samenvoegen houdt hun bus- en tramlijnen: een lijn over de naad wordt aan elke kant ingekort tot de haltes daar, dienstregeling inbegrepen, en de twee helften worden weer één lijn als de kaarten worden samengevoegd.",
 "news.2_6_10.tiles":"Kaarten die uit een regio worden gesneden nemen het terrein mee: het kaartgereedschap kopieert de tegels van de regio uit de gedeelde kaartdelen, en het deel van een ingebakken regio wordt in de kaartindex ingeschreven.",
-"news.2_6_10.deck":"Het dek van een brug of de weg van een tunnel kun je nu direct in de 3D-weergave van de editor omhoog of omlaag slepen."
+"news.2_6_10.deck":"Het dek van een brug of de weg van een tunnel kun je nu direct in de 3D-weergave van de editor omhoog of omlaag slepen.",
+"carModel":"Model",
+"carModelSchool":"Lesauto",
+"news.next_cars1.intro":"Auto’s van eind jaren 1990 rijden mee – de eerste van twee versies met echte auto’s uit die tijd. Nieuw:",
+"news.next_cars1.traffic":"Tien carrosserieën van echte auto’s van eind jaren 1990 – hatchbacks, een sedan, stationwagens, een MPV en een bestelbus – rijden in het verkeer, elk met eigen maten, ramen en lampen. Het spel tekent ze zelf: geen emblemen, geen logo’s.",
+"news.next_cars1.choose":"Rijbewijs B in het menu: kies er een als jouw auto, met eigen gewicht, motoren en overbrengingen. De lesauto blijft de standaard.",
+"news.next_cars1.show":"Op het testterrein staan ze in een eigen rij met hun namen: loop naar een ervan en stap in om ermee te rijden.",
+"news.next_cars1.take":"Een auto uit het verkeer die je overneemt, rijdt nu als de auto die hij is."
 }

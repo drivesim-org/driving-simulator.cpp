@@ -254,6 +254,7 @@ TexturePtr screenTexture() {
 std::string dimsKey(const CarDims& d) {
   std::string key;
   for (const double v : {d.length, d.width, d.height, d.wheelbase, d.track, d.wheelRadius, d.tyreWidth, d.frontOverhang, static_cast<double>(d.tail)}) key += jsStr(v) + ",";
+  if (d.shape) key += std::string(d.shape->id) + ",";   // (2.6 lane cars: a body of its own shape)
   return key;
 }
 
@@ -346,11 +347,29 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
   blinkR = basic({.color = Color(0x6a3a08)});
   const double hw = sh.halfWidth;
   std::vector<std::pair<GeometryPtr, MaterialPtr>> lamps;
+  // --- 2.6 lane cars: a real car's lamps on its flat nose and tail faces (render/carshapes.h) – the same parts, the same materials ---
+  const BodyShape* faces = d.shape && d.shape->faceLamps ? d.shape : nullptr;
+  if (faces) {
+    const auto onFace = [hw](const BodyShape::Lamp& l, double side, double z) { return box(l.w, l.h, 0.03, side * hw * l.x, l.y, z); };
+    for (const double side : {-1.0, 1.0}) {
+      lamps.push_back({onFace(faces->head, side, sh.zFront + 0.004), head});
+      lamps.push_back({onFace(faces->blink, side, sh.zFront + 0.004), side < 0 ? blinkL : blinkR});
+      lamps.push_back({onFace(faces->tail, side, sh.zRear - 0.004), tail});
+      lamps.push_back({onFace(faces->tailBlink, side, sh.zRear - 0.004), side < 0 ? blinkL : blinkR});
+      lamps.push_back({onFace(faces->reverse, side, sh.zRear - 0.003), reverse});
+    }
+  }
+  // --- lane cars: end ---
   for (const double side : {-1.0, 1.0}) {
+    if (!faces)   // (2.6 lane cars: the generic lamps)
     lamps.push_back({box(0.34, 0.1, 0.05, side * hw * 0.62, 0.635, sh.zFront + 0.115, 0, side * -0.35), head});
+    if (!faces)
     lamps.push_back({box(0.1, 0.07, 0.05, side * hw * 0.86, 0.6, sh.zFront + 0.2, 0, side * -0.8), side < 0 ? blinkL : blinkR});
+    if (!faces)
     lamps.push_back({box(0.3, 0.13, 0.05, side * hw * 0.7, 0.9, sh.zRear - 0.115, 0, side * 0.3), tail});
+    if (!faces)
     lamps.push_back({box(0.1, 0.09, 0.05, side * hw * 0.88, 0.9, sh.zRear - 0.19, 0, side * 0.7), side < 0 ? blinkL : blinkR});
+    if (!faces)
     lamps.push_back({box(0.12, 0.05, 0.04, side * hw * 0.45, 0.86, sh.zRear - 0.06), reverse});
     // mirror housings (the player's car builds its own, aligned with the working glass)
     if (!opts.noMirrorHousings) {
@@ -361,7 +380,7 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
   }
   for (const auto& [geo, mat] : lamps) lampMeshes.push_back(solid(geo, mat));
   // grille and number plates
-  solid(box(0.86, 0.14, 0.04, 0, 0.5, sh.zFront + 0.05), trim)->userData["detail"] = 1;   // (2.6 lane perf: the grille – not drawn far off)
+  solid(faces ? box(faces->grille.w, faces->grille.h, 0.03, 0, faces->grille.y, sh.zFront + 0.006) : box(0.86, 0.14, 0.04, 0, 0.5, sh.zFront + 0.05), trim)->userData["detail"] = 1;   // (2.6 lane perf: the grille – not drawn far off; lane cars: a real car's on its face)
   if (!opts.plate.empty()) {
     const TexturePtr tex = plateTexture(opts.plate);
     const MaterialPtr pm = basic({.map = tex});
@@ -421,8 +440,10 @@ void CarExterior::addLettering(const std::string& text, int paint_) {
     m->renderOrder = 4;
     group->add(m);
   };
-  strip(sh.noseOutline, 0.455, 0.625, sh.zFront, -1);
-  strip(sh.tailOutline, 0.435, 0.595, sh.zRear, 1);
+  static const BodyShape PLAIN{};   // (2.6 lane cars: a real car's strips where its lamps leave room)
+  const BodyShape& at = dims.shape ? *dims.shape : PLAIN;
+  strip(sh.noseOutline, at.letterFront[0], at.letterFront[1], sh.zFront, -1);
+  strip(sh.tailOutline, at.letterRear[0], at.letterRear[1], sh.zRear, 1);
   // (the port's, 2.1.3) the flanks: on the doors, between the wheel arches (render/carBody.ts: an arch is the wheel's
   // radius + 7.5 cm round its axle), where the side is flat – from the rocker (0.33 m) up to the shoulder (0.63 m)
   const double arch = dims.wheelRadius + 0.075 + 0.1;
@@ -894,10 +915,20 @@ void buildSeat(Kit& kit, double x, double zFront, double width, double recline, 
 
 }  // namespace
 
-PlayerCar::PlayerCar()
-    : VehicleModel(Vector3(-0.36, 1.2, 0.2)),
+namespace {
+/** (2.6 lane cars) the driver's eye in a real car's body: as far behind its windscreen's foot as in the compact, higher in a taller car */
+Vector3 eyeIn(const CarDims* d) {
+  if (!d) return Vector3(-0.36, 1.2, 0.2);
+  const double zCowl = -(d->wheelbase / 2) + (d->shape ? d->shape->cowl : 0.36);
+  return Vector3(-0.36, 1.2 + std::max(0.0, d->height - 1.46) * 0.6, 0.2 + 0.5 * (zCowl + 0.955));
+}
+}  // namespace
+
+PlayerCar::PlayerCar(const CarDims* dims)
+    : VehicleModel(eyeIn(dims)),
       exterior(0xc9cdd2,
                CarExteriorOptions{
+                   .dims = dims,
                    .plate = "KS FS 2026",
                    .seeThroughGlass = true,
                    .roofSign = true,
@@ -1380,6 +1411,8 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
 }
 
 void PlayerCar::setDetail(bool on) {
+  // (2.6 lane cars: the finer model is the driving-school car's – a real car's body keeps its plain parts)
+  if (exterior.dims.shape) on = false;
   if (on && !detail_) {
     std::vector<Mirror*> all;
     for (const std::unique_ptr<Mirror>& m : mirrors) all.push_back(m.get());

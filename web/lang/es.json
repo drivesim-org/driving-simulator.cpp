@@ -2867,5 +2867,12 @@
 "news.2_6_10.intro":"Esta versión trae más para los mapas y el editor. Novedades:",
 "news.2_6_10.lines":"Al cortar un mapa en trozos o unir mapas se conservan sus líneas de autobús y tranvía: una línea que cruza la costura se acorta a sus paradas de cada lado, con su horario, y sus dos mitades vuelven a ser una sola línea al unir los mapas.",
 "news.2_6_10.tiles":"Los mapas recortados de una región se llevan su terreno: la herramienta de mapas copia las teselas de la región de las partes de mapa compartidas, y la parte de una región horneada se inscribe en el índice de mapas.",
-"news.2_6_10.deck":"El tablero de un puente o la carretera de un túnel ya se pueden arrastrar hacia arriba o hacia abajo directamente en la vista 3D del editor."
+"news.2_6_10.deck":"El tablero de un puente o la carretera de un túnel ya se pueden arrastrar hacia arriba o hacia abajo directamente en la vista 3D del editor.",
+"carModel":"Modelo",
+"carModelSchool":"Coche de autoescuela",
+"news.next_cars1.intro":"Coches de finales de los años 1990 se suman al tráfico: la primera de dos versiones con coches reales de esa época. Novedades:",
+"news.next_cars1.traffic":"Diez carrocerías de coches reales de finales de los años 1990 – compactos, una berlina, familiares, un monovolumen y una furgoneta – circulan en el tráfico, cada una con sus propias medidas, ventanas y luces. El juego las dibuja él mismo: sin emblemas ni logotipos.",
+"news.next_cars1.choose":"Clase B en el menú: elige uno de ellos como tu coche, con su propio peso, motores y desarrollos. El coche de autoescuela sigue siendo el predeterminado.",
+"news.next_cars1.show":"En el recinto de pruebas están en una fila propia con sus nombres: acércate a uno y súbete para conducirlo.",
+"news.next_cars1.take":"Un coche del tráfico que tomas ahora se conduce como el coche que es."
 }

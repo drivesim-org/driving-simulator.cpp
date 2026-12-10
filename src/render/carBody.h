@@ -19,6 +19,60 @@
 
 namespace fs {
 
+// --- 2.6 lane cars ---
+/**
+ * The shape of a body beyond its measures – where the windscreen and the roof begin and end, the heights of
+ * the belt line, the bonnet and the boot, how upright the flanks are, and the lamps on its flat nose and tail
+ * faces.  The defaults are the shape every body had before (the driving-school compact, the traffic's estate and
+ * saloon): a CarDims without a shape is built exactly as it was.  The real cars of issue #9 have their own
+ * (render/carshapes.h).  Heights in metres above the ground, lengths along the car.
+ */
+struct BodyShape {
+  /** names the shape (part of the shell cache's key); empty for the default */
+  const char* id = "";
+  /** belt line (window sills) as a share of the height */
+  double belt = 0.655;
+  /** foot of the windscreen behind the front axle, and how far the windscreen reaches back to the roof */
+  double cowl = 0.36;
+  double screen = 0.74;
+  /** the roof's rear edge and the top of the tail (where the rear window meets it) behind the rear axle; NaN: the tail's own rule */
+  double roofRear = __builtin_nan("");
+  double tailTop = __builtin_nan("");
+  /** the boot's (the tail's) top above the belt line; NaN: the tail's own rule (saloon 4 cm, else 2 cm) */
+  double bootRise = __builtin_nan("");
+  /** heights of the nose's top: at its tip, 9 cm and 36 cm behind it, and over the front axle */
+  double nose0 = 0.66;
+  double nose1 = 0.72;
+  double nose2 = 0.785;
+  double bonnet = 0.88;
+  /** half widths of the flat nose and tail faces (share of the half width); the tail face's top below the boot's */
+  double noseW = 0.8;
+  double tailW = 0.72;
+  double tailDrop = 0.2;
+  /** the widest crease of the flanks along the cabin; the roof's width (scales its share of the width) */
+  double crease = 0.63;
+  double roofW = 1;
+  /** a lamp on a flat end face: its width and height, its middle's distance from the centre line (share of the half width) and height */
+  struct Lamp {
+    double w = 0;
+    double h = 0;
+    double x = 0;
+    double y = 0;
+  };
+  /** the lamps and the grille on the flat end faces (true), or the generic boxes as before (false) */
+  bool faceLamps = false;
+  Lamp head;
+  Lamp blink;
+  Lamp tail;
+  Lamp tailBlink;
+  Lamp reverse;
+  Lamp grille;
+  /** the heights the lettering strips span on the nose and on the tail */
+  double letterFront[2] = {0.455, 0.625};
+  double letterRear[2] = {0.435, 0.595};
+};
+// --- lane cars: end ---
+
 struct CarDims {
   double length = 0;
   double width = 0;
@@ -30,6 +84,8 @@ struct CarDims {
   double frontOverhang = 0;
   /** 0 = hatchback, 1 = estate/van-like long roof, 2 = saloon boot */
   int tail = 0;
+  /** (2.6 lane cars) the body's own shape; null: the default (BodyShape{}) */
+  const BodyShape* shape = nullptr;
 };
 
 inline const CarDims COMPACT_DIMS = {

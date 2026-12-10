@@ -2867,5 +2867,12 @@
 "news.2_6_10.intro":"Rilis ini membawa lebih banyak untuk peta dan editor. Baru:",
 "news.2_6_10.lines":"Memotong peta menjadi beberapa bagian atau menggabungkan peta kini tetap menjaga jalur bus dan trem: jalur yang melintasi sambungan dipendekkan sampai halte-haltenya di tiap sisi, beserta jadwalnya, dan kedua bagiannya menjadi satu jalur lagi saat peta digabungkan.",
 "news.2_6_10.tiles":"Peta yang dipotong dari sebuah wilayah ikut membawa tanahnya: alat peta menyalin petak-petak wilayah dari bagian peta bersama, dan bagian wilayah yang sudah dipanggang dicatat dalam indeks peta.",
-"news.2_6_10.deck":"Lantai jembatan atau jalan terowongan kini bisa ditarik ke atas atau ke bawah langsung di tampilan 3D editor."
+"news.2_6_10.deck":"Lantai jembatan atau jalan terowongan kini bisa ditarik ke atas atau ke bawah langsung di tampilan 3D editor.",
+"carModel":"Model",
+"carModelSchool":"Mobil sekolah mengemudi",
+"news.next_cars1.intro":"Mobil akhir 1990-an ikut di lalu lintas – rilis pertama dari dua rilis dengan mobil nyata dari masa itu. Baru:",
+"news.next_cars1.traffic":"Sepuluh bodi mobil nyata akhir 1990-an – hatchback, sebuah sedan, station wagon, sebuah MPV, dan sebuah van – melaju di lalu lintas, masing-masing dengan ukuran, jendela, dan lampunya sendiri. Game menggambarnya sendiri: tanpa lencana, tanpa logo.",
+"news.next_cars1.choose":"Kelas B di menu: pilih salah satunya sebagai mobilmu, dengan bobot, mesin, dan rasio gigi sendiri. Mobil sekolah mengemudi tetap menjadi bawaan.",
+"news.next_cars1.show":"Di lapangan uji mereka berdiri di barisan sendiri dengan nama-namanya: hampiri salah satunya dan naik untuk mengendarainya.",
+"news.next_cars1.take":"Mobil lalu lintas yang kamu ambil alih kini dikendarai sebagai mobil yang sebenarnya."
 }

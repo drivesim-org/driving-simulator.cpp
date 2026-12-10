@@ -2867,5 +2867,12 @@
 "news.2_6_10.intro":"Bu sürüm haritalar ve editör için daha fazlasını getiriyor. Yeni:",
 "news.2_6_10.lines":"Bir haritayı parçalara ayırmak ya da haritaları birleştirmek otobüs ve tramvay hatlarını korur: dikişin üzerinden geçen bir hat her iki tarafta oradaki duraklarına kadar kısaltılır, tarifesiyle birlikte, ve haritalar birleştirildiğinde iki yarısı yeniden tek hat olur.",
 "news.2_6_10.tiles":"Bir bölgeden kesilen haritalar arazisini de yanında götürür: harita aracı bölgenin karolarını ortak harita parçalarından kopyalar ve pişirilmiş bir bölgenin parçası harita dizinine kaydedilir.",
-"news.2_6_10.deck":"Bir köprünün tabliyesi ya da bir tünelin yolu artık editörün 3B görünümünde doğrudan yukarı veya aşağı sürüklenebilir."
+"news.2_6_10.deck":"Bir köprünün tabliyesi ya da bir tünelin yolu artık editörün 3B görünümünde doğrudan yukarı veya aşağı sürüklenebilir.",
+"carModel":"Model",
+"carModelSchool":"Sürücü kursu aracı",
+"news.next_cars1.intro":"1990’ların sonunun otomobilleri trafiğe katılıyor – o döneme ait gerçek otomobillerle gelen iki sürümün ilki. Yenilikler:",
+"news.next_cars1.traffic":"1990’ların sonuna ait gerçek otomobillerin on gövdesi – hatchback’ler, bir sedan, station wagon’lar, bir minivan ve bir panelvan – trafikte dolaşıyor; her biri kendi ölçüleri, camları ve lambalarıyla. Oyun onları kendisi çiziyor: amblem yok, logo yok.",
+"news.next_cars1.choose":"Menüde B sınıfı: bunlardan birini kendi ağırlığı, motorları ve vites oranlarıyla aracın olarak seç. Sürücü kursu aracı varsayılan olarak kalıyor.",
+"news.next_cars1.show":"Test alanında adlarıyla birlikte kendi sıralarında duruyorlar: birine yürü ve sürmek için bin.",
+"news.next_cars1.take":"Devraldığın bir trafik aracı artık olduğu araç olarak sürülüyor."
 }

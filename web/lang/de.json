@@ -2867,5 +2867,12 @@
 "news.2_6_10.intro":"Diese Version bringt mehr für Karten und den Editor. Neu:",
 "news.2_6_10.lines":"Wird eine Karte zerteilt oder werden Karten zusammengefügt, bleiben ihre Bus- und Straßenbahnlinien erhalten: Eine Linie über die Naht wird auf jeder Seite auf ihre Haltestellen dort gekürzt, samt Fahrplan, und beim Zusammenfügen werden ihre zwei Hälften wieder eine Linie.",
 "news.2_6_10.tiles":"Aus einer Region geschnittene Karten nehmen ihr Gelände mit: Das Kartenwerkzeug kopiert die Kacheln der Region aus den gemeinsamen Kartenteilen, und der Teil einer eingebackenen Region wird im Kartenverzeichnis eingetragen.",
-"news.2_6_10.deck":"Die Fahrbahn einer Brücke oder die Straße eines Tunnels lässt sich jetzt direkt in der 3D-Ansicht des Editors nach oben oder unten ziehen."
+"news.2_6_10.deck":"Die Fahrbahn einer Brücke oder die Straße eines Tunnels lässt sich jetzt direkt in der 3D-Ansicht des Editors nach oben oder unten ziehen.",
+"carModel":"Modell",
+"carModelSchool":"Fahrschulwagen",
+"news.next_cars1.intro":"Autos der späten 1990er fahren mit – die erste von zwei Versionen mit echten Autos dieser Zeit. Neu:",
+"news.next_cars1.traffic":"Zehn Karosserien echter Autos der späten 1990er – Fließheck, Stufenheck, Kombis, ein Großraumwagen und ein Transporter – fahren im Verkehr, jede mit ihren eigenen Maßen, Fenstern und Leuchten. Das Spiel zeichnet sie selbst: keine Embleme, keine Logos.",
+"news.next_cars1.choose":"Klasse B im Menü: Wähle eines davon als dein Auto, mit eigenem Gewicht, eigenen Motoren und eigener Übersetzung. Der Fahrschulwagen bleibt die Voreinstellung.",
+"news.next_cars1.show":"Auf dem Testplatz stehen sie in einer eigenen Reihe mit ihren Namen: Geh zu einem hin und steig ein, um es zu fahren.",
+"news.next_cars1.take":"Ein Auto aus dem Verkehr, das du übernimmst, fährt jetzt als das Auto, das es ist."
 }

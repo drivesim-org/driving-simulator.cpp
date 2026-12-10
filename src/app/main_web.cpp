@@ -328,6 +328,9 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char* fs_info() {
   return json.c_str();
 }
 
+/** (2.6 lane cars) the camera at a real car on the test place, for the pictures of docs/CARS.md: window._fsx_car_look(i, view) */
+extern "C" EMSCRIPTEN_KEEPALIVE int fsx_car_look(int i, int view) { return game && game->carLook(i, view) ? 1 : 0; }
+
 /** window.__fs.ready: the first pictures are drawn (the game's own flag – game.ts sets window.__fs.ready there) */
 extern "C" EMSCRIPTEN_KEEPALIVE int fs_ready() { return viewerReady || (game && game->ready) ? 1 : 0; }
 
