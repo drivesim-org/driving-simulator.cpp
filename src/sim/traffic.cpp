@@ -349,7 +349,7 @@ TrafficCar* Traffic::addCar(Lane& lane, double s, bool bus, const std::optional<
   car->length = bus ? 12 : style == 1 ? 4.55 : 4.25;
   car->width = bus ? 2.55 : 1.8;
   // --- 2.6 lane cars: one of the real cars (chosen by its number, not by the dice), in its own measures ---
-  const int model = bus ? -1 : trafficModelFor(car->id);
+  const int model = bus || !realCars ? -1 : trafficModelFor(car->id);
   if (model >= 0) {
     const CarModel& m = carModels()[static_cast<size_t>(model)];
     car->length = m.length;

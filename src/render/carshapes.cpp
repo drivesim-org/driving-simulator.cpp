@@ -89,7 +89,7 @@ std::vector<BodyShape> build() {
   // E38: the E39's lines stretched – a longer bonnet and wheelbase, the low wide nose
   out.push_back({.id = "e38", .belt = 0.64, .cowl = 0.45, .screen = 0.88, .roofRear = -0.12, .tailTop = 0.48, .bootRise = 0.06, .nose0 = 0.66, .nose1 = 0.72,
                  .nose2 = 0.78, .bonnet = 0.83, .noseW = 0.86, .tailW = 0.88, .tailDrop = 0.1, .crease = 0.62, .roofW = 0.98, .faceLamps = true,
-                 .head = {0.42, 0.10, 0.58, 0.605}, .blink = {0.05, 0.07, 0.80, 0.59}, .tail = {0.44, 0.12, 0.60, 0.80}, .tailBlink = {0.08, 0.05, 0.28, 0.80},
+                 .head = {0.38, 0.10, 0.55, 0.605}, .blink = {0.05, 0.07, 0.80, 0.59}, .tail = {0.44, 0.12, 0.60, 0.80}, .tailBlink = {0.08, 0.05, 0.28, 0.80},
                  .reverse = {0.08, 0.05, 0.28, 0.73}, .grille = {0.30, 0.12, 0, 0.58}, .letterFront = {0.33, 0.46}, .letterRear = {0.42, 0.62}});
   // W202: compact rear-drive saloon – an upright radiator grille (no star) between square headlamps, a high boot
   out.push_back({.id = "w202", .belt = 0.65, .cowl = 0.38, .screen = 0.84, .roofRear = -0.14, .tailTop = 0.40, .bootRise = 0.07, .nose0 = 0.68, .nose1 = 0.74,
@@ -109,7 +109,7 @@ std::vector<BodyShape> build() {
   // Astra G: a rounded hatchback, the windscreen long and raked, tall tail lamps beside the hatch
   out.push_back({.id = "astrag", .belt = 0.64, .cowl = 0.26, .screen = 0.90, .roofRear = 0.10, .tailTop = 0.48, .bootRise = 0.02, .nose0 = 0.67, .nose1 = 0.73,
                  .nose2 = 0.79, .bonnet = 0.84, .noseW = 0.86, .tailW = 0.86, .tailDrop = 0.1, .crease = 0.60, .roofW = 0.98, .faceLamps = true,
-                 .head = {0.36, 0.11, 0.57, 0.61}, .blink = {0.05, 0.08, 0.80, 0.60}, .tail = {0.18, 0.20, 0.73, 0.72}, .tailBlink = {0.06, 0.05, 0.73, 0.59},
+                 .head = {0.36, 0.11, 0.57, 0.61}, .blink = {0.05, 0.08, 0.80, 0.60}, .tail = {0.18, 0.20, 0.71, 0.72}, .tailBlink = {0.06, 0.05, 0.71, 0.59},
                  .reverse = {0.08, 0.05, 0.45, 0.75}, .grille = {0.40, 0.08, 0, 0.60}, .letterFront = {0.36, 0.5}, .letterRear = {0.36, 0.52}});
   // Astra G Caravan: the hatchback's front, a long roof to an upright tailgate
   out.push_back({.id = "astragc", .belt = 0.615, .cowl = 0.26, .screen = 0.90, .roofRear = 0.58, .tailTop = 0.72, .bootRise = 0.02, .nose0 = 0.67, .nose1 = 0.73,
@@ -124,22 +124,22 @@ std::vector<BodyShape> build() {
   // Vectra B saloon: smooth and wedge-shaped, narrow headlamps, a short high boot
   out.push_back({.id = "vectrab", .belt = 0.64, .cowl = 0.32, .screen = 0.88, .roofRear = -0.06, .tailTop = 0.42, .bootRise = 0.06, .nose0 = 0.66, .nose1 = 0.72,
                  .nose2 = 0.78, .bonnet = 0.83, .noseW = 0.86, .tailW = 0.88, .tailDrop = 0.1, .crease = 0.61, .roofW = 0.98, .faceLamps = true,
-                 .head = {0.38, 0.10, 0.57, 0.605}, .blink = {0.05, 0.07, 0.80, 0.60}, .tail = {0.36, 0.12, 0.64, 0.79}, .tailBlink = {0.08, 0.05, 0.32, 0.79},
+                 .head = {0.36, 0.10, 0.55, 0.605}, .blink = {0.05, 0.07, 0.80, 0.60}, .tail = {0.36, 0.12, 0.64, 0.79}, .tailBlink = {0.08, 0.05, 0.32, 0.79},
                  .reverse = {0.08, 0.05, 0.32, 0.72}, .grille = {0.36, 0.08, 0, 0.60}, .letterFront = {0.33, 0.46}, .letterRear = {0.42, 0.62}});
   // Corsa B: small and round – the oval headlamps, a short rounded tail with tall lamps
   out.push_back({.id = "corsab", .belt = 0.62, .cowl = 0.24, .screen = 0.84, .roofRear = 0.22, .tailTop = 0.40, .bootRise = 0.02, .nose0 = 0.67, .nose1 = 0.74,
                  .nose2 = 0.80, .bonnet = 0.84, .noseW = 0.86, .tailW = 0.86, .tailDrop = 0.08, .crease = 0.60, .roofW = 0.96, .faceLamps = true,
-                 .head = {0.26, 0.14, 0.60, 0.59}, .blink = {0.05, 0.06, 0.80, 0.56}, .tail = {0.16, 0.22, 0.74, 0.70}, .tailBlink = {0.16, 0.05, 0.74, 0.555},
+                 .head = {0.26, 0.14, 0.60, 0.59}, .blink = {0.05, 0.06, 0.80, 0.56}, .tail = {0.14, 0.22, 0.70, 0.70}, .tailBlink = {0.14, 0.05, 0.70, 0.555},
                  .reverse = {0.07, 0.05, 0.45, 0.74}, .grille = {0.30, 0.07, 0, 0.60}, .letterFront = {0.34, 0.47}, .letterRear = {0.36, 0.52}});
   // Omega B saloon: rear drive, long and low; long flat headlamps, wide tail lamps
   out.push_back({.id = "omegab", .belt = 0.63, .cowl = 0.42, .screen = 0.90, .roofRear = -0.06, .tailTop = 0.50, .bootRise = 0.06, .nose0 = 0.66, .nose1 = 0.72,
                  .nose2 = 0.78, .bonnet = 0.83, .noseW = 0.86, .tailW = 0.88, .tailDrop = 0.1, .crease = 0.62, .roofW = 0.98, .faceLamps = true,
-                 .head = {0.42, 0.10, 0.56, 0.605}, .blink = {0.05, 0.07, 0.80, 0.60}, .tail = {0.44, 0.12, 0.60, 0.79}, .tailBlink = {0.08, 0.05, 0.27, 0.79},
+                 .head = {0.38, 0.10, 0.54, 0.605}, .blink = {0.05, 0.07, 0.80, 0.60}, .tail = {0.44, 0.12, 0.60, 0.79}, .tailBlink = {0.08, 0.05, 0.27, 0.79},
                  .reverse = {0.08, 0.05, 0.27, 0.72}, .grille = {0.40, 0.08, 0, 0.60}, .letterFront = {0.33, 0.46}, .letterRear = {0.42, 0.62}});
   // Omega B Caravan: the saloon's front, the long roof to the tailgate
-  out.push_back({.id = "omegabc", .belt = 0.615, .cowl = 0.42, .screen = 0.90, .roofRear = 1.0, .tailTop = 1.10, .bootRise = 0.02, .nose0 = 0.66, .nose1 = 0.72,
+  out.push_back({.id = "omegabc", .belt = 0.615, .cowl = 0.42, .screen = 0.90, .roofRear = 0.90, .tailTop = 1.04, .bootRise = 0.02, .nose0 = 0.66, .nose1 = 0.72,
                  .nose2 = 0.78, .bonnet = 0.83, .noseW = 0.86, .tailW = 0.88, .tailDrop = 0.08, .crease = 0.62, .roofW = 0.98, .faceLamps = true,
-                 .head = {0.42, 0.10, 0.56, 0.605}, .blink = {0.05, 0.07, 0.80, 0.60}, .tail = {0.30, 0.12, 0.66, 0.76}, .tailBlink = {0.08, 0.05, 0.36, 0.76},
+                 .head = {0.38, 0.10, 0.54, 0.605}, .blink = {0.05, 0.07, 0.80, 0.60}, .tail = {0.30, 0.12, 0.66, 0.76}, .tailBlink = {0.08, 0.05, 0.36, 0.76},
                  .reverse = {0.08, 0.05, 0.36, 0.69}, .grille = {0.40, 0.08, 0, 0.60}, .letterFront = {0.33, 0.46}, .letterRear = {0.40, 0.58}});
   return out;
 }

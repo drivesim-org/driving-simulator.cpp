@@ -375,6 +375,7 @@ Task<void> Game::boot(URLSearchParams q) {
   // (the green arrows of what is there already – a map in one piece; the pieces of a map in pieces get theirs as they come)
   markArrows(world, *lanes, *signals, world.allNodes);
   traffic = std::make_unique<Traffic>(world, *lanes, *signals);
+  traffic->realCars = true;   // (2.6 lane cars: the real cars of the late 1990s among the traffic)
   // the buses of the lines with timetables come where and when their trips are (src/game/timedtransit.ts)
   {
     BusScheduleHost h;
