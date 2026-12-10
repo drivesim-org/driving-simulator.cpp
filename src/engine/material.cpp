@@ -183,7 +183,6 @@ std::shared_ptr<Material> Material::clone() const {
     m->uniforms[entry.first] = entry.second ? std::make_shared<Uniform>(*entry.second) : nullptr;
   }
   m->defines = defines;
-  m->patch = patch;
   return m;
 }
 

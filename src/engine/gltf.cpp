@@ -1358,6 +1358,8 @@ BuiltHierarchy cloneHierarchy(const BuiltHierarchy& src, const std::function<boo
     auto it = matMap.find(m.get());
     if (it != matMap.end()) return it->second;
     MaterialPtr c = m->clone();
+    // Preserve PBR skinmat shader patch when cloning glTF materials for per-instance recoloring.
+    c->patch = m->patch;
     matMap.emplace(m.get(), c);
     return c;
   };

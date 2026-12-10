@@ -530,6 +530,7 @@ bool TreeModelRenderer::build(Model& m) {
     const bool foliage = seeThrough(*mesh->material);
     // Clone foliage materials so seasonal tinting never mutates shared AssetModels materials.
     const MaterialPtr mat = foliage ? mesh->material->clone() : mesh->material;
+    if (foliage) mat->patch = mesh->material->patch;
     const Color baseCol = mesh->material->color;
     m.full.push_back({instanced(mesh->geometry, mat, 4, "trees:model:full", shadows), mesh->matrixWorld, baseCol, foliage});
     group->add(m.full.back().mesh);
