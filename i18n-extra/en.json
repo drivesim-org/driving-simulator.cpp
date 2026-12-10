@@ -377,10 +377,10 @@
   "v.drillCone.title": "Knocked over a cone",
   "v.drillCone.why": "The cones mark how far the car may go. Watch the corners of the car and go slowly – a cone knocked over is a fault of the task.",
   "drill.r.cone": "A cone went over – mind the corners of the car.",
-  "news.next_editor.intro": "The world editor fills in what 2.6.0 left open:",
-  "news.next_editor.aerial": "The aerial picture can lie on the ground itself (“On the ground”): over hills and seen from any angle, not only straight from above.",
-  "news.next_editor.routes": "Set routes are drawn with one finger along the roads; a lesson can have a route of its own.",
-  "news.next_editor.rules": "New faults: parking in a disabled bay, and driving on in the passing lane of a 2+1 road with nobody to pass. Cones on the practice yard and on test places can be knocked over.",
-  "news.next_editor.garages": "A garage the map only paints becomes a real one with a tap; whoever joins a session later sees the doors as the others left them; a Poly Haven category fills a garage or an area at once.",
-  "news.next_editor.houses": "A station’s price sign can be moved and turned; windows and doors that no longer fit a resized house are moved onto its walls or taken away with one tap."
+  "news.2_6_3.intro": "The world editor fills in what 2.6.0 left open:",
+  "news.2_6_3.aerial": "The aerial picture can lie on the ground itself (“On the ground”): over hills and seen from any angle, not only straight from above.",
+  "news.2_6_3.routes": "Set routes are drawn with one finger along the roads; a lesson can have a route of its own.",
+  "news.2_6_3.rules": "New faults: parking in a disabled bay, and driving on in the passing lane of a 2+1 road with nobody to pass. Cones on the practice yard and on test places can be knocked over.",
+  "news.2_6_3.garages": "A garage the map only paints becomes a real one with a tap; whoever joins a session later sees the doors as the others left them; a Poly Haven category fills a garage or an area at once.",
+  "news.2_6_3.houses": "A station’s price sign can be moved and turned; windows and doors that no longer fit a resized house are moved onto its walls or taken away with one tap."
 }

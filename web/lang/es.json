@@ -2824,10 +2824,10 @@
 "v.drillCone.title":"Cono derribado",
 "v.drillCone.why":"Los conos marcan hasta dónde puede llegar el coche. Vigila las esquinas del coche y ve despacio: un cono derribado es una falta.",
 "drill.r.cone":"Ha caído un cono: cuidado con las esquinas del coche.",
-"news.next_editor.intro":"El editor del mundo completa lo que la 2.6.0 dejó pendiente:",
-"news.next_editor.aerial":"La foto aérea puede tenderse sobre el propio terreno («Sobre el terreno»): sobre colinas y vista desde cualquier ángulo, no solo desde arriba.",
-"news.next_editor.routes":"Las rutas se dibujan con un dedo por las calles; una lección puede tener su propia ruta.",
-"news.next_editor.rules":"Nuevas faltas: aparcar en una plaza para discapacitados y seguir por el carril de adelantamiento de una carretera 2+1 sin nadie a quien adelantar. Los conos de la pista de prácticas y de los lugares de prueba se pueden derribar.",
-"news.next_editor.garages":"Un garaje que el mapa solo pinta se vuelve real con un toque; quien se une más tarde a una sesión ve las puertas como las dejaron los demás; una categoría de Poly Haven llena un garaje o una zona de una vez.",
-"news.next_editor.houses":"El cartel de precios de una gasolinera se puede mover y girar; las ventanas y puertas que ya no caben en una casa redimensionada se colocan en sus paredes o se quitan con un toque."
+"news.2_6_3.intro":"El editor del mundo completa lo que la 2.6.0 dejó pendiente:",
+"news.2_6_3.aerial":"La foto aérea puede tenderse sobre el propio terreno («Sobre el terreno»): sobre colinas y vista desde cualquier ángulo, no solo desde arriba.",
+"news.2_6_3.routes":"Las rutas se dibujan con un dedo por las calles; una lección puede tener su propia ruta.",
+"news.2_6_3.rules":"Nuevas faltas: aparcar en una plaza para discapacitados y seguir por el carril de adelantamiento de una carretera 2+1 sin nadie a quien adelantar. Los conos de la pista de prácticas y de los lugares de prueba se pueden derribar.",
+"news.2_6_3.garages":"Un garaje que el mapa solo pinta se vuelve real con un toque; quien se une más tarde a una sesión ve las puertas como las dejaron los demás; una categoría de Poly Haven llena un garaje o una zona de una vez.",
+"news.2_6_3.houses":"El cartel de precios de una gasolinera se puede mover y girar; las ventanas y puertas que ya no caben en una casa redimensionada se colocan en sus paredes o se quitan con un toque."
 }

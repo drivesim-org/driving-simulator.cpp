@@ -2824,10 +2824,10 @@
 "v.drillCone.title":"Con dărâmat",
 "v.drillCone.why":"Conurile arată până unde poate merge mașina. Atenție la colțurile mașinii și mergi încet – un con dărâmat e o greșeală.",
 "drill.r.cone":"A căzut un con – atenție la colțurile mașinii.",
-"news.next_editor.intro":"Editorul lumii completează ce a lăsat deschis 2.6.0:",
-"news.next_editor.aerial":"Fotografia aeriană poate sta pe sol („Pe sol”): peste dealuri și văzută din orice unghi, nu doar de sus.",
-"news.next_editor.routes":"Traseele se desenează cu un deget pe străzi; o lecție poate avea traseul ei.",
-"news.next_editor.rules":"Greșeli noi: parcarea pe un loc pentru persoane cu dizabilități și mersul pe banda de depășire a unui drum 2+1 fără cineva de depășit. Conurile de pe poligon și de pe locurile de test pot fi dărâmate.",
-"news.next_editor.garages":"Un garaj doar pictat de hartă devine unul adevărat cu o atingere; cine intră mai târziu într-o sesiune vede ușile cum le-au lăsat ceilalți; o categorie Poly Haven umple dintr-odată un garaj sau o zonă.",
-"news.next_editor.houses":"Panoul cu prețuri al unei benzinării poate fi mutat și rotit; ferestrele și ușile care nu mai încap pe o casă redimensionată sunt mutate pe pereți sau eliminate cu o atingere."
+"news.2_6_3.intro":"Editorul lumii completează ce a lăsat deschis 2.6.0:",
+"news.2_6_3.aerial":"Fotografia aeriană poate sta pe sol („Pe sol”): peste dealuri și văzută din orice unghi, nu doar de sus.",
+"news.2_6_3.routes":"Traseele se desenează cu un deget pe străzi; o lecție poate avea traseul ei.",
+"news.2_6_3.rules":"Greșeli noi: parcarea pe un loc pentru persoane cu dizabilități și mersul pe banda de depășire a unui drum 2+1 fără cineva de depășit. Conurile de pe poligon și de pe locurile de test pot fi dărâmate.",
+"news.2_6_3.garages":"Un garaj doar pictat de hartă devine unul adevărat cu o atingere; cine intră mai târziu într-o sesiune vede ușile cum le-au lăsat ceilalți; o categorie Poly Haven umple dintr-odată un garaj sau o zonă.",
+"news.2_6_3.houses":"Panoul cu prețuri al unei benzinării poate fi mutat și rotit; ferestrele și ușile care nu mai încap pe o casă redimensionată sunt mutate pe pereți sau eliminate cu o atingere."
 }

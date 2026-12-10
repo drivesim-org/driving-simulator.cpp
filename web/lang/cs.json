@@ -2824,10 +2824,10 @@
 "v.drillCone.title":"Shozený kužel",
 "v.drillCone.why":"Kužely ukazují, kam až auto smí. Hlídej rohy auta a jeď pomalu – shozený kužel je chyba.",
 "drill.r.cone":"Spadl kužel – dávej pozor na rohy auta.",
-"news.next_editor.intro":"Editor světa doplňuje, co 2.6.0 nechala otevřené:",
-"news.next_editor.aerial":"Letecký snímek může ležet přímo na terénu („Na zemi“): přes kopce a vidět z jakéhokoli úhlu, ne jen shora.",
-"news.next_editor.routes":"Pevné trasy se kreslí jedním prstem po silnicích; lekce může mít vlastní trasu.",
-"news.next_editor.rules":"Nové chyby: parkování na místě pro postižené a jízda v předjížděcím pruhu silnice 2+1, když není koho předjíždět. Kužely na cvičišti a zkušebních plochách lze shodit.",
-"news.next_editor.garages":"Garáž, kterou mapa jen maluje, se jedním klepnutím stane skutečnou; kdo se k sezení připojí později, vidí vrata tak, jak je ostatní nechali; kategorie Poly Haven naplní garáž nebo plochu najednou.",
-"news.next_editor.houses":"Cenovou tabuli čerpací stanice lze přesunout a otočit; okna a dveře, které se už nevejdou na zmenšený dům, se jedním klepnutím posunou na zdi nebo odeberou."
+"news.2_6_3.intro":"Editor světa doplňuje, co 2.6.0 nechala otevřené:",
+"news.2_6_3.aerial":"Letecký snímek může ležet přímo na terénu („Na zemi“): přes kopce a vidět z jakéhokoli úhlu, ne jen shora.",
+"news.2_6_3.routes":"Pevné trasy se kreslí jedním prstem po silnicích; lekce může mít vlastní trasu.",
+"news.2_6_3.rules":"Nové chyby: parkování na místě pro postižené a jízda v předjížděcím pruhu silnice 2+1, když není koho předjíždět. Kužely na cvičišti a zkušebních plochách lze shodit.",
+"news.2_6_3.garages":"Garáž, kterou mapa jen maluje, se jedním klepnutím stane skutečnou; kdo se k sezení připojí později, vidí vrata tak, jak je ostatní nechali; kategorie Poly Haven naplní garáž nebo plochu najednou.",
+"news.2_6_3.houses":"Cenovou tabuli čerpací stanice lze přesunout a otočit; okna a dveře, které se už nevejdou na zmenšený dům, se jedním klepnutím posunou na zdi nebo odeberou."
 }

@@ -2824,10 +2824,10 @@
 "v.drillCone.title":"Feldöntött bólya",
 "v.drillCone.why":"A bóják jelzik, meddig mehet az autó. Figyeld az autó sarkait és menj lassan – a feldöntött bólya hiba.",
 "drill.r.cone":"Feldőlt egy bólya – figyelj az autó sarkaira.",
-"news.next_editor.intro":"A világszerkesztő pótolja, amit a 2.6.0 nyitva hagyott:",
-"news.next_editor.aerial":"A légifotó magán a talajon is fekhet („A talajon”): dombokon át, bármilyen szögből nézve, nem csak felülről.",
-"news.next_editor.routes":"A rögzített útvonalakat egy ujjal lehet az utak mentén rajzolni; egy leckének saját útvonala is lehet.",
-"news.next_editor.rules":"Új hibák: parkolás mozgáskorlátozott helyen, és a 2+1-es út előzősávjában maradás, amikor nincs kit megelőzni. A gyakorlópálya és a tesztterek bólyái feldönthetők.",
-"news.next_editor.garages":"A térképen csak festett garázs egy koppintással igazivá válik; aki később csatlakozik egy menethez, úgy látja a kapukat, ahogy a többiek hagyták; egy Poly Haven-kategória egyszerre tölt meg egy garázst vagy egy területet.",
-"news.next_editor.houses":"A kút ártáblája áthelyezhető és elforgatható; a kisebbre vett ház falaira már nem férő ablakok és ajtók egy koppintással visszakerülnek a falra vagy eltűnnek."
+"news.2_6_3.intro":"A világszerkesztő pótolja, amit a 2.6.0 nyitva hagyott:",
+"news.2_6_3.aerial":"A légifotó magán a talajon is fekhet („A talajon”): dombokon át, bármilyen szögből nézve, nem csak felülről.",
+"news.2_6_3.routes":"A rögzített útvonalakat egy ujjal lehet az utak mentén rajzolni; egy leckének saját útvonala is lehet.",
+"news.2_6_3.rules":"Új hibák: parkolás mozgáskorlátozott helyen, és a 2+1-es út előzősávjában maradás, amikor nincs kit megelőzni. A gyakorlópálya és a tesztterek bólyái feldönthetők.",
+"news.2_6_3.garages":"A térképen csak festett garázs egy koppintással igazivá válik; aki később csatlakozik egy menethez, úgy látja a kapukat, ahogy a többiek hagyták; egy Poly Haven-kategória egyszerre tölt meg egy garázst vagy egy területet.",
+"news.2_6_3.houses":"A kút ártáblája áthelyezhető és elforgatható; a kisebbre vett ház falaira már nem férő ablakok és ajtók egy koppintással visszakerülnek a falra vagy eltűnnek."
 }
