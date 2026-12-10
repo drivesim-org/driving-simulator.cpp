@@ -218,7 +218,7 @@ struct RailVehicle {
   int blockedKind = 0;
   int blockedId = 0;
   double blockedX = 0, blockedZ = 0, blockedIn = 0;
-  /** (2.6, for the people it waits for) the middle of its track where it found that in the way, and the way the track runs there (unit) */
+  /** (2.6, for the people it waits for) the middle of its track where it found that in the way, and the way it runs there (unit) */
   double blockedTx = 0, blockedTz = 0, blockedHx = 0, blockedHz = 0;
 };
 

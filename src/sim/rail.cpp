@@ -543,9 +543,22 @@ void RailTraffic::waitsFor(std::vector<std::array<double, 2>>& out, int kind) co
 
 void RailTraffic::waitsFor(std::vector<std::array<double, 6>>& out, int kind) const {
   out.clear();
-  for (const auto& v : vehicles)
-    if (!v->player && v->blocked && v->blockedKind == kind && v->speed < 0.3)
-      out.push_back({v->blockedX, v->blockedZ, v->blockedTx, v->blockedTz, v->blockedHx, v->blockedHz});
+  for (const auto& v : vehicles) {
+    if (v->player || !v->blocked || v->blockedKind != kind || v->speed > 0.3) continue;
+    out.push_back({v->blockedX, v->blockedZ, v->blockedTx, v->blockedTz, v->blockedHx, v->blockedHz});
+    // (the people: everybody there on its track, not only the one it saw first – somebody waiting at the kerb behind
+    //  the one walking up to them, a queue on a pavement the tracks run over)
+    if (kind != 3 || !v->consist) continue;
+    const double halfW = v->consist->width / 2;
+    for (const RailObstacle& o : people) {
+      const double dx = o.x - v->blockedTx;
+      const double dz = o.z - v->blockedTz;
+      const double along = dx * v->blockedHx + dz * v->blockedHz;
+      const double across = -dx * v->blockedHz + dz * v->blockedHx;
+      if ((o.x != v->blockedX || o.z != v->blockedZ) && along > -2.5 && along < 5 && std::abs(across) < o.r + halfW + 0.25)
+        out.push_back({o.x, o.z, v->blockedTx, v->blockedTz, v->blockedHx, v->blockedHz});
+    }
+  }
 }
 
 bool RailTraffic::hasLine(int path, int dir) const {
@@ -1160,12 +1173,12 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
         if (od < o.r + halfW + 0.25) {
           blockIn = std::min(blockIn, dist);
           blockedBy = oi;
-          // (where on the track, and its way there: RailVehicle::blockedTx …)
+          // (where on the track, and the way it runs there: RailVehicle::blockedTx …)
           const double tl = std::hypot(tmp.tx, tmp.tz);
           v.blockedTx = tmp.x;
           v.blockedTz = tmp.z;
-          v.blockedHx = tl > 0 ? tmp.tx / tl : 0;
-          v.blockedHz = tl > 0 ? tmp.tz / tl : 0;
+          v.blockedHx = tl > 0 ? cd * tmp.tx / tl : 0;
+          v.blockedHz = tl > 0 ? cd * tmp.tz / tl : 0;
           break;
         }
       }

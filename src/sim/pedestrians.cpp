@@ -506,17 +506,22 @@ void Crowd::update(double dt, const PlayerState& player_, const std::vector<Traf
       if (p->state == "gone") continue;
       // (one of two or three together: their leader, at a kerb, takes them along)
       Person* k = p->mode == MODE::FOLLOW && p->leader ? p->leader : p;
-      if ((k->mode != MODE::PAUSE && k->mode != MODE::KERB) || !k->edge) continue;
+      // (2.6: and whoever stands on it on their way – in a queue on a pavement the tracks run over, behind somebody
+      //  waiting at the kerb; one walking on passes by itself)
+      const bool standing = k->mode == MODE::WALK && k->speed < 0.3;
+      const bool toKerb = standing && k->next == NEXT::KERB && k->xEdge;
+      const bool onWay = standing && (k->next == NEXT::PLAN || k->next == NEXT::JUNCTION || k->next == NEXT::GOAL || k->next == NEXT::WINDOW);
+      if ((k->mode != MODE::PAUSE && k->mode != MODE::KERB && !toKerb && !onWay) || !k->edge) continue;
       const std::array<double, 6>* waitedFor = nullptr;
       for (const std::array<double, 6>& w : railWaits)
         if (std::abs(w[0] - p->x) < 0.3 && std::abs(w[1] - p->z) < 0.3) waitedFor = &w;
       if (!waitedFor) continue;
-      // (2.6) somebody waiting at a kerb to cross: off the track, and on waiting there
-      if (k->mode == MODE::KERB) {
+      // (2.6) somebody waiting at a kerb to cross, or on the way there: off the track, and waiting there
+      if (k->mode == MODE::KERB || toKerb) {
         offTrack(*k, *p, *waitedFor);
         continue;
       }
-      if (k != p) continue;
+      p = k;
       if (p->partner) {
         p->partner->until = time;
         p->partner->partner = nullptr;
@@ -525,7 +530,7 @@ void Crowd::update(double dt, const PlayerState& player_, const std::vector<Traf
       // (two steps on, over to the houses' side – then on their way as planned anew)
       Edge& e = *p->edge;
       p->frac = std::max(p->frac, 0.9);
-      p->goal = p->goal == GOAL::STOP ? GOAL::ERRAND : p->goal;
+      if (p->mode == MODE::PAUSE) p->goal = p->goal == GOAL::STOP ? GOAL::ERRAND : p->goal;
       p->mode = MODE::WALK;
       p->modeT = 0;
       p->state = "walk";
