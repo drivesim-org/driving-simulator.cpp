@@ -188,6 +188,16 @@ the layout today.
   pavement the tracks run over (edge 247567).  Now a person a tram stands before (`RailTraffic::waitsFor(…, 3)` →
   `Crowd::railWaits`) ends any pause, chat partner too, and walks on over to the houses' side of the pavement
   (`pedestrians_test`: offTheTracks).
+  (2.6, p-tram) Again on main (build run 48460661500): the tram stood 216 s for person 332 waiting at the kerb
+  (`MODE::KERB`, a gap: no crossing) at the corner of edge 115332, where the track leaves the road – within the tram's
+  clearance, and the tram's nose on their way over, so `Crowd::clearToGo` waited for it (a vehicle standing on the
+  line): each waited for the other.  And on p-maps (run 48433419258) 85 s before Oberzwehren Mitte for a queue of
+  people standing on the pavement the tracks run over – the tram names only the first it sees.  Now the tram tells
+  where its track is (`RailVehicle::blockedTx` …), `RailTraffic::waitsFor` hands on everybody within its clearance
+  there, and whoever waits at a kerb (or stands on the way to one) steps off the track across its way, 2.5 m from
+  its middle, not onto the carriageway, and waits there (`Crowd::offTrack`); whoever stands on their way along a
+  pavement walks on at the houses' side.  Tests: `pedestrians_test` (kerbOnTheTrack), `game_tramkerb_test` (the
+  place of the run on the real map: `Crowd::waitToCross` and a tram put 30 m before it).
   Why the first rule did not fire at lane 5996 (found with the test's log, v23-tram3): the lane begins at station
   7.5, the tracks' danger area at 6.5 – and their stop point, 5 m before them, lay behind the line of the narrow
   junction before the gap.  A car that had stopped at that line (right before left there) counted as past the stop
@@ -204,6 +214,16 @@ the layout today.
   `levelcrossing_test` (tracksInTheGap with a red crossing's light at the far end of the gap) fails without it.
   `TrafficCar::held` says what a car's stop point was in its last step ("light", "box", "crossing light", "tracks" …);
   `game_watchtram_test` logs it, and the cars round the one the tram stands for.
+  (2.6, p-tram) Again (CI run 48473111598): the tram stood 65 s on lanes 5996/5997 – car 906 had taken the gap
+  behind car 842, still at the gap's far line, and stood behind it with its tail on the rails (then at the crossing's
+  red; a car from the other side, 980, waited at the box it blocked).  `wayOnFree` asked whether the car could go on
+  at the far junction, not whether there was room for it past the tracks.  Now `keepClear` (`Traffic::drive`) also
+  wants room beyond them: nobody slower than 3 m/s on the gap within the tracks' end and a car length and a metre, nor
+  with the tail still in it on a way out of it (along every way on, as far as it would stand: lane 5997's tracks reach
+  past its end) – else it waits before the tracks.  And where a road hardly longer than a car lies between its line and
+  the gap (before lane 5996), it checks the gaps after that road already at its own line: once on that road its front
+  was past the line where it could still wait (CI run 48478777033).  Test: `levelcrossing_test` (tracksInTheGap with a
+  car standing at the far end of the gap) fails without it.
 
 ### Issue #6 of the 2.2.2 playtest (items 1, 9 and 11)
 

@@ -2860,5 +2860,8 @@
 "news.2_6_8.lamps":"Las farolas cercanas se dibujan con «Street Lamp 01» de Poly Haven, un farol en un poste con brazo; más lejos siguen siendo las del juego.",
 "news.2_6_8.benches":"Los bancos colocados en el editor se dibujan con «Painted Wooden Bench» de Poly Haven.",
 "news.2_6_8.near":"Solo las farolas y bancos más cercanos usan los modelos detallados (24 en ordenadores, 8 en móviles), para que la imagen siga fluida; hasta que se descarga un modelo, se dibuja el del juego.",
-"news.2_6_8.credits":"Los modelos se descargan una vez junto con las texturas (unos 14 MB en 2k) y sus autores se citan en «Acerca de»."
+"news.2_6_8.credits":"Los modelos se descargan una vez junto con las texturas (unos 14 MB en 2k) y sus autores se citan en «Acerca de».",
+"news.next_tram.intro":"Dos correcciones para los tranvías retenidos por los peatones y los coches a su alrededor. Corregido:",
+"news.next_tram.fix":"Un tranvía ya no se queda parado durante minutos ante alguien que espera en el bordillo para cruzar donde su vía pasa por la esquina, esperando cada uno al otro: ahora la persona se aparta de la vía, el tranvía pasa y después cruza.",
+"news.next_tram.cars":"Los coches ya no entran en las vías del tranvía justo antes de un cruce cuando no hay sitio para ellos más allá: el que tendría que esperar detrás de otro coche con la parte trasera sobre los raíles ahora espera antes de las vías, y el tranvía no queda retenido un minuto."
 }

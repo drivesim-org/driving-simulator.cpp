@@ -413,5 +413,8 @@
   "news.2_6_8.lamps": "I lampioni vicini sono disegnati con «Street Lamp 01» di Poly Haven, una lanterna su un palo con braccio; più lontano restano quelli del gioco.",
   "news.2_6_8.benches": "Le panchine messe nell'editor sono disegnate con «Painted Wooden Bench» di Poly Haven.",
   "news.2_6_8.near": "Solo i lampioni e le panchine più vicini usano i modelli dettagliati (24 sui computer, 8 sui telefoni), così l'immagine resta fluida; finché un modello non è scaricato si disegna quello del gioco.",
-  "news.2_6_8.credits": "I modelli vengono scaricati una volta insieme alle texture (circa 14 MB a 2k) e i loro autori sono citati in «Informazioni»."
+  "news.2_6_8.credits": "I modelli vengono scaricati una volta insieme alle texture (circa 14 MB a 2k) e i loro autori sono citati in «Informazioni».",
+  "news.next_tram.intro": "Due correzioni per i tram bloccati dai pedoni e dalle auto intorno a loro. Corretto:",
+  "news.next_tram.fix": "Un tram non resta più fermo per minuti davanti a chi aspetta sul bordo del marciapiede per attraversare dove i binari passano sull’angolo, ognuno in attesa dell’altro: ora la persona si scosta dai binari, il tram passa e poi lei attraversa.",
+  "news.next_tram.cars": "Le auto non entrano più sui binari del tram subito prima di un incrocio quando oltre non c’è posto per loro: chi dovrebbe aspettare dietro un’altra auto con la coda sulle rotaie ora aspetta prima dei binari, e il tram non resta fermo per un minuto."
 }

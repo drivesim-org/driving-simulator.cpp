@@ -413,5 +413,8 @@
   "news.2_6_8.lamps": "Street lamps near you are drawn with Poly Haven's “Street Lamp 01”, a lantern on a post with an arm; farther away they stay the game's own.",
   "news.2_6_8.benches": "Benches placed in the editor are drawn with Poly Haven's “Painted Wooden Bench”.",
   "news.2_6_8.near": "Only the nearest lamps and benches use the detailed models (24 on computers, 8 on phones), so the picture stays smooth; until a model has been downloaded, the game's own is drawn.",
-  "news.2_6_8.credits": "The models are downloaded once together with the look's textures (about 14 MB at 2k) and are credited with their authors under “About”."
+  "news.2_6_8.credits": "The models are downloaded once together with the look's textures (about 14 MB at 2k) and are credited with their authors under “About”.",
+  "news.next_tram.intro": "Two fixes for trams held up by the people and the cars around them. Fixed:",
+  "news.next_tram.fix": "A tram no longer stands for minutes before somebody waiting at the kerb to cross where its track runs over the corner, each waiting for the other: they now step off the track, the tram passes, and then they cross.",
+  "news.next_tram.cars": "Cars no longer drive onto tram tracks just before a junction when there is no room for them beyond: one that would have to wait behind another car with its tail on the rails now waits before the tracks, and the tram is not held up for a minute."
 }

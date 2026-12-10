@@ -413,5 +413,8 @@
   "news.2_6_8.lamps": "Pouliční lampy ve vaší blízkosti se kreslí modelem „Street Lamp 01“ z Poly Haven – lucernou na sloupu s ramenem; dál zůstávají lampami ze hry.",
   "news.2_6_8.benches": "Lavičky postavené v editoru se kreslí modelem „Painted Wooden Bench“ z Poly Haven.",
   "news.2_6_8.near": "Jen nejbližší lampy a lavičky používají podrobné modely (24 na počítačích, 8 na telefonech), aby obraz zůstal plynulý; dokud se model nestáhne, kreslí se ten ze hry.",
-  "news.2_6_8.credits": "Modely se stáhnou jednou spolu s texturami (asi 14 MB ve 2k) a jejich autoři jsou uvedeni v části „O hře“."
+  "news.2_6_8.credits": "Modely se stáhnou jednou spolu s texturami (asi 14 MB ve 2k) a jejich autoři jsou uvedeni v části „O hře“.",
+  "news.next_tram.intro": "Dvě opravy pro tramvaje zdržované chodci a auty kolem nich. Opraveno:",
+  "news.next_tram.fix": "Tramvaj už nestojí celé minuty před někým, kdo čeká na obrubníku, aby přešel tam, kde koleje vedou přes roh, zatímco každý čeká na druhého: ten člověk teď ustoupí z kolejí, tramvaj projede a pak přejde.",
+  "news.next_tram.cars": "Auta už nevjíždějí na tramvajové koleje těsně před křižovatkou, když za nimi pro ně není místo: kdo by musel čekat za jiným autem se zádí na kolejích, teď čeká před kolejemi a tramvaj nestojí celou minutu."
 }

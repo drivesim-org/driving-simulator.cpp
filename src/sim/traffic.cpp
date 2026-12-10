@@ -1720,11 +1720,48 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
       double at = base + t->stop;
       if (line) at = at < -0.6 ? *line : jsMin(at, *line);
       if (at < -0.6) return;
-      if (wayOnFree(car, l, base + l.len, player, impatient)) return;
+      // (2.6) room beyond them: nobody standing or creeping in the gap past the tracks, nor with the tail still in it on
+      // the way out – else it would wait behind them on the rails (the real map's lanes 5996/5997, CI run 48473111598:
+      // a second car took the gap behind one waiting at its far end, the tram stood a minute behind its tail)
+      const double need = t->end + car.length + 1;
+      bool room = true;
+      // (along the gap and on: a short junction after it, a short road – every way out, to where it would stand)
+      struct Piece {
+        const Lane* lane;
+        const Connector* conn;
+        double at;
+      };
+      Piece todo[16];
+      int n = 0;
+      todo[n++] = {&l, nullptr, 0};
+      while (n > 0 && room) {
+        const Piece q = todo[--n];
+        const std::vector<TrafficCar*>* on = q.lane ? listOf(onLane, q.lane->id) : listOf(onConn, q.conn->id);
+        if (on)
+          for (const TrafficCar* o : *on)
+            if (o != &car && (q.lane != car.lane || o->s > car.s) && o->v < 3 && q.at + o->s - o->length / 2 < need) room = false;
+        const double end = q.at + (q.lane ? q.lane->len : q.conn->len);
+        if (end >= need) continue;
+        if (q.lane) {
+          for (const Connector* c : q.lane->out)
+            if (n < 16) todo[n++] = {nullptr, c, end};
+        } else if (q.conn->to && n < 16) todo[n++] = {q.conn->to, nullptr, end};
+      }
+      if (room && wayOnFree(car, l, base + l.len, player, impatient)) return;
       hold(jsMax(0, at), "tracks");
     };
     keepClear(*lane, -front, std::nullopt);
-    if (car.next && car.next->to && lane->len - front < 40) keepClear(*car.next->to, lane->len - front + car.next->len, lane->len - front);
+    if (car.next && car.next->to && lane->len - front < 40) {
+      Lane& l1 = *car.next->to;
+      const double b1 = lane->len - front + car.next->len;
+      keepClear(l1, b1, lane->len - front);
+      // (2.6) and a gap after a short road – hardly longer than the car: on the real map the road between the two
+      // junctions before lane 5996 – where it could not stop before the tracks any more once on it (its front past that
+      // road's line when it came onto it): it waits at its own line for any way on over that road (CI run 48478777033)
+      if (l1.len < car.length + 6)
+        for (Connector* c : l1.out)
+          if (c->to) keepClear(*c->to, b1 + l1.len + c->len, lane->len - front);
+    }
   }
   if (stopDist < JS_INF) {
     brakeFor(stopDist + 0.4, 0, 0.6);

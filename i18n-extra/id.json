@@ -413,5 +413,8 @@
   "news.2_6_8.lamps": "Lampu jalan di dekatmu digambar dengan “Street Lamp 01” dari Poly Haven, lentera di tiang berlengan; lebih jauh tetap lampu milik game.",
   "news.2_6_8.benches": "Bangku yang dipasang di editor digambar dengan “Painted Wooden Bench” dari Poly Haven.",
   "news.2_6_8.near": "Hanya lampu dan bangku terdekat yang memakai model rinci (24 di komputer, 8 di ponsel) agar gambar tetap mulus; selama model belum terunduh, yang digambar milik game.",
-  "news.2_6_8.credits": "Model diunduh sekali bersama teksturnya (sekitar 14 MB pada 2k) dan pembuatnya disebut di “Tentang”."
+  "news.2_6_8.credits": "Model diunduh sekali bersama teksturnya (sekitar 14 MB pada 2k) dan pembuatnya disebut di “Tentang”.",
+  "news.next_tram.intro": "Dua perbaikan untuk trem yang tertahan oleh pejalan kaki dan mobil di sekitarnya. Diperbaiki:",
+  "news.next_tram.fix": "Trem tidak lagi berhenti bermenit-menit di depan seseorang yang menunggu di tepi trotoar untuk menyeberang di tempat relnya melintasi sudut, sementara masing-masing menunggu yang lain: kini orang itu menjauh dari rel, trem lewat, lalu ia menyeberang.",
+  "news.next_tram.cars": "Mobil tidak lagi masuk ke rel trem tepat sebelum persimpangan jika di baliknya tidak ada ruang untuknya: mobil yang harus menunggu di belakang mobil lain dengan bagian belakang di atas rel kini menunggu sebelum rel, dan trem tidak tertahan semenit."
 }

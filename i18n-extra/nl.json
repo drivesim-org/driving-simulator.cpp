@@ -413,5 +413,8 @@
   "news.2_6_8.lamps": "Straatlantaarns in je buurt worden getekend met ‘Street Lamp 01’ van Poly Haven, een lantaarn aan een paal met een arm; verder weg blijven het die van het spel.",
   "news.2_6_8.benches": "Banken die in de editor zijn geplaatst, worden getekend met ‘Painted Wooden Bench’ van Poly Haven.",
   "news.2_6_8.near": "Alleen de dichtstbijzijnde lantaarns en banken gebruiken de gedetailleerde modellen (24 op computers, 8 op telefoons), zodat het beeld vloeiend blijft; tot een model is gedownload, wordt dat van het spel getekend.",
-  "news.2_6_8.credits": "De modellen worden één keer samen met de texturen gedownload (ongeveer 14 MB bij 2k) en hun makers worden vermeld onder ‘Over’."
+  "news.2_6_8.credits": "De modellen worden één keer samen met de texturen gedownload (ongeveer 14 MB bij 2k) en hun makers worden vermeld onder ‘Over’.",
+  "news.next_tram.intro": "Twee correcties voor trams die werden opgehouden door voetgangers en auto’s om hen heen. Opgelost:",
+  "news.next_tram.fix": "Een tram staat niet meer minutenlang stil voor iemand die aan de stoeprand wacht om over te steken waar het spoor over de hoek loopt, terwijl ieder op de ander wacht: de persoon stapt nu van het spoor, de tram rijdt door en daarna steekt die over.",
+  "news.next_tram.cars": "Auto’s rijden vlak voor een kruispunt niet meer de tramrails op als er daarachter geen plaats voor ze is: wie achter een andere auto met de achterkant op de rails zou moeten wachten, wacht nu voor het spoor, en de tram wordt geen minuut opgehouden."
 }

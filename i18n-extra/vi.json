@@ -413,5 +413,8 @@
   "news.2_6_8.lamps": "Đèn đường gần bạn được vẽ bằng “Street Lamp 01” của Poly Haven, một chiếc đèn lồng trên cột có cần; xa hơn vẫn là đèn của trò chơi.",
   "news.2_6_8.benches": "Ghế băng đặt trong trình chỉnh sửa được vẽ bằng “Painted Wooden Bench” của Poly Haven.",
   "news.2_6_8.near": "Chỉ những đèn và ghế gần nhất dùng mô hình chi tiết (24 trên máy tính, 8 trên điện thoại) để hình ảnh vẫn mượt; khi mô hình chưa tải xong thì vẽ mô hình của trò chơi.",
-  "news.2_6_8.credits": "Các mô hình được tải một lần cùng vân bề mặt (khoảng 14 MB ở 2k) và tác giả được ghi trong “Giới thiệu”."
+  "news.2_6_8.credits": "Các mô hình được tải một lần cùng vân bề mặt (khoảng 14 MB ở 2k) và tác giả được ghi trong “Giới thiệu”.",
+  "news.next_tram.intro": "Hai bản sửa lỗi cho tàu điện bị người đi bộ và ô tô xung quanh cản lại. Đã sửa:",
+  "news.next_tram.fix": "Tàu điện không còn đứng hàng phút trước một người đang chờ ở mép vỉa hè để băng qua đường ở chỗ đường ray chạy qua góc phố, trong khi bên nào cũng chờ bên kia: giờ người đó bước ra khỏi đường ray, tàu điện chạy qua, rồi họ mới băng qua.",
+  "news.next_tram.cars": "Ô tô không còn chạy lên đường ray tàu điện ngay trước giao lộ khi phía sau đó không còn chỗ cho chúng: xe nào lẽ ra phải chờ sau một xe khác với đuôi nằm trên ray giờ sẽ chờ trước đường ray, và tàu điện không bị giữ lại cả phút."
 }

@@ -2860,5 +2860,8 @@
 "news.2_6_8.lamps":"Ulične svjetiljke u tvojoj blizini crtaju se modelom „Street Lamp 01” s Poly Havena – fenjerom na stupu s krakom; dalje ostaju one iz igre.",
 "news.2_6_8.benches":"Klupe postavljene u uređivaču crtaju se modelom „Painted Wooden Bench” s Poly Havena.",
 "news.2_6_8.near":"Samo najbliže svjetiljke i klupe koriste detaljne modele (24 na računalima, 8 na mobitelima) kako bi slika ostala glatka; dok se model ne preuzme, crta se onaj iz igre.",
-"news.2_6_8.credits":"Modeli se preuzimaju jednom zajedno s teksturama (oko 14 MB u 2k), a njihovi su autori navedeni pod „O igri”."
+"news.2_6_8.credits":"Modeli se preuzimaju jednom zajedno s teksturama (oko 14 MB u 2k), a njihovi su autori navedeni pod „O igri”.",
+"news.next_tram.intro":"Dva ispravka za tramvaje koje su zadržavali pješaci i automobili oko njih. Ispravljeno:",
+"news.next_tram.fix":"Tramvaj više ne stoji minutama pred nekim tko čeka na rubniku da prijeđe ondje gdje tračnice prelaze preko ugla, dok svatko čeka drugoga: ta osoba sada se makne s tračnica, tramvaj prođe, a zatim ona prijeđe.",
+"news.next_tram.cars":"Automobili više ne ulaze na tramvajske tračnice neposredno prije raskrižja kad iza njih nema mjesta: onaj koji bi morao čekati iza drugog automobila sa stražnjim dijelom na tračnicama sada čeka ispred tračnica, a tramvaj ne stoji cijelu minutu."
 }

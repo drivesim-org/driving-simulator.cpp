@@ -413,5 +413,8 @@
   "news.2_6_8.lamps": "Yakınındaki sokak lambaları Poly Haven'ın “Street Lamp 01” modeliyle, kollu bir direk üzerindeki fenerle çiziliyor; daha uzakta oyunun kendi lambaları kalıyor.",
   "news.2_6_8.benches": "Düzenleyicide konan banklar Poly Haven'ın “Painted Wooden Bench” modeliyle çiziliyor.",
   "news.2_6_8.near": "Görüntü akıcı kalsın diye ayrıntılı modelleri yalnızca en yakın lambalar ve banklar kullanıyor (bilgisayarda 24, telefonda 8); bir model inene kadar oyunun kendi modeli çiziliyor.",
-  "news.2_6_8.credits": "Modeller dokularla birlikte bir kez indiriliyor (2k'de yaklaşık 14 MB) ve yazarları “Hakkında” bölümünde anılıyor."
+  "news.2_6_8.credits": "Modeller dokularla birlikte bir kez indiriliyor (2k'de yaklaşık 14 MB) ve yazarları “Hakkında” bölümünde anılıyor.",
+  "news.next_tram.intro": "Çevrelerindeki yayalar ve arabalar yüzünden bekleyen tramvaylar için iki düzeltme. Düzeltildi:",
+  "news.next_tram.fix": "Bir tramvay, rayının köşeden geçtiği yerde karşıya geçmek için kaldırım kenarında bekleyen birinin önünde artık dakikalarca durmuyor; ikisi de birbirini bekliyordu: o kişi artık raydan uzaklaşıyor, tramvay geçiyor, sonra o karşıya geçiyor.",
+  "news.next_tram.cars": "Arabalar artık bir kavşağın hemen önündeki tramvay raylarına, ötesinde kendilerine yer yoksa girmiyor: başka bir arabanın arkasında arka tarafı rayların üzerinde beklemek zorunda kalacak olan araç artık rayların önünde bekliyor ve tramvay bir dakika boyunca tutulmuyor."
 }

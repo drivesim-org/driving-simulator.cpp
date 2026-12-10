@@ -2860,5 +2860,8 @@
 "news.2_6_8.lamps":"Dritat e rrugës pranë teje vizatohen me «Street Lamp 01» të Poly Haven, një fanar mbi shtyllë me krah; më larg mbeten ato të lojës.",
 "news.2_6_8.benches":"Stolat e vendosura në redaktues vizatohen me «Painted Wooden Bench» të Poly Haven.",
 "news.2_6_8.near":"Vetëm dritat dhe stolat më të afërta përdorin modelet e hollësishme (24 në kompjuterë, 8 në telefona), që pamja të mbetet e rrjedhshme; derisa të shkarkohet një model, vizatohet ai i lojës.",
-"news.2_6_8.credits":"Modelet shkarkohen një herë bashkë me teksturat (rreth 14 MB në 2k) dhe autorët e tyre përmenden te «Rreth»."
+"news.2_6_8.credits":"Modelet shkarkohen një herë bashkë me teksturat (rreth 14 MB në 2k) dhe autorët e tyre përmenden te «Rreth».",
+"news.next_tram.intro":"Dy rregullime për tramvajet e mbajtura nga këmbësorët dhe makinat përreth tyre. U rregullua:",
+"news.next_tram.fix":"Një tramvaj nuk qëndron më për minuta para dikujt që pret në buzë të trotuarit për të kaluar aty ku binarët kalojnë mbi qoshe, ndërsa secili pret tjetrin: tani personi largohet nga binarët, tramvaji kalon dhe pastaj ai kalon rrugën.",
+"news.next_tram.cars":"Makinat nuk hyjnë më në binarët e tramvajit pak para një kryqëzimi kur përtej tyre nuk ka vend: ajo që do të duhej të priste pas një makine tjetër me pjesën e pasme mbi binarë tani pret para binarëve, dhe tramvaji nuk mbahet një minutë."
 }

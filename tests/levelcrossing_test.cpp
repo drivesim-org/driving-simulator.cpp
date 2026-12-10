@@ -218,8 +218,9 @@ void noRoomBehind() {
  * mouth of 2 (the junctions' controller's, red): the real map's Heinrich-Plett-Straße, lanes 5996/5997, where the gap's
  * own approach has no light and the people's crossing at its far end has – the cars waited at it on the rails.
  */
-void tracksInTheGap(bool inTheMouth, bool light = false) {
-  test(light        ? "… and a crossing's light at the far end of the gap, red: the car waits before the tracks, not at the light on them"
+void tracksInTheGap(bool inTheMouth, bool light = false, bool queue = false) {
+  test(queue        ? "(2.6) … a car standing at the far end of the gap: the next waits before the tracks, not behind it on them (lanes 5996/5997)"
+       : light      ? "… and a crossing's light at the far end of the gap, red: the car waits before the tracks, not at the light on them"
        : inTheMouth ? "… the tracks at the start of the gap, the car already at its line before them: their stop point lies behind it (the real map's lane 5996)"
                     : "§ 19 Abs. 3 StVO: tracks just before a junction it must give way at – the car waits before them, not on the rails");
   const std::vector<std::pair<double, double>> pts = {{0, 0}, {200, 0}, {216, 0}, {400, 0}, {200, 150}, {216, -150}, {216, 150}};
@@ -331,10 +332,18 @@ void tracksInTheGap(bool inTheMouth, bool light = false) {
        "the tracks' stop point lies behind the car at its line (" + (te ? toFixed(base + te->stop, 1) : std::string("–")) + " m ahead of its front)");
   }
   const int64_t id = car.id;
+  // (queue: one standing at the far end of the gap for the first 25 s – waiting at its line, for whatever)
+  TrafficCar* ahead = queue ? traffic.addCar(gap, gap.len - 2.4) : nullptr;
+  const int64_t aheadId = ahead ? ahead->id : -1;
   bool onGap = false;
   for (double t = 0; t < 25; t += DT) {
     signals.update(DT);
-    traffic.update(DT, light ? WATCHER : player);
+    traffic.update(DT, light || queue ? WATCHER : player);
+    for (TrafficCar* o : traffic.cars)
+      if (o->id == aheadId) {
+        o->s = gap.len - 2.4;
+        o->v = 0;
+      }
     const TrafficCar* c = nullptr;
     for (const TrafficCar* o : traffic.cars)
       if (o->id == id) c = o;
@@ -350,7 +359,8 @@ void tracksInTheGap(bool inTheMouth, bool light = false) {
     signals.update(DT);
     traffic.update(DT, WATCHER);
     for (const TrafficCar* o : traffic.cars)
-      if (o->id == id && o->lane == net.lanes->edgeLanes[2]->fwd[0]) past = true;
+      // (on along whichever road after the junction: straight on, or – the random way it takes there – turning off)
+      if (o->id == id && o->lane && (o->lane == net.lanes->edgeLanes[2]->fwd[0] || (queue && o->lane != &in && o->lane != &gap))) past = true;
   }
   ok(past, "then on over the tracks and the junction");
 }
@@ -512,6 +522,7 @@ int main() {
   noRoomBehind();
   tracksInTheGap(false);
   tracksInTheGap(true);
+  tracksInTheGap(false, false, true);
   tracksInTheGap(false, true);
   theAutopilot();
   playerFaults();

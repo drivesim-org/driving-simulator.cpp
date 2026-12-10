@@ -2861,5 +2861,8 @@ R"FSLANG({
 "news.2_6_8.lamps":"Straßenlaternen in deiner Nähe werden mit „Street Lamp 01“ von Poly Haven gezeichnet, einer Laterne an einem Mast mit Ausleger; weiter entfernt bleiben sie die des Spiels.",
 "news.2_6_8.benches":"Im Editor aufgestellte Bänke werden mit „Painted Wooden Bench“ von Poly Haven gezeichnet.",
 "news.2_6_8.near":"Nur die nächsten Laternen und Bänke nutzen die detaillierten Modelle (24 auf Computern, 8 auf Handys), damit das Bild flüssig bleibt; bis ein Modell heruntergeladen ist, wird das des Spiels gezeichnet.",
-"news.2_6_8.credits":"Die Modelle werden einmal zusammen mit den Texturen der Optik heruntergeladen (etwa 14 MB bei 2k) und unter „Über“ mit ihren Urhebern genannt."
+"news.2_6_8.credits":"Die Modelle werden einmal zusammen mit den Texturen der Optik heruntergeladen (etwa 14 MB bei 2k) und unter „Über“ mit ihren Urhebern genannt.",
+"news.next_tram.intro":"Zwei Korrekturen für Straßenbahnen, die von Fußgängern und Autos aufgehalten wurden. Behoben:",
+"news.next_tram.fix":"Eine Straßenbahn steht nicht mehr minutenlang vor jemandem, der an der Bordsteinkante wartet, um dort über die Straße zu gehen, wo ihr Gleis über die Ecke führt – und jeder wartet auf den anderen: Die Person geht jetzt vom Gleis weg, die Bahn fährt vorbei, und danach geht sie hinüber.",
+"news.next_tram.cars":"Autos fahren kurz vor einer Kreuzung nicht mehr auf Straßenbahngleise, wenn dahinter kein Platz für sie ist: Wer hinter einem anderen Auto mit dem Heck auf den Schienen warten müsste, wartet jetzt vor den Gleisen, und die Straßenbahn wird nicht eine Minute aufgehalten."
 })FSLANG"

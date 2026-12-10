@@ -218,6 +218,8 @@ struct RailVehicle {
   int blockedKind = 0;
   int blockedId = 0;
   double blockedX = 0, blockedZ = 0, blockedIn = 0;
+  /** (2.6, for the people it waits for) the middle of its track where it found that in the way, and the way it runs there (unit) */
+  double blockedTx = 0, blockedTz = 0, blockedHx = 0, blockedHz = 0;
 };
 
 /** how long the doors of a tram take to open or to close (s) */
@@ -432,6 +434,11 @@ class RailTraffic {
 
   /** (2.3.0) Where the cars (`kind` 2) or the people (3) are that trams stand before, waiting for them to clear the track (the traffic's and the crowd's railWaits). */
   void waitsFor(std::vector<std::array<double, 2>>& out, int kind = 2) const;
+  /**
+   * (2.6) The same with where the track is: x, z of what it waits for, x, z of the middle of the track beside it and the
+   * way the track runs there (unit) – somebody waiting at a kerb on the track steps off it across the track's way.
+   */
+  void waitsFor(std::vector<std::array<double, 6>>& out, int kind) const;
 
   /**
    * The way over the tracks from the piece `path` (run in direction `dir`)

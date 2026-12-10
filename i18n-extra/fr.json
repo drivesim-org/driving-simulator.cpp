@@ -413,5 +413,8 @@
   "news.2_6_8.lamps": "Les réverbères proches sont dessinés avec « Street Lamp 01 » de Poly Haven, une lanterne sur un mât avec un bras ; plus loin, ce sont ceux du jeu.",
   "news.2_6_8.benches": "Les bancs placés dans l'éditeur sont dessinés avec « Painted Wooden Bench » de Poly Haven.",
   "news.2_6_8.near": "Seuls les réverbères et bancs les plus proches utilisent les modèles détaillés (24 sur ordinateur, 8 sur téléphone), pour que l'image reste fluide ; tant qu'un modèle n'est pas téléchargé, celui du jeu est dessiné.",
-  "news.2_6_8.credits": "Les modèles sont téléchargés une fois avec les textures (environ 14 Mo en 2k) et leurs auteurs sont cités dans « À propos »."
+  "news.2_6_8.credits": "Les modèles sont téléchargés une fois avec les textures (environ 14 Mo en 2k) et leurs auteurs sont cités dans « À propos ».",
+  "news.next_tram.intro": "Deux corrections pour les trams retenus par les piétons et les voitures autour d’eux. Corrigé :",
+  "news.next_tram.fix": "Un tram ne reste plus arrêté pendant des minutes devant une personne qui attend au bord du trottoir pour traverser là où sa voie passe à l’angle, chacun attendant l’autre : la personne s’écarte maintenant de la voie, le tram passe, puis elle traverse.",
+  "news.next_tram.cars": "Les voitures ne s’engagent plus sur les voies du tram juste avant un carrefour quand il n’y a pas de place pour elles au-delà : celle qui devrait attendre derrière une autre voiture, l’arrière sur les rails, attend désormais avant les voies, et le tram n’est plus retenu une minute."
 }
