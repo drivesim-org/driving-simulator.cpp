@@ -13,6 +13,7 @@
 namespace fs {
 
 bool mergeTrafficCars = true;
+double trafficCarsFar = 40;
 
 namespace {
 
@@ -38,6 +39,12 @@ bool needs(const Material& m, const std::string& name) {
   return true;
 }
 
+/** a part left out far off (`userData["detail"]`) */
+bool isDetail(const Object3D& o) {
+  const auto it = o.userData.find("detail");
+  return it != o.userData.end() && it->second != 0;
+}
+
 bool identity(const Matrix4& m) {
   static const Matrix4 one;
   for (int i = 0; i < 16; i++)
@@ -45,8 +52,8 @@ bool identity(const Matrix4& m) {
   return true;
 }
 
-/** one geometry of the parts, each moved by its own matrix (null: they do not fit together) */
-GeometryPtr fold(const std::vector<Mesh*>& parts) {
+/** one geometry of the parts, each moved by its matrix (`at`: one for each part; empty: each part's own) (null: they do not fit together) */
+GeometryPtr fold(const std::vector<Mesh*>& parts, const std::vector<Matrix4>& at = {}) {
   const Material& mat = *parts[0]->material;
   // the attributes every part has (in the first part's order) – and those the material needs must be among them
   std::vector<std::string> names;
@@ -60,7 +67,8 @@ GeometryPtr fold(const std::vector<Mesh*>& parts) {
     else if (needs(mat, name)) return nullptr;
   }
   std::vector<GeometryPtr> copies;
-  for (Mesh* p : parts) {
+  for (size_t pi = 0; pi < parts.size(); pi++) {
+    Mesh* p = parts[pi];
     const BufferGeometry& g = *p->geometry;
     const GeometryPtr c = make<BufferGeometry>();
     for (const std::string& name : names) c->setAttribute(name, g.getAttribute(name)->clone());
@@ -71,8 +79,9 @@ GeometryPtr fold(const std::vector<Mesh*>& parts) {
       c->setIndex(seq);
     }
     p->updateMatrix();
+    const Matrix4& m = at.empty() ? p->matrix : at[pi];
     // (the identity is left alone: those parts' vertices stay exactly as they were)
-    if (!identity(p->matrix)) c->applyMatrix4(p->matrix);
+    if (!identity(m)) c->applyMatrix4(m);
     copies.push_back(c);
   }
   // (the indices of each part as numbers, so that 16- and 32-bit ones join)
@@ -103,7 +112,7 @@ MergedParts mergeParts(Group& group, const std::string& key) {
     const auto alike = [m](const Bucket& b) {
       const Mesh& f = *b.parts[0];
       return f.material == m->material && f.renderOrder == m->renderOrder && f.castShadow == m->castShadow && f.receiveShadow == m->receiveShadow &&
-             f.frustumCulled == m->frustumCulled && f.visible == m->visible && f.layers == m->layers;
+             f.frustumCulled == m->frustumCulled && f.visible == m->visible && f.layers == m->layers && isDetail(f) == isDetail(*m);
     };
     auto b = std::find_if(buckets.begin(), buckets.end(), alike);
     if (b == buckets.end()) buckets.push_back(Bucket{{m}});
@@ -139,12 +148,93 @@ MergedParts mergeParts(Group& group, const std::string& key) {
     merged->visible = first.visible;
     merged->layers = first.layers;
     merged->userData["merged"] = static_cast<double>(b.parts.size());
+    if (isDetail(first)) merged->userData["detail"] = 1;
     for (Mesh* p : b.parts) group.remove(p->shared_from_this());
     group.add(merged);
   }
   for (const ObjectPtr& c : group.children)
     if (c->type == ObjectType::Mesh) out.after++;
   return out;
+}
+
+std::shared_ptr<LOD> addFarLevel(Group& group, const std::string& key, double from) {
+  static std::map<std::string, std::vector<GeometryPtr>>* CACHE = new std::map<std::string, std::vector<GeometryPtr>>();
+  const std::shared_ptr<Group> near = make<Group>();
+  near->name = "near";
+  const std::shared_ptr<Group> far = make<Group>();
+  far->name = "far";
+  const std::vector<ObjectPtr> parts = group.children;
+  // the parts that move, held still: their meshes by what draws them, each with its place in the vehicle
+  struct Frozen {
+    std::vector<Mesh*> meshes;
+    std::vector<Matrix4> at;
+  };
+  std::vector<Frozen> frozen;
+  group.updateMatrixWorld(true);
+  Matrix4 toRoot = group.matrixWorld;
+  toRoot.invert();
+  for (const ObjectPtr& c : parts) {
+    group.remove(c);
+    near->add(c);
+    if (isDetail(*c) || !c->visible) continue;
+    if (c->type == ObjectType::Mesh && c->children.empty()) {
+      const Mesh& m = static_cast<const Mesh&>(*c);
+      const std::shared_ptr<Mesh> copy = make<Mesh>(m.geometry, m.material);
+      copy->materials = m.materials;
+      copy->name = m.name;
+      copy->position = m.position;
+      copy->quaternion = m.quaternion;
+      copy->scale = m.scale;
+      copy->renderOrder = m.renderOrder;
+      copy->castShadow = m.castShadow;
+      copy->receiveShadow = m.receiveShadow;
+      copy->frustumCulled = m.frustumCulled;
+      copy->layers = m.layers;
+      copy->userData = m.userData;
+      far->add(copy);
+    } else if (const auto it = c->userData.find("freeze"); it != c->userData.end() && it->second != 0) {
+      c->traverse([&](Object3D& o) {
+        if (o.type != ObjectType::Mesh || !o.visible || isDetail(o)) return;
+        Mesh& m = static_cast<Mesh&>(o);
+        if (!m.material || !m.materials.empty() || !m.geometry) return;
+        auto f = std::find_if(frozen.begin(), frozen.end(), [&](const Frozen& x) {
+          const Mesh& a = *x.meshes[0];
+          return a.material == m.material && a.castShadow == m.castShadow && a.receiveShadow == m.receiveShadow && a.renderOrder == m.renderOrder;
+        });
+        if (f == frozen.end()) {
+          frozen.push_back({});
+          f = frozen.end() - 1;
+        }
+        f->meshes.push_back(&m);
+        Matrix4 rel;
+        rel.multiplyMatrices(toRoot, o.matrixWorld);
+        f->at.push_back(rel);
+      });
+    }
+  }
+  std::vector<GeometryPtr>* cached = key.empty() ? nullptr : &(*CACHE)[key];
+  for (size_t i = 0; i < frozen.size(); i++) {
+    GeometryPtr geo;
+    if (cached && i < cached->size()) geo = (*cached)[i];
+    else {
+      geo = fold(frozen[i].meshes, frozen[i].at);
+      if (cached) cached->push_back(geo);
+    }
+    if (!geo) continue;
+    const Mesh& first = *frozen[i].meshes[0];
+    const std::shared_ptr<Mesh> m = make<Mesh>(geo, first.material);
+    m->name = "still";
+    m->castShadow = first.castShadow;
+    m->receiveShadow = first.receiveShadow;
+    m->renderOrder = first.renderOrder;
+    far->add(m);
+  }
+  const std::shared_ptr<LOD> lod = make<LOD>();
+  lod->name = "detail by distance";
+  lod->addLevel(near, 0);
+  lod->addLevel(far, from, 0.1);
+  group.add(lod);
+  return lod;
 }
 
 }  // namespace fs

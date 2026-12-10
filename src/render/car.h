@@ -67,6 +67,8 @@ struct CarExteriorOptions {
    * traffic, which nothing takes apart: `solids` and `lampMeshes` then hold meshes that are no longer in the group
    */
   bool merged = false;
+  /** 2.6 lane perf (part B): a merged car beyond this many metres drawn without its details (0: always with them) */
+  double far = 0;
 };
 
 /** Body, wheels and lamps – everything a car shows from outside. */

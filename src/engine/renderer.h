@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -107,6 +108,11 @@ class Renderer {
      * they are counted anew with each screen picture and the mirrors are drawn before it
      */
     Pass offscreen;
+    /**
+     * (2.6 lane perf, for measuring) when set: draw calls and triangles by what was drawn – "<pass>:<name>", the pass
+     * `main`, `shadow` or `offscreen`, the name the object's or its nearest named ancestor's
+     */
+    std::map<std::string, std::pair<int, int>>* byName = nullptr;
     /** the whole frame: the screen's picture, its shadow map and what was drawn into targets for it */
     int frameCalls() const { return calls + offscreen.calls; }
     int frameTriangles() const { return triangles + offscreen.triangles; }

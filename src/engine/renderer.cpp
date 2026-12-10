@@ -1271,6 +1271,7 @@ struct Renderer::Impl {
           int total = g.index ? static_cast<int>(g.index->count()) : (g.position() ? static_cast<int>(g.position()->count()) : 0);
           int ds = std::max(0, g.drawRange.start);
           int de = g.drawRange.count == INT_MAX ? total : std::min(total, g.drawRange.start + g.drawRange.count);
+          if (g.renderCount != INT_MAX) de = std::min(de, ds + std::max(0, g.renderCount));   // (2.6 lane perf: a level of detail)
           if (!m.materials.empty()) {
             for (const BufferGeometry::Group& grp : g.groups) {
               if (grp.materialIndex < 0 || grp.materialIndex >= static_cast<int>(m.materials.size())) continue;
@@ -1323,6 +1324,16 @@ struct Renderer::Impl {
     if (pass) {
       pass->calls++;
       if (mode == GL_TRIANGLES) pass->triangles += it.count / 3 * instances;
+      if (r.info.byName) {
+        const Object3D* o = it.object;
+        while (o && o->name.empty()) o = o->parent;
+        const char* which = pass == &r.info.main ? "main:" : pass == &r.info.shadow ? "shadow:" : "offscreen:";
+        // (the kind, not the one: "tile 12_34" → "tile", "skin:brick" → "skin")
+        const std::string name = o ? o->name.substr(0, o->name.find_first_of(" :")) : std::string("(unnamed)");
+        auto& e = (*r.info.byName)[which + name];
+        e.first++;
+        if (mode == GL_TRIANGLES) e.second += it.count / 3 * instances;
+      }
     }
     if (mode == GL_TRIANGLES) r.info.triangles += it.count / 3 * instances;
     else if (mode == GL_POINTS) r.info.points += it.count * instances;
@@ -1432,6 +1443,7 @@ struct Renderer::Impl {
       int total = g.index ? static_cast<int>(g.index->count()) : (g.position() ? static_cast<int>(g.position()->count()) : 0);
       it.start = std::max(0, g.drawRange.start);
       it.count = (g.drawRange.count == INT_MAX ? total : std::min(total, g.drawRange.start + g.drawRange.count)) - it.start;
+      if (g.renderCount != INT_MAX) it.count = std::min(it.count, std::max(0, g.renderCount));   // (2.6 lane perf)
       if (it.count > 0) drawCall(it, GL_TRIANGLES);
     }
     setColorWrite(true);

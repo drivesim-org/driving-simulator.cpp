@@ -64,8 +64,35 @@ Measured on the benchmark scene: 36 cars, 300 meshes fewer, the picture the same
 
 As built (2.6.x lane cars, issue #9): the real cars of docs/CARS.md are `CarDims` with a `BodyShape` of their own –
 the same parts, the same materials, their lamps and grille placed on the flat end faces instead of the generic
-boxes – so each merges into the compact's 19 meshes (`tests/carmodels_test.cpp` checks every car against it).
+boxes – so each merges into the compact's 19 meshes and has the same far level (11 draws) as every traffic car
+(`tests/carmodels_test.cpp` checks every car against the compact).
 
-## 3. Levels of detail
+## 3. Levels of detail (as built, 2.6.x lane perf part B)
 
-(Part B of the perf lane – vehicle LOD – adds here how a part says from which distance on it is left out.)
+After `mergeParts`, `addFarLevel(group, key, from)` (render/vehicleparts.h) gives the vehicle two levels in an
+`LOD` (the engine's, chosen per camera – a mirror's camera chooses for its own picture):
+
+| Level | Drawn | What is in it |
+| --- | --- | --- |
+| `near` | closer than `from` metres (10 % hysteresis on the way back) | everything, as built – the merged meshes and the moving groups |
+| `far` | from `from` on | the meshes **without** `userData["detail"]` (the same geometry and material as near – nothing new on the GPU), and the groups marked `userData["freeze"]` held still in the pose they had when built, merged by material (the four tyres one mesh, the four rims another) |
+
+How a part says where it is drawn:
+
+- `mesh->userData["detail"] = 1` – near only: small things unreadable at that distance (mirror housings, grille,
+  number plates, lettering strips).  Detail parts are merged only with detail parts.
+- `group->userData["freeze"] = 1` – a moving group that is still drawn far off, but no longer moves (the wheels: at
+  40 m a wheel's turning and steering is a pixel or two).
+- a group without `freeze` – near only (a door that opens, a wiper).
+- everything else – both levels.
+
+What stays far off on purpose: the body (paint, pillars), the trim, the **glass** (the shell's windows are openings –
+without the glass one would see through the car), and the **lamps** (at night they are what one sees of a car far off;
+their colours keep following the brake, the indicators, the reverse light).
+
+The traffic: `CarExteriorOptions{.merged = true, .far = trafficCarsFar}` (40 m): a car far off is 2 + 1 + 1 + 5 + 2 =
+**11 draws** (body, glass, trim, 5 lamp materials, tyres, rims) instead of 19 near (28 before merging).  On the
+benchmark scene's views it changes 0, 0 and 42 pixels of 921 600 (docs/PERF-RESEARCH.md §7.3).
+
+A new car: mark its details and its wheels as above, call `addFarLevel` with its `far` option, and add it to the
+benchmark's comparison.

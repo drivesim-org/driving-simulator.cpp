@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/render/tiles.ts @ v1.7.7
 #include "render/tiles.h"
+#include "render/tilelod.h"
 
 #include <cmath>
 
@@ -126,6 +127,22 @@ void TileManager::update(double x, double z) {
   }
   for (LoadedTile* t : gone) unload(*t);
 }
+
+// --- 2.6 lane perf: the tile layers' level of detail (render/tilelod.h) ---
+void TileManager::detailFor(double x, double z) {
+  for (auto& [key, tile] : tiles) {
+    const TileHeader& h = tile->header;
+    const double half = grid_.size / 2;
+    const double dx = std::max(0.0, std::abs(x - h.cx) - half), dz = std::max(0.0, std::abs(z - h.cz) - half);
+    const double thin = tileLayerLod ? thinFor(std::hypot(dx, dz)) : 0;
+    for (const ObjectPtr& c : tile->group->children) {
+      if (c->type != ObjectType::Mesh || !c->userData.count("thickFirst")) continue;
+      BufferGeometry& g = *static_cast<Mesh&>(*c).geometry;
+      g.renderCount = thin > 0 ? indicesThicker(g, POS_XZ_SCALE, POS_Y_SCALE, POS_XZ_SCALE, thin) : INT_MAX;
+    }
+  }
+}
+// --- lane perf: end ---
 
 bool TileManager::covers(double x, double z) const {
   const int ix = static_cast<int>(std::floor((x - grid_.x0) / grid_.size));
@@ -357,12 +374,16 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
     if (setup) setup(*g);
     g->computeVertexNormals();
     g->computeBoundingSphere();
+    // --- 2.6 lane perf: the triangles thickest first, for the level of detail (render/tilelod.h; the normals are made) ---
+    sortThickestFirst(*g, POS_XZ_SCALE, POS_Y_SCALE, POS_XZ_SCALE);
+    // --- lane perf: end ---
     auto m = make<Mesh>(g, mat);
     m->position.set(h.cx, h.yBase, h.cz);
     m->scale.set(POS_XZ_SCALE, POS_Y_SCALE, POS_XZ_SCALE);
     m->updateMatrix();
     m->matrixAutoUpdate = false;
     m->name = name;
+    m->userData["thickFirst"] = 1;   // (2.6 lane perf)
     group->add(m);
     return m;
   };

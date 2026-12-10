@@ -158,6 +158,11 @@ void parts() {
     const int merged = count(d, true);
     std::printf("  %-20s %d meshes (%d before merging)\n", carModels()[i].name.c_str(), merged, plain);
     CHECK(merged == compact && plain == compactPlain, "%s: the compact's budget (%d / %d meshes, the compact %d / %d)", carModels()[i].id.c_str(), merged, plain, compact, compactPlain);
+    // (and with the far level of the traffic – docs/VEHICLE-PARTS.md §3: near and far, as the compact's)
+    CarExterior withFar(0x8c1d1d, CarExteriorOptions{.dims = d, .lettering = LETTERING, .merged = true, .far = 40});
+    CarExterior compactFar(0x8c1d1d, CarExteriorOptions{.lettering = LETTERING, .merged = true, .far = 40});
+    CHECK(meshes(*withFar.group) == meshes(*compactFar.group), "%s: near and far levels as the compact's (%d, the compact %d)", carModels()[i].id.c_str(), meshes(*withFar.group),
+          meshes(*compactFar.group));
   }
   // the same body twice: the same shell (built once), the same merged geometry
   const CarDims* d = carModelDims(0);

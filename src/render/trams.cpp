@@ -545,8 +545,22 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         p.head->position.y = v.consist->height + PANTO_FOOT + up;
       }
     }
+    // --- 2.6 lane perf (part B, issue #8 item 12): far off (beyond `farFrom` of the camera) the doors are drawn shut, without
+    //     their leaves, and the destination displays are left out – both unreadable there ---
+    bool far = false;
+    if (view && farFrom > 0 && !v.cars.empty()) {
+      const Vector3& c = view->position;
+      far = std::hypot(v.cars[0].x - c.x, v.cars[0].z - c.z) > farFrom;
+    }
+    if (far != s.far) {
+      s.far = far;
+      s.doorsAt = -1;
+      for (CarParts& p : s.cars)
+        if (p.display) p.display->visible = !far;
+    }
+    // --- lane perf: end ---
     // the doors: only when they have moved since the last picture
-    const double open = std::max(0.0, std::min(1.0, v.doors));
+    const double open = far ? 0.0 : std::max(0.0, std::min(1.0, v.doors));
     if (s.doorsAt != open) {
       s.doorsAt = open;
       placeLeaves(s, open);
@@ -572,6 +586,7 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         const Consist& c = *v.consist;
         auto front = make<Mesh>(displayGeo_, displayMaterial(text));
         front->name = "display";
+        front->visible = !s.far;   // (2.6 lane perf)
         front->position.set(0, c.height - 0.42, -roles[0].len / 2 - 0.035);
         front->rotation.y = M_PI;
         s.cars[0].mesh->add(front);
@@ -579,6 +594,7 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         if (last > 0) {
           auto back = make<Mesh>(displayGeo_, displayMaterial(text));
           back->name = "display";
+          back->visible = !s.far;   // (2.6 lane perf)
           back->position.set(0, c.height - 0.42, roles[last].len / 2 + 0.035);
           s.cars[last].mesh->add(back);
           s.cars[last].display = back;

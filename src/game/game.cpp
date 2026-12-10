@@ -436,6 +436,7 @@ Task<void> Game::boot(URLSearchParams q) {
   traffic->crowd->clock = [] { return berlinSeconds(gameNow()) / 3600; };
   traffic->clockMs = [] { return gameNow(); };  // (2.6 lane n: a bus lane at times only)
   actors->view = app.camera.get();
+  railActors->view = app.camera.get();   // (2.6 lane perf: trams far off without doors and displays)
   actors->highOf = [this](int64_t id) { return beams->traffic.high(id); };
   airfieldView = std::make_unique<AirfieldRenderer>([this](double x, double z) { return groundHeight(x, z); },
                                                     [this](double x, double z) { return !std::isnan(this->app.tiles->heightAt(x, z)); });
