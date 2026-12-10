@@ -113,6 +113,16 @@ void record() {
   CHECK(patch::treeRuleFrom(patch::treeRuleJson(r), back) && back.kind == 0 && back.set.size() == 2 && back.set[1].w == 3 && back.s0 == 0.8 && back.s1 == 1.2 && back.turn && back.seed == 7,
         "the rule read as it was written");
   CHECK(!patch::treeRuleFrom(Json::makeObject(), back), "a rule without models is none");
+  {
+    // (what a rule does not say is false: the stock tree's height, the stock tree's turn)
+    patch::TreeModelRule plain;
+    plain.kind = 0;
+    plain.set = {a};
+    patch::TreeModelRule read;
+    CHECK(patch::treeRuleFrom(patch::treeRuleJson(plain), read) && !read.own && !read.turn, "own size and turn not said: off");
+    const TileObject t = patch::treeModelObject(read, 10, 50, 20, 12.5, 0, 0.7);
+    CHECK(std::abs(t.s.value_or(1) - 2.5) < 1e-6 && std::abs(t.yaw.value_or(0) - 0.7) < 1e-6, "a rule's model at the stock tree's height and turn (s %.3f, yaw %.3f)", t.s.value_or(1), t.yaw.value_or(0));
+  }
   int picks[2] = {0, 0};
   for (int i = 0; i < 400; i++) picks[patch::treePick(r, i * 3.7, i * 1.3)]++;
   CHECK(picks[1] > picks[0] * 2 && picks[0] > 40, "drawn by their weights (%d, %d)", picks[0], picks[1]);

@@ -261,6 +261,17 @@ int main() {
       for (int i = 0; i < 120; i++) picture();
       const size_t inView = modelTrees(game) - before;
       CHECK(ed.session.cursor == s1 + 1 && inView >= 1, "%zu trees in the view – one step", inView);
+      {
+        // (sized to the stock trees' heights – the shrub is 6 cm high: as far as a thing's size goes, 50 times ± 15 %)
+        size_t small = 0, all = 0;
+        for (const auto& [key, t] : game.app.tiles->tiles)
+          for (const TileObject& o : t->header.objects)
+            if (patch::isTreeModel(o) && o.x != tx) {
+              all++;
+              small += o.s.value_or(1) < 30 ? 1 : 0;
+            }
+        CHECK(all > 0 && small == 0, "the rule's models sized to the stock trees' heights (%zu of %zu small)", small, all);
+      }
       // --- Done: saved, and baked ---
       std::shared_ptr<patch::PatchDoc> docA;
       {

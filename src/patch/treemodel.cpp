@@ -47,10 +47,12 @@ bool treeRuleFrom(const Json& j, TreeModelRule& out) {
       out.set.push_back(std::move(it));
     }
   if (out.set.empty()) return false;
-  out.own = j.at("own").isBool() ? j.at("own").boolean : j.at("own").asNum() != 0;
+  // (a member not there is false – a null's number is no 0)
+  const auto flag = [&](const char* k) { return j.at(k).isBool() ? j.at(k).boolean : j.at(k).isNumber() && j.at(k).number != 0; };
+  out.own = flag("own");
   out.s0 = std::clamp(numAt(j.at("s"), 0, 1), 0.05, 20.0);
   out.s1 = std::clamp(numAt(j.at("s"), 1, out.s0), out.s0, 20.0);
-  out.turn = j.at("turn").isBool() ? j.at("turn").boolean : j.at("turn").asNum() != 0;
+  out.turn = flag("turn");
   if (j.at("seed").isNumber()) out.seed = static_cast<uint32_t>(std::fmod(std::abs(j.at("seed").number), 4294967296.0));
   return true;
 }
