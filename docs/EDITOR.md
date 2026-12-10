@@ -1992,8 +1992,10 @@ assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/ass
   0.55, 800 m 0.3, 1200 m 0.16 times the graphics setting's density – the same trees each time).
   **Measured** (`game_trees_realmap_test`, CI's x86-64 runner, Mesa llvmpipe, 800 × 450, "high", from behind the car at
   the first start place): every broadleaf tree of the loaded tiles made the recorded shrub – 21 165 trees, of them
-  drawn 2 in full, 31 lighter, 5 620 as pictures – 111.6 ms a frame with the stock trees, 120.0 ms with the models
-  (+8 %; earlier runs +2 … +11 %), 170 000 of the frame's 1.37 million triangles theirs.
+  drawn 2 in full, 31 lighter, 5 620 as pictures – 107.1 ms a frame with the stock trees, 118.7 ms with the models
+  (+11 %), 170 000 of the frame's 1.38 million triangles theirs.  The test also looks at a replaced tree from 18 m
+  (10 600 pixels of the models), from 220 m over the roofs (8 400 pixels of pictures) and at the pictures up close
+  (9 000 pixels), and reads the picture back (9 235 of its 65 536 pixels the model).
   **Saved, after a restart, baked:** the operations are the patch's like any (the asset goes with it as every model
   does); `fs_bake` writes the models into the tiles' lists and the asset into the part – an area wider than 20 km (the
   whole map) stays in the patch, as a world rule over the whole map does (a bake writes the pieces it loads).
