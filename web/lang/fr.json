@@ -2864,8 +2864,8 @@
 "news.2_6_9.intro":"Deux corrections pour les trams retenus par les piétons et les voitures autour d’eux. Corrigé :",
 "news.2_6_9.fix":"Un tram ne reste plus arrêté pendant des minutes devant une personne qui attend au bord du trottoir pour traverser là où sa voie passe à l’angle, chacun attendant l’autre : la personne s’écarte maintenant de la voie, le tram passe, puis elle traverse.",
 "news.2_6_9.cars":"Les voitures ne s’engagent plus sur les voies du tram juste avant un carrefour quand il n’y a pas de place pour elles au-delà : celle qui devrait attendre derrière une autre voiture, l’arrière sur les rails, attend désormais avant les voies, et le tram n’est plus retenu une minute.",
-"news.next_maps.intro":"Cette version apporte davantage pour les cartes et l'éditeur. Nouveautés :",
-"news.next_maps.lines":"Découper une carte en morceaux ou assembler des cartes garde leurs lignes de bus et de tramway : une ligne qui passe la couture est raccourcie à ses arrêts de chaque côté, horaire compris, et ses deux moitiés redeviennent une seule ligne quand les cartes sont réunies.",
-"news.next_maps.tiles":"Les cartes découpées dans une région emportent son terrain : l'outil de cartes copie les tuiles de la région depuis les parties de carte partagées, et la partie d'une région cuite est inscrite dans l'index des cartes.",
-"news.next_maps.deck":"Le tablier d'un pont ou la route d'un tunnel se tire désormais vers le haut ou vers le bas directement dans la vue 3D de l'éditeur."
+"news.2_6_10.intro":"Cette version apporte davantage pour les cartes et l'éditeur. Nouveautés :",
+"news.2_6_10.lines":"Découper une carte en morceaux ou assembler des cartes garde leurs lignes de bus et de tramway : une ligne qui passe la couture est raccourcie à ses arrêts de chaque côté, horaire compris, et ses deux moitiés redeviennent une seule ligne quand les cartes sont réunies.",
+"news.2_6_10.tiles":"Les cartes découpées dans une région emportent son terrain : l'outil de cartes copie les tuiles de la région depuis les parties de carte partagées, et la partie d'une région cuite est inscrite dans l'index des cartes.",
+"news.2_6_10.deck":"Le tablier d'un pont ou la route d'un tunnel se tire désormais vers le haut ou vers le bas directement dans la vue 3D de l'éditeur."
 }

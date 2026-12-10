@@ -417,8 +417,8 @@
   "news.2_6_9.intro": "Çevrelerindeki yayalar ve arabalar yüzünden bekleyen tramvaylar için iki düzeltme. Düzeltildi:",
   "news.2_6_9.fix": "Bir tramvay, rayının köşeden geçtiği yerde karşıya geçmek için kaldırım kenarında bekleyen birinin önünde artık dakikalarca durmuyor; ikisi de birbirini bekliyordu: o kişi artık raydan uzaklaşıyor, tramvay geçiyor, sonra o karşıya geçiyor.",
   "news.2_6_9.cars": "Arabalar artık bir kavşağın hemen önündeki tramvay raylarına, ötesinde kendilerine yer yoksa girmiyor: başka bir arabanın arkasında arka tarafı rayların üzerinde beklemek zorunda kalacak olan araç artık rayların önünde bekliyor ve tramvay bir dakika boyunca tutulmuyor.",
-  "news.next_maps.intro": "Bu sürüm haritalar ve editör için daha fazlasını getiriyor. Yeni:",
-  "news.next_maps.lines": "Bir haritayı parçalara ayırmak ya da haritaları birleştirmek otobüs ve tramvay hatlarını korur: dikişin üzerinden geçen bir hat her iki tarafta oradaki duraklarına kadar kısaltılır, tarifesiyle birlikte, ve haritalar birleştirildiğinde iki yarısı yeniden tek hat olur.",
-  "news.next_maps.tiles": "Bir bölgeden kesilen haritalar arazisini de yanında götürür: harita aracı bölgenin karolarını ortak harita parçalarından kopyalar ve pişirilmiş bir bölgenin parçası harita dizinine kaydedilir.",
-  "news.next_maps.deck": "Bir köprünün tabliyesi ya da bir tünelin yolu artık editörün 3B görünümünde doğrudan yukarı veya aşağı sürüklenebilir."
+  "news.2_6_10.intro": "Bu sürüm haritalar ve editör için daha fazlasını getiriyor. Yeni:",
+  "news.2_6_10.lines": "Bir haritayı parçalara ayırmak ya da haritaları birleştirmek otobüs ve tramvay hatlarını korur: dikişin üzerinden geçen bir hat her iki tarafta oradaki duraklarına kadar kısaltılır, tarifesiyle birlikte, ve haritalar birleştirildiğinde iki yarısı yeniden tek hat olur.",
+  "news.2_6_10.tiles": "Bir bölgeden kesilen haritalar arazisini de yanında götürür: harita aracı bölgenin karolarını ortak harita parçalarından kopyalar ve pişirilmiş bir bölgenin parçası harita dizinine kaydedilir.",
+  "news.2_6_10.deck": "Bir köprünün tabliyesi ya da bir tünelin yolu artık editörün 3B görünümünde doğrudan yukarı veya aşağı sürüklenebilir."
 }

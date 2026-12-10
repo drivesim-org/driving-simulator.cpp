@@ -2864,8 +2864,8 @@
 "news.2_6_9.intro":"Dy rregullime për tramvajet e mbajtura nga këmbësorët dhe makinat përreth tyre. U rregullua:",
 "news.2_6_9.fix":"Një tramvaj nuk qëndron më për minuta para dikujt që pret në buzë të trotuarit për të kaluar aty ku binarët kalojnë mbi qoshe, ndërsa secili pret tjetrin: tani personi largohet nga binarët, tramvaji kalon dhe pastaj ai kalon rrugën.",
 "news.2_6_9.cars":"Makinat nuk hyjnë më në binarët e tramvajit pak para një kryqëzimi kur përtej tyre nuk ka vend: ajo që do të duhej të priste pas një makine tjetër me pjesën e pasme mbi binarë tani pret para binarëve, dhe tramvaji nuk mbahet një minutë.",
-"news.next_maps.intro":"Ky version sjell më shumë për hartat dhe redaktorin. E re:",
-"news.next_maps.lines":"Kur një hartë pritet në copa ose hartat bashkohen, linjat e autobusit dhe tramvajit mbeten: një linjë që kalon qepjen shkurtohet deri te ndalesat e saj në secilën anë, bashkë me orarin, dhe dy gjysmat e saj bëhen sërish një linjë kur hartat bashkohen.",
-"news.next_maps.tiles":"Hartat e prera nga një rajon marrin me vete edhe terrenin e tij: mjeti i hartave kopjon pllakat e rajonit nga pjesët e përbashkëta të hartave, dhe pjesa e një rajoni të pjekur regjistrohet në indeksin e hartave.",
-"news.next_maps.deck":"Dyshemeja e një ure ose rruga e një tuneli tani mund të tërhiqen lart ose poshtë drejtpërdrejt në pamjen 3D të redaktorit."
+"news.2_6_10.intro":"Ky version sjell më shumë për hartat dhe redaktorin. E re:",
+"news.2_6_10.lines":"Kur një hartë pritet në copa ose hartat bashkohen, linjat e autobusit dhe tramvajit mbeten: një linjë që kalon qepjen shkurtohet deri te ndalesat e saj në secilën anë, bashkë me orarin, dhe dy gjysmat e saj bëhen sërish një linjë kur hartat bashkohen.",
+"news.2_6_10.tiles":"Hartat e prera nga një rajon marrin me vete edhe terrenin e tij: mjeti i hartave kopjon pllakat e rajonit nga pjesët e përbashkëta të hartave, dhe pjesa e një rajoni të pjekur regjistrohet në indeksin e hartave.",
+"news.2_6_10.deck":"Dyshemeja e një ure ose rruga e një tuneli tani mund të tërhiqen lart ose poshtë drejtpërdrejt në pamjen 3D të redaktorit."
 }

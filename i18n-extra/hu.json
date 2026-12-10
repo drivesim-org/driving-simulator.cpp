@@ -417,8 +417,8 @@
   "news.2_6_9.intro": "Két javítás a körülöttük lévő gyalogosok és autók miatt feltartott villamosokhoz. Javítva:",
   "news.2_6_9.fix": "A villamos már nem áll perceken át valaki előtt, aki a járdaszélen vár, hogy ott keljen át, ahol a sín a sarkon halad át, miközben mindketten a másikra várnak: az illető most lelép a sínről, a villamos elhalad, majd ő átkel.",
   "news.2_6_9.cars": "Az autók már nem hajtanak rá a villamossínekre közvetlenül egy kereszteződés előtt, ha mögöttük nincs számukra hely: aki egy másik autó mögött a farával a síneken várna, most a sínek előtt vár, és a villamos nem áll egy percig.",
-  "news.next_maps.intro": "Ez a kiadás többet hoz a térképekhez és a szerkesztőhöz. Újdonságok:",
-  "news.next_maps.lines": "Ha egy térképet darabokra vágunk vagy térképeket illesztünk össze, megmaradnak a busz- és villamosvonalak: a varraton átmenő vonal mindkét oldalon az ottani megállóiig rövidül, menetrendjével együtt, a térképek összeillesztésekor pedig két fele újra egy vonal lesz.",
-  "news.next_maps.tiles": "A régióból kivágott térképek a terepet is viszik: a térképeszköz a régió csempéit a közös térképrészekből másolja ki, a besütött régió része pedig bekerül a térképjegyzékbe.",
-  "news.next_maps.deck": "A híd pályája vagy az alagút útja most közvetlenül a szerkesztő 3D nézetében húzható fel vagy le."
+  "news.2_6_10.intro": "Ez a kiadás többet hoz a térképekhez és a szerkesztőhöz. Újdonságok:",
+  "news.2_6_10.lines": "Ha egy térképet darabokra vágunk vagy térképeket illesztünk össze, megmaradnak a busz- és villamosvonalak: a varraton átmenő vonal mindkét oldalon az ottani megállóiig rövidül, menetrendjével együtt, a térképek összeillesztésekor pedig két fele újra egy vonal lesz.",
+  "news.2_6_10.tiles": "A régióból kivágott térképek a terepet is viszik: a térképeszköz a régió csempéit a közös térképrészekből másolja ki, a besütött régió része pedig bekerül a térképjegyzékbe.",
+  "news.2_6_10.deck": "A híd pályája vagy az alagút útja most közvetlenül a szerkesztő 3D nézetében húzható fel vagy le."
 }

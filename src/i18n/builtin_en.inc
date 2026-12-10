@@ -2865,8 +2865,8 @@ R"FSLANG({
 "news.2_6_9.intro":"Two fixes for trams held up by the people and the cars around them. Fixed:",
 "news.2_6_9.fix":"A tram no longer stands for minutes before somebody waiting at the kerb to cross where its track runs over the corner, each waiting for the other: they now step off the track, the tram passes, and then they cross.",
 "news.2_6_9.cars":"Cars no longer drive onto tram tracks just before a junction when there is no room for them beyond: one that would have to wait behind another car with its tail on the rails now waits before the tracks, and the tram is not held up for a minute.",
-"news.next_maps.intro":"This release brings more for maps and the editor. New:",
-"news.next_maps.lines":"Cutting a map into pieces or putting maps together keeps their bus and tram lines: a line over the seam is shortened to its stops on each side, timetable included, and its two halves become one line again when the maps are joined.",
-"news.next_maps.tiles":"Maps cut out of a region take its ground along: the map tool copies the region's tiles out of the shared map parts, and a baked region's part is entered in the map index.",
-"news.next_maps.deck":"A bridge's deck or a tunnel's road can now be dragged up or down right in the 3D view of the editor."
+"news.2_6_10.intro":"This release brings more for maps and the editor. New:",
+"news.2_6_10.lines":"Cutting a map into pieces or putting maps together keeps their bus and tram lines: a line over the seam is shortened to its stops on each side, timetable included, and its two halves become one line again when the maps are joined.",
+"news.2_6_10.tiles":"Maps cut out of a region take its ground along: the map tool copies the region's tiles out of the shared map parts, and a baked region's part is entered in the map index.",
+"news.2_6_10.deck":"A bridge's deck or a tunnel's road can now be dragged up or down right in the 3D view of the editor."
 })FSLANG"

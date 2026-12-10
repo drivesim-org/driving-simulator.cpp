@@ -2864,8 +2864,8 @@
 "news.2_6_9.intro":"Due correzioni per i tram bloccati dai pedoni e dalle auto intorno a loro. Corretto:",
 "news.2_6_9.fix":"Un tram non resta più fermo per minuti davanti a chi aspetta sul bordo del marciapiede per attraversare dove i binari passano sull’angolo, ognuno in attesa dell’altro: ora la persona si scosta dai binari, il tram passa e poi lei attraversa.",
 "news.2_6_9.cars":"Le auto non entrano più sui binari del tram subito prima di un incrocio quando oltre non c’è posto per loro: chi dovrebbe aspettare dietro un’altra auto con la coda sulle rotaie ora aspetta prima dei binari, e il tram non resta fermo per un minuto.",
-"news.next_maps.intro":"Questa versione porta di più per le mappe e l'editor. Novità:",
-"news.next_maps.lines":"Tagliare una mappa in pezzi o unire mappe conserva le loro linee di autobus e tram: una linea che passa la cucitura viene accorciata alle sue fermate su ciascun lato, orario compreso, e le sue due metà tornano una sola linea quando le mappe vengono unite.",
-"news.next_maps.tiles":"Le mappe ritagliate da una regione si portano dietro il suo terreno: lo strumento mappe copia le tessere della regione dalle parti di mappa condivise, e la parte di una regione cotta viene iscritta nell'indice delle mappe.",
-"news.next_maps.deck":"L'impalcato di un ponte o la strada di una galleria ora si trascinano in su o in giù direttamente nella vista 3D dell'editor."
+"news.2_6_10.intro":"Questa versione porta di più per le mappe e l'editor. Novità:",
+"news.2_6_10.lines":"Tagliare una mappa in pezzi o unire mappe conserva le loro linee di autobus e tram: una linea che passa la cucitura viene accorciata alle sue fermate su ciascun lato, orario compreso, e le sue due metà tornano una sola linea quando le mappe vengono unite.",
+"news.2_6_10.tiles":"Le mappe ritagliate da una regione si portano dietro il suo terreno: lo strumento mappe copia le tessere della regione dalle parti di mappa condivise, e la parte di una regione cotta viene iscritta nell'indice delle mappe.",
+"news.2_6_10.deck":"L'impalcato di un ponte o la strada di una galleria ora si trascinano in su o in giù direttamente nella vista 3D dell'editor."
 }
