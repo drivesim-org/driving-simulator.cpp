@@ -64,6 +64,8 @@ class TreeModelRenderer {
   bool phone = false;
   /** the full models and the lighter copies throw shadows (the game's graphics setting for its trees) */
   bool shadows = true;
+  /** how many of the far trees are drawn (the graphics setting, as PropRenderer::density: beyond 420 m a share of them, as of the stock trees) */
+  double density = 1;
   double nearReach = 35;
   double midReach = 90;
   size_t midCount = 96;

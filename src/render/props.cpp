@@ -417,7 +417,8 @@ void PropRenderer::update(double x, double z) {
       t.mesh->count = static_cast<int>(jsMax(1, jsMin(t.total, jsRound(t.total * frac))));
     }
   }
-  treeModels.update(x, z);  // (2.6.13 lane trees)
+  treeModels.density = density;  // (2.6.13 lane trees)
+  treeModels.update(x, z);
   // --- 2.6.x lane look (look-2) ---
   if (!look_.empty() || !hidden_.empty()) lookChoose(x, z);
   // --- lane look: end ---

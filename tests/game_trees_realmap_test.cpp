@@ -243,7 +243,7 @@ int main() {
       for (int i = 0; i < 30; i++) picture();
       CHECK(modelTrees(game, tx, tz, &shrub) == 1 && ed.session.cursor == steps + 1, "the tree replaced where it stood – one step (%zu steps)", ed.session.cursor - steps);
       const TreeModelRenderer::Stats s0 = game.props->treeModels.stats();
-      CHECK(s0.models == 1 && s0.full == 1, "drawn by the trees' renderer, in full (%zu models, %zu full)", s0.models, s0.full);
+      CHECK(s0.models == 1 && s0.full + s0.mid + s0.far == 1, "drawn by the trees' renderer (%zu models; %zu full, %zu lighter, %zu as a picture)", s0.models, s0.full, s0.mid, s0.far);
       const double gy = game.app.tiles->heightAt(tx, tz);
       CHECK(game.collider->circleBlocked(tx, gy, tz, 0.3), "its trunk is in the way");
       std::printf("2.5 m from the trunk, under the crown: %s\n", game.collider->circleBlocked(tx + 2.5, gy, tz + 2.5, 0.3) ? "blocked (something else stands there)" : "free");
@@ -266,7 +266,11 @@ int main() {
       {
         const std::optional<ed::Finished> fin = ed.finish("trees in view", false);
         CHECK(fin && fin->stored && fin->doc, "Done: the patch kept on the device");
-        if (fin) docA = fin->doc;
+        // (the patch as its file has it: with the model's bytes, as fs_bake reads it)
+        patch::PatchDoc read;
+        if (fin && !fin->file.empty() && patch::readPatch(fin->file, read)) docA = std::make_shared<patch::PatchDoc>(std::move(read));
+        else if (fin) docA = fin->doc;
+        CHECK(docA && !docA->sections.empty(), "the patch's file carries the model's bytes");
       }
       if (docA) {
         std::shared_ptr<MapFiles> files = diskFiles(mapDir);
@@ -320,7 +324,7 @@ int main() {
       CHECK(game.state == "drive", "driving again");
       const double modelMs = bench("models");
       const TreeModelRenderer::Stats s = game.props->treeModels.stats();
-      CHECK(s.pictures >= 1 && s.far >= 1 && s.full >= 1 && s.full <= 48, "in full near, pictures far off (%zu full, %zu lighter, %zu pictures)", s.full, s.mid, s.far);
+      CHECK(s.pictures >= 1 && s.far >= 1 && s.full + s.mid >= 1 && s.full <= 48 && s.full + s.mid + s.far < s.trees, "near ones drawn with the model, pictures far off, the farthest thinned as the stock trees are (%zu full, %zu lighter, %zu pictures of %zu)", s.full, s.mid, s.far, s.trees);
       std::printf("frame time: %.1f ms with the stock trees, %.1f ms with %zu trees drawn with the model (%+.0f %%)\n", stockMs, modelMs, s.trees, stockMs > 0 ? 100 * (modelMs - stockMs) / stockMs : 0.0);
       if (std::filesystem::is_directory("out")) plat::gl::savePng("out/game_trees_realmap_test-models.png", W, H);
     } else {
@@ -334,7 +338,7 @@ int main() {
       for (const patch::AreaRule& a : patch::areaRulesOf(*game.app.patches)) rules += a.rule.at("treeModel").isObject() ? 1 : 0;
       CHECK(rules == 2, "the two areas of the rules (%zu)", rules);
       const TreeModelRenderer::Stats s = game.props->treeModels.stats();
-      CHECK(s.models == 1 && s.stock == 0 && s.full >= 1, "drawn with the model (%zu models, %zu stock)", s.models, s.stock);
+      CHECK(s.models == 1 && s.stock == 0 && s.full + s.mid >= 1, "drawn with the model (%zu models, %zu stock)", s.models, s.stock);
       const double gy = game.app.tiles->heightAt(tx, tz);
       CHECK(game.collider->circleBlocked(tx, gy, tz, 0.3), "its trunk is in the way");
       CHECK(game.app.patches->count(patch::OpState::Orphaned) == 0 && game.app.patches->count(patch::OpState::Unsupported) == 0, "%s", game.app.patches->reportText().c_str());

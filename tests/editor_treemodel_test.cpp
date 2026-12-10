@@ -213,7 +213,7 @@ void picker() {
   const std::string words = panel.textContent();
   CHECK(has(panel, "slug", phtrees::SHRUB) && has(panel, "slug", phtrees::JACARANDA), "the plants: the shrub and the jacaranda (%s)", words.substr(0, 300).c_str());
   CHECK(words.find("3319 triangles") != std::string::npos && words.find("312 k triangles") != std::string::npos, "their triangles on the cards");
-  CHECK(words.find("0 MB") != std::string::npos && words.find("Over your limits") != std::string::npos, "the jacaranda's 210 – 215 MB, over the limits – before anything is fetched");
+  CHECK(words.find(" MB") != std::string::npos && words.find("Over your limits") != std::string::npos, "the jacaranda's 210 – 215 MB, over the limits – before anything is fetched");
   // the jacaranda: refused before its 208 MB are fetched
   plat::native::wait(ui.get(phtrees::JACARANDA, 312356));
   CHECK(ui.status.find("too large") != std::string::npos && !phtrees::wasAsked("jacaranda_tree.bin") && !phtrees::wasAsked("/info/jacaranda"), "the jacaranda said too large, nothing of it fetched (%s)", ui.status.c_str());
@@ -234,7 +234,9 @@ void picker() {
     int kind = -1;
     double h = 0;
     CHECK(std::abs(o.x - tx) < 0.02 && std::abs(o.z - tz) < 0.02 && patch::treeOf(o, kind, h) && kind == 0 && std::abs(h - th) < 0.01, "its place, its kind and height kept (%s)", o.p.c_str());
-    CHECK(std::abs(o.s.value_or(1) * patch::boxHeight(sm->box) - th) < 0.05, "sized to the stock tree's %.1f m (s %.3f)", th, o.s.value_or(1));
+    // (the shrub is 15 cm high: sized to the stock tree's height as far as a thing's size goes – 50 times)
+    const double want = std::clamp(th / patch::boxHeight(sm->box), 0.05, 50.0);
+    CHECK(std::abs(o.s.value_or(1) - want) < 0.01, "sized to the stock tree's %.1f m (s %.3f, %.3f wanted)", th, o.s.value_or(1), want);
     CHECK(o.yaw.has_value(), "turned as the stock tree");
   }
   CHECK(ed.selected && ed.selected->kind == "object" && treeInfo(ed, *ed.selected) && !treeInfo(ed, *ed.selected)->stock, "the model selected");

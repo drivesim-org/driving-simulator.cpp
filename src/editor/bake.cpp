@@ -1010,9 +1010,10 @@ void splitForBake(const PatchDoc& doc, PatchDoc& baked, std::vector<size_t>& bak
         bakedIndex.push_back(i);
       }
       if (!b.rule.object.empty()) {
+        const bool trees = b.rule.has("treeModel");
         rest.ops.push_back(std::move(b));
         restIndex.push_back(i);
-        restWhy.push_back(b.rule.has("treeModel") ? "trees made models over the whole map: a bake writes the pieces it loads" : "an area's rules asked by place (traffic, people) live in patches only");
+        restWhy.push_back(trees ? "trees made models over the whole map: a bake writes the pieces it loads" : "an area's rules asked by place (traffic, people) live in patches only");
       }
       continue;
     }

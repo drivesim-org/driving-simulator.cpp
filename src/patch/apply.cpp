@@ -767,74 +767,7 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     }
     mark(at, OpState::Applied);
   }
-  // --- 2.6.13 lane trees --- (areas whose rule "treeModel" makes the map's trees of a kind models – patch/treemodel.h:
-  //  before the operations, so that one can change or delete such a model; a tree an operation names is left to it,
-  //  a tree a patch planted stays a tree – "Back to the stock tree" plants one)
-  {
-    std::vector<At> treeRules;
-    for (const At& at : areas_) {
-      const Op& o = patches[static_cast<size_t>(at.patch)].doc->ops[static_cast<size_t>(at.op)];
-      if (o.p.size() >= 6 && o.rule.isObject() && o.rule.at("treeModel").isObject()) treeRules.push_back(at);
-    }
-    if (!treeRules.empty() && !treeIds.empty()) {
-      std::unordered_set<int32_t> named;
-      // (a tree put back by "Back to the stock tree" – its `add` says `back`: "one", or the area whose model it was – is
-      //  the map's again for every other area's rule)
-      std::unordered_map<int32_t, std::pair<std::string, std::string>> back;
-      if (const auto ops = byTile_.find(key); ops != byTile_.end()) {
-        Trees probe{trees, treeIds};
-        for (const At& at : ops->second) {
-          const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
-          const Op& o = d.ops[static_cast<size_t>(at.op)];
-          if (o.op == "add" && o.k == "tree" && !o.id.empty() && o.v.at("back").isString()) back[edOf(d.id + ":" + o.id)] = {o.v.at("back").str, d.id + "/" + o.id};
-          if (o.t.empty() || o.t.k != "tree" || o.op == "add" || o.op == "fill") continue;
-          const long i = findThing(probe, o.t, onBase(d), o.t.p.empty() ? ED_UNKNOWN : edOf(o.t.p), key);
-          if (i >= 0) named.insert(treeIds[static_cast<size_t>(i)]);
-        }
-      }
-      // (the latest area first: what a later one says of a tree wins)
-      for (size_t r = treeRules.size(); r-- > 0;) {
-        const At& at = treeRules[r];
-        const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
-        const Op& o = d.ops[static_cast<size_t>(at.op)];
-        TreeModelRule rule;
-        if (!treeRuleFrom(o.rule.at("treeModel"), rule)) {
-          mark(at, OpState::Unsupported, "a tree model rule without models");
-          continue;
-        }
-        double x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
-        for (size_t i = 0; i + 1 < o.p.size(); i += 2) {
-          x0 = std::min(x0, o.p[i]);
-          x1 = std::max(x1, o.p[i]);
-          z0 = std::min(z0, o.p[i + 1]);
-          z1 = std::max(z1, o.p[i + 1]);
-        }
-        if (x1 < cx - size / 2 || x0 > cx + size / 2 || z1 < cz - size / 2 || z0 > cz + size / 2) continue;
-        const std::string self = o.id.empty() ? d.id : d.id + ":" + o.id;
-        const std::string made = self + "#" + key + ".";
-        for (size_t i = treeIds.size(); i-- > 0;) {
-          const int32_t ed = treeIds[i];
-          if (ed <= -2) {
-            const auto b = back.find(ed);
-            if (b == back.end() || b->second.first == self) continue;
-          } else if (ed >= 0 && named.count(ed)) continue;
-          const int kind = static_cast<int>(trees[i * 5 + 4]);
-          if (kind < 0 || kind >= TREE_KINDS || (rule.kind >= 0 && kind != rule.kind)) continue;
-          const double x = trees[i * 5], z = trees[i * 5 + 2];
-          if (x < x0 || x > x1 || z < z0 || z > z1 || !pointInRing(x, z, o.p)) continue;
-          TileObject t = treeModelObject(rule, x, trees[i * 5 + 1], z, trees[i * 5 + 3], kind, stockTreeYaw(i, kind));
-          t.ed = edOf(made + (ed >= 0 ? std::to_string(ed) : ed <= -2 ? back[ed].second : "u" + std::to_string(i)));
-          objects.push_back(std::move(t));
-          trees.erase(trees.begin() + static_cast<long>(i * 5), trees.begin() + static_cast<long>(i * 5 + 5));
-          treeIds.erase(treeIds.begin() + static_cast<long>(i));
-        }
-        mark(at, OpState::Applied);
-      }
-    }
-  }
-  // --- lane trees: end ---
   const auto found = byTile_.find(key);
-  if (found == byTile_.end()) return;
   const auto inside = [&](double x, double z) { return x >= cx - size / 2 && x < cx + size / 2 && z >= cz - size / 2 && z < cz + size / 2; };
   Signs signList{signs};
   Objects objectList{objects};
@@ -914,12 +847,32 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     if (s != OpState::Obsolete) list.put(static_cast<size_t>(i), rec);
     mark(at, s, why);
   };
+  // --- 2.6.13 lane trees: a thing an area's rule "treeModel" makes ("<patch>:<area>#…") – the rule makes its things
+  //     after the operations below (patch/treemodel.h), so what is done to one of them is done after the rule ---
+  const auto ruleMade = [&](const Ref& t) {
+    if (t.p.empty() || t.k != "object") return false;
+    const size_t colon = t.p.rfind(':');
+    const size_t hash = colon == std::string::npos ? std::string::npos : t.p.find('#', colon);
+    if (hash == std::string::npos) return false;
+    const Loaded* l = byId(t.p.substr(0, colon));
+    if (!l) return false;
+    const std::string id = t.p.substr(colon + 1, hash - colon - 1);
+    for (const Op& a : l->doc->ops)
+      if (a.op == "area" && a.id == id) return a.rule.at("treeModel").isObject();
+    return false;
+  };
+  std::vector<At> afterRules;
+  // --- lane trees: end ---
   // (a copy of the places: `mark` and `edOf` do not touch the index, but the list is short and this is plain)
-  const std::vector<At> ops = found->second;
+  const std::vector<At> ops = found != byTile_.end() ? found->second : std::vector<At>();
   for (const At& at : ops) {
     const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
     const Op& o = d.ops[static_cast<size_t>(at.op)];
     const std::string& kind = !o.t.empty() ? o.t.k : o.k;
+    if (o.op != "add" && ruleMade(o.t)) {
+      afterRules.push_back(at);  // (2.6.13 lane trees)
+      continue;
+    }
     // --- 2.6 lane g --- (a filling: its things, those of them that stand in this tile – patch/fillset.h)
     if (o.op == "fill") {
       FillSet f;
@@ -988,6 +941,66 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     // --- lane F (B3): end ---
     else one(treeList, at, d, o, &coll.trees);
   }
+  // --- 2.6.13 lane trees --- (areas whose rule "treeModel" makes the map's trees of a kind models – patch/treemodel.h:
+  //  after the operations – a tree one deleted (replaced by itself) is gone, one changed is made a model as it is now
+  //  –, then what the operations do to those models; a tree a patch planted stays a tree, except one "Back to the
+  //  stock tree" put back (its `add` says `back`: "one", or the area whose model it was – not made one by that area))
+  {
+    std::vector<At> treeRules;
+    for (const At& at : areas_) {
+      const Op& o = patches[static_cast<size_t>(at.patch)].doc->ops[static_cast<size_t>(at.op)];
+      if (o.p.size() >= 6 && o.rule.isObject() && o.rule.at("treeModel").isObject()) treeRules.push_back(at);
+    }
+    if (!treeRules.empty() && !treeIds.empty()) {
+      std::unordered_map<int32_t, std::pair<std::string, std::string>> back;
+      for (const At& at : ops) {
+        const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
+        const Op& o = d.ops[static_cast<size_t>(at.op)];
+        if (o.op == "add" && o.k == "tree" && !o.id.empty() && o.v.at("back").isString()) back[edOf(d.id + ":" + o.id)] = {o.v.at("back").str, d.id + "/" + o.id};
+      }
+      // (the latest area first: what a later one says of a tree wins)
+      for (size_t r = treeRules.size(); r-- > 0;) {
+        const At& at = treeRules[r];
+        const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
+        const Op& o = d.ops[static_cast<size_t>(at.op)];
+        TreeModelRule rule;
+        if (!treeRuleFrom(o.rule.at("treeModel"), rule)) {
+          mark(at, OpState::Unsupported, "a tree model rule without models");
+          continue;
+        }
+        double x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
+        for (size_t i = 0; i + 1 < o.p.size(); i += 2) {
+          x0 = std::min(x0, o.p[i]);
+          x1 = std::max(x1, o.p[i]);
+          z0 = std::min(z0, o.p[i + 1]);
+          z1 = std::max(z1, o.p[i + 1]);
+        }
+        if (x1 < cx - size / 2 || x0 > cx + size / 2 || z1 < cz - size / 2 || z0 > cz + size / 2) continue;
+        const std::string self = o.id.empty() ? d.id : d.id + ":" + o.id;
+        const std::string made = self + "#" + key + ".";
+        for (size_t i = treeIds.size(); i-- > 0;) {
+          const int32_t ed = treeIds[i];
+          const auto b = back.find(ed);
+          if (ed <= -2 && (b == back.end() || b->second.first == self)) continue;
+          const int kind = static_cast<int>(trees[i * 5 + 4]);
+          if (kind < 0 || kind >= TREE_KINDS || (rule.kind >= 0 && kind != rule.kind)) continue;
+          const double x = trees[i * 5], z = trees[i * 5 + 2];
+          if (x < x0 || x > x1 || z < z0 || z > z1 || !pointInRing(x, z, o.p)) continue;
+          TileObject t = treeModelObject(rule, x, trees[i * 5 + 1], z, trees[i * 5 + 3], kind, stockTreeYaw(i, kind));
+          t.ed = edOf(made + (ed >= 0 ? std::to_string(ed) : ed <= -2 ? b->second.second : "u" + std::to_string(i)));
+          objects.push_back(std::move(t));
+          trees.erase(trees.begin() + static_cast<long>(i * 5), trees.begin() + static_cast<long>(i * 5 + 5));
+          treeIds.erase(treeIds.begin() + static_cast<long>(i));
+        }
+        mark(at, OpState::Applied);
+      }
+    }
+  }
+  for (const At& at : afterRules) {
+    const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
+    one(objectList, at, d, d.ops[static_cast<size_t>(at.op)], &coll.objects);
+  }
+  // --- lane trees: end ---
   // --- 2.6 lane s: a shape put round a thing of this tile's lists follows it – moved and turned as the thing was
   //     since the shape's place was said (CollShape::ofAt); a thing that is not found leaves its shape where it is ---
   for (CollShape& sh : coll.shapes) {
