@@ -395,7 +395,7 @@ void TreeModelRenderer::update(double x, double z) {
       }
     const std::string said = std::to_string(f) + " in full, " + std::to_string(md) + " lighter, " + std::to_string(fr) + " pictures";
     // (the first few times only: not a line each time the viewer has gone 4 m)
-    if (said != said_ && saidTimes_ < 6) {
+    if (said != said_ && saidTimes_ < 6 && f + md + fr > 0) {
       said_ = said;
       saidTimes_++;
       plat::log("[trees] drawn with a model: " + said + first);
