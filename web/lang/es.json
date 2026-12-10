@@ -2836,10 +2836,10 @@
 "news.2_6_3.houses":"El cartel de precios de una gasolinera se puede mover y girar; las ventanas y puertas que ya no caben en una casa redimensionada se colocan en sus paredes o se quitan con un toque.",
 "news.2_6_4.intro":"Una corrección para los modelos de Poly Haven (incidencia #10). Corregido:",
 "news.2_6_4.windows":"Los modelos metálicos de Poly Haven, como las persianas enrollables de ventanas y puertas, se dibujaban negros con los materiales detallados activados. Ahora el metal refleja la luz del cielo y se ven como en polyhaven.com.",
-"news.next_look1.intro":"El interruptor «Dibujar el mundo con las texturas de Poly Haven» de los ajustes gráficos ahora también ilumina el mundo como un juego moderno. Novedades:",
-"news.next_look1.shine":"Las superficies brillan como en la realidad: el asfalto, los adoquines y las baldosas tienen cada uno su propia rugosidad, las ventanas reflejan el cielo y los tejados de chapa destellan; una carretera mojada refleja el cielo, el sol y las farolas.",
-"news.next_look1.shade":"Sombra en los rincones: el suelo junto a las casas, el pie de cada pared y la pared bajo el alero son más oscuros; las casas se asientan en el suelo en lugar de flotar sobre él.",
-"news.next_look1.relief":"Paredes y tejados tienen relieve: el revoque, el ladrillo, las tejas, los tejados de chapa y los adoquines captan la luz con los mapas de normales de Poly Haven (en ordenadores; si las texturas ya están en el dispositivo, sus mapas de normales se descargan una vez).",
-"news.next_look1.sky":"Un cielo nuevo con nubes de buen tiempo y una bruma más clara hacia el sol; a lo lejos, el paisaje se funde con el color del cielo que tiene detrás.",
-"news.next_look1.phone":"En los móviles se usa una versión más ligera de esta iluminación, para que la imagen siga siendo fluida."
+"news.2_6_6.intro":"El interruptor «Dibujar el mundo con las texturas de Poly Haven» de los ajustes gráficos ahora también ilumina el mundo como un juego moderno. Novedades:",
+"news.2_6_6.shine":"Las superficies brillan como en la realidad: el asfalto, los adoquines y las baldosas tienen cada uno su propia rugosidad, las ventanas reflejan el cielo y los tejados de chapa destellan; una carretera mojada refleja el cielo, el sol y las farolas.",
+"news.2_6_6.shade":"Sombra en los rincones: el suelo junto a las casas, el pie de cada pared y la pared bajo el alero son más oscuros; las casas se asientan en el suelo en lugar de flotar sobre él.",
+"news.2_6_6.relief":"Paredes y tejados tienen relieve: el revoque, el ladrillo, las tejas, los tejados de chapa y los adoquines captan la luz con los mapas de normales de Poly Haven (en ordenadores; si las texturas ya están en el dispositivo, sus mapas de normales se descargan una vez).",
+"news.2_6_6.sky":"Un cielo nuevo con nubes de buen tiempo y una bruma más clara hacia el sol; a lo lejos, el paisaje se funde con el color del cielo que tiene detrás.",
+"news.2_6_6.phone":"En los móviles se usa una versión más ligera de esta iluminación, para que la imagen siga siendo fluida."
 }

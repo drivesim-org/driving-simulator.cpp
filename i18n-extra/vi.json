@@ -389,10 +389,10 @@
   "news.2_6_3.houses": "Bảng giá của trạm xăng có thể dời và xoay; cửa sổ và cửa ra vào không còn vừa với ngôi nhà đã đổi kích thước được dời vào tường hoặc bỏ đi chỉ với một chạm.",
   "news.2_6_4.intro": "Bản sửa lỗi cho các mô hình từ Poly Haven (vấn đề #10). Đã sửa:",
   "news.2_6_4.windows": "Các mô hình kim loại từ Poly Haven, như cửa cuốn ở cửa sổ và cửa ra vào, bị vẽ màu đen khi bật vật liệu chi tiết. Giờ kim loại phản chiếu ánh sáng bầu trời, và chúng trông giống như trên polyhaven.com.",
-  "news.next_look1.intro": "Công tắc “Vẽ thế giới bằng vân bề mặt của Poly Haven” trong cài đặt đồ họa giờ còn chiếu sáng thế giới như một trò chơi hiện đại. Điểm mới:",
-  "news.next_look1.shine": "Bề mặt bóng như ngoài đời thật: nhựa đường, đá lát và gạch lát mỗi loại có độ nhám riêng, cửa sổ phản chiếu bầu trời và mái tôn lấp lánh; mặt đường ướt phản chiếu bầu trời, mặt trời và đèn đường.",
-  "news.next_look1.shade": "Bóng râm ở các góc: mặt đất cạnh nhà, chân mỗi bức tường và phần tường dưới mái hiên tối hơn – nhà đứng trên mặt đất thay vì lơ lửng phía trên.",
-  "news.next_look1.relief": "Tường và mái nhà có độ nổi: vữa trát, gạch, ngói, mái tôn và đá lát bắt sáng nhờ normal map của Poly Haven (trên máy tính; nếu vân bề mặt đã có trên thiết bị, normal map của chúng được tải về một lần).",
-  "news.next_look1.sky": "Bầu trời mới với mây ngày đẹp trời và lớp sương mờ sáng hơn về phía mặt trời; ở xa, mặt đất hòa dần vào màu bầu trời phía sau.",
-  "news.next_look1.phone": "Trên điện thoại dùng phiên bản ánh sáng nhẹ hơn để hình ảnh vẫn mượt."
+  "news.2_6_6.intro": "Công tắc “Vẽ thế giới bằng vân bề mặt của Poly Haven” trong cài đặt đồ họa giờ còn chiếu sáng thế giới như một trò chơi hiện đại. Điểm mới:",
+  "news.2_6_6.shine": "Bề mặt bóng như ngoài đời thật: nhựa đường, đá lát và gạch lát mỗi loại có độ nhám riêng, cửa sổ phản chiếu bầu trời và mái tôn lấp lánh; mặt đường ướt phản chiếu bầu trời, mặt trời và đèn đường.",
+  "news.2_6_6.shade": "Bóng râm ở các góc: mặt đất cạnh nhà, chân mỗi bức tường và phần tường dưới mái hiên tối hơn – nhà đứng trên mặt đất thay vì lơ lửng phía trên.",
+  "news.2_6_6.relief": "Tường và mái nhà có độ nổi: vữa trát, gạch, ngói, mái tôn và đá lát bắt sáng nhờ normal map của Poly Haven (trên máy tính; nếu vân bề mặt đã có trên thiết bị, normal map của chúng được tải về một lần).",
+  "news.2_6_6.sky": "Bầu trời mới với mây ngày đẹp trời và lớp sương mờ sáng hơn về phía mặt trời; ở xa, mặt đất hòa dần vào màu bầu trời phía sau.",
+  "news.2_6_6.phone": "Trên điện thoại dùng phiên bản ánh sáng nhẹ hơn để hình ảnh vẫn mượt."
 }

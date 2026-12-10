@@ -2836,10 +2836,10 @@
 "news.2_6_3.houses":"Cenovou tabuli čerpací stanice lze přesunout a otočit; okna a dveře, které se už nevejdou na zmenšený dům, se jedním klepnutím posunou na zdi nebo odeberou.",
 "news.2_6_4.intro":"Oprava pro modely z Poly Haven (issue #10). Opraveno:",
 "news.2_6_4.windows":"Kovové modely z Poly Haven, například rolety na oknech a vratech, se při zapnutých podrobných materiálech kreslily černě. Kov nyní odráží světlo oblohy a vypadají jako na polyhaven.com.",
-"news.next_look1.intro":"Přepínač „Kreslit svět texturami z Poly Haven“ v nastavení grafiky nyní svět také osvětluje jako moderní hra. Novinky:",
-"news.next_look1.shine":"Povrchy se lesknou jako ve skutečnosti: asfalt, dlažební kostky i dlaždice mají každý svou vlastní drsnost, okna odrážejí oblohu a plechové střechy se třpytí; mokrá silnice odráží oblohu, slunce i pouliční lampy.",
-"news.next_look1.shade":"Stín v koutech: zem vedle domů, pata každé zdi a zeď pod okapem jsou tmavší – domy stojí na zemi, místo aby nad ní plavaly.",
-"news.next_look1.relief":"Zdi a střechy dostávají reliéf: omítka, cihly, střešní tašky, plechové střechy a dlažební kostky zachycují světlo díky normálovým mapám z Poly Haven (na počítačích; pokud už jsou textury v zařízení, jejich normálové mapy se stáhnou jednou).",
-"news.next_look1.sky":"Nová obloha s oblaky pěkného počasí a oparem, který je směrem ke slunci světlejší; v dálce krajina splývá s barvou oblohy za ní.",
-"news.next_look1.phone":"Na telefonech se používá lehčí verze tohoto osvětlení, aby obraz zůstal plynulý."
+"news.2_6_6.intro":"Přepínač „Kreslit svět texturami z Poly Haven“ v nastavení grafiky nyní svět také osvětluje jako moderní hra. Novinky:",
+"news.2_6_6.shine":"Povrchy se lesknou jako ve skutečnosti: asfalt, dlažební kostky i dlaždice mají každý svou vlastní drsnost, okna odrážejí oblohu a plechové střechy se třpytí; mokrá silnice odráží oblohu, slunce i pouliční lampy.",
+"news.2_6_6.shade":"Stín v koutech: zem vedle domů, pata každé zdi a zeď pod okapem jsou tmavší – domy stojí na zemi, místo aby nad ní plavaly.",
+"news.2_6_6.relief":"Zdi a střechy dostávají reliéf: omítka, cihly, střešní tašky, plechové střechy a dlažební kostky zachycují světlo díky normálovým mapám z Poly Haven (na počítačích; pokud už jsou textury v zařízení, jejich normálové mapy se stáhnou jednou).",
+"news.2_6_6.sky":"Nová obloha s oblaky pěkného počasí a oparem, který je směrem ke slunci světlejší; v dálce krajina splývá s barvou oblohy za ní.",
+"news.2_6_6.phone":"Na telefonech se používá lehčí verze tohoto osvětlení, aby obraz zůstal plynulý."
 }
