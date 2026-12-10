@@ -607,7 +607,7 @@ void dress() {
   const Thing tree = *ed.selected;
   CHECK(ui.dressParts(tree) == std::vector<std::string>{"model"} && ui.dressQuery(tree, "model").second == "tree", "a tree: its model");
   CHECK(!ui.dressApply(tree, "model", brick), "a picture is no model");
-  CHECK(ui.dressApply(tree, "model", model) && ui.dressSteps == 2 && p.trees(p.west()) == trees - 1, "the tree made the model");
+  CHECK(ui.dressApply(tree, "model", model) && ui.dressSteps == 1 && p.trees(p.west()) == trees - 1, "the tree made the model – one step (2.6.13: editor/tools/treemodel.h replaceTree)");
   bool stands = false;
   for (const TileObject& o : p.west().header.objects) stands = stands || (o.k == "model" && o.a == model && std::abs(o.x - tree.x) < 0.05 && std::abs(o.z - tree.z) < 0.05);
   CHECK(stands, "which stands where the tree stood");

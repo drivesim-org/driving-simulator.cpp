@@ -12,6 +12,7 @@
 #include "editor/tools/facade.h"
 #include "editor/tools/look.h"
 #include "editor/tools/object.h"
+#include "editor/tools/treemodel.h"  // (2.6.13 lane trees)
 #include "patch/arearules.h"
 #include "render/skinmat.h"
 #include "ui/editor/assets.h"
@@ -352,13 +353,10 @@ bool SurfaceUi::dressApply(const Thing& thing, const std::string& part, const st
   int steps = 1;
   if (part == "model") {
     if (m->kind != "model") return false;
-    if (thing.kind == "tree") {
-      // a tree becomes a thing drawn with the model, where it stood
-      ed.select(thing);
-      if (!ed.remove()) return false;
-      ok = placeModel(ed, asset, thing.x, thing.z);
-      steps = ok ? 2 : 1;
-      if (!ok) ed.undo();
+    if (thing.kind == "tree" || (thing.kind == "object" && treeInfo(ed, thing))) {
+      // a tree becomes a thing drawn with the model, where it stood – (2.6.13 lane trees) one step, its turn and height
+      // kept, drawn with the trees and back to the stock tree from its sheet (editor/tools/treemodel.h)
+      ok = replaceTree(ed, thing, asset);
     } else ok = setModel(ed, {thing}, asset);
   } else if (m->kind != "texture") {
     return false;

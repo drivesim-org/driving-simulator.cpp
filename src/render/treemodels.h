@@ -62,6 +62,8 @@ class TreeModelRenderer {
   Renderer* renderer = nullptr;
   /** a phone: the smaller budget, lighter copies and pictures */
   bool phone = false;
+  /** the full models and the lighter copies throw shadows (the game's graphics setting for its trees) */
+  bool shadows = true;
   double nearReach = 35;
   double midReach = 90;
   size_t midCount = 96;
@@ -102,6 +104,8 @@ class TreeModelRenderer {
     RenderTargetPtr picture;
     std::shared_ptr<InstancedMesh> far;
     bool pictureFailed = false;
+    /** how often the picture was put off because the model's pictures were not decoded yet */
+    int pictureWaits = 0;
     /** the model's bounds in its own frame (after its parts' places) */
     double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
     size_t full_ = 0, mid_ = 0, far_ = 0;

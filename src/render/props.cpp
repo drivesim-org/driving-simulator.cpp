@@ -200,6 +200,7 @@ void PropRenderer::setSeason(const std::function<void(Material&, TreeMaterialKin
 void PropRenderer::setShadows(bool on) {
   if (shadows_ == on) return;
   shadows_ = on;
+  treeModels.shadows = on;  // (2.6.13 lane trees)
   for (auto& p : perTile_)
     for (TreeMesh& t : p.second.trees) t.mesh->castShadow = on;
 }

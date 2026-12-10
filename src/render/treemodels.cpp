@@ -203,6 +203,12 @@ bool TreeModelRenderer::build(Model& m) {
 
 bool TreeModelRenderer::makePicture(Model& m) {
   if (!renderer || !renderer->available() || !m.made || m.picture || m.pictureFailed) return false;
+  // (its pictures decoded first – drawn before, the picture would be of the bare colours; a picture that never comes:
+  //  drawn without it after a while)
+  bool decoded = true;
+  for (const Part& p : m.full)
+    if (const TexturePtr& t = p.mesh->material->map; t && !t->image && !t->data) decoded = false;
+  if (!decoded && ++m.pictureWaits < 600) return false;
   // (the model from the front, unlit – its colours as its pictures have them; the quads are lit where they stand)
   const int side = phone ? 128 : 256;
   auto target = make<RenderTarget>(side, side, true);
@@ -322,6 +328,7 @@ void TreeModelRenderer::update(double x, double z) {
           p.mesh->setMatrixAt(static_cast<int>(i), out.multiplyMatrices(inst, p.at));
         }
         p.mesh->count = static_cast<int>(trees.size());
+        p.mesh->castShadow = shadows;
         p.mesh->instanceMatrix->needsUpdate();
       }
     };
