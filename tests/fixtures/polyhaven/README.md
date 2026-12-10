@@ -7,3 +7,9 @@ recorded addresses are the test's own fixtures of tests/fixtures/assets).
 Issue #10 (tests/polyhaven_metal_test.cpp): `info_rollershutter_window_01.json`, `files_rollershutter_window_01.json`
 (its 1k glTF only, recorded 2026-12-10) and in `rollershutter_window_01/` that model's own files – the `.gltf` and
 `.bin` as Poly Haven serves them, its four pictures made 64 × 64 (CC0-1.0, https://polyhaven.com/a/rollershutter_window_01).
+
+2.6.13, lane trees (tests/polyhaven_trees.h – tests/editor_treemodel_test.cpp, tests/game_trees_realmap_test.cpp), recorded
+2026-12-10: `assets_models_trees.json` (five of the category "trees") and `assets_models_plants.json` (three of "plants"),
+`info_shrub_sorrel_01.json`, `files_shrub_sorrel_01.json` and `files_jacaranda_tree.json` (their 1k glTF only – the
+jacaranda's 215 MB are named, never fetched), and in `shrub_sorrel_01/` that model's own `.gltf` and `.bin` as Poly Haven
+serves them, its three pictures made 64 × 64 (CC0-1.0, https://polyhaven.com/a/shrub_sorrel_01).

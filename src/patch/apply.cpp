@@ -778,11 +778,15 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
     }
     if (!treeRules.empty() && !treeIds.empty()) {
       std::unordered_set<int32_t> named;
+      // (a tree put back by "Back to the stock tree" – its `add` says `back`: "one", or the area whose model it was – is
+      //  the map's again for every other area's rule)
+      std::unordered_map<int32_t, std::pair<std::string, std::string>> back;
       if (const auto ops = byTile_.find(key); ops != byTile_.end()) {
         Trees probe{trees, treeIds};
         for (const At& at : ops->second) {
           const PatchDoc& d = *patches[static_cast<size_t>(at.patch)].doc;
           const Op& o = d.ops[static_cast<size_t>(at.op)];
+          if (o.op == "add" && o.k == "tree" && !o.id.empty() && o.v.at("back").isString()) back[edOf(d.id + ":" + o.id)] = {o.v.at("back").str, d.id + "/" + o.id};
           if (o.t.empty() || o.t.k != "tree" || o.op == "add" || o.op == "fill") continue;
           const long i = findThing(probe, o.t, onBase(d), o.t.p.empty() ? ED_UNKNOWN : edOf(o.t.p), key);
           if (i >= 0) named.insert(treeIds[static_cast<size_t>(i)]);
@@ -806,16 +810,20 @@ void PatchSet::applyLists(const std::string& key, double cx, double cz, double s
           z1 = std::max(z1, o.p[i + 1]);
         }
         if (x1 < cx - size / 2 || x0 > cx + size / 2 || z1 < cz - size / 2 || z0 > cz + size / 2) continue;
-        const std::string made = (o.id.empty() ? d.id : d.id + ":" + o.id) + "#" + key + ".";
+        const std::string self = o.id.empty() ? d.id : d.id + ":" + o.id;
+        const std::string made = self + "#" + key + ".";
         for (size_t i = treeIds.size(); i-- > 0;) {
           const int32_t ed = treeIds[i];
-          if (ed <= -2 || (ed >= 0 && named.count(ed))) continue;
+          if (ed <= -2) {
+            const auto b = back.find(ed);
+            if (b == back.end() || b->second.first == self) continue;
+          } else if (ed >= 0 && named.count(ed)) continue;
           const int kind = static_cast<int>(trees[i * 5 + 4]);
           if (kind < 0 || kind >= TREE_KINDS || (rule.kind >= 0 && kind != rule.kind)) continue;
           const double x = trees[i * 5], z = trees[i * 5 + 2];
           if (x < x0 || x > x1 || z < z0 || z > z1 || !pointInRing(x, z, o.p)) continue;
           TileObject t = treeModelObject(rule, x, trees[i * 5 + 1], z, trees[i * 5 + 3], kind, stockTreeYaw(i, kind));
-          t.ed = edOf(made + (ed >= 0 ? std::to_string(ed) : "u" + std::to_string(i)));
+          t.ed = edOf(made + (ed >= 0 ? std::to_string(ed) : ed <= -2 ? back[ed].second : "u" + std::to_string(i)));
           objects.push_back(std::move(t));
           trees.erase(trees.begin() + static_cast<long>(i * 5), trees.begin() + static_cast<long>(i * 5 + 5));
           treeIds.erase(treeIds.begin() + static_cast<long>(i));

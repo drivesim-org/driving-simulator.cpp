@@ -84,6 +84,20 @@ std::string ruleOf(const Editor& ed, const Thing& t) {
   return "";
 }
 
+/** a tree "Back to the stock tree" put there (its `add` says `back`): the map's again for the areas' rules */
+bool putBack(const patch::PatchSet* set, int32_t ed) {
+  if (!set || ed > -2) return false;
+  const patch::Ref r = set->madeBy(ed);
+  const size_t colon = r.p.rfind(':');
+  if (colon == std::string::npos) return false;
+  const patch::Loaded* l = set->byId(r.p.substr(0, colon));
+  if (!l) return false;
+  const std::string id = r.p.substr(colon + 1);
+  for (const patch::Op& o : l->doc->ops)
+    if (o.op == "add" && o.id == id) return o.v.at("back").isString();
+  return false;
+}
+
 }  // namespace
 
 std::optional<TreeInfo> treeInfo(const Editor& ed, const Thing& t) {
@@ -161,6 +175,8 @@ bool backToStock(Editor& ed, const Thing& model) {
   add.v.set("z", Json(r2(model.z)));
   add.v.set("h", Json(r2(info->h)));
   add.v.set("kind", Json(info->kind));
+  // (the map's tree again for the areas' rules – but not for the one whose model it was: patch/apply.cpp applyLists)
+  add.v.set("back", Json(info->rule.empty() ? std::string("one") : info->rule));
   Step s;
   s.label = "ed.tm.step.back";
   s.what = "tree";
@@ -208,6 +224,7 @@ int backAllToStock(Editor& ed, const Thing& model) {
         add.v.set("z", Json(r2(o.z)));
         add.v.set("h", Json(r2(h)));
         add.v.set("kind", Json(kind));
+        add.v.set("back", Json("one"));
         s.ops.push_back(delOp(t.ref));
         s.ops.push_back(std::move(add));
       }
@@ -275,7 +292,7 @@ size_t treesLike(const PickWorld& w, int kind, const std::vector<double>& outlin
     const std::vector<int32_t>& ids = tile->data.treeIds;
     for (size_t i = 0; i * 5 + 4 < trees->f32.size(); i++) {
       const float* v = &trees->f32[i * 5];
-      if (i < ids.size() && ids[i] <= -2) continue;
+      if (i < ids.size() && ids[i] <= -2 && !putBack(w.patches, ids[i])) continue;
       if (kind >= 0 && static_cast<int>(v[4]) != kind) continue;
       if (v[0] < x0 || v[0] > x1 || v[2] < z0 || v[2] > z1 || !pointInRing(v[0], v[2], outline)) continue;
       n++;
