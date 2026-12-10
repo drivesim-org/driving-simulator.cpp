@@ -134,16 +134,22 @@ int main() {
   game.app.scene->add(holder);
   for (int i = 0; i < 30; i++) picture();
 
-  // where it is on the screen: round its middle
+  // where its two shutters are on the screen (the plain one round x 0 of the model, the one with graffiti round x 3 –
+  // between them is a gap): round the middle of each, the mean of both
   const auto measure = [&](const char* name) {
     picture();
-    Vector3 p = at;
-    project(p, *game.app.camera);
-    const double sx = (p.x + 1) / 2, sy = (1 - p.y) / 2;
-    const double v = brightness(game.app.renderer, sx - 0.08, sx + 0.08, sy - 0.04, sy + 0.04);
-    std::printf("%s: the shutter at %.2f, %.2f of the screen: %.1f\n", name, sx, sy, v);
+    double sum = 0;
+    for (const double x : {0.0, 3.0}) {
+      Vector3 p(x + thing->position.x, 0.9 + thing->position.y, 0.15 + thing->position.z);
+      p.applyMatrix4(holder->matrixWorld);
+      project(p, *game.app.camera);
+      const double sx = (p.x + 1) / 2, sy = (1 - p.y) / 2;
+      const double v = brightness(game.app.renderer, sx - 0.04, sx + 0.04, sy - 0.04, sy + 0.04);
+      std::printf("%s: a shutter at %.2f, %.2f of the screen: %.1f\n", name, sx, sy, v);
+      sum += v;
+    }
     if (shots) plat::gl::savePng(std::string("out/game_metal_realmap_test-") + name + ".png", W, H);
-    return v;
+    return sum / 2;
   };
   skinmat::setDetailed(true);
   const double on = measure("detailed");
