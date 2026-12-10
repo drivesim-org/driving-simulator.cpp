@@ -3,6 +3,7 @@
 #include "render/people.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <initializer_list>
 #include <stdexcept>
@@ -10,7 +11,10 @@
 #include "core/geom.h"
 #include "core/js.h"
 #include "engine/geometries.h"
+#include "engine/gltf.h"
+#include "render/expvehicle.h"
 #include "render/glsl_gen.h"
+#include "render/vehiclestream.h"
 
 namespace fs {
 
@@ -574,6 +578,7 @@ Look lookOf(int id) {
   L.stoop = old ? 0.1 + 0.06 * r(17) : 0.02 * r(17);
   L.seed = r(18);
   L.bow = !child && !old && r(19) < 0.25 ? 0.38 : 0;
+  L.build = kind.build;
   return L;
 }
 
@@ -594,6 +599,7 @@ Look workerLook(int id, const std::string& vest) {
   L.item = NOTHING;
   L.bow = 0;
   L.stoop = 0.02;
+  L.build = "worker";
   return L;
 }
 
@@ -614,6 +620,7 @@ Look roleLook(int id, int seed, const std::string& role) {
     L.item = NOTHING;
     L.bow = 0;
     L.stoop = 0.01;
+    L.build = "police";
     return L;
   }
   // the first old woman (in a coat) among the looks from `seed` on
@@ -692,6 +699,222 @@ class PeopleRenderer::Part {
   bool painted = false;
 };
 
+// ------------------------------------------------------------------------------------ 2.7.0 experimental 3D European humans
+namespace {
+
+constexpr int MAX_EXP_HUMANS = 36;
+constexpr double EXP_HUMAN_RADIUS = 58.0;
+
+std::string toLowerStr(const std::string& s) {
+  std::string out = s;
+  for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return out;
+}
+
+std::string humanAssetFor(const Look& L) {
+  if (L.build == "worker") return "human_worker_hivis";
+  if (L.build == "child") return "human_child_hoodie";
+  if (L.build == "old") return "human_senior_coat";
+  if (L.build == "woman") return L.torso == DRESS ? "human_female_dress" : "human_female_coat";
+  if (L.sleeve == SHORT_SLEEVE) return "human_male_casual";
+  return "human_male_jacket";
+}
+
+}  // namespace
+
+struct PeopleRenderer::ExpHuman {
+  struct Pivot {
+    std::shared_ptr<Group> g;
+    Vector3 basePos;
+    Quaternion baseQuat;
+    bool ok() const { return g != nullptr; }
+    void setRot(double rx, double ry, double rz) const {
+      if (!g) return;
+      Euler e(rx, ry, rz, Euler::YXZ);
+      Quaternion dq;
+      dq.setFromEuler(e);
+      g->quaternion.copy(baseQuat).multiply(dq);
+    }
+  };
+
+  std::shared_ptr<Group> root = make<Group>();
+  std::string assetId;
+  ModelLod activeLod = ModelLod::Far;
+  uint64_t seenVer = 0;
+  double nativeHeight = HEIGHT;
+  bool loaded = false;
+  int paintedLookId = -1;
+
+  gltf::BuiltHierarchy inst;
+  Pivot pelvis, torso, head;
+  Pivot upperArmL, upperArmR, forearmL, forearmR;
+  Pivot thighL, thighR, shinL, shinR, footL, footR;
+  Pivot umbrellaPivot;
+
+  std::vector<MaterialPtr> skinMats, hairMats, topMats, bottomMats, shoesMats, accMats;
+
+  // Attached 3D rain umbrella (loaded on demand when first needed)
+  std::shared_ptr<Group> umbrellaHolder = make<Group>();
+  gltf::BuiltHierarchy umbrellaInst;
+  std::vector<MaterialPtr> umbrellaCanopyMats;
+  uint64_t umbrellaVer = 0;
+  bool umbrellaLoaded = false;
+
+  Pivot grab(const char* name) const {
+    auto it = inst.nodes.find(name);
+    if (it != inst.nodes.end() && it->second) return Pivot{it->second, it->second->position, it->second->quaternion};
+    const std::string target = toLowerStr(name);
+    for (const auto& [k, v] : inst.nodes) {
+      if (v && toLowerStr(k) == target) return Pivot{v, v->position, v->quaternion};
+    }
+    return {};
+  }
+
+  bool syncModel(const std::string& wantedAsset, ModelLod wantedLod) {
+    VehicleStream& stream = VehicleStream::get();
+    const uint64_t ver = stream.version();
+    if (loaded && assetId == wantedAsset && (activeLod == wantedLod || seenVer == ver)) {
+      root->visible = true;
+      return true;
+    }
+    seenVer = ver;
+    ModelLod gotLod = ModelLod::Far;
+    std::array<double, 6> box{};
+    gltf::BuiltHierarchy built = stream.instantiate(wantedAsset, wantedLod, VehicleStream::isHumanRecolorMaterial, &gotLod, &box);
+    if (!built.root) {
+      if (loaded && assetId == wantedAsset) {
+        root->visible = true;
+        return true;
+      }
+      root->visible = false;
+      return false;
+    }
+    if (loaded && assetId == wantedAsset && static_cast<int>(gotLod) >= static_cast<int>(activeLod)) {
+      root->visible = true;
+      return true;
+    }
+    root->clear();
+    inst = std::move(built);
+    assetId = wantedAsset;
+    activeLod = gotLod;
+    loaded = true;
+    paintedLookId = -1;
+    const double h = box[4] - box[1];
+    nativeHeight = (h > 0.6 && h < 2.6) ? h : HEIGHT;
+    // Ensure soles stand squarely at y = 0 in local space
+    if (std::isfinite(box[1]) && std::abs(box[1]) > 1e-4 && std::abs(box[1]) < 0.5) {
+      inst.root->position.y -= box[1];
+    }
+    root->add(inst.root);
+    root->visible = true;
+
+    pelvis = grab("Pelvis");
+    torso = grab("Torso");
+    head = grab("Head");
+    upperArmL = grab("UpperArm_L");
+    upperArmR = grab("UpperArm_R");
+    forearmL = grab("Forearm_L");
+    forearmR = grab("Forearm_R");
+    thighL = grab("Thigh_L");
+    thighR = grab("Thigh_R");
+    shinL = grab("Shin_L");
+    shinR = grab("Shin_R");
+    footL = grab("Foot_L");
+    footR = grab("Foot_R");
+    umbrellaPivot = grab("UmbrellaPivot");
+
+    skinMats.clear();
+    hairMats.clear();
+    topMats.clear();
+    bottomMats.clear();
+    shoesMats.clear();
+    accMats.clear();
+    for (const MaterialPtr& m : inst.materials) {
+      if (!m) continue;
+      const std::string lo = toLowerStr(m->name);
+      if (lo == "skin" || lo.rfind("skin", 0) == 0) skinMats.push_back(m);
+      else if (lo == "hair" || lo.rfind("hair", 0) == 0) hairMats.push_back(m);
+      else if (lo == "top" || lo.rfind("top", 0) == 0) topMats.push_back(m);
+      else if (lo == "bottom" || lo.rfind("bottom", 0) == 0) bottomMats.push_back(m);
+      else if (lo == "shoes" || lo.rfind("shoes", 0) == 0) shoesMats.push_back(m);
+      else if (lo == "accessory" || lo.rfind("accessory", 0) == 0) accMats.push_back(m);
+    }
+
+    // Re-attach umbrella holder cleanly under UmbrellaPivot (or Torso/root fallback)
+    if (umbrellaHolder->parent) umbrellaHolder->parent->remove(umbrellaHolder);
+    if (umbrellaPivot.ok()) umbrellaPivot.g->add(umbrellaHolder);
+    else if (torso.ok()) torso.g->add(umbrellaHolder);
+    else inst.root->add(umbrellaHolder);
+    umbrellaHolder->visible = false;
+    return true;
+  }
+
+  void applyLook(const Look& L) {
+    if (paintedLookId == L.id) return;
+    paintedLookId = L.id;
+    const auto tint = [](const std::vector<MaterialPtr>& mats, const Color& c) {
+      for (const MaterialPtr& m : mats) {
+        m->color.copy(c);
+        m->needsUpdate();
+      }
+    };
+    tint(skinMats, L.skin);
+    tint(hairMats, L.hairColour);
+    tint(topMats, L.top);
+    tint(bottomMats, L.legs);
+    tint(shoesMats, L.shoes);
+    tint(accMats, L.second);
+    tint(umbrellaCanopyMats, L.bag);
+  }
+
+  bool syncUmbrella(bool show, const Look& L, double armPitchR, double elbowPitchR) {
+    if (!show) {
+      umbrellaHolder->visible = false;
+      return false;
+    }
+    VehicleStream& stream = VehicleStream::get();
+    if (!umbrellaLoaded && umbrellaVer != stream.version()) {
+      umbrellaVer = stream.version();
+      gltf::BuiltHierarchy ub = stream.instantiate("umbrella_3d", ModelLod::Full, VehicleStream::isHumanRecolorMaterial);
+      if (ub.root) {
+        umbrellaHolder->clear();
+        umbrellaInst = std::move(ub);
+        umbrellaCanopyMats.clear();
+        for (const MaterialPtr& m : umbrellaInst.materials) {
+          if (!m) continue;
+          const std::string lo = toLowerStr(m->name);
+          if (lo.find("canopy") != std::string::npos || lo.find("umbrella") != std::string::npos) {
+            umbrellaCanopyMats.push_back(m);
+            m->color.copy(L.bag);
+            m->needsUpdate();
+          }
+        }
+        umbrellaHolder->add(umbrellaInst.root);
+        umbrellaLoaded = true;
+      }
+    }
+    if (!umbrellaLoaded) {
+      umbrellaHolder->visible = false;
+      return false;
+    }
+    umbrellaHolder->visible = true;
+    for (const MaterialPtr& m : umbrellaCanopyMats) {
+      m->color.copy(L.bag);
+      m->needsUpdate();
+    }
+    if (umbrellaPivot.ok()) {
+      umbrellaHolder->position.set(0, 0, 0);
+      // Counter-rotate shoulder & elbow pitch so the umbrella shaft rises vertically over the head (+slight forward tilt)
+      umbrellaHolder->rotation.set(-(armPitchR + elbowPitchR) + 0.14, 0, 0, Euler::YXZ);
+    } else {
+      const double ns = nativeHeight / HEIGHT;
+      umbrellaHolder->position.set(0.18 * L.wide * ns, 0.05 * ns, -0.38 * ns);
+      umbrellaHolder->rotation.set(0.18, 0, 0, Euler::YXZ);
+    }
+    return true;
+  }
+};
+
 PeopleRenderer::PeopleRenderer(int capacity_) {
   capacity = std::max(1, capacity_);
   const int n = capacity;
@@ -713,11 +936,84 @@ PeopleRenderer::PeopleRenderer(int capacity_) {
 
 PeopleRenderer::~PeopleRenderer() = default;
 
+void PeopleRenderer::clearExperimental() {
+  if (expGroup_) expGroup_->visible = false;
+  for (auto& slot : expPool_)
+    if (slot && slot->root) slot->root->visible = false;
+  expActiveCount_ = 0;
+}
+
+void PeopleRenderer::hideSlot(int i) {
+  static const Matrix4 ZERO_SCALE = [] {
+    Matrix4 z;
+    z.makeScale(0, 0, 0);
+    return z;
+  }();
+  thigh->mesh->setMatrixAt(i * 2, ZERO_SCALE);
+  thigh->mesh->setMatrixAt(i * 2 + 1, ZERO_SCALE);
+  shin->mesh->setMatrixAt(i * 2, ZERO_SCALE);
+  shin->mesh->setMatrixAt(i * 2 + 1, ZERO_SCALE);
+  torso->mesh->setMatrixAt(i, ZERO_SCALE);
+  arm->mesh->setMatrixAt(i * 2, ZERO_SCALE);
+  arm->mesh->setMatrixAt(i * 2 + 1, ZERO_SCALE);
+  head->mesh->setMatrixAt(i, ZERO_SCALE);
+}
+
 void PeopleRenderer::update(const std::vector<PersonPose>& people, double time) {
   const int n = std::min(static_cast<int>(people.size()), capacity);
   int items = 0;
   lo.set(JS_INF, JS_INF, JS_INF);
   hi.set(-JS_INF, -JS_INF, -JS_INF);
+
+  // 2.7.0: select closest pedestrians (within ~58 m of camera) for articulated 3D European human models
+  std::vector<ExpHuman*> assigned(static_cast<size_t>(n), nullptr);
+  expActiveCount_ = 0;
+  if (expvehicle::enabled() && n > 0) {
+    if (!expGroup_) {
+      expGroup_ = make<Group>();
+      expGroup_->name = "people: 3d european";
+      group->add(expGroup_);
+    }
+    expGroup_->visible = true;
+    struct Cand {
+      int idx;
+      double dist2;
+    };
+    std::vector<Cand> cands;
+    cands.reserve(static_cast<size_t>(n));
+    const bool useDist = view != nullptr || hasViewPos_;
+    const double cx = view ? view->position.x : viewPos_[0];
+    const double cz = view ? view->position.z : viewPos_[1];
+    const double maxD2 = EXP_HUMAN_RADIUS * EXP_HUMAN_RADIUS;
+    for (int i = 0; i < n; i++) {
+      if (useDist) {
+        const double dx = people[static_cast<size_t>(i)].x - cx;
+        const double dz = people[static_cast<size_t>(i)].z - cz;
+        const double d2 = dx * dx + dz * dz;
+        if (d2 <= maxD2) cands.push_back({i, d2});
+      } else {
+        cands.push_back({i, static_cast<double>(i)});
+      }
+    }
+    if (cands.size() > static_cast<size_t>(MAX_EXP_HUMANS)) {
+      std::partial_sort(cands.begin(), cands.begin() + MAX_EXP_HUMANS, cands.end(),
+                        [](const Cand& a, const Cand& b) { return a.dist2 < b.dist2; });
+      cands.resize(static_cast<size_t>(MAX_EXP_HUMANS));
+    }
+    while (expPool_.size() < cands.size()) {
+      auto slot = std::make_unique<ExpHuman>();
+      slot->root->visible = false;
+      expGroup_->add(slot->root);
+      expPool_.push_back(std::move(slot));
+    }
+    for (size_t s = 0; s < expPool_.size(); s++) {
+      if (s < cands.size()) assigned[static_cast<size_t>(cands[s].idx)] = expPool_[s].get();
+      else expPool_[s]->root->visible = false;
+    }
+  } else if (expGroup_) {
+    clearExperimental();
+  }
+
   for (int i = 0; i < n; i++) {
     const PersonPose& p = people[static_cast<size_t>(i)];
     std::shared_ptr<const Look> look = slots[static_cast<size_t>(i)];
@@ -740,7 +1036,7 @@ void PeopleRenderer::update(const std::vector<PersonPose>& people, double time) 
       torso->paint(i, look->top, look->second, t);
       torsoShown[static_cast<size_t>(i)] = static_cast<int8_t>(t);
     }
-    items = pose(i, p, look, time, items);
+    items = pose(i, p, look, time, items, assigned[static_cast<size_t>(i)]);
     lo.min(_v.set(p.x, p.y, p.z));
     hi.max(_v);
   }
@@ -761,6 +1057,9 @@ void PeopleRenderer::update(const std::vector<PersonPose>& people, double time) 
 
 void PeopleRenderer::dispose() {
   for (Part* p : {thigh.get(), shin.get(), torso.get(), arm.get(), head.get(), item.get()}) p->dispose();
+  expPool_.clear();
+  expGroup_.reset();
+  expActiveCount_ = 0;
   group->clear();
 }
 
@@ -775,7 +1074,7 @@ std::shared_ptr<const Look> PeopleRenderer::lookFor(int id) {
   return look;
 }
 
-int PeopleRenderer::pose(int i, const PersonPose& p, const std::shared_ptr<const Look>& look, double time, int k) {
+int PeopleRenderer::pose(int i, const PersonPose& p, const std::shared_ptr<const Look>& look, double time, int k, ExpHuman* expSlot) {
   const Look& L = *look;
   const double s = L.scale;
   const double t = time + L.seed * 97;
@@ -893,19 +1192,61 @@ int PeopleRenderer::pose(int i, const PersonPose& p, const std::shared_ptr<const
   joint(armL, body, -SHOULDER_X * L.wide, SHOULDER_Y, 0, aL, 0, -outL);
   joint(thighR, base, HIP_X, 0, 0, hipR, 0, splay);
   joint(thighL, base, -HIP_X, 0, 0, hipL, 0, -splay);
-  put(*torso, i, joint(m, body, 0, 0, 0, 0, 0, 0, L.wide, 1, L.deep));
-  put(*head, i, joint(m, body, 0, NECK_Y, 0, lean * 0.8 - headBow, headYaw, 0, L.head));
-  put(*arm, i * 2, armR);
-  put(*arm, i * 2 + 1, armL);
-  put(*thigh, i * 2, thighR);
-  put(*thigh, i * 2 + 1, thighL);
-  put(*shin, i * 2, joint(m, thighR, 0, -THIGH, 0, -kneeR, 0, 0));
-  put(*shin, i * 2 + 1, joint(m, thighL, 0, -THIGH, 0, -kneeL, 0, 0));
+
+  // 2.7.0: drive articulated 3D European human + 3D umbrella if experimental mode is enabled and loaded
+  bool expShown = false;
+  bool expUmbrella = false;
+  if (expSlot) {
+    const double dist = view ? std::hypot(p.x - view->position.x, p.z - view->position.z)
+                             : (hasViewPos_ ? std::hypot(p.x - viewPos_[0], p.z - viewPos_[1]) : 12.0);
+    const ModelLod lod = dist < 24.0 ? ModelLod::Full : (dist < 42.0 ? ModelLod::Mid : ModelLod::Far);
+    if (expSlot->syncModel(humanAssetFor(L), lod)) {
+      expShown = true;
+      expActiveCount_++;
+      expSlot->applyLook(L);
+      const double scale3d = (s * HEIGHT) / std::max(0.5, expSlot->nativeHeight);
+      expSlot->root->position.set(p.x, p.y, p.z);
+      expSlot->root->rotation.set(0, p.yaw, 0, Euler::YXZ);
+      expSlot->root->scale.set(scale3d * L.wide, scale3d, scale3d * L.deep);
+      const double nativeFactor = expSlot->nativeHeight / HEIGHT;
+      const double deltaHip = hip - (THIGH + LOWER_LEG);
+      if (expSlot->pelvis.ok()) {
+        expSlot->pelvis.g->position.set(expSlot->pelvis.basePos.x + shift * nativeFactor,
+                                        expSlot->pelvis.basePos.y + deltaHip * nativeFactor, expSlot->pelvis.basePos.z);
+      }
+      expSlot->torso.setRot(-lean, twist, roll);
+      expSlot->head.setRot(lean * 0.8 - headBow, headYaw, 0);
+      const double elbowR = sitting ? 0.52 : (brolly ? 0.78 : (walking ? 0.22 : 0.12));
+      const double elbowL = sitting ? 0.52 : (walking ? 0.22 : 0.12);
+      expSlot->upperArmR.setRot(aR, 0, outR);
+      expSlot->forearmR.setRot(elbowR, 0, 0);
+      expSlot->upperArmL.setRot(aL, 0, -outL);
+      expSlot->forearmL.setRot(elbowL, 0, 0);
+      expSlot->thighR.setRot(hipR, 0, splay);
+      expSlot->shinR.setRot(-kneeR, 0, 0);
+      expSlot->footR.setRot(sitting ? (kneeR - hipR) * 0.25 : 0, 0, 0);
+      expSlot->thighL.setRot(hipL, 0, -splay);
+      expSlot->shinL.setRot(-kneeL, 0, 0);
+      expSlot->footL.setRot(sitting ? (kneeL - hipL) * 0.25 : 0, 0, 0);
+      expUmbrella = expSlot->syncUmbrella(brolly, L, aR, elbowR);
+      hideSlot(i);
+    }
+  }
+  if (!expShown) {
+    put(*torso, i, joint(m, body, 0, 0, 0, 0, 0, 0, L.wide, 1, L.deep));
+    put(*head, i, joint(m, body, 0, NECK_Y, 0, lean * 0.8 - headBow, headYaw, 0, L.head));
+    put(*arm, i * 2, armR);
+    put(*arm, i * 2 + 1, armL);
+    put(*thigh, i * 2, thighR);
+    put(*thigh, i * 2 + 1, thighL);
+    put(*shin, i * 2, joint(m, thighR, 0, -THIGH, 0, -kneeR, 0, 0));
+    put(*shin, i * 2 + 1, joint(m, thighL, 0, -THIGH, 0, -kneeL, 0, 0));
+  }
 
   // ---- what they carry (bags hang from their top, things in the hand from the grip)
   const int kinds = static_cast<int>(itemKinds.size());
-  // (the umbrella from the right hand, its top tipped back over the head)
-  if (brolly && k < kinds) k = carry(k, look, UMBRELLA, joint(m, body, 0.18 * L.wide, 0.02, -0.42, 0.22, 0, 0));
+  // (the umbrella from the right hand, its top tipped back over the head – skipped when 3D umbrella is already mounted)
+  if (brolly && !expUmbrella && k < kinds) k = carry(k, look, UMBRELLA, joint(m, body, 0.18 * L.wide, 0.02, -0.42, 0.22, 0, 0));
   if (L.item == NOTHING || k + 2 > kinds) return k;
   switch (L.item) {
     case SHOULDER_BAG:

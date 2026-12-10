@@ -193,7 +193,8 @@ RoadworksRenderer::~RoadworksRenderer() = default;
 void RoadworksRenderer::update(RoadEvents* ev, SignRenderer* signs, double camX, double camZ, double time, double dt) {
   poses.clear();
   if (!ev) {
-    people->update(poses, time);
+    people->setViewPos(camX, camZ);
+  people->update(poses, time);
     if (noise) noise->update(dt, JS_INF, 0, false);
     return;
   }
@@ -316,6 +317,7 @@ void RoadworksRenderer::update(RoadEvents* ev, SignRenderer* signs, double camX,
   finish(*marks, nBoards);
   finish(*banners, nBanners);
   finish(*bands, nBanners);
+  people->setViewPos(camX, camZ);
   people->update(poses, time);
   if (noise) noise->update(dt, heard, heardSize, heardWalking);
 }

@@ -450,6 +450,8 @@ Task<void> Game::boot(URLSearchParams q) {
   semiAuto = std::make_unique<SemiAutopilot>(*rules, traffic.get());
   drivetrainView = std::make_unique<DrivetrainView>();
   actors->view = app.camera.get();
+  if (actors->people) actors->people->view = app.camera.get();
+  if (transit) transit->people.view = app.camera.get();
   railActors->view = app.camera.get();   // (2.6 lane perf: trams far off without doors and displays)
   actors->highOf = [this](int64_t id) { return beams->traffic.high(id); };
   airfieldView = std::make_unique<AirfieldRenderer>([this](double x, double z) { return groundHeight(x, z); },

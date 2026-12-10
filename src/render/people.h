@@ -99,6 +99,8 @@ struct Look {
   double seed = 0;
   /** how far the head is bowed while waiting (somebody reading) */
   double bow = 0;
+  /** 2.7.0: body/outfit archetype ('', 'woman', 'old', 'child', 'worker', 'police') for 3D European humans */
+  std::string build;
 };
 
 Look lookOf(int id);
@@ -129,6 +131,12 @@ Look roleLook(int id, int seed, const std::string& role);
 class PeopleRenderer {
  public:
   const std::shared_ptr<Group> group = make<Group>();
+  /** 2.7.0: optional active camera so crowds prioritize 3D European humans within ~55 m of the viewer */
+  const Camera* view = nullptr;
+  void setViewPos(double x, double z) {
+    viewPos_ = {x, z};
+    hasViewPos_ = true;
+  }
 
   explicit PeopleRenderer(int capacity = 256);
   ~PeopleRenderer();
@@ -143,13 +151,20 @@ class PeopleRenderer {
 
   /** One part of the body for all the people: an instanced mesh with two colours and a variant per instance. */
   class Part;
+  /** 2.7.0: pooled articulated 3D European human + 3D rain umbrella instance */
+  struct ExpHuman;
+
+  /** Number of active 3D experimental human models drawn in the last frame (for tests & diagnostics). */
+  int experimentalActiveCount() const { return expActiveCount_; }
 
  private:
   std::shared_ptr<const Look> lookFor(int id);
-  int pose(int i, const PersonPose& p, const std::shared_ptr<const Look>& look, double time, int k);
+  int pose(int i, const PersonPose& p, const std::shared_ptr<const Look>& look, double time, int k, ExpHuman* expSlot = nullptr);
   void put(Part& part, int index, const Matrix4& local);
+  void hideSlot(int i);
   int carry(int k, const std::shared_ptr<const Look>& L, int kind, const Matrix4& local);
   const Matrix4& putDown(double top);
+  void clearExperimental();
 
   int capacity;
   std::unique_ptr<Part> thigh;
@@ -178,6 +193,12 @@ class PeopleRenderer {
   Matrix4 thighL;
   Matrix4 m;
   Matrix4 out;
+  // 2.7.0: experimental 3D European humans pool (allocated lazily only when expvehicle::enabled() is true)
+  std::shared_ptr<Group> expGroup_;
+  std::vector<std::unique_ptr<ExpHuman>> expPool_;
+  int expActiveCount_ = 0;
+  std::array<double, 2> viewPos_{0, 0};
+  bool hasViewPos_ = false;
 };
 
 }  // namespace fs
