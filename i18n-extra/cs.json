@@ -383,6 +383,8 @@
   "news.2_6_3.rules": "Nové chyby: parkování na místě pro postižené a jízda v předjížděcím pruhu silnice 2+1, když není koho předjíždět. Kužely na cvičišti a zkušebních plochách lze shodit.",
   "news.2_6_3.garages": "Garáž, kterou mapa jen maluje, se jedním klepnutím stane skutečnou; kdo se k sezení připojí později, vidí vrata tak, jak je ostatní nechali; kategorie Poly Haven naplní garáž nebo plochu najednou.",
   "news.2_6_3.houses": "Cenovou tabuli čerpací stanice lze přesunout a otočit; okna a dveře, které se už nevejdou na zmenšený dům, se jedním klepnutím posunou na zdi nebo odeberou.",
+  "news.2_6_4.intro": "Oprava pro modely z Poly Haven (issue #10). Opraveno:",
+  "news.2_6_4.windows": "Kovové modely z Poly Haven, například rolety na oknech a vratech, se při zapnutých podrobných materiálech kreslily černě. Kov nyní odráží světlo oblohy a vypadají jako na polyhaven.com.",
   "carModel": "Model",
   "carModelSchool": "Vůz autoškoly",
   "news.next_cars1.intro": "Do provozu přibývají auta z konce devadesátých let (1990–1999) – první ze dvou verzí se skutečnými auty té doby. Novinky:",

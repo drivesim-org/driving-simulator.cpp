@@ -93,6 +93,17 @@ const char* const LIGHTS = R"GLSL(
 const char* const OCCLUSION = R"GLSL(
 	reflectedLight.indirectDiffuse *= mix( 1.0, fsArm.r, fsPbr.z );
 )GLSL";
+/**
+ * (2.6.x, issue #10: a metal reflects its surroundings – the standard material's environment map –, and the game has
+ *  none: a metal drew its highlight alone and was black – Poly Haven's roller shutters, white on polyhaven.com.  The
+ *  sky's light it reflects instead, as if all around were as bright as the sky's light that reaches it: what a
+ *  surface of its colour gets from the sky – the occlusion on it as on that.)
+ */
+const char* const REFLECTION = R"GLSL(
+#if defined( RE_IndirectDiffuse )
+	reflectedLight.indirectSpecular += irradiance * BRDF_Lambert( material.specularColor ) * fsMetal * mix( 1.0, fsArm.r, fsPbr.z );
+#endif
+)GLSL";
 
 /** the plain material again */
 void plain(Material& m) {
@@ -111,7 +122,7 @@ void detail(Material& m, const Maps& maps) {
   patch->after(ShaderPatch::Fragment, "normalmap_pars_fragment", PARS);
   if (maps.normal) patch->after(ShaderPatch::Fragment, "normal_fragment_maps", NORMAL);
   patch->after(ShaderPatch::Fragment, "lights_phong_fragment", std::string(maps.arm ? LIGHTS_ARM : LIGHTS_PLAIN) + LIGHTS);
-  patch->after(ShaderPatch::Fragment, "lights_fragment_end", OCCLUSION);
+  patch->after(ShaderPatch::Fragment, "lights_fragment_end", std::string(OCCLUSION) + REFLECTION);
   if (maps.normal) patch->uniform("fsNormalMap", uniform(maps.normal));
   if (maps.arm) patch->uniform("fsArmMap", uniform(maps.arm));
   patch->uniform("fsNormalScale", uniform(Vector2(1, maps.gltf ? -1 : 1)));

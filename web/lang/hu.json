@@ -2830,6 +2830,8 @@
 "news.2_6_3.rules":"Új hibák: parkolás mozgáskorlátozott helyen, és a 2+1-es út előzősávjában maradás, amikor nincs kit megelőzni. A gyakorlópálya és a tesztterek bólyái feldönthetők.",
 "news.2_6_3.garages":"A térképen csak festett garázs egy koppintással igazivá válik; aki később csatlakozik egy menethez, úgy látja a kapukat, ahogy a többiek hagyták; egy Poly Haven-kategória egyszerre tölt meg egy garázst vagy egy területet.",
 "news.2_6_3.houses":"A kút ártáblája áthelyezhető és elforgatható; a kisebbre vett ház falaira már nem férő ablakok és ajtók egy koppintással visszakerülnek a falra vagy eltűnnek.",
+"news.2_6_4.intro":"Javítás a Poly Haven modelljeihez (#10-es hibajegy). Javítva:",
+"news.2_6_4.windows":"A Poly Haven fémmodelljei, például az ablakok és ajtók redőnyei, részletes anyagok mellett feketén jelentek meg. A fém most az égbolt fényét tükrözi, és úgy néznek ki, mint a polyhaven.com-on.",
 "carModel":"Modell",
 "carModelSchool":"Oktatóautó",
 "news.next_cars1.intro":"Az 1990-es évek végének autói is megjelennek a forgalomban – az első két kiadás közül, amelyek valódi korabeli autókat hoznak. Újdonságok:",

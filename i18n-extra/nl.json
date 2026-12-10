@@ -383,6 +383,8 @@
   "news.2_6_3.rules": "Nieuwe fouten: parkeren op een invalidenplaats en op de inhaalstrook van een 2+1-weg blijven rijden terwijl er niemand in te halen is. Pionnen op het oefenterrein en op testplaatsen kunnen omver.",
   "news.2_6_3.garages": "Een garage die de kaart alleen schildert, wordt met één tik een echte; wie later aan een sessie meedoet, ziet de deuren zoals de anderen ze lieten; een categorie van Poly Haven vult een garage of een vlak in één keer.",
   "news.2_6_3.houses": "Het prijsbord van een tankstation kan verplaatst en gedraaid worden; ramen en deuren die niet meer op een verkleind huis passen, gaan met één tik op de muren of weg.",
+  "news.2_6_4.intro": "Een correctie voor modellen van Poly Haven (issue #10). Opgelost:",
+  "news.2_6_4.windows": "Metalen modellen van Poly Haven, zoals rolluiken voor ramen en deuren, werden zwart getekend als gedetailleerde materialen aan stonden. Metaal weerkaatst nu het licht van de lucht, en ze zien eruit zoals op polyhaven.com.",
   "carModel": "Model",
   "carModelSchool": "Lesauto",
   "news.next_cars1.intro": "Auto’s van eind jaren 1990 rijden mee – de eerste van twee versies met echte auto’s uit die tijd. Nieuw:",

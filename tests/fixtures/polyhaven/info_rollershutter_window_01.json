@@ -1,0 +1,44 @@
+{
+ "attributes": {
+  "condition": [
+   "worn"
+  ],
+  "material": [
+   "metal"
+  ]
+ },
+ "authors": {
+  "MP": "All"
+ },
+ "categories": [
+  "structures",
+  "industrial",
+  "buildings",
+  "collection: hidden_alley"
+ ],
+ "category": "Architecture/Windows & Shutters/Roller Shutters",
+ "date_published": 1696982400,
+ "description": "Free 8K model of an urban roller shutter with weathered metal slats, riveted frame and worn grime; includes a graffiti-covered variant with colorful tags.",
+ "dimensions": [
+  5100.001215934753,
+  300.0859081512317,
+  1850.7245529547163
+ ],
+ "max_resolution": [
+  8192,
+  8192
+ ],
+ "name": "Rollershutter Window 01",
+ "polycount": 1104,
+ "tags": [
+  "urban",
+  "security",
+  "commercial",
+  "shutters",
+  "garage door",
+  "security shutter",
+  "warehouse door",
+  "roller garage door"
+ ],
+ "type": 2
+}

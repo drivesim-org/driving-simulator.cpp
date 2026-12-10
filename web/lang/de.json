@@ -2830,6 +2830,8 @@
 "news.2_6_3.rules":"Neue Fehler: Parken auf einem Behindertenparkplatz und Weiterfahren auf dem Überholstreifen einer 2+1-Straße, obwohl niemand zu überholen ist. Pylonen auf dem Übungsplatz und auf Testplätzen können umgefahren werden.",
 "news.2_6_3.garages":"Eine Garage, die die Karte nur aufmalt, wird mit einem Tipp zu einer echten; wer später einer Sitzung beitritt, sieht die Tore so, wie die anderen sie gelassen haben; eine Kategorie von Poly Haven füllt eine Garage oder eine Fläche auf einmal.",
 "news.2_6_3.houses":"Das Preisschild einer Tankstelle lässt sich versetzen und drehen; Fenster und Türen, die nach dem Verkleinern eines Hauses nicht mehr passen, werden mit einem Tipp auf die Wände gerückt oder entfernt.",
+"news.2_6_4.intro":"Eine Korrektur für Modelle von Poly Haven (Issue #10). Behoben:",
+"news.2_6_4.windows":"Metallmodelle von Poly Haven, etwa Rollläden an Fenstern und Toren, wurden mit detaillierten Materialien schwarz gezeichnet. Metall spiegelt jetzt das Licht des Himmels, und sie sehen aus wie auf polyhaven.com.",
 "carModel":"Modell",
 "carModelSchool":"Fahrschulwagen",
 "news.next_cars1.intro":"Autos der späten 1990er fahren mit – die erste von zwei Versionen mit echten Autos dieser Zeit. Neu:",
