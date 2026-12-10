@@ -105,16 +105,21 @@ void PlayerLights::update(const PlayerLightState& s) {
     poolMat_->color.setScalar((s.cheap ? 0.55 : 0.4) * s.dark);
     poolHighMat_->color.setScalar((s.cheap ? 0.4 : 0.3) * s.dark);
   }
-  // the spotlights (medium graphics and up): into the scene the first time it is dark
-  const bool spots = on && !s.cheap;
+  // the spotlights (medium graphics and up): into the scene while it is dark – 2.6 lane perf (issue #8 item 7): and out
+  // of it again while they are off, so that by day every lit material keeps the program without the two spot lights
+  // (programFor keys on the number of lights: two dark spots in the scene cost two spot loops in every fragment shader)
+  const bool spots = on && !s.cheap && root;
   if (spots && !added_) {
     added_ = true;
     scene_->add(group);
   }
-  if (!added_) return;
-  if (!spots || !root) {
+  if (!spots) {
     dipped_->intensity = 0;
     main_->intensity = 0;
+    if (added_) {
+      added_ = false;
+      scene_->remove(group);
+    }
     return;
   }
   root->updateWorldMatrix(true, false);

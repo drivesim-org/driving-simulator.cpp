@@ -2841,5 +2841,13 @@
 "news.2_6_6.shade":"Bayangan di sudut-sudut: tanah di samping rumah, kaki setiap dinding, dan dinding di bawah lisplang lebih gelap – rumah berdiri di atas tanah, bukan melayang di atasnya.",
 "news.2_6_6.relief":"Dinding dan atap kini bertekstur timbul: plester, bata, genteng, atap logam, dan batu paving menangkap cahaya dengan normal map dari Poly Haven (di komputer; jika teksturnya sudah ada di perangkat, normal map-nya diunduh sekali).",
 "news.2_6_6.sky":"Langit baru dengan awan cuaca cerah dan kabut tipis yang lebih terang ke arah matahari; di kejauhan, daratan memudar ke warna langit di belakangnya.",
-"news.2_6_6.phone":"Di ponsel dipakai versi pencahayaan yang lebih ringan agar gambar tetap mulus."
+"news.2_6_6.phone":"Di ponsel dipakai versi pencahayaan yang lebih ringan agar gambar tetap mulus.",
+"news.next_perf3.intro":"DriveSim menggambar lebih cepat – yang terakhir dari tiga rilis tentang kecepatan: bayangan, kaca spion, dan lampu. Baru:",
+"news.next_perf3.shadows":"Bayangan matahari digambar sekali per bingkai untuk gambar dan kaca spion bersama-sama, dan hanya setiap dua bingkai selama mobil berhenti.",
+"news.next_perf3.mirrors":"Kaca spion menghilangkan rumput tegak, detail fasad, dan hal yang terlalu kecil untuk terlihat di dalamnya – di kokpit dengan kedua spion itu bagian besar dari bingkai.",
+"news.next_perf3.headlights":"Siang hari lampu sorot dari lampu depan keluar dari adegan, sehingga permukaan yang diterangi diarsir tanpanya – setelah satu perjalanan malam, lampu itu tak lagi membebani sepanjang hari.",
+"news.next_perf3.edges":"Pengaturan baru “Tepi halus” di bawah resolusi 3D: dimatikan menggambar lebih cepat di perangkat lemah (di peramban, mulai saat dibuka berikutnya).",
+"perf.antialias":"Tepi halus (mulai saat dibuka berikutnya)",
+"perf.antialiasOn":"Aktif",
+"perf.antialiasOff":"Mati – lebih cepat"
 }

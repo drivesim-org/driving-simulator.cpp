@@ -78,13 +78,18 @@ struct Config {
   bool tileLod = false;
   double carFar = 0;
   double tramFar = 0;
+  // (part C, perf-3)
+  int shadowEvery = 1;
+  bool mirrorReuse = false;
+  bool mirrorCut = false;
 };
 /** the 2.6.0 way, and what each part of this lane adds (each part's numbers: against the one before it and 2.6.0) */
 const Config BEFORE{};
 const Config PERF1{.merge = true, .frontToBack = true, .grassReach = 150};
 const Config PERF2{.merge = true, .frontToBack = true, .grassReach = 150, .tileLod = true, .carFar = 40, .tramFar = 200};
-const Config AFTER = PERF2;
-const std::vector<std::pair<const char*, Config>> STEPS = {{"2.6.0", BEFORE}, {"perf-1", PERF1}, {"perf-2", PERF2}};
+const Config PERF3{.merge = true, .frontToBack = true, .grassReach = 150, .tileLod = true, .carFar = 40, .tramFar = 200, .shadowEvery = 2, .mirrorReuse = true, .mirrorCut = true};
+const Config AFTER = PERF3;
+const std::vector<std::pair<const char*, Config>> STEPS = {{"2.6.0", BEFORE}, {"perf-1", PERF1}, {"perf-2", PERF2}, {"perf-3", PERF3}};
 
 struct Bench {
   Game& game;
@@ -100,6 +105,9 @@ struct Bench {
     game.app.renderer.opaqueFrontToBack = c.frontToBack;
     tileLayerLod = c.tileLod;
     game.railActors->farFrom = c.tramFar;
+    game.app.renderer.shadowMap.every = c.shadowEvery;
+    game.app.renderer.shadowMap.targetsReuse = c.mirrorReuse;
+    game.mirrorDetailCut = c.mirrorCut;
     if (c.merge != cur.merge || c.carFar != cur.carFar) {
       mergeTrafficCars = c.merge;
       trafficCarsFar = c.carFar;
@@ -310,6 +318,18 @@ int main() {
     const auto [carsFar, nCars3] = b.trafficMeshes();
     std::printf("traffic cars without details beyond 40 m: their meshes %d; %ld pixels differ (%.3f %%, most %d)\n", carsFar, cfar, 100.0 * static_cast<double>(cfar) / (W * H), cfarMost);
     b.save(name + "-carfar");
+    // --- part C (perf-3) ---
+    b.apply({.shadowEvery = 2, .mirrorReuse = true});
+    const auto [shadowed, shadowedMost] = b.compare(before, b.picture());
+    b.still();
+    const auto [shadowed2, shadowed2Most] = b.compare(before, b.picture());
+    std::printf("the shadow map every 2nd picture while it stands, the mirrors with the screen's: %ld / %ld pixels differ (most %d)\n", shadowed, shadowed2, std::max(shadowed2Most, shadowedMost));
+    CHECK(shadowed == 0 && shadowed2 == 0, "%s: a still moment draws the same picture with the shadow map kept (%ld, %ld pixels differ)", name.c_str(), shadowed, shadowed2);
+    b.apply({.mirrorCut = true});
+    const auto [mcut, mcutMost] = b.compare(before, b.picture());
+    std::printf("the mirrors with less detail: %ld pixels differ (%.3f %%, most %d)\n", mcut, 100.0 * static_cast<double>(mcut) / (W * H), mcutMost);
+    if (name == "cockpit") b.save(name + "-mirrorcut");
+    if (name != "cockpit") CHECK(mcut == 0, "%s: without mirrors in the picture nothing changes (%ld)", name.c_str(), mcut);
     b.apply({.grassReach = 150});
     const auto [grass, grassMost] = b.compare(before, b.picture());
     std::printf("grass to 150 m: %ld pixels differ (%.2f %% of the picture, most %d)\n", grass, 100.0 * static_cast<double>(grass) / (W * H), grassMost);
@@ -355,9 +375,12 @@ int main() {
       }
       med[k] = median(all);
       const Renderer::Info& i = got[k].back().info;
-      std::printf("BENCH view=%s %s frame_ms=%.1f p90=%.1f rounds=%.1f..%.1f calls=%d tris=%d main=%d/%d shadow=%d/%d offscreen=%d/%d vs2.6.0=%+.1f%%\n", name.c_str(), STEPS[k].first,
-                  med[k], pct(all, 0.9), *std::min_element(meds.begin(), meds.end()), *std::max_element(meds.begin(), meds.end()), i.frameCalls(), i.frameTriangles(), i.main.calls,
-                  i.main.triangles, i.shadow.calls, i.shadow.triangles, i.offscreen.calls, i.offscreen.triangles, med[0] > 0 ? 100 * (med[k] - med[0]) / med[0] : 0.0);
+      double walk = 0, proj = 0;
+      for (const Round& rd : got[k]) walk += rd.info.matricesMs, proj += rd.info.projectMs;
+      std::printf("BENCH view=%s %s frame_ms=%.1f p90=%.1f rounds=%.1f..%.1f calls=%d tris=%d main=%d/%d shadow=%d/%d offscreen=%d/%d matrices_ms=%.2f project_ms=%.2f vs2.6.0=%+.1f%%\n", name.c_str(),
+                  STEPS[k].first, med[k], pct(all, 0.9), *std::min_element(meds.begin(), meds.end()), *std::max_element(meds.begin(), meds.end()), i.frameCalls(), i.frameTriangles(),
+                  i.main.calls, i.main.triangles, i.shadow.calls, i.shadow.triangles, i.offscreen.calls, i.offscreen.triangles, walk / static_cast<double>(got[k].size()),
+                  proj / static_cast<double>(got[k].size()), med[0] > 0 ? 100 * (med[k] - med[0]) / med[0] : 0.0);
     }
     CHECK(got[ns - 1].back().info.frameCalls() <= got[0].back().info.frameCalls(), "%s: no more draw calls after than before", name.c_str());
     CHECK(got[ns - 1].back().info.frameTriangles() <= got[0].back().info.frameTriangles(), "%s: no more triangles after than before", name.c_str());

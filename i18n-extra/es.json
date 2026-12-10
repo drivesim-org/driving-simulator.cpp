@@ -394,5 +394,13 @@
   "news.2_6_6.shade": "Sombra en los rincones: el suelo junto a las casas, el pie de cada pared y la pared bajo el alero son más oscuros; las casas se asientan en el suelo en lugar de flotar sobre él.",
   "news.2_6_6.relief": "Paredes y tejados tienen relieve: el revoque, el ladrillo, las tejas, los tejados de chapa y los adoquines captan la luz con los mapas de normales de Poly Haven (en ordenadores; si las texturas ya están en el dispositivo, sus mapas de normales se descargan una vez).",
   "news.2_6_6.sky": "Un cielo nuevo con nubes de buen tiempo y una bruma más clara hacia el sol; a lo lejos, el paisaje se funde con el color del cielo que tiene detrás.",
-  "news.2_6_6.phone": "En los móviles se usa una versión más ligera de esta iluminación, para que la imagen siga siendo fluida."
+  "news.2_6_6.phone": "En los móviles se usa una versión más ligera de esta iluminación, para que la imagen siga siendo fluida.",
+  "news.next_perf3.intro": "DriveSim dibuja más rápido: la última de tres versiones sobre la velocidad, con sombras, retrovisores y luces. Novedades:",
+  "news.next_perf3.shadows": "Las sombras del sol se dibujan una vez por fotograma para la imagen y los retrovisores juntos, y solo cada dos fotogramas mientras el coche está parado.",
+  "news.next_perf3.mirrors": "Los retrovisores omiten la hierba de pie, los detalles de las fachadas y lo que es demasiado pequeño para verse en ellos; en la cabina con ambos retrovisores es una gran parte del fotograma.",
+  "news.next_perf3.headlights": "De día, los focos de los faros salen de la escena y las superficies iluminadas se sombrean sin ellos: tras un viaje nocturno ya no cuestan todo el día.",
+  "news.next_perf3.edges": "Nuevo ajuste «Bordes suaves» bajo la resolución 3D: desactivado dibuja más rápido en dispositivos débiles (en el navegador, desde el próximo inicio).",
+  "perf.antialias": "Bordes suaves (desde el próximo inicio)",
+  "perf.antialiasOn": "Activado",
+  "perf.antialiasOff": "Desactivado: más rápido"
 }

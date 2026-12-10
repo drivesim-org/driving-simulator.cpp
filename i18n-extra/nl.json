@@ -394,5 +394,13 @@
   "news.2_6_6.shade": "Schaduw in hoeken: de grond naast huizen, de voet van elke muur en de muur onder de dakrand zijn donkerder – huizen staan op de grond in plaats van erboven te zweven.",
   "news.2_6_6.relief": "Muren en daken krijgen reliëf: pleisterwerk, baksteen, dakpannen, metalen daken en kinderkopjes vangen het licht met de normal maps van Poly Haven (op computers; staan de texturen al op het apparaat, dan worden hun normal maps één keer gedownload).",
   "news.2_6_6.sky": "Een nieuwe lucht met mooiweerwolken en een waas die lichter wordt naar de zon toe; in de verte gaat het land over in de kleur van de lucht erachter.",
-  "news.2_6_6.phone": "Op telefoons wordt een lichtere versie van deze belichting gebruikt, zodat het beeld vloeiend blijft."
+  "news.2_6_6.phone": "Op telefoons wordt een lichtere versie van deze belichting gebruikt, zodat het beeld vloeiend blijft.",
+  "news.next_perf3.intro": "DriveSim tekent sneller – de laatste van drie versies over snelheid: schaduwen, spiegels en licht. Nieuw:",
+  "news.next_perf3.shadows": "De schaduwen van de zon worden één keer per beeld voor het beeld en de spiegels samen getekend, en zolang de auto stilstaat maar om het andere beeld.",
+  "news.next_perf3.mirrors": "De spiegels laten het staande gras, de details van gevels en wat te klein is om erin te zien weg – in de cockpit met beide spiegels een groot deel van het beeld.",
+  "news.next_perf3.headlights": "Overdag verlaten de spots van de koplampen de scène, zodat verlichte vlakken zonder hen worden gearceerd – na één nachtrit kosten ze niet meer de hele dag.",
+  "news.next_perf3.edges": "Nieuwe instelling ‘Gladde randen’ onder de 3D-resolutie: uit tekent sneller op zwakke apparaten (in de browser, vanaf de volgende start).",
+  "perf.antialias": "Gladde randen (vanaf de volgende start)",
+  "perf.antialiasOn": "Aan",
+  "perf.antialiasOff": "Uit – sneller"
 }

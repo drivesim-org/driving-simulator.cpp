@@ -2841,5 +2841,13 @@
 "news.2_6_6.shade":"Ombra negli angoli: il terreno accanto alle case, la base di ogni muro e il muro sotto la gronda sono più scuri – le case poggiano sul terreno invece di fluttuarci sopra.",
 "news.2_6_6.relief":"Muri e tetti hanno rilievo: intonaco, mattoni, tegole, tetti in lamiera e pavé catturano la luce con le normal map di Poly Haven (sui computer; se le texture sono già sul dispositivo, le loro normal map vengono scaricate una volta).",
 "news.2_6_6.sky":"Un nuovo cielo con nuvole di bel tempo e una foschia più chiara verso il sole; in lontananza il paesaggio sfuma nel colore del cielo alle sue spalle.",
-"news.2_6_6.phone":"Sui telefoni si usa una versione più leggera di questa illuminazione, così l'immagine resta fluida."
+"news.2_6_6.phone":"Sui telefoni si usa una versione più leggera di questa illuminazione, così l'immagine resta fluida.",
+"news.next_perf3.intro":"DriveSim disegna più veloce: l'ultima di tre versioni sulla velocità, con ombre, specchietti e luci. Novità:",
+"news.next_perf3.shadows":"Le ombre del sole vengono disegnate una volta per fotogramma per l'immagine e gli specchietti insieme, e solo un fotogramma su due mentre l'auto è ferma.",
+"news.next_perf3.mirrors":"Gli specchietti tralasciano l'erba in piedi, i dettagli delle facciate e ciò che è troppo piccolo per esservi visto: in abitacolo con entrambi gli specchietti è gran parte del fotogramma.",
+"news.next_perf3.headlights":"Di giorno i faretti dei fari escono dalla scena e le superfici illuminate vengono ombreggiate senza di loro: dopo un viaggio notturno non costano più tutto il giorno.",
+"news.next_perf3.edges":"Nuova impostazione «Bordi smussati» sotto la risoluzione 3D: disattiva disegna più veloce sui dispositivi deboli (nel browser, dal prossimo avvio).",
+"perf.antialias":"Bordi smussati (dal prossimo avvio)",
+"perf.antialiasOn":"Attivo",
+"perf.antialiasOff":"Disattivo – più veloce"
 }

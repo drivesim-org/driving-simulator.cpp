@@ -394,5 +394,13 @@
   "news.2_6_6.shade": "Árnyék a zugokban: a házak melletti talaj, minden fal alja és az eresz alatti fal sötétebb – a házak a földön állnak, nem lebegnek fölötte.",
   "news.2_6_6.relief": "A falak és tetők domborúak lettek: a vakolat, a tégla, a cserép, a fémtetők és a macskakő a Poly Haven normal mapjeivel fogják meg a fényt (számítógépen; ha a textúrák már az eszközön vannak, a normal mapjeik egyszer letöltődnek).",
   "news.2_6_6.sky": "Új égbolt szép idő felhőivel és a nap felé világosabb párával; a távolban a táj beleolvad a mögötte lévő ég színébe.",
-  "news.2_6_6.phone": "Telefonon ennek a megvilágításnak egy könnyebb változata fut, hogy a kép folyamatos maradjon."
+  "news.2_6_6.phone": "Telefonon ennek a megvilágításnak egy könnyebb változata fut, hogy a kép folyamatos maradjon.",
+  "news.next_perf3.intro": "A DriveSim gyorsabban rajzol – a sebességről szóló három kiadás utolsó része: árnyékok, tükrök és fények. Újdonságok:",
+  "news.next_perf3.shadows": "A nap árnyékai képkockánként egyszer rajzolódnak a képhez és a tükrökhöz együtt, és amíg az autó áll, csak minden második képkockában.",
+  "news.next_perf3.mirrors": "A tükrök elhagyják az álló füvet, a homlokzatok részleteit és mindazt, ami túl kicsi ahhoz, hogy látszódjon bennük – a vezetőfülkében, mindkét tükörrel ez a képkocka nagy része.",
+  "news.next_perf3.headlights": "Nappal a fényszórók spotfényei kilépnek a jelenetből, így a megvilágított felületek nélkülük árnyalódnak – egy éjszakai út után már nem kerülnek egész nap.",
+  "news.next_perf3.edges": "Új beállítás „Simított élek” a 3D-felbontás alatt: kikapcsolva gyengébb eszközökön gyorsabb (a böngészőben a következő indítástól).",
+  "perf.antialias": "Simított élek (a következő indítástól)",
+  "perf.antialiasOn": "Be",
+  "perf.antialiasOff": "Ki – gyorsabb"
 }

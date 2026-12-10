@@ -144,7 +144,9 @@ class TileManager {
   bool settled() const { return loading_.empty() && wantCount_ == 0; }
   void update(double x, double z);
   /** 2.6 lane perf: the layers' level of detail for a camera there (render/tilelod.h) */
-  void detailFor(double x, double z);
+  void detailFor(double x, double z, bool mirror = false);
+  /** 2.6 lane perf (part C): the facades' details shown or not (a mirror's picture goes without them) */
+  void showFacadeDetail(bool on);
   /** Ground-cover class at a world position (COVER.MEADOW if the tile is not loaded). */
   int coverAt(double x, double z);
   /** Terrain height at a world position, or NaN if that tile is not loaded. */

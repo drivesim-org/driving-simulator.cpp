@@ -394,5 +394,13 @@
   "news.2_6_6.shade": "Sjena u kutovima: tlo uz kuće, podnožje svakog zida i zid ispod strehe tamniji su – kuće stoje na tlu umjesto da lebde iznad njega.",
   "news.2_6_6.relief": "Zidovi i krovovi dobivaju reljef: žbuka, opeka, crijep, limeni krovovi i kocke hvataju svjetlo s pomoću normal mapa s Poly Havena (na računalima; ako su teksture već na uređaju, njihove normal mape preuzimaju se jednom).",
   "news.2_6_6.sky": "Novo nebo s oblacima lijepog vremena i izmaglicom koja je svjetlija prema suncu; u daljini se krajolik stapa s bojom neba iza njega.",
-  "news.2_6_6.phone": "Na mobitelima se koristi lakša inačica ove rasvjete kako bi slika ostala glatka."
+  "news.2_6_6.phone": "Na mobitelima se koristi lakša inačica ove rasvjete kako bi slika ostala glatka.",
+  "news.next_perf3.intro": "DriveSim crta brže – zadnja od tri verzije o brzini: sjene, retrovizori i svjetla. Novo:",
+  "news.next_perf3.shadows": "Sjene sunca crtaju se jednom po sličici zajedno za sliku i retrovizore, a dok automobil stoji samo svake druge sličice.",
+  "news.next_perf3.mirrors": "Retrovizori izostavljaju uspravnu travu, detalje pročelja i ono što je premalo da bi se u njima vidjelo – u kabini s oba retrovizora to je velik dio sličice.",
+  "news.next_perf3.headlights": "Danju reflektori farova napuštaju scenu pa se osvijetljene površine sjenčaju bez njih – nakon jedne noćne vožnje više ne koštaju cijeli dan.",
+  "news.next_perf3.edges": "Nova postavka „Glatki rubovi” ispod 3D rezolucije: isključena crta brže na slabim uređajima (u pregledniku, od sljedećeg pokretanja).",
+  "perf.antialias": "Glatki rubovi (od sljedećeg pokretanja)",
+  "perf.antialiasOn": "Uključeno",
+  "perf.antialiasOff": "Isključeno – brže"
 }
