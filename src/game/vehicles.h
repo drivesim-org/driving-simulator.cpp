@@ -133,6 +133,8 @@ const VehicleDef* carModelDef(const std::string& id);
 
 /** The car the player drives for a kind: the real car chosen (settings.carModel) when the kind is the car, else the kind's own. */
 const VehicleDef& withCarModel(const VehicleDef& def, const std::string& carModel);
+/** 2.7.0: With experimental 3D models on and no explicit carModel chosen, class B defaults to VW Passat B5 GP (3BG). */
+const VehicleDef& withCarModel(const VehicleDef& def, const std::string& carModel, bool experimentalModels);
 
 /** where a vehicle's chosen engine power is kept in settings.powers: its kind, or "car:<model>" for a real car */
 std::string powerKey(const VehicleDef& def);

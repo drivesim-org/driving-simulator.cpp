@@ -167,18 +167,19 @@ struct Reader {
     return true;
   }
 
-  bool read(const std::function<const Bytes*(const std::string&)>& file, Model& m) {
-    // what the model needs that is not read here
+  bool readResources(const std::function<const Bytes*(const std::string&)>& file, std::vector<Image>& images, std::vector<Material>& materials,
+                     std::string& generator, std::vector<std::string>* ignored = nullptr) {
     if (doc.at("extensionsRequired").isArray())
       for (const Json& e : doc.at("extensionsRequired").array) {
         const std::string name = e.asStr();
         if (name != "KHR_materials_unlit" && name != "KHR_texture_transform") return fail(why, "the model needs " + name + " (export it without compression)");
       }
     if (doc.at("asset").at("version").asStr().rfind("2", 0) != 0) return fail(why, "not glTF 2");
-    m.generator = doc.at("asset").at("generator").asStr();
-    for (const char* passed : {"animations", "skins"})
-      if (doc.at(passed).isArray() && !doc.at(passed).array.empty()) m.ignored.push_back(passed);
-    // the pictures
+    generator = doc.at("asset").at("generator").asStr();
+    if (ignored) {
+      for (const char* passed : {"animations", "skins"})
+        if (doc.at(passed).isArray() && !doc.at(passed).array.empty()) ignored->push_back(passed);
+    }
     if (doc.at("images").isArray())
       for (const Json& im : doc.at("images").array) {
         Image img;
@@ -203,16 +204,14 @@ struct Reader {
         }
         img.mime = imageMime(img.bytes);
         if (img.mime.empty() && !img.bytes.empty()) img.mime = im.at("mimeType").asStr();
-        m.images.push_back(std::move(img));
+        images.push_back(std::move(img));
       }
-    // textures name pictures (their `source`)
     std::vector<int> texImage;
     if (doc.at("textures").isArray())
       for (const Json& t : doc.at("textures").array) {
         int src = t.at("source").isNumber() ? static_cast<int>(t.at("source").number) : -1;
-        // (a WebP picture by the extension EXT_texture_webp)
         if (src < 0 && t.at("extensions").at("EXT_texture_webp").at("source").isNumber()) src = static_cast<int>(t.at("extensions").at("EXT_texture_webp").at("source").number);
-        texImage.push_back(src >= 0 && static_cast<size_t>(src) < m.images.size() && !m.images[src].bytes.empty() ? src : -1);
+        texImage.push_back(src >= 0 && static_cast<size_t>(src) < images.size() && !images[src].bytes.empty() ? src : -1);
       }
     const auto tex = [&](const Json& info) {
       if (!info.isObject() || !info.at("index").isNumber()) return -1;
@@ -230,16 +229,21 @@ struct Reader {
         mat.roughTex = tex(pbr.at("metallicRoughnessTexture"));
         mat.normalTex = tex(mj.at("normalTexture"));
         mat.occlusionTex = tex(mj.at("occlusionTexture"));  // (2.6, lane t)
+        if (mj.at("emissiveFactor").isArray() && mj.at("emissiveFactor").array.size() == 3)
+          for (int i = 0; i < 3; i++) mat.emissive[i] = num(mj.at("emissiveFactor").array[i]);
+        mat.emissiveTex = tex(mj.at("emissiveTexture"));
         if (pbr.at("metallicFactor").isNumber()) mat.metallic = pbr.at("metallicFactor").number;
         if (pbr.at("roughnessFactor").isNumber()) mat.roughness = pbr.at("roughnessFactor").number;
         if (mj.at("alphaMode").isString()) mat.alphaMode = mj.at("alphaMode").str;
         if (mj.at("alphaCutoff").isNumber()) mat.alphaCutoff = mj.at("alphaCutoff").number;
         mat.doubleSided = mj.at("doubleSided").isBool() && mj.at("doubleSided").boolean;
-        m.materials.push_back(std::move(mat));
+        materials.push_back(std::move(mat));
       }
-    // the meshes, through the nodes of the scene (or every root node when there is no scene)
+    return true;
+  }
+
+  std::vector<int> sceneRoots() const {
     const Json& nodes = doc.at("nodes");
-    const Json& meshes = doc.at("meshes");
     std::vector<int> roots;
     const int scene = doc.at("scene").isNumber() ? static_cast<int>(doc.at("scene").number) : 0;
     if (doc.at("scenes").isArray() && static_cast<size_t>(scene) < doc.at("scenes").array.size() && doc.at("scenes").array[scene].at("nodes").isArray()) {
@@ -253,6 +257,15 @@ struct Reader {
       for (size_t i = 0; i < child.size(); i++)
         if (!child[i]) roots.push_back(static_cast<int>(i));
     }
+    return roots;
+  }
+
+  bool read(const std::function<const Bytes*(const std::string&)>& file, Model& m) {
+    if (!readResources(file, m.images, m.materials, m.generator, &m.ignored)) return false;
+    // the meshes, through the nodes of the scene (or every root node when there is no scene)
+    const Json& nodes = doc.at("nodes");
+    const Json& meshes = doc.at("meshes");
+    const std::vector<int> roots = sceneRoots();
     bool first = true;
     int depth = 0;
     std::function<bool(int, const Mat&)> walk = [&](int ni, const Mat& parent) -> bool {
@@ -352,6 +365,122 @@ struct Reader {
     for (int r : roots)
       if (!walk(r, IDENTITY)) return false;
     if (m.prims.empty()) return fail(why, "the model has no triangles");
+    return true;
+  }
+
+  bool readHierarchy(const std::function<const Bytes*(const std::string&)>& file, HierarchyModel& m) {
+    if (!readResources(file, m.images, m.materials, m.generator, nullptr)) return false;
+    const Json& meshes = doc.at("meshes");
+    if (meshes.isArray()) {
+      m.meshes.reserve(meshes.array.size());
+      for (const Json& mj : meshes.array) {
+        MeshData md;
+        md.name = mj.at("name").asStr();
+        if (mj.at("primitives").isArray()) {
+          for (const Json& pj : mj.at("primitives").array) {
+            const int mode = pj.at("mode").isNumber() ? static_cast<int>(pj.at("mode").number) : 4;
+            if (mode != 4) continue;
+            if (pj.at("extensions").has("KHR_draco_mesh_compression")) return fail(why, "the model needs KHR_draco_mesh_compression (export it without compression)");
+            const Json& at = pj.at("attributes");
+            if (!at.at("POSITION").isNumber()) continue;
+            Primitive p;
+            int c = 0;
+            if (!floats(static_cast<int>(at.at("POSITION").number), p.pos, c) || c != 3) return fail(why, why && !why->empty() ? *why : "positions that are not x, y, z");
+            if (at.at("NORMAL").isNumber()) {
+              std::vector<float> nor;
+              if (floats(static_cast<int>(at.at("NORMAL").number), nor, c) && c == 3 && nor.size() == p.pos.size()) p.normal = std::move(nor);
+            }
+            if (at.at("TEXCOORD_0").isNumber()) {
+              std::vector<float> uv;
+              if (floats(static_cast<int>(at.at("TEXCOORD_0").number), uv, c) && c == 2 && uv.size() / 2 == p.pos.size() / 3) p.uv = std::move(uv);
+            }
+            const size_t nv = p.pos.size() / 3;
+            if (pj.at("indices").isNumber()) {
+              std::vector<float> idx;
+              if (!floats(static_cast<int>(pj.at("indices").number), idx, c) || c != 1) return fail(why, "indices that cannot be read");
+              p.index.reserve(idx.size());
+              for (float f : idx) {
+                const uint32_t i = static_cast<uint32_t>(f);
+                if (i >= nv) return fail(why, "an index past the vertices");
+                p.index.push_back(i);
+              }
+            } else {
+              p.index.reserve(nv);
+              for (uint32_t i = 0; i < nv; i++) p.index.push_back(i);
+            }
+            p.index.resize(p.index.size() / 3 * 3);
+            p.material = pj.at("material").isNumber() && static_cast<size_t>(pj.at("material").number) < m.materials.size() ? static_cast<int>(pj.at("material").number) : -1;
+            if (!p.index.empty()) md.prims.push_back(std::move(p));
+          }
+        }
+        m.meshes.push_back(std::move(md));
+      }
+    }
+    const Json& nodes = doc.at("nodes");
+    if (!nodes.isArray()) return fail(why, "the model has no nodes");
+    m.nodes.reserve(nodes.array.size());
+    for (const Json& n : nodes.array) {
+      Node nd;
+      nd.name = n.at("name").asStr();
+      if (n.at("matrix").isArray() && n.at("matrix").array.size() == 16) {
+        nd.hasMatrix = true;
+        for (int i = 0; i < 16; i++) nd.matrix[static_cast<size_t>(i)] = num(n.at("matrix").array[static_cast<size_t>(i)]);
+      } else {
+        if (n.at("translation").isArray() && n.at("translation").array.size() == 3)
+          for (int i = 0; i < 3; i++) nd.translation[static_cast<size_t>(i)] = num(n.at("translation").array[static_cast<size_t>(i)]);
+        if (n.at("rotation").isArray() && n.at("rotation").array.size() == 4)
+          for (int i = 0; i < 4; i++) nd.rotation[static_cast<size_t>(i)] = num(n.at("rotation").array[static_cast<size_t>(i)]);
+        if (n.at("scale").isArray() && n.at("scale").array.size() == 3)
+          for (int i = 0; i < 3; i++) nd.scale[static_cast<size_t>(i)] = num(n.at("scale").array[static_cast<size_t>(i)]);
+      }
+      if (n.at("mesh").isNumber()) {
+        const int mi = static_cast<int>(n.at("mesh").number);
+        if (mi < 0 || static_cast<size_t>(mi) >= m.meshes.size()) return fail(why, "a mesh that is not there");
+        nd.mesh = mi;
+      }
+      if (n.at("children").isArray()) {
+        for (const Json& ch : n.at("children").array) {
+          const int ci = static_cast<int>(num(ch, -1));
+          if (ci < 0 || static_cast<size_t>(ci) >= nodes.array.size()) return fail(why, "a child node that is not there");
+          nd.children.push_back(ci);
+        }
+      }
+      m.nodes.push_back(std::move(nd));
+    }
+    m.roots = sceneRoots();
+    bool first = true;
+    int depth = 0;
+    std::function<bool(int, const Mat&)> walkBounds = [&](int ni, const Mat& parent) -> bool {
+      if (ni < 0 || static_cast<size_t>(ni) >= m.nodes.size()) return fail(why, "a node that is not there");
+      if (++depth > 64) return fail(why, "nodes nested too deep (or in a ring)");
+      const Json& nj = nodes.array[static_cast<size_t>(ni)];
+      const Mat world = mul(parent, nodeMatrix(nj));
+      const Node& nd = m.nodes[static_cast<size_t>(ni)];
+      if (nd.mesh >= 0) {
+        for (const Primitive& p : m.meshes[static_cast<size_t>(nd.mesh)].prims) {
+          const size_t nv = p.pos.size() / 3;
+          m.triangles += p.index.size() / 3;
+          m.vertices += nv;
+          for (size_t i = 0; i < nv; i++) {
+            const double x = p.pos[i * 3], y = p.pos[i * 3 + 1], z = p.pos[i * 3 + 2];
+            for (int k = 0; k < 3; k++) {
+              const double v = world[k] * x + world[4 + k] * y + world[8 + k] * z + world[12 + k];
+              if (first) m.box[k] = m.box[3 + k] = v;
+              m.box[k] = std::min(m.box[k], v);
+              m.box[3 + k] = std::max(m.box[3 + k], v);
+            }
+            first = false;
+          }
+        }
+      }
+      for (int ch : nd.children)
+        if (!walkBounds(ch, world)) return false;
+      depth--;
+      return true;
+    };
+    for (int r : m.roots)
+      if (!walkBounds(r, IDENTITY)) return false;
+    if (m.triangles == 0) return fail(why, "the model has no triangles");
     return true;
   }
 };
@@ -552,6 +681,10 @@ ObjectPtr buildObject(const Model& model, const MaterialMaker& maker) {
       // glTF baseColorFactor is linear sRGB, which matches Color(r, g, b) working space directly
       p.color = Color(m.base[0], m.base[1], m.base[2]);
       p.map = texture(m.baseTex);
+      if (m.emissive[0] > 0 || m.emissive[1] > 0 || m.emissive[2] > 0 || m.emissiveTex >= 0) {
+        p.emissive = Color(m.emissive[0], m.emissive[1], m.emissive[2]);
+        p.emissiveMap = texture(m.emissiveTex);
+      }
       if (m.alphaMode == "BLEND") {
         p.transparent = true;
         p.opacity = m.base[3];
@@ -998,6 +1131,16 @@ Bytes decimateGlb(const Bytes& glb, size_t maxTriangles, std::string* why) {
       ti.set("index", Json(mat.occlusionTex));
       jm.set("occlusionTexture", std::move(ti));
     }
+    if (mat.emissive[0] > 0 || mat.emissive[1] > 0 || mat.emissive[2] > 0) {
+      Json em = Json::makeArray();
+      for (double v : mat.emissive) em.push(Json(v));
+      jm.set("emissiveFactor", std::move(em));
+    }
+    if (mat.emissiveTex >= 0) {
+      Json ti = Json::makeObject();
+      ti.set("index", Json(mat.emissiveTex));
+      jm.set("emissiveTexture", std::move(ti));
+    }
     if (mat.alphaMode != "OPAQUE") jm.set("alphaMode", Json(mat.alphaMode));
     if (mat.alphaMode == "MASK") jm.set("alphaCutoff", Json(mat.alphaCutoff));
     if (mat.doubleSided) jm.set("doubleSided", Json(true));
@@ -1087,5 +1230,169 @@ Bytes decimateGlb(const Bytes& glb, size_t maxTriangles, std::string* why) {
   return file;
 }
 // --- lane t: end ---
+
+// --- 2.7.0: hierarchical glTF 2.0 loading ---
+
+bool parseGlbHierarchy(const Bytes& bytes, HierarchyModel& out, std::string* why) {
+  std::string_view json;
+  Bytes bin;
+  if (!splitGlb(bytes, json, bin, why)) return false;
+  Reader r;
+  r.why = why;
+  if (!Json::parse(json, r.doc) || !r.doc.isObject()) return fail(why, "its JSON cannot be read");
+  if (!loadBuffers(r, nullptr, &bin)) return false;
+  out = HierarchyModel();
+  return r.readHierarchy(nullptr, out);
+}
+
+BuiltHierarchy buildHierarchy(const HierarchyModel& model, const MaterialMaker& maker) {
+  BuiltHierarchy out;
+  out.root = make<Group>();
+  out.root->name = "model";
+
+  std::vector<TexturePtr> textures(model.images.size());
+  const auto texture = [&](int i) -> TexturePtr {
+    if (i < 0 || static_cast<size_t>(i) >= model.images.size() || model.images[static_cast<size_t>(i)].bytes.empty()) return nullptr;
+    if (!textures[static_cast<size_t>(i)]) {
+      auto t = std::make_shared<Texture>();
+      t->srgb = true;
+      t->flipY = false;
+      t->wrapS = t->wrapT = Wrapping::Repeat;
+      decodeInto(t, model.images[static_cast<size_t>(i)].bytes, model.images[static_cast<size_t>(i)].mime).detach();
+      textures[static_cast<size_t>(i)] = t;
+    }
+    return textures[static_cast<size_t>(i)];
+  };
+
+  out.materials.resize(model.materials.size());
+  MaterialPtr defaultMat;
+  const auto material = [&](int i) -> MaterialPtr {
+    if (i < 0 || static_cast<size_t>(i) >= model.materials.size()) {
+      if (!defaultMat) defaultMat = lambert({.color = Color(0.8, 0.8, 0.8)});
+      return defaultMat;
+    }
+    MaterialPtr& slot = out.materials[static_cast<size_t>(i)];
+    if (slot) return slot;
+    const Material& m = model.materials[static_cast<size_t>(i)];
+    MaterialParams p;
+    p.color = Color(m.base[0], m.base[1], m.base[2]);
+    p.map = texture(m.baseTex);
+    if (m.emissive[0] > 0 || m.emissive[1] > 0 || m.emissive[2] > 0 || m.emissiveTex >= 0) {
+      p.emissive = Color(m.emissive[0], m.emissive[1], m.emissive[2]);
+      p.emissiveMap = texture(m.emissiveTex);
+    }
+    if (m.alphaMode == "BLEND") {
+      p.transparent = true;
+      p.opacity = m.base[3];
+      p.depthWrite = false;
+    } else if (m.alphaMode == "MASK") {
+      p.alphaTest = m.alphaCutoff;
+    }
+    p.side = m.doubleSided ? Side::Double : Side::Front;
+    p.name = m.name;
+    if (maker) slot = maker(p, m);
+    if (!slot) slot = lambert(p);
+    if (slot->name.empty()) slot->name = m.name;
+    return slot;
+  };
+
+  // Pre-build BufferGeometry per mesh primitive so shared meshes share GPU VBOs/VAOs
+  std::vector<std::vector<std::pair<GeometryPtr, MaterialPtr>>> builtMeshes(model.meshes.size());
+  for (size_t mi = 0; mi < model.meshes.size(); mi++) {
+    auto& dst = builtMeshes[mi];
+    dst.reserve(model.meshes[mi].prims.size());
+    for (const Primitive& pr : model.meshes[mi].prims) {
+      auto geo = make<BufferGeometry>();
+      geo->setAttribute("position", attr(pr.pos, 3));
+      if (!pr.uv.empty()) geo->setAttribute("uv", attr(pr.uv, 2));
+      geo->setIndex(pr.index);
+      if (!pr.normal.empty()) geo->setAttribute("normal", attr(pr.normal, 3));
+      else geo->computeVertexNormals();
+      geo->computeBoundingSphere();
+      dst.emplace_back(std::move(geo), material(pr.material));
+    }
+  }
+
+  std::function<std::shared_ptr<Group>(int)> buildNode = [&](int ni) -> std::shared_ptr<Group> {
+    if (ni < 0 || static_cast<size_t>(ni) >= model.nodes.size()) return nullptr;
+    const Node& nd = model.nodes[static_cast<size_t>(ni)];
+    auto g = make<Group>();
+    g->name = nd.name;
+    if (nd.hasMatrix) {
+      Matrix4 m4;
+      for (int k = 0; k < 16; k++) m4.elements[k] = nd.matrix[static_cast<size_t>(k)];
+      m4.decompose(g->position, g->quaternion, g->scale);
+    } else {
+      g->position.set(nd.translation[0], nd.translation[1], nd.translation[2]);
+      g->quaternion.set(nd.rotation[0], nd.rotation[1], nd.rotation[2], nd.rotation[3]);
+      g->scale.set(nd.scale[0], nd.scale[1], nd.scale[2]);
+    }
+    if (nd.mesh >= 0 && static_cast<size_t>(nd.mesh) < builtMeshes.size()) {
+      for (const auto& [geo, mat] : builtMeshes[static_cast<size_t>(nd.mesh)]) {
+        auto mesh = make<Mesh>(geo, mat);
+        mesh->castShadow = !mat->transparent;
+        mesh->receiveShadow = !mat->transparent;
+        g->add(mesh);
+      }
+    }
+    if (!nd.name.empty() && out.nodes.find(nd.name) == out.nodes.end()) out.nodes[nd.name] = g;
+    for (int ch : nd.children) {
+      if (auto cg = buildNode(ch)) g->add(cg);
+    }
+    return g;
+  };
+
+  for (int r : model.roots) {
+    if (auto rg = buildNode(r)) out.root->add(rg);
+  }
+  return out;
+}
+
+BuiltHierarchy cloneHierarchy(const BuiltHierarchy& src, const std::function<bool(const std::string& matName)>& cloneMaterial) {
+  BuiltHierarchy dst;
+  if (!src.root) return dst;
+  std::unordered_map<const fs::Material*, MaterialPtr> matMap;
+  const auto mapMat = [&](const MaterialPtr& m) -> MaterialPtr {
+    if (!m) return nullptr;
+    if (!cloneMaterial || !cloneMaterial(m->name)) return m;
+    auto it = matMap.find(m.get());
+    if (it != matMap.end()) return it->second;
+    MaterialPtr c = m->clone();
+    matMap.emplace(m.get(), c);
+    return c;
+  };
+
+  std::function<ObjectPtr(const Object3D&)> cloneObj = [&](const Object3D& o) -> ObjectPtr {
+    if (o.type == ObjectType::Mesh) {
+      const auto& sm = static_cast<const Mesh&>(o);
+      auto nm = make<Mesh>(sm.geometry, mapMat(sm.material));
+      nm->name = sm.name;
+      nm->position.copy(sm.position);
+      nm->quaternion.copy(sm.quaternion);
+      nm->scale.copy(sm.scale);
+      nm->visible = sm.visible;
+      nm->castShadow = sm.castShadow;
+      nm->receiveShadow = sm.receiveShadow;
+      nm->renderOrder = sm.renderOrder;
+      return nm;
+    }
+    auto g = make<Group>();
+    g->name = o.name;
+    g->position.copy(o.position);
+    g->quaternion.copy(o.quaternion);
+    g->scale.copy(o.scale);
+    g->visible = o.visible;
+    if (!g->name.empty() && g->name != "model" && dst.nodes.find(g->name) == dst.nodes.end()) dst.nodes[g->name] = g;
+    for (const ObjectPtr& ch : o.children) {
+      if (ch) g->add(cloneObj(*ch));
+    }
+    return g;
+  };
+
+  dst.root = std::static_pointer_cast<Group>(cloneObj(*src.root));
+  dst.materials.reserve(src.materials.size());
+  for (const MaterialPtr& m : src.materials) dst.materials.push_back(mapMat(m));
+  return dst;
+}
 
 }  // namespace fs::gltf

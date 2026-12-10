@@ -106,6 +106,8 @@ class TransitScene {
   std::function<std::optional<std::vector<DepartureRow>>(const std::string& name)> departuresFor = nullptr;
   /** the moment the departure displays show (the game's clock, which need not be the real one) */
   std::function<ServiceTime()> now;
+  /** 2.7.0: rain intensity (0 .. 1) so waiting/walking stop passengers open umbrellas in the rain */
+  std::function<double()> rain;
   /** [2.2.3 issue #6 item 1] the trips the trams and buses of the game run now (game/timedtransit liveTrips): the displays show them as they really run – null: the timetable alone */
   std::function<std::vector<LiveTrip>()> liveTrips;
 

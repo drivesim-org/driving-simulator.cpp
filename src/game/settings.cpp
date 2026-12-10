@@ -116,7 +116,7 @@ bool oneOf(const std::string& v, std::initializer_list<const char*> words) {
 bool oneOf(double v, const std::vector<double>& numbers) { return std::find(numbers.begin(), numbers.end(), v) != numbers.end(); }
 
 /** every setting by its name (and the two that are settings no more, or not always there) */
-const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "arcadeDrive",      "evenRoads",      "fuelSim",
+const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "experimentalModels", "drivetrainView", "arcadeDrive",      "evenRoads",      "fuelSim",
                              "evenTerrain",  "beamAssist",     "daylight",     "fuelKey",      "weather",      "season",          "flightAssist",     "music",
                              "musicVolume",  "runSpeed",       "steerSensitivity", "speedGentle", "footView", "walkControls", "teleportTap",     "editor",           "editorSave", "editorUseMine", "editorAuthor", "editorLicenceOk", "devMap",           "devMapFetch",
                              "devMapRepo",   "devMapRam",      "devMapProgress", "tramSet",    "menuStyle",    "tourPrefs",       "view",             "cabinOpacity",
@@ -139,6 +139,8 @@ Settings merge(const Json& parsed) {
   take(parsed, "limiter", s.limiter);
   take(parsed, "autopilotAssist", s.autopilotAssist);
   take(parsed, "semiAutopilot", s.semiAutopilot);
+  take(parsed, "experimentalModels", s.experimentalModels);
+  take(parsed, "drivetrainView", s.drivetrainView);
   take(parsed, "arcadeDrive", s.arcadeDrive);
   take(parsed, "evenRoads", s.evenRoads);
   take(parsed, "fuelSim", s.fuelSim);   // 2.1.3
@@ -324,6 +326,7 @@ Settings merge(const Json& parsed) {
     s.graphics.farView = nearest;
   }
   if (!oneOf(s.transmission, {"assist", "manual", "automatic"})) s.transmission = d.transmission;
+  if (!oneOf(s.drivetrainView, {"shift", "always", "never"})) s.drivetrainView = d.drivetrainView;
   if (!oneOf(s.quality, {"verylow", "low", "medium", "high", "ultra", "nomercy", "custom"})) s.quality = d.quality;
   // (stored before there were advanced graphics settings: what the level gave then)
   if (!truthy(graphics)) {
@@ -424,6 +427,8 @@ std::string textOf(const Settings& s) {
   flag("limiter", s.limiter);
   flag("autopilotAssist", s.autopilotAssist);
   if (s.semiAutopilot) flag("semiAutopilot", s.semiAutopilot);
+  if (s.experimentalModels) flag("experimentalModels", s.experimentalModels);
+  if (s.drivetrainView != "shift") str("drivetrainView", s.drivetrainView);
   flag("arcadeDrive", s.arcadeDrive);
   flag("evenRoads", s.evenRoads);
   // (2.1.3: only when it is on – the settings of 1.7.7 and 2.1.2 are written as they were, and read back as off)

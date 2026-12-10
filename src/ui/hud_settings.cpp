@@ -294,6 +294,11 @@ void Hud::showSettings(std::function<void()> back) {
   }
   select(t("mirrors"), s.mirrors, {{"off", t("mOff")}, {"alternate", t("mAlt")}, {"full", t("mFull")}}, [sp](const std::string& v) { sp->mirrors = v; });
   range(t("traffic"), s.traffic, [sp](double v) { sp->traffic = v; });
+  // 2.7.0: experimental detailed 3D vehicle & European pedestrian models (off by default) + live drivetrain cutaway mode
+  check(t("experimentalModels"), s.experimentalModels, [sp](bool v) { sp->experimentalModels = v; });
+  target.append(el("p", "note", t("experimentalModelsNote")));
+  select(t("drivetrainView"), s.drivetrainView, {{"shift", t("drivetrainShift")}, {"always", t("drivetrainAlways")}, {"never", t("drivetrainNever")}},
+         [sp](const std::string& v) { sp->drivetrainView = v; });
   // --- sound & weather ---
   goTab("sound");
   range(t("volume"), s.volume, [sp](double v) { sp->volume = v; });
@@ -496,6 +501,8 @@ void Hud::showControls(std::function<void()> back) {
            {k({"F1"}), "ctl.help"},
            {k({"F2"}), "ctl.f2"},
            {k({"F3"}), "ctl.f3"},
+           {k({"F4"}), "ctl.drivetrainToggle"},
+           {k({"F6"}), "ctl.drivetrainMode"},
            {k({"F7"}), "ctl.semiAuto"},
        }},
       {"ctl.section.touch",

@@ -156,6 +156,10 @@ struct Settings {
   bool autopilotAssist = true;
   /** 2.7.0: semi-autopilot driver assist (lane/road keeping + proportional curve & overspeed braking; full autopilot remains separate) */
   bool semiAutopilot = false;
+  /** 2.7.0: experimental 3D Blender vehicles & realistic European pedestrians (off by default) */
+  bool experimentalModels = false;
+  /** 2.7.0: live 3D engine & gearbox cutaway window mode when experimentalModels is on ('shift' | 'always' | 'never') */
+  std::string drivetrainView = "shift";
   /** arcade driving (game/arcadedrive.h): the automatic gearbox, D and R by the pedals, no handbrake, the engine always running – none of it judged */
   bool arcadeDrive = false;
   /** the road physics off (sim/ground.h WorldGround.even): every road and land, in any weather, grips as dry asphalt */

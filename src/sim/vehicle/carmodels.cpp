@@ -289,6 +289,21 @@ std::vector<CarModel> build() {
                       "Opel Omega Caravan 2.0 16V, 5-Gang",
                       {.mass = 1605, .engine = {.kw = 100, .powerRpm = 5600, .nm = 185, .torqueRpm = 4000, .limiter = 6300}, .gears = {3.97, 2.34, 1.46, 1.0, 0.8},
                        .finalDrive = 3.9, .turning = 10.9, .dragArea = 0.64, .cgHeight = 0.55, .frontShare = 0.5, .steeringRatio = 15.5, .rearDrive = true}));
+  // ---- 2.7.0: VW Passat B5 (3B) and Passat B5 GP (3BG) ----
+  // VW Passat B5 (3B) saloon: 4675 × 1740 × 1459 mm, wheelbase 2703, tracks 1515 / 1515, 195/65 R15;
+  // 1.9 TDI (AFN) 81 kW (110 PS) at 4150, 235 N·m at 1900; 1350 kg; 196 km/h, 0-100 11.3 s; turning circle 11.4 m; cw 0.28
+  out.push_back(model({.id = "passat3b", .name = "VW Passat B5 (3B)", .years = "1996–2000", .tail = 2, .length = 4.675, .width = 1.74, .height = 1.459, .wheelbase = 2.703,
+                       .track = 1.515, .wheelRadius = 0.317, .tyreWidth = 0.195, .frontOverhang = 0.93, .spec = {}, .powers = {90, 101, 110, 125, 150}, .power = 110, .traffic = 2.0},
+                      "VW Passat B5 1.9 TDI, 5-Gang",
+                      {.mass = 1425, .engine = {.kw = 81, .powerRpm = 4150, .nm = 235, .torqueRpm = 1900, .limiter = 4700, .diesel = true},
+                       .gears = {3.778, 2.176, 1.36, 0.969, 0.756}, .finalDrive = 3.7, .turning = 11.4, .dragArea = 0.59, .cgHeight = 0.54, .frontShare = 0.61, .steeringRatio = 15.8}));
+  // VW Passat B5 GP (3BG) saloon (10/2000 facelift): 4703 × 1746 × 1462 mm, wheelbase 2703, tracks 1515 / 1515, 195/65 R15;
+  // 1.9 TDI PD (AVF) 96 kW (130 PS) at 4000, 310 N·m at 1900; 1415 kg; 208 km/h, 0-100 9.9 s; turning circle 11.4 m; cw 0.28
+  out.push_back(model({.id = "passat3bg", .name = "VW Passat B5 GP (3BG)", .years = "2000–2005", .tail = 2, .length = 4.703, .width = 1.746, .height = 1.462, .wheelbase = 2.703,
+                       .track = 1.515, .wheelRadius = 0.317, .tyreWidth = 0.195, .frontOverhang = 0.94, .spec = {}, .powers = {101, 115, 130, 150, 193}, .power = 130, .traffic = 2.5},
+                      "VW Passat B5 GP 1.9 TDI, 6-Gang",
+                      {.mass = 1490, .engine = {.kw = 96, .powerRpm = 4000, .nm = 310, .torqueRpm = 1900, .limiter = 4700, .diesel = true},
+                       .gears = {3.778, 2.176, 1.429, 1.029, 0.838, 0.684}, .finalDrive = 3.444, .turning = 11.4, .dragArea = 0.60, .cgHeight = 0.54, .frontShare = 0.61, .steeringRatio = 15.6}));
   return out;
 }
 

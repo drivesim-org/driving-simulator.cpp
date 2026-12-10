@@ -49,13 +49,14 @@ class PlayerFigure {
    * metres walked so far (the gait follows them), `moving`: whether a step is
    * being taken.  `time`: seconds, for the small movements of standing.
    */
-  void show(double x, double y, double z, double yaw, double walked, bool moving, double time) {
+  void show(double x, double y, double z, double yaw, double walked, bool moving, double time, bool umbrella = false) {
     PersonPose& p = pose_;
     p.x = x;
     p.y = y;
     p.z = z;
     p.yaw = yaw;
     p.walk = moving ? walked : -1;
+    p.umbrella = umbrella;
     people_.update({p}, time);
     shown_ = true;
   }

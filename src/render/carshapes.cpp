@@ -141,6 +141,17 @@ std::vector<BodyShape> build() {
                  .nose2 = 0.78, .bonnet = 0.83, .noseW = 0.86, .tailW = 0.88, .tailDrop = 0.08, .crease = 0.62, .roofW = 0.98, .faceLamps = true,
                  .head = {0.38, 0.10, 0.54, 0.605}, .blink = {0.05, 0.07, 0.80, 0.60}, .tail = {0.30, 0.12, 0.66, 0.76}, .tailBlink = {0.08, 0.05, 0.36, 0.76},
                  .reverse = {0.08, 0.05, 0.36, 0.69}, .grille = {0.40, 0.08, 0, 0.60}, .letterFront = {0.33, 0.46}, .letterRear = {0.40, 0.58}});
+  // ---- 2.7.0: VW Passat B5 (3B) and Passat B5 GP (3BG) ----
+  // Passat B5 (3B) saloon: smooth arched roofline, long wheelbase, clean slatted grille and twin rectangular headlamps
+  out.push_back({.id = "passat3b", .belt = 0.635, .cowl = 0.36, .screen = 0.88, .roofRear = -0.06, .tailTop = 0.46, .bootRise = 0.06, .nose0 = 0.67, .nose1 = 0.73,
+                 .nose2 = 0.79, .bonnet = 0.85, .noseW = 0.87, .tailW = 0.88, .tailDrop = 0.09, .crease = 0.62, .roofW = 0.98, .faceLamps = true,
+                 .head = {0.36, 0.10, 0.56, 0.61}, .blink = {0.05, 0.08, 0.81, 0.61}, .tail = {0.36, 0.14, 0.63, 0.80}, .tailBlink = {0.08, 0.05, 0.32, 0.80},
+                 .reverse = {0.08, 0.05, 0.32, 0.73}, .grille = {0.50, 0.11, 0, 0.605}, .letterFront = {0.35, 0.49}, .letterRear = {0.42, 0.60}});
+  // Passat B5 GP (3BG) saloon: deeper chrome-trimmed grille, clear-lens twin-round headlamps, twin-circle tail lamps
+  out.push_back({.id = "passat3bg", .belt = 0.635, .cowl = 0.36, .screen = 0.88, .roofRear = -0.06, .tailTop = 0.46, .bootRise = 0.06, .nose0 = 0.67, .nose1 = 0.73,
+                 .nose2 = 0.79, .bonnet = 0.85, .noseW = 0.87, .tailW = 0.88, .tailDrop = 0.09, .crease = 0.62, .roofW = 0.98, .faceLamps = true,
+                 .head = {0.37, 0.11, 0.56, 0.61}, .blink = {0.05, 0.08, 0.81, 0.61}, .tail = {0.36, 0.15, 0.63, 0.80}, .tailBlink = {0.08, 0.05, 0.32, 0.80},
+                 .reverse = {0.08, 0.05, 0.32, 0.73}, .grille = {0.52, 0.13, 0, 0.595}, .letterFront = {0.35, 0.48}, .letterRear = {0.42, 0.60}});
   return out;
 }
 

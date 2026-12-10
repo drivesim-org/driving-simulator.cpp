@@ -20,6 +20,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "core/task.h"
@@ -45,6 +46,9 @@ struct Material {
   int roughTex = -1;
   /** 2.6: the occlusion picture (its red channel; mostly the same picture as `roughTex` – "ORM" / "ARM") */
   int occlusionTex = -1;
+  /** 2.7.0: emissive colour factor (linear RGB) and optional sRGB emissive texture (-1: none) */
+  std::array<double, 3> emissive{0, 0, 0};
+  int emissiveTex = -1;
   double metallic = 1;
   double roughness = 1;
   /** 'OPAQUE' | 'MASK' | 'BLEND' */
@@ -138,5 +142,52 @@ Bytes rebuildGlb(const Bytes& glb, const std::function<const Bytes*(size_t image
  */
 Bytes decimateGlb(const Bytes& glb, size_t maxTriangles, std::string* why = nullptr);
 // --- lane t: end ---
+
+// --- 2.7.0: hierarchical glTF 2.0 loading for articulated vehicles, cranes, humans and drivetrain cutaways ---
+struct Node {
+  std::string name;
+  std::array<double, 3> translation{0, 0, 0};
+  std::array<double, 4> rotation{0, 0, 0, 1};
+  std::array<double, 3> scale{1, 1, 1};
+  bool hasMatrix = false;
+  std::array<double, 16> matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  int mesh = -1;
+  std::vector<int> children;
+};
+
+struct MeshData {
+  std::string name;
+  std::vector<Primitive> prims;
+};
+
+struct HierarchyModel {
+  std::vector<MeshData> meshes;
+  std::vector<Node> nodes;
+  std::vector<int> roots;
+  std::vector<Material> materials;
+  std::vector<Image> images;
+  std::array<double, 6> box{0, 0, 0, 0, 0, 0};
+  size_t triangles = 0;
+  size_t vertices = 0;
+  std::string generator;
+};
+
+struct BuiltHierarchy {
+  std::shared_ptr<Group> root;
+  /** every named node in the glTF hierarchy (O(1) lookup for doors, wheels, cranes, limbs, shafts) */
+  std::unordered_map<std::string, std::shared_ptr<Group>> nodes;
+  /** built materials indexed by glTF material index (material->name holds the glTF material name) */
+  std::vector<MaterialPtr> materials;
+};
+
+/** Parse a `.glb` preserving its full named node hierarchy and mesh-local primitives. */
+bool parseGlbHierarchy(const Bytes& bytes, HierarchyModel& out, std::string* why = nullptr);
+/** Instantiate a `HierarchyModel` as nested engine `Group` and `Mesh` objects with O(1) named node lookup. */
+BuiltHierarchy buildHierarchy(const HierarchyModel& model, const MaterialMaker& maker = nullptr);
+/**
+ * Shallow-clone a built hierarchy so many instances share GPU geometries and textures while cloning only
+ * materials matching `cloneMaterial(mat->name)` (e.g. "Paint", "Top", "Bottom", "Hair", "Skin").
+ */
+BuiltHierarchy cloneHierarchy(const BuiltHierarchy& src, const std::function<bool(const std::string& matName)>& cloneMaterial = nullptr);
 
 }  // namespace fs::gltf

@@ -319,7 +319,7 @@ El carouselMenu(const CarouselContext& c) {
           cm.name + " (" + cm.years + ")"));
     }
   }
-  const VehicleDef& pdef = withCarModel(def, s.carModel);   // (its engines: the real car's own)
+  const VehicleDef& pdef = withCarModel(def, s.carModel, s.experimentalModels);   // (its engines: the real car's own)
   // --- lane cars: end ---
   if (pdef.powers.size() > 1) {
     const double now = powerOf(pdef, s.powers);

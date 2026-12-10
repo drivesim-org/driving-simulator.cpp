@@ -422,9 +422,42 @@ El Hud::buildHud() {
     hudParts::run(onSettingsChanged);
     message(t(settings.semiAutopilot ? "semiAutoOn" : "semiAutoOff"));
   });
+  // 2.7.0: live 3D engine & gearbox cutaway PiP frame (sits flush over the WebGL/GLES corner viewport)
+  drivetrainBox = el("div", "drivetrain-pip");
+  drivetrainBox.hidden(true);
+  drivetrainBox.style("position", "fixed");
+  drivetrainBox.style("pointer-events", "auto");
+  drivetrainBox.style("border", "1.5px solid rgba(110,185,255,0.55)");
+  drivetrainBox.style("border-radius", "8px");
+  drivetrainBox.style("box-shadow", "0 6px 20px rgba(0,0,0,0.45)");
+  drivetrainBox.style("box-sizing", "border-box");
+  drivetrainBox.style("cursor", "pointer");
+  drivetrainBox.style("background", "transparent");
+  drivetrainCap = el("div", "drivetrain-cap");
+  drivetrainCap.style("position", "absolute");
+  drivetrainCap.style("left", "0");
+  drivetrainCap.style("right", "0");
+  drivetrainCap.style("top", "0");
+  drivetrainCap.style("padding", "3px 8px");
+  drivetrainCap.style("font-size", "11px");
+  drivetrainCap.style("font-weight", "600");
+  drivetrainCap.style("color", "#e8f2ff");
+  drivetrainCap.style("background", "linear-gradient(180deg, rgba(10,16,26,0.88), rgba(10,16,26,0.35))");
+  drivetrainCap.style("border-radius", "7px 7px 0 0");
+  drivetrainCap.style("white-space", "nowrap");
+  drivetrainCap.style("overflow", "hidden");
+  drivetrainCap.style("text-overflow", "ellipsis");
+  drivetrainBox.append(drivetrainCap);
+  drivetrainBox.onclick([this] {
+    const std::string& cur = settings.drivetrainView;
+    settings.drivetrainView = cur == "shift" ? "always" : cur == "always" ? "never" : "shift";
+    saveSettings(settings);
+    hudParts::run(onSettingsChanged);
+    message(t(settings.drivetrainView == "always" ? "drivetrainAlways" : settings.drivetrainView == "never" ? "drivetrainNever" : "drivetrainShift"));
+  });
   // (while the autopilot drives by itself: a stop to take over)
   fpsBox.hidden(true);
-  h.append(side, assist, dash, tip, map, score, keysBox, fpsBox, clockBox, semiAutoBox, wreckBtn);
+  h.append(side, assist, dash, tip, map, score, keysBox, fpsBox, clockBox, semiAutoBox, drivetrainBox, wreckBtn);
   // full screen and hiding the display, in the top middle (ui/viewbuttons.ts)
   if (!view) {
     view = viewButtons(root, [this](const std::string& k) { return t(k); });
@@ -683,6 +716,19 @@ void Hud::update(const HudState& s, double now) {
         semiAutoBox.textContent(s.semiAutoText);
       }
       semiAutoBox.style("background", s.semiAutoActive ? "rgba(25,130,85,0.88)" : "rgba(20,30,44,0.72)");
+    }
+    if (drivetrainBox) {
+      drivetrainBox.hidden(!s.drivetrainVisible);
+      if (s.drivetrainVisible) {
+        drivetrainBox.style("right", std::to_string(s.drivetrainRight) + "px");
+        drivetrainBox.style("bottom", std::to_string(s.drivetrainBottom) + "px");
+        drivetrainBox.style("width", std::to_string(s.drivetrainW) + "px");
+        drivetrainBox.style("height", std::to_string(s.drivetrainH) + "px");
+        if (s.drivetrainText != drivetrainShown) {
+          drivetrainShown = s.drivetrainText;
+          drivetrainCap.textContent(s.drivetrainText);
+        }
+      }
     }
     const std::string scoreNow = t("faults") + ": <b>" + std::to_string(s.faults) + "</b> · " + t("points") + ": <b>" + std::to_string(s.points) + "</b>";
     if (scoreNow != scoreText) {

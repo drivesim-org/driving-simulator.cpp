@@ -806,6 +806,7 @@ void TransitScene::movePeople(double time, double dt, const std::vector<const Tr
       pose.walk = p.walk;
       pose.look = p.look;
       pose.sit = p.sit;
+      if (rain && rain() > 0.2 && !p.sit && p.state != Waiter::Board) pose.umbrella = true;
       poses.push_back(pose);
     }
   }

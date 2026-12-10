@@ -415,6 +415,15 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
       e.preventDefault();
       fire("turn");
     }
+    // 2.7.0: F4 toggles live 3D engine/gearbox cutaway; Shift+F4 or F6 cycles mode (shift / always / never)
+    if (code == "F4") {
+      e.preventDefault();
+      fire(e.shiftKey ? "drivetrainMode" : "drivetrainToggle");
+    }
+    if (code == "F6") {
+      e.preventDefault();
+      fire("drivetrainMode");
+    }
     // 2.7.0: F7 toggles semi-autopilot (road/lane keeping + predictive curve braking)
     if (code == "F7") {
       e.preventDefault();

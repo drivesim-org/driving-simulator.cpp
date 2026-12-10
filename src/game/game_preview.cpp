@@ -113,7 +113,7 @@ void Game::placePreview(const MenuPreview& p0) {
   p.x = fit.x;
   p.z = fit.z;
   p.yaw = fit.yaw;
-  const VehicleDef& d = withCarModel(VEHICLES.find(p.kind) ? *VEHICLES.find(p.kind) : VEHICLES.at("car"), settings.carModel);   // (2.6 lane cars)
+  const VehicleDef& d = withCarModel(VEHICLES.find(p.kind) ? *VEHICLES.find(p.kind) : VEHICLES.at("car"), settings.carModel, settings.experimentalModels);   // (2.6 lane cars, 2.7.0 Passat B5 GP default)
   def = &d;
   TileManager& tiles = *app.tiles;
   const double ty = tiles.heightAt(p.x, p.z);

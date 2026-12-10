@@ -679,6 +679,13 @@ const VehicleDef& withCarModel(const VehicleDef& def, const std::string& carMode
   return m ? *m : def;
 }
 
+const VehicleDef& withCarModel(const VehicleDef& def, const std::string& carModel, bool experimentalModels) {
+  if (def.kind == "car" && carModel.empty() && experimentalModels) {
+    if (const VehicleDef* passat = carModelDef("passat3bg")) return *passat;
+  }
+  return withCarModel(def, carModel);
+}
+
 std::string powerKey(const VehicleDef& def) { return def.body.empty() ? def.kind : "car:" + def.body; }
 // --- lane cars: end ---
 

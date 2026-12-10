@@ -95,6 +95,13 @@ struct HudState {
   /** 2.7.0: semi-autopilot status pill (empty when off or full autopilot active) */
   std::string semiAutoText;
   bool semiAutoActive = false;
+  /** 2.7.0: live 3D engine & gearbox cutaway PiP frame & telemetry header (active with experimentalModels) */
+  std::string drivetrainText;
+  bool drivetrainVisible = false;
+  int drivetrainW = 0;
+  int drivetrainH = 0;
+  int drivetrainRight = 14;
+  int drivetrainBottom = 148;
   /** no reminder of the driving keys (the tram, the aeroplane) */
   bool noKeyHints = false;
   /** (the port's, 2.1.3) where the aeroplane's autopilot flies to: marked on the map, with the course line to it (none: nothing) */
@@ -569,6 +576,10 @@ class Hud {
   /** 2.7.0: semi-autopilot live status pill (click toggles semi-autopilot) */
   dom::El semiAutoBox;
   std::string semiAutoShown;
+  /** 2.7.0: live 3D engine & gearbox cutaway frame & caption overlay */
+  dom::El drivetrainBox;
+  dom::El drivetrainCap;
+  std::string drivetrainShown;
   dom::El keysBox;
   std::string keysFor;
   Input* input = nullptr;
