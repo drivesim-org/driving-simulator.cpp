@@ -545,27 +545,49 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         p.arm->scale.y = up;
         p.head->position.y = v.consist->height + PANTO_FOOT + up;
       }
-      // 2.7.0: experimental 3D tram model (DUEWAG NGT6C / N8C) with animated doors & pantograph
-      if (expvehicle::enabled() && v.kind != RAIL_TRAIN) {
-        if (!p.expRig) {
-          p.expRig = std::make_shared<ExpVehicleRig>();
-          p.mesh->add(p.expRig->holder);
-        }
-        const std::string assetId = (v.id % 2 == 0) ? "tram_ngt6c" : "tram_n8c";
-        const double dist = view ? std::hypot(car.x - view->position.x, car.z - view->position.z) : 30.0;
-        const bool ok = p.expRig->sync(assetId, VehicleStream::pickLod(dist, false), -1);
-        if (ok) {
-          p.expRig->setTramState(std::clamp(v.doors, 0.0, 1.0), std::clamp(v.panto, 0.0, 1.0));
-          if (p.arm) p.arm->visible = false;
-          if (p.head) p.head->visible = false;
-        }
-        p.expHidden = ok;
-      } else if (p.expHidden) {
-        if (p.expRig) p.expRig->clear();
-        if (p.arm) p.arm->visible = true;
-        if (p.head) p.head->visible = true;
-        p.expHidden = false;
+    }
+    // 2.7.0 / 2.7.2: ONE complete experimental 3D articulated tram (DUEWAG NGT6C / N8C) per consist,
+    // hiding ALL procedural car bodies, doors, pantographs, and displays cleanly so the old tram never overlaps!
+    if (expvehicle::enabled() && v.kind != RAIL_TRAIN && !v.cars.empty()) {
+      if (!s.expRig) {
+        s.expRig = std::make_shared<ExpVehicleRig>();
+        s.expRig->holder->rotation.order(Euler::YXZ);
+        s.g->add(s.expRig->holder);
       }
+      const RailCar& front = v.cars.front();
+      const RailCar& back = v.cars.back();
+      const RailCar& mid = v.cars[v.cars.size() / 2];
+      double cx = 0, cy = 0, cz = 0;
+      for (const RailCar& c : v.cars) {
+        cx += c.x;
+        cy += c.y;
+        cz += c.z;
+      }
+      const double invN = 1.0 / static_cast<double>(v.cars.size());
+      cx *= invN;
+      cy *= invN;
+      cz *= invN;
+      const double yaw = v.cars.size() > 1 ? std::atan2(back.x - front.x, back.z - front.z) : front.yaw;
+      s.expRig->holder->position.set(cx, cy, cz);
+      s.expRig->holder->rotation.set(mid.pitch, yaw, 0);
+      const std::string assetId = (v.id % 2 == 0) ? "tram_ngt6c" : "tram_n8c";
+      const double dist = view ? std::hypot(cx - view->position.x, cz - view->position.z) : 30.0;
+      const std::array<double, 3> lwh{consistLength(*v.consist), v.consist->width, v.consist->height};
+      const bool ok = s.expRig->sync(assetId, VehicleStream::pickLod(dist, false), -1, &lwh);
+      if (ok) {
+        s.expRig->setTramState(std::clamp(v.doors, 0.0, 1.0), std::clamp(v.panto, 0.0, 1.0));
+        if (!s.expHidden) {
+          for (CarParts& p : s.cars) p.mesh->visible = false;
+          s.expHidden = true;
+        }
+      } else if (s.expHidden) {
+        for (CarParts& p : s.cars) p.mesh->visible = true;
+        s.expHidden = false;
+      }
+    } else if (s.expHidden) {
+      if (s.expRig) s.expRig->clear();
+      for (CarParts& p : s.cars) p.mesh->visible = true;
+      s.expHidden = false;
     }
     // --- 2.6 lane perf (part B, issue #8 item 12): far off (beyond `farFrom` of the camera) the doors are drawn shut, without
     //     their leaves, and the destination displays are left out – both unreadable there ---

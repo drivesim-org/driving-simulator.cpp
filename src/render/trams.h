@@ -88,12 +88,13 @@ class RailActors {
     std::shared_ptr<Mesh> head;
     std::optional<CarDoors> doors;
     std::shared_ptr<Mesh> display;
-    std::shared_ptr<ExpVehicleRig> expRig;
-    bool expHidden = false;
   };
   struct Shown {
     std::shared_ptr<Group> g;
     std::vector<CarParts> cars;
+    /** 2.7.2: one full experimental 3D articulated tram rig per consist (hides all procedural bodies cleanly) */
+    std::shared_ptr<ExpVehicleRig> expRig;
+    bool expHidden = false;
     double doorsAt = -1;
     /** (2.6 lane perf) drawn as far off: doors shut, no displays */
     bool far = false;
