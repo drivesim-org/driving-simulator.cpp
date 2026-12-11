@@ -2918,5 +2918,11 @@
 "news.2_7_1.suspension":"Hệ thống treo hoạt động trên xe 3D thử nghiệm: bánh xe nay nhún lên xuống độc lập trong hốc bánh khi qua gờ giảm tốc hay ổ gà thay vì di chuyển cứng theo thân xe.",
 "news.2_7_1.screen":"Màn hình bản đồ trong xe có thể nhấp được và gương chiếu hậu trực tiếp luôn hoạt động trên các xe 3D thử nghiệm.",
 "news.2_7_1.night":"Nâng cấp ánh sáng 3D cho đèn đường và xe cộ: nón ánh sáng thể tích, quầng sáng đèn và đèn điểm 3D thật trên các cột đèn gần, cùng chùm đèn pha thể tích, vùng sáng mặt đường, ánh đỏ đèn phanh, xi-nhan và đèn pha 3D động cho xe gần ở mức Cao, Siêu cao và Không khoan nhượng.",
-"news.2_7_1.semiauto":"Bán tự lái thông minh và điềm tĩnh hơn: tính đến tốc độ và giới hạn tốc độ, làm dịu đánh lái ở tốc độ cao, không kéo ngược về làn chính khi ra lối rẽ cao tốc hoặc chuyển làn, và chủ động chuẩn bị cho khúc rẽ hay lối ra đầu tiên khi bật xi-nhan."
+"news.2_7_1.semiauto":"Bán tự lái thông minh và điềm tĩnh hơn: tính đến tốc độ và giới hạn tốc độ, làm dịu đánh lái ở tốc độ cao, không kéo ngược về làn chính khi ra lối rẽ cao tốc hoặc chuyển làn, và chủ động chuẩn bị cho khúc rẽ hay lối ra đầu tiên khi bật xi-nhan.",
+"news.2_7_2.intro":"Bản cập nhật hoàn thiện cho xe 3D thử nghiệm, gương chiếu hậu, cần cẩu, máy bay nhẹ, xe máy và dẫn đường trực quan cho bán tự lái:",
+"news.2_7_2.mirrors":"Gương chiếu hậu hoạt động chuẩn và bản đồ dẫn đường bấm được trên táp-lô: sửa lỗi gương một màu ở đồ họa tối đa, đặt gương chiếu hậu ngoài khớp vỏ, khôi phục màn hình dẫn đường cao rõ nét và sửa lỗi đơ số tam giác trong chế độ hiển thị FPS.",
+"news.2_7_2.world":"Xe đỗ 3D thử nghiệm và tàu điện không chồng hình: xe đỗ gần người chơi giờ hiển thị bằng mô hình 3D thật đủ màu sắc, còn tàu điện thử nghiệm thay thế sạch thân cũ kèm cửa và cần tiếp điện chuyển động.",
+"news.2_7_2.semiauto":"Hiển thị dẫn đường bán tự lái trực quan: vẽ dải quỹ đạo 3D đổi màu ngay trên mặt đường cùng radar làn đường phóng to bên dưới biểu tượng hỗ trợ, hiển thị lối rẽ, lối ra, làn phụ và xe phía trước.",
+"news.2_7_2.cranes":"Hoạt ảnh cần cẩu di động, xe tải giao hàng 3D tại công trường, menu chính riêng cho cần cẩu và nút Arcade: cần cẩu di động giờ đánh lái, quay bánh, nhún giảm xóc và vận hành tháp quay, cần ống lồng và chân chống, đồng thời menu tạm dừng đã có mục Arcade.",
+"news.2_7_2.aircraft":"Máy bay nhẹ và xe máy có hoạt ảnh cùng người lái 3D: máy bay quay cánh quạt, bẻ cánh lái và bánh mũi cùng bản đồ buồng lái bấm được, còn xe máy chuyển động tay lái, bánh xe với người lái 3D linh hoạt."
 }
