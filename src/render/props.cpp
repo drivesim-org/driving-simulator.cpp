@@ -471,7 +471,8 @@ void PropRenderer::add(LoadedTile& tile) {
     coronas->renderOrder = 5;
     coronas->frustumCulled = false;
     coronas->visible = coronasShown_;
-    group->add(glass, pools, cones, coronas);
+    pools->add(cones, coronas);
+    group->add(glass, pools);
     props.glass = glass;
     props.pools = pools;
     props.cones = cones;
@@ -531,6 +532,8 @@ void PropRenderer::remove(const LoadedTile& tile) {
   parked.remove(tile);
   treeModels.remove(tile.key);  // (2.6.13 lane trees)
   for (TreeMesh& t : p->second.trees) t.mesh->dispose();
+  if (p->second.cones) p->second.cones->dispose();
+  if (p->second.coronas) p->second.coronas->dispose();
   for (const ObjectPtr& c : p->second.group->children)
     if (c->type == ObjectType::InstancedMesh) static_cast<InstancedMesh&>(*c).dispose();
   perTile_.erase(p);

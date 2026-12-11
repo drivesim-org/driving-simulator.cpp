@@ -1092,7 +1092,6 @@ PlayerCar::PlayerCar(const CarDims* dims)
   cockpit->add(dial);
   // centre display, standing on the stack and turned a little towards the driver
   const std::shared_ptr<Group> display = make<Group>();
-  display->name = "centre display";
   displayGroup_ = display;
   display->position.set(0, dash.browY(0) - 0.025, dash.browZ(0) + 0.05);
   display->rotation.set(-0.2, -0.13, 0, Euler::YXZ);
