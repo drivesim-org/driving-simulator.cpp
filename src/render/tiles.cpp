@@ -42,6 +42,175 @@ AttrPtr attrOf(SectionArray* s, int itemSize, bool normalized = false) {
   return nullptr;
 }
 
+/**
+ * Достройка 14-см горизонтальной гранитной полки бордюра (GM_KERB) для уже собранных .fsb-тайлов
+ * (например, реальная карта Касселя), где бордюр состоял только из вертикальных треугольников,
+ * а также расчёт контактного AO у основания бордюра (`aKerbAo`) для всех тайлов.
+ */
+void enhanceGroundKerbs(BufferGeometry& g) {
+  const AttrPtr pos = g.position();
+  const AttrPtr idx = g.index;
+  const AttrPtr amat = g.getAttribute("amat");
+  if (!pos || !idx || !amat || amat->type != AttrType::U8) return;
+  if (pos->type != AttrType::I16 && pos->type != AttrType::F32) return;
+  const size_t nVerts = pos->count();
+  const size_t nTris = idx->count() / 3;
+  if (nVerts == 0 || nTris == 0 || amat->u8.size() < nVerts) return;
+
+  struct TopEdge {
+    double x0, y0, z0;
+    double x1, y1, z1;
+    double wx, wz;  // направление вглубь тротуара (от проезжей части)
+  };
+  std::vector<TopEdge> topEdges;
+  std::vector<uint8_t> kerbAo(nVerts, 0);
+  size_t vertKerbTris = 0;
+  size_t horizKerbTris = 0;
+  bool anyKerb = false;
+
+  const auto posM = [&](size_t v, double& x, double& y, double& z) {
+    if (pos->type == AttrType::I16) {
+      x = static_cast<double>(pos->i16[v * 3]) * POS_XZ_SCALE;
+      y = static_cast<double>(pos->i16[v * 3 + 1]) * POS_Y_SCALE;
+      z = static_cast<double>(pos->i16[v * 3 + 2]) * POS_XZ_SCALE;
+    } else {
+      x = static_cast<double>(pos->f32[v * 3]) * POS_XZ_SCALE;
+      y = static_cast<double>(pos->f32[v * 3 + 1]) * POS_Y_SCALE;
+      z = static_cast<double>(pos->f32[v * 3 + 2]) * POS_XZ_SCALE;
+    }
+  };
+
+  for (size_t t = 0; t < nTris; t++) {
+    const size_t v[3] = {
+        static_cast<size_t>(idx->at(t * 3)),
+        static_cast<size_t>(idx->at(t * 3 + 1)),
+        static_cast<size_t>(idx->at(t * 3 + 2)),
+    };
+    if (v[0] >= nVerts || v[1] >= nVerts || v[2] >= nVerts) continue;
+    if (amat->u8[v[0]] != GM_KERB || amat->u8[v[1]] != GM_KERB || amat->u8[v[2]] != GM_KERB) continue;
+    anyKerb = true;
+
+    double px[3], py[3], pz[3];
+    for (int k = 0; k < 3; k++) posM(v[k], px[k], py[k], pz[k]);
+    const double ux = px[1] - px[0], uy = py[1] - py[0], uz = pz[1] - pz[0];
+    const double vx = px[2] - px[0], vy = py[2] - py[0], vz = pz[2] - pz[0];
+    const double nx = uy * vz - uz * vy;
+    const double ny = uz * vx - ux * vz;
+    const double nz = ux * vy - uy * vx;
+    const double len = std::sqrt(nx * nx + ny * ny + nz * nz);
+    if (!(len > 1e-6)) continue;
+    const double absNy = std::abs(ny) / len;
+    if (absNy > 0.5) {
+      horizKerbTris++;
+      continue;
+    }
+    if (absNy >= 0.35) continue;
+    vertKerbTris++;
+
+    // Помечаем нижние вершины вертикальной грани бордюра для контактного AO у лотка.
+    const double minY = std::min({py[0], py[1], py[2]});
+    const double maxY = std::max({py[0], py[1], py[2]});
+    if (maxY - minY >= 0.03) {
+      for (int k = 0; k < 3; k++) {
+        if (py[k] <= minY + 0.02) kerbAo[v[k]] = 255;
+      }
+    }
+
+    const double hLen = std::hypot(nx, nz);
+    if (!(hLen > 1e-6)) continue;
+    // Нормаль вертикального бордюра направлена к проезжей части; противоположно — в сторону тротуара.
+    const double wx = -nx / hLen;
+    const double wz = -nz / hLen;
+
+    // Ищем верхнее горизонтальное ребро вертикального треугольника (две вершины выше третьей).
+    for (int e = 0; e < 3; e++) {
+      const int a = e, b = (e + 1) % 3, c = (e + 2) % 3;
+      const double edgeH = std::hypot(px[b] - px[a], pz[b] - pz[a]);
+      if (edgeH < 0.04 || edgeH > 30.0) continue;
+      if (std::abs(py[b] - py[a]) > 0.35 * edgeH + 0.02) continue;
+      const double topY = 0.5 * (py[a] + py[b]);
+      const double dh = topY - py[c];
+      if (dh >= 0.03 && dh <= 0.45) {
+        topEdges.push_back({px[a], py[a], pz[a], px[b], py[b], pz[b], wx, wz});
+        break;
+      }
+    }
+  }
+
+  if (!anyKerb) return;
+
+  // Если тайл старого формата (только вертикальные треугольники GM_KERB), достраиваем лёгкую 14-см гранитную полку с фаской.
+  if (!topEdges.empty() && horizKerbTris * 4 < vertKerbTris) {
+    constexpr double CHAMF_W = 0.02;  // 2 см фаска
+    constexpr double CAP_W = 0.14;    // 14 см полная ширина гранитной полки
+    constexpr double CAP_LIFT = 0.01; // +1 см (1 ед. POS_Y_SCALE) над существующим тротуаром без z-fighting
+
+    std::vector<uint32_t> newIdx;
+    newIdx.reserve(idx->count() + topEdges.size() * 12);
+    for (size_t i = 0; i < idx->count(); i++) newIdx.push_back(static_cast<uint32_t>(idx->at(i)));
+
+    const auto q16 = [](double v) -> int16_t {
+      return static_cast<int16_t>(std::clamp(std::floor(v + 0.5), -32767.0, 32767.0));
+    };
+    const auto addVert = [&](double x, double y, double z) -> uint32_t {
+      const uint32_t id = static_cast<uint32_t>(amat->u8.size());
+      if (pos->type == AttrType::I16) {
+        pos->i16.push_back(q16(x / POS_XZ_SCALE));
+        pos->i16.push_back(q16(y / POS_Y_SCALE));
+        pos->i16.push_back(q16(z / POS_XZ_SCALE));
+      } else {
+        pos->f32.push_back(static_cast<float>(x / POS_XZ_SCALE));
+        pos->f32.push_back(static_cast<float>(y / POS_Y_SCALE));
+        pos->f32.push_back(static_cast<float>(z / POS_XZ_SCALE));
+      }
+      amat->u8.push_back(static_cast<uint8_t>(GM_KERB));
+      kerbAo.push_back(0);
+      return id;
+    };
+    const auto pushQuadUp = [&](uint32_t a, uint32_t b, uint32_t c, uint32_t d,
+                                double ax, double az, double bx, double bz, double cx, double cz) {
+      // Гарантируем обход с нормалью вверх (+Y).
+      const double cy = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+      if (cy >= 0.0) newIdx.insert(newIdx.end(), {a, b, c, a, c, d});
+      else newIdx.insert(newIdx.end(), {a, c, b, a, d, c});
+    };
+
+    if (pos->type == AttrType::I16) pos->i16.reserve(pos->i16.size() + topEdges.size() * 18);
+    else pos->f32.reserve(pos->f32.size() + topEdges.size() * 18);
+    amat->u8.reserve(amat->u8.size() + topEdges.size() * 6);
+    kerbAo.reserve(kerbAo.size() + topEdges.size() * 6);
+
+    for (const TopEdge& e : topEdges) {
+      const double cx0 = e.x0 + e.wx * CHAMF_W, cz0 = e.z0 + e.wz * CHAMF_W;
+      const double cx1 = e.x1 + e.wx * CHAMF_W, cz1 = e.z1 + e.wz * CHAMF_W;
+      const double bx0 = e.x0 + e.wx * CAP_W, bz0 = e.z0 + e.wz * CAP_W;
+      const double bx1 = e.x1 + e.wx * CAP_W, bz1 = e.z1 + e.wz * CAP_W;
+      // 2 см фаска от верхнего края вертикального бордюра до +1 см
+      const uint32_t f0 = addVert(e.x0, e.y0, e.z0);
+      const uint32_t f1 = addVert(e.x1, e.y1, e.z1);
+      const uint32_t c0 = addVert(cx0, e.y0 + CAP_LIFT, cz0);
+      const uint32_t c1 = addVert(cx1, e.y1 + CAP_LIFT, cz1);
+      pushQuadUp(f0, f1, c1, c0, e.x0, e.z0, e.x1, e.z1, cx1, cz1);
+      // 12 см горизонтальная гранитная верхняя полка
+      const uint32_t t0 = addVert(cx0, e.y0 + CAP_LIFT, cz0);
+      const uint32_t t1 = addVert(cx1, e.y1 + CAP_LIFT, cz1);
+      const uint32_t b0 = addVert(bx0, e.y0 + CAP_LIFT, bz0);
+      const uint32_t b1 = addVert(bx1, e.y1 + CAP_LIFT, bz1);
+      pushQuadUp(t0, t1, b1, b0, cx0, cz0, cx1, cz1, bx1, bz1);
+    }
+
+    pos->needsUpdate();
+    amat->needsUpdate();
+    if (idx->type == AttrType::U16 && amat->u8.size() <= 65535) {
+      g.setIndex(std::make_shared<BufferAttribute>(std::vector<uint16_t>(newIdx.begin(), newIdx.end()), 1));
+    } else {
+      g.setIndex(std::make_shared<BufferAttribute>(std::move(newIdx), 1));
+    }
+  }
+
+  g.setAttribute("aKerbAo", std::make_shared<BufferAttribute>(std::move(kerbAo), 1, true));
+}
+
 }  // namespace
 
 TileManager::TileManager(const TileGrid& grid, const std::string& baseUrl, const std::string& version)
@@ -244,9 +413,15 @@ void TileManager::detailFor(double x, double z, bool mirror) {
     const TileHeader& h = tile->header;
     const double half = grid_.size / 2;
     const double dx = std::max(0.0, std::abs(x - h.cx) - half), dz = std::max(0.0, std::abs(z - h.cz) - half);
-    const double thin = !tileLayerLod ? 0 : mirror ? thinForMirror(std::hypot(dx, dz)) : thinFor(std::hypot(dx, dz));
+    const double dist = std::hypot(dx, dz);
+    const double baseThin = !tileLayerLod ? 0 : mirror ? thinForMirror(dist) : thinFor(dist);
     for (const ObjectPtr& c : tile->group->children) {
       if (c->type != ObjectType::Mesh || !c->userData.count("thickFirst")) continue;
+      // Не отбрасываем тонкие треугольники дорожной разметки и бордюров в зеркалах на ближних/средних дистанциях.
+      double thin = baseThin;
+      if (mirror && (c->name == "mark" || c->name == "ground")) {
+        thin = dist < 200.0 ? 0.0 : std::min(baseThin, 0.08);
+      }
       BufferGeometry& g = *static_cast<Mesh&>(*c).geometry;
       g.renderCount = thin > 0 ? indicesThicker(g, POS_XZ_SCALE, POS_Y_SCALE, POS_XZ_SCALE, thin) : INT_MAX;
     }
@@ -498,10 +673,16 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
     return m;
   };
   auto a8 = [&](const std::string& name) { return data.get(name + "_a8"); };
-  auto ground = mesh("ground", groundMat_, [&](BufferGeometry& g) { g.setAttribute("amat", attrOf(a8("ground"), 1)); });
+  auto ground = mesh("ground", groundMat_, [&](BufferGeometry& g) {
+    g.setAttribute("amat", attrOf(a8("ground"), 1));
+    enhanceGroundKerbs(g);
+  });
   if (ground) ground->receiveShadow = true;
   auto mark = mesh("mark", paintMat_, [&](BufferGeometry& g) { g.setAttribute("amat", attrOf(a8("mark"), 1)); });
-  if (mark) mark->renderOrder = 1;
+  if (mark) {
+    mark->renderOrder = 1;
+    mark->receiveShadow = true;
+  }
   auto strct = mesh("struct", structMat_, [&](BufferGeometry& g) { g.setAttribute("color", attrOf(a8("struct"), 3, true)); });
   if (strct) {
     strct->castShadow = true;

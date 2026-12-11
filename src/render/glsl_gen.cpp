@@ -780,6 +780,7 @@ vFsMat = amat;
 	#include <skinning_vertex>
 	#include <displacementmap_vertex>
 	#include <project_vertex>
+	gl_Position.z -= 1.5e-5 * gl_Position.w;
 	#include <logdepthbuf_vertex>
 	#include <clipping_planes_vertex>
 	vViewPosition = - mvPosition.xyz;
@@ -3117,6 +3118,7 @@ vFsMat = amat;
 	#include <skinning_vertex>
 	#include <displacementmap_vertex>
 	#include <project_vertex>
+	gl_Position.z -= 1.5e-5 * gl_Position.w;
 
 {
   vec4 fsW = vec4(transformed, 1.0);
@@ -3380,6 +3382,7 @@ vFsMat = amat;
 	#include <skinning_vertex>
 	#include <displacementmap_vertex>
 	#include <project_vertex>
+	gl_Position.z -= 1.5e-5 * gl_Position.w;
 vFsWetXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
 
 {
@@ -3608,13 +3611,17 @@ diffuseColor.rgb = fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition)
 	#include <envmap_fragment>
 	
 if (uFsWet > 0.001) {
-  // A wet road: darker, and at a glancing angle the sky mirrored in its film of water –
-  // most of all in the puddles, which come once it has rained a while.
+  // Термопластиковая разметка непористая: в дождь сохраняет яркость и контраст, а старые лотки (vFsMat < 19.5) темнеют как дорога.
   float fsC = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
   float fsF = 0.03 + 0.97 * pow(1.0 - fsC, 5.0);
   float fsPuddle = smoothstep(0.64, 0.74, fsWetNoise(vFsWetXZ * 0.23)) * smoothstep(0.55, 1.0, uFsWet);
-  outgoingLight *= 1.0 - uFsWet * (0.38 + 0.25 * fsPuddle);
-  outgoingLight = mix(outgoingLight, uFsWetSky, clamp(fsF * uFsWet * (0.45 + 0.5 * fsPuddle), 0.0, 1.0));
+  if (vFsMat >= 19.5) {
+    outgoingLight *= 1.0 - uFsWet * (0.08 + 0.08 * fsPuddle);
+    outgoingLight = mix(outgoingLight, uFsWetSky, clamp(fsF * uFsWet * (0.25 + 0.25 * fsPuddle), 0.0, 0.55));
+  } else {
+    outgoingLight *= 1.0 - uFsWet * (0.38 + 0.25 * fsPuddle);
+    outgoingLight = mix(outgoingLight, uFsWetSky, clamp(fsF * uFsWet * (0.45 + 0.5 * fsPuddle), 0.0, 1.0));
+  }
 }
 
 #include <opaque_fragment>

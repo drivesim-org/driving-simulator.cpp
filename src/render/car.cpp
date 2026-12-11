@@ -559,14 +559,16 @@ void CarExterior::setPaint(int color) {
   paintHex_ = color;
   paint->color.setHex(color);
   if (ink) ink->color.setHex(inkFor(color));
-  if (expRig_ && expRig_->active()) expRig_->setPaint(color);
+  // Передаём цвет в expRig_ даже до завершения асинхронной загрузки GLB, чтобы окраска не терялась.
+  if (expRig_) expRig_->setPaint(color);
 }
 
 void CarExterior::setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y) {
+  const double bodyOffY = group->position.y;
   for (size_t i = 0; i < 4; i++) {
     // + steer = right = negative rotation about +Y
     wheels[i]->rotation.y = i < 2 ? -steer[i] : 0;
-    wheels[i]->position.y = y[i];
+    wheels[i]->position.y = y[i] - bodyOffY;
     // rolling forward (-Z) turns the top of the wheel forward: negative rotation about +X
     wheelSpinners[i]->rotation.x = -spin[i];
   }
@@ -1495,7 +1497,10 @@ bool PlayerCar::seesFromInside(const Camera& camera) {
 void PlayerCar::update(const CarVisualState& s, double dt, double now) {
   // 2.7.0 / 2.7.1: sync experimental 3D Blender car model (Passat B5 GP default for class B, or chosen car)
   const std::string assetId = VehicleStream::carAssetId(exterior.dims.shape ? exterior.dims.shape->id : "");
-  const bool expOn = exterior.syncExperimental(assetId, ModelLod::Full, -1);
+  VehicleStream::get().setPinnedAsset(assetId);
+  // Сохраняем пользовательский цвет кузова (например, из TuningKitRig) при ленивой подгрузке GLB.
+  const int customPaint = (exterior.paint && exterior.paint->color.getHex() != 0xc9cdd2) ? exterior.paint->color.getHex() : -1;
+  const bool expOn = exterior.syncExperimental(assetId, ModelLod::Full, customPaint);
   const auto isKeptMirrorPart = [&](const ObjectPtr& ch) {
     for (const std::unique_ptr<Mirror>& m : mirrors) {
       if (!m) continue;
@@ -1519,8 +1524,11 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
     if (detail_) detail_->show(detailWanted_ && !expOn);
     else if (!expOn && detailWanted_) setDetail(true);
     if (!expOn) {
-      for (const std::unique_ptr<Mirror>& m : mirrors)
-        if (m) m->restoreInitialBase();
+      for (const std::unique_ptr<Mirror>& m : mirrors) {
+        if (!m) continue;
+        m->restoreInitialBase();
+        if (m->spec.name != "inside" && m->mesh) m->mesh->visible = true;
+      }
       expMirrorBuild_ = 0;
       if (displayGroup_) {
         displayGroup_->position.copy(displayBasePos_);
@@ -1534,6 +1542,14 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
     rig->setOpacity(cabinOpacity_);
     rig->bindNavScreen(mapLive_ ? mapTexture : screenStill_, mapLive_);
     rig->bindCluster(panel_.texture);
+    // Скрываем статическое зеркальное стекло GLB только когда живые боковые зеркала реально включены.
+    bool sideMirrorsLive = false;
+    for (const std::unique_ptr<Mirror>& m : mirrors) {
+      if (!m || m->spec.name == "inside") continue;
+      if (m->mesh) m->mesh->visible = m->enabled;
+      if (m->enabled && m->mesh && m->mesh->visible) sideMirrorsLive = true;
+    }
+    rig->setLiveMirrorsActive(sideMirrorsLive);
     // 2.7.3: NEVER show two screens! When the GLB has a built-in center-console MFD / radio display slot,
     // hide the procedural dashboard addon stand completely so ONLY the OEM built-in screen renders and receives clicks.
     const bool hasBuiltInNav = rig->navScreenMesh() != nullptr;

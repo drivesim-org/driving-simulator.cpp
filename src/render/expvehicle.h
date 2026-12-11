@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "engine/engine.h"
@@ -131,6 +132,35 @@ class ExpVehicleRig {
   /** 2.7.2: Temporarily hide GLB occluders while a live mirror camera renders (`which`: 0 = inside, -1 = left, +1 = right). */
   void setMirrorRenderHidden(int which, bool hidden);
 
+  /** Включать/выключать скрытие статического зеркального стекла GLB только при активных живых зеркалах. */
+  void setLiveMirrorsActive(bool active);
+
+  /** Повреждение колеса: скрывает оторванное колесо и задаёт развал/схождение погнутой подвески (углы 0..7: FL,FR,RL,RR,ML,MR,RL2,RR2). */
+  void setWheelDamage(int corner, bool detached, double camberRad);
+  bool wheelDetached(int corner) const;
+  double wheelCamber(int corner) const;
+
+  /** Скрыть или восстановить оторванную кузовную деталь GLB (`hood`, `doorFL`/`doorL`, `doorFR`/`doorR`, `doorRL`, `doorRR`, `trunk`). */
+  void setPartDetached(const std::string& part, bool detached);
+  /** Клонировать реальную геометрию кузовной детали GLB (центрированную в локальной СК) для отлетающего обломка. */
+  ObjectPtr cloneDetachedPart(const std::string& part) const;
+  /** Сбросить все визуальные повреждения колёс и оторванных деталей. */
+  void clearDamage();
+
+  /** Точные локальные координаты центра и радиуса рулевого колеса GLB в системе координат `holder`. */
+  bool steeringWheelLocal(Vector3& outCenter, double& outRadius) const;
+  /** Наклон рулевой колонки GLB вокруг оси X (рад). */
+  double steeringWheelTilt() const { return hasSteeringWheel_ ? swTilt_ : -0.36; }
+  /** Точные локальные границы (min/max) модели GLB в системе координат `holder` (без смещения клиренса). */
+  bool localBounds(Vector3& outMin, Vector3& outMax) const;
+  /** Точные локальные координаты ступицы и радиус колеса GLB (углы 0..7) в системе координат `holder`. */
+  bool wheelLocalPos(int corner, Vector3& outPos, double& outRadius) const;
+  /** Скрыть штатные колёса GLB (например, при установке 18" спортивных дисков в TuningKitRig). */
+  void setHideWheels(bool hide);
+  /** Сместить кузов по вертикали (например, занижение койловерами) с сохранением контакта колёс с дорогой. */
+  void setBodyRideOffset(double dy);
+  double bodyRideOffset() const { return bodyRideOffsetY_; }
+
   /** 2.7.2: Top surface Y of the GLB's interior dashboard (in `holder` space), or 0 if not detected. */
   double dashTopY() const { return hasDashTop_ ? dashTopY_ : 0.0; }
 
@@ -146,6 +176,9 @@ class ExpVehicleRig {
  private:
   void bindPivots();
   void applyPaint();
+  void applyPersistentOverrides();
+  void applyWheelSlot(int slot);
+  std::shared_ptr<Group> resolvePartPivot(const std::string& part) const;
 
   std::string assetId_;
   ModelLod activeLod_ = ModelLod::Far;
@@ -153,18 +186,38 @@ class ExpVehicleRig {
   uint64_t seenVer_ = 0;
   int paintHex_ = -1;
   bool hasNavBound_ = false;
+  bool hasClusterBound_ = false;
   double rootScale_ = 1.0;
   double rootOffsetY_ = 0.0;
+  double bodyRideOffsetY_ = 0.0;
   uint64_t buildId_ = 0;
   std::array<double, 6> localBox_{0, 0, 0, 0, 0, 0};
+  std::array<double, 6> bodyBox_{0, 0, 0, 0, 0, 0};
+  bool hasBodyBox_ = false;
   bool hasMirrorL_ = false;
   bool hasMirrorR_ = false;
   std::array<double, 6> mirrorBoxL_{0, 0, 0, 0, 0, 0};
   std::array<double, 6> mirrorBoxR_{0, 0, 0, 0, 0, 0};
   std::vector<Object3D*> mirrorOcclL_;
   std::vector<Object3D*> mirrorOcclR_;
+  std::vector<Object3D*> mirrorStaticParts_;
+  bool liveMirrorsActive_ = false;
   bool hasDashTop_ = false;
   double dashTopY_ = 0.0;
+  bool hasSteeringWheel_ = false;
+  Vector3 swCenterRoot_;
+  double swRadiusRoot_ = 0.175;
+  double swTilt_ = -0.36;
+  bool hideWheels_ = false;
+  std::array<bool, 8> wheelDetached_{false, false, false, false, false, false, false, false};
+  std::array<double, 8> wheelCamber_{0, 0, 0, 0, 0, 0, 0, 0};
+  std::array<double, 8> wheelSteerAngle_{0, 0, 0, 0, 0, 0, 0, 0};
+  std::array<double, 8> wheelSpinAngle_{0, 0, 0, 0, 0, 0, 0, 0};
+  std::array<double, 8> wheelSuspDelta_{0, 0, 0, 0, 0, 0, 0, 0};
+  std::array<bool, 8> hasWheelRest_{false, false, false, false, false, false, false, false};
+  std::array<Vector3, 8> wheelRestLocal_{};
+  std::array<double, 8> wheelRadiusLocal_{0.32, 0.32, 0.32, 0.32, 0.32, 0.32, 0.32, 0.32};
+  std::unordered_set<std::string> detachedParts_;
 
   gltf::BuiltHierarchy inst_;
   std::vector<MaterialPtr> paintMats_;
@@ -178,6 +231,10 @@ class ExpVehicleRig {
   MaterialPtr navScreenMat_;
   std::shared_ptr<Mesh> navOverlayMesh_;
   std::shared_ptr<Mesh> clusterOverlayMesh_;
+  Object3D* navSourceMesh_ = nullptr;
+  bool navSourceSingleEnd_ = true;
+  Object3D* clusterSourceMesh_ = nullptr;
+  bool clusterSourceSingleEnd_ = true;
   std::shared_ptr<Mesh> hazardBtnMesh_;
   MaterialPtr hazardBtnMat_;
 
@@ -211,10 +268,11 @@ class ExpVehicleRig {
   std::vector<Object3D*> tarpMeshes_;
   int tarpMode_ = 0;
   Pivot rearDoorL_, rearDoorR_, tailgate_, landingLegs_;
-  Pivot steerFL_, steerFR_, steerRL_, steerRR_;
+  Pivot steerFL_, steerFR_, steerML_, steerMR_, steerRL_, steerRR_;
   Pivot bikeSteer_, bikeSprocket_, bikeCrank_;
-  std::vector<Pivot> hubWheels_;
-  std::vector<Pivot> spinWheels_;
+  // 8 слотов колёс: 0=FL, 1=FR, 2=RL, 3=RR, 4=ML, 5=MR, 6=RL2, 7=RR2
+  std::array<Pivot, 8> hubWheels_;
+  std::array<Pivot, 8> spinWheels_;
   Pivot steeringWheel_, navScreen_;
   Pivot stopSign_;
   std::vector<Pivot> busDoors_;

@@ -158,6 +158,73 @@ std::string unpercent(const std::string& s) {
   return out;
 }
 
+bool endsWithCi(const std::string& s, const char* suf) {
+  const std::string lo = lowered(s);
+  const std::string e = lowered(suf);
+  return lo.size() >= e.size() && lo.compare(lo.size() - e.size(), e.size(), e) == 0;
+}
+
+std::string stemOfFile(const std::string& path) {
+  std::string f = lowered(fileOf(path));
+  const size_t dot = f.find_last_of('.');
+  if (dot != std::string::npos) f.resize(dot);
+  return f;
+}
+
+std::string stripResTag(std::string stem) {
+  for (const char* tag : {"_1k", "_2k", "_4k", "_8k"}) {
+    const std::string t(tag);
+    if (stem.size() > t.size() && stem.compare(stem.size() - t.size(), t.size(), t) == 0) {
+      stem.resize(stem.size() - t.size());
+      break;
+    }
+  }
+  return stem;
+}
+
+/**
+ * Поиск PNG-диффуза с альфа-каналом в дереве файлов Poly Haven, чтобы материалы
+ * с alphaMode == "MASK"/"BLEND" не получали 3-канальный JPEG (чёрные квадраты листвы).
+ */
+std::string findAlphaPngUrl(const Json& files, const Json& gInclude, const std::string& uri, const std::string& res) {
+  const std::string stem = stemOfFile(uri);
+  const std::string core = stripResTag(stem);
+  const auto stemMatches = [&](const std::string& candPath) -> bool {
+    if (!endsWithCi(candPath, ".png")) return false;
+    const std::string cs = stemOfFile(candPath);
+    if (cs == stem) return true;
+    const std::string cc = stripResTag(cs);
+    return cc == core || cc == core + "_alpha" || cc == core + "_opacity";
+  };
+  const auto scanInclude = [&](const Json& inc) -> std::string {
+    if (!inc.isObject()) return "";
+    for (const auto& [k, v] : inc.object) {
+      const std::string u = v.at("url").asStr();
+      if (u.empty()) continue;
+      if (stemMatches(k) || stemMatches(u)) return u;
+    }
+    return "";
+  };
+  if (std::string hit = scanInclude(gInclude); !hit.empty()) return hit;
+  for (const char* fmt : {"gltf", "fbx", "blend"}) {
+    if (!files.has(fmt)) continue;
+    const Json& atRes = atResolution(files.at(fmt), res).at(fmt);
+    if (std::string hit = scanInclude(atRes.at("include")); !hit.empty()) return hit;
+    for (const char* r : {"1k", "2k"}) {
+      if (files.at(fmt).has(r)) {
+        if (std::string hit = scanInclude(files.at(fmt).at(r).at(fmt).at("include")); !hit.empty()) return hit;
+      }
+    }
+  }
+  for (const char* key : {"Diffuse", "diff", "BaseColor", "albedo"}) {
+    if (!files.has(key)) continue;
+    const Json& node = atResolution(files.at(key), res);
+    const std::string u = node.at("png").at("url").asStr();
+    if (!u.empty() && (stemMatches(u) || core.find("diff") != std::string::npos)) return u;
+  }
+  return "";
+}
+
 }  // namespace
 
 PolyLink parseLink(const std::string& text) {
@@ -425,21 +492,36 @@ Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how,
       wants.push_back({"nor_gl", "nor", "_nor_gl"});
       if (how.arm) wants.push_back({"arm", "arm", "_arm"});
     }
+    const auto pickTexNode = [](const Json& resNode, std::string& extOut) -> const Json& {
+      if (!resNode.at("jpg").at("url").asStr().empty()) {
+        extOut = ".jpg";
+        return resNode.at("jpg");
+      }
+      if (!resNode.at("png").at("url").asStr().empty()) {
+        extOut = ".png";
+        return resNode.at("png");
+      }
+      extOut = ".jpg";
+      return resNode.at("jpg");
+    };
     // (2.6 fix: each file at the resolution the limits take as it is – the look fetched three textures at 2k, the
     //  limit refused them, and fetched them again at 1k)
     const auto fit = [&](const Want& w) {
       return polyFitRes([&](const std::string& r) {
-        const Json& size = files.at(w.map).at(r).at("jpg").at("size");
+        std::string ext;
+        const Json& size = pickTexNode(files.at(w.map).at(r), ext).at("size");
         return size.isNumber() ? size.number : 0.0;
       }, res, phone);
     };
     double total = 0, got = 0;
     for (const Want& w : wants) {
-      const Json& size = atResolution(files.at(w.map), fit(w)).at("jpg").at("size");
+      std::string ext;
+      const Json& size = pickTexNode(atResolution(files.at(w.map), fit(w)), ext).at("size");
       total += size.isNumber() ? size.number : 0;
     }
     for (const Want& w : wants) {
-      const std::string url = atResolution(files.at(w.map), fit(w)).at("jpg").at("url").asStr();
+      std::string ext;
+      const std::string url = pickTexNode(atResolution(files.at(w.map), fit(w)), ext).at("url").asStr();
       const bool colour = std::string(w.role).empty();
       if (url.empty()) {
         if (colour) co_return failed("ed.ph.nofile");
@@ -452,7 +534,7 @@ Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how,
         continue;
       }
       got += static_cast<double>(r.body.size());
-      Imported im = co_await readImport(slug + w.file + "_" + fit(w) + ".jpg", std::move(r.body), phone);
+      Imported im = co_await readImport(slug + w.file + "_" + fit(w) + ext, std::move(r.body), phone);
       im.meta.licence = licence;
       im.meta.from = "polyhaven:" + slug;
       im.meta.role = w.role;
@@ -487,10 +569,46 @@ Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how,
   if (!main.ok()) co_return failed("ed.ph.offline");
   got += static_cast<double>(main.body.size());
   if (progress) progress(got, total);
+
+  // Определяем текстуры, привязанные к материалам с alphaMode == "MASK"/"BLEND":
+  // для них предпочитаем PNG с альфа-каналом вместо 3-канального JPEG.
+  std::vector<std::string> alphaUris;
+  {
+    Json doc;
+    if (Json::parse(main.text(), doc) && doc.isObject() && doc.at("materials").isArray() && doc.at("textures").isArray() && doc.at("images").isArray()) {
+      const auto& texs = doc.at("textures").array;
+      const auto& imgs = doc.at("images").array;
+      for (const Json& mat : doc.at("materials").array) {
+        const std::string am = mat.at("alphaMode").asStr();
+        if (am != "MASK" && am != "BLEND") continue;
+        const Json& idx = mat.at("pbrMetallicRoughness").at("baseColorTexture").at("index");
+        if (!idx.isNumber()) continue;
+        const size_t ti = static_cast<size_t>(idx.number);
+        if (ti >= texs.size() || !texs[ti].at("source").isNumber()) continue;
+        const size_t ii = static_cast<size_t>(texs[ti].at("source").number);
+        if (ii >= imgs.size()) continue;
+        const std::string imgUri = unpercent(imgs[ii].at("uri").asStr());
+        if (!imgUri.empty()) alphaUris.push_back(imgUri);
+      }
+    }
+  }
+
   std::map<std::string, Bytes> parts;
   for (const auto& [uri, u] : want) {
-    plat::Response p = co_await ask(u);
-    if (!p.ok()) co_return failed("ed.ph.offline");
+    const bool needsAlpha = std::find(alphaUris.begin(), alphaUris.end(), uri) != alphaUris.end();
+    plat::Response p;
+    bool loadedAlphaPng = false;
+    if (needsAlpha && (endsWithCi(uri, ".jpg") || endsWithCi(uri, ".jpeg"))) {
+      const std::string pngUrl = findAlphaPngUrl(files, g.at("include"), uri, res);
+      if (!pngUrl.empty()) {
+        p = co_await ask(pngUrl);
+        if (p.ok() && !p.body.empty()) loadedAlphaPng = true;
+      }
+    }
+    if (!loadedAlphaPng) {
+      p = co_await ask(u);
+      if (!p.ok()) co_return failed("ed.ph.offline");
+    }
     got += static_cast<double>(p.body.size());
     if (progress) progress(got, total);
     parts[uri] = std::move(p.body);

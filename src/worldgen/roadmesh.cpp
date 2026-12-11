@@ -296,14 +296,50 @@ void RoadMesher::edge(const Edge& e) {
     }
     if (sw > 0) {
       const double kh = lay.kerbH;
+      const bool hasKerbTop = kh > 0.005 && sw > 0.25;
+      constexpr double KERB_TOP_W = 0.15;
+      constexpr double KERB_CHAMFER = 0.02;
       std::vector<double> top = line(e, st, side * half, kh);
       // (2.4, lane e: lowered over a driveway – the first strip beyond the kerb ramps up to the pavement)
       if (xs && xs->dw)
         for (size_t i = 0; i < st.size(); i++) top[i * 3 + 1] -= kh * (1 - drivewayFactor(xs, kh, st[i].s));
-      if (kh > 0.005) addBandFacing(ts, Layer::ground, edgeLine, top, m1(GM_KERB), centre);
+      std::vector<double> back;
+      double at = half;
+      if (hasKerbTop) {
+        // Полноценный 3D-бордюр из гранита: вертикальная грань -> фаска 2 см -> горизонтальная полка 15 см
+        std::vector<double> riserTop(st.size() * 3), chamfTop(st.size() * 3), kerbBack(st.size() * 3);
+        for (size_t i = 0; i < st.size(); i++) {
+          const Station& q = st[i];
+          const double factor = (xs && xs->dw) ? drivewayFactor(xs, kh, q.s) : 1.0;
+          const double khi = kh * factor;
+          const double ch = std::min(KERB_CHAMFER, khi * 0.45);
+          const double rx = q.x + q.nx * (side * half) * q.scale;
+          const double rz = q.z + q.nz * (side * half) * q.scale;
+          riserTop[i * 3] = rx;
+          riserTop[i * 3 + 1] = world.edgeY(e, q.s, rx, rz) + khi - ch;
+          riserTop[i * 3 + 2] = rz;
+          const double cx = q.x + q.nx * (side * (half + ch)) * q.scale;
+          const double cz = q.z + q.nz * (side * (half + ch)) * q.scale;
+          chamfTop[i * 3] = cx;
+          chamfTop[i * 3 + 1] = world.edgeY(e, q.s, cx, cz) + khi;
+          chamfTop[i * 3 + 2] = cz;
+          const double bx = q.x + q.nx * (side * (half + KERB_TOP_W)) * q.scale;
+          const double bz = q.z + q.nz * (side * (half + KERB_TOP_W)) * q.scale;
+          kerbBack[i * 3] = bx;
+          kerbBack[i * 3 + 1] = world.edgeY(e, q.s, bx, bz) + khi;
+          kerbBack[i * 3 + 2] = bz;
+        }
+        addBandFacing(ts, Layer::ground, edgeLine, riserTop, m1(GM_KERB), centre);
+        addBand(ts, Layer::ground, riserTop, chamfTop, m1(GM_KERB));
+        addBand(ts, Layer::ground, chamfTop, kerbBack, m1(GM_KERB));
+        at = half + KERB_TOP_W;
+        back = std::move(kerbBack);
+      } else {
+        if (kh > 0.005) addBandFacing(ts, Layer::ground, edgeLine, top, m1(GM_KERB), centre);
+        back = std::move(top);
+      }
       // beyond the kerb, outwards: cars on the pavement, verge, cycle track, pavement (src/world/xsection.ts)
       std::vector<std::array<double, 3>> strips;
-      double at = half;
       const int walkMat = xs && xs->wm ? *xs->wm : GM_SIDEWALK;
       const auto put = [&](const std::optional<std::array<double, 2>>& r, int m) {
         if (!r || (*r)[1] <= at + 0.01) return;
@@ -312,11 +348,10 @@ void RoadMesher::edge(const Edge& e) {
         at = (*r)[1];
       };
       // (the pavement in its own material where the side says so: sidewalk:<side>:surface / :colour)
-      if (lay.park && (*lay.park)[1] > half + 0.01) put(std::array<double, 2>{half, (*lay.park)[1]}, walkMat);
+      if (lay.park && (*lay.park)[1] > at + 0.01) put(std::array<double, 2>{at, (*lay.park)[1]}, walkMat);
       put(lay.verge, xs && truthy(xs->vp) ? GM_PAVING : GM_VERGE);
       put(lay.track, xs && truthy(xs->cr) ? GM_CYCLE : xs && truthy(xs->cs) ? GM_PAVING : GM_ASPHALT_OLD);
       if (half + sw > at + 0.01) strips.push_back({at, half + sw, static_cast<double>(walkMat)});
-      std::vector<double> back = top;
       for (const auto& strip : strips) {
         std::vector<double> next = line(e, st, side * strip[1], kh);
         addBand(ts, Layer::ground, back, next, {strip[2]});
@@ -564,9 +599,15 @@ void RoadMesher::junction(const Node& n) {
       acc[i] = total;
     }
     const bool hasWalk = c.swA > 0.05 || c.swB > 0.05;
+    const bool cornerKerbTop = hasWalk && kerbH > 0.005 && (c.swA > 0.25 || c.swB > 0.25);
     const double gw = hasWalk && guttered(mat) ? nodeGutter : 0;
-    std::vector<double> gutter;
+    std::vector<double> gutter, riserTop, chamfTop, kerbBack;
     if (gw > 0) gutter.assign(m * 3, 0);
+    if (cornerKerbTop) {
+      riserTop.assign(m * 3, 0);
+      chamfTop.assign(m * 3, 0);
+      kerbBack.assign(m * 3, 0);
+    }
     const auto set3 = [](std::vector<double>& v, size_t i, double x, double y, double z) {
       v[i * 3] = x;
       v[i * 3 + 1] = y;
@@ -606,6 +647,15 @@ void RoadMesher::junction(const Node& n) {
       }
       if (hasWalk) {
         set3(top, i, x, y + kerbH, z);
+        if (cornerKerbTop) {
+          const double kw = std::min(0.15, std::max(0.02, w - 0.04));
+          const double ch = std::min({0.02, kerbH * 0.45, kw * 0.45});
+          set3(riserTop, i, x, y + kerbH - ch, z);
+          const double cx = x + ox * ch, cz = z + oz * ch;
+          set3(chamfTop, i, cx, world.planeY(n, cx, cz) + kerbH, cz);
+          const double kx = x + ox * kw, kz = z + oz * kw;
+          set3(kerbBack, i, kx, world.planeY(n, kx, kz) + kerbH, kz);
+        }
         const double bx = x + ox * w;
         const double bz = z + oz * w;
         set3(back, i, bx, world.planeY(n, bx, bz) + kerbH, bz);
@@ -617,11 +667,19 @@ void RoadMesher::junction(const Node& n) {
     if (!gutter.empty()) {
       std::vector<double> lifted = kerb;
       for (size_t j = 1; j < lifted.size(); j += 3) lifted[j] += PAINT_LIFT;
-      addBand(ts, Layer::mark, gutter, lifted, m1(GM_SETT));
+      // Переносим лоток GM_SETT из Layer::mark в Layer::ground, чтобы он получал брусчатку Poly Haven.
+      addBand(ts, Layer::ground, gutter, lifted, m1(GM_SETT));
     }
     if (hasWalk) {
-      addBandFacing(ts, Layer::ground, kerb, top, m1(GM_KERB), inner);
-      addBand(ts, Layer::ground, top, back, m1(walkMat));
+      if (cornerKerbTop) {
+        addBandFacing(ts, Layer::ground, kerb, riserTop, m1(GM_KERB), inner);
+        addBand(ts, Layer::ground, riserTop, chamfTop, m1(GM_KERB));
+        addBand(ts, Layer::ground, chamfTop, kerbBack, m1(GM_KERB));
+        addBand(ts, Layer::ground, kerbBack, back, m1(walkMat));
+      } else {
+        addBandFacing(ts, Layer::ground, kerb, top, m1(GM_KERB), inner);
+        addBand(ts, Layer::ground, top, back, m1(walkMat));
+      }
       if (!anyBridge) addBand(ts, Layer::ground, back, skirt, m1(GM_VERGE));
     } else if (!anyBridge) {
       addBand(ts, Layer::ground, kerb, skirt, m1(GM_VERGE));

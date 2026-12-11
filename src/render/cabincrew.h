@@ -8,11 +8,13 @@
  */
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "engine/engine.h"
+#include "engine/gltf.h"
 
 namespace fs {
 
@@ -57,6 +59,9 @@ struct CabinCrewState {
 /** Default cockpit layout for a given vehicle kind/model (`car`, `truck`, `semi`, `bus`, `minibus`, `tractor`, `tram`, `plane`, `crane`, `forklift`). */
 CabinLayout cabinLayoutFor(const std::string& modelKind, const Vector3& driverEye, bool isCar = false);
 
+/** Выровнять компоновку салона и двойное управление по точным локальным координатам руля GLB (например, passat3bg). */
+CabinLayout cabinLayoutWithSteering(const CabinLayout& base, const Vector3& wheelHub, double wheelRadius, double wheelTilt);
+
 class CabinCrew {
  public:
   const std::shared_ptr<Group> root = make<Group>();
@@ -76,13 +81,30 @@ class CabinCrew {
   bool instructorVisible() const;
   bool examinerVisible() const;
   bool dualControlsVisible() const;
+  /** True, если хотя бы один член экипажа отображается в виде 3D GLB-человека. */
+  bool using3dHumans() const;
 
  private:
+  struct GlbPivot {
+    std::shared_ptr<Group> g;
+    Vector3 basePos;
+    Quaternion baseQuat;
+    bool ok() const { return g != nullptr; }
+    void setRot(double rx, double ry, double rz) const {
+      if (!g) return;
+      Euler e(rx, ry, rz, Euler::YXZ);
+      Quaternion dq;
+      dq.setFromEuler(e);
+      g->quaternion.copy(baseQuat).multiply(dq);
+    }
+  };
   struct ArmRig {
     std::shared_ptr<Group> shoulder;
     std::shared_ptr<Group> elbow;
     std::shared_ptr<Group> hand;
     Vector3 shoulderOffset;
+    Quaternion shoulderBaseQuat;
+    Quaternion elbowBaseQuat;
     double upperLen = 0.28;
     double lowerLen = 0.27;
   };
@@ -94,6 +116,7 @@ class CabinCrew {
   };
   struct Figure {
     std::shared_ptr<Group> group;
+    std::shared_ptr<Group> procGroup;
     std::shared_ptr<Group> torso;
     std::shared_ptr<Group> head;
     ArmRig armL, armR;
@@ -101,12 +124,36 @@ class CabinCrew {
     std::shared_ptr<Mesh> beltStrap;
     std::shared_ptr<Group> clipboard;
     std::shared_ptr<Group> pen;
+
+    // Потоковый 3D GLB европейский человек (заменяет процедурную заглушку сразу после загрузки)
+    std::string assetId;
+    int topHex = 0x2d435a;
+    int bottomHex = 0x262c36;
+    int hairHex = 0x3b2a1e;
+    int skinHex = 0xe8bfa0;
+    int shoesHex = 0x1f2226;
+    bool withClipboard = false;
+    std::shared_ptr<Group> expGroup;
+    gltf::BuiltHierarchy expInst;
+    uint64_t expSeenVer = 0;
+    bool expLoaded = false;
+    double expScale = 0.92;
+    GlbPivot glbPelvis, glbTorso, glbHead;
+    GlbPivot glbUpperArmL, glbUpperArmR, glbForearmL, glbForearmR;
+    GlbPivot glbThighL, glbThighR, glbShinL, glbShinR, glbFootL, glbFootR, glbHandR;
+    ArmRig glbArmL, glbArmR;
+    std::shared_ptr<Mesh> expBeltStrap;
+    std::shared_ptr<Group> expClipboard;
+    std::shared_ptr<Group> expPen;
   };
 
   void buildDualControls();
-  Figure buildFigure(int jacketHex, int trouserHex, int hairHex, int skinHex, bool hideHeadNearCamera, bool withClipboard);
+  Figure buildFigure(const std::string& assetId, int jacketHex, int trouserHex, int hairHex, int skinHex, bool hideHeadNearCamera, bool withClipboard);
+  bool syncExpHuman(Figure& fig);
+  static std::shared_ptr<Group> makeClipboardMesh();
+  static std::shared_ptr<Group> makePenMesh();
   static void solveArmIK(ArmRig& arm, const Vector3& targetInTorso, const Vector3& poleHint);
-  void updateBeltStrap(Figure& fig, bool buckled, double buckleBlend, double sideSign);
+  void updateBeltStrap(const std::shared_ptr<Mesh>& strap, bool buckled, double buckleBlend, double sideSign, double yBase, double zFront);
 
   CabinLayout layout_;
   // Driving-school dual controls (passenger side)

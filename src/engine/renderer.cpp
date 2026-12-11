@@ -376,12 +376,22 @@ struct Renderer::Impl {
   std::unordered_map<std::string, Program*> programs;
   Program* depthPrograms[4] = {nullptr, nullptr, nullptr, nullptr};
   uint32_t frameStamp = 0;
-  std::vector<Item> opaque, transparent, casters;
+  std::vector<Item> opaque, transparent, casters, shadowDraw;
   // (2.6 lane perf: the pass the draws are counted for, and what went into targets since the last screen picture)
   Renderer::Info::Pass* pass = nullptr;
   Renderer::Info::Pass offscreen;
-  // (2.6 lane perf: the sun's shadow camera when its map was last drawn for the screen, and the pictures since)
-  std::unordered_map<const Light*, std::pair<Matrix4, int>> shadowDrawnOnce;
+  // (2.6 lane perf / 3.0.0: кэш последнего shadow-прохода для повторного использования карты и матрицы на пропускаемых кадрах)
+  struct ShadowCache {
+    Matrix4 lastShadowMatrix;
+    Vector3 lastTarget;
+    Vector3 lastCamPos;
+    Vector3 lastLightDir;
+    double lastOrthoSpan = 0;
+    const Scene* lastScene = nullptr;
+    int skipped = 0;
+    uint32_t contextGen = 0;
+  };
+  std::unordered_map<const Light*, ShadowCache> shadowDrawnOnce;
   LightState lights;
   Frustum frustum;
   Matrix4 projScreen, viewMatrix, projectionMatrix;
@@ -395,7 +405,20 @@ struct Renderer::Impl {
   bool scissorTest = false;
   int scissor[4] = {0, 0, 1, 1};
   int maxAnisotropy = -1;
+  int maxTextureSizeCached = -1;
+  uint32_t maxTextureSizeCtx = 0;
   GeometryPtr spriteQuad;
+
+  int cachedMaxTextureSize() {
+    const uint32_t gen = gpu::contextGeneration();
+    if (maxTextureSizeCached < 0 || maxTextureSizeCtx != gen) {
+      GLint v = 4096;
+      glGetIntegerv(GL_MAX_TEXTURE_SIZE, &v);
+      maxTextureSizeCached = std::max(16, static_cast<int>(v));
+      maxTextureSizeCtx = gen;
+    }
+    return maxTextureSizeCached;
+  }
 
   // what OpenGL is set to (so that nothing is set twice)
   GLuint curProgram = 0, curVao = 0;
@@ -546,13 +569,18 @@ struct Renderer::Impl {
     if (mips) glGenerateMipmap(GL_TEXTURE_2D);
     if (t.anisotropy > 1 && r.getMaxAnisotropy() > 1)
       glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, static_cast<GLfloat>(std::min(t.anisotropy, r.getMaxAnisotropy())));
-    // (2.8.0) Free CPU-side ImageBitmap / pixel buffer right after successful GPU upload to prevent 2x RAM usage in browsers
+    // (2.8.0 / 3.0.0) Освобождаем CPU-ресурсы (ImageBitmap, pixel buffer, 2D Canvas) сразу после загрузки на GPU
     if (uploaded && t.releaseSourceAfterUpload) {
       if (t.ownsImage && t.image > 0) {
         Image tmp;
         tmp.handle = t.image;
         freeImage(tmp);
         t.image = 0;
+      }
+      if (t.canvas) {
+        t.canvas.width(0);
+        t.canvas.height(0);
+        t.canvas = Canvas{};
       }
       if (t.data) t.data.reset();
     }
@@ -1220,10 +1248,13 @@ struct Renderer::Impl {
   bool inFrustum(Object3D& o, BufferGeometry& g, const Frustum& f, bool small = false) {
     if (!o.frustumCulled) return true;
     Sphere s;
+    bool hasInstSphere = false;
     if (o.type == ObjectType::InstancedMesh) {
       auto& im = static_cast<InstancedMesh&>(o);
+      if (im.count <= 0) return false;
       if (!im.boundingSphere) im.computeBoundingSphere();
       s = *im.boundingSphere;
+      hasInstSphere = s.radius >= 0.0;
     } else if (o.type == ObjectType::Sprite) {
       s.center.set(0, 0, 0);
       s.radius = 0.7071067811865476;
@@ -1231,9 +1262,12 @@ struct Renderer::Impl {
       if (!g.boundingSphere) g.computeBoundingSphere();
       s = *g.boundingSphere;
     }
+    if (s.radius < 0.0) return false;
     s.applyMatrix4(o.matrixWorld);
-    // (2.6 lane perf: too small to be seen from here – its sphere under `smallCull` of its distance – counts as outside)
-    if (small && r.smallCull > 0 && o.type != ObjectType::InstancedMesh && s.radius < r.smallCull * s.center.distanceTo(cameraPosition)) return false;
+    // (2.6 lane perf / 3.0.0: отбрасываем слишком мелкие объекты, включая InstancedMesh с вычисленной boundingSphere)
+    if (small && r.smallCull > 0 && (o.type != ObjectType::InstancedMesh || hasInstSphere) &&
+        s.radius < r.smallCull * s.center.distanceTo(cameraPosition))
+      return false;
     return f.intersectsSphere(s);
   }
 
@@ -1397,10 +1431,8 @@ struct Renderer::Impl {
     (void)viewCamera;
     Light::Shadow& sh = light.shadow;
     if (!sh.camera) return;
-    int size = std::max(16, static_cast<int>(sh.mapSize.x));
-    GLint maxSize = 4096;
-    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
-    size = std::min(size, static_cast<int>(maxSize));
+    // Кэшируем GL_MAX_TEXTURE_SIZE один раз на GL-контекст (без синхронного glGetIntegerv каждый кадр)
+    int size = std::min(std::max(16, static_cast<int>(sh.mapSize.x)), cachedMaxTextureSize());
     if (!sh.map) {
       sh.map = std::make_shared<RenderTarget>(size, size, false);
       sh.needsUpdate = true;
@@ -1412,6 +1444,42 @@ struct Renderer::Impl {
     Camera& cam = *sh.camera;
     Vector3 lp = worldPositionOf(light);
     Vector3 tp = light.target ? worldPositionOf(*light.target) : Vector3(0, 0, 0);
+    Vector3 lightDir = lp.clone().sub(tp);
+    if (lightDir.lengthSq() > 1e-12) lightDir.normalize();
+    else lightDir.set(0, 1, 0);
+    const double orthoSpan = std::abs(cam.right - cam.left);
+
+    const uint32_t ctxGen = gpu::contextGeneration();
+    auto cacheIt = shadowDrawnOnce.find(&light);
+    const bool hasValidCache = (sh.map && sh.map->texture && cacheIt != shadowDrawnOnce.end() && cacheIt->second.contextGen == ctxGen);
+
+    if (!sh.autoUpdate && !sh.needsUpdate) {
+      if (hasValidCache) sh.matrix.copy(cacheIt->second.lastShadowMatrix);
+      return;
+    }
+
+    // --- 2.6 lane perf / 3.0.0: зеркала и пропускаемые кадры shadowMap.every переиспользуют предыдущую карту
+    //     и замороженную матрицу lastShadowMatrix даже во время движения (кроме скачка > 12 м / смены сцены / needsUpdate) ---
+    if (!sh.needsUpdate && hasValidCache) {
+      ShadowCache& last = cacheIt->second;
+      if (r.getRenderTarget() && r.shadowMap.targetsReuse) {
+        sh.matrix.copy(last.lastShadowMatrix);
+        return;
+      }
+      if (!r.getRenderTarget() && r.shadowMap.every > 1 && last.skipped + 1 < r.shadowMap.every) {
+        const bool jumped = (tp.distanceTo(last.lastTarget) > 12.0) ||
+                            (cameraPosition.distanceTo(last.lastCamPos) > 12.0) ||
+                            (lightDir.dot(last.lastLightDir) < 0.999) ||
+                            (std::abs(orthoSpan - last.lastOrthoSpan) > 0.5) ||
+                            (last.lastScene != scene);
+        if (!jumped) {
+          last.skipped++;
+          sh.matrix.copy(last.lastShadowMatrix);
+          return;
+        }
+      }
+    }
+
     cam.position.copy(lp);
     cam.lookAt(tp);
     cam.updateMatrixWorld();
@@ -1420,21 +1488,8 @@ struct Renderer::Impl {
     Matrix4 bias;
     bias.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
     sh.matrix.multiplyMatrices(bias, ps);
-    if (!sh.autoUpdate && !sh.needsUpdate) return;
-    // --- 2.6 lane perf: into a target (a mirror) the screen's map; on the screen, the map again only every `every`th
-    //     picture while the shadow camera stands still ---
-    if (!sh.needsUpdate && sh.map->texture && shadowDrawnOnce.count(&light)) {
-      if (r.getRenderTarget() && r.shadowMap.targetsReuse) return;
-      std::pair<Matrix4, int>& last = shadowDrawnOnce[&light];
-      bool same = true;
-      for (int k = 0; k < 16 && same; k++) same = last.first.e[k] == sh.matrix.e[k];
-      if (!r.getRenderTarget() && same && r.shadowMap.every > 1 && last.second + 1 < r.shadowMap.every) {
-        last.second++;
-        return;
-      }
-    }
     if (!r.getRenderTarget()) {
-      shadowDrawnOnce[&light] = {sh.matrix, 0};
+      shadowDrawnOnce[&light] = ShadowCache{sh.matrix, tp, cameraPosition, lightDir, orthoSpan, scene, 0, ctxGen};
       r.info.shadowDrawn = true;
     }
     // --- lane perf: end ---
@@ -1442,6 +1497,24 @@ struct Renderer::Impl {
 
     Frustum sf;
     sf.setFromProjectionMatrix(ps);
+    // Отбираем видимых в shadow frustum кастеров и сортируем по (программа/alphaTest, material->id) против переключений шейдеров
+    shadowDraw.clear();
+    for (const Item& it : casters) {
+      Object3D& o = *it.object;
+      if (!inFrustum(o, *it.geometry, sf)) continue;
+      Material& m = *it.material;
+      const bool instanced = o.type == ObjectType::InstancedMesh;
+      const bool alphaMap = m.map != nullptr && m.alphaTest > 0 && it.geometry->uv() != nullptr;
+      Item entry = it;
+      entry.renderOrder = (alphaMap ? 2 : 0) | (instanced ? 1 : 0);
+      shadowDraw.push_back(entry);
+    }
+    std::sort(shadowDraw.begin(), shadowDraw.end(), [](const Item& a, const Item& b) {
+      if (a.renderOrder != b.renderOrder) return a.renderOrder < b.renderOrder;
+      if (a.material->id != b.material->id) return a.material->id < b.material->id;
+      return a.object->id < b.object->id;
+    });
+
     setupTarget(*sh.map, true);
     glBindFramebuffer(GL_FRAMEBUFFER, sh.map->gpuFbo);
     glViewport(0, 0, size, size);
@@ -1452,17 +1525,17 @@ struct Renderer::Impl {
     setPolygonOffset(false, 0, 0);
     glClear(GL_DEPTH_BUFFER_BIT);
     Program* lastDepthProg = nullptr;
+    uint32_t lastAlphaMatId = 0;
     uint32_t lightUploadedMask = 0;
-    for (Item& it : casters) {
+    for (Item& it : shadowDraw) {
       Object3D& o = *it.object;
-      if (!inFrustum(o, *it.geometry, sf)) continue;
       Material& m = *it.material;
-      const bool instanced = o.type == ObjectType::InstancedMesh;
-      const bool map = m.map != nullptr && m.alphaTest > 0 && it.geometry->uv() != nullptr;
+      const bool instanced = (it.renderOrder & 1) != 0;
+      const bool map = (it.renderOrder & 2) != 0;
       Program& p = *depthProgram(instanced, map);
       if (!p.ok) continue;
       useProgram(p);
-      const uint32_t pbit = 1u << ((instanced ? 2u : 0u) | (map ? 1u : 0u));
+      const uint32_t pbit = 1u << static_cast<uint32_t>(it.renderOrder);
       if ((lightUploadedMask & pbit) == 0 || lastDepthProg != &p) {
         if ((lightUploadedMask & pbit) == 0) {
           for (const Slot& s : p.frame)
@@ -1470,10 +1543,12 @@ struct Renderer::Impl {
           lightUploadedMask |= pbit;
         }
         lastDepthProg = &p;
+        lastAlphaMatId = 0;
       }
       for (const Slot& s : p.object)
         if (s.kind == U::ModelMatrix) setMat4(s.loc, o.matrixWorld);
-      if (map) {
+      if (map && lastAlphaMatId != m.id) {
+        lastAlphaMatId = m.id;
         for (const Slot& s : p.material) {
           if (s.kind == U::Map) useTexture(0, *m.map);
           else if (s.kind == U::AlphaTest) glUniform1f(s.loc, static_cast<GLfloat>(m.alphaTest));
@@ -1570,9 +1645,7 @@ Color Renderer::getClearColor() const { return d_->clearColor; }
 double Renderer::getClearAlpha() const { return d_->clearAlpha; }
 int Renderer::maxTextureSize() {
   if (!available_) return 4096;
-  GLint v = 4096;
-  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &v);
-  return static_cast<int>(v);
+  return d_->cachedMaxTextureSize();
 }
 
 void Renderer::clear(bool color, bool depth) {
@@ -1607,7 +1680,7 @@ void Renderer::render(Scene& scene, Camera& camera) {
 
   const auto clock = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
   const double tWalk = clock();
-  if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
+  if (!skipMatrixUpdate && scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
   if (!camera.parent && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld();
   if (!target_) info.matricesMs = clock() - tWalk;   // (2.6 lane perf)
   d.viewMatrix = camera.matrixWorldInverse;

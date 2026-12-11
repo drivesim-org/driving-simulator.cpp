@@ -378,6 +378,39 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
     g->setAttribute("astyle", std::make_shared<BufferAttribute>(std::move(bytes), 4));
     g->setAttribute("auvd", std::make_shared<BufferAttribute>(std::move(uvd), 4));
   } else g->setAttribute("amat", std::make_shared<BufferAttribute>(std::move(bytes), 1));
+  // Контактное AO у основания вертикальных граней бордюра (GM_KERB) для пересобранных редактором дорог.
+  if (layer == "ground") {
+    const AttrPtr posAttr = g->position();
+    const AttrPtr idxAttr = g->index;
+    const AttrPtr matAttr = g->getAttribute("amat");
+    if (posAttr && idxAttr && matAttr && matAttr->type == AttrType::U8 && posAttr->count() > 0) {
+      const size_t nv = posAttr->count(), nt = idxAttr->count() / 3;
+      std::vector<uint8_t> kerbAo(nv, 0);
+      bool anyKerb = false;
+      for (size_t t = 0; t < nt; t++) {
+        const size_t v[3] = {static_cast<size_t>(idxAttr->at(t * 3)), static_cast<size_t>(idxAttr->at(t * 3 + 1)), static_cast<size_t>(idxAttr->at(t * 3 + 2))};
+        if (v[0] >= nv || v[1] >= nv || v[2] >= nv) continue;
+        if (matAttr->u8[v[0]] != GM_KERB || matAttr->u8[v[1]] != GM_KERB || matAttr->u8[v[2]] != GM_KERB) continue;
+        anyKerb = true;
+        double px[3], py[3], pz[3];
+        for (int k = 0; k < 3; k++) {
+          px[k] = posAttr->at(v[k] * 3) * POS_XZ_SCALE;
+          py[k] = posAttr->at(v[k] * 3 + 1) * POS_Y_SCALE;
+          pz[k] = posAttr->at(v[k] * 3 + 2) * POS_XZ_SCALE;
+        }
+        const double ux = px[1] - px[0], uy = py[1] - py[0], uz = pz[1] - pz[0];
+        const double vx = px[2] - px[0], vy = py[2] - py[0], vz = pz[2] - pz[0];
+        const double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const double len = std::sqrt(nx * nx + ny * ny + nz * nz);
+        if (!(len > 1e-6) || std::abs(ny) / len >= 0.4) continue;
+        const double minY = std::min({py[0], py[1], py[2]}), maxY = std::max({py[0], py[1], py[2]});
+        if (maxY - minY >= 0.03)
+          for (int k = 0; k < 3; k++)
+            if (py[k] <= minY + 0.02) kerbAo[v[k]] = 255;
+      }
+      if (anyKerb) g->setAttribute("aKerbAo", std::make_shared<BufferAttribute>(std::move(kerbAo), 1, true));
+    }
+  }
   g->computeVertexNormals();
   g->computeBoundingSphere();
   auto m = make<Mesh>(g, mat);
@@ -387,8 +420,10 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   m->matrixAutoUpdate = false;
   m->name = onGround ? "skin:" + skinId : layer;
   if (layer == "ground" || onGround) m->receiveShadow = true;
-  else if (layer == "mark" || layer == "pmark") m->renderOrder = 1;
-  else m->castShadow = m->receiveShadow = true;
+  else if (layer == "mark" || layer == "pmark") {
+    m->renderOrder = 1;
+    m->receiveShadow = true;
+  } else m->castShadow = m->receiveShadow = true;
   // among the tile's own parts (behind them hangs what the listeners put there – retile takes that away)
   tile.group->add(m);
   if (tile.ownParts > 0 && tile.ownParts < tile.group->children.size()) {
@@ -718,10 +753,124 @@ std::string num(double v) {
 /** pictures per metre, such that a whole number of pictures lies on a tile's side: the tiles' own corners (exact, small numbers) can be the uv, and the picture runs on across their rims */
 double perMetre(double metres) { return std::max(1.0, std::round(TILE / std::max(0.05, metres))) / TILE; }
 
+/** Перевод 8-битного канала в линейное пространство (для sRGB-текстур). */
+double channelToLin(uint8_t b, bool srgb) {
+  const double v = static_cast<double>(b) / 255.0;
+  if (!srgb) return v;
+  return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+}
+
+/**
+ * Предрасчёт среднего линейного RGB текстуры на CPU (заменяет попиксельный textureLod(..., 12.0)).
+ * Возвращает (0, 0, 0), если пиксели текстуры ещё не декодированы — в этом случае шейдер
+ * временно использует запасной textureLod до обновления юниформы в lookFollow().
+ */
+Vector3 textureMeanRgb(const TexturePtr& tex) {
+  if (!tex) return Vector3(0, 0, 0);
+  const uint64_t cacheKey = (static_cast<uint64_t>(tex->id) << 32) | static_cast<uint64_t>(tex->version);
+  static std::unordered_map<uint64_t, Vector3> cache;
+  if (const auto it = cache.find(cacheKey); it != cache.end()) return it->second;
+
+  double sr = 0, sg = 0, sb = 0, sw = 0;
+  const bool srgb = tex->srgb;
+
+  if (tex->data && !tex->data->empty()) {
+    const std::vector<uint8_t>& buf = *tex->data;
+    const size_t ch = tex->format == PixelFormat::Red ? 1 : tex->format == PixelFormat::RGB ? 3 : 4;
+    const size_t total = buf.size() / ch;
+    const size_t step = std::max<size_t>(1, total / 256);
+    for (size_t i = 0; i < total; i += step) {
+      const size_t o = i * ch;
+      const double a = ch == 4 ? static_cast<double>(buf[o + 3]) / 255.0 : 1.0;
+      if (a <= 0.01) continue;
+      const double r = channelToLin(buf[o], srgb);
+      const double g = ch >= 3 ? channelToLin(buf[o + 1], srgb) : r;
+      const double b = ch >= 3 ? channelToLin(buf[o + 2], srgb) : r;
+      sr += r * a;
+      sg += g * a;
+      sb += b * a;
+      sw += a;
+    }
+  } else if (tex->canvas || tex->image > 0) {
+    static Canvas probe;
+    if (!probe) probe = Canvas(16, 16);
+    const Ctx2D ctx = probe.getContext2D();
+    if (ctx) {
+      ctx.clearRect(0, 0, 16, 16);
+      if (tex->canvas) {
+        ctx.drawImage(tex->canvas, 0, 0, 16, 16);
+      } else {
+        Image im;
+        im.handle = tex->image;
+        im.width = tex->width;
+        im.height = tex->height;
+        ctx.drawImage(im, 0, 0, 16, 16);
+      }
+      const ImageData px = ctx.getImageData(0, 0, 16, 16);
+      for (size_t o = 0; o + 3 < px.data.size(); o += 4) {
+        const double a = static_cast<double>(px.data[o + 3]) / 255.0;
+        if (a <= 0.01) continue;
+        sr += channelToLin(px.data[o], srgb) * a;
+        sg += channelToLin(px.data[o + 1], srgb) * a;
+        sb += channelToLin(px.data[o + 2], srgb) * a;
+        sw += a;
+      }
+    }
+  }
+
+  if (sw > 0.0) {
+    const Vector3 mean(sr / sw, sg / sw, sb / sw);
+    if (mean.x + mean.y + mean.z > 0.001) {
+      if (cache.size() > 512) cache.clear();
+      cache[cacheKey] = mean;
+      return mean;
+    }
+  }
+  return Vector3(0, 0, 0);
+}
+
+/** Привязка отложенных CPU-юниформ среднего RGB для асинхронно декодируемых текстур. */
+struct MeanBinding {
+  std::weak_ptr<ShaderPatch> patch;
+  std::vector<std::pair<std::weak_ptr<Texture>, UniformPtr>> items;
+};
+
+std::vector<MeanBinding>& meanBindings() {
+  static std::vector<MeanBinding> bindings;
+  return bindings;
+}
+
+void refreshMeanBindings() {
+  auto& list = meanBindings();
+  std::erase_if(list, [](const MeanBinding& b) { return b.patch.expired() || b.items.empty(); });
+  for (MeanBinding& b : list) {
+    std::erase_if(b.items, [](const auto& item) {
+      const TexturePtr t = item.first.lock();
+      if (!t || !item.second) return true;
+      const Vector3 m = textureMeanRgb(t);
+      if (m.x + m.y + m.z <= 0.001) return false;
+      item.second->value = m;
+      return true;
+    });
+  }
+}
+
+void bindMean(ShaderPatch& patch, MeanBinding& mb, const std::string& name, const TexturePtr& tex) {
+  const Vector3 m = textureMeanRgb(tex);
+  const UniformPtr u = uniform(m);
+  patch.uniform(name, u);
+  if (tex && m.x + m.y + m.z <= 0.001) mb.items.emplace_back(tex, u);
+}
+
 const char* const LOOK_VARYING = "varying vec2 vFsPhLocal;\n";
+const char* const LOOK_GROUND_VARYING = "varying vec2 vFsPhLocal;\nvarying float vFsPhNormY;\nvarying float vFsPhKerbAo;\n";
 /** (look-1) the textures the ground's shader may take: 16 units (WebGL 2's least) less the stock picture, the shadow map and the shade map */
 constexpr size_t LOOK_GROUND_SAMPLERS = 13;
 const char* const LOOK_VERTEX = "vFsPhLocal = ( modelMatrix * vec4( position, 0.0 ) ).xz;\n";
+const char* const LOOK_GROUND_VERTEX =
+    "vFsPhLocal = ( modelMatrix * vec4( position, 0.0 ) ).xz;\n"
+    "vFsPhNormY = dot( normalize( transformedNormal ), normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );\n"
+    "vFsPhKerbAo = aKerbAo;\n";
 /**
  * (2.6 fix of the look, after the look check: grass repeated in stripes, one crack of the asphalt every 3 m, a white
  * plaster drawn as speckled stone, verges autumn-brown)
@@ -733,9 +882,9 @@ const char* const LOOK_VERTEX = "vFsPhLocal = ( modelMatrix * vec4( position, 0.
  * the same for all pixels), so the copies' seams have no mip-map rims.  A picture of a regular pattern (bricks,
  * pavers, roof tiles – `pattern`) is drawn as it is: shifted copies would cut its joints.
  *
- * `fsPhDetail`: the picture's *detail* – its brightness over its mean (its smallest copy): 1 on average, so the
- * colour stays the map's (a verge green, a house its own colour), and only the light and dark of the picture is
- * added.  `strength` is an exponent: 1 the picture's own contrast in linear light.
+ * `fsPhDetail`: the picture's *detail* – its brightness over its mean (предвычисленный CPU meanRgb, с фолбэком на
+ * textureLod): 1 on average, so the colour stays the map's (a verge green, a house its own colour), and only the
+ * light and dark of the picture is added.  `strength` is an exponent: 1 the picture's own contrast in linear light.
  */
 const char* const LOOK_COMMON =
     "float fsPhHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }\n"
@@ -759,8 +908,15 @@ const char* const LOOK_COMMON =
     "}\n"
     "vec4 fsPhFlat( sampler2D t, vec2 p, float k, vec4 d ) { return textureGrad( t, p * k, d.xy * k, d.zw * k ); }\n"
     "float fsPhLum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }\n"
+    "float fsPhMeanLum( sampler2D t, vec3 meanRgb ) {\n"
+    "\tfloat m = fsPhLum( meanRgb );\n"
+    "\treturn max( m > 0.001 ? m : fsPhLum( textureLod( t, vec2( 0.5 ), 12.0 ).rgb ), 0.02 );\n"
+    "}\n"
     "float fsPhDetail( sampler2D t, vec4 s, float strength ) {\n"
     "\treturn pow( max( fsPhLum( s.rgb ), 0.002 ) / max( fsPhLum( textureLod( t, vec2( 0.5 ), 12.0 ).rgb ), 0.02 ), strength );\n"
+    "}\n"
+    "float fsPhDetail( sampler2D t, vec4 s, float strength, vec3 meanRgb ) {\n"
+    "\treturn pow( max( fsPhLum( s.rgb ), 0.002 ) / fsPhMeanLum( t, meanRgb ), strength );\n"
     "}\n";
 /** 3.0.0: High/Medium cheap fast-path — drops 4-tap fsPhTex to 1 tap past ~42m and 1-2 near + 1 far mid-range. */
 const char* const LOOK_COMMON_CHEAP =
@@ -786,8 +942,56 @@ const char* const LOOK_COMMON_CHEAP =
     "}\n"
     "vec4 fsPhFlat( sampler2D t, vec2 p, float k, vec4 d ) { return textureGrad( t, p * k, d.xy * k, d.zw * k ); }\n"
     "float fsPhLum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }\n"
+    "float fsPhMeanLum( sampler2D t, vec3 meanRgb ) {\n"
+    "\tfloat m = fsPhLum( meanRgb );\n"
+    "\treturn max( m > 0.001 ? m : fsPhLum( textureLod( t, vec2( 0.5 ), 12.0 ).rgb ), 0.02 );\n"
+    "}\n"
     "float fsPhDetail( sampler2D t, vec4 s, float strength ) {\n"
     "\treturn pow( max( fsPhLum( s.rgb ), 0.002 ) / max( fsPhLum( textureLod( t, vec2( 0.5 ), 12.0 ).rgb ), 0.02 ), strength );\n"
+    "}\n"
+    "float fsPhDetail( sampler2D t, vec4 s, float strength, vec3 meanRgb ) {\n"
+    "\treturn pow( max( fsPhLum( s.rgb ), 0.002 ) / fsPhMeanLum( t, meanRgb ), strength );\n"
+    "}\n";
+/** Швы метровых гранитных блоков, контактное AO у лотка и лёгкое высветление фаски бордюра (GM_KERB). */
+const char* const LOOK_KERB =
+    "float fsPhKerbJoint( vec2 pk, float fk, float dist ) {\n"
+    "\tfloat fade = 1.0 - smoothstep( 12.0, 48.0, dist );\n"
+    "\tif ( fade <= 0.001 ) return 0.0;\n"
+    "\tfloat f = fract( pk.x );\n"
+    "\tfloat e = min( f, 1.0 - f );\n"
+    "\treturn ( 1.0 - smoothstep( 0.006, max( 0.016, fk * 1.5 ), e ) ) * fade;\n"
+    "}\n"
+    "float fsPhKerbShade( vec2 pk, float fk, vec3 wp, float dist, float normY, float kerbAo ) {\n"
+    "\tfloat joint = fsPhKerbJoint( pk, fk, dist );\n"
+    "\tfloat blockVar = 0.94 + 0.12 * fsPhHash( vec2( floor( pk.x ), floor( ( wp.x - wp.z ) * 0.25 ) ) );\n"
+    "\tfloat vert = 1.0 - smoothstep( 0.35, 0.65, abs( normY ) );\n"
+    "\tfloat footAo = mix( 1.0, 0.56, clamp( kerbAo * kerbAo, 0.0, 1.0 ) * vert );\n"
+    "\tfloat bevel = 1.0 + 0.06 * smoothstep( 0.5, 0.95, normY );\n"
+    "\treturn blockVar * ( 1.0 - 0.34 * joint ) * footAo * bevel;\n"
+    "}\n";
+/** Быстрая база без процедурного высокочастотного шума/швов для материалов, уже покрытых текстурой Poly Haven. */
+const char* const LOOK_GROUND_BASE =
+    "vec3 fsPhGroundBase( float m, vec3 wp, float dist ) {\n"
+    "\tfloat mid = 1.0 - smoothstep( 40.0, 220.0, dist );\n"
+    "\tfloat patch_ = ( fsNoise( wp.xz * 0.31 ) - 0.5 ) * mid;\n"
+    "\tvec3 c;\n"
+    "\tif ( m < 0.5 ) c = vec3( 0.325, 0.33, 0.345 ) * ( 1.0 + 0.16 * patch_ );\n"
+    "\telse if ( m < 1.5 ) c = vec3( 0.60, 0.60, 0.58 ) * ( 1.0 + 0.10 * patch_ );\n"
+    "\telse if ( m < 2.5 ) c = vec3( 0.56, 0.54, 0.52 ) * ( 1.0 + 0.12 * patch_ );\n"
+    "\telse if ( m < 3.5 ) c = vec3( 0.43, 0.42, 0.41 ) * ( 1.0 + 0.14 * patch_ );\n"
+    "\telse if ( m < 4.5 ) c = vec3( 0.60, 0.57, 0.50 ) * ( 1.0 + 0.15 * patch_ );\n"
+    "\telse if ( m < 5.5 ) c = vec3( 0.46, 0.39, 0.29 ) * ( 1.0 + 0.22 * patch_ );\n"
+    "\telse if ( m < 6.5 ) c = vec3( 0.36, 0.47, 0.22 ) * ( 1.0 + 0.25 * patch_ );\n"
+    "\telse if ( m < 7.5 ) c = vec3( 0.66, 0.65, 0.62 ) * ( 1.0 + 0.08 * patch_ );\n"
+    "\telse if ( m < 8.5 ) c = vec3( 0.72, 0.71, 0.69 );\n"
+    "\telse if ( m < 9.5 ) c = vec3( 0.40, 0.52, 0.25 ) * ( 1.0 + 0.22 * patch_ );\n"
+    "\telse if ( m < 10.5 ) c = vec3( 0.40, 0.40, 0.40 ) * ( 1.0 + 0.20 * patch_ );\n"
+    "\telse if ( m < 11.5 ) c = vec3( 0.44, 0.40, 0.37 );\n"
+    "\telse if ( m < 12.5 ) c = vec3( 0.62, 0.59, 0.54 ) * ( 1.0 + 0.10 * patch_ );\n"
+    "\telse if ( m < 13.5 ) c = vec3( 0.56, 0.30, 0.26 ) * ( 1.0 + 0.12 * patch_ );\n"
+    "\telse if ( m < 14.5 ) c = vec3( 0.62, 0.61, 0.58 ) * ( 1.0 + 0.10 * patch_ );\n"
+    "\telse c = vec3( 0.93, 0.93, 0.91 );\n"
+    "\treturn fsLin( clamp( c, 0.0, 1.0 ) );\n"
     "}\n";
 
 /** "the material is one of these" for a flat float */
@@ -934,6 +1138,42 @@ const char* const LOOK_WALL_LIGHT =
     "\tfsPhF0 = mix( f0, 0.08, glass );\n"
     "\tfsPhAo = ao;\n"
     "}\n";
+/** PBR-освещение и световозвращение фар для термопластиковой разметки (paintMat_). */
+const char* const LOOK_PAINT_LIGHT =
+    "float fsPhRetro = 0.0;\n"
+    "void RE_Direct_FsPaint( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {\n"
+    "\tfloat dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n"
+    "\tvec3 irradiance = dotNL * directLight.color;\n"
+    "\treflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor ) * mix( 1.0, fsPhAo, 0.4 );\n"
+    "\tfloat retroCone = pow( saturate( dot( geometryViewDir, directLight.direction ) ), 6.0 );\n"
+    "\tfloat nightF = smoothstep( 0.18, - 0.04, fsPhSunDir.y );\n"
+    "\treflectedLight.directDiffuse += directLight.color * material.diffuseColor * ( retroCone * nightF * fsPhRetro * 0.65 * smoothstep( 0.0, 0.12, dotNL ) );\n"
+    "\tvec3 h = normalize( directLight.direction + geometryViewDir );\n"
+    "\tfloat a = max( fsPhRough * fsPhRough, 0.003 );\n"
+    "\tfloat a2 = a * a;\n"
+    "\tfloat nh = saturate( dot( geometryNormal, h ) );\n"
+    "\tfloat nv = saturate( dot( geometryNormal, geometryViewDir ) ) + 1e-4;\n"
+    "\tfloat dd = nh * nh * ( a2 - 1.0 ) + 1.0;\n"
+    "\tfloat k = a * 0.5;\n"
+    "\tfloat vis = 0.25 / ( ( dotNL * ( 1.0 - k ) + k ) * ( nv * ( 1.0 - k ) + k ) );\n"
+    "\tfloat f = fsPhF0 + ( 1.0 - fsPhF0 ) * pow( 1.0 - saturate( dot( geometryViewDir, h ) ), 5.0 );\n"
+    "\treflectedLight.directSpecular += irradiance * min( f * a2 / ( PI * dd * dd ) * vis, 40.0 ) * fsPhAo;\n"
+    "}\n"
+    "#undef RE_Direct\n#define RE_Direct RE_Direct_FsPaint\n"
+    "void fsPhPaintLight( float m, vec3 wp, float wet, float puddle ) {\n"
+    "\tif ( m >= 19.5 ) {\n"
+    "\t\tfloat r = clamp( 0.56 + ( 1.0 - clamp( fsPhGrain, 0.0, 2.0 ) ) * 0.20, 0.34, 0.82 );\n"
+    "\t\tfsPhRough = mix( r, mix( 0.22, 0.06, puddle ), wet );\n"
+    "\t\tfsPhF0 = mix( 0.05, 0.04, wet );\n"
+    "\t\tfsPhRetro = 1.0;\n"
+    "\t} else {\n"
+    "\t\tfloat r = clamp( 0.60 + ( 1.0 - clamp( fsPhGrain, 0.0, 2.0 ) ) * 0.30, 0.30, 1.0 );\n"
+    "\t\tfsPhRough = mix( r, mix( 0.30, 0.07, puddle ), wet );\n"
+    "\t\tfsPhF0 = 0.04;\n"
+    "\t\tfsPhRetro = 0.0;\n"
+    "\t}\n"
+    "\tfsPhAo = fsPhAoGround( wp );\n"
+    "}\n";
 // --- lane look: end ---
 
 }  // namespace
@@ -946,53 +1186,130 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
     //  LOOK_GROUND_SAMPLERS of them: WebGL 2 promises 16 units a shader, the stock ones and the shade map take three;
     //  more crashed the browser's build ("memory access out of bounds") – normal maps beyond that are left out)
     std::vector<std::pair<const Texture*, std::string>> samplers;
-    const auto samplerOf = [&](const TexturePtr& t, const std::string& want) -> std::string {
+    const auto samplerOf = [&](const TexturePtr& t, const std::string& want, bool withMean) -> std::string {
       for (const auto& [tex, name] : samplers)
         if (tex == t.get()) return name;
       if (samplers.size() >= LOOK_GROUND_SAMPLERS) return "";
       samplers.emplace_back(t.get(), want);
       code += "uniform sampler2D " + want + ";\n";
+      if (withMean) code += "uniform vec3 " + want + "Mean;\n";
       return want;
     };
     for (size_t i = 0; i < look.ground.size(); i++) {
       const TileLook::Ground& g = look.ground[i];
       if (!g.on() || g.mats == 0) continue;
-      const std::string c = samplerOf(g.colour, "fsPhC" + std::to_string(i));
+      const std::string c = samplerOf(g.colour, "fsPhC" + std::to_string(i), true);
       if (c.empty()) continue;
       const std::string sample = sampleOf(c, g, "p", "wp.xz", true);
+      const bool hasKerb = ((g.mats >> GM_KERB) & 1u) != 0;
+      const std::string kerbMul = !hasKerb ? std::string()
+                                           : (g.mats == (1u << GM_KERB)
+                                                  ? " * fsPhKerbShade( pk, fk, wp, dist, vFsPhNormY, vFsPhKerbAo )"
+                                                  : " * ( abs( m - 8.0 ) < 0.5 ? fsPhKerbShade( pk, fk, wp, dist, vFsPhNormY, vFsPhKerbAo ) : 1.0 )");
       // its colour at the stock colour's brightness (asphalt, paving: the picture's hue and grain, as light as the game's
       // own and as it varies over tens of metres – Clean Asphalt by its own colour was near black), or its detail over the
       // stock colour (a verge stays green)
       colours += "\tif ( " + matIs(g.mats) + " ) return " +
-                 (g.detail ? "stock * fsPhDetail( " + c + ", " + sample + ", 0.85 );\n"
-                           : sample + ".rgb * ( fsPhLum( stock ) / max( fsPhLum( textureLod( " + c + ", vec2( 0.5 ), 12.0 ).rgb ), 0.02 ) );\n");
+                 (g.detail ? "stock * fsPhDetail( " + c + ", " + sample + ", 0.85, " + c + "Mean )" + kerbMul + ";\n"
+                           : sample + ".rgb * ( fsPhLum( stock ) / fsPhMeanLum( " + c + ", " + c + "Mean ) )" + kerbMul + ";\n");
     }
     for (size_t i = 0; i < look.ground.size(); i++) {
       const TileLook::Ground& g = look.ground[i];
       if (!g.on() || g.mats == 0 || !g.normal || g.detail) continue;
-      const std::string nm = samplerOf(g.normal, "fsPhN" + std::to_string(i));
+      const std::string nm = samplerOf(g.normal, "fsPhN" + std::to_string(i), false);
       if (nm.empty()) continue;
       normals += "\tif ( " + matIs(g.mats) + " ) { vec3 t = " + sampleOf(nm, g, "p", "wp.xz", true) +
                  ".xyz * 2.0 - 1.0; return normalize( n + ( viewMatrix * vec4( t.x, 0.0, t.y, 0.0 ) ).xyz * 0.7 * ( 1.0 - far ) ); }\n";
     }
     if (colours.empty()) return "";
-    code = std::string(LOOK_VARYING) + (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON) + code;
-    const char* head = "\tvec4 d = vec4( dFdx( p ), dFdy( p ) );\n\tfloat far = smoothstep( 10.0, 60.0, dist ) * 0.55;\n";
-    code += "vec3 fsPhGround( vec3 stock, float m, vec2 p, vec3 wp, float dist ) {\n" + std::string(head) + colours + "\treturn stock;\n}\n";
-    code += "vec3 fsPhGroundNormal( vec3 n, float m, vec2 p, vec3 wp, float dist ) {\n" + std::string(head) + (normals.empty() ? std::string() : std::string("\tif ( dist > 45.0 ) return n;\n") + normals) + "\treturn n;\n}\n";
+    code = std::string(LOOK_GROUND_VARYING) + (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON) + LOOK_KERB + code;
+    const char* groundHead =
+        "\tvec2 pk = vec2( wp.x + wp.z, wp.y );\n"
+        "\tvec4 d = vec4( dFdx( p ), dFdy( p ) );\n"
+        "\tvec4 dk = vec4( dFdx( pk ), dFdy( pk ) );\n"
+        "\tfloat fk = max( abs( dk.x ) + abs( dk.z ), 0.002 );\n"
+        "\tif ( abs( m - 8.0 ) < 0.5 && abs( vFsPhNormY ) < 0.5 ) { p = pk; d = dk; }\n"
+        "\tfloat far = smoothstep( 10.0, 60.0, dist ) * 0.55;\n";
+    const char* normalHead =
+        "\tvec2 pk = vec2( wp.x + wp.z, wp.y );\n"
+        "\tvec4 d = vec4( dFdx( p ), dFdy( p ) );\n"
+        "\tvec4 dk = vec4( dFdx( pk ), dFdy( pk ) );\n"
+        "\tfloat fk = max( abs( dk.x ) + abs( dk.z ), 0.002 );\n"
+        "\tvec3 dpx = dFdx( - vViewPosition );\n"
+        "\tvec3 dpy = dFdy( - vViewPosition );\n"
+        "\tfloat far = smoothstep( 10.0, 60.0, dist ) * 0.55;\n"
+        "\tif ( dist > 45.0 ) return n;\n"
+        "\tif ( abs( m - 8.0 ) < 0.5 && abs( vFsPhNormY ) < 0.5 ) {\n"
+        "\t\tfloat fade = 1.0 - smoothstep( 8.0, 38.0, dist );\n"
+        "\t\tif ( fade <= 0.001 ) return n;\n"
+        "\t\tvec3 q1 = cross( dpy, n ), q2 = cross( n, dpx );\n"
+        "\t\tvec3 T = q1 * dk.x + q2 * dk.z, B = q1 * dk.y + q2 * dk.w;\n"
+        "\t\tfloat s = inversesqrt( max( max( dot( T, T ), dot( B, B ) ), 1e-12 ) );\n"
+        "\t\tfloat jf = fract( pk.x );\n"
+        "\t\tfloat jSlope = smoothstep( 0.978, 1.0, jf ) - ( 1.0 - smoothstep( 0.0, 0.022, jf ) );\n"
+        "\t\tfloat jMask = fsPhKerbJoint( pk, fk, dist );\n"
+        "\t\tfloat g0 = fsPhNoise( pk * 18.0 );\n"
+        "\t\tfloat gx = fsPhNoise( ( pk + vec2( 0.015, 0.0 ) ) * 18.0 ) - g0;\n"
+        "\t\tfloat gy = fsPhNoise( ( pk + vec2( 0.0, 0.015 ) ) * 18.0 ) - g0;\n"
+        "\t\tvec3 t = normalize( vec3( gx * 1.4 + jSlope * jMask * 1.15, gy * 1.4, 1.0 ) );\n"
+        "\t\treturn normalize( mix( n, mat3( T * s, B * s, n ) * t, fade * 0.65 ) );\n"
+        "\t}\n";
+    code += "vec3 fsPhGround( vec3 stock, float m, vec2 p, vec3 wp, float dist ) {\n" + std::string(groundHead) + colours + "\treturn stock;\n}\n";
+    code += "vec3 fsPhGroundNormal( vec3 n, float m, vec2 p, vec3 wp, float dist ) {\n" + std::string(normalHead) + normals + "\treturn n;\n}\n";
+    return code;
+  }
+  if (kind == "paint") {
+    const TileLook::Ground* asph = nullptr;
+    const TileLook::Ground* sett = nullptr;
+    for (const TileLook::Ground& g : look.ground) {
+      if (!g.on() || g.mats == 0) continue;
+      if (!asph && ((g.mats >> GM_ASPHALT) & 1u)) asph = &g;
+      if (!sett && ((g.mats >> GM_SETT) & 1u)) sett = &g;
+    }
+    if (!asph && !sett && look.ground.empty()) return "";
+    code = std::string(LOOK_VARYING) + (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON);
+    if (asph) code += "uniform sampler2D fsPhPaintAsph;\nuniform vec3 fsPhPaintAsphMean;\n";
+    if (sett) {
+      code += "uniform sampler2D fsPhPaintSett;\nuniform vec3 fsPhPaintSettMean;\n";
+      if (sett->normal) code += "uniform sampler2D fsPhPaintSettN;\n";
+    }
+    std::string body = "\tvec4 d = vec4( dFdx( p ), dFdy( p ) );\n\tfloat far = smoothstep( 10.0, 60.0, dist ) * 0.55;\n";
+    if (sett) {
+      const std::string settSample = sampleOf("fsPhPaintSett", *sett, "p", "wp.xz", true);
+      body += "\tif ( abs( m - 3.0 ) < 0.5 ) return " +
+              (sett->detail ? "stock * fsPhDetail( fsPhPaintSett, " + settSample + ", 0.85, fsPhPaintSettMean );\n"
+                            : settSample + ".rgb * ( fsPhLum( stock ) / fsPhMeanLum( fsPhPaintSett, fsPhPaintSettMean ) );\n");
+    }
+    if (asph) {
+      const std::string asphSample = sampleOf("fsPhPaintAsph", *asph, "p", "wp.xz", true);
+      body += "\tif ( m >= 19.5 ) {\n"
+              "\t\tfloat grain = fsPhDetail( fsPhPaintAsph, " + asphSample + ", 0.35, fsPhPaintAsphMean );\n"
+              "\t\tfloat wear = clamp( mix( 0.88, 1.06, clamp( grain, 0.55, 1.35 ) ), 0.84, 1.08 );\n"
+              "\t\tfloat macro = 0.94 + 0.06 * fsPhNoise( wp.xz * 1.4 );\n"
+              "\t\treturn stock * wear * macro;\n"
+              "\t}\n";
+    }
+    code += "vec3 fsPhPaint( vec3 stock, float m, vec2 p, vec3 wp, float dist ) {\n" + body + "\treturn stock;\n}\n";
+    std::string normBody = "\tvec4 d = vec4( dFdx( p ), dFdy( p ) );\n\tfloat far = smoothstep( 10.0, 60.0, dist ) * 0.55;\n\tif ( dist > 45.0 ) return n;\n";
+    if (sett && sett->normal) {
+      normBody += "\tif ( abs( m - 3.0 ) < 0.5 ) { vec3 t = " + sampleOf("fsPhPaintSettN", *sett, "p", "wp.xz", true) +
+                  ".xyz * 2.0 - 1.0; return normalize( n + ( viewMatrix * vec4( t.x, 0.0, t.y, 0.0 ) ).xyz * 0.7 * ( 1.0 - far ) ); }\n";
+    }
+    code += "vec3 fsPhPaintNormal( vec3 n, float m, vec2 p, vec3 wp, float dist ) {\n" + normBody + "\treturn n;\n}\n";
     return code;
   }
   if (kind == "terrain") {
     const TileLook::Slot& grass = look.grass.on() ? look.grass : look.soil;
     const TileLook::Slot& soil = look.soil.on() ? look.soil : look.grass;
     if (!grass.on()) return "";
-    code = std::string(LOOK_VARYING) + "uniform sampler2D fsPhGrass;\nuniform sampler2D fsPhSoil;\n" + (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON);
+    code = std::string(LOOK_VARYING) + "uniform sampler2D fsPhGrass;\nuniform vec3 fsPhGrassMean;\nuniform sampler2D fsPhSoil;\nuniform vec3 fsPhSoilMean;\n" +
+           (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON);
     code += "vec3 fsPhTerrain( vec3 c, vec2 p, vec3 wp ) {\n"
             "\tvec4 d = vec4( dFdx( p ), dFdy( p ) );\n"
             "\tfloat far = smoothstep( 12.0, 80.0, distance( wp, cameraPosition ) ) * 0.6;\n"
             "\tfloat green = clamp( ( c.g - max( c.r, c.b ) ) * 10.0, 0.0, 1.0 );\n"
-            "\tfloat g = green > 0.001 ? fsPhDetail( fsPhGrass, " + sampleOf("fsPhGrass", grass, "p", "wp.xz", true) + ", 0.85 ) : 1.0;\n"
-            "\tfloat s = green < 0.999 ? fsPhDetail( fsPhSoil, " + sampleOf("fsPhSoil", soil, "p", "wp.xz", true) + ", 0.7 ) : 1.0;\n"
+            "\tfloat g = green > 0.001 ? fsPhDetail( fsPhGrass, " + sampleOf("fsPhGrass", grass, "p", "wp.xz", true) + ", 0.85, fsPhGrassMean ) : 1.0;\n"
+            "\tfloat s = green < 0.999 ? fsPhDetail( fsPhSoil, " + sampleOf("fsPhSoil", soil, "p", "wp.xz", true) + ", 0.7, fsPhSoilMean ) : 1.0;\n"
             "\treturn c * mix( s, g, green );\n}\n";
     return code;
   }
@@ -1001,21 +1318,22 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
     // (look-1: one sampler per texture – plaster and concrete walls share White Stucco 02)
     // (2.8.0: strictly enforce LOOK_GROUND_SAMPLERS (13) so WebGL 2's 16-unit minimum is never exceeded even with building variants)
     std::vector<std::pair<const Texture*, std::string>> samplers;
-    const auto samplerOf = [&](const TexturePtr& t, const std::string& want) -> std::string {
+    const auto samplerOf = [&](const TexturePtr& t, const std::string& want, bool withMean) -> std::string {
       for (const auto& [tex, nm] : samplers)
         if (tex == t.get()) return nm;
       if (samplers.size() >= LOOK_GROUND_SAMPLERS) return "";
       samplers.emplace_back(t.get(), want);
       code += "uniform sampler2D " + want + ";\n";
+      if (withMean) code += "uniform vec3 " + want + "Mean;\n";
       return want;
     };
     const auto slot = [&](const TileLook::Slot& s, const char* name0, const std::string& when, double strength) {
       if (!s.on()) return std::string();
-      const std::string name = samplerOf(s.colour, name0);
+      const std::string name = samplerOf(s.colour, name0, true);
       if (name.empty()) return std::string();
       if (look.selectiveCourtyard)
-        return "\tif ( " + when + " ) return mix( c, c * fsPhDetail( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 2.2) + " ), fsYard );\n";
-      return "\tif ( " + when + " ) return c * fsPhDetail( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 2.2) + " );\n";
+        return "\tif ( " + when + " ) return mix( c, c * fsPhDetail( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 2.2) + ", " + name + "Mean ), fsYard );\n";
+      return "\tif ( " + when + " ) return c * fsPhDetail( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 2.2) + ", " + name + "Mean );\n";
     };
     const bool hasVariants = look.plaster2.on() || look.stone.on() || look.roofTiles2.on() || look.roofSlate.on();
     if (hasVariants && look.seed != 0) code += "uniform float fsPhSeed;\n";
@@ -1060,7 +1378,7 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
     std::string normals;
     const auto normalOf = [&](const TileLook::Slot& s, const char* name, const std::string& when) {
       if (!s.on() || !s.normal) return;
-      const std::string nm = samplerOf(s.normal, std::string(name) + "N");
+      const std::string nm = samplerOf(s.normal, std::string(name) + "N", false);
       if (nm.empty()) return;
       normals += "\tif ( " + when + " ) t = " + sampleOf(nm, s, "uvd.xy", "uvd.xy", false) + ".xyz * 2.0 - 1.0;\n\telse";
     };
@@ -1110,7 +1428,7 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
   }
   it->key = key;
   it->mine = nullptr;
-  const std::string name = kind == 0 ? "ground" : kind == 1 ? "terrain" : "building";
+  const std::string name = kind == 0 ? "ground" : kind == 1 ? "terrain" : kind == 2 ? "building" : "paint";
   const std::string code = look_ && it->base ? lookShader(*look_, name) : std::string();
   if (code.empty()) {
     // (off, or nothing of this kind is here: as it was)
@@ -1124,18 +1442,38 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
   auto mine = std::make_shared<ShaderPatch>(*it->base);
   mine->key = it->base->key + "|fsph:" + name + ":" + key;
   const TileLook& look = *look_;
-  // --- 2.6.x lane look (look-1): the look's light (LOOK_LIGHT) on all three kinds ---
+  MeanBinding mb;
+  mb.patch = mine;
+  // --- 2.6.x lane look (look-1): the look's light (LOOK_LIGHT) on ground, terrain, buildings and paint ---
   const bool wet = it->base->key.find("fs-wet") != std::string::npos;
   mine->after(ShaderPatch::Fragment, "lights_lambert_pars_fragment",
-              std::string(kind == 2 ? "" : LOOK_GLOBALS) + (kind == 2 ? "" : LOOK_AO) + LOOK_LIGHT + (kind == 0 ? LOOK_GROUND_LIGHT : kind == 2 ? LOOK_WALL_LIGHT : ""));
+              std::string(kind == 2 ? "" : LOOK_GLOBALS) + (kind == 2 ? "" : LOOK_AO) + LOOK_LIGHT +
+                  (kind == 0 ? LOOK_GROUND_LIGHT : kind == 2 ? LOOK_WALL_LIGHT : kind == 3 ? LOOK_PAINT_LIGHT : ""));
   mine->replaceText(ShaderPatch::Fragment, LOOK_OUTGOING_STOCK, LOOK_OUTGOING);
   mine->replace(ShaderPatch::Fragment, "fog_fragment", LOOK_FOG);
   lookSkyUniforms(*mine, look);
   if (kind != 2) mine->uniform("fsPhAoMap", aoMap_).uniform("fsPhAoAt", aoAt_);
   // --- lane look: end ---
   if (kind == 0) {
-    mine->replaceText(ShaderPatch::Vertex, "flat varying float vFsMat;", std::string("flat varying float vFsMat;\n") + LOOK_VARYING);
-    mine->after(ShaderPatch::Vertex, "begin_vertex", LOOK_VERTEX);
+    mine->replaceText(ShaderPatch::Vertex, "flat varying float vFsMat;",
+                      std::string("flat varying float vFsMat;\nattribute float aKerbAo;\n") + LOOK_GROUND_VARYING);
+    mine->after(ShaderPatch::Vertex, "begin_vertex", LOOK_GROUND_VERTEX);
+    // Убираем лишние процедурные шумы/швы fsGround() для материалов, покрытых текстурами Poly Haven.
+    uint32_t coveredMats = 0;
+    std::vector<const Texture*> seenTex;
+    for (const TileLook::Ground& g : look.ground) {
+      if (!g.on() || g.mats == 0) continue;
+      if (std::find(seenTex.begin(), seenTex.end(), g.colour.get()) == seenTex.end()) {
+        if (seenTex.size() >= LOOK_GROUND_SAMPLERS) continue;
+        seenTex.push_back(g.colour.get());
+      }
+      coveredMats |= g.mats;
+    }
+    if (coveredMats != 0) {
+      mine->replaceText(ShaderPatch::Fragment, "vec3 fsGround(float m, vec3 wp, float dist) {",
+                        std::string(LOOK_GROUND_BASE) + "vec3 fsGround(float m, vec3 wp, float dist) {\n\tif ( " + matIs(coveredMats) +
+                            " ) return fsPhGroundBase( m, wp, dist );");
+    }
     mine->replaceText(ShaderPatch::Fragment, "void main() {", code + "void main() {");
     // (look-1: and how much lighter or darker than the stock colour the texture made it – its grain, for the roughness)
     mine->replaceText(ShaderPatch::Fragment, "diffuseColor.rgb = fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition));",
@@ -1148,7 +1486,9 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
                                     : "fsPhGroundLight( vFsMat, vFsWorld, 0.0, 0.0 );\n"));
     for (size_t i = 0; i < look.ground.size(); i++) {
       if (!look.ground[i].on() || look.ground[i].mats == 0) continue;
-      mine->uniform("fsPhC" + std::to_string(i), uniform(look.ground[i].colour));
+      const std::string cName = "fsPhC" + std::to_string(i);
+      mine->uniform(cName, uniform(look.ground[i].colour));
+      bindMean(*mine, mb, cName + "Mean", look.ground[i].colour);
       if (look.ground[i].normal) mine->uniform("fsPhN" + std::to_string(i), uniform(look.ground[i].normal));
     }
   } else if (kind == 1) {
@@ -1158,9 +1498,13 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
     mine->replaceText(ShaderPatch::Fragment, "  diffuseColor *= vec4(fsCoverRGB, 1.0);", "  diffuseColor *= vec4(fsCoverRGB, 1.0);\n  diffuseColor.rgb = fsPhTerrain( diffuseColor.rgb, vFsPhLocal, vFsWorld );");
     // (look-1: grass and soil are rough; shaded near houses)
     mine->after(ShaderPatch::Fragment, "normal_fragment_maps", "fsPhRough = 0.95;\nfsPhAo = fsPhAoGround( vFsWorld );\n");
-    mine->uniform("fsPhGrass", uniform((look.grass.on() ? look.grass : look.soil).colour));
-    mine->uniform("fsPhSoil", uniform((look.soil.on() ? look.soil : look.grass).colour));
-  } else {
+    const TexturePtr grassTex = (look.grass.on() ? look.grass : look.soil).colour;
+    const TexturePtr soilTex = (look.soil.on() ? look.soil : look.grass).colour;
+    mine->uniform("fsPhGrass", uniform(grassTex));
+    bindMean(*mine, mb, "fsPhGrassMean", grassTex);
+    mine->uniform("fsPhSoil", uniform(soilTex));
+    bindMean(*mine, mb, "fsPhSoilMean", soilTex);
+  } else if (kind == 2) {
     // (look-1: the light's globals before fsFacade, which sets the grain)
     if (look.selectiveCourtyard) {
       mine->replaceText(ShaderPatch::Vertex, "attribute vec4 astyle;", "attribute vec4 astyle;\nattribute float aCourtyard;\nvarying float vFsCourtyard;");
@@ -1170,6 +1514,68 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
     }
     if ((look.plaster2.on() || look.stone.on() || look.roofTiles2.on() || look.roofSlate.on()) && look.seed != 0) mine->uniform("fsPhSeed", uniform(look.seed));
     mine->replaceText(ShaderPatch::Fragment, "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {", std::string(LOOK_GLOBALS) + code + "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {");
+    // Убираем лишний процедурный шум/швы fsFacade() там, где поверхность покрыта текстурой Poly Haven.
+    if (look.plaster.on() || look.concrete.on()) {
+      mine->replaceText(ShaderPatch::Fragment, "  float grain = (fsNoise(wp.xz * 9.0 + wp.y * 7.0) - 0.5) * 0.06 * fine;",
+                        look.selectiveCourtyard ? "  float grain = vFsCourtyard > 0.5 ? (fsNoise(wp.xz * 9.0 + wp.y * 7.0) - 0.5) * 0.06 * fine : 0.0;" : "  float grain = 0.0;");
+    }
+    if (!look.selectiveCourtyard && (look.roofTiles.on() || look.roofFlat.on() || look.roofMetal.on())) {
+      std::string roofRepl = "  if (style > 7.5) {\n";
+      if (!look.roofTiles.on()) {
+        roofRepl += "    if (style < 8.5) {\n"
+                    "      float row = fract(uvd.y / 0.33);\n"
+                    "      float col = fract(uvd.x / 0.24 + 0.5 * floor(uvd.y / 0.33));\n"
+                    "      c *= 0.86 + 0.14 * smoothstep(0.0, 0.25, row) * fine + (1.0 - fine) * 0.07;\n"
+                    "      c *= 1.0 - 0.10 * step(col, 0.08) * fine;\n"
+                    "    }\n";
+      }
+      if (!look.roofFlat.on()) {
+        roofRepl += "    if (style >= 8.5 && style < 9.5) c *= 0.95 + 0.10 * fsNoise(wp.xz * 1.7);\n";
+      }
+      if (!look.roofMetal.on()) {
+        roofRepl += "    if (style >= 9.5) c *= 0.92 + 0.08 * step(0.5, fract(uvd.x / 0.5)) * fine;\n";
+      }
+      roofRepl += "    return c;\n  }";
+      mine->replaceText(ShaderPatch::Fragment,
+                        "  if (style > 7.5) {\n"
+                        "    // roofs: 8 tiles, 9 flat, 10 metal\n"
+                        "    if (style < 8.5) {\n"
+                        "      float row = fract(uvd.y / 0.33);\n"
+                        "      float col = fract(uvd.x / 0.24 + 0.5 * floor(uvd.y / 0.33));\n"
+                        "      c *= 0.86 + 0.14 * smoothstep(0.0, 0.25, row) * fine + (1.0 - fine) * 0.07;\n"
+                        "      c *= 1.0 - 0.10 * step(col, 0.08) * fine;\n"
+                        "    } else if (style < 9.5) {\n"
+                        "      c *= 0.95 + 0.10 * fsNoise(wp.xz * 1.7);\n"
+                        "    } else {\n"
+                        "      c *= 0.92 + 0.08 * step(0.5, fract(uvd.x / 0.5)) * fine;\n"
+                        "    }\n"
+                        "    return c;\n"
+                        "  }",
+                        roofRepl);
+    }
+    if (look.brick.on()) {
+      mine->replaceText(ShaderPatch::Fragment,
+                        "  if (brick > 0.5) {\n"
+                        "    float course = uvd.y / 0.0625;\n"
+                        "    float bx = uvd.x / 0.25 + 0.5 * mod(floor(course), 2.0);\n"
+                        "    vec2 bid = vec2(floor(bx), floor(course));\n"
+                        "    float joint = max(1.0 - smoothstep(0.0, 0.09, fract(course)), 1.0 - smoothstep(0.0, 0.04, fract(bx)));\n"
+                        "    c *= mix(1.0, 0.86 + 0.24 * fsHash(bid + floor(wp.xz)), fine);\n"
+                        "    c = mix(c, vec3(0.62, 0.60, 0.56), joint * fine * 0.55);\n"
+                        "    c *= 1.0 - 0.06 * fine * (fsNoise(wp.xz * 0.9 + wp.y * 0.7) - 0.5);\n"
+                        "  }",
+                        look.selectiveCourtyard
+                            ? "  if (brick > 0.5 && vFsCourtyard > 0.5) {\n"
+                              "    float course = uvd.y / 0.0625;\n"
+                              "    float bx = uvd.x / 0.25 + 0.5 * mod(floor(course), 2.0);\n"
+                              "    vec2 bid = vec2(floor(bx), floor(course));\n"
+                              "    float joint = max(1.0 - smoothstep(0.0, 0.09, fract(course)), 1.0 - smoothstep(0.0, 0.04, fract(bx)));\n"
+                              "    c *= mix(1.0, 0.86 + 0.24 * fsHash(bid + floor(wp.xz)), fine);\n"
+                              "    c = mix(c, vec3(0.62, 0.60, 0.56), joint * fine * 0.55);\n"
+                              "    c *= 1.0 - 0.06 * fine * (fsNoise(wp.xz * 0.9 + wp.y * 0.7) - 0.5);\n"
+                              "  }"
+                            : "  // Кирпичная кладка покрыта фототекстурой Poly Haven.");
+    }
     mine->replaceText(ShaderPatch::Fragment, "  vec3 c = base + grain;", "  vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );\n  fsPhGrain = fsPhLum( c ) / max( fsPhLum( base + grain ), 0.001 );");
     const std::pair<const char*, const TileLook::Slot*> slots[] = {
         {"fsPhRoofMetal", &look.roofMetal}, {"fsPhRoofFlat", &look.roofFlat}, {"fsPhRoofTiles", &look.roofTiles},
@@ -1177,13 +1583,53 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
         {"fsPhPlaster2", &look.plaster2}, {"fsPhStone", &look.stone}, {"fsPhRoofTiles2", &look.roofTiles2}, {"fsPhRoofSlate", &look.roofSlate},
     };
     for (const auto& [name2, slot] : slots) {
-      if (slot->on()) mine->uniform(name2, uniform(slot->colour));
+      if (slot->on()) {
+        mine->uniform(name2, uniform(slot->colour));
+        bindMean(*mine, mb, std::string(name2) + "Mean", slot->colour);
+      }
       if (slot->on() && slot->normal) mine->uniform(std::string(name2) + "N", uniform(slot->normal));
     }
     mine->after(ShaderPatch::Fragment, "normal_fragment_maps",
                 std::string(code.find("fsPhWallNormal") != std::string::npos ? "normal = normalize( mix( fsPhWallNormal( normal, - vViewPosition, vFsStyle.x, vFsUvd, distance( vFsWorld, cameraPosition ) ), normal, fsGlass ) );\n" : "") +
                     "fsPhWallLight( vFsStyle.x, vFsUvd, fsGlass, diffuseColor.rgb );\n");
+  } else {
+    // Дорожная разметка (paintMat_) + совместимость со старыми лотками GM_SETT в .fsb.
+    mine->replaceText(ShaderPatch::Vertex, "flat varying float vFsMat;", std::string("flat varying float vFsMat;\n") + LOOK_VARYING);
+    mine->after(ShaderPatch::Vertex, "begin_vertex", LOOK_VERTEX);
+    if (it->base->vertexSource.find("1.5e-5 * gl_Position.w") == std::string::npos) {
+      mine->after(ShaderPatch::Vertex, "project_vertex", "gl_Position.z -= 1.5e-5 * gl_Position.w;\n");
+    }
+    const TileLook::Ground* asph = nullptr;
+    const TileLook::Ground* sett = nullptr;
+    for (const TileLook::Ground& g : look.ground) {
+      if (!g.on() || g.mats == 0) continue;
+      if (!asph && ((g.mats >> GM_ASPHALT) & 1u)) asph = &g;
+      if (!sett && ((g.mats >> GM_SETT) & 1u)) sett = &g;
+    }
+    mine->replaceText(ShaderPatch::Fragment, "vec3 fsGround(float m, vec3 wp, float dist) {",
+                      std::string("vec3 fsGround(float m, vec3 wp, float dist) {\n"
+                                  "\tif ( m >= 19.5 ) return fsLin( m < 20.5 ? vec3( 0.95, 0.95, 0.93 ) : m < 21.5 ? vec3( 0.96, 0.79, 0.13 ) : m < 22.5 ? vec3( 0.74, 0.21, 0.17 ) : vec3( 0.16, 0.34, 0.74 ) );\n") +
+                          (sett ? "\tif ( abs( m - 3.0 ) < 0.5 ) return fsLin( vec3( 0.43, 0.42, 0.41 ) );\n" : ""));
+    mine->replaceText(ShaderPatch::Fragment, "void main() {", code + "void main() {");
+    mine->replaceText(ShaderPatch::Fragment, "diffuseColor.rgb = fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition));",
+                      "vec3 fsPhStock = fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition));\n"
+                      "diffuseColor.rgb = fsPhPaint( fsPhStock, vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );\n"
+                      "fsPhGrain = fsPhLum( diffuseColor.rgb ) / max( fsPhLum( fsPhStock ), 0.001 );");
+    mine->after(ShaderPatch::Fragment, "normal_fragment_maps",
+                "normal = fsPhPaintNormal( normal, vFsMat, vFsPhLocal, vFsWorld, distance(vFsWorld, cameraPosition) );\n" +
+                    std::string(wet ? "fsPhPaintLight( vFsMat, vFsWorld, uFsWet, smoothstep( 0.64, 0.74, fsWetNoise( vFsWetXZ * 0.23 ) ) * smoothstep( 0.55, 1.0, uFsWet ) );\n"
+                                    : "fsPhPaintLight( vFsMat, vFsWorld, 0.0, 0.0 );\n"));
+    if (asph) {
+      mine->uniform("fsPhPaintAsph", uniform(asph->colour));
+      bindMean(*mine, mb, "fsPhPaintAsphMean", asph->colour);
+    }
+    if (sett) {
+      mine->uniform("fsPhPaintSett", uniform(sett->colour));
+      bindMean(*mine, mb, "fsPhPaintSettMean", sett->colour);
+      if (sett->normal) mine->uniform("fsPhPaintSettN", uniform(sett->normal));
+    }
   }
+  if (!mb.items.empty()) meanBindings().push_back(std::move(mb));
   it->mine = mine;
   material->patch = mine;
   material->needsUpdate();
@@ -1195,9 +1641,11 @@ void TileManager::setLook(std::shared_ptr<const TileLook> look) {
 }
 
 void TileManager::lookFollow() {
+  refreshMeanBindings();
   if (!look_ && looked_.empty()) return;
   std::erase_if(looked_, [](const Looked& l) { return l.material.expired(); });
   lookOn(groundMat_, 0);
+  lookOn(paintMat_, 3);
   lookOn(bldgMat_, 2);
   for (auto& [key, tile] : tiles)
     for (const ObjectPtr& child : tile->group->children) {
@@ -1337,6 +1785,8 @@ void TileManager::lookSkyUniforms(ShaderPatch& patch, const TileLook& look) {
 size_t TileManager::looked() const {
   size_t n = 0;
   for (const Looked& l : looked_) {
+    // paintMat_ следует за groundMat_ и не меняет ожидаемый счётчик (ground + bldg + terrain).
+    if (l.kind == 3) continue;
     const MaterialPtr m = l.material.lock();
     n += m && m->patch == l.mine && l.mine != l.base ? 1 : 0;
   }

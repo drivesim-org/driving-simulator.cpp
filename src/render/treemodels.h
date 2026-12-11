@@ -37,12 +37,19 @@ class Renderer;
 
 /** the triangles the full models near the viewer may have together */
 inline constexpr double TREE_FULL_BUDGET_DESKTOP = 1.5e6;
+/** облегчённый бюджет полных 3D-деревьев для пресета High / iGPU */
+inline constexpr double TREE_FULL_BUDGET_HIGH = 4.5e5;
 inline constexpr double TREE_FULL_BUDGET_PHONE = 3e5;
+/** лимиты экземпляров среднего LOD для десктопа и High/iGPU */
+inline constexpr size_t TREE_MID_CAP_DESKTOP = 80;
+inline constexpr size_t TREE_MID_CAP_HIGH = 48;
 /** the lighter copy's triangles at most */
 inline constexpr double TREE_MID_TRIANGLES_DESKTOP = 12000;
 inline constexpr double TREE_MID_TRIANGLES_PHONE = 3000;
 /** How many trees of a model of `triangles` are drawn in full near the viewer (1 … 48). */
 int treeFullCount(double triangles, bool phone);
+/** Бюджет полных деревьев с учётом облегчённого режима High/iGPU (`simplified`). */
+int treeFullCount(double triangles, bool phone, bool simplified);
 
 /**
  * A lighter copy of a mesh's geometry with about `keep` (0 … 1) of its triangles:
@@ -74,7 +81,9 @@ class TreeModelRenderer {
   Renderer* renderer = nullptr;
   /** a phone: the smaller budget, lighter copies and pictures */
   bool phone = false;
-  /** the full models and the lighter copies throw shadows (the game's graphics setting for its trees) */
+  /** облегчённый режим High / iGPU: более строгие бюджеты full/mid LOD */
+  bool simplified = false;
+  /** the full models throw shadows (the game's graphics setting for its trees; mid LOD never casts shadows) */
   bool shadows = true;
   /** how many of the far trees are drawn (the graphics setting, as PropRenderer::density: beyond 420 m a share of them, as of the stock trees) */
   double density = 1;
@@ -88,6 +97,8 @@ class TreeModelRenderer {
   void setShadows(bool on);
   /** Apply seasonal tinting (spring freshness, autumn warmth, winter frost) to replaced tree foliage & impostors. */
   void setSeason(const TreeSeasonTint& tint);
+  /** Передать актуальные uniform-переменные неба/солнца для согласования дымки LOOK_FOG на листве и импосторах. */
+  void setSky(const UniformPtr& sunDir, const UniformPtr& sunColor);
 
   /** The things of a tile that stand for trees (patch::isTreeModel) – the tile's earlier ones replaced. */
   void add(const std::string& tile, const std::vector<TileObject>& objects);
@@ -156,7 +167,10 @@ class TreeModelRenderer {
   double lastX_ = 1e18, lastZ_ = 1e18;
   double lastFx_ = 0, lastFz_ = 0;
   double lastNear_ = -1, lastMid_ = -1, lastDensity_ = -1;
+  bool lastSimplified_ = false;
   TreeSeasonTint season_{};
+  UniformPtr sunDir_;
+  UniformPtr sunColor_;
   bool dirty_ = true;
   bool build(Model& m);
   bool makePicture(Model& m);

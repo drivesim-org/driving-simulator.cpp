@@ -1922,40 +1922,52 @@ void Game::editorFrame() {
       mapSeed *= 16777619u;
     }
     static PolyHavenTier phLastTier = PolyHavenTier::None;
+    static bool phLastNormals = false;
     static double phWorldLastRadius = -1;
+    static double phLastFetchEndSec = -1e9;
+    static bool phWasBusy = false;
+    const double nowSec = nowMs / 1000.0;
     if (phActive) {
       if (!ed::lookOn()) ed::setLookOn(true);
       const ed::PhWorldStatus st = ed::phWorldStatus();
-      if (!st.busy && (st.texturesHave < st.texturesTotal || (phFull && st.modelsHave < st.modelsTotal))) {
-        static bool phFetchTried = false;
-        if (!phFetchTried || phLastTier == PolyHavenTier::None || (phFull && phLastTier == PolyHavenTier::Selective)) {
-          phFetchTried = true;
-          ed::phWorldFetch(phone, phNormals, [this] {
-            if (editorShell) editorShell->refresh();
-          }).detach();
-        }
+      if (phWasBusy && !st.busy) phLastFetchEndSec = nowSec;
+      phWasBusy = st.busy;
+      const bool missingNormals = phNormals && ed::lookMissingBytes(ed::lookRes(phone), true, phone) > 0;
+      const bool missing = st.texturesHave < st.texturesTotal || (phFull && st.modelsHave < st.modelsTotal) || missingNormals;
+      const bool tierUpgraded = (phLastTier == PolyHavenTier::None) || (phFull && phLastTier == PolyHavenTier::Selective) || (phNormals && !phLastNormals);
+      if (!st.busy && missing && (tierUpgraded || (nowSec - phLastFetchEndSec) >= 15.0)) {
+        phLastFetchEndSec = nowSec;
+        // Отделяем загрузку 3D-пропов и деревьев (loadProps=phFull) от карт нормалей (maps=phNormals),
+        // чтобы пресет High также загружал уличные фонари, скамейки и 3D-деревья.
+        ed::phWorldFetch(phone, phNormals, [this] {
+          if (editorShell) editorShell->refresh();
+        }, phFull).detach();
       }
     } else if (phLastTier != PolyHavenTier::None) {
+      phWasBusy = false;
       ed::setLookOn(false);
       if (props) {
         props->setLookTrees({}, effRadius);
         props->setLookModels({});
       }
-      ed::phWorldMaintain(false, effRadius, phone, nowMs / 1000.0, true);
+      ed::phWorldMaintain(false, effRadius, phone, nowSec, true);
     }
     const bool tierChanged = (phTier != phLastTier);
     phLastTier = phTier;
+    phLastNormals = phNormals;
     const bool radiusMoved = std::abs(effRadius - phWorldLastRadius) > 0.5 || tierChanged;
     if (radiusMoved) {
       phWorldLastRadius = effRadius;
       if (props) {
+        props->treeModels.simplified = (phTier == PolyHavenTier::Simplified || phTier == PolyHavenTier::Selective);
+        props->treeModels.setSky(app.sky.uSunDir, app.sky.uSunColor);
         props->lookTreeSeed = mapSeed;
         props->setLookTrees(phFull ? ed::phWorldTreeAssets() : std::array<std::string, 4>{}, effRadius);
       }
     }
     // On High/Medium, bias texture resolution tighter (like phone) for strong memory/GPU simplification vs Ultra/No Mercy
     const bool simplifyTex = phone || phTier == PolyHavenTier::Simplified || phTier == PolyHavenTier::Selective;
-    ed::phWorldMaintain(phActive || (!lowGraphics(settings.quality) && ed::lookOn()), effRadius, simplifyTex, nowMs / 1000.0, radiusMoved);
+    ed::phWorldMaintain(phActive || (!lowGraphics(settings.quality) && ed::lookOn()), effRadius, simplifyTex, nowSec, radiusMoved);
     // --- 2.8.0 / 3.0.0: end ---
     const uint64_t now = ed::lookVersion() * 1000003ull + patch::Assets::get().version * 4 + ed::phWorldVersion() * 1009ull +
                          static_cast<uint64_t>(phTier) * 17ull + (phNormals ? 1ull : 0ull) + static_cast<uint64_t>(mapSeed % 97u) * 257ull;
@@ -2025,6 +2037,8 @@ void Game::editorFrame() {
         props->setLookModels(std::move(furniture));
         if (!props->lookGroup->parent) app.scene->add(props->lookGroup);
         props->lookTreeSeed = mapSeed;
+        props->treeModels.simplified = (phTier == PolyHavenTier::Simplified || phTier == PolyHavenTier::Selective);
+        props->treeModels.setSky(app.sky.uSunDir, app.sky.uSunColor);
         props->setLookTrees(phFull ? ed::phWorldTreeAssets() : std::array<std::string, 4>{}, effRadius);
         if (!props->treeModels.group->parent) app.scene->add(props->treeModels.group);
       }

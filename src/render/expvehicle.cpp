@@ -254,6 +254,10 @@ void ExpVehicleRig::clear() {
   navScreenMat_.reset();
   navOverlayMesh_.reset();
   clusterOverlayMesh_.reset();
+  navSourceMesh_ = nullptr;
+  navSourceSingleEnd_ = true;
+  clusterSourceMesh_ = nullptr;
+  clusterSourceSingleEnd_ = true;
   hazardBtnMesh_.reset();
   hazardBtnMat_.reset();
   lampOverlayGroup_.reset();
@@ -266,8 +270,8 @@ void ExpVehicleRig::clear() {
   tailHaloMat_.reset();
   brakeOverlayMat_.reset();
   brakeHaloMat_.reset();
-  hubWheels_.clear();
-  spinWheels_.clear();
+  hubWheels_ = {};
+  spinWheels_ = {};
   busDoors_.clear();
   tramLeaves_.clear();
   tramSteps_.clear();
@@ -276,7 +280,7 @@ void ExpVehicleRig::clear() {
   jacks_.clear();
   doorFL_ = doorFR_ = doorRL_ = doorRR_ = hood_ = trunk_ = {};
   rearDoorL_ = rearDoorR_ = tailgate_ = landingLegs_ = {};
-  steerFL_ = steerFR_ = steerRL_ = steerRR_ = {};
+  steerFL_ = steerFR_ = steerML_ = steerMR_ = steerRL_ = steerRR_ = {};
   bikeSteer_ = bikeSprocket_ = bikeCrank_ = {};
   steeringWheel_ = navScreen_ = stopSign_ = {};
   busRamp_ = pantograph_ = pantoLower_ = pantoUpper_ = pantoHead_ = {};
@@ -287,17 +291,30 @@ void ExpVehicleRig::clear() {
   planeWheelSpins_ = {};
   loaded_ = false;
   hasNavBound_ = false;
+  hasClusterBound_ = false;
   rootScale_ = 1.0;
   rootOffsetY_ = 0.0;
   localBox_ = {0, 0, 0, 0, 0, 0};
+  bodyBox_ = {0, 0, 0, 0, 0, 0};
+  hasBodyBox_ = false;
   hasMirrorL_ = false;
   hasMirrorR_ = false;
   mirrorBoxL_ = {0, 0, 0, 0, 0, 0};
   mirrorBoxR_ = {0, 0, 0, 0, 0, 0};
   mirrorOcclL_.clear();
   mirrorOcclR_.clear();
+  mirrorStaticParts_.clear();
   hasDashTop_ = false;
   dashTopY_ = 0.0;
+  hasSteeringWheel_ = false;
+  swCenterRoot_.set(0, 0, 0);
+  swRadiusRoot_ = 0.175;
+  swTilt_ = -0.36;
+  wheelSteerAngle_.fill(0.0);
+  wheelSpinAngle_.fill(0.0);
+  wheelSuspDelta_.fill(0.0);
+  hasWheelRest_.fill(false);
+  wheelRadiusLocal_.fill(0.32);
   buildId_++;
   holder->visible = false;
 }
@@ -410,6 +427,7 @@ bool ExpVehicleRig::sync(const std::string& assetId, ModelLod wanted, int paintC
   holder->visible = true;
   bindPivots();
   applyPaint();
+  applyPersistentOverrides();
   buildId_++;
   return true;
 }
@@ -442,7 +460,7 @@ void ExpVehicleRig::bindPivots() {
   // Scan instantiated hierarchy in root-local coordinates for per-corner lamp boxes, mirrors, built-in NavScreen, and GaugeCluster
   LocalBox frontTurnL, frontTurnR, sideTurnL, sideTurnR, rearTurnL, rearTurnR;
   LocalBox rearRevL, rearRevR, rearBrakeL, rearBrakeR, rearTailL, rearTailR, headLBox, headRBox;
-  LocalBox mirrorLBox, mirrorRBox, dashBox;
+  LocalBox mirrorLBox, mirrorRBox, dashBox, bodyBox;
   ScreenPlane navPlanePrio1, navPlanePrio2, clusterPlane;
   const bool isBidirectionalTram = containsAny(lowerStr(assetId_), {"tram_"});
   const double zCenter = (localBox_[2] + localBox_[5]) * 0.5;
@@ -450,6 +468,7 @@ void ExpVehicleRig::bindPivots() {
   const double frontCutZ = zCenter - spanZ * 0.16;
   const double rearCutZ = zCenter + spanZ * 0.16;
   const double halfWAll = std::max(0.5, (localBox_[3] - localBox_[0]) * 0.5);
+  const double mirrorCutY = localBox_[1] + std::max(0.5, localBox_[4] - localBox_[1]) * 0.50;
 
   if (inst_.root) {
     inst_.root->updateMatrixWorld(true);
@@ -463,8 +482,14 @@ void ExpVehicleRig::bindPivots() {
       const std::string selfLo = lowerStr(o.name);
       const std::string nodeLo = parentLo + " " + selfLo;
 
-      // 2.7.3: Detect static GLB side mirror glass AND inner backing plate (`mirror_frameinner` caused black mirrors in 2.7.2!)
-      // plus truck door mirror glass (`Merged_Door_FL/FR [mirror_chrome]`) and tram front side mirrors.
+      // Собираем статические стёкла зеркал и внутренние подложки, но НЕ скрываем их сразу:
+      // их видимость управляется через setLiveMirrorsActive(true) только при активных живых зеркалах игрока.
+      const auto trackStaticMirror = [&](Object3D* obj) {
+        if (!obj) return;
+        if (std::find(mirrorStaticParts_.begin(), mirrorStaticParts_.end(), obj) == mirrorStaticParts_.end()) {
+          mirrorStaticParts_.push_back(obj);
+        }
+      };
       if (containsAny(nodeLo, {"mirror"}) && !containsAny(nodeLo, {"beacon", "reflectormirror"})) {
         const bool isLeft = containsAny(nodeLo, {"_fl_", "mirror_l", "_l_", "head_l", "left"});
         const bool isRight = containsAny(nodeLo, {"_fr_", "mirror_r", "_r_", "head_r", "right"});
@@ -475,19 +500,18 @@ void ExpVehicleRig::bindPivots() {
             if (isLeft || (!isRight && cx < 0)) {
               mirrorLBox.expand(Vector3(b.x0, b.y0, b.z0));
               mirrorLBox.expand(Vector3(b.x1, b.y1, b.z1));
-              o.visible = false;
-              if (o.parent && containsAny(parentLo, {"mirror_glass"})) o.parent->visible = false;
+              trackStaticMirror(&o);
+              if (o.parent && containsAny(parentLo, {"mirror_glass"})) trackStaticMirror(o.parent);
             } else if (isRight || cx > 0) {
               mirrorRBox.expand(Vector3(b.x0, b.y0, b.z0));
               mirrorRBox.expand(Vector3(b.x1, b.y1, b.z1));
-              o.visible = false;
-              if (o.parent && containsAny(parentLo, {"mirror_glass"})) o.parent->visible = false;
+              trackStaticMirror(&o);
+              if (o.parent && containsAny(parentLo, {"mirror_glass"})) trackStaticMirror(o.parent);
             }
           }
         } else if (containsAny(nodeLo, {"mirror_frameinner"})) {
-          // Hide solid pitch-black inner backing plate behind the mirror glass so it never occludes the live reflective glass
-          o.visible = false;
-          if (o.parent && containsAny(parentLo, {"mirror_frameinner"})) o.parent->visible = false;
+          trackStaticMirror(&o);
+          if (o.parent && containsAny(parentLo, {"mirror_frameinner"})) trackStaticMirror(o.parent);
         } else if (isLeft) {
           mirrorOcclL_.push_back(&o);
         } else if (isRight) {
@@ -522,7 +546,35 @@ void ExpVehicleRig::bindPivots() {
               mirrorRBox.expand(Vector3(b.x0, b.y0, b.z0));
               mirrorRBox.expand(Vector3(b.x1, b.y1, b.z1));
             }
-            o.visible = false;
+            trackStaticMirror(&o);
+          }
+        }
+      }
+
+      // Считаем чистые габариты кузова без боковых зеркал и маяков/табличек на крыше,
+      // чтобы тюнинг-обвес (пороги, сплиттер, арки, диффузор) привязывался строго к панелям кузова.
+      if (!containsAny(nodeLo, {"mirror", "roofsign", "roof_sign", "drivingschool", "driving_school", "lightbar", "beacon", "antenna"})) {
+        const bool isFrontDoor = containsAny(nodeLo, {"door_fl", "door_fr"});
+        if (!isFrontDoor) {
+          const LocalBox mb = meshBoxInRoot(mesh, invRoot);
+          if (mb.valid()) {
+            bodyBox.expand(Vector3(mb.x0, mb.y0, mb.z0));
+            bodyBox.expand(Vector3(mb.x1, mb.y1, mb.z1));
+          }
+        } else if (const AttrPtr pos = mesh.geometry->position(); pos && pos->count() > 0) {
+          Matrix4 rel;
+          rel.multiplyMatrices(invRoot, mesh.matrixWorld);
+          for (size_t i = 0; i < pos->count(); i++) {
+            Vector3 v(pos->getX(i), pos->getY(i), pos->getZ(i));
+            v.applyMatrix4(rel);
+            bodyBox.y0 = std::min(bodyBox.y0, v.y);
+            bodyBox.y1 = std::max(bodyBox.y1, v.y);
+            bodyBox.z0 = std::min(bodyBox.z0, v.z);
+            bodyBox.z1 = std::max(bodyBox.z1, v.z);
+            if (v.y <= mirrorCutY) {
+              bodyBox.x0 = std::min(bodyBox.x0, v.x);
+              bodyBox.x1 = std::max(bodyBox.x1, v.x);
+            }
           }
         }
       }
@@ -648,12 +700,16 @@ void ExpVehicleRig::bindPivots() {
     mirrorBoxR_ = toHolderBox(mirrorRBox);
     hasMirrorR_ = true;
   }
+  if (bodyBox.valid() && (bodyBox.x1 - bodyBox.x0) > 0.3 && (bodyBox.z1 - bodyBox.z0) > 0.5) {
+    bodyBox_ = {bodyBox.x0, bodyBox.y0, bodyBox.z0, bodyBox.x1, bodyBox.y1, bodyBox.z1};
+    hasBodyBox_ = true;
+  }
   if (dashBox.valid()) {
     dashTopY_ = dashBox.y1 * rootScale_ + rootOffsetY_;
     hasDashTop_ = true;
   }
 
-  // Helper: place an upright, unmirrored overlay plane flush onto a fitted ScreenPlane
+  // Создаём оверлей-плоскость скрытой (visible = false) и НЕ прячем исходный запечённый экран/приборку до вызова bindCluster/bindNavScreen.
   const auto mountPlaneOverlay = [&](const ScreenPlane& sp, const char* name, double offsetN, double minW, double minH, int order) {
     const double w = std::max(minW, sp.width);
     const double h = std::max(minH, sp.height);
@@ -671,8 +727,8 @@ void ExpVehicleRig::bindPivots() {
     basis.makeBasis(sp.right, sp.up, sp.normal);
     m->quaternion.setFromRotationMatrix(basis);
     m->renderOrder = order;
+    m->visible = false;
     inst_.root->add(m);
-    if (sp.sourceMesh && sp.singleEnd) sp.sourceMesh->visible = false;
     return m;
   };
 
@@ -680,6 +736,8 @@ void ExpVehicleRig::bindPivots() {
   const ScreenPlane& navPlane = navPlanePrio1.valid ? navPlanePrio1 : navPlanePrio2;
   if (navPlane.valid && inst_.root) {
     navOverlayMesh_ = mountPlaneOverlay(navPlane, "exp_nav_screen", isBidirectionalTram ? 0.015 : 0.005, 0.12, 0.065, 4);
+    navSourceMesh_ = navPlane.sourceMesh;
+    navSourceSingleEnd_ = navPlane.singleEnd;
 
     // Illuminated red hazard triangle button just above the OEM MFD bezel (for passenger cars)
     if (!isBidirectionalTram && !isTrailerOrHeavyAsset(assetId_)) {
@@ -695,9 +753,11 @@ void ExpVehicleRig::bindPivots() {
     }
   }
 
-  // Build crisp upright live instrument cluster overlay (speedo, RPM, turn arrows, gear R, high-beam)
+  // Точное смещение 0.0018 м сохраняет 3D-хромированные кольца спидометра и тахометра перед плоскостью шкал без клиппинга.
   if (clusterPlane.valid && inst_.root) {
-    clusterOverlayMesh_ = mountPlaneOverlay(clusterPlane, "exp_gauge_cluster", 0.006, 0.18, 0.075, 4);
+    clusterOverlayMesh_ = mountPlaneOverlay(clusterPlane, "exp_gauge_cluster", 0.0018, 0.18, 0.075, 4);
+    clusterSourceMesh_ = clusterPlane.sourceMesh;
+    clusterSourceSingleEnd_ = clusterPlane.singleEnd;
   }
 
   // Build organic glowing 3D bulb cores & radial halos for turn signals, reverse, and brake/tail lamps
@@ -881,35 +941,71 @@ void ExpVehicleRig::bindPivots() {
   tailgate_ = grabAny({"Tailgate", "TrailerRamp", "RearRamp"});
   landingLegs_ = grabAny({"LandingLegs", "LandingGear", "SupportLegs"});
 
-  // Steering, suspension hub pivots, and spin pivots across cars, emergency, trucks, cranes, buses, tractors, forklift, and motorcycle
+  // Рулевые и колёсные шарниры (до 8 колёс: FL, FR, RL, RR, ML, MR, RL2, RR2, включая 2-ю рулевую ось 8x8)
   steerFL_ = grabAny({"Wheel_Steer_FL", "Wheel_SteerPivot_FL", "Wheel_FL_Steer", "Wheel_FL_Steer_Pivot", "Wheel_Ax1_L_Steer", "Wheel_TR_FL_Steer", "FrontFork"});
   steerFR_ = grabAny({"Wheel_Steer_FR", "Wheel_SteerPivot_FR", "Wheel_FR_Steer", "Wheel_FR_Steer_Pivot", "Wheel_Ax1_R_Steer", "Wheel_TR_FR_Steer"});
-  steerRL_ = grabAny({"Wheel_RL_Steer", "Wheel_Ax3_L_Steer"});
-  steerRR_ = grabAny({"Wheel_RR_Steer", "Wheel_Ax3_R_Steer"});
+  steerML_ = grabAny({"Wheel_ML_Steer_Pivot", "Wheel_ML_Steer", "Wheel_Steer_ML", "Wheel_SteerPivot_ML"});
+  steerMR_ = grabAny({"Wheel_MR_Steer_Pivot", "Wheel_MR_Steer", "Wheel_Steer_MR", "Wheel_SteerPivot_MR"});
+  steerRL_ = grabAny({"Wheel_RL_Steer", "Wheel_RL_Steer_Pivot", "Wheel_Ax3_L_Steer"});
+  steerRR_ = grabAny({"Wheel_RR_Steer", "Wheel_RR_Steer_Pivot", "Wheel_Ax3_R_Steer"});
   bikeSteer_ = grabAny({"Steer_Turn_Pivot"});
   bikeSprocket_ = grabAny({"Sprocket_F_Spin"});
   bikeCrank_ = grabAny({"Engine_Crank_Pivot"});
-  for (const auto& hubPair : std::vector<std::initializer_list<const char*>>{
-           {"Wheel_Steer_FL", "Wheel_SteerPivot_FL", "Wheel_FL_Steer", "Wheel_FL_Steer_Pivot", "Wheel_Ax1_L_Steer", "Wheel_TR_FL_Steer", "Wheel_FL", "Wheel_L1", "Wheel_SpinPivot_FL", "Wheel_Spin_FL", "Wheel_F_Spin"},
-           {"Wheel_Steer_FR", "Wheel_SteerPivot_FR", "Wheel_FR_Steer", "Wheel_FR_Steer_Pivot", "Wheel_Ax1_R_Steer", "Wheel_TR_FR_Steer", "Wheel_FR", "Wheel_R1", "Wheel_SpinPivot_FR", "Wheel_Spin_FR"},
-           {"Wheel_Steer_RL", "Wheel_SteerPivot_RL", "Wheel_RL_Steer", "Wheel_RL_Steer_Pivot", "Wheel_RL_Static_Pivot", "Wheel_RL_Carrier", "Wheel_RL_Hub", "Wheel_Ax2_L_Steer", "Wheel_TR_RL_Spin", "Wheel_RL", "Wheel_L2", "Wheel_SpinPivot_RL", "Wheel_Spin_RL", "Wheel_RL1_Spin", "Wheel_R_Spin"},
-           {"Wheel_Steer_RR", "Wheel_SteerPivot_RR", "Wheel_RR_Steer", "Wheel_RR_Steer_Pivot", "Wheel_RR_Static_Pivot", "Wheel_RR_Carrier", "Wheel_RR_Hub", "Wheel_Ax2_R_Steer", "Wheel_TR_RR_Spin", "Wheel_RR", "Wheel_R2", "Wheel_SpinPivot_RR", "Wheel_Spin_RR", "Wheel_RR1_Spin"},
-           {"Wheel_Steer_ML", "Wheel_SteerPivot_ML", "Wheel_Ax3_L_Steer", "Wheel_ML", "Wheel_L3", "Wheel_SpinPivot_ML", "Wheel_Spin_ML", "Wheel_RL2_Spin"},
-           {"Wheel_Steer_MR", "Wheel_SteerPivot_MR", "Wheel_Ax3_R_Steer", "Wheel_MR", "Wheel_R3", "Wheel_SpinPivot_MR", "Wheel_Spin_MR", "Wheel_RR2_Spin"},
-       }) {
-    Pivot p = grabAny(hubPair);
-    if (p.ok()) hubWheels_.push_back(p);
+
+  // 8 фиксированных слотов: 0=FL, 1=FR, 2=RL, 3=RR, 4=ML, 5=MR, 6=RL2, 7=RR2
+  const std::array<std::initializer_list<const char*>, 8> hubNames = {{
+      {"Wheel_Steer_FL", "Wheel_SteerPivot_FL", "Wheel_FL_Steer", "Wheel_FL_Steer_Pivot", "Wheel_Ax1_L_Steer", "Wheel_TR_FL_Steer", "Wheel_FL", "Wheel_L1", "Wheel_SpinPivot_FL", "Wheel_Spin_FL", "Wheel_FL_Spin_Pivot", "Wheel_FL_Spin", "Wheel_F_Spin"},
+      {"Wheel_Steer_FR", "Wheel_SteerPivot_FR", "Wheel_FR_Steer", "Wheel_FR_Steer_Pivot", "Wheel_Ax1_R_Steer", "Wheel_TR_FR_Steer", "Wheel_FR", "Wheel_R1", "Wheel_SpinPivot_FR", "Wheel_Spin_FR", "Wheel_FR_Spin_Pivot", "Wheel_FR_Spin"},
+      {"Wheel_Steer_RL", "Wheel_SteerPivot_RL", "Wheel_RL_Steer", "Wheel_RL_Steer_Pivot", "Wheel_RL_Static_Pivot", "Wheel_RL_Carrier", "Wheel_RL_Hub", "Wheel_Ax2_L_Steer", "Wheel_TR_RL_Spin", "Wheel_RL", "Wheel_L2", "Wheel_SpinPivot_RL", "Wheel_Spin_RL", "Wheel_RL_Spin_Pivot", "Wheel_RL_Spin", "Wheel_RL1_Spin", "Wheel_R_Spin"},
+      {"Wheel_Steer_RR", "Wheel_SteerPivot_RR", "Wheel_RR_Steer", "Wheel_RR_Steer_Pivot", "Wheel_RR_Static_Pivot", "Wheel_RR_Carrier", "Wheel_RR_Hub", "Wheel_Ax2_R_Steer", "Wheel_TR_RR_Spin", "Wheel_RR", "Wheel_R2", "Wheel_SpinPivot_RR", "Wheel_Spin_RR", "Wheel_RR_Spin_Pivot", "Wheel_RR_Spin", "Wheel_RR1_Spin"},
+      {"Wheel_ML_Steer_Pivot", "Wheel_ML_Steer", "Wheel_Steer_ML", "Wheel_SteerPivot_ML", "Wheel_ML_Spin_Pivot", "Wheel_ML_Spin", "Wheel_SpinPivot_ML", "Wheel_Spin_ML", "Wheel_ML"},
+      {"Wheel_MR_Steer_Pivot", "Wheel_MR_Steer", "Wheel_Steer_MR", "Wheel_SteerPivot_MR", "Wheel_MR_Spin_Pivot", "Wheel_MR_Spin", "Wheel_SpinPivot_MR", "Wheel_Spin_MR", "Wheel_MR"},
+      {"Wheel_RL2_Steer_Pivot", "Wheel_RL2_Steer", "Wheel_RL2_Spin_Pivot", "Wheel_RL2_Spin", "Wheel_Ax3_L_Steer", "Wheel_L3"},
+      {"Wheel_RR2_Steer_Pivot", "Wheel_RR2_Steer", "Wheel_RR2_Spin_Pivot", "Wheel_RR2_Spin", "Wheel_Ax3_R_Steer", "Wheel_R3"},
+  }};
+  const std::array<std::initializer_list<const char*>, 8> spinNames = {{
+      {"Wheel_Spin_FL", "Wheel_SpinPivot_FL", "Wheel_FL_Spin_Pivot", "Wheel_FL_Spin", "Wheel_Ax1_L_Spin", "Wheel_TR_FL_Spin", "Wheel_F_Spin", "Wheel_FL", "Wheel_L1"},
+      {"Wheel_Spin_FR", "Wheel_SpinPivot_FR", "Wheel_FR_Spin_Pivot", "Wheel_FR_Spin", "Wheel_Ax1_R_Spin", "Wheel_TR_FR_Spin", "Wheel_FR", "Wheel_R1"},
+      {"Wheel_Spin_RL", "Wheel_SpinPivot_RL", "Wheel_RL_Spin_Pivot", "Wheel_RL_Spin", "Wheel_Ax2_L_Spin", "Wheel_TR_RL_Spin", "Wheel_R_Spin", "Wheel_RL", "Wheel_RL1_Spin", "Wheel_L2"},
+      {"Wheel_Spin_RR", "Wheel_SpinPivot_RR", "Wheel_RR_Spin_Pivot", "Wheel_RR_Spin", "Wheel_Ax2_R_Spin", "Wheel_TR_RR_Spin", "Wheel_RR", "Wheel_RR1_Spin", "Wheel_R2"},
+      {"Wheel_ML_Spin_Pivot", "Wheel_ML_Spin", "Wheel_Spin_ML", "Wheel_SpinPivot_ML", "Wheel_ML"},
+      {"Wheel_MR_Spin_Pivot", "Wheel_MR_Spin", "Wheel_Spin_MR", "Wheel_SpinPivot_MR", "Wheel_MR"},
+      {"Wheel_RL2_Spin_Pivot", "Wheel_RL2_Spin", "Wheel_Ax3_L_Spin", "Wheel_L3"},
+      {"Wheel_RR2_Spin_Pivot", "Wheel_RR2_Spin", "Wheel_Ax3_R_Spin", "Wheel_R3"},
+  }};
+  for (size_t i = 0; i < 8; i++) {
+    hubWheels_[i] = grabAny(hubNames[i]);
+    spinWheels_[i] = grabAny(spinNames[i]);
   }
-  for (const auto& pair : std::vector<std::initializer_list<const char*>>{
-           {"Wheel_Spin_FL", "Wheel_SpinPivot_FL", "Wheel_FL_Spin_Pivot", "Wheel_FL_Spin", "Wheel_Ax1_L_Spin", "Wheel_TR_FL_Spin", "Wheel_F_Spin", "Wheel_FL", "Wheel_L1"},
-           {"Wheel_Spin_FR", "Wheel_SpinPivot_FR", "Wheel_FR_Spin_Pivot", "Wheel_FR_Spin", "Wheel_Ax1_R_Spin", "Wheel_TR_FR_Spin", "Wheel_FR", "Wheel_R1"},
-           {"Wheel_Spin_RL", "Wheel_SpinPivot_RL", "Wheel_RL_Spin_Pivot", "Wheel_RL_Spin", "Wheel_Ax2_L_Spin", "Wheel_TR_RL_Spin", "Wheel_R_Spin", "Wheel_RL", "Wheel_RL1_Spin", "Wheel_L2"},
-           {"Wheel_Spin_RR", "Wheel_SpinPivot_RR", "Wheel_RR_Spin_Pivot", "Wheel_RR_Spin", "Wheel_Ax2_R_Spin", "Wheel_TR_RR_Spin", "Wheel_RR", "Wheel_RR1_Spin", "Wheel_R2"},
-           {"Wheel_Spin_ML", "Wheel_SpinPivot_ML", "Wheel_ML_Spin_Pivot", "Wheel_ML_Spin", "Wheel_Ax3_L_Spin", "Wheel_ML", "Wheel_RL2_Spin", "Wheel_L3"},
-           {"Wheel_Spin_MR", "Wheel_SpinPivot_MR", "Wheel_MR_Spin_Pivot", "Wheel_MR_Spin", "Wheel_Ax3_R_Spin", "Wheel_MR", "Wheel_RR2_Spin", "Wheel_R3"},
-       }) {
-    Pivot p = grabAny(pair);
-    if (p.ok()) spinWheels_.push_back(p);
+  if (inst_.root) {
+    inst_.root->updateMatrixWorld(true);
+    Matrix4 invRoot = inst_.root->matrixWorld.clone().invert();
+    for (size_t i = 0; i < 8; i++) {
+      const Pivot& hp = hubWheels_[i].ok() ? hubWheels_[i] : spinWheels_[i];
+      if (!hp.ok()) continue;
+      Matrix4 rel;
+      rel.multiplyMatrices(invRoot, hp.g->matrixWorld);
+      const double rx = rel.elements[12] * rootScale_;
+      const double ry = rel.elements[13] * rootScale_ + rootOffsetY_;
+      const double rz = rel.elements[14] * rootScale_;
+      wheelRestLocal_[i].set(rx, ry, rz);
+      hasWheelRest_[i] = true;
+      LocalBox wb;
+      const std::shared_ptr<Group>& meas = spinWheels_[i].ok() ? spinWheels_[i].g : hp.g;
+      meas->traverse([&](Object3D& o) {
+        if (o.type != ObjectType::Mesh) return;
+        const LocalBox mb = meshBoxInRoot(static_cast<Mesh&>(o), invRoot);
+        if (mb.valid()) {
+          wb.expand(Vector3(mb.x0, mb.y0, mb.z0));
+          wb.expand(Vector3(mb.x1, mb.y1, mb.z1));
+        }
+      });
+      if (wb.valid() && (wb.y1 - wb.y0) > 0.25) {
+        wheelRadiusLocal_[i] = std::clamp(0.5 * (wb.y1 - wb.y0) * rootScale_, 0.18, 0.95);
+      } else if (ry > 0.18 && ry < 0.95) {
+        wheelRadiusLocal_[i] = ry;
+      }
+    }
   }
   // 3.0.0: detect sliding side door vans (T4, Kastenwagen, Sprinter) so doorRR slides along rail instead of swinging
   slidingRightDoor_ = (assetId_ == "t4" || assetId_ == "kastenwagen" || assetId_ == "minibus_sprinter");
@@ -1009,6 +1105,35 @@ void ExpVehicleRig::bindPivots() {
   }
   if (tarpMode_ != 0) setTrailerTarp(tarpMode_);
   steeringWheel_ = grabAny({"SteeringWheel", "SteeringWheel_Pivot", "Steering_Wheel_Pivot", "VDV_SteeringWheel_Pivot", "Setra_SteeringWheel_Pivot", "Cab_SteeringWheel_Pivot", "Handlebar"});
+  if (steeringWheel_.ok() && inst_.root) {
+    inst_.root->updateMatrixWorld(true);
+    Matrix4 invRoot = inst_.root->matrixWorld.clone().invert();
+    Matrix4 rel;
+    rel.multiplyMatrices(invRoot, steeringWheel_.g->matrixWorld);
+    swCenterRoot_.set(rel.elements[12], rel.elements[13], rel.elements[14]);
+    Euler swEul;
+    swEul.setFromQuaternion(steeringWheel_.baseQuat, Euler::YXZ);
+    swTilt_ = std::abs(swEul.x) > 0.01 ? swEul.x : -0.36;
+    Matrix4 invSw = steeringWheel_.g->matrixWorld.clone().invert();
+    double maxRimR = 0.0;
+    steeringWheel_.g->traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh) return;
+      auto& mesh = static_cast<Mesh&>(o);
+      if (!mesh.geometry) return;
+      const AttrPtr pos = mesh.geometry->position();
+      if (!pos) return;
+      Matrix4 toSw;
+      toSw.multiplyMatrices(invSw, mesh.matrixWorld);
+      Vector3 v;
+      for (size_t i = 0; i < pos->count(); i++) {
+        v.set(pos->getX(i), pos->getY(i), pos->getZ(i)).applyMatrix4(toSw);
+        maxRimR = std::max(maxRimR, std::hypot(v.x, v.y));
+      }
+    });
+    // Вычитаем половину толщины обода (~16 мм), чтобы получить точный радиус линии хвата рук.
+    swRadiusRoot_ = (maxRimR > 0.10 && maxRimR < 0.35) ? std::clamp(maxRimR - 0.016, 0.13, 0.28) : 0.175;
+    hasSteeringWheel_ = true;
+  }
   navScreen_ = grabAny({"NavScreen", "NavScreen_Pivot", "MFD_Screen", "GPS_Screen"});
   stopSign_ = grabAny({"StopSign", "StopPolizei", "MatrixSign"});
 
@@ -1109,6 +1234,64 @@ void ExpVehicleRig::setPaint(int hex) {
   applyPaint();
 }
 
+void ExpVehicleRig::applyWheelSlot(int slot) {
+  if (slot < 0 || slot >= 8 || !active()) return;
+  const size_t i = static_cast<size_t>(slot);
+  const bool hidden = hideWheels_ || wheelDetached_[i];
+  const double invScale = 1.0 / std::max(0.1, rootScale_);
+  const double compY = -bodyRideOffsetY_ * invScale;
+  const double steerA = wheelSteerAngle_[i];
+  const double spinA = wheelSpinAngle_[i];
+  const double cam = wheelCamber_[i];
+  const double toe = cam * 0.22;
+
+  if (hubWheels_[i].ok()) {
+    hubWheels_[i].g->visible = !hidden;
+    hubWheels_[i].g->position.y = hubWheels_[i].basePos.y + wheelSuspDelta_[i] + compY;
+  }
+  if (spinWheels_[i].ok() && spinWheels_[i].g != hubWheels_[i].g) {
+    spinWheels_[i].g->visible = !hidden;
+  }
+
+  const bool samePivot = hubWheels_[i].ok() && spinWheels_[i].ok() && (hubWheels_[i].g == spinWheels_[i].g);
+  if (samePivot) {
+    Quaternion qY, qZ, qX;
+    qY.setFromAxisAngle(Vector3(0, 1, 0), -steerA + toe);
+    qZ.setFromAxisAngle(Vector3(0, 0, 1), cam);
+    qX.setFromAxisAngle(Vector3(1, 0, 0), -spinA);
+    hubWheels_[i].g->quaternion.copy(hubWheels_[i].baseQuat).multiply(qY).multiply(qZ).multiply(qX);
+  } else {
+    if (hubWheels_[i].ok()) {
+      Quaternion qY, qZ;
+      qY.setFromAxisAngle(Vector3(0, 1, 0), -steerA + toe);
+      qZ.setFromAxisAngle(Vector3(0, 0, 1), cam);
+      hubWheels_[i].g->quaternion.copy(hubWheels_[i].baseQuat).multiply(qY).multiply(qZ);
+    }
+    if (spinWheels_[i].ok()) {
+      Quaternion qX;
+      qX.setFromAxisAngle(Vector3(1, 0, 0), -spinA);
+      spinWheels_[i].g->quaternion.copy(spinWheels_[i].baseQuat).multiply(qX);
+    }
+  }
+}
+
+void ExpVehicleRig::applyPersistentOverrides() {
+  if (!active()) return;
+  if (inst_.root) {
+    inst_.root->position.y = rootOffsetY_ + bodyRideOffsetY_;
+  }
+  if (brandOverlayGroup_) {
+    brandOverlayGroup_->position.y = bodyRideOffsetY_;
+  }
+  for (Object3D* o : mirrorStaticParts_) {
+    if (o) o->visible = !liveMirrorsActive_;
+  }
+  for (const std::string& part : detachedParts_) {
+    if (auto piv = resolvePartPivot(part)) piv->visible = false;
+  }
+  for (int i = 0; i < 8; i++) applyWheelSlot(i);
+}
+
 void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y, double restWheelY) {
   if (!active()) return;
   if (bikeSteer_.ok() && !steer.empty()) {
@@ -1116,47 +1299,95 @@ void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vecto
     q.setFromAxisAngle(Vector3(0, 1, 0), -steer[0]);
     bikeSteer_.g->quaternion.copy(bikeSteer_.baseQuat).multiply(q);
   }
-  if (steerFL_.ok() && !steer.empty()) {
+  const double frontSteerL = !steer.empty() ? steer[0] : 0.0;
+  const double frontSteerR = steer.size() > 1 ? steer[1] : frontSteerL;
+  const double rearS = (assetId_ == "forklift_25") ? frontSteerL : (assetId_ == "mobile_crane" ? -frontSteerL * 0.45 : 0.0);
+
+  // Расчёт углов поворота для всех 8 слотов (вторая рулевая ось ML/MR у 8x8 поворачивает на 0.62 * frontSteer).
+  wheelSteerAngle_[0] = steerFL_.ok() ? frontSteerL : 0.0;
+  wheelSteerAngle_[1] = steerFR_.ok() ? frontSteerR : 0.0;
+  wheelSteerAngle_[2] = steerRL_.ok() ? rearS : 0.0;
+  wheelSteerAngle_[3] = steerRR_.ok() ? rearS : 0.0;
+  wheelSteerAngle_[4] = steerML_.ok() ? (steer.size() > 4 ? steer[4] : frontSteerL * 0.62) : 0.0;
+  wheelSteerAngle_[5] = steerMR_.ok() ? (steer.size() > 5 ? steer[5] : frontSteerR * 0.62) : 0.0;
+  wheelSteerAngle_[6] = (assetId_ == "mobile_crane") ? rearS : 0.0;
+  wheelSteerAngle_[7] = (assetId_ == "mobile_crane") ? rearS : 0.0;
+
+  // Отдельные рулевые узлы, не совпадающие со слотом ступицы (например, FrontFork мотоцикла или Ax3 у крана).
+  const auto syncExtraSteer = [&](const Pivot& p, int slot, double ang) {
+    if (!p.ok()) return;
+    if (slot >= 0 && slot < 8 && hubWheels_[static_cast<size_t>(slot)].ok() && hubWheels_[static_cast<size_t>(slot)].g == p.g) return;
     Quaternion q;
-    q.setFromAxisAngle(Vector3(0, 1, 0), -steer[0]);
-    steerFL_.g->quaternion.copy(steerFL_.baseQuat).multiply(q);
-  }
-  if (steerFR_.ok() && steer.size() > 1) {
-    Quaternion q;
-    q.setFromAxisAngle(Vector3(0, 1, 0), -steer[1]);
-    steerFR_.g->quaternion.copy(steerFR_.baseQuat).multiply(q);
-  }
-  // Rear-axle steering (forklift rear steer or mobile crane 3rd axle counter-steer)
-  if (!steer.empty()) {
-    const double rearS = (assetId_ == "forklift_25") ? steer[0] : (assetId_ == "mobile_crane" ? -steer[0] * 0.45 : 0.0);
-    if (steerRL_.ok()) {
-      Quaternion q;
-      q.setFromAxisAngle(Vector3(0, 1, 0), -rearS);
-      steerRL_.g->quaternion.copy(steerRL_.baseQuat).multiply(q);
-    }
-    if (steerRR_.ok()) {
-      Quaternion q;
-      q.setFromAxisAngle(Vector3(0, 1, 0), -rearS);
-      steerRR_.g->quaternion.copy(steerRR_.baseQuat).multiply(q);
-    }
-  }
-  // Apply exact vertical suspension travel on the hub/suspension pivots so wheels visibly compress
-  // into the wheel arches and drop into road dips independently of body heave, pitch, and roll!
+    q.setFromAxisAngle(Vector3(0, 1, 0), -ang);
+    p.g->quaternion.copy(p.baseQuat).multiply(q);
+  };
+  syncExtraSteer(steerFL_, 0, frontSteerL);
+  syncExtraSteer(steerFR_, 1, frontSteerR);
+  syncExtraSteer(steerML_, 4, wheelSteerAngle_[4]);
+  syncExtraSteer(steerMR_, 5, wheelSteerAngle_[5]);
+  syncExtraSteer(steerRL_, 2, rearS);
+  syncExtraSteer(steerRR_, 3, rearS);
+
+  // Продольный диапазон осей для плавной интерполяции хода подвески на 6x6 и 8x8.
   const double invScale = 1.0 / std::max(0.1, rootScale_);
-  for (size_t i = 0; i < hubWheels_.size(); i++) {
-    const size_t src = i < y.size() ? i : (y.size() >= 4 ? (2 + (i % 2)) : 0);
-    if (src >= y.size() || !std::isfinite(y[src])) continue;
-    const double refY = restWheelY > 0.05 ? restWheelY : (hubWheels_[i].basePos.y * rootScale_ + rootOffsetY_);
-    const double delta = std::clamp((y[src] - refY) * invScale, -0.26, 0.26);
-    hubWheels_[i].g->position.y = hubWheels_[i].basePos.y + delta;
+  const bool hasRear2 = hubWheels_[6].ok() || hubWheels_[7].ok();
+  const double zFrontRef = hasWheelRest_[0] ? wheelRestLocal_[0].z : -1.5;
+  const double zRearRef = hasRear2 ? (hasWheelRest_[6] ? wheelRestLocal_[6].z : 3.0)
+                                   : (hasWheelRest_[2] ? wheelRestLocal_[2].z : 1.5);
+  const double zSpan = std::max(0.5, zRearRef - zFrontRef);
+
+  for (size_t i = 0; i < 8; i++) {
+    if (!hubWheels_[i].ok() && !spinWheels_[i].ok()) continue;
+    const size_t side = i % 2;  // 0 = left, 1 = right
+
+    // Вертикальный ход подвески: прямой при >= 6/8 входах или линейная интерполяция по координате Z оси на 4-колёсной физике.
+    if (!y.empty()) {
+      double yVal = std::numeric_limits<double>::quiet_NaN();
+      if (i < y.size() && std::isfinite(y[i])) {
+        if (hasRear2 && y.size() == 4 && (i == 2 || i == 3)) {
+          // На 8x8 третья ось (RL/RR) находится между передней и крайней задней (RL2/RR2).
+          const double yF = y[side];
+          const double yR = y[2 + side];
+          const double t = hasWheelRest_[i] ? std::clamp((wheelRestLocal_[i].z - zFrontRef) / zSpan, 0.0, 1.0) : 0.72;
+          yVal = yF + (yR - yF) * t;
+        } else {
+          yVal = y[i];
+        }
+      } else if (y.size() >= 4) {
+        const double yF = y[side];
+        const double yR = y[2 + side];
+        if (std::isfinite(yF) && std::isfinite(yR)) {
+          if (i == 6 || i == 7) {
+            yVal = yR;
+          } else {
+            const double t = hasWheelRest_[i] ? std::clamp((wheelRestLocal_[i].z - zFrontRef) / zSpan, 0.0, 1.0) : 0.5;
+            yVal = yF + (yR - yF) * t;
+          }
+        }
+      } else if (std::isfinite(y[0])) {
+        yVal = y[0];
+      }
+      if (std::isfinite(yVal) && hubWheels_[i].ok()) {
+        const double refY = restWheelY > 0.05 ? restWheelY : (hubWheels_[i].basePos.y * rootScale_ + rootOffsetY_);
+        wheelSuspDelta_[i] = std::clamp((yVal - refY) * invScale, -0.28, 0.28);
+      }
+    }
+
+    // Вращение колеса вокруг X: прямое при полном векторе spin или согласованное со стороной на 6x6/8x8.
+    if (!spin.empty()) {
+      if (i < spin.size()) {
+        wheelSpinAngle_[i] = spin[i];
+      } else if (spin.size() >= 4) {
+        if (i == 4 || i == 5) wheelSpinAngle_[i] = 0.5 * (spin[side] + spin[2 + side]);
+        else wheelSpinAngle_[i] = spin[2 + side];
+      } else {
+        wheelSpinAngle_[i] = spin[0];
+      }
+    }
+
+    applyWheelSlot(static_cast<int>(i));
   }
-  for (size_t i = 0; i < spinWheels_.size(); i++) {
-    const size_t src = i < spin.size() ? i : (spin.size() >= 4 ? (2 + (i % 2)) : 0);
-    if (src >= spin.size()) continue;
-    Quaternion q;
-    q.setFromAxisAngle(Vector3(1, 0, 0), -spin[src]);
-    spinWheels_[i].g->quaternion.copy(spinWheels_[i].baseQuat).multiply(q);
-  }
+
   if (!spin.empty()) {
     const double rearSpin = spin.size() > 1 ? spin.back() : spin[0];
     if (bikeSprocket_.ok()) {
@@ -1491,7 +1722,13 @@ void ExpVehicleRig::setPlaneState(double propAngle, double flapsDeg, double aile
 }
 
 void ExpVehicleRig::bindNavScreen(const TexturePtr& liveTex, bool live) {
-  if (!active() || !liveTex) return;
+  if (!active()) return;
+  if (!liveTex) {
+    if (navOverlayMesh_) navOverlayMesh_->visible = false;
+    if (navSourceMesh_ && navSourceSingleEnd_) navSourceMesh_->visible = true;
+    hasNavBound_ = false;
+    return;
+  }
   if (navOverlayMesh_ && navOverlayMesh_->material) {
     Material& m = *navOverlayMesh_->material;
     if (m.map != liveTex) {
@@ -1499,6 +1736,8 @@ void ExpVehicleRig::bindNavScreen(const TexturePtr& liveTex, bool live) {
       m.needsUpdate();
     }
     m.color.setHex(live ? 0xffffff : 0xc8ccd0);
+    navOverlayMesh_->visible = true;
+    if (navSourceMesh_ && navSourceSingleEnd_) navSourceMesh_->visible = false;
     hasNavBound_ = true;
     return;
   }
@@ -1523,12 +1762,21 @@ void ExpVehicleRig::bindNavScreen(const TexturePtr& liveTex, bool live) {
 }
 
 void ExpVehicleRig::bindCluster(const TexturePtr& clusterTex) {
-  if (!active() || !clusterTex || !clusterOverlayMesh_ || !clusterOverlayMesh_->material) return;
+  if (!active() || !clusterOverlayMesh_ || !clusterOverlayMesh_->material) return;
+  if (!clusterTex) {
+    clusterOverlayMesh_->visible = false;
+    if (clusterSourceMesh_ && clusterSourceSingleEnd_) clusterSourceMesh_->visible = true;
+    hasClusterBound_ = false;
+    return;
+  }
   Material& m = *clusterOverlayMesh_->material;
   if (m.map != clusterTex) {
     m.map = clusterTex;
     m.needsUpdate();
   }
+  clusterOverlayMesh_->visible = true;
+  if (clusterSourceMesh_ && clusterSourceSingleEnd_) clusterSourceMesh_->visible = false;
+  hasClusterBound_ = true;
 }
 
 void ExpVehicleRig::setOpacity(double opacity) {
@@ -1568,6 +1816,159 @@ void ExpVehicleRig::setMirrorRenderHidden(int which, bool hidden) {
     for (Object3D* o : mirrorOcclR_)
       if (o) o->visible = !hidden;
   }
+}
+
+void ExpVehicleRig::setLiveMirrorsActive(bool active) {
+  liveMirrorsActive_ = active;
+  if (!loaded_) return;
+  for (Object3D* o : mirrorStaticParts_) {
+    if (o) o->visible = !active;
+  }
+}
+
+void ExpVehicleRig::setWheelDamage(int corner, bool detached, double camberRad) {
+  if (corner < 0 || corner >= 8) return;
+  const size_t i = static_cast<size_t>(corner);
+  wheelDetached_[i] = detached;
+  wheelCamber_[i] = std::isfinite(camberRad) ? std::clamp(camberRad, -0.75, 0.75) : 0.0;
+  if (active()) applyWheelSlot(corner);
+}
+
+bool ExpVehicleRig::wheelDetached(int corner) const {
+  if (corner < 0 || corner >= 8) return false;
+  return wheelDetached_[static_cast<size_t>(corner)];
+}
+
+double ExpVehicleRig::wheelCamber(int corner) const {
+  if (corner < 0 || corner >= 8) return 0.0;
+  return wheelCamber_[static_cast<size_t>(corner)];
+}
+
+std::shared_ptr<Group> ExpVehicleRig::resolvePartPivot(const std::string& part) const {
+  const std::string lo = lowerStr(part);
+  if (lo == "hood" || lo == "bonnet" || lo == "hood_pivot" || lo == "bonnet_pivot") return hood_.g;
+  if (lo == "doorl" || lo == "doorfl" || lo == "door_fl" || lo == "fl" || lo == "door_fl_pivot") return doorFL_.g;
+  if (lo == "doorr" || lo == "doorfr" || lo == "door_fr" || lo == "fr" || lo == "door_fr_pivot") return doorFR_.g;
+  if (lo == "doorrl" || lo == "door_rl" || lo == "rl" || lo == "door_rl_pivot") return doorRL_.g;
+  if (lo == "doorrr" || lo == "door_rr" || lo == "rr" || lo == "door_rr_pivot") return doorRR_.g;
+  if (lo == "trunk" || lo == "boot" || lo == "tailgate" || lo == "hatch" || lo == "trunk_pivot" || lo == "trunk_lid_pivot" || lo == "tailgate_pivot")
+    return trunk_.g;
+  if (lo == "reardoorl" || lo == "reardoor_l" || lo == "reardoor_l_pivot") return rearDoorL_.g;
+  if (lo == "reardoorr" || lo == "reardoor_r" || lo == "reardoor_r_pivot") return rearDoorR_.g;
+  if (auto exact = node(part)) return exact;
+  return nullptr;
+}
+
+void ExpVehicleRig::setPartDetached(const std::string& part, bool detached) {
+  const std::string key = lowerStr(part);
+  if (detached) detachedParts_.insert(key);
+  else detachedParts_.erase(key);
+  if (!active()) return;
+  if (auto piv = resolvePartPivot(part)) {
+    piv->visible = !detached;
+  }
+}
+
+ObjectPtr ExpVehicleRig::cloneDetachedPart(const std::string& part) const {
+  if (!active() || !inst_.root) return nullptr;
+  std::shared_ptr<Group> piv = resolvePartPivot(part);
+  if (!piv) return nullptr;
+
+  inst_.root->updateMatrixWorld(true);
+  Matrix4 invRoot = inst_.root->matrixWorld.clone().invert();
+
+  std::vector<const Mesh*> meshes;
+  LocalBox box;
+  piv->traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    const auto& mesh = static_cast<const Mesh&>(o);
+    if (!mesh.geometry || !mesh.material) return;
+    const LocalBox mb = meshBoxInRoot(mesh, invRoot);
+    if (!mb.valid()) return;
+    box.expand(Vector3(mb.x0, mb.y0, mb.z0));
+    box.expand(Vector3(mb.x1, mb.y1, mb.z1));
+    meshes.push_back(&mesh);
+  });
+  if (meshes.empty() || !box.valid()) return nullptr;
+
+  // Центрируем клонированную деталь в её центре масс (с учётом rootScale_), чтобы обломок вращался естественно.
+  const double cx = (box.x0 + box.x1) * 0.5 * rootScale_;
+  const double cy = (box.y0 + box.y1) * 0.5 * rootScale_;
+  const double cz = (box.z0 + box.z1) * 0.5 * rootScale_;
+
+  auto out = make<Group>();
+  out->name = "detached:" + part;
+  Matrix4 scaleMat;
+  scaleMat.makeScale(rootScale_, rootScale_, rootScale_);
+  for (const Mesh* src : meshes) {
+    Matrix4 rel;
+    rel.multiplyMatrices(invRoot, src->matrixWorld);
+    rel.premultiply(scaleMat);
+    rel.elements[12] -= cx;
+    rel.elements[13] -= cy;
+    rel.elements[14] -= cz;
+
+    auto nm = make<Mesh>(src->geometry->clone(), src->material);
+    nm->name = src->name;
+    rel.decompose(nm->position, nm->quaternion, nm->scale);
+    nm->castShadow = !src->material->transparent;
+    nm->receiveShadow = false;
+    out->add(nm);
+  }
+  return out;
+}
+
+void ExpVehicleRig::clearDamage() {
+  wheelDetached_.fill(false);
+  wheelCamber_.fill(0.0);
+  if (active()) {
+    for (const std::string& part : detachedParts_) {
+      if (auto piv = resolvePartPivot(part)) piv->visible = true;
+    }
+  }
+  detachedParts_.clear();
+  if (active()) {
+    for (int i = 0; i < 8; i++) applyWheelSlot(i);
+  }
+}
+
+bool ExpVehicleRig::steeringWheelLocal(Vector3& outCenter, double& outRadius) const {
+  if (!active() || !hasSteeringWheel_) return false;
+  outCenter.set(swCenterRoot_.x * rootScale_, swCenterRoot_.y * rootScale_ + rootOffsetY_ + bodyRideOffsetY_, swCenterRoot_.z * rootScale_);
+  outRadius = swRadiusRoot_ * rootScale_;
+  return true;
+}
+
+bool ExpVehicleRig::localBounds(Vector3& outMin, Vector3& outMax) const {
+  if (!active()) return false;
+  const std::array<double, 6>& b = hasBodyBox_ ? bodyBox_ : localBox_;
+  if (b[3] <= b[0] || b[5] <= b[2]) return false;
+  outMin.set(b[0] * rootScale_, b[1] * rootScale_ + rootOffsetY_, b[2] * rootScale_);
+  outMax.set(b[3] * rootScale_, b[4] * rootScale_ + rootOffsetY_, b[5] * rootScale_);
+  return true;
+}
+
+bool ExpVehicleRig::wheelLocalPos(int corner, Vector3& outPos, double& outRadius) const {
+  if (!active() || corner < 0 || corner >= 8) return false;
+  const size_t i = static_cast<size_t>(corner);
+  if (!hasWheelRest_[i]) return false;
+  outPos.copy(wheelRestLocal_[i]);
+  outRadius = wheelRadiusLocal_[i];
+  return true;
+}
+
+void ExpVehicleRig::setHideWheels(bool hide) {
+  hideWheels_ = hide;
+  if (!active()) return;
+  for (int i = 0; i < 8; i++) applyWheelSlot(i);
+}
+
+void ExpVehicleRig::setBodyRideOffset(double dy) {
+  bodyRideOffsetY_ = std::isfinite(dy) ? std::clamp(dy, -0.15, 0.15) : 0.0;
+  if (!active()) return;
+  if (inst_.root) inst_.root->position.y = rootOffsetY_ + bodyRideOffsetY_;
+  if (brandOverlayGroup_) brandOverlayGroup_->position.y = bodyRideOffsetY_;
+  for (int i = 0; i < 8; i++) applyWheelSlot(i);
 }
 
 }  // namespace fs

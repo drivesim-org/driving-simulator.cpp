@@ -44,7 +44,8 @@ gltf::MaterialMaker makeVehicleMaterialMaker(const std::shared_ptr<const gltf::H
     // Keep translucent glass and pure emissive lamps on standard shaded materials so alpha/emissive stay crisp.
     const bool isGlass = of.alphaMode == "BLEND";
     const bool hasEmissive = of.emissive[0] > 0.25 || of.emissive[1] > 0.25 || of.emissive[2] > 0.25 || of.emissiveTex >= 0;
-    const bool wantPbr = !isGlass && !hasEmissive && (of.normalTex >= 0 || of.roughTex >= 0 || of.roughness < 0.92 || of.metallic > 0.05);
+    // Расширенный порог roughness <= 0.96, чтобы потолок (beige_headliner 0.92), алькантара и мягкий пластик салона получали плавный PBR-шейдинг.
+    const bool wantPbr = !isGlass && !hasEmissive && (of.normalTex >= 0 || of.roughTex >= 0 || of.roughness <= 0.96 || of.metallic > 0.05);
     if (!wantPbr) return nullptr;
 
     const int normal = of.normalTex;
@@ -120,9 +121,11 @@ bool isArticulatedOrSpecialNode(const std::string& name, bool isHuman, ModelLod 
       lo.rfind("wheel_rl2", 0) == 0 || lo.rfind("wheel_rr2", 0) == 0 ||
       lo.rfind("wheel_fl_steer", 0) == 0 || lo.rfind("wheel_fr_steer", 0) == 0 ||
       lo.rfind("wheel_rl_steer", 0) == 0 || lo.rfind("wheel_rr_steer", 0) == 0 ||
+      lo.rfind("wheel_ml_steer", 0) == 0 || lo.rfind("wheel_mr_steer", 0) == 0 ||
       lo.rfind("wheel_fl_spin", 0) == 0 || lo.rfind("wheel_fr_spin", 0) == 0 ||
       lo.rfind("wheel_rl_spin", 0) == 0 || lo.rfind("wheel_rr_spin", 0) == 0 ||
       lo.rfind("wheel_ml_spin", 0) == 0 || lo.rfind("wheel_mr_spin", 0) == 0 ||
+      lo.rfind("wheel_rl2_spin", 0) == 0 || lo.rfind("wheel_rr2_spin", 0) == 0 ||
       lo.rfind("wheel_rl_carrier", 0) == 0 || lo.rfind("wheel_rr_carrier", 0) == 0 ||
       lo.rfind("busdoor_", 0) == 0 || lo.rfind("boomext_", 0) == 0 || lo.rfind("tele_", 0) == 0 ||
       lo.rfind("outrig", 0) == 0 || lo.rfind("jack_", 0) == 0 || lo.rfind("flap_", 0) == 0 || lo.rfind("aileron_", 0) == 0)
@@ -406,6 +409,50 @@ void compactVehicleHierarchy(gltf::BuiltHierarchy& built, const std::string& id,
   built.root->updateMatrixWorld(true);
 }
 
+/** Отключаем самозатенение на интерьерных и кузовных мешах ТС, чтобы исключить зубчатый shadow acne в салоне. */
+void sanitizeVehicleShadows(gltf::BuiltHierarchy& built, bool isHuman) {
+  if (!built.root) return;
+  built.root->traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    auto& mesh = static_cast<Mesh&>(o);
+    if (!isHuman) {
+      mesh.receiveShadow = false;
+      return;
+    }
+    if (mesh.material && mesh.material->side == Side::Double) {
+      mesh.receiveShadow = false;
+    }
+  });
+}
+
+/** Приблизительный объём CPU/GPU-памяти (геометрия + декодированные текстуры с мипмапами) одного шаблона. */
+size_t estimateTemplateBytes(const gltf::BuiltHierarchy& built, const gltf::HierarchyModel& model) {
+  size_t total = 4096u + model.nodes.size() * 256u;
+  if (built.root) {
+    std::unordered_set<const BufferGeometry*> seenGeo;
+    built.root->traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh) return;
+      const auto& mesh = static_cast<const Mesh&>(o);
+      if (!mesh.geometry || !seenGeo.insert(mesh.geometry.get()).second) return;
+      for (const auto& [attrName, attrPtr] : mesh.geometry->attributes) {
+        (void)attrName;
+        if (attrPtr) total += attrPtr->length() * sizeof(float);
+      }
+      if (mesh.geometry->index) total += mesh.geometry->index->length() * sizeof(uint32_t);
+    });
+  }
+  for (const gltf::Image& im : model.images) {
+    if (im.bytes.empty()) continue;
+    int w = 0, h = 0;
+    if (gltf::imageSize(im.bytes, w, h)) {
+      total += (static_cast<size_t>(w) * static_cast<size_t>(h) * 4u * 4u) / 3u;
+    } else {
+      total += im.bytes.size() * 4u;
+    }
+  }
+  return total;
+}
+
 }  // namespace
 
 VehicleStream& VehicleStream::get() {
@@ -435,7 +482,48 @@ void VehicleStream::clear() {
   loading_.clear();
   failed_.clear();
   queue_.clear();
+  cacheBytes_ = 0;
+  lruClock_ = 0;
   version_++;
+}
+
+void VehicleStream::setMaxCacheBytes(size_t maxBytes) {
+  maxCacheBytes_ = std::max<size_t>(8u * 1024u * 1024u, maxBytes);
+  evictIfNeeded(Key{"", -1});
+}
+
+bool VehicleStream::hasCached(const std::string& id, ModelLod lod) const {
+  const ModelLod eff = singleLodModel(id) ? ModelLod::Full : lod;
+  return cache_.count(Key{id, static_cast<int>(eff)}) > 0;
+}
+
+void VehicleStream::setPinnedAsset(const std::string& id) {
+  pinnedAssetId_ = id;
+}
+
+void VehicleStream::evictIfNeeded(const Key& keepKey) {
+  if (cacheBytes_ <= maxCacheBytes_) return;
+  auto pickVictim = [&](int targetLod, bool allowSingleLod) -> std::unordered_map<Key, std::unique_ptr<LoadedTemplate>, KeyHash>::iterator {
+    auto best = cache_.end();
+    for (auto it = cache_.begin(); it != cache_.end(); ++it) {
+      if (it->first == keepKey) continue;
+      if (!pinnedAssetId_.empty() && it->first.id == pinnedAssetId_) continue;
+      if (it->first.lod != targetLod) continue;
+      if (!allowSingleLod && singleLodModel(it->first.id)) continue;
+      if (best == cache_.end() || it->second->lastUsedTick < best->second->lastUsedTick) best = it;
+    }
+    return best;
+  };
+  // Сначала вытесняем неиспользуемые LOD0 (Full) сторонних моделей, затем LOD1 (Mid), сохраняя лёгкие Far-силуэты.
+  while (cacheBytes_ > maxCacheBytes_) {
+    auto victim = pickVictim(static_cast<int>(ModelLod::Full), false);
+    if (victim == cache_.end()) victim = pickVictim(static_cast<int>(ModelLod::Mid), false);
+    if (victim == cache_.end() && cacheBytes_ > maxCacheBytes_ * 2u) victim = pickVictim(static_cast<int>(ModelLod::Full), true);
+    if (victim == cache_.end()) break;
+    const size_t freed = victim->second ? victim->second->estimatedBytes : 0u;
+    cacheBytes_ = cacheBytes_ > freed ? (cacheBytes_ - freed) : 0u;
+    cache_.erase(victim);
+  }
 }
 
 std::string VehicleStream::fileNameFor(const std::string& id, ModelLod lod) const {
@@ -462,10 +550,21 @@ bool VehicleStream::parseAndStore(const std::string& id, ModelLod lod, const Byt
     if (why) *why = "hierarchy root missing";
     return false;
   }
+  const bool isHuman = (id.rfind("human_", 0) == 0);
+  sanitizeVehicleShadows(tpl->built, isHuman);
   compactVehicleHierarchy(tpl->built, id, lod);
+  sanitizeVehicleShadows(tpl->built, isHuman);
+  tpl->estimatedBytes = estimateTemplateBytes(tpl->built, *model);
+  tpl->lastUsedTick = ++lruClock_;
   const Key k{id, static_cast<int>(lod)};
+  if (auto old = cache_.find(k); old != cache_.end() && old->second) {
+    const size_t oldBytes = old->second->estimatedBytes;
+    cacheBytes_ = cacheBytes_ > oldBytes ? (cacheBytes_ - oldBytes) : 0u;
+  }
+  cacheBytes_ += tpl->estimatedBytes;
   cache_[k] = std::move(tpl);
   failed_.erase(k);
+  evictIfNeeded(k);
   version_++;
   return true;
 }
@@ -519,11 +618,17 @@ const LoadedTemplate* VehicleStream::request(const std::string& id, ModelLod wan
   const int wantIdx = static_cast<int>(effWanted);
 
   // Fast path: exact wanted LOD already cached.
-  if (auto it = cache_.find(Key{id, wantIdx}); it != cache_.end()) return it->second.get();
+  if (auto it = cache_.find(Key{id, wantIdx}); it != cache_.end()) {
+    it->second->lastUsedTick = ++lruClock_;
+    return it->second.get();
+  }
 
   // On native builds with local game_assets/ present, load synchronously right away.
   if (!failed_.count(Key{id, wantIdx}) && tryLoadLocalSync(id, effWanted)) {
-    if (auto it = cache_.find(Key{id, wantIdx}); it != cache_.end()) return it->second.get();
+    if (auto it = cache_.find(Key{id, wantIdx}); it != cache_.end()) {
+      it->second->lastUsedTick = ++lruClock_;
+      return it->second.get();
+    }
   }
 
   // 2.7.3: For player / full-detail requests (`ModelLod::Full`), prioritize LOD0 (and pivoted LOD1)
@@ -552,10 +657,16 @@ const LoadedTemplate* VehicleStream::request(const std::string& id, ModelLod wan
   // for Full player requests, never downgrade to pivotless LOD2 when LOD1/LOD0 is on the way).
   const int maxFallback = highPrio ? 1 : 2;
   for (int l = wantIdx; l <= maxFallback; ++l) {
-    if (auto it = cache_.find(Key{id, l}); it != cache_.end()) return it->second.get();
+    if (auto it = cache_.find(Key{id, l}); it != cache_.end()) {
+      it->second->lastUsedTick = ++lruClock_;
+      return it->second.get();
+    }
   }
   for (int l = wantIdx - 1; l >= 0; --l) {
-    if (auto it = cache_.find(Key{id, l}); it != cache_.end()) return it->second.get();
+    if (auto it = cache_.find(Key{id, l}); it != cache_.end()) {
+      it->second->lastUsedTick = ++lruClock_;
+      return it->second.get();
+    }
   }
   return nullptr;
 }
@@ -732,6 +843,7 @@ std::string VehicleStream::fleetAssetId(std::string_view modelKind, std::string_
   if (modelKind == "loaderCrane") return "loader_crane_truck";
   if (modelKind == "towerCrane") return "tower_crane";
   if (modelKind == "forklift") return "forklift_25";
+  if (modelKind == "offroad_4x4" || modelKind == "offroad_6x6" || modelKind == "offroad_8x8") return std::string(modelKind);
   return "";
 }
 

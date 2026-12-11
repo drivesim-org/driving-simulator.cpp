@@ -42,11 +42,18 @@ class TuningKitRig {
   const TuningSpec& current() const { return spec_; }
 
  private:
+  void rebuild();
+  void restoreCarState(PlayerCar* target);
+
   PlayerCar* car_ = nullptr;
   TuningSpec spec_;
   std::vector<std::shared_ptr<Group>> sportWheels_;
+  std::vector<std::shared_ptr<Group>> sportWheelSpinners_;
   std::array<double, 4> wheelRestX_{0, 0, 0, 0};
   std::array<double, 4> wheelRestZ_{0, 0, 0, 0};
+  std::array<double, 4> wheelRestR_{0.316, 0.316, 0.316, 0.316};
+  bool builtForExp_ = false;
+  uint64_t builtExpBuildId_ = 0;
   size_t activeParts_ = 0;
 };
 

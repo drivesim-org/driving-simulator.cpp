@@ -310,6 +310,9 @@ Task<void> bootGame() {
   }
   try {
     co_await game->boot(URLSearchParams(plat::locationSearch()));
+    // 3.0.0: гарантируем применение эффективного ограничения pixelCap (1.0 на high и ниже)
+    game->app.pixelRatioCap = effectivePixelCap(game->settings);
+    game->app.resize();
   } catch (const std::exception& e) {
     why = e.what();
   }
@@ -362,9 +365,16 @@ int main() {
   // 2.4 (lane r): back from an earlier version of this site – the settings as they were before it (game/versions.h)
   restoreAfterOldVersion(plat::locationBase());
   // (does this browser draw the 3D picture at all? – the WebGL 2 context is made on the page's canvas)
-  // (2.6 lane perf: smooth edges or not – the settings' choice, taken when the page starts)
+  // (2.6 lane perf / 3.0.0: отключаем 4x MSAA на WebGL2 high и ниже ради FPS на iGPU, оставляем на ultra/nomercy/custom)
   plat::gl::ContextOptions contextOptions;
-  contextOptions.antialias = loadSettings().antialias;
+  Settings startup = loadSettings();
+  const std::string qq = param("quality");
+  if (qq == "primitive" || qq == "verylow" || qq == "low" || qq == "medium" || qq == "high" || qq == "ultra" || qq == "nomercy")
+    startup.quality = qq;
+  const std::string qaa = param("antialias");
+  if (qaa == "1" || qaa == "on" || qaa == "true") contextOptions.antialias = true;
+  else if (qaa == "0" || qaa == "off" || qaa == "false") contextOptions.antialias = false;
+  else contextOptions.antialias = effectiveWebglAntialias(startup);
   if (!plat::gl::createContext("view", plat::innerWidth(), plat::innerHeight(), contextOptions)) {
     giveUp("webglMissing").detach();
     return 0;

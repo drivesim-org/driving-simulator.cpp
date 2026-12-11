@@ -38,6 +38,8 @@ struct PhWorldTree {
   int kind;
   /** optional secondary kind sharing the same model (-1: none) */
   int alsoKind;
+  /** опциональный предсобранный CC0 GLB в game_assets / VehicleStream (nullptr: только Poly Haven) */
+  const char* gameAsset = nullptr;
 };
 
 const std::vector<PhWorldTexture>& phWorldExtraTextures();
@@ -65,11 +67,11 @@ PhWorldStatus phWorldStatus();
  * Single-flight progressive fetch of all assets needed for Full Poly Haven World mode:
  *   1) core Poly Haven look textures (13)
  *   2) diverse building wall/roof variant textures (4)
- *   3) street furniture models (lamp, bench)
- *   4) lightweight / decimated 3D tree & bush models (shrub, conifer, broadleaf)
+ *   3) street furniture models (lamp, bench) — controlled by `loadProps`, independent of normal `maps`
+ *   4) lightweight / decimated 3D tree & bush models (pre-baked CC0 game_assets with Poly Haven API fallback)
  * Each downloaded asset is cached in patch::Assets so subsequent runs work offline.
  */
-Task<size_t> phWorldFetch(bool phone, bool maps, std::function<void()> onProgress = nullptr);
+Task<size_t> phWorldFetch(bool phone, bool maps, std::function<void()> onProgress = nullptr, bool loadProps = true);
 
 /**
  * Populate the 4 optional building variety slots (plaster2, stone, roofTiles2, roofSlate) on `look`

@@ -20,7 +20,7 @@
 
 namespace fs {
 
-class ExpVehicleRig;
+struct LoadedTemplate;
 struct LoadedTile;
 
 /** The parked cars of the loaded tiles. */
@@ -28,7 +28,7 @@ class ParkedCarRenderer {
  public:
   /** near by in detail (medium graphics and above) */
   bool detail = true;
-  /** 2.7.2: container for streamed 3D experimental parked cars (added to the scene by Game) */
+  /** 2.7.2 / 3.0.0: контейнер для GPU-инстансированных 3D-припаркованных машин (добавляется в сцену из Game) */
   const std::shared_ptr<Group> expGroup = make<Group>();
 
   ParkedCarRenderer();
@@ -46,6 +46,8 @@ class ParkedCarRenderer {
     double x = 0, y = 0, z = 0, yaw = 0;
     int model = 0;
     int colour = 0;
+    uint32_t paintHex = 0;
+    std::string assetId;
     size_t meshIdx = 0;
     int instIdx = 0;
     Matrix4 baseMat;
@@ -59,21 +61,48 @@ class ParkedCarRenderer {
     double cx = 0;
     double cz = 0;
   };
-  struct ExpParked {
+  struct HiddenSlot {
     std::string tileKey;
     size_t slotIdx = 0;
-    std::string assetId;
-    int paintHex = 0;
-    std::unique_ptr<ExpVehicleRig> rig;
+  };
+  struct TemplatePart {
+    GeometryPtr geo;
+    MaterialPtr mat;
+    bool isPaint = false;
+    bool castShadow = true;
+  };
+  struct AssetPool {
+    int builtLod = -1;
+    const LoadedTemplate* tplPtr = nullptr;
+    std::vector<TemplatePart> tplParts;
+    std::vector<std::shared_ptr<InstancedMesh>> meshes;
+    int capacity = 0;
+  };
+  struct Cand {
+    double dist2 = 0;
+    const std::string* tileKey = nullptr;
+    size_t slotIdx = 0;
   };
 
   void restoreAllExp();
+  void buildAssetTemplate(const std::string& assetId, const LoadedTemplate& tpl, AssetPool& pool);
+  void ensurePoolCapacity(const std::string& assetId, AssetPool& pool, int needed);
 
   std::vector<GeometryPtr> simple_;
   std::vector<GeometryPtr> detailed_;
   const MaterialPtr material_;
   std::unordered_map<std::string, TileCars> perTile_;
-  std::unordered_map<std::string, ExpParked> expActive_;
+  std::unordered_map<std::string, AssetPool> pools_;
+  std::vector<HiddenSlot> hiddenSlots_;
+  std::vector<Cand> cands_;
+  std::vector<InstancedMesh*> dirtyProc_;
+  uint64_t tileRev_ = 0;
+  uint64_t builtTileRev_ = 0;
+  uint64_t builtStreamVer_ = 0;
+  double builtX_ = 1e18;
+  double builtZ_ = 1e18;
+  bool expWasEnabled_ = false;
+  size_t expShownCount_ = 0;
 };
 
 }  // namespace fs

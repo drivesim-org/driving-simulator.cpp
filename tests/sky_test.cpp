@@ -28,10 +28,10 @@ const Color& colorOf(const UniformPtr& u) { return std::get<Color>(u->value); }
 int main() {
   Sky sky;
 
-  // the dome: the sky's own shader, drawn first, never culled, and neither writing nor testing depth – behind everything
+  // the dome: the sky's own shader, drawn last among opaque geometry at far depth (z=w, LEQUAL) for Hi-Z cloud rejection
   assert(sky.dome && sky.dome->name == "sky" && sky.dome->material->name == "sky");
-  assert(sky.dome->renderOrder == -1000 && !sky.dome->frustumCulled);
-  assert(!sky.dome->material->depthWrite && !sky.dome->material->depthTest && !sky.dome->material->fog && sky.dome->material->side == Side::Back);
+  assert(sky.dome->renderOrder == 1000 && !sky.dome->frustumCulled);
+  assert(!sky.dome->material->depthWrite && sky.dome->material->depthTest && !sky.dome->material->fog && sky.dome->material->side == Side::Back);
 
   // the sun as it starts: high (52° in the south-west), a full day's light
   assert(sunDir(sky).y > 0.5 && near(sunDir(sky).length(), 1));

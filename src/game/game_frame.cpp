@@ -383,6 +383,14 @@ void Game::frameStep(double now) {
     fpsFrames = 0;
   }
   App& app = this->app;
+  // 3.0.0: гарантируем соблюдение эффективного ограничения pixelCap (1.0 на пресетах high и ниже)
+  {
+    const double wantPixelCap = effectivePixelCap(settings);
+    if (std::abs(app.pixelRatioCap - wantPixelCap) > 1e-6) {
+      app.pixelRatioCap = wantPixelCap;
+      app.resize();
+    }
+  }
   TileManager& tiles = *app.tiles;
   if (spawnCars) spawnCars->frame();
   footFlyFrame();
@@ -694,6 +702,7 @@ void Game::frameStep(double now) {
   }
 
   // 2.4 (lane r): the panel covers the window – only a 360° panorama is drawn, not the world behind it
+  bool sideMirrorDrawn = false;
   if (state == "reality") {
     if (reality) reality->render(app.renderer, app.canvas);
   } else if (state == "map") {
@@ -720,55 +729,94 @@ void Game::frameStep(double now) {
     } else figure->hide();
     far->update(app.camera->position.x, app.camera->position.z);
     const std::string& mode = settings.mirrors;
-    if (cameraMode == "cockpit" && mode != "off" && !walker) {
+    const bool highOrLower = (settings.quality == "high" || effectivePolyHavenTier(settings) <= PolyHavenTier::Simplified);
+    const double farMirror = std::min(highOrLower ? 220.0 : 450.0, app.tiles->viewRadius * 0.4);
+    const Vector3& mainFocus = watcher ? tmpV.set(watcher->at.x, watcher->at.y, watcher->at.z) : model.root->position;
+    const bool inSeatNow = state == "drive" && !rp && !walker && !watcher && doorT < 0;
+    const bool hudMirrorActive = inSeatNow && cameraMode == "cockpit" && mode != "off" && settings.insideMirror.mode == "hud";
+    const bool staggerMirrors = (mode != "full") || highOrLower;
+    // 3.0.0: разводим HudMirror и боковые зеркала по разным кадрам (максимум 1 проход зеркала в кадр на high / alternate)
+    const bool deferToHudMirror = staggerMirrors && hudMirrorActive && frames >= 4 && ((frames & 1) == 0);
+    bool sceneMatricesUpdated = false;
+    if (cameraMode == "cockpit" && mode != "off" && !walker && !deferToHudMirror) {
       const std::vector<std::unique_ptr<Mirror>>& mirrors = model.mirrors;
-      const double farMirror = std::min(450.0, app.tiles->viewRadius * 0.4);
-      // (each mirror in the frame of what it is fixed to: the motorcycle's turn with the handlebar and lean with it)
-      const auto render = [&](Mirror& m) {
-        Object3D* parent = m.mesh->parent;
-        m.render(app.renderer, *app.scene, (parent ? parent : model.root.get())->matrixWorld, eyeWorld, farMirror);
-      };
-      // --- 2.6 lane perf (part C, docs/PERF-RESEARCH.md §C): the mirrors with less detail – a mirror's picture is small
-      //     on the screen: no grass, no facade details, the tile layers' thin triangles left out sooner, and what is
-      //     smaller than a quarter of a degree left out (the sun's shadow map is the screen's: renderer.h) ---
-      const bool lessDetail = mirrorDetailCut;
-      const bool grassWas = grass && grass->enabled();
-      std::vector<Object3D*> hiddenFullTrees;
-      if (lessDetail) {
-        app.tiles->detailFor(eyeWorld.x, eyeWorld.z, true);
-        app.tiles->showFacadeDetail(false);
-        if (grassWas) grass->setEnabled(false);
-        // 3.0.0: skip 10k-tri full-LOD tree crowns inside small 256px mirrors (mid/impostor trees remain visible)
-        if (props && props->treeModels.group) {
-          for (const ObjectPtr& ch : props->treeModels.group->children) {
-            if (ch && ch->visible && ch->name == "trees:model:full") {
-              ch->visible = false;
-              hiddenFullTrees.push_back(ch.get());
+      bool anyMirrorVisible = false;
+      for (const std::unique_ptr<Mirror>& m : mirrors) {
+        if (m && m->enabled && m->mesh && m->mesh->visible) {
+          anyMirrorVisible = true;
+          break;
+        }
+      }
+      if (anyMirrorVisible) {
+        // Обновляем мировые матрицы сцены один раз на кадр (зеркала и основной проход используют их повторно)
+        app.sky.follow(*app.camera, mainFocus);
+        app.scene->updateMatrixWorld();
+        sceneMatricesUpdated = true;
+        app.renderer.skipMatrixUpdate = true;
+        // (each mirror in the frame of what it is fixed to: the motorcycle's turn with the handlebar and lean with it)
+        const auto render = [&](Mirror& m) {
+          Object3D* parent = m.mesh->parent;
+          m.render(app.renderer, *app.scene, (parent ? parent : model.root.get())->matrixWorld, eyeWorld, farMirror);
+        };
+        // --- 2.6 lane perf (part C, docs/PERF-RESEARCH.md §C): the mirrors with less detail – a mirror's picture is small
+        //     on the screen: no grass, no facade details, the tile layers' thin triangles left out sooner, and what is
+        //     smaller than a quarter of a degree left out (the sun's shadow map is the screen's: renderer.h) ---
+        const bool lessDetail = mirrorDetailCut;
+        const bool grassWas = grass && grass->enabled();
+        std::vector<Object3D*> hiddenFullTrees;
+        if (lessDetail) {
+          app.tiles->detailFor(eyeWorld.x, eyeWorld.z, true);
+          app.tiles->showFacadeDetail(false);
+          if (grassWas) grass->setEnabled(false);
+          // 3.0.0: skip 10k-tri full-LOD tree crowns inside small 256px mirrors (mid/impostor trees remain visible)
+          if (props && props->treeModels.group) {
+            for (const ObjectPtr& ch : props->treeModels.group->children) {
+              if (ch && ch->visible && ch->name == "trees:model:full") {
+                ch->visible = false;
+                hiddenFullTrees.push_back(ch.get());
+              }
+            }
+          }
+          app.renderer.smallCull = 0.004;
+        }
+        // --- lane perf: end ---
+        if ((!staggerMirrors && mode == "full") || frames < 4) {
+          for (const std::unique_ptr<Mirror>& m : mirrors) {
+            if (m && m->enabled && m->mesh && m->mesh->visible) {
+              render(*m);
+              sideMirrorDrawn = true;
+            }
+          }
+        } else if (!mirrors.empty()) {
+          // (одно видимое зеркало за кадр — пропускаем скрытое салонное зеркало, когда оно вынесено в HUD)
+          for (size_t tries = 0; tries < mirrors.size(); tries++) {
+            Mirror& m = *mirrors[static_cast<size_t>(mirrorTurn++) % mirrors.size()];
+            if (m.enabled && m.mesh && m.mesh->visible) {
+              render(m);
+              sideMirrorDrawn = true;
+              break;
             }
           }
         }
-        app.renderer.smallCull = 0.004;
+        // --- 2.6 lane perf: the screen's detail again (its tile layers: App::render) ---
+        if (lessDetail) {
+          app.tiles->showFacadeDetail(true);
+          if (grassWas) grass->setEnabled(true);
+          for (Object3D* ch : hiddenFullTrees) ch->visible = true;
+          app.renderer.smallCull = 0;
+        }
+        // --- lane perf: end ---
       }
-      // --- lane perf: end ---
-      if (mode == "full" || frames < 4)
-        for (const std::unique_ptr<Mirror>& m : mirrors) render(*m);
-      else if (!mirrors.empty()) {
-        // (one mirror a picture – a cab without mirrors, the tram's, has none to turn)
-        render(*mirrors[static_cast<size_t>(mirrorTurn++) % mirrors.size()]);
-      }
-      // --- 2.6 lane perf: the screen's detail again (its tile layers: App::render) ---
-      if (lessDetail) {
-        app.tiles->showFacadeDetail(true);
-        if (grassWas) grass->setEnabled(true);
-        for (Object3D* ch : hiddenFullTrees) ch->visible = true;
-        app.renderer.smallCull = 0;
-      }
-      // --- lane perf: end ---
     }
     lap(frameTimes.mirrors);
     scenePlate(*this);  // (2.6 lane c: a scene's words over the picture)
-    if (watcher) app.render(tmpV.set(watcher->at.x, watcher->at.y, watcher->at.z));
-    else app.render(model.root->position);
+    // Если активна сценарная табличка (c26->scene), разрешаем обновить её matrixWorld перед основным проходом
+    if (sceneMatricesUpdated && c26 && c26->scene) {
+      app.renderer.skipMatrixUpdate = false;
+      sceneMatricesUpdated = false;
+    }
+    app.render(mainFocus);
+    if (sceneMatricesUpdated) app.renderer.skipMatrixUpdate = false;
     lap(frameTimes.render);
     // rain and snow on the windscreen, the wipers ("No mercy" graphics – 1.7.0: "very high" –, from the driver's seat): after the picture, which it keeps for its blur
     {
@@ -885,23 +933,53 @@ void Game::frameStep(double now) {
       queueLabels->update(*app.camera, vw, vh, settings.uiScale, traffic->cars, signals.get(), lang);
     } else if (queueLabels) queueLabels->hide();
     // how far any mirror's picture reaches, and whether the player is sitting in the driver's seat
-    const double farMirror = std::min(450.0, tiles.viewRadius * 0.4);
+    const bool highOrLower = (settings.quality == "high" || effectivePolyHavenTier(settings) <= PolyHavenTier::Simplified);
+    const double farMirror = std::min(highOrLower ? 220.0 : 450.0, tiles.viewRadius * 0.4);
     const bool inSeat = state == "drive" && haveCar && !rp && !walker && !watcher && doorT < 0;
     // the inside mirror where the player put it: moved in the car, or its picture in the HUD (ui/hudmirror.ts)
+    // 3.0.0: на high / alternate обновляем HudMirror только когда в этом кадре не рендерилось боковое зеркало (<= 1 зеркало/кадр)
+    const bool hudRefresh = (settings.mirrors == "full" && !highOrLower) || (!sideMirrorDrawn && (frames & 1) == 0);
+    const bool hudMirrorCut = hudRefresh && mirrorDetailCut && inSeat && cameraMode == "cockpit" &&
+                              settings.mirrors != "off" && settings.insideMirror.mode == "hud";
+    const bool prevGrass = grass && grass->enabled();
+    std::vector<Object3D*> hudHiddenTrees;
+    if (haveCar) app.renderer.skipMatrixUpdate = true;
+    if (hudMirrorCut) {
+      app.tiles->detailFor(eyeWorld.x, eyeWorld.z, true);
+      app.tiles->showFacadeDetail(false);
+      if (prevGrass) grass->setEnabled(false);
+      if (props && props->treeModels.group) {
+        for (const ObjectPtr& ch : props->treeModels.group->children) {
+          if (ch && ch->visible && ch->name == "trees:model:full") {
+            ch->visible = false;
+            hudHiddenTrees.push_back(ch.get());
+          }
+        }
+      }
+      app.renderer.smallCull = 0.004;
+    }
     if (!hudMirror) hudMirror = std::make_unique<HudMirror>(ui, MirrorHost{app.renderer, *app.scene, *app.camera, app.canvas}, settings);
     hudMirror->frame({.mirrors = haveCar ? &model.mirrors : nullptr,
                       .cockpit = inSeat && cameraMode == "cockpit",
                       .eye = eyeWorld,
                       .eyeLocal = haveCar ? std::optional<Vector3>(model.eye) : std::nullopt,
                       .far = farMirror,
-                      .refresh = settings.mirrors == "full" || (frames & 1) == 0,
+                      .refresh = hudRefresh,
                       .lang = lang});
+    if (hudMirrorCut) {
+      app.tiles->showFacadeDetail(true);
+      if (prevGrass) grass->setEnabled(true);
+      for (Object3D* ch : hudHiddenTrees) ch->visible = true;
+      app.renderer.smallCull = 0;
+      app.tiles->detailFor(app.camera->position.x, app.camera->position.z);
+    }
     // looking into a mirror: one of the vehicle's mirrors large over the upper half of the picture (ui/mirrorzoom.ts)
     if (input) {
       const bool look = inSeat && (cameraMode == "cockpit" || cameraMode == "chase");
       if (!mirrorZoom) mirrorZoom = std::make_unique<MirrorZoomPanel>(ui, *input, MirrorHost{app.renderer, *app.scene, *app.camera, app.canvas});
       mirrorZoom->frame({.mirrors = look ? &model.mirrors : nullptr, .cockpit = cameraMode == "cockpit", .eye = eyeWorld, .far = farMirror, .lang = lang});
     }
+    if (haveCar) app.renderer.skipMatrixUpdate = false;
   }
   // 2.4 (lane r)
   if (state == "reality") {

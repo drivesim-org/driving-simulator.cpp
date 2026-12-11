@@ -78,9 +78,9 @@ class Renderer {
     bool autoUpdate = true;
     // --- 2.6 lane perf (part C, docs/PERF-RESEARCH.md §B.2) ---
     /**
-     * the screen's picture draws the map anew only every `every`th time while the sun's shadow camera stands where it
-     * stood (the car still, the sun as it was): what moves in it – the traffic – casts its shadow a picture late then.
-     * As soon as the camera moves the map is drawn each picture again.  1: every picture (as up to 2.6.0).
+     * the screen's picture draws the map anew only every `every`th time while the sun's shadow camera stays within
+     * 12 m and keeps its direction: on skipped frames the previous shadow map and frozen shadow matrix are reused.
+     * 1: every picture (as up to 2.6.0).
      */
     int every = 1;
     /** a picture into a target (a mirror) uses the screen's map instead of drawing its own (the sun's map is the same for every view) */
@@ -145,11 +145,16 @@ class Renderer {
    */
   bool opaqueFrontToBack = true;
   /**
-   * (2.6 lane perf, part C) a mesh whose bounding sphere's radius is less than this share of its distance is left out
-   * (too small to be seen: 0.004 – a sphere a quarter of a degree across); 0: none (the screen's picture).  The game
-   * sets it for the mirrors.  Instanced meshes (a tile's trees, grass) are not left out by it.
+   * (2.6 lane perf, part C / 3.0.0) a mesh (including InstancedMesh when boundingSphere is available) whose bounding
+   * sphere's radius is less than this share of its distance is left out (too small to be seen: 0.004 – a sphere a
+   * quarter of a degree across); 0: none (the screen's picture).  The game sets it for the mirrors.
    */
   double smallCull = 0;
+  /**
+   * 3.0.0: пропустить обход scene.updateMatrixWorld() внутри render(), если матрицы сцены уже обновлены
+   * в текущем кадре (используется для проходов зеркал без повторного обхода графа сцены).
+   */
+  bool skipMatrixUpdate = false;
   // --- lane perf: end ---
 
   /** `renderer.capabilities.getMaxAnisotropy()` */

@@ -272,6 +272,118 @@ GeometryPtr binGeometry() {
   return merged({post, bin});
 }
 
+// Состояние авто-настройки lookNear / lookRadius для каждого PropRenderer (чтобы setLookTrees
+// не перезаписывал явно заданные лимиты для ламп/скамеек).
+struct LookAutoState {
+  size_t lastAutoNear = 24;
+  double lastAutoRadius = 110.0;
+  bool explicitConfig = false;
+  size_t lastChosenNear = 24;
+  double lastChosenRadius = 110.0;
+};
+
+std::unordered_map<const PropRenderer*, LookAutoState>& lookAutoMap() {
+  static auto* m = new std::unordered_map<const PropRenderer*, LookAutoState>();
+  return *m;
+}
+
+// Объединение подмешей модели с одинаковым материалом в одну BufferGeometry для GPU InstancedMesh
+GeometryPtr mergeLookMaterialGroup(const std::vector<std::pair<std::shared_ptr<Mesh>, Matrix4>>& group) {
+  std::vector<float> pos, nor, uv, col;
+  std::vector<uint32_t> idx;
+  bool anyUv = false, anyCol = false;
+  for (const auto& [m, xf] : group) {
+    if (!m->geometry) continue;
+    if (m->geometry->uv()) anyUv = true;
+    if (m->geometry->color()) anyCol = true;
+  }
+  for (const auto& [m, xf] : group) {
+    if (!m->geometry) continue;
+    const BufferGeometry& g = *m->geometry;
+    const AttrPtr p = g.position();
+    if (!p || p->count() == 0) continue;
+    const AttrPtr n = g.normal();
+    const AttrPtr u = g.uv();
+    const AttrPtr c = g.color();
+    const bool flip = xf.determinant() < 0.0;
+    Matrix3 nmat;
+    nmat.getNormalMatrix(xf);
+    const uint32_t base = static_cast<uint32_t>(pos.size() / 3);
+    const size_t vc = p->count();
+    pos.reserve(pos.size() + vc * 3);
+    nor.reserve(nor.size() + vc * 3);
+    if (anyUv) uv.reserve(uv.size() + vc * 2);
+    if (anyCol) col.reserve(col.size() + vc * 3);
+    Vector3 v;
+    for (size_t i = 0; i < vc; i++) {
+      v.set(p->getX(i), p->getY(i), p->getZ(i)).applyMatrix4(xf);
+      pos.push_back(static_cast<float>(v.x));
+      pos.push_back(static_cast<float>(v.y));
+      pos.push_back(static_cast<float>(v.z));
+      if (n && i < n->count()) {
+        v.set(n->getX(i), n->getY(i), n->getZ(i)).applyMatrix3(nmat);
+        if (v.lengthSq() > 1e-10) v.normalize();
+        else v.set(0, 1, 0);
+      } else {
+        v.set(0, 1, 0);
+      }
+      nor.push_back(static_cast<float>(v.x));
+      nor.push_back(static_cast<float>(v.y));
+      nor.push_back(static_cast<float>(v.z));
+      if (anyUv) {
+        if (u && i < u->count()) {
+          uv.push_back(static_cast<float>(u->getX(i)));
+          uv.push_back(static_cast<float>(u->getY(i)));
+        } else {
+          uv.push_back(0.0f);
+          uv.push_back(0.0f);
+        }
+      }
+      if (anyCol) {
+        if (c && i < c->count()) {
+          col.push_back(static_cast<float>(c->getX(i)));
+          col.push_back(static_cast<float>(c->getY(i)));
+          col.push_back(static_cast<float>(c->getZ(i)));
+        } else {
+          col.push_back(1.0f);
+          col.push_back(1.0f);
+          col.push_back(1.0f);
+        }
+      }
+    }
+    if (g.index) {
+      const size_t ic = g.index->count();
+      idx.reserve(idx.size() + ic);
+      for (size_t i = 0; i + 2 < ic; i += 3) {
+        const uint32_t i0 = base + static_cast<uint32_t>(g.index->at(i));
+        const uint32_t i1 = base + static_cast<uint32_t>(g.index->at(i + 1));
+        const uint32_t i2 = base + static_cast<uint32_t>(g.index->at(i + 2));
+        idx.push_back(i0);
+        idx.push_back(flip ? i2 : i1);
+        idx.push_back(flip ? i1 : i2);
+      }
+    } else {
+      idx.reserve(idx.size() + vc);
+      for (size_t i = 0; i + 2 < vc; i += 3) {
+        const uint32_t i0 = base + static_cast<uint32_t>(i);
+        const uint32_t i1 = base + static_cast<uint32_t>(i + 1);
+        const uint32_t i2 = base + static_cast<uint32_t>(i + 2);
+        idx.push_back(i0);
+        idx.push_back(flip ? i2 : i1);
+        idx.push_back(flip ? i1 : i2);
+      }
+    }
+  }
+  auto out = make<BufferGeometry>();
+  out->setAttribute("position", attr(std::move(pos), 3));
+  out->setAttribute("normal", attr(std::move(nor), 3));
+  if (anyUv && !uv.empty()) out->setAttribute("uv", attr(std::move(uv), 2));
+  if (anyCol && !col.empty()) out->setAttribute("color", attr(std::move(col), 3));
+  out->setIndex(idx);
+  out->computeBoundingSphere();
+  return out;
+}
+
 }  // namespace
 
 const std::vector<std::string>& propKinds() {
@@ -340,6 +452,7 @@ PropRenderer::PropRenderer()
   for (int i = 0; i < 4; i++) treeMats_.push_back(lambert({.vertexColors = true}));
   // (2.6.13 lane trees: a tree whose model is not here yet is drawn as the stock tree of its kind)
   treeModels.stock = [this](int kind) { return std::pair<GeometryPtr, MaterialPtr>(geos_.hi[static_cast<size_t>(std::clamp(kind, 0, 3))], treeMats_[static_cast<size_t>(std::clamp(kind, 0, 3))]); };
+  lookAutoMap()[this] = LookAutoState{lookNear, lookRadius, false, lookNear, lookRadius};
 }
 
 void PropRenderer::setSeason(const std::function<void(Material&, TreeMaterialKind)>& patch) {
@@ -635,6 +748,8 @@ void PropRenderer::update(double x, double z, double fx, double fz) {
 
 // --- 2.6.x lane look (look-2): street furniture drawn with Poly Haven's models ---
 void PropRenderer::setLookModels(std::vector<LookModel> models) {
+  LookAutoState& st = lookAutoMap()[this];
+  if (lookNear != st.lastAutoNear || std::abs(lookRadius - st.lastAutoRadius) > 0.5) st.explicitConfig = true;
   bool same = models.size() == look_.size();
   for (size_t i = 0; same && i < models.size(); i++)
     same = models[i].kind == look_[i].model.kind && models[i].asset == look_[i].model.asset && models[i].metres == look_[i].model.metres;
@@ -702,23 +817,60 @@ bool PropRenderer::lookMake(LookKind& k) {
   const double turn = k.model.kind == "lamp" && std::hypot(tx - fx, tz - fz) > 0.05 * H ? std::atan2(tx - fx, tz - fz) - PI : 0;
   Matrix4 fix, t;
   fix.makeScale(scale, scale, scale).multiply(t.makeRotationY(-turn)).multiply(Matrix4().makeTranslation(-fx, -lo, -fz));
+
+  // Считаем суммарное число треугольников модели и группируем подмеши по материалу
+  // в минимальное число GPU InstancedMesh (~1-2 draw calls вместо десятков).
+  size_t modelTris = 0;
+  std::vector<MaterialPtr> matOrder;
+  std::unordered_map<const Material*, std::vector<std::pair<std::shared_ptr<Mesh>, Matrix4>>> byMat;
   for (const auto& m : meshes) {
-    auto inst = make<InstancedMesh>(m->geometry, m->material, static_cast<int>(std::max<size_t>(1, lookNear)));
+    if (!m->geometry || !m->material) continue;
+    const size_t cnt = m->geometry->index ? m->geometry->index->count()
+                                          : (m->geometry->position() ? m->geometry->position()->count() : 0);
+    modelTris += cnt / 3;
+    const Material* key = m->material.get();
+    if (!byMat.count(key)) matOrder.push_back(m->material);
+    byMat[key].emplace_back(m, Matrix4().multiplyMatrices(fix, m->matrixWorld));
+  }
+  // Сложные 30k-треугольные фонари (street_lamp_01) не должны рендериться в shadow map
+  const bool heavyModel = (k.model.kind == "lamp") || (modelTris > 2000);
+
+  for (const MaterialPtr& mat : matOrder) {
+    const auto& grp = byMat[mat.get()];
+    if (grp.empty()) continue;
+    GeometryPtr geo;
+    Matrix4 partOffset;
+    if (grp.size() == 1) {
+      geo = grp[0].first->geometry;
+      if (geo && !geo->boundingSphere) geo->computeBoundingSphere();
+      partOffset = grp[0].second;
+    } else {
+      geo = mergeLookMaterialGroup(grp);
+      // Трансформация fix * matrixWorld уже запечена в объединённую геометрию
+      partOffset.identity();
+    }
+    auto inst = make<InstancedMesh>(geo, mat, static_cast<int>(std::max<size_t>(1, lookNear)));
     inst->count = 0;
-    inst->castShadow = true;
+    inst->visible = false;
+    inst->castShadow = !heavyModel;
     inst->receiveShadow = true;
-    inst->frustumCulled = false;
+    inst->frustumCulled = true;
+    inst->boundingSphere = Sphere(Vector3(0, 0, 0), 0);
     inst->name = "look:" + k.model.kind;
-    k.parts.emplace_back(inst, Matrix4().multiplyMatrices(fix, m->matrixWorld));
+    k.parts.emplace_back(inst, partOffset);
     lookGroup->add(inst);
   }
-  return true;
+  return !k.parts.empty();
 }
 
 void PropRenderer::lookChoose(double x, double z) {
+  LookAutoState& st = lookAutoMap()[this];
+  if (lookNear != st.lastChosenNear || std::abs(lookRadius - st.lastChosenRadius) > 0.5) {
+    lookDirty_ = true;
+  }
   bool made = false;
   for (LookKind& k : look_) {
-    if (!k.parts.empty() && k.parts[0].first && k.parts[0].first->capacity() < static_cast<int>(lookNear)) {
+    if (!k.parts.empty() && k.parts[0].first && k.parts[0].first->capacity() < static_cast<int>(std::max<size_t>(1, lookNear))) {
       for (auto& [mesh, at] : k.parts) {
         lookGroup->remove(mesh);
         mesh->dispose();
@@ -731,6 +883,8 @@ void PropRenderer::lookChoose(double x, double z) {
   lookDirty_ = false;
   lookX_ = x;
   lookZ_ = z;
+  st.lastChosenNear = lookNear;
+  st.lastChosenRadius = lookRadius;
   // the stock ones hidden before as they were
   for (const Hidden& h : hidden_)
     if (const auto mesh = h.mesh.lock()) {
@@ -749,30 +903,36 @@ void PropRenderer::lookChoose(double x, double z) {
       int index;
     };
     std::vector<Near> near;
-    for (auto& [key, p] : perTile_) {
-      if (std::hypot(p.cx - x, p.cz - z) > lookRadius + 400) continue;
-      for (const auto& [kind, mesh] : p.stock) {
-        if (kind != k.model.kind || !mesh) continue;
-        for (int i = 0; i < mesh->count; i++) {
-          mesh->getMatrixAt(i, m);
-          const double d = std::hypot(m.elements[12] - x, m.elements[14] - z);
-          if (d < lookRadius) near.push_back({d, mesh, i});
+    if (lookNear > 0 && lookRadius > 0) {
+      for (auto& [key, p] : perTile_) {
+        if (std::hypot(p.cx - x, p.cz - z) > lookRadius + 400) continue;
+        for (const auto& [kind, mesh] : p.stock) {
+          if (kind != k.model.kind || !mesh) continue;
+          for (int i = 0; i < mesh->count; i++) {
+            mesh->getMatrixAt(i, m);
+            const double d = std::hypot(m.elements[12] - x, m.elements[14] - z);
+            if (d < lookRadius) near.push_back({d, mesh, i});
+          }
         }
       }
-    }
-    std::sort(near.begin(), near.end(), [](const Near& a, const Near& b) { return a.d < b.d; });
-    if (near.size() > lookNear) near.resize(lookNear);
-    for (const Near& n : near) {
-      n.mesh->getMatrixAt(n.index, m);
-      hidden_.push_back({n.mesh, n.index, m});
-      n.mesh->setMatrixAt(n.index, none);
-      n.mesh->instanceMatrix->needsUpdate();
-      for (auto& [inst, at] : k.parts) inst->setMatrixAt(static_cast<int>(k.shown), out.multiplyMatrices(m, at));
-      k.shown++;
+      std::sort(near.begin(), near.end(), [](const Near& a, const Near& b) { return a.d < b.d; });
+      if (near.size() > lookNear) near.resize(lookNear);
+      for (const Near& n : near) {
+        n.mesh->getMatrixAt(n.index, m);
+        hidden_.push_back({n.mesh, n.index, m});
+        n.mesh->setMatrixAt(n.index, none);
+        n.mesh->instanceMatrix->needsUpdate();
+        for (auto& [inst, at] : k.parts) inst->setMatrixAt(static_cast<int>(k.shown), out.multiplyMatrices(m, at));
+        k.shown++;
+      }
     }
     for (auto& [inst, at] : k.parts) {
       inst->count = static_cast<int>(k.shown);
+      inst->visible = k.shown > 0;
       inst->instanceMatrix->needsUpdate();
+      // Реальная ограничивающая сфера всех активных инстансов для frustum culling
+      if (k.shown > 0) inst->computeBoundingSphere();
+      else inst->boundingSphere = Sphere(Vector3(0, 0, 0), 0);
     }
   }
 }
@@ -780,6 +940,8 @@ void PropRenderer::lookChoose(double x, double z) {
 
 // --- 2.8.0: Full Poly Haven world mode automatic 3D trees & radius-driven LODs ---
 void PropRenderer::setLookTrees(const std::array<std::string, 4>& assets, double radius) {
+  LookAutoState& st = lookAutoMap()[this];
+  if (lookNear != st.lastAutoNear || std::abs(lookRadius - st.lastAutoRadius) > 0.5) st.explicitConfig = true;
   const double clamped = std::clamp(radius, 30.0, 250.0);
   const bool radiusChanged = std::abs(clamped - lookTreeRadius_) > 0.5;
   const bool assetsChanged = assets != lookTreeAssets_;
@@ -789,8 +951,13 @@ void PropRenderer::setLookTrees(const std::array<std::string, 4>& assets, double
   treeModels.midReach = std::clamp(clamped * 1.15, 40.0, 260.0);
   treeModels.midCount = static_cast<size_t>(std::clamp(std::round(clamped * 1.1), 32.0, 160.0));
   if (radiusChanged) {
-    lookRadius = clamped;
-    lookNear = static_cast<size_t>(std::clamp(std::round(clamped * 0.26), 8.0, 48.0));
+    // Не перезаписываем lookNear / lookRadius, если они были явно сконфигурированы ранее для ламп/скамеек
+    if (!st.explicitConfig) {
+      lookRadius = clamped;
+      lookNear = static_cast<size_t>(std::clamp(std::round(clamped * 0.26), 8.0, 48.0));
+      st.lastAutoRadius = lookRadius;
+      st.lastAutoNear = lookNear;
+    }
     lookDirty_ = true;
   }
   if (!assetsChanged && !radiusChanged) return;

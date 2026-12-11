@@ -12,6 +12,23 @@ namespace fs {
 
 namespace {
 
+// Желаемое ограничение стороны текстуры по умолчанию для ассетов Poly Haven (устанавливается
+// при rescale через setTextureMaxSide или по VRAM-бюджету в trimCache и применяется сразу в came()).
+int gDesiredMaxSide = 0;
+int gLastBudgetTier = 0;
+
+bool isPolyHavenAsset(const patch::AssetMeta* meta) {
+  return meta && meta->from.rfind("polyhaven:", 0) == 0;
+}
+
+int desiredCapFor(const std::unordered_map<std::string, int>& perAsset, const std::string& id, const patch::AssetMeta* meta, bool isDataMap) {
+  if (const auto it = perAsset.find(id); it != perAsset.end() && it->second > 0) return it->second;
+  if (gDesiredMaxSide > 0 && isPolyHavenAsset(meta)) {
+    return isDataMap ? std::min(gDesiredMaxSide, 1024) : gDesiredMaxSide;
+  }
+  return 0;
+}
+
 Task<void> decodeTexture(TexturePtr t, std::shared_ptr<const Bytes> bytes, std::string mime, int maxSide = 0) {
   Image img = co_await decodeImage(*bytes, mime);
   if (!img) co_return;
@@ -29,7 +46,12 @@ Task<void> decodeTexture(TexturePtr t, std::shared_ptr<const Bytes> bytes, std::
       freeImage(old);
       t->image = 0;
     }
+    if (t->canvas) {
+      t->canvas.width(0);
+      t->canvas.height(0);
+    }
     t->canvas = c;
+    t->releaseSourceAfterUpload = true;
     t->width = w;
     t->height = h;
     t->needsUpdate();
@@ -40,7 +62,11 @@ Task<void> decodeTexture(TexturePtr t, std::shared_ptr<const Bytes> bytes, std::
     old.handle = t->image;
     freeImage(old);
   }
-  t->canvas = Canvas{};
+  if (t->canvas) {
+    t->canvas.width(0);
+    t->canvas.height(0);
+    t->canvas = Canvas{};
+  }
   t->image = img.handle;
   t->ownsImage = true;
   t->releaseSourceAfterUpload = true;
@@ -238,9 +264,13 @@ void AssetModels::came(const std::string& id) {
   const patch::AssetMeta* meta = patch::Assets::get().meta(id);
   if (!meta) return;
   if (meta->kind == "texture") {
-    // (a texture asked for before its bytes were here: decoded now)
+    // (текстура, запрошенная до прихода байтов: декодируем сразу с учётом активного maxSide)
     const auto t = textures_.find(id);
-    if (t != textures_.end() && !t->second->image) decodeTexture(t->second, patch::Assets::get().bytes(id), meta->mime).detach();
+    if (t != textures_.end() && !t->second->image && !t->second->canvas && t->second->width == 0) {
+      const int cap = desiredCapFor(texMaxSide_, id, meta, !t->second->srgb);
+      if (cap > 0) texMaxSide_[id] = cap;
+      decodeTexture(t->second, patch::Assets::get().bytes(id), meta->mime, cap).detach();
+    }
     return;
   }
   made_.erase(id);
@@ -272,7 +302,8 @@ TexturePtr AssetModels::texture(const std::string& id) {
   t->ownsImage = true;
   t->releaseSourceAfterUpload = true;
   textures_[id] = t;
-  const int cap = texMaxSide_.count(id) ? texMaxSide_[id] : 0;
+  const int cap = desiredCapFor(texMaxSide_, id, meta, false);
+  if (cap > 0) texMaxSide_[id] = cap;
   if (std::shared_ptr<const Bytes> b = patch::Assets::get().bytes(id)) decodeTexture(t, b, meta->mime, cap).detach();
   else patch::Assets::get().fetch(id).detach();
   return t;
@@ -292,7 +323,8 @@ TexturePtr AssetModels::map(const std::string& id) {
   t->ownsImage = true;
   t->releaseSourceAfterUpload = true;
   textures_[id] = t;
-  const int cap = texMaxSide_.count(id) ? texMaxSide_[id] : 0;
+  const int cap = desiredCapFor(texMaxSide_, id, meta, true);
+  if (cap > 0) texMaxSide_[id] = cap;
   if (std::shared_ptr<const Bytes> b = patch::Assets::get().bytes(id)) decodeTexture(t, b, meta->mime, cap).detach();
   else patch::Assets::get().fetch(id).detach();
   return t;
@@ -315,12 +347,16 @@ size_t AssetModels::estimatedTextureBytes() const {
 }
 
 bool AssetModels::setTextureMaxSide(const std::string& id, int maxSide) {
+  const patch::AssetMeta* meta = patch::Assets::get().meta(id);
+  // Запоминаем желаемое ограничение разрешения для вновь загружаемых текстур Poly Haven
+  if (maxSide > 0 && isPolyHavenAsset(meta) && (meta->role != "nor" || gDesiredMaxSide == 0)) {
+    gDesiredMaxSide = maxSide;
+  }
   const int prev = texMaxSide_.count(id) ? texMaxSide_[id] : 0;
   if (prev == maxSide) return false;
   texMaxSide_[id] = maxSide;
   const auto it = textures_.find(id);
   if (it == textures_.end() || !it->second) return false;
-  const patch::AssetMeta* meta = patch::Assets::get().meta(id);
   const std::shared_ptr<const Bytes> b = patch::Assets::get().bytes(id);
   if (!meta || !b) return false;
   decodeTexture(it->second, b, meta->mime, maxSide).detach();
@@ -328,6 +364,16 @@ bool AssetModels::setTextureMaxSide(const std::string& id, int maxSide) {
 }
 
 size_t AssetModels::trimCache(size_t maxTextureBytes, size_t maxModels) {
+  // Синхронизируем ограничение стороны по умолчанию с бюджетом VRAM (даже до прихода первых ассетов Poly Haven),
+  // не перезаписывая явно заданное через setTextureMaxSide значение при повторных тиках того же бюджета
+  if (maxTextureBytes >= 32ull * 1024ull * 1024ull) {
+    const int budgetTier = (maxTextureBytes <= 76ull * 1024ull * 1024ull) ? 512
+                         : (maxTextureBytes <= 182ull * 1024ull * 1024ull ? 1024 : 2048);
+    if (gDesiredMaxSide == 0 || budgetTier != gLastBudgetTier) {
+      gDesiredMaxSide = budgetTier;
+      gLastBudgetTier = budgetTier;
+    }
+  }
   size_t freed = 0;
   // 1. Evict least-recently-used unreferenced textures if over VRAM budget; for referenced textures over budget, downscale to 512px in-place
   size_t bytes = estimatedTextureBytes();

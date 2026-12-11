@@ -3,6 +3,7 @@
 #include "render/fleet.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 #include "engine/geometries.h"
@@ -109,24 +110,60 @@ VehicleModel::VehicleModel(const Vector3& eye_) : eye(eye_) {}
 VehicleModel::~VehicleModel() = default;
 
 void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState& s, double dt, double now, bool isCar) {
-  const bool wantAny = (s.showDriver && s.driverPresent) || s.showDualControls || s.showInstructor || s.showExaminer;
+  std::string loKind = modelKind;
+  for (char& c : loKind) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+  const ExpVehicleRig* rig = nullptr;
+  if (auto* pc = dynamic_cast<PlayerCar*>(this)) {
+    rig = pc->exterior.expRig();
+  }
+  const bool rigOffroad = rig && rig->active() && rig->assetId().rfind("offroad_", 0) == 0;
+  const bool nonSchoolMode = rigOffroad || loKind.find("offroad") != std::string::npos || loKind.find("race") != std::string::npos ||
+                             loKind.find("racing") != std::string::npos || loKind.find("circuit") != std::string::npos ||
+                             loKind.find("track") != std::string::npos || loKind.find("drift") != std::string::npos ||
+                             loKind.find("rally") != std::string::npos || loKind.find("4x4") != std::string::npos ||
+                             loKind.find("6x6") != std::string::npos || loKind.find("8x8") != std::string::npos;
+
+  // Уважаем флаги showDualControls / showInstructor / showExaminer и никогда не допускаем утечку дубль-органов в оффроад/гонки.
+  CabinCrewState eff = s;
+  const bool allowSchoolDual = isCar && !nonSchoolMode;
+  if (!allowSchoolDual) {
+    eff.showDualControls = false;
+    eff.showInstructor = false;
+    eff.showExaminer = false;
+  }
+
+  const bool wantAny = (eff.showDriver && eff.driverPresent) || eff.showDualControls || eff.showInstructor || eff.showExaminer;
   if (!wantAny) {
-    if (crew_) crew_->root->visible = false;
+    if (crew_) {
+      crew_->update(eff, 0.0, now);
+      crew_->root->visible = false;
+    }
     return;
   }
-  const bool eyeMoved = (eye.x - crewEye_.x) * (eye.x - crewEye_.x) + (eye.y - crewEye_.y) * (eye.y - crewEye_.y) + (eye.z - crewEye_.z) * (eye.z - crewEye_.z) > 1e-4;
+
+  CabinLayout layout = cabinLayoutFor(modelKind, eye, allowSchoolDual);
+  if (rig && rig->active()) {
+    Vector3 swCenter;
+    double swRadius = 0.175;
+    if (rig->steeringWheelLocal(swCenter, swRadius)) {
+      layout = cabinLayoutWithSteering(layout, swCenter, swRadius, rig->steeringWheelTilt());
+    }
+  }
+  layout.hasDualControls = allowSchoolDual && (eff.showDualControls || eff.showInstructor || eff.showExaminer);
+
   if (!crew_) {
     crewModelKind_ = modelKind;
     crewEye_ = eye;
-    crew_ = std::make_unique<CabinCrew>(cabinLayoutFor(modelKind, eye, isCar));
+    crew_ = std::make_unique<CabinCrew>(layout);
     root->add(crew_->root);
-  } else if (crewModelKind_ != modelKind || eyeMoved) {
+  } else {
     crewModelKind_ = modelKind;
     crewEye_ = eye;
-    crew_->setLayout(cabinLayoutFor(modelKind, eye, isCar));
+    crew_->setLayout(layout);
   }
   crew_->root->visible = true;
-  crew_->update(s, dt, now);
+  crew_->update(eff, dt, now);
 }
 
 // ---------------------------------------------------------------------------------- the lamps

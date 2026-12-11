@@ -37,6 +37,8 @@ struct LoadedTemplate {
   gltf::BuiltHierarchy built;
   std::array<double, 6> box{0, 0, 0, 0, 0, 0};
   size_t triangles = 0;
+  size_t estimatedBytes = 0;
+  uint64_t lastUsedTick = 0;
 };
 
 class VehicleStream {
@@ -77,6 +79,15 @@ class VehicleStream {
   /** Clear cached templates and failure state (for tests). */
   void clear();
 
+  /** Настроить лимит памяти LRU-кеша шаблонов (байты; по умолчанию ~160 МБ для защиты WASM от OOM). */
+  void setMaxCacheBytes(size_t maxBytes);
+  size_t maxCacheBytes() const { return maxCacheBytes_; }
+  size_t cacheBytes() const { return cacheBytes_; }
+  /** Проверить, находится ли шаблон `(id, lod)` в оперативном LRU-кеше. */
+  bool hasCached(const std::string& id, ModelLod lod) const;
+  /** Закрепить основной ассет игрока, чтобы LRU не выгружал его детализацию при переполнении кеша. */
+  void setPinnedAsset(const std::string& id);
+
   /** Pick the desired LOD tier from camera distance (metres) and whether this is the player's own vehicle. */
   static ModelLod pickLod(double distanceMetres, bool isPlayer);
   /** 3.0.0: Set LOD simplification bias (0 = full detail on Ultra/No Mercy, 1 = strongly simplified on High). */
@@ -116,6 +127,7 @@ class VehicleStream {
   void pumpQueue();
   Task<void> loadAsync(std::string id, ModelLod lod);
   bool parseAndStore(const std::string& id, ModelLod lod, const Bytes& bytes, std::string* why = nullptr);
+  void evictIfNeeded(const Key& keepKey);
 
   struct QueueEntry {
     Key key;
@@ -125,6 +137,10 @@ class VehicleStream {
   std::string baseUrl_;
   std::string localDir_;
   uint64_t version_ = 1;
+  uint64_t lruClock_ = 0;
+  size_t cacheBytes_ = 0;
+  size_t maxCacheBytes_ = 160u * 1024u * 1024u;
+  std::string pinnedAssetId_;
   int inflight_ = 0;
   static constexpr int MAX_INFLIGHT = 4;
 

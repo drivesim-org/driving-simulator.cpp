@@ -474,6 +474,28 @@ inline double effectivePolyHavenRadius(const Settings& s) {
 }
 
 /**
+ * 3.0.0: Эффективный предел плотности пикселей (pixelCap) по пресету графики.
+ * На пресетах high и ниже ограничиваем до 1.0 (родные 1920x1080 вместо 2880x1620 на экранах 150% DPI),
+ * сохраняя выбор пользователя на ultra / nomercy / custom.
+ */
+inline double effectivePixelCap(const Settings& s) {
+  if (s.quality == "primitive") return std::min(s.pixelCap, PRIMITIVE_RES.pixelCap);
+  if (s.quality == "verylow" || s.quality == "low" || s.quality == "medium" || s.quality == "high")
+    return std::min(s.pixelCap, 1.0);
+  return s.pixelCap;
+}
+
+/**
+ * 3.0.0: Эффективный WebGL2 MSAA: на пресетах high и ниже отключаем 4x MSAA по умолчанию
+ * (критическая потеря пропускной способности iGPU в WebGL2); на ultra / nomercy / custom
+ * сохраняем пользовательское значение s.antialias.
+ */
+inline bool effectiveWebglAntialias(const Settings& s) {
+  if (!s.antialias) return false;
+  return s.quality == "ultra" || s.quality == "nomercy" || s.quality == "custom";
+}
+
+/**
  * The settings as the game comes: the struct's own values – with the first of the browser's
  * languages that the simulator speaks, and less to draw on a weak device (lowDevice).
  * Worked out when first asked for (the original: when the page loads).

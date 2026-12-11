@@ -25,6 +25,174 @@ size_t trianglesOf(const BufferGeometry& g) {
 
 bool seeThrough(const Material& m) { return m.alphaTest > 0 || m.transparent || m.alphaMap != nullptr; }
 
+bool isFoliageMaterial(const Material& m) { return seeThrough(m) || (m.side == Side::Double && m.map != nullptr); }
+
+const UniformPtr& defaultTreeSunDir() {
+  static const UniformPtr u = uniform(Vector3(0.4, 0.7, 0.3).normalize());
+  return u;
+}
+
+const UniformPtr& defaultTreeSunCol() {
+  static const UniformPtr u = uniform(Color(0xfff2d0));
+  return u;
+}
+
+const char* const TREE_LOOK_FOG =
+    "#ifdef USE_FOG\n"
+    "\t#ifdef FOG_EXP2\n"
+    "\t\tfloat fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );\n"
+    "\t#else\n"
+    "\t\tfloat fogFactor = smoothstep( fogNear, fogFar, vFogDepth );\n"
+    "\t#endif\n"
+    "\tfogFactor = max( fogFactor, ( 1.0 - exp( - vFogDepth * 0.0006 ) ) * 0.3 );\n"
+    "\tfloat fsPhS = max( dot( normalize( vFsWorld - cameraPosition ), fsPhSunDir ), 0.0 );\n"
+    "\tvec3 fsPhFog = fogColor + fsPhSunCol * ( pow( fsPhS, 4.0 ) * 0.06 + pow( fsPhS, 24.0 ) * 0.22 ) * 0.8;\n"
+    "\tgl_FragColor.rgb = mix( gl_FragColor.rgb, fsPhFog, fogFactor );\n"
+    "#endif\n";
+
+const char* const FOLIAGE_WRAP_LAMBERT =
+    "void RE_Direct_FsFoliage( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {\n"
+    "\tfloat dotNL = dot( geometryNormal, directLight.direction );\n"
+    "\tfloat wrapNL = saturate( ( dotNL + 0.35 ) / 1.35 );\n"
+    "\tfloat backLight = pow( max( dot( -geometryViewDir, directLight.direction ), 0.0 ), 3.0 );\n"
+    "\tfloat transMask = mix( 0.35, 1.0, saturate( -dotNL * 0.5 + 0.5 ) );\n"
+    "\tvec3 sssCol = material.diffuseColor * vec3( 1.15, 1.24, 0.68 );\n"
+    "\treflectedLight.directDiffuse += ( wrapNL * BRDF_Lambert( material.diffuseColor ) + backLight * transMask * 0.42 * BRDF_Lambert( sssCol ) ) * directLight.color;\n"
+    "}\n"
+    "#undef RE_Direct\n#define RE_Direct RE_Direct_FsFoliage\n";
+
+const char* const FOLIAGE_WRAP_PHONG =
+    "void RE_Direct_FsFoliagePhong( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in BlinnPhongMaterial material, inout ReflectedLight reflectedLight ) {\n"
+    "\tfloat dotNL = dot( geometryNormal, directLight.direction );\n"
+    "\tfloat wrapNL = saturate( ( dotNL + 0.35 ) / 1.35 );\n"
+    "\tfloat backLight = pow( max( dot( -geometryViewDir, directLight.direction ), 0.0 ), 3.0 );\n"
+    "\tfloat transMask = mix( 0.35, 1.0, saturate( -dotNL * 0.5 + 0.5 ) );\n"
+    "\tvec3 sssCol = material.diffuseColor * vec3( 1.15, 1.24, 0.68 );\n"
+    "\treflectedLight.directDiffuse += ( wrapNL * BRDF_Lambert( material.diffuseColor ) + backLight * transMask * 0.42 * BRDF_Lambert( sssCol ) ) * directLight.color;\n"
+    "\tfloat specNL = saturate( dotNL );\n"
+    "\tif ( specNL > 0.001 ) {\n"
+    "\t\tvec3 h = normalize( directLight.direction + geometryViewDir );\n"
+    "\t\tfloat nh = saturate( dot( geometryNormal, h ) );\n"
+    "\t\tfloat nv = saturate( dot( geometryNormal, geometryViewDir ) ) + 1e-4;\n"
+    "\t\tfloat a = max( fsSkinRough * fsSkinRough, 0.04 );\n"
+    "\t\tfloat a2 = a * a;\n"
+    "\t\tfloat dDen = nh * nh * ( a2 - 1.0 ) + 1.0;\n"
+    "\t\tfloat k = a * 0.5;\n"
+    "\t\tfloat vis = 0.25 / ( ( specNL * ( 1.0 - k ) + k ) * ( nv * ( 1.0 - k ) + k ) );\n"
+    "\t\tvec3 F = fsSkinF0 + ( vec3( 1.0 ) - fsSkinF0 ) * pow( 1.0 - saturate( dot( geometryViewDir, h ) ), 5.0 );\n"
+    "\t\treflectedLight.directSpecular += ( specNL * directLight.color ) * min( a2 / ( PI * dDen * dDen ) * vis, 16.0 ) * F;\n"
+    "\t}\n"
+    "}\n"
+    "#define RE_Direct RE_Direct_FsFoliagePhong";
+
+const char* const FOLIAGE_WRAP_PLAIN_PHONG =
+    "void RE_Direct_FsFoliagePlainPhong( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in BlinnPhongMaterial material, inout ReflectedLight reflectedLight ) {\n"
+    "\tfloat dotNL = dot( geometryNormal, directLight.direction );\n"
+    "\tfloat wrapNL = saturate( ( dotNL + 0.35 ) / 1.35 );\n"
+    "\tfloat backLight = pow( max( dot( -geometryViewDir, directLight.direction ), 0.0 ), 3.0 );\n"
+    "\tfloat transMask = mix( 0.35, 1.0, saturate( -dotNL * 0.5 + 0.5 ) );\n"
+    "\tvec3 sssCol = material.diffuseColor * vec3( 1.15, 1.24, 0.68 );\n"
+    "\treflectedLight.directDiffuse += ( wrapNL * BRDF_Lambert( material.diffuseColor ) + backLight * transMask * 0.42 * BRDF_Lambert( sssCol ) ) * directLight.color;\n"
+    "}\n"
+    "#undef RE_Direct\n#define RE_Direct RE_Direct_FsFoliagePlainPhong\n";
+
+/** Патч запекания импостора: перевод линейного вывода в sRGB до записи в 8-битный RenderTarget (без постеризации тёмной зелени). */
+const ShaderPatchPtr& bakeSrgbPatch() {
+  static const auto* p = new ShaderPatchPtr([] {
+    auto sp = std::make_shared<ShaderPatch>();
+    sp->key = "fstree-bake-srgb";
+    sp->replace(ShaderPatch::Fragment, "colorspace_fragment",
+                "gl_FragColor = sRGBTransferOETF( vec4( max( gl_FragColor.rgb, vec3( 0.0 ) ), gl_FragColor.a ) );\n");
+    return sp;
+  }());
+  return *p;
+}
+
+/**
+ * Применяет шейдерный патч листвы (wrap-освещение + подповерхностное просвечивание на просвет)
+ * и дымку LOOK_FOG к материалу дерева/импостора.
+ */
+void patchTreeMaterial(Material& mat, bool foliageWrap, const UniformPtr& sunDir, const UniformPtr& sunColor) {
+  auto patch = mat.patch ? std::make_shared<ShaderPatch>(*mat.patch) : std::make_shared<ShaderPatch>();
+  const std::string tag = foliageWrap ? "|fsfoliage" : "|fstreefog";
+  if (patch->key.find(tag) != std::string::npos) return;
+  patch->key += tag;
+  patch->after(ShaderPatch::Vertex, "common", "varying vec3 vFsWorld;\n");
+  patch->after(ShaderPatch::Vertex, "project_vertex",
+               "{\n"
+               "\tvec4 fsTreeW = vec4( transformed, 1.0 );\n"
+               "\t#ifdef USE_INSTANCING\n"
+               "\t\tfsTreeW = instanceMatrix * fsTreeW;\n"
+               "\t#endif\n"
+               "\tvFsWorld = ( modelMatrix * fsTreeW ).xyz;\n"
+               "}\n");
+  patch->after(ShaderPatch::Fragment, "common", "varying vec3 vFsWorld;\nuniform vec3 fsPhSunDir;\nuniform vec3 fsPhSunCol;\n");
+  patch->replace(ShaderPatch::Fragment, "fog_fragment", TREE_LOOK_FOG);
+  if (foliageWrap) {
+    if (mat.type == MaterialType::Phong && mat.patch && mat.patch->key.rfind("fspbr", 0) == 0) {
+      patch->replaceText(ShaderPatch::Fragment, "#define RE_Direct RE_Direct_FsSkin", FOLIAGE_WRAP_PHONG);
+    } else if (mat.type == MaterialType::Phong) {
+      patch->after(ShaderPatch::Fragment, "lights_phong_pars_fragment", FOLIAGE_WRAP_PLAIN_PHONG);
+    } else if (mat.type == MaterialType::Lambert) {
+      patch->after(ShaderPatch::Fragment, "lights_lambert_pars_fragment", FOLIAGE_WRAP_LAMBERT);
+    }
+  }
+  patch->uniform("fsPhSunDir", sunDir ? sunDir : defaultTreeSunDir());
+  patch->uniform("fsPhSunCol", sunColor ? sunColor : defaultTreeSunCol());
+  mat.patch = patch;
+  mat.needsUpdate();
+}
+
+/**
+ * Сферическое сглаживание нормалей кроны: подмешивает 65% направления от центра кроны (+0.35 вверх),
+ * чтобы листва освещалась объёмно, а не резкими тёмными гранями.
+ */
+GeometryPtr blendCrownNormals(const BufferGeometry& src, const Matrix4& meshWorld, const Vector3& crownCenter) {
+  GeometryPtr g = src.clone();
+  const AttrPtr pos = g->getAttribute("position");
+  if (!pos || pos->count() == 0) return g;
+  if (!g->getAttribute("normal")) g->computeVertexNormals();
+  const AttrPtr nor = g->getAttribute("normal");
+  if (!nor || nor->count() != pos->count()) return g;
+
+  Matrix3 nMat;
+  nMat.getNormalMatrix(meshWorld);
+  Matrix4 invWorld;
+  invWorld.copy(meshWorld).invert();
+  Matrix3 invNMat;
+  invNMat.getNormalMatrix(invWorld);
+
+  std::vector<float> blended(pos->count() * 3);
+  Vector3 wp, radial, nModel;
+  for (size_t i = 0; i < pos->count(); i++) {
+    wp.set(pos->getX(i), pos->getY(i), pos->getZ(i)).applyMatrix4(meshWorld);
+    radial.set(wp.x - crownCenter.x, wp.y - crownCenter.y, wp.z - crownCenter.z);
+    if (radial.lengthSq() > 1e-8) radial.normalize();
+    else radial.set(0, 1, 0);
+    radial.y += 0.35;
+    radial.normalize();
+
+    nModel.set(nor->getX(i), nor->getY(i), nor->getZ(i)).applyMatrix3(nMat);
+    if (nModel.lengthSq() > 1e-8) nModel.normalize();
+    else nModel.copy(radial);
+
+    nModel.multiplyScalar(0.35).addScaledVector(radial, 0.65);
+    if (nModel.lengthSq() > 1e-8) nModel.normalize();
+    else nModel.copy(radial);
+
+    nModel.applyMatrix3(invNMat);
+    if (nModel.lengthSq() > 1e-8) nModel.normalize();
+    else nModel.set(0, 1, 0);
+
+    blended[i * 3] = static_cast<float>(nModel.x);
+    blended[i * 3 + 1] = static_cast<float>(nModel.y);
+    blended[i * 3 + 2] = static_cast<float>(nModel.z);
+  }
+  g->setAttribute("normal", attr(std::move(blended), 3));
+  g->computeBoundingSphere();
+  return g;
+}
+
 /** Does a vertex-pair of two triangles share at least two positions (i.e. a genuine quad)? */
 bool sharesEdge(const BufferAttribute& pos, const size_t a[3], const size_t b[3]) {
   int shared = 0;
@@ -278,12 +446,12 @@ Color seasonalMultiplier(const TreeSeasonTint& s, bool evergreen) {
   return Color(r, g, b);
 }
 
-std::shared_ptr<InstancedMesh> instanced(const GeometryPtr& g, const MaterialPtr& m, int capacity, const std::string& name, bool shadows) {
+std::shared_ptr<InstancedMesh> instanced(const GeometryPtr& g, const MaterialPtr& m, int capacity, const std::string& name, bool castShad, bool recvShad = true) {
   auto mesh = make<InstancedMesh>(g, m, std::max(1, capacity));
   mesh->count = 0;
-  mesh->castShadow = shadows;
-  mesh->receiveShadow = true;
-  mesh->frustumCulled = false;
+  mesh->castShadow = castShad;
+  mesh->receiveShadow = recvShad;
+  mesh->frustumCulled = true;
   mesh->name = name;
   return mesh;
 }
@@ -293,6 +461,12 @@ std::shared_ptr<InstancedMesh> instanced(const GeometryPtr& g, const MaterialPtr
 int treeFullCount(double triangles, bool phone) {
   const double budget = phone ? TREE_FULL_BUDGET_PHONE : TREE_FULL_BUDGET_DESKTOP;
   return static_cast<int>(std::clamp(std::floor(budget / std::max(1.0, triangles)), 1.0, 48.0));
+}
+
+int treeFullCount(double triangles, bool phone, bool simplified) {
+  if (phone) return static_cast<int>(std::clamp(std::floor(TREE_FULL_BUDGET_PHONE / std::max(1.0, triangles)), 1.0, 16.0));
+  if (simplified) return static_cast<int>(std::clamp(std::floor(TREE_FULL_BUDGET_HIGH / std::max(1.0, triangles)), 1.0, 16.0));
+  return static_cast<int>(std::clamp(std::floor(TREE_FULL_BUDGET_DESKTOP / std::max(1.0, triangles)), 1.0, 32.0));
 }
 
 GeometryPtr thinned(const BufferGeometry& g, double keep, bool grow) {
@@ -402,11 +576,32 @@ void TreeModelRenderer::setShadows(bool on) {
   shadows = on;
   dirty_ = true;
   for (auto& [a, m] : models_) {
+    // Тени отбрасывает только ближний full LOD; средний mid LOD никогда не отбрасывает тени.
     for (Part& p : m.full) p.mesh->castShadow = on;
-    for (Part& p : m.mid) p.mesh->castShadow = on;
+    for (Part& p : m.mid) p.mesh->castShadow = false;
   }
   for (const auto& s : stock_)
     if (s) s->castShadow = on;
+}
+
+void TreeModelRenderer::setSky(const UniformPtr& sunDir, const UniformPtr& sunColor) {
+  if (sunDir_ == sunDir && sunColor_ == sunColor) return;
+  sunDir_ = sunDir;
+  sunColor_ = sunColor;
+  const UniformPtr sd = sunDir_ ? sunDir_ : defaultTreeSunDir();
+  const UniformPtr sc = sunColor_ ? sunColor_ : defaultTreeSunCol();
+  const auto syncMat = [&](const MaterialPtr& mat) {
+    if (!mat || !mat->patch) return;
+    if (mat->patch->uniforms.count("fsPhSunDir")) mat->patch->uniforms["fsPhSunDir"] = sd;
+    if (mat->patch->uniforms.count("fsPhSunCol")) mat->patch->uniforms["fsPhSunCol"] = sc;
+  };
+  for (auto& [a, m] : models_) {
+    for (Part& p : m.full)
+      if (p.mesh) syncMat(p.mesh->material);
+    for (Part& p : m.mid)
+      if (p.mesh) syncMat(p.mesh->material);
+    if (m.far) syncMat(m.far->material);
+  }
 }
 
 void TreeModelRenderer::applySeason(Model& m) const {
@@ -495,9 +690,12 @@ bool TreeModelRenderer::build(Model& m) {
         if (t.kind == 1) conifer++;
       }
   m.evergreen = total > 0 && conifer * 2 > total;
-  // the bounds in the model's frame, and its triangles
+  // the bounds in the model's frame, and its triangles (плюс отдельный bbox кроны для сферических нормалей листвы)
   m.x0 = m.y0 = m.z0 = 1e18;
   m.x1 = m.y1 = m.z1 = -1e18;
+  double fx0 = 1e18, fy0 = 1e18, fz0 = 1e18;
+  double fx1 = -1e18, fy1 = -1e18, fz1 = -1e18;
+  bool hasFoliageBox = false;
   m.triangles = 0;
   Vector3 v;
   for (const auto& mesh : meshes) {
@@ -505,14 +703,24 @@ bool TreeModelRenderer::build(Model& m) {
     m.triangles += static_cast<double>(trianglesOf(g));
     const AttrPtr pos = g.getAttribute("position");
     if (!pos) continue;
+    const bool isFol = isFoliageMaterial(*mesh->material);
     for (size_t i = 0; i < pos->count(); i++) {
       v.set(pos->getX(i), pos->getY(i), pos->getZ(i)).applyMatrix4(mesh->matrixWorld);
       m.x0 = std::min(m.x0, v.x), m.x1 = std::max(m.x1, v.x);
       m.y0 = std::min(m.y0, v.y), m.y1 = std::max(m.y1, v.y);
       m.z0 = std::min(m.z0, v.z), m.z1 = std::max(m.z1, v.z);
+      if (isFol) {
+        fx0 = std::min(fx0, v.x), fx1 = std::max(fx1, v.x);
+        fy0 = std::min(fy0, v.y), fy1 = std::max(fy1, v.y);
+        fz0 = std::min(fz0, v.z), fz1 = std::max(fz1, v.z);
+        hasFoliageBox = true;
+      }
     }
   }
   if (!(m.y1 > m.y0)) return false;
+  const Vector3 crownCenter = hasFoliageBox
+      ? Vector3((fx0 + fx1) * 0.5, fy0 + (fy1 - fy0) * 0.45, (fz0 + fz1) * 0.5)
+      : Vector3((m.x0 + m.x1) * 0.5, m.y0 + (m.y1 - m.y0) * 0.55, (m.z0 + m.z1) * 0.5);
   // the lighter copy: opaque trunks kept whole when they fit budget (else spatially clustered cleanly), foliage thinned & grown
   const double target = phone ? TREE_MID_TRIANGLES_PHONE : TREE_MID_TRIANGLES_DESKTOP;
   double opaqueSmall = 0, rest = 0;
@@ -527,18 +735,24 @@ bool TreeModelRenderer::build(Model& m) {
   m.midTriangles = 0;
   for (const auto& mesh : meshes) {
     const double t = static_cast<double>(trianglesOf(*mesh->geometry));
-    const bool foliage = seeThrough(*mesh->material);
-    // Clone foliage materials so seasonal tinting never mutates shared AssetModels materials.
-    const MaterialPtr mat = foliage ? mesh->material->clone() : mesh->material;
-    if (foliage) mat->patch = mesh->material->patch;
+    const bool foliage = isFoliageMaterial(*mesh->material);
+    const bool growThin = seeThrough(*mesh->material);
+    // Клонируем материал, чтобы патчи листвы/дымки и сезонный оттенок не меняли общие материалы AssetModels.
+    const MaterialPtr mat = mesh->material->clone();
+    mat->patch = mesh->material->patch;
+    patchTreeMaterial(*mat, foliage, sunDir_, sunColor_);
     const Color baseCol = mesh->material->color;
-    m.full.push_back({instanced(mesh->geometry, mat, 4, "trees:model:full", shadows), mesh->matrixWorld, baseCol, foliage});
+    // Для листвы сглаживаем нормали кроны сферически и отключаем receiveShadow (устраняет чёрное самозатенение).
+    const GeometryPtr fullGeo = foliage ? blendCrownNormals(*mesh->geometry, mesh->matrixWorld, crownCenter) : mesh->geometry;
+    const bool recvShad = !foliage;
+    m.full.push_back({instanced(fullGeo, mat, 4, "trees:model:full", shadows, recvShad), mesh->matrixWorld, baseCol, foliage});
     group->add(m.full.back().mesh);
     if (!lighter) continue;
-    const bool whole = keep >= 1.0 || (!foliage && (t <= target * 0.35 || t < 0.12 * m.triangles));
-    const GeometryPtr light = whole ? mesh->geometry : thinned(*mesh->geometry, keep, foliage);
+    const bool whole = keep >= 1.0 || (!growThin && (t <= target * 0.35 || t < 0.12 * m.triangles));
+    const GeometryPtr light = whole ? fullGeo : thinned(*fullGeo, keep, growThin);
     m.midTriangles += static_cast<double>(trianglesOf(*light));
-    m.mid.push_back({instanced(light, mat, 8, "trees:model:mid", shadows), mesh->matrixWorld, baseCol, foliage});
+    // Средний LOD (mid) не отбрасывает тени (только full отбрасывает тени) и не принимает тени на листве.
+    m.mid.push_back({instanced(light, mat, 8, "trees:model:mid", false, recvShad), mesh->matrixWorld, baseCol, foliage});
     group->add(m.mid.back().mesh);
   }
   m.made = true;
@@ -562,7 +776,7 @@ bool TreeModelRenderer::makePicture(Model& m) {
   }
   bool decoded = true;
   for (const Part& p : m.full)
-    if (const TexturePtr& t = p.mesh->material->map; t && !t->image && !t->data) decoded = false;
+    if (const TexturePtr& t = p.mesh->material->map; t && !t->image && !t->data && !t->canvas) decoded = false;
   // If already baked, only re-bake when textures finished decoding after an untextured fallback.
   if (m.picture) {
     if (!m.pictureUntextured || !decoded) return false;
@@ -595,6 +809,8 @@ bool TreeModelRenderer::makePicture(Model& m) {
       mp.opacity = src.opacity;
     }
     MaterialPtr flat = basic(mp);
+    // Кодируем линейный цвет в sRGB прямо в шейдере запекания до квантования в 8-битный RenderTarget.
+    flat->patch = bakeSrgbPatch();
     auto mesh = make<Mesh>(p.mesh->geometry, flat);
     mesh->matrixAutoUpdate = false;
     mesh->matrix.copy(p.at);
@@ -644,9 +860,9 @@ bool TreeModelRenderer::makePicture(Model& m) {
   renderer->setClearColor(clear, alpha);
   renderer->autoClear = autoClear;
 
-  // RenderTarget output is linear RGB (GL_RGBA8), so DataTexture stays linear (`srgb = false`) and bottom-up (`flipY = false`).
+  // Атлас закодирован в sRGB (sRGBTransferOETF при запекании), поэтому srgb = true предотвращает провал тёмной хвои в чёрный.
   TexturePtr atlas = dataTexture(std::move(atlasPx), atlasW, side, PixelFormat::RGBA);
-  atlas->srgb = false;
+  atlas->srgb = true;
   atlas->flipY = false;
   atlas->generateMipmaps = true;
   atlas->minFilter = Filter::LinearMipmapLinear;
@@ -664,7 +880,8 @@ bool TreeModelRenderer::makePicture(Model& m) {
     m.far->material->needsUpdate();
   } else {
     MaterialPtr mat = lambert({.map = atlas, .alphaTest = 0.3});
-    m.far = instanced(crossedQuads(cx, cz, hw, m.y0, m.y1, side), mat, 16, "trees:model:far", false);
+    patchTreeMaterial(*mat, true, sunDir_, sunColor_);
+    m.far = instanced(crossedQuads(cx, cz, hw, m.y0, m.y1, side), mat, 16, "trees:model:far", false, false);
     group->add(m.far);
   }
   applySeason(m);
@@ -675,7 +892,7 @@ void TreeModelRenderer::grow(std::vector<Part>& parts, size_t need) {
   for (Part& p : parts) {
     if (static_cast<size_t>(p.mesh->capacity()) >= need) continue;
     const std::shared_ptr<InstancedMesh> old = p.mesh;
-    p.mesh = instanced(old->geometry, old->material, static_cast<int>(std::max(need, static_cast<size_t>(old->capacity()) * 2)), old->name, old->castShadow);
+    p.mesh = instanced(old->geometry, old->material, static_cast<int>(std::max(need, static_cast<size_t>(old->capacity()) * 2)), old->name, old->castShadow, old->receiveShadow);
     group->remove(old);
     old->dispose();
     group->add(p.mesh);
@@ -685,7 +902,7 @@ void TreeModelRenderer::grow(std::vector<Part>& parts, size_t need) {
 void TreeModelRenderer::growFar(Model& m, size_t need) {
   if (!m.far || static_cast<size_t>(m.far->capacity()) >= need) return;
   const std::shared_ptr<InstancedMesh> old = m.far;
-  m.far = instanced(old->geometry, old->material, static_cast<int>(std::max(need, static_cast<size_t>(old->capacity()) * 2)), old->name, false);
+  m.far = instanced(old->geometry, old->material, static_cast<int>(std::max(need, static_cast<size_t>(old->capacity()) * 2)), old->name, false, false);
   group->remove(old);
   old->dispose();
   group->add(m.far);
@@ -704,7 +921,7 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
     }
   }
   const bool turned = hasDir && (fx * lastFx_ + fz * lastFz_ < 0.85);
-  const bool optsChanged = nearReach != lastNear_ || midReach != lastMid_ || density != lastDensity_;
+  const bool optsChanged = nearReach != lastNear_ || midReach != lastMid_ || density != lastDensity_ || simplified != lastSimplified_;
   if (!made && !dirty_ && !turned && !optsChanged && std::hypot(x - lastX_, z - lastZ_) < 4) return;
   dirty_ = false;
   lastX_ = x;
@@ -712,6 +929,7 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
   lastNear_ = nearReach;
   lastMid_ = midReach;
   lastDensity_ = density;
+  lastSimplified_ = simplified;
   if (hasDir) lastFx_ = fx, lastFz_ = fz;
   struct Near {
     double d;
@@ -748,10 +966,11 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
     m.full_ = m.mid_ = m.far_ = 0;
     std::vector<Near>& list = by[a];
     std::sort(list.begin(), list.end(), [](const Near& p, const Near& r) { return p.score < r.score; });
-    const size_t fullCap = static_cast<size_t>(treeFullCount(m.triangles, phone));
+    const size_t fullCap = static_cast<size_t>(treeFullCount(m.triangles, phone, simplified));
     // (without the picture the lighter copy is drawn far off too – within 400 m, at most 400 of them)
     const bool pictures = m.far != nullptr;
-    const size_t midCap = pictures ? midCount : std::max<size_t>(midCount, 400);
+    const size_t midBudgetCap = (phone || simplified) ? TREE_MID_CAP_HIGH : TREE_MID_CAP_DESKTOP;
+    const size_t midCap = pictures ? std::min(midCount, midBudgetCap) : std::max<size_t>(midCount, 400);
     const double midFar = pictures ? midReach : 400;
     std::vector<const Tree*> full, mid, far;
     for (const Near& n : list) {
@@ -772,19 +991,20 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
     const double yOff = m.y0 > 0.02 ? -m.y0 : 0.0;
     grow(m.full, full.size());
     grow(m.mid, mid.size());
-    const auto lay = [&](std::vector<Part>& parts, const std::vector<const Tree*>& trees) {
+    const auto lay = [&](std::vector<Part>& parts, const std::vector<const Tree*>& trees, bool castShad) {
       for (Part& p : parts) {
         for (size_t i = 0; i < trees.size(); i++) {
           place(*trees[i], yOff);
           p.mesh->setMatrixAt(static_cast<int>(i), out.multiplyMatrices(inst, p.at));
         }
         p.mesh->count = static_cast<int>(trees.size());
-        p.mesh->castShadow = shadows;
+        p.mesh->castShadow = castShad;
         p.mesh->instanceMatrix->needsUpdate();
+        p.mesh->computeBoundingSphere();
       }
     };
-    lay(m.full, full);
-    lay(m.mid, mid);
+    lay(m.full, full, shadows);
+    lay(m.mid, mid, false);
     if (m.far) {
       growFar(m, far.size());
       for (size_t i = 0; i < far.size(); i++) {
@@ -793,6 +1013,7 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
       }
       m.far->count = static_cast<int>(far.size());
       m.far->instanceMatrix->needsUpdate();
+      m.far->computeBoundingSphere();
     }
     m.full_ = full.size();
     m.mid_ = mid.size();
@@ -820,7 +1041,7 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
           group->remove(mesh);
           mesh->dispose();
         }
-        mesh = instanced(geo, mat, static_cast<int>(std::max<size_t>(16, trees.size() * 2)), "trees:model:stock", shadows);
+        mesh = instanced(geo, mat, static_cast<int>(std::max<size_t>(16, trees.size() * 2)), "trees:model:stock", shadows, true);
         group->add(mesh);
       }
       for (size_t i = 0; i < trees.size(); i++) {
@@ -833,6 +1054,7 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
       mesh->count = static_cast<int>(trees.size());
       mesh->castShadow = shadows;
       mesh->instanceMatrix->needsUpdate();
+      mesh->computeBoundingSphere();
       stockShown_ += trees.size();
     }
   }

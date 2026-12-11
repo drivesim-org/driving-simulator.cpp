@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
 
 #include "editor/tools/asset.h"
 #include "editor/tools/look.h"
@@ -10,7 +12,9 @@
 #include "engine/gltf.h"
 #include "game/settings.h"
 #include "patch/assets.h"
+#include "platform/plat.h"
 #include "render/assetmodels.h"
+#include "render/vehiclestream.h"
 
 namespace fs::ed {
 
@@ -33,6 +37,116 @@ PhWorldState& phState() {
 std::string variantTexAsset(const std::string& slug) { return lookAsset(slug); }
 
 std::string variantModelAsset(const std::string& slug) { return lookModelAsset(slug); }
+
+std::string gameTreeAsset(const char* gameId) {
+  if (!gameId || !*gameId) return "";
+  const std::string from = std::string("game_assets:") + gameId;
+  for (const patch::AssetMeta& m : patch::Assets::get().mine())
+    if (m.kind == "model" && m.from == from && patch::Assets::get().bytes(m.id)) return m.id;
+  return "";
+}
+
+std::string residentTreeAsset(const PhWorldTree& tr) {
+  if (std::string local = gameTreeAsset(tr.gameAsset); !local.empty()) return local;
+  return variantModelAsset(tr.slug);
+}
+
+#ifndef __EMSCRIPTEN__
+bool readLocalGlb(const std::string& path, Bytes& out) {
+  std::ifstream in(path, std::ios::binary | std::ios::ate);
+  if (!in.is_open()) return false;
+  const std::streamsize sz = in.tellg();
+  if (sz <= 12 || sz > 32 * 1024 * 1024) return false;
+  in.seekg(0, std::ios::beg);
+  out.resize(static_cast<size_t>(sz));
+  return static_cast<bool>(in.read(reinterpret_cast<char*>(out.data()), sz)) && gltf::isGlb(out);
+}
+#endif
+
+/**
+ * Попытка загрузить предсобранный CC0 GLB дерева/кустарника из локальной папки game_assets
+ * или CDN VehicleStream; при отсутствии возвращает false для плавного fallback на Poly Haven API.
+ */
+Task<bool> tryLoadGameTreeGlb(std::string gameId, std::string displayName, bool phone, size_t maxTris, int maxImgSide) {
+  if (gameId.empty()) co_return false;
+  if (!gameTreeAsset(gameId.c_str()).empty()) co_return true;
+
+  Bytes bytes;
+#ifndef __EMSCRIPTEN__
+  {
+    std::vector<std::string> dirs;
+    const std::string& vdir = VehicleStream::get().localDir();
+    if (!vdir.empty()) {
+      dirs.push_back(vdir);
+    } else {
+      if (const char* env = std::getenv("FS_EXPERIMENTAL_ASSETS"); env && *env) dirs.push_back(env);
+      dirs.push_back("game_assets");
+      dirs.push_back("web/game_assets");
+      dirs.push_back("../driving-simulator.blend/docs/game_assets");
+      dirs.push_back("../driving-simulator.blend/game_assets");
+      if (const char* home = std::getenv("HOME"); home && *home) {
+        dirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/docs/game_assets");
+        dirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/game_assets");
+      }
+    }
+    const std::vector<std::string> files = phone
+        ? std::vector<std::string>{gameId + "_lod1.glb", gameId + ".glb", gameId + "_lod0.glb"}
+        : std::vector<std::string>{gameId + ".glb", gameId + "_lod0.glb", gameId + "_lod1.glb"};
+    for (const std::string& d : dirs) {
+      for (const std::string& f : files) {
+        if (readLocalGlb(d + "/" + f, bytes)) break;
+      }
+      if (!bytes.empty()) break;
+    }
+  }
+#endif
+
+  const std::string blobKey = "v30/trees/" + gameId + (phone ? "_lod1.glb" : ".glb");
+  if (bytes.empty()) {
+    if (std::optional<Bytes> cached = co_await plat::blobs().get(blobKey); cached && gltf::isGlb(*cached)) {
+      bytes = std::move(*cached);
+    }
+  }
+
+  if (bytes.empty() && !VehicleStream::get().baseUrl().empty()) {
+    const std::string base = VehicleStream::get().baseUrl();
+    const std::vector<std::string> candidates = phone
+        ? std::vector<std::string>{base + "/" + gameId + "_lod1.glb", base + "/" + gameId + ".glb"}
+        : std::vector<std::string>{base + "/" + gameId + "_lod0.glb", base + "/" + gameId + ".glb"};
+    for (const std::string& url : candidates) {
+      plat::Response r = co_await plat::within(plat::fetch(url), 12000);
+      if (r.ok() && !r.body.empty() && gltf::isGlb(r.body)) {
+        bytes = std::move(r.body);
+        co_await plat::blobs().put(blobKey, bytes);
+        break;
+      }
+    }
+  }
+
+  if (bytes.empty()) co_return false;
+
+  Imported im = importModel(gameId + ".glb", std::move(bytes), phone);
+  if (im.bytes.empty()) co_return false;
+  if (im.meta.triangles > maxTris) {
+    std::string why;
+    Bytes dec = gltf::decimateGlb(im.bytes, maxTris, &why);
+    if (!dec.empty()) {
+      Imported re = importModel(gameId + ".glb", std::move(dec), phone);
+      if (!re.bytes.empty()) im = std::move(re);
+    }
+  }
+  if (importSide(im) > maxImgSide) im = co_await reduceImport(std::move(im), phone, maxImgSide);
+  im.meta.name = displayName;
+  im.meta.licence.spdx = "CC0-1.0";
+  im.meta.licence.author = "DriveSim CC0 Assets";
+  im.meta.licence.source = "game_assets:" + gameId;
+  im.meta.from = "game_assets:" + gameId;
+  if (!im.ok() || im.bytes.empty()) co_return false;
+  const std::optional<patch::AssetMeta> meta = patch::Assets::get().keep(im.meta, im.bytes, phone);
+  if (!meta) co_return false;
+  co_await ensureThumb(meta->id);
+  co_return true;
+}
 
 int targetTextureSide(double radius, bool phone) {
   const bool weak = phone || lowDevice();
@@ -63,10 +177,11 @@ const std::vector<PhWorldTexture>& phWorldExtraTextures() {
 
 const std::vector<PhWorldTree>& phWorldTrees() {
   static const auto* list = new std::vector<PhWorldTree>{
-      // Ordered smallest-first so bushes and conifers appear rapidly while larger broadleaf trees finish decimating.
-      {"shrub_sorrel_01", "Shrub Sorrel 01", "Rico Cilliers", 2, -1},
-      {"pine_sapling_small", "Pine Sapling Small", "Rico Cilliers", 1, -1},
-      {"searsia_lucida", "Searsia Lucida", "Rico Cilliers", 0, 3},
+      // Полноразмерные CC0-модели: кустарник, хвойное и лиственное дерево
+      // (при наличии предсобранных GLB в game_assets используются они, иначе Poly Haven API).
+      {"shrub_02", "Shrub 02", "Rico Cilliers", 2, -1, "shrub_european"},
+      {"fir_tree_01", "Fir Tree 01", "Rico Cilliers, Rob Tuytel", 1, -1, "tree_conifer"},
+      {"tree_small_02", "Tree Small 02", "Rico Cilliers, Rob Tuytel", 0, 3, "tree_broadleaf"},
   };
   return *list;
 }
@@ -85,14 +200,14 @@ PhWorldStatus phWorldStatus() {
   st.modelsTotal = table.models.size() + phWorldTrees().size();
   st.modelsHave = lookModelsHave();
   for (const PhWorldTree& tr : phWorldTrees())
-    if (!variantModelAsset(tr.slug).empty()) st.modelsHave++;
+    if (!residentTreeAsset(tr).empty()) st.modelsHave++;
   st.vramMb = static_cast<double>(AssetModels::get().estimatedTextureBytes()) / (1024.0 * 1024.0);
   st.busy = phState().busy;
   st.current = phState().current;
   return st;
 }
 
-Task<size_t> phWorldFetch(bool phone, bool maps, std::function<void()> onProgress) {
+Task<size_t> phWorldFetch(bool phone, bool maps, std::function<void()> onProgress, bool loadProps) {
   PhWorldState& st = phState();
   if (st.busy) co_return 0;
   st.busy = true;
@@ -137,51 +252,65 @@ Task<size_t> phWorldFetch(bool phone, bool maps, std::function<void()> onProgres
     notify(t.name);
   }
 
-  // Stage 3: Street furniture models (lamps, benches).
-  if (maps) {
+  // Stage 3: Уличная мебель (фонари, скамейки) — отделена от карт нормалей (maps),
+  // чтобы пресет High (phNormals=false) также загружал 3D-пропы.
+  if (loadProps) {
     notify("Street furniture");
     failed += co_await lookFetchModels(phone);
     notify("Street furniture");
   }
 
-  // Stage 4: Lightweight / auto-decimated 3D tree & bush models (cached as compact GLBs).
-  const size_t maxTris = phone ? 6000 : 16000;
-  const int maxImgSide = phone ? 512 : 1024;
-  for (const PhWorldTree& tr : phWorldTrees()) {
-    if (!variantModelAsset(tr.slug).empty()) continue;
-    notify(tr.name);
-    PolyOptions how;
-    how.phone = phone;
-    how.res = "1k";
-    how.maps = false;  // Keep foliage memory compact: colour + alpha only.
-    PolySet set = co_await polyImportSet(tr.slug, "models", how);
-    bool kept = false;
-    if (!set.main.bytes.empty()) {
-      Imported im = std::move(set.main);
-      // Decimate high-poly foliage models before storing so browser RAM & frame times stay fast.
-      if (im.meta.triangles > maxTris) {
-        std::string why;
-        Bytes dec = gltf::decimateGlb(im.bytes, maxTris, &why);
-        if (!dec.empty()) {
-          Imported re = importModel(std::string(tr.slug) + ".glb", std::move(dec), phone);
-          re.meta.name = im.meta.name;
-          re.meta.licence = im.meta.licence;
-          re.meta.from = im.meta.from;
-          im = std::move(re);
+  // Stage 4: Облегчённые 3D-модели деревьев и кустарников (сначала game_assets CC0 GLB, иначе Poly Haven API).
+  if (loadProps) {
+    const size_t maxTris = phone ? 6000 : 16000;
+    const int maxImgSide = phone ? 512 : 1024;
+    for (const PhWorldTree& tr : phWorldTrees()) {
+      if (!residentTreeAsset(tr).empty()) continue;
+      notify(tr.name);
+      bool kept = false;
+      if (tr.gameAsset && *tr.gameAsset) {
+        kept = co_await tryLoadGameTreeGlb(tr.gameAsset, tr.name, phone, maxTris, maxImgSide);
+      }
+      if (!kept) {
+        PolyOptions how;
+        how.phone = phone;
+        how.res = "1k";
+        how.maps = false;  // Keep foliage memory compact: colour + alpha only.
+        PolySet set = co_await polyImportSet(tr.slug, "models", how);
+        if (!set.main.bytes.empty()) {
+          Imported im = std::move(set.main);
+          // Decimate high-poly foliage models before storing so browser RAM & frame times stay fast.
+          if (im.meta.triangles > maxTris) {
+            std::string why;
+            Bytes dec = gltf::decimateGlb(im.bytes, maxTris, &why);
+            if (!dec.empty()) {
+              Imported re = importModel(std::string(tr.slug) + ".glb", std::move(dec), phone);
+              re.meta.name = im.meta.name;
+              re.meta.licence = im.meta.licence;
+              re.meta.from = im.meta.from;
+              im = std::move(re);
+            }
+          }
+          // Cap embedded texture resolution to avoid bloating IndexedDB or WebGL texture memory.
+          if (importSide(im) > maxImgSide) im = co_await reduceImport(std::move(im), phone, maxImgSide);
+          if (im.ok() && !im.bytes.empty()) {
+            const std::optional<patch::AssetMeta> meta = patch::Assets::get().keep(im.meta, im.bytes, phone);
+            if (meta) {
+              kept = true;
+              co_await ensureThumb(meta->id);
+            }
+          }
         }
       }
-      // Cap embedded texture resolution to avoid bloating IndexedDB or WebGL texture memory.
-      if (importSide(im) > maxImgSide) im = co_await reduceImport(std::move(im), phone, maxImgSide);
-      if (im.ok() && !im.bytes.empty()) {
-        const std::optional<patch::AssetMeta> meta = patch::Assets::get().keep(im.meta, im.bytes, phone);
-        if (meta) {
-          kept = true;
-          co_await ensureThumb(meta->id);
-        }
+      if (!kept) failed++;
+      notify(tr.name);
+    }
+    // Опциональная берёза из game_assets для плодовых/декоративных деревьев (kind 3) — не считается ошибкой при отсутствии.
+    if (gameTreeAsset("tree_birch").empty()) {
+      if (co_await tryLoadGameTreeGlb("tree_birch", "European Birch", phone, maxTris, maxImgSide)) {
+        notify("European Birch");
       }
     }
-    if (!kept) failed++;
-    notify(tr.name);
   }
 
   st.busy = false;
@@ -219,11 +348,12 @@ void phWorldFillLook(TileLook& look, bool normals) {
 std::array<std::string, 4> phWorldTreeAssets() {
   std::array<std::string, 4> out{};
   for (const PhWorldTree& tr : phWorldTrees()) {
-    const std::string id = variantModelAsset(tr.slug);
+    const std::string id = residentTreeAsset(tr);
     if (id.empty()) continue;
     if (tr.kind >= 0 && tr.kind < 4) out[static_cast<size_t>(tr.kind)] = id;
     if (tr.alsoKind >= 0 && tr.alsoKind < 4) out[static_cast<size_t>(tr.alsoKind)] = id;
   }
+  if (const std::string birch = gameTreeAsset("tree_birch"); !birch.empty()) out[3] = birch;
   return out;
 }
 
@@ -257,9 +387,10 @@ void phWorldMaintain(bool enabled, double radius, bool phone, double nowSec, boo
       if (!id.empty()) assets.touch(id);
     }
     for (const PhWorldTree& tr : phWorldTrees()) {
-      const std::string id = variantModelAsset(tr.slug);
+      const std::string id = residentTreeAsset(tr);
       if (!id.empty()) assets.touch(id);
     }
+    if (const std::string birch = gameTreeAsset("tree_birch"); !birch.empty()) assets.touch(birch);
   } else {
     st.lastMaxSide = 0;
   }

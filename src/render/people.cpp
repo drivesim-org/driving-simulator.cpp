@@ -740,6 +740,7 @@ struct PeopleRenderer::ExpHuman {
   std::shared_ptr<Group> root = make<Group>();
   std::string assetId;
   ModelLod activeLod = ModelLod::Far;
+  ModelLod lastWantedLod = ModelLod::Far;
   uint64_t seenVer = 0;
   double nativeHeight = HEIGHT;
   bool loaded = false;
@@ -773,11 +774,13 @@ struct PeopleRenderer::ExpHuman {
   bool syncModel(const std::string& wantedAsset, ModelLod wantedLod) {
     VehicleStream& stream = VehicleStream::get();
     const uint64_t ver = stream.version();
-    if (loaded && assetId == wantedAsset && (activeLod == wantedLod || seenVer == ver)) {
+    // Пропускаем пересборку только если уже загружен точный wantedLod или этот же wantedLod уже запрашивался при текущей версии потока
+    if (loaded && assetId == wantedAsset && (activeLod == wantedLod || (seenVer == ver && lastWantedLod == wantedLod))) {
       root->visible = true;
       return true;
     }
     seenVer = ver;
+    lastWantedLod = wantedLod;
     ModelLod gotLod = ModelLod::Far;
     std::array<double, 6> box{};
     gltf::BuiltHierarchy built = stream.instantiate(wantedAsset, wantedLod, VehicleStream::isHumanRecolorMaterial, &gotLod, &box);
@@ -789,9 +792,14 @@ struct PeopleRenderer::ExpHuman {
       root->visible = false;
       return false;
     }
-    if (loaded && assetId == wantedAsset && static_cast<int>(gotLod) >= static_cast<int>(activeLod)) {
-      root->visible = true;
-      return true;
+    // Принимаем и повышение, и понижение LOD (Full -> Mid/Far), если полученный уровень ближе к wantedLod
+    if (loaded && assetId == wantedAsset) {
+      const int curDist = std::abs(static_cast<int>(activeLod) - static_cast<int>(wantedLod));
+      const int gotDist = std::abs(static_cast<int>(gotLod) - static_cast<int>(wantedLod));
+      if (gotLod == activeLod || gotDist >= curDist) {
+        root->visible = true;
+        return true;
+      }
     }
     root->clear();
     inst = std::move(built);
@@ -852,10 +860,10 @@ struct PeopleRenderer::ExpHuman {
   void applyLook(const Look& L) {
     if (paintedLookId == L.id) return;
     paintedLookId = L.id;
+    // Изменение Material::color передаётся через uniform diffuse на каждый draw; needsUpdate() вызывать нельзя (сбрасывает кэш программ)
     const auto tint = [](const std::vector<MaterialPtr>& mats, const Color& c) {
       for (const MaterialPtr& m : mats) {
         m->color.copy(c);
-        m->needsUpdate();
       }
     };
     tint(skinMats, L.skin);
@@ -886,7 +894,6 @@ struct PeopleRenderer::ExpHuman {
           if (lo.find("canopy") != std::string::npos || lo.find("umbrella") != std::string::npos) {
             umbrellaCanopyMats.push_back(m);
             m->color.copy(L.bag);
-            m->needsUpdate();
           }
         }
         umbrellaHolder->add(umbrellaInst.root);
@@ -900,7 +907,6 @@ struct PeopleRenderer::ExpHuman {
     umbrellaHolder->visible = true;
     for (const MaterialPtr& m : umbrellaCanopyMats) {
       m->color.copy(L.bag);
-      m->needsUpdate();
     }
     if (umbrellaPivot.ok()) {
       umbrellaHolder->position.set(0, 0, 0);
@@ -1212,7 +1218,11 @@ int PeopleRenderer::pose(int i, const PersonPose& p, const std::shared_ptr<const
   if (expSlot) {
     const double dist = view ? std::hypot(p.x - view->position.x, p.z - view->position.z)
                              : (hasViewPos_ ? std::hypot(p.x - viewPos_[0], p.z - viewPos_[1]) : 12.0);
-    const ModelLod lod = dist < 24.0 ? ModelLod::Full : (dist < 42.0 ? ModelLod::Mid : ModelLod::Far);
+    // Учитываем VehicleStream::lodBias() (на High жестче пороги Full / Mid)
+    const int bias = VehicleStream::lodBias();
+    const double fullCut = bias >= 2 ? 7.0 : (bias == 1 ? 10.0 : 24.0);
+    const double midCut = bias >= 2 ? 16.0 : (bias == 1 ? 22.0 : 42.0);
+    const ModelLod lod = dist < fullCut ? ModelLod::Full : (dist < midCut ? ModelLod::Mid : ModelLod::Far);
     if (expSlot->syncModel(humanAssetFor(L), lod)) {
       expShown = true;
       expActiveCount_++;
