@@ -170,14 +170,29 @@ int main() {
       }
     }
 
-    // 4b-ter (2.7.1 / 2.7.2): Verify high-mounted clickable dashboard NavScreen, live cluster overlay, and max-graphics CarDetail suppression
+    // 4b-ter (2.7.3): Verify SINGLE built-in clickable OEM MFD NavScreen (NO duplicate dash addon!),
+    // VehicleModel::navScreen wired on real cars, hidden black mirror_frameinner, and max-graphics CarDetail suppression.
     {
       // Simulate max graphics ("nomercy"): setDetail(true) MUST NOT re-show procedural CarDetail over experimental Passat!
       player.setDetail(true);
       player.update(vs, 0.016, 1.15);
-      Object3D* hitTarget = player.screenMesh();
-      CHECK(hitTarget != nullptr && hitTarget->name == "screen" && hitTarget->visible,
-            "Passat screenMesh() returns large visible high-mounted dashboard screen (%s)", hitTarget ? hitTarget->name.c_str() : "null");
+      CHECK(player.navScreen != nullptr, "Every real PlayerCar owns a VehicleScreen bound to VehicleModel::navScreen");
+      Object3D* hitTarget = player.navScreen ? player.navScreen->hitMesh() : nullptr;
+      CHECK(hitTarget != nullptr && hitTarget == player.screenMesh() && hitTarget->name == "exp_nav_screen" && hitTarget->visible,
+            "Passat navScreen->hitMesh() returns SINGLE built-in OEM MFD screen exp_nav_screen (%s)", hitTarget ? hitTarget->name.c_str() : "null");
+      // Verify the duplicate procedural dashboard stand (`screen`) is hidden when built-in OEM MFD is active!
+      int visibleProcScreens = 0;
+      player.cockpit->traverse([&](Object3D& o) {
+        if (o.name == "screen" && o.visible) visibleProcScreens++;
+      });
+      CHECK(visibleProcScreens == 0, "Duplicate procedural dashboard addon screen is hidden when OEM MFD is active (got %d)", visibleProcScreens);
+      // Verify black inner mirror backing plate (`Door_FL_Mirror_FrameInner` / `Door_FR_Mirror_FrameInner`) is hidden!
+      int visibleMirrorBlockers = 0;
+      player.exterior.expRig()->holder->traverse([&](Object3D& o) {
+        if ((o.name.find("Mirror_FrameInner") != std::string::npos || o.name.find("Mirror_Glass") != std::string::npos) && o.visible)
+          visibleMirrorBlockers++;
+      });
+      CHECK(visibleMirrorBlockers == 0, "Static Mirror_Glass & black Mirror_FrameInner are hidden (visible=%d)", visibleMirrorBlockers);
       CHECK(player.exterior.expRig()->hasClusterOverlay(), "Passat binds live instrument cluster overlay");
       for (const auto& m : player.mirrors) {
         CHECK(m && m->mesh && m->mesh->visible, "Passat live rearview mirror stays visible in experimental mode");
@@ -186,7 +201,7 @@ int main() {
         player.root->updateMatrixWorld(true);
         Vector3 screenPos;
         screenPos.setFromMatrixPosition(hitTarget->matrixWorld);
-        CHECK(screenPos.y > 0.90, "High-mounted dashboard map sits cleanly above steering wheel (y=%.3f)", screenPos.y);
+        CHECK(screenPos.y > 0.55 && screenPos.y < 0.80, "Built-in OEM MFD sits inside Passat center console slot (y=%.3f)", screenPos.y);
         auto eyeCam = perspectiveCamera(60.0, 16.0 / 9.0, 0.05, 100.0);
         eyeCam->position.copy(player.eye);
         eyeCam->lookAt(screenPos);
@@ -195,14 +210,15 @@ int main() {
         Raycaster ray;
         ray.setFromCamera(Vector2(0.0, 0.0), *eyeCam);
         const auto hits = ray.intersectObject(*hitTarget, false);
-        CHECK(!hits.empty(), "Raycaster from driver eye hits clickable Passat high-mounted dashboard map screen");
+        CHECK(!hits.empty(), "Raycaster from driver eye hits clickable built-in Passat OEM MFD map screen");
       }
-      // Verify a car GLB without built-in MFD screen (Golf IV Variant) keeps procedural screen clickable!
+      // Verify Golf IV Variant ALSO binds its own VehicleScreen & single built-in console display slot!
       PlayerCar golf(carModelDims("golf4v"));
       golf.setMapOnScreen(true);
       golf.update(vs, 0.016, 1.0);
       CHECK(golf.exterior.experimentalActive(), "Golf IV Variant GLB active");
-      CHECK(golf.screenMesh() != nullptr && golf.screenMesh()->visible, "Golf IV Variant keeps procedural NavScreen visible & clickable");
+      CHECK(golf.navScreen != nullptr && golf.navScreen->hitMesh() != nullptr && golf.navScreen->hitMesh()->visible,
+            "Golf IV Variant exposes visible & clickable built-in NavScreen");
     }
 
     // 4b-quater (2.7.2): Verify Mobile Crane 6-wheel/suspension/boom/outrigger animation, Plane animation & clickable map,
@@ -285,7 +301,7 @@ int main() {
         CHECK(!pray.intersectObject(*planeMapHit, false).empty(), "Raycaster from pilot eye hits plane moving map screen");
       }
 
-      // Motorcycle animation + 3D European human rider
+      // Motorcycle animation + 3D European human rider with full-face helmet & exact 2-bone handlebar IK
       PlayerBike bike("big");
       CarVisualState bvs = vs;
       bvs.wheelSteer = {0.28, 0.28, 0, 0};
@@ -295,14 +311,17 @@ int main() {
       Object3D* bkSteer = nullptr;
       Object3D* bkWheelF = nullptr;
       Object3D* bkRiderPelvis = nullptr;
+      Object3D* bkHelmet = nullptr;
       bike.root->traverse([&](Object3D& o) {
         if (o.name == "Steer_Turn_Pivot") bkSteer = &o;
         if (o.name == "Wheel_F_Spin") bkWheelF = &o;
         if (o.name == "Pelvis") bkRiderPelvis = &o;
+        if (o.name == "rider_helmet_3d") bkHelmet = &o;
       });
       CHECK(bkSteer && std::abs(bkSteer->quaternion.y) > 0.05, "Motorcycle Steer_Turn_Pivot turns with handlebars");
       CHECK(bkWheelF && std::abs(bkWheelF->quaternion.x) > 0.1, "Motorcycle Wheel_F_Spin spins");
       CHECK(bkRiderPelvis != nullptr, "Motorcycle mounts 3D European human rider (Pelvis present)");
+      CHECK(bkHelmet != nullptr && bkHelmet->visible, "Motorcycle 3D rider wears sculpted full-face helmet");
 
       // Experimental Parked Cars swap & restore
       ParkedCarRenderer parked;
@@ -323,14 +342,14 @@ int main() {
       CHECK(parked.expShown() == 0, "ParkedCarRenderer restores procedural parked cars cleanly when experimental mode turns off");
       expvehicle::setEnabled(true);
 
-      // Non-overlapping Experimental Tram (multi-car consist hides ALL procedural bodies, animates doors & pantograph)
+      // Non-overlapping Experimental Tram + Native 3D TramCab sync (zero protruding procedural grey cab!)
       RailActors trams;
       Consist cons;
       cons.cars = 3;
-      cons.carLen = 9.2;
-      cons.gap = 0.45;
-      cons.width = 2.3;
-      cons.height = 3.25;
+      cons.carLen = 9.4;
+      cons.gap = 0.7;
+      cons.width = 2.4;
+      cons.height = 3.35;
       cons.vmax = 19.4;
       cons.accel = 1.2;
       cons.brake = 1.4;
@@ -342,11 +361,23 @@ int main() {
       rv.doors = 0.9;
       rv.panto = 0.85;
       rv.cars = {
-          RailCar{.x = 0, .y = 0, .z = -9.65, .yaw = 0, .pitch = 0},
+          RailCar{.x = 0, .y = 0, .z = -10.1, .yaw = 0, .pitch = 0},
           RailCar{.x = 0, .y = 0, .z = 0.0, .yaw = 0, .pitch = 0},
-          RailCar{.x = 0, .y = 0, .z = 9.65, .yaw = 0, .pitch = 0},
+          RailCar{.x = 0, .y = 0, .z = 10.1, .yaw = 0, .pitch = 0},
       };
+      trams.player = &rv;
       trams.update({&rv}, {});
+      TramCab tcab;
+      tcab.update(vs, 0.016, 1.0);
+      tcab.syncExperimentalRig(trams.playerRig());
+      int visibleProcTramCabChildren = 0;
+      for (const ObjectPtr& ch : tcab.root->children)
+        if (ch && ch->visible) visibleProcTramCabChildren++;
+      CHECK(visibleProcTramCabChildren == 0, "Procedural TramCab box completely hidden when experimental 3D tram is active (visible=%d)", visibleProcTramCabChildren);
+      CHECK(trams.playerRig() != nullptr && trams.playerRig()->hasClusterOverlay() && trams.playerRig()->navScreenMesh() != nullptr,
+            "Player tram exposes native 3D cluster & clickable IBIS sat-nav screen");
+      CHECK(tcab.navScreen && tcab.navScreen->hitMesh() == trams.playerRig()->navScreenMesh(),
+            "TramCab routes navScreen->hitMesh() to native 3D tram IBIS screen");
       int visibleProcTramMeshes = 0;
       int expTramHolders = 0;
       Object3D* tramDoor = nullptr;
@@ -364,6 +395,24 @@ int main() {
       CHECK(expTramHolders == 1, "Multi-car tram spawns exactly ONE experimental 3D tram per consist (got %d)", expTramHolders);
       CHECK(visibleProcTramMeshes == 0, "ALL procedural tram car bodies are hidden when experimental tram is active (visible=%d)", visibleProcTramMeshes);
       CHECK(tramDoor != nullptr && tramPanto != nullptr && std::abs(tramPanto->quaternion.x) > 0.1, "Tram doors & pantograph pivot animate");
+
+      // Truck cabins (12t + semi): driver eye cleanly in front of backrest, working live cluster & built-in map, exact rear bumper lamp Y!
+      PlayerTruck chkTruck;
+      chkTruck.update(vs, 0.016, 1.0);
+      CHECK(chkTruck.eye.z < -2.55, "12t truck driver eye sits cleanly ahead of Actros seat backrest (z=%.3f)", chkTruck.eye.z);
+      PlayerSemi chkSemi;
+      chkSemi.update(vs, 0.016, 1.0);
+      CHECK(chkSemi.eye.z < -1.78, "Semi tractor driver eye sits cleanly ahead of Actros seat backrest (z=%.3f)", chkSemi.eye.z);
+      // Verify 12t box truck rear lamp sprites sit on the low rear bumper bar (y ~ 0.82m), NOT floating mid-box (y > 1.5m)!
+      double maxRearLampY = 0.0;
+      int rearLampSprites = 0;
+      chkTruck.root->traverse([&](Object3D& o) {
+        if (o.type == ObjectType::Sprite && o.position.z > 3.5) {
+          maxRearLampY = std::max(maxRearLampY, o.position.y);
+          rearLampSprites++;
+        }
+      });
+      CHECK(rearLampSprites >= 8 && maxRearLampY < 1.10, "12t box truck rear lamp overlays sit on rear bumper light bar (count=%d maxY=%.2f)", rearLampSprites, maxRearLampY);
     }
 
     // 4c. Emergency fleet (Police Passat + Doctor NEF + Ambulance RTW + Fire HLF)
@@ -515,61 +564,246 @@ int main() {
           std::filesystem::create_directories(dumpEnv);
           renderer.toneMapping = true;
           renderer.toneMappingExposure = 0.88;
-          // 1. Cockpit forward view showing high-mounted clickable sat-nav map, inside mirror & left mirror!
+          // 1. Cockpit forward view showing SINGLE built-in clickable OEM MFD sat-nav map, inside mirror & left mirror!
           auto cockCam = perspectiveCamera(62.0, static_cast<double>(W) / H, 0.05, 200.0);
           cockCam->position.copy(player.eye);
-          cockCam->lookAt(-0.14, player.eye.y - 0.12, -1.6);
+          cockCam->lookAt(-0.08, player.eye.y - 0.16, -1.4);
           renderer.render(*scene, *cockCam);
-          plat::gl::savePng(std::string(dumpEnv) + "/v272_cockpit_mirrors_map.png", W, H);
+          plat::gl::savePng(std::string(dumpEnv) + "/v273_passat_cockpit.png", W, H);
 
-          // 2. Cockpit look-left view focused squarely on Passat's live left side mirror!
+          // 2. Cockpit look-left view focused squarely on Passat's live left side mirror (verifying non-black reflection!)
           cockCam->position.copy(player.eye);
           cockCam->lookAt(-0.92, 0.94, -0.68);
           renderer.render(*scene, *cockCam);
-          plat::gl::savePng(std::string(dumpEnv) + "/v272_left_mirror.png", W, H);
-
-          // 3. Mobile crane posed with slewed turret, raised/telescoped boom & extended outriggers!
-          scene->remove(player.root);
-          MobileCraneModel mcVis("full");
-          CarVisualState mvs = vs;
-          mvs.wheelSteer = {0.35, 0.35, 0, 0};
-          mvs.wheelSpin = {1.5, 1.5, 1.5, 1.5};
-          mvs.wheelY = {0.80, 0.69, 0.69, 0.69};
-          mcVis.update(mvs, 0.016, 1.0);
-          Crane csim("mobile");
-          csim.place(0, 0, 0, 0);
-          csim.q.slew = 0.55;
-          csim.q.luff = 0.65;
-          csim.q.tele = 0.45;
-          csim.beams = {1.0, 1.0, 1.0, 1.0};
-          csim.jacks = {0.45, 0.45, 0.45, 0.45};
+          plat::gl::savePng(std::string(dumpEnv) + "/v273_passat_left_mirror.png", W, H);
           {
-            const auto hd = headOf("mobile", csim.q);
-            csim.hook.x = MOBILE_CRANE.slewX - hd.a * std::sin(csim.q.slew);
-            csim.hook.z = MOBILE_CRANE.slewZ - hd.a * std::cos(csim.q.slew);
-            csim.hook.y = 2.4;
+            // Verify center of left-mirror render is NOT solid black (reflection clearly visible!)
+            std::vector<uint8_t> lpx(static_cast<size_t>(W) * H * 4);
+            renderer.readPixels(0, 0, W, H, lpx.data());
+            int brightCenter = 0;
+            for (int yy = H / 2 - 40; yy <= H / 2 + 40; ++yy) {
+              for (int xx = W / 2 - 55; xx <= W / 2 + 55; ++xx) {
+                const size_t idx = static_cast<size_t>((yy * W + xx) * 4);
+                if (int(lpx[idx]) + int(lpx[idx + 1]) + int(lpx[idx + 2]) > 95) brightCenter++;
+              }
+            }
+            CHECK(brightCenter > 1500, "Passat left side mirror renders bright live reflection from driver eye (brightPx=%d)", brightCenter);
           }
-          mcVis.pose(csim, 1.0);
-          scene->add(mcVis.root);
-          cam->position.set(-14.0, 8.5, -13.0);
-          cam->lookAt(0.0, 4.0, 0.0);
-          renderer.render(*scene, *cam);
-          plat::gl::savePng(std::string(dumpEnv) + "/v272_mobile_crane.png", W, H);
-          scene->remove(mcVis.root);
 
-          // 4. Motorcycle with 3D European human rider seated cleanly on saddle!
-          PlayerBike bkVis("big");
-          CarVisualState bvs = vs;
-          bvs.wheelSteer = {0.25, 0.25, 0, 0};
-          bkVis.update(bvs, 0.016, 1.0);
-          scene->add(bkVis.root);
-          cam->position.set(-2.3, 1.35, -1.9);
-          cam->lookAt(0.0, 0.88, 0.0);
-          renderer.render(*scene, *cam);
-          plat::gl::savePng(std::string(dumpEnv) + "/v272_motorcycle_rider.png", W, H);
-          scene->remove(bkVis.root);
+          // 3. Mobile crane stowed vs actively operating (outriggers + jacks on mats + slewed/luffed/telescoped boom + locked luffing cylinder!)
+          scene->remove(player.root);
+          {
+            MobileCraneModel mcVis("full");
+            CarVisualState mvs = vs;
+            mvs.wheelSteer = {0.35, 0.35, 0, 0};
+            mvs.wheelSpin = {1.5, 1.5, 1.5, 1.5};
+            mvs.wheelY = {0.80, 0.69, 0.69, 0.69};
+            mcVis.update(mvs, 0.016, 1.0);
+            // 3a. Stowed pose (road/menu)
+            Crane cStow("mobile");
+            cStow.place(0, 0, 0, 0);
+            mcVis.pose(cStow, 1.0);
+            scene->add(mcVis.root);
+            cam->position.set(-12.5, 5.2, -10.5);
+            cam->lookAt(0.0, 2.2, 0.0);
+            renderer.render(*scene, *cam);
+            plat::gl::savePng(std::string(dumpEnv) + "/v273_crane_stowed.png", W, H);
 
-          // 5. Semi-autopilot 3D in-world guidance ribbon!
+            // 3b. Working pose (jacks on timber mats, slewed, luffed 50 deg, telescoped 60%)
+            Crane cWork("mobile");
+            cWork.place(0, 0, 0, 0);
+            cWork.time = 5.0;
+            cWork.lift = 0.16;
+            cWork.q.slew = 0.60;
+            cWork.q.luff = 0.85;
+            cWork.q.tele = 0.60;
+            cWork.beams = {1.0, 1.0, 1.0, 1.0};
+            cWork.jacks = {0.71, 0.71, 0.71, 0.71};
+            cWork.padGround = {0.0, 0.0, 0.0, 0.0};
+            {
+              const auto hd = headOf("mobile", cWork.q);
+              cWork.hook.x = MOBILE_CRANE.slewX - hd.a * std::sin(cWork.q.slew);
+              cWork.hook.z = MOBILE_CRANE.slewZ - hd.a * std::cos(cWork.q.slew);
+              cWork.hook.y = 4.0;
+            }
+            mcVis.pose(cWork, 5.0);
+            cam->position.set(-18.0, 11.5, -16.0);
+            cam->lookAt(0.0, 5.5, 0.0);
+            renderer.render(*scene, *cam);
+            plat::gl::savePng(std::string(dumpEnv) + "/v273_crane_working.png", W, H);
+            scene->remove(mcVis.root);
+          }
+
+          // 4. Motorcycle with 3D European human rider wearing full-face helmet + tinted visor & exact grip IK (straight + steered!)
+          {
+            PlayerBike bkVis("big");
+            CarVisualState bvs = vs;
+            bvs.speedKmh = 45.0;
+            bvs.reversing = false;
+            bvs.braking = false;
+            bvs.hazard = false;
+            bvs.indicator = 0;
+            bvs.wheelSteer = {0.0, 0.0, 0, 0};
+            // Advance rider motion 1.5 s forward at 45 km/h so the rider faces ahead with both boots tucked on the footpegs!
+            for (int f = 0; f < 30; ++f) bkVis.update(bvs, 0.05, 1.0 + f * 0.05);
+            scene->add(bkVis.root);
+            cam->position.set(-2.2, 1.35, -1.75);
+            cam->lookAt(0.0, 0.92, 0.0);
+            renderer.render(*scene, *cam);
+            plat::gl::savePng(std::string(dumpEnv) + "/v273_bike_rider_straight.png", W, H);
+
+            bvs.wheelSteer = {0.36, 0.36, 0, 0};
+            bkVis.setLean(0.28);
+            for (int f = 0; f < 10; ++f) bkVis.update(bvs, 0.05, 2.5 + f * 0.05);
+            cam->position.set(-2.1, 1.40, -1.85);
+            cam->lookAt(0.0, 0.90, -0.05);
+            renderer.render(*scene, *cam);
+            plat::gl::savePng(std::string(dumpEnv) + "/v273_bike_rider_steered.png", W, H);
+            scene->remove(bkVis.root);
+          }
+
+          // 5. Box truck 12t rear bumper lamps + Actros 1st-person cabin & Semi tractor 1st-person cabin!
+          {
+            PlayerTruck tkVis;
+            CarVisualState tvs = vs;
+            tvs.hazard = false;
+            tvs.indicator = -1;
+            tvs.blinkOn = true;
+            tvs.braking = true;
+            tvs.reversing = true;
+            tvs.speedKmh = 68.0;
+            tvs.rpm = 1450;
+            tvs.gear = 8;
+            if (tkVis.navScreen) {
+              const Ctx2D mg = tkVis.navScreen->canvas.getContext2D();
+              mg.fillStyle("#142230");
+              mg.fillRect(0, 0, 512, 288);
+              mg.strokeStyle("#36b8ff");
+              mg.lineWidth(16);
+              mg.beginPath();
+              mg.moveTo(256, 280);
+              mg.lineTo(256, 80);
+              mg.stroke();
+              tkVis.navScreen->drawn();
+              tkVis.navScreen->setLive(true);
+            }
+            tkVis.update(tvs, 0.016, 1.0);
+            scene->add(tkVis.root);
+            scene->updateMatrixWorld(true);
+            // Render truck mirrors too!
+            const Vector3 tEyeW = tkVis.eye.clone().applyMatrix4(tkVis.root->matrixWorld);
+            for (const auto& m : tkVis.mirrors) {
+              m->setEnabled(true);
+              m->render(renderer, *scene, tkVis.root->matrixWorld, tEyeW, 200.0);
+            }
+            // 5a. Rear 3/4 view confirming blinker/brake/reverse sit dead-center on rear bumper light bar
+            cam->position.set(-2.8, 1.65, 7.2);
+            cam->lookAt(0.0, 1.05, 3.8);
+            renderer.render(*scene, *cam);
+            plat::gl::savePng(std::string(dumpEnv) + "/v273_truck_rear_lamps.png", W, H);
+            // 5b. 1st-person 12t Actros cabin view (ahead of backrest, live cluster, built-in map, left door mirror!)
+            cockCam->position.copy(tkVis.eye);
+            cockCam->lookAt(tkVis.eye.x + 0.15, tkVis.eye.y - 0.25, tkVis.eye.z - 1.2);
+            renderer.render(*scene, *cockCam);
+            plat::gl::savePng(std::string(dumpEnv) + "/v273_truck_cockpit.png", W, H);
+            scene->remove(tkVis.root);
+
+            PlayerSemi smVis;
+            if (smVis.navScreen) {
+              const Ctx2D mg = smVis.navScreen->canvas.getContext2D();
+              mg.fillStyle("#142230");
+              mg.fillRect(0, 0, 512, 288);
+              mg.strokeStyle("#36b8ff");
+              mg.lineWidth(16);
+              mg.beginPath();
+              mg.moveTo(256, 280);
+              mg.lineTo(256, 80);
+              mg.stroke();
+              smVis.navScreen->drawn();
+              smVis.navScreen->setLive(true);
+            }
+            smVis.update(tvs, 0.016, 1.0);
+            scene->add(smVis.root);
+            scene->updateMatrixWorld(true);
+            const Vector3 sEyeW = smVis.eye.clone().applyMatrix4(smVis.root->matrixWorld);
+            for (const auto& m : smVis.mirrors) {
+              m->setEnabled(true);
+              m->render(renderer, *scene, smVis.root->matrixWorld, sEyeW, 200.0);
+            }
+            cockCam->position.copy(smVis.eye);
+            cockCam->lookAt(smVis.eye.x + 0.15, smVis.eye.y - 0.25, smVis.eye.z - 1.2);
+            renderer.render(*scene, *cockCam);
+            plat::gl::savePng(std::string(dumpEnv) + "/v273_semi_cockpit.png", W, H);
+            scene->remove(smVis.root);
+          }
+
+          // 6. Experimental Tram 3rd-person front (ZERO protruding procedural box!) & native 1st-person 3D cab!
+          {
+            RailActors tramVis;
+            Consist tCons;
+            tCons.cars = 3;
+            tCons.carLen = 9.4;
+            tCons.gap = 0.7;
+            tCons.width = 2.4;
+            tCons.height = 3.35;
+            tCons.vmax = 19.4;
+            tCons.accel = 1.2;
+            tCons.brake = 1.4;
+            tCons.tracks = {0};
+            RailVehicle trv;
+            trv.id = 2;
+            trv.kind = RAIL_TRAM;
+            trv.consist = &tCons;
+            trv.doors = 0.0;
+            trv.panto = 0.85;
+            trv.cars = {
+                RailCar{.x = 0, .y = 0, .z = -10.1, .yaw = 0, .pitch = 0},
+                RailCar{.x = 0, .y = 0, .z = 0.0, .yaw = 0, .pitch = 0},
+                RailCar{.x = 0, .y = 0, .z = 10.1, .yaw = 0, .pitch = 0},
+            };
+            tramVis.player = &trv;
+            tramVis.update({&trv}, {});
+            TramCab tcabVis;
+            tcabVis.root->position.set(0, 0, -10.1);
+            if (tcabVis.navScreen) {
+              const Ctx2D mg = tcabVis.navScreen->canvas.getContext2D();
+              mg.fillStyle("#1d3d56");
+              mg.fillRect(0, 0, 512, 288);
+              mg.fillStyle("#2e6644");
+              mg.fillRect(20, 20, 210, 248);
+              mg.strokeStyle("#42c4ff");
+              mg.lineWidth(20);
+              mg.beginPath();
+              mg.moveTo(256, 280);
+              mg.lineTo(256, 120);
+              mg.lineTo(395, 42);
+              mg.stroke();
+              mg.fillStyle("#ffd020");
+              mg.fillRect(242, 185, 28, 36);
+              tcabVis.navScreen->drawn();
+              tcabVis.navScreen->setLive(true);
+            }
+            tcabVis.setDesk(TramDeskState{42.0, 0.5, false, 0, false, 0.85, true, true, false});
+            tcabVis.update(vs, 0.016, 1.0);
+            tcabVis.syncExperimentalRig(tramVis.playerRig());
+            scene->add(tramVis.group, tcabVis.root);
+            scene->updateMatrixWorld(true);
+            // 6a. 3rd-person front 3/4 view of tram
+            cam->position.set(-4.2, 2.5, -21.5);
+            cam->lookAt(0.0, 1.5, -12.5);
+            renderer.render(*scene, *cam);
+            plat::gl::savePng(std::string(dumpEnv) + "/v273_tram_front_3p.png", W, H);
+            // 6b. 1st-person driver cab view from `tcabVis.eye` inside `Cab_A_Root`
+            const Vector3 cabEyeW = tcabVis.eye.clone().applyMatrix4(tcabVis.root->matrixWorld);
+            cockCam->position.copy(cabEyeW);
+            cockCam->lookAt(cabEyeW.x + 0.12, cabEyeW.y - 0.34, cabEyeW.z - 1.2);
+            renderer.render(*scene, *cockCam);
+            plat::gl::savePng(std::string(dumpEnv) + "/v273_tram_cab_1p.png", W, H);
+            scene->remove(tramVis.group);
+            scene->remove(tcabVis.root);
+          }
+
+          // 7. Semi-autopilot 3D in-world guidance ribbon!
           SemiAutoGuide guide;
           SemiAutoState gst;
           gst.active = true;
@@ -585,7 +819,7 @@ int main() {
           cam->position.set(0.0, 2.2, 2.5);
           cam->lookAt(1.5, 0.4, -22.0);
           renderer.render(*scene, *cam);
-          plat::gl::savePng(std::string(dumpEnv) + "/v272_semiauto_guide.png", W, H);
+          plat::gl::savePng(std::string(dumpEnv) + "/v273_semiauto_guide.png", W, H);
           scene->remove(guide.group);
 
           scene->add(player.root);

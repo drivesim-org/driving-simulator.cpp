@@ -394,6 +394,166 @@ int main() {
         CHECK(st.targetBranch == 1, "signaled exit fork reports targetBranch == +1 (got %d)", st.targetBranch);
         CHECK(st.altPath.size() >= 4, "altPath exposes straight alternative branch at fork (got %zu)", st.altPath.size());
       }
+
+      // 12-16 (2.7.3): Configurable semi-autopilot levels, speed rules, lane discipline, and smooth vs rare throttle modulation!
+      {
+        // 12. Assistance level scaling: `nearFull` applies stronger corrective steering than `minimal`
+        Vehicle vMin(spec, ground), vFull(spec, ground);
+        placeOn(vMin, *rightLane, 30.0, 0.85, 16.0);
+        double mp1[3], mp2[3];
+        vMin.getModelPosition(mp1);
+        DriverInput d1{}, d2{};
+        d1.gear = d2.gear = 4;
+        SemiAutoOptions oMin{.front = 2.1, .level = "minimal", .throttleMode = "off"};
+        SemiAutoOptions oFull{.front = 2.1, .level = "nearFull", .throttleMode = "smooth"};
+        hSemi.reset();
+        SemiAutoState sMin;
+        for (int i = 0; i < 12; i++) {
+          d1.steer = 0.0;
+          sMin = hSemi.step(0.05, vMin, mp1, {}, d1, oMin);
+        }
+        placeOn(vFull, *rightLane, 30.0, 0.85, 16.0);
+        vFull.getModelPosition(mp2);
+        hSemi.reset();
+        SemiAutoState sFull;
+        for (int i = 0; i < 12; i++) {
+          d2.steer = 0.0;
+          sFull = hSemi.step(0.05, vFull, mp2, {}, d2, oFull);
+        }
+        CHECK(std::abs(sFull.steerAssist) > std::abs(sMin.steerAssist) + 0.04,
+              "nearFull steers more decisively than minimal (min=%.3f full=%.3f)", sMin.steerAssist, sFull.steerAssist);
+
+        // 13. Smooth human throttle: presses harder on motorway acceleration than in 50 km/h city!
+        // Test motorway strong acceleration:
+        Vehicle vMwy(spec, ground);
+        placeOn(vMwy, *rightLane, 25.0, 0.0, 14.0);  // 50 km/h accelerating onto 120 km/h motorway!
+        double mpMwy[3];
+        vMwy.getModelPosition(mpMwy);
+        DriverInput dMwy{};
+        dMwy.gear = 3;
+        dMwy.throttle = 0.0;
+        SemiAutoOptions oMwy{.front = 2.1, .level = "strong", .speedRule = "limit", .throttleMode = "smooth"};
+        hSemi.reset();
+        for (int i = 0; i < 24; i++) {
+          dMwy.throttle = 0.0;
+          hSemi.step(0.05, vMwy, mpMwy, {}, dMwy, oMwy);
+        }
+        const double mwyThr = dMwy.throttle;
+
+        // Build 50 km/h urban two-way road to test city throttle ceiling, city50 vs free speed rule, and center-lane discipline!
+        std::vector<std::array<double, 3>> cPts = {{0, 100, 0}, {0, 100, -180}};
+        std::vector<Road3> cEdges = {
+            Road3{.a = 0, .b = 1, .cls = RESIDENTIAL, .lf = 1, .lb = 1, .lw = 3.2, .max = 50, .name = "Stadtstrasse"},
+        };
+        Net cityNet = roads::makeNet3(cPts, cEdges);
+        SignalSystem cSig(cityNet.world->signals);
+        Traffic cTraf(*cityNet.world, *cityNet.lanes, cSig);
+        cTraf.targetCount = 0;
+        RuleMonitor cRules(*cityNet.world, *cityNet.lanes, cSig, cTraf);
+        SemiAutopilot cSemi(cRules, &cTraf);
+        const Lane* cLane = nullptr;
+        for (Lane* l : cityNet.lanes->lanes)
+          if (l && l->dir > 0) cLane = l;
+        CHECK(cLane != nullptr, "found urban forward lane");
+        if (cLane) {
+          auto placeCity = [&](Vehicle& veh, double s, double lat, double speedMs) {
+            PolySample smp = newPolySample();
+            lanePoint(*cLane, s, smp);
+            const double lrx = -smp.tz, lrz = smp.tx;
+            const double yaw = std::atan2(-smp.tx, -smp.tz);
+            const double px = smp.x + lrx * lat;
+            const double pz = smp.z + lrz * lat;
+            veh.pos = {px, 100.0, pz};
+            veh.yaw = yaw;
+            veh.engineRunning = true;
+            veh.gear = 3;
+            veh.speed = speedMs;
+            veh.vel[0] = -std::sin(yaw) * speedMs;
+            veh.vel[2] = -std::cos(yaw) * speedMs;
+            veh.rpm = std::max(1400.0, speedMs * 110.0);
+            cRules.reset();
+            PlayerSnapshot snap;
+            snap.x = px;
+            snap.y = 100.0;
+            snap.z = pz;
+            snap.yaw = yaw;
+            snap.speed = speedMs;
+            snap.seatbelt = true;
+            snap.length = 4.3;
+            snap.front = 2.1;
+            cRules.update(0.05, snap, {});
+          };
+
+          // 13b. City smooth throttle stays calm (never floors in town!) and much lower than motorway acceleration
+          Vehicle vCity(spec, ground);
+          placeCity(vCity, 20.0, 0.0, 6.0);
+          double mpCity[3];
+          vCity.getModelPosition(mpCity);
+          DriverInput dCity{};
+          dCity.gear = 2;
+          cSemi.reset();
+          for (int i = 0; i < 24; i++) {
+            dCity.throttle = 0.0;
+            cSemi.step(0.05, vCity, mpCity, {}, dCity, oMwy);
+          }
+          const double cityThr = dCity.throttle;
+          CHECK(cityThr > 0.08 && cityThr <= 0.42, "city smooth throttle stays calm and never floors (cityThr=%.2f)", cityThr);
+          CHECK(mwyThr > cityThr + 0.25, "motorway acceleration presses significantly harder than city (mwy=%.2f city=%.2f)", mwyThr, cityThr);
+
+          // 14. Speed rules: `city50` brakes at 62 km/h in town, while `free` does NOT brake on straight urban road!
+          Vehicle vFastCity(spec, ground);
+          placeCity(vFastCity, 25.0, 0.0, 17.5);  // 63 km/h on 50 km/h street
+          double mpFC[3];
+          vFastCity.getModelPosition(mpFC);
+          DriverInput dLim{}, dFree{};
+          dLim.gear = dFree.gear = 4;
+          SemiAutoOptions oCity50{.front = 2.1, .level = "balanced", .speedRule = "city50", .throttleMode = "off"};
+          SemiAutoOptions oFree{.front = 2.1, .level = "balanced", .speedRule = "free", .throttleMode = "off"};
+          cSemi.reset();
+          SemiAutoState s50, sFree;
+          for (int i = 0; i < 12; i++) {
+            dLim.brake = 0.0;
+            s50 = cSemi.step(0.05, vFastCity, mpFC, {}, dLim, oCity50);
+          }
+          cSemi.reset();
+          for (int i = 0; i < 12; i++) {
+            dFree.brake = 0.0;
+            sFree = cSemi.step(0.05, vFastCity, mpFC, {}, dFree, oFree);
+          }
+          CHECK(dLim.brake > 0.05 && s50.reason == "limit", "city50 enforces 50 km/h in town (brake=%.2f reason=%s)", dLim.brake, s50.reason.c_str());
+          CHECK(dFree.brake < 0.01 && sFree.reason != "limit", "free speed rule never limits straight-road speed (brake=%.2f reason=%s)", dFree.brake, sFree.reason.c_str());
+
+          // 15. Lane discipline: `center` biases smoothly toward road centerline on empty two-way street!
+          Vehicle vCen(spec, ground);
+          placeCity(vCen, 30.0, 0.0, 11.0);
+          double mpCen[3];
+          vCen.getModelPosition(mpCen);
+          DriverInput dCen{};
+          dCen.gear = 3;
+          SemiAutoOptions oCenter{.front = 2.1, .level = "balanced", .laneRule = "center", .throttleMode = "off"};
+          cSemi.reset();
+          SemiAutoState sCen;
+          for (int i = 0; i < 20; i++) {
+            dCen.steer = 0.0;
+            sCen = cSemi.step(0.05, vCen, mpCen, {}, dCen, oCenter);
+          }
+          CHECK(sCen.centerBiased && sCen.steerAssist < -0.01, "center lane rule biases left toward centerline on empty two-way road (assist=%.3f)", sCen.steerAssist);
+
+          // 16. Settings persistence for all 5 new 2.7.3 semi-autopilot options
+          Settings s = DEFAULT_SETTINGS();
+          s.semiAutoLevel = "nearFull";
+          s.semiAutoPath = "active";
+          s.semiAutoSpeedRule = "city50";
+          s.semiAutoLaneRule = "center";
+          s.semiAutoThrottle = "rare";
+          saveSettings(s);
+          const Settings back = loadSettings();
+          CHECK(back.semiAutoLevel == "nearFull" && back.semiAutoPath == "active" && back.semiAutoSpeedRule == "city50" &&
+                    back.semiAutoLaneRule == "center" && back.semiAutoThrottle == "rare",
+                "all 5 new semi-autopilot settings persist cleanly");
+          saveSettings(DEFAULT_SETTINGS());
+        }
+      }
     }
   }
 
