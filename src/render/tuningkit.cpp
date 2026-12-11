@@ -121,11 +121,11 @@ void TuningKitRig::apply(PlayerCar* car, const TuningSpec& spec) {
     auto difGrp = make<Group>();
     difGrp->name = "tuning:diffuser";
     auto tray = make<Mesh>(boxGeometry(d.width * 0.78, 0.13, 0.22), carbon);
-    tray->position.set(0, 0.24, hl - 0.02);
+    tray->position.set(0, 0.24, hl - 0.14);
     difGrp->add(tray);
     for (int f = -2; f <= 2; f++) {
-      auto fin = make<Mesh>(boxGeometry(0.022, 0.14, 0.28), carbon);
-      fin->position.set(f * (d.width * 0.14), 0.22, hl + 0.03);
+      auto fin = make<Mesh>(boxGeometry(0.022, 0.14, 0.26), carbon);
+      fin->position.set(f * (d.width * 0.14), 0.22, hl - 0.09);
       fin->rotation.x = 0.18;
       difGrp->add(fin);
     }
@@ -138,10 +138,10 @@ void TuningKitRig::apply(PlayerCar* car, const TuningSpec& spec) {
     auto exhGrp = make<Group>();
     exhGrp->name = "tuning:exhaust_" + spec.exhaust;
     auto addTip = [&](double x, double rOuter) {
-      auto pipe = make<Mesh>(cylinderGeometry(rOuter, rOuter, 0.28, 14)->rotateX(PI * 0.5).shared_from_this(), chrome);
-      pipe->position.set(x, 0.23, hl + 0.04);
+      auto pipe = make<Mesh>(cylinderGeometry(rOuter, rOuter, 0.26, 14)->rotateX(PI * 0.5).shared_from_this(), chrome);
+      pipe->position.set(x, 0.23, hl - 0.08);
       auto bore = make<Mesh>(cylinderGeometry(rOuter * 0.78, rOuter * 0.78, 0.02, 12)->rotateX(PI * 0.5).shared_from_this(), darkInner);
-      bore->position.set(x, 0.23, hl + 0.175);
+      bore->position.set(x, 0.23, hl + 0.045);
       exhGrp->add(pipe, bore);
     };
     if (spec.exhaust == "big_single") {

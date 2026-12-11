@@ -1231,7 +1231,10 @@ void Game::applySettings() {
   const Graphics& gx = s.graphics;
   app.pixelRatioCap = s.pixelCap;
   app.renderScale = s.render3d;
-  app.setShadows(gx.shadows == "off" ? 0 : gx.shadows == "near" ? 1536 : 3072, gx.shadows == "far" ? 120 : 55);
+  // 3.0.0: High preset (Simplified Poly Haven) uses crisp 2048x2048@100m shadows (2.25x faster than 3072x3072); Ultra/No Mercy keep full 3072x3072@120m
+  const int shRes = gx.shadows == "off" ? 0 : (gx.shadows == "near" ? 1536 : (phTier == PolyHavenTier::Simplified ? 2048 : 3072));
+  const double shRadius = gx.shadows == "far" ? (phTier == PolyHavenTier::Simplified ? 100.0 : 120.0) : 55.0;
+  app.setShadows(shRes, shRadius);
   app.tiles->viewRadius = gx.viewDistance;
   app.tiles->setPrimitive(prim);
   app.tiles->setFacades(!prim && (gx.facades || phTier != PolyHavenTier::None));

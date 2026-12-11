@@ -733,10 +733,20 @@ void Game::frameStep(double now) {
       //     smaller than a quarter of a degree left out (the sun's shadow map is the screen's: renderer.h) ---
       const bool lessDetail = mirrorDetailCut;
       const bool grassWas = grass && grass->enabled();
+      std::vector<Object3D*> hiddenFullTrees;
       if (lessDetail) {
         app.tiles->detailFor(eyeWorld.x, eyeWorld.z, true);
         app.tiles->showFacadeDetail(false);
         if (grassWas) grass->setEnabled(false);
+        // 3.0.0: skip 10k-tri full-LOD tree crowns inside small 256px mirrors (mid/impostor trees remain visible)
+        if (props && props->treeModels.group) {
+          for (const ObjectPtr& ch : props->treeModels.group->children) {
+            if (ch && ch->visible && ch->name == "trees:model:full") {
+              ch->visible = false;
+              hiddenFullTrees.push_back(ch.get());
+            }
+          }
+        }
         app.renderer.smallCull = 0.004;
       }
       // --- lane perf: end ---
@@ -750,6 +760,7 @@ void Game::frameStep(double now) {
       if (lessDetail) {
         app.tiles->showFacadeDetail(true);
         if (grassWas) grass->setEnabled(true);
+        for (Object3D* ch : hiddenFullTrees) ch->visible = true;
         app.renderer.smallCull = 0;
       }
       // --- lane perf: end ---

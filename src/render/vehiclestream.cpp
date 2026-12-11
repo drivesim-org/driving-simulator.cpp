@@ -3,8 +3,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
+#include <unordered_map>
 
 #include "platform/plat.h"
 #include "render/skinmat.h"
@@ -72,6 +75,337 @@ gltf::MaterialMaker makeVehicleMaterialMaker(const std::shared_ptr<const gltf::H
   };
 }
 
+bool containsAnyKey(const std::string& lo, std::initializer_list<const char*> keys) {
+  for (const char* k : keys)
+    if (lo.find(k) != std::string::npos) return true;
+  return false;
+}
+
+/** Nodes whose transform or visibility is manipulated at runtime by ExpVehicleRig / PeopleRenderer / DrivetrainView. */
+bool isArticulatedOrSpecialNode(const std::string& name, bool isHuman, ModelLod lod) {
+  if (name.empty()) return false;
+  const std::string lo = toLower(name);
+  if (isHuman) {
+    // At Far LOD (LOD2, >35m), merge across all limbs into 5-6 recolorable material batches!
+    if (lod == ModelLod::Far) return false;
+    return lo == "pelvis" || lo == "torso" || lo == "head" ||
+           lo.rfind("upperarm", 0) == 0 || lo.rfind("forearm", 0) == 0 ||
+           lo.rfind("thigh", 0) == 0 || lo.rfind("shin", 0) == 0 || lo.rfind("foot", 0) == 0 ||
+           lo.find("umbrella") != std::string::npos || lo.find("pivot") != std::string::npos;
+  }
+  // Any explicit *_Pivot / Piv_* empty is an articulated joint boundary.
+  if (lo.find("pivot") != std::string::npos || lo.rfind("piv_", 0) == 0) return true;
+  // Exact short pivot names used across cars, trucks, vans, buses, trams, cranes, bikes, planes, trailers
+  if (lo == "door_fl" || lo == "door_fr" || lo == "door_rl" || lo == "door_rr" ||
+      lo == "door_front_r" || lo == "door_mid_r" || lo == "door_rear_r" ||
+      lo == "hood" || lo == "bonnet" || lo == "trunk" || lo == "boot" || lo == "tailgate" ||
+      lo == "reardoor_l" || lo == "reardoor_r" || lo == "boxdoor_l" || lo == "boxdoor_r" ||
+      lo == "trailerramp" || lo == "rearramp" || lo == "landinglegs" || lo == "landinggear" || lo == "supportlegs" ||
+      lo == "steeringwheel" || lo == "handlebar" || lo == "frontfork" || lo == "sprocket_f_spin" ||
+      lo == "wheel_fl" || lo == "wheel_fr" || lo == "wheel_rl" || lo == "wheel_rr" ||
+      lo == "wheel_ml" || lo == "wheel_mr" || lo == "wheel_l1" || lo == "wheel_r1" ||
+      lo == "wheel_l2" || lo == "wheel_r2" || lo == "wheel_l3" || lo == "wheel_r3" ||
+      lo == "wheel_f_spin" || lo == "wheel_r_spin" ||
+      lo == "busramp" || lo == "wheelchairramp" || lo == "pantograph" || lo == "panto" ||
+      lo == "turret" || lo == "slewing" || lo == "column" || lo == "boom" || lo == "mainboom" ||
+      lo == "innerboom" || lo == "outerboom" || lo == "trolley" || lo == "hook" || lo == "hookblock" ||
+      lo == "anemometer" || lo == "windrotor" || lo == "mast" || lo == "forks" || lo == "propeller" ||
+      lo == "elevator" || lo == "rudder" || lo == "articulation" || lo == "tiller" || lo == "bucket" ||
+      lo == "stopsign" || lo == "stoppolizei" || lo == "matrixsign" ||
+      lo == "navscreen" || lo == "mfd_screen" || lo == "gps_screen")
+    return true;
+  // Specific articulated / visibility-toggled prefixes & substrings (NOT static sub-parts like Door_FL_Hinge or Wheel_FL_LugBoss!)
+  if (lo.rfind("wheel_steer", 0) == 0 || lo.rfind("wheel_spin", 0) == 0 || lo.rfind("wheel_ax", 0) == 0 ||
+      lo.rfind("wheel_tr_", 0) == 0 || lo.rfind("wheel_rl1", 0) == 0 || lo.rfind("wheel_rr1", 0) == 0 ||
+      lo.rfind("wheel_rl2", 0) == 0 || lo.rfind("wheel_rr2", 0) == 0 ||
+      lo.rfind("wheel_fl_steer", 0) == 0 || lo.rfind("wheel_fr_steer", 0) == 0 ||
+      lo.rfind("wheel_rl_steer", 0) == 0 || lo.rfind("wheel_rr_steer", 0) == 0 ||
+      lo.rfind("wheel_fl_spin", 0) == 0 || lo.rfind("wheel_fr_spin", 0) == 0 ||
+      lo.rfind("wheel_rl_spin", 0) == 0 || lo.rfind("wheel_rr_spin", 0) == 0 ||
+      lo.rfind("wheel_ml_spin", 0) == 0 || lo.rfind("wheel_mr_spin", 0) == 0 ||
+      lo.rfind("wheel_rl_carrier", 0) == 0 || lo.rfind("wheel_rr_carrier", 0) == 0 ||
+      lo.rfind("busdoor_", 0) == 0 || lo.rfind("boomext_", 0) == 0 || lo.rfind("tele_", 0) == 0 ||
+      lo.rfind("outrig", 0) == 0 || lo.rfind("jack_", 0) == 0 || lo.rfind("flap_", 0) == 0 || lo.rfind("aileron_", 0) == 0)
+    return true;
+  return containsAnyKey(lo, {
+      "navscreen", "nav_screen", "mfd_screen", "comand_screen", "bordmonitor", "cid_display",
+      "gauge_cluster", "vdv_cluster", "cab_cluster", "cockpit_gauges",
+      "mirror_glass", "mirror_head", "mirror_frameinner", "lightbar", "bluebeacon",
+      "turn_bulb", "turn_lens", "blinker", "indicator",
+      "tarp", "canopy", "curtain", "spriegel", "decal_drivesim", "roofsign", "roof_sign", "drivingschool", "driving_school",
+  });
+}
+
+/** Materials that must stay individual (recolorable paint, lamps, mirrors, screens, decals, glass, tarps). */
+bool isSpecialVehicleMaterial(const Material& m, bool isHuman) {
+  if (m.transparent || m.alphaTest > 0 || m.map || m.emissiveMap || m.alphaMap) return true;
+  if (m.emissive.r > 0.05 || m.emissive.g > 0.05 || m.emissive.b > 0.05) return true;
+  const std::string lo = toLower(m.name);
+  if (isHuman) return VehicleStream::isHumanRecolorMaterial(m.name);
+  if (VehicleStream::isVehicleRecolorMaterial(m.name) || VehicleStream::isDrivetrainHighlightMaterial(m.name)) return true;
+  return containsAnyKey(lo, {
+      "headlight", "headlamp", "taillight", "taillamp", "brake", "reverse", "backup", "blinker", "indicator",
+      "turn", "amber", "repeater", "beacon", "strobe", "blue_", "lamp", "lens", "bulb", "led", "signal",
+      "mirror", "screen", "display", "radio", "gauge", "cluster", "dash_top", "glass", "window",
+      "tarp", "canopy", "curtain", "vinyl", "decal", "roof_sign", "driving_school",
+  });
+}
+
+struct MergeBuf {
+  std::vector<float> pos;
+  std::vector<float> nor;
+  std::vector<float> uv;
+  std::vector<float> col;
+  std::vector<uint32_t> idx;
+  bool wantUv = false;
+  bool wantCol = false;
+  bool castShadow = false;
+  bool receiveShadow = false;
+
+  void append(const BufferGeometry& g, const Matrix4& xf, const Color* vertColor) {
+    const AttrPtr p = g.position();
+    if (!p || p->count() == 0) return;
+    const AttrPtr n = g.normal();
+    const AttrPtr u = g.uv();
+    const bool flipWind = xf.determinant() < 0.0;
+    Matrix3 nmat;
+    nmat.getNormalMatrix(xf);
+    const uint32_t base = static_cast<uint32_t>(pos.size() / 3);
+    const size_t vc = p->count();
+    pos.reserve(pos.size() + vc * 3);
+    nor.reserve(nor.size() + vc * 3);
+    if (wantUv) uv.reserve(uv.size() + vc * 2);
+    if (wantCol) col.reserve(col.size() + vc * 3);
+    Vector3 v;
+    for (size_t i = 0; i < vc; i++) {
+      v.set(p->getX(i), p->getY(i), p->getZ(i)).applyMatrix4(xf);
+      pos.push_back(static_cast<float>(v.x));
+      pos.push_back(static_cast<float>(v.y));
+      pos.push_back(static_cast<float>(v.z));
+      if (n && i < n->count()) {
+        v.set(n->getX(i), n->getY(i), n->getZ(i)).applyMatrix3(nmat);
+        if (v.lengthSq() > 1e-10) v.normalize();
+        else v.set(0, 1, 0);
+      } else {
+        v.set(0, 1, 0);
+      }
+      nor.push_back(static_cast<float>(v.x));
+      nor.push_back(static_cast<float>(v.y));
+      nor.push_back(static_cast<float>(v.z));
+      if (wantUv) {
+        if (u && i < u->count()) {
+          uv.push_back(static_cast<float>(u->getX(i)));
+          uv.push_back(static_cast<float>(u->getY(i)));
+        } else {
+          uv.push_back(0.0f);
+          uv.push_back(0.0f);
+        }
+      }
+      if (wantCol && vertColor) {
+        col.push_back(static_cast<float>(vertColor->r));
+        col.push_back(static_cast<float>(vertColor->g));
+        col.push_back(static_cast<float>(vertColor->b));
+      }
+    }
+    if (g.index) {
+      const size_t ic = g.index->count();
+      idx.reserve(idx.size() + ic);
+      for (size_t i = 0; i + 2 < ic; i += 3) {
+        const uint32_t i0 = base + static_cast<uint32_t>(g.index->at(i));
+        const uint32_t i1 = base + static_cast<uint32_t>(g.index->at(i + 1));
+        const uint32_t i2 = base + static_cast<uint32_t>(g.index->at(i + 2));
+        idx.push_back(i0);
+        idx.push_back(flipWind ? i2 : i1);
+        idx.push_back(flipWind ? i1 : i2);
+      }
+    } else {
+      idx.reserve(idx.size() + vc);
+      for (size_t i = 0; i + 2 < vc; i += 3) {
+        const uint32_t i0 = base + static_cast<uint32_t>(i);
+        const uint32_t i1 = base + static_cast<uint32_t>(i + 1);
+        const uint32_t i2 = base + static_cast<uint32_t>(i + 2);
+        idx.push_back(i0);
+        idx.push_back(flipWind ? i2 : i1);
+        idx.push_back(flipWind ? i1 : i2);
+      }
+    }
+  }
+
+  GeometryPtr finish() {
+    auto g = make<BufferGeometry>();
+    g->setAttribute("position", attr(std::move(pos), 3));
+    g->setAttribute("normal", attr(std::move(nor), 3));
+    if (wantUv && !uv.empty()) g->setAttribute("uv", attr(std::move(uv), 2));
+    if (wantCol && !col.empty()) g->setAttribute("color", attr(std::move(col), 3));
+    g->setIndex(idx);
+    g->computeBoundingSphere();
+    return g;
+  }
+};
+
+/**
+ * 3.0.0 Performance: Collapse redundant static sub-meshes inside each articulated pivot subtree!
+ *  - Preserves every articulated pivot (doors, wheels, steering, booms, limbs), NavScreen, mirrors, lamps, decals & Paint recoloring.
+ *  - Merges identical-material static siblings AND folds untextured non-special opaque materials into 1 vertex-colored Mesh per pivot.
+ *  - Cuts draw calls 10x-30x (e.g. passat3bg LOD0: 567 -> ~45, LOD1: 456 -> ~16, LOD2: 42 -> 2; humans LOD2: 36 -> 6)!
+ */
+void compactVehicleHierarchy(gltf::BuiltHierarchy& built, const std::string& id, ModelLod lod) {
+  if (!built.root) return;
+  if (id.rfind("cutaway_", 0) == 0 || id == "umbrella_3d") return;
+  const bool isHuman = (id.rfind("human_", 0) == 0);
+  const bool foldPbrUntextured = (lod != ModelLod::Full);  // On LOD1/LOD2, fold untextured PBR trim into single vertex-colored mesh!
+
+  // Update world matrices once so relative transforms inside each pivot are exact.
+  built.root->updateMatrixWorld(true);
+
+  std::function<void(const std::shared_ptr<Group>&)> compactBoundary = [&](const std::shared_ptr<Group>& boundary) {
+    Matrix4 invBound;
+    invBound.copy(boundary->matrixWorld).invert();
+
+    struct Entry {
+      Mesh* mesh = nullptr;
+      Matrix4 rel;
+    };
+    std::vector<Entry> candidates;
+    std::vector<std::shared_ptr<Group>> childBoundaries;
+    std::vector<ObjectPtr> keepDirect;
+
+    std::function<void(Object3D&, bool)> gather = [&](Object3D& node, bool isBoundaryRoot) {
+      if (!isBoundaryRoot && node.type == ObjectType::Group && isArticulatedOrSpecialNode(node.name, isHuman, lod)) {
+        // Detach nothing — keep child articulated pivot intact and compact its own subtree recursively!
+        if (auto g = std::dynamic_pointer_cast<Group>(node.shared_from_this())) childBoundaries.push_back(g);
+        return;
+      }
+      if (node.type == ObjectType::Mesh) {
+        auto& m = static_cast<Mesh&>(node);
+        if (m.geometry && m.material) {
+          // Preserve single-mesh special nodes (mirrors, screens, turn lamps, decals, tarps) untouched
+          const bool specialNode = isArticulatedOrSpecialNode(m.name, isHuman, lod) ||
+                                   (m.parent && m.parent != boundary.get() && isArticulatedOrSpecialNode(m.parent->name, isHuman, lod));
+          if (specialNode) {
+            keepDirect.push_back(m.shared_from_this());
+          } else {
+            Matrix4 rel;
+            rel.multiplyMatrices(invBound, m.matrixWorld);
+            candidates.push_back({&m, rel});
+          }
+        }
+        return;
+      }
+      for (const ObjectPtr& ch : node.children) gather(*ch, false);
+    };
+    gather(*boundary, true);
+
+    // Compact child articulated pivots first (before rebuilding `boundary->children`)
+    for (const auto& cb : childBoundaries) compactBoundary(cb);
+
+    if (candidates.size() < 2) return;
+
+    // Group candidates:
+    //  (a) Vertex-color foldable untextured opaque non-special meshes -> 1 batch per Side (Front / Double)
+    //  (b) Same-Material* meshes (e.g. Paint, chrome PBR, human clothing, lamps) -> 1 batch per Material*
+    std::unordered_map<int, MergeBuf> vcBatches;
+    std::unordered_map<const Material*, std::pair<MaterialPtr, MergeBuf>> matBatches;
+    std::vector<Entry> unmerged;
+
+    for (const Entry& e : candidates) {
+      Material& mat = *e.mesh->material;
+      const bool specialMat = isSpecialVehicleMaterial(mat, isHuman);
+      const bool hasPbrPatch = (mat.patch != nullptr);
+      // Fold untextured opaque non-recolorable/non-special materials into 1 vertex-colored Mesh per pivot
+      // (including human non-recolorable details like Lips, EyeWhite, Iris, MetalTrim, Belt!)
+      const bool canFoldVc = !specialMat && (!hasPbrPatch || foldPbrUntextured);
+      if (canFoldVc) {
+        const int sideKey = static_cast<int>(mat.side);
+        MergeBuf& b = vcBatches[sideKey];
+        b.wantCol = true;
+        b.castShadow = b.castShadow || e.mesh->castShadow;
+        b.receiveShadow = b.receiveShadow || e.mesh->receiveShadow;
+        b.append(*e.mesh->geometry, e.rel, &mat.color);
+      } else {
+        // Merge meshes sharing the exact same Material* (even special mats like Paint, clothing, lamps, glass, chrome!)
+        // Exception: skip merging NavScreen / mirrors / gauges (ExpVehicleRig fits oriented planes to them)
+        const std::string mlo = toLower(mat.name);
+        const bool keepExact = containsAnyKey(mlo, {"mirror", "screen", "display", "gauge", "cluster", "radio", "dash_top", "blinker", "indicator", "turn", "amber"});
+        if (keepExact) {
+          unmerged.push_back(e);
+        } else {
+          auto& pair = matBatches[&mat];
+          if (!pair.first) {
+            pair.first = e.mesh->material;
+            pair.second.wantUv = (mat.map != nullptr || mat.emissiveMap != nullptr || mat.alphaMap != nullptr || mat.patch != nullptr);
+          }
+          pair.second.castShadow = pair.second.castShadow || e.mesh->castShadow;
+          pair.second.receiveShadow = pair.second.receiveShadow || e.mesh->receiveShadow;
+          pair.second.append(*e.mesh->geometry, e.rel, nullptr);
+        }
+      }
+    }
+
+    // Only replace boundary subtree if merging actually reduces draw calls!
+    const size_t afterCount = vcBatches.size() + matBatches.size() + unmerged.size();
+    if (afterCount >= candidates.size()) return;
+
+    // Preserve any non-Group/non-Mesh children, plus childBoundaries (re-parented cleanly with local transform preserved!)
+    // Note: childBoundaries might live deeper inside intermediate non-pivot groups; re-parenting them directly under `boundary`
+    // with their relative matrix baked keeps the exact transform AND drops empty wrapper groups!
+    std::vector<ObjectPtr> nextChildren;
+    nextChildren.reserve(afterCount + keepDirect.size() + childBoundaries.size());
+    for (const auto& cb : childBoundaries) {
+      Matrix4 rel;
+      rel.multiplyMatrices(invBound, cb->matrixWorld);
+      rel.decompose(cb->position, cb->quaternion, cb->scale);
+      cb->parent = nullptr;
+      nextChildren.push_back(cb);
+    }
+    for (const ObjectPtr& kd : keepDirect) {
+      Matrix4 rel;
+      rel.multiplyMatrices(invBound, kd->matrixWorld);
+      rel.decompose(kd->position, kd->quaternion, kd->scale);
+      kd->parent = nullptr;
+      nextChildren.push_back(kd);
+    }
+    for (const Entry& e : unmerged) {
+      auto m = e.mesh->shared_from_this();
+      e.rel.decompose(m->position, m->quaternion, m->scale);
+      m->parent = nullptr;
+      // Tiny cockpit/lamp/mirror/screen/trim parts never meaningfully affect exterior sun shadows
+      if (e.mesh->geometry && e.mesh->geometry->index && e.mesh->geometry->index->count() < 900) m->castShadow = false;
+      nextChildren.push_back(m);
+    }
+    for (auto& [sideKey, buf] : vcBatches) {
+      if (buf.idx.empty()) continue;
+      const size_t idxCount = buf.idx.size();
+      MaterialParams mp;
+      mp.color = Color(0xffffff);
+      mp.vertexColors = true;
+      mp.side = static_cast<Side>(sideKey);
+      mp.name = "Batched_VC";
+      auto mat = lambert(mp);
+      auto mesh = make<Mesh>(buf.finish(), mat);
+      mesh->name = boundary->name.empty() ? "Batched_VC" : (boundary->name + "_VC");
+      mesh->castShadow = buf.castShadow && (idxCount >= 450 || !isHuman);
+      mesh->receiveShadow = buf.receiveShadow;
+      nextChildren.push_back(mesh);
+    }
+    for (auto& [matPtr, pair] : matBatches) {
+      if (pair.second.idx.empty()) continue;
+      const size_t idxCount = pair.second.idx.size();
+      auto mesh = make<Mesh>(pair.second.finish(), pair.first);
+      mesh->name = boundary->name.empty() ? pair.first->name : (boundary->name + "_" + pair.first->name);
+      mesh->castShadow = pair.second.castShadow && (idxCount >= 450 || !isHuman);
+      mesh->receiveShadow = pair.second.receiveShadow;
+      nextChildren.push_back(mesh);
+    }
+
+    boundary->children.clear();
+    for (const ObjectPtr& ch : nextChildren) boundary->add(ch);
+  };
+
+  compactBoundary(built.root);
+  built.root->updateMatrixWorld(true);
+}
+
 }  // namespace
 
 VehicleStream& VehicleStream::get() {
@@ -128,6 +462,7 @@ bool VehicleStream::parseAndStore(const std::string& id, ModelLod lod, const Byt
     if (why) *why = "hierarchy root missing";
     return false;
   }
+  compactVehicleHierarchy(tpl->built, id, lod);
   const Key k{id, static_cast<int>(lod)};
   cache_[k] = std::move(tpl);
   failed_.erase(k);

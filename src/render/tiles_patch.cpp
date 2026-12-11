@@ -745,13 +745,43 @@ const char* const LOOK_COMMON =
     "}\n"
     "vec4 fsPhPair( sampler2D t, vec2 uv, vec2 w, vec2 dx, vec2 dy ) {\n"
     "\tfloat k = fsPhNoise( w ) * 8.0; float i = floor( k );\n"
+    "\tfloat f = smoothstep( 0.2, 0.8, fract( k ) );\n"
+    "\tif ( f <= 0.001 ) return textureGrad( t, uv + sin( vec2( 3.0, 7.0 ) * i ), dx, dy );\n"
+    "\tif ( f >= 0.999 ) return textureGrad( t, uv + sin( vec2( 3.0, 7.0 ) * ( i + 1.0 ) ), dx, dy );\n"
     "\tvec4 a = textureGrad( t, uv + sin( vec2( 3.0, 7.0 ) * i ), dx, dy );\n"
     "\tvec4 b = textureGrad( t, uv + sin( vec2( 3.0, 7.0 ) * ( i + 1.0 ) ), dx, dy );\n"
-    "\treturn mix( a, b, smoothstep( 0.2, 0.8, fract( k ) ) );\n"
+    "\treturn mix( a, b, f );\n"
     "}\n"
     "vec4 fsPhTex( sampler2D t, vec2 p, float k, float kFar, vec2 w, float far, vec4 d ) {\n"
     "\tvec4 c = fsPhPair( t, p * k, w, d.xy * k, d.zw * k );\n"
     "\tif ( far > 0.001 ) c = mix( c, fsPhPair( t, p * kFar, w * 0.31 + 41.0, d.xy * kFar, d.zw * kFar ), far );\n"
+    "\treturn c;\n"
+    "}\n"
+    "vec4 fsPhFlat( sampler2D t, vec2 p, float k, vec4 d ) { return textureGrad( t, p * k, d.xy * k, d.zw * k ); }\n"
+    "float fsPhLum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }\n"
+    "float fsPhDetail( sampler2D t, vec4 s, float strength ) {\n"
+    "\treturn pow( max( fsPhLum( s.rgb ), 0.002 ) / max( fsPhLum( textureLod( t, vec2( 0.5 ), 12.0 ).rgb ), 0.02 ), strength );\n"
+    "}\n";
+/** 3.0.0: High/Medium cheap fast-path — drops 4-tap fsPhTex to 1 tap past ~42m and 1-2 near + 1 far mid-range. */
+const char* const LOOK_COMMON_CHEAP =
+    "float fsPhHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }\n"
+    "float fsPhNoise( vec2 p ) {\n"
+    "\tvec2 i = floor( p ); vec2 f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );\n"
+    "\treturn mix( mix( fsPhHash( i ), fsPhHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( fsPhHash( i + vec2( 0.0, 1.0 ) ), fsPhHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );\n"
+    "}\n"
+    "vec4 fsPhPair( sampler2D t, vec2 uv, vec2 w, vec2 dx, vec2 dy ) {\n"
+    "\tfloat k = fsPhNoise( w ) * 8.0; float i = floor( k );\n"
+    "\tfloat f = smoothstep( 0.2, 0.8, fract( k ) );\n"
+    "\tif ( f <= 0.001 ) return textureGrad( t, uv + sin( vec2( 3.0, 7.0 ) * i ), dx, dy );\n"
+    "\tif ( f >= 0.999 ) return textureGrad( t, uv + sin( vec2( 3.0, 7.0 ) * ( i + 1.0 ) ), dx, dy );\n"
+    "\tvec4 a = textureGrad( t, uv + sin( vec2( 3.0, 7.0 ) * i ), dx, dy );\n"
+    "\tvec4 b = textureGrad( t, uv + sin( vec2( 3.0, 7.0 ) * ( i + 1.0 ) ), dx, dy );\n"
+    "\treturn mix( a, b, f );\n"
+    "}\n"
+    "vec4 fsPhTex( sampler2D t, vec2 p, float k, float kFar, vec2 w, float far, vec4 d ) {\n"
+    "\tif ( far >= 0.42 ) return textureGrad( t, p * kFar + vec2( 0.37, 0.71 ), d.xy * kFar, d.zw * kFar );\n"
+    "\tvec4 c = fsPhPair( t, p * k, w, d.xy * k, d.zw * k );\n"
+    "\tif ( far > 0.02 ) c = mix( c, textureGrad( t, p * kFar + vec2( 0.37, 0.71 ), d.xy * kFar, d.zw * kFar ), far );\n"
     "\treturn c;\n"
     "}\n"
     "vec4 fsPhFlat( sampler2D t, vec2 p, float k, vec4 d ) { return textureGrad( t, p * k, d.xy * k, d.zw * k ); }\n"
@@ -839,6 +869,7 @@ const char* const LOOK_LIGHT =
     "\treturn mix( fsPhHorizon * 0.32, sky, smoothstep( -0.1, 0.03, r.y ) );\n"
     "}\n"
     "vec3 fsPhIndirectSpecular( vec3 n, vec3 v ) {\n"
+    "\tif ( fsPhRough > 0.88 && fsPhF0 < 0.05 ) return vec3( 0.0 );\n"
     "\tvec3 r = inverseTransformDirection( reflect( - v, n ), viewMatrix );\n"
     "\tfloat nv = saturate( dot( n, v ) );\n"
     "\tvec4 q = fsPhRough * vec4( - 1.0, - 0.0275, - 0.572, 0.022 ) + vec4( 1.0, 0.0425, 1.04, - 0.04 );\n"
@@ -945,17 +976,17 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
                  ".xyz * 2.0 - 1.0; return normalize( n + ( viewMatrix * vec4( t.x, 0.0, t.y, 0.0 ) ).xyz * 0.7 * ( 1.0 - far ) ); }\n";
     }
     if (colours.empty()) return "";
-    code = std::string(LOOK_VARYING) + LOOK_COMMON + code;
+    code = std::string(LOOK_VARYING) + (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON) + code;
     const char* head = "\tvec4 d = vec4( dFdx( p ), dFdy( p ) );\n\tfloat far = smoothstep( 10.0, 60.0, dist ) * 0.55;\n";
     code += "vec3 fsPhGround( vec3 stock, float m, vec2 p, vec3 wp, float dist ) {\n" + std::string(head) + colours + "\treturn stock;\n}\n";
-    code += "vec3 fsPhGroundNormal( vec3 n, float m, vec2 p, vec3 wp, float dist ) {\n" + std::string(head) + normals + "\treturn n;\n}\n";
+    code += "vec3 fsPhGroundNormal( vec3 n, float m, vec2 p, vec3 wp, float dist ) {\n" + std::string(head) + (normals.empty() ? std::string() : std::string("\tif ( dist > 45.0 ) return n;\n") + normals) + "\treturn n;\n}\n";
     return code;
   }
   if (kind == "terrain") {
     const TileLook::Slot& grass = look.grass.on() ? look.grass : look.soil;
     const TileLook::Slot& soil = look.soil.on() ? look.soil : look.grass;
     if (!grass.on()) return "";
-    code = std::string(LOOK_VARYING) + "uniform sampler2D fsPhGrass;\nuniform sampler2D fsPhSoil;\n" + LOOK_COMMON;
+    code = std::string(LOOK_VARYING) + "uniform sampler2D fsPhGrass;\nuniform sampler2D fsPhSoil;\n" + (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON);
     code += "vec3 fsPhTerrain( vec3 c, vec2 p, vec3 wp ) {\n"
             "\tvec4 d = vec4( dFdx( p ), dFdy( p ) );\n"
             "\tfloat far = smoothstep( 12.0, 80.0, distance( wp, cameraPosition ) ) * 0.6;\n"
@@ -1044,17 +1075,18 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
       wallNormal = "vec3 fsPhWallNormal( vec3 n, vec3 p, float style, vec4 uvd, float dist ) {\n"
                    "\tstyle -= 16.0 * step( 15.5, style );\n"
                    "\tvec4 d = vec4( dFdx( uvd.xy ), dFdy( uvd.xy ) );\n"
+                   "\tfloat fade = 1.0 - smoothstep( 12.0, 60.0, dist );\n"
+                   "\tif ( fade <= 0.001 ) return n;\n"
                    "\tfloat far = smoothstep( 20.0, 90.0, dist ) * 0.5;\n"
                    "\tvec3 q1 = cross( dFdy( p ), n ), q2 = cross( n, dFdx( p ) );\n"
                    "\tvec3 T = q1 * d.x + q2 * d.z, B = q1 * d.y + q2 * d.w;\n"
                    "\tfloat s = inversesqrt( max( max( dot( T, T ), dot( B, B ) ), 1e-12 ) );\n"
-                   "\tfloat fade = 1.0 - smoothstep( 12.0, 70.0, dist );\n"
                    "\tvec3 t = vec3( 0.0, 0.0, 1.0 );\n" +
                    normals + " return n;\n"
                    "\treturn normalize( mix( n, mat3( T * s, B * s, n ) * t, fade * 0.85 ) );\n"
                    "}\n";
     // --- lane look: end ---
-    return code + LOOK_COMMON + "vec3 fsPhWall( vec3 c, float style, vec4 uvd, vec3 wp, float dist ) {\n\tvec4 d = vec4( dFdx( uvd.xy ), dFdy( uvd.xy ) );\n\tfloat far = smoothstep( 20.0, 90.0, dist ) * 0.5;\n" + body + "\treturn c;\n}\n" + wallNormal;
+    return code + (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON) + "vec3 fsPhWall( vec3 c, float style, vec4 uvd, vec3 wp, float dist ) {\n\tvec4 d = vec4( dFdx( uvd.xy ), dFdy( uvd.xy ) );\n\tfloat far = smoothstep( 20.0, 90.0, dist ) * 0.5;\n" + body + "\treturn c;\n}\n" + wallNormal;
   }
   return "";
 }

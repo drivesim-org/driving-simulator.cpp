@@ -14,7 +14,7 @@ Sky::Sky() {
   MaterialParams params;
   params.side = Side::Back;
   params.depthWrite = false;
-  params.depthTest = false;
+  params.depthTest = true;
   params.fog = false;
   MaterialPtr mat = shaderMaterial(
       R"GLSL(
@@ -49,7 +49,8 @@ Sky::Sky() {
   stockMat_ = mat;
   dome = make<Mesh>(geo, mat);
   dome->frustumCulled = false;
-  dome->renderOrder = -1000;
+  // 3.0.0: draw sky dome AFTER opaque geometry (gl_Position.z = gl_Position.w with GL_LEQUAL) so Early-Z/Hi-Z rejects ~65% occluded pixels!
+  dome->renderOrder = 1000;
   dome->name = "sky";
   setSun(52, 215);
 }
@@ -116,7 +117,7 @@ void Sky::setLook(bool on, bool cheap) {
     MaterialParams params;
     params.side = Side::Back;
     params.depthWrite = false;
-    params.depthTest = false;
+    params.depthTest = true;
     params.fog = false;
     const std::string octaves = cheap ? "3" : "5";
     lookMat_ = shaderMaterial(

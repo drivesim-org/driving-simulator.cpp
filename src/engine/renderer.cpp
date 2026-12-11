@@ -1451,6 +1451,8 @@ struct Renderer::Impl {
     setBlend(Blending::None, false);
     setPolygonOffset(false, 0, 0);
     glClear(GL_DEPTH_BUFFER_BIT);
+    Program* lastDepthProg = nullptr;
+    uint32_t lightUploadedMask = 0;
     for (Item& it : casters) {
       Object3D& o = *it.object;
       if (!inFrustum(o, *it.geometry, sf)) continue;
@@ -1460,8 +1462,15 @@ struct Renderer::Impl {
       Program& p = *depthProgram(instanced, map);
       if (!p.ok) continue;
       useProgram(p);
-      for (const Slot& s : p.frame)
-        if (s.kind == U::LightMatrix) setMat4(s.loc, ps);
+      const uint32_t pbit = 1u << ((instanced ? 2u : 0u) | (map ? 1u : 0u));
+      if ((lightUploadedMask & pbit) == 0 || lastDepthProg != &p) {
+        if ((lightUploadedMask & pbit) == 0) {
+          for (const Slot& s : p.frame)
+            if (s.kind == U::LightMatrix) setMat4(s.loc, ps);
+          lightUploadedMask |= pbit;
+        }
+        lastDepthProg = &p;
+      }
       for (const Slot& s : p.object)
         if (s.kind == U::ModelMatrix) setMat4(s.loc, o.matrixWorld);
       if (map) {
@@ -1645,9 +1654,12 @@ void Renderer::render(Scene& scene, Camera& camera) {
   for (Item& it : d.opaque) it.program = d.programFor(*it.material, *it.object, *it.geometry);
   for (Item& it : d.transparent) it.program = d.programFor(*it.material, *it.object, *it.geometry);
   if (opaqueFrontToBack)
-    // (2.6 lane perf: front to back within a program – the depth test then rejects hidden fragments before they are shaded)
+    // (2.6 lane perf + 3.0.0 Hi-Z: solid occluders before alpha-tested foliage, front to back within a program)
     std::stable_sort(d.opaque.begin(), d.opaque.end(), [](const Item& a, const Item& b) {
       if (a.renderOrder != b.renderOrder) return a.renderOrder < b.renderOrder;
+      const bool aa = a.material->alphaTest > 0;
+      const bool ba = b.material->alphaTest > 0;
+      if (aa != ba) return !aa;
       if (a.program != b.program) return a.program < b.program;
       if (a.z != b.z) return a.z < b.z;
       if (a.material->id != b.material->id) return a.material->id < b.material->id;

@@ -182,15 +182,4 @@ VehicleSpec applyTuning(const VehicleSpec& base, const TuningSpec& t) {
   return s;
 }
 
-double peakPowerPs(const VehicleSpec& spec) {
-  double bestKw = 0.0;
-  for (const auto& pt : spec.torqueCurve) {
-    const double rpm = pt[0];
-    const double nm = pt[1];
-    const double kw = (nm * rpm) / 9549.2965855;
-    if (kw > bestKw) bestKw = kw;
-  }
-  return bestKw * 1.3596216;
-}
-
 }  // namespace fs

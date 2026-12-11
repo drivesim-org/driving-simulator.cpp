@@ -19,14 +19,23 @@ double rand01(uint32_t& s) {
 }
 
 void surfaceColor(const OffroadTerrain::Cell& c, float& r, float& g, float& b) {
-  const float rutDark = std::clamp(c.rutDepth * 1.1f, 0.0f, 0.55f);
+  const float rutDark = std::clamp(c.rutDepth * 0.85f, 0.0f, 0.45f);
   switch (c.surface) {
     case OffroadSurface::Dirt:
-      r = 0.42f - rutDark * 0.25f; g = 0.36f - rutDark * 0.22f; b = 0.24f - rutDark * 0.14f; break;
+      r = std::max(0.03f, 0.16f - rutDark * 0.14f);
+      g = std::max(0.04f, 0.21f - rutDark * 0.17f);
+      b = std::max(0.02f, 0.10f - rutDark * 0.08f);
+      break;
     case OffroadSurface::Mud:
-      r = 0.32f - rutDark * 0.32f; g = 0.23f - rutDark * 0.24f; b = 0.14f - rutDark * 0.16f; break;
+      r = std::max(0.02f, 0.12f - rutDark * 0.14f);
+      g = std::max(0.015f, 0.075f - rutDark * 0.09f);
+      b = std::max(0.01f, 0.040f - rutDark * 0.05f);
+      break;
     case OffroadSurface::DeepSwamp:
-      r = 0.19f - rutDark * 0.18f; g = 0.21f - rutDark * 0.16f; b = 0.13f - rutDark * 0.10f; break;
+      r = std::max(0.015f, 0.065f - rutDark * 0.06f);
+      g = std::max(0.02f, 0.085f - rutDark * 0.07f);
+      b = std::max(0.01f, 0.040f - rutDark * 0.04f);
+      break;
     case OffroadSurface::DeepSnow:
       // Bright snow surface; carved ruts expose dark frozen blue-grey slush underneath!
       r = 0.90f - rutDark * 0.55f; g = 0.93f - rutDark * 0.48f; b = 0.97f - rutDark * 0.35f; break;
