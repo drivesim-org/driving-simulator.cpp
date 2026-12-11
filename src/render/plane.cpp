@@ -1994,6 +1994,29 @@ void PlaneModel::buildCockpit(const MeshFn& mesh) {
   // (redrawn only while somebody looks at it)
   live->onBeforeRender = [this](Renderer&, Scene&, Camera&) { panelSeen_ = true; };
   face(panel.radios, PANEL_AREA.split, PANEL_AREA.right);
+  // 2.7.2: Invisible clickable hit mesh covering the moving-map window on the radio panel so tapping opens the full map
+  {
+    const auto [rx, ry, rw, rh] = panel.mapRect();
+    const double radW = std::max(1.0, static_cast<double>(panel.radiosCanvasWidth()));
+    const double radH = std::max(1.0, static_cast<double>(panel.radiosCanvasHeight()));
+    const double spanX = PANEL_AREA.right - PANEL_AREA.split;
+    const double mw = (rw / radW) * spanX;
+    const double mh = (rh / radH) * PANEL_AREA.height;
+    const double mx = PANEL_AREA.split + ((rx + rw * 0.5) / radW) * spanX;
+    // Canvas Y runs top-down while panel Y runs bottom-up
+    const double my = PANEL_AREA.height * (1.0 - (ry + rh * 0.5) / radH);
+    MaterialPtr hitMat = basic({.side = Side::Double, .depthWrite = false});
+    hitMat->colorWrite = false;
+    ownedMaterials_.push_back(hitMat);
+    auto hit = make<Mesh>(planeGeometry(mw, mh), hitMat);
+    hit->name = "plane_map_hit";
+    ownedGeometries_.push_back(hit->geometry);
+    const Vec3 hc = onPanel(mx, my, 0.003);
+    hit->position.set(hc[0], hc[1], hc[2]);
+    hit->rotation.x = -PANEL_TILT;
+    cockpit->add(hit);
+    panel.setMapHitMesh(hit.get());
+  }
 
   // yokes and their shafts, out of the panel below the instruments
   for (const double x : {T.eye[0], -T.eye[0]}) {
@@ -2133,7 +2156,13 @@ void PlaneModel::update(const PlaneVisualState& s, double /*dt*/, double now) {
       if (!isGlow) ch->visible = !ready;
     }
     if (ready) {
-      expRig_->setPlaneState(num(s.propAngle), num(s.flapsDeg), num(s.aileron), num(s.elevator), num(s.rudder));
+      const double noseSteer = s.wheels.size() > 0 ? num(s.wheels[0].steer) : 0.0;
+      const std::array<double, 3> wsp = {
+          s.wheels.size() > 0 ? num(s.wheels[0].spin) : 0.0,
+          s.wheels.size() > 1 ? num(s.wheels[1].spin) : 0.0,
+          s.wheels.size() > 2 ? num(s.wheels[2].spin) : 0.0,
+      };
+      expRig_->setPlaneState(num(s.propAngle), num(s.flapsDeg), num(s.aileron), num(s.elevator), num(s.rudder), noseSteer, wsp, num(s.yoke.pitch), num(s.yoke.roll));
       if (cabinOpacity_ < 0.995) expRig_->setOpacity(cabinOpacity_);
     }
   } else if (expRig_ && expRig_->active()) {

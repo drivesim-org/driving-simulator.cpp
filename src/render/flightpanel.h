@@ -89,6 +89,11 @@ class FlightPanel {
    * (a caller that knows the panel is out of sight need not call at all).
    */
   bool update(const PanelReadings& r, double now);
+  /** 2.7.2: Wire the 3D click target covering the moving-map window on the radio panel so ScreenTap can open the full map. */
+  void setMapHitMesh(Object3D* mesh);
+  const std::array<double, 4>& mapRect() const { return mapRect_; }
+  int radiosCanvasWidth() const { return radiosCanvas_.width(); }
+  int radiosCanvasHeight() const { return radiosCanvas_.height(); }
   void dispose();
 
  private:

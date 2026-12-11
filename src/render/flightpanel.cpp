@@ -513,10 +513,13 @@ class PanelMap : public VehicleScreen {
   PanelMap(const Canvas& c, std::function<void()> drawn, std::function<void(bool)> live) : VehicleScreen(c), drawn_(std::move(drawn)), live_(std::move(live)) {}
   void drawn() override { drawn_(); }
   void setLive(bool on) override { live_(on); }
+  Object3D* hitMesh() override { return hitMesh_; }
+  void setHitMesh(Object3D* m) { hitMesh_ = m; }
 
  private:
   std::function<void()> drawn_;
   std::function<void(bool)> live_;
+  Object3D* hitMesh_ = nullptr;
 };
 
 }  // namespace
@@ -546,6 +549,10 @@ bool FlightPanel::update(const PanelReadings& r, double now) {
   last_ = now;
   draw(r);
   return true;
+}
+
+void FlightPanel::setMapHitMesh(Object3D* mesh) {
+  if (auto* pm = dynamic_cast<PanelMap*>(mapScreen.get())) pm->setHitMesh(mesh);
 }
 
 void FlightPanel::mapDrawn() {

@@ -260,6 +260,8 @@ class PlayerBike : public VehicleModel {
   double lean_ = 0;
   double leanDrawn_ = 0;
   std::unique_ptr<ExpVehicleRig> expRig_;
+  std::unique_ptr<ExpVehicleRig> expRider_;
+  uint64_t expRiderBuild_ = 0;
 };
 
 }  // namespace fs

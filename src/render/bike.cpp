@@ -1115,6 +1115,10 @@ PlayerBike::PlayerBike(const BikeVariant& variant_) : variant(variant_) {
     const double w = 0.12;
     const double h = 0.07;
     auto mirror = std::make_unique<Mirror>(MirrorSpec{.name = s < 0 ? "left" : "right", .centre = c.clone().sub(P), .width = w, .height = h, .normal = normal, .convex = 1.6, .resolution = {192, 112}});
+    const int sideIdx = s < 0 ? -1 : 1;
+    mirror->beforeRender = [this, sideIdx](bool hide) {
+      if (expRig_) expRig_->setMirrorRenderHidden(sideIdx, hide);
+    };
     front_->add(mirror->mesh);
     mirrors.push_back(std::move(mirror));
     // the housing behind the glass: rounded, aligned with it
@@ -1497,7 +1501,13 @@ void PlayerBike::setLean(double angle) { lean_ = angle; }
 
 void PlayerBike::setRider(bool on) {
   riderOn_ = on;
-  for (const ObjectPtr& o : rider_) o->visible = on;
+  const bool expOn = expRider_ && expRider_->active();
+  if (expOn) {
+    expRider_->holder->visible = on;
+    for (const ObjectPtr& o : rider_) o->visible = false;
+  } else {
+    for (const ObjectPtr& o : rider_) o->visible = on;
+  }
   // (without him no foot holds it tilted: it stands upright)
   body_->rotation.z = -(leanDrawn_ + (on ? motion_.pose.tilt : 0));
 }
@@ -1616,7 +1626,18 @@ void PlayerBike::update(const CarVisualState& s, double dt, double now) {
   }
   lamps_.update(s);
   panel_.update(s, now);
-  // 2.7.0: experimental 3D Blender motorcycle overlay inside `body_` (keeps rider, lean, mirrors & panel)
+  // 2.7.0 / 2.7.2: experimental 3D Blender motorcycle + posed 3D European human rider inside `body_`
+  const auto isKeptFrontChild = [this](const ObjectPtr& ch) {
+    if (!ch) return false;
+    if (ch->name == "instruments") return true;
+    for (const auto& m : mirrors)
+      if (m && m->mesh == ch) return true;
+    if (navScreen && navScreen->hitMesh()) {
+      for (Object3D* cur = navScreen->hitMesh(); cur; cur = cur->parent)
+        if (cur == ch.get()) return true;
+    }
+    return false;
+  };
   if (expvehicle::enabled()) {
     if (!expRig_) {
       expRig_ = std::make_unique<ExpVehicleRig>();
@@ -1628,7 +1649,11 @@ void PlayerBike::update(const CarVisualState& s, double dt, double now) {
       return std::find(rider_.begin(), rider_.end(), o) != rider_.end();
     };
     for (const ObjectPtr& ch : body_->children) {
-      if (ch == expRig_->holder || ch == front_ || isRiderObj(ch)) continue;
+      if (ch == expRig_->holder || (expRider_ && ch == expRider_->holder) || ch == front_ || isRiderObj(ch)) continue;
+      ch->visible = !ready;
+    }
+    for (const ObjectPtr& ch : front_->children) {
+      if (isKeptFrontChild(ch)) continue;
       ch->visible = !ready;
     }
     slider_->visible = !ready;
@@ -1636,16 +1661,88 @@ void PlayerBike::update(const CarVisualState& s, double dt, double now) {
       expRig_->setWheels({steer, steer, 0, 0}, s.wheelSpin, s.wheelY, radius_);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, false, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
     }
-  } else if (expRig_ && expRig_->active()) {
-    expRig_->clear();
-    const auto isRiderObj = [this](const ObjectPtr& o) {
-      return std::find(rider_.begin(), rider_.end(), o) != rider_.end();
-    };
-    for (const ObjectPtr& ch : body_->children) {
-      if (ch == expRig_->holder || ch == front_ || isRiderObj(ch)) continue;
-      ch->visible = true;
+
+    // 2.7.2: Real 3D European human rider posed dynamically onto the motorcycle saddle, pegs & handlebars
+    if (!expRider_) {
+      expRider_ = std::make_unique<ExpVehicleRig>();
+      body_->add(expRider_->holder);
     }
-    slider_->visible = true;
+    const bool riderReady = expRider_->sync("human_male_jacket", ModelLod::Full, -1);
+    if (riderReady) {
+      if (expRider_->buildId() != expRiderBuild_) {
+        expRiderBuild_ = expRider_->buildId();
+        if (auto umb = expRider_->node("UmbrellaPivot")) umb->visible = false;
+        // Hide the 3D rider's head when rendering from inside the rider's own helmet camera
+        if (auto hd = expRider_->node("Head")) {
+          hd->traverse([this, hdPtr = hd.get()](Object3D& o) {
+            if (o.type != ObjectType::Mesh) return;
+            auto& m = static_cast<Mesh&>(o);
+            if (!m.material) return;
+            MaterialPtr mat = m.material->clone();
+            mat->patch = m.material->patch;
+            m.material = mat;
+            Material* raw = mat.get();
+            mat->onBeforeRender = [this, hdPtr, raw](Renderer&, Scene&, Camera& cam) {
+              Vector3 cp, hp;
+              cp.setFromMatrixPosition(cam.matrixWorld);
+              hp.setFromMatrixPosition(hdPtr->matrixWorld);
+              const bool firstPerson = cp.distanceTo(hp) < 0.42;
+              raw->visible = !firstPerson;
+            };
+          });
+        }
+      }
+      expRider_->holder->visible = riderOn_;
+      for (const ObjectPtr& o : rider_) o->visible = false;
+      if (riderOn_) {
+        if (auto pel = expRider_->node("Pelvis")) {
+          pel->position.copy(pelvis_->position);
+          pel->position.y -= 0.04;
+          pel->position.z += 0.12;
+          pel->rotation.copy(pelvis_->rotation);
+        }
+        if (auto tor = expRider_->node("Torso")) {
+          tor->rotation.set(p.hipPitch - p.torsoPitch - 0.30, p.hipYaw - p.torsoYaw, p.hipRoll - p.torsoRoll, Euler::ZXY);
+        }
+        if (auto hd = expRider_->node("Head")) {
+          hd->rotation.set(-p.headPitch + 0.22, -p.headYaw, -p.headRoll, Euler::ZYX);
+        }
+        const double fL = p.footL * p.footL * (3.0 - 2.0 * p.footL);
+        const double fR = p.footR * p.footR * (3.0 - 2.0 * p.footR);
+        if (auto tL = expRider_->node("Thigh_L")) tL->rotation.set(1.10 - 0.78 * fL, 0.16 + 0.18 * p.kneeL, -0.20 - 0.18 * fL - 0.28 * p.kneeL, Euler::YXZ);
+        if (auto sL = expRider_->node("Shin_L")) sL->rotation.set(-1.35 + 1.12 * fL, 0, 0);
+        if (auto ftL = expRider_->node("Foot_L")) ftL->rotation.set(0.24 - 0.20 * fL, 0.16 * fL, 0);
+        if (auto tR = expRider_->node("Thigh_R")) tR->rotation.set(1.10 - 0.78 * fR, -0.16 - 0.18 * p.kneeR, 0.20 + 0.18 * fR + 0.28 * p.kneeR, Euler::YXZ);
+        if (auto sR = expRider_->node("Shin_R")) sR->rotation.set(-1.35 + 1.12 * fR, 0, 0);
+        if (auto ftR = expRider_->node("Foot_R")) ftR->rotation.set(0.24 - 0.20 * fR, -0.16 * fR, 0);
+        // Arms reach cleanly onto the black handlebar grips (compensating for forward torso lean) and track steering + tuck/brace
+        const double reach = 1.05 + 0.10 * p.torsoPitch;
+        if (auto uaL = expRider_->node("UpperArm_L")) uaL->rotation.set(reach + steer * 0.36, 0.12, -0.15 - 0.10 * p.elbows, Euler::YXZ);
+        if (auto faL = expRider_->node("Forearm_L")) faL->rotation.set(0.26 - steer * 0.16, 0, 0.08);
+        if (auto uaR = expRider_->node("UpperArm_R")) uaR->rotation.set(reach - steer * 0.36, -0.12, 0.15 + 0.10 * p.elbows, Euler::YXZ);
+        if (auto faR = expRider_->node("Forearm_R")) faR->rotation.set(0.26 + steer * 0.16, 0, -0.08);
+      }
+    } else {
+      for (const ObjectPtr& o : rider_) o->visible = riderOn_;
+    }
+  } else {
+    if (expRig_ && expRig_->active()) {
+      expRig_->clear();
+      const auto isRiderObj = [this](const ObjectPtr& o) {
+        return std::find(rider_.begin(), rider_.end(), o) != rider_.end();
+      };
+      for (const ObjectPtr& ch : body_->children) {
+        if (ch == expRig_->holder || (expRider_ && ch == expRider_->holder) || ch == front_ || isRiderObj(ch)) continue;
+        ch->visible = true;
+      }
+      for (const ObjectPtr& ch : front_->children) ch->visible = true;
+      slider_->visible = true;
+    }
+    if (expRider_ && expRider_->active()) {
+      expRider_->clear();
+      expRiderBuild_ = 0;
+      for (const ObjectPtr& o : rider_) o->visible = riderOn_;
+    }
   }
   // (the mirrors are drawn in the frame of the front before the scene updates its matrices)
   if (body_->parent) body_->updateMatrixWorld(true);
