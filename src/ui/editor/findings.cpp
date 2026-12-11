@@ -76,7 +76,7 @@ std::string FindingsUi::describe(const Finding& f) const {
   }
   if (f.kind == "stopOff" && what.empty()) what = t("ed.find.aStop");
   // --- 2.6 lane x: the checks of 2.6.0's things name the thing by its kind; an orphaned operation says what it was about ---
-  if (f.kind == "anchorGone" || f.kind == "stacked" || f.kind == "thingsOverlap" || f.kind == "modelMissing" || f.kind == "pictureMissing" || f.kind == "doorBlocked" /* second pass */) {
+  if (f.kind == "anchorGone" || f.kind == "stacked" || f.kind == "thingsOverlap" || f.kind == "floatingProp" || f.kind == "modelMissing" || f.kind == "pictureMissing" || f.kind == "doorBlocked" /* second pass */) {
     const std::vector<std::string>& keys = textKeys();
     const std::string k = "ed.object." + f.code;
     what = std::find(keys.begin(), keys.end(), k) != keys.end() ? t(k) : t("ed.find.thing");
@@ -94,9 +94,10 @@ std::string FindingsUi::fixName(const Finding& f, const std::string& fix) const 
   double n = 0, m = 0;
   if (fix == "narrowWalk" || fix == "signToRoad" || fix == "matchWidth") n = f.m;
   else n = f.n;
-  if (fix == "shareWalks") m = f.m;
+  if (fix == "shareWalks" || fix == "signalSeparate") m = f.m;
   if (fix == "routeToRoad") n = f.m;  // (2.6 lane x: how far the nearest road is)
-  return t("ed.fix." + fix, {{"n", n}, {"m", m}, {"road", f.road.empty() ? t("ed.find.aRoad") : f.road}});
+  const std::string rName = (fix == "extendToRoad" && !f.otherRoad.empty()) ? f.otherRoad : (f.road.empty() ? t("ed.find.aRoad") : f.road);
+  return t("ed.fix." + fix, {{"n", n}, {"m", m}, {"road", rName}});
 }
 
 void FindingsUi::go(const Finding& f) {
@@ -125,6 +126,15 @@ int FindingsUi::fixAll(const std::vector<const Finding*>& list) {
   return ed::fixAll(*host.editor, ptrs);
 }
 
+int FindingsUi::trySuggestedAll(const std::vector<const Finding*>& list) {
+  std::vector<Finding> copies;
+  for (const Finding* f : list)
+    if (f && !f->suggested.empty()) copies.push_back(*f);
+  std::vector<const Finding*> ptrs;
+  for (const Finding& f : copies) ptrs.push_back(&f);
+  return ed::trySuggestedAll(*host.editor, ptrs);
+}
+
 dom::El FindingsUi::card(const Finding& f, bool distance) {
   const dom::El c = el("div", "ed-card ed-finding");
   c.dataset("finding", f.id);
@@ -148,7 +158,17 @@ dom::El FindingsUi::card(const Finding& f, bool distance) {
     b.dataset("fix", which);
     acts.append(b);
   }
-  if (f.fixes.empty()) c.append(el("span", "ed-muted", t("ed.find.byHand")));
+  if (!f.suggested.empty()) {
+    const std::string which = f.suggested;
+    const std::string label = t("ed.find.trySuggested", {{"fix", fixName(f, which)}});
+    const dom::El b = iconButton(std::string("ed-finding-fix ed-finding-suggest") + (f.fixes.empty() ? " ed-first" : ""), "fix", label, "", [this, id, which] {
+      if (const Finding* now = validator.find(id)) fix(*now, which);
+    });
+    b.dataset("fix", which);
+    b.dataset("suggested", "1");
+    acts.append(b);
+  }
+  if (f.fixes.empty() && f.suggested.empty()) c.append(el("span", "ed-muted", t("ed.find.byHand")));
   c.append(acts);
   return c;
 }
@@ -170,13 +190,21 @@ void FindingsUi::panel(const dom::El& into) {
   }
   const std::array<double, 2> at = host.center ? host.center() : std::array<double, 2>{0, 0};
   std::vector<const Finding*> list = validator.near(at[0], at[1], everywhere ? 1e12 : FINDINGS_NEAR);
-  size_t sure = 0;
-  for (const Finding* f : list)
+  size_t sure = 0, suggested = 0;
+  for (const Finding* f : list) {
     if (f->sure) sure++;
+    if (!f->suggested.empty()) suggested++;
+  }
   if (sure) {
     into.append(iconButton("ed-wide ed-check ed-find-fixall", "fix", t(everywhere ? "ed.find.fixAll" : "ed.find.fixAllHere", {{"n", static_cast<double>(sure)}}), "", [this, everywhere = everywhere] {
       const std::array<double, 2> c = host.center ? host.center() : std::array<double, 2>{0, 0};
       fixAll(validator.near(c[0], c[1], everywhere ? 1e12 : FINDINGS_NEAR));
+    }));
+  }
+  if (suggested) {
+    into.append(iconButton("ed-wide ed-find-trysuggested", "fix", t(everywhere ? "ed.find.tryAll" : "ed.find.tryAllHere", {{"n", static_cast<double>(suggested)}}), "", [this, everywhere = everywhere] {
+      const std::array<double, 2> c = host.center ? host.center() : std::array<double, 2>{0, 0};
+      trySuggestedAll(validator.near(c[0], c[1], everywhere ? 1e12 : FINDINGS_NEAR));
     }));
   }
   if (validator.busy()) into.append(el("p", "ed-muted ed-find-busy", t("ed.find.checking")));

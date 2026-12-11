@@ -66,9 +66,10 @@ class FindingsUi {
   std::string fixName(const Finding& f, const std::string& fix) const;
   /** The view goes to a finding and what it is about is selected. */
   void go(const Finding& f);
-  /** A fix made (one step); "fix all" of some. */
+  /** A fix made (one step); "fix all" of some; (2.8.0) try all algorithmic suggestions in one undoable step. */
   bool fix(const Finding& f, const std::string& fix);
   int fixAll(const std::vector<const Finding*>& list);
+  int trySuggestedAll(const std::vector<const Finding*>& list);
 
  private:
   const FindingsHost host;

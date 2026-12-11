@@ -76,6 +76,9 @@ struct Finding {
   std::vector<std::string> fixes;
   /** the first fix is the one wanted without doubt: "fix all" makes it */
   bool sure = false;
+  // --- 2.8.0: algorithmic repair suggestion the player can try and undo cleanly in one step ---
+  /** an algorithmic suggested fix ('signalAddPhase' | 'signalSeparate' | 'trimCornerWalks' | 'extendToRoad' | 'separateRoads' | 'shiftBuilding' | 'lessonClearPlace' | 'replacePlaceholder' | 'snapToGround' | 'smoothSlope'; text "ed.fix.<suggested>") */
+  std::string suggested;
   // --- 2.6 lane x (second pass) ---
   /** the signal controller it is about (-1: none) */
   int sc = -1;
@@ -164,5 +167,7 @@ Step fixStep(Editor& ed, const Finding& f, const std::string& fix = "");
 bool fixFinding(Editor& ed, const Finding& f, const std::string& fix = "");
 /** Every finding given whose first fix is sure, fixed in one step (each thing once).  How many were fixed. */
 int fixAll(Editor& ed, const std::vector<const Finding*>& findings);
+/** (2.8.0) Try every algorithmic suggested fix in `findings` in one undoable step.  How many were applied. */
+int trySuggestedAll(Editor& ed, const std::vector<const Finding*>& findings);
 
 }  // namespace fs::ed

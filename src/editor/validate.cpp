@@ -19,6 +19,7 @@
 #include "editor/tools/terrain.h"  // (lane C, R5)
 #include "patch/assets.h"  // (2.6 lane x)
 #include "editor/tools/baked.h"  // (2.6 lane x, second pass)
+#include "editor/tools/building.h"  // (2.8.0: shiftBuilding algorithmic fix)
 #include "editor/tools/signal.h"
 #include "patch/arearules.h"
 #include "patch/content.h"
@@ -228,6 +229,39 @@ std::vector<Finding> checkEdge(const World& w, const Edge& e) {
       out.push_back(std::move(f));
     }
   }
+  // --- 2.8.0: excessively steep vertical grade (> 18% over >= 3 m) on multi-point road polylines ---
+  if (e.pl.pts.size() >= 9 && e.len >= 6.0) {
+    const size_t nv = e.pl.pts.size() / 3;
+    const double y0 = e.pl.pts[1], y1 = e.pl.pts[(nv - 1) * 3 + 1];
+    const double overallGrade = std::abs(y1 - y0) / std::max(1.0, e.len);
+    double maxGrade = 0.0, sx = 0.0, sz = 0.0;
+    for (size_t i = 0; i + 1 < nv; i++) {
+      const double dx = e.pl.pts[(i + 1) * 3] - e.pl.pts[i * 3];
+      const double dy = e.pl.pts[(i + 1) * 3 + 1] - e.pl.pts[i * 3 + 1];
+      const double dz = e.pl.pts[(i + 1) * 3 + 2] - e.pl.pts[i * 3 + 2];
+      const double ds = std::hypot(dx, dz);
+      if (ds < 3.0) continue;
+      const double grade = std::abs(dy) / ds;
+      if (grade > maxGrade) {
+        maxGrade = grade;
+        sx = (e.pl.pts[i * 3] + e.pl.pts[(i + 1) * 3]) * 0.5;
+        sz = (e.pl.pts[i * 3 + 2] + e.pl.pts[(i + 1) * 3 + 2]) * 0.5;
+      }
+    }
+    if (maxGrade > 0.18 && overallGrade < maxGrade * 0.8) {
+      Finding f;
+      f.kind = "steepSlope";
+      f.edge = e.id;
+      f.road = nameOf(e);
+      f.x = vcm(sx);
+      f.z = vcm(sz);
+      f.n = std::round(maxGrade * 100.0);
+      f.m = std::round(overallGrade * 100.0);
+      f.suggested = "smoothSlope";
+      f.id = "steepSlope:" + std::to_string(e.id);
+      out.push_back(std::move(f));
+    }
+  }
   // --- along the road: its pavements over another carriageway or pavement, another road on top of it ---
   const double hw = e.width / 2;
   const double reach = hw + std::max(e.swL, e.swR) + 16;
@@ -364,6 +398,7 @@ std::vector<Finding> checkEdge(const World& w, const Edge& e) {
       f.otherRoad = nameOf(stays);
       f.n = vcm(r.best * STEP);
       f.fixes = {"delRoad"};
+      f.suggested = "separateRoads";
       f.sure = false;
       f.id = "roadsOnTop:" + std::to_string(std::min(e.id, b->id)) + ":" + std::to_string(std::max(e.id, b->id));
     }
@@ -581,6 +616,8 @@ std::vector<Finding> checkNode(const World& w, const TileManager* tm, const Node
         f.fixes = {"weld"};
       } else if (patch::netChunkOf(f.toX, f.toZ) == patch::netChunkOf(n.x, n.z)) {
         f.fixes = {"joinRoad"};
+      } else if (road) {
+        f.suggested = "extendToRoad";
       }
       f.sure = !f.fixes.empty();
       f.id = "dangling:" + std::to_string(n.id);
@@ -898,8 +935,16 @@ std::vector<Finding> checkTile26(const PickWorld& pw, const LoadedTile& t) {
     if (o.a && !assetHere(*o.a)) {
       Finding f = make("modelMissing", k);
       f.fixes = {"delThing"};
+      f.suggested = "replacePlaceholder";
       out.push_back(std::move(f));
       continue;
+    }
+    // --- 2.8.0: unanchored object floating noticeably above or sunken below ground ---
+    if (!o.on && o.dy && std::abs(*o.dy) > 0.25) {
+      Finding f = make("floatingProp", k);
+      f.n = vcm(*o.dy);
+      f.suggested = "snapToGround";
+      out.push_back(std::move(f));
     }
     if (o.tex && o.tex->isObject()) {
       bool missing = false;
@@ -1096,6 +1141,7 @@ std::vector<Finding> checkNode26(const World& w, const Node& n) {
         const double ri = i < n.fr.size() ? n.fr[i] : 0, rj = j < n.fr.size() ? n.fr[j] : 0;
         f.n = vcm(std::max(ri, rj));
         if (std::max(ri, rj) > 0.1) f.fixes = {"smallerCorners"};
+        else f.suggested = "trimCornerWalks";
         f.id = "corners:" + tag + ":" + std::to_string(i) + ":" + std::to_string(j);
         out.push_back(std::move(f));
       }
@@ -1154,6 +1200,7 @@ std::vector<Finding> checkNode26(const World& w, const Node& n) {
       f.sure = true;
       break;
     }
+    if (f.fixes.empty()) f.suggested = "signalAddPhase";
     f.id = "sigNever:" + std::to_string(n.sc) + ":" + std::to_string(g);
     out.push_back(std::move(f));
   }
@@ -1177,6 +1224,7 @@ std::vector<Finding> checkNode26(const World& w, const Node& n) {
       else if (greenOf(ga, gb) > 0) f.index = static_cast<size_t>(ga);
       else f.index = ~size_t(0);
       if (f.index != ~size_t(0)) f.fixes = {"signalSplit"};
+      else f.suggested = "signalSeparate";
       f.id = "sigConflict:" + std::to_string(n.sc) + ":" + std::to_string(std::min(ga, gb)) + ":" + std::to_string(std::max(ga, gb));
       out.push_back(std::move(f));
     }
@@ -1235,6 +1283,7 @@ std::vector<Finding> checkBuildings26(const PickWorld& pw, const LoadedTile& t) 
     f.edge = hit->id;
     f.road = nameOf(*hit);
     f.fixes = {"delBuilding"};
+    f.suggested = "shiftBuilding";
     f.id = "bldgRoad:" + t.key + ":" + std::to_string(r) + ":" + std::to_string(std::lround(cx)) + ":" + std::to_string(std::lround(cz));
     out.push_back(std::move(f));
   }
@@ -1382,8 +1431,9 @@ std::vector<Finding> contentFindings26(const Editor& ed, const std::function<boo
       f.tile = l.p;
       f.code = l.yard;
       f.road = name;
-      // (a lesson on a test place has none without one: it is put right by hand, in its sheet)
+      // (a lesson on a test place has none without one: suggest clearing its missing place so it can be retargeted)
       if (l.kind == "yard") f.fixes = {"lessonMapYard"};
+      else f.suggested = "lessonClearPlace";
       f.sure = l.kind == "yard";
       f.id = "lessonYard:" + l.p;
       out.push_back(std::move(f));
@@ -1425,7 +1475,7 @@ bool contentFix(Editor& ed, const Finding& f, const std::string& fix) {
     }
     return ed.putRoute(*now);
   }
-  if (fix == "lessonNoRoute" || fix == "lessonMapYard") {
+  if (fix == "lessonNoRoute" || fix == "lessonMapYard" || fix == "lessonClearPlace") {
     std::optional<patch::LessonRule> now;
     for (const patch::LessonRule& l : ed.content().lessons)
       if (l.p == f.tile) now = l;
@@ -1453,7 +1503,7 @@ bool contentFix(Editor& ed, const Finding& f, const std::string& fix) {
 }  // namespace
 
 const std::vector<std::string>& findingKinds() {
-  static const auto* kinds = new std::vector<std::string>{"walkOverRoad", "walkOverWalk", "walkGap", "kerbJump", "roadNarrow", "lanesWide", "roadsOnTop", "dangling", "noWayOut", "noTurn", "priorityMissing", "priorityWrong", "limitSign", "zoneSign", "noEntrySign", "arrowSign", "stopOff", "inLane", "groundOverRoad", "anchorGone", "stacked", "thingsOverlap", "modelMissing", "pictureMissing", "orphanOp" /* 2.6 lane x */, "cornersCross", "buildingInRoad", "signalConflict", "signalNeverGreen", "doorBlocked", "routePlaceGone", "lessonRouteGone", "lessonYardGone", "areaPictureMissing" /* 2.6 lane x, second pass */};
+  static const auto* kinds = new std::vector<std::string>{"walkOverRoad", "walkOverWalk", "walkGap", "kerbJump", "roadNarrow", "lanesWide", "roadsOnTop", "steepSlope", "dangling", "noWayOut", "noTurn", "priorityMissing", "priorityWrong", "limitSign", "zoneSign", "noEntrySign", "arrowSign", "stopOff", "inLane", "groundOverRoad", "anchorGone", "stacked", "thingsOverlap", "floatingProp", "modelMissing", "pictureMissing", "orphanOp" /* 2.6 lane x */, "cornersCross", "buildingInRoad", "signalConflict", "signalNeverGreen", "doorBlocked", "routePlaceGone", "lessonRouteGone", "lessonYardGone", "areaPictureMissing" /* 2.6 lane x, second pass */};
   return *kinds;
 }
 
@@ -2249,6 +2299,268 @@ bool addFix(Editor& ed, Batch& b, const Finding& f, const std::string& fix) {
     b.things.push_back(std::move(o));
     return true;
   }
+  // --- 2.8.0: algorithmic suggested fixes (all undoable in a single editor step) ---
+  if (fix == "signalAddPhase") {
+    if (f.sc < 0 || b.touch("signal:" + std::to_string(f.sc))) return false;
+    const std::optional<Thing> lights = signalThing(*w, f.sc);
+    if (!lights) return false;
+    std::vector<Phase> phases = phasesOf(lights->record);
+    const int groups = std::max(groupsOf(lights->record), static_cast<int>(f.n));
+    const int g = static_cast<int>(f.n) - 1;
+    if (g < 0 || groups <= 0) return false;
+    const auto makeStr = [&](char ch) {
+      std::string s(static_cast<size_t>(groups), 'R');
+      s[static_cast<size_t>(g)] = ch;
+      return s;
+    };
+    phases.push_back(Phase{1.0, makeStr('Y')});
+    phases.push_back(Phase{12.0, makeStr('G')});
+    phases.push_back(Phase{3.0, makeStr('A')});
+    phases.push_back(Phase{2.0, std::string(static_cast<size_t>(groups), 'R')});
+    patch::Op o;
+    o.op = "set";
+    o.t = lights->ref;
+    o.v = Json::makeObject();
+    o.was = Json::makeObject();
+    o.v.set("phases", phasesJson(phases));
+    o.was.set("phases", lights->record.at("phases"));
+    b.things.push_back(std::move(o));
+    return true;
+  }
+  if (fix == "signalSeparate") {
+    if (f.sc < 0 || b.touch("signal:" + std::to_string(f.sc))) return false;
+    const std::optional<Thing> lights = signalThing(*w, f.sc);
+    if (!lights) return false;
+    const std::vector<Phase> oldPhases = phasesOf(lights->record);
+    const int groups = std::max(groupsOf(lights->record), static_cast<int>(std::max(f.n, f.m)));
+    const int ga = static_cast<int>(f.n) - 1, gb = static_cast<int>(f.m) - 1;
+    if (ga < 0 || gb < 0 || ga == gb || groups <= 0) return false;
+    std::vector<Phase> next;
+    bool splitAny = false;
+    for (const Phase& p : oldPhases) {
+      if (letterAt(p, ga) == 'G' && letterAt(p, gb) == 'G' && p.d > 0) {
+        splitAny = true;
+        const double half = std::max(6.0, std::round(p.d * 0.5));
+        std::string sA = p.s;
+        if (static_cast<int>(sA.size()) < groups) sA.resize(static_cast<size_t>(groups), sA.empty() ? 'R' : sA.back());
+        std::string sB = sA;
+        sA[static_cast<size_t>(gb)] = 'R';
+        sB[static_cast<size_t>(ga)] = 'R';
+        std::string sAamb = sA;
+        sAamb[static_cast<size_t>(ga)] = 'A';
+        std::string sAllR(static_cast<size_t>(groups), 'R');
+        std::string sBprep = sAllR;
+        sBprep[static_cast<size_t>(gb)] = 'Y';
+        std::string sBamb = sB;
+        sBamb[static_cast<size_t>(gb)] = 'A';
+        next.push_back(Phase{half, sA});
+        next.push_back(Phase{3.0, sAamb});
+        next.push_back(Phase{2.0, sAllR});
+        next.push_back(Phase{1.0, sBprep});
+        next.push_back(Phase{half, sB});
+        next.push_back(Phase{3.0, sBamb});
+        next.push_back(Phase{2.0, sAllR});
+      } else {
+        next.push_back(p);
+      }
+    }
+    if (!splitAny) return false;
+    patch::Op o;
+    o.op = "set";
+    o.t = lights->ref;
+    o.v = Json::makeObject();
+    o.was = Json::makeObject();
+    o.v.set("phases", phasesJson(next));
+    o.was.set("phases", lights->record.at("phases"));
+    b.things.push_back(std::move(o));
+    return true;
+  }
+  if (fix == "trimCornerWalks") {
+    if (!n || n->stub || n->arms.size() < 3 || b.touch("corners:" + std::to_string(n->id))) return false;
+    Node& nn = *w->nodes[n->id];
+    bool any = false;
+    // Trim sidewalks along the two intersecting corner sectors to give kerb lines clearance
+    for (const int c : {f.arm, f.plate}) {
+      if (c < 0 || static_cast<size_t>(c) >= nn.arms.size()) continue;
+      const Arm& a0 = *nn.arms[static_cast<size_t>(c)];
+      const Arm& a1 = *nn.arms[(static_cast<size_t>(c) + 1) % nn.arms.size()];
+      if (a0.edge) {
+        const int side = a0.out ? -1 : 1;
+        any = sectionFix(*a0.edge, [&](Section& s) {
+          if (s.side(-side).walk <= 0.05) return false;
+          s.side(-side).walk = 0.0;
+          return true;
+        }) || any;
+      }
+      if (a1.edge) {
+        const int side = a1.out ? 1 : -1;
+        any = sectionFix(*a1.edge, [&](Section& s) {
+          if (s.side(-side).walk <= 0.05) return false;
+          s.side(-side).walk = 0.0;
+          return true;
+        }) || any;
+      }
+    }
+    // Also ensure both corner radii are zeroed cleanly
+    std::vector<double> want = nn.fr;
+    want.resize(nn.arms.size(), 0);
+    bool frChanged = false;
+    for (const int c : {f.arm, f.plate})
+      if (c >= 0 && static_cast<size_t>(c) < want.size() && want[static_cast<size_t>(c)] > 0.01) {
+        want[static_cast<size_t>(c)] = 0.0;
+        frChanged = true;
+      }
+    if (frChanged) {
+      const CutsAnew anew = cutsWithRadii(nn, want);
+      const auto numbers = [](const std::vector<double>& v) {
+        Json a = Json::makeArray();
+        for (double x : v) a.push(Json(vcm(x)));
+        return a;
+      };
+      patch::Op o;
+      o.op = "set";
+      o.t = ed.junctionRef(nn);
+      o.v = Json::makeObject();
+      o.was = Json::makeObject();
+      o.v.set("fr", numbers(anew.fr));
+      o.was.set("fr", numbers(nn.fr));
+      b.things.push_back(std::move(o));
+      any = true;
+    }
+    return any;
+  }
+  if (fix == "extendToRoad") {
+    if (!e || !n || b.touch("geom:" + std::to_string(e->id))) return false;
+    std::vector<double> line = e->pl.pts;
+    if (line.size() < 6 || line.size() % 3 != 0) return false;
+    const double ty = ed.standAt(f.toX, f.toZ, n->y);
+    if (e->a == n) {
+      line.insert(line.begin(), {vcm(f.toX), vcm(std::isfinite(ty) ? ty : n->y), vcm(f.toZ)});
+    } else if (e->b == n) {
+      line.push_back(vcm(f.toX));
+      line.push_back(vcm(std::isfinite(ty) ? ty : n->y));
+      line.push_back(vcm(f.toZ));
+    } else {
+      return false;
+    }
+    patch::Op o;
+    o.op = "geom";
+    o.t = ed.roadRef(*e);
+    o.p = std::move(line);
+    o.was = Json(patch::netLineHash(e->pl.pts));
+    b.things.push_back(std::move(o));
+    return true;
+  }
+  if (fix == "separateRoads") {
+    if (!e || !other || b.touch("geom:" + std::to_string(e->id))) return false;
+    std::vector<double> line = e->pl.pts;
+    if (line.size() < 6 || line.size() % 3 != 0) return false;
+    const size_t nv = line.size() / 3;
+    // Compute mean lateral push vector away from `other`
+    const double clearDist = (e->width + other->width) * 0.5 + std::max(e->swL, e->swR) + 0.5;
+    double sumNx = 0.0, sumNz = 0.0;
+    for (size_t i = 0; i < nv; i++) {
+      PolyProjection pr;
+      projectOnPolyline(other->pl, line[i * 3], line[i * 3 + 2], pr);
+      PolySample at;
+      samplePolyline(other->pl, pr.s, at);
+      const double rx = -at.tz, rz = at.tx;
+      const double sgn = pr.off >= 0 ? 1.0 : -1.0;
+      sumNx += rx * sgn;
+      sumNz += rz * sgn;
+    }
+    double nl = std::hypot(sumNx, sumNz);
+    if (nl < 1e-4) {
+      PolySample mid;
+      samplePolyline(e->pl, e->len * 0.5, mid);
+      sumNx = -mid.tz;
+      sumNz = mid.tx;
+      nl = std::hypot(sumNx, sumNz);
+    }
+    if (nl < 1e-4) return false;
+    sumNx /= nl;
+    sumNz /= nl;
+    // If the road has only 2 vertices, subdivide first so endpoints stay cleanly anchored if attached to junctions
+    const bool pinA = e->a && e->a->arms.size() > 1;
+    const bool pinB = e->b && e->b->arms.size() > 1;
+    if (nv == 2 && (pinA || pinB)) {
+      const double mx = (line[0] + line[3]) * 0.5, my = (line[1] + line[4]) * 0.5, mz = (line[2] + line[5]) * 0.5;
+      line = {line[0], line[1], line[2], mx, my, mz, line[3], line[4], line[5]};
+    }
+    const size_t n2 = line.size() / 3;
+    bool moved = false;
+    for (size_t i = 0; i < n2; i++) {
+      if ((i == 0 && pinA) || (i + 1 == n2 && pinB)) continue;
+      line[i * 3] = vcm(line[i * 3] + sumNx * clearDist);
+      line[i * 3 + 2] = vcm(line[i * 3 + 2] + sumNz * clearDist);
+      const double y = ed.standAt(line[i * 3], line[i * 3 + 2], line[i * 3 + 1]);
+      if (std::isfinite(y)) line[i * 3 + 1] = vcm(y);
+      moved = true;
+    }
+    if (!moved) return false;
+    patch::Op o;
+    o.op = "geom";
+    o.t = ed.roadRef(*e);
+    o.p = std::move(line);
+    o.was = Json(patch::netLineHash(e->pl.pts));
+    b.things.push_back(std::move(o));
+    return true;
+  }
+  if (fix == "smoothSlope") {
+    if (!e || b.touch("geom:" + std::to_string(e->id))) return false;
+    std::vector<double> line = e->pl.pts;
+    if (line.size() < 9 || line.size() % 3 != 0) return false;
+    const size_t nv = line.size() / 3;
+    std::vector<double> cum(nv, 0.0);
+    for (size_t i = 1; i < nv; i++) {
+      cum[i] = cum[i - 1] + std::hypot(line[i * 3] - line[(i - 1) * 3], line[i * 3 + 2] - line[(i - 1) * 3 + 2]);
+    }
+    const double total = cum.back();
+    if (total < 1.0) return false;
+    const double y0 = line[1], y1 = line[(nv - 1) * 3 + 1];
+    for (size_t i = 1; i + 1 < nv; i++) {
+      const double t = cum[i] / total;
+      line[i * 3 + 1] = vcm(y0 + (y1 - y0) * t);
+    }
+    patch::Op o;
+    o.op = "geom";
+    o.t = ed.roadRef(*e);
+    o.p = std::move(line);
+    o.was = Json(patch::netLineHash(e->pl.pts));
+    b.things.push_back(std::move(o));
+    return true;
+  }
+  if (fix == "shiftBuilding") {
+    const std::optional<Thing> house = findingThing(ed, f);
+    if (!house || house->kind != "building" || !e || b.touch("building:" + f.tile + ":" + std::to_string(f.index))) return false;
+    const std::optional<BuildingSpec> spec = buildingOf(ed, house->ref);
+    if (!spec || spec->p.size() < 6) return false;
+    // Project centroid onto intruding road and shift footprint cleanly past its carriageway + pavement
+    PolyProjection pr;
+    projectOnPolyline(e->pl, f.x, f.z, pr);
+    PolySample at;
+    samplePolyline(e->pl, pr.s, at);
+    const double sgn = pr.off >= 0 ? 1.0 : -1.0;
+    const double nx = -at.tz * sgn, nz = at.tx * sgn;
+    double maxBack = 0.0;
+    for (size_t i = 0; i + 1 < spec->p.size(); i += 2) {
+      const double proj = (spec->p[i] - at.x) * nx + (spec->p[i + 1] - at.z) * nz;
+      maxBack = std::max(maxBack, -proj);
+    }
+    const double sw = sgn > 0 ? e->swL : e->swR;
+    const double shift = maxBack + e->width * 0.5 + sw + 1.0;
+    Json pts = Json::makeArray();
+    for (size_t i = 0; i + 1 < spec->p.size(); i += 2) {
+      pts.push(Json(vcm(spec->p[i] + nx * shift)));
+      pts.push(Json(vcm(spec->p[i + 1] + nz * shift)));
+    }
+    Json mem = Json::makeObject();
+    mem.set("p", std::move(pts));
+    const std::optional<patch::Op> op = buildingChangeOp(ed, house->ref, mem);
+    if (!op) return false;
+    b.things.push_back(*op);
+    return true;
+  }
   // --- 2.6 lane x: end ---
   // --- the things of the tiles' lists ---
   const std::optional<Thing> t = thingOf(ed, f);
@@ -2294,6 +2606,30 @@ bool addFix(Editor& ed, Batch& b, const Finding& f, const std::string& fix) {
     return true;
   }
   // --- 2.6 lane x: end ---
+  if (fix == "snapToGround") {
+    patch::Op o;
+    o.op = "set";
+    o.t = t->ref;
+    o.v = Json::makeObject();
+    o.was = Json::makeObject();
+    o.v.set("dy", Json(0.0));
+    o.was.set("dy", t->record.at("dy"));
+    b.things.push_back(std::move(o));
+    return true;
+  }
+  if (fix == "replacePlaceholder") {
+    patch::Op o;
+    o.op = "set";
+    o.t = t->ref;
+    o.v = Json::makeObject();
+    o.was = Json::makeObject();
+    o.v.set("k", Json("bollard"));
+    o.v.set("a", Json());
+    o.was.set("k", t->record.at("k"));
+    o.was.set("a", t->record.at("a"));
+    b.things.push_back(std::move(o));
+    return true;
+  }
   if (fix == "delThing") {
     patch::Op o;
     o.op = "del";
@@ -2341,9 +2677,10 @@ std::optional<Thing> findingThing(const Editor& ed, const Finding& f) {
 }
 
 Step fixStep(Editor& ed, const Finding& f, const std::string& fix) {
-  const std::string which = !fix.empty() ? fix : f.fixes.empty() ? std::string() : f.fixes[0];
+  const std::string which = !fix.empty() ? fix : (!f.fixes.empty() ? f.fixes[0] : f.suggested);
+  const bool allowed = !which.empty() && (std::find(f.fixes.begin(), f.fixes.end(), which) != f.fixes.end() || which == f.suggested);
   Batch b(ed);
-  if (which.empty() || std::find(f.fixes.begin(), f.fixes.end(), which) == f.fixes.end() || !addFix(ed, b, f, which)) return Step();
+  if (!allowed || !addFix(ed, b, f, which)) return Step();
   return b.finish("ed.step.fix", !f.road.empty() ? f.road : f.code);
 }
 
@@ -2352,8 +2689,9 @@ bool fixFinding(Editor& ed, const Finding& f, const std::string& fix) {
   if (f.kind == "orphanOp") return (fix.empty() || fix == "dropOp") && dropOrphans(ed, {f}) > 0;
   // (second pass: a route, a lesson, an area – the editor's own step for each)
   if (contentFinding(f.kind)) {
-    const std::string which = !fix.empty() ? fix : f.fixes.empty() ? std::string() : f.fixes[0];
-    return std::find(f.fixes.begin(), f.fixes.end(), which) != f.fixes.end() && contentFix(ed, f, which);
+    const std::string which = !fix.empty() ? fix : (!f.fixes.empty() ? f.fixes[0] : f.suggested);
+    const bool allowed = !which.empty() && (std::find(f.fixes.begin(), f.fixes.end(), which) != f.fixes.end() || which == f.suggested);
+    return allowed && contentFix(ed, f, which);
   }
   Step s = fixStep(ed, f, fix);
   if (s.ops.empty()) return false;
@@ -2394,6 +2732,28 @@ int fixAll(Editor& ed, const std::vector<const Finding*>& findings) {
   ed.others.clear();
   ed.select(std::nullopt);
   return (ed.apply(std::move(s)) ? n : 0) + dropped;
+}
+
+int trySuggestedAll(Editor& ed, const std::vector<const Finding*>& findings) {
+  std::vector<Finding> rest;
+  std::vector<Finding> content;
+  for (const Finding* f : findings) {
+    if (!f || f->suggested.empty()) continue;
+    if (contentFinding(f->kind)) content.push_back(*f);
+    else rest.push_back(*f);
+  }
+  int done = 0;
+  for (const Finding& f : content) done += contentFix(ed, f, f.suggested) ? 1 : 0;
+  Batch b(ed);
+  int n = 0;
+  for (const Finding& f : rest)
+    if (addFix(ed, b, f, f.suggested)) n++;
+  if (!n) return done;
+  Step s = b.finish("ed.step.fixSuggested", std::to_string(n));
+  if (s.ops.empty()) return done;
+  ed.others.clear();
+  ed.select(std::nullopt);
+  return (ed.apply(std::move(s)) ? n : 0) + done;
 }
 
 }  // namespace fs::ed
