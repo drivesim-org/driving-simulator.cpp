@@ -465,5 +465,11 @@
 "news.2_7_0.headlights":"Faros 3D reales: dobles haces asimétricos con reflejo rasante en el asfalto, conos volumétricos sutiles, ópticas iluminadas y faros de tranvía encendidos.",
 "news.2_7_0.semiauto":"Asistente de semiautopiloto (F7 o ajustes): sigue tu dirección y pedales manteniendo el carril y frenando de forma proporcional ante curvas y obstáculos, separado del piloto automático completo.",
 "news.2_7_0.trees":"Completada la sustitución de árboles 3D en el editor del mundo con impostores lejanos iluminados por el sol en tres ángulos, tintado estacional, simplificación automática al importar y deshacer limpio.",
-"news.2_7_0.materials":"Corregidos los modelos metálicos y texturizados importados demasiado oscuros de bibliotecas externas mediante sombreado físico y luz celeste de 360°."
+"news.2_7_0.materials":"Corregidos los modelos metálicos y texturizados importados demasiado oscuros de bibliotecas externas mediante sombreado físico y luz celeste de 360°.",
+"news.2_7_1.intro":"Correcciones y mejoras para los vehículos 3D experimentales, la iluminación nocturna y el semiautopiloto:",
+"news.2_7_1.lamps":"Luces y acabado de vehículos 3D experimentales: los intermitentes, luces de emergencia, marcha atrás y freno brillan ahora con claridad tanto fuera como en el cuadro de instrumentos vivo del habitáculo, con cromados metálicos, barniz brillante y rótulos más nítidos.",
+"news.2_7_1.suspension":"Suspensión funcional en los vehículos 3D experimentales: las ruedas se comprimen y extienden de forma independiente dentro de sus pasos de rueda en baches y badenes en lugar de moverse rígidamente con la carrocería.",
+"news.2_7_1.screen":"Pantalla de navegación interior clicable y retrovisores vivos conservados en todos los vehículos 3D experimentales.",
+"news.2_7_1.night":"Iluminación 3D mejorada en farolas y tráfico: conos volumétricos, coronas luminosas y luces 3D reales en farolas cercanas, además de haces volumétricos, reflejo de freno en el asfalto, intermitentes y focos 3D dinámicos en el tráfico cercano en Alto, Ultra y Sin piedad.",
+"news.2_7_1.semiauto":"Semiautopiloto más inteligente y sereno: tiene en cuenta la velocidad y los límites, suaviza la dirección a alta velocidad, deja de tirar hacia el carril principal al tomar una salida o cambiar de carril y anticipa el primer giro o desvío al activar el intermitente."
 }

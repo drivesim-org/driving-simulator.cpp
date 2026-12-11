@@ -465,5 +465,11 @@
 "news.2_7_0.headlights":"Đèn pha 3D thực sự: chùm sáng kép bất đối xứng phản chiếu trượt trên mặt nhựa đường, nón sáng thể tích nhẹ, chóa đèn phát sáng và đèn pha tàu điện sáng rõ.",
 "news.2_7_0.semiauto":"Hỗ trợ lái bán tự lái (F7 hoặc cài đặt): tuân theo vô lăng và bàn đạp của bạn trong khi giữ làn đường và phanh theo tỷ lệ trước khúc cua và chướng ngại vật, tách biệt với tự lái hoàn toàn.",
 "news.2_7_0.trees":"Hoàn tất thay thế cây 3D trong trình chỉnh sửa thế giới với ảnh xa ba góc chiếu nắng, màu lá theo mùa, tự động giảm lưới khi nhập và hoàn tác sạch sẽ.",
-"news.2_7_0.materials":"Khắc phục các mô hình kim loại và có kết cấu nhập từ thư viện ngoài bị quá tối bằng đổ bóng vật lý và ánh sáng bầu trời 360°."
+"news.2_7_0.materials":"Khắc phục các mô hình kim loại và có kết cấu nhập từ thư viện ngoài bị quá tối bằng đổ bóng vật lý và ánh sáng bầu trời 360°.",
+"news.2_7_1.intro":"Các bản sửa lỗi và nâng cấp cho xe 3D thử nghiệm, ánh sáng ban đêm và bán tự lái:",
+"news.2_7_1.lamps":"Đèn và chất liệu xe 3D thử nghiệm: xi-nhan, đèn cảnh báo, đèn lùi và đèn phanh nay hiển thị rõ cả bên ngoài lẫn trên bảng đồng hồ trực tiếp trong cabin, cùng bề mặt crôm kim loại, lớp bóng sơn và chữ sắc nét hơn.",
+"news.2_7_1.suspension":"Hệ thống treo hoạt động trên xe 3D thử nghiệm: bánh xe nay nhún lên xuống độc lập trong hốc bánh khi qua gờ giảm tốc hay ổ gà thay vì di chuyển cứng theo thân xe.",
+"news.2_7_1.screen":"Màn hình bản đồ trong xe có thể nhấp được và gương chiếu hậu trực tiếp luôn hoạt động trên các xe 3D thử nghiệm.",
+"news.2_7_1.night":"Nâng cấp ánh sáng 3D cho đèn đường và xe cộ: nón ánh sáng thể tích, quầng sáng đèn và đèn điểm 3D thật trên các cột đèn gần, cùng chùm đèn pha thể tích, vùng sáng mặt đường, ánh đỏ đèn phanh, xi-nhan và đèn pha 3D động cho xe gần ở mức Cao, Siêu cao và Không khoan nhượng.",
+"news.2_7_1.semiauto":"Bán tự lái thông minh và điềm tĩnh hơn: tính đến tốc độ và giới hạn tốc độ, làm dịu đánh lái ở tốc độ cao, không kéo ngược về làn chính khi ra lối rẽ cao tốc hoặc chuyển làn, và chủ động chuẩn bị cho khúc rẽ hay lối ra đầu tiên khi bật xi-nhan."
 }

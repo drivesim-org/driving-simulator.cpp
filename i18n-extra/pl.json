@@ -465,5 +465,11 @@
 "news.2_7_0.headlights":"Prawdziwe reflektory 3D: podwójne asymetryczne wiązki ze światłem ślizgowym na asfalcie, subtelne stożki światła, świecące klosze oraz oświetlone reflektory tramwajów.",
 "news.2_7_0.semiauto":"Asystent półautopilota (F7 lub ustawienia): słucha kierownicy i pedałów, utrzymując pas ruchu oraz proporcjonalnie hamując przed zakrętami i przeszkodami, obok osobnego pełnego autopilota.",
 "news.2_7_0.trees":"Ukończono podmianę drzew 3D w edytorze świata z dalekimi impostorami z trzech kątów, sezonowym barwieniem liści, automatycznym uproszczeniem przy imporcie i czystym cofaniem.",
-"news.2_7_0.materials":"Naprawiono zbyt ciemne importowane modele metalowe i teksturowane z zewnętrznych bibliotek dzięki fizycznemu cieniowaniu i oświetleniu nieba 360°."
+"news.2_7_0.materials":"Naprawiono zbyt ciemne importowane modele metalowe i teksturowane z zewnętrznych bibliotek dzięki fizycznemu cieniowaniu i oświetleniu nieba 360°.",
+"news.2_7_1.intro":"Poprawki i ulepszenia eksperymentalnych pojazdów 3D, oświetlenia nocnego i półautopilota:",
+"news.2_7_1.lamps":"Światła i wykończenie eksperymentalnych pojazdów 3D: kierunkowskazy, światła awaryjne, cofania i stopu świecą teraz wyraźnie zarówno na zewnątrz, jak i na żywej desce rozdzielczej, z przywróconym metalicznym chromem, połyskiem lakieru i ostrzejszymi napisami.",
+"news.2_7_1.suspension":"Działające zawieszenie w eksperymentalnych pojazdach 3D: koła uginają się teraz niezależnie w nadkolach na nierównościach i zagłębieniach zamiast poruszać się sztywno z nadwoziem.",
+"news.2_7_1.screen":"Klikalny ekran nawigacji w kabinie oraz działające lusterka wsteczne zachowane w eksperymentalnych pojazdach 3D.",
+"news.2_7_1.night":"Ulepszone oświetlenie 3D latarni i ruchu drogowego: wolumetryczne stożki światła, poświaty lamp i prawdziwe źródła światła 3D na pobliskich latarniach oraz wolumetryczne wiązki reflektorów, oświetlenie jezdni, poświata stopu, kierunkowskazy i dynamiczne reflektory 3D pobliskich aut na ustawieniach Wysokie, Ultra i Bez litości.",
+"news.2_7_1.semiauto":"Mądrzejszy i spokojniejszy półautopilot: uwzględnia prędkość i ograniczenia, łagodzi korekty przy dużej prędkości, nie ściąga z powrotem na główny pas przy zjeździe z autostrady ani zmianie pasa i z wyprzedzeniem szykuje się do pierwszego skrętu lub zjazdu po włączeniu kierunkowskazu."
 }

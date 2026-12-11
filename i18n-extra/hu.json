@@ -465,5 +465,11 @@
 "news.2_7_0.headlights":"Valódi 3D fényszórók: kettős aszimmetrikus fénycsóvák súrlódó aszfaltfénnyel, finom térfogati fénykúpokkal, világító lámpaburákkal és villamosfényszórókkal.",
 "news.2_7_0.semiauto":"Fél-robotpilóta vezetéstámogatás (F7 vagy beállítások): követi a kormányt és pedálokat, miközben sávban tart és arányosan fékez kanyarok és akadályok előtt, a teljes robotpilótától külön.",
 "news.2_7_0.trees":"Befejeződött a 3D facserélés a világszerkesztőben háromszögű napsütötte távoli képekkel, évszakos lombszínezéssel, automatikus egyszerűsítéssel importáláskor és tiszta visszavonással.",
-"news.2_7_0.materials":"Javítva lettek a külső könyvtárakból importált túl sötét fém- és textúrázott modellek fizikailag alapozott árnyékolással és 360°-os égboltfénnyel."
+"news.2_7_0.materials":"Javítva lettek a külső könyvtárakból importált túl sötét fém- és textúrázott modellek fizikailag alapozott árnyékolással és 360°-os égboltfénnyel.",
+"news.2_7_1.intro":"Javítások és fejlesztések a kísérleti 3D járművekhez, az éjszakai világításhoz és a fél-autopilothoz:",
+"news.2_7_1.lamps":"Kísérleti 3D járművek fényei és felületei: az irányjelzők, az elakadásjelző, a tolató- és féklámpák már kívül és az élő műszerfalon is tisztán látszanak; helyreállt a fémes króm, a fényes lakk és az élesebb feliratozás.",
+"news.2_7_1.suspension":"Működő felfüggesztés a kísérleti 3D járműveken: a kerekek bukkanókon és gödrökön függetlenül mozognak fel-le a kerékjárati ívekben ahelyett, hogy mereven együtt mozognának a karosszériával.",
+"news.2_7_1.screen":"Kattintható belső navigációs kijelző és megőrzött élő visszapillantó tükrök a kísérleti 3D járművekben.",
+"news.2_7_1.night":"Továbbfejlesztett 3D utcai és forgalmi világítás: volumetrikus lámpakúpok, ragyogó korona és valódi 3D fényforrások a közeli lámpákon, valamint volumetrikus fényszórók, útmegvilágítás, féklámpa-visszfény, irányjelzők és dinamikus 3D reflektorok a közeli forgalmon Magas, Ultra és Kegyetlen beállításon.",
+"news.2_7_1.semiauto":"Okosabb, nyugodtabb fél-autopilot: figyelembe veszi a sebességet és a korlátozásokat, csillapítja a nagy sebességű kormányzást, nem húz vissza a fő sávba autópálya-lehajtónál vagy sávváltáskor, és irányjelzőnél felkészül az első kanyarra vagy lehajtóra."
 }

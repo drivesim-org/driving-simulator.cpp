@@ -465,5 +465,11 @@
 "news.2_7_0.headlights":"Lampu depan 3D sejati: dua sorotan asimetris dengan pantulan di aspal, kerucut cahaya halus, lensa lampu menyala, dan lampu depan trem menyala.",
 "news.2_7_0.semiauto":"Bantuan pengemudi semi-autopilot (F7 atau pengaturan): mengikuti setir dan pedal sambil menjaga lajur dan mengerem proporsional sebelum tikungan dan rintangan, terpisah dari autopilot penuh.",
 "news.2_7_0.trees":"Penggantian pohon 3D selesai di editor dunia dengan impostor jauh tiga sudut bercahaya matahari, warna daun musiman, penyederhanaan otomatis saat impor, dan pembatalan bersih.",
-"news.2_7_0.materials":"Memperbaiki model logam dan bertekstur impor yang terlalu gelap dari pustaka eksternal dengan bayangan berbasis fisika dan pencahayaan langit 360°."
+"news.2_7_0.materials":"Memperbaiki model logam dan bertekstur impor yang terlalu gelap dari pustaka eksternal dengan bayangan berbasis fisika dan pencahayaan langit 360°.",
+"news.2_7_1.intro":"Perbaikan dan peningkatan untuk kendaraan 3D eksperimental, pencahayaan malam, dan semi-autopilot:",
+"news.2_7_1.lamps":"Lampu dan tampilan kendaraan 3D eksperimental: sein, hazard, lampu mundur, dan rem kini menyala jelas di luar maupun di panel instrumen kokpit langsung, dengan kilau krom metalik, pernis mengilap, dan tulisan yang lebih tajam.",
+"news.2_7_1.suspension":"Suspensi roda berfungsi pada kendaraan 3D eksperimental: roda kini bergerak naik-turun secara independen di dalam ruang roda saat melewati gundukan dan cekungan alih-alih bergerak kaku bersama bodi.",
+"news.2_7_1.screen":"Layar navigasi dalam kabin yang dapat diklik serta kaca spion aktif tetap terjaga pada kendaraan 3D eksperimental.",
+"news.2_7_1.night":"Pencahayaan 3D lampu jalan dan lalu lintas ditingkatkan: kerucut cahaya volumetrik, pendar lampu, dan lampu 3D nyata pada tiang terdekat, plus sorot lampu depan volumetrik, pendar aspal, cahaya rem, sein, dan lampu sorot 3D dinamis untuk lalu lintas terdekat pada preset Tinggi, Ultra, dan Tanpa Ampun.",
+"news.2_7_1.semiauto":"Semi-autopilot lebih cerdas dan tenang: memperhitungkan kecepatan dan batas kecepatan, meredam kemudi pada kecepatan tinggi, tidak lagi menarik kembali ke lajur utama saat mengambil keluar tol atau berpindah lajur, dan mengantisipasi belokan atau jalan keluar pertama saat lampu sein menyala."
 }

@@ -2912,5 +2912,11 @@
 "news.2_7_0.headlights":"Faróis 3D verdadeiros: duplos feixes assimétricos com brilho rasante no asfalto, cones volumétricos subtis, lentes luminosas e faróis de elétrico iluminados.",
 "news.2_7_0.semiauto":"Assistência semiautopiloto (F7 ou definições): segue a sua direção e pedais mantendo a faixa e travando proporcionalmente antes de curvas e obstáculos, separado do piloto automático completo.",
 "news.2_7_0.trees":"Substituição de árvores 3D concluída no editor do mundo com impostores distantes iluminados em três ângulos, tons sazonais das folhas, redução automática na importação e anulação limpa.",
-"news.2_7_0.materials":"Corrigidos os modelos metálicos e texturizados importados demasiado escuros de bibliotecas externas usando sombreamento físico e iluminação do céu a 360°."
+"news.2_7_0.materials":"Corrigidos os modelos metálicos e texturizados importados demasiado escuros de bibliotecas externas usando sombreamento físico e iluminação do céu a 360°.",
+"news.2_7_1.intro":"Correções e melhorias para veículos 3D experimentais, iluminação noturna e semiautopiloto:",
+"news.2_7_1.lamps":"Luzes e acabamento dos veículos 3D experimentais: piscas, alerta, marcha-atrás e luzes de travão brilham agora com clareza tanto no exterior como no painel de instrumentos vivo do habitáculo, com cromado metálico restaurado, verniz brilhante e dísticos mais nítidos.",
+"news.2_7_1.suspension":"Suspensão funcional nos veículos 3D experimentais: as rodas comprimem e estendem de forma independente nas cavas das rodas em lombas e depressões em vez de se moverem rigidamente com a carroçaria.",
+"news.2_7_1.screen":"Ecrã de navegação interior clicável e espelhos retrovisores ativos preservados nos veículos 3D experimentais.",
+"news.2_7_1.night":"Iluminação 3D melhorada de candeeiros e tráfego: cones volumétricos, halos brilhantes e luzes 3D reais nos postes próximos, bem como feixes volumétricos, brilho de travagem no asfalto, piscas e holofotes 3D dinâmicos no tráfego próximo em Alto, Ultra e Sem piedade.",
+"news.2_7_1.semiauto":"Semiautopiloto mais calmo e inteligente: considera velocidade e limites, suaviza a direção em alta velocidade, deixa de puxar para a faixa principal ao sair da autoestrada ou mudar de faixa e antecipa a primeira viragem ou saída quando o pisca está ligado."
 }

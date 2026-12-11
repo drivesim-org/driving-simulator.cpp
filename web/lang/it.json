@@ -2912,5 +2912,11 @@
 "news.2_7_0.headlights":"Veri fari 3D: doppi fasci asimmetrici con luce radente sull’asfalto, coni volumetrici discreti, lenti luminose e fari dei tram illuminati.",
 "news.2_7_0.semiauto":"Assistenza semiautopilota (F7 o impostazioni): segue sterzo e pedali mantenendo la corsia e frenando in modo proporzionale davanti a curve e ostacoli, separata dall’autopilota completo.",
 "news.2_7_0.trees":"Completata la sostituzione degli alberi 3D nell’editor del mondo con impostori lontani illuminati dal sole su tre angoli, tinte stagionali del fogliame, semplificazione automatica all’importazione e annullamento pulito.",
-"news.2_7_0.materials":"Corretti i modelli metallici e texturizzati importati troppo scuri da librerie esterne tramite ombreggiatura fisica e illuminazione del cielo a 360°."
+"news.2_7_0.materials":"Corretti i modelli metallici e texturizzati importati troppo scuri da librerie esterne tramite ombreggiatura fisica e illuminazione del cielo a 360°.",
+"news.2_7_1.intro":"Correzioni e miglioramenti per i veicoli 3D sperimentali, l’illuminazione notturna e il semi-autopilota:",
+"news.2_7_1.lamps":"Luci e finitura dei veicoli 3D sperimentali: frecce, quattro frecce, retromarcia e stop brillano ora chiaramente sia all’esterno sia sul quadro strumenti vivo nell’abitacolo, con cromature metalliche ripristinate, trasparente lucido e scritte più nitide.",
+"news.2_7_1.suspension":"Sospensioni funzionanti sui veicoli 3D sperimentali: le ruote si comprimono ed estendono in modo indipendente nei passaruota su dossi e avvallamenti invece di muoversi rigidamente con la carrozzeria.",
+"news.2_7_1.screen":"Schermo di navigazione cliccabile nell’abitacolo e specchietti retrovisori attivi mantenuti sui veicoli 3D sperimentali.",
+"news.2_7_1.night":"Illuminazione 3D potenziata per lampioni e traffico: coni volumetrici, aloni luminosi e vere luci 3D sui lampioni vicini, oltre a fasci volumetrici, riflesso rosso dei freni sull’asfalto, frecce e proiettori 3D dinamici sui veicoli vicini con preset Alto, Ultra e Nessuna pietà.",
+"news.2_7_1.semiauto":"Semi-autopilota più calmo e intelligente: considera velocità e limiti, smorza lo sterzo alle alte velocità, non tira più verso la corsia principale quando si prende uno svincolo o si cambia corsia e anticipa la prima svolta o uscita indicata dalla freccia."
 }

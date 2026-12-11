@@ -465,5 +465,11 @@
 "news.2_7_0.headlights":"Echte 3D-koplampen: dubbele asymmetrische lichtbundels met strijklicht over het asfalt, subtiele lichtkegels, gloeiende koplampglazen en verlichte tramkoplampen.",
 "news.2_7_0.semiauto":"Semi-autopiloot rijassistentie (F7 of instellingen): volgt je stuur en pedalen terwijl het voertuig in de rijstrook blijft en proportioneel remt voor bochten en obstakels, los van de volledige autopiloot.",
 "news.2_7_0.trees":"Voltooide 3D-boomvervanging in de wereldeditor met zonverlichte impostors vanuit drie hoeken, seizoensgebonden bladkleuring, automatische vereenvoudiging bij import en net ongedaan maken.",
-"news.2_7_0.materials":"Te donkere geïmporteerde metalen en getextureerde modellen uit externe bibliotheken hersteld met fysisch gebaseerde belichting en 360°-hemelverlichting."
+"news.2_7_0.materials":"Te donkere geïmporteerde metalen en getextureerde modellen uit externe bibliotheken hersteld met fysisch gebaseerde belichting en 360°-hemelverlichting.",
+"news.2_7_1.intro":"Verbeteringen en fixes voor experimentele 3D-voertuigen, nachtverlichting en semi-autopilot:",
+"news.2_7_1.lamps":"Verlichting en afwerking van experimentele 3D-voertuigen: richtingaanwijzers, alarmlichten, achteruitrij- en remlichten lichten nu duidelijk op zowel buiten als op het live dashboard, met hersteld chroom, glanzende blanke lak en scherpere opschriften.",
+"news.2_7_1.suspension":"Werkende wielophanging bij experimentele 3D-voertuigen: wielen veren nu onafhankelijk in en uit in de wielkasten over hobbels en kuilen in plaats van star met de carrosserie mee te bewegen.",
+"news.2_7_1.screen":"Klikbaar navigatiescherm in het interieur en werkende achteruitkijkspiegels behouden in experimentele 3D-voertuigen.",
+"news.2_7_1.night":"Verbeterde 3D-straat- en verkeersverlichting: volumetrische lichtkegels, gloeiende straatlantaarns en echte 3D-puntlichten bij nabije lantaarns, plus volumetrische koplampbundels, wegverlichting, remgloed, knipperlichten en echte 3D-spots bij nabij verkeer op Hoog, Ultra en Geen genade.",
+"news.2_7_1.semiauto":"Slimmere, rustigere semi-autopilot: houdt rekening met snelheid en snelheidslimieten, dempt stuurcorrecties bij hoge snelheid, trekt niet meer terug bij een snelwegafrit of rijstrookwissel en anticipeert op de eerste afslag bij gebruik van de richtingaanwijzer."
 }

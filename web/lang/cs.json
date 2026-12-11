@@ -2912,5 +2912,11 @@
 "news.2_7_0.headlights":"Skutečné 3D světlomety: dvojité asymetrické kužely s odleskem na asfaltu, jemné objemové kužely světla, svítící skla světel a rozsvícené světlomety tramvají.",
 "news.2_7_0.semiauto":"Asistent poloautopilota (F7 nebo nastavení): respektuje váš volant a pedály, ale drží pruh a přiměřeně brzdí před zatáčkami a překážkami, vedle samostatného plného autopilota.",
 "news.2_7_0.trees":"Dokončena náhrada 3D stromů v editoru světa se vzdálenými impostory ze tří úhlů, sezónním zbarvením listí, automatickým zjednodušením při importu a čistým vrácením zpět.",
-"news.2_7_0.materials":"Opraveny příliš tmavé importované kovové a texturované modely z externích knihoven pomocí fyzikálního stínování a 360° osvětlení oblohou."
+"news.2_7_0.materials":"Opraveny příliš tmavé importované kovové a texturované modely z externích knihoven pomocí fyzikálního stínování a 360° osvětlení oblohou.",
+"news.2_7_1.intro":"Opravy a vylepšení experimentálních 3D vozidel, nočního osvětlení a poloautopilota:",
+"news.2_7_1.lamps":"Světla a povrch experimentálních 3D vozidel: směrovky, výstražná světla, zpátečka a brzdová světla nyní jasně svítí venku i na živé přístrojové desce v kabině; obnoven byl kovový chrom, lesklý lak a ostřejší popisky.",
+"news.2_7_1.suspension":"Funkční odpružení kol u experimentálních 3D vozidel: kola se nyní nezávisle pohybují nahoru a dolů v podbězích přes nerovnosti místo tuhého pohybu s karoserií.",
+"news.2_7_1.screen":"Klikatelná navigační obrazovka v kabině a zachovaná živá zpětná zrcátka u experimentálních 3D vozidel.",
+"news.2_7_1.night":"Vylepšené 3D osvětlení pouličních lamp a okolního provozu: volumetrické světelné kužely, zářící korony a skutečná 3D světla blízkých lamp, plus volumetrické kužely světlometů, osvětlení vozovky, záře brzdových světel, blinkry a dynamické 3D reflektory blízkých vozů na Vysoké, Ultra a Bez slitování.",
+"news.2_7_1.semiauto":"Chytřejší a klidnější poloautopilot: bere v úvahu rychlost a rychlostní limity, tlumí řízení ve vysoké rychlosti, netahá zpět do hlavního pruhu při sjezdu z dálnice nebo změně pruhu a při zapnutém blinkru počítá s první odbočkou či sjezdem."
 }

@@ -465,5 +465,11 @@
 "news.2_7_0.headlights":"Prava 3D prednja svjetla: dvostruki asimetrični snopovi s odsjajem na asfaltu, suptilni volumetrijski snopovi, svjetleće leće i upaljena svjetla tramvaja.",
 "news.2_7_0.semiauto":"Pomoć poluautopilota (F7 ili postavke): prati vaše upravljanje i papučice dok drži traku i proporcionalno koči pred zavojima i preprekama, odvojeno od potpunog autopilota.",
 "news.2_7_0.trees":"Dovršena zamjena 3D stabala u uređivaču svijeta s udaljenim prikazima iz tri kuta na suncu, sezonskim nijansiranjem lišća, automatskim pojednostavljenjem pri uvozu i urednim poništavanjem.",
-"news.2_7_0.materials":"Ispravljeni pretamni uvezeni metalni i teksturirani modeli iz vanjskih biblioteka pomoću fizički utemeljenog sjenčanja i 360° osvjetljenja neba."
+"news.2_7_0.materials":"Ispravljeni pretamni uvezeni metalni i teksturirani modeli iz vanjskih biblioteka pomoću fizički utemeljenog sjenčanja i 360° osvjetljenja neba.",
+"news.2_7_1.intro":"Ispravci i nadogradnje za eksperimentalna 3D vozila, noćno osvjetljenje i poluautopilot:",
+"news.2_7_1.lamps":"Svjetla i završna obrada eksperimentalnih 3D vozila: žmigavci, sva četiri, rikverc i stop-svjetla sada jasno svijetle izvana i na živoj instrument-ploči u kabini, uz vraćeni metalni krom, sjajni lak i oštrije natpise.",
+"news.2_7_1.suspension":"Funkcionalan ovjes na eksperimentalnim 3D vozilima: kotači se sada neovisno podižu i spuštaju u blatobranima na neravninama umjesto da se kruto pomiču s karoserijom.",
+"news.2_7_1.screen":"Klikabilni navigacijski zaslon u kabini i sačuvani živi retrovizori na eksperimentalnim 3D vozilima.",
+"news.2_7_1.night":"Unaprijeđena 3D ulična rasvjeta i svjetla prometa: volumetrijski svjetlosni stošci, sjajne korone i prava 3D svjetla na obližnjim stupovima, plus volumetrijski snopovi farova, osvjetljenje kolnika, sjaj kočnica, žmigavci i dinamički 3D reflektori na obližnjem prometu za Visoko, Ultra i Bez milosti.",
+"news.2_7_1.semiauto":"Pametniji i mirniji poluautopilot: uzima u obzir brzinu i ograničenja, ublažava upravljanje pri velikim brzinama, prestaje vraćati vozilo u glavnu traku na izlazu s autoceste ili pri prestrojavanju te uz uključen žmigavac priprema prvo skretanje ili izlaz."
 }

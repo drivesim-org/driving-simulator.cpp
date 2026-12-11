@@ -465,5 +465,11 @@
 "news.2_7_0.headlights":"Gerçek 3D farlar: asfaltta sıyırma yansımalı çift asimetrik ışık demeti, ince hacimsel ışık konileri, parlayan far camları ve yanan tramvay farları.",
 "news.2_7_0.semiauto":"Yarı otopilot sürüş desteği (F7 veya ayarlar): direksiyon ve pedallarınızı izlerken aracı şeritte tutar ve virajlarla engeller için orantılı fren yapar; tam otopilot ayrı kalır.",
 "news.2_7_0.trees":"Dünya düzenleyicide 3D ağaç değişimi tamamlandı: üç açılı güneş aydınlatmalı uzak görüntüler, mevsimsel yaprak tonu, içe aktarmada otomatik sadeleştirme ve temiz geri alma.",
-"news.2_7_0.materials":"Harici kütüphanelerden içe aktarılan aşırı koyu metal ve dokulu modeller fiziksel tabanlı gölgelendirme ve 360° gökyüzü aydınlatmasıyla düzeltildi."
+"news.2_7_0.materials":"Harici kütüphanelerden içe aktarılan aşırı koyu metal ve dokulu modeller fiziksel tabanlı gölgelendirme ve 360° gökyüzü aydınlatmasıyla düzeltildi.",
+"news.2_7_1.intro":"Deneysel 3B araçlar, gece aydınlatması ve yarı otopilot için düzeltmeler ve geliştirmeler:",
+"news.2_7_1.lamps":"Deneysel 3B araç ışıkları ve görünümü: sinyaller, dörtlüler, geri vites ve fren lambaları artık hem dışarıda hem canlı kokpit gösterge panelinde net biçimde yanıyor; metalik krom, parlak vernik ve daha keskin yazılar geri getirildi.",
+"news.2_7_1.suspension":"Deneysel 3B araçlarda çalışan süspansiyon: tekerlekler artık tümsek ve çukurlarda gövdeyle katı biçimde hareket etmek yerine çamurluk içinde bağımsız olarak esniyor.",
+"news.2_7_1.screen":"Deneysel 3B araçlarda tıklanabilir kabin içi navigasyon ekranı ve çalışan canlı dikiz aynaları korundu.",
+"news.2_7_1.night":"Geliştirilmiş 3B sokak lambaları ve trafik ışıkları: hacimsel sokak lambası konileri, parlak haleler ve yakın lambalarda gerçek 3B nokta ışıkları ile Yüksek, Ultra ve Acımasız ayarlarında yakın trafik araçları için hacimsel far huzmeleri, yol aydınlatması, fren parıltısı, sinyaller ve dinamik 3B spot ışıkları.",
+"news.2_7_1.semiauto":"Daha akıllı ve sakin yarı otopilot: hızı ve hız sınırlarını dikkate alır, yüksek hızda direksiyonu yumuşatır, otoyol çıkışına girerken veya şerit değiştirirken ana şeride geri çekmeyi bırakır ve sinyal yakıldığında ilk dönüşü veya çıkışı öngörür."
 }

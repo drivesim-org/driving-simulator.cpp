@@ -465,5 +465,11 @@
 "news.2_7_0.headlights":"Fenerë 3D të vërtetë: rreze të dyfishta asimetrike me reflektim mbi asfalt, kone të lehta volumetrike, thjerrëza të ndriçuara dhe fenerë tramvaji të ndezur.",
 "news.2_7_0.semiauto":"Ndihma e gjysmë-autopilotit (F7 ose cilësime): ndjek timonin dhe pedalet tuaja duke mbajtur korsinë dhe duke frenuar proporcionalisht për kthesa dhe pengesa, veçmas nga autopiloti i plotë.",
 "news.2_7_0.trees":"Përfundoi zëvendësimi i pemëve 3D në redaktorin e botës me pamje të largëta nga tre kënde me diell, nuancim sezonal të gjetheve, thjeshtim automatik gjatë importit dhe zhbërje të pastër.",
-"news.2_7_0.materials":"U rregulluan modelet e importuara metalike dhe me tekstura tepër të errëta nga biblioteka të jashtme duke përdorur hijezim fizik dhe ndriçim qiellor 360°."
+"news.2_7_0.materials":"U rregulluan modelet e importuara metalike dhe me tekstura tepër të errëta nga biblioteka të jashtme duke përdorur hijezim fizik dhe ndriçim qiellor 360°.",
+"news.2_7_1.intro":"Rregullime dhe përmirësime për automjetet 3D eksperimentale, ndriçimin e natës dhe gjysmë-autopilotin:",
+"news.2_7_1.lamps":"Dritat dhe pamja e automjeteve 3D eksperimentale: sinjalet, bllokazhi, drita e mbrapme dhe frenat tani ndriçojnë qartë si jashtë ashtu edhe në panelin e gjallë të kabinës, me krom metalik të rikthyer, llak me shkëlqim dhe mbishkrime më të pastra.",
+"news.2_7_1.suspension":"Amortizim funksional në automjetet 3D eksperimentale: rrotat tani ngjeshen dhe zgjaten në mënyrë të pavarur brenda harqeve mbi gunga dhe gropa në vend që të lëvizin ngurtë me karrocerinë.",
+"news.2_7_1.screen":"Ekran navigimi i klikueshëm në kabinë dhe pasqyra aktive të ruajtura në automjetet 3D eksperimentale.",
+"news.2_7_1.night":"Ndriçim i përmirësuar 3D i rrugës dhe i trafikut: kone volumetrike drite, aureola ndriçuese dhe drita reale 3D në shtyllat e afërta, plus rreze volumetrike fenerësh, ndriçim asfalti, shkëlqim frenash, sinjale dhe projektorë 3D dinamikë për trafikun e afërt në I lartë, Ultra dhe Pa mëshirë.",
+"news.2_7_1.semiauto":"Gjysmë-autopilot më i zgjuar dhe më i qetë: merr parasysh shpejtësinë dhe kufijtë, zbut drejtimin në shpejtësi të lartë, nuk tërheq më prapa drejt korsisë kryesore gjatë daljes nga autostrada ose ndërrimit të korsisë dhe parashikon kthesën ose daljen e parë kur ndizet sinjali."
 }

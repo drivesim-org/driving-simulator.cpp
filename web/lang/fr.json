@@ -2912,5 +2912,11 @@
 "news.2_7_0.headlights":"Vrais phares 3D : doubles faisceaux asymétriques avec reflet rasant sur l’asphalte, cônes lumineux subtils, optiques lumineuses et phares de tramway éclairés.",
 "news.2_7_0.semiauto":"Assistance semi-pilote automatique (F7 ou paramètres) : suit votre volant et vos pédales tout en gardant la voie et en freinant proportionnellement avant les courbes et obstacles, à côté du pilote automatique complet.",
 "news.2_7_0.trees":"Remplacement des arbres 3D achevé dans l’éditeur du monde avec imposteurs lointains éclairés sur trois angles, teinte saisonnière du feuillage, réduction automatique à l’import et annulation propre.",
-"news.2_7_0.materials":"Correction des modèles métalliques et texturés importés trop sombres issus de bibliothèques externes grâce à un ombrage physique et un éclairage céleste à 360°."
+"news.2_7_0.materials":"Correction des modèles métalliques et texturés importés trop sombres issus de bibliothèques externes grâce à un ombrage physique et un éclairage céleste à 360°.",
+"news.2_7_1.intro":"Corrections et améliorations pour les véhicules 3D expérimentaux, l’éclairage nocturne et le semi-autopilote :",
+"news.2_7_1.lamps":"Feux et finition des véhicules 3D expérimentaux : clignotants, feux de détresse, feu de recul et feux stop brillent désormais nettement à l’extérieur comme sur le combiné d’instruments animé, avec chrome métallique restauré, vernis brillant et marquages plus nets.",
+"news.2_7_1.suspension":"Suspension fonctionnelle sur les véhicules 3D expérimentaux : les roues se compriment et s’étendent indépendamment dans leurs passages de roue sur les bosses et creux au lieu de suivre rigidement la carrosserie.",
+"news.2_7_1.screen":"Écran de navigation embarqué cliquable et rétroviseurs actifs conservés sur les véhicules 3D expérimentaux.",
+"news.2_7_1.night":"Éclairage 3D amélioré des lampadaires et du trafic : cônes volumétriques, halos lumineux et vraies lumières 3D sur les lampadaires proches, ainsi que faisceaux volumétriques, halos de freinage sur l’asphalte, clignotants et projecteurs 3D dynamiques sur le trafic proche en Élevé, Ultra et Sans pitié.",
+"news.2_7_1.semiauto":"Semi-autopilote plus calme et intelligent : tient compte de la vitesse et des limitations, amortit la direction à haute vitesse, ne ramène plus de force sur la voie principale lors d’une sortie d’autoroute ou d’un changement de voie et anticipe la première bifurcation indiquée par le clignotant."
 }

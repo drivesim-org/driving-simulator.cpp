@@ -465,5 +465,11 @@
 "news.2_7_0.headlights":"True 3D headlights: dual asymmetric beams with grazing light on asphalt, subtle volumetric light cones, glowing lamp lenses, and illuminated tram headlights.",
 "news.2_7_0.semiauto":"Semi-autopilot driver assist (F7 or settings): follows your steering and pedals while keeping the vehicle in its lane and braking proportionally for curves and obstacles ahead, alongside the separate full autopilot.",
 "news.2_7_0.trees":"Completed 3D tree replacement in the world editor with three-angle sun-lit distant impostors, seasonal leaf tinting, automatic decimation on import, and clean undo.",
-"news.2_7_0.materials":"Fixed overly dark imported metal and textured models from external libraries using physically based shading and 360° sky lighting."
+"news.2_7_0.materials":"Fixed overly dark imported metal and textured models from external libraries using physically based shading and 360° sky lighting.",
+"news.2_7_1.intro":"Fixes and upgrades for experimental 3D vehicles, night lighting, and semi-autopilot:",
+"news.2_7_1.lamps":"Experimental 3D vehicle lights and finish: turn signals, hazards, reverse and brake lights now shine clearly both outside and on the live cockpit instrument cluster, with restored chrome metallic shading, glossy clearcoat and sharper decals.",
+"news.2_7_1.suspension":"Working wheel suspension on experimental 3D vehicles: wheels now compress and extend independently inside their arches over bumps and dips instead of moving rigidly with the body.",
+"news.2_7_1.screen":"Clickable in-car navigation screen and preserved live rearview mirrors across experimental 3D vehicles.",
+"news.2_7_1.night":"Upgraded 3D street lighting and traffic vehicle lights: volumetric street-lamp cones, glowing coronas and real 3D lights on nearby street lamps, plus volumetric headlight beams, road pools, brake glow, turn signals and dynamic 3D spotlights on nearby traffic on High, Ultra and No Mercy presets.",
+"news.2_7_1.semiauto":"Smarter, calmer semi-autopilot: accounts for speed and speed limits, damps high-speed steering, stops pulling back when taking a motorway exit or changing lanes, and anticipates the first turn or off-ramp when a turn signal is on."
 }

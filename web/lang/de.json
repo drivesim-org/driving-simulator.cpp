@@ -2912,5 +2912,11 @@
 "news.2_7_0.headlights":"Echte 3D-Scheinwerfer: doppelte asymmetrische Lichtkegel mit streifender Ausleuchtung auf dem Asphalt, feinen Lichtkegeln in der Luft, leuchtenden Scheinwerfergläsern und beleuchteten Straßenbahnscheinwerfern.",
 "news.2_7_0.semiauto":"Halb-Autopilot als Fahrassistenz (F7 oder Einstellungen): folgt Lenkung und Pedalen, hält aber die Spur und bremst vor Kurven und Hindernissen abgestuft mit – getrennt vom vollen Autopiloten.",
 "news.2_7_0.trees":"3D-Baumersatz im Welteditor fertiggestellt: mit dreiwinkligen sonnenbeleuchteten Fernansichten, saisonaler Laubfärbung, automatischer Vereinfachung beim Import und sauberem Rückgängigmachen.",
-"news.2_7_0.materials":"Zu dunkle importierte Metall- und Texturmodelle aus externen Bibliotheken mit physikalisch basierter Schattierung und 360°-Himmelsbeleuchtung behoben."
+"news.2_7_0.materials":"Zu dunkle importierte Metall- und Texturmodelle aus externen Bibliotheken mit physikalisch basierter Schattierung und 360°-Himmelsbeleuchtung behoben.",
+"news.2_7_1.intro":"Verbesserungen und Korrekturen für experimentelle 3D-Fahrzeuge, Nachtbeleuchtung und Halb-Autopilot:",
+"news.2_7_1.lamps":"Lichter und Optik experimenteller 3D-Fahrzeuge: Blinker, Warnblinker, Rückfahr- und Bremslichter leuchten nun außen wie auch im Live-Kombiinstrument im Cockpit deutlich sichtbar; Chrom-Metallglanz, Klarlack und schärfere Beschriftungen wurden wiederhergestellt.",
+"news.2_7_1.suspension":"Funktionierende Radfederung bei experimentellen 3D-Fahrzeugen: Räder federn nun bei Unebenheiten und Senken unabhängig im Radhaus ein und aus, statt starr mit der Karosserie zu schweben oder einzusinken.",
+"news.2_7_1.screen":"Klickbarer Navigationsbildschirm im Innenraum sowie dauerhaft aktive Rückspiegel in allen experimentellen 3D-Fahrzeugen.",
+"news.2_7_1.night":"Verbesserte 3D-Straßen- und Verkehrsbeleuchtung: volumetrische Lichtkegel, leuchtende Laternenkronen und echte 3D-Punktlichter naher Straßenlaternen sowie volumetrische Scheinwerferkegel, Fahrbahnausleuchtung, Bremslicht-Schimmer, Blinker und echte 3D-Scheinwerfer naher Verkehrsfahrzeuge auf Hoch, Ultra und Keine Gnade.",
+"news.2_7_1.semiauto":"Ruhigerer, vorausschauender Halb-Autopilot: berücksichtigt Tempo und Tempolimits, dämpft Lenkeingriffe bei hoher Geschwindigkeit, zieht bei Autobahnausfahrten und Spurwechseln nicht mehr zurück und bereitet beim Blinken die erste passende Abzweigung oder Ausfahrt vor."
 }

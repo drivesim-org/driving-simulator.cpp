@@ -465,5 +465,11 @@
 "news.2_7_0.headlights":"Faruri 3D reale: fascicule duble asimetrice cu reflexie rasă pe asfalt, conuri volumetrice subtile, lentile luminoase și faruri de tramvai aprinse.",
 "news.2_7_0.semiauto":"Asistență semiautopilot (F7 sau setări): urmărește direcția și pedalele tale păstrând banda și frânând proporțional înaintea curbelor și obstacolelor, separat de pilotul automat complet.",
 "news.2_7_0.trees":"Înlocuirea copacilor 3D finalizată în editorul lumii cu impostori îndepărtați din trei unghiuri, nuanțare sezonieră a frunzișului, simplificare automată la import și anulare curată.",
-"news.2_7_0.materials":"Remediate modelele metalice și texturate importate prea întunecate din biblioteci externe folosind umbrire fizică și iluminare a cerului la 360°."
+"news.2_7_0.materials":"Remediate modelele metalice și texturate importate prea întunecate din biblioteci externe folosind umbrire fizică și iluminare a cerului la 360°.",
+"news.2_7_1.intro":"Corecții și îmbunătățiri pentru vehiculele 3D experimentale, iluminatul nocturn și semi-autopilot:",
+"news.2_7_1.lamps":"Luminile și finisajul vehiculelor 3D experimentale: semnalizările, avariile, marșarierul și stopurile strălucesc acum clar atât la exterior, cât și pe tabloul de bord activ din cabină, cu crom metalic restaurat, lac lucios și inscripții mai clare.",
+"news.2_7_1.suspension":"Suspensie funcțională pe vehiculele 3D experimentale: roțile se comprimă și se extind independent în aripi peste denivelări în loc să se miște rigid odată cu caroseria.",
+"news.2_7_1.screen":"Ecran de navigație clicabil în interior și oglinzi retrovizoare active păstrate pe vehiculele 3D experimentale.",
+"news.2_7_1.night":"Iluminat 3D îmbunătățit pentru stâlpii stradali și trafic: conuri volumetrice, halouri luminoase și lumini 3D reale pe lămpile apropiate, plus fascicule volumetrice, iluminare pe asfalt, reflexie roșie la frânare, semnalizări și reflectoare 3D dinamice pentru traficul apropiat pe Ridicat, Ultra și Fără milă.",
+"news.2_7_1.semiauto":"Semi-autopilot mai calm și mai inteligent: ține cont de viteză și limite, atenuează direcția la viteze mari, nu mai trage înapoi pe banda principală la o ieșire de autostradă sau schimbare de bandă și anticipează primul viraj sau ieșire când semnalizarea este pornită."
 }
