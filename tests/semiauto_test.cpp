@@ -376,6 +376,24 @@ int main() {
         CHECK(stFast.steerAssist < -0.01 && std::abs(stFast.steerAssist) < std::abs(stSlow.steerAssist),
               "high-speed lane assist is calmer and more damped than urban speed (slow=%.3f fast=%.3f)", stSlow.steerAssist, stFast.steerAssist);
       }
+
+      // 11. Informative trajectory guidance: planPath populates smoothly along the active lane,
+      //     and when approaching the motorway exit with the right indicator active, targetBranch == +1 and altPath exposes the straight option.
+      {
+        Vehicle v(spec, ground);
+        placeOn(v, *rightLane, 88.0, 0.0, 22.0);
+        double mp[3];
+        v.getModelPosition(mp);
+        DriverInput d{};
+        d.gear = 4;
+        SemiAutoOptions opts{.front = 2.1, .heavy = false, .grip = 1.0, .indicator = +1};
+        hSemi.reset();
+        SemiAutoState st = hSemi.step(0.05, v, mp, {}, d, opts);
+        CHECK(st.active, "semi-autopilot active approaching exit fork");
+        CHECK(st.planPath.size() >= 10, "planPath has smooth lookahead points (got %zu)", st.planPath.size());
+        CHECK(st.targetBranch == 1, "signaled exit fork reports targetBranch == +1 (got %d)", st.targetBranch);
+        CHECK(st.altPath.size() >= 4, "altPath exposes straight alternative branch at fork (got %zu)", st.altPath.size());
+      }
     }
   }
 

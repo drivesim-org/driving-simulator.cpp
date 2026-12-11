@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/ui/hud.ts @ v1.7.7
 /** The Hud: its overlays' plumbing, the loading screen, and the display while driving. */
+#include "sim/semiauto.h"
 #include "ui/hud.h"
 
 #include <algorithm>
@@ -422,6 +423,24 @@ El Hud::buildHud() {
     hudParts::run(onSettingsChanged);
     message(t(settings.semiAutopilot ? "semiAutoOn" : "semiAutoOff"));
   });
+  // 2.7.2: zoomed translucent schematic ADAS trajectory radar docked below the semi-autopilot pill
+  semiAutoRadarBox = el("div", "semi-auto-radar");
+  semiAutoRadarBox.hidden(true);
+  semiAutoRadarBox.style("position", "fixed");
+  semiAutoRadarBox.style("top", "90px");
+  semiAutoRadarBox.style("right", "14px");
+  semiAutoRadarBox.style("width", "136px");
+  semiAutoRadarBox.style("height", "152px");
+  semiAutoRadarBox.style("border-radius", "10px");
+  semiAutoRadarBox.style("border", "1.5px solid rgba(54,184,255,0.45)");
+  semiAutoRadarBox.style("background", "rgba(10,16,26,0.78)");
+  semiAutoRadarBox.style("box-shadow", "0 6px 18px rgba(0,0,0,0.42)");
+  semiAutoRadarBox.style("pointer-events", "none");
+  semiAutoRadarBox.style("overflow", "hidden");
+  semiAutoRadarCanvas = Canvas(el("canvas"));
+  semiAutoRadarCanvas.width(136);
+  semiAutoRadarCanvas.height(152);
+  semiAutoRadarBox.append(semiAutoRadarCanvas.el());
   // 2.7.0: live 3D engine & gearbox cutaway PiP frame (sits flush over the WebGL/GLES corner viewport)
   drivetrainBox = el("div", "drivetrain-pip");
   drivetrainBox.hidden(true);
@@ -457,7 +476,7 @@ El Hud::buildHud() {
   });
   // (while the autopilot drives by itself: a stop to take over)
   fpsBox.hidden(true);
-  h.append(side, assist, dash, tip, map, score, keysBox, fpsBox, clockBox, semiAutoBox, drivetrainBox, wreckBtn);
+  h.append(side, assist, dash, tip, map, score, keysBox, fpsBox, clockBox, semiAutoBox, semiAutoRadarBox, drivetrainBox, wreckBtn);
   // full screen and hiding the display, in the top middle (ui/viewbuttons.ts)
   if (!view) {
     view = viewButtons(root, [this](const std::string& k) { return t(k); });
@@ -717,6 +736,17 @@ void Hud::update(const HudState& s, double now) {
       }
       semiAutoBox.style("background", s.semiAutoActive ? "rgba(25,130,85,0.88)" : "rgba(20,30,44,0.72)");
     }
+    if (semiAutoRadarBox) {
+      const bool showRadar = !s.semiAutoText.empty() && s.semiAutoState && !s.semiAutoState->planPath.empty();
+      semiAutoRadarBox.hidden(!showRadar);
+      if (showRadar) {
+        const double nowMs = plat::nowMs();
+        if (semiAutoRadarDrawnAt < 0 || nowMs - semiAutoRadarDrawnAt >= 48.0) {
+          semiAutoRadarDrawnAt = nowMs;
+          drawSemiAutoRadar(s);
+        }
+      }
+    }
     if (drivetrainBox) {
       drivetrainBox.hidden(!s.drivetrainVisible);
       if (s.drivetrainVisible) {
@@ -928,6 +958,190 @@ void Hud::drawMap(const HudState& s, const Canvas& c, double zoom) {
   g.closePath();
   g.fill();
   g.stroke();
+}
+
+void Hud::drawSemiAutoRadar(const HudState& s) {
+  if (!s.semiAutoState || s.semiAutoState->planPath.empty()) return;
+  const SemiAutoState& st = *s.semiAutoState;
+  const Ctx2D g = semiAutoRadarCanvas.getContext2D();
+  if (!g) return;
+  const double W = semiAutoRadarCanvas.width();
+  const double H = semiAutoRadarCanvas.height();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, W, H);
+
+  // Subtle dark-glass ADAS background grid
+  g.fillStyle("rgba(10,16,26,0.90)");
+  g.fillRect(0, 0, W, H);
+  const double egoX = W * 0.5;
+  const double egoY = H - 34.0;
+  // Scale: 1 m -> 1.85 px (shows ~58 m ahead, ±36 m width)
+  const double pxPerM = 1.95;
+
+  // World -> ego-relative heading-up (fwd = -sin(yaw), -cos(yaw); right = cos(yaw), -sin(yaw))
+  const double fx = -std::sin(s.yaw), fz = -std::cos(s.yaw);
+  const double rx = std::cos(s.yaw), rz = -std::sin(s.yaw);
+  const auto toRadar = [&](double wx, double wz) -> std::array<double, 2> {
+    const double dx = wx - s.x;
+    const double dz = wz - s.z;
+    const double rightM = dx * rx + dz * rz;
+    const double fwdM = dx * fx + dz * fz;
+    return {egoX + rightM * pxPerM, egoY - fwdM * pxPerM};
+  };
+
+  // Faint distance rings (20 m, 40 m)
+  g.strokeStyle("rgba(140,175,215,0.14)");
+  g.lineWidth(1);
+  for (const double rm : {20.0, 40.0}) {
+    g.beginPath();
+    g.arc(egoX, egoY, rm * pxPerM, M_PI, 2.0 * M_PI);
+    g.stroke();
+  }
+
+  // Pick live semantic accent color matching the 3D in-world ribbon
+  const char* accent = "#22e59b";
+  const char* accentFill = "rgba(34,229,155,0.22)";
+  if (st.brakeAssist > 0.25 || st.reason == "obstacle" || st.reason == "overspeed") {
+    accent = "#ff453a";
+    accentFill = "rgba(255,69,58,0.25)";
+  } else if (st.brakeAssist > 0.04 || st.reason == "curve" || st.reason == "limit" || st.reason == "edge") {
+    accent = "#ffb320";
+    accentFill = "rgba(255,179,32,0.24)";
+  } else if (st.targetBranch != 0 || st.reason == "turn") {
+    accent = "#36b8ff";
+    accentFill = "rgba(54,184,255,0.24)";
+  }
+
+  // Draw road corridor & left/right lane markings along planned path
+  const double halfLane = std::clamp(st.laneWidth * 0.5, 1.2, 2.2);
+  if (st.planPath.size() >= 2) {
+    // Soft road surface under planned path
+    g.strokeStyle("rgba(95,112,134,0.34)");
+    g.lineWidth(std::max(10.0, st.laneWidth * pxPerM * 1.15));
+    g.lineCap("round");
+    g.lineJoin("round");
+    g.beginPath();
+    for (size_t i = 0; i < st.planPath.size(); i++) {
+      const auto p = toRadar(st.planPath[i][0], st.planPath[i][1]);
+      if (i == 0) g.moveTo(p[0], p[1]);
+      else g.lineTo(p[0], p[1]);
+    }
+    g.stroke();
+
+    // Alternative straight continuation at forks/exits (muted grey so the chosen exit stands out)
+    if (st.altPath.size() >= 2) {
+      g.strokeStyle("rgba(155,170,190,0.42)");
+      g.lineWidth(3.0);
+      g.beginPath();
+      for (size_t i = 0; i < st.altPath.size(); i++) {
+        const auto p = toRadar(st.altPath[i][0], st.altPath[i][1]);
+        if (i == 0) g.moveTo(p[0], p[1]);
+        else g.lineTo(p[0], p[1]);
+      }
+      g.stroke();
+    }
+
+    // Left & right lane boundary guides (solid outer edge vs segmented adjacent lane divider)
+    for (const int side : {-1, 1}) {
+      const bool hasAdj = side < 0 ? st.hasAdjLeft : st.hasAdjRight;
+      g.strokeStyle(hasAdj ? "rgba(180,205,235,0.42)" : "rgba(235,242,250,0.68)");
+      g.lineWidth(hasAdj ? 1.0 : 1.5);
+      for (size_t i = 0; i + 1 < st.planPath.size(); i++) {
+        if (hasAdj && (i % 2 == 1)) continue;
+        const double x0 = st.planPath[i][0], z0 = st.planPath[i][1];
+        const double x1 = st.planPath[i + 1][0], z1 = st.planPath[i + 1][1];
+        double tx = x1 - x0, tz = z1 - z0;
+        const double l = std::hypot(tx, tz);
+        if (l < 1e-4) continue;
+        tx /= l;
+        tz /= l;
+        const double nx = -tz * side * halfLane, nz = tx * side * halfLane;
+        const auto a = toRadar(x0 + nx, z0 + nz);
+        const auto b = toRadar(x1 + nx, z1 + nz);
+        g.beginPath();
+        g.moveTo(a[0], a[1]);
+        g.lineTo(b[0], b[1]);
+        g.stroke();
+      }
+    }
+
+    // Highlighted glowing planned trajectory ribbon
+    g.strokeStyle(accentFill);
+    g.lineWidth(std::max(6.0, st.laneWidth * pxPerM * 0.65));
+    g.beginPath();
+    for (size_t i = 0; i < st.planPath.size(); i++) {
+      const auto p = toRadar(st.planPath[i][0], st.planPath[i][1]);
+      if (i == 0) g.moveTo(p[0], p[1]);
+      else g.lineTo(p[0], p[1]);
+    }
+    g.stroke();
+
+    g.strokeStyle(accent);
+    g.lineWidth(2.6);
+    g.beginPath();
+    for (size_t i = 0; i < st.planPath.size(); i++) {
+      const auto p = toRadar(st.planPath[i][0], st.planPath[i][1]);
+      if (i == 0) g.moveTo(p[0], p[1]);
+      else g.lineTo(p[0], p[1]);
+    }
+    g.stroke();
+
+    // Directional arrowhead at tip of visible trajectory (~28 m ahead or end of path)
+    const size_t tipIdx = std::min(st.planPath.size() - 1, static_cast<size_t>(11));
+    if (tipIdx >= 1) {
+      const auto a = toRadar(st.planPath[tipIdx - 1][0], st.planPath[tipIdx - 1][1]);
+      const auto b = toRadar(st.planPath[tipIdx][0], st.planPath[tipIdx][1]);
+      const double ang = std::atan2(b[1] - a[1], b[0] - a[0]);
+      g.fillStyle(accent);
+      g.beginPath();
+      g.moveTo(b[0] + std::cos(ang) * 5.0, b[1] + std::sin(ang) * 5.0);
+      g.lineTo(b[0] + std::cos(ang + 2.4) * 6.0, b[1] + std::sin(ang + 2.4) * 6.0);
+      g.lineTo(b[0] + std::cos(ang - 2.4) * 6.0, b[1] + std::sin(ang - 2.4) * 6.0);
+      g.closePath();
+      g.fill();
+    }
+  }
+
+  // Detected lead vehicle marker along planned lane
+  if (std::isfinite(st.leadGap) && st.leadGap > 1.0 && st.leadGap < 56.0 && !st.planPath.empty()) {
+    const size_t li = std::min(st.planPath.size() - 1, static_cast<size_t>(std::lround(st.leadGap / 2.5)));
+    const auto lp = toRadar(st.planPath[li][0], st.planPath[li][1]);
+    g.fillStyle(st.reason == "obstacle" ? "#ff453a" : "#ffba30");
+    g.fillRect(lp[0] - 4.5, lp[1] - 6.0, 9.0, 12.0);
+  }
+
+  // Ego car marker at bottom center + subtle steering assist bar
+  g.fillStyle("#ffffff");
+  g.strokeStyle(accent);
+  g.lineWidth(1.5);
+  g.fillRect(egoX - 5.0, egoY - 8.5, 10.0, 17.0);
+  g.strokeRect(egoX - 5.0, egoY - 8.5, 10.0, 17.0);
+  if (std::abs(st.steerAssist) > 0.02) {
+    const double barW = std::clamp(st.steerAssist * 34.0, -28.0, 28.0);
+    g.fillStyle(accent);
+    g.fillRect(barW >= 0 ? egoX : egoX + barW, egoY + 12.0, std::abs(barW), 3.0);
+  }
+
+  // Crisp footer strip with turn arrow & target safe speed / status
+  g.fillStyle("rgba(6,10,18,0.88)");
+  g.fillRect(0, H - 20.0, W, 20.0);
+  g.font("700 11px system-ui, sans-serif");
+  g.textAlign("center");
+  g.textBaseline("middle");
+  g.fillStyle(accent);
+  std::string caption = st.targetBranch < 0 ? "↰ " : st.targetBranch > 0 ? "↱ " : "↑ ";
+  if (std::isfinite(st.safeSpeed) && st.safeSpeed < 45.0 && (st.brakeAssist > 0.04 || st.reqDecel > 0.7)) {
+    caption += std::to_string(static_cast<int>(std::lround(st.safeSpeed * 3.6))) + " km/h";
+  } else if (st.reason == "edge") {
+    caption += "EDGE";
+  } else if (st.reason == "obstacle") {
+    caption += "GAP";
+  } else if (st.targetBranch != 0) {
+    caption += std::to_string(static_cast<int>(std::max<long>(5L, std::lround(st.distToBranch)))) + " m";
+  } else {
+    caption += st.active ? "LANE" : "READY";
+  }
+  g.fillText(caption, W * 0.5, H - 10.0);
 }
 
 }  // namespace fs

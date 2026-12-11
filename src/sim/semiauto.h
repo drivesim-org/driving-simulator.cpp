@@ -45,6 +45,20 @@ struct SemiAutoState {
   double latOffset = 0;
   /** dominant assist reason: '' | 'lane' | 'edge' | 'turn' | 'curve' | 'obstacle' | 'limit' | 'overspeed' */
   std::string reason;
+  /** 2.7.2: planned world-space trajectory ahead (x, z) sampled every ~2.5 m for 3D guide & schematic radar */
+  std::vector<std::array<double, 2>> planPath;
+  /** 2.7.2: alternative straight continuation (x, z) when diverging onto a signaled turn or off-ramp */
+  std::vector<std::array<double, 2>> altPath;
+  /** 2.7.2: branch intention (-1 left turn/exit, 0 straight/lane, +1 right turn/exit) */
+  int targetBranch = 0;
+  /** 2.7.2: distance to the upcoming branch/fork along the lane (m; large if none) */
+  double distToBranch = 1e9;
+  /** 2.7.2: current lane width & adjacent same-direction lane flags (for zoomed schematic radar) */
+  double laneWidth = 3.2;
+  bool hasAdjLeft = false;
+  bool hasAdjRight = false;
+  /** 2.7.2: distance to detected lead vehicle in lane (m; large if clear) */
+  double leadGap = 1e9;
 };
 
 struct SemiAutoOptions {

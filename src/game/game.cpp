@@ -56,6 +56,7 @@
 #include "render/drivetrainview.h"
 #include "render/expvehicle.h"
 #include "render/far.h"
+#include "render/semiautoguide.h"
 #include "render/grass.h"
 #include "render/pedlights.h"
 #include "render/people.h"
@@ -448,6 +449,7 @@ Task<void> Game::boot(URLSearchParams q) {
   };
   traffic->clockMs = [] { return gameNow(); };  // (2.6 lane n: a bus lane at times only)
   semiAuto = std::make_unique<SemiAutopilot>(*rules, traffic.get());
+  semiAutoGuide = std::make_unique<SemiAutoGuide>();
   drivetrainView = std::make_unique<DrivetrainView>();
   actors->view = app.camera.get();
   if (actors->people) actors->people->view = app.camera.get();
@@ -482,9 +484,9 @@ Task<void> Game::boot(URLSearchParams q) {
   tapPicker = std::make_unique<TapPicker>(app.canvas, app.camera, [this] { return pickBoxes(); }, [this](const PickTarget& t) { picked(t); });
   app.tiles->onTile([this](LoadedTile& tile, bool loaded) { onTile(tile, loaded); });
   app.scene->add(car.root, actors->group, railActors->group, signalHeads->group, pedHeads->group, far->group, airfieldView->group, yardScene->group);
-  app.scene->add(markers->group, figure->group, drillScene->group);
+  app.scene->add(markers->group, figure->group, drillScene->group, semiAutoGuide->group);
   // --- 2.6.13 lane trees: the trees drawn with an imported model (render/treemodels.h): their far level's pictures drawn once by the game's renderer ---
-  app.scene->add(props->treeModels.group);
+  app.scene->add(props->treeModels.group, props->parked.expGroup);
   props->treeModels.renderer = &app.renderer;
   props->treeModels.phone = plat::matchMedia("(pointer: coarse)");
   // --- lane trees: end ---

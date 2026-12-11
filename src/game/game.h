@@ -83,6 +83,7 @@ using AddressHit = StartAddress;
 class ArcadeDrive;
 class AutoDriver;
 class SemiAutopilot;
+class SemiAutoGuide;
 class CraneModel;
 class CraneWork;
 class DrivetrainView;
@@ -336,8 +337,9 @@ class Game {
     Demo& operator=(Demo&&) noexcept;
   };
   std::unique_ptr<Demo> demo;
-  /** 2.7.0: semi-autopilot driver assist (road/lane keeping + predictive curve braking, separate from full autopilot) */
+  /** 2.7.0 / 2.7.2: semi-autopilot driver assist + 3D in-world trajectory guide (separate from full autopilot) */
   std::unique_ptr<SemiAutopilot> semiAuto;
+  std::unique_ptr<SemiAutoGuide> semiAutoGuide;
   std::string semiAutoBadgeText;
   bool semiAutoAssisting = false;
   /** 2.7.0: live 3D engine & gearbox cutaway PiP window (active when experimentalModels is on) */

@@ -50,6 +50,7 @@
 
 namespace fs {
 
+struct SemiAutoState;
 class Input;
 class MiniMap;
 /** ui/carousel.ts: the vehicle chosen in the menu of rows and where it would start */
@@ -92,9 +93,10 @@ struct HudState {
   bool onFoot = false;
   /** the autopilot is driving the vehicle by itself (a demo or a tour): a stop button is offered */
   bool autopilotDriving = false;
-  /** 2.7.0: semi-autopilot status pill (empty when off or full autopilot active) */
+  /** 2.7.0 / 2.7.2: semi-autopilot status pill + live zoomed schematic trajectory radar (empty when off) */
   std::string semiAutoText;
   bool semiAutoActive = false;
+  const SemiAutoState* semiAutoState = nullptr;
   /** 2.7.0: live 3D engine & gearbox cutaway PiP frame & telemetry header (active with experimentalModels) */
   std::string drivetrainText;
   bool drivetrainVisible = false;
@@ -573,8 +575,11 @@ class Hud {
   dom::El wreckBtn;
   /** the autopilot's stop in the ⋯ sheet (shown while the autopilot drives) */
   dom::El autoStopItem;
-  /** 2.7.0: semi-autopilot live status pill (click toggles semi-autopilot) */
+  /** 2.7.0 / 2.7.2: semi-autopilot live status pill + zoomed schematic trajectory radar */
   dom::El semiAutoBox;
+  dom::El semiAutoRadarBox;
+  Canvas semiAutoRadarCanvas;
+  double semiAutoRadarDrawnAt = -1;
   std::string semiAutoShown;
   /** 2.7.0: live 3D engine & gearbox cutaway frame & caption overlay */
   dom::El drivetrainBox;
@@ -702,6 +707,7 @@ class Hud {
   dom::El ruleNode(const std::string& id);
   dom::El buildHud();
   void drawMap(const HudState& s, const Canvas& c, double zoom = 1);
+  void drawSemiAutoRadar(const HudState& s);
   /** The short reminder of the keys, depending on the gearbox chosen. */
   std::vector<dom::El> keyReminder();
 };

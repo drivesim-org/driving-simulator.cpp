@@ -132,13 +132,6 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
   dt = std::min(dt, 0.1);
 
   const double speed = v.speed;
-  // Do not interfere while reversing, parked, or almost stopped.
-  if (drive.gear < 0 || drive.handbrake > 0.5 || speed < 0.8) {
-    smoothSteer_ *= std::max(0.0, 1.0 - dt * 8.0);
-    smoothBrake_ *= std::max(0.0, 1.0 - dt * 8.0);
-    return state_;
-  }
-
   Lane* const lane = rules_.laneNow();
   if (!lane || lane->len < 0.5) {
     smoothSteer_ *= std::max(0.0, 1.0 - dt * 6.0);
@@ -146,12 +139,8 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
     return state_;
   }
 
-  state_.active = true;
-  const double grip = clamp(opts.grip, 0.35, 1.0);
   const double front = opts.front;
   const double laneS = clamp(rules_.laneFront() - front, 0.0, lane->len);
-  const double rx = std::cos(v.yaw);
-  const double rz = -std::sin(v.yaw);
   const double userSteer = drive.steer;
   const double absUser = std::abs(userSteer);
   const int indicator = opts.indicator;
@@ -166,9 +155,12 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
   const double lrz = here.tx;
   const double latOffset = (mpos[0] - here.x) * lrx + (mpos[2] - here.z) * lrz;
   state_.latOffset = latOffset;
+  state_.laneWidth = std::max(2.2, lane->width);
 
   const bool hasAdjRight = adjacentLane(*lane, +1) != nullptr;
   const bool hasAdjLeft = adjacentLane(*lane, -1) != nullptr;
+  state_.hasAdjLeft = hasAdjLeft;
+  state_.hasAdjRight = hasAdjRight;
 
   // Scan slightly ahead (up to 65 m) to detect whether a valid exit/turn branches off to the left or right.
   double distRightExit = 1e9;
@@ -196,6 +188,93 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
     if (distRightExit < 65.0 && (userSteer > 0.06 || latOffset > 0.45)) exitBias = +1;
     else if (distLeftExit < 65.0 && (userSteer < -0.06 || latOffset < -0.45)) exitBias = -1;
   }
+
+  // 2.7.2: Populate planned world-space trajectory ahead (and optional straight alt branch on forks)
+  // even while standing/creeping so the 3D road guide & schematic radar always show semi-autopilot's intent!
+  {
+    constexpr double VIS_STEP = 2.5;
+    constexpr double VIS_RANGE = 75.0;
+    state_.planPath.reserve(34);
+    Lane* vLane = lane;
+    Connector* vConn = nullptr;
+    bool vOnLane = true;
+    bool vTookBranch = false;
+    double vs = laneS;
+    double vWalk = 0.0;
+    int vHops = 0;
+    while (vWalk <= VIS_RANGE && vHops < 48 && (vLane || vConn)) {
+      vHops++;
+      const double len = vOnLane ? vLane->len : vConn->len;
+      if (vs > len) {
+        vs -= len;
+        if (vOnLane) {
+          bool matched = false;
+          vConn = pickOnward(*vLane, route, vTookBranch ? 0 : indicator, vTookBranch ? 0 : exitBias, &matched);
+          if (vConn && (matched || vConn->turn == TURN_LEFT || vConn->turn == TURN_RIGHT)) {
+            const int bSide = (matched && (indicator != 0 || exitBias != 0))
+                                  ? (indicator != 0 ? indicator : exitBias)
+                                  : (vConn->turn == TURN_RIGHT ? +1 : (vConn->turn == TURN_LEFT ? -1 : 0));
+            if (bSide != 0 && state_.targetBranch == 0) {
+              state_.targetBranch = bSide;
+              state_.distToBranch = vWalk;
+              // Sample the alternative straight continuation at the fork for the schematic radar
+              Connector* altConn = bestConnector(*vLane, route, 0, 0, nullptr);
+              if (altConn && altConn != vConn) {
+                Lane* aLane = nullptr;
+                Connector* aConn = altConn;
+                bool aOnLane = false;
+                double as = 0.0;
+                double aWalk = 0.0;
+                state_.altPath.push_back({lanePoint(*vLane, vLane->len, smp_).x, smp_.z});
+                for (int ah = 0; ah < 22 && aWalk <= 40.0 && (aLane || aConn); ah++) {
+                  const double alen = aOnLane ? aLane->len : aConn->len;
+                  if (as > alen) {
+                    as -= alen;
+                    if (aOnLane) {
+                      aConn = bestConnector(*aLane, route, 0, 0, nullptr);
+                      aLane = nullptr;
+                    } else {
+                      aLane = aConn->to;
+                      aConn = nullptr;
+                    }
+                    aOnLane = !aOnLane;
+                    continue;
+                  }
+                  const PolySample asp = aOnLane ? lanePoint(*aLane, as, smp_) : samplePolyline(aConn->pl, as, smp_);
+                  state_.altPath.push_back({asp.x, asp.z});
+                  as += VIS_STEP;
+                  aWalk += VIS_STEP;
+                }
+              }
+            }
+            if (matched) vTookBranch = true;
+          }
+          vLane = nullptr;
+        } else {
+          vLane = vConn->to;
+          vConn = nullptr;
+        }
+        vOnLane = !vOnLane;
+        continue;
+      }
+      const PolySample vsp = vOnLane ? lanePoint(*vLane, vs, smp_) : samplePolyline(vConn->pl, vs, smp_);
+      state_.planPath.push_back({vsp.x, vsp.z});
+      vs += VIS_STEP;
+      vWalk += VIS_STEP;
+    }
+  }
+
+  // Do not interfere with steering/braking while reversing, parked, or almost stopped.
+  if (drive.gear < 0 || drive.handbrake > 0.5 || speed < 0.8) {
+    smoothSteer_ *= std::max(0.0, 1.0 - dt * 8.0);
+    smoothBrake_ *= std::max(0.0, 1.0 - dt * 8.0);
+    return state_;
+  }
+
+  state_.active = true;
+  const double grip = clamp(opts.grip, 0.35, 1.0);
+  const double rx = std::cos(v.yaw);
+  const double rz = -std::sin(v.yaw);
 
   // Lookahead point along current lane -> onward connector -> next lane.
   // Scales smoothly with speed so motorway cruising is rock-steady and never twitchy.
@@ -444,6 +523,7 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
     me_.conn = pickOnward(*lane, route, indicator, exitBias, nullptr);
     const Traffic::Ahead ahead = traffic_->aheadOf(me_, std::min(160.0, reach));
     if (std::isfinite(ahead.gap) && ahead.gap < 150.0) {
+      state_.leadGap = ahead.gap;
       const double leadV = std::max(0.0, ahead.v);
       const double margin = 5.0 + speed * 1.10;
       const double stopDist = std::max(1.2, ahead.gap - margin);

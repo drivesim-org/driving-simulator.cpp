@@ -56,6 +56,7 @@
 #include "render/truck.h"
 #include "sim/airfield.h"
 #include "sim/autodriver.h"
+#include "render/semiautoguide.h"
 #include "sim/semiauto.h"
 #include "sim/autopilot.h"
 #include "sim/flight.h"
@@ -1279,10 +1280,16 @@ void Game::stepDrive(double dt) {
     const SemiAutoState& st = semiAuto->step(dt, v, mpos.data(), nav && nav->route ? *nav->route : noneRoute, d, saOpts);
     semiAutoAssisting = st.brakeAssist > 0.02 || std::abs(st.steerAssist) > 0.03;
     semiAutoBadgeText = tr("semiAutoBadge", settings.lang);
-    if (st.brakeAssist > 0.05 && std::isfinite(st.safeSpeed) && st.safeSpeed < 50.0)
+    if (st.targetBranch < 0) semiAutoBadgeText += " ↰";
+    else if (st.targetBranch > 0) semiAutoBadgeText += " ↱";
+    if ((st.brakeAssist > 0.05 || st.reqDecel > 0.85) && std::isfinite(st.safeSpeed) && st.safeSpeed < 50.0)
       semiAutoBadgeText += " · " + std::to_string(static_cast<int>(std::lround(st.safeSpeed * 3.6))) + " km/h";
-  } else if (semiAuto) {
-    semiAuto->reset();
+    if (semiAutoGuide) {
+      semiAutoGuide->update(st, true, time, [this](double gx, double gz) { return groundHeight(gx, gz); });
+    }
+  } else {
+    if (semiAuto) semiAuto->reset();
+    if (semiAutoGuide) semiAutoGuide->hide();
   }
 
   services->fuelSim = settings.fuelSim;   // 2.1.3

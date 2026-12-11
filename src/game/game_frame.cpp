@@ -44,6 +44,8 @@
 #include "render/crane.h"
 #include "render/drivetrainview.h"
 #include "render/far.h"
+#include "render/semiautoguide.h"
+#include "sim/semiauto.h"
 #include "render/grass.h"
 #include "render/mirrors.h"
 #include "render/pedlights.h"
@@ -1146,9 +1148,11 @@ void Game::updateVisuals(double dt) {
   hs.onFoot = walker != nullptr;
   // (the autopilot drives by itself: a stop button is offered to take over)
   hs.autopilotDriving = autopilotDriving();
-  // (2.7.0: semi-autopilot status pill, separate from full autopilot)
+  // (2.7.0 / 2.7.2: semi-autopilot status pill + zoomed schematic trajectory radar)
   hs.semiAutoText = semiAutoBadgeText;
   hs.semiAutoActive = semiAutoAssisting;
+  hs.semiAutoState = (!semiAutoBadgeText.empty() && semiAuto) ? &semiAuto->state() : nullptr;
+  if (semiAutoGuide && (state != "drive" || semiAutoBadgeText.empty())) semiAutoGuide->hide();
   // (2.7.0: live 3D engine & gearbox cutaway PiP frame & telemetry header)
   hs.drivetrainVisible = drivetrainView && drivetrainView->visible() && !drivetrainBadgeText.empty();
   hs.drivetrainText = drivetrainBadgeText;
