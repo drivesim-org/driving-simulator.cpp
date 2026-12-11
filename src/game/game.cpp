@@ -567,6 +567,7 @@ Task<void> Game::boot(URLSearchParams q) {
     // (later: navigator.connection.saveData, which the host has no word for yet – game.ts:707)
     const bool saving = false;
     if (!saving || autoTour > 0 || !autoDemo.empty() || !autoMap.empty()) wantNet();
+    if (app.mapSource && app.mapSource->isSeamless()) wantBackbone();
     [](Game* self) -> Task<void> { self->railsRead(co_await self->app.map->rails()); }(this).detach();
     // (air(): below, once the display is there)
     // the lines of the trams: which way they run and where they call (with the tracks, the departure boards know them)
@@ -1350,6 +1351,14 @@ Task<std::optional<Region>> Game::chosenRegion() {
   const std::optional<RegionIndex> index = co_await loadRegionIndex(plat::locationBase());
   const Region* region = index ? regionById(&*index, id) : nullptr;
   if (!region) {
+    if (id == "germany") {
+      Region seamlessDe;
+      seamlessDe.id = "germany";
+      seamlessDe.name = "Germany";
+      seamlessDe.seamless = true;
+      seamlessDe.worldUrl = "world.json";
+      co_return seamlessDe;
+    }
     plat::warn("[region] " + id + " is not in regions.json: the site's map is loaded");
     co_return std::nullopt;
   }

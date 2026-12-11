@@ -195,7 +195,9 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   // world frame stays the shared one every region was built in, so no origin is set here.
   regionId.clear();
   regionTiles = nullptr;
+  mapSource = std::make_unique<MapSource>();
   std::shared_ptr<SiteFiles> site;
+  bool fromSeamless = false;
   // --- 2.5 (lane nm – G2): a map made from nothing in the editor, if one is played (world/newmap.h): its files are made
   // here, its patches are kept under its own "region" (new:<id>) – no region, no stored map, not the site's map ---
   std::optional<NewMapSpec> own;
@@ -206,7 +208,33 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
     regionId = newMapRegion(own->id);
   }
   // --- lane nm: end ---
-  if (region) {
+  // Phase 2 Seamless All-Germany: ?world=<url> or seamless region (id == "germany", worldUrl, seamless: true)
+  const std::string worldParam = searchParam("world");
+  if (!own && (!worldParam.empty() || (region && region->isSeamless()))) {
+    const std::string worldUrl = !worldParam.empty() ? worldParam : MapSource::seamlessWorldUrlFor(*region);
+    if (co_await mapSource->openSeamlessWorld(worldUrl)) {
+      std::string why;
+      try {
+        map = co_await MapLoader::open(mapSource->mapFiles(), options);
+      } catch (const std::exception& e) {
+        why = e.what();
+      }
+      if (why.empty() && map) {
+        fromSeamless = true;
+        regionId = region ? region->id : "germany";
+        if (region) {
+          for (const MapPatchJson& p : region->patches) map->world.json.patches.push_back(p);
+        }
+      } else {
+        map = nullptr;
+        mapSource->setMacroWorld(nullptr);
+        plat::warn("[seamless] " + worldUrl + ": map could not be opened (" + why + "): falling back");
+      }
+    } else {
+      plat::warn("[seamless] " + worldUrl + ": manifest could not be read: falling back");
+    }
+  }
+  if (!own && !fromSeamless && region && !region->isSeamless()) {
     // 2.0: its tiles are fetched one at a time out of the parts (1.7.7 downloads whole parts)
     auto parts = std::make_shared<RegionTiles>(plat::locationBase() + "parts/", MAP_ASSETS_URL);
     // (a few regions' index names the wrong parts: parts/regions.json says which really hold their tiles –
@@ -236,6 +264,7 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
       }
       if (why.empty() && map) {
         regionTiles = parts;
+        mapSource->setRegionTiles(parts);
         regionId = region->id;
         // (2.2, editor lane C: the patches the region's entry in regions.json lists apply after its map's own)
         for (const MapPatchJson& p : region->patches) map->world.json.patches.push_back(p);
@@ -249,15 +278,31 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   }
   // 2.4 (lane r): a map stored in this device from files, if one is chosen: its files then come from there (world/mappack.h)
   bool fromPack = false;
-  if (!own && !regionTiles && !mapPackId.empty()) fromPack = co_await useMapPack(mapPackId, baseUrl);
-  if (own) {
-    // (2.5, lane nm: opened above)
+  if (!own && !fromSeamless && !regionTiles && !mapPackId.empty()) fromPack = co_await useMapPack(mapPackId, baseUrl);
+  if (own || fromSeamless) {
+    // (opened above)
   } else if (fromPack) map = co_await MapLoader::open(std::make_shared<PackFiles>(activeMapPack()), options);
   else if (!regionTiles) {
     site = std::make_shared<SiteFiles>(baseUrl);
     site->mapJson = std::move(siteMapJson);
     siteMapJson.reset();
-    map = co_await MapLoader::open(site, options);
+    std::exception_ptr siteErr;
+    try {
+      map = co_await MapLoader::open(site, options);
+    } catch (...) {
+      siteErr = std::current_exception();
+    }
+    if (siteErr) {
+      // Seamless world.json fallback when no regional map.json exists at baseUrl.
+      if (co_await mapSource->openSeamlessWorld(baseUrl + "world.json")) {
+        map = co_await MapLoader::open(mapSource->mapFiles(), options);
+        fromSeamless = true;
+        regionId = "germany";
+        site = nullptr;
+      } else {
+        std::rethrow_exception(siteErr);
+      }
+    }
   }
   // (a breath for the page between the big steps, so that the loading screen is drawn)
   co_await plat::sleep(0);
@@ -273,12 +318,18 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   // (2.3, T1: the roads a baked part changed or made are, to the route planner, roads a patch changed)
   if (map->part)
     for (const int id : map->part->bake.edges) patches->netTouched.insert(id);
-  tiles = std::make_unique<TileManager>(map->tiles, baseUrl, map->version);
+  if (fromSeamless && mapSource && mapSource->isSeamless()) {
+    tiles = std::make_unique<TileManager>(mapSource->tileGrid(), mapSource->macroWorld()->baseUrl(), map->version);
+  } else {
+    tiles = std::make_unique<TileManager>(map->tiles, baseUrl, map->version);
+  }
   {
     std::shared_ptr<patch::PatchSet> set = patches;
     tiles->patchTile = [set](UnpackedTile& t) { set->applyTile(t); };
   }
-  if (regionTiles) {
+  if (fromSeamless && mapSource && mapSource->isSeamless()) {
+    tiles->fetch = mapSource->tileFetcher();
+  } else if (regionTiles) {
     // the region's tiles come from its parts; anything else the renderer asks for, from the site
     std::shared_ptr<RegionTiles> parts = regionTiles;
     tiles->fetch = [parts](std::string url) -> Task<plat::Response> {
@@ -343,6 +394,7 @@ void App::setShadows(int mapSize, double reach) {
 
 void App::render(const Vector3& focus) {
   sky.follow(*camera, focus);
+  renderer.setWorldOrigin(camera->position.x, camera->position.z);
   if (tiles) tiles->detailFor(camera->position.x, camera->position.z);   // (2.6 lane perf)
   renderer.render(*scene, *camera);
 }

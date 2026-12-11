@@ -117,6 +117,8 @@ std::optional<MacroWorldManifest> parseMacroWorldManifest(const Json& json) {
   m.version = static_cast<int>(numOr(json.at("version"), 1.0));
   m.name = json.at("name").asStr();
   m.baseUrl = normalizeBaseUrl(json.at("baseUrl").asStr());
+  const std::string idxName = json.at("tileIndex").asStr();
+  if (!idxName.empty()) m.tileIndex = idxName;
   m.cells = GridSet::from(bits);
   const std::string bb = json.at("backbone").asStr();
   if (!bb.empty()) m.backbone = bb;
@@ -257,7 +259,7 @@ std::string MacroWorldManager::cellPrefix(int mx, int mz) const {
 }
 
 std::string MacroWorldManager::tileIndexUrl(int mx, int mz) const {
-  return cellPrefix(mx, mz) + "tiles.idx";
+  return cellPrefix(mx, mz) + (manifest_.tileIndex.empty() ? std::string("tiles.idx") : manifest_.tileIndex);
 }
 
 std::string MacroWorldManager::tileTarUrl(int mx, int mz) const {
@@ -286,27 +288,54 @@ Task<plat::Response> MacroWorldManager::doFetch(plat::Request req) {
   co_return co_await plat::fetch(std::move(req));
 }
 
-Task<void> MacroWorldManager::loadCellBackground(int mx, int mz, std::string key) {
+Task<plat::Response> MacroWorldManager::fetchRaw(plat::Request req) {
+  co_return co_await doFetch(std::move(req));
+}
+
+Task<std::optional<Bytes>> MacroWorldManager::fetchBackboneBytes() {
+  if (manifest_.backbone.empty()) co_return std::nullopt;
+  plat::Request req;
+  req.url = backboneUrl();
+  plat::Response res = co_await doFetch(std::move(req));
+  if (!res.ok()) co_return std::nullopt;
+  bytesFetched += static_cast<double>(res.body.size());
+  if (plat::isGzip(res.body)) co_return plat::gunzip(res.body);
+  co_return std::move(res.body);
+}
+
+Task<bool> MacroWorldManager::loadCellIndex(int mx, int mz, std::string key) {
   const std::shared_ptr<bool> alive = alive_;
   plat::Request req;
   req.url = tileIndexUrl(mx, mz);
   plat::Response res = co_await doFetch(std::move(req));
-  if (!*alive) co_return;
+  if (!*alive) co_return false;
+  // Transparently fall back between tiles.mti and tiles.idx only when the primary returns HTTP 404.
+  if (!res.ok() && res.status == 404) {
+    const std::string primary = manifest_.tileIndex.empty() ? std::string("tiles.idx") : manifest_.tileIndex;
+    const std::string alt = (primary == "tiles.mti") ? std::string("tiles.idx") : std::string("tiles.mti");
+    plat::Request altReq;
+    altReq.url = cellPrefix(mx, mz) + alt;
+    plat::Response altRes = co_await doFetch(std::move(altReq));
+    if (!*alive) co_return false;
+    if (altRes.ok()) res = std::move(altRes);
+  }
   auto it = cells_.find(key);
-  if (it == cells_.end()) co_return;  // cell was evicted while in flight
+  if (it == cells_.end()) co_return false;  // cell was evicted while in flight
+  if (it->second.status == CellState::Status::Ready) co_return true;
   if (!res.ok()) {
     it->second.status = CellState::Status::Missing;
-    co_return;
+    co_return false;
   }
   bytesFetched += static_cast<double>(res.body.size());
   Bytes payload = plat::isGzip(res.body) ? plat::gunzip(res.body) : std::move(res.body);
   std::optional<MacroTileIndex> decoded = decodeMacroTileIndex(payload);
   if (!decoded) {
     it->second.status = CellState::Status::Missing;
-    co_return;
+    co_return false;
   }
   it->second.index = std::move(*decoded);
   it->second.status = CellState::Status::Ready;
+  co_return true;
 }
 
 void MacroWorldManager::update(double camX, double camZ) {
@@ -332,8 +361,9 @@ void MacroWorldManager::update(double camX, double camZ) {
       st.mx = mx;
       st.mz = mz;
       st.status = CellState::Status::Loading;
-      cells_.emplace(key, std::move(st));
-      loadCellBackground(mx, mz, key).detach();
+      auto [inserted, ok] = cells_.emplace(key, std::move(st));
+      inserted->second.loadTask = loadCellIndex(mx, mz, key);
+      inserted->second.loadTask.detach();
     }
   }
 }
@@ -345,37 +375,21 @@ Task<bool> MacroWorldManager::ensureCell(int mx, int mz) {
   if (it != cells_.end()) {
     if (it->second.status == CellState::Status::Ready) co_return true;
     if (it->second.status == CellState::Status::Missing) co_return false;
+    if (it->second.loadTask.valid()) {
+      const Task<bool> inflight = it->second.loadTask;
+      co_return co_await inflight;
+    }
   } else {
     CellState st;
     st.mx = mx;
     st.mz = mz;
     st.status = CellState::Status::Loading;
-    cells_.emplace(key, std::move(st));
+    auto [inserted, ok] = cells_.emplace(key, std::move(st));
+    it = inserted;
   }
-
-  const std::shared_ptr<bool> alive = alive_;
-  plat::Request req;
-  req.url = tileIndexUrl(mx, mz);
-  plat::Response res = co_await doFetch(std::move(req));
-  if (!*alive) co_return false;
-
-  auto cur = cells_.find(key);
-  if (cur == cells_.end()) co_return false;
-  if (cur->second.status == CellState::Status::Ready) co_return true;
-  if (!res.ok()) {
-    cur->second.status = CellState::Status::Missing;
-    co_return false;
-  }
-  bytesFetched += static_cast<double>(res.body.size());
-  Bytes payload = plat::isGzip(res.body) ? plat::gunzip(res.body) : std::move(res.body);
-  std::optional<MacroTileIndex> decoded = decodeMacroTileIndex(payload);
-  if (!decoded) {
-    cur->second.status = CellState::Status::Missing;
-    co_return false;
-  }
-  cur->second.index = std::move(*decoded);
-  cur->second.status = CellState::Status::Ready;
-  co_return true;
+  it->second.loadTask = loadCellIndex(mx, mz, key);
+  const Task<bool> task = it->second.loadTask;
+  co_return co_await task;
 }
 
 bool MacroWorldManager::isCellActive(int mx, int mz) const {
@@ -385,6 +399,11 @@ bool MacroWorldManager::isCellActive(int mx, int mz) const {
 bool MacroWorldManager::isCellReady(int mx, int mz) const {
   auto it = cells_.find(macroCellKey(mx, mz));
   return it != cells_.end() && it->second.status == CellState::Status::Ready;
+}
+
+bool MacroWorldManager::isCellMissing(int mx, int mz) const {
+  auto it = cells_.find(macroCellKey(mx, mz));
+  return it != cells_.end() && it->second.status == CellState::Status::Missing;
 }
 
 size_t MacroWorldManager::readyCellCount() const {

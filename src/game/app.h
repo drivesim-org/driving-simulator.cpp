@@ -20,6 +20,7 @@
 #include "patch/apply.h"
 #include "render/tiles.h"
 #include "world/loader.h"
+#include "world/mapsource.h"
 #include "world/regions.h"
 #include "world/regiontiles.h"
 #include "world/world.h"
@@ -73,6 +74,8 @@ class App {
   std::string mapPackId;
   /** the open region's tiles (null: the site's own map) */
   std::shared_ptr<RegionTiles> regionTiles;
+  /** Phase 2: unified map asset source (seamless all-Germany MacroWorldManager + Backbone or regional RegionTiles). */
+  std::unique_ptr<MapSource> mapSource;
   /** (2.2) followMapPointer asked already; the site's map.json as it was read then, when it was a map */
   bool mapPointerAsked = false;
   std::optional<Bytes> siteMapJson;

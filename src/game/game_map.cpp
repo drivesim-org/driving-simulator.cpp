@@ -152,6 +152,8 @@ void Game::teleportSpot(const SpawnJson& spot_) {
     demo = nullptr;
     nav->clear();
     hud->routeLanes.clear();
+    hud->backboneRouteLine.clear();
+    seamlessRoute.reset();
     rules->allowed = nullptr;
   }
   spawn = spot;

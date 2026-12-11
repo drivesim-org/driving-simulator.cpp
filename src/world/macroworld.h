@@ -97,6 +97,8 @@ struct MacroWorldManifest {
   int version = 1;
   std::string name;
   std::string baseUrl = MAP_ASSETS_HF_URL;
+  /** Per-cell MTI1 index filename ("tiles.mti" or legacy "tiles.idx"). */
+  std::string tileIndex = "tiles.idx";
   GridSet cells;
   std::string backbone = "backbone.bbn";
   std::vector<PlaceJson> majorPlaces;
@@ -198,9 +200,15 @@ class MacroWorldManager {
   /** Inspect currently tracked/loaded cells (for diagnostics and tests). */
   bool isCellActive(int mx, int mz) const;
   bool isCellReady(int mx, int mz) const;
+  bool isCellMissing(int mx, int mz) const;
   size_t activeCellCount() const { return cells_.size(); }
   size_t readyCellCount() const;
   std::vector<std::pair<int, int>> activeCells() const;
+
+  /** Fetch the raw bytes of the Tier-1 backbone file declared in the manifest (`backboneUrl()`). */
+  Task<std::optional<Bytes>> fetchBackboneBytes();
+  /** Issue a fetch through this manager's configured transport hook (`fetch` or `plat::fetch`). */
+  Task<plat::Response> fetchRaw(plat::Request req);
 
   /** Resolve a tile key ("ix_iz") or coordinates (ix, iz) against already-loaded cell indexes. */
   std::optional<TileLocation> locateTile(int ix, int iz) const;
@@ -219,10 +227,11 @@ class MacroWorldManager {
     int mz = 0;
     Status status = Status::Loading;
     MacroTileIndex index;
+    Task<bool> loadTask;
   };
 
   Task<plat::Response> doFetch(plat::Request req);
-  Task<void> loadCellBackground(int mx, int mz, std::string key);
+  Task<bool> loadCellIndex(int mx, int mz, std::string key);
 
   MacroWorldManifest manifest_;
   std::unordered_map<std::string, CellState> cells_;

@@ -71,6 +71,7 @@
 #include "ui/mapreport.h"
 #include "ui/reality.h"  // 2.4 (lane r)
 #include "world/partcache.h"  // 2.4 (lane p)
+#include "world/backbone.h"
 #include "world/lanes.h"
 #include "world/regions.h"
 #include "world/routegraph.h"
@@ -367,6 +368,11 @@ class Game {
    * map, for places far away.  Read in the background once the game runs.
    */
   std::unique_ptr<NetIndex> netIndex;
+  /** Phase 2 Seamless All-Germany: Tier-1 nationwide highway backbone + zero-allocation A* router. */
+  std::shared_ptr<const BackboneGraph> backbone;
+  BackboneRouter backboneRouter;
+  bool backboneAsked = false;
+  std::optional<SeamlessRoute> seamlessRoute;
   bool signalsDirty = false;
   double signalsBuilt = 0;
   /** the street of the address the car is being put at (to find the right road once the roads there are loaded) */
@@ -569,6 +575,10 @@ class Game {
 
   // ---- game_map.cpp, game_trips.cpp (hub-b) ----
   void wantNet();
+  /** Lazily fetch and prepare backbone.bbn when running a seamless all-Germany macro-world. */
+  void wantBackbone();
+  /** Plan a short local or cross-region Tier-1 backbone route with HUD/minimap/GPS waypoints. */
+  std::optional<SeamlessRoute> planSeamlessRoute(double startX, double startZ, double goalX, double goalZ, int startWay = -1);
   std::optional<std::vector<int>> waysToMotorway(const RouteGraph& g, Lane& lane, double x, double z);
   /** (null: every lane) */
   std::function<bool(const Lane& l)> usableLane();

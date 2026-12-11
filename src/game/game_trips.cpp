@@ -113,6 +113,7 @@ void eachLane(const LaneGraph::EdgeLanes& el, Visit&& visit) {
  * the car are known.
  */
 void Game::wantNet() {
+  if (app.mapSource && app.mapSource->isSeamless()) wantBackbone();
   if (netAsked || netGaveUp || !app.map->pieces || plat::nowMs() < netRetryAt) return;
   netAsked = true;
   [](Game* self) -> Task<void> {
@@ -140,6 +141,32 @@ void Game::wantNet() {
     if (self->netTries >= 4) self->netGaveUp = true;
     plat::warn("the road network of the whole map could not be read (" + why + ")" + (self->netGaveUp ? ": given up" : ": asked again later"));
   }(this).detach();
+}
+
+void Game::wantBackbone() {
+  if (backboneAsked || backbone || !app.mapSource || !app.mapSource->isSeamless()) return;
+  backboneAsked = true;
+  [](Game* self) -> Task<void> {
+    try {
+      std::shared_ptr<const BackboneGraph> bb = co_await self->app.mapSource->loadBackbone();
+      if (bb && bb->graph.n > 0) {
+        self->backboneRouter.prepare(static_cast<size_t>(bb->graph.n));
+        self->backbone = std::move(bb);
+      }
+    } catch (const std::exception& err) {
+      plat::warn(std::string("[seamless] backbone load failed: ") + err.what());
+    }
+  }(this).detach();
+}
+
+std::optional<SeamlessRoute> Game::planSeamlessRoute(double startX, double startZ, double goalX, double goalZ, int startWay) {
+  const RouteGraph* local = routeGraphNow();
+  if (!backbone && app.mapSource && app.mapSource->backbone()) {
+    backbone = app.mapSource->backbone();
+    if (backbone && backbone->graph.n > 0) backboneRouter.prepare(static_cast<size_t>(backbone->graph.n));
+  }
+  return fs::planSeamlessRoute(local, startWay, startX, startZ, local, -1, goalX, goalZ, backbone.get(), backboneRouter,
+                               &routeFor, MACRO_SIZE);
 }
 
 /** The way to the nearest stretch of motorway that can be reached, through the roads of the whole map (for the motorway lesson far from one). */
@@ -533,6 +560,8 @@ void Game::endDemo(const std::string& why_) {
   }
   nav->clear();
   hud->routeLanes.clear();
+  hud->backboneRouteLine.clear();
+  seamlessRoute.reset();
   rules->allowed = nullptr;
   Controls& c = input->c;
   c.indicator = 0;
@@ -608,31 +637,46 @@ void Game::updateDemo(double dt, PlayerState& p) {
     std::optional<Demo::Tour>& tour = demo.tour;
     const RouteGraph* gNow = routeGraphNow();
     // (the roads of the whole map are still being read: a moment – 2.0: or never, when they could not be read)
-    if (!gNow) {
+    if (!gNow && !backbone) {
       if (netGaveUp) endDemo("lost");
       return;
     }
-    const RouteGraph& g = *gNow;
     // (a search that finds no way runs through the roads of the whole map: not every picture, then)
     if (time < demo.searchAt) return;
     {
-      nav->net = &g;
       const int here = wayOf(*lane);
       std::optional<std::vector<int>> ways;
-      if (tour) {
-        // the tour was planned from a road: if the car is on another one by now, to that one first
-        std::optional<std::vector<int>> lead = here == tour->from ? std::optional<std::vector<int>>(std::vector<int>()) : quickest(g, here, tour->from);
-        if (lead) {
-          lead->insert(lead->end(), tour->ways.begin(), tour->ways.end());
-          ways = std::move(lead);
+      const double goalDist = std::hypot(stop.x - p.x, stop.z - p.z);
+      if (gNow && (tour || goalDist <= MACRO_SIZE || !backbone)) {
+        const RouteGraph& g = *gNow;
+        nav->net = &g;
+        if (tour) {
+          // the tour was planned from a road: if the car is on another one by now, to that one first
+          std::optional<std::vector<int>> lead = here == tour->from ? std::optional<std::vector<int>>(std::vector<int>()) : quickest(g, here, tour->from);
+          if (lead) {
+            lead->insert(lead->end(), tour->ways.begin(), tour->ways.end());
+            ways = std::move(lead);
+          }
+        } else {
+          const int edge = edgeNear(stop.x, stop.z);
+          if (edge < 0) ways = std::nullopt;
+          else if (edge == lane->edge->id) ways = std::vector<int>();
+          else ways = quickestToEdge(g, here, edge);
         }
-      } else {
-        const int edge = edgeNear(stop.x, stop.z);
-        if (edge < 0) ways = std::nullopt;
-        else if (edge == lane->edge->id) ways = std::vector<int>();
-        else ways = quickestToEdge(g, here, edge);
       }
-      if (ways) {
+      if (!ways && !tour && backbone) {
+        if (auto sr = planSeamlessRoute(p.x, p.z, stop.x, stop.z, here)) {
+          seamlessRoute = std::move(*sr);
+          hud->backboneRouteLine = seamlessRoute->line;
+          if (!seamlessRoute->localWays.empty()) {
+            if (gNow) nav->net = gNow;
+            nav->setWays(seamlessRoute->localWays, *lane, false);
+          }
+          found = true;
+        }
+      } else if (ways) {
+        seamlessRoute.reset();
+        hud->backboneRouteLine.clear();
         nav->setWays(*ways, *lane, tour.has_value());
         if (tour) tour->set = true;
         found = true;

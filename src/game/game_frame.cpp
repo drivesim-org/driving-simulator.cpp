@@ -400,12 +400,15 @@ void Game::frameStep(double now) {
   placedVehsFrame(*this, dt, now);  // (3.0.0: placed vehicles with openable doors & cargo)
 
   // the road network around where things happen (it may come in pieces), and the signal heads of what is loaded
-  if (state == "placing") app.map->update(spawn->x, spawn->z, 40);
-  else if (vehicle && state != "menu" && state != "loading") {
+  if (state == "placing") {
+    app.map->update(spawn->x, spawn->z, 40);
+    if (app.mapSource && app.mapSource->isSeamless()) app.mapSource->update(spawn->x, spawn->z);
+  } else if (vehicle && state != "menu" && state != "loading") {
     const std::array<double, 2> f = focus();
     // 3.0.0: boost road-chunk parsing budget while watching so observed buses spawn quickly instead of staying phantoms
     const double mapBudget = state == "drive" ? (watcher ? 18.0 : 5.0) : 25.0;
     app.map->update(f[0], f[1], mapBudget);
+    if (app.mapSource && app.mapSource->isSeamless()) app.mapSource->update(f[0], f[1]);
   }
   if (signalsDirty && time - signalsBuilt > 0.6) {
     signalsDirty = false;
@@ -599,6 +602,7 @@ void Game::frameStep(double now) {
     const double a = time * 0.05;
     const double cx = menuFocus.x + std::cos(a) * 260;
     const double cz = menuFocus.z + std::sin(a) * 260;
+    if (app.mapSource && app.mapSource->isSeamless()) app.mapSource->update(menuFocus.x, menuFocus.z);
     tiles.update(menuFocus.x, menuFocus.z);
     props->update(cx, cz);
     {
@@ -739,6 +743,7 @@ void Game::frameStep(double now) {
   }
   else if (haveCar && rp) {
     replayCamera();
+    app.renderer.setWorldOrigin(app.camera->position.x, app.camera->position.z);
     updateOutdoors(dt, model);
     far->setSky(app.sky.uSunDir, app.sky.uZenith, app.sky.uHorizon, app.sky.uSunColor);
     far->update(app.camera->position.x, app.camera->position.z);
@@ -746,6 +751,8 @@ void Game::frameStep(double now) {
     app.render(replayRoot().position);
   } else if (haveCar) {
     updateCamera(dt);
+    // Keep the 500 m-snapped floating origin synced smoothly every frame across main and mirror passes.
+    app.renderer.setWorldOrigin(app.camera->position.x, app.camera->position.z);
     updateOutdoors(dt, model);
     // the player's own figure: on foot, when the camera is not their eyes (not on the way in or out, not on a seat)
     // (later: riding, busRide – game.ts:6733)

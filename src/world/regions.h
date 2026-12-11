@@ -49,6 +49,13 @@ struct Region {
    * map.json (docs/EDITOR.md 3.6); their files are named relative to the region's folder ("patches/p-….fspatch.json")
    */
   std::vector<MapPatchJson> patches;
+  /** Seamless all-Germany world.json manifest URL (absolute, or relative to MAP_ASSETS_HF_URL). */
+  std::string worldUrl;
+  /** True when this region streams 16 x 16 km macro-cells via MacroWorldManager instead of static regional tar parts. */
+  bool seamless = false;
+
+  /** Whether this region activates the seamless macro-world streamer. */
+  bool isSeamless() const { return seamless || !worldUrl.empty() || id == "germany"; }
 };
 
 /** The index of map-assets: what regions exist, which one is the default. */
