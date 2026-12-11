@@ -1272,6 +1272,7 @@ class Game {
   /** what the menu of rows or the stage has chosen (the vehicle and where it would start), what is placed of it, and the camera's circle round it (game.ts:1528) */
   std::optional<MenuPreview> menuPreview;
   std::string previewKey;
+  uint64_t previewStreamVer_ = 0;
   RailVehicle* previewTram = nullptr;
   std::optional<Vector3> previewCentre;
   double previewRadius = 9;

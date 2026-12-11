@@ -191,21 +191,32 @@ const LoadedTemplate* VehicleStream::request(const std::string& id, ModelLod wan
     if (auto it = cache_.find(Key{id, wantIdx}); it != cache_.end()) return it->second.get();
   }
 
-  // Progressive background streaming: fetch Far (LOD2) first so an ultra-light silhouette appears
-  // in milliseconds, then upgrade through Mid (LOD1) to Full (LOD0).
+  // 2.7.3: For player / full-detail requests (`ModelLod::Full`), prioritize LOD0 (and pivoted LOD1)
+  // ahead of traffic LOD2 silhouettes and skip pivotless LOD2 so cranes, cars, bikes, and trams
+  // never freeze on a static pivotless LOD2 mesh while background traffic streams in.
+  const bool highPrio = (effWanted == ModelLod::Full);
   if (singleLodModel(id)) {
-    enqueueLoad(id, ModelLod::Full);
+    enqueueLoad(id, ModelLod::Full, true);
+  } else if (highPrio) {
+    for (int l = 0; l <= 1; ++l) {
+      const Key k{id, l};
+      if (cache_.count(k) == 0 && loading_.count(k) == 0 && failed_.count(k) == 0) {
+        enqueueLoad(id, static_cast<ModelLod>(l), true);
+      }
+    }
   } else {
     for (int l = 2; l >= wantIdx; --l) {
       const Key k{id, l};
       if (cache_.count(k) == 0 && loading_.count(k) == 0 && failed_.count(k) == 0) {
-        enqueueLoad(id, static_cast<ModelLod>(l));
+        enqueueLoad(id, static_cast<ModelLod>(l), false);
       }
     }
   }
 
-  // Return the best LOD already available in memory (prefer closest finer or coarser cached LOD).
-  for (int l = wantIdx; l <= 2; ++l) {
+  // Return the best LOD already available in memory (prefer closest finer or coarser cached LOD;
+  // for Full player requests, never downgrade to pivotless LOD2 when LOD1/LOD0 is on the way).
+  const int maxFallback = highPrio ? 1 : 2;
+  for (int l = wantIdx; l <= maxFallback; ++l) {
     if (auto it = cache_.find(Key{id, l}); it != cache_.end()) return it->second.get();
   }
   for (int l = wantIdx - 1; l >= 0; --l) {
@@ -224,22 +235,36 @@ gltf::BuiltHierarchy VehicleStream::instantiate(const std::string& id, ModelLod 
   return gltf::cloneHierarchy(tpl->built, cloneMat);
 }
 
-void VehicleStream::enqueueLoad(const std::string& id, ModelLod lod) {
+void VehicleStream::enqueueLoad(const std::string& id, ModelLod lod, bool highPriority) {
   const Key k{id, static_cast<int>(lod)};
-  if (cache_.count(k) || loading_.count(k) || failed_.count(k)) return;
+  if (cache_.count(k) || failed_.count(k)) return;
+  if (loading_.count(k)) {
+    if (highPriority) {
+      for (QueueEntry& e : queue_)
+        if (e.key == k) e.highPriority = true;
+    }
+    return;
+  }
   loading_.insert(k);
-  queue_.push_back(k);
+  queue_.push_back(QueueEntry{k, highPriority});
   pumpQueue();
 }
 
 void VehicleStream::pumpQueue() {
   while (inflight_ < MAX_INFLIGHT && !queue_.empty()) {
-    // Prioritize Far (LOD2) silhouettes over heavy LOD0 downloads so traffic fills in rapidly.
+    // Player / high-priority requests (LOD0/LOD1) always download first; among background traffic,
+    // prefer Far (LOD2) silhouettes so streets populate rapidly.
     auto bestIt = queue_.begin();
     for (auto it = queue_.begin(); it != queue_.end(); ++it) {
-      if (it->lod > bestIt->lod) bestIt = it;
+      if (it->highPriority != bestIt->highPriority) {
+        if (it->highPriority) bestIt = it;
+      } else if (it->highPriority) {
+        if (it->key.lod < bestIt->key.lod) bestIt = it;
+      } else {
+        if (it->key.lod > bestIt->key.lod) bestIt = it;
+      }
     }
-    const Key k = *bestIt;
+    const Key k = bestIt->key;
     queue_.erase(bestIt);
     inflight_++;
     loadAsync(k.id, static_cast<ModelLod>(k.lod)).detach();

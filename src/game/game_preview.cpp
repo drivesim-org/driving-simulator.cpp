@@ -28,6 +28,7 @@
 #include "render/semitruck.h"
 #include "render/tiles.h"
 #include "render/truck.h"
+#include "render/vehiclestream.h"
 #include "render/walker.h"
 #include "render/props.h"
 #include "sim/flight.h"
@@ -199,6 +200,7 @@ void Game::placePreview(const MenuPreview& p0) {
   showModel(true);
   const Vector3& r = root->position;
   previewCentre = Vector3(r.x, r.y + (d.model == "car" || d.model == "motorcycle" ? 0.9 : d.crane && *d.crane == "tower" ? 22 : 1.8), r.z);
+  previewStreamVer_ = VehicleStream::get().version();
 }
 
 bool Game::menuShow() {
@@ -222,6 +224,19 @@ bool Game::menuShow() {
     }
     placePreview(p);
     hud->setMenuLoading(std::nullopt);
+  } else if (settings.experimentalModels && previewStreamVer_ != VehicleStream::get().version()) {
+    // 2.7.3: Refresh menu preview as soon as an async 3D GLB finishes streaming so cranes/cars/bikes swap in on first view!
+    previewStreamVer_ = VehicleStream::get().version();
+    if (def && def->kind == "plane" && planeModel) {
+      Aircraft a(TRAINER, powerOf(*def, settings.powers));
+      planeModel->update(planeVisual(a), 0, time);
+    } else if (def && def->kind != "tram" && def->kind != "pedestrian") {
+      VehicleModel& m = model();
+      m.update(visual, 0, time);
+      if (def->crane) {
+        if (CraneModel* cm = dynamic_cast<CraneModel*>(&m)) craneMenuPose(*cm, *def->crane);
+      }
+    }
   }
   if (!previewCentre) return false;
   const Vector3 c = *previewCentre;

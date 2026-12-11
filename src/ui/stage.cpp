@@ -1072,7 +1072,9 @@ std::vector<El> buildSheet(const std::shared_ptr<Menu>& m, const Sheet& k) {
   static const std::map<std::string, std::pair<std::string, std::string>>* titles = new std::map<std::string, std::pair<std::string, std::string>>{
       {"place", {"pin", "startPoint"}},     {"mode", {"free", "stageMode"}},          {"lessons", {"lesson", "stageLessons"}},
       {"learn", {"learn", "learn.title"}}, {"options", {"sliders", "menuOptions"}}, {"more", {"more", "stageMore"}}};
-  const auto& [pictureName, headingKey] = titles->at(k);
+  const auto& [defPic, defKey] = titles->at(k);
+  const std::string pictureName = (k == "place" && isCraneKind(m->kind)) ? "crane" : (k == "mode" && isCraneKind(m->kind)) ? "crane" : defPic;
+  const std::string headingKey = (k == "place" && isCraneKind(m->kind)) ? "craneSite" : defKey;
   const std::string heading = m->t(headingKey);
   box.setAttribute("aria-label", heading);
   if (k == "lessons" || k == "learn") head.append(iconButton("st-small st-back", icon("prev"), m->t("back"), "back", [m] { open(m, "mode"); }));
@@ -1132,8 +1134,11 @@ El stageMenu(const StageContext& c) {
   m->def = &def;
   m->place = stagePlace(kind, s.lastStart, c.spawns, c.tramStops, c.runways);
   m->modes = stageModes(kind, c.hasYard);
-  for (const StageExtraMode& x : c.extraModes)
+  // 2.7.3: Keep crane mode strictly crane-specific — exclude road routes and car theory/sign quizzes!
+  for (const StageExtraMode& x : c.extraModes) {
+    if (isCraneKind(kind) && (!x.kinds || std::find(x.kinds->begin(), x.kinds->end(), kind) == x.kinds->end())) continue;
     if ((!x.kinds || std::find(x.kinds->begin(), x.kinds->end(), kind) != x.kinds->end()) && (!x.yard || c.hasYard)) m->extras.push_back(x);
+  }
   std::vector<std::string> ids;
   for (const StageMode& x : m->modes) ids.push_back(x.id);
   for (const StageExtraMode& x : m->extras) ids.push_back(x.id);
@@ -1202,9 +1207,11 @@ El stageMenu(const StageContext& c) {
     kinds.append(b);
   }
 
+  const bool craneGroup = group && group->id == "crane";
   El title = el("div", std::string("st-title") + (S.came > 0 ? " in-next" : S.came < 0 ? " in-prev" : ""));
   S.came = 0;
-  El label = el("b", "st-name", name(def));
+  // Avoid duplicating the active crane name both as title and as selector chip
+  El label = el("b", "st-name", craneGroup ? t("craneSite") : name(def));
   title.append(label);
   El classes = el("span", "st-classes");
   const std::vector<VehicleKind> groupKinds = group ? group->kinds : std::vector<VehicleKind>{kind};
@@ -1212,7 +1219,6 @@ El stageMenu(const StageContext& c) {
     const auto it = std::find(groupKinds.begin(), groupKinds.end(), k);
     return it == groupKinds.end() ? -1 : static_cast<int>(it - groupKinds.begin());
   };
-  const bool craneGroup = group && group->id == "crane";
   for (const VehicleKind& k : groupKinds) {
     const VehicleDef& d = VEHICLES.at(k);
     if (!craneGroup && d.licence.empty()) continue;
@@ -1272,8 +1278,9 @@ El stageMenu(const StageContext& c) {
   El go = el("button", "st-go");
   go.type("button");
   go.innerHTML(icon("play"));
-  go.title(t("start") + " · " + chosen.label);
-  go.setAttribute("aria-label", t("start") + " · " + chosen.label);
+  const std::string goLabel = isCraneKind(kind) ? (chosen.label + " · " + name(def)) : (t("start") + " · " + chosen.label);
+  go.title(goLabel);
+  go.setAttribute("aria-label", goLabel);
   go.dataset("k", "go");
   const std::function<void()> start = [m] {
     for (const StageExtraMode& x : m->extras)

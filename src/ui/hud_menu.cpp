@@ -150,6 +150,7 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
   const VehicleDef& def = chosen ? *chosen : VEHICLES.at("car");
   const bool tramMode = def.kind == "tram";
   const bool planeMode = def.kind == "plane";
+  const bool craneMode = def.kind == "mobileCrane" || def.kind == "loaderCrane" || def.kind == "towerCrane";
   El rowStop = el("div", "row");
   if (planeMode) {
     // the aeroplane begins at the end of a runway of one of the map's airfields
@@ -306,7 +307,8 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
   });
   rowVeh.append(el("label", "", t("vehicle")), selVeh);
   // (trucks, buses and tractors have automated gearboxes, as nearly all of them today)
-  if (tramMode || planeMode) opts.append(rowStop, rowVeh);
+  if (craneMode) opts.append(rowVeh);
+  else if (tramMode || planeMode) opts.append(rowStop, rowVeh);
   else opts.append(rowSpawn, rowAddr, rowVeh);
   if (tramMode) {
     // the tram: one unit, two coupled, or one with a trailer car
@@ -370,7 +372,7 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
   if (!truck) opts.append(rowTr);
   p.append(opts);
 
-  p.append(el("h2", "", t("start")));
+  p.append(el("h2", "", craneMode ? t("craneSite") : t("start")));
   El cards = el("div", "cards");
   auto card = [this, cards, st, planeMode, tramMode](const std::string& title, const std::string& desc, const std::string& mode) {
     El c = el("button", "card");
@@ -388,18 +390,23 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
     });
     cards.append(c);
   };
-  card(t(def.kind == "plane" ? "freeFly" : "free"), t(def.kind == "tram" ? "freeTramDesc" : def.kind == "pedestrian" ? "freeWalkDesc" : def.kind == "plane" ? "freeFlyDesc" : "freeDesc"), "free");
-  // the forklift: its work on the forklift yard (game/forkliftplay.ts) – its free drive begins at the place chosen above
-  if (def.kind == "forklift") card(t("forkWork"), t("forkWorkDesc"), "forklift");
-  // (the drives the car does by itself, and the tours, are on the roads – and by car)
-  if (def.kind == "tram") card(t("demo"), t("demoTramDesc"), "demo");
-  if (def.kind == "plane") card(t("demoFly"), t("demoFlyDesc"), "demo");
-  if (def.kind != "tram" && def.kind != "pedestrian" && def.kind != "plane" && def.kind != "forklift") {
-    card(t("demo"), t("demoDesc"), "demo");
-    card(t("tourTitle"), t("tourDesc"), "tour");
+  if (craneMode) {
+    card(t("craneWork"), t("craneWorkDesc"), "free");
+    if (world.json.yard) card(t("showTitle"), t("showDesc"), "show");
+  } else {
+    card(t(def.kind == "plane" ? "freeFly" : "free"), t(def.kind == "tram" ? "freeTramDesc" : def.kind == "pedestrian" ? "freeWalkDesc" : def.kind == "plane" ? "freeFlyDesc" : "freeDesc"), "free");
+    // the forklift: its work on the forklift yard (game/forkliftplay.ts) – its free drive begins at the place chosen above
+    if (def.kind == "forklift") card(t("forkWork"), t("forkWorkDesc"), "forklift");
+    // (the drives the car does by itself, and the tours, are on the roads – and by car)
+    if (def.kind == "tram") card(t("demo"), t("demoTramDesc"), "demo");
+    if (def.kind == "plane") card(t("demoFly"), t("demoFlyDesc"), "demo");
+    if (def.kind != "tram" && def.kind != "pedestrian" && def.kind != "plane" && def.kind != "forklift") {
+      card(t("demo"), t("demoDesc"), "demo");
+      card(t("tourTitle"), t("tourDesc"), "tour");
+    }
+    // the theory lessons: difficult situations shown on the practice yard (game/theorymode.ts)
+    if (def.kind != "plane" && world.json.yard) card(t("theory.title"), t("theory.desc"), "theory");
   }
-  // the theory lessons: difficult situations shown on the practice yard (game/theorymode.ts)
-  if (def.kind != "plane" && world.json.yard) card(t("theory.title"), t("theory.desc"), "theory");
   // (the test place is not in this version: no card for it)
   // the lessons of the chosen vehicle: the practice yard first, the test last
   auto rank = [](const std::string& kind) { return kind == "yard" ? 0 : kind == "exam" ? 2 : 1; };
@@ -407,11 +414,13 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
   const bool hasYard = world.json.yard.has_value();
   auto has = [&kind](const std::vector<VehicleKind>& list) { return std::find(list.begin(), list.end(), kind) != list.end(); };
   std::vector<const LessonDef*> lessons;
-  for (const LessonDef& l : lessonList()) {  // (2.5, G1: with those of the patches)
-    const bool forKind = l.vehicles  ? has(*l.vehicles)
-                         : l.vehicle ? *l.vehicle == kind
-                                     : kind != "tram" && kind != "pedestrian" && kind != "plane" && kind != "forklift" && !(l.notFor && has(*l.notFor));
-    if (forKind && (l.kind != "yard" || hasYard || testPlaceById(l.yard))) lessons.push_back(&l);
+  if (!craneMode) {
+    for (const LessonDef& l : lessonList()) {  // (2.5, G1: with those of the patches)
+      const bool forKind = l.vehicles  ? has(*l.vehicles)
+                           : l.vehicle ? *l.vehicle == kind
+                                       : kind != "tram" && kind != "pedestrian" && kind != "plane" && kind != "forklift" && !(l.notFor && has(*l.notFor));
+      if (forKind && (l.kind != "yard" || hasYard || testPlaceById(l.yard))) lessons.push_back(&l);
+    }
   }
   std::stable_sort(lessons.begin(), lessons.end(), [&rank](const LessonDef* a, const LessonDef* b) { return rank(a->kind) < rank(b->kind); });
   // (the lessons on the road were written for the car: what is different with this vehicle is said first)

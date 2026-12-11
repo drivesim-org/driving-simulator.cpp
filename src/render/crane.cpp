@@ -927,10 +927,17 @@ void MobileCraneModel::pose(const Crane& c, double now) {
         Vector3 headLocal;
         headLocal.setFromMatrixPosition(headNode->matrixWorld);
         inner->worldToLocal(headLocal);
+        // 2.7.3: When stowed / in menu preview (`c.time == 0`), hang the hook block plumb beneath the GLB boom head
+        // instead of letting the physics stowed offset pull the 4 wire ropes diagonally across the cab!
+        Vector3 hookAt = local;
+        if (c.time <= 0.0) {
+          hookAt.set(headLocal.x, std::max(1.25, headLocal.y - 1.35), headLocal.z);
+          hook->position.copy(hookAt);
+        }
         for (int i = 0; i < 4; i++) {
           const double side = -0.18 + i * 0.12;
           tmp2.set(headLocal.x + side * co, headLocal.y - 0.12, headLocal.z - side * sn);
-          falls[i]->set(tmp2, tmp.set(local.x + side * co * 0.8, local.y - 0.15, local.z - side * sn * 0.8));
+          falls[i]->set(tmp2, tmp.set(hookAt.x + side * co * 0.8, hookAt.y - 0.15, hookAt.z - side * sn * 0.8));
         }
       }
     }

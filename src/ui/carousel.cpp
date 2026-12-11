@@ -130,7 +130,23 @@ El carouselMenu(const CarouselContext& c) {
   request.spawn = std::min(last.spawn, std::max(0, static_cast<int>(c.spawns.size()) - 1));
   std::vector<El> middle;
   const auto loading = [&t] { return el("span", "cm-chip off", t("realityLoading")); };
-  if (kind == "plane") {
+  const bool craneMode = kind == "mobileCrane" || kind == "loaderCrane" || kind == "towerCrane";
+  if (craneMode) {
+    // 2.7.3: Crane-specific construction site row instead of city spawns & street addresses
+    std::vector<El> siteChips;
+    for (const VehicleKind& ck : std::vector<VehicleKind>{"mobileCrane", "loaderCrane", "towerCrane"}) {
+      if (!VEHICLES.find(ck)) continue;
+      const VehicleDef& cd = VEHICLES.at(ck);
+      siteChips.push_back(card("cm-chip", ck == kind, {text("🏗️ " + t(cd.name))}, [sp, ck, save, redraw] {
+        sp->vehicle = ck;
+        save();
+        redraw();
+      }));
+    }
+    middle.push_back(row("crane-site", t("craneSite"), siteChips));
+    const SpawnJson* at = request.spawn >= 0 && static_cast<size_t>(request.spawn) < c.spawns.size() ? &c.spawns[static_cast<size_t>(request.spawn)] : nullptr;
+    preview = MenuPreview{.kind = kind, .x = at ? at->x : 0.0, .z = at ? at->z : 0.0, .yaw = at ? at->yaw : 0.0};
+  } else if (kind == "plane") {
     const std::vector<RunwayChoice>* list = c.runways;
     if (!list || list->empty()) middle.push_back(row("town", t("startPoint"), {list ? el("span", "cm-chip off", "–") : loading()}));
     else {
@@ -368,32 +384,37 @@ El carouselMenu(const CarouselContext& c) {
     req.mode = m;
     modes.push_back(card(std::string("cm-mode") + (main ? " main" : ""), false, {el("b", "", titleText), el("small", "", desc)}, [start, req] { start(req); }));
   };
-  mode(t(kind == "plane" ? "freeFly" : "free"), t(kind == "tram" ? "freeTramDesc" : kind == "pedestrian" ? "freeWalkDesc" : kind == "plane" ? "freeFlyDesc" : "freeDesc"), "free", true);
-  // the forklift: its work on the forklift yard (game/forkliftplay.ts) – its free drive begins at the place chosen above
-  if (kind == "forklift") mode(t("forkWork"), t("forkWorkDesc"), "forklift", true);
-  if (kind == "tram") mode(t("demo"), t("demoTramDesc"), "demo");
-  if (kind == "plane") mode(t("demoFly"), t("demoFlyDesc"), "demo");
-  if (kind != "tram" && kind != "pedestrian" && kind != "plane" && kind != "forklift") {
-    mode(t("demo"), t("demoDesc"), "demo");
-    mode(t("tourTitle"), t("tourDesc"), "tour");
+  if (craneMode) {
+    mode(t("craneWork"), t("craneWorkDesc"), "free", true);
+    if (c.hasYard) mode(t("showTitle"), t("showDesc"), "show");
+  } else {
+    mode(t(kind == "plane" ? "freeFly" : "free"), t(kind == "tram" ? "freeTramDesc" : kind == "pedestrian" ? "freeWalkDesc" : kind == "plane" ? "freeFlyDesc" : "freeDesc"), "free", true);
+    // the forklift: its work on the forklift yard (game/forkliftplay.ts) – its free drive begins at the place chosen above
+    if (kind == "forklift") mode(t("forkWork"), t("forkWorkDesc"), "forklift", true);
+    if (kind == "tram") mode(t("demo"), t("demoTramDesc"), "demo");
+    if (kind == "plane") mode(t("demoFly"), t("demoFlyDesc"), "demo");
+    if (kind != "tram" && kind != "pedestrian" && kind != "plane" && kind != "forklift") {
+      mode(t("demo"), t("demoDesc"), "demo");
+      mode(t("tourTitle"), t("tourDesc"), "tour");
+    }
+    // the theory lessons: difficult situations shown on the practice yard (game/theorymode.ts)
+    if (kind != "plane" && c.hasYard) mode(t("theory.title"), t("theory.desc"), "theory");
+    // the test place: every model of the game on the practice yard
+    if (kind != "tram" && kind != "plane" && c.hasYard) mode(t("showTitle"), t("showDesc"), "show");
+    const auto rank = [](const std::string& k) { return k == "yard" ? 0 : k == "exam" ? 2 : 1; };
+    std::vector<const LessonDef*> lessons;
+    for (const LessonDef& l : lessonList()) {  // (2.5, G1: with those of the patches)
+      const bool forKind = l.vehicles ? std::find(l.vehicles->begin(), l.vehicles->end(), kind) != l.vehicles->end()
+                           : l.vehicle ? *l.vehicle == kind
+                                       : kind != "tram" && kind != "pedestrian" && kind != "plane" && kind != "forklift" &&
+                                             !(l.notFor && std::find(l.notFor->begin(), l.notFor->end(), kind) != l.notFor->end());
+      if (forKind && (l.kind != "yard" || c.hasYard || testPlaceById(l.yard))) lessons.push_back(&l);
+    }
+    std::stable_sort(lessons.begin(), lessons.end(), [&rank](const LessonDef* a, const LessonDef* b) { return rank(a->kind) < rank(b->kind); });
+    for (const LessonDef* l : lessons) mode(lessonTitle(l->id, c.lang), l->id == "exam" ? t("examDesc") : lessonIntro(l->id, c.lang), l->id);
   }
-  // the theory lessons: difficult situations shown on the practice yard (game/theorymode.ts)
-  if (kind != "plane" && c.hasYard) mode(t("theory.title"), t("theory.desc"), "theory");
-  // the test place: every model of the game on the practice yard
-  if (kind != "tram" && kind != "plane" && c.hasYard) mode(t("showTitle"), t("showDesc"), "show");
-  const auto rank = [](const std::string& k) { return k == "yard" ? 0 : k == "exam" ? 2 : 1; };
-  std::vector<const LessonDef*> lessons;
-  for (const LessonDef& l : lessonList()) {  // (2.5, G1: with those of the patches)
-    const bool forKind = l.vehicles ? std::find(l.vehicles->begin(), l.vehicles->end(), kind) != l.vehicles->end()
-                         : l.vehicle ? *l.vehicle == kind
-                                     : kind != "tram" && kind != "pedestrian" && kind != "plane" && kind != "forklift" &&
-                                           !(l.notFor && std::find(l.notFor->begin(), l.notFor->end(), kind) != l.notFor->end());
-    if (forKind && (l.kind != "yard" || c.hasYard || testPlaceById(l.yard))) lessons.push_back(&l);
-  }
-  std::stable_sort(lessons.begin(), lessons.end(), [&rank](const LessonDef* a, const LessonDef* b) { return rank(a->kind) < rank(b->kind); });
-  for (const LessonDef* l : lessons) mode(lessonTitle(l->id, c.lang), l->id == "exam" ? t("examDesc") : lessonIntro(l->id, c.lang), l->id);
-  rows.append(row("modes-" + kind, t("start"), modes));
-  if (!c.learn.empty()) {
+  rows.append(row("modes-" + kind, craneMode ? t("craneSite") : t("start"), modes));
+  if (!craneMode && !c.learn.empty()) {
     std::vector<El> learn;
     for (const CarouselContext::Learn& l : c.learn) learn.push_back(card("cm-mode", false, {el("b", "", l.title), el("small", "", l.desc)}, l.run));
     rows.append(row("learn", t("learn.title"), learn));

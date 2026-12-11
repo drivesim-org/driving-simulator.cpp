@@ -109,10 +109,15 @@ class VehicleStream {
 
   std::string fileNameFor(const std::string& id, ModelLod lod) const;
   bool tryLoadLocalSync(const std::string& id, ModelLod lod);
-  void enqueueLoad(const std::string& id, ModelLod lod);
+  void enqueueLoad(const std::string& id, ModelLod lod, bool highPriority = false);
   void pumpQueue();
   Task<void> loadAsync(std::string id, ModelLod lod);
   bool parseAndStore(const std::string& id, ModelLod lod, const Bytes& bytes, std::string* why = nullptr);
+
+  struct QueueEntry {
+    Key key;
+    bool highPriority = false;
+  };
 
   std::string baseUrl_;
   std::string localDir_;
@@ -123,7 +128,7 @@ class VehicleStream {
   std::unordered_map<Key, std::unique_ptr<LoadedTemplate>, KeyHash> cache_;
   std::unordered_set<Key, KeyHash> loading_;
   std::unordered_set<Key, KeyHash> failed_;
-  std::vector<Key> queue_;
+  std::vector<QueueEntry> queue_;
 };
 
 }  // namespace fs
