@@ -963,6 +963,112 @@ void Hud::showTuning(TuningSpec cur, double basePowerPs, std::function<void(cons
   setOverlay(o);
 }
 
+void Hud::showOffroad(std::string curMap, std::string curRig, bool running,
+                      std::function<void(std::string, std::string)> launch, std::function<void()> stop, std::function<void()> back) {
+  El o = el("div", "overlay");
+  El p = el("div", "panel narrow");
+  p.append(closeX(t("back"), back), el("h1", "", t("offroadTitle")));
+  p.append(el("p", "note", t("offroadDesc")));
+  auto map = std::make_shared<std::string>(std::move(curMap));
+  auto rig = std::make_shared<std::string>(std::move(curRig));
+
+  auto addSelect = [&](const std::string& label, const std::string& val, const std::vector<std::pair<std::string, std::string>>& opts, std::function<void(const std::string&)> set) {
+    El row = el("div", "row");
+    El sel = el("select");
+    for (const auto& [k, lbl] : opts) {
+      El op = el("option");
+      op.value(k);
+      op.textContent(lbl);
+      sel.append(op);
+    }
+    sel.value(val);
+    sel.onchange([sel, set = std::move(set)] { set(sel.value()); });
+    row.append(el("label", "", label), sel);
+    p.append(row);
+  };
+  addSelect(t("offroadMap"), *map,
+            {{"mud_taiga", t("offMapTaiga")}, {"swamp_crossing", t("offMapSwamp")}, {"frozen_river", t("offMapIce")}},
+            [map](const std::string& v) { *map = v; });
+  addSelect(t("offroadRig"), *rig,
+            {{"offroad_4x4", t("offRig4x4")}, {"offroad_6x6", t("offRig6x6")}, {"offroad_8x8", t("offRig8x8")}},
+            [rig](const std::string& v) { *rig = v; });
+
+  El btns = el("div", "row");
+  El goBtn = el("button", "btn primary", "🏔️ " + t("offroadStart"));
+  goBtn.onclick([map, rig, launch = std::move(launch)] {
+    if (launch) launch(*map, *rig);
+  });
+  btns.append(goBtn);
+  if (running) {
+    El stopBtn = el("button", "btn ghost", t("offroadStop"));
+    stopBtn.onclick([stop = std::move(stop)] {
+      if (stop) stop();
+    });
+    btns.append(stopBtn);
+  }
+  p.append(btns);
+  o.append(p);
+  setOverlay(o);
+}
+
+void Hud::showRacing(bool isDrift, int laps, int bots, bool running,
+                     std::function<void(bool, int, int)> launch, std::function<void()> stop, std::function<void()> back) {
+  El o = el("div", "overlay");
+  El p = el("div", "panel narrow");
+  p.append(closeX(t("back"), back), el("h1", "", t("racingTitle")));
+  p.append(el("p", "note", t("racingDesc")));
+  auto drift = std::make_shared<bool>(isDrift);
+  auto lapCnt = std::make_shared<int>(std::clamp(laps, 1, 10));
+  auto botCnt = std::make_shared<int>(std::clamp(bots, 0, 5));
+
+  {
+    El row = el("div", "row");
+    El sel = el("select");
+    El op0 = el("option"); op0.value("circuit"); op0.textContent(t("raceCircuit"));
+    El op1 = el("option"); op1.value("drift"); op1.textContent(t("raceDrift"));
+    sel.append(op0, op1);
+    sel.value(*drift ? "drift" : "circuit");
+    sel.onchange([sel, drift] { *drift = (sel.value() == "drift"); });
+    row.append(el("label", "", t("raceMode")), sel);
+    p.append(row);
+  }
+  {
+    El row = el("div", "row");
+    El val = el("span", "", jsStr(*lapCnt));
+    El r = el("input");
+    r.type("range"); r.set("min", "1"); r.set("max", "10"); r.set("step", "1"); r.value(jsStr(*lapCnt));
+    r.oninput([r, val, lapCnt] { *lapCnt = static_cast<int>(jsNumber(r.value())); val.textContent(jsStr(*lapCnt)); });
+    row.append(el("label", "", t("raceLaps")), r, val);
+    p.append(row);
+  }
+  {
+    El row = el("div", "row");
+    El val = el("span", "", jsStr(*botCnt));
+    El r = el("input");
+    r.type("range"); r.set("min", "0"); r.set("max", "5"); r.set("step", "1"); r.value(jsStr(*botCnt));
+    r.oninput([r, val, botCnt] { *botCnt = static_cast<int>(jsNumber(r.value())); val.textContent(jsStr(*botCnt)); });
+    row.append(el("label", "", t("raceBots")), r, val);
+    p.append(row);
+  }
+
+  El btns = el("div", "row");
+  El goBtn = el("button", "btn primary", "🏎️ " + t("raceStart"));
+  goBtn.onclick([drift, lapCnt, botCnt, launch = std::move(launch)] {
+    if (launch) launch(*drift, *lapCnt, *botCnt);
+  });
+  btns.append(goBtn);
+  if (running) {
+    El stopBtn = el("button", "btn ghost", t("raceStop"));
+    stopBtn.onclick([stop = std::move(stop)] {
+      if (stop) stop();
+    });
+    btns.append(stopBtn);
+  }
+  p.append(btns);
+  o.append(p);
+  setOverlay(o);
+}
+
 void Hud::showTeleport() {
   El o = el("div", "overlay");
   El p = el("div", "panel narrow");

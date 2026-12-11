@@ -130,8 +130,18 @@ void Game::makeOnline() {
   // --- end G4 ---
   online = std::make_unique<net::Online>(std::move(h));
   net::Online* on = online.get();
-  // --- 2.6 lane g: a door another player opened or shut (game_openables.h) ---
-  on->onEvent = [this](const std::string&, const std::string& kind, const Json& data) { openablesHeard(*this, kind, data); };
+  // --- 2.6 lane g: a door another player opened or shut (game_openables.h) & 3.0.0 online racing sync ---
+  on->onEvent = [this](const std::string& id, const std::string& kind, const Json& data) {
+    openablesHeard(*this, kind, data);
+    if (kind == "race" && racing && racing->active) {
+      std::string rname = id;
+      if (online && online->session) {
+        for (const auto& [pid, pl] : online->session->players)
+          if (pid == id) { rname = pl.name; break; }
+      }
+      racing->onNetEvent(id, rname, data);
+    }
+  };
   // --- 2.6 lane g: end ---
   // --- 2.6.x lane editor: who joins later is told the doors' state ---
   on->onJoin = [this](const std::string& id) { openablesJoined(*this, id); };
@@ -178,6 +188,23 @@ bool Game::netSelf(net::Snapshot& out) {
   out.signal = s.indicator < 0 ? -1 : s.indicator > 0 ? 1 : 0;
   out.brake = s.braking;
   out.horn = input->c.horn;
+  // 3.0.0: attach live tuning & Nürburgring race/drift telemetry to outgoing multiplayer snapshots
+  if (!settings.tuning.empty() || (racing && racing->active)) {
+    Json extra = Json::makeObject();
+    if (!settings.tuning.empty()) extra.set("tuning", Json(settings.tuning));
+    if (racing && racing->active) {
+      extra.set("raceLap", Json(static_cast<double>(racing->playerLap)));
+      extra.set("raceS", Json(racing->playerS));
+      extra.set("driftPts", Json(racing->drift.totalScore));
+    }
+    out.more = std::move(extra);
+  }
+  // Sync remote players' snapshots into the live racing leaderboard
+  if (racing && racing->active && online && online->session) {
+    for (const auto& [pid, pl] : online->session->players) {
+      if (const net::Snapshot* ls = pl.track.latest()) racing->onRemoteSnapshot(pid, pl.name, ls->more);
+    }
+  }
   return true;
 }
 

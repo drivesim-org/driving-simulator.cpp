@@ -371,6 +371,14 @@ class Hud {
   /** 3.0.0 (Pillar 10): Interactive Vehicle Tuning Garage (W8 4.0L swap, ECU stages, spoiler, widebody, low-profile alloys, diffuser, exhaust, coilovers, paint). */
   void showTuning(TuningSpec cur, double basePowerPs, std::function<void(const TuningSpec&)> apply, std::function<void()> back);
 
+  /** 3.0.0 (Pillar 8): Mud / SnowRunner Off-Road Mode setup (map, 4x4/6x6/8x8 rig, launch/exit). */
+  void showOffroad(std::string curMap, std::string curRig, bool running,
+                   std::function<void(std::string, std::string)> launch, std::function<void()> stop, std::function<void()> back);
+
+  /** 3.0.0 (Pillar 9): Nürburgring Racing & Drift Mode setup (Circuit/Drift, laps, AI bots, launch/exit). */
+  void showRacing(bool isDrift, int laps, int bots, bool running,
+                  std::function<void(bool, int, int)> launch, std::function<void()> stop, std::function<void()> back);
+
   /** Free drive: put the car in front of an address. */
   void showTeleport();
 

@@ -300,7 +300,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   VehicleSpec spec = services->begin(*def, def->spec(arcadeTransmission(settings.arcadeDrive, settings.transmission), powerOf(*def, settings.powers)), !lesson && mode == "free");
   if (def->model == "car" && !settings.tuning.empty()) spec = applyTuning(spec, TuningSpec::parse(settings.tuning));
   arcadeDrive->reset();
-  vehicle = std::make_unique<Vehicle>(spec, *ground);
+  vehicle = std::make_unique<Vehicle>(spec, driveGround());
   vehicle->awdActive = spec.awd;
   wading->reset();
   // the sound of this kind of vehicle (its engine's revs – the tram and the aeroplane have their own)
@@ -939,6 +939,26 @@ void Game::onAction(const std::string& a) {
     std::snprintf(msg, sizeof msg, "Slow-Mo: %.2fx", sc);
     hud->message(msg);
   }
+  else if (a == "awdToggle" && state == "drive" && vehicle) {
+    vehicle->awdActive = !vehicle->awdActive;
+    audio->click("tick");
+    hud->message(vehicle->awdActive ? "AWD: ON (4x4)" : "AWD: OFF (2WD)");
+  }
+  else if (a == "diffLock" && state == "drive" && vehicle) {
+    vehicle->diffLock = !vehicle->diffLock;
+    audio->click("tick");
+    hud->message(vehicle->diffLock ? "Diff-Lock: ENGAGED" : "Diff-Lock: OPEN");
+  }
+  else if (a == "lowRange" && state == "drive" && vehicle) {
+    vehicle->lowRange = !vehicle->lowRange;
+    audio->click("tick");
+    hud->message(vehicle->lowRange ? "Transfer Case: LOW RANGE" : "Transfer Case: HIGH");
+  }
+  else if (a == "winchToggle" && state == "drive" && vehicle && offroad && offroad->active) {
+    const bool ok = offroad->toggleWinch(*vehicle);
+    audio->click("tick");
+    hud->message(ok ? "Winch ATTACHED (hold Gas to reel)" : "Winch DETACHED");
+  }
   else if (a == "view" && state == "drive" && !walker && forklift) {
     // the forklift: from the side → the operator's seat → behind it → the free camera → …
     forklift->nextView();
@@ -1072,7 +1092,7 @@ void Game::applyPlayerTuning() {
   const bool running = old.engineRunning;
   VehicleSpec base = services->begin(*def, def->spec(arcadeTransmission(settings.arcadeDrive, settings.transmission), powerOf(*def, settings.powers)), !lesson);
   const VehicleSpec tuned = applyTuning(base, ts);
-  auto v = std::make_unique<Vehicle>(tuned, *ground);
+  auto v = std::make_unique<Vehicle>(tuned, driveGround());
   v->awdActive = tuned.awd;
   v->teleport(mpos[0], mpos[1] + 0.04, mpos[2], yaw);
   v->odometer = odo;
@@ -1086,10 +1106,158 @@ void Game::applyPlayerTuning() {
   }
 }
 
+Ground& Game::driveGround() {
+  if (!activeGround) {
+    struct ModeGround : public Ground {
+      std::unique_ptr<WorldGround>* world;
+      std::unique_ptr<OffroadSession>* off;
+      std::unique_ptr<RacingSession>* race;
+      void sample(double x, double z, double yRef, GroundSample& out) override {
+        if (*off && (*off)->active) { (*off)->terrain.sample(x, z, yRef, out); return; }
+        if (*race && (*race)->active) { (*race)->track.sample(x, z, yRef, out); return; }
+        if (*world) (*world)->sample(x, z, yRef, out);
+      }
+    };
+    auto mg = std::make_unique<ModeGround>();
+    mg->world = &ground;
+    mg->off = &offroad;
+    mg->race = &racing;
+    activeGround = std::move(mg);
+  }
+  return *activeGround;
+}
+
+void Game::stopSpecialModes() {
+  if (crashTest && crashTest->active) crashTest->stop();
+  if (offroad && offroad->active) {
+    offroad->stop();
+    if (offroadView) offroadView->clear();
+    if (offroadRigHost && offroadRigMesh) {
+      offroadRigHost->root->remove(offroadRigMesh);
+      for (const ObjectPtr& ch : offroadRigHost->root->children)
+        if (ch) ch->visible = true;
+    }
+    offroadRigMesh.reset();
+    offroadRigHost = nullptr;
+  }
+  if (racing && racing->active) {
+    racing->stop();
+    if (raceTrackView) raceTrackView->clear();
+  }
+}
+
+void Game::openOffroad() {
+  if (!offroad) offroad = std::make_unique<OffroadSession>();
+  const std::string curMap = offroad->terrain.mapId;
+  const std::string curRig = offroad->rigId;
+  const bool running = offroad->active;
+  hud->showOffroad(
+      curMap, curRig, running,
+      [this](std::string mapId, std::string rigId) {
+        stopSpecialModes();
+        if (!offroad) offroad = std::make_unique<OffroadSession>();
+        if (!offroadView) offroadView = std::make_unique<OffroadRenderer>();
+        if (!offroadWorldAdded && app.scene) {
+          app.scene->add(offroadView->root);
+          offroadWorldAdded = true;
+        }
+        repairVehicle();
+        // Place the 192×192 m procedural Off-Road valley elevated cleanly above world terrain so zero road props intrude!
+        const double ox = lastGood.x, oz = lastGood.z, oy = lastGood.y + 85.0;
+        offroad->start(mapId, rigId, ox, oy, oz);
+        offroadView->build(*offroad);
+        const OffroadRigDef* rdef = findOffroadRig(rigId);
+        VehicleSpec ospec = rdef ? rdef->spec : offroadRigs()[0].spec;
+        ospec.transmission = arcadeTransmission(settings.arcadeDrive, settings.transmission);
+        auto v = std::make_unique<Vehicle>(ospec, driveGround());
+        v->awdActive = true;
+        v->diffLock = false;
+        v->lowRange = false;
+        v->teleport(offroad->terrain.spawnX, offroad->terrain.spawnY + 0.15, offroad->terrain.spawnZ, offroad->terrain.spawnYaw);
+        v->resetDrivetrain(true);
+        vehicle = std::move(v);
+        input->setSteering(ospec.wheelbase, ospec.maxWheelAngle, SteerSpec(ospec));
+        input->c.handbrake = 0;
+        // Mount dedicated 3D 4×4 / 6×6 / 8×8 expedition rig visual onto current model root
+        VehicleModel& m = this->model();
+        for (const ObjectPtr& ch : m.root->children)
+          if (ch) ch->visible = false;
+        offroadRigMesh = OffroadRenderer::buildRigVisual(rdef ? *rdef : offroadRigs()[0]);
+        m.root->add(offroadRigMesh);
+        offroadRigHost = &m;
+        resume();
+        hud->message(tr("offroadTitle", settings.lang), "[ AWD · F10 DIFF · ] LOW · F9 WINCH");
+      },
+      [this] {
+        stopSpecialModes();
+        applyPlayerTuning();
+        resetToRoad();
+        resume();
+      },
+      [this] { hud->showPause(); });
+}
+
+void Game::openRacing() {
+  if (!racing) racing = std::make_unique<RacingSession>();
+  const bool curDrift = (racing->kind == RaceKind::Drift);
+  const int curLaps = racing->totalLaps;
+  const int curBots = racing->bots.empty() ? 5 : static_cast<int>(racing->bots.size());
+  const bool running = racing->active;
+  hud->showRacing(
+      curDrift, curLaps, curBots, running,
+      [this](bool isDrift, int laps, int bots) {
+        stopSpecialModes();
+        if (!racing) racing = std::make_unique<RacingSession>();
+        if (!raceTrackView) raceTrackView = std::make_unique<RaceTrackRenderer>();
+        if (!racingWorldAdded && app.scene) {
+          app.scene->add(raceTrackView->root);
+          racingWorldAdded = true;
+        }
+        repairVehicle();
+        // Place the elevated Nürburgring GP + Nordschleife circuit cleanly above world geometry!
+        const double ox = lastGood.x, oz = lastGood.z, oy = lastGood.y + 95.0;
+        racing->start(isDrift ? RaceKind::Drift : RaceKind::Circuit, laps, bots, ox, oy, oz);
+        raceTrackView->build(*racing);
+        if (vehicle) {
+          double gx = ox, gy = oy, gz = oz, gyaw = 0.0;
+          racing->track.gridPose(static_cast<int>(racing->bots.size()), gx, gy, gz, gyaw);
+          vehicle->teleport(gx, gy + 0.08, gz, gyaw);
+          vehicle->resetDrivetrain(true);
+          input->c.handbrake = 0;
+          input->c.gear = 1;
+        }
+        if (online && online->session) {
+          online->session->event("race", racing->buildNetEvent("start"));
+        }
+        resume();
+        hud->message(tr("racingTitle", settings.lang), isDrift ? tr("raceDrift", settings.lang) : tr("raceCircuit", settings.lang));
+      },
+      [this] {
+        stopSpecialModes();
+        resetToRoad();
+        resume();
+      },
+      [this] { hud->showPause(); });
+}
+
 void Game::resetToRoad() {
   Vehicle& v = *vehicle;
-  // 3.0.0: KeyT repairs ALL structural & mechanical damage AND places vehicle cleanly back on road (or re-runs Crash-Test!)
+  // 3.0.0: KeyT repairs ALL structural & mechanical damage AND places vehicle cleanly back on road (or re-runs Crash-Test / Off-Road / Race!)
   repairVehicle();
+  if (offroad && offroad->active) {
+    v.teleport(offroad->terrain.spawnX, offroad->terrain.spawnY + 0.15, offroad->terrain.spawnZ, offroad->terrain.spawnYaw);
+    v.resetDrivetrain(true);
+    hud->message(tr("vehicleRepaired", settings.lang));
+    return;
+  }
+  if (racing && racing->active) {
+    const TrackProjection p = racing->track.project(v.pos[0], v.pos[2], racing->playerHint);
+    const TrackSample st = racing->track.atArc(p.s);
+    v.teleport(st.x, st.y + 0.08, st.z, std::atan2(-st.tx, -st.tz));
+    v.resetDrivetrain(true);
+    hud->message(tr("vehicleRepaired", settings.lang));
+    return;
+  }
   if (crashTest && crashTest->active) {
     crashTest->setup(lastGood.x, lastGood.y, lastGood.z, lastGood.yaw, crashTest->config);
     crashTest->launch(v);
@@ -1208,7 +1376,7 @@ void Game::toAutomatic() {
   old.getModelPosition(mpos.data());
   VehicleSpec spec = def->spec("automatic", powerOf(*def, settings.powers));
   if (def->model == "car" && !settings.tuning.empty()) spec = applyTuning(spec, TuningSpec::parse(settings.tuning));
-  std::unique_ptr<Vehicle> v = std::make_unique<Vehicle>(spec, *ground);
+  std::unique_ptr<Vehicle> v = std::make_unique<Vehicle>(spec, driveGround());
   v->awdActive = spec.awd;
   v->teleport(mpos[0], mpos[1] + 0.02, mpos[2], old.yaw);
   v->odometer = old.odometer;
@@ -1506,6 +1674,17 @@ void Game::stepDrive(double dt) {
         localHits.push_back(li);
       }
     }
+    // 3.0.0 (Pillars 8 & 9): Off-Road deformable rut terrain / winch & Nürburgring racing / drift physics
+    if (offroad && offroad->active) {
+      std::vector<OffroadSprayEvent> spray;
+      const bool pulling = d.throttle > 0.15;
+      offroad->step(v, pulling, PHYS_DT, &spray);
+      if (offroadView) offroadView->update(*offroad, v, spray, PHYS_DT, time);
+    }
+    if (racing && racing->active) {
+      racing->step(v, PHYS_DT, impact > 2.5);
+      if (raceTrackView) raceTrackView->update(*racing, v, PHYS_DT, time);
+    }
   }
   // Apply localized mechanical & visual soft-body destruction + step thermal/wear/debris sim
   if (!aircraft && !tram && def->kind != "pedestrian") {
@@ -1735,8 +1914,8 @@ void Game::rememberGoodSpot(const PlayerState& p) {
   if (ctx.onRoad && lane && std::abs(p.speed) < 40 && !ctx.wrongWay && time - lastGood.t > 1.5) {
     lastGood = GoodSpot{{p.x, p.y, p.z, p.yaw}, time};
   }
-  // fell off the world or wandered beyond the map: back to the last good place
-  if (std::isnan(app.tiles->heightAt(p.x, p.z)) || p.y < lastGood.y - 60) resetToRoad();
+  // fell off the world or wandered beyond the map: back to the last good place (not during elevated Off-Road / Nürburgring modes)
+  if (!(offroad && offroad->active) && !(racing && racing->active) && (std::isnan(app.tiles->heightAt(p.x, p.z)) || p.y < lastGood.y - 60)) resetToRoad();
 }
 
 Lane* Game::currentLane() { return rules->laneNow(); }

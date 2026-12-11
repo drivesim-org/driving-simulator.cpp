@@ -1355,9 +1355,15 @@ void Game::updateVisuals(double dt) {
   // (on foot below the tower crane: the walker's place)
   if (crane) crane->hud(hs, touch, w ? std::optional<std::array<double, 2>>(std::array<double, 2>{w->x, w->z}) : std::nullopt);
   if (forklift) forklift->hud(hs, touch, w ? std::optional<std::array<double, 2>>(std::array<double, 2>{w->x, w->z}) : std::nullopt);
-  // 3.0.0: Crash-Test live telemetry & mechanical component health / overheat alerts
+  // 3.0.0: Crash-Test / Off-Road / Racing-Drift live telemetry & component health alerts
   if (crashTest && crashTest->active) {
     hs.navText = crashTest->telemetryLine(vehicleHealth);
+  } else if (offroad && offroad->active && vehicle) {
+    hs.navText = offroad->statusLine(*vehicle);
+    hs.navSub = offroad->missionComplete ? tr("offroadComplete", settings.lang) : "[ AWD · F10 DIFF · ] LOW · F9 WINCH";
+  } else if (racing && racing->active) {
+    hs.navText = racing->hudTitle();
+    hs.navSub = racing->hudSubtitle();
   }
   if (hs.tip.empty() && !walker && !aircraft && !tram) {
     const auto alerts = vehicleHealth.activeAlerts();

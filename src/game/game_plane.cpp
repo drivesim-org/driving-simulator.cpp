@@ -123,6 +123,16 @@ void Game::startPlaneAir(const SpawnJson& sp, double agl) {
 
 /** The ground's height: from the tiles, else the coarse ground of the region, else 0. */
 double Game::groundHeight(double x, double z) {
+  if (offroad && offroad->active) {
+    GroundSample gs;
+    offroad->terrain.sample(x, z, 0.0, gs);
+    return gs.y;
+  }
+  if (racing && racing->active) {
+    GroundSample gs;
+    racing->track.sample(x, z, 0.0, gs);
+    return gs.y;
+  }
   const double y = app.tiles->heightAt(x, z);
   if (!std::isnan(y)) return y;
   const double f = far->data ? farHeight(*far->data, x, z) : NAN;

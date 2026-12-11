@@ -681,6 +681,8 @@ Task<void> Game::boot(URLSearchParams q) {
   };
   hud->onCrashTest = [this] { openCrashTest(); };
   hud->onTuning = [this] { openTuning(); };
+  hud->onOffroad = [this] { openOffroad(); };
+  hud->onRacing = [this] { openRacing(); };
   hud->onRepair = [this] {
     repairVehicle();
     resume();
@@ -1397,6 +1399,7 @@ void Game::toMenu() {
   if (crane) crane->dispose();
   crane = nullptr;
   endForklift();
+  stopSpecialModes();
   figure->hide();
   if (spawnCars) spawnCars->clear();
   intoParked = false;

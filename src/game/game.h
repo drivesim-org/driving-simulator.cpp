@@ -44,6 +44,10 @@
 #include "render/damage.h"       // (3.0.0 Pillar 7: internals & soft-body destruction)
 #include "render/tuningkit.h"    // (3.0.0 Pillar 10: 3D visual vehicle tuning kit)
 #include "sim/vehicle/tuning.h"  // (3.0.0 Pillar 10: W8 swap, aero, widebody, coilovers)
+#include "sim/offroad.h"         // (3.0.0 Pillar 8: Mud/SnowRunner off-road simulation)
+#include "render/offroad.h"      // (3.0.0 Pillar 8: deformable rut terrain, water & winch visuals)
+#include "sim/racing.h"          // (3.0.0 Pillar 9: Nürburgring racing, AI bots & drift scoring)
+#include "render/racetrack.h"    // (3.0.0 Pillar 9: 3D Nürburgring circuit, gantry & smoke)
 #include "game/wading.h"
 #include "game/walkmodes.h"
 #include "game/vehicles.h"
@@ -677,6 +681,10 @@ class Game {
   void openCrashTest();
   void openTuning();
   void applyPlayerTuning();
+  void openOffroad();
+  void openRacing();
+  void stopSpecialModes();
+  Ground& driveGround();
   double resetHop = 0;
   struct ResetAt {
     double x = 0;
@@ -1473,6 +1481,16 @@ class Game {
   bool crashTestWorldAdded = false;
   // --- 3.0.0 (Pillar 10): vehicle tuning visual kit ---
   std::unique_ptr<TuningKitRig> tuningKit;
+  // --- 3.0.0 (Pillars 8 & 9): Mud/SnowRunner Off-Road & Nürburgring Racing/Drift ---
+  std::unique_ptr<Ground> activeGround;
+  std::unique_ptr<OffroadSession> offroad;
+  std::unique_ptr<OffroadRenderer> offroadView;
+  bool offroadWorldAdded = false;
+  std::shared_ptr<Group> offroadRigMesh;
+  VehicleModel* offroadRigHost = nullptr;
+  std::unique_ptr<RacingSession> racing;
+  std::unique_ptr<RaceTrackRenderer> raceTrackView;
+  bool racingWorldAdded = false;
 };
 
 }  // namespace fs
