@@ -172,14 +172,23 @@ Task<bool> MapSource::openSeamlessWorld(std::string worldJsonUrl) {
   std::optional<MacroWorldManifest> manifest = parseMacroWorldManifest(doc);
   if (!manifest) co_return false;
 
-  // If the manifest provided a relative baseUrl, resolve it relative to worldJsonUrl's directory.
-  const std::string rawBase = doc.at("baseUrl").asStr();
-  if (!rawBase.empty() && rawBase.find("://") == std::string::npos) {
-    const std::string dir = directoryOfUrl(worldJsonUrl);
-    if (!dir.empty()) {
-      std::string joined = dir + rawBase;
+  // If the manifest or any shard provided a relative baseUrl, resolve it relative to worldJsonUrl's directory.
+  const std::string dir = directoryOfUrl(worldJsonUrl);
+  const auto resolveRelBase = [&](std::string& url, const std::string& raw) {
+    if (!raw.empty() && raw.find("://") == std::string::npos && !dir.empty()) {
+      std::string joined = dir + raw;
       if (joined.back() != '/') joined.push_back('/');
-      manifest->baseUrl = std::move(joined);
+      url = std::move(joined);
+    }
+  };
+  resolveRelBase(manifest->baseUrl, doc.at("baseUrl").asStr());
+  const Json& shardsDoc = doc.at("shards");
+  if (shardsDoc.isArray()) {
+    size_t si = 0;
+    for (const Json& sj : shardsDoc.array) {
+      if (!sj.isObject() || si >= manifest->shards.size()) continue;
+      resolveRelBase(manifest->shards[si].baseUrl, sj.at("baseUrl").asStr());
+      si++;
     }
   }
 
@@ -269,6 +278,24 @@ Task<std::shared_ptr<const BackboneGraph>> MapSource::loadBackbone() {
   }(this, alive_);
   const Task<std::shared_ptr<const BackboneGraph>> task = backboneTask_;
   co_return co_await task;
+}
+
+WorldProjection MapSource::projection() const {
+  if (macroWorld_) return macroWorld_->projection();
+  return WorldProjection{};
+}
+
+std::pair<double, double> MapSource::latLonToWorld(double latDeg, double lonDeg) const {
+  return projection().latLonToWorld(latDeg, lonDeg);
+}
+
+std::pair<double, double> MapSource::worldToLatLon(double x, double z) const {
+  return projection().worldToLatLon(x, z);
+}
+
+std::string MapSource::countryAt(double x, double z) const {
+  if (macroWorld_) return macroWorld_->countryAt(x, z);
+  return "DE";
 }
 
 double MapSource::bytesFetched() const {

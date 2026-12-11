@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "core/task.h"
+#include "geo/proj.h"
 #include "platform/json.h"
 #include "platform/plat.h"
 #include "world/grid.h"
@@ -82,28 +83,64 @@ bool parseTileKey(std::string_view key, int& ix, int& iz);
  * (nodes, edges, lanes, controllers), page-aligned to Sparse<T>::PAGE_SIZE (4096)
  * so evicting a macro-cell reclaims 100% of its Sparse<T> pages.
  *
- * Primary Germany frame: mx, mz in [-16 .. +47] (1,024 x 1,024 km), localId in [0 .. 65535].
+ * Primary pan-Eurasian frame: mx, mz in [-256 .. +255] (8,192 x 8,192 km),
+ * localId in [0 .. 65535]. Covers Lisbon -> Baunatal -> Berlin -> Warsaw ->
+ * Minsk -> Moscow -> Kazan -> Yekaterinburg -> Omsk -> Novosibirsk west approach
+ * (<= 82.5 deg E) collision-free inside [0 .. 2^34), well below JS MAX_SAFE_INTEGER.
  */
-inline constexpr int MACRO_ID_BIAS = 16;
-inline constexpr int MACRO_ID_STRIDE = 64;
+inline constexpr int MACRO_ID_BIAS = 256;
+inline constexpr int MACRO_ID_STRIDE = 512;
 inline constexpr unsigned MACRO_LOCAL_SHIFT = 16;
 inline constexpr uint32_t MACRO_LOCAL_MASK = (uint32_t{1} << MACRO_LOCAL_SHIFT) - 1u;
 
 int64_t macroGlobalId(int mx, int mz, uint32_t localId);
 bool decodeMacroGlobalId(int64_t globalId, int& mx, int& mz, uint32_t& localId);
 
-/** Lightweight all-Germany manifest parsed from world.json. */
+/** Multi-repository Hugging Face Datasets shard descriptor in world.json ("shards"). */
+struct MacroShard {
+  std::string id;
+  std::string baseUrl;
+  std::string country;
+  GridSet cells;
+  bool hasBounds = false;
+  int minMx = 0;
+  int maxMx = 0;
+  int minMz = 0;
+  int maxMz = 0;
+
+  bool contains(int mx, int mz) const {
+    if (cells.w > 0 && cells.h > 0) return cells.has(mx, mz);
+    if (hasBounds) return mx >= minMx && mx <= maxMx && mz >= minMz && mz <= maxMz;
+    return false;
+  }
+};
+
+/** Lightweight seamless Germany / pan-Eurasia manifest parsed from world.json. */
 struct MacroWorldManifest {
   int version = 1;
   std::string name;
+  /** Coordinate projection identifier: "utm32n" (legacy Germany) or "lcc_eurasia" (pan-Eurasia). */
+  std::string projection = "utm32n";
+  /** Default ISO-3166-1 alpha-2 country code for traffic rules / signage ("DE", "PL", "BY", "RU", ...). */
+  std::string defaultCountry = "DE";
   std::string baseUrl = MAP_ASSETS_HF_URL;
   /** Per-cell MTI1 index filename ("tiles.mti" or legacy "tiles.idx"). */
   std::string tileIndex = "tiles.idx";
   GridSet cells;
   std::string backbone = "backbone.bbn";
+  /** Optional multi-repo dataset shards routing macro-cells to regional Hugging Face repos. */
+  std::vector<MacroShard> shards;
+  /** Optional per-cell ISO-2 country overrides keyed by "mx_mz". */
+  std::unordered_map<std::string, std::string> cellCountries;
   std::vector<PlaceJson> majorPlaces;
   std::vector<SpawnJson> spawns;
   WorldMetaJson meta;
+
+  WorldProjection worldProjection() const {
+    const double oe = (meta.originE != 0.0 || meta.originN != 0.0) ? meta.originE : WORLD_ORIGIN_E;
+    const double on = (meta.originE != 0.0 || meta.originN != 0.0) ? meta.originN : WORLD_ORIGIN_N;
+    return WorldProjection::fromName(projection, oe, on);
+  }
 };
 
 /** Parse a MacroWorldManifest from JSON (returns std::nullopt if invalid). */
@@ -174,8 +211,17 @@ class MacroWorldManager {
 
   const MacroWorldManifest& manifest() const { return manifest_; }
   const std::string& baseUrl() const { return manifest_.baseUrl; }
+  WorldProjection projection() const { return manifest_.worldProjection(); }
 
-  /** Asset URL builders targeting `<baseUrl>m/<mx>_<mz>/...`. */
+  /** Resolve the Hugging Face dataset shard and base URL owning macro-cell (mx, mz). */
+  const MacroShard* shardForCell(int mx, int mz) const;
+  const std::string& baseUrlForCell(int mx, int mz) const;
+
+  /** ISO-2 country tag ("DE", "PL", "CZ", "BY", "UA", "RU", ...) for a macro-cell or world point. */
+  std::string countryOfCell(int mx, int mz) const;
+  std::string countryAt(double x, double z) const;
+
+  /** Asset URL builders targeting `<shardOrBaseUrl>m/<mx>_<mz>/...`. */
   std::string cellPrefix(int mx, int mz) const;
   std::string tileIndexUrl(int mx, int mz) const;
   std::string tileTarUrl(int mx, int mz) const;

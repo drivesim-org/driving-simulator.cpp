@@ -87,7 +87,7 @@ void testPagedSparse() {
   CHECK(sp.set(14000000, nullptr) == nullptr, "set(nullptr) on empty slot returns null");
   CHECK(sp.allocatedPages() == pagesBeforeNull, "set(nullptr) does not allocate a page");
 
-  CHECK(sp.size() == 15500001u, "Sparse::size() == highestId + 1 (got %zu)", sp.size());
+  CHECK(sp.size() == 15500001u, "Sparse::size() == highestId + 1 (got %llu)", static_cast<unsigned long long>(sp.size()));
   CHECK(sp.count() == ids.size(), "Sparse::count() == %zu (got %zu)", ids.size(), sp.count());
   CHECK(sp.allocatedBytes() < 2u * 1024u * 1024u, "Sparse footprint < 2 MB (got %zu bytes, %zu pages)",
         sp.allocatedBytes(), sp.allocatedPages());

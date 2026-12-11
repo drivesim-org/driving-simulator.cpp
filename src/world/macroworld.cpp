@@ -71,7 +71,7 @@ int64_t macroGlobalId(int mx, int mz, uint32_t localId) {
     const uint64_t cellSlot = static_cast<uint64_t>(bz) * static_cast<uint64_t>(MACRO_ID_STRIDE) + static_cast<uint64_t>(bx);
     return static_cast<int64_t>((cellSlot << MACRO_LOCAL_SHIFT) | static_cast<uint64_t>(localId));
   }
-  // Extended fallback outside the primary 1,024 x 1,024 km frame: guaranteed disjoint from [0 .. 2^28).
+  // Extended fallback outside the primary 8,192 x 8,192 km frame: guaranteed disjoint from [0 .. 2^34).
   constexpr uint64_t PRIMARY_LIMIT = uint64_t{MACRO_ID_STRIDE * MACRO_ID_STRIDE} << MACRO_LOCAL_SHIFT;
   const uint64_t zx = zigZagEncode(mx) & 0xFFFFu;
   const uint64_t zz = zigZagEncode(mz) & 0xFFFFu;
@@ -99,29 +99,94 @@ bool decodeMacroGlobalId(int64_t globalId, int& mx, int& mz, uint32_t& localId) 
 std::optional<MacroWorldManifest> parseMacroWorldManifest(const Json& json) {
   if (!json.isObject()) return std::nullopt;
   const Json& cellsJson = json.at("cells");
-  if (!cellsJson.isObject()) return std::nullopt;
+  const Json& shardsJson = json.at("shards");
+  if (!cellsJson.isObject() && !shardsJson.isArray()) return std::nullopt;
 
   const auto numOr = [](const Json& j, double fallback) -> double { return j.isNumber() ? j.number : fallback; };
   const auto strOr = [](const Json& j, const char* fallback) -> std::string { return j.isString() ? j.str : std::string(fallback); };
   const auto boolOr = [](const Json& j, bool fallback) -> bool { return j.isBool() ? j.boolean : fallback; };
 
-  GridBits bits;
-  bits.x0 = static_cast<int>(numOr(cellsJson.at("x0"), 0.0));
-  bits.z0 = static_cast<int>(numOr(cellsJson.at("z0"), 0.0));
-  bits.w = static_cast<int>(numOr(cellsJson.at("w"), 0.0));
-  bits.h = static_cast<int>(numOr(cellsJson.at("h"), 0.0));
-  bits.bits = cellsJson.at("bits").asStr();
-  if (bits.w < 0 || bits.h < 0) return std::nullopt;
+  auto parseGridBitsObj = [&](const Json& obj, GridSet& out) -> bool {
+    if (!obj.isObject()) return false;
+    GridBits bits;
+    bits.x0 = static_cast<int>(numOr(obj.at("x0"), 0.0));
+    bits.z0 = static_cast<int>(numOr(obj.at("z0"), 0.0));
+    bits.w = static_cast<int>(numOr(obj.at("w"), 0.0));
+    bits.h = static_cast<int>(numOr(obj.at("h"), 0.0));
+    bits.bits = obj.at("bits").asStr();
+    if (bits.w < 0 || bits.h < 0) return false;
+    out = GridSet::from(bits);
+    return true;
+  };
 
   MacroWorldManifest m;
+  if (cellsJson.isObject()) {
+    if (!parseGridBitsObj(cellsJson, m.cells)) return std::nullopt;
+  }
+
   m.version = static_cast<int>(numOr(json.at("version"), 1.0));
   m.name = json.at("name").asStr();
+  const std::string projStr = json.at("projection").asStr();
+  m.projection = projStr.empty() ? std::string("utm32n") : std::string(projectionName(parseProjection(projStr)));
+  const std::string defCountry = json.at("defaultCountry").asStr();
+  if (!defCountry.empty()) m.defaultCountry = defCountry;
   m.baseUrl = normalizeBaseUrl(json.at("baseUrl").asStr());
   const std::string idxName = json.at("tileIndex").asStr();
   if (!idxName.empty()) m.tileIndex = idxName;
-  m.cells = GridSet::from(bits);
   const std::string bb = json.at("backbone").asStr();
   if (!bb.empty()) m.backbone = bb;
+
+  if (shardsJson.isArray()) {
+    std::vector<std::pair<int, int>> unionCells;
+    if (m.cells.w > 0 && m.cells.h > 0) {
+      for (int mz = m.cells.z0; mz < m.cells.z0 + m.cells.h; mz++) {
+        for (int mx = m.cells.x0; mx < m.cells.x0 + m.cells.w; mx++) {
+          if (m.cells.has(mx, mz)) unionCells.emplace_back(mx, mz);
+        }
+      }
+    }
+    const bool buildUnion = !cellsJson.isObject();
+    for (const Json& sj : shardsJson.array) {
+      if (!sj.isObject()) continue;
+      MacroShard sh;
+      sh.id = sj.at("id").asStr();
+      const std::string sb = sj.at("baseUrl").asStr();
+      sh.baseUrl = sb.empty() ? m.baseUrl : normalizeBaseUrl(sb);
+      sh.country = sj.at("country").asStr();
+      const Json& sc = sj.at("cells");
+      if (sc.isObject()) {
+        if (!parseGridBitsObj(sc, sh.cells)) return std::nullopt;
+        if (buildUnion) {
+          for (int mz = sh.cells.z0; mz < sh.cells.z0 + sh.cells.h; mz++) {
+            for (int mx = sh.cells.x0; mx < sh.cells.x0 + sh.cells.w; mx++) {
+              if (sh.cells.has(mx, mz)) unionCells.emplace_back(mx, mz);
+            }
+          }
+        }
+      }
+      const Json& bnd = sj.at("bounds");
+      if (bnd.isArray() && bnd.array.size() == 4) {
+        sh.hasBounds = true;
+        sh.minMx = static_cast<int>(numOr(bnd.array[0], 0.0));
+        sh.minMz = static_cast<int>(numOr(bnd.array[1], 0.0));
+        sh.maxMx = static_cast<int>(numOr(bnd.array[2], 0.0));
+        sh.maxMz = static_cast<int>(numOr(bnd.array[3], 0.0));
+      }
+      if (!sh.baseUrl.empty()) m.shards.push_back(std::move(sh));
+    }
+    if (buildUnion && !unionCells.empty()) {
+      m.cells = GridSet::of(unionCells);
+    }
+  }
+
+  const Json& countriesJ = json.at("countries");
+  if (countriesJ.isObject()) {
+    for (const auto& [cellKey, val] : countriesJ.object) {
+      if (val.isString() && !val.str.empty()) {
+        m.cellCountries[cellKey] = val.str;
+      }
+    }
+  }
 
   const Json& metaJ = json.at("meta");
   if (metaJ.isObject()) {
@@ -250,12 +315,43 @@ std::optional<MacroTileIndex> decodeMacroTileIndex(const Bytes& bytes) {
 
 MacroWorldManager::MacroWorldManager(MacroWorldManifest manifest) : manifest_(std::move(manifest)) {
   manifest_.baseUrl = normalizeBaseUrl(std::move(manifest_.baseUrl));
+  for (MacroShard& sh : manifest_.shards) {
+    sh.baseUrl = sh.baseUrl.empty() ? manifest_.baseUrl : normalizeBaseUrl(std::move(sh.baseUrl));
+  }
 }
 
 MacroWorldManager::~MacroWorldManager() { *alive_ = false; }
 
+const MacroShard* MacroWorldManager::shardForCell(int mx, int mz) const {
+  for (const MacroShard& sh : manifest_.shards) {
+    if (sh.contains(mx, mz)) return &sh;
+  }
+  return nullptr;
+}
+
+const std::string& MacroWorldManager::baseUrlForCell(int mx, int mz) const {
+  if (const MacroShard* sh = shardForCell(mx, mz); sh && !sh->baseUrl.empty()) {
+    return sh->baseUrl;
+  }
+  return manifest_.baseUrl;
+}
+
+std::string MacroWorldManager::countryOfCell(int mx, int mz) const {
+  if (const auto it = manifest_.cellCountries.find(macroCellKey(mx, mz)); it != manifest_.cellCountries.end() && !it->second.empty()) {
+    return it->second;
+  }
+  if (const MacroShard* sh = shardForCell(mx, mz); sh && !sh->country.empty()) {
+    return sh->country;
+  }
+  return manifest_.defaultCountry.empty() ? std::string("DE") : manifest_.defaultCountry;
+}
+
+std::string MacroWorldManager::countryAt(double x, double z) const {
+  return countryOfCell(macroIndex(x), macroIndex(z));
+}
+
 std::string MacroWorldManager::cellPrefix(int mx, int mz) const {
-  return manifest_.baseUrl + "m/" + macroCellKey(mx, mz) + "/";
+  return baseUrlForCell(mx, mz) + "m/" + macroCellKey(mx, mz) + "/";
 }
 
 std::string MacroWorldManager::tileIndexUrl(int mx, int mz) const {

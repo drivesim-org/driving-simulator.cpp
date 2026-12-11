@@ -174,6 +174,9 @@ else()
       endif()
     endif()
   endforeach()
+  if(TARGET fs_world AND TARGET fs_geo)
+    target_link_libraries(fs_world PUBLIC fs_geo)
+  endif()
   # the native 2D canvas paints with plutovg and reads SVG pictures with plutosvg (third_party/, MIT);
   # its fonts are in third_party/fonts (SIL OFL) – platform/native/canvas_native.cpp, canvas_fonts.cpp
   enable_language(C)

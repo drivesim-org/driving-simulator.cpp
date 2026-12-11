@@ -12,6 +12,7 @@
 #include <string>
 
 #include "core/task.h"
+#include "geo/proj.h"
 #include "platform/plat.h"
 #include "world/backbone.h"
 #include "world/loader.h"
@@ -84,6 +85,14 @@ class MapSource {
   Task<std::shared_ptr<const BackboneGraph>> loadBackbone();
   const std::shared_ptr<const BackboneGraph>& backbone() const { return backbone_; }
   void setBackbone(std::shared_ptr<const BackboneGraph> bb) { backbone_ = std::move(bb); }
+
+  /** Active map projection ("utm32n" or "lcc_eurasia") and WGS84 conversion helpers. */
+  WorldProjection projection() const;
+  std::pair<double, double> latLonToWorld(double latDeg, double lonDeg) const;
+  std::pair<double, double> worldToLatLon(double x, double z) const;
+
+  /** ISO-2 country tag at world position (x, z) for cross-border traffic rules & signage. */
+  std::string countryAt(double x, double z) const;
 
   /** Total payload bytes fetched by the active tile/macro-world backend. */
   double bytesFetched() const;

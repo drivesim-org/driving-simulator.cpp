@@ -166,8 +166,9 @@ Task<AddressSearchOf<PlaceHit>> BigMap::loadSearch() {
   // 2.0: the names of the roads loaded now (those that come later are noted as they come: noteStreets)
   if (streetsSeen != host.world->edges.size()) {
     std::vector<Edge*> all;
-    for (size_t i = 0; i < host.world->edges.size(); i++)
-      if (Edge* e = host.world->edges[static_cast<int64_t>(i)]) all.push_back(e);
+    all.reserve(host.world->edges.count());
+    for (Edge* e : host.world->edges)
+      if (e) all.push_back(e);
     noteStreets(all);
     streetsSeen = host.world->edges.size();
   }

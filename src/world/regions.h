@@ -55,7 +55,7 @@ struct Region {
   bool seamless = false;
 
   /** Whether this region activates the seamless macro-world streamer. */
-  bool isSeamless() const { return seamless || !worldUrl.empty() || id == "germany"; }
+  bool isSeamless() const { return seamless || !worldUrl.empty() || id == "germany" || id == "eurasia"; }
 };
 
 /** The index of map-assets: what regions exist, which one is the default. */

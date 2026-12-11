@@ -1,14 +1,14 @@
-name: Seamless Germany World Pipeline
+name: Seamless Germany & Eurasia World Pipeline
 
-# Manual cloud-runner workflow to pack any Bundesland or macro-cell batch into
-# 16 x 16 km macro-cells (m/<mx>_<mz>/tiles.{tar,mti}), build the Tier-1 highway
-# backbone (backbone.bbn), verify all MTI1/tar/BBN1 invariants, and optionally
-# publish directly to Hugging Face Datasets (drivesim/map-assets).
+# Manual cloud-runner workflow to pack any German Bundesland, Trans-Eurasian highway
+# corridor, or Eastern European / Russian regional shard into 16 x 16 km macro-cells
+# (m/<mx>_<mz>/tiles.{tar,mti}), build the Tier-1 highway backbone (backbone.bbn),
+# verify all MTI1/tar/BBN1 invariants, and optionally publish to Hugging Face Datasets.
 on:
   workflow_dispatch:
     inputs:
       bundesland:
-        description: "Target Bundesland or region batch (e.g. hessen, bayern, berlin-brandenburg, nrw, all)"
+        description: "Target Bundesland, corridor, or Eurasian region batch"
         required: true
         default: "hessen"
         type: choice
@@ -25,6 +25,30 @@ on:
           - sachsen-anhalt-thueringen
           - mecklenburg-vorpommern
           - all
+          - corridor-eurasia
+          - poland
+          - czechia-slovakia
+          - belarus-ukraine
+          - russia-west
+          - russia-ural-siberia
+      projection:
+        description: "Coordinate projection (utm32n for Germany, lcc_eurasia for pan-Eurasia up to 82.5 deg E)"
+        required: false
+        default: "utm32n"
+        type: choice
+        options:
+          - utm32n
+          - lcc_eurasia
+      shard_id:
+        description: "Optional multi-repo shard ID (e.g. world-de, world-pl, world-by-ua, world-ru-west, world-ru-ural-siberia)"
+        required: false
+        default: ""
+        type: string
+      country:
+        description: "Optional ISO-2 country tag for packed cells (e.g. DE, PL, CZ, BY, UA, RU)"
+        required: false
+        default: "DE"
+        type: string
       cells:
         description: "Optional comma-separated macro-cell filter (e.g. 12_12,12_13); empty packs all cells in batch"
         required: false
@@ -88,9 +112,22 @@ jobs:
         env:
           CELLS: ${{ inputs.cells }}
           HF_REPO: ${{ inputs.hf_repo }}
+          PROJECTION: ${{ inputs.projection }}
+          SHARD_ID: ${{ inputs.shard_id }}
+          COUNTRY: ${{ inputs.country }}
         run: |
           BASE_URL="https://huggingface.co/datasets/${HF_REPO}/resolve/main/"
-          ARGS=(--in work/src/tiles --out work/out --base-url "$BASE_URL" --name "Germany Seamless")
+          WORLD_NAME="Germany Seamless"
+          if [ "$PROJECTION" = "lcc_eurasia" ]; then
+            WORLD_NAME="Eurasia Seamless"
+          fi
+          ARGS=(--in work/src/tiles --out work/out --base-url "$BASE_URL" --name "$WORLD_NAME" --projection "$PROJECTION")
+          if [ -n "$COUNTRY" ]; then
+            ARGS+=(--country "$COUNTRY")
+          fi
+          if [ -n "$SHARD_ID" ]; then
+            ARGS+=(--shard "$SHARD_ID" --shard-base-url "$BASE_URL")
+          fi
           if [ -f work/src/map.json ]; then
             ARGS+=(--map work/src/map.json)
           fi

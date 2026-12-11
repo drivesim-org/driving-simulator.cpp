@@ -10,8 +10,9 @@
  * Usage:
  *   node tools/germany/pack-macro-cell.mjs --in <tiles-dir> --out <out-dir> \
  *     [--base-url https://huggingface.co/datasets/drivesim/map-assets/resolve/main/] \
- *     [--name "Germany Seamless"] [--backbone backbone.bbn] [--cells 12_12,12_13] \
- *     [--map path/to/map.json] [--no-gzip]
+ *     [--name "Germany Seamless"] [--projection utm32n|lcc_eurasia] \
+ *     [--default-country DE] [--country PL] [--shard world-pl] [--shard-base-url <url>] \
+ *     [--backbone backbone.bbn] [--cells 12_12,12_13] [--map path/to/map.json] [--no-gzip]
  */
 import {
   closeSync,
@@ -39,6 +40,11 @@ function parseArgs(argv) {
     outDir: '',
     baseUrl: DEFAULT_BASE_URL,
     name: 'Germany Seamless',
+    projection: '',
+    defaultCountry: '',
+    country: '',
+    shardId: '',
+    shardBaseUrl: '',
     backbone: 'backbone.bbn',
     mapJson: '',
     cells: null,
@@ -50,6 +56,11 @@ function parseArgs(argv) {
     else if (a === '--out' && i + 1 < argv.length) opts.outDir = argv[++i];
     else if (a === '--base-url' && i + 1 < argv.length) opts.baseUrl = argv[++i];
     else if (a === '--name' && i + 1 < argv.length) opts.name = argv[++i];
+    else if (a === '--projection' && i + 1 < argv.length) opts.projection = argv[++i];
+    else if (a === '--default-country' && i + 1 < argv.length) opts.defaultCountry = argv[++i].toUpperCase();
+    else if (a === '--country' && i + 1 < argv.length) opts.country = argv[++i].toUpperCase();
+    else if (a === '--shard' && i + 1 < argv.length) opts.shardId = argv[++i];
+    else if (a === '--shard-base-url' && i + 1 < argv.length) opts.shardBaseUrl = argv[++i];
     else if (a === '--backbone' && i + 1 < argv.length) opts.backbone = argv[++i];
     else if (a === '--map' && i + 1 < argv.length) opts.mapJson = argv[++i];
     else if ((a === '--cell' || a === '--cells') && i + 1 < argv.length) {
@@ -62,7 +73,9 @@ function parseArgs(argv) {
     else if (a === '--help' || a === '-h') {
       console.log(
         'Usage: node tools/germany/pack-macro-cell.mjs --in <tiles-dir> --out <out-dir> ' +
-          '[--base-url <url>] [--name <name>] [--backbone <path>] [--cells mx_mz,...] [--map map.json] [--no-gzip]',
+          '[--base-url <url>] [--name <name>] [--projection utm32n|lcc_eurasia] [--default-country DE] ' +
+          '[--country ISO2] [--shard <id>] [--shard-base-url <url>] [--backbone <path>] [--cells mx_mz,...] ' +
+          '[--map map.json] [--no-gzip]',
       );
       process.exit(0);
     } else {
@@ -72,9 +85,13 @@ function parseArgs(argv) {
   if (!opts.inDir || !opts.outDir) {
     throw new Error('Both --in <tiles-dir> and --out <out-dir> are required.');
   }
+  if (opts.projection && opts.projection !== 'utm32n' && opts.projection !== 'lcc_eurasia') {
+    throw new Error(`Unsupported --projection '${opts.projection}' (expected utm32n or lcc_eurasia).`);
+  }
   opts.inDir = resolve(opts.inDir);
   opts.outDir = resolve(opts.outDir);
   opts.baseUrl = opts.baseUrl.replace(/\/*$/, '/');
+  if (opts.shardBaseUrl) opts.shardBaseUrl = opts.shardBaseUrl.replace(/\/*$/, '/');
   return opts;
 }
 
@@ -340,13 +357,45 @@ function main() {
     }
   }
 
+  const mergedShards = Array.isArray(existing?.shards)
+    ? existing.shards.map((s) => ({ ...s }))
+    : [];
+  if (opts.shardId) {
+    const idx = mergedShards.findIndex((s) => s && s.id === opts.shardId);
+    const prevCells = idx >= 0 ? decodeGridBits(mergedShards[idx].cells) : new Set();
+    for (const ck of sortedCellKeys) prevCells.add(ck);
+    const shardObj = {
+      id: opts.shardId,
+      baseUrl: opts.shardBaseUrl || (idx >= 0 ? mergedShards[idx].baseUrl : '') || opts.baseUrl,
+      ...(opts.country || (idx >= 0 && mergedShards[idx].country)
+        ? { country: opts.country || mergedShards[idx].country }
+        : {}),
+      cells: encodeGridBits(prevCells),
+    };
+    if (idx >= 0) mergedShards[idx] = shardObj;
+    else mergedShards.push(shardObj);
+  }
+
+  const mergedCountries =
+    existing?.countries && typeof existing.countries === 'object' ? { ...existing.countries } : {};
+  if (opts.country && !opts.shardId) {
+    for (const ck of sortedCellKeys) mergedCountries[ck] = opts.country;
+  }
+
+  const resolvedProjection = opts.projection || existing?.projection || 'utm32n';
+  const resolvedDefaultCountry = opts.defaultCountry || existing?.defaultCountry || 'DE';
+
   const worldManifest = {
-    version: existing?.version ?? 1,
+    version: existing?.version ?? (mergedShards.length > 0 || resolvedProjection === 'lcc_eurasia' ? 2 : 1),
     name: opts.name || existing?.name || 'Germany Seamless',
+    projection: resolvedProjection,
+    defaultCountry: resolvedDefaultCountry,
     baseUrl: opts.baseUrl || existing?.baseUrl || DEFAULT_BASE_URL,
     tileIndex: 'tiles.mti',
     backbone: opts.backbone || existing?.backbone || 'backbone.bbn',
     cells: mergedCells,
+    ...(mergedShards.length > 0 ? { shards: mergedShards } : {}),
+    ...(Object.keys(mergedCountries).length > 0 ? { countries: mergedCountries } : {}),
     meta: {
       name: opts.name || existing?.meta?.name || 'Germany Seamless',
       generated: new Date().toISOString(),

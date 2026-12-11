@@ -154,7 +154,7 @@ def verify_backbone(bb_path: Path) -> Tuple[int, int, int]:
     return n, m, len(data)
 
 
-def validate_directory(root: Path) -> dict:
+def validate_directory(root: Path, shard_id: str | None = None) -> dict:
     world_path = root / "world.json"
     if not world_path.is_file():
         raise ValueError(f"Missing manifest: {world_path}")
@@ -162,8 +162,36 @@ def validate_directory(root: Path) -> dict:
     if not isinstance(manifest, dict) or not isinstance(manifest.get("cells"), dict):
         raise ValueError("world.json must be a JSON object with a 'cells' GridBits object")
 
+    projection = manifest.get("projection") or "utm32n"
+    if projection not in ("utm32n", "lcc_eurasia"):
+        raise ValueError(f"world.json unsupported projection '{projection}' (expected utm32n or lcc_eurasia)")
+
+    shards = manifest.get("shards") or []
+    if not isinstance(shards, list):
+        raise ValueError("world.json 'shards' must be an array")
+    selected_shard = None
+    for sh in shards:
+        if not isinstance(sh, dict):
+            raise ValueError("world.json shard entry must be an object")
+        if not sh.get("baseUrl"):
+            raise ValueError(f"world.json shard '{sh.get('id', '?')}' missing baseUrl")
+        if "cells" in sh and isinstance(sh["cells"], dict):
+            decode_grid_bits(sh["cells"])
+        if shard_id and sh.get("id") == shard_id:
+            selected_shard = sh
+
+    if shard_id and selected_shard is None:
+        raise ValueError(f"world.json does not declare shard '{shard_id}'")
+
+    countries = manifest.get("countries")
+    if countries is not None and not isinstance(countries, dict):
+        raise ValueError("world.json 'countries' must be an object mapping mx_mz -> ISO-2")
+
     mti_name = manifest.get("tileIndex") or "tiles.mti"
-    cells = decode_grid_bits(manifest["cells"])
+    if selected_shard is not None and isinstance(selected_shard.get("cells"), dict):
+        cells = decode_grid_bits(selected_shard["cells"])
+    else:
+        cells = decode_grid_bits(manifest["cells"])
     if not cells:
         raise ValueError("world.json declares 0 active macro-cells")
 
@@ -210,6 +238,8 @@ def validate_directory(root: Path) -> dict:
         "backbone": bb_info,
         "files": files_to_upload,
         "base_url": manifest.get("baseUrl", ""),
+        "projection": projection,
+        "shards": len(shards),
         "tile_index": mti_name,
     }
 
@@ -250,6 +280,7 @@ def main() -> int:
     )
     parser.add_argument("--dir", required=True, help="Directory containing world.json, m/<mx>_<mz>/, and backbone.bbn")
     parser.add_argument("--repo", default=DEFAULT_REPO, help=f"Hugging Face dataset repo ID (default: {DEFAULT_REPO})")
+    parser.add_argument("--shard", default=None, help="Optional world.json shard id to validate/upload exclusively")
     parser.add_argument("--revision", default="main", help="Target git branch/revision on Hugging Face (default: main)")
     parser.add_argument(
         "--message",
@@ -266,7 +297,7 @@ def main() -> int:
 
     root = Path(args.dir).resolve()
     try:
-        summary = validate_directory(root)
+        summary = validate_directory(root, shard_id=args.shard)
     except Exception as exc:
         print(f"upload-hf: VALIDATION FAILED: {exc}", file=sys.stderr)
         return 1
@@ -279,6 +310,7 @@ def main() -> int:
     print("upload-hf: VALIDATION OK")
     print(f"  root:       {root}")
     print(f"  repo:       https://huggingface.co/datasets/{args.repo} (rev: {args.revision})")
+    print(f"  projection: {summary['projection']} (shards: {summary['shards']})")
     print(f"  cells:      {summary['cells']} macro-cell(s) ({summary['tile_index']})")
     print(f"  tiles:      {summary['tiles']} tile(s) verified across all Range offsets & ustar headers")
     print(f"  payload:    tar={summary['tar_bytes'] / (1024 * 1024):.2f} MB, mti={summary['mti_bytes'] / 1024:.1f} KB")

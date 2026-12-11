@@ -1,32 +1,61 @@
-# Seamless All-Germany Asset Pipeline
+# Seamless Germany & Pan-Eurasia Asset Pipeline
 
 Tools in `tools/germany/` pack 500 m DriveSim map tiles and regional road networks into the
 seamless 16 x 16 km macro-cell layout streamed by `MacroWorldManager` (`src/world/macroworld.{h,cpp}`),
-`MapSource` (`src/world/mapsource.{h,cpp}`), and `BackboneRouter` (`src/world/backbone.{h,cpp}`).
+`MapSource` (`src/world/mapsource.{h,cpp}`), `WorldProjection` (`src/geo/proj.{h,cpp}`), and
+`BackboneRouter` (`src/world/backbone.{h,cpp}`).
 
-## Asset Layout (Hugging Face Datasets: `drivesim/map-assets`)
+## Pan-Eurasian Scaling (Germany -> Eastern Europe -> Russia up to 82.5 deg E)
+
+- **Projections**:
+  - `"utm32n"` (legacy Germany): ETRS89 / UTM Zone 32N origin `E 528000 / N 5678000`.
+  - `"lcc_eurasia"` (pan-Eurasia): WGS84 Lambert Conformal Conic (2SP) with standard parallels
+    `47.0 deg N` / `60.0 deg N` and origin `(51.2535 deg N, 9.4000 deg E)` (Baunatal/Kassel `(0, 0)`),
+    keeping scale distortion `< 1.2%` across 5,500+ km from Western Europe through Poland, Belarus,
+    Ukraine, Moscow, Kazan, Yekaterinburg, and Omsk up to `82.5 deg E` (excluding Novosibirsk city).
+- **Global ID Space**: `MACRO_ID_STRIDE = 512`, `MACRO_ID_BIAS = 256` (`8,192 x 8,192 km`,
+  collision-free `[0 .. 2^34)`), backed by 64-bit hash-paged `Sparse<T>` (`< 100 KB` directory overhead,
+  safe on both 64-bit native and 32-bit WebAssembly).
+- **Multi-Repo Hugging Face Shards**: `world.json` supports an optional `"shards"` array routing each
+  macro-cell cleanly to regional HF Dataset repositories (`drivesim/map-assets`, `drivesim/world-pl`,
+  `drivesim/world-cz-sk`, `drivesim/world-by-ua`, `drivesim/world-ru-west`, `drivesim/world-ru-ural-siberia`),
+  plus per-cell ISO-2 `"countries"` tags (`DE`, `PL`, `CZ`, `BY`, `UA`, `RU`, ...) queried via
+  `MapSource::countryAt(x, z)`.
+
+## Asset Layout (Hugging Face Datasets)
 
 ```text
-world.json                      MacroWorldManifest (cells GridBits, baseUrl, tileIndex, backbone, spawns, majorPlaces)
-backbone.bbn                    Tier-1 nationwide highway graph ("BBN1": motorway, trunk, primary, secondary)
+world.json                      MacroWorldManifest (projection, defaultCountry, cells, shards, countries, baseUrl, tileIndex, backbone, spawns, majorPlaces)
+backbone.bbn                    Tier-1 continental highway graph ("BBN1": motorway, trunk, primary, secondary)
 m/<mx>_<mz>/tiles.mti           Compact binary tile index ("MTI1", <= 10.25 KB for up to 1,024 tiles)
 m/<mx>_<mz>/tiles.tar           Uncompressed POSIX ustar tar archive served via HTTP Range requests
 m/<mx>_<mz>/w/<cx>_<cz>.json.gz Optional 4 km road network chunks (4 x 4 = 16 chunks per macro-cell)
 ```
 
-- Shared coordinate frame: UTM Zone 32N origin `E 528000 / N 5678000`, `GRID_OFFSET = 200,000 m`.
+- Shared `GRID_OFFSET = 200,000 m`.
 - Tile index `(ix, iz)` belongs to macro-cell `(mx, mz) = (floor(ix / 32), floor(iz / 32))` with
   `localIdx = (iz - mz * 32) * 32 + (ix - mx * 32)` in `[0 .. 1023]`.
 
 ## Commands
 
-### 1. Pack 500 m `.fsb` / `.fsb.gz` tiles into macro-cells
+### 0. Verify pan-Eurasian LCC projection & inspect Trans-Eurasian highway corridor cells
+
+```bash
+node tools/germany/projection.mjs --check
+node tools/germany/projection.mjs --corridor
+```
+
+### 1. Pack 500 m `.fsb` / `.fsb.gz` tiles into macro-cells (Germany or Eurasian shard)
 
 ```bash
 node tools/germany/pack-macro-cell.mjs \
   --in /path/to/tiles \
-  --out /tmp/germany-out \
+  --out /tmp/eurasia-out \
   --map /path/to/map.json \
+  --projection lcc_eurasia \
+  --shard world-pl \
+  --shard-base-url https://huggingface.co/datasets/drivesim/world-pl/resolve/main/ \
+  --country PL \
   --base-url https://huggingface.co/datasets/drivesim/map-assets/resolve/main/
 ```
 

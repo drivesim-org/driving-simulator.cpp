@@ -402,7 +402,7 @@ class BigMap {
   /** the streets of the pieces loaded so far (ui/streetbook.h) */
   StreetBook streets;
   /** how many roads of the world were looked at for their names (they are looked at again when there are more) */
-  size_t streetsSeen = 0;
+  uint64_t streetsSeen = 0;
   /** what is offered before anything is typed: the towns of the map, the biggest and nearest first */
   std::vector<PlaceHit> browsePlaces();
   /** the online place search's hits (ui/onlinesearch.h) as the map leads to them */
