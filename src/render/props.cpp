@@ -671,6 +671,7 @@ void PropRenderer::remove(const LoadedTile& tile) {
   if (p == perTile_.end()) return;
   parked.remove(tile);
   treeModels.remove(tile.key);  // (2.6.13 lane trees)
+  if (p->second.group && tile.group) tile.group->remove(p->second.group);
   for (TreeMesh& t : p->second.trees) t.mesh->dispose();
   if (p->second.cones) p->second.cones->dispose();
   if (p->second.coronas) p->second.coronas->dispose();

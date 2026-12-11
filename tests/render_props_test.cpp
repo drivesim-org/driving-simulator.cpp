@@ -308,6 +308,7 @@ static void testEmptyTile() {
   assert(tile.group->children.size() == 1 && tile.group->children[0]->children.empty());
   props.update(0, 0);
   props.remove(tile);
+  assert(tile.group->children.empty());
 }
 
 int main() {
