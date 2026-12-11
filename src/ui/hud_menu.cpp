@@ -689,9 +689,9 @@ void Hud::showPause() {
     tile("🧭", t(root.closest(".flying") ? "tbAutopilot" : "demo"), [this] { run(onDemo); });
     // on foot: the walker follows the player's real position (the browser asks first)
     if (liveOffer) tile("📡", t(liveOn ? "liveLocationOff" : "liveLocation"), [this] { run(onLiveLocation); }, liveOn ? "on" : "");
-    // the arcade mode: the world at another moment, the time faster while the autopilot drives
-    if (arcade && arcadePanel) tile("🕹️", t("arcadeTitle"), [this] { showArcade(); });
   }
+  // 2.7.2: arcade mode (time of day, weather, clock rate) also available in crane, tram & forklift free sessions
+  if (arcade && arcadePanel && canFinish) tile("🕹️", t("arcadeTitle"), [this] { showArcade(); });
   if (onReplay) {
     const std::function<void()> go = onReplay;
     tile("⏪", t("replay"), go);

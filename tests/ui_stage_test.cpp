@@ -148,6 +148,11 @@ int main() {
     assert((ids("tram") == std::vector<std::string>{"free", "demo", "tramLine"}));
     assert((ids("plane") == std::vector<std::string>{"free", "demo"}));
     assert((ids("pedestrian") == std::vector<std::string>{"free", "show"}));
+    // 2.7.2: cranes have crane-specific modes (construction site crane work, optional showroom; no street demo/tour/road lessons)
+    assert((ids("mobileCrane") == std::vector<std::string>{"free", "show"}));
+    assert((ids("loaderCrane") == std::vector<std::string>{"free", "show"}));
+    assert((ids("towerCrane") == std::vector<std::string>{"free", "show"}));
+    assert((ids("mobileCrane", false) == std::vector<std::string>{"free"}));
     assert(!has(ids("tractor"), "motorway") && has(ids("tractor"), "exam"));
     std::vector<std::string> groupsOf;
     for (const StageMode& m : stageModes("car", true))

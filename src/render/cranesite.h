@@ -89,10 +89,15 @@ class CraneSiteScene {
 
   /** The place a load goes: a green rectangle the load's size on what it lies on, and a pillar of light above it (seen from afar). */
   void showZone(const WorldZone* zone, const LoadDef* def);
+  void syncDeliveryTruck();
   void clear();
 
   /** the tower crane standing on the site when the player works another crane (null: the player's own is there) */
   std::unique_ptr<TowerCraneModel> tower;
+  /** 2.7.2: procedural vs experimental 3D Blender flatbed delivery truck on the site road */
+  std::shared_ptr<Group> deliveryProc_;
+  std::shared_ptr<Group> deliveryExpAnchor_;
+  std::unique_ptr<ExpVehicleRig> deliveryExp_;
   std::vector<GeometryPtr> made;
   std::unordered_map<std::string, DrawnLoad> loads;
   std::shared_ptr<Group> zoneMesh;

@@ -10,6 +10,7 @@
 #include "core/js.h"
 #include "engine/geometries.h"
 #include "platform/canvas.h"
+#include "render/expvehicle.h"
 #include "render/truck.h"
 #include "sim/crane.h"
 
@@ -449,15 +450,33 @@ bool CraneSiteScene::show(const SitePlacement& p, const std::function<double(dou
       }
     }
   }
-  // the delivery truck: cab, chassis, wheels, its flatbed
+  // the delivery truck: cab, chassis, wheels, its flatbed (kept in its own group so experimental 3D flatbed truck can replace it)
   const Delivery& D = DELIVERY;
-  b.box(k.TRUCK_CAB, D.cab.u0, D.cab.u1, D.cab.y0 + 0.9, D.cab.y1, D.cab.w0, D.cab.w1);
-  b.box(k.DARK, D.cab.u0, D.cab.u1, 0.45, 0.95, D.cab.w0 + 0.05, D.cab.w1 - 0.05);
-  b.box(GLASS(), D.cab.u1 - 0.01, D.cab.u1 + 0.01, 2.0, 2.9, D.cab.w0 + 0.1, D.cab.w1 - 0.1);
-  b.box(k.DARK, D.chassis.u0, D.chassis.u1, 0.75, D.bed.y - 0.15, D.chassis.w0, D.chassis.w1);
-  b.box(k.PLANK, D.bed.u0, D.bed.u1, D.bed.y - 0.15, D.bed.y, D.bed.w0, D.bed.w1);
-  for (const double u : {6.4, 7.8, 12.9})
-    for (const double w : {D.bed.w0 + 0.3, D.bed.w1 - 0.3}) b.cyl(k.TYRE, u, 0.5, w, 0.5, 0.4, 'z', 16);
+  {
+    auto dp = make<Group>();
+    dp->name = "crane site delivery truck";
+    Parts dt;
+    dt.box(k.TRUCK_CAB, D.cab.u0, D.cab.u1, D.cab.y0 + 0.9, D.cab.y1, D.cab.w0, D.cab.w1);
+    dt.box(k.DARK, D.cab.u0, D.cab.u1, 0.45, 0.95, D.cab.w0 + 0.05, D.cab.w1 - 0.05);
+    dt.box(GLASS(), D.cab.u1 - 0.01, D.cab.u1 + 0.01, 2.0, 2.9, D.cab.w0 + 0.1, D.cab.w1 - 0.1);
+    dt.box(k.DARK, D.chassis.u0, D.chassis.u1, 0.75, D.bed.y - 0.15, D.chassis.w0, D.chassis.w1);
+    dt.box(k.PLANK, D.bed.u0, D.bed.u1, D.bed.y - 0.15, D.bed.y, D.bed.w0, D.bed.w1);
+    for (const double u : {6.4, 7.8, 12.9})
+      for (const double w : {D.bed.w0 + 0.3, D.bed.w1 - 0.3}) dt.cyl(k.TYRE, u, 0.5, w, 0.5, 0.4, 'z', 16);
+    dt.build(*dp);
+    site->add(dp);
+    deliveryProc_ = dp;
+
+    // 2.7.2: Detailed 3D Actros flatbed delivery truck aligned directly onto DELIVERY cab & flatbed
+    auto ea = make<Group>();
+    ea->name = "crane site delivery truck exp";
+    ea->position.set(10.1, 0.0, -20.5);
+    ea->rotation.y = SITE_EAST;
+    site->add(ea);
+    deliveryExpAnchor_ = ea;
+    deliveryExp_ = std::make_unique<ExpVehicleRig>();
+    ea->add(deliveryExp_->holder);
+  }
   // the office and the store at the depot, the site's sign
   for (const SiteSolid& o : OFFICES) {
     b.box(k.WHITE, o.u0, o.u1, o.y0, o.y1, o.w0, o.w1);
@@ -513,11 +532,25 @@ bool CraneSiteScene::show(const SitePlacement& p, const std::function<double(dou
     tower = std::move(t);
   }
   g.visible = true;
+  syncDeliveryTruck();
   return complete;
+}
+
+void CraneSiteScene::syncDeliveryTruck() {
+  if (!deliveryProc_ || !deliveryExp_) return;
+  if (expvehicle::enabled()) {
+    const bool ready = deliveryExp_->sync("loader_crane_truck", ModelLod::Full, 0x2b6ca8);
+    if (ready) deliveryExp_->setCraneAttachmentVisible(false);
+    deliveryProc_->visible = !ready;
+  } else {
+    if (deliveryExp_->active()) deliveryExp_->clear();
+    deliveryProc_->visible = true;
+  }
 }
 
 void CraneSiteScene::tick(double now) {
   if (tower) tower->flash(now);
+  syncDeliveryTruck();
 }
 
 void CraneSiteScene::update(const std::vector<WorldLoad>& loads, const Vector3* hook, const CraneSiteTarget* target, double now) {
@@ -642,6 +675,9 @@ void CraneSiteScene::clear() {
   zoneMesh = nullptr;
   zoneFor = "";
   tower = nullptr;
+  deliveryProc_.reset();
+  deliveryExpAnchor_.reset();
+  deliveryExp_.reset();
 }
 
 void CraneSiteScene::hide() {

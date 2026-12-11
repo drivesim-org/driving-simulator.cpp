@@ -46,6 +46,8 @@ bool hasCrane(const std::string& text) {
   return low.find("crane") != std::string::npos;
 }
 
+bool isCraneKind(const VehicleKind& kind) { return kind == "mobileCrane" || kind == "loaderCrane" || kind == "towerCrane"; }
+
 int wrap(int i, int n) { return ((i % n) + n) % n; }
 
 bool isAlnum(char ch) { return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'); }
@@ -183,6 +185,12 @@ std::string shortName(const std::string& name, const std::string& licence) {
 }
 
 std::vector<StageMode> stageModes(const VehicleKind& kind, bool hasYard, const std::vector<LessonDef>& lessons) {
+  // 2.7.2: cranes have their own dedicated construction-site workflow (not street demo/tour/road driving lessons)
+  if (isCraneKind(kind)) {
+    std::vector<StageMode> out{{.id = "free", .group = "drive"}};
+    if (hasYard) out.push_back({.id = "show", .group = "drive"});
+    return out;
+  }
   // (a vehicle of the road: not the tram on its tracks, not the aeroplane, not on foot)
   const bool road = std::find(ROAD_VEHICLE_KINDS.begin(), ROAD_VEHICLE_KINDS.end(), kind) != ROAD_VEHICLE_KINDS.end();
   std::vector<StageMode> out{{.id = "free", .group = "drive"}};
@@ -266,6 +274,18 @@ StagePlace stagePlace(const VehicleKind& kind, const Settings::LastStart& last, 
     p.state = "ok";
     return p;
   }
+  if (isCraneKind(kind)) {
+    StagePlace p;
+    p.request.spawn = spawn;
+    const double sx = spawns.empty() ? 0.0 : spawns[static_cast<size_t>(spawn)].x;
+    const double sz = spawns.empty() ? 0.0 : spawns[static_cast<size_t>(spawn)].z;
+    const double syaw = spawns.empty() ? 0.0 : spawns[static_cast<size_t>(spawn)].yaw;
+    p.preview = MenuPreview{.kind = kind, .x = sx, .z = sz, .yaw = syaw};
+    p.town = "";
+    p.name = "";
+    p.state = "ok";
+    return p;
+  }
   if (spawns.empty()) return missing(true);
   const std::optional<AddressHit>& address = last.address;
   const SpawnJson& sp = spawns[static_cast<size_t>(spawn)];
@@ -319,8 +339,10 @@ namespace {
 
 /** How tall the models are (m). */
 double heightOf(const std::string& model) {
-  static const std::map<std::string, double>* h = new std::map<std::string, double>{{"car", 1.5},     {"motorcycle", 1.4}, {"walker", 1.8},     {"plane", 2.6}, {"tractor", 3},
-                                                                                     {"minibus", 2.8}, {"bus", 3.2},        {"truckLight", 3.4}, {"truck", 3.8}, {"tram", 3.6}};
+  static const std::map<std::string, double>* h =
+      new std::map<std::string, double>{{"car", 1.5},        {"motorcycle", 1.4}, {"walker", 1.8},      {"plane", 2.6},      {"tractor", 3},
+                                        {"minibus", 2.8},    {"bus", 3.2},        {"truckLight", 3.4},  {"truck", 3.8},      {"tram", 3.6},
+                                        {"mobileCrane", 4.2}, {"loaderCrane", 3.6}, {"towerCrane", 38.0}, {"forklift", 2.4}};
   const auto it = h->find(model);
   return it != h->end() ? it->second : 3;
 }
@@ -683,6 +705,7 @@ struct Menu {
     for (const StageExtraMode& m : extras)
       if (m.id == id) return {m.label, !m.icon.empty() ? std::string("<svg ") + LINE + ">" + m.icon + "</svg>" : icon("theory"), m.label};
     if (id == "free") {
+      if (isCraneKind(kind)) return {t("craneWork"), icon("crane"), t("craneWorkDesc")};
       const std::string hint = t(kind == "tram" ? "freeTramDesc" : kind == "pedestrian" ? "freeWalkDesc" : kind == "plane" ? "freeFlyDesc" : "freeDesc");
       return {t(kind == "plane" ? "freeFly" : "free"), icon(kind == "plane" ? "takeoff" : kind == "pedestrian" ? "foot" : "free"), hint};
     }
@@ -749,6 +772,20 @@ void fillPlace(const std::shared_ptr<Menu>& m, const El& box) {
       });
     }
   };
+  if (isCraneKind(kind)) {
+    box.append(el("p", "st-note", m->t("craneWorkDesc")));
+    std::vector<Chip> cranes;
+    for (const VehicleKind& ck : std::vector<VehicleKind>{"mobileCrane", "loaderCrane", "towerCrane"}) {
+      if (!VEHICLES.find(ck)) continue;
+      const VehicleDef& cd = VEHICLES.at(ck);
+      cranes.push_back(Chip{.text = shortName(m->t(cd.name), cd.licence), .on = ck == kind, .key = "crane-" + ck, .act = [m, ck] {
+                              st().sheet = "";
+                              m->choose(ck, 0);
+                            }});
+    }
+    chips(line(box, icon("crane"), m->t("craneSite")), cranes);
+    return;
+  }
   if (kind == "plane" && c.runways && !c.runways->empty() && place.state == "ok") {
     const std::vector<RunwayChoice> list = *c.runways;
     std::vector<std::pair<std::string, std::string>> fields;
@@ -1175,14 +1212,16 @@ El stageMenu(const StageContext& c) {
     const auto it = std::find(groupKinds.begin(), groupKinds.end(), k);
     return it == groupKinds.end() ? -1 : static_cast<int>(it - groupKinds.begin());
   };
+  const bool craneGroup = group && group->id == "crane";
   for (const VehicleKind& k : groupKinds) {
     const VehicleDef& d = VEHICLES.at(k);
-    if (d.licence.empty()) continue;
+    if (!craneGroup && d.licence.empty()) continue;
+    const std::string pillText = craneGroup ? shortName(t(d.name), d.licence) : d.licence;
     if (groupKinds.size() == 1) {
-      classes.append(el("span", "st-cls on", d.licence));
+      classes.append(el("span", "st-cls on", pillText));
       continue;
     }
-    El b = el("button", std::string("st-cls") + (k == kind ? " on" : ""), d.licence);
+    El b = el("button", std::string("st-cls") + (k == kind ? " on" : ""), pillText);
     b.type("button");
     b.title(t(d.name));
     b.setAttribute("aria-label", t(d.name));
@@ -1196,9 +1235,10 @@ El stageMenu(const StageContext& c) {
   const bool hasOptions = def.model == "car" || def.model == "motorcycle" || def.powers.size() > 1 || trailerPartner(kind).has_value() || kind == "tram" || kind == "pedestrian";
   if (hasOptions) title.append(iconButton("st-opts", icon("sliders"), t("menuOptions"), "options", [m] { open(m, "options"); }));
 
-  // where: the place of the drive's beginning
+  // where: the place of the drive's beginning (cranes always work on the dedicated construction site)
   std::string placeText;
-  if (place.state == "loading") placeText = t("realityLoading");
+  if (isCraneKind(kind)) placeText = t("craneSite");
+  else if (place.state == "loading") placeText = t("realityLoading");
   else if (place.state == "none") placeText = "–";
   else {
     // ([town, end or name].filter((x, i, all) => x && (i === 0 || x !== all[0])).join(' · '))
@@ -1221,7 +1261,7 @@ El stageMenu(const StageContext& c) {
     b.onclick(std::move(act));
     return b;
   };
-  El placeBtn = pill("st-place", icon("pin"), placeText, t("startPoint"), "place", [m] { open(m, "place"); });
+  El placeBtn = pill("st-place", icon(isCraneKind(kind) ? "crane" : "pin"), placeText, isCraneKind(kind) ? t("craneSite") : t("startPoint"), "place", [m] { open(m, "place"); });
 
   // what: the way to play chosen
   const ModeLook chosen = m->modeOf(mode);

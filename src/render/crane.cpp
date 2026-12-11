@@ -772,9 +772,34 @@ void MobileCraneModel::update(const CarVisualState& s, double dt, double now) {
   // the beacons flash while the crane works
   const bool on = operating && jsMod(std::floor(now * 2.5), 2) == 0;
   for (const auto& b : beacons) b->material = on ? AMBER() : TAIL();
-  if (expRig_ && expRig_->active()) {
-    expRig_->setWheels(s.wheelSteer, s.wheelSpin, wheelY, 0.69);
-    expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+  // 2.7.2: sync experimental mobile crane in update() too so driving wheels, steering & suspension animate immediately
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      body->add(expRig_->holder);
+    }
+    const bool ready = expRig_->sync("mobile_crane", ModelLod::Full);
+    for (const ObjectPtr& ch : body->children) {
+      if (ch == expRig_->holder) continue;
+      bool isMat = false;
+      for (const auto& mt : mats)
+        if (ch == mt) isMat = true;
+      if (!isMat) ch->visible = !ready;
+    }
+    if (ready) {
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, wheelY, 0.69);
+      expRig_->setSteeringWheel(s.steerWheel);
+      expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+    }
+  } else if (expRig_ && expRig_->active()) {
+    expRig_->clear();
+    for (const ObjectPtr& ch : body->children) {
+      if (ch == expRig_->holder) continue;
+      bool isMat = false;
+      for (const auto& mt : mats)
+        if (ch == mt) isMat = true;
+      if (!isMat) ch->visible = true;
+    }
   }
 }
 
@@ -881,6 +906,33 @@ void MobileCraneModel::pose(const Crane& c, double now) {
       for (size_t i = 0; i < 4 && i < c.beams.size(); ++i) ep.beams[i] = c.beams[i];
       for (size_t i = 0; i < 4 && i < c.jacks.size(); ++i) ep.jacks[i] = c.jacks[i];
       expRig_->setCraneState("mobile", ep);
+      if (droop > 1e-4) {
+        std::vector<double> drooped(wheelY.size(), 0.69);
+        for (size_t i = 0; i < wheelY.size(); i++) drooped[i] = at(wheelY, i, 0.69) - droop;
+        expRig_->setWheels({}, {}, drooped, 0.69);
+      }
+      // Align timber outrigger mats directly beneath the GLB's hydraulic outrigger jacks,
+      // and anchor the top of the 4 live hoist falls directly to the GLB boom-head sheaves!
+      inner->updateMatrixWorld(true);
+      static constexpr const char* kJackNodes[4] = {"Outrig_FL_Jack", "Outrig_FR_Jack", "Outrig_RL_Jack", "Outrig_RR_Jack"};
+      for (size_t i = 0; i < 4 && i < mats.size(); i++) {
+        if (auto jn = expRig_->node(kJackNodes[i])) {
+          Vector3 wp;
+          wp.setFromMatrixPosition(jn->matrixWorld);
+          body->worldToLocal(wp);
+          mats[i]->position.set(wp.x, c.padGround[i] - lift, wp.z);
+        }
+      }
+      if (auto headNode = expRig_->node("Hook_Hang_Pivot")) {
+        Vector3 headLocal;
+        headLocal.setFromMatrixPosition(headNode->matrixWorld);
+        inner->worldToLocal(headLocal);
+        for (int i = 0; i < 4; i++) {
+          const double side = -0.18 + i * 0.12;
+          tmp2.set(headLocal.x + side * co, headLocal.y - 0.12, headLocal.z - side * sn);
+          falls[i]->set(tmp2, tmp.set(local.x + side * co * 0.8, local.y - 0.15, local.z - side * sn * 0.8));
+        }
+      }
     }
   } else if (expRig_ && expRig_->active()) {
     expRig_->clear();
@@ -1067,9 +1119,23 @@ void LoaderCraneModel::update(const CarVisualState& s, double dt, double now) {
     w.position.y = at(s.wheelY, i, 0.5);
     w.rotation.set(-at(s.wheelSpin, i, 0), i < 2 ? -at(s.wheelSteer, i, 0) : 0, 0, Euler::YXZ);
   }
-  if (expRig_ && expRig_->active()) {
-    expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, 0.5);
-    expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+  if (expvehicle::enabled()) {
+    if (!expRig_) {
+      expRig_ = std::make_unique<ExpVehicleRig>();
+      body->add(expRig_->holder);
+    }
+    const bool ready = expRig_->sync("loader_crane_truck", ModelLod::Full);
+    for (const ObjectPtr& ch : body->children)
+      if (ch != expRig_->holder) ch->visible = !ready;
+    if (ready) {
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, 0.5);
+      expRig_->setSteeringWheel(s.steerWheel);
+      expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+    }
+  } else if (expRig_ && expRig_->active()) {
+    expRig_->clear();
+    for (const ObjectPtr& ch : body->children)
+      if (ch != expRig_->holder) ch->visible = true;
   }
 }
 

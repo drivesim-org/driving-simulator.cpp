@@ -103,16 +103,19 @@ void Hud::showStage(const std::vector<SpawnJson>& spawnList) {
     if (r.ok) co_return StageContext::Here{.hit = AddressHit{.label = t("myLocation"), .street = "", .x = r.x, .z = r.z, .exact = false}, .error = ""};
     co_return StageContext::Here{.hit = std::nullopt, .error = t(r.why == "outside" ? "myLocationOutside" : r.why == "denied" ? "myLocationDenied" : "myLocationNone")};
   };
-  // the theory lessons: difficult situations shown on the practice yard (game/theorymode.ts) – for everything but the aeroplane
-  std::vector<VehicleKind> notPlane;
+  // the theory lessons: difficult situations shown on the practice yard (game/theorymode.ts) – for road vehicles (not aeroplane or cranes)
+  std::vector<VehicleKind> theoryKinds;
   for (const VehicleKind& k : VEHICLE_KINDS)
-    if (k != "plane") notPlane.push_back(k);
-  c.extraModes.push_back(StageExtraMode{.id = "theory", .label = t("theory.title"), .icon = "", .kinds = notPlane, .yard = true});
-  // the set routes (game/routepresets.ts): a page of them – a tap starts the drive at the first place of one
+    if (k != "plane" && k != "mobileCrane" && k != "loaderCrane" && k != "towerCrane") theoryKinds.push_back(k);
+  c.extraModes.push_back(StageExtraMode{.id = "theory", .label = t("theory.title"), .icon = "", .kinds = theoryKinds, .yard = true});
+  // the set routes (game/routepresets.ts): a page of them – a tap starts the drive at the first place of one (not cranes)
+  std::vector<VehicleKind> routeKinds;
+  for (const VehicleKind& k : ROAD_VEHICLE_KINDS)
+    if (k != "mobileCrane" && k != "loaderCrane" && k != "towerCrane") routeKinds.push_back(k);
   c.extraModes.push_back(StageExtraMode{.id = "routes",
                                         .label = t("routes.title"),
                                         .icon = R"(<path d="M5 20c0-6 14-4 14-10a4 4 0 0 0-8 0"/><circle cx="5" cy="20" r="1.5"/><circle cx="11" cy="10" r="1.5"/>)",
-                                        .kinds = ROAD_VEHICLE_KINDS,
+                                        .kinds = routeKinds,
                                         .run = [this, spawns] {
                                           setOverlay(routePresetPage(
                                               tFn(), [this](const std::string& id) { onStart(StartRequest{.mode = routeMode(id), .spawn = 0}); },
