@@ -1033,6 +1033,10 @@ void VehicleDamageRig::captureDeformableMeshes() {
 
           // Detect panel affinity & disconnected GLB front/rear bumper islands (zero stretched seams!)
           const MeshAffinity aff = detectMeshAffinity(*m);
+          // Keep internal door/hood/fender plates & beams locked to outer sheet-metal compliance so they never poke through on crumple.
+          if (containsAny(lowerStr(m->name), {"door_", "hood_", "trunk_", "bonnet_", "fender_"})) {
+            tr.skinScale = 1.0;
+          }
           classifyBumperIslands(*cloned, tr.restRoot, zFront_, zRear_, yMin_, tr.skinScale, aff,
                                 tr.islandTag, tr.hasFrontBumperIsland, tr.hasRearBumperIsland);
 

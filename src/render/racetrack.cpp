@@ -3,17 +3,27 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <unordered_map>
 
 #include "core/geom.h"
 #include "engine/geometries.h"
+#include "engine/gltf.h"
 #include "engine/renderer.h"
+#include "patch/assets.h"
 #include "platform/canvas.h"
+#include "render/assetmodels.h"
 #include "render/carshapes.h"
 #include "render/expvehicle.h"
 #include "render/vehiclestream.h"
+#ifndef __EMSCRIPTEN__
+#include "platform/native/canvas_native.h"
+#endif
 
 namespace fs {
 
@@ -85,11 +95,274 @@ TexturePtr makeRepeatTex(std::vector<uint8_t> px, int w, int h, bool srgb) {
   return t;
 }
 
-// PBR pair: albedo + tangent normal/roughness map derived from heightfield
+// PBR triplet: albedo + tangent normal map + optional separate roughness map (real Poly Haven or fallback)
 struct PbrPair {
   TexturePtr albedo;
   TexturePtr normRough;
+  TexturePtr roughMap;
+  bool realPolyHaven = false;
 };
+
+std::string& rtPbrDirStorage() {
+  static auto* s = new std::string();
+  return *s;
+}
+
+std::string rtToLower(std::string_view s) {
+  std::string out(s);
+  for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return out;
+}
+
+#ifndef __EMSCRIPTEN__
+bool rtReadLocalBytes(const std::string& path, Bytes& out) {
+  std::ifstream in(path, std::ios::binary | std::ios::ate);
+  if (!in.is_open()) return false;
+  const std::streamsize sz = in.tellg();
+  if (sz <= 0 || sz > 64 * 1024 * 1024) return false;
+  in.seekg(0, std::ios::beg);
+  out.resize(static_cast<size_t>(sz));
+  return static_cast<bool>(in.read(reinterpret_cast<char*>(out.data()), sz));
+}
+
+TexturePtr rtDecodeLocalTex(const std::string& path, bool srgb, bool repeat = true, bool flipY = true) {
+  Bytes bytes;
+  if (!rtReadLocalBytes(path, bytes)) return nullptr;
+  Image img = canvasNative::decodeNow(bytes);
+  if (!img) return nullptr;
+  auto t = make<Texture>();
+  t->image = img.handle;
+  t->ownsImage = true;
+  t->releaseSourceAfterUpload = false;
+  t->width = img.width;
+  t->height = img.height;
+  t->srgb = srgb;
+  t->flipY = flipY;
+  t->wrapS = repeat ? Wrapping::Repeat : Wrapping::ClampToEdge;
+  t->wrapT = repeat ? Wrapping::Repeat : Wrapping::ClampToEdge;
+  t->minFilter = Filter::LinearMipmapLinear;
+  t->magFilter = Filter::Linear;
+  t->anisotropy = 8;
+  t->needsUpdate();
+  return t;
+}
+
+std::vector<std::string> rtCandidatePbrDirs() {
+  std::vector<std::string> dirs;
+  if (!rtPbrDirStorage().empty()) dirs.push_back(rtPbrDirStorage());
+  if (const char* env = std::getenv("FS_POLYHAVEN_CACHE"); env && *env) dirs.push_back(env);
+  if (const char* env2 = std::getenv("FS_POLYHAVEN_DIR"); env2 && *env2) dirs.push_back(env2);
+  dirs.push_back("polyhaven_cache");
+  dirs.push_back("docs/polyhaven_cache");
+  dirs.push_back("../driving-simulator.blend/docs/polyhaven_cache");
+  if (const char* home = std::getenv("HOME"); home && *home) {
+    dirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/docs/polyhaven_cache");
+  }
+  return dirs;
+}
+
+TexturePtr rtFindLocalPbr(const std::string& slug, std::initializer_list<const char*> suffixes, bool srgb) {
+  for (const std::string& dir : rtCandidatePbrDirs()) {
+    for (const char* suf : suffixes) {
+      if (TexturePtr t = rtDecodeLocalTex(dir + "/" + slug + suf, srgb)) return t;
+    }
+  }
+  return nullptr;
+}
+#endif
+
+PbrPair loadRtPolyHavenPbr(std::initializer_list<const char*> slugs, const PbrPair& fallback) {
+  PbrPair out;
+  const std::vector<patch::AssetMeta> mine = patch::Assets::get().mine();
+  for (const char* slug : slugs) {
+    const std::string from = std::string("polyhaven:") + slug;
+    for (const patch::AssetMeta& m : mine) {
+      if (m.kind == "texture" && m.role.empty() && m.from == from && patch::Assets::get().bytes(m.id)) {
+        out.albedo = AssetModels::get().texture(m.id);
+        if (!m.nor.empty()) out.normRough = AssetModels::get().map(m.nor);
+        if (!m.arm.empty()) out.roughMap = AssetModels::get().map(m.arm);
+        if (out.albedo) {
+          out.realPolyHaven = true;
+          break;
+        }
+      }
+    }
+    if (out.realPolyHaven) break;
+  }
+#ifndef __EMSCRIPTEN__
+  if (!out.realPolyHaven) {
+    for (const char* slug : slugs) {
+      TexturePtr d = rtFindLocalPbr(slug, {"_diffuse_1k.jpg", "_diff_1k.jpg", "_diffuse_2k.jpg", "_diffuse_1k.png"}, true);
+      if (!d) continue;
+      out.albedo = std::move(d);
+      out.normRough = rtFindLocalPbr(slug, {"_nor_gl_1k.jpg", "_nor_gl_2k.jpg", "_nor_gl_1k.png"}, false);
+      out.roughMap = rtFindLocalPbr(slug, {"_rough_1k.jpg", "_arm_1k.jpg", "_rough_2k.jpg", "_rough_1k.png"}, false);
+      out.realPolyHaven = true;
+      break;
+    }
+  }
+#endif
+  if (!out.realPolyHaven) return fallback;
+  if (!out.normRough) out.normRough = fallback.normRough;
+  return out;
+}
+
+struct RtTreePart {
+  GeometryPtr geo;
+  MaterialPtr mat;
+  bool isFoliage = false;
+};
+
+struct RtTreeSpecies {
+  std::vector<RtTreePart> parts;
+  double nativeHeight = 12.0;
+  bool loaded = false;
+};
+
+#ifndef __EMSCRIPTEN__
+bool rtFindTreeGlb(const std::string& id, Bytes& out) {
+  const std::string from = "game_assets:" + id;
+  for (const patch::AssetMeta& m : patch::Assets::get().mine()) {
+    if (m.kind == "model" && m.from == from) {
+      if (auto b = patch::Assets::get().bytes(m.id); b && gltf::isGlb(*b)) {
+        out = *b;
+        return true;
+      }
+    }
+  }
+  std::vector<std::string> dirs;
+  const std::string& vdir = VehicleStream::get().localDir();
+  if (!vdir.empty()) {
+    dirs.push_back(vdir);
+  } else {
+    if (const char* env = std::getenv("FS_EXPERIMENTAL_ASSETS"); env && *env) dirs.push_back(env);
+    dirs.push_back("game_assets");
+    dirs.push_back("web/game_assets");
+    dirs.push_back("docs/game_assets");
+    dirs.push_back("../driving-simulator.blend/docs/game_assets");
+    if (const char* home = std::getenv("HOME"); home && *home) {
+      dirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/docs/game_assets");
+    }
+  }
+  for (const std::string& d : dirs) {
+    for (const std::string& f : {id + "_lod1.glb", id + "_lod0.glb", id + ".glb"}) {
+      if (rtReadLocalBytes(d + "/" + f, out) && gltf::isGlb(out)) return true;
+    }
+  }
+  return false;
+}
+#endif
+
+const RtTreeSpecies& loadRtTreeSpecies(std::string_view idView) {
+  const std::string id(idView);
+  static auto* cache = new std::unordered_map<std::string, RtTreeSpecies>();
+  if (auto it = cache->find(id); it != cache->end()) return it->second;
+  RtTreeSpecies tpl;
+  Bytes bytes;
+#ifndef __EMSCRIPTEN__
+  const bool found = rtFindTreeGlb(id, bytes);
+#else
+  bool found = false;
+  const std::string from = "game_assets:" + id;
+  for (const patch::AssetMeta& m : patch::Assets::get().mine()) {
+    if (m.kind == "model" && m.from == from) {
+      if (auto b = patch::Assets::get().bytes(m.id); b && gltf::isGlb(*b)) {
+        bytes = *b;
+        found = true;
+        break;
+      }
+    }
+  }
+#endif
+  gltf::Model model;
+  if (found && gltf::parseGlb(bytes, model) && !model.prims.empty()) {
+    const double minY = model.box[1], maxY = model.box[4];
+    tpl.nativeHeight = std::max(0.8, maxY - minY);
+    std::vector<TexturePtr> decodedTex(model.images.size());
+    for (size_t i = 0; i < model.images.size(); i++) {
+      if (model.images[i].bytes.empty()) continue;
+#ifndef __EMSCRIPTEN__
+      Image img = canvasNative::decodeNow(model.images[i].bytes);
+      if (img) {
+        auto t = make<Texture>();
+        t->image = img.handle;
+        t->ownsImage = true;
+        t->width = img.width;
+        t->height = img.height;
+        t->srgb = true;
+        t->flipY = false;
+        t->wrapS = Wrapping::Repeat;
+        t->wrapT = Wrapping::Repeat;
+        t->minFilter = Filter::LinearMipmapLinear;
+        t->magFilter = Filter::Linear;
+        t->anisotropy = 4;
+        t->needsUpdate();
+        decodedTex[i] = std::move(t);
+      }
+#else
+      TexturePtr t = gltf::mapTexture(model.images[i]);
+      if (t) {
+        t->srgb = true;
+        t->wrapS = Wrapping::Repeat;
+        t->wrapT = Wrapping::Repeat;
+        decodedTex[i] = std::move(t);
+      }
+#endif
+    }
+    for (const gltf::Primitive& pr : model.prims) {
+      if (pr.pos.empty() || pr.index.empty()) continue;
+      std::vector<float> pos = pr.pos;
+      for (size_t i = 1; i < pos.size(); i += 3) pos[i] = static_cast<float>(static_cast<double>(pos[i]) - minY);
+      auto geo = make<BufferGeometry>();
+      geo->setAttribute("position", attr(std::move(pos), 3));
+      if (!pr.normal.empty()) geo->setAttribute("normal", attr(pr.normal, 3));
+      if (!pr.uv.empty()) geo->setAttribute("uv", attr(pr.uv, 2));
+      geo->setIndex(pr.index);
+      if (pr.normal.empty()) geo->computeVertexNormals();
+      geo->computeBoundingSphere();
+
+      const gltf::Material* gm = (pr.material >= 0 && static_cast<size_t>(pr.material) < model.materials.size())
+                                     ? &model.materials[static_cast<size_t>(pr.material)]
+                                     : nullptr;
+      const bool isFol = gm && (gm->alphaMode == "MASK" || gm->doubleSided ||
+                                rtToLower(gm->name).find("needle") != std::string::npos ||
+                                rtToLower(gm->name).find("foliage") != std::string::npos ||
+                                rtToLower(gm->name).find("leaf") != std::string::npos);
+      TexturePtr mapTex = (gm && gm->baseTex >= 0 && static_cast<size_t>(gm->baseTex) < decodedTex.size())
+                              ? decodedTex[static_cast<size_t>(gm->baseTex)]
+                              : nullptr;
+      Color baseCol(1.0, 1.0, 1.0);
+      if (gm) baseCol.setRGB(gm->base[0], gm->base[1], gm->base[2]);
+      MaterialPtr mat = lambert({
+          .color = baseCol,
+          .map = mapTex,
+          .side = isFol ? Side::Double : Side::Front,
+          .alphaTest = (gm && gm->alphaMode == "MASK") ? std::clamp(gm->alphaCutoff, 0.25, 0.65) : 0.0,
+      });
+      if (isFol) {
+        auto patch = std::make_shared<ShaderPatch>();
+        patch->key = "rt-cc0-eifel-foliage";
+        patch->after(ShaderPatch::Fragment, "lights_lambert_pars_fragment", R"GLSL(
+void RE_Direct_RtGlbFoliage(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal,
+                            const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal,
+                            const in LambertMaterial material, inout ReflectedLight reflectedLight) {
+  float dotNL = dot(geometryNormal, directLight.direction);
+  float wrapNL = saturate((dotNL + 0.36) / 1.36);
+  float backLight = pow(max(dot(-geometryViewDir, directLight.direction), 0.0), 3.0);
+  vec3 sss = material.diffuseColor * vec3(1.12, 1.22, 0.72);
+  reflectedLight.directDiffuse += (wrapNL * BRDF_Lambert(material.diffuseColor) + backLight * 0.32 * BRDF_Lambert(sss)) * directLight.color;
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_RtGlbFoliage
+)GLSL");
+        mat->patch = patch;
+      }
+      tpl.parts.push_back(RtTreePart{std::move(geo), std::move(mat), isFol});
+    }
+    tpl.loaded = !tpl.parts.empty();
+  }
+  return cache->emplace(id, std::move(tpl)).first->second;
+}
 
 TexturePtr normalRoughFromHeight(const std::vector<double>& hField, int S, double strength, double baseRough, double roughSpan) {
   std::vector<uint8_t> px(static_cast<size_t>(S) * S * 4, 128);
@@ -141,7 +414,7 @@ const PbrPair& racingAsphaltTex() {
         px[i * 4 + 3] = 255;
       }
     }
-    return PbrPair{makeRepeatTex(std::move(px), S, S, true), normalRoughFromHeight(h, S, 2.2, 0.52, 0.34)};
+    return PbrPair{makeRepeatTex(std::move(px), S, S, true), normalRoughFromHeight(h, S, 2.2, 0.52, 0.34), nullptr, false};
   }());
   return *pair;
 }
@@ -176,7 +449,7 @@ const PbrPair& karussellConcreteTex() {
         px[i * 4 + 3] = 255;
       }
     }
-    return PbrPair{makeRepeatTex(std::move(px), S, S, true), normalRoughFromHeight(h, S, 3.4, 0.62, 0.30)};
+    return PbrPair{makeRepeatTex(std::move(px), S, S, true), normalRoughFromHeight(h, S, 3.4, 0.62, 0.30), nullptr, false};
   }());
   return *pair;
 }
@@ -205,7 +478,7 @@ const PbrPair& gravelTrapTex() {
         px[i * 4 + 3] = 255;
       }
     }
-    return PbrPair{makeRepeatTex(std::move(px), S, S, true), normalRoughFromHeight(h, S, 3.8, 0.78, 0.20)};
+    return PbrPair{makeRepeatTex(std::move(px), S, S, true), normalRoughFromHeight(h, S, 3.8, 0.78, 0.20), nullptr, false};
   }());
   return *pair;
 }
@@ -283,12 +556,12 @@ const PbrPair& eifelMeadowTex() {
         px[i * 4 + 3] = 255;
       }
     }
-    return PbrPair{makeRepeatTex(std::move(px), S, S, true), normalRoughFromHeight(h, S, 2.5, 0.78, 0.18)};
+    return PbrPair{makeRepeatTex(std::move(px), S, S, true), normalRoughFromHeight(h, S, 2.5, 0.78, 0.18), nullptr, false};
   }());
   return *pair;
 }
 
-// Apply tangent-space normal map + micro-roughness to a track/terrain Phong material
+// Apply tangent-space normal map + micro-roughness to a track/terrain Phong material (supports both real Poly Haven maps and packed fallback)
 MaterialPtr makeNormalMappedPhong(const PbrPair& pbr, const std::string& patchKey,
                                   const Color& specCol, double shininess, bool vertexColors = true) {
   MaterialPtr mat = phong({
@@ -298,10 +571,29 @@ MaterialPtr makeNormalMappedPhong(const PbrPair& pbr, const std::string& patchKe
       .specular = specCol,
       .shininess = shininess,
   });
+  const bool hasSepRough = static_cast<bool>(pbr.roughMap);
   auto patch = std::make_shared<ShaderPatch>();
-  patch->key = patchKey;
+  patch->key = hasSepRough ? (patchKey + "-sep") : patchKey;
   patch->uniform("uRtNormRough", uniform(pbr.normRough));
-  patch->after(ShaderPatch::Fragment, "common", R"GLSL(
+  if (hasSepRough) patch->uniform("uRtRough", uniform(pbr.roughMap));
+  patch->after(ShaderPatch::Fragment, "common", hasSepRough ? R"GLSL(
+uniform sampler2D uRtNormRough;
+uniform sampler2D uRtRough;
+mat3 fsRtTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
+  vec3 q0 = dFdx(eyePos);
+  vec3 q1 = dFdy(eyePos);
+  vec2 st0 = dFdx(tUv);
+  vec2 st1 = dFdy(tUv);
+  vec3 N = surfNorm;
+  vec3 q1perp = cross(q1, N);
+  vec3 q0perp = cross(N, q0);
+  vec3 T = q1perp * st0.x + q0perp * st1.x;
+  vec3 B = q1perp * st0.y + q0perp * st1.y;
+  float det = max(dot(T, T), dot(B, B));
+  float sc = (det == 0.0) ? 0.0 : inversesqrt(det);
+  return mat3(T * sc, B * sc, N);
+}
+)GLSL" : R"GLSL(
 uniform sampler2D uRtNormRough;
 mat3 fsRtTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   vec3 q0 = dFdx(eyePos);
@@ -326,7 +618,12 @@ mat3 fsRtTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   normal = normalize(tbn * mapN);
 }
 )GLSL");
-  patch->after(ShaderPatch::Fragment, "lights_phong_fragment", R"GLSL(
+  patch->after(ShaderPatch::Fragment, "lights_phong_fragment", hasSepRough ? R"GLSL(
+{
+  float rgh = texture2D(uRtRough, vMapUv).g;
+  material.specularStrength *= clamp(1.35 - rgh, 0.25, 1.25);
+}
+)GLSL" : R"GLSL(
 {
   float rgh = texture2D(uRtNormRough, vMapUv).a;
   material.specularStrength *= clamp(1.35 - rgh, 0.25, 1.25);
@@ -908,6 +1205,8 @@ RaceTrackRenderer::RaceTrackRenderer() { root->name = "racing:nuerburgring"; }
 
 RaceTrackRenderer::~RaceTrackRenderer() { clear(); }
 
+void RaceTrackRenderer::setPolyHavenDir(const std::string& dir) { rtPbrDirStorage() = dir; }
+
 void RaceTrackRenderer::clear() {
   root->clear();
   startLightMats_.clear();
@@ -1096,9 +1395,12 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
     root->add(m);
   };
 
-  addLayer(asphalt, makeNormalMappedPhong(racingAsphaltTex(), "rt-asphalt-pbr", Color(0x4a505a), 32.0, true), "racing:asphalt");
-  addLayer(karussell, makeNormalMappedPhong(karussellConcreteTex(), "rt-karussell-pbr", Color(0x3a3e42), 20.0, true), "racing:karussellConcrete");
-  addLayer(gravel, makeNormalMappedPhong(gravelTrapTex(), "rt-gravel-pbr", Color(0x1c1c18), 10.0, true), "racing:gravel");
+  const PbrPair phAsphalt = loadRtPolyHavenPbr({"clean_asphalt", "asphalt_04"}, racingAsphaltTex());
+  const PbrPair phConcrete = loadRtPolyHavenPbr({"concrete_floor_02", "concrete_pavement"}, karussellConcreteTex());
+  const PbrPair phGravel = loadRtPolyHavenPbr({"gravel_road", "rocky_trail"}, gravelTrapTex());
+  addLayer(asphalt, makeNormalMappedPhong(phAsphalt, "rt-asphalt-pbr", Color(0x4a505a), 32.0, true), "racing:asphalt");
+  addLayer(karussell, makeNormalMappedPhong(phConcrete, "rt-karussell-pbr", Color(0x3a3e42), 20.0, true), "racing:karussellConcrete");
+  addLayer(gravel, makeNormalMappedPhong(phGravel, "rt-gravel-pbr", Color(0x1c1c18), 10.0, true), "racing:gravel");
   addLayer(curbs, phong({.color = Color(0xffffff), .map = curbPaintTex(), .vertexColors = true, .specular = Color(0x303030), .shininess = 22}), "racing:curbs");
   addLayer(lines, lambert({.color = Color(0xffffff), .vertexColors = true, .polygonOffset = true, .polygonOffsetFactor = -1, .polygonOffsetUnits = -2}), "racing:lines");
 }
@@ -1400,7 +1702,8 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
   terrGeo->computeVertexNormals();
   terrGeo->computeBoundingSphere();
 
-  auto terrMesh = make<Mesh>(terrGeo, makeNormalMappedPhong(eifelMeadowTex(), "rt-eifel-terrain", Color(0x181c16), 12.0, true));
+  const PbrPair phMeadow = loadRtPolyHavenPbr({"grass_ground", "forrest_ground_01", "sparse_grass"}, eifelMeadowTex());
+  auto terrMesh = make<Mesh>(terrGeo, makeNormalMappedPhong(phMeadow, "rt-eifel-terrain", Color(0x181c16), 12.0, true));
   terrMesh->name = "racing:eifelTerrain";
   terrMesh->receiveShadow = true;
   root->add(terrMesh);
@@ -1490,6 +1793,33 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
     }
   }
 
+  auto emitGlbForest = [&](const std::vector<ForestTree>& list, const RtTreeSpecies& tpl, const char* tag) -> bool {
+    if (list.empty() || !tpl.loaded) return false;
+    const double invH = 1.0 / std::max(0.8, tpl.nativeHeight);
+    for (size_t pi = 0; pi < tpl.parts.size(); pi++) {
+      const RtTreePart& part = tpl.parts[pi];
+      auto inst = make<InstancedMesh>(part.geo, part.mat, static_cast<int>(list.size()));
+      inst->name = std::string("racing:") + tag + "Glb_" + std::to_string(pi);
+      inst->castShadow = part.isFoliage;
+      inst->receiveShadow = !part.isFoliage;
+      Matrix4 m;
+      Quaternion q;
+      for (size_t i = 0; i < list.size(); i++) {
+        const ForestTree& t = list[i];
+        const double sc = t.h * invH;
+        q.setFromAxisAngle(Vector3(0, 1, 0), t.yaw);
+        m.compose(Vector3(t.x, t.y, t.z), q, Vector3(sc, sc, sc));
+        inst->setMatrixAt(static_cast<int>(i), m);
+        if (part.isFoliage) inst->setColorAt(static_cast<int>(i), t.tint);
+      }
+      inst->instanceMatrix->needsUpdate();
+      if (inst->instanceColor) inst->instanceColor->needsUpdate();
+      inst->computeBoundingSphere();
+      root->add(inst);
+    }
+    return true;
+  };
+
   auto emitForestInst = [&](const std::vector<ForestTree>& list, const TreeGeoPair& geo, const MaterialPtr& crownMat, const char* tag) {
     if (list.empty()) return;
     static MaterialPtr barkMat = lambert({.color = Color(0xffffff), .map = eifelBarkTex()});
@@ -1517,10 +1847,26 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
     root->add(trk, crn);
   };
 
-  static MaterialPtr spruceMat = makeFoliageMat(eifelSpruceBoughTex(), "rt-eifel-spruce");
-  static MaterialPtr leafMat = makeFoliageMat(eifelLeafClusterTex(), "rt-eifel-broadleaf");
-  emitForestInst(spruces, eifelSpruceGeo(), spruceMat, "eifelSpruce");
-  emitForestInst(broadleafs, eifelBroadleafGeo(), leafMat, "eifelBroadleaf");
+  // Prefer real CC0 3D European forest GLBs (tree_conifer / tree_broadleaf / tree_oak); fall back only if unavailable.
+  if (!emitGlbForest(spruces, loadRtTreeSpecies("tree_conifer"), "eifelSpruce")) {
+    static MaterialPtr spruceMat = makeFoliageMat(eifelSpruceBoughTex(), "rt-eifel-spruce");
+    emitForestInst(spruces, eifelSpruceGeo(), spruceMat, "eifelSpruce");
+  }
+  const RtTreeSpecies& mapleTpl = loadRtTreeSpecies("tree_broadleaf");
+  const RtTreeSpecies& oakTpl = loadRtTreeSpecies("tree_oak");
+  if (mapleTpl.loaded && oakTpl.loaded && broadleafs.size() >= 2) {
+    std::vector<ForestTree> maples, oaks;
+    maples.reserve(broadleafs.size() / 2 + 1);
+    oaks.reserve(broadleafs.size() / 2 + 1);
+    for (size_t i = 0; i < broadleafs.size(); i++) {
+      ((i & 1u) == 0 ? maples : oaks).push_back(broadleafs[i]);
+    }
+    emitGlbForest(maples, mapleTpl, "eifelMaple");
+    emitGlbForest(oaks, oakTpl, "eifelOak");
+  } else if (!emitGlbForest(broadleafs, mapleTpl, "eifelBroadleaf")) {
+    static MaterialPtr leafMat = makeFoliageMat(eifelLeafClusterTex(), "rt-eifel-broadleaf");
+    emitForestInst(broadleafs, eifelBroadleafGeo(), leafMat, "eifelBroadleaf");
+  }
 }
 
 void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {

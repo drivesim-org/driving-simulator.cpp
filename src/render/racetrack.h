@@ -32,6 +32,9 @@ class RaceTrackRenderer {
   RaceTrackRenderer();
   ~RaceTrackRenderer();
 
+  /** Optional native Poly Haven cache directory override for real 1K/2K PBR track & Eifel terrain textures. */
+  static void setPolyHavenDir(const std::string& dir);
+
   /** Build the 3D Nürburgring circuit, Eifel hills and forest, grandstand, pit lane, gantry, and AI cars. */
   void build(const RacingSession& session);
 
