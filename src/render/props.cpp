@@ -595,7 +595,7 @@ std::vector<Vector3> PropRenderer::lampsNear(double x, double z, size_t max, dou
 
 void PropRenderer::update(double x, double z, double fx, double fz) {
   // (the low preset draws a fifth of the trees: its parked cars are plain boxes)
-  parked.detail = density >= 0.5;
+  parked.detail = !primitive && density >= 0.5;
   parked.update(x, z);
   for (auto& entry : perTile_) {
     TileProps& p = entry.second;
@@ -605,8 +605,10 @@ void PropRenderer::update(double x, double z, double fx, double fz) {
     for (TreeMesh& t : p.trees) {
       const GeometryPtr& geo = near ? geos_.hi[static_cast<size_t>(t.kind)] : geos_.lo[static_cast<size_t>(t.kind)];
       if (t.mesh->geometry != geo) t.mesh->geometry = geo;
-      t.mesh->count = static_cast<int>(jsMax(1, jsMin(t.total, jsRound(t.total * frac))));
+      t.mesh->count = (primitive || density <= 0.001) ? 0 : static_cast<int>(jsMax(1, jsMin(t.total, jsRound(t.total * frac))));
     }
+    for (const auto& [kind, mesh] : p.stock)
+      if (mesh) mesh->visible = !primitive;
   }
   // --- 2.8.0: check if any automatic Poly Haven tree models newly finished building ---
   bool treeReadyChanged = false;
@@ -833,8 +835,9 @@ void PropRenderer::syncTileLookTrees(const std::string& key, TileProps& p) {
     if (st.kind < 0 || st.kind >= 4) continue;
     const size_t ku = static_cast<size_t>(st.kind);
     if (lookTreeAssets_[ku].empty() || !lookTreeReady_[ku]) continue;
-    const double yaw = hash01(static_cast<double>(i) * 13.0 + static_cast<double>(st.kind)) * 6.2831853;
-    const double factor = 0.92 + 0.16 * hash01(static_cast<double>(i) * 29.0 + 7.0);
+    const double seedOff = static_cast<double>(lookTreeSeed % 9973u) * 0.173;
+    const double yaw = hash01(static_cast<double>(i) * 13.0 + static_cast<double>(st.kind) + seedOff) * 6.2831853;
+    const double factor = 0.92 + 0.16 * hash01(static_cast<double>(i) * 29.0 + 7.0 + seedOff * 1.3);
     TileObject t;
     t.k = "model";
     t.x = std::round(st.x * 100.0) / 100.0;

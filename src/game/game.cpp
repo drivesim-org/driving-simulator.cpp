@@ -1208,8 +1208,12 @@ void Game::applySettings() {
   Settings& s = settings;
   App& app = this->app;
   applyLanguage();
-  // 2.7.0: synchronize experimental 3D Blender vehicle/machinery models toggle
-  expvehicle::setEnabled(s.experimentalModels);
+  // 2.7.0 / 3.0.0: synchronize detailed 3D models & Poly Haven tier (default ON for High/Ultra/No Mercy; never on Low/Very Low/Primitive)
+  const bool expOn = effectiveExperimentalModels(s);
+  const PolyHavenTier phTier = effectivePolyHavenTier(s);
+  const bool prim = primitiveGraphics(s.quality);
+  expvehicle::setEnabled(expOn);
+  VehicleStream::setLodBias(phTier == PolyHavenTier::Simplified ? 1 : 0);
   // The graphics: what the preset (or the advanced settings) chose – and, apart from it, the
   // resolutions: how sharp on a sharp screen, which share of it the 3D picture takes, how big the interface is.
   const Graphics& gx = s.graphics;
@@ -1217,7 +1221,8 @@ void Game::applySettings() {
   app.renderScale = s.render3d;
   app.setShadows(gx.shadows == "off" ? 0 : gx.shadows == "near" ? 1536 : 3072, gx.shadows == "far" ? 120 : 55);
   app.tiles->viewRadius = gx.viewDistance;
-  app.tiles->setFacades(gx.facades || s.polyhavenWorld);
+  app.tiles->setPrimitive(prim);
+  app.tiles->setFacades(!prim && (gx.facades || phTier != PolyHavenTier::None));
   // the ground beyond the tiles, as far as asked: then the haze lies over the far hills, not over the near streets
   const double farView = gx.farView;
   far->group->visible = farView > 0;
@@ -1227,8 +1232,11 @@ void Game::applySettings() {
   app.sky.fog->far = farView > 0 ? std::max(app.tiles->viewRadius * 1.6, farView * 0.95) : app.tiles->viewRadius * 1.05;
   app.camera->far = std::max(4500.0, farView * 1.1);
   app.camera->updateProjectionMatrix();
-  props->density = gx.propDensity;
+  props->density = prim ? 0.0 : gx.propDensity;
+  props->primitive = prim;
   props->setShadows(gx.propShadows);
+  if (transit) transit->setPrimitive(prim);
+  if (actors) actors->primitive = prim;
   // (vertical grass on the ground: the "No mercy" graphics only – many blades, only that pays for them)
   grass->setEnabled(gx.weatherFx);
   grass->density = gx.propDensity;
@@ -1242,14 +1250,16 @@ void Game::applySettings() {
   ui.style("zoom", jsStr(s.uiScale));
   app.resize();
   for (const std::unique_ptr<Mirror>& m : car.mirrors) m->setEnabled(s.mirrors != "off");
-  // the player's vehicles in finer detail ("very high": render/cardetail.ts, render/fleetdetail.ts)
+  // the player's vehicles in finer detail ("very high": render/cardetail.ts, render/fleetdetail.ts) or primitive box
   car.setDetail(gx.vehicleDetail);
+  car.setPrimitive(prim);
   car.setCabinOpacity(s.cabinOpacity);
   for (const auto& [key, model] : models) {
     if (model == &car) continue;
     for (const std::unique_ptr<Mirror>& m : model->mirrors) m->setEnabled(s.mirrors != "off");
     model->setCabinOpacity(s.cabinOpacity);
     model->setDetail(gx.vehicleDetail);
+    model->setPrimitive(prim);
   }
   // (the aeroplane's model is kept beside the others: planeAdapter)
   if (planeModel) planeModel->setCabinOpacity(s.cabinOpacity);
@@ -1258,7 +1268,7 @@ void Game::applySettings() {
   audio->setMusic(s.music, s.musicVolume);
   // (2.2, editor lane C: times what the area the player is in says of traffic and people – game_editor.cpp)
   // (2.2.3: "very low" – half the traffic and people the setting asks for: VERY_LOW.traffic)
-  const double fewer = s.quality == "verylow" ? VERY_LOW.traffic : 1;
+  const double fewer = s.quality == "primitive" ? PRIMITIVE_RES.traffic : s.quality == "verylow" ? VERY_LOW.traffic : 1;
   if (traffic) traffic->targetCount = static_cast<int>(jsRound(s.traffic * fewer * 34 * areaTraffic));
   // the people on foot: with the traffic, as many as the graphics allow
   if (traffic) traffic->crowd->target = crowdTarget(s.traffic * fewer * areaPeople, s.quality);

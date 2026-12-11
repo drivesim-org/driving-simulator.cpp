@@ -26,7 +26,7 @@ namespace fs {
 
 /** 'assist' | 'manual' | 'automatic' */
 using Transmission = std::string;
-/** a preset of the graphics – or 'custom': the advanced settings chosen one by one ('verylow' | 'low' | 'medium' | 'high' | 'ultra' | 'nomercy' | 'custom') */
+/** a preset of the graphics – or 'custom': the advanced settings chosen one by one ('primitive' | 'verylow' | 'low' | 'medium' | 'high' | 'ultra' | 'nomercy' | 'custom') */
 using Quality = std::string;
 
 /** What the graphics presets set – everything but the resolutions, which are settings of their own. */
@@ -59,6 +59,8 @@ struct Graphics {
 
 /** `GRAPHICS_PRESETS.medium`, `GRAPHICS_PRESETS[quality]`: what each preset of the graphics sets. */
 struct GraphicsPresets {
+  // (3.0.0: "primitive", below "verylow": 2D ground building footprints without roofs, minimal 2-box cars & stop signposts, zero Poly Haven / experimental models)
+  Graphics primitive = {.shadows = "off", .viewDistance = 250, .propDensity = 0, .facades = false, .propShadows = false, .farView = 0, .vehicleDetail = false, .water = false, .weatherFx = false};
   // (2.2.3, issue #6 item 4 – not in 1.7.7: "very low", below "low", for the weakest phones: no trees but a few, a
   //  short view in the haze, plain buildings, no shadows; choosing it also takes the resolutions down – veryLowResolutions)
   Graphics verylow = {.shadows = "off", .viewDistance = 350, .propDensity = 0, .facades = false, .propShadows = false, .farView = 0, .vehicleDetail = false, .water = false, .weatherFx = false};
@@ -72,14 +74,33 @@ struct GraphicsPresets {
 
   /** `GRAPHICS_PRESETS[quality]` – null: there is no such preset ('custom', or a word that is none) */
   const Graphics* find(const std::string& quality) const {
-    return quality == "verylow" ? &verylow : quality == "low" ? &low : quality == "medium" ? &medium : quality == "high" ? &high : quality == "ultra" ? &ultra : quality == "nomercy" ? &nomercy : nullptr;
+    return quality == "primitive" ? &primitive : quality == "verylow" ? &verylow : quality == "low" ? &low : quality == "medium" ? &medium : quality == "high" ? &high : quality == "ultra" ? &ultra : quality == "nomercy" ? &nomercy : nullptr;
   }
 };
 inline const GraphicsPresets GRAPHICS_PRESETS{};
-inline const std::vector<double> VIEW_DISTANCES = {350, 500, 700, 1000, 1250, 1600, 2000, 2500, 3000};
+inline const std::vector<double> VIEW_DISTANCES = {250, 350, 500, 700, 1000, 1250, 1600, 2000, 2500, 3000};
 
-/** 2.2.3: the presets of the weak devices – "low" and "very low" ("verylow") – which draw the simpler models and fewer people. */
-inline bool lowGraphics(const std::string& quality) { return quality == "low" || quality == "verylow"; }
+/** 2.2.3 / 3.0.0: presets for weak devices – "primitive", "verylow", and "low" – which draw simpler models, fewer people, and NEVER Poly Haven / experimental 3D assets. */
+inline bool lowGraphics(const std::string& quality) { return quality == "primitive" || quality == "low" || quality == "verylow"; }
+/** 3.0.0: "primitive" preset – 2D building footprints on the ground, minimal box cars and stop markers. */
+inline bool primitiveGraphics(const std::string& quality) { return quality == "primitive"; }
+
+/**
+ * 3.0.0: Effective Poly Haven & new-graphics tier driven by graphics quality preset:
+ *  - None:       primitive / verylow / low (never loads Poly Haven or experimental 3D models)
+ *  - Selective:  medium (Poly Haven on key roads/terrain/roadside; courtyard buildings stay vector until entered)
+ *  - Simplified: high (Full Poly Haven + new 3D models ON by default, strongly simplified LOD/texture resolution)
+ *  - Full:       ultra / nomercy (Full Poly Haven + new 3D models ON by default at high detail)
+ */
+enum class PolyHavenTier { None = 0, Selective = 1, Simplified = 2, Full = 3 };
+
+struct PrimitiveResolutions {
+  double pixelCap = 0.75;
+  double render3d = 0.5;
+  const char* mirrors = "off";
+  double traffic = 0.35;
+};
+inline constexpr PrimitiveResolutions PRIMITIVE_RES{};
 
 /**
  * 2.2.3 (issue #6 item 4): what choosing "very low" does beside its graphics – the resolutions of a weak phone (one
@@ -166,12 +187,16 @@ struct Settings {
   std::string semiAutoLaneRule = "lane";
   /** 2.7.3: semi-autopilot throttle & RPM modulation ('smooth' | 'rare' | 'off') */
   std::string semiAutoThrottle = "smooth";
-  /** 2.7.0: experimental 3D Blender vehicles & realistic European pedestrians (off by default) */
+  /** 2.7.0 / 3.0.0: detailed 3D Blender vehicles & realistic European pedestrians (default ON for high/ultra/nomercy, never on low/verylow/primitive) */
   bool experimentalModels = false;
+  /** 3.0.0: true when the user explicitly overrode experimentalModels away from the preset's default */
+  bool experimentalModelsSet = false;
   /** 2.7.0: live 3D engine & gearbox cutaway window mode when experimentalModels is on ('shift' | 'always' | 'never') */
   std::string drivetrainView = "shift";
-  /** 2.8.0: full Poly Haven world mode – replaces visible terrain, roads, buildings, street furniture and trees with Poly Haven assets (off by default) */
+  /** 2.8.0 / 3.0.0: full Poly Haven world mode (default ON for high/ultra/nomercy, selective on medium, never on low/verylow/primitive) */
   bool polyhavenWorld = false;
+  /** 3.0.0: true when the user explicitly overrode polyhavenWorld away from the preset's default */
+  bool polyhavenWorldSet = false;
   /** 2.8.0: high-quality Poly Haven replacement radius in metres (30 … 250) to keep browser RAM/VRAM bounded */
   double polyhavenRadius = 90;
   /** arcade driving (game/arcadedrive.h): the automatic gearbox, D and R by the pedals, no handbrake, the engine always running – none of it judged */
@@ -404,6 +429,43 @@ struct Settings {
    */
   std::vector<std::pair<std::string, std::string>> unknown;
 };
+
+/**
+ * 3.0.0: Effective Poly Haven world tier from quality preset + optional explicit user toggle.
+ * Low / Very Low / Primitive NEVER load Poly Haven textures or models.
+ */
+inline PolyHavenTier effectivePolyHavenTier(const Settings& s) {
+  if (lowGraphics(s.quality)) return PolyHavenTier::None;
+  if (s.quality == "high") return (s.polyhavenWorldSet && !s.polyhavenWorld) ? PolyHavenTier::None : PolyHavenTier::Simplified;
+  if (s.quality == "ultra" || s.quality == "nomercy") return (s.polyhavenWorldSet && !s.polyhavenWorld) ? PolyHavenTier::None : PolyHavenTier::Full;
+  if (s.quality == "medium") {
+    if (s.polyhavenWorldSet) return s.polyhavenWorld ? PolyHavenTier::Full : PolyHavenTier::None;
+    return PolyHavenTier::Selective;
+  }
+  if (!s.polyhavenWorld) return PolyHavenTier::None;
+  return s.graphics.vehicleDetail ? PolyHavenTier::Full : PolyHavenTier::Simplified;
+}
+
+/**
+ * 3.0.0: Effective detailed 3D vehicles & European people switch.
+ * ON by default for High / Ultra / No Mercy; NEVER active on Low / Very Low / Primitive.
+ */
+inline bool effectiveExperimentalModels(const Settings& s) {
+  if (lowGraphics(s.quality)) return false;
+  if (s.quality == "high" || s.quality == "ultra" || s.quality == "nomercy") return s.experimentalModelsSet ? s.experimentalModels : true;
+  if (s.quality == "medium") return s.experimentalModelsSet ? s.experimentalModels : false;
+  return s.experimentalModels;
+}
+
+/** 3.0.0: Effective high-quality Poly Haven replacement radius (m), simplified on Medium/High vs Ultra/No Mercy. */
+inline double effectivePolyHavenRadius(const Settings& s) {
+  const double base = std::clamp(s.polyhavenRadius, 30.0, 250.0);
+  const PolyHavenTier tier = effectivePolyHavenTier(s);
+  if (tier == PolyHavenTier::None) return 30.0;
+  if (tier == PolyHavenTier::Selective) return std::min(base, 55.0);
+  if (tier == PolyHavenTier::Simplified) return std::min(base, 65.0);
+  return base;
+}
 
 /**
  * The settings as the game comes: the struct's own values – with the first of the browser's

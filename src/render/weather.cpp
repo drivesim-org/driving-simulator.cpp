@@ -16,6 +16,7 @@
 namespace fs {
 
 int WEATHER_PARTICLES(const WeatherQuality& quality) {
+  if (quality == "primitive") return 80;
   // (2.2.3: "very low" – the weakest phones)
   if (quality == "verylow") return 250;
   if (quality == "low") return 600;

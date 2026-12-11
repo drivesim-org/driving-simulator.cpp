@@ -56,8 +56,8 @@ void Game::headlights(double dt, VehicleModel* model) {
   f.lit = edge && (edge->flags & (EF_URBAN | EF_LIT)) != 0;
   f.visibility = weatherNow().visibility;
   f.cheap = settings.graphics.shadows == "off";
-  // 2.7.1: scale 3D street lights & traffic lighting from graphics preset (0 verylow .. 5 nomercy)
-  const int nightDetail = settings.quality == "verylow" ? 0
+  // 2.7.1 / 3.0.0: scale 3D street lights & traffic lighting from graphics preset (0 primitive/verylow .. 5 nomercy)
+  const int nightDetail = (settings.quality == "primitive" || settings.quality == "verylow") ? 0
                         : settings.quality == "low"     ? 1
                         : settings.quality == "medium"  ? 2
                         : settings.quality == "high"    ? 3

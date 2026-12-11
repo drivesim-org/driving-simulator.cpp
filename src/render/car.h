@@ -121,6 +121,9 @@ class CarExterior {
 
   /** Another paint (a car of the traffic taken anew from the pool): the lettering's ink follows it. */
   void setPaint(int color);
+  /** 3.0.0: "primitive" graphics preset – minimal 2-box car + 4 basic wheels. */
+  void setPrimitive(bool on);
+  bool primitive() const { return primitive_; }
 
  private:
   /**
@@ -135,6 +138,8 @@ class CarExterior {
   std::unique_ptr<ExpVehicleRig> expRig_;
   bool expHidden_ = false;
   int paintHex_ = -1;
+  bool primitive_ = false;
+  std::shared_ptr<Group> primitiveGroup_;
 };
 
 // ---------------------------------------------------------------- cockpit ----
@@ -195,6 +200,7 @@ class PlayerCar : public VehicleModel {
 
   /** The finer model, outside and in the cockpit (true), or the plain one. */
   void setDetail(bool on) override;
+  void setPrimitive(bool on) override { exterior.setPrimitive(on); }
 
   /**
    * The doors, the bonnet and the tailgate (render/caropen.ts) – cut out of the body the first time this is asked for.

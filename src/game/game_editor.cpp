@@ -830,10 +830,13 @@ void Game::enterEditor(double x, double y, double z) {
         m->skyDome = dome;
         return true;
       };
-      ah.phWorldOn = [this] { return settings.polyhavenWorld; };
+      ah.phWorldOn = [this] { return effectivePolyHavenTier(settings) != PolyHavenTier::None; };
       ah.phWorldRadius = [this] { return settings.polyhavenRadius; };
       ah.setPhWorld = [this](bool on, double radius) {
-        settings.polyhavenWorld = on;
+        if (!lowGraphics(settings.quality)) {
+          settings.polyhavenWorld = on;
+          settings.polyhavenWorldSet = true;
+        }
         settings.polyhavenRadius = std::clamp(std::round(radius), 30.0, 250.0);
         saveSettings(settings);
         applySettings();
@@ -1890,45 +1893,68 @@ void Game::editorFrame() {
     }
     // --- lane look: end ---
     const bool phone = plat::matchMedia("(pointer: coarse)");
-    // --- 2.8.0: Full Poly Haven World mode sync, progressive background download, auto 3D trees & LRU VRAM control ---
-    static bool phWorldWasOn = false;
+    // --- 2.8.0 / 3.0.0: Quality-tier Poly Haven world sync (None on low/verylow/primitive; Selective on medium; Simplified on high; Full on ultra/nomercy) ---
+    const PolyHavenTier phTier = effectivePolyHavenTier(settings);
+    const bool phActive = phTier != PolyHavenTier::None;
+    const bool phFull = phTier >= PolyHavenTier::Simplified;
+    const bool phNormals = skinmat::detailed() && phTier == PolyHavenTier::Full;
+    const double effRadius = effectivePolyHavenRadius(settings);
+    // Deterministic per-map seed for consistent Poly Haven material & tree assignment
+    uint32_t mapSeed = 2166136261u;
+    for (unsigned char ch : settings.region) {
+      mapSeed ^= ch;
+      mapSeed *= 16777619u;
+    }
+    static PolyHavenTier phLastTier = PolyHavenTier::None;
     static double phWorldLastRadius = -1;
-    if (settings.polyhavenWorld) {
+    if (phActive) {
       if (!ed::lookOn()) ed::setLookOn(true);
       const ed::PhWorldStatus st = ed::phWorldStatus();
-      if (!st.busy && (st.texturesHave < st.texturesTotal || st.modelsHave < st.modelsTotal)) {
+      if (!st.busy && (st.texturesHave < st.texturesTotal || (phFull && st.modelsHave < st.modelsTotal))) {
         static bool phFetchTried = false;
-        if (!phFetchTried || !phWorldWasOn) {
+        if (!phFetchTried || phLastTier == PolyHavenTier::None || (phFull && phLastTier == PolyHavenTier::Selective)) {
           phFetchTried = true;
-          ed::phWorldFetch(phone, skinmat::detailed(), [this] {
+          ed::phWorldFetch(phone, phNormals, [this] {
             if (editorShell) editorShell->refresh();
           }).detach();
         }
       }
-      phWorldWasOn = true;
-    } else if (phWorldWasOn) {
-      phWorldWasOn = false;
+    } else if (phLastTier != PolyHavenTier::None) {
       ed::setLookOn(false);
-      if (props) props->setLookTrees({}, settings.polyhavenRadius);
-      ed::phWorldMaintain(false, settings.polyhavenRadius, phone, nowMs / 1000.0, true);
+      if (props) {
+        props->setLookTrees({}, effRadius);
+        props->setLookModels({});
+      }
+      ed::phWorldMaintain(false, effRadius, phone, nowMs / 1000.0, true);
     }
-    const bool radiusMoved = std::abs(settings.polyhavenRadius - phWorldLastRadius) > 0.5;
+    const bool tierChanged = (phTier != phLastTier);
+    phLastTier = phTier;
+    const bool radiusMoved = std::abs(effRadius - phWorldLastRadius) > 0.5 || tierChanged;
     if (radiusMoved) {
-      phWorldLastRadius = settings.polyhavenRadius;
-      if (props) props->setLookTrees(settings.polyhavenWorld ? ed::phWorldTreeAssets() : std::array<std::string, 4>{}, settings.polyhavenRadius);
+      phWorldLastRadius = effRadius;
+      if (props) {
+        props->lookTreeSeed = mapSeed;
+        props->setLookTrees(phFull ? ed::phWorldTreeAssets() : std::array<std::string, 4>{}, effRadius);
+      }
     }
-    ed::phWorldMaintain(settings.polyhavenWorld || ed::lookOn(), settings.polyhavenRadius, phone, nowMs / 1000.0, radiusMoved);
-    // --- 2.8.0: end ---
-    const uint64_t now = ed::lookVersion() * 1000003ull + patch::Assets::get().version * 4 + ed::phWorldVersion() * 1009ull + (skinmat::detailed() ? 1 : 0) + (settings.polyhavenWorld ? 2 : 0);
+    // On High/Medium, bias texture resolution tighter (like phone) for strong memory/GPU simplification vs Ultra/No Mercy
+    const bool simplifyTex = phone || phTier == PolyHavenTier::Simplified || phTier == PolyHavenTier::Selective;
+    ed::phWorldMaintain(phActive || (!lowGraphics(settings.quality) && ed::lookOn()), effRadius, simplifyTex, nowMs / 1000.0, radiusMoved);
+    // --- 2.8.0 / 3.0.0: end ---
+    const uint64_t now = ed::lookVersion() * 1000003ull + patch::Assets::get().version * 4 + ed::phWorldVersion() * 1009ull +
+                         static_cast<uint64_t>(phTier) * 17ull + (phNormals ? 1ull : 0ull) + static_cast<uint64_t>(mapSeed % 97u) * 257ull;
     if (app.tiles->lookOf != now) {
       app.tiles->lookOf = now;
-      const ed::LookSpec spec = ed::lookSpec(skinmat::detailed());
+      const ed::LookSpec spec = phActive ? ed::lookSpec(phNormals) : ed::LookSpec{};
       const std::string had = app.tiles->look() ? app.tiles->look()->key : std::string();
       if (spec.empty()) {
         if (!had.empty()) app.tiles->setLook(nullptr);
       } else {
         auto look = std::make_shared<TileLook>();
-        look->key = spec.key;
+        look->key = spec.key + "|t" + std::to_string(static_cast<int>(phTier)) + "|s" + std::to_string(mapSeed % 997u);
+        look->seed = static_cast<double>((mapSeed % 997u) + 1u);
+        look->selectiveCourtyard = (phTier == PolyHavenTier::Selective);
+        look->courtyardRadius = 26.0;
         const auto slot = [](const ed::LookSpec::Use& u, TileLook::Slot& into) {
           into.colour = AssetModels::get().texture(u.asset);
           into.metres = u.metres;
@@ -1956,31 +1982,34 @@ void Game::editorFrame() {
         named(spec.buildings, "roofTiles", look->roofTiles);
         named(spec.buildings, "roofFlat", look->roofFlat);
         named(spec.buildings, "roofMetal", look->roofMetal);
-        // --- 2.8.0: per-building architectural variety slots in Full Poly Haven world mode ---
-        if (settings.polyhavenWorld) ed::phWorldFillLook(*look, skinmat::detailed());
-        // --- 2.6.x lane look (look-1): the sky its light reflects and its fog fits; a phone's cheaper light ---
+        // --- 2.8.0 / 3.0.0: per-building architectural variety slots in Simplified/Full Poly Haven world mode ---
+        if (phFull) ed::phWorldFillLook(*look, phNormals);
+        // --- 2.6.x lane look (look-1): the sky its light reflects and its fog fits; cheaper light on phone/medium/high ---
         look->sunDir = app.sky.uSunDir;
         look->zenith = app.sky.uZenith;
         look->horizon = app.sky.uHorizon;
         look->sunColor = app.sky.uSunColor;
-        look->cheap = !skinmat::detailed();
+        look->cheap = !phNormals;
         // --- lane look: end ---
         if (look->key != had) app.tiles->setLook(std::move(look));
       }
       // --- 2.6.x lane look (look-1): the look's sky with it ---
-      app.sky.setLook(!spec.empty(), !skinmat::detailed());
+      app.sky.setLook(!spec.empty(), !phNormals);
       // --- lane look: end ---
-      // --- 2.6.x lane look (look-2) & 2.8.0: street furniture & automatic 3D Poly Haven trees ---
+      // --- 2.6.x lane look (look-2) & 2.8.0/3.0.0: street furniture & automatic 3D Poly Haven trees ---
       if (props) {
         std::vector<PropRenderer::LookModel> furniture;
-        for (const ed::LookFurniture& f : ed::lookFurniture()) furniture.push_back({f.use, f.asset, f.metres});
-        props->lookNear = settings.polyhavenWorld
-                              ? static_cast<size_t>(std::clamp(std::round(settings.polyhavenRadius * 0.26), 8.0, 48.0))
-                              : (skinmat::detailed() ? 24 : 8);
-        props->lookRadius = settings.polyhavenWorld ? std::clamp(settings.polyhavenRadius, 30.0, 250.0) : 110.0;
+        if (phFull) {
+          for (const ed::LookFurniture& f : ed::lookFurniture()) furniture.push_back({f.use, f.asset, f.metres});
+        }
+        props->lookNear = phFull
+                              ? static_cast<size_t>(std::clamp(std::round(effRadius * (phTier == PolyHavenTier::Simplified ? 0.18 : 0.26)), 6.0, 48.0))
+                              : 0;
+        props->lookRadius = phFull ? std::clamp(effRadius, 30.0, 250.0) : 0.0;
         props->setLookModels(std::move(furniture));
         if (!props->lookGroup->parent) app.scene->add(props->lookGroup);
-        props->setLookTrees(settings.polyhavenWorld ? ed::phWorldTreeAssets() : std::array<std::string, 4>{}, settings.polyhavenRadius);
+        props->lookTreeSeed = mapSeed;
+        props->setLookTrees(phFull ? ed::phWorldTreeAssets() : std::array<std::string, 4>{}, effRadius);
         if (!props->treeModels.group->parent) app.scene->add(props->treeModels.group);
       }
       // --- lane look: end ---
@@ -2040,7 +2069,7 @@ void Game::editorFrame() {
                          {"have", static_cast<double>(st.texturesHave + st.modelsHave)},
                          {"total", static_cast<double>(st.texturesTotal + st.modelsTotal)}});
       }
-      if (!settings.polyhavenWorld && st.texturesHave == 0 && st.modelsHave == 0) return "";
+      if (effectivePolyHavenTier(settings) == PolyHavenTier::None && st.texturesHave == 0 && st.modelsHave == 0) return "";
       return ed::text("ed.phworld.status", settings.lang,
                       {{"th", static_cast<double>(st.texturesHave)},
                        {"tt", static_cast<double>(st.texturesTotal)},

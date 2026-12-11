@@ -993,7 +993,7 @@ void fillOptions(const std::shared_ptr<Menu>& m, const El& box) {
     }
     chips(line(box, icon("wheel"), m->t("carModel")), items);
   }
-  const VehicleDef& pdef = withCarModel(def, sp->carModel, sp->experimentalModels);   // (its engines: the real car's own)
+  const VehicleDef& pdef = withCarModel(def, sp->carModel, effectiveExperimentalModels(*sp));   // (its engines: the real car's own)
   // --- lane cars: end ---
   if (pdef.powers.size() > 1) {
     const double now = powerOf(pdef, sp->powers);

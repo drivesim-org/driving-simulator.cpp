@@ -193,8 +193,9 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
     const DrawnAt d = drawnOf(*c);
     m->group->position.set(d.x, c->y, d.z);
     m->group->rotation.set(c->pitch, d.yaw, 0, Euler::YXZ);
-    // 2.7.0: experimental 3D street traffic with progressive distance LOD (LOD2 far / LOD1 mid / LOD0 near) in varied colors
-    if (expvehicle::enabled()) {
+    m->setPrimitive(primitive);
+    // 2.7.0 / 3.0.0: experimental 3D street traffic with progressive distance LOD (never on primitive/low)
+    if (!primitive && expvehicle::enabled()) {
       const auto& allModels = carModels();
       const int modIdx = carModelOfStyle(c->style);
       const std::string assetId = modIdx >= 0 && static_cast<size_t>(modIdx) < allModels.size()

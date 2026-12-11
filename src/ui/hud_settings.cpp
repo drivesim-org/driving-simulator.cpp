@@ -203,7 +203,7 @@ void Hud::showSettings(std::function<void()> back) {
   // --- graphics ---
   goTab("graphics");
   // Graphics: a preset – and, apart from it, the resolutions; the parts of the preset one by one below
-  select(t("quality"), s.quality, {{"verylow", t("qVeryLow")}, {"low", t("qLow")}, {"medium", t("qMedium")}, {"high", t("qHigh")}, {"ultra", t("qUltra")}, {"nomercy", t("qNoMercy")}, {"custom", t("qCustom")}}, [this, sp, back](const std::string& v) {
+  select(t("quality"), s.quality, {{"primitive", t("qPrimitive")}, {"verylow", t("qVeryLow")}, {"low", t("qLow")}, {"medium", t("qMedium")}, {"high", t("qHigh")}, {"ultra", t("qUltra")}, {"nomercy", t("qNoMercy")}, {"custom", t("qCustom")}}, [this, sp, back](const std::string& v) {
     // ("No mercy" never comes by itself: only after a warning, and an OK – 1.7.1)
     if (v == "nomercy" && !plat::confirm(t("noMercyAsk"))) {
       plat::soon([this, back] { showSettings(back); });
@@ -213,10 +213,17 @@ void Hud::showSettings(std::function<void()> back) {
     if (v != "custom") {
       const Graphics* preset = GRAPHICS_PRESETS.find(v);
       if (preset) sp->graphics = *preset;
+      // 3.0.0: choosing a preset restores its Poly Haven / 3D-model defaults (High/Ultra/No Mercy ON; Low/Very Low/Primitive OFF)
+      sp->experimentalModelsSet = false;
+      sp->polyhavenWorldSet = false;
+      sp->experimentalModels = false;
+      sp->polyhavenWorld = false;
     }
-    // (2.2.3, issue #6 item 4: "very low" is for the weakest phones – it takes the resolutions and the mirrors down
-    //  with it, the one preset that does; they stay settings of their own, changed afterwards as one likes)
-    if (v == "verylow") {
+    if (v == "primitive") {
+      sp->pixelCap = PRIMITIVE_RES.pixelCap;
+      sp->render3d = PRIMITIVE_RES.render3d;
+      sp->mirrors = PRIMITIVE_RES.mirrors;
+    } else if (v == "verylow") {
       sp->pixelCap = VERY_LOW.pixelCap;
       sp->render3d = VERY_LOW.render3d;
       sp->mirrors = VERY_LOW.mirrors;
@@ -233,7 +240,7 @@ void Hud::showSettings(std::function<void()> back) {
   };
   select(t("uiScale"), jsStr(s.uiScale), pct({0.75, 0.85, 1, 1.15, 1.3, 1.5}), [sp](const std::string& v) { sp->uiScale = jsNumber(v); });
   // (a resolution of one's own takes the preset to "custom": it is no longer what the preset sets)
-  select(t("pixelCap"), jsStr(s.pixelCap), {{"1", t("pixelStandard")}, {"1.5", t("pixelSharp")}, {"3", t("pixelNative")}}, [sp](const std::string& v) {
+  select(t("pixelCap"), jsStr(s.pixelCap), {{"0.75", "75 %"}, {"1", t("pixelStandard")}, {"1.5", t("pixelSharp")}, {"3", t("pixelNative")}}, [sp](const std::string& v) {
     sp->pixelCap = jsNumber(v);
     sp->quality = "custom";
   });
@@ -309,13 +316,29 @@ void Hud::showSettings(std::function<void()> back) {
   }
   select(t("mirrors"), s.mirrors, {{"off", t("mOff")}, {"alternate", t("mAlt")}, {"full", t("mFull")}}, [sp](const std::string& v) { sp->mirrors = v; });
   range(t("traffic"), s.traffic, [sp](double v) { sp->traffic = v; });
-  // 2.7.0: experimental detailed 3D vehicle & European pedestrian models (off by default) + live drivetrain cutaway mode
-  check(t("experimentalModels"), s.experimentalModels, [sp](bool v) { sp->experimentalModels = v; });
+  // 2.7.0 / 3.0.0: detailed 3D vehicles & European pedestrians (default ON for High/Ultra/No Mercy; never active on Low/Very Low/Primitive)
+  const bool lowPreset = lowGraphics(s.quality);
+  check(t("experimentalModels"), effectiveExperimentalModels(s), [this, sp, back, lowPreset](bool v) {
+    if (lowPreset) {
+      plat::soon([this, back] { showSettings(back); });
+      return;
+    }
+    sp->experimentalModels = v;
+    sp->experimentalModelsSet = true;
+  });
   target.append(el("p", "note", t("experimentalModelsNote")));
   select(t("drivetrainView"), s.drivetrainView, {{"shift", t("drivetrainShift")}, {"always", t("drivetrainAlways")}, {"never", t("drivetrainNever")}},
          [sp](const std::string& v) { sp->drivetrainView = v; });
-  // 2.8.0: Full Poly Haven world mode (textures, varied buildings, street furniture & 3D trees with LOD/LRU streaming)
-  check(t("polyhavenWorld"), s.polyhavenWorld, [sp](bool v) { sp->polyhavenWorld = v; });
+  // 2.8.0 / 3.0.0: Poly Haven world mode (default ON for High/Ultra/No Mercy, selective on Medium, never on Low/Very Low/Primitive)
+  const PolyHavenTier phTier = effectivePolyHavenTier(s);
+  check(t("polyhavenWorld"), phTier != PolyHavenTier::None, [this, sp, back, lowPreset](bool v) {
+    if (lowPreset) {
+      plat::soon([this, back] { showSettings(back); });
+      return;
+    }
+    sp->polyhavenWorld = v;
+    sp->polyhavenWorldSet = true;
+  });
   target.append(el("p", "note", t("polyhavenWorldNote")));
   {
     El row = el("div", "row");

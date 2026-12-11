@@ -52,6 +52,8 @@ class VehicleModel {
   virtual void setCabinOpacity(double opacity) = 0;
   /** the finer model of the "very high" graphics (true) or the plain one – for the models that have one */
   virtual void setDetail(bool on) {}
+  /** 3.0.0: "primitive" graphics preset – minimal box silhouette for ultra-low devices */
+  virtual void setPrimitive(bool on) { (void)on; }
   virtual void update(const CarVisualState& s, double dt, double now) = 0;
 };
 

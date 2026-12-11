@@ -145,8 +145,10 @@ Settings merge(const Json& parsed) {
   take(parsed, "semiAutoLaneRule", s.semiAutoLaneRule);
   take(parsed, "semiAutoThrottle", s.semiAutoThrottle);
   take(parsed, "experimentalModels", s.experimentalModels);
+  if (parsed.has("experimentalModels") && isBoolean(parsed.at("experimentalModels"))) s.experimentalModelsSet = true;
   take(parsed, "drivetrainView", s.drivetrainView);
   take(parsed, "polyhavenWorld", s.polyhavenWorld);
+  if (parsed.has("polyhavenWorld") && isBoolean(parsed.at("polyhavenWorld"))) s.polyhavenWorldSet = true;
   take(parsed, "polyhavenRadius", s.polyhavenRadius);
   take(parsed, "arcadeDrive", s.arcadeDrive);
   take(parsed, "evenRoads", s.evenRoads);
@@ -341,7 +343,7 @@ Settings merge(const Json& parsed) {
   if (!oneOf(s.semiAutoSpeedRule, {"limit", "city50", "free"})) s.semiAutoSpeedRule = d.semiAutoSpeedRule;
   if (!oneOf(s.semiAutoLaneRule, {"lane", "center"})) s.semiAutoLaneRule = d.semiAutoLaneRule;
   if (!oneOf(s.semiAutoThrottle, {"smooth", "rare", "off"})) s.semiAutoThrottle = d.semiAutoThrottle;
-  if (!oneOf(s.quality, {"verylow", "low", "medium", "high", "ultra", "nomercy", "custom"})) s.quality = d.quality;
+  if (!oneOf(s.quality, {"primitive", "verylow", "low", "medium", "high", "ultra", "nomercy", "custom"})) s.quality = d.quality;
   // (stored before there were advanced graphics settings: what the level gave then)
   if (!truthy(graphics)) {
     s.graphics = *GRAPHICS_PRESETS.find(s.quality == "custom" ? "medium" : s.quality);
@@ -359,7 +361,7 @@ Settings merge(const Json& parsed) {
   // (before 1.7.1 "very high" had the weather on the vehicle and the roads; now only "No mercy" – a custom choice of before keeps it)
   if (!isBoolean(graphics.at("weatherFx"))) g.weatherFx = s.quality == "nomercy" || (s.quality == "custom" && g.vehicleDetail);
   if (!(s.uiScale >= 0.7 && s.uiScale <= 1.6)) s.uiScale = d.uiScale;
-  if (!oneOf(s.pixelCap, {1, 1.5, 3})) s.pixelCap = d.pixelCap;
+  if (!oneOf(s.pixelCap, {0.75, 1, 1.5, 3})) s.pixelCap = d.pixelCap;
   if (!(s.render3d >= 0.5 && s.render3d <= 1)) s.render3d = d.render3d;
   if (!(s.cabinOpacity >= 0.2 && s.cabinOpacity <= 1)) s.cabinOpacity = d.cabinOpacity;
   if (s.screenTap != "bigmap" && s.screenTap != "minimap") s.screenTap = d.screenTap;
@@ -446,9 +448,9 @@ std::string textOf(const Settings& s) {
   if (s.semiAutoSpeedRule != "limit") str("semiAutoSpeedRule", s.semiAutoSpeedRule);
   if (s.semiAutoLaneRule != "lane") str("semiAutoLaneRule", s.semiAutoLaneRule);
   if (s.semiAutoThrottle != "smooth") str("semiAutoThrottle", s.semiAutoThrottle);
-  if (s.experimentalModels) flag("experimentalModels", s.experimentalModels);
+  if (s.experimentalModels || s.experimentalModelsSet) flag("experimentalModels", s.experimentalModels);
   if (s.drivetrainView != "shift") str("drivetrainView", s.drivetrainView);
-  if (s.polyhavenWorld) flag("polyhavenWorld", s.polyhavenWorld);
+  if (s.polyhavenWorld || s.polyhavenWorldSet) flag("polyhavenWorld", s.polyhavenWorld);
   if (std::abs(s.polyhavenRadius - 90.0) > 0.5) num("polyhavenRadius", s.polyhavenRadius);
   flag("arcadeDrive", s.arcadeDrive);
   flag("evenRoads", s.evenRoads);

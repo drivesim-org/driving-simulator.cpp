@@ -670,7 +670,7 @@ void Game::frameStep(double now) {
     }
     // the roadworks and the demonstrations of the day around the camera
     if (roadworks) {
-      roadworks->crowdCap = settings.quality == "verylow" ? 30 : settings.quality == "low" ? 70 : settings.quality == "medium" ? 140 : 220;
+      roadworks->crowdCap = settings.quality == "primitive" ? 10 : settings.quality == "verylow" ? 30 : settings.quality == "low" ? 70 : settings.quality == "medium" ? 140 : 220;
       roadworks->update(roadEvents.get(), signs.get(), cam.x, cam.z, time, dt);
     }
     // the level crossings around the camera: their lights, barriers and bells
@@ -780,9 +780,9 @@ void Game::frameStep(double now) {
       hud->setWipers(walker || aircraft ? std::nullopt : std::optional<std::string>(ws.mode));
       if (ws.blindFor > 4 && state == "drive") rules->note("noView", "minor", {}, 60);
     }
-    // 2.7.0: live 3D engine & gearbox cutaway PiP window (only active when experimentalModels is on)
+    // 2.7.0 / 3.0.0: live 3D engine & gearbox cutaway PiP window (active when detailed 3D models are enabled)
     if (drivetrainView) {
-      const bool dtActive = settings.experimentalModels && state == "drive" && vehicle && !walker && !aircraft && !tram && (!crane || def->model != "towerCrane");
+      const bool dtActive = effectiveExperimentalModels(settings) && state == "drive" && vehicle && !walker && !aircraft && !tram && (!crane || def->model != "towerCrane");
       DrivetrainState dts;
       if (dtActive) {
         const Vehicle& v = *vehicle;

@@ -43,6 +43,10 @@ class PropRenderer {
  public:
   /** global multiplier for how many trees are drawn (quality setting) */
   double density = 1;
+  /** 3.0.0: "primitive" graphics preset – hides trees and street props to keep scene ultra-minimal */
+  bool primitive = false;
+  /** 3.0.0: deterministic map seed mixed into per-tree Poly Haven model distribution */
+  uint32_t lookTreeSeed = 0;
   /** the cars parked along the streets (render/parked): on every graphics level, in detail from medium on */
   ParkedCarRenderer parked;
   /**

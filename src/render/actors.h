@@ -58,6 +58,8 @@ class TrafficRenderer {
   Camera* view = nullptr;
   /** is a car's main beam lit (at night on an empty road, or flashing: game/beamplay.ts)?  null: never */
   std::function<bool(int64_t id)> highOf = nullptr;
+  /** 3.0.0: "primitive" graphics preset – draws traffic cars as minimal 2-box primitives */
+  bool primitive = false;
 
   TrafficRenderer();
   TrafficRenderer(const TrafficRenderer&) = delete;

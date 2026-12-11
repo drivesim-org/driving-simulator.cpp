@@ -79,6 +79,9 @@ class VehicleStream {
 
   /** Pick the desired LOD tier from camera distance (metres) and whether this is the player's own vehicle. */
   static ModelLod pickLod(double distanceMetres, bool isPlayer);
+  /** 3.0.0: Set LOD simplification bias (0 = full detail on Ultra/No Mercy, 1 = strongly simplified on High). */
+  static void setLodBias(int bias);
+  static int lodBias();
 
   /** Material predicate helper for vehicle paint / livery recoloring. */
   static bool isVehicleRecolorMaterial(const std::string& name);

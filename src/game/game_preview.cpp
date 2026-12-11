@@ -114,7 +114,7 @@ void Game::placePreview(const MenuPreview& p0) {
   p.x = fit.x;
   p.z = fit.z;
   p.yaw = fit.yaw;
-  const VehicleDef& d = withCarModel(VEHICLES.find(p.kind) ? *VEHICLES.find(p.kind) : VEHICLES.at("car"), settings.carModel, settings.experimentalModels);   // (2.6 lane cars, 2.7.0 Passat B5 GP default)
+  const VehicleDef& d = withCarModel(VEHICLES.find(p.kind) ? *VEHICLES.find(p.kind) : VEHICLES.at("car"), settings.carModel, effectiveExperimentalModels(settings));   // (2.6 lane cars, 2.7.0/3.0.0 Passat B5 GP default)
   def = &d;
   TileManager& tiles = *app.tiles;
   const double ty = tiles.heightAt(p.x, p.z);
@@ -224,7 +224,7 @@ bool Game::menuShow() {
     }
     placePreview(p);
     hud->setMenuLoading(std::nullopt);
-  } else if (settings.experimentalModels && previewStreamVer_ != VehicleStream::get().version()) {
+  } else if (effectiveExperimentalModels(settings) && previewStreamVer_ != VehicleStream::get().version()) {
     // 2.7.3: Refresh menu preview as soon as an async 3D GLB finishes streaming so cranes/cars/bikes swap in on first view!
     previewStreamVer_ = VehicleStream::get().version();
     if (def && def->kind == "plane" && planeModel) {

@@ -10,6 +10,7 @@
 
 #include "core/geom.h"
 #include "core/js.h"
+#include "engine/geometries.h"
 #include "render/stopmodels.h"
 #include "render/stopspot.h"
 #include "sim/rail.h"
@@ -166,12 +167,46 @@ void TransitScene::update(double x, double z, double time, double dt, const Sign
   movePeople(time, dt, buses);
 }
 
+void TransitScene::setPrimitive(bool on) {
+  if (on == primitive_) return;
+  primitive_ = on;
+  radius = on ? 160.0 : 320.0;
+  trackRadius = on ? 220.0 : 420.0;
+  for (auto& [id, p] : places) dropPlace(p);
+  places.clear();
+}
+
 TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double time) {
   PlaceView view;
   view.place = &place;
   view.root = make<Group>();
   view.root->name = "stop " + place.name;
   view.nextArrival = time + 10;
+  if (primitive_) {
+    // 3.0.0 primitive preset: one minimal yellow/green stop post per pole, zero shelters or canvas boards
+    static MaterialPtr postMat = lambert({.color = Color(0x555a60)});
+    static MaterialPtr signMat = lambert({.color = Color(0xe8c420)});
+    static GeometryPtr postGeo = boxGeometry(0.10, 2.3, 0.10);
+    static GeometryPtr signGeo = boxGeometry(0.42, 0.42, 0.08);
+    for (const StopPole& pole : place.poles) {
+      const double y = ground(pole.x, pole.z, 400);
+      if (!std::isfinite(y)) continue;
+      const StopSpot spot = stopSpot(world, pole.x, pole.z, y, pole.flags);
+      const double yaw = spot.edge ? spot.yaw : faceRoad(pole.x, pole.z);
+      auto g = make<Group>();
+      auto post = make<Mesh>(postGeo, postMat);
+      post->position.set(0, 1.15, 0);
+      auto head = make<Mesh>(signGeo, signMat);
+      head->position.set(0, 2.45, 0);
+      g->add(post);
+      g->add(head);
+      g->position.set(spot.x, groundOr(spot.x, spot.z, y + 2, y), spot.z);
+      g->rotation.y = yaw;
+      view.root->add(g);
+    }
+    group->add(view.root);
+    return view;
+  }
   const bool tram = (place.kind & STOP_FLAG_TRAM) != 0;
   // (does a tram or bus of the timetables call here? then it gets departure displays)
   const bool served = timetable != nullptr && servedAt(*timetable, BoardPlace{place.id, place.name});

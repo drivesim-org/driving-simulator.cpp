@@ -468,11 +468,11 @@ CarExterior::~CarExterior() = default;
 bool CarExterior::experimentalActive() const { return expRig_ && expRig_->active(); }
 
 bool CarExterior::syncExperimental(const std::string& assetId, ModelLod lod, int paintHex) {
-  if (!expvehicle::enabled() || assetId.empty()) {
+  if (primitive_ || !expvehicle::enabled() || assetId.empty()) {
     if (expRig_) expRig_->clear();
     if (expHidden_) {
       for (const ObjectPtr& ch : group->children) {
-        if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
+        if (ch && (!expRig_ || ch != expRig_->holder) && ch != primitiveGroup_) ch->visible = !primitive_;
       }
       expHidden_ = false;
     }
@@ -487,12 +487,55 @@ bool CarExterior::syncExperimental(const std::string& assetId, ModelLod lod, int
   const bool ok = expRig_->sync(assetId, lod, useColor, &target);
   if (ok != expHidden_) {
     for (const ObjectPtr& ch : group->children) {
-      if (!ch || ch == expRig_->holder || ch->name == "taxiSign") continue;
-      ch->visible = !ok;
+      if (!ch || ch == expRig_->holder || ch == primitiveGroup_ || ch->name == "taxiSign") continue;
+      ch->visible = !ok && !primitive_;
     }
     expHidden_ = ok;
   }
   return ok;
+}
+
+void CarExterior::setPrimitive(bool on) {
+  if (on == primitive_) return;
+  primitive_ = on;
+  if (on) {
+    if (expRig_) expRig_->clear();
+    expHidden_ = false;
+    if (!primitiveGroup_) {
+      primitiveGroup_ = make<Group>();
+      primitiveGroup_->name = "car:primitive";
+      const double bodyH = std::max(0.45, dims.height * 0.44);
+      const double cabH = std::max(0.35, dims.height * 0.34);
+      auto body = make<Mesh>(boxGeometry(dims.width * 0.94, bodyH, dims.length * 0.96), paint);
+      body->position.set(0, dims.wheelRadius * 0.65 + bodyH * 0.5, 0);
+      primitiveGroup_->add(body);
+      auto cab = make<Mesh>(boxGeometry(dims.width * 0.78, cabH, dims.length * 0.46), glass);
+      cab->position.set(0, dims.wheelRadius * 0.65 + bodyH + cabH * 0.45, dims.length * 0.04);
+      primitiveGroup_->add(cab);
+      MaterialPtr wheelMat = lambert({.color = Color(0x1f2124)});
+      GeometryPtr wheelGeo = boxGeometry(0.22, dims.wheelRadius * 1.9, dims.wheelRadius * 1.9);
+      const double wx = dims.width * 0.46;
+      const double wz = dims.length * 0.31;
+      for (const double sx : {-wx, wx}) {
+        for (const double sz : {-wz, wz}) {
+          auto w = make<Mesh>(wheelGeo, wheelMat);
+          w->position.set(sx, dims.wheelRadius, sz);
+          primitiveGroup_->add(w);
+        }
+      }
+      group->add(primitiveGroup_);
+    }
+    for (const ObjectPtr& ch : group->children) {
+      if (!ch) continue;
+      ch->visible = (ch == primitiveGroup_);
+    }
+  } else {
+    if (primitiveGroup_) primitiveGroup_->visible = false;
+    for (const ObjectPtr& ch : group->children) {
+      if (!ch || ch == primitiveGroup_ || (expRig_ && ch == expRig_->holder)) continue;
+      ch->visible = !expHidden_;
+    }
+  }
 }
 
 void CarExterior::setPaint(int color) {

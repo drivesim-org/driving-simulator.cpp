@@ -65,6 +65,9 @@ class TransitScene {
 
   /** The tracks (they are read a while after the map). */
   void setRail(const RailTraffic* rail);
+  /** 3.0.0: "primitive" graphics preset – minimal stop markers instead of full shelters & departure boards. */
+  void setPrimitive(bool on);
+  bool primitive() const { return primitive_; }
 
   /**
    * Build what has come near (x, z), drop what is far, light the tram
@@ -221,6 +224,7 @@ class TransitScene {
   std::vector<PersonPose> poses;
   double boardsAt = 0;
   double boardMinute = -1;
+  bool primitive_ = false;
   std::vector<StopPlace*> near;
 };
 

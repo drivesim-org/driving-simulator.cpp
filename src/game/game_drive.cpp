@@ -282,8 +282,8 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
     static const std::set<std::string> drawn = {"car", "truck", "truckLight", "truckHeavy", "semi", "bus", "minibus", "tractor", "motorcycle", "walker", "forklift", "tram"};
     if (!drawn.count(def->model) && def->model != "plane" && !def->crane) def = &VEHICLES.at("car");
   }
-  // (2.6 lane cars, 2.7.0 Passat B5 GP default when experimentalModels is on)
-  def = &withCarModel(*def, settings.carModel, settings.experimentalModels);
+  // (2.6 lane cars, 2.7.0/3.0.0 Passat B5 GP default when detailed 3D models are active)
+  def = &withCarModel(*def, settings.carModel, effectiveExperimentalModels(settings));
   // the tram: at the stop nearest to the place chosen (on the tracks of Kassel and Baunatal)
   tram = nullptr;
   tramAt = std::nullopt;
@@ -901,14 +901,14 @@ void Game::onAction(const std::string& a) {
     audio->click("tick");
     hud->message(tr(settings.semiAutopilot ? "semiAutoOn" : "semiAutoOff", settings.lang));
   }
-  else if (a == "drivetrainToggle" && state == "drive" && settings.experimentalModels && !walker && !aircraft && !tram) {
+  else if (a == "drivetrainToggle" && state == "drive" && effectiveExperimentalModels(settings) && !walker && !aircraft && !tram) {
     // 2.7.0: F4 toggles live 3D engine & gearbox cutaway window on/off (between "always" and "never")
     settings.drivetrainView = (settings.drivetrainView == "always") ? "never" : "always";
     saveSettings(settings);
     audio->click("tick");
     hud->message(tr(settings.drivetrainView == "always" ? "drivetrainAlways" : "drivetrainNever", settings.lang));
   }
-  else if (a == "drivetrainMode" && state == "drive" && settings.experimentalModels && !walker && !aircraft && !tram) {
+  else if (a == "drivetrainMode" && state == "drive" && effectiveExperimentalModels(settings) && !walker && !aircraft && !tram) {
     // 2.7.0: Shift+F4 / F6 cycles live 3D drivetrain cutaway mode: shift -> always -> never -> shift
     settings.drivetrainView = settings.drivetrainView == "shift" ? "always" : settings.drivetrainView == "always" ? "never" : "shift";
     saveSettings(settings);

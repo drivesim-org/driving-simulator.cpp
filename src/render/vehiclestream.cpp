@@ -305,7 +305,21 @@ Task<void> VehicleStream::loadAsync(std::string id, ModelLod lod) {
   co_return;
 }
 
+namespace {
+int gLodBias = 0;
+}
+
+void VehicleStream::setLodBias(int bias) { gLodBias = std::clamp(bias, 0, 2); }
+int VehicleStream::lodBias() { return gLodBias; }
+
 ModelLod VehicleStream::pickLod(double distanceMetres, bool isPlayer) {
+  if (gLodBias >= 1) {
+    // 3.0.0 High preset simplification: keep 100% 3D models but drop to Mid/Far at tighter distance
+    if (isPlayer) return distanceMetres < 20.0 ? ModelLod::Full : (distanceMetres < 60.0 ? ModelLod::Mid : ModelLod::Far);
+    if (distanceMetres < 12.0) return ModelLod::Full;
+    if (distanceMetres < 40.0) return ModelLod::Mid;
+    return ModelLod::Far;
+  }
   if (isPlayer) return distanceMetres < 45.0 ? ModelLod::Full : (distanceMetres < 120.0 ? ModelLod::Mid : ModelLod::Far);
   if (distanceMetres < 28.0) return ModelLod::Full;
   if (distanceMetres < 75.0) return ModelLod::Mid;

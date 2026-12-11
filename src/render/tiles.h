@@ -41,6 +41,9 @@ struct LoadedTile {
   /** the measured details of its walls (render/facadedetail): not built (yet) while `detailBuilt` is false */
   std::shared_ptr<Group> detail;
   bool detailBuilt = false;
+  /** 3.0.0: 2D ground-projected building footprints for the "primitive" graphics preset (built lazily) */
+  std::shared_ptr<Mesh> bldg2d;
+  bool bldg2dBuilt = false;
   /**
    * 2.4 (N6): the mask of the details' triangles (TileManager::maskFaces of the layer "fdet": the details of
    * buildings a patch changed or took away) – kept, so that details built later (facades switched on) get it too
@@ -114,6 +117,12 @@ struct TileLook {
   UniformPtr sunDir, zenith, horizon, sunColor;
   /** a phone's cheaper light (no normal maps on walls and roofs, a smaller map of what shades the ground) */
   bool cheap = false;
+  /** 3.0.0: deterministic map seed for per-parcel / per-building Poly Haven material distribution */
+  double seed = 0;
+  /** 3.0.0 (Medium preset): courtyard buildings stay procedural vector until player approaches within `courtyardRadius` m */
+  bool selectiveCourtyard = false;
+  double courtyardRadius = 26.0;
+  UniformPtr playerPos;
   // --- lane look: end ---
 };
 // --- lane t: end ---
@@ -260,6 +269,8 @@ class TileManager {
   TexturePtr aoTex_;
   UniformPtr aoMap_ = uniform(dataTexture(std::vector<uint8_t>(16, 0), 4, 4, PixelFormat::Red));
   UniformPtr aoAt_ = uniform(Vector4(0, 0, 0, 0));
+  /** 3.0.0: live viewer/player XZ uniform for Medium preset courtyard vector->raster transition */
+  UniformPtr playerPos_ = uniform(Vector3(0, 0, 0));
   static void lookSkyUniforms(ShaderPatch& patch, const TileLook& look);
   double aoX_ = 0, aoZ_ = 0;
   bool aoHave_ = false;
@@ -298,6 +309,9 @@ class TileManager {
   std::function<void(Material&, TileMaterialKind)> materialHook_;
   /** buildings with windows, doors and roof tiles (false: plain walls and roofs) */
   bool facades_ = true;
+  /** 3.0.0: "primitive" graphics preset – 2D building footprints on ground, hiding 3D walls/roofs */
+  bool primitive_ = false;
+  MaterialPtr bldg2dMat_;
   std::vector<TileListener> listeners_;
   int wantCount_ = 0;
   /** (what `this` is still alive for, when an answer arrives late) */
@@ -313,10 +327,15 @@ class TileManager {
   std::unique_ptr<LoadedTile> build(const std::string& key, UnpackedTile data);
   /** 2.4 (N6): the measured details of a tile's walls into its group (as 1.7.7's addDetail), masked as `detailGone` says */
   void addDetail(LoadedTile& tile);
+  /** 3.0.0: lazy 2D building footprint mesh on ground for the "primitive" graphics preset */
+  void addBuilding2D(LoadedTile& tile);
   /** 2.4 (N6): the imported pictures a bake put on the tile's buildings (header `skins`, sections `skin_*`): a mesh each, among the tile's own */
   void addSkins(Group& group, UnpackedTile& data);
 
  public:
+  /** 3.0.0: switch between 3D buildings and flat 2D ground building footprints ("primitive" preset). */
+  void setPrimitive(bool on);
+  bool primitive() const { return primitive_; }
   /** 2.4 (N6): the material of the walls' details (the editor's buildings made anew are drawn with it too) */
   const MaterialPtr& detailMaterial() const { return detailMat_; }
   ~TileManager() { *alive_ = false; }

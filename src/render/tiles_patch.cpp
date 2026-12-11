@@ -982,11 +982,24 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
       if (!s.on()) return std::string();
       const std::string name = samplerOf(s.colour, name0);
       if (name.empty()) return std::string();
+      if (look.selectiveCourtyard)
+        return "\tif ( " + when + " ) return mix( c, c * fsPhDetail( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 2.2) + " ), fsYard );\n";
       return "\tif ( " + when + " ) return c * fsPhDetail( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 2.2) + " );\n";
     };
     const bool hasVariants = look.plaster2.on() || look.stone.on() || look.roofTiles2.on() || look.roofSlate.on();
+    if (hasVariants && look.seed != 0) code += "uniform float fsPhSeed;\n";
+    if (look.selectiveCourtyard) code += "varying float vFsCourtyard;\nuniform vec3 fsPhPlayerPos;\nuniform float fsPhYardRadius;\n";
     std::string body;
-    if (hasVariants) body += "\tfloat bh = fsPhHash( floor( wp.xz / 14.0 ) );\n";
+    if (look.selectiveCourtyard) {
+      body += "\tfloat fsYard = 1.0;\n"
+              "\tif ( vFsCourtyard > 0.5 ) {\n"
+              "\t\tfsYard = 1.0 - smoothstep( fsPhYardRadius * 0.68, fsPhYardRadius, distance( wp.xz, fsPhPlayerPos.xz ) );\n"
+              "\t\tif ( fsYard < 0.002 ) return c;\n"
+              "\t}\n";
+    }
+    if (hasVariants) {
+      body += look.seed != 0 ? "\tfloat bh = fsPhHash( floor( wp.xz / 14.0 ) + vec2( fsPhSeed, fsPhSeed * 1.618 ) );\n" : "\tfloat bh = fsPhHash( floor( wp.xz / 14.0 ) );\n";
+    }
     body += slot(look.roofMetal, "fsPhRoofMetal", "style > 9.5", 0.9);
     body += slot(look.roofFlat, "fsPhRoofFlat", "style > 8.5 && style <= 9.5", 0.8);
     if (look.roofTiles2.on() && look.roofSlate.on()) {
@@ -1117,6 +1130,13 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
     mine->uniform("fsPhSoil", uniform((look.soil.on() ? look.soil : look.grass).colour));
   } else {
     // (look-1: the light's globals before fsFacade, which sets the grain)
+    if (look.selectiveCourtyard) {
+      mine->replaceText(ShaderPatch::Vertex, "attribute vec4 astyle;", "attribute vec4 astyle;\nattribute float aCourtyard;\nvarying float vFsCourtyard;");
+      mine->after(ShaderPatch::Vertex, "begin_vertex", "vFsCourtyard = aCourtyard;\n");
+      mine->uniform("fsPhPlayerPos", look.playerPos ? look.playerPos : playerPos_);
+      mine->uniform("fsPhYardRadius", uniform(look.courtyardRadius));
+    }
+    if ((look.plaster2.on() || look.stone.on() || look.roofTiles2.on() || look.roofSlate.on()) && look.seed != 0) mine->uniform("fsPhSeed", uniform(look.seed));
     mine->replaceText(ShaderPatch::Fragment, "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {", std::string(LOOK_GLOBALS) + code + "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {");
     mine->replaceText(ShaderPatch::Fragment, "  vec3 c = base + grain;", "  vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );\n  fsPhGrain = fsPhLum( c ) / max( fsPhLum( base + grain ), 0.001 );");
     const std::pair<const char*, const TileLook::Slot*> slots[] = {
@@ -1159,6 +1179,7 @@ void TileManager::lookFollow() {
 
 // --- 2.6.x lane look (look-1): what shades the ground near houses ---
 void TileManager::lookFollow(double x, double z) {
+  playerPos_->value = Vector3(x, 0, z);
   lookFollow();
   if (look_) lookAo(x, z);
 }

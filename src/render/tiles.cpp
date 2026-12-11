@@ -77,9 +77,114 @@ void TileManager::setFacades(bool on) {
   });
   // the measured details of walls: only with facades (built for the tiles that came without)
   for (auto& kv : tiles) {
-    if (on && !kv.second->detailBuilt) addDetail(*kv.second);
-    if (kv.second->detail) kv.second->detail->visible = on;
+    if (on && !primitive_ && !kv.second->detailBuilt) addDetail(*kv.second);
+    if (kv.second->detail) kv.second->detail->visible = on && !primitive_;
   }
+}
+
+void TileManager::setPrimitive(bool on) {
+  if (on == primitive_) return;
+  primitive_ = on;
+  for (auto& [key, tile] : tiles) {
+    if (on && !tile->bldg2dBuilt) addBuilding2D(*tile);
+    for (const ObjectPtr& child : tile->group->children) {
+      if (child->name == "bldg") child->visible = !on;
+      else if (child->name == "bldg_2d") child->visible = on;
+    }
+    if (tile->detail) tile->detail->visible = facades_ && !on;
+    if (!on && facades_ && !tile->detailBuilt) addDetail(*tile);
+  }
+}
+
+void TileManager::addBuilding2D(LoadedTile& tile) {
+  tile.bldg2dBuilt = true;
+  if (!bldg2dMat_) {
+    bldg2dMat_ = lambert({.color = Color(0xffffff), .vertexColors = true, .polygonOffset = true, .polygonOffsetFactor = -1, .polygonOffsetUnits = -1});
+    bldg2dMat_->name = "building (2d footprint)";
+  }
+  std::shared_ptr<Mesh> bldgMesh;
+  for (const ObjectPtr& c : tile.group->children) {
+    if (c->name == "bldg" && c->type == ObjectType::Mesh) {
+      bldgMesh = std::static_pointer_cast<Mesh>(c);
+      break;
+    }
+  }
+  if (!bldgMesh || !bldgMesh->geometry || !bldgMesh->geometry->position() || !bldgMesh->geometry->index) return;
+  const BufferAttribute& pos = *bldgMesh->geometry->position();
+  const BufferAttribute& idx = *bldgMesh->geometry->index;
+  const AttrPtr styleAttr = bldgMesh->geometry->getAttribute("astyle");
+  const TileHeader& h = tile.header;
+  std::vector<float> outPos;
+  std::vector<float> outNor;
+  std::vector<float> outCol;
+  const size_t tris = idx.count() / 3;
+  outPos.reserve(tris * 3);
+  outNor.reserve(tris * 3);
+  outCol.reserve(tris * 3);
+  const auto tileHeight = [&](double lx, double lz) -> double {
+    const int tn = h.terrainN;
+    if (tn < 2 || tile.heights.size() < static_cast<size_t>(tn * tn)) return h.yBase;
+    const double ts = grid_.size;
+    const double step = ts / (tn - 1);
+    const double fx = std::clamp((lx + ts * 0.5) / step, 0.0, tn - 1.0001);
+    const double fz = std::clamp((lz + ts * 0.5) / step, 0.0, tn - 1.0001);
+    const int i = static_cast<int>(std::floor(fx));
+    const int j = static_cast<int>(std::floor(fz));
+    const double tx = fx - i, tz = fz - j;
+    const size_t k = static_cast<size_t>(j * tn + i);
+    const double h00 = tile.heights[k], h10 = tile.heights[k + 1];
+    const double h01 = tile.heights[k + static_cast<size_t>(tn)], h11 = tile.heights[k + static_cast<size_t>(tn) + 1];
+    return tx + tz <= 1 ? h00 + (h10 - h00) * tx + (h01 - h00) * tz : h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
+  };
+  for (size_t t = 0; t < tris; t++) {
+    const size_t i0 = static_cast<size_t>(idx.at(t * 3));
+    const size_t i1 = static_cast<size_t>(idx.at(t * 3 + 1));
+    const size_t i2 = static_cast<size_t>(idx.at(t * 3 + 2));
+    // Project upward-facing roof triangles down onto the terrain as flat 2D building footprints
+    const double x0 = pos.at(i0 * 3) * POS_XZ_SCALE, y0 = pos.at(i0 * 3 + 1) * POS_Y_SCALE, z0 = pos.at(i0 * 3 + 2) * POS_XZ_SCALE;
+    const double x1 = pos.at(i1 * 3) * POS_XZ_SCALE, y1 = pos.at(i1 * 3 + 1) * POS_Y_SCALE, z1 = pos.at(i1 * 3 + 2) * POS_XZ_SCALE;
+    const double x2 = pos.at(i2 * 3) * POS_XZ_SCALE, y2 = pos.at(i2 * 3 + 1) * POS_Y_SCALE, z2 = pos.at(i2 * 3 + 2) * POS_XZ_SCALE;
+    const double ny = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0);
+    const double nx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0);
+    const double nz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+    const double len = std::sqrt(nx * nx + ny * ny + nz * nz);
+    if (!(len > 1e-6) || (ny / len) < 0.35) continue;
+    float r = 0.62f, g = 0.60f, b = 0.56f;
+    if (styleAttr && i0 * 4 + 3 < styleAttr->count() * 4) {
+      r = static_cast<float>(std::clamp(styleAttr->at(i0 * 4 + 1) / 255.0 * 0.85, 0.25, 0.82));
+      g = static_cast<float>(std::clamp(styleAttr->at(i0 * 4 + 2) / 255.0 * 0.85, 0.25, 0.82));
+      b = static_cast<float>(std::clamp(styleAttr->at(i0 * 4 + 3) / 255.0 * 0.85, 0.25, 0.82));
+    }
+    const double xs[3] = {x0, x1, x2};
+    const double zs[3] = {z0, z1, z2};
+    for (int k = 0; k < 3; k++) {
+      const double gh = tileHeight(xs[k], zs[k]);
+      const double fy = std::isfinite(gh) ? (gh - h.yBase + 0.08) : 0.08;
+      outPos.push_back(static_cast<float>(xs[k]));
+      outPos.push_back(static_cast<float>(fy));
+      outPos.push_back(static_cast<float>(zs[k]));
+      outNor.push_back(0.0f);
+      outNor.push_back(1.0f);
+      outNor.push_back(0.0f);
+      outCol.push_back(r);
+      outCol.push_back(g);
+      outCol.push_back(b);
+    }
+  }
+  if (outPos.empty()) return;
+  auto geo = make<BufferGeometry>();
+  geo->setAttribute("position", attr(std::move(outPos), 3));
+  geo->setAttribute("normal", attr(std::move(outNor), 3));
+  geo->setAttribute("color", attr(std::move(outCol), 3));
+  geo->computeBoundingSphere();
+  auto m = make<Mesh>(geo, bldg2dMat_);
+  m->position.set(h.cx, h.yBase, h.cz);
+  m->updateMatrix();
+  m->matrixAutoUpdate = false;
+  m->name = "bldg_2d";
+  m->visible = primitive_;
+  tile.bldg2d = m;
+  tile.group->add(m);
 }
 
 void TileManager::update(double x, double z) {
@@ -405,15 +510,70 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
   // (the facades' section is worked out from the buildings' corners when it is first asked for:
   // ask before mesh() moves the corners into the geometry – the original moves nothing)
   SectionArray* bldgA16 = data.get("bldg_a16");
+  // --- 3.0.0: classify courtyard vs roadside building vertices (<= ~18 m from road carriageway) for Medium selective raster ---
+  std::vector<uint8_t> courtyardFlag;
+  if (SectionArray* bPos = data.get("bldg_pos"); bPos && bPos->size() >= 3) {
+    const size_t bVerts = bPos->size() / 3;
+    courtyardFlag.assign(bVerts, 0);
+    if (ground && ground->geometry && ground->geometry->position()) {
+      constexpr int GN = 64;
+      const double halfSpan = std::max(100.0, grid_.size * 0.55);
+      const double cell = (2.0 * halfSpan) / GN;
+      std::vector<uint8_t> roadGrid(GN * GN, 0);
+      const BufferAttribute& gp = *ground->geometry->position();
+      const AttrPtr gmat = ground->geometry->getAttribute("amat");
+      bool anyRoad = false;
+      for (size_t i = 0; i < gp.count(); i++) {
+        if (gmat && gmat->at(i) > 3.5) continue;  // carriageway materials (asphalt, concrete, paving, sett)
+        const double gx = gp.at(i * 3) * POS_XZ_SCALE;
+        const double gz = gp.at(i * 3 + 2) * POS_XZ_SCALE;
+        const int cx = std::clamp(static_cast<int>(std::floor((gx + halfSpan) / cell)), 0, GN - 1);
+        const int cz = std::clamp(static_cast<int>(std::floor((gz + halfSpan) / cell)), 0, GN - 1);
+        roadGrid[static_cast<size_t>(cz * GN + cx)] = 1;
+        anyRoad = true;
+      }
+      if (anyRoad) {
+        // Dilate by 2 cells (~16-18 m) so street-facing facades are roadside (0) and interior courtyard buildings are marked (255)
+        std::vector<uint8_t> nearRoad(GN * GN, 0);
+        for (int z = 0; z < GN; z++) {
+          for (int x = 0; x < GN; x++) {
+            if (!roadGrid[static_cast<size_t>(z * GN + x)]) continue;
+            for (int dz = -2; dz <= 2; dz++) {
+              const int nz = z + dz;
+              if (nz < 0 || nz >= GN) continue;
+              for (int dx = -2; dx <= 2; dx++) {
+                const int nx = x + dx;
+                if (nx >= 0 && nx < GN) nearRoad[static_cast<size_t>(nz * GN + nx)] = 1;
+              }
+            }
+          }
+        }
+        auto coordAt = [&](size_t idx) -> double {
+          if (bPos->type == SectionType::I16) return static_cast<double>(bPos->i16[idx]) * POS_XZ_SCALE;
+          if (bPos->type == SectionType::F32) return static_cast<double>(bPos->f32[idx]) * POS_XZ_SCALE;
+          return 0.0;
+        };
+        for (size_t i = 0; i < bVerts; i++) {
+          const double bx = coordAt(i * 3);
+          const double bz = coordAt(i * 3 + 2);
+          const int cx = std::clamp(static_cast<int>(std::floor((bx + halfSpan) / cell)), 0, GN - 1);
+          const int cz = std::clamp(static_cast<int>(std::floor((bz + halfSpan) / cell)), 0, GN - 1);
+          courtyardFlag[i] = nearRoad[static_cast<size_t>(cz * GN + cx)] ? 0 : 255;
+        }
+      }
+    }
+  }
   // (walls with measured details: no window grid of the shader's – render/facadedetail)
   if (SectionArray* styles = a8("bldg"); styles && styles->type == SectionType::U8) flagObservedWalls(&styles->u8, data.get("bldg_obs"));
   auto bldg = mesh("bldg", facades_ ? bldgMat_ : plainMat_, [&](BufferGeometry& g) {
     g.setAttribute("astyle", attrOf(a8("bldg"), 4));
     g.setAttribute("auvd", attrOf(bldgA16, 4));
+    if (!courtyardFlag.empty()) g.setAttribute("aCourtyard", std::make_shared<BufferAttribute>(std::move(courtyardFlag), 1, true));
   });
   if (bldg) {
     bldg->castShadow = true;
     bldg->receiveShadow = true;
+    if (primitive_) bldg->visible = false;
   }
   addSkins(*group, data);
 
@@ -425,7 +585,8 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
   tile->heights = std::move(heights);
   tile->cover = std::move(cov);
   tile->data = std::move(data);
-  if (facades_) addDetail(*tile);
+  if (primitive_) addBuilding2D(*tile);
+  else if (facades_) addDetail(*tile);
   return tile;
 }
 
