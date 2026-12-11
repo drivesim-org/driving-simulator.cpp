@@ -314,7 +314,7 @@ void PlayerSemi::update(const CarVisualState& s, double dt, double now) {
     const bool ok = expRig_->sync("semi_tractor", ModelLod::Full, -1);
     if (ok != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
-        if (ch == expRig_->holder) return true;
+        if (ch == expRig_->holder || ch->name == "cabin:crew") return true;
         for (const auto& m : mirrors)
           if (m && m->mesh == ch) return true;
         return false;
@@ -459,7 +459,7 @@ void PlayerRigid::update(const CarVisualState& s, double dt, double now) {
     const bool ok = expRig_->sync("box_truck_26t", ModelLod::Full, -1);
     if (ok != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
-        if (ch == expRig_->holder) return true;
+        if (ch == expRig_->holder || ch->name == "cabin:crew") return true;
         for (const auto& m : mirrors)
           if (m && m->mesh == ch) return true;
         return false;

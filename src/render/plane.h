@@ -35,6 +35,8 @@
 
 namespace fs {
 
+class CabinCrew;
+struct CabinCrewState;
 class ExpVehicleRig;
 
 /**
@@ -96,6 +98,8 @@ class PlaneModel {
 
   /** Moves the control surfaces, propeller, wheels, cockpit controls, lights and instruments. */
   void update(const PlaneVisualState& s, double dt, double now);
+  /** 3.0.0 (Pillar 5): Optional animated pilot inside the aeroplane cockpit. */
+  void updateCrew(const CabinCrewState& s, double dt, double now);
 
   /** (the port's, 2.1.3) the moving map's screen on the panel, for the HUD to draw the map of the place into (null: no cockpit) */
   VehicleScreen* panelMap() const { return panel_ ? panel_->mapScreen.get() : nullptr; }
@@ -156,6 +160,7 @@ class PlaneModel {
   double cabinOpacity_ = 1;
   Vector3 tmp_;
   std::unique_ptr<ExpVehicleRig> expRig_;
+  std::unique_ptr<CabinCrew> crew_;
 
   /** The cockpit: panel, glare shield, yokes, pedals, throttle, seats, floor and headliner. */
   void buildCockpit(const MeshFn& mesh);

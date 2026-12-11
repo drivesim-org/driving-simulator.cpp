@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "engine/geometries.h"
+#include "render/cabincrew.h"
 #include "render/car.h"
 #include "render/expvehicle.h"
 #include "render/truck.h"
@@ -100,6 +101,33 @@ const MaterialPtr& TARP() {
 double at(const std::vector<double>& v, size_t i, double dflt) { return i < v.size() ? v[i] : dflt; }
 
 }  // namespace
+
+// ---------------------------------------------------------------------------------- VehicleModel crew
+
+VehicleModel::VehicleModel() = default;
+VehicleModel::VehicleModel(const Vector3& eye_) : eye(eye_) {}
+VehicleModel::~VehicleModel() = default;
+
+void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState& s, double dt, double now, bool isCar) {
+  const bool wantAny = (s.showDriver && s.driverPresent) || s.showDualControls || s.showInstructor || s.showExaminer;
+  if (!wantAny) {
+    if (crew_) crew_->root->visible = false;
+    return;
+  }
+  const bool eyeMoved = (eye.x - crewEye_.x) * (eye.x - crewEye_.x) + (eye.y - crewEye_.y) * (eye.y - crewEye_.y) + (eye.z - crewEye_.z) * (eye.z - crewEye_.z) > 1e-4;
+  if (!crew_) {
+    crewModelKind_ = modelKind;
+    crewEye_ = eye;
+    crew_ = std::make_unique<CabinCrew>(cabinLayoutFor(modelKind, eye, isCar));
+    root->add(crew_->root);
+  } else if (crewModelKind_ != modelKind || eyeMoved) {
+    crewModelKind_ = modelKind;
+    crewEye_ = eye;
+    crew_->setLayout(cabinLayoutFor(modelKind, eye, isCar));
+  }
+  crew_->root->visible = true;
+  crew_->update(s, dt, now);
+}
 
 // ---------------------------------------------------------------------------------- the lamps
 
@@ -391,7 +419,7 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
     const bool ok = expRig_->sync(assetId, ModelLod::Full, -1);
     if (ok != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
-        if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "dial") return true;
+        if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "dial" || ch->name == "cabin:crew") return true;
         for (const auto& m : mirrors)
           if (m && m->mesh == ch) return true;
         return false;
@@ -571,7 +599,7 @@ void PlayerTractor::update(const CarVisualState& s, double dt, double now) {
     const bool ok = expRig_->sync("tractor_fendt", ModelLod::Full, -1);
     if (ok != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
-        if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "dial") return true;
+        if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "dial" || ch->name == "cabin:crew") return true;
         for (const auto& m : mirrors)
           if (m && m->mesh == ch) return true;
         return false;

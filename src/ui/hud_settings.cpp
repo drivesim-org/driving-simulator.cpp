@@ -203,6 +203,7 @@ void Hud::showSettings(std::function<void()> back) {
   // the picture
   select(t("startView"), s.view, {{"chase", t("viewChase")}, {"cockpit", t("viewCockpit")}}, [sp](const std::string& v) { sp->view = v; });
   range(t("cabinOpacity"), (s.cabinOpacity - 0.2) / 0.8, [sp](double v) { sp->cabinOpacity = 0.2 + 0.8 * v; });
+  check(t("showDriver"), s.showDriver, [sp](bool v) { sp->showDriver = v; });
   // --- graphics ---
   goTab("graphics");
   // Graphics: a preset – and, apart from it, the resolutions; the parts of the preset one by one below

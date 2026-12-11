@@ -42,6 +42,7 @@
 #include "platform/json.h"
 #include "platform/plat.h"
 #include "render/actors.h"
+#include "render/cabincrew.h"
 #include "render/crane.h"
 #include "render/drivetrainview.h"
 #include "render/far.h"
@@ -995,6 +996,31 @@ void Game::updateVisuals(double dt) {
   // (the aeroplane's model moves with the flight, in frame: planeVisual – it has no screen)
   const bool plane = def->model == "plane" && planeModel;
   if (!plane) model.update(s, dt, time);
+  // 3.0.0 (Pillar 5): Driving-school dual controls, seated instructor, rear examiner with checklist & optional animated driver IK
+  if (def->model != "motorcycle" && def->kind != "pedestrian") {
+    const bool isCar = def->model == "car";
+    const bool prim = primitiveGraphics(settings.quality);
+    CabinCrewState cs;
+    cs.showDriver = settings.showDriver && !prim;
+    cs.driverPresent = (walker == nullptr) && !opens.passenger();
+    cs.hideDriverHead = (cameraMode == "cockpit") && (walker == nullptr) && doorT < 0 && !opens.passenger();
+    cs.showDualControls = isCar && !prim;
+    cs.showInstructor = isCar && !prim && !opens.passenger();
+    cs.showExaminer = isCar && !prim && ((rules && rules->strict) || (lesson && (lesson->kind == "exam" || lesson->id == "bDrills")));
+    cs.automatic = s.automatic;
+    cs.seatbelt = s.seatbelt;
+    cs.steerWheel = plane && flightControls ? (flightControls->aileron * 1.1) : s.steerWheel;
+    cs.throttle = plane && aircraft ? flight.throttle : (tram ? std::max(0.0, tram->lever) : s.throttle);
+    cs.brake = plane && flightControls ? flightControls->brake : (tram ? std::max(0.0, -tram->lever) : s.brake);
+    cs.clutch = s.clutch;
+    cs.gear = s.gear;
+    cs.lookYaw = c.lookYaw;
+    cs.lookPitch = c.lookPitch;
+    cs.speed = plane && aircraft ? aircraft->ias() : (tram ? tram->speed() : v.speed);
+    cs.faultCount = rules ? static_cast<int>(rules->log.size()) : 0;
+    if (plane) planeModel->updateCrew(cs, dt, time);
+    else model.updateCrew(def->model, cs, dt, time, isCar);
+  }
   // the map on the vehicle's own screen, in the driver's seat – the corner map is hidden meanwhile (render/navscreen.ts)
   // (the port's, 2.1.3: the aeroplane's moving map on its panel is the map of the place too – 1.7.7 has a made-up picture there)
   // 2.7.3: Every PlayerCar owns its own VehicleScreen (via model.navScreen), so real cars with def.body (Passat B5 GP, Golf IV, ...)

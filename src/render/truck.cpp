@@ -372,7 +372,7 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
         return false;
       };
       for (const ObjectPtr& ch : root->children) {
-        if (!ch || ch == expRig_->holder || isMirror(ch)) continue;
+        if (!ch || ch == expRig_->holder || ch->name == "cabin:crew" || isMirror(ch)) continue;
         ch->visible = !ok;
       }
       expHidden_ = ok;

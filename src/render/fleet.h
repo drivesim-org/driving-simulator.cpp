@@ -31,6 +31,8 @@
 namespace fs {
 
 struct CarVisualState;
+struct CabinCrewState;
+class CabinCrew;
 class ExpVehicleRig;
 
 /** What the game asks of the model of the vehicle the player drives. */
@@ -43,11 +45,11 @@ class VehicleModel {
   /** the screen in the cockpit the live map can be shown on (render/navscreen.ts) – null: the map stays in the corner */
   VehicleScreen* navScreen = nullptr;
 
-  VehicleModel() = default;
-  explicit VehicleModel(const Vector3& eye_) : eye(eye_) {}
+  VehicleModel();
+  explicit VehicleModel(const Vector3& eye_);
   VehicleModel(const VehicleModel&) = delete;
   VehicleModel& operator=(const VehicleModel&) = delete;
-  virtual ~VehicleModel() = default;
+  virtual ~VehicleModel();
 
   virtual void setCabinOpacity(double opacity) = 0;
   /** the finer model of the "very high" graphics (true) or the plain one – for the models that have one */
@@ -55,6 +57,15 @@ class VehicleModel {
   /** 3.0.0: "primitive" graphics preset – minimal box silhouette for ultra-low devices */
   virtual void setPrimitive(bool on) { (void)on; }
   virtual void update(const CarVisualState& s, double dt, double now) = 0;
+
+  /** 3.0.0 (Pillar 5): Driving-school dual controls, seated instructor, rear examiner & animated driver IK across all vehicle classes. */
+  void updateCrew(const std::string& modelKind, const CabinCrewState& s, double dt, double now, bool isCar = false);
+  const CabinCrew* cabinCrew() const { return crew_.get(); }
+
+ protected:
+  std::unique_ptr<CabinCrew> crew_;
+  std::string crewModelKind_;
+  Vector3 crewEye_;
 };
 
 /** The lamps every vehicle has: brake lamps, indicators (by side), and their switching. */

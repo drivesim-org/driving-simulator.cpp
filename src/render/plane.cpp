@@ -2,6 +2,8 @@
 // Origin: src/render/plane.ts @ v1.7.7
 #include "render/plane.h"
 
+#include "render/cabincrew.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -2146,7 +2148,7 @@ void PlaneModel::update(const PlaneVisualState& s, double /*dt*/, double now) {
     }
     const bool ready = expRig_->sync("plane_c172", ModelLod::Full);
     for (const ObjectPtr& ch : root->children) {
-      if (ch == expRig_->holder || ch->name == "cockpit") continue;
+      if (ch == expRig_->holder || ch->name == "cockpit" || ch->name == "cabin:crew") continue;
       if (ch == landingGlow_ || ch == taxiGlow_ || ch == beaconGlow_) continue;
       bool isGlow = false;
       for (const auto& g : navGlows_)
@@ -2168,7 +2170,7 @@ void PlaneModel::update(const PlaneVisualState& s, double /*dt*/, double now) {
   } else if (expRig_ && expRig_->active()) {
     expRig_->clear();
     for (const ObjectPtr& ch : root->children) {
-      if (ch == expRig_->holder || ch->name == "cockpit") continue;
+      if (ch == expRig_->holder || ch->name == "cockpit" || ch->name == "cabin:crew") continue;
       if (ch == landingGlow_ || ch == taxiGlow_ || ch == beaconGlow_) continue;
       bool isGlow = false;
       for (const auto& g : navGlows_)
@@ -2178,6 +2180,20 @@ void PlaneModel::update(const PlaneVisualState& s, double /*dt*/, double now) {
       if (!isGlow) ch->visible = true;
     }
   }
+}
+
+void PlaneModel::updateCrew(const CabinCrewState& s, double dt, double now) {
+  const bool wantAny = (s.showDriver && s.driverPresent) || s.showInstructor || s.showExaminer;
+  if (!wantAny) {
+    if (crew_) crew_->root->visible = false;
+    return;
+  }
+  if (!crew_) {
+    crew_ = std::make_unique<CabinCrew>(cabinLayoutFor("plane", eye, false));
+    root->add(crew_->root);
+  }
+  crew_->root->visible = true;
+  crew_->update(s, dt, now);
 }
 
 void PlaneModel::dispose() {

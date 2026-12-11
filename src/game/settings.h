@@ -201,6 +201,8 @@ struct Settings {
   double polyhavenRadius = 90;
   /** 3.0.0: trailer tarp state (0 = full tarp, 1 = partial rolled back, 2 = removed open flatbed) */
   int trailerTarp = 0;
+  /** 3.0.0: render animated 3D driver inside the vehicle cabin (hands on wheel/shifter/belt, feet on pedals) */
+  bool showDriver = true;
   /** arcade driving (game/arcadedrive.h): the automatic gearbox, D and R by the pedals, no handbrake, the engine always running – none of it judged */
   bool arcadeDrive = false;
   /** the road physics off (sim/ground.h WorldGround.even): every road and land, in any weather, grips as dry asphalt */
