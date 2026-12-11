@@ -175,6 +175,92 @@ GeometryPtr poolGeometry(double z0, double z1, double w0, double w1, double shif
 
 constexpr int MAX_POINTS = 4 * 400;
 
+/** 2.7.1: Instanced volumetric beam shader for nearby traffic vehicles (supports per-instance matrix & tint). */
+MaterialPtr instancedTrafficBeamMaterial(const UniformPtr& uIntensity, const UniformPtr& uHaze) {
+  MaterialParams p;
+  p.transparent = true;
+  p.depthWrite = false;
+  p.blending = Blending::Additive;
+  p.side = Side::Double;
+  p.fog = false;
+  p.toneMapped = false;
+  return shaderMaterial(
+      R"GLSL(
+        varying vec3 vNormalW;
+        varying vec3 vWorldPos;
+        varying vec3 vTint;
+        varying float vT;
+        void main() {
+          vT = uv.y;
+          vec4 localP = vec4(position, 1.0);
+          vec3 localN = normal;
+          vTint = vec3(1.0, 0.94, 0.84);
+          #ifdef USE_INSTANCING
+            localP = instanceMatrix * localP;
+            localN = mat3(instanceMatrix) * localN;
+          #endif
+          #ifdef USE_INSTANCING_COLOR
+            vTint = instanceColor;
+          #endif
+          vec4 wp = modelMatrix * localP;
+          vWorldPos = wp.xyz;
+          vNormalW = normalize(mat3(modelMatrix) * localN);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        })GLSL",
+      R"GLSL(
+        uniform float uIntensity;
+        uniform float uHaze;
+        varying vec3 vNormalW;
+        varying vec3 vWorldPos;
+        varying vec3 vTint;
+        varying float vT;
+        void main() {
+          vec3 toCam = cameraPosition - vWorldPos;
+          float camDist = length(toCam);
+          vec3 viewDir = toCam / max(camDist, 0.001);
+          float ndotv = abs(dot(normalize(vNormalW), viewDir));
+          float edge = mix(pow(ndotv, 1.8), pow(ndotv, 0.85), uHaze * 0.65);
+          float core = 0.50 + 0.50 * pow(ndotv, 2.8);
+          float fadeIn = smoothstep(0.0, 0.07, vT);
+          float fadeOut = pow(max(0.0, 1.0 - vT), 1.9);
+          float distFade = smoothstep(155.0, 80.0, camDist) * smoothstep(1.2, 3.8, camDist);
+          float k = uIntensity * edge * core * fadeIn * fadeOut * distFade;
+          if (k < 0.0006) discard;
+          gl_FragColor = vec4(vTint * k, 1.0);
+        })GLSL",
+      {{"uIntensity", uIntensity}, {"uHaze", uHaze}}, p);
+}
+
+/** Soft elliptical red brake-light glow laid on the road right behind braking traffic cars. */
+GeometryPtr brakePoolGeometry() {
+  const int rings = 4, sides = 16;
+  const double ax = 1.9, az = 2.8, cz = 1.7, lift = 0.06;
+  std::vector<float> pos{0, static_cast<float>(lift), static_cast<float>(cz)};
+  std::vector<float> col{1, 1, 1};
+  std::vector<uint32_t> idx;
+  for (int r = 1; r <= rings; r++) {
+    const double t = static_cast<double>(r) / rings;
+    const double k = std::pow(1.0 - t * t, 2.2);
+    for (int i = 0; i < sides; i++) {
+      const double a = 2.0 * PI * i / sides;
+      pos.insert(pos.end(), {static_cast<float>(std::cos(a) * ax * t), static_cast<float>(lift), static_cast<float>(cz + std::sin(a) * az * t)});
+      col.insert(col.end(), {static_cast<float>(k), static_cast<float>(k), static_cast<float>(k)});
+    }
+  }
+  for (int i = 0; i < sides; i++) idx.insert(idx.end(), {0u, static_cast<uint32_t>(1 + (i + 1) % sides), static_cast<uint32_t>(1 + i)});
+  for (int r = 1; r < rings; r++)
+    for (int i = 0; i < sides; i++) {
+      const uint32_t a = static_cast<uint32_t>(1 + (r - 1) * sides + i), b = static_cast<uint32_t>(1 + (r - 1) * sides + (i + 1) % sides);
+      idx.insert(idx.end(), {a, b, a + sides, b, b + sides, a + sides});
+    }
+  auto g = make<BufferGeometry>();
+  g->setAttribute("position", attr(std::move(pos), 3));
+  g->setAttribute("color", attr(std::move(col), 3));
+  g->setIndex(idx);
+  g->computeBoundingSphere();
+  return g;
+}
+
 }  // namespace
 
 PlayerLights::PlayerLights(const ObjectPtr& scene)
@@ -383,6 +469,52 @@ void PlayerLights::update(const PlayerLightState& s) {
   }
 }
 
+StreetLightPool::StreetLightPool(const ObjectPtr& scene) : scene_(scene) {
+  group_->name = "streetlights:3d";
+  lights_.reserve(MAX_LIGHTS);
+  for (int i = 0; i < MAX_LIGHTS; i++) {
+    auto l = pointLight(Color(0xffd79a), 0.0, 32.0, 1.45);
+    l->castShadow = false;
+    lights_.push_back(l);
+  }
+}
+
+void StreetLightPool::update(const std::vector<Vector3>& heads, const Vector3& refPos, double dark, int budget) {
+  const double on = std::clamp((dark - 0.05) / 0.45, 0.0, 1.0);
+  const int wantBudget = (on > 0.01 && budget > 0) ? std::clamp(budget, 0, MAX_LIGHTS) : 0;
+
+  if (wantBudget != attachedBudget_) {
+    if (attachedBudget_ > 0 && scene_) scene_->remove(group_);
+    for (int i = 0; i < attachedBudget_; i++) group_->remove(lights_[static_cast<size_t>(i)]);
+    for (int i = 0; i < wantBudget; i++) {
+      lights_[static_cast<size_t>(i)]->intensity = 0.0;
+      group_->add(lights_[static_cast<size_t>(i)]);
+    }
+    if (wantBudget > 0 && scene_) scene_->add(group_);
+    attachedBudget_ = wantBudget;
+  }
+
+  activeCount_ = 0;
+  if (wantBudget == 0) return;
+
+  for (int i = 0; i < wantBudget; i++) {
+    Light& l = *lights_[static_cast<size_t>(i)];
+    if (static_cast<size_t>(i) < heads.size()) {
+      const Vector3& h = heads[static_cast<size_t>(i)];
+      const double dist = std::hypot(h.x - refPos.x, h.z - refPos.z);
+      // Smooth distance envelope prevents any visual pop when entering/leaving range
+      const double fade = std::clamp((62.0 - dist) / 18.0, 0.0, 1.0);
+      l.position.set(h.x, h.y - 0.36, h.z);
+      l.distance = 28.0;
+      l.decay = 1.62;
+      l.intensity = 44.0 * on * fade;
+      if (l.intensity > 0.5) activeCount_++;
+    } else {
+      l.intensity = 0.0;
+    }
+  }
+}
+
 TrafficGlow::TrafficGlow()
     : pos_(attr(std::vector<float>(MAX_POINTS * 3), 3)), col_(attr(std::vector<float>(MAX_POINTS * 3), 3)), size_(attr(std::vector<float>(MAX_POINTS), 1)) {
   pos_->setDynamic();
@@ -425,12 +557,101 @@ TrafficGlow::TrafficGlow()
   points->renderOrder = 5;
   points->name = "traffic lamps";
   points->visible = false;
+
+  // 2.7.1: 3D instanced traffic volumetric headlight cones, forward asphalt light pools, and rear brake road glow
+  beams->name = "traffic beams 3d";
+  coneMesh_ = make<InstancedMesh>(volumetricBeamGeometry(20.0, 0.11, 1.85, -0.048, 0.0), instancedTrafficBeamMaterial(uBeamIntensity_, uBeamHaze_), MAX_BEAM_CARS * 2);
+  coneMesh_->name = "traffic volumetric cones";
+  coneMesh_->count = 0;
+  coneMesh_->frustumCulled = false;
+  coneMesh_->renderOrder = 4;
+  coneMesh_->instanceMatrix->setDynamic();
+
+  roadPoolMat_ = basic({.color = Color(WARM),
+                        .vertexColors = true,
+                        .transparent = true,
+                        .depthWrite = false,
+                        .fog = false,
+                        .toneMapped = false,
+                        .blending = Blending::Additive,
+                        .polygonOffset = true,
+                        .polygonOffsetFactor = -2,
+                        .polygonOffsetUnits = -4});
+  roadPoolMesh_ = make<InstancedMesh>(poolGeometry(-0.6, -24.0, 0.95, 4.2, 0.6), roadPoolMat_, MAX_BEAM_CARS);
+  roadPoolMesh_->name = "traffic headlight pools";
+  roadPoolMesh_->count = 0;
+  roadPoolMesh_->frustumCulled = false;
+  roadPoolMesh_->renderOrder = 2;
+  roadPoolMesh_->instanceMatrix->setDynamic();
+
+  brakePoolMat_ = basic({.color = Color(0xff2014),
+                         .vertexColors = true,
+                         .transparent = true,
+                         .depthWrite = false,
+                         .fog = false,
+                         .toneMapped = false,
+                         .blending = Blending::Additive,
+                         .polygonOffset = true,
+                         .polygonOffsetFactor = -2,
+                         .polygonOffsetUnits = -4});
+  brakePoolMesh_ = make<InstancedMesh>(brakePoolGeometry(), brakePoolMat_, MAX_BEAM_CARS);
+  brakePoolMesh_->name = "traffic brake pools";
+  brakePoolMesh_->count = 0;
+  brakePoolMesh_->frustumCulled = false;
+  brakePoolMesh_->renderOrder = 2;
+  brakePoolMesh_->instanceMatrix->setDynamic();
+
+  beams->add(roadPoolMesh_, brakePoolMesh_, coneMesh_);
+  beams->visible = false;
+
+  spotGroup_->name = "traffic spotlights 3d";
+  spots_.reserve(MAX_SPOT_CARS);
+  for (int i = 0; i < MAX_SPOT_CARS; i++) {
+    auto s = spotLight(Color(WARM), 0.0, 58.0, 0.48, 0.78, 1.40);
+    s->castShadow = false;
+    spots_.push_back(s);
+  }
 }
 
-void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Camera& camera, double heightPx, const std::function<bool(int id)>& high, double glare) {
-  const bool show = dark > 0.05 && cars.size() > 0;
+void TrafficGlow::attachScene(const ObjectPtr& scene) {
+  if (scene_ == scene) return;
+  if (scene_ && attachedSpotBudget_ > 0) scene_->remove(spotGroup_);
+  scene_ = scene;
+  attachedSpotBudget_ = 0;
+  activeSpotCount_ = 0;
+}
+
+void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Camera& camera, double heightPx,
+                         const std::function<bool(int id)>& high, double glare, int detail, double visibility) {
+  const bool show = dark > 0.05 && !cars.empty();
   points->visible = show;
-  if (!show) return;
+
+  // Manage real 3D traffic SpotLight pool cleanly (0 slots by day or below High preset!)
+  const int wantSpotBudget = (!show || !scene_ || detail < 3) ? 0 : (detail >= 5 ? 3 : detail >= 4 ? 2 : 1);
+  if (wantSpotBudget != attachedSpotBudget_) {
+    if (attachedSpotBudget_ > 0 && scene_) scene_->remove(spotGroup_);
+    for (int i = 0; i < attachedSpotBudget_; i++) {
+      spotGroup_->remove(spots_[static_cast<size_t>(i)]);
+      spotGroup_->remove(spots_[static_cast<size_t>(i)]->target);
+    }
+    for (int i = 0; i < wantSpotBudget; i++) {
+      spots_[static_cast<size_t>(i)]->intensity = 0.0;
+      spotGroup_->add(spots_[static_cast<size_t>(i)], spots_[static_cast<size_t>(i)]->target);
+    }
+    if (wantSpotBudget > 0 && scene_) scene_->add(spotGroup_);
+    attachedSpotBudget_ = wantSpotBudget;
+  }
+
+  activeBeamCars_ = 0;
+  activeSpotCount_ = 0;
+  if (!show) {
+    beams->visible = false;
+    coneMesh_->count = 0;
+    roadPoolMesh_->count = 0;
+    brakePoolMesh_->count = 0;
+    return;
+  }
+
   uScale_->value = heightPx / (2 * std::tan((camera.fov * PI) / 360));
   const double cx = camera.position.x;
   const double cz = camera.position.z;
@@ -450,12 +671,20 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
     size[k] = static_cast<float>(s);
     n++;
   };
+
+  struct RankedCar {
+    double dist;
+    const GlowCar* car;
+    bool litHigh;
+  };
+  std::vector<RankedCar> nearCars;
+  nearCars.reserve(std::min<size_t>(cars.size(), 64));
+
   for (const GlowCar& c : cars) {
     const double dx = cx - c.x;
     const double dz = cz - c.z;
     const double d2 = dx * dx + dz * dz;
     if (d2 > 900 * 900) continue;
-    // (`Math.sqrt(d2) || 1`)
     const double dist = std::sqrt(d2);
     const double d = dist == 0 || dist != dist ? 1 : dist;
     const double fx = -std::sin(c.yaw);
@@ -467,16 +696,43 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
     const bool big = c.length > 7;
     const double half = c.length / 2;
     const double side = c.width / 2 - 0.28;
+    const bool lit = high(c.id);
+    if (dist < 155.0) nearCars.push_back({dist, &c, lit});
+
     if (face > 0.05) {
-      const bool lit = high(c.id);
       const double k = dark * face * face * (lit ? 2.2 + 3 * glare : 1.1);
       const double s = lit ? 1.6 + 5 * glare : 0.75;
       const double hy = c.y + (big ? 0.9 : 0.66);
-      for (const double sg : {-1.0, 1.0}) put(c.x + fx * (half + 0.12) + rx * side * sg, hy, c.z + fz * (half + 0.12) + rz * side * sg, k, k * 0.96, k * 0.86, s);
+      for (const double sg : {-1.0, 1.0}) {
+        put(c.x + fx * (half + 0.12) + rx * side * sg, hy, c.z + fz * (half + 0.12) + rz * side * sg, k, k * 0.96, k * 0.86, s);
+      }
     } else if (face < -0.05) {
       const double k = dark * face * face * (c.braking ? 1.6 : 0.7);
       const double hy = c.y + (big ? 1.0 : 0.88);
-      for (const double sg : {-1.0, 1.0}) put(c.x - fx * (half + 0.08) + rx * side * sg, hy, c.z - fz * (half + 0.08) + rz * side * sg, k, k * 0.06, k * 0.04, c.braking ? 0.7 : 0.45);
+      for (const double sg : {-1.0, 1.0}) {
+        put(c.x - fx * (half + 0.08) + rx * side * sg, hy, c.z - fz * (half + 0.08) + rz * side * sg, k, k * 0.06, k * 0.04, c.braking ? 0.7 : 0.45);
+      }
+      // Bright white reverse lamps when reversing
+      if (c.reverse) {
+        const double rk = dark * face * face * 1.45;
+        for (const double sg : {-1.0, 1.0}) {
+          put(c.x - fx * (half + 0.09) + rx * (side * 0.78) * sg, hy - 0.04, c.z - fz * (half + 0.09) + rz * (side * 0.78) * sg, rk, rk * 0.98, rk * 0.95, 0.58);
+        }
+      }
+    }
+
+    // Vivid amber flashing turn signals (visible from front, rear, and side angles!)
+    if (c.blinker != 0 && c.blinkOn) {
+      const double sg = c.blinker > 0 ? 1.0 : -1.0;
+      const double bk = dark * 1.65;
+      const double hyF = c.y + (big ? 0.92 : 0.66);
+      const double hyR = c.y + (big ? 1.02 : 0.84);
+      if (face > -0.35) {
+        put(c.x + fx * (half + 0.13) + rx * (side + 0.06) * sg, hyF, c.z + fz * (half + 0.13) + rz * (side + 0.06) * sg, bk, bk * 0.56, bk * 0.03, 0.68);
+      }
+      if (face < 0.35) {
+        put(c.x - fx * (half + 0.09) + rx * (side + 0.04) * sg, hyR, c.z - fz * (half + 0.09) + rz * (side + 0.04) * sg, bk, bk * 0.56, bk * 0.03, 0.68);
+      }
     }
   }
   geo_->setDrawRange(0, n);
@@ -485,6 +741,121 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
     a->clearUpdateRanges();
     a->addUpdateRange(0, static_cast<size_t>(n) * static_cast<size_t>(a->itemSize));
     a->needsUpdate();
+  }
+
+  // 2.7.1: 3D volumetric headlight beams, road illumination pools & real 3D SpotLights for nearest traffic cars
+  const int maxBeamCars = detail <= 1 ? 0 : (detail == 2 ? 6 : detail == 3 ? 10 : detail == 4 ? 14 : MAX_BEAM_CARS);
+  if (maxBeamCars > 0 && !nearCars.empty()) {
+    std::sort(nearCars.begin(), nearCars.end(), [](const RankedCar& a, const RankedCar& b) { return a.dist < b.dist; });
+    const double haze = std::clamp((520.0 - visibility) / 440.0, 0.0, 1.0);
+    uBeamHaze_->value = haze;
+    const double beamBoost = detail >= 5 ? 1.15 : (detail >= 4 ? 1.05 : 0.95);
+    uBeamIntensity_->value = dark * (0.055 + 0.20 * haze) * beamBoost;
+    roadPoolMat_->color.setRGB(1.0, 0.93, 0.80).multiplyScalar(dark * (detail >= 3 ? 0.18 : 0.32));
+    brakePoolMat_->color.setRGB(1.0, 0.10, 0.05).multiplyScalar(dark * (detail >= 4 ? 0.36 : 0.28));
+
+    int cones = 0, pools = 0, brakes = 0;
+    Matrix4 m4;
+    Quaternion q;
+    Color tint;
+    const Vector3 up(0, 1, 0);
+    const size_t beamLimit = std::min<size_t>(nearCars.size(), static_cast<size_t>(maxBeamCars));
+    for (size_t i = 0; i < beamLimit; i++) {
+      const GlowCar& c = *nearCars[i].car;
+      const bool litHigh = nearCars[i].litHigh;
+      const bool big = c.length > 7;
+      const double half = c.length * 0.5;
+      const double side = std::max(0.35, c.width * 0.5 - 0.26);
+      const double hy = c.y + (big ? 0.90 : 0.66);
+      const double fx = -std::sin(c.yaw);
+      const double fz = -std::cos(c.yaw);
+      const double rx = -fz;
+      const double rz = fx;
+      q.setFromAxisAngle(up, c.yaw);
+
+      // Paired left/right 3D volumetric headlight cones
+      const double lenScale = litHigh ? 1.45 : (big ? 1.10 : 1.0);
+      const bool xenon = (c.id % 3) == 0 && !big;
+      tint.setRGB(xenon ? 0.92 : 1.0, xenon ? 0.96 : 0.93, xenon ? 1.0 : 0.80);
+      if (litHigh) tint.multiplyScalar(1.35);
+      for (const double sg : {-1.0, 1.0}) {
+        if (cones >= MAX_BEAM_CARS * 2) break;
+        const double px = c.x + fx * (half + 0.08) + rx * side * sg;
+        const double pz = c.z + fz * (half + 0.08) + rz * side * sg;
+        m4.compose(Vector3(px, hy, pz), q, Vector3(1.0, 1.0, lenScale));
+        coneMesh_->setMatrixAt(cones, m4);
+        coneMesh_->setColorAt(cones, tint);
+        cones++;
+      }
+
+      // Forward headlight road light pool on the asphalt
+      if (pools < MAX_BEAM_CARS) {
+        const double px = c.x + fx * half;
+        const double pz = c.z + fz * half;
+        m4.compose(Vector3(px, c.y + 0.05, pz), q, Vector3(1.0, 1.0, litHigh ? 1.35 : 1.0));
+        roadPoolMesh_->setMatrixAt(pools, m4);
+        pools++;
+      }
+
+      // Rear red brake road reflection behind braking vehicles
+      if (c.braking && brakes < MAX_BEAM_CARS) {
+        const double px = c.x - fx * half;
+        const double pz = c.z - fz * half;
+        m4.compose(Vector3(px, c.y + 0.05, pz), q, Vector3(1.0, 1.0, 1.0));
+        brakePoolMesh_->setMatrixAt(brakes, m4);
+        brakes++;
+      }
+      activeBeamCars_++;
+    }
+
+    coneMesh_->count = cones;
+    roadPoolMesh_->count = pools;
+    brakePoolMesh_->count = brakes;
+    if (cones > 0) {
+      coneMesh_->instanceMatrix->needsUpdate();
+      if (coneMesh_->instanceColor) coneMesh_->instanceColor->needsUpdate();
+    }
+    if (pools > 0) roadPoolMesh_->instanceMatrix->needsUpdate();
+    if (brakes > 0) brakePoolMesh_->instanceMatrix->needsUpdate();
+    beams->visible = cones > 0 || pools > 0 || brakes > 0;
+
+    // Real dynamic 3D SpotLights on the nearest 1..3 traffic vehicles (high/ultra/nomercy)
+    for (int si = 0; si < wantSpotBudget; si++) {
+      Light& sp = *spots_[static_cast<size_t>(si)];
+      if (static_cast<size_t>(si) < nearCars.size() && nearCars[static_cast<size_t>(si)].dist < 68.0) {
+        const GlowCar& c = *nearCars[static_cast<size_t>(si)].car;
+        const bool litHigh = nearCars[static_cast<size_t>(si)].litHigh;
+        const double distFade = std::clamp((68.0 - nearCars[static_cast<size_t>(si)].dist) / 18.0, 0.0, 1.0);
+        const bool big = c.length > 7;
+        const double half = c.length * 0.5;
+        const double hy = c.y + (big ? 0.92 : 0.68);
+        const double fx = -std::sin(c.yaw);
+        const double fz = -std::cos(c.yaw);
+        const double rx = -fz;
+        const double rz = fx;
+        const bool xenon = (c.id % 3) == 0 && !big;
+        sp.color.setRGB(xenon ? 0.94 : 1.0, xenon ? 0.97 : 0.94, xenon ? 1.0 : 0.84);
+        sp.position.set(c.x + fx * (half + 0.12), hy, c.z + fz * (half + 0.12));
+        // Aim forward and gently down onto the road ahead of the traffic car
+        const double aimDist = litHigh ? 48.0 : 28.0;
+        sp.target->position.set(c.x + fx * (half + aimDist) + rx * 0.9, c.y + 0.15, c.z + fz * (half + aimDist) + rz * 0.9);
+        sp.target->updateMatrixWorld();
+        sp.distance = litHigh ? 78.0 : 48.0;
+        sp.angle = litHigh ? 0.44 : 0.50;
+        sp.penumbra = 0.80;
+        sp.decay = 1.50;
+        sp.intensity = (litHigh ? 245.0 : 125.0) * dark * distFade;
+        if (sp.intensity > 0.5) activeSpotCount_++;
+      } else {
+        sp.intensity = 0.0;
+      }
+    }
+  } else {
+    beams->visible = false;
+    coneMesh_->count = 0;
+    roadPoolMesh_->count = 0;
+    brakePoolMesh_->count = 0;
+    for (int si = 0; si < wantSpotBudget; si++) spots_[static_cast<size_t>(si)]->intensity = 0.0;
   }
 }
 

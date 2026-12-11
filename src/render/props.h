@@ -65,10 +65,10 @@ class PropRenderer {
   // --- 2.2.3, issue #6 item 6 (not in 1.7.7): the street lights come on at night ---
   /**
    * How dark it is (0 day … 1 night: BeamPlay::dark) – the lamps' glass glows warm from dusk on – and whether their
-   * light lies on the road below them (`pools`: a soft pool of light under each lamp, drawn added onto the ground –
-   * one draw a tile; off on the weakest graphics).
+   * light lies on the road below them (`pools`: soft pool under each lamp; `detail`: 0 verylow, 1 low, 2 medium,
+   * 3 high, 4 ultra, 5 nomercy – adds glowing lamp head coronas & 3D Fresnel volumetric downward light cones).
    */
-  void setNight(double dark, bool pools);
+  void setNight(double dark, bool pools, int detail = 1, double visibility = 1e9);
   /** The glowing lamp heads nearest to (x, z), at most `max`, within `radius` (m): world places, nearest first. */
   std::vector<Vector3> lampsNear(double x, double z, size_t max, double radius) const;
   /** how bright the lamps are now (0 off … 1): what setNight made of the darkness */
@@ -108,8 +108,8 @@ class PropRenderer {
     std::vector<TreeMesh> trees;
     double cx = 0;
     double cz = 0;
-    /** 2.2.3: the lamps' glass and the pools of light below them (null: the tile has no lamps); the glass's places */
-    std::shared_ptr<InstancedMesh> glass, pools;
+    /** 2.2.3 / 2.7.1: the lamps' glass, pools of light, 3D volumetric cones, and glowing luminaire coronas */
+    std::shared_ptr<InstancedMesh> glass, pools, cones, coronas;
     std::vector<Vector3> heads;
     // --- 2.6.x lane look (look-2): the stock instances by kind ('lamp', 'bench' …) ---
     std::vector<std::pair<std::string, std::shared_ptr<InstancedMesh>>> stock;
@@ -126,11 +126,16 @@ class PropRenderer {
   /** one material for each kind of tree (broadleaf, conifer, …): the season colours and strips them each in its own way */
   std::vector<MaterialPtr> treeMats_;
   const MaterialPtr lampMat_;
-  /** 2.2.3: the lamps' glass (a plate under each head, unlit: its colour is the lamp's) and the pool of light below */
-  const GeometryPtr glassGeo_, poolGeo_;
-  const MaterialPtr glassMat_, poolMat_;
+  /** 2.2.3 / 2.7.1: the lamps' glass, ground light pool, 3D downward volumetric cone, and luminaire glow corona */
+  const UniformPtr uConeIntensity_ = uniform(0.0);
+  const UniformPtr uConeHaze_ = uniform(0.0);
+  const UniformPtr uCoronaIntensity_ = uniform(0.0);
+  const GeometryPtr glassGeo_, poolGeo_, coneGeo_, coronaGeo_;
+  const MaterialPtr glassMat_, poolMat_, coneMat_, coronaMat_;
   double lampsOn_ = 0;
   bool poolsShown_ = false;
+  bool conesShown_ = false;
+  bool coronasShown_ = false;
   /** 2.2: the shapes of the other small things, by kind (in the order they are drawn) */
   std::vector<std::pair<std::string, GeometryPtr>> thingGeos_;
   std::unordered_map<std::string, TileProps> perTile_;

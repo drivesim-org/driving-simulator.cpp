@@ -56,6 +56,19 @@ void Game::headlights(double dt, VehicleModel* model) {
   f.lit = edge && (edge->flags & (EF_URBAN | EF_LIT)) != 0;
   f.visibility = weatherNow().visibility;
   f.cheap = settings.graphics.shadows == "off";
+  // 2.7.1: scale 3D street lights & traffic lighting from graphics preset (0 verylow .. 5 nomercy)
+  const int nightDetail = settings.quality == "verylow" ? 0
+                        : settings.quality == "low"     ? 1
+                        : settings.quality == "medium"  ? 2
+                        : settings.quality == "high"    ? 3
+                        : settings.quality == "ultra"   ? 4
+                        : settings.quality == "nomercy" ? 5
+                        : (settings.graphics.weatherFx ? 5 : settings.graphics.vehicleDetail ? 4 : settings.graphics.shadows == "off" ? 1 : 3);
+  f.nightDetail = nightDetail;
+  if (beams->dark() > 0.05 && nightDetail >= 3 && app.camera) {
+    const int wantLamps = nightDetail >= 5 ? 6 : nightDetail == 4 ? 4 : 3;
+    f.streetLamps = props->lampsNear(app.camera->position.x, app.camera->position.z, static_cast<size_t>(wantLamps), 65.0);
+  }
   static const std::vector<TrafficCar*> none;
   f.cars = night ? &traffic->cars : &none;
   if (night) {
@@ -69,8 +82,8 @@ void Game::headlights(double dt, VehicleModel* model) {
   f.heightPx = app.canvas.num("height");
   f.heightAt = [this](double x, double z) { return app.tiles->heightAt(x, z); };
   const BeamFrameResult r = beams->frame(f);
-  // --- 2.2.3, issue #6 item 6: the street lights come on at night (their light on the road: not on "very low") ---
-  props->setNight(beams->dark(), settings.quality != "verylow");
+  // --- 2.2.3 / 2.7.1: street lights at night (volumetric 3D cones + coronas + warm road pools) ---
+  props->setNight(beams->dark(), settings.quality != "verylow", nightDetail, f.visibility);
   stopLampsNight(beams->dark());  // (2.6 lane n: … and the lamps of the stops that have one)
   // skid marks (issue #6 item 10): the wheels of the vehicle driven – not the tram's, on its rails
   // --- 2.6 lane c: … and of a replay, with the smoke, the dust and the spray (game_wheelfx.cpp) ---

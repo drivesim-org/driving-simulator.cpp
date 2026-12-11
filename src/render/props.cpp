@@ -88,6 +88,154 @@ GeometryPtr poolGeometry() {
   return g;
 }
 
+/** 2.7.1: Smooth downward 3D volumetric light cone from a street lamp head (0, 7.10, -1.3) angled slightly over the road. */
+GeometryPtr lampConeGeometry() {
+  constexpr int SEG = 20;
+  constexpr int RINGS = 8;
+  const double topY = 7.10, botY = 0.15;
+  const double topZ = -1.30, botZ = -2.30;
+  const double rTop = 0.22, rBot = 3.55;
+  std::vector<float> pos, nor, uv;
+  std::vector<uint32_t> idx;
+  for (int i = 0; i <= RINGS; i++) {
+    const double t = static_cast<double>(i) / RINGS;
+    const double y = topY + (botY - topY) * t;
+    const double cz = topZ + (botZ - topZ) * t;
+    const double r = rTop + (rBot - rTop) * std::pow(t, 0.92);
+    for (int j = 0; j <= SEG; j++) {
+      const double a = 2.0 * PI * j / SEG;
+      const double ca = std::cos(a), sa = std::sin(a);
+      // Outward cone normal for view-dependent Fresnel edge softness
+      const double nx = ca, ny = 0.42, nz = sa;
+      const double nl = std::hypot(nx, ny, nz);
+      pos.insert(pos.end(), {static_cast<float>(ca * r), static_cast<float>(y), static_cast<float>(cz + sa * r)});
+      nor.insert(nor.end(), {static_cast<float>(nx / nl), static_cast<float>(ny / nl), static_cast<float>(nz / nl)});
+      uv.insert(uv.end(), {static_cast<float>(j) / SEG, static_cast<float>(t)});
+    }
+  }
+  for (int i = 0; i < RINGS; i++)
+    for (int j = 0; j < SEG; j++) {
+      const uint32_t a = static_cast<uint32_t>(i * (SEG + 1) + j);
+      const uint32_t b = a + static_cast<uint32_t>(SEG + 1);
+      idx.insert(idx.end(), {a, b, a + 1, a + 1, b, b + 1});
+    }
+  auto g = make<BufferGeometry>();
+  g->setAttribute("position", attr(std::move(pos), 3));
+  g->setAttribute("normal", attr(std::move(nor), 3));
+  g->setAttribute("uv", attr(std::move(uv), 2));
+  g->setIndex(idx);
+  g->computeBoundingSphere();
+  return g;
+}
+
+/** 2.7.1: Unit billboard quad centered at lamp head; expanded in view space per instance for soft luminaire starburst glow. */
+GeometryPtr lampCoronaGeometry() {
+  std::vector<float> pos = {-1.0f, -1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f, -1.0f, 1.0f, 0.0f};
+  std::vector<float> uv = {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
+  std::vector<uint32_t> idx = {0, 1, 2, 0, 2, 3};
+  auto g = make<BufferGeometry>();
+  g->setAttribute("position", attr(std::move(pos), 3));
+  g->setAttribute("uv", attr(std::move(uv), 2));
+  g->setIndex(idx);
+  g->boundingSphere = Sphere(Vector3(0, 7.12, -1.3), 12.0);
+  return g;
+}
+
+MaterialPtr lampConeMaterial(const UniformPtr& uIntensity, const UniformPtr& uHaze) {
+  MaterialParams p;
+  p.transparent = true;
+  p.depthWrite = false;
+  p.blending = Blending::Additive;
+  p.side = Side::Double;
+  p.fog = false;
+  p.toneMapped = false;
+  return shaderMaterial(
+      R"GLSL(
+        varying vec3 vNormalW;
+        varying vec3 vWorldPos;
+        varying float vT;
+        void main() {
+          vT = uv.y;
+          vec4 localP = vec4(position, 1.0);
+          vec3 localN = normal;
+          #ifdef USE_INSTANCING
+            localP = instanceMatrix * localP;
+            localN = mat3(instanceMatrix) * localN;
+          #endif
+          vec4 wp = modelMatrix * localP;
+          vWorldPos = wp.xyz;
+          vNormalW = normalize(mat3(modelMatrix) * localN);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        })GLSL",
+      R"GLSL(
+        uniform float uIntensity;
+        uniform float uHaze;
+        varying vec3 vNormalW;
+        varying vec3 vWorldPos;
+        varying float vT;
+        void main() {
+          vec3 toCam = cameraPosition - vWorldPos;
+          float camDist = length(toCam);
+          vec3 viewDir = toCam / max(camDist, 0.001);
+          float ndotv = abs(dot(normalize(vNormalW), viewDir));
+          float edge = mix(pow(ndotv, 1.85), pow(ndotv, 0.95), uHaze * 0.65);
+          float fadeIn = smoothstep(0.0, 0.06, vT);
+          float fadeOut = pow(max(0.0, 1.0 - vT), 1.65);
+          float distFade = smoothstep(190.0, 95.0, camDist) * smoothstep(2.2, 6.0, camDist);
+          float k = uIntensity * edge * fadeIn * fadeOut * distFade;
+          if (k < 0.0008) discard;
+          vec3 warm = mix(vec3(1.0, 0.87, 0.62), vec3(1.0, 0.78, 0.48), vT);
+          gl_FragColor = vec4(warm * k, 1.0);
+        })GLSL",
+      {{"uIntensity", uIntensity}, {"uHaze", uHaze}}, p);
+}
+
+MaterialPtr lampCoronaMaterial(const UniformPtr& uIntensity) {
+  MaterialParams p;
+  p.transparent = true;
+  p.depthWrite = false;
+  p.blending = Blending::Additive;
+  p.side = Side::Double;
+  p.fog = false;
+  p.toneMapped = false;
+  return shaderMaterial(
+      R"GLSL(
+        varying vec2 vUv;
+        varying float vFade;
+        void main() {
+          vUv = uv;
+          vec4 head = vec4(0.0, 7.08, -1.30, 1.0);
+          #ifdef USE_INSTANCING
+            head = instanceMatrix * head;
+          #endif
+          vec4 mv = modelViewMatrix * head;
+          float dist = max(1.0, -mv.z);
+          // Scale corona subtly with distance so distant street lamp rows stay crisp luminous points
+          float size = mix(1.05, 2.35, clamp((dist - 14.0) / 140.0, 0.0, 1.0));
+          mv.xy += position.xy * size;
+          vFade = smoothstep(320.0, 160.0, dist);
+          gl_Position = projectionMatrix * mv;
+        })GLSL",
+      R"GLSL(
+        uniform float uIntensity;
+        varying vec2 vUv;
+        varying float vFade;
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float d = length(p);
+          if (d > 1.0) discard;
+          float core = exp(-d * d * 14.0);
+          float halo = 0.42 * pow(1.0 - d, 3.6);
+          // Subtle soft cross-starburst rays on bright luminaires
+          float ray = 0.14 * exp(-abs(p.x) * 14.0) * (1.0 - d) + 0.14 * exp(-abs(p.y) * 14.0) * (1.0 - d);
+          float k = uIntensity * vFade * (core + halo + ray);
+          if (k < 0.001) discard;
+          vec3 col = mix(vec3(1.0, 0.80, 0.48), vec3(1.0, 0.96, 0.86), clamp(core * 1.4, 0.0, 1.0));
+          gl_FragColor = vec4(col * k, 1.0);
+        })GLSL",
+      {{"uIntensity", uIntensity}}, p);
+}
+
 // ---- 2.2 (the world editor; not in 1.7.7): the small things beside the road a patch can place.
 // Each stands on y = 0 and looks along -Z (the instance's yaw turns it), in colours of its own.
 
@@ -175,6 +323,8 @@ PropRenderer::PropRenderer()
       lampMat_(lambert({.vertexColors = true})),
       glassGeo_(glassGeometry()),
       poolGeo_(poolGeometry()),
+      coneGeo_(lampConeGeometry()),
+      coronaGeo_(lampCoronaGeometry()),
       glassMat_(basic({.color = Color(0x8c8c86), .toneMapped = false})),
       poolMat_(basic({.vertexColors = true,
                       .transparent = true,
@@ -183,7 +333,9 @@ PropRenderer::PropRenderer()
                       .blending = Blending::Additive,
                       .polygonOffset = true,
                       .polygonOffsetFactor = -2,
-                      .polygonOffsetUnits = -4})) {
+                      .polygonOffsetUnits = -4})),
+      coneMat_(lampConeMaterial(uConeIntensity_, uConeHaze_)),
+      coronaMat_(lampCoronaMaterial(uCoronaIntensity_)) {
   thingGeos_ = {{"mirror", mirrorGeometry()}, {"bollard", bollardGeometry()}, {"bench", benchGeometry()}, {"bin", binGeometry()}};
   for (int i = 0; i < 4; i++) treeMats_.push_back(lambert({.vertexColors = true}));
   // (2.6.13 lane trees: a tree whose model is not here yet is drawn as the stock tree of its kind)
@@ -288,29 +440,42 @@ void PropRenderer::add(LoadedTile& tile) {
     mesh->name = "lamps";
     group->add(mesh);
     props.stock.emplace_back("lamp", mesh);  // (2.6.x lane look, look-2)
-    // 2.2.3: their glass, glowing at night, and the light they throw on the road (setNight)
+    // 2.2.3 / 2.7.1: lamp glass, road light pool, 3D Fresnel downward volumetric cone, and luminaire glow corona
     auto glass = make<InstancedMesh>(glassGeo_, glassMat_, static_cast<int>(lamps.size()));
     auto pools = make<InstancedMesh>(poolGeo_, poolMat_, static_cast<int>(lamps.size()));
+    auto cones = make<InstancedMesh>(coneGeo_, coneMat_, static_cast<int>(lamps.size()));
+    auto coronas = make<InstancedMesh>(coronaGeo_, coronaMat_, static_cast<int>(lamps.size()));
     const Vector3 head(0, 7.12, -1.3);
     for (size_t i = 0; i < lamps.size(); i++) {
       Matrix4 m;
       mesh->getMatrixAt(static_cast<int>(i), m);
       glass->setMatrixAt(static_cast<int>(i), m);
       pools->setMatrixAt(static_cast<int>(i), m);
+      cones->setMatrixAt(static_cast<int>(i), m);
+      coronas->setMatrixAt(static_cast<int>(i), m);
       props.heads.push_back(head.clone().applyMatrix4(m));
     }
-    for (const std::shared_ptr<InstancedMesh>& x : {glass, pools}) {
+    for (const std::shared_ptr<InstancedMesh>& x : {glass, pools, cones, coronas}) {
       x->instanceMatrix->needsUpdate();
       x->computeBoundingSphere();
     }
     glass->name = "lamp glass";
     pools->name = "lamp light";
+    cones->name = "lamp volumetric cones";
+    coronas->name = "lamp coronas";
     // (after the road and its markings, like the headlights' pool)
     pools->renderOrder = 2;
     pools->visible = poolsShown_;
-    group->add(glass, pools);
+    cones->renderOrder = 4;
+    cones->visible = conesShown_;
+    coronas->renderOrder = 5;
+    coronas->frustumCulled = false;
+    coronas->visible = coronasShown_;
+    group->add(glass, pools, cones, coronas);
     props.glass = glass;
     props.pools = pools;
+    props.cones = cones;
+    props.coronas = coronas;
   }
   // 2.2: the other small things (a tile of the map build has none: the world editor's patches place them)
   for (const auto& [kind, geo] : thingGeos_) {
@@ -372,18 +537,33 @@ void PropRenderer::remove(const LoadedTile& tile) {
   lookDirty_ = true;  // (2.6.x lane look, look-2)
 }
 
-void PropRenderer::setNight(double dark, bool pools) {
+void PropRenderer::setNight(double dark, bool pools, int detail, double visibility) {
   // (on from dusk: a little after the headlights would be wanted, fully at night)
   const double on = std::clamp((dark - 0.05) / 0.45, 0.0, 1.0);
   lampsOn_ = on;
-  // the glass: grey by day, warm white at night (unlit: its colour is what is seen)
-  glassMat_->color.setRGB(0.26 + 0.74 * on, 0.26 + 0.6 * on, 0.25 + 0.39 * on);
-  poolMat_->color.setRGB(0.3 * on, 0.25 * on, 0.17 * on);
-  const bool shown = pools && on > 0.01;
-  if (shown == poolsShown_) return;
-  poolsShown_ = shown;
-  for (auto& p : perTile_)
-    if (p.second.pools) p.second.pools->visible = shown;
+  const double haze = std::clamp((520.0 - visibility) / 440.0, 0.0, 1.0);
+  // the glass: grey by day, warm bright sodium/LED white at night
+  glassMat_->color.setRGB(0.26 + 0.74 * on, 0.26 + 0.65 * on, 0.25 + 0.44 * on);
+  // Keep strong warm pool on low/medium (no 3D PointLights), and softer fill on high/ultra/nomercy where real 3D PointLights illuminate the road
+  const double poolScale = detail >= 3 ? 0.62 : 1.08;
+  poolMat_->color.setRGB(0.35 * poolScale * on, 0.28 * poolScale * on, 0.18 * poolScale * on);
+  const double coneBoost = detail >= 5 ? 1.12 : (detail >= 4 ? 1.0 : 0.85);
+  uConeHaze_->value = haze;
+  uConeIntensity_->value = on * (0.075 + 0.20 * haze) * coneBoost;
+  uCoronaIntensity_->value = on * (detail >= 3 ? 0.85 : 0.72) * (1.0 + 0.22 * haze);
+
+  const bool shownPools = pools && on > 0.01;
+  const bool shownCones = pools && detail >= 2 && on > 0.01;
+  const bool shownCoronas = pools && detail >= 1 && on > 0.01;
+  if (shownPools == poolsShown_ && shownCones == conesShown_ && shownCoronas == coronasShown_) return;
+  poolsShown_ = shownPools;
+  conesShown_ = shownCones;
+  coronasShown_ = shownCoronas;
+  for (auto& p : perTile_) {
+    if (p.second.pools) p.second.pools->visible = shownPools;
+    if (p.second.cones) p.second.cones->visible = shownCones;
+    if (p.second.coronas) p.second.coronas->visible = shownCoronas;
+  }
 }
 
 std::vector<Vector3> PropRenderer::lampsNear(double x, double z, size_t max, double radius) const {

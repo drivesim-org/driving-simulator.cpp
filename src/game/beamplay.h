@@ -49,6 +49,10 @@ struct BeamFrame {
   /** how far one sees in the weather (m) */
   double visibility = 1e9;
   bool cheap = false;
+  /** 2.7.1: night lighting detail tier (0 verylow, 1 low, 2 medium, 3 high, 4 ultra, 5 nomercy) */
+  int nightDetail = 2;
+  /** 2.7.1: nearest active street lamp head positions in world space (for real 3D PointLights on high/ultra/nomercy) */
+  std::vector<Vector3> streetLamps;
   /** the cars of the traffic (null: none) */
   const std::vector<TrafficCar*>* cars = nullptr;
   std::vector<BeamUser> riders;
@@ -86,6 +90,7 @@ class BeamPlay {
 
  private:
   std::unique_ptr<PlayerLights> lights_;
+  std::unique_ptr<StreetLightPool> streetLights_;
   std::vector<TrafficBeamCar> near_;
   BeamPlayer player_;
   /** the tip given last, and when (s): the same one is not said again for a while */

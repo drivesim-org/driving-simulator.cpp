@@ -25,7 +25,9 @@ BeamFrameResult BeamPlay::frame(const BeamFrame& f) {
   clock_ += f.dt;
   if (!lights_) {
     lights_ = std::make_unique<PlayerLights>(f.scene);
-    f.scene->add(glow.points);
+    streetLights_ = std::make_unique<StreetLightPool>(f.scene);
+    glow.attachScene(f.scene);
+    f.scene->add(glow.points, glow.beams);
   }
   const double dk = dark();
   const bool night = sunElevation < DARK_SUN;
@@ -93,12 +95,29 @@ BeamFrameResult BeamPlay::frame(const BeamFrame& f) {
   p.yaw = f.yaw;
   p.high = f.high;
   traffic.update(f.dt, near, f.driving ? &p : nullptr, f.driving ? watch.dazzling : -1, night, seesFn);
+  if (streetLights_) {
+    const int lampBudget = f.nightDetail >= 5 ? 6 : f.nightDetail == 4 ? 4 : f.nightDetail == 3 ? 3 : 0;
+    const Vector3 refPos = f.camera ? f.camera->position : Vector3(f.x, 0.0, f.z);
+    streetLights_->update(f.streetLamps, refPos, dk, lampBudget);
+  }
   if (f.camera) {
+    const bool blinkPhase = std::fmod(clock_, 0.85) < 0.42;
     std::vector<GlowCar> glowCars;
     glowCars.reserve(cars.size());
-    for (const TrafficCar* c : cars)
-      glowCars.push_back(GlowCar{.id = int(c->id), .x = c->x, .y = c->y, .z = c->z, .yaw = c->yaw, .length = c->length, .width = c->width, .braking = c->braking});
-    glow.update(glowCars, dk, *f.camera, f.heightPx, [this](int id) { return traffic.high(id); }, traffic.glare);
+    for (const TrafficCar* c : cars) {
+      glowCars.push_back(GlowCar{.id = int(c->id),
+                                 .x = c->x,
+                                 .y = c->y,
+                                 .z = c->z,
+                                 .yaw = c->yaw,
+                                 .length = c->length,
+                                 .width = c->width,
+                                 .braking = c->braking,
+                                 .blinker = c->blinker,
+                                 .blinkOn = blinkPhase,
+                                 .reverse = c->v < -0.2});
+    }
+    glow.update(glowCars, dk, *f.camera, f.heightPx, [this](int id) { return traffic.high(id); }, traffic.glare, f.nightDetail, f.visibility);
   }
   if (!tip.empty() && (tip != lastTip_ || clock_ - lastTipAt_ > 30)) {
     lastTip_ = tip;

@@ -100,24 +100,66 @@ struct GlowCar {
   double length = 0;
   double width = 0;
   bool braking = false;
+  /** 2.7.1: turn indicator (-1 left, 0 off, +1 right), blink phase, and reversing state */
+  int blinker = 0;
+  bool blinkOn = false;
+  bool reverse = false;
 };
 
 /**
- * The lamps of the traffic at night: four glowing points a car (two white in
- * front, two red behind), each bright only from its own side.
+ * 2.7.1: Dynamic pool of real 3D PointLights placed at the nearest active street lamp heads at night.
+ * Detached completely by day (or on low/medium graphics) so daytime shaders pay zero light slots.
+ */
+class StreetLightPool {
+ public:
+  static constexpr int MAX_LIGHTS = 6;
+
+  explicit StreetLightPool(const ObjectPtr& scene);
+
+  /** Update nearest street lamp 3D PointLights (budget: 0 verylow/low/medium, 3 high, 4 ultra, 6 nomercy). */
+  void update(const std::vector<Vector3>& heads, const Vector3& refPos, double dark, int budget);
+
+  int activeCount() const { return activeCount_; }
+
+ private:
+  const ObjectPtr scene_;
+  const std::shared_ptr<Group> group_ = make<Group>();
+  std::vector<LightPtr> lights_;
+  int attachedBudget_ = 0;
+  int activeCount_ = 0;
+};
+
+/**
+ * The lamps of the traffic at night:
+ *  - `points`: crisp directional headlamp, tail/brake, CHMSL, amber turn-signal, and reverse coronas (1 draw);
+ *  - `beams`: 2.7.1 3D paired volumetric Fresnel headlight cones, forward asphalt light pools, and rear brake glow
+ *    for the nearest active traffic cars (instanced, scaled by quality tier);
+ *  - dynamic 3D SpotLights (attached via `attachScene` on high/ultra/nomercy at night, detached by day) so
+ *    oncoming and nearby traffic cars genuinely illuminate 3D roads, signs, and the player's vehicle.
  */
 class TrafficGlow {
  public:
+  static constexpr int MAX_BEAM_CARS = 20;
+  static constexpr int MAX_SPOT_CARS = 3;
+
   std::shared_ptr<Points> points;
+  const std::shared_ptr<Group> beams = make<Group>();
 
   TrafficGlow();
 
+  /** Attach scene for dynamic 3D traffic SpotLights (optional; detached cleanly by day or when detail < 3). */
+  void attachScene(const ObjectPtr& scene);
+
   /**
-   * Places the lamps of `cars` for the camera: `dark` 0 … 1, `heightPx` the
-   * picture's height in pixels, `high(id)` the car's main beam lit, `glare`
-   * how much the player is dazzled (it swells the beams coming towards him).
+   * Places the lamps, 3D volumetric beams, road pools, and dynamic 3D SpotLights of `cars` for the camera:
+   * `dark` 0 … 1, `heightPx` viewport height in pixels, `high(id)` main beam lit, `glare` dazzle factor,
+   * `detail` quality tier (0 verylow .. 5 nomercy), `visibility` atmospheric sight distance (m).
    */
-  void update(const std::vector<GlowCar>& cars, double dark, const Camera& camera, double heightPx, const std::function<bool(int id)>& high, double glare);
+  void update(const std::vector<GlowCar>& cars, double dark, const Camera& camera, double heightPx,
+              const std::function<bool(int id)>& high, double glare, int detail = 2, double visibility = 1e9);
+
+  int activeSpotCount() const { return activeSpotCount_; }
+  int activeBeamCars() const { return activeBeamCars_; }
 
  private:
   // (the arrays of the original are those of the attributes)
@@ -126,6 +168,23 @@ class TrafficGlow {
   const AttrPtr size_;
   const GeometryPtr geo_ = make<BufferGeometry>();
   const UniformPtr uScale_ = uniform(500.0);
+
+  // 2.7.1: 3D instanced traffic volumetric headlight cones, forward road pools, and rear brake glow
+  const UniformPtr uBeamIntensity_ = uniform(0.0);
+  const UniformPtr uBeamHaze_ = uniform(0.0);
+  std::shared_ptr<InstancedMesh> coneMesh_;
+  std::shared_ptr<InstancedMesh> roadPoolMesh_;
+  std::shared_ptr<InstancedMesh> brakePoolMesh_;
+  MaterialPtr roadPoolMat_;
+  MaterialPtr brakePoolMat_;
+  int activeBeamCars_ = 0;
+
+  // 2.7.1: Real 3D SpotLights for nearest traffic cars (high: 1, ultra: 2, nomercy: 3; 0 by day)
+  ObjectPtr scene_;
+  const std::shared_ptr<Group> spotGroup_ = make<Group>();
+  std::vector<LightPtr> spots_;
+  int attachedSpotBudget_ = 0;
+  int activeSpotCount_ = 0;
 };
 
 }  // namespace fs
