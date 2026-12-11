@@ -221,6 +221,8 @@ class TramCab : public VehicleModel {
   /** What the instruments on the desk show (the port's: 1.7.7 shows the car's cluster there – render/tramdesk.h). */
   void setDesk(const TramDeskState& s) { deskState_ = s; }
   void update(const CarVisualState& s, double dt, double now) override;
+  /** 2.7.3: Hide procedural TramCab shell and bind live TramDesk & clickable NavScreen onto the native 3D tram cab. */
+  void syncExperimentalRig(ExpVehicleRig* tramRig);
   /** the instruments on the desk (for the tests) */
   const TramDesk& desk() const { return desk_; }
 
@@ -232,6 +234,8 @@ class TramCab : public VehicleModel {
   TramDeskState deskState_;
   /** the controller's handle: forwards for power, back for the brake */
   const std::shared_ptr<Group> handle_ = make<Group>();
+  Vector3 baseEye_;
+  bool expCabActive_ = false;
 };
 
 }  // namespace fs

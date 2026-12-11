@@ -67,6 +67,10 @@ class RailActors {
   double farFrom = 200;
   /** the vehicle the player rides in (its outside is not drawn: they sit inside it) */
   const RailVehicle* hidden = nullptr;
+  /** 2.7.3: the player's driven tram (loads full-detail native 3D cab and exposes its rig to TramCab) */
+  const RailVehicle* player = nullptr;
+  /** 2.7.3: active experimental 3D rig of the player's front tram unit (null if not active) */
+  ExpVehicleRig* playerRig() const;
 
   /** Show the vehicles where the simulation has them (`lines`: the lines, for the displays at their fronts). */
   void update(const std::vector<std::unique_ptr<RailVehicle>>& vehicles, const std::vector<RailLine>& lines = {});
@@ -92,8 +96,8 @@ class RailActors {
   struct Shown {
     std::shared_ptr<Group> g;
     std::vector<CarParts> cars;
-    /** 2.7.2: one full experimental 3D articulated tram rig per consist (hides all procedural bodies cleanly) */
-    std::shared_ptr<ExpVehicleRig> expRig;
+    /** 2.7.3: one full-scale experimental 3D articulated tram rig per coupled unit (never stretched!) */
+    std::vector<std::shared_ptr<ExpVehicleRig>> expRigs;
     bool expHidden = false;
     double doorsAt = -1;
     /** (2.6 lane perf) drawn as far off: doors shut, no displays */

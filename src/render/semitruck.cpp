@@ -236,6 +236,7 @@ PlayerSemi::PlayerSemi() {
   cab_ = std::make_unique<HeavyCab>(root, lamps_, CabSpec{front, TRACTOR_OUTLINE.front - TRACTOR_OUTLINE.cabBack, hw, 1.1, 3.85, TRACTOR_PAINT(), true, 0});
   // (the cab's eye, mirrors and screen are the model's)
   eye = cab_->eye;
+  baseEye_.copy(eye);
   mirrors = std::move(cab_->mirrors);
   navScreen = cab_->navScreen.get();
 
@@ -302,11 +303,18 @@ void PlayerSemi::update(const CarVisualState& s, double dt, double now) {
     if (!expRig_) {
       expRig_ = std::make_unique<ExpVehicleRig>();
       root->add(expRig_->holder);
+      for (const std::unique_ptr<Mirror>& m : mirrors) {
+        if (!m) continue;
+        const int which = m->spec.name == "inside" ? 0 : (m->spec.name == "left" ? -1 : 1);
+        m->beforeRender = [this, which](bool hide) {
+          if (expRig_) expRig_->setMirrorRenderHidden(which, hide);
+        };
+      }
     }
     const bool ok = expRig_->sync("semi_tractor", ModelLod::Full, -1);
     if (ok != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
-        if (ch == expRig_->holder || (cab_ && cab_->navScreen && ch == cab_->navScreen->group) || ch->name == "dial") return true;
+        if (ch == expRig_->holder) return true;
         for (const auto& m : mirrors)
           if (m && m->mesh == ch) return true;
         return false;
@@ -318,12 +326,50 @@ void PlayerSemi::update(const CarVisualState& s, double dt, double now) {
       expHidden_ = ok;
     }
     if (ok) {
+      // 2.7.3: Seat driver cleanly in front of the Actros MP1 sleeper headrest with working gauge cluster, center-dash sat-nav & door mirrors
+      eye.set(-0.60, 2.61, -1.83);
       expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, spec_.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+      expRig_->bindCluster(cab_->panel.texture);
+      if (cab_ && cab_->navScreen) {
+        Object3D* builtIn = expRig_->navScreenMesh();
+        if (builtIn) {
+          expRig_->bindNavScreen(cab_->navScreen->activeTexture(), cab_->navScreen->isLive());
+          cab_->navScreen->setExternalHitMesh(builtIn);
+          cab_->navScreen->group->visible = false;
+        } else {
+          cab_->navScreen->setExternalHitMesh(nullptr);
+          cab_->navScreen->group->visible = true;
+        }
+      }
+      if (expRig_->buildId() != expMirrorBuild_) {
+        expMirrorBuild_ = expRig_->buildId();
+        for (const std::unique_ptr<Mirror>& m : mirrors) {
+          if (!m) continue;
+          const bool isLeft = m->spec.name == "left";
+          std::array<double, 6> b{};
+          if (expRig_->mirrorGlassBox(isLeft, b)) {
+            const double side = isLeft ? -1.0 : 1.0;
+            const Vector3 c((b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, b[5] + 0.026);
+            const double w = std::min(0.28, std::max(0.14, (b[3] - b[0]) * 0.94));
+            const double h = std::min(0.60, std::max(0.32, (b[4] - b[1]) * 0.95));
+            m->setCustomBase(c, w, h, mirrorNormal(c, eye, Vector3(side * 0.08, -0.05, 1.0)));
+          }
+          for (const ObjectPtr& a : m->attached) a->visible = false;
+        }
+      }
     }
   } else if (expHidden_) {
     if (expRig_) expRig_->clear();
+    eye.copy(baseEye_);
+    expMirrorBuild_ = 0;
+    for (const std::unique_ptr<Mirror>& m : mirrors)
+      if (m) m->restoreInitialBase();
+    if (cab_ && cab_->navScreen) {
+      cab_->navScreen->setExternalHitMesh(nullptr);
+      cab_->navScreen->group->visible = true;
+    }
     for (const ObjectPtr& ch : root->children)
       if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
     expHidden_ = false;
@@ -352,6 +398,7 @@ PlayerRigid::PlayerRigid() {
   const double bodyFront = front + 2.0;
   cab_ = std::make_unique<HeavyCab>(root, lamps_, CabSpec{front, 1.9, hw, 1.1, 3.35, RIGID_PAINT(), false, 3.75});
   eye = cab_->eye;
+  baseEye_.copy(eye);
   mirrors = std::move(cab_->mirrors);
   navScreen = cab_->navScreen.get();
   for (const int side : {-1, 1}) root.add(box(side * 0.45 - 0.06, side * 0.45 + 0.06, 0.72, 1.0, front + 0.3, rear - 0.1, FRAME()));
@@ -401,11 +448,18 @@ void PlayerRigid::update(const CarVisualState& s, double dt, double now) {
     if (!expRig_) {
       expRig_ = std::make_unique<ExpVehicleRig>();
       root->add(expRig_->holder);
+      for (const std::unique_ptr<Mirror>& m : mirrors) {
+        if (!m) continue;
+        const int which = m->spec.name == "inside" ? 0 : (m->spec.name == "left" ? -1 : 1);
+        m->beforeRender = [this, which](bool hide) {
+          if (expRig_) expRig_->setMirrorRenderHidden(which, hide);
+        };
+      }
     }
     const bool ok = expRig_->sync("box_truck_26t", ModelLod::Full, -1);
     if (ok != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
-        if (ch == expRig_->holder || (cab_ && cab_->navScreen && ch == cab_->navScreen->group) || ch->name == "dial") return true;
+        if (ch == expRig_->holder) return true;
         for (const auto& m : mirrors)
           if (m && m->mesh == ch) return true;
         return false;
@@ -417,13 +471,51 @@ void PlayerRigid::update(const CarVisualState& s, double dt, double now) {
       expHidden_ = ok;
     }
     if (ok) {
+      // 2.7.3: Seat driver cleanly in front of the 26t Actros backrest with working gauge cluster, center-dash sat-nav & door mirrors
+      eye.set(-0.60, 2.53, -2.87);
       expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, spec_.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+      expRig_->bindCluster(cab_->panel.texture);
+      if (cab_ && cab_->navScreen) {
+        Object3D* builtIn = expRig_->navScreenMesh();
+        if (builtIn) {
+          expRig_->bindNavScreen(cab_->navScreen->activeTexture(), cab_->navScreen->isLive());
+          cab_->navScreen->setExternalHitMesh(builtIn);
+          cab_->navScreen->group->visible = false;
+        } else {
+          cab_->navScreen->setExternalHitMesh(nullptr);
+          cab_->navScreen->group->visible = true;
+        }
+      }
+      if (expRig_->buildId() != expMirrorBuild_) {
+        expMirrorBuild_ = expRig_->buildId();
+        for (const std::unique_ptr<Mirror>& m : mirrors) {
+          if (!m) continue;
+          const bool isLeft = m->spec.name == "left";
+          std::array<double, 6> b{};
+          if (expRig_->mirrorGlassBox(isLeft, b)) {
+            const double side = isLeft ? -1.0 : 1.0;
+            const Vector3 c((b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, b[5] + 0.026);
+            const double w = std::min(0.28, std::max(0.14, (b[3] - b[0]) * 0.94));
+            const double h = std::min(0.60, std::max(0.32, (b[4] - b[1]) * 0.95));
+            m->setCustomBase(c, w, h, mirrorNormal(c, eye, Vector3(side * 0.08, -0.05, 1.0)));
+          }
+          for (const ObjectPtr& a : m->attached) a->visible = false;
+        }
+      }
       if (body) expRig_->setRearDoors(body->doorsOpen());
     }
   } else if (expHidden_) {
     if (expRig_) expRig_->clear();
+    eye.copy(baseEye_);
+    expMirrorBuild_ = 0;
+    for (const std::unique_ptr<Mirror>& m : mirrors)
+      if (m) m->restoreInitialBase();
+    if (cab_ && cab_->navScreen) {
+      cab_->navScreen->setExternalHitMesh(nullptr);
+      cab_->navScreen->group->visible = true;
+    }
     for (const ObjectPtr& ch : root->children)
       if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
     expHidden_ = false;

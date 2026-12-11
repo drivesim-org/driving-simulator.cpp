@@ -144,6 +144,8 @@ class PlayerTruck : public VehicleModel {
   std::unique_ptr<FleetDetail> detail_;
   std::unique_ptr<ExpVehicleRig> expRig_;
   std::unique_ptr<ExpVehicleRig> expTrailerRig_;
+  Vector3 baseEye_;
+  uint64_t expMirrorBuild_ = 0;
   bool expHidden_ = false;
   bool expTrailerHidden_ = false;
   bool detailWanted_ = false;

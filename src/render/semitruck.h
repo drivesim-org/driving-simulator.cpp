@@ -61,6 +61,8 @@ class PlayerSemi : public VehicleModel {
   Wheels wheels_;
   const VehicleSpec& spec_ = TRACTOR_UNIT;
   std::unique_ptr<ExpVehicleRig> expRig_;
+  Vector3 baseEye_;
+  uint64_t expMirrorBuild_ = 0;
   bool expHidden_ = false;
 };
 
@@ -87,6 +89,8 @@ class PlayerRigid : public VehicleModel {
   Wheels wheels_;
   const VehicleSpec& spec_ = HEAVY_RIGID;
   std::unique_ptr<ExpVehicleRig> expRig_;
+  Vector3 baseEye_;
+  uint64_t expMirrorBuild_ = 0;
   bool expHidden_ = false;
 };
 

@@ -407,9 +407,25 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
       expRig_->setBusDoors(doorsOpen_, rampOpen_);
+      expRig_->bindCluster(panelTex_.texture);
+      if (screen_) {
+        Object3D* builtIn = expRig_->navScreenMesh();
+        if (builtIn) {
+          expRig_->bindNavScreen(screen_->activeTexture(), screen_->isLive());
+          screen_->setExternalHitMesh(builtIn);
+          screen_->group->visible = false;
+        } else {
+          screen_->setExternalHitMesh(nullptr);
+          screen_->group->visible = true;
+        }
+      }
     }
   } else if (expHidden_) {
     if (expRig_) expRig_->clear();
+    if (screen_) {
+      screen_->setExternalHitMesh(nullptr);
+      screen_->group->visible = true;
+    }
     for (const ObjectPtr& ch : root->children)
       if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
     expHidden_ = false;
@@ -680,7 +696,7 @@ void CarTrailerModel::place(double x, double y, double z, double yaw, double pit
 
 // --------------------------------------------------------------------------------- the tram's cab
 
-TramCab::TramCab() : VehicleModel(Vector3(0, 2.15, -3.35)), shell_(FRAME()) {
+TramCab::TramCab() : VehicleModel(Vector3(0, 2.15, -3.35)), shell_(FRAME()), baseEye_(eye) {
   Group& root = *this->root;
   root.name = "tram cab";
   Shell& sh = shell_;
@@ -733,5 +749,35 @@ void TramCab::setCabinOpacity(double opacity) { shell_.setOpacity(opacity); }
 void TramCab::setLever(double lever) { handle_->rotation.x = -lever * 0.55; }
 
 void TramCab::update(const CarVisualState&, double, double now) { desk_.update(deskState_, now); }
+
+void TramCab::syncExperimentalRig(ExpVehicleRig* tramRig) {
+  const bool on = expvehicle::enabled() && tramRig && tramRig->active();
+  if (on) {
+    // 2.7.3: Hide ALL procedural grey TramCab shell/desk/seat/handle geometry so NOTHING protrudes
+    // outside the native 3D tram in 3rd-person, and seat the driver inside `tram_ngt6c`'s real `Cab_A_Root`!
+    for (const ObjectPtr& ch : root->children) {
+      if (ch) ch->visible = false;
+    }
+    eye.set(0.0, 1.88, -3.55);
+    tramRig->bindCluster(desk_.texture);
+    if (screen_) {
+      Object3D* builtIn = tramRig->navScreenMesh();
+      if (builtIn) {
+        tramRig->bindNavScreen(screen_->activeTexture(), screen_->isLive());
+        screen_->setExternalHitMesh(builtIn);
+      } else {
+        screen_->setExternalHitMesh(nullptr);
+      }
+    }
+    expCabActive_ = true;
+  } else if (expCabActive_) {
+    for (const ObjectPtr& ch : root->children) {
+      if (ch) ch->visible = true;
+    }
+    eye.copy(baseEye_);
+    if (screen_) screen_->setExternalHitMesh(nullptr);
+    expCabActive_ = false;
+  }
+}
 
 }  // namespace fs

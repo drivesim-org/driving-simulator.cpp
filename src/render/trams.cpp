@@ -546,36 +546,61 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         p.head->position.y = v.consist->height + PANTO_FOOT + up;
       }
     }
-    // 2.7.0 / 2.7.2: ONE complete experimental 3D articulated tram (DUEWAG NGT6C / N8C) per consist,
-    // hiding ALL procedural car bodies, doors, pantographs, and displays cleanly so the old tram never overlaps!
+    // 2.7.3: Authentic 1:1-scale experimental 3D articulated trams (DUEWAG NGT6C / N8C) — one rig per
+    // coupled unit (never distorted/stretched on double sets!), nose anchored cleanly flush with `cars[0]`,
+    // and full LOD0 interior cab for the player's driven tram.
     if (expvehicle::enabled() && v.kind != RAIL_TRAIN && !v.cars.empty()) {
-      if (!s.expRig) {
-        s.expRig = std::make_shared<ExpVehicleRig>();
-        s.expRig->holder->rotation.order(Euler::YXZ);
-        s.g->add(s.expRig->holder);
+      const bool isPlayerTram = (&v == player);
+      const std::vector<CarRole>& roles = carLayout(*v.consist);
+      const int unitCount = std::max(1, v.consist->units.value_or(1));
+      while (static_cast<int>(s.expRigs.size()) < unitCount) {
+        auto r = std::make_shared<ExpVehicleRig>();
+        r->holder->rotation.order(Euler::YXZ);
+        s.g->add(r->holder);
+        s.expRigs.push_back(std::move(r));
       }
-      const RailCar& front = v.cars.front();
-      const RailCar& back = v.cars.back();
-      const RailCar& mid = v.cars[v.cars.size() / 2];
-      double cx = 0, cy = 0, cz = 0;
-      for (const RailCar& c : v.cars) {
-        cx += c.x;
-        cy += c.y;
-        cz += c.z;
+      while (static_cast<int>(s.expRigs.size()) > unitCount) {
+        s.g->remove(s.expRigs.back()->holder);
+        s.expRigs.pop_back();
       }
-      const double invN = 1.0 / static_cast<double>(v.cars.size());
-      cx *= invN;
-      cy *= invN;
-      cz *= invN;
-      const double yaw = v.cars.size() > 1 ? std::atan2(back.x - front.x, back.z - front.z) : front.yaw;
-      s.expRig->holder->position.set(cx, cy, cz);
-      s.expRig->holder->rotation.set(mid.pitch, yaw, 0);
-      const std::string assetId = (v.id % 2 == 0) ? "tram_ngt6c" : "tram_n8c";
-      const double dist = view ? std::hypot(cx - view->position.x, cz - view->position.z) : 30.0;
-      const std::array<double, 3> lwh{consistLength(*v.consist), v.consist->width, v.consist->height};
-      const bool ok = s.expRig->sync(assetId, VehicleStream::pickLod(dist, false), -1, &lwh);
-      if (ok) {
-        s.expRig->setTramState(std::clamp(v.doors, 0.0, 1.0), std::clamp(v.panto, 0.0, 1.0));
+      const std::string assetId = (isPlayerTram || v.id % 2 == 0) ? "tram_ngt6c" : "tram_n8c";
+      const double halfGlbLen = (assetId == "tram_ngt6c") ? 14.22 : 13.27;
+      bool allOk = true;
+      for (int u = 0; u < unitCount; ++u) {
+        size_t firstIdx = v.cars.size(), lastIdx = 0;
+        for (size_t i = 0; i < v.cars.size() && i < roles.size(); ++i) {
+          if (roles[i].trailer) continue;
+          if (roles[i].unit == u) {
+            if (firstIdx == v.cars.size()) firstIdx = i;
+            lastIdx = i;
+          }
+        }
+        if (firstIdx >= v.cars.size()) continue;
+        const RailCar& front = v.cars[firstIdx];
+        const RailCar& back = v.cars[lastIdx];
+        const RailCar& mid = v.cars[(firstIdx + lastIdx) / 2];
+        const double yaw = (lastIdx > firstIdx) ? std::atan2(back.x - front.x, back.z - front.z) : front.yaw;
+        // Anchor unit's front nose flush with `front`'s nose (`-role.len/2` forward along `-Z`), placing center `halfGlbLen` aft!
+        const double frontHalf = roles[firstIdx].len * 0.5;
+        const double shiftBack = halfGlbLen - frontHalf;
+        const double bx = std::sin(yaw);
+        const double bz = std::cos(yaw);
+        const double cx = front.x + bx * shiftBack;
+        const double cy = mid.y;
+        const double cz = front.z + bz * shiftBack;
+        ExpVehicleRig& rig = *s.expRigs[static_cast<size_t>(u)];
+        rig.holder->position.set(cx, cy, cz);
+        rig.holder->rotation.set(mid.pitch, yaw, 0);
+        const double dist = view ? std::hypot(front.x - view->position.x, front.z - view->position.z) : 30.0;
+        const ModelLod lod = (isPlayerTram && u == 0) ? ModelLod::Full : VehicleStream::pickLod(dist, false);
+        const bool ok = rig.sync(assetId, lod, -1, nullptr);
+        if (ok) {
+          rig.setTramState(std::clamp(v.doors, 0.0, 1.0), std::clamp(v.panto, 0.0, 1.0));
+        } else {
+          allOk = false;
+        }
+      }
+      if (allOk) {
         if (!s.expHidden) {
           for (CarParts& p : s.cars) p.mesh->visible = false;
           s.expHidden = true;
@@ -584,8 +609,14 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         for (CarParts& p : s.cars) p.mesh->visible = true;
         s.expHidden = false;
       }
-    } else if (s.expHidden) {
-      if (s.expRig) s.expRig->clear();
+    } else if (s.expHidden || !s.expRigs.empty()) {
+      for (const auto& r : s.expRigs) {
+        if (r) {
+          r->clear();
+          s.g->remove(r->holder);
+        }
+      }
+      s.expRigs.clear();
       for (CarParts& p : s.cars) p.mesh->visible = true;
       s.expHidden = false;
     }
@@ -660,6 +691,14 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
 void RailActors::dispose() {
   geometries_.clear();
   doorGeometries_.clear();
+}
+
+ExpVehicleRig* RailActors::playerRig() const {
+  if (!player) return nullptr;
+  auto it = shown_.find(player->id);
+  if (it == shown_.end() || it->second.expRigs.empty()) return nullptr;
+  ExpVehicleRig* r = it->second.expRigs.front().get();
+  return (r && r->active()) ? r : nullptr;
 }
 
 }  // namespace fs

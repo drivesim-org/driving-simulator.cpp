@@ -1662,7 +1662,8 @@ void PlayerBike::update(const CarVisualState& s, double dt, double now) {
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, false, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
     }
 
-    // 2.7.2: Real 3D European human rider posed dynamically onto the motorcycle saddle, pegs & handlebars
+    // 2.7.3: Real 3D European human rider with full-face motorcycle helmet, tinted visor,
+    // and exact analytical 2-bone IK locking hands onto the live 3D handlebar grips & boots onto the footpegs/road.
     if (!expRider_) {
       expRider_ = std::make_unique<ExpVehicleRig>();
       body_->add(expRider_->holder);
@@ -1672,8 +1673,64 @@ void PlayerBike::update(const CarVisualState& s, double dt, double now) {
       if (expRider_->buildId() != expRiderBuild_) {
         expRiderBuild_ = expRider_->buildId();
         if (auto umb = expRider_->node("UmbrellaPivot")) umb->visible = false;
-        // Hide the 3D rider's head when rendering from inside the rider's own helmet camera
         if (auto hd = expRider_->node("Head")) {
+          // Attach sculpted full-face motorcycle helmet (shell + chin guard + glossy tinted visor + racing stripe + neck roll)
+          auto helmet = make<Group>();
+          helmet->name = "rider_helmet_3d";
+          helmet->position.set(0.0, 0.145, -0.015);
+          const MaterialPtr shellMat = phong({.color = Color(0xf0f2f5), .specular = Color(0xbbbbbb), .shininess = 135});
+          const MaterialPtr stripeMat = phong({.color = Color(paintHex), .specular = Color(0x999999), .shininess = 120});
+          const MaterialPtr trimMat = lambert({.color = Color(0x16181c)});
+          const MaterialPtr visorMat = phong({.color = Color(0x0b1118), .specular = Color(0xcfdff0), .shininess = 190});
+
+          // Main aerodynamic dome enclosing the skull & ears completely
+          GeometryPtr domeGeo = sphereGeometry(0.136, 22, 16);
+          domeGeo->scale(0.97, 1.05, 1.15);
+          auto dome = make<Mesh>(domeGeo, shellMat);
+          dome->castShadow = true;
+          helmet->add(dome);
+
+          // Center racing accent band over crown
+          GeometryPtr stripeGeo = torusGeometry(0.134, 0.014, 8, 22, PI * 1.15);
+          stripeGeo->rotateY(PI * 0.5).rotateZ(PI * 0.5).scale(1.0, 1.05, 1.16);
+          auto stripe = make<Mesh>(stripeGeo, stripeMat);
+          helmet->add(stripe);
+
+          // Sculpted full-face chin bar & front mouth vent
+          GeometryPtr chinGeo = cylinderGeometry(0.118, 0.112, 0.088, 20, 1, false, -PI * 0.42, PI * 0.84);
+          chinGeo->rotateY(PI).scale(0.98, 1.0, 1.16);
+          auto chin = make<Mesh>(chinGeo, shellMat);
+          chin->position.set(0.0, -0.058, -0.020);
+          chin->castShadow = true;
+          helmet->add(chin);
+
+          auto vent = make<Mesh>(boxGeometry(0.064, 0.026, 0.022), trimMat);
+          vent->position.set(0.0, -0.068, -0.150);
+          helmet->add(vent);
+
+          // Flush-fitting curved dark tinted polycarbonate visor hugging the aerodynamic helmet dome
+          GeometryPtr visorGeo = sphereGeometry(0.139, 22, 12, -PI * 0.36, PI * 0.72, PI * 0.34, PI * 0.25);
+          visorGeo->rotateY(-PI * 0.5).scale(0.97, 1.05, 1.15);
+          auto visor = make<Mesh>(visorGeo, visorMat);
+          helmet->add(visor);
+          for (double sgn : {-1.0, 1.0}) {
+            GeometryPtr pivGeo = cylinderGeometry(0.014, 0.014, 0.010, 12);
+            pivGeo->rotateZ(PI * 0.5);
+            auto piv = make<Mesh>(pivGeo, trimMat);
+            piv->position.set(sgn * 0.126, 0.012, -0.025);
+            helmet->add(piv);
+          }
+
+          // Matte-black lower neck roll sealing the base of the helmet
+          GeometryPtr rollGeo = torusGeometry(0.104, 0.022, 10, 20);
+          rollGeo->rotateX(PI * 0.5).scale(0.98, 1.10, 1.0);
+          auto roll = make<Mesh>(rollGeo, trimMat);
+          roll->position.set(0.0, -0.102, -0.006);
+          helmet->add(roll);
+
+          hd->add(helmet);
+
+          // Hide the 3D rider's head & helmet when rendering from inside the rider's own first-person camera
           hd->traverse([this, hdPtr = hd.get()](Object3D& o) {
             if (o.type != ObjectType::Mesh) return;
             auto& m = static_cast<Mesh&>(o);
@@ -1686,7 +1743,7 @@ void PlayerBike::update(const CarVisualState& s, double dt, double now) {
               Vector3 cp, hp;
               cp.setFromMatrixPosition(cam.matrixWorld);
               hp.setFromMatrixPosition(hdPtr->matrixWorld);
-              const bool firstPerson = cp.distanceTo(hp) < 0.42;
+              const bool firstPerson = cp.distanceTo(hp) < 0.45;
               raw->visible = !firstPerson;
             };
           });
@@ -1696,31 +1753,125 @@ void PlayerBike::update(const CarVisualState& s, double dt, double now) {
       for (const ObjectPtr& o : rider_) o->visible = false;
       if (riderOn_) {
         if (auto pel = expRider_->node("Pelvis")) {
-          pel->position.copy(pelvis_->position);
-          pel->position.y -= 0.04;
-          pel->position.z += 0.12;
-          pel->rotation.copy(pelvis_->rotation);
+          pel->position.set(pelvis_->position.x, 0.875, 0.255);
+          pel->rotation.set(pelvis_->rotation.x, pelvis_->rotation.y, pelvis_->rotation.z, pelvis_->rotation.order());
         }
         if (auto tor = expRider_->node("Torso")) {
-          tor->rotation.set(p.hipPitch - p.torsoPitch - 0.30, p.hipYaw - p.torsoYaw, p.hipRoll - p.torsoRoll, Euler::ZXY);
+          tor->rotation.set(p.hipPitch - p.torsoPitch - 0.36, p.hipYaw - p.torsoYaw, p.hipRoll - p.torsoRoll, Euler::ZXY);
         }
         if (auto hd = expRider_->node("Head")) {
-          hd->rotation.set(-p.headPitch + 0.22, -p.headYaw, -p.headRoll, Euler::ZYX);
+          // Counter-pitch head cleanly so visor looks level down the road
+          hd->rotation.set(-p.headPitch + 0.30, -p.headYaw, -p.headRoll, Euler::ZYX);
         }
-        const double fL = p.footL * p.footL * (3.0 - 2.0 * p.footL);
-        const double fR = p.footR * p.footR * (3.0 - 2.0 * p.footR);
-        if (auto tL = expRider_->node("Thigh_L")) tL->rotation.set(1.10 - 0.78 * fL, 0.16 + 0.18 * p.kneeL, -0.20 - 0.18 * fL - 0.28 * p.kneeL, Euler::YXZ);
-        if (auto sL = expRider_->node("Shin_L")) sL->rotation.set(-1.35 + 1.12 * fL, 0, 0);
-        if (auto ftL = expRider_->node("Foot_L")) ftL->rotation.set(0.24 - 0.20 * fL, 0.16 * fL, 0);
-        if (auto tR = expRider_->node("Thigh_R")) tR->rotation.set(1.10 - 0.78 * fR, -0.16 - 0.18 * p.kneeR, 0.20 + 0.18 * fR + 0.28 * p.kneeR, Euler::YXZ);
-        if (auto sR = expRider_->node("Shin_R")) sR->rotation.set(-1.35 + 1.12 * fR, 0, 0);
-        if (auto ftR = expRider_->node("Foot_R")) ftR->rotation.set(0.24 - 0.20 * fR, -0.16 * fR, 0);
-        // Arms reach cleanly onto the black handlebar grips (compensating for forward torso lean) and track steering + tuck/brace
-        const double reach = 1.05 + 0.10 * p.torsoPitch;
-        if (auto uaL = expRider_->node("UpperArm_L")) uaL->rotation.set(reach + steer * 0.36, 0.12, -0.15 - 0.10 * p.elbows, Euler::YXZ);
-        if (auto faL = expRider_->node("Forearm_L")) faL->rotation.set(0.26 - steer * 0.16, 0, 0.08);
-        if (auto uaR = expRider_->node("UpperArm_R")) uaR->rotation.set(reach - steer * 0.36, -0.12, 0.15 + 0.10 * p.elbows, Euler::YXZ);
-        if (auto faR = expRider_->node("Forearm_R")) faR->rotation.set(0.26 + steer * 0.16, 0, -0.08);
+
+        // Update transforms so exact world/body positions of handlebar grips, shoulders, and hips are current
+        body_->updateMatrixWorld(true);
+        const Matrix4 invBody = body_->matrixWorld.clone().invert();
+        const auto toBody = [&](const Vector3& worldPt) {
+          return worldPt.clone().applyMatrix4(invBody);
+        };
+        const auto worldQuatOf = [&](const Object3D& obj) {
+          Vector3 wp, ws;
+          Quaternion wq;
+          obj.matrixWorld.decompose(wp, wq, ws);
+          return wq;
+        };
+        const Quaternion bodyWorldQInv = worldQuatOf(*body_).invert();
+
+        // Helper: solve exact analytical 2-bone IK for a GLB limb whose bone segments point along `rest1` / `rest2`
+        const auto solveGlbLimb = [&](const std::shared_ptr<Group>& parentNode, const std::shared_ptr<Group>& bone1,
+                                      const std::shared_ptr<Group>& bone2, const Vector3& rest1, const Vector3& rest2,
+                                      const Vector3& targetBody, const Vector3& poleBody) {
+          if (!parentNode || !bone1 || !bone2) return;
+          const double l1 = rest1.length();
+          const double l2 = rest2.length();
+          const Vector3 u1 = rest1.clone().divideScalar(l1);
+          const Vector3 u2 = rest2.clone().divideScalar(l2);
+
+          Vector3 aWorld;
+          aWorld.setFromMatrixPosition(bone1->matrixWorld);
+          const Vector3 aBody = toBody(aWorld);
+          Vector3 midBody;
+          bend(aBody, targetBody, l1, l2, poleBody, midBody);
+
+          // Orient bone1 in parentNode local frame
+          const Quaternion parentInBody = bodyWorldQInv.clone().multiply(worldQuatOf(*parentNode));
+          const Quaternion parentInv = parentInBody.clone().invert();
+          Vector3 dir1Local = midBody.clone().sub(aBody);
+          if (dir1Local.lengthSq() > 1e-8) {
+            dir1Local.normalize().applyQuaternion(parentInv).normalize();
+            bone1->quaternion.setFromUnitVectors(u1, dir1Local);
+          }
+          bone1->updateMatrixWorld(true);
+
+          // Re-read actual elbow/knee position and orient bone2 cleanly onto targetBody
+          Vector3 bWorld;
+          bWorld.setFromMatrixPosition(bone2->matrixWorld);
+          const Vector3 bBody = toBody(bWorld);
+          const Quaternion b1InBody = bodyWorldQInv.clone().multiply(worldQuatOf(*bone1));
+          const Quaternion b1Inv = b1InBody.clone().invert();
+          Vector3 dir2Local = targetBody.clone().sub(bBody);
+          if (dir2Local.lengthSq() > 1e-8) {
+            dir2Local.normalize().applyQuaternion(b1Inv).normalize();
+            bone2->quaternion.setFromUnitVectors(u2, dir2Local);
+          }
+          bone2->updateMatrixWorld(true);
+        };
+
+        // Arms: lock hands 100% onto the live 3D handlebar grips of `motorcycle_650` (`Steer_Turn_Pivot`)
+        auto tor = expRider_->node("Torso");
+        auto steerNode = ready ? expRig_->node("Steer_Turn_Pivot") : nullptr;
+        for (const int side : {-1, 1}) {
+          const char* uaName = side < 0 ? "UpperArm_L" : "UpperArm_R";
+          const char* faName = side < 0 ? "Forearm_L" : "Forearm_R";
+          Vector3 gripBody;
+          if (steerNode) {
+            // Exact rest-validated grip center in `Steer_Turn_Pivot` local space (`(±0.315, 1.019, -0.302)` in rest pose)
+            Vector3 gLocal(side * 0.315, 0.2033, 0.0430);
+            steerNode->localToWorld(gLocal);
+            gripBody = toBody(gLocal);
+          } else {
+            gripBody.set(side * 0.315, 1.019, -0.302);
+          }
+          const Vector3 poleElbow = Vector3(side * (0.72 + 0.35 * p.elbows), -0.50, 0.48).normalize();
+          const Vector3 uRest(side * 0.022, -0.3105, 0.008);
+          const Vector3 fRest(0.0, -0.340, -0.020);
+          solveGlbLimb(tor, expRider_->node(uaName), expRider_->node(faName), uRest, fRest, gripBody, poleElbow);
+        }
+
+        // Legs: lock boots 100% onto the live 3D motorcycle footpegs, stepping smoothly to the road when stopped
+        auto pel = expRider_->node("Pelvis");
+        const double cr2 = std::cos(roll);
+        const double sr2 = std::sin(roll);
+        for (const int side : {-1, 1}) {
+          const char* thName = side < 0 ? "Thigh_L" : "Thigh_R";
+          const char* shName = side < 0 ? "Shin_L" : "Shin_R";
+          const char* ftName = side < 0 ? "Foot_L" : "Foot_R";
+          const double down = side < 0 ? p.footL : p.footR;
+          const double knee = side < 0 ? p.kneeL : p.kneeR;
+          const double e = down * down * (3.0 - 2.0 * down);
+          // Ankle target above exact GLB footpeg (`(±0.225, 0.305, 0.195)`) so boot sole rests squarely on peg
+          Vector3 ankBody(side * 0.225, 0.388, 0.265);
+          if (e > 1e-3) {
+            const double gx = side * 0.38;
+            const double gz = 0.14;
+            const double gy = dive + ((squat - dive) * (gz - zFront_)) / (zRear_ - zFront_) + 0.088;
+            ankBody.lerp(Vector3(gx * cr2 + gy * sr2, gy * cr2 - gx * sr2, gz), e);
+            ankBody.y += 0.06 * std::sin(PI * e);
+          }
+          const Vector3 poleKnee = Vector3(side * (0.45 + 0.50 * knee + 0.20 * e), 0.14, -1.0).normalize();
+          const Vector3 tRest(0.0, -0.4347, -0.006);
+          const Vector3 sRest(0.0, -0.4243, 0.006);
+          auto shNode = expRider_->node(shName);
+          solveGlbLimb(pel, expRider_->node(thName), shNode, tRest, sRest, ankBody, poleKnee);
+          if (auto ft = expRider_->node(ftName); ft && shNode) {
+            // Keep boot sole level on the footpeg (or flat on the road when stopped)
+            const Quaternion shInBody = bodyWorldQInv.clone().multiply(worldQuatOf(*shNode));
+            Quaternion wantFootBody;
+            wantFootBody.setFromEuler(Euler(0.10 * (1.0 - e), -side * (0.28 * e + 0.18 * knee), -roll * e, Euler::ZYX));
+            ft->quaternion.copy(shInBody.clone().invert().multiply(wantFootBody));
+          }
+        }
       }
     } else {
       for (const ObjectPtr& o : rider_) o->visible = riderOn_;
