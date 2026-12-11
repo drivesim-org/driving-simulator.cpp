@@ -146,6 +146,7 @@ class PlayerTruck : public VehicleModel {
   std::unique_ptr<ExpVehicleRig> expTrailerRig_;
   bool expHidden_ = false;
   bool expTrailerHidden_ = false;
+  bool detailWanted_ = false;
   double trailerDoors_ = 0;
 };
 

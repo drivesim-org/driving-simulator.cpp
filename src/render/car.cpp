@@ -1095,6 +1095,8 @@ PlayerCar::PlayerCar(const CarDims* dims)
   displayGroup_ = display;
   display->position.set(0, dash.browY(0) - 0.025, dash.browZ(0) + 0.05);
   display->rotation.set(-0.2, -0.13, 0, Euler::YXZ);
+  displayBasePos_.copy(display->position);
+  displayBaseRot_.set(display->rotation.x, display->rotation.y, display->rotation.z, display->rotation.order());
   {
     std::vector<std::vector<Vec3>> rings;
     int i = 0;
@@ -1319,6 +1321,10 @@ PlayerCar::PlayerCar(const CarDims* dims)
     housing->name = "mirror housing " + s.name;
     // (the housing goes along when the glass is moved: Mirror.place, ui/hudmirror.ts)
     m.attached.push_back(housing);
+    const int which = i == 0 ? 0 : (s.name == "left" ? -1 : 1);
+    m.beforeRender = [this, which](bool hide) {
+      if (ExpVehicleRig* rig = exterior.expRig()) rig->setMirrorRenderHidden(which, hide);
+    };
     cockpit->add(m.mesh, housing);
   }
   // stem of the inside mirror up to the roof's front edge, feet of the door mirrors
@@ -1352,12 +1358,7 @@ PlayerCar::PlayerCar(const CarDims* dims)
   for (const std::shared_ptr<Mesh>& m : exterior.solids) ghost(m, 0);
 }
 
-Object3D* PlayerCar::screenMesh() const {
-  if (exterior.experimentalActive()) {
-    if (Object3D* m = exterior.expRig()->navScreenMesh()) return m;
-  }
-  return screen_.get();
-}
+Object3D* PlayerCar::screenMesh() const { return screen_.get(); }
 
 void PlayerCar::setMapOnScreen(bool on) {
   mapLive_ = on;
@@ -1416,18 +1417,37 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
   // 2.7.0 / 2.7.1: sync experimental 3D Blender car model (Passat B5 GP default for class B, or chosen car)
   const std::string assetId = VehicleStream::carAssetId(exterior.dims.shape ? exterior.dims.shape->id : "");
   const bool expOn = exterior.syncExperimental(assetId, ModelLod::Full, -1);
-  const auto isMirrorGlass = [&](const ObjectPtr& ch) {
-    for (const std::unique_ptr<Mirror>& m : mirrors)
-      if (m && m->mesh == ch) return true;
+  const auto isKeptMirrorPart = [&](const ObjectPtr& ch) {
+    for (const std::unique_ptr<Mirror>& m : mirrors) {
+      if (!m) continue;
+      if (m->mesh == ch) return true;
+      // Keep the sleek inside rearview mirror housing attached to the live inside mirror glass
+      if (m->spec.name == "inside") {
+        for (const ObjectPtr& a : m->attached)
+          if (a == ch) return true;
+      }
+    }
     return false;
   };
   if (expOn != expCockpitHidden_) {
-    // Keep live rearview mirror glasses active while hiding procedural interior geometry blocks
+    // Keep live rearview mirror glasses (and inside mirror housing) active while hiding procedural interior geometry blocks
     for (const ObjectPtr& ch : cockpit->children) {
-      if (!ch || isMirrorGlass(ch)) continue;
+      if (!ch || isKeptMirrorPart(ch)) continue;
       ch->visible = !expOn;
     }
     expCockpitHidden_ = expOn;
+    // 2.7.2: Prevent max-graphics CarDetail (body/cockpit/mirror detail) from overlapping experimental Blender vehicles
+    if (detail_) detail_->show(detailWanted_ && !expOn);
+    else if (!expOn && detailWanted_) setDetail(true);
+    if (!expOn) {
+      for (const std::unique_ptr<Mirror>& m : mirrors)
+        if (m) m->restoreInitialBase();
+      expMirrorBuild_ = 0;
+      if (displayGroup_) {
+        displayGroup_->position.copy(displayBasePos_);
+        displayGroup_->rotation.set(displayBaseRot_.x, displayBaseRot_.y, displayBaseRot_.z, displayBaseRot_.order);
+      }
+    }
   }
   if (expOn) {
     ExpVehicleRig* rig = exterior.expRig();
@@ -1435,13 +1455,40 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
     rig->setOpacity(cabinOpacity_);
     rig->bindNavScreen(mapLive_ ? mapTexture : screenStill_, mapLive_);
     rig->bindCluster(panel_.texture);
-    // Use the GLB's own flush clickable NavScreen & live GaugeCluster when present;
-    // otherwise keep the procedural display / cluster visible and clickable!
-    const bool hasGlbNav = rig->navScreenMesh() != nullptr;
+    // 2.7.2: Keep the large, driver-angled, clickable high-mounted dashboard sat-nav visible on top of the GLB dash,
+    // while also feeding the live map to the lower center-stack MFD.
+    if (displayGroup_) {
+      displayGroup_->visible = true;
+      const double dashY = rig->dashTopY() > 0.6 ? rig->dashTopY() : 0.92;
+      displayGroup_->position.set(0.02, std::clamp(dashY + 0.035, 0.92, 1.03), -0.45);
+      displayGroup_->rotation.set(-0.14, -0.22, 0, Euler::YXZ);
+    }
+    if (screen_) screen_->visible = true;
     const bool hasGlbCluster = rig->hasClusterOverlay();
-    if (displayGroup_) displayGroup_->visible = !hasGlbNav;
-    if (screen_) screen_->visible = !hasGlbNav;
     if (dialMesh_) dialMesh_->visible = !hasGlbCluster;
+    // 2.7.2: Seat live side mirrors flush inside the GLB's sculpted side-mirror bezels and clear the inside mirror below the headliner
+    if (rig->buildId() != expMirrorBuild_) {
+      expMirrorBuild_ = rig->buildId();
+      for (const std::unique_ptr<Mirror>& m : mirrors) {
+        if (!m) continue;
+        if (m->spec.name == "inside") {
+          // Seat cleanly in front of the Passat's built-in interior mirror housing (z=-0.296) so the reflection is 100% unobstructed
+          const Vector3 c(0.0, 1.255, -0.276);
+          m->setCustomBase(c, 0.206, 0.052, mirrorNormal(c, eye, Vector3(0, -0.04, 1)));
+        } else {
+          const bool isLeft = m->spec.name == "left";
+          std::array<double, 6> b{};
+          if (rig->mirrorGlassBox(isLeft, b)) {
+            const double side = isLeft ? -1.0 : 1.0;
+            const Vector3 c((b[0] + b[3]) * 0.5 - side * 0.010, (b[1] + b[4]) * 0.5, (b[2] + b[5]) * 0.5 + 0.002);
+            const double w = std::clamp((b[3] - b[0]) * 0.86, 0.088, 0.20);
+            const double h = std::clamp((b[4] - b[1]) * 0.84, 0.052, 0.13);
+            m->setCustomBase(c, w, h, mirrorNormal(c, eye, Vector3(side * 0.18, -0.05, 1.0)));
+          }
+          for (const ObjectPtr& a : m->attached) a->visible = false;
+        }
+      }
+    }
   } else {
     if (displayGroup_) displayGroup_->visible = true;
     if (screen_) screen_->visible = true;
@@ -1493,9 +1540,12 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
 }
 
 void PlayerCar::setDetail(bool on) {
+  detailWanted_ = on;
   // (2.6 lane cars: the finer model is the driving-school car's – a real car's body keeps its plain parts)
   if (exterior.dims.shape) on = false;
-  if (on && !detail_) {
+  // 2.7.2: keep procedural CarDetail hidden while experimental 3D Blender car is active
+  const bool showNow = on && !exterior.experimentalActive();
+  if (showNow && !detail_) {
     std::vector<Mirror*> all;
     for (const std::unique_ptr<Mirror>& m : mirrors) all.push_back(m.get());
     detail_ = std::make_unique<CarDetail>(CarParts{
@@ -1506,8 +1556,8 @@ void PlayerCar::setDetail(bool on) {
     cabinOpacity_ = 1;
     setCabinOpacity(o);
   }
-  if (detail_) detail_->show(on);
-  if (on && detail_ && opener_) opener_->addDetail(detail_->meshes());
+  if (detail_) detail_->show(showNow);
+  if (showNow && detail_ && opener_) opener_->addDetail(detail_->meshes());
 }
 
 CarOpenings* PlayerCar::openings() {

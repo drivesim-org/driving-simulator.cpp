@@ -102,8 +102,12 @@ class ExpVehicleRig {
   /** Animate forklift duplex mast, tilt, side-shift, and forks. */
   void setForkliftState(double lift, double tilt, double sideShift, double steer, double wheelSpin);
 
-  /** Animate light aircraft propeller & control surfaces. */
-  void setPlaneState(double propAngle, double flapsDeg, double aileron, double elevator, double rudder);
+  /** Animate light aircraft propeller, control surfaces, yokes, and landing gear wheels. */
+  void setPlaneState(double propAngle, double flapsDeg, double aileron, double elevator, double rudder, double noseSteer = 0.0,
+                     const std::array<double, 3>& wheelSpin = {0, 0, 0}, double yokePitch = 0.0, double yokeRoll = 0.0);
+
+  /** 2.7.2: Hide crane superstructure & outriggers on `loader_crane_truck` when used as a pure flatbed delivery truck. */
+  void setCraneAttachmentVisible(bool visible);
 
   /** Map live satellite minimap texture onto the GLB dashboard `NavScreen` / `mfd_screen` mesh (if present). */
   void bindNavScreen(const TexturePtr& liveTex, bool live);
@@ -116,6 +120,18 @@ class ExpVehicleRig {
 
   /** True if the GLB has its own live-bound instrument cluster overlay. */
   bool hasClusterOverlay() const { return clusterOverlayMesh_ != nullptr; }
+
+  /** 2.7.2: Exact local bounds (`{x0,y0,z0,x1,y1,z1}` in `holder` space) of the GLB's left or right side mirror glass, if found. */
+  bool mirrorGlassBox(bool left, std::array<double, 6>& out) const;
+
+  /** 2.7.2: Temporarily hide GLB occluders while a live mirror camera renders (`which`: 0 = inside, -1 = left, +1 = right). */
+  void setMirrorRenderHidden(int which, bool hidden);
+
+  /** 2.7.2: Top surface Y of the GLB's interior dashboard (in `holder` space), or 0 if not detected. */
+  double dashTopY() const { return hasDashTop_ ? dashTopY_ : 0.0; }
+
+  /** 2.7.2: Monotonic revision incremented whenever a GLB mesh/LOD is newly loaded or cleared. */
+  uint64_t buildId() const { return buildId_; }
 
   /** Apply cockpit see-through opacity (0.2..1.0) to non-instrument interior/body materials. */
   void setOpacity(double opacity);
@@ -135,7 +151,16 @@ class ExpVehicleRig {
   bool hasNavBound_ = false;
   double rootScale_ = 1.0;
   double rootOffsetY_ = 0.0;
+  uint64_t buildId_ = 0;
   std::array<double, 6> localBox_{0, 0, 0, 0, 0, 0};
+  bool hasMirrorL_ = false;
+  bool hasMirrorR_ = false;
+  std::array<double, 6> mirrorBoxL_{0, 0, 0, 0, 0, 0};
+  std::array<double, 6> mirrorBoxR_{0, 0, 0, 0, 0, 0};
+  std::vector<Object3D*> mirrorOcclL_;
+  std::vector<Object3D*> mirrorOcclR_;
+  bool hasDashTop_ = false;
+  double dashTopY_ = 0.0;
 
   gltf::BuiltHierarchy inst_;
   std::vector<MaterialPtr> paintMats_;
@@ -176,20 +201,30 @@ class ExpVehicleRig {
 
   Pivot doorFL_, doorFR_, doorRL_, doorRR_, hood_, trunk_;
   Pivot rearDoorL_, rearDoorR_, tailgate_, landingLegs_;
-  Pivot steerFL_, steerFR_;
+  Pivot steerFL_, steerFR_, steerRL_, steerRR_;
+  Pivot bikeSteer_, bikeSprocket_, bikeCrank_;
   std::vector<Pivot> hubWheels_;
   std::vector<Pivot> spinWheels_;
   Pivot steeringWheel_, navScreen_;
   Pivot stopSign_;
   std::vector<Pivot> busDoors_;
   Pivot busRamp_;
-  std::vector<Pivot> tramDoorsL_, tramDoorsR_;
-  Pivot pantograph_;
-  Pivot turret_, boom_, innerBoom_, outerBoom_, trolley_, hook_, anemometer_;
+  struct TramLeaf {
+    Pivot p;
+    int side = 0;   // -1 left, +1 right
+    int dir = 0;    // -1 front leaf, +1 rear leaf
+    bool fold = false;
+  };
+  std::vector<TramLeaf> tramLeaves_;
+  std::vector<Pivot> tramSteps_;
+  Pivot pantograph_, pantoLower_, pantoUpper_, pantoHead_;
+  Pivot turret_, boom_, innerBoom_, outerBoom_, luffCyl_, luffRod_, trolley_, hook_, anemometer_;
   std::vector<Pivot> boomExts_;
   std::vector<Pivot> outriggers_, jacks_;
-  Pivot mast_, innerMast_, forks_;
-  Pivot propeller_, flapL_, flapR_, aileronL_, aileronR_, elevator_, rudder_;
+  Pivot mast_, innerMast_, forks_, sideshift_;
+  Pivot propeller_, propCrank_, flapL_, flapR_, aileronL_, aileronR_, elevator_, rudder_;
+  Pivot planeNoseSteer_, planeYokeL_, planeYokeR_;
+  std::array<Pivot, 3> planeWheelSpins_;
 };
 
 }  // namespace fs

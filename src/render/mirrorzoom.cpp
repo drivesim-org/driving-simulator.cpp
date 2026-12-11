@@ -59,19 +59,34 @@ void MirrorZoom::picture(Renderer& renderer, Scene& scene, Mirror& mirror) {
   const RenderTargetPtr prevTarget = renderer.getRenderTarget();
   const bool prevVisible = mirror.mesh ? mirror.mesh->visible : false;
   const bool shadows = renderer.shadowMap.autoUpdate;
+  std::vector<bool> prevAtt(mirror.attached.size(), false);
   if (mirror.mesh) mirror.mesh->visible = false;
+  for (size_t i = 0; i < mirror.attached.size(); i++) {
+    if (mirror.attached[i]) {
+      prevAtt[i] = mirror.attached[i]->visible;
+      mirror.attached[i]->visible = false;
+    }
+  }
+  if (mirror.beforeRender) mirror.beforeRender(true);
   renderer.shadowMap.autoUpdate = false;
   renderer.setRenderTarget(target_);
   renderer.render(scene, *mirror.camera);
   renderer.setRenderTarget(prevTarget);
   renderer.shadowMap.autoUpdate = shadows;
+  if (mirror.beforeRender) mirror.beforeRender(false);
+  for (size_t i = 0; i < mirror.attached.size(); i++) {
+    if (mirror.attached[i]) mirror.attached[i]->visible = prevAtt[i];
+  }
   if (mirror.mesh) mirror.mesh->visible = prevVisible;
 }
 
 void MirrorZoom::lay(Renderer& renderer, const Rect& rect) {
   renderer.getSize(size_);
   const bool autoClear = renderer.autoClear;
+  const bool prevAutoReset = renderer.info.autoReset;
   renderer.autoClear = false;
+  // 2.7.2: preserve the main frame's triangle/draw counters when compositing HUD/zoomed mirror quads
+  renderer.info.autoReset = false;
   const int x = static_cast<int>(rect.x), y = static_cast<int>(size_.y - rect.y - rect.h), w = static_cast<int>(rect.w), h = static_cast<int>(rect.h);
   renderer.setViewport(x, y, w, h);
   renderer.setScissor(x, y, w, h);
@@ -81,6 +96,7 @@ void MirrorZoom::lay(Renderer& renderer, const Rect& rect) {
   renderer.setViewport(0, 0, static_cast<int>(size_.x), static_cast<int>(size_.y));
   renderer.setScissor(0, 0, static_cast<int>(size_.x), static_cast<int>(size_.y));
   renderer.autoClear = autoClear;
+  renderer.info.autoReset = prevAutoReset;
 }
 
 void MirrorZoom::dispose() {

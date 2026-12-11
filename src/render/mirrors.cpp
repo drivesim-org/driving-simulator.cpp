@@ -61,6 +61,65 @@ Mirror::Mirror(const MirrorSpec& spec_) : spec(spec_) {
   mesh = make<Mesh>(g, mat);
   mesh->name = "mirror " + spec.name;
   camera->matrixAutoUpdate = false;
+  initialBase_ = Base{spec.centre.clone(), n.clone(), localRight_.clone(), localUp_.clone(), spec.width, spec.height};
+}
+
+void Mirror::applyTransform() {
+  if (!initialBase_) return;
+  const Base& init = *initialBase_;
+  const Vector3& n = spec.normal;
+  const double sx = init.width > 1e-6 ? spec.width / init.width : 1.0;
+  const double sy = init.height > 1e-6 ? spec.height / init.height : 1.0;
+  const double sz = std::sqrt(std::max(0.01, sx * sy));
+  _b.makeBasis(init.right, init.up, init.normal).invert();
+  _m.makeBasis(localRight_, localUp_, n).multiply(_b);
+  _s.makeScale(sx, sy, sz);
+  // Scale in the initial glass's local frame (right, up, normal) before rotating to the new basis
+  _m.makeBasis(localRight_, localUp_, n).multiply(_s).multiply(_b);
+  _m.multiply(_s.makeTranslation(-init.centre.x, -init.centre.y, -init.centre.z));
+  _m.premultiply(_s.makeTranslation(spec.centre.x, spec.centre.y, spec.centre.z));
+  const auto move = [](Object3D& o) {
+    _m.decompose(o.position, o.quaternion, o.scale);
+    o.updateMatrix();
+  };
+  move(*mesh);
+  for (const ObjectPtr& o : attached) move(*o);
+}
+
+void Mirror::setCustomBase(const Vector3& centre, double width, double height, const Vector3& normal) {
+  spec.centre.copy(centre);
+  spec.width = width;
+  spec.height = height;
+  spec.normal.copy(normal).normalize();
+  const Vector3& n = spec.normal;
+  localUp_.set(0, 1, 0).addScaledVector(n, -n.y).normalize();
+  localRight_.crossVectors(localUp_, n).normalize();
+  base_ = Base{spec.centre.clone(), n.clone(), localRight_.clone(), localUp_.clone(), spec.width, spec.height};
+  placed_.clear();
+  applyTransform();
+}
+
+void Mirror::restoreInitialBase() {
+  if (!initialBase_) return;
+  const Base& b = *initialBase_;
+  spec.centre.copy(b.centre);
+  spec.width = b.width;
+  spec.height = b.height;
+  spec.normal.copy(b.normal);
+  localRight_.copy(b.right);
+  localUp_.copy(b.up);
+  base_ = b;
+  placed_.clear();
+  mesh->position.set(0, 0, 0);
+  mesh->quaternion.set(0, 0, 0, 1);
+  mesh->scale.set(1, 1, 1);
+  mesh->updateMatrix();
+  for (const ObjectPtr& o : attached) {
+    o->position.set(0, 0, 0);
+    o->quaternion.set(0, 0, 0, 1);
+    o->scale.set(1, 1, 1);
+    o->updateMatrix();
+  }
 }
 
 std::shared_ptr<Mesh> Mirror::makeHousing(double depth, const MaterialPtr& material, double border) {
@@ -89,10 +148,22 @@ void Mirror::render(Renderer& renderer, Scene& scene, const Matrix4& carMatrix, 
   if (!aim(carMatrix, eyeWorld, far)) return;
   const RenderTargetPtr prevTarget = renderer.getRenderTarget();
   const bool prevVisible = mesh->visible;
+  std::vector<bool> prevAtt(attached.size(), false);
   mesh->visible = false;
+  for (size_t i = 0; i < attached.size(); i++) {
+    if (attached[i]) {
+      prevAtt[i] = attached[i]->visible;
+      attached[i]->visible = false;
+    }
+  }
+  if (beforeRender) beforeRender(true);
   renderer.setRenderTarget(target);
   renderer.render(scene, *camera);
   renderer.setRenderTarget(prevTarget);
+  if (beforeRender) beforeRender(false);
+  for (size_t i = 0; i < attached.size(); i++) {
+    if (attached[i]) attached[i]->visible = prevAtt[i];
+  }
   mesh->visible = prevVisible;
 }
 
@@ -158,19 +229,8 @@ void Mirror::place(double shift, double scale, const Vector3* eye) {
   const Vector3& n = s.normal.normalize();
   localUp_.set(0, 1, 0).addScaledVector(n, -n.y).normalize();
   localRight_.crossVectors(localUp_, n).normalize();
-  // the move: about the old centre, turned from the old frame of the glass to the new one, scaled, to the new centre
-  _b.makeBasis(b.right, b.up, b.normal).invert();
-  _m.makeBasis(localRight_, localUp_, n).multiply(_b);
-  _s.makeScale(scale, scale, scale);
-  _m.multiply(_s);
-  _m.multiply(_s.makeTranslation(-b.centre.x, -b.centre.y, -b.centre.z));
-  _m.premultiply(_s.makeTranslation(s.centre.x, s.centre.y, s.centre.z));
-  const auto move = [](Object3D& o) {
-    _m.decompose(o.position, o.quaternion, o.scale);
-    o.updateMatrix();
-  };
-  move(*mesh);
-  for (const ObjectPtr& o : attached) move(*o);
+  // the move: about the geometry's original centre, turned from the geometry's initial frame to the new one, scaled, to the new centre
+  applyTransform();
 }
 
 void Mirror::dispose() {

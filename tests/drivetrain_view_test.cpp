@@ -10,6 +10,7 @@
 #include <string>
 
 #include "engine/engine.h"
+#include "engine/geometries.h"
 #include "engine/renderer.h"
 #include "platform/glhost.h"
 #include "render/drivetrainview.h"
@@ -103,6 +104,23 @@ int main() {
   CHECK(view.visible() && view.alpha() > 0.9, "visible in 'always' mode for automatic gearbox");
   view.render(renderer, W, H, 0, 0, W, H);
   if (!outDir.empty()) plat::gl::savePng(outDir + "/auto_planetary_d2.png", W, H);
+
+  // 4b (2.7.2): Verify DrivetrainView::render() preserves the main frame's triangle counter instead of resetting/freezing it!
+  {
+    auto worldScene = make<Scene>();
+    worldScene->add(make<Mesh>(boxGeometry(2, 2, 2), basic({.color = Color(0x4488cc)})));
+    auto worldCam = perspectiveCamera(50.0, static_cast<double>(W) / H, 0.1, 100.0);
+    worldCam->position.set(0, 0, 5);
+    worldCam->lookAt(0, 0, 0);
+    renderer.info.autoReset = true;
+    renderer.render(*worldScene, *worldCam);
+    const int worldTris = renderer.info.frameTriangles();
+    CHECK(worldTris == 12, "world box rendered 12 triangles (got %d)", worldTris);
+    view.render(renderer, W, H, 0, 0, W, H);
+    const int afterTris = renderer.info.frameTriangles();
+    CHECK(afterTris > worldTris, "DrivetrainView::render preserves & accumulates frameTriangles (world=%d -> total=%d)", worldTris, afterTris);
+    CHECK(renderer.info.autoReset, "DrivetrainView::render restores renderer.info.autoReset");
+  }
 
   // Verify non-empty rendered pixels
   std::vector<uint8_t> px(static_cast<size_t>(W) * H * 4);

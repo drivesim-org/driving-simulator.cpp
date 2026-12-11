@@ -354,6 +354,13 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
     if (!expRig_) {
       expRig_ = std::make_unique<ExpVehicleRig>();
       root->add(expRig_->holder);
+      for (const std::unique_ptr<Mirror>& m : mirrors) {
+        if (!m) continue;
+        const int which = m->spec.name == "inside" ? 0 : (m->spec.name == "left" ? -1 : 1);
+        m->beforeRender = [this, which](bool hide) {
+          if (expRig_) expRig_->setMirrorRenderHidden(which, hide);
+        };
+      }
     }
     const bool ok = expRig_->sync(assetId, ModelLod::Full, -1);
     if (ok != expHidden_) {
@@ -367,6 +374,8 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
         ch->visible = !ok;
       }
       expHidden_ = ok;
+      if (detail_) detail_->show(detailWanted_ && !expHidden_);
+      else if (!expHidden_ && detailWanted_) setDetail(true);
     }
     if (ok) {
       expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, spec_.wheelRadius);
@@ -379,6 +388,8 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
     for (const ObjectPtr& ch : root->children)
       if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
     expHidden_ = false;
+    if (detail_) detail_->show(detailWanted_);
+    else if (detailWanted_) setDetail(true);
   }
 
   for (size_t i = 0; i < 4; i++) {
@@ -397,8 +408,10 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
 }
 
 void PlayerTruck::setDetail(bool on) {
-  if (on && !detail_ && truckDetail) detail_ = truckDetail(TruckParts{root, trailer, &spec_, &wheels_, &trailerWheels_});
-  if (detail_) detail_->show(on);
+  detailWanted_ = on;
+  const bool showNow = on && !expHidden_;
+  if (showNow && !detail_ && truckDetail) detail_ = truckDetail(TruckParts{root, trailer, &spec_, &wheels_, &trailerWheels_});
+  if (detail_) detail_->show(showNow);
 }
 
 void PlayerTruck::setTrailer(double x, double y, double z, double yaw, double pitch, double wheelSpin, bool coupled) {

@@ -677,15 +677,19 @@ void DrivetrainView::render(Renderer& renderer, int screenW, int screenH, int x,
   cam_->updateProjectionMatrix();
 
   const bool prevAutoClear = renderer.autoClear;
+  const bool prevAutoReset = renderer.info.autoReset;
   renderer.setRenderTarget(nullptr);
   renderer.setViewport(x, y, w, h);
   renderer.setScissor(x, y, w, h);
   renderer.setScissorTest(true);
   renderer.autoClear = true;
+  // 2.7.2: preserve the main frame's triangle/draw counters instead of resetting them to this static PiP
+  renderer.info.autoReset = false;
   renderer.render(*scene_, *cam_);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, screenW, screenH);
   renderer.autoClear = prevAutoClear;
+  renderer.info.autoReset = prevAutoReset;
 }
 
 }  // namespace fs

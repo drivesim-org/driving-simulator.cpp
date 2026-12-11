@@ -88,7 +88,7 @@ LocalBox meshBoxInRoot(const Mesh& mesh, const Matrix4& invRoot) {
 
 bool wantsRoadLamps(const std::string& assetId) {
   const std::string lo = lowerStr(assetId);
-  return !containsAny(lo, {"crane", "forklift", "plane", "excavator", "roller", "bauwagen", "pallet", "cutaway", "human", "umbrella"});
+  return !containsAny(lo, {"crane", "forklift", "plane", "motorcycle", "tram", "excavator", "roller", "bauwagen", "pallet", "cutaway", "human", "umbrella"});
 }
 
 }  // namespace
@@ -134,23 +134,36 @@ void ExpVehicleRig::clear() {
   hubWheels_.clear();
   spinWheels_.clear();
   busDoors_.clear();
-  tramDoorsL_.clear();
-  tramDoorsR_.clear();
+  tramLeaves_.clear();
+  tramSteps_.clear();
   boomExts_.clear();
   outriggers_.clear();
   jacks_.clear();
   doorFL_ = doorFR_ = doorRL_ = doorRR_ = hood_ = trunk_ = {};
   rearDoorL_ = rearDoorR_ = tailgate_ = landingLegs_ = {};
-  steerFL_ = steerFR_ = steeringWheel_ = navScreen_ = stopSign_ = {};
-  busRamp_ = pantograph_ = {};
-  turret_ = boom_ = innerBoom_ = outerBoom_ = trolley_ = hook_ = anemometer_ = {};
-  mast_ = innerMast_ = forks_ = {};
-  propeller_ = flapL_ = flapR_ = aileronL_ = aileronR_ = elevator_ = rudder_ = {};
+  steerFL_ = steerFR_ = steerRL_ = steerRR_ = {};
+  bikeSteer_ = bikeSprocket_ = bikeCrank_ = {};
+  steeringWheel_ = navScreen_ = stopSign_ = {};
+  busRamp_ = pantograph_ = pantoLower_ = pantoUpper_ = pantoHead_ = {};
+  turret_ = boom_ = innerBoom_ = outerBoom_ = luffCyl_ = luffRod_ = trolley_ = hook_ = anemometer_ = {};
+  mast_ = innerMast_ = forks_ = sideshift_ = {};
+  propeller_ = propCrank_ = flapL_ = flapR_ = aileronL_ = aileronR_ = elevator_ = rudder_ = {};
+  planeNoseSteer_ = planeYokeL_ = planeYokeR_ = {};
+  planeWheelSpins_ = {};
   loaded_ = false;
   hasNavBound_ = false;
   rootScale_ = 1.0;
   rootOffsetY_ = 0.0;
   localBox_ = {0, 0, 0, 0, 0, 0};
+  hasMirrorL_ = false;
+  hasMirrorR_ = false;
+  mirrorBoxL_ = {0, 0, 0, 0, 0, 0};
+  mirrorBoxR_ = {0, 0, 0, 0, 0, 0};
+  mirrorOcclL_.clear();
+  mirrorOcclR_.clear();
+  hasDashTop_ = false;
+  dashTopY_ = 0.0;
+  buildId_++;
   holder->visible = false;
 }
 
@@ -259,6 +272,7 @@ bool ExpVehicleRig::sync(const std::string& assetId, ModelLod wanted, int paintC
   holder->visible = true;
   bindPivots();
   applyPaint();
+  buildId_++;
   return true;
 }
 
@@ -282,9 +296,9 @@ void ExpVehicleRig::bindPivots() {
     if (!navScreenMat_ && containsAny(lo, {"navscreen", "nav_screen", "mfd_screen", "comand_screen", "gps_screen", "display_screen"})) navScreenMat_ = m;
   }
 
-  // Scan instantiated hierarchy in root-local coordinates for per-side lamp bulbs, lamp bounds, NavScreen, and GaugeCluster
+  // Scan instantiated hierarchy in root-local coordinates for per-side lamp bulbs, lamp bounds, mirrors, NavScreen, and GaugeCluster
   LocalBox frontTurnL, frontTurnR, rearAmberBox, rearClearBox, rearRedBox, headLBox, headRBox;
-  LocalBox navBox, clusterBox;
+  LocalBox navBox, clusterBox, mirrorLBox, mirrorRBox, dashBox;
   if (inst_.root) {
     inst_.root->updateMatrixWorld(true);
     Matrix4 invRoot = inst_.root->matrixWorld.clone().invert();
@@ -294,6 +308,41 @@ void ExpVehicleRig::bindPivots() {
       if (!mesh.material) return;
       const std::string matLo = lowerStr(mesh.material->name);
       const std::string parentLo = o.parent ? lowerStr(o.parent->name) : lowerStr(o.name);
+      const std::string selfLo = lowerStr(o.name);
+      const std::string nodeLo = parentLo + " " + selfLo;
+
+      // 2.7.2: Detect static GLB side mirror glass & housing assemblies so live mirrors seat cleanly and never get occluded
+      if (containsAny(nodeLo, {"mirror"}) && !containsAny(nodeLo, {"beacon", "reflectormirror"})) {
+        const bool isLeft = containsAny(nodeLo, {"_fl_", "mirror_l", "_l_", "head_l", "left"});
+        const bool isRight = containsAny(nodeLo, {"_fr_", "mirror_r", "_r_", "head_r", "right"});
+        if (containsAny(nodeLo, {"mirror_glass"}) || (matLo == "mirror_chrome" && containsAny(nodeLo, {"mirror_head"}))) {
+          const LocalBox b = meshBoxInRoot(mesh, invRoot);
+          if (b.valid()) {
+            const double cx = (b.x0 + b.x1) * 0.5;
+            if (isLeft || (!isRight && cx < 0)) {
+              mirrorLBox.expand(Vector3(b.x0, b.y0, b.z0));
+              mirrorLBox.expand(Vector3(b.x1, b.y1, b.z1));
+              o.visible = false;  // Hide static flat chrome glass so the live reflective Mirror::mesh fills the bezel
+            } else if (isRight || cx > 0) {
+              mirrorRBox.expand(Vector3(b.x0, b.y0, b.z0));
+              mirrorRBox.expand(Vector3(b.x1, b.y1, b.z1));
+              o.visible = false;
+            }
+          }
+        } else if (isLeft) {
+          mirrorOcclL_.push_back(&o);
+        } else if (isRight) {
+          mirrorOcclR_.push_back(&o);
+        }
+      }
+
+      if (matLo == "interior_dash_top" && !containsAny(nodeLo, {"door_", "steeringwheel", "trunk_"})) {
+        const LocalBox b = meshBoxInRoot(mesh, invRoot);
+        if (b.valid()) {
+          dashBox.expand(Vector3(b.x0, b.y0, b.z0));
+          dashBox.expand(Vector3(b.x1, b.y1, b.z1));
+        }
+      }
 
       // Per-side cloning for shared amber front turn bulbs (e.g. Headlight_Turn_Bulb_L / R)
       if (containsAny(parentLo, {"turn_bulb", "turn_lens", "blinker", "indicator"}) && (containsAny(parentLo, {"_l", "left"}) || containsAny(parentLo, {"_r", "right"}))) {
@@ -340,7 +389,25 @@ void ExpVehicleRig::bindPivots() {
     });
   }
 
-  // Build crisp upright clickable dashboard NavScreen overlay + glowing interior hazard button
+  // Store side mirror glass boxes & dashboard top in `holder` space (scaled + grounded)
+  const auto toHolderBox = [&](const LocalBox& b) -> std::array<double, 6> {
+    return {b.x0 * rootScale_, b.y0 * rootScale_ + rootOffsetY_, b.z0 * rootScale_,
+            b.x1 * rootScale_, b.y1 * rootScale_ + rootOffsetY_, b.z1 * rootScale_};
+  };
+  if (mirrorLBox.valid()) {
+    mirrorBoxL_ = toHolderBox(mirrorLBox);
+    hasMirrorL_ = true;
+  }
+  if (mirrorRBox.valid()) {
+    mirrorBoxR_ = toHolderBox(mirrorRBox);
+    hasMirrorR_ = true;
+  }
+  if (dashBox.valid()) {
+    dashTopY_ = dashBox.y1 * rootScale_ + rootOffsetY_;
+    hasDashTop_ = true;
+  }
+
+  // Build crisp upright lower-stack MFD overlay (tilted cleanly back toward driver's face) + glowing interior hazard button
   if (navBox.valid() && inst_.root) {
     const double w = std::max(0.12, navBox.x1 - navBox.x0);
     const double dy = std::max(0.05, navBox.y1 - navBox.y0);
@@ -349,8 +416,9 @@ void ExpVehicleRig::bindPivots() {
     const double tilt = std::atan2(dz, dy);
     navOverlayMesh_ = make<Mesh>(planeGeometry(w, h), basic({.color = Color(0xffffff), .side = Side::Double, .toneMapped = false}));
     navOverlayMesh_->name = "exp_nav_screen";
-    navOverlayMesh_->position.set((navBox.x0 + navBox.x1) * 0.5, (navBox.y0 + navBox.y1) * 0.5, navBox.z1 + 0.004);
-    navOverlayMesh_->rotation.x = -tilt;
+    // Center console slopes backward toward the bottom (+z at bottom, -z at top), so +tilt faces upward toward the driver's eyes!
+    navOverlayMesh_->position.set((navBox.x0 + navBox.x1) * 0.5, (navBox.y0 + navBox.y1) * 0.5, (navBox.z0 + navBox.z1) * 0.5 + 0.008);
+    navOverlayMesh_->rotation.x = +tilt;
     navOverlayMesh_->renderOrder = 3;
     inst_.root->add(navOverlayMesh_);
 
@@ -358,8 +426,8 @@ void ExpVehicleRig::bindPivots() {
     hazardBtnMat_ = basic({.color = Color(0x551212), .side = Side::Double, .toneMapped = false});
     hazardBtnMesh_ = make<Mesh>(planeGeometry(0.028, 0.018), hazardBtnMat_);
     hazardBtnMesh_->name = "exp_hazard_button";
-    hazardBtnMesh_->position.set((navBox.x0 + navBox.x1) * 0.5, navBox.y1 + 0.022, navBox.z1 + 0.004);
-    hazardBtnMesh_->rotation.x = -tilt;
+    hazardBtnMesh_->position.set((navBox.x0 + navBox.x1) * 0.5, navBox.y1 + 0.022, navBox.z0 + 0.008);
+    hazardBtnMesh_->rotation.x = +tilt;
     hazardBtnMesh_->renderOrder = 3;
     inst_.root->add(hazardBtnMesh_);
   }
@@ -516,32 +584,37 @@ void ExpVehicleRig::bindPivots() {
   tailgate_ = grabAny({"Tailgate", "TrailerRamp", "RearRamp"});
   landingLegs_ = grabAny({"LandingLegs", "LandingGear", "SupportLegs"});
 
-  // Steering, suspension hub pivots, and spin pivots across cars, emergency, trucks, and trailers
-  steerFL_ = grabAny({"Wheel_Steer_FL", "Wheel_SteerPivot_FL", "Wheel_FL_Steer", "Wheel_FL_Steer_Pivot", "FrontFork"});
-  steerFR_ = grabAny({"Wheel_Steer_FR", "Wheel_SteerPivot_FR", "Wheel_FR_Steer", "Wheel_FR_Steer_Pivot"});
+  // Steering, suspension hub pivots, and spin pivots across cars, emergency, trucks, cranes, buses, tractors, forklift, and motorcycle
+  steerFL_ = grabAny({"Wheel_Steer_FL", "Wheel_SteerPivot_FL", "Wheel_FL_Steer", "Wheel_FL_Steer_Pivot", "Wheel_Ax1_L_Steer", "Wheel_TR_FL_Steer", "FrontFork"});
+  steerFR_ = grabAny({"Wheel_Steer_FR", "Wheel_SteerPivot_FR", "Wheel_FR_Steer", "Wheel_FR_Steer_Pivot", "Wheel_Ax1_R_Steer", "Wheel_TR_FR_Steer"});
+  steerRL_ = grabAny({"Wheel_RL_Steer", "Wheel_Ax3_L_Steer"});
+  steerRR_ = grabAny({"Wheel_RR_Steer", "Wheel_Ax3_R_Steer"});
+  bikeSteer_ = grabAny({"Steer_Turn_Pivot"});
+  bikeSprocket_ = grabAny({"Sprocket_F_Spin"});
+  bikeCrank_ = grabAny({"Engine_Crank_Pivot"});
   for (const auto& hubPair : std::vector<std::initializer_list<const char*>>{
-           {"Wheel_Steer_FL", "Wheel_SteerPivot_FL", "Wheel_FL_Steer", "Wheel_FL_Steer_Pivot", "Wheel_FL", "Wheel_L1", "Wheel_SpinPivot_FL", "Wheel_Spin_FL"},
-           {"Wheel_Steer_FR", "Wheel_SteerPivot_FR", "Wheel_FR_Steer", "Wheel_FR_Steer_Pivot", "Wheel_FR", "Wheel_R1", "Wheel_SpinPivot_FR", "Wheel_Spin_FR"},
-           {"Wheel_Steer_RL", "Wheel_SteerPivot_RL", "Wheel_RL_Steer", "Wheel_RL_Steer_Pivot", "Wheel_RL", "Wheel_L2", "Wheel_SpinPivot_RL", "Wheel_Spin_RL", "Wheel_RL1_Spin"},
-           {"Wheel_Steer_RR", "Wheel_SteerPivot_RR", "Wheel_RR_Steer", "Wheel_RR_Steer_Pivot", "Wheel_RR", "Wheel_R2", "Wheel_SpinPivot_RR", "Wheel_Spin_RR", "Wheel_RR1_Spin"},
-           {"Wheel_Steer_ML", "Wheel_SteerPivot_ML", "Wheel_ML", "Wheel_L3", "Wheel_SpinPivot_ML", "Wheel_Spin_ML", "Wheel_RL2_Spin"},
-           {"Wheel_Steer_MR", "Wheel_SteerPivot_MR", "Wheel_MR", "Wheel_R3", "Wheel_SpinPivot_MR", "Wheel_Spin_MR", "Wheel_RR2_Spin"},
+           {"Wheel_Steer_FL", "Wheel_SteerPivot_FL", "Wheel_FL_Steer", "Wheel_FL_Steer_Pivot", "Wheel_Ax1_L_Steer", "Wheel_TR_FL_Steer", "Wheel_FL", "Wheel_L1", "Wheel_SpinPivot_FL", "Wheel_Spin_FL", "Wheel_F_Spin"},
+           {"Wheel_Steer_FR", "Wheel_SteerPivot_FR", "Wheel_FR_Steer", "Wheel_FR_Steer_Pivot", "Wheel_Ax1_R_Steer", "Wheel_TR_FR_Steer", "Wheel_FR", "Wheel_R1", "Wheel_SpinPivot_FR", "Wheel_Spin_FR"},
+           {"Wheel_Steer_RL", "Wheel_SteerPivot_RL", "Wheel_RL_Steer", "Wheel_RL_Steer_Pivot", "Wheel_RL_Static_Pivot", "Wheel_RL_Carrier", "Wheel_RL_Hub", "Wheel_Ax2_L_Steer", "Wheel_TR_RL_Spin", "Wheel_RL", "Wheel_L2", "Wheel_SpinPivot_RL", "Wheel_Spin_RL", "Wheel_RL1_Spin", "Wheel_R_Spin"},
+           {"Wheel_Steer_RR", "Wheel_SteerPivot_RR", "Wheel_RR_Steer", "Wheel_RR_Steer_Pivot", "Wheel_RR_Static_Pivot", "Wheel_RR_Carrier", "Wheel_RR_Hub", "Wheel_Ax2_R_Steer", "Wheel_TR_RR_Spin", "Wheel_RR", "Wheel_R2", "Wheel_SpinPivot_RR", "Wheel_Spin_RR", "Wheel_RR1_Spin"},
+           {"Wheel_Steer_ML", "Wheel_SteerPivot_ML", "Wheel_Ax3_L_Steer", "Wheel_ML", "Wheel_L3", "Wheel_SpinPivot_ML", "Wheel_Spin_ML", "Wheel_RL2_Spin"},
+           {"Wheel_Steer_MR", "Wheel_SteerPivot_MR", "Wheel_Ax3_R_Steer", "Wheel_MR", "Wheel_R3", "Wheel_SpinPivot_MR", "Wheel_Spin_MR", "Wheel_RR2_Spin"},
        }) {
     Pivot p = grabAny(hubPair);
     if (p.ok()) hubWheels_.push_back(p);
   }
   for (const auto& pair : std::vector<std::initializer_list<const char*>>{
-           {"Wheel_Spin_FL", "Wheel_SpinPivot_FL", "Wheel_FL_Spin", "Wheel_FL_Spin_Pivot", "Wheel_FL", "Wheel_L1"},
-           {"Wheel_Spin_FR", "Wheel_SpinPivot_FR", "Wheel_FR_Spin", "Wheel_FR_Spin_Pivot", "Wheel_FR", "Wheel_R1"},
-           {"Wheel_Spin_RL", "Wheel_SpinPivot_RL", "Wheel_RL_Spin", "Wheel_RL_Spin_Pivot", "Wheel_RL", "Wheel_RL1_Spin", "Wheel_L2"},
-           {"Wheel_Spin_RR", "Wheel_SpinPivot_RR", "Wheel_RR_Spin", "Wheel_RR_Spin_Pivot", "Wheel_RR", "Wheel_RR1_Spin", "Wheel_R2"},
-           {"Wheel_Spin_ML", "Wheel_SpinPivot_ML", "Wheel_ML_Spin", "Wheel_ML_Spin_Pivot", "Wheel_ML", "Wheel_RL2_Spin", "Wheel_L3"},
-           {"Wheel_Spin_MR", "Wheel_SpinPivot_MR", "Wheel_MR_Spin", "Wheel_MR_Spin_Pivot", "Wheel_MR", "Wheel_RR2_Spin", "Wheel_R3"},
+           {"Wheel_Spin_FL", "Wheel_SpinPivot_FL", "Wheel_FL_Spin_Pivot", "Wheel_FL_Spin", "Wheel_Ax1_L_Spin", "Wheel_TR_FL_Spin", "Wheel_F_Spin", "Wheel_FL", "Wheel_L1"},
+           {"Wheel_Spin_FR", "Wheel_SpinPivot_FR", "Wheel_FR_Spin_Pivot", "Wheel_FR_Spin", "Wheel_Ax1_R_Spin", "Wheel_TR_FR_Spin", "Wheel_FR", "Wheel_R1"},
+           {"Wheel_Spin_RL", "Wheel_SpinPivot_RL", "Wheel_RL_Spin_Pivot", "Wheel_RL_Spin", "Wheel_Ax2_L_Spin", "Wheel_TR_RL_Spin", "Wheel_R_Spin", "Wheel_RL", "Wheel_RL1_Spin", "Wheel_L2"},
+           {"Wheel_Spin_RR", "Wheel_SpinPivot_RR", "Wheel_RR_Spin_Pivot", "Wheel_RR_Spin", "Wheel_Ax2_R_Spin", "Wheel_TR_RR_Spin", "Wheel_RR", "Wheel_RR1_Spin", "Wheel_R2"},
+           {"Wheel_Spin_ML", "Wheel_SpinPivot_ML", "Wheel_ML_Spin_Pivot", "Wheel_ML_Spin", "Wheel_Ax3_L_Spin", "Wheel_ML", "Wheel_RL2_Spin", "Wheel_L3"},
+           {"Wheel_Spin_MR", "Wheel_SpinPivot_MR", "Wheel_MR_Spin_Pivot", "Wheel_MR_Spin", "Wheel_Ax3_R_Spin", "Wheel_MR", "Wheel_RR2_Spin", "Wheel_R3"},
        }) {
     Pivot p = grabAny(pair);
     if (p.ok()) spinWheels_.push_back(p);
   }
-  // Hide driving-school roof sign & school decals on street traffic cars (paintHex_ >= 0)
+  // Hide driving-school roof sign & school decals on street traffic/parked cars (paintHex_ >= 0)
   if (paintHex_ >= 0 && inst_.root) {
     inst_.root->traverse([](Object3D& o) {
       const std::string lo = lowerStr(o.name);
@@ -555,62 +628,92 @@ void ExpVehicleRig::bindPivots() {
       }
     });
   }
-  steeringWheel_ = grabAny({"SteeringWheel", "SteeringWheel_Pivot", "Handlebar"});
+  steeringWheel_ = grabAny({"SteeringWheel", "SteeringWheel_Pivot", "Steering_Wheel_Pivot", "VDV_SteeringWheel_Pivot", "Setra_SteeringWheel_Pivot", "Cab_SteeringWheel_Pivot", "Handlebar"});
   navScreen_ = grabAny({"NavScreen", "NavScreen_Pivot", "MFD_Screen", "GPS_Screen"});
   stopSign_ = grabAny({"StopSign", "StopPolizei", "MatrixSign"});
 
-  // Bus doors & ramp
-  for (const char* n : {"BusDoor_1", "BusDoor_2", "BusDoor_3", "Door_Front_R", "Door_Mid_R", "Door_Rear_R"}) {
+  // Bus doors & wheelchair ramp (Citaro O530 & Setra S315UL)
+  for (const char* n : {"Door1_Front_LeafF_Pivot", "Door1_Front_LeafR_Pivot", "Door2_Mid_LeafF_Pivot", "Door2_Mid_LeafR_Pivot", "Door3_Rear_LeafF_Pivot", "Door3_Rear_LeafR_Pivot",
+                        "Door1_Pivot", "Door2_Front_Pivot", "Door2_Rear_Pivot", "BusDoor_1", "BusDoor_2", "BusDoor_3", "Door_Front_R", "Door_Mid_R", "Door_Rear_R"}) {
     Pivot p = grab(n);
     if (p.ok()) busDoors_.push_back(p);
   }
-  busRamp_ = grabAny({"BusRamp", "WheelchairRamp"});
+  busRamp_ = grabAny({"Door2_WheelchairRamp_Pivot", "Door2_Ramp_Pivot", "BusRamp", "WheelchairRamp"});
 
-  // Tram doors & pantograph
-  for (const char* n : {"TramDoor_1L", "TramDoor_2L", "TramDoor_3L", "TramDoor_4L", "TramDoor_L"}) {
-    Pivot p = grab(n);
-    if (p.ok()) tramDoorsL_.push_back(p);
-  }
-  for (const char* n : {"TramDoor_1R", "TramDoor_2R", "TramDoor_3R", "TramDoor_4R", "TramDoor_R"}) {
-    Pivot p = grab(n);
-    if (p.ok()) tramDoorsR_.push_back(p);
+  // Tram doors & pantograph (DUEWAG NGT6C plug-sliding doors + DUEWAG N8C bi-fold doors & steps)
+  for (int side : {-1, 1}) {
+    const std::string sc = side < 0 ? "L" : "R";
+    for (int d = 1; d <= 4; d++) {
+      for (int dir : {-1, 1}) {
+        const std::string dc = dir < 0 ? "F" : "R";
+        Pivot p = grab("Door_" + sc + "_D" + std::to_string(d) + "_" + dc + "_Pivot");
+        if (p.ok()) tramLeaves_.push_back({p, side, dir, false});
+      }
+    }
+    for (const char* sec : {"A", "B"}) {
+      for (int d = 1; d <= 2; d++) {
+        for (int dir : {-1, 1}) {
+          const std::string dc = dir < 0 ? "F1" : "R1";
+          Pivot p = grab(std::string("Piv_Door_") + sec + "_" + sc + std::to_string(d) + "_" + dc);
+          if (p.ok()) tramLeaves_.push_back({p, side, dir, true});
+        }
+        Pivot step = grab(std::string("Piv_Door_") + sec + "_" + sc + std::to_string(d) + "_Step");
+        if (step.ok()) tramSteps_.push_back(step);
+      }
+    }
   }
   pantograph_ = grabAny({"Pantograph", "Pantograph_Pivot", "Panto"});
+  pantoLower_ = grabAny({"Panto_LowerArm_Pivot", "Piv_Panto_Lower"});
+  pantoUpper_ = grabAny({"Panto_UpperArm_Pivot", "Piv_Panto_Upper"});
+  pantoHead_ = grabAny({"Panto_Head_Pivot", "Piv_Panto_Head"});
 
-  // Cranes
-  turret_ = grabAny({"Turret", "Turret_Pivot", "Slewing", "Column"});
-  boom_ = grabAny({"Boom", "Boom_Pivot", "MainBoom"});
+  // Cranes (mobile_crane, loader_crane_truck, tower_crane)
+  turret_ = grabAny({"Turret_Slew_Pivot", "Turret", "Turret_Pivot", "Slewing", "Column"});
+  boom_ = grabAny({"Boom_Root_Pivot", "Boom", "Boom_Pivot", "MainBoom"});
   innerBoom_ = grabAny({"InnerBoom", "InnerBoom_Pivot"});
   outerBoom_ = grabAny({"OuterBoom", "OuterBoom_Pivot"});
+  luffCyl_ = grabAny({"Luff_Cyl_Pivot"});
+  luffRod_ = grabAny({"Luff_Rod_Pivot"});
   trolley_ = grabAny({"Trolley", "Trolley_Pivot"});
-  hook_ = grabAny({"Hook", "Hook_Pivot", "HookBlock"});
+  hook_ = grabAny({"Hook_Hang_Pivot", "Hook_Block_Pivot", "Hook", "Hook_Pivot", "HookBlock"});
   anemometer_ = grabAny({"Anemometer", "WindRotor"});
-  for (const char* n : {"BoomExt_1", "BoomExt_2", "BoomExt_3", "Tele_1", "Tele_2", "Tele_3"}) {
+  for (const char* n : {"Boom_Sec2_Pivot", "Boom_Sec3_Pivot", "BoomExt_1", "BoomExt_2", "BoomExt_3", "Tele_1", "Tele_2", "Tele_3"}) {
     Pivot p = grab(n);
     if (p.ok()) boomExts_.push_back(p);
   }
-  for (const char* n : {"Outrigger_FL", "Outrigger_FR", "Outrigger_RL", "Outrigger_RR", "Outrigger_L", "Outrigger_R"}) {
+  for (const char* n : {"Outrig_FL_Ext", "Outrig_FR_Ext", "Outrig_RL_Ext", "Outrig_RR_Ext", "Outrigger_FL", "Outrigger_FR", "Outrigger_RL", "Outrigger_RR", "Outrigger_L", "Outrigger_R"}) {
     Pivot p = grab(n);
     if (p.ok()) outriggers_.push_back(p);
   }
-  for (const char* n : {"Jack_FL", "Jack_FR", "Jack_RL", "Jack_RR", "Jack_L", "Jack_R"}) {
+  for (const char* n : {"Outrig_FL_Jack", "Outrig_FR_Jack", "Outrig_RL_Jack", "Outrig_RR_Jack", "Jack_FL", "Jack_FR", "Jack_RL", "Jack_RR", "Jack_L", "Jack_R"}) {
     Pivot p = grab(n);
     if (p.ok()) jacks_.push_back(p);
   }
+  // Hide static baked hook block on mobile_crane (MobileCraneModel drives the real physics swinging hook & 4 wire rope falls!)
+  if (assetId_ == "mobile_crane" && hook_.ok()) hook_.g->visible = false;
 
-  // Forklift
-  mast_ = grabAny({"Mast", "Mast_Pivot", "OuterMast"});
-  innerMast_ = grabAny({"InnerMast", "InnerMast_Pivot"});
-  forks_ = grabAny({"Forks", "Carriage", "ForkCarriage"});
+  // Forklift (forklift_25)
+  mast_ = grabAny({"Mast_Tilt_Pivot", "Mast", "Mast_Pivot", "OuterMast"});
+  innerMast_ = grabAny({"Mast_Inner_Pivot", "Mast_FreeLift_Pivot", "InnerMast", "InnerMast_Pivot"});
+  forks_ = grabAny({"Carriage_Lift_Pivot", "Forks", "Carriage", "ForkCarriage"});
+  sideshift_ = grabAny({"Carriage_Sideshift_Pivot"});
+  if (std::shared_ptr<Group> bakedPallet = node("EuroPallet_EPAL_Root")) bakedPallet->visible = false;
 
-  // Light aircraft
-  propeller_ = grabAny({"Propeller", "Propeller_Pivot", "Prop"});
-  flapL_ = grabAny({"Flap_L", "Flaps_L"});
-  flapR_ = grabAny({"Flap_R", "Flaps_R"});
-  aileronL_ = grabAny({"Aileron_L"});
-  aileronR_ = grabAny({"Aileron_R"});
-  elevator_ = grabAny({"Elevator"});
-  rudder_ = grabAny({"Rudder"});
+  // Light aircraft (plane_c172)
+  propeller_ = grabAny({"Pivot_Propeller_Blades", "Propeller", "Propeller_Pivot", "Prop"});
+  propCrank_ = grabAny({"Pivot_Engine_Crank"});
+  flapL_ = grabAny({"Pivot_Flap_L", "Flap_L", "Flaps_L"});
+  flapR_ = grabAny({"Pivot_Flap_R", "Flap_R", "Flaps_R"});
+  aileronL_ = grabAny({"Pivot_Aileron_L", "Aileron_L"});
+  aileronR_ = grabAny({"Pivot_Aileron_R", "Aileron_R"});
+  elevator_ = grabAny({"Pivot_Elevator", "Elevator"});
+  rudder_ = grabAny({"Pivot_Rudder", "Rudder"});
+  planeNoseSteer_ = grabAny({"Pivot_NoseGear_Steer"});
+  planeYokeL_ = grabAny({"Pivot_Yoke_L"});
+  planeYokeR_ = grabAny({"Pivot_Yoke_R"});
+  planeWheelSpins_[0] = grabAny({"Pivot_Wheel_Nose_Spin"});
+  planeWheelSpins_[1] = grabAny({"Pivot_Wheel_ML_Spin"});
+  planeWheelSpins_[2] = grabAny({"Pivot_Wheel_MR_Spin"});
 }
 
 void ExpVehicleRig::applyPaint() {
@@ -628,6 +731,11 @@ void ExpVehicleRig::setPaint(int hex) {
 
 void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y, double restWheelY) {
   if (!active()) return;
+  if (bikeSteer_.ok() && !steer.empty()) {
+    Quaternion q;
+    q.setFromAxisAngle(Vector3(0, 1, 0), -steer[0]);
+    bikeSteer_.g->quaternion.copy(bikeSteer_.baseQuat).multiply(q);
+  }
   if (steerFL_.ok() && !steer.empty()) {
     Quaternion q;
     q.setFromAxisAngle(Vector3(0, 1, 0), -steer[0]);
@@ -637,6 +745,20 @@ void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vecto
     Quaternion q;
     q.setFromAxisAngle(Vector3(0, 1, 0), -steer[1]);
     steerFR_.g->quaternion.copy(steerFR_.baseQuat).multiply(q);
+  }
+  // Rear-axle steering (forklift rear steer or mobile crane 3rd axle counter-steer)
+  if (!steer.empty()) {
+    const double rearS = (assetId_ == "forklift_25") ? steer[0] : (assetId_ == "mobile_crane" ? -steer[0] * 0.45 : 0.0);
+    if (steerRL_.ok()) {
+      Quaternion q;
+      q.setFromAxisAngle(Vector3(0, 1, 0), -rearS);
+      steerRL_.g->quaternion.copy(steerRL_.baseQuat).multiply(q);
+    }
+    if (steerRR_.ok()) {
+      Quaternion q;
+      q.setFromAxisAngle(Vector3(0, 1, 0), -rearS);
+      steerRR_.g->quaternion.copy(steerRR_.baseQuat).multiply(q);
+    }
   }
   // Apply exact vertical suspension travel on the hub/suspension pivots so wheels visibly compress
   // into the wheel arches and drop into road dips independently of body heave, pitch, and roll!
@@ -654,6 +776,19 @@ void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vecto
     Quaternion q;
     q.setFromAxisAngle(Vector3(1, 0, 0), -spin[src]);
     spinWheels_[i].g->quaternion.copy(spinWheels_[i].baseQuat).multiply(q);
+  }
+  if (!spin.empty()) {
+    const double rearSpin = spin.size() > 1 ? spin.back() : spin[0];
+    if (bikeSprocket_.ok()) {
+      Quaternion q;
+      q.setFromAxisAngle(Vector3(1, 0, 0), -rearSpin * 2.5);
+      bikeSprocket_.g->quaternion.copy(bikeSprocket_.baseQuat).multiply(q);
+    }
+    if (bikeCrank_.ok()) {
+      Quaternion q;
+      q.setFromAxisAngle(Vector3(1, 0, 0), -rearSpin * 6.0);
+      bikeCrank_.g->quaternion.copy(bikeCrank_.baseQuat).multiply(q);
+    }
   }
 }
 
@@ -777,20 +912,54 @@ void ExpVehicleRig::setBusDoors(double open, double ramp) {
 void ExpVehicleRig::setTramState(double doorsOpen, double pantoUp) {
   if (!active()) return;
   const double d = std::clamp(doorsOpen, 0.0, 1.0);
-  for (size_t i = 0; i < tramDoorsL_.size(); i++) {
-    const double dir = (i % 2 == 0) ? -1.0 : 1.0;
-    tramDoorsL_[i].g->position.x = tramDoorsL_[i].basePos.x - d * 0.09;
-    tramDoorsL_[i].g->position.z = tramDoorsL_[i].basePos.z + dir * d * 0.55;
+  const double pop = std::min(1.0, d / 0.28);
+  const double slide = std::clamp((d - 0.18) / 0.82, 0.0, 1.0);
+  for (const TramLeaf& lf : tramLeaves_) {
+    if (!lf.p.ok()) continue;
+    if (lf.fold) {
+      // DUEWAG N8C folding doors swing inward around their vertical hinge shaft
+      Quaternion q;
+      q.setFromAxisAngle(Vector3(0, 1, 0), -lf.side * lf.dir * d * 1.35);
+      lf.p.g->quaternion.copy(lf.p.baseQuat).multiply(q);
+    } else {
+      // DUEWAG NGT6C plug-sliding doors pop outward slightly then slide apart along ±z
+      lf.p.g->position.x = lf.p.basePos.x + lf.side * pop * 0.075;
+      lf.p.g->position.z = lf.p.basePos.z + lf.dir * slide * 0.54;
+    }
   }
-  for (size_t i = 0; i < tramDoorsR_.size(); i++) {
-    const double dir = (i % 2 == 0) ? -1.0 : 1.0;
-    tramDoorsR_[i].g->position.x = tramDoorsR_[i].basePos.x + d * 0.09;
-    tramDoorsR_[i].g->position.z = tramDoorsR_[i].basePos.z + dir * d * 0.55;
+  for (const Pivot& st : tramSteps_) {
+    if (!st.ok()) continue;
+    const double side = st.basePos.x < 0 ? -1.0 : 1.0;
+    st.g->position.x = st.basePos.x + side * d * 0.22;
   }
-  if (pantograph_.ok()) {
-    const double p = std::clamp(pantoUp, 0.0, 1.0);
+  const double p = std::clamp(pantoUp, 0.0, 1.0);
+  if (pantoLower_.ok()) {
+    // 3-link single-arm pantograph: raise lower arm, counter-rotate upper arm to lift head vertically, keep bow level
+    const double a = p * 0.58;
+    const double sign = assetId_ == "tram_n8c" ? -1.0 : 1.0;
+    Quaternion qLo, qUp, qHd;
+    qLo.setFromAxisAngle(Vector3(1, 0, 0), -sign * a);
+    pantoLower_.g->quaternion.copy(pantoLower_.baseQuat).multiply(qLo);
+    if (pantoUpper_.ok()) {
+      qUp.setFromAxisAngle(Vector3(1, 0, 0), +sign * a * 2.0);
+      pantoUpper_.g->quaternion.copy(pantoUpper_.baseQuat).multiply(qUp);
+    }
+    if (pantoHead_.ok()) {
+      qHd.setFromAxisAngle(Vector3(1, 0, 0), -sign * a);
+      pantoHead_.g->quaternion.copy(pantoHead_.baseQuat).multiply(qHd);
+    }
+  } else if (pantograph_.ok()) {
     pantograph_.g->scale.y = 0.25 + 0.75 * p;
   }
+}
+
+void ExpVehicleRig::setCraneAttachmentVisible(bool visible) {
+  if (!active()) return;
+  if (turret_.ok()) turret_.g->visible = visible;
+  for (const Pivot& o : outriggers_)
+    if (o.ok()) o.g->visible = visible;
+  for (const Pivot& j : jacks_)
+    if (j.ok()) j.g->visible = visible;
 }
 
 void ExpVehicleRig::setCraneState(const std::string& type, const ExpCranePose& p) {
@@ -809,8 +978,20 @@ void ExpVehicleRig::setCraneState(const std::string& type, const ExpCranePose& p
       q.setFromAxisAngle(Vector3(1, 0, 0), p.luff);
       boom_.g->quaternion.copy(boom_.baseQuat).multiply(q);
     }
+    if (luffCyl_.ok()) {
+      // Track boom elevation smoothly with the hydraulic luffing cylinder & chrome rod
+      Quaternion q;
+      q.setFromAxisAngle(Vector3(1, 0, 0), p.luff * 0.72);
+      luffCyl_.g->quaternion.copy(luffCyl_.baseQuat).multiply(q);
+    }
+    if (luffRod_.ok()) {
+      luffRod_.g->position.y = luffRod_.basePos.y + std::max(0.0, std::sin(p.luff)) * 2.15;
+    }
+    // Telescoping boom sections extend progressively along local -Z
+    const double totalTele = std::clamp(p.tele, 0.0, 1.0) * 18.0;
+    const double perSec = boomExts_.empty() ? 0.0 : totalTele / static_cast<double>(boomExts_.size());
     for (size_t i = 0; i < boomExts_.size(); i++) {
-      boomExts_[i].g->position.z = boomExts_[i].basePos.z - p.tele * 8.1 * static_cast<double>(i + 1);
+      boomExts_[i].g->position.z = boomExts_[i].basePos.z - perSec;
     }
   } else if (type == "loader") {
     if (innerBoom_.ok()) {
@@ -824,12 +1005,12 @@ void ExpVehicleRig::setCraneState(const std::string& type, const ExpCranePose& p
       outerBoom_.g->quaternion.copy(outerBoom_.baseQuat).multiply(q);
     }
     for (size_t i = 0; i < boomExts_.size(); i++) {
-      boomExts_[i].g->position.z = boomExts_[i].basePos.z - p.ext * 1.75 * static_cast<double>(i + 1);
+      boomExts_[i].g->position.z = boomExts_[i].basePos.z - p.ext * 1.45 * static_cast<double>(i + 1);
     }
   }
   for (size_t i = 0; i < outriggers_.size() && i < 4; i++) {
-    const double side = (i % 2 == 0) ? -1.0 : 1.0;
-    outriggers_[i].g->position.x = outriggers_[i].basePos.x + side * p.beams[i] * (type == "loader" ? 1.4 : 1.8);
+    const double side = outriggers_[i].basePos.x < 0 ? -1.0 : 1.0;
+    outriggers_[i].g->position.x = outriggers_[i].basePos.x + side * p.beams[i] * (type == "loader" ? 1.4 : 1.9);
   }
   for (size_t i = 0; i < jacks_.size() && i < 4; i++) {
     jacks_[i].g->position.y = jacks_[i].basePos.y - p.jacks[i];
@@ -846,12 +1027,14 @@ void ExpVehicleRig::setForkliftState(double lift, double tilt, double sideShift,
   if (innerMast_.ok()) innerMast_.g->position.y = innerMast_.basePos.y + std::max(0.0, lift * 0.5);
   if (forks_.ok()) {
     forks_.g->position.y = forks_.basePos.y + std::max(0.0, lift);
-    forks_.g->position.x = forks_.basePos.x + sideShift;
+    if (!sideshift_.ok()) forks_.g->position.x = forks_.basePos.x + sideShift;
   }
+  if (sideshift_.ok()) sideshift_.g->position.x = sideshift_.basePos.x + sideShift;
   setWheels({steer, steer}, {wheelSpin, wheelSpin, wheelSpin, wheelSpin});
 }
 
-void ExpVehicleRig::setPlaneState(double propAngle, double flapsDeg, double aileron, double elevator, double rudder) {
+void ExpVehicleRig::setPlaneState(double propAngle, double flapsDeg, double aileron, double elevator, double rudder, double noseSteer,
+                                  const std::array<double, 3>& wheelSpin, double yokePitch, double yokeRoll) {
   if (!active()) return;
   const auto rot = [](const Pivot& p, const Vector3& ax, double a) {
     if (!p.ok()) return;
@@ -859,14 +1042,22 @@ void ExpVehicleRig::setPlaneState(double propAngle, double flapsDeg, double aile
     q.setFromAxisAngle(ax, a);
     p.g->quaternion.copy(p.baseQuat).multiply(q);
   };
-  rot(propeller_, Vector3(0, 0, 1), propAngle);
-  const double flapRad = flapsDeg * PI / 180.0;
-  rot(flapL_, Vector3(1, 0, 0), -flapRad);
-  rot(flapR_, Vector3(1, 0, 0), -flapRad);
-  rot(aileronL_, Vector3(1, 0, 0), -aileron);
-  rot(aileronR_, Vector3(1, 0, 0), +aileron);
-  rot(elevator_, Vector3(1, 0, 0), +elevator);
+  rot(propeller_, Vector3(0, 0, 1), -propAngle);
+  rot(propCrank_, Vector3(0, 0, 1), -propAngle);
+  const double flapRad = std::max(0.0, flapsDeg) * PI / 180.0;
+  rot(flapL_, Vector3(1, 0, 0), +flapRad);
+  rot(flapR_, Vector3(1, 0, 0), +flapRad);
+  rot(aileronL_, Vector3(1, 0, 0), +aileron);
+  rot(aileronR_, Vector3(1, 0, 0), -aileron);
+  rot(elevator_, Vector3(1, 0, 0), -elevator);
   rot(rudder_, Vector3(0, 1, 0), +rudder);
+  rot(planeNoseSteer_, Vector3(0, 1, 0), -noseSteer);
+  for (size_t i = 0; i < 3; i++) rot(planeWheelSpins_[i], Vector3(1, 0, 0), -wheelSpin[i]);
+  for (const Pivot& yk : {planeYokeL_, planeYokeR_}) {
+    if (!yk.ok()) continue;
+    yk.g->position.z = yk.basePos.z + std::clamp(yokePitch, -1.0, 1.0) * 0.065;
+    rot(yk, Vector3(0, 0, 1), -std::clamp(yokeRoll, -1.0, 1.0) * 1.15);
+  }
 }
 
 void ExpVehicleRig::bindNavScreen(const TexturePtr& liveTex, bool live) {
@@ -920,6 +1111,32 @@ void ExpVehicleRig::setOpacity(double opacity) {
     if (containsAny(lo, {"glass", "window", "lens", "screen", "gauge", "dial", "mirror", "lamp", "light"})) continue;
     m->transparent = trans;
     m->opacity = op;
+  }
+}
+
+bool ExpVehicleRig::mirrorGlassBox(bool left, std::array<double, 6>& out) const {
+  if (left && hasMirrorL_) {
+    out = mirrorBoxL_;
+    return true;
+  }
+  if (!left && hasMirrorR_) {
+    out = mirrorBoxR_;
+    return true;
+  }
+  return false;
+}
+
+void ExpVehicleRig::setMirrorRenderHidden(int which, bool hidden) {
+  if (!loaded_) return;
+  if (which == 0) {
+    // Inside rearview mirror: hide the experimental shell/headliner/seats during the virtual camera pass so the view behind is never blocked
+    holder->visible = !hidden;
+  } else if (which < 0) {
+    for (Object3D* o : mirrorOcclL_)
+      if (o) o->visible = !hidden;
+  } else {
+    for (Object3D* o : mirrorOcclR_)
+      if (o) o->visible = !hidden;
   }
 }
 

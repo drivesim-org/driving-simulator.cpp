@@ -226,6 +226,10 @@ class PlayerCar : public VehicleModel {
   double gate_ = 0;
   bool mapLive_ = false;
   bool expCockpitHidden_ = false;
+  bool detailWanted_ = false;
+  uint64_t expMirrorBuild_ = 0;
+  Vector3 displayBasePos_;
+  Euler displayBaseRot_;
   // ---- see-through cabin (setCabinOpacity) ----
   /** parts that turn see-through, each with a twin that only writes depth; layer 1 = the controls in front */
   struct Ghost {
