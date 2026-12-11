@@ -6,18 +6,28 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <unordered_map>
 
 #include "core/geom.h"
 #include "engine/geometries.h"
+#include "engine/gltf.h"
 #include "engine/renderer.h"
+#include "render/assetmodels.h"
 #include "render/expvehicle.h"
+#include "render/skinmat.h"
 #include "render/vehiclestream.h"
+#include "world/assets.h"
+#ifndef __EMSCRIPTEN__
+#include "platform/native/canvas_native.h"
+#endif
 
 namespace fs {
 
 namespace {
 
-// ----------------------------------------------------------------------------- Deterministic noise and PBR taiga textures
+// ----------------------------------------------------------------------------- Utilities
 
 double rand01(uint32_t& s) {
   s ^= s << 13;
@@ -26,563 +36,387 @@ double rand01(uint32_t& s) {
   return static_cast<double>(s & 0x00ffffffu) / static_cast<double>(0x01000000u);
 }
 
-inline uint32_t hashU32(uint32_t x, uint32_t y, uint32_t seed) {
-  uint32_t h = (x * 374761393u + y * 668265263u) ^ (seed * 2246822519u);
-  h = (h ^ (h >> 13)) * 1274126177u;
-  return h ^ (h >> 16);
+std::string toLowerStr(std::string_view s) {
+  std::string out(s);
+  for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return out;
 }
 
-inline double hashTile(int x, int y, int period, uint32_t seed) {
-  const int wx = ((x % period) + period) % period;
-  const int wy = ((y % period) + period) % period;
-  return static_cast<double>(hashU32(static_cast<uint32_t>(wx), static_cast<uint32_t>(wy), seed) & 0xffffffu) /
-         static_cast<double>(0x01000000u);
+#ifndef __EMSCRIPTEN__
+bool readLocalBytes(const std::string& path, Bytes& out) {
+  std::ifstream in(path, std::ios::binary | std::ios::ate);
+  if (!in.is_open()) return false;
+  const std::streamsize sz = in.tellg();
+  if (sz <= 0 || sz > 64 * 1024 * 1024) return false;
+  in.seekg(0, std::ios::beg);
+  out.resize(static_cast<size_t>(sz));
+  return static_cast<bool>(in.read(reinterpret_cast<char*>(out.data()), sz));
+}
+#endif
+
+// ----------------------------------------------------------------------------- Real Poly Haven PBR texture bank
+
+std::string& pbrDirStorage() {
+  static auto* s = new std::string();
+  return *s;
 }
 
-double tileNoise(double u, double v, int period, uint32_t seed) {
-  const double x = u * period;
-  const double y = v * period;
-  const int ix = static_cast<int>(std::floor(x));
-  const int iy = static_cast<int>(std::floor(y));
-  const double fx = x - ix;
-  const double fy = y - iy;
-  const double sx = fx * fx * (3.0 - 2.0 * fx);
-  const double sy = fy * fy * (3.0 - 2.0 * fy);
-  const double a = hashTile(ix, iy, period, seed);
-  const double b = hashTile(ix + 1, iy, period, seed);
-  const double c = hashTile(ix, iy + 1, period, seed);
-  const double d = hashTile(ix + 1, iy + 1, period, seed);
-  return (a * (1.0 - sx) + b * sx) * (1.0 - sy) + (c * (1.0 - sx) + d * sx) * sy;
-}
-
-double tileFbm(double u, double v, int basePeriod, int octaves, uint32_t seed) {
-  double sum = 0.0, amp = 0.5, norm = 0.0;
-  int p = basePeriod;
-  for (int i = 0; i < octaves; i++) {
-    sum += tileNoise(u, v, p, seed + static_cast<uint32_t>(i) * 1013u) * amp;
-    norm += amp;
-    amp *= 0.5;
-    p *= 2;
+TexturePtr makeSolidFallbackTex(uint8_t r, uint8_t g, uint8_t b, uint8_t a, bool srgb) {
+  std::vector<uint8_t> px(4 * 4 * 4);
+  for (size_t i = 0; i < 16; i++) {
+    px[i * 4 + 0] = r;
+    px[i * 4 + 1] = g;
+    px[i * 4 + 2] = b;
+    px[i * 4 + 3] = a;
   }
-  return sum / std::max(1e-6, norm);
+  TexturePtr t = dataTexture(std::move(px), 4, 4);
+  t->wrapS = Wrapping::Repeat;
+  t->wrapT = Wrapping::Repeat;
+  t->minFilter = Filter::Linear;
+  t->magFilter = Filter::Linear;
+  t->generateMipmaps = false;
+  t->srgb = srgb;
+  t->needsUpdate();
+  return t;
 }
 
-// Seamless Voronoi cellular noise (returns F1 and F2-F1 for ice cracks and mud clumps/pebbles)
-void tileVoronoi(double u, double v, int cells, uint32_t seed, double& outF1, double& outEdge) {
-  const double gx = u * cells;
-  const double gy = v * cells;
-  const int ix = static_cast<int>(std::floor(gx));
-  const int iy = static_cast<int>(std::floor(gy));
-  double d1 = 1e9, d2 = 1e9;
-  for (int oy = -1; oy <= 1; oy++) {
-    for (int ox = -1; ox <= 1; ox++) {
-      const int cx = ix + ox;
-      const int cy = iy + oy;
-      const int wx = ((cx % cells) + cells) % cells;
-      const int wy = ((cy % cells) + cells) % cells;
-      const uint32_t h1 = hashU32(static_cast<uint32_t>(wx), static_cast<uint32_t>(wy), seed);
-      const uint32_t h2 = hashU32(static_cast<uint32_t>(wx), static_cast<uint32_t>(wy), seed ^ 0x9e3779b9u);
-      const double px = cx + 0.15 + 0.70 * (static_cast<double>(h1 & 0xffffu) / 65536.0);
-      const double py = cy + 0.15 + 0.70 * (static_cast<double>(h2 & 0xffffu) / 65536.0);
-      const double d = std::hypot(px - gx, py - gy);
-      if (d < d1) {
-        d2 = d1;
-        d1 = d;
-      } else if (d < d2) {
-        d2 = d;
-      }
+const TexturePtr& flatNormalTex() {
+  static const auto* t = new TexturePtr(makeSolidFallbackTex(128, 128, 255, 255, false));
+  return *t;
+}
+
+const TexturePtr& defaultRoughTex() {
+  static const auto* t = new TexturePtr(makeSolidFallbackTex(204, 204, 204, 255, false));
+  return *t;
+}
+
+#ifndef __EMSCRIPTEN__
+TexturePtr decodeImageFileTex(const std::string& path, bool srgb, bool repeat = true, bool flipY = true) {
+  Bytes bytes;
+  if (!readLocalBytes(path, bytes)) return nullptr;
+  Image img = canvasNative::decodeNow(bytes);
+  if (!img) return nullptr;
+  auto t = make<Texture>();
+  t->image = img.handle;
+  t->ownsImage = true;
+  t->releaseSourceAfterUpload = false;
+  t->width = img.width;
+  t->height = img.height;
+  t->srgb = srgb;
+  t->flipY = flipY;
+  t->wrapS = repeat ? Wrapping::Repeat : Wrapping::ClampToEdge;
+  t->wrapT = repeat ? Wrapping::Repeat : Wrapping::ClampToEdge;
+  t->minFilter = Filter::LinearMipmapLinear;
+  t->magFilter = Filter::Linear;
+  t->anisotropy = 8;
+  t->needsUpdate();
+  return t;
+}
+
+std::vector<std::string> candidatePbrDirs() {
+  std::vector<std::string> dirs;
+  if (!pbrDirStorage().empty()) dirs.push_back(pbrDirStorage());
+  if (const char* env = std::getenv("FS_POLYHAVEN_CACHE"); env && *env) dirs.push_back(env);
+  if (const char* env2 = std::getenv("FS_POLYHAVEN_DIR"); env2 && *env2) dirs.push_back(env2);
+  dirs.push_back("polyhaven_cache");
+  dirs.push_back("docs/polyhaven_cache");
+  dirs.push_back("../driving-simulator.blend/docs/polyhaven_cache");
+  if (const char* home = std::getenv("HOME"); home && *home) {
+    dirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/docs/polyhaven_cache");
+  }
+  return dirs;
+}
+
+TexturePtr findLocalPbrMap(const std::string& slug, std::initializer_list<const char*> suffixes, bool srgb) {
+  const std::vector<std::string> dirs = candidatePbrDirs();
+  for (const std::string& dir : dirs) {
+    for (const char* suf : suffixes) {
+      if (TexturePtr t = decodeImageFileTex(dir + "/" + slug + suf, srgb)) return t;
     }
   }
-  outF1 = d1;
-  outEdge = d2 - d1;
+  return nullptr;
 }
+#endif
 
-inline uint8_t toByte(double x) {
-  return static_cast<uint8_t>(std::clamp(std::lround(x * 255.0), 0l, 255l));
-}
-
-struct TerrainTextures {
-  TexturePtr detailAlbedo;
-  TexturePtr detailNormRough;
-  TexturePtr macroMap;
+struct PbrTriplet {
+  TexturePtr diff;
+  TexturePtr norm;
+  TexturePtr rough;
+  bool real = false;
 };
 
-// Generate high-detail tileable PBR ground maps (albedo + normal/roughness + macro/ice cracks/snow sparkle)
-const TerrainTextures& offroadTerrainTextures() {
-  static const auto* tex = new TerrainTextures([] {
-    constexpr int S = 256;
-    std::vector<double> hField(static_cast<size_t>(S) * S, 0.0);
-    std::vector<uint8_t> albPx(static_cast<size_t>(S) * S * 4, 255);
-    std::vector<uint8_t> nrPx(static_cast<size_t>(S) * S * 4, 128);
-    std::vector<uint8_t> macPx(static_cast<size_t>(S) * S * 4, 128);
-
-    for (int y = 0; y < S; y++) {
-      const double v = static_cast<double>(y) / S;
-      for (int x = 0; x < S; x++) {
-        const double u = static_cast<double>(x) / S;
-        const size_t idx = static_cast<size_t>(y) * S + static_cast<size_t>(x);
-
-        const double fbm = tileFbm(u, v, 6, 4, 4111u);
-        const double fine = tileFbm(u, v, 24, 3, 7331u);
-        double clodF1 = 0.0, clodEdge = 0.0;
-        tileVoronoi(u, v, 14, 9127u, clodF1, clodEdge);
-        const double clod = std::clamp(1.0 - clodF1 * 1.45, 0.0, 1.0);
-        const double pebbleMask = std::clamp((clodEdge < 0.07) ? 0.0 : clod * 0.85, 0.0, 1.0);
-
-        const double h = fbm * 0.52 + fine * 0.28 + clod * 0.26;
-        hField[idx] = h;
-
-        // Rich neutral micro-relief albedo (modulated by per-vertex biome color)
-        const double shade = 0.72 + h * 0.44 + (fine - 0.5) * 0.16;
-        const double warm = 1.0 + (clod - 0.35) * 0.09;
-        const double cool = 1.0 - (clod - 0.35) * 0.06;
-        albPx[idx * 4 + 0] = toByte(std::clamp(shade * warm, 0.35, 1.0));
-        albPx[idx * 4 + 1] = toByte(std::clamp(shade * 0.99, 0.35, 1.0));
-        albPx[idx * 4 + 2] = toByte(std::clamp(shade * cool, 0.32, 1.0));
-        albPx[idx * 4 + 3] = 255;
-
-        // Macro map: R=soil/moss mottling, G=Voronoi ice cracks, B=crystalline snow sparkle, A=riverbed pebbles
-        const double macroPatch = tileFbm(u, v, 4, 3, 1841u);
-        double iceF1 = 0.0, iceEdge = 0.0;
-        tileVoronoi(u, v, 7, 5503u, iceF1, iceEdge);
-        const double crack1 = std::clamp(iceEdge / 0.075, 0.0, 1.0);
-        double iceF1b = 0.0, iceEdgeb = 0.0;
-        tileVoronoi(u + 0.13, v + 0.29, 13, 8821u, iceF1b, iceEdgeb);
-        const double crack2 = std::clamp(iceEdgeb / 0.06, 0.0, 1.0);
-        const double iceCracks = std::min(crack1, 0.35 + 0.65 * crack2);
-
-        const double sparkleRaw = hashTile(x, y, S, 6421u);
-        const double snowSparkle = (sparkleRaw > 0.945) ? ((sparkleRaw - 0.945) / 0.055) : 0.0;
-
-        macPx[idx * 4 + 0] = toByte(macroPatch);
-        macPx[idx * 4 + 1] = toByte(iceCracks);
-        macPx[idx * 4 + 2] = toByte(snowSparkle);
-        macPx[idx * 4 + 3] = toByte(pebbleMask);
-      }
-    }
-
-    // Tangent-space normal map from heightfield + roughness in alpha channel
-    const double strength = 3.6;
-    for (int y = 0; y < S; y++) {
-      const int ym = (y - 1 + S) % S;
-      const int yp = (y + 1) % S;
-      for (int x = 0; x < S; x++) {
-        const int xm = (x - 1 + S) % S;
-        const int xp = (x + 1) % S;
-        const size_t idx = static_cast<size_t>(y) * S + static_cast<size_t>(x);
-        const double hL = hField[static_cast<size_t>(y) * S + static_cast<size_t>(xm)];
-        const double hR = hField[static_cast<size_t>(y) * S + static_cast<size_t>(xp)];
-        const double hD = hField[static_cast<size_t>(ym) * S + static_cast<size_t>(x)];
-        const double hU = hField[static_cast<size_t>(yp) * S + static_cast<size_t>(x)];
-        double nx = (hL - hR) * strength;
-        double ny = (hD - hU) * strength;
-        double nz = 1.0;
-        const double inv = 1.0 / std::sqrt(nx * nx + ny * ny + nz * nz);
-        nx *= inv;
-        ny *= inv;
-        nz *= inv;
-        const double rough = std::clamp(0.55 + (1.0 - hField[idx]) * 0.40, 0.35, 0.98);
-        nrPx[idx * 4 + 0] = toByte(nx * 0.5 + 0.5);
-        nrPx[idx * 4 + 1] = toByte(ny * 0.5 + 0.5);
-        nrPx[idx * 4 + 2] = toByte(nz * 0.5 + 0.5);
-        nrPx[idx * 4 + 3] = toByte(rough);
-      }
-    }
-
-    auto makeRepeat = [](std::vector<uint8_t> px, int w, int h, bool srgb) {
-      TexturePtr t = dataTexture(std::move(px), w, h);
-      t->wrapS = Wrapping::Repeat;
-      t->wrapT = Wrapping::Repeat;
-      t->minFilter = Filter::LinearMipmapLinear;
-      t->magFilter = Filter::Linear;
-      t->anisotropy = 8;
-      t->srgb = srgb;
-      t->needsUpdate();
-      return t;
-    };
-
-    TerrainTextures out;
-    out.detailAlbedo = makeRepeat(std::move(albPx), S, S, true);
-    out.detailNormRough = makeRepeat(std::move(nrPx), S, S, false);
-    out.macroMap = makeRepeat(std::move(macPx), S, S, false);
-    return out;
-  }());
-  return *tex;
-}
-
-// Taiga spruce and pine bark texture (for tree trunks and corduroy log bridges)
-const TexturePtr& spruceBarkTexture() {
-  static const auto* tex = new TexturePtr([] {
-    constexpr int S = 256;
-    std::vector<uint8_t> px(static_cast<size_t>(S) * S * 4, 255);
-    for (int y = 0; y < S; y++) {
-      const double v = static_cast<double>(y) / S;
-      for (int x = 0; x < S; x++) {
-        const double u = static_cast<double>(x) / S;
-        // Elongated vertical bark fissures and scales
-        const double ridge = tileFbm(u * 2.4, v * 0.55, 10, 4, 2311u);
-        const double plate = tileFbm(u * 1.2, v * 1.4, 8, 3, 4729u);
-        const double moss = std::clamp((tileFbm(u, v, 5, 3, 9817u) - 0.62) * 3.0, 0.0, 0.55);
-        const double crack = std::clamp((ridge - 0.30) * 1.85, 0.0, 1.0);
-        double r = (0.14 + crack * 0.20 + plate * 0.08) * (1.0 - moss * 0.45) + moss * 0.14;
-        double g = (0.10 + crack * 0.14 + plate * 0.05) * (1.0 - moss * 0.20) + moss * 0.24;
-        double b = (0.075 + crack * 0.09 + plate * 0.03) * (1.0 - moss * 0.50) + moss * 0.09;
-        const size_t i = (static_cast<size_t>(y) * S + static_cast<size_t>(x)) * 4;
-        px[i + 0] = toByte(std::clamp(r, 0.04, 0.65));
-        px[i + 1] = toByte(std::clamp(g, 0.03, 0.55));
-        px[i + 2] = toByte(std::clamp(b, 0.02, 0.45));
-        px[i + 3] = 255;
-      }
-    }
-    TexturePtr t = dataTexture(std::move(px), S, S);
-    t->wrapS = Wrapping::Repeat;
-    t->wrapT = Wrapping::Repeat;
-    t->minFilter = Filter::LinearMipmapLinear;
-    t->magFilter = Filter::Linear;
-    t->anisotropy = 4;
-    t->srgb = true;
-    t->needsUpdate();
-    return t;
-  }());
-  return *tex;
-}
-
-// Alpha-masked spruce conifer bough texture with edge dilation (zero halos on mipmaps)
-const TexturePtr& spruceBoughTexture(bool snowy) {
-  auto buildBough = [](bool isSnow) {
-    constexpr int S = 256;
-    std::vector<uint8_t> px(static_cast<size_t>(S) * S * 4, 0);
-
-    auto plot = [&](int x, int y, double r, double g, double b, uint8_t a) {
-      if (x < 0 || x >= S || y < 0 || y >= S) return;
-      const size_t i = (static_cast<size_t>(y) * S + static_cast<size_t>(x)) * 4;
-      if (a >= px[i + 3]) {
-        px[i + 0] = toByte(std::clamp(r, 0.0, 1.0));
-        px[i + 1] = toByte(std::clamp(g, 0.0, 1.0));
-        px[i + 2] = toByte(std::clamp(b, 0.0, 1.0));
-        px[i + 3] = a;
-      }
-    };
-
-    auto drawSeg = [&](double x0, double y0, double x1, double y1, double rad, double r, double g, double b) {
-      const int steps = std::max(4, static_cast<int>(std::hypot(x1 - x0, y1 - y0) * 1.8));
-      const int ir = std::max(1, static_cast<int>(std::ceil(rad)));
-      for (int s = 0; s <= steps; s++) {
-        const double t = static_cast<double>(s) / steps;
-        const double cx = x0 + (x1 - x0) * t;
-        const double cy = y0 + (y1 - y0) * t;
-        for (int dy = -ir; dy <= ir; dy++) {
-          for (int dx = -ir; dx <= ir; dx++) {
-            const double d = std::hypot(dx, dy);
-            if (d <= rad) {
-              const double shade = 0.88 + 0.16 * (1.0 - d / std::max(0.5, rad));
-              plot(static_cast<int>(std::lround(cx)) + dx, static_cast<int>(std::lround(cy)) + dy, r * shade, g * shade, b * shade, 255);
-            }
-          }
+PbrTriplet loadPolyHavenTriplet(std::initializer_list<const char*> slugs, Color fallbackColor) {
+  PbrTriplet out;
+  // 1. Check live in-game Poly Haven library (patch::Assets + AssetModels from look / phworld)
+  const std::vector<patch::AssetMeta> mine = patch::Assets::get().mine();
+  for (const char* slug : slugs) {
+    const std::string from = std::string("polyhaven:") + slug;
+    for (const patch::AssetMeta& m : mine) {
+      if (m.kind == "texture" && m.role.empty() && m.from == from && patch::Assets::get().bytes(m.id)) {
+        out.diff = AssetModels::get().texture(m.id);
+        if (!m.nor.empty()) out.norm = AssetModels::get().map(m.nor);
+        if (!m.arm.empty()) out.rough = AssetModels::get().map(m.arm);
+        if (out.diff) {
+          out.real = true;
+          break;
         }
       }
-    };
-
-    uint32_t rng = isSnow ? 0x5011e123u : 0x3910a77du;
-    // Main woody stem from base (bottom center) to bough tip
-    drawSeg(S * 0.50, S * 0.04, S * 0.50, S * 0.92, 3.2, 0.24, 0.16, 0.10);
-
-    // Fanning side shoots with dense spruce needles
-    auto drawShoot = [&](double bx, double by, double ang, double len, double widthScale, double depthTone) {
-      const double ex = bx + std::cos(ang) * len;
-      const double ey = by + std::sin(ang) * len;
-      drawSeg(bx, by, ex, ey, 1.8 * widthScale, 0.22, 0.15, 0.09);
-
-      const int needles = std::max(14, static_cast<int>(len * 0.65));
-      for (int k = 0; k < needles; k++) {
-        const double t = static_cast<double>(k) / std::max(1, needles - 1);
-        const double px0 = bx + (ex - bx) * t;
-        const double py0 = by + (ey - by) * t;
-        const double taper = 1.0 - t * 0.58;
-        for (const double side : {-1.0, 1.0}) {
-          const double jitter = (rand01(rng) - 0.5) * 0.34;
-          const double na = ang + side * (0.58 + jitter);
-          const double nLen = (11.0 + rand01(rng) * 9.0) * widthScale * taper;
-          const double tipBoost = 0.78 + 0.44 * t + rand01(rng) * 0.16;
-          double nr = 0.14 * depthTone * tipBoost;
-          double ng = 0.31 * depthTone * tipBoost;
-          double nb = 0.13 * depthTone * tipBoost;
-          if (isSnow && (t > 0.25) && rand01(rng) > 0.46) {
-            const double frost = 0.58 + rand01(rng) * 0.34;
-            nr = nr * (1.0 - frost) + 0.84 * frost;
-            ng = ng * (1.0 - frost) + 0.90 * frost;
-            nb = nb * (1.0 - frost) + 0.96 * frost;
-          }
-          drawSeg(px0, py0, px0 + std::cos(na) * nLen, py0 + std::sin(na) * nLen, 1.65 * widthScale, nr, ng, nb);
-        }
-      }
-    };
-
-    // 9 tiers of paired lateral shoots along the spruce bough
-    for (int i = 0; i < 9; i++) {
-      const double u = 0.09 + static_cast<double>(i) * 0.092;
-      const double by = S * u;
-      const double env = std::sin(std::clamp((1.0 - u) * 1.15, 0.08, 1.0) * (PI * 0.58));
-      const double shootLen = S * (0.16 + 0.29 * env) * (0.90 + rand01(rng) * 0.18);
-      const double depthTone = 0.78 + u * 0.36;
-      for (const double side : {-1.0, 1.0}) {
-        const double spread = (side > 0 ? 0.0 : PI) + (side > 0 ? 0.48 : -0.48) + (rand01(rng) - 0.5) * 0.16;
-        drawShoot(S * 0.50, by, spread, shootLen, 0.75 + 0.35 * env, depthTone);
-      }
     }
-    // Dense central leader shoot toward the bough tip
-    drawShoot(S * 0.50, S * 0.18, PI * 0.5, S * 0.76, 1.0, 1.05);
+    if (out.real) break;
+  }
 
-    // 6-pass edge color dilation into transparent pixels (eliminates dark mipmap halos)
-    std::vector<uint8_t> tmp = px;
-    for (int pass = 0; pass < 6; pass++) {
-      tmp = px;
-      for (int y = 0; y < S; y++) {
-        for (int x = 0; x < S; x++) {
-          const size_t idx = (static_cast<size_t>(y) * S + static_cast<size_t>(x)) * 4;
-          if (px[idx + 3] > 0) continue;
-          int sr = 0, sg = 0, sb = 0, cnt = 0;
-          for (int dy = -1; dy <= 1; dy++) {
-            const int ny = y + dy;
-            if (ny < 0 || ny >= S) continue;
-            for (int dx = -1; dx <= 1; dx++) {
-              const int nx = x + dx;
-              if (nx < 0 || nx >= S) continue;
-              const size_t ni = (static_cast<size_t>(ny) * S + static_cast<size_t>(nx)) * 4;
-              if (px[ni + 3] > 128 || (pass > 0 && (px[ni + 0] | px[ni + 1] | px[ni + 2]) != 0)) {
-                sr += px[ni + 0];
-                sg += px[ni + 1];
-                sb += px[ni + 2];
-                cnt++;
-              }
-            }
-          }
-          if (cnt > 0) {
-            tmp[idx + 0] = static_cast<uint8_t>(sr / cnt);
-            tmp[idx + 1] = static_cast<uint8_t>(sg / cnt);
-            tmp[idx + 2] = static_cast<uint8_t>(sb / cnt);
-          }
-        }
-      }
-      px.swap(tmp);
+#ifndef __EMSCRIPTEN__
+  // 2. Native local Poly Haven 1K/2K JPEG/PNG cache (diffuse + nor_gl + rough)
+  if (!out.real) {
+    for (const char* slug : slugs) {
+      TexturePtr d = findLocalPbrMap(slug, {"_diffuse_1k.jpg", "_diff_1k.jpg", "_diffuse_2k.jpg", "_diffuse_1k.png"}, true);
+      if (!d) continue;
+      out.diff = std::move(d);
+      out.norm = findLocalPbrMap(slug, {"_nor_gl_1k.jpg", "_nor_gl_2k.jpg", "_nor_gl_1k.png"}, false);
+      out.rough = findLocalPbrMap(slug, {"_rough_1k.jpg", "_arm_1k.jpg", "_rough_2k.jpg", "_rough_1k.png"}, false);
+      out.real = true;
+      break;
     }
+  }
+#endif
 
-    TexturePtr t = dataTexture(std::move(px), S, S);
-    t->wrapS = Wrapping::ClampToEdge;
-    t->wrapT = Wrapping::ClampToEdge;
-    t->minFilter = Filter::LinearMipmapLinear;
-    t->magFilter = Filter::Linear;
-    t->anisotropy = 4;
-    t->srgb = true;
-    t->needsUpdate();
-    return t;
-  };
-  static const auto* greenTex = new TexturePtr(buildBough(false));
-  static const auto* snowTex = new TexturePtr(buildBough(true));
-  return snowy ? *snowTex : *greenTex;
+  if (!out.diff) {
+    out.diff = makeSolidFallbackTex(
+        static_cast<uint8_t>(std::clamp(std::lround(fallbackColor.r * 255.0), 0l, 255l)),
+        static_cast<uint8_t>(std::clamp(std::lround(fallbackColor.g * 255.0), 0l, 255l)),
+        static_cast<uint8_t>(std::clamp(std::lround(fallbackColor.b * 255.0), 0l, 255l)),
+        255, true);
+  }
+  if (!out.norm) out.norm = flatNormalTex();
+  if (!out.rough) out.rough = defaultRoughTex();
+  return out;
 }
 
-// Mossy granite boulder texture (with cracks and natural moss)
-const TexturePtr& mossyRockTexture() {
-  static const auto* tex = new TexturePtr([] {
-    constexpr int S = 256;
-    std::vector<uint8_t> px(static_cast<size_t>(S) * S * 4, 255);
-    for (int y = 0; y < S; y++) {
-      const double v = static_cast<double>(y) / S;
-      for (int x = 0; x < S; x++) {
-        const double u = static_cast<double>(x) / S;
-        const double strata = tileFbm(u * 1.4, v * 2.2, 6, 4, 6101u);
-        const double grit = tileFbm(u, v, 24, 3, 3319u);
-        double f1 = 0.0, edge = 0.0;
-        tileVoronoi(u, v, 8, 7741u, f1, edge);
-        const double crevice = std::clamp(edge / 0.09, 0.35, 1.0);
-        const double base = (0.30 + strata * 0.28 + (grit - 0.5) * 0.14) * crevice;
-        const double lichen = std::clamp((tileFbm(u, v, 5, 3, 8111u) - 0.56) * 2.6, 0.0, 0.52);
-        const double r = base * 0.96 * (1.0 - lichen * 0.35) + lichen * 0.18;
-        const double g = base * 1.00 * (1.0 - lichen * 0.12) + lichen * 0.30;
-        const double b = base * 1.02 * (1.0 - lichen * 0.48) + lichen * 0.11;
-        const size_t i = (static_cast<size_t>(y) * S + static_cast<size_t>(x)) * 4;
-        px[i + 0] = toByte(std::clamp(r, 0.06, 0.85));
-        px[i + 1] = toByte(std::clamp(g, 0.06, 0.85));
-        px[i + 2] = toByte(std::clamp(b, 0.06, 0.85));
-        px[i + 3] = 255;
-      }
-    }
-    TexturePtr t = dataTexture(std::move(px), S, S);
-    t->wrapS = Wrapping::Repeat;
-    t->wrapT = Wrapping::Repeat;
-    t->minFilter = Filter::LinearMipmapLinear;
-    t->magFilter = Filter::Linear;
-    t->srgb = true;
-    t->needsUpdate();
-    return t;
-  }());
-  return *tex;
-}
-
-// ----------------------------------------------------------------------------- 3D spruce geometry (zero cones!) and split boulders
-
-struct ConiferTemplate {
-  GeometryPtr trunkGeo;
-  GeometryPtr boughGeo;
+struct OffroadPbrBank {
+  std::string cachedDir;
+  uint64_t cachedAssetsVer = 0;
+  PbrTriplet mud;     // forrest_ground_01 (fallback: dirt)
+  PbrTriplet grass;   // grass_ground (fallback: sparse_grass, leafy_grass)
+  PbrTriplet gravel;  // gravel_road (fallback: rocky_trail)
+  PbrTriplet rock;    // coast_land_rocks_01 (fallback: rocky_trail, gravel_road)
+  PbrTriplet wood;    // moss_wood (fallback: dirt)
 };
 
-// Build a realistic unit-height (1.0) 3D spruce (trunk + branches + multi-tier drooping conifer boughs)
-const ConiferTemplate& spruceTemplate() {
-  static const auto* tpl = new ConiferTemplate([] {
-    // 1. Trunk with root flare + lower dead stubs
-    std::vector<float> tPos, tNor, tUv;
-    std::vector<uint32_t> tIdx;
-    auto pushCylinder = [&](double y0, double y1, double r0, double r1, int seg, double ox0, double oz0, double ox1, double oz1) {
-      const uint32_t base = static_cast<uint32_t>(tPos.size() / 3);
-      for (int row = 0; row <= 1; row++) {
-        const double y = row == 0 ? y0 : y1;
-        const double r = row == 0 ? r0 : r1;
-        const double ox = row == 0 ? ox0 : ox1;
-        const double oz = row == 0 ? oz0 : oz1;
-        for (int s = 0; s <= seg; s++) {
-          const double a = 2.0 * PI * s / seg;
-          const double ca = std::cos(a), sa = std::sin(a);
-          const double flare = (row == 0 && y0 < 0.02) ? (1.0 + 0.16 * std::sin(a * 4.0)) : 1.0;
-          tPos.insert(tPos.end(), {static_cast<float>(ox + ca * r * flare), static_cast<float>(y), static_cast<float>(oz + sa * r * flare)});
-          tNor.insert(tNor.end(), {static_cast<float>(ca), 0.10f, static_cast<float>(sa)});
-          tUv.insert(tUv.end(), {static_cast<float>(s) / seg * 2.0f, static_cast<float>(y * 4.5)});
-        }
-      }
-      for (int s = 0; s < seg; s++) {
-        const uint32_t a = base + static_cast<uint32_t>(s);
-        const uint32_t b = a + static_cast<uint32_t>(seg + 1);
-        tIdx.insert(tIdx.end(), {a, b, a + 1, a + 1, b, b + 1});
-      }
-    };
-
-    // Trunk made of 4 gently curving segments (height 0 .. 0.94)
-    pushCylinder(-0.04, 0.18, 0.036, 0.025, 8, 0.0, 0.0, 0.005, -0.004);
-    pushCylinder(0.18, 0.46, 0.025, 0.018, 7, 0.005, -0.004, -0.004, 0.006);
-    pushCylinder(0.46, 0.74, 0.018, 0.011, 6, -0.004, 0.006, 0.003, 0.002);
-    pushCylinder(0.74, 0.94, 0.011, 0.004, 5, 0.003, 0.002, 0.0, 0.0);
-
-    auto trunkGeo = make<BufferGeometry>();
-    trunkGeo->setAttribute("position", attr(std::move(tPos), 3));
-    trunkGeo->setAttribute("normal", attr(std::move(tNor), 3));
-    trunkGeo->setAttribute("uv", attr(std::move(tUv), 2));
-    trunkGeo->setIndex(tIdx);
-    trunkGeo->computeBoundingSphere();
-
-    // 2. Multi-tier drooping conifer boughs (8 tiers + vertical crossed leader tips, 0 cones!)
-    std::vector<float> bPos, bNor, bUv, bCol;
-    std::vector<uint32_t> bIdx;
-
-    // Add a curved 3D bough (2 longitudinal segments with natural droop and V-shaped cup)
-    auto addBough = [&](double yRoot, double azimuth, double length, double width, double droop, double twist, double aoInner, double aoOuter) {
-      const double ca = std::cos(azimuth);
-      const double sa = std::sin(azimuth);
-      const double rx = -sa;
-      const double rz = ca;
-      const double ct = std::cos(twist);
-      const double st = std::sin(twist);
-
-      // 3 cross rows (root, mid, tip) x 3 width vertices (left edge, spine, right edge)
-      const uint32_t base = static_cast<uint32_t>(bPos.size() / 3);
-      for (int row = 0; row < 3; row++) {
-        const double v = row * 0.5;
-        const double dist = length * v;
-        // Smooth downward droop in the middle and slight upturn at the bough tip
-        const double yCur = yRoot - droop * (v * 0.85) + (row == 2 ? droop * 0.14 : 0.0);
-        const double wScale = (row == 0) ? 0.55 : (row == 1 ? 1.0 : 0.72);
-        const double halfW = width * 0.5 * wScale;
-        const double ao = aoInner + (aoOuter - aoInner) * v;
-
-        for (int col = 0; col < 3; col++) {
-          const double side = static_cast<double>(col - 1);  // -1, 0, +1
-          const double u = col * 0.5;
-          const double dip = (col == 1) ? 0.025 * width : -0.02 * width;
-          const double lx = side * halfW * ct;
-          const double ly = dip + side * halfW * st;
-          const double px = ca * dist + rx * lx;
-          const double py = yCur + ly;
-          const double pz = sa * dist + rz * lx;
-
-          // Outward-smoothed canopy normals for volumetric sunlight shading
-          double nx = ca * 0.55 + rx * side * 0.35;
-          double ny = 0.72;
-          double nz = sa * 0.55 + rz * side * 0.35;
-          const double nl = std::sqrt(nx * nx + ny * ny + nz * nz);
-          bPos.insert(bPos.end(), {static_cast<float>(px), static_cast<float>(py), static_cast<float>(pz)});
-          bNor.insert(bNor.end(), {static_cast<float>(nx / nl), static_cast<float>(ny / nl), static_cast<float>(nz / nl)});
-          bUv.insert(bUv.end(), {static_cast<float>(u), static_cast<float>(v)});
-          const float shade = static_cast<float>(ao * (col == 1 ? 0.92 : 1.04));
-          bCol.insert(bCol.end(), {shade, shade, shade});
-        }
-      }
-      for (int row = 0; row < 2; row++) {
-        for (int col = 0; col < 2; col++) {
-          const uint32_t a = base + static_cast<uint32_t>(row * 3 + col);
-          const uint32_t b = a + 1;
-          const uint32_t c = a + 3;
-          const uint32_t d = c + 1;
-          bIdx.insert(bIdx.end(), {a, b, c, b, d, c});
-        }
-      }
-    };
-
-    uint32_t r = 0x51a0321u;
-    constexpr int TIERS = 9;
-    const double golden = 2.399963229728653;
-    for (int t = 0; t < TIERS; t++) {
-      const double frac = static_cast<double>(t) / (TIERS - 1);  // 0 at base -> 1 at crown tip
-      const double yTier = 0.16 + frac * 0.73;
-      const double radProfile = std::pow(1.0 - frac * 0.84, 0.78);
-      const int branches = (t < 3) ? 6 : (t < 6 ? 5 : 4);
-      for (int b = 0; b < branches; b++) {
-        const double az = t * golden + (2.0 * PI * b / branches) + (rand01(r) - 0.5) * 0.35;
-        const double len = (0.28 * radProfile + 0.05) * (0.85 + rand01(r) * 0.30);
-        const double wid = len * (0.78 + rand01(r) * 0.22);
-        const double droop = (0.095 - frac * 0.055) * (0.8 + rand01(r) * 0.4);
-        const double twist = (rand01(r) - 0.5) * 0.42;
-        const double aoIn = 0.44 + frac * 0.22;
-        const double aoOut = 0.88 + frac * 0.16;
-        addBough(yTier + (rand01(r) - 0.5) * 0.03, az, len, wid, droop, twist, aoIn, aoOut);
-      }
-    }
-
-    // Vertical crossed conifer spires at the very crown (0.80 .. 1.04) for a sharp, organic silhouette
-    for (int k = 0; k < 3; k++) {
-      const double az = k * (PI / 3.0);
-      const double ca = std::cos(az), sa = std::sin(az);
-      const double hw = 0.075;
-      const double y0 = 0.78, y1 = 1.03;
-      const uint32_t base = static_cast<uint32_t>(bPos.size() / 3);
-      const std::array<std::array<double, 5>, 4> pts = {{
-          {-ca * hw, y0, -sa * hw, 0.0, 0.0},
-          {ca * hw, y0, sa * hw, 1.0, 0.0},
-          {-ca * hw * 0.55, y1, -sa * hw * 0.55, 0.0, 1.0},
-          {ca * hw * 0.55, y1, sa * hw * 0.55, 1.0, 1.0},
-      }};
-      for (const auto& p : pts) {
-        bPos.insert(bPos.end(), {static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])});
-        bNor.insert(bNor.end(), {static_cast<float>(p[0] * 3.0), 0.92f, static_cast<float>(p[2] * 3.0)});
-        bUv.insert(bUv.end(), {static_cast<float>(p[3]), static_cast<float>(p[4])});
-        const float sh = static_cast<float>(0.85 + 0.20 * p[4]);
-        bCol.insert(bCol.end(), {sh, sh, sh});
-      }
-      bIdx.insert(bIdx.end(), {base, base + 1, base + 2, base + 1, base + 3, base + 2});
-    }
-
-    auto boughGeo = make<BufferGeometry>();
-    boughGeo->setAttribute("position", attr(std::move(bPos), 3));
-    boughGeo->setAttribute("normal", attr(std::move(bNor), 3));
-    boughGeo->setAttribute("uv", attr(std::move(bUv), 2));
-    boughGeo->setAttribute("color", attr(std::move(bCol), 3));
-    boughGeo->setIndex(bIdx);
-    boughGeo->computeBoundingSphere();
-
-    return ConiferTemplate{trunkGeo, boughGeo};
-  }());
-  return *tpl;
+const OffroadPbrBank& offroadPbrBank() {
+  static auto* bank = new OffroadPbrBank();
+  const uint64_t ver = patch::Assets::get().version;
+  if (bank->mud.diff && bank->cachedDir == pbrDirStorage() && bank->cachedAssetsVer == ver) {
+    return *bank;
+  }
+  bank->cachedDir = pbrDirStorage();
+  bank->cachedAssetsVer = ver;
+  bank->mud = loadPolyHavenTriplet({"forrest_ground_01", "dirt"}, Color(0x4a3828));
+  bank->grass = loadPolyHavenTriplet({"grass_ground", "sparse_grass", "leafy_grass"}, Color(0x3a4d2c));
+  bank->gravel = loadPolyHavenTriplet({"gravel_road", "rocky_trail"}, Color(0x5e584e));
+  bank->rock = loadPolyHavenTriplet({"coast_land_rocks_01", "rocky_trail", "gravel_road"}, Color(0x6b6d68));
+  bank->wood = loadPolyHavenTriplet({"moss_wood", "dirt"}, Color(0x4e3c29));
+  return *bank;
 }
 
-// Sculpted split granite boulder with flat base and mossy cap (instead of an 8-sided sphere)
+// ----------------------------------------------------------------------------- Real CC0 3D European Trees (GLB)
+
+struct TreePartTemplate {
+  GeometryPtr geo;
+  MaterialPtr mat;
+  bool isFoliage = false;
+};
+
+struct TreeSpeciesTemplate {
+  std::vector<TreePartTemplate> parts;
+  double nativeHeight = 12.0;
+  bool loaded = false;
+};
+
+#ifndef __EMSCRIPTEN__
+bool findGameAssetGlbBytes(const std::string& id, bool preferLod1, Bytes& out) {
+  // 1. Check patch::Assets registry
+  const std::string from = "game_assets:" + id;
+  for (const patch::AssetMeta& m : patch::Assets::get().mine()) {
+    if (m.kind == "model" && m.from == from) {
+      if (auto b = patch::Assets::get().bytes(m.id); b && gltf::isGlb(*b)) {
+        out = *b;
+        return true;
+      }
+    }
+  }
+  // 2. Check local game_assets/ directories
+  std::vector<std::string> dirs;
+  const std::string& vdir = VehicleStream::get().localDir();
+  if (!vdir.empty()) {
+    dirs.push_back(vdir);
+  } else {
+    if (const char* env = std::getenv("FS_EXPERIMENTAL_ASSETS"); env && *env) dirs.push_back(env);
+    dirs.push_back("game_assets");
+    dirs.push_back("web/game_assets");
+    dirs.push_back("docs/game_assets");
+    dirs.push_back("../driving-simulator.blend/docs/game_assets");
+    dirs.push_back("../driving-simulator.blend/game_assets");
+    if (const char* home = std::getenv("HOME"); home && *home) {
+      dirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/docs/game_assets");
+      dirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/game_assets");
+    }
+  }
+  const std::vector<std::string> files = preferLod1
+      ? std::vector<std::string>{id + "_lod1.glb", id + "_lod0.glb", id + ".glb"}
+      : std::vector<std::string>{id + "_lod0.glb", id + "_lod1.glb", id + ".glb"};
+  for (const std::string& d : dirs) {
+    for (const std::string& f : files) {
+      if (readLocalBytes(d + "/" + f, out) && gltf::isGlb(out)) return true;
+    }
+  }
+  return false;
+}
+#endif
+
+TexturePtr decodeGltfImageSync(const gltf::Image& im, bool srgb) {
+  if (im.bytes.empty()) return nullptr;
+#ifndef __EMSCRIPTEN__
+  Image img = canvasNative::decodeNow(im.bytes);
+  if (!img) return nullptr;
+  auto t = make<Texture>();
+  t->image = img.handle;
+  t->ownsImage = true;
+  t->releaseSourceAfterUpload = false;
+  t->width = img.width;
+  t->height = img.height;
+  t->srgb = srgb;
+  t->flipY = false;
+  t->wrapS = Wrapping::Repeat;
+  t->wrapT = Wrapping::Repeat;
+  t->minFilter = Filter::LinearMipmapLinear;
+  t->magFilter = Filter::Linear;
+  t->anisotropy = 4;
+  t->needsUpdate();
+  return t;
+#else
+  TexturePtr t = gltf::mapTexture(im);
+  if (t) {
+    t->srgb = srgb;
+    t->wrapS = Wrapping::Repeat;
+    t->wrapT = Wrapping::Repeat;
+  }
+  return t;
+#endif
+}
+
+const TreeSpeciesTemplate& loadTreeSpecies(const std::string& id, bool lod1, bool snowy) {
+  static auto* cache = new std::unordered_map<std::string, TreeSpeciesTemplate>();
+  const std::string key = id + (lod1 ? "|lod1" : "|lod0") + (snowy ? "|snow" : "|green");
+  if (auto it = cache->find(key); it != cache->end()) return it->second;
+
+  TreeSpeciesTemplate tpl;
+  Bytes bytes;
+#ifndef __EMSCRIPTEN__
+  const bool found = findGameAssetGlbBytes(id, lod1, bytes);
+#else
+  bool found = false;
+  const std::string from = "game_assets:" + id;
+  for (const patch::AssetMeta& m : patch::Assets::get().mine()) {
+    if (m.kind == "model" && m.from == from) {
+      if (auto b = patch::Assets::get().bytes(m.id); b && gltf::isGlb(*b)) {
+        bytes = *b;
+        found = true;
+        break;
+      }
+    }
+  }
+#endif
+
+  gltf::Model model;
+  if (found && gltf::parseGlb(bytes, model) && !model.prims.empty()) {
+    const double minY = model.box[1];
+    const double maxY = model.box[4];
+    tpl.nativeHeight = std::max(0.8, maxY - minY);
+
+    std::vector<TexturePtr> decodedTex(model.images.size());
+    for (size_t i = 0; i < model.images.size(); i++) {
+      decodedTex[i] = decodeGltfImageSync(model.images[i], true);
+    }
+
+    for (const gltf::Primitive& pr : model.prims) {
+      if (pr.pos.empty() || pr.index.empty()) continue;
+      std::vector<float> pos = pr.pos;
+      // Ground root cleanly at Y = 0
+      for (size_t i = 1; i < pos.size(); i += 3) {
+        pos[i] = static_cast<float>(static_cast<double>(pos[i]) - minY);
+      }
+      auto geo = make<BufferGeometry>();
+      geo->setAttribute("position", attr(std::move(pos), 3));
+      if (!pr.normal.empty()) geo->setAttribute("normal", attr(pr.normal, 3));
+      if (!pr.uv.empty()) geo->setAttribute("uv", attr(pr.uv, 2));
+      geo->setIndex(pr.index);
+      if (pr.normal.empty()) geo->computeVertexNormals();
+      geo->computeBoundingSphere();
+
+      const gltf::Material* gm = (pr.material >= 0 && static_cast<size_t>(pr.material) < model.materials.size())
+                                     ? &model.materials[static_cast<size_t>(pr.material)]
+                                     : nullptr;
+      const bool isFoliage = gm && (gm->alphaMode == "MASK" || gm->doubleSided ||
+                                    toLowerStr(gm->name).find("needle") != std::string::npos ||
+                                    toLowerStr(gm->name).find("foliage") != std::string::npos ||
+                                    toLowerStr(gm->name).find("leaf") != std::string::npos);
+
+      TexturePtr mapTex;
+      if (gm && gm->baseTex >= 0 && static_cast<size_t>(gm->baseTex) < decodedTex.size()) {
+        mapTex = decodedTex[static_cast<size_t>(gm->baseTex)];
+      }
+      Color baseCol(1.0, 1.0, 1.0);
+      if (gm) baseCol.setRGB(gm->base[0], gm->base[1], gm->base[2]);
+
+      MaterialPtr mat = lambert({
+          .color = baseCol,
+          .map = mapTex,
+          .side = isFoliage ? Side::Double : Side::Front,
+          .alphaTest = (gm && gm->alphaMode == "MASK") ? std::clamp(gm->alphaCutoff, 0.25, 0.65) : 0.0,
+      });
+
+      // Soft canopy wrap lighting + backlit subsurface translucency + winter snow dusting on frozen_river
+      if (isFoliage) {
+        auto patch = std::make_shared<ShaderPatch>();
+        patch->key = snowy ? "offroad-cc0-foliage-snow-v2" : "offroad-cc0-foliage-green-v2";
+        patch->after(ShaderPatch::Vertex, "common", "varying float vTreeUpY;\n");
+        patch->after(ShaderPatch::Vertex, "project_vertex", "vTreeUpY = clamp(normal.y, -1.0, 1.0);\n");
+        patch->after(ShaderPatch::Fragment, "common", "varying float vTreeUpY;\n");
+        if (snowy) {
+          patch->after(ShaderPatch::Fragment, "color_fragment", R"GLSL(
+{
+  float snowCap = smoothstep(-0.25, 0.80, vTreeUpY) * 0.62 + 0.12;
+  vec3 winterTint = mix(diffuseColor.rgb * vec3(0.68, 0.78, 0.82), vec3(0.84, 0.90, 0.96), snowCap);
+  diffuseColor.rgb = winterTint;
+}
+)GLSL");
+        }
+        patch->after(ShaderPatch::Fragment, "lights_lambert_pars_fragment", R"GLSL(
+void RE_Direct_OrFoliage(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal,
+                         const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal,
+                         const in LambertMaterial material, inout ReflectedLight reflectedLight) {
+  float dotNL = dot(geometryNormal, directLight.direction);
+  float wrapNL = saturate((dotNL + 0.38) / 1.38);
+  float backLight = pow(max(dot(-geometryViewDir, directLight.direction), 0.0), 3.0);
+  vec3 sss = material.diffuseColor * vec3(1.12, 1.22, 0.72);
+  reflectedLight.directDiffuse += (wrapNL * BRDF_Lambert(material.diffuseColor) + backLight * 0.34 * BRDF_Lambert(sss)) * directLight.color;
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_OrFoliage
+)GLSL");
+        mat->patch = patch;
+      }
+
+      tpl.parts.push_back(TreePartTemplate{geo, mat, isFoliage});
+    }
+    tpl.loaded = !tpl.parts.empty();
+  }
+
+  return cache->emplace(key, std::move(tpl)).first->second;
+}
+
+// ----------------------------------------------------------------------------- 3D Sculpted Geometries (Boulders, Clods, Floes)
+
 const GeometryPtr& sculptedBoulderGeometry() {
   static const auto* geo = new GeometryPtr([] {
     GeometryPtr g = icosahedronGeometry(1.0, 2);
@@ -591,7 +425,6 @@ const GeometryPtr& sculptedBoulderGeometry() {
     std::vector<float> uvs(n * 2, 0.0f);
     std::vector<float> cols(n * 3, 1.0f);
 
-    // 7 fracture cleavage planes and multi-frequency 3D granite facet displacement
     const std::array<Vector3, 6> planes = {{
         Vector3(0.75, 0.55, 0.36).normalize(),
         Vector3(-0.68, 0.42, 0.60).normalize(),
@@ -605,35 +438,30 @@ const GeometryPtr& sculptedBoulderGeometry() {
       Vector3 p(pos->getX(i), pos->getY(i), pos->getZ(i));
       const Vector3 dir = p.clone().normalize();
       double r = 0.92;
-      // Rock fracture planes
       for (const Vector3& pl : planes) {
         const double d = dir.dot(pl);
         if (d > 0.58) r -= (d - 0.58) * 0.55;
       }
-      // Fine surface ribbing
       const double n1 = std::sin(dir.x * 4.7 + dir.z * 3.1) * std::cos(dir.y * 5.2 - dir.x * 2.3);
       const double n2 = std::sin(dir.x * 9.3 - dir.y * 7.8 + dir.z * 8.1);
       r += n1 * 0.11 + n2 * 0.045;
       p.copy(dir).multiplyScalar(r);
-      // Flattened natural base and slightly elongated silhouette
       p.x *= 1.18;
       p.z *= 0.96;
       if (p.y < -0.25) p.y = -0.25 + (p.y + 0.25) * 0.35;
       p.y += 0.36;
       pos->setXYZ(i, p.x, p.y, p.z);
 
-      // Spherical UV projection for the granite texture
       const double u = std::atan2(dir.z, dir.x) / (2.0 * PI) + 0.5;
       const double v = dir.y * 0.5 + 0.5;
       uvs[i * 2 + 0] = static_cast<float>(u * 2.0);
       uvs[i * 2 + 1] = static_cast<float>(v * 2.0);
 
-      // Top moss cap + dark contact AO at the base
-      const double moss = std::clamp((dir.y - 0.35) * 1.65, 0.0, 0.65);
-      const double ao = std::clamp(0.55 + (p.y / 1.2) * 0.55, 0.45, 1.05);
-      cols[i * 3 + 0] = static_cast<float>(ao * (1.0 - moss * 0.42));
-      cols[i * 3 + 1] = static_cast<float>(ao * (1.0 - moss * 0.10));
-      cols[i * 3 + 2] = static_cast<float>(ao * (1.0 - moss * 0.52));
+      const double moss = std::clamp((dir.y - 0.38) * 1.65, 0.0, 0.55);
+      const double ao = std::clamp(0.58 + (p.y / 1.2) * 0.52, 0.45, 1.05);
+      cols[i * 3 + 0] = static_cast<float>(ao * (1.0 - moss * 0.38));
+      cols[i * 3 + 1] = static_cast<float>(ao * (1.0 - moss * 0.08));
+      cols[i * 3 + 2] = static_cast<float>(ao * (1.0 - moss * 0.46));
     }
     g->setAttribute("uv", attr(std::move(uvs), 2));
     g->setAttribute("color", attr(std::move(cols), 3));
@@ -644,16 +472,57 @@ const GeometryPtr& sculptedBoulderGeometry() {
   return *geo;
 }
 
-// Sculpted cracked ice floe for frozen_river (hexagonal slab with beveled edges)
+// Irregular organic 3D mud / snow clod chunk geometry (smooth continuous normals, zero crystal facets!)
+const GeometryPtr& mudClodGeometry() {
+  static const auto* geo = new GeometryPtr([] {
+    GeometryPtr g = icosahedronGeometry(1.0, 2);
+    const AttrPtr pos = g->position();
+    const size_t n = pos->count();
+    std::vector<float> uvs(n * 2, 0.0f);
+    std::vector<float> nors(n * 3, 0.0f);
+    auto clodRadius = [](const Vector3& d) {
+      const double f1 = std::sin(d.x * 4.2 + d.y * 3.1) * std::cos(d.z * 3.9 - d.x * 2.0);
+      const double f2 = std::sin(d.y * 6.8 - d.z * 5.4 + d.x * 4.6);
+      return 0.86 + f1 * 0.16 + f2 * 0.06;
+    };
+    for (size_t i = 0; i < n; i++) {
+      Vector3 p(pos->getX(i), pos->getY(i), pos->getZ(i));
+      const Vector3 d = p.clone().normalize();
+      const double r = clodRadius(d);
+      p.copy(d).multiplyScalar(r);
+      p.x *= 1.15;
+      p.y *= 0.86;
+      pos->setXYZ(i, p.x, p.y, p.z);
+      uvs[i * 2 + 0] = static_cast<float>(std::atan2(d.z, d.x) / (2.0 * PI) + 0.5);
+      uvs[i * 2 + 1] = static_cast<float>(d.y * 0.5 + 0.5);
+      // Smooth continuous surface normal from analytical radial gradient (never flat triangle facets!)
+      const double eps = 0.05;
+      const double rx = clodRadius(Vector3(d.x + eps, d.y, d.z).normalize()) - r;
+      const double ry = clodRadius(Vector3(d.x, d.y + eps, d.z).normalize()) - r;
+      const double rz = clodRadius(Vector3(d.x, d.y, d.z + eps).normalize()) - r;
+      Vector3 sn(d.x / 1.15 - rx * 1.4, d.y / 0.86 - ry * 1.4, d.z - rz * 1.4);
+      sn.normalize();
+      nors[i * 3 + 0] = static_cast<float>(sn.x);
+      nors[i * 3 + 1] = static_cast<float>(sn.y);
+      nors[i * 3 + 2] = static_cast<float>(sn.z);
+    }
+    g->setAttribute("normal", attr(std::move(nors), 3));
+    g->setAttribute("uv", attr(std::move(uvs), 2));
+    g->computeBoundingSphere();
+    return g;
+  }());
+  return *geo;
+}
+
+// Ambient floating ice floes along outer unfractured river channel
 const GeometryPtr& iceFloeGeometry() {
   static const auto* geo = new GeometryPtr([] {
     constexpr int SIDES = 7;
     std::vector<float> pos, nor, col;
     std::vector<uint32_t> idx;
     const std::array<double, SIDES> rad = {1.05, 0.86, 1.12, 0.78, 0.98, 1.08, 0.84};
-    const double hTop = 0.08, hBot = -0.07;
+    const double hTop = 0.09, hBot = -0.09;
 
-    // Top cap
     pos.insert(pos.end(), {0.0f, static_cast<float>(hTop), 0.0f});
     nor.insert(nor.end(), {0.0f, 1.0f, 0.0f});
     col.insert(col.end(), {0.88f, 0.94f, 0.99f});
@@ -666,17 +535,16 @@ const GeometryPtr& iceFloeGeometry() {
     for (int i = 0; i < SIDES; i++) {
       idx.insert(idx.end(), {0u, static_cast<uint32_t>(1 + (i + 1) % SIDES), static_cast<uint32_t>(1 + i)});
     }
-    // Turquoise icy sides
     const uint32_t sb = static_cast<uint32_t>(pos.size() / 3);
     for (int i = 0; i < SIDES; i++) {
       const double a = 2.0 * PI * i / SIDES;
       const double ca = std::cos(a), sa = std::sin(a);
       pos.insert(pos.end(), {static_cast<float>(ca * rad[i]), static_cast<float>(hTop), static_cast<float>(sa * rad[i])});
       nor.insert(nor.end(), {static_cast<float>(ca), 0.15f, static_cast<float>(sa)});
-      col.insert(col.end(), {0.58f, 0.82f, 0.94f});
-      pos.insert(pos.end(), {static_cast<float>(ca * rad[i] * 1.05), static_cast<float>(hBot), static_cast<float>(sa * rad[i] * 1.05)});
+      col.insert(col.end(), {0.62f, 0.86f, 0.97f});
+      pos.insert(pos.end(), {static_cast<float>(ca * rad[i] * 1.04), static_cast<float>(hBot), static_cast<float>(sa * rad[i] * 1.04)});
       nor.insert(nor.end(), {static_cast<float>(ca), -0.15f, static_cast<float>(sa)});
-      col.insert(col.end(), {0.32f, 0.62f, 0.80f});
+      col.insert(col.end(), {0.30f, 0.64f, 0.84f});
     }
     for (int i = 0; i < SIDES; i++) {
       const uint32_t a0 = sb + static_cast<uint32_t>(i * 2);
@@ -696,45 +564,87 @@ const GeometryPtr& iceFloeGeometry() {
   return *geo;
 }
 
-// ----------------------------------------------------------------------------- PBR materials (terrain, conifer foliage, river water, spray)
+// ----------------------------------------------------------------------------- Real Poly Haven PBR Materials
 
-// Deformable terrain PBR material: albedo+normal+macro + live wet sheen inside carved ruts (aSplat.x)
-MaterialPtr makeTerrainMaterial() {
-  const TerrainTextures& tex = offroadTerrainTextures();
+MaterialPtr makeTerrainPbrMaterial(bool isClipmap, const UniformPtr& uClipCenter, const UniformPtr& uClipInnerR) {
+  const OffroadPbrBank& pbr = offroadPbrBank();
   MaterialPtr mat = phong({
       .color = Color(0xffffff),
-      .map = tex.detailAlbedo,
+      .map = pbr.mud.diff,
       .vertexColors = true,
-      .specular = Color(0x3a3e44),
-      .shininess = 24.0,
+      .specular = Color(0x40454c),
+      .shininess = 26.0,
   });
+  if (isClipmap) {
+    mat->polygonOffset = true;
+    mat->polygonOffsetFactor = -1.0;
+    mat->polygonOffsetUnits = -1.0;
+  }
 
   auto patch = std::make_shared<ShaderPatch>();
-  patch->key = "offroad-pbr-terrain-v1";
-  patch->uniform("uOrNormRough", uniform(tex.detailNormRough));
-  patch->uniform("uOrMacro", uniform(tex.macroMap));
+  patch->key = isClipmap ? "offroad-voxel-clipmap-pbr-v2" : "offroad-outer-terrain-pbr-v2";
+  patch->uniform("uOrMudNorm", uniform(pbr.mud.norm));
+  patch->uniform("uOrMudRough", uniform(pbr.mud.rough));
+  patch->uniform("uOrGrassDiff", uniform(pbr.grass.diff));
+  patch->uniform("uOrGrassNorm", uniform(pbr.grass.norm));
+  patch->uniform("uOrGravelDiff", uniform(pbr.gravel.diff));
+  patch->uniform("uOrGravelNorm", uniform(pbr.gravel.norm));
+  if (!isClipmap && uClipCenter && uClipInnerR) {
+    patch->uniform("uClipCenter", uClipCenter);
+    patch->uniform("uClipInnerR", uClipInnerR);
+  }
 
-  patch->after(ShaderPatch::Vertex, "common", R"GLSL(
+  if (isClipmap) {
+    patch->after(ShaderPatch::Vertex, "common", R"GLSL(
+attribute vec4 aSplat;
+attribute vec4 aVoxel;
+varying vec4 vOrSplat;
+varying vec4 vOrVoxel;
+varying vec3 vOrWorldPos;
+varying float vOrUp;
+)GLSL");
+    patch->after(ShaderPatch::Vertex, "project_vertex", R"GLSL(
+vOrSplat = aSplat;
+vOrVoxel = aVoxel;
+vOrWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vOrUp = clamp(normal.y, 0.0, 1.0);
+)GLSL");
+  } else {
+    patch->after(ShaderPatch::Vertex, "common", R"GLSL(
 attribute vec4 aSplat;
 varying vec4 vOrSplat;
 varying vec3 vOrWorldPos;
 varying float vOrUp;
 )GLSL");
-
-  patch->after(ShaderPatch::Vertex, "project_vertex", R"GLSL(
+    patch->after(ShaderPatch::Vertex, "project_vertex", R"GLSL(
 vOrSplat = aSplat;
 vOrWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vOrUp = clamp(normal.y, 0.0, 1.0);
 )GLSL");
+  }
 
-  patch->after(ShaderPatch::Fragment, "common", R"GLSL(
-uniform sampler2D uOrNormRough;
-uniform sampler2D uOrMacro;
+  std::string fragCommon = R"GLSL(
+uniform sampler2D uOrMudNorm;
+uniform sampler2D uOrMudRough;
+uniform sampler2D uOrGrassDiff;
+uniform sampler2D uOrGrassNorm;
+uniform sampler2D uOrGravelDiff;
+uniform sampler2D uOrGravelNorm;
 varying vec4 vOrSplat;
 varying vec3 vOrWorldPos;
 varying float vOrUp;
 float fsOrWet = 0.0;
 float fsOrIce = 0.0;
+float fsOrSnow = 0.0;
+float fsOrGrassW = 0.0;
+float fsOrGravelW = 0.0;
+vec2 fsOrTreadGrad = vec2(0.0);
+
+float fsOrHash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
 
 mat3 fsOrTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   vec3 q0 = dFdx(eyePos);
@@ -750,80 +660,161 @@ mat3 fsOrTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   float sc = (det == 0.0) ? 0.0 : inversesqrt(det);
   return mat3(T * sc, B * sc, N);
 }
-)GLSL");
+)GLSL";
+  if (isClipmap) {
+    fragCommon += "varying vec4 vOrVoxel;\n";
+  } else {
+    fragCommon += "uniform vec2 uClipCenter;\nuniform float uClipInnerR;\n";
+  }
+  patch->after(ShaderPatch::Fragment, "common", fragCommon);
 
-  patch->after(ShaderPatch::Fragment, "color_fragment", R"GLSL(
+  std::string colorCode = isClipmap ? "" : R"GLSL(
+if (length(vOrWorldPos.xz - uClipCenter) < uClipInnerR) discard;
+)GLSL";
+
+  colorCode += R"GLSL(
 {
-  vec2 uvMacro = vMapUv * 0.21 + vec2(0.17, 0.31);
-  vec2 uvRot = vec2(vMapUv.x * 0.707 - vMapUv.y * 0.707, vMapUv.x * 0.707 + vMapUv.y * 0.707) * 0.43;
-  vec4 detail2 = texture2D(map, uvRot);
-  vec4 mac = texture2D(uOrMacro, uvMacro);
-
-  // Blend 2 scales of micro-relief + macro mottling to eliminate tiling completely
-  diffuseColor.rgb *= mix(vec3(0.84), vec3(1.16), detail2.rgb) * (0.86 + mac.r * 0.28);
+  vec2 uv1 = vMapUv;
+  vec2 uv2 = vec2(uv1.x * 0.707 - uv1.y * 0.707, uv1.x * 0.707 + uv1.y * 0.707) * 0.34 + vec2(0.23, 0.41);
 
   fsOrWet = clamp(vOrSplat.x, 0.0, 1.0);
-  float isSnow = clamp(vOrSplat.y, 0.0, 1.0);
+  fsOrSnow = clamp(vOrSplat.y, 0.0, 1.0);
   float isMud = clamp(vOrSplat.z, 0.0, 1.0);
   fsOrIce = clamp(vOrSplat.w, 0.0, 1.0);
 
-  // Pebbles and rockiness on steep slopes and in the riverbed
-  float cobble = mac.a * (0.35 + 0.65 * isMud);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.82 + vec3(0.06, 0.055, 0.048), cobble * 0.22);
+  // Real Poly Haven 3-layer PBR albedo blend (forrest_ground_01 + grass_ground + gravel_road)
+  vec3 mudTex = mix(texture2D(map, uv1).rgb, texture2D(map, uv2).rgb, 0.32);
+  vec3 grassTex = mix(texture2D(uOrGrassDiff, uv1 * 0.85).rgb, texture2D(uOrGrassDiff, uv2 * 0.90).rgb, 0.34);
+  vec3 gravelTex = mix(texture2D(uOrGravelDiff, uv1 * 0.95).rgb, texture2D(uOrGravelDiff, uv2 * 0.85).rgb, 0.30);
 
-  // Wet mud and carved ruts darken (wet soil absorbs more light)
-  diffuseColor.rgb *= mix(1.0, 0.56, fsOrWet * (1.0 - fsOrIce * 0.7));
+  float slopeRock = smoothstep(0.28, 0.62, 1.0 - vOrUp) * (1.0 - fsOrSnow) * (1.0 - fsOrIce);
+  fsOrGrassW = clamp((1.0 - isMud) * (1.0 - fsOrSnow) * (1.0 - fsOrIce) * (1.0 - slopeRock * 0.65), 0.0, 1.0);
+  fsOrGravelW = clamp(slopeRock * 0.75 + (1.0 - fsOrGrassW) * (1.0 - isMud) * 0.35 * (1.0 - fsOrSnow) * (1.0 - fsOrIce), 0.0, 1.0);
 
-  // Granular snow and blue river-ice cracks
-  if (isSnow > 0.05 && fsOrIce < 0.35) {
-    float spark = texture2D(uOrMacro, vMapUv * 2.4).b;
-    diffuseColor.rgb += vec3(0.24, 0.27, 0.32) * spark * isSnow;
+  vec3 pbrAlb = mudTex;
+  pbrAlb = mix(pbrAlb, grassTex, fsOrGrassW);
+  pbrAlb = mix(pbrAlb, gravelTex, fsOrGravelW);
+
+  // Normalize texture gain against biome vertex tint so natural Poly Haven detail shines without crushing blacks
+  vec3 biomeTint = vColor.rgb;
+  if (fsOrSnow > 0.05) {
+    float snowGrain = dot(gravelTex, vec3(0.333));
+    vec3 snowAlb = biomeTint * (0.91 + 0.14 * snowGrain);
+    vec2 spCell = floor(vOrWorldPos.xz * 26.0);
+    float sp = step(0.965, fsOrHash21(spCell)) * 0.16;
+    snowAlb += vec3(0.75, 0.88, 1.0) * sp;
+    pbrAlb = mix(pbrAlb * biomeTint * 2.15, snowAlb, smoothstep(0.05, 0.55, fsOrSnow));
+  } else if (fsOrIce > 0.05) {
+    float iceGrain = dot(gravelTex, vec3(0.333));
+    vec2 ip = vOrWorldPos.xz * 0.55;
+    float f1 = abs(fract(ip.x + sin(ip.y * 2.3) * 0.32) - 0.5);
+    float f2 = abs(fract(ip.y * 1.15 - cos(ip.x * 1.9) * 0.28) - 0.5);
+    float crackLine = 1.0 - smoothstep(0.008, 0.036, min(f1, f2));
+    vec3 iceAlb = biomeTint * (0.86 + 0.22 * iceGrain);
+    iceAlb = mix(iceAlb, vec3(0.90, 0.96, 1.0), crackLine * 0.52);
+    pbrAlb = mix(pbrAlb * biomeTint * 2.15, iceAlb, fsOrIce);
+  } else {
+    pbrAlb = pbrAlb * biomeTint * 2.25;
   }
-  if (fsOrIce > 0.05) {
-    float crackMask = 1.0 - smoothstep(0.08, 0.42, mac.g);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.95, 1.0), crackMask * fsOrIce * 0.65);
+
+  diffuseColor.rgb = pbrAlb;
+)GLSL";
+
+  if (isClipmap) {
+    colorCode += R"GLSL(
+  // High-resolution 15 cm sculpted voxel effects: darkened wet capillary rim & directional chevron tire lug imprints!
+  float rutD = clamp(vOrVoxel.x, 0.0, 0.65);
+  float wFill = clamp(vOrVoxel.y, 0.0, 0.55);
+  float tread = clamp(vOrVoxel.z, 0.0, 1.0);
+  float treadAng = vOrVoxel.w;
+
+  // Deep churned subsoil + darkened wet mud capillary halo around water-filled ruts
+  float capillaryWet = clamp(smoothstep(0.0, 0.055, wFill) * 0.95 + smoothstep(0.02, 0.22, rutD) * 0.70, 0.0, 1.0);
+  fsOrWet = max(fsOrWet, capillaryWet * (1.0 - fsOrSnow * 0.85));
+
+  if (fsOrSnow < 0.5 && fsOrIce < 0.4) {
+    // Rich dark brown-chocolate wet clay inside carved ruts & capillary rim
+    vec3 wetClay = diffuseColor.rgb * vec3(0.46, 0.42, 0.38);
+    diffuseColor.rgb = mix(diffuseColor.rgb, wetClay, capillaryWet * 0.72);
+  } else if (fsOrSnow >= 0.5) {
+    // Compressed cool blue-shadow snow inside carved snow tracks
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.70, 0.78, 0.90), smoothstep(0.02, 0.22, rutD) * 0.65);
   }
+
+  // Directional mud-terrain chevron tire lug imprint (natural dark pressed-mud ribs, zero metallic glare!)
+  if (tread > 0.03 && fsOrIce < 0.3) {
+    float ca = cos(treadAng), sa = sin(treadAng);
+    float tx = vOrWorldPos.x * ca - vOrWorldPos.z * sa;
+    float ty = vOrWorldPos.x * sa + vOrWorldPos.z * ca;
+    float latWave = abs(fract(tx * 1.75 + 0.5) - 0.5) * 2.0;
+    float chevPhase = ty * 32.0 + latWave * 3.6;
+    float rib = sin(chevPhase);
+    float lugMask = smoothstep(-0.22, 0.32, rib);
+    float groove = smoothstep(0.05, 0.18, abs(fract(tx * 1.75 + 0.5) - 0.5));
+    float lugBlock = lugMask * (0.30 + 0.70 * groove);
+    float cavityAO = (1.0 - lugBlock) * tread;
+    diffuseColor.rgb *= (1.0 - cavityAO * (fsOrSnow > 0.5 ? 0.32 : 0.46));
+
+    // Grounded subtle relief slope so chevron ribs catch natural directional sunlight without Fresnel blowout
+    float dRib = cos(chevPhase) * tread * (fsOrSnow > 0.5 ? 0.36 : 0.42);
+    float dGx = dRib * sa;
+    float dGz = dRib * ca;
+    fsOrTreadGrad = vec2(dGx, dGz);
+  }
+)GLSL";
+  }
+
+  colorCode += R"GLSL(
+  // Wet soil & water-saturated mud absorbs more diffuse light
+  diffuseColor.rgb *= mix(1.0, 0.54, fsOrWet * (1.0 - fsOrIce * 0.75) * (1.0 - fsOrSnow * 0.80));
 }
-)GLSL");
+)GLSL";
+  patch->after(ShaderPatch::Fragment, "color_fragment", colorCode);
 
   patch->after(ShaderPatch::Fragment, "normal_fragment_maps", R"GLSL(
 {
-  vec4 nr1 = texture2D(uOrNormRough, vMapUv);
-  vec4 nr2 = texture2D(uOrNormRough, vMapUv * 0.37 + vec2(0.41, 0.19));
-  vec3 mapN = normalize(mix(nr1.xyz * 2.0 - 1.0, nr2.xyz * 2.0 - 1.0, 0.35));
-  // Standing water in ruts and smooth ice flatten micro-normals for crisp specular highlights
-  float smoothK = clamp(fsOrWet * 0.58 + fsOrIce * 0.72, 0.0, 0.85);
-  mapN.xy *= mix(1.15, 0.22, smoothK);
+  vec2 uv1 = vMapUv;
+  vec2 uv2 = uv1 * 0.37 + vec2(0.41, 0.19);
+  vec3 nMud = mix(texture2D(uOrMudNorm, uv1).xyz * 2.0 - 1.0, texture2D(uOrMudNorm, uv2).xyz * 2.0 - 1.0, 0.35);
+  vec3 nGrass = texture2D(uOrGrassNorm, uv1 * 0.85).xyz * 2.0 - 1.0;
+  vec3 nGravel = texture2D(uOrGravelNorm, uv1 * 0.95).xyz * 2.0 - 1.0;
+
+  vec3 mapN = mix(nMud, nGrass, fsOrGrassW);
+  mapN = mix(mapN, nGravel, fsOrGravelW);
+  float smoothK = clamp(fsOrWet * 0.52 + fsOrIce * 0.78 + fsOrSnow * 0.32, 0.0, 0.88);
+  mapN.xy *= mix(1.25, 0.28, smoothK);
+  // Add crisp analytical chevron tire lug normal relief!
+  mapN.xy -= fsOrTreadGrad;
   mapN = normalize(mapN);
-  mat3 tbn = fsOrTangentFrame(-vViewPosition, normal, vMapUv);
+
+  mat3 tbn = fsOrTangentFrame(-vViewPosition, normal, uv1);
   normal = normalize(tbn * mapN);
 }
 )GLSL");
 
   patch->after(ShaderPatch::Fragment, "lights_phong_fragment", R"GLSL(
 {
-  float roughMap = texture2D(uOrNormRough, vMapUv).a;
-  // Wet sheen concentrates at the bottom of carved ruts and gentle banks (no blow-out on steep slopes)
-  float flatMask = smoothstep(0.68, 0.96, vOrUp);
-  float wetBoost = clamp((fsOrWet * 1.10 * flatMask) + fsOrIce * 0.85, 0.0, 1.0);
-  float drySpec = (1.0 - roughMap) * 0.10;
-  material.specularColor = mix(vec3(drySpec), vec3(0.46, 0.50, 0.54), wetBoost);
-  material.specularShininess = mix(14.0, 105.0, wetBoost);
-  material.specularStrength = mix(0.22, 0.85, wetBoost);
+  float roughMap = texture2D(uOrMudRough, vMapUv).r;
+  float wetBoost = clamp(fsOrWet * (0.42 + 0.58 * smoothstep(0.52, 0.94, vOrUp)) + fsOrIce * 0.88, 0.0, 1.0);
+  float effRough = mix(clamp(roughMap, 0.42, 0.96), 0.18, wetBoost);
+  float drySpec = (1.0 - effRough) * 0.10;
+  vec3 wetSpecCol = mix(vec3(0.24, 0.21, 0.18), vec3(0.52, 0.62, 0.72), fsOrIce);
+  material.specularColor = mix(vec3(drySpec), wetSpecCol, wetBoost);
+  material.specularShininess = mix(14.0, mix(56.0, 118.0, fsOrIce), wetBoost);
+  material.specularStrength = mix(0.18, mix(0.48, 0.88, fsOrIce), wetBoost);
 }
 )GLSL");
 
-  // Fresnel sky reflection in wet ruts and on river ice
   patch->before(ShaderPatch::Fragment, "opaque_fragment", R"GLSL(
 {
-  float flatMask = smoothstep(0.70, 0.96, vOrUp);
-  float sheen = clamp((fsOrWet * 0.80 * flatMask) + fsOrIce * 0.72, 0.0, 1.0);
+  float sheen = clamp(fsOrWet * 0.42 * smoothstep(0.62, 0.95, vOrUp) + fsOrIce * 0.72, 0.0, 1.0);
   if (sheen > 0.02) {
     vec3 V = normalize(vViewPosition);
-    float ndotv = clamp(dot(normal, V), 0.0, 1.0);
-    float fres = pow(1.0 - ndotv, 3.8);
-    vec3 skyRef = mix(vec3(0.36, 0.48, 0.60), vec3(0.62, 0.72, 0.82), fres);
-    outgoingLight += skyRef * (0.04 + 0.24 * fres) * sheen;
+    // Clamp ndotv floor so micro-normal tire lugs never flash white grazing Fresnel rim
+    float ndotv = clamp(dot(normal, V), 0.24, 1.0);
+    float fres = pow(1.0 - ndotv, 4.0);
+    vec3 skyRef = mix(vec3(0.24, 0.34, 0.42), vec3(0.54, 0.66, 0.78), fres);
+    outgoingLight += skyRef * (0.02 + 0.16 * fres) * sheen;
   }
 }
 )GLSL");
@@ -832,20 +823,115 @@ mat3 fsOrTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   return mat;
 }
 
-// Conifer bough material with soft wrap lighting (prevents harsh black shadows inside crowns)
-MaterialPtr makeSpruceBoughMaterial(bool snowy) {
-  MaterialPtr mat = lambert({
+// Dynamic reflective rut puddle water shader (waterFill > 0.015 m: sky Fresnel reflection + murky wet mud depth)
+MaterialPtr makeRutPuddleMaterial(const UniformPtr& uTime) {
+  const char* const VS = R"GLSL(
+attribute float aFill;
+varying vec3 vWorldPos;
+varying float vFill;
+#include <fog_pars_vertex>
+void main() {
+  vFill = aFill;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  vec4 mvPosition = viewMatrix * wp;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}
+)GLSL";
+
+  const char* const FS = R"GLSL(
+uniform float uTime;
+varying vec3 vWorldPos;
+varying float vFill;
+#include <fog_pars_fragment>
+
+float pHash(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.5);
+  return fract(p.x * p.y);
+}
+float pNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(pHash(i), pHash(i + vec2(1.0, 0.0)), u.x),
+             mix(pHash(i + vec2(0.0, 1.0)), pHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float rippleH(vec2 p) {
+  float r1 = pNoise(p * 3.8 + vec2(uTime * 0.45, -uTime * 0.30));
+  float r2 = pNoise(p * 8.5 - vec2(uTime * 0.65, uTime * 0.50));
+  return r1 * 0.65 + r2 * 0.35;
+}
+
+void main() {
+  if (vFill < 0.015) discard;
+  vec2 p = vWorldPos.xz;
+  float eps = 0.035;
+  float h0 = rippleH(p);
+  float hx = rippleH(p + vec2(eps, 0.0));
+  float hz = rippleH(p + vec2(0.0, eps));
+  vec3 N = normalize(vec3((h0 - hx) * 0.55, 1.0, (h0 - hz) * 0.55));
+
+  vec3 V = normalize(cameraPosition - vWorldPos);
+  vec3 sunDir = normalize(vec3(0.32, 0.64, 0.70));
+  vec3 R = reflect(-V, N);
+
+  float ndotv = clamp(dot(N, V), 0.0, 1.0);
+  // Realistic Schlick Fresnel for murky muddy puddle water (dark translucent top-down, crisp sky mirror at grazing angles!)
+  float fresnel = 0.03 + 0.94 * pow(1.0 - ndotv, 4.2);
+
+  // Sky & taiga tree-canopy reflection gradient
+  float skyT = clamp(R.y * 1.45 + 0.05, 0.0, 1.0);
+  vec3 skyCol = mix(vec3(0.24, 0.34, 0.26), vec3(0.32, 0.56, 0.84), skyT);
+
+  // Rich murky dark chocolate-amber mud water underneath the Fresnel mirror surface
+  float depthK = clamp((vFill - 0.015) / 0.14, 0.0, 1.0);
+  vec3 muddyWater = mix(vec3(0.14, 0.095, 0.052), vec3(0.065, 0.046, 0.025), depthK);
+  vec3 col = mix(muddyWater, skyCol, clamp(fresnel * 0.88, 0.0, 0.90));
+
+  // Crisp directional sun specular glints across puddle micro-ripples
+  vec3 H = normalize(sunDir + V);
+  float spec = pow(clamp(dot(N, H), 0.0, 1.0), 180.0) * 1.85 + pow(clamp(dot(N, H), 0.0, 1.0), 32.0) * 0.20;
+  col += vec3(1.0, 0.95, 0.84) * spec;
+
+  float edgeFade = smoothstep(0.015, 0.045, vFill);
+  float alpha = edgeFade * mix(0.52, 0.88, clamp(depthK * 0.55 + fresnel * 0.60, 0.0, 1.0));
+  gl_FragColor = vec4(col, alpha);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}
+)GLSL";
+
+  return shaderMaterial(VS, FS, {{"uTime", uTime}},
+                        {.transparent = true, .side = Side::Double, .depthWrite = false, .fog = true});
+}
+
+  // Crystalline 3D extruded Voronoi fractured river ice material (pale blue-white frosted top + glowing turquoise sidewalls)
+MaterialPtr makeFracturedIceMaterial() {
+  MaterialPtr mat = phong({
       .color = Color(0xffffff),
-      .map = spruceBoughTexture(snowy),
       .vertexColors = true,
       .side = Side::Double,
-      .alphaTest = 0.42,
+      .specular = Color(0xe4f7ff),
+      .shininess = 135.0,
   });
   auto patch = std::make_shared<ShaderPatch>();
-  patch->key = snowy ? "offroad-spruce-snow-v1" : "offroad-spruce-green-v1";
+  patch->key = "offroad-voronoi-ice-slab-v2";
+  patch->after(ShaderPatch::Vertex, "common", "varying float vIceSideMask;\n");
+  patch->after(ShaderPatch::Vertex, "project_vertex", "vIceSideMask = 1.0 - smoothstep(0.35, 0.82, abs(normal.y));\n");
+  patch->after(ShaderPatch::Fragment, "common", "varying float vIceSideMask;\n");
   patch->before(ShaderPatch::Fragment, "opaque_fragment", R"GLSL(
-// Soft needle translucency so the shaded side of the canopy keeps volumetric depth
-outgoingLight += diffuseColor.rgb * vec3(0.11, 0.14, 0.11);
+{
+  vec3 V = normalize(vViewPosition);
+  float ndotv = clamp(dot(normal, V), 0.0, 1.0);
+  float fres = pow(1.0 - ndotv, 3.2);
+  // Glacial sky reflection + crystalline translucent cyan fracture-edge glow
+  vec3 glacialSky = mix(vec3(0.52, 0.78, 0.94), vec3(0.84, 0.95, 1.0), fres);
+  outgoingLight += glacialSky * (0.08 + 0.34 * fres);
+  outgoingLight += vec3(0.18, 0.44, 0.56) * vIceSideMask * (0.38 + 0.35 * (1.0 - ndotv));
+}
 )GLSL");
   mat->patch = patch;
   return mat;
@@ -853,8 +939,8 @@ outgoingLight += diffuseColor.rgb * vec3(0.11, 0.14, 0.11);
 
 // Animated river/bog water shader (Fresnel + dual-octave current ripples + shoreline foam)
 MaterialPtr makeRiverWaterMaterial(const std::string& mapId, const UniformPtr& uTime, const UniformPtr& uFlow) {
-  const Color shallowCol = (mapId == "swamp_crossing") ? Color(0x3a4424) : (mapId == "frozen_river" ? Color(0x2d6888) : Color(0x3b584e));
-  const Color deepCol = (mapId == "swamp_crossing") ? Color(0x1b2414) : (mapId == "frozen_river" ? Color(0x0c2c44) : Color(0x13303d));
+  const Color shallowCol = (mapId == "swamp_crossing") ? Color(0x3a4424) : (mapId == "frozen_river" ? Color(0x225a7a) : Color(0x365249));
+  const Color deepCol = (mapId == "swamp_crossing") ? Color(0x1a2213) : (mapId == "frozen_river" ? Color(0x09243a) : Color(0x112b36));
   const Color foamCol = (mapId == "swamp_crossing") ? Color(0x889174) : Color(0xdce8f2);
 
   const char* const VS = R"GLSL(
@@ -920,7 +1006,6 @@ void main() {
   float ndotv = clamp(dot(N, V), 0.0, 1.0);
   float fresnel = 0.04 + 0.96 * pow(1.0 - ndotv, 4.2);
 
-  // Sky and taiga haze reflection
   float skyT = clamp(R.y * 1.35 + 0.12, 0.0, 1.0);
   vec3 skyCol = mix(vec3(0.68, 0.78, 0.86), vec3(0.24, 0.48, 0.78), skyT);
 
@@ -928,12 +1013,10 @@ void main() {
   vec3 bodyCol = mix(uShallow, uDeep, depthK);
   vec3 col = mix(bodyCol, skyCol, clamp(fresnel * 0.85 + 0.08, 0.0, 0.92));
 
-  // Sun glints across the ripples
   vec3 H = normalize(sunDir + V);
   float spec = pow(clamp(dot(N, H), 0.0, 1.0), 120.0) * 1.35 + pow(clamp(dot(N, H), 0.0, 1.0), 22.0) * 0.18;
   col += vec3(1.0, 0.96, 0.86) * spec;
 
-  // Animated shoreline foam and shallow-water edge (soft natural margin without a white band on distant banks)
   float edgeBand = (1.0 - smoothstep(0.0, 0.20, abs(vDepth))) * smoothstep(-0.02, 0.05, vDepth);
   float foamNoise = smoothstep(0.46, 0.78, h0 + edgeBand * 0.25);
   float foam = edgeBand * foamNoise * 0.36;
@@ -959,99 +1042,122 @@ void main() {
       {.transparent = true, .side = Side::Double, .depthWrite = false, .fog = true});
 }
 
-// Biome color and PBR splat weights (wetness, snow, mud, ice) for each terrain cell
-void surfaceBiomeAndSplat(const OffroadTerrain::Cell& c, double wx, double wz, double slope,
+// Biome color and PBR splat weights (wetness, snow, mud, ice) for coarse cell or voxel column
+void computeBiomeAndSplat(OffroadSurface surf, float rutDepth, float bermLift, float waterFill, float iceIntegrity,
+                          float waterProx, double wx, double wz, double slope,
                           float& r, float& g, float& b, float& outWet, float& outSnow, float& outMud, float& outIce) {
-  const float rutDark = std::clamp(c.rutDepth * 0.95f, 0.0f, 0.52f);
-  const float waterProx = std::clamp(static_cast<float>((c.waterY - (c.baseH - c.rutDepth) + 0.38f) / 0.55f), 0.0f, 1.0f);
-  const double var = 0.90 + 0.20 * std::sin(wx * 0.11 + wz * 0.09) * std::cos(wx * 0.06 - wz * 0.13);
+  const float rutDark = std::clamp(rutDepth * 0.95f, 0.0f, 0.50f);
+  const float bermBoost = std::clamp(bermLift * 0.65f, 0.0f, 0.18f);
+  const double var = 0.92 + 0.16 * std::sin(wx * 0.11 + wz * 0.09) * std::cos(wx * 0.06 - wz * 0.13);
 
-  outWet = std::clamp(c.rutDepth * 2.15f + waterProx * 0.55f, 0.0f, 1.0f);
+  outWet = std::clamp(rutDepth * 2.25f + waterFill * 4.5f + waterProx * 0.45f, 0.0f, 1.0f);
   outSnow = 0.0f;
   outMud = 0.0f;
   outIce = 0.0f;
 
-  switch (c.surface) {
+  switch (surf) {
     case OffroadSurface::Dirt: {
-      // Mossy forest floor with rocky patches on steep slopes
-      const float rock = std::clamp(static_cast<float>((slope - 0.18) * 2.2), 0.0f, 0.70f);
-      r = static_cast<float>((0.17 * var) * (1.0 - rock) + 0.28 * rock);
-      g = static_cast<float>((0.25 * var) * (1.0 - rock) + 0.27 * rock);
-      b = static_cast<float>((0.11 * var) * (1.0 - rock) + 0.24 * rock);
-      r = std::max(0.03f, r - rutDark * 0.14f);
-      g = std::max(0.04f, g - rutDark * 0.17f);
-      b = std::max(0.02f, b - rutDark * 0.08f);
+      const float rock = std::clamp(static_cast<float>((slope - 0.16) * 2.2), 0.0f, 0.72f);
+      r = static_cast<float>((0.34 * var) * (1.0 - rock) + 0.42 * rock);
+      g = static_cast<float>((0.40 * var) * (1.0 - rock) + 0.41 * rock);
+      b = static_cast<float>((0.25 * var) * (1.0 - rock) + 0.38 * rock);
+      r = std::max(0.05f, r - rutDark * 0.16f + bermBoost * 0.25f);
+      g = std::max(0.06f, g - rutDark * 0.20f + bermBoost * 0.16f);
+      b = std::max(0.04f, b - rutDark * 0.10f + bermBoost * 0.10f);
+      if (rutDepth > 0.02f) outMud = std::clamp(rutDepth * 4.0f, 0.0f, 0.85f);
       break;
     }
     case OffroadSurface::Mud:
-      r = std::max(0.03f, static_cast<float>(0.18 * var) - rutDark * 0.12f);
-      g = std::max(0.02f, static_cast<float>(0.12 * var) - rutDark * 0.085f);
-      b = std::max(0.015f, static_cast<float>(0.072 * var) - rutDark * 0.05f);
-      outMud = 0.95f;
-      outWet = std::max(outWet, std::clamp(0.28f + c.rutDepth * 2.6f, 0.0f, 1.0f));
+      r = std::clamp(static_cast<float>(0.34 * var) - rutDark * 0.15f + bermBoost * 0.30f, 0.07f, 0.62f);
+      g = std::clamp(static_cast<float>(0.26 * var) - rutDark * 0.12f + bermBoost * 0.22f, 0.05f, 0.48f);
+      b = std::clamp(static_cast<float>(0.17 * var) - rutDark * 0.08f + bermBoost * 0.14f, 0.035f, 0.34f);
+      outMud = 0.96f;
+      outWet = std::max(outWet, std::clamp(0.32f + rutDepth * 2.8f + waterFill * 5.0f, 0.0f, 1.0f));
       break;
     case OffroadSurface::DeepSwamp:
-      r = std::max(0.02f, static_cast<float>(0.095 * var) - rutDark * 0.05f);
-      g = std::max(0.025f, static_cast<float>(0.115 * var) - rutDark * 0.06f);
-      b = std::max(0.015f, static_cast<float>(0.060 * var) - rutDark * 0.035f);
+      r = std::clamp(static_cast<float>(0.21 * var) - rutDark * 0.08f + bermBoost * 0.22f, 0.04f, 0.45f);
+      g = std::clamp(static_cast<float>(0.22 * var) - rutDark * 0.08f + bermBoost * 0.18f, 0.045f, 0.42f);
+      b = std::clamp(static_cast<float>(0.13 * var) - rutDark * 0.05f + bermBoost * 0.10f, 0.03f, 0.28f);
       outMud = 1.0f;
-      outWet = std::max(outWet, 0.72f);
+      outWet = std::max(outWet, 0.75f);
       break;
     case OffroadSurface::DeepSnow:
-      r = 0.91f - rutDark * 0.50f;
-      g = 0.94f - rutDark * 0.42f;
-      b = 0.98f - rutDark * 0.28f;
+      r = std::clamp(0.90f - rutDark * 0.36f + bermBoost * 0.10f, 0.50f, 0.98f);
+      g = std::clamp(0.93f - rutDark * 0.28f + bermBoost * 0.10f, 0.56f, 0.99f);
+      b = std::clamp(0.98f - rutDark * 0.16f + bermBoost * 0.06f, 0.68f, 1.00f);
       outSnow = 1.0f;
-      outWet = std::clamp(c.rutDepth * 1.4f, 0.0f, 0.65f);
+      outWet = std::clamp(rutDepth * 0.85f, 0.0f, 0.40f);
       break;
     case OffroadSurface::RiverBed:
-      r = 0.24f;
-      g = 0.25f;
-      b = 0.21f;
-      outMud = 0.75f;
+      r = 0.28f;
+      g = 0.29f;
+      b = 0.25f;
+      outMud = 0.65f;
       outWet = 0.95f;
       break;
     case OffroadSurface::ThinIce:
-      if (c.iceIntegrity > 0.25f) {
-        const float stress = 1.0f - c.iceIntegrity;
-        r = 0.64f - stress * 0.30f;
-        g = 0.82f - stress * 0.24f;
-        b = 0.95f - stress * 0.14f;
+      if (iceIntegrity > 0.25f) {
+        const float stress = 1.0f - iceIntegrity;
+        r = 0.66f - stress * 0.26f;
+        g = 0.84f - stress * 0.20f;
+        b = 0.96f - stress * 0.10f;
         outIce = 1.0f;
-        outWet = 0.80f;
+        outWet = 0.82f;
       } else {
-        r = 0.11f;
-        g = 0.21f;
-        b = 0.29f;
+        r = 0.10f;
+        g = 0.22f;
+        b = 0.32f;
         outWet = 1.0f;
       }
       break;
     case OffroadSurface::ThickIce:
-      r = 0.74f;
-      g = 0.87f;
-      b = 0.96f;
-      outIce = 0.95f;
-      outWet = 0.68f;
+      r = 0.76f;
+      g = 0.89f;
+      b = 0.98f;
+      outIce = 0.96f;
+      outWet = 0.70f;
       break;
     case OffroadSurface::LogBridge:
-      r = 0.34f;
-      g = 0.24f;
-      b = 0.15f;
-      outMud = 0.45f;
+      r = 0.42f;
+      g = 0.32f;
+      b = 0.22f;
+      outMud = 0.40f;
       outWet = 0.35f;
       break;
   }
 }
 
-std::string toLowerStr(std::string_view s) {
-  std::string out(s);
-  for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  return out;
+void surfaceBiomeAndSplat(const OffroadTerrain::Cell& c, double wx, double wz, double slope,
+                          float& r, float& g, float& b, float& outWet, float& outSnow, float& outMud, float& outIce) {
+  const float waterProx = std::clamp(static_cast<float>((c.waterY - (c.baseH - c.rutDepth) + 0.38f) / 0.55f), 0.0f, 1.0f);
+  computeBiomeAndSplat(c.surface, c.rutDepth, c.bermH, 0.0f, c.iceIntegrity, waterProx, wx, wz, slope,
+                       r, g, b, outWet, outSnow, outMud, outIce);
+}
+
+bool isCoatableTireMat(const std::string& name) {
+  const std::string lo = toLowerStr(name);
+  return lo.find("tire") != std::string::npos || lo.find("tyre") != std::string::npos ||
+         lo.find("wheel_steel") != std::string::npos || lo.find("rim") != std::string::npos;
+}
+
+bool isCoatableBodyMat(const std::string& name) {
+  const std::string lo = toLowerStr(name);
+  return lo.find("chassis") != std::string::npos || lo.find("plastic_trim") != std::string::npos ||
+         lo.find("bumper") != std::string::npos || lo.find("mudflap") != std::string::npos;
 }
 
 }  // namespace
 
 // ----------------------------------------------------------------------------- OffroadRenderer
+
+void OffroadRenderer::setPbrTextureDir(std::string dir) {
+  while (!dir.empty() && dir.back() == '/') dir.pop_back();
+  pbrDirStorage() = std::move(dir);
+}
+
+const std::string& OffroadRenderer::pbrTextureDir() {
+  return pbrDirStorage();
+}
 
 OffroadRenderer::OffroadRenderer() { root->name = "offroad:world"; }
 
@@ -1064,10 +1170,28 @@ void OffroadRenderer::clear() {
   root->clear();
   terrainGeo_.reset();
   terrainMesh_.reset();
+  uClipCenter_.reset();
+  uClipInnerR_.reset();
   skirtMesh_.reset();
+  clipVerts_.clear();
+  clipGridToVert_.clear();
+  clipBaseQuads_.clear();
+  clipGeo_.reset();
+  clipMesh_.reset();
+  clipmapTriCount_ = 0;
+  clipCenterInit_ = false;
+  clipSeenWindowVer_ = 0;
+  rutPuddleGeo_.reset();
+  rutPuddleMesh_.reset();
+  puddlePos_.reset();
+  puddleFill_.reset();
+  puddleIdxBuf_.clear();
+  uPuddleTime_.reset();
   waterMesh_.reset();
   uWaterTime_.reset();
   uWaterFlow_.reset();
+  fracturedIceGeo_.reset();
+  fracturedIceMesh_.reset();
   iceFloesMesh_.reset();
   iceFloeBase_.clear();
   iceFloePhase_.clear();
@@ -1075,6 +1199,10 @@ void OffroadRenderer::clear() {
   cpGroup_.reset();
   winchCable_.reset();
   winchRing_.reset();
+  clodPool_.clear();
+  clodLive_ = 0;
+  clodNext_ = 0;
+  clodMesh_.reset();
   sprayPool_.clear();
   sprayLive_ = 0;
   sprayNext_ = 0;
@@ -1104,9 +1232,8 @@ void OffroadRenderer::build(OffroadSession& session) {
     for (int gx = 0; gx < N; gx++) {
       const size_t i = static_cast<size_t>(gz) * N + static_cast<size_t>(gx);
       const float wx = static_cast<float>(t.worldX(gx));
-      // World UV coordinates (tile repeats every 4.8 m for crisp mud clumps and gravel texture)
-      uv[i * 2 + 0] = wx / 4.8f;
-      uv[i * 2 + 1] = wz / 4.8f;
+      uv[i * 2 + 0] = wx / 2.8f;
+      uv[i * 2 + 1] = wz / 2.8f;
     }
   }
 
@@ -1138,23 +1265,31 @@ void OffroadRenderer::build(OffroadSession& session) {
   terrainGeo_->setAttribute("aSplat", sAttr);
   terrainGeo_->setIndex(idx);
 
-  MaterialPtr terrMat = makeTerrainMaterial();
+  uClipCenter_ = uniform(Vector2(t.spawnX, t.spawnZ));
+  uClipInnerR_ = uniform((CLIP_RAD - 8.5) * OffroadTerrain::VOXEL_CELL_M);
+  MaterialPtr terrMat = makeTerrainPbrMaterial(false, uClipCenter_, uClipInnerR_);
   terrainMesh_ = make<Mesh>(terrainGeo_, terrMat);
   terrainMesh_->name = "offroad:terrain";
   terrainMesh_->receiveShadow = true;
   root->add(terrainMesh_);
   syncTerrainMesh(t, true);
 
-  // Outer taiga valley skirt to the horizon (so the 192x192 m boundary never drops off into sky)
+  // Dense near-field 15 cm vertex-displaced clipmap (1 draw call) + dynamic reflective rut puddle layer (1 draw call)
+  buildClipmap(t);
+  syncClipmap(t, t.spawnX, t.spawnZ, true);
+
+  // Outer valley skirt to the horizon (Poly Haven PBR textured)
   buildHorizonSkirt(t);
 
-  // Animated river/bog water + floating ice floes on frozen_river
+  // Animated river/bog water + dynamic 3D extruded Voronoi fractured ice slabs
   buildWater(t);
+  buildFracturedIce();
+  syncFracturedIce(t);
 
-  // Realistic taiga spruce forest (200+ trees in 2 draw calls), split boulders, and fallen logs
+  // Real CC0 3D European forest (conifer, birch, broadleaf, shrubs), Poly Haven mossy granite boulders, fallen logs
   buildForestAndRocks(t);
 
-  // Real 3D logs of the corduroy log bridge along OffroadSurface::LogBridge
+  // Real 3D corduroy log bridge textured with Poly Haven moss_wood PBR
   buildLogBridges(t);
 
   // Glowing route checkpoint rings
@@ -1179,9 +1314,318 @@ void OffroadRenderer::build(OffroadSession& session) {
   winchRing_->visible = false;
   root->add(winchCable_, winchRing_);
 
-  // Unified single-pass Points pool for mud, snow, and water spray
+  // 3D volumetric flung mud/snow clod chunk pool (InstancedMesh, 1 draw call) + fine spray mist pool
+  buildClodPool(t.mapId == "frozen_river");
   buildSprayPool();
 }
+
+// ----------------------------------------------------------------------------- Near-Field 15 cm Clipmap & Rut Puddle Layer
+
+void OffroadRenderer::buildClipmap(OffroadTerrain& t) {
+  (void)t;
+  const int D = CLIP_RAD * 2 + 1;
+  clipGridToVert_.assign(static_cast<size_t>(D) * D, -1);
+  clipVerts_.clear();
+  clipBaseQuads_.clear();
+
+  const double rMax = static_cast<double>(CLIP_RAD) + 0.25;
+  const double rInner = static_cast<double>(CLIP_RAD - 8);
+  for (int dz = -CLIP_RAD; dz <= CLIP_RAD; dz++) {
+    for (int dx = -CLIP_RAD; dx <= CLIP_RAD; dx++) {
+      const double r = std::hypot(static_cast<double>(dx), static_cast<double>(dz));
+      if (r > rMax) continue;
+      const float morph = static_cast<float>(std::clamp((r - rInner) / std::max(1.0, rMax - rInner), 0.0, 1.0));
+      const int vid = static_cast<int>(clipVerts_.size());
+      clipVerts_.push_back(ClipVertex{dx, dz, morph * morph * (3.0f - 2.0f * morph)});
+      clipGridToVert_[static_cast<size_t>(dz + CLIP_RAD) * D + static_cast<size_t>(dx + CLIP_RAD)] = vid;
+    }
+  }
+
+  std::vector<uint32_t> idx;
+  idx.reserve(clipVerts_.size() * 6);
+  clipBaseQuads_.reserve(clipVerts_.size() * 4);
+  for (int z = 0; z < D - 1; z++) {
+    for (int x = 0; x < D - 1; x++) {
+      const int v00 = clipGridToVert_[static_cast<size_t>(z) * D + static_cast<size_t>(x)];
+      const int v10 = clipGridToVert_[static_cast<size_t>(z) * D + static_cast<size_t>(x + 1)];
+      const int v01 = clipGridToVert_[static_cast<size_t>(z + 1) * D + static_cast<size_t>(x)];
+      const int v11 = clipGridToVert_[static_cast<size_t>(z + 1) * D + static_cast<size_t>(x + 1)];
+      if (v00 < 0 || v10 < 0 || v01 < 0 || v11 < 0) continue;
+      const uint32_t a = static_cast<uint32_t>(v00);
+      const uint32_t b = static_cast<uint32_t>(v10);
+      const uint32_t c = static_cast<uint32_t>(v01);
+      const uint32_t d = static_cast<uint32_t>(v11);
+      idx.insert(idx.end(), {a, c, b, b, c, d});
+      clipBaseQuads_.insert(clipBaseQuads_.end(), {a, b, c, d});
+    }
+  }
+
+  clipmapTriCount_ = idx.size() / 3;
+  const size_t vc = clipVerts_.size();
+
+  auto pAttr = attr(std::vector<float>(vc * 3, 0.0f), 3);
+  auto nAttr = attr(std::vector<float>(vc * 3, 0.0f), 3);
+  auto cAttr = attr(std::vector<float>(vc * 3, 0.5f), 3);
+  auto uAttr = attr(std::vector<float>(vc * 2, 0.0f), 2);
+  auto sAttr = attr(std::vector<float>(vc * 4, 0.0f), 4);
+  auto vAttr = attr(std::vector<float>(vc * 4, 0.0f), 4);
+  pAttr->setDynamic();
+  nAttr->setDynamic();
+  cAttr->setDynamic();
+  uAttr->setDynamic();
+  sAttr->setDynamic();
+  vAttr->setDynamic();
+
+  clipGeo_ = make<BufferGeometry>();
+  clipGeo_->setAttribute("position", pAttr);
+  clipGeo_->setAttribute("normal", nAttr);
+  clipGeo_->setAttribute("color", cAttr);
+  clipGeo_->setAttribute("uv", uAttr);
+  clipGeo_->setAttribute("aSplat", sAttr);
+  clipGeo_->setAttribute("aVoxel", vAttr);
+  clipGeo_->setIndex(idx);
+
+  MaterialPtr clipMat = makeTerrainPbrMaterial(true, nullptr, nullptr);
+  clipMesh_ = make<Mesh>(clipGeo_, clipMat);
+  clipMesh_->name = "offroad:voxelClipmap";
+  clipMesh_->receiveShadow = true;
+  clipMesh_->frustumCulled = false;
+  root->add(clipMesh_);
+
+  // Dynamic reflective rut puddle water mesh sharing the clipmap disk vertices (1 draw call)
+  puddlePos_ = attr(std::vector<float>(vc * 3, 0.0f), 3);
+  puddleFill_ = attr(std::vector<float>(vc, 0.0f), 1);
+  puddlePos_->setDynamic();
+  puddleFill_->setDynamic();
+  puddleIdxBuf_.assign(idx.size(), 0u);
+  auto puddleIdxAttr = attr(std::vector<uint32_t>(idx.size(), 0u), 1);
+  puddleIdxAttr->setDynamic();
+
+  rutPuddleGeo_ = make<BufferGeometry>();
+  rutPuddleGeo_->setAttribute("position", puddlePos_);
+  rutPuddleGeo_->setAttribute("aFill", puddleFill_);
+  rutPuddleGeo_->index = puddleIdxAttr;
+  rutPuddleGeo_->setDrawRange(0, 0);
+
+  uPuddleTime_ = uniform(0.0);
+  rutPuddleMesh_ = make<Mesh>(rutPuddleGeo_, makeRutPuddleMaterial(uPuddleTime_));
+  rutPuddleMesh_->name = "offroad:rutPuddles";
+  rutPuddleMesh_->renderOrder = 2;
+  rutPuddleMesh_->frustumCulled = false;
+  rutPuddleMesh_->visible = false;
+  root->add(rutPuddleMesh_);
+}
+
+void OffroadRenderer::syncClipmap(OffroadTerrain& t, double focusX, double focusZ, bool force) {
+  if (!clipGeo_ || !t.voxelReady) return;
+  const int targetIx = static_cast<int>(std::floor(focusX / OffroadTerrain::VOXEL_CELL_M + 0.5));
+  const int targetIz = static_cast<int>(std::floor(focusZ / OffroadTerrain::VOXEL_CELL_M + 0.5));
+
+  bool fullRebuild = force || !clipCenterInit_ || (t.voxelWindowVersion != clipSeenWindowVer_) || t.voxelFullDirty;
+  if (!fullRebuild && (std::abs(targetIx - clipCenterIx_) >= 10 || std::abs(targetIz - clipCenterIz_) >= 10)) {
+    fullRebuild = true;
+  }
+  if (!fullRebuild && !t.voxelDirty) return;
+
+  if (fullRebuild) {
+    clipCenterIx_ = targetIx;
+    clipCenterIz_ = targetIz;
+    clipCenterInit_ = true;
+    clipSeenWindowVer_ = t.voxelWindowVersion;
+    if (uClipCenter_) {
+      uClipCenter_->value = Vector2(static_cast<double>(clipCenterIx_) * OffroadTerrain::VOXEL_CELL_M,
+                                    static_cast<double>(clipCenterIz_) * OffroadTerrain::VOXEL_CELL_M);
+    }
+  }
+
+  AttrPtr p = clipGeo_->getAttribute("position");
+  AttrPtr n = clipGeo_->getAttribute("normal");
+  AttrPtr c = clipGeo_->getAttribute("color");
+  AttrPtr u = clipGeo_->getAttribute("uv");
+  AttrPtr s = clipGeo_->getAttribute("aSplat");
+  AttrPtr vox = clipGeo_->getAttribute("aVoxel");
+  if (!p || !n || !c || !u || !s || !vox) return;
+
+  const int dirtyIx0 = t.voxelOriginIx + t.voxelDirtyX0 - 1;
+  const int dirtyIx1 = t.voxelOriginIx + t.voxelDirtyX1 + 1;
+  const int dirtyIz0 = t.voxelOriginIz + t.voxelDirtyZ0 - 1;
+  const int dirtyIz1 = t.voxelOriginIz + t.voxelDirtyZ1 + 1;
+
+  auto heightAtGlobal = [&](int ix, int iz) -> double {
+    int lx = 0, lz = 0;
+    if (t.inVoxelGlobal(ix, iz, lx, lz)) {
+      return static_cast<double>(t.voxelAt(lx, lz).surfaceY());
+    }
+    return t.coarseSurfaceY(static_cast<double>(ix) * OffroadTerrain::VOXEL_CELL_M,
+                            static_cast<double>(iz) * OffroadTerrain::VOXEL_CELL_M);
+  };
+
+  constexpr double INV_2CELL = 1.0 / (2.0 * OffroadTerrain::VOXEL_CELL_M);
+  const size_t vc = clipVerts_.size();
+
+  for (size_t i = 0; i < vc; i++) {
+    const ClipVertex& cv = clipVerts_[i];
+    const int ix = clipCenterIx_ + cv.dx;
+    const int iz = clipCenterIz_ + cv.dz;
+    if (!fullRebuild && (ix < dirtyIx0 || ix > dirtyIx1 || iz < dirtyIz0 || iz > dirtyIz1)) continue;
+
+    const double wx = static_cast<double>(ix) * OffroadTerrain::VOXEL_CELL_M;
+    const double wz = static_cast<double>(iz) * OffroadTerrain::VOXEL_CELL_M;
+
+    int lx = 0, lz = 0;
+    const bool inVox = t.inVoxelGlobal(ix, iz, lx, lz);
+    const double coarseY = t.coarseSurfaceY(wx, wz);
+    double wy = coarseY;
+    float rut = 0.0f, berm = 0.0f, wFill = 0.0f, tread = 0.0f, treadAng = 0.0f;
+    OffroadSurface surf = OffroadSurface::Dirt;
+    float iceInt = 1.0f;
+    float waterProx = 0.0f;
+
+    int gx = 0, gz = 0;
+    t.inGrid(wx, wz, gx, gz);
+    gx = std::clamp(gx, 0, OffroadTerrain::GRID_N - 1);
+    gz = std::clamp(gz, 0, OffroadTerrain::GRID_N - 1);
+    const OffroadTerrain::Cell& cc = t.cellAt(gx, gz);
+    iceInt = cc.iceIntegrity;
+
+    if (inVox) {
+      const VoxelColumn& col = t.voxelAt(lx, lz);
+      const double voxY = static_cast<double>(col.surfaceY());
+      wy = voxY * (1.0 - static_cast<double>(cv.morph)) + coarseY * static_cast<double>(cv.morph);
+      if (cv.morph > 0.85f) wy -= 0.008 * static_cast<double>((cv.morph - 0.85f) / 0.15f);
+      rut = col.rutDepth();
+      berm = col.bermLift();
+      wFill = col.waterFill * (1.0f - cv.morph);
+      tread = col.treadStamp * (1.0f - cv.morph);
+      treadAng = col.treadAngle;
+      surf = col.surface;
+      // Intact voxel ice columns bordering a jagged fracture hole stay crisp icy blue-white (never dark riverbed!)
+      if (surf == OffroadSurface::ThinIce || surf == OffroadSurface::ThickIce) {
+        iceInt = std::max(iceInt, 0.74f);
+      }
+      waterProx = std::clamp(static_cast<float>((cc.waterY - static_cast<float>(voxY) + 0.36f) / 0.52f), 0.0f, 1.0f);
+    } else {
+      surf = cc.surface;
+      rut = cc.rutDepth;
+      berm = cc.bermH;
+    }
+
+    // Crisp 15 cm finite-difference normal capturing sculpted rut walls, extruded berms & central crown ridge
+    const double hL = heightAtGlobal(ix - 1, iz);
+    const double hR = heightAtGlobal(ix + 1, iz);
+    const double hD = heightAtGlobal(ix, iz - 1);
+    const double hU = heightAtGlobal(ix, iz + 1);
+    const double dhdx = (hR - hL) * INV_2CELL;
+    const double dhdz = (hU - hD) * INV_2CELL;
+    const double invL = 1.0 / std::sqrt(dhdx * dhdx + 1.0 + dhdz * dhdz);
+
+    p->f32[i * 3 + 0] = static_cast<float>(wx);
+    p->f32[i * 3 + 1] = static_cast<float>(wy);
+    p->f32[i * 3 + 2] = static_cast<float>(wz);
+
+    n->f32[i * 3 + 0] = static_cast<float>(-dhdx * invL);
+    n->f32[i * 3 + 1] = static_cast<float>(invL);
+    n->f32[i * 3 + 2] = static_cast<float>(-dhdz * invL);
+
+    u->f32[i * 2 + 0] = static_cast<float>(wx / 2.8);
+    u->f32[i * 2 + 1] = static_cast<float>(wz / 2.8);
+
+    float cr = 0.4f, cg = 0.35f, cb = 0.25f;
+    float wet = 0.0f, snow = 0.0f, mud = 0.0f, ice = 0.0f;
+    computeBiomeAndSplat(surf, rut, berm, wFill, iceInt, waterProx, wx, wz, 1.0 - invL,
+                         cr, cg, cb, wet, snow, mud, ice);
+    c->f32[i * 3 + 0] = cr;
+    c->f32[i * 3 + 1] = cg;
+    c->f32[i * 3 + 2] = cb;
+
+    s->f32[i * 4 + 0] = wet;
+    s->f32[i * 4 + 1] = snow;
+    s->f32[i * 4 + 2] = mud;
+    s->f32[i * 4 + 3] = ice;
+
+    vox->f32[i * 4 + 0] = rut;
+    vox->f32[i * 4 + 1] = wFill;
+    vox->f32[i * 4 + 2] = tread;
+    vox->f32[i * 4 + 3] = treadAng;
+
+    // Record puddle horizontal water surface where waterFill > 0.008 m (dry neighbors resolved flat in pass below!)
+    if (puddlePos_ && puddleFill_) {
+      puddlePos_->f32[i * 3 + 0] = static_cast<float>(wx);
+      puddlePos_->f32[i * 3 + 2] = static_cast<float>(wz);
+      const bool riverOrIce = (surf == OffroadSurface::RiverBed || surf == OffroadSurface::ThinIce ||
+                               surf == OffroadSurface::ThickIce || surf == OffroadSurface::DeepSnow);
+      const float effFill = riverOrIce ? 0.0f : wFill;
+      puddleFill_->f32[i] = effFill;
+      puddlePos_->f32[i * 3 + 1] = static_cast<float>(wy + static_cast<double>(effFill));
+    }
+  }
+
+  p->needsUpdate();
+  n->needsUpdate();
+  c->needsUpdate();
+  u->needsUpdate();
+  s->needsUpdate();
+  vox->needsUpdate();
+  if (fullRebuild) clipGeo_->computeBoundingSphere();
+
+  // Keep every rut-puddle quad dead-flat horizontal at local groundwater level (dry border vertices inherit
+  // neighbor waterline elevation so depth-testing slices cleanly against the 3D mud rut walls with zero climbing sheets!)
+  if (rutPuddleGeo_ && rutPuddleMesh_ && rutPuddleGeo_->index && puddlePos_ && puddleFill_) {
+    const int D = CLIP_RAD * 2 + 1;
+    for (size_t i = 0; i < vc; i++) {
+      if (puddleFill_->f32[i] >= 0.008f) continue;
+      const ClipVertex& cv = clipVerts_[i];
+      const int gx = cv.dx + CLIP_RAD;
+      const int gz = cv.dz + CLIP_RAD;
+      float sumY = 0.0f;
+      int cnt = 0;
+      for (int oz = -1; oz <= 1; oz++) {
+        const int nz = gz + oz;
+        if (nz < 0 || nz >= D) continue;
+        for (int ox = -1; ox <= 1; ox++) {
+          const int nx = gx + ox;
+          if (nx < 0 || nx >= D) continue;
+          const int nv = clipGridToVert_[static_cast<size_t>(nz) * D + static_cast<size_t>(nx)];
+          if (nv >= 0 && puddleFill_->f32[static_cast<size_t>(nv)] >= 0.012f) {
+            sumY += puddlePos_->f32[static_cast<size_t>(nv) * 3 + 1];
+            cnt++;
+          }
+        }
+      }
+      if (cnt > 0) {
+        puddlePos_->f32[i * 3 + 1] = sumY / static_cast<float>(cnt);
+      }
+    }
+
+    uint32_t* outIdx = rutPuddleGeo_->index->u32.data();
+    size_t writeCount = 0;
+    const size_t qCount = clipBaseQuads_.size();
+    for (size_t q = 0; q < qCount; q += 4) {
+      const uint32_t a = clipBaseQuads_[q + 0];
+      const uint32_t b = clipBaseQuads_[q + 1];
+      const uint32_t c0 = clipBaseQuads_[q + 2];
+      const uint32_t d = clipBaseQuads_[q + 3];
+      const float maxF = std::max({puddleFill_->f32[a], puddleFill_->f32[b], puddleFill_->f32[c0], puddleFill_->f32[d]});
+      if (maxF < 0.015f) continue;
+      outIdx[writeCount++] = a;
+      outIdx[writeCount++] = c0;
+      outIdx[writeCount++] = b;
+      outIdx[writeCount++] = b;
+      outIdx[writeCount++] = c0;
+      outIdx[writeCount++] = d;
+    }
+    puddlePos_->needsUpdate();
+    puddleFill_->needsUpdate();
+    rutPuddleGeo_->index->needsUpdate();
+    rutPuddleGeo_->setDrawRange(0, static_cast<int>(writeCount));
+    rutPuddleMesh_->visible = (writeCount > 0);
+  }
+
+  t.voxelDirty = false;
+  t.voxelFullDirty = false;
+}
+
+// ----------------------------------------------------------------------------- Horizon Skirt, Water & Voronoi Fractured Ice
 
 void OffroadRenderer::buildHorizonSkirt(const OffroadTerrain& t) {
   const int N = OffroadTerrain::GRID_N;
@@ -1194,7 +1638,7 @@ void OffroadRenderer::buildHorizonSkirt(const OffroadTerrain& t) {
   const bool snowy = (t.mapId == "frozen_river");
   constexpr int ANG = 72;
   constexpr int RINGS = 6;
-  const std::array<double, RINGS> ringD = {0.0, 26.0, 68.0, 130.0, 220.0, 340.0};
+  const std::array<double, RINGS> ringD = {0.0, 38.0, 88.0, 160.0, 250.0, 380.0};
 
   std::vector<float> pos, col, uv;
   std::vector<uint32_t> idx;
@@ -1221,18 +1665,18 @@ void OffroadRenderer::buildHorizonSkirt(const OffroadTerrain& t) {
 
       const double ridge = (r == 0)
                                ? -0.02
-                               : (std::pow(static_cast<double>(r) / (RINGS - 1), 1.35) * 32.0 *
+                               : (std::pow(static_cast<double>(r) / (RINGS - 1), 1.45) * 18.0 *
                                   (0.55 + 0.45 * std::sin(ang * 3.0 + 0.6) * std::cos(ang * 2.0 - 0.9) +
                                    0.25 * std::sin(ang * 7.0 + 1.2)));
       const double wy = edgeY + ridge;
       pos.insert(pos.end(), {static_cast<float>(wx), static_cast<float>(wy), static_cast<float>(wz)});
       uv.insert(uv.end(), {static_cast<float>(wx / 14.0), static_cast<float>(wz / 14.0)});
       if (snowy) {
-        const float k = 0.84f - static_cast<float>(r) * 0.03f;
+        const float k = 0.90f - static_cast<float>(r) * 0.02f;
         col.insert(col.end(), {k * 0.94f, k * 0.97f, k * 1.02f});
       } else {
-        const float k = 1.0f - static_cast<float>(r) * 0.07f;
-        col.insert(col.end(), {0.14f * k, 0.22f * k, 0.11f * k});
+        const float k = 1.0f - static_cast<float>(r) * 0.05f;
+        col.insert(col.end(), {0.34f * k, 0.44f * k, 0.25f * k});
       }
     }
   }
@@ -1242,7 +1686,6 @@ void OffroadRenderer::buildHorizonSkirt(const OffroadTerrain& t) {
       const uint32_t i1 = i0 + 1;
       const uint32_t i2 = i0 + static_cast<uint32_t>(ANG + 1);
       const uint32_t i3 = i2 + 1;
-      // Counter-clockwise winding viewed from above (+Y normals upward!)
       idx.insert(idx.end(), {i0, i1, i2, i1, i3, i2});
     }
   }
@@ -1255,7 +1698,10 @@ void OffroadRenderer::buildHorizonSkirt(const OffroadTerrain& t) {
   geo->computeVertexNormals();
   geo->computeBoundingSphere();
 
-  MaterialPtr mat = lambert({.color = Color(0xffffff), .map = offroadTerrainTextures().detailAlbedo, .vertexColors = true});
+  const OffroadPbrBank& pbr = offroadPbrBank();
+  MaterialPtr mat = snowy
+      ? lambert({.color = Color(0xf0f5fb), .vertexColors = true})
+      : lambert({.color = Color(0xffffff), .map = pbr.grass.diff, .vertexColors = true});
   skirtMesh_ = make<Mesh>(geo, mat);
   skirtMesh_->name = "offroad:horizonSkirt";
   skirtMesh_->receiveShadow = true;
@@ -1266,7 +1712,6 @@ void OffroadRenderer::buildWater(const OffroadTerrain& t) {
   const double waterY = (t.mapId == "swamp_crossing") ? (t.originY - 0.12)
                         : (t.mapId == "frozen_river" ? (t.originY - 0.18) : (t.originY - 0.22));
 
-  // Average flow vector across river cells of the map
   double sumFx = 0.0, sumFz = 0.0;
   int flowCount = 0;
   for (const OffroadTerrain::Cell& c : t.cells) {
@@ -1279,8 +1724,7 @@ void OffroadRenderer::buildWater(const OffroadTerrain& t) {
   const double avgFx = flowCount > 0 ? (sumFx / flowCount) : 0.45;
   const double avgFz = flowCount > 0 ? (sumFz / flowCount) : 0.18;
 
-  // Subdivided water-surface grid (64x64) with per-vertex water depth (for shoreline foam and soft edges)
-  constexpr int WN = 64;
+  constexpr int WN = 72;
   const double span = OffroadTerrain::GRID_N * OffroadTerrain::CELL_M;
   const size_t vc = static_cast<size_t>(WN + 1) * (WN + 1);
   std::vector<float> pos(vc * 3);
@@ -1303,8 +1747,16 @@ void OffroadRenderer::buildWater(const OffroadTerrain& t) {
       t.inGrid(wx, wz, gx, gz);
       gx = std::clamp(gx, 0, OffroadTerrain::GRID_N - 1);
       gz = std::clamp(gz, 0, OffroadTerrain::GRID_N - 1);
-      const double bedY = t.cellSurfaceY(gx, gz);
-      depth[i] = static_cast<float>(waterY - bedY);
+      const OffroadTerrain::Cell& c = t.cellAt(gx, gz);
+      const bool hasOpenWater = (c.waterY > t.originY - 5.0f);
+      if (!hasOpenWater) {
+        depth[i] = -0.35f;
+      } else {
+        const double bedY = (t.mapId == "frozen_river" && (c.surface == OffroadSurface::ThinIce || c.surface == OffroadSurface::ThickIce || c.surface == OffroadSurface::RiverBed))
+                                ? static_cast<double>(c.baseH)
+                                : t.cellSurfaceY(gx, gz);
+        depth[i] = static_cast<float>(waterY - bedY);
+      }
     }
   }
   for (int z = 0; z < WN; z++) {
@@ -1331,7 +1783,7 @@ void OffroadRenderer::buildWater(const OffroadTerrain& t) {
   waterMesh_->renderOrder = 1;
   root->add(waterMesh_);
 
-  // 3D floating and cracked ice floes on frozen_river
+  // Ambient 3D floating ice floes on open channel sections of frozen_river
   if (t.mapId == "frozen_river") {
     std::vector<Matrix4> mats;
     std::vector<double> phases;
@@ -1340,23 +1792,23 @@ void OffroadRenderer::buildWater(const OffroadTerrain& t) {
     for (int gz = 4; gz < N - 4; gz += 3) {
       for (int gx = 4; gx < N - 4; gx += 3) {
         const OffroadTerrain::Cell& c = t.cellAt(gx, gz);
-        if (c.surface != OffroadSurface::RiverBed && c.surface != OffroadSurface::ThinIce) continue;
-        if (rand01(rng) > (c.surface == OffroadSurface::RiverBed ? 0.42 : 0.20)) continue;
+        if (c.surface != OffroadSurface::RiverBed) continue;
+        if (rand01(rng) > 0.42) continue;
         const double wx = t.worldX(gx) + (rand01(rng) - 0.5) * 1.4;
         const double wz = t.worldZ(gz) + (rand01(rng) - 0.5) * 1.4;
         const double sc = 0.85 + rand01(rng) * 1.35;
         Matrix4 m;
         Quaternion q;
         q.setFromEuler(Euler((rand01(rng) - 0.5) * 0.08, rand01(rng) * 2.0 * PI, (rand01(rng) - 0.5) * 0.08, Euler::YXZ));
-        m.compose(Vector3(wx, waterY + 0.015, wz), q, Vector3(sc, 0.8 + rand01(rng) * 0.5, sc * (0.75 + rand01(rng) * 0.5)));
+        m.compose(Vector3(wx, waterY + 0.02, wz), q, Vector3(sc, 0.9 + rand01(rng) * 0.5, sc * (0.75 + rand01(rng) * 0.5)));
         mats.push_back(m);
         phases.push_back(rand01(rng) * 6.283);
-        if (mats.size() >= 96) break;
+        if (mats.size() >= 84) break;
       }
-      if (mats.size() >= 96) break;
+      if (mats.size() >= 84) break;
     }
     if (!mats.empty()) {
-      static MaterialPtr iceMat = phong({.color = Color(0xffffff), .vertexColors = true, .specular = Color(0xcceeff), .shininess = 90});
+      MaterialPtr iceMat = makeFracturedIceMaterial();
       iceFloesMesh_ = make<InstancedMesh>(iceFloeGeometry(), iceMat, static_cast<int>(mats.size()));
       iceFloesMesh_->name = "offroad:iceFloes";
       iceFloesMesh_->receiveShadow = true;
@@ -1370,13 +1822,150 @@ void OffroadRenderer::buildWater(const OffroadTerrain& t) {
   }
 }
 
+void OffroadRenderer::buildFracturedIce() {
+  constexpr size_t MAX_VERTS = OffroadTerrain::MAX_ICE_SLABS * 96;
+  auto pos = attr(std::vector<float>(MAX_VERTS * 3, 0.0f), 3);
+  auto nor = attr(std::vector<float>(MAX_VERTS * 3, 0.0f), 3);
+  auto col = attr(std::vector<float>(MAX_VERTS * 3, 0.8f), 3);
+  pos->setDynamic();
+  nor->setDynamic();
+  col->setDynamic();
+
+  fracturedIceGeo_ = make<BufferGeometry>();
+  fracturedIceGeo_->setAttribute("position", pos);
+  fracturedIceGeo_->setAttribute("normal", nor);
+  fracturedIceGeo_->setAttribute("color", col);
+  fracturedIceGeo_->setDrawRange(0, 0);
+
+  fracturedIceMesh_ = make<Mesh>(fracturedIceGeo_, makeFracturedIceMaterial());
+  fracturedIceMesh_->name = "offroad:fracturedIceSlabs";
+  fracturedIceMesh_->castShadow = true;
+  fracturedIceMesh_->receiveShadow = true;
+  fracturedIceMesh_->frustumCulled = false;
+  fracturedIceMesh_->visible = false;
+  root->add(fracturedIceMesh_);
+}
+
+void OffroadRenderer::syncFracturedIce(OffroadTerrain& t) {
+  if (!fracturedIceGeo_ || !fracturedIceMesh_) return;
+  if (!t.iceSlabsDirty) return;
+  t.iceSlabsDirty = false;
+
+  if (t.iceSlabs.empty()) {
+    fracturedIceGeo_->setDrawRange(0, 0);
+    fracturedIceMesh_->visible = false;
+    return;
+  }
+
+  AttrPtr pos = fracturedIceGeo_->getAttribute("position");
+  AttrPtr nor = fracturedIceGeo_->getAttribute("normal");
+  AttrPtr col = fracturedIceGeo_->getAttribute("color");
+  const size_t maxV = pos->count();
+  size_t vIdx = 0;
+
+  auto pushVert = [&](const Vector3& p, const Vector3& n, float r, float g, float b) {
+    if (vIdx >= maxV) return;
+    pos->f32[vIdx * 3 + 0] = static_cast<float>(p.x);
+    pos->f32[vIdx * 3 + 1] = static_cast<float>(p.y);
+    pos->f32[vIdx * 3 + 2] = static_cast<float>(p.z);
+    nor->f32[vIdx * 3 + 0] = static_cast<float>(n.x);
+    nor->f32[vIdx * 3 + 1] = static_cast<float>(n.y);
+    nor->f32[vIdx * 3 + 2] = static_cast<float>(n.z);
+    col->f32[vIdx * 3 + 0] = r;
+    col->f32[vIdx * 3 + 1] = g;
+    col->f32[vIdx * 3 + 2] = b;
+    vIdx++;
+  };
+
+  for (const FracturedIceSlab& s : t.iceSlabs) {
+    if (s.polyCount < 3 || vIdx + 96 > maxV) continue;
+    Quaternion q;
+    q.setFromEuler(Euler(s.pitch, s.yaw, s.roll, Euler::YXZ));
+    Matrix4 m;
+    m.compose(Vector3(s.cx, s.y, s.cz), q, Vector3(1, 1, 1));
+    Matrix3 nMat;
+    nMat.getNormalMatrix(m);
+
+    const double hTop = s.thickness * 0.5;
+    const double hBot = -s.thickness * 0.5;
+
+    auto xfPos = [&](double x, double y, double z) {
+      Vector3 v(x, y, z);
+      return v.applyMatrix4(m);
+    };
+    auto xfNor = [&](double x, double y, double z) {
+      Vector3 v(x, y, z);
+      return v.applyMatrix3(nMat).normalize();
+    };
+
+    const Vector3 topCenter = xfPos(0.0, hTop, 0.0);
+    const Vector3 botCenter = xfPos(0.0, hBot, 0.0);
+    const Vector3 nUp = xfNor(0.0, 1.0, 0.0);
+    const Vector3 nDn = xfNor(0.0, -1.0, 0.0);
+
+    // Subtle frosted snow-white top tint with cool cyan rim
+    const float subDim = s.submerged ? 0.72f : 1.0f;
+    const float trC = 0.88f * subDim, tgC = 0.94f * subDim, tbC = 0.99f * subDim;
+    const float trE = 0.74f * subDim, tgE = 0.88f * subDim, tbE = 0.98f * subDim;
+
+    for (int k = 0; k < s.polyCount; k++) {
+      const int kn = (k + 1) % s.polyCount;
+      const double ax = s.poly[static_cast<size_t>(k)][0];
+      const double az = s.poly[static_cast<size_t>(k)][1];
+      const double bx = s.poly[static_cast<size_t>(kn)][0];
+      const double bz = s.poly[static_cast<size_t>(kn)][1];
+
+      const Vector3 tA = xfPos(ax, hTop, az);
+      const Vector3 tB = xfPos(bx, hTop, bz);
+      const Vector3 bA = xfPos(ax * 1.03, hBot, az * 1.03);
+      const Vector3 bB = xfPos(bx * 1.03, hBot, bz * 1.03);
+
+      // Top cap triangle (CCW viewed from +Y: cross(tA-C, tB-C) = +Y!)
+      pushVert(topCenter, nUp, trC, tgC, tbC);
+      pushVert(tA, nUp, trE, tgE, tbE);
+      pushVert(tB, nUp, trE, tgE, tbE);
+
+      // Crystalline 12-22 cm fractured vertical side wall (CCW viewed from outside: cross(bA-tA, tB-tA) = outward!)
+      const double ex = bx - ax, ez = bz - az;
+      const double eLen = std::max(1e-5, std::hypot(ex, ez));
+      const Vector3 sideN = xfNor(-ez / eLen, 0.10, ex / eLen);
+      const float srT = 0.66f, sgT = 0.90f, sbT = 1.00f;
+      const float srB = 0.24f, sgB = 0.64f, sbB = 0.86f;
+
+      pushVert(tA, sideN, srT, sgT, sbT);
+      pushVert(bA, sideN, srB, sgB, sbB);
+      pushVert(tB, sideN, srT, sgT, sbT);
+
+      pushVert(tB, sideN, srT, sgT, sbT);
+      pushVert(bA, sideN, srB, sgB, sbB);
+      pushVert(bB, sideN, srB, sgB, sbB);
+
+      // Bottom cap triangle (CCW viewed from -Y)
+      pushVert(botCenter, nDn, 0.20f, 0.50f, 0.72f);
+      pushVert(bB, nDn, 0.24f, 0.56f, 0.78f);
+      pushVert(bA, nDn, 0.24f, 0.56f, 0.78f);
+    }
+  }
+
+  pos->needsUpdate();
+  nor->needsUpdate();
+  col->needsUpdate();
+  fracturedIceGeo_->setDrawRange(0, static_cast<int>(vIdx));
+  fracturedIceMesh_->visible = (vIdx > 0);
+}
+
+// ----------------------------------------------------------------------------- Real CC0 3D European Forest & Poly Haven Rocks/Logs
+
 void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
   propsGroup_ = make<Group>();
   propsGroup_->name = "offroad:forestAndRocks";
   const bool snowy = (t.mapId == "frozen_river");
+  const bool swamp = (t.mapId == "swamp_crossing");
 
   struct TreeInst {
     double x, y, z, h, yaw, tiltX, tiltZ;
+    int species;  // 0 = conifer, 1 = birch, 2 = broadleaf, 3 = shrub
+    bool nearTrail;
     Color tint;
   };
   struct RockInst {
@@ -1390,27 +1979,36 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
   std::vector<TreeInst> trees;
   std::vector<RockInst> rocks;
   std::vector<LogInst> fallenLogs;
-  uint32_t rng = (t.mapId == "swamp_crossing") ? 0x5aa9102u : (snowy ? 0xf105791u : 0x7a16a88u);
+  uint32_t rng = swamp ? 0x5aa9102u : (snowy ? 0xf105791u : 0x7a16a88u);
 
-  // 1. All winch anchor trees and boulders (placed strictly at WinchAnchor coordinates!)
+  auto pickSpecies = [&](double roll) -> int {
+    if (snowy) return (roll < 0.78) ? 0 : 1;      // Spruce + frosty Silver Birch
+    if (swamp) return (roll < 0.46) ? 0 : (roll < 0.80 ? 1 : 2);
+    return (roll < 0.60) ? 0 : (roll < 0.84 ? 1 : 2);  // Classic European mixed taiga forest
+  };
+
+  // 1. All winch anchor trees & boulders (placed strictly at WinchAnchor coordinates!)
   for (const WinchAnchor& a : t.anchors) {
     if (a.kind == "boulder") {
       const double sc = 0.85 + rand01(rng) * 0.45;
-      rocks.push_back({a.x, a.y - 0.14, a.z, sc * 1.15, sc * 0.78, sc * 1.0, rand01(rng) * 2.0 * PI, (rand01(rng) - 0.5) * 0.25, (rand01(rng) - 0.5) * 0.25,
-                       snowy ? Color(0xc8d4dc) : Color(0xb2b8b4)});
+      rocks.push_back({a.x, a.y - 0.14, a.z, sc * 1.15, sc * 0.78, sc * 1.0,
+                       rand01(rng) * 2.0 * PI, (rand01(rng) - 0.5) * 0.25, (rand01(rng) - 0.5) * 0.25,
+                       snowy ? Color(0xd0dce4) : Color(0xc8ccc6)});
     } else {
-      const double h = 8.5 + rand01(rng) * 4.5;
-      const double vTint = 0.82 + rand01(rng) * 0.30;
+      const int sp = pickSpecies(rand01(rng));
+      const double h = 9.5 + rand01(rng) * 4.8;
+      const double vTint = 0.86 + rand01(rng) * 0.24;
       Color c;
-      c.setRGB(vTint * (snowy ? 0.96 : 0.88), vTint * (snowy ? 1.0 : 0.98), vTint * (snowy ? 1.04 : 0.86));
-      trees.push_back({a.x, a.y - 0.08, a.z, h, rand01(rng) * 2.0 * PI, (rand01(rng) - 0.5) * 0.05, (rand01(rng) - 0.5) * 0.05, c});
+      c.setRGB(vTint * (snowy ? 0.96 : 0.94), vTint * (snowy ? 1.0 : 1.0), vTint * (snowy ? 1.04 : 0.92));
+      trees.push_back({a.x, a.y - 0.12, a.z, h, rand01(rng) * 2.0 * PI,
+                       (rand01(rng) - 0.5) * 0.05, (rand01(rng) - 0.5) * 0.05, sp, true, c});
     }
   }
 
-  // 2. Dense surrounding taiga forest on valley hills (220+ spruces) + scattered boulders and windfall
+  // 2. Dense European spruce/birch/broadleaf forest across valley slopes (215+ trees)
   const int N = OffroadTerrain::GRID_N;
   const double halfSpan = N * OffroadTerrain::CELL_M * 0.5 - 3.0;
-  for (int tries = 0; tries < 950 && trees.size() < 245; tries++) {
+  for (int tries = 0; tries < 1050 && trees.size() < 220; tries++) {
     const double lx = (rand01(rng) * 2.0 - 1.0) * halfSpan;
     const double lz = (rand01(rng) * 2.0 - 1.0) * halfSpan;
     const double wx = t.originX + lx;
@@ -1418,43 +2016,75 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     int gx = 0, gz = 0;
     if (!t.inGrid(wx, wz, gx, gz)) continue;
     const OffroadTerrain::Cell& c = t.cellAt(gx, gz);
-    // Place forest on banks and hills without blocking the trail, river, or checkpoints
     if (c.surface == OffroadSurface::Mud || c.surface == OffroadSurface::DeepSwamp ||
         c.surface == OffroadSurface::RiverBed || c.surface == OffroadSurface::ThinIce ||
         c.surface == OffroadSurface::ThickIce || c.surface == OffroadSurface::LogBridge)
       continue;
     const double wy = t.cellSurfaceY(gx, gz);
     if (wy < c.waterY + 0.35) continue;
-    if (std::hypot(wx - t.spawnX, wz - t.spawnZ) < 10.5) continue;
+    if (std::hypot(wx - t.spawnX, wz - t.spawnZ) < 10.0) continue;
     bool nearCp = false;
     for (const auto& cp : t.checkpoints)
       if (std::hypot(wx - cp[0], wz - cp[2]) < 9.5) nearCp = true;
     if (nearCp) continue;
-    // On frozen_river ensure trees are not placed right on the driven track
-    if (snowy) {
-      const double trailCenter = t.originX + std::sin(lz * 0.032) * 22.0;
-      if (std::abs(wx - trailCenter) < 9.0) continue;
-    }
-    // Minimum spacing between tree trunks
+
+    // Distance to trail centerline determines LOD0 (near trail) vs LOD1 (mid/far hillside)
+    double trailX = 0.0;
+    if (swamp) trailX = std::sin(lz * 0.045) * 18.0 + std::cos(lz * 0.022) * 8.0;
+    else if (snowy) trailX = std::sin(lz * 0.032) * 22.0;
+    else trailX = std::sin(lz * 0.052) * 15.0 + std::sin(lz * 0.018) * 10.0;
+    const double dTrail = std::abs(lx - trailX);
+    if (snowy && dTrail < 8.8) continue;
+
     bool tooClose = false;
     for (const TreeInst& o : trees) {
-      if (std::hypot(wx - o.x, wz - o.z) < 4.6) {
+      if (std::hypot(wx - o.x, wz - o.z) < 5.0) {
         tooClose = true;
         break;
       }
     }
     if (tooClose) continue;
 
-    const double h = 6.8 + rand01(rng) * 8.6;
-    const double vTint = 0.72 + rand01(rng) * 0.38;
-    const double warmShift = (rand01(rng) - 0.5) * 0.14;
+    const int sp = pickSpecies(rand01(rng));
+    const double h = (sp == 0 ? 9.0 : 8.2) + rand01(rng) * 7.2;
+    const double vTint = 0.78 + rand01(rng) * 0.32;
+    const double warm = (rand01(rng) - 0.5) * 0.12;
     Color tc;
-    if (snowy) tc.setRGB(vTint * 0.94, vTint * 0.98, vTint * 1.04);
-    else tc.setRGB(std::clamp(vTint * (0.86 + warmShift), 0.45, 1.15), std::clamp(vTint * (0.98 + warmShift * 0.4), 0.5, 1.18), std::clamp(vTint * 0.84, 0.45, 1.08));
-    trees.push_back({wx, wy - 0.12, wz, h, rand01(rng) * 2.0 * PI, (rand01(rng) - 0.5) * 0.07, (rand01(rng) - 0.5) * 0.07, tc});
+    if (snowy) tc.setRGB(vTint * 0.95, vTint * 0.99, vTint * 1.04);
+    else tc.setRGB(std::clamp(vTint * (0.94 + warm), 0.55, 1.15), std::clamp(vTint * (1.0 + warm * 0.3), 0.58, 1.18), std::clamp(vTint * 0.90, 0.52, 1.10));
+
+    trees.push_back({wx, wy - 0.16, wz, h, rand01(rng) * 2.0 * PI,
+                     (rand01(rng) - 0.5) * 0.06, (rand01(rng) - 0.5) * 0.06,
+                     sp, dTrail < 26.0, tc});
   }
 
-  // Another ~45 split mossy boulders near banks and slopes + ~18 fallen mossy logs
+  // 3. Undergrowth European shrubs along trail shoulders & clearings (~60 shrubs)
+  std::vector<TreeInst> shrubs;
+  for (int tries = 0; tries < 360 && shrubs.size() < 64; tries++) {
+    const double lz = (rand01(rng) * 2.0 - 1.0) * (halfSpan - 8.0);
+    double trailX = 0.0;
+    if (swamp) trailX = std::sin(lz * 0.045) * 18.0 + std::cos(lz * 0.022) * 8.0;
+    else if (snowy) trailX = std::sin(lz * 0.032) * 22.0;
+    else trailX = std::sin(lz * 0.052) * 15.0 + std::sin(lz * 0.018) * 10.0;
+    const double side = (rand01(rng) > 0.5) ? 1.0 : -1.0;
+    const double lx = trailX + side * (6.2 + rand01(rng) * 12.0);
+    const double wx = t.originX + lx;
+    const double wz = t.originZ + lz;
+    int gx = 0, gz = 0;
+    if (!t.inGrid(wx, wz, gx, gz)) continue;
+    const OffroadTerrain::Cell& c = t.cellAt(gx, gz);
+    if (c.surface != OffroadSurface::Dirt && c.surface != OffroadSurface::DeepSnow) continue;
+    const double wy = t.cellSurfaceY(gx, gz);
+    if (wy < c.waterY + 0.25) continue;
+    if (std::hypot(wx - t.spawnX, wz - t.spawnZ) < 8.5) continue;
+    const double h = 1.1 + rand01(rng) * 1.15;
+    const double vt = 0.80 + rand01(rng) * 0.30;
+    Color sc;
+    sc.setRGB(vt * (snowy ? 0.95 : 0.92), vt * 1.0, vt * (snowy ? 1.04 : 0.88));
+    shrubs.push_back({wx, wy - 0.08, wz, h, rand01(rng) * 2.0 * PI, 0.0, 0.0, 3, true, sc});
+  }
+
+  // 4. Split mossy granite boulders & fallen windfall logs
   for (int tries = 0; tries < 240 && rocks.size() < 56; tries++) {
     const double wx = t.originX + (rand01(rng) * 2.0 - 1.0) * (halfSpan - 4.0);
     const double wz = t.originZ + (rand01(rng) * 2.0 - 1.0) * (halfSpan - 4.0);
@@ -1465,9 +2095,9 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     if (std::hypot(wx - t.spawnX, wz - t.spawnZ) < 11.0) continue;
     const double wy = t.cellSurfaceY(gx, gz);
     const double sc = 0.45 + rand01(rng) * 1.25;
-    const double shade = 0.72 + rand01(rng) * 0.35;
+    const double shade = 0.78 + rand01(rng) * 0.32;
     Color rc;
-    rc.setRGB(shade * (snowy ? 0.92 : 0.88), shade * (snowy ? 0.96 : 0.92), shade * (snowy ? 1.02 : 0.86));
+    rc.setRGB(shade * (snowy ? 0.94 : 0.94), shade * (snowy ? 0.98 : 0.96), shade * (snowy ? 1.04 : 0.92));
     rocks.push_back({wx, wy - 0.12 * sc, wz, sc * (0.9 + rand01(rng) * 0.45), sc * (0.55 + rand01(rng) * 0.4), sc * (0.85 + rand01(rng) * 0.4),
                      rand01(rng) * 2.0 * PI, (rand01(rng) - 0.5) * 0.4, (rand01(rng) - 0.5) * 0.4, rc});
   }
@@ -1481,47 +2111,70 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     if (std::hypot(wx - t.spawnX, wz - t.spawnZ) < 12.0) continue;
     const double wy = t.cellSurfaceY(gx, gz);
     if (wy < c.waterY + 0.4) continue;
-    fallenLogs.push_back({wx, wy + 0.10, wz, 3.2 + rand01(rng) * 3.8, 0.14 + rand01(rng) * 0.10, rand01(rng) * 2.0 * PI, (rand01(rng) - 0.5) * 0.14});
+    fallenLogs.push_back({wx, wy + 0.10, wz, 3.2 + rand01(rng) * 3.8, 0.14 + rand01(rng) * 0.10,
+                          rand01(rng) * 2.0 * PI, (rand01(rng) - 0.5) * 0.14});
   }
 
-  // GPU InstancedMesh for all 245 spruces (2 draw calls: bark trunks + alpha conifer boughs!)
-  if (!trees.empty()) {
-    const ConiferTemplate& tpl = spruceTemplate();
-    static MaterialPtr barkMat = lambert({.color = Color(0xffffff), .map = spruceBarkTexture()});
-    MaterialPtr boughMat = makeSpruceBoughMaterial(snowy);
-
-    auto trunkInst = make<InstancedMesh>(tpl.trunkGeo, barkMat, static_cast<int>(trees.size()));
-    trunkInst->name = "offroad:forestTrunks";
-    trunkInst->castShadow = true;
-    trunkInst->receiveShadow = true;
-
-    auto boughInst = make<InstancedMesh>(tpl.boughGeo, boughMat, static_cast<int>(trees.size()));
-    boughInst->name = "offroad:forestBoughs";
-    boughInst->castShadow = true;
-    boughInst->receiveShadow = true;
-
-    Matrix4 m;
-    Quaternion q;
-    for (size_t i = 0; i < trees.size(); i++) {
-      const TreeInst& tr = trees[i];
-      q.setFromEuler(Euler(tr.tiltX, tr.yaw, tr.tiltZ, Euler::YXZ));
-      const double wScale = tr.h * (0.92 + 0.16 * std::sin(tr.yaw * 3.0));
-      m.compose(Vector3(tr.x, tr.y, tr.z), q, Vector3(wScale, tr.h, wScale));
-      trunkInst->setMatrixAt(static_cast<int>(i), m);
-      boughInst->setMatrixAt(static_cast<int>(i), m);
-      boughInst->setColorAt(static_cast<int>(i), tr.tint);
+  // GPU InstancedMesh batches for all real CC0 3D European tree species (LOD0 near trail + LOD1 hillside)
+  auto addSpeciesBatch = [&](const std::string& assetId, bool lod1, const std::vector<const TreeInst*>& batch, bool castShadows) {
+    if (batch.empty()) return;
+    const TreeSpeciesTemplate& tpl = loadTreeSpecies(assetId, lod1, snowy);
+    if (!tpl.loaded) return;
+    for (size_t pi = 0; pi < tpl.parts.size(); pi++) {
+      const TreePartTemplate& pt = tpl.parts[pi];
+      auto inst = make<InstancedMesh>(pt.geo, pt.mat, static_cast<int>(batch.size()));
+      inst->name = "offroad:" + assetId + (lod1 ? "_lod1_" : "_lod0_") + std::to_string(pi);
+      inst->castShadow = castShadows;
+      inst->receiveShadow = true;
+      Matrix4 m;
+      Quaternion q;
+      for (size_t i = 0; i < batch.size(); i++) {
+        const TreeInst& tr = *batch[i];
+        const double scY = tr.h / std::max(0.8, tpl.nativeHeight);
+        const double scW = scY * (0.90 + 0.18 * std::sin(tr.yaw * 2.7));
+        q.setFromEuler(Euler(tr.tiltX, tr.yaw, tr.tiltZ, Euler::YXZ));
+        m.compose(Vector3(tr.x, tr.y, tr.z), q, Vector3(scW, scY, scW));
+        inst->setMatrixAt(static_cast<int>(i), m);
+        if (pt.isFoliage) inst->setColorAt(static_cast<int>(i), tr.tint);
+      }
+      inst->instanceMatrix->needsUpdate();
+      if (inst->instanceColor) inst->instanceColor->needsUpdate();
+      inst->computeBoundingSphere();
+      propsGroup_->add(inst);
     }
-    trunkInst->instanceMatrix->needsUpdate();
-    trunkInst->computeBoundingSphere();
-    boughInst->instanceMatrix->needsUpdate();
-    if (boughInst->instanceColor) boughInst->instanceColor->needsUpdate();
-    boughInst->computeBoundingSphere();
-    propsGroup_->add(trunkInst, boughInst);
+  };
+
+  std::array<std::vector<const TreeInst*>, 3> nearBySpecies{};
+  std::array<std::vector<const TreeInst*>, 3> farBySpecies{};
+  for (const TreeInst& tr : trees) {
+    const int sp = std::clamp(tr.species, 0, 2);
+    if (tr.nearTrail) nearBySpecies[static_cast<size_t>(sp)].push_back(&tr);
+    else farBySpecies[static_cast<size_t>(sp)].push_back(&tr);
   }
 
-  // GPU InstancedMesh for all split mossy boulders (1 draw call)
+  const std::array<const char*, 3> spIds = {"tree_conifer", "tree_birch", "tree_broadleaf"};
+  for (int sp = 0; sp < 3; sp++) {
+    addSpeciesBatch(spIds[static_cast<size_t>(sp)], false, nearBySpecies[static_cast<size_t>(sp)], true);
+    addSpeciesBatch(spIds[static_cast<size_t>(sp)], true, farBySpecies[static_cast<size_t>(sp)], false);
+  }
+  std::vector<const TreeInst*> shrubPtrs;
+  shrubPtrs.reserve(shrubs.size());
+  for (const TreeInst& sh : shrubs) shrubPtrs.push_back(&sh);
+  addSpeciesBatch("shrub_european", false, shrubPtrs, false);
+
+  // Poly Haven PBR split granite boulders (`coast_land_rocks_01`, 1 draw call)
+  const OffroadPbrBank& pbr = offroadPbrBank();
   if (!rocks.empty()) {
-    static MaterialPtr rockMat = phong({.color = Color(0xffffff), .map = mossyRockTexture(), .vertexColors = true, .specular = Color(0x202426), .shininess = 18});
+    MaterialPtr rockMat = skinmat::make(
+        {.color = Color(0xffffff), .map = pbr.rock.diff, .vertexColors = true},
+        [&pbr] {
+          skinmat::Maps m;
+          m.normal = pbr.rock.norm;
+          m.arm = pbr.rock.rough;
+          m.roughness = 0.86;
+          m.metallic = 0.0;
+          return m;
+        });
     auto rockInst = make<InstancedMesh>(sculptedBoulderGeometry(), rockMat, static_cast<int>(rocks.size()));
     rockInst->name = "offroad:boulders";
     rockInst->castShadow = true;
@@ -1541,10 +2194,19 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     propsGroup_->add(rockInst);
   }
 
-  // GPU InstancedMesh for fallen mossy logs (1 draw call)
+  // Poly Haven PBR fallen mossy logs (`moss_wood`, 1 draw call)
   if (!fallenLogs.empty()) {
     static GeometryPtr unitLogGeo = cylinderGeometry(0.92, 1.0, 1.0, 10)->rotateZ(PI * 0.5).shared_from_this();
-    static MaterialPtr fallenMat = lambert({.color = Color(0xbaa890), .map = spruceBarkTexture()});
+    MaterialPtr fallenMat = skinmat::make(
+        {.color = Color(0xc8b8a4), .map = pbr.wood.diff},
+        [&pbr] {
+          skinmat::Maps m;
+          m.normal = pbr.wood.norm;
+          m.arm = pbr.wood.rough;
+          m.roughness = 0.88;
+          m.metallic = 0.0;
+          return m;
+        });
     auto logInst = make<InstancedMesh>(unitLogGeo, fallenMat, static_cast<int>(fallenLogs.size()));
     logInst->name = "offroad:fallenLogs";
     logInst->castShadow = true;
@@ -1565,7 +2227,6 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
   root->add(propsGroup_);
 }
 
-// Real 3D logs of the corduroy log bridge along all OffroadSurface::LogBridge cells
 void OffroadRenderer::buildLogBridges(const OffroadTerrain& t) {
   const int N = OffroadTerrain::GRID_N;
   struct RowSpan {
@@ -1596,7 +2257,6 @@ void OffroadRenderer::buildLogBridges(const OffroadTerrain& t) {
     const double spanW = std::max(4.6, (rs.xMax - rs.xMin) + OffroadTerrain::CELL_M * 1.15);
     const double avgY = rs.ySum / rs.count;
     const double wz0 = t.worldZ(gz) - OffroadTerrain::CELL_M * 0.5;
-    // 5 tightly packed transverse pine logs per 1.5 m log-bridge cell
     constexpr int LOGS_PER_CELL = 5;
     for (int k = 0; k < LOGS_PER_CELL; k++) {
       const double z = wz0 + (static_cast<double>(k) + 0.5) * (OffroadTerrain::CELL_M / LOGS_PER_CELL);
@@ -1608,24 +2268,33 @@ void OffroadRenderer::buildLogBridges(const OffroadTerrain& t) {
       q.setFromEuler(Euler(0.0, yawJ, 0.0, Euler::YXZ));
       m.compose(Vector3(cx, avgY - rad * 0.52 + yJ, z), q, Vector3(spanW + (rand01(rng) - 0.5) * 0.35, rad, rad));
       logMats.push_back(m);
-      const double shade = 0.78 + rand01(rng) * 0.34;
+      const double shade = 0.80 + rand01(rng) * 0.32;
       Color c;
-      c.setRGB(shade, shade * 0.92, shade * 0.80);
+      c.setRGB(shade, shade * 0.94, shade * 0.84);
       logCols.push_back(c);
     }
-    // Longitudinal guide curb logs along both edges of the log bridge
     for (const double side : {-1.0, 1.0}) {
       Matrix4 m;
       Quaternion q;
       q.setFromEuler(Euler(0.0, PI * 0.5, 0.0, Euler::YXZ));
       m.compose(Vector3(cx + side * (spanW * 0.46), avgY + 0.10, t.worldZ(gz)), q, Vector3(OffroadTerrain::CELL_M * 1.06, 0.13, 0.13));
       logMats.push_back(m);
-      logCols.push_back(Color(0x9a8264));
+      logCols.push_back(Color(0xa89276));
     }
   }
 
   static GeometryPtr logGeo = cylinderGeometry(0.95, 1.0, 1.0, 10)->rotateZ(PI * 0.5).shared_from_this();
-  static MaterialPtr logMat = lambert({.color = Color(0xffffff), .map = spruceBarkTexture()});
+  const OffroadPbrBank& pbr = offroadPbrBank();
+  MaterialPtr logMat = skinmat::make(
+      {.color = Color(0xffffff), .map = pbr.wood.diff},
+      [&pbr] {
+        skinmat::Maps m;
+        m.normal = pbr.wood.norm;
+        m.arm = pbr.wood.rough;
+        m.roughness = 0.84;
+        m.metallic = 0.0;
+        return m;
+      });
   auto bridgeInst = make<InstancedMesh>(logGeo, logMat, static_cast<int>(logMats.size()));
   bridgeInst->name = "offroad:logBridge";
   bridgeInst->castShadow = true;
@@ -1639,6 +2308,138 @@ void OffroadRenderer::buildLogBridges(const OffroadTerrain& t) {
   bridgeInst->computeBoundingSphere();
   root->add(bridgeInst);
 }
+
+// ----------------------------------------------------------------------------- 3D Volumetric Mud / Snow Clods Pool (InstancedMesh)
+
+void OffroadRenderer::buildClodPool(bool snowy) {
+  clodPool_.assign(MAX_CLODS, ClodSlot{});
+  clodLive_ = 0;
+  clodNext_ = 0;
+
+  const OffroadPbrBank& pbr = offroadPbrBank();
+  MaterialPtr clodMat = snowy
+      ? phong({.color = Color(0xeef5fc), .specular = Color(0x88a8c8), .shininess = 32})
+      : phong({.color = Color(0xffffff), .map = pbr.mud.diff, .specular = Color(0x5a4c3e), .shininess = 92});
+
+  clodMesh_ = make<InstancedMesh>(mudClodGeometry(), clodMat, MAX_CLODS);
+  clodMesh_->name = "offroad:mudClods";
+  clodMesh_->castShadow = false;  // Keep Iris Xe Full HD >= 30 FPS
+  clodMesh_->receiveShadow = true;
+  clodMesh_->frustumCulled = false;
+  clodMesh_->count = 0;
+  clodMesh_->visible = false;
+  // Pre-initialize instanceColor attribute so per-clod wet mud / snow tones work immediately
+  for (int i = 0; i < MAX_CLODS; i++) {
+    clodMesh_->setColorAt(i, snowy ? Color(0xe8f2fa) : Color(0x3a2818));
+  }
+  if (clodMesh_->instanceColor) clodMesh_->instanceColor->needsUpdate();
+  root->add(clodMesh_);
+}
+
+void OffroadRenderer::updateClodPool(const OffroadTerrain& terrain, const std::vector<OffroadSprayEvent>& events, double dt) {
+  if (!clodMesh_) return;
+
+  for (const OffroadSprayEvent& ev : events) {
+    if (!ev.isClod) continue;
+    // Spawn 2-3 irregular 3D volumetric clod chunks per wheel fling event
+    const int burst = (std::abs(ev.wheelOmega) > 6.0f || ev.sinkage > 0.14f) ? 3 : 2;
+    for (int k = 0; k < burst; k++) {
+      ClodSlot* slot = nullptr;
+      if (clodLive_ < MAX_CLODS) slot = &clodPool_[static_cast<size_t>(clodLive_++)];
+      else {
+        slot = &clodPool_[static_cast<size_t>(clodNext_)];
+        clodNext_ = (clodNext_ + 1) % MAX_CLODS;
+      }
+      slot->x = ev.x + (rand01(rng_) - 0.5) * 0.28;
+      slot->y = ev.y + rand01(rng_) * 0.18;
+      slot->z = ev.z + (rand01(rng_) - 0.5) * 0.28;
+      slot->vx = ev.vx * (0.75 + rand01(rng_) * 0.55) + (rand01(rng_) - 0.5) * 2.0;
+      slot->vy = ev.vy * (0.70 + rand01(rng_) * 0.65) + rand01(rng_) * 1.4;
+      slot->vz = ev.vz * (0.75 + rand01(rng_) * 0.55) + (rand01(rng_) - 0.5) * 2.0;
+      slot->rx = rand01(rng_) * 6.283;
+      slot->ry = rand01(rng_) * 6.283;
+      slot->rz = rand01(rng_) * 6.283;
+      slot->vrx = (rand01(rng_) - 0.5) * 14.0;
+      slot->vry = (rand01(rng_) - 0.5) * 14.0;
+      slot->vrz = (rand01(rng_) - 0.5) * 14.0;
+      const double baseSc = (ev.surface == OffroadSurface::DeepSnow ? 0.026 : 0.018) + rand01(rng_) * 0.032;
+      slot->sx = baseSc * (0.85 + rand01(rng_) * 0.45);
+      slot->sy = baseSc * (0.65 + rand01(rng_) * 0.40);
+      slot->sz = baseSc * (0.85 + rand01(rng_) * 0.45);
+      slot->age = 0.0;
+      slot->life = 1.1 + rand01(rng_) * 0.75;
+      slot->splatted = false;
+      if (ev.surface == OffroadSurface::DeepSnow) {
+        const double sh = 0.86 + rand01(rng_) * 0.14;
+        slot->tint.setRGB(sh * 0.94, sh * 0.97, sh);
+      } else if (ev.surface == OffroadSurface::DeepSwamp) {
+        const double sh = 0.60 + rand01(rng_) * 0.45;
+        slot->tint.setRGB(0.24 * sh, 0.19 * sh, 0.11 * sh);
+      } else {
+        const double sh = 0.70 + rand01(rng_) * 0.50;
+        slot->tint.setRGB(0.36 * sh, 0.25 * sh, 0.14 * sh);
+      }
+    }
+  }
+
+  const double h = std::clamp(dt, 0.0, 0.08);
+  int n = 0;
+  for (int i = 0; i < clodLive_; i++) {
+    ClodSlot& c = clodPool_[static_cast<size_t>(i)];
+    c.age += h;
+    if (c.age >= c.life) continue;
+    if (!c.splatted) {
+      const double drag = std::exp(-h * 0.55);
+      c.vx *= drag;
+      c.vz *= drag;
+      c.vy = c.vy * drag - 9.81 * h;
+      c.x += c.vx * h;
+      c.y += c.vy * h;
+      c.z += c.vz * h;
+      c.rx += c.vrx * h;
+      c.ry += c.vry * h;
+      c.rz += c.vrz * h;
+
+      // Ground impact splat: flatten clod against voxel surface & linger briefly
+      const double gy = terrain.voxelSurfaceY(c.x, c.z);
+      if (c.y <= gy + c.sy * 0.35 && c.vy < 0.0) {
+        c.splatted = true;
+        c.y = gy + 0.012;
+        c.vx = c.vy = c.vz = 0.0;
+        c.vrx = c.vry = c.vrz = 0.0;
+        c.rx = 0.0;
+        c.rz = 0.0;
+        c.sx *= 1.22;
+        c.sz *= 1.22;
+        c.sy *= 0.28;
+        c.life = std::min(c.life, c.age + 0.65);
+      }
+    }
+    if (n != i) std::swap(clodPool_[static_cast<size_t>(i)], clodPool_[static_cast<size_t>(n)]);
+    n++;
+  }
+  clodLive_ = n;
+  if (clodNext_ >= n) clodNext_ = 0;
+
+  Matrix4 m;
+  Quaternion q;
+  for (int i = 0; i < n; i++) {
+    const ClodSlot& c = clodPool_[static_cast<size_t>(i)];
+    const double fade = (c.life - c.age < 0.18) ? std::max(0.05, (c.life - c.age) / 0.18) : 1.0;
+    q.setFromEuler(Euler(c.rx, c.ry, c.rz, Euler::YXZ));
+    m.compose(Vector3(c.x, c.y, c.z), q, Vector3(c.sx * fade, c.sy * fade, c.sz * fade));
+    clodMesh_->setMatrixAt(i, m);
+    clodMesh_->setColorAt(i, c.tint);
+  }
+  clodMesh_->count = n;
+  clodMesh_->visible = (n > 0);
+  if (n > 0) {
+    clodMesh_->instanceMatrix->needsUpdate();
+    if (clodMesh_->instanceColor) clodMesh_->instanceColor->needsUpdate();
+  }
+}
+
+// ----------------------------------------------------------------------------- Fine Spray / Snow Mist / Splash Points Pool
 
 void OffroadRenderer::buildSprayPool() {
   sprayPool_.assign(MAX_SPRAY, SpraySlot{});
@@ -1697,15 +2498,12 @@ void main() {
   if (r > 1.0 || vAlpha <= 0.005) discard;
   float mask = 0.0;
   if (vKind < 0.5) {
-    // Organic mud clump with irregular edges
     float ang = atan(d.y, d.x);
     float edge = 0.78 + 0.16 * sin(ang * 3.0 + 1.2) + 0.08 * cos(ang * 5.0 - 0.7);
     mask = 1.0 - smoothstep(edge * 0.55, edge, r);
   } else if (vKind < 1.5) {
-    // Soft fluffy snow plume
     mask = pow(max(0.0, 1.0 - r * r), 1.85);
   } else {
-    // Water splash with bright droplet rim
     float ring = exp(-pow((r - 0.55) * 4.5, 2.0)) * 0.45;
     mask = clamp(pow(max(0.0, 1.0 - r), 1.4) + ring, 0.0, 1.0);
   }
@@ -1734,7 +2532,7 @@ void main() {
 void OffroadRenderer::updateSprayPool(const std::vector<OffroadSprayEvent>& events, double dt) {
   if (!sprayGeo_ || !sprayPoints_) return;
   for (const OffroadSprayEvent& ev : events) {
-    // Spawn 2 soft particles per wheel-spin/splash event
+    if (ev.isClod && ev.surface != OffroadSurface::DeepSnow) continue;
     for (int sub = 0; sub < 2; sub++) {
       SpraySlot* slot = nullptr;
       if (sprayLive_ < MAX_SPRAY) slot = &sprayPool_[static_cast<size_t>(sprayLive_++)];
@@ -1745,30 +2543,30 @@ void OffroadRenderer::updateSprayPool(const std::vector<OffroadSprayEvent>& even
       slot->x = ev.x + (rand01(rng_) - 0.5) * 0.25;
       slot->y = ev.y + rand01(rng_) * 0.14;
       slot->z = ev.z + (rand01(rng_) - 0.5) * 0.25;
-      slot->vx = ev.vx + (rand01(rng_) - 0.5) * 2.6;
-      slot->vy = ev.vy + rand01(rng_) * 1.8;
-      slot->vz = ev.vz + (rand01(rng_) - 0.5) * 2.6;
+      slot->vx = ev.vx + (rand01(rng_) - 0.5) * 2.4;
+      slot->vy = ev.vy + rand01(rng_) * 1.6;
+      slot->vz = ev.vz + (rand01(rng_) - 0.5) * 2.4;
       slot->age = 0.0;
       if (ev.surface == OffroadSurface::DeepSnow) {
         slot->life = 0.65 + rand01(rng_) * 0.55;
-        slot->size0 = 0.26;
-        slot->size1 = 0.95;
+        slot->size0 = 0.28;
+        slot->size1 = 0.98;
         slot->r = 0.90f;
         slot->g = 0.94f;
         slot->b = 0.98f;
         slot->kind = 1.0f;
       } else if (ev.surface == OffroadSurface::RiverBed) {
         slot->life = 0.55 + rand01(rng_) * 0.45;
-        slot->size0 = 0.24;
-        slot->size1 = 0.82;
+        slot->size0 = 0.26;
+        slot->size1 = 0.86;
         slot->r = 0.78f;
-        slot->g = 0.88f;
-        slot->b = 0.95f;
+        slot->g = 0.89f;
+        slot->b = 0.96f;
         slot->kind = 2.0f;
       } else {
         slot->life = 0.45 + rand01(rng_) * 0.45;
-        slot->size0 = 0.16;
-        slot->size1 = 0.34;
+        slot->size0 = 0.14;
+        slot->size1 = 0.32;
         const float tone = static_cast<float>(0.8 + rand01(rng_) * 0.35);
         slot->r = 0.22f * tone;
         slot->g = 0.15f * tone;
@@ -1805,7 +2603,7 @@ void OffroadRenderer::updateSprayPool(const std::vector<OffroadSprayEvent>& even
     sprayPos_->f32[ui * 3 + 1] = static_cast<float>(p.y);
     sprayPos_->f32[ui * 3 + 2] = static_cast<float>(p.z);
     spraySize_->f32[ui] = static_cast<float>(p.size0 + (p.size1 - p.size0) * t);
-    const double baseA = (p.kind < 0.5f) ? 0.92 : 0.62;
+    const double baseA = (p.kind < 0.5f) ? 0.85 : 0.62;
     sprayAlpha_->f32[ui] = static_cast<float>(baseA * std::min(1.0, t * 7.0) * (1.0 - t));
     sprayCol_->f32[ui * 3 + 0] = p.r;
     sprayCol_->f32[ui * 3 + 1] = p.g;
@@ -1816,6 +2614,8 @@ void OffroadRenderer::updateSprayPool(const std::vector<OffroadSprayEvent>& even
   for (const AttrPtr& a : {sprayPos_, spraySize_, sprayAlpha_, sprayCol_, sprayKind_}) a->needsUpdate();
   sprayPoints_->visible = n > 0;
 }
+
+// ----------------------------------------------------------------------------- Coarse Terrain Sync & Frame Update
 
 void OffroadRenderer::syncTerrainMesh(OffroadTerrain& t, bool full) {
   if (!terrainGeo_) return;
@@ -1867,7 +2667,14 @@ void OffroadRenderer::update(OffroadSession& session, const Vehicle& v, const st
   if (!session.active) return;
   if (session.terrain.meshDirty) syncTerrainMesh(session.terrain, false);
 
-  // River current and ripple animation + gentle bobbing of 3D ice floes on frozen_river
+  // Near-field 15 cm vertex-displaced clipmap & reflective rut puddle layer follow the vehicle
+  syncClipmap(session.terrain, v.pos[0], v.pos[2], false);
+  if (uPuddleTime_) uPuddleTime_->value = now;
+
+  // Dynamic 3D extruded Voronoi fractured ice slabs
+  syncFracturedIce(session.terrain);
+
+  // River current and ripple animation + gentle bobbing of ambient ice floes
   if (uWaterTime_) uWaterTime_->value = now;
   if (iceFloesMesh_ && !iceFloeBase_.empty()) {
     Matrix4 m;
@@ -1909,11 +2716,97 @@ void OffroadRenderer::update(OffroadSession& session, const Vehicle& v, const st
     }
   }
 
-  // Update unified mud/snow/water spray pool
+  // 3D volumetric flung mud/snow clods + fine spray/splash mist
+  updateClodPool(session.terrain, spray, dt);
   updateSprayPool(spray, dt);
+
+  // Track progressive wheel & lower-body mud/snow coating for syncRig()
+  const float avgWheelCoat = 0.25f * (session.wheelCoating[0] + session.wheelCoating[1] +
+                                      session.wheelCoating[2] + session.wheelCoating[3]);
+  lastWheelCoat_ = avgWheelCoat;
+  lastBodyCoat_ = session.bodyCoating;
+  lastCoatSnowy_ = (session.terrain.mapId == "frozen_river");
+  updateRigCoating(lastWheelCoat_, lastBodyCoat_, lastCoatSnowy_);
 }
 
-// ----------------------------------------------------------------------------- Live Blender GLB off-road vehicle (ExpVehicleRig)
+// ----------------------------------------------------------------------------- Live Blender GLB Vehicle + Progressive Mud Coating
+
+void OffroadRenderer::applyRigCoating(Object3D& rigRoot, float wheelCoat, float bodyCoat, bool snowy) {
+  const float wc = std::clamp(wheelCoat, 0.0f, 1.0f);
+  const float bc = std::clamp(bodyCoat, 0.0f, 1.0f);
+  if (wc < 0.01f && bc < 0.01f) return;
+
+  const Color mudTireCol(0x3a2615);
+  const Color snowTireCol(0xd4dfe8);
+  const Color mudBodyCol(0x422d1a);
+  const Color snowBodyCol(0xc6d4e0);
+
+  std::unordered_map<const Material*, MaterialPtr> clonedMap;
+  rigRoot.traverse([&](Object3D& o) {
+    auto* m = dynamic_cast<Mesh*>(&o);
+    if (!m || !m->material) return;
+    const bool tire = isCoatableTireMat(m->material->name);
+    const bool body = !tire && isCoatableBodyMat(m->material->name);
+    if (!tire && !body) return;
+
+    auto it = clonedMap.find(m->material.get());
+    if (it == clonedMap.end()) {
+      MaterialPtr copy = m->material->clone();
+      const float k = tire ? (wc * (snowy ? 0.24f : 0.62f)) : (bc * (snowy ? 0.22f : 0.48f));
+      const Color& target = tire ? (snowy ? snowTireCol : mudTireCol) : (snowy ? snowBodyCol : mudBodyCol);
+      copy->color.r = copy->color.r * (1.0 - k) + target.r * k;
+      copy->color.g = copy->color.g * (1.0 - k) + target.g * k;
+      copy->color.b = copy->color.b * (1.0 - k) + target.b * k;
+      if (!snowy && copy->type == MaterialType::Phong) {
+        copy->shininess = copy->shininess * (1.0 - k * 0.4) + 72.0 * (k * 0.6);
+      }
+      copy->needsUpdate();
+      it = clonedMap.emplace(m->material.get(), std::move(copy)).first;
+    }
+    m->material = it->second;
+  });
+}
+
+void OffroadRenderer::updateRigCoating(float wheelCoat, float bodyCoat, bool snowy) {
+  if (!rigExp_ || !rigExp_->active()) return;
+  if (rigExp_->buildId() != coatedBuildId_) {
+    coatedBuildId_ = rigExp_->buildId();
+    rigCoatedMats_.clear();
+    std::unordered_map<const Material*, MaterialPtr> cloned;
+    rigExp_->holder->traverse([&](Object3D& o) {
+      auto* m = dynamic_cast<Mesh*>(&o);
+      if (!m || !m->material) return;
+      const bool tire = isCoatableTireMat(m->material->name);
+      const bool body = !tire && isCoatableBodyMat(m->material->name);
+      if (!tire && !body) return;
+      auto it = cloned.find(m->material.get());
+      if (it == cloned.end()) {
+        MaterialPtr copy = m->material->clone();
+        rigCoatedMats_.push_back(CoatedMat{copy, copy->color, copy->shininess, tire});
+        it = cloned.emplace(m->material.get(), std::move(copy)).first;
+      }
+      m->material = it->second;
+    });
+  }
+
+  const float wc = std::clamp(wheelCoat, 0.0f, 1.0f);
+  const float bc = std::clamp(bodyCoat, 0.0f, 1.0f);
+  const Color mudTireCol(0x3a2615);
+  const Color snowTireCol(0xd4dfe8);
+  const Color mudBodyCol(0x422d1a);
+  const Color snowBodyCol(0xc6d4e0);
+
+  for (CoatedMat& cm : rigCoatedMats_) {
+    const float k = cm.isTire ? (wc * (snowy ? 0.24f : 0.62f)) : (bc * (snowy ? 0.22f : 0.48f));
+    const Color& target = cm.isTire ? (snowy ? snowTireCol : mudTireCol) : (snowy ? snowBodyCol : mudBodyCol);
+    cm.mat->color.r = cm.baseColor.r * (1.0 - k) + target.r * k;
+    cm.mat->color.g = cm.baseColor.g * (1.0 - k) + target.g * k;
+    cm.mat->color.b = cm.baseColor.b * (1.0 - k) + target.b * k;
+    if (!snowy && cm.mat->type == MaterialType::Phong) {
+      cm.mat->shininess = cm.baseShininess * (1.0 - k * 0.4) + 72.0 * (k * 0.6);
+    }
+  }
+}
 
 std::shared_ptr<Group> OffroadRenderer::attachRig(const OffroadRigDef& rig, bool allowGlb) {
   detachRig();
@@ -1922,7 +2815,6 @@ std::shared_ptr<Group> OffroadRenderer::attachRig(const OffroadRigDef& rig, bool
   rigGroup_ = make<Group>();
   rigGroup_->name = "offroad:rigRoot:" + rig.id;
 
-  // Build the procedural fallback only as a temporary placeholder while streaming or in primitive/low mode
   rigFallback_ = buildRigVisual(rig, true);
   rigGroup_->add(rigFallback_);
 
@@ -1955,10 +2847,10 @@ void OffroadRenderer::syncRig(const OffroadRigDef& rig, const Vehicle& v, bool a
       const std::vector<double> ws = {v.wheels[0].steer, v.wheels[1].steer, v.wheels[2].steer, v.wheels[3].steer};
       const std::vector<double> wsp = {v.wheels[0].spin, v.wheels[1].spin, v.wheels[2].spin, v.wheels[3].spin};
       const std::vector<double> wy = {wyArr[0], wyArr[1], wyArr[2], wyArr[3]};
-      // ExpVehicleRig::setWheels automatically drives all 4/6/8 wheels and the 2nd steering axle ML/MR on 8x8!
       rigExp_->setWheels(ws, wsp, wy, rig.spec.wheelRadius);
       rigExp_->setSteeringWheel(v.steerWheelAngle);
       rigExp_->setLamps(lowBeam, highBeam, braking, reverse, blinkL, blinkR);
+      updateRigCoating(lastWheelCoat_, lastBodyCoat_, lastCoatSnowy_);
     }
   } else {
     if (rigExp_->active()) rigExp_->clear();
@@ -1971,6 +2863,8 @@ void OffroadRenderer::detachRig() {
     rigExp_->clear();
     rigExp_.reset();
   }
+  coatedBuildId_ = 0;
+  rigCoatedMats_.clear();
   rigFallback_.reset();
   rigGroup_.reset();
   rigId_.clear();
@@ -2008,13 +2902,14 @@ std::shared_ptr<Group> OffroadRenderer::buildRigVisual(const OffroadRigDef& rig,
   auto g = make<Group>();
   g->name = "offroad:rig:" + rig.id;
 
-  // Try instantiating the real Blender GLB immediately (`offroad_4x4`, `offroad_6x6`, `offroad_8x8`)
   if (!proceduralOnly) {
     ModelLod gotLod = ModelLod::Far;
     std::array<double, 6> box{0, 0, 0, 0, 0, 0};
     gltf::BuiltHierarchy inst = VehicleStream::get().instantiate(
         rig.id, ModelLod::Full,
-        [](const std::string& mName) { return VehicleStream::isVehicleRecolorMaterial(mName); },
+        [](const std::string& mName) {
+          return VehicleStream::isVehicleRecolorMaterial(mName) || isCoatableTireMat(mName) || isCoatableBodyMat(mName);
+        },
         &gotLod, &box);
     if (inst.root) {
       const double minY = box[1];
@@ -2024,7 +2919,6 @@ std::shared_ptr<Group> OffroadRenderer::buildRigVisual(const OffroadRigDef& rig,
           m->color.setHex(rig.paintHex);
         }
       }
-      // Always hide any driving-school signs/decals on expedition trucks
       inst.root->traverse([](Object3D& o) {
         const std::string lo = toLowerStr(o.name);
         if (lo.find("roofsign") != std::string::npos || lo.find("roof_sign") != std::string::npos ||
@@ -2037,7 +2931,7 @@ std::shared_ptr<Group> OffroadRenderer::buildRigVisual(const OffroadRigDef& rig,
     }
   }
 
-  // Temporary procedural fallback (used only while GLB streams in or in primitive/low mode)
+  // Temporary procedural fallback while GLB streams or in primitive/low mode
   const double L = rig.spec.length.value_or(4.8);
   const double W = rig.spec.width.value_or(2.0);
   const double wr = rig.spec.wheelRadius;
