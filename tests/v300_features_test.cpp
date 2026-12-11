@@ -43,7 +43,9 @@
 #include "render/car.h"
 #include "render/damage.h"
 #include "render/expvehicle.h"
+#include "render/grass.h"
 #include "render/landmarks.h"
+#include "render/materials.h"
 #include "render/offroad.h"
 #include "render/props.h"
 #include "render/racetrack.h"
@@ -51,6 +53,7 @@
 #include "render/tiles.h"
 #include "render/tuningkit.h"
 #include "render/vehiclestream.h"
+#include "world/cover.h"
 #include "world/grid.h"
 #include "world/tilefmt.h"
 #include "sim/offroad.h"
@@ -687,9 +690,134 @@ void testLandmarksDecalsAndMasking() {
   CHECK(bldgGroup != nullptr && bldgGroup->visible, "landmark building group placed and visible");
   if (bldgGroup) {
     const double centerY = tiles.heightAt(808.0, 196.0);
-    // Min/median corner sampling places plinth at or slightly below center elevation on sloped terrain so it never floats
-    CHECK(std::isfinite(centerY) && bldgGroup->position.y <= centerY + 0.01 && bldgGroup->position.y >= centerY - 0.5,
-          "sloped terrain grounding avoids floating plinth (placedY=%.3f centerY=%.3f)", bldgGroup->position.y, centerY);
+    // Median footprint sampling keeps front stairs from sinking underground on sloped terrain
+    CHECK(std::isfinite(centerY) && std::abs(bldgGroup->position.y - centerY) <= 0.02,
+          "sloped terrain grounding uses median elevation without sinking front stairs (placedY=%.3f centerY=%.3f)", bldgGroup->position.y, centerY);
+  }
+  // Verify optional `groundAnchor: [x, z]` snaps landmark building elevation flush to entrance terrain height!
+  {
+    LandmarkRenderer anchored;
+    const std::string anchorManifest = R"JSON({
+      "version": 1,
+      "buildings": [
+        {
+          "id": "anchored_house",
+          "glb": "crate.glb",
+          "x": 808.0,
+          "z": 196.0,
+          "groundAnchor": [820.0, 196.0],
+          "radius": 240.0
+        }
+      ]
+    })JSON";
+    CHECK(anchored.setManifestJson(anchorManifest, "tests/fixtures/assets/"), "groundAnchor manifest parsed");
+    CHECK(anchored.buildings().size() == 1 && anchored.buildings()[0].hasGroundAnchor &&
+              std::abs(anchored.buildings()[0].groundAnchorX - 820.0) < 1e-6 &&
+              std::abs(anchored.buildings()[0].groundAnchorZ - 196.0) < 1e-6,
+          "LandmarkBuildingDef parsed groundAnchor [820, 196]");
+    for (int i = 0; i < 60 && !anchored.isBuildingReady("anchored_house"); i++) {
+      anchored.update(808.0, 196.0, tiles, true, 1.0);
+      plat::native::wait(plat::sleep(5));
+    }
+    anchored.update(808.0, 196.0, tiles, true, 1.0);
+    std::shared_ptr<Group> aGroup;
+    for (const ObjectPtr& ch : anchored.group->children)
+      if (ch->name == "landmark:anchored_house") aGroup = std::dynamic_pointer_cast<Group>(ch);
+    const double expectedAnchorY = tiles.heightAt(820.0, 196.0);
+    CHECK(aGroup != nullptr && std::abs(aGroup->position.y - expectedAnchorY) < 1e-4,
+          "groundAnchor places building flush at entrance height (got=%.3f expected=%.3f)", aGroup ? aGroup->position.y : 0.0, expectedAnchorY);
+  }
+  // Verify terrain-under-road depression, polygonOffset depth layering, and 3D grass road exclusion mask!
+  {
+    MaterialPtr gMat = makeGroundMaterial(false);
+    MaterialPtr pMat = makeGroundMaterial(true);
+    MaterialPtr tMat = makeTerrainMaterial(nullptr);
+    CHECK(tMat->polygonOffset && tMat->polygonOffsetFactor >= 1.0 && tMat->polygonOffsetUnits >= 2.0,
+          "terrain material applies positive polygonOffset behind roads");
+    CHECK(gMat->polygonOffset && gMat->polygonOffsetFactor <= -1.0 && gMat->polygonOffsetUnits <= -1.0,
+          "ground material applies negative polygonOffset ahead of terrain");
+    CHECK(pMat->polygonOffset && pMat->polygonOffsetFactor <= -2.0 && pMat->polygonOffsetUnits <= -4.0,
+          "paint material keeps stronger negative polygonOffset above road");
+
+    TileHeader rh;
+    rh.v = 2;
+    rh.ix = ix;
+    rh.iz = iz;
+    rh.cx = cx;
+    rh.cz = cz;
+    rh.yBase = 200.0;
+    rh.size = TILE;
+    rh.terrainN = 9;
+    rh.terrainMin = 190.0;
+    rh.terrainScale = 0.01;
+    rh.coverN = 64;
+    std::vector<uint16_t> rhgt(81, static_cast<uint16_t>(std::lround((200.0 - rh.terrainMin) / rh.terrainScale)));
+    std::vector<uint8_t> rcov(64 * 64, static_cast<uint8_t>(COVER_GRASS));
+    // Place an asphalt road strip right across the center of the tile at y = 200.0 (same as terrain)
+    const auto rq = [](double m, double sc) { return static_cast<int16_t>(std::lround(m / sc)); };
+    std::vector<int16_t> gpos = {
+        rq(-40.0, POS_XZ_SCALE), rq(0.0, POS_Y_SCALE), rq(-10.0, POS_XZ_SCALE),
+        rq(+40.0, POS_XZ_SCALE), rq(0.0, POS_Y_SCALE), rq(-10.0, POS_XZ_SCALE),
+        rq(+40.0, POS_XZ_SCALE), rq(0.0, POS_Y_SCALE), rq(+10.0, POS_XZ_SCALE),
+        rq(-40.0, POS_XZ_SCALE), rq(0.0, POS_Y_SCALE), rq(+10.0, POS_XZ_SCALE),
+    };
+    std::vector<uint16_t> gidx = {0, 1, 2, 0, 2, 3};
+    std::vector<uint8_t> ga8 = {GM_ASPHALT, GM_ASPHALT, GM_ASPHALT, GM_ASPHALT};
+    SectionList rsec;
+    rsec.emplace_back("hgt", SectionData(SectionArray(std::move(rhgt))));
+    rsec.emplace_back("cov", SectionData(SectionArray(std::move(rcov))));
+    rsec.emplace_back("ground_pos", SectionData(SectionArray(std::move(gpos))));
+    rsec.emplace_back("ground_idx", SectionData(SectionArray(std::move(gidx))));
+    rsec.emplace_back("ground_a8", SectionData(SectionArray(std::move(ga8))));
+    const Bytes rbytes = packTile(rh, rsec);
+
+    TileManager rtiles(grid, "http://test/map/");
+    rtiles.fetch = [rbytes](std::string) -> Task<plat::Response> {
+      plat::Response r;
+      r.status = 200;
+      r.body = rbytes;
+      co_await plat::sleep(0);
+      co_return r;
+    };
+    rtiles.viewRadius = 300.0;
+    for (int i = 0; i < 100 && !rtiles.tiles.count(tkey); i++) {
+      rtiles.update(cx, cz);
+      plat::native::wait(plat::sleep(1));
+    }
+    CHECK(rtiles.tiles.count(tkey) == 1, "road-depression synthetic tile loaded");
+    if (rtiles.tiles.count(tkey)) {
+      LoadedTile& rt = *rtiles.tiles.at(tkey);
+      // Center physics height stays untouched at 200.0
+      CHECK(std::abs(rtiles.heightAt(cx, cz) - 200.0) < 1e-4, "tile.heights stays untouched for physics (got %.3f)", rtiles.heightAt(cx, cz));
+      // Center terrain render vertex (4,4) must be depressed to -0.08 m below road!
+      double centerRenderY = 0.0;
+      for (const ObjectPtr& ch : rt.group->children) {
+        if (auto lod = std::dynamic_pointer_cast<LOD>(ch); lod && !lod->levels.empty()) {
+          if (auto tm = std::dynamic_pointer_cast<Mesh>(lod->levels[0].object); tm && tm->geometry && tm->geometry->position()) {
+            centerRenderY = tm->geometry->position()->getY(4 * 9 + 4);
+          }
+        }
+      }
+      CHECK(centerRenderY <= -0.075, "terrain render vertex beneath road is depressed by 8 cm (got %.3f)", centerRenderY);
+
+      // GrassRenderer excludes blades inside the asphalt strip even though cover is COVER_GRASS everywhere!
+      GrassRenderer gr;
+      gr.reach = 0;
+      gr.setEnabled(true);
+      gr.add(rt);
+      gr.update(cx, cz, 0.1);
+      const InstancedMesh* gm = gr.meshOf(tkey);
+      CHECK(gm != nullptr && gm->count > 0, "GrassRenderer still spawns blades on meadow outside road");
+      int bladesOnRoad = 0;
+      if (gm && gm->instanceMatrix) {
+        for (int k = 0; k < gm->count; k++) {
+          const double bx = gm->instanceMatrix->f32[static_cast<size_t>(k) * 16u + 12u];
+          const double bz = gm->instanceMatrix->f32[static_cast<size_t>(k) * 16u + 14u];
+          if (std::abs(bx - cx) < 38.0 && std::abs(bz - cz) < 8.5) bladesOnRoad++;
+        }
+      }
+      CHECK(bladesOnRoad == 0, "GrassRenderer spawns ZERO 3D grass blades on road asphalt (found %d)", bladesOnRoad);
+    }
   }
   CHECK(zigzagMesh != nullptr && zigzagMesh->geometry && zigzagMesh->geometry->index &&
             zigzagMesh->renderOrder == 2 && zigzagMesh->receiveShadow &&

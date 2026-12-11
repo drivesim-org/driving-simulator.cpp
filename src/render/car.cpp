@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/render/car.ts @ v1.7.7
 #include "render/car.h"
+#include "render/cabincrew.h"
 #include "render/expvehicle.h"
 #include "render/vehicleparts.h"
 
@@ -1432,6 +1433,48 @@ PlayerCar::PlayerCar(const CarDims* dims)
   };
   ownScreen_ = std::make_unique<OwnCarScreen>(*this);
   navScreen = ownScreen_.get();
+
+  // Independent live instructor rearview mirror (Zusatz-Innenspiegel) on the upper-right passenger windshield.
+  // Kept out of `mirrors` so MirrorLook zoom cycling stays strictly [inside, left, right].
+  const Vector3 instCentre = CabinCrew::instructorMirrorPos();
+  const Vector3 instEye(-eye.x, eye.y, eye.z);
+  instructorMirror_ = std::make_unique<Mirror>(MirrorSpec{
+      .name = "instructor",
+      .centre = instCentre,
+      .width = 0.155,
+      .height = 0.046,
+      .normal = mirrorNormal(instCentre, instEye, Vector3(0.0, -0.03, 1.0)),
+      .convex = 1.5,
+      .resolution = {320, 112},
+  });
+  instructorMirror_->externalGlass = true;
+  instructorMirror_->mesh->visible = false;
+  instructorMirror_->beforeRender = [this](bool hide) {
+    if (hide) {
+      const bool expActive = exterior.experimentalActive();
+      instPrevCrewVis_ = crew_ && crew_->root ? crew_->root->visible : false;
+      instHidProc_ = !expActive;
+      if (crew_ && crew_->root) crew_->root->visible = false;
+      if (expActive) {
+        if (ExpVehicleRig* rig = exterior.expRig()) rig->setMirrorRenderHidden(0, true);
+      } else {
+        instPrevExtVis_ = exterior.group ? exterior.group->visible : false;
+        instPrevCockpitVis_ = cockpit ? cockpit->visible : false;
+        if (exterior.group) exterior.group->visible = false;
+        if (cockpit) cockpit->visible = false;
+      }
+    } else {
+      if (instHidProc_) {
+        if (exterior.group) exterior.group->visible = instPrevExtVis_;
+        if (cockpit) cockpit->visible = instPrevCockpitVis_;
+        instHidProc_ = false;
+      } else {
+        if (ExpVehicleRig* rig = exterior.expRig()) rig->setMirrorRenderHidden(0, false);
+      }
+      if (crew_ && crew_->root) crew_->root->visible = instPrevCrewVis_;
+    }
+  };
+  root->add(instructorMirror_->mesh);
 }
 
 Object3D* PlayerCar::screenMesh() const {
@@ -1489,6 +1532,7 @@ void PlayerCar::ghost(const std::shared_ptr<Mesh>& mesh, int layer) {
 bool PlayerCar::seesFromInside(const Camera& camera) {
   for (const std::unique_ptr<Mirror>& m : mirrors)
     if (m->camera.get() == &camera) return false;
+  if (instructorMirror_ && instructorMirror_->camera.get() == &camera) return false;
   const CarShell& sh = exterior.shell;
   const Vector3& p = root->worldToLocal(tmp_.setFromMatrixPosition(camera.matrixWorld));
   return std::fabs(p.x) < sh.halfWidth && p.y > 0.25 && p.y < sh.roofY && p.z > sh.zCowl - 0.1 && p.z < sh.zTail;
@@ -1526,8 +1570,13 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
     if (!expOn) {
       for (const std::unique_ptr<Mirror>& m : mirrors) {
         if (!m) continue;
+        m->externalGlass = false;
         m->restoreInitialBase();
-        if (m->spec.name != "inside" && m->mesh) m->mesh->visible = true;
+        if (m->spec.name != "inside") {
+          if (m->mesh) m->mesh->visible = true;
+          for (const ObjectPtr& a : m->attached)
+            if (a) a->visible = true;
+        }
       }
       expMirrorBuild_ = 0;
       if (displayGroup_) {
@@ -1539,17 +1588,29 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
   if (expOn) {
     ExpVehicleRig* rig = exterior.expRig();
     rig->setSteeringWheel(s.steerWheel);
+    rig->setColumnStalks(s.indicator, s.wiperLevel, s.lowBeam, s.highBeam, dt);
     rig->setOpacity(cabinOpacity_);
     rig->bindNavScreen(mapLive_ ? mapTexture : screenStill_, mapLive_);
     rig->bindCluster(panel_.texture);
-    // Скрываем статическое зеркальное стекло GLB только когда живые боковые зеркала реально включены.
-    bool sideMirrorsLive = false;
+    // Bind live mirror render targets directly onto the GLB's shaped Door_FL/FR_Mirror_Glass meshes when available.
+    // Fall back to a seated, yaw-clamped quad only for GLBs lacking dedicated side mirror glass meshes.
+    bool fallbackSideLive = false;
     for (const std::unique_ptr<Mirror>& m : mirrors) {
       if (!m || m->spec.name == "inside") continue;
-      if (m->mesh) m->mesh->visible = m->enabled;
-      if (m->enabled && m->mesh && m->mesh->visible) sideMirrorsLive = true;
+      const bool isLeft = m->spec.name == "left";
+      const bool bound = rig->bindLiveSideMirror(isLeft, m->target ? m->target->texture : nullptr, m->enabled);
+      if (bound) {
+        m->externalGlass = m->enabled;
+        if (m->mesh) m->mesh->visible = false;
+      } else {
+        m->externalGlass = false;
+        if (m->mesh) m->mesh->visible = m->enabled;
+        if (m->enabled && m->mesh && m->mesh->visible) fallbackSideLive = true;
+      }
+      for (const ObjectPtr& a : m->attached)
+        if (a) a->visible = false;
     }
-    rig->setLiveMirrorsActive(sideMirrorsLive);
+    rig->setLiveMirrorsActive(fallbackSideLive);
     // 2.7.3: NEVER show two screens! When the GLB has a built-in center-console MFD / radio display slot,
     // hide the procedural dashboard addon stand completely so ONLY the OEM built-in screen renders and receives clicks.
     const bool hasBuiltInNav = rig->navScreenMesh() != nullptr;
@@ -1564,8 +1625,7 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
     if (screen_) screen_->visible = !hasBuiltInNav;
     const bool hasGlbCluster = rig->hasClusterOverlay();
     if (dialMesh_) dialMesh_->visible = !hasGlbCluster;
-    // 2.7.3: Seat live side mirrors proud of the mirror opening (static `mirror_glass` + black `mirror_frameinner` are hidden)
-    // and aim them slightly further outward so the adjacent lane fills the glass instead of the car's own door panel.
+    // Align mirror optical bases with the GLB's true glass center/size and clamp physical fallback yaw to ±12 deg.
     if (rig->buildId() != expMirrorBuild_) {
       expMirrorBuild_ = rig->buildId();
       for (const std::unique_ptr<Mirror>& m : mirrors) {
@@ -1579,10 +1639,15 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
           std::array<double, 6> b{};
           if (rig->mirrorGlassBox(isLeft, b)) {
             const double side = isLeft ? -1.0 : 1.0;
-            const Vector3 c((b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, b[5] + 0.003);
-            const double w = std::clamp((b[3] - b[0]) * 0.92, 0.095, 0.22);
-            const double h = std::clamp((b[4] - b[1]) * 0.90, 0.056, 0.14);
-            m->setCustomBase(c, w, h, mirrorNormal(c, eye, Vector3(side * 0.28, -0.04, 1.0)));
+            const Vector3 c((b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, b[5] + 0.002);
+            const double w = std::clamp((b[3] - b[0]) * 0.94, 0.075, 0.22);
+            const double h = std::clamp((b[4] - b[1]) * 0.92, 0.052, 0.14);
+            m->spec.convex = isLeft ? 1.25 : 1.55;
+            const Vector3 opticalN = mirrorNormal(c, eye, Vector3(side * 0.14, -0.02, 1.0));
+            const double yaw = std::clamp(std::atan2(opticalN.x, std::max(0.05, opticalN.z)), -0.21, 0.21);
+            const double pitch = std::clamp(std::asin(std::clamp(opticalN.y, -0.5, 0.5)), -0.15, 0.15);
+            const Vector3 physN(std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch));
+            m->setCustomBase(c, w, h, opticalN, &physN);
           }
           for (const ObjectPtr& a : m->attached) a->visible = false;
         }
@@ -1696,6 +1761,7 @@ void PlayerCar::setOpenings(const std::vector<double>& values) {
 
 void PlayerCar::dispose() {
   for (const std::unique_ptr<Mirror>& m : mirrors) m->dispose();
+  if (instructorMirror_) instructorMirror_->dispose();
 }
 
 }  // namespace fs

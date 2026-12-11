@@ -427,6 +427,8 @@ void ExpVehicleRig::clear() {
   steerFL_ = steerFR_ = steerML_ = steerMR_ = steerRL_ = steerRR_ = {};
   bikeSteer_ = bikeSprocket_ = bikeCrank_ = {};
   steeringWheel_ = navScreen_ = stopSign_ = {};
+  stalkTurn_ = stalkWiper_ = stalkLight_ = {};
+  stalkTurnCur_ = stalkWiperCur_ = stalkLightCur_ = 0.0;
   busRamp_ = pantograph_ = pantoLower_ = pantoUpper_ = pantoHead_ = {};
   turret_ = boom_ = innerBoom_ = outerBoom_ = luffCyl_ = luffRod_ = trolley_ = hook_ = anemometer_ = {};
   mast_ = innerMast_ = forks_ = sideshift_ = {};
@@ -448,6 +450,18 @@ void ExpVehicleRig::clear() {
   mirrorOcclL_.clear();
   mirrorOcclR_.clear();
   mirrorStaticParts_.clear();
+  mirrorGlassL_ = nullptr;
+  mirrorGlassR_ = nullptr;
+  mirrorOrigMatL_.reset();
+  mirrorOrigMatR_.reset();
+  mirrorLiveMatL_.reset();
+  mirrorLiveMatR_.reset();
+  mirrorRestRelL_.identity();
+  mirrorRestRelR_.identity();
+  mirrorUvBuiltL_ = false;
+  mirrorUvBuiltR_ = false;
+  mirrorLiveBoundL_ = false;
+  mirrorLiveBoundR_ = false;
   hasDashTop_ = false;
   dashTopY_ = 0.0;
   hasSteeringWheel_ = false;
@@ -615,6 +629,7 @@ void ExpVehicleRig::bindPivots() {
   std::vector<Vector3> rearTurnLPts, rearTurnRPts, rearRevLPts, rearRevRPts, rearRevFbLPts, rearRevFbRPts;
   std::vector<Vector3> rearBrakeLPts, rearBrakeRPts, rearTailLPts, rearTailRPts, chmslPts;
   LocalBox mirrorLBox, mirrorRBox, dashBox, bodyBox;
+  std::vector<std::pair<Object3D*, double>> mirrorFrameInnerL, mirrorFrameInnerR;
   ScreenPlane navPlanePrio1, navPlanePrio2, clusterPlane;
   const bool isBidirectionalTram = containsAny(lowerStr(assetId_), {"tram_"});
   const double zCenter = (localBox_[2] + localBox_[5]) * 0.5;
@@ -636,8 +651,7 @@ void ExpVehicleRig::bindPivots() {
       const std::string selfLo = lowerStr(o.name);
       const std::string nodeLo = parentLo + " " + selfLo;
 
-      // Собираем статические стёкла зеркал и внутренние подложки, но НЕ скрываем их сразу:
-      // их видимость управляется через setLiveMirrorsActive(true) только при активных живых зеркалах игрока.
+      // Collect static fallback mirror glass meshes; dedicated GLB side Mirror_Glass meshes stay visible and receive live textures directly.
       const auto trackStaticMirror = [&](Object3D* obj) {
         if (!obj) return;
         if (std::find(mirrorStaticParts_.begin(), mirrorStaticParts_.end(), obj) == mirrorStaticParts_.end()) {
@@ -647,25 +661,42 @@ void ExpVehicleRig::bindPivots() {
       if (containsAny(nodeLo, {"mirror"}) && !containsAny(nodeLo, {"beacon", "reflectormirror"})) {
         const bool isLeft = containsAny(nodeLo, {"_fl_", "mirror_l", "_l_", "head_l", "left"});
         const bool isRight = containsAny(nodeLo, {"_fr_", "mirror_r", "_r_", "head_r", "right"});
-        if (containsAny(nodeLo, {"mirror_glass"}) || (matLo == "mirror_chrome" && containsAny(nodeLo, {"mirror_head"}))) {
+        const bool isGlassNode = containsAny(nodeLo, {"mirror_glass", "mirrorglass"}) ||
+                                 (matLo == "mirror_chrome" && containsAny(nodeLo, {"mirror_head"}));
+        if (isGlassNode) {
           const LocalBox b = meshBoxInRoot(mesh, invRoot);
           if (b.valid()) {
             const double cx = (b.x0 + b.x1) * 0.5;
+            Matrix4 rel;
+            rel.multiplyMatrices(invRoot, mesh.matrixWorld);
             if (isLeft || (!isRight && cx < 0)) {
               mirrorLBox.expand(Vector3(b.x0, b.y0, b.z0));
               mirrorLBox.expand(Vector3(b.x1, b.y1, b.z1));
-              trackStaticMirror(&o);
-              if (o.parent && containsAny(parentLo, {"mirror_glass"})) trackStaticMirror(o.parent);
+              if (!mirrorGlassL_) {
+                mirrorGlassL_ = &mesh;
+                mirrorOrigMatL_ = mesh.material;
+                mirrorRestRelL_ = rel;
+              }
             } else if (isRight || cx > 0) {
               mirrorRBox.expand(Vector3(b.x0, b.y0, b.z0));
               mirrorRBox.expand(Vector3(b.x1, b.y1, b.z1));
-              trackStaticMirror(&o);
-              if (o.parent && containsAny(parentLo, {"mirror_glass"})) trackStaticMirror(o.parent);
+              if (!mirrorGlassR_) {
+                mirrorGlassR_ = &mesh;
+                mirrorOrigMatR_ = mesh.material;
+                mirrorRestRelR_ = rel;
+              }
             }
           }
         } else if (containsAny(nodeLo, {"mirror_frameinner"})) {
-          trackStaticMirror(&o);
-          if (o.parent && containsAny(parentLo, {"mirror_frameinner"})) trackStaticMirror(o.parent);
+          const LocalBox fb = meshBoxInRoot(mesh, invRoot);
+          const double fcx = fb.valid() ? (fb.x0 + fb.x1) * 0.5 : 0.0;
+          if (isLeft || (!isRight && fcx < 0)) {
+            mirrorOcclL_.push_back(&o);
+            if (fb.valid()) mirrorFrameInnerL.push_back({&o, fb.z1});
+          } else {
+            mirrorOcclR_.push_back(&o);
+            if (fb.valid()) mirrorFrameInnerR.push_back({&o, fb.z1});
+          }
         } else if (isLeft) {
           mirrorOcclL_.push_back(&o);
         } else if (isRight) {
@@ -862,10 +893,21 @@ void ExpVehicleRig::bindPivots() {
   if (mirrorLBox.valid()) {
     mirrorBoxL_ = toHolderBox(mirrorLBox);
     hasMirrorL_ = true;
+    // Only hide a mirror_frameinner if it actually sits in front of the glass; properly modeled inner frames sit behind the glass and must stay visible.
+    for (const auto& [obj, zMax] : mirrorFrameInnerL) {
+      if (zMax > mirrorLBox.z1 - 0.0005 && std::find(mirrorStaticParts_.begin(), mirrorStaticParts_.end(), obj) == mirrorStaticParts_.end()) {
+        mirrorStaticParts_.push_back(obj);
+      }
+    }
   }
   if (mirrorRBox.valid()) {
     mirrorBoxR_ = toHolderBox(mirrorRBox);
     hasMirrorR_ = true;
+    for (const auto& [obj, zMax] : mirrorFrameInnerR) {
+      if (zMax > mirrorRBox.z1 - 0.0005 && std::find(mirrorStaticParts_.begin(), mirrorStaticParts_.end(), obj) == mirrorStaticParts_.end()) {
+        mirrorStaticParts_.push_back(obj);
+      }
+    }
   }
   if (bodyBox.valid() && (bodyBox.x1 - bodyBox.x0) > 0.3 && (bodyBox.z1 - bodyBox.z0) > 0.5) {
     bodyBox_ = {bodyBox.x0, bodyBox.y0, bodyBox.z0, bodyBox.x1, bodyBox.y1, bodyBox.z1};
@@ -1362,6 +1404,9 @@ void ExpVehicleRig::bindPivots() {
     hasSteeringWheel_ = true;
   }
   navScreen_ = grabAny({"NavScreen", "NavScreen_Pivot", "MFD_Screen", "GPS_Screen"});
+  stalkTurn_ = grabAny({"Stalk_Turn_Pivot", "TurnStalk_Pivot", "IndicatorStalk_Pivot"});
+  stalkWiper_ = grabAny({"Stalk_Wiper_Pivot", "WiperStalk_Pivot"});
+  stalkLight_ = grabAny({"Stalk_Light_Pivot", "LightStalk_Pivot"});
   stopSign_ = grabAny({"StopSign", "StopPolizei", "MatrixSign"});
 
   // Bus doors & wheelchair ramp (Citaro O530 & Setra S315UL)
@@ -1635,6 +1680,60 @@ void ExpVehicleRig::setSteeringWheel(double angleRad) {
   Quaternion q;
   q.setFromAxisAngle(Vector3(0, 0, 1), -angleRad);
   steeringWheel_.g->quaternion.copy(steeringWheel_.baseQuat).multiply(q);
+}
+
+void ExpVehicleRig::setColumnStalks(int indicator, int wiperLevel, bool lowBeam, bool highBeam, double dt) {
+  if (!active()) return;
+  const double alpha = (dt > 0.0) ? std::clamp(dt * 18.0, 0.0, 1.0) : 1.0;
+  const double targetTurn = std::clamp(static_cast<double>(indicator), -1.0, 1.0) * 0.18;
+  const double targetWiper = std::clamp(static_cast<double>(wiperLevel), 0.0, 3.0) * 0.08;
+  const double targetLight = highBeam ? 0.16 : (lowBeam ? 0.08 : 0.0);
+  stalkTurnCur_ += (targetTurn - stalkTurnCur_) * alpha;
+  stalkWiperCur_ += (targetWiper - stalkWiperCur_) * alpha;
+  stalkLightCur_ += (targetLight - stalkLightCur_) * alpha;
+  if (stalkTurn_.ok()) {
+    Quaternion q;
+    // Left stalk extends along -X: negative Z rotation tilts the tip UP (+right indicator), positive tilts DOWN (-left indicator).
+    q.setFromAxisAngle(Vector3(0, 0, 1), -stalkTurnCur_);
+    stalkTurn_.g->quaternion.copy(stalkTurn_.baseQuat).multiply(q);
+  }
+  if (stalkWiper_.ok()) {
+    Quaternion q;
+    // Right stalk extends along +X: positive Z rotation tilts the tip UP with wiper speed level.
+    q.setFromAxisAngle(Vector3(0, 0, 1), +stalkWiperCur_);
+    stalkWiper_.g->quaternion.copy(stalkWiper_.baseQuat).multiply(q);
+  }
+  if (stalkLight_.ok()) {
+    Quaternion q;
+    q.setFromAxisAngle(Vector3(0, 0, 1), -stalkLightCur_);
+    stalkLight_.g->quaternion.copy(stalkLight_.baseQuat).multiply(q);
+  }
+}
+
+ObjectPtr ExpVehicleRig::cloneSteeringWheelMesh() const {
+  if (!active() || !inst_.root || !steeringWheel_.ok()) return nullptr;
+  inst_.root->updateMatrixWorld(true);
+  Matrix4 invSw = steeringWheel_.g->matrixWorld.clone().invert();
+  auto out = make<Group>();
+  out->name = "dual:factory_wheel";
+  int meshCount = 0;
+  steeringWheel_.g->traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    const auto& src = static_cast<const Mesh&>(o);
+    if (!src.geometry || !src.material) return;
+    Matrix4 rel;
+    rel.multiplyMatrices(invSw, src.matrixWorld);
+    auto nm = make<Mesh>(src.geometry, src.material);
+    nm->name = src.name;
+    rel.decompose(nm->position, nm->quaternion, nm->scale);
+    nm->castShadow = false;
+    nm->receiveShadow = src.receiveShadow;
+    out->add(nm);
+    meshCount++;
+  });
+  if (meshCount == 0) return nullptr;
+  out->scale.set(rootScale_, rootScale_, rootScale_);
+  return out;
 }
 
 void ExpVehicleRig::setLamps(bool low, bool high, bool brake, bool reverse, bool left, bool right) {
@@ -2039,10 +2138,104 @@ void ExpVehicleRig::setMirrorRenderHidden(int which, bool hidden) {
   } else if (which < 0) {
     for (Object3D* o : mirrorOcclL_)
       if (o) o->visible = !hidden;
+    if (mirrorGlassL_) mirrorGlassL_->visible = !hidden;
   } else {
     for (Object3D* o : mirrorOcclR_)
       if (o) o->visible = !hidden;
+    if (mirrorGlassR_) mirrorGlassR_->visible = !hidden;
   }
+}
+
+bool ExpVehicleRig::bindLiveSideMirror(bool left, const TexturePtr& tex, bool active) {
+  if (!this->active() || !inst_.root) return false;
+  Mesh* glass = left ? mirrorGlassL_ : mirrorGlassR_;
+  MaterialPtr& origMat = left ? mirrorOrigMatL_ : mirrorOrigMatR_;
+  MaterialPtr& liveMat = left ? mirrorLiveMatL_ : mirrorLiveMatR_;
+  bool& uvBuilt = left ? mirrorUvBuiltL_ : mirrorUvBuiltR_;
+  bool& bound = left ? mirrorLiveBoundL_ : mirrorLiveBoundR_;
+  const Matrix4& restRel = left ? mirrorRestRelL_ : mirrorRestRelR_;
+  if (!glass || !glass->geometry) return false;
+
+  glass->visible = true;
+  if (!active || !tex) {
+    if (bound && origMat) glass->material = origMat;
+    bound = false;
+    return true;
+  }
+
+  if (!uvBuilt) {
+    const AttrPtr pos = glass->geometry->position();
+    if (!pos || pos->count() == 0) return false;
+    // Clone geometry once so we never mutate shared template buffers across vehicle instances
+    glass->geometry = glass->geometry->clone();
+    const AttrPtr cpos = glass->geometry->position();
+
+    // Derive the glass plane's own (right, up) basis in root rest-pose coordinates
+    Vector3 axisX(restRel.elements[0], restRel.elements[1], restRel.elements[2]);
+    Vector3 axisY(restRel.elements[4], restRel.elements[5], restRel.elements[6]);
+    Vector3 axisZ(restRel.elements[8], restRel.elements[9], restRel.elements[10]);
+    if (axisX.lengthSq() > 1e-8) axisX.normalize();
+    else axisX.set(1.0, 0.0, 0.0);
+    if (axisY.lengthSq() > 1e-8) axisY.normalize();
+    else axisY.set(0.0, 1.0, 0.0);
+    if (axisZ.lengthSq() > 1e-8) axisZ.normalize();
+    else axisZ.set(0.0, 0.0, 1.0);
+
+    Vector3 n = axisZ;
+    if (std::abs(axisX.z) > std::abs(n.z)) n = axisX;
+    if (std::abs(axisY.z) > std::abs(n.z)) n = axisY;
+    if (n.z < 0.0) n.negate();
+    if (n.lengthSq() < 1e-8) n.set(0.0, 0.0, 1.0);
+    else n.normalize();
+
+    Vector3 up(0.0, 1.0, 0.0);
+    up.addScaledVector(n, -n.y);
+    if (up.lengthSq() < 1e-6) up.set(0.0, 1.0, 0.0);
+    else up.normalize();
+    Vector3 right;
+    right.crossVectors(up, n);
+    if (right.lengthSq() < 1e-6) right.set(1.0, 0.0, 0.0);
+    else right.normalize();
+
+    const size_t vc = cpos->count();
+    std::vector<double> pu(vc), pv(vc);
+    double minU = 1e9, maxU = -1e9, minV = 1e9, maxV = -1e9;
+    Vector3 p;
+    for (size_t i = 0; i < vc; i++) {
+      p.set(cpos->getX(i), cpos->getY(i), cpos->getZ(i)).applyMatrix4(restRel);
+      const double u = p.dot(right);
+      const double v = p.dot(up);
+      pu[i] = u;
+      pv[i] = v;
+      minU = std::min(minU, u);
+      maxU = std::max(maxU, u);
+      minV = std::min(minV, v);
+      maxV = std::max(maxV, v);
+    }
+    const double spanU = std::max(1e-5, maxU - minU);
+    const double spanV = std::max(1e-5, maxV - minV);
+    std::vector<float> uvs(vc * 2u);
+    for (size_t i = 0; i < vc; i++) {
+      // u runs 1 -> 0 left-to-right to match Mirror::aim()'s virtual reflected camera
+      uvs[i * 2u] = static_cast<float>(std::clamp(1.0 - (pu[i] - minU) / spanU, 0.0, 1.0));
+      uvs[i * 2u + 1u] = static_cast<float>(std::clamp((pv[i] - minV) / spanV, 0.0, 1.0));
+    }
+    glass->geometry->setAttribute("uv", attr(std::move(uvs), 2));
+    uvBuilt = true;
+  }
+
+  if (!liveMat) {
+    liveMat = basic({.color = Color(0xffffff), .map = tex, .fog = false});
+    liveMat->name = left ? "live_mirror_L" : "live_mirror_R";
+  } else if (liveMat->map != tex) {
+    liveMat->map = tex;
+    liveMat->needsUpdate();
+  }
+  if (glass->material != liveMat) {
+    glass->material = liveMat;
+  }
+  bound = true;
+  return true;
 }
 
 void ExpVehicleRig::setLiveMirrorsActive(bool active) {

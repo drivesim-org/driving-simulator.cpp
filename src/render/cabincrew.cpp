@@ -10,6 +10,7 @@
 #include "engine/geometries.h"
 #include "platform/canvas.h"
 #include "render/expvehicle.h"
+#include "render/mirrors.h"
 #include "render/vehiclestream.h"
 
 namespace fs {
@@ -159,25 +160,31 @@ void CabinCrew::buildDualControls() {
   MaterialPtr leather = phong({.color = Color(0x1f2226), .specular = Color(0x2a2e33), .shininess = 24});
   MaterialPtr chrome = phong({.color = Color(0xc8cfd6), .specular = Color(0xffffff), .shininess = 70});
   MaterialPtr pedalPad = lambert({.color = Color(0x1b1d20)});
-  MaterialPtr accent = lambert({.color = Color(0x2b6cb0)});
 
-  // Пассажирский второй руль (Fahrschule Doppelbedienung)
+  // Passenger dual steering wheel (Fahrschule Doppelbedienung)
   auto col = make<Group>();
   col->name = "dual:column";
   dualWheel_ = make<Group>();
   dualWheel_->name = "dual:wheel";
+  dualWheelProc_ = make<Group>();
+  dualWheelProc_->name = "dual:wheel_proc";
   const double R = std::max(0.14, layout_.wheelRadius * 0.94);
-  dualWheel_->add(make<Mesh>(torusGeometry(R, 0.014, 8, 28), leather));
-  dualWheel_->add(make<Mesh>(cylinderGeometry(0.048, 0.052, 0.035, 14)->rotateX(PI / 2).shared_from_this(), leather));
+  dualWheelProc_->add(make<Mesh>(torusGeometry(R, 0.015, 10, 32), leather));
+  dualWheelProc_->add(make<Mesh>(cylinderGeometry(0.050, 0.054, 0.036, 16)->rotateX(PI / 2).shared_from_this(), leather));
+  auto badge = make<Mesh>(cylinderGeometry(0.018, 0.018, 0.004, 16)->rotateX(PI / 2).shared_from_this(), chrome);
+  badge->position.set(0, 0, 0.019);
+  dualWheelProc_->add(badge);
   for (const double ang : {0.0, PI, -PI * 0.5}) {
-    auto sp = make<Mesh>(boxGeometry(R * 0.88, 0.024, 0.014), leather);
+    auto sp = make<Mesh>(boxGeometry(R * 0.88, 0.026, 0.015), leather);
     sp->position.set(std::cos(ang) * R * 0.44, std::sin(ang) * R * 0.44, -0.008);
     sp->rotation.z = ang;
-    dualWheel_->add(sp);
+    dualWheelProc_->add(sp);
   }
-  auto mark = make<Mesh>(boxGeometry(0.022, 0.032, 0.034), accent);
-  mark->position.set(0, R, 0);
-  dualWheel_->add(mark);
+  dualWheel_->add(dualWheelProc_);
+  if (dualWheelCustom_) {
+    dualWheel_->add(dualWheelCustom_);
+    dualWheelProc_->visible = false;
+  }
   col->add(dualWheel_);
   auto shaft = make<Mesh>(cylinderGeometry(0.022, 0.028, 0.34, 10)->rotateX(PI / 2).shared_from_this(), leather);
   shaft->position.set(0, 0, -0.18);
@@ -186,13 +193,13 @@ void CabinCrew::buildDualControls() {
   col->rotation.x = layout_.wheelTilt;
   dualGroup_->add(col);
 
-  // Поперечный соединительный вал рулевого управления под торпедо
+  // Cross-cabin steering linkage shaft tucked under the dashboard
   const double spanX = std::abs(layout_.dualWheelHub.x - layout_.wheelHub.x);
   auto linkRod = make<Mesh>(cylinderGeometry(0.011, 0.011, std::max(0.4, spanX), 8)->rotateZ(PI / 2).shared_from_this(), chrome);
   linkRod->position.set(0.5 * (layout_.wheelHub.x + layout_.dualWheelHub.x), layout_.dualWheelHub.y - 0.16, layout_.dualWheelHub.z - 0.24);
   dualGroup_->add(linkRod);
 
-  // Дублирующий педальный узел инструктора (сцепление, тормоз, газ + поперечная тяга)
+  // Instructor dual pedals (clutch, brake, accelerator + cross shaft)
   auto makePedal = [&](double dx, int padHex, double w, double h) {
     auto piv = make<Group>();
     piv->position.set(layout_.dualPedals.x + dx, layout_.dualPedals.y + 0.14, layout_.dualPedals.z);
@@ -214,24 +221,42 @@ void CabinCrew::buildDualControls() {
   pedalBar->position.set(0.5 * (layout_.pedals.x + layout_.dualPedals.x), layout_.dualPedals.y + 0.12, layout_.dualPedals.z - 0.02);
   dualGroup_->add(pedalBar);
 
-  // Secondary interior rearview mirror for the driving instructor (mounted via suction stem on passenger windshield)
+  // Independent instructor rearview mirror (Zusatz-Innenspiegel) mounted on the upper-right passenger windshield
+  // via a visible suction cup + angled stalk, cleanly separated from the driver's main mirror at x = 0.0.
   auto iMirror = make<Group>();
-  iMirror->position.set(0.24, layout_.driverSeat.y + 0.77, layout_.wheelHub.z + 0.04);
-  iMirror->rotation.y = -0.22;
-  iMirror->add(make<Mesh>(boxGeometry(0.165, 0.050, 0.020), leather));
-  // Mounting arm & windshield suction cup so the mirror never floats in mid-air
-  auto stem = make<Mesh>(cylinderGeometry(0.006, 0.008, 0.095, 8), leather);
-  stem->position.set(0.0, 0.055, -0.025);
-  stem->rotation.x = 0.55;
-  auto cup = make<Mesh>(cylinderGeometry(0.022, 0.024, 0.012, 12)->rotateX(PI * 0.5).shared_from_this(), leather);
-  cup->position.set(0.0, 0.092, -0.054);
-  iMirror->add(stem, cup);
+  iMirror->name = "dual:instructor_mirror";
+  const Vector3 mPos = instructorMirrorPos();
+  const Vector3 instEye = instructorEyeLocal();
+  const Vector3 mNorm = mirrorNormal(mPos, instEye, Vector3(0.0, -0.03, 1.0));
+  Vector3 mUp(0.0, 1.0, 0.0);
+  mUp.addScaledVector(mNorm, -mNorm.y).normalize();
+  Vector3 mRight;
+  mRight.crossVectors(mUp, mNorm).normalize();
+  Matrix4 mBasis;
+  mBasis.makeBasis(mRight, mUp, mNorm);
+  iMirror->position.copy(mPos);
+  iMirror->quaternion.setFromRotationMatrix(mBasis);
+
+  auto housing = make<Mesh>(boxGeometry(0.168, 0.054, 0.018), leather);
+  housing->position.set(0.0, 0.0, -0.010);
+  auto joint = make<Mesh>(sphereGeometry(0.009, 10, 8), leather);
+  joint->position.set(0.0, 0.008, -0.020);
+  // Stalk angles upward (+Y) and forward (-Z) directly from the ball joint into the windshield suction cup
+  auto stem = make<Mesh>(cylinderGeometry(0.0055, 0.007, 0.088, 8), leather);
+  stem->position.set(0.0, 0.044, -0.043);
+  stem->rotation.x = -0.58;
+  auto cup = make<Mesh>(cylinderGeometry(0.020, 0.025, 0.012, 14), leather);
+  cup->position.set(0.0, 0.081, -0.067);
+  cup->rotation.x = -0.92;
+  iMirror->add(housing, joint, stem, cup);
+
   // Flipped horizontal UVs matching Mirror's virtual camera render target
-  auto glassGeo = planeGeometry(0.152, 0.040);
+  auto glassGeo = planeGeometry(0.155, 0.046);
   glassGeo->setAttribute("uv", attr(std::vector<float>{1, 1, 0, 1, 1, 0, 0, 0}, 2));
   instructorMirrorMat_ = basic({.color = Color(instructorMirrorTex_ ? 0xffffff : 0x222830), .map = instructorMirrorTex_, .fog = false});
   auto glass = make<Mesh>(glassGeo, instructorMirrorMat_);
-  glass->position.set(0, 0, 0.011);
+  glass->name = "dual:instructor_mirror_glass";
+  glass->position.set(0.0, 0.0, 0.001);
   iMirror->add(glass);
   dualGroup_->add(iMirror);
 
@@ -852,6 +877,21 @@ void CabinCrew::setInstructorMirrorTexture(const TexturePtr& tex) {
     instructorMirrorMat_->map = tex;
     instructorMirrorMat_->color.setHex(tex ? 0xffffff : 0x222830);
     instructorMirrorMat_->needsUpdate();
+  }
+}
+
+void CabinCrew::setDualWheelMesh(ObjectPtr clonedWheel) {
+  if (dualWheelCustom_ && dualWheel_) {
+    dualWheel_->remove(dualWheelCustom_);
+  }
+  dualWheelCustom_ = std::move(clonedWheel);
+  if (dualWheel_) {
+    if (dualWheelCustom_) {
+      dualWheel_->add(dualWheelCustom_);
+      if (dualWheelProc_) dualWheelProc_->visible = false;
+    } else if (dualWheelProc_) {
+      dualWheelProc_->visible = true;
+    }
   }
 }
 

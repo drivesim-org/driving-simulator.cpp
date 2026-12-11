@@ -133,7 +133,7 @@ bool isArticulatedOrSpecialNode(const std::string& name, bool isHuman, ModelLod 
   return containsAnyKey(lo, {
       "navscreen", "nav_screen", "mfd_screen", "comand_screen", "bordmonitor", "cid_display",
       "gauge_cluster", "vdv_cluster", "cab_cluster", "cockpit_gauges",
-      "mirror_glass", "mirror_head", "mirror_frameinner", "lightbar", "bluebeacon",
+      "mirror_glass", "mirrorglass", "mirror_head", "mirror_frameinner", "lightbar", "bluebeacon",
       "turn_bulb", "turn_lens", "blinker", "indicator",
       "tarp", "canopy", "curtain", "spriegel", "decal_drivesim", "roofsign", "roof_sign", "drivingschool", "driving_school",
   });

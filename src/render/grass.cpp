@@ -167,6 +167,99 @@ void GrassRenderer::add(LoadedTile& tile) {
   const double step = h.size / (n - 1);
   const double half = h.size / 2;
   const std::vector<float>& heights = tile.heights;
+  // Build a lightweight per-tile road/sidewalk exclusion bitmap from the tile's `ground` mesh (with ~1.5 m padding)
+  // so 3D grass blades never spawn on road asphalt, kerbs, or sidewalks even where coarse coverN cells bleed across curbs.
+  constexpr int MASK_N = 256;
+  const double maskCell = h.size > 0.0 ? (h.size / MASK_N) : 1.0;
+  std::vector<uint8_t> roadMask;
+  if (tile.group && h.size > 0.0) {
+    const Mesh* groundMesh = nullptr;
+    for (const ObjectPtr& ch : tile.group->children) {
+      if (ch && ch->name == "ground" && ch->type == ObjectType::Mesh) {
+        groundMesh = static_cast<const Mesh*>(ch.get());
+        break;
+      }
+    }
+    if (groundMesh && groundMesh->geometry && groundMesh->geometry->position()) {
+      const BufferAttribute& gp = *groundMesh->geometry->position();
+      const AttrPtr gmat = groundMesh->geometry->getAttribute("amat");
+      const AttrPtr gidx = groundMesh->geometry->index;
+      const size_t nVerts = gp.count();
+      const auto isPavedMat = [](int m) -> bool {
+        return (m <= GM_KERB && m != GM_GRASS) || m == GM_ASPHALT_OLD || m == GM_PATH || m == GM_CYCLE || m == GM_BAY;
+      };
+      std::vector<uint8_t> rawMask(static_cast<size_t>(MASK_N * MASK_N), 0);
+      bool anyPaved = false;
+      const auto markCell = [&](double lx, double lz) {
+        if (lx < -half - 2.0 || lx > half + 2.0 || lz < -half - 2.0 || lz > half + 2.0) return;
+        const int ix = std::clamp(static_cast<int>(std::floor((lx + half) / maskCell)), 0, MASK_N - 1);
+        const int iz = std::clamp(static_cast<int>(std::floor((lz + half) / maskCell)), 0, MASK_N - 1);
+        rawMask[static_cast<size_t>(iz * MASK_N + ix)] = 1;
+        anyPaved = true;
+      };
+      if (gidx && gidx->count() >= 3) {
+        const size_t nTris = gidx->count() / 3;
+        for (size_t t = 0; t < nTris; t++) {
+          const size_t i0 = static_cast<size_t>(gidx->at(t * 3));
+          const size_t i1 = static_cast<size_t>(gidx->at(t * 3 + 1));
+          const size_t i2 = static_cast<size_t>(gidx->at(t * 3 + 2));
+          if (i0 >= nVerts || i1 >= nVerts || i2 >= nVerts) continue;
+          if (gmat && !isPavedMat(static_cast<int>(gmat->at(i0))) &&
+              !isPavedMat(static_cast<int>(gmat->at(i1))) &&
+              !isPavedMat(static_cast<int>(gmat->at(i2)))) continue;
+          const double x0 = gp.at(i0 * 3) * POS_XZ_SCALE, z0 = gp.at(i0 * 3 + 2) * POS_XZ_SCALE;
+          const double x1 = gp.at(i1 * 3) * POS_XZ_SCALE, z1 = gp.at(i1 * 3 + 2) * POS_XZ_SCALE;
+          const double x2 = gp.at(i2 * 3) * POS_XZ_SCALE, z2 = gp.at(i2 * 3 + 2) * POS_XZ_SCALE;
+          markCell(x0, z0);
+          markCell(x1, z1);
+          markCell(x2, z2);
+          const double minX = std::min({x0, x1, x2}), maxX = std::max({x0, x1, x2});
+          const double minZ = std::min({z0, z1, z2}), maxZ = std::max({z0, z1, z2});
+          const int ix0 = std::clamp(static_cast<int>(std::floor((minX + half) / maskCell)), 0, MASK_N - 1);
+          const int ix1 = std::clamp(static_cast<int>(std::floor((maxX + half) / maskCell)), 0, MASK_N - 1);
+          const int iz0 = std::clamp(static_cast<int>(std::floor((minZ + half) / maskCell)), 0, MASK_N - 1);
+          const int iz1 = std::clamp(static_cast<int>(std::floor((maxZ + half) / maskCell)), 0, MASK_N - 1);
+          const double area = (x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0);
+          if (std::abs(area) < 1e-6) continue;
+          const double sgn = area > 0.0 ? 1.0 : -1.0;
+          for (int iz = iz0; iz <= iz1; iz++) {
+            const double cz = -half + (iz + 0.5) * maskCell;
+            for (int ix = ix0; ix <= ix1; ix++) {
+              const double cx = -half + (ix + 0.5) * maskCell;
+              const double e0 = ((x1 - x0) * (cz - z0) - (z1 - z0) * (cx - x0)) * sgn;
+              const double e1 = ((x2 - x1) * (cz - z1) - (z2 - z1) * (cx - x1)) * sgn;
+              const double e2 = ((x0 - x2) * (cz - z2) - (z0 - z2) * (cx - x2)) * sgn;
+              if (e0 >= -1e-4 && e1 >= -1e-4 && e2 >= -1e-4) {
+                rawMask[static_cast<size_t>(iz * MASK_N + ix)] = 1;
+                anyPaved = true;
+              }
+            }
+          }
+        }
+      } else {
+        for (size_t i = 0; i < nVerts; i++) {
+          if (gmat && !isPavedMat(static_cast<int>(gmat->at(i)))) continue;
+          markCell(gp.at(i * 3) * POS_XZ_SCALE, gp.at(i * 3 + 2) * POS_XZ_SCALE);
+        }
+      }
+      if (anyPaved) {
+        const int pad = std::clamp(static_cast<int>(std::ceil(1.5 / maskCell)), 1, 10);
+        roadMask.assign(static_cast<size_t>(MASK_N * MASK_N), 0);
+        for (int iz = 0; iz < MASK_N; iz++) {
+          for (int ix = 0; ix < MASK_N; ix++) {
+            if (!rawMask[static_cast<size_t>(iz * MASK_N + ix)]) continue;
+            const int z0 = std::max(0, iz - pad), z1 = std::min(MASK_N - 1, iz + pad);
+            const int x0 = std::max(0, ix - pad), x1 = std::min(MASK_N - 1, ix + pad);
+            for (int nz = z0; nz <= z1; nz++) {
+              for (int nx = x0; nx <= x1; nx++) {
+                roadMask[static_cast<size_t>(nz * MASK_N + nx)] = 1;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
   // (a blade about every 3.5 m in each direction – a meadow one can see the ground through,
   //  not a wall of grass: one InstancedMesh per tile, thinned further with the distance)
   const double spacing = 3.5;
@@ -183,6 +276,11 @@ void GrassRenderer::add(LoadedTile& tile) {
       const double fz = (j + 0.5) / cn;
       const double lx = (fx - 0.5) * h.size;
       const double lz = (fz - 0.5) * h.size;
+      if (!roadMask.empty()) {
+        const int mi = std::clamp(static_cast<int>(std::floor((lx + half) / maskCell)), 0, MASK_N - 1);
+        const int mj = std::clamp(static_cast<int>(std::floor((lz + half) / maskCell)), 0, MASK_N - 1);
+        if (roadMask[static_cast<size_t>(mj * MASK_N + mi)]) continue;
+      }
       // (the ground under it: the terrain grid, nearest sample)
       const int ti = static_cast<int>(std::min(static_cast<double>(n - 1), std::max(0.0, jsRound((lx + half) / step))));
       const int tj = static_cast<int>(std::min(static_cast<double>(n - 1), std::max(0.0, jsRound((lz + half) / step))));

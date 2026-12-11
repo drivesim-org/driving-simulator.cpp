@@ -678,6 +678,97 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
     enhanceGroundKerbs(g);
   });
   if (ground) ground->receiveShadow = true;
+  // Depress terrain render-mesh vertices directly beneath paved roads/sidewalks by 8 cm so coarse terrain triangles
+  // never poke through road asphalt at intersection dips or curb corners (tile.heights stays untouched for physics).
+  if (ground && ground->geometry && ground->geometry->position() && n >= 2 && posAttr && posAttr->type == AttrType::F32) {
+    const BufferAttribute& gp = *ground->geometry->position();
+    const AttrPtr gmat = ground->geometry->getAttribute("amat");
+    const AttrPtr gidx = ground->geometry->index;
+    const size_t nVerts = gp.count();
+    const auto isPavedMat = [](int m) -> bool {
+      return (m <= GM_KERB && m != GM_GRASS) || m == GM_ASPHALT_OLD || m == GM_PATH || m == GM_CYCLE || m == GM_BAY;
+    };
+    const int cellsN = n - 1;
+    std::vector<float> cellMinY(static_cast<size_t>(cellsN) * static_cast<size_t>(cellsN), std::numeric_limits<float>::infinity());
+    const auto recordRoadPt = [&](double gx, double gy, double gz) {
+      if (gx < -half - 0.5 || gx > half + 0.5 || gz < -half - 0.5 || gz > half + 0.5) return;
+      const int ci = std::clamp(static_cast<int>(std::floor((gx + half) / step)), 0, cellsN - 1);
+      const int cj = std::clamp(static_cast<int>(std::floor((gz + half) / step)), 0, cellsN - 1);
+      // Skip subsurface tunnel/underpass road samples sitting far below the terrain hill above
+      const float approxTerrY = posAttr->f32[static_cast<size_t>(cj * n + ci) * 3u + 1u];
+      if (approxTerrY - static_cast<float>(gy) > 1.5f) return;
+      float& slot = cellMinY[static_cast<size_t>(cj * cellsN + ci)];
+      if (static_cast<float>(gy) < slot) slot = static_cast<float>(gy);
+    };
+    for (size_t i = 0; i < nVerts; i++) {
+      if (gmat && !isPavedMat(static_cast<int>(gmat->at(i)))) continue;
+      recordRoadPt(gp.at(i * 3) * POS_XZ_SCALE, gp.at(i * 3 + 1) * POS_Y_SCALE, gp.at(i * 3 + 2) * POS_XZ_SCALE);
+    }
+    if (gidx) {
+      const size_t nTris = gidx->count() / 3;
+      for (size_t t = 0; t < nTris; t++) {
+        const size_t i0 = static_cast<size_t>(gidx->at(t * 3));
+        const size_t i1 = static_cast<size_t>(gidx->at(t * 3 + 1));
+        const size_t i2 = static_cast<size_t>(gidx->at(t * 3 + 2));
+        if (i0 >= nVerts || i1 >= nVerts || i2 >= nVerts) continue;
+        if (gmat && !isPavedMat(static_cast<int>(gmat->at(i0))) &&
+            !isPavedMat(static_cast<int>(gmat->at(i1))) &&
+            !isPavedMat(static_cast<int>(gmat->at(i2)))) continue;
+        const double x0 = gp.at(i0 * 3) * POS_XZ_SCALE, y0 = gp.at(i0 * 3 + 1) * POS_Y_SCALE, z0 = gp.at(i0 * 3 + 2) * POS_XZ_SCALE;
+        const double x1 = gp.at(i1 * 3) * POS_XZ_SCALE, y1 = gp.at(i1 * 3 + 1) * POS_Y_SCALE, z1 = gp.at(i1 * 3 + 2) * POS_XZ_SCALE;
+        const double x2 = gp.at(i2 * 3) * POS_XZ_SCALE, y2 = gp.at(i2 * 3 + 1) * POS_Y_SCALE, z2 = gp.at(i2 * 3 + 2) * POS_XZ_SCALE;
+        recordRoadPt((x0 + x1 + x2) / 3.0, (y0 + y1 + y2) / 3.0, (z0 + z1 + z2) / 3.0);
+        const double ex[3][2] = {{x0, x1}, {x1, x2}, {x2, x0}};
+        const double ey[3][2] = {{y0, y1}, {y1, y2}, {y2, y0}};
+        const double ez[3][2] = {{z0, z1}, {z1, z2}, {z2, z0}};
+        for (int e = 0; e < 3; e++) {
+          const double elen = std::hypot(ex[e][1] - ex[e][0], ez[e][1] - ez[e][0]);
+          if (elen > step * 0.75) {
+            const int subs = std::min(16, static_cast<int>(std::ceil(elen / (step * 0.5))));
+            for (int s = 1; s < subs; s++) {
+              const double f = static_cast<double>(s) / static_cast<double>(subs);
+              recordRoadPt(ex[e][0] + (ex[e][1] - ex[e][0]) * f,
+                           ey[e][0] + (ey[e][1] - ey[e][0]) * f,
+                           ez[e][0] + (ez[e][1] - ez[e][0]) * f);
+            }
+          }
+        }
+      }
+    }
+    bool depressedAny = false;
+    for (int j = 0; j < n; j++) {
+      for (int i = 0; i < n; i++) {
+        float roadY = std::numeric_limits<float>::infinity();
+        for (int dj = -1; dj <= 0; dj++) {
+          const int cj = j + dj;
+          if (cj < 0 || cj >= cellsN) continue;
+          for (int di = -1; di <= 0; di++) {
+            const int ci = i + di;
+            if (ci < 0 || ci >= cellsN) continue;
+            const float cy = cellMinY[static_cast<size_t>(cj * cellsN + ci)];
+            if (cy < roadY) roadY = cy;
+          }
+        }
+        if (!std::isfinite(roadY)) continue;
+        const size_t k = static_cast<size_t>(j * n + i);
+        float& terrY = posAttr->f32[k * 3u + 1u];
+        if (terrY > roadY - 0.08f && (terrY - roadY) <= 1.5f) {
+          terrY = roadY - 0.08f;
+          depressedAny = true;
+        }
+      }
+    }
+    if (depressedAny) {
+      for (int side = 0; side < 4; side++) {
+        for (int t = 0; t < n; t++) {
+          const size_t src = static_cast<size_t>(rim(side, t));
+          const size_t dst = static_cast<size_t>(skirtBase + side * n + t);
+          posAttr->f32[dst * 3u + 1u] = posAttr->f32[src * 3u + 1u] - 12.0f;
+        }
+      }
+      posAttr->needsUpdate();
+    }
+  }
   auto mark = mesh("mark", paintMat_, [&](BufferGeometry& g) { g.setAttribute("amat", attrOf(a8("mark"), 1)); });
   if (mark) {
     mark->renderOrder = 1;

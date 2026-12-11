@@ -115,6 +115,15 @@ VehicleModel::VehicleModel() = default;
 VehicleModel::VehicleModel(const Vector3& eye_) : eye(eye_) {}
 VehicleModel::~VehicleModel() = default;
 
+Vector3 VehicleModel::instructorEyeLocal() const {
+  if (crew_) return crew_->instructorEyeLocal();
+  return Vector3(-eye.x, eye.y, eye.z);
+}
+
+bool VehicleModel::dualControlsVisible() const {
+  return crew_ && crew_->dualControlsVisible();
+}
+
 void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState& s, double dt, double now, bool isCar) {
   std::string loKind = modelKind;
   for (char& c : loKind) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -169,9 +178,29 @@ void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState
     crew_->setLayout(layout);
   }
   crew_->root->visible = true;
-  TexturePtr innerMirrorTex;
-  if (!mirrors.empty() && mirrors[0] && mirrors[0]->enabled && mirrors[0]->target) innerMirrorTex = mirrors[0]->target->texture;
-  crew_->setInstructorMirrorTexture(innerMirrorTex);
+  // Sync cloned factory GLB steering wheel onto passenger dual controls whenever the experimental vehicle changes
+  if (rig && rig->active()) {
+    if (rig->buildId() != crewDualWheelBuild_) {
+      crewDualWheelBuild_ = rig->buildId();
+      crew_->setDualWheelMesh(rig->cloneSteeringWheelMesh());
+    }
+  } else if (crewDualWheelBuild_ != 0) {
+    crewDualWheelBuild_ = 0;
+    crew_->setDualWheelMesh(nullptr);
+  }
+  // Bind independent live instructor rearview mirror (aimed from instructor's eye, independent of driver HUD mirror)
+  TexturePtr instMirrorTex;
+  if (Mirror* im = instructorMirror()) {
+    const Vector3 instEye = crew_->instructorEyeLocal();
+    if (!hasInstMirrorAim_ || instEye.distanceToSquared(lastInstEye_) > 1e-6) {
+      lastInstEye_.copy(instEye);
+      hasInstMirrorAim_ = true;
+      const Vector3 pos = CabinCrew::instructorMirrorPos();
+      im->setCustomBase(pos, 0.155, 0.046, mirrorNormal(pos, instEye, Vector3(0.0, -0.03, 1.0)));
+    }
+    if (im->enabled && im->target) instMirrorTex = im->target->texture;
+  }
+  crew_->setInstructorMirrorTexture(instMirrorTex);
   crew_->update(eff, dt, now);
 }
 
@@ -483,6 +512,7 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
       if (detail_) detail_->show(false);
       expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, spec_.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
+      expRig_->setColumnStalks(s.indicator, s.wiperLevel, s.lowBeam, s.highBeam, dt);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
       expRig_->setBusDoors(doorsOpen_, rampOpen_);
       expRig_->bindCluster(panelTex_.texture);

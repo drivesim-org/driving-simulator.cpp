@@ -1271,6 +1271,7 @@ void Game::applySettings() {
   ui.style("zoom", jsStr(s.uiScale));
   app.resize();
   for (const std::unique_ptr<Mirror>& m : car.mirrors) m->setEnabled(s.mirrors != "off");
+  if (Mirror* im = car.instructorMirror()) im->setEnabled(s.mirrors != "off");
   // the player's vehicles in finer detail ("very high": render/cardetail.ts, render/fleetdetail.ts) or primitive box
   car.setDetail(gx.vehicleDetail);
   car.setPrimitive(prim);
@@ -1278,6 +1279,7 @@ void Game::applySettings() {
   for (const auto& [key, model] : models) {
     if (model == &car) continue;
     for (const std::unique_ptr<Mirror>& m : model->mirrors) m->setEnabled(s.mirrors != "off");
+    if (Mirror* im = model->instructorMirror()) im->setEnabled(s.mirrors != "off");
     model->setCabinOpacity(s.cabinOpacity);
     model->setDetail(gx.vehicleDetail);
     model->setPrimitive(prim);
@@ -1449,6 +1451,7 @@ VehicleModel& Game::ensureModel(const VehicleDef& def) {
     app.scene->add(m->root);
     if (truck && m == truck) app.scene->add(truck->trailer);
     for (const std::unique_ptr<Mirror>& mirror : m->mirrors) mirror->setEnabled(settings.mirrors != "off");
+    if (Mirror* im = m->instructorMirror()) im->setEnabled(settings.mirrors != "off");
     m->setCabinOpacity(settings.cabinOpacity);
     m->setDetail(settings.graphics.vehicleDetail);
   }

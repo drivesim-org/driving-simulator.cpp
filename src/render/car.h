@@ -48,6 +48,8 @@ struct CarVisualState : DashState {
   double handbrakeLever = 0;
   bool braking = false;
   bool reversing = false;
+  /** windscreen wiper stalk level: 0 = off, 1 = intermittent, 2 = normal, 3 = fast */
+  int wiperLevel = 0;
 };
 
 /** What the vehicles carry on every side (2.1.3: the game's site – until 2.1.2 "maureranton.com", as in 1.7.7, on the bumpers only). */
@@ -210,6 +212,8 @@ class PlayerCar : public VehicleModel {
   /** How far each part is open (fl fr rl rr bonnet boot, 0 … 1) – nothing is made while all of them are shut. */
   void setOpenings(const std::vector<double>& values);
 
+  Mirror* instructorMirror() const override { return instructorMirror_.get(); }
+
   void dispose();
 
  private:
@@ -229,6 +233,12 @@ class PlayerCar : public VehicleModel {
   std::unique_ptr<CarOpenings> opener_;
   /** 2.7.3: own VehicleScreen adapter so EVERY PlayerCar instance (including real cars like passat3bg) gets live map & ScreenTap */
   std::unique_ptr<VehicleScreen> ownScreen_;
+  /** Independent live driving-instructor rearview mirror (Zusatz-Innenspiegel) mounted on the passenger windshield. */
+  std::unique_ptr<Mirror> instructorMirror_;
+  bool instPrevCrewVis_ = false;
+  bool instPrevExtVis_ = false;
+  bool instPrevCockpitVis_ = false;
+  bool instHidProc_ = false;
   double leverX_ = 0;
   double leverZ_ = 0;
   double gate_ = 0;

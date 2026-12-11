@@ -21,6 +21,7 @@
 #include "game/vehicles.h"
 #include "platform/glhost.h"
 #include "render/bike.h"
+#include "render/cabincrew.h"
 #include "render/car.h"
 #include "render/carshapes.h"
 #include "render/crane.h"
@@ -186,16 +187,55 @@ int main() {
         if (o.name == "screen" && o.visible) visibleProcScreens++;
       });
       CHECK(visibleProcScreens == 0, "Duplicate procedural dashboard addon screen is hidden when OEM MFD is active (got %d)", visibleProcScreens);
-      // Verify black inner mirror backing plate (`Door_FL_Mirror_FrameInner` / `Door_FR_Mirror_FrameInner`) is hidden!
-      int visibleMirrorBlockers = 0;
+      // Verify GLB side mirror glass meshes stay visible with live reflection textures & UVs bound directly onto them!
+      int boundLiveMirrorGlasses = 0;
       player.exterior.expRig()->holder->traverse([&](Object3D& o) {
-        if ((o.name.find("Mirror_FrameInner") != std::string::npos || o.name.find("Mirror_Glass") != std::string::npos) && o.visible)
-          visibleMirrorBlockers++;
+        if (o.type == ObjectType::Mesh) {
+          const std::string nm = o.parent ? (o.parent->name + " " + o.name) : o.name;
+          if (nm.find("Mirror_Glass") != std::string::npos || nm.find("MirrorGlass") != std::string::npos) {
+            const auto& gm = static_cast<const Mesh&>(o);
+            if (gm.visible && gm.material && gm.material->map && gm.geometry && gm.geometry->uv()) {
+              boundLiveMirrorGlasses++;
+            }
+          }
+        }
       });
-      CHECK(visibleMirrorBlockers == 0, "Static Mirror_Glass & black Mirror_FrameInner are hidden (visible=%d)", visibleMirrorBlockers);
+      CHECK(boundLiveMirrorGlasses == 2, "Passat GLB side Mirror_Glass meshes stay visible with live UVs & textures (got %d)", boundLiveMirrorGlasses);
       CHECK(player.exterior.expRig()->hasClusterOverlay(), "Passat binds live instrument cluster overlay");
+      CHECK(player.mirrors.size() == 3, "PlayerCar::mirrors stays [inside, left, right] (size=%zu)", player.mirrors.size());
+      CHECK(player.instructorMirror() != nullptr && player.instructorMirror()->spec.name == "instructor",
+            "PlayerCar owns independent instructor rearview mirror");
       for (const auto& m : player.mirrors) {
-        CHECK(m && m->mesh && m->mesh->visible, "Passat live rearview mirror stays visible in experimental mode");
+        if (m->spec.name == "inside") {
+          CHECK(m && m->mesh && m->mesh->visible, "Passat live inside rearview mirror stays visible in experimental mode");
+        } else {
+          CHECK(m && m->externalGlass && m->mesh && !m->mesh->visible,
+                "Passat side mirror '%s' binds live reflection onto GLB Mirror_Glass without protruding procedural quad", m->spec.name.c_str());
+        }
+      }
+      // Verify factory VW steering wheel clones onto passenger dual controls!
+      {
+        CabinCrewState cs;
+        cs.showDriver = false;
+        cs.driverPresent = false;
+        cs.showDualControls = true;
+        cs.showInstructor = false;
+        cs.steerWheel = 0.45;
+        player.updateCrew("car", cs, 0.016, 1.2, true);
+        CHECK(player.dualControlsVisible(), "Passat dual controls active");
+        bool hasFactoryDualWheel = false;
+        bool hasInstMirrorGlass = false;
+        if (const CabinCrew* crew = player.cabinCrew()) {
+          crew->root->traverse([&](Object3D& o) {
+            if (o.name == "dual:factory_wheel") hasFactoryDualWheel = true;
+            if (o.name == "dual:instructor_mirror_glass") {
+              const auto& gm = static_cast<const Mesh&>(o);
+              if (gm.material && gm.material->map == player.instructorMirror()->target->texture) hasInstMirrorGlass = true;
+            }
+          });
+        }
+        CHECK(hasFactoryDualWheel, "Dual controls mount cloned factory GLB VW steering wheel");
+        CHECK(hasInstMirrorGlass, "Instructor mirror glass binds independent instructorMirror render target");
       }
       if (hitTarget) {
         player.root->updateMatrixWorld(true);
@@ -558,16 +598,37 @@ int main() {
           const int spread = (maxR - minR) + (maxG - minG) + (maxB - minB);
           CHECK(spread > 120, "Passat '%s' mirror reflects real multi-color world (not flat color, spread=%d)", m->spec.name.c_str(), spread);
         }
+        // Also verify independent instructor mirror renders real multi-color world from instructor eye!
+        if (Mirror* im = player.instructorMirror()) {
+          im->setEnabled(true);
+          const Vector3 instEyeW = player.instructorEyeLocal().applyMatrix4(player.root->matrixWorld);
+          im->render(renderer, *scene, player.root->matrixWorld, instEyeW, 200.0);
+          renderer.setRenderTarget(im->target);
+          std::vector<uint8_t> ipx(static_cast<size_t>(im->target->width) * im->target->height * 4);
+          renderer.readPixels(0, 0, im->target->width, im->target->height, ipx.data());
+          renderer.setRenderTarget(nullptr);
+          uint8_t minR = 255, maxR = 0, minG = 255, maxG = 0, minB = 255, maxB = 0;
+          for (size_t i = 0; i + 3 < ipx.size(); i += 4) {
+            minR = std::min(minR, ipx[i]);
+            maxR = std::max(maxR, ipx[i]);
+            minG = std::min(minG, ipx[i + 1]);
+            maxG = std::max(maxG, ipx[i + 1]);
+            minB = std::min(minB, ipx[i + 2]);
+            maxB = std::max(maxB, ipx[i + 2]);
+          }
+          const int spread = (maxR - minR) + (maxG - minG) + (maxB - minB);
+          CHECK(spread > 120, "Passat independent instructor mirror reflects real multi-color world (spread=%d)", spread);
+        }
         CHECK(player.exterior.expRig()->holder->visible, "Passat 3D body stays visible immediately after inside/side mirror renders");
 
         if (const char* dumpEnv = std::getenv("FS_TEST_PNG"); dumpEnv && *dumpEnv) {
           std::filesystem::create_directories(dumpEnv);
           renderer.toneMapping = true;
           renderer.toneMappingExposure = 0.88;
-          // 1. Cockpit forward view showing SINGLE built-in clickable OEM MFD sat-nav map, inside mirror & left mirror!
+          // 1. Cockpit forward view showing SINGLE built-in clickable OEM MFD sat-nav map, inside mirror, instructor mirror, factory dual wheel & side mirrors!
           auto cockCam = perspectiveCamera(62.0, static_cast<double>(W) / H, 0.05, 200.0);
           cockCam->position.copy(player.eye);
-          cockCam->lookAt(-0.08, player.eye.y - 0.16, -1.4);
+          cockCam->lookAt(0.06, player.eye.y - 0.10, -1.4);
           renderer.render(*scene, *cockCam);
           plat::gl::savePng(std::string(dumpEnv) + "/v273_passat_cockpit.png", W, H);
 

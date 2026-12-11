@@ -652,6 +652,13 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
         b.scale = std::clamp(item.at("scale").number, 0.01, 100.0);
       if (item.at("radius").isNumber() && std::isfinite(item.at("radius").number) && item.at("radius").number > 0.0)
         b.radius = std::clamp(item.at("radius").number, 20.0, 1500.0);
+      if (const Json& ga = item.at("groundAnchor"); ga.isArray() && ga.array.size() >= 2 &&
+          ga.array[0].isNumber() && ga.array[1].isNumber() &&
+          std::isfinite(ga.array[0].number) && std::isfinite(ga.array[1].number)) {
+        b.hasGroundAnchor = true;
+        b.groundAnchorX = ga.array[0].number;
+        b.groundAnchorZ = ga.array[1].number;
+      }
 
       if (const Json& mk = item.at("mask"); mk.isObject()) {
         const Json& x0 = mk.at("minX");
@@ -875,13 +882,16 @@ bool LandmarkRenderer::tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles) 
     sample(d.mask.minX + padX, d.mask.maxZ - padZ);
   }
 
-  if (ys.empty()) return false;
-  std::sort(ys.begin(), ys.end());
-  const double minY = ys.front();
-  const double medianY = ys[ys.size() / 2];
-  // Use footprint min elevation on gentle slopes so plinth corners never float,
-  // while clamping against pathological steep ditches (>1.25 m drop below median).
-  const double groundY = (medianY - minY <= 1.25) ? minY : (medianY - 1.25);
+  double groundY = std::numeric_limits<double>::quiet_NaN();
+  if (d.hasGroundAnchor) {
+    groundY = tiles.heightAt(d.groundAnchorX, d.groundAnchorZ);
+  }
+  if (!std::isfinite(groundY)) {
+    if (ys.empty()) return false;
+    std::sort(ys.begin(), ys.end());
+    // Use median footprint elevation (not minY) so uphill entrance stairs never sink underground on sloped streets.
+    groundY = ys[ys.size() / 2];
+  }
 
   slot.node->position.set(d.x, groundY + d.yOffset, d.z);
   slot.node->rotation.set(0.0, d.yawDeg * DEG_TO_RAD, 0.0);
@@ -1192,7 +1202,10 @@ void LandmarkRenderer::onTile(TileManager& tiles, const std::string& key, bool l
   for (BuildingSlot& slot : buildings_) {
     if (!slot.loaded) continue;
     const bool inTile = (slot.def.x >= tx0 && slot.def.x <= tx1 && slot.def.z >= tz0 && slot.def.z <= tz1);
-    if (inTile) tryPlaceBuilding(slot, tiles);
+    const bool anchorInTile = slot.def.hasGroundAnchor &&
+                              slot.def.groundAnchorX >= tx0 && slot.def.groundAnchorX <= tx1 &&
+                              slot.def.groundAnchorZ >= tz0 && slot.def.groundAnchorZ <= tz1;
+    if (inTile || anchorInTile) tryPlaceBuilding(slot, tiles);
     if (slot.placed && slot.def.mask.overlaps(tx0, tz0, tx1, tz1)) needMaskSync = true;
   }
   for (DecalSlot& slot : decals_) {

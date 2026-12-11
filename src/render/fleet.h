@@ -61,11 +61,20 @@ class VehicleModel {
   /** 3.0.0 (Pillar 5): Driving-school dual controls, seated instructor, rear examiner & animated driver IK across all vehicle classes. */
   void updateCrew(const std::string& modelKind, const CabinCrewState& s, double dt, double now, bool isCar = false);
   const CabinCrew* cabinCrew() const { return crew_.get(); }
+  /** Independent live driving-instructor rearview mirror (null on vehicles without dual controls). */
+  virtual Mirror* instructorMirror() const { return nullptr; }
+  /** Instructor eye position in vehicle local coordinates. */
+  Vector3 instructorEyeLocal() const;
+  /** True when driving-school dual controls (including instructor mirror) are currently visible. */
+  bool dualControlsVisible() const;
 
  protected:
   std::unique_ptr<CabinCrew> crew_;
   std::string crewModelKind_;
   Vector3 crewEye_;
+  uint64_t crewDualWheelBuild_ = 0;
+  Vector3 lastInstEye_{0, 0, 0};
+  bool hasInstMirrorAim_ = false;
 };
 
 /** The lamps every vehicle has: brake lamps, indicators (by side), and their switching. */

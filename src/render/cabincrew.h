@@ -77,8 +77,17 @@ class CabinCrew {
   /** Update layout anchors (e.g., if vehicle eye/wheel position changed). */
   void setLayout(const CabinLayout& layout);
 
-  /** Bind the live interior mirror texture (or null when mirrors are disabled) onto the instructor's secondary mirror. */
+  /** Bind the independent instructor mirror render-target texture (or null when mirrors are disabled). */
   void setInstructorMirrorTexture(const TexturePtr& tex);
+
+  /** Replace the procedural dual steering wheel with a cloned factory GLB steering wheel mesh (or null for fallback). */
+  void setDualWheelMesh(ObjectPtr clonedWheel);
+
+  /** Instructor eye position in vehicle coordinates (`passengerSeat + (0, 0.62, 0)`). */
+  Vector3 instructorEyeLocal() const { return Vector3(layout_.passengerSeat.x, layout_.passengerSeat.y + 0.62, layout_.passengerSeat.z); }
+
+  /** Canonical windshield-mounted instructor rearview mirror center in car coordinates. */
+  static Vector3 instructorMirrorPos() { return Vector3(0.35, 1.285, -0.34); }
 
   bool driverVisible() const;
   bool instructorVisible() const;
@@ -162,6 +171,8 @@ class CabinCrew {
   // Driving-school dual controls (passenger side)
   std::shared_ptr<Group> dualGroup_;
   std::shared_ptr<Group> dualWheel_;
+  std::shared_ptr<Group> dualWheelProc_;
+  ObjectPtr dualWheelCustom_;
   std::shared_ptr<Group> dualPedalClutch_;
   std::shared_ptr<Group> dualPedalBrake_;
   std::shared_ptr<Group> dualPedalGas_;

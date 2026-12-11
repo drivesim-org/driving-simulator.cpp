@@ -61,21 +61,30 @@ Mirror::Mirror(const MirrorSpec& spec_) : spec(spec_) {
   mesh = make<Mesh>(g, mat);
   mesh->name = "mirror " + spec.name;
   camera->matrixAutoUpdate = false;
-  initialBase_ = Base{spec.centre.clone(), n.clone(), localRight_.clone(), localUp_.clone(), spec.width, spec.height};
+  initialBase_ = Base{spec.centre.clone(), n.clone(), localRight_.clone(), localUp_.clone(), spec.width, spec.height, spec.convex};
 }
 
 void Mirror::applyTransform() {
   if (!initialBase_) return;
   const Base& init = *initialBase_;
-  const Vector3& n = spec.normal;
+  const Vector3 n = physicalNormal_ ? *physicalNormal_ : spec.normal;
+  Vector3 up, right;
+  if (physicalNormal_) {
+    up.set(0, 1, 0).addScaledVector(n, -n.y);
+    if (up.lengthSq() < 1e-6) up.set(0, 1, 0);
+    else up.normalize();
+    right.crossVectors(up, n).normalize();
+  } else {
+    up.copy(localUp_);
+    right.copy(localRight_);
+  }
   const double sx = init.width > 1e-6 ? spec.width / init.width : 1.0;
   const double sy = init.height > 1e-6 ? spec.height / init.height : 1.0;
   const double sz = std::sqrt(std::max(0.01, sx * sy));
   _b.makeBasis(init.right, init.up, init.normal).invert();
-  _m.makeBasis(localRight_, localUp_, n).multiply(_b);
   _s.makeScale(sx, sy, sz);
   // Scale in the initial glass's local frame (right, up, normal) before rotating to the new basis
-  _m.makeBasis(localRight_, localUp_, n).multiply(_s).multiply(_b);
+  _m.makeBasis(right, up, n).multiply(_s).multiply(_b);
   _m.multiply(_s.makeTranslation(-init.centre.x, -init.centre.y, -init.centre.z));
   _m.premultiply(_s.makeTranslation(spec.centre.x, spec.centre.y, spec.centre.z));
   const auto move = [](Object3D& o) {
@@ -86,15 +95,20 @@ void Mirror::applyTransform() {
   for (const ObjectPtr& o : attached) move(*o);
 }
 
-void Mirror::setCustomBase(const Vector3& centre, double width, double height, const Vector3& normal) {
+void Mirror::setCustomBase(const Vector3& centre, double width, double height, const Vector3& normal, const Vector3* physicalNormal) {
   spec.centre.copy(centre);
   spec.width = width;
   spec.height = height;
   spec.normal.copy(normal).normalize();
+  if (physicalNormal && physicalNormal->lengthSq() > 1e-8) {
+    physicalNormal_ = physicalNormal->clone().normalize();
+  } else {
+    physicalNormal_.reset();
+  }
   const Vector3& n = spec.normal;
   localUp_.set(0, 1, 0).addScaledVector(n, -n.y).normalize();
   localRight_.crossVectors(localUp_, n).normalize();
-  base_ = Base{spec.centre.clone(), n.clone(), localRight_.clone(), localUp_.clone(), spec.width, spec.height};
+  base_ = Base{spec.centre.clone(), n.clone(), localRight_.clone(), localUp_.clone(), spec.width, spec.height, spec.convex};
   placed_.clear();
   applyTransform();
 }
@@ -105,10 +119,13 @@ void Mirror::restoreInitialBase() {
   spec.centre.copy(b.centre);
   spec.width = b.width;
   spec.height = b.height;
+  spec.convex = b.convex;
   spec.normal.copy(b.normal);
   localRight_.copy(b.right);
   localUp_.copy(b.up);
   base_ = b;
+  physicalNormal_.reset();
+  externalGlass = false;
   placed_.clear();
   mesh->position.set(0, 0, 0);
   mesh->quaternion.set(0, 0, 0, 1);
@@ -143,8 +160,9 @@ void Mirror::setEnabled(bool on) {
 }
 
 void Mirror::render(Renderer& renderer, Scene& scene, const Matrix4& carMatrix, const Vector3& eyeWorld, double far) {
-  // (a glass not shown – the inside mirror taken off into the HUD – needs no picture)
-  if (!enabled || !mesh->visible) return;
+  // (a glass not shown – the inside mirror taken off into the HUD – needs no picture;
+  //  externalGlass stays active even while the fallback procedural quad `mesh` is hidden)
+  if (!enabled || (!mesh->visible && !externalGlass)) return;
   if (!aim(carMatrix, eyeWorld, far)) return;
   const RenderTargetPtr prevTarget = renderer.getRenderTarget();
   const bool prevVisible = mesh->visible;
@@ -213,7 +231,7 @@ void Mirror::place(double shift, double scale, const Vector3* eye) {
   if (key == placed_) return;
   placed_ = key;
   MirrorSpec& s = spec;
-  if (!base_) base_ = Base{s.centre.clone(), s.normal.clone().normalize(), localRight_.clone(), localUp_.clone(), s.width, s.height};
+  if (!base_) base_ = Base{s.centre.clone(), s.normal.clone().normalize(), localRight_.clone(), localUp_.clone(), s.width, s.height, s.convex};
   const Base& b = *base_;
   s.centre.copy(b.centre);
   s.centre.x += shift;

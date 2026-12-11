@@ -94,6 +94,12 @@ class ExpVehicleRig {
   /** Animate cockpit steering wheel (+ clockwise/right). */
   void setSteeringWheel(double angleRad);
 
+  /** Animate factory steering-column stalks (turn indicator -1/0/+1, wiper level 0..3, low/high beam). */
+  void setColumnStalks(int indicator, int wiperLevel, bool lowBeam, bool highBeam, double dt);
+
+  /** Clone the loaded GLB's SteeringWheel_Pivot subtree (centered in wheel-local space) for dual driving-school controls. */
+  ObjectPtr cloneSteeringWheelMesh() const;
+
   /** Update 3D lamp emissives & visible lenses/glows (headlights, tail/brake, reverse, left/right blinkers). */
   void setLamps(bool low, bool high, bool brake, bool reverse, bool left, bool right);
 
@@ -150,7 +156,10 @@ class ExpVehicleRig {
   /** 2.7.2: Temporarily hide GLB occluders while a live mirror camera renders (`which`: 0 = inside, -1 = left, +1 = right). */
   void setMirrorRenderHidden(int which, bool hidden);
 
-  /** Включать/выключать скрытие статического зеркального стекла GLB только при активных живых зеркалах. */
+  /** Bind a live Mirror render-target texture directly onto the GLB's shaped left or right side mirror glass mesh. */
+  bool bindLiveSideMirror(bool left, const TexturePtr& tex, bool active);
+
+  /** Toggle static fallback mirror glass visibility when live mirrors are active without a dedicated GLB mirror glass mesh. */
   void setLiveMirrorsActive(bool active);
 
   /** Повреждение колеса: скрывает оторванное колесо и задаёт развал/схождение погнутой подвески (углы 0..7: FL,FR,RL,RR,ML,MR,RL2,RR2). */
@@ -225,6 +234,18 @@ class ExpVehicleRig {
   std::vector<Object3D*> mirrorOcclL_;
   std::vector<Object3D*> mirrorOcclR_;
   std::vector<Object3D*> mirrorStaticParts_;
+  Mesh* mirrorGlassL_ = nullptr;
+  Mesh* mirrorGlassR_ = nullptr;
+  MaterialPtr mirrorOrigMatL_;
+  MaterialPtr mirrorOrigMatR_;
+  MaterialPtr mirrorLiveMatL_;
+  MaterialPtr mirrorLiveMatR_;
+  Matrix4 mirrorRestRelL_;
+  Matrix4 mirrorRestRelR_;
+  bool mirrorUvBuiltL_ = false;
+  bool mirrorUvBuiltR_ = false;
+  bool mirrorLiveBoundL_ = false;
+  bool mirrorLiveBoundR_ = false;
   bool liveMirrorsActive_ = false;
   bool hasDashTop_ = false;
   double dashTopY_ = 0.0;
@@ -299,6 +320,10 @@ class ExpVehicleRig {
   std::array<Pivot, 8> hubWheels_;
   std::array<Pivot, 8> spinWheels_;
   Pivot steeringWheel_, navScreen_;
+  Pivot stalkTurn_, stalkWiper_, stalkLight_;
+  double stalkTurnCur_ = 0.0;
+  double stalkWiperCur_ = 0.0;
+  double stalkLightCur_ = 0.0;
   Pivot stopSign_;
   std::vector<Pivot> busDoors_;
   Pivot busRamp_;

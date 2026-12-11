@@ -405,6 +405,7 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
 
       expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, spec_.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
+      expRig_->setColumnStalks(s.indicator, s.wiperLevel, s.lowBeam, s.highBeam, dt);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
       expRig_->bindCluster(panel_.texture);
       if (screen_) {
@@ -418,6 +419,23 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
           screen_->group->visible = true;
         }
       }
+      bool fallbackSideLive = false;
+      for (const std::unique_ptr<Mirror>& m : mirrors) {
+        if (!m) continue;
+        const bool isLeft = m->spec.name == "left";
+        const bool bound = expRig_->bindLiveSideMirror(isLeft, m->target ? m->target->texture : nullptr, m->enabled);
+        if (bound) {
+          m->externalGlass = m->enabled;
+          if (m->mesh) m->mesh->visible = false;
+        } else {
+          m->externalGlass = false;
+          if (m->mesh) m->mesh->visible = m->enabled;
+          if (m->enabled && m->mesh && m->mesh->visible) fallbackSideLive = true;
+        }
+        for (const ObjectPtr& a : m->attached)
+          if (a) a->visible = false;
+      }
+      expRig_->setLiveMirrorsActive(fallbackSideLive);
       if (expRig_->buildId() != expMirrorBuild_) {
         expMirrorBuild_ = expRig_->buildId();
         for (const std::unique_ptr<Mirror>& m : mirrors) {
@@ -426,10 +444,14 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
           std::array<double, 6> b{};
           if (expRig_->mirrorGlassBox(isLeft, b)) {
             const double side = isLeft ? -1.0 : 1.0;
-            const Vector3 c((b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, b[5] + 0.026);
+            const Vector3 c((b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, b[5] + 0.008);
             const double w = std::min(0.28, std::max(0.14, (b[3] - b[0]) * 0.94));
             const double h = std::min(0.58, std::max(0.30, (b[4] - b[1]) * 0.95));
-            m->setCustomBase(c, w, h, mirrorNormal(c, eye, Vector3(side * 0.08, -0.05, 1.0)));
+            const Vector3 opticalN = mirrorNormal(c, eye, Vector3(side * 0.10, -0.04, 1.0));
+            const double yaw = std::clamp(std::atan2(opticalN.x, std::max(0.05, opticalN.z)), -0.21, 0.21);
+            const double pitch = std::clamp(std::asin(std::clamp(opticalN.y, -0.5, 0.5)), -0.15, 0.15);
+            const Vector3 physN(std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch));
+            m->setCustomBase(c, w, h, opticalN, &physN);
           }
           for (const ObjectPtr& a : m->attached) a->visible = false;
         }
@@ -440,8 +462,12 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
     if (expRig_) expRig_->clear();
     eye.copy(baseEye_);
     expMirrorBuild_ = 0;
-    for (const std::unique_ptr<Mirror>& m : mirrors)
-      if (m) m->restoreInitialBase();
+    for (const std::unique_ptr<Mirror>& m : mirrors) {
+      if (!m) continue;
+      m->externalGlass = false;
+      m->restoreInitialBase();
+      if (m->mesh) m->mesh->visible = true;
+    }
     if (screen_) {
       screen_->setExternalHitMesh(nullptr);
       screen_->group->visible = true;

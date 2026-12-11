@@ -44,6 +44,8 @@ class Mirror {
   RenderTargetPtr target;
   const std::shared_ptr<Camera> camera = perspectiveCamera();
   bool enabled = true;
+  /** True when the live reflection texture is bound directly onto an external GLB mirror glass mesh instead of `mesh`. */
+  bool externalGlass = false;
   /** what moves with the glass when it is put elsewhere (place): its housing */
   std::vector<ObjectPtr> attached;
   /** 2.7.2: optional hook invoked with true before rendering this mirror's virtual camera and false right after (e.g. to hide GLB mirror housing/headliner occluders) */
@@ -83,8 +85,9 @@ class Mirror {
    */
   void place(double shift, double scale, const Vector3* eye);
 
-  /** 2.7.2: Re-seat the mirror glass cleanly onto a custom base pose (e.g. an experimental GLB housing). */
-  void setCustomBase(const Vector3& centre, double width, double height, const Vector3& normal);
+  /** 2.7.2: Re-seat the mirror glass cleanly onto a custom base pose (e.g. an experimental GLB housing).
+   *  Optional `physicalNormal` decouples the rendered quad orientation from the optical reflection normal `normal`. */
+  void setCustomBase(const Vector3& centre, double width, double height, const Vector3& normal, const Vector3* physicalNormal = nullptr);
 
   /** 2.7.2: Restore the mirror glass to its original procedural construction pose. */
   void restoreInitialBase();
@@ -103,9 +106,11 @@ class Mirror {
     Vector3 up;
     double width = 0;
     double height = 0;
+    double convex = 1;
   };
   std::optional<Base> initialBase_;
   std::optional<Base> base_;
+  std::optional<Vector3> physicalNormal_;
   std::string placed_;
 };
 

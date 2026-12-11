@@ -768,23 +768,28 @@ void Game::frameStep(double now) {
     bool sceneMatricesUpdated = false;
     if (cameraMode == "cockpit" && mode != "off" && !walker && !deferToHudMirror) {
       const std::vector<std::unique_ptr<Mirror>>& mirrors = model.mirrors;
-      bool anyMirrorVisible = false;
+      std::vector<std::pair<Mirror*, Vector3>> activeMirrors;
+      activeMirrors.reserve(mirrors.size() + 1);
       for (const std::unique_ptr<Mirror>& m : mirrors) {
-        if (m && m->enabled && m->mesh && m->mesh->visible) {
-          anyMirrorVisible = true;
-          break;
+        if (m && m->enabled && (m->externalGlass || (m->mesh && m->mesh->visible))) {
+          activeMirrors.emplace_back(m.get(), eyeWorld);
         }
       }
-      if (anyMirrorVisible) {
-        // Обновляем мировые матрицы сцены один раз на кадр (зеркала и основной проход используют их повторно)
+      Mirror* instMirror = model.dualControlsVisible() ? model.instructorMirror() : nullptr;
+      if (instMirror && instMirror->enabled) {
+        const Vector3 instEyeWorld = model.instructorEyeLocal().applyMatrix4(model.root->matrixWorld);
+        activeMirrors.emplace_back(instMirror, instEyeWorld);
+      }
+      if (!activeMirrors.empty()) {
+        // Update scene world matrices once per frame (reused by all mirror passes and the main render pass)
         app.sky.follow(*app.camera, mainFocus);
         app.scene->updateMatrixWorld();
         sceneMatricesUpdated = true;
         app.renderer.skipMatrixUpdate = true;
         // (each mirror in the frame of what it is fixed to: the motorcycle's turn with the handlebar and lean with it)
-        const auto render = [&](Mirror& m) {
-          Object3D* parent = m.mesh->parent;
-          m.render(app.renderer, *app.scene, (parent ? parent : model.root.get())->matrixWorld, eyeWorld, farMirror);
+        const auto render = [&](Mirror& m, const Vector3& mEyeWorld) {
+          Object3D* parent = m.mesh ? m.mesh->parent : nullptr;
+          m.render(app.renderer, *app.scene, (parent ? parent : model.root.get())->matrixWorld, mEyeWorld, farMirror);
         };
         // --- 2.6 lane perf (part C, docs/PERF-RESEARCH.md §C): the mirrors with less detail – a mirror's picture is small
         //     on the screen: no grass, no facade details, the tile layers' thin triangles left out sooner, and what is
@@ -809,22 +814,14 @@ void Game::frameStep(double now) {
         }
         // --- lane perf: end ---
         if ((!staggerMirrors && mode == "full") || frames < 4) {
-          for (const std::unique_ptr<Mirror>& m : mirrors) {
-            if (m && m->enabled && m->mesh && m->mesh->visible) {
-              render(*m);
-              sideMirrorDrawn = true;
-            }
+          for (const auto& [m, mEye] : activeMirrors) {
+            render(*m, mEye);
+            sideMirrorDrawn = true;
           }
-        } else if (!mirrors.empty()) {
-          // (одно видимое зеркало за кадр — пропускаем скрытое салонное зеркало, когда оно вынесено в HUD)
-          for (size_t tries = 0; tries < mirrors.size(); tries++) {
-            Mirror& m = *mirrors[static_cast<size_t>(mirrorTurn++) % mirrors.size()];
-            if (m.enabled && m.mesh && m.mesh->visible) {
-              render(m);
-              sideMirrorDrawn = true;
-              break;
-            }
-          }
+        } else {
+          const auto& [m, mEye] = activeMirrors[static_cast<size_t>(mirrorTurn++) % activeMirrors.size()];
+          render(*m, mEye);
+          sideMirrorDrawn = true;
         }
         // --- 2.6 lane perf: the screen's detail again (its tile layers: App::render) ---
         if (lessDetail) {
@@ -1109,6 +1106,13 @@ void Game::updateVisuals(double dt) {
   s.handbrakeLever = c.handbrake;
   s.braking = driver.brake > 0.03;
   s.reversing = v.gear == -1;
+  s.wiperLevel = 0;
+  if (windscreen) {
+    if (windscreen->mode == "intermittent") s.wiperLevel = 1;
+    else if (windscreen->mode == "normal") s.wiperLevel = 2;
+    else if (windscreen->mode == "fast") s.wiperLevel = 3;
+    else if (input && input->washer()) s.wiperLevel = 2;
+  }
   lastVisual = &s;
   VehicleModel& model = this->model();
   services->visual(s, model, dt);

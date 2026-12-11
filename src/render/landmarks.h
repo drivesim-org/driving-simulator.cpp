@@ -57,6 +57,9 @@ struct LandmarkBuildingDef {
   double yawDeg = 0.0;
   double scale = 1.0;
   double radius = 240.0;
+  bool hasGroundAnchor = false;
+  double groundAnchorX = 0.0;
+  double groundAnchorZ = 0.0;
   LandmarkMaskBox mask;
 };
 
