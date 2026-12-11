@@ -505,6 +505,7 @@ void PropRenderer::add(LoadedTile& tile) {
     props.stockTrees.reserve(n);
     int counts[4] = {0, 0, 0, 0};
     for (size_t i = 0; i < n; i++) {
+      if (treeSkip && treeSkip(trees[i * 5], trees[i * 5 + 2])) continue;
       const int kind = kindOf(i);
       if (kind >= 0 && kind < 4) {
         counts[kind]++;
@@ -523,7 +524,7 @@ void PropRenderer::add(LoadedTile& tile) {
       int k = 0;
       for (size_t oi = 0; oi < n; oi++) {
         const size_t i = order[oi];
-        if (kindOf(i) != kind) continue;
+        if (kindOf(i) != kind || (treeSkip && treeSkip(trees[i * 5], trees[i * 5 + 2]))) continue;
         const double h = trees[i * 5 + 3];
         const double r = hash01(static_cast<double>(i) * 13 + kind);
         q.setFromAxisAngle(up, r * 6.283);

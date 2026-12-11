@@ -31,6 +31,7 @@ namespace fs {
 
 struct LoadedTile;
 class TileManager;
+class PropRenderer;
 
 /** World-space XZ axis-aligned bounding box used to mask stock LoD2 building geometry. */
 struct LandmarkMaskBox {
@@ -61,6 +62,10 @@ struct LandmarkBuildingDef {
   double groundAnchorX = 0.0;
   double groundAnchorZ = 0.0;
   LandmarkMaskBox mask;
+  /** Optional XZ box masking stock OSM ground & mark meshes when this landmark supplies its own custom ground/plaza deck. */
+  LandmarkMaskBox groundMask;
+  /** Optional XZ boxes suppressing duplicate stock OSM trees inside custom plazas, turning islands, or forecourts. */
+  std::vector<LandmarkMaskBox> clearTrees;
 };
 
 /** Manifest entry describing a crisp ground-conformed street decal (`zigzag299` or `tactileRamp`). */
@@ -127,6 +132,8 @@ class LandmarkRenderer {
 
   /** Optional surface-elevation sampler (e.g. `Game::groundHeight`) so road decals sit cleanly above raised carriageways. */
   void setSurfaceHeight(std::function<double(double, double)> fn) { surfaceHeight_ = std::move(fn); }
+  /** Optional PropRenderer reference so active landmark `clearTrees` boxes suppress duplicate stock OSM trees cleanly. */
+  void setProps(PropRenderer* props) { props_ = props; }
 
   /** Toggle visibility for the editor's "buildings" layer toggle without discarding cached landmarks. */
   void setLayerVisible(bool on);
@@ -155,8 +162,20 @@ class LandmarkRenderer {
  private:
   struct MaskState {
     std::vector<LandmarkMaskBox> boxes;
+    std::vector<LandmarkMaskBox> groundBoxes;
+    std::vector<LandmarkMaskBox> treeBoxes;
     bool contains(double x, double z) const {
       for (const LandmarkMaskBox& b : boxes)
+        if (b.contains(x, z)) return true;
+      return false;
+    }
+    bool containsGround(double x, double z) const {
+      for (const LandmarkMaskBox& b : groundBoxes)
+        if (b.contains(x, z)) return true;
+      return false;
+    }
+    bool containsTree(double x, double z) const {
+      for (const LandmarkMaskBox& b : treeBoxes)
         if (b.contains(x, z)) return true;
       return false;
     }
@@ -219,10 +238,12 @@ class LandmarkRenderer {
 
   /** Loaded tile keys currently masked by landmarks, mapped to the `LoadedTile*` pointer for reload detection. */
   std::unordered_map<std::string, const LoadedTile*> maskedTiles_;
+  std::unordered_map<std::string, const LoadedTile*> treeMaskedTiles_;
   /** Cross-landmark content-hashed weak texture cache so shared PBR/brick/roof textures upload once across all buildings. */
   std::shared_ptr<std::unordered_map<uint64_t, std::weak_ptr<Texture>>> sharedTextures_ =
       std::make_shared<std::unordered_map<uint64_t, std::weak_ptr<Texture>>>();
   std::function<double(double, double)> surfaceHeight_;
+  PropRenderer* props_ = nullptr;
 };
 
 }  // namespace fs

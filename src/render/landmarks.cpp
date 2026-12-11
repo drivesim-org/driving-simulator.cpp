@@ -9,6 +9,7 @@
 
 #include "engine/gltf.h"
 #include "platform/json.h"
+#include "render/props.h"
 #include "render/skinmat.h"
 #include "render/tiles.h"
 #include "render/vehiclestream.h"
@@ -22,8 +23,9 @@ struct LandmarkRenderer::MaskHook {
 
   bool operator()(const std::string& layer, double x, double y, double z) const {
     if (prev && prev(layer, x, y, z)) return true;
-    if (layer == "bldg") {
-      if (const std::shared_ptr<MaskState> s = state.lock()) return s->contains(x, z);
+    if (const std::shared_ptr<MaskState> s = state.lock()) {
+      if (layer == "bldg") return s->contains(x, z);
+      if (layer == "ground" || layer == "mark") return s->containsGround(x, z);
     }
     return false;
   }
@@ -721,17 +723,28 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
         b.groundAnchorZ = ga.array[1].number;
       }
 
-      if (const Json& mk = item.at("mask"); mk.isObject()) {
-        const Json& x0 = mk.at("minX");
-        const Json& x1 = mk.at("maxX");
-        const Json& z0 = mk.at("minZ");
-        const Json& z1 = mk.at("maxZ");
+      auto parseBox = [](const Json& obj, LandmarkMaskBox& out) -> bool {
+        if (!obj.isObject()) return false;
+        const Json& x0 = obj.at("minX");
+        const Json& x1 = obj.at("maxX");
+        const Json& z0 = obj.at("minZ");
+        const Json& z1 = obj.at("maxZ");
         if (x0.isNumber() && x1.isNumber() && z0.isNumber() && z1.isNumber() &&
             std::isfinite(x0.number) && std::isfinite(x1.number) && std::isfinite(z0.number) && std::isfinite(z1.number)) {
-          b.mask.minX = std::min(x0.number, x1.number);
-          b.mask.maxX = std::max(x0.number, x1.number);
-          b.mask.minZ = std::min(z0.number, z1.number);
-          b.mask.maxZ = std::max(z0.number, z1.number);
+          out.minX = std::min(x0.number, x1.number);
+          out.maxX = std::max(x0.number, x1.number);
+          out.minZ = std::min(z0.number, z1.number);
+          out.maxZ = std::max(z0.number, z1.number);
+          return out.valid();
+        }
+        return false;
+      };
+      parseBox(item.at("mask"), b.mask);
+      parseBox(item.at("groundMask"), b.groundMask);
+      if (const Json& ct = item.at("clearTrees"); ct.isArray()) {
+        for (const Json& cbox : ct.array) {
+          LandmarkMaskBox tb;
+          if (parseBox(cbox, tb)) b.clearTrees.push_back(tb);
         }
       }
       parsedBuildings.push_back(std::move(b));
@@ -1090,12 +1103,18 @@ void LandmarkRenderer::updateDecals(double camX, double camZ, TileManager& tiles
 }
 
 void LandmarkRenderer::unmaskAll(TileManager& tiles) {
-  if (maskState_) maskState_->boxes.clear();
+  if (maskState_) {
+    maskState_->boxes.clear();
+    maskState_->groundBoxes.clear();
+    maskState_->treeBoxes.clear();
+  }
 
   for (const auto& [key, ptr] : maskedTiles_) {
     const auto it = tiles.tiles.find(key);
     if (it == tiles.tiles.end() || !it->second) continue;
     tiles.remask(key, "bldg");
+    tiles.remask(key, "ground");
+    tiles.remask(key, "mark");
     LoadedTile& tile = *it->second;
     if (auto* dm = tile.detailGone.target<DetailMaskHook>(); dm && dm->state.lock() == maskState_) {
       auto prev = std::move(dm->prev);
@@ -1103,6 +1122,17 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
     }
   }
   maskedTiles_.clear();
+
+  if (props_) {
+    props_->treeSkip = {};
+    for (const auto& [key, ptr] : treeMaskedTiles_) {
+      const auto it = tiles.tiles.find(key);
+      if (it == tiles.tiles.end() || !it->second) continue;
+      props_->remove(*it->second);
+      props_->add(*it->second);
+    }
+  }
+  treeMaskedTiles_.clear();
 
   if (auto* hook = tiles.maskAlso.target<MaskHook>(); hook && hook->state.lock() == maskState_) {
     auto prev = std::move(hook->prev);
@@ -1113,17 +1143,25 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
 
 void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   std::vector<LandmarkMaskBox> activeBoxes;
+  std::vector<LandmarkMaskBox> activeGroundBoxes;
+  std::vector<LandmarkMaskBox> activeTreeBoxes;
   if (active) {
     for (const BuildingSlot& slot : buildings_) {
-      if (slot.loaded && slot.placed && slot.node && slot.node->visible && slot.def.mask.valid()) {
-        activeBoxes.push_back(slot.def.mask);
+      if (slot.loaded && slot.placed && slot.node && slot.node->visible) {
+        if (slot.def.mask.valid()) activeBoxes.push_back(slot.def.mask);
+        if (slot.def.groundMask.valid()) activeGroundBoxes.push_back(slot.def.groundMask);
+        for (const LandmarkMaskBox& tb : slot.def.clearTrees) {
+          if (tb.valid()) activeTreeBoxes.push_back(tb);
+        }
       }
     }
   }
 
-  if (activeBoxes.empty()) {
-    if (!maskedTiles_.empty() || !maskState_->boxes.empty()) unmaskAll(tiles);
-    else {
+  if (activeBoxes.empty() && activeGroundBoxes.empty() && activeTreeBoxes.empty()) {
+    if (!maskedTiles_.empty() || !treeMaskedTiles_.empty() ||
+        !maskState_->boxes.empty() || !maskState_->groundBoxes.empty() || !maskState_->treeBoxes.empty()) {
+      unmaskAll(tiles);
+    } else {
       if (auto* hook = tiles.maskAlso.target<MaskHook>(); hook && hook->state.lock() == maskState_) {
         auto prev = std::move(hook->prev);
         tiles.maskAlso = std::move(prev);
@@ -1134,7 +1172,11 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   }
 
   const bool boxesChanged = (activeBoxes != maskState_->boxes);
+  const bool groundChanged = (activeGroundBoxes != maskState_->groundBoxes);
+  const bool treesChanged = (activeTreeBoxes != maskState_->treeBoxes);
   maskState_->boxes = std::move(activeBoxes);
+  maskState_->groundBoxes = std::move(activeGroundBoxes);
+  maskState_->treeBoxes = std::move(activeTreeBoxes);
 
   // Ensure our non-destructive MaskHook is chained onto TileManager::maskAlso
   // (preserving RailPicture's "struct" mask if active).
@@ -1152,9 +1194,16 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
     if (found == tiles.tiles.end() || !found->second) it = maskedTiles_.erase(it);
     else ++it;
   }
+  for (auto it = treeMaskedTiles_.begin(); it != treeMaskedTiles_.end();) {
+    const auto found = tiles.tiles.find(it->first);
+    if (found == tiles.tiles.end() || !found->second) it = treeMaskedTiles_.erase(it);
+    else ++it;
+  }
 
-  // Find every currently loaded tile overlapping any active landmark mask AABB.
+  // Find every currently loaded tile overlapping any active landmark building or ground mask AABB.
   std::unordered_set<std::string> wantTiles;
+  std::unordered_set<std::string> wantGroundTiles;
+  std::unordered_set<std::string> wantTreeTiles;
   for (const auto& [key, tilePtr] : tiles.tiles) {
     if (!tilePtr) continue;
     const TileHeader& h = tilePtr->header;
@@ -1164,6 +1213,19 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
     for (const LandmarkMaskBox& b : maskState_->boxes) {
       if (b.overlaps(tx0, tz0, tx1, tz1)) {
         wantTiles.insert(key);
+        break;
+      }
+    }
+    for (const LandmarkMaskBox& b : maskState_->groundBoxes) {
+      if (b.overlaps(tx0, tz0, tx1, tz1)) {
+        wantTiles.insert(key);
+        wantGroundTiles.insert(key);
+        break;
+      }
+    }
+    for (const LandmarkMaskBox& b : maskState_->treeBoxes) {
+      if (b.overlaps(tx0, tz0, tx1, tz1)) {
+        wantTreeTiles.insert(key);
         break;
       }
     }
@@ -1177,6 +1239,8 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   for (const std::string& key : toUnmask) {
     if (const auto it = tiles.tiles.find(key); it != tiles.tiles.end() && it->second) {
       tiles.remask(key, "bldg");
+      tiles.remask(key, "ground");
+      tiles.remask(key, "mark");
       LoadedTile& tile = *it->second;
       if (auto* dm = tile.detailGone.target<DetailMaskHook>(); dm && dm->state.lock() == maskState_) {
         auto prev = std::move(dm->prev);
@@ -1196,8 +1260,12 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
     const auto* dm = tile.detailGone.target<DetailMaskHook>();
     const bool detailHookMissing = !(dm && dm->state.lock() == maskState_);
 
-    if (tileNewOrReloaded || boxesChanged || masksDirty_ || detailHookMissing) {
+    if (tileNewOrReloaded || boxesChanged || groundChanged || masksDirty_ || detailHookMissing) {
       tiles.remask(key, "bldg");
+      if (wantGroundTiles.count(key) || groundChanged || tileNewOrReloaded) {
+        tiles.remask(key, "ground");
+        tiles.remask(key, "mark");
+      }
       if (detailHookMissing) {
         auto prevDetail = tile.detailGone;
         tiles.maskFaces(key, "fdet", DetailMaskHook{std::move(prevDetail), maskState_});
@@ -1206,6 +1274,42 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
         tiles.maskFaces(key, "fdet", copyFn);
       }
       maskedTiles_[key] = &tile;
+    }
+  }
+
+  // 3. Synchronize PropRenderer tree suppression inside active custom plazas/turning islands.
+  if (props_) {
+    const std::weak_ptr<MaskState> wState = maskState_;
+    if (maskState_->treeBoxes.empty()) {
+      props_->treeSkip = {};
+    } else {
+      props_->treeSkip = [wState](double x, double z) {
+        if (const std::shared_ptr<MaskState> s = wState.lock()) return s->containsTree(x, z);
+        return false;
+      };
+    }
+    std::vector<std::string> treeUnmask;
+    for (const auto& [key, ptr] : treeMaskedTiles_) {
+      if (!wantTreeTiles.count(key)) treeUnmask.push_back(key);
+    }
+    for (const std::string& key : treeUnmask) {
+      if (const auto it = tiles.tiles.find(key); it != tiles.tiles.end() && it->second) {
+        props_->remove(*it->second);
+        props_->add(*it->second);
+      }
+      treeMaskedTiles_.erase(key);
+    }
+    for (const std::string& key : wantTreeTiles) {
+      const auto it = tiles.tiles.find(key);
+      if (it == tiles.tiles.end() || !it->second) continue;
+      LoadedTile& tile = *it->second;
+      const auto prev = treeMaskedTiles_.find(key);
+      const bool tileNew = (prev == treeMaskedTiles_.end() || prev->second != &tile);
+      if (tileNew || treesChanged || masksDirty_) {
+        props_->remove(tile);
+        props_->add(tile);
+        treeMaskedTiles_[key] = &tile;
+      }
     }
   }
 

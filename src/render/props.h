@@ -56,6 +56,9 @@ class PropRenderer {
    */
   TreeModelRenderer treeModels;
 
+  /** Optional world-space XZ filter skipping stock OSM trees inside custom landmark plazas/islands. */
+  std::function<bool(double x, double z)> treeSkip;
+
   PropRenderer();
 
   /** The season on the trees: broadleaf and the other deciduous kind, conifers, fruit trees (game/outdoors). */

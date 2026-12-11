@@ -236,6 +236,7 @@ Game::Game(const dom::El& canvas, const dom::El& ui)
   grass = std::make_unique<GrassRenderer>();
   landmarks = std::make_unique<LandmarkRenderer>();
   landmarks->setSurfaceHeight([this](double x, double z) { return groundHeight(x, z); });
+  landmarks->setProps(props.get());
   windscreen = std::make_unique<WindscreenView>();
   driver.steer = 0;
   driver.throttle = 0;
