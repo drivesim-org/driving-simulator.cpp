@@ -55,8 +55,10 @@ void VehicleHealth::applyImpact(const LocalImpact& imp, double vehicleLength, do
   if (!(imp.speed > 1.8)) return;
   const double kmh = imp.speed * 3.6;
   lastImpactKmh = std::max(lastImpactKmh, kmh);
-  // Estimate peak crash deceleration (G) from closing speed over ~0.08 s crush pulse
-  const double estG = (imp.speed / 0.085) / 9.81;
+  // Estimate peak crash deceleration (G) from closing speed over crush pulse (shorter pulse at hyper-velocity)
+  const double hyperFrac = clamp01((imp.speed - 28.0) / 55.0);
+  const double pulseSec = std::clamp(0.085 - hyperFrac * 0.032, 0.052, 0.085);
+  const double estG = (imp.speed / pulseSec) / 9.81;
   peakG = std::max(peakG, estG);
 
   const double hl = std::max(1.4, vehicleLength * 0.5);
@@ -117,14 +119,20 @@ void VehicleHealth::applyImpact(const LocalImpact& imp, double vehicleLength, do
       {-hw * 0.85, hl * 0.58},
       {hw * 0.85, hl * 0.58},
   }};
+  const double reach = 1.15 + hyperFrac * 2.40;
   for (int i = 0; i < 4; i++) {
     const double d = std::hypot(imp.lx - cornerXZ[static_cast<size_t>(i)][0], imp.lz - cornerXZ[static_cast<size_t>(i)][1]);
-    if (d < 1.15 && !roof) {
-      const double prox = 1.0 - d / 1.15;
+    if (d < reach && !roof) {
+      const double prox = clamp01(1.0 - d / reach);
       const double cSev = sev * (0.45 + 0.55 * prox);
       if (imp.speed > 5.0) suspBend[static_cast<size_t>(i)] = clamp01(suspBend[static_cast<size_t>(i)] + cSev * 0.85);
       if (imp.speed > 16.5 && prox > 0.45) tyreBlown[static_cast<size_t>(i)] = true;
-      if (imp.speed > 18.0 && suspBend[static_cast<size_t>(i)] > 0.72) wheelDetached[static_cast<size_t>(i)] = true;
+      if ((imp.speed > 18.0 && suspBend[static_cast<size_t>(i)] > 0.72 && d < 1.15) ||
+          (imp.speed >= 36.0 && i < 2 && front) ||
+          (imp.speed >= 36.0 && i >= 2 && rear)) {
+        wheelDetached[static_cast<size_t>(i)] = true;
+        tyreBlown[static_cast<size_t>(i)] = true;
+      }
     }
   }
 

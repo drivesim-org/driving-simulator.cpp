@@ -57,6 +57,7 @@ void JBeamChassis::initBounds(double xMin, double xMax, double yMin, double yMax
   auto setN = [&](int id, double x, double y, double z, double mass, JBeamZone zone, double anchorK = 0.0) {
     JBeamNode& nd = nodes_[static_cast<size_t>(id)];
     nd.restPos.set(x, y, z);
+    nd.anchorPos.copy(nd.restPos);
     nd.pos.copy(nd.restPos);
     nd.vel.set(0, 0, 0);
     nd.force.set(0, 0, 0);
@@ -315,6 +316,7 @@ void JBeamChassis::initBounds(double xMin, double xMax, double yMin, double yMax
   poleEnv_ = PoleEnvelope{};
   subAcc_ = 0.0;
   settleTimer_ = 0.0;
+  peakHyperLevel_ = 0.0;
   sleeping_ = true;
   dirty_ = false;
 }
@@ -350,6 +352,7 @@ void JBeamChassis::addBeam(int a, int b, double stiffness, double yieldStrain, d
 
 void JBeamChassis::reset() {
   for (JBeamNode& nd : nodes_) {
+    nd.anchorPos.copy(nd.restPos);
     nd.pos.copy(nd.restPos);
     nd.vel.set(0, 0, 0);
     nd.force.set(0, 0, 0);
@@ -366,6 +369,7 @@ void JBeamChassis::reset() {
   poleEnv_ = PoleEnvelope{};
   subAcc_ = 0.0;
   settleTimer_ = 0.0;
+  peakHyperLevel_ = 0.0;
   sleeping_ = true;
   dirty_ = false;
 }
@@ -388,14 +392,22 @@ void JBeamChassis::injectImpact(const LocalImpact& imp) {
   if (waves_.size() >= 8) waves_.erase(waves_.begin());
 
   const ImpactGeometry geom = resolveGeometry(imp);
-  const double normV = std::clamp((imp.speed - 1.8) / 22.0, 0.0, 1.45);
+  // Keep <= 100 km/h (speed <= 28 m/s) calibrated identically to Euro NCAP v2!
+  const double speedClamped = std::clamp(imp.speed, 0.0, 90.0);
+  const double normV = std::clamp((std::min(speedClamped, 28.0) - 1.8) / 22.0, 0.0, 1.45);
+  // Continuous hyper-velocity regime: 28 m/s (100 km/h) -> 83.33 m/s (300 km/h)
+  const double hyperT = clamp01((speedClamped - 28.0) / (83.333333 - 28.0));
+  const double hCurve = (hyperT > 0.0) ? clamp01(std::pow(hyperT, 0.92)) : 0.0;
   const double lenScale = std::clamp(length() / 4.68, 0.72, 1.55);
 
   ActiveImpactWave w;
   w.geometry = geom;
   w.impact = imp;
-  w.duration = (imp.durationSec > 0.05) ? std::clamp(imp.durationSec, 0.08, 0.30)
-                                        : std::clamp(0.13 + 0.042 * normV, 0.12, 0.20);
+  w.hyperLevel = hyperT;
+  w.duration = (imp.durationSec > 0.05)
+                   ? std::clamp(imp.durationSec, 0.08, 0.30)
+                   : (hyperT > 0.0 ? std::clamp(0.18 + 0.03 * hyperT, 0.14, 0.22)
+                                   : std::clamp(0.13 + 0.042 * normV, 0.12, 0.20));
   w.elapsed = 0.0;
   w.prevProg = 0.0;
   w.sideSign = (imp.lx <= 0.0) ? -1.0 : 1.0;
@@ -407,46 +419,56 @@ void JBeamChassis::injectImpact(const LocalImpact& imp) {
   }
   dir.normalize();
 
+  auto scaleHyperDepth = [&](double baseDepth, double maxHyperDepth) {
+    return (hCurve > 0.0) ? (baseDepth + (maxHyperDepth - baseDepth) * hCurve) : baseDepth;
+  };
+
   switch (geom) {
     case ImpactGeometry::FlatWall:
       w.inwardDir.set(0, 0, 1);
-      w.maxDepth = std::clamp((0.12 + 0.52 * std::pow(normV, 1.04)) * lenScale, 0.08, 0.76 * lenScale);
+      w.maxDepth = scaleHyperDepth(std::clamp((0.12 + 0.52 * std::pow(normV, 1.04)) * lenScale, 0.08, 0.76 * lenScale),
+                                   2.55 * lenScale);
       w.contactHalfW = width() * 0.75;
       break;
     case ImpactGeometry::OffsetBarrier:
       w.inwardDir.set(0, 0, 1);
-      w.maxDepth = std::clamp((0.14 + 0.66 * std::pow(normV, 1.04)) * lenScale, 0.10, 0.88 * lenScale);
+      w.maxDepth = scaleHyperDepth(std::clamp((0.14 + 0.66 * std::pow(normV, 1.04)) * lenScale, 0.10, 0.88 * lenScale),
+                                   2.25 * lenScale);
       w.contactHalfW = (imp.contactWidth > 0.15) ? imp.contactWidth : (width() * 0.42);
       break;
     case ImpactGeometry::RigidPole:
       w.inwardDir.set(0, 0, 1);
-      w.maxDepth = std::clamp((0.16 + 0.76 * std::pow(normV, 1.04)) * lenScale, 0.12, 0.96 * lenScale);
+      w.maxDepth = scaleHyperDepth(std::clamp((0.16 + 0.76 * std::pow(normV, 1.04)) * lenScale, 0.12, 0.96 * lenScale),
+                                   2.50 * lenScale);
       w.contactHalfW = (imp.contactWidth > 0.05) ? std::clamp(imp.contactWidth, 0.10, 0.24) : 0.145;
       break;
     case ImpactGeometry::SideTBone:
       w.inwardDir.set(imp.lx <= 0.0 ? 1.0 : -1.0, 0.0, 0.0);
-      w.maxDepth = std::clamp(0.10 + 0.42 * normV, 0.07, 0.54);
+      w.maxDepth = scaleHyperDepth(std::clamp(0.10 + 0.42 * normV, 0.07, 0.54), 1.15);
       w.contactHalfW = (imp.contactWidth > 0.2) ? imp.contactWidth : 0.85;
       break;
     case ImpactGeometry::RearEnd:
       w.inwardDir.set(0, 0, -1);
-      w.maxDepth = std::clamp((0.11 + 0.50 * std::pow(normV, 1.04)) * lenScale, 0.07, 0.70 * lenScale);
+      w.maxDepth = scaleHyperDepth(std::clamp((0.11 + 0.50 * std::pow(normV, 1.04)) * lenScale, 0.07, 0.70 * lenScale),
+                                   2.00 * lenScale);
       w.contactHalfW = width() * 0.70;
       break;
     case ImpactGeometry::RolloverRoof:
       w.inwardDir.set(0, -1, 0);
-      w.maxDepth = std::clamp(0.08 + 0.34 * normV, 0.06, 0.42);
+      w.maxDepth = scaleHyperDepth(std::clamp(0.08 + 0.34 * normV, 0.06, 0.42), 0.72);
       w.contactHalfW = width() * 0.70;
       break;
     case ImpactGeometry::VehicleHit:
     case ImpactGeometry::Auto:
     default:
       w.inwardDir = dir;
-      w.maxDepth = std::clamp((0.12 + 0.56 * std::pow(normV, 1.04)) * lenScale, 0.08, 0.78 * lenScale);
+      w.maxDepth = scaleHyperDepth(std::clamp((0.12 + 0.56 * std::pow(normV, 1.04)) * lenScale, 0.08, 0.78 * lenScale),
+                                   2.30 * lenScale);
       w.contactHalfW = (imp.contactWidth > 0.2) ? imp.contactWidth : (width() * 0.55);
       break;
   }
 
+  peakHyperLevel_ = std::max(peakHyperLevel_, hyperT);
   waves_.push_back(w);
   sleeping_ = false;
   settleTimer_ = 0.0;
@@ -465,106 +487,139 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
   const double hw = 0.5 * (xMax_ - xMin_);
   const double len = length();
 
+  // Safety-cell floorpan spine yielding: locked for Euro NCAP (<= 1.05 m), progressively yields above 125 km/h
+  // while keeping the opposite-end floor anchor intact so the chassis never turns inside-out!
+  auto isProtectedSpine = [&](int id, bool rearHit) {
+    if (rearHit) {
+      if (id == JB_FW_TUNNEL) return true;
+      if (id == JB_MID_FLOOR_C && w.maxDepth <= 1.65) return true;
+      if (id == JB_R_FLOOR_C && w.maxDepth <= 1.05) return true;
+      return false;
+    }
+    if (id == JB_R_FLOOR_C) return true;
+    if (id == JB_MID_FLOOR_C && w.maxDepth <= 1.65) return true;
+    if (id == JB_FW_TUNNEL && w.maxDepth <= 1.05) return true;
+    return false;
+  };
+
   if (w.geometry == ImpactGeometry::FlatWall) {
     // Full-width flat rigid barrier advancing from zFront_ along +Z
     const double zWall = zFront_ + prog * w.maxDepth;
+    const double posGain = 0.62 + 0.12 * w.hyperLevel;
+    const double forceGain = 62000.0 + 18000.0 * w.hyperLevel;
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
-      // Cabin floorpan core remains behind firewall; never invert past firewall
-      if (i == JB_FW_TUNNEL || i == JB_MID_FLOOR_C || i == JB_R_FLOOR_C) continue;
+      if (isProtectedSpine(i, false)) continue;
       if (nd.pos.z < zWall) {
         const double pen = zWall - nd.pos.z;
-        nd.pos.z += pen * 0.62;
+        nd.pos.z += pen * posGain;
         if (nd.vel.z < vSurface) nd.vel.z += (vSurface - nd.vel.z) * 0.60;
-        nd.force.z += pen * 62000.0;
+        else if (w.hyperLevel > 0.0 && nd.vel.z > vSurface * 1.12) nd.vel.z = vSurface * 1.12;
+        nd.force.z += std::min(pen, 0.35) * forceGain;
         // Subtle natural upward crumple kick on upper nose / core support -> initiates hood V-tent cleanly
         if (i == JB_F_CORE_C || i == JB_F_CORE_L || i == JB_F_CORE_R) {
           nd.force.y += pen * 9500.0;
         }
-        nd.strain = std::max(nd.strain, clamp01(pen * 2.4 + prog * 0.45));
+        // Hyper-velocity compression flares front fenders/rails slightly outward while compacting engine bay
+        if (w.hyperLevel > 0.10 && (i == JB_F_STRUT_L || i == JB_F_STRUT_R)) {
+          const double sgn = (i == JB_F_STRUT_L) ? -1.0 : 1.0;
+          nd.force.x += sgn * pen * 6500.0 * w.hyperLevel;
+          nd.force.y += pen * 7500.0 * w.hyperLevel;
+        }
+        nd.strain = std::max(nd.strain, clamp01(pen * 2.4 + prog * (0.45 + 0.45 * w.hyperLevel)));
       }
     }
   } else if (w.geometry == ImpactGeometry::OffsetBarrier) {
     // 40% small-overlap / ODB barrier on struck side (w.sideSign = -1 left, +1 right)
-    // Covers 42% of vehicle width from the struck outer edge inward!
-    // Left hit (-1): active for x <= cx - 0.14*hw, ramping smoothly to 0 by x = cx + 0.12*hw
-    // Right hit (+1): active for x >= cx + 0.14*hw, ramping smoothly to 0 by x = cx - 0.12*hw
+    const double posGain = 0.64 + 0.10 * w.hyperLevel;
+    const double forceGain = 64000.0 + 18000.0 * w.hyperLevel;
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
-      if (i == JB_FW_TUNNEL || i == JB_MID_FLOOR_C || i == JB_R_FLOOR_C) continue;
-      // Signed coordinate positive toward the struck side
+      if (isProtectedSpine(i, false)) continue;
       const double xStruck = (nd.restPos.x - cx) * w.sideSign;
-      // 1.0 across outer 40% struck zone (xStruck >= 0.14*hw), fading smoothly across center to 0 at -0.14*hw
       const double overlap = smoothstep(-0.14 * hw, 0.16 * hw, xStruck);
       if (overlap <= 1e-4) continue;
       const double localZWall = zFront_ + prog * w.maxDepth * (0.28 + 0.72 * overlap);
       if (nd.pos.z < localZWall) {
         const double pen = localZWall - nd.pos.z;
-        nd.pos.z += pen * (0.64 * overlap);
+        nd.pos.z += pen * (posGain * overlap);
         if (nd.vel.z < vSurface * overlap) {
           nd.vel.z += (vSurface * overlap - nd.vel.z) * 0.58;
+        } else if (w.hyperLevel > 0.0 && nd.vel.z > vSurface * overlap * 1.12) {
+          nd.vel.z = vSurface * overlap * 1.12;
         }
-        nd.force.z += pen * 64000.0 * overlap;
-        // Asymmetric nose twist: struck rail & shock tower deflect slightly inward/upward and drive A-pillar back
-        nd.force.x += -w.sideSign * pen * 16500.0 * overlap;
-        if (i == JB_F_STRUT_L || i == JB_F_STRUT_R || i == JB_F_CORE_L || i == JB_F_CORE_R) {
-          nd.force.y += pen * 12000.0 * overlap;
+        nd.force.z += std::min(pen, 0.35) * forceGain * overlap;
+        // Asymmetric nose twist & hyper-velocity firewall yaw-shear
+        nd.force.x += -w.sideSign * pen * (16500.0 + 18000.0 * w.hyperLevel) * overlap;
+        if (i == JB_F_STRUT_L || i == JB_F_STRUT_R || i == JB_F_CORE_L || i == JB_F_CORE_R ||
+            (w.hyperLevel > 0.15 && (i == JB_COWL_L || i == JB_COWL_R))) {
+          nd.force.y += pen * (12000.0 + 6000.0 * w.hyperLevel) * overlap;
         }
-        nd.strain = std::max(nd.strain, clamp01((pen * 2.5 + prog * 0.55) * overlap));
+        nd.strain = std::max(nd.strain, clamp01((pen * 2.5 + prog * (0.55 + 0.40 * w.hyperLevel)) * overlap));
       }
     }
   } else if (w.geometry == ImpactGeometry::RigidPole) {
     // Narrow 254 mm rigid cylindrical pole at x = impact.lx penetrating along +Z!
     const double xPole = std::clamp(w.impact.lx, xMin_ + 0.15, xMax_ - 0.15);
     const double rPole = std::clamp(w.contactHalfW, 0.11, 0.24);
-    // Pole cylinder front edge penetrates to zFront_ + prog * maxDepth
     const double zPoleBack = zFront_ + prog * w.maxDepth;
     const double zPoleCenter = zPoleBack - rPole;
 
     // Update live pole envelope for smooth high-res vertex wrapping (zero pole clipping!)
-    poleEnv_.active = true;
+    if (!poleEnv_.active) {
+      poleEnv_.active = true;
+      poleEnv_.z = zPoleCenter;
+    } else {
+      poleEnv_.z = std::max(poleEnv_.z, zPoleCenter);
+    }
     poleEnv_.x = xPole;
-    poleEnv_.z = std::max(poleEnv_.z, zPoleCenter);
     poleEnv_.radius = rPole;
     poleEnv_.depth = std::max(poleEnv_.depth, prog * w.maxDepth);
 
+    const double maxPoleReach = zFront_ + std::max(len * 0.42, w.maxDepth + 0.45);
+    const double wrapZLim = zFront_ + len * (0.25 + 0.22 * w.hyperLevel);
+    const double posGain = 0.68 + 0.10 * w.hyperLevel;
+    const double forceGain = 68000.0 + 20000.0 * w.hyperLevel;
+
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
-      if (i == JB_FW_TUNNEL || i == JB_MID_FLOOR_C || i == JB_R_FLOOR_C) continue;
-      // Only front half of car interacts directly with frontal pole
-      if (nd.restPos.z > zFront_ + len * 0.42) continue;
+      if (isProtectedSpine(i, false)) continue;
+      if (nd.restPos.z > maxPoleReach) continue;
 
       const double dx = nd.pos.x - xPole;
       const double absDx = std::abs(dx);
-      // Core pole wedge contact: strongest at |dx| <= rPole, smoothly tapering up to 2.2 * rPole
-      const double contactR = rPole * 2.1;
+      const double contactR = rPole * (2.1 + 0.55 * w.hyperLevel);
       if (absDx < contactR) {
-        // Circular/V pole profile: deepest right at x = xPole
         const double t = absDx / contactR;
         const double profile = std::cos(t * 1.57079632679);
         const double localZ = zFront_ + prog * w.maxDepth * (0.20 + 0.80 * profile);
         if (nd.pos.z < localZ) {
           const double pen = localZ - nd.pos.z;
-          nd.pos.z += pen * 0.68;
+          nd.pos.z += pen * posGain;
           if (nd.vel.z < vSurface * profile) nd.vel.z += (vSurface * profile - nd.vel.z) * 0.62;
-          nd.force.z += pen * 68000.0;
-          // Push nodes near the cylinder flanks slightly outward around the pole shaft while center plunges straight back
+          else if (w.hyperLevel > 0.0 && nd.vel.z > vSurface * profile * 1.12) nd.vel.z = vSurface * profile * 1.12;
+          nd.force.z += std::min(pen, 0.35) * forceGain;
           if (absDx > 0.04 && absDx < rPole * 1.35) {
-            nd.force.x += (dx > 0 ? 1.0 : -1.0) * pen * 9000.0;
+            nd.force.x += (dx > 0 ? 1.0 : -1.0) * pen * (9000.0 + 7000.0 * w.hyperLevel);
           }
-          nd.strain = std::max(nd.strain, clamp01(pen * 2.8 + prog * 0.65 * profile));
+          nd.strain = std::max(nd.strain, clamp01(pen * 2.8 + prog * (0.65 + 0.35 * w.hyperLevel) * profile));
         }
       } else {
-        // Outer front corners & fenders feel strong inward wrap-around pull toward the pole!
-        if (nd.restPos.z < zFront_ + len * 0.25) {
-          const double frontWeight = clamp01(1.0 - (nd.restPos.z - zFront_) / (len * 0.25));
-          const double inwardPull = prog * w.maxDepth * 0.26 * frontWeight;
-          const double targetX = nd.restPos.x - (dx > 0 ? 1.0 : -1.0) * inwardPull;
-          nd.force.x += (targetX - nd.pos.x) * 18000.0;
-          // Slight rearward follow-through from bumper wrap
-          const double wrapZ = zFront_ + prog * w.maxDepth * 0.24 * frontWeight;
+        // Outer front corners & fenders wrap dramatically inward around the pole shaft!
+        if (nd.restPos.z < wrapZLim) {
+          const double frontWeight = clamp01(1.0 - (nd.restPos.z - zFront_) / std::max(0.5, wrapZLim - zFront_));
+          const double pullFrac = 0.26 + 0.08 * w.hyperLevel;
+          const double inwardPull = std::min(hw * 0.52, prog * w.maxDepth * pullFrac * frontWeight);
+          const double sgn = (dx > 0.0) ? 1.0 : -1.0;
+          double targetX = nd.restPos.x - sgn * inwardPull;
+          // Keep wrapped fenders cleanly outside the pole shaft (never cross centerline!)
+          if (sgn > 0.0) targetX = std::max(xPole + rPole + 0.16, targetX);
+          else targetX = std::min(xPole - rPole - 0.16, targetX);
+          nd.force.x += (targetX - nd.pos.x) * (18000.0 + 14000.0 * w.hyperLevel);
+          // Rearward wrap follow-through (stronger on hyper-velocity U-wrap!)
+          const double wrapZ = zFront_ + prog * w.maxDepth * (0.24 + 0.16 * w.hyperLevel) * frontWeight;
           if (nd.pos.z < wrapZ) {
-            nd.force.z += (wrapZ - nd.pos.z) * 14000.0;
+            nd.force.z += (wrapZ - nd.pos.z) * (14000.0 + 14000.0 * w.hyperLevel);
           }
         }
       }
@@ -576,32 +631,38 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
     const double xWall = (w.sideSign < 0.0) ? (xMin_ + prog * w.maxDepth) : (xMax_ - prog * w.maxDepth);
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
-      if (i == JB_FW_TUNNEL || i == JB_MID_FLOOR_C || i == JB_R_FLOOR_C) continue;
+      if (isProtectedSpine(i, false)) continue;
       const double zEnv = smoothstep(halfZ * 1.45, halfZ * 0.45, std::abs(nd.restPos.z - zHit));
       if (zEnv <= 1e-4) continue;
       const double pen = (w.sideSign < 0.0) ? (xWall - nd.pos.x) : (nd.pos.x - xWall);
       if (pen > 0.0) {
-        const double push = pen * 0.72 * zEnv;
+        const double push = pen * (0.72 + 0.08 * w.hyperLevel) * zEnv;
         nd.pos.x += (w.sideSign < 0.0 ? 1.0 : -1.0) * push;
-        nd.force.x += (w.sideSign < 0.0 ? 1.0 : -1.0) * pen * 76000.0 * zEnv;
-        nd.strain = std::max(nd.strain, clamp01((pen * 2.8 + prog * 0.55) * zEnv));
+        nd.force.x += (w.sideSign < 0.0 ? 1.0 : -1.0) * pen * (76000.0 + 44000.0 * w.hyperLevel) * zEnv;
+        // Hyper-velocity T-bone tilts the struck roof cant rail inward and downward!
+        if (w.hyperLevel > 0.10 && nd.zone == JBeamZone::Roof) {
+          nd.force.y -= pen * 28000.0 * w.hyperLevel * zEnv;
+        }
+        nd.strain = std::max(nd.strain, clamp01((pen * 2.8 + prog * (0.55 + 0.40 * w.hyperLevel)) * zEnv));
       }
     }
   } else if (w.geometry == ImpactGeometry::RearEnd) {
     // Rear impact plane moving forward (-Z) from zRear_
     const double zWall = zRear_ - prog * w.maxDepth;
+    const double posGain = 0.62 + 0.14 * w.hyperLevel;
+    const double forceGain = 58000.0 + 44000.0 * w.hyperLevel;
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
-      if (i == JB_FW_TUNNEL || i == JB_MID_FLOOR_C || i == JB_R_FLOOR_C) continue;
+      if (isProtectedSpine(i, true)) continue;
       if (nd.pos.z > zWall) {
         const double pen = nd.pos.z - zWall;
-        nd.pos.z -= pen * 0.62;
+        nd.pos.z -= pen * posGain;
         if (nd.vel.z > -vSurface) nd.vel.z += (-vSurface - nd.vel.z) * 0.58;
-        nd.force.z -= pen * 58000.0;
+        nd.force.z -= pen * forceGain;
         if (i == JB_TRUNK_C || i == JB_TRUNK_L || i == JB_TRUNK_R) {
           nd.force.y += pen * 8500.0;
         }
-        nd.strain = std::max(nd.strain, clamp01(pen * 2.4 + prog * 0.45));
+        nd.strain = std::max(nd.strain, clamp01(pen * 2.4 + prog * (0.45 + 0.45 * w.hyperLevel)));
       }
     }
   } else if (w.geometry == ImpactGeometry::RolloverRoof) {
@@ -609,24 +670,22 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
     for (int i = JB_ROOF_A_L; i <= JB_ROOF_C_R; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
       const double sideBias = smoothstep(-0.75 * hw, 0.65 * hw, (nd.restPos.x - cx) * w.sideSign);
-      // Struck roof cant rail drops 100% of maxDepth; opposite rail drops ~28% (authentic rollover skew!)
       const double localY = yMax_ - prog * w.maxDepth * (0.28 + 0.72 * sideBias);
       if (nd.pos.y > localY) {
         const double pen = nd.pos.y - localY;
         nd.pos.y -= pen * 0.74;
-        nd.force.y -= pen * 68000.0;
-        // Lateral roof-rack shift away from struck side during rollover scrub
+        nd.force.y -= pen * (68000.0 + 42000.0 * w.hyperLevel);
         nd.force.x += -w.sideSign * pen * 22000.0 * (0.4 + 0.6 * sideBias);
-        nd.strain = std::max(nd.strain, clamp01((pen * 3.2 + prog * 0.60) * (0.4 + 0.6 * sideBias)));
+        nd.strain = std::max(nd.strain, clamp01((pen * 3.2 + prog * (0.60 + 0.35 * w.hyperLevel)) * (0.4 + 0.6 * sideBias)));
       }
     }
   } else {
     // VehicleHit / general localized collision
     const Vector3 hitPt(w.impact.lx, w.impact.ly, w.impact.lz);
-    const double rad = std::max(0.75, w.contactHalfW * 1.15);
+    const double rad = std::max(0.75, w.contactHalfW * (1.15 + 0.85 * w.hyperLevel));
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
-      if (i == JB_FW_TUNNEL || i == JB_MID_FLOOR_C || i == JB_R_FLOOR_C) continue;
+      if (isProtectedSpine(i, false)) continue;
       const double d = nd.restPos.distanceTo(hitPt);
       if (d >= rad) continue;
       const double falloff = smoothstep(rad, 0.0, d);
@@ -636,9 +695,9 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
                              (nd.pos.z - nd.restPos.z) * w.inwardDir.z;
       if (curProj < targetDisp) {
         const double pen = targetDisp - curProj;
-        nd.pos.addScaledVector(w.inwardDir, pen * 0.58);
-        nd.force.addScaledVector(w.inwardDir, pen * 56000.0);
-        nd.strain = std::max(nd.strain, clamp01((pen * 2.4 + prog * 0.45) * falloff));
+        nd.pos.addScaledVector(w.inwardDir, pen * (0.58 + 0.14 * w.hyperLevel));
+        nd.force.addScaledVector(w.inwardDir, pen * (56000.0 + 44000.0 * w.hyperLevel));
+        nd.strain = std::max(nd.strain, clamp01((pen * 2.4 + prog * (0.45 + 0.45 * w.hyperLevel)) * falloff));
       }
     }
   }
@@ -667,12 +726,19 @@ bool JBeamChassis::step(double dt, double nowSec) {
   constexpr int MAX_SUBSTEPS = 32;
   double maxFrameMove = 0.0;
 
-  // Check if a SideTBone wave is active so we relax side-sill grounding on the struck side
+  // Check active wave regimes so we relax struck safety-cell grounding cleanly during extreme impact waves
   bool sideWaveL = false, sideWaveR = false;
+  bool frontalHyperWave = false, rearHyperWave = false;
+  double activeMaxDepth = 0.0;
   for (const ActiveImpactWave& w : waves_) {
+    activeMaxDepth = std::max(activeMaxDepth, w.maxDepth);
     if (w.geometry == ImpactGeometry::SideTBone) {
       if (w.sideSign < 0.0) sideWaveL = true;
       else sideWaveR = true;
+    } else if (w.geometry == ImpactGeometry::RearEnd && w.maxDepth > 1.0) {
+      rearHyperWave = true;
+    } else if (w.maxDepth > 1.0 && w.geometry != ImpactGeometry::RolloverRoof) {
+      frontalHyperWave = true;
     }
   }
 
@@ -680,23 +746,63 @@ bool JBeamChassis::step(double dt, double nowSec) {
     subAcc_ -= SUB_DT;
     subSteps++;
 
-    // 1. Clear node forces and apply safety-cell core frame grounding springs
+    // 1. Clear node forces and apply safety-cell core frame grounding springs (with plastic yield in hyper-velocity)
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
       nd.force.set(0, 0, 0);
       double ak = nd.anchorK;
       if (ak > 0.0) {
+        bool relaxCell = false;
         if ((sideWaveL && (i == JB_MID_SILL_L || i == JB_MID_BELT_L || i == JB_FW_SILL_L)) ||
             (sideWaveR && (i == JB_MID_SILL_R || i == JB_MID_BELT_R || i == JB_FW_SILL_R))) {
           ak *= 0.08;
+          relaxCell = (activeMaxDepth > 0.60);
         }
-        nd.force.x += (nd.restPos.x - nd.pos.x) * ak - nd.vel.x * (0.14 * std::sqrt(ak * nd.mass));
-        nd.force.y += (nd.restPos.y - nd.pos.y) * ak - nd.vel.y * (0.14 * std::sqrt(ak * nd.mass));
-        nd.force.z += (nd.restPos.z - nd.pos.z) * ak - nd.vel.z * (0.14 * std::sqrt(ak * nd.mass));
+        if (frontalHyperWave) {
+          if (i == JB_FW_SILL_L || i == JB_FW_SILL_R || i == JB_COWL_C) {
+            ak *= 0.05;
+            relaxCell = true;
+          } else if (i == JB_FW_TUNNEL && activeMaxDepth > 1.05) {
+            const double t = clamp01((activeMaxDepth - 1.05) / 0.80);
+            ak *= (1.0 - 0.96 * t);
+            relaxCell = true;
+          } else if ((i == JB_MID_SILL_L || i == JB_MID_SILL_R) && activeMaxDepth > 1.45) {
+            ak *= 0.08;
+            relaxCell = true;
+          } else if (i == JB_MID_FLOOR_C && activeMaxDepth > 1.65) {
+            const double t = clamp01((activeMaxDepth - 1.65) / 0.70);
+            ak *= (1.0 - 0.92 * t);
+            relaxCell = true;
+          }
+        }
+        if (rearHyperWave) {
+          if (i == JB_R_RAIL_L || i == JB_R_RAIL_R || i == JB_R_DECK_C) {
+            ak *= 0.05;
+            relaxCell = true;
+          } else if (i == JB_R_FLOOR_C && activeMaxDepth > 1.05) {
+            const double t = clamp01((activeMaxDepth - 1.05) / 0.80);
+            ak *= (1.0 - 0.95 * t);
+            relaxCell = true;
+          } else if (i == JB_MID_FLOOR_C && activeMaxDepth > 1.65) {
+            const double t = clamp01((activeMaxDepth - 1.65) / 0.70);
+            ak *= (1.0 - 0.90 * t);
+            relaxCell = true;
+          }
+        }
+        // Plastic yielding of crushed safety-cell floor/firewall anchor so collapsed cabin never springs back!
+        if (relaxCell && peakHyperLevel_ > 0.05) {
+          const double dAnch = nd.pos.distanceTo(nd.anchorPos);
+          if (dAnch > 0.06) {
+            nd.anchorPos.lerp(nd.pos, 0.22);
+          }
+        }
+        nd.force.x += (nd.anchorPos.x - nd.pos.x) * ak - nd.vel.x * (0.14 * std::sqrt(ak * nd.mass));
+        nd.force.y += (nd.anchorPos.y - nd.pos.y) * ak - nd.vel.y * (0.14 * std::sqrt(ak * nd.mass));
+        nd.force.z += (nd.anchorPos.z - nd.pos.z) * ak - nd.vel.z * (0.14 * std::sqrt(ak * nd.mass));
       }
     }
 
-    // 2. Advance active progressive impact waves (120..200 ms contact intrusion)
+    // 2. Advance active progressive impact waves (120..220 ms contact intrusion)
     for (ActiveImpactWave& w : waves_) {
       w.elapsed += SUB_DT;
       if (w.elapsed <= w.duration) {
@@ -708,7 +814,67 @@ bool JBeamChassis::step(double dt, double nowSec) {
     waves_.erase(std::remove_if(waves_.begin(), waves_.end(), [](const ActiveImpactWave& w) { return !w.active; }),
                  waves_.end());
 
-    // 3. Evaluate all ~152 elastoplastic buckling structural beams
+    // 2b. Catastrophic A-pillar & B-pillar buckling + roof collapse/accordion fold on deep cowl/firewall intrusion!
+    if (peakHyperLevel_ > 0.05) {
+      const double cowlPushL = std::max(0.0, nodes_[JB_COWL_L].pos.z - nodes_[JB_COWL_L].restPos.z);
+      const double cowlPushC = std::max(0.0, nodes_[JB_COWL_C].pos.z - nodes_[JB_COWL_C].restPos.z);
+      const double cowlPushR = std::max(0.0, nodes_[JB_COWL_R].pos.z - nodes_[JB_COWL_R].restPos.z);
+      const double cowlAvg = (cowlPushL + cowlPushC + cowlPushR) / 3.0;
+      const double minRoofY = yMin_ + height() * 0.62;
+
+      auto driveRoofA = [&](int roofIdx, double push, double sideInSign) {
+        if (push <= 0.32) return;
+        const double excess = push - 0.32;
+        JBeamNode& rn = nodes_[static_cast<size_t>(roofIdx)];
+        const double targetDrop = std::min(height() * 0.34, excess * 0.48);
+        const double targetPushZ = std::min(length() * 0.16, excess * 0.56);
+        const double targetY = std::max(minRoofY, rn.restPos.y - targetDrop);
+        const double targetZ = rn.restPos.z + targetPushZ;
+        const double targetX = rn.restPos.x + sideInSign * std::min(0.11, excess * 0.12);
+        if (rn.pos.y > targetY) {
+          const double dy = rn.pos.y - targetY;
+          rn.pos.y -= dy * 0.18;
+          rn.force.y -= dy * 28000.0;
+        }
+        if (rn.pos.z < targetZ) {
+          const double dz = targetZ - rn.pos.z;
+          rn.pos.z += dz * 0.18;
+          rn.force.z += dz * 28000.0;
+        }
+        rn.force.x += (targetX - rn.pos.x) * 14000.0;
+        rn.strain = std::max(rn.strain, clamp01(excess * 1.15));
+      };
+      driveRoofA(JB_ROOF_A_L, cowlPushL, +1.0);
+      driveRoofA(JB_ROOF_A_C, std::max(cowlPushC, 0.5 * (cowlPushL + cowlPushR)), 0.0);
+      driveRoofA(JB_ROOF_A_R, cowlPushR, -1.0);
+
+      // Asymmetric B-pillar accordion fold / roof collapse under extreme firewall shear
+      if (cowlAvg > 0.42) {
+        const double bExc = cowlAvg - 0.42;
+        const double asym = std::clamp((cowlPushL - cowlPushR) * 0.65, -0.18, 0.18);
+        auto driveRoofB = [&](int roofIdx, double sideSkew) {
+          JBeamNode& rn = nodes_[static_cast<size_t>(roofIdx)];
+          // Moderate hyper-velocity creases roof upward/skewed; extreme (>200 km/h) collapses B-bow downward asymmetrically!
+          const double targetY = (bExc < 0.28)
+                                     ? (rn.restPos.y + bExc * 0.26 + sideSkew * 0.04)
+                                     : std::max(minRoofY + 0.06,
+                                                rn.restPos.y - std::min(height() * 0.22, (bExc - 0.22) * 0.34 + sideSkew * 0.06));
+          const double targetZ = rn.restPos.z + std::min(length() * 0.10, bExc * 0.30);
+          rn.pos.y += (targetY - rn.pos.y) * 0.12;
+          rn.force.y += (targetY - rn.pos.y) * 20000.0;
+          if (rn.pos.z < targetZ) {
+            rn.pos.z += (targetZ - rn.pos.z) * 0.14;
+            rn.force.z += (targetZ - rn.pos.z) * 20000.0;
+          }
+          rn.strain = std::max(rn.strain, clamp01(bExc * 1.05));
+        };
+        driveRoofB(JB_ROOF_B_L, 0.65 + asym);
+        driveRoofB(JB_ROOF_B_R, 0.20 - asym);
+      }
+    }
+
+    // 3. Evaluate all ~141 elastoplastic buckling structural beams
+    const double forceClamp = 85000.0 + 145000.0 * peakHyperLevel_;
     for (JBeamBeam& bm : beams_) {
       if (bm.broken) continue;
       JBeamNode& na = nodes_[static_cast<size_t>(bm.a)];
@@ -727,8 +893,26 @@ bool JBeamChassis::step(double dt, double nowSec) {
       const double stretch = dist - bm.curRestLen;
       const double totalStrain = (dist - bm.restLen) / std::max(1e-4, bm.restLen);
 
-      // Tensile fracture limit (allows overstretched mounts/ribs to tear cleanly)
-      if (totalStrain > bm.fractureStrain) {
+      // Under hyper-velocity energy, front crash boxes/rails compact down to 0.18 and overloaded mounts/braces fracture cleanly!
+      const bool isFrontBeam = (bm.a <= JB_F_STRUT_R && bm.b <= JB_F_STRUT_R);
+      const bool isFloorSpine = (bm.a == JB_MID_FLOOR_C || bm.b == JB_MID_FLOOR_C ||
+                                 bm.a == JB_R_FLOOR_C || bm.b == JB_R_FLOOR_C);
+      const double effMinRatio =
+          (peakHyperLevel_ > 0.05)
+              ? std::min(bm.minRestRatio,
+                         isFrontBeam ? std::max(0.18, bm.minRestRatio * (1.0 - 0.72 * peakHyperLevel_))
+                                     : std::max(0.28, bm.minRestRatio * (1.0 - 0.48 * peakHyperLevel_)))
+              : bm.minRestRatio;
+      const double effFracture =
+          (peakHyperLevel_ > 0.05) ? bm.fractureStrain * (1.0 - 0.30 * peakHyperLevel_) : bm.fractureStrain;
+
+      // Tensile fracture limit (plus compressive/shear fracture on extreme hyper-velocity impacts)
+      const bool hyperShearBreak =
+          (peakHyperLevel_ > 0.22 && !isFloorSpine &&
+           (bm.a <= JB_COWL_R || bm.b <= JB_COWL_R || bm.a >= JB_ROOF_A_L || bm.b >= JB_ROOF_A_L) &&
+           bm.buckled && bm.plasticStrain > (0.58 - 0.22 * peakHyperLevel_) &&
+           dist < bm.restLen * std::max(0.24, effMinRatio * 1.18));
+      if (totalStrain > effFracture || hyperShearBreak) {
         bm.broken = true;
         na.strain = std::max(na.strain, 1.0);
         nb.strain = std::max(nb.strain, 1.0);
@@ -749,7 +933,6 @@ bool JBeamChassis::step(double dt, double nowSec) {
         if (bm.buckled && stretch < 0.0) {
           fSpring *= 0.52;
           if (bm.buckleScale > 1e-4) {
-            // Project preferred buckle direction orthogonal to beam axis
             const double dotU = bm.buckleDir.x * ux + bm.buckleDir.y * uy + bm.buckleDir.z * uz;
             double bx = bm.buckleDir.x - ux * dotU;
             double by = bm.buckleDir.y - uy * dotU;
@@ -761,7 +944,6 @@ bool JBeamChassis::step(double dt, double nowSec) {
               by *= invB;
               bz *= invB;
               const double compMag = std::min(std::abs(fSpring) * bm.buckleScale, bm.stiffness * bm.restLen * 0.16);
-              // Push the lighter/buckling node strongly along +buckleDir (e.g. JB_HOOD_MID upward!)
               const bool pushB = (bm.b == JB_HOOD_MID || bm.b == JB_TRUNK_C ||
                                   (bm.a != JB_HOOD_MID && bm.a != JB_TRUNK_C && nb.mass <= na.mass));
               if (pushB) {
@@ -785,13 +967,11 @@ bool JBeamChassis::step(double dt, double nowSec) {
       }
 
       // Elastoplastic return mapping + progressive bottom-out compaction stiffening!
-      // Once a crash box or rail reaches its compaction limit (restLen * minRestRatio), it locks up
-      // solid and drives load directly into the shock tower, wheel suspension & A-pillar!
-      const double minLen = bm.restLen * bm.minRestRatio;
+      const double minLen = bm.restLen * effMinRatio;
       const bool bottomedOut = (stretch < 0.0 && dist < minLen);
       if (bottomedOut) {
         bm.curRestLen = minLen;
-        bm.plasticStrain = std::max(bm.plasticStrain, 1.0 - bm.minRestRatio);
+        bm.plasticStrain = std::max(bm.plasticStrain, 1.0 - effMinRatio);
         na.strain = std::max(na.strain, clamp01(bm.plasticStrain * 2.2));
         nb.strain = std::max(nb.strain, clamp01(bm.plasticStrain * 2.2));
         fSpring = bm.stiffness * 2.2 * (dist - minLen);
@@ -803,11 +983,10 @@ bool JBeamChassis::step(double dt, double nowSec) {
         bm.plasticStrain = std::max(bm.plasticStrain, std::abs(bm.curRestLen - bm.restLen) / bm.restLen);
         na.strain = std::max(na.strain, clamp01(bm.plasticStrain * 2.2));
         nb.strain = std::max(nb.strain, clamp01(bm.plasticStrain * 2.2));
-        // Clamp restoring force to yield envelope after plastic flow
         fSpring = sign * (bm.yieldForce + 0.18 * (std::abs(fSpring) - bm.yieldForce));
       }
 
-      const double fTotal = std::clamp(fSpring + bm.damping * vRel, -85000.0, 85000.0);
+      const double fTotal = std::clamp(fSpring + bm.damping * vRel, -forceClamp, forceClamp);
       const double fx = fTotal * ux;
       const double fy = fTotal * uy;
       const double fz = fTotal * uz;
@@ -822,22 +1001,23 @@ bool JBeamChassis::step(double dt, double nowSec) {
     // 4. Semi-implicit Euler integration with structural energy dissipation & safety bounds
     const double velDrag = waves_.empty() ? std::exp(-12.0 * SUB_DT) : std::exp(-5.5 * SUB_DT);
     const double hw = 0.5 * (xMax_ - xMin_);
-    const double maxDisp = std::max(0.88, length() * 0.24);
+    const double maxDisp = std::max(1.25, length() * 0.58);
+    const double accelLim = 420.0 + 780.0 * peakHyperLevel_;
+    const double velLim = 28.0 + 42.0 * peakHyperLevel_;
     double maxStepVel = 0.0;
 
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
-      // Clamp acceleration to prevent any extreme numerical spikes
-      const double ax = std::clamp(nd.force.x * nd.invMass, -420.0, 420.0);
-      const double ay = std::clamp(nd.force.y * nd.invMass, -420.0, 420.0);
-      const double az = std::clamp(nd.force.z * nd.invMass, -420.0, 420.0);
+      const double ax = std::clamp(nd.force.x * nd.invMass, -accelLim, accelLim);
+      const double ay = std::clamp(nd.force.y * nd.invMass, -accelLim, accelLim);
+      const double az = std::clamp(nd.force.z * nd.invMass, -accelLim, accelLim);
 
       nd.vel.x = (nd.vel.x + ax * SUB_DT) * velDrag;
       nd.vel.y = (nd.vel.y + ay * SUB_DT) * velDrag;
       nd.vel.z = (nd.vel.z + az * SUB_DT) * velDrag;
 
       const double vMag = nd.vel.length();
-      if (vMag > 28.0) nd.vel.multiplyScalar(28.0 / vMag);
+      if (vMag > velLim) nd.vel.multiplyScalar(velLim / vMag);
 
       const double dx = nd.vel.x * SUB_DT;
       const double dy = nd.vel.y * SUB_DT;
@@ -846,7 +1026,12 @@ bool JBeamChassis::step(double dt, double nowSec) {
       nd.pos.y += dy;
       nd.pos.z += dz;
 
-      // Safety envelope: never drop below road, never invert across vehicle centerline, never explode
+      if (!std::isfinite(nd.pos.x) || !std::isfinite(nd.pos.y) || !std::isfinite(nd.pos.z)) {
+        nd.pos.copy(nd.restPos);
+        nd.vel.set(0, 0, 0);
+      }
+
+      // Safety envelope: never drop below road, never invert past vehicle bounds, never explode
       const double rx = nd.pos.x - nd.restPos.x;
       const double ry = nd.pos.y - nd.restPos.y;
       const double rz = nd.pos.z - nd.restPos.z;
@@ -856,11 +1041,75 @@ bool JBeamChassis::step(double dt, double nowSec) {
         nd.pos.set(nd.restPos.x + rx * s, nd.restPos.y + ry * s, nd.restPos.z + rz * s);
       }
       nd.pos.x = std::clamp(nd.pos.x, xMin_ - hw * 0.25, xMax_ + hw * 0.25);
-      nd.pos.y = std::clamp(nd.pos.y, yMin_ + 0.08, yMax_ + 0.55);
+      nd.pos.y = std::clamp(nd.pos.y, yMin_ + 0.08, yMax_ + 0.72);
       nd.pos.z = std::clamp(nd.pos.z, zFront_ - 0.18, zRear_ + 0.18);
 
       maxStepVel = std::max(maxStepVel, vMag);
       maxFrameMove = std::max(maxFrameMove, std::sqrt(dx * dx + dy * dy + dz * dz));
+    }
+
+    // 4b. Monotonic longitudinal bulkhead stacking (non-interpenetration) in hyper-velocity regime!
+    // Prevents front bumper/core/fender nodes from ever passing behind the firewall or turning meshes inside-out,
+    // creating an authentic dense accordion metal pile even at 250-300 km/h!
+    if (peakHyperLevel_ > 0.02) {
+      auto enforceOrderZ = [&](int frontId, int backId, double minGap) {
+        JBeamNode& nf = nodes_[static_cast<size_t>(frontId)];
+        JBeamNode& nb = nodes_[static_cast<size_t>(backId)];
+        const double overlap = (nf.pos.z + minGap) - nb.pos.z;
+        if (overlap <= 0.0) return;
+        const bool backLocked = (backId == JB_R_FLOOR_C);
+        if (backLocked) {
+          nf.pos.z = nb.pos.z - minGap;
+          if (nf.vel.z > 0.0) nf.vel.z *= 0.25;
+        } else {
+          const double wSum = nf.invMass + nb.invMass;
+          const double fShare = (wSum > 1e-6) ? (nf.invMass / wSum) : 0.5;
+          const double bShare = 1.0 - fShare;
+          nf.pos.z -= overlap * fShare;
+          nb.pos.z += overlap * bShare;
+          if (nb.anchorK > 0.0 && nb.pos.z > nb.anchorPos.z + 0.04) {
+            nb.anchorPos.z += (nb.pos.z - nb.anchorPos.z) * 0.25;
+          }
+          if (nf.vel.z > nb.vel.z) {
+            const double vAvg = (nf.vel.z * nf.mass + nb.vel.z * nb.mass) / std::max(1.0, nf.mass + nb.mass);
+            nf.vel.z = vAvg;
+            nb.vel.z = vAvg;
+          }
+        }
+      };
+
+      for (int pass = 0; pass < 2; pass++) {
+        // Station 0 (bumper) stays strictly ahead of Station 1 (core support) and Station 2 (rails/engine)
+        enforceOrderZ(JB_F_BUMP_L, JB_F_CORE_L, 0.06);
+        enforceOrderZ(JB_F_BUMP_CL, JB_F_RAIL_L, 0.08);
+        enforceOrderZ(JB_F_BUMP_C, JB_F_CORE_C, 0.06);
+        enforceOrderZ(JB_F_BUMP_CR, JB_F_RAIL_R, 0.08);
+        enforceOrderZ(JB_F_BUMP_R, JB_F_CORE_R, 0.06);
+        // Station 1 (core support) stays ahead of Station 2 (struts/engine/hood)
+        enforceOrderZ(JB_F_CORE_L, JB_F_STRUT_L, 0.08);
+        enforceOrderZ(JB_F_CORE_C, JB_F_ENG_C, 0.08);
+        enforceOrderZ(JB_F_CORE_C, JB_HOOD_MID, 0.07);
+        enforceOrderZ(JB_F_CORE_R, JB_F_STRUT_R, 0.08);
+        // Station 2 (engine bay / shock towers / rails) stacks cleanly ahead of Station 3 (firewall / A-pillar cowl)
+        enforceOrderZ(JB_F_RAIL_L, JB_FW_SILL_L, 0.12);
+        enforceOrderZ(JB_F_ENG_C, JB_FW_TUNNEL, 0.14);
+        enforceOrderZ(JB_F_RAIL_R, JB_FW_SILL_R, 0.12);
+        enforceOrderZ(JB_F_STRUT_L, JB_COWL_L, 0.12);
+        enforceOrderZ(JB_HOOD_MID, JB_COWL_C, 0.10);
+        enforceOrderZ(JB_F_STRUT_R, JB_COWL_R, 0.12);
+        // Station 3 (firewall / cowl) stays ahead of Station 4 (B-pillar / mid-cabin)
+        enforceOrderZ(JB_FW_SILL_L, JB_MID_SILL_L, 0.24);
+        enforceOrderZ(JB_FW_TUNNEL, JB_MID_FLOOR_C, 0.26);
+        enforceOrderZ(JB_FW_SILL_R, JB_MID_SILL_R, 0.24);
+        enforceOrderZ(JB_COWL_L, JB_MID_BELT_L, 0.24);
+        enforceOrderZ(JB_COWL_R, JB_MID_BELT_R, 0.24);
+        // Station 4 (mid-cabin) stays ahead of Station 5 (rear floorpan / struts)
+        enforceOrderZ(JB_MID_SILL_L, JB_R_RAIL_L, 0.32);
+        enforceOrderZ(JB_MID_FLOOR_C, JB_R_FLOOR_C, 0.34);
+        enforceOrderZ(JB_MID_SILL_R, JB_R_RAIL_R, 0.32);
+        enforceOrderZ(JB_MID_BELT_L, JB_R_STRUT_L, 0.30);
+        enforceOrderZ(JB_MID_BELT_R, JB_R_STRUT_R, 0.30);
+      }
     }
 
     if (waves_.empty()) {
@@ -942,6 +1191,18 @@ void JBeamChassis::updateCascade(double nowSec) {
 
     // Hub vertical displacement in wheel arch
     c.wheelOffsetY[static_cast<size_t>(i)] = std::clamp(-dRail.y * 0.35 + inwardZ * 0.14, -0.10, 0.14);
+
+    // Catastrophic hyper-velocity strut/hub shear tears wheels cleanly off their bent mounts!
+    if (i < 2) {
+      c.wheelSheared[static_cast<size_t>(i)] =
+          (peakHyperLevel_ > 0.12 && (inwardZ > 0.48 || dStrut.length() > 0.58 || dmg >= 0.96));
+    } else {
+      c.wheelSheared[static_cast<size_t>(i)] =
+          (peakHyperLevel_ > 0.58 &&
+           (inwardZ > 0.45 || dmg >= 0.92 ||
+            (i == 2 && c.maxNodeDisp > 1.95) ||
+            (i == 3 && peakHyperLevel_ > 0.88 && c.maxNodeDisp > 2.35)));
+    }
   }
 
   // 3. Individual corner light bulb kill & flicker mapped directly to corner JBeam nodes!
@@ -1004,6 +1265,10 @@ void JBeamChassis::syncToHealth(VehicleHealth& health) const {
     health.wheelToeRad[idx] = cascade_.wheelToeRad[idx];
     health.wheelDamage[idx] = std::max(health.wheelDamage[idx], cascade_.wheelDamage[idx]);
     health.suspBend[idx] = std::max(health.suspBend[idx], cascade_.wheelDamage[idx]);
+    if (cascade_.wheelSheared[idx]) {
+      health.wheelDetached[idx] = true;
+      health.tyreBlown[idx] = true;
+    }
     health.lampKilled[idx] = (cascade_.lampState[idx] == LampDamageState::Killed);
   }
   // Feed radiator / cooling fan / oil pan rupture directly into thermal & fluid wear system

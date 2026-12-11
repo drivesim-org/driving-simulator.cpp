@@ -3,7 +3,7 @@
  * 3.0.0 (Pillar 7): Interactive crash-test mode (Euro NCAP / BeamNG proving ground).
  *
  * Supports 7 Euro NCAP engineering obstacles (`concreteWall`, `offsetBarrier`, `rigidPole`,
- * `oncomingCar`, `oncomingTruck`, `rampWall`, `fluidBarrels`), player vehicle launch (10..250 km/h)
+ * `oncomingCar`, `oncomingTruck`, `rampWall`, `fluidBarrels`), player vehicle launch (10..300 km/h)
  * and oncoming traffic (0..160 km/h), real 3D Blender GLB oncoming vehicles (`golf4`/`bora`,
  * `box_truck_12t`) with their own live soft-body deformation (`VehicleDamageRig`), slow motion
  * (F8), impact telemetry, and instant repair (T).
@@ -28,7 +28,7 @@ class VehicleDamageRig;
 struct CrashTestConfig {
   /** 'concreteWall' | 'offsetBarrier' | 'rigidPole' | 'oncomingCar' | 'oncomingTruck' | 'rampWall' | 'fluidBarrels' */
   std::string obstacle = "concreteWall";
-  /** Player vehicle launch speed (km/h, 10..250) */
+  /** Player vehicle launch speed (km/h, 10..300) */
   double vehicleSpeedKmh = 70.0;
   /** Oncoming car/truck speed (km/h, 0..160) */
   double obstacleSpeedKmh = 50.0;
@@ -91,6 +91,10 @@ class CrashTestSession {
   bool obsBarrels_ = false;
   bool obsOncoming_ = false;
   bool hitHandled_ = false;
+  double prevVDist_ = 0.0;
+  double prevVLat_ = 0.0;
+  double prevObsDist_ = 44.0;
+  bool hasPrevDist_ = false;
 
   std::shared_ptr<Group> obstacleObj_;
   std::shared_ptr<Group> honeycombBlock_;

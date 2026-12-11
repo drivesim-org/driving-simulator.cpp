@@ -432,7 +432,7 @@ void CrashTestSession::setup(double originX, double originY, double originZ, dou
   oncomingHealth_.repairAll();
 
   config = cfg;
-  config.vehicleSpeedKmh = std::clamp(config.vehicleSpeedKmh, 10.0, 250.0);
+  config.vehicleSpeedKmh = std::clamp(config.vehicleSpeedKmh, 10.0, 300.0);
   config.obstacleSpeedKmh = std::clamp(config.obstacleSpeedKmh, 0.0, 160.0);
   ox_ = originX;
   oy_ = originY;
@@ -444,7 +444,10 @@ void CrashTestSession::setup(double originX, double originY, double originZ, dou
   rz_ = -std::sin(yaw);
 
   obsOncoming_ = (cfg.obstacle == "oncomingCar" || cfg.obstacle == "oncomingTruck");
-  obsDist_ = obsOncoming_ ? 68.0 : 44.0;
+  // Scale proving-ground runway smoothly for 120..300 km/h hyper-velocity approaches (keeps <=120 km/h exact!)
+  const double baseDist = obsOncoming_ ? 68.0 : 44.0;
+  const double highSpeedExtra = std::max(0.0, (config.vehicleSpeedKmh - 120.0) / 180.0) * 46.0;
+  obsDist_ = baseDist + highSpeedExtra;
   obsLat_ = (cfg.obstacle == "offsetBarrier") ? -0.62 : (cfg.obstacle == "rampWall" ? -0.58 : 0.0);
   obsVel_ = 0.0;
   obsPole_ = (cfg.obstacle == "rigidPole");
@@ -455,6 +458,10 @@ void CrashTestSession::setup(double originX, double originY, double originZ, dou
   oncomingYawRate_ = 0.0;
   elapsedTime_ = 0.0;
   hitHandled_ = false;
+  prevVDist_ = 0.0;
+  prevVLat_ = 0.0;
+  prevObsDist_ = obsDist_;
+  hasPrevDist_ = false;
   launched = false;
   impacted = false;
   active = true;
@@ -521,6 +528,11 @@ void CrashTestSession::buildProvingGroundMarkings() {
   addCalMark(10.0, "10m");
   addCalMark(20.0, "20m");
   addCalMark(30.0, "30m");
+  for (const double dm : {40.0, 50.0, 60.0, 70.0, 80.0}) {
+    if (dm < obsDist_ - 5.5) {
+      addCalMark(dm, std::to_string(static_cast<int>(dm)) + "m");
+    }
+  }
   if (!obsOncoming_) {
     addCalMark(std::max(34.0, obsDist_ - 3.2), "IMPACT");
   }
@@ -994,6 +1006,10 @@ void CrashTestSession::launch(Vehicle& v) {
   launched = true;
   impacted = false;
   hitHandled_ = false;
+  prevVDist_ = 0.0;
+  prevVLat_ = 0.0;
+  prevObsDist_ = obsDist_;
+  hasPrevDist_ = true;
 }
 
 std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vector<Vector3>* outSpillPts) {
@@ -1002,6 +1018,8 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
   const double h = std::clamp(dt, 0.0, 0.1);
   if (h <= 0.0) return hits;
   elapsedTime_ += h;
+
+  const double stepStartObsDist = obsDist_;
 
   // Oncoming vehicle motion before and after impact (with realistic braking and yaw spin on offset impacts)
   if (obsOncoming_) {
@@ -1063,7 +1081,7 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
 
   if (hitHandled_) return hits;
 
-  // Project the player vehicle onto crash-test lane coordinates
+  // Project the player vehicle onto crash-test lane coordinates (swept-segment anti-tunneling for 200-300 km/h!)
   const double dx = v.pos[0] - ox_;
   const double dz = v.pos[2] - oz_;
   const double vDist = dx * fx_ + dz * fz_;
@@ -1071,15 +1089,33 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
   const double carHalfL = v.spec.length.value_or(4.6) * 0.5;
   const double carHalfW = v.spec.width.value_or(1.76) * 0.5;
 
+  const double prevGapZ = hasPrevDist_ ? ((stepStartObsDist - obsHalfL_) - (prevVDist_ + carHalfL)) : 1e9;
   const double gapZ = (obsDist_ - obsHalfL_) - (vDist + carHalfL);
-  const bool latOverlap = std::abs(vLat - obsLat_) < (carHalfW + obsHalfW_);
+  const bool crossedPlane = (gapZ <= 0.05) || (hasPrevDist_ && prevGapZ > 0.0 && gapZ <= 0.05);
+  double hitLat = vLat;
+  if (hasPrevDist_ && prevGapZ > 0.0 && gapZ < 0.0) {
+    const double alpha = std::clamp(prevGapZ / std::max(1e-6, prevGapZ - gapZ), 0.0, 1.0);
+    hitLat = prevVLat_ + (vLat - prevVLat_) * alpha;
+  }
+  const bool latOverlap = std::abs(hitLat - obsLat_) < (carHalfW + obsHalfW_);
 
-  if (gapZ <= 0.05 && latOverlap) {
+  prevVDist_ = vDist;
+  prevVLat_ = vLat;
+  prevObsDist_ = obsDist_;
+  hasPrevDist_ = true;
+
+  if (crossedPlane && latOverlap) {
     const double closing = std::max(0.0, (v.vel[0] * fx_ + v.vel[2] * fz_) + obsVel_);
     if (closing > 1.5) {
       impacted = true;
       hitHandled_ = true;
-      const double localHitX = std::clamp(obsLat_ - vLat, -carHalfW * 0.9, carHalfW * 0.9);
+      // Prevent hyper-velocity (200-300 km/h) tunneling past rigid barriers during a single physics tick
+      if (gapZ < -0.04 && !obsRamp_ && !obsBarrels_) {
+        const double pushBack = -gapZ - 0.02;
+        v.pos[0] -= fx_ * pushBack;
+        v.pos[2] -= fz_ * pushBack;
+      }
+      const double localHitX = std::clamp(obsLat_ - hitLat, -carHalfW * 0.9, carHalfW * 0.9);
       const double localHitZ = -carHalfL + 0.12;
 
       if (obsRamp_) {
@@ -1121,6 +1157,15 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
         const double wx = v.pos[0] + fx_ * carHalfL + rx_ * localHitX;
         const double wz = v.pos[2] + fz_ * carHalfL + rz_ * localHitX;
         v.applyImpulse(wx, v.pos[1], wz, -fx_ * j, 0.0, -fz_ * j);
+        // Clamp any residual forward velocity on rigid fixed barriers so a 300 km/h wreck never penetrates the wall
+        if (!obsOncoming_) {
+          const double vFwdAfter = v.vel[0] * fx_ + v.vel[2] * fz_;
+          if (vFwdAfter > 0.0) {
+            const double rebound = std::min(2.6, dv * 0.06);
+            v.vel[0] -= fx_ * (vFwdAfter + rebound);
+            v.vel[2] -= fz_ * (vFwdAfter + rebound);
+          }
+        }
         if (std::abs(localHitX) > 0.25) v.angVel[1] += (localHitX < 0 ? -1.0 : 1.0) * std::min(4.2, dv * 0.14);
 
         // Visual compression of the Euro NCAP 40% ODB deformable honeycomb block on impact

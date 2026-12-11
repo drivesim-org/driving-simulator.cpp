@@ -98,6 +98,12 @@ class VehicleDamageRig {
   size_t deformedMeshCount() const { return tracks_.size(); }
   size_t activeDebrisCount() const { return debris_.size(); }
   size_t activePuddleCount() const { return puddles_.size(); }
+  size_t detachedWheelCount() const {
+    size_t c = 0;
+    for (bool d : detachedWheels_)
+      if (d) c++;
+    return c;
+  }
   double totalVertexDisplacement() const { return totalDisp_; }
   double maxVertexDisplacement() const { return maxDisp_; }
 
@@ -118,7 +124,8 @@ class VehicleDamageRig {
     std::vector<Vector3> restRoot;   // factory vertex positions in vehicle-root local space
     std::vector<SkinBind> binds;     // precomputed 4-node smooth JBeam cage weights
     std::vector<uint8_t> islandTag;  // 0 = body, 1 = front bumper island, 2 = rear bumper island
-    double skinScale = 1.0;          // 1.0 sheet metal, 0.65 chassis, 0.22 solid engine core
+    double skinScale = 1.0;          // 1.0 sheet metal, 0.98 welded chassis/underbody, 0.16 solid engine core
+    bool rigidEngineCore = false;    // true: rigidly translates with JB_F_ENG_C so engine stays crisp & never pokes out front!
     bool hasFrontBumperIsland = false;
     bool hasRearBumperIsland = false;
     bool hadOrigColor = false;
@@ -128,6 +135,18 @@ class VehicleDamageRig {
     std::vector<MaterialPtr> origMats;
     Matrix4 toRoot;
     Matrix4 fromRoot;
+  };
+
+  /** Solid mechanical GLB subassembly (TDI engine, clutch, steering column) translated rigidly with JBeam core. */
+  struct RigidPartTrack {
+    std::weak_ptr<Object3D> obj;
+    Vector3 restPos;
+    Vector3 restRot;
+    int driverNode = JB_F_ENG_C;
+    double zScale = 0.90;
+    double pitchScale = 0.20;
+    double triggerDisp = 0.0;
+    bool poleAvoid = false;
   };
 
   struct PanelState {
@@ -213,10 +232,18 @@ class VehicleDamageRig {
   std::shared_ptr<Mesh> railLMesh_;
   std::shared_ptr<Mesh> railRMesh_;
   std::shared_ptr<Group> fanBlade_;
+  std::array<std::shared_ptr<Mesh>, 4> armMeshes_{};
+  std::array<std::shared_ptr<Mesh>, 4> strutMeshes_{};
+  std::array<Vector3, 4> armRestPos_{};
+  std::array<Vector3, 4> strutRestPos_{};
   std::shared_ptr<Mesh> crackOverlay_;
   MaterialPtr crackMat_;
+  Vector3 crackRestPos_;
+  double crackRestRotX_ = -1.01;
+  double crackRestH_ = 0.56;
 
   std::vector<MeshTrack> tracks_;
+  std::vector<RigidPartTrack> rigidParts_;
   std::vector<LocalImpact> impactHistory_;
   std::vector<DebrisPiece> debris_;
   std::vector<Particle> particles_;

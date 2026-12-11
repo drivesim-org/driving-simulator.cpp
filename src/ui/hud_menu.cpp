@@ -773,7 +773,7 @@ void Hud::showCrashTest(std::string obstacle, double vehSpeedKmh, double obsSpee
   p.append(el("p", "note", t("crashTestDesc")));
 
   auto curObs = std::make_shared<std::string>(std::move(obstacle));
-  auto curVeh = std::make_shared<double>(std::clamp(vehSpeedKmh, 10.0, 250.0));
+  auto curVeh = std::make_shared<double>(std::clamp(vehSpeedKmh, 10.0, 300.0));
   auto curObsSpd = std::make_shared<double>(std::clamp(obsSpeedKmh, 0.0, 160.0));
 
   // Obstacle picker
@@ -800,14 +800,14 @@ void Hud::showCrashTest(std::string obstacle, double vehSpeedKmh, double obsSpee
     row.append(el("label", "", t("ctObstacle")), sel);
     p.append(row);
   }
-  // Vehicle launch speed (10..250 km/h)
+  // Vehicle launch speed (10..300 km/h) + quick Euro NCAP / hyper-velocity presets
   {
     El row = el("div", "row");
     El val = el("span", "", jsStr(jsRound(*curVeh)) + " km/h");
     El r = el("input");
     r.type("range");
     r.set("min", "10");
-    r.set("max", "250");
+    r.set("max", "300");
     r.set("step", "5");
     r.value(jsStr(jsRound(*curVeh)));
     r.oninput([r, val, curVeh] {
@@ -816,6 +816,22 @@ void Hud::showCrashTest(std::string obstacle, double vehSpeedKmh, double obsSpee
     });
     row.append(el("label", "", t("ctVehSpeed")), r, val);
     p.append(row);
+
+    El presets = el("div", "row");
+    presets.style("flexWrap", "wrap");
+    presets.style("gap", "6px");
+    for (const int spd : {50, 65, 100, 150, 200, 250, 300}) {
+      El b = el("button", "btn ghost", std::to_string(spd));
+      b.style("padding", "4px 8px");
+      b.style("fontSize", "12px");
+      b.onclick([spd, r, val, curVeh] {
+        *curVeh = static_cast<double>(spd);
+        r.value(jsStr(spd));
+        val.textContent(jsStr(spd) + " km/h");
+      });
+      presets.append(b);
+    }
+    p.append(presets);
   }
   // Oncoming obstacle speed (0..160 km/h)
   {

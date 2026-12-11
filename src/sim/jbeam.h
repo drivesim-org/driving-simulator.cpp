@@ -97,12 +97,13 @@ enum class JBeamZone : uint8_t {
 
 struct JBeamNode {
   Vector3 restPos;
+  Vector3 anchorPos;     // grounding rest anchor (yields plastically during hyper-velocity cell collapse)
   Vector3 pos;
   Vector3 vel;
   Vector3 force;
   double mass = 20.0;
   double invMass = 0.05;
-  double anchorK = 0.0;  // grounding spring to restPos for safety-cell core frame
+  double anchorK = 0.0;  // grounding spring to anchorPos for safety-cell core frame
   double strain = 0.0;   // accumulated local plastic strain (0..1+)
   JBeamZone zone = JBeamZone::Cabin;
 };
@@ -137,6 +138,7 @@ struct ActiveImpactWave {
   double contactHalfW = 0.90;
   double prevProg = 0.0;
   double sideSign = -1.0;  // -1 left, +1 right (for offset/side/rollover)
+  double hyperLevel = 0.0; // 0 for <=100 km/h, smoothly ramps 0..1 across 100..300 km/h
   bool active = true;
 };
 
@@ -154,6 +156,7 @@ struct JBeamCascade {
   std::array<double, 4> wheelToeRad{0, 0, 0, 0};
   std::array<double, 4> wheelOffsetY{0, 0, 0, 0};
   std::array<double, 4> wheelDamage{0, 0, 0, 0};
+  std::array<bool, 4> wheelSheared{false, false, false, false};
 
   // Per-corner (0=FL, 1=FR, 2=RL, 3=RR) lamp damage & electrical status
   std::array<double, 4> lampDamage{0, 0, 0, 0};
@@ -208,6 +211,7 @@ class JBeamChassis {
   const std::vector<JBeamBeam>& beams() const { return beams_; }
   const std::vector<ActiveImpactWave>& activeWaves() const { return waves_; }
   const JBeamCascade& cascade() const { return cascade_; }
+  double peakHyperLevel() const { return peakHyperLevel_; }
 
   /** Helper: current displacement vector `pos - restPos` of node `id`. */
   Vector3 nodeDisplacement(int id) const;
@@ -261,6 +265,7 @@ class JBeamChassis {
 
   double subAcc_ = 0.0;
   double settleTimer_ = 0.0;
+  double peakHyperLevel_ = 0.0;
   bool sleeping_ = true;
   bool dirty_ = false;
 };
